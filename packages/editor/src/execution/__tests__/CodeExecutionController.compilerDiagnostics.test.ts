@@ -1,7 +1,8 @@
 /**
  * C / C++ のコンパイラ診断がエディタのマーカーに届く経路 (#708)。
  *
- * CodeExecutionController に本物の CExecutor / CppExecutor をつなぎ、@wasmer/sdk だけを偽物にする。
+ * CodeExecutionController に本物の CExecutor / CppExecutor をつなぎ、@wasmer/sdk だけを偽物にする。実行系の Worker (#711) は
+ * 同じプロセスの中の MessageChannel で動かし (`inProcessClangWorker.ts`)、メイン側の代理と Worker の中の host も通す。
  * マーカーは onShowErrors (main.ts が `setModelMarkers(model, 'c-compiler', …)` に写す) と
  * onClearErrors (次の run の開始で同じ owner を空にする) の呼ばれ方で見る。
  */
@@ -70,6 +71,7 @@ vi.mock('@wasmer/sdk', () => {
 });
 
 const { CodeExecutionController } = await import('../CodeExecutionController.js');
+const { InProcessClangWorker } = await import('../../executors/c/__tests__/inProcessClangWorker.js');
 
 const FORMAT_WARNING =
   "/workspace/main.c:3:24: warning: format specifies type 'int' but the argument has type 'char *' [-Wformat]\n" +
@@ -113,6 +115,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async () => new Response(new Uint8Array([1, 2, 3])))
   );
+  vi.stubGlobal('Worker', InProcessClangWorker);
 });
 
 afterEach(() => {

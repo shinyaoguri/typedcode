@@ -135,6 +135,7 @@ const EDITOR_ONLY_ASSETS = [
   /editor\.worker/,
   /CodeExecutionController/,
   /CTerminal/,
+  /clangWorker/i,
   /wasmer/i,
   /\.wasm$/,
 ];
@@ -187,18 +188,25 @@ test('production build: / を開くと練習のエディタが直接開き、Mon
 });
 
 /**
- * C / C++ の実行系 (#617) の取得。CExecutor / CppExecutor のチャンク (Wasmer の SDK を含む)、Wasmer の glue・worker・wasm、
- * clang の webc。最初の C / C++ の実行まで、どれも取りに行かない
+ * C / C++ の実行系 (#617) の取得。メイン側の代理 (`ClangWorkerExecutor`) と専用の Worker (`clangWorker`。CExecutor /
+ * CppExecutor と Wasmer の SDK を含む。#711)、Wasmer の glue・worker・wasm、clang の webc。最初の C / C++ の実行まで、
+ * どれも取りに行かない
  */
-const C_RUNTIME_ASSETS = [/CExecutor/, /CppExecutor/, /wasmer/i, /browser-worker/, /\.webc(\?|$)/];
+const C_RUNTIME_ASSETS = [/clangWorker/i, /CExecutor/, /CppExecutor/, /wasmer/i, /browser-worker/, /\.webc(\?|$)/];
 
 test('production build: JS だけの起動と編集では C / C++ の実行系 (Wasmer・clang) を取りに行かない (#617)', async ({
   page,
 }) => {
   // 照合の名前が配信物から消えたら (チャンク名の変更)、この検査は何も見なくなるので先に落とす
   const assets = readdirSync(join(EDITOR_DIST, 'assets'));
-  expect(assets.filter((name) => /^CExecutor-.*\.js$/.test(name))).toHaveLength(1);
+  expect(assets.filter((name) => /^ClangWorkerExecutor-.*\.js$/.test(name))).toHaveLength(1);
+  expect(assets.filter((name) => /^clangWorker-.*\.js$/.test(name))).toHaveLength(1);
   expect(assets.filter((name) => /^wasmer_sdk_js_bg-.*\.wasm$/.test(name))).toHaveLength(1);
+  // C / C++ の実行系の dev 限定のトレース (`__tcClangTrace`。#711) は `import.meta.env.DEV` のガードごと除去される
+  const traced = assets
+    .filter((name) => name.endsWith('.js'))
+    .filter((name) => readFileSync(join(EDITOR_DIST, 'assets', name), 'utf8').includes('__tcClangTrace'));
+  expect(traced).toEqual([]);
 
   // 万一取りに行っても外部へは出さない (要求そのものは記録に残る)
   await page.route('https://assets.typedcode.dev/**', (route) => route.abort('blockedbyclient'));
@@ -343,7 +351,8 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
  * 本番の配信ヘッダ (#411)。`_headers` は editor のビルドが dist の直下に生成する (vite.config.ts の `deliveryHeadersFile`。
  * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist を土台に verify を `verify/` に
  * 重ねるので、この直下の `_headers` が `/verify/*` にも掛かる。ここでは、生成物が受け入れ条件の directive を持つことと、
- * preview が editor・`/verify/`・作問画面・Wasmer の worker (同じ origin の URL の worker は自分の応答の CSP を受ける) に
+ * preview が editor・`/verify/`・作問画面・C / C++ の実行系の Worker (#711)・その中の Wasmer の worker (同じ origin の URL の
+ * worker は自分の応答の CSP を受ける) に
  * 同じ値を返すことを見る。CSP の中身の細部はユニットテスト (editor の `deliveryHeaders.test.ts`) が固定する。
  */
 test('production build: 生成した _headers の CSP と COOP / COEP を、editor・/verify/・Wasmer の worker の配信が同じ値で返す (#411)', async ({
@@ -366,7 +375,10 @@ test('production build: 生成した _headers の CSP と COOP / COEP を、edit
 
   const wasmerWorker = readdirSync(join(EDITOR_DIST, 'assets')).find((name) => /^browser-worker-.*\.js$/.test(name));
   expect(wasmerWorker, 'Wasmer の worker のチャンク名が変わった').toBeDefined();
-  for (const path of ['/casual', '/verify/', '/author.html', `/assets/${wasmerWorker}`]) {
+  // C / C++ の実行系の専用 Worker (#711)。Wasmer の worker はこの Worker の中から起こす nested worker
+  const clangWorker = readdirSync(join(EDITOR_DIST, 'assets')).find((name) => /^clangWorker-.*\.js$/.test(name));
+  expect(clangWorker, 'C / C++ の実行系の Worker のチャンク名が変わった').toBeDefined();
+  for (const path of ['/casual', '/verify/', '/author.html', `/assets/${wasmerWorker}`, `/assets/${clangWorker}`]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     const headers = response.headers();
@@ -408,7 +420,7 @@ test('production build: HTML プレビューの学習者の script と inline �
  * clang の webc (約 100 MB) を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.build.config.ts の grepInvert。NIGHTLY=1 で含まれる)。
  * clang の webc は最初の実行まで取らず、2 回目の実行では取り直さないことも見る (#617。dynamic import にした
- * CExecutor のチャンクから Wasmer の worker が本番ビルドで起動できることの確認を兼ねる)。
+ * 代理のチャンクが起こす C / C++ の実行系の Worker (#711) の中から、Wasmer の worker が本番ビルドで起動できることの確認を兼ねる)。
  */
 test('production build: @nightly C の hello が Wasmer の clang でコンパイルされて実行され、success で終わる', async ({
   page,
@@ -488,6 +500,54 @@ test('production build: @nightly C の警告だけのコンパイルは success 
   // C には Monaco 自身の診断が無いので、squiggly は実行のマーカーだけ (コードは 1 行なので 1 個)
   await expect(page.locator('.monaco-editor .squiggly-warning')).toHaveCount(1);
   await expect(page.locator('.monaco-editor .squiggly-error')).toHaveCount(0);
+  expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * C / C++ の停止 (#711) を本番ビルドで確かめる: 実行系は専用の Worker の中にあり、停止はその Worker の terminate。
+ * 本番の CSP (worker-src)・COEP の下で、Worker の中から Wasmer の worker (nested worker) と blob を起こせること、
+ * 無限ループを止めると exit 137 相当の aborted で終わって Worker と Wasmer の worker が閉じ、続く実行が新しい Worker で
+ * 成功すること。dev の詳しい検査は `code-execution-c-abort.spec.ts`。clang の webc を外部から取るので `@nightly`。
+ */
+test('production build: @nightly C の無限ループを止めると実行系の Worker ごと閉じ、続く実行が新しい Worker で成功する (#711)', async ({
+  page,
+}) => {
+  test.setTimeout(360_000);
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  const clangRuntimeWorkers = () =>
+    page.workers().filter((w) => /clangWorker|browser-worker|wasmer/i.test(new URL(w.url()).pathname)).length;
+
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('c');
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  // dev フックは dist に無いので打鍵で入れる。自動インデントを通らないよう 1 行にする
+  await page.keyboard.type(
+    'int puts(const char *);int main(void){puts("LOOP_START");volatile unsigned long x=0;for(;;)x++;}'
+  );
+
+  const terminal = page.locator('#xterm-container');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  await expect(terminal.locator('.xterm-rows')).toContainText('LOOP_START', { timeout: 240_000 });
+  expect(clangRuntimeWorkers()).toBeGreaterThan(1);
+  await page.locator('#stop-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle');
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'aborted');
+  await expect.poll(clangRuntimeWorkers, { timeout: 10_000 }).toBe(0);
+
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('int printf(const char *, ...);int main(void){printf("after-stop-%d\\n", 6 * 7);return 0;}');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '2');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  await expect(terminal.locator('.xterm-rows')).toContainText('after-stop-42');
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 

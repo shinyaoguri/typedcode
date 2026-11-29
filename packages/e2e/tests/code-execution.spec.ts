@@ -577,17 +577,34 @@ test('/author で C の実行系の読み込み中に「停止」しても、読
 }) => {
   // clang の webc の取得を応答しないまま止め、初回の initialize の中に居続けさせる。停止は initialize の終わりを
   // 待たずに run を終わらせる (CodeExecutionController.abort が onRunEnd を呼ぶ) ので、排他もそこで外れる必要がある
-  await page.route('https://assets.typedcode.dev/**', () => undefined);
+  let clangFetches = 0;
+  await page.route('https://assets.typedcode.dev/**', () => {
+    clangFetches++;
+  });
+  // C / C++ の実行系の専用 Worker (#711)。停止は読み込み中でもこの Worker を terminate する
+  const clangWorkers = () => page.workers().filter((w) => /clangWorker/.test(w.url())).length;
   await openAuthorStarter(page, 'p1.c', { code: 'int main(void) { return 0; }\n', withVerification: true });
   await setFakeVerification(page, [{ filename: 'p1-解答.c', stdout: '' }]);
 
   const terminal = '#author-terminal';
   const run = await startRun(page, '#author-run-btn', terminal);
+  await expect.poll(() => clangFetches).toBe(1);
+  expect(clangWorkers()).toBe(1);
   await page.locator('#author-stop-btn').click();
   expect(await waitOutcome(page, run, terminal)).toBe('aborted');
+  // 止めた読み込みの Worker は閉じる (取得も一緒に止まる)
+  await expect.poll(clangWorkers, { timeout: 10_000 }).toBe(0);
 
   await startVerifyFromExplorer(page, 'p1.problem.yaml');
   await expect(verifyPanel(page)).toHaveAttribute('data-verify-state', 'done');
+
+  // 止めた初期化は残らず、次の実行は新しい Worker で取得からやり直す (#711)
+  const rerun = await startRun(page, '#author-run-btn', terminal);
+  await expect.poll(() => clangFetches).toBe(2);
+  expect(clangWorkers()).toBe(1);
+  await page.locator('#author-stop-btn').click();
+  expect(await waitOutcome(page, rerun, terminal)).toBe('aborted');
+  await expect.poll(clangWorkers, { timeout: 10_000 }).toBe(0);
 });
 
 /**

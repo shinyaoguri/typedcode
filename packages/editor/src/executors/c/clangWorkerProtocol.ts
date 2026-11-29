@@ -1,0 +1,138 @@
+/**
+ * C / C++ の実行系の専用 Worker (#711) とメイン側の代理 (`ClangWorkerExecutor`) の間のメッセージ。
+ *
+ * Wasmer の `Process.kill()` は走っている wasm を止めないので、停止は Worker ごとの `terminate()` で行う。
+ * Worker 1 本が 1 つの executor (C か C++) を持ち、run は番号 (`runId`) で区別する。代理は今の Worker の
+ * 今の run の番号のメッセージだけを扱い、古い run・古い Worker からの遅れたメッセージは捨てる。
+ *
+ * Worker はこのアプリ自身のスクリプト (同じ origin) で、利用者のコードは Worker の中の Wasmer の sandbox の
+ * さらに内側で動く。メッセージは Wasmer の SDK を経た出力なので、形 (type と番号) だけを確かめる。
+ * このモジュールは型と純粋関数だけを持ち、`@wasmer/sdk` も `CExecutor` も import しない (#617)
+ */
+
+import type { ExecutionOptions, ExecutionResult, InitializationProgress } from '../interfaces/ILanguageExecutor.js';
+
+/** Worker が受け持つ言語 */
+export type ClangLanguage = 'c' | 'cpp';
+
+/**
+ * 実行中の利用者のプログラムを止めたときに stderr へ出す通知 (CExecutor と代理で同じ文字列)。
+ * controller は停止した run の出力を捨てるので、ターミナルからの停止では表示されない
+ */
+export const PROGRAM_STOPPED_NOTICE =
+  '\n[System] Program stopped.\n' + '[System] Runtime will be automatically reset on next execution.\n';
+
+/** Wasmer の SDK が壊れて作り直せないときに stderr へ出す通知 (CExecutor と代理で同じ文字列) */
+export const SDK_CORRUPTED_NOTICE =
+  '\n[System] The WebAssembly runtime is corrupted and cannot be recovered.\n' +
+  '[System] Please reload the page to continue using the C/C++ compiler.\n';
+
+/** 停止した利用者のプログラムの終了コード (SIGKILL 相当。kill された Wasmer のプロセスと同じ値) */
+export const KILLED_EXIT_CODE = 137;
+
+/** メイン → Worker */
+export type ClangWorkerRequest =
+  | {
+      type: 'init';
+      language: ClangLanguage;
+      /** 前の Worker が取得した clang の webc (あれば Worker は取得しない) */
+      clangWebc?: Uint8Array;
+    }
+  | { type: 'run'; runId: number; code: string; options: ExecutionOptions }
+  | { type: 'stdin-line'; runId: number; line: string }
+  | { type: 'stdin-close'; runId: number };
+
+/** Worker → メイン */
+export type ClangWorkerEvent =
+  | { type: 'init-progress'; progress: InitializationProgress }
+  | {
+      type: 'init-done';
+      /** この Worker が取得した clang の webc (メイン側で持ち越す)。受け取って使った場合は無い */
+      clangWebc?: Uint8Array;
+    }
+  | {
+      type: 'init-error';
+      message: string;
+      /** Wasmer の SDK が壊れていて、ページの再読み込みが要る (`WasmerSdkCorruptedError`) */
+      sdkCorrupted: boolean;
+    }
+  | { type: 'stdout'; runId: number; text: string }
+  | { type: 'stderr'; runId: number; text: string }
+  | { type: 'progress'; runId: number; message: string }
+  | { type: 'stdin-ready'; runId: number }
+  | { type: 'program-start'; runId: number }
+  | {
+      type: 'result';
+      runId: number;
+      result: ExecutionResult;
+      /** Worker の中の executor が runtime を作り直す印を立てたか (次の run が作り直す) */
+      runtimeCorrupted: boolean;
+    }
+  /** run が例外で終わった (executor の run が投げた) */
+  | { type: 'run-error'; runId: number; message: string };
+
+const RUN_EVENT_TYPES = new Set([
+  'stdout',
+  'stderr',
+  'progress',
+  'stdin-ready',
+  'program-start',
+  'result',
+  'run-error',
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Worker からのメッセージの形を確かめる。知らない形は null (代理は捨てる) */
+export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
+  if (!isRecord(data) || typeof data.type !== 'string') return null;
+  switch (data.type) {
+    case 'init-progress':
+      return isRecord(data.progress) && typeof data.progress.message === 'string' ? (data as ClangWorkerEvent) : null;
+    case 'init-done':
+      return data.clangWebc === undefined || data.clangWebc instanceof Uint8Array ? (data as ClangWorkerEvent) : null;
+    case 'init-error':
+      return typeof data.message === 'string' && typeof data.sdkCorrupted === 'boolean'
+        ? (data as ClangWorkerEvent)
+        : null;
+    default:
+      break;
+  }
+  if (!RUN_EVENT_TYPES.has(data.type) || !Number.isInteger(data.runId)) return null;
+  switch (data.type) {
+    case 'stdout':
+    case 'stderr':
+      return typeof data.text === 'string' ? (data as ClangWorkerEvent) : null;
+    case 'progress':
+    case 'run-error':
+      return typeof data.message === 'string' ? (data as ClangWorkerEvent) : null;
+    case 'result':
+      return isRecord(data.result) && typeof data.runtimeCorrupted === 'boolean' ? (data as ClangWorkerEvent) : null;
+    default:
+      return data as ClangWorkerEvent;
+  }
+}
+
+/** メインからのメッセージの形を確かめる (Worker の側)。知らない形は null */
+export function parseClangWorkerRequest(data: unknown): ClangWorkerRequest | null {
+  if (!isRecord(data) || typeof data.type !== 'string') return null;
+  switch (data.type) {
+    case 'init':
+      return (data.language === 'c' || data.language === 'cpp') &&
+        (data.clangWebc === undefined || data.clangWebc instanceof Uint8Array)
+        ? (data as ClangWorkerRequest)
+        : null;
+    case 'run':
+      return Number.isInteger(data.runId) && typeof data.code === 'string' && isRecord(data.options)
+        ? (data as ClangWorkerRequest)
+        : null;
+    case 'stdin-line':
+      return Number.isInteger(data.runId) && typeof data.line === 'string' ? (data as ClangWorkerRequest) : null;
+    case 'stdin-close':
+      return Number.isInteger(data.runId) ? (data as ClangWorkerRequest) : null;
+    default:
+      return null;
+  }
+}
