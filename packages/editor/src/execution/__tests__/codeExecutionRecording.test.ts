@@ -35,16 +35,20 @@ const fakeRun = vi.hoisted(() => ({
   impl: async (): Promise<ExecutionResult> => ({ success: true, exitCode: 0 }) as ExecutionResult,
 }));
 
-vi.mock('../../executors/c/CExecutor.js', () => ({
-  WasmerSdkCorruptedError: class WasmerSdkCorruptedError extends Error {},
-  getCExecutor: () => ({
-    config: { id: 'c', name: 'C' },
-    isInitialized: true,
-    initialize: async () => {},
-    run: () => fakeRun.impl(),
-    parseErrors: () => [],
-    abort: () => {},
-  }),
+// C の実行系は Worker の代理 (#711) を偽物にする (LazyClangExecutor が import() して new する)
+vi.mock('../../executors/c/ClangWorkerExecutor.js', () => ({
+  ClangWorkerExecutor: function FakeClangWorkerExecutor() {
+    return {
+      config: { id: 'c', name: 'C' },
+      isInitialized: true,
+      initialize: async () => {},
+      run: () => fakeRun.impl(),
+      parseErrors: () => [],
+      abort: () => {},
+      resetRuntime: async () => {},
+      dispose: () => {},
+    };
+  },
 }));
 vi.mock('../../executors/cpp/CppExecutor.js', () => ({ getCppExecutor: () => null }));
 vi.mock('../../executors/javascript/JavaScriptExecutor.js', () => ({ getJavaScriptExecutor: () => null }));

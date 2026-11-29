@@ -3,7 +3,8 @@
  *
  * 本物の executor の読み込み (`import()`) と初期化を偽物にし、テストが手で解決する Promise で
  * 「読み込み中」「初期化中」に留める。見るのは、読み込みと初期化が最初の initialize まで起きないこと・
- * 並行する initialize が 1 回にまとまること・失敗の後にやり直せること・停止が初期化を止めないこと。
+ * 並行する initialize が 1 回にまとまること・失敗の後にやり直せること・初期化中の停止を本物に渡し、本物が初期化を
+ * 打ち切ったら次の呼び出しでやり直すこと (#711)。
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -173,19 +174,27 @@ describe('LazyClangExecutor (#617)', () => {
     expect(lazy.isInitialized).toBe(true);
   });
 
-  it('keeps initializing after a stop during the wait, so that the next run joins it instead of starting another', async () => {
+  it('hands a stop during the wait to the loaded executor, rejects every waiter when it gives up, and starts over on the next call (#711)', async () => {
     const { lazy, real, inits, loader } = setup();
+    // 代理は初期化中の停止で Worker を terminate し、初期化を reject する
+    real.abort.mockImplementation(() => inits.at(-1)?.done.reject(new Error('stopped')));
 
     const stoppedRun = lazy.initialize();
+    const joined = lazy.initialize();
     loader.resolveNext();
     await flush();
     lazy.abort();
-    const nextRun = lazy.initialize();
-    inits[0]!.done.resolve();
-    await Promise.all([stoppedRun, nextRun]);
+    await expect(stoppedRun).rejects.toThrow('stopped');
+    await expect(joined).rejects.toThrow('stopped');
+    expect(lazy.isInitializing).toBe(false);
 
-    expect(real.abort).toHaveBeenCalledTimes(1);
-    expect(real.initialize).toHaveBeenCalledTimes(1);
+    const retry = lazy.initialize();
+    await flush();
+    inits[1]!.done.resolve();
+    await retry;
+
+    expect(real.initialize).toHaveBeenCalledTimes(2);
+    expect(loader.load).toHaveBeenCalledTimes(1);
     expect(lazy.isInitialized).toBe(true);
   });
 

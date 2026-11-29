@@ -8,8 +8,8 @@
  * - 1 ケースの実行時間の上限は `NON_INTERACTIVE_TIMEOUT_MS` (正本はこの定数)。利用者のプログラムが
  *   動き始めたとき (`onProgramStart`) から数え、ランタイムの読み込みとコンパイルは数えない
  * - 上限を超えたとき・中止されたときは、既存の停止の経路 (`executor.abort()`) で止め、run の終わりを
- *   待たずに結果を確定する。C / C++ は Process の kill と次の run での runtime の作り直し、Python は
- *   Worker の terminate (どちらも停止ボタンと同じ)
+ *   待たずに結果を確定する。C / C++ も Python も実行系の Worker の terminate で、次の run が作り直す
+ *   (どちらも停止ボタンと同じ。C / C++ は #711)
  * - 対話の実行 (ターミナル) の上限は変えない (C / C++ には今も無い)
  */
 

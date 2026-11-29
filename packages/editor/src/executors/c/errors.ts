@@ -16,3 +16,15 @@ export class WasmerSdkCorruptedError extends Error {
     this.name = 'WasmerSdkCorruptedError';
   }
 }
+
+/**
+ * 初期化 (Worker の起動・Wasmer の初期化・clang の取得) を停止で打ち切った (#711)。
+ * 停止は C / C++ の実行系の Worker を terminate するので、待っていた initialize はこれで reject する。
+ * 次の initialize は新しい Worker で初めからやり直す
+ */
+export class ClangInitializationStoppedError extends Error {
+  constructor() {
+    super('The C/C++ runtime initialization was stopped.');
+    this.name = 'ClangInitializationStoppedError';
+  }
+}
