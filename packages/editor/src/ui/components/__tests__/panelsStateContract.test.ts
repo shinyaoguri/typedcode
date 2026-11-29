@@ -187,10 +187,13 @@ describe('terms notice', () => {
     const ok = notice()!.querySelector<HTMLButtonElement>('[data-action="ok"]')!;
 
     handle!.accept();
+    // ハンドルだけで閉じる (ボタンを押さなくても同意になる)
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+    expect(notice()).toBeNull();
+
     handle!.accept();
     ok.click();
     expect(onAccepted).toHaveBeenCalledTimes(1);
-    expect(notice()).toBeNull();
   });
 
   it('carries the scope note (#240) after the notice text', () => {
