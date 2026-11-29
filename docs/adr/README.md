@@ -90,6 +90,7 @@
 | [0056](0056-python-in-opaque-origin-runner.md) | Accepted | Python (Pyodide) を opaque origin の sandbox iframe (`allow-scripts` + `allow="cross-origin-isolated"`) の中の classic Worker で実行し、proof の保存領域から隔離する (SAB は runner が作り、親は行を渡す・fail closed・通信は取得元と PyPI だけ。ADR-0047 の Worker の置き場所を改訂) |
 | [0057](0057-keep-closed-tabs-as-archive.md) | Accepted (決定 1 の例外 = 復元で見つけたイベント列の飛びより後を保全に写して events から外す、を ADR-0058 で追補 #878) | 閉じたタブ・取り込みで置き換えたタブ・前のセッションを、消さずに「閉じたタブ」として残す (exam を除く。削除は利用者の明示の操作だけ・1 transaction で書き失敗は削除へ倒さない・`DB_VERSION` は上げない・開き直したタブは元のセッションで署名を続ける) |
 | [0058](0058-truncate-record-at-sequence-gap.md) | Accepted | 復元で見つけたイベント列の飛びは、手前で記録を切り詰め、飛びより後を保全に写してから events から外す (#413 と同じ `unprovenContents` と通知・写すのと外すのは 1 つの transaction・証明に戻さない・ADR-0057 の決定 1 への唯一の例外・切り詰めたタブの以後は署名されないことを受け入れる) |
+| [0059](0059-clang-in-dedicated-worker-terminated-on-stop.md) | Accepted | C / C++ の実行系 (Wasmer + clang) を同じ origin の専用の module Worker で動かし、停止では Worker を terminate して次の run で作り直す (`Process.kill()` は協調的で wasm を止めない・SDK の内部の worker の強制終了と現状維持を却下・opaque origin の箱は C / C++ に要らない・webc はメイン側で持ち越す・本番は `worker.plugins`) |
 
 ## 参考
 
