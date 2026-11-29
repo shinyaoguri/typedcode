@@ -76,10 +76,8 @@ test('通知から規約を開いて同意すると通知が閉じ、同意の�
   const app = new EditorApp(page);
   await page.goto('/');
   await app.waitReady();
-  await app.typeCode('int a;');
-  // 同意する前に作ったタブ。
+  // 同意する前に作ったタブ。書き始めると同意になる (#908) ので、同意するまでどのタブにも入力しない。
   await app.addTab();
-  await app.typeCode('int b;');
 
   await termsNotice(app).locator('[data-action="open-terms"]').click();
   await waitDialogOpen(app, 'terms');
@@ -105,6 +103,51 @@ test('通知から規約を開いて同意すると通知が閉じ、同意の�
   }
   const result = runVerifyCli(zipPath, ['--mode', 'fast']);
   expect(result.passed, result.stdout + result.stderr).toBe(true);
+});
+
+test('通知を押さずに書き始めると同意として通知が閉じ、どのタブにも termsAccepted が最初の contentChange より前にちょうど 1 件載る (#908)', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await page.goto('/');
+  await app.waitReady();
+  await expect.poll(() => app.appState()).toBe('ready');
+  // 同意する前に作ったタブ (入力はまだ無い)。
+  await app.addTab();
+  await expect(termsNotice(app)).toBeVisible();
+
+  // 通知の OK も「利用規約」も押さずに、最初の入力をする。
+  await app.typeCode('i');
+  await expect(termsNotice(app)).toHaveCount(0);
+  const stored = await page.evaluate(() => window.localStorage.getItem('typedcode-terms-accepted'));
+  expect(stored, 'terms flag written on the first input').not.toBeNull();
+  expect(JSON.parse(stored!).version).toBe('1.0');
+  await app.typeCode('nt a;');
+
+  // 同意した後に作ったタブ。
+  await app.addTab();
+  await app.typeCode('int c;');
+  await app.waitForSynced();
+  await app.expectConsistent();
+
+  const zipPath = await app.exportAllTabs();
+  const proofs = await readAllProofEvents(zipPath);
+  expect(proofs.size).toBe(3);
+  for (const [entry, events] of proofs) {
+    const terms = events.flatMap((e, i) => (e.type === 'termsAccepted' ? [i] : []));
+    expect(terms, `termsAccepted exactly once in ${entry}`).toHaveLength(1);
+    const firstContent = events.findIndex((e) => e.type === 'contentChange');
+    if (firstContent !== -1) {
+      expect(terms[0], `termsAccepted before the first contentChange in ${entry}`).toBeLessThan(firstContent);
+    }
+  }
+  const result = runVerifyCli(zipPath, ['--mode', 'fast']);
+  expect(result.passed, result.stdout + result.stderr).toBe(true);
+
+  // 同意は残るので、開き直しても通知は出ない。
+  await app.reloadAndResume();
+  await expect.poll(() => app.appState()).toBe('ready');
+  await expect(termsNotice(app)).toHaveCount(0);
 });
 
 test('規約に同意済みなら / で通知は出ない', async ({ page }) => {
