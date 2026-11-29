@@ -8,12 +8,20 @@
  * 親からも contentWindow の中身には触れないので、スクロール位置の保存/復帰は
  * postMessage ブリッジ (PREVIEW_BRIDGE_SCRIPT) で行う。内容の投入は srcdoc に一本化する
  * (#299: src と srcdoc を混在させると残った srcdoc が優先されて再表示が空になる)。
+ *
+ * 試験ではプレビューを無効にする (#723): srcdoc に meta CSP を入れても WebRTC (STUN の UDP) は
+ * Chromium で止まらないので、外部への通信を確実に止める手段として描くこと自体をしない。
  */
 
 import type { TabManager, TabState } from '../tabs/TabManager.js';
 import type * as monaco from 'monaco-editor';
 import { escapeHtml } from '@typedcode/shared';
 import { tabFullFilename } from '../tabs/TabUIController.js';
+import { t } from '../../i18n/index.js';
+
+/** プレースホルダーの文言の i18n キー (通常 / 試験で無効)。`data-i18n` に入れて言語切替に追従させる */
+const PLACEHOLDER_KEY_NO_HTML = 'preview.noHtml';
+const PLACEHOLDER_KEY_DISABLED = 'preview.disabledInExam';
 
 /** プレビュー → 親: 現在のスクロール位置 */
 const MSG_SCROLL = 'tc-preview-scroll';
@@ -57,6 +65,11 @@ export interface BrowserPreviewPanelOptions {
    * 許可されない HTML タブは描かない (保存状態の復元や直接の状態変更で html になったタブを含む)
    */
   isTabLanguageAllowed?: (tab: TabState) => boolean;
+  /**
+   * プレビューそのものを無効にするか (#723。試験)。省略時は無効にしない。
+   * 真の間は HTML タブの有無・許可言語より先に判定し、srcdoc を一切入れない
+   */
+  isPreviewDisabled?: () => boolean;
 }
 
 /**
@@ -64,8 +77,9 @@ export interface BrowserPreviewPanelOptions {
  * - rendered: HTML タブを描いた
  * - empty: HTML タブが無い (プレースホルダー)
  * - not-allowed: HTML タブはあるが、どれも許可されない言語なので描かない (プレースホルダー)
+ * - disabled: プレビュー自体が無効 (試験。#723)。HTML タブの有無を問わず描かない (専用の文言のプレースホルダー)
  */
-export type PreviewState = 'rendered' | 'empty' | 'not-allowed';
+export type PreviewState = 'rendered' | 'empty' | 'not-allowed' | 'disabled';
 
 export class BrowserPreviewPanel {
   private options: BrowserPreviewPanelOptions | null = null;
@@ -237,8 +251,8 @@ export class BrowserPreviewPanel {
     const result = this.generatePreviewContent();
 
     if ('state' in result) {
-      // HTMLファイルがない (または許可されない) 場合はプレースホルダーを表示
-      this.showPlaceholder();
+      // HTMLファイルがない (許可されない・プレビューが無効) 場合はプレースホルダーを表示
+      this.showPlaceholder(result.state === 'disabled' ? PLACEHOLDER_KEY_DISABLED : PLACEHOLDER_KEY_NO_HTML);
       this.updateFilename('');
       this.panelEl?.setAttribute('data-preview-state', result.state);
       return;
@@ -262,7 +276,7 @@ export class BrowserPreviewPanel {
   /**
    * プレースホルダーを表示
    */
-  private showPlaceholder(): void {
+  private showPlaceholder(messageKey: string): void {
     if (this.iframe) {
       // srcdoc = '' では属性が残り、後の投入と混在しうる (#299)。属性ごと外して
       // about:blank に戻す (前の内容のスクリプトもここで止まる)。
@@ -274,6 +288,12 @@ export class BrowserPreviewPanel {
     this.lastScrollPosition = { x: 0, y: 0 };
     if (this.placeholder) {
       this.placeholder.style.display = 'flex';
+      // 文言は data-i18n ごと差し替える (言語切替の updateDOMTranslations でも同じ文言が出る)
+      const message = this.placeholder.querySelector('p');
+      if (message && message.getAttribute('data-i18n') !== messageKey) {
+        message.setAttribute('data-i18n', messageKey);
+        message.textContent = t(messageKey);
+      }
     }
   }
 
@@ -344,9 +364,12 @@ export class BrowserPreviewPanel {
 
   /**
    * プレビューコンテンツを生成
-   * @returns HTMLコンテンツとファイル名、または描かない理由 (`empty` / `not-allowed`)
+   * @returns HTMLコンテンツとファイル名、または描かない理由 (`disabled` / `empty` / `not-allowed`)
    */
   private generatePreviewContent(): { html: string; filename: string } | { state: Exclude<PreviewState, 'rendered'> } {
+    // 試験では何よりも先に止める (#723)。タブの内容も読まない
+    if (this.options?.isPreviewDisabled?.()) return { state: 'disabled' };
+
     const tabManager = this.options?.getTabManager();
     if (!tabManager) return { state: 'empty' };
 

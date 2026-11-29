@@ -25,7 +25,7 @@ beforeEach(() => {
     <div class="editor-container" id="ec"></div>
     <div id="browser-preview">
       <span id="preview-filename"></span>
-      <div id="preview-placeholder"></div>
+      <div id="preview-placeholder"><p data-i18n="preview.noHtml">no html</p></div>
       <iframe id="preview-iframe"></iframe>
     </div>`;
 });
@@ -34,8 +34,14 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function open(tabs: TabState[], activeId: string, isTabLanguageAllowed?: (t: TabState) => boolean): HTMLElement {
-  const panel = new BrowserPreviewPanel();
+function open(
+  tabs: TabState[],
+  activeId: string,
+  isTabLanguageAllowed?: (t: TabState) => boolean,
+  isPreviewDisabled?: () => boolean
+): HTMLElement {
+  lastPanel = new BrowserPreviewPanel();
+  const panel = lastPanel;
   panel.initialize({
     panelId: 'browser-preview',
     toggleButtonId: 'none',
@@ -45,9 +51,16 @@ function open(tabs: TabState[], activeId: string, isTabLanguageAllowed?: (t: Tab
     editorContainer: document.getElementById('ec')!,
     getTabManager: () => fakeTabManager(tabs, activeId),
     ...(isTabLanguageAllowed ? { isTabLanguageAllowed } : {}),
+    ...(isPreviewDisabled ? { isPreviewDisabled } : {}),
   });
   panel.show();
   return document.getElementById('browser-preview')!;
+}
+
+let lastPanel: BrowserPreviewPanel | null = null;
+
+function placeholderKey(): string | null {
+  return document.querySelector('#preview-placeholder p')?.getAttribute('data-i18n') ?? null;
 }
 
 function iframe(): HTMLIFrameElement {
@@ -76,5 +89,45 @@ describe('BrowserPreviewPanel language gate (#727)', () => {
   it('renders HTML tabs without a gate (casual / class)', () => {
     const el = open([tab('a', 'html', '<p>x</p>')], 'a');
     expect(el.dataset.previewState).toBe('rendered');
+  });
+});
+
+describe('BrowserPreviewPanel disabled in exam (#723)', () => {
+  it('puts no srcdoc into the iframe while the preview is disabled, even for an allowed HTML tab', () => {
+    const el = open(
+      [tab('a', 'html', '<img src="http://x.test/a.png">')],
+      'a',
+      () => true,
+      () => true
+    );
+    expect([el.dataset.previewState, iframe().hasAttribute('srcdoc'), placeholderKey()]).toEqual([
+      'disabled',
+      false,
+      'preview.disabledInExam',
+    ]);
+  });
+
+  it('restores the normal placeholder message and rendering once the preview is no longer disabled', () => {
+    let disabled = true;
+    const el = open(
+      [tab('a', 'html', '<p>x</p>')],
+      'a',
+      () => true,
+      () => disabled
+    );
+    disabled = false;
+    lastPanel!.refresh();
+    expect([el.dataset.previewState, iframe().getAttribute('srcdoc')?.startsWith('<p>x</p>')]).toEqual([
+      'rendered',
+      true,
+    ]);
+  });
+
+  it('shows the normal no-HTML message again after leaving the disabled state with no HTML tab', () => {
+    let disabled = true;
+    const el = open([tab('a', 'c', 'int x;')], 'a', undefined, () => disabled);
+    disabled = false;
+    lastPanel!.refresh();
+    expect([el.dataset.previewState, placeholderKey()]).toEqual(['empty', 'preview.noHtml']);
   });
 });

@@ -101,6 +101,8 @@ export interface TranslationKeys {
     title: string;
     refresh: string;
     noHtml: string;
+    /** 試験ではプレビューを無効にする (#723) ときのプレースホルダー */
+    disabledInExam: string;
   };
 
   // Reset confirmation dialog

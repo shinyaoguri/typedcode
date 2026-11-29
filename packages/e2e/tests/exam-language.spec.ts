@@ -10,7 +10,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * - 言語セレクタの html の選択肢は無効 (選べない)
  * - select の値を直接 html に書き換えて change を投げても、タブの言語は c のまま (言語変更の境界)
  * - 保存状態 (sessionStorage のタブ状態) を html に書き換えてリロードしても、HTML プレビューは描かれず
- *   (`#browser-preview[data-preview-state="not-allowed"]`)、実行も始まらない (`data-exec-run` が付かない)。
+ *   (試験ではプレビュー自体が無効なので、許可言語の判定より先に `#browser-preview[data-preview-state="disabled"]`。
+ *   #723。許可言語によるプレビューの境界はユニットテスト BrowserPreviewPanel.languageGate.test.ts が見る)、
+ *   実行も始まらない (`data-exec-run` が付かない)。
  *   打鍵したコードは復元される
  * - その状態で export した proof (proof.language = html) は、正しい問題パッケージを渡した verify-cli が
  *   許可言語の照合 (`Languages: FAIL`) で exit 1 にする。チェーン・束縛の他の要素は PASS のまま
@@ -85,7 +87,7 @@ test('exam: 許可されない言語 (html) は選べず、直接の変更も復
     expect((await app.snapshot()).tabs[0]?.content).toContain(answer.trim());
 
     await page.locator('#toggle-preview-btn').click();
-    await expect(page.locator('#browser-preview')).toHaveAttribute('data-preview-state', 'not-allowed');
+    await expect(page.locator('#browser-preview')).toHaveAttribute('data-preview-state', 'disabled');
     await expect(page.locator('#preview-iframe')).not.toHaveAttribute('srcdoc', /.*/);
 
     await page.locator('#run-code-btn').click();

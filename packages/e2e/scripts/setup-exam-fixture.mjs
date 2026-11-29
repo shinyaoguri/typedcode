@@ -5,6 +5,8 @@
  * 作るもの (すべて packages/e2e/fixtures/exam/ 配下。gitignore 済みで、リポジトリの追跡ファイルには一切書かない):
  *   - p1.tcexam / other.tcexam … 出題者鍵で署名・封印した問題パッケージ (v2 バンドル 1 問)。other は examId だけが違い、
  *                                 p1 の提出に対しては「別の問題パッケージ」(束縛の負のオラクル)
+ *   - html.tcexam              … 同じ問題で、許可言語に html を含む (`c,html`) パッケージ。試験では HTML を許可しても
+ *                                 プレビューを無効にすること (#723) を確かめる
  *   - authority-keys.mjs       … 上記の署名に使った出題者「公開」鍵 (`LOCAL_EXAM_AUTHORITY_KEYS`)。秘密鍵はディスクに残さない
  *   - fixture.json             … spec が読む入口 (監督コード・パッケージのパス・keyId)
  *
@@ -36,6 +38,11 @@ export const EXAM_FIXTURE_CODE = 'E2ETEST1';
 /** 問題パッケージ生成の入口 (packages/workers)。 */
 const MAKE_PACKAGE_SCRIPT = 'packages/workers/scripts/make-exam-package.mjs';
 
+/** 既定のパッケージ (p1 / other) の許可言語。 */
+const DEFAULT_LANGUAGES = 'c';
+/** html.tcexam の許可言語 (#723)。 */
+export const HTML_PACKAGE_LANGUAGES = 'c,html';
+
 /** 封印する平文: /author が出す v2 バンドル (tcexam-exam/1) の 1 問。 */
 export const BUNDLE = {
   schema: 'tcexam-exam/1',
@@ -56,7 +63,7 @@ export const BUNDLE = {
  * fixture.json に封印した平文を残して突き合わせる (#718: starter を変えた後に古い package で走らない)。
  */
 export function isFixtureComplete(dir) {
-  const files = ['fixture.json', 'authority-keys.mjs', 'p1.tcexam', 'other.tcexam'];
+  const files = ['fixture.json', 'authority-keys.mjs', 'p1.tcexam', 'other.tcexam', 'html.tcexam'];
   if (!files.every((f) => existsSync(join(dir, f)))) return false;
   try {
     const fixture = JSON.parse(readFileSync(join(dir, 'fixture.json'), 'utf8'));
@@ -70,7 +77,7 @@ export function isFixtureComplete(dir) {
  * make-exam-package.mjs で `.tcexam` を 1 つ作る。秘密鍵は env で渡すだけで、ディスクにもログにも出さない。
  * @returns {string | null} 失敗時はエラーメッセージ
  */
-function makePackage({ root, problemFile, out, examId, keyId, privateJwk }) {
+function makePackage({ root, problemFile, out, examId, languages, keyId, privateJwk }) {
   const res = spawnSync(
     process.execPath,
     [
@@ -78,7 +85,7 @@ function makePackage({ root, problemFile, out, examId, keyId, privateJwk }) {
       ...['--problem', problemFile],
       ...['--exam-id', examId],
       ...['--problem-id', 'p1'],
-      ...['--languages', 'c'],
+      ...['--languages', languages],
       ...['--token', EXAM_FIXTURE_CODE],
       ...['--out', out],
     ],
@@ -123,8 +130,9 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
     const problemFile = join(work, 'bundle.json');
     writeFileSync(problemFile, JSON.stringify(BUNDLE));
     const targets = [
-      { out: join(dir, 'p1.tcexam'), examId: 'e2e-exam' },
-      { out: join(dir, 'other.tcexam'), examId: 'e2e-exam-other' },
+      { out: join(dir, 'p1.tcexam'), examId: 'e2e-exam', languages: DEFAULT_LANGUAGES },
+      { out: join(dir, 'other.tcexam'), examId: 'e2e-exam-other', languages: DEFAULT_LANGUAGES },
+      { out: join(dir, 'html.tcexam'), examId: 'e2e-exam-html', languages: HTML_PACKAGE_LANGUAGES },
     ];
     for (const target of targets) {
       const failure = makePackage({ root, problemFile, keyId, privateJwk, ...target });
@@ -164,6 +172,7 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
         code: EXAM_FIXTURE_CODE,
         package: 'p1.tcexam',
         otherPackage: 'other.tcexam',
+        htmlPackage: 'html.tcexam',
         keyId,
         problemId: 'p1',
         starter: BUNDLE.problems[0].starter.content,

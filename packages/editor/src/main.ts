@@ -919,6 +919,9 @@ function initializeCodeExecution(): void {
     getTabManager: () => ctx.tabManager,
     // 試験の許可言語 (#727): HTML プレビュー開始の境界
     isTabLanguageAllowed: (tab) => languagePolicyFor(ctx).isAllowed(tab, tab.language),
+    // 試験ではプレビューを無効にする (#723)。meta CSP では WebRTC を止められないため。
+    // パッケージの欄は読まない (通信方針の無い旧パッケージも止める側)
+    isPreviewDisabled: () => ctx.examMode,
   });
 
   const copyCodeBtn = document.getElementById('copy-code-btn');

@@ -38,7 +38,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 | 範囲の注記 (`[data-banner="terms"]` 内と `[data-dialog="terms"]` 内) | `data-note` | `scope` | 「書き写しや外部の支援の有無は証明しない」注記 (#240 の D3。i18n `scopeNote.text`)。練習の規約通知では本文の後ろ、規約モーダルでは `terms.intro` の直後の要素。ADR-0015 のランディングにあった注記を #644 で入口のこの 2 か所に移した |
 | モード表示 (`.mode-badge`) | `data-mode` | `casual` / `class` / `assignment` / `exam` | titlebar の今のモード (#644。`ui/components/ModeBadge.ts`)。押しても何も起きない (切替メニューは無い) |
 | not-found 画面のリンク (`#not-found-page a`) | `data-action` | `open-editor` | 未知パスの画面にある唯一のリンク (`href="/"`)。#644 |
-| `#browser-preview` | `data-preview-state` | `rendered` / `empty` / `not-allowed` | HTML プレビューを最後に描き直した結果 (`BrowserPreviewPanel.refresh`。#727)。`empty` = HTML タブが無い、`not-allowed` = HTML タブはあるが試験の許可言語に入らないので描かない (どちらもプレースホルダー)。パネルを最初に開くまでは属性なし |
+| `#browser-preview` | `data-preview-state` | `rendered` / `empty` / `not-allowed` / `disabled` | HTML プレビューを最後に描き直した結果 (`BrowserPreviewPanel.refresh`。#727)。`empty` = HTML タブが無い、`not-allowed` = HTML タブはあるが試験の許可言語に入らないので描かない、`disabled` = 試験なのでプレビュー自体を無効にしている (#723。HTML タブの有無・許可言語より先に判定し、srcdoc を入れない) (いずれもプレースホルダー)。パネルを最初に開くまでは属性なし |
 | `#language-selector option` | `disabled` / `hidden` (標準属性) | — | 試験の許可言語に入らない選択肢 (#727。`app/examLanguageGuard.ts` の `applyLanguageOptions`)。試験以外とパッケージが許可言語を挙げないときは付けない。`#block-notification[data-notice]` の `language-not-allowed` は、許可されない言語への変更・実行を断ったときの通知 |
 
 ## 作問画面 (`/author`)
