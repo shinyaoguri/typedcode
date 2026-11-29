@@ -3,7 +3,6 @@
  *
  * 封印する平文 (BUNDLE) を変えたら、古い fixture を用意済みと見なさず作り直させる。
  * starter を空から非空に変えた後に古い package のまま走ると、exam の E2E が原因から離れた所で落ちる。
- * パッケージを足したとき (#723 の html.tcexam) も、足す前の fixture を用意済みと見なさない。
  * 実行: `node --test packages/e2e/scripts/setup-exam-fixture.test.mjs` (CI は check job)。
  */
 
@@ -16,10 +15,8 @@ import { BUNDLE, isFixtureComplete } from './setup-exam-fixture.mjs';
 
 let dir;
 
-const PACKAGE_FILES = ['authority-keys.mjs', 'p1.tcexam', 'other.tcexam', 'html.tcexam'];
-
 function writeFixture(fixtureJson) {
-  for (const f of PACKAGE_FILES) writeFileSync(join(dir, f), '');
+  for (const f of ['authority-keys.mjs', 'p1.tcexam', 'other.tcexam']) writeFileSync(join(dir, f), '');
   writeFileSync(join(dir, 'fixture.json'), fixtureJson);
 }
 
@@ -45,12 +42,6 @@ describe('isFixtureComplete', () => {
 
   it('treats a fixture without a recorded bundle as incomplete', () => {
     writeFixture(JSON.stringify({ code: 'E2ETEST1' }));
-    assert.equal(isFixtureComplete(dir), false);
-  });
-
-  it('treats a fixture generated before the html package existed as incomplete (#723)', () => {
-    writeFixture(JSON.stringify({ bundle: BUNDLE }));
-    rmSync(join(dir, 'html.tcexam'));
     assert.equal(isFixtureComplete(dir), false);
   });
 

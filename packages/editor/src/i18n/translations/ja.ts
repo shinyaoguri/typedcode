@@ -80,7 +80,6 @@ export const ja: TranslationKeys = {
     title: 'プレビュー',
     refresh: 'プレビューを更新',
     noHtml: 'HTMLファイルがありません。HTMLタブを作成してプレビューを表示してください。',
-    disabledInExam: '試験中はプレビューを表示できません。',
   },
 
   resetDialog: {

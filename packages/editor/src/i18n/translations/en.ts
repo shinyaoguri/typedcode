@@ -80,7 +80,6 @@ export const en: TranslationKeys = {
     title: 'Preview',
     refresh: 'Refresh Preview',
     noHtml: 'No HTML file found. Create an HTML tab to see a preview.',
-    disabledInExam: 'The preview is not available during an exam.',
   },
 
   resetDialog: {
