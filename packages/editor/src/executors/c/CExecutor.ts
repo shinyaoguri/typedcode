@@ -2,6 +2,11 @@
  * C Language Executor
  *
  * Compiles and executes C code in the browser using Wasmer SDK and Clang.
+ *
+ * この executor は C / C++ の実行系の専用 Worker (`clangWorker.ts`) の中でだけ動き、メイン側は代理の
+ * `ClangWorkerExecutor` を使う (#711)。`Process.kill()` は走っている wasm を止めないので、ターミナルからの停止は
+ * 代理が Worker ごと terminate する。ここの `abort()` (run ごとの `ActiveRun`・段階の境目の停止) は Worker の中の
+ * 契約として残してある (Worker の中で run が先へ進まないこと)
  */
 
 // 0.19 以降の SDK は wasm 本体と worker を自分で `new URL(..., import.meta.url)` で解決する
@@ -19,6 +24,8 @@ import {
 import { CLANG_ASSETS_ORIGIN } from '../../config/deliveryHeaders.js';
 import { BaseExecutor } from '../base/BaseExecutor.js';
 import { WasmerSdkCorruptedError } from './errors.js';
+import { parseClangErrors, STDOUT_SUPPORT_BASENAME } from './clangDiagnostics.js';
+import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
 import type {
   ExecutorConfig,
   ExecutionCallbacks,
@@ -116,9 +123,6 @@ const RUNTIME_ERROR_PATTERNS = [
 
 // 判定する側が Wasmer を読まずに済むよう、型は errors.ts に置く (#617)
 export { WasmerSdkCorruptedError };
-
-/** stdout を非バッファにする支援コードのファイル名 (拡張子を除く)。利用者のソースの隣に置く */
-const STDOUT_SUPPORT_BASENAME = '__typedcode_stdout';
 
 /**
  * stdout を非バッファにする支援コード (#709)。利用者のソースとは**別の翻訳単位**としてコンパイル・リンクする。
@@ -313,10 +317,7 @@ export class CExecutor extends BaseExecutor {
         if (run.aborted) return abortedResult();
         // If reinitialization fails with SDK corruption, inform user to reload
         if (error instanceof WasmerSdkCorruptedError) {
-          callbacks.onStderr(
-            '\n[System] The WebAssembly runtime is corrupted and cannot be recovered.\n' +
-              '[System] Please reload the page to continue using the C/C++ compiler.\n'
-          );
+          callbacks.onStderr(SDK_CORRUPTED_NOTICE);
           return {
             success: false,
             exitCode: 1,
@@ -504,9 +505,7 @@ export class CExecutor extends BaseExecutor {
 
     if (isProgram) {
       // Notify user
-      run.callbacks.onStderr(
-        '\n[System] Program stopped.\n' + '[System] Runtime will be automatically reset on next execution.\n'
-      );
+      run.callbacks.onStderr(PROGRAM_STOPPED_NOTICE);
     }
 
     // Mark runtime for reset as a conservative fallback
@@ -588,31 +587,20 @@ export class CExecutor extends BaseExecutor {
   }
 
   parseErrors(stderr: string): ParsedError[] {
-    const errors: ParsedError[] = [];
-    // clang error format: "filename:line:column: severity: message"
-    // Matches .c, .cpp, .cc, .cxx files
-    // `fatal error` (例: 見つからない #include) は error のマーカーにする (#708)
-    const regex =
-      /(<stdin>|main\.c(?:pp)?|[\w.]+\.(?:c|cpp|cc|cxx)):(\d+):(\d+):\s*(fatal error|error|warning|note):\s*(.+)/g;
+    return parseClangErrors(stderr);
+  }
 
-    for (const match of stderr.matchAll(regex)) {
-      // 支援コード (別の翻訳単位。#709) の診断は利用者のソースの行ではないので、マーカーにしない
-      if (match[1]?.startsWith(`${STDOUT_SUPPORT_BASENAME}.`)) continue;
-      const line = match[2];
-      const column = match[3];
-      const severity = match[4];
-      const message = match[5];
-      if (line && column && severity && message) {
-        errors.push({
-          line: parseInt(line, 10),
-          column: parseInt(column, 10),
-          severity: severity === 'fatal error' ? 'error' : (severity as 'error' | 'warning' | 'note'),
-          message: message,
-        });
-      }
-    }
+  /**
+   * 取得済みの clang の webc (#711)。この executor は専用の Worker の中で動き、停止のたびに Worker ごと捨てられるので、
+   * host (`clangWorkerHost.ts`) がこれをメイン側へ写し、次の Worker に `useClangWebc` で渡して取り直さない
+   */
+  get clangWebc(): Uint8Array | null {
+    return this.clangBinary;
+  }
 
-    return errors;
+  /** 前の Worker が取得した clang の webc を使う。持っていれば initialize は取得しない (#711) */
+  useClangWebc(bytes: Uint8Array): void {
+    this.clangBinary = bytes;
   }
 
   override dispose(): void {

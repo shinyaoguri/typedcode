@@ -108,7 +108,6 @@ function deliveryHeadersFile(): Plugin {
 export default defineConfig({
   plugins: [
     wasm(),
-    wasmerSdkBundledWorkers(),
     deliveryHeadersFile(),
     // vite-plugin-top-level-await は使わない (#255)。このプラグインは
     // チャンクの全エクスポートを先頭の let へ巻き上げて本体を async IIFE で包むため、
@@ -156,6 +155,10 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    // @wasmer/sdk を import するのは C / C++ の実行系の専用 Worker (`executors/c/clangWorker.ts`) だけ (#711)。
+    // 本番ビルドの Worker のバンドルには上の `plugins` が掛からない (dev だけ掛かる) ので、SDK の worker と glue の
+    // 差し替え (#364) はここで Worker のバンドルに掛ける。SDK の worker pool は Worker の中から起こす nested worker になる
+    plugins: () => [wasmerSdkBundledWorkers()],
   },
   server: {
     port: editorPort,
@@ -198,7 +201,8 @@ export default defineConfig({
             // static に届いて index.html に modulepreload が載り、not-found を含む全ページが約 190KB の glue を
             // 読む (`production-build.spec.ts` の not-found が見張る)。ランタイムは groups の test に渡って
             // こないので直接は固定できないが、glue をグループに取ると同居先から外れ、独立した
-            // `rolldown-runtime` チャンクに戻る
+            // `rolldown-runtime` チャンクに戻る。#711 からは SDK を import するのは C / C++ の実行系の Worker のバンドル
+            // (上の `worker.plugins`) だけで、メインのグラフには glue が無いが、SDK がメイン側に戻ったときの備えに残す
             { name: 'wasmer_sdk_js', test: /[\\/]@wasmer[\\/]sdk[\\/]pkg[\\/]wasmer_sdk_js\.js$/ },
           ],
         },

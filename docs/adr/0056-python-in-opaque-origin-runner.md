@@ -82,7 +82,7 @@ ADR-0047 は Python (Pyodide) をメインスレッドから専用の module Wor
 
 ### Follow-ups / 残課題
 
-- C / C++ (Wasmer) は今回の対象外で、これまでどおり親の realm で動く。Wasmer の SDK は module Worker と自前の配信を使うので、同じ箱に入れるには別の検証が要る
+- C / C++ (Wasmer) は今回の対象外で、これまでどおり親の realm で動く。Wasmer の SDK は module Worker と自前の配信を使うので、同じ箱に入れるには別の検証が要る (2026-11-29 追記: [ADR-0059](0059-clang-in-dedicated-worker-terminated-on-stop.md) で同じ origin の専用の module Worker に移した。同じ箱には入れていない)
 - 親に CSP を入れるとき (#411) は、srcdoc が親の CSP を継承するので、runner の取得元と blob の Worker を塞がないこと
 - 通信の権限 (PyPI) の扱いは #723
 - Cloudflare Pages の本番 URL では確かめていない (本番と同じヘッダを返す手元の配信と、本番ビルドの `vite preview` で確かめた)

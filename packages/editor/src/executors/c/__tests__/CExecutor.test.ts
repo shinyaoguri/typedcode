@@ -201,9 +201,7 @@ const { CExecutor, C_COMPILE_FLAGS, STDOUT_SUPPORT_SOURCE, pipeInteractiveStdin 
 const { CppExecutor, LIBCXX_VERSION_WARNING_GUARD, LIBCXX_VERSION_WARNING_GUARD_PATH } = await import(
   '../../cpp/CppExecutor.js'
 );
-const { C_EXECUTOR_CONFIG, CPP_EXECUTOR_CONFIG, getLazyCExecutor, getLazyCppExecutor } = await import(
-  '../LazyClangExecutor.js'
-);
+const { C_EXECUTOR_CONFIG, CPP_EXECUTOR_CONFIG } = await import('../LazyClangExecutor.js');
 
 function collectCallbacks() {
   const out = { stdout: '', stderr: '', stdin: null as InteractiveStdin | null };
@@ -336,6 +334,17 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('exposes the clang webc it downloaded and initializes from a handed-over webc without downloading (#711)', async () => {
+    const executor = await readyExecutor();
+    expect(executor.clangWebc).toEqual(new Uint8Array([1, 2, 3]));
+
+    const next = new CExecutor();
+    next.useClangWebc(new Uint8Array([9]));
+    await next.initialize();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(next.isInitialized).toBe(true);
+  });
+
   it('releases the Wasmer client of a failed clang download and downloads again on the next initialize (#617)', async () => {
     const executor = new CExecutor();
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 503, statusText: 'Service Unavailable' }));
@@ -354,15 +363,6 @@ describe('the lazy C / C++ entry (#617)', () => {
   it('carries the same config as the executors it loads', () => {
     expect(C_EXECUTOR_CONFIG).toEqual(new CExecutor().config);
     expect(CPP_EXECUTOR_CONFIG).toEqual(new CppExecutor().config);
-  });
-
-  it('initializes the shared CExecutor and CppExecutor singletons on the first initialize', async () => {
-    const { getCExecutor } = await import('../CExecutor.js');
-    const { getCppExecutor } = await import('../../cpp/CppExecutor.js');
-    await getLazyCExecutor().initialize();
-    await getLazyCppExecutor().initialize();
-    expect(getCExecutor().isInitialized).toBe(true);
-    expect(getCppExecutor().isInitialized).toBe(true);
   });
 });
 
