@@ -36,6 +36,8 @@ export interface CapacityPadResult {
 
 /** `timeExportProof` が記録する 1 回分 (exportProof の呼び出しから解決まで) */
 export interface CapacityConstructTiming {
+  /** 呼び出した時刻 (`performance.now()`)。押してから構築までの区間を測る (#874) */
+  startedAt: number;
   ms: number;
   error?: string;
 }
@@ -68,10 +70,10 @@ export function installCapacityHook(getTabManager: () => TabManager | null): voi
       const t0 = performance.now();
       try {
         const out = await original(finalContent);
-        constructTimings.push({ ms: performance.now() - t0 });
+        constructTimings.push({ startedAt: t0, ms: performance.now() - t0 });
         return out;
       } catch (e) {
-        constructTimings.push({ ms: performance.now() - t0, error: String(e) });
+        constructTimings.push({ startedAt: t0, ms: performance.now() - t0, error: String(e) });
         throw e;
       }
     };

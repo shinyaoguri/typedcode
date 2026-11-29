@@ -22,6 +22,10 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * - **段階的な水増し** (`padded ladder`): 実際に打鍵した短い列を dev フック `__tcTestCapacity.pad` で指定の件数まで
  *   複製し (packages/editor/src/export/capacityPadding.ts)、同じ本物の「ダウンロード」で export する。**水増しした proof は
  *   容量の測定用で、ハッシュチェーンが繋がらず検証に通らない**。ZIP は保存せず、大きさと時間だけを記録する
+ * - 構築の前の区間 (#874): 押してから Turnstile の結果まで・Turnstile の結果から構築の開始まで・その中の flush
+ *   (export 前の保存) の時間と、sessionStorage の容量超過の警告の回数。押した時刻は `#download-btn` の click、ほかは
+ *   editor の console のログ (`[Turnstile] Verification result`・`[TabManager] Flushing to IndexedDB`・
+ *   `[TabManager] IndexedDB flush complete`・`[TabManager] sessionStorage quota exceeded`) の時刻で取る
  * - 段階の時間: 構築 = `typingProof.exportProof` (dev フックで計る)、文字列化 = proof を引数にした `JSON.stringify(…, null, 2)`
  *   (ページの `JSON.stringify` を包んで計る。失敗したらその場でインデント無しの文字列化も試す)、ZIP = exporter のログ
  *   `Generating ZIP` から `ZIP generated` まで
@@ -44,7 +48,7 @@ interface CapacityHook {
     checkpoints: number;
   }>;
   timeExportProof(): void;
-  constructTimings: Array<{ ms: number; error?: string }>;
+  constructTimings: Array<{ startedAt: number; ms: number; error?: string }>;
 }
 
 declare global {
@@ -198,6 +202,15 @@ async function typeChunked(app: EditorApp, text: string): Promise<{ keys: number
 // export の計測
 
 interface StageLog {
+  /** `#download-btn` を押した時刻 (performance.now) */
+  clickAt?: number;
+  /** Turnstile の結果のログの時刻 (最初の 1 回) */
+  turnstileAt?: number;
+  /** export 前の flush の開始・完了のログの時刻 (最初の 1 回) */
+  flushStartAt?: number;
+  flushEndAt?: number;
+  /** sessionStorage の容量超過の警告の回数 (押してからダウンロードまで) */
+  sessionStorageQuotaWarnings: number;
   stringify?: { ms: number; length?: number; error?: string };
   compactOnFailure?: { ms: number; length?: number; error?: string };
   zipStart?: number;
@@ -210,8 +223,15 @@ interface StageLog {
 async function instrument(page: Page): Promise<void> {
   await page.evaluate(() => {
     const w = window as unknown as { __cap: StageLog; __capJson: string | null };
-    w.__cap = {};
+    w.__cap = { sessionStorageQuotaWarnings: 0 };
     w.__capJson = null;
+    document.addEventListener(
+      'click',
+      (e) => {
+        if ((e.target as Element | null)?.closest?.('#download-btn')) w.__cap.clickAt ??= performance.now();
+      },
+      true
+    );
     const orig = JSON.stringify;
     JSON.stringify = function (this: unknown, value: unknown, replacer?: unknown, space?: unknown) {
       const isProof =
@@ -239,12 +259,21 @@ async function instrument(page: Page): Promise<void> {
     const log = console.log.bind(console);
     console.log = (...args: unknown[]) => {
       const m = String(args[0]);
+      if (m.startsWith('[Turnstile] Verification result')) w.__cap.turnstileAt ??= performance.now();
+      if (m.startsWith('[TabManager] Flushing to IndexedDB')) w.__cap.flushStartAt ??= performance.now();
+      if (m.startsWith('[TabManager] IndexedDB flush complete')) w.__cap.flushEndAt ??= performance.now();
       if (m.startsWith('[Export] Generating ZIP')) w.__cap.zipStart = performance.now();
       if (m.startsWith('[Export] ZIP generated')) {
         w.__cap.zipEnd = performance.now();
         w.__cap.zipSize = Number(args[1]);
       }
       log(...args);
+    };
+    const warn = console.warn.bind(console);
+    console.warn = (...args: unknown[]) => {
+      if (String(args[0]).startsWith('[TabManager] sessionStorage quota exceeded'))
+        w.__cap.sessionStorageQuotaWarnings++;
+      warn(...args);
     };
     const error = console.error.bind(console);
     console.error = (...args: unknown[]) => {
@@ -273,6 +302,14 @@ interface ExportMetrics {
   failedStage?: 'construct' | 'stringify' | 'zip' | 'unknown';
   error?: string;
   totalMs: number;
+  /** 押してから Turnstile の結果まで (#874) */
+  untilTurnstileMs?: number;
+  /** Turnstile の結果から構築の開始まで (attestation の記録・flush・キューの排出。#874) */
+  turnstileToConstructMs?: number;
+  /** export 前の flush (IndexedDB → sessionStorage の保存) */
+  flushMs?: number;
+  /** sessionStorage の容量超過の警告の回数 (押してからダウンロードまで) */
+  sessionStorageQuotaWarnings?: number;
   constructMs?: number;
   stringifyMs?: number;
   zipMs?: number;
@@ -338,7 +375,12 @@ async function measureExport(
 
   const cap = await page.evaluate(() => (window as unknown as { __cap: StageLog }).__cap);
   const construct = await page.evaluate(() => window.__tcTestCapacity?.constructTimings.at(-1));
+  const span = (from?: number, to?: number) => (from !== undefined && to !== undefined ? round(to - from) : undefined);
   const stages = {
+    untilTurnstileMs: span(cap.clickAt, cap.turnstileAt),
+    turnstileToConstructMs: span(cap.turnstileAt, construct?.startedAt),
+    flushMs: span(cap.flushStartAt, cap.flushEndAt),
+    sessionStorageQuotaWarnings: cap.sessionStorageQuotaWarnings,
     constructMs: construct ? round(construct.ms) : undefined,
     stringifyMs: cap.stringify ? round(cap.stringify.ms) : undefined,
     zipMs: cap.zipStart !== undefined && cap.zipEnd !== undefined ? round(cap.zipEnd - cap.zipStart) : undefined,
