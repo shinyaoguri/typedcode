@@ -42,11 +42,15 @@ export interface EditorControllerOptions {
   debug?: boolean;
 }
 
+/** 内容変更を記録する直前に呼ぶコールバック (#908) */
+export type BeforeChangeCallback = () => void;
+
 export class EditorController {
   private operationDetector: OperationDetector;
   private compositionTracker: CompositionTracker | null;
   private onContentChange: ContentChangeCallback | null;
   private onAfterChange: (() => void) | null;
+  private onBeforeChange: BeforeChangeCallback | null = null;
   private debug: boolean;
   private disposables: monaco.IDisposable[] = [];
   private attached = false;
@@ -71,6 +75,16 @@ export class EditorController {
    */
   setAfterChangeCallback(callback: () => void): void {
     this.onAfterChange = callback;
+  }
+
+  /**
+   * 変更前コールバックを設定 (null で外す)。内容変更 1 回 (`onDidChangeModelContent` 1 回) につき、
+   * どの change を `onContentChange` に渡すよりも先に、同期で 1 回呼ぶ (#908)。
+   * Monaco のリスナーは登録順に呼ばれるので、後から別に購読すると記録の後になる。記録より前に
+   * 何かを載せたいとき (練習の規約通知で、最初の入力を同意として `termsAccepted` を先に積む) はこれを使う。
+   */
+  setBeforeChangeCallback(callback: BeforeChangeCallback | null): void {
+    this.onBeforeChange = callback;
   }
 
   /**
@@ -108,6 +122,7 @@ export class EditorController {
    * コンテンツ変更ハンドラ
    */
   private handleContentChange(e: monaco.editor.IModelContentChangedEvent): void {
+    this.onBeforeChange?.();
     for (const change of e.changes) {
       // 記録と同じ順に 1 件ずつ同期で帰属を決める (前の change が composition の領域を動かす)
       const attribution = this.compositionTracker?.attribute(change, e) ?? 'none';
@@ -151,5 +166,6 @@ export class EditorController {
     this.detach();
     this.onContentChange = null;
     this.onAfterChange = null;
+    this.onBeforeChange = null;
   }
 }

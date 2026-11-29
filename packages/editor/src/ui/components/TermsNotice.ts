@@ -7,8 +7,9 @@
  *
  * - 「利用規約」: 既存の規約モーダル (`#terms-modal`) を開く。そこで同意したら同意済みとして閉じる
  * - 「OK」: 同意したものとして閉じる
+ * - 返すハンドルの `accept()`: 同意したものとして外から閉じる (練習で、通知を押さずに書き始めたとき = #908)
  *
- * どちらの経路でも `onAccepted` はちょうど 1 回だけ呼ぶ (同意の記録は呼び出し側 = main.ts が持つ)。
+ * どの経路でも `onAccepted` はちょうど 1 回だけ呼ぶ (同意の記録は呼び出し側 = main.ts が持つ)。
  * 画面共有のオプトアウトバナー (`ScreenCaptureDialogs.ts`) と同じく #app の先頭に積む (重ならない)。
  *
  * 文の後ろに、どのモードでも証明しないことの注記 (`scopeNote.text`。#240 の D3) を添える。
@@ -32,9 +33,15 @@ export interface TermsNoticeOptions {
   container?: HTMLElement | null;
 }
 
-/** 通知を出す。既に出ていれば何もしない。 */
-export function showTermsNotice(options: TermsNoticeOptions): void {
-  if (document.getElementById(TERMS_NOTICE_ID)) return;
+/** 出した通知を外から操作するハンドル */
+export interface TermsNoticeHandle {
+  /** 同意したものとして閉じる (OK と同じ)。既に閉じていれば何もしない */
+  accept: () => void;
+}
+
+/** 通知を出す。既に出ていれば何もせず null を返す。 */
+export function showTermsNotice(options: TermsNoticeOptions): TermsNoticeHandle | null {
+  if (document.getElementById(TERMS_NOTICE_ID)) return null;
 
   const banner = document.createElement('div');
   banner.id = TERMS_NOTICE_ID;
@@ -78,4 +85,5 @@ export function showTermsNotice(options: TermsNoticeOptions): void {
   const container = options.container !== undefined ? options.container : document.getElementById('app');
   const parent = container ?? document.body;
   parent.insertBefore(banner, parent.firstChild);
+  return { accept };
 }
