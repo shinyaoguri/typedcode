@@ -100,6 +100,8 @@ export type {
   LegacyTypingProofDetail,
   SpecVerificationResult,
 } from './specs/index.js';
+// 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。まだ生成側・検証器が使わないので名前空間に閉じる (登録は #914)
+export * as typingProofV1 from './specs/typingProofV1/index.js';
 
 // 受理ポリシー (#296 / ADR-0043) — 整合性とは別に、採点者が opt-in で足す受理要件の評価
 export {

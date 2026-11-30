@@ -1,0 +1,103 @@
+{
+  "description": "canonicalizeV1 の正の例 (canonical は出力、utf8Sha256 は SHA-256(UTF-8(canonical))) と、JSON で書ける拒否の例",
+  "cases": [
+    {
+      "name": "RFC 8785 number serialization (ECMAScript Number to string)",
+      "input": [
+        0, 1, -1, 1e21, 1e-7, 0.30000000000000004, 0.000001, 4.5, 333333333.3333333, 9007199254740992, 5e-324,
+        1.7976931348623157e308
+      ],
+      "canonical": "[0,1,-1,1e+21,1e-7,0.30000000000000004,0.000001,4.5,333333333.3333333,9007199254740992,5e-324,1.7976931348623157e+308]",
+      "utf8Sha256": "15ef82820e5464a4261e252d42863fd3ddf721535f4c5df44036e2c70c457543"
+    },
+    {
+      "name": "RFC 8785 §3.2.3 key order by UTF-16 code units (legacy deterministicStringify puts \"1\" first instead)",
+      "input": {
+        "1": "One",
+        "€": "Euro Sign",
+        "\r": "Carriage Return",
+        "דּ": "Hebrew Letter Dalet With Dagesh",
+        "😀": "Emoji: Grinning Face",
+        "\u0080": "Control",
+        "ö": "Latin Small Letter O With Diaeresis"
+      },
+      "canonical": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\u0080\":\"Control\",\"ö\":\"Latin Small Letter O With Diaeresis\",\"€\":\"Euro Sign\",\"😀\":\"Emoji: Grinning Face\",\"דּ\":\"Hebrew Letter Dalet With Dagesh\"}",
+      "utf8Sha256": "5e321556d22018a9656991a9e94f77ec175fa193e52a2429d312f8419ec8b08c"
+    },
+    {
+      "name": "integer-like keys sort as strings",
+      "input": {
+        "2": "b",
+        "10": "a",
+        "a": "c"
+      },
+      "canonical": "{\"10\":\"a\",\"2\":\"b\",\"a\":\"c\"}",
+      "utf8Sha256": "55437579e3e6a9e07966f54fefa9e5c83e1b3798c0f90c80e50200ed0625d924"
+    },
+    {
+      "name": "string escapes follow JSON.stringify",
+      "input": "\u0000\u0001\b\t\n\f\r\u001f\"\\/\u007f\u2028\u2029é😀",
+      "canonical": "\"\\u0000\\u0001\\b\\t\\n\\f\\r\\u001f\\\"\\\\/\u007f\u2028\u2029é😀\"",
+      "utf8Sha256": "2b37bd8aa6af67239f367574fe0d3d89119d3112cda634707314450c566ad9ca"
+    },
+    {
+      "name": "nested containers",
+      "input": {
+        "b": [
+          1,
+          {
+            "z": null,
+            "a": true
+          }
+        ],
+        "a": {},
+        "c": [],
+        "d": false,
+        "e": "日本語"
+      },
+      "canonical": "{\"a\":{},\"b\":[1,{\"a\":true,\"z\":null}],\"c\":[],\"d\":false,\"e\":\"日本語\"}",
+      "utf8Sha256": "edf595cf8c11529af967743847d34720abab48809506feb1d7358c469ca67621"
+    },
+    {
+      "name": "scalars",
+      "input": [null, true, false, "", 0],
+      "canonical": "[null,true,false,\"\",0]",
+      "utf8Sha256": "2e7fb0475f7f994236f5f4ddfb16179ca17efb2e834bfbcfbe16f7f7a7202c63"
+    },
+    {
+      "name": "tagged pair",
+      "input": [
+        "typedcode:typing-proof@1:root",
+        {
+          "mode": "casual"
+        }
+      ],
+      "canonical": "[\"typedcode:typing-proof@1:root\",{\"mode\":\"casual\"}]",
+      "utf8Sha256": "d047d5092c7db0c646a2862b08e8f3879ce08f4f0256387d21b02cf41305d914"
+    }
+  ],
+  "rejects": [
+    {
+      "name": "lone high surrogate in a string",
+      "input": "\ud800",
+      "code": "lone-surrogate"
+    },
+    {
+      "name": "lone low surrogate in a string",
+      "input": ["a\udc00"],
+      "code": "lone-surrogate"
+    },
+    {
+      "name": "reversed surrogate pair",
+      "input": "\ude00\ud83d",
+      "code": "lone-surrogate"
+    },
+    {
+      "name": "lone surrogate in a key",
+      "input": {
+        "\ud800": 1
+      },
+      "code": "lone-surrogate"
+    }
+  ]
+}
