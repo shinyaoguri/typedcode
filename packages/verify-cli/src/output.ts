@@ -296,13 +296,16 @@ function formatStarterStatus(status: ExamStarterCheck['status']): string {
 /**
  * 許可言語の照合 (#727) の 1 行。proof.language は提出時のタブの言語の自己申告なので、PASS でも
  * 試験中に実行した言語の全履歴を保証するとは書かない。not-evaluated は PASS / FAIL と区別する。
+ * 旧形式 (1.2.0) の proof の language はハッシュ・署名の対象外の申告なので、照合が申告値に対する
+ * ものだと PASS / FAIL のどちらにも明示する (#911)。新仕様で言語を束縛したら (#731 の残り、#810 の後)
+ * ここで出し分ける。
  */
 function formatLanguageStatus(status: ExamLanguageCheck['status']): string {
   switch (status) {
     case 'allowed':
       return `${c('green', 'PASS')}  ${c('dim', "(self-reported proof language is one of the package's allowed languages)")}`;
     case 'not-allowed':
-      return `${c('red', 'FAIL')}  ${c('dim', "(proof language is not one of the package's allowed languages)")}`;
+      return `${c('red', 'FAIL')}  ${c('dim', "(self-reported proof language is not one of the package's allowed languages)")}`;
     case 'not-evaluated':
       return `${c('yellow', 'NOT EVALUATED')}  ${c('dim', '(package declares no allowed languages)')}`;
   }

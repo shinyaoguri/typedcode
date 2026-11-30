@@ -177,7 +177,7 @@ export const en: VerifyTranslationKeys = {
     examTimeBox: 'Submission window',
     examStarter: 'Starter code',
     examStarterNotEvaluated: 'Not evaluated',
-    examLanguage: 'Allowed language',
+    examLanguage: 'Allowed language (self-reported)',
     examLanguageNotEvaluated: 'Not evaluated',
     examPackageNote:
       'Problem package not provided — signature/content checks skipped. Load the .tcexam to fully verify.',
