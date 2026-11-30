@@ -24,9 +24,9 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
-    "fast-check": "^4.10.2",
+    "fast-check": "^4.11.0",
     "jszip": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

@@ -215,7 +215,7 @@ intermediateHash = hash
 - 1 本のチェーンを作り直すには、イベントの数だけ逐次のハッシュ計算が要る (一つのイベントの PoSW 内部は前ハッシュに依存して直列)
 - PoSW は「時間の下限」でも作業時間・打鍵時刻の証明でもなく、「逐次コスト」を課すだけで、高性能な CPU ほど速く回せる。偽造側の下限は 10000 反復でも 10000 events で 1 分前後 (同期の native 実装で数 ms / event) と小さい。並列化できるのは別 proof 同士 (別チェーン) のみで、1 本のチェーン内は event 間も直列 (各 event の PoSW の種は直前 event の最終 hash)。時刻の保証は署名チェックポイント (§4.6) とサーバアンカーされた root が担う
 
-**反復数の見直し** ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md)): CPU 4 倍相当の端末で記録側の処理が入力 (1 打鍵 = 5 イベント) に追いつかない実測から、反復数を 1000 に下げる。既存の 10000 反復の proof を検証し続ける版の分岐とあわせて #611 で実装する。それまでは上のとおり 10000 で記録・検証する。記録側の反復の実装 (await か同期か) は形式・安全性に影響しない。記録側の測り方は `npm run bench:posw -w @typedcode/e2e`
+**反復数の見直し** ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md)): CPU 4 倍相当の端末で記録側の処理が入力 (1 打鍵 = 5 イベント) に追いつかない実測から、反復数を 1000 に下げる。下げるのは新仕様 `typing-proof@1` (§4.11) で、反復数 `POSW_ITERATIONS_V1 = 1000` (種の SHA-256 を 1 回目に数える) と種の式 (ドメイン分離) を決めてある (#611 を #810 に畳んだ。ADR-0053 §5)。legacy 1.2.0 は 10,000 のままで、生成側が新仕様へ切り替わる (#916) までは上のとおり 10000 で記録・検証する。記録側の反復の実装 (await か同期か) は形式・安全性に影響しない。記録側の測り方は `npm run bench:posw -w @typedcode/e2e`
 
 ### 4.5. チェックポイント (Checkpoint)
 
@@ -441,6 +441,87 @@ problems:              # 採用する問題を出題順に並べる
 | `title`・`hints`・`solutions`・非公開のケース・`match` | (配らない) | |
 
 採用問題の参照ファイルが 1 つでも見つからなければ、問題とパスを示して書き出さない (黙って除外しない)。配布物の形・正準化・ハッシュは §4.9 のままで、教材フォルダの導入で変わらない。
+
+### 4.11. 新仕様 typing-proof@1 の式 (#810 段階 A、ADR-0053)
+
+legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。**いまは式とベクタだけで、生成側 (editor / author / workers) も検証器 (`verifyProofBySpec` の registry) もこの仕様を使わない**。生成側と検証器への登録は #914、workers は #915、editor / author の切り替えは #916。
+
+legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式で置き換える。
+
+#### 識別子と組み合わせ
+
+| 仕様 | `kind` | `specVersion` | 対象 |
+|---|---|---|---|
+| `typing-proof@1` | `typing-proof` | 1 | proof (root・イベントチェーン・PoSW・最終 hash) |
+| `exam-package@1` | `exam-package` | 1 | 問題パッケージ (`.tcexam` の後継) の署名 core |
+| `session-token@1` | `session-token` | 1 | セッション開始トークン (ADR-0017 の後継) |
+| `signed-checkpoint@1` | `signed-checkpoint` | 1 | 署名チェックポイント (§4.6 の後継) |
+
+`typing-proof@1` と組めるのは `exam-package@1`・`session-token@1`・`signed-checkpoint@1` だけ (定数 `TYPING_PROOF_V1_COMPANION_SPECS`)。legacy の `.tcexam` (`formatVersion` 1)・`version: 1` の token / 署名 cp とは組めない。token と署名 cp の payload は `proofSpec: "typing-proof@1"` で組む proof の仕様を名乗る。
+
+#### 正準化 C
+
+`C(value)` は RFC 8785 (JCS) と同じ出力の文字列: object のキーを UTF-16 コード単位の順に並べ、数は ECMAScript の Number の文字列化 (`1e21` → `1e+21`、`0.1 + 0.2` → `0.30000000000000004`、`-0` → `0`、`1e-7` → `1e-7`)、文字列は `JSON.stringify` のエスケープ。legacy の `deterministicStringify` と同じ出力になるが、整数の形のキー (`"2"`・`"10"`) だけは並びが違う (`deterministicStringify` は JS の列挙順 = 数の昇順、C は UTF-16 の順)。仕様の payload に整数の形のキーは無い。
+
+許す値は plain object (prototype が `Object.prototype` か null)・配列・整形式の文字列・有限の number・boolean・null だけで、次は**拒否する** (黙って落とすと違う入力が同じ hash になる): `undefined` の値 (object の値・配列の要素)・配列の穴・`toJSON` を持つ object (`Date` を含む)・plain でない object (`Map`・class のインスタンスなど)・`NaN` / `±Infinity`・lone surrogate を含む文字列やキー・bigint・function・symbol (値・キー)・循環。JCS のライブラリは使わない。
+
+#### ドメイン分離 hash とタグ
+
+`H(tag, body) = SHA-256(UTF-8(C([tag, body])))` (小文字 hex)。タグが kind と版を運ぶので、別の用途・別の版の body を同じ hash に読み替えられない。
+
+| 用途 | タグ |
+|---|---|
+| root | `typedcode:typing-proof@1:root` |
+| PoSW の種 | `typedcode:typing-proof@1:posw-seed` |
+| event の hash | `typedcode:typing-proof@1:event` |
+| 最終 hash | `typedcode:typing-proof@1:final` |
+| 署名 cp の連鎖 | `typedcode:signed-checkpoint@1:link` |
+| 問題パッケージの packageHash | `typedcode:exam-package@1:core` |
+
+#### 式
+
+```text
+root          = H(":root", {mode, fingerprintHash, nonce, anchor})
+  anchor      = {type:"none"}
+              | {type:"session", serverNonce}
+              | {type:"exam", packageSpec:"exam-package@1", packageHash, startToken, problemId, problemContentHash}
+x1            = H(":posw-seed", {event: E⁻, nonce: poswNonce})
+x(k+1)        = SHA-256(ASCII(hex(xk)))          // intermediateHash = x1000 (SHA-256 は種を含め計 1,000 回)
+h_i           = H(":event", {...E⁻, posw: {iterations: 1000, nonce, intermediateHash, computeTimeMs}})
+finalHash     = H(":final", {initialEventChainHash, finalEventChainHash, finalContentHash, fingerprintHash, nonce, metadata})
+finalContentHash = SHA-256(UTF-8(content))       // タグを付けない素の hex (legacy の computeHash と同じ)
+```
+
+(`":root"` などはタグ `typedcode:typing-proof@1:root` の略。)
+
+- **root の入力**: `mode` は `casual` / `class` / `assignment` / `exam`。`mode === "exam"` ⇔ `anchor.type === "exam"`。`fingerprintHash`・`nonce` (32 byte)・`serverNonce`・`packageHash`・`problemContentHash` は 64 桁の小文字 hex。`startToken` は監督コードの正準形 (`canonicalizeStartToken` の出力。Crockford Base32 の大文字 1〜64 文字)、`problemId` は 1〜200 文字。キー集合は root の入力・anchor の種類ごとに完全一致を要求する。exam の root は legacy の v1 / v2 の区別を持たず、`problemContentHash` は常に必須
+- **E⁻**: event のうち hash の対象 = legacy の `pickHashedEventFields` と同じ 9 項目 (`sequence`・`timestamp`・`type`・`inputType`・`data`・`rangeOffset`・`rangeLength`・`range`・`previousHash`)。欠けた項目は null とみなす。`previousHash` は常に 64 桁の hex (event #0 は root)。`timestamp` は浮動小数の ms のまま (正準化で表記が決まる)
+- **PoSW**: 反復数 `POSW_ITERATIONS_V1 = 1000` は仕様の定数で、ファイル (`posw.iterations`・token / cp の `poswIterations`) から読まない。`posw.iterations !== 1000` は拒否する。PoSW の nonce は 16 byte の hex (legacy と同じ長さ)。`computeTimeMs` は参考値だが、legacy と同じく hash の対象に残す (分析器が読む項目はハッシュ対象に限る。shared/AGENTS.md 不変条件 12)
+- **最終 hash**: `metadata` は legacy の `typingProofData.metadata` と同じ 9 項目で、`bulkInsertEvents` も必須。mode・anchor・言語は入れない (root とチェーンが正本で、検証器が導いて proof の最上位の申告値と照合する。#914)
+
+#### 言語の記録 (#731)
+
+言語の決定と変更はイベント `languageSet` でチェーンに載せる: `{type:"languageSet", inputType:null, data:{language}, rangeOffset:null, rangeLength:null, range:null}`、`language` は `^[a-z][a-z0-9+#-]{0,31}$`。内容を持つ最初のイベント (`contentChange`・`contentSnapshot`・`externalInput`・`templateInjection`・`codeExecution`・`terminalInput`。定数 `CONTENT_EVENT_TYPES_V1`) より前に 1 件以上要り、言語を変えるたびに 1 件足す。言語の履歴は events 列から `deriveLanguageHistoryV1` が導く (`languageSet` の sequence と言語の列。形の違反は `language-set-malformed`、内容より前に無ければ `language-missing-before-content`)。最上位の `language` が履歴の最後と一致するかの照合と、許可言語を履歴の全体で見る照合は検証器 (#914)。`languageSet` はまだ `EventType` に無い (足すのは #914。legacy の構造検査を緩めないよう、許すイベント型を仕様ごとの定数にしてから足す)。
+
+#### token・署名 cp の payload
+
+- `session-token@1`: `{kind:"session-token", specVersion:1, proofSpec:"typing-proof@1", sessionId, serverNonce, fingerprintHash, issuedAt, turnstileVerified, hostname, action, poswIterations:1000}` (legacy の項目から `version` を除いた)
+- `signed-checkpoint@1`: `{kind:"signed-checkpoint", specVersion:1, proofSpec:"typing-proof@1", sessionId, tabId, checkpointIndex, eventIndex, initialEventChainHash, chainHash, contentHash, previousSignedCheckpointHash, totalEventsSincePrevious, poswIterations:1000, clientTimestamp, serverTimestamp, firstSeenAt}` (同上)
+- どちらもキー集合の完全一致を要求する (未知のキー・欠落は拒否)。照合の順は kind → specVersion → proofSpec → キー集合 → poswIterations → 各項目の形 (`sessionId` / `tabId` は `^[A-Za-z0-9._-]{1,200}$`、hash は 64 桁の hex、時刻は `Date.parse` で読める 40 文字以下)
+- 署名は ECDSA-P256 / SHA-256 over `UTF-8(C(payload))`、envelope は legacy と同じ形 (`{payload, signature, keyId, algorithm:"ECDSA-P256"}`、署名は IEEE P1363 の r‖s の hex)。kind が違うので、cp の署名を token として (と逆に) 使えず、legacy の token / cp は新仕様の検査に通らない
+- 署名 cp の連鎖: `previousSignedCheckpointHash = H("typedcode:signed-checkpoint@1:link", 前の cp の payload)` (最初の cp は null)
+
+#### 問題パッケージ (exam-package@1)
+
+- 署名 core: `{kind:"exam-package", specVersion:1, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, keyId, algorithm}` (legacy の `examPackageSigningCore` の項目から `formatVersion` を除いた)。キー集合は core・`kdf`・`kdf.params`・`cipher`・`allowed` のどれも完全一致
+- `packageHash = H("typedcode:exam-package@1:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)
+- KDF は Argon2id、暗号は AES-256-GCM に固定 (ファイルが方式を選ばない)。params の値域 (両端を含む整数): `memKiB` 256〜1,048,576、`iterations` 1〜16、`parallelism` 1〜4。既定 (65536 / 3 / 1) とテスト用の極小値 (256 / 1 / 1) の両方が入る。salt は 16 byte、IV は 12 byte の hex、`ciphertext` はパディング付きの base64、`allowed.languages` の各要素は言語の文字種
+
+#### 保証の限界
+
+- **未署名のチェーンは再計算できる**: root・event・最終 hash はどれも鍵を使わないので、仕様を知る者は任意の内容でチェーンを一から作り直せる。版の束縛 (タグ・`kind`・`specVersion`) が防ぐのは、既存の証拠を別の仕様・別の版に読み替えることで、**版の束縛だけで真正性は得られない**。時刻と真正性は署名 (token・署名 cp・問題パッケージ) と、それを検証する信頼する鍵が担う (ADR-0053 §3)
+- PoSW の反復数を 1,000 に下げた分、偽造の逐次コストも legacy の 1/10 になる ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md))。PoSW は時間の証明ではない (§4.4)
+- legacy 1.2.0 の proof にこの仕様の保証は後付けできない (§6.5.2)
 
 ---
 
@@ -854,7 +935,7 @@ shared の `verifyProofBySpec` (`packages/shared/src/specs/`) は、proof の版
 | 入力 | `support.status` (`code`) | 検証器 |
 |---|---|---|
 | object でない | `malformed` (`not-an-object`) | なし |
-| `kind` か `specVersion` のキーを持つ (#810 の新形式の識別子。`version` と同居していても legacy に落とさない) | 形が正しければ `unsupported` (`kind-not-registered`)、不正 (片方が無い・`kind` が `^[a-z][a-z0-9-]{0,63}$` でない・`specVersion` が 1 以上の整数でない) なら `malformed` (`kind-malformed`) | なし (いまは登録なし) |
+| `kind` か `specVersion` のキーを持つ (#810 の新形式の識別子。`version` と同居していても legacy に落とさない) | 形が正しければ `unsupported` (`kind-not-registered`)、不正 (片方が無い・`kind` が `^[a-z][a-z0-9-]{0,63}$` でない・`specVersion` が 1 以上の整数でない) なら `malformed` (`kind-malformed`) | なし (いまは登録なし。`typing-proof@1` の式は §4.11 で決めたが、registry への登録は #914 で、それまでは `kind-not-registered`) |
 | `version` が無い / `MAJOR.MINOR.PATCH` でない (`parseVersionStrict`) | `malformed` (`version-missing` / `version-malformed`) | なし |
 | `version === '1.2.0'` で、legacy の検証器に渡せる構造 | `supported` (`spec: 'legacy-typing-proof@1.2.0'`) | `verifyProofFile` (+ exam なら `verifyExamBinding`) |
 | `version === '1.2.0'` だが構造が不正 (`typingProofHash`・`typingProofData` と `metadata`・`content`・`proof.events` (`verifyEventArrayStructure`) の欠落や型違い、`checkpoints`・署名 envelope・`sessionStartToken`・`exam`・`fingerprint` の型違い) | `malformed` (`structure-invalid`) | なし |
@@ -1109,7 +1190,8 @@ typedcode-verify my-code.zip --mode audit    # 将来用 (現状 full と同等)
 
 | 定数 | 値 | 場所 |
 |------|-----|------|
-| `POSW_ITERATIONS` | 10000 | `version.ts` |
+| `POSW_ITERATIONS` | 10000 | `version.ts` (legacy 1.2.0 の PoSW 反復数) |
+| `POSW_ITERATIONS_V1` | 1000 | `specs/typingProofV1/constants.ts` (新仕様 `typing-proof@1` の PoSW 反復数。種の SHA-256 を 1 回目に数える。ファイルから読まない。§4.11。ADR-0045 / #611) |
 | `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` | 100 | `CheckpointManager.ts` |
 | `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` | 10_000 | `CheckpointManager.ts` |
 | `SIGNED_CHECKPOINT_FORMAT_VERSION` | 1 | `version.ts` |
@@ -1223,4 +1305,5 @@ typedcode-verify my-code.zip --mode audit    # 将来用 (現状 full と同等)
 | 2026-11-20 | `.tcclass` の方針 (#645) | §4.8 に任意の `policy` (`screenshots` / `fullscreenTracking` / `preExportBestEffort`。ある場合は全て boolean 必須、部分指定・型違いは拒否) を追加。方針が入口 (`/class` / `/assignment`) の能力より優先し、無い旧ファイルは入口の能力のまま。`/author` は「教室で実施」「持ち帰り」を選んで書き出す。schema・proof の形式は不変 |
 | 2026-11-20 | 仕様別の検証の入口 (#809, ADR-0053) | §6.5 を追加: shared の `verifyProofBySpec` は版の完全一致で検証器を選び、いまは proof `1.2.0` だけを legacy の検証器 (`verifyProofFile`) で読む (1.0.0・1.1.0 などは `unsupported`)。対応状況・項目別の検査・保証範囲・鍵の信頼・受理を分けた結果と、legacy の制限 (版の未束縛など)・不具合修正時の扱いを記述。署名 cp・token・出題者鍵の検証結果に鍵の信頼状態 `keyStatus`、`verifyChain` に `failure`、`FullVerificationResult` に `chainFailure` などを加算 (既存の判定は不変)。§8.1 の「版で切り替えない」を、`verifyProofFile` と新しい入口の現状に合わせて直した。公式 Web / CLI の切り替えは #811 |
 | 2026-11-20 | staging の鍵を本番の検証器・Worker が信頼しない (#321) | registry のエントリに `environment` (`production` / `staging`) を必須にし、localKeys は `development` にした。検証器は既定で production と development の鍵だけを時刻証拠に数え、staging の鍵の token・署名 cp は `rootAnchorUntrustedKey` / `untrustedKeys` を付けて「無い」扱いにする (整合性・総合の `valid` は落とさない)。staging を数えるのは verify-cli `--allow-staging-keys` と staging 用にビルドした verify だけ。Worker は署名鍵と同じ環境の鍵の token だけを受け付ける。§4.6 手順 2a / §6.2 Layer 1・6 / §8.4 / §9.1 を反映。**proof フォーマットと既存の鍵 ID は不変** |
+| 2026-12-01 | 新仕様 typing-proof@1 の式 (#913、#810 段階 A、ADR-0053) | §4.11 を追加: 識別子 (`typing-proof@1`・`exam-package@1`・`session-token@1`・`signed-checkpoint@1`) と組み合わせ、正準化 C (RFC 8785 と同じ出力・入力の拒否)、ドメイン分離 hash `H(tag, body)`、root・PoSW (1,000 反復)・event・最終 hash・token / 署名 cp の payload と連鎖・問題パッケージの core と packageHash・言語の記録 `languageSet` (#731) の式、保証の限界。§4.4 と §10 に新仕様の反復数 1,000 を追記。式は shared の純関数と固定ベクタだけで、生成側と検証器の登録は #914。legacy 1.2.0 の形式と検証は変えていない |
 | 2026-12-01 | 許可言語の照合を申告値への照合と表示する (#911) | 1.2.0 の proof の `language` は申告値で、許可された値への書き換えを照合で検出できない (#731)。verify-cli の `Languages:` 行は FAIL にも `self-reported` の注記を付け、verify Web は行のラベルを「許可言語 (提出時の申告値)」/「Allowed language (self-reported)」にした。§6.4 手順 5c を反映。**判定 (`language.status`・束縛の `valid`)・proof フォーマットは不変** |

@@ -15,17 +15,17 @@
     "@typedcode/shared": "*",
     "chart.js": "^4.6.1",
     "chartjs-plugin-annotation": "^3.0.1",
-    "chartjs-plugin-zoom": "^2.0.1",
+    "chartjs-plugin-zoom": "^3.0.0",
     "diff": "^9.0.0",
     "highlight.js": "^11.12.0",
     "jszip": "^3.10.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/coverage-v8": "^5.1.1",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5",
+    "vite": "^8.3.8",
     "vitest": "^5.0.5"
   }
 }

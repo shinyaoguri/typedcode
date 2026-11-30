@@ -1,0 +1,43 @@
+{
+  "keyId": "spec-vector-exam-0001",
+  "publicKeyJwk": {
+    "key_ops": ["verify"],
+    "ext": true,
+    "kty": "EC",
+    "x": "pz6LfjWRb0jVl0KDHOfEUCNiFAa5iF1QYl59bOCmmJ0",
+    "y": "XczNVDoBZixB-tbZCrR7BML6rw9qrAhdWm1sR-Ho2C4",
+    "crv": "P-256"
+  },
+  "tag": "typedcode:exam-package@1:core",
+  "core": {
+    "kind": "exam-package",
+    "specVersion": 1,
+    "examId": "spec-vector-exam",
+    "problemId": "p1",
+    "variant": null,
+    "kdf": {
+      "algorithm": "argon2id",
+      "salt": "6727868eb3446ce6b1034dd00931238f",
+      "params": {
+        "memKiB": 65536,
+        "iterations": 3,
+        "parallelism": 1
+      }
+    },
+    "cipher": {
+      "algorithm": "AES-256-GCM",
+      "iv": "1f357c77c58bf6ed45b0480a",
+      "ciphertext": "LXC6wsW72E/MKF5eL7KMuwPKs4EInoFju8u4sU7XyrU="
+    },
+    "releaseTime": "2026-12-01T00:00:00.000Z",
+    "deadline": "2999-12-31T23:59:59.999Z",
+    "allowed": {
+      "languages": ["c", "python"]
+    },
+    "keyId": "spec-vector-exam-0001",
+    "algorithm": "ECDSA-P256"
+  },
+  "signingInput": "{\"algorithm\":\"ECDSA-P256\",\"allowed\":{\"languages\":[\"c\",\"python\"]},\"cipher\":{\"algorithm\":\"AES-256-GCM\",\"ciphertext\":\"LXC6wsW72E/MKF5eL7KMuwPKs4EInoFju8u4sU7XyrU=\",\"iv\":\"1f357c77c58bf6ed45b0480a\"},\"deadline\":\"2999-12-31T23:59:59.999Z\",\"examId\":\"spec-vector-exam\",\"kdf\":{\"algorithm\":\"argon2id\",\"params\":{\"iterations\":3,\"memKiB\":65536,\"parallelism\":1},\"salt\":\"6727868eb3446ce6b1034dd00931238f\"},\"keyId\":\"spec-vector-exam-0001\",\"kind\":\"exam-package\",\"problemId\":\"p1\",\"releaseTime\":\"2026-12-01T00:00:00.000Z\",\"specVersion\":1,\"variant\":null}",
+  "packageHash": "76a9385fafdc79caa11a8b1f11580f980ed02f4b81f607de68a7c93ab554e9f5",
+  "signature": "8878a3555135370a0eab1b5d5b0bf3bd793630741fa4a6f4bac9d5fb125db026da88172aaa29bee32245edf418d05c951a6116f3e025050562f90689f907a2bc"
+}
