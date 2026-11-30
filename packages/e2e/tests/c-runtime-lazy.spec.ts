@@ -24,6 +24,9 @@ const C_RUNTIME_REQUESTS: readonly RegExp[] = [
   /\.webc(\?|$)/, // clang
   /\/executors\/c\/CExecutor\.ts/,
   /\/executors\/cpp\/CppExecutor\.ts/,
+  // C / C++ の実行系の Worker の代理と Worker 本体 (#711)。代理は最初の実行で読み、Worker はその初期化で起こす
+  /\/executors\/c\/ClangWorkerExecutor\.ts/,
+  /\/executors\/c\/clangWorker\.ts/,
 ];
 
 function isCRuntimeRequest(url: string): boolean {

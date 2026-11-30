@@ -180,6 +180,22 @@ describe('terms notice', () => {
     expect(notice()).toBeNull();
   });
 
+  it('closes through the returned handle exactly once, and the buttons do not accept again (#908)', () => {
+    const onAccepted = vi.fn();
+    const handle = showTermsNotice({ openTerms: () => new Promise(() => {}), onAccepted });
+    expect(handle).not.toBeNull();
+    const ok = notice()!.querySelector<HTMLButtonElement>('[data-action="ok"]')!;
+
+    handle!.accept();
+    // ハンドルだけで閉じる (ボタンを押さなくても同意になる)
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+    expect(notice()).toBeNull();
+
+    handle!.accept();
+    ok.click();
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+  });
+
   it('carries the scope note (#240) after the notice text', () => {
     showTermsNotice({ openTerms: () => Promise.resolve(), onAccepted: vi.fn() });
     const note = notice()!.querySelector<HTMLElement>('[data-note="scope"]');
@@ -189,7 +205,7 @@ describe('terms notice', () => {
 
   it('does not stack a second notice when shown twice', () => {
     showTermsNotice({ openTerms: () => Promise.resolve(), onAccepted: vi.fn() });
-    showTermsNotice({ openTerms: () => Promise.resolve(), onAccepted: vi.fn() });
+    expect(showTermsNotice({ openTerms: () => Promise.resolve(), onAccepted: vi.fn() })).toBeNull();
     expect(document.querySelectorAll('[data-banner="terms"]')).toHaveLength(1);
   });
 });

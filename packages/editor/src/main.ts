@@ -965,15 +965,25 @@ function buildTermsAcceptedEvent(): RecordEventInput | null {
  * 練習 (casual) の規約の通知 (#644)。「OK」か、通知から開いた規約モーダルでの同意で閉じたら、
  * 同意フラグを書き (モーダル経由なら handleAgree が書き済み)、開いている全タブに termsAccepted を記録する。
  * フラグを書くのと記録を同じ同期区間で行うので、この後に作るタブには #405 の流し直しで載り、二重にならない。
+ *
+ * 通知の文言どおり「利用を開始したら同意」なので、通知を押さずに書き始めたときも、最初の入力で同意として閉じる (#908)。
+ * EditorController の変更前コールバックは、その入力の contentChange を記録するより先に同期で呼ばれ、
+ * recordTermsAcceptedToAllTabs も各タブの recordEvent を同期で呼ぶので、どのタブでも termsAccepted が
+ * 最初の contentChange より前に並ぶ。
  */
 function showCasualTermsNotice(): void {
-  showTermsNotice({
+  const editorController = ctx.editorController;
+  const notice = showTermsNotice({
     openTerms: showTermsModal,
     onAccepted: () => {
+      editorController.setBeforeChangeCallback(null);
       if (!hasAcceptedTerms()) markTermsAccepted();
       void ctx.eventRecorder?.recordTermsAcceptedToAllTabs();
     },
   });
+  if (notice) {
+    editorController.setBeforeChangeCallback(() => notice.accept());
+  }
 }
 
 function recordTermsAcceptance(): void {

@@ -1,19 +1,23 @@
 /**
  * C / C++ の実行系を、最初に使うときまで読み込まない入口 (#617)。
  *
- * `CExecutor` / `CppExecutor` は `@wasmer/sdk` を静的に import し、初期化で Wasmer の wasm と clang の webc を
- * 取る。この入口は本物を `import()` で読むので、C / C++ を実行しない起動ではそのどれも取らない
- * (静的に import するのは型だけ。ここから本物のモジュールを静的に import しないこと)。
+ * 本物の executor (`CExecutor` / `CppExecutor`) は `@wasmer/sdk` を静的に import し、初期化で Wasmer の wasm と
+ * clang の webc を取る。本物は専用の Worker の中で動き (#711)、メイン側では代理の `ClangWorkerExecutor` がそれを
+ * 動かす。この入口は代理を `import()` で読み、代理は最初の初期化まで Worker を起こさないので、C / C++ を実行しない
+ * 起動では、代理・Worker・SDK・glue・webc のどれも取らない (静的に import するのは型だけ。ここから代理や本物の
+ * モジュールを静的に import しないこと)。
  *
  * 初期化の契約:
- * - 本物の読み込みと初期化は、最初の `initialize()` (= 最初の C / C++ の実行か、/author の検証) で始まる
+ * - 代理の読み込みと初期化 (Worker の起動) は、最初の `initialize()` (= 最初の C / C++ の実行か、/author の検証) で始まる
  * - 並行する `initialize()` は 1 つの Promise にまとめる (読み込みも初期化も 1 回)。進み具合は待っている
  *   全員に届き、途中から加わった呼び出しには最後の進み具合をまず渡す
- * - 失敗 (チャンクの取得・Wasmer の起動・clang の取得) は待っている全員に同じ失敗として返し、まとめた
- *   Promise を捨てる。次の `initialize()` がやり直す (読み込めた本物は持ち続ける)
- * - 停止 (`abort()`) は本物の今の run を止めるだけで、進行中の初期化は止めない。初期化を待つ間に止めた run は
- *   呼び出し側 (`CodeExecutionController` の run の所有) が先へ進めず、続く実行は同じ初期化を待つか、
- *   済んだ結果を使う
+ * - 失敗 (チャンクの取得・Worker の起動・Wasmer の起動・clang の取得) は待っている全員に同じ失敗として返し、まとめた
+ *   Promise を捨てる。次の `initialize()` がやり直す (読み込めた代理は持ち続ける)
+ * - 停止 (`abort()`) は読み込んだ代理に渡す。代理は、run が走っていれば Worker ごと止めて run を aborted で確定し、
+ *   初期化 (ダウンロード) だけが進んでいればそれも Worker ごと止める (#711)。止めた初期化は上の「失敗」と同じく
+ *   待っている全員に返り、次の `initialize()` が新しい Worker でやり直す。初期化を待つ間に止めた run は
+ *   呼び出し側 (`CodeExecutionController` の run の所有) が先へ進めない。代理を読み込む前 (`import()` の間) の停止は
+ *   止めるものが無く、読み込みと初期化はそのまま進む
  */
 
 import type {
@@ -26,7 +30,7 @@ import type {
   ParsedError,
 } from '../interfaces/ILanguageExecutor.js';
 
-/** 本物の executor (CExecutor / CppExecutor) のうち、この入口が使う面 */
+/** 読み込む executor (Worker の代理 `ClangWorkerExecutor`) のうち、この入口が使う面 */
 export interface ClangExecutor extends ILanguageExecutor {
   resetRuntime(): Promise<void>;
 }
@@ -34,7 +38,7 @@ export interface ClangExecutor extends ILanguageExecutor {
 type ProgressListener = (progress: InitializationProgress) => void;
 
 export class LazyClangExecutor implements ILanguageExecutor {
-  /** 読み込んだ本物 (読み込む前は null) */
+  /** 読み込んだ代理 (読み込む前は null) */
   private real: ClangExecutor | null = null;
   /** 進行中の読み込み + 初期化 (無ければ null) */
   private pending: Promise<void> | null = null;
@@ -43,7 +47,7 @@ export class LazyClangExecutor implements ILanguageExecutor {
 
   /**
    * @param config 本物と同じ表示用の設定 (読み込む前に `config.name` を引かれるので、ここで持つ)
-   * @param load 本物を読み込む (`import()`)
+   * @param load 代理を読み込む (`import()`)
    */
   constructor(
     readonly config: ExecutorConfig,
@@ -58,7 +62,7 @@ export class LazyClangExecutor implements ILanguageExecutor {
     return this.pending !== null;
   }
 
-  /** 本物を読み込んだか */
+  /** 代理を読み込んだか */
   get isLoaded(): boolean {
     return this.real !== null;
   }
@@ -93,7 +97,7 @@ export class LazyClangExecutor implements ILanguageExecutor {
     return this.real.run(code, callbacks, options);
   }
 
-  /** 本物の今の run を止める。読み込む前は止めるものが無い (進行中の初期化は止めない) */
+  /** 読み込んだ代理に停止を渡す (今の run か、run の無い初期化を Worker ごと止める。#711)。読み込む前は止めるものが無い */
   abort(): void {
     this.real?.abort();
   }
@@ -106,7 +110,7 @@ export class LazyClangExecutor implements ILanguageExecutor {
     return this.real?.isRuntimeCorrupted?.() ?? false;
   }
 
-  /** 本物の runtime を作り直す。読み込む前は作り直すものが無いので、読み込みも始めない */
+  /** 代理の runtime (Worker) を作り直す。読み込む前は作り直すものが無いので、読み込みも始めない */
   async resetRuntime(): Promise<void> {
     await this.real?.resetRuntime();
   }
@@ -136,16 +140,20 @@ export const CPP_EXECUTOR_CONFIG: ExecutorConfig = {
 let cInstance: LazyClangExecutor | null = null;
 let cppInstance: LazyClangExecutor | null = null;
 
-/** C の実行系の入口 (シングルトン。本物は最初の initialize で読む) */
+/** C の実行系の入口 (シングルトン。代理は最初の initialize で読み、Worker はその初期化で起こす) */
 export function getLazyCExecutor(): LazyClangExecutor {
-  cInstance ??= new LazyClangExecutor(C_EXECUTOR_CONFIG, async () => (await import('./CExecutor.js')).getCExecutor());
+  cInstance ??= new LazyClangExecutor(
+    C_EXECUTOR_CONFIG,
+    async () => new (await import('./ClangWorkerExecutor.js')).ClangWorkerExecutor(C_EXECUTOR_CONFIG, 'c')
+  );
   return cInstance;
 }
 
-/** C++ の実行系の入口 (シングルトン。本物は最初の initialize で読む) */
+/** C++ の実行系の入口 (シングルトン。代理は最初の initialize で読み、Worker はその初期化で起こす) */
 export function getLazyCppExecutor(): LazyClangExecutor {
-  cppInstance ??= new LazyClangExecutor(CPP_EXECUTOR_CONFIG, async () =>
-    (await import('../cpp/CppExecutor.js')).getCppExecutor()
+  cppInstance ??= new LazyClangExecutor(
+    CPP_EXECUTOR_CONFIG,
+    async () => new (await import('./ClangWorkerExecutor.js')).ClangWorkerExecutor(CPP_EXECUTOR_CONFIG, 'cpp')
   );
   return cppInstance;
 }
