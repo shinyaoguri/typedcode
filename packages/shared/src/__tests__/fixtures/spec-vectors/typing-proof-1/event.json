@@ -1,0 +1,209 @@
+{
+  "tags": {
+    "poswSeed": "typedcode:typing-proof@1:posw-seed",
+    "event": "typedcode:typing-proof@1:event"
+  },
+  "poswIterations": 1000,
+  "root": {
+    "input": {
+      "mode": "class",
+      "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+      "nonce": "9bf6c00f50f79fe32b2f89799b0cd42deb3103ab648a11f54d50700fa6aadeb0",
+      "anchor": {
+        "type": "session",
+        "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479"
+      }
+    },
+    "root": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5"
+  },
+  "events": [
+    {
+      "event": {
+        "sequence": 0,
+        "timestamp": 0,
+        "type": "humanAttestation",
+        "inputType": null,
+        "data": {
+          "verified": true,
+          "score": 1,
+          "action": "create_tab",
+          "timestamp": "2026-12-01T00:00:00.000Z",
+          "hostname": "typedcode.dev",
+          "signature": "session-start-token:spec-vector-checkpoint-0001"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "60722f5844227d2beb2c1a037561a2d2",
+          "intermediateHash": "3d2e4682df61f2b97d0743124893a3e68a86f4c17d615b8d40892a94600615e4",
+          "computeTimeMs": 3.25
+        }
+      },
+      "poswSeed": "94c3a66fbff67eb0ec80281bc8e7f0c66f06dec3c29b59a59ccbe0f3c0aafc5a",
+      "hash": "c1b0739dcf07bd94ebd2a10be19919963527334d87ee4079789add796d9ec1cf"
+    },
+    {
+      "event": {
+        "sequence": 1,
+        "timestamp": 0.30000000000000004,
+        "type": "languageSet",
+        "inputType": null,
+        "data": {
+          "language": "c"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "c1b0739dcf07bd94ebd2a10be19919963527334d87ee4079789add796d9ec1cf",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "f838ed98be83e35a403a93656b9d9a53",
+          "intermediateHash": "a776411d9b6a4cf0a52c404a103fd52c423489c6f946801d829f63bd50e54664",
+          "computeTimeMs": 2.5
+        }
+      },
+      "poswSeed": "97e4a413a2a1dfe72df0ef164c9841a901a0c255c533af6e710a3f4555055bbc",
+      "hash": "cdc32f2274fdc9c0116d1086f67e991cc7ac12fac151754aad6a8350fdec48c7"
+    },
+    {
+      "event": {
+        "sequence": 2,
+        "timestamp": 12.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "i",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "previousHash": "cdc32f2274fdc9c0116d1086f67e991cc7ac12fac151754aad6a8350fdec48c7",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "ec5f7ff01e2f4350d7dbe56cf6b0b873",
+          "intermediateHash": "5596939568e400548454fa88ca88ff2269228d500062f1be60dd6189396a2106",
+          "computeTimeMs": 2.75
+        }
+      },
+      "poswSeed": "cb9f1f73af11d763bfe8cffa7b719aaac6531b7c3c42752a318fd823dfc7feba",
+      "hash": "f5d1c73e1b98c151a63872ac56d1e49410a5eb28fea9caa328996d84704d286c"
+    },
+    {
+      "event": {
+        "sequence": 3,
+        "timestamp": 101.30000000000001,
+        "type": "contentChange",
+        "inputType": "insertLineBreak",
+        "data": "\n",
+        "rangeOffset": 1,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 2,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "previousHash": "f5d1c73e1b98c151a63872ac56d1e49410a5eb28fea9caa328996d84704d286c",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "ddd95542206399eb9b7bbcc92e4dfc6e",
+          "intermediateHash": "4c5bc5a4b370a4001bfe566b105376f2425f1f8555d5175bc7a9626dd6e587fc",
+          "computeTimeMs": 3
+        }
+      },
+      "poswSeed": "6400ef59cf773beaffcbfe7ee48d4d7989eb703a9ca23b53a255825c77caa837",
+      "hash": "d84ba6c90c54b2b50817ee493ba735dc22804be232fccd2dc39bbbaa52571cbe"
+    },
+    {
+      "event": {
+        "sequence": 4,
+        "timestamp": 377.7,
+        "type": "cursorPositionChange",
+        "inputType": null,
+        "data": {
+          "lineNumber": 2,
+          "column": 1
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "d84ba6c90c54b2b50817ee493ba735dc22804be232fccd2dc39bbbaa52571cbe",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "10ceb8c6e1036e1cb9d76c922b4831a1",
+          "intermediateHash": "a5855f47d9bce1bf6c8912a93ec7f37fa836541fcee6236032c619971cf625ec",
+          "computeTimeMs": 2.125
+        }
+      },
+      "poswSeed": "f2051ea7b44d2cb716c672158283a322b5784bc0a55df1963355ce6039310a7c",
+      "hash": "5d005bbc0fcd64eb9590f1cbb9d7d3a80b48fc3afcce019940c5882b413fcb0e"
+    },
+    {
+      "event": {
+        "sequence": 5,
+        "timestamp": 1024.125,
+        "type": "languageSet",
+        "inputType": null,
+        "data": {
+          "language": "python"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "5d005bbc0fcd64eb9590f1cbb9d7d3a80b48fc3afcce019940c5882b413fcb0e",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "69db91a2b2d034a93df590e2beda18b7",
+          "intermediateHash": "aa88adf93e44d87014d8342920d9d7523dfe99c5bae5e1d29bc6461e1e4d2547",
+          "computeTimeMs": 2.625
+        }
+      },
+      "poswSeed": "bf2388da008af9905fc92a7b82f52d0a753331cefb80a257cd11b445f2c44719",
+      "hash": "1cc1989eb602eca396345393249b21df593007db247917971fe13c9de4decb58"
+    },
+    {
+      "event": {
+        "sequence": 6,
+        "timestamp": 2048,
+        "type": "codeExecution",
+        "inputType": null,
+        "data": {
+          "phase": "start",
+          "filename": "main.py",
+          "language": "python"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "1cc1989eb602eca396345393249b21df593007db247917971fe13c9de4decb58",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "cebdec4b3f6d11c02d724bb64f27af9e",
+          "intermediateHash": "3be36f4cbd2ad2e43b2cbc558c1aa2fa85e4942e11e6b6d232b01e7489dfd355",
+          "computeTimeMs": 4.5
+        }
+      },
+      "poswSeed": "4128341dcdcac39563c806d97131013abcee436b9665f174ff718e263eba182e",
+      "hash": "9718be9efeabc3074c613545c60727c064cf0ec76e76dede22166dd5852062f2"
+    }
+  ],
+  "languageHistory": {
+    "ok": true,
+    "history": [
+      {
+        "sequence": 1,
+        "language": "c"
+      },
+      {
+        "sequence": 5,
+        "language": "python"
+      }
+    ]
+  }
+}
