@@ -817,6 +817,7 @@ export class ResultPanel {
    * 許可言語の照合行 (#727)。starter と同じく、束縛の前段で落ちた proof には language が無いので行ごと隠す。
    * 状態契約として生の status を `data-language-check` に出す (allowed / not-allowed / not-evaluated)。
    * proof.language は提出時の言語の自己申告で、PASS でも試験中に実行した言語の全履歴は保証しない。
+   * ラベルで照合が申告値への照合だと示す (#911)。新仕様で言語を束縛したらラベルを出し分ける (#731)。
    */
   private renderExamLanguageRow(b: ExamBindingVerificationResult): void {
     const language = b.language;

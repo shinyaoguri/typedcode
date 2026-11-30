@@ -204,6 +204,20 @@ describe('verifyProof — exam allowed languages (#727)', () => {
     expect(formatResult(result).replace(/\x1b\[[0-9;]*m/g, '')).toMatch(/Languages:\s+FAIL/);
   });
 
+  it.each([
+    ['html', 'FAIL'],
+    ['c', 'PASS'],
+  ])('labels the Languages line as self-reported for proof.language=%s (%s) (#911)', async (language, verdict) => {
+    silence();
+    const result = await verifyProof(withLanguage(language), { mode: 'fast', examPackageManifest: manifest });
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI エスケープの除去そのものが目的
+    const out = formatResult(result).replace(/\x1b\[[0-9;]*m/g, '');
+    const line = out.split('\n').find((l) => l.startsWith('Languages:'));
+
+    expect(line).toContain(verdict);
+    expect(line).toContain('self-reported');
+  });
+
   it('keeps the binding valid when proof.language is allowed by the package', async () => {
     silence();
     const result = await verifyProof(withLanguage('c'), { mode: 'fast', examPackageManifest: manifest });
