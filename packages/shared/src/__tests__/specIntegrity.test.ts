@@ -22,6 +22,7 @@ import {
   frozenCheckpointKey,
   frozenContext,
   frozenExamAuthorityKey,
+  legacyDetail,
   loadFrozenExamPackage,
   loadFrozenProof,
 } from './fixtures/frozenProofFixtures.js';
@@ -337,7 +338,7 @@ describe('verifyProofBySpec is never laxer than the legacy verifier', () => {
     async (variant) => {
       const result = await verifyVariant(variant, variant.mode);
       const legacyRejects =
-        result.detail?.legacyProof.integrityValid !== true || result.checks.problemBinding.status === 'fail';
+        legacyDetail(result)?.legacyProof.integrityValid !== true || result.checks.problemBinding.status === 'fail';
       expect(result.integrity === 'failed').toBe(legacyRejects);
     },
     FULL_VERIFY_TIMEOUT_MS

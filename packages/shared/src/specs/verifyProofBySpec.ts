@@ -2,9 +2,12 @@
  * 仕様別の検証の入口 (#809 / ADR-0053)。
  *
  * 1. 入力を識別し、静的な registry から検証器を 1 つだけ選ぶ (`identify.ts`)
- * 2. `supported` ならその仕様の検証器を原本に適用する。`unsupported` / `malformed` なら**どの検証器も呼ばない**
- *    (未知の版を 1.2.0 の規則で読まない。検証に失敗しても別の版で試し直さない)
+ * 2. `supported` なら `support.spec` の検証器 (legacy 1.2.0 か typing-proof@1) を原本に適用する。
+ *    `unsupported` / `malformed` なら**どの検証器も呼ばない** (未知の版を 1.2.0 の規則で読まない。
+ *    検証に失敗しても別の版で試し直さない)
  * 3. 結果を共通の結果 (`types.ts`) に写し、信頼の識別と評価時刻を残す
+ * 4. 受理方針の `acceptedSpecs` に含まれない仕様なら、整合性は変えず acceptance に `spec-not-accepted` を足す
+ *    (ADR-0053 §3。整合性が落ちた・評価していない proof では acceptance を評価しない)
  *
  * 隠れた入力を持たない: 時計 (`Date.now()`・引数なしの `new Date()`・`performance.now()`) もネットワーク
  * (`fetch`) も使わない。信頼する鍵と評価時刻は `context` で必ず受け取り、既定の registry に黙って落とさない。
@@ -14,17 +17,30 @@
  */
 
 import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';
+import type { ExportedProofV1 } from '../types/typingProofV1.js';
 import { computeHash, deterministicStringify } from '../utils/hashUtils.js';
 import type { ProofFile } from '../verification.js';
 import { identifyProofSpec } from './identify.js';
 import { verifyLegacyTypingProof } from './legacyTypingProof.js';
+import { verifyTypingProofV1 } from './typingProofV1Verifier.js';
 import {
+  REGISTERED_SPEC_IDS,
   SPEC_RESULT_SCHEMA,
+  type LegacyTypingProofDetail,
+  type SpecAcceptanceResult,
   type SpecChecks,
+  type SpecId,
+  type SpecIntegrity,
+  type SpecLimitationCode,
+  type SpecTrustedKey,
   type SpecTrustResult,
   type SpecVerificationContext,
+  type SpecVerificationDetail,
   type SpecVerificationResult,
 } from './types.js';
+
+/** `acceptedSpecs` に含まれない仕様の proof の違反の文言 (固定の英文。proof 由来の値を含まない) */
+export const SPEC_NOT_ACCEPTED_MESSAGE = "The proof's spec is not one of the specs this acceptance policy accepts";
 
 const NOT_CHECKED_CHECKS: SpecChecks = {
   structure: { status: 'not-checked' },
@@ -38,7 +54,18 @@ const NOT_CHECKED_CHECKS: SpecChecks = {
   signedCheckpoints: { status: 'not-checked' },
   sessionAnchor: { status: 'not-checked' },
   problemBinding: { status: 'not-checked' },
+  declarations: { status: 'not-checked' },
 };
+
+/** 検証器が共通の結果に組み込む部分 (仕様ごとの検証器の出力を揃えた形) */
+interface SpecOutcome {
+  integrity: SpecIntegrity;
+  checks: SpecChecks;
+  limitations: SpecLimitationCode[];
+  keys: SpecTrustedKey[];
+  acceptance: AcceptancePolicyResult;
+  detail: SpecVerificationDetail;
+}
 
 /** `context` の必須の値を確かめる。欠けていれば既定に落とさず throw する (呼び出し側の誤り) */
 function assertContext(context: SpecVerificationContext): void {
@@ -49,6 +76,45 @@ function assertContext(context: SpecVerificationContext): void {
   if (typeof context.evaluationTime !== 'string' || !Number.isFinite(Date.parse(context.evaluationTime))) {
     throw new TypeError('verifyProofBySpec: context.evaluationTime must be an ISO 8601 date string');
   }
+  const accepted = context.policy?.acceptedSpecs;
+  if (
+    accepted !== undefined &&
+    (!Array.isArray(accepted) || !accepted.every((spec) => (REGISTERED_SPEC_IDS as readonly unknown[]).includes(spec)))
+  ) {
+    throw new TypeError('verifyProofBySpec: context.policy.acceptedSpecs must list registered spec ids');
+  }
+}
+
+/**
+ * 受理方針に `acceptedSpecs` を足す。整合性が通って評価した proof のうち、受理しない仕様のものにだけ
+ * 違反 `spec-not-accepted` を先頭に足す (整合性は変えない)。評価していなければ違反は足さない。
+ */
+function applyAcceptedSpecs(
+  acceptance: AcceptancePolicyResult,
+  spec: SpecId | undefined,
+  context: SpecVerificationContext
+): SpecAcceptanceResult {
+  const acceptedSpecs = [...(context.policy?.acceptedSpecs ?? REGISTERED_SPEC_IDS)];
+  const result: SpecAcceptanceResult = {
+    applied: { ...acceptance.applied, acceptedSpecs },
+    evaluated: acceptance.evaluated,
+    violations: [...acceptance.violations],
+  };
+  if (acceptance.evaluated && spec !== undefined && !acceptedSpecs.includes(spec)) {
+    result.violations.unshift({ code: 'spec-not-accepted', message: SPEC_NOT_ACCEPTED_MESSAGE });
+  }
+  return result;
+}
+
+/** `support.spec` の検証器を 1 つだけ呼ぶ (失敗しても別の版で試し直さない) */
+async function verifyWithSpec(spec: SpecId, input: unknown, context: SpecVerificationContext): Promise<SpecOutcome> {
+  if (spec === 'typing-proof@1') {
+    return verifyTypingProofV1(input as ExportedProofV1, context);
+  }
+  const outcome = await verifyLegacyTypingProof(input as ProofFile, context);
+  const detail: LegacyTypingProofDetail = { legacyProof: outcome.legacyProof };
+  if (outcome.examBinding) detail.examBinding = outcome.examBinding;
+  return { ...outcome, detail };
 }
 
 /** 信頼に使った鍵一覧の識別。鍵一覧が 1 つでも違えば digest も変わる */
@@ -65,8 +131,9 @@ async function trustSnapshot(context: SpecVerificationContext): Promise<SpecTrus
 /**
  * proof を、その版の仕様の検証器で検証する。
  *
- * `context.trust` と `context.evaluationTime` は必須。`evaluationTime` は結果に写すだけで、legacy 1.2.0 の
- * 規則は評価時刻を判定に使わない (鍵の有効期間は証拠側の時刻で判定する。system-spec §6.5)。
+ * `context.trust` と `context.evaluationTime` は必須。`evaluationTime` は結果に写すだけで、legacy 1.2.0 と
+ * typing-proof@1 の規則は評価時刻を判定に使わない (鍵の有効期間は証拠側の時刻で判定する。system-spec §6.5)。
+ * `context.policy.acceptedSpecs` は登録済みの仕様の id だけを受ける (それ以外は throw)。
  */
 export async function verifyProofBySpec(
   input: unknown,
@@ -78,12 +145,12 @@ export async function verifyProofBySpec(
   const snapshot = await trustSnapshot(context);
   const evaluation = { time: context.evaluationTime, mode };
 
-  if (support.status !== 'supported') {
-    const acceptance: AcceptancePolicyResult = {
-      applied: normalizeAcceptancePolicy(context.policy ?? {}),
-      evaluated: false,
-      violations: [],
-    };
+  if (support.status !== 'supported' || support.spec === undefined) {
+    const acceptance = applyAcceptedSpecs(
+      { applied: normalizeAcceptancePolicy(context.policy ?? {}), evaluated: false, violations: [] },
+      undefined,
+      context
+    );
     return {
       resultSchema: SPEC_RESULT_SCHEMA,
       support,
@@ -96,11 +163,7 @@ export async function verifyProofBySpec(
     };
   }
 
-  // 登録済みの仕様は legacy 1.2.0 だけ (support.spec === 'legacy-typing-proof@1.2.0')。仕様を足したら
-  // ここで support.spec ごとに検証器を選ぶ
-  const outcome = await verifyLegacyTypingProof(input as ProofFile, { ...context, mode });
-  const detail: SpecVerificationResult['detail'] = { legacyProof: outcome.legacyProof };
-  if (outcome.examBinding) detail.examBinding = outcome.examBinding;
+  const outcome = await verifyWithSpec(support.spec, input, { ...context, mode });
   return {
     resultSchema: SPEC_RESULT_SCHEMA,
     support,
@@ -108,8 +171,8 @@ export async function verifyProofBySpec(
     checks: outcome.checks,
     limitations: outcome.limitations,
     trust: { snapshot, keys: outcome.keys },
-    acceptance: outcome.acceptance,
+    acceptance: applyAcceptedSpecs(outcome.acceptance, support.spec, context),
     evaluation,
-    detail,
+    detail: outcome.detail,
   };
 }

@@ -12,6 +12,7 @@ import {
   EVALUATION_TIME,
   FULL_VERIFY_TIMEOUT_MS,
   frozenContext,
+  legacyDetail,
   loadFrozenExamPackage,
   loadFrozenProof,
 } from './fixtures/frozenProofFixtures.js';
@@ -48,6 +49,7 @@ describe('verifyProofBySpec on the frozen casual proof anchored by a token and s
       signedCheckpoints: { status: 'pass' },
       sessionAnchor: { status: 'pass' },
       problemBinding: { status: 'not-applicable' },
+      declarations: { status: 'not-applicable' },
     });
   });
 
@@ -81,7 +83,7 @@ describe('verifyProofBySpec on the frozen casual proof anchored by a token and s
   });
 
   it('keeps the legacy verifier result as a non-contract detail', () => {
-    expect(result.detail?.legacyProof.valid).toBe(true);
+    expect(legacyDetail(result)?.legacyProof.valid).toBe(true);
   });
 });
 
@@ -119,6 +121,7 @@ describe.each([
       signedCheckpoints: { status: signedCheckpoints },
       sessionAnchor: { status: 'not-applicable' },
       problemBinding: { status: 'pass' },
+      declarations: { status: 'not-applicable' },
     });
   });
 
@@ -133,6 +136,6 @@ describe.each([
   });
 
   it('runs the binding itself and keeps its result as a non-contract detail', () => {
-    expect(result.detail?.examBinding?.valid).toBe(true);
+    expect(legacyDetail(result)?.examBinding?.valid).toBe(true);
   });
 });

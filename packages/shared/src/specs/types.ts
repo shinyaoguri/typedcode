@@ -13,11 +13,13 @@
  * - `evaluation`: 評価時刻とモード (入力の写し)
  */
 
-import type { AcceptancePolicy, AcceptancePolicyResult } from '../acceptancePolicy.js';
+import type { AcceptancePolicy, AcceptancePolicyViolation } from '../acceptancePolicy.js';
 import type { IntegrityLevel } from '../assurance.js';
 import type { CheckpointPublicKey } from '../checkpointKeys/index.js';
 import type { RegistryKeyTrustStatus } from '../checkpointKeys/keyValidity.js';
-import type { ExamBindingVerificationResult } from '../exam/examPackage.js';
+import type { ExamBindingVerificationResult, ExamTimeBox, ExamVerifiedIdentifiers } from '../exam/examPackage.js';
+import type { ExamStarterCheck } from '../exam/examStarter.js';
+import type { SignedCheckpointsVerificationResult } from '../types/signedCheckpoint.js';
 import type { ExamAuthorityKey } from '../examAuthorityKeys/index.js';
 import type { ChainFailureCode } from '../types/verification.js';
 import type {
@@ -26,12 +28,53 @@ import type {
   VerificationMode,
   VerificationProgressCallback,
 } from '../verification.js';
+import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
 
-/** 共通の結果の形の版。結果の形を変えたら上げる (仕様の版とも、アプリの版とも別。ADR-0053 §1) */
-export const SPEC_RESULT_SCHEMA = 1 as const;
+/**
+ * 共通の結果の形の版。結果の形を変えたら上げる (仕様の版とも、アプリの版とも別。ADR-0053 §1)。
+ * 2 (#914): 軸 `declarations`、受理方針の `acceptedSpecs` と違反 `spec-not-accepted`、`detail` の仕様ごとの union
+ */
+export const SPEC_RESULT_SCHEMA = 2 as const;
 
-/** 登録済みの仕様の識別子。いまは legacy の typing proof 1.2.0 だけ (2026-11-20 メンテナ決定。ADR-0053 §2) */
-export type SpecId = 'legacy-typing-proof@1.2.0';
+/**
+ * 登録済みの仕様の識別子 (ADR-0053 §2)。legacy の typing proof 1.2.0 (2026-11-20 メンテナ決定) と、
+ * 新仕様 typing-proof@1 (#914。system-spec §4.11)
+ */
+export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@1';
+
+/** 登録済みの仕様の一覧 (`acceptedSpecs` の省略は、これをすべて受理する) */
+export const REGISTERED_SPEC_IDS: readonly SpecId[] = ['legacy-typing-proof@1.2.0', 'typing-proof@1'];
+
+/**
+ * 仕様別の入口の受理方針。ADR-0043 の要件に、受理する仕様の選択 (ADR-0053 §3) を足したもの。
+ * `acceptedSpecs` に含まれない仕様の proof は、整合性を変えず acceptance の違反 `spec-not-accepted` になる。
+ * 省略は登録済みの仕様をすべて受理する。
+ */
+export interface SpecAcceptancePolicy extends AcceptancePolicy {
+  acceptedSpecs?: readonly SpecId[];
+}
+
+/** 適用した受理方針 (立てなかった要件も false、`acceptedSpecs` は省略なら登録済みのすべて) */
+export type SpecAppliedAcceptancePolicy = Required<AcceptancePolicy> & { acceptedSpecs: SpecId[] };
+
+/** `acceptedSpecs` に含まれない仕様の proof (#914 / ADR-0053 §3) */
+export interface SpecNotAcceptedViolation {
+  code: 'spec-not-accepted';
+  /** 固定の英文 (proof 由来の値を含まない) */
+  message: string;
+}
+
+export type SpecAcceptanceViolation = AcceptancePolicyViolation | SpecNotAcceptedViolation;
+
+/**
+ * 受理方針の評価の結果 (`AcceptancePolicyResult` に `acceptedSpecs` を足した形)。
+ * 整合性が `failed` / `not-evaluated` なら評価せず `evaluated: false`、`violations` は空。
+ */
+export interface SpecAcceptanceResult {
+  applied: SpecAppliedAcceptancePolicy;
+  evaluated: boolean;
+  violations: SpecAcceptanceViolation[];
+}
 
 /**
  * 信頼の入力。既定の registry に黙って落とさないよう、呼び出し側が必ず渡す (空配列は「何も信頼しない」)。
@@ -47,17 +90,18 @@ export interface SpecVerificationContext {
   /** 既定は `full` (`verifyProofFile` と同じ)。`fast` は PoSW の再計算を省く */
   mode?: VerificationMode;
   trust: SpecTrustInput;
-  /** 受理ポリシー (ADR-0043)。省略はすべての要件を立てない */
-  policy?: AcceptancePolicy;
+  /** 受理ポリシー (ADR-0043) と受理する仕様 (`acceptedSpecs`)。省略はすべての要件を立てず、すべての仕様を受理する */
+  policy?: SpecAcceptancePolicy;
   /**
    * 評価時刻 (ISO 8601)。必須。結果の `evaluation.time` にそのまま写す。
-   * legacy 1.2.0 の規則は評価時刻を判定に使わない (鍵の有効期間は証拠側の `serverTimestamp`・`issuedAt`・
-   * `releaseTime` で判定する) ので、いまは記録だけ。隠れた時計 (`Date.now()`) に頼らないために入力で受ける。
+   * legacy 1.2.0 と typing-proof@1 の規則は評価時刻を判定に使わない (鍵の有効期間は証拠側の `serverTimestamp`・
+   * `issuedAt`・`releaseTime` で判定する) ので、いまは記録だけ。隠れた時計 (`Date.now()`) に頼らないために入力で受ける。
    */
   evaluationTime: string;
   /**
-   * 試験の問題パッケージ (`.tcexam` を JSON.parse した値)。入口が自分で `parseExamPackageManifest` と
-   * `verifyExamBinding` にかける。呼び出し側が「束縛は検証済み」と申告する口は無い (ADR-0054 §1)。
+   * 試験の問題パッケージを JSON.parse した値。legacy 1.2.0 は `.tcexam` (`parseExamPackageManifest` と
+   * `verifyExamBinding`)、typing-proof@1 は exam-package@1 (`parseExamPackageV1`) として入口が自分で読む。
+   * 呼び出し側が「束縛は検証済み」と申告する口は無い (ADR-0054 §1)。
    */
   examPackage?: unknown;
   /** 提出時刻 (epoch ms)。試験の time-box (advisory) に渡すだけ */
@@ -80,7 +124,7 @@ export type SpecSupportCode =
   | 'version-not-registered'
   /** 新形式の識別子 (`kind` / `specVersion`) の形が不正、または片方しか無い */
   | 'kind-malformed'
-  /** 新形式の識別子は正しい形だが登録が無い (#810 で登録する) */
+  /** 新形式の識別子は正しい形だが登録が無い (登録済みは `typing-proof@1` だけ。#914) */
   | 'kind-not-registered'
   /** 版は登録済みだが、その仕様の検証器に渡せる構造をしていない */
   | 'structure-invalid';
@@ -124,8 +168,16 @@ export type SpecCheckCode =
   | 'exam-package-malformed'
   /** 出題者鍵を信頼できない。`trust.keys` に状態がある */
   | 'exam-authority-key-untrusted'
-  /** 問題束縛の検査のどれかが合わない (内訳は `detail.examBinding`) */
-  | 'exam-binding-invalid';
+  /** 問題束縛の検査のどれかが合わない (legacy の内訳は `detail.examBinding`) */
+  | 'exam-binding-invalid'
+  /** typing-proof@1: 申告の `mode` が anchor と合わない (`mode === 'exam'` ⇔ exam の anchor。#914) */
+  | 'mode-mismatch'
+  /** typing-proof@1: 申告の `language` がチェーンの言語の履歴の最後と合わない (#731) */
+  | 'language-mismatch'
+  /** typing-proof@1: 言語の履歴が規則に合わない (`languageSet` の形、内容を持つイベントより前の記録。#731) */
+  | 'language-history-invalid'
+  /** typing-proof@1: 言語の履歴のどれかが試験の許可言語に入らない (#731) */
+  | 'exam-language-not-allowed';
 
 export interface SpecCheck {
   status: SpecCheckStatus;
@@ -153,10 +205,15 @@ export interface SpecChecks {
   sessionAnchor: SpecCheck;
   /** 試験の問題パッケージへの束縛 (ADR-0006) */
   problemBinding: SpecCheck;
+  /**
+   * 申告 (`mode`・`language`) が証拠と合うか (#914)。typing-proof@1 だけが持ち、legacy 1.2.0 は
+   * 申告を束縛しないので常に `not-applicable` (system-spec §8.1)
+   */
+  declarations: SpecCheck;
 }
 
 export type SpecLimitationCode =
-  /** legacy 1.2.0 の `version` は `typingProofHash` の入力ではなく、証拠に束縛されていない */
+  /** legacy 1.2.0 の `version` は `typingProofHash` の入力ではなく、証拠に束縛されていない (typing-proof@1 には付かない) */
   | 'legacy-spec-version-unbound'
   /** fast モードで PoSW を再計算していない (ADR-0031) */
   | 'posw-not-recomputed'
@@ -207,6 +264,32 @@ export interface LegacyTypingProofDetail {
   examBinding?: ExamBindingVerificationResult;
 }
 
+/** typing-proof@1 の問題束縛の内訳 (共通契約ではない)。束縛の検査をすべて通ったときだけ `verifiedIds` が付く */
+export interface TypingProofV1ExamBindingDetail {
+  /** 署名済みの core の値 (examId・variant) と、bundle の検索と問題の hash が守る problemId */
+  verifiedIds?: ExamVerifiedIdentifiers;
+  /** 封印 starter と templateInjection の照合 (legacy の 5b と同じ) */
+  starter?: ExamStarterCheck;
+  /** 時間窓 (advisory。ADR-0013。結論に合流させない) */
+  timeBox?: ExamTimeBox;
+}
+
+/**
+ * typing-proof@1 の内訳。**共通契約ではない** (#811 の公開型には入れない)。表示の移行期間に、
+ * 結果の軸に載らない値 (言語の履歴・署名 cp の被覆と密度・問題束縛の内訳) を取り出すために置く。
+ */
+export interface TypingProofV1Detail {
+  /** チェーンから導いた言語の履歴。規則に合わなければ null */
+  languageHistory: LanguageHistoryEntryV1[] | null;
+  /** 署名 cp の被覆と密度 (受理方針の材料)。署名 cp の検査を通らなければ null */
+  signedCheckpoints: Pick<SignedCheckpointsVerificationResult, 'coverage' | 'density'> | null;
+  /** exam の proof にパッケージを渡したときだけ */
+  examBinding?: TypingProofV1ExamBindingDetail;
+}
+
+/** 仕様ごとの内訳。どちらの形かは `support.spec` で決まる */
+export type SpecVerificationDetail = LegacyTypingProofDetail | TypingProofV1Detail;
+
 export interface SpecVerificationResult {
   resultSchema: typeof SPEC_RESULT_SCHEMA;
   support: SpecSupport;
@@ -214,7 +297,7 @@ export interface SpecVerificationResult {
   checks: SpecChecks;
   limitations: SpecLimitationCode[];
   trust: SpecTrustResult;
-  acceptance: AcceptancePolicyResult;
+  acceptance: SpecAcceptanceResult;
   evaluation: { time: string; mode: VerificationMode };
-  detail?: LegacyTypingProofDetail;
+  detail?: SpecVerificationDetail;
 }

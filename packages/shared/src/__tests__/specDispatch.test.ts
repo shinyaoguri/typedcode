@@ -25,6 +25,7 @@ const ALL_NOT_CHECKED: SpecChecks = {
   signedCheckpoints: { status: 'not-checked' },
   sessionAnchor: { status: 'not-checked' },
   problemBinding: { status: 'not-checked' },
+  declarations: { status: 'not-checked' },
 };
 
 /** 凍結 casual proof の version だけを差し替える (それ以外のバイトは原本のまま) */
@@ -111,13 +112,23 @@ describe('verifyProofBySpec: malformed identifiers', () => {
 });
 
 describe('verifyProofBySpec: new-format identifiers (kind / specVersion)', () => {
-  it('reports a well-formed kind and specVersion as unsupported while none is registered', async () => {
-    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 1 };
+  it('reports a well-formed but unregistered kind and specVersion as unsupported', async () => {
+    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 2 };
     const result = await verifyProofBySpec(input, frozenContext({ mode: 'fast' }));
     expect(result.support).toEqual({
       status: 'unsupported',
-      declared: { kind: 'typing-proof', specVersion: 1 },
+      declared: { kind: 'typing-proof', specVersion: 2 },
       code: 'kind-not-registered',
+    });
+  });
+
+  it('reports a legacy proof that also claims typing-proof@1 as a malformed typing-proof@1 proof (#914)', async () => {
+    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 1 };
+    const result = await verifyProofBySpec(input, frozenContext({ mode: 'fast' }));
+    expect(result.support).toEqual({
+      status: 'malformed',
+      declared: { kind: 'typing-proof', specVersion: 1 },
+      code: 'structure-invalid',
     });
   });
 

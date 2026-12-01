@@ -79,6 +79,9 @@ export {
   verifyProofBySpec,
   identifyProofSpec,
   isLegacyTypingProofStructure,
+  isTypingProofV1Structure,
+  REGISTERED_SPEC_IDS,
+  SPEC_NOT_ACCEPTED_MESSAGE,
   SPEC_RESULT_SCHEMA,
 } from './specs/index.js';
 export type {
@@ -99,9 +102,17 @@ export type {
   SpecTrustResult,
   SpecIntegrity,
   LegacyTypingProofDetail,
+  TypingProofV1Detail,
+  TypingProofV1ExamBindingDetail,
+  SpecVerificationDetail,
+  SpecAcceptancePolicy,
+  SpecAppliedAcceptancePolicy,
+  SpecNotAcceptedViolation,
+  SpecAcceptanceViolation,
+  SpecAcceptanceResult,
   SpecVerificationResult,
 } from './specs/index.js';
-// 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。まだ生成側・検証器が使わないので名前空間に閉じる (登録は #914)
+// 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。名前空間に閉じる (書き手と検証器の登録は #914。公開名は #811)
 export * as typingProofV1 from './specs/typingProofV1/index.js';
 // 仕様ごとに許すイベント型 (#914)
 export { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V1_EVENT_TYPES } from './specs/eventTypes.js';
