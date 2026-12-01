@@ -18,6 +18,7 @@ import type {
   EnvironmentProbeData,
   FullscreenChangeData,
   ExamOpenedEventData,
+  LanguageSetEventData,
   CodeExecutionEventData,
   ReflectionNoteData,
 } from './events.js';
@@ -32,6 +33,7 @@ import type { StoredEvent, CheckpointData } from './proof.js';
 import type { TemplateInjectionEventData } from './template.js';
 import type { ExamSessionContext } from './exam.js';
 import type { SessionStartToken } from './sessionStartToken.js';
+import type { ProofWriterSpec, TypingProofV1Context } from './typingProofV1.js';
 
 /** PendingEvent用のデータ型（RecordEventInput.dataと同等） */
 export type PendingEventDataType =
@@ -55,6 +57,7 @@ export type PendingEventDataType =
   | EnvironmentProbeData
   | FullscreenChangeData
   | ExamOpenedEventData
+  | LanguageSetEventData
   | CodeExecutionEventData
   | ReflectionNoteData
   | null;
@@ -87,6 +90,13 @@ export interface SerializedProofState {
   examContext?: ExamSessionContext | null;
   /** セッション開始トークン (ADR-0017)。casual/class で session/start 成功時のみ。リロード復帰で保持 */
   sessionStartToken?: SessionStartToken | null;
+  /**
+   * 記録の仕様 (#914)。無ければ legacy 1.2.0。typing-proof@1 のときだけ書く (legacy の状態の形は変えない)。
+   * 復元 (`TypingProof.restoreState`) は仕様の違う状態を混ぜない。
+   */
+  spec?: ProofWriterSpec;
+  /** typing-proof@1 の mode と anchor の元。`spec` が typing-proof@1 のときだけ持つ */
+  typingProofV1?: TypingProofV1Context | null;
 }
 
 /** 認証状態 */
@@ -287,6 +297,13 @@ export interface LightweightProofState {
   examContext?: ExamSessionContext | null;
   /** セッション開始トークン (ADR-0017)。casual/class で session/start 成功時のみ。リロード復帰で保持 */
   sessionStartToken?: SessionStartToken | null;
+  /**
+   * 記録の仕様 (#914)。無ければ legacy 1.2.0。typing-proof@1 のときだけ書く (legacy の状態の形は変えない)。
+   * 復元 (`TypingProof.restoreState`) は仕様の違う状態を混ぜない。
+   */
+  spec?: ProofWriterSpec;
+  /** typing-proof@1 の mode と anchor の元。`spec` が typing-proof@1 のときだけ持つ */
+  typingProofV1?: TypingProofV1Context | null;
 }
 
 /** 軽量タブ状態（sessionStorage用） */

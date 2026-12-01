@@ -19,6 +19,7 @@ import type {
   EnvironmentProbeData,
   FullscreenChangeData,
   ExamOpenedEventData,
+  LanguageSetEventData,
   CodeExecutionEventData,
   ReflectionNoteData,
 } from './events.js';
@@ -75,6 +76,7 @@ export interface RecordEventInput {
     | EnvironmentProbeData
     | FullscreenChangeData
     | ExamOpenedEventData
+    | LanguageSetEventData
     | CodeExecutionEventData
     | ReflectionNoteData
     | null;
@@ -118,6 +120,7 @@ export interface EventHashData {
     | EnvironmentProbeData
     | FullscreenChangeData
     | ExamOpenedEventData
+    | LanguageSetEventData
     | CodeExecutionEventData
     | ReflectionNoteData
     | null;

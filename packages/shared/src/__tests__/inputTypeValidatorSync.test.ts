@@ -49,6 +49,7 @@ const ALL_EVENT_TYPES: Record<EventType, true> = {
   environmentProbe: true,
   fullscreenChange: true,
   examOpened: true,
+  languageSet: true,
 };
 
 const ALL_INPUT_TYPES: Record<InputType, true> = {
