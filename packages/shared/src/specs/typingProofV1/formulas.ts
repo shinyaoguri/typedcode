@@ -208,12 +208,21 @@ export function computePoswSeedV1(event: EventLikeV1, nonce: string): string {
  * 反復数は仕様の定数で、引数でもファイルからも受け取らない。
  */
 export function computePoswIntermediateHashV1(event: EventLikeV1, nonce: string): string {
+  // iterateSha256HexSync(s, n) は SHA-256(UTF-8(s)) を 1 回目に数える = x1 = H(posw-seed, body)
+  return iterateSha256HexSync(computePoswSeedInputV1(event, nonce), POSW_ITERATIONS_V1);
+}
+
+/**
+ * PoSW の種の入力文字列 `C(["typedcode:typing-proof@1:posw-seed", {event: E⁻, nonce}])`。
+ * `x1 = SHA-256(UTF-8(これ))`。記録側 (TypingProof) はこれを Worker に渡し、Worker は正準化を持たずに
+ * `SHA-256` の反復だけをする (`iterateSha256HexSync(これ, 1000)` = `computePoswIntermediateHashV1`)。
+ */
+export function computePoswSeedInputV1(event: EventLikeV1, nonce: string): string {
   const body = {
     event: pickHashedEventFieldsV1(event),
     nonce: requirePattern(nonce, POSW_NONCE_HEX_V1, 'posw.nonce'),
   };
-  // iterateSha256HexSync(s, n) は SHA-256(UTF-8(s)) を 1 回目に数える = x1 = H(posw-seed, body)
-  return iterateSha256HexSync(canonicalizeV1([SPEC_V1_TAGS.poswSeed, body]), POSW_ITERATIONS_V1);
+  return canonicalizeV1([SPEC_V1_TAGS.poswSeed, body]);
 }
 
 /** event の posw が仕様の反復数で、`intermediateHash` が再計算と一致するか */

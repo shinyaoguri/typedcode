@@ -5,6 +5,7 @@
 
 import type { PoSWData } from '../types.js';
 import { POSW_ITERATIONS as REQUIRED_POSW_ITERATIONS } from '../version.js';
+import { POSW_ITERATIONS_V1, POSW_NONCE_HEX_V1, SHA256_HEX_V1 } from '../specs/typingProofV1/constants.js';
 import type { HashChainManager } from './HashChainManager.js';
 
 /** `error` イベントに message が無いとき (スクリプトの読み込み失敗は ErrorEvent ではなく Event) の理由 */
@@ -213,10 +214,7 @@ export class PoswManager {
     crypto.getRandomValues(nonceData);
     const nonce = this.hashChainManager.arrayBufferToHex(nonceData);
 
-    let hash = await this.hashChainManager.computeHash(previousHash + eventDataString + nonce);
-    for (let i = 1; i < PoswManager.POSW_ITERATIONS; i++) {
-      hash = await this.hashChainManager.computeHash(hash);
-    }
+    const hash = await this.iterateSha256Hex(previousHash + eventDataString + nonce, PoswManager.POSW_ITERATIONS);
 
     return {
       iterations: PoswManager.POSW_ITERATIONS,
@@ -224,6 +222,86 @@ export class PoswManager {
       intermediateHash: hash,
       computeTimeMs: performance.now() - startTime,
     };
+  }
+
+  /**
+   * 新仕様 typing-proof@1 の PoSW (#914、system-spec §4.11)。種の正準文字列 `seedInput`
+   * (`computePoswSeedInputV1`) と nonce は呼び出し側が作り、ここは `SHA-256(UTF-8(seedInput))` から
+   * 計 `POSW_ITERATIONS_V1` 回の反復だけをする (= `computePoswIntermediateHashV1`)。
+   *
+   * 反復数と nonce は応答から読まない (仕様の定数と渡した値で組む)。Worker の応答が新仕様の種別
+   * (`seed`) と渡した nonce を返さない、または `intermediateHash` が 64 桁の hex でない (種別を解さない
+   * 古い Worker・偽の応答) ときは使わず、legacy と同じくメインスレッドで計算する (イベントを捨てない)。
+   */
+  async computePoSWV1(seedInput: string, nonce: string): Promise<PoSWData> {
+    if (!POSW_NONCE_HEX_V1.test(nonce)) throw new Error('PoSW nonce must be 16 bytes of lowercase hex');
+    if (this.worker) {
+      try {
+        const response = await this.sendWorkerRequest<{
+          seed?: unknown;
+          nonce?: unknown;
+          intermediateHash?: unknown;
+          computeTimeMs?: unknown;
+        }>({
+          type: 'compute-posw',
+          seed: 'typing-proof@1',
+          seedInput,
+          nonce,
+          iterations: POSW_ITERATIONS_V1,
+        });
+        if (
+          response.seed === 'typing-proof@1' &&
+          response.nonce === nonce &&
+          typeof response.intermediateHash === 'string' &&
+          SHA256_HEX_V1.test(response.intermediateHash) &&
+          typeof response.computeTimeMs === 'number' &&
+          Number.isFinite(response.computeTimeMs) &&
+          response.computeTimeMs >= 0
+        ) {
+          return {
+            iterations: POSW_ITERATIONS_V1,
+            nonce,
+            intermediateHash: response.intermediateHash,
+            computeTimeMs: response.computeTimeMs,
+          };
+        }
+        console.warn(
+          '[PoswManager] Worker returned no typing-proof@1 PoSW result; falling back to main-thread compute'
+        );
+      } catch (err) {
+        console.warn(
+          '[PoswManager] Worker compute-posw (typing-proof@1) failed; falling back to main-thread compute (event is preserved):',
+          err
+        );
+      }
+    }
+
+    return this.computePoSWV1MainThread(seedInput, nonce);
+  }
+
+  /** `computePoSWV1` のメインスレッド版 (poswWorker.handleComputePoSWV1 と同一手順) */
+  private async computePoSWV1MainThread(seedInput: string, nonce: string): Promise<PoSWData> {
+    const startTime = performance.now();
+    const hash = await this.iterateSha256Hex(seedInput, POSW_ITERATIONS_V1);
+    return {
+      iterations: POSW_ITERATIONS_V1,
+      nonce,
+      intermediateHash: hash,
+      computeTimeMs: performance.now() - startTime,
+    };
+  }
+
+  /**
+   * `SHA-256(UTF-8(seed))` を 1 回目に数え、前回ハッシュの 16 進文字列を入力に計 `iterations` 回反復する
+   * (poswWorker の iterateSha256Hex と同一手順。検証側の `iterateSha256HexSync` と同じ値)。
+   * await で回してメインスレッドを専有し続けない (shared/AGENTS.md「よくある罠」)。
+   */
+  private async iterateSha256Hex(seed: string, iterations: number): Promise<string> {
+    let hash = await this.hashChainManager.computeHash(seed);
+    for (let i = 1; i < iterations; i++) {
+      hash = await this.hashChainManager.computeHash(hash);
+    }
+    return hash;
   }
 
   /**

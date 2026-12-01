@@ -27,6 +27,22 @@ export {
   computeBundleProblemHash,
 } from './examBundle.js';
 
+// exam-package@1 のファイル (#914)。式は specs/typingProofV1/examPackage.ts
+export {
+  buildExamPackageV1,
+  parseExamPackageV1,
+  decryptExamPackageV1,
+  verifyExamPackageFileSignatureV1,
+  examPackageCoreOfV1,
+} from './examPackageV1.js';
+export type {
+  ExamPackageFileV1,
+  ExamPackageBuildInputV1,
+  ExamPackageSignerV1,
+  ExamPackageParseResultV1,
+  ExamPackageDecryptResultV1,
+} from './examPackageV1.js';
+
 export { matchExamStarter } from './examStarter.js';
 export { examAllowedLanguages, isExamLanguageAllowed, checkExamLanguage } from './examLanguage.js';
 export type { ExamLanguageCheck } from './examLanguage.js';

@@ -9,6 +9,7 @@ export {
   computeEventHashV1,
   computeFinalHashV1,
   computePoswIntermediateHashV1,
+  computePoswSeedInputV1,
   computePoswSeedV1,
   computeRootV1,
   pickHashedEventFieldsV1,
