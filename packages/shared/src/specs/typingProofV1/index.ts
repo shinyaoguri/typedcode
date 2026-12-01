@@ -8,6 +8,7 @@ export {
   computeContentHashV1,
   computeEventHashV1,
   computeFinalHashV1,
+  computeFingerprintHashV1,
   computePoswIntermediateHashV1,
   computePoswSeedInputV1,
   computePoswSeedV1,

@@ -5,8 +5,8 @@
     "key_ops": ["verify"],
     "ext": true,
     "kty": "EC",
-    "x": "84wa3TWSbGzEGmNqjXZ5ei-423OAo_dLRbDl_69n2ts",
-    "y": "zj4UP5p8cYsVb-27E224Xa_C5jh4GnEo1AQ1xVsqf1Q",
+    "x": "x0KAQkEWArFYyN8ejftjwpRsLEhBk6RWIt9Yd9kq-CE",
+    "y": "GLsesIPGPX8KjYk4ZEk5fUNbHDl7-BkcmVdIj_4GZ-E",
     "crv": "P-256"
   },
   "status": "active",

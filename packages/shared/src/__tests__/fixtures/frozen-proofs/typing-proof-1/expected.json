@@ -159,13 +159,13 @@
           "role": "session-token",
           "keyId": "frozen-v1-checkpoint-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T10:32:25.380Z"
+          "anchor": "2026-12-01T11:05:04.488Z"
         },
         {
           "role": "checkpoint",
           "keyId": "frozen-v1-checkpoint-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T10:32:25.881Z"
+          "anchor": "2026-12-01T11:05:04.969Z"
         }
       ]
     },
@@ -223,13 +223,13 @@
           "role": "session-token",
           "keyId": "frozen-v1-checkpoint-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T10:32:25.380Z"
+          "anchor": "2026-12-01T11:05:04.488Z"
         },
         {
           "role": "checkpoint",
           "keyId": "frozen-v1-checkpoint-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T10:32:25.881Z"
+          "anchor": "2026-12-01T11:05:04.969Z"
         }
       ]
     }
@@ -289,13 +289,13 @@
           "role": "checkpoint",
           "keyId": "frozen-v1-checkpoint-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T10:32:26.032Z"
+          "anchor": "2026-12-01T11:05:05.112Z"
         },
         {
           "role": "exam-authority",
           "keyId": "frozen-v1-exam-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T09:32:25.743Z"
+          "anchor": "2026-12-01T10:05:04.831Z"
         }
       ]
     },
@@ -353,13 +353,13 @@
           "role": "checkpoint",
           "keyId": "frozen-v1-checkpoint-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T10:32:26.032Z"
+          "anchor": "2026-12-01T11:05:05.112Z"
         },
         {
           "role": "exam-authority",
           "keyId": "frozen-v1-exam-0001",
           "status": "trusted",
-          "anchor": "2026-12-01T09:32:25.743Z"
+          "anchor": "2026-12-01T10:05:04.831Z"
         }
       ]
     }

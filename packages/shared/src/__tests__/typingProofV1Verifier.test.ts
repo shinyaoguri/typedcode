@@ -8,9 +8,11 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { verifyProofBySpec, type SpecVerificationResult, type TypingProofV1Detail } from '../index.js';
+import { computeHash } from '../utils/hashUtils.js';
 import {
   computeEventHashV1,
   computeFinalHashV1,
+  computeRootV1,
   type SignedCheckpointPayloadV1,
 } from '../specs/typingProofV1/index.js';
 import type { ExportedProofV1 } from '../types.js';
@@ -251,11 +253,46 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
     expect(result.checks.root).toEqual({ status: 'fail', code: 'root-mismatch' });
   });
 
-  it('fails the root when the reference fingerprint hash disagrees with the bound one', async () => {
+  it('fails the root with fingerprint-mismatch when fingerprint.hash disagrees with the bound one', async () => {
     const result = await verifyTampered(casual, (p) => {
-      p.fingerprint!.hash = '0'.repeat(64);
+      p.fingerprint.hash = '0'.repeat(64);
     });
-    expect(result.checks.root).toEqual({ status: 'fail', code: 'root-mismatch' });
+    expect(result.checks.root).toEqual({ status: 'fail', code: 'fingerprint-mismatch' });
+  });
+
+  it('fails the root with fingerprint-mismatch when one fingerprint component is rewritten', async () => {
+    const result = await verifyTampered(casual, (p) => {
+      (p.fingerprint.components as unknown as Record<string, unknown>).lang = 'en-US';
+    });
+    expect(result.checks.root).toEqual({ status: 'fail', code: 'fingerprint-mismatch' });
+  });
+
+  it('fails the root with fingerprint-mismatch for a self-consistent proof bound to the legacy JSON.stringify hash', async () => {
+    // legacy は JSON.stringify と deterministicStringify の 2 通りを受けるが、v1 は C の 1 通りだけ。
+    // キー順が C と違う components を JSON.stringify で hash し、root とチェーンをその値で作り直す (fast で通る形)
+    const components = { b: 1, a: 2 };
+    const legacyHash = await computeHash(JSON.stringify(components));
+    const result = await verifyTampered(
+      casual,
+      (p) => {
+        p.fingerprint = { hash: legacyHash, components: components as never };
+        p.typingProofData.fingerprintHash = legacyHash;
+        const root = computeRootV1({
+          mode: p.mode,
+          fingerprintHash: legacyHash,
+          nonce: p.typingProofData.nonce,
+          anchor: { type: 'none' },
+        });
+        p.typingProofData.initialEventChainHash = root;
+        p.proof.events[0]!.previousHash = root;
+        rehashFrom(p, 0);
+      },
+      { mode: 'fast' }
+    );
+    expect([result.checks.chain, result.checks.root]).toEqual([
+      { status: 'pass' },
+      { status: 'fail', code: 'fingerprint-mismatch' },
+    ]);
   });
 
   it('fails the chain with sequence-mismatch when two events are swapped', async () => {

@@ -52,6 +52,15 @@ export function taggedHashV1(tag: string, body: unknown): string {
   return sha256Hex(canonicalizeV1([tag, body]));
 }
 
+/**
+ * fingerprint の hash: `SHA-256(UTF-8(C(components)))` (タグを付けない素の hex。#914)。
+ * legacy は `JSON.stringify` と `deterministicStringify` の 2 通りを受けるが、typing-proof@1 は正準化 C の 1 通りだけ。
+ * `components` は object であること (中身の項目は問わない。C が受けない値は拒否する)。
+ */
+export function computeFingerprintHashV1(components: unknown): string {
+  return sha256Hex(canonicalizeV1(requirePlainObject(components, 'fingerprint.components')));
+}
+
 /** 最終内容の hash: 素の `SHA-256(UTF-8(content))` (legacy の `computeHash(content)` と同じ値。タグは付けない) */
 export function computeContentHashV1(content: string): string {
   if (typeof content !== 'string') throw new SpecV1Error('field-invalid', 'content');

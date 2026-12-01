@@ -151,6 +151,11 @@ export type SpecCheckStatus = 'pass' | 'fail' | 'not-checked' | 'not-applicable'
 
 export type SpecCheckCode =
   | 'typing-proof-hash-mismatch'
+  /**
+   * typing-proof@1: `fingerprint.hash` か、`fingerprint.components` から再計算した hash
+   * (`SHA-256(UTF-8(C(components)))`) が root に入った `typingProofData.fingerprintHash` と合わない (#914)
+   */
+  | 'fingerprint-mismatch'
   | 'event-metadata-mismatch'
   | 'root-mismatch'
   | ChainFailureCode

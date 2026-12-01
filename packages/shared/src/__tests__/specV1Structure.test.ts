@@ -61,6 +61,7 @@ describe('typing-proof@1 structure', () => {
     ['a non-array checkpoints', (p) => (p.checkpoints = {})],
     ['a checkpoint signature without a payload', (p) => (record((p.checkpoints as unknown[])[0]).signature = {})],
     ['a fingerprint without components', (p) => delete record(p.fingerprint).components],
+    ['a missing fingerprint', (p) => delete p.fingerprint],
     ['a non-string language', (p) => (p.language = 1)],
     ['a non-string content', (p) => (p.content = null)],
     ['a non-string typingProofHash', (p) => (p.typingProofHash = 1)],
@@ -86,10 +87,9 @@ describe('typing-proof@1 structure', () => {
     expect(codeOf(exam, (p) => (record(p.exam).variant = 'A'))).toBeUndefined();
   });
 
-  it('accepts a proof without the optional fingerprint, metadata and checkpoints', () => {
+  it('accepts a proof without the optional metadata and checkpoints', () => {
     expect(
       codeOf(casual, (p) => {
-        delete p.fingerprint;
         delete p.metadata;
         delete p.checkpoints;
       })

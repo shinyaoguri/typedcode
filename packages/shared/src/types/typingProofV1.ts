@@ -89,6 +89,7 @@ export interface ExportedProofV1 {
   typingProofHash: string;
   typingProofData: FinalHashInputV1;
   proof: ProofBodyV1;
+  /** 必須。`hash = SHA-256(UTF-8(C(components)))` (`computeFingerprintHashV1`) = `typingProofData.fingerprintHash` */
   fingerprint: {
     hash: string;
     components: FingerprintComponents;

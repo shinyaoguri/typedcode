@@ -26,7 +26,8 @@
 | 項目 | 値 |
 |---|---|
 | 生成日 | 2026-12-01 (UTC) |
-| 生成時のコミット | `c1d38df` の上の作業ツリー (#914 の後半。書き手は `c1d38df` で入ったもの) |
+| 生成時のコミット | `ce7c7bd` の上の作業ツリー (#914。fingerprintHash を `fingerprint.components` の正準化 C から導く修正を含む。それより前に生成した版は main に入る前に捨てて作り直した) |
+| fingerprintHash | `SHA-256(UTF-8(C(fingerprint.components)))` (`computeFingerprintHashV1`。legacy の `JSON.stringify` の hash ではない) |
 | 仕様 | `typing-proof@1` / `session-token@1` / `signed-checkpoint@1` / `exam-package@1` |
 | `POSW_ITERATIONS_V1` | `1000` |
 | 評価時刻 (`expected.json` の `evaluationTime`) | `2026-12-31T00:00:00.000Z` (typing-proof@1 の判定には使われない) |

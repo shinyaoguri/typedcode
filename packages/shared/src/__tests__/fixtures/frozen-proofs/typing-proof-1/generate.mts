@@ -51,6 +51,7 @@ const {
   computeCheckpointLinkHashV1,
   computeContentHashV1,
   computeExamPackageHashV1,
+  computeFingerprintHashV1,
   createSessionTokenV1,
   createSignedCheckpointV1,
 } = typingProofV1;
@@ -264,15 +265,10 @@ async function signCheckpoints(options: {
   return { checkpoints: out, lastServerTimestamp };
 }
 
-async function newWriter(
-  mode: 'casual' | 'class' | 'exam',
-  anchor: TypingProofV1AnchorSource,
-  fingerprintHash: string
-): Promise<TypingProof> {
+async function newWriter(mode: 'casual' | 'class' | 'exam', anchor: TypingProofV1AnchorSource): Promise<TypingProof> {
   const proof = new TypingProof();
   await proof.initializeV1({
     mode,
-    fingerprintHash,
     fingerprintComponents: components,
     anchor,
     externalWorker: new FailingWorker() as unknown as Worker,
@@ -346,7 +342,8 @@ const examAuthorityRegistryEntry: ExamAuthorityKey = {
   validFrom: KEY_VALID_FROM,
 };
 
-const fingerprintHash = await computeHash(JSON.stringify(components, null, 0));
+// 書き手が components から導くのと同じ値 (SHA-256(UTF-8(C(components)))。token の fingerprintHash に使う)
+const fingerprintHash = computeFingerprintHashV1(components);
 
 // fallback 時の console.warn (Worker 不在) は生成スクリプトの出力として不要なので黙らせる
 const originalWarn = console.warn;
@@ -357,7 +354,7 @@ console.warn = () => {};
 // ---------------------------------------------------------------------------
 
 async function generateCasual() {
-  const proof = await newWriter('casual', { type: 'none' }, fingerprintHash);
+  const proof = await newWriter('casual', { type: 'none' });
   const s = new Session(proof);
   await proof.recordHumanAttestation(attestation('create_tab', false));
   await proof.recordLanguageSet('python');
@@ -401,7 +398,7 @@ async function generateSession() {
     { keyId: CHECKPOINT_KEY_ID, privateKey: checkpointKey.privateKey }
   );
   const wallOriginMs = Date.now();
-  const proof = await newWriter('class', { type: 'session', serverNonce, sessionStartToken: token }, fingerprintHash);
+  const proof = await newWriter('class', { type: 'session', serverNonce, sessionStartToken: token });
   const s = new Session(proof);
   await proof.recordHumanAttestation(attestation('create_tab', true));
   await proof.recordLanguageSet('javascript');
@@ -484,7 +481,7 @@ async function generateExam() {
   };
 
   const wallOriginMs = Date.now();
-  const proof = await newWriter('exam', anchor, fingerprintHash);
+  const proof = await newWriter('exam', anchor);
   const s = new Session(proof);
   await proof.recordHumanAttestation(attestation('exam_start', false));
   await proof.recordExamOpened({

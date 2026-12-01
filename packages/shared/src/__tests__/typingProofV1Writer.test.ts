@@ -18,6 +18,7 @@ import {
   computeEventHashV1,
   computeExamPackageHashV1,
   computeFinalHashV1,
+  computeFingerprintHashV1,
   computeRootV1,
   createSessionTokenV1,
   createSignedCheckpointV1,
@@ -32,6 +33,8 @@ import type { ExportedProofV1, FingerprintComponents, TypingProofV1AnchorSource 
 
 const FP = 'f'.repeat(64);
 const COMPONENTS = { lang: 'ja-JP' } as unknown as FingerprintComponents;
+/** typing-proof@1 の書き手が components から導く fingerprintHash */
+const FP_V1 = computeFingerprintHashV1(COMPONENTS);
 const SERVER_NONCE = 'c'.repeat(64);
 const START_TOKEN = 'ABCD2345';
 
@@ -63,7 +66,7 @@ beforeAll(async () => {
     proofSpec: 'typing-proof@1',
     sessionId: 'session-1',
     serverNonce: SERVER_NONCE,
-    fingerprintHash: FP,
+    fingerprintHash: FP_V1,
     issuedAt: '2026-12-01T00:00:00.000Z',
     turnstileVerified: true,
     hostname: null,
@@ -110,7 +113,6 @@ async function createV1(
   const tp = new TypingProof();
   await tp.initializeV1({
     mode,
-    fingerprintHash: FP,
     fingerprintComponents: COMPONENTS,
     anchor,
     externalWorker: worker,
@@ -214,6 +216,39 @@ describe.each(ANCHOR_CASES)('typing-proof@1 writer: $name', ({ mode, anchor }) =
   });
 });
 
+describe('typing-proof@1 writer: fingerprint', () => {
+  it('derives fingerprintHash from the components as SHA-256 of C(components)', async () => {
+    const tp = await createV1('casual', { type: 'none' });
+    await typeSample(tp);
+    const proof = asWritten(await tp.exportProofV1('ab'));
+    expect([proof.typingProofData.fingerprintHash, proof.fingerprint.hash]).toEqual([
+      computeFingerprintHashV1(proof.fingerprint.components),
+      computeFingerprintHashV1(proof.fingerprint.components),
+    ]);
+  });
+
+  it('hashes the components as written, dropping undefined members like JSON does', async () => {
+    const tp = new TypingProof();
+    const components = { lang: 'ja-JP', canvas: undefined } as unknown as FingerprintComponents;
+    await tp.initializeV1({ mode: 'casual', fingerprintComponents: components, anchor: { type: 'none' } });
+    await typeSample(tp);
+    const proof = await tp.exportProofV1('ab');
+    expect(proof.typingProofData.fingerprintHash).toBe(FP_V1);
+  });
+
+  it('refuses to restore a typing-proof@1 state with a fingerprintHash not derived from the components', async () => {
+    const tp = await createV1('casual', { type: 'none' });
+    await expect(
+      TypingProof.fromSerializedState(
+        tp.serializeState(),
+        FP,
+        COMPONENTS,
+        new InProcessPoswWorker() as unknown as Worker
+      )
+    ).rejects.toThrow(/computeFingerprintHashV1/);
+  });
+});
+
 describe('typing-proof@1 writer: anchors in the proof', () => {
   it('carries the session token envelope only for the session anchor', async () => {
     const tp = await createV1('class', sessionAnchor);
@@ -253,7 +288,6 @@ describe('typing-proof@1 writer: anchors in the proof', () => {
     await expect(
       tp.initializeV1({
         mode: 'casual',
-        fingerprintHash: FP,
         fingerprintComponents: COMPONENTS,
         anchor: { type: 'none' },
       })
@@ -360,7 +394,6 @@ describe('typing-proof@1 writer: spec separation', () => {
     const tp = new TypingProof();
     await tp.initializeV1({
       mode: 'casual',
-      fingerprintHash: FP,
       fingerprintComponents: COMPONENTS,
       anchor: { type: 'none' },
     });
@@ -428,7 +461,7 @@ describe('typing-proof@1 writer: reset and persistence', () => {
     expect(proof.typingProofData.nonce).not.toBe(nonceBefore);
     const root = computeRootV1({
       mode: 'exam',
-      fingerprintHash: FP,
+      fingerprintHash: FP_V1,
       nonce: proof.typingProofData.nonce,
       anchor: rootAnchorFromProof(proof),
     });
@@ -442,7 +475,7 @@ describe('typing-proof@1 writer: reset and persistence', () => {
     // 保存はリロード越しに JSON を通る (serializeState は events の配列をそのまま返す)
     const restored = await TypingProof.fromSerializedState(
       JSON.parse(JSON.stringify(tp.serializeState())),
-      FP,
+      FP_V1,
       COMPONENTS,
       new InProcessPoswWorker() as unknown as Worker
     );

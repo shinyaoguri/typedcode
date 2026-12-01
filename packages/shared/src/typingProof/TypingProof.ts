@@ -63,6 +63,7 @@ import {
   computeContentHashV1,
   computeEventHashV1,
   computeFinalHashV1,
+  computeFingerprintHashV1,
   computePoswSeedInputV1,
   computeRootV1,
   deriveLanguageHistoryV1,
@@ -83,12 +84,23 @@ const V1_CONTENT_EVENT_TYPE_SET: ReadonlySet<string> = new Set(CONTENT_EVENT_TYP
 /** `initializeV1` の引数 (#914) */
 export interface InitializeV1Options {
   mode: ProofModeV1;
-  fingerprintHash: string;
+  /**
+   * fingerprint の構成要素。fingerprintHash は書き手がここから導く (`computeFingerprintHashV1`。
+   * `SHA-256(UTF-8(C(components)))`)。呼び出し側は hash を渡さない (legacy の `JSON.stringify` の hash とは別の値)
+   */
   fingerprintComponents: FingerprintComponents;
   /** root の anchor の元。`mode === 'exam'` ⇔ `anchor.type === 'exam'` */
   anchor: TypingProofV1AnchorSource;
   /** 外部から提供された PoSW Worker (symlinked パッケージ対応) */
   externalWorker?: Worker;
+}
+
+/**
+ * typing-proof@1 の proof に書き出す components (JSON を通した値)。fingerprintHash はこの値から求めるので、
+ * 書き出した `fingerprint.components` から検証器が同じ hash を再計算できる (`undefined` の項目は書き出されない)
+ */
+function writtenComponentsV1(components: FingerprintComponents): FingerprintComponents {
+  return JSON.parse(JSON.stringify(components)) as FingerprintComponents;
 }
 
 /** typing-proof@1 の未署名 cp の `contentHash`: `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex) */
@@ -354,6 +366,8 @@ export class TypingProof {
    * `initializeExam` / `initializeAnchored` とは別の経路で、以後の記録・export はこの仕様の式を使う。
    *
    * root = `computeRootV1({mode, fingerprintHash, nonce, anchor})`。nonce は 32 byte の乱数。
+   * fingerprintHash は components を JSON に通した値 (書き出す値。`undefined` の項目は落ちる) から
+   * `computeFingerprintHashV1` で導く。
    * 内容を持つイベント (`CONTENT_EVENT_TYPES_V1`) より前に `recordLanguageSet` で言語を記録すること。
    *
    * @throws 既に初期化済み (仕様を混ぜない)、mode と anchor の組が合わない、anchor の値が仕様に合わない
@@ -364,16 +378,18 @@ export class TypingProof {
     }
     const context: TypingProofV1Context = { mode: options.mode, anchor: options.anchor };
     validateAnchorSourceV1(context.anchor);
+    const components = writtenComponentsV1(options.fingerprintComponents);
+    const fingerprintHash = computeFingerprintHashV1(components);
     const nonce = this.randomHex(32);
     const root = computeRootV1({
       mode: context.mode,
-      fingerprintHash: options.fingerprintHash,
+      fingerprintHash,
       nonce,
       anchor: rootAnchorOfV1(context.anchor),
     });
 
-    this.fingerprint = options.fingerprintHash;
-    this.fingerprintComponents = options.fingerprintComponents;
+    this.fingerprint = fingerprintHash;
+    this.fingerprintComponents = components;
     this.initialHashNonce = nonce;
     this.hashChainManager.setCurrentHash(root);
     this.applySpec(TYPING_PROOF_SPEC_V1, context);
@@ -1428,9 +1444,15 @@ export class TypingProof {
     fingerprintComponents: FingerprintComponents,
     externalWorker?: Worker
   ): Promise<TypingProof> {
+    // typing-proof@1 の状態では fingerprintHash は components から導いた値でなければならない (#914)
+    const components =
+      state.spec === TYPING_PROOF_SPEC_V1 ? writtenComponentsV1(fingerprintComponents) : fingerprintComponents;
+    if (state.spec === TYPING_PROOF_SPEC_V1 && computeFingerprintHashV1(components) !== fingerprintHash) {
+      throw new Error('typing-proof@1 fingerprintHash must be computeFingerprintHashV1 of the fingerprint components');
+    }
     const proof = new TypingProof();
     proof.fingerprint = fingerprintHash;
-    proof.fingerprintComponents = fingerprintComponents;
+    proof.fingerprintComponents = components;
     proof.restoreState(state);
     proof.initWorker(externalWorker);
     proof.initialized = true;

@@ -126,12 +126,13 @@ const V1_TOP_REQUIRED = [
   'specVersion',
   'mode',
   'language',
+  'fingerprint',
   'typingProofHash',
   'typingProofData',
   'proof',
   'content',
 ] as const;
-const V1_TOP_OPTIONAL = ['filename', 'fingerprint', 'metadata', 'checkpoints', 'sessionStartToken', 'exam'] as const;
+const V1_TOP_OPTIONAL = ['filename', 'metadata', 'checkpoints', 'sessionStartToken', 'exam'] as const;
 const V1_PROOF_KEYS = ['totalEvents', 'finalHash', 'startTime', 'endTime', 'events'] as const;
 const V1_EXAM_KEYS = [
   'packageSpec',
@@ -154,7 +155,8 @@ function isEnvelopeShape(value: unknown): boolean {
  * typing-proof@1 の検証器に渡せる構造か (system-spec §5.3)。中身の正しさ (hash・署名・照合値) は見ない。
  *
  * - 最上位・`typingProofData`・`proof`・`exam` のキー集合は完全一致 (未知のキーを許さない)。任意は
- *   `filename`・`fingerprint`・`metadata`・`checkpoints`・`sessionStartToken`・`exam` だけ
+ *   `filename`・`metadata`・`checkpoints`・`sessionStartToken`・`exam` だけ (`fingerprint` は必須。root に入る
+ *   fingerprintHash を components から再計算して照合するため)
  * - `mode` は値域 (`PROOF_MODES_V1`) の中、`language`・`content`・`typingProofHash` は文字列
  * - `typingProofData` は最終 hash の入力の形 (`validateFinalHashInputV1`)
  * - `proof.events` は `verifyEventArrayStructure` を通り、どの型も `TYPING_PROOF_V1_EVENT_TYPES` にある
@@ -183,10 +185,8 @@ export function isTypingProofV1Structure(input: Record<string, unknown>): boolea
   if (!eventTypesAllowed(proof.events as unknown[], V1_EVENT_TYPES)) return false;
 
   const fingerprint = input.fingerprint;
-  if (fingerprint !== undefined) {
-    if (!isPlainObjectV1(fingerprint) || typeof fingerprint.hash !== 'string') return false;
-    if (!isPlainObjectV1(fingerprint.components)) return false;
-  }
+  if (!isPlainObjectV1(fingerprint) || typeof fingerprint.hash !== 'string') return false;
+  if (!isPlainObjectV1(fingerprint.components)) return false;
 
   const checkpoints = input.checkpoints;
   if (checkpoints !== undefined) {

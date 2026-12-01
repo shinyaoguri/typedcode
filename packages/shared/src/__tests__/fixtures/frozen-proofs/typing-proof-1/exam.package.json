@@ -6,7 +6,7 @@
   "variant": null,
   "kdf": {
     "algorithm": "argon2id",
-    "salt": "b57861e920fdaadf0c96f414d0977a75",
+    "salt": "01dafb8a25a0833caa4384e5f6ff7e13",
     "params": {
       "memKiB": 256,
       "iterations": 1,
@@ -15,15 +15,15 @@
   },
   "cipher": {
     "algorithm": "AES-256-GCM",
-    "iv": "5043270d0bdd820faa564b90",
-    "ciphertext": "EcBYQr9w+jPrRMagfUkqi/4T8Vqa6UtwzZA+Jmh3jxQrOxRkZlPXnS+kR4G3mL0kMu0HLy8qxh6k04X7YqEA9asEy+9IvuR2yDzX8JlU2pMlfjzNohyOT84fhODwEX4lTAQ+ieglSbueNzOKJoGJ8iOE7S7PVFiwnhEw7aZKnmXhoYU11M4qcBmyio362pTpGQlTbnh2mlFOfBIQUKBCx+udrCdeo7Q6lQQ6ktwvaYRxvqNu3xkvHR8fiiSdmc6ltG43545zQp/S9/KOQ8DND9Cc7kXwxCUty2abyzW/pz7ms6lrEtIbyKFTMQAv5mCXSRZyibtyAXKsIJdDK2+rKU2TBP7NdBqqKJxn0QnwQ/dnCmPMMTSGH7TmuF1JIQ=="
+    "iv": "3eaf3f4d73797490d11fb4c8",
+    "ciphertext": "A9LRTAgjsXJzwsscUERrl/nkXrf4HWdIxYxb4HT7NkKiwYtVMlPwdUtpnFxYoYFtu+5pSj4V4aPBKg23DlwAy3R5RRrTKnsl+4XV10d8g2iTJ8vVMJp/nbZR/5dqA4DG0/iQ2/Re0ylbkWotVxGgbeOGGiVUSxchcoqvs13V/pxF8f4+00uY9sciLzOmjYaya/Ebw0cT5gQ/un25Tug2RKi+hvf8MCelraI89KJNAzFimaS9x0VkrpkztKEc4JAkwTUIp8xvkMu1O7mXK/zWSE7Hxme92x6D0QTStmjAHeLQ7Uc0cMbHftC5XjLNiY3/cYhzNcjoZmtUJX6EIwBKskW0HqSV0IGswBd4kxgzVxfVKhSaVe/bwyjmZN48EQ=="
   },
-  "releaseTime": "2026-12-01T09:32:25.743Z",
+  "releaseTime": "2026-12-01T10:05:04.831Z",
   "deadline": "2999-12-31T23:59:59.999Z",
   "allowed": {
     "languages": ["c"]
   },
   "keyId": "frozen-v1-exam-0001",
   "algorithm": "ECDSA-P256",
-  "signature": "983eb0d1f61a8d465fdc93f0a13bb004b97952accaf06607e3acd55f30207ec0f8f07a822ce60b308d0cd00233f8590750b2f5a92dcc38da7987de7b699820f4"
+  "signature": "85c67e5d7f76c0d47ce538f443e75c5f4306c69cc39e024a4c789635d55c540cc2a450e1bb097dedf0dea7e15314e577683fdeb36afdb65ef431e549d7e261c1"
 }

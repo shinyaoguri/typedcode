@@ -14,6 +14,7 @@ import {
   computeCheckpointLinkHashV1,
   computeContentHashV1,
   computeExamPackageHashV1,
+  computeFingerprintHashV1,
   createSessionTokenV1,
   createSignedCheckpointV1,
   type ProofModeV1,
@@ -31,8 +32,9 @@ import type {
   TypingProofV1AnchorSource,
 } from '../../types.js';
 
-export const V1_FP = 'f'.repeat(64);
 export const V1_COMPONENTS = { lang: 'ja-JP' } as unknown as FingerprintComponents;
+/** 書き手が components から導く fingerprintHash (`SHA-256(UTF-8(C(components)))`) */
+export const V1_FP = computeFingerprintHashV1(V1_COMPONENTS);
 export const V1_SERVER_NONCE = 'c'.repeat(64);
 export const V1_START_TOKEN = 'ABCD2345';
 export const V1_SESSION_ID = 'v1-session';
@@ -209,7 +211,7 @@ export async function recordV1Proof(
   content = 'ab'
 ): Promise<ExportedProofV1> {
   const tp = new TypingProof();
-  await tp.initializeV1({ mode, fingerprintHash: V1_FP, fingerprintComponents: V1_COMPONENTS, anchor });
+  await tp.initializeV1({ mode, fingerprintComponents: V1_COMPONENTS, anchor });
   await script(tp);
   return JSON.parse(JSON.stringify(await tp.exportProofV1(content))) as ExportedProofV1;
 }

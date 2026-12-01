@@ -37,6 +37,7 @@ import {
   computeContentHashV1,
   computeEventHashV1,
   computeFinalHashV1,
+  computeFingerprintHashV1,
   computeRootV1,
   verifyPoswV1,
   type RootAnchorV1,
@@ -116,10 +117,16 @@ interface RootOutcome {
 /**
  * root = `computeRootV1({mode, fingerprintHash, nonce, anchor})` を再計算し、`initialEventChainHash` と
  * 最初のイベントの `previousHash` (イベントが無ければ `proof.finalHash`) に照合する。mode と anchor の値を
- * 書き換えた proof はここで落ちる。`fingerprint` (hash の対象外の参考値) があれば、その hash も照合する。
+ * 書き換えた proof はここで落ちる (`root-mismatch`)。その前に、root に入る `fingerprintHash` を
+ * `fingerprint.hash` と、`fingerprint.components` からの再計算 (`computeFingerprintHashV1`) の両方に照合する
+ * (`fingerprint-mismatch`。legacy の `verifyInitialHashRoot` と同じく、表示に使う components の差し替えを落とす)。
  */
 function checkRoot(proof: ExportedProofV1): RootOutcome {
   const data = proof.typingProofData;
+  const fingerprint = proof.fingerprint;
+  const fingerprintMatches =
+    fingerprint.hash === data.fingerprintHash &&
+    equalsOrFalse(() => computeFingerprintHashV1(fingerprint.components), data.fingerprintHash);
   let root: string;
   try {
     root = computeRootV1({
@@ -132,9 +139,9 @@ function checkRoot(proof: ExportedProofV1): RootOutcome {
     if (!(error instanceof SpecV1Error)) throw error;
     return { check: fail('root-mismatch'), modeMismatch: error.code === 'mode-anchor-mismatch' };
   }
+  if (!fingerprintMatches) return { check: fail('fingerprint-mismatch'), modeMismatch: false };
   const rootUsedByEvents = proof.proof.events[0]?.previousHash ?? proof.proof.finalHash;
-  const fingerprintMatches = proof.fingerprint === undefined || proof.fingerprint.hash === data.fingerprintHash;
-  const valid = root === data.initialEventChainHash && rootUsedByEvents === root && fingerprintMatches;
+  const valid = root === data.initialEventChainHash && rootUsedByEvents === root;
   return { check: valid ? PASS : fail('root-mismatch'), modeMismatch: false };
 }
 
