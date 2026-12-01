@@ -1,0 +1,325 @@
+{
+  "description": "式の段の負の対照 (#810 の条件 2)。各 payload / 入力は記載の code で拒否されるか、hash が正のベクタと一致しないこと",
+  "sessionTokenPayloads": [
+    {
+      "name": "kind rewritten to signed-checkpoint",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0001",
+        "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 1000
+      },
+      "code": "kind-mismatch"
+    },
+    {
+      "name": "specVersion rewritten to 2",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0001",
+        "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 1000
+      },
+      "code": "spec-version-mismatch"
+    },
+    {
+      "name": "proofSpec rewritten to legacy",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@0",
+        "sessionId": "spec-vector-session-0001",
+        "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 1000
+      },
+      "code": "proof-spec-mismatch"
+    },
+    {
+      "name": "poswIterations 10000",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0001",
+        "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 10000
+      },
+      "code": "posw-iterations-mismatch"
+    },
+    {
+      "name": "legacy v1 token payload (version: 1, poswIterations: 10000)",
+      "payload": {
+        "version": 1,
+        "sessionId": "spec-vector-session-0001",
+        "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 10000
+      },
+      "code": "kind-mismatch"
+    },
+    {
+      "name": "unknown extra key",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0001",
+        "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 1000,
+        "version": 1
+      },
+      "code": "key-set-mismatch"
+    }
+  ],
+  "signedCheckpointPayloads": [
+    {
+      "name": "kind rewritten to session-token",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0001",
+        "tabId": "spec-vector-tab-0001",
+        "initialEventChainHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+        "poswIterations": 1000,
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 2,
+        "chainHash": "f5d1c73e1b98c151a63872ac56d1e49410a5eb28fea9caa328996d84704d286c",
+        "contentHash": "de7d1b721a1e0632b7cf04edf5032c8ecffa9f9a08492152b926f1a5a7e765d7",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 3,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "code": "kind-mismatch"
+    },
+    {
+      "name": "specVersion rewritten to 2",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0001",
+        "tabId": "spec-vector-tab-0001",
+        "initialEventChainHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+        "poswIterations": 1000,
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 2,
+        "chainHash": "f5d1c73e1b98c151a63872ac56d1e49410a5eb28fea9caa328996d84704d286c",
+        "contentHash": "de7d1b721a1e0632b7cf04edf5032c8ecffa9f9a08492152b926f1a5a7e765d7",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 3,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "code": "spec-version-mismatch"
+    },
+    {
+      "name": "poswIterations 10000",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0001",
+        "tabId": "spec-vector-tab-0001",
+        "initialEventChainHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+        "poswIterations": 10000,
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 2,
+        "chainHash": "f5d1c73e1b98c151a63872ac56d1e49410a5eb28fea9caa328996d84704d286c",
+        "contentHash": "de7d1b721a1e0632b7cf04edf5032c8ecffa9f9a08492152b926f1a5a7e765d7",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 3,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "code": "posw-iterations-mismatch"
+    }
+  ],
+  "envelopeCrossUse": [
+    {
+      "name": "signed checkpoint envelope verified as a session token",
+      "source": "signed-checkpoint.json checkpoints[0].envelope",
+      "verifyAs": "session-token",
+      "code": "kind-mismatch"
+    },
+    {
+      "name": "session token envelope verified as a signed checkpoint",
+      "source": "session-token.json envelope",
+      "verifyAs": "signed-checkpoint",
+      "code": "kind-mismatch"
+    }
+  ],
+  "rootTagRewrites": [
+    {
+      "name": "version in the tag rewritten",
+      "tag": "typedcode:typing-proof@2:root",
+      "input": {
+        "mode": "class",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "nonce": "9bf6c00f50f79fe32b2f89799b0cd42deb3103ab648a11f54d50700fa6aadeb0",
+        "anchor": {
+          "type": "session",
+          "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479"
+        }
+      },
+      "hash": "8f9fcf11e049ff3faaa52df8be0b0a2db6ddd1ef55441cf5a69482ab48af1f50"
+    },
+    {
+      "name": "kind in the tag rewritten",
+      "tag": "typedcode:exam-package@1:root",
+      "input": {
+        "mode": "class",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "nonce": "9bf6c00f50f79fe32b2f89799b0cd42deb3103ab648a11f54d50700fa6aadeb0",
+        "anchor": {
+          "type": "session",
+          "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479"
+        }
+      },
+      "hash": "b931d5ecaf75d93b1e8b4f4840629f2aa88b983ee26a90bac85df6056f337d1e"
+    }
+  ],
+  "rootInputs": [
+    {
+      "name": "exam anchor names exam-package@2",
+      "input": {
+        "mode": "exam",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "nonce": "6631afa18c5a279c1157b5b0752975d6c8355aa6c8d003346e6d949119eaea79",
+        "anchor": {
+          "type": "exam",
+          "packageSpec": "exam-package@2",
+          "packageHash": "76a9385fafdc79caa11a8b1f11580f980ed02f4b81f607de68a7c93ab554e9f5",
+          "startToken": "K7M2Q9XR",
+          "problemId": "p1",
+          "problemContentHash": "a5e2d99192e0a2de7219e671c0e4e7bd158e52a90292e7a0ba478a94d170142a"
+        }
+      },
+      "code": "anchor-invalid"
+    },
+    {
+      "name": "exam mode with a session anchor",
+      "input": {
+        "mode": "exam",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "nonce": "9bf6c00f50f79fe32b2f89799b0cd42deb3103ab648a11f54d50700fa6aadeb0",
+        "anchor": {
+          "type": "session",
+          "serverNonce": "4e7e833574fd4c747262ac9063656d9233dacf190dea90c662abbdea77968479"
+        }
+      },
+      "code": "mode-anchor-mismatch"
+    },
+    {
+      "name": "class mode with an exam anchor",
+      "input": {
+        "mode": "class",
+        "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "nonce": "6631afa18c5a279c1157b5b0752975d6c8355aa6c8d003346e6d949119eaea79",
+        "anchor": {
+          "type": "exam",
+          "packageSpec": "exam-package@1",
+          "packageHash": "76a9385fafdc79caa11a8b1f11580f980ed02f4b81f607de68a7c93ab554e9f5",
+          "startToken": "K7M2Q9XR",
+          "problemId": "p1",
+          "problemContentHash": "a5e2d99192e0a2de7219e671c0e4e7bd158e52a90292e7a0ba478a94d170142a"
+        }
+      },
+      "code": "mode-anchor-mismatch"
+    }
+  ],
+  "events": [
+    {
+      "name": "posw.iterations 10000 (legacy 1.2.0)",
+      "event": {
+        "sequence": 2,
+        "timestamp": 12.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "i",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "previousHash": "cdc32f2274fdc9c0116d1086f67e991cc7ac12fac151754aad6a8350fdec48c7",
+        "posw": {
+          "iterations": 10000,
+          "nonce": "ec5f7ff01e2f4350d7dbe56cf6b0b873",
+          "intermediateHash": "5596939568e400548454fa88ca88ff2269228d500062f1be60dd6189396a2106",
+          "computeTimeMs": 2.75
+        }
+      },
+      "code": "posw-iterations-mismatch"
+    }
+  ],
+  "legacyFormulas": {
+    "root": {
+      "formula": "SHA-256(fingerprintHash ‖ nonce ‖ serverNonce) (legacy 1.2.0, ADR-0017)",
+      "value": "a51ebbf7753ba601804b2e1d8c32a464814672d7edc06fda53d0123f387d7d75",
+      "newRoot": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5"
+    },
+    "typingProofHash": {
+      "formula": "SHA-256(JSON.stringify(proofData)) (legacy 1.2.0)",
+      "proofData": {
+        "finalContentHash": "50c393f158c3de2db92fa9661bfb00eda5b67c3a777c88524ed3417509631625",
+        "initialHashNonce": "9bf6c00f50f79fe32b2f89799b0cd42deb3103ab648a11f54d50700fa6aadeb0",
+        "initialEventChainHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+        "finalEventChainHash": "9718be9efeabc3074c613545c60727c064cf0ec76e76dede22166dd5852062f2",
+        "deviceId": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+        "metadata": {
+          "totalEvents": 7,
+          "pasteEvents": 0,
+          "internalPasteEvents": 0,
+          "dropEvents": 0,
+          "insertEvents": 2,
+          "deleteEvents": 0,
+          "bulkInsertEvents": 0,
+          "totalTypingTime": 2048,
+          "averageTypingSpeed": 0.30000000000000004
+        }
+      },
+      "value": "afcaade3995cd5bf90f43a50e1013800dfe727a099c599ad805319e4a52be773",
+      "newFinalHash": "45b56f10b24e2c575dff5524a425680b484f0186220d428c0d34db8df69ebf63"
+    }
+  }
+}

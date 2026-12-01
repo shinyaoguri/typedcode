@@ -1,0 +1,23 @@
+{
+  "tag": "typedcode:typing-proof@1:final",
+  "content": "i\n",
+  "input": {
+    "initialEventChainHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+    "finalEventChainHash": "9718be9efeabc3074c613545c60727c064cf0ec76e76dede22166dd5852062f2",
+    "finalContentHash": "50c393f158c3de2db92fa9661bfb00eda5b67c3a777c88524ed3417509631625",
+    "fingerprintHash": "8eb2be9836be136a9422d6eb64897f085255e122f89ef5be3d0fd327aa4b4614",
+    "nonce": "9bf6c00f50f79fe32b2f89799b0cd42deb3103ab648a11f54d50700fa6aadeb0",
+    "metadata": {
+      "totalEvents": 7,
+      "pasteEvents": 0,
+      "internalPasteEvents": 0,
+      "dropEvents": 0,
+      "insertEvents": 2,
+      "deleteEvents": 0,
+      "bulkInsertEvents": 0,
+      "totalTypingTime": 2048,
+      "averageTypingSpeed": 0.30000000000000004
+    }
+  },
+  "finalHash": "45b56f10b24e2c575dff5524a425680b484f0186220d428c0d34db8df69ebf63"
+}

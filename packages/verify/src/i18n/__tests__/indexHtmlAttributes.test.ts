@@ -42,4 +42,16 @@ describe('index.html attribute translations', () => {
       dictionaries[locale].seekbar.position
     );
   });
+
+  it.each([
+    ['ja', '申告'],
+    ['en', 'self-reported'],
+  ] as const)(
+    'the exam language row label says the check is against a self-reported value in %s (#911)',
+    (locale, word) => {
+      renderIn(locale);
+      const label = document.querySelector('#exam-language-row .result-row-label');
+      expect(label?.textContent).toContain(word);
+    }
+  );
 });

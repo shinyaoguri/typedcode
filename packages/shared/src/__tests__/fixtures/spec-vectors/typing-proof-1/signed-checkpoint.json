@@ -1,0 +1,68 @@
+{
+  "keyId": "spec-vector-checkpoint-0001",
+  "publicKeyJwk": {
+    "key_ops": ["verify"],
+    "ext": true,
+    "kty": "EC",
+    "x": "fs_5Wx136UoyqkhV1X047mJ3qD9FdXa7Y4qYnON7iX8",
+    "y": "QYf0CBaMxUq0XUTCAAyaPU_dBqGkjy5DjMcyyEFqD5E",
+    "crv": "P-256"
+  },
+  "linkTag": "typedcode:signed-checkpoint@1:link",
+  "checkpoints": [
+    {
+      "envelope": {
+        "payload": {
+          "kind": "signed-checkpoint",
+          "specVersion": 1,
+          "proofSpec": "typing-proof@1",
+          "sessionId": "spec-vector-session-0001",
+          "tabId": "spec-vector-tab-0001",
+          "initialEventChainHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+          "poswIterations": 1000,
+          "firstSeenAt": "2026-12-01T00:00:01.000Z",
+          "checkpointIndex": 0,
+          "eventIndex": 2,
+          "chainHash": "f5d1c73e1b98c151a63872ac56d1e49410a5eb28fea9caa328996d84704d286c",
+          "contentHash": "de7d1b721a1e0632b7cf04edf5032c8ecffa9f9a08492152b926f1a5a7e765d7",
+          "previousSignedCheckpointHash": null,
+          "totalEventsSincePrevious": 3,
+          "clientTimestamp": "2026-12-01T00:00:00.900Z",
+          "serverTimestamp": "2026-12-01T00:00:01.000Z"
+        },
+        "signature": "e426477ef5daf5fe417d819daf5c940a5f87a21d7ea8dfb530c5856d9e22272fc0406cbc6772cf9012457f28b0038f069aee9f2ba115bdff601edd7612629b66",
+        "keyId": "spec-vector-checkpoint-0001",
+        "algorithm": "ECDSA-P256"
+      },
+      "signingInput": "{\"chainHash\":\"f5d1c73e1b98c151a63872ac56d1e49410a5eb28fea9caa328996d84704d286c\",\"checkpointIndex\":0,\"clientTimestamp\":\"2026-12-01T00:00:00.900Z\",\"contentHash\":\"de7d1b721a1e0632b7cf04edf5032c8ecffa9f9a08492152b926f1a5a7e765d7\",\"eventIndex\":2,\"firstSeenAt\":\"2026-12-01T00:00:01.000Z\",\"initialEventChainHash\":\"cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5\",\"kind\":\"signed-checkpoint\",\"poswIterations\":1000,\"previousSignedCheckpointHash\":null,\"proofSpec\":\"typing-proof@1\",\"serverTimestamp\":\"2026-12-01T00:00:01.000Z\",\"sessionId\":\"spec-vector-session-0001\",\"specVersion\":1,\"tabId\":\"spec-vector-tab-0001\",\"totalEventsSincePrevious\":3}",
+      "linkHash": "9ee388543a7aecdb33fbeee0c30c190374646729203789f250db8108e1b89a9b"
+    },
+    {
+      "envelope": {
+        "payload": {
+          "kind": "signed-checkpoint",
+          "specVersion": 1,
+          "proofSpec": "typing-proof@1",
+          "sessionId": "spec-vector-session-0001",
+          "tabId": "spec-vector-tab-0001",
+          "initialEventChainHash": "cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5",
+          "poswIterations": 1000,
+          "firstSeenAt": "2026-12-01T00:00:01.000Z",
+          "checkpointIndex": 1,
+          "eventIndex": 6,
+          "chainHash": "9718be9efeabc3074c613545c60727c064cf0ec76e76dede22166dd5852062f2",
+          "contentHash": "07a4237b3b3a0c0f9b9b62016e0952cd1eb98d0825183adf118fd80b2935c423",
+          "previousSignedCheckpointHash": "9ee388543a7aecdb33fbeee0c30c190374646729203789f250db8108e1b89a9b",
+          "totalEventsSincePrevious": 4,
+          "clientTimestamp": "2026-12-01T00:00:02.900Z",
+          "serverTimestamp": "2026-12-01T00:00:03.000Z"
+        },
+        "signature": "cd6aacff00e1ad8c9c1be59cd846e0178261aa06db2473a73125cc1595718365be8d33dfdb2fb8ef05195b670f636280bdae0d0ac3eaa1c078c42c619abeb0fb",
+        "keyId": "spec-vector-checkpoint-0001",
+        "algorithm": "ECDSA-P256"
+      },
+      "signingInput": "{\"chainHash\":\"9718be9efeabc3074c613545c60727c064cf0ec76e76dede22166dd5852062f2\",\"checkpointIndex\":1,\"clientTimestamp\":\"2026-12-01T00:00:02.900Z\",\"contentHash\":\"07a4237b3b3a0c0f9b9b62016e0952cd1eb98d0825183adf118fd80b2935c423\",\"eventIndex\":6,\"firstSeenAt\":\"2026-12-01T00:00:01.000Z\",\"initialEventChainHash\":\"cb63929263108f7354cfcf7e2e65f035844cc1e6b020e72fa50f99d3d627e5f5\",\"kind\":\"signed-checkpoint\",\"poswIterations\":1000,\"previousSignedCheckpointHash\":\"9ee388543a7aecdb33fbeee0c30c190374646729203789f250db8108e1b89a9b\",\"proofSpec\":\"typing-proof@1\",\"serverTimestamp\":\"2026-12-01T00:00:03.000Z\",\"sessionId\":\"spec-vector-session-0001\",\"specVersion\":1,\"tabId\":\"spec-vector-tab-0001\",\"totalEventsSincePrevious\":4}",
+      "linkHash": "82ce9ed4f09a3c06d496e961bb62fd1457a20c082238c459bd8302c3041da38c"
+    }
+  ]
+}
