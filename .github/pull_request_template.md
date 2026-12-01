@@ -46,7 +46,7 @@ editor / verify の見た目・動きを変えた PR は、ここに before/afte
 見た目が変わらないなら、この節に「なし」と書く。見た目に効くパスを変えて本文に画像が無いと CI の
 require-visual-evidence が落とすので、そのときは見た目が変わらない理由をここに書いてラベル `no-visual-change` を付ける。
 タイトルの型 (docs / ci / chore) では免除されない。
-- 画像はリポジトリにコミットせず、Gyazo へ上げて URL を貼る (repo-standards プラグインの gyazo-capture スキル)
+- 画像はリポジトリにコミットせず、Gyazo へ上げて URL を貼る (プラグイン無しでの手順と Gyazo が落ちたときの退避は docs/agent-environment.md)
 - 動きはアニメーション WebP (GIF にしない)。素材は `npm run shots -w @typedcode/e2e` で packages/e2e/shots/ に撮れる
   (before は main で同じコマンドを打つ)。UI に触れた PR には CI (visual-evidence) が before/after をコメントするので、ここへ写す
 

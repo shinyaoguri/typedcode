@@ -77,7 +77,7 @@ npm run check:fast  # 上から e2e と test:build を除いたもの (build・t
 - **作業は git worktree で行う** (メインのチェックアウトのブランチを切り替えない)
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して** worktree とローカルブランチを掃除する (使用中・dirty な worktree は自動スキップ。[ADR-0029](docs/adr/0029-merge-cleanup-script.md))
 - PR タイトルは CI (`pr-title` job) が Conventional Commits を検査する。落ちたら型を `feat|fix|docs|refactor|test|chore|ci` から選び直す
-- **editor / verify の見た目・動きを変える PR は、本文に before/after の画像を載せる**。動きはアニメーション WebP (GIF にしない)。画像はリポジトリにコミットせず Gyazo へ上げて URL を貼る (手順は repo-standards プラグインの gyazo-capture スキル、手元で撮るのは `npm run shots -w @typedcode/e2e`。根拠は [ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
+- **editor / verify の見た目・動きを変える PR は、本文に before/after の画像を載せる**。動きはアニメーション WebP (GIF にしない)。画像はリポジトリにコミットせず Gyazo へ上げて URL を貼る (手順は [docs/agent-environment.md](docs/agent-environment.md)、手元で撮るのは `npm run shots -w @typedcode/e2e`。根拠は [ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
 - **新しい仕組みは実害を示せるときだけ足す**: 新しいゲート・検査・フック・ラベル・ワークフローは、塞ぐ実害を Issue 番号で示せるときだけ足す (消すときは要らない)。「あると良さそう」なら起票して待たせる
 
 ## Issue と着手
@@ -142,7 +142,7 @@ Issue の起票から PR の close までの規律はこの節で完結する。
 
 ## ドキュメント階層
 
-仕様は [docs/system-spec.md](docs/system-spec.md) (定数・アルゴリズム・用語集)、判断の根拠は [docs/adr/](docs/adr/)、開発の進め方は [CONTRIBUTING.md](CONTRIBUTING.md)、変更履歴は [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) (材料は [`changelog.d/`](changelog.d/README.md) の断片。[CHANGELOG.md](CHANGELOG.md) は 1.4.0 までの記録) が真実の在処です。コードの触り方は本ファイルと `packages/*/AGENTS.md`、利用者視点の使い方は `packages/*/README.md` にあります。
+仕様は [docs/system-spec.md](docs/system-spec.md) (定数・アルゴリズム・用語集)、判断の根拠は [docs/adr/](docs/adr/)、開発の進め方は [CONTRIBUTING.md](CONTRIBUTING.md)、変更履歴は [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) (材料は [`changelog.d/`](changelog.d/README.md) の断片。[CHANGELOG.md](CHANGELOG.md) は 1.4.0 までの記録) が真実の在処です。コードの触り方は本ファイルと `packages/*/AGENTS.md`、利用者視点の使い方は `packages/*/README.md`、手順ごとに要る道具・認証と個人のプラグイン無しでの回し方は [docs/agent-environment.md](docs/agent-environment.md) にあります。
 
 **`AGENTS.md` は小さく保つ** (#687): Codex は root から起動ディレクトリまでの `AGENTS.md` を結合し、既定では合計 32 KiB で読み込みを止める。`packages/*/AGENTS.md` に置くのは、責務と境界・不変条件・罠の見出し・読む入口まで。理由・経緯・手順・表・一覧は `packages/*/docs/` に書き、`AGENTS.md` には見出しを 1 行だけ足す。このファイルにも、毎回は要らない詳細を足さない (置き場は `CONTRIBUTING.md` か `docs/`)。
 
