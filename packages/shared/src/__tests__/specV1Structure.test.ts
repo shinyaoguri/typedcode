@@ -61,12 +61,39 @@ describe('typing-proof@1 structure', () => {
     ['a non-array checkpoints', (p) => (p.checkpoints = {})],
     ['a checkpoint signature without a payload', (p) => (record((p.checkpoints as unknown[])[0]).signature = {})],
     ['a fingerprint without components', (p) => delete record(p.fingerprint).components],
+    ['a non-string language', (p) => (p.language = 1)],
+    ['a non-string content', (p) => (p.content = null)],
+    ['a non-string typingProofHash', (p) => (p.typingProofHash = 1)],
+    ['a non-object metadata', (p) => (p.metadata = 'meta')],
+    ['a non-string proof.finalHash', (p) => (record(p.proof).finalHash = 1)],
+    ['a non-number proof.totalEvents', (p) => (record(p.proof).totalEvents = '3')],
+    ['a non-finite proof.startTime', (p) => (record(p.proof).startTime = null)],
+    ['a non-number proof.endTime', (p) => (record(p.proof).endTime = '0')],
+    ['an unknown key in proof', (p) => (record(p.proof).rootAnchored = true)],
+    ['a missing key in proof', (p) => delete record(p.proof).startTime],
+    ['a non-object fingerprint', (p) => (p.fingerprint = 'fp')],
+    ['a fingerprint without a string hash', (p) => (record(p.fingerprint).hash = 1)],
+    ['a non-object checkpoint', (p) => (p.checkpoints as unknown[]).push('cp')],
   ])('reports %s as structure-invalid', (_label, mutate) => {
     expect(codeOf(casual, mutate)).toBe('structure-invalid');
   });
 
   it('reports a token without a payload as structure-invalid', () => {
     expect(codeOf(session, (p) => delete record(p.sessionStartToken).payload)).toBe('structure-invalid');
+  });
+
+  it('accepts an exam block whose variant is a string', () => {
+    expect(codeOf(exam, (p) => (record(p.exam).variant = 'A'))).toBeUndefined();
+  });
+
+  it('accepts a proof without the optional fingerprint, metadata and checkpoints', () => {
+    expect(
+      codeOf(casual, (p) => {
+        delete p.fingerprint;
+        delete p.metadata;
+        delete p.checkpoints;
+      })
+    ).toBeUndefined();
   });
 
   it('reports an exam block beside a session token as structure-invalid', () => {
@@ -78,6 +105,9 @@ describe('typing-proof@1 structure', () => {
     ['a legacy examProofVersion', (p) => (record(p.exam).examProofVersion = 1)],
     ['another packageSpec', (p) => (record(p.exam).packageSpec = 'exam-package@2')],
     ['a missing variant', (p) => delete record(p.exam).variant],
+    ['a non-string variant', (p) => (record(p.exam).variant = 1)],
+    ['a non-string examId', (p) => (record(p.exam).examId = 1)],
+    ['a non-string startToken', (p) => (record(p.exam).startToken = null)],
   ])('reports an exam block with %s as structure-invalid', (_label, mutate) => {
     expect(codeOf(exam, mutate)).toBe('structure-invalid');
   });

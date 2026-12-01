@@ -111,6 +111,11 @@ describe('acceptedSpecs defaults and the integrity gate', () => {
     });
   });
 
+  it('rejects acceptedSpecs that mix a registered id with an unregistered one', async () => {
+    const policy = { acceptedSpecs: ['typing-proof@1', 'typing-proof@2'] } as never;
+    await expect(verifyProofBySpec(v1Proof, v1Context(keys, { policy }))).rejects.toThrow(TypeError);
+  });
+
   it('rejects an acceptedSpecs entry that is not a registered spec id', async () => {
     const policy = { acceptedSpecs: ['typing-proof@2'] } as never;
     await expect(verifyProofBySpec(v1Proof, v1Context(keys, { policy }))).rejects.toThrow(TypeError);
