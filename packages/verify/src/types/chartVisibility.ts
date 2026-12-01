@@ -43,6 +43,7 @@ export const EVENT_CATEGORY_MAP: Record<EventType, EventCategory> = {
   sessionResumed: 'system',
   environmentProbe: 'system',
   examOpened: 'system',
+  languageSet: 'system',
   // Auth
   reflectionNote: 'auth',
   humanAttestation: 'auth',

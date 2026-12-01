@@ -7,6 +7,7 @@ export * from './types.js';
 
 // タイピング証明
 export { TypingProof } from './typingProof.js';
+export type { InitializeV1Options } from './typingProof/index.js';
 // PoSW Worker の故障の観測 (#701)。editor が Worker の生成と同じ同期区間で呼ぶ
 export { observePoswWorkerFailure } from './typingProof/PoswManager.js';
 
@@ -78,6 +79,9 @@ export {
   verifyProofBySpec,
   identifyProofSpec,
   isLegacyTypingProofStructure,
+  isTypingProofV1Structure,
+  REGISTERED_SPEC_IDS,
+  SPEC_NOT_ACCEPTED_MESSAGE,
   SPEC_RESULT_SCHEMA,
 } from './specs/index.js';
 export type {
@@ -98,10 +102,20 @@ export type {
   SpecTrustResult,
   SpecIntegrity,
   LegacyTypingProofDetail,
+  TypingProofV1Detail,
+  TypingProofV1ExamBindingDetail,
+  SpecVerificationDetail,
+  SpecAcceptancePolicy,
+  SpecAppliedAcceptancePolicy,
+  SpecNotAcceptedViolation,
+  SpecAcceptanceViolation,
+  SpecAcceptanceResult,
   SpecVerificationResult,
 } from './specs/index.js';
-// 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。まだ生成側・検証器が使わないので名前空間に閉じる (登録は #914)
+// 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。名前空間に閉じる (書き手と検証器の登録は #914。公開名は #811)
 export * as typingProofV1 from './specs/typingProofV1/index.js';
+// 仕様ごとに許すイベント型 (#914)
+export { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V1_EVENT_TYPES } from './specs/eventTypes.js';
 
 // 受理ポリシー (#296 / ADR-0043) — 整合性とは別に、採点者が opt-in で足す受理要件の評価
 export {
@@ -212,6 +226,11 @@ export {
   parseClassPackage,
   parseClassPolicy,
   encodeClassPackage,
+  buildExamPackageV1,
+  parseExamPackageV1,
+  decryptExamPackageV1,
+  verifyExamPackageFileSignatureV1,
+  examPackageCoreOfV1,
 } from './exam/index.js';
 
 export type {
@@ -231,6 +250,11 @@ export type {
   ExamStarterMatchResult,
   ExamStarterEventLike,
   ExamLanguageCheck,
+  ExamPackageFileV1,
+  ExamPackageBuildInputV1,
+  ExamPackageSignerV1,
+  ExamPackageParseResultV1,
+  ExamPackageDecryptResultV1,
 } from './exam/index.js';
 
 // バージョン定数

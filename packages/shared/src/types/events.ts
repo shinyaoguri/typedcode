@@ -36,7 +36,8 @@ export type EventType =
   | 'reflectionNote' // 提出前セルフレビューの振り返りノート（ADR-0022）
   | 'environmentProbe' // 環境/自動化プローブ（起動時ワンショット, ADR-0007）
   | 'fullscreenChange' // フルスクリーン状態変化（試験モード, ADR-0008）
-  | 'examOpened'; // 封印問題パッケージの開封（試験モード, ADR-0006。#1 として記録）
+  | 'examOpened' // 封印問題パッケージの開封（試験モード, ADR-0006。#1 として記録）
+  | 'languageSet'; // 言語の決定・変更 (typing-proof@1 だけ。#731。legacy 1.2.0 の proof には現れない)
 
 /** 入力タイプ */
 export type InputType =
@@ -269,6 +270,15 @@ export interface ExamOpenedEventData {
   problemContentHash: string;
   /** 開封 (= T0) の ISO 時刻 */
   openedAt: string;
+}
+
+/**
+ * 言語の記録 `languageSet` のデータ (typing-proof@1。#731、system-spec §4.11)。
+ * `language` は `LANGUAGE_PATTERN_V1` (`^[a-z][a-z0-9+#-]{0,31}$`) を満たす。キーはこの 1 つだけ。
+ * legacy 1.2.0 の proof はこのイベントを持たない (許す型は `specs/eventTypes.ts` の仕様ごとの定数)。
+ */
+export interface LanguageSetEventData {
+  language: string;
 }
 
 /** セッション再開データ */

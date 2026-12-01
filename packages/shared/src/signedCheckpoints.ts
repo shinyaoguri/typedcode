@@ -781,7 +781,11 @@ function collectUntrustedKeys(
   return [...byKeyId.values()];
 }
 
-function computeCoverage(
+/**
+ * 署名 cp の被覆 (#295)。typing-proof@1 の検証器 (`specs/typingProofV1Verifier.ts`) も受理方針の材料に使う
+ * (読むのは payload の `eventIndex` だけで、legacy と signed-checkpoint@1 で同じ項目。#914)。
+ */
+export function computeCoverage(
   events: StoredEvent[],
   signedCheckpoints: Array<CheckpointData & { signature: SignedCheckpointEnvelope }>
 ): SignedCheckpointsVerificationResult['coverage'] {
@@ -827,8 +831,11 @@ function computeCoverage(
  *
  * 誤検知回避: signedCount===0 は対象外 (null を返す)。閾値は cadence の 5 倍に置き、短い正規
  * セッション (例 50 events / 数分) は時間トリガで密に打たれるため sparse にならない。
+ *
+ * typing-proof@1 の検証器も使う (読むのは payload の `eventIndex`・`serverTimestamp`・`firstSeenAt` だけで、
+ * legacy と signed-checkpoint@1 で同じ項目。#914)。
  */
-function computeDensity(
+export function computeDensity(
   events: StoredEvent[],
   signedCheckpoints: Array<CheckpointData & { signature: SignedCheckpointEnvelope }>
 ): SignedCheckpointsVerificationResult['density'] {

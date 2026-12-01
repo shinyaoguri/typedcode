@@ -9,6 +9,13 @@ import { sharedDebugLog } from '../utils/debug.js';
 
 export type CheckpointCreatedHook = (checkpoint: CheckpointData) => void | Promise<void>;
 
+/**
+ * cp を打った event から `contentHash` を求める関数。仕様ごとに違う (#914):
+ * legacy は下の `createCheckpoint` の既定 (文字列は `SHA-256(data)`、object は素の `JSON.stringify`、
+ * data が無ければ空文字列)、typing-proof@1 は `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex)。
+ */
+export type CheckpointContentHasher = (event: StoredEvent) => Promise<string>;
+
 /** Default N: number of events that triggers a checkpoint */
 export const DEFAULT_MAX_EVENTS_PER_CHECKPOINT = 100;
 
@@ -36,6 +43,7 @@ export class CheckpointManager {
   private checkpoints: CheckpointData[] = [];
   private hashChainManager: HashChainManager;
   private onCheckpointCreated: CheckpointCreatedHook | null = null;
+  private contentHasher: CheckpointContentHasher | null = null;
 
   private readonly maxEventsPerCheckpoint: number;
   private readonly maxIntervalMs: number;
@@ -57,6 +65,13 @@ export class CheckpointManager {
    */
   setOnCheckpointCreated(hook: CheckpointCreatedHook | null): void {
     this.onCheckpointCreated = hook;
+  }
+
+  /**
+   * `contentHash` の求め方を差し替える (typing-proof@1 で使う。#914)。null で legacy の既定に戻す。
+   */
+  setContentHasher(hasher: CheckpointContentHasher | null): void {
+    this.contentHasher = hasher;
   }
 
   /**
@@ -122,11 +137,13 @@ export class CheckpointManager {
     if (!event) return;
 
     // イベントのデータからコンテンツハッシュを計算
-    const contentHash = event.data
-      ? await this.hashChainManager.computeHash(
-          typeof event.data === 'string' ? event.data : JSON.stringify(event.data)
-        )
-      : '';
+    const contentHash = this.contentHasher
+      ? await this.contentHasher(event)
+      : event.data
+        ? await this.hashChainManager.computeHash(
+            typeof event.data === 'string' ? event.data : JSON.stringify(event.data)
+          )
+        : '';
 
     const checkpoint: CheckpointData = {
       eventIndex,

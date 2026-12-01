@@ -1,0 +1,367 @@
+{
+  "evaluationTime": "2026-12-31T00:00:00.000Z",
+  "casual": {
+    "full": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@1",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 1
+        }
+      },
+      "integrity": "proven",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "pass"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "not-applicable"
+        },
+        "sessionAnchor": {
+          "status": "not-applicable"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": [],
+      "keys": []
+    },
+    "fast": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@1",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 1
+        }
+      },
+      "integrity": "partial",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "not-checked"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "not-applicable"
+        },
+        "sessionAnchor": {
+          "status": "not-applicable"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": ["posw-not-recomputed"],
+      "keys": []
+    }
+  },
+  "session": {
+    "full": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@1",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 1
+        }
+      },
+      "integrity": "proven",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "pass"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "pass"
+        },
+        "sessionAnchor": {
+          "status": "pass"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": [],
+      "keys": [
+        {
+          "role": "session-token",
+          "keyId": "frozen-v1-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T11:05:04.488Z"
+        },
+        {
+          "role": "checkpoint",
+          "keyId": "frozen-v1-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T11:05:04.969Z"
+        }
+      ]
+    },
+    "fast": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@1",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 1
+        }
+      },
+      "integrity": "partial",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "not-checked"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "pass"
+        },
+        "sessionAnchor": {
+          "status": "pass"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": ["posw-not-recomputed"],
+      "keys": [
+        {
+          "role": "session-token",
+          "keyId": "frozen-v1-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T11:05:04.488Z"
+        },
+        {
+          "role": "checkpoint",
+          "keyId": "frozen-v1-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T11:05:04.969Z"
+        }
+      ]
+    }
+  },
+  "exam": {
+    "full": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@1",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 1
+        }
+      },
+      "integrity": "proven",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "pass"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "pass"
+        },
+        "sessionAnchor": {
+          "status": "not-applicable"
+        },
+        "problemBinding": {
+          "status": "pass"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": ["exam-key-anchor-self-declared"],
+      "keys": [
+        {
+          "role": "checkpoint",
+          "keyId": "frozen-v1-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T11:05:05.112Z"
+        },
+        {
+          "role": "exam-authority",
+          "keyId": "frozen-v1-exam-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T10:05:04.831Z"
+        }
+      ]
+    },
+    "fast": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@1",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 1
+        }
+      },
+      "integrity": "partial",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "not-checked"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "pass"
+        },
+        "sessionAnchor": {
+          "status": "not-applicable"
+        },
+        "problemBinding": {
+          "status": "pass"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": ["posw-not-recomputed", "exam-key-anchor-self-declared"],
+      "keys": [
+        {
+          "role": "checkpoint",
+          "keyId": "frozen-v1-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T11:05:05.112Z"
+        },
+        {
+          "role": "exam-authority",
+          "keyId": "frozen-v1-exam-0001",
+          "status": "trusted",
+          "anchor": "2026-12-01T10:05:04.831Z"
+        }
+      ]
+    }
+  }
+}

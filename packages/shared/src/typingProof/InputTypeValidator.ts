@@ -43,6 +43,7 @@ const EVENT_TYPE_MEMBERS: Record<EventType, true> = {
   environmentProbe: true,
   fullscreenChange: true,
   examOpened: true,
+  languageSet: true,
 };
 
 export const VALID_EVENT_TYPES: ReadonlySet<EventType> = new Set(Object.keys(EVENT_TYPE_MEMBERS) as EventType[]);

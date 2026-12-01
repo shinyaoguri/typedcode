@@ -128,7 +128,7 @@ result.checks.posw; // { status: 'pass' | 'fail' | 'not-checked' | 'not-applicab
 
 ### EventType
 
-エディタ上のあらゆる操作 (コンテンツ変更、カーソル、入力、ウィンドウ、認証、実行、キャプチャ、セッション) をカバーする union 型。**唯一の真実は [`src/types/events.ts`](src/types/events.ts) の定義**。
+エディタ上のあらゆる操作 (コンテンツ変更、カーソル、入力、ウィンドウ、認証、実行、キャプチャ、セッション) をカバーする union 型。**唯一の真実は [`src/types/events.ts`](src/types/events.ts) の定義**。 union は全仕様の和集合で、仕様ごとに許す型は [`src/specs/eventTypes.ts`](src/specs/eventTypes.ts) の定数 (`LEGACY_1_2_0_EVENT_TYPES` / `TYPING_PROOF_V1_EVENT_TYPES`)。言語の記録 `languageSet` (#731) は新仕様 typing-proof@1 の proof だけが持つ (legacy 1.2.0 の書き手は記録を拒否し、仕様別の入口は持つ 1.2.0 の proof を構造不正にする)。
 
 ### InputType
 

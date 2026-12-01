@@ -27,6 +27,7 @@ export type {
   EnvironmentProbeData,
   FullscreenChangeData,
   ExamOpenedEventData,
+  LanguageSetEventData,
   KeystrokeDynamicsData,
   DetectedEventType,
   DetectedEventData,
@@ -174,6 +175,17 @@ export type {
   LightweightTabState,
   LightweightMultiTabStorage,
 } from './storage.js';
+
+// 新仕様 typing-proof@1 の記録側 (#914)
+export type {
+  ProofWriterSpec,
+  TypingProofV1AnchorSource,
+  TypingProofV1Context,
+  ExamProofBlockV1,
+  CheckpointDataV1,
+  ProofBodyV1,
+  ExportedProofV1,
+} from './typingProofV1.js';
 
 // 共通
 export type { Theme } from './common.js';

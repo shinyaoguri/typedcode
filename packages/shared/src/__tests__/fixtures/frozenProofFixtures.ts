@@ -7,7 +7,14 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { CheckpointPublicKey, ExamAuthorityKey, ProofFile, SpecVerificationContext } from '../../index.js';
+import type {
+  CheckpointPublicKey,
+  ExamAuthorityKey,
+  LegacyTypingProofDetail,
+  ProofFile,
+  SpecVerificationContext,
+  SpecVerificationResult,
+} from '../../index.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
 const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'frozen-proofs');
@@ -52,3 +59,8 @@ export function frozenContext(overrides: Partial<SpecVerificationContext> = {}):
 
 /** full モードは PoSW (10,000 回 × イベント数) を再計算する。カバレッジ計測下でも収まる余裕をとる */
 export const FULL_VERIFY_TIMEOUT_MS = 120_000;
+
+/** legacy 1.2.0 の proof の結果の内訳 (`detail` は仕様ごとの union。legacy の形として読む。#914) */
+export function legacyDetail(result: SpecVerificationResult): LegacyTypingProofDetail | undefined {
+  return result.detail as LegacyTypingProofDetail | undefined;
+}

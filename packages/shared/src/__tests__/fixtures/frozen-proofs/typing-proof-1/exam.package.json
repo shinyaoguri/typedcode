@@ -1,0 +1,29 @@
+{
+  "kind": "exam-package",
+  "specVersion": 1,
+  "examId": "frozen-v1-exam",
+  "problemId": "bundle",
+  "variant": null,
+  "kdf": {
+    "algorithm": "argon2id",
+    "salt": "01dafb8a25a0833caa4384e5f6ff7e13",
+    "params": {
+      "memKiB": 256,
+      "iterations": 1,
+      "parallelism": 1
+    }
+  },
+  "cipher": {
+    "algorithm": "AES-256-GCM",
+    "iv": "3eaf3f4d73797490d11fb4c8",
+    "ciphertext": "A9LRTAgjsXJzwsscUERrl/nkXrf4HWdIxYxb4HT7NkKiwYtVMlPwdUtpnFxYoYFtu+5pSj4V4aPBKg23DlwAy3R5RRrTKnsl+4XV10d8g2iTJ8vVMJp/nbZR/5dqA4DG0/iQ2/Re0ylbkWotVxGgbeOGGiVUSxchcoqvs13V/pxF8f4+00uY9sciLzOmjYaya/Ebw0cT5gQ/un25Tug2RKi+hvf8MCelraI89KJNAzFimaS9x0VkrpkztKEc4JAkwTUIp8xvkMu1O7mXK/zWSE7Hxme92x6D0QTStmjAHeLQ7Uc0cMbHftC5XjLNiY3/cYhzNcjoZmtUJX6EIwBKskW0HqSV0IGswBd4kxgzVxfVKhSaVe/bwyjmZN48EQ=="
+  },
+  "releaseTime": "2026-12-01T10:05:04.831Z",
+  "deadline": "2999-12-31T23:59:59.999Z",
+  "allowed": {
+    "languages": ["c"]
+  },
+  "keyId": "frozen-v1-exam-0001",
+  "algorithm": "ECDSA-P256",
+  "signature": "85c67e5d7f76c0d47ce538f443e75c5f4306c69cc39e024a4c789635d55c540cc2a450e1bb097dedf0dea7e15314e577683fdeb36afdb65ef431e549d7e261c1"
+}

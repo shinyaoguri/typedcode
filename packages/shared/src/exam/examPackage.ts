@@ -23,6 +23,7 @@ import type {
   ExamPackageManifest,
   ExamPackageSigningCore,
   ExamKdf,
+  ExamCipher,
   ExamProofBlock,
   ExamSessionContext,
 } from '../types/exam.js';
@@ -279,12 +280,24 @@ export async function decryptExamPackage(
   if (manifest.kdf.algorithm !== 'argon2id') {
     return { ok: false, reason: `Unsupported KDF: ${manifest.kdf.algorithm}` };
   }
+  return openExamCiphertext(manifest.kdf, manifest.cipher, startToken);
+}
+
+/**
+ * Argon2id で導いた鍵で AES-256-GCM の暗号文を開く (legacy の `.tcexam` と exam-package@1 で共通。#914)。
+ * 方式の照合は呼び出し側が済ませる。**startToken は正準形を渡すこと**。
+ */
+export async function openExamCiphertext(
+  kdf: ExamKdf,
+  cipher: Pick<ExamCipher, 'iv' | 'ciphertext'>,
+  startToken: string
+): Promise<ExamDecryptResult> {
   let plaintext: string;
   try {
-    const keyBytes = deriveExamKey(startToken, manifest.kdf);
+    const keyBytes = deriveExamKey(startToken, kdf);
     const key = await crypto.subtle.importKey('raw', asArrayBuffer(keyBytes), { name: 'AES-GCM' }, false, ['decrypt']);
-    const iv = hexToBytes(manifest.cipher.iv);
-    const ciphertext = base64ToBytes(manifest.cipher.ciphertext);
+    const iv = hexToBytes(cipher.iv);
+    const ciphertext = base64ToBytes(cipher.ciphertext);
     const decrypted = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: asArrayBuffer(iv) },
       key,
@@ -296,6 +309,30 @@ export async function decryptExamPackage(
     return { ok: false, reason: 'Decryption failed (wrong proctor code or corrupted package)' };
   }
   return { ok: true, plaintext };
+}
+
+/**
+ * 平文を Argon2id で導いた鍵の AES-256-GCM で封印する (IV は毎回ランダム 12 byte。legacy の `.tcexam` と
+ * exam-package@1 で共通。#914)。**startToken は正準形を渡すこと**。
+ */
+export async function sealExamPlaintext(kdf: ExamKdf, plaintext: string, startToken: string): Promise<ExamCipher> {
+  // 1. KDF で鍵導出
+  const keyBytes = deriveExamKey(startToken, kdf);
+  const key = await crypto.subtle.importKey('raw', asArrayBuffer(keyBytes), { name: 'AES-GCM' }, false, ['encrypt']);
+
+  // 2. AES-256-GCM 暗号化 (IV は毎回ランダム 12 byte)
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: asArrayBuffer(iv) },
+    key,
+    asArrayBuffer(new TextEncoder().encode(plaintext))
+  );
+  return {
+    algorithm: 'AES-256-GCM',
+    iv: arrayBufferToHex(iv),
+    ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
+  };
 }
 
 // ============================================================================
@@ -323,18 +360,8 @@ export async function buildExamPackage(
   startToken: string,
   signer: ExamPackageSigner
 ): Promise<ExamPackageManifest> {
-  // 1. KDF で鍵導出
-  const keyBytes = deriveExamKey(startToken, input.kdf);
-  const key = await crypto.subtle.importKey('raw', asArrayBuffer(keyBytes), { name: 'AES-GCM' }, false, ['encrypt']);
-
-  // 2. AES-256-GCM 暗号化 (IV は毎回ランダム 12 byte)
-  const iv = new Uint8Array(12);
-  crypto.getRandomValues(iv);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: asArrayBuffer(iv) },
-    key,
-    asArrayBuffer(new TextEncoder().encode(plaintext))
-  );
+  // 1-2. KDF で鍵導出し AES-256-GCM で封印
+  const cipher = await sealExamPlaintext(input.kdf, plaintext, startToken);
 
   // 3. canonical core を組み立て
   const core: ExamPackageSigningCore = {
@@ -343,11 +370,7 @@ export async function buildExamPackage(
     problemId: input.problemId,
     variant: input.variant,
     kdf: input.kdf,
-    cipher: {
-      algorithm: 'AES-256-GCM',
-      iv: arrayBufferToHex(iv),
-      ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
-    },
+    cipher,
     releaseTime: input.releaseTime,
     deadline: input.deadline,
     allowed: input.allowed,
