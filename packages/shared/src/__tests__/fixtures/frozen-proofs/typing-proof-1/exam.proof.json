@@ -1,0 +1,459 @@
+{
+  "kind": "typing-proof",
+  "specVersion": 1,
+  "mode": "exam",
+  "language": "c",
+  "typingProofHash": "554c3bc4c53af5099bf8836ba888621303ef04039b0138d7348f6822332f7ee1",
+  "typingProofData": {
+    "initialEventChainHash": "9bfc9257b2e8a140845145c98ed4ea25e985ced0c0866e565e5aa434797fae09",
+    "finalEventChainHash": "0baede90390074cf01424136e285907b2407b55d51ebfa36b0b0818017c567b4",
+    "finalContentHash": "50e528749e1ac43adf985978cd681bd9e16f0ed0a7db7329d16357e1c5769ad3",
+    "fingerprintHash": "ee58e5cd0012642d38dabb558e976b15f34b49ffa18ac01d6800ac597ee2f97a",
+    "nonce": "7db73fe8ec9c446eab03f1ee39484136b111171d33330c5f68a2425588ce0470",
+    "metadata": {
+      "totalEvents": 12,
+      "pasteEvents": 0,
+      "internalPasteEvents": 0,
+      "dropEvents": 0,
+      "insertEvents": 7,
+      "deleteEvents": 0,
+      "bulkInsertEvents": 1,
+      "totalTypingTime": 144.267833,
+      "averageTypingSpeed": 2911.3
+    }
+  },
+  "proof": {
+    "totalEvents": 12,
+    "finalHash": "0baede90390074cf01424136e285907b2407b55d51ebfa36b0b0818017c567b4",
+    "startTime": 703.249417,
+    "endTime": 847.57625,
+    "events": [
+      {
+        "sequence": 0,
+        "timestamp": 0.06762500000002092,
+        "type": "humanAttestation",
+        "inputType": null,
+        "data": {
+          "verified": false,
+          "score": 0,
+          "action": "exam_start",
+          "timestamp": "2026-12-01T10:32:25.750Z",
+          "hostname": "typedcode.dev",
+          "signature": "unsigned",
+          "success": false
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "9bfc9257b2e8a140845145c98ed4ea25e985ced0c0866e565e5aa434797fae09",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "d90e6401fcf14a006fd4f3f5b9d29ec9",
+          "intermediateHash": "2c2edc1ebef6b395d2170c86f099646ad39e9ca66bbdcaee884c0d27a5542d69",
+          "computeTimeMs": 12.534541999999988
+        },
+        "hash": "db82aab6ca2707c6d274bbeff29a194107f2c34211132c8378aa011c8612edc4",
+        "description": "Human verified (score: 0.00, action: exam_start)"
+      },
+      {
+        "sequence": 1,
+        "timestamp": 12.728250000000003,
+        "type": "examOpened",
+        "inputType": null,
+        "data": {
+          "examId": "frozen-v1-exam",
+          "problemId": "p1",
+          "variant": null,
+          "packageHash": "06533e21d1b58222139f46e10c4acd266df42215440244cf001e70f4c6e10cd1",
+          "problemContentHash": "8bce55810be4ce5ac9885fb568edfaccda583fbe070b2b50ceb4a7ebd38e3d4a",
+          "openedAt": "2026-12-01T10:32:25.762Z"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "db82aab6ca2707c6d274bbeff29a194107f2c34211132c8378aa011c8612edc4",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "a94d06afdf9aa107781f1094cad5ee0f",
+          "intermediateHash": "2172bc8aed04d7f3fcb42cc11b2dfaed63cfbefb10365c5bdef7c1881fab1adc",
+          "computeTimeMs": 12.222999999999956
+        },
+        "hash": "4ac0e640b2c3b02c108c6b3db6a3ec6283e2b48e296e4a299cfd4f7f135210dd",
+        "description": "Exam opened: frozen-v1-exam/p1"
+      },
+      {
+        "sequence": 2,
+        "timestamp": 25.025582999999983,
+        "type": "languageSet",
+        "inputType": null,
+        "data": {
+          "language": "c"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "4ac0e640b2c3b02c108c6b3db6a3ec6283e2b48e296e4a299cfd4f7f135210dd",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "7e6e94682b0ca2d0df0c1ba133db7397",
+          "intermediateHash": "d83517cc345f708e875257f5652f257b12c85b5821999dbb02a386da9d5832d6",
+          "computeTimeMs": 11.853417000000036
+        },
+        "hash": "ac5eca1b2ff20eea00a9e18e4e4c8de57a19b3b4b78a2fbc29aa3e7c7dea1e3d",
+        "description": "Language set: c"
+      },
+      {
+        "sequence": 3,
+        "timestamp": 36.97666700000002,
+        "type": "templateInjection",
+        "inputType": null,
+        "data": {
+          "templateName": "frozen-v1-exam/p1",
+          "templateHash": "8bce55810be4ce5ac9885fb568edfaccda583fbe070b2b50ceb4a7ebd38e3d4a",
+          "filename": "p1.c",
+          "content": "/* TODO */\n",
+          "contentHash": "09d5a518c4e92e940c352f68076f936bae0bba29129a21da3215252a2d118313",
+          "contentLength": 11,
+          "totalFilesInTemplate": 1,
+          "injectionSource": "file_import"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "ac5eca1b2ff20eea00a9e18e4e4c8de57a19b3b4b78a2fbc29aa3e7c7dea1e3d",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "71e4ea876e76dc74975e0db9ee6aedf3",
+          "intermediateHash": "0c428be4d3c930f4ce6193f73e3ad058c03dd5807272dd80d44d5db224de2c4d",
+          "computeTimeMs": 12.067334000000074
+        },
+        "hash": "438dceacaeebac115db81ceecd0d24feefb98ad45469655014804925c00f7b30",
+        "description": "Template \"frozen-v1-exam/p1\" - p1.c (11 chars)"
+      },
+      {
+        "sequence": 4,
+        "timestamp": 49.11287500000003,
+        "type": "contentChange",
+        "inputType": "replaceContent",
+        "data": "s",
+        "rangeOffset": 3,
+        "rangeLength": 4,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 4,
+          "endLineNumber": 1,
+          "endColumn": 8
+        },
+        "previousHash": "438dceacaeebac115db81ceecd0d24feefb98ad45469655014804925c00f7b30",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "1c0d9cb39b92c143c2c506c93d2ff848",
+          "intermediateHash": "875c81ad6004c4f1cb45a04288d4197049febeb07e4750e25e370ad033716fc6",
+          "computeTimeMs": 12.008041999999932
+        },
+        "hash": "6510acab50bfd7630e41d1d89a40599562d25b3f681b07b7931cf189cbb04830",
+        "description": "replaceContent",
+        "isMultiLine": false,
+        "deletedLength": 4,
+        "insertedText": "s",
+        "insertLength": 1
+      },
+      {
+        "sequence": 5,
+        "timestamp": 61.198541999999975,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "u",
+        "rangeOffset": 4,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 1,
+          "endColumn": 5
+        },
+        "previousHash": "6510acab50bfd7630e41d1d89a40599562d25b3f681b07b7931cf189cbb04830",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "bc43dd8494529163e15c8fbdec0605f2",
+          "intermediateHash": "7f858885589f7fce98be1f077451a34949d233422869e9be936b2cab3b900f46",
+          "computeTimeMs": 11.781000000000063
+        },
+        "hash": "bab551c3cf2057a3d8ed2fef350517d87856414a1357d8fafdff66daf4aaa81c",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "u",
+        "insertLength": 1
+      },
+      {
+        "sequence": 6,
+        "timestamp": 73.07262500000002,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "m",
+        "rangeOffset": 5,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 6,
+          "endLineNumber": 1,
+          "endColumn": 6
+        },
+        "previousHash": "bab551c3cf2057a3d8ed2fef350517d87856414a1357d8fafdff66daf4aaa81c",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "3e4b3e366e7ebb839d02be57233cceef",
+          "intermediateHash": "bd055bf425253b0ecb12ea047d9129658765db8a14dce2c75750a44e62b23078",
+          "computeTimeMs": 12.138374999999996
+        },
+        "hash": "c9e9d4b1760fd56b03a22fc71b7b320a543fd1d574a798b558290dcd6aeff3da",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "m",
+        "insertLength": 1
+      },
+      {
+        "sequence": 7,
+        "timestamp": 85.27283299999999,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "s",
+        "rangeOffset": 10,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 1,
+          "endLineNumber": 2,
+          "endColumn": 1
+        },
+        "previousHash": "c9e9d4b1760fd56b03a22fc71b7b320a543fd1d574a798b558290dcd6aeff3da",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "3f03c359bb64a5f5d89b8957fe948b55",
+          "intermediateHash": "8e40fd5e84cc21e70111e04a68d53e7fd5d4218d43a7f219356b6a2274598c4c",
+          "computeTimeMs": 11.857792000000018
+        },
+        "hash": "f7db939a86538ceb2c3386b0c85806ebb7d1e891ded29167c2733f90c868f2e7",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "s",
+        "insertLength": 1
+      },
+      {
+        "sequence": 8,
+        "timestamp": 97.186417,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "=",
+        "rangeOffset": 11,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 2,
+          "endLineNumber": 2,
+          "endColumn": 2
+        },
+        "previousHash": "f7db939a86538ceb2c3386b0c85806ebb7d1e891ded29167c2733f90c868f2e7",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "cba3c2d537d364ad2889e382ab838904",
+          "intermediateHash": "d10a5bda9f807731ea8207028aa28458df3e10e5bd6507cb8244c127df5b09fd",
+          "computeTimeMs": 11.744874999999979
+        },
+        "hash": "8b6953b54d7ee0b418f43cfc85914205c772c931e928052d54bc8739124b71df",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "=",
+        "insertLength": 1
+      },
+      {
+        "sequence": 9,
+        "timestamp": 108.99466700000005,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "3",
+        "rangeOffset": 12,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 3,
+          "endLineNumber": 2,
+          "endColumn": 3
+        },
+        "previousHash": "8b6953b54d7ee0b418f43cfc85914205c772c931e928052d54bc8739124b71df",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "969c87e020e3f1fba5d49dcb6df64b77",
+          "intermediateHash": "8f629e5652135bba04e69d6cc665000f27ba90a17b7fde697d0cb61962c2c857",
+          "computeTimeMs": 11.925415999999927
+        },
+        "hash": "6ce8a6bb62643ef8aaa605e806d57440d73dfbbf9ceaff1217b6f1d5969a7dac",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "3",
+        "insertLength": 1
+      },
+      {
+        "sequence": 10,
+        "timestamp": 120.98879199999999,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": ";",
+        "rangeOffset": 13,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 4,
+          "endLineNumber": 2,
+          "endColumn": 4
+        },
+        "previousHash": "6ce8a6bb62643ef8aaa605e806d57440d73dfbbf9ceaff1217b6f1d5969a7dac",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "a7db36ac3502de0aeddf51470b025842",
+          "intermediateHash": "628b735cb553b1162177ea96fb4cb3a848157bb1595251d466368e50dab7a89a",
+          "computeTimeMs": 11.480832999999961
+        },
+        "hash": "93c521a3c751bd88611382aff37f514744816d963ed73276eedfc998f5d4ab79",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": ";",
+        "insertLength": 1
+      },
+      {
+        "sequence": 11,
+        "timestamp": 132.54333299999996,
+        "type": "preExportAttestation",
+        "inputType": null,
+        "data": {
+          "verified": false,
+          "score": 0,
+          "action": "export_proof",
+          "timestamp": "2026-12-01T10:32:25.882Z",
+          "hostname": "typedcode.dev",
+          "signature": "unsigned",
+          "success": false
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "93c521a3c751bd88611382aff37f514744816d963ed73276eedfc998f5d4ab79",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "f2e9f00fc81de280ec7f49efa6b4eb11",
+          "intermediateHash": "d16784167214655c2e20ee4ea533379902b57f2a951ef2868ceb66f805fad66e",
+          "computeTimeMs": 11.64975000000004
+        },
+        "hash": "0baede90390074cf01424136e285907b2407b55d51ebfa36b0b0818017c567b4",
+        "description": "Pre-export verification (score: 0.00, action: export_proof)"
+      }
+    ]
+  },
+  "fingerprint": {
+    "hash": "ee58e5cd0012642d38dabb558e976b15f34b49ffa18ac01d6800ac597ee2f97a",
+    "components": {
+      "userAgent": "TypedCode frozen typing-proof@1 fixture",
+      "language": "ja",
+      "languages": ["ja", "en"],
+      "platform": "FixtureOS",
+      "hardwareConcurrency": 8,
+      "deviceMemory": 8,
+      "screen": {
+        "width": 1440,
+        "height": 900,
+        "availWidth": 1440,
+        "availHeight": 860,
+        "colorDepth": 24,
+        "pixelDepth": 24,
+        "devicePixelRatio": 2
+      },
+      "timezone": "Asia/Tokyo",
+      "timezoneOffset": -540,
+      "canvas": "frozen-fixture",
+      "webgl": {
+        "vendor": "frozen-fixture",
+        "renderer": "frozen-fixture"
+      },
+      "fonts": ["Arial"],
+      "cookieEnabled": true,
+      "doNotTrack": "unspecified",
+      "maxTouchPoints": 0
+    }
+  },
+  "metadata": {
+    "userAgent": "Node.js/24",
+    "timestamp": "2026-12-01T10:32:25.894Z",
+    "isPureTyping": true
+  },
+  "checkpoints": [
+    {
+      "eventIndex": 5,
+      "hash": "bab551c3cf2057a3d8ed2fef350517d87856414a1357d8fafdff66daf4aaa81c",
+      "timestamp": 61.198541999999975,
+      "contentHash": "a103d1b50c12e8e7b4ead69fd6bd6456ef6f0438fdff21a07019ab8469d8d193",
+      "signature": {
+        "payload": {
+          "kind": "signed-checkpoint",
+          "specVersion": 1,
+          "proofSpec": "typing-proof@1",
+          "sessionId": "frozen-v1-exam-session",
+          "tabId": "frozen-v1-exam-tab-p1",
+          "checkpointIndex": 0,
+          "eventIndex": 5,
+          "initialEventChainHash": "9bfc9257b2e8a140845145c98ed4ea25e985ced0c0866e565e5aa434797fae09",
+          "chainHash": "bab551c3cf2057a3d8ed2fef350517d87856414a1357d8fafdff66daf4aaa81c",
+          "contentHash": "a103d1b50c12e8e7b4ead69fd6bd6456ef6f0438fdff21a07019ab8469d8d193",
+          "previousSignedCheckpointHash": null,
+          "totalEventsSincePrevious": 6,
+          "poswIterations": 1000,
+          "clientTimestamp": "2026-12-01T10:32:25.840Z",
+          "serverTimestamp": "2026-12-01T10:32:25.960Z",
+          "firstSeenAt": "2026-12-01T10:32:25.960Z"
+        },
+        "signature": "79619b42cb2683dea6eeff15fe6de574f11ab134d3ec21a1caab965272e506706cd6f6df56e446f70f25e74c2584460b1f4a3a6ca887122ebf0f86d48da67c47",
+        "keyId": "frozen-v1-checkpoint-0001",
+        "algorithm": "ECDSA-P256"
+      }
+    },
+    {
+      "eventIndex": 11,
+      "hash": "0baede90390074cf01424136e285907b2407b55d51ebfa36b0b0818017c567b4",
+      "timestamp": 132.54333299999996,
+      "contentHash": "2eaf46ea5ea2c6dc0d7b1cebfd4eb34f8197958dce0548f0b76dd28c44adce7f",
+      "signature": {
+        "payload": {
+          "kind": "signed-checkpoint",
+          "specVersion": 1,
+          "proofSpec": "typing-proof@1",
+          "sessionId": "frozen-v1-exam-session",
+          "tabId": "frozen-v1-exam-tab-p1",
+          "checkpointIndex": 1,
+          "eventIndex": 11,
+          "initialEventChainHash": "9bfc9257b2e8a140845145c98ed4ea25e985ced0c0866e565e5aa434797fae09",
+          "chainHash": "0baede90390074cf01424136e285907b2407b55d51ebfa36b0b0818017c567b4",
+          "contentHash": "2eaf46ea5ea2c6dc0d7b1cebfd4eb34f8197958dce0548f0b76dd28c44adce7f",
+          "previousSignedCheckpointHash": "90496653ed2bd183048c07499c06420d0cf1eebd3a46a3ea7741b4a0dce49219",
+          "totalEventsSincePrevious": 6,
+          "poswIterations": 1000,
+          "clientTimestamp": "2026-12-01T10:32:25.912Z",
+          "serverTimestamp": "2026-12-01T10:32:26.032Z",
+          "firstSeenAt": "2026-12-01T10:32:25.960Z"
+        },
+        "signature": "95363dadf86096a66a734f8edcfc81b0d7b8a42fd9e2bfef9cf25c1c85b3737a5351759bab63b8c9f6da6aa5a2a0959d553de04a2e80d3a289879d7b2804484f",
+        "keyId": "frozen-v1-checkpoint-0001",
+        "algorithm": "ECDSA-P256"
+      }
+    }
+  ],
+  "exam": {
+    "packageSpec": "exam-package@1",
+    "examId": "frozen-v1-exam",
+    "problemId": "p1",
+    "variant": null,
+    "packageHash": "06533e21d1b58222139f46e10c4acd266df42215440244cf001e70f4c6e10cd1",
+    "problemContentHash": "8bce55810be4ce5ac9885fb568edfaccda583fbe070b2b50ceb4a7ebd38e3d4a",
+    "startToken": "H4D8W2NP"
+  },
+  "content": "/* sum */\ns=3;",
+  "filename": "p1.c"
+}

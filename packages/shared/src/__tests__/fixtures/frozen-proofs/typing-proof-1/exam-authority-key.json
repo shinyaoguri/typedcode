@@ -1,0 +1,14 @@
+{
+  "keyId": "frozen-v1-exam-0001",
+  "algorithm": "ECDSA-P256",
+  "publicKeyJwk": {
+    "key_ops": ["verify"],
+    "ext": true,
+    "kty": "EC",
+    "x": "84wa3TWSbGzEGmNqjXZ5ei-423OAo_dLRbDl_69n2ts",
+    "y": "zj4UP5p8cYsVb-27E224Xa_C5jh4GnEo1AQ1xVsqf1Q",
+    "crv": "P-256"
+  },
+  "status": "active",
+  "validFrom": "2026-01-01T00:00:00.000Z"
+}

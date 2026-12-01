@@ -1,0 +1,505 @@
+{
+  "kind": "typing-proof",
+  "specVersion": 1,
+  "mode": "casual",
+  "language": "python",
+  "typingProofHash": "b47ca7980a1b8779dfc58f312eb64214f12b691bfa6d5ccf2b86128be6857218",
+  "typingProofData": {
+    "initialEventChainHash": "dceb6a172b543ad5675b96a46c41ca18e75efe765db656b361b2ab38124c534d",
+    "finalEventChainHash": "d5860ae23bb363b449f2ac2fbf4603012793092f5c37d93ca4dc17c39ff7ffc9",
+    "finalContentHash": "9af816430225a200bd1da83ad7cfc1e13bdff4759621e9d1c92867dfaae11c34",
+    "fingerprintHash": "ee58e5cd0012642d38dabb558e976b15f34b49ffa18ac01d6800ac597ee2f97a",
+    "nonce": "621bc6538f4737382accf165c874a6d57f01b97aa84dd6d9ff7a4e92a0f7f95f",
+    "metadata": {
+      "totalEvents": 16,
+      "pasteEvents": 0,
+      "internalPasteEvents": 0,
+      "dropEvents": 0,
+      "insertEvents": 12,
+      "deleteEvents": 1,
+      "bulkInsertEvents": 0,
+      "totalTypingTime": 207.191416,
+      "averageTypingSpeed": 3475
+    }
+  },
+  "proof": {
+    "totalEvents": 16,
+    "finalHash": "d5860ae23bb363b449f2ac2fbf4603012793092f5c37d93ca4dc17c39ff7ffc9",
+    "startTime": 126.264459,
+    "endTime": 333.622625,
+    "events": [
+      {
+        "sequence": 0,
+        "timestamp": 1.6089580000000012,
+        "type": "humanAttestation",
+        "inputType": null,
+        "data": {
+          "verified": false,
+          "score": 0,
+          "action": "create_tab",
+          "timestamp": "2026-12-01T10:32:25.173Z",
+          "hostname": "typedcode.dev",
+          "signature": "unsigned",
+          "success": false
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "dceb6a172b543ad5675b96a46c41ca18e75efe765db656b361b2ab38124c534d",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "5133bc038599aa0f6b3d2387ef50fcdc",
+          "intermediateHash": "f53c4dd91fcba7948dd5105b8dd44b2e8b2ea2a15777cddef4dc8dde9872f3c2",
+          "computeTimeMs": 15.0445
+        },
+        "hash": "85a4bb6263383dadd619360ace6709863a40dba967c2b6fc5500376c9ba14a17",
+        "description": "Human verified (score: 0.00, action: create_tab)"
+      },
+      {
+        "sequence": 1,
+        "timestamp": 17.39491600000001,
+        "type": "languageSet",
+        "inputType": null,
+        "data": {
+          "language": "python"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "85a4bb6263383dadd619360ace6709863a40dba967c2b6fc5500376c9ba14a17",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "948a3173558c172aee9c60c2a840284e",
+          "intermediateHash": "a901e44e2b0c3e0c77fffcbaae07f37ab109143fe88d5246bfd1d7e8e0b1297c",
+          "computeTimeMs": 13.597332999999992
+        },
+        "hash": "b60d6259e2909c4e22e23bbd405173c94198f2295c58e2f843e18d3899bbb645",
+        "description": "Language set: python"
+      },
+      {
+        "sequence": 2,
+        "timestamp": 31.34875000000001,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "x",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "previousHash": "b60d6259e2909c4e22e23bbd405173c94198f2295c58e2f843e18d3899bbb645",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "6a77e894912110835cb237609b064076",
+          "intermediateHash": "b1b2db062ae5e3dc32a0ceec88b074dcc53ee865707297d3caa3e8c59bd87ea2",
+          "computeTimeMs": 13.068125000000009
+        },
+        "hash": "618edcf19ac74ac33ce7910fe516737a387e443af95e07a5b5d0b5192405b977",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "x",
+        "insertLength": 1
+      },
+      {
+        "sequence": 3,
+        "timestamp": 44.60966599999999,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 1,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 2,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "previousHash": "618edcf19ac74ac33ce7910fe516737a387e443af95e07a5b5d0b5192405b977",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "bb202b69f1445cae79a7d09a08aaae8f",
+          "intermediateHash": "2afa24fd1579135c1bd486d1cadba5ab2d0f4a76c5ff4fa1265594d1e49716b3",
+          "computeTimeMs": 12.412000000000006
+        },
+        "hash": "0402bde256e3482100977ae4f9cf7704b7a42f91278ee2848dbbadc0ab9eddfa",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": " ",
+        "insertLength": 1
+      },
+      {
+        "sequence": 4,
+        "timestamp": 57.138290999999995,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "=",
+        "rangeOffset": 2,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 3,
+          "endLineNumber": 1,
+          "endColumn": 3
+        },
+        "previousHash": "0402bde256e3482100977ae4f9cf7704b7a42f91278ee2848dbbadc0ab9eddfa",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "e80377c67ddfddc16f2643764c459ef3",
+          "intermediateHash": "c4f20039544b18c85698c6cf6be39989b52abe71e8c2995c8750eb8bbfc02b95",
+          "computeTimeMs": 12.471874999999983
+        },
+        "hash": "548ff4ecbe1d111f6bed8e952f1a3abec12e8b21b4a68b63cff2a6cda113bf0a",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "=",
+        "insertLength": 1
+      },
+      {
+        "sequence": 5,
+        "timestamp": 69.728333,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 3,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 4,
+          "endLineNumber": 1,
+          "endColumn": 4
+        },
+        "previousHash": "548ff4ecbe1d111f6bed8e952f1a3abec12e8b21b4a68b63cff2a6cda113bf0a",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "d668200c845450909d25aceda4be2d6f",
+          "intermediateHash": "d61544d9abacf7f5f03ff7e9824695df1221b010d05efe2a900efbfaafb3f848",
+          "computeTimeMs": 12.769999999999982
+        },
+        "hash": "41e86a3296010c86c55db9f0860e56f51b611df9fed4d65426b9b9ce6b1cabf4",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": " ",
+        "insertLength": 1
+      },
+      {
+        "sequence": 6,
+        "timestamp": 82.61366600000001,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "1",
+        "rangeOffset": 4,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 1,
+          "endColumn": 5
+        },
+        "previousHash": "41e86a3296010c86c55db9f0860e56f51b611df9fed4d65426b9b9ce6b1cabf4",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "e79efae7be6ce5ac6180e00d36264f52",
+          "intermediateHash": "3ca3eec59554f00ba5cc530b0e419c72bfbe5bd1805e478276e40460157af705",
+          "computeTimeMs": 12.493666999999988
+        },
+        "hash": "fb972dc0582211ccf704e9189a2f6191e1c417ea3787dc29d9358626b4fc7bee",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "1",
+        "insertLength": 1
+      },
+      {
+        "sequence": 7,
+        "timestamp": 95.20912499999999,
+        "type": "contentChange",
+        "inputType": "insertLineBreak",
+        "data": "\n",
+        "rangeOffset": 5,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 6,
+          "endLineNumber": 1,
+          "endColumn": 6
+        },
+        "previousHash": "fb972dc0582211ccf704e9189a2f6191e1c417ea3787dc29d9358626b4fc7bee",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "b8ab113b58d228685e6147cf81c30210",
+          "intermediateHash": "9e08c892f17cdee3edbdbc09b8dfe3b9e5d20364a416e180db55061dbf5b0c19",
+          "computeTimeMs": 12.510750000000002
+        },
+        "hash": "b24e16ec16ae62153e3bdd1691f45c7f75cf132558c89eb0d6f8614dbc22f26b",
+        "description": "insertLineBreak",
+        "isMultiLine": false,
+        "insertedText": "\n",
+        "insertLength": 1
+      },
+      {
+        "sequence": 8,
+        "timestamp": 107.827625,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "y",
+        "rangeOffset": 6,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 1,
+          "endLineNumber": 2,
+          "endColumn": 1
+        },
+        "previousHash": "b24e16ec16ae62153e3bdd1691f45c7f75cf132558c89eb0d6f8614dbc22f26b",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "40e6f40c12cf01c9ce1e88ede07309db",
+          "intermediateHash": "8330b7f9d0ac8026547e4d64d28a08477ce7020b74a1306b9c649eafb7e6c1bc",
+          "computeTimeMs": 12.921416999999991
+        },
+        "hash": "1a21675776917cf68966cf969a443fbf6c8687cd7e75e419bdc07068652d8fd5",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "y",
+        "insertLength": 1
+      },
+      {
+        "sequence": 9,
+        "timestamp": 120.909,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 7,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 2,
+          "endLineNumber": 2,
+          "endColumn": 2
+        },
+        "previousHash": "1a21675776917cf68966cf969a443fbf6c8687cd7e75e419bdc07068652d8fd5",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "72d51bf43784472ca87a601669ef462c",
+          "intermediateHash": "9471abe28cb27865721d15a8a8f05d413349bc72cc646b008a4c02c9ca299deb",
+          "computeTimeMs": 12.035708
+        },
+        "hash": "7983b0354d89280959cb7f8e71ebcff1cd194d2666d89c6077a5a8d2202f1c3a",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": " ",
+        "insertLength": 1
+      },
+      {
+        "sequence": 10,
+        "timestamp": 133.078166,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "=",
+        "rangeOffset": 8,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 3,
+          "endLineNumber": 2,
+          "endColumn": 3
+        },
+        "previousHash": "7983b0354d89280959cb7f8e71ebcff1cd194d2666d89c6077a5a8d2202f1c3a",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "7ce3922dbf6cedc7cf75ceb8155e0f33",
+          "intermediateHash": "b7e54a530678dcb4774e82b68b1d4f261fa855b6585e676227ed5850617acb6d",
+          "computeTimeMs": 12.864374999999995
+        },
+        "hash": "f6ff215ce1ad44a28025c39b8b4ed84675ae14c11effca902627742a4d84c81e",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "=",
+        "insertLength": 1
+      },
+      {
+        "sequence": 11,
+        "timestamp": 146.047375,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 9,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 4,
+          "endLineNumber": 2,
+          "endColumn": 4
+        },
+        "previousHash": "f6ff215ce1ad44a28025c39b8b4ed84675ae14c11effca902627742a4d84c81e",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "36a2251f36997d725a2f3eaa3c76d8fc",
+          "intermediateHash": "8bdfc823837566500b80b777017d22f3a4c3a3ffc089428b33882faec2cf1275",
+          "computeTimeMs": 12.719583
+        },
+        "hash": "d4b2da073d1bad53c094df79eb17fda0f50c5fc846932d025d131d660fea918d",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": " ",
+        "insertLength": 1
+      },
+      {
+        "sequence": 12,
+        "timestamp": 158.861916,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "2",
+        "rangeOffset": 10,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 5,
+          "endLineNumber": 2,
+          "endColumn": 5
+        },
+        "previousHash": "d4b2da073d1bad53c094df79eb17fda0f50c5fc846932d025d131d660fea918d",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "ce8efac4ec027812f2a6942ab0aed157",
+          "intermediateHash": "a2ca66648be414623a3298f10213c23ab3d48bf034e5578665fa4ea9b92eb2a9",
+          "computeTimeMs": 12.33254199999999
+        },
+        "hash": "c79cb76fbe00c8b0992c433f18be354a34ad684ff074bea2e61035c2acf63877",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "2",
+        "insertLength": 1
+      },
+      {
+        "sequence": 13,
+        "timestamp": 171.280125,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "2",
+        "rangeOffset": 11,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 6,
+          "endLineNumber": 2,
+          "endColumn": 6
+        },
+        "previousHash": "c79cb76fbe00c8b0992c433f18be354a34ad684ff074bea2e61035c2acf63877",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "73a8d659b08ae3cd78e191efa2effc6b",
+          "intermediateHash": "26bbaf0d9a8add5acb3a0efe84cf90f343a5446f3d377272d313f68aa0716839",
+          "computeTimeMs": 11.569583000000023
+        },
+        "hash": "3da804221d2c54db79a1d4fbd17207bf4ad1cc21c626b15ad569ae42f25e1e5c",
+        "description": "insertText",
+        "isMultiLine": false,
+        "insertedText": "2",
+        "insertLength": 1
+      },
+      {
+        "sequence": 14,
+        "timestamp": 182.983583,
+        "type": "contentChange",
+        "inputType": "deleteContentBackward",
+        "data": "",
+        "rangeOffset": 11,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 6,
+          "endLineNumber": 2,
+          "endColumn": 7
+        },
+        "previousHash": "3da804221d2c54db79a1d4fbd17207bf4ad1cc21c626b15ad569ae42f25e1e5c",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "c99e82eed55dc526acb7843dfc49ac4b",
+          "intermediateHash": "73ef63db7d404b0c3584a437bdef920220d1372871c26524e31d00ba2c5a7f63",
+          "computeTimeMs": 12.10812500000003
+        },
+        "hash": "6860997dfd71d6d94d8124fffdd055c698283d0803d84dd13082df37da2d1b82",
+        "description": "deleteContentBackward",
+        "isMultiLine": false,
+        "deletedLength": 1,
+        "deleteDirection": "backward"
+      },
+      {
+        "sequence": 15,
+        "timestamp": 195.20408300000003,
+        "type": "preExportAttestation",
+        "inputType": null,
+        "data": {
+          "verified": false,
+          "score": 0,
+          "action": "export_proof",
+          "timestamp": "2026-12-01T10:32:25.368Z",
+          "hostname": "typedcode.dev",
+          "signature": "unsigned",
+          "success": false
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "previousHash": "6860997dfd71d6d94d8124fffdd055c698283d0803d84dd13082df37da2d1b82",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "1a6151ed7197cd25dd343174a6d6f43b",
+          "intermediateHash": "026fe7f46ac6f91478499892d9181f6c6065f0759c7fac3b6b512ffbbf19e3dc",
+          "computeTimeMs": 11.710083999999995
+        },
+        "hash": "d5860ae23bb363b449f2ac2fbf4603012793092f5c37d93ca4dc17c39ff7ffc9",
+        "description": "Pre-export verification (score: 0.00, action: export_proof)"
+      }
+    ]
+  },
+  "fingerprint": {
+    "hash": "ee58e5cd0012642d38dabb558e976b15f34b49ffa18ac01d6800ac597ee2f97a",
+    "components": {
+      "userAgent": "TypedCode frozen typing-proof@1 fixture",
+      "language": "ja",
+      "languages": ["ja", "en"],
+      "platform": "FixtureOS",
+      "hardwareConcurrency": 8,
+      "deviceMemory": 8,
+      "screen": {
+        "width": 1440,
+        "height": 900,
+        "availWidth": 1440,
+        "availHeight": 860,
+        "colorDepth": 24,
+        "pixelDepth": 24,
+        "devicePixelRatio": 2
+      },
+      "timezone": "Asia/Tokyo",
+      "timezoneOffset": -540,
+      "canvas": "frozen-fixture",
+      "webgl": {
+        "vendor": "frozen-fixture",
+        "renderer": "frozen-fixture"
+      },
+      "fonts": ["Arial"],
+      "cookieEnabled": true,
+      "doNotTrack": "unspecified",
+      "maxTouchPoints": 0
+    }
+  },
+  "metadata": {
+    "userAgent": "Node.js/24",
+    "timestamp": "2026-12-01T10:32:25.380Z",
+    "isPureTyping": true
+  },
+  "checkpoints": [
+    {
+      "eventIndex": 15,
+      "hash": "d5860ae23bb363b449f2ac2fbf4603012793092f5c37d93ca4dc17c39ff7ffc9",
+      "timestamp": 195.20408300000003,
+      "contentHash": "90629d456cd6e74ab170941886bb0d587fc21f73b1af916bd3a384d08c1cf7fc"
+    }
+  ],
+  "content": "x = 1\ny = 2",
+  "filename": "main.py"
+}
