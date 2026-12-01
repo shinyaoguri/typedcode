@@ -377,7 +377,9 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
       const base = await recordV1Proof('class', await sessionAnchorV1(keys));
       const proof = await signCheckpointsV1(base, keys.checkpoint, {
         eventIndexes: [1, 3],
-        mutate: (payload, i) => i === 1 && (payload[field] = 'a'.repeat(64)),
+        mutate: (payload, i) => {
+          if (i === 1) payload[field] = 'a'.repeat(64);
+        },
       });
       proof.checkpoints!.find((cp) => cp.eventIndex === 3)![cpField] = 'a'.repeat(64);
       const result = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast' }));
@@ -385,22 +387,69 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
     }
   );
 
-  it.each<[string, (payload: SignedCheckpointPayloadV1, index: number) => void]>([
-    ['a checkpointIndex that skips a number', (p, i) => (p.checkpointIndex = i === 1 ? 2 : i)],
+  it.each<[string, (payload: SignedCheckpointPayloadV1) => void]>([
+    [
+      'a checkpointIndex that skips a number',
+      (p) => {
+        p.checkpointIndex = 2;
+      },
+    ],
     [
       'a broken previousSignedCheckpointHash link',
-      (p, i) => i === 1 && (p.previousSignedCheckpointHash = 'a'.repeat(64)),
+      (p) => {
+        p.previousSignedCheckpointHash = 'a'.repeat(64);
+      },
     ],
-    ['a wrong totalEventsSincePrevious', (p, i) => i === 1 && (p.totalEventsSincePrevious += 1)],
-    ['a sessionId that changes between checkpoints', (p, i) => i === 1 && (p.sessionId = 'another-session')],
-    ['a firstSeenAt that changes between checkpoints', (p, i) => i === 1 && (p.firstSeenAt = p.serverTimestamp)],
-    ['an initialEventChainHash of another root', (p) => (p.initialEventChainHash = 'a'.repeat(64))],
-    ['a chainHash of another event', (p) => (p.chainHash = 'a'.repeat(64))],
-    ['a contentHash of other data', (p) => (p.contentHash = 'a'.repeat(64))],
-    ['a serverTimestamp that goes back', (p, i) => i === 1 && (p.serverTimestamp = '2026-12-01T00:00:59.000Z')],
-  ])('fails the signed checkpoints for a correctly signed payload with %s', async (_label, mutate) => {
+    [
+      'a wrong totalEventsSincePrevious',
+      (p) => {
+        p.totalEventsSincePrevious += 1;
+      },
+    ],
+    [
+      'a sessionId that changes between checkpoints',
+      (p) => {
+        p.sessionId = 'another-session';
+      },
+    ],
+    [
+      'a firstSeenAt that changes between checkpoints',
+      (p) => {
+        p.firstSeenAt = p.serverTimestamp;
+      },
+    ],
+    [
+      'an initialEventChainHash of another root',
+      (p) => {
+        p.initialEventChainHash = 'a'.repeat(64);
+      },
+    ],
+    [
+      'a chainHash of another event',
+      (p) => {
+        p.chainHash = 'a'.repeat(64);
+      },
+    ],
+    [
+      'a contentHash of other data',
+      (p) => {
+        p.contentHash = 'a'.repeat(64);
+      },
+    ],
+    [
+      'a serverTimestamp that goes back',
+      (p) => {
+        p.serverTimestamp = '2026-12-01T00:00:59.000Z';
+      },
+    ],
+  ])('fails the signed checkpoints when the second correctly signed payload has %s', async (_label, mutateSecond) => {
     const base = await recordV1Proof('class', await sessionAnchorV1(keys));
-    const proof = await signCheckpointsV1(base, keys.checkpoint, { eventIndexes: [1, 3], mutate });
+    const proof = await signCheckpointsV1(base, keys.checkpoint, {
+      eventIndexes: [1, 3],
+      mutate: (payload, i) => {
+        if (i === 1) mutateSecond(payload);
+      },
+    });
     const result = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast' }));
     expect(result.checks.signedCheckpoints).toEqual({ status: 'fail', code: 'signed-checkpoint-invalid' });
   });
