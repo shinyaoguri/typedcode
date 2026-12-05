@@ -337,3 +337,38 @@ describe('TrustCalculator.calculate — submission issues (#293)', () => {
     expect(r.level).toBe('failed');
   });
 });
+
+describe('TrustCalculator.getIssuesByComponent', () => {
+  const issues = [
+    { component: 'chain', severity: 'error', message: 'a' },
+    { component: 'posw', severity: 'warning', message: 'b' },
+    { component: 'chain', severity: 'warning', message: 'c' },
+  ] as const satisfies readonly { component: string; severity: string; message: string }[];
+
+  it('returns only the issues of the requested component in their original order', () => {
+    expect(TrustCalculator.getIssuesByComponent([...issues], 'chain').map((i) => i.message)).toEqual(['a', 'c']);
+  });
+
+  it('returns an empty array when no issue belongs to the requested component', () => {
+    expect(TrustCalculator.getIssuesByComponent([...issues], 'screenshots')).toEqual([]);
+  });
+});
+
+describe('TrustCalculator.emptyScreenshotSummary', () => {
+  it('reports zero for every screenshot axis', () => {
+    expect(TrustCalculator.emptyScreenshotSummary()).toEqual({
+      total: 0,
+      verified: 0,
+      missing: 0,
+      tampered: 0,
+      chainOnly: 0,
+    });
+  });
+
+  it('returns a fresh object on each call so a caller cannot mutate a shared summary', () => {
+    const first = TrustCalculator.emptyScreenshotSummary();
+    first.total = 5;
+    expect(TrustCalculator.emptyScreenshotSummary()).not.toBe(first);
+    expect(TrustCalculator.emptyScreenshotSummary().total).toBe(0);
+  });
+});
