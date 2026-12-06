@@ -45,6 +45,31 @@ export type {
   SessionStartTokenAlgorithm,
 } from './types/sessionStartToken.js';
 
+// 新仕様 typing-proof@1 の token と署名 cp (#915)。legacy の発行と #916 まで併存する。
+// 検証の関数 (verify* / computeCheckpointLinkHashV1 / importVerifyKeyV1) は workers のテストが発行物を確かめるのに使う
+export {
+  ISSUABLE_SPEC_IDS,
+  LEGACY_TYPING_PROOF_SPEC_ID,
+  computeCheckpointLinkHashV1,
+  importVerifyKeyV1,
+  isIssuableSpecId,
+  issueSessionTokenV1,
+  sessionTokenSpecOf,
+  signCheckpointV1,
+  verifySessionTokenV1,
+  verifySessionTokenV1WithRegistry,
+  verifySignedCheckpointV1,
+} from './specs/typingProofV1/index.js';
+
+export type {
+  IssuableSpecId,
+  SessionTokenPayloadV1,
+  SignedCheckpointPayloadV1,
+  SignedEnvelopeV1,
+} from './specs/typingProofV1/index.js';
+
+export type { SpecId } from './specs/types.js';
+
 export {
   CHECKPOINT_PUBLIC_KEYS,
   findCheckpointPublicKey,

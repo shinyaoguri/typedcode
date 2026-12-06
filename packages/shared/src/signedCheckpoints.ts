@@ -274,8 +274,14 @@ export async function hashSignedCheckpointPayload(payload: SignedCheckpointPaylo
  * している: ページリロード後のセッション復元で同じ checkpoint が異なる
  * clientTimestamp で再エンキューされ得るが、連鎖検証性には影響しないため、
  * 内容として同一なら救済する方が運用上望ましい。
+ *
+ * `cached` は比較する項目だけを要求する。legacy の payload と signed-checkpoint@1 の payload (#915) は
+ * この項目を同じ名前・同じ意味で持つので、どちらの前回 envelope でも同じ判定になる。
  */
-export function isIdempotentSigningRetry(input: SignedCheckpointInput, cached: SignedCheckpointPayload): boolean {
+export function isIdempotentSigningRetry(
+  input: SignedCheckpointInput,
+  cached: Pick<SignedCheckpointPayload, keyof SignedCheckpointInput>
+): boolean {
   return (
     input.sessionId === cached.sessionId &&
     input.tabId === cached.tabId &&
