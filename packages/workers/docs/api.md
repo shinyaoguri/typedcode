@@ -1,6 +1,6 @@
 # packages/workers — エラーコード・CORS・濫用防止
 
-`/api/checkpoint/sign` のエラーコード、CORS の許可判定 (`ALLOWED_ORIGINS`)、上限と Rate Limiting を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節で、エンドポイントの一覧と不変条件は AGENTS.md にある。
+`/api/checkpoint/sign` のエラーコード、token と cp の仕様の選び方 (`proofSpec`)、CORS の許可判定 (`ALLOWED_ORIGINS`)、上限と Rate Limiting を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節で、エンドポイントの一覧と不変条件は AGENTS.md にある。
 
 ## エラーコード (`/api/checkpoint/sign`)
 
@@ -11,6 +11,8 @@
 | `TOKEN_INVALID` | 401 | token の署名 / registry / 形式が不正 (内部理由はログのみ) |
 | `TOKEN_SESSION_MISMATCH` | 401 | `token.payload.sessionId` ≠ `input.sessionId` (token 使い回しで新規 sessionId を連打する手口を塞ぐ) |
 | `TOKEN_EXPIRED` | 401 | `token.payload.issuedAt` から `SESSION_TOKEN_MAX_AGE_MS` (30 日) を超えている (#227。KV read より前)。editor は恒久失敗にせず、より新しい token が解決されたら再送する |
+| `SPEC_MISMATCH` | 400 | body の `proofSpec` が token の種類と違う (legacy の token で `typing-proof@1` の cp を、`session-token@1` で legacy の cp を求めた。#915)。token の検証の後・KV read より前 |
+| `SPEC_MISMATCH` | 409 | KV の record (同じ `sessionId` / `tabId`) を別の種類の token で署名してきた (#915)。項目 `proofSpec` の無い record は legacy とみなす |
 | `TAB_LIMIT_EXCEEDED` | 429 | per-session タブ台帳 (`tabs:{sessionId}`) が `MAX_TABS_PER_SESSION` (64) 超過 |
 | `NON_MONOTONIC` | 409 | `checkpointIndex` が単調増加していない |
 | `CHECKPOINT_CONFLICT` | 409 | 同一 index で内容不一致 (冪等性が成立しない) |
@@ -23,7 +25,26 @@
 | `SESSION_PERSIST_FAILED` | 503 | **初回** checkpoint の KV 書き込み失敗。`firstSeenAt` が固定されないため署名済み envelope は返さずクライアントにリトライさせる (2 回目以降の書き込み失敗は best-effort で 200) |
 | `SESSION_STATE_UNAVAILABLE` | 503 | KV の**読み取り**失敗、または読めた record が不正形 (#297)。「existing = null」と混同すると既存セッションに別の `firstSeenAt` で署名してしまう (#151/#153) ため、署名せずリトライさせる |
 
-`SCHEMA_INVALID` には `sessionId` / `tabId` の文字種違反 (`^[A-Za-z0-9._-]+$` 外。#297) も含む。
+`SCHEMA_INVALID` には `sessionId` / `tabId` の文字種違反 (`^[A-Za-z0-9._-]+$` 外。#297) と、`proofSpec` の値域の外 (型違い・`null` を含む。#915) も含む。
+
+## `proofSpec` (token と cp の仕様。#915)
+
+新仕様 `typing-proof@1` (docs/system-spec.md §4.11) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。editor はまだ legacy を求めるので、省略時の振る舞いは従来と同じ。
+
+| エンドポイント | `proofSpec` | 結果 |
+|---|---|---|
+| `/api/session/start` | 省略・`legacy-typing-proof@1.2.0` | legacy の token (`version: 1`、`poswIterations` 10,000) |
+| `/api/session/start` | `typing-proof@1` | `session-token@1` (`poswIterations` 1,000) |
+| `/api/session/start` | それ以外 (型違い・`null` を含む) | 400 (Turnstile を呼ぶ前) |
+| `/api/checkpoint/sign` | 省略 | token の種類で署名 (legacy の token → legacy の cp、`session-token@1` → `signed-checkpoint@1`) |
+| `/api/checkpoint/sign` | token の種類と同じ | 同上 |
+| `/api/checkpoint/sign` | token の種類と違う | 400 `SPEC_MISMATCH` |
+| `/api/checkpoint/sign` | 値域の外 | 400 `SCHEMA_INVALID` |
+
+- **cp の種類はクライアントに選ばせない**: `proofSpec` は食い違いを早く落とすための申告で、署名する仕様は検証した token の種類 (shared の `sessionTokenSpecOf`) が決める。どちらでもない token は 401 `TOKEN_INVALID`
+- token の検証は種類ごとの検証器 (legacy は `verifySessionStartToken`、新仕様は `verifySessionTokenV1WithRegistry`。どちらも registry-only で戻りの形が同じ) で行い、環境の照合 (#321)・sessionId の照合・30 日の期限 (#227) は両方に同じく掛ける
+- KV の record は署名した仕様を `proofSpec` に持つ ([kv.md](kv.md))。同じ `sessionId` / `tabId` で別の種類の token が来たら 409 `SPEC_MISMATCH` にし、cp の連鎖 (`previousSignedCheckpointHash`) と冪等の返却 (`lastEnvelope`) が種類をまたがないようにする
+- 値域は shared の `ISSUABLE_SPEC_IDS`。workers は仕様の識別子・反復数・kind を書き写さない。**legacy の発行は、editor を新仕様へ切り替えた後に #916 で撤去する** (それまでは省略 = legacy)。応答の形 (`{ success, token }` / `{ envelope }`) は種類によらず同じ (AGENTS.md の不変条件 10)
 
 ## CORS と濫用防止の設計
 

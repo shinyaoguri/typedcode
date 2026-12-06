@@ -4,8 +4,15 @@
  */
 
 import { handleSignCheckpoint, handlePublicKeys, getSigningKey, type CheckpointEnv } from './checkpoint.js';
-import { createSessionStartToken, validateSessionStartInput, arrayBufferToHex } from '@typedcode/shared/checkpoint';
-import type { SessionStartToken } from '@typedcode/shared/checkpoint';
+import {
+  LEGACY_TYPING_PROOF_SPEC_ID,
+  createSessionStartToken,
+  issueSessionTokenV1,
+  validateSessionStartInput,
+  arrayBufferToHex,
+} from '@typedcode/shared/checkpoint';
+import type { SessionStartToken, SessionTokenPayloadV1, SignedEnvelopeV1 } from '@typedcode/shared/checkpoint';
+import { readRequestedProofSpec } from './proofSpec.js';
 import { checkSigningHealth } from './health.js';
 import { MAX_JSON_BODY_BYTES, MAX_TURNSTILE_TOKEN_LENGTH, readJsonBodyLimited, type ReadJsonResult } from './body.js';
 
@@ -345,6 +352,7 @@ async function handleVerifyCaptcha(request: Request, env: Env): Promise<Response
  * proof にトークンを同梱する (検証器が registry でオフライン検証する)。これにより
  * **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ね、作成時の
  * attestation の経路を置換する。署名鍵は checkpoint と同一系統 (getSigningKey)。
+ * token の種類は body の任意項目 `proofSpec` で選ぶ (#915。省略は legacy)。
  */
 async function handleSessionStart(request: Request, env: Env): Promise<Response> {
   const origin = request.headers.get('Origin');
@@ -373,6 +381,14 @@ async function handleSessionStart(request: Request, env: Env): Promise<Response>
     return json({ success: false, message: validation.reason }, 400);
   }
   const input = validation.input;
+
+  // #915: 任意の proofSpec で token の種類を選ぶ。省略は legacy (editor が新仕様へ切り替わり、#916 で legacy の
+  // 発行を撤去するまで)。値域の外は Turnstile の fetch より前に 400 で返す。
+  const requested = readRequestedProofSpec(parsed);
+  if (!requested.ok) {
+    return json({ success: false, message: requested.reason }, 400);
+  }
+  const proofSpec = requested.spec ?? LEGACY_TYPING_PROOF_SPEC_ID;
 
   // Turnstile 検証 + hostname 照合 (verify-captcha と同方針)。
   // 上流 (Turnstile API) の fetch reject / 非 JSON 応答は未捕捉例外 (1101) にせず 503 で返す (#153)。
@@ -404,19 +420,22 @@ async function handleSessionStart(request: Request, env: Env): Promise<Response>
   const serverNonce = arrayBufferToHex(nonceBytes);
   const issuedAt = new Date().toISOString();
 
-  let token: SessionStartToken;
+  const serverContext = {
+    serverNonce,
+    issuedAt,
+    turnstileVerified: true,
+    hostname: result.hostname || null,
+    action: result.action ?? null,
+  };
+  const tokenSigner = { keyId: signer.keyId, privateKey: signer.key };
+
+  // 応答の形 `{ success, token }` は種類によらず同じ (不変条件 10)。種類は token の payload が名乗る
+  let token: SessionStartToken | SignedEnvelopeV1<SessionTokenPayloadV1>;
   try {
-    token = await createSessionStartToken(
-      input,
-      {
-        serverNonce,
-        issuedAt,
-        turnstileVerified: true,
-        hostname: result.hostname || null,
-        action: result.action ?? null,
-      },
-      { keyId: signer.keyId, privateKey: signer.key }
-    );
+    token =
+      proofSpec === LEGACY_TYPING_PROOF_SPEC_ID
+        ? await createSessionStartToken(input, serverContext, tokenSigner)
+        : await issueSessionTokenV1(input, serverContext, tokenSigner);
   } catch (err) {
     console.error('[session/start] token signing failed:', err);
     return json({ success: false, message: 'Failed to issue session token' }, 500);

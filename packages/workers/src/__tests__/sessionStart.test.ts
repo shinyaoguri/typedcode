@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
+import { importVerifyKeyV1, verifySessionTokenV1 } from '@typedcode/shared/checkpoint';
 import type { CheckpointPublicKey } from '@typedcode/shared/checkpoint';
 
 const hoisted = vi.hoisted(() => ({ registry: [] as unknown[] }));
@@ -266,4 +267,58 @@ describe('handleSessionStart with a Turnstile testing-key result (#660)', () => 
     const res = await worker.fetch(sessionStartReq(validBody), env);
     expect(res.status).toBe(403);
   });
+});
+
+describe('handleSessionStart with a requested proofSpec (#915)', () => {
+  async function issuedToken(body: unknown): Promise<Record<string, unknown> & { payload: Record<string, unknown> }> {
+    const res = await worker.fetch(sessionStartReq(body), makeEnv());
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { token: Record<string, unknown> & { payload: Record<string, unknown> } }).token;
+  }
+
+  it('issues a session-token@1 with 1,000 PoSW iterations when proofSpec is typing-proof@1', async () => {
+    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@1' });
+
+    expect({ kind: token.payload.kind, poswIterations: token.payload.poswIterations }).toEqual({
+      kind: 'session-token',
+      poswIterations: 1000,
+    });
+  });
+
+  it('issues a session-token@1 that the shared session-token@1 verifier accepts', async () => {
+    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@1' });
+    const publicKey = await importVerifyKeyV1(registryEntry.publicKeyJwk);
+
+    expect(await verifySessionTokenV1(token, publicKey)).toMatchObject({ valid: true });
+  });
+
+  it('issues a legacy version 1 token with 10,000 PoSW iterations when proofSpec names the legacy spec', async () => {
+    const token = await issuedToken({ ...validBody, proofSpec: 'legacy-typing-proof@1.2.0' });
+
+    expect({ version: token.payload.version, poswIterations: token.payload.poswIterations }).toEqual({
+      version: 1,
+      poswIterations: 10000,
+    });
+  });
+
+  it('issues a legacy version 1 token when proofSpec is omitted', async () => {
+    const token = await issuedToken(validBody);
+
+    expect({ version: token.payload.version, kind: token.payload.kind }).toEqual({ version: 1, kind: undefined });
+  });
+
+  it.each([['typing-proof@2'], [null], [1], [['typing-proof@1']]])(
+    'returns 400 for proofSpec %j without calling Turnstile',
+    async (proofSpec) => {
+      let turnstileCalls = 0;
+      globalThis.fetch = (async () => {
+        turnstileCalls++;
+        return new Response('{}');
+      }) as typeof fetch;
+
+      const res = await worker.fetch(sessionStartReq({ ...validBody, proofSpec }), makeEnv());
+
+      expect({ status: res.status, turnstileCalls }).toEqual({ status: 400, turnstileCalls: 0 });
+    }
+  );
 });
