@@ -118,9 +118,15 @@ describe('verifySessionTokenV1WithRegistry', () => {
     expect(result.valid).toBe(false);
   });
 
-  it('rejects a value that is not an envelope without throwing', async () => {
+  it('rejects a value that is not an envelope as malformed, not as an unknown key', async () => {
     const result = await verifySessionTokenV1WithRegistry(null, [keys.checkpointEntry]);
-    expect(result.valid).toBe(false);
+    expect({ valid: result.valid, unknownKey: result.unknownKey }).toEqual({ valid: false, unknownKey: undefined });
+  });
+
+  it('rejects a token when the registry public key cannot be imported', async () => {
+    const broken = { ...keys.checkpointEntry, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'AA', y: 'AA' } };
+    const result = await verifySessionTokenV1WithRegistry(token, [broken]);
+    expect(result).toMatchObject({ valid: false, keyId: broken.keyId });
   });
 });
 
