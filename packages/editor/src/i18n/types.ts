@@ -481,6 +481,7 @@ export interface TranslationKeys {
     codeExecExit: string;
     codeExecElapsed: string;
     reflectionNote: string;
+    languageSet: string;
   };
 
   // Event descriptions (for tracking)

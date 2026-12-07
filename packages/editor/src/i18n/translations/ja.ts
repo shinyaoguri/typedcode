@@ -460,6 +460,7 @@ export const ja: TranslationKeys = {
     codeExecExit: 'exit: ${code}',
     codeExecElapsed: '所要: ${ms}ms',
     reflectionNote: '振り返りノート',
+    languageSet: '言語: ${language}',
   },
 
   events: {

@@ -103,6 +103,17 @@ function writtenComponentsV1(components: FingerprintComponents): FingerprintComp
   return JSON.parse(JSON.stringify(components)) as FingerprintComponents;
 }
 
+/**
+ * typing-proof@1 のイベントの `data` を、書き出される形 (JSON を通した値) にする (#935)。
+ * editor の記録元は `flightTime: undefined` のように未設定の項目を持つ data を渡す。legacy の直列化は
+ * `undefined` の項目を読み飛ばすが、typing-proof@1 の正準化は `undefined` を拒否する (曖昧さを残さない)。
+ * ハッシュに入れる値と、export・保存に残る値 (どちらも JSON) を同じにするため、記録の入口で `undefined` の項目を落とす。
+ * `data` が無いイベント (`undefined`) はそのまま
+ */
+function writtenEventDataV1(data: unknown): unknown {
+  return data === undefined ? undefined : JSON.parse(JSON.stringify(data));
+}
+
 /** typing-proof@1 の未署名 cp の `contentHash`: `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex) */
 async function checkpointContentHashV1(event: StoredEvent): Promise<string> {
   return computeContentHashV1(canonicalizeV1(event.data ?? null));
@@ -599,6 +610,10 @@ export class TypingProof {
 
     // 仕様が許さないイベントは記録しない (fail-closed。#914)
     this.assertEventAllowedBySpec(event);
+    // typing-proof@1 は書き出される形の data をハッシュする (#935)。legacy の入力は変えない
+    if (this.writerSpec === TYPING_PROOF_SPEC_V1 && event.data !== undefined) {
+      event = { ...event, data: writtenEventDataV1(event.data) as RecordEventInput['data'] };
+    }
 
     // キュー待ち数を増加
     this.queuedEventCount++;

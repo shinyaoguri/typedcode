@@ -530,3 +530,19 @@ describe('typing-proof@1 writer: reset and persistence', () => {
     expect(() => new TypingProof().restoreState({ ...state, events })).toThrow(/non typing-proof@1 event/);
   });
 });
+
+describe('typing-proof@1 writer: event data with unset fields (#935)', () => {
+  it('records an event whose data has undefined fields, hashing the data as it is written (without them)', async () => {
+    const tp = await createV1('casual', { type: 'none' });
+    await tp.recordLanguageSet('c');
+    // editor の記録元は未設定の項目を `undefined` で持つ (打鍵の flightTime など)
+    const result = await tp.recordEvent({ type: 'keyDown', data: { key: 'a', flightTime: undefined } as never });
+
+    expect(result.recorded).toBe(true);
+    const proof = JSON.parse(JSON.stringify(await tp.exportProofV1(''))) as ExportedProofV1;
+    const keyDown = proof.proof.events.find((event) => event.type === 'keyDown')!;
+    expect(keyDown.data).toEqual({ key: 'a' });
+    expect(keyDown.hash).toBe(computeEventHashV1({ ...keyDown }));
+    expect(verifyPoswV1({ ...keyDown })).toBe(true);
+  });
+});
