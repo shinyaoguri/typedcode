@@ -159,7 +159,7 @@ export interface CreateTabOptions {
   examContext?: ExamSessionContext;
   /**
    * 試験開始ゲート中に先行取得した Turnstile + session/start の結果 (#236。`startExamPreAttestation`)。
-   * examContext と併用する。token があれば #0 を verified の印にし、`null` (解錠の瞬間に未決着) や
+   * examContext か examV1 と併用する。token があれば #0 を verified の印にし、`null` (解錠の瞬間に未決着) や
    * 失敗なら合成 best-effort の印にする。ここでは Turnstile を待たない (ADR-0006)。
    */
   examVerification?: VerificationResult | null;
@@ -599,8 +599,11 @@ export class TabManager {
     // #375: 認証全体を TAB_CREATE_VERIFICATION_BUDGET_MS で打ち切り、超過したら非アンカーで編集を始める
     // (#0 には failureReason 'timeout' の失敗 attestation)。予算の後に届いた token は root にも proof にも
     // 入れず、署名専用 token に回す (root は initialize で確定済みなので後から焼けない)。
+    // 試験のタブ (legacy の examContext・exam-package@1 の examV1) は解錠の瞬間に Turnstile を待たない (ADR-0006 / #236)。
+    // #0 はゲート中の先行取得の結果で作る (下の分岐)
+    const isExamTab = Boolean(options?.examContext || options?.examV1);
     let interactiveAuth: Awaited<ReturnType<typeof performVerificationWithUI>> | null = null;
-    if (!options?.examContext && !options?.sharedAttestation && !options?.skipAttestation && isTurnstileConfigured()) {
+    if (!isExamTab && !options?.sharedAttestation && !options?.skipAttestation && isTurnstileConfigured()) {
       debugLog('[TabManager] Performing Turnstile + session/start for new tab...');
       const apiSessionId = this.sessionService.getCurrentSessionId();
       const sessionStart =
@@ -669,12 +672,12 @@ export class TabManager {
       this.onVerificationCallback?.(interactiveAuth.result);
 
       // 注意: 認証失敗でもタブ作成は続行（ブロックしない）
-    } else if (options?.examContext && !options?.skipAttestation) {
+    } else if (isExamTab && !options?.skipAttestation) {
       // 試験モード (#236): Turnstile は試験開始ゲートの表示中に先行取得している (startExamPreAttestation)。
       // 解錠の瞬間に token が得られていれば #0 を verified の印に、未解決・失敗・未設定なら合成 best-effort の
       // 印にする。ここではサーバを待たない (100名・不安定網で開始を止めない = ADR-0006 の絶対条件)。
       // どちらでも「#0 = humanAttestation」を保つ。
-      const attestation = buildExamHumanAttestation(options.examVerification ?? null, {
+      const attestation = buildExamHumanAttestation(options?.examVerification ?? null, {
         hostname: typeof window !== 'undefined' ? window.location.hostname : '',
         now: new Date(),
       });
