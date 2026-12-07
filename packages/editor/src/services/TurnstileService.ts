@@ -4,7 +4,8 @@
  */
 
 import { t } from '../i18n/index.js';
-import type { SessionStartToken } from '@typedcode/shared';
+import type { AnySessionToken } from './sessionToken.js';
+import { TYPING_PROOF_V1_SPEC, type TabProofSpec } from '../config/proofSpec.js';
 import { TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
 import { WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
 
@@ -368,7 +369,7 @@ export interface VerificationResult {
    * セッション開始トークン (ADR-0017)。`options.sessionStart` を渡したとき、Turnstile 成功で
    * サーバが発行する ECDSA 署名トークン。クライアントは serverNonce を root に焼く。
    */
-  sessionToken?: SessionStartToken | null;
+  sessionToken?: AnySessionToken | null;
 }
 
 /** Retry configuration for network errors */
@@ -612,7 +613,7 @@ export interface TurnstileVerificationOptions {
    * serverNonce 入りの ECDSA 署名トークンを取得する (ADR-0017)。Turnstile ゲートと root アンカーと
    * 人間ゲートを 1 リクエストで兼ねる。casual/class の作成フローで使う。
    */
-  sessionStart?: { sessionId: string; fingerprintHash: string };
+  sessionStart?: SessionStartRequest;
   /**
    * 中断の合図 (#375)。token を得るまで (Phase 1 のスクリプト読込・Phase 2 のチャレンジとリトライの待ち)
    * に abort されたら、表示中の widget を片付けて `{ success: false, failureReason: 'timeout',
@@ -629,12 +630,23 @@ export interface TurnstileVerificationOptions {
 }
 
 /**
+ * `/api/session/start` に送る入力 (#935)。`proofSpec` が typing-proof@1 のときだけ body に `proofSpec` を足し、
+ * `fingerprintHash` は呼び出し側が仕様の式で求めた値を渡す (新仕様は `computeFingerprintHashV1`。検証器が
+ * token の fingerprintHash と proof の値の一致を要求する)。省略は legacy で、body は従来のまま。
+ */
+export interface SessionStartRequest {
+  sessionId: string;
+  fingerprintHash: string;
+  proofSpec?: TabProofSpec;
+}
+
+/**
  * Turnstile トークンを `/api/session/start` に送り、ECDSA 署名トークンを取得する (ADR-0017)。
  * single attempt: 失敗時は呼び出し側が degraded fallback (root 未アンカー) する (ADR-0017 (b))。
  */
 async function requestSessionStart(
   turnstileToken: string,
-  input: { sessionId: string; fingerprintHash: string }
+  input: SessionStartRequest
 ): Promise<VerificationResult> {
   if (!API_URL) {
     return { success: false, error: 'API not configured', failureReason: 'network_error' };
@@ -647,6 +659,7 @@ async function requestSessionStart(
         turnstileToken,
         sessionId: input.sessionId,
         fingerprintHash: input.fingerprintHash,
+        ...(input.proofSpec === TYPING_PROOF_V1_SPEC ? { proofSpec: TYPING_PROOF_V1_SPEC } : {}),
       }),
       // 無応答でもタブ作成が固まらないよう上限を付ける。タイムアウトは catch で network_error になり、
       // 呼び出し側の degraded fallback (root 未アンカー) に合流する (#324)
@@ -659,7 +672,7 @@ async function requestSessionStart(
         failureReason: response.status === 403 || response.status === 429 ? 'challenge_failed' : 'network_error',
       };
     }
-    const data = (await response.json()) as { success?: boolean; token?: SessionStartToken };
+    const data = (await response.json()) as { success?: boolean; token?: AnySessionToken };
     if (!data?.success || !data.token) {
       return { success: false, error: 'session/start did not return a token', failureReason: 'network_error' };
     }

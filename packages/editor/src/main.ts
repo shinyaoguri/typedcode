@@ -486,6 +486,8 @@ async function initializeTabManager(
   ctx.tabManager.setLanguageGuard((tab, language) => languagePolicyFor(ctx).isAllowed(tab, language));
   // 閉じたタブは残して「閉じたタブ」から開き直せるようにする (#317)。exam だけ従来どおり削除する
   ctx.tabManager.setClosedTabPolicy(closedTabPolicyFor(ctx.mode));
+  // typing-proof@1 のタブの root に束縛する mode (#935)。タブを作るより前に渡す
+  ctx.tabManager.setProofMode(ctx.mode);
 
   const editorTabsContainer = document.getElementById('editor-tabs');
   if (editorTabsContainer) {

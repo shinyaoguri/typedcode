@@ -7,8 +7,15 @@
  */
 
 import * as monaco from 'monaco-editor';
-import { TypingProof } from '@typedcode/shared';
-import type { SessionStartToken, StoredEvent } from '@typedcode/shared';
+import { TypingProof, typingProofV1 } from '@typedcode/shared';
+import type {
+  ProofWriterSpec,
+  SessionStartToken,
+  SignedCheckpointEnvelope,
+  StoredEvent,
+  TypingProofV1AnchorSource,
+  TypingProofV1Context,
+} from '@typedcode/shared';
 import { tabsKey } from '../../core/storageKeys.js';
 import type {
   FingerprintComponents,
@@ -29,8 +36,17 @@ import type {
 import {
   isTurnstileConfigured,
   performTurnstileVerification,
+  type SessionStartRequest,
   type VerificationResult,
 } from '../../services/TurnstileService.js';
+import {
+  LEGACY_PROOF_SPEC,
+  TYPING_PROOF_V1_SPEC,
+  resolveNewTabProofSpec,
+  type TabProofSpec,
+} from '../../config/proofSpec.js';
+import { type AnySessionToken, type SessionTokenV1, isSessionTokenV1 } from '../../services/sessionToken.js';
+import type { EditorMode } from '../../core/mode.js';
 import { performVerificationWithUI } from './TabVerificationUI.js';
 import { resolveRestoreOrder } from './restoreOrder.js';
 import { reconcileRestoredContent } from './restoredContent.js';
@@ -45,6 +61,7 @@ import {
   EventChainConflictError,
 } from '../../services/SessionStorageService.js';
 import {
+  type SignedCheckpointEnvelopeV1,
   type SignedCheckpointService,
   createSignedCheckpointServiceIfEnabled,
 } from '../../services/SignedCheckpointService.js';
@@ -151,10 +168,65 @@ export interface CreateTabOptions {
    * (TemplateImporter の共有 attestation と同じ発想)。
    */
   sharedAttestation?: HumanAttestationEventData;
+  /**
+   * exam-package@1 (typing-proof@1 の試験) の束縛 (#935)。指定するとタブは新仕様で作り、root を exam anchor
+   * (`packageHash` + 監督コード + 問題の hash) に束縛する。`examContext` (legacy の `.tcexam`) とは排他。
+   * 試験のタブの仕様は問題パッケージの形式が決める
+   */
+  examV1?: ExamBindingV1;
+}
+
+/** exam-package@1 の試験のタブを root に束縛する値 (`TypingProofV1AnchorSource` の exam から `type` を除いたもの) */
+export interface ExamBindingV1 {
+  examId: string;
+  problemId: string;
+  variant: string | null;
+  /** exam-package@1 の packageHash */
+  packageHash: string;
+  /** 監督コード (正準形) */
+  startToken: string;
+  /** その問題の `computeBundleProblemHash` */
+  problemContentHash: string;
 }
 
 /** 閉じたタブの IndexedDB の行の扱い (#317)。`archive` は残す、`delete` は消す (exam) */
 export type ClosedTabPolicy = 'archive' | 'delete';
+
+/** タブの proof の記録の仕様 (#935)。typing-proof@1 でなければ legacy */
+function proofSpecOf(typingProof: TypingProof): TabProofSpec {
+  return typingProof.spec === TYPING_PROOF_V1_SPEC ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC;
+}
+
+/**
+ * proof の root に焼いた (anchor の) session token (#935)。legacy は `sessionStartToken`、新仕様は anchor が
+ * session のときの `sessionStartToken` (session-token@1)。anchor が none / exam のタブは持たない (null)
+ */
+function anchorTokenOf(typingProof: TypingProof): AnySessionToken | null {
+  if (proofSpecOf(typingProof) === TYPING_PROOF_V1_SPEC) {
+    const anchor = typingProof.getTypingProofV1Context()?.anchor;
+    return anchor?.type === 'session' ? anchor.sessionStartToken : null;
+  }
+  return typingProof.sessionStartToken;
+}
+
+/**
+ * 保存に載せるタブの記録の仕様の項目 (#935)。typing-proof@1 のときだけ `spec` と `typingProofV1` を返し、
+ * それ以外 (legacy・項目の無い旧い保存) は何も足さない (legacy の保存の形は変えない)
+ */
+function specFieldsOf(state: {
+  spec?: ProofWriterSpec;
+  typingProofV1?: TypingProofV1Context | null;
+}): Pick<SerializedProofState, 'spec' | 'typingProofV1'> {
+  return state.spec === TYPING_PROOF_V1_SPEC ? { spec: state.spec, typingProofV1: state.typingProofV1 ?? null } : {};
+}
+
+/** 試験の束縛を持つ proof か (legacy は `examContext`、新仕様は anchor が exam)。署名専用 token の取得を頼むかの判定 */
+function isExamProof(typingProof: TypingProof): boolean {
+  if (proofSpecOf(typingProof) === TYPING_PROOF_V1_SPEC) {
+    return typingProof.getTypingProofV1Context()?.anchor.type === 'exam';
+  }
+  return Boolean(typingProof.examContext);
+}
 
 /** UUID生成 */
 function generateUUID(): string {
@@ -192,6 +264,12 @@ export class TabManager {
    */
   private signingOnlyToken: SessionStartToken | null = null;
   /**
+   * typing-proof@1 用の署名専用 token (session-token@1。#935)。`signingOnlyToken` の新仕様版で、
+   * 同じ規律 (root には焼かない・proof にも同梱しない)。token は仕様ごとに別に持つ (同じセッションに
+   * legacy と新仕様のタブが同居しても、それぞれに同じ仕様の token だけが付く)
+   */
+  private signingOnlyTokenV1: SessionTokenV1 | null = null;
+  /**
    * サーバが TOKEN_EXPIRED で拒否した token の signature (#682)。`findSigningToken` の候補から外す
    * (期限はサーバの応答だけで決め、editor の時計では判定しない)。root の token は proof に残したまま
    */
@@ -202,6 +280,13 @@ export class TabManager {
    * TOKEN_EXPIRED を返したとき (#682) に初めて動く
    */
   private readonly signingTokenRetry: SigningTokenRetry;
+  /** typing-proof@1 用の署名専用 token の取得と再取得 (#935)。`signingTokenRetry` と同じ規律で、仕様ごとに別のインスタンス */
+  private readonly signingTokenRetryV1: SigningTokenRetry;
+  /**
+   * このエディタの入口のモード (`/casual` 等。#935)。typing-proof@1 のタブは `mode` が root に束縛されるので、
+   * 作成時にこの値を使う (main.ts が起動時に `setProofMode` で渡す)。試験の束縛 (`examV1`) があるタブだけが `exam` になる
+   */
+  private proofMode: EditorMode = 'casual';
   private editor: monaco.editor.IStandaloneCodeEditor;
   private onTabChangeCallback: OnTabChangeCallback | null = null;
   private onTabUpdateCallback: OnTabUpdateCallback | null = null;
@@ -271,12 +356,19 @@ export class TabManager {
     this.editor = editor;
     this.sessionService = getSessionStorageService();
     this.signingTokenRetry = new SigningTokenRetry({
-      acquire: () => this.acquireSigningToken(),
-      hasToken: () => this.findSigningToken() !== null,
+      acquire: () => this.acquireSigningToken(LEGACY_PROOF_SPEC),
+      hasToken: () => this.findSigningToken(undefined, LEGACY_PROOF_SPEC) !== null,
+    });
+    this.signingTokenRetryV1 = new SigningTokenRetry({
+      acquire: () => this.acquireSigningToken(TYPING_PROOF_V1_SPEC),
+      hasToken: () => this.findSigningToken(undefined, TYPING_PROOF_V1_SPEC) !== null,
     });
     // TabManager はアプリと同じ寿命なので解除しない。取得を頼まれる前 (exam でない) は何もしない
     if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => this.signingTokenRetry.notifyOnline());
+      window.addEventListener('online', () => {
+        this.signingTokenRetry.notifyOnline();
+        this.signingTokenRetryV1.notifyOnline();
+      });
     }
   }
 
@@ -459,6 +551,11 @@ export class TabManager {
    * Turnstileが設定されている場合、認証結果をevent #0として記録（成功・失敗問わず）
    * @returns 常にTabState（認証失敗でもタブ作成は続行）
    */
+  /** このエディタの入口のモードを設定する (#935。typing-proof@1 のタブの root に束縛される `mode`) */
+  setProofMode(mode: EditorMode): void {
+    this.proofMode = mode;
+  }
+
   /** 試験モードのタブロックを設定する (ADR-0010)。初期問題タブ生成後に有効化する。 */
   setExamLock(locked: boolean): void {
     this.examLocked = locked;
@@ -485,6 +582,10 @@ export class TabManager {
     const typingProof = new TypingProof();
     const poswWorker = createPoswWorker();
 
+    // タブの記録の仕様は作成時に決め、変えない (#935)。試験は問題パッケージの形式 (examContext = legacy の
+    // `.tcexam`、examV1 = exam-package@1) が決め、それ以外は `resolveNewTabProofSpec` (既定 legacy)
+    const spec = this.decideTabSpec(options);
+
     // 認証状態を追跡
     let verificationState: VerificationState = 'skipped';
     let verificationDetails: VerificationDetails | undefined;
@@ -502,7 +603,7 @@ export class TabManager {
       debugLog('[TabManager] Performing Turnstile + session/start for new tab...');
       const apiSessionId = this.sessionService.getCurrentSessionId();
       const sessionStart =
-        apiSessionId && this.fingerprint ? { sessionId: apiSessionId, fingerprintHash: this.fingerprint } : undefined;
+        (apiSessionId && this.fingerprint ? this.sessionStartRequest(apiSessionId, spec) : null) ?? undefined;
       interactiveAuth = await performVerificationWithUI('create_tab', t, sessionStart, {
         budgetMs: TAB_CREATE_VERIFICATION_BUDGET_MS,
       });
@@ -514,9 +615,18 @@ export class TabManager {
     // TypingProofインスタンスの root を確定する。
     // 試験モード (ADR-0006): examContext があれば root を packageHash + startToken に束縛する。
     // ADR-0017: session/start トークンがあれば serverNonce 込みでアンカー。無ければ従来式。
-    if (options?.examContext) {
+    // typing-proof@1: root = computeRootV1({mode, fingerprintHash, nonce, anchor}) (anchor は none / session / exam)
+    const authToken = interactiveAuth?.sessionToken ?? null;
+    if (spec === TYPING_PROOF_V1_SPEC) {
+      await typingProof.initializeV1({
+        mode: options?.examV1 ? 'exam' : this.proofMode,
+        fingerprintComponents: this.fingerprintComponents!,
+        anchor: this.anchorSourceV1(options?.examV1, authToken),
+        externalWorker: poswWorker,
+      });
+    } else if (options?.examContext) {
       await typingProof.initializeExam(this.fingerprint!, this.fingerprintComponents!, options.examContext, poswWorker);
-    } else if (interactiveAuth?.sessionToken) {
+    } else if (interactiveAuth?.sessionToken && !isSessionTokenV1(interactiveAuth.sessionToken)) {
       await typingProof.initializeAnchored(
         this.fingerprint!,
         this.fingerprintComponents!,
@@ -526,6 +636,11 @@ export class TabManager {
       );
     } else {
       await typingProof.initialize(this.fingerprint!, this.fingerprintComponents!, poswWorker);
+    }
+
+    // 期待した仕様と違う token が返ったら root には使えない。署名専用に回す (仕様ごとの slot に入る)
+    if (authToken && (isSessionTokenV1(authToken) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC) !== spec) {
+      this.adoptSigningToken(authToken, 'tab-create token of another spec');
     }
 
     // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
@@ -582,6 +697,13 @@ export class TabManager {
       });
     }
 
+    // typing-proof@1: 言語の決定を `languageSet` として記録する (#935)。#0 (と examOpened) の直後、
+    // 内容を持つイベント (templateInjection など) より前で、`tabs.set` と `onTabCreatedCallback` より前に
+    // 呼ぶ。legacy のタブでは何もしない
+    if (spec === TYPING_PROOF_V1_SPEC) {
+      await typingProof.recordLanguageSet(language);
+    }
+
     // Monacoモデルを作成
     const model = monaco.editor.createModel(content, language);
 
@@ -629,18 +751,21 @@ export class TabManager {
   ): SignedCheckpointService | null {
     const currentSessionId = this.sessionService.getCurrentSessionId();
     if (!currentSessionId) return null;
+    // 署名の仕様はタブの記録の仕様に従う (#935)。token と cp は同じ仕様のものだけを付ける
+    const spec = proofSpecOf(typingProof);
     const sessionId =
       existingCheckpoints?.find((cp) => cp.signature)?.signature?.payload.sessionId ??
-      typingProof.sessionStartToken?.payload.sessionId ??
+      anchorTokenOf(typingProof)?.payload.sessionId ??
       currentSessionId;
 
     const service = createSignedCheckpointServiceIfEnabled({
       sessionId,
       tabId,
+      spec,
       getInitialEventChainHash: () => typingProof.getInitialEventChainHash(),
       // ADR-0027: sign は sessionStartToken 前提。token はセッション単位 (タブ横断) なので
       // 毎回セッションレベルで解決する (exam の best-effort 取得で後から届くケースに対応)。
-      getSessionStartToken: () => this.findSigningToken(sessionId),
+      getSessionStartToken: () => this.findSigningToken(sessionId, spec),
       // TOKEN_EXPIRED (#682): その token をセッション単位で使えないと記憶し、署名専用 token を取り直す。
       // 取り直した token は signingOnlyToken に入れて root には焼かない (不変条件 1・3)
       onTokenExpired: (token) => this.handleSigningTokenExpired(token),
@@ -649,8 +774,11 @@ export class TabManager {
       // どちらでも永続化を要求する (未署名の cp も残せば、再開後に restore() の冪等な再送に乗る)。
       attachSignature: (eventIndex, envelope) => {
         // sign が通った = 今の token は使える。取り直しの拒否の連続を戻す (#682)
-        this.signingTokenRetry.reportAccepted();
-        const attached = typingProof.attachSignedCheckpoint(eventIndex, envelope);
+        this.retryFor(spec).reportAccepted();
+        const attached =
+          spec === TYPING_PROOF_V1_SPEC
+            ? typingProof.attachSignedCheckpointV1(eventIndex, envelope as SignedCheckpointEnvelopeV1)
+            : typingProof.attachSignedCheckpoint(eventIndex, envelope as SignedCheckpointEnvelope);
         if (attached) this.saveToStorage();
         return attached;
       },
@@ -671,8 +799,8 @@ export class TabManager {
     // 復元経路でも呼ばれるので、リロード後の exam セッションもここで回復する。失敗したら
     // signingTokenRetry がバックオフと online で取り直す (#236)。ゲート中の先行取得が走っていれば
     // それを 1 本と数えるので、2 本目は始めない。
-    if (typingProof.examContext && !this.findSigningToken()) {
-      this.signingTokenRetry.request();
+    if (isExamProof(typingProof) && !this.findSigningToken(undefined, spec)) {
+      this.retryFor(spec).request();
     }
     return service;
   }
@@ -689,13 +817,20 @@ export class TabManager {
    *
    * `sessionId` を渡すと、今のセッションの代わりにそのセッションの token を探す (#317。前のセッションの閉じたタブを
    * 開き直したとき、そのタブの proof が結びついたセッションで署名を続けるため)。
+   * `spec` はこれから署名するタブの記録の仕様 (#935。既定 legacy)。同じ仕様の token だけを候補にする。
    */
-  private findSigningToken(sessionId = this.sessionService.getCurrentSessionId()): SessionStartToken | null {
+  private findSigningToken(
+    sessionId = this.sessionService.getCurrentSessionId(),
+    spec: TabProofSpec = LEGACY_PROOF_SPEC
+  ): AnySessionToken | null {
     if (!sessionId) return null;
-    let latest: SessionStartToken | null = null;
+    let latest: AnySessionToken | null = null;
     let latestIssuedAt = Number.NEGATIVE_INFINITY;
-    const consider = (token: SessionStartToken | null | undefined): void => {
+    const consider = (token: AnySessionToken | null | undefined): void => {
       if (token?.payload.sessionId !== sessionId) return;
+      // 別の仕様の token は候補にしない (#935。同じセッションに legacy と新仕様のタブが同居しても、
+      // 署名には同じ仕様の token だけを使う。混ぜると Worker が SPEC_MISMATCH で拒否する)
+      if ((isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC) !== spec) return;
       // サーバが期限切れと返した token は送らない (#682。取り直しが要るかは `hasToken` がこれで判断する)
       if (this.expiredSigningTokens.has(token.signature)) return;
       const issuedAt = Date.parse(token.payload.issuedAt);
@@ -707,7 +842,8 @@ export class TabManager {
       }
     };
     consider(this.signingOnlyToken);
-    for (const tab of this.tabs.values()) consider(tab.typingProof.sessionStartToken);
+    consider(this.signingOnlyTokenV1);
+    for (const tab of this.tabs.values()) consider(anchorTokenOf(tab.typingProof));
     return latest;
   }
 
@@ -717,12 +853,19 @@ export class TabManager {
    * どの token で署名するかは `findSigningToken` が決める (sessionId 一致 + issuedAt 最新) ので、
    * 別セッションの遺物になった token はここで入れても使われない。
    */
-  private adoptSigningToken(token: SessionStartToken, source: string): void {
-    this.signingOnlyToken = token;
+  private adoptSigningToken(token: AnySessionToken, source: string): void {
+    // 仕様ごとの slot に入れる (#935)。別の仕様の token を上書きしない
+    if (isSessionTokenV1(token)) this.signingOnlyTokenV1 = token;
+    else this.signingOnlyToken = token;
     debugLog(`[TabManager] Signing-only session token adopted (${source})`);
     for (const tab of this.tabs.values()) {
       tab.signedCheckpointService?.retryPendingSignatures();
     }
+  }
+
+  /** 仕様ごとの署名専用 token の取り直し (#935) */
+  private retryFor(spec: TabProofSpec): SigningTokenRetry {
+    return spec === TYPING_PROOF_V1_SPEC ? this.signingTokenRetryV1 : this.signingTokenRetry;
   }
 
   /**
@@ -730,10 +873,10 @@ export class TabManager {
    * 複数のタブが同じ token の拒否を報告しても取り直しは重ならない (`SigningTokenRetry` が取得中・待機中の
    * 報告を無視し、取り直した token や別タブのより新しい token が既にあれば取得しない)。
    */
-  private handleSigningTokenExpired(token: SessionStartToken): void {
+  private handleSigningTokenExpired(token: AnySessionToken): void {
     this.expiredSigningTokens.add(token.signature);
     debugLog('[TabManager] Signing token expired (TOKEN_EXPIRED); re-acquiring a signing-only token');
-    this.signingTokenRetry.reportRejected();
+    this.retryFor(isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC).reportRejected();
   }
 
   /**
@@ -746,10 +889,10 @@ export class TabManager {
    *   確定済み)。proof にも同梱しない。
    * @returns token を得て採用したら true
    */
-  private async acquireSigningToken(): Promise<boolean> {
-    if (this.findSigningToken()) return true;
+  private async acquireSigningToken(spec: TabProofSpec): Promise<boolean> {
+    if (this.findSigningToken(undefined, spec)) return true;
     if (!isTurnstileConfigured()) return false;
-    const sessionStart = this.sessionStartInput();
+    const sessionStart = this.sessionStartInput(spec);
     if (!sessionStart) return false;
     try {
       // 前面の認証 (タブ作成) の widget を消さないよう、専用の隠し容器に描く (#733)
@@ -771,11 +914,66 @@ export class TabManager {
     return false;
   }
 
-  /** session/start に渡す sessionId と fingerprint。揃っていなければ null */
-  private sessionStartInput(): { sessionId: string; fingerprintHash: string } | null {
+  /** session/start に渡す sessionId と fingerprint (仕様ごと。#935)。揃っていなければ null */
+  private sessionStartInput(spec: TabProofSpec = LEGACY_PROOF_SPEC): SessionStartRequest | null {
     const sessionId = this.sessionService.getCurrentSessionId();
     if (!sessionId || !this.fingerprint) return null;
-    return { sessionId, fingerprintHash: this.fingerprint };
+    return this.sessionStartRequest(sessionId, spec);
+  }
+
+  /**
+   * session/start の入力。typing-proof@1 は `proofSpec` を送り、fingerprintHash は書き出す components
+   * (JSON を通した値) から `computeFingerprintHashV1` で求める (legacy の `JSON.stringify` の hash とは別の値。
+   * 検証器が token の fingerprintHash と proof の値の一致を要求する)。legacy は従来のまま
+   */
+  private sessionStartRequest(sessionId: string, spec: TabProofSpec): SessionStartRequest | null {
+    if (spec !== TYPING_PROOF_V1_SPEC) {
+      return this.fingerprint ? { sessionId, fingerprintHash: this.fingerprint } : null;
+    }
+    const fingerprintHash = this.fingerprintHashV1();
+    return fingerprintHash ? { sessionId, fingerprintHash, proofSpec: TYPING_PROOF_V1_SPEC } : null;
+  }
+
+  /**
+   * 復元で `TypingProof.fromSerializedState` に渡す fingerprintHash。legacy は今の fingerprint の hash、
+   * typing-proof@1 は今の components から導いた値 (`computeFingerprintHashV1` と一致しないと shared が拒否する)。
+   * どちらも「復元時の fingerprint」で、作成時と構成が変わっていれば root と合わなくなる (既存の潜在問題。#935 では直さない)
+   */
+  private restoreFingerprintHash(state: { spec?: ProofWriterSpec }): string {
+    if (state.spec === TYPING_PROOF_V1_SPEC) return this.fingerprintHashV1() ?? this.fingerprint!;
+    return this.fingerprint!;
+  }
+
+  /** typing-proof@1 の fingerprintHash (書き出す components から導く値)。components が無ければ null */
+  private fingerprintHashV1(): string | null {
+    if (!this.fingerprintComponents) return null;
+    return typingProofV1.computeFingerprintHashV1(
+      JSON.parse(JSON.stringify(this.fingerprintComponents)) as FingerprintComponents
+    );
+  }
+
+  /**
+   * 新しいタブの記録の仕様 (#935)。決めた値は作成後に変えない。試験の束縛が付いていればその形式 (exam-package@1 =
+   * 新仕様、legacy の `.tcexam` = legacy)。それ以外は `resolveNewTabProofSpec` (既定 legacy。dev の上書きだけが新仕様にする)。
+   * 試験のモードのエディタは、束縛の無いタブを新仕様にしない (mode と anchor の組が合わない)
+   */
+  private decideTabSpec(options?: CreateTabOptions): TabProofSpec {
+    if (options?.examV1) return resolveNewTabProofSpec('exam-package@1');
+    if (options?.examContext) return resolveNewTabProofSpec('legacy');
+    if (this.proofMode === 'exam') return LEGACY_PROOF_SPEC;
+    return resolveNewTabProofSpec();
+  }
+
+  /** typing-proof@1 の root の anchor の元。試験の束縛 > session-token@1 > なし */
+  private anchorSourceV1(
+    examV1: ExamBindingV1 | undefined,
+    token: AnySessionToken | null
+  ): TypingProofV1AnchorSource {
+    if (examV1) return { type: 'exam', ...examV1 };
+    if (token && isSessionTokenV1(token)) {
+      return { type: 'session', serverNonce: token.payload.serverNonce, sessionStartToken: token };
+    }
+    return { type: 'none' };
   }
 
   /**
@@ -791,13 +989,21 @@ export class TabManager {
    *
    * @returns Turnstile 未設定・sessionId / fingerprint が無いときは null (ゲートは確認欄を出さない)
    */
-  startExamPreAttestation(ui: {
-    widgetContainer: HTMLElement;
-    parentContainer: HTMLElement;
-    onStateChange: (state: 'pending' | 'verified' | 'failed') => void;
-  }): { takeResult(): VerificationResult | null } | null {
+  startExamPreAttestation(
+    ui: {
+      widgetContainer: HTMLElement;
+      parentContainer: HTMLElement;
+      onStateChange: (state: 'pending' | 'verified' | 'failed') => void;
+    },
+    /**
+     * 先取りする token の仕様 (#935)。ゲートを描いた時点では問題パッケージの形式がまだ分からないので、
+     * 呼び出し側が新しいタブの既定 (`resolveNewTabProofSpec()`) を渡す。解錠したパッケージの形式と違えば、
+     * タブを作るときの署名専用 token の取得 (`attachSignedCheckpointService`) がその仕様の token を取り直す
+     */
+    spec: TabProofSpec = LEGACY_PROOF_SPEC
+  ): { takeResult(): VerificationResult | null } | null {
     if (!isTurnstileConfigured()) return null;
-    const sessionStart = this.sessionStartInput();
+    const sessionStart = this.sessionStartInput(spec);
     if (!sessionStart) return null;
 
     const controller = new AbortController();
@@ -832,7 +1038,7 @@ export class TabManager {
         if (settled) return settled;
         // 解錠は待たない。token を得る前ならチャレンジを止め、得た後なら session/start の結果を待たずに進む
         controller.abort();
-        this.signingTokenRetry.track(attempt);
+        this.retryFor(spec).track(attempt);
         return null;
       },
     };
@@ -1011,6 +1217,8 @@ export class TabManager {
       checkpoints: proofState.checkpoints,
       examContext: proofState.examContext,
       sessionStartToken: proofState.sessionStartToken,
+      // タブの記録の仕様 (#935)。typing-proof@1 のタブだけが書く (legacy の行の形は変えない)
+      ...specFieldsOf(proofState),
     };
   }
 
@@ -1067,7 +1275,18 @@ export class TabManager {
     // TypingProofインスタンスを作成
     const typingProof = new TypingProof();
     const poswWorker = createPoswWorker();
-    await typingProof.initialize(this.fingerprint!, this.fingerprintComponents!, poswWorker);
+    const spec = this.decideTabSpec();
+    if (spec === TYPING_PROOF_V1_SPEC) {
+      // テンプレートのタブは非アンカー (legacy と同じ。不変条件 1 の末尾)
+      await typingProof.initializeV1({
+        mode: this.proofMode,
+        fingerprintComponents: this.fingerprintComponents!,
+        anchor: { type: 'none' },
+        externalWorker: poswWorker,
+      });
+    } else {
+      await typingProof.initialize(this.fingerprint!, this.fingerprintComponents!, poswWorker);
+    }
 
     // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
     this.watchProofChanges(typingProof);
@@ -1075,6 +1294,11 @@ export class TabManager {
     // 共有された認証データがあれば event #0 として記録
     if (sharedAttestation) {
       await typingProof.recordHumanAttestation(sharedAttestation);
+    }
+
+    // typing-proof@1: 言語の決定 (#935。createTab と同じ位置 = #0 の直後・内容を持つイベントより前)
+    if (spec === TYPING_PROOF_V1_SPEC) {
+      await typingProof.recordLanguageSet(language);
     }
 
     // 署名サービス attach
@@ -1896,7 +2120,7 @@ export class TabManager {
       if (serializedTab.proofState) {
         typingProof = await TypingProof.fromSerializedState(
           serializedTab.proofState,
-          this.fingerprint!,
+          this.restoreFingerprintHash(serializedTab.proofState),
           this.fingerprintComponents!,
           poswWorker
         );
@@ -2001,13 +2225,16 @@ export class TabManager {
         checkpoints: trimmed.checkpoints,
         examContext: lightweightTab.proofState.examContext,
         sessionStartToken: lightweightTab.proofState.sessionStartToken ?? null,
+        // タブの記録の仕様 (#935)。落とすと新仕様のタブが legacy として復元されて失敗する。
+        // 項目の無い旧い保存は legacy のまま (新仕様へ上げない)
+        ...specFieldsOf(lightweightTab.proofState),
       };
 
       // 4. TypingProofを復元
       const poswWorker = createPoswWorker();
       const typingProof = await TypingProof.fromSerializedState(
         proofState,
-        this.fingerprint!,
+        this.restoreFingerprintHash(proofState),
         this.fingerprintComponents!,
         poswWorker
       );
@@ -2184,20 +2411,23 @@ export class TabManager {
 
     // TypingProofを復元
     const poswWorker = createPoswWorker();
+    const proofState: SerializedProofState = {
+      events,
+      currentHash: storedTab.currentHash,
+      initialHashNonce: storedTab.initialHashNonce,
+      startTime: storedTab.startTime,
+      pendingEvents: [], // IndexedDB復元時はpendingEventsなし
+      checkpoints: trimmed.checkpoints,
+      examContext: storedTab.examContext,
+      // sessionStartToken (ADR-0017) を必ず引き継ぐ。落とすと casual/class の
+      // サーバアンカーが失われ、復旧後の proof が root 不一致で検証不能になる。
+      sessionStartToken: storedTab.sessionStartToken ?? null,
+      // タブの記録の仕様 (#935)。行に項目が無ければ legacy として復元する (新仕様へ上げない)
+      ...specFieldsOf(storedTab),
+    };
     const typingProof = await TypingProof.fromSerializedState(
-      {
-        events,
-        currentHash: storedTab.currentHash,
-        initialHashNonce: storedTab.initialHashNonce,
-        startTime: storedTab.startTime,
-        pendingEvents: [], // IndexedDB復元時はpendingEventsなし
-        checkpoints: trimmed.checkpoints,
-        examContext: storedTab.examContext,
-        // sessionStartToken (ADR-0017) を必ず引き継ぐ。落とすと casual/class の
-        // サーバアンカーが失われ、復旧後の proof が root 不一致で検証不能になる。
-        sessionStartToken: storedTab.sessionStartToken ?? null,
-      },
-      this.fingerprint!,
+      proofState,
+      this.restoreFingerprintHash(proofState),
       this.fingerprintComponents!,
       poswWorker
     );

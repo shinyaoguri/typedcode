@@ -6,10 +6,11 @@ import type {
   HumanAttestationEventData,
   VerificationState,
   VerificationDetails,
-  SessionStartToken,
 } from '@typedcode/shared';
+import type { AnySessionToken } from '../../services/sessionToken.js';
 import {
   performTurnstileVerification,
+  type SessionStartRequest,
   setPhaseCallback,
   setRetryStatusCallback,
   type VerificationResult,
@@ -24,13 +25,13 @@ export interface VerificationUIResult {
   attestationData: HumanAttestationEventData;
   result: VerificationResult;
   /** セッション開始トークン (ADR-0017)。sessionStart 指定かつ成功時のみ。root アンカーに使う。 */
-  sessionToken?: SessionStartToken | null;
+  sessionToken?: AnySessionToken | null;
   /**
    * 予算を過ぎてから届いたセッション開始トークン (#375)。予算切れで返したときだけ、裏で走り続ける
    * 認証が後で `sessionToken` を返せばそれに、そうでなければ null に解決する。予算内に終わったときは
    * 即座に null に解決する (token は `sessionToken` にある)。root には焼かず、署名専用に回す。
    */
-  lateSessionToken: Promise<SessionStartToken | null>;
+  lateSessionToken: Promise<AnySessionToken | null>;
 }
 
 /** performVerificationWithUI のオプション */
@@ -58,7 +59,7 @@ type StepStatus = 'pending' | 'active' | 'done' | 'error';
 export async function performVerificationWithUI(
   action: string,
   t: (key: string, params?: Record<string, string>) => string,
-  sessionStart?: { sessionId: string; fingerprintHash: string },
+  sessionStart?: SessionStartRequest,
   options?: VerificationUIOptions
 ): Promise<VerificationUIResult> {
   // ローディングモーダル要素を取得

@@ -181,6 +181,13 @@ export interface StoredTabData {
   archived?: boolean;
   /** 閉じた時刻 (epoch ms)。`archived` が true の行だけが持つ */
   archivedAt?: number;
+  /**
+   * タブの記録の仕様 (#935)。タブの作成時に決めて変えない。typing-proof@1 のタブだけが書く
+   * (legacy の行の形は変えない)。項目の無い旧い行は legacy として復元する。
+   */
+  spec?: ProofWriterSpec;
+  /** typing-proof@1 の mode と anchor の元 (root に束縛される)。`spec` が typing-proof@1 のときだけ持つ */
+  typingProofV1?: TypingProofV1Context | null;
 }
 
 /**
