@@ -2,8 +2,9 @@
  * typing-proof@1 の proof を verify (web) の検証経路が、verify-cli と同じ判定で検証する (#934 / #916 D2)。
  *
  * shared の凍結 proof (読むだけ。作り直さない) を「verify (web) の `runProofVerification`」と「verify-cli の `verifyProof`」に通し、
- * 総合判定・各検査・三層保証 (時刻の層と post-hoc の照合を含む。#939)・束縛・仕様と言語の履歴が一致することを固定する。`services/specResult.ts` は
- * verify-cli の写しと同じ判定にそろえた別実装なので、片方だけ直すとここが赤くなる。鍵は registry に無いので、
+ * 総合判定・各検査・三層保証 (時刻の層と post-hoc の照合を含む。#939)・束縛・仕様と言語の履歴が一致することを固定する。exam 以外の写しは
+ * shared の `projectSpecResult` 1 か所にある (#942)。ここが見張るのは、各アプリに残る exam の写し・shared への配線・
+ * 三層保証の導出 (`temporalCapped` を含む) が Web と CLI でずれないこと。鍵は registry に無いので、
  * 注入口 (`signedCheckpointKeyRegistry` / `examAuthorityRegistry`。UI・本番のビルドには無い) にこのテストの中だけで渡す。
  */
 
