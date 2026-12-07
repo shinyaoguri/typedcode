@@ -14,16 +14,26 @@
  * - 公開鍵の API フェッチ。本番運用時にも registry が source of truth。
  */
 
-import type {
-  CheckpointData,
-  SessionStartToken,
-  SignedCheckpointEnvelope,
-  SignedCheckpointInput,
-} from '@typedcode/shared';
+import { typingProofV1 } from '@typedcode/shared';
+import type { CheckpointData, SignedCheckpointEnvelope, SignedCheckpointInput } from '@typedcode/shared';
 import { WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
+import { TYPING_PROOF_V1_SPEC, type TabProofSpec } from '../config/proofSpec.js';
+import type { AnySessionToken } from './sessionToken.js';
+
+/** typing-proof@1 の署名 cp (signed-checkpoint@1) */
+export type SignedCheckpointEnvelopeV1 = typingProofV1.SignedEnvelopeV1<typingProofV1.SignedCheckpointPayloadV1>;
+
+/** どちらかの仕様の署名 cp。payload の `sessionId` / `tabId` / `checkpointIndex` / `eventIndex` / `firstSeenAt` は共通 */
+export type AnySignedCheckpointEnvelope = SignedCheckpointEnvelope | SignedCheckpointEnvelopeV1;
 
 export interface SignedCheckpointServiceOptions {
   apiUrl: string;
+  /**
+   * このタブの記録の仕様 (#935)。省略は legacy。typing-proof@1 のタブは、cp の連鎖の hash を
+   * `computeCheckpointLinkHashV1` で取り、sign の body に `proofSpec` を同送する。仕様は作成後に変わらない
+   * (署名の連鎖と Worker の KV の record が、仕様をまたがない)
+   */
+  spec?: TabProofSpec;
   sessionId: string;
   tabId: string;
   /** 現在の typingProof から initialEventChainHash を取り出す関数 */
@@ -31,16 +41,16 @@ export interface SignedCheckpointServiceOptions {
   /**
    * 署名クレデンシャル (ADR-0027)。/api/checkpoint/sign は sessionStartToken 前提なので、
    * null の間は送信せず待機する (トークンが後から届く exam の best-effort 取得に対応するため
-   * 毎回引く)。sessionId が token.payload.sessionId と一致している必要がある。
+   * 毎回引く)。sessionId が token.payload.sessionId と一致している必要があり、`spec` と同じ仕様の token を返すこと (#935)。
    */
-  getSessionStartToken: () => SessionStartToken | null;
+  getSessionStartToken: () => AnySessionToken | null;
   /**
    * サーバが token を TOKEN_EXPIRED で拒否したときに呼ぶ (#682)。呼び出し側はその token を使えないと
    * 記憶して取り直す。期限の判定はサーバの応答だけに従う (editor の時計で先読みしない)
    */
-  onTokenExpired?: (token: SessionStartToken) => void;
+  onTokenExpired?(token: AnySessionToken): void;
   /** 署名取得後、checkpoint に envelope を反映する callback */
-  attachSignature: (eventIndex: number, envelope: SignedCheckpointEnvelope) => boolean;
+  attachSignature(eventIndex: number, envelope: AnySignedCheckpointEnvelope): boolean;
   /** デフォルト: navigator.onLine 連動 */
   isOnline?: () => boolean;
   /** デフォルト: window.fetch */
@@ -90,9 +100,10 @@ export class SignedCheckpointService {
   private readonly sessionId: string;
   private readonly tabId: string;
   private readonly getInitialEventChainHash: () => string | null;
-  private readonly getSessionStartToken: () => SessionStartToken | null;
-  private readonly onTokenExpired: ((token: SessionStartToken) => void) | null;
-  private readonly attachSignature: (eventIndex: number, envelope: SignedCheckpointEnvelope) => boolean;
+  private readonly spec: TabProofSpec;
+  private readonly getSessionStartToken: () => AnySessionToken | null;
+  private readonly onTokenExpired: ((token: AnySessionToken) => void) | null;
+  private readonly attachSignature: (eventIndex: number, envelope: AnySignedCheckpointEnvelope) => boolean;
   private readonly isOnline: () => boolean;
   private readonly fetchImpl: typeof fetch;
   private readonly backoffSchedule: number[];
@@ -146,6 +157,7 @@ export class SignedCheckpointService {
 
   constructor(options: SignedCheckpointServiceOptions) {
     this.apiUrl = options.apiUrl.replace(/\/$/, '');
+    this.spec = options.spec ?? 'legacy';
     this.sessionId = options.sessionId;
     this.tabId = options.tabId;
     this.getInitialEventChainHash = options.getInitialEventChainHash;
@@ -191,8 +203,7 @@ export class SignedCheckpointService {
 
     if (ourSigned.length > 0) {
       const last = ourSigned[ourSigned.length - 1]!.signature!;
-      const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
-      this.previousSignedCheckpointHash = await hashSignedCheckpointPayload(last.payload);
+      this.previousSignedCheckpointHash = await this.linkHashOf(last);
       this.lastCheckpointIndex = last.payload.checkpointIndex;
       this.lastEventIndex = last.payload.eventIndex;
       this.knownFirstSeenAt = last.payload.firstSeenAt;
@@ -352,7 +363,13 @@ export class SignedCheckpointService {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // ADR-0027: token は署名 payload には含まれない認証情報なので body に同送する。
-        body: JSON.stringify({ ...input, sessionStartToken }),
+        // typing-proof@1 のときだけ `proofSpec` を足す (legacy の body は変えない)。cp の仕様は token の種類が決め、
+        // この申告は食い違いを早く落とすためのもの (Worker が `SPEC_MISMATCH` で返す)
+        body: JSON.stringify({
+          ...input,
+          sessionStartToken,
+          ...(this.spec === TYPING_PROOF_V1_SPEC ? { proofSpec: TYPING_PROOF_V1_SPEC } : {}),
+        }),
         // 無応答だと flushing が解除されず署名が詰まる。タイムアウトは catch → handleFailure で
         // 通常の失敗と同じ backoff 再試行になる (clientTimestamp は entry 固定なので ADR-0003 の冪等再送に乗る) (#324)
         signal: AbortSignal.timeout(WORKERS_FETCH_TIMEOUT_MS),
@@ -391,7 +408,7 @@ export class SignedCheckpointService {
           `HTTP ${res.status} ${errBody.code ?? ''} ${errBody.error ?? ''}`.trim()
         );
       }
-      const body = (await res.json()) as { envelope: SignedCheckpointEnvelope };
+      const body = (await res.json()) as { envelope: AnySignedCheckpointEnvelope };
       if (!body?.envelope) {
         return this.handleFailure(eventIndex, entry, 'response missing envelope');
       }
@@ -412,8 +429,7 @@ export class SignedCheckpointService {
         return true;
       }
       // 連鎖 state を更新
-      const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
-      this.previousSignedCheckpointHash = await hashSignedCheckpointPayload(envelope.payload);
+      this.previousSignedCheckpointHash = await this.linkHashOf(envelope);
       this.lastCheckpointIndex = envelope.payload.checkpointIndex;
       this.lastEventIndex = envelope.payload.eventIndex;
       if (this.knownFirstSeenAt === null) this.knownFirstSeenAt = envelope.payload.firstSeenAt;
@@ -428,11 +444,20 @@ export class SignedCheckpointService {
    * 今送れる署名用 token。無い、またはサーバが TOKEN_EXPIRED で拒否済みの token のままなら null
    * (より新しい token が解決されるまで待つ)。
    */
-  private resolveUsableToken(): SessionStartToken | null {
+  private resolveUsableToken(): AnySessionToken | null {
     const token = this.getSessionStartToken();
     if (!token) return null;
     if (this.expiredTokenSignature !== null && token.signature === this.expiredTokenSignature) return null;
     return token;
+  }
+
+  /** 次の cp の `previousSignedCheckpointHash` になる、この cp の連鎖 hash (仕様ごとの式) */
+  private async linkHashOf(envelope: AnySignedCheckpointEnvelope): Promise<string> {
+    if (this.spec === TYPING_PROOF_V1_SPEC) {
+      return typingProofV1.computeCheckpointLinkHashV1(envelope.payload as typingProofV1.SignedCheckpointPayloadV1);
+    }
+    const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
+    return hashSignedCheckpointPayload(envelope.payload as SignedCheckpointEnvelope['payload']);
   }
 
   private handleFailure(eventIndex: number, entry: QueuedEntry, reason: string): boolean {

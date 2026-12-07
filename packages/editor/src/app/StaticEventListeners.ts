@@ -143,11 +143,14 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     if (activeTab) {
       // 試験の許可言語 (#727)。選択肢を隠しても値は直接書き換えられるので、変更の境界で判定する
       const requested = target.value;
+      const previousLanguage = activeTab.language;
       if (!ctx.tabManager?.setTabLanguage(activeTab.id, requested)) {
         target.value = activeTab.language;
         showNotification(t('notifications.languageNotAllowed', { language: requested }), 'language-not-allowed');
         return;
       }
+      // typing-proof@1 のタブは言語の変更を languageSet として記録する (#935。guard を通った後。legacy は何もしない)
+      if (requested !== previousLanguage) ctx.eventRecorder?.recordLanguageSet(activeTab.id, requested);
       ctx.tabUIController?.updateUI();
       showLanguageDescriptionInTerminal(ctx, target.value);
       ctx.runtime.updateIndicator(target.value);

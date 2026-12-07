@@ -11,7 +11,8 @@
  * 検証器は `verified` を保証の導出に使わない。
  */
 
-import type { HumanAttestationEventData, SessionStartToken } from '@typedcode/shared';
+import type { HumanAttestationEventData } from '@typedcode/shared';
+import type { AnySessionToken } from '../../services/sessionToken.js';
 import type { VerificationResult } from '../../services/TurnstileService.js';
 
 /** 試験開始ゲート中に Turnstile を先行取得するときの action (#236) */
@@ -23,7 +24,7 @@ export const EXAM_ATTESTATION_ACTION = 'exam_start';
  */
 export function attestationFromSessionToken(
   result: VerificationResult,
-  token: SessionStartToken,
+  token: AnySessionToken,
   fallbackAction: string,
   fallbackHostname: string
 ): HumanAttestationEventData {

@@ -6,6 +6,7 @@ import type { AppContext } from '../core/AppContext.js';
 import { showLanguageDescriptionInTerminal } from './TerminalHandler.js';
 import { updateProofStatus } from './AppHelpers.js';
 import { ExamPackageStore } from '../services/ExamPackageStore.js';
+import { examProblemIdOf } from './examBinding.js';
 import { ClassProblemStore } from '../services/ClassProblemStore.js';
 import { syncLanguageSelector, type LanguagePolicyTab } from './examLanguageGuard.js';
 import { tabFullFilename } from '../ui/tabs/TabUIController.js';
@@ -50,7 +51,7 @@ export function handleTabChange(ctx: AppContext, tab: TabInfo): void {
   if (ctx.capabilities.problemPanel && ctx.tabManager) {
     const activeTab = ctx.tabManager.getActiveTab();
     if (ctx.examMode) {
-      const problemId = activeTab?.typingProof.examContext?.problemId;
+      const problemId = examProblemIdOf(activeTab?.typingProof);
       const pkg = problemId ? ExamPackageStore.get(problemId) : null;
       if (pkg) ctx.problemPanel.setProblem(pkg.plaintext, pkg.examples);
     } else {

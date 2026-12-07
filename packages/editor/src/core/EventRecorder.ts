@@ -152,6 +152,18 @@ export class EventRecorder {
   }
 
   /**
+   * タブの言語の変更を `languageSet` として記録する (#935。typing-proof@1 のタブだけ。legacy のタブでは何もしない)。
+   * 呼び出し側 (言語セレクタ) は、許可言語の guard (`TabManager.setTabLanguage`) を通って言語が変わった後に呼ぶ。
+   * 打鍵と同じ `EventRecorder` を通す (不変条件 5): チェーンへの確定順に IndexedDB へ append され、直後の打鍵より先に載る。
+   * 同じ言語への切り替えでは呼ばないこと (履歴に同じ言語が重なる)
+   */
+  recordLanguageSet(tabId: string, language: string): void {
+    const tab = this.tabManager.getTab(tabId);
+    if (tab?.typingProof.spec !== 'typing-proof@1') return;
+    this.recordToTabId(tabId, { type: 'languageSet', data: { language } });
+  }
+
+  /**
    * 指定したタブにイベントを記録する（fire-and-forget）(#698)。
    * record() は呼び出し時点のアクティブタブ宛てなので、開始と完了の間に表示中のタブが変わりうる
    * 非同期の処理 (コード実行の start / result) は、開始時に捕まえたタブ ID でこちらを呼ぶ。

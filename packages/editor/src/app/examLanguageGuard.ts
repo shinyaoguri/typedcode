@@ -17,10 +17,11 @@
 
 import { examAllowedLanguages, isExamLanguageAllowed } from '@typedcode/shared';
 import { ExamPackageStore, type StoredExamPackage } from '../services/ExamPackageStore.js';
+import { examProblemIdOf, type ExamBoundProof } from './examBinding.js';
 
 /** 許可言語の判定に使うタブの最小形 */
 export interface LanguagePolicyTab {
-  typingProof: { examContext?: { problemId: string } | null };
+  typingProof: ExamBoundProof;
 }
 
 export interface TabLanguagePolicyOptions {
@@ -41,7 +42,7 @@ export interface TabLanguagePolicy {
 export function createTabLanguagePolicy(options: TabLanguagePolicyOptions): TabLanguagePolicy {
   const allowedFor = (tab: LanguagePolicyTab): readonly string[] | null => {
     if (!options.examMode) return null;
-    const problemId = tab.typingProof.examContext?.problemId;
+    const problemId = examProblemIdOf(tab.typingProof);
     const pkg = problemId ? options.lookup(problemId) : null;
     // 試験のタブなのにパッケージが引けない (保存の欠落・書き換え) なら何も許可しない
     if (!pkg) return [];
