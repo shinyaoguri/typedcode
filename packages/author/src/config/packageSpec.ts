@@ -1,0 +1,53 @@
+/**
+ * 作問画面が書き出す試験パッケージの形式を決める唯一の場所 (#936、親 #916 / ADR-0053)。
+ *
+ * - 既定は legacy (`.tcexam`)。既定を新仕様 (`exam-package@1`) へ切り替えるのは #916 の D5 で、
+ *   この定数を変える 1 行 (editor の `config/proofSpec.ts` の `DEFAULT_TAB_PROOF_SPEC` と同じ)
+ * - **本番で切り替えられるフラグは作らない**。新仕様への上書きは dev ビルドでだけ効かせる
+ *   (`import.meta.env.DEV` のガードの中でだけ読む。本番ビルドでは URL も localStorage も読まず、
+ *   上書きの名前ごと dist から消える。`production-build.spec` が見る)
+ * - 上書きの名前は editor と同じ (URL の `?tcProofSpec=` / localStorage の `typedcode.dev.proofSpec`)。
+ *   author は `@typedcode/editor` を import しない規約 (ADR-0052) なので、同じ形をここに持つ
+ * - 授業の配布物 (`.tcclass`) は署名も封印もしないので、この選択は効かない
+ */
+
+/** 試験パッケージの形式 (editor の `ExamPackageFormat` と同じ値) */
+export type ExamPackageFormat = 'legacy' | 'exam-package@1';
+
+export const LEGACY_PACKAGE_FORMAT: ExamPackageFormat = 'legacy';
+export const EXAM_PACKAGE_V1_FORMAT: ExamPackageFormat = 'exam-package@1';
+
+/** 既定の形式。D5 (#916) でここを `EXAM_PACKAGE_V1_FORMAT` にする */
+export const DEFAULT_PACKAGE_FORMAT: ExamPackageFormat = LEGACY_PACKAGE_FORMAT;
+
+/** dev ビルドの上書き (URL のクエリ)。例: `/author?tcProofSpec=typing-proof@1` */
+export const DEV_PROOF_SPEC_QUERY = 'tcProofSpec';
+/** dev ビルドの上書き (localStorage のキー) */
+export const DEV_PROOF_SPEC_STORAGE_KEY = 'typedcode.dev.proofSpec';
+
+/** 上書きの値を形式にする。解釈できない値は null (上書きしない) */
+export function parsePackageFormatOverride(value: string | null | undefined): ExamPackageFormat | null {
+  if (value === 'typing-proof@1' || value === 'v1') return EXAM_PACKAGE_V1_FORMAT;
+  if (value === 'legacy') return LEGACY_PACKAGE_FORMAT;
+  return null;
+}
+
+/**
+ * dev ビルドの上書きを読む。本番ビルドでは `import.meta.env.DEV` が偽に置き換わり、ここから先 (読む処理と
+ * 上書きの名前) は dist に残らない。クエリを localStorage より優先する。
+ */
+function readDevOverride(): ExamPackageFormat | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const fromQuery = parsePackageFormatOverride(new URLSearchParams(window.location.search).get(DEV_PROOF_SPEC_QUERY));
+    if (fromQuery) return fromQuery;
+    return parsePackageFormatOverride(window.localStorage.getItem(DEV_PROOF_SPEC_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** 書き出す試験パッケージの形式 */
+export function resolvePackageFormat(): ExamPackageFormat {
+  return readDevOverride() ?? DEFAULT_PACKAGE_FORMAT;
+}

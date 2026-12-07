@@ -32,9 +32,10 @@
 import * as monaco from 'monaco-editor';
 import { escapeHtml, type ClassPolicyPreset } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
-import { formatProctorTokenForDisplay, generateProctorToken, type CreatedExamPackage } from './examPackageAuthoring.js';
+import { formatProctorTokenForDisplay, generateProctorToken, type ExamResultSummary } from './examPackageAuthoring.js';
 import { generateAuthorityKey } from './authorityKey.js';
 import { createDistribution, type ExamSecrets } from './distribution.js';
+import { resolvePackageFormat, EXAM_PACKAGE_V1_FORMAT } from './config/packageSpec.js';
 import { buildProctorMemo } from './proctorMemo.js';
 import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace } from './workspace/authorWorkspace.js';
 import {
@@ -1069,6 +1070,10 @@ export class AuthorPage {
     } else {
       delete button.dataset.kind;
     }
+    // 書き出す試験パッケージの形式 (#936)。新仕様 (`exam-package@1`) は公開鍵を同梱しないので、同梱の選択肢を出さない
+    const format = resolvePackageFormat();
+    button.dataset.packageFormat = format;
+    this.el('author-embed-pubkey-field').hidden = format === EXAM_PACKAGE_V1_FORMAT;
     const kind = ok?.kind ?? null;
     this.el('author-export-secrets').hidden = kind !== 'exam';
     this.el('author-export-class-hint').hidden = kind !== 'class';
@@ -1149,6 +1154,7 @@ export class AuthorPage {
         secrets,
         ...(classPolicy ? { classPolicy } : {}),
         now: new Date(),
+        format: resolvePackageFormat(),
       });
       downloadBlob(distribution.filename, distribution.content, 'application/json');
       if (distribution.kind === 'exam') this.showResult(distribution.created, distribution.filename);
@@ -1180,7 +1186,7 @@ export class AuthorPage {
     this.el('author-settings-toggle').setAttribute('aria-expanded', 'true');
   }
 
-  private showResult(result: CreatedExamPackage, filename: string): void {
+  private showResult(result: ExamResultSummary, filename: string): void {
     const overlay = this.el('author-result-overlay');
     const body = this.el('author-result-body');
     const displayToken = formatProctorTokenForDisplay(result.proctorToken);
@@ -1343,7 +1349,7 @@ export class AuthorPage {
                   <button class="author-btn author-btn-primary" id="author-generate-key-btn"><i class="fas fa-key"></i> ${escapeHtml(t('author.key.generateButton'))}</button>
                   <div id="author-genkey-output" hidden></div>
                 </div>
-                <label class="author-check">
+                <label class="author-check" id="author-embed-pubkey-field">
                   <input type="checkbox" id="author-embed-pubkey">
                   <span>${escapeHtml(t('author.token.embedPubkey'))}</span>
                 </label>

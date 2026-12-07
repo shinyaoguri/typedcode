@@ -5,15 +5,14 @@
  * `window` 未定義により読めない) ため。本モジュールは shared + i18n のみに依存し純粋に保つ。
  */
 
-import type { CreatedExamPackage } from './examPackageAuthoring.js';
-import { formatProctorTokenForDisplay } from './examPackageAuthoring.js';
+import { type ExamResultSummary, formatProctorTokenForDisplay } from './examPackageAuthoring.js';
 import { t } from './i18n/index.js';
 
 /**
  * 控えのプレーンテキストを組み立てる。コードは平文 manifest に含まれず紛失すると復号不能なので、
  * 画面表示に加えて教員が durable に保存できるようにする。`now` は注入してテスト可能にする。
  */
-export function buildProctorMemo(result: CreatedExamPackage, filename: string, now: Date): string {
+export function buildProctorMemo(result: ExamResultSummary, filename: string, now: Date): string {
   const m = result.manifest;
   return [
     t('author.memo.title'),

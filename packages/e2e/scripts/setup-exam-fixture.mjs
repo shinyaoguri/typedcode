@@ -5,6 +5,8 @@
  * 作るもの (すべて packages/e2e/fixtures/exam/ 配下。gitignore 済みで、リポジトリの追跡ファイルには一切書かない):
  *   - p1.tcexam / other.tcexam … 出題者鍵で署名・封印した問題パッケージ (v2 バンドル 1 問)。other は examId だけが違い、
  *                                 p1 の提出に対しては「別の問題パッケージ」(束縛の負のオラクル)
+ *   - p1.v1.json / other.v1.json … 同じバンドル・同じ鍵の `exam-package@1` (#936。shared の `buildExamPackageV1` で作る)。
+ *                                 other は examId だけが違う別の問題パッケージ
  *   - authority-keys.mjs       … 上記の署名に使った出題者「公開」鍵 (`LOCAL_EXAM_AUTHORITY_KEYS`)。秘密鍵はディスクに残さない
  *   - fixture.json             … spec が読む入口 (監督コード・パッケージのパス・keyId)
  *
@@ -25,6 +27,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -35,6 +38,15 @@ export const EXAM_FIXTURE_CODE = 'E2ETEST1';
 
 /** 問題パッケージ生成の入口 (packages/workers)。 */
 const MAKE_PACKAGE_SCRIPT = 'packages/workers/scripts/make-exam-package.mjs';
+
+/** exam-package@1 の生成 (shared の `buildExamPackageV1` を tsx で呼ぶ。#936)。 */
+const MAKE_PACKAGE_V1_SCRIPT = 'packages/e2e/scripts/make-exam-package-v1.mts';
+
+/**
+ * fixture の形式の印 (`fixture.json` の `format`)。形式を増やしたら上げる。
+ * 印の無い・違う fixture (exam-package@1 を持たない古い legacy だけのもの) は作り直させる (#936)。
+ */
+export const FIXTURE_FORMAT = 2;
 
 /** 封印する平文: /author が出す v2 バンドル (tcexam-exam/1) の 1 問。 */
 export const BUNDLE = {
@@ -56,11 +68,11 @@ export const BUNDLE = {
  * fixture.json に封印した平文を残して突き合わせる (#718: starter を変えた後に古い package で走らない)。
  */
 export function isFixtureComplete(dir) {
-  const files = ['fixture.json', 'authority-keys.mjs', 'p1.tcexam', 'other.tcexam'];
+  const files = ['fixture.json', 'authority-keys.mjs', 'p1.tcexam', 'other.tcexam', 'p1.v1.json', 'other.v1.json'];
   if (!files.every((f) => existsSync(join(dir, f)))) return false;
   try {
     const fixture = JSON.parse(readFileSync(join(dir, 'fixture.json'), 'utf8'));
-    return JSON.stringify(fixture.bundle) === JSON.stringify(BUNDLE);
+    return fixture.format === FIXTURE_FORMAT && JSON.stringify(fixture.bundle) === JSON.stringify(BUNDLE);
   } catch {
     return false;
   }
@@ -78,6 +90,35 @@ function makePackage({ root, problemFile, out, examId, keyId, privateJwk }) {
       ...['--problem', problemFile],
       ...['--exam-id', examId],
       ...['--problem-id', 'p1'],
+      ...['--languages', 'c'],
+      ...['--token', EXAM_FIXTURE_CODE],
+      ...['--out', out],
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, EXAM_SIGNING_KEY_JWK: JSON.stringify(privateJwk), EXAM_SIGNING_KEY_ID: keyId },
+      timeout: 120_000,
+    }
+  );
+  if (res.error) return res.error.message;
+  if (res.status !== 0) return `exit ${res.status}\n${res.stderr}`;
+  return null;
+}
+
+/**
+ * make-exam-package-v1.mts (tsx) で `exam-package@1` を 1 つ作る。秘密鍵は env で渡すだけ。
+ * @returns {string | null} 失敗時はエラーメッセージ
+ */
+function makePackageV1({ root, bundleFile, out, examId, keyId, privateJwk }) {
+  const tsxCli = createRequire(resolve(root, 'package.json')).resolve('tsx/cli');
+  const res = spawnSync(
+    process.execPath,
+    [
+      tsxCli,
+      resolve(root, MAKE_PACKAGE_V1_SCRIPT),
+      ...['--bundle', bundleFile],
+      ...['--exam-id', examId],
       ...['--languages', 'c'],
       ...['--token', EXAM_FIXTURE_CODE],
       ...['--out', out],
@@ -135,6 +176,18 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
         return 1;
       }
     }
+    const targetsV1 = [
+      { out: join(dir, 'p1.v1.json'), examId: 'e2e-exam' },
+      { out: join(dir, 'other.v1.json'), examId: 'e2e-exam-other' },
+    ];
+    for (const target of targetsV1) {
+      const failure = makePackageV1({ root, bundleFile: problemFile, keyId, privateJwk, ...target });
+      if (failure) {
+        error(`[e2e setup] make-exam-package-v1.mts が失敗しました (${target.examId}): ${failure}`);
+        rmSync(dir, { recursive: true, force: true });
+        return 1;
+      }
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -161,9 +214,12 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
     join(dir, 'fixture.json'),
     JSON.stringify(
       {
+        format: FIXTURE_FORMAT,
         code: EXAM_FIXTURE_CODE,
         package: 'p1.tcexam',
         otherPackage: 'other.tcexam',
+        packageV1: 'p1.v1.json',
+        otherPackageV1: 'other.v1.json',
         keyId,
         problemId: 'p1',
         starter: BUNDLE.problems[0].starter.content,

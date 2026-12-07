@@ -9,9 +9,15 @@ import {
   CLASS_POLICY_PRESETS,
   decodeExamPlaintext,
   decryptExamPackage,
+  decryptExamPackageV1,
   parseClassPackage,
+  parseExamPackageV1,
+  verifyExamPackageFileSignatureV1,
+  examPackageCoreOfV1,
+  typingProofV1,
   type ClassPolicyPreset,
 } from '@typedcode/shared';
+import type { ExamPackageFormat } from '../config/packageSpec.js';
 import { createDistribution, type ExamSecrets } from '../distribution.js';
 import { AuthorWorkspace } from '../workspace/authorWorkspace.js';
 import { applyExamFormOp } from '../workspace/examForm.js';
@@ -88,7 +94,8 @@ async function exportExam(
   workspace: AuthorWorkspace,
   path: string,
   secrets?: ExamSecrets,
-  classPolicy: ClassPolicyPreset | null = 'classroom'
+  classPolicy: ClassPolicyPreset | null = 'classroom',
+  format?: ExamPackageFormat
 ) {
   const bundle = await workspace.buildExamBundle(path);
   if (bundle.status !== 'ok') throw new Error(`cannot export: ${JSON.stringify(bundle)}`);
@@ -96,13 +103,16 @@ async function exportExam(
     secrets,
     ...(classPolicy ? { classPolicy } : {}),
     now: new Date('2026-06-10T01:00:00.000Z'),
+    ...(format ? { format } : {}),
   });
 }
 
 let secrets: ExamSecrets;
+let publicKey: CryptoKey;
 
 beforeAll(async () => {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  publicKey = pair.publicKey;
   const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
   secrets = { keyId: 'exam-test-797', jwk: JSON.stringify(jwk), embedPublicKey: false, proctorToken: 'ABCD1234' };
 });
@@ -167,7 +177,9 @@ describe('exporting an exam definition', () => {
     const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
     const distribution = await exportExam(workspace, 'e.exam.yaml', secrets);
     if (distribution.kind !== 'exam') throw new Error('expected an exam package');
-    const decrypted = await decryptExamPackage(distribution.created.manifest, secrets.proctorToken);
+    const manifest = distribution.created.manifest;
+    if (!('formatVersion' in manifest)) throw new Error('expected a legacy .tcexam');
+    const decrypted = await decryptExamPackage(manifest, secrets.proctorToken);
     if (!decrypted.ok) throw new Error('cannot decrypt');
     const decoded = decodeExamPlaintext(decrypted.plaintext);
     expect([
@@ -205,5 +217,54 @@ describe('exporting an exam definition', () => {
     const exam = 'format: tc-exam/1\nexamId: e\nkind: exam\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
     const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
     await expect(exportExam(workspace, 'e.exam.yaml')).rejects.toThrow();
+  });
+
+  // #936: 新仕様 (exam-package@1) の書き出し。既定 (format 無し) は legacy のまま変えない
+  describe('with the exam-package@1 format', () => {
+    const exam =
+      'format: tc-exam/1\nexamId: e\nkind: exam\nlanguages: [c]\nproblems: [最大値.problem.yaml, 合計.problem.yaml]\n';
+
+    it('writes a signed exam-package@1 file whose plaintext holds only the adopted problems', async () => {
+      const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+      const distribution = await exportExam(workspace, 'e.exam.yaml', secrets, null, 'exam-package@1');
+      if (distribution.kind !== 'exam') throw new Error('expected an exam package');
+      const parsed = parseExamPackageV1(JSON.parse(distribution.content));
+      if (!parsed.ok) throw new Error(`not an exam-package@1: ${parsed.code}`);
+      const decrypted = await decryptExamPackageV1(parsed.file, secrets.proctorToken);
+      if (!decrypted.ok) throw new Error('cannot decrypt');
+      expect([
+        parsed.file.kind,
+        await verifyExamPackageFileSignatureV1(parsed.file, publicKey),
+        decrypted.bundle.problems.map((p) => p.problemId),
+        SECRETS.filter((s) => decrypted.plaintext.includes(s) || distribution.content.includes(s)),
+        distribution.created.packageHash === typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(parsed.file)),
+      ]).toEqual(['exam-package', true, ['最大値', '合計'], [], true]);
+    });
+
+    it('never embeds the public key even when the secrets ask for it', async () => {
+      const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+      const distribution = await exportExam(
+        workspace,
+        'e.exam.yaml',
+        { ...secrets, embedPublicKey: true },
+        null,
+        'exam-package@1'
+      );
+      expect(JSON.parse(distribution.content)).not.toHaveProperty('publicKeyJwk');
+    });
+
+    it('writes a legacy .tcexam (no kind, a formatVersion) when no format is given', async () => {
+      const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+      const distribution = await exportExam(workspace, 'e.exam.yaml', secrets);
+      const json = JSON.parse(distribution.content) as Record<string, unknown>;
+      expect([json.kind, json.formatVersion]).toEqual([undefined, 1]);
+    });
+
+    it('does not change a class package', async () => {
+      const classExam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
+      const { workspace } = await setup({ ...material(), 'c.exam.yaml': classExam });
+      const distribution = await exportExam(workspace, 'c.exam.yaml', undefined, 'classroom', 'exam-package@1');
+      expect(parseClassPackage(JSON.parse(distribution.content))).not.toBeNull();
+    });
   });
 });
