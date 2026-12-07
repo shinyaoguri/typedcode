@@ -699,14 +699,9 @@ export function formatResult(result: VerificationOutput): string {
     }
   }
 
-  // #933: typing-proof@1 の署名 cp には post-hoc (事後の一括署名) の照合がまだ無いので、時刻アンカーは partial 止まり
+  // #933 / #939: typing-proof@1 の結果に post-hoc (事後の一括署名) の照合が無いときだけ (安全網)、時刻アンカーは partial 止まり
   if (result.temporalCapped) {
-    lines.push(
-      c(
-        'yellow',
-        '  ! post-hoc batch-signing check is not available for typing-proof@1 — timeline is capped at partial'
-      )
-    );
+    lines.push(c('yellow', '  ! post-hoc batch-signing check result is not available — timeline is capped at partial'));
   }
 
   // スクリーンショット検証 (#147): Web と同一の shared 実装で突合した結果。

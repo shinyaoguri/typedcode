@@ -4,12 +4,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { verifyProofBySpec, type SpecVerificationResult } from '@typedcode/shared';
+import { verifyProofBySpec, type SpecVerificationResult, type TypingProofV1Detail } from '@typedcode/shared';
 import { projectSpecResult } from '../specResult.js';
 import { frozenKeyOptions, loadFrozenProof } from './helpers/frozenV1.js';
 
-async function verifiedCasual(): Promise<{ proof: unknown; events: []; spec: SpecVerificationResult }> {
-  const proof = loadFrozenProof('casual');
+async function verifiedFrozen(
+  name: 'casual' | 'session'
+): Promise<{ proof: unknown; events: []; spec: SpecVerificationResult }> {
+  const proof = loadFrozenProof(name);
   const keys = frozenKeyOptions();
   const spec = await verifyProofBySpec(proof, {
     mode: 'fast',
@@ -25,7 +27,7 @@ async function verifiedCasual(): Promise<{ proof: unknown; events: []; spec: Spe
 
 describe('projectSpecResult', () => {
   it('projects an honest typing-proof@1 result as valid', async () => {
-    const { proof, events, spec } = await verifiedCasual();
+    const { proof, events, spec } = await verifiedFrozen('casual');
     const { result } = projectSpecResult({ proof, events, spec, packageProvided: false });
     expect(result.integrityValid).toBe(true);
     expect(result.valid).toBe(true);
@@ -34,7 +36,7 @@ describe('projectSpecResult', () => {
   it.each(['chain', 'metadata', 'root', 'structure', 'finalHash', 'content'] as const)(
     'does not count a %s check left as not-checked as integrity',
     async (name) => {
-      const { proof, events, spec } = await verifiedCasual();
+      const { proof, events, spec } = await verifiedFrozen('casual');
       const tampered: SpecVerificationResult = {
         ...spec,
         checks: { ...spec.checks, [name]: { ...spec.checks[name], status: 'not-checked' } },
@@ -44,4 +46,24 @@ describe('projectSpecResult', () => {
       expect(result.valid).toBe(false);
     }
   );
+
+  it('carries the post-hoc comparison of the signed checkpoints over, so the timeline is not capped (#939)', async () => {
+    const { proof, events, spec } = await verifiedFrozen('session');
+    const projection = projectSpecResult({ proof, events, spec, packageProvided: false });
+    expect({
+      postHoc: projection.result.signedCheckpoints?.temporal?.postHocSuspected,
+      unchecked: projection.postHocUnchecked,
+    }).toEqual({ postHoc: false, unchecked: false });
+  });
+
+  it('still caps the timeline when passing signed checkpoints come without a post-hoc comparison', async () => {
+    const { proof, events, spec } = await verifiedFrozen('session');
+    const detail = spec.detail as TypingProofV1Detail;
+    const withoutTemporal: SpecVerificationResult = {
+      ...spec,
+      detail: { ...detail, signedCheckpoints: { ...detail.signedCheckpoints!, temporal: null } },
+    };
+    const projection = projectSpecResult({ proof, events, spec: withoutTemporal, packageProvided: false });
+    expect(projection.postHocUnchecked).toBe(true);
+  });
 });
