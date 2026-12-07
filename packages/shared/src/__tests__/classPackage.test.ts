@@ -5,6 +5,7 @@ import {
   parseClassPackage,
   parseClassPolicy,
   encodeClassPackage,
+  CLASS_POLICY_PRESETS,
 } from '../exam/index.js';
 import type { ClassPackage, ClassPolicy } from '../types/exam.js';
 
@@ -115,6 +116,21 @@ describe('parseClassPolicy', () => {
     const policy = { screenshots: true, fullscreenTracking: true, preExportBestEffort: true };
     expect(parseClassPolicy(policy)).toEqual(policy);
     expect(parseClassPolicy({ screenshots: true, fullscreenTracking: true })).toBeNull();
+  });
+});
+
+describe('CLASS_POLICY_PRESETS', () => {
+  it('pins the policy values that /author writes into a .tcclass for each preset', () => {
+    expect(CLASS_POLICY_PRESETS.classroom).toEqual({
+      screenshots: true,
+      fullscreenTracking: true,
+      preExportBestEffort: true,
+    });
+    expect(CLASS_POLICY_PRESETS['take-home']).toEqual({
+      screenshots: false,
+      fullscreenTracking: false,
+      preExportBestEffort: false,
+    });
   });
 });
 

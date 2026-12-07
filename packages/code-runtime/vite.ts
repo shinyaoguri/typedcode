@@ -77,7 +77,9 @@ export function codeRuntimeViteConfig() {
         // @wasmer/sdk の WISP ネットワーク (network mode "wisp" 専用) が読む AGPL-3.0 の
         // wisp-js を、配信物に入れないためローカルの空実装に差し替える。sandbox の
         // ネットワークは使わない (#364)
-        '@mercuryworkshop/wisp-js/client': fileURLToPath(new URL('./src/executors/c/wispClientStub.ts', import.meta.url)),
+        '@mercuryworkshop/wisp-js/client': fileURLToPath(
+          new URL('./src/executors/c/wispClientStub.ts', import.meta.url)
+        ),
       },
     },
     worker: {

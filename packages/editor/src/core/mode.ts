@@ -175,26 +175,8 @@ export function capabilitiesFor(mode: EditorMode): ModeCapabilities {
 // `.tcclass` の方針 (#645)
 // ========================================
 
-/** /author で選ぶ方針のプリセット。`classroom` = 教室で実施、`take-home` = 持ち帰り。 */
-export type ClassPolicyPreset = 'classroom' | 'take-home';
-
-/** 能力のうち方針が決める 3 つを取り出す。 */
-function classPolicyOf(caps: ModeCapabilities): ClassPolicy {
-  return {
-    screenshots: caps.screenshots,
-    fullscreenTracking: caps.fullscreenTracking,
-    preExportBestEffort: caps.preExportBestEffort,
-  };
-}
-
-/**
- * プリセットの方針 (#645)。値は入口の能力から取る: 「教室で実施」= `/class`、「持ち帰り」= `/assignment`。
- * 入口の能力を変えるとプリセット (= /author が書く値) も一緒に変わる。
- */
-export const CLASS_POLICY_PRESETS: Readonly<Record<ClassPolicyPreset, Readonly<ClassPolicy>>> = {
-  classroom: classPolicyOf(CLASS),
-  'take-home': classPolicyOf(ASSIGNMENT),
-};
+// 方針のプリセット (`CLASS_POLICY_PRESETS` / `ClassPolicyPreset`) は shared が持つ。/author が配布物に書く値で、
+// 入口の能力 (`/class`・`/assignment`) と一致することは `__tests__/mode.classPolicy.test.ts` が見張る。
 
 /** 方針を持つ `.tcclass` を読み込むモードか (平文の問題を読み込む授業/課題だけ。試験・練習は方針を見ない)。 */
 export function acceptsClassPolicy(mode: EditorMode): boolean {

@@ -8,7 +8,11 @@
  */
 
 import type { ParsedError } from '@typedcode/code-runtime/executor-types';
-import { resolveMarkerRange, type LineBoundedModel, type MarkerRange } from '@typedcode/code-runtime/error-marker-range';
+import {
+  resolveMarkerRange,
+  type LineBoundedModel,
+  type MarkerRange,
+} from '@typedcode/code-runtime/error-marker-range';
 
 /** `setModelMarkers` の owner。全言語の実行の診断で共通 */
 export const EXECUTION_MARKER_OWNER = 'c-compiler';

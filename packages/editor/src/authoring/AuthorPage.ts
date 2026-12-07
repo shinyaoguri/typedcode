@@ -30,11 +30,10 @@
  */
 
 import * as monaco from 'monaco-editor';
-import { escapeHtml } from '@typedcode/shared';
+import { escapeHtml, type ClassPolicyPreset } from '@typedcode/shared';
 import { t, getI18n } from '../i18n/index.js';
 import { formatProctorTokenForDisplay, generateProctorToken, type CreatedExamPackage } from './examPackageAuthoring.js';
 import { generateAuthorityKey } from './authorityKey.js';
-import type { ClassPolicyPreset } from '../core/mode.js';
 import { createDistribution, type ExamSecrets } from './distribution.js';
 import { buildProctorMemo } from './proctorMemo.js';
 import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace } from './workspace/authorWorkspace.js';

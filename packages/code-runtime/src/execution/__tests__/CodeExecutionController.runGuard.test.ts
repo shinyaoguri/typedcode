@@ -13,7 +13,6 @@ import type { CodeExecutionEventData } from '@typedcode/shared';
 import type { ExecutionCallbacks, ExecutionResult } from '../../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../../terminal/CTerminal.js';
 
-
 interface PendingRun {
   callbacks: ExecutionCallbacks;
   resolve: (r: ExecutionResult) => void;

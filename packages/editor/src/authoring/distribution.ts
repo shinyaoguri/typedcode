@@ -8,8 +8,7 @@
  *   (「教室で実施」/「持ち帰り」) を `CLASS_POLICY_PRESETS` の値で書く。選んでいなければ書き出さない (黙って既定を当てない)
  */
 
-import type { ExamBundleProblem } from '@typedcode/shared';
-import { CLASS_POLICY_PRESETS, type ClassPolicyPreset } from '../core/mode.js';
+import { CLASS_POLICY_PRESETS, type ClassPolicyPreset, type ExamBundleProblem } from '@typedcode/shared';
 import { buildClassPackage } from './classPackageAuthoring.js';
 import { type CreatedExamPackage, createExamBundlePackage, importAuthoritySigner } from './examPackageAuthoring.js';
 import type { ExamDefinition } from './workspace/definitions.js';

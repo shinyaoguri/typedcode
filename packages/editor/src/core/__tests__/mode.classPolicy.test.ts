@@ -1,18 +1,19 @@
-import type { ClassPolicy } from '@typedcode/shared';
+import { CLASS_POLICY_PRESETS, type ClassPolicy } from '@typedcode/shared';
 import { describe, expect, it } from 'vitest';
-import { ALL_EDITOR_MODES, CLASS_POLICY_PRESETS, acceptsClassPolicy, capabilitiesWithPolicy } from '../mode.js';
+import { ALL_EDITOR_MODES, MODE_CAPABILITIES, acceptsClassPolicy, capabilitiesWithPolicy } from '../mode.js';
 import { MODE_CAPABILITIES_FIXTURE } from './fixtures/modeCapabilities.js';
 
 // #645: .tcclass の方針 (policy) と入口 (/class /assignment) の能力の関係。
-// 期待値は着手時点の能力の写し (fixtures/modeCapabilities.ts) から取る。
+// プリセットの値は shared が持つ (値を直接書いてある) ので、editor の能力マトリクスと一致し続けることをここで見張る。
+// 一致の期待値は現在の能力 (`MODE_CAPABILITIES`)。それ以外のテストは着手時点の能力の写し (fixtures/modeCapabilities.ts) から取る。
 describe('class policy presets', () => {
   it('makes the classroom preset carry the /class entry values', () => {
-    const { screenshots, fullscreenTracking, preExportBestEffort } = MODE_CAPABILITIES_FIXTURE.class;
+    const { screenshots, fullscreenTracking, preExportBestEffort } = MODE_CAPABILITIES.class;
     expect(CLASS_POLICY_PRESETS.classroom).toEqual({ screenshots, fullscreenTracking, preExportBestEffort });
   });
 
   it('makes the take-home preset carry the /assignment entry values', () => {
-    const { screenshots, fullscreenTracking, preExportBestEffort } = MODE_CAPABILITIES_FIXTURE.assignment;
+    const { screenshots, fullscreenTracking, preExportBestEffort } = MODE_CAPABILITIES.assignment;
     expect(CLASS_POLICY_PRESETS['take-home']).toEqual({ screenshots, fullscreenTracking, preExportBestEffort });
   });
 });

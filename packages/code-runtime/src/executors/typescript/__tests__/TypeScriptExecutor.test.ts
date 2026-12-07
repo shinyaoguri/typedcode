@@ -17,7 +17,6 @@ import type { MonacoTranspileResult } from '../monacoTranspile.js';
 import type { SandboxResult, SandboxRunner } from '../../sandbox/SandboxRunner.js';
 import type { CTerminal } from '../../../terminal/CTerminal.js';
 
-
 interface Deferred<T> {
   promise: Promise<T>;
   resolve: (value: T) => void;

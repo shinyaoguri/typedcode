@@ -5,9 +5,9 @@
  */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { decodeExamPlaintext, decryptExamPackage, parseClassPackage } from '@typedcode/shared';
+import { decodeExamPlaintext, decryptExamPackage, parseClassPackage, type ClassPolicyPreset } from '@typedcode/shared';
 import { MODE_CAPABILITIES_FIXTURE } from '../../core/__tests__/fixtures/modeCapabilities.js';
-import { capabilitiesWithPolicy, type ClassPolicyPreset } from '../../core/mode.js';
+import { capabilitiesWithPolicy } from '../../core/mode.js';
 import { createDistribution, type ExamSecrets } from '../distribution.js';
 import { AuthorWorkspace } from '../workspace/authorWorkspace.js';
 import { applyExamFormOp } from '../workspace/examForm.js';

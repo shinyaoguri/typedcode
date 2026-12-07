@@ -107,6 +107,7 @@ export type {
   ClassPackageSchema,
   ClassPackage,
   ClassPolicy,
+  ClassPolicyPreset,
 } from './exam.js';
 
 // テンプレート関連
