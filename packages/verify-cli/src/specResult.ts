@@ -287,17 +287,6 @@ export function projectSpecResult(input: ProjectInput): SpecProjection {
   const checks = spec.checks;
   const eventCount = events.length;
 
-  // 問題束縛を除く検査に `fail` が無いこと (legacy の `integrityValid` は問題束縛を含まない)
-  const integrityValid =
-    supported &&
-    (Object.keys(checks) as Array<keyof typeof checks>).every(
-      (name) => name === 'problemBinding' || checks[name].status !== 'fail'
-    );
-  const bindingFailed = checks.problemBinding.status === 'fail';
-  const policy = projectPolicy(spec);
-  const policyClean = spec.acceptance.violations.length === 0;
-  const valid = integrityValid && !bindingFailed && policyClean;
-
   const metadataValid =
     supported &&
     passed(checks.structure) &&
@@ -311,6 +300,19 @@ export function projectSpecResult(input: ProjectInput): SpecProjection {
     passed(checks.finalHash) &&
     passed(checks.content) &&
     passedOrNotApplicable(checks.checkpoints);
+
+  // 問題束縛を除く検査に `fail` が無く、かつ構造・メタデータ・root・チェーンが `pass` であること
+  // (legacy の `integrityValid` は問題束縛を含まない)。`not-checked` のまま返った検査を成功に数えない
+  const integrityValid =
+    metadataValid &&
+    chainValid &&
+    (Object.keys(checks) as Array<keyof typeof checks>).every(
+      (name) => name === 'problemBinding' || checks[name].status !== 'fail'
+    );
+  const bindingFailed = checks.problemBinding.status === 'fail';
+  const policy = projectPolicy(spec);
+  const policyClean = spec.acceptance.violations.length === 0;
+  const valid = integrityValid && !bindingFailed && policyClean;
 
   const sessionFailure = checks.sessionAnchor.status === 'fail' ? checks.sessionAnchor.code : undefined;
   const rootAnchorFailure: RootAnchorFailure | undefined =
