@@ -17,7 +17,6 @@ import type { MonacoTranspileResult } from '../monacoTranspile.js';
 import type { SandboxResult, SandboxRunner } from '../../sandbox/SandboxRunner.js';
 import type { CTerminal } from '../../../terminal/CTerminal.js';
 
-vi.mock('../../../i18n/index.js', () => ({ t: (key: string) => key }));
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -99,7 +98,7 @@ function fakeTerminal() {
 }
 
 function setupController() {
-  const controller = new CodeExecutionController();
+  const controller = new CodeExecutionController({ translate: (key) => `notifications.${key}` });
   const { terminal, state } = fakeTerminal();
   const results: CodeExecutionEventData[] = [];
   controller.setTerminal(terminal);

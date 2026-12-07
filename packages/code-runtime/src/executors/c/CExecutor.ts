@@ -21,7 +21,7 @@ import {
   type WritableBytes,
 } from '@wasmer/sdk';
 
-import { CLANG_ASSETS_ORIGIN } from '../../config/deliveryHeaders.js';
+import { CLANG_ASSETS_ORIGIN } from '../../origins.js';
 import { BaseExecutor } from '../base/BaseExecutor.js';
 import { WasmerSdkCorruptedError } from './errors.js';
 import { parseClangErrors, STDOUT_SUPPORT_BASENAME } from './clangDiagnostics.js';

@@ -3,7 +3,7 @@
  * 各言語の実行環境の初期化状態、説明文、インジケーター更新を管理
  */
 
-import { getLazyCExecutor } from '../executors/c/LazyClangExecutor.js';
+import { getLazyCExecutor } from '@typedcode/code-runtime/c/lazy';
 import { SUPPORTED_LANGUAGES, type LanguageId } from '../config/SupportedLanguages.js';
 import { t } from '../i18n/index.js';
 

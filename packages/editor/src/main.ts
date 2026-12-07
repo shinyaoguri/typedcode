@@ -60,7 +60,7 @@ import {
 } from './services/SingleInstanceGuard.js';
 import { enterInstanceConflictReadOnly, startInstanceConflictMonitor } from './services/InstanceConflictMonitor.js';
 import { showInstanceConflictOverlay } from './ui/dialogs/InstanceConflictDialogs.js';
-import { CTerminal } from './terminal/CTerminal.js';
+import { CTerminal } from '@typedcode/code-runtime/terminal';
 import '@xterm/xterm/css/xterm.css';
 
 // モジュールのインポート
@@ -79,7 +79,7 @@ import { EditorController } from './editor/EditorController.js';
 import { SettingsDropdown } from './ui/components/SettingsDropdown.js';
 import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
-import { CodeExecutionController } from './execution/CodeExecutionController.js';
+import { CodeExecutionController } from '@typedcode/code-runtime/execution';
 import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
 import { ProofExporter } from './export/ProofExporter.js';
@@ -266,7 +266,7 @@ const ctx: AppContext = {
 
   // Terminal & Execution
   terminal: null,
-  codeExecution: new CodeExecutionController(),
+  codeExecution: new CodeExecutionController({ translate: (key, params) => t(`notifications.${key}`, params) }),
   runtime: new RuntimeManager(),
 
   // Recording

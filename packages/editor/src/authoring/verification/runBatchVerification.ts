@@ -8,7 +8,7 @@
  * ケースの型は教材フォルダの読み込み (`authoring/workspace/`) とは独立に、ここで要る分だけ持つ。
  */
 
-import type { NonInteractiveRunner } from '../../executors/nonInteractive/runNonInteractive.js';
+import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import { DEFAULT_OUTPUT_MATCH_MODE, type OutputMatchMode, outputsMatch } from './compareOutput.js';
 
 /** 検証する解答例 1 つ */

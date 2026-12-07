@@ -1,11 +1,13 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
-import wasm from 'vite-plugin-wasm';
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { verifyRedirectLocation } from '../../scripts/verify-redirect.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 import { CROSS_ORIGIN_ISOLATION_HEADERS, deliveryHeaders, renderHeadersFile } from './src/config/deliveryHeaders.js';
+// 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
+// パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
+import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
 
 // ビルド情報を取得。版はビルドに渡したタグ名 (TYPEDCODE_VERSION) から決め、リポジトリのファイルからは読まない。
 // 渡されなければ dev+<コミット>、形に合わない値ならビルドを止める (#842 / ADR-0055)
@@ -27,6 +29,7 @@ function getBuildInfo() {
 }
 
 const buildInfo = getBuildInfo();
+const codeRuntime = codeRuntimeViteConfig();
 
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、
 // その場合は既定 (5173/5174) にフォールバックする。verifyPort は /verify のリダイレクト先
@@ -45,44 +48,6 @@ if (workersPort) {
   if (!current || /^https?:\/\/(localhost|127\.0\.0\.1):\d+\/?$/.test(current)) {
     process.env.VITE_API_URL = `http://localhost:${workersPort}`;
   }
-}
-
-// @wasmer/sdk (0.19 以降) は worker と、worker が動的 import する SDK 本体 (wasm-bindgen の glue) を
-// `new URL('./browser-worker.js', import.meta.url)` / `new URL('../pkg/wasmer_sdk_js.js', import.meta.url)`
-// で自分で解決する。本番ビルドの Vite はこれを「中身を触らない静的アセット」としてコピーするので、
-// そのファイルが持つ相対 import (`./node-compat.js` や `./snippets/.../inline0.js`) が dist に
-// 存在せず、worker の起動で 404 になる。ビルド時だけこの 2 か所を、依存をバンドルしたチャンクの
-// URL に置き換える (#364):
-// - worker は `?worker&url` (自己完結した worker チャンク。export は要らない)
-// - SDK 本体は worker が `default` と `ThreadPoolWorker` を import して使うので、export を残す
-//   必要がある。`?worker&url` は export を落とすため、`preserveSignature` 付きのチャンクとして
-//   emit して `import.meta.ROLLUP_FILE_URL_*` で参照する
-// dev サーバは node_modules をそのまま配信して相対 import が解決するので触らない。
-const WASMER_SDK_WORKER_EXPR = 'new URL("./browser-worker.js", import.meta.url)';
-const WASMER_SDK_GLUE_EXPR = 'new URL("../pkg/wasmer_sdk_js.js", import.meta.url)';
-
-function wasmerSdkBundledWorkers(): Plugin {
-  return {
-    name: 'wasmer-sdk-bundled-workers',
-    apply: 'build',
-    enforce: 'pre',
-    async transform(code, id) {
-      if (!/[\\/]@wasmer[\\/]sdk[\\/]dist[\\/]index\.js$/.test(id)) return null;
-      for (const expr of [WASMER_SDK_WORKER_EXPR, WASMER_SDK_GLUE_EXPR]) {
-        if (!code.includes(expr)) {
-          // SDK の更新で書き方が変わったら、壊れた worker を黙って出さずにビルドを止める
-          throw new Error(`[wasmer-sdk-bundled-workers] pattern not found in @wasmer/sdk: ${expr}`);
-        }
-      }
-      const glue = await this.resolve('../pkg/wasmer_sdk_js.js', id);
-      if (!glue) throw new Error('[wasmer-sdk-bundled-workers] cannot resolve @wasmer/sdk glue module');
-      const ref = this.emitFile({ type: 'chunk', id: glue.id, preserveSignature: 'strict' });
-      const out = code
-        .replace(WASMER_SDK_WORKER_EXPR, 'new URL(__wasmerSdkWorkerUrl, import.meta.url)')
-        .replace(WASMER_SDK_GLUE_EXPR, `new URL(import.meta.ROLLUP_FILE_URL_${ref}, import.meta.url)`);
-      return { code: `import __wasmerSdkWorkerUrl from "./browser-worker.js?worker&url";\n${out}`, map: null };
-    },
-  };
 }
 
 // 本番 (Cloudflare Pages) の `_headers` と `vite preview` のヘッダ (COOP / COEP / CSP) を、同じ値から作る (#411)。
@@ -107,7 +72,7 @@ function deliveryHeadersFile(): Plugin {
 
 export default defineConfig({
   plugins: [
-    wasm(),
+    ...codeRuntime.plugins,
     deliveryHeadersFile(),
     // vite-plugin-top-level-await は使わない (#255)。このプラグインは
     // チャンクの全エクスポートを先頭の let へ巻き上げて本体を async IIFE で包むため、
@@ -145,21 +110,8 @@ export default defineConfig({
     },
   ],
   base: '/',
-  resolve: {
-    alias: {
-      // @wasmer/sdk の WISP ネットワーク (network mode "wisp" 専用) が読む AGPL-3.0 の
-      // wisp-js を、配信物に入れないためローカルの空実装に差し替える。sandbox の
-      // ネットワークは使わない (#364)
-      '@mercuryworkshop/wisp-js/client': resolve(__dirname, 'src/executors/c/wispClientStub.ts'),
-    },
-  },
-  worker: {
-    format: 'es',
-    // @wasmer/sdk を import するのは C / C++ の実行系の専用 Worker (`executors/c/clangWorker.ts`) だけ (#711)。
-    // 本番ビルドの Worker のバンドルには上の `plugins` が掛からない (dev だけ掛かる) ので、SDK の worker と glue の
-    // 差し替え (#364) はここで Worker のバンドルに掛ける。SDK の worker pool は Worker の中から起こす nested worker になる
-    plugins: () => [wasmerSdkBundledWorkers()],
-  },
+  resolve: codeRuntime.resolve,
+  worker: codeRuntime.worker,
   server: {
     port: editorPort,
     // ランチャー割当時 (EDITOR_PORT あり) は strictPort で「ずれたら失敗」にする。
@@ -194,17 +146,8 @@ export default defineConfig({
       },
       output: {
         codeSplitting: {
-          groups: [
-            // `wasmerSdkBundledWorkers` が emit する Wasmer の glue (と、その import 先の pkg/snippets) だけで
-            // 1 チャンクにする。自動の分割に任せると、rolldown のランタイムヘルパ (`\0rolldown/runtime.js`) が
-            // 依存グラフ次第で glue のチャンクに同居し (#727)、ヘルパを import するエントリ側から glue が
-            // static に届いて index.html に modulepreload が載り、not-found を含む全ページが約 190KB の glue を
-            // 読む (`production-build.spec.ts` の not-found が見張る)。ランタイムは groups の test に渡って
-            // こないので直接は固定できないが、glue をグループに取ると同居先から外れ、独立した
-            // `rolldown-runtime` チャンクに戻る。#711 からは SDK を import するのは C / C++ の実行系の Worker のバンドル
-            // (上の `worker.plugins`) だけで、メインのグラフには glue が無いが、SDK がメイン側に戻ったときの備えに残す
-            { name: 'wasmer_sdk_js', test: /[\\/]@wasmer[\\/]sdk[\\/]pkg[\\/]wasmer_sdk_js\.js$/ },
-          ],
+          // Wasmer の glue を独立のチャンクにする理由は code-runtime/vite.ts
+          groups: codeRuntime.codeSplittingGroups,
         },
       },
     },
@@ -219,7 +162,5 @@ export default defineConfig({
     // 本番ビルド時のみconsole.logを削除
     drop: process.env.NODE_ENV === 'production' ? ['console', 'debugger'] : [],
   },
-  optimizeDeps: {
-    exclude: ['@wasmer/sdk'],
-  },
+  optimizeDeps: codeRuntime.optimizeDeps,
 });

@@ -22,7 +22,7 @@
 import { openMaterialFolderHandle, resumeMaterialFolder } from './folderAccess.js';
 import { FolderHandleStore } from './folderHandleStore.js';
 import type { MaterialFolder } from './materialFolder.js';
-import type { NonInteractiveRunner } from '../../executors/nonInteractive/runNonInteractive.js';
+import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import {
   createFakeVerificationRunner,
   type FakeVerificationEntry,

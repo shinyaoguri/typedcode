@@ -73,10 +73,10 @@ import { VerificationPanel } from './ui/VerificationPanel.js';
 import { WelcomeView } from './ui/WelcomeView.js';
 import { collectVerificationTargets } from './verification/collectTargets.js';
 import { createVerificationTable, ExecutionLock, runVerificationTable } from './verification/verificationTable.js';
-import type { NonInteractiveRunner } from '../executors/nonInteractive/runNonInteractive.js';
+import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 // 実行系は重い (Wasmer/xterm) ので**初回実行時に動的 import** する (型のみ静的)。
-import type { CodeExecutionController } from '../execution/CodeExecutionController.js';
-import type { CTerminal } from '../terminal/CTerminal.js';
+import type { CodeExecutionController } from '@typedcode/code-runtime/execution';
+import type { CTerminal } from '@typedcode/code-runtime/terminal';
 
 export type WorkspaceState = 'welcome' | 'opening' | 'open';
 
@@ -701,7 +701,7 @@ export class AuthorPage {
 
   /** 実物の入口 (実行系は重いので初回の検証で dynamic import する) */
   private async realVerificationRunner(): Promise<NonInteractiveRunner> {
-    const { runNonInteractive } = await import('../executors/nonInteractive/runNonInteractive.js');
+    const { runNonInteractive } = await import('@typedcode/code-runtime/non-interactive');
     return (request, options) => runNonInteractive(request, options);
   }
 
@@ -886,11 +886,11 @@ export class AuthorPage {
   private async ensureRuntime(): Promise<{ exec: CodeExecutionController; terminal: CTerminal }> {
     if (this.exec && this.terminal) return { exec: this.exec, terminal: this.terminal };
     const [{ CodeExecutionController }, { CTerminal }] = await Promise.all([
-      import('../execution/CodeExecutionController.js'),
-      import('../terminal/CTerminal.js'),
+      import('@typedcode/code-runtime/execution'),
+      import('@typedcode/code-runtime/terminal'),
     ]);
     const terminal = new CTerminal(this.el('author-terminal'));
-    const exec = new CodeExecutionController();
+    const exec = new CodeExecutionController({ translate: (key, params) => t(`notifications.${key}`, params) });
     exec.setTerminal(terminal);
     const runBtn = this.el('author-run-btn') as HTMLButtonElement;
     const stopBtn = this.el('author-stop-btn') as HTMLButtonElement;

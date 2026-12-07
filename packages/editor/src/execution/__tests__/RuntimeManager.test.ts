@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
 
 const { RuntimeManager } = await import('../RuntimeManager.js');
-const { getLazyCExecutor } = await import('../../executors/c/LazyClangExecutor.js');
+const { getLazyCExecutor } = await import('@typedcode/code-runtime/c/lazy');
 
 const indicator = (): HTMLElement => document.getElementById('runtime-state-indicator')!;
 
