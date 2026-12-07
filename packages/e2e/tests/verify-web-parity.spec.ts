@@ -181,7 +181,7 @@ test('typing-proof@1 の凍結 proof を verify Web が verify-cli と同じ判�
   }
 });
 
-test('typing-proof@1 の時刻アンカー層は post-hoc を照合できないので anchored に上げず、verify Web も verify-cli も partial で止める (#939)', async ({
+test('typing-proof@1 の時刻アンカー層は post-hoc の照合を通れば、verify Web も verify-cli も legacy と同じく anchored にする (#939)', async ({
   page,
 }) => {
   const session = writeFrozenProof('session', test.info().outputPath('frozen-v1'), 'session_proof.json');
@@ -193,8 +193,8 @@ test('typing-proof@1 の時刻アンカー層は post-hoc を照合できない�
   const [verdict] = await web.readVerdicts(['session_proof.json']);
 
   expectWebCliParity([verdict!], cli);
-  expect(verdict!.temporal, '署名 cp はあるが post-hoc を照合していない').toBe('partial');
-  expect(cli.verdicts[0]!.assurance.temporal).toBe('partial');
+  expect(verdict!.temporal, '署名 cp が最終イベントまで届き、post-hoc の疑いも無い').toBe('anchored');
+  expect(cli.verdicts[0]!.assurance.temporal).toBe('anchored');
 });
 
 test('改ざんした typing-proof@1 の proof を verify Web が error として出し、verify-cli と同じく拒否する (#934)', async ({
