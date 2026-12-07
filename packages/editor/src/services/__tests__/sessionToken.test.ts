@@ -10,7 +10,10 @@ const legacyToken = {
 
 describe('tokenProofSpec', () => {
   it('tells a legacy token from a session-token@1 envelope', () => {
-    const v1Token = { ...legacyToken, payload: { ...legacyToken.payload, spec: 'typing-proof@1', kind: 'session-token' } };
+    const v1Token = {
+      ...legacyToken,
+      payload: { ...legacyToken.payload, spec: 'typing-proof@1', kind: 'session-token' },
+    };
     expect(tokenProofSpec(legacyToken)).toBe('legacy');
     expect(tokenProofSpec(v1Token)).toBe('typing-proof@1');
     expect(isSessionTokenV1(v1Token as never)).toBe(true);

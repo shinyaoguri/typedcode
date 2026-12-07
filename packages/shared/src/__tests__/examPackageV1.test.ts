@@ -169,7 +169,10 @@ describe('exam-package@1 file: verification by the author key registry (#935)', 
   });
 
   it('rejects a file released before the key became valid', async () => {
-    const result = await verifyExamPackageFileV1WithRegistry(file, await registryWith({ validFrom: '2027-01-01T00:00:00.000Z' }));
+    const result = await verifyExamPackageFileV1WithRegistry(
+      file,
+      await registryWith({ validFrom: '2027-01-01T00:00:00.000Z' })
+    );
 
     expect(result.valid).toBe(false);
   });

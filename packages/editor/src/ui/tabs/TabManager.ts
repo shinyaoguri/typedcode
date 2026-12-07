@@ -965,10 +965,7 @@ export class TabManager {
   }
 
   /** typing-proof@1 の root の anchor の元。試験の束縛 > session-token@1 > なし */
-  private anchorSourceV1(
-    examV1: ExamBindingV1 | undefined,
-    token: AnySessionToken | null
-  ): TypingProofV1AnchorSource {
+  private anchorSourceV1(examV1: ExamBindingV1 | undefined, token: AnySessionToken | null): TypingProofV1AnchorSource {
     if (examV1) return { type: 'exam', ...examV1 };
     if (token && isSessionTokenV1(token)) {
       return { type: 'session', serverNonce: token.payload.serverNonce, sessionStartToken: token };

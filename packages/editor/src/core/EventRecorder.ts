@@ -159,7 +159,7 @@ export class EventRecorder {
    */
   recordLanguageSet(tabId: string, language: string): void {
     const tab = this.tabManager.getTab(tabId);
-    if (!tab || tab.typingProof.spec !== 'typing-proof@1') return;
+    if (tab?.typingProof.spec !== 'typing-proof@1') return;
     this.recordToTabId(tabId, { type: 'languageSet', data: { language } });
   }
 

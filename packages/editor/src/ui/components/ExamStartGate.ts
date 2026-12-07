@@ -291,7 +291,13 @@ export class ExamStartGate {
           return;
         }
         const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(file));
-        onSuccess({ format: 'exam-package@1', manifest: file, plaintext: dec.plaintext, packageHash, startToken: token });
+        onSuccess({
+          format: 'exam-package@1',
+          manifest: file,
+          plaintext: dec.plaintext,
+          packageHash,
+          startToken: token,
+        });
         return;
       }
       const manifest = loaded.manifest;

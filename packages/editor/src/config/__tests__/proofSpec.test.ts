@@ -12,7 +12,9 @@ describe('decideNewTabProofSpec', () => {
   });
 
   it('lets an exam-package@1 package force typing-proof@1 even when the dev override says legacy', () => {
-    expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@1', devOverride: 'legacy' })).toBe('typing-proof@1');
+    expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@1', devOverride: 'legacy' })).toBe(
+      'typing-proof@1'
+    );
   });
 
   it('lets a legacy package force legacy even when the dev override says typing-proof@1', () => {

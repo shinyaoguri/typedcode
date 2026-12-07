@@ -10,11 +10,7 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  buildExamPackageV1,
-  EXAM_BUNDLE_SCHEMA,
-  type ExamPackageFileV1,
-} from '@typedcode/shared';
+import { buildExamPackageV1, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV1 } from '@typedcode/shared';
 
 const registry = vi.hoisted(() => ({ valid: true }));
 vi.mock('@typedcode/shared', async (importOriginal) => {

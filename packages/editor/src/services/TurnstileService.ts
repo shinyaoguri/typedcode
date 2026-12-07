@@ -644,10 +644,7 @@ export interface SessionStartRequest {
  * Turnstile トークンを `/api/session/start` に送り、ECDSA 署名トークンを取得する (ADR-0017)。
  * single attempt: 失敗時は呼び出し側が degraded fallback (root 未アンカー) する (ADR-0017 (b))。
  */
-async function requestSessionStart(
-  turnstileToken: string,
-  input: SessionStartRequest
-): Promise<VerificationResult> {
+async function requestSessionStart(turnstileToken: string, input: SessionStartRequest): Promise<VerificationResult> {
   if (!API_URL) {
     return { success: false, error: 'API not configured', failureReason: 'network_error' };
   }

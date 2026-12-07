@@ -68,7 +68,9 @@ async function setup(spec: 'legacy' | 'typing-proof@1') {
 }
 
 const languagesOf = (typingProof: TypingProof): unknown[] =>
-  typingProof.events.filter((event) => event.type === 'languageSet').map((event) => (event.data as { language: string }).language);
+  typingProof.events
+    .filter((event) => event.type === 'languageSet')
+    .map((event) => (event.data as { language: string }).language);
 
 describe('EventRecorder.recordLanguageSet (#935)', () => {
   beforeEach(() => {

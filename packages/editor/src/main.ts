@@ -1064,7 +1064,14 @@ async function runExamUnlock(appCtx: AppContext): Promise<void> {
   if (unlockedPackage.format === 'exam-package@1') {
     // exam-package@1 の平文はバンドルだけ (ゲートの復号が保証する)。開いたタブは typing-proof@1 で記録する (#935)
     if (decoded.kind !== 'bundle') throw new Error('exam-package@1 plaintext is not a bundle');
-    await openBundleTabsV1(appCtx, unlockedPackage.manifest, packageHash, startToken, decoded.bundle.problems, examVerification);
+    await openBundleTabsV1(
+      appCtx,
+      unlockedPackage.manifest,
+      packageHash,
+      startToken,
+      decoded.bundle.problems,
+      examVerification
+    );
     return;
   }
   const manifest = unlockedPackage.manifest;

@@ -2,11 +2,7 @@
  * TabVerificationUI - Turnstile認証のUI制御
  */
 
-import type {
-  HumanAttestationEventData,
-  VerificationState,
-  VerificationDetails,
-} from '@typedcode/shared';
+import type { HumanAttestationEventData, VerificationState, VerificationDetails } from '@typedcode/shared';
 import type { AnySessionToken } from '../../services/sessionToken.js';
 import {
   performTurnstileVerification,

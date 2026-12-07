@@ -16,7 +16,9 @@ describe('LogViewer languageSet description (#935)', () => {
     const viewer = new LogViewer({} as HTMLElement, {} as TypingProof);
     const event = { type: 'languageSet', data: { language: 'python' } } as unknown as StoredEvent;
 
-    const description = (viewer as unknown as { getEventDescription: (e: StoredEvent) => string }).getEventDescription(event);
+    const description = (viewer as unknown as { getEventDescription: (e: StoredEvent) => string }).getEventDescription(
+      event
+    );
 
     expect(description).toBe('logViewer.languageSet:{"language":"python"}');
   });

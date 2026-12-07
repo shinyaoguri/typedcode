@@ -69,7 +69,9 @@ function v1Tab(token: Token): unknown {
 
 function setup(): TabManagerInternals {
   const editor = { setModel: vi.fn() };
-  return new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]) as unknown as TabManagerInternals;
+  return new TabManager(
+    editor as unknown as ConstructorParameters<typeof TabManager>[0]
+  ) as unknown as TabManagerInternals;
 }
 
 describe('TabManager.findSigningToken per proof spec (#935)', () => {

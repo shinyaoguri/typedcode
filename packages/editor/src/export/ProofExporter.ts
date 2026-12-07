@@ -20,12 +20,7 @@ import { PRE_EXPORT_VERIFICATION_BUDGET_MS } from '../config/timeouts.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
-import {
-  createExportNamer,
-  proofBaseName,
-  summarizeProcess,
-  type HumanAttestationEventData,
-} from '@typedcode/shared';
+import { createExportNamer, proofBaseName, summarizeProcess, type HumanAttestationEventData } from '@typedcode/shared';
 import { verifyExportedProof } from './selfVerify.js';
 import { SelfReviewDialog } from '../ui/components/SelfReviewDialog.js';
 
