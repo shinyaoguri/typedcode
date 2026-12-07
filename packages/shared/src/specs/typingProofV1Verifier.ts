@@ -3,14 +3,15 @@
  *
  * 式は段階 A の純関数 (`specs/typingProofV1/`) を使い、ここでは再実装しない。順序は
  * 構造 (識別で済み) → root → chain → PoSW (full のみ) → 最終 hash → metadata の再カウント → content →
- * 未署名 cp → 署名 cp → session token → 申告 (mode・言語) → 問題束縛 (exam のとき)。
+ * 未署名 cp → 署名 cp → session token → post-hoc の照合 (署名 cp の時刻) → 申告 (mode・言語) → 問題束縛 (exam のとき)。
  *
  * 結果は legacy 1.2.0 と同じ共通の軸 (`types.ts`) に載せ、整合性は `deriveIntegrity` (checks だけ) で導く。
  * legacy より甘くしない: legacy の `verifyProofFile` が見る検査 (sequence・時刻・previousHash・反復数・hash・
  * 最終 hash・メタデータの再カウント・内容の再生・cp の照合値・署名 cp の連鎖と鍵の有効期間・token の鍵と
  * fingerprint・sessionId の突合・問題束縛と starter) は、ここでもすべて fail-closed で見る。
  * 違うのは、反復数が仕様の定数 1,000 であること、root・最終 hash に mode と anchor が束縛されること、
- * 言語の履歴を申告と許可言語の両方に照合すること。
+ * 言語の履歴を申告と許可言語の両方に照合すること。post-hoc (事後の一括署名。#320) の照合は legacy と同じ
+ * `computeTemporal` で計量し、`detail.signedCheckpoints.temporal` に返す (結論は三層保証の時刻アンカー層が読む。#939)。
  *
  * 隠れた入力を持たない (時計・ネットワークを使わない)。鍵の有効期間は証拠側の時刻で判定する。
  */
@@ -22,7 +23,14 @@ import {
 } from '../acceptancePolicy.js';
 import { findCheckpointPublicKey } from '../checkpointKeys/index.js';
 import { checkRegistryKeyValidityAt, registryKeyTrustStatus } from '../checkpointKeys/keyValidity.js';
-import { computeCoverage, computeDensity } from '../signedCheckpoints.js';
+import {
+  computeCoverage,
+  computeDensity,
+  computeTemporal,
+  eventTimeMs,
+  sessionAnchorPoint,
+  type TimedAnchor,
+} from '../signedCheckpoints.js';
 import type { ExportedProofV1 } from '../types/typingProofV1.js';
 import type { CheckpointData, ProofData, StoredEvent } from '../types/proof.js';
 import type { SignedCheckpointEnvelope } from '../types/signedCheckpoint.js';
@@ -266,8 +274,13 @@ function checkpointsCheck(proof: ExportedProofV1): SpecCheck {
 interface SignedCheckpointsOutcome {
   check: SpecCheck;
   keys: SpecTrustedKey[];
-  /** 検査をすべて通ったときだけ (受理方針の材料) */
-  evidence: SignedCheckpointsEvidence | null;
+  /**
+   * 検査をすべて通ったときだけ (受理方針の材料)。`temporal` は token の検証の後で `withTemporal` が足す
+   * (基点に検証済み token の issuedAt を使うため)
+   */
+  evidence: Omit<SignedCheckpointsEvidence, 'temporal'> | null;
+  /** 検査を通った署名 cp の時刻 (post-hoc の照合の点。#939)。検査が途中で落ちたら空 */
+  anchors: TimedAnchor[];
 }
 
 /** 署名 cp の鍵の記録。同じ鍵・同じ状態は 1 件にまとめ、anchor は最後のもの (legacy と同じ) */
@@ -309,7 +322,12 @@ async function checkSignedCheckpoints(
   const events = proof.proof.events;
   const signed = (proof.checkpoints ?? []).filter((cp) => cp.signature !== undefined);
   if (signed.length === 0) {
-    return { check: NOT_APPLICABLE, keys: [], evidence: { coverage: computeCoverage(events, []), density: null } };
+    return {
+      check: NOT_APPLICABLE,
+      keys: [],
+      evidence: { coverage: computeCoverage(events, []), density: null },
+      anchors: [],
+    };
   }
 
   const keys = new KeyRecorder();
@@ -317,12 +335,15 @@ async function checkSignedCheckpoints(
     check: fail(code),
     keys: keys.list(),
     evidence: null,
+    anchors: [],
   });
 
   let first: SignedCheckpointPayloadV1 | null = null;
   let previousLink: string | null = null;
   let previousEventIndex = -1;
   let previousServerMs = -Infinity;
+  // post-hoc の照合の点 (legacy の `verifySignedCheckpoints` と同じ組み方: cp のサーバ時刻・cp が指すイベントの時刻。#939)
+  const anchors: TimedAnchor[] = [];
 
   for (const [i, checkpoint] of signed.entries()) {
     const envelope = checkpoint.signature as unknown as Record<string, unknown>;
@@ -369,6 +390,7 @@ async function checkSignedCheckpoints(
       equalsOrFalse(() => checkpointContentHashV1(event), payload.contentHash);
     if (!consistent) return stop('signed-checkpoint-invalid');
 
+    anchors.push({ eventMs: eventTimeMs(event), serverMs, clientMs: Date.parse(payload.clientTimestamp) });
     previousLink = computeCheckpointLinkHashV1(payload);
     previousEventIndex = payload.eventIndex;
     previousServerMs = serverMs;
@@ -380,7 +402,24 @@ async function checkSignedCheckpoints(
     check: PASS,
     keys: keys.list(),
     evidence: { coverage: computeCoverage(events, asLegacyShape), density: computeDensity(events, asLegacyShape) },
+    anchors,
   };
+}
+
+/**
+ * 署名 cp の証拠に post-hoc の照合 (#320) を足す (#939)。照合そのものは legacy と同じ `computeTemporal` で、点も
+ * legacy と同じく、検査を通った署名 cp と、token が検証済み (`sessionAnchor` が `pass` = root も検証済み) のときだけ
+ * その `issuedAt` を基点に置く。署名 cp が無ければ null (legacy と同じ)。
+ */
+function withTemporal(
+  proof: ExportedProofV1,
+  signedCheckpoints: SignedCheckpointsOutcome,
+  sessionAnchor: SessionAnchorOutcome
+): SignedCheckpointsEvidence | null {
+  if (signedCheckpoints.evidence === null) return null;
+  const base =
+    sessionAnchor.check.status === 'pass' ? sessionAnchorPoint(proof.proof.events, sessionAnchor.issuedAt) : null;
+  return { ...signedCheckpoints.evidence, temporal: computeTemporal(signedCheckpoints.anchors, base) };
 }
 
 // ============================================================================
@@ -390,6 +429,8 @@ async function checkSignedCheckpoints(
 interface SessionAnchorOutcome {
   check: SpecCheck;
   keys: SpecTrustedKey[];
+  /** 署名を検証できた token の `issuedAt` (post-hoc の照合の基点。`check` が `pass` のときだけ使う。#939) */
+  issuedAt?: string;
 }
 
 /**
@@ -433,7 +474,7 @@ async function checkSessionAnchor(
   if (signedSessionId !== undefined && signedSessionId !== payload.sessionId) {
     return { check: fail('token-session-mismatch'), keys };
   }
-  return { check: root.status === 'pass' ? PASS : NOT_CHECKED, keys };
+  return { check: root.status === 'pass' ? PASS : NOT_CHECKED, keys, issuedAt: payload.issuedAt };
 }
 
 // ============================================================================
@@ -478,6 +519,7 @@ export async function verifyTypingProofV1(
   const chain = checkChain(proof.proof.events, skipPosw, context.onProgress);
   const signedCheckpoints = await checkSignedCheckpoints(proof, context);
   const sessionAnchor = await checkSessionAnchor(proof, root.check, context);
+  const signedCheckpointsEvidence = withTemporal(proof, signedCheckpoints, sessionAnchor);
   const declarations = checkDeclarations(proof, root);
   const problem = await verifyProblemBindingV1(proof, declarations.history, context);
 
@@ -506,7 +548,7 @@ export async function verifyTypingProofV1(
   const applied = normalizeAcceptancePolicy(context.policy ?? {});
   // 受理ポリシーは整合性が落ちたら評価しない (ADR-0043)。exam の root アンカー免除は束縛を検証できたときだけ (#131)
   const acceptance: AcceptancePolicyResult =
-    integrity === 'failed' || signedCheckpoints.evidence === null
+    integrity === 'failed' || signedCheckpointsEvidence === null
       ? { applied, evaluated: false, violations: [] }
       : {
           applied,
@@ -516,7 +558,7 @@ export async function verifyTypingProofV1(
               rootAnchored: checks.sessionAnchor.status === 'pass',
               examExempt: checks.problemBinding.status === 'pass',
               isExam: proof.exam !== undefined,
-              signedCheckpoints: signedCheckpoints.evidence,
+              signedCheckpoints: signedCheckpointsEvidence,
             },
             applied
           ),
@@ -524,7 +566,7 @@ export async function verifyTypingProofV1(
 
   const detail: TypingProofV1Detail = {
     languageHistory: declarations.history,
-    signedCheckpoints: signedCheckpoints.evidence,
+    signedCheckpoints: signedCheckpointsEvidence,
   };
   if (problem.detail) detail.examBinding = problem.detail;
 

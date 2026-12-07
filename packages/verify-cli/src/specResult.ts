@@ -11,8 +11,10 @@
  * - **`fail` は 1 つでも落とす**。`integrityValid` は問題束縛を除く検査に `fail` が無いときだけ true (legacy の
  *   `FullVerificationResult.integrityValid` が問題束縛を含まないのと同じ)。`valid` はそれに問題束縛と受理ポリシーを足す
  * - 理由の文は固定の英文。proof 由来の値 (keyId・言語・識別子) を差し込まない
- * - shared が返さない情報は作らない (`errorAt`・署名 cp の個別の `details`・post-hoc の `temporal` は無い)。post-hoc の
- *   照合が無いので、`verify.ts` が時刻アンカー層を `anchored` に上げない (`temporalCapped`)
+ * - shared が返さない情報は作らない (`errorAt`・署名 cp の個別の `details` は無い)。post-hoc (#320) の照合 `temporal` は
+ *   shared が `detail.signedCheckpoints.temporal` に返す (#939) のでそのまま写し、時刻アンカー層は legacy と同じく
+ *   `postHocSuspected` で決まる。署名 cp が検査を通ったのに `temporal` が無い結果だけは、照合していないものを
+ *   「事後の一括署名ではない」と読ませないよう、`verify.ts` が時刻アンカー層を `anchored` に上げない (`temporalCapped`。安全網)
  */
 
 import {
@@ -47,8 +49,8 @@ export interface SpecProjection {
   languageHistory: LanguageHistoryEntry[] | null;
   exam: CLIExamResult | undefined;
   /**
-   * 署名 cp があり時刻アンカー層が `anchored` になりうるが、post-hoc (#320) の照合が無いので `anchored` を名乗らせない。
-   * `verify.ts` が三層保証の temporal を `partial` に抑える。
+   * 署名 cp が検査を通り時刻アンカー層が `anchored` になりうるのに、shared の結果に post-hoc (#320) の照合 (`temporal`) が
+   * 無い。`verify.ts` が三層保証の temporal を `partial` に抑える (安全網。shared は #939 から照合を返すので、通常は false)。
    */
   postHocUnchecked: boolean;
 }
@@ -155,11 +157,13 @@ function projectSignedCheckpoints(
 ): SignedCheckpointsVerificationResult {
   const check = spec.checks.signedCheckpoints;
   const evidence = spec.detail && 'languageHistory' in spec.detail ? spec.detail.signedCheckpoints : null;
-  // 個別の cp の結果 (`details`) と post-hoc の `temporal` は shared が返さない。作らない
+  // 個別の cp の結果 (`details`) は shared が返さない。作らない
   const base = { details: [], temporal: null };
   if (check.status === 'pass') {
     return {
       ...base,
+      // post-hoc の照合 (#939)。無ければ null のままにし、`postHocUnchecked` が時刻アンカー層を抑える
+      temporal: evidence?.temporal ?? null,
       valid: true,
       anchored: true,
       coverage: evidence?.coverage ?? emptyCoverage(eventCount),
@@ -361,7 +365,8 @@ export function projectSpecResult(input: ProjectInput): SpecProjection {
     spec: spec.support.spec ?? null,
     languageHistory: detail?.languageHistory ?? null,
     exam: supported ? projectExam(claims, spec, input.packageProvided) : undefined,
-    postHocUnchecked: supported && signedCheckpoints.anchored && signedCheckpoints.valid,
+    postHocUnchecked:
+      supported && signedCheckpoints.anchored && signedCheckpoints.valid && signedCheckpoints.temporal === null,
   };
 }
 

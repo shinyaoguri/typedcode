@@ -81,15 +81,13 @@ test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => 
   // ⑤ 最終イベントまで署名が届く正常系が降格しないことの番人 (#295)。temporal の anchored は
   // 「最後の署名 cp が最終イベントを指す」ことを条件にしたので、export 時の最終署名が proof に
   // 載らない (署名待ちが間に合わない・最終 cp の後にイベントが積まれる) と、正直な proof が
-  // partial に落ちる。
-  // typing-proof@1 の検証器はまだ署名 cp の post-hoc の照合 (#320) を返さないので、verify-cli は時刻アンカー層を
-  // partial で止める (#939)。その間は条件そのもの (最後の署名 cp が最終イベントを指す) を proof から直接見て、
-  // 三層保証 (`--analysis-bundle` の assurance) は partial であることを固定する。#939 が直ったら anchored に戻す。
+  // partial に落ちる。三層保証は `--analysis-bundle` の assurance (shared の deriveAssurance) で読む。typing-proof@1 の
+  // 検証器も署名 cp の post-hoc の照合 (#320) を返すので (#939)、正直な proof は legacy と同じく anchored になる。
+  // 条件そのもの (最後の署名 cp が最終イベントを指す) も proof から直接見る。
   expect(signed.at(-1)!.eventIndex, 'the last signed checkpoint points at the final event').toBe(events.length - 1);
-  expect(
-    result.verdicts[0]!.assurance.temporal,
-    'typing-proof@1 is capped at partial until the post-hoc check lands (#939)'
-  ).toBe('partial');
+  expect(result.verdicts[0]!.assurance.temporal, 'an honest session is anchored up to its final event').toBe(
+    'anchored'
+  );
 
   // ⑥ 既定の新しいタブは typing-proof@1 で、全イベントの PoSW が新仕様の 1,000 反復 (#937 / #611)。
   // ① の full がこの反復数で PoSW を再計算して pass している。

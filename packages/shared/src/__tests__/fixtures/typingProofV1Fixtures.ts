@@ -13,8 +13,11 @@ import {
   canonicalizeV1,
   computeCheckpointLinkHashV1,
   computeContentHashV1,
+  computeEventHashV1,
   computeExamPackageHashV1,
+  computeFinalHashV1,
   computeFingerprintHashV1,
+  computePoswIntermediateHashV1,
   createSessionTokenV1,
   createSignedCheckpointV1,
   type ProofModeV1,
@@ -287,6 +290,52 @@ export async function signCheckpointsV1(
   for (const [eventIndex, cp] of signed) merged.set(eventIndex, cp);
   out.checkpoints = [...merged.values()].sort((a, b) => a.eventIndex - b.eventIndex);
   return out;
+}
+
+/**
+ * 最初のイベント以降のイベント時刻を `intervalMs` 間隔に置き直し、PoSW と hash を作り直した写しを返す (改ざんではなく、
+ * その間隔で打鍵して正直に記録した形。チェーン・PoSW は full の検証を通る)。cp は外すので、署名する側が作り直す。
+ * post-hoc (事後の一括署名。#320 / #939) の照合を、長いセッションで試すのに使う。
+ */
+export function spreadEventsApartV1(proof: ExportedProofV1, intervalMs: number): ExportedProofV1 {
+  const out = cloneV1(proof);
+  const events = out.proof.events;
+  for (let i = 1; i < events.length; i++) {
+    const event = events[i]!;
+    event.timestamp = events[0]!.timestamp + i * intervalMs;
+    event.previousHash = events[i - 1]!.hash;
+    event.posw.intermediateHash = computePoswIntermediateHashV1({ ...event }, event.posw.nonce);
+    event.hash = computeEventHashV1({ ...event });
+  }
+  const last = events.at(-1)?.hash ?? out.typingProofData.initialEventChainHash;
+  out.proof.finalHash = last;
+  out.typingProofData.finalEventChainHash = last;
+  // 記録の長さ (メタデータの再カウントは、申告がイベントの時間幅より短いと落とす)
+  out.typingProofData.metadata.totalTypingTime = events.at(-1)?.timestamp ?? 0;
+  out.typingProofHash = computeFinalHashV1(out.typingProofData);
+  out.checkpoints = [];
+  return out;
+}
+
+/**
+ * 記録しながら署名した形の署名 cp を付ける: cp のサーバ時刻が token の issuedAt (`V1_ISSUED_AT`) からイベント時刻と
+ * 同じだけ進み、通信に 1 秒かかる。`signCheckpointsV1` の既定 (issuedAt の 1 分後から 1 秒ずつ) は、長いセッションでは
+ * 記録の後でまとめて署名した形 (post-hoc) になる。
+ */
+export function signCheckpointsWhileRecordingV1(
+  proof: ExportedProofV1,
+  signer: V1Signer,
+  eventIndexes: number[]
+): Promise<ExportedProofV1> {
+  const issuedAtMs = Date.parse(V1_ISSUED_AT);
+  return signCheckpointsV1(proof, signer, {
+    eventIndexes,
+    mutate: (payload) => {
+      const at = issuedAtMs + proof.proof.events[payload.eventIndex]!.timestamp + 1000;
+      payload.clientTimestamp = new Date(at - 50).toISOString();
+      payload.serverTimestamp = new Date(at).toISOString();
+    },
+  });
 }
 
 /** JSON を通した写し (テストが書き換えても元に漏れない) */

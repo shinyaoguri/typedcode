@@ -248,7 +248,7 @@ const SHOTS = [
   {
     file: '34-verify-spec-v1.png',
     caption:
-      '検証 Web: 新仕様 typing-proof@1 の proof (凍結 proof の session。署名 cp と token 付き) の検証結果。仕様と言語の履歴のカードが出る。時刻アンカーは post-hoc を照合できないので partial (#934)',
+      '検証 Web: 新仕様 typing-proof@1 の proof (凍結 proof の session。署名 cp と token 付き) の検証結果。仕様と言語の履歴のカードが出る。時刻アンカーは post-hoc の照合を通って anchored (#939)',
   },
   {
     file: '35-verify-spec-v1-card.png',

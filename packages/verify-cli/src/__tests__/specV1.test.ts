@@ -7,12 +7,13 @@
  * 実プロセスの exit code と `--result-json` は `cliSpecV1.test.ts`。
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { CheckpointPublicKey, ProofFile } from '@typedcode/shared';
 import { formatResult } from '../output.js';
 import { buildResultEntry } from '../resultJson.js';
 import { verifyProof, type CLIVerificationResult, type VerifyProofOptions } from '../verify.js';
 import { frozenKeyOptions, loadFrozen, loadFrozenProof, type FrozenProofName } from './helpers/frozenV1.js';
+import { buildPostHocV1Fixture, type PostHocV1Fixture } from './helpers/postHocV1.js';
 import { fixture } from './helpers/runCli.js';
 import { readFileSync } from 'node:fs';
 
@@ -223,14 +224,14 @@ describe('keys and policy for typing-proof@1', () => {
     expect(allowed.valid).toBe(true);
   });
 
-  it('caps the timeline at partial because the signed checkpoints have no post-hoc check yet', async () => {
+  it('anchors the timeline of the honest session proof, since the post-hoc check finds no batch signing (#939)', async () => {
     const result = await verifyFrozen('session');
 
-    expect(result.signedCheckpoints?.coverage.terminalAnchored).toBe(true);
-    expect(result.rootAnchored).toBe(true);
-    expect(result.assurance.temporal).toBe('partial');
-    expect(result.temporalCapped).toBe(true);
-    expect(formatResult({ ...result })).toContain('post-hoc batch-signing check is not available');
+    expect({
+      postHoc: result.signedCheckpoints?.temporal?.postHocSuspected,
+      temporal: result.assurance.temporal,
+      capped: result.temporalCapped,
+    }).toEqual({ postHoc: false, temporal: 'anchored', capped: undefined });
   });
 
   it('applies --require-signed-checkpoints: a proof without signed checkpoints fails on policy only', async () => {
@@ -297,5 +298,35 @@ describe('human output for typing-proof@1', () => {
     const text = formatResult({ ...result, languageHistory: null });
 
     expect(text).toContain('Language history: unavailable');
+  });
+});
+
+describe('the post-hoc check of a typing-proof@1 proof (#939)', () => {
+  let fixture: PostHocV1Fixture;
+
+  beforeAll(async () => {
+    fixture = await buildPostHocV1Fixture();
+  });
+
+  const verifyPostHoc = (proof: ProofFile): Promise<CLIVerificationResult> =>
+    verifyProof(proof, { signedCheckpointKeyRegistry: [fixture.key], evaluationTime: '2026-12-31T00:00:00.000Z' });
+
+  it('anchors the timeline of a long session whose checkpoints were signed while it was recorded', async () => {
+    const result = await verifyPostHoc(fixture.whileRecording);
+
+    expect({ valid: result.valid, temporal: result.assurance.temporal }).toEqual({ valid: true, temporal: 'anchored' });
+  });
+
+  it('does not anchor the timeline when the same checkpoints were signed seconds apart after the session', async () => {
+    const result = await verifyPostHoc(fixture.afterTheFact);
+
+    // 署名そのものは正しいので valid は落ちない (legacy と同じく、post-hoc は時刻アンカー層だけを下げる)
+    expect({ valid: result.valid, temporal: result.assurance.temporal }).toEqual({ valid: true, temporal: 'partial' });
+  });
+
+  it('names the suspected batch signing in the output, like legacy', async () => {
+    const result = await verifyPostHoc(fixture.afterTheFact);
+
+    expect(formatResult({ ...result })).toContain('Post-hoc batch signing suspected');
   });
 });

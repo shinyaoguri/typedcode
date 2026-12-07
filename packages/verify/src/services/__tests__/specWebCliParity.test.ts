@@ -2,7 +2,7 @@
  * typing-proof@1 の proof を verify (web) の検証経路が、verify-cli と同じ判定で検証する (#934 / #916 D2)。
  *
  * shared の凍結 proof (読むだけ。作り直さない) を「verify (web) の `runProofVerification`」と「verify-cli の `verifyProof`」に通し、
- * 総合判定・各検査・三層保証 (時刻の層の上限を含む)・束縛・仕様と言語の履歴が一致することを固定する。`services/specResult.ts` は
+ * 総合判定・各検査・三層保証 (時刻の層と post-hoc の照合を含む。#939)・束縛・仕様と言語の履歴が一致することを固定する。`services/specResult.ts` は
  * verify-cli の写しと同じ判定にそろえた別実装なので、片方だけ直すとここが赤くなる。鍵は registry に無いので、
  * 注入口 (`signedCheckpointKeyRegistry` / `examAuthorityRegistry`。UI・本番のビルドには無い) にこのテストの中だけで渡す。
  */
@@ -10,10 +10,23 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import type { CheckpointPublicKey, ExamAuthorityKey, ExamPackageManifest } from '@typedcode/shared';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  verifyProofBySpec,
+  type CheckpointPublicKey,
+  type ExamAuthorityKey,
+  type ExamPackageManifest,
+  type SpecVerificationResult,
+  type TypingProofV1Detail,
+} from '@typedcode/shared';
+import { projectSpecResult as projectCliSpecResult } from '../../../../verify-cli/src/specResult.js';
 import { verifyProof } from '../../../../verify-cli/src/verify.js';
+import { projectSpecResult as projectWebSpecResult } from '../specResult.js';
 import { buildSamplePackage, makeExamAuthority } from '../../../../shared/src/__tests__/fixtures/examFixtures.js';
+import {
+  buildPostHocV1Fixture,
+  type PostHocV1Fixture,
+} from '../../../../verify-cli/src/__tests__/helpers/postHocV1.js';
 import {
   deriveAssuranceForResult,
   findUnsupportedProofReason,
@@ -44,6 +57,8 @@ type Mode = 'full' | 'fast';
 interface Options {
   /** false = 凍結 proof の鍵を信頼しない (registry に無い鍵と同じ) */
   keys?: boolean;
+  /** 署名 cp と token の鍵を凍結 proof の鍵の代わりに使う (post-hoc の fixture のテスト鍵) */
+  checkpointKeys?: CheckpointPublicKey[];
   /** legacy の `.tcexam` の manifest (新仕様の proof には束縛できない) */
   manifest?: ExamPackageManifest;
   /** `exam-package@1` のファイルを JSON.parse した値 (verify-cli の `--exam-package` に渡るものと同じ) */
@@ -62,6 +77,8 @@ interface Conclusion {
   sessionTokenMismatch: boolean;
   integrity: string;
   temporal: string;
+  /** post-hoc (#320) の照合の結論 (#939)。照合が無ければ undefined */
+  postHocSuspected: boolean | undefined;
   pureTyping: boolean;
   examPresent: boolean | undefined;
   examBindingValid: boolean | undefined;
@@ -75,7 +92,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     evaluationTime: EVALUATION_TIME,
     ...(options.keys === false
       ? {}
-      : { signedCheckpointKeyRegistry: CHECKPOINT_KEYS, examAuthorityRegistry: EXAM_KEYS }),
+      : { signedCheckpointKeyRegistry: options.checkpointKeys ?? CHECKPOINT_KEYS, examAuthorityRegistry: EXAM_KEYS }),
     ...(options.manifest ? { manifest: options.manifest } : {}),
     ...(options.examPackageV1 !== undefined ? { examPackageV1: options.examPackageV1 } : {}),
   });
@@ -91,6 +108,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     sessionTokenMismatch: result.sessionTokenMismatch ?? false,
     integrity: assurance.integrity,
     temporal: assurance.temporal,
+    postHocSuspected: result.signedCheckpointTemporal?.postHocSuspected,
     pureTyping: assurance.provenance.pureTyping,
     examPresent: result.exam?.present,
     examBindingValid: result.exam?.binding?.valid,
@@ -105,7 +123,10 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     evaluationTime: EVALUATION_TIME,
     ...(options.keys === false
       ? {}
-      : { signedCheckpointKeyRegistry: CHECKPOINT_KEYS, examAuthorityKeyRegistry: EXAM_KEYS }),
+      : {
+          signedCheckpointKeyRegistry: options.checkpointKeys ?? CHECKPOINT_KEYS,
+          examAuthorityKeyRegistry: EXAM_KEYS,
+        }),
     ...(options.manifest ? { examPackageManifest: options.manifest } : {}),
     ...(options.examPackageV1 !== undefined ? { examPackageJson: options.examPackageV1 } : {}),
   });
@@ -120,6 +141,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     sessionTokenMismatch: result.sessionTokenMismatch ?? false,
     integrity: result.assurance.integrity,
     temporal: result.assurance.temporal,
+    postHocSuspected: result.signedCheckpoints?.temporal?.postHocSuspected,
     pureTyping: result.assurance.provenance.pureTyping,
     examPresent: result.exam?.present,
     examBindingValid: result.exam?.binding?.valid,
@@ -167,12 +189,55 @@ describe('the language history of a frozen proof', () => {
 });
 
 describe('the temporal layer of a new-spec proof', () => {
-  it('stops at partial for signed checkpoints, because post-hoc is not checked (#939), exactly like verify-cli', async () => {
+  let postHoc: PostHocV1Fixture;
+
+  beforeAll(async () => {
+    postHoc = await buildPostHocV1Fixture();
+  });
+
+  it('is anchored for the honest session proof, because the post-hoc check finds nothing (#939), exactly like verify-cli', async () => {
     const { web, cli } = await bothConclusions(load('session'), 'fast');
 
-    expect(web.rootAnchored).toBe(true);
-    expect(web.temporal).toBe('partial');
-    expect(cli.temporal).toBe('partial');
+    expect(web).toEqual(cli);
+    expect({ postHoc: web.postHocSuspected, temporal: web.temporal }).toEqual({ postHoc: false, temporal: 'anchored' });
+  });
+
+  it('is anchored for a long session signed while it was recorded, exactly like verify-cli', async () => {
+    const { web, cli } = await bothConclusions(postHoc.whileRecording, 'fast', { checkpointKeys: [postHoc.key] });
+
+    expect(web).toEqual(cli);
+    expect({ postHoc: web.postHocSuspected, temporal: web.temporal }).toEqual({ postHoc: false, temporal: 'anchored' });
+  });
+
+  it('stops at partial when the same checkpoints were signed after the session, exactly like verify-cli', async () => {
+    const { web, cli } = await bothConclusions(postHoc.afterTheFact, 'fast', { checkpointKeys: [postHoc.key] });
+
+    expect(web).toEqual(cli);
+    expect({ valid: web.valid, postHoc: web.postHocSuspected, temporal: web.temporal }).toEqual({
+      valid: true,
+      postHoc: true,
+      temporal: 'partial',
+    });
+  });
+
+  it('keeps the same safety net: passing signed checkpoints without a post-hoc comparison are not anchored', async () => {
+    const proof = load('session');
+    const spec = await verifyProofBySpec(proof, {
+      mode: 'fast',
+      trust: { checkpointKeys: CHECKPOINT_KEYS, examAuthorityKeys: EXAM_KEYS },
+      evaluationTime: EVALUATION_TIME,
+    });
+    const detail = spec.detail as TypingProofV1Detail;
+    const withoutTemporal: SpecVerificationResult = {
+      ...spec,
+      detail: { ...detail, signedCheckpoints: { ...detail.signedCheckpoints!, temporal: null } },
+    };
+    const input = { proof, events: proof.proof.events, spec: withoutTemporal, packageProvided: false };
+
+    expect({
+      web: projectWebSpecResult(input).postHocUnchecked,
+      cli: projectCliSpecResult(input).postHocUnchecked,
+    }).toEqual({ web: true, cli: true });
   });
 
   it('is unanchored without any anchor', async () => {

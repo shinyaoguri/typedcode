@@ -159,7 +159,8 @@ export interface CLIVerificationResult {
   /** typing-proof@1 の言語の履歴 (チェーンの `languageSet` から導いた値)。legacy と、導けない入力は null */
   languageHistory?: LanguageHistoryEntry[] | null;
   /**
-   * 時刻アンカー層を `anchored` に上げなかった (typing-proof@1 の署名 cp には post-hoc の照合がまだ無い)。
+   * 時刻アンカー層を `anchored` に上げなかった (typing-proof@1 の署名 cp は検査を通ったが、shared の結果に post-hoc の
+   * 照合 `temporal` が無い。#939 から shared は照合を返すので、通常は付かない安全網)。
    * 三層保証の temporal は `partial` に抑えてあり、出力が理由を 1 行出す。
    */
   temporalCapped?: boolean;
@@ -496,8 +497,9 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     // #214: fast モードは PoSW を再計算していないので integrity を proven に上げない。
     poswSkipped: result.poswSkipped ?? false,
   });
-  // typing-proof@1 の署名 cp には post-hoc (#320) の照合が無い (shared の `detail` に `temporal` が無い)。照合していない
-  // ものを「事後の一括署名ではない」と読ませないよう、時刻アンカー層は `anchored` に上げず `partial` に抑える (legacy より甘くしない)。
+  // typing-proof@1 の post-hoc (#320) は、shared の `detail.signedCheckpoints.temporal` を `specResult.ts` が写し、上の
+  // `postHocSuspected` が legacy と同じく時刻アンカー層を決める (#939)。`temporal` が無い結果 (照合していない) だけは、
+  // 「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` に抑える (安全網。legacy より甘くしない)。
   const temporalCapped = postHocUnchecked && derivedAssurance.temporal === 'anchored';
   const assurance: AssuranceResult = temporalCapped ? { ...derivedAssurance, temporal: 'partial' } : derivedAssurance;
 

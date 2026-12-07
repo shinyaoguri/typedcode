@@ -428,23 +428,37 @@ interface VerifyProofSignedCheckpointsOptions extends VerifySignedCheckpointsOpt
 }
 
 /** post-hoc の照合に使う 1 点 (#320)。eventMs は有限の数でなければ NaN。 */
-interface TimedPoint {
+export interface TimedPoint {
   eventMs: number;
   serverMs: number;
 }
 
 /** 署名 cp 1 個ぶんの時刻 (#320)。clientMs は表示用の参考値 (判定に使わない)。 */
-interface TimedAnchor extends TimedPoint {
+export interface TimedAnchor extends TimedPoint {
   clientMs: number;
 }
 
 /**
  * イベント時刻 (`event.timestamp`、ハッシュ対象の相対 ms)。有限の数でなければ NaN を返す (#320)。
  * 改ざんならハッシュ (`verifyChain`) で落ちるが、ここ単体でも NaN を素通しさせず、呼び出し側が fail-closed に扱う。
+ * typing-proof@1 の検証器 (`specs/typingProofV1Verifier.ts`) も署名 cp の点を組むのに使う (#939)。
  */
-function eventTimeMs(event: StoredEvent | undefined): number {
+export function eventTimeMs(event: StoredEvent | undefined): number {
   const ts = (event as { timestamp?: unknown } | undefined)?.timestamp;
   return typeof ts === 'number' && Number.isFinite(ts) ? ts : NaN;
+}
+
+/**
+ * post-hoc の照合の基点 (#320): 検証済み token の `issuedAt` と最初のイベントの時刻。root が検証済みのときだけ
+ * 呼び出し側が `issuedAt` を渡す (未検証の token の issuedAt は書き換えられる)。parse できなければ基点なし (null)。
+ * legacy と typing-proof@1 の検証器 (#939) が同じ組み方を使う。
+ */
+export function sessionAnchorPoint(
+  events: readonly StoredEvent[],
+  issuedAt: string | null | undefined
+): TimedPoint | null {
+  const issuedAtMs = typeof issuedAt === 'string' ? Date.parse(issuedAt) : NaN;
+  return Number.isFinite(issuedAtMs) ? { eventMs: eventTimeMs(events[0]), serverMs: issuedAtMs } : null;
 }
 
 /** post-hoc 照合の許容差 (#320)。Δs が負 (基点の issuedAt が cp より後) なら絶対値の成分だけになる。 */
@@ -474,11 +488,7 @@ export async function verifySignedCheckpoints(
   const registry = options.registry ?? CHECKPOINT_PUBLIC_KEYS;
   const trustedKeyEnvironments = options.trustedKeyEnvironments ?? DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS;
   // root が検証済みのときだけ呼び出し側が渡す token の issuedAt を、post-hoc 照合の基点にする (#320)。
-  const issuedAtMs =
-    typeof options.sessionAnchorIssuedAt === 'string' ? Date.parse(options.sessionAnchorIssuedAt) : NaN;
-  const sessionAnchor: TimedPoint | null = Number.isFinite(issuedAtMs)
-    ? { eventMs: eventTimeMs(events[0]), serverMs: issuedAtMs }
-    : null;
+  const sessionAnchor = sessionAnchorPoint(events, options.sessionAnchorIssuedAt);
   const signedCheckpoints = (checkpoints ?? []).filter(
     (cp): cp is CheckpointData & { signature: SignedCheckpointEnvelope } => !!cp.signature
   );
@@ -946,8 +956,10 @@ export function computeDensity(
  * 超えたときだけ全ペアを見る (相対の許容差はペアごとに違い、d の最小値との組だけ見ても同値にならない)。
  *
  * イベント時刻が有限の数でない点があれば、計量からは外し、判定は post-hoc 疑いに倒す (fail-closed)。
+ *
+ * typing-proof@1 の検証器 (`specs/typingProofV1Verifier.ts`) も同じ関数で照合する (#939。式を複製しない)。
  */
-function computeTemporal(
+export function computeTemporal(
   anchors: readonly TimedAnchor[],
   sessionAnchor: TimedPoint | null
 ): SignedCheckpointsVerificationResult['temporal'] {

@@ -286,8 +286,11 @@ export interface TypingProofV1ExamBindingDetail {
 export interface TypingProofV1Detail {
   /** チェーンから導いた言語の履歴。規則に合わなければ null */
   languageHistory: LanguageHistoryEntryV1[] | null;
-  /** 署名 cp の被覆と密度 (受理方針の材料)。署名 cp の検査を通らなければ null */
-  signedCheckpoints: Pick<SignedCheckpointsVerificationResult, 'coverage' | 'density'> | null;
+  /**
+   * 署名 cp の被覆と密度 (受理方針の材料) と、post-hoc (事後の一括署名。#320) の照合 (`temporal`。legacy の
+   * `verifySignedCheckpoints` と同じ `computeTemporal` の値。署名 cp が無ければ null。#939)。署名 cp の検査を通らなければ null
+   */
+  signedCheckpoints: Pick<SignedCheckpointsVerificationResult, 'coverage' | 'density' | 'temporal'> | null;
   /** exam の proof にパッケージを渡したときだけ */
   examBinding?: TypingProofV1ExamBindingDetail;
 }

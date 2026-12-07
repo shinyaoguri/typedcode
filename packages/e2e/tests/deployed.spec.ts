@@ -102,18 +102,14 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
     new Set([STAGING_CHECKPOINT_KEY_ID])
   );
 
-  // ④ 最終イベントまで署名が届いている (happy-path.spec の ⑤ と同じ)。既定の proof は typing-proof@1 (#937) で、その時刻アンカー層は
-  // post-hoc の照合 (#320) が入るまで partial で止まる (#939)。条件そのもの (最後の署名 cp が最終イベントを指す) を proof から見る。
-  // #939 が直ったら anchored に戻す。
+  // ④ 最終イベントまで署名が届いている (happy-path.spec の ⑤ と同じ)。既定の proof は typing-proof@1 (#937) で、その時刻アンカー層も
+  // post-hoc の照合 (#320) を通って anchored になる (#939)。条件そのもの (最後の署名 cp が最終イベントを指す) も proof から見る。
   expect(cli.verdicts[0]!.spec).toBe('typing-proof@1');
   const lastSigned = (proof.checkpoints ?? []).filter((cp) => cp.signature).at(-1);
   expect(lastSigned?.eventIndex, 'the last signed checkpoint points at the final event').toBe(
     (proof.proof?.events?.length ?? 0) - 1
   );
-  expect(
-    cli.verdicts[0]!.assurance.temporal,
-    'typing-proof@1 is capped at partial until the post-hoc check lands (#939)'
-  ).toBe('partial');
+  expect(cli.verdicts[0]!.assurance.temporal, 'an honest session is anchored up to its final event').toBe('anchored');
 
   // ⑤ 同じ ZIP を配信物の /verify/ に入れ、判定の状態契約が verify-cli の判定と一致する。
   const names = await proofNames(zipPath);
