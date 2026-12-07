@@ -12,11 +12,13 @@ import {
   examPackageCoreOfV1,
   parseExamPackageV1,
   verifyExamPackageFileSignatureV1,
+  verifyExamPackageFileV1WithRegistry,
   type ExamPackageBuildInputV1,
   type ExamPackageFileV1,
 } from '../exam/examPackageV1.js';
 import { EXAM_BUNDLE_SCHEMA, encodeExamBundle } from '../exam/examBundle.js';
 import { sealExamPlaintext } from '../exam/examPackage.js';
+import type { ExamAuthorityKey } from '../examAuthorityKeys/index.js';
 import { signExamPackageCoreV1, type ExamPackageCoreV1 } from '../specs/typingProofV1/index.js';
 import type { ExamBundle } from '../types/exam.js';
 
@@ -137,5 +139,44 @@ describe('exam-package@1 file: rejection', () => {
       signature: await signExamPackageCoreV1(core, signer.privateKey),
     };
     expect(await decryptExamPackageV1(legacyPlaintext, START_TOKEN)).toEqual({ ok: false, code: 'not-a-bundle' });
+  });
+});
+
+describe('exam-package@1 file: verification by the author key registry (#935)', () => {
+  async function registryWith(overrides: Partial<ExamAuthorityKey> = {}): Promise<ExamAuthorityKey[]> {
+    return [
+      {
+        keyId: signer.keyId,
+        algorithm: 'ECDSA-P256',
+        publicKeyJwk: await crypto.subtle.exportKey('jwk', publicKey),
+        status: 'active',
+        validFrom: '2026-01-01T00:00:00.000Z',
+        ...overrides,
+      },
+    ];
+  }
+
+  it('accepts a file signed by a registered key that is valid at the release time', async () => {
+    const result = await verifyExamPackageFileV1WithRegistry(file, await registryWith());
+
+    expect(result.valid).toBe(true);
+  });
+
+  it('rejects a file whose keyId is not in the registry', async () => {
+    const result = await verifyExamPackageFileV1WithRegistry(file, []);
+
+    expect(result).toMatchObject({ valid: false, keyStatus: 'unknown' });
+  });
+
+  it('rejects a file released before the key became valid', async () => {
+    const result = await verifyExamPackageFileV1WithRegistry(file, await registryWith({ validFrom: '2027-01-01T00:00:00.000Z' }));
+
+    expect(result.valid).toBe(false);
+  });
+
+  it('rejects a file whose core was altered after signing', async () => {
+    const result = await verifyExamPackageFileV1WithRegistry({ ...file, examId: 'exam-2' }, await registryWith());
+
+    expect(result.valid).toBe(false);
   });
 });
