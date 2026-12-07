@@ -8,7 +8,7 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 
 | Binding | キー | 内容 | TTL |
 |---|---|---|---|
-| `CHECKPOINT_SESSIONS` | `session:{sessionId}:{tabId}` | session record: `firstSeenAt`, `lastCheckpointIndex`, `lastServerTimestamp`, `signedCount`, `lastEnvelope` (冪等用) | 7 日 |
+| `CHECKPOINT_SESSIONS` | `session:{sessionId}:{tabId}` | session record: `proofSpec` (署名した仕様。#915)、`firstSeenAt`, `lastCheckpointIndex`, `lastServerTimestamp`, `signedCount`, `lastEnvelope` (冪等用) | 7 日 |
 | `CHECKPOINT_SESSIONS` | `tabs:{sessionId}` | per-session タブ台帳 (`string[]`、ADR-0027 のタブ上限用) | 7 日 |
 
 **キーの不変条件 (#297)**:
@@ -17,6 +17,7 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 - `sessionId` / `tabId` は shared の `validateSignedCheckpointInput` / `validateSessionStartInput` が **`^[A-Za-z0-9._-]+$` (≤200 文字)** に限る。区切り `:` を締め出すので `a:b`/`c` と `a`/`b:c` が同じ record キーに潰れない。ASCII 限定なので KV キーのバイト長上限 (512) にも収まる。editor の ID は `crypto.randomUUID()` なので常に集合内。2 つの validator の文字種は**同じ集合に揃える** (ずれると token は発行できるが署名できない sessionId が生まれる)
 - KV の `get<T>('json')` は cast するだけなので、読んだ値は `isSessionRecord` / `isTabRegistry` で形を確かめる。不正形の **record は 503 `SESSION_STATE_UNAVAILABLE`** (null 扱いにすると別 `firstSeenAt` で署名する #151 の罠)、不正形の **台帳は read 失敗と同じ扱い** (cap 判定をスキップして署名は通す)
 - **record キーは変えない**: 変えると進行中セッションが新しい `firstSeenAt` で署名され、editor の #151 ガードで署名が止まる
+- **record の `proofSpec`** (#915): その record の cp を署名した仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1`)。**項目の無い record (#915 より前の Worker が書いたもの) は legacy とみなし、形検査 (`isSessionRecord`) でも受理し続ける**。値が発行できる仕様の外なら不正形 (503)。token の種類と食い違えば 409 `SPEC_MISMATCH` ([api.md](api.md)「`proofSpec`」)。1 つ前の Worker は項目を読まないので、戻しても record は読める
 
 **移行 (#297 の台帳キー変更)**: 旧台帳 `session:{sessionId}:tabs` は読まれなくなり、TTL 7 日で自然消滅する。デプロイ直後の進行中セッションは台帳が空から数え直しになるが、cap が一時的に甘くなる側にしか倒れないので特別な移行作業は不要。record キーは据え置きなので署名の継続性 (`firstSeenAt`・冪等再送) には影響しない。
 

@@ -14,16 +14,30 @@
 
 import {
   CHECKPOINT_PUBLIC_KEYS,
+  LEGACY_TYPING_PROOF_SPEC_ID,
   SESSION_TOKEN_MAX_AGE_MS,
   checkRegistryKeyValidityAt,
   createSignedCheckpointEnvelope,
   findCheckpointPublicKey,
   isIdempotentSigningRetry,
+  isIssuableSpecId,
+  sessionTokenSpecOf,
+  signCheckpointV1,
   validateSignedCheckpointInput,
   verifySessionStartToken,
+  verifySessionTokenV1WithRegistry,
 } from '@typedcode/shared/checkpoint';
-import type { CheckpointPublicKey, SessionStartToken, SignedCheckpointEnvelope } from '@typedcode/shared/checkpoint';
+import type {
+  CheckpointPublicKey,
+  IssuableSpecId,
+  SessionStartToken,
+  SessionStartTokenVerificationResult,
+  SignedCheckpointEnvelope,
+  SignedCheckpointPayloadV1,
+  SignedEnvelopeV1,
+} from '@typedcode/shared/checkpoint';
 import { MAX_JSON_BODY_BYTES, readJsonBodyLimited } from './body.js';
+import { readRequestedProofSpec } from './proofSpec.js';
 
 export interface CheckpointEnv {
   CHECKPOINT_SESSIONS: KVNamespace;
@@ -33,7 +47,16 @@ export interface CheckpointEnv {
   CHECKPOINT_SIGNING_KEY_ID?: string;
 }
 
+/** 署名 cp の envelope。種類は検証した token の種類で決まる (#915) */
+type IssuedCheckpointEnvelope = SignedCheckpointEnvelope | SignedEnvelopeV1<SignedCheckpointPayloadV1>;
+
 interface SessionRecord {
+  /**
+   * この record の cp をどの仕様で署名したか (#915)。項目の無い record (#915 より前に書かれたもの) は legacy。
+   * 同じ sessionId / tabId で別の種類の token が来たら 409 `SPEC_MISMATCH` にし、cp の連鎖と冪等の返却が
+   * 種類をまたがないようにする。
+   */
+  proofSpec?: IssuableSpecId;
   firstSeenAt: string;
   lastCheckpointIndex: number;
   lastServerTimestamp: string;
@@ -46,7 +69,7 @@ interface SessionRecord {
    * これがないと、サーバは KV 上で `lastCheckpointIndex` の単調性違反を理由に
    * 409 を返してしまい、その checkpoint は永久に失われる。
    */
-  lastEnvelope?: SignedCheckpointEnvelope;
+  lastEnvelope?: IssuedCheckpointEnvelope;
 }
 
 /**
@@ -74,6 +97,8 @@ function isSessionRecord(v: unknown): v is SessionRecord {
   const r = v as Record<string, unknown>;
   if (typeof r.firstSeenAt !== 'string') return false;
   if (!Number.isInteger(r.lastCheckpointIndex) || !Number.isInteger(r.signedCount)) return false;
+  // proofSpec は無ければ legacy (#915 より前の record)。あるなら発行できる仕様の識別子であること
+  if (r.proofSpec !== undefined && !isIssuableSpecId(r.proofSpec)) return false;
   // lastEnvelope は冪等判定で `.payload` を読むので、あるなら payload を持つオブジェクトであること
   if (r.lastEnvelope !== undefined) {
     const envelope = r.lastEnvelope as Record<string, unknown> | null;
@@ -137,6 +162,7 @@ interface ErrorBody {
     | 'TOKEN_INVALID'
     | 'TOKEN_SESSION_MISMATCH'
     | 'TOKEN_EXPIRED'
+    | 'SPEC_MISMATCH'
     | 'NON_MONOTONIC'
     | 'CHECKPOINT_CONFLICT'
     | 'SESSION_LIMIT_EXCEEDED'
@@ -249,18 +275,39 @@ function isSameKeyEnvironment(tokenEnvironment: unknown, signingEnvironment: unk
   return typeof tokenEnvironment === 'string' && tokenEnvironment === signingEnvironment;
 }
 
+/** body から取り出した token (形だけを見たもの。種類と署名は未検証) */
+interface ExtractedSessionToken {
+  payload: Record<string, unknown>;
+  signature: string;
+  keyId: string;
+}
+
 /**
  * リクエスト body から sessionStartToken を取り出す (形だけの緩い検査)。
- * 署名・registry・payload の実検証は shared の verifySessionStartToken が行う。
+ * 署名・registry・payload の実検証は、token の種類ごとの shared の検証器が行う (`verifyTokenBySpec`)。
  */
-function extractSessionStartToken(parsed: unknown): SessionStartToken | null {
+function extractSessionStartToken(parsed: unknown): ExtractedSessionToken | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const raw = (parsed as Record<string, unknown>).sessionStartToken;
   if (!raw || typeof raw !== 'object') return null;
   const token = raw as Record<string, unknown>;
   if (!token.payload || typeof token.payload !== 'object') return null;
   if (typeof token.signature !== 'string' || typeof token.keyId !== 'string') return null;
-  return raw as SessionStartToken;
+  return raw as unknown as ExtractedSessionToken;
+}
+
+/**
+ * token をその種類の検証器で検証する (#915)。どちらも registry-only で、戻りの形は同じ (`environment` を含む)。
+ * 種類 (`sessionTokenSpecOf`) は payload の名乗りで、名乗りと中身の食い違いは検証器が落とす。
+ */
+function verifyTokenBySpec(
+  token: ExtractedSessionToken,
+  spec: IssuableSpecId,
+  registry: readonly CheckpointPublicKey[]
+): Promise<SessionStartTokenVerificationResult> {
+  return spec === LEGACY_TYPING_PROOF_SPEC_ID
+    ? verifySessionStartToken(token as unknown as SessionStartToken, registry)
+    : verifySessionTokenV1WithRegistry(token, registry);
 }
 
 export async function handleSignCheckpoint(
@@ -293,6 +340,11 @@ export async function handleSignCheckpoint(
     );
   }
   const input = validation.input;
+  // #915: 任意の proofSpec。値域の外は SCHEMA_INVALID (token の種類との照合は token の検証の後)
+  const requested = readRequestedProofSpec(parsed);
+  if (!requested.ok) {
+    return jsonResponse({ error: requested.reason, code: 'SCHEMA_INVALID' } satisfies ErrorBody, 400, responder.cors());
+  }
 
   // ADR-0027 (#136): 署名は sessionStartToken 前提。sessionId はクライアント任意文字列
   // なので、新規 sessionId 連打で per-session 上限を回避する KV write 増幅 DoS に開いていた。
@@ -309,14 +361,20 @@ export async function handleSignCheckpoint(
       responder.cors()
     );
   }
-  let tokenResult: Awaited<ReturnType<typeof verifySessionStartToken>>;
+  // #915: cp の種類は token の種類で決まる (クライアントに選ばせない)。どちらでもない token は署名を見ずに
+  // TOKEN_INVALID (下の検証失敗と同じ扱い)。
+  const claimedSpec = sessionTokenSpecOf(sessionStartToken);
+  const tokenSpec = isIssuableSpecId(claimedSpec) ? claimedSpec : null;
+  let tokenResult: SessionStartTokenVerificationResult;
   try {
-    tokenResult = await verifySessionStartToken(sessionStartToken, keyRegistry);
+    tokenResult = tokenSpec
+      ? await verifyTokenBySpec(sessionStartToken, tokenSpec, keyRegistry)
+      : { valid: false, reason: `Unrecognized session token kind: ${String(claimedSpec)}` };
   } catch (err) {
     console.error('[checkpoint] session token verification threw:', err);
     tokenResult = { valid: false, reason: 'Malformed session token' };
   }
-  if (!tokenResult.valid) {
+  if (!tokenResult.valid || tokenSpec === null) {
     // 検証失敗の内部理由 (registry の keyId 等) は返さず固定文言。詳細はサーバログのみ。
     console.warn('[checkpoint] session token rejected:', tokenResult.reason);
     return jsonResponse(
@@ -358,7 +416,8 @@ export async function handleSignCheckpoint(
   // (検証器も verifySessionStartToken を呼ぶので、共有側に age を入れると過去の proof の採点が壊れる)。
   // 未来の issuedAt は弾かない: 作れるのは署名鍵を持つ者だけで、その者は sign API を経由しなくてよい。
   // 判定は KV read より前なので、期限切れの token には KV コストを払わない。
-  const tokenIssuedAtMs = Date.parse(sessionStartToken.payload.issuedAt);
+  // issuedAt が Date.parse で読める文字列であることは、どちらの種類の検証器も確かめ済み
+  const tokenIssuedAtMs = Date.parse(sessionStartToken.payload.issuedAt as string);
   if (Date.now() - tokenIssuedAtMs > SESSION_TOKEN_MAX_AGE_MS) {
     return jsonResponse(
       {
@@ -366,6 +425,18 @@ export async function handleSignCheckpoint(
         code: 'TOKEN_EXPIRED',
       } satisfies ErrorBody,
       401,
+      responder.cors()
+    );
+  }
+  // #915: 要求した cp の種類が token の種類と違えば拒否する (v1 token + 新仕様の cp、新仕様の token + v1 の cp)。
+  // 省略は token の種類に従う。token の検証の後・KV read より前。
+  if (requested.spec !== undefined && requested.spec !== tokenSpec) {
+    return jsonResponse(
+      {
+        error: 'proofSpec does not match the session start token',
+        code: 'SPEC_MISMATCH',
+      } satisfies ErrorBody,
+      400,
       responder.cors()
     );
   }
@@ -408,6 +479,20 @@ export async function handleSignCheckpoint(
         code: 'SESSION_STATE_UNAVAILABLE',
       } satisfies ErrorBody,
       503,
+      responder.cors()
+    );
+  }
+
+  // #915: 既存の record と token の種類が違えば署名しない。同じ sessionId で両方の種類の token を取ったとき、
+  // cp の連鎖 (previousSignedCheckpointHash) と冪等の返却 (lastEnvelope) が種類をまたがないようにする。
+  // 項目の無い record は legacy (#915 より前に書かれたもの)。
+  if (existing && (existing.proofSpec ?? LEGACY_TYPING_PROOF_SPEC_ID) !== tokenSpec) {
+    return jsonResponse(
+      {
+        error: 'This session was signed under a different proof spec',
+        code: 'SPEC_MISMATCH',
+      } satisfies ErrorBody,
+      409,
       responder.cors()
     );
   }
@@ -498,14 +583,15 @@ export async function handleSignCheckpoint(
   // KV の読み書きは増えない。冪等再送 (前回 envelope を返す) は上で return 済みなので対象外。
   const serverTimestamp = clampServerTimestamp(nowIso, existing?.lastServerTimestamp);
 
-  // 署名
-  let envelope: SignedCheckpointEnvelope;
+  // 署名 (種類は token の種類。#915)
+  let envelope: IssuedCheckpointEnvelope;
   try {
-    envelope = await createSignedCheckpointEnvelope(
-      input,
-      { serverTimestamp, firstSeenAt },
-      { keyId: signer.keyId, privateKey: signer.key }
-    );
+    const serverContext = { serverTimestamp, firstSeenAt };
+    const checkpointSigner = { keyId: signer.keyId, privateKey: signer.key };
+    envelope =
+      tokenSpec === LEGACY_TYPING_PROOF_SPEC_ID
+        ? await createSignedCheckpointEnvelope(input, serverContext, checkpointSigner)
+        : await signCheckpointV1(input, serverContext, checkpointSigner);
   } catch (err) {
     // 内部例外メッセージはクライアントに返さず固定文言にする。詳細はサーバログのみ。
     console.error('[checkpoint] signing failed:', err);
@@ -518,6 +604,7 @@ export async function handleSignCheckpoint(
 
   // KV 更新 (best-effort)
   const nextRecord: SessionRecord = {
+    proofSpec: tokenSpec,
     firstSeenAt,
     lastCheckpointIndex: input.checkpointIndex,
     lastServerTimestamp: serverTimestamp,

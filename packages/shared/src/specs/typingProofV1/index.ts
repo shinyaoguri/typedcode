@@ -1,5 +1,6 @@
 // 新仕様 typing-proof@1 の式・正準化・固定値 (#810 段階 A / #913、ADR-0053 §3)。式の正本は system-spec §4.11。
 // 生成側と検証器 (KIND_SPECS への登録) はまだ使わない (#914)。名前は内部用 (公開する名前は #811 で確定)
+// workers の発行と照合は `issuance.ts` (#915)。workers からは `@typedcode/shared/checkpoint` 経由で使う
 export * from './constants.js';
 export { canonicalizeV1, isPlainObjectV1, isWellFormedStringV1 } from './canonical.js';
 export { SpecV1Error } from './errors.js';
@@ -62,3 +63,13 @@ export {
 } from './examPackage.js';
 export type { ExamKdfParamsV1, ExamPackageCoreV1 } from './examPackage.js';
 export { importVerifyKeyV1, signCanonicalV1, signingInputV1, verifyCanonicalSignatureV1 } from './signatures.js';
+export {
+  ISSUABLE_SPEC_IDS,
+  LEGACY_TYPING_PROOF_SPEC_ID,
+  isIssuableSpecId,
+  issueSessionTokenV1,
+  sessionTokenSpecOf,
+  signCheckpointV1,
+  verifySessionTokenV1WithRegistry,
+} from './issuance.js';
+export type { IssuableSpecId } from './issuance.js';

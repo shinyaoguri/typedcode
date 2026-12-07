@@ -16,7 +16,14 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createSessionStartToken, verifyCheckpointSignature } from '@typedcode/shared/checkpoint';
 import { SESSION_TOKEN_MAX_AGE_MS } from '@typedcode/shared/checkpoint';
+import {
+  computeCheckpointLinkHashV1,
+  importVerifyKeyV1,
+  issueSessionTokenV1,
+  verifySignedCheckpointV1,
+} from '@typedcode/shared/checkpoint';
 import type { CheckpointPublicKey, SessionStartToken, SignedCheckpointInput } from '@typedcode/shared/checkpoint';
+import type { SessionTokenPayloadV1, SignedCheckpointPayloadV1, SignedEnvelopeV1 } from '@typedcode/shared/checkpoint';
 import { handleSignCheckpoint, type CheckpointEnv } from '../checkpoint.js';
 
 // ---------- 共通ヘルパ ----------
@@ -881,5 +888,265 @@ describe('handleSignCheckpoint', () => {
         errorSpy.mockRestore();
       }
     });
+  });
+});
+
+// ---------- 新仕様 typing-proof@1 の token と署名 cp (#915) ----------
+
+describe('handleSignCheckpoint with the proof spec of the session token (#915)', () => {
+  let kv: MockKV;
+  let env: CheckpointEnv;
+  /** test-session に発行した session-token@1 (validToken と同じ鍵・同じ入力) */
+  let v1Token: SignedEnvelopeV1<SessionTokenPayloadV1>;
+  let publicKey: CryptoKey;
+
+  const v1ServerContext = (issuedAtMs = NOW_MS - 60_000) => ({
+    serverNonce: '0'.repeat(64),
+    issuedAt: new Date(issuedAtMs).toISOString(),
+    turnstileVerified: true,
+    hostname: 'workers.test',
+    action: 'session_start',
+  });
+
+  beforeAll(async () => {
+    v1Token = await issueSessionTokenV1(
+      { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
+      v1ServerContext(),
+      tokenSigner
+    );
+    publicKey = await importVerifyKeyV1(tokenRegistry[0]!.publicKeyJwk);
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW_MS);
+    kv = new MockKV();
+    env = {
+      CHECKPOINT_SESSIONS: kv as unknown as KVNamespace,
+      CHECKPOINT_SIGNING_KEY_JWK: tokenPrivateJwk,
+      CHECKPOINT_SIGNING_KEY_ID: TOKEN_KEY_ID,
+    };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** token と任意の proofSpec を同送する sign リクエスト (`proofSpec` を渡さなければ body に項目を置かない) */
+  function specRequest(input: SignedCheckpointInput, token: unknown, ...proofSpec: [unknown?]): Request {
+    const body: Record<string, unknown> = { ...input, sessionStartToken: token };
+    if (proofSpec.length > 0) body.proofSpec = proofSpec[0];
+    return new Request('https://workers.test/api/checkpoint/sign', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const sign = (request: Request, registry: readonly CheckpointPublicKey[] = tokenRegistry) =>
+    handleSignCheckpoint(request, env, responder, registry);
+
+  async function signedEnvelope(res: Response): Promise<SignedEnvelopeV1<SignedCheckpointPayloadV1>> {
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { envelope: SignedEnvelopeV1<SignedCheckpointPayloadV1> }).envelope;
+  }
+
+  async function errorCode(res: Response): Promise<{ status: number; code: string }> {
+    return { status: res.status, code: ((await res.json()) as ErrorResponseBody).code };
+  }
+
+  /** KV の record (`session:test-session:tab-1`) */
+  function storedRecord(): Record<string, unknown> {
+    return JSON.parse(kv.store.get('session:test-session:tab-1')!) as Record<string, unknown>;
+  }
+
+  it('signs a signed-checkpoint@1 with 1,000 PoSW iterations for a session-token@1', async () => {
+    const envelope = await signedEnvelope(await sign(specRequest(makeInput(), v1Token)));
+
+    expect({ kind: envelope.payload.kind, poswIterations: envelope.payload.poswIterations }).toEqual({
+      kind: 'signed-checkpoint',
+      poswIterations: 1000,
+    });
+  });
+
+  it('issues a cp for a session-token@1 that the shared signed-checkpoint@1 verifier accepts', async () => {
+    const envelope = await signedEnvelope(await sign(specRequest(makeInput(), v1Token)));
+
+    expect(await verifySignedCheckpointV1(envelope, publicKey)).toMatchObject({ valid: true });
+  });
+
+  it('signs a session-token@1 request whose proofSpec names the token spec', async () => {
+    const res = await sign(specRequest(makeInput(), v1Token, 'typing-proof@1'));
+
+    expect(res.status).toBe(200);
+  });
+
+  it('signs a legacy token request whose proofSpec names the legacy spec', async () => {
+    const res = await sign(specRequest(makeInput(), validToken, 'legacy-typing-proof@1.2.0'));
+
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects a legacy token that asks for a typing-proof@1 cp with SPEC_MISMATCH before reading KV', async () => {
+    const res = await sign(specRequest(makeInput(), validToken, 'typing-proof@1'));
+
+    expect(await errorCode(res)).toEqual({ status: 400, code: 'SPEC_MISMATCH' });
+    expect(kv.getCount).toBe(0);
+  });
+
+  it('rejects a session-token@1 that asks for a legacy cp with SPEC_MISMATCH', async () => {
+    const res = await sign(specRequest(makeInput(), v1Token, 'legacy-typing-proof@1.2.0'));
+
+    expect(await errorCode(res)).toEqual({ status: 400, code: 'SPEC_MISMATCH' });
+  });
+
+  it.each([['typing-proof@2'], [null], [1]])('rejects proofSpec %s with SCHEMA_INVALID', async (proofSpec) => {
+    const res = await sign(specRequest(makeInput(), v1Token, proofSpec));
+
+    expect(await errorCode(res)).toEqual({ status: 400, code: 'SCHEMA_INVALID' });
+  });
+
+  it('records the token spec in the session record', async () => {
+    await sign(specRequest(makeInput(), v1Token));
+
+    expect(storedRecord().proofSpec).toBe('typing-proof@1');
+  });
+
+  it('rejects a session-token@1 for a tab whose record was signed under the legacy spec (409)', async () => {
+    await sign(specRequest(makeInput({ checkpointIndex: 0 }), validToken));
+
+    const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), v1Token));
+
+    expect(await errorCode(res)).toEqual({ status: 409, code: 'SPEC_MISMATCH' });
+  });
+
+  it('rejects a legacy token for a tab whose record was signed under typing-proof@1 (409)', async () => {
+    await sign(specRequest(makeInput({ checkpointIndex: 0 }), v1Token));
+
+    const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), validToken));
+
+    expect(await errorCode(res)).toEqual({ status: 409, code: 'SPEC_MISMATCH' });
+  });
+
+  describe('a session record written before #915 (no proofSpec)', () => {
+    /** legacy で 1 枚署名し、record から proofSpec を消す (#915 より前の Worker が書いた record と同じ形) */
+    async function seedRecordWithoutProofSpec(): Promise<void> {
+      await sign(specRequest(makeInput({ checkpointIndex: 0 }), validToken));
+      const { proofSpec: _omitted, ...record } = storedRecord();
+      kv.store.set('session:test-session:tab-1', JSON.stringify(record));
+    }
+
+    it('keeps signing the next legacy cp', async () => {
+      await seedRecordWithoutProofSpec();
+
+      const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), validToken));
+
+      expect(res.status).toBe(200);
+    });
+
+    it('treats the record as legacy and rejects a session-token@1 (409)', async () => {
+      await seedRecordWithoutProofSpec();
+
+      const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), v1Token));
+
+      expect(await errorCode(res)).toEqual({ status: 409, code: 'SPEC_MISMATCH' });
+    });
+  });
+
+  it('rejects a session record with an unknown proofSpec as unreadable (503)', async () => {
+    await sign(specRequest(makeInput({ checkpointIndex: 0 }), v1Token));
+    kv.store.set('session:test-session:tab-1', JSON.stringify({ ...storedRecord(), proofSpec: 'typing-proof@2' }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), v1Token));
+
+    expect(await errorCode(res)).toEqual({ status: 503, code: 'SESSION_STATE_UNAVAILABLE' });
+  });
+
+  it('returns the previous typing-proof@1 envelope on an identical retry (idempotency, ADR-0003)', async () => {
+    const first = await signedEnvelope(await sign(specRequest(makeInput(), v1Token)));
+    vi.setSystemTime(NOW_MS + 5_000);
+
+    const retry = await signedEnvelope(
+      await sign(specRequest(makeInput({ clientTimestamp: '2026-06-04T12:00:05.000Z' }), v1Token))
+    );
+
+    expect(retry).toEqual(first);
+  });
+
+  it('signs a second typing-proof@1 cp whose link to the first matches computeCheckpointLinkHashV1', async () => {
+    const first = await signedEnvelope(await sign(specRequest(makeInput({ checkpointIndex: 0 }), v1Token)));
+    const link = computeCheckpointLinkHashV1(first.payload);
+
+    const second = await signedEnvelope(
+      await sign(specRequest(makeInput({ checkpointIndex: 1, previousSignedCheckpointHash: link }), v1Token))
+    );
+
+    expect(second.payload.previousSignedCheckpointHash).toBe(link);
+    expect(await verifySignedCheckpointV1(second, publicKey)).toMatchObject({ valid: true });
+  });
+
+  it('rejects a session-token@1 signed by a key outside the registry (TOKEN_INVALID)', async () => {
+    const forgedPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+      'sign',
+      'verify',
+    ]);
+    const forged = await issueSessionTokenV1(
+      { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
+      v1ServerContext(),
+      { keyId: 'tcp-unregistered', privateKey: forgedPair.privateKey }
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const res = await sign(specRequest(makeInput(), forged));
+
+    expect(await errorCode(res)).toEqual({ status: 401, code: 'TOKEN_INVALID' });
+  });
+
+  it('rejects a session-token@1 issued by a key of another environment before reading KV (TOKEN_INVALID)', async () => {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const stagingEntry: CheckpointPublicKey = {
+      ...tokenRegistry[0]!,
+      keyId: 'tcp-test-staging-v1',
+      publicKeyJwk: await crypto.subtle.exportKey('jwk', pair.publicKey),
+      environment: 'staging',
+    };
+    const stagingToken = await issueSessionTokenV1(
+      { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
+      v1ServerContext(),
+      { keyId: stagingEntry.keyId, privateKey: pair.privateKey }
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const res = await sign(specRequest(makeInput(), stagingToken), [...tokenRegistry, stagingEntry]);
+
+    expect(await errorCode(res)).toEqual({ status: 401, code: 'TOKEN_INVALID' });
+    expect(kv.getCount).toBe(0);
+  });
+
+  it('rejects a session-token@1 issued for a different sessionId (TOKEN_SESSION_MISMATCH)', async () => {
+    const foreign = await issueSessionTokenV1(
+      { sessionId: 'other-session', fingerprintHash: 'f'.repeat(64) },
+      v1ServerContext(),
+      tokenSigner
+    );
+
+    const res = await sign(specRequest(makeInput(), foreign));
+
+    expect(await errorCode(res)).toEqual({ status: 401, code: 'TOKEN_SESSION_MISMATCH' });
+  });
+
+  it('rejects a session-token@1 older than SESSION_TOKEN_MAX_AGE_MS before reading KV (TOKEN_EXPIRED)', async () => {
+    const expired = await issueSessionTokenV1(
+      { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
+      v1ServerContext(NOW_MS - SESSION_TOKEN_MAX_AGE_MS - 1),
+      tokenSigner
+    );
+
+    const res = await sign(specRequest(makeInput(), expired));
+
+    expect(await errorCode(res)).toEqual({ status: 401, code: 'TOKEN_EXPIRED' });
+    expect(kv.getCount).toBe(0);
   });
 });
