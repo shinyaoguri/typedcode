@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
 import { E2E_PORTS } from '../ports.js';
-import { EditorApp, listProofEntries } from './helpers/app.js';
+import { EditorApp, listProofEntries, readProofJson } from './helpers/app.js';
 import { enlargeTerminal } from './helpers/cExecution.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
@@ -225,6 +225,33 @@ test('production build: JS だけの起動と編集では C / C++ の実行系 (
 
   const leaked = requested.filter((url) => C_RUNTIME_ASSETS.some((re) => re.test(new URL(url).pathname)));
   expect(leaked, `JS だけの利用で取得した URL:\n${requested.join('\n')}`).toEqual([]);
+});
+
+/**
+ * 新仕様 (typing-proof@1) への dev 限定の切り替え (#935) は本番に残さない。切り替えの名前 (URL のクエリと
+ * localStorage のキー) は `import.meta.env.DEV` のガードごと dist から消え、localStorage に書いても本番は legacy で記録する。
+ */
+test('production build: typing-proof@1 への dev 限定の切り替えが dist に残らず、効かない (#935)', async ({ page }) => {
+  const assets = readdirSync(join(EDITOR_DIST, 'assets')).filter((name) => name.endsWith('.js'));
+  expect(assets.length, 'editor-assets に JS が無い (assetsDir が変わった)').toBeGreaterThan(0);
+  const leaked = assets.filter((name) => {
+    const text = readFileSync(join(EDITOR_DIST, 'assets', name), 'utf8');
+    return text.includes('tcProofSpec') || text.includes('typedcode.dev.proofSpec');
+  });
+  expect(leaked).toEqual([]);
+
+  await page.addInitScript(() => {
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@1');
+  });
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.typeCode('int a = 1;\n');
+  await app.waitForSynced();
+  const proof = await readProofJson(await app.exportAllTabs());
+  expect(
+    proof.kind,
+    '本番では localStorage に書いても legacy の proof (新仕様の proof は kind を持つ)'
+  ).toBeUndefined();
 });
 
 test('production build: /author に教材フォルダの dev 限定フックが残っていない', async ({ page }) => {

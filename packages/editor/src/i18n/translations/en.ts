@@ -462,6 +462,7 @@ export const en: TranslationKeys = {
     codeExecExit: 'exit: ${code}',
     codeExecElapsed: 'elapsed: ${ms}ms',
     reflectionNote: 'Reflection note',
+    languageSet: 'Language: ${language}',
   },
 
   events: {

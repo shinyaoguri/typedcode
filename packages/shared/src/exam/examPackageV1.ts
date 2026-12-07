@@ -28,7 +28,14 @@ import {
   type ExamPackageCoreV1,
 } from '../specs/typingProofV1/examPackage.js';
 import { decodeExamPlaintext, encodeExamBundle, parseExamBundle } from './examBundle.js';
-import { openExamCiphertext, sealExamPlaintext } from './examPackage.js';
+import {
+  checkExamKeyValidityAtRelease,
+  openExamCiphertext,
+  sealExamPlaintext,
+  type ExamPackageSignatureResult,
+} from './examPackage.js';
+import { EXAM_AUTHORITY_KEYS, findExamAuthorityKey, type ExamAuthorityKey } from '../examAuthorityKeys/index.js';
+import { importVerifyKeyV1 } from '../specs/typingProofV1/signatures.js';
 
 /** exam-package@1 のファイル (署名 core + ECDSA-P256 の署名の hex) */
 export type ExamPackageFileV1 = ExamPackageCoreV1 & { signature: string };
@@ -130,6 +137,37 @@ export function parseExamPackageV1(input: unknown): ExamPackageParseResultV1 {
 /** ファイルの署名を公開鍵で検証する (`UTF-8(C(core))` に対する ECDSA-P256) */
 export function verifyExamPackageFileSignatureV1(file: ExamPackageFileV1, publicKey: CryptoKey): Promise<boolean> {
   return verifyExamPackageCoreSignatureV1(examPackageCoreOfV1(file), file.signature, publicKey);
+}
+
+/**
+ * 出題者鍵 registry でファイルの署名を検証する (editor の試験ゲート用。legacy の `verifyExamPackageSignature` の
+ * 新仕様版。#935)。信頼の根は常に registry で、未登録の keyId は信頼しない。鍵の有効期間・失効は `releaseTime`
+ * (出題者の自己申告。system-spec §6.4 手順 1) で判定する。検証器 (`verifyProofBySpec`) が proof の束縛で同じ判定をするので、
+ * これはゲートで偽のパッケージを開かないための入口の検査。`file` は `parseExamPackageV1` で読んだものを渡すこと
+ */
+export async function verifyExamPackageFileV1WithRegistry(
+  file: ExamPackageFileV1,
+  registry: readonly ExamAuthorityKey[] = EXAM_AUTHORITY_KEYS
+): Promise<ExamPackageSignatureResult> {
+  const registryEntry = findExamAuthorityKey(file.keyId, registry) ?? null;
+  if (!registryEntry) {
+    return { valid: false, reason: `Unknown keyId: ${file.keyId}`, registryEntry: null, keyStatus: 'unknown' };
+  }
+  const validity = checkExamKeyValidityAtRelease(registryEntry, file.releaseTime);
+  if (!validity.ok) {
+    return validity.keyStatus
+      ? { valid: false, reason: validity.reason, registryEntry, keyStatus: validity.keyStatus }
+      : { valid: false, reason: validity.reason, registryEntry };
+  }
+  try {
+    const publicKey = await importVerifyKeyV1(registryEntry.publicKeyJwk);
+    if (!(await verifyExamPackageFileSignatureV1(file, publicKey))) {
+      return { valid: false, reason: 'Signature does not match', registryEntry, keyStatus: validity.keyStatus };
+    }
+  } catch {
+    return { valid: false, reason: 'Signature could not be verified', registryEntry, keyStatus: validity.keyStatus };
+  }
+  return { valid: true, registryEntry, keyStatus: validity.keyStatus };
 }
 
 /**

@@ -18,8 +18,14 @@ import {
   canonicalizeStartToken,
   computeExamPackageHash,
   parseExamPackageManifestResult,
+  parseExamPackageV1,
+  verifyExamPackageFileV1WithRegistry,
+  decryptExamPackageV1,
+  examPackageCoreOfV1,
+  typingProofV1,
   escapeHtml,
   type ExamPackageManifest,
+  type ExamPackageFileV1,
 } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
@@ -45,8 +51,9 @@ export interface ExamGateAttestationSlot {
  * (問題=タブの分解 / examContext の組み立て) は呼び出し側 (runExamUnlock) に委ねる。
  * 平文は単一 markdown (v1) か N問バンドル (v2) で、呼び出し側が decodeExamPlaintext で分岐する。
  */
-export interface ExamUnlockResult {
-  manifest: ExamPackageManifest;
+export type ExamUnlockResult = LegacyExamUnlockResult | ExamPackageV1UnlockResult;
+
+interface ExamUnlockBase {
   plaintext: string;
   /** SHA-256(signing core)。各タブの束縛で共有する。 */
   packageHash: string;
@@ -54,10 +61,35 @@ export interface ExamUnlockResult {
   startToken: string;
 }
 
+/** 従来の `.tcexam` (manifest)。`format` は省略でき、省略は legacy */
+export interface LegacyExamUnlockResult extends ExamUnlockBase {
+  format?: 'legacy';
+  manifest: ExamPackageManifest;
+}
+
+/**
+ * exam-package@1 (#935)。ファイルの形式がタブの記録の仕様を決める (これを開いたタブは typing-proof@1 で記録する)。
+ * 平文は問題バンドルだけ (単一問題の旧形式は無い)。
+ */
+export interface ExamPackageV1UnlockResult extends ExamUnlockBase {
+  format: 'exam-package@1';
+  manifest: ExamPackageFileV1;
+}
+
+/** ゲートが読み込んだ問題パッケージ (形式ごと) */
+type LoadedPackage =
+  | { format: 'legacy'; manifest: ExamPackageManifest }
+  | { format: 'exam-package@1'; manifest: ExamPackageFileV1 };
+
+/** JSON が exam-package@1 の形式の宣言 (`kind: 'exam-package'`) を持つか。従来の `.tcexam` は持たない */
+function isExamPackageV1Json(json: unknown): boolean {
+  return typeof json === 'object' && json !== null && (json as { kind?: unknown }).kind === 'exam-package';
+}
+
 export class ExamStartGate {
   private overlay: HTMLElement | null = null;
   private a11y: DialogA11yHandle | null = null;
-  private manifest: ExamPackageManifest | null = null;
+  private manifest: LoadedPackage | null = null;
 
   /**
    * ゲート内の人間確認の容器 (#236)。`prompt()` を呼んだ後 (オーバーレイを描いた後) だけ返す。
@@ -134,12 +166,19 @@ export class ExamStartGate {
           // 新しい形式を「不正」と読ませると、受験者はファイルを選び直し続けてしまう。
           let rejection: { message: string; reason: string } | null = null;
           try {
-            const parsed = parseExamPackageManifestResult(JSON.parse(String(reader.result)));
-            if (parsed.ok) {
-              this.manifest = parsed.manifest;
+            const json: unknown = JSON.parse(String(reader.result));
+            // 形式は `kind` で決まる (#935)。exam-package@1 は `kind: 'exam-package'` を持ち、従来の `.tcexam` は持たない
+            const v1 = isExamPackageV1Json(json) ? parseExamPackageV1(json) : null;
+            const parsed = v1 ? null : parseExamPackageManifestResult(json);
+            if (v1?.ok) {
+              this.manifest = { format: 'exam-package@1', manifest: v1.file };
               filenameEl.textContent = file.name;
               dropzone.classList.add('has-file');
-            } else if (parsed.code === 'unsupportedFormatVersion') {
+            } else if (parsed?.ok) {
+              this.manifest = { format: 'legacy', manifest: parsed.manifest };
+              filenameEl.textContent = file.name;
+              dropzone.classList.add('has-file');
+            } else if (parsed && parsed.code === 'unsupportedFormatVersion') {
               rejection = parsed.newer
                 ? { message: t('exam.gate.errorNewerFormat'), reason: 'newer-format' }
                 : { message: t('exam.gate.errorUnsupportedFormat'), reason: 'unsupported-format' };
@@ -224,7 +263,7 @@ export class ExamStartGate {
       showError(t('exam.gate.errorNoFile'));
       return;
     }
-    const manifest = this.manifest;
+    const loaded = this.manifest;
     const token = canonicalizeStartToken(rawCode);
     if (token.length === 0) {
       showError(t('exam.gate.errorNoCode'));
@@ -237,6 +276,31 @@ export class ExamStartGate {
     startBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(t('exam.gate.unlocking'))}`;
 
     try {
+      if (loaded.format === 'exam-package@1') {
+        // exam-package@1 (#935): 出題者鍵 registry で署名検証 → 監督コードで復号 → packageHash
+        const file = loaded.manifest;
+        const sig = await verifyExamPackageFileV1WithRegistry(file);
+        if (!sig.valid) {
+          showError(t('exam.gate.errorUntrusted'));
+          return;
+        }
+        const dec = await decryptExamPackageV1(file, token);
+        if (!dec.ok) {
+          // 誤コードと、平文がバンドルでない (= 仕様に合わない問題) を分ける。後者は作り直しが要る形式不正
+          showError(dec.code === 'decrypt-failed' ? t('exam.gate.errorWrongCode') : t('exam.gate.errorInvalidFile'));
+          return;
+        }
+        const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(file));
+        onSuccess({
+          format: 'exam-package@1',
+          manifest: file,
+          plaintext: dec.plaintext,
+          packageHash,
+          startToken: token,
+        });
+        return;
+      }
+      const manifest = loaded.manifest;
       // 1. 出題者鍵レジストリで署名検証 (本物の問題か)
       const sig = await verifyExamPackageSignature(manifest);
       if (!sig.valid) {

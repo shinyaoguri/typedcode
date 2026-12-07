@@ -33,6 +33,7 @@ export {
   parseExamPackageV1,
   decryptExamPackageV1,
   verifyExamPackageFileSignatureV1,
+  verifyExamPackageFileV1WithRegistry,
   examPackageCoreOfV1,
 } from './examPackageV1.js';
 export type {

@@ -20,14 +20,8 @@ import { PRE_EXPORT_VERIFICATION_BUDGET_MS } from '../config/timeouts.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
-import {
-  createExportNamer,
-  proofBaseName,
-  summarizeProcess,
-  verifyProofFile,
-  type HumanAttestationEventData,
-  type ProofFile,
-} from '@typedcode/shared';
+import { createExportNamer, proofBaseName, summarizeProcess, type HumanAttestationEventData } from '@typedcode/shared';
+import { verifyExportedProof } from './selfVerify.js';
 import { SelfReviewDialog } from '../ui/components/SelfReviewDialog.js';
 
 /** export 前 Turnstile 認証の取得結果 (記録は呼び出し側)。 */
@@ -379,8 +373,9 @@ export class ProofExporter {
   }
 
   /**
-   * ダウンロードの後に、ZIP に入れたのと同じ proof.json (全タブ分) を検証器 (`verifyProofFile`) にかけて
-   * 結果を通知する (#586。#779 で全タブ版へ移した)。
+   * ダウンロードの後に、ZIP に入れたのと同じ proof.json (全タブ分) をその版の検証器にかけて
+   * 結果を通知する (#586。#779 で全タブ版へ移した)。検証器は仕様で分ける (`selfVerify.ts`。legacy は
+   * `verifyProofFile`、typing-proof@1 は `verifyProofBySpec`。#935)。
    *
    * 全部 valid なら成功、1 つでも invalid か検証の throw があれば `export.verifyFailed` を 1 回だけ出す
    * (通知の欄は 1 つで、続けて出すと上書きされるため)。
@@ -394,8 +389,8 @@ export class ProofExporter {
     try {
       let allValid = true;
       for (const proofJson of proofJsons) {
-        const verification = await verifyProofFile(JSON.parse(proofJson) as ProofFile, undefined, { mode: 'fast' });
-        console.log('[TypedCode] Verification result:', verification);
+        const verification = await verifyExportedProof(JSON.parse(proofJson), new Date().toISOString());
+        console.log('[TypedCode] Verification result:', verification.legacy ?? verification);
         if (!verification.valid) allValid = false;
       }
       this.callbacks.onNotification?.(
@@ -500,7 +495,9 @@ export class ProofExporter {
           return;
         }
         const content = tab.model.getValue();
-        const proof = await tab.typingProof.exportProof(content);
+        // typing-proof@1 のタブは `exportProofV1` で出す (#935)。legacy の `exportProof` は新仕様の記録を拒否する
+        const isV1 = tab.typingProof.spec === 'typing-proof@1';
+        const proof = isV1 ? await tab.typingProof.exportProofV1(content) : await tab.typingProof.exportProof(content);
 
         // 最終 checkpoint が作成された直後で signing が pending な可能性がある。
         // JSON シリアライズ前に最大 5 秒待機して envelope を反映させる。
@@ -523,13 +520,18 @@ export class ProofExporter {
         fileList.push(uniqueSourceFilename);
 
         // 証明JSONを追加（フラット）
-        const proofWithContent = {
-          ...proof,
-          mode: this.mode,
-          filename: tab.filename,
-          content,
-          language: tab.language,
-        };
+        // typing-proof@1 の `mode` と `language` は root とチェーン (`languageSet`) に束縛された値なので、
+        // ここで上書きしない (上書きは検証器の `declarations` 検査で落ちる)。`content` も proof が持つ。
+        // legacy は従来どおり、export 時のモード・言語で上書きする
+        const proofWithContent = isV1
+          ? { ...proof, filename: tab.filename }
+          : {
+              ...proof,
+              mode: this.mode,
+              filename: tab.filename,
+              content,
+              language: tab.language,
+            };
         const proofJson = JSON.stringify(proofWithContent, null, 2);
         zip.file(logFilename, proofJson);
         logList.push(logFilename);

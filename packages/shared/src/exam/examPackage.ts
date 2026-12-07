@@ -508,7 +508,7 @@ export async function verifyExamPackageSignature(
  *   - status='revoked' で revokedAt 無し → 安全側で reject
  *   - registry の日時が parse 不能 → そのエントリを信頼しない (fail-closed)
  */
-function checkExamKeyValidityAtRelease(
+export function checkExamKeyValidityAtRelease(
   entry: ExamAuthorityKey,
   releaseTime: string
 ):
