@@ -437,11 +437,12 @@ export function buildAssuranceInput(
 }
 
 /**
- * 三層保証を導出する (`deriveAssurance(buildAssuranceInput(...))` + 新仕様の時刻層の上限)。
+ * 三層保証を導出する (`deriveAssurance(buildAssuranceInput(...))` + 新仕様の時刻層の安全網)。
  *
- * 新仕様 (typing-proof@1) の署名 cp には post-hoc (#320) の照合が無い。照合していないものを「事後の一括署名ではない」と
- * 読ませないよう、時刻アンカー層は `anchored` に上げず `partial` で止める (verify-cli の `temporalCapped` と同じ。legacy より
- * 甘くしない。shared が post-hoc を返すようになったら外す = #939)。表示側 (TabController) はこちらを呼ぶ。
+ * 新仕様 (typing-proof@1) の post-hoc (#320) は、shared が返す照合 (`temporal`) を `specResult.ts` が写し、
+ * `buildAssuranceInput` の `postHocSuspected` が legacy と同じく時刻アンカー層を決める (#939)。署名 cp が検査を通ったのに
+ * 照合が無い結果 (`postHocUnchecked`) だけは、「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` で
+ * 止める (verify-cli の `temporalCapped` と同じ。legacy より甘くしない)。表示側 (TabController) はこちらを呼ぶ。
  */
 export function deriveAssuranceForResult(
   result: VerificationResultData,

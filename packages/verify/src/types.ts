@@ -182,8 +182,9 @@ export interface VerificationResultData {
    */
   languageHistory?: LanguageHistoryEntry[] | null;
   /**
-   * 署名 cp は検査を通って時刻アンカー層が `anchored` になりうるが、新仕様の検証器は post-hoc (#320) の照合を返さないので
-   * `anchored` を名乗らせない (三層保証の temporal を `partial` で止める。verify-cli の `temporalCapped` と同じ。#939 で解消)。
+   * 署名 cp は検査を通って時刻アンカー層が `anchored` になりうるが、新仕様の検証器の結果に post-hoc (#320) の照合
+   * (`temporal`) が無いので `anchored` を名乗らせない (三層保証の temporal を `partial` で止める。verify-cli の
+   * `temporalCapped` と同じ安全網。shared は #939 から照合を返すので、通常は付かない)。
    */
   postHocUnchecked?: boolean;
 }
