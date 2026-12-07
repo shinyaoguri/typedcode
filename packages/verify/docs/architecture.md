@@ -10,7 +10,7 @@
 | `ui/controllers/` | `VerificationController`, `TabController`, `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js) |
-| `services/` | `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像) |
+| `services/` | `specResult` (新仕様 typing-proof@1 の `verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。verify-cli の `specResult.ts` と同じ判定), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像) |
 | `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ。検証は `services/proofVerification` へ) |
 
 ## データフロー
@@ -21,7 +21,8 @@ File Selection (drag&drop / FSA API)
   → 形式判定 (single / multi: タブ毎に独立 proof)
   → VerificationController → VerificationQueue
   → workers/verificationWorker.ts (Web Worker。メッセージ入出力のみ)
-  → services/proofVerification.runProofVerification
+  → services/proofVerification.runProofVerification (shared の identifyProofSpec で仕様を分ける。新仕様 typing-proof@1 は
+  │  verifyProofBySpec → services/specResult で既存の結果に写す = verify-cli と同じ判定。不変条件 15。以下は legacy の経路)
      ├─ verifyExamBinding (ADR-0006。package 提供時は**必ず**・verifyProofFile より前。
      │  #218: `proof.exam &&` を条件にすると exam ブロック無しの proof で束縛が黙って無効化される)
      ├─ shared の verifyProofFile (metadata / chain / PoSW / finalHash / content /

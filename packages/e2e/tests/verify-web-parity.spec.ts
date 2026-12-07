@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp, tamperFirstContentChange, writeZipVariant } from './helpers/app.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { VerifyWebApp, expectWebCliParity, proofNames, typeAndExport } from './helpers/verifyWeb.js';
 
 /**
@@ -34,6 +35,8 @@ test('verify Web の判定が同じ ZIP に対する verify-cli の判定と一�
     expect(v.pureTyping, '打鍵だけのセッション').toBe('true');
     expect(v.level).not.toBe('failed');
   }
+  // legacy の proof には「仕様と言語の履歴」カードを出さない (結果の表示は新仕様の足しで変わらない。#934)
+  expect(await web.specInfo()).toEqual({ spec: null, languageHistory: [], historyState: null });
 });
 
 test('改ざんした ZIP を verify Web が error として出し、verify-cli と同じく拒否する', async ({ page }) => {
@@ -123,5 +126,99 @@ test('下限未満の version の proof を verify Web が error として出し
     expect(v.integrity).not.toBe('failed');
     await web.selectFile(v.filename);
     expect(await web.trustIssues(), v.filename).toContainEqual({ component: 'version', severity: 'error' });
+  }
+});
+
+/*
+ * 新仕様 typing-proof@1 (#916 D2 / #934): shared の凍結 proof を検証 Web に入れ、verify-cli と同じ判定になり、仕様と
+ * 言語の切り替えの履歴が出ることを見る。凍結 proof の鍵は registry に無いので、検証 Web の dev サーバと verify-cli に
+ * テスト鍵だけを足してある (`frozenCheckpointKey: true`。本番ビルドは信頼しない)。
+ */
+
+test('typing-proof@1 の凍結 proof を verify Web が verify-cli と同じ判定で検証し、仕様と言語の履歴を出す (#934)', async ({
+  page,
+}) => {
+  const outDir = test.info().outputPath('frozen-v1');
+  const casual = writeFrozenProof('casual', outDir, 'casual_proof.json');
+  const session = writeFrozenProof('session', outDir, 'session_proof.json');
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([casual, session]);
+
+  const expectedHistory = {
+    casual: [{ sequence: 1, language: 'python' }],
+    session: [
+      { sequence: 1, language: 'javascript' },
+      { sequence: 25, language: 'typescript' },
+      { sequence: 27, language: 'javascript' },
+    ],
+  };
+  for (const [name, path] of [
+    ['casual', casual],
+    ['session', session],
+  ] as const) {
+    const cli = runVerifyCliWithVerdicts(path, ['--mode', 'fast'], { frozenCheckpointKey: true });
+    expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
+
+    const [verdict] = await web.readVerdicts([`${name}_proof.json`]);
+    expectWebCliParity([verdict!], cli);
+    expect(verdict!.status, JSON.stringify(verdict)).not.toBe('error');
+    expect(verdict!.integrity, 'fast は PoSW を再計算しないので partial (#214)').toBe('partial');
+
+    const specInfo = await web.specInfo();
+    expect(specInfo.spec).toBe('typing-proof@1');
+    expect(specInfo.languageHistory, `${name}: チェーンから導いた履歴`).toEqual(expectedHistory[name]);
+    // Web の表示は CLI の `--result-json` と同じ仕様・同じ履歴
+    expect(cli.verdicts[0]!.spec).toBe(specInfo.spec);
+    expect(cli.verdicts[0]!.languageHistory).toEqual(specInfo.languageHistory);
+  }
+});
+
+test('typing-proof@1 の時刻アンカー層は post-hoc を照合できないので anchored に上げず、verify Web も verify-cli も partial で止める (#939)', async ({
+  page,
+}) => {
+  const session = writeFrozenProof('session', test.info().outputPath('frozen-v1'), 'session_proof.json');
+
+  const cli = runVerifyCliWithVerdicts(session, ['--mode', 'fast'], { frozenCheckpointKey: true });
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([session]);
+  const [verdict] = await web.readVerdicts(['session_proof.json']);
+
+  expectWebCliParity([verdict!], cli);
+  expect(verdict!.temporal, '署名 cp はあるが post-hoc を照合していない').toBe('partial');
+  expect(cli.verdicts[0]!.assurance.temporal).toBe('partial');
+});
+
+test('改ざんした typing-proof@1 の proof を verify Web が error として出し、verify-cli と同じく拒否する (#934)', async ({
+  page,
+}) => {
+  const outDir = test.info().outputPath('frozen-v1');
+  // 宣言 (language) だけを書き換える: チェーンの言語の履歴 (python) と合わなくなる。content の書き換えは別の検査で落ちる。
+  const wrongLanguage = writeFrozenProof('casual', outDir, 'wrong-language_proof.json', (proof) => {
+    proof.language = 'ruby';
+  });
+  const wrongContent = writeFrozenProof('casual', outDir, 'wrong-content_proof.json', (proof) => {
+    proof.content += 'x';
+  });
+  // 旧仕様の反復数 (10000) を名乗るイベント: 新仕様の反復数 (1000) と合わない
+  const wrongIterations = writeFrozenProof('casual', outDir, 'wrong-iterations_proof.json', (proof) => {
+    proof.proof.events[0]!.posw!.iterations = 10_000;
+  });
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([wrongLanguage, wrongContent, wrongIterations]);
+
+  for (const path of [wrongLanguage, wrongContent, wrongIterations]) {
+    const name = path.split('/').pop()!;
+    const cli = runVerifyCliWithVerdicts(path, ['--mode', 'fast'], { frozenCheckpointKey: true });
+    expect(cli.exitCode, `${name} must be rejected\n${cli.stdout}`).toBe(1);
+
+    const [verdict] = await web.readVerdicts([name]);
+    expectWebCliParity([verdict!], cli);
+    expect(verdict!.status, JSON.stringify(verdict)).toBe('error');
+    expect([null, 'failed'], JSON.stringify(verdict)).toContain(verdict!.integrity);
   }
 });

@@ -147,6 +147,11 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
             report: verificationResult.signedCheckpointReport,
           }
         : undefined,
+    // 新仕様 (typing-proof@1。#934): 仕様の識別子と言語の切り替えの履歴。legacy の proof では undefined (カードを出さない)
+    spec:
+      verificationResult.spec === 'typing-proof@1' && verificationResult.languageHistory !== undefined
+        ? { id: verificationResult.spec, languageHistory: verificationResult.languageHistory }
+        : undefined,
     // 試験モード (ADR-0006): exam proof のときのみ束縛検証結果を渡す。
     examBinding:
       proofData.exam && verificationResult.exam

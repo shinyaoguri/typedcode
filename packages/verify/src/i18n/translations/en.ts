@@ -166,6 +166,13 @@ export const en: VerifyTranslationKeys = {
     anchoringNoFailures: 'All envelopes passed individual verification',
     anchoringFailedAt: 'cp #{cpIdx} / event {eventIdx}: {reason}',
     anchoringWarningRevoked: '⚠ Key was revoked, but the signature predates revokedAt, so we trust it with a warning',
+    // 仕様と言語の履歴 (typing-proof@1。#934)
+    specTitle: 'Spec and language history',
+    specId: 'Spec identifier',
+    specLanguageHistory: 'Language history',
+    specHistoryEvent: 'Event #${sequence}',
+    specHistoryEmpty: 'None recorded',
+    specHistoryUnavailable: 'Unavailable (the chain records break the rules)',
     // Exam binding (ADR-0006)
     examBinding: 'Exam binding',
     examProblem: 'Problem',

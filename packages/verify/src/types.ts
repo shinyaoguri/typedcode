@@ -12,7 +12,12 @@ import type {
   RootAnchorFailure,
   SubmissionPairStatus,
   UntrustedEnvironmentKey,
+  SpecId,
+  TypingProofV1Detail,
 } from '@typedcode/shared';
+
+/** 言語の切り替えの履歴の 1 件 (shared の `LanguageHistoryEntryV1`。`typing-proof@1` のチェーンから導いた値) */
+export type LanguageHistoryEntry = NonNullable<TypingProofV1Detail['languageHistory']>[number];
 
 // Extended proof data with content and language
 export interface ProofFile extends ExportedProof {
@@ -166,6 +171,21 @@ export interface VerificationResultData {
     packageProvided: boolean;
     binding?: ExamBindingVerificationResult;
   };
+  /**
+   * 検証に使った仕様 (shared の `identifyProofSpec`。#934)。`typing-proof@1` のときだけ載せる
+   * (legacy の proof の結果は変えない = undefined)。固定の識別子で、proof 由来の文字列ではない。
+   */
+  spec?: SpecId;
+  /**
+   * チェーンから導いた言語の切り替えの履歴 (`typing-proof@1` のときだけ。undefined = 履歴の概念が無い仕様)。
+   * null = 規則に合わず導けなかった。言語の文字は shared が許す文字種だけだが、表示は `textContent` で出す。
+   */
+  languageHistory?: LanguageHistoryEntry[] | null;
+  /**
+   * 署名 cp は検査を通って時刻アンカー層が `anchored` になりうるが、新仕様の検証器は post-hoc (#320) の照合を返さないので
+   * `anchored` を名乗らせない (三層保証の temporal を `partial` で止める。verify-cli の `temporalCapped` と同じ。#939 で解消)。
+   */
+  postHocUnchecked?: boolean;
 }
 
 /** UI が「根拠」を示すために worker が組み立てる詳細情報。 */

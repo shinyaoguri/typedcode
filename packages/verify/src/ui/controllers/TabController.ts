@@ -18,8 +18,8 @@ import type { VerifyTabState, ProgressDetails, VerifyScreenshot, VerificationSte
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
 import { TrustCalculator } from '../../services/TrustCalculator';
 import { summarizeTabScreenshots } from '../../services/screenshotSummary';
-import { buildAssuranceInput } from '../../services/proofVerification';
-import { deriveAssurance, summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
+import { deriveAssuranceForResult } from '../../services/proofVerification';
+import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
 import { t } from '../../i18n/index';
 
 export interface TabControllerDependencies {
@@ -369,7 +369,7 @@ export class TabController {
     const vr = tabState.verificationResult;
     const assurance: AssuranceResult | undefined = vr
       ? // undefined = 未検査 (proof.json 単体)。CLI も同じく undefined を渡すので integrity に影響しない。
-        deriveAssurance(buildAssuranceInput(vr, { screenshotsTampered: screenshotSummary?.tampered }))
+        deriveAssuranceForResult(vr, { screenshotsTampered: screenshotSummary?.tampered })
       : undefined;
 
     // trustResult を追加してレンダリング

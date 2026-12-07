@@ -179,6 +179,13 @@ export interface VerifyTranslationKeys {
     anchoringNoFailures: string;
     anchoringFailedAt: string;
     anchoringWarningRevoked: string;
+    // 仕様と言語の履歴 (typing-proof@1。#934)
+    specTitle: string;
+    specId: string;
+    specLanguageHistory: string;
+    specHistoryEvent: string;
+    specHistoryEmpty: string;
+    specHistoryUnavailable: string;
     // 試験束縛 (ADR-0006)
     examBinding: string;
     examProblem: string;

@@ -13,29 +13,40 @@
 
 import {
   CHECKPOINT_PUBLIC_KEYS,
+  EXAM_AUTHORITY_KEYS,
+  deriveAssurance,
   findCheckpointPublicKey,
+  identifyProofSpec,
+  isCheckpointKeyEnvironmentTrusted,
   parseVersionStrict,
   runAnalysis,
   summarizeAnalysisForAssurance,
   verifyExamBinding,
+  verifyProofBySpec,
   verifyProofFile,
 } from '@typedcode/shared';
 import type {
   AnalysisReport,
   Analyzer,
   AssuranceInput,
+  AssuranceResult,
   CheckpointData,
   CheckpointPublicKey,
   ExamAuthorityKey,
   ExamPackageManifest,
+  FullVerificationResult,
   ProofFile as SharedProofFile,
   SignedCheckpointsVerificationResult,
+  SpecId,
+  SpecSupport,
+  SpecVerificationContext,
   StoredEvent,
 } from '@typedcode/shared';
 import type {
   AnchorEnvelopeIssue,
   AnchorKeyInfo,
   AnchorPoint,
+  LanguageHistoryEntry,
   PoswMode,
   ProofFile,
   SignedCheckpointReport,
@@ -43,6 +54,7 @@ import type {
   VerificationResultData,
 } from '../types.js';
 import { trustedKeyEnvironmentsForBuild } from './checkpointKeyTrust.js';
+import { projectSpecResult } from './specResult.js';
 
 /** 検証以前に弾く不備 (i18n キー)。Worker はこれを sendError で返す。 */
 export type UnsupportedProofReason = 'errors.unsupportedFormat' | 'errors.noEvents';
@@ -69,6 +81,27 @@ export interface RunProofVerificationOptions {
   analyzers?: readonly Analyzer[];
   /** 分析器 1 つあたりの期限 (ms, テストから注入)。未指定なら shared の `ANALYZER_TIMEOUT_MS`。 */
   analysisTimeoutMs?: number;
+  /**
+   * 仕様別の入口に渡す評価時刻 (ISO 8601)。未指定なら実行時の時刻。typing-proof@1 の規則は評価時刻を判定に使わず結果に写すだけ
+   * (system-spec §6.5) なので、結論は時刻に依存しない。テストが固定するための口で、UI からは渡さない。
+   */
+  evaluationTime?: string;
+}
+
+/** 新形式の識別子 (`kind` / `specVersion`) を名乗る入力か。名乗るなら legacy の版のゲートには落とさない (shared の識別と同じ) */
+function declaresNewFormat(proof: unknown): boolean {
+  return typeof proof === 'object' && proof !== null && ('kind' in proof || 'specVersion' in proof);
+}
+
+/**
+ * proof を shared の `verifyProofBySpec` に流すか (#934 / #916 D2。verify-cli の `usesSpecEntry` と同じ分け方)。
+ * 流すのは typing-proof@1 と、新形式の識別子を持つのに対応していない (未登録の版・構造不正) 入力だけ。後者は legacy の版のゲートへ
+ * 落とさず、仕様の入口の `unsupported` / `malformed` で失敗にする。legacy 1.2.0 と `version` だけを持つ旧版は従来の
+ * `verifyProofFile` の経路 (結果の表示も変えない。legacy の入口の置き換えは #811)。
+ */
+export function usesSpecEntry(proof: unknown, support: SpecSupport = identifyProofSpec(proof)): boolean {
+  if (support.status === 'supported') return support.spec === 'typing-proof@1';
+  return declaresNewFormat(proof);
 }
 
 /**
@@ -76,6 +109,8 @@ export interface RunProofVerificationOptions {
  * metadata (v3.0.0 以降) と events が無い proof は検証対象外として UI にエラーを出す。
  */
 export function findUnsupportedProofReason(proof: ProofFile): UnsupportedProofReason | null {
+  // 新形式の識別子を持つ入力の構造は仕様の入口が確かめる (結果に失敗の理由が出る)。legacy の形を要求しない
+  if (usesSpecEntry(proof)) return null;
   // content は空文字列を許可（初期化のみのファイル）
   const hasContent = proof.content !== undefined && proof.content !== null;
   if (!proof.typingProofHash || !proof.typingProofData || !hasContent) {
@@ -165,40 +200,87 @@ export async function runProofVerification(
 ): Promise<VerificationResultData> {
   const mode: VerificationMode = options.mode ?? 'full';
   const sharedProof = proof as unknown as SharedProofFile;
-  const totalEvents = proof.proof?.events?.length ?? 0;
+  // 仕様ごとに検証器を分ける (#934 / #916 D2)。新仕様 (typing-proof@1) だけを shared の `verifyProofBySpec` に流し、
+  // legacy は従来の `verifyProofFile` の経路のまま (結果の表示も変えない。legacy の入口の置き換えは #811)。
+  const support = identifyProofSpec(proof);
+  const viaSpec = usesSpecEntry(proof, support);
+  const events: StoredEvent[] = Array.isArray(proof.proof?.events) ? proof.proof.events : [];
+  const totalEvents = events.length;
 
-  // 1. 試験モード (ADR-0006): package が渡されたら**必ず**完全束縛を検証する。
-  //    #218: `proof.exam &&` を条件にすると exam ブロックの無い proof で束縛が黙って無効になる
-  //    (CLI 側と同じ fail-open)。shared の `verifyExamBinding` が exam 無しを fail-closed で弾く。
-  //    root アンカー gate (#131) の exam 免除は「検証済み束縛」に基づくので verifyProofFile より前に計算する。
-  let examBinding: NonNullable<VerificationResultData['exam']>['binding'];
-  if (options.manifest) {
-    try {
-      examBinding = await verifyExamBinding(sharedProof, options.manifest, {
-        ...(options.examAuthorityRegistry ? { examAuthorityRegistry: options.examAuthorityRegistry } : {}),
-      });
-    } catch (err) {
-      examBinding = {
-        valid: false,
-        packageSignatureValid: false,
-        packageHashMatches: false,
-        rootMatches: false,
-        problemContentHashMatches: false,
-        identifiersMatch: false,
-        timeBox: null,
-        reason: `Exam binding verification threw: ${err instanceof Error ? err.message : String(err)}`,
-      };
+  let result: FullVerificationResult;
+  let examResult: VerificationResultData['exam'];
+  let spec: SpecId | undefined;
+  let languageHistory: LanguageHistoryEntry[] | null | undefined;
+  let postHocUnchecked = false;
+
+  if (viaSpec) {
+    // typing-proof@1 (と、新形式の識別子を持つが仕様の検証器に渡せない入力): 仕様の入口で検証し、既存の表示が読む形へ写す。
+    // 写し方は verify-cli (`specResult.ts`) と同じ判定。問題パッケージは legacy の `.tcexam` (manifest) しか読めないので、
+    // 渡されたら「渡したのに束縛できない」として失敗にする (verify-cli と同じ。exam-package@1 の読み込みは別の段)。
+    const projection = projectSpecResult({
+      proof,
+      events,
+      packageProvided: !!options.manifest,
+      spec: await verifyProofBySpec(proof, {
+        mode,
+        trust: trustInput(options),
+        evaluationTime: options.evaluationTime ?? new Date().toISOString(),
+        onProgress: options.onChainProgress,
+      }),
+    });
+    result = projection.result;
+    examResult = projection.exam;
+    spec = projection.spec ?? undefined;
+    // `typing-proof@1` として検証できたときだけ履歴を載せる (仕様の検証器に渡せなかった入力は履歴の概念を持たない)
+    languageHistory = projection.spec === 'typing-proof@1' ? projection.languageHistory : undefined;
+    postHocUnchecked = projection.postHocUnchecked;
+  } else {
+    // 1. 試験モード (ADR-0006): package が渡されたら**必ず**完全束縛を検証する。
+    //    #218: `proof.exam &&` を条件にすると exam ブロックの無い proof で束縛が黙って無効になる
+    //    (CLI 側と同じ fail-open)。shared の `verifyExamBinding` が exam 無しを fail-closed で弾く。
+    //    root アンカー gate (#131) の exam 免除は「検証済み束縛」に基づくので verifyProofFile より前に計算する。
+    let examBinding: NonNullable<VerificationResultData['exam']>['binding'];
+    if (options.manifest) {
+      try {
+        examBinding = await verifyExamBinding(sharedProof, options.manifest, {
+          ...(options.examAuthorityRegistry ? { examAuthorityRegistry: options.examAuthorityRegistry } : {}),
+        });
+      } catch (err) {
+        examBinding = {
+          valid: false,
+          packageSignatureValid: false,
+          packageHashMatches: false,
+          rootMatches: false,
+          problemContentHashMatches: false,
+          identifiersMatch: false,
+          timeBox: null,
+          reason: `Exam binding verification threw: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
     }
-  }
 
-  // 2. 検証本体。metadata / chain / finalHash / content / checkpoint / 署名 cp /
-  //    sessionStartToken 突合 の合成はすべて shared 側 (CLI と同一の結論)。
-  const result = await verifyProofFile(sharedProof, options.onChainProgress, {
-    mode,
-    examBindingVerified: examBinding?.valid === true,
-    signedCheckpointKeyRegistry: options.signedCheckpointKeyRegistry,
-    trustedKeyEnvironments: trustedKeyEnvironmentsForBuild(options.trustStagingKeys),
-  });
+    // 2. 検証本体。metadata / chain / finalHash / content / checkpoint / 署名 cp /
+    //    sessionStartToken 突合 の合成はすべて shared 側 (CLI と同一の結論)。
+    result = await verifyProofFile(sharedProof, options.onChainProgress, {
+      mode,
+      examBindingVerified: examBinding?.valid === true,
+      signedCheckpointKeyRegistry: options.signedCheckpointKeyRegistry,
+      trustedKeyEnvironments: trustedKeyEnvironmentsForBuild(options.trustStagingKeys),
+    });
+
+    // #218: package を渡したのに exam ブロックが無い proof も結果に載せる (present: false)。
+    // 総合判定 (isOverallValid) はこの binding の失敗で落ちる。
+    examResult = proof.exam
+      ? {
+          present: true,
+          rootValid: result.rootValid ?? false,
+          packageProvided: !!options.manifest,
+          binding: examBinding,
+        }
+      : examBinding
+        ? { present: false, rootValid: false, packageProvided: true, binding: examBinding }
+        : undefined;
+  }
 
   const signedCheckpoints = result.signedCheckpoints ?? EMPTY_SIGNED_CHECKPOINTS;
 
@@ -214,19 +296,6 @@ export async function runProofVerification(
   } catch {
     analysis = undefined;
   }
-
-  // #218: package を渡したのに exam ブロックが無い proof も結果に載せる (present: false)。
-  // 総合判定 (isOverallValid) はこの binding の失敗で落ちる。
-  const examResult: VerificationResultData['exam'] = proof.exam
-    ? {
-        present: true,
-        rootValid: result.rootValid ?? false,
-        packageProvided: !!options.manifest,
-        binding: examBinding,
-      }
-    : examBinding
-      ? { present: false, rootValid: false, packageProvided: true, binding: examBinding }
-      : undefined;
 
   return {
     valid: result.valid,
@@ -256,13 +325,39 @@ export async function runProofVerification(
     signedCheckpointDensity: signedCheckpoints.density,
     signedCheckpointReason: signedCheckpoints.reason,
     signedCheckpointUntrustedKeys: signedCheckpoints.untrustedKeys,
-    signedCheckpointReport: buildSignedCheckpointReport(
-      proof.checkpoints ?? [],
-      signedCheckpoints,
-      options.signedCheckpointKeyRegistry
-    ),
+    signedCheckpointReport: viaSpec
+      ? buildSpecSignedCheckpointReport(proof.checkpoints ?? [], signedCheckpoints, options.signedCheckpointKeyRegistry)
+      : buildSignedCheckpointReport(proof.checkpoints ?? [], signedCheckpoints, options.signedCheckpointKeyRegistry),
     analysis,
     exam: examResult,
+    ...(spec !== undefined ? { spec } : {}),
+    ...(languageHistory !== undefined ? { languageHistory } : {}),
+    ...(postHocUnchecked ? { postHocUnchecked } : {}),
+  };
+}
+
+/**
+ * 仕様の入口 (typing-proof@1) の署名 cp のカード用の詳細。個別の cp の結果 (`details`) は shared が返さず、署名 cp の検査は
+ * 全体で 1 つ (`pass` なら全部通った) なので、`validCount` は検査が通ったときだけ署名数にする (通らなければ 0)。
+ */
+function buildSpecSignedCheckpointReport(
+  checkpoints: readonly CheckpointData[],
+  result: SignedCheckpointsVerificationResult,
+  registry: readonly CheckpointPublicKey[] | undefined
+): SignedCheckpointReport {
+  const report = buildSignedCheckpointReport(checkpoints, result, registry);
+  return { ...report, validCount: result.anchored && result.valid ? report.signedCount : 0 };
+}
+
+/** 仕様別の入口に渡す信頼。鍵は registry をビルドが信頼する環境で絞ったものだけ (verify-cli の `trustInput` と同じ。#811 の引き継ぎ) */
+function trustInput(options: RunProofVerificationOptions): SpecVerificationContext['trust'] {
+  const trusted = trustedKeyEnvironmentsForBuild(options.trustStagingKeys);
+  return {
+    label: 'verify',
+    checkpointKeys: (options.signedCheckpointKeyRegistry ?? CHECKPOINT_PUBLIC_KEYS).filter((key) =>
+      isCheckpointKeyEnvironmentTrusted(key.environment, trusted)
+    ),
+    examAuthorityKeys: options.examAuthorityRegistry ?? EXAM_AUTHORITY_KEYS,
   };
 }
 
@@ -322,6 +417,21 @@ export function buildAssuranceInput(
     // CLI は shared の `poswSkipped` を直接渡す — こちらの `poswMode` はその写像 (`poswModeFor`)。
     poswSkipped: result.poswMode === 'skipped',
   };
+}
+
+/**
+ * 三層保証を導出する (`deriveAssurance(buildAssuranceInput(...))` + 新仕様の時刻層の上限)。
+ *
+ * 新仕様 (typing-proof@1) の署名 cp には post-hoc (#320) の照合が無い。照合していないものを「事後の一括署名ではない」と
+ * 読ませないよう、時刻アンカー層は `anchored` に上げず `partial` で止める (verify-cli の `temporalCapped` と同じ。legacy より
+ * 甘くしない。shared が post-hoc を返すようになったら外す = #939)。表示側 (TabController) はこちらを呼ぶ。
+ */
+export function deriveAssuranceForResult(
+  result: VerificationResultData,
+  options: { screenshotsTampered?: number } = {}
+): AssuranceResult {
+  const derived = deriveAssurance(buildAssuranceInput(result, options));
+  return result.postHocUnchecked && derived.temporal === 'anchored' ? { ...derived, temporal: 'partial' } : derived;
 }
 
 /**
