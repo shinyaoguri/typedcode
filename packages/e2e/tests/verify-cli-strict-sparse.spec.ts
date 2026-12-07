@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { EditorApp, readProofJson } from './helpers/app.js';
+import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
 import { injectApiFault } from './helpers/faults.js';
 import {
   CHECKPOINT_TRIGGER_CODE,
@@ -52,7 +52,7 @@ test('署名が途中で止まり末尾 500 イベント超が未署名の proof
   const zipPath = await app.exportAllTabs();
 
   const proof = (await readProofJson(zipPath)) as ProofForPolicy;
-  expect(proof.rootAnchored, 'precondition: root is server-anchored').toBe(true);
+  expect(claimsRootAnchor(proof), 'precondition: root is server-anchored').toBe(true);
   expect(signedCheckpoints(proof).length, 'precondition: a signed checkpoint exists').toBeGreaterThan(0);
   expect(unsignedTailEvents(proof), 'precondition: the unsigned tail exceeds the density threshold').toBeGreaterThan(
     500

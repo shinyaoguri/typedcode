@@ -71,9 +71,10 @@ test('exam: 封印 starter と違う内容を templateInjection で注入した 
   // stdout のまま読む理由: 束縛の内訳と理由は人向け出力にしか無い (--result-json は exam 束縛の失敗を
   // 'other' までしか言わない。exam-roundtrip.spec.ts と同じ)。
   expect(result.stdout).toMatch(/Starter:\s+FAIL/);
-  expect(result.stdout).toContain(`Template injection at event ${forgedIndex} does not match the sealed starter`);
-  // starter 以外の束縛要素はすべて通る (落としたのが starter 照合であって、他の検査ではない)。
-  for (const label of ['Root binding:', 'Signature:', 'Package hash:', 'Content hash:', 'Identifiers:']) {
-    expect(result.stdout, `${label} PASS`).toMatch(new RegExp(`${label}\\s+PASS`));
-  }
+  expect(result.stdout).toMatch(/Root binding:\s+PASS/);
+  // チェーンは無傷 (落としたのが束縛の照合であって、チェーンの検査ではない)。typing-proof@1 (#937 で既定) の束縛は
+  // 段ごとの行 (Signature / Package hash ...) を持たず `Binding:` の 1 行にまとまるので、starter 以外の要素が通ることは、
+  // 同じ package で偽の注入をしない exam-roundtrip.spec.ts が `Binding: PASS` になることで見る。
+  expect(result.stdout).toMatch(/Hash Chain:\s+PASS/);
+  expect(forgedIndex, 'the forged injection comes after the sealed starter').toBeGreaterThan(injections[0]!.index);
 });

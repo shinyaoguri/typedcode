@@ -9,14 +9,20 @@ import { fileURLToPath } from 'node:url';
 export interface ExamFixture {
   /** 監督コード (正準形)。 */
   code: string;
-  /** 署名・封印した問題パッケージ (v2 バンドル 1 問、examId=e2e-exam)。 */
+  /**
+   * 署名・封印した問題パッケージ (バンドル 1 問、examId=e2e-exam)。作問画面の既定の出力と同じ `exam-package@1`
+   * (#937。既定の editor が開く形式。#936 で作った fixture)。
+   */
   packagePath: string;
-  /** examId だけが違う別の問題パッケージ。packagePath の提出に束縛されない。 */
+  /** examId だけが違う別の exam-package@1。packagePath の提出に束縛されない。 */
   otherPackagePath: string;
-  /** 同じバンドル・同じ鍵の exam-package@1 (#936。examId=e2e-exam)。 */
-  packageV1Path: string;
-  /** examId だけが違う別の exam-package@1。packageV1Path の提出に束縛されない。 */
-  otherPackageV1Path: string;
+  /**
+   * 同じバンドル・同じ鍵の legacy の `.tcexam` (formatVersion 1、v2 バンドル)。既定の editor は開かない
+   * (#937 / #916 の決定 3)。dev で legacy に上書きした editor の e2e と、拒否の e2e・束縛しない組み合わせの負の対照に使う。
+   */
+  legacyPackagePath: string;
+  /** examId だけが違う別の legacy の `.tcexam`。legacyPackagePath の提出に束縛されない。 */
+  legacyOtherPackagePath: string;
   /** 署名に使った出題者鍵の keyId (公開鍵は fixtures/exam/authority-keys.mjs)。 */
   keyId: string;
   /** 封印した問題 p1 の starter の内容 (#718。正規 editor が #2 templateInjection に記録する)。 */
@@ -54,10 +60,10 @@ export function loadExamFixture(): ExamFixture | null {
   };
   return {
     code: m.code,
-    packagePath: join(FIXTURE_DIR, m.package),
-    otherPackagePath: join(FIXTURE_DIR, m.otherPackage),
-    packageV1Path: join(FIXTURE_DIR, m.packageV1),
-    otherPackageV1Path: join(FIXTURE_DIR, m.otherPackageV1),
+    packagePath: join(FIXTURE_DIR, m.packageV1),
+    otherPackagePath: join(FIXTURE_DIR, m.otherPackageV1),
+    legacyPackagePath: join(FIXTURE_DIR, m.package),
+    legacyOtherPackagePath: join(FIXTURE_DIR, m.otherPackage),
     keyId: m.keyId,
     starter: m.starter ?? '',
   };

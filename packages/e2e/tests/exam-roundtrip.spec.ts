@@ -12,7 +12,9 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  * 試験 (exam) モードの round-trip (#229): 封印問題パッケージを監督コードで解錠 → 打鍵 → export →
  * `verify-cli --exam-package` が束縛まで検証して pass する。
  *
- * オラクルは verify-cli の結論 (exit code と Exam binding セクションの PASS 行)。
+ * オラクルは verify-cli の結論 (exit code と Exam binding セクションの PASS 行)。fixture は既定の作問画面と同じ exam-package@1 で、
+ * 解錠したタブは typing-proof@1 で記録する (#937)。束縛は root の exam anchor が持ち、legacy の `examOpened` イベントは無い。
+ * verify-cli の束縛の行は段ごとではなく `Binding:` の 1 行にまとまる (署名・package hash・識別子・問題 hash・許可言語)。
  * - 誤コードはゲートに留まり (sticky)、正コードで解錠できる (Argon2id の復号は本番パラメータのまま)
  * - 負のオラクル: 別の問題パッケージ (examId だけ違う) を渡すと exit 1。出題者鍵を信頼しない
  *   本物の registry で検証しても exit 1 (E2E 用の鍵が差し込まれていることが pass の前提だと確かめる)
@@ -86,15 +88,16 @@ test('exam: 誤コードはゲートに留まり、正コードで解錠 → 打
   // #778: 問題文を ZIP に入れるのは授業・課題だけ。試験の ZIP には入れない。
   expect((await listZipEntries(zipPath)).filter((name) => name.includes('_problem'))).toEqual([]);
 
-  // proof は exam として束縛され、開封イベントと署名 envelope が載っている。
-  const proof = (await readProofJson(zipPath)) as { mode?: string; exam?: unknown; checkpoints?: ProofCheckpoint[] };
+  // proof は typing-proof@1 の試験として記録され (束縛は root の exam anchor)、言語の決定と署名 envelope が載っている。
+  const proof = (await readProofJson(zipPath)) as { kind?: string; mode?: string; checkpoints?: ProofCheckpoint[] };
+  expect(proof.kind).toBe('typing-proof');
   expect(proof.mode).toBe('exam');
-  expect(proof.exam, 'proof carries the exam block').toBeTruthy();
   const events = await readProofEvents(zipPath);
-  expect(
-    events.some((e) => e.type === 'examOpened'),
-    'examOpened (#1) recorded on unlock'
-  ).toBe(true);
+  expect(events.map((e) => e.type).slice(0, 3), '#0 attestation, #1 language, #2 sealed starter').toEqual([
+    'humanAttestation',
+    'languageSet',
+    'templateInjection',
+  ]);
   // #236: ゲート中に得た token で #0 が verified になる (合成の 'unsigned' ではない)。
   expect(events[0]?.type).toBe('humanAttestation');
   const attestation = events[0]?.data as { verified?: boolean; signature?: string; action?: string } | undefined;
@@ -120,8 +123,8 @@ test('exam: 誤コードはゲートに留まり、正コードで解錠 → 打
     // stdout のまま残す理由: 束縛の内訳 (署名・packageHash・root・内容ハッシュ) は人向け出力にしか無い
     // (--result-json は exam 束縛の失敗を 'other' までしか言わない)。
     expect(ok.stdout).toContain('--- Exam binding (ADR-0006) ---');
-    // Languages: proof.language (c) が package の allowed.languages に入る (#727 の正の対照)。
-    for (const label of ['Root binding:', 'Signature:', 'Package hash:', 'Content hash:', 'Starter:', 'Languages:']) {
+    // Binding: 署名・package hash・識別子・問題 hash・許可言語 (チェーンの言語の履歴 c が allowed.languages に入る。#727 / #731 の正の対照)。
+    for (const label of ['Root binding:', 'Binding:', 'Starter:']) {
       expect(ok.stdout, `${label} PASS`).toMatch(new RegExp(`${label}\\s+PASS`));
     }
   });
@@ -132,14 +135,14 @@ test('exam: 誤コードはゲートに留まり、正コードで解錠 → 打
     });
     expect(other.exitCode, other.stdout + other.stderr).toBe(1);
     // stdout のまま残す理由: どの束縛要素が落ちたかは人向け出力にしか無い (上と同じ)。
-    expect(other.stdout).toMatch(/Package hash:\s+FAIL/);
+    expect(other.stdout).toMatch(/Binding:\s+FAIL/);
   });
 
   await test.step('本物の registry は E2E の出題者鍵を信頼せず exit 1 (差し替えが効いていることの裏取り)', async () => {
     const untrusted = runVerifyCli(zipPath, ['--mode', 'fast', '--exam-package', fixture.packagePath]);
     expect(untrusted.exitCode, untrusted.stdout + untrusted.stderr).toBe(1);
     // stdout のまま残す理由: 同上。
-    expect(untrusted.stdout).toMatch(/Signature:\s+FAIL/);
+    expect(untrusted.stdout).toMatch(/Binding:\s+FAIL/);
   });
 
   await test.step('verify Web に同じ ZIP と .tcexam を入れると temporal が exam-t0 になり、verify-cli と一致する', async () => {

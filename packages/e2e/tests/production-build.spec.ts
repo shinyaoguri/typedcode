@@ -228,10 +228,12 @@ test('production build: JS だけの起動と編集では C / C++ の実行系 (
 });
 
 /**
- * 新仕様 (typing-proof@1) への dev 限定の切り替え (#935) は本番に残さない。切り替えの名前 (URL のクエリと
- * localStorage のキー) は `import.meta.env.DEV` のガードごと dist から消え、localStorage に書いても本番は legacy で記録する。
+ * 記録の仕様の dev 限定の上書き (#935) は本番に残さない。上書きの名前 (URL のクエリと localStorage のキー) は
+ * `import.meta.env.DEV` のガードごと dist から消え、legacy を書いても本番は既定の typing-proof@1 で記録する (#937)。
  */
-test('production build: typing-proof@1 への dev 限定の切り替えが dist に残らず、効かない (#935)', async ({ page }) => {
+test('production build: 記録の仕様の dev 限定の上書きが dist に残らず、legacy に戻せない (#935 / #937)', async ({
+  page,
+}) => {
   const assets = readdirSync(join(EDITOR_DIST, 'assets')).filter((name) => name.endsWith('.js'));
   expect(assets.length, 'editor-assets に JS が無い (assetsDir が変わった)').toBeGreaterThan(0);
   const leaked = assets.filter((name) => {
@@ -241,7 +243,7 @@ test('production build: typing-proof@1 への dev 限定の切り替えが dist 
   expect(leaked).toEqual([]);
 
   await page.addInitScript(() => {
-    window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@1');
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
   });
   const app = new EditorApp(page);
   await app.openCasualFresh();
@@ -249,9 +251,9 @@ test('production build: typing-proof@1 への dev 限定の切り替えが dist 
   await app.waitForSynced();
   const proof = await readProofJson(await app.exportAllTabs());
   expect(
-    proof.kind,
-    '本番では localStorage に書いても legacy の proof (新仕様の proof は kind を持つ)'
-  ).toBeUndefined();
+    [proof.kind, proof.specVersion],
+    '本番では localStorage に legacy を書いても既定の typing-proof@1 の proof (legacy は kind を持たない)'
+  ).toEqual(['typing-proof', 1]);
 });
 
 test('production build: /author に教材フォルダの dev 限定フックが残っていない', async ({ page }) => {
@@ -280,11 +282,11 @@ test('production build: /author に教材フォルダの dev 限定フックが�
 });
 
 /**
- * 作問画面が exam-package@1 を書き出す dev 限定の切り替え (#936) も本番に残さない。editor の `tcProofSpec` と同じ名前の
+ * 作問画面の書き出しの形式の dev 限定の上書き (#936) も本番に残さない。editor の `tcProofSpec` と同じ名前の
  * 上書き (URL のクエリと localStorage のキー) は `import.meta.env.DEV` のガードごと author の dist から消える。
- * 上書きを読む処理が dist に無いので、localStorage に書いても本番は legacy を書く (形式の選択は既定の legacy だけ)。
+ * 上書きを読む処理が dist に無いので、localStorage に書いても本番は既定の exam-package@1 を書く (#937)。
  */
-test('production build: exam-package@1 への dev 限定の切り替えが author の dist に残らない (#936)', async () => {
+test('production build: 書き出しの形式の dev 限定の上書きが author の dist に残らない (#936 / #937)', async () => {
   const authorJs = readdirSync(AUTHOR_ASSETS).filter((file) => file.endsWith('.js'));
   expect(authorJs.length, 'author-assets に JS が無い (重ね方か assetsDir が変わった)').toBeGreaterThan(0);
   const leaked = authorJs.filter((file) => {

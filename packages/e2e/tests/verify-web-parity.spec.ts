@@ -35,8 +35,12 @@ test('verify Web の判定が同じ ZIP に対する verify-cli の判定と一�
     expect(v.pureTyping, '打鍵だけのセッション').toBe('true');
     expect(v.level).not.toBe('failed');
   }
-  // legacy の proof には「仕様と言語の履歴」カードを出さない (結果の表示は新仕様の足しで変わらない。#934)
-  expect(await web.specInfo()).toEqual({ spec: null, languageHistory: [], historyState: null });
+  // 既定の proof は typing-proof@1 (#937): 「仕様と言語の履歴」カードに、CLI の `--result-json` と同じ仕様・同じ履歴が出る
+  const specInfo = await web.specInfo();
+  expect(specInfo.spec).toBe('typing-proof@1');
+  expect(specInfo.languageHistory.map((h) => h.language)).toEqual(['c']);
+  expect(cli.verdicts[0]!.spec).toBe(specInfo.spec);
+  expect(cli.verdicts[0]!.languageHistory).toEqual(specInfo.languageHistory);
 });
 
 test('改ざんした ZIP を verify Web が error として出し、verify-cli と同じく拒否する', async ({ page }) => {
@@ -68,7 +72,8 @@ test('改ざんした ZIP を verify Web が error として出し、verify-cli 
 test('未知の新 major の proof は reject されず、verify Web と verify-cli の両方が warning を出す (#223)', async ({
   page,
 }) => {
-  const zipPath = await typeAndExport(new EditorApp(page));
+  // version を持つのは legacy 1.2.0 の proof だけ (typing-proof@1 の識別子 kind / specVersion は束縛される。#810)
+  const zipPath = await typeAndExport(new EditorApp(page), { legacy: true });
   // version は typingProofHash の入力ではないので、書き換えても他の検査は無傷 (差は version だけから生じる)。
   const newerZip = await writeZipVariant(zipPath, {
     mutateProof: (proof) => {
@@ -100,7 +105,8 @@ test('未知の新 major の proof は reject されず、verify Web と verify-
 test('下限未満の version の proof を verify Web が error として出し、verify-cli と同じく拒否する (#223)', async ({
   page,
 }) => {
-  const zipPath = await typeAndExport(new EditorApp(page));
+  // version を持つのは legacy 1.2.0 の proof だけ (上と同じ)
+  const zipPath = await typeAndExport(new EditorApp(page), { legacy: true });
   const oldZip = await writeZipVariant(zipPath, {
     mutateProof: (proof) => {
       proof.version = '0.1.0';

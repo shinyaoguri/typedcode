@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
-import { EditorApp, listProofEntries } from './helpers/app.js';
+import { EditorApp, claimsRootAnchor, listProofEntries } from './helpers/app.js';
 import { injectApiFault } from './helpers/faults.js';
 import type { ApiFault } from './helpers/faults.js';
 import { runVerifyCli, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
@@ -61,7 +61,7 @@ for (const fault of ['503', 'abort', 'hang'] as const satisfies readonly ApiFaul
     // どちらのタブの proof も root が未アンカー (session/start のトークンを持たない)。
     const proofs = await readAllProofJson(zipPath);
     for (const proof of proofs) {
-      expect(proof.rootAnchored).toBe(false);
+      expect(claimsRootAnchor(proof)).toBe(false);
       expect(proof.sessionStartToken).toBeUndefined();
     }
 
