@@ -6,7 +6,7 @@
 
 ## 責務と境界
 
-- **持つ**: 教材フォルダ (File System Access API) の読み書き・競合検出 (`workspace/`)、問題・試験定義・ケースの編集 UI (`ui/`・`AuthorPage.ts`)、問題の一括検証 (`verification/`)、配布物の組み立て (`distribution.ts`・`examPackageAuthoring.ts`・`classPackageAuthoring.ts`)、`/author` 用の翻訳 (`i18n/`)
+- **持つ**: 教材フォルダ (File System Access API) の読み書き・競合検出 (`workspace/`)、問題・試験定義・ケースの編集 UI (`ui/`・`AuthorPage.ts`)、問題の一括検証 (`verification/`)、配布物の組み立て (`distribution.ts`・`examPackageAuthoring.ts`・`classPackageAuthoring.ts`)、書き出す試験パッケージの形式の選択 (`config/packageSpec.ts`)、`/author` 用の翻訳 (`i18n/`)
 - **持たない**: 暗号・配布物の形式 (`@typedcode/shared`)、コード実行 (`@typedcode/code-runtime`)、共有 UI 部品 (`@typedcode/app-ui`)、記録・proof (editor。作問画面は proof を記録しない)
 - **`@typedcode/editor` / `@typedcode/verify` の `src` は import しない** (相対パスでも)。`grep -rnE "(\.\./)+(editor|author|verify)/src" packages/{editor,author,verify}/src` が 0 件のまま保つ (ADR-0052)。editor 側からも author を import しない
 
@@ -26,6 +26,7 @@
 3. **dev フック `__tcTestAuthorWorkspace` は `main.ts` の `import.meta.env.DEV` ガードの中だけで読み込む**: 本番ビルドに残さない (`production-build.spec.ts` が見る)
 4. **翻訳は editor から写した author の分だけを `i18n/` に持つ**: キーを足したら `translations/{ja,en}.ts` と `types.ts` を同時に直す。ja / en のキーの一致と、コードが読むキーの存在は `i18n/__tests__/translationKeys.test.ts` が見張る
 5. **`workspace/settleOnCommit.ts` は editor の `services/IndexedDBHelper.ts` の複製**: author は editor を import しないので写した。どちらかを直したら両方直す
+6. **試験パッケージの形式 (`legacy` の `.tcexam` / `exam-package@1`) の既定は legacy で、新仕様への切り替えは `config/packageSpec.ts` の `import.meta.env.DEV` ガードの中だけ** (editor の `?tcProofSpec=` / localStorage `typedcode.dev.proofSpec` と同じ名前。本番ビルドに残さない。`production-build.spec.ts` が見る。#936)。新仕様は公開鍵を同梱しないので `embedPublicKey` の選択肢を出さず、legacy の経路と出力は変えない
 
 ## 状態契約 (data-* 属性)
 

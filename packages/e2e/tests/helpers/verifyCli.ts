@@ -99,6 +99,11 @@ export interface RunVerifyCliOptions {
    */
   examAuthorityKeys?: boolean;
   /**
+   * `examAuthorityKeys` の差し替え先を、fixture の公開鍵ではなくこのモジュール (`LOCAL_EXAM_AUTHORITY_KEYS` を export する .mjs) にする (#936)。
+   * テストが作った使い捨ての出題者鍵 (作問画面で署名したパッケージ) を verify-cli に信頼させるときに、`examAuthorityKeys: true` と一緒に渡す。
+   */
+  examAuthorityKeysModule?: string;
+  /**
    * 署名 cp・token の公開鍵に、shared の凍結 proof (`typing-proof-1/`。typing-proof@1) のテスト鍵を足して起動する (#934)。
    * 凍結 proof を検証するときだけ true にする。他の検証は本物の registry (と開発者の localKeys) のまま走らせる。
    * 検証 Web の dev サーバ (vite.verify.config.mjs) が同じ鍵を信頼するので、Web と CLI を同じ前提でそろえるために付ける。
@@ -114,6 +119,9 @@ export function runVerifyCli(file: string, extraArgs: string[] = [], options: Ru
   const res = spawnSync(process.execPath, [TSX_CLI, ...nodeArgs, CLI_ENTRY, file, ...extraArgs], {
     cwd: REPO_ROOT,
     encoding: 'utf-8',
+    ...(options.examAuthorityKeysModule
+      ? { env: { ...process.env, E2E_EXAM_AUTHORITY_KEYS_MODULE: options.examAuthorityKeysModule } }
+      : {}),
     // full PoSW 再計算 (10,000 iter/event) は遅い CI ランナー (2 コア・他プロセスと競合) で
     // 数分かかりうる。ローカルの数倍を見込んで余裕を取る。
     timeout: 240_000,

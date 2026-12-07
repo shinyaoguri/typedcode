@@ -13,6 +13,10 @@ export interface ExamFixture {
   packagePath: string;
   /** examId だけが違う別の問題パッケージ。packagePath の提出に束縛されない。 */
   otherPackagePath: string;
+  /** 同じバンドル・同じ鍵の exam-package@1 (#936。examId=e2e-exam)。 */
+  packageV1Path: string;
+  /** examId だけが違う別の exam-package@1。packageV1Path の提出に束縛されない。 */
+  otherPackageV1Path: string;
   /** 署名に使った出題者鍵の keyId (公開鍵は fixtures/exam/authority-keys.mjs)。 */
   keyId: string;
   /** 封印した問題 p1 の starter の内容 (#718。正規 editor が #2 templateInjection に記録する)。 */
@@ -43,6 +47,8 @@ export function loadExamFixture(): ExamFixture | null {
     code: string;
     package: string;
     otherPackage: string;
+    packageV1: string;
+    otherPackageV1: string;
     keyId: string;
     starter?: string;
   };
@@ -50,6 +56,8 @@ export function loadExamFixture(): ExamFixture | null {
     code: m.code,
     packagePath: join(FIXTURE_DIR, m.package),
     otherPackagePath: join(FIXTURE_DIR, m.otherPackage),
+    packageV1Path: join(FIXTURE_DIR, m.packageV1),
+    otherPackageV1Path: join(FIXTURE_DIR, m.otherPackageV1),
     keyId: m.keyId,
     starter: m.starter ?? '',
   };

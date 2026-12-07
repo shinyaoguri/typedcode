@@ -279,6 +279,21 @@ test('production build: /author に教材フォルダの dev 限定フックが�
   expect(leaked).toEqual([]);
 });
 
+/**
+ * 作問画面が exam-package@1 を書き出す dev 限定の切り替え (#936) も本番に残さない。editor の `tcProofSpec` と同じ名前の
+ * 上書き (URL のクエリと localStorage のキー) は `import.meta.env.DEV` のガードごと author の dist から消える。
+ * 上書きを読む処理が dist に無いので、localStorage に書いても本番は legacy を書く (形式の選択は既定の legacy だけ)。
+ */
+test('production build: exam-package@1 への dev 限定の切り替えが author の dist に残らない (#936)', async () => {
+  const authorJs = readdirSync(AUTHOR_ASSETS).filter((file) => file.endsWith('.js'));
+  expect(authorJs.length, 'author-assets に JS が無い (重ね方か assetsDir が変わった)').toBeGreaterThan(0);
+  const leaked = authorJs.filter((file) => {
+    const text = readFileSync(join(AUTHOR_ASSETS, file), 'utf8');
+    return text.includes('tcProofSpec') || text.includes('typedcode.dev.proofSpec');
+  });
+  expect(leaked).toEqual([]);
+});
+
 test('production build: エディタ本体の chunk を取得できないとき、スピナーのまま止めずに起動失敗の画面を出す', async ({
   page,
   request,

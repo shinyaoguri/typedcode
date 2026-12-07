@@ -15,7 +15,11 @@
 
 import {
   buildExamPackage,
+  buildExamPackageV1,
   computeExamPackageHash,
+  typingProofV1,
+  type ExamPackageFileV1,
+  examPackageCoreOfV1,
   canonicalizeStartToken,
   arrayBufferToHex,
   encodeExamBundle,
@@ -201,6 +205,40 @@ export async function createExamPackage(
   return { manifest, packageHash, proctorToken };
 }
 
+/**
+ * バンドルの問題を検査して整える (legacy と `exam-package@1` で共通)。
+ * @throws 問題が空 / problemId 重複・空 / statement 空 / starter 不備
+ */
+function cleanBundleProblems(input: ExamBundleProblem[]): ExamBundleProblem[] {
+  if (!input || input.length === 0) {
+    throw new Error('At least one problem is required');
+  }
+  const seen = new Set<string>();
+  const problems: ExamBundleProblem[] = [];
+  for (const p of input) {
+    const problemId = p.problemId.trim();
+    if (!problemId) throw new Error('Each problem needs a problemId');
+    if (seen.has(problemId)) throw new Error(`Duplicate problemId: ${problemId}`);
+    seen.add(problemId);
+    if (!p.statement || p.statement.trim().length === 0) {
+      throw new Error(`Problem "${problemId}" has an empty statement`);
+    }
+    const cleaned: ExamBundleProblem = { problemId, statement: p.statement };
+    if (p.starter && p.starter.content.length > 0) {
+      const filename = p.starter.filename.trim();
+      const language = p.starter.language.trim();
+      if (!filename || !language) {
+        throw new Error(`Problem "${problemId}" starter needs a filename and language`);
+      }
+      cleaned.starter = { filename, language, content: p.starter.content };
+    }
+    const examples = cleanProblemExamples(p.examples);
+    if (examples) cleaned.examples = examples;
+    problems.push(cleaned);
+  }
+  return problems;
+}
+
 /** `createExamBundlePackage` の入力。1つの `.tcexam` に N 問をバンドルする (ADR-0012)。 */
 export interface CreateExamBundleParams {
   examId: string;
@@ -225,33 +263,7 @@ export async function createExamBundlePackage(
   params: CreateExamBundleParams,
   signer: ExamPackageSigner
 ): Promise<CreatedExamPackage> {
-  if (!params.problems || params.problems.length === 0) {
-    throw new Error('At least one problem is required');
-  }
-  const seen = new Set<string>();
-  const problems: ExamBundleProblem[] = [];
-  for (const p of params.problems) {
-    const problemId = p.problemId.trim();
-    if (!problemId) throw new Error('Each problem needs a problemId');
-    if (seen.has(problemId)) throw new Error(`Duplicate problemId: ${problemId}`);
-    seen.add(problemId);
-    if (!p.statement || p.statement.trim().length === 0) {
-      throw new Error(`Problem "${problemId}" has an empty statement`);
-    }
-    const cleaned: ExamBundleProblem = { problemId, statement: p.statement };
-    if (p.starter && p.starter.content.length > 0) {
-      const filename = p.starter.filename.trim();
-      const language = p.starter.language.trim();
-      if (!filename || !language) {
-        throw new Error(`Problem "${problemId}" starter needs a filename and language`);
-      }
-      cleaned.starter = { filename, language, content: p.starter.content };
-    }
-    const examples = cleanProblemExamples(p.examples);
-    if (examples) cleaned.examples = examples;
-    problems.push(cleaned);
-  }
-
+  const problems = cleanBundleProblems(params.problems);
   const bundle: ExamBundle = { schema: EXAM_BUNDLE_SCHEMA, problems };
   return createExamPackage(
     {
@@ -267,4 +279,65 @@ export async function createExamBundlePackage(
     },
     signer
   );
+}
+
+/** `createExamBundlePackageV1` の結果。`manifest` は署名済みのファイル全体 (画面と控えの呼び出し側を legacy と揃える名前) */
+export interface CreatedExamPackageV1 {
+  manifest: ExamPackageFileV1;
+  /** SHA-256(canonical core)。proof の root anchor (`anchor.packageHash`) と突合する確認値。 */
+  packageHash: string;
+  /** KDF/復号に実際に使われた正準形の監督コード */
+  proctorToken: string;
+}
+
+/**
+ * N 問バンドルを封印して署名済みの `exam-package@1` を作る (#936、親 #916)。封印・署名・packageHash は shared の
+ * `buildExamPackageV1` / `typingProofV1.computeExamPackageHashV1` に委譲する。**公開鍵は同梱しない** (決定 6。
+ * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。
+ *
+ * @throws 問題の不備 (`cleanBundleProblems`)・言語なし・時刻不正・release ≥ deadline・空の監督コード、および shared の core の検査
+ */
+export async function createExamBundlePackageV1(
+  params: CreateExamBundleParams,
+  signer: ExamPackageSigner
+): Promise<CreatedExamPackageV1> {
+  const problems = cleanBundleProblems(params.problems);
+  if (!params.examId) throw new Error('examId is required');
+  const languages = params.languages.map((l) => l.trim()).filter((l) => l.length > 0);
+  if (languages.length === 0) throw new Error('At least one allowed language is required');
+  const releaseMs = Date.parse(params.releaseTime);
+  const deadlineMs = Date.parse(params.deadline);
+  if (!Number.isFinite(releaseMs)) throw new Error('releaseTime is not a valid ISO date');
+  if (!Number.isFinite(deadlineMs)) throw new Error('deadline is not a valid ISO date');
+  if (releaseMs >= deadlineMs) throw new Error('releaseTime must be strictly before deadline');
+  const proctorToken = canonicalizeStartToken(params.proctorToken);
+  if (proctorToken.length === 0) {
+    throw new Error('proctorToken must contain at least one Crockford Base32 character');
+  }
+
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const file = await buildExamPackageV1(
+    {
+      examId: params.examId,
+      problemId: 'bundle',
+      variant: null,
+      kdf: { salt: arrayBufferToHex(salt), params: { ...(params.kdfParams ?? DEFAULT_EXAM_KDF_PARAMS) } },
+      releaseTime: params.releaseTime,
+      deadline: params.deadline,
+      allowed: { languages },
+    },
+    { schema: EXAM_BUNDLE_SCHEMA, problems },
+    proctorToken,
+    { keyId: signer.keyId, privateKey: signer.privateKey }
+  );
+  const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(file));
+  return { manifest: file, packageHash, proctorToken };
+}
+
+/** 結果の画面と控えが読む最小の形 (legacy の `CreatedExamPackage` と `CreatedExamPackageV1` の共通部分) */
+export interface ExamResultSummary {
+  manifest: { examId: string; keyId: string };
+  packageHash: string;
+  proctorToken: string;
 }
