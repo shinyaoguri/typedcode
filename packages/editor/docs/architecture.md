@@ -12,6 +12,7 @@
 | `execution/` | `RuntimeManager` (言語の実行系の準備状態)、`codeExecutionRecording.ts` (実行の start / result を所有タブへ記録)、`compilerMarkers.ts` (コンパイラの診断を所有タブのモデルへ)。実行コントローラ本体 (`CodeExecutionController`) は `@typedcode/code-runtime` |
 | (`executors/`) | 言語別の実行器は `packages/code-runtime/src/executors/` に移った (内訳は [code-runtime の README](../../code-runtime/README.md))。editor は `@typedcode/code-runtime/*` のサブパスから import する |
 | `ui/components/` | 通知 / ドロップダウン / パネル / カウントダウン・ロック画面 (`Modal.ts`)。`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS は `@typedcode/app-ui` |
+| `config/` | 設定値。`proofSpec.ts` は新しいタブの記録の仕様 (legacy / typing-proof@1) を決める唯一の場所 (#935。既定 legacy、dev ビルドだけ上書き可。exam は問題パッケージの形式が決める) |
 | `export/` | `ProofExporter`, README テンプレート、救出 (`rescueBundle.ts` の純関数 `buildRescueBundle` と `RescueExporter`。証明ではない `RESCUE_TC<ts>.zip`。導線は設定メニューの `#rescue-download-btn` と問題パネルの `#problem-rescue-btn`。#544 / ADR-0042) |
 | `services/` | `TurnstileService`, `SessionStorageService`, `ScreenshotStorageService`, `SignedCheckpointService` |
 | (`terminal/`) | `CTerminal` (xterm.js) も `@typedcode/code-runtime/terminal` |
@@ -37,12 +38,12 @@ User Action
 ProofExporter.exportAllTabsAsZip() (#download-btn / 問題パネルの #download-log-btn。タブ 0 なら export.noTabs を通知して戻る)
   → performSelfReview() (ADR-0022。capabilities.selfReview、exam は off。1 回だけ・任意の reflectionNote をアクティブなタブのチェーンへ)
   → performPreExportVerificationForAllTabs() (Turnstile。全タブに記録。exam / class は best-effort。assignment は casual と同じくブロックし、`.tcclass` の方針が上書きする)
-  → タブごとに drainQueueOrAbort() → exportProof()
+  → タブごとに drainQueueOrAbort() → exportProof() (typing-proof@1 のタブは exportProofV1。`mode` / `language` / `content` は proof の値のまま上書きしない = #935)
   → getProofData() → ScreenshotTracker.getAllScreenshots()
   → (授業・課題で問題を読み込んだタブだけ) 問題文を <base>_problem(_N).md として同梱 (#778。証明の対象外)
   → JSZip → ダウンロード (タブ 1 つなら <proofBaseName>_TC<ts>.zip、2 つ以上なら ALL_TC<ts>.zip)
   ── ここで export の区間 (isExporting) を閉じる ──
-  → ZIP に入れた全タブの proof.json に verifyProofFile (fast) をかけて自己検証 → 結果の通知 (全部 valid なら export.zipSuccessVerified、1 つでも invalid / throw なら export.verifyFailed)
+  → ZIP に入れた全タブの proof.json に verifyExportedProof (`export/selfVerify.ts`。typing-proof@1 は verifyProofBySpec、それ以外は verifyProofFile (fast)) をかけて自己検証 → 結果の通知 (全部 valid なら export.zipSuccessVerified、1 つでも invalid / throw なら export.verifyFailed)
 ```
 
 単一フライトのガード (`isExporting`) はダウンロードまでの区間だけを閉じる。ダウンロード後の自己検証 (`verifyAfterDownload`) は区間の外で走らせ、その間に押された次の export を無視しない (#565)。自己検証は ZIP に入れたのと同じ proof.json の文字列 (全タブ分) に shared の `verifyProofFile` を `{ mode: 'fast' }` (PoSW を再計算しない) でかけ、全部の `valid` で通知を選ぶ (#586。#779 で全タブ版へ移した)。通知の欄は 1 つで続けて出すと上書きされるので、ダウンロード直後には通知を出さず、検証後の 1 回にまとめる。受理ポリシー (`require*`) は立てないので、結論は同じ ZIP を verify-cli の既定で検証したときと一致する。記録中のメモリ (`TypingProof`) ではなく ZIP と同じスナップショットを検証するので、検証の途中に次の export が同じ proof へ記録しても関係ない (`export/__tests__/ProofExporter.verifyAfterDownload.test.ts`)。検証の throw は ZIP が出た後なので `export.zipFailed` ではなく `export.verifyFailed` で知らせる。
