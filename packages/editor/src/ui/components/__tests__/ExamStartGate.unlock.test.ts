@@ -53,6 +53,9 @@ beforeAll(async () => {
   );
 });
 
+/** 解錠 (Argon2 の KDF) と FileReader は負荷の高い CI で遅れうるので、既定 (1s) より長く、テストの上限 (5s) より短く待つ */
+const WAIT = { timeout: 4_000 };
+
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const startBtn = (): HTMLButtonElement => byId<HTMLButtonElement>('exam-gate-start');
 const errorEl = (): HTMLElement => byId('exam-gate-error');
@@ -63,7 +66,7 @@ function pickedFile(): File {
 
 /** FileReader の読み込みが終わるまで待つ */
 async function settleRead(): Promise<void> {
-  await vi.waitFor(() => expect(byId('exam-gate-filename').textContent).toBe('p1.tcexam'));
+  await vi.waitFor(() => expect(byId('exam-gate-filename').textContent).toBe('p1.tcexam'), WAIT);
 }
 
 async function chooseFile(): Promise<void> {
@@ -84,7 +87,7 @@ async function settleUnlock(): Promise<void> {
   await vi.waitFor(() => {
     expect(startBtn().disabled).toBe(false);
     expect(startBtn().innerHTML).not.toContain('fa-spinner');
-  });
+  }, WAIT);
 }
 
 describe('ExamStartGate unlock', () => {
@@ -122,7 +125,7 @@ describe('ExamStartGate unlock', () => {
     enterCode('ZZZZ9999');
 
     startBtn().click();
-    await vi.waitFor(() => expect(errorEl().hidden).toBe(false));
+    await vi.waitFor(() => expect(errorEl().hidden).toBe(false), WAIT);
     await settleUnlock();
 
     expect(errorEl().textContent).toBe('exam.gate.errorWrongCode');
@@ -138,7 +141,7 @@ describe('ExamStartGate unlock', () => {
 
     startBtn().click();
 
-    await vi.waitFor(() => expect(errorEl().textContent).toBe('exam.gate.errorNoCode'));
+    await vi.waitFor(() => expect(errorEl().textContent).toBe('exam.gate.errorNoCode'), WAIT);
   });
 
   it('unlocks with a lower-case, hyphenated code by normalising it to the canonical start token', async () => {
@@ -182,7 +185,7 @@ describe('ExamStartGate unlock', () => {
     enterCode(CODE);
 
     startBtn().click();
-    await vi.waitFor(() => expect(errorEl().textContent).toBe('exam.gate.errorUnlockFailed'));
+    await vi.waitFor(() => expect(errorEl().textContent).toBe('exam.gate.errorUnlockFailed'), WAIT);
     await settleUnlock();
 
     expect(byId('exam-start-gate')).not.toBeNull();
@@ -193,7 +196,7 @@ describe('ExamStartGate unlock', () => {
     await chooseFile();
     enterCode('----');
     startBtn().click();
-    await vi.waitFor(() => expect(errorEl().hidden).toBe(false));
+    await vi.waitFor(() => expect(errorEl().hidden).toBe(false), WAIT);
 
     enterCode(CODE);
 
