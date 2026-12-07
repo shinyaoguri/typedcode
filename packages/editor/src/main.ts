@@ -30,6 +30,7 @@ import {
   type ExamSessionContext,
   type ExamBundleProblem,
   type ExamPackageManifest,
+  type ExamPackageFileV1,
   type HumanAttestationEventData,
   type ClassPackage,
   type RecordEventInput,
@@ -131,6 +132,8 @@ import { showUnprovenContentDialog } from './ui/dialogs/UnprovenContentDialog.js
 import { showBootFailure } from './app/bootFailure.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
 import { languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
+import { examProblemIdOf } from './app/examBinding.js';
+import { resolveNewTabProofSpec } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import { startNewSession } from './app/sessionStart.js';
 
@@ -1039,19 +1042,32 @@ async function runExamUnlock(appCtx: AppContext): Promise<void> {
   // #236: ゲートの表示中に Turnstile + session/start を並行して先行取得する (widget はゲートの中)。
   // 得た token は #0 の verified の印と署名専用 token (ADR-0027) に使う。解錠はこれを待たない (ADR-0006)。
   const slot = gate.attestationSlot();
+  // 先取りする token の仕様は、ゲートを描いた時点ではファイルの形式が分からないので新しいタブの既定に合わせる (#935)。
+  // 解錠したファイルの形式と違えば、タブを作るときに TabManager がその仕様の署名専用 token を取り直す
   const preAttestation = slot
-    ? (appCtx.tabManager?.startExamPreAttestation({
-        ...slot,
-        onStateChange: (state) => gate.setAttestationState(state),
-      }) ?? null)
+    ? (appCtx.tabManager?.startExamPreAttestation(
+        {
+          ...slot,
+          onStateChange: (state) => gate.setAttestationState(state),
+        },
+        resolveNewTabProofSpec()
+      ) ?? null)
     : null;
 
-  const { manifest, plaintext, packageHash, startToken } = await unlocked;
+  const unlockedPackage = await unlocked;
+  const { plaintext, packageHash, startToken } = unlockedPackage;
   setAppState('initializing');
   // 解錠の瞬間に決着していなければ null (待ち猶予 0 秒。#0 は合成の印になり、遅れて届いた token は署名にだけ使う)
   const examVerification = preAttestation?.takeResult() ?? null;
 
   const decoded = decodeExamPlaintext(plaintext);
+  if (unlockedPackage.format === 'exam-package@1') {
+    // exam-package@1 の平文はバンドルだけ (ゲートの復号が保証する)。開いたタブは typing-proof@1 で記録する (#935)
+    if (decoded.kind !== 'bundle') throw new Error('exam-package@1 plaintext is not a bundle');
+    await openBundleTabsV1(appCtx, unlockedPackage.manifest, packageHash, startToken, decoded.bundle.problems, examVerification);
+    return;
+  }
+  const manifest = unlockedPackage.manifest;
   if (decoded.kind === 'bundle') {
     await openBundleTabs(appCtx, manifest, packageHash, startToken, decoded.bundle.problems, examVerification);
   } else {
@@ -1163,9 +1179,77 @@ async function openBundleTabs(
   if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
-/** リロード時: 復元タブの examContext に対応する問題本文を ExamPackageStore から再表示する。 */
+/**
+ * exam-package@1 (typing-proof@1。#935): 各問を 1 タブで開く。構造は `openBundleTabs` と同じ (先頭タブの #0 を共有、
+ * starter は templateInjection)。束縛は root の exam anchor (`packageHash` + 監督コード + その問題の hash) で、
+ * 言語の決定 (`languageSet`) は TabManager がタブ作成時に #0 の後へ記録する (starter の注入はその後)。
+ */
+async function openBundleTabsV1(
+  appCtx: AppContext,
+  file: ExamPackageFileV1,
+  packageHash: string,
+  startToken: string,
+  problems: ExamBundleProblem[],
+  examVerification: VerificationResult | null
+): Promise<void> {
+  let sharedAttestation: HumanAttestationEventData | null = null;
+
+  for (let i = 0; i < problems.length; i++) {
+    const problem = problems[i]!;
+    const language = problem.starter?.language ?? file.allowed.languages[0] ?? 'c';
+    const filename = problem.starter?.filename ?? `${problem.problemId}.${examFileExtension(language)}`;
+    const starterContent = problem.starter?.content ?? '';
+    const problemContentHash = await computeBundleProblemHash(problem);
+
+    // タブを作る前に保存する (許可言語 #727 をこのストアから引くため)
+    ExamPackageStore.save(problem.problemId, {
+      manifest: file,
+      plaintext: problem.statement,
+      ...(problem.examples ? { examples: problem.examples } : {}),
+      ...(problem.starter ? { starterLanguage: problem.starter.language } : {}),
+    });
+
+    const tab: TabState | null =
+      (await appCtx.tabManager?.createTab(filename, language, starterContent, {
+        examV1: {
+          examId: file.examId,
+          problemId: problem.problemId,
+          variant: file.variant,
+          packageHash,
+          startToken,
+          problemContentHash,
+        },
+        ...(i > 0 && sharedAttestation ? { sharedAttestation } : { examVerification }),
+      })) ?? null;
+
+    if (i === 0 && tab) {
+      sharedAttestation = tab.typingProof.getHumanAttestation();
+    }
+
+    if (tab && starterContent.length > 0) {
+      const contentHash = await computeHash(starterContent);
+      await tab.typingProof.recordTemplateInjection({
+        templateName: `${file.examId}/${problem.problemId}`,
+        templateHash: problemContentHash,
+        filename,
+        content: starterContent,
+        contentHash,
+        contentLength: starterContent.length,
+        totalFilesInTemplate: 1,
+        injectionSource: 'file_import',
+      });
+    }
+  }
+
+  const first = appCtx.tabManager?.getAllTabs()[0];
+  if (first) await appCtx.tabManager?.switchTab(first.id);
+  appCtx.problemPanel.setProblem(problems[0]?.statement ?? '', problems[0]?.examples);
+  if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
+}
+
+/** リロード時: 復元タブの束縛 (examContext / exam anchor) に対応する問題本文を ExamPackageStore から再表示する。 */
 function restoreExamProblemDisplay(appCtx: AppContext): void {
-  const problemId = appCtx.tabManager?.getActiveTab()?.typingProof.examContext?.problemId;
+  const problemId = examProblemIdOf(appCtx.tabManager?.getActiveTab()?.typingProof);
   const pkg = problemId ? ExamPackageStore.get(problemId) : ExamPackageStore.getAny();
   if (!pkg) return;
   appCtx.problemPanel.setProblem(pkg.plaintext, pkg.examples);
