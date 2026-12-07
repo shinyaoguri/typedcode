@@ -14,8 +14,14 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** 差し替え先 (setup-exam-fixture.mjs が書く)。 */
-export const AUTHORITY_KEYS_MODULE = resolve(HERE, '../fixtures/exam/authority-keys.mjs');
+/** setup-exam-fixture.mjs が書く E2E の出題者「公開」鍵。これが在るときだけ差し替える。 */
+export const FIXTURE_KEYS_MODULE = resolve(HERE, '../fixtures/exam/authority-keys.mjs');
+
+/**
+ * 差し替え先: 上の fixture の鍵に、shared の凍結 proof (typing-proof@1 の試験) のテスト出題者鍵を足したもの (#941)。
+ * 凍結 proof の鍵は registry に無いので、検証 Web / verify-cli の e2e が束縛を検証できるようにするため。
+ */
+export const AUTHORITY_KEYS_MODULE = resolve(HERE, 'authority-keys-with-frozen.mjs');
 
 /** `examAuthorityKeys/index.ts` から `./localKeys` を読む import か。 */
 export function isExamLocalKeysImport(specifier, importer) {
@@ -29,7 +35,7 @@ export function examAuthorityKeysPlugin() {
     name: 'e2e-exam-authority-keys',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (!existsSync(AUTHORITY_KEYS_MODULE)) return null;
+      if (!existsSync(FIXTURE_KEYS_MODULE)) return null;
       return isExamLocalKeysImport(source, importer) ? AUTHORITY_KEYS_MODULE : null;
     },
   };

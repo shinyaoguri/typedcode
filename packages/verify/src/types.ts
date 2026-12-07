@@ -286,6 +286,11 @@ export interface VerifyTabState {
   associatedSourceMismatch?: ContentMismatchInfo;
   /** 試験モード (ADR-0006): grader が読み込んだ問題パッケージ (.tcexam)。完全束縛検証に使う。 */
   examManifest?: ExamPackageManifest;
+  /**
+   * 試験モード: grader が読み込んだ `exam-package@1` (JSON.parse した値。形は読み込み時に確かめ済みで、検証は shared の仕様の入口が行う。#941)。
+   * `examManifest` とは同時に持たない (読み込むたびに片方だけにする)。
+   */
+  examPackageV1?: unknown;
 }
 
 /** キューアイテム */
@@ -304,6 +309,8 @@ export interface WorkerRequestMessage {
   mode?: VerificationMode;
   /** 試験モード (ADR-0006): 問題パッケージ (.tcexam)。あれば exam 束縛を完全検証する。 */
   manifest?: ExamPackageManifest;
+  /** 試験モード: 問題パッケージ `exam-package@1` (JSON.parse した値。`manifest` とは同時に渡さない。#941) */
+  examPackageV1?: unknown;
 }
 
 /** Worker メッセージ: Worker→メインスレッド */

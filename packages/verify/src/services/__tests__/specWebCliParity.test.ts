@@ -46,6 +46,8 @@ interface Options {
   keys?: boolean;
   /** legacy の `.tcexam` の manifest (新仕様の proof には束縛できない) */
   manifest?: ExamPackageManifest;
+  /** `exam-package@1` のファイルを JSON.parse した値 (verify-cli の `--exam-package` に渡るものと同じ) */
+  examPackageV1?: unknown;
 }
 
 /** 両方の入口が比べられる値 (CLI の `CLIVerificationResult` と Web の `VerificationResultData` から同じ軸を取り出す) */
@@ -75,6 +77,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
       ? {}
       : { signedCheckpointKeyRegistry: CHECKPOINT_KEYS, examAuthorityRegistry: EXAM_KEYS }),
     ...(options.manifest ? { manifest: options.manifest } : {}),
+    ...(options.examPackageV1 !== undefined ? { examPackageV1: options.examPackageV1 } : {}),
   });
   const assurance = deriveAssuranceForResult(result);
   return {
@@ -104,6 +107,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
       ? {}
       : { signedCheckpointKeyRegistry: CHECKPOINT_KEYS, examAuthorityKeyRegistry: EXAM_KEYS }),
     ...(options.manifest ? { examPackageManifest: options.manifest } : {}),
+    ...(options.examPackageV1 !== undefined ? { examPackageJson: options.examPackageV1 } : {}),
   });
   return {
     valid: result.valid,
@@ -236,6 +240,53 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
     expect(web).toEqual(cli);
     expect(web.valid).toBe(false);
     expect(web.examBindingValid).toBe(false);
+  });
+});
+
+describe('the exam-package@1 file given for an exam proof (#941)', () => {
+  const examPackage = (): Record<string, unknown> => loadFrozen<Record<string, unknown>>('exam.package.json');
+
+  it('binds a new-spec exam proof to its exam-package@1, with the same conclusion as verify-cli', async () => {
+    const { web, cli } = await bothConclusions(load('exam'), 'fast', { examPackageV1: examPackage() });
+
+    expect(web).toEqual(cli);
+    expect(web.valid).toBe(true);
+    expect(web.examBindingValid).toBe(true);
+    expect(web.temporal).toBe('exam-t0');
+  });
+
+  it('rejects another package (a changed deadline breaks the signature), as verify-cli does', async () => {
+    const other = { ...examPackage(), deadline: '2999-12-31T23:59:59.998Z' };
+    const { web, cli } = await bothConclusions(load('exam'), 'fast', { examPackageV1: other });
+
+    expect(web).toEqual(cli);
+    expect(web.valid).toBe(false);
+    expect(web.examBindingValid).toBe(false);
+  });
+
+  it('rejects an exam-package@1 file from an authority this verifier does not trust', async () => {
+    const web = await runProofVerification(load('exam'), {
+      mode: 'fast',
+      evaluationTime: EVALUATION_TIME,
+      signedCheckpointKeyRegistry: CHECKPOINT_KEYS,
+      examAuthorityRegistry: [],
+      examPackageV1: examPackage(),
+    });
+
+    expect(isOverallValid(web)).toBe(false);
+    expect(web.exam?.binding?.valid).toBe(false);
+  });
+
+  it('fails a legacy proof given an exam-package@1 file, instead of silently ignoring the package, as verify-cli does', async () => {
+    const legacy = loadFrozen<ProofFile>('../exam-v1.proof.json');
+    const web = await runProofVerification(legacy, { mode: 'fast', examPackageV1: examPackage() });
+    const cli = await verifyProof(legacy, { mode: 'fast', examPackageJson: examPackage() });
+
+    expect(isOverallValid(web)).toBe(false);
+    expect(cli.valid).toBe(false);
+    expect(web.exam?.packageProvided).toBe(true);
+    expect(web.exam?.binding?.valid).toBe(false);
+    expect(cli.exam?.binding?.valid).toBe(false);
   });
 });
 

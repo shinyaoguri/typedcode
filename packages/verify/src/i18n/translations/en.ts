@@ -187,8 +187,8 @@ export const en: VerifyTranslationKeys = {
     examLanguage: 'Allowed language (self-reported)',
     examLanguageNotEvaluated: 'Not evaluated',
     examPackageNote:
-      'Problem package not provided — signature/content checks skipped. Load the .tcexam to fully verify.',
-    examLoadPackage: 'Load problem package (.tcexam)',
+      'Problem package not provided — signature/content checks skipped. Load the problem package (.tcexam / exam-package@1) to fully verify.',
+    examLoadPackage: 'Load problem package (.tcexam / exam-package@1)',
     examPass: 'PASS',
     examFail: 'FAIL',
     examRootBound: 'Bound (no package)',
@@ -570,7 +570,7 @@ export const en: VerifyTranslationKeys = {
     folderSyncFailed: 'Cannot read the folder; changes are not applied (loaded results are kept)',
     browserNotSupported: 'File System Access API is only available in Chrome / Edge',
     browserNotSupportedDesc: 'Please use file selection or drag and drop instead',
-    examInvalidPackage: 'Invalid problem package (.tcexam)',
+    examInvalidPackage: 'Invalid problem package (.tcexam / exam-package@1)',
     examPackageNewerFormat:
       'This problem package uses a newer format than this verifier supports. Use an up-to-date verifier.',
     examPackageUnsupportedFormat:

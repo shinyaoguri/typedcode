@@ -18,6 +18,8 @@ interface VerifyRequest {
   mode?: VerificationMode;
   /** 試験モード (ADR-0006): 問題パッケージ。あれば exam 束縛を完全検証する。 */
   manifest?: ExamPackageManifest;
+  /** 試験モード: 問題パッケージ exam-package@1 (JSON.parse した値。#941) */
+  examPackageV1?: unknown;
   proofData: ProofFile;
 }
 
@@ -105,6 +107,7 @@ async function verify(request: VerifyRequest): Promise<void> {
     const result = await runProofVerification(proofData, {
       mode,
       manifest: request.manifest,
+      examPackageV1: request.examPackageV1,
       onChainProgress: (current, total) => {
         sendProgress(id, current, total, 'chain', totalEvents);
       },

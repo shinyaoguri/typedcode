@@ -54,7 +54,11 @@ import type {
   VerificationResultData,
 } from '../types.js';
 import { trustedKeyEnvironmentsForBuild } from './checkpointKeyTrust.js';
-import { projectSpecResult } from './specResult.js';
+import { projectSpecResult, rejectedBinding } from './specResult.js';
+
+/** legacy の proof に、legacy の形式でない問題パッケージを渡したときの束縛の失敗の理由 (verify-cli の同名の定数と同じ文) */
+const LEGACY_PROOF_NEEDS_LEGACY_PACKAGE =
+  'This proof is a legacy typing proof, which cannot be bound to an exam-package@1 file (a .tcexam package is required)';
 
 /** 検証以前に弾く不備 (i18n キー)。Worker はこれを sendError で返す。 */
 export type UnsupportedProofReason = 'errors.unsupportedFormat' | 'errors.noEvents';
@@ -63,6 +67,11 @@ export interface RunProofVerificationOptions {
   mode?: VerificationMode;
   /** 試験モード (ADR-0006): 問題パッケージ。あれば exam 束縛を完全検証する。 */
   manifest?: ExamPackageManifest;
+  /**
+   * 試験モード: 問題パッケージ `exam-package@1` (JSON.parse した値。形は読み込み側が確かめ済み。#941)。`manifest` とは同時に渡さない。
+   * 新仕様 (typing-proof@1) の proof は束縛を shared の仕様の入口が検証する。legacy の proof は束縛できないので失敗にする。
+   */
+  examPackageV1?: unknown;
   /** チェーン検証の進捗 (current, total)。shared の `VerificationProgressCallback` と同形。 */
   onChainProgress?: (current: number, total: number) => void;
   /** 公開鍵レジストリ (テストから注入)。未指定なら shared の既定 registry。 */
@@ -88,8 +97,11 @@ export interface RunProofVerificationOptions {
   evaluationTime?: string;
 }
 
-/** 新形式の識別子 (`kind` / `specVersion`) を名乗る入力か。名乗るなら legacy の版のゲートには落とさない (shared の識別と同じ) */
-function declaresNewFormat(proof: unknown): boolean {
+/**
+ * 新形式の識別子 (`kind` / `specVersion`) を名乗る入力か。名乗るなら legacy の版のゲートには落とさない (shared の識別と同じ)。
+ * proof だけでなく問題パッケージにも使う (`exam-package@1` か従来の `.tcexam` かを中身で分ける。verify-cli の `declaresNewFormat` と同じ。#941)。
+ */
+export function declaresNewFormat(proof: unknown): boolean {
   return typeof proof === 'object' && proof !== null && ('kind' in proof || 'specVersion' in proof);
 }
 
@@ -204,6 +216,7 @@ export async function runProofVerification(
   // legacy は従来の `verifyProofFile` の経路のまま (結果の表示も変えない。legacy の入口の置き換えは #811)。
   const support = identifyProofSpec(proof);
   const viaSpec = usesSpecEntry(proof, support);
+  const packageProvided = !!options.manifest || options.examPackageV1 !== undefined;
   const events: StoredEvent[] = Array.isArray(proof.proof?.events) ? proof.proof.events : [];
   const totalEvents = events.length;
 
@@ -215,16 +228,17 @@ export async function runProofVerification(
 
   if (viaSpec) {
     // typing-proof@1 (と、新形式の識別子を持つが仕様の検証器に渡せない入力): 仕様の入口で検証し、既存の表示が読む形へ写す。
-    // 写し方は verify-cli (`specResult.ts`) と同じ判定。問題パッケージは legacy の `.tcexam` (manifest) しか読めないので、
-    // 渡されたら「渡したのに束縛できない」として失敗にする (verify-cli と同じ。exam-package@1 の読み込みは別の段)。
+    // 写し方は verify-cli (`specResult.ts`) と同じ判定。問題パッケージは `exam-package@1` を `examPackage` に渡して束縛を検証させる。
+    // legacy の `.tcexam` (manifest) は仕様の入口が `exam-package-malformed` で弾くので、渡したのに束縛できない失敗になる (verify-cli と同じ)。
     const projection = projectSpecResult({
       proof,
       events,
-      packageProvided: !!options.manifest,
+      packageProvided,
       spec: await verifyProofBySpec(proof, {
         mode,
         trust: trustInput(options),
         evaluationTime: options.evaluationTime ?? new Date().toISOString(),
+        examPackage: options.examPackageV1 ?? options.manifest,
         onProgress: options.onChainProgress,
       }),
     });
@@ -257,6 +271,9 @@ export async function runProofVerification(
           reason: `Exam binding verification threw: ${err instanceof Error ? err.message : String(err)}`,
         };
       }
+    } else if (options.examPackageV1 !== undefined) {
+      // legacy の proof は exam-package@1 に束縛できない。黙って無視せず失敗にする (verify-cli と同じ。#941)
+      examBinding = rejectedBinding(LEGACY_PROOF_NEEDS_LEGACY_PACKAGE);
     }
 
     // 2. 検証本体。metadata / chain / finalHash / content / checkpoint / 署名 cp /
@@ -274,7 +291,7 @@ export async function runProofVerification(
       ? {
           present: true,
           rootValid: result.rootValid ?? false,
-          packageProvided: !!options.manifest,
+          packageProvided,
           binding: examBinding,
         }
       : examBinding

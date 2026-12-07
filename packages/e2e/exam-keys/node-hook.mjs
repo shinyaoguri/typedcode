@@ -7,11 +7,11 @@
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AUTHORITY_KEYS_MODULE, isExamLocalKeysImport } from './vite-plugin.mjs';
+import { AUTHORITY_KEYS_MODULE, FIXTURE_KEYS_MODULE, isExamLocalKeysImport } from './vite-plugin.mjs';
 
 export async function resolve(specifier, context, nextResolve) {
   const importer = context.parentURL?.startsWith('file:') ? fileURLToPath(context.parentURL) : undefined;
-  if (existsSync(AUTHORITY_KEYS_MODULE) && isExamLocalKeysImport(specifier, importer)) {
+  if (existsSync(FIXTURE_KEYS_MODULE) && isExamLocalKeysImport(specifier, importer)) {
     return { url: pathToFileURL(AUTHORITY_KEYS_MODULE).href, shortCircuit: true };
   }
   return nextResolve(specifier, context);
