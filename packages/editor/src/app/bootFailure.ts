@@ -7,7 +7,7 @@
  * (`dialogA11y` は依存を持たない DOM だけのモジュール)
  */
 
-import { showStaticDialog } from '../ui/components/dialogA11y.js';
+import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 
 export interface BootFailureOptions {
   /** 別タブが古い版の IndexedDB 接続を握っていて開けなかった (`SessionStorageBlockedError`)。案内を足す。 */

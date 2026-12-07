@@ -64,7 +64,7 @@ import { CTerminal } from '@typedcode/code-runtime/terminal';
 import '@xterm/xterm/css/xterm.css';
 
 // モジュールのインポート
-import { configureMonacoWorkers } from './config/MonacoConfig.js';
+import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
 import { WindowTracker } from './tracking/WindowTracker.js';
 import { VisibilityTracker } from './tracking/VisibilityTracker.js';
 import { NetworkTracker } from './tracking/NetworkTracker.js';
@@ -72,7 +72,7 @@ import { EnvironmentTracker } from './tracking/EnvironmentTracker.js';
 import { buildEditorAssistDeclaration } from './tracking/editorAssist.js';
 import { ScreenshotTracker } from './tracking/ScreenshotTracker.js';
 import { ProcessingDialog } from './ui/components/ProcessingDialog.js';
-import { showStaticDialog } from './ui/components/dialogA11y.js';
+import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 import { ProofStatusDisplay } from './ui/components/ProofStatusDisplay.js';
 import { CursorTracker } from './editor/CursorTracker.js';
 import { EditorController } from './editor/EditorController.js';

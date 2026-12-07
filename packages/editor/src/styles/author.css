@@ -2,17 +2,17 @@
    editor と同じクロム (titlebar / activitybar / workbench / statusbar) を再利用し、
    出題の見た目を作成アプリに揃える (ADR-0012 改良)。 */
 
-@import "./variables/_colors.css";
+@import "@typedcode/app-ui/styles/variables/_colors.css";
 
 /* editor クロムの再利用 (同じクラス名で DOM を組む) */
-@import "./layout/_titlebar.css";
-@import "./layout/_main.css";
-@import "./components/_activitybar.css";
-@import "./components/_statusbar.css";
-@import "./components/_tabs.css";
-@import "./components/_markdown.css";
-@import "./components/_modals.css";
-@import "./components/_problem-panel.css";
+@import "@typedcode/app-ui/styles/layout/_titlebar.css";
+@import "@typedcode/app-ui/styles/layout/_main.css";
+@import "@typedcode/app-ui/styles/components/_activitybar.css";
+@import "@typedcode/app-ui/styles/components/_statusbar.css";
+@import "@typedcode/app-ui/styles/components/_tabs.css";
+@import "@typedcode/app-ui/styles/components/_markdown.css";
+@import "@typedcode/app-ui/styles/components/_modals.css";
+@import "@typedcode/app-ui/styles/components/_problem-panel.css";
 
 * {
   box-sizing: border-box;

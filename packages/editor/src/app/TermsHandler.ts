@@ -3,7 +3,7 @@
  * 利用規約の確認と同意処理を担当
  */
 
-import { showStaticDialog } from '../ui/components/dialogA11y.js';
+import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 
 // 利用規約関連の定数
 const TERMS_ACCEPTED_KEY = 'typedcode-terms-accepted';

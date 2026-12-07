@@ -13,7 +13,7 @@ import {
   AUTHOR_GITHUB,
 } from '@typedcode/shared';
 import type { I18nInstance } from '@typedcode/shared';
-import { attachDialogA11y } from './dialogA11y.js';
+import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
 
 /**
  * Format ISO date string to locale date string

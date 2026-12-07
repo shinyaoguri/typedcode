@@ -10,7 +10,7 @@
  */
 
 import { t } from '../../i18n/index.js';
-import { showStaticDialog, type DialogA11yHandle } from './dialogA11y.js';
+import { showStaticDialog, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 
 export interface ProcessingStats {
   pendingCount: number;

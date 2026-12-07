@@ -9,7 +9,7 @@
  * ping → pong の判定 (500ms 待つ) のために残している。
  */
 
-import { showStaticDialog } from '../ui/components/dialogA11y.js';
+import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 import { getSessionStorageService } from './SessionStorageService.js';
 
 const CHANNEL_NAME_BASE = 'typedcode-instance-guard';

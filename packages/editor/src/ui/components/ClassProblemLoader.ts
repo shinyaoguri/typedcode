@@ -12,7 +12,7 @@
 
 import { parseClassPackage, escapeHtml, type ClassPackage } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
-import { attachDialogA11y, type DialogA11yHandle } from './dialogA11y.js';
+import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
 
 export class ClassProblemLoader {

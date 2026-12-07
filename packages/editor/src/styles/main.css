@@ -6,32 +6,32 @@
  */
 
 /* Variables */
-@import "./variables/_colors.css";
+@import "@typedcode/app-ui/styles/variables/_colors.css";
 
 /* Base */
 @import "./base/_reset.css";
 
 /* Layout */
-@import "./layout/_titlebar.css";
-@import "./layout/_main.css";
+@import "@typedcode/app-ui/styles/layout/_titlebar.css";
+@import "@typedcode/app-ui/styles/layout/_main.css";
 @import "./layout/_workbench.css";
 
 /* Components */
-@import "./components/_activitybar.css";
-@import "./components/_statusbar.css";
-@import "./components/_tabs.css";
+@import "@typedcode/app-ui/styles/components/_activitybar.css";
+@import "@typedcode/app-ui/styles/components/_statusbar.css";
+@import "@typedcode/app-ui/styles/components/_tabs.css";
 @import "./components/_terminal.css";
 @import "./components/_log-viewer.css";
 @import "./components/_browser-preview.css";
-@import "./components/_problem-panel.css";
-@import "./components/_modals.css";
+@import "@typedcode/app-ui/styles/components/_problem-panel.css";
+@import "@typedcode/app-ui/styles/components/_modals.css";
 @import "./components/_self-review.css";
 @import "./components/_notifications.css";
 @import "./components/_welcome.css";
 @import "./components/_not-found.css";
 @import "./components/_terms-notice.css";
 @import "./components/_feature-accent.css";
-@import "./components/_markdown.css";
+@import "@typedcode/app-ui/styles/components/_markdown.css";
 
 /* Utilities */
 @import "./utilities/_responsive.css";

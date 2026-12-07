@@ -5,7 +5,7 @@
 
 import { escapeHtml, type ParsedTemplate } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
-import { attachDialogA11y } from '../ui/components/dialogA11y.js';
+import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
 
 export class TemplateImportDialog {
   /**
