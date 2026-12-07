@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { EditorApp, readProofJson } from './helpers/app.js';
+import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
 import { injectApiFault } from './helpers/faults.js';
 import {
   CHECKPOINT_TRIGGER_CODE,
@@ -39,7 +39,7 @@ test('署名 cp の無い proof は --require-root-anchor で受理ポリシー�
   const zipPath = await app.exportAllTabs();
 
   const proof = (await readProofJson(zipPath)) as ProofForPolicy;
-  expect(proof.rootAnchored, 'precondition: root is not server-anchored').toBe(false);
+  expect(claimsRootAnchor(proof), 'precondition: root is not server-anchored').toBe(false);
   expect(signedCheckpoints(proof), 'precondition: no signed checkpoint').toEqual([]);
 
   expectPassesWithoutFlags(zipPath);
@@ -63,7 +63,7 @@ test('root がアンカーされ署名 cp が密に付いた proof は --require
   const zipPath = await app.exportAllTabs();
 
   const proof = (await readProofJson(zipPath)) as ProofForPolicy;
-  expect(proof.rootAnchored, 'precondition: root is server-anchored').toBe(true);
+  expect(claimsRootAnchor(proof), 'precondition: root is server-anchored').toBe(true);
   expect(signedCheckpoints(proof).length, 'precondition: signed checkpoints exist').toBeGreaterThan(0);
 
   expectAcceptedWith(zipPath, ['--require-root-anchor', '--require-anchor-density']);

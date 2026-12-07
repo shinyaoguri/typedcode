@@ -120,10 +120,14 @@ export class EditorApp {
    * ページをリロードして前回セッションを復元する。リロード時は通常 sessionStorage 経由で
    * 自動復元されるが、復元モーダル (#session-recovery-overlay) が出た場合は「再開する」を押す。
    * リロード前に同期完了を待ち、未 flush イベントの取り残しを防ぐ。
+   *
+   * `url` を渡すとリロードの代わりにその URL を開き直す (同じタブなので sessionStorage は残る)。dev の上書き
+   * (`?tcProofSpec=legacy`) で作ったタブを、上書きの無い editor で復元するとき (#937) に使う。
    */
-  async reloadAndResume(): Promise<void> {
+  async reloadAndResume(opts: { url?: string } = {}): Promise<void> {
     await this.waitForSynced();
-    await this.page.reload();
+    if (opts.url) await this.page.goto(opts.url);
+    else await this.page.reload();
     const resume = this.page.locator('#session-resume-btn');
     try {
       await resume.waitFor({ state: 'visible', timeout: 5_000 });
@@ -476,6 +480,8 @@ export interface EditorSnapshotTab {
   totalEvents: number;
   pendingCount: number;
   currentHash: string | null;
+  /** タブの記録の仕様 (#937。既定は typing-proof@1、dev の上書きか切り替えより前のタブだけが legacy) */
+  proofSpec: 'legacy' | 'typing-proof@1';
 }
 
 /** `__tcTestSnapshot` の戻り値 (editor の `core/stateContract.ts` の `TestSnapshot`)。 */
@@ -735,6 +741,22 @@ export interface ProofCheckpoint {
   eventIndex?: number;
   signature?: ProofSignedCheckpoint;
   [k: string]: unknown;
+}
+
+/**
+ * proof が root のサーバアンカー (session/start の token。ADR-0017) を名乗っているか (#937)。
+ * legacy 1.2.0 は `rootAnchored: true` で、typing-proof@1 は `rootAnchored` を持たず `sessionStartToken`
+ * (session-token@1) を持つことで名乗る。名乗りを見るだけで、token の署名と root への束縛は verify-cli が検証する
+ * (`--result-json` の `rootAnchored` / `--require-root-anchor`)。
+ */
+export function claimsRootAnchor(proof: object): boolean {
+  const fields = proof as {
+    kind?: unknown;
+    rootAnchored?: unknown;
+    sessionStartToken?: { payload?: { kind?: unknown } };
+  };
+  if (fields.kind === 'typing-proof') return fields.sessionStartToken?.payload?.kind === 'session-token';
+  return fields.rootAnchored === true;
 }
 
 /** ZIP 内の最初の proof.json 全体を読み出す (rootAnchored / sessionStartToken 等のトップレベル assert 用)。 */

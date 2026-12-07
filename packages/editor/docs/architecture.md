@@ -12,7 +12,7 @@
 | `execution/` | `RuntimeManager` (言語の実行系の準備状態)、`codeExecutionRecording.ts` (実行の start / result を所有タブへ記録)、`compilerMarkers.ts` (コンパイラの診断を所有タブのモデルへ)。実行コントローラ本体 (`CodeExecutionController`) は `@typedcode/code-runtime` |
 | (`executors/`) | 言語別の実行器は `packages/code-runtime/src/executors/` に移った (内訳は [code-runtime の README](../../code-runtime/README.md))。editor は `@typedcode/code-runtime/*` のサブパスから import する |
 | `ui/components/` | 通知 / ドロップダウン / パネル / カウントダウン・ロック画面 (`Modal.ts`)。`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS は `@typedcode/app-ui` |
-| `config/` | 設定値。`proofSpec.ts` は新しいタブの記録の仕様 (legacy / typing-proof@1) を決める唯一の場所 (#935。既定 legacy、dev ビルドだけ上書き可。exam は問題パッケージの形式が決める) |
+| `config/` | 設定値。`proofSpec.ts` は新しいタブの記録の仕様 (legacy / typing-proof@1) を決める唯一の場所 (#935。既定は #937 から typing-proof@1、dev ビルドだけ legacy に上書き可。exam は問題パッケージの形式が決める。`isLegacyWritingEnabled` は legacy で新しく書いてよいか = 新しいタブが legacy のときだけ真。#916 の決定 3) |
 | `export/` | `ProofExporter`, README テンプレート、救出 (`rescueBundle.ts` の純関数 `buildRescueBundle` と `RescueExporter`。証明ではない `RESCUE_TC<ts>.zip`。導線は設定メニューの `#rescue-download-btn` と問題パネルの `#problem-rescue-btn`。#544 / ADR-0042) |
 | `services/` | `TurnstileService`, `SessionStorageService`, `ScreenshotStorageService`, `SignedCheckpointService` |
 | (`terminal/`) | `CTerminal` (xterm.js) も `@typedcode/code-runtime/terminal` |

@@ -21,6 +21,9 @@ import { EditorApp } from './helpers/app.js';
  * - `BENCH_ITERATIONS` を渡すと、Worker が受け取る反復数をその値に書き換えて測る (反復数を変えたときの見積もり用。
  *   できる proof は検証に通らない)
  * - 1 文字の打鍵は keyDown・keyUp・contentChange・cursorPositionChange・selectionChange の 5 件になる
+ * - 既定の新しいタブ (typing-proof@1。#937) で測る。結果の `proofSpec` と `iterations` は、測ったタブの仕様とその反復数
+ *   (typing-proof@1 = 1000、legacy 1.2.0 = 10000)。legacy のタブで測るときは `BENCH_PROOF_SPEC=legacy` を渡す
+ *   (dev の上書き `typedcode.dev.proofSpec` を立ててから開く)
  */
 
 /** 低速 CPU の倍率。1 = 手元の CPU のまま。 */
@@ -35,6 +38,10 @@ const PACES: ReadonlyArray<readonly [number, number]> = [
   [4, 10],
 ];
 const ITERATIONS = process.env.BENCH_ITERATIONS ? Number(process.env.BENCH_ITERATIONS) : undefined;
+/** 測るタブの仕様の dev の上書き (省略なら既定 = typing-proof@1) */
+const PROOF_SPEC_OVERRIDE = process.env.BENCH_PROOF_SPEC;
+/** 仕様ごとの PoSW の反復数 (shared の `POSW_ITERATIONS_V1` / `POSW_ITERATIONS`。結果のラベルに使う) */
+const SPEC_ITERATIONS: Record<string, number> = { 'typing-proof@1': 1000, legacy: 10000 };
 const OUT = fileURLToPath(new URL('../bench/', import.meta.url));
 
 interface Sample {
@@ -161,6 +168,12 @@ for (const factor of FACTORS) {
     const context = await browser.newContext();
     const page = await context.newPage();
     await patchPoswWorker(page, factor, ITERATIONS);
+    if (PROOF_SPEC_OVERRIDE) {
+      await page.addInitScript(
+        (spec) => window.localStorage.setItem('typedcode.dev.proofSpec', spec),
+        PROOF_SPEC_OVERRIDE
+      );
+    }
     const app = new EditorApp(page);
     await app.openCasualFresh();
     await app.focusEditor();
@@ -170,9 +183,15 @@ for (const factor of FACTORS) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: factor });
     }
 
+    // 結果のラベル (#937): どの仕様のタブで測ったかと、その仕様の反復数 (typing-proof@1 = 1000、legacy 1.2.0 = 10000)。
+    // `BENCH_ITERATIONS` で書き換えたときはその値 (仕様の値ではない)
+    const snap = await app.snapshot();
+    const proofSpec = snap.tabs.find((t) => t.id === snap.activeTabId)?.proofSpec ?? 'unknown';
     const result = {
       factor,
-      iterations: ITERATIONS ?? 'POSW_ITERATIONS',
+      proofSpec,
+      iterations: ITERATIONS ?? SPEC_ITERATIONS[proofSpec] ?? 'unknown',
+      iterationsOverridden: ITERATIONS !== undefined,
       browser: browser.version(),
       saturation: await saturation(page),
       paced: [] as Awaited<ReturnType<typeof paced>>[],
@@ -181,7 +200,10 @@ for (const factor of FACTORS) {
 
     console.log(JSON.stringify(result));
     mkdirSync(OUT, { recursive: true });
-    writeFileSync(`${OUT}posw-${factor}x-${ITERATIONS ?? 'default'}.json`, `${JSON.stringify(result, null, 2)}\n`);
+    writeFileSync(
+      `${OUT}posw-${factor}x-${proofSpec}-${ITERATIONS ?? 'default'}.json`,
+      `${JSON.stringify(result, null, 2)}\n`
+    );
     await context.close();
   });
 }

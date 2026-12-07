@@ -246,6 +246,8 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.0-beta.N
 
 **戻す順序は Pages → Workers (deploy の逆順)**。まず Pages (editor / verify) だけを戻すのが基本で、それで直らず Worker 側が原因と分かったときに Worker も戻す。「新しい Worker + 1 つ前の editor / verify」は動くことが不変条件で保証されている ([packages/workers/AGENTS.md](packages/workers/AGENTS.md) の不変条件 10) が、逆の「1 つ前の Worker + 新しい editor / verify」は保証しない。Worker だけを戻すときは、そのリリースで editor / verify が Worker の新しい API や応答に依存していないかを先に確かめる (`git diff <前のタグ> <今のタグ> -- packages/workers/src`)。
 
+**書き手の版より前へ Pages を戻さない** (#937、ADR-0053 §5)。#937 を含む正式版から、editor と作問画面は `typing-proof@1` / `exam-package@1` を書く。読み手 (editor の復元と試験のゲート・検証 Web・verify-cli) も同じ正式版で新形式に対応したので、それより前の production デプロイへ Pages を戻すと、すでに学生・教員の手元にある新形式の proof・問題パッケージ・記録中のタブを、戻した editor と検証 Web が読めない。その版より前の振る舞いが要る不具合は、戻さずに fix を入れた patch で前へ進める。Worker の legacy の発行は #938 (#916 D6) で撤去するまで残る (切り替えより前の editor と、復元した legacy のタブが使う)。
+
 以下、`<project>` は Pages のプロジェクト名 (GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値)。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
 
 ### production

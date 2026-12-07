@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { EditorApp, readProofJson } from './helpers/app.js';
+import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
 import { injectApiFault } from './helpers/faults.js';
 import type { ApiFault } from './helpers/faults.js';
@@ -32,9 +32,9 @@ for (const fault of ['503', 'abort'] as const satisfies readonly ApiFault[]) {
     await app.waitForSynced();
 
     const zipPath = await app.exportAllTabs();
-    const proof = (await readProofJson(zipPath)) as { rootAnchored?: boolean; checkpoints?: ProofCheckpoint[] };
+    const proof = (await readProofJson(zipPath)) as { checkpoints?: ProofCheckpoint[] };
     // session/start は生きているので root はアンカーされている。
-    expect(proof.rootAnchored).toBe(true);
+    expect(claimsRootAnchor(proof)).toBe(true);
     const checkpoints = proof.checkpoints ?? [];
     expect(checkpoints.length).toBeGreaterThan(0);
     expect(checkpoints.filter((cp) => cp.signature)).toEqual([]);

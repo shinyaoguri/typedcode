@@ -1,9 +1,10 @@
 /**
  * 作問画面が書き出す試験パッケージの形式を決める唯一の場所 (#936、親 #916 / ADR-0053)。
  *
- * - 既定は legacy (`.tcexam`)。既定を新仕様 (`exam-package@1`) へ切り替えるのは #916 の D5 で、
- *   この定数を変える 1 行 (editor の `config/proofSpec.ts` の `DEFAULT_TAB_PROOF_SPEC` と同じ)
- * - **本番で切り替えられるフラグは作らない**。新仕様への上書きは dev ビルドでだけ効かせる
+ * - 既定は新仕様 (`exam-package@1`。#916 の D5 = #937 で legacy から切り替えた。戻すときもこの定数の 1 行で、
+ *   editor の `config/proofSpec.ts` の `DEFAULT_TAB_PROOF_SPEC` と揃える)。切り替えた editor は legacy の
+ *   `.tcexam` を開かない (#916 の決定 3)
+ * - **本番で切り替えられるフラグは作らない**。形式の上書き (legacy の e2e に使う) は dev ビルドでだけ効かせる
  *   (`import.meta.env.DEV` のガードの中でだけ読む。本番ビルドでは URL も localStorage も読まず、
  *   上書きの名前ごと dist から消える。`production-build.spec` が見る)
  * - 上書きの名前は editor と同じ (URL の `?tcProofSpec=` / localStorage の `typedcode.dev.proofSpec`)。
@@ -17,10 +18,10 @@ export type ExamPackageFormat = 'legacy' | 'exam-package@1';
 export const LEGACY_PACKAGE_FORMAT: ExamPackageFormat = 'legacy';
 export const EXAM_PACKAGE_V1_FORMAT: ExamPackageFormat = 'exam-package@1';
 
-/** 既定の形式。D5 (#916) でここを `EXAM_PACKAGE_V1_FORMAT` にする */
-export const DEFAULT_PACKAGE_FORMAT: ExamPackageFormat = LEGACY_PACKAGE_FORMAT;
+/** 既定の形式 (#937 で legacy から切り替えた) */
+export const DEFAULT_PACKAGE_FORMAT: ExamPackageFormat = EXAM_PACKAGE_V1_FORMAT;
 
-/** dev ビルドの上書き (URL のクエリ)。例: `/author?tcProofSpec=typing-proof@1` */
+/** dev ビルドの上書き (URL のクエリ)。例: `/author?tcProofSpec=legacy` */
 export const DEV_PROOF_SPEC_QUERY = 'tcProofSpec';
 /** dev ビルドの上書き (localStorage のキー) */
 export const DEV_PROOF_SPEC_STORAGE_KEY = 'typedcode.dev.proofSpec';

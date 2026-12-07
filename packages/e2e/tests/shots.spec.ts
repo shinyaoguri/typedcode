@@ -265,6 +265,11 @@ const SHOTS = [
     caption:
       '検証 Web: 36 に exam-package@1 を読み込んだ後の試験束縛カード。束縛が検証され (署名・パッケージハッシュ・内容・starter・許可言語・時間枠)、時刻アンカーが exam-t0 になる (#941)',
   },
+  {
+    file: '38-exam-gate-legacy-format.png',
+    caption:
+      'エディタ (試験モード): 旧い形式 (legacy) の問題パッケージを選んだ試験開始ゲート。開かずに、出題者に作問画面で書き出し直したパッケージを依頼するよう案内する (#937)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -776,6 +781,30 @@ test.describe('見た目・動きの証跡 @shots', () => {
     if (last) for (let i = 0; i < 20; i++) frames.push(last);
     bundleWebp(frames, out('23-exam-gate-attestation.webp'));
     rmSync(FRAMES, { recursive: true, force: true });
+  });
+
+  // 38 (#937): 既定の editor は legacy の `.tcexam` を開かない (#916 の決定 3)。fixture の legacy のパッケージを選んだゲートを撮る。
+  // base (拒否しない版) では、ファイルを受け付けたゲートが写る。exam fixture が無いときは飛ばす。
+  test('試験開始ゲートが legacy の問題パッケージを拒否した状態を撮る @shots', async ({ page }) => {
+    const fixture = loadExamFixture();
+    if (!fixture) {
+      console.warn(
+        '[shots] exam fixture が無いので legacy の問題パッケージの拒否の撮影を飛ばす (npm run setup -w @typedcode/e2e)'
+      );
+      return;
+    }
+    const app = new EditorApp(page);
+    await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
+    await expect.poll(() => app.appState()).toBe('gate');
+    await page.locator('#exam-gate-file').setInputFiles(fixture.legacyPackagePath);
+    await page
+      .locator('#exam-gate-error[data-reason="legacy-format"]')
+      .waitFor({ state: 'visible', timeout: 10_000 })
+      .catch(() => console.warn('[shots] legacy-format の拒否が出なかったので、ゲートをそのまま撮る'));
+    await page.locator('#exam-start-gate .exam-gate-content').screenshot({
+      path: out('38-exam-gate-legacy-format.png'),
+      animations: 'disabled',
+    });
   });
 
   // 11〜12 (#301): 分析器の失敗・時間切れを「シグナルなし」と区別する分析カード。同梱の分析器は通常の proof では

@@ -9,6 +9,7 @@ import {
   NEUTRAL_PATH,
   type ProofCheckpoint,
   appendToStoredTabContent,
+  claimsRootAnchor,
   listZipEntries,
   readProofEvents,
   readProofJson,
@@ -59,7 +60,7 @@ test('タブを閉じて復旧ダイアログから再開しても root アン�
 
   // #130 の核心: アンカー済みセッションの token が IndexedDB 復旧をまたいで proof に残る。
   const proof = await readProofJson(zipPath);
-  expect(proof.rootAnchored, 'sessionStartToken must survive IndexedDB recovery').toBe(true);
+  expect(claimsRootAnchor(proof), 'sessionStartToken must survive IndexedDB recovery').toBe(true);
   expect(proof.sessionStartToken, 'proof must carry the session start token').toBeTruthy();
 
   // チェーンは復旧をまたいでも valid (root 不一致なら fast でも即 fail する)。

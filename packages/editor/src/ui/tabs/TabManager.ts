@@ -42,6 +42,7 @@ import {
 import {
   LEGACY_PROOF_SPEC,
   TYPING_PROOF_V1_SPEC,
+  isLegacyWritingEnabled,
   resolveNewTabProofSpec,
   type TabProofSpec,
 } from '../../config/proofSpec.js';
@@ -158,7 +159,7 @@ export interface CreateTabOptions {
   examContext?: ExamSessionContext;
   /**
    * 試験開始ゲート中に先行取得した Turnstile + session/start の結果 (#236。`startExamPreAttestation`)。
-   * examContext と併用する。token があれば #0 を verified の印にし、`null` (解錠の瞬間に未決着) や
+   * examContext か examV1 と併用する。token があれば #0 を verified の印にし、`null` (解錠の瞬間に未決着) や
    * 失敗なら合成 best-effort の印にする。ここでは Turnstile を待たない (ADR-0006)。
    */
   examVerification?: VerificationResult | null;
@@ -583,7 +584,7 @@ export class TabManager {
     const poswWorker = createPoswWorker();
 
     // タブの記録の仕様は作成時に決め、変えない (#935)。試験は問題パッケージの形式 (examContext = legacy の
-    // `.tcexam`、examV1 = exam-package@1) が決め、それ以外は `resolveNewTabProofSpec` (既定 legacy)
+    // `.tcexam`、examV1 = exam-package@1) が決め、それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1)
     const spec = this.decideTabSpec(options);
 
     // 認証状態を追跡
@@ -598,8 +599,11 @@ export class TabManager {
     // #375: 認証全体を TAB_CREATE_VERIFICATION_BUDGET_MS で打ち切り、超過したら非アンカーで編集を始める
     // (#0 には failureReason 'timeout' の失敗 attestation)。予算の後に届いた token は root にも proof にも
     // 入れず、署名専用 token に回す (root は initialize で確定済みなので後から焼けない)。
+    // 試験のタブ (legacy の examContext・exam-package@1 の examV1) は解錠の瞬間に Turnstile を待たない (ADR-0006 / #236)。
+    // #0 はゲート中の先行取得の結果で作る (下の分岐)
+    const isExamTab = Boolean(options?.examContext || options?.examV1);
     let interactiveAuth: Awaited<ReturnType<typeof performVerificationWithUI>> | null = null;
-    if (!options?.examContext && !options?.sharedAttestation && !options?.skipAttestation && isTurnstileConfigured()) {
+    if (!isExamTab && !options?.sharedAttestation && !options?.skipAttestation && isTurnstileConfigured()) {
       debugLog('[TabManager] Performing Turnstile + session/start for new tab...');
       const apiSessionId = this.sessionService.getCurrentSessionId();
       const sessionStart =
@@ -668,12 +672,12 @@ export class TabManager {
       this.onVerificationCallback?.(interactiveAuth.result);
 
       // 注意: 認証失敗でもタブ作成は続行（ブロックしない）
-    } else if (options?.examContext && !options?.skipAttestation) {
+    } else if (isExamTab && !options?.skipAttestation) {
       // 試験モード (#236): Turnstile は試験開始ゲートの表示中に先行取得している (startExamPreAttestation)。
       // 解錠の瞬間に token が得られていれば #0 を verified の印に、未解決・失敗・未設定なら合成 best-effort の
       // 印にする。ここではサーバを待たない (100名・不安定網で開始を止めない = ADR-0006 の絶対条件)。
       // どちらでも「#0 = humanAttestation」を保つ。
-      const attestation = buildExamHumanAttestation(options.examVerification ?? null, {
+      const attestation = buildExamHumanAttestation(options?.examVerification ?? null, {
         hostname: typeof window !== 'undefined' ? window.location.hostname : '',
         now: new Date(),
       });
@@ -798,8 +802,8 @@ export class TabManager {
     // 署名クレデンシャルとしてだけ best-effort で取得する (ADR-0027。root には焼かない)。
     // 復元経路でも呼ばれるので、リロード後の exam セッションもここで回復する。失敗したら
     // signingTokenRetry がバックオフと online で取り直す (#236)。ゲート中の先行取得が走っていれば
-    // それを 1 本と数えるので、2 本目は始めない。
-    if (isExamProof(typingProof) && !this.findSigningToken(undefined, spec)) {
+    // それを 1 本と数えるので、2 本目は始めない。legacy の token は新しく取らない editor (#937) では頼まない
+    if (isExamProof(typingProof) && !this.findSigningToken(undefined, spec) && this.mayAcquireSigningToken(spec)) {
       this.retryFor(spec).request();
     }
     return service;
@@ -875,8 +879,23 @@ export class TabManager {
    */
   private handleSigningTokenExpired(token: AnySessionToken): void {
     this.expiredSigningTokens.add(token.signature);
+    const spec = isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC;
+    // legacy の token を新しく取らない editor (#937) では取り直さない。そのタブの cp は以後、署名なしで残る
+    if (!this.mayAcquireSigningToken(spec)) {
+      debugLog('[TabManager] Legacy signing token expired; not re-acquiring (legacy writing is off)');
+      return;
+    }
     debugLog('[TabManager] Signing token expired (TOKEN_EXPIRED); re-acquiring a signing-only token');
-    this.retryFor(isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC).reportRejected();
+    this.retryFor(spec).reportRejected();
+  }
+
+  /**
+   * この仕様の session token を新しく取ってよいか (#937 / #916 の決定 3)。新仕様はいつでも取る。legacy は
+   * 新しいタブの仕様が legacy の editor (dev の上書き) だけが取る。既定の editor が復元した legacy のタブは、
+   * 手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
+   */
+  private mayAcquireSigningToken(spec: TabProofSpec): boolean {
+    return spec !== LEGACY_PROOF_SPEC || isLegacyWritingEnabled();
   }
 
   /**
@@ -891,6 +910,7 @@ export class TabManager {
    */
   private async acquireSigningToken(spec: TabProofSpec): Promise<boolean> {
     if (this.findSigningToken(undefined, spec)) return true;
+    if (!this.mayAcquireSigningToken(spec)) return false;
     if (!isTurnstileConfigured()) return false;
     const sessionStart = this.sessionStartInput(spec);
     if (!sessionStart) return false;
@@ -954,7 +974,7 @@ export class TabManager {
 
   /**
    * 新しいタブの記録の仕様 (#935)。決めた値は作成後に変えない。試験の束縛が付いていればその形式 (exam-package@1 =
-   * 新仕様、legacy の `.tcexam` = legacy)。それ以外は `resolveNewTabProofSpec` (既定 legacy。dev の上書きだけが新仕様にする)。
+   * 新仕様、legacy の `.tcexam` = legacy)。それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1。dev の上書きだけが legacy にする)。
    * 試験のモードのエディタは、束縛の無いタブを新仕様にしない (mode と anchor の組が合わない)
    */
   private decideTabSpec(options?: CreateTabOptions): TabProofSpec {

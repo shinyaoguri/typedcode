@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { EditorApp, listProofEntries, readProofJson } from './helpers/app.js';
+import { EditorApp, claimsRootAnchor, listProofEntries, readProofJson } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -9,7 +9,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * 予算が無いと、Turnstile の配信元にも Workers にも届かない網では、スクリプト読込のリトライ
  * (10 秒 × 3 + 待ち 1 + 2 秒) だけで 33 秒、チャレンジまで進めばさらに最大 3 分、打鍵を始められない。
  * ここでは両方を無応答にして、新規ファイルのクリックから予算 + 余裕 (5 秒) 以内に打鍵が記録されることを
- * 計時し、その proof が未アンカー (`rootAnchored: false`) のまま export・検証に通ることを確かめる。
+ * 計時し、その proof が未アンカー (root に session/start の token を持たない) のまま export・検証に通ることを確かめる。
  * class は export 前認証も best-effort (予算 15 秒) なので、同じ網のまま ZIP が出る。
  */
 
@@ -55,7 +55,7 @@ test('class: Turnstile も Workers も無応答でも、新規タブは予算内
 
   // root は session/start の token 無しで確定している (予算切れ = 非アンカー)
   const proof = await readProofJson(zipPath);
-  expect(proof.rootAnchored).toBe(false);
+  expect(claimsRootAnchor(proof)).toBe(false);
   expect(proof.sessionStartToken).toBeUndefined();
 
   const result = runVerifyCli(zipPath, ['--mode', 'fast']);

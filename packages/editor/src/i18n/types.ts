@@ -716,6 +716,8 @@ export interface TranslationKeys {
       errorInvalidFile: string;
       errorNewerFormat: string;
       errorUnsupportedFormat: string;
+      /** 旧い形式 (legacy) の `.tcexam`。既定の editor は開かない (#937 / #916 の決定 3) */
+      errorLegacyFormat: string;
       errorUntrusted: string;
       errorWrongCode: string;
       errorUnlockFailed: string;

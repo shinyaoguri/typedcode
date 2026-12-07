@@ -103,9 +103,18 @@ export function defaultVerifyUrl(): string {
 
 const SAMPLE_CODE = 'int main(void) {\n  return 0;\n}\n';
 
-/** editor を開いて SAMPLE_CODE を打鍵し、export (全タブの ZIP。タブは 1 つ) した ZIP のパスを返す。 */
-export async function typeAndExport(app: EditorApp): Promise<string> {
-  await app.openCasualFresh();
+/**
+ * editor を開いて SAMPLE_CODE を打鍵し、export (全タブの ZIP。タブは 1 つ) した ZIP のパスを返す。
+ * proof は既定の typing-proof@1 (#937)。`legacy: true` なら dev の上書き (`?tcProofSpec=legacy`) で legacy 1.2.0 の proof を作る
+ * (legacy だけが持つ項目 = `version` を書き換える検証器の e2e のため)。
+ */
+export async function typeAndExport(app: EditorApp, opts: { legacy?: boolean } = {}): Promise<string> {
+  if (opts.legacy) {
+    await app.page.goto('/casual?tcProofSpec=legacy');
+    await app.waitReady();
+  } else {
+    await app.openCasualFresh();
+  }
   await app.typeCode(SAMPLE_CODE);
   return app.exportAllTabs();
 }

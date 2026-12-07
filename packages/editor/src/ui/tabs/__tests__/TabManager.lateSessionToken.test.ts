@@ -198,15 +198,16 @@ describe('TabManager createTab with a verification budget (#375)', () => {
     const { tabManager } = await setup();
     const auth = budgetExceeded();
     ui.performVerificationWithUI.mockResolvedValue(auth.result);
-    const initialize = vi.spyOn(TypingProof.prototype, 'initialize');
-    const initializeAnchored = vi.spyOn(TypingProof.prototype, 'initializeAnchored');
+    const initializeV1 = vi.spyOn(TypingProof.prototype, 'initializeV1');
 
     const tab = await tabManager.createTab('a.c', 'c', '');
     auth.deliver(lateToken);
     await flushMicrotasks();
 
-    expect(initialize).toHaveBeenCalledTimes(1);
-    expect(initializeAnchored).not.toHaveBeenCalled();
+    // 既定 (typing-proof@1。#937) のタブは anchor なし (none) で root を確定し、遅れた token を root に焼かない
+    expect(initializeV1).toHaveBeenCalledTimes(1);
+    expect(initializeV1.mock.calls[0]?.[0]).toMatchObject({ anchor: { type: 'none' } });
+    expect(tab?.typingProof.getTypingProofV1Context()?.anchor.type).toBe('none');
     expect(tab?.typingProof.sessionStartToken).toBeNull();
     expect(tab?.verificationState).toBe('failed');
     expect(tab?.typingProof.events[0]?.type).toBe('humanAttestation');

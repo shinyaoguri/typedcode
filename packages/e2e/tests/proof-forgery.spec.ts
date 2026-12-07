@@ -13,10 +13,18 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * 検証は `--mode fast` (PoSW 再計算をスキップ・改ざん耐性のみ) を使う。ここで試す偽造は
  * すべて root / ハッシュチェーン / メタデータの破綻であり PoSW とは無関係なので fast で
  * 検出でき、遅い CI ランナーで full 再計算を偽造の数だけ回す必要がない (タイムアウト回避)。
+ *
+ * 既定の proof (typing-proof@1。#937) と legacy 1.2.0 の proof (dev の上書き `?tcProofSpec=legacy` で作る) の両方に掛ける。
+ * 自己申告値を合わせ直す偽造 (⑥⑦、#674) は legacy だけに掛ける: 合わせ直しには typingProofHash の式が要り、
+ * typing-proof@1 の式 (`computeFinalHashV1`。正準化とドメイン分離) は shared のユニットの固定ベクタが縛る。
  */
 type Proof = Record<string, unknown>;
 interface Tp {
+  /** legacy 1.2.0 の root の nonce */
   initialHashNonce?: string;
+  /** typing-proof@1 の root の nonce と fingerprint の hash */
+  nonce?: string;
+  fingerprintHash?: string;
   initialEventChainHash?: string;
   [k: string]: unknown;
 }
@@ -34,17 +42,81 @@ function tp(p: Proof): Tp {
   return (p.typingProofData as Tp) ?? {};
 }
 
-test('export した proof への各種偽造を verify-cli がすべて拒否する', async ({ page }) => {
+const CODE = 'int total = 0;\ntotal = total + 1;\n';
+
+test('既定 (typing-proof@1) の export した proof への各種偽造を verify-cli がすべて拒否する (#937)', async ({
+  page,
+}) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
-  await app.typeCode('int total = 0;\ntotal = total + 1;\n');
+  await app.typeCode(CODE);
   await app.waitForSynced();
   const zipPath = await app.exportAllTabs();
 
   // positive control: 無改ざんは pass。
   const clean = runVerifyCliWithResult(await extractProofJson(zipPath), ['--mode', 'fast']);
   expect(clean.passed, 'unmodified proof should pass\n' + clean.stdout).toBe(true);
-  expect(clean.results.map((r) => [r.valid, r.failedCheck])).toEqual([[true, null]]);
+  expect(clean.results.map((r) => [r.valid, r.failedCheck, r.spec])).toEqual([[true, null, 'typing-proof@1']]);
+
+  // ① root 偽造: root の nonce を 1 文字書き換える → root の式に一致しない (root 層)。
+  const nonceForged = await extractProofJson(zipPath, (p) => {
+    const t = tp(p);
+    if (typeof t.nonce !== 'string') throw new Error('no typingProofData.nonce');
+    t.nonce = flip(t.nonce);
+  });
+  expectRejectedBy(nonceForged, 'root', 'forged nonce must be rejected');
+
+  // ② fingerprint 偽造: root に入る fingerprintHash を書き換える (root 層)。
+  const fpForged = await extractProofJson(zipPath, (p) => {
+    const t = tp(p);
+    if (typeof t.fingerprintHash !== 'string') throw new Error('no typingProofData.fingerprintHash');
+    t.fingerprintHash = flip(t.fingerprintHash);
+  });
+  expectRejectedBy(fpForged, 'root', 'forged fingerprint must be rejected');
+
+  // ③ リプレイ (イベント複製): イベント数が焼かれた件数と食い違うので metadata 層が落とす。
+  const replayed = await extractProofJson(zipPath, (p) => {
+    const ev = events(p);
+    const mid = Math.floor(ev.length / 2);
+    if (ev.length < 4) throw new Error('too few events');
+    ev.splice(mid, 0, JSON.parse(JSON.stringify(ev[mid])));
+  });
+  expectRejectedBy(replayed, 'metadata', 'duplicated/replayed event must be rejected');
+
+  // ④ 切り貼り (イベント順序入替): イベント数は変わらないので chain 層 (sequence) で落ちる。
+  const reordered = await extractProofJson(zipPath, (p) => {
+    const ev = events(p);
+    const i = Math.floor(ev.length / 2);
+    if (i + 1 >= ev.length) throw new Error('too few events');
+    const tmp = ev[i]!;
+    ev[i] = ev[i + 1]!;
+    ev[i + 1] = tmp;
+  });
+  expectRejectedBy(reordered, 'chain', 'reordered/spliced events must be rejected');
+
+  // ⑤ 末尾イベント削除 (切り詰め): イベント数が食い違うので metadata 層が落とす。
+  const truncated = await extractProofJson(zipPath, (p) => {
+    const ev = events(p);
+    if (ev.length < 2) throw new Error('too few events');
+    ev.pop();
+  });
+  expectRejectedBy(truncated, 'metadata', 'truncated chain must be rejected');
+});
+
+test('legacy 1.2.0 の export した proof への各種偽造を verify-cli がすべて拒否する', async ({ page }) => {
+  const app = new EditorApp(page);
+  await page.goto('/casual?tcProofSpec=legacy');
+  await app.waitReady();
+  await app.typeCode(CODE);
+  await app.waitForSynced();
+  const zipPath = await app.exportAllTabs();
+
+  // positive control: 無改ざんは pass。
+  const clean = runVerifyCliWithResult(await extractProofJson(zipPath), ['--mode', 'fast']);
+  expect(clean.passed, 'unmodified proof should pass\n' + clean.stdout).toBe(true);
+  expect(clean.results.map((r) => [r.valid, r.failedCheck, r.spec])).toEqual([
+    [true, null, 'legacy-typing-proof@1.2.0'],
+  ]);
 
   // 各偽造が落ちる層 (`failedCheck`) は、verify-cli が「最初に落ちた層」として返す値。優先順位は
   // verify-cli の `resultJson.ts` (version → root → metadata → chain → finalHash → …)。

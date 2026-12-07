@@ -19,6 +19,7 @@ export const CHECKPOINT_TRIGGER_CODE = 'int total = 0;\nfor (int i = 0; i < 10; 
 
 /** proof のうち受理ポリシーの前提を確かめるのに読む部分。 */
 export interface ProofForPolicy {
+  /** legacy 1.2.0 だけが持つ。root のアンカーは `claimsRootAnchor` で仕様に依らず読む (#937) */
   rootAnchored?: boolean;
   checkpoints?: ProofCheckpoint[];
   proof?: { events?: unknown[] };

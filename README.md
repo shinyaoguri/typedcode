@@ -140,7 +140,7 @@ npm run test -w @typedcode/e2e
 
 1. **イベント記録**: ユーザー操作 (キーストローク・カーソル移動・ペーストなど) を型付きイベントとして捕捉
 2. **ハッシュチェーン**: 各イベントを SHA-256 でハッシュ化し、前イベントのハッシュへ連結
-3. **PoSW 計算**: Web Worker で各イベントごとに反復ハッシュ計算 (UI ブロックなし、反復数は `POSW_ITERATIONS` 固定)
+3. **PoSW 計算**: Web Worker で各イベントごとに反復ハッシュ計算 (UI ブロックなし)。反復数は proof の形式で決まり、ファイルからは読まない: 新しいタブの既定 `typing-proof@1` は 1,000 (`POSW_ITERATIONS_V1`)、従来の legacy 1.2.0 は 10,000 (`POSW_ITERATIONS`)
 4. **時刻アンカリング**: チェックポイントを Workers で署名 (ECDSA-P256) し、サーバ時刻を結びつける
 5. **人間認証**: ファイル作成時とエクスポート前に Turnstile で人間確認
 6. **エクスポート**: 全イベント履歴・ハッシュチェーン・フィンガープリント・スクリーンショットを含む証明ファイルを出力
@@ -163,7 +163,26 @@ npm run test -w @typedcode/e2e
 - `README.ja.md` — 検証手順 (日本語)
 - `tab-switches.json` — タブ間の切替の記録 (切替が 1 件以上あるときのみ。ハッシュ鎖の外の監査用情報)
 
-**証明 JSON の構造:**
+**証明 JSON の形式**は proof ごとに決まります。新しいタブの既定は `typing-proof@1` で、従来の legacy 1.2.0 で記録を始めたタブ (切り替えより前に作られて復元されたタブ) はその形式のまま続くので、移行中は 1 つの ZIP に両方が混ざることがあります。検証器 (Web / CLI) は proof ごとに形式を見分けて検証します。式と項目の正本は [システム仕様 §4.11・§5.3](docs/system-spec.md)。
+
+`typing-proof@1` (`kind` と `specVersion` を持つ。言語の決定と変更を `languageSet` イベントとしてチェーンに記録する):
+```json
+{
+  "kind": "typing-proof",
+  "specVersion": 1,
+  "mode": "casual",
+  "language": "c",
+  "typingProofHash": "sha256...",
+  "typingProofData": { "initialEventChainHash": "...", "finalEventChainHash": "...", "finalContentHash": "...", "fingerprintHash": "...", "nonce": "...", "metadata": {...} },
+  "proof": { "events": [...], "finalHash": "..." },
+  "fingerprint": { "hash": "...", "components": {...} },
+  "checkpoints": [...],
+  "sessionStartToken": { "payload": { "kind": "session-token", ... }, "signature": "...", "keyId": "..." },
+  "content": "..."
+}
+```
+
+legacy 1.2.0:
 ```json
 {
   "version": "1.2.0",
@@ -177,7 +196,9 @@ npm run test -w @typedcode/e2e
 }
 ```
 
-> `sessionStartToken` / `rootAnchored` は ADR-0017 (casual/class の root サーバアンカー) で加わった任意フィールド。session/start が成功したときのみ付き、無くても (旧 proof / オフライン) 検証は通る (後方互換、`MIN_SUPPORTED_VERSION` 1.0.0 据え置き)。
+> 試験の問題パッケージ (`.tcexam`) も作問画面の既定の出力は新しい形式 `exam-package@1` で、エディタは従来の形式の `.tcexam` を開かず「作問画面で書き出し直す」と表示します。
+>
+> legacy 1.2.0 の `sessionStartToken` / `rootAnchored` は ADR-0017 (casual/class の root サーバアンカー) で加わった任意フィールド。session/start が成功したときのみ付き、無くても (旧 proof / オフライン) 検証は通る (後方互換、`MIN_SUPPORTED_VERSION` 1.0.0 据え置き)。
 
 ## 技術スタック
 

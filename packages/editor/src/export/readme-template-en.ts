@@ -1,7 +1,18 @@
 /**
  * README Template (English)
  * Template for the README.md file included in exported ZIP archives
+ *
+ * proof の仕様 (typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937)。値の材料は `readmeProofSpec.ts`
  */
+
+import {
+  describedProofSpecs,
+  formatIterations,
+  formatPoswIterationsCell,
+  formatProofFileLine,
+  README_POSW_ITERATIONS,
+  type ReadmeProofSpec,
+} from './readmeProofSpec.js';
 
 export interface ReadmeTemplateParams {
   timestamp: string;
@@ -11,14 +22,17 @@ export interface ReadmeTemplateParams {
   proofFiles: string[];
   /** 同梱した問題文 (#778。授業・課題で問題を読み込んだタブだけ)。空・省略なら節を出さない */
   problemFiles?: string[];
+  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら両方の仕様を説明する */
+  proofSpecs?: ReadmeProofSpec[];
 }
 
 export function generateReadmeEn(params: ReadmeTemplateParams): string {
   const { timestamp, totalFiles, totalScreenshots, sourceFiles, proofFiles } = params;
 
   const sourceFilesList = sourceFiles.map((f) => `- \`${f}\``).join('\n');
-  const proofFilesList = proofFiles.map((f) => `- \`${f}\``).join('\n');
+  const proofFilesList = proofFiles.map((f, i) => formatProofFileLine(f, params.proofSpecs?.[i])).join('\n');
   const problemSection = formatProblemSection(params.problemFiles ?? []);
+  const specs = describedProofSpecs(params.proofSpecs);
 
   return `# TypedCode Proof Archive
 
@@ -122,6 +136,11 @@ The following events are recorded in the hash chain:
 | \`preExportAttestation\` | Pre-export verification |
 | \`termsAccepted\` | Terms of service agreement |
 
+### Language Events
+| Event Type | Description |
+|------------|-------------|
+| \`languageSet\` | Language chosen or changed (typing-proof@1 proofs only; the verifier derives the language history from these) |
+
 ---
 
 ## Screenshot Verification
@@ -177,65 +196,7 @@ The manifest links screenshot files to hash chain events:
 
 ## Proof File Structure
 
-Each \`*_proof.json\` file contains:
-
-\`\`\`json
-{
-  "version": "1.0.0",
-  "typingProofHash": "final_proof_hash...",
-  "typingProofData": {
-    "finalContentHash": "content_hash...",
-    "finalEventChainHash": "chain_hash...",
-    "deviceId": "device_fingerprint...",
-    "metadata": {
-      "totalEvents": 1234,
-      "pasteEvents": 0,
-      "dropEvents": 0,
-      "insertEvents": 500,
-      "deleteEvents": 100,
-      "totalTypingTime": 3600000,
-      "averageTypingSpeed": 45.5
-    }
-  },
-  "proof": {
-    "totalEvents": 1234,
-    "finalHash": "last_event_hash...",
-    "startTime": 1705312200000,
-    "endTime": 1705315800000,
-    "signature": "sha256_hash...",
-    "events": [
-      {
-        "sequence": 0,
-        "timestamp": 0.0,
-        "type": "humanAttestation",
-        "hash": "event_0_hash...",
-        "previousHash": null,
-        "posw": {
-          "iterations": 10000,
-          "nonce": "random_nonce...",
-          "intermediateHash": "...",
-          "computeTimeMs": 50
-        },
-        "data": { ... }
-      },
-      ...
-    ]
-  },
-  "fingerprint": {
-    "hash": "device_hash...",
-    "components": { ... }
-  },
-  "metadata": {
-    "userAgent": "...",
-    "timestamp": "2025-01-15T10:30:00.000Z",
-    "isPureTyping": true
-  },
-  "filename": "example.js",
-  "content": "// Source code...",
-  "language": "javascript"
-}
-\`\`\`
-
+${formatProofStructureSection(specs)}
 ---
 
 ## Verification Steps
@@ -291,7 +252,7 @@ Visit the TypedCode verification page and upload the proof JSON file for automat
 | Component | Specification |
 |-----------|---------------|
 | Hash Algorithm | SHA-256 |
-| PoSW Iterations | 10,000 |
+| PoSW Iterations | ${formatPoswIterationsCell(specs)} |
 | Screenshot Format | JPEG, 60% quality |
 | Screenshot Interval | 30 seconds |
 | Focus Lost Delay | 5 seconds |
@@ -320,5 +281,107 @@ function formatProblemSection(problemFiles: readonly string[]): string {
 ### Problem Statements (not covered by the proof)
 The statements of the problems loaded in class / assignment mode. They are copies of the statements in the distributed problem file, are not part of the hash chain or the proof files, and are not read by verification.
 ${list}
+`;
+}
+
+/**
+ * The proof file structure section (#937). One example per proof format in the archive. The format is decided per
+ * proof and identified by `kind` (typing-proof@1) / `version` (legacy 1.2.0).
+ */
+function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string {
+  const intro =
+    specs.length > 1
+      ? 'The format of each `*_proof.json` is decided per proof and is one of the following. A typing-proof@1 proof has `kind: "typing-proof"`; a legacy 1.2.0 proof has `version: "1.2.0"`. The verifier tells them apart per proof.\n'
+      : 'Each `*_proof.json` file contains:\n';
+  const blocks = specs.map((spec) => (spec === 'typing-proof@1' ? typingProofV1Block() : legacyBlock()));
+  return [intro, ...blocks].join('\n');
+}
+
+function typingProofV1Block(): string {
+  return `### typing-proof@1
+
+Language choices and changes (\`languageSet\`) are recorded in the hash chain, and the format identifiers (\`kind\`, \`specVersion\`) are bound into the first and the final hash. PoSW iterations: ${formatIterations('typing-proof@1')}.
+
+\`\`\`json
+{
+  "kind": "typing-proof",
+  "specVersion": 1,
+  "mode": "casual",
+  "language": "c",
+  "typingProofHash": "final_proof_hash...",
+  "typingProofData": {
+    "initialEventChainHash": "chain_root...",
+    "finalEventChainHash": "chain_hash...",
+    "finalContentHash": "content_hash...",
+    "fingerprintHash": "device_fingerprint...",
+    "nonce": "random_nonce...",
+    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
+  },
+  "proof": {
+    "totalEvents": 1234,
+    "finalHash": "last_event_hash...",
+    "startTime": 1705312200000,
+    "endTime": 1705315800000,
+    "events": [
+      {
+        "sequence": 0,
+        "type": "humanAttestation",
+        "hash": "event_0_hash...",
+        "previousHash": "chain_root...",
+        "posw": { "iterations": ${README_POSW_ITERATIONS['typing-proof@1']}, "nonce": "...", "intermediateHash": "...", "computeTimeMs": 5 },
+        "data": { ... }
+      },
+      { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
+      ...
+    ]
+  },
+  "fingerprint": { "hash": "device_hash...", "components": { ... } },
+  "checkpoints": [ ... ],
+  "filename": "example.c",
+  "content": "// Source code..."
+}
+\`\`\`
+`;
+}
+
+function legacyBlock(): string {
+  return `### legacy 1.2.0
+
+The earlier format (proofs of tabs that started recording before the switch). PoSW iterations: ${formatIterations('legacy')}. Its \`language\` is a self-declared value that is neither hashed nor signed.
+
+\`\`\`json
+{
+  "version": "1.2.0",
+  "typingProofHash": "final_proof_hash...",
+  "typingProofData": {
+    "finalContentHash": "content_hash...",
+    "finalEventChainHash": "chain_hash...",
+    "deviceId": "device_fingerprint...",
+    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
+  },
+  "proof": {
+    "totalEvents": 1234,
+    "finalHash": "last_event_hash...",
+    "startTime": 1705312200000,
+    "endTime": 1705315800000,
+    "signature": "sha256_hash...",
+    "events": [
+      {
+        "sequence": 0,
+        "type": "humanAttestation",
+        "hash": "event_0_hash...",
+        "previousHash": "chain_root...",
+        "posw": { "iterations": ${README_POSW_ITERATIONS.legacy}, "nonce": "...", "intermediateHash": "...", "computeTimeMs": 50 },
+        "data": { ... }
+      },
+      ...
+    ]
+  },
+  "fingerprint": { "hash": "device_hash...", "components": { ... } },
+  "filename": "example.js",
+  "content": "// Source code...",
+  "language": "javascript"
+}
+\`\`\`
 `;
 }

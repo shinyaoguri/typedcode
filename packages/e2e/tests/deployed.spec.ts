@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { CHECKPOINT_PUBLIC_KEYS } from '../../shared/src/checkpointKeys/registry.js';
-import { EditorApp, readProofJson } from './helpers/app.js';
+import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWeb.js';
@@ -87,11 +87,11 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
   // ③ staging の Worker が session を開始し、checkpoint に署名した。keyId が手元の E2E 鍵 (setup-env.mjs が
   // 生成する tcp-e2e-…) や production の鍵なら、別の Worker が応答している。
   const proof = (await readProofJson(zipPath)) as {
-    rootAnchored?: boolean;
     sessionStartToken?: { keyId?: string };
     checkpoints?: ProofCheckpoint[];
+    proof?: { events?: unknown[] };
   };
-  expect(proof.rootAnchored, 'root is anchored by the session start token').toBe(true);
+  expect(claimsRootAnchor(proof), 'root is anchored by the session start token').toBe(true);
   expect(proof.sessionStartToken, 'proof carries the session start token').toBeTruthy();
   expect(proof.sessionStartToken!.keyId, 'session start token is signed by the staging key').toBe(
     STAGING_CHECKPOINT_KEY_ID
@@ -102,8 +102,18 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
     new Set([STAGING_CHECKPOINT_KEY_ID])
   );
 
-  // ④ 最終イベントまで署名が届いている (happy-path.spec の ⑤ と同じ)。
-  expect(cli.verdicts[0]!.assurance.temporal, 'an honest session is anchored up to its final event').toBe('anchored');
+  // ④ 最終イベントまで署名が届いている (happy-path.spec の ⑤ と同じ)。既定の proof は typing-proof@1 (#937) で、その時刻アンカー層は
+  // post-hoc の照合 (#320) が入るまで partial で止まる (#939)。条件そのもの (最後の署名 cp が最終イベントを指す) を proof から見る。
+  // #939 が直ったら anchored に戻す。
+  expect(cli.verdicts[0]!.spec).toBe('typing-proof@1');
+  const lastSigned = (proof.checkpoints ?? []).filter((cp) => cp.signature).at(-1);
+  expect(lastSigned?.eventIndex, 'the last signed checkpoint points at the final event').toBe(
+    (proof.proof?.events?.length ?? 0) - 1
+  );
+  expect(
+    cli.verdicts[0]!.assurance.temporal,
+    'typing-proof@1 is capped at partial until the post-hoc check lands (#939)'
+  ).toBe('partial');
 
   // ⑤ 同じ ZIP を配信物の /verify/ に入れ、判定の状態契約が verify-cli の判定と一致する。
   const names = await proofNames(zipPath);

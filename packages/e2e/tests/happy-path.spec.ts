@@ -11,6 +11,9 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * verify-cli は既定の full モード (PoSW 全再計算) のまま実行する。E2E 全体で
  * 唯一の full positive control であり、他の spec が --mode fast に寄せても
  * PoSW を含む完全検証経路はここで担保される (AGENTS.md 不変条件 4)。
+ *
+ * 既定の新しいタブは typing-proof@1 (#937)。全イベントの PoSW が新仕様の 1,000 反復で、それを full で
+ * 再計算して pass することもここで縛る (#611)。
  */
 test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => {
   const app = new EditorApp(page);
@@ -30,6 +33,7 @@ test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => 
 
   const zipPath = await app.exportAllTabs();
   const result = runVerifyCliWithVerdicts(zipPath);
+  const events = await readProofEvents(zipPath);
 
   // ① チェーン検証が pass (exit 0)。
   expect(result.passed, result.stdout + result.stderr).toBe(true);
@@ -44,7 +48,6 @@ test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => 
   // editorAssist 宣言) と screenShareOptOut (casual は既定オプトアウト = ADR-0015) が
   // チェーンに載っている。EventRecorder 生成 (Phase 4.9) より前に発火して無音ドロップ
   // していた回帰の検出器。
-  const events = await readProofEvents(zipPath);
   const probe = events.find((e) => e.type === 'environmentProbe');
   expect(probe, 'environmentProbe recorded at startup').toBeDefined();
   expect(
@@ -78,8 +81,21 @@ test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => 
   // ⑤ 最終イベントまで署名が届く正常系が降格しないことの番人 (#295)。temporal の anchored は
   // 「最後の署名 cp が最終イベントを指す」ことを条件にしたので、export 時の最終署名が proof に
   // 載らない (署名待ちが間に合わない・最終 cp の後にイベントが積まれる) と、正直な proof が
-  // partial に落ちる。三層保証は `--analysis-bundle` の assurance (shared の deriveAssurance) で読む。
-  expect(result.verdicts[0]!.assurance.temporal, 'an honest session is anchored up to its final event').toBe(
-    'anchored'
-  );
+  // partial に落ちる。
+  // typing-proof@1 の検証器はまだ署名 cp の post-hoc の照合 (#320) を返さないので、verify-cli は時刻アンカー層を
+  // partial で止める (#939)。その間は条件そのもの (最後の署名 cp が最終イベントを指す) を proof から直接見て、
+  // 三層保証 (`--analysis-bundle` の assurance) は partial であることを固定する。#939 が直ったら anchored に戻す。
+  expect(signed.at(-1)!.eventIndex, 'the last signed checkpoint points at the final event').toBe(events.length - 1);
+  expect(
+    result.verdicts[0]!.assurance.temporal,
+    'typing-proof@1 is capped at partial until the post-hoc check lands (#939)'
+  ).toBe('partial');
+
+  // ⑥ 既定の新しいタブは typing-proof@1 で、全イベントの PoSW が新仕様の 1,000 反復 (#937 / #611)。
+  // ① の full がこの反復数で PoSW を再計算して pass している。
+  expect(result.verdicts[0]!.spec).toBe('typing-proof@1');
+  expect(events.length).toBeGreaterThan(0);
+  for (const event of events) {
+    expect((event.posw as { iterations?: number } | undefined)?.iterations, `event ${String(event.type)}`).toBe(1000);
+  }
 });

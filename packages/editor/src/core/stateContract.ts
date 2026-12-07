@@ -56,6 +56,8 @@ export interface TestSnapshotTab {
   totalEvents: number;
   pendingCount: number;
   currentHash: string | null;
+  /** タブの記録の仕様 (#937。作成時に決まり変わらない。typing-proof@1 でなければ legacy) */
+  proofSpec: 'legacy' | 'typing-proof@1';
 }
 
 export interface TestSnapshot {
@@ -83,6 +85,7 @@ export function buildTestSnapshot(source: SnapshotSource | null, appState: AppSt
       totalEvents: stats.totalEvents,
       pendingCount: stats.pendingCount,
       currentHash: stats.currentHash,
+      proofSpec: tab.typingProof.spec === 'typing-proof@1' ? 'typing-proof@1' : 'legacy',
     };
   });
   return { appState, activeTabId: source?.getActiveTab()?.id ?? null, tabs };

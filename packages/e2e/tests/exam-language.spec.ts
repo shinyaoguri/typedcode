@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { EditorApp } from './helpers/app.js';
+import { EditorApp, readProofJson, writeZipVariant } from './helpers/app.js';
 import { loadExamFixture } from './helpers/examFixture.js';
-import { runVerifyCli } from './helpers/verifyCli.js';
+import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
  * 試験の許可言語 (#727) の負の対照。fixture の問題パッケージは `allowed.languages = ['c']` (starter も c)
@@ -12,10 +12,12 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * - 保存状態 (sessionStorage のタブ状態) を html に書き換えてリロードしても、HTML プレビューは描かれず
  *   (`#browser-preview[data-preview-state="not-allowed"]`)、実行も始まらない (`data-exec-run` が付かない)。
  *   打鍵したコードは復元される
- * - その状態で export した proof (proof.language = html) は、正しい問題パッケージを渡した verify-cli が
- *   許可言語の照合 (`Languages: FAIL`) で exit 1 にする。チェーン・束縛の他の要素は PASS のまま
+ * - その状態で export した proof は typing-proof@1 (#937 で既定) なので、言語はチェーンに記録した `languageSet` から決まる
+ *   (#731)。保存状態の書き換えは記録されないので、proof の言語と履歴は c のままで、verify-cli は許可言語の照合を含めて通す
+ * - export 後に proof の `language` だけを html に書き換えると、言語がチェーンに束縛されているので verify-cli が exit 1 にする
+ *   (#731。負のオラクル)
  *
- * 正の対照は exam-roundtrip.spec.ts の `Languages: PASS` (c は許可言語)。
+ * 許可されない言語へ切り替えて戻した (チェーンに html が載る) proof を落とすのは shared のユニット (#731) が見る。
  */
 
 const fixture = loadExamFixture();
@@ -34,7 +36,7 @@ async function tamperRestoredLanguageOnNextLoad(page: Page, language: string): P
   await page.evaluate(() => sessionStorage.setItem('__tc_e2e_tamper_language', '1'));
 }
 
-test('exam: 許可されない言語 (html) は選べず、直接の変更も復元もプレビュー・実行を始めず、その proof は verify-cli が許可言語の照合で exit 1 にする', async ({
+test('exam: 許可されない言語 (html) は選べず、直接の変更も復元もプレビュー・実行を始めず、proof の言語はチェーンの c のままで、申告だけを html に書き換えると verify-cli が exit 1 にする', async ({
   page,
 }) => {
   if (!fixture) {
@@ -93,17 +95,30 @@ test('exam: 許可されない言語 (html) は選べず、直接の変更も復
     await expect(page.locator('#xterm-container')).not.toHaveAttribute('data-exec-run', /.*/);
   });
 
-  await test.step('html を名乗る proof は、正しい問題パッケージでも許可言語の照合で exit 1', async () => {
+  await test.step('保存状態の書き換えは proof に載らず、proof の言語と履歴はチェーンの c のまま pass する (#731)', async () => {
     const zipPath = await app.exportViaLogButton();
-    const result = runVerifyCli(zipPath, ['--mode', 'fast', '--exam-package', fixture.packagePath], {
+    const proof = (await readProofJson(zipPath)) as { kind?: string; language?: string };
+    expect([proof.kind, proof.language]).toEqual(['typing-proof', 'c']);
+    const result = runVerifyCliWithResult(zipPath, ['--mode', 'fast', '--exam-package', fixture.packagePath], {
       examAuthorityKeys: true,
     });
-    expect(result.exitCode, result.stdout + result.stderr).toBe(1);
-    // stdout のまま読む理由: 束縛の内訳と理由は人向け出力にしか無い (exam-forged-starter.spec.ts と同じ)。
-    expect(result.stdout).toMatch(/Languages:\s+FAIL/);
-    expect(result.stdout).toContain("Proof language is not one of the exam package's allowed languages");
-    for (const label of ['Root binding:', 'Signature:', 'Package hash:', 'Content hash:', 'Identifiers:', 'Starter:']) {
-      expect(result.stdout, `${label} PASS`).toMatch(new RegExp(`${label}\\s+PASS`));
-    }
+    expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+    expect(result.results[0]!.languageHistory?.map((h) => h.language)).toEqual(['c']);
+    // stdout のまま読む理由: 束縛の内訳は人向け出力にしか無い (exam-forged-starter.spec.ts と同じ)
+    expect(result.stdout).toMatch(/Binding:\s+PASS/);
+
+    await test.step('申告の language だけを html に書き換えた proof は exit 1 (言語はチェーンに束縛されている)', async () => {
+      const declaredHtml = await writeZipVariant(zipPath, {
+        mutateProof: (p) => {
+          p.language = 'html';
+        },
+        outName: 'declared-html.zip',
+      });
+      const tampered = runVerifyCliWithResult(declaredHtml, ['--mode', 'fast', '--exam-package', fixture.packagePath], {
+        examAuthorityKeys: true,
+      });
+      expect(tampered.exitCode, tampered.stdout + tampered.stderr).toBe(1);
+      expect(tampered.results[0]!.valid).toBe(false);
+    });
   });
 });
