@@ -714,4 +714,66 @@ describe('TypingProof', () => {
       expect(restored.fingerprint).toBe('test-fingerprint');
     });
   });
+
+  // #944: root は初期化したときの fingerprint に束縛されるので、復元は保存した値を使う
+  describe('fromSerializedState の fingerprint (#944)', () => {
+    const restoreTimeComponents = (): FingerprintComponents => ({
+      ...createMockFingerprintComponents(),
+      timezone: 'UTC',
+      timezoneOffset: 0,
+    });
+
+    it('serializes the fingerprint the proof was initialized with into the full and lightweight states', async () => {
+      const proof = new TypingProof();
+      const mockComponents = createMockFingerprintComponents();
+      await proof.initialize('created-fingerprint', mockComponents);
+
+      expect([proof.serializeState().fingerprint, proof.serializeLightweightState().fingerprint]).toEqual([
+        { hash: 'created-fingerprint', components: mockComponents },
+        { hash: 'created-fingerprint', components: mockComponents },
+      ]);
+    });
+
+    it('restores a legacy state with its saved fingerprint, ignoring the restore-time fingerprint passed in', async () => {
+      const original = new TypingProof();
+      await original.initialize('created-fingerprint', createMockFingerprintComponents());
+      await original.recordEvent({ type: 'contentChange', data: 'a' });
+      const serialized = JSON.parse(JSON.stringify(original.serializeState()));
+
+      const restored = await TypingProof.fromSerializedState(
+        serialized,
+        'restore-fingerprint',
+        restoreTimeComponents()
+      );
+
+      expect([restored.fingerprint, restored.fingerprintComponents?.timezone]).toEqual([
+        'created-fingerprint',
+        'Asia/Tokyo',
+      ]);
+    });
+
+    it('restores a state saved without a fingerprint with the fingerprint passed in, as before #944', async () => {
+      const original = new TypingProof();
+      await original.initialize('created-fingerprint', createMockFingerprintComponents());
+      const { fingerprint: _saved, ...withoutFingerprint } = original.serializeState();
+
+      const restored = await TypingProof.fromSerializedState(
+        withoutFingerprint,
+        'restore-fingerprint',
+        restoreTimeComponents()
+      );
+
+      expect([restored.fingerprint, restored.fingerprintComponents?.timezone]).toEqual(['restore-fingerprint', 'UTC']);
+    });
+
+    it('refuses a saved fingerprint without a hash string or a components object', async () => {
+      const original = new TypingProof();
+      await original.initialize('created-fingerprint', createMockFingerprintComponents());
+      const broken = { ...original.serializeState(), fingerprint: { hash: 42, components: null } };
+
+      await expect(
+        TypingProof.fromSerializedState(broken as never, 'restore-fingerprint', restoreTimeComponents())
+      ).rejects.toThrow(/serialized fingerprint must carry/);
+    });
+  });
 });

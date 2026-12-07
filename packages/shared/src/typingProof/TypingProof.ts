@@ -21,6 +21,7 @@ import type {
   InputType,
   PoSWData,
   SerializedProofState,
+  SerializedFingerprint,
   LightweightProofState,
   CheckpointData,
   HumanAttestationEventData,
@@ -93,6 +94,21 @@ export interface InitializeV1Options {
   anchor: TypingProofV1AnchorSource;
   /** 外部から提供された PoSW Worker (symlinked パッケージ対応) */
   externalWorker?: Worker;
+}
+
+/**
+ * 状態に保存してある、初期化したときの fingerprint (#944)。項目が無い (旧い状態) なら null。
+ * 項目があるのに形が合わなければ throw する (別の値で黙って復元しない)
+ */
+function savedFingerprintOf(state: SerializedProofState): SerializedFingerprint | null {
+  const saved: unknown = state.fingerprint;
+  if (saved === undefined || saved === null) return null;
+  const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!isObject(saved) || typeof saved.hash !== 'string' || !isObject(saved.components)) {
+    throw new Error('serialized fingerprint must carry a hash string and a components object');
+  }
+  return { hash: saved.hash, components: saved.components as unknown as FingerprintComponents };
 }
 
 /**
@@ -1254,6 +1270,15 @@ export class TypingProof {
   }
 
   /**
+   * 状態の保存に載せる、初期化したときの fingerprint (#944)。legacy でも typing-proof@1 でも書く。
+   * root はこの hash に束縛されるので、復元 (`fromSerializedState`) は復元時の fingerprint ではなくこれを使う
+   */
+  private serializeFingerprintField(): Pick<SerializedProofState, 'fingerprint'> {
+    if (this.fingerprint === null || this.fingerprintComponents === null) return {};
+    return { fingerprint: { hash: this.fingerprint, components: this.fingerprintComponents } };
+  }
+
+  /**
    * 状態をシリアライズ（localStorage保存用）
    */
   serializeState(): SerializedProofState {
@@ -1266,6 +1291,7 @@ export class TypingProof {
       checkpoints: [...this.checkpointManager.getCheckpoints()],
       examContext: this.examContext,
       sessionStartToken: this.sessionStartToken,
+      ...this.serializeFingerprintField(),
       ...this.serializeSpecFields(),
     };
   }
@@ -1285,6 +1311,7 @@ export class TypingProof {
       checkpoints: [...this.checkpointManager.getCheckpoints()],
       examContext: this.examContext,
       sessionStartToken: this.sessionStartToken,
+      ...this.serializeFingerprintField(),
       ...this.serializeSpecFields(),
     };
   }
@@ -1448,9 +1475,14 @@ export class TypingProof {
 
   /**
    * シリアライズされた状態から新しいインスタンスを作成
+   *
+   * fingerprint は、状態に保存してある初期化したときの値 (`state.fingerprint`。#944) を使い、引数の値は使わない。
+   * root はその hash に束縛されているので、復元時に集め直した fingerprint (ブラウザの構成が変われば違う値) で
+   * 置き換えると、復元後の proof が root と食い違う。項目の無い旧い状態だけ、従来どおり引数の値で復元する。
+   *
    * @param state - シリアライズされた状態
-   * @param fingerprintHash - フィンガープリントハッシュ
-   * @param fingerprintComponents - フィンガープリント構成要素
+   * @param fingerprintHash - 状態に fingerprint が無いときに使うフィンガープリントハッシュ (復元時の値)
+   * @param fingerprintComponents - 状態に fingerprint が無いときに使うフィンガープリント構成要素 (復元時の値)
    * @param externalWorker - 外部から提供されたWorker（symlinkedパッケージ対応）
    */
   static async fromSerializedState(
@@ -1459,14 +1491,17 @@ export class TypingProof {
     fingerprintComponents: FingerprintComponents,
     externalWorker?: Worker
   ): Promise<TypingProof> {
-    // typing-proof@1 の状態では fingerprintHash は components から導いた値でなければならない (#914)
-    const components =
-      state.spec === TYPING_PROOF_SPEC_V1 ? writtenComponentsV1(fingerprintComponents) : fingerprintComponents;
-    if (state.spec === TYPING_PROOF_SPEC_V1 && computeFingerprintHashV1(components) !== fingerprintHash) {
+    const saved = savedFingerprintOf(state);
+    const hash = saved?.hash ?? fingerprintHash;
+    const savedOrPassed = saved?.components ?? fingerprintComponents;
+    // typing-proof@1 の状態では fingerprintHash は components から導いた値でなければならない (#914)。
+    // 保存してあった値にも同じ検査を掛ける (#944)
+    const components = state.spec === TYPING_PROOF_SPEC_V1 ? writtenComponentsV1(savedOrPassed) : savedOrPassed;
+    if (state.spec === TYPING_PROOF_SPEC_V1 && computeFingerprintHashV1(components) !== hash) {
       throw new Error('typing-proof@1 fingerprintHash must be computeFingerprintHashV1 of the fingerprint components');
     }
     const proof = new TypingProof();
-    proof.fingerprint = fingerprintHash;
+    proof.fingerprint = hash;
     proof.fingerprintComponents = components;
     proof.restoreState(state);
     proof.initWorker(externalWorker);

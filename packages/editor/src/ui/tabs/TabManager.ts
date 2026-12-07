@@ -21,6 +21,7 @@ import type {
   FingerprintComponents,
   TabSwitchEvent,
   SerializedProofState,
+  SerializedFingerprint,
   MultiTabStorage,
   LightweightTabState,
   LightweightMultiTabStorage,
@@ -219,6 +220,14 @@ function specFieldsOf(state: {
   typingProofV1?: TypingProofV1Context | null;
 }): Pick<SerializedProofState, 'spec' | 'typingProofV1'> {
   return state.spec === TYPING_PROOF_V1_SPEC ? { spec: state.spec, typingProofV1: state.typingProofV1 ?? null } : {};
+}
+
+/**
+ * 保存に載せる、proof を初期化したときの fingerprint の項目 (#944)。状態にあれば写し、無ければ (旧い保存) 何も足さない。
+ * 落とすと、復元は復元時の fingerprint にフォールバックし、構成が変わっていれば root と食い違う
+ */
+function fingerprintFieldOf(state: { fingerprint?: SerializedFingerprint }): Pick<SerializedProofState, 'fingerprint'> {
+  return state.fingerprint ? { fingerprint: state.fingerprint } : {};
 }
 
 /** 試験の束縛を持つ proof か (legacy は `examContext`、新仕様は anchor が exam)。署名専用 token の取得を頼むかの判定 */
@@ -955,9 +964,12 @@ export class TabManager {
   }
 
   /**
-   * 復元で `TypingProof.fromSerializedState` に渡す fingerprintHash。legacy は今の fingerprint の hash、
-   * typing-proof@1 は今の components から導いた値 (`computeFingerprintHashV1` と一致しないと shared が拒否する)。
-   * どちらも「復元時の fingerprint」で、作成時と構成が変わっていれば root と合わなくなる (既存の潜在問題。#935 では直さない)
+   * 復元で `TypingProof.fromSerializedState` に渡す fingerprintHash。**状態に作成時の fingerprint が無いとき
+   * (#944 より前に保存した状態) だけ使われる既定値**で、状態に `fingerprint` があれば shared はそちらを使う
+   * (root は作成時の hash に束縛されるので、復元時に集め直した値で置き換えない)。
+   * legacy は今の fingerprint の hash、typing-proof@1 は今の components から導いた値
+   * (`computeFingerprintHashV1` と一致しないと shared が拒否する)。旧い状態では従来どおり「復元時の fingerprint」で
+   * 復元するので、作成時と構成が変わっていれば root と合わない (旧い状態には作成時の値が無く、取り戻せない)
    */
   private restoreFingerprintHash(state: { spec?: ProofWriterSpec }): string {
     if (state.spec === TYPING_PROOF_V1_SPEC) return this.fingerprintHashV1() ?? this.fingerprint!;
@@ -1234,6 +1246,8 @@ export class TabManager {
       checkpoints: proofState.checkpoints,
       examContext: proofState.examContext,
       sessionStartToken: proofState.sessionStartToken,
+      // proof を初期化したときの fingerprint (#944)。legacy の行にも書く
+      ...fingerprintFieldOf(proofState),
       // タブの記録の仕様 (#935)。typing-proof@1 のタブだけが書く (legacy の行の形は変えない)
       ...specFieldsOf(proofState),
     };
@@ -2242,6 +2256,8 @@ export class TabManager {
         checkpoints: trimmed.checkpoints,
         examContext: lightweightTab.proofState.examContext,
         sessionStartToken: lightweightTab.proofState.sessionStartToken ?? null,
+        // 作成時の fingerprint (#944)。落とすと復元時の fingerprint で復元され、構成が変わっていれば root と食い違う
+        ...fingerprintFieldOf(lightweightTab.proofState),
         // タブの記録の仕様 (#935)。落とすと新仕様のタブが legacy として復元されて失敗する。
         // 項目の無い旧い保存は legacy のまま (新仕様へ上げない)
         ...specFieldsOf(lightweightTab.proofState),
@@ -2439,6 +2455,8 @@ export class TabManager {
       // sessionStartToken (ADR-0017) を必ず引き継ぐ。落とすと casual/class の
       // サーバアンカーが失われ、復旧後の proof が root 不一致で検証不能になる。
       sessionStartToken: storedTab.sessionStartToken ?? null,
+      // 作成時の fingerprint (#944)。項目の無い旧い行は復元時の fingerprint で復元する
+      ...fingerprintFieldOf(storedTab),
       // タブの記録の仕様 (#935)。行に項目が無ければ legacy として復元する (新仕様へ上げない)
       ...specFieldsOf(storedTab),
     };

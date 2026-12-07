@@ -34,6 +34,7 @@ import type { TemplateInjectionEventData } from './template.js';
 import type { ExamSessionContext } from './exam.js';
 import type { SessionStartToken } from './sessionStartToken.js';
 import type { ProofWriterSpec, TypingProofV1Context } from './typingProofV1.js';
+import type { FingerprintComponents } from './fingerprint.js';
 
 /** PendingEvent用のデータ型（RecordEventInput.dataと同等） */
 export type PendingEventDataType =
@@ -75,6 +76,16 @@ export interface TabSwitchEvent {
   toFilename: string;
 }
 
+/**
+ * proof を初期化したときの fingerprint (#944)。root はこの hash に束縛されるので、復元はこれを使い、
+ * 復元時に集め直した fingerprint では置き換えない (ブラウザの構成が変わると root と食い違う)。
+ * 項目の無い旧い状態は、従来どおり復元時の fingerprint で復元する。
+ */
+export interface SerializedFingerprint {
+  hash: string;
+  components: FingerprintComponents;
+}
+
 /** シリアライズされたプルーフ状態 */
 export interface SerializedProofState {
   events: StoredEvent[];
@@ -97,6 +108,11 @@ export interface SerializedProofState {
   spec?: ProofWriterSpec;
   /** typing-proof@1 の mode と anchor の元。`spec` が typing-proof@1 のときだけ持つ */
   typingProofV1?: TypingProofV1Context | null;
+  /**
+   * 初期化したときの fingerprint (#944)。legacy でも typing-proof@1 でも書く。無ければ復元時の値で復元する
+   * (`TypingProof.fromSerializedState`)
+   */
+  fingerprint?: SerializedFingerprint;
 }
 
 /** 認証状態 */
@@ -188,6 +204,11 @@ export interface StoredTabData {
   spec?: ProofWriterSpec;
   /** typing-proof@1 の mode と anchor の元 (root に束縛される)。`spec` が typing-proof@1 のときだけ持つ */
   typingProofV1?: TypingProofV1Context | null;
+  /**
+   * タブの proof を初期化したときの fingerprint (#944。root に束縛される)。legacy の行にも書く。
+   * 項目の無い旧い行は、従来どおり復元時の fingerprint で復元する
+   */
+  fingerprint?: SerializedFingerprint;
 }
 
 /**
@@ -311,6 +332,11 @@ export interface LightweightProofState {
   spec?: ProofWriterSpec;
   /** typing-proof@1 の mode と anchor の元。`spec` が typing-proof@1 のときだけ持つ */
   typingProofV1?: TypingProofV1Context | null;
+  /**
+   * 初期化したときの fingerprint (#944)。legacy でも typing-proof@1 でも書く。無ければ復元時の値で復元する
+   * (`TypingProof.fromSerializedState`)
+   */
+  fingerprint?: SerializedFingerprint;
 }
 
 /** 軽量タブ状態（sessionStorage用） */

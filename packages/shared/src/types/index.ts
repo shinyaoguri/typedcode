@@ -152,6 +152,7 @@ export { DEFAULT_TYPING_PATTERN_ANALYZER_CONFIG } from './typingPattern.js';
 // ストレージ・マルチタブ関連
 export type {
   TabSwitchEvent,
+  SerializedFingerprint,
   SerializedProofState,
   VerificationState,
   VerificationDetails,

@@ -4,13 +4,22 @@
  * - 作成時に決めた仕様は保存に載り、復元 (IndexedDB の行) で同じ仕様のまま続く
  * - 仕様の項目が無い旧い行は legacy として復元する (今の既定・dev の上書きが新仕様でも上げない)
  * - typing-proof@1 のタブは作成直後に言語の決定 (languageSet) を記録する。legacy のタブは記録しない
- * - 復元に渡す fingerprint は復元時の値 (作成時と構成が変わっていれば新仕様は拒否する。既存の潜在問題の現状を固定する)
+ * - 復元は保存に載せた作成時の fingerprint を使う (#944)。復元時にブラウザの構成が変わっていても、復元して追記した
+ *   proof が full の検証を通る。作成時の fingerprint を持たない旧い保存は、従来どおり復元時の値で復元する
  * Monaco / Turnstile / IndexedDB は node 環境に無いので境界だけスタブし、TypingProof は本物を使う。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { computeHash } from '@typedcode/shared';
-import type { FingerprintComponents, StoredEvent, StoredTabData } from '@typedcode/shared';
+import { computeHash, verifyProofBySpec } from '@typedcode/shared';
+import type {
+  ExportedProof,
+  ExportedProofV1,
+  FingerprintComponents,
+  SpecVerificationContext,
+  StoredEvent,
+  StoredTabData,
+  TypingProof,
+} from '@typedcode/shared';
 import { handleWorkerRequest } from '../../../workers/poswWorker.js';
 
 vi.mock('monaco-editor', () => ({
@@ -70,6 +79,16 @@ const components = {
   maxTouchPoints: 0,
 } as unknown as FingerprintComponents;
 
+/** 作成と復元のあいだにブラウザの構成 (タイムゾーン) が変わった fingerprint (#944) */
+const changedComponents = { ...components, timezone: 'Asia/Tokyo', timezoneOffset: -540 } as FingerprintComponents;
+
+/** verify-cli と同じ入口 (`verifyProofBySpec`) の full。鍵を使わない proof なので信頼は空でよい */
+const fullContext: SpecVerificationContext = {
+  mode: 'full',
+  trust: { checkpointKeys: [], examAuthorityKeys: [] },
+  evaluationTime: '2026-12-07T00:00:00.000Z',
+};
+
 /** 本物の PoSW Worker と同じ計算をその場で返す Worker (V1 の seed 要求も解く) */
 class InProcessPoswWorker {
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -87,24 +106,82 @@ interface TabManagerInternals {
   buildStoredTabData: (...args: unknown[]) => StoredTabData;
   loadFromStorageV1: (storage: unknown) => Promise<boolean>;
   loadFromStorageV2: (storage: unknown) => Promise<boolean>;
-  tabs: Map<string, { typingProof: { spec: string } }>;
-  restoreTabFromIndexedDB: (row: StoredTabData) => Promise<{
-    typingProof: {
-      spec: string;
-      serializeState: () => { events: StoredEvent[] };
-      recordLanguageSet: (language: string) => Promise<unknown>;
-      exportProofV1: (content: string) => Promise<{ fingerprint: { hash: string } }>;
-    };
-  }>;
+  tabs: Map<string, { typingProof: TypingProof }>;
+  restoreTabFromIndexedDB: (row: StoredTabData) => Promise<{ typingProof: TypingProof }>;
 }
 
-async function setup() {
+/** 起動時に集めた fingerprint を持つ TabManager (fingerprint の hash は editor と同じく components の JSON の hash) */
+async function setup(fingerprintComponents: FingerprintComponents = components) {
   const editor = { setModel: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   const internals = tabManager as unknown as TabManagerInternals;
-  internals.fingerprint = await computeHash(JSON.stringify(components));
-  internals.fingerprintComponents = components;
+  internals.fingerprint = await computeHash(JSON.stringify(fingerprintComponents));
+  internals.fingerprintComponents = fingerprintComponents;
   return { tabManager, internals };
+}
+
+/** 保存の形をリロード越しに通す (sessionStorage は JSON、IndexedDB は structured clone) */
+function throughJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+type RestorePath = 'IndexedDB' | 'sessionStorage V2' | 'sessionStorage V1';
+const restorePaths: RestorePath[] = ['IndexedDB', 'sessionStorage V2', 'sessionStorage V1'];
+
+/**
+ * 作ったタブを、別の TabManager (`fresh`。リロード後) で 3 つの復元経路のどれかから戻す。
+ * `dropFingerprint` は #944 より前に保存した状態 (作成時の fingerprint を持たない) を作る
+ */
+async function restoreThrough(
+  path: RestorePath,
+  created: Awaited<ReturnType<typeof createTemplateTab>>,
+  fresh: TabManagerInternals,
+  options: { dropFingerprint?: boolean } = {}
+): Promise<TypingProof> {
+  const strip = <T extends { fingerprint?: unknown }>(state: T): T => {
+    if (!options.dropFingerprint) return state;
+    const { fingerprint: _dropped, ...rest } = state;
+    return rest as T;
+  };
+  const full = created.typingProof.serializeState();
+  if (path === 'IndexedDB') {
+    const row = fresh.buildStoredTabData(created.id, created, 'session-1', '', full);
+    stored.events = structuredClone(full.events);
+    return (await fresh.restoreTabFromIndexedDB(strip(structuredClone(row)))).typingProof;
+  }
+  const base = { id: created.id, filename: 'a.c', language: 'c', content: '', createdAt: created.createdAt };
+  if (path === 'sessionStorage V2') {
+    stored.events = throughJson(full.events);
+    const proofState = strip(throughJson(created.typingProof.serializeLightweightState()));
+    await fresh.loadFromStorageV2({
+      tabOrder: [created.id],
+      activeTabId: created.id,
+      sessionId: 'session-1',
+      tabSwitches: [],
+      tabs: { [created.id]: { ...base, proofState } },
+    });
+  } else {
+    await fresh.loadFromStorageV1({
+      tabOrder: [created.id],
+      activeTabId: created.id,
+      tabs: { [created.id]: { ...base, proofState: strip(throughJson(full)) } },
+    });
+  }
+  const restored = fresh.tabs.get(created.id)?.typingProof;
+  if (!restored) throw new Error(`tab was not restored through ${path}`);
+  return restored;
+}
+
+/** 復元したタブに打鍵を 1 つ追記する */
+async function typeAfterRestore(proof: TypingProof): Promise<void> {
+  await proof.recordEvent({
+    type: 'contentChange',
+    inputType: 'insertText',
+    data: 'a',
+    rangeOffset: 0,
+    rangeLength: 0,
+  });
+  await proof.waitForQueueDrain();
 }
 
 function eventTypes(events: StoredEvent[]): string[] {
@@ -241,20 +318,51 @@ describe('TabManager tab proof spec (#935)', () => {
     expect(restored.typingProof.spec).toBe('legacy');
   });
 
-  it('restores with the restore-time fingerprint, not the one the tab was created with (existing behavior, not fixed here)', async () => {
-    spec.next = 'typing-proof@1';
-    const { tabManager, internals } = await setup();
-    const created = await createTemplateTab(tabManager);
-    const createdHash = (await created.typingProof.exportProofV1('x')).fingerprint.hash;
-    const { row, events } = await storedRowOf(internals, created);
-    stored.events = events;
-    // 復元に使う fingerprint は復元時の値。構成が変わっていれば、復元後の proof はそちらの hash を名乗る
-    // (チェーンの root は作成時の値のままなので、検証器は root 不一致で落とす。#935 では直さない)
-    internals.fingerprintComponents = { ...components, timezone: 'Asia/Tokyo' } as FingerprintComponents;
+  it.each(restorePaths)(
+    'a typing-proof@1 tab restored through %s after the fingerprint changed still passes full verification',
+    async (path) => {
+      spec.next = 'typing-proof@1';
+      const { tabManager } = await setup();
+      const created = await createTemplateTab(tabManager);
+      // リロードのあいだにタイムゾーンが変わった (#944)。root は作成時の fingerprintHash に束縛されている
+      const fresh = (await setup(changedComponents)).internals;
 
-    const restored = await internals.restoreTabFromIndexedDB(row);
-    const restoredHash = (await restored.typingProof.exportProofV1('x')).fingerprint.hash;
+      const restored = await restoreThrough(path, created, fresh);
+      await typeAfterRestore(restored);
+      const result = await verifyProofBySpec(throughJson(await restored.exportProofV1('a')), fullContext);
 
-    expect(restoredHash).not.toBe(createdHash);
-  });
+      expect([result.integrity, result.checks.root.status]).toEqual(['proven', 'pass']);
+    }
+  );
+
+  it.each(restorePaths)(
+    'a legacy tab restored through %s after the fingerprint changed names the creation-time fingerprint',
+    async (path) => {
+      const { tabManager, internals } = await setup();
+      const created = await createTemplateTab(tabManager);
+      const fresh = (await setup(changedComponents)).internals;
+
+      const restored = await restoreThrough(path, created, fresh);
+      await typeAfterRestore(restored);
+      const proof: ExportedProof = throughJson(await restored.exportProof('a'));
+
+      expect([proof.fingerprint.hash, proof.fingerprint.components.timezone]).toEqual([internals.fingerprint, 'UTC']);
+    }
+  );
+
+  it.each(['legacy', 'typing-proof@1'] as const)(
+    'restores a %s state saved without the creation-time fingerprint with the restore-time one, as before #944',
+    async (tabSpec) => {
+      spec.next = tabSpec;
+      const { tabManager } = await setup();
+      const created = await createTemplateTab(tabManager);
+      const fresh = (await setup(changedComponents)).internals;
+
+      const restored = await restoreThrough('IndexedDB', created, fresh, { dropFingerprint: true });
+      const named: ExportedProof | ExportedProofV1 =
+        tabSpec === 'legacy' ? await restored.exportProof('') : await restored.exportProofV1('');
+
+      expect([restored.spec, named.fingerprint.components.timezone]).toEqual([tabSpec, 'Asia/Tokyo']);
+    }
+  );
 });
