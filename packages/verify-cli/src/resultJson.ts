@@ -9,10 +9,13 @@
 import {
   isProofVersionRejected,
   type AcceptancePolicyViolationCode,
+  type SpecId,
   type ProofVersionStatus,
   type SignedCheckpointsVerificationResult,
   type TemporalLevel,
 } from '@typedcode/shared';
+import type { LanguageHistoryEntry } from './specResult.js';
+import type { CLIVerificationResult } from './verify.js';
 
 /**
  * 落ちた理由の代表 1 つ (`deriveFailedCheck` の優先順位で選ぶ)。valid なら null。
@@ -118,6 +121,58 @@ export interface ResultJsonEntry {
   /** 三層保証 (`deriveAssurance`) の temporal。検証できなかった入力は null */
   temporal: TemporalLevel | null;
   policyViolations: AcceptancePolicyViolationCode[];
+  /**
+   * 検証に使った仕様 (#933。shared の `identifyProofSpec`): `legacy-typing-proof@1.2.0` / `typing-proof@1`。
+   * 仕様の検証器を選べなかった入力 (未対応の版・形式不正) は null。読めなかった入力 (`unreadable`) には付かない。
+   */
+  spec?: SpecId | null;
+  /**
+   * typing-proof@1 の言語の履歴 (#933。チェーンの `languageSet` から導いた切り替えの履歴)。legacy と、履歴を導けなかった
+   * proof は null。読めなかった入力には付かない。
+   */
+  languageHistory?: LanguageHistoryEntry[] | null;
+}
+
+/** CLI の gate (exam 束縛・スクリーンショット・提出物) を足した総合 valid と、検証の結果から 1 要素を組む */
+export function buildResultEntry(filename: string, valid: boolean, result: CLIVerificationResult): ResultJsonEntry {
+  const failedCheck = deriveFailedCheck({
+    valid,
+    versionStatus: result.versionStatus,
+    metadataValid: result.metadataValid,
+    rootValid: result.rootValid,
+    chainValid: result.chainValid,
+    finalHashValid: result.finalHashValid,
+    contentValid: result.contentValid,
+    checkpointValid: result.checkpointValid,
+    errorAt: result.errorAt,
+    rootAnchorFailure: result.rootAnchorFailure,
+    sessionTokenMismatch: result.sessionTokenMismatch,
+    signedCheckpoints: result.signedCheckpoints,
+    policyViolationCodes: result.policy.violations.map((v) => v.code),
+  });
+  return {
+    filename,
+    valid,
+    integrityValid: result.integrityValid,
+    failedCheck,
+    // 成功時の `result.errorMessage` は成功の文言 ("All hashes verified successfully") なので載せない。
+    // 'other' は shared の errorMessage に理由が無い (CLI の gate で落ちた) ので、gate ごとの理由を載せる。
+    errorMessage:
+      failedCheck === null
+        ? null
+        : failedCheck !== 'other'
+          ? (result.errorMessage ?? null)
+          : result.valid
+            ? 'Submission: bundled source does not match the verified proof'
+            : result.exam?.binding?.valid === false
+              ? (result.exam.binding.reason ?? 'Exam binding verification failed')
+              : 'Screenshot verification failed (tampered screenshot)',
+    rootAnchored: result.rootAnchored,
+    temporal: result.assurance.temporal,
+    policyViolations: result.policy.violations.map((v) => v.code),
+    spec: result.spec ?? null,
+    languageHistory: result.languageHistory ?? null,
+  };
 }
 
 /** 読めなかった入力 (ZIP 内の壊れた proof・拡張子違い・検証中の例外) */

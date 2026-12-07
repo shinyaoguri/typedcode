@@ -72,7 +72,9 @@ import type {
   UntrustedEnvironmentKey,
   SubmissionPair,
   SubmissionSeverity,
+  SpecId,
 } from '@typedcode/shared';
+import type { LanguageHistoryEntry } from './specResult.js';
 import type { CLIExamResult } from './verify.js';
 
 export interface VerificationOutput {
@@ -119,6 +121,12 @@ export interface VerificationOutput {
   declaredVersion?: string;
   /** スクリーンショット検証 (#147)。undefined = 未検査 (JSON 単体入力)。 */
   screenshots?: ScreenshotVerificationSummary;
+  /** 検証に使った仕様 (#933)。legacy 1.2.0 のときは出力に出さない (legacy の出力は変えない) */
+  spec?: SpecId | null;
+  /** typing-proof@1 の言語の履歴 (#933)。導けなければ null */
+  languageHistory?: LanguageHistoryEntry[] | null;
+  /** 時刻アンカー層を `anchored` に上げなかった (#933)。理由を 1 行出す */
+  temporalCapped?: boolean;
   /**
    * 提出物 (同梱ソースと `proof.content`) の照合 (#293)。undefined = 未検査 (JSON 単体入力は同梱ソースが無い)。
    * `severity` は shared の `submissionSeverity` の結論で、`failure` なら呼び出し側が `valid` を false にする。
@@ -343,12 +351,19 @@ function formatExamSection(exam: CLIExamResult, lines: string[]): void {
     return;
   }
 
-  lines.push(`Signature:    ${passFail(b.packageSignatureValid)}`);
-  lines.push(`Package hash: ${passFail(b.packageHashMatches)}`);
-  lines.push(`Content hash: ${passFail(b.problemContentHashMatches)}`);
-  lines.push(
-    `Identifiers:  ${passFail(b.identifiersMatch)}  ${c('dim', '(examId / variant / problemId match the package)')}`
-  );
+  if (exam.bindingSummary) {
+    // 段ごとの合否が無い束縛 (typing-proof@1 の exam-package@1。legacy の proof に渡した場合も)。作らずに 1 行で出す (#933)
+    lines.push(
+      `Binding:      ${passFail(exam.bindingSummary.valid)}  ${c('dim', '(signature / package hash / identifiers / problem hash / languages)')}`
+    );
+  } else {
+    lines.push(`Signature:    ${passFail(b.packageSignatureValid)}`);
+    lines.push(`Package hash: ${passFail(b.packageHashMatches)}`);
+    lines.push(`Content hash: ${passFail(b.problemContentHashMatches)}`);
+    lines.push(
+      `Identifiers:  ${passFail(b.identifiersMatch)}  ${c('dim', '(examId / variant / problemId match the package)')}`
+    );
+  }
   // 封印 starter と templateInjection の照合 (#718)。束縛の前段で落ちた proof には載らないので出さない。
   if (b.starter) {
     lines.push(`Starter:      ${formatStarterStatus(b.starter.status)}`);
@@ -375,6 +390,19 @@ function formatExamSection(exam: CLIExamResult, lines: string[]): void {
   if (!b.valid && b.reason) {
     lines.push(c('red', `  Reason: ${safe(b.reason)}`));
   }
+}
+
+/**
+ * typing-proof@1 の言語の履歴 (チェーンの `languageSet` から導いた値。#933)。言語は shared が文字種を縛った値だが、
+ * proof 由来なので `safe()` を通す。導けなければ (規則違反) その旨を出す。
+ */
+function formatLanguageHistory(history: LanguageHistoryEntry[] | null): string[] {
+  if (history === null) return ['Language history: unavailable (the chain does not record a valid language history)'];
+  const lines = [`Language history: ${history.length} entr${history.length === 1 ? 'y' : 'ies'}`];
+  for (const entry of history) {
+    lines.push(`  event #${safe(entry.sequence)}: ${safe(entry.language)}`);
+  }
+  return lines;
 }
 
 /** ms を「1h 23m」「4m 05s」「12s」形式へ。 */
@@ -554,6 +582,11 @@ export function formatResult(result: VerificationOutput): string {
   if (result.language) {
     lines.push(`Language:        ${result.language}`);
   }
+  // 新仕様 (typing-proof@1。#933): 仕様と、チェーンに記録された言語の切り替えの履歴。legacy の出力は変えない
+  if (result.spec === 'typing-proof@1') {
+    lines.push(`Spec:            ${result.spec}`);
+    lines.push(...formatLanguageHistory(result.languageHistory ?? null));
+  }
   lines.push(`Total Events:    ${result.eventCount.toLocaleString()}`);
   lines.push(`Verify Duration: ${result.duration.toFixed(1)}s`);
   lines.push('');
@@ -664,6 +697,16 @@ export function formatResult(result: VerificationOutput): string {
       // reason には proof 由来の keyId / algorithm が埋め込まれる。
       lines.push(`Anchoring:   ${c('red', 'FAILED')} ${sc.reason ? safe(sc.reason) : ''}`);
     }
+  }
+
+  // #933: typing-proof@1 の署名 cp には post-hoc (事後の一括署名) の照合がまだ無いので、時刻アンカーは partial 止まり
+  if (result.temporalCapped) {
+    lines.push(
+      c(
+        'yellow',
+        '  ! post-hoc batch-signing check is not available for typing-proof@1 — timeline is capped at partial'
+      )
+    );
   }
 
   // スクリーンショット検証 (#147): Web と同一の shared 実装で突合した結果。

@@ -8,10 +8,10 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
-import { verifyProof, toBundleIntegrityValid, type ProofFile } from './verify.js';
+import { declaresNewFormat, verifyProof, toBundleIntegrityValid, type ProofFile } from './verify.js';
 import { extractAllProofs, extractScreenshotArtifacts, extractSubmissionSources } from './zip.js';
 import { loadExternalAnalyzers } from './analyzers.js';
-import { deriveFailedCheck, unreadableResultEntry, type ResultJsonEntry } from './resultJson.js';
+import { buildResultEntry, unreadableResultEntry, type ResultJsonEntry } from './resultJson.js';
 import { createDirNamer, extractProofSources, type ExtractVerification } from './extractSources.js';
 import {
   formatExtractedSources,
@@ -27,6 +27,7 @@ import {
 import { Spinner } from './progress.js';
 import {
   parseExamPackageManifestResult,
+  parseExamPackageV1,
   defaultAnalyzers,
   buildAnalysisBundle,
   toAggregateBundle,
@@ -168,27 +169,44 @@ async function main(): Promise<void> {
     }
   }
 
-  // 問題パッケージ (.tcexam) の読込・パース (任意)。全入力に共通で適用するので一度だけ読む。
+  // 問題パッケージ (.tcexam / exam-package@1) の読込・パース (任意)。全入力に共通で適用するので一度だけ読む。
   // 読めない・不正なら、どの入力も検証できないので全体を失敗にする。
+  // 形式は中身で分ける (#933): `kind` / `specVersion` を持てば新形式 exam-package@1、無ければ legacy の `.tcexam`。
+  // 新形式は shared の `parseExamPackageV1` で形を確かめ、束縛の検証は typing-proof@1 の proof ごとに `verifyProofBySpec` が行う。
   let examPackageManifest: ExamPackageManifest | undefined;
+  let examPackageJson: unknown;
   if (examPackagePath !== undefined) {
     try {
       const raw = await readFile(resolve(examPackagePath), 'utf-8');
-      const parsed = parseExamPackageManifestResult(JSON.parse(raw));
-      if (!parsed.ok) {
-        // #223: 「壊れている」と「この verifier より新しい形式」を出し分ける (reason は shared の固定文言)。
-        const hint =
-          parsed.code === 'unsupportedFormatVersion'
-            ? parsed.newer
-              ? ' Use an up-to-date verify-cli.'
-              : ' This package predates the supported format; ask the exam administrator for a new one.'
-            : '';
-        // printError は 200 字で切り詰めるので、理由と案内を先に、(長くなりうる) パスを最後に置く。
-        printError(`Invalid exam package (.tcexam): ${parsed.reason}.${hint} (${examPackagePath})`);
-        process.exitCode = 1;
-        return;
+      const json: unknown = JSON.parse(raw);
+      examPackageJson = json;
+      if (declaresNewFormat(json)) {
+        const parsed = parseExamPackageV1(json);
+        if (!parsed.ok) {
+          // code と path は shared の固定の語彙 (パッケージ由来の値を含まない)
+          printError(
+            `Invalid exam package (exam-package@1): ${parsed.code}${'path' in parsed && parsed.path ? ` at ${parsed.path}` : ''}. (${examPackagePath})`
+          );
+          process.exitCode = 1;
+          return;
+        }
+      } else {
+        const parsed = parseExamPackageManifestResult(json);
+        if (!parsed.ok) {
+          // #223: 「壊れている」と「この verifier より新しい形式」を出し分ける (reason は shared の固定文言)。
+          const hint =
+            parsed.code === 'unsupportedFormatVersion'
+              ? parsed.newer
+                ? ' Use an up-to-date verify-cli.'
+                : ' This package predates the supported format; ask the exam administrator for a new one.'
+              : '';
+          // printError は 200 字で切り詰めるので、理由と案内を先に、(長くなりうる) パスを最後に置く。
+          printError(`Invalid exam package (.tcexam): ${parsed.reason}.${hint} (${examPackagePath})`);
+          process.exitCode = 1;
+          return;
+        }
+        examPackageManifest = parsed.manifest;
       }
-      examPackageManifest = parsed.manifest;
     } catch (error) {
       printError(error instanceof Error ? error.message : String(error));
       process.exitCode = 1;
@@ -333,6 +351,7 @@ async function main(): Promise<void> {
         result = await verifyProof(proof, {
           mode,
           examPackageManifest,
+          examPackageJson,
           submittedAtMs,
           requireAnchorDensity,
           requireRootAnchor,
@@ -369,42 +388,7 @@ async function main(): Promise<void> {
         valid,
         ...(result.valid && !valid ? { reason: 'Submission: bundled source does not match the verified proof' } : {}),
       });
-      const failedCheck = deriveFailedCheck({
-        valid,
-        versionStatus: result.versionStatus,
-        metadataValid: result.metadataValid,
-        rootValid: result.rootValid,
-        chainValid: result.chainValid,
-        finalHashValid: result.finalHashValid,
-        contentValid: result.contentValid,
-        checkpointValid: result.checkpointValid,
-        errorAt: result.errorAt,
-        rootAnchorFailure: result.rootAnchorFailure,
-        sessionTokenMismatch: result.sessionTokenMismatch,
-        signedCheckpoints: result.signedCheckpoints,
-        policyViolationCodes: result.policy.violations.map((v) => v.code),
-      });
-      resultDump.push({
-        filename,
-        valid,
-        integrityValid: result.integrityValid,
-        failedCheck,
-        // 成功時の `result.errorMessage` は成功の文言 ("All hashes verified successfully") なので載せない。
-        // 'other' は shared の errorMessage に理由が無い (CLI の gate で落ちた) ので、gate ごとの理由を載せる。
-        errorMessage:
-          failedCheck === null
-            ? null
-            : failedCheck !== 'other'
-              ? (result.errorMessage ?? null)
-              : result.valid
-                ? 'Submission: bundled source does not match the verified proof'
-                : result.exam?.binding?.valid === false
-                  ? (result.exam.binding.reason ?? 'Exam binding verification failed')
-                  : 'Screenshot verification failed (tampered screenshot)',
-        rootAnchored: result.rootAnchored,
-        temporal: result.assurance.temporal,
-        policyViolations: result.policy.violations.map((v) => v.code),
-      });
+      resultDump.push(buildResultEntry(filename, valid, result));
       // policy (#296) は追加のみ。--analysis-bundle (ADR-0024 の content-free 派生物) には載せない。
       analysisDump.push({ filename, valid, policy: result.policy, analysis: result.analysis });
       // Tier A バンドル (ADR-0024): content-free な派生ビュー。--analysis-bundle / --aggregate-bundle

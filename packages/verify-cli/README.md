@@ -66,7 +66,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | オプション | 説明 |
 |---|---|
 | `--mode <full\|fast\|audit>` | 検証モード (既定 `full`)。`fast` は PoSW 反復をスキップ、`audit` は現状 `full` と同等 |
-| `--exam-package <file.tcexam>` | 試験束縛を完全検証 (ADR-0006) |
+| `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@1` (`kind` を持つ JSON) の両方を渡せる。新仕様の proof には `exam-package@1` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
 | `--submitted-at <ISO>` | 提出時刻。time-box (提出期間内か) を判定 |
 | `--require-anchor-density` | アンカー密度が疎な proof を exit 1 にする (ADR-0016) |
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
@@ -103,7 +103,7 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 | フラグ | 対象読者 | 出力内容 |
 |---|---|---|
 | `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis}`。分析器の評価ハーネスの入口 |
-| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations}`。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
+| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
 | `--analysis-bundle <out.json>` (Tier A) | **その授業の採点者** (授業内レビュー) | proof ごとの `{filename, schema, notice, integrityValid, processSummary, analysis, assurance}` |
 | `--aggregate-bundle <out.json>` (Tier S) | 集計・研究 (授業の外を含む) | proof ごとの `{schema, notice, integrityValid, processSummary, analysis, assurance}` を数値とカテゴリだけに絞ったもの |
 
@@ -273,6 +273,14 @@ graded/
 5. **content replay**: `contentChange` 等を再生して最終コードと照合
 6. **署名済みチェックポイント検証**: 任意。サーバ署名・連結ハッシュ・時刻整合を検証
 7. **試験束縛検証** (ADR-0006): `proof.exam` があれば root 束縛 (自己完結) を検証し、`--exam-package` 指定時は署名・packageHash・問題内容ハッシュ・time-box まで検証する。**`--exam-package` を渡したのに `exam` ブロックが無い proof は invalid (exit 1)** — 採点ゲートを黙って無効化させない (#218)
+
+**新仕様 `typing-proof@1` の proof** (#933): `kind: "typing-proof"` と `specVersion: 1` を持つ proof (`version` は持たない) は、shared の仕様別の入口 (`verifyProofBySpec`) で検証し、結果を上と同じ出力 (三層保証・`--result-json`・exit code) に写します。proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様の proof を同じ ZIP・同じ実行で混ぜて検証できます。legacy の proof の検証と出力は変わりません。
+
+- **出力**: `--- Details ---` に `Spec:` と、チェーンに記録された言語の切り替えの履歴 (`Language history:` の下に `event #N: <言語>`) を出します。`--result-json` には `spec` と `languageHistory` が付きます
+- **新仕様の検査**: PoSW の反復数は仕様の 1,000 回で、legacy の 10,000 回の proof を新仕様として名乗らせても落ちます (`failedCheck: "chain"`)。申告の `language` はチェーンの言語の履歴の最後と一致が要り、書き換えると落ちます (`failedCheck: "metadata"`)。署名 cp の鍵・token の鍵・出題者鍵は、同梱の registry にある鍵だけを信頼します (任意の鍵を信頼させる口はありません)。staging の鍵は `--allow-staging-keys` を付けたときだけ数えます (付けなければ、staging の鍵で署名された証拠は鍵を信頼できない失敗として exit 1 になります。legacy は時刻証拠に数えないだけで失敗にはしません)
+- **試験**: `--exam-package` に `exam-package@1` を渡すと、署名・packageHash・識別子・問題の hash・starter・許可言語までの束縛を 1 つの検査として検証します (`--- Exam binding ---` に `Binding: PASS / FAIL`)。別のパッケージや改ざんしたパッケージ、legacy の `.tcexam` では失敗します
+- **時刻アンカーの上限**: 新仕様の署名 cp には、事後の一括署名 (post-hoc) の照合がまだありません。照合していないものを「事後ではない」と読ませないよう、三層保証の Timeline は `ANCHORED` に上げず `PARTIAL` で止め、出力に理由を 1 行出します (試験の `EXAM-T0` は影響しません)
+- **対象外**: legacy の入口の置き換え・版のゲートの撤去・SDK 化は [#811](https://github.com/shinyaoguri/typedcode/issues/811) で行います
 
 **形式バージョンのゲート** (#223): proof の `version` が `MIN_SUPPORTED_VERSION` 未満・`MAJOR.MINOR.PATCH` 以外・欠落のとき、`Error:` に version の理由を出して **exit 1** にします。この検証器が知る major を超える `version` (例 `2.0.0`) は reject せず、合否の直下に `! proof format version … is newer than this verifier supports` の warning を出します (exit code は他の検査で決まります。意味が変わったフィールドを旧規則で読んでいる恐れがあるので、最新の verify-cli で確かめ直してください)。`--exam-package` の `.tcexam` が未知の `formatVersion` のときは、形式不正とは別の文言 (新しい形式なら最新の verify-cli を使う旨) を stderr に出して exit 1 です。
 

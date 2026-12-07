@@ -76,6 +76,13 @@ export interface CliResultEntry {
   rootAnchored: boolean;
   temporal: string | null;
   policyViolations: string[];
+  /**
+   * 検証に使った仕様 (#933): `legacy-typing-proof@1.2.0` / `typing-proof@1`。選べなかった入力は null。
+   * 読めなかった入力 (`failedCheck: 'unreadable'`) には付かない。
+   */
+  spec?: string | null;
+  /** typing-proof@1 の言語の切り替えの履歴 (#933)。legacy と、導けなかった proof は null。読めなかった入力には付かない */
+  languageHistory?: Array<{ sequence: number; language: string }> | null;
 }
 
 export interface CliResultWithResult extends CliResult {
