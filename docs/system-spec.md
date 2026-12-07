@@ -446,7 +446,7 @@ problems:              # 採用する問題を出題順に並べる
 
 ### 4.11. 新仕様 typing-proof@1 の式 (#810 段階 A、ADR-0053)
 
-legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。**editor / author / workers はまだこの仕様を使わない** (workers の発行は #915、editor / author の切り替えは #916、公式 Web / CLI の検証の切り替えは #811)。
+legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。**editor / author / workers はまだこの仕様を使わない** (workers の発行は #915、editor / author の切り替えは #916、公式 CLI の新仕様の proof の検証は #933 (§6.5.5)、公式 Web は #916 D2、legacy の入口の置き換えは #811)。
 
 legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式で置き換える。
 
@@ -982,7 +982,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 
 ### 6.5. 仕様別の検証と共通の結果 (#809, ADR-0053)
 
-shared の `verifyProofBySpec` (`packages/shared/src/specs/`) は、proof の版から検証器を 1 つだけ選び、結果を共通の形で返す入口 ([ADR-0053](adr/0053-versioned-verification-contracts.md))。**公式 Web / CLI はまだ使っていない** (どちらも §6.3 の `verifyProofFile` を直接呼ぶ。切り替えは #811)。それまで両者は §6.3 のバージョンゲートどおり 1.0.0・1.1.0 も受理し、この入口だけが `unsupported` を返す。結果の型名は内部用で、公開する名前は #811 で確定する。
+shared の `verifyProofBySpec` (`packages/shared/src/specs/`) は、proof の版から検証器を 1 つだけ選び、結果を共通の形で返す入口 ([ADR-0053](adr/0053-versioned-verification-contracts.md))。**公式 CLI は新仕様 `typing-proof@1` の proof だけをこの入口で検証する** (#933。§6.5.5)。legacy の proof は、CLI も公式 Web も §6.3 の `verifyProofFile` を直接呼ぶ (入口の置き換えは #811)。それまで両者は §6.3 のバージョンゲートどおり 1.0.0・1.1.0 も受理し、この入口だけが `unsupported` を返す。結果の型名は内部用で、公開する名前は #811 で確定する。
 
 #### 6.5.1. 識別と対応表
 
@@ -1057,6 +1057,15 @@ typing-proof@1 の検証器 (#914) は、構造を確かめた proof を root �
 #### 6.5.4. 検証器の不具合を直したとき
 
 維持するのは仕様の意味で、過去の誤判定ではない (ADR-0053 §4)。legacy の検証器に不具合や脆弱性が見つかれば直す。直した結果として凍結 proof などの判定が変わるときは、変わる理由と、どの結果が変わるかを PR と本書の変更履歴に残す。凍結 fixture を作り直して判定を合わせることはしない (fixtures/frozen-proofs/README.md)。
+
+#### 6.5.5. verify-cli の新仕様の扱い (#933、#916 D1)
+
+verify-cli は proof ごとに `identifyProofSpec` で仕様を見分ける。`typing-proof@1` と、新形式の識別子 (`kind` / `specVersion`) を持つのに対応していない入力は `verifyProofBySpec` に流し (後者は `unsupported` / `malformed` で exit 1)、legacy 1.2.0 と `version` だけを持つ旧版は従来の `verifyProofFile` の経路のまま出力も変えない。
+
+- **信頼**: 鍵は registry (`CHECKPOINT_PUBLIC_KEYS`) を `trustedCheckpointKeyEnvironments` で絞った鍵だけを渡し (`verifyProofBySpec` は渡された鍵をそのまま信頼するので、staging の鍵は `--allow-staging-keys` のときだけ入る)、出題者鍵は `EXAM_AUTHORITY_KEYS`。評価時刻は実行時の時刻 (結果に写すだけ)。任意の鍵を信頼させるフラグ・環境変数は無い
+- **結果の写し方**: 共通の結果を、既存の出力 (三層保証・`--result-json`・exit code) が読む `FullVerificationResult` と同じ形に写して、後半は legacy と同じコードを通す。**legacy より甘くしない**: 自由文を読まず `checks` の `status` / `code` だけから写し、問題束縛を除く `fail` が 1 つでもあれば整合性は落ち (`申告の language` の書き換えは `metadata`、`posw.iterations` の書き換えは `chain` に出る)、`valid` は整合性・問題束縛・受理ポリシーのすべてが通ったときだけ true。共通の結果に無い値 (`errorAt`・署名 cp の個別の結果・post-hoc の `temporal`) は作らない。**post-hoc の照合が無いので、三層保証の Timeline は `anchored` に上げず `partial` で止める** (試験の `exam-t0` は束縛の検証済みが条件なので影響しない)
+- **問題パッケージ**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば `exam-package@1`、無ければ legacy の `.tcexam`)。新仕様の proof の束縛は `problemBinding` の 1 つの検査で、段ごとの合否は出さない。パッケージを渡したのに束縛しない組み合わせ (exam ブロックの無い proof・legacy の proof に `exam-package@1`・新仕様の proof に `.tcexam`) は失敗にする
+- **出力**: `--- Details ---` に仕様と言語の切り替えの履歴 (チェーンの `languageSet` から導いた `[{sequence, language}]`)。`--result-json` の各要素に `spec` と `languageHistory` を足す (既存の項目は変えない。legacy の履歴は null)
 
 ---
 
@@ -1198,7 +1207,12 @@ typing-proof@1 の検証器 (#914) は、構造を確かめた proof を root �
 typedcode-verify my-code.zip                 # full モード (デフォルト)
 typedcode-verify my-code.zip --mode fast     # PoSW 省略、高速
 typedcode-verify my-code.zip --mode audit    # 将来用 (現状 full と同等)
+typedcode-verify exam.zip --exam-package p1.tcexam   # 試験の束縛 (legacy の .tcexam)
+typedcode-verify exam.zip --exam-package p1.exam.json # 試験の束縛 (新仕様 exam-package@1。新仕様の proof に渡す)
+typedcode-verify my-code.zip --result-json out.json  # 仕様 (`spec`)・言語の切り替えの履歴 (`languageHistory`) を含む結論
 ```
+
+proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様 `typing-proof@1` の proof (§4.11。`kind` と `specVersion` を持つ) を同じ実行で検証できる。新仕様の proof は §6.5.5 のとおり `verifyProofBySpec` で検証し、結果に仕様と言語の切り替えの履歴を出す。
 
 オフライン環境では verify-cli を historical commit でチェックアウトすれば、その時点の公開鍵 registry がバンドルされた状態で過去 proof を検証可能。
 
@@ -1378,3 +1392,4 @@ typedcode-verify my-code.zip --mode audit    # 将来用 (現状 full と同等)
 | 2026-12-01 | 新仕様 typing-proof@1 の書き手と検証器 (#914、#810 段階 B、ADR-0053) | shared に書き手 (`TypingProof.initializeV1` / `recordLanguageSet` / `exportProofV1` / `attachSignedCheckpointV1`、§4.11)・exam-package@1 のファイル (§4.11)・`languageSet` の `EventType` (§4.1。許す型は仕様ごとの定数) を足し、`verifyProofBySpec` の registry に `typing-proof@1` を登録した (§6.5.1)。§5.3 に v1 の `proof.json` の形、§6.4 手順 5c に「許可言語は言語の履歴の全体で照合」、§6.5.3 に軸 `declarations`・`acceptedSpecs` と `spec-not-accepted`・`SPEC_RESULT_SCHEMA` 2、§8.1 に v1 では言語が束縛されることを追記。未署名 cp の `contentHash` は `SHA-256(UTF-8(C(data ?? null)))`、`fingerprintHash` は `SHA-256(UTF-8(C(fingerprint.components)))` (検証器が `fingerprint-mismatch` で照合する)。legacy 1.2.0 の構造検査は `languageSet` を持つ proof を構造不正にする (legacy の proof には現れない型で、凍結 proof の結論は変わらない)。legacy 1.2.0 の形式と `verifyProofFile` は変えていない。公式 Web / CLI・editor・workers はまだ使わない (#811・#916・#915) |
 | 2026-12-01 | 許可言語の照合を申告値への照合と表示する (#911) | 1.2.0 の proof の `language` は申告値で、許可された値への書き換えを照合で検出できない (#731)。verify-cli の `Languages:` 行は FAIL にも `self-reported` の注記を付け、verify Web は行のラベルを「許可言語 (提出時の申告値)」/「Allowed language (self-reported)」にした。§6.4 手順 5c を反映。**判定 (`language.status`・束縛の `valid`)・proof フォーマットは不変** |
 | 2026-12-07 | workers が新仕様の token と署名 cp を発行する (#915、#810 段階 C) | §4.11 に workers の発行経路を追記: `/api/session/start` の任意項目 `proofSpec` で `session-token@1` を選べ (省略は legacy)、`/api/checkpoint/sign` は token の種類と同じ仕様で署名する (食い違いは `SPEC_MISMATCH`)。legacy の発行は #916 まで併存し、省略時の応答と legacy 1.2.0 の形式は変えていない |
+| 2026-12-07 | verify-cli が typing-proof@1 の proof と exam-package@1 を検証する (#933、#916 D1) | §6.5.5 を追加、§9.3 を更新: verify-cli は proof ごとに仕様を見分け、新仕様だけを `verifyProofBySpec` (registry の鍵を `trustedCheckpointKeyEnvironments` で絞って渡す) で検証して既存の出力へ写す。`--result-json` に `spec` と `languageHistory` を足し (既存の項目は変えない)、`--exam-package` は `exam-package@1` も読む。legacy の proof の検証と出力は変えない。新仕様の署名 cp には post-hoc の照合が無いので Timeline は `partial` で止める |

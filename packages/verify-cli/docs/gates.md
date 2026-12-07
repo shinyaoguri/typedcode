@@ -14,6 +14,8 @@
 - ロジックは全て shared (`verifyExamBinding` / `parseExamPackageManifestResult`) に委譲。CLI は薄いラッパに留める。`.tcexam` の取込は理由つきの `parseExamPackageManifestResult` を使い、未知の `formatVersion` (新旧) と形式不正を出し分ける (null を返す旧 `parseExamPackageManifest` は使わない。#223)
 - **proof の形式バージョン (#223)**: 判定 (`versionStatus`) は shared の `verifyProofFile` が持つ。CLI は `newer` を合否の直下の warning として出し (exit code には干渉しない)、`tooOld` / `malformed` は `errorMessage` を `Error:` に出す。**自己申告の `proof.version` は生で stdout に出さず**、`verify.ts` が `parseVersionStrict` で数字に正規化した `declaredVersion` だけを使う (shared AGENTS.md 不変条件 11)
 
+- **新仕様 (typing-proof@1 / exam-package@1。#933)**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば exam-package@1。`parseExamPackageV1` で形だけ確かめ、不正なら全体を exit 1)。束縛は typing-proof@1 の proof ごとに shared の `verifyProofBySpec` が 1 つの検査 (`problemBinding`) として行い、出力は `Binding: PASS / FAIL` の 1 行 (段ごとの合否は作らない)。出題者鍵は shared の `EXAM_AUTHORITY_KEYS`。**パッケージを渡したのに束縛しない組み合わせは失敗にする**: exam ブロックの無い proof (#218 と同じ)・legacy の proof に exam-package@1・新仕様の proof に `.tcexam` (`exam-package-malformed`)
+
 ## スクリーンショット検証 (#147)
 
 - ZIP 入力のとき、`screenshots/manifest.json` の entry と画像バイト列を突合し、さらにチェーンの `screenshotCapture.imageHash` (改ざん不能な唯一の真正記録) との裏付けを検査する。判定は **shared の `summarizeScreenshotArtifacts` / `checkScreenshotImage`** (verify web と同一実装) — CLI 側で再実装しない
