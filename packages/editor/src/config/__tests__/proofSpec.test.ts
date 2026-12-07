@@ -1,14 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { decideNewTabProofSpec, parseProofSpecOverride, resolveNewTabProofSpec } from '../proofSpec.js';
+import {
+  decideNewTabProofSpec,
+  isLegacyWritingEnabled,
+  parseProofSpecOverride,
+  resolveNewTabProofSpec,
+} from '../proofSpec.js';
 
 describe('decideNewTabProofSpec', () => {
-  it('defaults to legacy when nothing overrides it', () => {
-    expect(decideNewTabProofSpec({ devOverride: null })).toBe('legacy');
+  it('defaults to typing-proof@1 when nothing overrides it (#937)', () => {
+    expect(decideNewTabProofSpec({ devOverride: null })).toBe('typing-proof@1');
   });
 
   it('uses the dev override for a non-exam tab', () => {
-    expect(decideNewTabProofSpec({ devOverride: 'typing-proof@1' })).toBe('typing-proof@1');
+    expect(decideNewTabProofSpec({ devOverride: 'legacy' })).toBe('legacy');
   });
 
   it('lets an exam-package@1 package force typing-proof@1 even when the dev override says legacy', () => {
@@ -39,17 +44,33 @@ describe('resolveNewTabProofSpec (dev build)', () => {
   });
 
   it('reads the localStorage override', () => {
-    window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@1');
-    expect(resolveNewTabProofSpec()).toBe('typing-proof@1');
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
+    expect(resolveNewTabProofSpec()).toBe('legacy');
   });
 
   it('prefers the URL query over localStorage', () => {
-    window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@1');
-    window.history.replaceState(null, '', '/?tcProofSpec=legacy');
-    expect(resolveNewTabProofSpec()).toBe('legacy');
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
+    window.history.replaceState(null, '', '/?tcProofSpec=typing-proof@1');
+    expect(resolveNewTabProofSpec()).toBe('typing-proof@1');
   });
 
-  it('falls back to legacy with no override', () => {
-    expect(resolveNewTabProofSpec()).toBe('legacy');
+  it('falls back to typing-proof@1 with no override', () => {
+    expect(resolveNewTabProofSpec()).toBe('typing-proof@1');
+  });
+});
+
+describe('isLegacyWritingEnabled (#937 / #916 decision 3)', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    window.localStorage.removeItem('typedcode.dev.proofSpec');
+  });
+
+  it('is off for the default editor, so it never newly writes legacy', () => {
+    expect(isLegacyWritingEnabled()).toBe(false);
+  });
+
+  it('is on only when the dev override makes new tabs legacy', () => {
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
+    expect(isLegacyWritingEnabled()).toBe(true);
   });
 });

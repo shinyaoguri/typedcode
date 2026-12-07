@@ -42,6 +42,7 @@ import {
 import {
   LEGACY_PROOF_SPEC,
   TYPING_PROOF_V1_SPEC,
+  isLegacyWritingEnabled,
   resolveNewTabProofSpec,
   type TabProofSpec,
 } from '../../config/proofSpec.js';
@@ -583,7 +584,7 @@ export class TabManager {
     const poswWorker = createPoswWorker();
 
     // タブの記録の仕様は作成時に決め、変えない (#935)。試験は問題パッケージの形式 (examContext = legacy の
-    // `.tcexam`、examV1 = exam-package@1) が決め、それ以外は `resolveNewTabProofSpec` (既定 legacy)
+    // `.tcexam`、examV1 = exam-package@1) が決め、それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1)
     const spec = this.decideTabSpec(options);
 
     // 認証状態を追跡
@@ -798,8 +799,8 @@ export class TabManager {
     // 署名クレデンシャルとしてだけ best-effort で取得する (ADR-0027。root には焼かない)。
     // 復元経路でも呼ばれるので、リロード後の exam セッションもここで回復する。失敗したら
     // signingTokenRetry がバックオフと online で取り直す (#236)。ゲート中の先行取得が走っていれば
-    // それを 1 本と数えるので、2 本目は始めない。
-    if (isExamProof(typingProof) && !this.findSigningToken(undefined, spec)) {
+    // それを 1 本と数えるので、2 本目は始めない。legacy の token は新しく取らない editor (#937) では頼まない
+    if (isExamProof(typingProof) && !this.findSigningToken(undefined, spec) && this.mayAcquireSigningToken(spec)) {
       this.retryFor(spec).request();
     }
     return service;
@@ -875,8 +876,23 @@ export class TabManager {
    */
   private handleSigningTokenExpired(token: AnySessionToken): void {
     this.expiredSigningTokens.add(token.signature);
+    const spec = isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC;
+    // legacy の token を新しく取らない editor (#937) では取り直さない。そのタブの cp は以後、署名なしで残る
+    if (!this.mayAcquireSigningToken(spec)) {
+      debugLog('[TabManager] Legacy signing token expired; not re-acquiring (legacy writing is off)');
+      return;
+    }
     debugLog('[TabManager] Signing token expired (TOKEN_EXPIRED); re-acquiring a signing-only token');
-    this.retryFor(isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC).reportRejected();
+    this.retryFor(spec).reportRejected();
+  }
+
+  /**
+   * この仕様の session token を新しく取ってよいか (#937 / #916 の決定 3)。新仕様はいつでも取る。legacy は
+   * 新しいタブの仕様が legacy の editor (dev の上書き) だけが取る。既定の editor が復元した legacy のタブは、
+   * 手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
+   */
+  private mayAcquireSigningToken(spec: TabProofSpec): boolean {
+    return spec !== LEGACY_PROOF_SPEC || isLegacyWritingEnabled();
   }
 
   /**
@@ -891,6 +907,7 @@ export class TabManager {
    */
   private async acquireSigningToken(spec: TabProofSpec): Promise<boolean> {
     if (this.findSigningToken(undefined, spec)) return true;
+    if (!this.mayAcquireSigningToken(spec)) return false;
     if (!isTurnstileConfigured()) return false;
     const sessionStart = this.sessionStartInput(spec);
     if (!sessionStart) return false;
@@ -954,7 +971,7 @@ export class TabManager {
 
   /**
    * 新しいタブの記録の仕様 (#935)。決めた値は作成後に変えない。試験の束縛が付いていればその形式 (exam-package@1 =
-   * 新仕様、legacy の `.tcexam` = legacy)。それ以外は `resolveNewTabProofSpec` (既定 legacy。dev の上書きだけが新仕様にする)。
+   * 新仕様、legacy の `.tcexam` = legacy)。それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1。dev の上書きだけが legacy にする)。
    * 試験のモードのエディタは、束縛の無いタブを新仕様にしない (mode と anchor の組が合わない)
    */
   private decideTabSpec(options?: CreateTabOptions): TabProofSpec {

@@ -142,6 +142,7 @@ describe('TabManager onTabCreated (#405)', () => {
     vi.unstubAllGlobals();
   });
 
+  // 既定 (typing-proof@1) のタブは #0 の直後に言語の決定 (languageSet) を記録してから通知する (#937)
   it('calls onTabCreated once from createTab, after #0 humanAttestation is on the chain', async () => {
     const { tabManager, created } = await setup();
 
@@ -149,7 +150,7 @@ describe('TabManager onTabCreated (#405)', () => {
 
     expect(created).toHaveLength(1);
     expect(created[0]?.tab).toBe(tab);
-    expect(created[0]?.eventTypes).toEqual(['humanAttestation']);
+    expect(created[0]?.eventTypes).toEqual(['humanAttestation', 'languageSet']);
   });
 
   it('calls onTabCreated from createTab only after the tab is registered in getAllTabs', async () => {
@@ -167,6 +168,6 @@ describe('TabManager onTabCreated (#405)', () => {
 
     expect(created).toHaveLength(1);
     expect(created[0]?.tab).toBe(tab);
-    expect(created[0]?.eventTypes).toEqual(['humanAttestation']);
+    expect(created[0]?.eventTypes).toEqual(['humanAttestation', 'languageSet']);
   });
 });

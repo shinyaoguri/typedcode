@@ -12,6 +12,7 @@
  * 本物の TabManager / EventRecorder / SessionStorageService (fake-indexeddb) を使い、境界の
  * Monaco / Turnstile / PoSW Worker だけスタブする。PoSW の返答は Worker ごとに止められる
  * (「計算中」を作るため)。
+ * タブは既定 (typing-proof@1。#937) で作るので、作成時のチェーンは #0 humanAttestation と #1 languageSet になる。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -424,7 +425,7 @@ describe('TabManager closing a tab (#342 / #317)', () => {
 
     expect(log).toEqual([`appended:${a.id}`, `archived:${a.id}`, 'terminated:0']);
     // 計算中だったイベントも閉じたタブの記録に入っている
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
   });
 
   it('waits for a slow append even after the PoSW queue has drained', async () => {
@@ -435,12 +436,12 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     s.recorder.record(keystroke);
 
     // PoSW はすぐ確定するが、append は 300ms 後。この窓で閉じる
-    await vi.waitFor(() => expect(a.typingProof.events.length).toBe(2));
+    await vi.waitFor(() => expect(a.typingProof.events.length).toBe(3));
     s.tabManager.closeTab(a.id);
     await s.tabManager.whenTabsRetired();
 
     expect(log).toEqual([`appended:${a.id}`, `archived:${a.id}`, 'terminated:0']);
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
   });
 
   it('waits for the append of an event recorded to every tab before archiving the closed tab (#471)', async () => {
@@ -453,8 +454,8 @@ describe('TabManager closing a tab (#342 / #317)', () => {
 
     // PoSW は全タブで確定したが、append は 300ms 後。この窓で A を閉じる
     await vi.waitFor(() => {
-      expect(a.typingProof.events.length).toBe(2);
-      expect(b.typingProof.events.length).toBe(2);
+      expect(a.typingProof.events.length).toBe(3);
+      expect(b.typingProof.events.length).toBe(3);
     });
     s.tabManager.closeTab(a.id);
     await s.tabManager.whenTabsRetired();
@@ -464,9 +465,9 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     expect(log.indexOf(`appended:${a.id}`)).toBeGreaterThanOrEqual(0);
     expect(log.indexOf(`appended:${a.id}`)).toBeLessThan(log.indexOf(`archived:${a.id}`));
     expect((await service.getTab(a.id))?.archived).toBe(true);
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
     // 開いたままの B には全タブ記録のイベントが入っている
-    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([1]);
+    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([2]);
   });
 
   it('keeps recording the tabs that are still open while a closed tab is waiting for its in-flight event', async () => {
@@ -493,7 +494,7 @@ describe('TabManager closing a tab (#342 / #317)', () => {
 
     expect(workerB.terminated).toBe(0);
     expect(await service.getEvents(b.id)).toHaveLength(1);
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
   });
 });
 
@@ -704,7 +705,7 @@ describe('TabManager closing a tab while record requests keep arriving (#788)', 
     expect((await service.getTab(a.id))?.archived).toBe(true);
     expect(await storedChain(service, a.id)).toEqual(chainAtClose);
     // 要求は捨てられず、開いたままの B に載っている (record と recordToAllTabs の 2 件)
-    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([1, 2]);
+    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([2, 3]);
   });
 });
 

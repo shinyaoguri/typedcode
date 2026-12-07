@@ -30,6 +30,7 @@ import {
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
+import { isLegacyWritingEnabled } from '../../config/proofSpec.js';
 
 /**
  * ゲート内の人間確認 (Turnstile) の状態 (#236)。`#exam-gate-attestation[data-attestation-state]` に出す。
@@ -143,7 +144,7 @@ export class ExamStartGate {
       const errorEl = overlay.querySelector<HTMLElement>('#exam-gate-error')!;
 
       // reason は E2E が翻訳テキストではなくこれを読むための状態契約 (editor/AGENTS.md)。
-      // 取込の拒否理由 (`invalid-file` / `newer-format` / `unsupported-format`) だけに付け、他の誤りでは付けない。
+      // 取込の拒否理由 (`invalid-file` / `newer-format` / `unsupported-format` / `legacy-format`) だけに付け、他の誤りでは付けない。
       const showError = (msg: string, reason?: string): void => {
         errorEl.textContent = msg;
         if (reason) errorEl.dataset.reason = reason;
@@ -174,6 +175,10 @@ export class ExamStartGate {
               this.manifest = { format: 'exam-package@1', manifest: v1.file };
               filenameEl.textContent = file.name;
               dropzone.classList.add('has-file');
+            } else if (parsed?.ok && !isLegacyWritingEnabled()) {
+              // 既定の editor は legacy の `.tcexam` を開かない (#937 / #916 の決定 3)。新しく legacy で記録させず、
+              // 作問画面で exam-package@1 として書き出し直させる (dev で legacy に上書きした editor だけが開く)
+              rejection = { message: t('exam.gate.errorLegacyFormat'), reason: 'legacy-format' };
             } else if (parsed?.ok) {
               this.manifest = { format: 'legacy', manifest: parsed.manifest };
               filenameEl.textContent = file.name;

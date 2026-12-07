@@ -691,6 +691,8 @@ export const en: TranslationKeys = {
         'This problem package uses a newer format than this editor supports. Please open the latest version of the editor.',
       errorUnsupportedFormat:
         'This problem package uses a format that is no longer supported. Please ask the exam administrator for a new one.',
+      errorLegacyFormat:
+        'This problem package uses the old format. Please ask the exam administrator to export it again from the authoring page.',
       errorUntrusted: 'This problem package could not be verified against a trusted exam authority signature.',
       errorWrongCode: 'Wrong proctor code. Please try again.',
       errorUnlockFailed: 'Unlock failed. Please check the package and the code.',

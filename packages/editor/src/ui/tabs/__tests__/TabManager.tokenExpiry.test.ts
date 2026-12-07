@@ -60,6 +60,15 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
   },
 }));
 
+// legacy の token と cp の形で書いたテスト。dev で legacy に上書きした editor (切り替え前の editor と同じ振る舞い。
+// #937) として動かす。既定 (typing-proof@1) の editor が legacy の token を新しく取らないことは
+// TabManager.legacyTokens.test.ts が見る
+vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
+  resolveNewTabProofSpec: () => 'legacy',
+  isLegacyWritingEnabled: () => true,
+}));
+
 vi.mock('../../../i18n/index.js', () => ({
   t: (key: string) => key,
 }));

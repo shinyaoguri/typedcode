@@ -165,7 +165,8 @@ describe('TabManager onProofChange (#521)', () => {
       totalEvents: tab.typingProof.events.length,
       currentHash: tab.typingProof.currentHash,
     });
-    expect(observed.at(-1)?.totalEvents).toBe(2);
+    // #0 humanAttestation + 既定 (typing-proof@1) の languageSet (#937) + preExportAttestation
+    expect(observed.at(-1)?.totalEvents).toBe(3);
   });
 
   it('notifies after the committed event has left the pending count, so the status bar does not stay "processing"', async () => {
