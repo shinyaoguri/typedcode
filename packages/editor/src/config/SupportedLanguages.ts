@@ -22,6 +22,11 @@ export interface LanguageDefinition {
   runtimeName?: string;
   /** SVGアイコンが存在するか */
   hasSvgIcon: boolean;
+  /**
+   * 言語セレクタで新しく選べるか (#953)。false の言語 (html / css) も定義は残す: 復元したタブ・
+   * 配ったテンプレートの Monaco 言語と拡張子に要る。別の言語からこの言語へは変えさせない
+   */
+  selectable: boolean;
 }
 
 /**
@@ -36,6 +41,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     executable: true,
     runtimeName: 'Clang',
     hasSvgIcon: true,
+    selectable: true,
   },
   {
     id: 'cpp',
@@ -44,6 +50,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     executable: true,
     runtimeName: 'Clang',
     hasSvgIcon: true,
+    selectable: true,
   },
   {
     id: 'javascript',
@@ -52,6 +59,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     executable: true,
     runtimeName: 'Browser JS',
     hasSvgIcon: true,
+    selectable: true,
   },
   {
     id: 'typescript',
@@ -60,6 +68,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     executable: true,
     runtimeName: 'TS Compiler',
     hasSvgIcon: true,
+    selectable: true,
   },
   {
     id: 'python',
@@ -68,6 +77,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     executable: true,
     runtimeName: 'Pyodide',
     hasSvgIcon: true,
+    selectable: true,
   },
   {
     id: 'html',
@@ -75,6 +85,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     fileExtension: LANGUAGE_FILE_EXTENSIONS.html,
     executable: false,
     hasSvgIcon: true,
+    selectable: false,
   },
   {
     id: 'css',
@@ -82,6 +93,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     fileExtension: LANGUAGE_FILE_EXTENSIONS.css,
     executable: false,
     hasSvgIcon: true,
+    selectable: false,
   },
   {
     id: 'plaintext',
@@ -89,6 +101,7 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     fileExtension: LANGUAGE_FILE_EXTENSIONS.plaintext,
     executable: false,
     hasSvgIcon: false,
+    selectable: true,
   },
 ] as const;
 
@@ -101,6 +114,11 @@ export function getLanguageDefinition(id: string): LanguageDefinition | undefine
 export const FILE_EXTENSIONS: Record<string, string> = Object.fromEntries(
   SUPPORTED_LANGUAGES.map((lang) => [lang.id, lang.fileExtension])
 );
+
+/** 言語セレクタで新しく選べる言語か (#953)。定義に無い言語は選べない */
+export function isLanguageSelectable(id: string): boolean {
+  return getLanguageDefinition(id)?.selectable ?? false;
+}
 
 /** 指定した言語がコード実行可能かどうかを判定 */
 export function isLanguageExecutable(id: string): boolean {

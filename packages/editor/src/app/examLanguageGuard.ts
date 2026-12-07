@@ -3,9 +3,13 @@
  *
  * 判定そのものは shared の `examAllowedLanguages` / `isExamLanguageAllowed` (grader の `proof.language`
  * 照合と同じ実装)。ここは「どのタブに、どのパッケージの許可言語が掛かるか」を決めるだけで、言語の
- * 選択肢・言語変更 (`TabManager.setTabLanguage`)・実行開始 (`CodeExecutionController`)・HTML プレビュー
- * (`BrowserPreviewPanel`) の各境界がここを呼ぶ。UI の選択肢を消すだけでは、保存状態の復元や直接の
- * 状態変更で非許可の言語になったタブがそのまま実行・プレビューできてしまうため。
+ * 選択肢・言語変更 (`TabManager.setTabLanguage`)・実行開始 (`CodeExecutionController`) の各境界が
+ * ここを呼ぶ。UI の選択肢を消すだけでは、保存状態の復元や直接の状態変更で非許可の言語になったタブが
+ * そのまま実行できてしまうため。
+ *
+ * 新しく選べない言語 (`SupportedLanguages` の `selectable: false` = html / css。#953) も、選択肢と
+ * 言語変更の境界をここで決める。こちらはモードを問わず効く。既にその言語のタブ (復元・テンプレート) は
+ * そのまま開けて、選択肢もそのタブがアクティブなときだけ出す。
  *
  * - casual / class / assignment は制限しない (class の `allowed` は署名の無い tier ① の宣言)
  * - exam のタブは `examContext.problemId` で `ExamPackageStore` の manifest を引き、v2 はその問題の
@@ -18,6 +22,7 @@
 import { examAllowedLanguages, isExamLanguageAllowed } from '@typedcode/shared';
 import { ExamPackageStore, type StoredExamPackage } from '../services/ExamPackageStore.js';
 import { examProblemIdOf, type ExamBoundProof } from './examBinding.js';
+import { isLanguageSelectable } from '../config/SupportedLanguages.js';
 
 /** 許可言語の判定に使うタブの最小形 */
 export interface LanguagePolicyTab {
@@ -55,12 +60,32 @@ export function createTabLanguagePolicy(options: TabLanguagePolicyOptions): TabL
 }
 
 /**
- * 言語セレクタの選択肢を許可集合に合わせる。許可されない選択肢は `disabled` + `hidden` にする
- * (状態の値として残すため DOM からは外さない)。`null` (制限なし) なら全て選べるように戻す。
+ * タブの言語を `language` に変えてよいか (`TabManager.setLanguageGuard` に渡す判定)。
+ * 新しく選べない言語 (#953) へは別の言語から変えさせない (同じ言語のままは止めない)。その上で
+ * 試験の許可言語 (#727) を当てる。
  */
-export function applyLanguageOptions(selector: HTMLSelectElement, allowed: readonly string[] | null): void {
+export function canChangeTabLanguage(
+  policy: TabLanguagePolicy,
+  tab: LanguagePolicyTab & { language: string },
+  language: string
+): boolean {
+  if (language !== tab.language && !isLanguageSelectable(language)) return false;
+  return policy.isAllowed(tab, language);
+}
+
+/**
+ * 言語セレクタの選択肢を許可集合に合わせる。許可されない選択肢は `disabled` + `hidden` にする
+ * (状態の値として残すため DOM からは外さない)。`null` (制限なし) なら選べる言語を全て選べるように戻す。
+ * 新しく選べない言語 (#953) の選択肢は、アクティブタブの言語 (`currentLanguage`) のときだけ出す。
+ */
+export function applyLanguageOptions(
+  selector: HTMLSelectElement,
+  allowed: readonly string[] | null,
+  currentLanguage: string
+): void {
   for (const option of Array.from(selector.options)) {
-    const blocked = allowed !== null && !allowed.includes(option.value);
+    const notSelectable = option.value !== currentLanguage && !isLanguageSelectable(option.value);
+    const blocked = notSelectable || (allowed !== null && !allowed.includes(option.value));
     option.disabled = blocked;
     option.hidden = blocked;
   }
@@ -74,11 +99,11 @@ export function languagePolicyFor(ctx: { examMode: boolean }): TabLanguagePolicy
 /**
  * `#language-selector` をタブに合わせる: 値をタブの言語にし、選択肢をタブの許可言語に絞る。
  * タブの切替・復元・試験の開封のたびに呼ぶ。復元したタブの言語が許可されない場合も値はそのまま出す
- * (実行とプレビューは各境界が止める)。
+ * (実行は実行開始の境界が止める)。
  */
 export function syncLanguageSelector(ctx: { examMode: boolean }, tab: LanguagePolicyTab & { language: string }): void {
   const selector = document.getElementById('language-selector') as HTMLSelectElement | null;
   if (!selector) return;
-  applyLanguageOptions(selector, languagePolicyFor(ctx).allowedFor(tab));
+  applyLanguageOptions(selector, languagePolicyFor(ctx).allowedFor(tab), tab.language);
   selector.value = tab.language;
 }

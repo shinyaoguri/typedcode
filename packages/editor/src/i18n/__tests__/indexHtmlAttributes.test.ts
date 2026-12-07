@@ -38,7 +38,6 @@ function lookup(tree: unknown, key: string): unknown {
 
 /** #739 で翻訳するようにした title (要素とキー) */
 const TRANSLATED_TITLES = [
-  ['#preview-iframe', 'preview.title'],
   ['#proof-status-item', 'statusBar.proofStatusTitle'],
   ['#event-count-item', 'statusBar.eventCountTitle'],
   ['#hash-status-item', 'statusBar.hashTitle'],

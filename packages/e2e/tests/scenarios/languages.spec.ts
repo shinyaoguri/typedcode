@@ -3,14 +3,28 @@ import { EditorApp } from '../helpers/app.js';
 import { runVerifyCli } from '../helpers/verifyCli.js';
 
 /**
- * #434-6: ステータスバーの `#language-selector` の 8 言語を 1 つのタブで順に切り替え、それぞれで打鍵する。
+ * #434-6: ステータスバーの `#language-selector` で新しく選べる 6 言語を 1 つのタブで順に切り替え、それぞれで打鍵する。
+ * HTML / CSS は新しく選べない (#953。既存のタブを開くためだけに選択肢を残す) ので対象に入れない。
  * 言語の変更自体は proof に記録しないので、切り替えるたびに打鍵が記録され (件数が増え)、DOM と内部状態が
  * 一致し続けることを見て、最後の export が verify-cli (fast) で pass することで判定する。
  * CI 時間を抑えるため 1 タブで回す。打つのは Monaco の自動補完で括弧が閉じられない単純な語。
  */
-const LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python', 'html', 'css', 'plaintext'];
+const LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python', 'plaintext'];
 
-test('8 つの言語に順に切り替えてそれぞれで打鍵しても記録が続き、export が verify (fast) で pass する', async ({
+test('#953 casual の言語セレクタは HTML / CSS を選ばせず、HTML プレビューのボタンとパネルも無い', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  const selector = page.locator('#language-selector');
+  for (const language of ['html', 'css']) {
+    const option = selector.locator(`option[value="${language}"]`);
+    await expect(option, language).toBeDisabled();
+    await expect(option, language).toHaveJSProperty('hidden', true);
+  }
+  await expect(page.locator('#toggle-preview-btn')).toHaveCount(0);
+  await expect(page.locator('#browser-preview')).toHaveCount(0);
+});
+
+test('新しく選べる 6 つの言語に順に切り替えてそれぞれで打鍵しても記録が続き、export が verify (fast) で pass する', async ({
   page,
 }) => {
   const app = new EditorApp(page);

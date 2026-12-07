@@ -5,19 +5,18 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
  * 試験の許可言語 (#727) の負の対照。fixture の問題パッケージは `allowed.languages = ['c']` (starter も c)
- * なので HTML は許可されない。
+ * なので、実行できる別の言語の Python は許可されない。
  *
- * - 言語セレクタの html の選択肢は無効 (選べない)
- * - select の値を直接 html に書き換えて change を投げても、タブの言語は c のまま (言語変更の境界)
- * - 保存状態 (sessionStorage のタブ状態) を html に書き換えてリロードしても、HTML プレビューは描かれず
- *   (`#browser-preview[data-preview-state="not-allowed"]`)、実行も始まらない (`data-exec-run` が付かない)。
- *   打鍵したコードは復元される
+ * - 言語セレクタの python の選択肢は無効 (選べない)
+ * - select の値を直接 python に書き換えて change を投げても、タブの言語は c のまま (言語変更の境界)
+ * - 保存状態 (sessionStorage のタブ状態) を python に書き換えてリロードしても、実行は始まらない
+ *   (`data-exec-run` が付かない)。打鍵したコードは復元される
  * - その状態で export した proof は typing-proof@1 (#937 で既定) なので、言語はチェーンに記録した `languageSet` から決まる
  *   (#731)。保存状態の書き換えは記録されないので、proof の言語と履歴は c のままで、verify-cli は許可言語の照合を含めて通す
- * - export 後に proof の `language` だけを html に書き換えると、言語がチェーンに束縛されているので verify-cli が exit 1 にする
+ * - export 後に proof の `language` だけを python に書き換えると、言語がチェーンに束縛されているので verify-cli が exit 1 にする
  *   (#731。負のオラクル)
  *
- * 許可されない言語へ切り替えて戻した (チェーンに html が載る) proof を落とすのは shared のユニット (#731) が見る。
+ * 許可されない言語へ切り替えて戻した (チェーンに python が載る) proof を落とすのは shared のユニット (#731) が見る。
  */
 
 const fixture = loadExamFixture();
@@ -36,7 +35,7 @@ async function tamperRestoredLanguageOnNextLoad(page: Page, language: string): P
   await page.evaluate(() => sessionStorage.setItem('__tc_e2e_tamper_language', '1'));
 }
 
-test('exam: 許可されない言語 (html) は選べず、直接の変更も復元もプレビュー・実行を始めず、proof の言語はチェーンの c のままで、申告だけを html に書き換えると verify-cli が exit 1 にする', async ({
+test('exam: 許可されない言語 (python) は選べず、直接の変更も復元も実行を始めず、proof の言語はチェーンの c のままで、申告だけを python に書き換えると verify-cli が exit 1 にする', async ({
   page,
 }) => {
   if (!fixture) {
@@ -56,13 +55,13 @@ test('exam: 許可されない言語 (html) は選べず、直接の変更も復
   await test.step('言語セレクタは許可言語 (c) だけを選ばせる', async () => {
     await expect(selector).toHaveValue('c');
     await expect(selector.locator('option[value="c"]')).toBeEnabled();
-    await expect(selector.locator('option[value="html"]')).toBeDisabled();
     await expect(selector.locator('option[value="python"]')).toBeDisabled();
+    await expect(selector.locator('option[value="javascript"]')).toBeDisabled();
   });
 
-  await test.step('select の値を直接 html にして change を投げても、タブの言語は変わらない', async () => {
+  await test.step('select の値を直接 python にして change を投げても、タブの言語は変わらない', async () => {
     await selector.evaluate((el: HTMLSelectElement) => {
-      el.value = 'html';
+      el.value = 'python';
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await expect(page.locator('#block-notification')).toHaveAttribute('data-notice', 'language-not-allowed');
@@ -75,20 +74,16 @@ test('exam: 許可されない言語 (html) は選べず、直接の変更も復
   await app.typeCode(answer);
   await app.waitForSynced();
 
-  await test.step('保存状態を html に書き換えてリロードしても、プレビューと実行は始まらず、コードは残る', async () => {
-    await tamperRestoredLanguageOnNextLoad(page, 'html');
+  await test.step('保存状態を python に書き換えてリロードしても、実行は始まらず、コードは残る', async () => {
+    await tamperRestoredLanguageOnNextLoad(page, 'python');
     // exam はリロードのたびに画面共有の選択を出すので、reloadAndResume ではなくここで選ぶ。
     await page.reload();
     const share = page.locator('.screen-share-choice-dialog [data-choice="share"]');
     await share.waitFor({ state: 'visible', timeout: 30_000 });
     await share.click();
     await app.waitReady();
-    await expect.poll(async () => (await app.snapshot()).tabs.map((t) => t.language)).toEqual(['html']);
+    await expect.poll(async () => (await app.snapshot()).tabs.map((t) => t.language)).toEqual(['python']);
     expect((await app.snapshot()).tabs[0]?.content).toContain(answer.trim());
-
-    await page.locator('#toggle-preview-btn').click();
-    await expect(page.locator('#browser-preview')).toHaveAttribute('data-preview-state', 'not-allowed');
-    await expect(page.locator('#preview-iframe')).not.toHaveAttribute('srcdoc', /.*/);
 
     await page.locator('#run-code-btn').click();
     await expect(page.locator('#block-notification')).toHaveAttribute('data-notice', 'language-not-allowed');
@@ -107,16 +102,20 @@ test('exam: 許可されない言語 (html) は選べず、直接の変更も復
     // stdout のまま読む理由: 束縛の内訳は人向け出力にしか無い (exam-forged-starter.spec.ts と同じ)
     expect(result.stdout).toMatch(/Binding:\s+PASS/);
 
-    await test.step('申告の language だけを html に書き換えた proof は exit 1 (言語はチェーンに束縛されている)', async () => {
-      const declaredHtml = await writeZipVariant(zipPath, {
+    await test.step('申告の language だけを python に書き換えた proof は exit 1 (言語はチェーンに束縛されている)', async () => {
+      const declaredPython = await writeZipVariant(zipPath, {
         mutateProof: (p) => {
-          p.language = 'html';
+          p.language = 'python';
         },
-        outName: 'declared-html.zip',
+        outName: 'declared-python.zip',
       });
-      const tampered = runVerifyCliWithResult(declaredHtml, ['--mode', 'fast', '--exam-package', fixture.packagePath], {
-        examAuthorityKeys: true,
-      });
+      const tampered = runVerifyCliWithResult(
+        declaredPython,
+        ['--mode', 'fast', '--exam-package', fixture.packagePath],
+        {
+          examAuthorityKeys: true,
+        }
+      );
       expect(tampered.exitCode, tampered.stdout + tampered.stderr).toBe(1);
       expect(tampered.results[0]!.valid).toBe(false);
     });

@@ -1,6 +1,7 @@
 /**
  * TabManager.setTabLanguage の言語 guard (#727)。試験の許可言語は UI の選択肢を経ない言語変更
- * (select の値の直接書き換え・別経路の呼び出し) でも止める。Monaco / Turnstile / sessionStorage は
+ * (select の値の直接書き換え・別経路の呼び出し) でも止める。新しく選べない言語 (#953) も、アプリが渡す
+ * guard (`canChangeTabLanguage`) で全モードに止める。Monaco / Turnstile / sessionStorage は
  * 境界だけスタブし、TypingProof は本物を使う (TabManager.onProofChange.test.ts と同じ流儀)。
  */
 
@@ -38,6 +39,7 @@ vi.mock('../../../i18n/index.js', () => ({
 }));
 
 const { TabManager } = await import('../TabManager.js');
+const { canChangeTabLanguage, createTabLanguagePolicy } = await import('../../../app/examLanguageGuard.js');
 type TabState = import('../TabManager.js').TabState;
 
 const components = { userAgent: 'Mozilla/5.0 (TabManager Language Test)', timezone: 'UTC' } as FingerprintComponents;
@@ -130,7 +132,17 @@ describe('TabManager.setTabLanguage language guard (#727)', () => {
     expect(seen).toEqual([tab.id]);
   });
 
-  it('changes freely without a guard (casual / class)', async () => {
+  it('refuses to change a C tab to html under the app guard outside an exam (#953)', async () => {
+    const { tabManager, tab } = await setup();
+    const policy = createTabLanguagePolicy({ examMode: false, lookup: () => null });
+    tabManager.setLanguageGuard((t, language) => canChangeTabLanguage(policy, t, language));
+
+    const changed = tabManager.setTabLanguage(tab.id, 'html');
+
+    expect([changed, tab.language, monacoCalls.setModelLanguage]).toEqual([false, 'c', []]);
+  });
+
+  it('changes freely without a guard', async () => {
     const { tabManager, tab } = await setup();
 
     expect(tabManager.setTabLanguage(tab.id, 'html')).toBe(true);

@@ -453,31 +453,6 @@ test('production build: 生成した _headers の CSP と COOP / COEP を、edit
 });
 
 /**
- * HTML プレビュー (#291) の srcdoc は親の CSP を継承する。学習者の inline の script と inline のイベントハンドラが、
- * 本番の CSP の下でも動くこと (#411。`'unsafe-inline'` を外すのは専用ページにする #897)。dev フックは dist に無いので、
- * HTML は `insertText` で 1 回に入れる (打鍵だと Monaco の HTML モードが閉じタグを補う)。
- */
-test('production build: HTML プレビューの学習者の script と inline のハンドラが本番の CSP の下で動く (#411)', async ({
-  page,
-}) => {
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
-  await app.setLanguage('html');
-  await app.focusEditor();
-  await page.keyboard.press('Control+A');
-  await page.keyboard.press('Delete');
-  await page.keyboard.insertText(
-    '<p id="r">init</p><button id="b" onclick="document.getElementById(\'r\').textContent += \'+click\'">b</button>' +
-      '<script>document.getElementById("r").textContent = "script-ran";</script>'
-  );
-  await page.locator('#toggle-preview-btn').click();
-  const preview = page.frameLocator('#preview-iframe');
-  await expect(preview.locator('#r')).toHaveText('script-ran');
-  await preview.locator('#b').click();
-  await expect(preview.locator('#r')).toHaveText('script-ran+click');
-});
-
-/**
  * @wasmer/sdk の worker と wasm-bindgen の glue は、本番ビルドでだけ壊れる (vite.config.ts の
  * `wasmerSdkBundledWorkers` が差し替えている。editor/AGENTS.md の #364 の項)。dev サーバの C の実行
  * (code-execution-c-python.spec.ts) では検出できないので、ここで本番ビルドの C の hello を実行する。
