@@ -29,7 +29,7 @@
 
 ## `proofSpec` (token と cp の仕様。#915)
 
-新仕様 `typing-proof@1` (docs/system-spec.md §4.11) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。editor はまだ legacy を求めるので、省略時の振る舞いは従来と同じ。
+新仕様 `typing-proof@1` (docs/system-spec.md §4.11) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。editor の新しいタブは #937 から `proofSpec: "typing-proof@1"` を送る。省略時の振る舞いは従来と同じ (legacy) で、#938 (#916 D6) で撤去するまで残す: 切り替えより前の editor (配信の切り替わり中・開いたままのタブ・Pages だけを戻したとき) は `proofSpec` を送らず、切り替えた editor も復元した legacy のタブの手持ちの token で sign を送る (切り替えた editor は legacy の token を新しく取らない。#916 の決定 3)。
 
 | エンドポイント | `proofSpec` | 結果 |
 |---|---|---|

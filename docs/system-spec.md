@@ -191,9 +191,16 @@ event.hash = SHA256(previousHash + eventString)
 
 ### 4.4. Proof of Sequential Work (PoSW)
 
-各イベントの記録には、追加で **10,000 回の連続 SHA-256 反復** を実行する。
+各イベントの記録には、追加で**連続 SHA-256 反復**を実行する。反復数は proof の仕様で決まり、ファイルからは読まない:
 
-**計算** (Web Worker で非同期実行):
+| 仕様 | 反復数 | 定数 | 書き手 |
+|---|---|---|---|
+| `typing-proof@1` (§4.11) | **1,000** (種の SHA-256 を 1 回目に数える) | `POSW_ITERATIONS_V1` | editor の新しいタブの既定 (#937 から) |
+| legacy 1.2.0 | **10,000** | `POSW_ITERATIONS` | #937 より前の editor のタブ (復元したタブは legacy のまま記録を続ける) と、dev で legacy に上書きした editor |
+
+下の計算と保存の形は legacy 1.2.0 のもの。typing-proof@1 は種をドメイン分離した式で作る (§4.11 の「式」)。
+
+**計算** (legacy 1.2.0。Web Worker で非同期実行):
 ```typescript
 nonce = crypto.getRandomValues(16 bytes) → 32-hex
 hash = SHA256(previousHash + eventDataString + nonce)
@@ -206,7 +213,7 @@ intermediateHash = hash
 **保存** (`event.posw`):
 ```typescript
 {
-  iterations: 10000,       // 必ず 10000 (POSW_ITERATIONS 固定)
+  iterations: 10000,       // legacy 1.2.0 は必ず 10000 (POSW_ITERATIONS 固定。typing-proof@1 は 1000)
   nonce: string,           // 32-hex
   intermediateHash: string,// 10000 回反復後のハッシュ
   computeTimeMs: number    // 参考値
@@ -215,9 +222,9 @@ intermediateHash = hash
 
 **意義**:
 - 1 本のチェーンを作り直すには、イベントの数だけ逐次のハッシュ計算が要る (一つのイベントの PoSW 内部は前ハッシュに依存して直列)
-- PoSW は「時間の下限」でも作業時間・打鍵時刻の証明でもなく、「逐次コスト」を課すだけで、高性能な CPU ほど速く回せる。偽造側の下限は 10000 反復でも 10000 events で 1 分前後 (同期の native 実装で数 ms / event) と小さい。並列化できるのは別 proof 同士 (別チェーン) のみで、1 本のチェーン内は event 間も直列 (各 event の PoSW の種は直前 event の最終 hash)。時刻の保証は署名チェックポイント (§4.6) とサーバアンカーされた root が担う
+- PoSW は「時間の下限」でも作業時間・打鍵時刻の証明でもなく、「逐次コスト」を課すだけで、高性能な CPU ほど速く回せる。偽造側の下限は legacy の 10000 反復でも 10000 events で 1 分前後 (同期の native 実装で数 ms / event) と小さく、typing-proof@1 の 1000 反復ではその 1/10 になる。並列化できるのは別 proof 同士 (別チェーン) のみで、1 本のチェーン内は event 間も直列 (各 event の PoSW の種は直前 event の最終 hash)。時刻の保証は署名チェックポイント (§4.6) とサーバアンカーされた root が担う
 
-**反復数の見直し** ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md)): CPU 4 倍相当の端末で記録側の処理が入力 (1 打鍵 = 5 イベント) に追いつかない実測から、反復数を 1000 に下げる。下げるのは新仕様 `typing-proof@1` (§4.11) で、反復数 `POSW_ITERATIONS_V1 = 1000` (種の SHA-256 を 1 回目に数える) と種の式 (ドメイン分離) を決めてある (#611 を #810 に畳んだ。ADR-0053 §5)。legacy 1.2.0 は 10,000 のままで、生成側が新仕様へ切り替わる (#916) までは上のとおり 10000 で記録・検証する。記録側の反復の実装 (await か同期か) は形式・安全性に影響しない。記録側の測り方は `npm run bench:posw -w @typedcode/e2e`
+**反復数の見直し** ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md)): CPU 4 倍相当の端末で記録側の処理が入力 (1 打鍵 = 5 イベント) に追いつかない実測から、反復数を 1000 に下げる。下げるのは新仕様 `typing-proof@1` (§4.11) で、反復数 `POSW_ITERATIONS_V1 = 1000` (種の SHA-256 を 1 回目に数える) と種の式 (ドメイン分離) を決めてある (#611 を #810 に畳んだ。ADR-0053 §5)。editor の新しいタブと作問画面の出力は #937 (#916 D5) で新仕様に切り替えた。legacy 1.2.0 は 10,000 のままで、legacy の proof は従来どおり 10000 で検証する。記録側の反復の実装 (await か同期か) は形式・安全性に影響しない。記録側の測り方は `npm run bench:posw -w @typedcode/e2e`
 
 ### 4.5. チェックポイント (Checkpoint)
 
@@ -247,7 +254,7 @@ interface CheckpointData {
 
 ### 4.6. 署名済みチェックポイント (Signed Checkpoint)
 
-各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。
+各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@1。#937) のタブは sign に `proofSpec: "typing-proof@1"` を同送し、`session-token@1` の token で `signed-checkpoint@1` (§4.11。`poswIterations: 1000`) を受ける。cp の種類は token の種類で決まる。
 
 **Editor 側ペイロード** (`SignedCheckpointInput`):
 ```typescript
@@ -275,7 +282,7 @@ interface CheckpointData {
 6. checkpointIndex 単調性チェック (best-effort)
 7. signedCount 上限チェック (50,000 / (sessionId, tabId) 単位。超過は 429 `SESSION_LIMIT_EXCEEDED`)。セッション全体の理論上限は `MAX_TABS_PER_SESSION` × `SESSION_MAX_CHECKPOINTS`
 8. **serverTimestamp の単調クランプ (#226)**: `serverTimestamp = max(now, record.lastServerTimestamp + 1ms)`。verifier は連続する署名 cp の `serverTimestamp` に厳密増加を要求する (§6.2) ため、クロックスキューで壁時計が前回署名より戻っても同一 KV record (= 同一 (sessionId, tabId)) に続けて署名する限り値は逆行しない。クランプした値で署名し、`lastServerTimestamp` にも保存する (前回値が無い初回は `now` のまま)。発動時は Workers Logs に warn (sessionId は出さない)。KV は結果整合なので、別コロで record が stale に見える窓までは塞げない (検証器側の許容は別件)。冪等再送は前回 envelope をそのまま返すのでクランプの対象外
-9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築
+9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築 (legacy の token のとき。session-token@1 なら signed-checkpoint@1 の payload。§4.11)
 10. `signature = ECDSA-P256.sign(privateKey, deterministicStringify(payload))`
 11. KV 更新 (TTL **7 日**)
 12. envelope を返却
@@ -446,7 +453,7 @@ problems:              # 採用する問題を出題順に並べる
 
 ### 4.11. 新仕様 typing-proof@1 の式 (#810 段階 A、ADR-0053)
 
-legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。**editor / author / workers はまだこの仕様を使わない** (workers の発行は #915、editor / author の切り替えは #916、公式 CLI の新仕様の proof の検証は #933 (§6.5.5)、公式 Web は #916 D2、legacy の入口の置き換えは #811)。
+legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。workers は token と署名 cp を発行し (#915)、公式 CLI (#933。§6.5.5) と公式 Web (#916 D2) は新仕様の proof を検証する。**editor の新しいタブと作問画面の出力の既定は、#937 (#916 D5) からこの仕様** (`typing-proof@1` / `exam-package@1`)。切り替えた editor は legacy で新しく書かない: legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に legacy と新仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
 
 legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式で置き換える。
 
@@ -515,7 +522,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 - 署名は ECDSA-P256 / SHA-256 over `UTF-8(C(payload))`、envelope は legacy と同じ形 (`{payload, signature, keyId, algorithm:"ECDSA-P256"}`、署名は IEEE P1363 の r‖s の hex)。kind が違うので、cp の署名を token として (と逆に) 使えず、legacy の token / cp は新仕様の検査に通らない
 - 署名 cp の連鎖: `previousSignedCheckpointHash = H("typedcode:signed-checkpoint@1:link", 前の cp の payload)` (最初の cp は null)
 
-**workers の発行経路** (#915): `/api/session/start` は body の任意項目 `proofSpec` が `typing-proof@1` のとき `session-token@1` を発行する (shared の `issueSessionTokenV1`。legacy の `createSessionStartToken` と同じ入力から payload を組み、kind・specVersion・proofSpec・poswIterations は仕様の定数)。省略・`legacy-typing-proof@1.2.0` は legacy の `version: 1`、それ以外は 400。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` → typing-proof@1、`version:1` → legacy) で検証器 (`verifySessionTokenV1WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV1`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は legacy と同じに掛ける。legacy の発行は、editor を切り替えた後に #916 で撤去するまで併存する (詳細は packages/workers/docs/api.md)。
+**workers の発行経路** (#915): `/api/session/start` は body の任意項目 `proofSpec` が `typing-proof@1` のとき `session-token@1` を発行する (shared の `issueSessionTokenV1`。legacy の `createSessionStartToken` と同じ入力から payload を組み、kind・specVersion・proofSpec・poswIterations は仕様の定数)。省略・`legacy-typing-proof@1.2.0` は legacy の `version: 1`、それ以外は 400。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` → typing-proof@1、`version:1` → legacy) で検証器 (`verifySessionTokenV1WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV1`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は legacy と同じに掛ける。legacy の発行は、editor を切り替えた (#937) 後も、それを含む正式版の後に #938 (#916 D6) で撤去するまで併存する (切り替えより前の editor・復元した legacy のタブ・Pages だけを戻した場面が legacy の token を使う。詳細は packages/workers/docs/api.md)。
 
 #### 問題パッケージ (exam-package@1)
 
@@ -617,7 +624,8 @@ proof を検証しても、同梱ソースが `proof.content` と同じである
 ```typescript
 interface ExportedProof {
   version: string;                  // 実型は string。歴代の値: 1.0.0 / 1.1.0 (exam root 式, ADR-0006) /
-                                    // 1.2.0 (session アンカー, ADR-0017)。現行ビルドは 1.2.0 を刻む
+                                    // 1.2.0 (session アンカー, ADR-0017)。legacy で記録したタブは 1.2.0 を刻む
+                                    // (editor の既定は #937 から下の typing-proof@1 の形で、`version` を持たない)
   typingProofHash: string;          // proofData 全体の SHA-256
   typingProofData: {
     finalContentHash: string;       // SHA256(最終コンテンツ)
@@ -778,11 +786,13 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 | `audit` | 部分的 PoSW 検証 (未実装、現状 full と同等) | (将来) 決定的サンプリング | 中 |
 | `full` | 完全検証 | 全 event を再計算 | verify-cli (Node): ~15〜30 秒 / verify web (Worker): ~25 秒 |
 
-`full` の時間は PoSW 反復が支配的 (1 event あたり 10000 回の SHA-256 で 15〜30 ms 程度)。検証側の反復は `@noble/hashes` の同期 SHA-256 (`iterateSha256HexSync`) で全環境共通に計算する (#267)。以前は 1 反復ごとに `await crypto.subtle.digest` を挟んでおり、Promise のオーバーヘッドで Node では 10〜20 倍遅かった (1000 events で 2 分超)。web の値は headless Chromium で純 JS SHA-256 を計測した概算 (#267 トリアージ時点) で、ブラウザでは WebCrypto の await が軽いため改善幅は約 2 倍にとどまる。どちらも絶対値はマシン負荷で大きく揺れるので目安として扱う。
+`full` の時間は PoSW 反復が支配的 (legacy 1.2.0 は 1 event あたり 10000 回の SHA-256 で 15〜30 ms 程度。typing-proof@1 は 1000 回なので約 1/10。上の表の値は legacy のもの)。検証側の反復は `@noble/hashes` の同期 SHA-256 (`iterateSha256HexSync`) で全環境共通に計算する (#267)。以前は 1 反復ごとに `await crypto.subtle.digest` を挟んでおり、Promise のオーバーヘッドで Node では 10〜20 倍遅かった (1000 events で 2 分超)。web の値は headless Chromium で純 JS SHA-256 を計測した概算 (#267 トリアージ時点) で、ブラウザでは WebCrypto の await が軽いため改善幅は約 2 倍にとどまる。どちらも絶対値はマシン負荷で大きく揺れるので目安として扱う。
 
-モード非依存で常に実行されるのは: メタデータ照合、ハッシュチェーン再計算、内容再生、署名チェックポイント検証。**`fast` で省略するのは PoSW 反復 (1 event あたり 10000 回 SHA-256) のみ**。
+モード非依存で常に実行されるのは: メタデータ照合、ハッシュチェーン再計算、内容再生、署名チェックポイント検証。**`fast` で省略するのは PoSW 反復 (1 event あたり legacy は 10000 回、typing-proof@1 は 1000 回の SHA-256) のみ**。
 
 ### 6.2. 検証 6 レイヤ
+
+この節は legacy 1.2.0 の検証器 (`verifyProofFile`) のレイヤ。typing-proof@1 の proof は仕様別の検証器 (§6.5) が同じ観点を §4.11 の式で検査し、反復数は 1000 (`POSW_ITERATIONS_V1`)、token と署名 cp は `session-token@1` / `signed-checkpoint@1` (`poswIterations: 1000`) を要求する。仕様と反復数・token / cp の種類が食い違えば、fast でも full でも拒否する。
 
 ```
 [1] verifyTypingProofHash + verifyInitialHashRoot + verifyProofMetadata
@@ -810,8 +820,8 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
   - `event.sequence === i` (連番)
   - `event.timestamp >= lastTimestamp` (単調)
   - `event.previousHash === 計算上の hash` (連鎖)
-  - `event.posw.iterations === 10000` (PoSW 反復数申告)
-  - `event.posw.intermediateHash === 10000 回反復後の hash` ← **fast モードではスキップ**
+  - `event.posw.iterations === 10000` (PoSW 反復数申告。typing-proof@1 は 1000)
+  - `event.posw.intermediateHash === 10000 回反復後の hash` (typing-proof@1 は 1000 回) ← **fast モードではスキップ**
   - `event.hash === SHA256(previousHash + deterministicStringify(eventData_with_posw))`
 
 **Layer 3: 最終ハッシュ照合**
@@ -835,7 +845,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 署名 envelope がある checkpoint のみが対象 (anchored)。一つでもあれば「temporal anchoring 利用」と判定。
 - 各 envelope について:
   - payload version === 1
-  - payload.poswIterations === 10000
+  - payload.poswIterations === 10000 (signed-checkpoint@1 は 1000)
   - payload.initialEventChainHash === proof root
   - payload.chainHash === events[eventIndex].hash
   - payload.contentHash === enclosing checkpoint の contentHash
@@ -973,7 +983,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
    | 入らない / 文字列でない・欠落 (fail-closed) | `not-allowed` (束縛失敗。`valid=false`) |
    | `allowed.languages` が空 (制限なし。editor も制限しない) | `not-evaluated` (`valid` に影響させない) |
 
-   手順 1〜5 のどれかで失敗したときは `language` を載せない。starter と言語の両方が落ちたときの `reason` は starter のもの。`proof.language` は提出時の言語の申告で、試験中に実行した言語の全履歴を保証しない (チェーンの整合性とは別の「試験条件の違反」として束縛結果にだけ出す)。いまの proof (1.2.0) の `language` はハッシュにも署名にも入らない申告値なので、verify-cli (`Languages:` 行の注記) と verify Web (行のラベル) は、この照合が申告値に対するものだと PASS / FAIL とも表示する (#911)。言語の決定・変更の履歴を束縛して照合するのは新仕様で行う (#731・#810)。**typing-proof@1 の proof** (#914) は、チェーンの `languageSet` から導いた言語の履歴の**全体** (と申告の `language`) を許可集合と照合し、1 件でも外れたら `problemBinding` が `exam-language-not-allowed` で落ちる (途中で許可外の言語に切り替えて戻した proof も落ちる)。履歴を導けない proof は、許可言語の制限があれば入らない側に倒す。許可集合 (starter の言語を含む) と完全一致の比較は legacy と同じ
+   手順 1〜5 のどれかで失敗したときは `language` を載せない。starter と言語の両方が落ちたときの `reason` は starter のもの。`proof.language` は提出時の言語の申告で、試験中に実行した言語の全履歴を保証しない (チェーンの整合性とは別の「試験条件の違反」として束縛結果にだけ出す)。legacy 1.2.0 の proof の `language` はハッシュにも署名にも入らない申告値なので、verify-cli (`Languages:` 行の注記) と verify Web (行のラベル) は、この照合が申告値に対するものだと PASS / FAIL とも表示する (#911)。言語の決定・変更の履歴を束縛して照合するのは新仕様で、editor の既定は #937 からこちら (#731・#810)。**typing-proof@1 の proof** (#914) は、チェーンの `languageSet` から導いた言語の履歴の**全体** (と申告の `language`) を許可集合と照合し、1 件でも外れたら `problemBinding` が `exam-language-not-allowed` で落ちる (途中で許可外の言語に切り替えて戻した proof も落ちる)。履歴を導けない proof は、許可言語の制限があれば入らない側に倒す。許可集合 (starter の言語を含む) と完全一致の比較は legacy と同じ
 6. **time-box** (advisory): `releaseTime ≤ 提出時刻 ≤ deadline`。実際の提出時刻は外部 (Moodle)。verify-cli は `--submitted-at` で渡せ、未指定なら window 表示のみ (`withinWindow=null`)。**`withinWindow=false` は `verifyExamBinding` の `valid` には合流しない** — 提出窓の管理は Moodle が唯一の正で、遅延提出は失格条件ではない ([ADR-0013](adr/0013-exam-schedule-advisory-keep-manifest-format.md) / §4.7)
 
 配線: **verify-cli** は `--exam-package <file.tcexam>` で渡す (任意、未指定なら root 束縛のみ表示し「package 未提供」を明示)。**verify(web)** は試験束縛カードで root 束縛を常時表示し、「問題パッケージを読み込む」で `.tcexam` を取り込み当該タブを再検証して完全束縛を表示する。package 指定で束縛が失敗すれば全体を invalid とする。**package を渡したのに `exam` ブロックが無い proof も invalid** (#218) — 一斉採点で casual proof が混ざると束縛が一切検証されないまま通過するため、ゲートのサイレント無効化を許さない (ZIP では per-proof に失敗させる)。
@@ -1083,7 +1093,7 @@ verify-cli は proof ごとに `identifyProofSpec` で仕様を見分ける。`t
 | 最終 content だけを書き換え | Layer 4 (replay 結果と一致しない) |
 | metadata の pasteEvents を 0 に偽装 | Layer 1 (再カウントで矛盾) |
 | 偽の posw.intermediateHash を入れる | Layer 2 full mode (PoSW 再計算で不一致) |
-| 偽の posw.iterations 数を申告 | Layer 2 fast/full 共通 (iterations === 10000 必須) |
+| 偽の posw.iterations 数を申告 | Layer 2 fast/full 共通 (仕様の値が必須: legacy 1.2.0 は 10000、typing-proof@1 は 1000。食い違いは拒否) |
 | signature を別 proof から流用 | Layer 6 (initialEventChainHash 不一致, chainHash 不一致) |
 | envelope を並び替え/削除 | Layer 6 (`previousSignedCheckpointHash` 連鎖違反) |
 | **sessionId 流用** で別人の checkpoint chain 末尾に自分の envelope を append | Layer 6 (`firstSeenAt` 不一致 → KV 由来の (sessionId, tabId) 単位の不変値で防御) |
@@ -1092,7 +1102,7 @@ verify-cli は proof ごとに `identifyProofSpec` で仕様を見分ける。`t
 | **(試験)** T0 前に問題を読んで事前 solve | 封印 (Argon2id + 監督コード)。T0 まで復号不可 (消費期限つき; 配布窓は数分) |
 | **(試験)** 配布と異なる別問題の解答にすり替え | §6.4 (packageHash 不一致 / 復号後 problemContentHash 不一致) |
 | **(試験)** 改造クライアントで封印 starter と別の完成コードを `templateInjection` に入れる | §6.4 手順 5b (注入内容 ≠ 封印 starter → `starter.status='mismatch'`。#718) |
-| **(試験)** 許可されない言語 (例: HTML) に切り替えて解答・提出する | editor は言語の選択・変更・復元後の実行/プレビュー開始で止める。提出物は §6.4 手順 5c (`proof.language` ∉ 許可集合 → `language.status='not-allowed'`。#727)。`proof.language` は提出時の申告なので、途中で別言語を実行した履歴までは言えない。`language` はハッシュにも署名にも入らないので、export 後に許可された値へ書き換えた proof もこの照合は通す (#731) |
+| **(試験)** 許可されない言語 (例: HTML) に切り替えて解答・提出する | editor は言語の選択・変更・復元後の実行/プレビュー開始で止める。提出物は §6.4 手順 5c (`proof.language` ∉ 許可集合 → `language.status='not-allowed'`。#727)。`proof.language` は提出時の申告なので、途中で別言語を実行した履歴までは言えない。legacy 1.2.0 では `language` はハッシュにも署名にも入らないので、export 後に許可された値へ書き換えた proof もこの照合は通す。**typing-proof@1** (editor の既定。#937) では言語の決定と変更が `languageSet` でチェーンに入り、言語の履歴の全体を許可集合と照合する。申告の `language` の書き換えは `language-mismatch` で、途中で許可外の言語に切り替えて戻した履歴は `exam-language-not-allowed` で落ちる (#731) |
 | **(試験)** T0 より前に開始したのに後に見せかける | §6.4 (root に `startToken` が焼かれる。T0 前は監督コードを知り得ないため root を作れない) |
 | **(試験)** 過去回 / 他人の試験 proof を流用 | Layer 1 (fingerprint/nonce 不一致) + §6.4 (packageHash 不一致) |
 | **(試験)** 出題者を詐称した偽問題パッケージ | §6.4 (`examAuthorityKeys` での署名検証に失敗) |
@@ -1136,7 +1146,7 @@ verify-cli は proof ごとに `identifyProofSpec` で仕様を見分ける。`t
 
 ### 8.2. 弱い保証 (Probabilistic / Heuristic)
 
-- **`fast` モード**: PoSW の正しさは検証されない。fast が省くのは各イベントの `posw.intermediateHash` の再計算 (`verifyPoSW`) だけで、`posw.iterations === POSW_ITERATIONS` の照合とチェーン・最終ハッシュ・`typingProofHash`・内容再生・メタデータ・cp・署名 cp の検査は full と同じく行う (§6.1)。サンプリングや一部の区間だけを再計算する仕組みは無い (`audit` は未実装で full と同じ)。次の 2 つを区別する:
+- **`fast` モード**: PoSW の正しさは検証されない。fast が省くのは各イベントの `posw.intermediateHash` の再計算 (`verifyPoSW`) だけで、`posw.iterations` と仕様の反復数 (legacy は `POSW_ITERATIONS` = 10000、typing-proof@1 は `POSW_ITERATIONS_V1` = 1000) の照合とチェーン・最終ハッシュ・`typingProofHash`・内容再生・メタデータ・cp・署名 cp の検査は full と同じく行う (§6.1)。サンプリングや一部の区間だけを再計算する仕組みは無い (`audit` は未実装で full と同じ)。次の 2 つを区別する:
   - **既存の proof の PoSW の値だけを書き換える** (偽の `intermediateHash` に差し替える等): `posw` はイベントのハッシュ入力に入る (§4.3) ので、そのイベントの `event.hash` が合わなくなり、fast でも full でも拒否される (fast は `Hash mismatch`、full は先に PoSW の不一致で落ちる)。これは §8.1 の改ざん検出の一部
   - **PoSW を計算せずに、偽の値を含めて `event.hash` 以降・最終ハッシュ・`typingProofHash` を一貫させて作り直す**: fast は通す。fast が保証するのは「申告された PoSW の値が proof 全体と一貫している」ことまでで、**反復を実際に計算したかは確かめない**。full は PoSW を再計算するのでこの proof を拒否する (負の対照: `verificationRootAnchorAndPosw.test.ts` の `makes verifyProofFile fail in full mode on the same tampered chain, reporting the PoSW error and the event index`。同じ proof を fast が通すことも同じテストが確かめる)
   - この差は**表示にも現れなければならない** (#214)。fast で検証したとき、三層保証の整合性は `proven` ではなく `partial` (一部未検証) になり、verify は信頼バッジに warning issue (`posw`) を積んでタブも警告扱い、verify-cli は合否ヘッダ直下と `--- Assurance ---` に「PoSW を再計算していない」と明記する。**判定 (`verifyProofFile` の valid / exit code) は fast でも変えない** — fast は「速い改ざん検出」という正当な用途を持つ
@@ -1245,7 +1255,10 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **proof** | ExportedProof。エクスポートされた検証可能な記録 (複数タブは `<name>_proof.json` を N 個 ZIP に同梱する。§5.2) |
 | **event** | エディタ操作 1 つを表す最小単位。29 種類 |
 | **chain hash** | event.hash。previousHash + eventData の SHA-256 |
-| **PoSW** | Proof of Sequential Work。10000 回 SHA-256 反復 |
+| **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、反復数は仕様で決まる (typing-proof@1 = 1000、legacy 1.2.0 = 10000。§4.4) |
+| **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる新仕様で、editor の新しいタブの既定 (#937 から)。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
+| **exam-package@1 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@1 (§4.11) は作問画面の既定の出力 (#937 から) で、typing-proof@1 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3) |
+| **languageSet** | typing-proof@1 のイベント。言語の決定と変更を記録し、検証器が言語の履歴を導く (§4.11 の「言語の記録」。#731) |
 | **checkpoint** | 直前 cp から 100 event か 10 秒のいずれかが先に到達した時点で作られる「中間スナップショット」 |
 | **signed checkpoint** | サーバが ECDSA-P256 で署名した checkpoint。temporal anchoring の本体 |
 | **envelope** | SignedCheckpointEnvelope。署名済み payload + 署名 + keyId |
@@ -1393,3 +1406,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-01 | 許可言語の照合を申告値への照合と表示する (#911) | 1.2.0 の proof の `language` は申告値で、許可された値への書き換えを照合で検出できない (#731)。verify-cli の `Languages:` 行は FAIL にも `self-reported` の注記を付け、verify Web は行のラベルを「許可言語 (提出時の申告値)」/「Allowed language (self-reported)」にした。§6.4 手順 5c を反映。**判定 (`language.status`・束縛の `valid`)・proof フォーマットは不変** |
 | 2026-12-07 | workers が新仕様の token と署名 cp を発行する (#915、#810 段階 C) | §4.11 に workers の発行経路を追記: `/api/session/start` の任意項目 `proofSpec` で `session-token@1` を選べ (省略は legacy)、`/api/checkpoint/sign` は token の種類と同じ仕様で署名する (食い違いは `SPEC_MISMATCH`)。legacy の発行は #916 まで併存し、省略時の応答と legacy 1.2.0 の形式は変えていない |
 | 2026-12-07 | verify-cli が typing-proof@1 の proof と exam-package@1 を検証する (#933、#916 D1) | §6.5.5 を追加、§9.3 を更新: verify-cli は proof ごとに仕様を見分け、新仕様だけを `verifyProofBySpec` (registry の鍵を `trustedCheckpointKeyEnvironments` で絞って渡す) で検証して既存の出力へ写す。`--result-json` に `spec` と `languageHistory` を足し (既存の項目は変えない)、`--exam-package` は `exam-package@1` も読む。legacy の proof の検証と出力は変えない。新仕様の署名 cp には post-hoc の照合が無いので Timeline は `partial` で止める |
+| 2026-12-07 | editor と作問画面の既定を typing-proof@1 / exam-package@1 に切り替える (#937、#916 D5) | editor の新しいタブと作問画面の出力の既定を新仕様にした (§4.4・§4.6・§4.11・§5.3)。切り替えた editor は legacy の token を新しく取らず、legacy の `.tcexam` を「作問画面で書き出し直す」と表示して開かない。復元した legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。§4.4・§6.1・§6.2・§7・§8.2・用語集の反復数を仕様で分けて書いた (typing-proof@1 = 1000、legacy 1.2.0 = 10000)。legacy 1.2.0 の形式と検証、workers の legacy の発行 (撤去は #938) は変えていない |
