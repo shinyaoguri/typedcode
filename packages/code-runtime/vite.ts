@@ -61,7 +61,7 @@ export interface CodeSplittingGroup {
  * const runtime = codeRuntimeViteConfig();
  * defineConfig({
  *   plugins: [...runtime.plugins, ...],
- *   resolve: { alias: { ...runtime.alias } },
+ *   resolve: runtime.resolve,
  *   worker: runtime.worker,
  *   optimizeDeps: runtime.optimizeDeps,
  *   build: { rollupOptions: { output: { codeSplitting: { groups: [...runtime.codeSplittingGroups] } } } },
