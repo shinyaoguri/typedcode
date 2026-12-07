@@ -1,0 +1,318 @@
+/**
+ * 仕様別の入口 (`verifyProofBySpec`) の共通の結果を、legacy の `FullVerificationResult` と同じ形の「射影」に写す (#942)。
+ *
+ * verify-cli (`src/specResult.ts`。#933) と verify (web) (`src/services/specResult.ts`。#934) が同じ規則を 2 か所に
+ * 持っていたのを、ここ 1 か所に寄せた。アプリは射影を受け取り、後半 (分析・三層保証・出力 / 表示) を legacy と同じコードで通す。
+ * 試験束縛の写し (`exam`) は出力の形がアプリごとに違う (CLI の `CLIExamResult` と Web の `VerificationResultData['exam']`)
+ * ので、各アプリに残す。
+ *
+ * 純関数だけを置く。写し方の規則 (不変条件 15「legacy より甘くしない」と同じ考え方):
+ * - **自由文を読まない**。写す元は `checks` の `status` / `code`・`limitations`・`acceptance`・`detail` だけ
+ * - **`pass` にできるのは `pass` だけ**。`not-checked` / `not-applicable` を成功に数えるのは、legacy も数える所
+ *   (fast の PoSW・cp が無い・token が無い) だけ。`chainValid` / `metadataValid` は対応する検査がすべて `pass` のときだけ true
+ * - **`fail` は 1 つでも落とす**。`integrityValid` は問題束縛を除く検査に `fail` が無く、構造・メタデータ・root・チェーンが
+ *   `pass` のときだけ true (legacy の `FullVerificationResult.integrityValid` が問題束縛を含まないのと同じ)。`valid` はそれに
+ *   問題束縛と受理ポリシーを足す
+ * - 理由の文は固定の英文。proof 由来の値 (keyId・言語・識別子) を差し込まない
+ * - shared が返さない情報は作らない (`errorAt`・署名 cp の個別の `details` は無い)。post-hoc (#320) の照合 `temporal` は
+ *   `detail.signedCheckpoints.temporal` (#939) をそのまま写し、時刻アンカー層は legacy と同じく `postHocSuspected` で決まる。
+ *   署名 cp が検査を通ったのに `temporal` が無い結果だけは `postHocUnchecked` を立て、アプリが時刻アンカー層を `anchored` に
+ *   上げない (照合していないものを「事後の一括署名ではない」と読ませない安全網)
+ */
+
+import type { AcceptancePolicyResult } from '../acceptancePolicy.js';
+import type { ProofData, SignedCheckpointsVerificationResult, StoredEvent } from '../types.js';
+import {
+  verifyProofMetadata,
+  type FullVerificationResult,
+  type RootAnchorFailure,
+  type RootAnchorFailureCode,
+} from '../verification.js';
+import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
+import type { SpecCheck, SpecCheckCode, SpecId, SpecSupport, SpecVerificationResult } from './types.js';
+
+type Events = ReadonlyArray<{ inputType?: string | null }>;
+
+export interface SpecResultProjectionInput {
+  /** `verifyProofBySpec` に渡した入力そのもの (新形式の識別子を持つ入力) */
+  proof: unknown;
+  events: Events;
+  spec: SpecVerificationResult;
+}
+
+export interface SpecResultProjectionOptions {
+  /**
+   * 仕様が登録されていない入力 (`kind-not-registered`) の理由に出す、更新を勧める検証器の名前
+   * (`use an up-to-date <verifierName>`)。アプリが決める固定の語で、proof 由来の値を入れない。既定は `verifier`
+   */
+  verifierName?: string;
+}
+
+/** 写像の結果 (試験束縛の写しを除く)。アプリが後半の処理に渡す */
+export interface SpecResultProjection {
+  /** legacy の `FullVerificationResult` と同じ形の射影 (分析器にもこれを渡す) */
+  result: FullVerificationResult;
+  spec: SpecId | null;
+  /** 仕様の検証器に渡せた入力か (`support` が `supported`)。false なら試験束縛を写さない */
+  supported: boolean;
+  /** チェーンから導いた言語の履歴。導けなければ (規則違反・仕様の検証器に渡せなかった) null */
+  languageHistory: LanguageHistoryEntryV1[] | null;
+  /**
+   * 署名 cp が検査を通り時刻アンカー層が `anchored` になりうるのに、結果に post-hoc (#320) の照合 (`temporal`) が無い。
+   * アプリが三層保証の temporal を `partial` に抑える (安全網。検証器は #939 から照合を返すので、通常は false)。
+   */
+  postHocUnchecked: boolean;
+}
+
+/** `describeCheckCode` の文。proof 由来の値を含めない (CLI の stdout と Web の表示に出るので) */
+const CODE_TEXT: Readonly<Record<string, string>> = {
+  'typing-proof-hash-mismatch': 'typingProofHash or the content hash does not match the proof data',
+  'fingerprint-mismatch': 'the device fingerprint does not match the hash bound into the chain root',
+  'event-metadata-mismatch': 'event metadata does not match the recorded events',
+  'root-mismatch': 'the chain root does not match (mode, anchor or initial hash was altered)',
+  'final-hash-mismatch': 'the final hash does not match the verified chain',
+  'content-mismatch': 'the replayed content does not match the proof content',
+  'checkpoint-mismatch': 'a checkpoint does not match the event it points to',
+  'signed-checkpoint-invalid': 'a signed checkpoint failed verification (signature, chain or consistency)',
+  'signed-checkpoint-key-untrusted': 'a signed checkpoint is signed by a key this verifier does not trust',
+  'token-unknown-key': 'the session start token key is not trusted by this verifier',
+  'token-invalid': 'the session start token could not be verified',
+  'token-fingerprint-mismatch': 'the session start token was issued for another device fingerprint',
+  'token-session-mismatch': 'the session start token belongs to another session than the signed checkpoints',
+  'exam-package-malformed': 'the exam package is not a valid exam-package@1 file',
+  'exam-authority-key-untrusted': 'the exam package is signed by a key this verifier does not trust',
+  'exam-binding-invalid': 'the proof is not bound to the exam package',
+  'exam-language-not-allowed': 'a language used in the proof is not allowed by the exam package',
+  'mode-mismatch': 'the declared mode does not match the chain anchor',
+  'language-mismatch': 'the declared language does not match the language history recorded in the chain',
+  'language-history-invalid': 'the language history recorded in the chain breaks the rules',
+  'sequence-mismatch': 'event sequence numbers are not consecutive',
+  'timestamp-regression': 'event timestamps go backwards',
+  'previous-hash-mismatch': 'an event does not chain to the previous hash',
+  'posw-iterations-mismatch': 'an event declares a PoSW iteration count other than the spec value',
+  'posw-mismatch': 'a PoSW intermediate hash does not match',
+  'hash-mismatch': 'an event hash does not match',
+};
+
+/** 検査の `code` を 1 文にする。知らない code は code をそのまま出す (固定の語彙なので無害) */
+export function describeCheckCode(code: SpecCheckCode | undefined): string {
+  if (code === undefined) return 'verification failed';
+  return CODE_TEXT[code] ?? code;
+}
+
+/** 新形式の識別子を持つが対応していない・構造が不正な入力の理由 (`support.code`) */
+function describeSupport(support: SpecSupport, verifierName: string): string {
+  switch (support.code) {
+    case 'kind-not-registered':
+      return `Unsupported proof spec (kind / specVersion is not registered in this verifier; use an up-to-date ${verifierName})`;
+    case 'kind-malformed':
+      return 'Malformed proof spec identifier (kind / specVersion)';
+    case 'structure-invalid':
+      return 'The proof does not have the structure its spec requires';
+    default:
+      return `Unsupported proof format (${support.code ?? support.status})`;
+  }
+}
+
+/** 失敗の代表 1 つを選ぶ順 (`verifyProofFile` が `errorMessage` に採る順に沿わせた診断の順) */
+const FAILURE_ORDER = [
+  'structure',
+  'root',
+  'metadata',
+  'chain',
+  'posw',
+  'finalHash',
+  'content',
+  'checkpoints',
+  'declarations',
+  'signedCheckpoints',
+  'sessionAnchor',
+  'problemBinding',
+] as const satisfies ReadonlyArray<keyof SpecVerificationResult['checks']>;
+
+function firstFailure(spec: SpecVerificationResult): SpecCheck | undefined {
+  for (const name of FAILURE_ORDER) {
+    const check = spec.checks[name];
+    if (check.status === 'fail') return check;
+  }
+  return undefined;
+}
+
+const passed = (check: SpecCheck): boolean => check.status === 'pass';
+/** legacy も成功に数える状態 (`pass` と、対象が無い `not-applicable`) */
+const passedOrNotApplicable = (check: SpecCheck): boolean =>
+  check.status === 'pass' || check.status === 'not-applicable';
+
+const ROOT_ANCHOR_CODES: ReadonlySet<string> = new Set<RootAnchorFailureCode>([
+  'token-unknown-key',
+  'token-invalid',
+  'token-fingerprint-mismatch',
+]);
+
+/** 署名 cp の被覆が無いとき (署名 cp が無い・検査を通らなかった) の値。legacy の `computeCoverage(events, [])` と同じ */
+function emptyCoverage(eventCount: number): SignedCheckpointsVerificationResult['coverage'] {
+  return {
+    signedCount: 0,
+    lastSignedEventIndex: null,
+    coverageRatio: 0,
+    unsignedTailEvents: eventCount,
+    terminalAnchored: false,
+  };
+}
+
+function projectSignedCheckpoints(
+  spec: SpecVerificationResult,
+  eventCount: number
+): SignedCheckpointsVerificationResult {
+  const check = spec.checks.signedCheckpoints;
+  const evidence = spec.detail && 'languageHistory' in spec.detail ? spec.detail.signedCheckpoints : null;
+  // 個別の cp の結果 (`details`) は検証器が返さない。作らない
+  const base = { details: [], temporal: null };
+  if (check.status === 'pass') {
+    return {
+      ...base,
+      // post-hoc の照合 (#939)。無ければ null のままにし、`postHocUnchecked` が時刻アンカー層を抑える
+      temporal: evidence?.temporal ?? null,
+      valid: true,
+      anchored: true,
+      coverage: evidence?.coverage ?? emptyCoverage(eventCount),
+      density: evidence?.density ?? null,
+    };
+  }
+  if (check.status === 'not-applicable') {
+    return {
+      ...base,
+      valid: true,
+      anchored: false,
+      coverage: evidence?.coverage ?? emptyCoverage(eventCount),
+      density: null,
+    };
+  }
+  // fail (と、あってはならない not-checked): 署名 cp はあるが信頼できない。fail-closed
+  return {
+    ...base,
+    valid: false,
+    anchored: true,
+    coverage: emptyCoverage(eventCount),
+    density: null,
+    reason: describeCheckCode(check.code),
+  };
+}
+
+function projectPolicy(spec: SpecVerificationResult): AcceptancePolicyResult {
+  const { acceptedSpecs: _accepted, ...applied } = spec.acceptance.applied;
+  return {
+    applied,
+    evaluated: spec.acceptance.evaluated,
+    // `spec-not-accepted` は `acceptedSpecs` を渡さないアプリ (verify-cli・verify) では起きない。起きたら `valid` が落ちる (下)
+    // ので落とさず型だけ合わせる
+    violations: spec.acceptance.violations.filter(
+      (v) => v.code !== 'spec-not-accepted'
+    ) as AcceptancePolicyResult['violations'],
+  };
+}
+
+/** `verifyProofBySpec` の結果を、`FullVerificationResult` の形の射影と表示用の値に写す (試験束縛の写しはアプリ側) */
+export function projectSpecResult(
+  input: SpecResultProjectionInput,
+  options: SpecResultProjectionOptions = {}
+): SpecResultProjection {
+  const { spec, events } = input;
+  const supported = spec.support.status === 'supported' && spec.support.spec !== undefined;
+  const checks = spec.checks;
+  const eventCount = events.length;
+
+  const metadataValid =
+    supported &&
+    passed(checks.structure) &&
+    passed(checks.metadata) &&
+    passed(checks.root) &&
+    passedOrNotApplicable(checks.declarations);
+  const chainValid =
+    supported &&
+    passed(checks.chain) &&
+    checks.posw.status !== 'fail' &&
+    passed(checks.finalHash) &&
+    passed(checks.content) &&
+    passedOrNotApplicable(checks.checkpoints);
+
+  // 問題束縛を除く検査に `fail` が無く、かつ構造・メタデータ・root・チェーンが `pass` であること
+  // (legacy の `integrityValid` は問題束縛を含まない)。`not-checked` のまま返った検査を成功に数えない
+  const integrityValid =
+    metadataValid &&
+    chainValid &&
+    (Object.keys(checks) as Array<keyof typeof checks>).every(
+      (name) => name === 'problemBinding' || checks[name].status !== 'fail'
+    );
+  const bindingFailed = checks.problemBinding.status === 'fail';
+  const policy = projectPolicy(spec);
+  const policyClean = spec.acceptance.violations.length === 0;
+  const valid = integrityValid && !bindingFailed && policyClean;
+
+  const sessionFailure = checks.sessionAnchor.status === 'fail' ? checks.sessionAnchor.code : undefined;
+  const rootAnchorFailure: RootAnchorFailure | undefined =
+    sessionFailure !== undefined && ROOT_ANCHOR_CODES.has(sessionFailure)
+      ? { code: sessionFailure as RootAnchorFailureCode, reason: describeCheckCode(sessionFailure) }
+      : undefined;
+
+  const failure = firstFailure(spec);
+  let errorMessage: string | undefined;
+  if (!supported) errorMessage = describeSupport(spec.support, options.verifierName ?? 'verifier');
+  else if (failure) errorMessage = describeCheckCode(failure.code);
+  else if (!policyClean) errorMessage = spec.acceptance.violations[0]?.message;
+
+  const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail : undefined;
+
+  const sessionAnchored = passed(checks.sessionAnchor);
+  const signedCheckpoints = projectSignedCheckpoints(spec, eventCount);
+
+  const result: FullVerificationResult = {
+    valid,
+    integrityValid,
+    policy,
+    metadataValid,
+    rootValid: passed(checks.root),
+    chainValid,
+    finalHashValid: checks.finalHash.status !== 'fail',
+    contentValid: checks.content.status !== 'fail',
+    checkpointValid: checks.checkpoints.status !== 'fail',
+    isPureTyping: supported ? isPureTyping(input.proof, events) : false,
+    poswSkipped: spec.limitations.includes('posw-not-recomputed'),
+    signedCheckpoints,
+    rootAnchored: sessionAnchored,
+    sessionTokenMismatch: sessionFailure === 'token-session-mismatch',
+  };
+  if (errorMessage !== undefined) result.errorMessage = errorMessage;
+  if (checks.chain.status === 'fail' && checks.chain.code !== undefined && isChainFailureCode(checks.chain.code)) {
+    result.chainFailure = checks.chain.code;
+  }
+  if (rootAnchorFailure) result.rootAnchorFailure = rootAnchorFailure;
+  // 新形式の識別子を持つのに仕様の検証器に渡せない入力は、legacy の版のゲートと同じ「版の不合格」に写す (`failedCheck: 'version'`)
+  if (!supported) result.versionStatus = 'malformed';
+
+  return {
+    result,
+    spec: spec.support.spec ?? null,
+    supported,
+    languageHistory: detail?.languageHistory ?? null,
+    postHocUnchecked:
+      supported && signedCheckpoints.anchored && signedCheckpoints.valid && signedCheckpoints.temporal === null,
+  };
+}
+
+function isChainFailureCode(code: string): code is NonNullable<FullVerificationResult['chainFailure']> {
+  return (
+    code === 'sequence-mismatch' ||
+    code === 'timestamp-regression' ||
+    code === 'previous-hash-mismatch' ||
+    code === 'posw-iterations-mismatch' ||
+    code === 'posw-mismatch' ||
+    code === 'hash-mismatch'
+  );
+}
+
+/** legacy と同じ再カウント (`verifyProofMetadata`) の `isPureTyping`。構造は仕様の検証器が確かめ済み */
+function isPureTyping(proof: unknown, events: Events): boolean {
+  const data = (proof as { typingProofData?: unknown }).typingProofData;
+  return verifyProofMetadata(data as ProofData, events as unknown as StoredEvent[]).isPureTyping;
+}
