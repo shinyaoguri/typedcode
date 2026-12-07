@@ -14,7 +14,8 @@ TypedCode はブラウザベースのコードエディタで、すべてのキ�
 ```
 packages/
 ├── shared/     # コアライブラリ: TypingProof, Fingerprint, 検証, 型定義
-├── editor/     # Monaco ベースのエディタ (+ /author 作問画面)
+├── editor/     # Monaco ベースのエディタ
+├── author/     # /author 作問画面 (教材フォルダの編集・検証・配布物の書き出し)
 ├── code-runtime/ # 内部ライブラリ: コード実行 (実行器・ターミナル・実行コントローラ)
 ├── app-ui/     # 内部ライブラリ: 共有 UI (showModal・dialogA11y・markdown・MonacoConfig・共通 CSS)
 ├── verify/     # 証明検証用 Web アプリ
@@ -29,6 +30,7 @@ packages/
 |---|---|---|
 | shared | [packages/shared/AGENTS.md](packages/shared/AGENTS.md) | 暗号証明エンジン、型定義の単一ソース |
 | editor | [packages/editor/AGENTS.md](packages/editor/AGENTS.md) | キーストローク記録、エクスポート |
+| author | [packages/author/AGENTS.md](packages/author/AGENTS.md) | 作問画面 (`/author`)。教材フォルダの編集・一括検証・`.tcexam` / `.tcclass` の書き出し |
 | code-runtime | [packages/code-runtime/AGENTS.md](packages/code-runtime/AGENTS.md) | ブラウザ内のコード実行 (editor と /author が共有する内部ライブラリ) |
 | app-ui | [packages/app-ui/AGENTS.md](packages/app-ui/AGENTS.md) | 共有 UI と共通 CSS (editor と /author が共有する内部ライブラリ) |
 | verify | [packages/verify/AGENTS.md](packages/verify/AGENTS.md) | 証明検証 UI、Worker ベースの検証 |
@@ -43,14 +45,14 @@ packages/
 npm install
 
 # 開発 (全パッケージ同時。ポートは自動割当 = ADR-0030:
-# 既定 editor 5173 / verify 5174 / workers 8787、使用中ならセットごと +10 へ。
-# 実際の URL は起動バナーに表示され、/verify のリダイレクト先 / VITE_API_URL も自動追従)
+# 既定 editor 5173 / verify 5174 / author 5175 / workers 8787、使用中ならセットごと +10 へ。
+# 実際の URL は起動バナーに表示され、/verify と /author のリダイレクト先 / VITE_API_URL も自動追従)
 npm run dev
 
-# 開発 (個別。こちらは従来どおりの固定ポート 5173 / 5174 / 8787)
-npm run dev:editor / dev:verify / dev:workers
+# 開発 (個別。こちらは従来どおりの固定ポート 5173 / 5174 / 5175 / 8787)
+npm run dev:editor / dev:verify / dev:author / dev:workers
 
-# ビルド (全パッケージ。個別は build:editor / build:verify / build:verify-cli)
+# ビルド (全パッケージ。個別は build:editor / build:verify / build:author / build:verify-cli)
 npm run build
 
 # Lint / Format (Biome, #157。CI の check job も同じコマンド)
@@ -81,7 +83,7 @@ npm run check:fast  # 上から e2e と test:build を除いたもの (build・t
 - **作業は git worktree で行う** (メインのチェックアウトのブランチを切り替えない)
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して** worktree とローカルブランチを掃除する (使用中・dirty な worktree は自動スキップ。[ADR-0029](docs/adr/0029-merge-cleanup-script.md))
 - PR タイトルは CI (`pr-title` job) が Conventional Commits を検査する。落ちたら型を `feat|fix|docs|refactor|test|chore|ci` から選び直す
-- **editor / verify の見た目・動きを変える PR は、本文に before/after の画像を載せる**。動きはアニメーション WebP (GIF にしない)。画像はリポジトリにコミットせず Gyazo へ上げて URL を貼る (手順は [docs/agent-environment.md](docs/agent-environment.md)、手元で撮るのは `npm run shots -w @typedcode/e2e`。根拠は [ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
+- **editor / author / verify の見た目・動きを変える PR は、本文に before/after の画像を載せる**。動きはアニメーション WebP (GIF にしない)。画像はリポジトリにコミットせず Gyazo へ上げて URL を貼る (手順は [docs/agent-environment.md](docs/agent-environment.md)、手元で撮るのは `npm run shots -w @typedcode/e2e`。根拠は [ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
 - **新しい仕組みは実害を示せるときだけ足す**: 新しいゲート・検査・フック・ラベル・ワークフローは、塞ぐ実害を Issue 番号で示せるときだけ足す (消すときは要らない)。「あると良さそう」なら起票して待たせる
 
 ## Issue と着手
@@ -141,7 +143,7 @@ Issue の起票から PR の close までの規律はこの節で完結する。
 
 - **状態ラベル**: `status: in progress` (着手中。並行セッションの重複を避ける) / `verify: triaged` (受け入れ条件が固まり、着手してよい) / `status: needs decision` (調べたが人の選択が要る。付ける場面は「トリアージ判定」)。`status: in progress` が付いたまま、参照する open PR も人の手も 3 日を超えて無い open Issue は、毎日の [claim-stall.yml](.github/workflows/claim-stall.yml) が赤くして名乗る (印は外さない。#469)。名乗られたら、閉じる / 印を外して残作業をコメントする / プランを更新して人の手を残す、のどれかをする
 - **種類ラベル** (Issue / PR に一つ): `bug` / `enhancement` / `documentation` など。Issue テンプレートが自動で付けるものはそのまま使う。`security` は種類ラベルと併用する (例: `bug` + `security`)
-- **パッケージラベル** (`pkg:shared` / `pkg:editor` / `pkg:verify` / `pkg:workers` / `pkg:e2e` / `pkg:repo`): PR には変更ファイルから labeler が自動で付ける ([.github/labeler.yml](.github/labeler.yml))。Issue には着手対象が明らかな場合に手で付ける
+- **パッケージラベル** (`pkg:shared` / `pkg:editor` / `pkg:author` / `pkg:verify` / `pkg:workers` / `pkg:e2e` / `pkg:repo`): PR には変更ファイルから labeler が自動で付ける ([.github/labeler.yml](.github/labeler.yml))。Issue には着手対象が明らかな場合に手で付ける
 - `severity:*` はレビュー・トリアージ時の重要度の明示に使い、優先度もこれで表す (タイトルに `[P1]` などを書かない)
 
 ## ドキュメント階層
@@ -159,5 +161,5 @@ Issue の起票から PR の close までの規律はこの節で完結する。
 対応ロケール: `ja` (日本語), `en` (English)
 検出順序: localStorage → ブラウザ言語 → 既定 (`ja`)
 
-翻訳ファイル: `packages/{editor,verify}/src/i18n/translations/{ja,en}.ts`
-型: `packages/{editor,verify}/src/i18n/types.ts` (新キー追加時は型も同時更新)
+翻訳ファイル: `packages/{editor,author,verify}/src/i18n/translations/{ja,en}.ts`
+型: `packages/{editor,author,verify}/src/i18n/types.ts` (新キー追加時は型も同時更新)

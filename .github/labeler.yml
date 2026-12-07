@@ -10,6 +10,10 @@
           - "packages/code-runtime/**"
           - "packages/app-ui/**"
 
+"pkg:author":
+  - changed-files:
+      - any-glob-to-any-file: "packages/author/**"
+
 "pkg:verify":
   - changed-files:
       - any-glob-to-any-file:

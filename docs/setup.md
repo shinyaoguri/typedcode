@@ -149,6 +149,7 @@ npm run doctor
 npm run dev
 # http://localhost:5173 が editor
 # http://localhost:5174 が verify
+# http://localhost:5175 が author (editor の /author はここへリダイレクト)
 # http://localhost:8787 が workers
 ```
 

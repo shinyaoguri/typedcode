@@ -10,6 +10,8 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /** `vite preview` が配る editor の dist */
 const EDITOR_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../editor/dist');
+/** author の assets。`scripts/stage-pages-dist.mjs` が editor の dist へ `author-assets/` として重ねる (author の `build.assetsDir`) */
+const AUTHOR_ASSETS = join(EDITOR_DIST, 'author-assets');
 
 /**
  * 本番ビルド (vite build の出力) に対するスモーク。
@@ -226,7 +228,7 @@ test('production build: JS だけの起動と編集では C / C++ の実行系 (
 });
 
 test('production build: /author に教材フォルダの dev 限定フックが残っていない', async ({ page }) => {
-  // dev フック `__tcTestAuthorWorkspace` (authorMain.ts の `import.meta.env.DEV` ガード内の dynamic import。#795) は
+  // dev フック `__tcTestAuthorWorkspace` (author の main.ts の `import.meta.env.DEV` ガード内の dynamic import。#795) は
   // 任意のハンドルを教材フォルダとして覚えさせられるので、本番に残してはいけない。preview は clean URL を
   // 解決しないので author.html を直接開く。dev では mount の後に dynamic import で入るので、通信が落ち着くまで待つ
   await page.goto('/author.html');
@@ -238,10 +240,15 @@ test('production build: /author に教材フォルダの dev 限定フックが�
 
   // 検証の偽の実行の入口 (`verification/fakeRunner.ts`。#799) はフックからしか読まれないので、dist の JS に
   // その文字列が無いことも見る (フックの外から import されるようになったら気付く)
-  const distAssets = join(EDITOR_DIST, 'assets');
-  const leaked = readdirSync(distAssets)
-    .filter((file) => file.endsWith('.js'))
-    .filter((file) => readFileSync(join(distAssets, file), 'utf8').includes('[fake] no entry for'));
+  // (author 自身の assets を見る。editor の assets にも無いことを併せて見る)
+  const authorJs = readdirSync(AUTHOR_ASSETS).filter((file) => file.endsWith('.js'));
+  expect(authorJs.length, 'author-assets に JS が無い (重ね方か assetsDir が変わった)').toBeGreaterThan(0);
+  const leaked = [
+    ...authorJs.map((file) => join(AUTHOR_ASSETS, file)),
+    ...readdirSync(join(EDITOR_DIST, 'assets'))
+      .filter((file) => file.endsWith('.js'))
+      .map((file) => join(EDITOR_DIST, 'assets', file)),
+  ].filter((file) => readFileSync(file, 'utf8').includes('[fake] no entry for'));
   expect(leaked).toEqual([]);
 });
 
@@ -378,7 +385,20 @@ test('production build: 生成した _headers の CSP と COOP / COEP を、edit
   // C / C++ の実行系の専用 Worker (#711)。Wasmer の worker はこの Worker の中から起こす nested worker
   const clangWorker = readdirSync(join(EDITOR_DIST, 'assets')).find((name) => /^clangWorker-.*\.js$/.test(name));
   expect(clangWorker, 'C / C++ の実行系の Worker のチャンク名が変わった').toBeDefined();
-  for (const path of ['/casual', '/verify/', '/author.html', `/assets/${wasmerWorker}`, `/assets/${clangWorker}`]) {
+  // author の実行系 (C / C++ の Worker と Wasmer の worker) も、editor の `_headers` の下で配信される
+  const authorWasmerWorker = readdirSync(AUTHOR_ASSETS).find((name) => /^browser-worker-.*\.js$/.test(name));
+  expect(authorWasmerWorker, 'author の Wasmer の worker のチャンクが無い').toBeDefined();
+  const authorClangWorker = readdirSync(AUTHOR_ASSETS).find((name) => /^clangWorker-.*\.js$/.test(name));
+  expect(authorClangWorker, 'author の C / C++ の実行系の Worker のチャンクが無い').toBeDefined();
+  for (const path of [
+    '/casual',
+    '/verify/',
+    '/author.html',
+    `/assets/${wasmerWorker}`,
+    `/assets/${clangWorker}`,
+    `/author-assets/${authorWasmerWorker}`,
+    `/author-assets/${authorClangWorker}`,
+  ]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     const headers = response.headers();

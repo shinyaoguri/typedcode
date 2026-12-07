@@ -22,6 +22,7 @@ export interface ServerToCheck {
 const SERVERS: readonly ServerToCheck[] = [
   { name: 'editor', envVar: 'E2E_EDITOR_PORT', port: E2E_PORTS.editor, probe: 'header' },
   { name: 'verify', envVar: 'E2E_VERIFY_PORT', port: E2E_PORTS.verify, probe: 'header' },
+  { name: 'author', envVar: 'E2E_AUTHOR_PORT', port: E2E_PORTS.author, probe: 'header' },
   { name: 'workers', envVar: 'E2E_WORKERS_PORT', port: E2E_PORTS.workers, probe: 'health' },
 ];
 

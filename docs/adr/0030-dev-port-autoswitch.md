@@ -47,6 +47,10 @@ CONTRIBUTING はこれまで「dev サーバのポートは全 worktree で共�
 
 ## Consequences
 
+### 追記 (#807): author をセットに加えた
+
+作問画面 (`/author`) を `packages/author` として分けたので、ポートセットは {editor 5173, verify 5174, **author 5175**, workers 8787} の 4 つになった。探索の単位 (セットごと +10) と空き判定は変わらず、editor の dev サーバは `/author` を `AUTHOR_PORT` の dev サーバへ 302 でリダイレクトする (`/verify` と同じ `scripts/dev-redirect.mjs`)。author の dev サーバも作業ツリーの識別子を応答ヘッダで名乗り、e2e の globalSetup が照合する (#552)。
+
 ### Positive
 
 - 複数プロジェクト・複数 worktree の dev サーバ同時起動が無調整で共存できる (CONTRIBUTING の手動注意書きを置換)。

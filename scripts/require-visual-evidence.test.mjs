@@ -29,7 +29,10 @@ describe('isVisualFile', () => {
   it('counts the page entry HTML, CSS under src, editor ui components / dialogs, verify ui parts and charts', () => {
     for (const file of [
       'packages/editor/index.html',
-      'packages/editor/author.html',
+      'packages/author/index.html',
+      'packages/author/src/styles/author.css',
+      'packages/author/src/ui/ExplorerView.ts',
+      'packages/author/src/AuthorPage.ts',
       'packages/verify/index.html',
       'packages/editor/src/styles/components/_tabs.css',
       'packages/app-ui/styles/components/_modals.css',
@@ -62,6 +65,9 @@ describe('isVisualFile', () => {
       'packages/verify/src/ui/ResultPanel.test.ts',
       'packages/editor/src/ui/components/__tests__/fixtures/x.html',
       'packages/e2e/tests/shots.spec.ts',
+      'packages/author/src/ui/__tests__/messages.test.ts',
+      'packages/author/src/workspace/authorWorkspace.ts',
+      'packages/author/src/i18n/translations/ja.ts',
       'packages/verify/src/i18n/translations/ja.ts',
       'packages/editor/src/i18n/types.ts',
       'packages/editor/src/ui/tabs/TabManager.ts',

@@ -116,7 +116,7 @@ describe('deliveryHeaders', () => {
     const allowed = new Set([...(p.get('style-src') ?? []), ...(p.get('script-src') ?? [])]);
     const linked = [
       ...externalOriginsOf('../../../index.html'),
-      ...externalOriginsOf('../../../author.html'),
+      ...externalOriginsOf('../../../../author/index.html'),
       ...externalOriginsOf('../../../../verify/index.html'),
     ];
     expect(linked.length).toBeGreaterThan(0);

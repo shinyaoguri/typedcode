@@ -58,6 +58,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 | パッケージ | 説明 |
 |---------|-------------|
 | [@typedcode/editor](packages/editor/) | Monaco ベースのエディタ。キーストローク追跡とコード実行を担当 |
+| [@typedcode/author](packages/author/) | 作問画面 (`/author`)。教材フォルダの編集・一括検証・配布物の書き出し |
 | [@typedcode/verify](packages/verify/) | Web ベースの証明検証アプリ |
 | [@typedcode/verify-cli](packages/verify-cli/) | CLI 検証ツール (Node.js ≥24) |
 | [@typedcode/shared](packages/shared/) | コアライブラリ: TypingProof / Fingerprint / 検証 / 型定義 |
@@ -91,12 +92,13 @@ npm run doctor -- --cf  # Cloudflare 側 (KV / wrangler 認証) も検証
 ### 3. 開発サーバを起動
 
 ```bash
-# 全パッケージを同時起動 (editor + verify + workers)
+# 全パッケージを同時起動 (editor + verify + author + workers)
 npm run dev
 
 # 個別起動
 npm run dev:editor    # http://localhost:5173
 npm run dev:verify    # http://localhost:5174
+npm run dev:author    # http://localhost:5175 (editor の /author はここへリダイレクト)
 npm run dev:workers   # http://localhost:8787
 ```
 

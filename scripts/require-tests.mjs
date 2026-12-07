@@ -11,7 +11,7 @@
  *   - 対象外 (pass): タイトルが docs / ci / chore 型で実装の変更を含まない、`(deps` / `(deps-dev)` を含む、
  *     author が dependabot[bot]。型の名乗りだけでは実装の変更を免除しない (#591)
  *   - 実装の変更: packages/<pkg>/src/** のテストでない .ts/.mts/.mjs/.js/.html/.css、
- *     packages/<pkg>/*.html (Vite のページエントリ。index.html / author.html)、
+ *     packages/<pkg>/*.html (Vite のページエントリ。各 package の index.html)、
  *     配信の振る舞いを変える設定 (packages/<pkg>/vite.config.ts・packages/<pkg>/public/_headers・
  *     packages/workers/wrangler*.toml)
  *   - テストの変更: __tests__/ 配下、*.test.ts、packages/e2e/tests/**、scripts/**\/*.test.*

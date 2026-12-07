@@ -8,7 +8,7 @@
 
 - **持つ**: Monaco との統合、イベント検出 (paste/drop/keyboard/mouse/focus/visibility)、PoSW 用 Web Worker のホスト、IndexedDB 永続化、ZIP エクスポート、Turnstile クライアント、署名済み cp の発行依頼
 - **持たない**: 検証ロジック (verify 側) や暗号証明エンジン本体 (shared 側)。`TypingProof` のファサードを使うだけで、ハッシュ計算アルゴリズム自体には触らない
-- **内部ライブラリへ出したもの**: コード実行 (実行器・ターミナル・`CodeExecutionController`) は `@typedcode/code-runtime`、共有 UI (`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS) は `@typedcode/app-ui`。`/author` (`authoring/`) と editor 本体の共有部分で、editor 本体から `authoring/` を import しない (#928 / #807)
+- **内部ライブラリへ出したもの**: コード実行 (実行器・ターミナル・`CodeExecutionController`) は `@typedcode/code-runtime`、共有 UI (`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS) は `@typedcode/app-ui`。`/author` と editor 本体の共有部分。**作問画面 (`/author`) は `packages/author` (`@typedcode/author`) に移った** ([AGENTS.md](../author/AGENTS.md)。#807)。editor は author を import せず、author は editor の `src` を import しない (ADR-0052)
 
 ## 触る前に読む
 
@@ -21,7 +21,7 @@
 | HTML プレビュー、実行の記録・マーカー・`RuntimeManager` (`execution/`) | [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md) |
 | `showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS (`@typedcode/app-ui`) | [packages/app-ui/AGENTS.md](../app-ui/AGENTS.md) |
 | モードの判定・試験の開始と解錠・授業 / 課題・`.tcexam` / `.tcclass`・問題パネル | [docs/pitfalls/modes.md](docs/pitfalls/modes.md) |
-| `authoring/` (`/author`) | [docs/pitfalls/authoring.md](docs/pitfalls/authoring.md) |
+| `/author` (作問画面) | [packages/author/AGENTS.md](../author/AGENTS.md) (editor には無い) |
 | タブを閉じる・消す経路、IndexedDB のスキーマと接続、二重起動、離脱、スクリーンショット | [docs/pitfalls/storage-and-lifecycle.md](docs/pitfalls/storage-and-lifecycle.md) |
 | IME・Monaco のイベント、ダイアログ、起動時の処理、対応ブラウザ、Vite の設定 | [docs/pitfalls/recording-ui-build.md](docs/pitfalls/recording-ui-build.md) |
 
@@ -67,14 +67,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 - `.tcclass` の方針 (`policy`) は入口の能力より優先する (#645)
 - 入場時の初期状態 (ADR-0015)
 
-### 作問画面 (`/author`) — [docs/pitfalls/authoring.md](docs/pitfalls/authoring.md)
-
-- 教材フォルダのハンドルはセッション DB と別の IndexedDB に置く (#795 / ADR-0051)
-- 教材フォルダの定義ファイルは `authoring/workspace/definitions.ts` を通して書く (#794 / ADR-0051)
-- 作問画面の状態は `AuthorWorkspace` に置き、開いている文書のファイルを裏で読み直さない (#796 / ADR-0051)
-- ファイルの種類ごとの表示は `authoring/ui/documentViews.ts` に登録する (#797)
-- 問題のコピーは保存済みの内容から作り、コピー先を覚えない (#800 / ADR-0051)
-- ケースファイルのフォームは、利用者が触った欄だけを文書に書く (#798)
+作問画面 (`/author`) の罠は `packages/author` に移った ([AGENTS.md](../author/AGENTS.md)。#807)。
 
 ### 保存・タブ・インスタンスのライフサイクル — [docs/pitfalls/storage-and-lifecycle.md](docs/pitfalls/storage-and-lifecycle.md)
 

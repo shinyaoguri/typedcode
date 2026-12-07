@@ -150,6 +150,20 @@ describe('clearCurrentModeData', () => {
     expect(await dbNames()).toEqual(['typedcode-session-assignment', 'typedcode-session-exam']);
   });
 
+  it.each(['casual', 'class', 'assignment', 'exam'] as const)(
+    'resetting the %s mode keeps the /author material-folder db (typedcode-author-workspace)',
+    async (mode) => {
+      // /author (packages/author) が教材フォルダのハンドルを覚える DB。名前は author の folderHandleStore.ts の
+      // WORKSPACE_DB_NAME と同じ文字列で、editor は author を import できないのでここに書く (#795 / #807)
+      await createDb('typedcode-author-workspace');
+      setStorageNamespace(mode);
+
+      await clearCurrentModeData();
+
+      expect(await dbNames()).toContain('typedcode-author-workspace');
+    }
+  );
+
   it('removes only the current mode keys and keeps the other modes and the mode-independent keys', async () => {
     await clearCurrentModeData();
 
