@@ -7,7 +7,7 @@ import type { TabManager, TabState } from './TabManager.js';
 import { escapeHtml } from '@typedcode/shared';
 import { getLanguageDefinition, FILE_EXTENSIONS } from '../../config/SupportedLanguages.js';
 import { t } from '../../i18n/index.js';
-import { showStaticDialog } from '../components/dialogA11y.js';
+import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 
 /**
  * タブに描く名前の 2 つの部分 (`.tab-filename` と `.tab-extension`)。つなげると tabFullFilename と一致する。

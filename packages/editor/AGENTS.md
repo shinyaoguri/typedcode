@@ -8,6 +8,7 @@
 
 - **持つ**: Monaco との統合、イベント検出 (paste/drop/keyboard/mouse/focus/visibility)、PoSW 用 Web Worker のホスト、IndexedDB 永続化、ZIP エクスポート、Turnstile クライアント、署名済み cp の発行依頼
 - **持たない**: 検証ロジック (verify 側) や暗号証明エンジン本体 (shared 側)。`TypingProof` のファサードを使うだけで、ハッシュ計算アルゴリズム自体には触らない
+- **内部ライブラリへ出したもの**: コード実行 (実行器・ターミナル・`CodeExecutionController`) は `@typedcode/code-runtime`、共有 UI (`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS) は `@typedcode/app-ui`。`/author` (`authoring/`) と editor 本体の共有部分で、editor 本体から `authoring/` を import しない (#928 / #807)
 
 ## 触る前に読む
 
@@ -16,7 +17,9 @@
 | 下の不変条件に関わるコード (記録・署名・保存・export・救出・復元・起動時の容量の試験) | [docs/invariants.md](docs/invariants.md) の同じ番号 |
 | どこに何があるか、記録と export の流れ | [docs/architecture.md](docs/architecture.md) (ディレクトリ一覧・データフロー) |
 | `data-*` 属性・ダイアログ・dev フックと、それを読む E2E | [docs/state-contract.md](docs/state-contract.md) |
-| `executors/`・`execution/`・`terminal/`・HTML プレビュー、`@wasmer/sdk`・Pyodide の更新 | [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md) |
+| 実行器・`CodeExecutionController`・ターミナル・`@wasmer/sdk`・Pyodide の更新 (`@typedcode/code-runtime`) | [packages/code-runtime/AGENTS.md](../code-runtime/AGENTS.md) と [その罠](../code-runtime/docs/pitfalls/code-execution.md) |
+| HTML プレビュー、実行の記録・マーカー・`RuntimeManager` (`execution/`) | [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md) |
+| `showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS (`@typedcode/app-ui`) | [packages/app-ui/AGENTS.md](../app-ui/AGENTS.md) |
 | モードの判定・試験の開始と解錠・授業 / 課題・`.tcexam` / `.tcclass`・問題パネル | [docs/pitfalls/modes.md](docs/pitfalls/modes.md) |
 | `authoring/` (`/author`) | [docs/pitfalls/authoring.md](docs/pitfalls/authoring.md) |
 | タブを閉じる・消す経路、IndexedDB のスキーマと接続、二重起動、離脱、スクリーンショット | [docs/pitfalls/storage-and-lifecycle.md](docs/pitfalls/storage-and-lifecycle.md) |
@@ -49,18 +52,9 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 
 ### コード実行 — [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md)
 
-- `@wasmer/sdk` を上げたら本番ビルドで C を動かす (#364)
-- C / C++ の利用者のソースには何も前置しない (#709)
-- C++ のコンパイルは `-xc++` を渡さず、libc++ の版の `#warning` を `-include` の guard で黙らせる (#871)
-- C / C++ のリンクには `-lwasi-emulated-process-clocks` を渡す (#714)
-- C のコンパイルフラグは `C_COMPILE_FLAGS` の 1 か所に固定し、C++ に混ぜない (#710)
 - HTML プレビュー iframe は opaque origin (#291/#299)
-- ユーザーの JS / TS は opaque origin の sandbox iframe 内の Worker でだけ実行する (#290 / ADR-0041)
-- Python (Pyodide) は、エディタのメインスレッドでも同じ origin でも動かさない (#649 / #719 / ADR-0047 / ADR-0056)
-- Wasmer の `Process.kill()` は、走っている wasm を止めない (#711 の実測)
-- 対話の実行の stdin の行規律はターミナルが持つ (#707)
-- C / C++ の実行系は、最初の実行まで読み込まない (#617)
-- 非対話の実行 (一括検証の基盤) は対話の実行の挙動を変えない (#802 / ADR-0051)
+
+実行器・コントローラ・ターミナルの罠は `@typedcode/code-runtime` に移った ([AGENTS.md](../code-runtime/AGENTS.md) にある見出しの本文は [その罠](../code-runtime/docs/pitfalls/code-execution.md))。
 
 ### 入口とモード — [docs/pitfalls/modes.md](docs/pitfalls/modes.md)
 
@@ -96,7 +90,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 ### 入力の記録・ダイアログ・起動・ビルド — [docs/pitfalls/recording-ui-build.md](docs/pitfalls/recording-ui-build.md)
 
 - `vite-plugin-top-level-await` を再導入しない (#255)
-- ダイアログは `ui/components/dialogA11y.ts` の `attachDialogA11y` を使う (#305)
+- ダイアログは `@typedcode/app-ui/dialog-a11y` (`packages/app-ui/src/dialogA11y.ts`) の `attachDialogA11y` を使う (#305)
 - 起動時ワンショットは「セッションのスナップショット型」に登録する (#405)
 - IME の composition は Monaco の `onDidCompositionStart` / `onDidCompositionEnd` で取る (#720)
 - `editor.inComposition` で確定の編集を判定しない (#720)

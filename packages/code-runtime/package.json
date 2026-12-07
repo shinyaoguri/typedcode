@@ -1,0 +1,48 @@
+{
+  "name": "@typedcode/code-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./origins": "./src/origins.ts",
+    "./execution": "./src/execution/CodeExecutionController.ts",
+    "./terminal": "./src/terminal/CTerminal.ts",
+    "./non-interactive": "./src/executors/nonInteractive/runNonInteractive.ts",
+    "./executor-types": "./src/executors/interfaces/ILanguageExecutor.ts",
+    "./error-marker-range": "./src/executors/errorMarkerRange.ts",
+    "./c/lazy": "./src/executors/c/LazyClangExecutor.ts",
+    "./c/executor": "./src/executors/c/CExecutor.ts",
+    "./c/worker-executor": "./src/executors/c/ClangWorkerExecutor.ts",
+    "./cpp": "./src/executors/cpp/CppExecutor.ts",
+    "./javascript": "./src/executors/javascript/JavaScriptExecutor.ts",
+    "./typescript": "./src/executors/typescript/TypeScriptExecutor.ts",
+    "./python": "./src/executors/python/PythonExecutor.ts",
+    "./python/protocol": "./src/executors/python/pythonRunnerProtocol.ts",
+    "./vite": "./vite.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@typedcode/shared": "*",
+    "@wasmer/sdk": "^0.19.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "vite-plugin-wasm": "^3.6.0"
+  },
+  "peerDependencies": {
+    "monaco-editor": "^0.57.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "happy-dom": "^21.0.4",
+    "monaco-editor": "^0.57.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.0.5"
+  }
+}

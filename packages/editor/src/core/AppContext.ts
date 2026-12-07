@@ -10,7 +10,7 @@ import type { TabManager } from '../ui/tabs/TabManager.js';
 import type { TabUIController } from '../ui/tabs/TabUIController.js';
 import type { LogViewer } from '../ui/components/LogViewer.js';
 import type { ThemeManager } from '../editor/ThemeManager.js';
-import type { CTerminal } from '../terminal/CTerminal.js';
+import type { CTerminal } from '@typedcode/code-runtime/terminal';
 import type { EventRecorder } from './EventRecorder.js';
 import type { EditorMode, ModeCapabilities } from './mode.js';
 import type { SessionContentRegistry } from './SessionContentRegistry.js';
@@ -41,7 +41,7 @@ import type { WelcomeScreen } from '../ui/components/WelcomeScreen.js';
 import type { TitlebarClock } from '../ui/components/TitlebarClock.js';
 
 // Execution
-import type { CodeExecutionController } from '../execution/CodeExecutionController.js';
+import type { CodeExecutionController } from '@typedcode/code-runtime/execution';
 import type { RuntimeManager } from '../execution/RuntimeManager.js';
 
 // Export

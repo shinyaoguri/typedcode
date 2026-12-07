@@ -7,7 +7,7 @@
  */
 
 import type { RecordEventInput } from '@typedcode/shared';
-import type { CodeExecutionCallbacks } from './CodeExecutionController.js';
+import type { CodeExecutionCallbacks } from '@typedcode/code-runtime/execution';
 import type { EventRecorder } from '../core/EventRecorder.js';
 
 type CodeExecutionRecordEvent = Parameters<NonNullable<CodeExecutionCallbacks['onRecordEvent']>>[0];

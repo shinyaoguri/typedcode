@@ -15,6 +15,7 @@
  *     `(deps` を含む、author が dependabot[bot])。型の名乗りだけでは見た目の変更を免除しない (#591)
  *   - 見た目のファイル (isVisualFile): packages/(editor|verify)/*.html、
  *     packages/(editor|verify)/src/**\/*.css、packages/editor/src/ui/(components|dialogs)/**、
+ *     packages/app-ui/styles/**\/*.css と packages/app-ui/src/(modal|dialogA11y).ts (editor と /author が共有する部品。#928)、
  *     packages/verify/src/ui/*.ts (直下のみ。AppController.ts / fileInput.ts を除く)、
  *     packages/verify/src/charts/**。テスト (require-tests の isTestFile) は数えない
  *   - 見た目のファイルが無ければ pass。ラベル `no-visual-change` があれば pass
@@ -60,6 +61,9 @@ const VISUAL_PATTERNS = [
   /^packages\/(editor|verify)\/[^/]+\.html$/,
   /^packages\/(editor|verify)\/src\/.+\.css$/,
   /^packages\/editor\/src\/ui\/(components|dialogs)\//,
+  // editor と /author が共有する CSS 部品と、そこから出したダイアログ (#928。以前は editor の src/styles と ui/components にあった)
+  /^packages\/app-ui\/styles\/.+\.css$/,
+  /^packages\/app-ui\/src\/(modal|dialogA11y)\.ts$/,
   // verify の UI 部品は ui 直下に平置き (controllers/ は状態管理なので含めない)
   /^packages\/verify\/src\/ui\/[^/]+\.ts$/,
   /^packages\/verify\/src\/charts\//,

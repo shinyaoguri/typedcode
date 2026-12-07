@@ -6,7 +6,7 @@
 import type { ScreenshotTracker } from '../../tracking/ScreenshotTracker.js';
 import { showScreenShareErrorDialog } from '../components/ScreenShareErrorDialog.js';
 import { showLockOverlay, hideLockOverlay } from '../components/Modal.js';
-import { attachDialogA11y } from '../components/dialogA11y.js';
+import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
 import { t } from '../../i18n/index.js';
 
 const SCREEN_CAPTURE_LOCK_OVERLAY_ID = 'screen-capture-lock-overlay';

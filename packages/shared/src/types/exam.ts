@@ -192,6 +192,9 @@ export interface ClassPolicy {
   preExportBestEffort: boolean;
 }
 
+/** /author で選ぶ方針のプリセット。`classroom` = 教室で実施、`take-home` = 持ち帰り (#645)。値は `CLASS_POLICY_PRESETS` */
+export type ClassPolicyPreset = 'classroom' | 'take-home';
+
 /**
  * proof の `exam` ブロック (exam モード時のみ、ADR-0006 §4)。
  * grader がこのブロック + 公開 package だけで self-contained に検証できる。

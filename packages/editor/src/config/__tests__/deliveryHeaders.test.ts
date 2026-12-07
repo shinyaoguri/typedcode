@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../executors/python/pythonRunnerProtocol.js';
+import { PYODIDE_CDN_URL, PYPI_ORIGINS } from '@typedcode/code-runtime/python/protocol';
 import {
   apiOriginOf,
   CROSS_ORIGIN_ISOLATION_HEADERS,

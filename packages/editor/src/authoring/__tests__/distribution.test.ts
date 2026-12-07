@@ -5,9 +5,13 @@
  */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { decodeExamPlaintext, decryptExamPackage, parseClassPackage } from '@typedcode/shared';
-import { MODE_CAPABILITIES_FIXTURE } from '../../core/__tests__/fixtures/modeCapabilities.js';
-import { capabilitiesWithPolicy, type ClassPolicyPreset } from '../../core/mode.js';
+import {
+  CLASS_POLICY_PRESETS,
+  decodeExamPlaintext,
+  decryptExamPackage,
+  parseClassPackage,
+  type ClassPolicyPreset,
+} from '@typedcode/shared';
 import { createDistribution, type ExamSecrets } from '../distribution.js';
 import { AuthorWorkspace } from '../workspace/authorWorkspace.js';
 import { applyExamFormOp } from '../workspace/examForm.js';
@@ -181,21 +185,15 @@ describe('exporting an exam definition', () => {
     expect(fs.snapshot()).toEqual(before);
   });
 
-  // #645: 「教室で実施」「持ち帰り」は、それぞれ /class・/assignment の能力値を方針として書く。
-  // 読み込んだ側 (editor) で、どちらの入口で開いても選んだプリセットの入口と同じ能力になることまで見る
-  it.each([
-    ['classroom', 'assignment', 'class'],
-    ['take-home', 'class', 'assignment'],
-  ] as const)(
-    'writes a %s policy that opens under /%s with the /%s capabilities',
-    async (preset, openedIn, expected) => {
-      const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
-      const { workspace } = await setup({ ...material(), 'c.exam.yaml': exam });
-      const distribution = await exportExam(workspace, 'c.exam.yaml', undefined, preset);
-      const pkg = parseClassPackage(JSON.parse(distribution.content));
-      expect(capabilitiesWithPolicy(openedIn, pkg?.policy ?? null)).toEqual(MODE_CAPABILITIES_FIXTURE[expected]);
-    }
-  );
+  // #645: 「教室で実施」「持ち帰り」は、選んだプリセットの方針 (shared の CLASS_POLICY_PRESETS) を書く。
+  // プリセットが /class・/assignment の能力と一致することは editor の core/__tests__/mode.classPolicy.test.ts が見る
+  it.each(['classroom', 'take-home'] as const)('writes the %s preset policy into the class package', async (preset) => {
+    const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
+    const { workspace } = await setup({ ...material(), 'c.exam.yaml': exam });
+    const distribution = await exportExam(workspace, 'c.exam.yaml', undefined, preset);
+    const pkg = parseClassPackage(JSON.parse(distribution.content));
+    expect(pkg?.policy).toEqual(CLASS_POLICY_PRESETS[preset]);
+  });
 
   it('refuses to create a class package without a chosen policy', async () => {
     const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';

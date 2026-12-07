@@ -12,7 +12,7 @@ import { TypingProof, computeHash, summarizeProcess } from '@typedcode/shared';
 import type { CodeExecutionEventData, FingerprintComponents } from '@typedcode/shared';
 import type { TabManager } from '../../ui/tabs/TabManager.js';
 import type { LogViewer } from '../../ui/components/LogViewer.js';
-import type { ExecutionResult } from '../../executors/interfaces/ILanguageExecutor.js';
+import type { ExecutionResult } from '@typedcode/code-runtime/executor-types';
 
 const persistence = vi.hoisted(() => ({
   saveEventToIndexedDB: vi.fn(async () => {}),
@@ -36,7 +36,7 @@ const fakeRun = vi.hoisted(() => ({
 }));
 
 // C の実行系は Worker の代理 (#711) を偽物にする (LazyClangExecutor が import() して new する)
-vi.mock('../../executors/c/ClangWorkerExecutor.js', () => ({
+vi.mock('@typedcode/code-runtime/c/worker-executor', () => ({
   ClangWorkerExecutor: function FakeClangWorkerExecutor() {
     return {
       config: { id: 'c', name: 'C' },
@@ -50,12 +50,13 @@ vi.mock('../../executors/c/ClangWorkerExecutor.js', () => ({
     };
   },
 }));
-vi.mock('../../executors/cpp/CppExecutor.js', () => ({ getCppExecutor: () => null }));
-vi.mock('../../executors/javascript/JavaScriptExecutor.js', () => ({ getJavaScriptExecutor: () => null }));
-vi.mock('../../executors/typescript/TypeScriptExecutor.js', () => ({ getTypeScriptExecutor: () => null }));
-vi.mock('../../executors/python/PythonExecutor.js', () => ({ getPythonExecutor: () => null }));
+vi.mock('@typedcode/code-runtime/cpp', () => ({ getCppExecutor: () => null }));
+vi.mock('@typedcode/code-runtime/javascript', () => ({ getJavaScriptExecutor: () => null }));
+vi.mock('@typedcode/code-runtime/typescript', () => ({ getTypeScriptExecutor: () => null }));
+vi.mock('@typedcode/code-runtime/python', () => ({ getPythonExecutor: () => null }));
 
-const { CodeExecutionController } = await import('../CodeExecutionController.js');
+const { CodeExecutionController } = await import('@typedcode/code-runtime/execution');
+const { t } = await import('../../i18n/index.js');
 const { EventRecorder } = await import('../../core/EventRecorder.js');
 const { recordToOwnerTab } = await import('../codeExecutionRecording.js');
 
@@ -124,7 +125,7 @@ async function setup() {
   recorder.setInitialized(true);
 
   // main.ts と同じ配線 (setCallbacks の onRecordEvent)
-  const controller = new CodeExecutionController();
+  const controller = new CodeExecutionController({ translate: (key, params) => t(`notifications.${key}`, params) });
   controller.setCallbacks({
     onRecordEvent: (event, ownerTabId) => recordToOwnerTab(recorder, event, ownerTabId),
   });

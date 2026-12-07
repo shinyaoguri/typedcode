@@ -12,7 +12,7 @@
  * - **方針 (`policy`, #645) は任意の追加キー**: schema は `tcclass/1` のまま。無いファイルは従来どおり読める。
  */
 
-import type { ClassPackage, ClassPolicy, ExamBundle } from '../types/exam.js';
+import type { ClassPackage, ClassPolicy, ClassPolicyPreset, ExamBundle } from '../types/exam.js';
 import { encodeExamBundle, parseExamBundle } from './examBundle.js';
 
 /** class 配布パッケージの schema 識別子 (ADR-0014)。 */
@@ -33,6 +33,16 @@ function parseAllowed(input: unknown): { languages: string[] } | null {
   }
   return { languages };
 }
+
+/**
+ * /author が `.tcclass` に書くプリセットの方針 (#645)。「教室で実施」は editor の `/class` の、「持ち帰り」は
+ * `/assignment` の能力値と同じ。値は能力から導かずここに直接書く (editor の `core/mode.ts` の能力マトリクスと
+ * 一致することは editor のテスト `mode.classPolicy.test.ts` が見張る)。変えると配布物に書く値が変わる。
+ */
+export const CLASS_POLICY_PRESETS: Readonly<Record<ClassPolicyPreset, Readonly<ClassPolicy>>> = {
+  classroom: { screenshots: true, fullscreenTracking: true, preExportBestEffort: true },
+  'take-home': { screenshots: false, fullscreenTracking: false, preExportBestEffort: false },
+};
 
 /**
  * untrusted な `policy` を検証する (#645)。3 つの能力がすべて boolean のときだけ `ClassPolicy` を返し、

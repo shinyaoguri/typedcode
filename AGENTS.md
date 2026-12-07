@@ -14,7 +14,9 @@ TypedCode はブラウザベースのコードエディタで、すべてのキ�
 ```
 packages/
 ├── shared/     # コアライブラリ: TypingProof, Fingerprint, 検証, 型定義
-├── editor/     # Monaco ベースのエディタ
+├── editor/     # Monaco ベースのエディタ (+ /author 作問画面)
+├── code-runtime/ # 内部ライブラリ: コード実行 (実行器・ターミナル・実行コントローラ)
+├── app-ui/     # 内部ライブラリ: 共有 UI (showModal・dialogA11y・markdown・MonacoConfig・共通 CSS)
 ├── verify/     # 証明検証用 Web アプリ
 ├── verify-cli/ # CLI 検証ツール (Node.js ≥24)
 ├── workers/    # Cloudflare Workers (Turnstile + 署名チェックポイント)
@@ -27,6 +29,8 @@ packages/
 |---|---|---|
 | shared | [packages/shared/AGENTS.md](packages/shared/AGENTS.md) | 暗号証明エンジン、型定義の単一ソース |
 | editor | [packages/editor/AGENTS.md](packages/editor/AGENTS.md) | キーストローク記録、エクスポート |
+| code-runtime | [packages/code-runtime/AGENTS.md](packages/code-runtime/AGENTS.md) | ブラウザ内のコード実行 (editor と /author が共有する内部ライブラリ) |
+| app-ui | [packages/app-ui/AGENTS.md](packages/app-ui/AGENTS.md) | 共有 UI と共通 CSS (editor と /author が共有する内部ライブラリ) |
 | verify | [packages/verify/AGENTS.md](packages/verify/AGENTS.md) | 証明検証 UI、Worker ベースの検証 |
 | verify-cli | [packages/verify-cli/AGENTS.md](packages/verify-cli/AGENTS.md) | CLI 検証ツール |
 | workers | [packages/workers/AGENTS.md](packages/workers/AGENTS.md) | Turnstile + 署名チェックポイントの API |

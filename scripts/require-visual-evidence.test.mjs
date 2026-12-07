@@ -32,6 +32,8 @@ describe('isVisualFile', () => {
       'packages/editor/author.html',
       'packages/verify/index.html',
       'packages/editor/src/styles/components/_tabs.css',
+      'packages/app-ui/styles/components/_modals.css',
+      'packages/app-ui/src/modal.ts',
       CSS,
       'packages/editor/src/ui/components/ProofStatusDisplay.ts',
       'packages/editor/src/ui/dialogs/SomeDialog.ts',

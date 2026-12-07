@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODE_CAPABILITIES_FIXTURE } from '../../core/__tests__/fixtures/modeCapabilities.js';
-import { CLASS_POLICY_PRESETS, capabilitiesFor, type EditorMode } from '../../core/mode.js';
+import { CLASS_POLICY_PRESETS } from '@typedcode/shared';
+import { capabilitiesFor, type EditorMode } from '../../core/mode.js';
 import { setStorageNamespace } from '../../core/storageKeys.js';
 import { ClassPolicyStore } from '../../services/ClassPolicyStore.js';
 import { applyClassPolicy, type ClassPolicyContext } from '../classPolicyRuntime.js';

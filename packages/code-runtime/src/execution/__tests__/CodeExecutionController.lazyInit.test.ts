@@ -14,7 +14,6 @@ import type { ExecutionResult } from '../../executors/interfaces/ILanguageExecut
 import type { ClangExecutor } from '../../executors/c/LazyClangExecutor.js';
 import type { CTerminal } from '../../terminal/CTerminal.js';
 
-vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
 vi.mock('../../executors/javascript/JavaScriptExecutor.js', () => ({ getJavaScriptExecutor: () => null }));
 vi.mock('../../executors/typescript/TypeScriptExecutor.js', () => ({ getTypeScriptExecutor: () => null }));
 vi.mock('../../executors/python/PythonExecutor.js', () => ({ getPythonExecutor: () => null }));
@@ -115,7 +114,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const target = { language: 'c', filename: 'main.c', code: 'int main(void){return 0;}' };
 
 function setup() {
-  const controller = new CodeExecutionController();
+  const controller = new CodeExecutionController({ translate: (key) => `notifications.${key}` });
   const { terminal, state } = fakeTerminal();
   const results: CodeExecutionEventData[] = [];
   const statuses: string[] = [];

@@ -17,7 +17,7 @@
  */
 
 import { t } from '../../i18n/index.js';
-import { renderMarkdown } from '../../utils/markdown.js';
+import { renderMarkdown } from '@typedcode/app-ui/markdown';
 import type { AuthorWorkspace } from '../workspace/authorWorkspace.js';
 import { mountCasesForm } from './CasesFormView.js';
 import { mountExamForm } from './ExamFormView.js';

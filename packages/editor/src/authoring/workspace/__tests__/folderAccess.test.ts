@@ -10,7 +10,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { ALL_EDITOR_MODES } from '../../../core/mode.js';
 import { sessionDbName, setStorageNamespace } from '../../../core/storageKeys.js';
 import { clearCurrentModeData } from '../../../utils/StorageClearHelper.js';
 import {
@@ -21,6 +20,9 @@ import {
 } from '../folderAccess.js';
 import { FolderHandleStore, WORKSPACE_DB_NAME } from '../folderHandleStore.js';
 import { FakeFileSystem, isFakeHandle } from './fakeDirectoryHandle.js';
+
+/** 入口のモード (editor の `ALL_EDITOR_MODES` の写し。authoring が editor の `core/mode` を import しないため、ここに持つ) */
+const ALL_EDITOR_MODES = ['casual', 'class', 'assignment', 'exam'] as const;
 
 const realStructuredClone = globalThis.structuredClone;
 

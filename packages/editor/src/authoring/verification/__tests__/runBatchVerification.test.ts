@@ -8,7 +8,7 @@ import type {
   NonInteractiveRequest,
   NonInteractiveResult,
   NonInteractiveRunner,
-} from '../../../executors/nonInteractive/runNonInteractive.js';
+} from '@typedcode/code-runtime/non-interactive';
 import {
   runBatchVerification,
   type VerificationCase,

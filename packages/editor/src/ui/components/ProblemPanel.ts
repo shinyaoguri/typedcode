@@ -13,7 +13,7 @@
  */
 import type { ProblemExample } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
-import { renderMarkdown } from '../../utils/markdown.js';
+import { renderMarkdown } from '@typedcode/app-ui/markdown';
 
 /** コピー成功の表示 (`copied`) を残す時間。コードのコピー (`#copy-code-btn`) と揃える。 */
 const COPIED_FEEDBACK_MS = 2000;

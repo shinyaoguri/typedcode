@@ -9,7 +9,7 @@
  * IndexedDB にも記録しない。
  */
 
-import type { NonInteractiveRunner } from '../../executors/nonInteractive/runNonInteractive.js';
+import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import type { OutputMatchMode } from './compareOutput.js';
 import {
   runBatchVerification,

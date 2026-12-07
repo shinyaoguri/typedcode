@@ -13,7 +13,26 @@ import { getJavaScriptExecutor } from '../executors/javascript/JavaScriptExecuto
 import { getTypeScriptExecutor } from '../executors/typescript/TypeScriptExecutor.js';
 import { getPythonExecutor } from '../executors/python/PythonExecutor.js';
 import { getExecutionLimits } from '../executors/sandbox/limits.js';
-import { t } from '../i18n/index.js';
+
+/**
+ * 実行の通知と記録の description に使う文言の id (editor の翻訳では `notifications.<id>`)。
+ * 実行系は翻訳を持たず、アプリが `translate` を渡す
+ */
+export type ExecutionMessageKey =
+  | 'alreadyRunning'
+  | 'languageNotAllowed'
+  | 'languageNotExecutable'
+  | 'runtimeNotFound'
+  | 'codeExecution'
+  | 'executionFailed';
+
+/** 文言 id (と、`{language}` / `{filename}` に入れる値) から利用者向けの文言を作る */
+export type ExecutionTranslate = (key: ExecutionMessageKey, params?: Record<string, string | number>) => string;
+
+export interface CodeExecutionControllerOptions {
+  /** 必須。実行系が出す通知と、記録される description の文言を作る */
+  translate: ExecutionTranslate;
+}
 
 /** 実行可能な言語 */
 export const EXECUTABLE_LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python'];
@@ -73,6 +92,11 @@ export class CodeExecutionController {
   private callbacks: CodeExecutionCallbacks = {};
   /** 実行を始めてよい言語かを判定する (#727。試験の許可言語)。null は制限なし */
   private languageGate: ((language: string) => boolean) | null = null;
+  private readonly translate: ExecutionTranslate;
+
+  constructor(options: CodeExecutionControllerOptions) {
+    this.translate = options.translate;
+  }
 
   /**
    * ターミナルを設定
@@ -146,27 +170,27 @@ export class CodeExecutionController {
    */
   async run(target: ExecutionTarget): Promise<void> {
     if (this.isRunning) {
-      this.callbacks.onNotification?.(t('notifications.alreadyRunning'));
+      this.callbacks.onNotification?.(this.translate('alreadyRunning'));
       return;
     }
 
     // 試験の許可言語 (#727)。保存状態の復元や直接の状態変更で非許可の言語になったタブも、ここで止める
     if (this.languageGate && !this.languageGate(target.language)) {
       this.callbacks.onNotification?.(
-        t('notifications.languageNotAllowed', { language: target.language }),
+        this.translate('languageNotAllowed', { language: target.language }),
         'language-not-allowed'
       );
       return;
     }
 
     if (!this.isExecutable(target.language)) {
-      this.callbacks.onNotification?.(t('notifications.languageNotExecutable', { language: target.language }));
+      this.callbacks.onNotification?.(this.translate('languageNotExecutable', { language: target.language }));
       return;
     }
 
     const executor = this.getExecutorForLanguage(target.language);
     if (!executor) {
-      this.callbacks.onNotification?.(t('notifications.runtimeNotFound', { language: target.language }));
+      this.callbacks.onNotification?.(this.translate('runtimeNotFound', { language: target.language }));
       return;
     }
 
@@ -211,7 +235,7 @@ export class CodeExecutionController {
           filename: target.filename,
           language: target.language,
         },
-        description: t('notifications.codeExecution', { filename: target.filename }),
+        description: this.translate('codeExecution', { filename: target.filename }),
       },
       ownerTabId
     );
@@ -322,7 +346,7 @@ export class CodeExecutionController {
       } else {
         this.terminal?.writeError('Execution error: ' + error + '\n');
       }
-      this.callbacks.onNotification?.(t('notifications.executionFailed'));
+      this.callbacks.onNotification?.(this.translate('executionFailed'));
       recordResult('error', null);
     } finally {
       // 今の run のときだけ状態を戻す (停止 → 再実行の後の古い run は何も書かない)

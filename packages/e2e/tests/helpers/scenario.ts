@@ -71,7 +71,7 @@ export function sampleClassPackageWithExamples() {
 
 /**
  * `.tcclass` の方針 (#645)。/author の「教室で実施」= `/class`、「持ち帰り」= `/assignment` の能力値
- * (editor の `CLASS_POLICY_PRESETS`)。
+ * (shared の `CLASS_POLICY_PRESETS`)。
  */
 export const CLASS_POLICIES = {
   classroom: { screenshots: true, fullscreenTracking: true, preExportBestEffort: true },

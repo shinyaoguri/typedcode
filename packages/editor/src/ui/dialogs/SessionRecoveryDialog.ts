@@ -7,7 +7,7 @@
 
 import { t } from '../../i18n/index.js';
 import { escapeHtml, type SessionSummary, type TabSummary } from '@typedcode/shared';
-import { attachDialogA11y, type DialogA11yHandle } from '../components/dialogA11y.js';
+import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 
 /**
  * 利用者の選択。

@@ -13,8 +13,6 @@ import type { CodeExecutionEventData } from '@typedcode/shared';
 import type { ExecutionCallbacks, ExecutionResult } from '../../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../../terminal/CTerminal.js';
 
-vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
-
 interface PendingRun {
   callbacks: ExecutionCallbacks;
   resolve: (r: ExecutionResult) => void;
@@ -91,7 +89,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const target = { language: 'javascript', filename: 'a.js', code: 'x' };
 
 function setup() {
-  const controller = new CodeExecutionController();
+  const controller = new CodeExecutionController({ translate: (key) => `notifications.${key}` });
   const { terminal, written, state, interrupts } = fakeTerminal();
   const results: CodeExecutionEventData[] = [];
   const runEnds = vi.fn();

@@ -1,0 +1,50 @@
+# @typedcode/code-runtime
+
+editor と `/author` が共有する、ブラウザ内のコード実行の内部ライブラリ (private。npm へは公開しない)。C / C++ (Wasmer の Clang)・JavaScript・TypeScript・Python (Pyodide) を実行し、ターミナル (xterm) へ出力する。
+
+## 構成
+
+| ディレクトリ | 役割 |
+|---|---|
+| `src/executors/` | 言語別の実行器。C / C++ は専用の module Worker の中で動く (#711): `c/LazyClangExecutor.ts` = 最初の実行まで読まない入口 (#617)、`c/ClangWorkerExecutor.ts` = メイン側の代理 (停止で Worker を terminate)、`c/clangWorker.ts` = Worker のエントリ (`CExecutor` / `CppExecutor` と `@wasmer/sdk` を読むのはここだけ)、`c/clangWorkerHost.ts` = Worker の中でメッセージを executor の呼び出しに写す、`c/clangWorkerProtocol.ts` = 代理と Worker の間のメッセージ、`c/clangDiagnostics.ts` = clang の診断の読み取り (純粋関数)。TS は Monaco 同梱の TS worker で transpile (型チェックなし。#605)。Python は opaque origin の sandbox iframe の中の classic Worker (`python/PythonRunner.ts` / `pythonRunnerDocument.ts` / `pythonRunnerWorkerSource.ts`) で Pyodide を動かし、stdin は runner の SharedArrayBuffer の行チャネルで渡す (ADR-0047 / ADR-0056)。`sandbox/` = JS / TS を opaque origin の sandbox iframe 内の Blob Worker で動かす `SandboxRunner` と、その runner (srcdoc + CSP)・Worker のソース (文字列定数)・メッセージの検査・上限 (ADR-0041)。`nonInteractive/` = stdin を一括で渡して stdout を回収する非対話の実行の入口 (`runNonInteractive`。教員用の一括検証が使う。#802) |
+| `src/execution/` | `CodeExecutionController` (言語に応じた実行器の選択・実行・中断。文言は `translate` を注入で受ける) |
+| `src/terminal/` | `CTerminal` (xterm.js) と stdin の行規律 (`stdinLineDiscipline.ts`) |
+| `src/origins.ts` | `CLANG_ASSETS_ORIGIN`・`CROSS_ORIGIN_ISOLATION_HEADERS` (アプリの CSP / dev サーバのヘッダが読む) |
+| `vite.ts` | アプリの Vite 設定へ足す実行系の設定 (`codeRuntimeViteConfig()`。Wasmer の worker と glue の差し替え・wisp の stub・wasm・glue のチャンク) |
+
+## 使い方
+
+アプリはサブパスで import する (barrel は置かない。#617)。
+
+```ts
+import { CodeExecutionController } from '@typedcode/code-runtime/execution';
+import { CTerminal } from '@typedcode/code-runtime/terminal';
+
+const controller = new CodeExecutionController({
+  translate: (key, params) => t(`notifications.${key}`, params),
+});
+```
+
+アプリの `vite.config.ts` は `vite.ts` を相対パスで読む (`import { codeRuntimeViteConfig } from '../code-runtime/vite.ts'`)。
+
+## 開発
+
+```bash
+npm run typecheck -w @typedcode/code-runtime
+npm run test:run -w @typedcode/code-runtime
+npm run test:coverage -w @typedcode/code-runtime
+```
+
+## 依存関係
+
+版は各パッケージの `package.json` を参照してください (README には書き写しません)。
+
+| パッケージ | 用途 |
+|---------|---------|
+| @typedcode/shared | 実行結果の型 (`CodeExecutionOutcome` など) |
+| @wasmer/sdk | C / C++ の実行 (WebAssembly ランタイム) |
+| @xterm/xterm | ターミナルエミュレータ |
+| @xterm/addon-fit | ターミナルの自動リサイズ |
+| vite-plugin-wasm | WASM サポート (`vite.ts` が返すプラグイン) |
+| monaco-editor | TypeScript の transpile (peerDependencies。アプリが持つ) |
+| vite | `vite.ts` の型 |

@@ -28,13 +28,14 @@
  * 許可を足す・外すときは、ここと `deliveryHeaders.test.ts` を同じ変更で直す。
  */
 
-import { PYODIDE_CDN_URL, PYPI_ORIGINS } from '../executors/python/pythonRunnerProtocol.js';
+import { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS } from '@typedcode/code-runtime/origins';
+import { PYODIDE_CDN_URL, PYPI_ORIGINS } from '@typedcode/code-runtime/python/protocol';
+
+// 実行系の配信元とヘッダの正本は code-runtime の `origins.ts`。vite.config.ts と既存の呼び出し元はここから読む
+export { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS };
 
 /** Turnstile の配信元 (script と iframe)。`TurnstileService.ts` の script の URL もここから作る */
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
-
-/** clang の webc の配信元 (Cloudflare R2)。`CExecutor.ts` の URL もここから作る */
-export const CLANG_ASSETS_ORIGIN = 'https://assets.typedcode.dev';
 
 /** Font Awesome の stylesheet と webfont の配信元 (`index.html` / `author.html` の `<link>`) */
 export const FONT_AWESOME_ORIGIN = 'https://cdnjs.cloudflare.com';
@@ -110,15 +111,6 @@ export function contentSecurityPolicyDirectives(apiUrl: string | undefined): Csp
 export function serializeCsp(directives: CspDirectives): string {
   return directives.map(([name, sources]) => [name, ...sources].join(' ')).join('; ');
 }
-
-/**
- * cross-origin isolation のヘッダ。Wasmer と Python の SharedArrayBuffer のため (ADR-0041 / ADR-0056)。
- * dev サーバ (`server.headers`) も同じものを付ける
- */
-export const CROSS_ORIGIN_ISOLATION_HEADERS = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'credentialless',
-} as const;
 
 /** 配信のヘッダ (名前 → 値) */
 export type DeliveryHeaders = {

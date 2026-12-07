@@ -14,7 +14,7 @@
 
 import { escapeHtml } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
-import { type ModalButton, showModal } from '../../ui/components/Modal.js';
+import { type ModalButton, showModal } from '@typedcode/app-ui/modal';
 import type { AddableRole } from '../workspace/authorWorkspace.js';
 import type { FolderConflictReason } from '../workspace/materialFolder.js';
 import type { CopyResultView } from './copyResult.js';

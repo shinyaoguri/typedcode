@@ -60,11 +60,11 @@ import {
 } from './services/SingleInstanceGuard.js';
 import { enterInstanceConflictReadOnly, startInstanceConflictMonitor } from './services/InstanceConflictMonitor.js';
 import { showInstanceConflictOverlay } from './ui/dialogs/InstanceConflictDialogs.js';
-import { CTerminal } from './terminal/CTerminal.js';
+import { CTerminal } from '@typedcode/code-runtime/terminal';
 import '@xterm/xterm/css/xterm.css';
 
 // モジュールのインポート
-import { configureMonacoWorkers } from './config/MonacoConfig.js';
+import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
 import { WindowTracker } from './tracking/WindowTracker.js';
 import { VisibilityTracker } from './tracking/VisibilityTracker.js';
 import { NetworkTracker } from './tracking/NetworkTracker.js';
@@ -72,14 +72,14 @@ import { EnvironmentTracker } from './tracking/EnvironmentTracker.js';
 import { buildEditorAssistDeclaration } from './tracking/editorAssist.js';
 import { ScreenshotTracker } from './tracking/ScreenshotTracker.js';
 import { ProcessingDialog } from './ui/components/ProcessingDialog.js';
-import { showStaticDialog } from './ui/components/dialogA11y.js';
+import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 import { ProofStatusDisplay } from './ui/components/ProofStatusDisplay.js';
 import { CursorTracker } from './editor/CursorTracker.js';
 import { EditorController } from './editor/EditorController.js';
 import { SettingsDropdown } from './ui/components/SettingsDropdown.js';
 import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
-import { CodeExecutionController } from './execution/CodeExecutionController.js';
+import { CodeExecutionController } from '@typedcode/code-runtime/execution';
 import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
 import { ProofExporter } from './export/ProofExporter.js';
@@ -266,7 +266,7 @@ const ctx: AppContext = {
 
   // Terminal & Execution
   terminal: null,
-  codeExecution: new CodeExecutionController(),
+  codeExecution: new CodeExecutionController({ translate: (key, params) => t(`notifications.${key}`, params) }),
   runtime: new RuntimeManager(),
 
   // Recording

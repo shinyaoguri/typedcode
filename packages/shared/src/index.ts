@@ -225,6 +225,7 @@ export {
   CLASS_PACKAGE_SCHEMA,
   parseClassPackage,
   parseClassPolicy,
+  CLASS_POLICY_PRESETS,
   encodeClassPackage,
   buildExamPackageV1,
   parseExamPackageV1,

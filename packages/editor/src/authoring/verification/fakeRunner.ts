@@ -13,7 +13,7 @@ import type {
   NonInteractiveRequest,
   NonInteractiveResult,
   NonInteractiveRunner,
-} from '../../executors/nonInteractive/runNonInteractive.js';
+} from '@typedcode/code-runtime/non-interactive';
 
 /** 対応表の 1 行 */
 export interface FakeVerificationEntry {

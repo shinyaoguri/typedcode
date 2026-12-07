@@ -12,7 +12,6 @@ import type { CodeExecutionEventData } from '@typedcode/shared';
 import type { ParsedError } from '../../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../../terminal/CTerminal.js';
 
-vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
 vi.mock('../../executors/javascript/JavaScriptExecutor.js', () => ({ getJavaScriptExecutor: () => null }));
 vi.mock('../../executors/typescript/TypeScriptExecutor.js', () => ({ getTypeScriptExecutor: () => null }));
 vi.mock('../../executors/python/PythonExecutor.js', () => ({ getPythonExecutor: () => null }));
@@ -79,7 +78,7 @@ const FORMAT_WARNING =
 const FATAL_ERROR = "/workspace/main.c:2:10: fatal error: 'student.h' file not found\n1 error generated.\n";
 
 function setup() {
-  const controller = new CodeExecutionController();
+  const controller = new CodeExecutionController({ translate: (key) => `notifications.${key}` });
   const written: string[] = [];
   const terminal = {
     clear: () => {},

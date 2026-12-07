@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ExecutionCallbacks, ExecutionResult, ParsedError } from '../../executors/interfaces/ILanguageExecutor.js';
+import type { ExecutionCallbacks, ExecutionResult, ParsedError } from '@typedcode/code-runtime/executor-types';
 import type { ExecutionMarker, MarkerModel } from '../compilerMarkers.js';
 
 vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
@@ -19,7 +19,7 @@ const fake = vi.hoisted(() => ({
 
 const COMPILE_ERROR: ParsedError = { line: 1, column: 1, severity: 'error', message: 'expected ;' };
 
-vi.mock('../../executors/javascript/JavaScriptExecutor.js', () => ({
+vi.mock('@typedcode/code-runtime/javascript', () => ({
   getJavaScriptExecutor: () => ({
     config: { id: 'javascript', name: 'JavaScript' },
     isInitialized: true,
@@ -29,15 +29,16 @@ vi.mock('../../executors/javascript/JavaScriptExecutor.js', () => ({
     abort: () => {},
   }),
 }));
-vi.mock('../../executors/c/CExecutor.js', () => ({
+vi.mock('@typedcode/code-runtime/c/executor', () => ({
   WasmerSdkCorruptedError: class extends Error {},
   getCExecutor: () => null,
 }));
-vi.mock('../../executors/cpp/CppExecutor.js', () => ({ getCppExecutor: () => null }));
-vi.mock('../../executors/typescript/TypeScriptExecutor.js', () => ({ getTypeScriptExecutor: () => null }));
-vi.mock('../../executors/python/PythonExecutor.js', () => ({ getPythonExecutor: () => null }));
+vi.mock('@typedcode/code-runtime/cpp', () => ({ getCppExecutor: () => null }));
+vi.mock('@typedcode/code-runtime/typescript', () => ({ getTypeScriptExecutor: () => null }));
+vi.mock('@typedcode/code-runtime/python', () => ({ getPythonExecutor: () => null }));
 
-const { CodeExecutionController } = await import('../CodeExecutionController.js');
+const { CodeExecutionController } = await import('@typedcode/code-runtime/execution');
+const { t } = await import('../../i18n/index.js');
 const { showErrorsInOwnerTab, clearErrorsInOwnerTab } = await import('../compilerMarkers.js');
 
 interface FakeModel extends MarkerModel {
@@ -79,7 +80,7 @@ function setup() {
   });
 
   // main.ts と同じ配線 (setCallbacks の onShowErrors / onClearErrors と handleRunCode)
-  const controller = new CodeExecutionController();
+  const controller = new CodeExecutionController({ translate: (key, params) => t(`notifications.${key}`, params) });
   controller.setCallbacks({
     onShowErrors: (errors, ownerTabId) => showErrorsInOwnerTab(tabManager, ownerTabId, errors, setModelMarkers),
     onClearErrors: (ownerTabId) => clearErrorsInOwnerTab(tabManager, ownerTabId, setModelMarkers),

@@ -52,6 +52,7 @@ export {
   CLASS_PACKAGE_SCHEMA,
   parseClassPackage,
   parseClassPolicy,
+  CLASS_POLICY_PRESETS,
   encodeClassPackage,
 } from './classPackage.js';
 

@@ -9,7 +9,7 @@
 import type { AppContext } from '../core/AppContext.js';
 import type { EditorMode } from '../core/mode.js';
 import { t } from '../i18n/index.js';
-import { showStaticDialog, type DialogA11yHandle } from '../ui/components/dialogA11y.js';
+import { showStaticDialog, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { clearCurrentModeData } from '../utils/StorageClearHelper.js';
 import { showNotification } from './AppHelpers.js';
 

@@ -2,13 +2,13 @@
  * 解答例 × ケースの一括検証 (#802 / ADR-0051 Decision 6 / 仕様 §4.10)。
  *
  * 解答例ごとに、ケースを 1 つずつ順に非対話で実行し、期待の出力と比べる。実行の入口は注入する
- * (既定の入口は `executors/nonInteractive/runNonInteractive.ts`、テストは偽物)。
+ * (既定の入口は `@typedcode/code-runtime/non-interactive` (`runNonInteractive.ts`)、テストは偽物)。
  * 結果は proof にも教材フォルダにも記録しない (呼び出し側の画面が表示するだけ)。
  *
  * ケースの型は教材フォルダの読み込み (`authoring/workspace/`) とは独立に、ここで要る分だけ持つ。
  */
 
-import type { NonInteractiveRunner } from '../../executors/nonInteractive/runNonInteractive.js';
+import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import { DEFAULT_OUTPUT_MATCH_MODE, type OutputMatchMode, outputsMatch } from './compareOutput.js';
 
 /** 検証する解答例 1 つ */
