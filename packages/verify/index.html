@@ -422,6 +422,29 @@
                     </div>
                   </div>
 
+                  <!-- Spec Card (typing-proof@1 のときだけ表示。仕様の識別子と言語の切り替えの履歴。#934) -->
+                  <div class="result-card" id="card-spec" style="display: none;">
+                    <div class="result-card-header">
+                      <div class="result-card-header-left">
+                        <div class="result-card-icon pending" id="spec-icon">
+                          <i class="fas fa-language"></i>
+                        </div>
+                        <span class="result-card-title" data-i18n="result.specTitle">仕様と言語の履歴</span>
+                      </div>
+                      <span class="result-card-badge pending" id="spec-badge">-</span>
+                    </div>
+                    <div class="result-card-content" id="spec-content">
+                      <div class="result-row">
+                        <span class="result-row-label" data-i18n="result.specId">仕様の識別子</span>
+                        <span class="result-row-value" id="spec-id">-</span>
+                      </div>
+                      <div class="result-row">
+                        <span class="result-row-label" data-i18n="result.specLanguageHistory">言語の切り替えの履歴</span>
+                        <span class="result-row-value" id="spec-language-history">-</span>
+                      </div>
+                    </div>
+                  </div>
+
                   <!-- Typing Card -->
                   <div class="result-card" id="card-typing">
                     <div class="result-card-header">

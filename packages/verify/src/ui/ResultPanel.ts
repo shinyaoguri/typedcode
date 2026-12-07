@@ -14,8 +14,9 @@ import type {
   VerificationMode,
   PoswMode,
   ScreenshotVerificationSummary,
+  LanguageHistoryEntry,
 } from '../types';
-import type { SignedCheckpointsVerificationResult, ExamBindingVerificationResult } from '@typedcode/shared';
+import type { SignedCheckpointsVerificationResult, ExamBindingVerificationResult, SpecId } from '@typedcode/shared';
 import type { SignedCheckpointReport } from '../types';
 import { escapeHtml, type AnalysisReport, type AssuranceResult, type ProcessSummary } from '@typedcode/shared';
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
@@ -65,6 +66,14 @@ export interface ResultData {
     /** 「展開時の根拠」表示用の追加情報 */
     report?: SignedCheckpointReport;
   };
+  /**
+   * 新仕様 (typing-proof@1) の識別子と言語の切り替えの履歴 (#934)。新仕様のときだけ載せ、legacy の proof では無い
+   * (カードを出さない)。`languageHistory` が null のときは規則に合わず導けなかった。
+   */
+  spec?: {
+    id: SpecId;
+    languageHistory: LanguageHistoryEntry[] | null;
+  };
   /** 試験モード (ADR-0006) の束縛検証結果。exam proof のときのみ。 */
   examBinding?: {
     examId: string;
@@ -102,6 +111,13 @@ export class ResultPanel {
   private plaintextFilename: HTMLElement;
   private plaintextLanguage: HTMLElement;
   private plaintextCode: HTMLElement;
+
+  // Spec card (typing-proof@1)
+  private cardSpec: HTMLElement;
+  private specIcon: HTMLElement;
+  private specBadge: HTMLElement;
+  private specId: HTMLElement;
+  private specLanguageHistory: HTMLElement;
 
   // Status card
   private statusIcon: HTMLElement;
@@ -246,6 +262,13 @@ export class ResultPanel {
     this.statusFilename = document.getElementById('result-status-filename')!;
     this.statusCard = document.getElementById('result-status-card')!;
     this.assuranceStrip = document.getElementById('assurance-strip')!;
+
+    // Spec card (typing-proof@1。#934)
+    this.cardSpec = document.getElementById('card-spec')!;
+    this.specIcon = document.getElementById('spec-icon')!;
+    this.specBadge = document.getElementById('spec-badge')!;
+    this.specId = document.getElementById('spec-id')!;
+    this.specLanguageHistory = document.getElementById('spec-language-history')!;
 
     // Typing card
     this.typingIcon = document.getElementById('typing-icon')!;
@@ -592,6 +615,9 @@ export class ResultPanel {
     // 状態契約: 判定を描画している間だけ、その判定がどのファイルのものかを出す。
     this.statusCard.dataset.filename = filename;
 
+    // Spec card (typing-proof@1 のときだけ。legacy は何も変えない)
+    this.renderSpecCard(data.spec);
+
     // Typing card
     this.renderCard(
       this.typingIcon,
@@ -679,6 +705,50 @@ export class ResultPanel {
     }
 
     this.showContent();
+  }
+
+  /**
+   * 仕様と言語の切り替えの履歴のカード (typing-proof@1。#934)。
+   *
+   * 状態契約: `#card-spec[data-spec]` = 仕様の識別子 (shared の `SpecId` の値そのもの)、
+   * `#spec-language-history .language-history-item[data-sequence][data-language]` = 履歴の 1 件 (チェーンの順)。
+   * 履歴を導けなかったとき (規則違反) は項目を出さず `#spec-language-history[data-state="unavailable"]`。
+   * legacy の proof ではカードごと隠し、`data-spec` も付けない。履歴の言語は proof 由来 (shared が許す文字種だけ) だが、
+   * DOM は `textContent` で組み立てて HTML として解釈させない。
+   */
+  private renderSpecCard(spec: ResultData['spec']): void {
+    this.specLanguageHistory.replaceChildren();
+    delete this.specLanguageHistory.dataset.state;
+    if (!spec) {
+      this.cardSpec.style.display = 'none';
+      delete this.cardSpec.dataset.spec;
+      return;
+    }
+    this.cardSpec.style.display = 'block';
+    this.cardSpec.dataset.spec = spec.id;
+    this.specId.textContent = spec.id;
+    // 履歴が見える状態で出す (畳んだ中に隠さない)。畳み直した状態は上書きしない (add のみ)
+    this.cardSpec.classList.add('expanded');
+
+    if (spec.languageHistory === null) {
+      this.specLanguageHistory.dataset.state = 'unavailable';
+      this.specLanguageHistory.textContent = t('result.specHistoryUnavailable');
+      this.renderCardStatus(this.specIcon, this.specBadge, 'warning', spec.id);
+      return;
+    }
+    if (spec.languageHistory.length === 0) {
+      this.specLanguageHistory.dataset.state = 'empty';
+      this.specLanguageHistory.textContent = t('result.specHistoryEmpty');
+    }
+    for (const entry of spec.languageHistory) {
+      const item = document.createElement('div');
+      item.className = 'language-history-item';
+      item.dataset.sequence = String(entry.sequence);
+      item.dataset.language = entry.language;
+      item.textContent = `${t('result.specHistoryEvent', { sequence: entry.sequence })}: ${entry.language}`;
+      this.specLanguageHistory.appendChild(item);
+    }
+    this.renderCardStatus(this.specIcon, this.specBadge, 'success', spec.id);
   }
 
   /**

@@ -11,6 +11,7 @@ import {
   tamperFirstContentChange,
   writeZipVariant,
 } from './helpers/app.js';
+import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 import {
   MAX_FAKE_RESULTS,
@@ -243,6 +244,16 @@ const SHOTS = [
     file: '33-class-tabs.png',
     caption:
       'エディタ (授業モード): 問題を読み込んだ直後のタブ。タブ名は配布した初期コードのファイル名のまま (`p1.c`)。拡張子が二重に付かない (#828)',
+  },
+  {
+    file: '34-verify-spec-v1.png',
+    caption:
+      '検証 Web: 新仕様 typing-proof@1 の proof (凍結 proof の session。署名 cp と token 付き) の検証結果。仕様と言語の履歴のカードが出る。時刻アンカーは post-hoc を照合できないので partial (#934)',
+  },
+  {
+    file: '35-verify-spec-v1-card.png',
+    caption:
+      '検証 Web: 34 の「仕様と言語の履歴」カード。仕様の識別子 (typing-proof@1) と、チェーンから導いた言語の切り替えの履歴 (javascript → typescript → javascript。イベント番号付き。#934)',
   },
 ] as const;
 
@@ -848,6 +859,23 @@ test.describe('見た目・動きの証跡 @shots', () => {
     // 詳細を広げたカードは 800px に収まらず、下端がステータスバーで切れる。この 1 枚だけ縦に広げて撮る。
     await page.setViewportSize({ width: 1280, height: 1800 });
     await card.screenshot({ path: out('13-verify-anchoring.png'), animations: 'disabled' });
+  });
+
+  // 34〜35 (#934 / #916 D2): 新仕様 typing-proof@1 の proof の結果画面。shared の凍結 proof (session = 署名 cp と token 付き。言語を
+  // javascript → typescript → javascript と切り替えた記録) を検証 Web (fast) に入れる。凍結 proof のテスト鍵は dev サーバだけが信頼する
+  // (vite.verify.config.mjs)。カードは開いた状態で出る (履歴が見えるように)。
+  test('検証 Web の新仕様 typing-proof@1 の結果と言語の履歴を撮る @shots', async ({ page }) => {
+    const session = writeFrozenProof('session', join(OUT, 'frozen-v1'), 'session_proof.json');
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([session]);
+    await web.readVerdict('session_proof.json');
+    const card = page.locator('#card-spec');
+    await card.waitFor({ state: 'visible' });
+    // カード列はチャートの下にあり 800px には収まらない。この 1 枚だけ縦に広げて、結果画面全体を撮る
+    await page.setViewportSize({ width: 1280, height: 1800 });
+    await page.screenshot({ path: out('34-verify-spec-v1.png'), animations: 'disabled' });
+    await card.screenshot({ path: out('35-verify-spec-v1-card.png'), animations: 'disabled' });
   });
 
   // 06〜08 (#331): 検証中の進捗表示 (キャンセルボタン) と、キャンセルした後の表示。キャンセルは処理中の項目への

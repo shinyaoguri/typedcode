@@ -15,6 +15,8 @@ const TSX_CLI = createRequire(import.meta.url).resolve('tsx/cli');
 // exam の出題者鍵を E2E 用の公開鍵に差し替える resolve フックの登録 (#229)。
 // shared の localKeys.ts (開発者の鍵置き場。gitignore 済み) を書き換えずに、使い捨ての鍵を信頼させるための仕組み。
 const EXAM_KEYS_REGISTER = pathToFileURL(resolve(HERE, '../../exam-keys/node-register.mjs')).href;
+// 署名 cp・token の公開鍵に、shared の凍結 proof (typing-proof@1) のテスト鍵を足す resolve フックの登録 (#934)。exam と同じ仕組み。
+const CHECKPOINT_KEYS_REGISTER = pathToFileURL(resolve(HERE, '../../checkpoint-keys/node-register.mjs')).href;
 
 /**
  * verify-cli を実プロセスとして起動して proof を検証する。
@@ -96,10 +98,19 @@ export interface RunVerifyCliOptions {
    * `--exam-package` に E2E の fixture を渡すときだけ true にする。他の検証は本物の registry のまま走らせる。
    */
   examAuthorityKeys?: boolean;
+  /**
+   * 署名 cp・token の公開鍵に、shared の凍結 proof (`typing-proof-1/`。typing-proof@1) のテスト鍵を足して起動する (#934)。
+   * 凍結 proof を検証するときだけ true にする。他の検証は本物の registry (と開発者の localKeys) のまま走らせる。
+   * 検証 Web の dev サーバ (vite.verify.config.mjs) が同じ鍵を信頼するので、Web と CLI を同じ前提でそろえるために付ける。
+   */
+  frozenCheckpointKey?: boolean;
 }
 
 export function runVerifyCli(file: string, extraArgs: string[] = [], options: RunVerifyCliOptions = {}): CliResult {
-  const nodeArgs = options.examAuthorityKeys ? ['--import', EXAM_KEYS_REGISTER] : [];
+  const nodeArgs = [
+    ...(options.examAuthorityKeys ? ['--import', EXAM_KEYS_REGISTER] : []),
+    ...(options.frozenCheckpointKey ? ['--import', CHECKPOINT_KEYS_REGISTER] : []),
+  ];
   const res = spawnSync(process.execPath, [TSX_CLI, ...nodeArgs, CLI_ENTRY, file, ...extraArgs], {
     cwd: REPO_ROOT,
     encoding: 'utf-8',
@@ -174,6 +185,10 @@ export interface CliVerdictEntry {
   failedCheck: CliFailedCheck | null;
   /** `--analysis-bundle` の `processSummary` のうち E2E が数えるもの (Activity 行の元の値) */
   processSummary: { externalInputCount: number; focusLossCount: number; [k: string]: unknown };
+  /** `--result-json` の `spec` (#933): 検証に使った仕様。選べなかった入力は null */
+  spec: string | null;
+  /** `--result-json` の `languageHistory` (#933): typing-proof@1 の言語の切り替えの履歴。legacy と導けなかった proof は null */
+  languageHistory: Array<{ sequence: number; language: string }> | null;
 }
 
 export interface CliResultWithVerdicts extends CliResult {
@@ -223,6 +238,8 @@ export function runVerifyCliWithVerdicts(
       failedCheck: r.failedCheck,
       assurance: b.assurance,
       processSummary: b.processSummary,
+      spec: r.spec ?? null,
+      languageHistory: r.languageHistory ?? null,
     };
   });
   return { ...res, verdicts };

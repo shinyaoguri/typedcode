@@ -45,6 +45,16 @@ export interface VerifyVerdict extends VerifyFileState {
   tabStatus: VerifyFileStatus | null;
 }
 
+/** 結果パネルの「仕様と言語の履歴」カードの状態契約 (`#card-spec[data-spec]`・`.language-history-item[data-sequence][data-language]`。#934) */
+export interface VerifySpecInfo {
+  /** 仕様の識別子 (shared の `SpecId` の値そのもの)。legacy の proof では null (カードを出さない) */
+  spec: string | null;
+  /** 言語の切り替えの履歴 (チェーンの順) */
+  languageHistory: Array<{ sequence: number; language: string }>;
+  /** `unavailable` = 規則に合わず導けなかった / `empty` = 記録が 0 件 / null = 通常 */
+  historyState: string | null;
+}
+
 /**
  * ステータスバーの検証集約 (`#queue-status[data-proof-*]`, #282)。警告は passed に数える
  * (verify-cli の summary の `valid` と同じ軸)。判定が無い間 (検証中・proof 0 件) は属性が無いので null。
@@ -348,6 +358,26 @@ export class VerifyWebApp {
         severity: (el as HTMLElement).dataset.severity ?? '',
       }))
     );
+  }
+
+  /**
+   * いま開いている結果の「仕様と言語の履歴」カード (`#card-spec`。#934)。legacy の proof ではカードごと隠れて `spec` は null、
+   * 履歴は空。履歴を導けなかった (規則違反) ときは `historyState` が `unavailable`、記録が 0 件なら `empty` (通常は null)。
+   * `readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async specInfo(): Promise<VerifySpecInfo> {
+    const card = this.page.locator('#card-spec');
+    const history = this.page.locator('#spec-language-history');
+    return {
+      spec: await card.getAttribute('data-spec'),
+      languageHistory: await this.page.locator('#spec-language-history .language-history-item').evaluateAll((items) =>
+        items.map((el) => ({
+          sequence: Number((el as HTMLElement).dataset.sequence),
+          language: (el as HTMLElement).dataset.language ?? '',
+        }))
+      ),
+      historyState: await history.getAttribute('data-state'),
+    };
   }
 
   /**
