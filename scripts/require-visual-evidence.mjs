@@ -13,8 +13,9 @@
  * ルール:
  *   - 対象外 (pass): require-tests と同じ (タイトルが docs / ci / chore 型で見た目に効くパスを含まない、
  *     `(deps` を含む、author が dependabot[bot])。型の名乗りだけでは見た目の変更を免除しない (#591)
- *   - 見た目のファイル (isVisualFile): packages/(editor|verify)/*.html、
- *     packages/(editor|verify)/src/**\/*.css、packages/editor/src/ui/(components|dialogs)/**、
+ *   - 見た目のファイル (isVisualFile): packages/(editor|verify|author)/*.html、
+ *     packages/(editor|verify|author)/src/**\/*.css、packages/editor/src/ui/(components|dialogs)/**、
+ *     packages/author/src/ui/** と AuthorPage.ts (作問画面 /author の画面。#807)、
  *     packages/app-ui/styles/**\/*.css と packages/app-ui/src/(modal|dialogA11y).ts (editor と /author が共有する部品。#928)、
  *     packages/verify/src/ui/*.ts (直下のみ。AppController.ts / fileInput.ts を除く)、
  *     packages/verify/src/charts/**。テスト (require-tests の isTestFile) は数えない
@@ -57,10 +58,12 @@ export const NO_VISUAL_LABEL = 'no-visual-change';
 export const EVIDENCE_HEADING = '見た目の証跡';
 
 const VISUAL_PATTERNS = [
-  // Vite のページエントリ (index.html / author.html)
-  /^packages\/(editor|verify)\/[^/]+\.html$/,
-  /^packages\/(editor|verify)\/src\/.+\.css$/,
+  // Vite のページエントリ (editor / verify / author の index.html)
+  /^packages\/(editor|verify|author)\/[^/]+\.html$/,
+  /^packages\/(editor|verify|author)\/src\/.+\.css$/,
   /^packages\/editor\/src\/ui\/(components|dialogs)\//,
+  // 作問画面 (/author。#807 で packages/author へ移った)。ui/ は画面の部品、AuthorPage.ts は画面の骨組みを組む
+  /^packages\/author\/src\/(ui\/|AuthorPage\.ts$)/,
   // editor と /author が共有する CSS 部品と、そこから出したダイアログ (#928。以前は editor の src/styles と ui/components にあった)
   /^packages\/app-ui\/styles\/.+\.css$/,
   /^packages\/app-ui\/src\/(modal|dialogA11y)\.ts$/,

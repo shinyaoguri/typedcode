@@ -9,7 +9,7 @@
  * - `same-folder`: 今開いているフォルダと同じなので何も書いていないこと
  */
 
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import type { WorkspaceIssue } from '../workspace/examBundle.js';
 import type { ProblemCopyOutcome } from '../workspace/problemCopy.js';
 import { describeWriteFailure } from './messages.js';

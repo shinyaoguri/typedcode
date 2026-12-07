@@ -3,7 +3,7 @@
  * 理由は状態の層が機械可読な形で返し、文言はここで i18n から作る。
  */
 
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import type { ProblemPartRole, WorkspaceOpError } from '../workspace/authorWorkspace.js';
 import type { WorkspaceIssue } from '../workspace/examBundle.js';
 import type { FolderWriteResult } from '../workspace/materialFolder.js';

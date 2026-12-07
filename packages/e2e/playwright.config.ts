@@ -7,24 +7,28 @@ import { E2E_PORTS } from './ports.js';
  * round-trip を基本形にする (UI の見た目ではなく、暗号的に検証可能な成果物を
  * オラクルにする)。詳細は packages/e2e/README.md。
  *
- * 3 つのローカルサーバを起動する (ポートは既定値。E2E_EDITOR_PORT / E2E_WORKERS_PORT /
- * E2E_VERIFY_PORT で上書き可能):
+ * 4 つのローカルサーバを起動する (ポートは既定値。E2E_EDITOR_PORT / E2E_WORKERS_PORT /
+ * E2E_VERIFY_PORT / E2E_AUTHOR_PORT で上書き可能):
  *   - workers (wrangler dev 既定 :8787): /api/session/start・/api/verify-captcha・署名 CP
  *   - editor  (vite dev   既定 :5173): テスト対象アプリ (use.baseURL)
  *   - verify  (vite dev   既定 :5174): 検証 Web。Workers は呼ばない (verify/AGENTS.md)。
  *     URL は helpers/verifyWeb.ts が E2E_VERIFY_URL から組み立てる (baseURL は editor のまま)
+ *   - author  (vite dev   既定 :5175): 作問画面 (/author)。dev では editor の `/author` がここへ 302 で返すが、
+ *     spec は helpers/author.ts の authorUrl() が E2E_AUTHOR_URL から組み立てて直接開く (baseURL は editor のまま)
  *
  * editor/.env は既に Cloudflare の Turnstile テストキー (1x...AA = 常に pass) と
  * VITE_API_URL=http://localhost:8787 を指すため、追加設定なしでフルスタックが回る。
  */
 
-const { editor: EDITOR_PORT, workers: WORKERS_PORT, verify: VERIFY_PORT } = E2E_PORTS;
+const { editor: EDITOR_PORT, workers: WORKERS_PORT, verify: VERIFY_PORT, author: AUTHOR_PORT } = E2E_PORTS;
 const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${EDITOR_PORT}`;
 const isCI = !!process.env.CI;
 
 // verify Web の URL は helpers/verifyWeb.ts が読む。config は Playwright の worker プロセスでも
 // 評価されるので、ここで env に置けば spec 側へポートの既定値を二重に書かずに済む。
 process.env.E2E_VERIFY_URL ??= `http://localhost:${VERIFY_PORT}/`;
+// 作問画面の URL も同じ (helpers/author.ts の authorUrl())
+process.env.E2E_AUTHOR_URL ??= `http://localhost:${AUTHOR_PORT}/`;
 
 /** 通常の実行から外すタグ (`@shots` は SHOTS=1、`@nightly` は NIGHTLY=1、`@bench` は BENCH=1 のときだけ含める)。 */
 function excludedTags(): RegExp | undefined {
@@ -135,8 +139,14 @@ export default defineConfig({
       // packages/editor/vite.config.ts が EDITOR_PORT (server.port + strictPort) と
       // WORKERS_PORT (VITE_API_URL 追従) を既に読む実装になっている。受け口は
       // 実装済みで、これまで渡していなかっただけなので env で渡す。
-      // VERIFY_PORT は editor の `/verify` のリダイレクト先 (#829。verify-web-via-editor.spec.ts が通る。他の spec は verify を直接開く)。
-      env: { EDITOR_PORT: String(EDITOR_PORT), WORKERS_PORT: String(WORKERS_PORT), VERIFY_PORT: String(VERIFY_PORT) },
+      // VERIFY_PORT / AUTHOR_PORT は editor の `/verify` と `/author` のリダイレクト先 (#829 / #807。verify-web-via-editor.spec.ts が通る。
+      // 他の spec は verify と author を直接開く)。
+      env: {
+        EDITOR_PORT: String(EDITOR_PORT),
+        WORKERS_PORT: String(WORKERS_PORT),
+        VERIFY_PORT: String(VERIFY_PORT),
+        AUTHOR_PORT: String(AUTHOR_PORT),
+      },
       cwd: '../..',
       port: EDITOR_PORT,
       reuseExistingServer: !isCI,
@@ -153,6 +163,20 @@ export default defineConfig({
       env: { VERIFY_PORT: String(VERIFY_PORT) },
       cwd: '../..',
       port: VERIFY_PORT,
+      reuseExistingServer: !isCI,
+      timeout: 120_000,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+    {
+      name: 'author',
+      // 作問画面は署名鍵を持たない (出題者が入力する) ので、E2E 用の鍵の差し替えは要らない。editor 抜きで単独で起動する (#807)
+      command: 'npm run dev -w @typedcode/author',
+      // packages/author/vite.config.ts は AUTHOR_PORT があると server.port + strictPort にする
+      // (別プロセスが握っていたら黙ってずらさず失敗する)。
+      env: { AUTHOR_PORT: String(AUTHOR_PORT) },
+      cwd: '../..',
+      port: AUTHOR_PORT,
       reuseExistingServer: !isCI,
       timeout: 120_000,
       stdout: 'pipe',

@@ -15,11 +15,12 @@ Playwright (Chromium) でシナリオ実行 → export → verify-cli で検証
 
 各 spec の成功が何を保証し、何を観測しないか (fast / full の別、model-based E2E の探索範囲と既知の未観測の経路) は [docs/assurance-map.md](../../docs/assurance-map.md) にまとめている。
 
-Playwright の `webServer` が 3 つのローカルサーバを自動起動する:
+Playwright の `webServer` が 4 つのローカルサーバを自動起動する:
 
 - **workers** (`wrangler dev` :8787) — `/api/session/start`・`/api/verify-captcha`・署名 CP
 - **editor** (`vite dev` :5173) — テスト対象アプリ
 - **verify** (`vite dev` :5174) — 検証 Web。export した ZIP を入れて、判定を data-* の状態契約で読む
+- **author** (`vite dev` :5175) — 作問画面 (`/author`)。`helpers/author.ts` の `authorUrl()` で直接開く (editor の `/author` はここへ 302)
 
 `editor/.env` は Cloudflare の Turnstile **テストキー** (`1x00000000000000000000AA` =
 常に pass) と `VITE_API_URL=http://localhost:8787` を指すので、追加設定なしで
@@ -46,7 +47,7 @@ npm run report -w @typedcode/e2e        # 直近の HTML レポート (trace 付
 テストより前に globalSetup (`global-setup.ts`) が各サーバの名乗る作業ツリーの識別子を照合する (#552)。
 別の worktree のサーバや識別子を名乗らないサーバ (照合が入る前の版で動くもの・TypedCode 以外のプロセス) が
 ポートを握っていると、テストを 1 本も走らせずに「ポート N は別の作業ツリーのサーバが使用中 (相手: <パス>)」の
-形で落ちるので、そのサーバを止めるか `E2E_EDITOR_PORT` / `E2E_WORKERS_PORT` / `E2E_VERIFY_PORT` で
+形で落ちるので、そのサーバを止めるか `E2E_EDITOR_PORT` / `E2E_WORKERS_PORT` / `E2E_VERIFY_PORT` / `E2E_AUTHOR_PORT` で
 空きポートを指定する。本番ビルドのスモーク (`npm run test:build`) も、再利用しうる workers を
 `global-setup.build.ts` で同じく照合する (#560。`E2E_WORKERS_PORT` で空きポートへ逃がせる)。**exam の spec は editor と verify を E2E 用の設定 (出題者鍵を差し替える `vite.editor.config.mjs` /
 `vite.verify.config.mjs`) で起こすサーバが前提**なので、同じ作業ツリーの通常の `npm run dev` が 5173 / 5174 を握っていると、照合は通っても
@@ -75,8 +76,8 @@ e2e の後も手元の verifier が偽の出題者鍵を信頼し続ける。#22
 そのため [playwright.build.config.ts](playwright.build.config.ts) を別に持ち、
 `vite build` → `vite preview` (:4173) に対して
 [tests/production-build.spec.ts](tests/production-build.spec.ts) だけを走らせる
-(`npm run test:build`)。verify も build し、deploy と同じく editor の dist の `verify/` に
-重ねて ([scripts/stage-verify-dist.mjs](scripts/stage-verify-dist.mjs)) `/verify/` で開く。既定の `playwright.config.ts` は `testIgnore` でこの spec を
+(`npm run test:build`)。verify と author も build し、deploy と同じく editor の dist に
+(verify は `verify/`、author は `author.html` と `author-assets/`) 重ねて ([scripts/stage-pages-dist.mjs](../../scripts/stage-pages-dist.mjs)) `/verify/` と `/author.html` で開く。既定の `playwright.config.ts` は `testIgnore` でこの spec を
 外しているので、dev 向けシナリオの挙動は変わらない。
 
 ## 見た目・動きの証跡 (`npm run shots`)

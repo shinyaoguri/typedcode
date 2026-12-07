@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getI18n } from '../../../i18n/index.js';
+import { getI18n } from '../../i18n/index.js';
 import type { WorkspaceOpError } from '../../workspace/authorWorkspace.js';
 import type { WorkspaceIssue } from '../../workspace/examBundle.js';
 import { describeOpError, describeVerificationBlock, describeWorkspaceIssue } from '../messages.js';

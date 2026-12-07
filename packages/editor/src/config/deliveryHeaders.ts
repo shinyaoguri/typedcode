@@ -6,8 +6,9 @@
  * 両者の一致と、CSP の下で動くことを見る)。API の origin はビルドごとに違う (`VITE_API_URL`。preview・staging・
  * 本番で別) ので、静的な `public/_headers` には書けない。
  *
- * deploy では verify の dist が editor の dist の `verify/` に同居し、Pages は直下の `_headers` しか読まないので、
- * この CSP は `/verify/*` にも掛かる (verify も同じ CSP の下で動かす。#411 のメンテナ決定)。
+ * deploy では verify の dist が editor の dist の `verify/` に、author の dist が `author.html` と `author-assets/` に同居し
+ * (scripts/stage-pages-dist.mjs)、Pages は直下の `_headers` しか読まないので、この CSP は `/verify/*` と `/author` にも掛かる
+ * (verify と author も同じ CSP の下で動かす。#411 のメンテナ決定。origin の分離は #858)。
  *
  * CSP の許可は、アプリ自身が使う配信元だけにする (#411 のメンテナ決定。学校の外部教材は許可しない)。
  * - **`script-src` の `'unsafe-inline'` と `'unsafe-eval'` は、今の構成では外せない** (#411 の実測)。
@@ -37,7 +38,7 @@ export { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS };
 /** Turnstile の配信元 (script と iframe)。`TurnstileService.ts` の script の URL もここから作る */
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
-/** Font Awesome の stylesheet と webfont の配信元 (`index.html` / `author.html` の `<link>`) */
+/** Font Awesome の stylesheet と webfont の配信元 (editor の `index.html` と author の `index.html` の `<link>`) */
 export const FONT_AWESOME_ORIGIN = 'https://cdnjs.cloudflare.com';
 
 /** Cloudflare Web Analytics の beacon の script と、その送信先 */

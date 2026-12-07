@@ -15,7 +15,7 @@
  */
 
 import { escapeHtml } from '@typedcode/shared';
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import { diffOutputLines, type OutputLine } from '../verification/outputDiff.js';
 import type { CellStatus, TableCell, VerificationTable } from '../verification/verificationTable.js';
 

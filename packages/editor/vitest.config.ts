@@ -19,7 +19,7 @@ export default defineConfig({
         autoUpdate: process.env.COVERAGE_RATCHET === '1' ? (value: number) => Math.floor(value) : false,
         lines: 54,
         functions: 57,
-        branches: 47,
+        branches: 46, // 47 → 46: 作問画面 (packages/author) を出して分母から外れた分 (#807。ADR-0039 の例外。移動前 47.72 → 後 46.27)
         statements: 53,
       },
     },

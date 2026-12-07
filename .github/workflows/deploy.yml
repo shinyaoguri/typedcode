@@ -390,11 +390,10 @@ jobs:
           # production のビルドには渡さない (本番の verify は staging の鍵を信頼しない)
           TYPEDCODE_TRUST_STAGING_KEYS: 'true'
 
+      # editor の dist を土台に、verify を verify/ に、author を author.html と author-assets/ に重ねる (#807)。
+      # e2e の本番ビルド (playwright.build.config.ts) も同じスクリプトで同じ配置を作る
       - name: Merge build outputs
-        run: |
-          mkdir -p ./dist
-          cp -r ./packages/editor/dist/* ./dist/
-          cp -r ./packages/verify/dist ./dist/verify
+        run: node scripts/stage-pages-dist.mjs --out ./dist
 
       # deploy-preview.yml が run-id を指定してこの名前で落とす。名前を変えるときは両方を揃える。
       - name: Upload preview build
@@ -452,11 +451,10 @@ jobs:
           # production のビルドには渡さない (本番の verify は staging の鍵を信頼しない)
           TYPEDCODE_TRUST_STAGING_KEYS: 'true'
 
+      # editor の dist を土台に、verify を verify/ に、author を author.html と author-assets/ に重ねる (#807)。
+      # e2e の本番ビルド (playwright.build.config.ts) も同じスクリプトで同じ配置を作る
       - name: Merge build outputs
-        run: |
-          mkdir -p ./dist
-          cp -r ./packages/editor/dist/* ./dist/
-          cp -r ./packages/verify/dist ./dist/verify
+        run: node scripts/stage-pages-dist.mjs --out ./dist
 
       - name: Deploy Workers (Staging)
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -660,11 +658,10 @@ jobs:
           # ビルドには渡さないので、そちらの About は dev+<コミット> になる
           TYPEDCODE_VERSION: ${{ github.ref_name }}
 
+      # editor の dist を土台に、verify を verify/ に、author を author.html と author-assets/ に重ねる (#807)。
+      # e2e の本番ビルド (playwright.build.config.ts) も同じスクリプトで同じ配置を作る
       - name: Merge build outputs
-        run: |
-          mkdir -p ./dist
-          cp -r ./packages/editor/dist/* ./dist/
-          cp -r ./packages/verify/dist ./dist/verify
+        run: node scripts/stage-pages-dist.mjs --out ./dist
 
       - name: Deploy Workers (Production)
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3

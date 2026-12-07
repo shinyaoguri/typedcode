@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   TWO_PROBLEMS,
   appendToEditor,
+  authorUrl,
   authorRoot,
   dialog,
   documentState,
@@ -21,7 +22,7 @@ import {
  *
  * ネイティブのフォルダのピッカーは Playwright で操作できないので、OPFS (`navigator.storage.getDirectory()`)
  * のディレクトリハンドルを dev 限定フック `window.__tcTestAuthorWorkspace` で教材フォルダとして渡す
- * (packages/editor/src/authoring/workspace/devWorkspaceHook.ts)。`openInPage` は実際の画面にそのフォルダを
+ * (packages/author/src/workspace/devWorkspaceHook.ts)。`openInPage` は実際の画面にそのフォルダを
  * 開かせるので、エクスプローラー・タブ・保存・競合の選択は画面の部品で操作し、状態は状態契約の `data-*` で読む
  * (packages/editor/AGENTS.md「状態契約」)。外部での変更は OPFS のファイルへ直接書いて模擬する。
  *
@@ -50,7 +51,7 @@ async function saveActive(page: Page): Promise<void> {
 test('/author: OPFS のフォルダに保存し、読み直した後に前回のフォルダで再開して同じ内容を読める', async ({ page }) => {
   const PATH = '過去問/探索.problem.yaml';
   const CONTENT = 'format: tc-problem/1\nid: 探索\nstatement: 探索.md\n';
-  await page.goto('/author');
+  await page.goto(authorUrl());
   await waitForAuthorHook(page);
 
   const saved = await page.evaluate(
@@ -84,7 +85,7 @@ test('/author: OPFS のフォルダに保存し、読み直した後に前回の
 });
 
 test('/author: 何も覚えていなければ起動画面を出す', async ({ page }) => {
-  await page.goto('/author');
+  await page.goto(authorUrl());
   await expect(authorRoot(page)).toHaveAttribute('data-workspace-state', 'welcome');
   await expect(page.locator('[data-action="open-folder"]')).toBeVisible();
 });

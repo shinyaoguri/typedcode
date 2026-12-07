@@ -10,8 +10,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { sessionDbName, setStorageNamespace } from '../../../core/storageKeys.js';
-import { clearCurrentModeData } from '../../../utils/StorageClearHelper.js';
 import {
   createMaterialFolderIn,
   pickDirectoryHandle,
@@ -20,9 +18,6 @@ import {
 } from '../folderAccess.js';
 import { FolderHandleStore, WORKSPACE_DB_NAME } from '../folderHandleStore.js';
 import { FakeFileSystem, isFakeHandle } from './fakeDirectoryHandle.js';
-
-/** 入口のモード (editor の `ALL_EDITOR_MODES` の写し。authoring が editor の `core/mode` を import しないため、ここに持つ) */
-const ALL_EDITOR_MODES = ['casual', 'class', 'assignment', 'exam'] as const;
 
 const realStructuredClone = globalThis.structuredClone;
 
@@ -220,42 +215,11 @@ describe('pickDirectoryHandle', () => {
   });
 });
 
-describe('workspace DB and mode reset', () => {
-  afterEach(() => {
-    setStorageNamespace('casual');
-  });
-
-  function memoryStorage(): Storage {
-    const map = new Map<string, string>();
-    return {
-      getItem: (k: string) => map.get(k) ?? null,
-      setItem: (k: string, v: string) => void map.set(k, v),
-      removeItem: (k: string) => void map.delete(k),
-      clear: () => map.clear(),
-      key: (i: number) => [...map.keys()][i] ?? null,
-      get length() {
-        return map.size;
-      },
-    } as Storage;
-  }
-
-  it('the workspace DB is never one of the per-mode session DBs', () => {
-    const sessionDbs = ALL_EDITOR_MODES.map((mode) => {
-      setStorageNamespace(mode);
-      return sessionDbName();
-    });
-    expect(sessionDbs).not.toContain(WORKSPACE_DB_NAME);
-  });
-
-  it('resetting any mode keeps the remembered material folder', async () => {
-    vi.stubGlobal('indexedDB', factory);
-    vi.stubGlobal('localStorage', memoryStorage());
-    vi.stubGlobal('sessionStorage', memoryStorage());
-    await new FolderHandleStore().save(folderWith().root());
-    for (const mode of ALL_EDITOR_MODES) {
-      setStorageNamespace(mode);
-      await clearCurrentModeData();
-    }
-    expect((await new FolderHandleStore().load())?.name).toBe('教材');
+describe('workspace DB name', () => {
+  it('stays outside the typedcode-session* namespace that the mode reset deletes', () => {
+    // editor の「このモードをリセット」は `typedcode-session*` だけを消す。ここが動くと教材フォルダの記憶が消える。
+    // 名前は editor 側のテスト (utils/__tests__/StorageClearHelper.authorWorkspace.test.ts) も同じ文字列で見張る
+    expect(WORKSPACE_DB_NAME).toBe('typedcode-author-workspace');
+    expect(WORKSPACE_DB_NAME.startsWith('typedcode-session')).toBe(false);
   });
 });

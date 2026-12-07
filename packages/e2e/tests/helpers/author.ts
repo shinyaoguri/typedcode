@@ -6,7 +6,7 @@ import { BOOT_TIMEOUT_MS } from './app.js';
  *
  * ネイティブのフォルダのピッカーは Playwright で操作できないので、OPFS (`navigator.storage.getDirectory()`) に
  * 教材フォルダを作り、dev 限定フック `window.__tcTestAuthorWorkspace.openInPage` で実際の画面に開かせる
- * (packages/editor/src/authoring/workspace/devWorkspaceHook.ts)。画面の状態は状態契約の `data-*` で読み、
+ * (packages/author/src/workspace/devWorkspaceHook.ts)。画面の状態は状態契約の `data-*` で読み、
  * 文書のテキストはフックの `document(path)` で読む (Monaco の表示は空白・折り返しで照合しにくい)。
  * 外部での変更は、テストが OPFS のファイルに直接書いて模擬する。
  */
@@ -40,6 +40,26 @@ export async function waitForAuthorHook(page: Page): Promise<void> {
   });
 }
 
+/**
+ * 作問画面 (`packages/author`) の URL。dev 設定 (playwright.config.ts) が `E2E_AUTHOR_URL` を置く。
+ * author は editor とは別の dev サーバ (別のポート = 別の origin) で動くので、baseURL (editor) では開けない。
+ * (dev では editor の `/author` が author の dev サーバへ 302 を返すが、spec は直接開く)
+ */
+export function authorUrl(): string {
+  const url = process.env.E2E_AUTHOR_URL;
+  if (!url) throw new Error('E2E_AUTHOR_URL is not set (playwright.config.ts sets it for the dev config)');
+  return url;
+}
+
+/** 今のページが作問画面と同じ origin か (既に開いているなら開き直さない) */
+function isOnAuthor(page: Page): boolean {
+  try {
+    return new URL(page.url()).origin === new URL(authorUrl()).origin;
+  } catch {
+    return false;
+  }
+}
+
 /** `/author` の root (`#author-root`) */
 export function authorRoot(page: Page): Locator {
   return page.locator('#author-root');
@@ -53,7 +73,7 @@ export async function waitForOpenFolder(page: Page, folder: string): Promise<voi
 
 /** OPFS に教材フォルダを作り直して (サブフォルダも作る) 画面に開かせる */
 export async function openAuthorFolder(page: Page, folder: string, files: Record<string, string>): Promise<void> {
-  if (!page.url().includes('/author')) await page.goto('/author');
+  if (!isOnAuthor(page)) await page.goto(authorUrl());
   await waitForAuthorHook(page);
   await page.evaluate(
     async ({ folder, files }) => {
@@ -166,7 +186,7 @@ export function dialog(page: Page, name: string): Locator {
 // 検証 (#799)
 // ============================================================================
 
-/** 偽の検証の入口の対応表の 1 行 (packages/editor/src/authoring/verification/fakeRunner.ts) */
+/** 偽の検証の入口の対応表の 1 行 (packages/author/src/verification/fakeRunner.ts) */
 export interface FakeVerificationEntry {
   filename: string;
   stdin?: string;
@@ -405,12 +425,12 @@ export interface ParsedCase {
 }
 
 /**
- * ケースファイルのテキストを、画面と同じ parser (`authoring/workspace/definitions.ts` の `parseCasesDefinition`) で読む
- * (#798)。e2e は yaml を依存に持たないので、dev サーバが配る editor のモジュールをページの中で import する。読めなければ例外
+ * ケースファイルのテキストを、画面と同じ parser (`workspace/definitions.ts` (author) の `parseCasesDefinition`) で読む
+ * (#798)。e2e は yaml を依存に持たないので、dev サーバが配る author のモジュールをページの中で import する。読めなければ例外
  */
 export async function parseCasesText(page: Page, text: string): Promise<ParsedCase[]> {
   const result = (await page.evaluate(
-    `import('/src/authoring/workspace/definitions.ts').then((m) => m.parseCasesDefinition(${JSON.stringify(text)}))`
+    `import('/src/workspace/definitions.ts').then((m) => m.parseCasesDefinition(${JSON.stringify(text)}))`
   )) as { ok: true; value: ParsedCase[] } | { ok: false; issues: unknown };
   if (!result.ok) throw new Error(`cases file is not readable: ${JSON.stringify(result.issues)}`);
   return result.value;

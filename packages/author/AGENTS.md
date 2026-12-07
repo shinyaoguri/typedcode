@@ -1,0 +1,53 @@
+# packages/author — AGENTS.md
+
+`@typedcode/author` は **教材フォルダの問題を編集・検証し、配布物 (`.tcexam` / `.tcclass`) を書き出す作問画面 (`/author`)** (private。ADR-0051 / ADR-0052、#807)。もとは editor の `authoring/`。
+
+このファイルには、毎回読む責務・不変条件・罠の見出しだけを置く。理由・例外・表は [docs/](docs/) にあるので、当たる文書をコードを触る前に読む (置き場の規則は root の [AGENTS.md](../../AGENTS.md)「ドキュメント階層」)。
+
+## 責務と境界
+
+- **持つ**: 教材フォルダ (File System Access API) の読み書き・競合検出 (`workspace/`)、問題・試験定義・ケースの編集 UI (`ui/`・`AuthorPage.ts`)、問題の一括検証 (`verification/`)、配布物の組み立て (`distribution.ts`・`examPackageAuthoring.ts`・`classPackageAuthoring.ts`)、`/author` 用の翻訳 (`i18n/`)
+- **持たない**: 暗号・配布物の形式 (`@typedcode/shared`)、コード実行 (`@typedcode/code-runtime`)、共有 UI 部品 (`@typedcode/app-ui`)、記録・proof (editor。作問画面は proof を記録しない)
+- **`@typedcode/editor` / `@typedcode/verify` の `src` は import しない** (相対パスでも)。`grep -rnE "(\.\./)+(editor|author|verify)/src" packages/{editor,author,verify}/src` が 0 件のまま保つ (ADR-0052)。editor 側からも author を import しない
+
+## 触る前に読む
+
+| 触るもの | 先に読む |
+|---|---|
+| 教材フォルダ・文書・コピー・ケースフォーム・表示の登録 (`workspace/`・`ui/`) | [docs/pitfalls/authoring.md](docs/pitfalls/authoring.md) |
+| `data-*` 属性・dev フックと、それを読む E2E | [docs/state-contract.md](docs/state-contract.md) |
+| 実行・ターミナル・Vite の実行系の設定 | [packages/code-runtime/AGENTS.md](../code-runtime/AGENTS.md) |
+| `showModal`・`dialogA11y`・markdown・共通 CSS | [packages/app-ui/AGENTS.md](../app-ui/AGENTS.md) |
+
+## 重要な不変条件
+
+1. **署名鍵・監督コードを教材フォルダ・IndexedDB・localStorage に書かない** (ADR-0051 D7)。書き出しのパネルの入力欄にだけ置く
+2. **editor と同じ origin の間 (#858 まで) は、IndexedDB の DB 名 (`typedcode-author-workspace`) と localStorage のキー (表示言語・テーマ) を変えない**。editor の「このモードをリセット」はセッション DB (`typedcode-session*`) だけを消し、作問画面の記憶を消さない。この約束は author 側 (`folderAccess.test.ts`) と editor 側 (`StorageClearHelper.test.ts`) の両方のテストが見張る
+3. **dev フック `__tcTestAuthorWorkspace` は `main.ts` の `import.meta.env.DEV` ガードの中だけで読み込む**: 本番ビルドに残さない (`production-build.spec.ts` が見る)
+4. **翻訳は editor から写した author の分だけを `i18n/` に持つ**: キーを足したら `translations/{ja,en}.ts` と `types.ts` を同時に直す。ja / en のキーの一致と、コードが読むキーの存在は `i18n/__tests__/translationKeys.test.ts` が見張る
+5. **`workspace/settleOnCommit.ts` は editor の `services/IndexedDBHelper.ts` の複製**: author は editor を import しないので写した。どちらかを直したら両方直す
+
+## 状態契約 (data-* 属性)
+
+E2E (`packages/e2e`) は `/author` の状態を、翻訳テキストや CSS クラスではなく [docs/state-contract.md](docs/state-contract.md) の **data-\* 属性** と dev フック `__tcTestAuthorWorkspace` で読む。**この契約を変えるときは、`packages/e2e` の `author-*.spec.ts` と同じ PR で変える**。
+
+## よくある罠
+
+見出しだけを並べる。本文は [docs/pitfalls/authoring.md](docs/pitfalls/authoring.md) の同じ見出し。
+
+- 教材フォルダのハンドルはセッション DB と別の IndexedDB に置く (#795 / ADR-0051)
+- 教材フォルダの定義ファイルは `workspace/definitions.ts` を通して書く (#794 / ADR-0051)
+- 作問画面の状態は `AuthorWorkspace` に置き、開いている文書のファイルを裏で読み直さない (#796 / ADR-0051)
+- ファイルの種類ごとの表示は `ui/documentViews.ts` に登録する (#797)
+- 問題のコピーは保存済みの内容から作り、コピー先を覚えない (#800 / ADR-0051)
+- ケースファイルのフォームは、利用者が触った欄だけを文書に書く (#798)
+- 本番は editor の dist に重ねて出し、assets は `author-assets/` へ出す (#807)
+
+## 開発・配信
+
+- dev: `npm run dev:author` (既定 5175。`npm run dev` はセットで起こし、使用中ならセットごと +10。editor の dev サーバの `/author` はここへ 302)。本番ビルドは `npm run build:author`、配信物の組み立ては root の `scripts/stage-pages-dist.mjs` ([ADR-0052](../../docs/adr/0052-independent-app-packages-and-deployments.md))
+- `vite.config.ts` は実行系の設定を `../code-runtime/vite.ts` から相対パスで読む。editor をビルドしなくても `npm run typecheck|test:run|build -w @typedcode/author` が通る
+
+## テスト
+
+ユニットテストは `src/**/__tests__/` (vitest。DOM が要るファイルは `// @vitest-environment happy-dom`)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。画面の振る舞いは `packages/e2e` の `author-*.spec.ts`。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。

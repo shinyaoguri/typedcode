@@ -7,7 +7,7 @@
 
 import type { CreatedExamPackage } from './examPackageAuthoring.js';
 import { formatProctorTokenForDisplay } from './examPackageAuthoring.js';
-import { t } from '../i18n/index.js';
+import { t } from './i18n/index.js';
 
 /**
  * 控えのプレーンテキストを組み立てる。コードは平文 manifest に含まれず紛失すると復号不能なので、

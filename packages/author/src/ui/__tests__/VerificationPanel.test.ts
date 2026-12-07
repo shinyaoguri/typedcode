@@ -13,7 +13,7 @@ import {
   startTable,
   type VerificationTable,
 } from '../../verification/verificationTable.js';
-import { t } from '../../../i18n/index.js';
+import { t } from '../../i18n/index.js';
 import { VerificationPanel } from '../VerificationPanel.js';
 
 const solutions: VerificationSolution[] = [

@@ -14,7 +14,7 @@
  * - `setFakeVerification(entries)` / `fakeVerificationCalls()`: 検証の実行の入口を偽物 (`verification/fakeRunner.ts`)
  *   に差し替え、呼ばれた順を読む (#799)
  *
- * `authorMain.ts` が `import.meta.env.DEV` のガードの中で dynamic import するので、本番ビルドには入らない
+ * `main.ts` が `import.meta.env.DEV` のガードの中で dynamic import するので、本番ビルドには入らない
  * (production-build.spec が `/author` で undefined であることを見張る)。返す値はどれも `page.evaluate` で
  * 受け取れる形 (文字列・配列・プレーンなオブジェクト) にする。
  */

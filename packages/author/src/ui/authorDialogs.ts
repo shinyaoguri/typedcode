@@ -1,7 +1,7 @@
 /**
  * 作問画面のダイアログ (#796)。`window.prompt` / `confirm` を使わず `showModal` で作る (E2E が操作できるように)。
  *
- * どれも overlay に `data-dialog`、ボタンに `data-action` を付ける (packages/editor/AGENTS.md「状態契約」):
+ * どれも overlay に `data-dialog`、ボタンに `data-action` を付ける (packages/author/AGENTS.md「状態契約」):
  * - `new-problem` / `create-folder` (名前の入力): 入力欄 `[data-field="name"]`、`ok` / `cancel`
  * - `add-part`: `select[data-field="role"]`・`[data-field="name"]`、`ok` / `cancel`
  * - `assign-part`: `select[data-field="role"]`・`select[data-field="path"]`、`ok` / `cancel`
@@ -13,7 +13,7 @@
  */
 
 import { escapeHtml } from '@typedcode/shared';
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import { type ModalButton, showModal } from '@typedcode/app-ui/modal';
 import type { AddableRole } from '../workspace/authorWorkspace.js';
 import type { FolderConflictReason } from '../workspace/materialFolder.js';

@@ -1,6 +1,6 @@
 /**
  * E2E 用の偽の非対話の実行の入口 (#799)。dev フック (`workspace/devWorkspaceHook.ts`) だけが使い、本番ビルドには
- * 入らない (フックは `authorMain.ts` の `import.meta.env.DEV` ガードの中で dynamic import される)。
+ * 入らない (フックは `main.ts` の `import.meta.env.DEV` ガードの中で dynamic import される)。
  *
  * PR ごとの E2E は実物のコンパイラを使わないので、与えた対応表 (ファイル名と stdin → 結果) どおりに結果を返す。
  * `hang: true` の行は、中止 (signal) されるまで終わらない (実行中のまま止まったコンパイルや無限ループの代役)。

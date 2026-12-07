@@ -16,7 +16,7 @@
  * `DOCUMENT_KINDS` に 1 行足す。先に並んだ種類が勝つので、狭い一致 (接尾辞) を広い一致 (拡張子) より前に置く。
  */
 
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import { renderMarkdown } from '@typedcode/app-ui/markdown';
 import type { AuthorWorkspace } from '../workspace/authorWorkspace.js';
 import { mountCasesForm } from './CasesFormView.js';

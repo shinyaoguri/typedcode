@@ -23,7 +23,7 @@
  * - 問題のコピー (#800): エクスプローラーの「別のフォルダへコピー」で、ピッカーで選んだフォルダへ問題定義と参照ファイルを
  *   保存済みの内容で写す (`workspace/problemCopy.ts`)。結果は `copy-result` のダイアログ。コピー先は覚えない
  * - 状態契約: `#author-root` に `data-workspace-state` (`welcome` / `opening` / `open`)・`data-folder-name`・
- *   `data-dirty-count`。部品の契約は各部品の冒頭を参照 (packages/editor/AGENTS.md「状態契約」)
+ *   `data-dirty-count`。部品の契約は各部品の冒頭を参照 (packages/author/AGENTS.md「状態契約」)
  *
  * 署名鍵 (JWK)・監督コードは書き出しのパネルの入力欄にだけ置き、教材フォルダにも IndexedDB にも localStorage にも書かない
  * (ADR-0051 D7)。Monaco は proof / tracking に依らず単体で使う (authoring は proof を記録しない)。
@@ -31,7 +31,7 @@
 
 import * as monaco from 'monaco-editor';
 import { escapeHtml, type ClassPolicyPreset } from '@typedcode/shared';
-import { t, getI18n } from '../i18n/index.js';
+import { t, getI18n } from './i18n/index.js';
 import { formatProctorTokenForDisplay, generateProctorToken, type CreatedExamPackage } from './examPackageAuthoring.js';
 import { generateAuthorityKey } from './authorityKey.js';
 import { createDistribution, type ExamSecrets } from './distribution.js';

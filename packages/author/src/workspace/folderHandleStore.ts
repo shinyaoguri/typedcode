@@ -11,7 +11,7 @@
  * - 書き込みは transaction の commit で成功とする (`settleOnCommit`)
  */
 
-import { settleOnCommit } from '../../services/IndexedDBHelper.js';
+import { settleOnCommit } from './settleOnCommit.js';
 
 /** ハンドルを覚える DB の名前。セッション DB (`typedcode-session*`) と重ならない */
 export const WORKSPACE_DB_NAME = 'typedcode-author-workspace';

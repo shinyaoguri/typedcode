@@ -70,6 +70,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 |---------|------|
 | `@typedcode/shared` | 型定義、ハッシュチェーン、PoSW、署名検証、共通ユーティリティ。ブラウザ/Node 両方で動く |
 | `@typedcode/editor` | Monaco エディタ + 録画ロジック + エクスポート機能 (Vite, ブラウザ) |
+| `@typedcode/author` | 作問画面 `/author` (Vite, ブラウザ)。教材フォルダの編集・一括検証・`.tcexam` / `.tcclass` の書き出し |
 | `@typedcode/verify` | proof 検証 UI (Vite, ブラウザ) |
 | `@typedcode/verify-cli` | proof 検証 CLI (Node ≥24) |
 | `@typedcode/workers` | Cloudflare Workers (Turnstile + 署名チェックポイント + 検証 endpoint) |
@@ -1186,7 +1187,7 @@ typing-proof@1 の検証器 (#914) は、構造を確かめた proof を root �
 4. 出力された秘密鍵 JWK / keyId を `packages/workers/.dev.vars` に貼る
 5. dev KV namespace 作成 (上記 9.1 ステップ 1 と同じ)、`wrangler.toml` 編集
 6. **skip-worktree**: `git update-index --skip-worktree packages/workers/wrangler.toml`
-7. `npm run dev` で 3 サーバ起動 (editor:5173, verify:5174, workers:8787)
+7. `npm run dev` で 4 サーバ起動 (editor:5173, verify:5174, author:5175, workers:8787)
 
 ### 9.3. proof の検証 (検証者側)
 

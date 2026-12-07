@@ -7,9 +7,9 @@
  */
 
 import '@xterm/xterm/css/xterm.css';
-import '../styles/author.css';
+import './styles/author.css';
 import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
-import { initDOMi18n } from '../i18n/index.js';
+import { initDOMi18n } from './i18n/index.js';
 import { AuthorPage } from './AuthorPage.js';
 
 // テーマ適用 (編集アプリと同じ localStorage キーを尊重。既定 dark)。

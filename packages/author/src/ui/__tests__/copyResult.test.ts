@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getI18n } from '../../../i18n/index.js';
+import { getI18n } from '../../i18n/index.js';
 import { type CopyResultOutcome, describeCopyResult } from '../copyResult.js';
 
 /** 問題のコピーの結果 → 結果のダイアログの形 (#800) */

@@ -22,7 +22,7 @@
  * 教材の文字列 (名前・値) は textContent / value で入れる。
  */
 
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import type { ViewContext, ViewInstance } from './documentViews.js';
 import { type CaseDefinition, type CaseMatch, parseCasesDefinition } from '../workspace/definitions.js';
 import {

@@ -5,7 +5,7 @@
  * (既定の入口は `@typedcode/code-runtime/non-interactive` (`runNonInteractive.ts`)、テストは偽物)。
  * 結果は proof にも教材フォルダにも記録しない (呼び出し側の画面が表示するだけ)。
  *
- * ケースの型は教材フォルダの読み込み (`authoring/workspace/`) とは独立に、ここで要る分だけ持つ。
+ * ケースの型は教材フォルダの読み込み (`workspace/`) とは独立に、ここで要る分だけ持つ。
  */
 
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';

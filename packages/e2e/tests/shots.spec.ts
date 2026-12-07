@@ -17,6 +17,7 @@ import {
   MAX_PROBLEM,
   TWO_PROBLEMS,
   appendToEditor,
+  authorUrl,
   createOpfsFolder,
   editorGroup,
   openAuthorFolder,
@@ -298,7 +299,7 @@ function bundleWebp(frames: string[], dest: string): void {
 
 /** /author の起動画面 (覚えているフォルダが無い新しい context) を撮る (#796) */
 async function shootAuthorWelcome(page: Page, file: ShotFile): Promise<void> {
-  await page.goto('/author');
+  await page.goto(authorUrl());
   await expect(page.locator('#author-root')).toHaveAttribute('data-workspace-state', 'welcome', { timeout: 60_000 });
   await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
 }

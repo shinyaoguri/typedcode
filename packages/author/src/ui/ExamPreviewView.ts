@@ -14,7 +14,7 @@
  */
 
 import type { ExamBundleProblem } from '@typedcode/shared';
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import { renderMarkdown } from '@typedcode/app-ui/markdown';
 import type { ViewContext, ViewInstance } from './documentViews.js';
 import { renderIssueList } from './issueList.js';

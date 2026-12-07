@@ -15,7 +15,7 @@
 
 import * as monaco from 'monaco-editor';
 import { escapeHtml } from '@typedcode/shared';
-import { t } from '../../i18n/index.js';
+import { t } from '../i18n/index.js';
 import type { AuthorWorkspace, WorkspaceChange } from '../workspace/authorWorkspace.js';
 import { workspaceBasename } from '../workspace/paths.js';
 import { documentKindFor, resolveView, type ViewInstance } from './documentViews.js';
