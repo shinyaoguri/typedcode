@@ -15,7 +15,7 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXECUTOR_FILE="$SCRIPT_DIR/../src/executors/c/CExecutor.ts"
+EXECUTOR_FILE="$SCRIPT_DIR/../../code-runtime/src/executors/c/CExecutor.ts"
 TEMP_DIR=$(mktemp -d)
 CLANG_WEBC="$TEMP_DIR/clang.webc"
 R2_BUCKET="typedcode-assets"
@@ -121,5 +121,5 @@ echo "Version: $CURRENT_VERSION -> $VERSION"
 echo ""
 echo "Next steps:"
 echo "  1. Test locally: npm run dev:editor"
-echo "  2. Commit the change: git add src/executors/c/CExecutor.ts"
+echo "  2. Commit the change: git add ../code-runtime/src/executors/c/CExecutor.ts"
 echo "  3. Push and deploy"

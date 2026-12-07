@@ -4,7 +4,7 @@
  *
  * なぜ Worker に入れるか: Wasmer の `Process.kill()` は協調的で、走っている wasm (重いコンパイル中の clang や、
  * 利用者の無限ループ) を止めない。止めた run は aborted で終わっても、wasm は SDK の worker の上で走り続けて
- * CPU とメモリを持ち続け、`wasmer.close()` もそれを待つ (docs/pitfalls/code-execution.md)。Worker ごと
+ * CPU とメモリを持ち続け、`wasmer.close()` もそれを待つ (packages/code-runtime/docs/pitfalls/code-execution.md)。Worker ごと
  * `terminate()` すれば、その中の SDK の worker pool (nested worker) と wasm も一緒に止まる。
  *
  * 契約:

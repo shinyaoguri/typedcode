@@ -1,0 +1,23 @@
+# packages/app-ui — AGENTS.md
+
+`@typedcode/app-ui` は **editor と `/author` が共有する、画面まわりの内部ライブラリ** (private。配布しない。#928 / ADR-0052)。アプリのビルドに取り込まれる。
+
+## 責務と境界
+
+- **持つ**: `showModal` (`src/modal.ts`)、ダイアログの a11y (`src/dialogA11y.ts` = `attachDialogA11y` / `showStaticDialog`)、問題文の markdown 描画 (`src/markdown.ts` = marked + DOMPurify)、Monaco の worker 設定 (`src/monacoConfig.ts`)、editor と `/author` が同じクロムを使うための CSS 部品 (`styles/`。`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`)
+- **持たない**: カウントダウン・ロック画面 (editor の `ui/components/Modal.ts`)、翻訳 (呼び出し側が文言を渡す)、アプリ固有の画面と状態。`@typedcode/editor` / `@typedcode/author` は import しない
+
+## 入口 (package.json の `exports`)
+
+`./markdown`・`./dialog-a11y`・`./modal`・`./monaco-config`・`./styles/*` (CSS はアプリの CSS から `@import "@typedcode/app-ui/styles/components/_tabs.css"` の形で読む。順序はアプリの CSS が決める)。
+
+## 重要な不変条件
+
+1. **ダイアログは `dialogA11y.ts` の `attachDialogA11y` を使う (#305)**: 閉じる経路を 1 つの冪等な close に集約し、その中で `close()` を呼ぶ。詳しくは [editor の罠](../editor/docs/pitfalls/recording-ui-build.md)
+2. **問題文は `renderMarkdown` を通して描画する**: 受験時 (ProblemPanel) と出題プレビュー (`/author`) が同じレンダラを使い、DOMPurify で sanitize してから挿入する (ADR-0012)
+3. **CSS の `@import` の順序を変えない**: editor の `main.css` と `/author` の `author.css` は、これらの部品を決まった順で読む。カスケードの順序が変わると見た目が変わる
+4. **`showModal` の `data-dialog` / `data-action` は状態契約**: E2E が読む ([editor の docs/state-contract.md](../editor/docs/state-contract.md))
+
+## テスト
+
+ユニットテストは `src/__tests__/` (vitest。DOM が要るファイルは `// @vitest-environment happy-dom`)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。見た目と a11y は `packages/e2e` が担う。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。

@@ -5,7 +5,10 @@
 
 "pkg:editor":
   - changed-files:
-      - any-glob-to-any-file: "packages/editor/**"
+      - any-glob-to-any-file:
+          - "packages/editor/**"
+          - "packages/code-runtime/**"
+          - "packages/app-ui/**"
 
 "pkg:verify":
   - changed-files:

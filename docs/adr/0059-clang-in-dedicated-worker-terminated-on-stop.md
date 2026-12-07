@@ -69,7 +69,7 @@ C / C++ は `@wasmer/sdk` の上の clang 16 (webc) で、エディタの親ペ�
 
 **Option A** を採る。Wasmer と clang を run 用の専用の同じ origin の module Worker (`executors/c/clangWorker.ts`) で動かし、停止では Worker を `terminate()` して、次の run で作り直す。C / C++ のコードは WASI の中にいて、ページの記録に届かない。だから要るのは opaque origin の隔離 (Option B) ではなく、確実に止められる箱である。
 
-契約 (詳細は `packages/editor/docs/pitfalls/code-execution.md`):
+契約 (詳細は `packages/code-runtime/docs/pitfalls/code-execution.md`):
 
 - 代理 (`ClangWorkerExecutor`) の `abort()` の動き:
   - run が走っていれば (作り直しの初期化中・コンパイル中・実行中)、Worker を terminate して run を `aborted` で確定する

@@ -75,7 +75,7 @@ TypedCode の捕捉・分析・コホート基準が、**IME (各言語の入力
 
 ## 6. ダイアログの実装規約 (editor)
 
-捕捉・分析の公平性とは別に、editor 自体をキーボード・スクリーンリーダーで使えることも一次要件とする (#305)。**ダイアログを足す・直すときは `packages/editor/src/ui/components/dialogA11y.ts` の `attachDialogA11y` を使う**。
+捕捉・分析の公平性とは別に、editor 自体をキーボード・スクリーンリーダーで使えることも一次要件とする (#305)。**ダイアログを足す・直すときは `packages/app-ui/src/dialogA11y.ts` (`@typedcode/app-ui/dialog-a11y`) の `attachDialogA11y` を使う**。
 
 - 付与するもの: `role="dialog"` / `aria-modal="true"` / タイトルを指す `aria-labelledby`、開いた直後の初期フォーカス、Tab / Shift+Tab の閉じ込め、Escape、閉じたあとの起点へのフォーカス復帰
 - document に付けるリスナーはヘルパが持ち、`close()` で解放する (冪等)。**閉じる経路 (ボタン・overlay・Escape・プログラムからの close) を 1 つの close 関数に集約し、その中で `close()` を呼ぶ**。経路ごとに解放を書くと取りこぼす

@@ -1,0 +1,41 @@
+# packages/code-runtime — AGENTS.md
+
+`@typedcode/code-runtime` は **editor と `/author` が共有する、ブラウザ内のコード実行の内部ライブラリ** (private。配布しない。#928 / ADR-0052)。アプリのビルドに取り込まれる。
+
+このファイルには、毎回読む責務・不変条件・罠の見出しだけを置く。理由・例外・回帰テストは [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md) にあるので、コードを触る前に読む。
+
+## 責務と境界
+
+- **持つ**: 言語別の実行器 (`src/executors/`。C / C++ = Wasmer、JavaScript / TypeScript = sandbox iframe の Worker、Python = Pyodide の runner)、実行コントローラ (`src/execution/CodeExecutionController.ts`)、ターミナル (`src/terminal/`。xterm と stdin の行規律)、非対話の実行 (`executors/nonInteractive/`)、実行系が外へ取りに行く配信元とヘッダ (`src/origins.ts`)、アプリの Vite 設定の補助 (`vite.ts`)
+- **持たない**: 実行の記録 (proof のイベント・所有タブ・`RuntimeManager`・コンパイラ診断のマーカー。editor の `execution/`)、文言 (翻訳は editor / author が持ち、`CodeExecutionController` に `translate` を渡す)、画面の組み立て。`@typedcode/editor` / `@typedcode/author` は import しない
+
+## 入口 (package.json の `exports`)
+
+barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C++ の実行系 (`@wasmer/sdk`) が JS だけの利用にも付いてくる (#617)。サブパスは `./execution`・`./terminal`・`./non-interactive`・`./executor-types`・`./error-marker-range`・`./origins`・`./c/lazy` (最初の実行まで読まない入口)・`./c/executor`・`./c/worker-executor`・`./cpp`・`./javascript`・`./typescript`・`./python`・`./python/protocol`・`./vite`。新しい入口は `exports` へ 1 行ずつ足す。
+
+## 重要な不変条件
+
+1. **`CodeExecutionController` は i18n を読まない**: 文言は `translate(key, params)` をコンストラクタで必須で受ける。editor は `` k => t(`notifications.${k}`) `` を渡す。通知の文言と記録される description は、この関数の返り値だけで決まる
+2. **C / C++ の実行系は最初の実行まで読み込まない (#617)**: `CodeExecutionController` は `./c/lazy` の入口だけを静的に import する。`CExecutor` / `CppExecutor` / `@wasmer/sdk` を静的に import する経路を足さない
+3. **`CLANG_ASSETS_ORIGIN` と `CROSS_ORIGIN_ISOLATION_HEADERS` は `origins.ts` が正本**: アプリの CSP (editor の `config/deliveryHeaders.ts`) はここから読む。実行系の取得元を変えるときは両方を同じ変更で見る
+4. **アプリの `vite.config.ts` は `vite.ts` を相対パスで読む** (`../code-runtime/vite.ts`): パッケージ名で読むと設定の読み込みで外部の依存として扱われ、TypeScript のまま Node に渡って失敗しうる
+
+## よくある罠
+
+見出しだけを並べる。本文は [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md) の同じ見出し。
+
+- `@wasmer/sdk` を上げたら本番ビルドで C を動かす (#364)
+- C / C++ の利用者のソースには何も前置しない (#709)
+- C++ のコンパイルは `-xc++` を渡さず、libc++ の版の `#warning` を `-include` の guard で黙らせる (#871)
+- C / C++ のリンクには `-lwasi-emulated-process-clocks` を渡す (#714)
+- C のコンパイルフラグは `C_COMPILE_FLAGS` の 1 か所に固定し、C++ に混ぜない (#710)
+- ユーザーの JS / TS は opaque origin の sandbox iframe 内の Worker でだけ実行する (#290 / ADR-0041)
+- Python (Pyodide) は、エディタのメインスレッドでも同じ origin でも動かさない (#649 / #719 / ADR-0047 / ADR-0056)
+- Wasmer の `Process.kill()` は、走っている wasm を止めない (#711 の実測)
+- 対話の実行の stdin の行規律はターミナルが持つ (#707)
+- C / C++ の実行系は、最初の実行まで読み込まない (#617)
+- 非対話の実行 (一括検証の基盤) は対話の実行の挙動を変えない (#802 / ADR-0051)
+
+## テスト
+
+ユニットテストは `src/**/__tests__/` (vitest。既定は node 環境で、DOM が要るファイルは `// @vitest-environment happy-dom`)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。実ブラウザでの実行は `packages/e2e` (`code-execution*.spec.ts`・`python-isolation.spec.ts`・`production-build.spec.ts`) が担う。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。
