@@ -25,15 +25,15 @@ describe('parsePackageFormatOverride', () => {
 });
 
 describe('resolvePackageFormat', () => {
-  it('defaults to legacy when nothing overrides it', () => {
-    expect(DEFAULT_PACKAGE_FORMAT).toBe('legacy');
-    expect(resolvePackageFormat()).toBe('legacy');
+  it('defaults to exam-package@1 when nothing overrides it (#937)', () => {
+    expect(DEFAULT_PACKAGE_FORMAT).toBe('exam-package@1');
+    expect(resolvePackageFormat()).toBe('exam-package@1');
   });
 
   it('follows the dev localStorage override, and the URL query wins over it', () => {
-    window.localStorage.setItem(DEV_PROOF_SPEC_STORAGE_KEY, 'typing-proof@1');
-    expect(resolvePackageFormat()).toBe('exam-package@1');
-    window.history.replaceState(null, '', '/?tcProofSpec=legacy');
+    window.localStorage.setItem(DEV_PROOF_SPEC_STORAGE_KEY, 'legacy');
     expect(resolvePackageFormat()).toBe('legacy');
+    window.history.replaceState(null, '', '/?tcProofSpec=typing-proof@1');
+    expect(resolvePackageFormat()).toBe('exam-package@1');
   });
 });
