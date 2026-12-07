@@ -136,6 +136,20 @@ describe('ProofExporter with a typing-proof@1 tab (#935)', () => {
     expect(proof.language).toBe('python');
   });
 
+  it('writes the README for typing-proof@1 (1,000 PoSW iterations) when the archive holds only typing-proof@1 proofs (#937)', async () => {
+    const tab = await makeV1Tab();
+    const { exporter, downloads } = createExporter(tab);
+
+    await exporter.exportAllTabsAsZip();
+    const zip = await JSZip.loadAsync(await downloads[0]!.arrayBuffer());
+    const readmes = await Promise.all(['README.md', 'README.ja.md'].map((name) => zip.file(name)!.async('string')));
+
+    for (const readme of readmes) {
+      expect(readme).toContain('1,000 (typing-proof@1) |');
+      expect(readme).not.toContain('10,000');
+    }
+  });
+
   it('reports an honest typing-proof@1 proof as verified, not as a verification failure', async () => {
     const tab = await makeV1Tab();
     const { exporter, notifications } = createExporter(tab);

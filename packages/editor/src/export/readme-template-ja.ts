@@ -1,7 +1,18 @@
 /**
  * README Template (Japanese)
  * Template for the README.ja.md file included in exported ZIP archives
+ *
+ * proof の仕様 (typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937)。値の材料は `readmeProofSpec.ts`
  */
+
+import {
+  describedProofSpecs,
+  formatIterations,
+  formatPoswIterationsCell,
+  formatProofFileLine,
+  README_POSW_ITERATIONS,
+  type ReadmeProofSpec,
+} from './readmeProofSpec.js';
 
 export interface ReadmeTemplateParams {
   timestamp: string;
@@ -11,14 +22,17 @@ export interface ReadmeTemplateParams {
   proofFiles: string[];
   /** 同梱した問題文 (#778。授業・課題で問題を読み込んだタブだけ)。空・省略なら節を出さない */
   problemFiles?: string[];
+  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら両方の仕様を説明する */
+  proofSpecs?: ReadmeProofSpec[];
 }
 
 export function generateReadmeJa(params: ReadmeTemplateParams): string {
   const { timestamp, totalFiles, totalScreenshots, sourceFiles, proofFiles } = params;
 
   const sourceFilesList = sourceFiles.map((f) => `- \`${f}\``).join('\n');
-  const proofFilesList = proofFiles.map((f) => `- \`${f}\``).join('\n');
+  const proofFilesList = proofFiles.map((f, i) => formatProofFileLine(f, params.proofSpecs?.[i])).join('\n');
   const problemSection = formatProblemSection(params.problemFiles ?? []);
+  const specs = describedProofSpecs(params.proofSpecs);
 
   return `# TypedCode 証明アーカイブ
 
@@ -122,6 +136,11 @@ Event[N] ─┴─► Hash[N] = SHA-256(Event[N] + Hash[N-1] + PoSW[N])
 | \`preExportAttestation\` | エクスポート前の検証 |
 | \`termsAccepted\` | 利用規約への同意 |
 
+### 言語イベント
+| イベントタイプ | 説明 |
+|--------------|------|
+| \`languageSet\` | 言語の決定と変更（typing-proof@1 の proof だけ。検証器はここから言語の履歴を導く） |
+
 ---
 
 ## スクリーンショット検証
@@ -177,65 +196,7 @@ Event[N] ─┴─► Hash[N] = SHA-256(Event[N] + Hash[N-1] + PoSW[N])
 
 ## 証明ファイルの構造
 
-各\`*_proof.json\`ファイルには以下が含まれます：
-
-\`\`\`json
-{
-  "version": "1.0.0",
-  "typingProofHash": "最終証明ハッシュ...",
-  "typingProofData": {
-    "finalContentHash": "コンテンツハッシュ...",
-    "finalEventChainHash": "チェーンハッシュ...",
-    "deviceId": "デバイスフィンガープリント...",
-    "metadata": {
-      "totalEvents": 1234,
-      "pasteEvents": 0,
-      "dropEvents": 0,
-      "insertEvents": 500,
-      "deleteEvents": 100,
-      "totalTypingTime": 3600000,
-      "averageTypingSpeed": 45.5
-    }
-  },
-  "proof": {
-    "totalEvents": 1234,
-    "finalHash": "最終イベントハッシュ...",
-    "startTime": 1705312200000,
-    "endTime": 1705315800000,
-    "signature": "SHA-256 ハッシュ...",
-    "events": [
-      {
-        "sequence": 0,
-        "timestamp": 0.0,
-        "type": "humanAttestation",
-        "hash": "イベント0のハッシュ...",
-        "previousHash": null,
-        "posw": {
-          "iterations": 10000,
-          "nonce": "ランダムノンス...",
-          "intermediateHash": "...",
-          "computeTimeMs": 50
-        },
-        "data": { ... }
-      },
-      ...
-    ]
-  },
-  "fingerprint": {
-    "hash": "デバイスハッシュ...",
-    "components": { ... }
-  },
-  "metadata": {
-    "userAgent": "...",
-    "timestamp": "2025-01-15T10:30:00.000Z",
-    "isPureTyping": true
-  },
-  "filename": "example.js",
-  "content": "// ソースコード...",
-  "language": "javascript"
-}
-\`\`\`
-
+${formatProofStructureSection(specs)}
 ---
 
 ## 検証手順
@@ -291,7 +252,7 @@ TypedCodeの検証ページにアクセスし、証明JSONファイルをアッ�
 | 項目 | 仕様 |
 |-----|-----|
 | ハッシュアルゴリズム | SHA-256 |
-| PoSW反復回数 | 10,000 |
+| PoSW反復回数 | ${formatPoswIterationsCell(specs)} |
 | スクリーンショット形式 | JPEG、60%品質 |
 | スクリーンショット間隔 | 30秒 |
 | フォーカス喪失遅延 | 5秒 |
@@ -320,5 +281,107 @@ function formatProblemSection(problemFiles: readonly string[]): string {
 ### 問題文（証明の対象外）
 授業・課題で読み込んだ問題の問題文です。配布ファイルの問題文の写しで、ハッシュチェーンにも証明ファイルにも含まれず、検証では読みません。
 ${list}
+`;
+}
+
+/**
+ * 証明ファイルの構造の節 (#937)。入っている仕様ごとに例を書く。仕様は proof ごとに決まり、ファイルの
+ * `kind` (typing-proof@1) / `version` (legacy 1.2.0) で見分ける。
+ */
+function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string {
+  const intro =
+    specs.length > 1
+      ? '各`*_proof.json`の形式は proof ごとに決まり、次のどちらかです。typing-proof@1 は `kind: "typing-proof"` を、legacy 1.2.0 は `version: "1.2.0"` を持ちます。検証器は proof ごとに形式を見分けて検証します。\n'
+      : '各`*_proof.json`には以下が含まれます：\n';
+  const blocks = specs.map((spec) => (spec === 'typing-proof@1' ? typingProofV1Block() : legacyBlock()));
+  return [intro, ...blocks].join('\n');
+}
+
+function typingProofV1Block(): string {
+  return `### typing-proof@1
+
+言語の決定と変更（\`languageSet\`）をハッシュチェーンに記録し、形式の識別子（\`kind\`・\`specVersion\`）を最初と最後のハッシュに結び付けます。PoSW の反復回数は ${formatIterations('typing-proof@1')} です。
+
+\`\`\`json
+{
+  "kind": "typing-proof",
+  "specVersion": 1,
+  "mode": "casual",
+  "language": "c",
+  "typingProofHash": "最終証明ハッシュ...",
+  "typingProofData": {
+    "initialEventChainHash": "チェーンの起点...",
+    "finalEventChainHash": "チェーンハッシュ...",
+    "finalContentHash": "コンテンツハッシュ...",
+    "fingerprintHash": "デバイスフィンガープリント...",
+    "nonce": "ランダムノンス...",
+    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
+  },
+  "proof": {
+    "totalEvents": 1234,
+    "finalHash": "最終イベントハッシュ...",
+    "startTime": 1705312200000,
+    "endTime": 1705315800000,
+    "events": [
+      {
+        "sequence": 0,
+        "type": "humanAttestation",
+        "hash": "イベント0のハッシュ...",
+        "previousHash": "チェーンの起点...",
+        "posw": { "iterations": ${README_POSW_ITERATIONS['typing-proof@1']}, "nonce": "...", "intermediateHash": "...", "computeTimeMs": 5 },
+        "data": { ... }
+      },
+      { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
+      ...
+    ]
+  },
+  "fingerprint": { "hash": "デバイスハッシュ...", "components": { ... } },
+  "checkpoints": [ ... ],
+  "filename": "example.c",
+  "content": "// ソースコード..."
+}
+\`\`\`
+`;
+}
+
+function legacyBlock(): string {
+  return `### legacy 1.2.0
+
+従来の形式です（切り替えより前に記録を始めたタブの proof）。PoSW の反復回数は ${formatIterations('legacy')} です。\`language\` はハッシュにも署名にも入らない申告値です。
+
+\`\`\`json
+{
+  "version": "1.2.0",
+  "typingProofHash": "最終証明ハッシュ...",
+  "typingProofData": {
+    "finalContentHash": "コンテンツハッシュ...",
+    "finalEventChainHash": "チェーンハッシュ...",
+    "deviceId": "デバイスフィンガープリント...",
+    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
+  },
+  "proof": {
+    "totalEvents": 1234,
+    "finalHash": "最終イベントハッシュ...",
+    "startTime": 1705312200000,
+    "endTime": 1705315800000,
+    "signature": "SHA-256 ハッシュ...",
+    "events": [
+      {
+        "sequence": 0,
+        "type": "humanAttestation",
+        "hash": "イベント0のハッシュ...",
+        "previousHash": "チェーンの起点...",
+        "posw": { "iterations": ${README_POSW_ITERATIONS.legacy}, "nonce": "...", "intermediateHash": "...", "computeTimeMs": 50 },
+        "data": { ... }
+      },
+      ...
+    ]
+  },
+  "fingerprint": { "hash": "デバイスハッシュ...", "components": { ... } },
+  "filename": "example.js",
+  "content": "// ソースコード...",
+  "language": "javascript"
+}
+\`\`\`
 `;
 }

@@ -20,6 +20,7 @@ import { PRE_EXPORT_VERIFICATION_BUDGET_MS } from '../config/timeouts.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
+import type { ReadmeProofSpec } from './readmeProofSpec.js';
 import { createExportNamer, proofBaseName, summarizeProcess, type HumanAttestationEventData } from '@typedcode/shared';
 import { verifyExportedProof } from './selfVerify.js';
 import { SelfReviewDialog } from '../ui/components/SelfReviewDialog.js';
@@ -474,6 +475,8 @@ export class ProofExporter {
       // 各タブをエクスポート
       const fileList: string[] = [];
       const logList: string[] = [];
+      /** 各 proof の仕様 (#937。`logList` と同じ順)。README を仕様ごとに書き分ける */
+      const proofSpecs: ReadmeProofSpec[] = [];
       /** ZIP に入れた問題文 (#778。授業・課題で問題を読み込んだタブだけ) */
       const problemList: string[] = [];
       /** ZIP に入れたとおりの proof.json の文字列 (ダウンロード後の自己検証にかける。#586) */
@@ -535,6 +538,7 @@ export class ProofExporter {
         const proofJson = JSON.stringify(proofWithContent, null, 2);
         zip.file(logFilename, proofJson);
         logList.push(logFilename);
+        proofSpecs.push(isV1 ? 'typing-proof@1' : 'legacy');
         proofJsons.push(proofJson);
 
         // 問題文 (#778): 配布ファイルの statement をそのまま (UTF-8) 入れる。証明の対象外で、proof には触れない。
@@ -559,6 +563,7 @@ export class ProofExporter {
         sourceFiles: fileList,
         proofFiles: logList,
         problemFiles: problemList,
+        proofSpecs,
       };
       zip.file('README.md', generateReadmeEn(readmeParams));
       zip.file('README.ja.md', generateReadmeJa(readmeParams));
