@@ -83,8 +83,13 @@ export {
   REGISTERED_SPEC_IDS,
   SPEC_NOT_ACCEPTED_MESSAGE,
   SPEC_RESULT_SCHEMA,
+  projectSpecResult,
+  describeCheckCode,
 } from './specs/index.js';
 export type {
+  SpecResultProjection,
+  SpecResultProjectionInput,
+  SpecResultProjectionOptions,
   SpecId,
   SpecTrustInput,
   SpecVerificationContext,
