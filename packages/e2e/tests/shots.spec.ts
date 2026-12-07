@@ -11,7 +11,7 @@ import {
   tamperFirstContentChange,
   writeZipVariant,
 } from './helpers/app.js';
-import { writeFrozenProof } from './helpers/frozenProofs.js';
+import { writeFrozenExamPackage, writeFrozenProof } from './helpers/frozenProofs.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 import {
   MAX_FAKE_RESULTS,
@@ -254,6 +254,16 @@ const SHOTS = [
     file: '35-verify-spec-v1-card.png',
     caption:
       '検証 Web: 34 の「仕様と言語の履歴」カード。仕様の識別子 (typing-proof@1) と、チェーンから導いた言語の切り替えの履歴 (javascript → typescript → javascript。イベント番号付き。#934)',
+  },
+  {
+    file: '36-verify-exam-package-v1-before.png',
+    caption:
+      '検証 Web: 新仕様 typing-proof@1 の試験 proof (凍結 proof の exam) の試験束縛カード。問題パッケージ未提供なので root 束縛のみで、「問題パッケージ (.tcexam / exam-package@1) を読み込む」の導線が出る (#941)',
+  },
+  {
+    file: '37-verify-exam-package-v1-bound.png',
+    caption:
+      '検証 Web: 36 に exam-package@1 を読み込んだ後の試験束縛カード。束縛が検証され (署名・パッケージハッシュ・内容・starter・許可言語・時間枠)、時刻アンカーが exam-t0 になる (#941)',
   },
 ] as const;
 
@@ -876,6 +886,34 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.setViewportSize({ width: 1280, height: 1800 });
     await page.screenshot({ path: out('34-verify-spec-v1.png'), animations: 'disabled' });
     await card.screenshot({ path: out('35-verify-spec-v1-card.png'), animations: 'disabled' });
+  });
+
+  // 36〜37 (#941 / #916 D2b): 新仕様 typing-proof@1 の試験 proof に exam-package@1 を読み込む前後の試験束縛カード。
+  // 凍結 proof の試験と、それに束縛される問題パッケージを使う。出題者鍵は dev サーバだけが信頼する (exam-keys/)。
+  test('検証 Web の試験束縛カードに exam-package@1 を読み込む前後を撮る @shots', async ({ page }) => {
+    const dir = join(OUT, 'frozen-v1-exam');
+    const proof = writeFrozenProof('exam', dir, 'exam_proof.json');
+    const pkg = writeFrozenExamPackage(dir, 'exam.package.json');
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([proof]);
+    await web.readVerdict('exam_proof.json');
+    const card = page.locator('#card-exam-binding');
+    await card.waitFor({ state: 'visible' });
+    await card.screenshot({ path: out('36-verify-exam-package-v1-before.png'), animations: 'disabled' });
+
+    await web.loadExamPackage(pkg);
+    await expect(async () => {
+      const v = await web.readVerdict('exam_proof.json');
+      expect(v.temporal).toBe('exam-t0');
+    }).toPass({ timeout: 60_000 });
+    await web.waitSettled();
+    await card.waitFor({ state: 'visible' });
+    // 束縛が検証されたカードは既定では畳まれているので、開いて撮る
+    if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
+      await card.locator('.result-card-header').click();
+    }
+    await card.screenshot({ path: out('37-verify-exam-package-v1-bound.png'), animations: 'disabled' });
   });
 
   // 06〜08 (#331): 検証中の進捗表示 (キャンセルボタン) と、キャンセルした後の表示。キャンセルは処理中の項目への

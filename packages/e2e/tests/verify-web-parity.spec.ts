@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp, tamperFirstContentChange, writeZipVariant } from './helpers/app.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
-import { writeFrozenProof } from './helpers/frozenProofs.js';
+import { writeFrozenExamPackage, writeFrozenLegacyExam, writeFrozenProof } from './helpers/frozenProofs.js';
 import { VerifyWebApp, expectWebCliParity, proofNames, typeAndExport } from './helpers/verifyWeb.js';
 
 /**
@@ -221,4 +221,126 @@ test('改ざんした typing-proof@1 の proof を verify Web が error とし�
     expect(verdict!.status, JSON.stringify(verdict)).toBe('error');
     expect([null, 'failed'], JSON.stringify(verdict)).toContain(verdict!.integrity);
   }
+});
+
+/*
+ * 新仕様の試験 (#916 D2b / #941): 凍結 proof の試験 (`exam`) を、問題パッケージ exam-package@1 に束縛して検証する。
+ * 検証 Web は試験束縛カードの「問題パッケージを読み込む」から、verify-cli は `--exam-package` から同じファイルを受ける。
+ * 出題者鍵は registry に無いので、dev サーバ (`vite.verify.config.mjs`) と verify-cli (`examAuthorityKeys: true`) に
+ * テスト鍵だけを足してある (`exam-keys/`。本番ビルドは信頼しない)。
+ */
+
+const FROZEN_KEYS = { frozenCheckpointKey: true, examAuthorityKeys: true } as const;
+
+test('typing-proof@1 の試験は exam-package@1 を読み込むと束縛が検証され、verify Web も verify-cli も exam-t0 で一致する (#941)', async ({
+  page,
+}) => {
+  const outDir = test.info().outputPath('frozen-v1-exam');
+  const proof = writeFrozenProof('exam', outDir, 'exam_proof.json');
+  const pkg = writeFrozenExamPackage(outDir, 'exam.package.json');
+
+  const cli = runVerifyCliWithVerdicts(proof, ['--mode', 'fast', '--exam-package', pkg], FROZEN_KEYS);
+  expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
+  expect(cli.verdicts[0]!.assurance.temporal, '束縛を検証済みの CLI は exam-t0').toBe('exam-t0');
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([proof]);
+
+  // 空振りでないことの裏取り: 問題パッケージを渡す前は束縛が未検証なので exam-t0 を名乗らない
+  const before = await web.readVerdict('exam_proof.json');
+  expect(before.status, JSON.stringify(before)).not.toBe('error');
+  expect(before.temporal, JSON.stringify(before)).not.toBe('exam-t0');
+
+  await web.loadExamPackage(pkg);
+  await expect(async () => {
+    const v = await web.readVerdict('exam_proof.json');
+    expect(v.temporal, JSON.stringify(v)).toBe('exam-t0');
+  }).toPass({ timeout: 60_000 });
+  await web.waitSettled();
+
+  const after = await web.readVerdict('exam_proof.json');
+  expect(after.status, JSON.stringify(after)).not.toBe('error');
+  expectWebCliParity([after], cli);
+});
+
+test('typing-proof@1 の試験に別の exam-package@1 (締切を変えたもの) を渡すと、verify Web も verify-cli も束縛の失敗として拒否する (#941)', async ({
+  page,
+}) => {
+  const outDir = test.info().outputPath('frozen-v1-exam');
+  const proof = writeFrozenProof('exam', outDir, 'exam_proof.json');
+  const other = writeFrozenExamPackage(outDir, 'other.package.json', (pkg) => {
+    pkg.deadline = '2999-12-31T23:59:59.998Z';
+  });
+
+  const cli = runVerifyCliWithVerdicts(proof, ['--mode', 'fast', '--exam-package', other], FROZEN_KEYS);
+  expect(cli.exitCode, cli.stdout + cli.stderr).toBe(1);
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([proof]);
+  await web.readVerdict('exam_proof.json');
+  await web.loadExamPackage(other);
+  await expect(async () => {
+    const v = await web.readVerdict('exam_proof.json');
+    expect(v.status, JSON.stringify(v)).toBe('error');
+  }).toPass({ timeout: 60_000 });
+  await web.waitSettled();
+
+  const [verdict] = await web.readVerdicts(['exam_proof.json']);
+  expectWebCliParity([verdict!], cli);
+  expect(await web.trustIssues(), '束縛の失敗は exam の issue (error) として出る').toContainEqual({
+    component: 'exam',
+    severity: 'error',
+  });
+});
+
+test('typing-proof@1 の試験に従来の .tcexam を渡すと、verify Web も verify-cli も形式の不一致として拒否する (#941)', async ({
+  page,
+}) => {
+  const outDir = test.info().outputPath('frozen-v1-exam');
+  const proof = writeFrozenProof('exam', outDir, 'exam_proof.json');
+  const { tcexam } = writeFrozenLegacyExam(outDir, 'legacy-exam_proof.json');
+
+  const cli = runVerifyCliWithVerdicts(proof, ['--mode', 'fast', '--exam-package', tcexam], FROZEN_KEYS);
+  expect(cli.exitCode, cli.stdout + cli.stderr).toBe(1);
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([proof]);
+  await web.readVerdict('exam_proof.json');
+  await web.loadExamPackage(tcexam);
+  await expect(async () => {
+    const v = await web.readVerdict('exam_proof.json');
+    expect(v.status, JSON.stringify(v)).toBe('error');
+  }).toPass({ timeout: 60_000 });
+  await web.waitSettled();
+
+  const [verdict] = await web.readVerdicts(['exam_proof.json']);
+  expectWebCliParity([verdict!], cli);
+});
+
+test('legacy の試験 proof に exam-package@1 を渡すと、verify Web も verify-cli も束縛できないとして拒否する (#941)', async ({
+  page,
+}) => {
+  const outDir = test.info().outputPath('frozen-v1-exam');
+  const pkg = writeFrozenExamPackage(outDir, 'exam.package.json');
+  const { proof } = writeFrozenLegacyExam(outDir, 'legacy-exam_proof.json');
+
+  const cli = runVerifyCliWithVerdicts(proof, ['--mode', 'fast', '--exam-package', pkg], FROZEN_KEYS);
+  expect(cli.exitCode, cli.stdout + cli.stderr).toBe(1);
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([proof]);
+  await web.readVerdict('legacy-exam_proof.json');
+  await web.loadExamPackage(pkg);
+  await expect(async () => {
+    const v = await web.readVerdict('legacy-exam_proof.json');
+    expect(v.status, JSON.stringify(v)).toBe('error');
+  }).toPass({ timeout: 60_000 });
+  await web.waitSettled();
+
+  const [verdict] = await web.readVerdicts(['legacy-exam_proof.json']);
+  expectWebCliParity([verdict!], cli);
 });

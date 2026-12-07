@@ -11,15 +11,13 @@ import type { StatusBarUI } from '../StatusBarUI';
 import type { ProofFile, VerifyScreenshot, ContentMismatchInfo, VerifyTabState } from '../../types';
 import { t } from '../../i18n/index';
 import { DiffService } from '../../services/DiffService';
-import { examPackageErrorKey } from '../../services/examPackageError';
+import { readExamPackageText, type ExamPackageInput } from '../../services/examPackageInput';
 import {
   isProofFile,
   isSubmissionSourceEntry,
   matchSubmissionSources,
   normalizeProofLanguage,
-  parseExamPackageManifestResult,
   submissionSeverity,
-  type ExamPackageManifest,
 } from '@typedcode/shared';
 import type { FileStatus } from '../Sidebar';
 import type { TabStatus } from '../TabBar';
@@ -92,6 +90,7 @@ function proofSnapshot(input: ImportInput, reading: ProofReading): Omit<VerifyTa
     progressDetails: undefined,
     verificationResult: null,
     examManifest: undefined,
+    examPackageV1: undefined,
     associatedSourceMismatch: undefined,
   };
   if (!reading.ok) {
@@ -141,7 +140,10 @@ export interface FileControllerDependencies {
   tabManager: VerifyTabManager;
   uiState: UIStateManager;
   /** `remove` は外部更新で取り込み直すとき、旧 proof の検証を止めるのに使う (#695) */
-  verificationQueue: Pick<VerificationQueue, 'enqueue' | 'remove' | 'reverifyWithManifest'>;
+  verificationQueue: Pick<
+    VerificationQueue,
+    'enqueue' | 'remove' | 'reverifyWithManifest' | 'reverifyWithExamPackageV1'
+  >;
   sidebar: Sidebar;
   statusBar: StatusBarUI;
   generateId: () => string;
@@ -186,7 +188,7 @@ export class FileController {
   }
 
   /**
-   * 試験モード (ADR-0006): 当該タブの exam proof に問題パッケージ (.tcexam) を読み込み、
+   * 試験モード (ADR-0006): 当該タブの exam proof に問題パッケージ (.tcexam / exam-package@1) を読み込み、
    * 完全束縛検証 (署名/復号/内容) を含めて再検証する。grader 用。
    */
   async loadExamManifestForTab(tabId: string): Promise<void> {
@@ -196,29 +198,29 @@ export class FileController {
     const file = await pickFile('.tcexam,application/json');
     if (!file) return;
 
-    let manifest: ExamPackageManifest;
+    let input: ExamPackageInput;
     try {
-      const parsed = parseExamPackageManifestResult(JSON.parse(await file.text()));
-      if (!parsed.ok) {
-        // #223: 「壊れている」と「この検証器より新しい / もう対応しない形式」を出し分ける
-        this.deps.statusBar.setError(t(examPackageErrorKey(parsed)));
-        return;
-      }
-      manifest = parsed.manifest;
+      input = readExamPackageText(await file.text());
     } catch {
       this.deps.statusBar.setError(t('errors.examInvalidPackage'));
       return;
     }
+    if (!input.ok) {
+      // #223: 「壊れている」と「この検証器より新しい / もう対応しない形式」を出し分ける
+      this.deps.statusBar.setError(t(input.errorKey));
+      return;
+    }
 
-    // タブを再検証状態にして、問題パッケージ付きで再検証する。
-    this.deps.tabManager.updateTab(tabId, {
-      examManifest: manifest,
-      status: 'pending',
-      progress: 0,
-      verificationResult: null,
-    });
-    // キューは完了した proof を手放しているので、タブの持つ proof を渡す (#331)
-    this.deps.verificationQueue.reverifyWithManifest(tabId, manifest, tab.proofData);
+    // タブを再検証状態にして、問題パッケージ付きで再検証する。形式 (従来の .tcexam / exam-package@1) は中身で分けてあり、
+    // タブにはどちらか片方だけを残す (#941)。キューは完了した proof を手放しているので、タブの持つ proof を渡す (#331)。
+    const reset = { status: 'pending', progress: 0, verificationResult: null } as const;
+    if (input.format === 'tcexam') {
+      this.deps.tabManager.updateTab(tabId, { ...reset, examManifest: input.manifest, examPackageV1: undefined });
+      this.deps.verificationQueue.reverifyWithManifest(tabId, input.manifest, tab.proofData);
+    } else {
+      this.deps.tabManager.updateTab(tabId, { ...reset, examManifest: undefined, examPackageV1: input.json });
+      this.deps.verificationQueue.reverifyWithExamPackageV1(tabId, input.json, tab.proofData);
+    }
   }
 
   /**

@@ -22,7 +22,8 @@ File Selection (drag&drop / FSA API)
   → VerificationController → VerificationQueue
   → workers/verificationWorker.ts (Web Worker。メッセージ入出力のみ)
   → services/proofVerification.runProofVerification (shared の identifyProofSpec で仕様を分ける。新仕様 typing-proof@1 は
-  │  verifyProofBySpec → services/specResult で既存の結果に写す = verify-cli と同じ判定。不変条件 15。以下は legacy の経路)
+  │  verifyProofBySpec → services/specResult で既存の結果に写す = verify-cli と同じ判定。不変条件 15。問題パッケージは
+  │  services/examPackageInput が中身で .tcexam / exam-package@1 に分け、後者を examPackage に渡して束縛を検証する (#941)。以下は legacy の経路)
      ├─ verifyExamBinding (ADR-0006。package 提供時は**必ず**・verifyProofFile より前。
      │  #218: `proof.exam &&` を条件にすると exam ブロック無しの proof で束縛が黙って無効化される)
      ├─ shared の verifyProofFile (metadata / chain / PoSW / finalHash / content /

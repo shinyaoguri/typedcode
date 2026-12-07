@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,8 +13,11 @@ import { fileURLToPath } from 'node:url';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const FROZEN_DIR = resolve(HERE, '../../../shared/src/__tests__/fixtures/frozen-proofs/typing-proof-1');
 
-/** 凍結 proof のうち、署名 cp と token を持つもの (session) と持たないもの (casual) */
-export type FrozenProofName = 'casual' | 'session';
+/**
+ * 凍結 proof のうち、署名 cp と token を持つもの (session)・持たないもの (casual)・試験 (exam)。
+ * exam は `writeFrozenExamPackage` の問題パッケージ (exam-package@1) に束縛される (#941)。
+ */
+export type FrozenProofName = 'casual' | 'session' | 'exam';
 
 /** `proof` は凍結 proof の JSON そのもの (緩い型。改ざんする側が必要な形に読む) */
 export type FrozenProofJson = Record<string, unknown> & {
@@ -39,4 +42,38 @@ export function writeFrozenProof(
   const path = join(outDir, outName);
   writeFileSync(path, JSON.stringify(proof, null, 2));
   return path;
+}
+
+/** exam-package@1 のファイルの JSON (緩い型。改ざんする側が必要な形に読む) */
+export type FrozenExamPackageJson = Record<string, unknown> & { deadline: string };
+
+/**
+ * 凍結 proof の試験 (`exam`) が束縛される `exam-package@1` のファイル (`exam.package.json`) を `<outDir>/<outName>` に書き出す
+ * (#941)。`mutate` があれば書く前に書き換える (別の package。署名の対象を変えるので束縛は失敗する)。
+ * 出題者鍵は registry に無いので、検証 Web の dev サーバと verify-cli は `exam-keys/` の差し替えでこの鍵だけを信頼する
+ * (`examAuthorityKeys: true`。本番ビルドは信頼しない)。
+ */
+export function writeFrozenExamPackage(
+  outDir: string,
+  outName: string,
+  mutate?: (pkg: FrozenExamPackageJson) => void
+): string {
+  const pkg = JSON.parse(readFileSync(join(FROZEN_DIR, 'exam.package.json'), 'utf-8')) as FrozenExamPackageJson;
+  mutate?.(pkg);
+  mkdirSync(outDir, { recursive: true });
+  const path = join(outDir, outName);
+  writeFileSync(path, JSON.stringify(pkg, null, 2));
+  return path;
+}
+
+/**
+ * legacy 1.2.0 の凍結 proof の試験 (親ディレクトリの `exam-v1.proof.json`) を、proof の名前 (`*_proof.json`) で `<outDir>/<outName>`
+ * に書き出し、それに束縛される従来の `.tcexam` (`exam-v1.tcexam.json`) のパスと合わせて返す。どちらも読むだけで書き換えない。
+ */
+export function writeFrozenLegacyExam(outDir: string, outName: string): { proof: string; tcexam: string } {
+  const dir = resolve(FROZEN_DIR, '..');
+  mkdirSync(outDir, { recursive: true });
+  const proof = join(outDir, outName);
+  copyFileSync(join(dir, 'exam-v1.proof.json'), proof);
+  return { proof, tcexam: join(dir, 'exam-v1.tcexam.json') };
 }
