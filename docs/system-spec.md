@@ -534,12 +534,12 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `TypingProof.initializeV1({mode, fingerprintComponents, anchor})` で初期化すると、以後の記録と書き出しはこの仕様の式を使う (legacy の `initialize` / `initializeExam` / `initializeAnchored` は変えない。1 つのインスタンスで仕様を混ぜない)。
 
-- fingerprintHash は書き手が `fingerprintComponents` を JSON に通した値 (書き出す値。`undefined` の項目は落ちる) から `computeFingerprintHashV1` で導く (呼び出し側は hash を渡さない。legacy の `JSON.stringify` の hash とは別の値)。状態の復元 (`fromSerializedState`) は、typing-proof@1 の状態で導いた値と違う hash を拒否する
+- fingerprintHash は書き手が `fingerprintComponents` を JSON に通した値 (書き出す値。`undefined` の項目は落ちる) から `computeFingerprintHashV1` で導く (呼び出し側は hash を渡さない。legacy の `JSON.stringify` の hash とは別の値)。状態の復元 (`fromSerializedState`) は、typing-proof@1 の状態で導いた値と違う hash を拒否する (状態に保存した作成時の fingerprint があればその値に、無い旧い状態では渡された復元時の値に掛ける。#944)
 - root = `computeRootV1({mode, fingerprintHash, nonce, anchor})`、`nonce` は 32 byte の乱数。`anchor` の元は `none` / `session` (session-token@1 の envelope と、root に焼く `serverNonce`) / `exam` (packageHash・examId・problemId・variant・startToken・problemContentHash)
 - `recordLanguageSet(language)` で言語を記録する。内容を持つイベントを `languageSet` より前に記録しようとすると `recordEvent` が拒否する (fail-closed)
 - PoSW は主スレッドで nonce と種の正準文字列 (`computePoswSeedInputV1`) を作り、反復だけを Worker (落ちていればメインスレッド) に任せる (Worker の要求に `seed: 'typing-proof@1'`)
 - `exportProofV1(content)` が §5.3 の typing-proof@1 の形を返す (`exportProof` は legacy 専用で、v1 の記録では拒否する)。`mode` と `language` (履歴の最後) も書き手が載せる
-- 署名 cp は `attachSignedCheckpointV1` で付ける (legacy の `attachSignedCheckpoint` は v1 の記録では拒否する)。状態の保存 (`SerializedProofState` / `LightweightProofState`) は任意の `spec` と `typingProofV1` (mode と anchor の元) を持ち、仕様の違う状態は復元しない
+- 署名 cp は `attachSignedCheckpointV1` で付ける (legacy の `attachSignedCheckpoint` は v1 の記録では拒否する)。状態の保存 (`SerializedProofState` / `LightweightProofState`) は任意の `spec` と `typingProofV1` (mode と anchor の元) を持ち、仕様の違う状態は復元しない。初期化したときの fingerprint (`fingerprint: {hash, components}`) も仕様によらず保存し (legacy も。#944)、復元はそれを使って、復元時に集め直した fingerprint で置き換えない (root はその hash に束縛されるので、ブラウザの構成が変わった後に復元しても root と食い違わない)。項目の無い旧い状態だけ、従来どおり復元時の値で復元する
 
 **未署名 cp の `contentHash`**: `SHA-256(UTF-8(C(event.data ?? null)))` (常に 64 桁の hex)。legacy は文字列なら `SHA-256(data)`、object なら素の `JSON.stringify`、data が無ければ空文字列で、signed-checkpoint@1 の payload (64 桁の hex を要求する) と合わないので、同じ意味 (cp を打った event の data) を正準化して固定した。
 
@@ -563,6 +563,8 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
 
 ローカル保存は **生存中のみ意味があり、検証可能性とは独立**。エクスポート時に proof.json へ凝縮される。
+
+**復元の fingerprint (#944)**: タブの proof の状態 (sessionStorage の V1 / V2、IndexedDB の tabs 行) は、proof を初期化したときの fingerprint (`fingerprint: {hash, components}`) を持つ。root はこの hash に束縛されるので、復元はこの値を使い、復元時に集め直した fingerprint (タイムゾーン・画面・UA などが変われば違う値) で置き換えない。項目の無い旧い状態 (#944 より前に保存したもの) は作成時の値を持たないので、従来どおり復元時の値で復元する (その間に構成が変わっていれば、復元後の proof は root と食い違う)。
 
 **閉じたタブ (#317)**: exam 以外 (casual / class / assignment) では、利用者の明示の操作 (復旧ダイアログの「完全に削除する」と、設定メニューのリセット) なしにコードとイベントを IndexedDB から消さない。保持期間は無期限で、自動では消さない。
 

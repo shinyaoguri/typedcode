@@ -236,16 +236,45 @@ describe('typing-proof@1 writer: fingerprint', () => {
     expect(proof.typingProofData.fingerprintHash).toBe(FP_V1);
   });
 
-  it('refuses to restore a typing-proof@1 state with a fingerprintHash not derived from the components', async () => {
+  it('refuses to restore a typing-proof@1 state whose saved fingerprintHash is not derived from the saved components', async () => {
     const tp = await createV1('casual', { type: 'none' });
+    const state = { ...tp.serializeState(), fingerprint: { hash: FP, components: COMPONENTS } };
+    await expect(
+      TypingProof.fromSerializedState(state, FP_V1, COMPONENTS, new InProcessPoswWorker() as unknown as Worker)
+    ).rejects.toThrow(/computeFingerprintHashV1/);
+  });
+
+  it('refuses to restore a typing-proof@1 state saved without a fingerprint when the passed hash is not derived from the passed components', async () => {
+    const tp = await createV1('casual', { type: 'none' });
+    const { fingerprint: _saved, ...withoutFingerprint } = tp.serializeState();
     await expect(
       TypingProof.fromSerializedState(
-        tp.serializeState(),
+        withoutFingerprint,
         FP,
         COMPONENTS,
         new InProcessPoswWorker() as unknown as Worker
       )
     ).rejects.toThrow(/computeFingerprintHashV1/);
+  });
+
+  it('restores a typing-proof@1 state with its saved fingerprint, so a changed restore-time fingerprint keeps the root', async () => {
+    const tp = await createV1('casual', { type: 'none' });
+    await typeSample(tp);
+    const changed = { lang: 'en-US' } as unknown as FingerprintComponents;
+    const restored = await TypingProof.fromSerializedState(
+      JSON.parse(JSON.stringify(tp.serializeState())),
+      computeFingerprintHashV1(changed),
+      changed,
+      new InProcessPoswWorker() as unknown as Worker
+    );
+    const proof = await restored.exportProofV1('ab');
+    const root = computeRootV1({
+      mode: 'casual',
+      fingerprintHash: proof.typingProofData.fingerprintHash,
+      nonce: proof.typingProofData.nonce,
+      anchor: rootAnchorFromProof(proof),
+    });
+    expect([proof.fingerprint.hash, proof.proof.events[0]?.previousHash]).toEqual([FP_V1, root]);
   });
 });
 
