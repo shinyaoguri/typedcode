@@ -18,7 +18,7 @@
 | どこに何があるか、記録と export の流れ | [docs/architecture.md](docs/architecture.md) (ディレクトリ一覧・データフロー) |
 | `data-*` 属性・ダイアログ・dev フックと、それを読む E2E | [docs/state-contract.md](docs/state-contract.md) |
 | 実行器・`CodeExecutionController`・ターミナル・`@wasmer/sdk`・Pyodide の更新 (`@typedcode/code-runtime`) | [packages/code-runtime/AGENTS.md](../code-runtime/AGENTS.md) と [その罠](../code-runtime/docs/pitfalls/code-execution.md) |
-| HTML プレビュー、実行の記録・マーカー・`RuntimeManager` (`execution/`) | [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md) |
+| 実行の記録・マーカー・`RuntimeManager` (`execution/`) | [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md) |
 | `showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS (`@typedcode/app-ui`) | [packages/app-ui/AGENTS.md](../app-ui/AGENTS.md) |
 | モードの判定・試験の開始と解錠・授業 / 課題・`.tcexam` / `.tcclass`・問題パネル | [docs/pitfalls/modes.md](docs/pitfalls/modes.md) |
 | `/author` (作問画面) | [packages/author/AGENTS.md](../author/AGENTS.md) (editor には無い) |
@@ -52,9 +52,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 
 ### コード実行 — [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md)
 
-- HTML プレビュー iframe は opaque origin (#291/#299)
-
-実行器・コントローラ・ターミナルの罠は `@typedcode/code-runtime` に移った ([AGENTS.md](../code-runtime/AGENTS.md) にある見出しの本文は [その罠](../code-runtime/docs/pitfalls/code-execution.md))。
+いまは見出しが無い (HTML プレビューの罠は #953 で撤去とともに外した)。実行器・コントローラ・ターミナルの罠は `@typedcode/code-runtime` に移った ([AGENTS.md](../code-runtime/AGENTS.md) にある見出しの本文は [その罠](../code-runtime/docs/pitfalls/code-execution.md))。
 
 ### 入口とモード — [docs/pitfalls/modes.md](docs/pitfalls/modes.md)
 

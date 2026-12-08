@@ -22,7 +22,6 @@
 @import "@typedcode/app-ui/styles/components/_tabs.css";
 @import "./components/_terminal.css";
 @import "./components/_log-viewer.css";
-@import "./components/_browser-preview.css";
 @import "@typedcode/app-ui/styles/components/_problem-panel.css";
 @import "@typedcode/app-ui/styles/components/_modals.css";
 @import "./components/_self-review.css";

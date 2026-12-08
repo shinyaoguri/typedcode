@@ -88,7 +88,6 @@ import { createRescueExporter, downloadBlobAsFile, type RescueExporter } from '.
 import { RuntimeManager } from './execution/RuntimeManager.js';
 import { TabUIController } from './ui/tabs/TabUIController.js';
 import { LogViewerPanel } from './ui/components/LogViewerPanel.js';
-import { BrowserPreviewPanel } from './ui/components/BrowserPreviewPanel.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
 import { ExamStartGate } from './ui/components/ExamStartGate.js';
 import { ExamPackageStore } from './services/ExamPackageStore.js';
@@ -131,7 +130,7 @@ import { showSessionRecoveryDialog } from './ui/dialogs/SessionRecoveryDialog.js
 import { showUnprovenContentDialog } from './ui/dialogs/UnprovenContentDialog.js';
 import { showBootFailure } from './app/bootFailure.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
-import { languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
+import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
 import { resolveNewTabProofSpec } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
@@ -282,7 +281,6 @@ const ctx: AppContext = {
   settingsDropdown: new SettingsDropdown(),
   mainMenuDropdown: new MainMenuDropdown(),
   terminalPanel: new TerminalPanel(),
-  browserPreviewPanel: new BrowserPreviewPanel(),
   problemPanel: new ProblemPanel(),
   fullscreenTracker: new FullscreenTracker(),
 
@@ -485,8 +483,9 @@ async function initializeTabManager(
   recoverySessionId?: string
 ): Promise<boolean> {
   ctx.tabManager = new TabManager(ctx.editor);
-  // 試験の許可言語 (#727): 言語変更の境界。UI の選択肢を経ない変更もここで止める
-  ctx.tabManager.setLanguageGuard((tab, language) => languagePolicyFor(ctx).isAllowed(tab, language));
+  // 言語変更の境界。新しく選べない言語 (#953。全モード) と試験の許可言語 (#727) を、UI の選択肢を
+  // 経ない変更もここで止める
+  ctx.tabManager.setLanguageGuard((tab, language) => canChangeTabLanguage(languagePolicyFor(ctx), tab, language));
   // 閉じたタブは残して「閉じたタブ」から開き直せるようにする (#317)。exam だけ従来どおり削除する
   ctx.tabManager.setClosedTabPolicy(closedTabPolicyFor(ctx.mode));
   // typing-proof@1 のタブの root に束縛する mode (#935)。タブを作るより前に渡す
@@ -911,19 +910,6 @@ function initializeCodeExecution(): void {
     resizeHandleId: 'log-resize-handle',
     panelId: 'log-viewer',
     eventCountSelector: '.status-item[title="Total events recorded"]',
-  });
-
-  // BrowserPreviewPanelの初期化
-  ctx.browserPreviewPanel.initialize({
-    panelId: 'browser-preview',
-    toggleButtonId: 'toggle-preview-btn',
-    closeButtonId: 'close-preview-btn',
-    refreshButtonId: 'refresh-preview-btn',
-    resizeHandleId: 'preview-resize-handle',
-    editorContainer: editorContainer!,
-    getTabManager: () => ctx.tabManager,
-    // 試験の許可言語 (#727): HTML プレビュー開始の境界
-    isTabLanguageAllowed: (tab) => languagePolicyFor(ctx).isAllowed(tab, tab.language),
   });
 
   const copyCodeBtn = document.getElementById('copy-code-btn');

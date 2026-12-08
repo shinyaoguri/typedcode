@@ -2,12 +2,19 @@
 /**
  * 試験の許可言語をタブに当てはめる判定 (#727)。判定の規則そのもの (完全一致・starter の言語・空 = 制限なし)
  * は shared の `examLanguage.test.ts` が持つ。ここは「どのタブにどのパッケージの許可言語が掛かるか」と
- * 言語セレクタの選択肢の絞り込みを固定する。
+ * 言語セレクタの選択肢の絞り込みを固定する。新しく選べない言語 (html / css。#953) の選択肢と変更の
+ * 判定もここで固定する。
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ExamPackageManifest } from '@typedcode/shared';
-import { applyLanguageOptions, createTabLanguagePolicy, type LanguagePolicyTab } from '../examLanguageGuard.js';
+import {
+  applyLanguageOptions,
+  canChangeTabLanguage,
+  createTabLanguagePolicy,
+  syncLanguageSelector,
+  type LanguagePolicyTab,
+} from '../examLanguageGuard.js';
 import type { StoredExamPackage } from '../../services/ExamPackageStore.js';
 
 function stored(languages: string[], starterLanguage?: string): StoredExamPackage {
@@ -67,14 +74,39 @@ describe('createTabLanguagePolicy', () => {
   });
 });
 
-describe('applyLanguageOptions', () => {
+describe('canChangeTabLanguage', () => {
+  const unrestricted = createTabLanguagePolicy({ examMode: false, lookup: () => null });
+  const cTab = { ...plainTab, language: 'c' };
+
+  it('refuses to change another language to one that is no longer selectable (#953)', () => {
+    expect([canChangeTabLanguage(unrestricted, cTab, 'html'), canChangeTabLanguage(unrestricted, cTab, 'css')]).toEqual(
+      [false, false]
+    );
+  });
+
+  it('keeps a restored tab on its non-selectable language (#953)', () => {
+    expect(canChangeTabLanguage(unrestricted, { ...plainTab, language: 'html' }, 'html')).toBe(true);
+  });
+
+  it('changes freely between selectable languages outside an exam', () => {
+    expect(canChangeTabLanguage(unrestricted, cTab, 'python')).toBe(true);
+  });
+
+  it('still applies the exam allowed languages to selectable languages', () => {
+    const policy = createTabLanguagePolicy({ examMode: true, lookup: () => stored(['c']) });
+    expect(canChangeTabLanguage(policy, { ...examTab('p1'), language: 'c' }, 'python')).toBe(false);
+  });
+});
+
+describe('language selector options', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
 
   function selector(): HTMLSelectElement {
     document.body.innerHTML =
-      '<select id="language-selector"><option value="c">C</option><option value="python">Python</option><option value="html">HTML</option></select>';
+      '<select id="language-selector"><option value="c">C</option><option value="python">Python</option>' +
+      '<option value="html">HTML</option><option value="css">CSS</option></select>';
     return document.getElementById('language-selector') as HTMLSelectElement;
   }
 
@@ -86,14 +118,27 @@ describe('applyLanguageOptions', () => {
 
   it('disables and hides the options outside the allowed set', () => {
     const sel = selector();
-    applyLanguageOptions(sel, ['c', 'python']);
-    expect(blocked(sel)).toEqual(['html']);
+    applyLanguageOptions(sel, ['c', 'html'], 'html');
+    expect(blocked(sel)).toEqual(['python', 'css']);
   });
 
-  it('re-enables every option when the tab is unrestricted', () => {
+  it('re-enables every selectable option when the tab is unrestricted', () => {
     const sel = selector();
-    applyLanguageOptions(sel, ['c']);
-    applyLanguageOptions(sel, null);
-    expect(Array.from(sel.options).some((o) => o.disabled || o.hidden)).toBe(false);
+    applyLanguageOptions(sel, ['c'], 'c');
+    applyLanguageOptions(sel, null, 'c');
+    expect(blocked(sel)).toEqual(['html', 'css']);
+  });
+
+  it('hides and disables the non-selectable languages while a C tab is active (#953)', () => {
+    const sel = selector();
+    syncLanguageSelector({ examMode: false }, { ...plainTab, language: 'c' });
+    expect([sel.value, blocked(sel)]).toEqual(['c', ['html', 'css']]);
+  });
+
+  it('shows a restored HTML tab as HTML with its option visible (#953)', () => {
+    const sel = selector();
+    syncLanguageSelector({ examMode: false }, { ...plainTab, language: 'html' });
+    const html = Array.from(sel.options).find((o) => o.value === 'html');
+    expect([sel.value, html?.hidden, html?.disabled, blocked(sel)]).toEqual(['html', false, false, ['css']]);
   });
 });

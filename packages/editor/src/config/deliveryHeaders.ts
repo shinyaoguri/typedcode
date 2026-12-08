@@ -12,11 +12,11 @@
  *
  * CSP の許可は、アプリ自身が使う配信元だけにする (#411 のメンテナ決定。学校の外部教材は許可しない)。
  * - **`script-src` の `'unsafe-inline'` と `'unsafe-eval'` は、今の構成では外せない** (#411 の実測)。
- *   srcdoc の iframe は親の CSP を継承するので、JS / Python の runner (ADR-0041 / ADR-0056) の inline script と、
- *   HTML プレビューの学習者の script が `'unsafe-inline'` を要る。JS の runner の Worker の `AsyncFunction` と、
+ *   srcdoc の iframe は親の CSP を継承するので、JS / Python の runner (ADR-0041 / ADR-0056) の inline script が
+ *   `'unsafe-inline'` を要る (HTML プレビューは #953 で撤去した)。JS の runner の Worker の `AsyncFunction` と、
  *   Wasmer の worker (C / C++ の実行系の Worker の中から起こす nested worker。#711。どちらも同じ origin の URL の
  *   worker なので、この CSP を自分の応答で受ける) の `new Function` が `'unsafe-eval'` を要る。外すのは #897
- *   (runner と HTML プレビューを専用のページで配信する)
+ *   (runner を専用のページで配信する)
  * - `'wasm-unsafe-eval'`: Wasmer と Pyodide が WebAssembly をコンパイルする
  * - `worker-src 'self'`: PoSW・Monaco・C / C++ の実行系の Worker (#711) と、その中から起こす Wasmer の worker
  * - `blob:`: runner の Blob の Worker (script-src / worker-src) と、スクリーンショットの表示 (img-src)

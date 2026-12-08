@@ -83,7 +83,6 @@ export interface TranslationKeys {
     closedTabs: string;
     toggleTerminal: string;
     toggleLogPanel: string;
-    togglePreview: string;
     runCode: string;
     stopExecution: string;
     /** 全タブの証明 ZIP を書き出すボタン (メニューを持たない。#779) */
@@ -93,13 +92,6 @@ export interface TranslationKeys {
     closeTab: string;
     copyCode: string;
     loadProblem: string;
-  };
-
-  // Browser preview panel
-  preview: {
-    title: string;
-    refresh: string;
-    noHtml: string;
   };
 
   // Reset confirmation dialog
@@ -361,6 +353,8 @@ export interface TranslationKeys {
     alreadyRunning: string;
     languageNotExecutable: string;
     languageNotAllowed: string;
+    /** 新しく選べない言語 (html / css。#953) へ変えようとした */
+    languageNotSelectable: string;
     runtimeNotFound: string;
     executionFailed: string;
     compilationStarted: string;

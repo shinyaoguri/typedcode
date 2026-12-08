@@ -64,7 +64,6 @@ export const ja: TranslationKeys = {
     closedTabs: '閉じたタブ',
     toggleTerminal: 'ターミナルの表示切替',
     toggleLogPanel: 'ログパネルの表示切替',
-    togglePreview: 'プレビューの表示切替',
     runCode: 'コードを実行 (Ctrl+Enter)',
     stopExecution: '実行を停止',
     download: '証明をダウンロード (ZIP)',
@@ -73,12 +72,6 @@ export const ja: TranslationKeys = {
     closeTab: '閉じる',
     copyCode: 'コードをコピー',
     loadProblem: '問題を読み込む',
-  },
-
-  preview: {
-    title: 'プレビュー',
-    refresh: 'プレビューを更新',
-    noHtml: 'HTMLファイルがありません。HTMLタブを作成してプレビューを表示してください。',
   },
 
   resetDialog: {
@@ -349,6 +342,7 @@ export const ja: TranslationKeys = {
     alreadyRunning: '既にコードを実行中です',
     languageNotExecutable: '${language} は実行できません',
     languageNotAllowed: 'この試験では ${language} を使えません',
+    languageNotSelectable: '${language} は新しく選べない言語です (既存のファイルは開けます)',
     runtimeNotFound: '${language} の実行環境が見つかりません',
     executionFailed: 'コードの実行に失敗しました',
     compilationStarted: 'コンパイル中...',

@@ -11,7 +11,7 @@
  * - `error`: 出力予算の超過 / runner の準備応答が来ない / iframe を作れない / Worker が落ちた
  *
  * 親子通信は postMessage。受け取るのは `e.source === iframe.contentWindow` で、かつ
- * `parseSandboxMessage` の形の検査と runId の一致を通ったものだけ (BrowserPreviewPanel #318 と同じ型)。
+ * `parseSandboxMessage` の形の検査と runId の一致を通ったものだけ (#318)。
  * 終わった run のメッセージは listener ごと外して捨てる (停止後に出力が出ない)。
  *
  * DOM への依存は `SandboxHost` に閉じてあり、ユニットテストは偽の host を渡す。

@@ -64,7 +64,6 @@ export const en: TranslationKeys = {
     closedTabs: 'Closed tabs',
     toggleTerminal: 'Toggle Terminal',
     toggleLogPanel: 'Toggle Log Panel',
-    togglePreview: 'Toggle Preview',
     runCode: 'Run Code (Ctrl+Enter)',
     stopExecution: 'Stop Execution',
     download: 'Download proof (ZIP)',
@@ -73,12 +72,6 @@ export const en: TranslationKeys = {
     closeTab: 'Close',
     copyCode: 'Copy Code',
     loadProblem: 'Load problem',
-  },
-
-  preview: {
-    title: 'Preview',
-    refresh: 'Refresh Preview',
-    noHtml: 'No HTML file found. Create an HTML tab to see a preview.',
   },
 
   resetDialog: {
@@ -350,6 +343,7 @@ export const en: TranslationKeys = {
     alreadyRunning: 'Code is already running',
     languageNotExecutable: '${language} cannot be executed',
     languageNotAllowed: '${language} is not allowed in this exam',
+    languageNotSelectable: '${language} can no longer be selected (existing files still open)',
     runtimeNotFound: 'Runtime for ${language} not found',
     executionFailed: 'Code execution failed',
     compilationStarted: 'Compiling...',
