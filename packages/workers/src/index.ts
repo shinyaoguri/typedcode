@@ -382,7 +382,7 @@ async function handleSessionStart(request: Request, env: Env): Promise<Response>
   }
   const input = validation.input;
 
-  // #915: 任意の proofSpec で token の種類を選ぶ。省略は legacy (editor が新仕様へ切り替わり、#916 で legacy の
+  // #915: 任意の proofSpec で token の種類を選ぶ。省略は legacy (editor が新仕様へ切り替わり、#938 で legacy の
   // 発行を撤去するまで)。値域の外は Turnstile の fetch より前に 400 で返す。
   const requested = readRequestedProofSpec(parsed);
   if (!requested.ok) {

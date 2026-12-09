@@ -3,7 +3,7 @@
  *
  * 値域は shared の `ISSUABLE_SPEC_IDS` (workers は仕様の識別子・版の定数を書き写さない)。省略の意味は
  * エンドポイントが決める: `/api/session/start` は legacy、`/api/checkpoint/sign` は token の種類に従う。
- * legacy の発行は #916 で撤去するまで併存する。
+ * legacy の発行は #938 (#916 D6) で撤去するまで併存する。
  */
 
 import { isIssuableSpecId, type IssuableSpecId } from '@typedcode/shared/checkpoint';

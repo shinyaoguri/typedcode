@@ -13,7 +13,9 @@
  * (`fetch`) も使わない。信頼する鍵と評価時刻は `context` で必ず受け取り、既定の registry に黙って落とさない。
  * 同じ入力・同じ信頼・同じ方針・同じ評価時刻なら同じ結果を返す。
  *
- * 公式 Web / CLI はまだ `verifyProofFile` を直接使う。切り替えは #811。
+ * typing-proof@1 の proof は、verify-cli (`packages/verify-cli/src/verify.ts`)・verify Web
+ * (`packages/verify/src/services/proofVerification.ts`)・editor の自己検証 (`packages/editor/src/export/selfVerify.ts`)
+ * がここへ流す (#916)。legacy の proof はまだ各入口が `verifyProofFile` を直接使い、その置き換えは #811。
  */
 
 import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';
