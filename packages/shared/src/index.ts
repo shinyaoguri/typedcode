@@ -61,6 +61,8 @@ export {
   verifyProofFile,
   calculatePoswStats,
 } from './verification.js';
+// content replay の best-effort な適用 (検証 Web の再生の途中表示が、検証と同じ規則で文書を組み立てる。#960)
+export { applyReplayEventTolerant } from './typingProof/replay.js';
 
 export type {
   ProofFile,
