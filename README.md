@@ -19,6 +19,8 @@
 
 **無料・無制限・サインアップ不要。ソースコードと打鍵内容はブラウザ外に出ません。**
 
+**対応ブラウザ**: エディタで証明を記録できるのは Chromium 系のブラウザ (Chrome・Edge など) だけです。Safari と Firefox (と iOS のすべてのブラウザ) では「サポートされていないブラウザです」の画面で止まり、証明を記録しません。検証アプリは他のブラウザでも開けますが、動作を保証するのは Chromium 系だけです (詳細は [packages/editor/README.md](packages/editor/README.md))。
+
 サーバへ送られるのは、人間確認 (Cloudflare Turnstile) のトークンと、時刻アンカーのための**不透明なハッシュ・時刻・クライアント生成の識別子**だけです (セッション開始時の `sessionId` + フィンガープリントのハッシュ、署名チェックポイントのチェーン/コンテンツハッシュと時刻)。コード・キーストローク・個人情報は送信せず、証明の保管もしません ([ADR-0011 §5](docs/adr/0011-course-modes-and-path-routing.md))。
 
 ## 防ぐもの / 防がないもの
@@ -64,6 +66,8 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 | [@typedcode/shared](packages/shared/) | コアライブラリ: TypingProof / Fingerprint / 検証 / 型定義 |
 | [@typedcode/workers](packages/workers/) | Cloudflare Workers API (Turnstile 連携・チェックポイント署名) |
 | [@typedcode/e2e](packages/e2e/) | Playwright E2E テスト (実エディタで証明を生成し verify-cli で round-trip 検証) |
+| [@typedcode/code-runtime](packages/code-runtime/) | 内部ライブラリ: ブラウザ内のコード実行 (実行器・ターミナル。editor と author が共有) |
+| [@typedcode/app-ui](packages/app-ui/) | 内部ライブラリ: 共有 UI と共通 CSS (editor と author が共有) |
 
 ## ライブデモ
 
@@ -111,12 +115,13 @@ npm run build
 # 個別ビルド
 npm run build:editor
 npm run build:verify
+npm run build:author
 npm run build:verify-cli
 ```
 
 ## テスト
 
-ユニットテストは shared / editor / verify / verify-cli / workers にあります (Vitest)。CI は `test:coverage` を持つ**全ワークスペース**をカバレッジ付きで回し (各パッケージのカバレッジの床を下回ると失敗)、さらに別 job で E2E (Playwright) を実行します。どちらもデプロイのゲートです。テストの方針は [ADR-0034](docs/adr/0034-replace-manual-verification-with-automated-tests.md) と [CONTRIBUTING.md](CONTRIBUTING.md) の「完了の定義」を参照。
+ユニットテストは shared / editor / author / code-runtime / app-ui / verify / verify-cli / workers にあります (Vitest)。CI は `test:coverage` を持つ**全ワークスペース**をカバレッジ付きで回し (各パッケージのカバレッジの床を下回ると失敗)、さらに別 job で E2E (Playwright) を実行します。どちらもデプロイのゲートです。テストの方針は [ADR-0034](docs/adr/0034-replace-manual-verification-with-automated-tests.md) と [CONTRIBUTING.md](CONTRIBUTING.md) の「完了の定義」を参照。
 
 ```bash
 # CI と同じ検査を 1 コマンドで (typecheck → lint → カバレッジ付きユニットテスト → build・dry-run → E2E)
@@ -142,7 +147,7 @@ npm run test -w @typedcode/e2e
 2. **ハッシュチェーン**: 各イベントを SHA-256 でハッシュ化し、前イベントのハッシュへ連結
 3. **PoSW 計算**: Web Worker で各イベントごとに反復ハッシュ計算 (UI ブロックなし)。反復数は proof の形式で決まり、ファイルからは読まない: 新しいタブの既定 `typing-proof@1` は 1,000 (`POSW_ITERATIONS_V1`)、従来の legacy 1.2.0 は 10,000 (`POSW_ITERATIONS`)
 4. **時刻アンカリング**: チェックポイントを Workers で署名 (ECDSA-P256) し、サーバ時刻を結びつける
-5. **人間認証**: ファイル作成時とエクスポート前に Turnstile で人間確認
+5. **人間認証**: ファイル作成時とエクスポート前に Turnstile で人間確認 (試験では、作成時の分を試験開始の画面を出している間に先に取る)
 6. **エクスポート**: 全イベント履歴・ハッシュチェーン・フィンガープリント・スクリーンショットを含む証明ファイルを出力
 7. **検証**: チェーン整合性・タイムスタンプ・PoSW・署名済みチェックポイントを独立に検証
 
@@ -176,20 +181,24 @@ npm run test -w @typedcode/e2e
   "typingProofData": { "initialEventChainHash": "...", "finalEventChainHash": "...", "finalContentHash": "...", "fingerprintHash": "...", "nonce": "...", "metadata": {...} },
   "proof": { "events": [...], "finalHash": "..." },
   "fingerprint": { "hash": "...", "components": {...} },
+  "metadata": { "userAgent": "...", "timestamp": "...", "isPureTyping": true },
   "checkpoints": [...],
   "sessionStartToken": { "payload": { "kind": "session-token", ... }, "signature": "...", "keyId": "..." },
   "content": "..."
 }
 ```
 
+試験の proof は `sessionStartToken` の代わりに、配布した問題パッケージと試験開始への束縛を表す `exam` を持ちます (legacy 1.2.0 も同じ)。
+
 legacy 1.2.0:
 ```json
 {
   "version": "1.2.0",
   "typingProofHash": "sha256...",
-  "typingProofData": { "finalContentHash": "...", "metadata": {...} },
+  "typingProofData": { "finalContentHash": "...", "deviceId": "...", "metadata": {...} },
   "proof": { "events": [...], "finalHash": "..." },
-  "fingerprint": { "deviceId": "...", "components": {...} },
+  "fingerprint": { "hash": "...", "components": {...} },
+  "metadata": { "userAgent": "...", "timestamp": "...", "isPureTyping": true },
   "checkpoints": [...],
   "sessionStartToken": { "payload": {...}, "signature": "...", "keyId": "..." },
   "rootAnchored": true
@@ -209,7 +218,7 @@ legacy 1.2.0:
 | 検証 UI | Chart.js, Highlight.js |
 | ビルド | Vite 8, TypeScript 7 |
 | Workers | Cloudflare Workers, Wrangler |
-| テスト | Vitest |
+| テスト・品質 | Vitest (ユニット)、Playwright (E2E)、Biome (lint / format) |
 
 ## 関連ドキュメント
 
