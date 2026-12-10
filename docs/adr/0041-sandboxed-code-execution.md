@@ -1,6 +1,6 @@
 # ADR-0041: ユーザーの JS / TS を opaque origin の sandbox iframe 内の Worker で実行し、停止・タイムアウトで実行環境ごと終わらせる
 
-- **Status**: Accepted
+- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897)
 - **Date**: 2026-11-04
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#290 を閉じる PR)
