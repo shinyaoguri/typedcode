@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./origins": "./src/origins.ts",
+    "./delivery-paths": "./src/deliveryPaths.ts",
     "./execution": "./src/execution/CodeExecutionController.ts",
     "./terminal": "./src/terminal/CTerminal.ts",
     "./non-interactive": "./src/executors/nonInteractive/runNonInteractive.ts",

@@ -1,27 +1,29 @@
 /**
- * sandbox iframe の srcdoc (runner) を組み立てる (#290 / ADR-0041)。
+ * JS / TS の runner (sandbox iframe に読ませる同じ origin の静的なページ) の中身 (#290 / ADR-0041 / #897)。
  *
- * iframe は `sandbox="allow-scripts"` だけを持つ (allow-same-origin なし = opaque origin)。
- * runner はこの中の inline script で、親から実行要求を 1 回だけ受けて Blob Worker を作り、
- * Worker の出力を親へ中継する。iframe で直接実行しないのは、同じプロセスで動く同期ループが
- * 親のメインスレッドごと固めうるため (Worker なら iframe の除去で確実に止まる)。
+ * iframe は `sandbox="allow-scripts"` だけを持つ (allow-same-origin なし = opaque origin) で、`src=` で
+ * runner のページ (`deliveryPaths.ts` の `RUNNER_PAGE_DIRS.js`) を読む。ページは外部の classic script を 1 本だけ読み
+ * (`executors/runnerPages.ts` がビルドで組み立てる。module script にしない: opaque origin からの module script の取得は
+ * `Origin: null` の CORS の要求になって落ちる)、そのスクリプトが親から実行要求を 1 回だけ受けて Blob Worker を作り、
+ * Worker の出力を親へ中継する。iframe で直接実行しないのは、同じプロセスで動く同期ループが親のメインスレッドごと
+ * 固めうるため (Worker なら iframe の除去で確実に止まる)。
  *
- * CSP (meta): 既定はすべて禁止し、runner の inline script・Worker 内の AsyncFunction
- * ('unsafe-eval')・Blob Worker (blob:) だけを許す。`connect-src 'none'` で fetch / XHR /
- * WebSocket による外部送信の経路を作らない。srcdoc は親の CSP (editor の `config/deliveryHeaders.ts`) も継承するので、
- * 親の CSP で runner の inline script・blob: Worker・'unsafe-eval' を塞がないこと (#411)。
+ * runner のスクリプトは静的 (run ごとに変わらない) なので、run の ID は親の最初のメッセージ (`run`) で受け取る。
+ * 準備応答 (`ready`) は ID を持たず、それ以後に送るものはすべて受け取った ID を持つ。
+ *
+ * CSP: 既定はすべて禁止し、runner のスクリプト ('self')・Worker 内の AsyncFunction ('unsafe-eval')・Blob Worker
+ * (blob:) だけを許す。`connect-src 'none'` で fetch / XHR / WebSocket による外部送信の経路を作らない。
+ * `src=` で読んだ opaque origin の文書は親の CSP を継承せず、自分の応答の CSP を受ける (Blob Worker はこの CSP を
+ * 継承する)。ページの `<meta>` と配信の `_headers` (editor の `config/deliveryHeaders.ts`) の両方でこの値を渡す。
  */
 
+import { SANDBOX_RUNNER_CSP } from '../../origins.js';
 import { SANDBOX_WORKER_SOURCE } from './workerSource.js';
 
-/** runner の CSP。ここに許可を足すときは ADR-0041 を更新する */
-export const SANDBOX_RUNNER_CSP =
-  "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'";
+/** runner の CSP (正本は `origins.ts`。アプリの配信ヘッダと同じ値を読む)。ここに許可を足すときは ADR-0041 を更新する */
+export { SANDBOX_RUNNER_CSP };
 
-/** iframe の sandbox 属性。`allow-same-origin` を足さない (足すと親の保存領域と DOM に届く) */
-export const SANDBOX_IFRAME_TOKENS = 'allow-scripts';
-
-/** JS の文字列リテラルとして埋め込む。`</script>` などで inline script が閉じないよう `<` を逃がす */
+/** JS の文字列リテラルとして埋め込む。`</script>` などで script が閉じないよう `<` を逃がす */
 export function scriptLiteral(value: string): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
@@ -30,22 +32,28 @@ export function scriptLiteral(value: string): string {
 }
 
 /**
- * runner の本体 (inline script)。先頭で RUN_ID と WORKER_SOURCE を定義してから使う。
- * 親 (parent) からの `{ type: 'run', runId, code, outputBudgetChars }` を 1 回だけ受ける。
- * Worker 自身の postMessage は聞かない (ユーザーコードが偽の結果を送れないよう、受け取るのは
+ * runner の本体。先頭で WORKER_SOURCE を定義してから使う。
+ * opaque origin の iframe の中 (`self.origin === 'null'`) でだけ動き、親 (parent) で、かつ runner のページと同じ
+ * origin (= アプリ。自分の URL から取る) からの `{ type: 'run', runId, code, outputBudgetChars }` を 1 回だけ受け、
+ * その runId を以後のメッセージに付ける。Worker 自身の postMessage は聞かない (ユーザーコードが偽の結果を送れないよう、受け取るのは
  * 起動時に渡した MessagePort だけ)。
  */
 export const RUNNER_SCRIPT = `(function () {
-  var started = false;
+  var PARENT_ORIGIN = new URL(location.href).origin;
+  // 同じ origin のアプリが sandbox (opaque origin) の iframe に読ませたときだけ動く。runner のページは URL で
+  // 開けるので、sandbox の無い iframe・別のサイトの iframe・直接の表示では何もしない (アプリの origin で
+  // 実行コードを動かさない)
+  if (self.origin !== 'null' || parent === self) return;
+  var runId = null;
   function post(msg) {
-    msg.runId = RUN_ID;
+    if (runId !== null) msg.runId = runId;
     parent.postMessage(msg, '*');
   }
   addEventListener('message', function (e) {
-    if (e.source !== parent || started) return;
+    if (e.source !== parent || e.origin !== PARENT_ORIGIN || runId !== null) return;
     var d = e.data;
-    if (!d || d.type !== 'run' || d.runId !== RUN_ID || typeof d.code !== 'string') return;
-    started = true;
+    if (!d || d.type !== 'run' || typeof d.runId !== 'string' || d.runId === '' || typeof d.code !== 'string') return;
+    runId = d.runId;
     var worker;
     try {
       var url = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' }));
@@ -74,12 +82,7 @@ export const RUNNER_SCRIPT = `(function () {
   post({ type: 'ready' });
 })();`;
 
-/** 1 回の実行に使う srcdoc を作る。runId は親が run ごとに作る推測しにくい文字列 */
-export function buildRunnerSrcdoc(runId: string, workerSource: string = SANDBOX_WORKER_SOURCE): string {
-  const script = `var RUN_ID = ${scriptLiteral(runId)};\nvar WORKER_SOURCE = ${scriptLiteral(workerSource)};\n${RUNNER_SCRIPT}`;
-  return (
-    '<!doctype html><html><head><meta charset="utf-8">' +
-    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_RUNNER_CSP}">` +
-    `</head><body><script>${script}</script></body></html>`
-  );
+/** runner のページが読む classic script (Worker のソースを埋め込んだ、静的な 1 本) */
+export function buildSandboxRunnerScript(workerSource: string = SANDBOX_WORKER_SOURCE): string {
+  return `(function () {\nvar WORKER_SOURCE = ${scriptLiteral(workerSource)};\n${RUNNER_SCRIPT}\n})();\n`;
 }

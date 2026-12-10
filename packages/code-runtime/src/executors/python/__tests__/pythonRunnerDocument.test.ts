@@ -1,20 +1,16 @@
 /**
- * Python の runner の srcdoc (#719)。CSP・sandbox の属性と、runner の inline script の振る舞い
- * (受け取りの検査・fail closed・中継・stdin の受け渡し) を確かめる。inline script は node の vm で
- * 評価し、window・Worker・MessageChannel を偽物にする。
+ * Python の runner のスクリプト (runner のページが読む classic script。#719 / #897)。CSP と、スクリプトの振る舞い
+ * (opaque origin の iframe の中でだけ動く・受け取りの検査・runnerId の受け取り・fail closed・中継・stdin の受け渡し)
+ * を確かめる。スクリプトは node の vm で評価し、window・Worker・MessageChannel を偽物にする。
  */
 
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
-import {
-  PYTHON_RUNNER_CSP,
-  PYTHON_RUNNER_IFRAME_ALLOW,
-  PYTHON_RUNNER_IFRAME_TOKENS,
-  buildPythonRunnerSrcdoc,
-} from '../pythonRunnerDocument.js';
+import { buildPythonRunnerScript, PYTHON_RUNNER_CSP } from '../pythonRunnerDocument.js';
 import { PYODIDE_CDN_URL } from '../pythonRunnerProtocol.js';
 
 const RUNNER_ID = 'runner-1';
+/** runner のページの配信元 (= 親の origin) */
 const PARENT = 'https://typedcode.example';
 
 function directives(csp: string): Map<string, string[]> {
@@ -26,30 +22,15 @@ function directives(csp: string): Map<string, string[]> {
   );
 }
 
-describe('Python runner document', () => {
-  it('grants only allow-scripts to the iframe (an opaque origin) and asks for cross-origin isolation', () => {
-    expect(PYTHON_RUNNER_IFRAME_TOKENS.split(/\s+/)).toEqual(['allow-scripts']);
-    expect(PYTHON_RUNNER_IFRAME_ALLOW).toBe('cross-origin-isolated');
-  });
-
-  it('declares a CSP without eval that loads scripts only from the Pyodide index and connects only to it and PyPI', () => {
+describe('Python runner CSP', () => {
+  it('declares a CSP without eval or inline script that loads scripts only from itself and the Pyodide index and connects only to it and PyPI', () => {
     const csp = directives(PYTHON_RUNNER_CSP);
     expect(csp.get('default-src')).toEqual(["'none'"]);
-    expect(csp.get('script-src')).toEqual(["'unsafe-inline'", "'wasm-unsafe-eval'", 'blob:', PYODIDE_CDN_URL]);
+    expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", 'blob:', PYODIDE_CDN_URL]);
     expect(csp.get('worker-src')).toEqual(['blob:']);
     expect(csp.get('connect-src')).toEqual([PYODIDE_CDN_URL, 'https://pypi.org', 'https://files.pythonhosted.org']);
     expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-eval'");
-  });
-
-  it('puts the CSP in the document and keeps a single inline script whatever the embedded strings contain', () => {
-    const doc = buildPythonRunnerSrcdoc({
-      runnerId: '</script><script>alert(1)</script>',
-      parentOrigin: PARENT,
-      workerSource: 'void "</script>"',
-    });
-    expect(doc).toContain(`<meta http-equiv="Content-Security-Policy" content="${PYTHON_RUNNER_CSP}">`);
-    expect(doc.match(/<script>/g)).toHaveLength(1);
-    expect(doc.match(/<\/script>/g)).toHaveLength(1);
+    expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-inline'");
   });
 });
 
@@ -58,10 +39,9 @@ interface Posted {
   target: string;
 }
 
-/** runner の inline script を偽の window で動かす */
-function startRunner(opts: { isolated?: boolean } = {}) {
-  const doc = buildPythonRunnerSrcdoc({ runnerId: RUNNER_ID, parentOrigin: PARENT, workerSource: 'WORKER' });
-  const script = /<script>([\s\S]*)<\/script>/.exec(doc)?.[1] as string;
+/** runner のスクリプトを偽の window で動かす。`origin` は runner の文書の origin (sandbox なら 'null') */
+function startRunner(opts: { isolated?: boolean; origin?: string; topLevel?: boolean } = {}) {
+  const script = buildPythonRunnerScript('WORKER');
   const toParent: Posted[] = [];
   const toWorker: Record<string, unknown>[] = [];
   const workers: { source: string; posted: Record<string, unknown>[] }[] = [];
@@ -93,13 +73,16 @@ function startRunner(opts: { isolated?: boolean } = {}) {
     Blob: class {
       constructor(public parts: string[]) {}
     },
-    URL: {
-      createObjectURL: (blob: { parts: string[] }) => {
+    URL: class extends URL {
+      static override createObjectURL(blob: Blob | MediaSource): string {
         const url = `blob:${blobs.size}`;
-        blobs.set(url, blob.parts.join(''));
+        // 偽の Blob (上の class) は部品を parts に持つ
+        blobs.set(url, (blob as unknown as { parts: string[] }).parts.join(''));
         return url;
-      },
+      }
     },
+    origin: opts.origin ?? 'null',
+    location: { href: `${PARENT}/runner/python/?v=1` },
     Worker: FakeWorker,
     MessageChannel: class {
       port1 = port1;
@@ -111,70 +94,83 @@ function startRunner(opts: { isolated?: boolean } = {}) {
     Atomics,
     TextEncoder,
   });
-  vm.runInContext('globalThis.self = globalThis;', context);
+  vm.runInContext(`globalThis.self = globalThis;${opts.topLevel ? ' globalThis.parent = globalThis;' : ''}`, context);
   vm.runInContext(script, context);
 
   const fromParent = (data: Record<string, unknown>, e: { source?: unknown; origin?: string } = {}) =>
-    parentListener?.({
+    (parentListener as ((e: { source: unknown; origin: string; data: unknown }) => void) | null)?.({
       source: e.source ?? parentWindow,
       origin: e.origin ?? PARENT,
       data: { runnerId: RUNNER_ID, ...data },
     });
   const fromWorker = (data: Record<string, unknown>) => port1.onmessage?.({ data });
-  return { toParent, toWorker, workers, fromParent, fromWorker };
+  /** 親の最初の要求 (runnerId を渡して Worker を起こす) */
+  const bind = () => fromParent({ type: 'init' });
+  return { toParent, toWorker, workers, fromParent, fromWorker, bind, hasListener: () => parentListener !== null };
 }
 
 describe('Python runner script', () => {
-  it('starts the worker from the given source, connects it with a port and says it is ready', () => {
+  it('says whether it is isolated to the origin it is served from, without a runner ID, and waits for the parent', () => {
     const r = startRunner();
+    expect(r.toParent).toEqual([{ message: { type: 'runner-ready', crossOriginIsolated: true }, target: PARENT }]);
+    expect(r.workers).toEqual([]);
+  });
+
+  it('takes the runner ID from the first parent request, then starts the worker from the bundled source', () => {
+    const r = startRunner();
+    r.bind();
     expect(r.workers.map((w) => w.source)).toEqual(['WORKER']);
     expect(r.workers[0]?.posted[0]).toMatchObject({ type: 'connect', indexURL: PYODIDE_CDN_URL });
-    expect(r.toParent).toEqual([
-      { message: { type: 'runner-ready', crossOriginIsolated: true, runnerId: RUNNER_ID }, target: PARENT },
-    ]);
+    expect(r.toWorker).toEqual([{ type: 'init' }]);
+  });
+
+  it('does nothing outside an opaque-origin frame (no sandbox, or opened as a top-level page)', () => {
+    for (const r of [startRunner({ origin: PARENT }), startRunner({ topLevel: true })]) {
+      expect(r.hasListener()).toBe(false);
+      expect(r.toParent).toEqual([]);
+    }
   });
 
   it('fails closed without cross-origin isolation: starts no worker and reports that it is not isolated', () => {
     const r = startRunner({ isolated: false });
+    expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: false }]);
+    r.bind();
     expect(r.workers).toEqual([]);
-    expect(r.toParent.map((p) => p.message)).toEqual([
-      { type: 'runner-ready', crossOriginIsolated: false, runnerId: RUNNER_ID },
-    ]);
-    r.fromParent({ type: 'init' });
     expect(r.toWorker).toEqual([]);
   });
 
-  it('accepts a request only from the parent window, from the parent origin and for this runner', () => {
+  it('accepts a request only from the parent window, from the parent origin and, once bound, for this runner', () => {
     const r = startRunner();
     r.fromParent({ type: 'init' }, { source: {} });
     r.fromParent({ type: 'init' }, { origin: 'https://evil.example' });
+    r.fromParent({ type: 'init', runnerId: '' });
+    expect(r.workers).toEqual([]);
+    r.bind();
     r.fromParent({ type: 'init', runnerId: 'runner-2' });
     r.fromParent({ type: 'eval', code: '1' });
-    expect(r.toWorker).toEqual([]);
-    r.fromParent({ type: 'init' });
     expect(r.toWorker).toEqual([{ type: 'init' }]);
   });
 
   it('starts a run with a fresh stdin buffer shared with the worker and rejects a malformed run', () => {
     const r = startRunner();
+    r.bind();
     r.fromParent({ type: 'run', runId: 1, code: 1, packages: [], outputBudgetChars: 10 });
     r.fromParent({ type: 'run', runId: 1, code: 'x', packages: [1], outputBudgetChars: 10 });
-    expect(r.toWorker).toEqual([]);
+    expect(r.toWorker).toEqual([{ type: 'init' }]);
     r.fromParent({ type: 'run', runId: 1, code: 'print(1)', packages: ['numpy'], outputBudgetChars: 10 });
-    expect(r.toWorker).toEqual([
-      {
-        type: 'run',
-        runId: 1,
-        code: 'print(1)',
-        packages: ['numpy'],
-        outputBudgetChars: 10,
-        stdinBuffer: expect.any(SharedArrayBuffer),
-      },
-    ]);
+    expect(r.toWorker.at(-1)).toEqual({
+      type: 'run',
+      runId: 1,
+      code: 'print(1)',
+      packages: ['numpy'],
+      outputBudgetChars: 10,
+      stdinBuffer: expect.any(SharedArrayBuffer),
+    });
   });
 
   it('relays worker messages to the parent origin with the runner ID', () => {
     const r = startRunner();
+    r.bind();
     r.fromWorker({ type: 'stdout', runId: 1, text: 'hi' });
     expect(r.toParent.at(-1)).toEqual({
       message: { type: 'stdout', runId: 1, text: 'hi', runnerId: RUNNER_ID },
@@ -184,8 +180,9 @@ describe('Python runner script', () => {
 
   it('hands buffered input to the waiting worker itself and asks the parent only when it has none', () => {
     const r = startRunner();
+    r.bind();
     r.fromParent({ type: 'run', runId: 1, code: 'input()', packages: [], outputBudgetChars: 10 });
-    const sab = r.toWorker[0]?.stdinBuffer as SharedArrayBuffer;
+    const sab = r.toWorker.at(-1)?.stdinBuffer as SharedArrayBuffer;
     const state = new Int32Array(sab, 0, 2);
 
     r.fromParent({ type: 'stdin', runId: 1, text: 'あ\n' });
@@ -202,8 +199,9 @@ describe('Python runner script', () => {
 
   it('writes EOF as an empty chunk once the parent closes stdin, and ignores stdin of another run', () => {
     const r = startRunner();
+    r.bind();
     r.fromParent({ type: 'run', runId: 2, code: 'input()', packages: [], outputBudgetChars: 10 });
-    const sab = r.toWorker[0]?.stdinBuffer as SharedArrayBuffer;
+    const sab = r.toWorker.at(-1)?.stdinBuffer as SharedArrayBuffer;
     const state = new Int32Array(sab, 0, 2);
     r.fromParent({ type: 'stdin', runId: 1, text: 'old\n' });
     expect(Atomics.load(state, 0)).toBe(0);

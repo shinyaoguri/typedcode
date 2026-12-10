@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { PYODIDE_CDN_URL, PYPI_ORIGINS } from '@typedcode/code-runtime/python/protocol';
+import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
 import {
+  APP_ASSETS_DIRS,
   apiOriginOf,
   CROSS_ORIGIN_ISOLATION_HEADERS,
   contentSecurityPolicyDirectives,
+  deliveryHeaderRules,
   deliveryHeaders,
+  effectiveHeaders,
+  headerPathMatches,
   parseCsp,
   parseHeadersFile,
   renderHeadersFile,
@@ -14,8 +18,8 @@ import {
 } from '../deliveryHeaders.js';
 
 /**
- * editor の配信ヘッダ (#411)。生成した `_headers` と `vite preview` が同じ値を返すこと、CSP の下で実際に動くことは
- * e2e の `production-build.spec.ts` が見る。ここは CSP の中身 (directive と許可先) を固定する。
+ * editor の配信ヘッダ (#411 / #897)。生成した `_headers` と `vite preview` が同じ値を返すこと、CSP の下で実際に動くことは
+ * e2e の `production-build.spec.ts` が見る。ここは CSP の中身 (directive と許可先) と、パスごとの規則を固定する。
  */
 
 const API_URL = 'https://api.example.test/base/path';
@@ -46,10 +50,16 @@ describe('deliveryHeaders', () => {
     expect(csp(API_URL).get('script-src')).toContain("'wasm-unsafe-eval'");
   });
 
-  it("keeps 'unsafe-inline' and 'unsafe-eval' in script-src because srcdoc runners and the Wasmer worker inherit this policy (#897 removes them)", () => {
-    const scriptSrc = csp(API_URL).get('script-src');
-    expect(scriptSrc).toContain("'unsafe-inline'");
-    expect(scriptSrc).toContain("'unsafe-eval'");
+  it("keeps 'unsafe-inline' and 'unsafe-eval' out of the app pages' script-src (#897)", () => {
+    for (const directive of ['script-src', 'default-src']) {
+      const sources = csp(API_URL).get(directive) ?? [];
+      expect(sources, directive).not.toContain("'unsafe-inline'");
+      expect(sources, directive).not.toContain("'unsafe-eval'");
+    }
+  });
+
+  it('lets the app pages frame the same-origin runner pages', () => {
+    expect(csp(API_URL).get('frame-src')).toContain("'self'");
   });
 
   it('allows only listed hosts and never a wildcard or a bare scheme for network sources', () => {
@@ -72,12 +82,9 @@ describe('deliveryHeaders', () => {
       [
         'https://api.example.test',
         'https://assets.typedcode.dev',
-        'https://cdn.jsdelivr.net/pyodide/v0.27.0/full/',
         'https://cdnjs.cloudflare.com',
         'https://challenges.cloudflare.com',
         'https://cloudflareinsights.com',
-        'https://files.pythonhosted.org',
-        'https://pypi.org',
         'https://static.cloudflareinsights.com',
       ].sort()
     );
@@ -104,11 +111,10 @@ describe('deliveryHeaders', () => {
     expect(() => deliveryHeaders('ftp://api.example.test')).toThrow(/VITE_API_URL/);
   });
 
-  it('does not block what the inherited srcdoc runners load (Pyodide, PyPI, blob workers)', () => {
-    const p = csp(API_URL);
-    expect(p.get('script-src')).toEqual(expect.arrayContaining([PYODIDE_CDN_URL, 'blob:']));
-    expect(p.get('connect-src')).toEqual(expect.arrayContaining([PYODIDE_CDN_URL, ...PYPI_ORIGINS]));
-    expect(p.get('worker-src')).toContain('blob:');
+  it('leaves Pyodide and PyPI to the Python runner page, which no longer inherits the app policy', () => {
+    const app = serializeCsp(contentSecurityPolicyDirectives(API_URL));
+    expect(app).not.toMatch(/jsdelivr|pypi|pythonhosted/);
+    expect(PYTHON_RUNNER_CSP).toMatch(/jsdelivr/);
   });
 
   it('allows every external stylesheet and script the editor, author and verify pages link to', () => {
@@ -133,12 +139,105 @@ describe('deliveryHeaders', () => {
   });
 });
 
+const CSP = 'Content-Security-Policy';
+const rules = () => deliveryHeaderRules(API_URL);
+const rule = (path: string) => rules().find((r) => r.path === path);
+
+describe('deliveryHeaderRules', () => {
+  it('puts the app headers under /* first, so that the narrower rules below can replace its CSP', () => {
+    expect(rules()[0]).toEqual({ path: '/*', detach: [], headers: deliveryHeaders(API_URL) });
+    expect(rules().map((r) => r.path)).toEqual([
+      '/*',
+      '/runner/js/*',
+      '/runner/python/*',
+      ...APP_ASSETS_DIRS.map((dir) => `/${dir}/wasm-runtime/*`),
+    ]);
+  });
+
+  it('detaches the inherited CSP before setting the runner CSP on each runner page directory', () => {
+    expect(rule('/runner/js/*')).toEqual({
+      path: '/runner/js/*',
+      detach: [CSP],
+      headers: { [CSP]: SANDBOX_RUNNER_CSP },
+    });
+    expect(rule('/runner/python/*')).toEqual({
+      path: '/runner/python/*',
+      detach: [CSP],
+      headers: { [CSP]: PYTHON_RUNNER_CSP },
+    });
+  });
+
+  it("gives the Wasmer worker directories of the editor and the author the app CSP plus 'unsafe-eval' and nothing else", () => {
+    const app = csp(API_URL);
+    for (const dir of ['assets', 'author-assets']) {
+      const r = rule(`/${dir}/wasm-runtime/*`);
+      expect(r?.detach, dir).toEqual([CSP]);
+      const worker = parseCsp(r?.headers[CSP] ?? '');
+      expect(worker.get('script-src')).toEqual([...(app.get('script-src') ?? []), "'unsafe-eval'"]);
+      expect(new Map([...worker].filter(([name]) => name !== 'script-src'))).toEqual(
+        new Map([...app].filter(([name]) => name !== 'script-src'))
+      );
+    }
+  });
+});
+
+describe('effectiveHeaders', () => {
+  it('serves app pages, verify and the author page with the app CSP and cross-origin isolation', () => {
+    for (const path of ['/', '/casual', '/verify/', '/author', '/assets/main-1.js', '/assets/poswWorker-1.js']) {
+      expect(effectiveHeaders(rules(), path), path).toEqual(deliveryHeaders(API_URL));
+    }
+  });
+
+  it('serves the runner pages with exactly the runner CSP, keeping cross-origin isolation', () => {
+    for (const [path, policy] of [
+      ['/runner/js/', SANDBOX_RUNNER_CSP],
+      ['/runner/js/runner-abc.js', SANDBOX_RUNNER_CSP],
+      ['/runner/python/', PYTHON_RUNNER_CSP],
+    ] as const) {
+      expect(effectiveHeaders(rules(), path), path).toEqual({ ...CROSS_ORIGIN_ISOLATION_HEADERS, [CSP]: policy });
+    }
+  });
+
+  it("serves the Wasmer workers with the app CSP plus 'unsafe-eval'", () => {
+    const headers = effectiveHeaders(rules(), '/author-assets/wasm-runtime/browser-worker-1.js');
+    expect(headers[CSP]).toBe(rule('/author-assets/wasm-runtime/*')?.headers[CSP]);
+    expect(parseCsp(headers[CSP] ?? '').get('script-src')).toContain("'unsafe-eval'");
+  });
+
+  it('joins a header set by two matching rules, as Pages does, unless the later rule detaches it first', () => {
+    const joined = effectiveHeaders(
+      [
+        { path: '/*', detach: [], headers: { A: '1', B: '1' } },
+        { path: '/x/*', detach: [], headers: { a: '2' } },
+        { path: '/x/*', detach: ['b'], headers: { B: '2' } },
+      ],
+      '/x/y'
+    );
+    expect(joined).toEqual({ A: '1, 2', B: '2' });
+  });
+});
+
+describe('headerPathMatches', () => {
+  it('treats * as any run of characters (including none) and everything else literally', () => {
+    expect(headerPathMatches('/runner/js/*', '/runner/js/')).toBe(true);
+    expect(headerPathMatches('/runner/js/*', '/runner/js/a/b.js')).toBe(true);
+    expect(headerPathMatches('/runner/js/*', '/runner/jsx/')).toBe(false);
+    expect(headerPathMatches('/runner/js/*', '/runner/js')).toBe(false);
+    expect(headerPathMatches('/a.b', '/aXb')).toBe(false);
+  });
+});
+
 describe('_headers file', () => {
-  it('renders every header under /* and reads back to the same values', () => {
-    const headers = deliveryHeaders(API_URL);
-    const text = renderHeadersFile(headers);
+  it('renders every rule, with detach lines before the headers they replace, and reads back to the same rules', () => {
+    const text = renderHeadersFile(rules());
     expect(text.startsWith('/*\n')).toBe(true);
-    expect(parseHeadersFile(text)).toEqual(new Map([['/*', headers]]));
+    expect(text).toContain(`/runner/js/*\n  ! ${CSP}\n  ${CSP}: ${SANDBOX_RUNNER_CSP}\n`);
+    expect(parseHeadersFile(text)).toEqual(rules());
+  });
+
+  it('rejects a malformed or repeated detach line', () => {
+    expect(() => parseHeadersFile('/*\n  !\n')).toThrow(/detach/);
+    expect(() => parseHeadersFile('/*\n  ! A\n  ! A\n')).toThrow(/detach/);
   });
 
   it('rejects a duplicated header under one path, which Pages would send twice', () => {

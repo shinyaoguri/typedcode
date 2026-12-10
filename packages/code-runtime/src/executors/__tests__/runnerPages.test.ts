@@ -1,0 +1,62 @@
+/**
+ * runner のページ (#897)。iframe に `src=` で読ませる静的なページの HTML とスクリプトの形を確かめる:
+ * HTML は CSP の `<meta>` と、同じディレクトリの hash 付きのスクリプト 1 本だけを持ち (inline script なし)、
+ * 親が読む URL はスクリプトの hash で版が付く。
+ */
+
+import { describe, expect, it } from 'vitest';
+import vm from 'node:vm';
+import { RUNNER_PAGE_DIRS } from '../../deliveryPaths.js';
+import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../origins.js';
+import { buildRunnerPageHtml, buildRunnerPages, RUNNER_PAGE_CSP } from '../runnerPages.js';
+
+/** テスト用の hash: 中身の長さ (中身が変われば変わる) */
+const lengthHash = (text: string) => `h${text.length}`;
+
+describe('buildRunnerPages', () => {
+  it('builds a page for each runner directory, versioned by the hash of its script', () => {
+    const pages = buildRunnerPages(lengthHash);
+    expect(pages.map((p) => p.kind)).toEqual(['js', 'python']);
+    for (const page of pages) {
+      const dir = RUNNER_PAGE_DIRS[page.kind];
+      const [html, script] = page.files;
+      const version = lengthHash(script?.source ?? '');
+      expect(page.url).toBe(`/${dir}/?v=${version}`);
+      expect(html?.fileName).toBe(`${dir}/index.html`);
+      expect(script?.fileName).toBe(`${dir}/runner-${version}.js`);
+      expect(html?.source).toContain(`<script src="./runner-${version}.js"></script>`);
+    }
+  });
+
+  it('puts each runner CSP in the page and loads exactly one external script, with no inline script', () => {
+    expect(RUNNER_PAGE_CSP).toEqual({ js: SANDBOX_RUNNER_CSP, python: PYTHON_RUNNER_CSP });
+    for (const page of buildRunnerPages(lengthHash)) {
+      const html = page.files[0]?.source ?? '';
+      expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="${RUNNER_PAGE_CSP[page.kind]}">`);
+      expect(html.match(/<script\b[^>]*>/g)).toEqual([expect.stringMatching(/^<script src="\.\/runner-[^"]+\.js">$/)]);
+      expect(html).toMatch(/<script [^>]*><\/script>/);
+    }
+  });
+
+  it('emits classic scripts that parse (no module syntax, no build-time placeholders)', () => {
+    for (const page of buildRunnerPages(lengthHash)) {
+      const source = page.files[1]?.source ?? '';
+      expect(() => new vm.Script(source)).not.toThrow();
+      expect(source).not.toMatch(/\bimport\s*[{(*]|\bexport\s/);
+    }
+  });
+
+  it('resolves URLs under the app base', () => {
+    expect(buildRunnerPages(lengthHash, '/app').map((p) => p.url.split('?')[0])).toEqual([
+      '/app/runner/js/',
+      '/app/runner/python/',
+    ]);
+  });
+});
+
+describe('buildRunnerPageHtml', () => {
+  it('refuses a script name that would break out of the attribute or the directory', () => {
+    expect(() => buildRunnerPageHtml('js', '../x.js')).toThrow(/bad script file name/);
+    expect(() => buildRunnerPageHtml('js', 'a".js')).toThrow(/bad script file name/);
+  });
+});

@@ -1,6 +1,6 @@
 /**
  * Python の runner (opaque origin の sandbox iframe。pythonRunnerDocument.ts) と親 (PythonExecutor /
- * PythonRunner) の間のメッセージ (#649 / #719)。
+ * PythonRunner) の間のメッセージ (#649 / #719 / #897)。
  *
  * runner は親と別の origin (opaque) なので、親は受け取ったメッセージを信用しない。PythonRunner が
  * `e.source === iframe.contentWindow` と `e.origin === 'null'` を確かめ、ここの `parsePythonRunnerMessage`
@@ -12,8 +12,9 @@
  * - `run`: コードを実行する。`outputBudgetChars` は stdout + stderr の合計の上限 (判定の正本は親)
  * - `stdin` / `stdin-eof`: 入力の行と、入力の終わり (非対話の実行だけが送る)
  *
- * runner → 親 (どれも runnerId を持つ。run のメッセージは runId も持ち、親は今の run のものだけを扱う):
- * - `runner-ready`: runner が動き始めた。`crossOriginIsolated` が true でなければ親は実行しない (fail closed)
+ * runner → 親 (`runner-ready` 以外は runnerId を持つ。run のメッセージは runId も持ち、親は今の run のものだけを扱う):
+ * - `runner-ready`: runner が動き始めた。`crossOriginIsolated` が true でなければ親は実行しない (fail closed)。
+ *   runner は静的なページで、runnerId を親の最初の要求で受け取るので、これだけは runnerId を持たない
  * - `fatal`: Worker を作れない / Worker が落ちた
  * - `progress` / `ready` / `init-error`: Pyodide の読み込み
  * - `run-progress` / `stdout` / `stderr`: 進捗と出力 (stdout / stderr は UTF-8 を復号した断片)
@@ -23,11 +24,8 @@
  * - `done`: 実行が終わった。`result` は式の値の文字列 (無ければ null)
  */
 
-/** Pyodide の配信元 (indexURL)。runner の CSP の許可もここから作る。v0.27.0 は据え置き */
-export const PYODIDE_CDN_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.0/full/';
-
-/** import から拾ったパッケージを micropip で入れるときの取得先 (PyPI の API と配布物)。runner の CSP の許可に使う */
-export const PYPI_ORIGINS: readonly string[] = ['https://pypi.org', 'https://files.pythonhosted.org'];
+// Pyodide の配信元 (indexURL) と、micropip が使う PyPI。正本は `origins.ts` (runner の CSP もそこで作る)
+export { PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../origins.js';
 
 /** 利用者のコードの実行時間の上限 (ミリ秒)。入力を待っている間は数えない */
 export const PYTHON_TIMEOUT_MS = 60_000;
@@ -83,12 +81,15 @@ function isRunId(value: unknown): value is number {
 export function parsePythonRunnerMessage(data: unknown, runnerId: string): PythonRunnerMessage | null {
   if (typeof data !== 'object' || data === null) return null;
   const d = data as Record<string, unknown>;
+  // runner-ready は runnerId を受け取る前に送られるので runnerId を持たない (持っていて違えば捨てる)
+  if (d.type === 'runner-ready') {
+    if (d.runnerId !== undefined && d.runnerId !== runnerId) return null;
+    return typeof d.crossOriginIsolated === 'boolean'
+      ? { type: 'runner-ready', crossOriginIsolated: d.crossOriginIsolated }
+      : null;
+  }
   if (typeof d.runnerId !== 'string' || d.runnerId !== runnerId) return null;
   switch (d.type) {
-    case 'runner-ready':
-      return typeof d.crossOriginIsolated === 'boolean'
-        ? { type: 'runner-ready', crossOriginIsolated: d.crossOriginIsolated }
-        : null;
     case 'fatal':
       return isText(d.message) ? { type: 'fatal', message: d.message } : null;
     case 'progress': {

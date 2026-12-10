@@ -6,8 +6,11 @@
  * runId が今の run と違うもの・型の合わないフィールドを持つものは捨てる (古い run の遅れた出力や、
  * 形の違うメッセージで状態を壊さないため)。
  *
+ * runner のスクリプトは静的なページ (#897) なので、runId は親の `run` で初めて runner に渡る。準備応答の `ready`
+ * だけは runId を持たない (持っていて今の run と違えば捨てる)。それ以外は今の run の runId が必須。
+ *
  * runner → 親:
- * - `{ type: 'ready', runId }`: runner がメッセージを受けられるようになった
+ * - `{ type: 'ready' }`: runner がメッセージを受けられるようになった (runId なし)
  * - `{ type: 'stdout' | 'stderr', runId, text }`: 出力
  * - `{ type: 'done', runId, outcome: 'success' | 'failure', exitCode }`: Worker 内の実行が完了した
  * - `{ type: 'fatal', runId, message }`: Worker を作れない / Worker が error イベントで落ちた
@@ -36,10 +39,10 @@ export interface SandboxRunRequest {
 export function parseSandboxMessage(data: unknown, runId: string): SandboxMessage | null {
   if (typeof data !== 'object' || data === null) return null;
   const d = data as Record<string, unknown>;
+  // ready は run の前に送られるので runId を持たない
+  if (d.type === 'ready') return d.runId === undefined || d.runId === runId ? { type: 'ready' } : null;
   if (typeof d.runId !== 'string' || d.runId !== runId) return null;
   switch (d.type) {
-    case 'ready':
-      return { type: 'ready' };
     case 'stdout':
     case 'stderr':
       return typeof d.text === 'string' ? { type: d.type, text: d.text } : null;

@@ -47,12 +47,17 @@ HTML プレビューは #953 (PR #955) で撤去したので、残る対象は�
 
 1. **runner ページ**: JS / TS と Python の runner は、同じ origin の専用ページ (`/runner/js/`・`/runner/python/`) にする。iframe は `src` で読ませ、`sandbox="allow-scripts"` (Python は加えて `allow="cross-origin-isolated"`) を保つ。ページの本体は classic script の外部ファイル。module にしないのは、opaque origin からの module の取得は CORS (`Origin: null`) になるため。実行ごとの値 (実行 ID) は srcdoc に埋め込まず、runner の準備応答の後に親が最初のメッセージで渡す。メッセージの検査 (送り手・1 回だけ・型の許可リスト・親の origin) は今の規則を移す
 2. **CSP の分け方**: 配信のヘッダは `packages/editor/src/config/deliveryHeaders.ts` の規則の一覧から作る。prod の `_headers`・`vite preview`・dev サーバが同じ一覧を使う
-   - `/*`: 親の CSP。`'unsafe-inline'`・`'unsafe-eval'` を持たず、`frame-src` に `'self'` を足す
-   - runner ページ: runner の CSP (`SANDBOX_RUNNER_CSP` / `PYTHON_RUNNER_CSP` の `'unsafe-inline'` を `'self'` に替えたもの)
+   - `/*`: 親の CSP。`'unsafe-inline'`・`'unsafe-eval'` を持たず、`frame-src` に `'self'` を足す。Pyodide と PyPI は runner の CSP にだけ置き、親からは外す
+   - runner ページ: runner の CSP (`SANDBOX_RUNNER_CSP` / `PYTHON_RUNNER_CSP` の `'unsafe-inline'` を `'self'` に替えたもの。正本は code-runtime の `origins.ts`)
    - C / C++ の実行系の Worker と Wasmer の worker の固定のディレクトリ: 親の CSP に `'unsafe-eval'` を足したもの
    - `/*` 以外の規則は、`/*` の CSP を外して (`! Content-Security-Policy`) から自分の CSP を書く
 3. **runner の CSP は二重に置く**: 応答ヘッダに加え、runner の HTML の `<meta http-equiv="Content-Security-Policy">` にも同じ値を書く。Pages が外す指示で両方の値を落としても、runner は自分の CSP (`connect-src` の制限を含む) を失わない
-4. **実 Pages での確認**: `deployed.spec.ts` (main の push 後に staging の配信へ走る) で次を確かめる。CSP が 2 つ重なって返ると runner が動かないので、production への deploy の前にここで止める
+4. **runner のページは自分でも身元を確かめる**: runner のページは URL で開ける。そのため runner のスクリプトは、次の 2 つが揃うときだけ実行要求を受ける。揃わなければ何もしない
+   - opaque origin の iframe の中にいる (`self.origin === 'null'` で、親がある)
+   - 親が runner のページと同じ origin (アプリ。自分の URL から取る) である
+   sandbox の無い iframe・別のサイトの iframe・直接の表示では、アプリの origin のまま利用者のコードを動かさない。runner の CSP には `frame-ancestors` を付けない (`<meta>` では効かず、違反の警告になるため)。埋め込み元の制限は、このスクリプトの検査が担う
+5. **配置**: runner のページは editor と author のビルドが同じ中身を `/runner/` に出し、配信物には 1 組だけ置く。runner のスクリプトの名前には内容のハッシュを入れ、親は `?v=<hash>` 付きの URL で読む。Wasmer の glue と 2 つの Worker は `<assetsDir>/wasm-runtime/` にまとめる。`'unsafe-eval'` は、このディレクトリにだけ付ける。`new Function` を要るのが 2 つの Worker のどちらかは、切り分けていない
+6. **実 Pages での確認**: `deployed.spec.ts` (main の push 後に staging の配信へ走る) で次を確かめる。CSP が 2 つ重なって返ると runner が動かないので、production への deploy の前にここで止める
    - runner ページと Wasmer の Worker が、CSP をちょうど 1 つ (期待する値で) 返す
    - JS の実行が通る
 

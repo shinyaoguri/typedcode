@@ -21,17 +21,17 @@ class FakeHost implements SandboxHost {
   now = 0;
   private nextTimer = 1;
   frames: {
-    srcdoc: string;
+    url: string;
     removed: boolean;
     posted: unknown[];
     contentWindow: { postMessage: (m: unknown) => void };
   }[] = [];
   failCreate = false;
 
-  createFrame(srcdoc: string) {
+  createFrame(url: string) {
     if (this.failCreate) throw new Error('no document');
     const frame = {
-      srcdoc,
+      url,
       removed: false,
       posted: [] as unknown[],
       contentWindow: { postMessage: (m: unknown) => frame.posted.push(m) },
@@ -65,10 +65,11 @@ class FakeHost implements SandboxHost {
       }
     }
   }
-  /** 最後に作った iframe から runner のメッセージを送る */
+  /** 最後に作った iframe から runner のメッセージを送る。`ready` は runId を持たない (runner はまだ知らない) */
   fromFrame(data: Record<string, unknown>, index = this.frames.length - 1) {
     const source = this.frames[index]?.contentWindow;
-    for (const l of [...this.listeners]) l({ source, data: { runId: 'run-1', ...data } });
+    const message = data.type === 'ready' ? data : { runId: 'run-1', ...data };
+    for (const l of [...this.listeners]) l({ source, data: message });
   }
 }
 
@@ -85,6 +86,24 @@ function setup(limits: ExecutionLimits = LIMITS) {
 }
 
 describe('SandboxRunner', () => {
+  it('loads the static runner page into the frame (the default URL outside a Vite build)', () => {
+    const { host } = setup();
+    expect(host.frames.map((f) => f.url)).toEqual(['/runner/js/']);
+    const other = new FakeHost();
+    new SandboxRunner({ host: other, limits: () => LIMITS, pageUrl: '/runner/js/?v=abc' }).start('1', {
+      onStdout: () => {},
+      onStderr: () => {},
+    });
+    expect(other.frames.map((f) => f.url)).toEqual(['/runner/js/?v=abc']);
+  });
+
+  it('does not send the code on a ready that names another run', () => {
+    const { host, run } = setup();
+    host.fromFrame({ type: 'ready', runId: 'run-0' });
+    expect(host.frames[0]?.posted).toEqual([]);
+    run.abort();
+  });
+
   it('sends the code to the runner once it is ready and reports the outcome it completes with', async () => {
     const { host, run, out } = setup();
     expect(host.frames[0]?.posted).toEqual([]);

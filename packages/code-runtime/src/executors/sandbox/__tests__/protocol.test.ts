@@ -24,6 +24,11 @@ describe('parseSandboxMessage', () => {
     });
   });
 
+  it('accepts ready without a run id (the static runner page learns it from the run request) but not for another run', () => {
+    expect(parseSandboxMessage({ type: 'ready' }, RUN)).toEqual({ type: 'ready' });
+    expect(parseSandboxMessage({ type: 'ready', runId: 'run-0' }, RUN)).toBeNull();
+  });
+
   it('drops messages addressed to another run or without a run id', () => {
     expect(parseSandboxMessage({ type: 'stdout', runId: 'run-0', text: 'late' }, RUN)).toBeNull();
     expect(parseSandboxMessage({ type: 'stdout', text: 'late' }, RUN)).toBeNull();

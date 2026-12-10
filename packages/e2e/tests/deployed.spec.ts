@@ -1,4 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
+import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
+import { parseCsp } from '../../editor/src/config/deliveryHeaders.js';
 import { CHECKPOINT_PUBLIC_KEYS } from '../../shared/src/checkpointKeys/registry.js';
 import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
@@ -122,4 +124,101 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
   // ⑥ editor と verify のどちらでも console / page エラーが出ていない。
   expect(pageErrors, collected()).toEqual([]);
   expect(consoleErrors, collected()).toEqual([]);
+});
+
+/**
+ * 配信物の JS の chunk を `/` の HTML から import と URL の参照でたどり、`pattern` に合う最初のパスを返す。Wasmer の worker の
+ * 名前は hash 付きで、staging のビルドの中にしか無いので、配信物そのものから探す
+ */
+async function findDeployedAsset(request: APIRequestContext, pattern: RegExp): Promise<string> {
+  const html = await (await request.get('/')).text();
+  const queue = [...html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.js)"/g)].map((m) => m[1] as string);
+  const seen = new Set<string>(queue);
+  while (queue.length > 0 && seen.size < 400) {
+    const path = queue.shift() as string;
+    const body = await (await request.get(path)).text();
+    for (const m of body.matchAll(/["'(](\.\/|\/assets\/)([\w./-]+\.js)["')]/g)) {
+      const next = m[1] === './' ? new URL(m[2] as string, new URL(path, 'http://x')).pathname : `/assets/${m[2]}`;
+      if (pattern.test(next)) return next;
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  throw new Error(`配信物の chunk から ${pattern} が見つからない (${seen.size} 個を見た)`);
+}
+
+/** 応答の Content-Security-Policy をすべて読む (Pages が同じ名前を重ねると、行が 2 つか、`, ` でつないだ 1 つになる) */
+async function cspValues(request: APIRequestContext, path: string): Promise<string[]> {
+  const response = await request.get(path);
+  expect(response.status(), path).toBe(200);
+  return response
+    .headersArray()
+    .filter((h) => h.name.toLowerCase() === 'content-security-policy')
+    .map((h) => h.value);
+}
+
+/**
+ * runner のページと Wasmer の worker の CSP (#897)。`_headers` の規則は `/*` の CSP を外して (`! Content-Security-Policy`)
+ * から自分の CSP を付ける。Pages の外し方 (detach) は手元の preview では確かめられないので、配信物で、CSP がちょうど
+ * 1 つ (2 行でも、`, ` でつないだ 1 行でもない) で、期待する値であることを見る。runner は `<meta>` にも同じ CSP を持つが、
+ * ヘッダが 2 つ効くと runner の `'unsafe-eval'` が `/*` の CSP で塞がれる
+ */
+test('deployed: runner のページと Wasmer の worker が、それぞれの CSP をちょうど 1 つだけ返す (#897)', async ({
+  request,
+}) => {
+  const app = await cspValues(request, '/casual');
+  expect(app, 'アプリのページの CSP').toHaveLength(1);
+  const appPolicy = parseCsp(app[0] ?? '');
+  expect(appPolicy.get('script-src')).not.toContain("'unsafe-inline'");
+  expect(appPolicy.get('script-src')).not.toContain("'unsafe-eval'");
+
+  const runnerHtml = await (await request.get('/runner/js/')).text();
+  const runnerScript = /<script src="\.\/(runner-[0-9a-f]+\.js)">/.exec(runnerHtml)?.[1];
+  expect(runnerScript, runnerHtml).toBeDefined();
+  for (const [path, expected] of [
+    ['/runner/js/', SANDBOX_RUNNER_CSP],
+    [`/runner/js/${runnerScript}`, SANDBOX_RUNNER_CSP],
+    ['/runner/python/', PYTHON_RUNNER_CSP],
+  ] as const) {
+    expect(await cspValues(request, path), path).toEqual([expected]);
+  }
+
+  const clangWorker = await findDeployedAsset(request, /^\/assets\/wasm-runtime\/clangWorker-[\w-]+\.js$/);
+  const wasmer = await cspValues(request, clangWorker);
+  expect(wasmer, clangWorker).toHaveLength(1);
+  expect(parseCsp(wasmer[0] ?? '').get('script-src'), clangWorker).toEqual([
+    ...(appPolicy.get('script-src') ?? []),
+    "'unsafe-eval'",
+  ]);
+});
+
+test('deployed: JS の実行が runner のページの Worker で動き、success で終わる (#897)', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (msg) => {
+    const { url } = msg.location();
+    if (isIrrelevant(msg.text()) || isIrrelevant(url)) return;
+    if (msg.type() === 'error' || /Content Security Policy/i.test(msg.text())) problems.push(`${msg.text()} (${url})`);
+  });
+  page.on('pageerror', (err) => {
+    if (!isIrrelevant(err.message)) problems.push(err.message);
+  });
+
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('javascript');
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('console.log("deployed-" + (6*7), self.origin)');
+
+  const terminal = page.locator('#xterm-container');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 30_000 });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  // 実行コードは opaque origin (null) の runner の中で動く
+  await expect(terminal.locator('.xterm-rows')).toContainText('deployed-42 null');
+  expect(problems, problems.join('\n')).toEqual([]);
 });

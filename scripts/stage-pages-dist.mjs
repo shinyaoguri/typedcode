@@ -10,6 +10,9 @@
  *                                 `/author` を返す。author は `build.assetsDir: 'author-assets'` で出すので、
  *                                 editor の `assets/` と名前が重ならない)
  *
+ * editor と author のどちらのビルドも、実行系の runner のページ (`runner/`。#897。code-runtime の vite.ts) を同じ中身で
+ * 出す。author の dist のうち、editor の配信物に**同じ中身で**既にあるものは重ねずに残す (中身が違えば止める)。
+ *
  * 配信のヘッダ (COOP / COEP / CSP) は土台の editor の dist の直下の `_headers` が `/*` で掛けるので、
  * `/verify/*` にも `/author` にも同じ値が効く。origin の分離は #858 で行うので、ここでは分けない。
  *
@@ -19,7 +22,7 @@
  * どちらも build の後に走らせる。`--out` の先は先に消す。前回の残骸が混ざらないよう、重ねる先の
  * `verify/` と `author.html` と `author-assets/` も先に消す (書き込み先は gitignore 済みのビルド出力だけ)。
  */
-import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +30,18 @@ import { fileURLToPath } from 'node:url';
 const AUTHOR_ENTRY = 'index.html';
 /** author の `build.assetsDir` (packages/author/vite.config.ts) と同じ名前 */
 export const AUTHOR_ASSETS_DIR = 'author-assets';
+
+/** 2 つのパス (ファイルかディレクトリ) が同じ中身か (ディレクトリは同じ名前の並びで、中身もすべて同じ) */
+function sameTree(a, b) {
+  const sa = statSync(a);
+  const sb = statSync(b);
+  if (sa.isDirectory() !== sb.isDirectory()) return false;
+  if (!sa.isDirectory()) return readFileSync(a).equals(readFileSync(b));
+  const names = readdirSync(a).sort();
+  const others = readdirSync(b).sort();
+  if (names.length !== others.length || names.some((name, i) => name !== others[i])) return false;
+  return names.every((name) => sameTree(resolve(a, name), resolve(b, name)));
+}
 
 /**
  * 3 つの dist を 1 つの配信物にする。
@@ -64,9 +79,14 @@ export function stagePagesDist({ editorDist, authorDist, verifyDist, out }) {
 
   for (const name of readdirSync(authorDist)) {
     const dest = resolve(root, name === AUTHOR_ENTRY ? 'author.html' : name);
-    // editor の配信物の同名のファイルを黙って上書きしない (author は assetsDir を分けているので、通常は当たらない)
-    if (existsSync(dest)) throw new Error(`author dist の ${name} が editor の配信物の ${dest} と重なります`);
-    cpSync(resolve(authorDist, name), dest, { recursive: true });
+    const src = resolve(authorDist, name);
+    // editor の配信物の同名のファイルを黙って上書きしない (author は assetsDir を分けているので、通常は当たらない)。
+    // 同じ中身 (両方のビルドが出す runner のページ) だけは、editor のものをそのまま使う
+    if (existsSync(dest)) {
+      if (sameTree(src, dest)) continue;
+      throw new Error(`author dist の ${name} が editor の配信物の ${dest} と重なります`);
+    }
+    cpSync(src, dest, { recursive: true });
   }
   return root;
 }
