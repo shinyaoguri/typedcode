@@ -5,12 +5,7 @@
  * seekbar.ts から抽出。
  */
 
-import {
-  escapeHtml,
-  type StoredEvent,
-  type TemplateInjectionEventData,
-  type ProcessKeyMoment,
-} from '@typedcode/shared';
+import { applyReplayEventTolerant, escapeHtml, type StoredEvent, type ProcessKeyMoment } from '@typedcode/shared';
 import type { ContentCache } from '../types.js';
 import { ChartUtils } from './ChartUtils.js';
 import type { IntegratedChart } from './IntegratedChart.js';
@@ -484,16 +479,14 @@ export class SeekbarController {
     // キャッシュから構築
     // nearestCacheIndex個のイベントが処理された状態から、index個のイベントが処理された状態まで
     // つまり、イベント[nearestCacheIndex]〜[index-1]を適用
+    // 適用規則は shared の再生 (`applyReplayEventTolerant`) に任せる (#960)。内部ペーストの監査マーカーは
+    // 文書に触れず、contentSnapshot は文書を置き換え、rangeOffset の無いイベントは range から位置を求める。
+    // ここに独自の規則を書くと、検証 (`verifyContentReplay`) と途中の表示が食い違う。
     let content = nearestContent;
     for (let i = nearestCacheIndex; i < index; i++) {
       const event = this.events[i];
       if (event) {
-        if (event.type === 'contentChange') {
-          content = this.applyContentChange(content, event);
-        } else if (event.type === 'templateInjection') {
-          // テンプレート注入: コンテンツを置き換え
-          content = this.applyTemplateInjection(event);
-        }
+        content = applyReplayEventTolerant(content, event);
       }
     }
 
@@ -511,33 +504,8 @@ export class SeekbarController {
   private reconstructFinalContent(events: StoredEvent[]): string {
     let content = '';
     for (const event of events) {
-      if (event.type === 'contentChange') {
-        content = this.applyContentChange(content, event);
-      } else if (event.type === 'templateInjection') {
-        content = this.applyTemplateInjection(event);
-      }
+      content = applyReplayEventTolerant(content, event);
     }
-    return content;
-  }
-
-  /**
-   * コンテンツ変更を適用
-   */
-  private applyContentChange(content: string, event: StoredEvent): string {
-    const data = event.data as string | null;
-    const rangeOffset = event.rangeOffset ?? 0;
-    const rangeLength = event.rangeLength ?? 0;
-
-    if (rangeLength > 0) {
-      // 削除
-      content = content.slice(0, rangeOffset) + content.slice(rangeOffset + rangeLength);
-    }
-
-    if (data && typeof data === 'string') {
-      // 挿入
-      content = content.slice(0, rangeOffset) + data + content.slice(rangeOffset);
-    }
-
     return content;
   }
 
@@ -552,28 +520,6 @@ export class SeekbarController {
         return `<div class="code-line"><span class="line-number">${i + 1}</span><span class="line-content">${escapedLine}</span></div>`;
       })
       .join('');
-  }
-
-  /**
-   * テンプレート注入を適用（コンテンツを置き換え）
-   */
-  private applyTemplateInjection(event: StoredEvent): string {
-    const data = event.data as TemplateInjectionEventData | null;
-    if (data && typeof data === 'object' && 'content' in data && typeof data.content === 'string') {
-      console.log('[SeekbarController] Applied templateInjection:', {
-        filename: data.filename,
-        contentLength: data.content.length,
-        contentPreview: data.content.substring(0, 50),
-      });
-      return data.content;
-    }
-    // 古い形式のイベント（contentがない場合）
-    // 新しいプルーフを作成し直す必要があります
-    console.warn(
-      '[SeekbarController] templateInjection event has no content field. This proof was created before the fix. Please re-import the template and export again.',
-      data
-    );
-    return '';
   }
 
   /**

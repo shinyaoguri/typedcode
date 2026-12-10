@@ -3,7 +3,7 @@
  *
  * 式・検査・署名は `payloads.ts` (#913) をそのまま呼び、ここでは足さない。workers は版の定数 (反復数・kind・
  * specVersion) を持たず、legacy と同じ入力 (`SessionStartInput` / `SignedCheckpointInput`) をここへ渡す。
- * legacy の発行 (`createSessionStartToken` / `createSignedCheckpointEnvelope`) とは、#916 で legacy の
+ * legacy の発行 (`createSessionStartToken` / `createSignedCheckpointEnvelope`) とは、#938 (#916 D6) で legacy の
  * 発行を撤去するまで併存する。
  */
 
@@ -32,12 +32,12 @@ import {
 } from './payloads.js';
 import { importVerifyKeyV1 } from './signatures.js';
 
-/** legacy の proof (1.2.0) の仕様識別子。workers の `proofSpec` の省略時の値 (#916 まで) */
+/** legacy の proof (1.2.0) の仕様識別子。workers の `proofSpec` の省略時の値 (#938 で legacy の発行を撤去するまで) */
 export const LEGACY_TYPING_PROOF_SPEC_ID = 'legacy-typing-proof@1.2.0' satisfies SpecId;
 
 /**
  * workers が token と署名 cp を発行できる仕様。`/api/session/start` と `/api/checkpoint/sign` の
- * `proofSpec` の値域。legacy は #916 で発行を撤去するまで残す。
+ * `proofSpec` の値域。legacy は #938 (#916 D6) で発行を撤去するまで残す。
  */
 export const ISSUABLE_SPEC_IDS = [
   LEGACY_TYPING_PROOF_SPEC_ID,
