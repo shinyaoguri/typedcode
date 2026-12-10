@@ -83,6 +83,12 @@ export interface ExecutionOptions {
    * 非対話の実行は false にする (期待の出力との比較に混ぜない)
    */
   showLastValue?: boolean;
+  /**
+   * プログラムの引数 (#712)。`argv[1]` 以降にそのまま渡す (`argv[0]` は従来どおり `main`)。
+   * シェルの解釈はしない (空白・引用符を含む文字列も 1 つの引数のまま、空文字列も 1 つの引数)。
+   * 対応するのは C / C++ だけで、ほかの executor は無視する。省略・空配列は引数なし (argc = 1)
+   */
+  args?: readonly string[];
 }
 
 /**

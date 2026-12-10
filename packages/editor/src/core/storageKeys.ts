@@ -57,11 +57,18 @@ export function classPolicyKey(): string {
 }
 
 /**
+ * タブごとのプログラムの引数 (localStorage) のキー (#712)。`{ [tabId]: string[] }` の JSON (`services/RunArgsStore.ts`)。
+ */
+export function runArgsKey(): string {
+  return `typedcode-run-args${ns}`;
+}
+
+/**
  * 現在のモードが localStorage に持つキー (リセットの消去対象)。モード共通のキー (規約同意・表示言語・
  * テーマ) は含めない。新しいモード別キーを足したらここにも追加すること (#323)。
  */
 export function modeLocalStorageKeys(): readonly string[] {
-  return [examPackagesKey(), classProblemsKey(), classPolicyKey()];
+  return [examPackagesKey(), classProblemsKey(), classPolicyKey(), runArgsKey()];
 }
 
 /** 現在のモードが sessionStorage に持つキー (リセットの消去対象)。足したらここにも追加する (#323)。 */

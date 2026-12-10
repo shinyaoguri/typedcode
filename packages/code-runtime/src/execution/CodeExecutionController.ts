@@ -3,7 +3,12 @@
  * 言語に応じたExecutorの選択、実行、中断を管理
  */
 
-import type { ILanguageExecutor, InteractiveStdin, ParsedError } from '../executors/interfaces/ILanguageExecutor.js';
+import type {
+  ExecutionCallbacks,
+  ILanguageExecutor,
+  InteractiveStdin,
+  ParsedError,
+} from '../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../terminal/CTerminal.js';
 import type { CodeExecutionEventData, CodeExecutionOutcome, EventType } from '@typedcode/shared';
 // C / C++ は最初の実行まで Wasmer を読まない入口を通す (#617。CExecutor / CppExecutor を静的に import しない)
@@ -39,6 +44,14 @@ export const EXECUTABLE_LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'py
 
 /** コンパイル型言語 */
 const COMPILED_LANGUAGES = ['c', 'cpp'];
+
+/** プログラムの引数 (#712) を渡せる言語。ほかの言語では引数を渡さず、その旨をターミナルに出す */
+export const ARGS_LANGUAGES: readonly string[] = ['c', 'cpp'];
+
+/** 言語がプログラムの引数 (#712) を受け取れるか */
+export function supportsProgramArgs(language: string): boolean {
+  return ARGS_LANGUAGES.includes(language);
+}
 
 /** ランタイム状態 */
 export type RuntimeState = 'not-ready' | 'loading' | 'ready';
@@ -77,6 +90,12 @@ export interface ExecutionTarget {
    * filename は改名・重複があるので所有者の判別に使わない。タブを持たない呼び出し (/author) は省略する。
    */
   ownerTabId?: string;
+  /**
+   * プログラムの引数 (#712)。`argv[1]` 以降にそのまま渡す (シェルの解釈はしない)。C / C++ だけが受け取る。
+   * run() の開始時に複製して固定するので、実行中に呼び出し側の配列を変えても、その run には効かない。
+   * 実行の入力 (stdin と同じ扱い) で、proof には記録しない
+   */
+  args?: readonly string[];
 }
 
 export class CodeExecutionController {
@@ -169,6 +188,8 @@ export class CodeExecutionController {
    * 新しい run を停止できる)。実行系の例外はここで止め、editor・保存・export へ伝播させない。
    */
   async run(target: ExecutionTarget): Promise<void> {
+    // 引数は最初の await より前に複製して固定する (#712。実行中の編集・別タブの引数が混ざらない)
+    const args = target.args ? [...target.args] : [];
     if (this.isRunning) {
       this.callbacks.onNotification?.(this.translate('alreadyRunning'));
       return;
@@ -224,6 +245,20 @@ export class CodeExecutionController {
     } else {
       this.terminal?.writeInfo(`$ Running ${langName} (${target.filename})...\n`);
     }
+
+    // 引数 (#712) は黙って捨てない: 渡すならその値を、渡せない言語ならその旨を 1 行出す
+    const argsSupported = supportsProgramArgs(target.language);
+    if (args.length > 0) {
+      if (argsSupported) {
+        this.terminal?.writeInfo(
+          `$ Arguments (${args.length}): [${args.map((arg) => JSON.stringify(arg)).join(',')}]\n`
+        );
+      } else {
+        this.terminal?.writeInfo(`$ Program arguments are not supported for ${langName}; running without them\n`);
+      }
+    }
+    // 引数が無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)
+    const runOptions = argsSupported && args.length > 0 ? { args } : undefined;
 
     // コード実行イベントを記録 (ADR-0021: start / result の 2 イベント)
     const executionStartedAt = performance.now();
@@ -297,7 +332,7 @@ export class CodeExecutionController {
       // 初期化を待つ間に停止された run は実行しない
       if (!isCurrent()) return;
 
-      const result = await executor.run(target.code, {
+      const callbacks: ExecutionCallbacks = {
         onStdout: (text: string) => {
           if (isCurrent()) this.terminal?.write(text);
         },
@@ -322,7 +357,10 @@ export class CodeExecutionController {
         onProgress: (msg: string) => {
           if (isCurrent()) this.terminal?.writeInfo(msg + '\n');
         },
-      });
+      };
+      const result = runOptions
+        ? await executor.run(target.code, callbacks, runOptions)
+        : await executor.run(target.code, callbacks);
 
       // 停止済み (abort が aborted を記録済み) の run は、結果も表示も新しい run に任せる
       if (result && isCurrent()) {

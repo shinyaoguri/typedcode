@@ -23,4 +23,15 @@ describe('clangWorkerProtocol (#711)', () => {
     expect(parseClangWorkerRequest({ type: 'stdin-line', runId: 1.5, line: 'a' })).toBeNull();
     expect(parseClangWorkerRequest({ type: 'abort' })).toBeNull();
   });
+
+  it('accepts a run request whose program arguments are absent or an array of strings, and drops any other shape (#712)', () => {
+    const run = (options: Record<string, unknown>) =>
+      parseClangWorkerRequest({ type: 'run', runId: 1, code: 'x', options });
+    expect(run({})).not.toBeNull();
+    expect(run({ args: [] })).not.toBeNull();
+    expect(run({ args: ['hello world', '日本語', ''] })).not.toBeNull();
+    expect(run({ args: 'a b' })).toBeNull();
+    expect(run({ args: ['a', 1] })).toBeNull();
+    expect(run({ args: null })).toBeNull();
+  });
 });

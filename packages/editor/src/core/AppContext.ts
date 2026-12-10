@@ -34,6 +34,7 @@ import type { ProofStatusDisplay } from '../ui/components/ProofStatusDisplay.js'
 import type { SettingsDropdown } from '../ui/components/SettingsDropdown.js';
 import type { MainMenuDropdown } from '../ui/components/MainMenuDropdown.js';
 import type { TerminalPanel } from '../ui/components/TerminalPanel.js';
+import type { RunArgsButton } from '../ui/components/RunArgsButton.js';
 import type { ProblemPanel } from '../ui/components/ProblemPanel.js';
 import type { FullscreenTracker } from '../tracking/FullscreenTracker.js';
 import type { WelcomeScreen } from '../ui/components/WelcomeScreen.js';
@@ -95,6 +96,8 @@ export interface AppContext {
   settingsDropdown: SettingsDropdown;
   mainMenuDropdown: MainMenuDropdown;
   terminalPanel: TerminalPanel;
+  /** ターミナルの見出しの「引数」ボタン (#712)。ターミナルを組み立てた後に置く。タブの切替・言語の変更で refresh する */
+  runArgsButton?: RunArgsButton;
   /** 試験モードの問題表示パネル (ADR-0006: 復号した問題本文の表示 + ログ DL を担う) */
   problemPanel: ProblemPanel;
   /** 試験モードのフルスクリーン追跡・警告バナー (ADR-0008) */

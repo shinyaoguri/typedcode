@@ -693,6 +693,23 @@ export const ja: TranslationKeys = {
     },
   },
 
+  runArgs: {
+    button: '引数',
+    buttonTitle: 'プログラムの引数 (argv) を設定する',
+    unsupportedTitle: 'プログラムの引数は C / C++ でだけ使えます',
+    dialogTitle: 'プログラムの引数',
+    description:
+      'このタブのプログラムを実行するときに渡す引数です。1 つの欄が 1 つの引数 (argv[1] から順) で、空白や引用符もそのまま渡します (シェルの解釈はしません)。空の欄は空文字列の引数になります。引数は証明には記録しません。',
+    limits: '最大 ${maxCount} 個、1 つ ${maxLength} 文字まで。',
+    empty: '引数はありません (argc = 1)。',
+    add: '引数を追加',
+    remove: '引数 ${index} を削除',
+    argLabel: '引数 ${index}',
+    errorTooMany: '引数は ${max} 個までです。保存していません。',
+    errorTooLong: '引数 ${index} が長すぎます (${max} 文字まで)。保存していません。',
+    errorNul: '引数 ${index} に NUL 文字は使えません。保存していません。',
+  },
+
   problemExamples: {
     heading: '動作確認の例',
     instructions: '▶ 実行してから、入力例をターミナルに打つか貼り、出力が同じになるか見比べてください。',

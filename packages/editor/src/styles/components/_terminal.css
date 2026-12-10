@@ -133,6 +133,99 @@
   display: none;
 }
 
+/* 「引数」(#712): 文字と数の付いたボタン。引数が無いときは数を出さない。押せない言語では薄くする */
+.terminal-run-args-btn {
+  width: auto;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.terminal-run-args-btn[data-run-args-count="0"] .run-args-count {
+  display: none;
+}
+
+.run-args-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent-primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.terminal-run-args-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.terminal-run-args-btn:disabled:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+/* 引数のダイアログ (#712) */
+.run-args-dialog {
+  max-width: 560px;
+}
+
+.run-args-description,
+.run-args-limits,
+.run-args-empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+
+.run-args-list {
+  margin: 0 0 12px;
+  padding: 0 0 0 28px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.run-args-row {
+  margin-bottom: 6px;
+}
+
+.run-args-row > * {
+  vertical-align: middle;
+}
+
+.run-args-input {
+  width: calc(100% - 32px);
+  padding: 6px 8px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: monospace;
+  font-size: 13px;
+}
+
+.run-args-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+.run-args-remove {
+  display: inline-flex;
+  margin-left: 6px;
+}
+
+.run-args-add:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.run-args-error {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--accent-danger);
+}
+
 /* Terminal Content */
 .terminal-content {
   flex: 1;

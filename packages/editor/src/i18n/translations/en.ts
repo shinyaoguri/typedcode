@@ -696,6 +696,23 @@ export const en: TranslationKeys = {
     },
   },
 
+  runArgs: {
+    button: 'Args',
+    buttonTitle: 'Set program arguments (argv)',
+    unsupportedTitle: 'Program arguments are available for C / C++ only',
+    dialogTitle: 'Program arguments',
+    description:
+      'Arguments passed to the program when this tab is run. Each field is one argument (from argv[1] on), passed as is, including spaces and quotes (no shell parsing). An empty field is an empty-string argument. Arguments are not recorded in the proof.',
+    limits: 'Up to ${maxCount} arguments, ${maxLength} characters each.',
+    empty: 'No arguments (argc = 1).',
+    add: 'Add argument',
+    remove: 'Remove argument ${index}',
+    argLabel: 'Argument ${index}',
+    errorTooMany: 'At most ${max} arguments are allowed. Not saved.',
+    errorTooLong: 'Argument ${index} is too long (up to ${max} characters). Not saved.',
+    errorNul: 'Argument ${index} cannot contain a NUL character. Not saved.',
+  },
+
   problemExamples: {
     heading: 'Examples to check your program',
     instructions:
