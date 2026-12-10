@@ -397,6 +397,38 @@ describe('EventRecorder session snapshot for tabs created later (#405)', () => {
     expect(countOf(tab, 'screenShareOptOut')).toBe(0);
   });
 
+  it('replays screenShareStart to a tab created while the screen is being shared (#978)', async () => {
+    const { recorder, addTab } = await setupWithTabs();
+
+    await recorder.recordToAllTabs({ type: 'screenShareStart', data: null });
+    const tab = await addTab();
+    await recorder.recordSessionSnapshotTo(tab);
+
+    expect(countOf(tab, 'screenShareStart')).toBe(1);
+  });
+
+  it('does not replay screenShareStart once the share has stopped (#978)', async () => {
+    const { recorder, addTab } = await setupWithTabs();
+
+    await recorder.recordToAllTabs({ type: 'screenShareStart', data: null });
+    await recorder.recordToAllTabs({ type: 'screenShareStop', data: null });
+    const tab = await addTab();
+    await recorder.recordSessionSnapshotTo(tab);
+
+    expect(countOf(tab, 'screenShareStart')).toBe(0);
+  });
+
+  it('does not replay screenShareStart once the student opted out (#978)', async () => {
+    const { recorder, addTab } = await setupWithTabs();
+
+    await recorder.recordToAllTabs({ type: 'screenShareStart', data: null });
+    await recorder.recordToAllTabs(screenShareOptOut);
+    const tab = await addTab();
+    await recorder.recordSessionSnapshotTo(tab);
+
+    expect([countOf(tab, 'screenShareStart'), countOf(tab, 'screenShareOptOut')]).toEqual([0, 1]);
+  });
+
   it('does not replay screenShareOptOut after the snapshot is forgotten (screenshots turned off by a policy)', async () => {
     const { recorder, addTab } = await setupWithTabs();
 

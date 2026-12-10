@@ -47,7 +47,9 @@ ADR-0043 の受理ポリシーは「検証済みの proof の値」だけを材�
    - `--require-screen-share`: `screen-share-not-recorded` (共有の開始が 1 件も無い) / `screen-share-opted-out` (共有なしを選び、開始が 1 件も無い)
 5. **共有の空白は報告だけ**: 区間は `examOpened` (無ければ最初のイベント) から最後のイベントまで。共有していない区間を、理由 (`before-start` / `stopped` (停止の理由は allowlist で丸める) / `opted-out`) と長さつきで `monitoring.screenShare.gaps` に並べる。違反にするのは共有の記録が 1 件も無い proof だけで、途中の停止・再開までの空白・途中の optOut では落とさない。
 6. 既定は off で、立てなければ出力も `--result-json` の形も変えない。Web は `summarizeMonitoringEvidence` の値を「監視の記録」の行に表示するだけで、タブの status や `valid` には効かせない (ADR-0043 決定 6)。同じ材料から CLI と Web が同じ要約を出すことはパリティテストが固定する。
-7. 違反は不正の認定ではない。CLI は監視の違反があるとき、その旨と「提出物は保存・検証されている。学生と確かめる」を 1 行添える。
+7. **共有の開始は、共有中に作ったタブにも載せる** (#978): class / exam は起動時の選択ダイアログで共有を始めてからタブを作るので、開始の記録が無いと `--require-screen-share` が正直な提出を落とす。editor は、記録先の callback より前に始まった共有の開始を callback を付けた後 (起動時の opt-out と同じ Phase 5.5) に 1 回だけ記録し、`screenShareStart` をセッションのスナップショット (#405) として後から作るタブへ流し直す。流し直すのは**共有中の間だけ**: `screenShareStop` と `screenShareOptOut` でスナップショットから消し (止まった共有を後のタブで「共有中」に見せない)、開始は opt-out を消す (opt-out と排他)。授業の方針でスクリーンショットをやめたときも消す。
+8. CLI と Web の材料をそろえる: 画像の入力は shared の `toMonitoringScreenshotInput` だけで組み、`manifestPresent` は「manifest が 1 件以上の entry を挙げていたか」とする (Web は manifest が無いのと空なのを区別できないため、CLI もそれに合わせる)。要約を出す条件は両方とも shared の `integrityValid` (token・署名 cp の失敗を含む整合性) が通ったときだけ。
+9. 違反は不正の認定ではない。CLI は監視の違反があるとき、その旨と「提出物は保存・検証されている。学生と確かめる」を 1 行添える。
 
 ## Consequences
 
@@ -69,4 +71,4 @@ ADR-0043 の受理ポリシーは「検証済みの proof の値」だけを材�
 - 実装: [`packages/shared/src/monitoringEvidence.ts`](../../packages/shared/src/monitoringEvidence.ts)、[`packages/shared/src/screenshotVerification.ts`](../../packages/shared/src/screenshotVerification.ts) `checkScreenshotArtifacts`、[`packages/verify-cli/src/verify.ts`](../../packages/verify-cli/src/verify.ts)、[`packages/verify/src/services/screenshotSummary.ts`](../../packages/verify/src/services/screenshotSummary.ts) `summarizeTabMonitoring`
 - テスト: [`packages/shared/src/__tests__/monitoringEvidence.test.ts`](../../packages/shared/src/__tests__/monitoringEvidence.test.ts)、[`packages/verify-cli/src/__tests__/cliMonitoringPolicy.test.ts`](../../packages/verify-cli/src/__tests__/cliMonitoringPolicy.test.ts)、[`packages/verify/src/services/__tests__/monitoringParity.test.ts`](../../packages/verify/src/services/__tests__/monitoringParity.test.ts)、[`packages/e2e/tests/verify-cli-monitoring.spec.ts`](../../packages/e2e/tests/verify-cli-monitoring.spec.ts)
 - 関連 ADR: [ADR-0042](0042-rescue-code-before-proof.md) / [ADR-0043](0043-acceptance-policy-separated-from-integrity.md) / [ADR-0053](0053-versioned-verification-contracts.md)
-- 関連 issue: #722、#724 (空白の実測)、#300 (保全と受理の分離)、#147 / #213 (スクリーンショットの検証と剥ぎ取り)
+- 関連 issue: #722、#978 (起動時の共有の開始)、#724 (空白の実測)、#300 (保全と受理の分離)、#147 / #213 (スクリーンショットの検証と剥ぎ取り)

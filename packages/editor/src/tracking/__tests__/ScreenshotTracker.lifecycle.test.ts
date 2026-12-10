@@ -196,6 +196,51 @@ describe('ScreenshotTracker.requestPermissionAndAttach', () => {
   });
 });
 
+describe('ScreenshotTracker share started before the callback is set (#978)', () => {
+  function setupWithoutCallback(): { tracker: ScreenshotTracker; capture: FakeCapture } {
+    const tracker = new ScreenshotTracker({} as SessionStorageService);
+    return { tracker, capture: fakes[fakes.length - 1]! };
+  }
+
+  it('records the boot-time screenShareStart once, after the callback is set', async () => {
+    const { tracker, capture } = setupWithoutCallback();
+    capture.requestPermission.mockResolvedValue({ granted: true, displaySurface: 'monitor' });
+    await tracker.requestPermissionAndAttach();
+    const events: ScreenshotTrackerEvent[] = [];
+    tracker.setCallback((e) => events.push(e));
+
+    tracker.emitPendingScreenShareStartEvent();
+    tracker.emitPendingScreenShareStartEvent();
+
+    expect(events.map((e) => e.type)).toEqual(['screenShareStart']);
+    expect(events[0]?.data).toMatchObject({ displaySurface: 'monitor' });
+  });
+
+  it('does not record a start for a share that ended before the callback was set', async () => {
+    const { tracker, capture } = setupWithoutCallback();
+    tracker.setStreamStoppedCallback(() => undefined);
+    capture.requestPermission.mockResolvedValue({ granted: true, displaySurface: 'monitor' });
+    await tracker.requestPermissionAndAttach();
+    capture.streamEnded?.();
+    const events: ScreenshotTrackerEvent[] = [];
+    tracker.setCallback((e) => events.push(e));
+
+    tracker.emitPendingScreenShareStartEvent();
+
+    expect(events).toEqual([]);
+  });
+
+  it('records nothing extra when the start was already recorded through the callback', async () => {
+    const { tracker, capture, events } = setup();
+    capture.requestPermission.mockResolvedValue({ granted: true, displaySurface: 'monitor' });
+    await tracker.requestPermissionAndAttach();
+
+    tracker.emitPendingScreenShareStartEvent();
+
+    expect(events.map((e) => e.type)).toEqual(['screenShareStart']);
+  });
+});
+
 describe('ScreenshotTracker capture recording', () => {
   async function attached(): Promise<ReturnType<typeof setup>> {
     const ctx = setup();

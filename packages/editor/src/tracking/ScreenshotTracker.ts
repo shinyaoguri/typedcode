@@ -77,6 +77,8 @@ export class ScreenshotTracker {
   private callback: ScreenshotTrackerCallback | null = null;
   private streamStoppedCallback: StreamStoppedCallback | null = null;
   private state: ScreenshotTrackerState;
+  /** callback を付ける前に共有が始まり、開始のイベントをまだ記録していない (#978) */
+  private pendingStartEvent = false;
 
   constructor(sessionService: SessionStorageService, options?: ScreenshotTrackerOptions) {
     const captureOptions: ScreenCaptureOptions = {
@@ -153,6 +155,18 @@ export class ScreenshotTracker {
   // ========================================
   // オプトアウト管理
   // ========================================
+
+  /**
+   * callback を付ける前に始まった共有の開始を、いま 1 回だけ記録する (#978)。起動時の opt-out
+   * (`emitScreenShareOptOutEvent`) と同じく、main.ts の Phase 5.5 (callback を付けた後) で呼ぶ。
+   * その間に共有が止まっていれば記録しない (停止は callback が無いので記録されず、開始だけが残るのを避ける)。
+   */
+  emitPendingScreenShareStartEvent(): void {
+    if (!this.pendingStartEvent) return;
+    this.pendingStartEvent = false;
+    if (!this.state.attached) return;
+    this.emitScreenShareStartEvent();
+  }
 
   /**
    * 画面共有オプトアウト状態を取得
@@ -463,7 +477,14 @@ export class ScreenshotTracker {
    * 画面共有開始イベントを発火
    */
   private emitScreenShareStartEvent(): void {
-    if (!this.callback || !this.state.currentDisplayInfo) return;
+    if (!this.state.currentDisplayInfo) return;
+    // 起動時の選択ダイアログで共有を始めると、記録先の callback (Phase 5) より前にここへ来る。
+    // 捨てずに覚えておき、callback を付けた後で `emitPendingScreenShareStartEvent` が記録する (#978)
+    if (!this.callback) {
+      this.pendingStartEvent = true;
+      return;
+    }
+    this.pendingStartEvent = false;
 
     const data: ScreenShareStartData = {
       displaySurface: this.state.currentDisplaySurface ?? 'unknown',

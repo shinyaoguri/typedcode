@@ -44,6 +44,29 @@ test('画面共有を断った proof は export でき、フラグ無しは pass
   );
 });
 
+test('class の起動時に画面共有を始めた proof は screenShareStart を持ち、--require-screen-share で exit 0 (#978)', async ({
+  page,
+}) => {
+  // class / exam は起動時の選択ダイアログで共有を始め、その後でタブを作る。開始は記録先の callback より前に起きるので、
+  // Phase 5.5 で記録し、後から作ったタブへ流し直す。載らないと #722 の要件が正直な提出を落とす
+  const app = new EditorApp(page);
+  await app.openModeFresh('class', { screenShare: 'share', waitReady: false });
+  await page.locator('#welcome-new-file').click();
+  await app.waitReady();
+  await app.typeCode('int c = 1;\n');
+  await app.waitForSynced();
+  const zipPath = await app.exportAllTabs();
+
+  const events = await readProofEvents(zipPath);
+  expect(events.filter((e) => e.type === 'screenShareStart').length, 'the boot-time share start is replayed').toBe(1);
+  expect(
+    events.some((e) => e.type === 'screenShareOptOut'),
+    'no opt-out for a shared session'
+  ).toBe(false);
+
+  expectAcceptedWith(zipPath, ['--require-screen-share']);
+});
+
 test('共有して撮影した proof は監視の要件を満たし、screenshots/ を剥ぎ取ると screenshots-missing で exit 1', async ({
   page,
 }) => {
