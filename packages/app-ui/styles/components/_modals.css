@@ -757,7 +757,7 @@
 
 .about-version {
   font-size: 14px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   margin: 0;
 }
 
@@ -802,7 +802,7 @@
 }
 
 .about-info-label {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .about-info-value {
@@ -1045,7 +1045,7 @@
   border: 2px dashed var(--border-input);
   border-radius: var(--radius-md);
   background: var(--bg-input);
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #737: 文字のコントラスト 4.5:1 のため */
   font-size: 13px;
   cursor: pointer;
   transition:
@@ -1062,7 +1062,7 @@
 .exam-gate-dropzone.dragover {
   border-color: var(--accent-primary);
   background: var(--bg-active);
-  color: var(--text-secondary);
+  color: var(--text-primary); /* #737: 文字のコントラスト 4.5:1 のため */
 }
 
 .exam-gate-dropzone.has-file {
@@ -1977,7 +1977,7 @@
 
 .screen-share-choice-dialog .choice-subtitle {
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .screen-share-choice-dialog .choice-option-primary .choice-subtitle {
@@ -1986,6 +1986,10 @@
 
 .screen-share-choice-dialog .choice-option-secondary .choice-subtitle {
   color: #ff9800;
+}
+
+:root[data-theme="light"] .screen-share-choice-dialog .choice-option-secondary .choice-subtitle {
+  color: #965900; /* #737: 文字のコントラスト 4.5:1 のため */
 }
 
 /* ================================================

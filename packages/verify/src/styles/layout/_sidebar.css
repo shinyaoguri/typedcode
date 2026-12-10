@@ -373,7 +373,7 @@
   justify-content: center;
   padding: 24px 16px;
   text-align: center;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #737: 文字のコントラスト 4.5:1 のため */
 }
 
 .sidebar-empty i {

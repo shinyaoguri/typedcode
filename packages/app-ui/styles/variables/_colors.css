@@ -19,19 +19,23 @@
      既定 = 作成(editor/casual) の青。editor のモードは data-mode が、
      verify/author は data-feature が <html> 上で上書きする。 */
   --feature-accent: #0078d4; /* 作成 (casual) = 青 */
+  /* 明るい機能色 (class / assignment / verify) では白が 4.5:1 に届かないので、同じ色相の濃い文字にする (#737) */
   --feature-accent-fg: #ffffff;
 }
 :root[data-mode="class"] {
   --feature-accent: #1f9d9d;
+  --feature-accent-fg: #082a2a;
 } /* 授業 = ティール */
 :root[data-mode="assignment"] {
   --feature-accent: #bf8700;
+  --feature-accent-fg: #362600;
 } /* 課題 = アンバー */
 :root[data-mode="exam"] {
   --feature-accent: #cf222e;
 } /* 試験 = 赤 */
 :root[data-feature="verify"] {
   --feature-accent: #2ea043;
+  --feature-accent-fg: #0c2911;
 } /* 検証 = 緑 */
 :root[data-feature="author"] {
   --feature-accent: #8957e5;
