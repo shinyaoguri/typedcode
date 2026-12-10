@@ -69,7 +69,8 @@ describe('status bar summary around opening a folder (#683)', () => {
     fake.write('notes/readme.txt', 'hello');
     await s.sync();
 
-    await vi.waitFor(() => expect(document.querySelector('#file-list [data-filename="readme.txt"]')).not.toBeNull());
+    // 監視で足したフォルダの行は閉じて入るので (#976 で readme.txt は notes の行の下に入る)、DOM の行ではなくタブを待つ
+    await vi.waitFor(() => expect(s.fileIdAt('notes/readme.txt')).toBeDefined());
     expect(proofAttrs()).toEqual(PASSED_ONE);
   });
 
