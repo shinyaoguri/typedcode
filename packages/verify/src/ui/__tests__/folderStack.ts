@@ -146,5 +146,10 @@ export function folderStack() {
     return tabOf(sidebar.getZipFileIdByPath(path), path);
   }
 
-  return { folder, sidebar, tabManager, waiting, enqueued, drain, sync, tabAt, zipTabAt };
+  /** フォルダの外からファイル (ZIP など) を入れる (ドロップ・ファイル選択と同じ FileController.processFile) */
+  function importFile(file: File): Promise<void> {
+    return files.processFile(file);
+  }
+
+  return { folder, sidebar, tabManager, waiting, enqueued, drain, sync, tabAt, zipTabAt, importFile };
 }

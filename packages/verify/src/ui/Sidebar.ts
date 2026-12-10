@@ -28,21 +28,29 @@ export interface SidebarFolder {
   zipPath?: string; // フォルダ内の ZIP から開いた行の、ZIP 自体のパス (同名の実フォルダと並ぶときの表示名。#836)
 }
 
-/** パスの表の名前空間。`zip` はフォルダ内の ZIP から開いた行 (`sourceType: 'zip'` のフォルダとその中のファイル) */
-type PathOrigin = 'disk' | 'zip';
+/**
+ * パスの表の名前空間。`disk` は監視中のフォルダ (`sourceType: 'fsaccess'`) の行とその中のファイル、`zip` はその
+ * フォルダ内の ZIP から開いた行 (`sourceType: 'zip'`) とその中のファイル、`loose` はそれ以外 (フォルダの外から入れた
+ * ZIP・ファイル)。ディスク上のパスで引く (監視の通知) のは `disk` だけ
+ */
+type PathOrigin = 'disk' | 'zip' | 'loose';
+const PATH_ORIGINS: readonly PathOrigin[] = ['disk', 'zip', 'loose'];
 
 /**
- * パスで引く表のキー (#836)。ZIP から開いた行のパス (`sub.zip` なら `sub/…`) は、同じ階層の実フォルダ `sub/` の
- * 行のパスと重なりうる。同じキーに入れると後から入った方が表を上書きし、実フォルダのファイルを ZIP の行の下に
- * 入れる・実フォルダの削除で ZIP のタブを外す、といった取り違えが起きるので、名前空間を常に分ける。NUL は
- * ファイル名に現れないので、実際のパスと重ならない
+ * パスで引く表のキー (#836 / #968)。ZIP から開いた行のパス (`sub.zip` なら `sub/…`) は同じ階層の実フォルダ `sub/`
+ * の行のパスと、フォルダの外から入れた ZIP の行のパス (ZIP 内のパス `src/…`) は監視中のフォルダの行のパスと重なり
+ * うる。同じキーに入れると後から入った方が表を上書きし、実フォルダのファイルを別の行の下に入れる・監視の削除や
+ * 更新が別のタブに当たる、といった取り違えが起きるので、名前空間を常に分ける。NUL はファイル名に現れないので、
+ * 実際のパスと重ならない
  */
 function pathKey(path: string, origin: PathOrigin): string {
-  return origin === 'zip' ? `\0zip\0${path}` : path;
+  return origin === 'disk' ? path : `\0${origin}\0${path}`;
 }
 
 function folderOrigin(folder: SidebarFolder): PathOrigin {
-  return folder.sourceType === 'zip' ? 'zip' : 'disk';
+  if (folder.sourceType === 'fsaccess') return 'disk';
+  if (folder.sourceType === 'zip') return 'zip';
+  return 'loose';
 }
 
 function toSidebarFolder(folder: HierarchicalFolder): SidebarFolder {
@@ -210,17 +218,17 @@ export class Sidebar {
     }
   }
 
-  /** ファイルの名前空間は属するフォルダで決まる (ZIP から開いたファイルは ZIP の行かその配下の行に入る) */
+  /** ファイルの名前空間は属するフォルダで決まる (監視中のフォルダのファイルは必ずそのフォルダの行の下に入る) */
   private indexFile(file: SidebarFile): void {
     if (!file.relativePath) return;
     const folder = file.folderId ? this.folders.get(file.folderId) : undefined;
-    this.filesByPath.set(pathKey(file.relativePath, folder ? folderOrigin(folder) : 'disk'), file.id);
+    this.filesByPath.set(pathKey(file.relativePath, folder ? folderOrigin(folder) : 'loose'), file.id);
   }
 
   /** 表がそのファイルを指しているときだけ外す (同じパスの別の行の項目を消さない) */
   private unindexFile(file: SidebarFile): void {
     if (!file.relativePath) return;
-    for (const origin of ['disk', 'zip'] as const) {
+    for (const origin of PATH_ORIGINS) {
       const key = pathKey(file.relativePath, origin);
       if (this.filesByPath.get(key) === file.id) this.filesByPath.delete(key);
     }

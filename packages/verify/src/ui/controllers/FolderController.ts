@@ -358,8 +358,11 @@ export class FolderController {
     if (fileEntry.name.startsWith('.')) return;
 
     const parentPath = fileEntry.path.split('/').slice(0, -1).join('/');
+    // 親の行が無ければ監視中のルートの下に入れる (監視中に足したファイルと同じ)。行の下に無いファイルはサイドバーが
+    // ディスク上のパスで引けない (#968)
+    const folderId = folderMap.get(parentPath) ?? this.watchedRootFolderId ?? undefined;
     try {
-      await this.loadNewFile(fileEntry, folderMap.get(parentPath));
+      await this.loadNewFile(fileEntry, folderId);
     } catch (error) {
       // 読めなかったファイルを黙って飛ばさない。監視で足されたファイルと同じく、次に走査が成功した回にやり直す (#773)
       console.error('Error processing file:', fileEntry.path, error);
