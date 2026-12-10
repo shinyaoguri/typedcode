@@ -35,11 +35,17 @@ let contentRegistry: InstanceType<typeof SessionContentRegistry>;
 
 beforeAll(() => {
   // index.html と同じ包含関係: エディタ領域 (.workbench) の中に Monaco のコンテナ (#editor。中に入力要素の
-  // EditContext の div / textarea) とターミナルがある。フォームはエディタ領域の外
+  // EditContext の div / textarea と、検索・置換ウィジェット) とターミナルがある。フォームはエディタ領域の外。
+  // 検索・置換ウィジェットの形は monaco-editor 0.57 の findWidget.js (.find-part / .replace-part の中に textarea.input)
   document.body.innerHTML = `
     <main class="workbench">
       <div class="editor-container">
-        <div id="editor"><div class="monaco-editor"><div class="view-lines"></div><div class="native-edit-context" tabindex="0"></div></div></div>
+        <div id="editor"><div class="monaco-editor"><div class="view-lines"></div><div class="native-edit-context" tabindex="0"></div>
+          <div class="editor-widget find-widget visible">
+            <div class="find-part"><div class="monaco-findInput"><textarea class="input" aria-label="Find"></textarea></div></div>
+            <div class="replace-part"><div class="monaco-findInput"><textarea class="input" aria-label="Replace"></textarea></div></div>
+          </div>
+        </div></div>
       </div>
       <div id="terminal-panel">
         <div id="xterm-container"><div class="xterm"><div class="xterm-rows"></div><textarea class="xterm-helper-textarea"></textarea></div></div>
@@ -104,6 +110,21 @@ function copyFrom(target: HTMLElement, text: string): void {
   selection.removeAllRanges();
 }
 
+/**
+ * textarea の中の文字列を選択して copy を発火する。Chromium の window.getSelection() は focus 中の
+ * textarea の選択を文字列で返す (e2e の find-widget-paste.spec.ts で確かめる) ので、ここでもそれに寄せる
+ */
+function copyFromInput(input: HTMLTextAreaElement, text = input.value): void {
+  input.value = text;
+  const original = window.getSelection;
+  window.getSelection = () => ({ toString: () => text }) as Selection;
+  try {
+    input.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true }));
+  } finally {
+    window.getSelection = original;
+  }
+}
+
 describe('setupStaticEventListeners: external input scope (#697)', () => {
   it.each([
     ['the terminal textarea', '.xterm-helper-textarea'],
@@ -136,6 +157,57 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
       inputType: 'insertFromInternalPaste',
       data: 'int internal = 1;',
     });
+  });
+
+  // #732: 検索欄への貼り付けはコードを変えないので記録しない。置換欄は「すべて置換」で外部の文字列を
+  // コードへ入れられる (置換の編集は replaceContent で、貼り付けとしては残らない) ので今までどおり記録する
+  it('records no code event when external text is pasted into the find input of the find widget', () => {
+    pasteInto(el('.find-part textarea'), 'EXTERNAL_SEARCH_TERM');
+
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('records no code event when content copied in the editor is pasted into the find input', () => {
+    contentRegistry.registerCopiedContent('internal_term');
+
+    pasteInto(el('.find-part textarea'), 'internal_term');
+
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('records a paste into the replace input of the find widget as externalInput / insertFromPaste', () => {
+    pasteInto(el('.replace-part textarea'), 'EXTERNAL_REPLACEMENT_VALUE');
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0]![0]).toMatchObject({
+      type: 'externalInput',
+      inputType: 'insertFromPaste',
+      data: 'EXTERNAL_REPLACEMENT_VALUE',
+    });
+  });
+
+  // #732 の洗浄の経路: 検索欄への貼り付けは記録しないので、検索欄で copy した文字列を内部のコピーとして
+  // 登録すると、外部の文字列をコードへの内部ペーストにすり替えられる。ウィジェットの入力欄からの copy は
+  // 登録も記録もしない (コードをコピーしたのではない)
+  it.each([
+    ['find', '.find-part textarea'],
+    ['replace', '.replace-part textarea'],
+  ])('does not launder external text copied from the %s input into an internal paste', (_label, selector) => {
+    pasteInto(el(selector), 'LAUNDERED_VIA_WIDGET');
+    copyFromInput(el(selector) as HTMLTextAreaElement, 'LAUNDERED_VIA_WIDGET');
+    record.mockClear();
+
+    pasteInto(el('.native-edit-context'), 'LAUNDERED_VIA_WIDGET');
+
+    expect(contentRegistry.isInternalContent('LAUNDERED_VIA_WIDGET')).toBe(false);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
+  });
+
+  it('records no copyOperation for a copy made in the find widget inputs', () => {
+    copyFromInput(el('.find-part textarea') as HTMLTextAreaElement, 'SEARCH_TERM_COPY');
+
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('records a drop on the editor area outside Monaco once as externalInput / insertFromDrop', () => {
