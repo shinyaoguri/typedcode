@@ -11,23 +11,32 @@ export type InputDetectorEventType = 'paste' | 'drop' | 'copy';
 
 const ALL_EVENT_TYPES: readonly InputDetectorEventType[] = ['paste', 'drop', 'copy'];
 
+export interface InputDetectorOptions {
+  /** true を返した target への paste は通知しない (Monaco の検索欄など、コードを変えない入力欄。#732) */
+  ignorePasteTarget?: (target: EventTarget | null) => boolean;
+}
+
 export class InputDetector {
   private element: HTMLElement | null;
   private onDetectedAction: OnDetectedCallback;
   private readonly eventTypes: readonly InputDetectorEventType[];
+  private readonly ignorePasteTarget: (target: EventTarget | null) => boolean;
 
   /**
    * @param domElement - capture で聞く要素。この要素の中が target のイベントだけを拾う
    * @param eventTypes - 拾うイベントの種類 (要素ごとに範囲を分けるときに絞る)
+   * @param options - 範囲の中で拾わない target
    */
   constructor(
     domElement: HTMLElement,
     onDetectedAction?: OnDetectedCallback,
-    eventTypes: readonly InputDetectorEventType[] = ALL_EVENT_TYPES
+    eventTypes: readonly InputDetectorEventType[] = ALL_EVENT_TYPES,
+    options: InputDetectorOptions = {}
   ) {
     this.element = domElement;
     this.onDetectedAction = onDetectedAction ?? (() => {});
     this.eventTypes = eventTypes;
+    this.ignorePasteTarget = options.ignorePasteTarget ?? (() => false);
     this.setupDetectors();
   }
 
@@ -42,6 +51,7 @@ export class InputDetector {
       this.element.addEventListener(
         'paste',
         (e: ClipboardEvent) => {
+          if (this.ignorePasteTarget(e.target)) return;
           const clipboardData = e.clipboardData ?? window.clipboardData;
           const pastedText = clipboardData?.getData('text') ?? '';
 

@@ -6,6 +6,7 @@
 import type { AppContext } from '../core/AppContext.js';
 import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode/shared';
 import { InputDetector } from '../tracking/InputDetector.js';
+import { isInFindWidgetSearchInput } from '../tracking/findWidgetInput.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
 import { t } from '../i18n/index.js';
 import { showNotification } from './AppHelpers.js';
@@ -288,8 +289,12 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   // paste / copy は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
   // 入力要素 (EditContext の div か textarea) でコンテナの子孫になる。document.body で拾うと、ターミナル
   // (xterm の textarea) やエディタ外のフォームへの貼り付けまでコードへの外部入力としてカーソル位置に
-  // 記録してしまう (stdin は terminalInput の経路で別に記録される)
-  new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste', 'copy']);
+  // 記録してしまう (stdin は terminalInput の経路で別に記録される)。
+  // コンテナの中でも、検索・置換ウィジェットの検索欄への paste はコードを変えないので拾わない (#732)。
+  // 置換欄への paste は「すべて置換」でコードに入りうるので今までどおり拾う
+  new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste', 'copy'], {
+    ignorePasteTarget: isInFindWidgetSearchInput,
+  });
   // drop はファイルのドロップを受け付けている領域 (editorArea = .workbench。テンプレートの取込とオーバーレイの
   // 範囲) で拾う。検出漏れは証明の信頼性を下げるので、Monaco の外への drop も外部入力として残す。
   // 1 つの検出器だけが drop を聞くので、Monaco の中への drop も 1 回だけ記録される
