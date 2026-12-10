@@ -56,6 +56,8 @@ import {
 } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
+  MonitoringEvidence,
+  MonitoringPolicy,
   ExamStarterCheck,
   ExamLanguageCheck,
   AcceptancePolicyResult,
@@ -107,6 +109,11 @@ export interface VerificationOutput {
    * (立てなければ出力は変えない)。
    */
   policy?: AcceptancePolicyResult;
+  /**
+   * 監視証拠の要約 (#722 / ADR-0061)。`--require-screenshots` / `--require-screen-share` を立て、整合性が通った
+   * proof のときだけ付き、`--- Monitoring ---` 節を出す。
+   */
+  monitoring?: MonitoringEvidence;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない。 */
   analysis?: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。 */
@@ -209,13 +216,45 @@ const POLICY_FLAGS: ReadonlyArray<readonly [keyof AcceptancePolicy, string]> = [
   ['requireTerminalAnchor', '--require-final-anchor'],
 ];
 
+/** 監視証拠の要件と CLI フラグの対応 (#722)。 */
+const MONITORING_FLAGS: ReadonlyArray<readonly [keyof MonitoringPolicy, string]> = [
+  ['requireScreenshots', '--require-screenshots'],
+  ['requireScreenShare', '--require-screen-share'],
+];
+
+/** 監視証拠の違反の code。違反が不正の認定ではないことを 1 行添えるために使う。 */
+const MONITORING_CODES: ReadonlySet<string> = new Set([
+  'screenshots-not-inspectable',
+  'screenshots-not-recorded',
+  'screenshots-missing',
+  'screenshots-tampered',
+  'screen-share-not-recorded',
+  'screen-share-opted-out',
+]);
+
+/** 違反の行の末尾に添える件数 (shared が数えた数値。出力の契約をそろえるため `safe()` を通す)。 */
+function violationTail(v: AcceptancePolicyResult['violations'][number]): string {
+  if (v.unsignedTailEvents !== undefined) return ` (${safe(v.unsignedTailEvents)} unsigned trailing events)`;
+  if (v.missingImages !== undefined) {
+    return ` (${safe(v.missingImages)} image(s) missing${v.manifestPresent === false ? '; no screenshots/manifest.json in the ZIP' : ''})`;
+  }
+  if (v.tamperedImages !== undefined) return ` (${safe(v.tamperedImages)} image(s) do not match)`;
+  return '';
+}
+
 /**
  * `--- Acceptance policy ---` 節 (#296)。要件を 1 つも立てていなければ空 (出力を変えない)。
  * 違反の code と message は shared の固定値、件数は数値だが、出力の契約をそろえるため `safe()` を通す。
  */
 function formatAcceptancePolicy(policy: AcceptancePolicyResult | undefined): string[] {
-  if (!policy || !hasAcceptancePolicy(policy.applied)) return [];
-  const applied = POLICY_FLAGS.filter(([key]) => policy.applied[key]).map(([, flag]) => flag);
+  if (!policy) return [];
+  const monitoring = policy.monitoringApplied;
+  const anyMonitoring = !!monitoring && (monitoring.requireScreenshots || monitoring.requireScreenShare);
+  if (!hasAcceptancePolicy(policy.applied) && !anyMonitoring) return [];
+  const applied = [
+    ...POLICY_FLAGS.filter(([key]) => policy.applied[key]).map(([, flag]) => flag),
+    ...MONITORING_FLAGS.filter(([key]) => monitoring?.[key]).map(([, flag]) => flag),
+  ];
   const lines = ['', c('cyan', '--- Acceptance policy ---'), `Applied:     ${applied.join(', ')}`];
   if (!policy.evaluated) {
     lines.push(`Result:      ${c('yellow', 'not evaluated (verification failed)')}`);
@@ -227,8 +266,76 @@ function formatAcceptancePolicy(policy: AcceptancePolicyResult | undefined): str
   }
   lines.push(`Result:      ${c('red', `${policy.violations.length} requirement(s) not met`)}`);
   for (const v of policy.violations) {
-    const tail = v.unsignedTailEvents !== undefined ? ` (${safe(v.unsignedTailEvents)} unsigned trailing events)` : '';
-    lines.push(`  ${c('red', 'FAIL')} ${safe(v.code)}: ${safe(v.message)}${tail}`);
+    lines.push(`  ${c('red', 'FAIL')} ${safe(v.code)}: ${safe(v.message)}${violationTail(v)}`);
+  }
+  // #722: 監視証拠の不足は「要求した証拠水準に届かない」という結果であって、不正の認定ではない (ADR-0043 / #300)
+  if (policy.violations.some((v) => MONITORING_CODES.has(v.code))) {
+    lines.push(
+      c(
+        'dim',
+        '  Note: missing monitoring evidence is not by itself a finding of misconduct. The submission was still saved and verified; review it with the student (capture or network failures can cause this).'
+      )
+    );
+  }
+  return lines;
+}
+
+/** 空白の理由の表示。停止の理由は shared が allowlist に落とした値。 */
+function describeGap(gap: MonitoringEvidence['screenShare']['gaps'][number]): string {
+  switch (gap.reason) {
+    case 'before-start':
+      return 'before sharing started';
+    case 'opted-out':
+      return 'opted out of sharing';
+    case 'stopped':
+      return `sharing stopped (${safe(gap.stopReason ?? 'unknown')})`;
+  }
+}
+
+function formatSeconds(ms: number): string {
+  // 短い区間 (10 秒未満) は小数 1 桁まで出す (丸めて 0s / 1s と出すと空白の長さが読めない)
+  return ms < 10_000 ? `${safe((ms / 1000).toFixed(1))}s` : `${safe(Math.round(ms / 1000))}s`;
+}
+
+/**
+ * `--- Monitoring ---` 節 (#722)。監視の要件を立て、整合性が通った proof のときだけ出す。共有の空白は報告だけで、
+ * 合否に効かない (許容値は #724 の実測の後に決める)。値は shared が数えた数値と固定の語彙だけ。
+ */
+function formatMonitoring(monitoring: MonitoringEvidence | undefined): string[] {
+  if (!monitoring) return [];
+  const lines = ['', c('cyan', '--- Monitoring ---')];
+  const shots = monitoring.screenshots;
+  if (!shots.inspectable) {
+    lines.push(`Screenshots: not inspectable (proof JSON only; ${safe(shots.chainRecorded)} recorded in the chain)`);
+  } else if (shots.chainRecorded === 0) {
+    lines.push(`Screenshots: none recorded in this proof's chain`);
+  } else {
+    lines.push(
+      `Screenshots: ${safe(shots.verified)}/${safe(shots.chainRecorded)} recorded in this proof's chain are present and match` +
+        (shots.manifestPresent ? '' : ' (no screenshots/manifest.json in the ZIP)')
+    );
+    const missing = shots.missingFromManifest + shots.missingImages;
+    if (missing > 0) lines.push(c('yellow', `  ! ${safe(missing)} missing`));
+    if (shots.tampered > 0) lines.push(c('yellow', `  ! ${safe(shots.tampered)} do not match their recorded hash`));
+  }
+  const share = monitoring.screenShare;
+  if (share.starts === 0) {
+    lines.push(
+      `Screen share: ${share.optOuts > 0 ? 'opted out, never started' : 'never started'} (no screen share start in this proof's chain)`
+    );
+  } else {
+    lines.push(
+      `Screen share: shared ${formatSeconds(share.sharedMs)} of ${formatSeconds(share.windowDurationMs)} (${safe(share.starts)} start(s), ${safe(share.stops)} stop(s))`
+    );
+  }
+  if (share.gaps.length > 0) {
+    lines.push(`  Gaps (reported only; no threshold is applied yet): ${safe(share.gaps.length)}`);
+    for (const gap of share.gaps) {
+      const until = gap.toEventIndex === null ? 'end' : `event ${safe(gap.toEventIndex)}`;
+      lines.push(
+        `    - ${describeGap(gap)}: event ${safe(gap.fromEventIndex)} → ${until}, ${formatSeconds(gap.durationMs)}`
+      );
+    }
   }
   return lines;
 }
@@ -738,6 +845,7 @@ export function formatResult(result: VerificationOutput): string {
 
   // 受理ポリシー (#296): 整合性の Checks とは分けて、立てた要件と違反を出す。
   lines.push(...formatAcceptancePolicy(result.policy));
+  lines.push(...formatMonitoring(result.monitoring));
 
   // 試験モード (ADR-0006): exam ブロックがあれば束縛検証セクションを出す。
   if (result.exam) {
@@ -903,6 +1011,20 @@ ${c('cyan', 'Options:')}
                    long sessions: the editor re-acquires an expired signing token
                    (#682), but while that fails, while offline, or under clock skew an
                    honest submission may still miss its final signature.
+  --require-screenshots
+                   Fail (exit 1) unless every screenshot recorded in the proof's hash
+                   chain is in the export ZIP with a matching hash (#722). A proof JSON
+                   alone cannot be inspected and fails; so does a proof whose chain
+                   records no capture. Images are attributed per proof: an image backed
+                   only by another proof's chain does not count. Off by default (missing
+                   or stripped screenshots are only a warning).
+  --require-screen-share
+                   Fail (exit 1) when the proof's hash chain records no screen share
+                   start (sharing refused, never chosen, or opted out) (#722). Gaps in
+                   sharing (stopped, resumed later) are listed under "--- Monitoring ---"
+                   but do not fail the proof yet. Off by default. Missing monitoring
+                   evidence is not a finding of misconduct; for students who need an
+                   accommodation, do not use these two options.
                    The --require-* options form the acceptance policy: violations are
                    listed under "--- Acceptance policy ---", apart from tampering, and
                    are not evaluated for a proof that already failed verification.

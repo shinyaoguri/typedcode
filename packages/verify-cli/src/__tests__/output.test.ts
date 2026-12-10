@@ -11,6 +11,7 @@ import {
   runAnalysis,
   type AcceptancePolicyResult,
   type AssuranceResult,
+  type MonitoringEvidence,
   type ScreenshotVerificationSummary,
   type SignedCheckpointsVerificationResult,
   type SubmissionPair,
@@ -929,6 +930,186 @@ describe('formatResult — acceptance policy (#296)', () => {
     // 本物の Checks の 1 行だけが行頭に立ち、注入した行は FAIL 行の中に収まる。
     expect(text.match(/^Hash Chain: {2}PASS$/gm)).toHaveLength(1);
     expect(text).toContain('  FAIL signed-checkpoints-missing: xHash Chain:  PASS (sanitized)');
+  });
+});
+
+describe('formatResult — monitoring evidence (#722)', () => {
+  const NONE = {
+    requireRootAnchor: false,
+    requireAnchorDensity: false,
+    requireSignedCheckpoints: false,
+    requireTerminalAnchor: false,
+  };
+
+  function evidence(
+    shots: Partial<MonitoringEvidence['screenshots']> = {},
+    share: Partial<MonitoringEvidence['screenShare']> = {}
+  ): MonitoringEvidence {
+    return {
+      screenshots: {
+        inspectable: true,
+        manifestPresent: true,
+        chainRecorded: 2,
+        verified: 2,
+        missingFromManifest: 0,
+        missingImages: 0,
+        tampered: 0,
+        ...shots,
+      },
+      screenShare: {
+        starts: 1,
+        stops: 0,
+        optOuts: 0,
+        windowFromEventIndex: 0,
+        windowToEventIndex: 9,
+        windowDurationMs: 120_000,
+        sharedMs: 120_000,
+        gaps: [],
+        ...share,
+      },
+    };
+  }
+
+  function monitoringPolicy(violations: AcceptancePolicyResult['violations'] = []): AcceptancePolicyResult {
+    return {
+      applied: NONE,
+      evaluated: true,
+      violations,
+      monitoringApplied: { requireScreenshots: true, requireScreenShare: true },
+    };
+  }
+
+  it('lists the monitoring flags under Applied even when no ADR-0043 requirement is set', () => {
+    const text = plain(formatResult(output({ policy: monitoringPolicy(), monitoring: evidence() })));
+
+    expect(text).toMatch(/^Applied: +--require-screenshots, --require-screen-share$/m);
+    expect(text).toMatch(/^Result: +all requirements met$/m);
+  });
+
+  it('adds the missing count and the missing manifest to a screenshots-missing violation', () => {
+    const text = plain(
+      formatResult(
+        output({
+          valid: false,
+          policy: monitoringPolicy([
+            { code: 'screenshots-missing', message: 'm', missingImages: 2, manifestPresent: false },
+          ]),
+        })
+      )
+    );
+
+    expect(text).toContain('FAIL screenshots-missing: m (2 image(s) missing; no screenshots/manifest.json in the ZIP)');
+  });
+
+  it('adds the mismatched count to a screenshots-tampered violation', () => {
+    const text = plain(
+      formatResult(
+        output({
+          valid: false,
+          policy: monitoringPolicy([{ code: 'screenshots-tampered', message: 't', tamperedImages: 1 }]),
+        })
+      )
+    );
+
+    expect(text).toContain('FAIL screenshots-tampered: t (1 image(s) do not match)');
+  });
+
+  it('says a monitoring violation is not a finding of misconduct, and only for monitoring violations', () => {
+    const monitoringText = plain(
+      formatResult(
+        output({ valid: false, policy: monitoringPolicy([{ code: 'screen-share-not-recorded', message: 's' }]) })
+      )
+    );
+    const anchorText = plain(
+      formatResult(
+        output({
+          valid: false,
+          policy: {
+            applied: { ...NONE, requireSignedCheckpoints: true },
+            evaluated: true,
+            violations: [{ code: 'signed-checkpoints-missing', message: 'x' }],
+          },
+        })
+      )
+    );
+
+    expect(monitoringText).toContain('not by itself a finding of misconduct');
+    expect(anchorText).not.toContain('finding of misconduct');
+  });
+
+  it('prints the monitoring section with the share time and each gap, reported only', () => {
+    const text = plain(
+      formatResult(
+        output({
+          policy: monitoringPolicy(),
+          monitoring: evidence(
+            {},
+            {
+              starts: 2,
+              stops: 1,
+              sharedMs: 95_500,
+              gaps: [
+                { reason: 'before-start', fromEventIndex: 0, toEventIndex: 1, durationMs: 500 },
+                {
+                  reason: 'stopped',
+                  stopReason: 'user_stopped',
+                  fromEventIndex: 4,
+                  toEventIndex: 6,
+                  durationMs: 24_000,
+                },
+                { reason: 'opted-out', fromEventIndex: 8, toEventIndex: null, durationMs: 0 },
+              ],
+            }
+          ),
+        })
+      )
+    );
+
+    expect(text).toContain('--- Monitoring ---');
+    expect(text).toContain("Screenshots: 2/2 recorded in this proof's chain are present and match");
+    expect(text).toContain('Screen share: shared 96s of 120s (2 start(s), 1 stop(s))');
+    expect(text).toContain('Gaps (reported only; no threshold is applied yet): 3');
+    expect(text).toContain('- before sharing started: event 0 → event 1, 0.5s');
+    expect(text).toContain('- sharing stopped (user_stopped): event 4 → event 6, 24s');
+    expect(text).toContain('- opted out of sharing: event 8 → end, 0.0s');
+  });
+
+  it('prints each screenshot state in the monitoring section', () => {
+    const notInspectable = plain(
+      formatResult(output({ monitoring: evidence({ inspectable: false, chainRecorded: 3 }) }))
+    );
+    const none = plain(formatResult(output({ monitoring: evidence({ chainRecorded: 0, verified: 0 }) })));
+    const partial = plain(
+      formatResult(
+        output({
+          monitoring: evidence({
+            manifestPresent: false,
+            verified: 0,
+            missingFromManifest: 1,
+            missingImages: 0,
+            tampered: 1,
+          }),
+        })
+      )
+    );
+
+    expect(notInspectable).toContain('Screenshots: not inspectable (proof JSON only; 3 recorded in the chain)');
+    expect(none).toContain("Screenshots: none recorded in this proof's chain");
+    expect(partial).toContain('(no screenshots/manifest.json in the ZIP)');
+    expect(partial).toContain('! 1 missing');
+    expect(partial).toContain('! 1 do not match their recorded hash');
+  });
+
+  it('distinguishes a share that was never started from one opted out of', () => {
+    const never = plain(formatResult(output({ monitoring: evidence({}, { starts: 0 }) })));
+    const optedOut = plain(formatResult(output({ monitoring: evidence({}, { starts: 0, optOuts: 1 }) })));
+
+    expect(never).toContain('Screen share: never started');
+    expect(optedOut).toContain('Screen share: opted out, never started');
+  });
+
+  it('prints no monitoring section without a summary', () => {
+    expect(plain(formatResult(output()))).not.toContain('--- Monitoring ---');
   });
 });
 

@@ -668,6 +668,7 @@ export async function extractProofJson(
  *   作った ZIP を 2 つ同時に verify Web へ入れると、表示名 (`data-filename`) が同じになって
  *   どちらの行か区別できないため
  * - `extraEntries`: 追加するエントリ (名前 → 中身の文字列。壊れた proof の注入など)
+ * - `dropEntry`: true を返したエントリを書き出さない (スクリーンショットの剥ぎ取りなど。#722)
  */
 export async function writeZipVariant(
   zipPath: string,
@@ -675,6 +676,7 @@ export async function writeZipVariant(
     mutateProof?: (proof: Record<string, unknown>) => void;
     renameProof?: string;
     extraEntries?: Record<string, string>;
+    dropEntry?: (name: string) => boolean;
     /** 出力ファイル名 (拡張子込み)。既定は `variant.zip`。verify Web のフォルダ名になる。 */
     outName?: string;
   }
@@ -683,6 +685,7 @@ export async function writeZipVariant(
   const out = new JSZip();
   for (const [name, entry] of Object.entries(src.files)) {
     if (entry.dir) continue;
+    if (opts.dropEntry?.(name)) continue;
     if (name.endsWith('_proof.json')) {
       let raw = await entry.async('string');
       if (opts.mutateProof) {

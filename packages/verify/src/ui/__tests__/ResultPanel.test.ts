@@ -7,7 +7,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, type AssuranceResult, type SignedCheckpointsVerificationResult } from '@typedcode/shared';
+import {
+  escapeHtml,
+  type AssuranceResult,
+  type MonitoringEvidence,
+  type SignedCheckpointsVerificationResult,
+} from '@typedcode/shared';
 import {
   anchoringUnsignedTailWarning,
   buildAnchoringCoverageText,
@@ -15,6 +20,7 @@ import {
   buildExamIdentifierLabel,
   examBindingCardStatus,
   buildScreenshotVerificationHtml,
+  buildMonitoringEvidenceHtml,
   type ResultData,
 } from '../ResultPanel.js';
 import type { ScreenshotVerificationSummary } from '../../types.js';
@@ -265,5 +271,74 @@ describe('anchoring card — unsigned tail (#295)', () => {
     expect(text).toContain('7');
     expect(text).toContain('#4');
     expect(text).not.toContain('${count}');
+  });
+});
+
+describe('buildMonitoringEvidenceHtml (#722)', () => {
+  function evidence(
+    shots: Partial<MonitoringEvidence['screenshots']> = {},
+    share: Partial<MonitoringEvidence['screenShare']> = {}
+  ): MonitoringEvidence {
+    return {
+      screenshots: {
+        inspectable: true,
+        manifestPresent: true,
+        chainRecorded: 0,
+        verified: 0,
+        missingFromManifest: 0,
+        missingImages: 0,
+        tampered: 0,
+        ...shots,
+      },
+      screenShare: {
+        starts: 0,
+        stops: 0,
+        optOuts: 0,
+        windowFromEventIndex: 0,
+        windowToEventIndex: 0,
+        windowDurationMs: 0,
+        sharedMs: 0,
+        gaps: [],
+        ...share,
+      },
+    };
+  }
+
+  it('hides the row for a proof that records no monitoring at all', () => {
+    expect(buildMonitoringEvidenceHtml(evidence())).toBeNull();
+  });
+
+  it('hides the row when the caller passes null for a proof whose integrity failed', () => {
+    expect(buildMonitoringEvidenceHtml(null)).toBeNull();
+  });
+
+  it('shows a refused share as a warning and says that it is display only', () => {
+    const html = buildMonitoringEvidenceHtml(evidence({}, { optOuts: 1 }));
+
+    expect(html).toContain(escapeHtml(t('result.monitoringShareOptedOut')));
+    expect(html).toContain(escapeHtml(t('result.monitoringNote')));
+  });
+
+  it('shows stripped screenshots with the missing count', () => {
+    const html = buildMonitoringEvidenceHtml(evidence({ chainRecorded: 2, missingFromManifest: 2 }, { starts: 1 }));
+
+    expect(html).toContain(
+      escapeHtml(t('result.monitoringScreenshotsIncomplete', { recorded: 2, missing: 2, tampered: 0 }))
+    );
+  });
+
+  it('shows the gap count and total length of a share that stopped and resumed', () => {
+    const gap = { reason: 'stopped' as const, fromEventIndex: 2, toEventIndex: 4, durationMs: 4_400 };
+    const html = buildMonitoringEvidenceHtml(evidence({ chainRecorded: 1, verified: 1 }, { starts: 2, gaps: [gap] }));
+
+    expect(html).toContain(escapeHtml(t('result.monitoringShareGaps', { count: 1, seconds: 4 })));
+  });
+
+  it('states that images could not be checked for a proof JSON alone', () => {
+    const html = buildMonitoringEvidenceHtml(
+      evidence({ inspectable: false, manifestPresent: null, chainRecorded: 3 }, { starts: 1 })
+    );
+
+    expect(html).toContain(escapeHtml(t('result.monitoringScreenshotsNotInspectable', { recorded: 3 })));
   });
 });

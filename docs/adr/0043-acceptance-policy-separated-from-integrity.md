@@ -65,6 +65,7 @@
 
 ### Follow-ups / 残課題
 - 名前付きプロファイル (Option C) は需要が示されたら足す。
+- (2026-12-10 追記) 監視証拠 (撮影画像・画面共有) の opt-in の要件は [ADR-0061](0061-monitoring-evidence-as-opt-in-acceptance-requirements.md) で足した。材料が proof の外 (ZIP の画像) にあるので `AcceptancePolicy` には入れず、違反だけを同じ `policy.violations` に合流させる。
 - #236(b) (署名 token の再取得) が入ったら、README の `--require-final-anchor` の運用注意を見直す。(2026-11-16 追記) #682 で `TOKEN_EXPIRED` での取り直しが入り、README の注意を見直した。取り直しの失敗・オフライン・時計ずれでは末尾が未署名になりうるので、短時間の試験以外で常用しない注意は残した。
 
 ## References

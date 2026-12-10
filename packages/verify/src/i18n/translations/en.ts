@@ -105,6 +105,19 @@ export const en: VerifyTranslationKeys = {
     screenshotsSomeInvalid: '⚠ ${invalid}/${total} possibly tampered',
     screenshotsChainOnly:
       '⚠ ${count} screenshot(s) recorded in the chain have no manifest entry (may have been stripped)',
+    monitoringEvidence: 'Monitoring record',
+    monitoringScreenshotsVerified: '${verified}/${recorded} images recorded in the chain are present',
+    monitoringScreenshotsIncomplete:
+      '⚠ Of ${recorded} images recorded in the chain, ${missing} missing and ${tampered} mismatched',
+    monitoringScreenshotsNone: 'No screenshot recorded',
+    monitoringScreenshotsNotInspectable:
+      'Images not checked (${recorded} recorded in the chain; provide the export ZIP)',
+    monitoringShareNotRecorded: '⚠ No screen share recorded',
+    monitoringShareOptedOut: '⚠ Opted out of screen sharing (no share recorded)',
+    monitoringShareContinuous: 'No gap in screen sharing',
+    monitoringShareGaps: '⚠ ${count} gap(s) in screen sharing (${seconds}s in total)',
+    monitoringNote:
+      'Display only. A shortfall is not a finding of misconduct; graders decide acceptance with the verify-cli requirements',
     screenshotsNotChecked: 'Not checked (provide the export ZIP to verify screenshots)',
     screenshotsCount: '${count} screenshots',
     posw: 'PoSW',

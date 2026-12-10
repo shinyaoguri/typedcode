@@ -104,6 +104,18 @@ export const ja: VerifyTranslationKeys = {
     screenshotsAllVerified: '✓ ${verified}/${total}枚検証済み',
     screenshotsSomeInvalid: '⚠ ${invalid}/${total}枚が改ざんされている可能性',
     screenshotsChainOnly: '⚠ チェーンに記録された${count}枚がマニフェストに存在しません（剥ぎ取りの可能性）',
+    monitoringEvidence: '監視の記録',
+    monitoringScreenshotsVerified: 'チェーンが記録した画像 ${verified}/${recorded} 枚がそろう',
+    monitoringScreenshotsIncomplete:
+      '⚠ チェーンが記録した画像 ${recorded} 枚のうち ${missing} 枚が無く、${tampered} 枚が一致しない',
+    monitoringScreenshotsNone: '撮影の記録なし',
+    monitoringScreenshotsNotInspectable:
+      '画像は未検査 (チェーンの記録 ${recorded} 枚。エクスポート ZIP で確かめられます)',
+    monitoringShareNotRecorded: '⚠ 画面共有の記録なし',
+    monitoringShareOptedOut: '⚠ 画面共有なしを選択 (共有の記録なし)',
+    monitoringShareContinuous: '画面共有の空白なし',
+    monitoringShareGaps: '⚠ 画面共有の空白 ${count} 件 (計 ${seconds} 秒)',
+    monitoringNote: '表示のみ。不足は不正の認定ではなく、受理の判定は採点者が verify-cli の要件で行います',
     screenshotsNotChecked: '未検査（エクスポート ZIP を読み込むと検証されます）',
     screenshotsCount: '${count}枚',
     posw: 'PoSW',

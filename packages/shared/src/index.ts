@@ -141,7 +141,31 @@ export type {
   AcceptancePolicyResult,
   AcceptancePolicyViolation,
   AcceptancePolicyViolationCode,
+  MonitoringPolicy,
+  MonitoringViolationCode,
 } from './acceptancePolicy.js';
+
+// 監視証拠の要約と opt-in の要件 (#722 / ADR-0061) — 画像の帰属と画面共有の空白。CLI と Web が同じ要約を出す
+export {
+  summarizeMonitoringEvidence,
+  evaluateMonitoringPolicy,
+  applyMonitoringPolicy,
+  normalizeMonitoringPolicy,
+  hasMonitoringPolicy,
+  SCREENSHOTS_NOT_INSPECTABLE_MESSAGE,
+  SCREENSHOTS_NOT_RECORDED_MESSAGE,
+  SCREENSHOTS_MISSING_MESSAGE,
+  SCREENSHOTS_TAMPERED_MESSAGE,
+  SCREEN_SHARE_NOT_RECORDED_MESSAGE,
+  SCREEN_SHARE_OPTED_OUT_MESSAGE,
+} from './monitoringEvidence.js';
+export type {
+  MonitoringEvidence,
+  MonitoringGap,
+  MonitoringGapReason,
+  MonitoringStopReason,
+  MonitoringScreenshotInput,
+} from './monitoringEvidence.js';
 
 // Signed checkpoints (long-term verifiability)
 export {
@@ -384,6 +408,9 @@ export {
   checkScreenshotImage,
   countChainOnlyImageHashes,
   summarizeScreenshotArtifacts,
+  checkScreenshotArtifacts,
+  summarizeScreenshotChecks,
+  type ScreenshotEntryCheck,
   type ScreenshotManifestEntryLike,
   type ScreenshotImageCheck,
   type ScreenshotVerificationSummary,

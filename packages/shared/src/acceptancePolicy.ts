@@ -41,7 +41,32 @@ export type AcceptancePolicyViolationCode =
   | 'root-anchor-missing'
   | 'anchor-density-sparse'
   | 'signed-checkpoints-missing'
-  | 'terminal-anchor-missing';
+  | 'terminal-anchor-missing'
+  | MonitoringViolationCode;
+
+/**
+ * 監視証拠の要件 (#722 / ADR-0061) の違反。評価は `monitoringEvidence.ts` の `evaluateMonitoringPolicy` が持つ
+ * (proof の外の ZIP の画像を材料にするので、`verifyProofFile` の中では評価しない)。
+ */
+export type MonitoringViolationCode =
+  | 'screenshots-not-inspectable'
+  | 'screenshots-not-recorded'
+  | 'screenshots-missing'
+  | 'screenshots-tampered'
+  | 'screen-share-not-recorded'
+  | 'screen-share-opted-out';
+
+/**
+ * 採点者が opt-in で足す監視証拠の要件 (#722 / ADR-0061。verify-cli の `--require-screenshots` /
+ * `--require-screen-share`)。`AcceptancePolicy` と分けてあるのは、材料が proof の外 (ZIP の画像) にあり、
+ * `verifyProofFile` / `verifyProofBySpec` に渡しても評価できないため (渡せる型にしない = 黙って無視されない)。
+ */
+export interface MonitoringPolicy {
+  /** その proof のチェーンが記録した撮影の画像が、ZIP にすべてそろい改ざんが無いこと。 */
+  requireScreenshots?: boolean;
+  /** その proof のチェーンに画面共有の記録があること (空白は報告だけ。閾値は #724 の後)。 */
+  requireScreenShare?: boolean;
+}
 
 export interface AcceptancePolicyViolation {
   code: AcceptancePolicyViolationCode;
@@ -49,6 +74,12 @@ export interface AcceptancePolicyViolation {
   message: string;
   /** `terminal-anchor-missing` のときだけ: 最後の署名 cp より後のイベント数 (未署名の末尾)。 */
   unsignedTailEvents?: number;
+  /** `screenshots-missing` のときだけ: チェーンが記録したのに ZIP に画像がそろわない撮影の数。 */
+  missingImages?: number;
+  /** `screenshots-missing` のときだけ: ZIP に `screenshots/manifest.json` があったか。 */
+  manifestPresent?: boolean;
+  /** `screenshots-tampered` のときだけ: その proof に帰属する画像のうちハッシュが合わない数。 */
+  tamperedImages?: number;
 }
 
 export interface AcceptancePolicyResult {
@@ -60,6 +91,11 @@ export interface AcceptancePolicyResult {
    */
   evaluated: boolean;
   violations: AcceptancePolicyViolation[];
+  /**
+   * 監視証拠の要件 (#722)。verify-cli が `applyMonitoringPolicy` で 1 つ以上立てたときだけ付く
+   * (立てなければ結果の形を変えない)。
+   */
+  monitoringApplied?: Required<MonitoringPolicy>;
 }
 
 /** ポリシーの評価に使う、検証済みの値だけを集めた入力。 */

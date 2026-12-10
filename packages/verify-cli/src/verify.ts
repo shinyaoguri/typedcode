@@ -38,6 +38,11 @@ import {
   type RootAnchorFailure,
   type UntrustedEnvironmentKey,
   type AcceptancePolicyResult,
+  type MonitoringEvidence,
+  type MonitoringScreenshotInput,
+  summarizeMonitoringEvidence,
+  applyMonitoringPolicy,
+  hasMonitoringPolicy,
 } from '@typedcode/shared';
 import { ProgressBar } from './progress.js';
 import { projectSpecResult, rejectedBinding, type LanguageHistoryEntry } from './specResult.js';
@@ -128,6 +133,11 @@ export interface CLIVerificationResult {
    * 整合性が落ちた proof では評価しない (`evaluated: false`)。
    */
   policy: AcceptancePolicyResult;
+  /**
+   * 監視証拠の要約 (#722 / ADR-0061)。`--require-screenshots` / `--require-screen-share` を立て、整合性が通った
+   * proof のときだけ付く (要件を立てなければ結果の形を変えない。改ざん proof の値で監視を語らない)。
+   */
+  monitoring?: MonitoringEvidence;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない。 */
   analysis: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。実証拠から機械導出した表示用語彙 (valid の置換ではない)。 */
@@ -202,6 +212,16 @@ export interface VerifyProofOptions {
   /** 最終署名必須 (#296)。true で最終イベントが署名 cp に覆われていない proof を fail させる (`--require-final-anchor`)。 */
   requireTerminalAnchor?: boolean;
   /**
+   * 撮影画像の要件 (#722 / ADR-0061。`--require-screenshots`)。その proof のチェーンが記録した画像が ZIP にそろい、
+   * 改ざんが無いこと。JSON 単体の入力は検査できないので違反になる。判定は shared の `evaluateMonitoringPolicy`。
+   */
+  requireScreenshots?: boolean;
+  /**
+   * 画面共有の要件 (#722 / ADR-0061。`--require-screen-share`)。その proof のチェーンに共有の開始が記録されていること。
+   * 共有の空白は報告だけで、違反にしない (閾値は #724 の後)。
+   */
+  requireScreenShare?: boolean;
+  /**
    * 分析に使う Analyzer 群 (ADR-0009 / プラットフォーム方針)。未指定なら shared の
    * `defaultAnalyzers`。採点者/研究者の外部アナライザを CLI が読み込んで差し込むための口。
    * advisory のまま — valid / exit code には一切影響しない (直交性維持)。
@@ -218,6 +238,11 @@ export interface VerifyProofOptions {
    * tampered > 0 は verify (web) の error 軸と同じく valid を落とす。未指定 = 未検査。
    */
   screenshotSummary?: ScreenshotVerificationSummary;
+  /**
+   * ZIP の画像ごとの判定 (#722)。proof ごとの帰属 (この proof のチェーンが記録した画像か) は shared の
+   * `summarizeMonitoringEvidence` が決める。未指定 = 検査できない (JSON 単体の入力)。
+   */
+  monitoringScreenshots?: MonitoringScreenshotInput;
   /**
    * 署名 cp / セッション開始トークンの公開鍵レジストリ。未指定なら shared の既定 registry
    * (本番運用はこちら)。テスト鍵を注入して web↔CLI パリティを比較するための口 (#216)。
@@ -448,7 +473,23 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
   // #238 (c3): 以前は runAnalysis がここより前に走っており、`AnalysisInput.verification` 経由で
   // 外部 analyzer が `result.valid` を書き換えると改ざん proof が exit 0 になった。
   // ADR-0009 / ADR-0023 の「advisory は判定に漏れない」を、凍結 (上) と順序 (ここ) の二重で担保する。
-  const valid = result.valid && examValid && screenshotsValid;
+  // 監視証拠の要件 (#722 / ADR-0061): 立てたときだけ、整合性が通った proof のチェーンから要約を作り、違反を受理ポリシーに
+  // 合流させる。判定は shared (`evaluateMonitoringPolicy`)。整合性が落ちた proof では評価しない (ADR-0043 決定 3)。
+  const monitoringRequirements = {
+    requireScreenshots: options.requireScreenshots,
+    requireScreenShare: options.requireScreenShare,
+  };
+  const monitoring =
+    hasMonitoringPolicy(monitoringRequirements) && result.integrityValid && result.policy.evaluated
+      ? summarizeMonitoringEvidence({ events, screenshots: options.monitoringScreenshots })
+      : undefined;
+  const policy = applyMonitoringPolicy(result.policy, monitoring, monitoringRequirements);
+  const monitoringViolations = policy.violations.slice(result.policy.violations.length);
+  // 監視の違反だけで落ちたときは、その理由を Error 行に出す (チェーンの成功の文言を出さない)
+  const errorMessage =
+    result.valid && monitoringViolations.length > 0 ? monitoringViolations[0]!.message : result.errorMessage;
+
+  const valid = result.valid && examValid && screenshotsValid && monitoringViolations.length === 0;
 
   // 分析層 (ADR-0009): 検証と直交する post-hoc 分析。既定の分析器は方向性を示す
   // プレースホルダのみ。advisory であって判定ではない (verifyProofFile の valid とは別軸)。
@@ -520,7 +561,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     dropEvents,
     poswIterations,
     errorAt: result.errorAt,
-    errorMessage: result.errorMessage,
+    errorMessage,
     language,
     mode,
     poswSkipped: result.poswSkipped ?? false,
@@ -528,7 +569,8 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     rootAnchored: result.rootAnchored ?? false,
     rootAnchorFailure: result.rootAnchorFailure,
     rootAnchorUntrustedKey: result.rootAnchorUntrustedKey,
-    policy: result.policy,
+    policy,
+    ...(monitoring ? { monitoring } : {}),
     analysis,
     assurance,
     processSummary,

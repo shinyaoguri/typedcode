@@ -92,6 +92,7 @@
 | [0058](0058-truncate-record-at-sequence-gap.md) | Accepted (「署名」節の「409 で再送して諦める」は #900 で改訂: 切り詰めたタブは以後の cp を署名に送らない。再開はしない = 2026-12-10 の決定) | 復元で見つけたイベント列の飛びは、手前で記録を切り詰め、飛びより後を保全に写してから events から外す (#413 と同じ `unprovenContents` と通知・写すのと外すのは 1 つの transaction・証明に戻さない・ADR-0057 の決定 1 への唯一の例外・切り詰めたタブの以後は署名されないことを受け入れる) |
 | [0059](0059-clang-in-dedicated-worker-terminated-on-stop.md) | Accepted | C / C++ の実行系 (Wasmer + clang) を同じ origin の専用の module Worker で動かし、停止では Worker を terminate して次の run で作り直す (`Process.kill()` は協調的で wasm を止めない・SDK の内部の worker の強制終了と現状維持を却下・opaque origin の箱は C / C++ に要らない・webc はメイン側で持ち越す・本番は `worker.plugins`) |
 | [0060](0060-runner-pages-with-own-csp.md) | Accepted | JS / Python の runner を同じ origin の専用ページ (`src` + `sandbox`、opaque origin のまま) で配信し、`_headers` の規則ごとに CSP を分ける (親の `script-src` から `'unsafe-inline'`・`'unsafe-eval'` を外す・runner と Wasmer の Worker だけに要る許可・広い規則の CSP は `!` で外す・runner は meta にも CSP・実 Pages は staging の deployed spec で確かめる・srcdoc + nonce / hash と別 origin を却下) |
+| [0061](0061-monitoring-evidence-as-opt-in-acceptance-requirements.md) | Accepted | 監視証拠の不足 (撮影画像の欠け・改ざん・画面共有の記録なし) を verify-cli の opt-in の受理要件 (`--require-screenshots` / `--require-screen-share`) にし、違反を ADR-0043 の `policy.violations` に合流させる (画像は proof ごとにチェーンへ帰属・JSON 単体は検査できない・共有の空白は報告だけで閾値は #724 の後・既定は warning のまま・Web は表示だけ・問題パッケージには載せない) |
 
 ## 参考
 

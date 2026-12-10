@@ -111,6 +111,64 @@ export function countChainOnlyImageHashes(
   return chainOnly;
 }
 
+/** manifest entry 1 件の判定 (#722)。`status` は summary の verified / missing / tampered と同じ分け方。 */
+export interface ScreenshotEntryCheck {
+  filename: string;
+  imageHash: string;
+  /**
+   * - `verified`: 画像があり、バイト列の SHA-256 が manifest の imageHash と一致し、チェーンに裏付けがある
+   * - `missing`: manifest にあるが画像が ZIP / フォルダに無い・読めない
+   * - `tampered`: ハッシュ不一致、またはチェーンに裏付けが無い
+   */
+  status: 'verified' | 'missing' | 'tampered';
+}
+
+/**
+ * manifest 全 entry を 1 件ずつ判定する (#722)。`summarizeScreenshotArtifacts` はこの結果の集計で、
+ * 監視証拠の要約 (`monitoringEvidence.ts`) は proof ごとの帰属にこの per-entry の結果を使う。
+ */
+export async function checkScreenshotArtifacts(params: {
+  entries: readonly ScreenshotManifestEntryLike[];
+  getImageBytes: (filename: string) => Promise<ArrayBuffer | Uint8Array | null>;
+  chainImageHashes?: ReadonlySet<string>;
+}): Promise<ScreenshotEntryCheck[]> {
+  const { entries, getImageBytes, chainImageHashes } = params;
+  const checks: ScreenshotEntryCheck[] = [];
+  for (const entry of entries) {
+    let bytes: ArrayBuffer | Uint8Array | null = null;
+    try {
+      bytes = await getImageBytes(entry.filename);
+    } catch {
+      bytes = null;
+    }
+    if (bytes === null) {
+      checks.push({ filename: entry.filename, imageHash: entry.imageHash, status: 'missing' });
+      continue;
+    }
+    const check = await checkScreenshotImage(bytes, entry.imageHash, chainImageHashes);
+    checks.push({
+      filename: entry.filename,
+      imageHash: entry.imageHash,
+      status: check.tampered ? 'tampered' : 'verified',
+    });
+  }
+  return checks;
+}
+
+/** per-entry の判定とチェーン集合からサマリを導く (CLI と Web で同じ数え方にする)。 */
+export function summarizeScreenshotChecks(
+  checks: readonly ScreenshotEntryCheck[],
+  chainImageHashes?: ReadonlySet<string>
+): ScreenshotVerificationSummary {
+  return {
+    total: checks.length,
+    verified: checks.filter((c) => c.status === 'verified').length,
+    missing: checks.filter((c) => c.status === 'missing').length,
+    tampered: checks.filter((c) => c.status === 'tampered').length,
+    chainOnly: countChainOnlyImageHashes(checks, chainImageHashes),
+  };
+}
+
 /**
  * manifest 全 entry + 画像取得コールバックからサマリを導く (verify-cli の入口)。
  * `getImageBytes` が null を返した entry は missing。manifest 自体が無い場合は
@@ -121,32 +179,5 @@ export async function summarizeScreenshotArtifacts(params: {
   getImageBytes: (filename: string) => Promise<ArrayBuffer | Uint8Array | null>;
   chainImageHashes?: ReadonlySet<string>;
 }): Promise<ScreenshotVerificationSummary> {
-  const { entries, getImageBytes, chainImageHashes } = params;
-  let verified = 0;
-  let missing = 0;
-  let tampered = 0;
-
-  for (const entry of entries) {
-    let bytes: ArrayBuffer | Uint8Array | null = null;
-    try {
-      bytes = await getImageBytes(entry.filename);
-    } catch {
-      bytes = null;
-    }
-    if (bytes === null) {
-      missing++;
-      continue;
-    }
-    const check = await checkScreenshotImage(bytes, entry.imageHash, chainImageHashes);
-    if (check.tampered) tampered++;
-    else if (check.verified) verified++;
-  }
-
-  return {
-    total: entries.length,
-    verified,
-    missing,
-    tampered,
-    chainOnly: countChainOnlyImageHashes(entries, chainImageHashes),
-  };
+  return summarizeScreenshotChecks(await checkScreenshotArtifacts(params), params.chainImageHashes);
 }

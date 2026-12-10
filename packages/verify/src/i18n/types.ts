@@ -120,6 +120,16 @@ export interface VerifyTranslationKeys {
     screenshotsAllVerified: string;
     screenshotsSomeInvalid: string;
     screenshotsChainOnly: string;
+    monitoringEvidence: string;
+    monitoringScreenshotsVerified: string;
+    monitoringScreenshotsIncomplete: string;
+    monitoringScreenshotsNone: string;
+    monitoringScreenshotsNotInspectable: string;
+    monitoringShareNotRecorded: string;
+    monitoringShareOptedOut: string;
+    monitoringShareContinuous: string;
+    monitoringShareGaps: string;
+    monitoringNote: string;
     screenshotsNotChecked: string;
     screenshotsCount: string;
     posw: string;
