@@ -1,6 +1,6 @@
 # ADR-0007: 記録/試験モードで捕捉する生信号を最大化し確定する
 
-- **Status**: Accepted (実装済み。捕捉信号に合成打鍵の `isTrusted` を追補 = ADR-0018)
+- **Status**: Accepted (実装済み。捕捉信号に合成打鍵の `isTrusted` を追補 = ADR-0018。`beforeinput` / `input` の `inputType` を Monaco の隠し入力要素から捕捉する計画は採らなかった: Monaco 0.57 は Chromium で native EditContext を使い、IME の間は DOM に `beforeinput` が届かない。現行の inputType は Monaco の変更の形と長さからの推定、composition 系は Monaco の composition との対応付けで決める = #720 / #754、system-spec §4.1。#789)
 - **Date**: 2026-06-05 (Accepted: 2026-06-08)
 - **Deciders**: (PR 上の合意者 / レビュアー)
 - **PR / Commit**: マージ済み
