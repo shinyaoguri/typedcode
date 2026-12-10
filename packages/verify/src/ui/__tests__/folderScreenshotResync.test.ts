@@ -533,9 +533,9 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
 
     fake.write('sub.zip', await plainZip());
     await s.sync();
-    await vi.waitFor(() => expect(() => s.tabAt(ZIP_PROOF)).not.toThrow());
+    await vi.waitFor(() => expect(() => s.zipTabAt(ZIP_PROOF)).not.toThrow());
 
-    expect(s.tabAt(ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['a.png']);
+    expect(s.zipTabAt(ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['a.png']);
   });
 
   it('checks the proof of a ZIP without screenshots added while watching as zero screenshots when the folder has no screenshots directory', async () => {
@@ -545,9 +545,9 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
 
     fake.write('sub.zip', await plainZip());
     await s.sync();
-    await vi.waitFor(() => expect(() => s.tabAt(ZIP_PROOF)).not.toThrow());
+    await vi.waitFor(() => expect(() => s.zipTabAt(ZIP_PROOF)).not.toThrow());
 
-    expect(s.tabAt(ZIP_PROOF).screenshots).toEqual([]);
+    expect(s.zipTabAt(ZIP_PROOF).screenshots).toEqual([]);
   });
 
   it('checks the proof of a ZIP with its own screenshots added while watching against the bundled screenshots', async () => {
@@ -557,9 +557,9 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
 
     fake.write('sub.zip', await zipWithScreenshots());
     await s.sync();
-    await vi.waitFor(() => expect(() => s.tabAt(ZIP_PROOF)).not.toThrow());
+    await vi.waitFor(() => expect(() => s.zipTabAt(ZIP_PROOF)).not.toThrow());
 
-    expect(s.tabAt(ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
+    expect(s.zipTabAt(ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
   });
 
   it.each([
@@ -575,18 +575,18 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
       if (!atOpen) {
         fake.write('sub.zip', await plainZip());
         await s.sync();
-        await vi.waitFor(() => expect(() => s.tabAt(ZIP_PROOF)).not.toThrow());
+        await vi.waitFor(() => expect(() => s.zipTabAt(ZIP_PROOF)).not.toThrow());
       }
       await s.drain();
-      const id = s.tabAt(ZIP_PROOF).id;
-      expect(screenshotSummaryOf(s.tabAt(ZIP_PROOF))?.tampered).toBe(0);
+      const id = s.zipTabAt(ZIP_PROOF).id;
+      expect(screenshotSummaryOf(s.zipTabAt(ZIP_PROOF))?.tampered).toBe(0);
 
       fake.write('screenshots/a.png', REPLACED);
       await s.sync();
       await s.drain();
 
       expect(s.enqueued.filter((queued) => queued === id)).toHaveLength(2);
-      const tab = s.tabAt(ZIP_PROOF);
+      const tab = s.zipTabAt(ZIP_PROOF);
       expect(tab.status).toBe('error');
       expect(screenshotSummaryOf(tab)?.tampered).toBe(1);
     }
@@ -598,14 +598,14 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
     fake.write('sub.zip', await zipWithScreenshots());
     await s.folder.openFolder(fake.handle());
     await s.drain();
-    const id = s.tabAt(ZIP_PROOF).id;
+    const id = s.zipTabAt(ZIP_PROOF).id;
 
     fake.write('screenshots/a.png', REPLACED);
     await s.sync();
     await s.drain();
 
     expect(s.enqueued.filter((queued) => queued === id)).toHaveLength(1);
-    expect(s.tabAt(ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
+    expect(s.zipTabAt(ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
   });
 
   it("leaves the proof of a ZIP without screenshots unchecked while the folder's screenshots could not be read, and checks it once they can", async () => {
@@ -616,11 +616,11 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
       if (path === 'screenshots/a.png' && call === 2) throw new DOMException('busy', 'NotReadableError');
     };
     await s.folder.openFolder(fake.handle());
-    expect(s.tabAt(ZIP_PROOF).screenshots).toBeUndefined();
+    expect(s.zipTabAt(ZIP_PROOF).screenshots).toBeUndefined();
 
     await s.sync();
     await s.drain();
 
-    expect(screenshotSummaryOf(s.tabAt(ZIP_PROOF))).toMatchObject({ total: 1, tampered: 0, missing: 0 });
+    expect(screenshotSummaryOf(s.zipTabAt(ZIP_PROOF))).toMatchObject({ total: 1, tampered: 0, missing: 0 });
   });
 });

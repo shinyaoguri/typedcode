@@ -101,14 +101,14 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
     const fake = new FakeFolder('submissions', { 'sub.zip': await zipBytes({ [PROOF_PATH]: TAMPERED }) });
     await s.folder.openFolder(fake.handle());
     await s.drain();
-    expect(s.tabAt(ZIP_PROOF).verificationResult?.valid).toBe(false);
+    expect(s.zipTabAt(ZIP_PROOF).verificationResult?.valid).toBe(false);
 
     fake.write('sub.zip', await zipBytes({ [PROOF_PATH]: VALID }));
     await s.sync();
-    await vi.waitFor(() => expect(s.tabAt(ZIP_PROOF).proofData?.content).toBe('ok'));
+    await vi.waitFor(() => expect(s.zipTabAt(ZIP_PROOF).proofData?.content).toBe('ok'));
     await s.drain();
 
-    const tab = s.tabAt(ZIP_PROOF);
+    const tab = s.zipTabAt(ZIP_PROOF);
     expect(tab.verificationResult?.valid).toBe(true);
     expect(tab.status).not.toBe('error');
     // 古い配下を外してから取り込み直す: 行・タブ・ZIP のフォルダは 1 つずつ
@@ -123,15 +123,15 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
       'sub.zip': await zipBytes({ [PROOF_PATH]: VALID, 'src/valid.js': 'ok' }),
     });
     await s.folder.openFolder(fake.handle());
-    expect(s.sidebar.getFileIdByPath('sub/src/valid.js')).toBeDefined();
+    expect(s.sidebar.getZipFileIdByPath('sub/src/valid.js')).toBeDefined();
 
     fake.remove('sub.zip');
     await s.sync();
 
-    expect(s.sidebar.getFileIdByPath(ZIP_PROOF)).toBeUndefined();
-    expect(s.sidebar.getFileIdByPath('sub/src/valid.js')).toBeUndefined();
-    expect(s.sidebar.getFolderIdByPath('sub')).toBeUndefined();
-    expect(s.sidebar.getFolderIdByPath('sub/src')).toBeUndefined();
+    expect(s.sidebar.getZipFileIdByPath(ZIP_PROOF)).toBeUndefined();
+    expect(s.sidebar.getZipFileIdByPath('sub/src/valid.js')).toBeUndefined();
+    expect(s.sidebar.getZipFolderIdByPath('sub')).toBeUndefined();
+    expect(s.sidebar.getZipFolderIdByPath('sub/src')).toBeUndefined();
     expect(s.tabManager.getAllTabs()).toHaveLength(0);
     expect(document.querySelectorAll('#file-list .file-item')).toHaveLength(0);
   });
@@ -145,9 +145,9 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
     fake.remove('sub.zip');
     await s.sync();
 
-    expect(s.sidebar.getFileIdByPath(ZIP_PROOF)).toBeUndefined();
-    expect(s.sidebar.getFileIdByPath(`sub2/${PROOF_PATH}`)).toBeDefined();
-    expect(s.sidebar.getFileIdByPath(`nested/sub/${PROOF_PATH}`)).toBeDefined();
+    expect(s.sidebar.getZipFileIdByPath(ZIP_PROOF)).toBeUndefined();
+    expect(s.sidebar.getZipFileIdByPath(`sub2/${PROOF_PATH}`)).toBeDefined();
+    expect(s.sidebar.getZipFileIdByPath(`nested/sub/${PROOF_PATH}`)).toBeDefined();
     expect(s.tabManager.getAllTabs()).toHaveLength(2);
   });
 
@@ -159,12 +159,12 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
       'sub.zip': await zipBytes({ [PROOF_PATH]: VALID }),
     });
     await s.folder.openFolder(fake.handle());
-    expect(s.tabAt(ZIP_PROOF).screenshots).toEqual([]);
+    expect(s.zipTabAt(ZIP_PROOF).screenshots).toEqual([]);
 
     fake.write('sub.zip', await zipWithScreenshots(TAMPERED));
     await s.sync();
-    await vi.waitFor(() => expect(s.tabAt(ZIP_PROOF).proofData?.content).toBe('TAMPERED CONTENT'));
-    const id = s.tabAt(ZIP_PROOF).id;
+    await vi.waitFor(() => expect(s.zipTabAt(ZIP_PROOF).proofData?.content).toBe('TAMPERED CONTENT'));
+    const id = s.zipTabAt(ZIP_PROOF).id;
 
     // フォルダのスクショが変わっても、同梱のスクショを使う新しい ZIP の proof は取り込み直さない
     // (外した ZIP の proof が読み直しの対象に残っていると、古い内容とフォルダのスクショで上書きされる)
@@ -174,7 +174,7 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
     );
     await s.sync();
 
-    const tab = s.tabAt(ZIP_PROOF);
+    const tab = s.zipTabAt(ZIP_PROOF);
     expect(tab.proofData?.content).toBe('TAMPERED CONTENT');
     expect(tab.screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
     expect(s.enqueued.filter((queued) => queued === id)).toHaveLength(1);
@@ -198,7 +198,7 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
     older.release(await zipBytes({ [PROOF_PATH]: TAMPERED }));
     await olderLoad;
 
-    expect(s.tabAt(ZIP_PROOF).proofData?.content).toBe('ok');
+    expect(s.zipTabAt(ZIP_PROOF).proofData?.content).toBe('ok');
     expect(s.tabManager.getAllTabs()).toHaveLength(1);
   });
 });

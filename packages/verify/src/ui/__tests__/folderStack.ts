@@ -130,12 +130,21 @@ export function folderStack() {
     await folder.whenScreenshotsResynced();
   }
 
-  function tabAt(path: string): VerifyTabState {
-    const id = sidebar.getFileIdByPath(path);
+  function tabOf(id: string | undefined, path: string): VerifyTabState {
     const tab = id ? tabManager.getTab(id) : undefined;
     if (!tab) throw new Error(`no tab for ${path}`);
     return tab;
   }
 
-  return { folder, sidebar, tabManager, waiting, enqueued, drain, sync, tabAt };
+  /** ディスク上のファイルのタブ (`path` はフォルダ内の FSA パス) */
+  function tabAt(path: string): VerifyTabState {
+    return tabOf(sidebar.getFileIdByPath(path), path);
+  }
+
+  /** フォルダ内の ZIP から開いたタブ (`path` はタブのパス。`sub.zip` の中の `a_proof.json` なら `sub/a_proof.json`。#836) */
+  function zipTabAt(path: string): VerifyTabState {
+    return tabOf(sidebar.getZipFileIdByPath(path), path);
+  }
+
+  return { folder, sidebar, tabManager, waiting, enqueued, drain, sync, tabAt, zipTabAt };
 }

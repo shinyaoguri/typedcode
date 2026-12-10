@@ -25,6 +25,37 @@ export interface SidebarFolder {
   path?: string; // フォルダパス
   depth?: number; // ネストの深さ
   sourceType?: 'fsaccess' | 'zip' | 'file'; // フォルダのソースタイプ
+  zipPath?: string; // フォルダ内の ZIP から開いた行の、ZIP 自体のパス (同名の実フォルダと並ぶときの表示名。#836)
+}
+
+/** パスの表の名前空間。`zip` はフォルダ内の ZIP から開いた行 (`sourceType: 'zip'` のフォルダとその中のファイル) */
+type PathOrigin = 'disk' | 'zip';
+
+/**
+ * パスで引く表のキー (#836)。ZIP から開いた行のパス (`sub.zip` なら `sub/…`) は、同じ階層の実フォルダ `sub/` の
+ * 行のパスと重なりうる。同じキーに入れると後から入った方が表を上書きし、実フォルダのファイルを ZIP の行の下に
+ * 入れる・実フォルダの削除で ZIP のタブを外す、といった取り違えが起きるので、名前空間を常に分ける。NUL は
+ * ファイル名に現れないので、実際のパスと重ならない
+ */
+function pathKey(path: string, origin: PathOrigin): string {
+  return origin === 'zip' ? `\0zip\0${path}` : path;
+}
+
+function folderOrigin(folder: SidebarFolder): PathOrigin {
+  return folder.sourceType === 'zip' ? 'zip' : 'disk';
+}
+
+function toSidebarFolder(folder: HierarchicalFolder): SidebarFolder {
+  return {
+    id: folder.id,
+    name: folder.name,
+    expanded: folder.expanded,
+    parentId: folder.parentId ?? undefined,
+    path: folder.path,
+    depth: folder.depth,
+    sourceType: folder.sourceType,
+    zipPath: folder.zipPath,
+  };
 }
 
 export class Sidebar {
@@ -37,8 +68,8 @@ export class Sidebar {
 
   private files: Map<string, SidebarFile> = new Map();
   private folders: Map<string, SidebarFolder> = new Map();
-  private foldersByPath: Map<string, string> = new Map(); // path -> folderId
-  private filesByPath: Map<string, string> = new Map(); // path -> fileId
+  private foldersByPath: Map<string, string> = new Map(); // pathKey(path, origin) -> folderId
+  private filesByPath: Map<string, string> = new Map(); // pathKey(relativePath, origin) -> fileId
   private activeFileId: string | null = null;
   private isResizing = false;
   private isDragOver = false;
@@ -156,79 +187,79 @@ export class Sidebar {
 
   // フォルダを追加
   addFolder(folder: SidebarFolder): void {
-    this.folders.set(folder.id, folder);
-    if (folder.path) {
-      this.foldersByPath.set(folder.path, folder.id);
-    }
+    this.registerFolder(folder);
     this.render();
   }
 
   // 階層フォルダを追加（HierarchicalFolder型から変換）
   addHierarchicalFolder(folder: HierarchicalFolder): void {
-    const sidebarFolder: SidebarFolder = {
-      id: folder.id,
-      name: folder.name,
-      expanded: folder.expanded,
-      parentId: folder.parentId ?? undefined,
-      path: folder.path,
-      depth: folder.depth,
-      sourceType: folder.sourceType,
-    };
-    this.folders.set(folder.id, sidebarFolder);
-    if (folder.path) {
-      this.foldersByPath.set(folder.path, folder.id);
-    }
+    this.registerFolder(toSidebarFolder(folder));
     this.render();
   }
 
   // 複数の階層フォルダを一括追加（レンダリングは最後に1回のみ）
   addHierarchicalFolders(folders: HierarchicalFolder[]): void {
-    for (const folder of folders) {
-      const sidebarFolder: SidebarFolder = {
-        id: folder.id,
-        name: folder.name,
-        expanded: folder.expanded,
-        parentId: folder.parentId ?? undefined,
-        path: folder.path,
-        depth: folder.depth,
-        sourceType: folder.sourceType,
-      };
-      this.folders.set(folder.id, sidebarFolder);
-      if (folder.path) {
-        this.foldersByPath.set(folder.path, folder.id);
-      }
-    }
+    for (const folder of folders) this.registerFolder(toSidebarFolder(folder));
     this.render();
   }
 
-  // パスからフォルダを検索
+  private registerFolder(folder: SidebarFolder): void {
+    this.folders.set(folder.id, folder);
+    if (folder.path) {
+      this.foldersByPath.set(pathKey(folder.path, folderOrigin(folder)), folder.id);
+    }
+  }
+
+  /** ファイルの名前空間は属するフォルダで決まる (ZIP から開いたファイルは ZIP の行かその配下の行に入る) */
+  private indexFile(file: SidebarFile): void {
+    if (!file.relativePath) return;
+    const folder = file.folderId ? this.folders.get(file.folderId) : undefined;
+    this.filesByPath.set(pathKey(file.relativePath, folder ? folderOrigin(folder) : 'disk'), file.id);
+  }
+
+  /** 表がそのファイルを指しているときだけ外す (同じパスの別の行の項目を消さない) */
+  private unindexFile(file: SidebarFile): void {
+    if (!file.relativePath) return;
+    for (const origin of ['disk', 'zip'] as const) {
+      const key = pathKey(file.relativePath, origin);
+      if (this.filesByPath.get(key) === file.id) this.filesByPath.delete(key);
+    }
+  }
+
+  // パスからフォルダを検索 (実フォルダの行。ZIP から開いた行は getZipFolderIdByPath で引く)
   findFolderByPath(path: string): SidebarFolder | undefined {
-    const folderId = this.foldersByPath.get(path);
+    const folderId = this.foldersByPath.get(pathKey(path, 'disk'));
     if (folderId) {
       return this.folders.get(folderId);
     }
     return undefined;
   }
 
-  // パスからファイルを検索
+  // パスからファイルを検索 (実ファイルの行。ZIP から開いた行は getZipFileIdByPath で引く)
   findFileByPath(path: string): SidebarFile | undefined {
-    const fileId = this.filesByPath.get(path);
+    const fileId = this.filesByPath.get(pathKey(path, 'disk'));
     if (fileId) {
       return this.files.get(fileId);
     }
     return undefined;
   }
 
-  // パスからフォルダIDを取得
+  // パスからフォルダIDを取得 (実フォルダの行。監視の通知などディスク上のパスで引く)
   getFolderIdByPath(path: string): string | undefined {
-    return this.foldersByPath.get(path);
+    return this.foldersByPath.get(pathKey(path, 'disk'));
+  }
+
+  /** フォルダ内の ZIP から開いた行を、その表示上のパス (`sub.zip` なら `sub`・`sub/src`) で引く (#836) */
+  getZipFolderIdByPath(path: string): string | undefined {
+    return this.foldersByPath.get(pathKey(path, 'zip'));
   }
 
   // フォルダを削除（中のファイルも削除）
   removeFolder(folderId: string): void {
     const folder = this.folders.get(folderId);
     if (folder?.path) {
-      this.foldersByPath.delete(folder.path);
+      const key = pathKey(folder.path, folderOrigin(folder));
+      if (this.foldersByPath.get(key) === folderId) this.foldersByPath.delete(key);
     }
     this.folders.delete(folderId);
 
@@ -250,9 +281,7 @@ export class Sidebar {
     });
     filesToRemove.forEach((id) => {
       const file = this.files.get(id);
-      if (file?.relativePath) {
-        this.filesByPath.delete(file.relativePath);
-      }
+      if (file) this.unindexFile(file);
       this.files.delete(id);
       if (this.activeFileId === id) {
         this.activeFileId = null;
@@ -261,9 +290,9 @@ export class Sidebar {
     this.render();
   }
 
-  // パスでフォルダを削除
+  // パスでフォルダを削除 (実フォルダの行)
   removeFolderByPath(path: string): void {
-    const folderId = this.foldersByPath.get(path);
+    const folderId = this.getFolderIdByPath(path);
     if (folderId) {
       this.removeFolder(folderId);
     }
@@ -281,9 +310,7 @@ export class Sidebar {
   // ファイルを追加
   addFile(file: SidebarFile): void {
     this.files.set(file.id, file);
-    if (file.relativePath) {
-      this.filesByPath.set(file.relativePath, file.id);
-    }
+    this.indexFile(file);
     this.render();
   }
 
@@ -291,18 +318,14 @@ export class Sidebar {
   addFiles(files: SidebarFile[]): void {
     for (const file of files) {
       this.files.set(file.id, file);
-      if (file.relativePath) {
-        this.filesByPath.set(file.relativePath, file.id);
-      }
+      this.indexFile(file);
     }
     this.render();
   }
 
   removeFile(id: string): void {
     const file = this.files.get(id);
-    if (file?.relativePath) {
-      this.filesByPath.delete(file.relativePath);
-    }
+    if (file) this.unindexFile(file);
     this.files.delete(id);
     if (this.activeFileId === id) {
       this.activeFileId = null;
@@ -310,17 +333,22 @@ export class Sidebar {
     this.render();
   }
 
-  // パスでファイルを削除
+  // パスでファイルを削除 (実ファイルの行)
   removeFileByPath(path: string): void {
-    const fileId = this.filesByPath.get(path);
+    const fileId = this.getFileIdByPath(path);
     if (fileId) {
       this.removeFile(fileId);
     }
   }
 
-  // パスからファイルIDを取得
+  // パスからファイルIDを取得 (実ファイルの行。監視の通知などディスク上のパスで引く)
   getFileIdByPath(path: string): string | undefined {
-    return this.filesByPath.get(path);
+    return this.filesByPath.get(pathKey(path, 'disk'));
+  }
+
+  /** フォルダ内の ZIP から開いたファイルを、そのタブのパス (`sub.zip` の中の `a_proof.json` なら `sub/a_proof.json`) で引く (#836) */
+  getZipFileIdByPath(path: string): string | undefined {
+    return this.filesByPath.get(pathKey(path, 'zip'));
   }
 
   updateFileStatus(id: string, status: FileStatus, progress?: number): void {
@@ -440,13 +468,8 @@ export class Sidebar {
 
     const fragment = document.createDocumentFragment();
 
-    // ルートフォルダ（親なし）を取得してレンダリング
-    const rootFolders = Array.from(this.folders.values()).filter((f) => !f.parentId);
-
-    // フォルダをソートして表示（名前順）
-    rootFolders.sort((a, b) => a.name.localeCompare(b.name));
-
-    for (const folder of rootFolders) {
+    // ルートフォルダ（親なし）を名前順にレンダリング
+    for (const folder of this.childFoldersByLabel(undefined)) {
       this.renderFolderRecursive(folder, fragment, 0);
     }
 
@@ -471,10 +494,7 @@ export class Sidebar {
     // フォルダが展開されている場合
     if (folder.expanded) {
       // 子フォルダをレンダリング
-      const childFolders = Array.from(this.folders.values()).filter((f) => f.parentId === folder.id);
-      childFolders.sort((a, b) => a.name.localeCompare(b.name));
-
-      for (const childFolder of childFolders) {
+      for (const childFolder of this.childFoldersByLabel(folder.id)) {
         this.renderFolderRecursive(childFolder, container, depth + 1);
       }
 
@@ -487,6 +507,31 @@ export class Sidebar {
         container.appendChild(fileEl);
       }
     }
+  }
+
+  /** 親が `parentId` のフォルダ行を、一覧に描く名前の順に並べる */
+  private childFoldersByLabel(parentId: string | undefined): SidebarFolder[] {
+    return Array.from(this.folders.values())
+      .filter((f) => (parentId === undefined ? !f.parentId : f.parentId === parentId))
+      .map((folder) => ({ folder, label: this.folderLabel(folder).name }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+      .map(({ folder }) => folder);
+  }
+
+  /**
+   * 一覧に描くフォルダ名と、そのツールチップ (#836)。ZIP から開いた行は `.zip` を除いた名前 (`sub`) で描くが、
+   * 同じ親に同名の実フォルダの行があるときだけ、ZIP 自体のファイル名 (`sub.zip`) で描いて見分けられるようにする。
+   * 描くたびに判定するので、監視で実フォルダが足される・消えるのにも追従する
+   */
+  private folderLabel(folder: SidebarFolder): { name: string; title: string } {
+    const zipPath = folder.zipPath;
+    if (zipPath) {
+      const shadowed = Array.from(this.folders.values()).some(
+        (f) => f.parentId === folder.parentId && f.sourceType !== 'zip' && f.name === folder.name
+      );
+      if (shadowed) return { name: zipPath.split('/').pop() ?? zipPath, title: zipPath };
+    }
+    return { name: folder.name, title: folder.path || folder.name };
   }
 
   private createFolderItem(folder: SidebarFolder, depth: number = 0): HTMLElement {
@@ -505,8 +550,9 @@ export class Sidebar {
 
     const name = document.createElement('div');
     name.className = 'folder-name';
-    name.textContent = folder.name;
-    name.title = folder.path || folder.name;
+    const label = this.folderLabel(folder);
+    name.textContent = label.name;
+    name.title = label.title;
 
     // フォルダ内のファイル数と子フォルダ数を計算
     const fileCount = this.getFilesInFolder(folder.id).length;
