@@ -10,7 +10,7 @@
  * 残すと、verifier が `points to missing event` で proof 全体を拒否する。
  */
 
-import type { CheckpointData, StoredEvent } from '@typedcode/shared';
+import type { CheckpointData, StoredEvent, StoredUnprovenContentData } from '@typedcode/shared';
 
 /** 見つけた飛び */
 export interface RestoredSequenceGap {
@@ -70,4 +70,19 @@ export function trimRestoredChain(
     gap,
     droppedCheckpointCount: checkpoints.length - keptCheckpoints.length,
   };
+}
+
+/**
+ * このタブの記録を復元で切り詰めたことがあるか (#900)。切り詰めた記録は、外れた署名済み cp の index を
+ * サーバが受け取り済みなので、以後の cp を署名に送らない (`SignedCheckpointService` の `recordTrimmed`)。
+ *
+ * 今回の復元で飛びを見つけたか (`gap`) だけでは足りない: 1 回目の復元で飛びより後の行は `unprovenContents` に
+ * 写して events から消す (`preserveTruncatedEvents`) ので、2 回目以降の復元では飛びが見えない。保全した行は
+ * 追記のみで消えない (不変条件 8) ので、`reason: 'sequence-gap'` の行が切り詰めた記録の持続的な印になる
+ */
+export function isTrimmedRecord(
+  gap: RestoredSequenceGap | null,
+  unprovenContents: readonly Pick<StoredUnprovenContentData, 'reason'>[]
+): boolean {
+  return gap !== null || unprovenContents.some((record) => record.reason === 'sequence-gap');
 }

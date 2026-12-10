@@ -52,7 +52,7 @@ import type { EditorMode } from '../../core/mode.js';
 import { performVerificationWithUI } from './TabVerificationUI.js';
 import { resolveRestoreOrder } from './restoreOrder.js';
 import { reconcileRestoredContent } from './restoredContent.js';
-import { type RestoredSequenceGap, trimRestoredChain } from './restoredChain.js';
+import { isTrimmedRecord, type RestoredSequenceGap, trimRestoredChain } from './restoredChain.js';
 import { shouldRecordTabSwitch } from './tabSwitchPolicy.js';
 import { type SyncStatus, type PersistOutcome, resolveSyncStatus, isPersistFailure } from './syncStatus.js';
 import { t } from '../../i18n/index.js';
@@ -756,11 +756,13 @@ export class TabManager {
    * - 署名するセッションは、proof が既に結びついたセッション (署名済み cp か root の token の sessionId) を優先し、
    *   無ければ今のセッションにする (#317)。前のセッションの閉じたタブを今のセッションで開き直しても、同じ proof の
    *   署名 cp の sessionId が混ざらず (verifier が拒否する)、root の token と cp の sessionId も食い違わない
+   * - `recordTrimmed` (復元で記録を切り詰めたタブ。`isTrimmedRecord`) なら cp を署名に送らない (#900)
    */
   private attachSignedCheckpointService(
     tabId: string,
     typingProof: TypingProof,
-    existingCheckpoints?: readonly import('@typedcode/shared').CheckpointData[]
+    existingCheckpoints?: readonly import('@typedcode/shared').CheckpointData[],
+    recordTrimmed = false
   ): SignedCheckpointService | null {
     const currentSessionId = this.sessionService.getCurrentSessionId();
     if (!currentSessionId) return null;
@@ -775,6 +777,7 @@ export class TabManager {
       sessionId,
       tabId,
       spec,
+      recordTrimmed,
       getInitialEventChainHash: () => typingProof.getInitialEventChainHash(),
       // ADR-0027: sign は sessionStartToken 前提。token はセッション単位 (タブ横断) なので
       // 毎回セッションレベルで解決する (exam の best-effort 取得で後から届くケースに対応)。
@@ -2275,8 +2278,6 @@ export class TabManager {
       // 5. コールバック設定 (Pending Event の増減を保存 (即時) と表示の追従へつなぐ)
       this.watchProofChanges(typingProof);
 
-      const signedCheckpointService = this.attachSignedCheckpointService(id, typingProof, typingProof.checkpoints);
-
       // 6. Monacoモデル作成（contentはsessionStorageから）
       // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
       const restored = await this.restoreContent(
@@ -2284,6 +2285,13 @@ export class TabManager {
         lightweightTab.content,
         events,
         trimmed.gap
+      );
+      // 切り詰めたかは保全した行まで見て決めるので、restoreContent の後に attach する (#900)
+      const signedCheckpointService = this.attachSignedCheckpointService(
+        id,
+        typingProof,
+        typingProof.checkpoints,
+        isTrimmedRecord(trimmed.gap, restored.unprovenContents)
       );
       const model = monaco.editor.createModel(restored.content, lightweightTab.language);
 
@@ -2470,15 +2478,16 @@ export class TabManager {
     // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
     this.watchProofChanges(typingProof);
 
-    const signedCheckpointService = this.attachSignedCheckpointService(
-      storedTab.id,
-      typingProof,
-      typingProof.checkpoints
-    );
-
     // Monacoモデルを作成
     // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
     const restored = await this.restoreContent(storedTab, storedTab.content, events, trimmed.gap);
+    // 切り詰めたかは保全した行まで見て決めるので、restoreContent の後に attach する (#900)
+    const signedCheckpointService = this.attachSignedCheckpointService(
+      storedTab.id,
+      typingProof,
+      typingProof.checkpoints,
+      isTrimmedRecord(trimmed.gap, restored.unprovenContents)
+    );
     const model = monaco.editor.createModel(restored.content, storedTab.language);
 
     return {
