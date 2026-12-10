@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
+import JSZip from 'jszip';
 import { EditorApp, readProofEvents, readProofJson, readZipEntryText } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
 import { openClosedTabsUntilListed, reopenClosedTab } from './helpers/closedTabs.js';
@@ -15,6 +17,8 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * 2. 切り替えより前に作られた legacy のタブ (#916 の決定 3): dev の上書き (`?tcProofSpec=legacy`) で作ったタブを、
  *    上書きの無い editor で復元すると legacy のまま記録を続け、新しく作るタブは typing-proof@1 になる。1 つの ZIP に
  *    両方の proof が混ざり、どちらも verify-cli で通り、README は両方の仕様を書き分ける。legacy の経路の e2e はこの 1 本
+ *    - editor は legacy の token を取らない (#963): 上書きで作った legacy のタブも session/start を呼ばず、root 未アンカー・
+ *      署名 cp 無しで記録する。editor が送る session/start の body は常に `proofSpec: "typing-proof@1"` を持つ
  */
 
 test('既定の /casual: typing-proof@1 で、打鍵・言語の切り替え・リロード・閉じたタブの開き直しを経た export が verify-cli で pass し、言語の履歴が出る', async ({
@@ -86,6 +90,13 @@ test('既定の /casual: typing-proof@1 で、打鍵・言語の切り替え・�
 test('切り替えより前の legacy のタブは、上書きの無い editor で復元しても legacy のまま続き、新しいタブは typing-proof@1 になり、混ざった ZIP がどちらも verify-cli で通る', async ({
   page,
 }) => {
+  // editor が送る session/start の body を全部記録する (#963: `proofSpec` を省略した要求を 1 件も出さない)
+  const sessionStartBodies: Array<Record<string, unknown>> = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/session/start') {
+      sessionStartBodies.push((request.postDataJSON() ?? {}) as Record<string, unknown>);
+    }
+  });
   const app = new EditorApp(page);
   // 切り替えより前の editor の代わりに、dev の上書きで legacy のタブを作る (URL のクエリだけ。localStorage には残さない)
   await page.goto('/casual?tcProofSpec=legacy');
@@ -117,6 +128,26 @@ test('切り替えより前の legacy のタブは、上書きの無い editor �
     [true, 'typing-proof@1'],
   ]);
 
+  // legacy のタブは legacy の token を取らない (#963): root 未アンカー・署名 cp 無し。typing-proof@1 のタブは従来どおり
+  // token で root をアンカーし、署名 cp を持つ (正の対照)
+  expect(
+    result.results.map((entry) => [entry.spec, entry.rootAnchored]).sort(),
+    'only the typing-proof@1 tab anchors its root'
+  ).toEqual([
+    ['legacy-typing-proof@1.2.0', false],
+    ['typing-proof@1', true],
+  ]);
+  const signedBySpec = await signedCheckpointCountsBySpec(zipPath);
+  expect(signedBySpec.legacy, 'the legacy proof has no signed checkpoint').toBe(0);
+  expect(signedBySpec.v1, 'the typing-proof@1 proof has signed checkpoints').toBeGreaterThan(0);
+
+  // session/start は typing-proof@1 のタブの分だけで、どれも `proofSpec` を持つ
+  expect(sessionStartBodies.length, 'the typing-proof@1 tab called session/start').toBeGreaterThan(0);
+  expect(
+    sessionStartBodies.filter((body) => body.proofSpec !== 'typing-proof@1'),
+    'no session/start without proofSpec: typing-proof@1'
+  ).toEqual([]);
+
   // README は入っている両方の仕様を、proof ごとの仕様と反復回数で書き分ける (#611)
   for (const readme of ['README.md', 'README.ja.md']) {
     const text = await readZipEntryText(zipPath, readme);
@@ -125,3 +156,21 @@ test('切り替えより前の legacy のタブは、上書きの無い editor �
     expect(text, readme).toContain('1,000 (typing-proof@1) / 10,000 (legacy 1.2.0)');
   }
 });
+
+/** ZIP の proof ごとの署名付き checkpoint の数を、仕様 (legacy / typing-proof@1) ごとに数える */
+async function signedCheckpointCountsBySpec(zipPath: string): Promise<{ legacy: number; v1: number }> {
+  const zip = await JSZip.loadAsync(readFileSync(zipPath));
+  const counts = { legacy: 0, v1: 0 };
+  const names = Object.keys(zip.files).filter((name) => name.endsWith('_proof.json'));
+  expect(names.length, 'two proofs in the ZIP').toBe(2);
+  for (const name of names) {
+    const proof = JSON.parse(await zip.files[name]!.async('string')) as {
+      kind?: unknown;
+      checkpoints?: ProofCheckpoint[];
+    };
+    const signed = (proof.checkpoints ?? []).filter((cp) => cp.signature).length;
+    if (proof.kind === 'typing-proof') counts.v1 += signed;
+    else counts.legacy += signed;
+  }
+  return counts;
+}

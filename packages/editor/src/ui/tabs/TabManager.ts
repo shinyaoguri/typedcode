@@ -43,7 +43,6 @@ import {
 import {
   LEGACY_PROOF_SPEC,
   TYPING_PROOF_V1_SPEC,
-  isLegacyWritingEnabled,
   resolveNewTabProofSpec,
   type TabProofSpec,
 } from '../../config/proofSpec.js';
@@ -902,12 +901,12 @@ export class TabManager {
   }
 
   /**
-   * この仕様の session token を新しく取ってよいか (#937 / #916 の決定 3)。新仕様はいつでも取る。legacy は
-   * 新しいタブの仕様が legacy の editor (dev の上書き) だけが取る。既定の editor が復元した legacy のタブは、
-   * 手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
+   * この仕様の session token を新しく取ってよいか (#937 / #963)。新仕様はいつでも取る。legacy は取らない
+   * (dev の上書きで作った legacy のタブも同じ。workers は `proofSpec` を省略した session/start を受けない = #938)。
+   * 復元した legacy のタブは、手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
    */
   private mayAcquireSigningToken(spec: TabProofSpec): boolean {
-    return spec !== LEGACY_PROOF_SPEC || isLegacyWritingEnabled();
+    return spec !== LEGACY_PROOF_SPEC;
   }
 
   /**
@@ -956,14 +955,14 @@ export class TabManager {
   /**
    * session/start の入力。typing-proof@1 は `proofSpec` を送り、fingerprintHash は書き出す components
    * (JSON を通した値) から `computeFingerprintHashV1` で求める (legacy の `JSON.stringify` の hash とは別の値。
-   * 検証器が token の fingerprintHash と proof の値の一致を要求する)。legacy は従来のまま
+   * 検証器が token の fingerprintHash と proof の値の一致を要求する)。
+   * legacy は null (#963。legacy の token は取らない = `mayAcquireSigningToken`)。dev の上書きで作る legacy のタブは
+   * session/start を通らず、root は未アンカー (ADR-0017 (b) の degraded fallback)・署名 cp 無しで記録する
    */
   private sessionStartRequest(sessionId: string, spec: TabProofSpec): SessionStartRequest | null {
-    if (spec !== TYPING_PROOF_V1_SPEC) {
-      return this.fingerprint ? { sessionId, fingerprintHash: this.fingerprint } : null;
-    }
+    if (spec !== TYPING_PROOF_V1_SPEC) return null;
     const fingerprintHash = this.fingerprintHashV1();
-    return fingerprintHash ? { sessionId, fingerprintHash, proofSpec: TYPING_PROOF_V1_SPEC } : null;
+    return fingerprintHash ? { sessionId, fingerprintHash, proofSpec: 'typing-proof@1' } : null;
   }
 
   /**
