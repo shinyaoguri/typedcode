@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
-import { parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
+import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
+import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
 import { E2E_PORTS } from '../ports.js';
 import { EditorApp, listProofEntries, readProofJson } from './helpers/app.js';
 import { enlargeTerminal } from './helpers/cExecution.js';
@@ -12,6 +13,16 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
 const EDITOR_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../editor/dist');
 /** author の assets。`scripts/stage-pages-dist.mjs` が editor の dist へ `author-assets/` として重ねる (author の `build.assetsDir`) */
 const AUTHOR_ASSETS = join(EDITOR_DIST, 'author-assets');
+/**
+ * C / C++ の実行系の Worker と Wasmer の worker・glue を置く assetsDir の下のディレクトリ (#897。code-runtime の
+ * `deliveryPaths.ts` の `WASM_RUNTIME_DIR`)。`_headers` がここにだけ `'unsafe-eval'` を足す
+ */
+const WASM_RUNTIME = 'wasm-runtime';
+
+/** dist の `dir` の下 (サブディレクトリを含む) の JS の、`dir` からの相対パス */
+function jsFilesUnder(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.js'));
+}
 
 /**
  * 本番ビルド (vite build の出力) に対するスモーク。
@@ -33,10 +44,11 @@ const AUTHOR_ASSETS = join(EDITOR_DIST, 'author-assets');
  * dist には dev フックが無いので、dev 限定 API に依存しないこと。
  */
 /**
- * CSP (#411) の違反を数える。本番の CSP は生成した `_headers` と `vite preview` のヘッダ (vite.config.ts の
- * `deliveryHeadersFile`) で同じ値になる。違反はブラウザが違反した文書・Worker の console に出すので、page (iframe を
- * 含む) と page の Worker の console から拾う。runner の srcdoc の中の Worker の違反は console に届かないが、
- * そこで止まると実行が success にならないので、実行の spec が拾う。どの spec でも違反は 0 件でなければならない。
+ * CSP (#411 / #897) の違反を数える。本番の CSP は生成した `_headers` と `vite preview` のヘッダ (vite.config.ts の
+ * `deliveryHeadersFile` が同じ規則をパスごとに当てる) で同じ値になる。違反はブラウザが違反した文書・Worker の console に
+ * 出すので、page (runner のページの iframe を含む) と page の Worker の console から拾う。runner の中の Blob の Worker の
+ * 違反が console に届かなくても、そこで止まると実行が success にならないので、実行の spec が拾う。
+ * どの spec でも違反は 0 件でなければならない。
  */
 const CSP_VIOLATION = /Content Security Policy/i;
 
@@ -194,7 +206,15 @@ test('production build: / を開くと練習のエディタが直接開き、Mon
  * CppExecutor と Wasmer の SDK を含む。#711)、Wasmer の glue・worker・wasm、clang の webc。最初の C / C++ の実行まで、
  * どれも取りに行かない
  */
-const C_RUNTIME_ASSETS = [/clangWorker/i, /CExecutor/, /CppExecutor/, /wasmer/i, /browser-worker/, /\.webc(\?|$)/];
+const C_RUNTIME_ASSETS = [
+  /clangWorker/i,
+  /CExecutor/,
+  /CppExecutor/,
+  /wasmer/i,
+  /browser-worker/,
+  /\/wasm-runtime\//,
+  /\.webc(\?|$)/,
+];
 
 test('production build: JS だけの起動と編集では C / C++ の実行系 (Wasmer・clang) を取りに行かない (#617)', async ({
   page,
@@ -202,12 +222,15 @@ test('production build: JS だけの起動と編集では C / C++ の実行系 (
   // 照合の名前が配信物から消えたら (チャンク名の変更)、この検査は何も見なくなるので先に落とす
   const assets = readdirSync(join(EDITOR_DIST, 'assets'));
   expect(assets.filter((name) => /^ClangWorkerExecutor-.*\.js$/.test(name))).toHaveLength(1);
-  expect(assets.filter((name) => /^clangWorker-.*\.js$/.test(name))).toHaveLength(1);
+  // C / C++ の実行系の Worker は Wasmer の worker と同じディレクトリに出る (#897)
+  expect(
+    readdirSync(join(EDITOR_DIST, 'assets', WASM_RUNTIME)).filter((name) => /^clangWorker-.*\.js$/.test(name))
+  ).toHaveLength(1);
   expect(assets.filter((name) => /^wasmer_sdk_js_bg-.*\.wasm$/.test(name))).toHaveLength(1);
   // C / C++ の実行系の dev 限定のトレース (`__tcClangTrace`。#711) は `import.meta.env.DEV` のガードごと除去される
-  const traced = assets
-    .filter((name) => name.endsWith('.js'))
-    .filter((name) => readFileSync(join(EDITOR_DIST, 'assets', name), 'utf8').includes('__tcClangTrace'));
+  const traced = jsFilesUnder(join(EDITOR_DIST, 'assets')).filter((name) =>
+    readFileSync(join(EDITOR_DIST, 'assets', name), 'utf8').includes('__tcClangTrace')
+  );
   expect(traced).toEqual([]);
 
   // 万一取りに行っても外部へは出さない (要求そのものは記録に残る)
@@ -373,6 +396,11 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
 }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
+  // runner は srcdoc ではなく、同じ origin の runner のページ (版の付いた URL) を読む (#897)
+  const runnerFrames: string[] = [];
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame()) runnerFrames.push(new URL(frame.url()).pathname + new URL(frame.url()).search);
+  });
 
   const app = new EditorApp(page);
   await app.openCasualFresh();
@@ -395,58 +423,125 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
   await expect(terminal.locator('.xterm-rows')).toContainText('hello-42');
   await expect(page.locator('iframe[data-code-runner]')).toHaveCount(0);
+  expect(runnerFrames.filter((url) => /^\/runner\/js\/\?v=[0-9a-f]+$/.test(url))).toHaveLength(1);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
 /**
- * 本番の配信ヘッダ (#411)。`_headers` は editor のビルドが dist の直下に生成する (vite.config.ts の `deliveryHeadersFile`。
- * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist を土台に verify を `verify/` に
- * 重ねるので、この直下の `_headers` が `/verify/*` にも掛かる。ここでは、生成物が受け入れ条件の directive を持つことと、
- * preview が editor・`/verify/`・作問画面・C / C++ の実行系の Worker (#711)・その中の Wasmer の worker (同じ origin の URL の
- * worker は自分の応答の CSP を受ける) に
- * 同じ値を返すことを見る。CSP の中身の細部はユニットテスト (editor の `deliveryHeaders.test.ts`) が固定する。
+ * TS は Monaco の TypeScript の worker で transpile してから、JS と同じ runner のページで動く (#897)。Monaco の worker も
+ * runner も、`'unsafe-eval'` の無いアプリの CSP の下で動くこと (違反 0 件は afterEach が見る)
  */
-test('production build: 生成した _headers の CSP と COOP / COEP を、editor・/verify/・Wasmer の worker の配信が同じ値で返す (#411)', async ({
+test('production build: TS の実行が transpile されて runner のページの Worker で動き、success で終わる (#897)', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('typescript');
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('const n: number = 6 * 7; console.log("ts-" + n)');
+
+  const terminal = page.locator('#xterm-container');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  await expect(terminal.locator('.xterm-rows')).toContainText('ts-42');
+  expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * 本番の配信ヘッダ (#411 / #897)。`_headers` は editor のビルドが dist の直下に生成する (vite.config.ts の `deliveryHeadersFile`。
+ * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist を土台に verify を `verify/` に
+ * 重ねるので、この直下の `_headers` が `/verify/*` にも掛かる。ここでは、生成物の規則 (アプリのページの CSP に
+ * `'unsafe-inline'` と `'unsafe-eval'` が無いこと、runner のページと Wasmer の worker だけが CSP を差し替えること) と、
+ * preview がアプリのページ・`/verify/`・作問画面・runner のページ・C / C++ の実行系の Worker (#711)・その中の Wasmer の
+ * worker (同じ origin の URL の worker は自分の応答の CSP を受ける) に、規則を Pages と同じに当てた値 (`effectiveHeaders`) を
+ * 1 つずつ返すことを見る。CSP の中身の細部はユニットテスト (editor の `deliveryHeaders.test.ts`) が固定する。
+ */
+test('production build: 生成した _headers の規則どおりの CSP と COOP / COEP を、ページ・runner・Wasmer の worker の配信が返す (#411 / #897)', async ({
   request,
 }) => {
+  const CSP = 'Content-Security-Policy';
   const rules = parseHeadersFile(readFileSync(join(EDITOR_DIST, '_headers'), 'utf8'));
-  expect([...rules.keys()]).toEqual(['/*']);
-  const expected = rules.get('/*') ?? {};
-  expect(expected['Cross-Origin-Opener-Policy']).toBe('same-origin');
-  expect(expected['Cross-Origin-Embedder-Policy']).toBe('credentialless');
+  expect(rules.map((r) => r.path)).toEqual([
+    '/*',
+    '/runner/js/*',
+    '/runner/python/*',
+    `/assets/${WASM_RUNTIME}/*`,
+    `/author-assets/${WASM_RUNTIME}/*`,
+  ]);
+  const app = rules[0]?.headers ?? {};
+  expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
+  expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
+  // runner のページと Wasmer の worker の規則は、`/*` の CSP を外してから自分の CSP を付ける (Pages は重ねると両方送る)
+  for (const rule of rules.slice(1)) {
+    expect(rule.detach, rule.path).toEqual([CSP]);
+    expect(Object.keys(rule.headers), rule.path).toEqual([CSP]);
+  }
 
-  const policy = parseCsp(expected['Content-Security-Policy'] ?? '');
+  const policy = parseCsp(app[CSP] ?? '');
   expect(policy.get('default-src')).toEqual(["'self'"]);
   expect(policy.get('object-src')).toEqual(["'none'"]);
   expect(policy.get('base-uri')).toEqual(["'self'"]);
   expect(policy.get('frame-ancestors')).toEqual(["'self'"]);
   expect(policy.get('script-src')).toContain("'wasm-unsafe-eval'");
+  expect(policy.get('script-src')).not.toContain("'unsafe-inline'");
+  expect(policy.get('script-src')).not.toContain("'unsafe-eval'");
+  expect(policy.get('frame-src')).toContain("'self'");
   // ビルドの VITE_API_URL (playwright.build.config.ts が WORKERS_PORT で workers に向ける) への通信を許す
   expect(policy.get('connect-src')).toContain(`http://localhost:${E2E_PORTS.workers}`);
 
-  const wasmerWorker = readdirSync(join(EDITOR_DIST, 'assets')).find((name) => /^browser-worker-.*\.js$/.test(name));
-  expect(wasmerWorker, 'Wasmer の worker のチャンク名が変わった').toBeDefined();
+  // 規則のパスに当たるファイルが実際にある (チャンクの置き場や名前が変わったら、規則が何にも当たらなくなる)
+  const find = (dir: string, re: RegExp, what: string) => {
+    const name = readdirSync(join(EDITOR_DIST, dir)).find((n) => re.test(n));
+    expect(name, `${what} が ${dir} に無い`).toBeDefined();
+    return `/${dir}/${name}`;
+  };
+  const runnerScript = find('runner/js', /^runner-[0-9a-f]+\.js$/, 'JS の runner のスクリプト');
+  const wasmerWorker = find(`assets/${WASM_RUNTIME}`, /^browser-worker-.*\.js$/, 'Wasmer の worker');
   // C / C++ の実行系の専用 Worker (#711)。Wasmer の worker はこの Worker の中から起こす nested worker
-  const clangWorker = readdirSync(join(EDITOR_DIST, 'assets')).find((name) => /^clangWorker-.*\.js$/.test(name));
-  expect(clangWorker, 'C / C++ の実行系の Worker のチャンク名が変わった').toBeDefined();
+  const clangWorker = find(`assets/${WASM_RUNTIME}`, /^clangWorker-.*\.js$/, 'C / C++ の実行系の Worker');
   // author の実行系 (C / C++ の Worker と Wasmer の worker) も、editor の `_headers` の下で配信される
-  const authorWasmerWorker = readdirSync(AUTHOR_ASSETS).find((name) => /^browser-worker-.*\.js$/.test(name));
-  expect(authorWasmerWorker, 'author の Wasmer の worker のチャンクが無い').toBeDefined();
-  const authorClangWorker = readdirSync(AUTHOR_ASSETS).find((name) => /^clangWorker-.*\.js$/.test(name));
-  expect(authorClangWorker, 'author の C / C++ の実行系の Worker のチャンクが無い').toBeDefined();
-  for (const path of [
-    '/casual',
-    '/verify/',
-    '/author.html',
-    `/assets/${wasmerWorker}`,
-    `/assets/${clangWorker}`,
-    `/author-assets/${authorWasmerWorker}`,
-    `/author-assets/${authorClangWorker}`,
-  ]) {
+  const authorWasmerWorker = find(
+    `author-assets/${WASM_RUNTIME}`,
+    /^browser-worker-.*\.js$/,
+    'author の Wasmer の worker'
+  );
+  const authorClangWorker = find(
+    `author-assets/${WASM_RUNTIME}`,
+    /^clangWorker-.*\.js$/,
+    'author の C / C++ の Worker'
+  );
+
+  const expected: [path: string, csp: string | 'app' | 'wasm'][] = [
+    ['/casual', 'app'],
+    ['/verify/', 'app'],
+    ['/author.html', 'app'],
+    ['/runner/js/?v=0', SANDBOX_RUNNER_CSP],
+    [runnerScript, SANDBOX_RUNNER_CSP],
+    ['/runner/python/', PYTHON_RUNNER_CSP],
+    [wasmerWorker, 'wasm'],
+    [clangWorker, 'wasm'],
+    [authorWasmerWorker, 'wasm'],
+    [authorClangWorker, 'wasm'],
+  ];
+  for (const [path, kind] of expected) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
+    const csp = response.headersArray().filter((h) => h.name.toLowerCase() === 'content-security-policy');
+    expect(csp, `${path} は CSP を 1 つだけ返す`).toHaveLength(1);
+    const value = csp[0]?.value ?? '';
+    expect(value, path).toBe(effectiveHeaders(rules, path.split('?')[0] ?? path)[CSP]);
+    if (kind === 'app') expect(value, path).toBe(app[CSP]);
+    else if (kind === 'wasm') {
+      expect(parseCsp(value).get('script-src'), path).toEqual([...(policy.get('script-src') ?? []), "'unsafe-eval'"]);
+    } else expect(value, path).toBe(kind);
     const headers = response.headers();
-    expect(headers['content-security-policy'], path).toBe(expected['Content-Security-Policy']);
     expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(headers['cross-origin-embedder-policy'], path).toBe('credentialless');
   }
@@ -498,6 +593,38 @@ test('production build: @nightly C の hello が Wasmer の clang でコンパ�
   await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
   expect(clangFetches).toHaveLength(1);
+  expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * C++ も同じ実行系の Worker (と Wasmer の worker) で動く。`'unsafe-eval'` を足すのは Wasmer の worker のディレクトリだけ
+ * なので (#897)、C と同じく本番の配信ヘッダの下でコンパイルと実行が通ることを見る。`<iostream>` はコンパイルが終わらない
+ * (#573) ので、`printf` を宣言して使う。clang の webc を外部から取るので `@nightly`。
+ */
+test('production build: @nightly C++ の hello が Wasmer の clang でコンパイルされて実行され、success で終わる (#897)', async ({
+  page,
+}) => {
+  test.setTimeout(360_000);
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('cpp');
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  // dev フックは dist に無いので打鍵で入れる。自動インデントを通らないよう 1 行にし、C++ でしか通らない lambda で値を作る
+  await page.keyboard.type(
+    'extern "C" int printf(const char *, ...);int main(){auto f=[](int a){return a*7;};printf("hello-cpp-%d\\n", f(6));return 0;}'
+  );
+
+  const terminal = page.locator('#xterm-container');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 240_000 });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  await expect(terminal.locator('.xterm-rows')).toContainText('hello-cpp-42');
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
@@ -670,6 +797,8 @@ test('production build: @nightly Python が隔離した runner で input() の�
   const runner = page.locator('iframe[data-python-runner]');
   await expect(runner).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(runner).toHaveAttribute('allow', 'cross-origin-isolated');
+  // srcdoc ではなく、同じ origin の Python の runner のページ (版の付いた URL) を読む (#897)
+  await expect(runner).toHaveAttribute('src', /^\/runner\/python\/\?v=[0-9a-f]+$/);
   // 1 回目の実行は Pyodide の取得と初期化を含む。利用者のコードが走り始めてから打つ
   await expect(terminal.locator('.xterm-rows')).toContainText('Running Python...', { timeout: 240_000 });
   await terminal.click();

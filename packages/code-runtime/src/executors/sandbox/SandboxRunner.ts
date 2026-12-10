@@ -1,8 +1,10 @@
 /**
  * ユーザーの JS を opaque origin の sandbox iframe の中の Worker で実行する (#290 / ADR-0041)。
  *
- * 実行ごとに `<iframe sandbox="allow-scripts" hidden srcdoc=runner>` を作り、終わったら iframe ごと
+ * 実行ごとに `<iframe sandbox="allow-scripts" hidden src=runner のページ>` を作り、終わったら iframe ごと
  * 除去する (= Worker の強制終了)。ユーザーコードの協力 (AbortSignal を見る等) を当てにしない。
+ * runner のページは同じ origin の静的なページ (#897。`deliveryPaths.ts` の `runnerPageUrl('js')`) で、
+ * sandbox により opaque origin になり、親の CSP ではなく自分の応答の CSP (`runnerDocument.ts`) を受ける。
  *
  * 結果 (outcome) の決まり方:
  * - `success` / `failure`: Worker 内の完了 (`done`)。完了の定義は Node と同じ (workerSource.ts)
@@ -11,16 +13,17 @@
  * - `error`: 出力予算の超過 / runner の準備応答が来ない / iframe を作れない / Worker が落ちた
  *
  * 親子通信は postMessage。受け取るのは `e.source === iframe.contentWindow` で、かつ
- * `parseSandboxMessage` の形の検査と runId の一致を通ったものだけ (#318)。
+ * `parseSandboxMessage` の形の検査と runId の一致を通ったものだけ (#318)。runner は静的なページなので
+ * runId を知らず、準備応答 (`ready`) だけは runId を持たない。runId は親が `run` で渡し、以後の出力はそれを持つ。
  * 終わった run のメッセージは listener ごと外して捨てる (停止後に出力が出ない)。
  *
  * DOM への依存は `SandboxHost` に閉じてあり、ユニットテストは偽の host を渡す。
  */
 
 import type { CodeExecutionOutcome } from '@typedcode/shared';
+import { runnerPageUrl } from '../../deliveryPaths.js';
 import { type ExecutionLimits, getExecutionLimits } from './limits.js';
 import { parseSandboxMessage, type SandboxRunRequest } from './protocol.js';
-import { buildRunnerSrcdoc, SANDBOX_IFRAME_TOKENS } from './runnerDocument.js';
 
 /** postMessage を受けられる相手 (iframe の contentWindow) */
 export interface SandboxTarget {
@@ -41,7 +44,8 @@ export interface SandboxMessageEventLike {
 
 /** SandboxRunner が使う環境 (ブラウザでは document / window) */
 export interface SandboxHost {
-  createFrame(srcdoc: string): SandboxFrame;
+  /** `url` (runner のページ) を読む iframe を作る */
+  createFrame(url: string): SandboxFrame;
   addMessageListener(listener: (e: SandboxMessageEventLike) => void): void;
   removeMessageListener(listener: (e: SandboxMessageEventLike) => void): void;
   setTimeout(fn: () => void, ms: number): unknown;
@@ -72,19 +76,25 @@ export interface SandboxRun {
   abort(): void;
 }
 
+/**
+ * iframe の sandbox 属性。`allow-same-origin` を足さない (足すと親の保存領域と DOM に届く)。
+ * runner のページの中身 (`runnerDocument.ts`) を import しないので、Worker のソースの文字列は親のバンドルに入らない
+ */
+export const SANDBOX_IFRAME_TOKENS = 'allow-scripts';
+
 /** 実行中の iframe に付ける印 (E2E が「片付いた」ことを確かめる) */
 export const SANDBOX_FRAME_ATTRIBUTE = 'data-code-runner';
 
 /** ブラウザの document / window を使う既定の host */
 export const browserSandboxHost: SandboxHost = {
-  createFrame(srcdoc: string): SandboxFrame {
+  createFrame(url: string): SandboxFrame {
     const iframe = document.createElement('iframe');
     iframe.setAttribute('sandbox', SANDBOX_IFRAME_TOKENS);
     iframe.setAttribute(SANDBOX_FRAME_ATTRIBUTE, '');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.tabIndex = -1;
     iframe.hidden = true;
-    iframe.srcdoc = srcdoc;
+    iframe.src = url;
     document.body.appendChild(iframe);
     return {
       get contentWindow() {
@@ -114,17 +124,21 @@ export interface SandboxRunnerOptions {
   host?: SandboxHost;
   limits?: () => ExecutionLimits;
   createRunId?: () => string;
+  /** runner のページの URL (既定はビルドが決めたもの) */
+  pageUrl?: string;
 }
 
 export class SandboxRunner {
   private readonly host: SandboxHost;
   private readonly limits: () => ExecutionLimits;
   private readonly createRunId: () => string;
+  private readonly pageUrl: string | undefined;
 
   constructor(options: SandboxRunnerOptions = {}) {
     this.host = options.host ?? browserSandboxHost;
     this.limits = options.limits ?? getExecutionLimits;
     this.createRunId = options.createRunId ?? defaultRunId;
+    this.pageUrl = options.pageUrl;
   }
 
   /** code を新しい sandbox で実行する。呼ぶたびに独立した iframe と Worker を作る */
@@ -225,7 +239,7 @@ export class SandboxRunner {
       if (!ready) fail('The code runner did not start.');
     }, limits.readyTimeoutMs);
     try {
-      frame = host.createFrame(buildRunnerSrcdoc(runId));
+      frame = host.createFrame(this.pageUrl ?? runnerPageUrl('js'));
     } catch (error) {
       fail(`Failed to create the code runner: ${error instanceof Error ? error.message : String(error)}`);
     }

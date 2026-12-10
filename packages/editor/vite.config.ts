@@ -4,7 +4,13 @@ import { resolve } from 'node:path';
 import { appRedirectLocation } from '../../scripts/dev-redirect.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
-import { CROSS_ORIGIN_ISOLATION_HEADERS, deliveryHeaders, renderHeadersFile } from './src/config/deliveryHeaders.js';
+import {
+  CROSS_ORIGIN_ISOLATION_HEADERS,
+  deliveryHeaderRules,
+  effectiveHeaders,
+  type HeaderRule,
+  renderHeadersFile,
+} from './src/config/deliveryHeaders.js';
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
 import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
@@ -29,7 +35,7 @@ function getBuildInfo() {
 }
 
 const buildInfo = getBuildInfo();
-const codeRuntime = codeRuntimeViteConfig();
+const codeRuntime = codeRuntimeViteConfig({ assetsDir: 'assets' });
 
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、
 // その場合は既定 (5173/5174/5175) にフォールバックする。verifyPort / authorPort は /verify と /author の
@@ -51,22 +57,35 @@ if (workersPort) {
   }
 }
 
-// 本番 (Cloudflare Pages) の `_headers` と `vite preview` のヘッダ (COOP / COEP / CSP) を、同じ値から作る (#411)。
+// 本番 (Cloudflare Pages) の `_headers` と `vite preview` のヘッダ (COOP / COEP / CSP) を、同じ規則から作る (#411 / #897)。
 // CSP の connect-src に入る API の origin はビルドごとに違う (`VITE_API_URL`) ので、静的な `public/_headers` には
 // 書かず、ビルドで dist の直下に `_headers` を出す。deploy は editor の dist を土台に verify を `verify/`、author を `author.html` として
-// 重ねる (scripts/stage-pages-dist.mjs) ので、この `_headers` が配信物の直下になり、`/verify/*` と `/author` にも掛かる。値の正本と許可の理由は src/config/deliveryHeaders.ts。
-// dev サーバには CSP を付けない (Vite の HMR の client が inline script と WebSocket を使う)。
+// 重ねる (scripts/stage-pages-dist.mjs) ので、この `_headers` が配信物の直下になり、`/verify/*` と `/author` にも掛かる。
+// 規則はパスごとに違う (runner のページと Wasmer の worker は CSP を差し替える) ので、preview は要求のパスごとに
+// Pages と同じ当て方 (`effectiveHeaders`) で付ける。値の正本と許可の理由は src/config/deliveryHeaders.ts。
+// dev サーバには CSP を付けない (Vite の HMR の client が inline script と WebSocket を使う。runner のページだけは
+// code-runtime の vite.ts が自分の CSP を付けて返す)。
 function deliveryHeadersFile(): Plugin {
-  let headers: Record<string, string> = {};
+  let rules: HeaderRule[] = [];
   return {
     name: 'delivery-headers',
     config(_config, { mode }) {
       // loadEnv は .env より process.env (上の WORKERS_PORT の追従を含む) を優先する。ビルドと同じ値を preview も使う
-      headers = deliveryHeaders(loadEnv(mode, __dirname, 'VITE_').VITE_API_URL);
-      return { preview: { headers } };
+      rules = deliveryHeaderRules(loadEnv(mode, __dirname, 'VITE_').VITE_API_URL);
+      // preview.headers は未指定だと server.headers (作業ツリーの識別子を含む) を引き継ぐので、空にして打ち消す。
+      // 配信のヘッダは下の middleware が全部付ける
+      return { preview: { headers: {} } };
+    },
+    configurePreviewServer(server) {
+      // 戻り値を返さないので、Vite の静的配信より前に走る (応答のヘッダを先に置く)
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url ?? '/').split(/[?#]/)[0] || '/';
+        for (const [name, value] of Object.entries(effectiveHeaders(rules, pathname))) res.setHeader(name, value);
+        next();
+      });
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: '_headers', source: renderHeadersFile(headers) });
+      this.emitFile({ type: 'asset', fileName: '_headers', source: renderHeadersFile(rules) });
     },
   };
 }
@@ -121,7 +140,7 @@ export default defineConfig({
     // だけなので preview には効かない。preview.proxy は未指定だと server.proxy を引き継ぐので、server.proxy
     // に `/verify` を足すときはここで打ち消すこと (dev の verify サーバへ転送されて 502 になる)。
     proxy: {},
-    // headers (COOP / COEP / CSP) は deliveryHeadersFile が入れる (本番の `_headers` と同じ値)
+    // headers (COOP / COEP / CSP) は deliveryHeadersFile が要求のパスごとに入れる (本番の `_headers` と同じ規則)
   },
   build: {
     target: 'esnext',

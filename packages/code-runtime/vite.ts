@@ -1,14 +1,19 @@
 /**
- * code-runtime を取り込むアプリ (editor、author) の Vite 設定のうち、実行系 (Wasmer の C / C++ 実行系) のためのもの。
+ * code-runtime を取り込むアプリ (editor、author) の Vite 設定のうち、実行系 (Wasmer の C / C++ 実行系と、
+ * JS / TS・Python の runner のページ) のためのもの。
  *
  * アプリの `vite.config.ts` は、この補助を **相対パスで** 読む (`../code-runtime/vite.ts`)。
  * ワークスペースのパッケージ名 (`@typedcode/code-runtime/vite`) で読むと、設定ファイルの読み込みの段階で
  * 外部の依存として扱われ、TypeScript のまま Node に渡って読めなくなるおそれがある。
  */
 
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import type { Plugin } from 'vite';
+import type { Connect, Plugin } from 'vite';
 import wasm from 'vite-plugin-wasm';
+import { WASM_RUNTIME_CHUNK_NAMES, WASM_RUNTIME_DIR } from './src/deliveryPaths.js';
+import { buildRunnerPages, RUNNER_PAGE_CSP, type RunnerPage } from './src/executors/runnerPages.js';
+import { CROSS_ORIGIN_ISOLATION_HEADERS } from './src/origins.js';
 
 // @wasmer/sdk (0.19 以降) は worker と、worker が動的 import する SDK 本体 (wasm-bindgen の glue) を
 // `new URL('./browser-worker.js', import.meta.url)` / `new URL('../pkg/wasmer_sdk_js.js', import.meta.url)`
@@ -48,6 +53,82 @@ export function wasmerSdkBundledWorkers(): Plugin {
   };
 }
 
+/** runner のスクリプトの名前と URL の `?v=` に入れる、中身の hash */
+function contentHash(text: string): string {
+  return createHash('sha256').update(text).digest('hex').slice(0, 12);
+}
+
+/** dev サーバで runner のページのファイルを返す middleware (パスは `base` からの絶対パス) */
+export function runnerPagesMiddleware(pages: readonly RunnerPage[], base = '/'): Connect.NextHandleFunction {
+  const root = base.endsWith('/') ? base : `${base}/`;
+  const routes = new Map<string, { page: RunnerPage; source: string; contentType: string }>();
+  for (const page of pages) {
+    for (const file of page.files) {
+      const entry = { page, source: file.source, contentType: file.contentType };
+      routes.set(`${root}${file.fileName}`, entry);
+      // ディレクトリの URL (親が iframe に読ませる形) は index.html を返す
+      if (file.fileName.endsWith('/index.html'))
+        routes.set(`${root}${file.fileName.slice(0, -'index.html'.length)}`, entry);
+    }
+  }
+  return (req, res, next) => {
+    const path = (req.url ?? '').split(/[?#]/)[0] ?? '';
+    const route = routes.get(path);
+    if (!route) return next();
+    // server.headers (COOP / COEP) の middleware より前で返すので、cross-origin isolation のヘッダもここで付ける
+    // (Python の runner は COEP が無いと cross-origin isolated にならない)。CSP は本番の `_headers` と同じ runner の値
+    res.statusCode = 200;
+    for (const [name, value] of Object.entries(CROSS_ORIGIN_ISOLATION_HEADERS)) res.setHeader(name, value);
+    res.setHeader('Content-Security-Policy', RUNNER_PAGE_CSP[route.page.kind]);
+    res.setHeader('Content-Type', route.contentType);
+    res.setHeader('Cache-Control', 'no-cache');
+    res.end(route.source);
+  };
+}
+
+/**
+ * runner のページ (#897。中身は `src/executors/runnerPages.ts`) を、ビルドでは配信物の直下の `runner/<言語>/` に出し、
+ * dev サーバでは同じパスで返す。親 (SandboxRunner / PythonRunner) が iframe に読ませる URL (`?v=` 付き) は
+ * `define` の `__TC_RUNNER_PAGES__` で渡す (`src/deliveryPaths.ts` の `runnerPageUrl`)。
+ *
+ * editor と author の両方のビルドが同じ中身を出す (中身は code-runtime の定数だけから決まる)。本番は 1 つの配信物に
+ * 重ね (`scripts/stage-pages-dist.mjs` は同じ中身のファイルだけを重ねてよいものとして扱う)、`/author` も
+ * 同じ origin の `/runner/` を読む。
+ */
+export function runnerPagesPlugin(): Plugin {
+  let pages: RunnerPage[] = [];
+  let base = '/';
+  return {
+    name: 'typedcode-runner-pages',
+    config(config) {
+      base = config.base ?? '/';
+      pages = buildRunnerPages(contentHash, base);
+      const urls = Object.fromEntries(pages.map((page) => [page.kind, page.url]));
+      return { define: { __TC_RUNNER_PAGES__: JSON.stringify(urls) } };
+    },
+    configureServer(server) {
+      server.middlewares.use(runnerPagesMiddleware(pages, base));
+    },
+    generateBundle() {
+      for (const page of pages) {
+        for (const file of page.files) this.emitFile({ type: 'asset', fileName: file.fileName, source: file.source });
+      }
+    },
+  };
+}
+
+/**
+ * Worker のバンドルの出力名。C / C++ の実行系の Worker と Wasmer の worker・glue (`WASM_RUNTIME_CHUNK_NAMES`) だけを
+ * `<assetsDir>/wasm-runtime/` に出す (#897)。Wasmer の glue が `new Function` を使うので、配信の `_headers` が
+ * このディレクトリにだけ `'unsafe-eval'` を足す (editor の `config/deliveryHeaders.ts`)。名前の hash はそのまま
+ */
+export function workerFileName(assetsDir: string): (chunk: { name: string }) => string {
+  return (chunk) =>
+    WASM_RUNTIME_CHUNK_NAMES.includes(chunk.name)
+      ? `${assetsDir}/${WASM_RUNTIME_DIR}/[name]-[hash].js`
+      : `${assetsDir}/[name]-[hash].js`;
+}
+
 /** `build.rollupOptions.output.codeSplitting.groups` の 1 要素 */
 export interface CodeSplittingGroup {
   name: string;
@@ -58,7 +139,7 @@ export interface CodeSplittingGroup {
  * アプリの Vite 設定へ足す、実行系のための設定。アプリは該当のキーへそのまま (または既存の設定と合わせて) 渡す:
  *
  * ```ts
- * const runtime = codeRuntimeViteConfig();
+ * const runtime = codeRuntimeViteConfig({ assetsDir: 'assets' });
  * defineConfig({
  *   plugins: [...runtime.plugins, ...],
  *   resolve: runtime.resolve,
@@ -68,10 +149,14 @@ export interface CodeSplittingGroup {
  * });
  * ```
  */
-export function codeRuntimeViteConfig() {
+export function codeRuntimeViteConfig(options: { assetsDir: string }) {
+  const fileName = workerFileName(options.assetsDir);
   return {
-    /** `.wasm` を ES module として import できるようにする (vite-plugin-wasm。editor が従来から入れていたもの) */
-    plugins: [wasm()] as Plugin[],
+    /**
+     * `.wasm` を ES module として import できるようにする (vite-plugin-wasm。editor が従来から入れていたもの) と、
+     * runner のページ (#897)
+     */
+    plugins: [wasm(), runnerPagesPlugin()] as Plugin[],
     resolve: {
       alias: {
         // @wasmer/sdk の WISP ネットワーク (network mode "wisp" 専用) が読む AGPL-3.0 の
@@ -88,6 +173,8 @@ export function codeRuntimeViteConfig() {
       // 本番ビルドの Worker のバンドルにはアプリの `plugins` が掛からない (dev だけ掛かる) ので、SDK の worker と glue の
       // 差し替え (#364) はここで Worker のバンドルに掛ける。SDK の worker pool は Worker の中から起こす nested worker になる
       plugins: (): Plugin[] => [wasmerSdkBundledWorkers()],
+      // Wasmer の worker を決まったディレクトリに出す (#897。`workerFileName`)。アプリの `build.assetsDir` と同じ値を渡す
+      rolldownOptions: { output: { entryFileNames: fileName, chunkFileNames: fileName } },
     },
     optimizeDeps: {
       exclude: ['@wasmer/sdk'],

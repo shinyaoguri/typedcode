@@ -1,6 +1,6 @@
 # ADR-0056: Python (Pyodide) を opaque origin の sandbox iframe の中の Worker で実行し、記録の保存領域から隔離する
 
-- **Status**: Accepted
+- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897)
 - **Date**: 2026-11-20
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#719 を閉じる PR。方式の決定と PoC の実測は #650)

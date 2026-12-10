@@ -7,7 +7,7 @@
  * 領域に入るだけ書いて `Atomics.notify` で起こす。SharedArrayBuffer は runner が作って Worker と
  * 共有し、親とは共有しない (親の SAB は opaque origin へ渡せない = #719 の PoC)。
  *
- * runner (srcdoc の inline script) と Worker (Blob の classic Worker) の両方に連結して使うので、
+ * runner (runner のページのスクリプト。#897) と Worker (Blob の classic Worker) の両方に連結して使うので、
  * 文字列定数にしている (バンドラの変換を受けない)。テストは node の vm で評価して確かめる
  * (`__tests__/stdinChannelSource.test.ts`)。テンプレートリテラルと `${` は中で使わない。
  *

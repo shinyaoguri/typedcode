@@ -25,11 +25,10 @@ function fakeHost() {
   };
   const listeners = new Set<(e: PythonRunnerMessageEvent) => void>();
   const timers: { fn: () => void; ms: number; cleared: boolean }[] = [];
-  const state = { srcdoc: '', removed: false };
+  const state = { url: '', removed: false };
   const host: PythonRunnerHost = {
-    parentOrigin: PARENT,
-    createFrame(srcdoc) {
-      state.srcdoc = srcdoc;
+    createFrame(url) {
+      state.url = url;
       return {
         contentWindow: target,
         remove: () => {
@@ -65,16 +64,25 @@ function setup() {
   const errors: string[] = [];
   runner.onmessage = (m) => messages.push(m);
   runner.onerror = (e) => errors.push(e);
-  const ready = (crossOriginIsolated = true) =>
-    fake.deliver({ type: 'runner-ready', runnerId: RUNNER_ID, crossOriginIsolated });
+  // runner は静的なページで runnerId を親の最初の要求で知るので、準備応答は runnerId を持たない
+  const ready = (crossOriginIsolated = true) => fake.deliver({ type: 'runner-ready', crossOriginIsolated });
   return { ...fake, runner, messages, errors, ready };
 }
 
 describe('createPythonRunner', () => {
-  it('embeds the runner ID and the parent origin in the runner document', () => {
+  it('loads the static runner page into the frame (the default URL outside a Vite build) and puts no run data in it', () => {
     const { state } = setup();
-    expect(state.srcdoc).toContain(JSON.stringify(RUNNER_ID));
-    expect(state.srcdoc).toContain(JSON.stringify(PARENT));
+    expect(state.url).toBe('/runner/python/');
+    const other = fakeHost();
+    createPythonRunner({ host: other.host, createRunnerId: () => RUNNER_ID, pageUrl: '/runner/python/?v=abc' });
+    expect(other.state.url).toBe('/runner/python/?v=abc');
+  });
+
+  it('ignores a ready that names another runner', () => {
+    const { runner, posted, deliver } = setup();
+    runner.postMessage({ type: 'init' });
+    deliver({ type: 'runner-ready', runnerId: 'runner-2', crossOriginIsolated: true });
+    expect(posted).toEqual([]);
   });
 
   it('holds requests until the runner is ready and then sends them with the runner ID', () => {

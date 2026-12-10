@@ -6,11 +6,12 @@ editor と `/author` が共有する、ブラウザ内のコード実行の内�
 
 | ディレクトリ | 役割 |
 |---|---|
-| `src/executors/` | 言語別の実行器。C / C++ は専用の module Worker の中で動く (#711): `c/LazyClangExecutor.ts` = 最初の実行まで読まない入口 (#617)、`c/ClangWorkerExecutor.ts` = メイン側の代理 (停止で Worker を terminate)、`c/clangWorker.ts` = Worker のエントリ (`CExecutor` / `CppExecutor` と `@wasmer/sdk` を読むのはここだけ)、`c/clangWorkerHost.ts` = Worker の中でメッセージを executor の呼び出しに写す、`c/clangWorkerProtocol.ts` = 代理と Worker の間のメッセージ、`c/clangDiagnostics.ts` = clang の診断の読み取り (純粋関数)。TS は Monaco 同梱の TS worker で transpile (型チェックなし。#605)。Python は opaque origin の sandbox iframe の中の classic Worker (`python/PythonRunner.ts` / `pythonRunnerDocument.ts` / `pythonRunnerWorkerSource.ts`) で Pyodide を動かし、stdin は runner の SharedArrayBuffer の行チャネルで渡す (ADR-0047 / ADR-0056)。`sandbox/` = JS / TS を opaque origin の sandbox iframe 内の Blob Worker で動かす `SandboxRunner` と、その runner (srcdoc + CSP)・Worker のソース (文字列定数)・メッセージの検査・上限 (ADR-0041)。`nonInteractive/` = stdin を一括で渡して stdout を回収する非対話の実行の入口 (`runNonInteractive`。教員用の一括検証が使う。#802) |
+| `src/executors/` | 言語別の実行器。C / C++ は専用の module Worker の中で動く (#711): `c/LazyClangExecutor.ts` = 最初の実行まで読まない入口 (#617)、`c/ClangWorkerExecutor.ts` = メイン側の代理 (停止で Worker を terminate)、`c/clangWorker.ts` = Worker のエントリ (`CExecutor` / `CppExecutor` と `@wasmer/sdk` を読むのはここだけ)、`c/clangWorkerHost.ts` = Worker の中でメッセージを executor の呼び出しに写す、`c/clangWorkerProtocol.ts` = 代理と Worker の間のメッセージ、`c/clangDiagnostics.ts` = clang の診断の読み取り (純粋関数)。TS は Monaco 同梱の TS worker で transpile (型チェックなし。#605)。Python は opaque origin の sandbox iframe (同じ origin の runner のページを `src=` で読む。#897) の中の classic Worker (`python/PythonRunner.ts` / `pythonRunnerDocument.ts` / `pythonRunnerWorkerSource.ts`) で Pyodide を動かし、stdin は runner の SharedArrayBuffer の行チャネルで渡す (ADR-0047 / ADR-0056)。`sandbox/` = JS / TS を opaque origin の sandbox iframe 内の Blob Worker で動かす `SandboxRunner` と、その runner (runner のページのスクリプト。CSP は `origins.ts`)・Worker のソース (文字列定数)・メッセージの検査・上限 (ADR-0041)。`runnerPages.ts` = runner のページ (HTML と classic script 1 本) をビルドで組み立てる (#897)。`nonInteractive/` = stdin を一括で渡して stdout を回収する非対話の実行の入口 (`runNonInteractive`。教員用の一括検証が使う。#802) |
 | `src/execution/` | `CodeExecutionController` (言語に応じた実行器の選択・実行・中断。文言は `translate` を注入で受ける) |
 | `src/terminal/` | `CTerminal` (xterm.js) と stdin の行規律 (`stdinLineDiscipline.ts`) |
-| `src/origins.ts` | `CLANG_ASSETS_ORIGIN`・`CROSS_ORIGIN_ISOLATION_HEADERS` (アプリの CSP / dev サーバのヘッダが読む) |
-| `vite.ts` | アプリの Vite 設定へ足す実行系の設定 (`codeRuntimeViteConfig()`。Wasmer の worker と glue の差し替え・wisp の stub・wasm・glue のチャンク) |
+| `src/origins.ts` | `CLANG_ASSETS_ORIGIN`・`CROSS_ORIGIN_ISOLATION_HEADERS`・Pyodide と PyPI の配信元・runner のページの CSP (アプリの CSP と `_headers` / dev サーバのヘッダが読む) |
+| `src/deliveryPaths.ts` | 実行系が配信物の中に置くファイルの場所 (runner のページのディレクトリ・Wasmer の worker の `wasm-runtime/`) と、親が iframe に読ませる runner のページの URL (#897) |
+| `vite.ts` | アプリの Vite 設定へ足す実行系の設定 (`codeRuntimeViteConfig({ assetsDir })`。Wasmer の worker と glue の差し替えと `wasm-runtime/` への出力・wisp の stub・wasm・glue のチャンク・runner のページの出力と dev サーバでの配信) |
 
 ## 使い方
 

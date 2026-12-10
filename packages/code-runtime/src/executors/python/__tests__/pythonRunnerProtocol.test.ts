@@ -29,6 +29,15 @@ describe('parsePythonRunnerMessage', () => {
     expect(valid.map((m) => parse({ ...m, runnerId: ID }))).toEqual(valid);
   });
 
+  it('accepts runner-ready without a runner ID (the static runner page learns it from the first request) but not from another runner', () => {
+    expect(parse({ type: 'runner-ready', crossOriginIsolated: true })).toEqual({
+      type: 'runner-ready',
+      crossOriginIsolated: true,
+    });
+    expect(parse({ type: 'runner-ready', runnerId: 'runner-2', crossOriginIsolated: true })).toBeNull();
+    expect(parse({ type: 'runner-ready', crossOriginIsolated: 'yes' })).toBeNull();
+  });
+
   it('drops a message addressed from another runner or without a runner ID', () => {
     expect(parse({ type: 'ready', runnerId: 'runner-2' })).toBeNull();
     expect(parse({ type: 'ready' })).toBeNull();

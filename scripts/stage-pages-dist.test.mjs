@@ -96,6 +96,16 @@ describe('stagePagesDist', () => {
     assert.throws(() => stagePagesDist({ ...dists, out: join(work, 'out') }), /重なります/);
   });
 
+  it('keeps a directory both dists build with the same content (the runner pages) and stops when the content differs', () => {
+    const dists = makeDists();
+    for (const dist of [dists.editorDist, dists.authorDist]) write(join(dist, 'runner', 'js', 'index.html'), 'runner');
+    const root = stagePagesDist({ ...dists, out: join(work, 'out') });
+    assert.equal(text(root, 'runner', 'js', 'index.html'), 'runner');
+
+    write(join(dists.authorDist, 'runner', 'js', 'runner-old.js'), 'stale');
+    assert.throws(() => stagePagesDist({ ...dists, out: join(work, 'out') }), /重なります/);
+  });
+
   it('fails with the name of the missing dist when one of the apps was not built', () => {
     const dists = makeDists();
     rmSync(dists.authorDist, { recursive: true });

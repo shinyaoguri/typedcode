@@ -6,7 +6,9 @@ import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs'
 import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
 import { CROSS_ORIGIN_ISOLATION_HEADERS } from '../code-runtime/src/origins.ts';
 
-const codeRuntime = codeRuntimeViteConfig();
+// assetsDir は下の build.assetsDir と同じ値 (Wasmer の worker を `author-assets/wasm-runtime/` に出す。#897)
+const AUTHOR_ASSETS_DIR = 'author-assets';
+const codeRuntime = codeRuntimeViteConfig({ assetsDir: AUTHOR_ASSETS_DIR });
 
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、既定 (5175) にフォールバックする。
 // editor の dev サーバは `/author` をこのポートへ 302 で返す (scripts/dev-redirect.mjs。editor の vite.config.ts)
@@ -14,7 +16,8 @@ const authorPort = Number(process.env.AUTHOR_PORT) || 5175;
 
 // 本番 (Cloudflare Pages) では、このアプリの dist を `scripts/stage-pages-dist.mjs` が editor の dist へ
 // `author.html` と `author-assets/` として重ねる (同一 origin。origin の分離は #858)。配信のヘッダ (COOP / COEP / CSP) は
-// editor の dist の `_headers` が `/*` で掛けるので、ここでは作らない。dev と `vite preview` には、実行系のために
+// editor の dist の `_headers` が掛ける (`/author-assets/wasm-runtime/*` の規則も editor の `config/deliveryHeaders.ts` が持つ) ので、
+// ここでは作らない。runner のページ (`runner/`。#897) は editor と同じ中身を出し、重ねるときに同じものとして扱われる。dev と `vite preview` には、実行系のために
 // cross-origin isolation のヘッダだけ付ける (CSP は付けない。Vite の HMR の client が inline script と WebSocket を使う)。
 export default defineConfig(({ command }) => ({
   plugins: [...codeRuntime.plugins],
@@ -44,7 +47,7 @@ export default defineConfig(({ command }) => ({
     minify: 'esbuild',
     // editor の dist の `assets/` と同名・別内容のファイルが衝突しないよう、別のディレクトリへ出す
     // (重ねる処理は scripts/stage-pages-dist.mjs)
-    assetsDir: 'author-assets',
+    assetsDir: AUTHOR_ASSETS_DIR,
     rollupOptions: {
       output: {
         codeSplitting: {
