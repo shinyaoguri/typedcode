@@ -5,7 +5,7 @@
 
 // メインクラス
 export { TypingProof } from './TypingProof.js';
-export type { InitializeV1Options } from './TypingProof.js';
+export type { InitializeV1Options, EventCommittedHook } from './TypingProof.js';
 
 // 内部マネージャー（必要に応じてエクスポート）
 export { HashChainManager } from './HashChainManager.js';

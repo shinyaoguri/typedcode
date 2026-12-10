@@ -208,10 +208,24 @@ async function setup() {
   recorder.setInitialized(true);
   tabManager.setTabSettleBarrier((tabId) => recorder.whenTabSettled(tabId));
 
-  /** タブを作り、IndexedDB に tabs 行も置く (実機では保存のデバウンスが置く) */
+  /**
+   * タブを作り、IndexedDB に tabs 行も置く (実機では保存のデバウンスが置く)。作成時の記録 (#0 と languageSet) は
+   * 確定の通知で events に append される (#877) ので、それを済ませてから、以降の印 (`log`) を閉じる操作の分だけにする。
+   * 行には記録の仕様 (typing-proof@1) を書く (書かないと legacy の行として読み直され、languageSet で復元に落ちる)
+   */
   async function openTab(filename: string, content = '') {
     const tab = await tabManager.createTab(filename, 'c', content, { sharedAttestation });
-    await service.saveTab({ ...storedTab(tab!.id, session.sessionId), content });
+    await tabManager.whenEventsAppended(tab!.id);
+    const { spec, typingProofV1, fingerprint, initialHashNonce } = tab!.typingProof.serializeState();
+    await service.saveTab({
+      ...storedTab(tab!.id, session.sessionId),
+      content,
+      spec,
+      typingProofV1,
+      fingerprint,
+      initialHashNonce,
+    });
+    log = [];
     return tab!;
   }
 
@@ -342,14 +356,16 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     expect(await service.loadTabs(s.session.sessionId)).toEqual([]);
   });
 
-  it('writes events that were never appended (recorded straight to the proof) into the archive', async () => {
+  it('writes events whose append failed into the archive', async () => {
     const s = await setup();
     service = s.service;
     const a = await s.openTab('a.c');
-    // EventRecorder を通らない記録 (contentSnapshot など) は append されず、保存のデバウンスが書く
+    // 確定の通知の append が失敗した記録 (#877) は events に無く、閉じたタブの書き込みが埋める
+    vi.mocked(service.appendEvent).mockRejectedValueOnce(new Error('transient'));
     await a.typingProof.recordContentSnapshot('snapshot');
     await a.typingProof.waitForQueueDrain();
-    expect(await storedChain(service, a.id)).toHaveLength(0);
+    await s.tabManager.whenEventsAppended(a.id);
+    expect(await storedChain(service, a.id)).toHaveLength(a.typingProof.events.length - 1);
 
     s.tabManager.closeTab(a.id);
     await s.tabManager.whenTabsRetired();
@@ -363,8 +379,11 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     const s = await setup();
     service = s.service;
     const a = await s.openTab('a.c', 'int kept;');
+    vi.mocked(service.appendEvent).mockRejectedValueOnce(new Error('transient'));
     await a.typingProof.recordContentSnapshot('not yet appended');
     await a.typingProof.waitForQueueDrain();
+    await s.tabManager.whenEventsAppended(a.id);
+    const chainBeforeClose = await storedChain(service, a.id);
     const fault = abortTransactionsAfterWriteSuccess(['put']);
 
     try {
@@ -380,7 +399,7 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     expect(row).not.toBeNull();
     expect(row?.archived).toBeUndefined();
     expect(row?.content).toBe('int kept;');
-    expect(await storedChain(service, a.id)).toEqual([]);
+    expect(await storedChain(service, a.id)).toEqual(chainBeforeClose);
     expect(log).not.toContain(`archived:${a.id}`);
     expect(MockPoswWorker.instances[0]?.terminated).toBe(1);
   });
@@ -467,7 +486,7 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     expect((await service.getTab(a.id))?.archived).toBe(true);
     expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
     // 開いたままの B には全タブ記録のイベントが入っている
-    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([2]);
+    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
   });
 
   it('keeps recording the tabs that are still open while a closed tab is waiting for its in-flight event', async () => {
@@ -486,14 +505,14 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     s.recorder.record(keystroke);
 
     // A の計算は止まったまま、B の記録は IndexedDB まで届く
-    await vi.waitFor(async () => expect(await service!.getEvents(b.id)).toHaveLength(1));
+    await vi.waitFor(async () => expect(await service!.getEvents(b.id)).toHaveLength(3));
     expect(log).toEqual([`appended:${b.id}`]);
 
     workerA.release();
     await s.tabManager.whenTabsRetired();
 
     expect(workerB.terminated).toBe(0);
-    expect(await service.getEvents(b.id)).toHaveLength(1);
+    expect(await service.getEvents(b.id)).toHaveLength(3);
     expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
   });
 });
@@ -704,8 +723,9 @@ describe('TabManager closing a tab while record requests keep arriving (#788)', 
 
     expect((await service.getTab(a.id))?.archived).toBe(true);
     expect(await storedChain(service, a.id)).toEqual(chainAtClose);
-    // 要求は捨てられず、開いたままの B に載っている (record と recordToAllTabs の 2 件)
-    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([2, 3]);
+    // 要求は捨てられず、開いたままの B に載っている (作成時の 2 件に続く record と recordToAllTabs の 2 件)
+    await s.tabManager.whenEventsAppended(b.id);
+    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([0, 1, 2, 3]);
   });
 });
 
@@ -742,6 +762,11 @@ describe('TabManager closing a tab while flushToIndexedDB is saving (#833)', () 
     service = s.service;
     const a = await s.openTab('a.c');
     const b = await s.openTab('b.c');
+    // a に flush が書く分を作る: 確定の通知の append が失敗した記録 (#877。作成時の記録は既に append 済み)
+    vi.mocked(s.service.appendEvent).mockRejectedValueOnce(new Error('transient'));
+    await a.typingProof.recordContentSnapshot('left for the flush');
+    await a.typingProof.waitForQueueDrain();
+    await s.tabManager.whenEventsAppended(a.id);
 
     // flush が a の events を書く手前で止める
     const writingA = gate();

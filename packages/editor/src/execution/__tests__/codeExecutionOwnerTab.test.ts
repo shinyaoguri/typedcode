@@ -15,13 +15,11 @@ import type { LogViewer } from '../../ui/components/LogViewer.js';
 import type { ExecutionResult } from '@typedcode/code-runtime/executor-types';
 
 const persistence = vi.hoisted(() => ({
-  saveEventToIndexedDB: vi.fn(async (_tabId: string, _event: unknown) => {}),
   saveTabsToSessionStorage: vi.fn(),
 }));
 
 vi.mock('../../core/EventPersistence.js', () => ({
   EventPersistence: class {
-    saveEventToIndexedDB = persistence.saveEventToIndexedDB;
     saveTabsToSessionStorage = persistence.saveTabsToSessionStorage;
   },
 }));
@@ -173,7 +171,6 @@ async function settle(...tabs: TabState[]): Promise<void> {
 describe('code execution events are recorded to the tab that started the run (#698)', () => {
   beforeEach(() => {
     vi.stubGlobal('Worker', MockPoswWorker);
-    persistence.saveEventToIndexedDB.mockClear();
     fake.pending = [];
   });
 
@@ -245,15 +242,14 @@ describe('code execution events are recorded to the tab that started the run (#6
     const run = runActiveTab();
     await vi.waitFor(() => expect(fake.pending).toHaveLength(1));
     await settle(a);
-    persistence.saveEventToIndexedDB.mockClear();
     close(a.id);
     fake.pending[0]?.({ success: true, exitCode: 0 } as ExecutionResult);
     await run;
     await settle(a, b);
 
     expect(executionData(b)).toEqual([]);
+    // 閉じたタブのチェーンに載らない。IndexedDB への append は確定の通知で始まる (#877) ので、載らなければ
+    // 閉じたタブの行も書き戻されない (書くと閉じたタブが復元で生き返る)
     expect(executionData(a).map((d) => d.phase)).toEqual(['start']);
-    // 閉じたタブの行を IndexedDB に書き戻さない (書くと閉じたタブが復元で生き返る)
-    expect(persistence.saveEventToIndexedDB).not.toHaveBeenCalled();
   });
 });
