@@ -59,6 +59,11 @@ export interface SignedCheckpointServiceOptions {
   backoffSchedule?: number[];
   /** 1 リクエスト最大試行回数 (バックオフ枯渇後は drop) */
   maxAttemptsPerCheckpoint?: number;
+  /**
+   * 復元で記録を切り詰めたタブ (#900 / ADR-0058)。サーバの checkpointIndex と食い違うので
+   * 以後の cp を署名に送らない
+   */
+  recordTrimmed?: boolean;
 }
 
 interface QueuedEntry {
@@ -108,6 +113,12 @@ export class SignedCheckpointService {
   private readonly fetchImpl: typeof fetch;
   private readonly backoffSchedule: number[];
   private readonly maxAttempts: number;
+  /**
+   * 復元で記録を切り詰めた (#900)。飛びより後の署名済み cp は proof から外れたが、サーバは
+   * (sessionId, tabId) ごとにその index を受け取り済みなので、残った最後の署名から index を続けると
+   * 409 で断られる。断られると分かっている要求は送らず、以後の cp は未署名のまま残す
+   */
+  private readonly recordTrimmed: boolean;
 
   /** Worker に未送信 (or 失敗中) の checkpoint */
   private readonly queue: Map<number, QueuedEntry> = new Map();
@@ -178,6 +189,12 @@ export class SignedCheckpointService {
     }
     this.backoffSchedule = options.backoffSchedule ?? DEFAULT_BACKOFF_MS;
     this.maxAttempts = options.maxAttemptsPerCheckpoint ?? DEFAULT_MAX_ATTEMPTS;
+    this.recordTrimmed = options.recordTrimmed ?? false;
+    if (this.recordTrimmed) {
+      console.warn(
+        `[SignedCheckpointService] tab ${this.tabId}: the record was trimmed on restore; checkpoints are not sent for signing (#900)`
+      );
+    }
 
     if (typeof window !== 'undefined') {
       this.onlineListener = () => this.flush();
@@ -279,6 +296,9 @@ export class SignedCheckpointService {
   // ---- internal ---------------------------------------------------------
 
   private enqueueFromCheckpoint(cp: CheckpointData): void {
+    // 切り詰めた記録 (#900) は署名しない: restore の再送と新しい cp の両方をここで止める。
+    // queue が空のままなので、export の waitForFlush は即座に抜ける
+    if (this.recordTrimmed) return;
     // data の無いイベント (削除の contentChange は data: '') に乗った cp は contentHash が空文字になる。
     // 署名 API は 64 桁 hex を要求して 400 で拒否し、昇順処理のため後続の署名まで止まる (#571)。
     // この cp は署名せずに飛ばす: 失うのはこの点の時刻アンカーだけで、次の cp で署名が再開する。

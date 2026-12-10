@@ -1,5 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
-import { CASUAL_SESSION_DB, EditorApp, NEUTRAL_PATH, readProofEvents } from './helpers/app.js';
+import {
+  CASUAL_SESSION_DB,
+  EditorApp,
+  NEUTRAL_PATH,
+  type ProofCheckpoint,
+  readProofEvents,
+  readProofJson,
+} from './helpers/app.js';
 import { allPassed, runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -12,9 +19,11 @@ import { allPassed, runVerifyCliWithResult } from './helpers/verifyCli.js';
  * 飛びは、閉じた後に session DB の events から 1 行を消して作る (保存の失敗・古い版の DB の再現)。書き換えは
  * 必ず閉じた後 (または読み直しの直前) に行う。開いている間に書き換えると、保存が行を戻しうる。
  *
- * 飛びより後の checkpoint の署名は proof から外れるので、切り詰めた後の署名はサーバの index と食い違い
- * (409)、以後の checkpoint は未署名のまま export される (#878 の判断 2。署名の再開は別 Issue)。それでも
+ * 飛びより後の checkpoint の署名は proof から外れるので、切り詰めた後の署名はサーバの index と食い違う。
+ * 断られると分かっている署名は送らず、以後の checkpoint は未署名のまま export する (#900 / ADR-0058)。
+ * 再開から export まで `/api/checkpoint/sign` を 1 度も要求せず (待ち行列が空なので export も署名を待たない)、それでも
  * proof は検証を通ることを、export を 1 回挟んで署名済みの checkpoint を飛びの先に作って確かめる。
+ * 2 回目以降の復元 (飛びは 1 回目で events から外れて見えない) でも送らない。
  *
  * 検証は `--mode fast` (確かめるのはチェーンと content の replay で、PoSW の再計算は要らない)。
  */
@@ -138,6 +147,17 @@ async function expectRecordCutBeforeGap(zipPath: string, hashes: StoredHashes, k
   expect(proofHashes.filter((hash) => truncated.has(hash))).toEqual([]);
 }
 
+/**
+ * 署名済みの checkpoint はどれも飛びの手前 (`kept` 未満) を指し、飛びより先には未署名の checkpoint が
+ * 1 つ以上ある (切り詰めた後の checkpoint は署名に送らない = #900)
+ */
+async function expectNoSignatureAfterGap(zipPath: string, kept: number): Promise<void> {
+  const checkpoints = ((await readProofJson(zipPath)) as { checkpoints?: ProofCheckpoint[] }).checkpoints ?? [];
+  const signedPastGap = checkpoints.filter((cp) => cp.signature && (cp.eventIndex ?? -1) >= kept);
+  expect(signedPastGap.map((cp) => cp.eventIndex)).toEqual([]);
+  expect(checkpoints.filter((cp) => !cp.signature && (cp.eventIndex ?? -1) >= kept).length).toBeGreaterThan(0);
+}
+
 /** 1 行目を打って保存を待ち、その時点の件数と content を返してから 2 行目を打つ */
 async function typeTwoParts(app: EditorApp): Promise<{ kept: number; keptContent: string }> {
   await app.typeCode(FIRST);
@@ -156,7 +176,20 @@ test('#878 飛びのある保存データから再開すると、記録は飛び
   await app.openCasualFresh();
   const { kept, keptContent } = await typeTwoParts(app);
   // 飛びの先に署名済みの checkpoint を作る (export は最後の checkpoint を作って署名を待つ)
+  const signedEventIndexes: number[] = [];
+  page.on('response', async (res) => {
+    if (!res.url().includes('/api/checkpoint/sign') || res.status() !== 200) return;
+    const body = (await res.json().catch(() => null)) as { envelope?: { payload?: { eventIndex?: number } } } | null;
+    const eventIndex = body?.envelope?.payload?.eventIndex;
+    if (typeof eventIndex === 'number') signedEventIndexes.push(eventIndex);
+  });
   await app.exportAllTabs();
+  await expect
+    .poll(() => signedEventIndexes.some((eventIndex) => eventIndex >= kept), {
+      message: 'precondition: a checkpoint past the gap is signed before closing',
+      timeout: 60_000,
+    })
+    .toBe(true);
   await app.waitForSynced();
   await page.close();
 
@@ -169,6 +202,12 @@ test('#878 飛びのある保存データから再開すると、記録は飛び
 
   const page2 = await context.newPage();
   const app2 = new EditorApp(page2);
+  // 切り詰めた記録の checkpoint は署名に送らない (#900)。送れば 409 で再試行し、export も署名を待つ。
+  // 要求が 0 件なら待ち行列も空で、export の waitForFlush は待たない (即座に抜けることは unit が確かめる)
+  const signRequests: string[] = [];
+  page2.on('request', (req) => {
+    if (req.url().includes('/api/checkpoint/sign')) signRequests.push(req.url());
+  });
   await page2.goto('/casual');
   const resume = page2.locator('#session-resume-btn');
   await resume.waitFor({ state: 'visible', timeout: 15_000 });
@@ -204,7 +243,9 @@ test('#878 飛びのある保存データから再開すると、記録は飛び
   // 直後の export は、飛びの手前までの記録の続きで、検証を通る
   const restoredZip = await app2.exportAllTabs();
   await expectRecordCutBeforeGap(restoredZip, hashes, kept);
+  await expectNoSignatureAfterGap(restoredZip, kept);
   expectVerifyPasses(restoredZip);
+  expect(signRequests, 'no sign request for the trimmed record').toEqual([]);
 
   // そのタブで続きを書いて export しても検証を通る
   await app2.typeCode('int c = 3;\n');
@@ -222,7 +263,10 @@ test('#878 飛びのある保存データから再開すると、記録は飛び
   const reloadedZip = await app2.exportAllTabs();
   const reloaded = (await readProofEvents(reloadedZip)).map((event) => event.hash as string);
   expect(reloaded.slice(0, continued.length)).toEqual(continued);
+  await expectNoSignatureAfterGap(reloadedZip, kept);
   expectVerifyPasses(reloadedZip);
+  // 2 回目の復元では飛びが見えないが、保全した行が切り詰めた印になって署名に送らない
+  expect(signRequests, 'no sign request after the second restore either').toEqual([]);
 });
 
 test('#878 読み直し (sessionStorage からの復元) でも、飛びの手前で切り詰めて知らせ、export が検証を通る', async ({

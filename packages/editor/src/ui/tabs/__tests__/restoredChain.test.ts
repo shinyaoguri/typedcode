@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { CheckpointData, StoredEvent } from '@typedcode/shared';
-import { findSequenceGap, trimRestoredChain } from '../restoredChain.js';
+import { findSequenceGap, isTrimmedRecord, trimRestoredChain } from '../restoredChain.js';
 
 /** 飛びの判定が読むのは sequence だけ */
 function event(sequence: number): StoredEvent {
@@ -70,5 +70,25 @@ describe('trimRestoredChain', () => {
     const trimmed = trimRestoredChain([0, 1].map(event), [checkpoint(1), checkpoint(3)]);
 
     expect([trimmed.gap, trimmed.checkpoints]).toEqual([null, [checkpoint(1)]]);
+  });
+});
+
+describe('isTrimmedRecord', () => {
+  const gap = { keptEventCount: 2, foundSequence: 3, truncatedEventCount: 2 };
+
+  it('treats a record whose gap was found on this restore as trimmed', () => {
+    expect(isTrimmedRecord(gap, [])).toBe(true);
+  });
+
+  it('treats a record trimmed on an earlier restore as trimmed through its preserved sequence-gap row', () => {
+    expect(isTrimmedRecord(null, [{ reason: 'pending-events' }, { reason: 'sequence-gap' }])).toBe(true);
+  });
+
+  it('does not treat a record that only preserved pending events as trimmed', () => {
+    expect(isTrimmedRecord(null, [{ reason: 'pending-events' }, {}])).toBe(false);
+  });
+
+  it('does not treat a record with no gap and nothing preserved as trimmed', () => {
+    expect(isTrimmedRecord(null, [])).toBe(false);
   });
 });
