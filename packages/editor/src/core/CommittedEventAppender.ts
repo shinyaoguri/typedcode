@@ -36,6 +36,14 @@ export class CommittedEventAppender {
   }
 
   /**
+   * その proof の確定の通知を外す。以後に確定したイベントは append しない (閉じたタブの後始末 = #342。
+   * 外した後に `whenTabSettled` で待てば、それより後に始まる append は無い)
+   */
+  unwatch(typingProof: TypingProof): void {
+    typingProof.setOnEventCommitted(null);
+  }
+
+  /**
    * 1 件の append を始める。同期区間で `appendEvent` を呼ぶ (確定順に開始するため)。
    * 返す Promise は reject しない。
    */

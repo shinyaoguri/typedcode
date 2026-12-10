@@ -13,9 +13,13 @@ import type { CodeExecutionEventData, FingerprintComponents } from '@typedcode/s
 import type { TabManager, TabState } from '../../ui/tabs/TabManager.js';
 import type { LogViewer } from '../../ui/components/LogViewer.js';
 import type { ExecutionResult } from '@typedcode/code-runtime/executor-types';
+import type { SessionStorageService } from '../../services/SessionStorageService.js';
+import { CommittedEventAppender } from '../../core/CommittedEventAppender.js';
 
 const persistence = vi.hoisted(() => ({
   saveTabsToSessionStorage: vi.fn(),
+  /** 確定の通知を受けた CommittedEventAppender が呼ぶ保存層の append (#877) */
+  appendEvent: vi.fn(async (_tabId: string, _event: unknown) => {}),
 }));
 
 vi.mock('../../core/EventPersistence.js', () => ({
@@ -108,10 +112,21 @@ async function makeTab(id: string, filename: string): Promise<TabState> {
   return { id, filename, language: 'javascript', typingProof } as unknown as TabState;
 }
 
+/** 初期化済みのセッションを装う保存層。append だけを数える */
+const fakeSessionService = {
+  isInitialized: () => true,
+  getCurrentSessionId: () => 'session-1',
+  appendEvent: (tabId: string, event: unknown) => persistence.appendEvent(tabId, event),
+} as unknown as SessionStorageService;
+
 async function setup() {
   const tabs = new Map<string, TabState>();
   const a = await makeTab('tab-a', 'A.js');
   const b = await makeTab('tab-b', 'B.js');
+  // TabManager.watchProofChanges と同じく、タブの proof に確定の通知の受け手を配線する (#877)
+  const appender = new CommittedEventAppender(() => fakeSessionService);
+  appender.watch(a.id, a.typingProof);
+  appender.watch(b.id, b.typingProof);
   tabs.set(a.id, a);
   tabs.set(b.id, b);
   let activeId: string | null = a.id;
@@ -151,7 +166,10 @@ async function setup() {
     switchTo: (id: string) => {
       activeId = id;
     },
-    /** TabManager.closeTab と同じく、タブを外してから active を残りへ移す */
+    /**
+     * TabManager.closeTab と同じく、タブを外してから active を残りへ移す。確定の通知は外さない (実機でも外すのは
+     * 非同期の後始末 retireTab の途中なので、閉じた直後に届いた記録の要求は EventRecorder が捨てるしかない)
+     */
     close: (id: string) => {
       tabs.delete(id);
       if (activeId === id) activeId = tabs.keys().next().value ?? null;
@@ -242,14 +260,15 @@ describe('code execution events are recorded to the tab that started the run (#6
     const run = runActiveTab();
     await vi.waitFor(() => expect(fake.pending).toHaveLength(1));
     await settle(a);
+    persistence.appendEvent.mockClear();
     close(a.id);
     fake.pending[0]?.({ success: true, exitCode: 0 } as ExecutionResult);
     await run;
     await settle(a, b);
 
     expect(executionData(b)).toEqual([]);
-    // 閉じたタブのチェーンに載らない。IndexedDB への append は確定の通知で始まる (#877) ので、載らなければ
-    // 閉じたタブの行も書き戻されない (書くと閉じたタブが復元で生き返る)
     expect(executionData(a).map((d) => d.phase)).toEqual(['start']);
+    // 閉じたタブの行を IndexedDB に書き戻さない (書くと閉じたタブが復元で生き返る)
+    expect(persistence.appendEvent.mock.calls.map(([tabId]) => tabId)).not.toContain(a.id);
   });
 });

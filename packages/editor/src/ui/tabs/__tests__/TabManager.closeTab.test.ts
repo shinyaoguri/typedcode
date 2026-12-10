@@ -237,6 +237,39 @@ async function storedChain(service: SessionStorageService, tabId: string) {
   return (await service.getEvents(tabId)).map((e) => ({ sequence: e.sequence, hash: e.hash }));
 }
 
+/**
+ * 閉じたタブの PoSW の待ちが打ち切られた (`drained: false`) 状況を作る (#877)。直接記録のイベントを計算中のまま
+ * 止め、drain は待たずに打ち切りを返す。後始末の dispose で Worker の要求が reject され、メインスレッドの計算に
+ * 回ったイベントが後から確定する。返すのは、その確定を待つ関数
+ */
+async function closeWhileDrainGivesUp(
+  s: Awaited<ReturnType<typeof setup>>,
+  tab: { id: string; typingProof: import('@typedcode/shared').TypingProof }
+) {
+  const worker = MockPoswWorker.instances.find((w) => w.terminated === 0 && w.held.length === 0)!;
+  worker.hold = true;
+  const late = tab.typingProof.recordPreExportAttestation({ ...sharedAttestation, action: 'export_proof' });
+  await vi.waitFor(() => expect(worker.held).toHaveLength(1));
+  const eventsAtClose = tab.typingProof.events.length;
+  vi.spyOn(tab.typingProof, 'waitForQueueDrain').mockResolvedValue({
+    drained: false,
+    remaining: 1,
+    reason: 'stalled',
+    waitedMs: 0,
+  });
+
+  s.tabManager.closeTab(tab.id);
+  await s.tabManager.whenTabsRetired();
+  return {
+    eventsAtClose,
+    /** 後から確定したイベントと、(配線が残っていれば) その append を待つ */
+    async lateCommit() {
+      expect((await late).recorded).toBe(true);
+      await s.tabManager.whenEventsAppended(tab.id);
+    },
+  };
+}
+
 describe('TabManager closing a tab (#342 / #317)', () => {
   let service: SessionStorageService | null = null;
 
@@ -485,7 +518,8 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     expect(log.indexOf(`appended:${a.id}`)).toBeLessThan(log.indexOf(`archived:${a.id}`));
     expect((await service.getTab(a.id))?.archived).toBe(true);
     expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
-    // 開いたままの B には全タブ記録のイベントが入っている
+    // 開いたままの B には全タブ記録のイベントが入っている (append の完了は記録の Promise ではなく受け手で待つ。#877)
+    await s.tabManager.whenEventsAppended(b.id);
     expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
   });
 
@@ -514,6 +548,18 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     expect(workerB.terminated).toBe(0);
     expect(await service.getEvents(b.id)).toHaveLength(3);
     expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
+  });
+  it('does not append to the closed tab an event that commits after its PoSW queue failed to drain (#877)', async () => {
+    const s = await setup();
+    service = s.service;
+    const a = await s.openTab('a.c');
+    const closed = await closeWhileDrainGivesUp(s, a);
+    const chainAtArchive = await storedChain(service, a.id);
+
+    await closed.lateCommit();
+
+    expect(a.typingProof.events).toHaveLength(closed.eventsAtClose + 1);
+    expect(await storedChain(service, a.id)).toEqual(chainAtArchive);
   });
 });
 
@@ -581,6 +627,19 @@ describe('TabManager closing a tab in exam mode (closedTabPolicy: delete)', () =
 
     expect(log).toEqual([`appended:${a.id}`, `deleted:${a.id}`, 'terminated:0']);
     expect(await service.getTab(a.id)).toBeNull();
+    expect(await service.getEvents(a.id)).toEqual([]);
+  });
+
+  it('leaves no orphan events row when an event commits after the deleted tab failed to drain (#877)', async () => {
+    const s = await setup();
+    service = s.service;
+    s.tabManager.setClosedTabPolicy('delete');
+    const a = await s.openTab('a.c');
+    const closed = await closeWhileDrainGivesUp(s, a);
+    expect(await service.getEvents(a.id)).toEqual([]);
+
+    await closed.lateCommit();
+
     expect(await service.getEvents(a.id)).toEqual([]);
   });
 

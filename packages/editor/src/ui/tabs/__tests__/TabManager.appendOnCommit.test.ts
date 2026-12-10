@@ -3,7 +3,8 @@
  *
  * タブの TypingProof を作る・復元する経路はすべて `watchProofChanges` を通り、そこで受け手が張られる。
  * そのため作成時に proof へ直接記録する #0 humanAttestation と languageSet も、テンプレートのタブの記録も、
- * IndexedDB から復元したタブへの記録も、デバウンス保存 (`saveToIndexedDB`) を待たずに events に入る。
+ * IndexedDB・sessionStorage (V1 / V2) から復元したタブへの記録も、デバウンス保存 (`saveToIndexedDB`) を待たずに
+ * events に入る。
  *
  * 本物の TabManager / SessionStorageService (fake-indexeddb) を使い、境界の Monaco / Turnstile / PoSW Worker
  * だけスタブする。デバウンス保存は走らせない (`saveToStorage` は no-op)。
@@ -112,6 +113,12 @@ async function newTabManager() {
   return tabManager;
 }
 
+/** 作成したタブを、リロード後の sessionStorage の控えとして読ませる (V1 は events 入り、V2 は events なし) */
+function stubSessionStorageSnapshot(snapshot: unknown): void {
+  const json = JSON.stringify(snapshot);
+  vi.stubGlobal('sessionStorage', { removeItem: vi.fn(), getItem: vi.fn(() => json), setItem: vi.fn() });
+}
+
 async function storedTypes(service: SessionStorageService, tabId: string): Promise<string[]> {
   return (await service.getEvents(tabId)).map((e) => e.type);
 }
@@ -171,6 +178,54 @@ describe('TabManager appends the events a tab commits without the debounced save
     expect(await resumed.loadFromIndexedDB(session.sessionId)).toBe(true);
     const restored = resumed.getTab(created!.id)!;
     await restored.typingProof.recordEvent({ type: 'reflectionNote', data: { text: 'after resume' } });
+    await resumed.whenEventsAppended(restored.id);
+
+    expect(await storedTypes(service, restored.id)).toEqual(['humanAttestation', 'languageSet', 'reflectionNote']);
+  });
+
+  it('stores an event recorded straight to the proof of a tab restored from the sessionStorage V2 snapshot', async () => {
+    service = await initSessionStorageService();
+    const session = await service.createSession();
+    const original = await newTabManager();
+    const created = (await original.createTab('a.c', 'c', '', { sharedAttestation }))!;
+    await original.whenEventsAppended(created.id);
+    const base = { id: created.id, filename: 'a.c', language: 'c', content: '', createdAt: created.createdAt };
+    stubSessionStorageSnapshot({
+      version: 2,
+      activeTabId: created.id,
+      tabOrder: [created.id],
+      tabSwitches: [],
+      sessionId: session.sessionId,
+      tabs: { [created.id]: { ...base, proofState: created.typingProof.serializeLightweightState() } },
+    });
+
+    const resumed = await newTabManager();
+    expect(await resumed.loadFromStorage()).toBe(true);
+    const restored = resumed.getTab(created.id)!;
+    await restored.typingProof.recordEvent({ type: 'reflectionNote', data: { text: 'after reload' } });
+    await resumed.whenEventsAppended(restored.id);
+
+    expect(await storedTypes(service, restored.id)).toEqual(['humanAttestation', 'languageSet', 'reflectionNote']);
+  });
+
+  it('stores an event recorded straight to the proof of a tab restored from the sessionStorage V1 snapshot', async () => {
+    service = await initSessionStorageService();
+    await service.createSession();
+    const original = await newTabManager();
+    const created = (await original.createTab('a.c', 'c', '', { sharedAttestation }))!;
+    await original.whenEventsAppended(created.id);
+    const base = { id: created.id, filename: 'a.c', language: 'c', content: '', createdAt: created.createdAt };
+    stubSessionStorageSnapshot({
+      version: 1,
+      activeTabId: created.id,
+      tabOrder: [created.id],
+      tabs: { [created.id]: { ...base, proofState: created.typingProof.serializeState() } },
+    });
+
+    const resumed = await newTabManager();
+    expect(await resumed.loadFromStorage()).toBe(true);
+    const restored = resumed.getTab(created.id)!;
+    await restored.typingProof.recordEvent({ type: 'reflectionNote', data: { text: 'after reload' } });
     await resumed.whenEventsAppended(restored.id);
 
     expect(await storedTypes(service, restored.id)).toEqual(['humanAttestation', 'languageSet', 'reflectionNote']);
