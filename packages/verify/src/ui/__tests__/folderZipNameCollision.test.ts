@@ -68,13 +68,13 @@ describe('a ZIP in a folder without a real folder of the same name (#836)', () =
     const fake = new FakeFolder('submissions', { 'sub.zip': await zipBytes({ [PROOF]: VALID }) });
     await s.folder.openFolder(fake.handle());
 
-    const zipRow = s.sidebar.getZipFolderIdByPath('sub');
+    const zipRow = s.zipFolderIdAt('sub.zip', 'sub');
     expect(folderRow(zipRow)).toEqual({ name: 'sub', title: 'sub' });
     // タブのパスは `sub/…` のまま
-    expect(isIn(s, s.zipTabAt(SUB_PROOF).id, zipRow)).toBe(true);
+    expect(isIn(s, s.zipTabAt('sub.zip', SUB_PROOF).id, zipRow)).toBe(true);
     // ディスク上のパスでは引けない (実フォルダの行・ファイルではない)
-    expect(s.sidebar.getFolderIdByPath('sub')).toBeUndefined();
-    expect(s.sidebar.getFileIdByPath(SUB_PROOF)).toBeUndefined();
+    expect(s.folderIdAt('sub')).toBeUndefined();
+    expect(s.fileIdAt(SUB_PROOF)).toBeUndefined();
   });
 });
 
@@ -91,32 +91,32 @@ describe('a ZIP and a real folder of the same name side by side (sub.zip and sub
     });
     await s.folder.openFolder(fake.handle());
 
-    expect(folderRow(s.sidebar.getZipFolderIdByPath('sub'))).toEqual({ name: 'sub.zip', title: 'sub.zip' });
-    expect(folderRow(s.sidebar.getFolderIdByPath('sub')).name).toBe('sub');
-    expect(folderRow(s.sidebar.getZipFolderIdByPath('nested/sub'))).toEqual({
+    expect(folderRow(s.zipFolderIdAt('sub.zip', 'sub'))).toEqual({ name: 'sub.zip', title: 'sub.zip' });
+    expect(folderRow(s.folderIdAt('sub')).name).toBe('sub');
+    expect(folderRow(s.zipFolderIdAt('nested/sub.zip', 'nested/sub'))).toEqual({
       name: 'sub.zip',
       title: 'nested/sub.zip',
     });
-    expect(folderRow(s.sidebar.getFolderIdByPath('nested/sub')).name).toBe('sub');
+    expect(folderRow(s.folderIdAt('nested/sub')).name).toBe('sub');
     // 同名の実フォルダが無い ZIP はそのまま
-    expect(folderRow(s.sidebar.getZipFolderIdByPath('other')).name).toBe('other');
+    expect(folderRow(s.zipFolderIdAt('other.zip', 'other')).name).toBe('other');
   });
 
   it('follows a real folder of the same name added and removed while watching', async () => {
     const s = folderStack();
     const fake = new FakeFolder('submissions', { 'sub.zip': await zipBytes({ [PROOF]: VALID }) });
     await s.folder.openFolder(fake.handle());
-    const zipRow = s.sidebar.getZipFolderIdByPath('sub');
+    const zipRow = s.zipFolderIdAt('sub.zip', 'sub');
     expect(folderRow(zipRow).name).toBe('sub');
 
     fake.write('sub/notes.txt', 'notes');
     await s.sync();
     expect(folderRow(zipRow).name).toBe('sub.zip');
-    expect(folderRow(s.sidebar.getFolderIdByPath('sub')).name).toBe('sub');
+    expect(folderRow(s.folderIdAt('sub')).name).toBe('sub');
 
     fake.remove('sub/notes.txt');
     await s.sync();
-    expect(s.sidebar.getFolderIdByPath('sub')).toBeUndefined();
+    expect(s.folderIdAt('sub')).toBeUndefined();
     expect(folderRow(zipRow).name).toBe('sub');
   });
 
@@ -136,13 +136,13 @@ describe('a ZIP and a real folder of the same name side by side (sub.zip and sub
       await s.folder.openFolder(fake.handle());
       await s.drain();
 
-      const zipTab = s.zipTabAt(SUB_PROOF);
+      const zipTab = s.zipTabAt('sub.zip', SUB_PROOF);
       const diskTab = s.tabAt(SUB_PROOF);
       expect(zipTab.id).not.toBe(diskTab.id);
       expect(s.tabManager.getAllTabs().filter((tab) => tab.proofData)).toHaveLength(2);
 
-      const zipRow = s.sidebar.getZipFolderIdByPath('sub');
-      const diskRow = s.sidebar.getFolderIdByPath('sub');
+      const zipRow = s.zipFolderIdAt('sub.zip', 'sub');
+      const diskRow = s.folderIdAt('sub');
       expect(zipRow).toBeDefined();
       expect(diskRow).toBeDefined();
       expect(zipRow).not.toBe(diskRow);
@@ -150,11 +150,11 @@ describe('a ZIP and a real folder of the same name side by side (sub.zip and sub
       expect(isIn(s, diskTab.id, diskRow)).toBe(true);
 
       // ZIP の中のフォルダ (`src/`) と実フォルダの中のフォルダ (`sub/src/`) も、それぞれの親の下に入る
-      const zipSrc = s.sidebar.getZipFolderIdByPath('sub/src');
-      const diskSrc = s.sidebar.getFolderIdByPath('sub/src');
+      const zipSrc = s.zipFolderIdAt('sub.zip', 'sub/src');
+      const diskSrc = s.folderIdAt('sub/src');
       expect(parentOf(s, zipSrc)).toBe(zipRow);
       expect(parentOf(s, diskSrc)).toBe(diskRow);
-      expect(isIn(s, s.zipTabAt('sub/src/valid.js').id, zipSrc)).toBe(true);
+      expect(isIn(s, s.zipTabAt('sub.zip', 'sub/src/valid.js').id, zipSrc)).toBe(true);
       expect(isIn(s, s.tabAt('sub/src/valid.js').id, diskSrc)).toBe(true);
 
       expect(zipTab.proofData?.content).toBe(JSON.parse(inZip).content);
@@ -174,7 +174,7 @@ describe('watching a folder with sub.zip and sub/ side by side (#836)', () => {
       [SUB_PROOF]: TAMPERED,
     });
     await s.folder.openFolder(fake.handle());
-    return { s, fake, zipTab: s.zipTabAt(SUB_PROOF).id, diskTab: s.tabAt(SUB_PROOF).id };
+    return { s, fake, zipTab: s.zipTabAt('sub.zip', SUB_PROOF).id, diskTab: s.tabAt(SUB_PROOF).id };
   }
 
   it('keeps the tab of the real folder after sub.zip is deleted', async () => {
@@ -184,9 +184,9 @@ describe('watching a folder with sub.zip and sub/ side by side (#836)', () => {
     await s.sync();
 
     expect(s.tabManager.getTab(zipTab)).toBeFalsy();
-    expect(s.sidebar.getZipFolderIdByPath('sub')).toBeUndefined();
+    expect(s.zipFolderIdAt('sub.zip', 'sub')).toBeUndefined();
     expect(s.tabAt(SUB_PROOF).id).toBe(diskTab);
-    expect(isIn(s, diskTab, s.sidebar.getFolderIdByPath('sub'))).toBe(true);
+    expect(isIn(s, diskTab, s.folderIdAt('sub'))).toBe(true);
     expect(s.tabAt(SUB_PROOF).proofData?.content).toBe('TAMPERED CONTENT');
   });
 
@@ -197,11 +197,11 @@ describe('watching a folder with sub.zip and sub/ side by side (#836)', () => {
     await s.sync();
 
     expect(s.tabManager.getTab(diskTab)).toBeFalsy();
-    expect(s.sidebar.getFolderIdByPath('sub')).toBeUndefined();
-    const zipRow = s.sidebar.getZipFolderIdByPath('sub');
-    expect(s.zipTabAt(SUB_PROOF).id).toBe(zipTab);
+    expect(s.folderIdAt('sub')).toBeUndefined();
+    const zipRow = s.zipFolderIdAt('sub.zip', 'sub');
+    expect(s.zipTabAt('sub.zip', SUB_PROOF).id).toBe(zipTab);
     expect(isIn(s, zipTab, zipRow)).toBe(true);
-    expect(s.zipTabAt(SUB_PROOF).proofData?.content).toBe('ok');
+    expect(s.zipTabAt('sub.zip', SUB_PROOF).proofData?.content).toBe('ok');
     // 実フォルダが無くなったので、ZIP の行は `.zip` を除いた名前に戻る
     expect(folderRow(zipRow).name).toBe('sub');
 
@@ -220,7 +220,7 @@ describe('watching a folder with sub.zip and sub/ side by side (#836)', () => {
     await vi.waitFor(() => expect(s.tabAt(SUB_PROOF).proofData?.content).toBe('ok'));
 
     expect(s.tabAt(SUB_PROOF).id).toBe(diskTab);
-    expect(s.zipTabAt(SUB_PROOF).id).toBe(zipTab);
+    expect(s.zipTabAt('sub.zip', SUB_PROOF).id).toBe(zipTab);
     expect(s.tabManager.getAllTabs().filter((tab) => tab.proofData)).toHaveLength(2);
   });
 
@@ -232,11 +232,11 @@ describe('watching a folder with sub.zip and sub/ side by side (#836)', () => {
     await s.sync();
     await s.drain();
 
-    expect(s.zipTabAt(SUB_PROOF).id).toBe(zipTab);
+    expect(s.zipTabAt('sub.zip', SUB_PROOF).id).toBe(zipTab);
     expect(s.tabAt(SUB_PROOF).id).toBe(diskTab);
-    expect(s.zipTabAt(SUB_PROOF).proofData?.content).toBe('ok');
+    expect(s.zipTabAt('sub.zip', SUB_PROOF).proofData?.content).toBe('ok');
     expect(s.tabAt(SUB_PROOF).proofData?.content).toBe('TAMPERED CONTENT');
-    expect(s.zipTabAt(SUB_PROOF).verificationResult?.valid).toBe(true);
+    expect(s.zipTabAt('sub.zip', SUB_PROOF).verificationResult?.valid).toBe(true);
     expect(s.tabAt(SUB_PROOF).verificationResult?.valid).toBe(false);
   });
 });

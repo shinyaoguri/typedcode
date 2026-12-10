@@ -188,7 +188,7 @@ function stack() {
   }
 
   function tabAt(path: string): VerifyTabState {
-    const id = sidebar.getFileIdByPath(path);
+    const id = sidebar.getFileIdByPath('folder', path);
     const tab = id ? tabManager.getTab(id) : undefined;
     if (!tab) throw new Error(`no tab for ${path}`);
     return tab;

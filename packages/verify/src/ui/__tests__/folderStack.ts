@@ -136,14 +136,37 @@ export function folderStack() {
     return tab;
   }
 
-  /** ディスク上のファイルのタブ (`path` はフォルダ内の FSA パス) */
-  function tabAt(path: string): VerifyTabState {
-    return tabOf(sidebar.getFileIdByPath(path), path);
+  /** 監視中のフォルダのファイルのタブ ID (`path` はフォルダ内の FSA パス。監視の通知と同じ引き方) */
+  function fileIdAt(path: string): string | undefined {
+    return sidebar.getFileIdByPath(folder.getWatchedRootFolderId(), path);
   }
 
-  /** フォルダ内の ZIP から開いたタブ (`path` はタブのパス。`sub.zip` の中の `a_proof.json` なら `sub/a_proof.json`。#836) */
-  function zipTabAt(path: string): VerifyTabState {
-    return tabOf(sidebar.getZipFileIdByPath(path), path);
+  /** 監視中のフォルダの行の ID */
+  function folderIdAt(path: string): string | undefined {
+    return sidebar.getFolderIdByPath(folder.getWatchedRootFolderId(), path);
+  }
+
+  /**
+   * フォルダ内の ZIP (`zipPath` はその FSA パス) から開いたタブの ID。`path` はタブのパス (`sub.zip` の中の
+   * `a_proof.json` なら `sub/a_proof.json`。#836 / #974)
+   */
+  function zipFileIdAt(zipPath: string, path: string): string | undefined {
+    return sidebar.getFileIdByPath(folder.getZipFolderId(zipPath), path);
+  }
+
+  /** フォルダ内の ZIP から開いた行の ID (`path` は行のパス。`sub.zip` なら `sub`・`sub/src`) */
+  function zipFolderIdAt(zipPath: string, path: string): string | undefined {
+    return sidebar.getFolderIdByPath(folder.getZipFolderId(zipPath), path);
+  }
+
+  /** 監視中のフォルダのファイルのタブ */
+  function tabAt(path: string): VerifyTabState {
+    return tabOf(fileIdAt(path), path);
+  }
+
+  /** フォルダ内の ZIP から開いたタブ */
+  function zipTabAt(zipPath: string, path: string): VerifyTabState {
+    return tabOf(zipFileIdAt(zipPath, path), `${zipPath}: ${path}`);
   }
 
   /** フォルダの外からファイル (ZIP など) を入れる (ドロップ・ファイル選択と同じ FileController.processFile) */
@@ -151,5 +174,20 @@ export function folderStack() {
     return files.processFile(file);
   }
 
-  return { folder, sidebar, tabManager, waiting, enqueued, drain, sync, tabAt, zipTabAt, importFile };
+  return {
+    folder,
+    sidebar,
+    tabManager,
+    waiting,
+    enqueued,
+    drain,
+    sync,
+    fileIdAt,
+    folderIdAt,
+    zipFileIdAt,
+    zipFolderIdAt,
+    tabAt,
+    zipTabAt,
+    importFile,
+  };
 }

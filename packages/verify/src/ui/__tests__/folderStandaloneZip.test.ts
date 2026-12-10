@@ -34,7 +34,7 @@ async function openWithStandaloneZip() {
   const fake = new FakeFolder('submissions', { [PROOF]: VALID, 'src/valid.js': 'ok' });
   await s.folder.openFolder(fake.handle());
   const folderProof = s.tabAt(PROOF).id;
-  const folderSrc = s.sidebar.getFolderIdByPath('src');
+  const folderSrc = s.folderIdAt('src');
 
   await s.importFile(await zipFile('x.zip', { [PROOF]: OTHER, 'src/valid.js': 'ok' }));
   const standalone = s.tabManager.getAllTabs().filter((tab) => tab.id !== folderProof && tab.proofData);
@@ -59,8 +59,8 @@ describe('a ZIP opened from outside a watched folder that has the same paths ins
   it('keeps the disk paths pointing at the rows and tabs of the watched folder', async () => {
     const { s, folderProof, folderSrc } = await openWithStandaloneZip();
 
-    expect(s.sidebar.getFileIdByPath(PROOF)).toBe(folderProof);
-    expect(s.sidebar.getFolderIdByPath('src')).toBe(folderSrc);
+    expect(s.fileIdAt(PROOF)).toBe(folderProof);
+    expect(s.folderIdAt('src')).toBe(folderSrc);
   });
 
   it('reloads only the tab of the watched folder after its proof changes', async () => {
@@ -77,9 +77,9 @@ describe('a ZIP opened from outside a watched folder that has the same paths ins
 
     fake.write('src/added.js', 'added');
     await s.sync();
-    await vi.waitFor(() => expect(s.sidebar.getFileIdByPath('src/added.js')).toBeDefined());
+    await vi.waitFor(() => expect(s.fileIdAt('src/added.js')).toBeDefined());
 
-    const added = s.sidebar.getFileIdByPath('src/added.js')!;
+    const added = s.fileIdAt('src/added.js')!;
     expect(s.sidebar.getFilesInFolder(folderSrc!)).toContain(added);
     expect(s.sidebar.getFilesInFolder(standaloneSrc)).not.toContain(added);
   });
@@ -92,7 +92,7 @@ describe('a ZIP opened from outside a watched folder that has the same paths ins
     fake.remove('src/valid.js');
     await s.sync();
 
-    expect(s.sidebar.getFolderIdByPath('src')).toBeUndefined();
+    expect(s.folderIdAt('src')).toBeUndefined();
     expect(s.sidebar.getAllFolders().some((folder) => folder.id === folderSrc)).toBe(false);
     expect(s.sidebar.getAllFolders().some((folder) => folder.id === standaloneSrc)).toBe(true);
     expect(s.sidebar.getFilesInFolder(standaloneSrc)).toEqual(standaloneSource);

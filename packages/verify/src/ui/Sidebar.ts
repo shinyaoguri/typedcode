@@ -29,28 +29,15 @@ export interface SidebarFolder {
 }
 
 /**
- * パスの表の名前空間。`disk` は監視中のフォルダ (`sourceType: 'fsaccess'`) の行とその中のファイル、`zip` はその
- * フォルダ内の ZIP から開いた行 (`sourceType: 'zip'`) とその中のファイル、`loose` はそれ以外 (フォルダの外から入れた
- * ZIP・ファイル)。ディスク上のパスで引く (監視の通知) のは `disk` だけ
+ * パスで引く表のキー (#836 / #968 / #974 / #975)。行・ファイルは「スコープ」(属する最も近い境界の行。境界は親の無い
+ * 行か、フォルダ内の ZIP の行) ごとにパスを持ち、別のスコープのパスとは重ならない。フォルダ内の ZIP のタブのパス
+ * (`sub.zip` なら `sub/…`) は同じ階層の実フォルダ `sub/` や別の ZIP (`sub/inner.zip` の `sub/inner/…`) のパスと、
+ * フォルダの外から入れた ZIP の行のパス (ZIP 内のパス `src/…`) や前に開いたフォルダの行のパスは、監視中のフォルダの
+ * パスと重なりうる。同じキーに入れると後から入った方が表を上書きし、監視の通知や読み直しが別のスコープの行・タブに
+ * 当たるので、スコープの行 ID でキーを分ける。NUL はファイル名に現れないので、ID とパスの境目が曖昧にならない
  */
-type PathOrigin = 'disk' | 'zip' | 'loose';
-const PATH_ORIGINS: readonly PathOrigin[] = ['disk', 'zip', 'loose'];
-
-/**
- * パスで引く表のキー (#836 / #968)。ZIP から開いた行のパス (`sub.zip` なら `sub/…`) は同じ階層の実フォルダ `sub/`
- * の行のパスと、フォルダの外から入れた ZIP の行のパス (ZIP 内のパス `src/…`) は監視中のフォルダの行のパスと重なり
- * うる。同じキーに入れると後から入った方が表を上書きし、実フォルダのファイルを別の行の下に入れる・監視の削除や
- * 更新が別のタブに当たる、といった取り違えが起きるので、名前空間を常に分ける。NUL はファイル名に現れないので、
- * 実際のパスと重ならない
- */
-function pathKey(path: string, origin: PathOrigin): string {
-  return origin === 'disk' ? path : `\0${origin}\0${path}`;
-}
-
-function folderOrigin(folder: SidebarFolder): PathOrigin {
-  if (folder.sourceType === 'fsaccess') return 'disk';
-  if (folder.sourceType === 'zip') return 'zip';
-  return 'loose';
+function pathKey(scopeId: string, path: string): string {
+  return `${scopeId}\0${path}`;
 }
 
 function toSidebarFolder(folder: HierarchicalFolder): SidebarFolder {
@@ -76,8 +63,10 @@ export class Sidebar {
 
   private files: Map<string, SidebarFile> = new Map();
   private folders: Map<string, SidebarFolder> = new Map();
-  private foldersByPath: Map<string, string> = new Map(); // pathKey(path, origin) -> folderId
-  private filesByPath: Map<string, string> = new Map(); // pathKey(relativePath, origin) -> fileId
+  private foldersByPath: Map<string, string> = new Map(); // pathKey(scopeId, path) -> folderId
+  private filesByPath: Map<string, string> = new Map(); // pathKey(scopeId, relativePath) -> fileId
+  private folderKeys: Map<string, string> = new Map(); // folderId -> 入れたときのキー (外すときに使う)
+  private fileKeys: Map<string, string> = new Map(); // fileId -> 入れたときのキー
   private activeFileId: string | null = null;
   private isResizing = false;
   private isDragOver = false;
@@ -214,61 +203,65 @@ export class Sidebar {
   private registerFolder(folder: SidebarFolder): void {
     this.folders.set(folder.id, folder);
     if (folder.path) {
-      this.foldersByPath.set(pathKey(folder.path, folderOrigin(folder)), folder.id);
+      const key = pathKey(this.scopeOf(folder.id), folder.path);
+      this.foldersByPath.set(key, folder.id);
+      this.folderKeys.set(folder.id, key);
     }
   }
 
-  /** ファイルの名前空間は属するフォルダで決まる (監視中のフォルダのファイルは必ずそのフォルダの行の下に入る) */
+  /**
+   * 行のスコープ (#975)。親を辿り、最初に当たる境界の行 (親の無い行か、フォルダ内の ZIP の行) の ID。監視中の
+   * フォルダの行はそのルート、フォルダ内の ZIP の中の行はその ZIP の行、フォルダの外から入れた ZIP の行はその ZIP の
+   * 行がスコープになる。行に属さないファイルは空のスコープ
+   */
+  private scopeOf(folderId: string | undefined): string {
+    let id = folderId;
+    for (let depth = 0; id && depth <= this.folders.size; depth++) {
+      const folder = this.folders.get(id);
+      if (!folder?.parentId || folder.zipPath) return id;
+      id = folder.parentId;
+    }
+    return id ?? '';
+  }
+
   private indexFile(file: SidebarFile): void {
     if (!file.relativePath) return;
-    const folder = file.folderId ? this.folders.get(file.folderId) : undefined;
-    this.filesByPath.set(pathKey(file.relativePath, folder ? folderOrigin(folder) : 'loose'), file.id);
+    const key = pathKey(this.scopeOf(file.folderId), file.relativePath);
+    this.filesByPath.set(key, file.id);
+    this.fileKeys.set(file.id, key);
   }
 
-  /** 表がそのファイルを指しているときだけ外す (同じパスの別の行の項目を消さない) */
-  private unindexFile(file: SidebarFile): void {
-    if (!file.relativePath) return;
-    for (const origin of PATH_ORIGINS) {
-      const key = pathKey(file.relativePath, origin);
-      if (this.filesByPath.get(key) === file.id) this.filesByPath.delete(key);
-    }
+  /** 入れたときのキーを、表がその行を指しているときだけ外す (同じパスの別の行の項目を消さない) */
+  private unindex(byPath: Map<string, string>, keys: Map<string, string>, id: string): void {
+    const key = keys.get(id);
+    if (key === undefined) return;
+    keys.delete(id);
+    if (byPath.get(key) === id) byPath.delete(key);
   }
 
-  // パスからフォルダを検索 (実フォルダの行。ZIP から開いた行は getZipFolderIdByPath で引く)
-  findFolderByPath(path: string): SidebarFolder | undefined {
-    const folderId = this.foldersByPath.get(pathKey(path, 'disk'));
-    if (folderId) {
-      return this.folders.get(folderId);
-    }
-    return undefined;
+  // スコープ (監視中のフォルダのルートの行・フォルダ内の ZIP の行など) の中のパスからフォルダを検索
+  findFolderByPath(scopeId: string | null | undefined, path: string): SidebarFolder | undefined {
+    const folderId = this.getFolderIdByPath(scopeId, path);
+    return folderId ? this.folders.get(folderId) : undefined;
   }
 
-  // パスからファイルを検索 (実ファイルの行。ZIP から開いた行は getZipFileIdByPath で引く)
-  findFileByPath(path: string): SidebarFile | undefined {
-    const fileId = this.filesByPath.get(pathKey(path, 'disk'));
-    if (fileId) {
-      return this.files.get(fileId);
-    }
-    return undefined;
+  // スコープの中のパスからファイルを検索
+  findFileByPath(scopeId: string | null | undefined, path: string): SidebarFile | undefined {
+    const fileId = this.getFileIdByPath(scopeId, path);
+    return fileId ? this.files.get(fileId) : undefined;
   }
 
-  // パスからフォルダIDを取得 (実フォルダの行。監視の通知などディスク上のパスで引く)
-  getFolderIdByPath(path: string): string | undefined {
-    return this.foldersByPath.get(pathKey(path, 'disk'));
-  }
-
-  /** フォルダ内の ZIP から開いた行を、その表示上のパス (`sub.zip` なら `sub`・`sub/src`) で引く (#836) */
-  getZipFolderIdByPath(path: string): string | undefined {
-    return this.foldersByPath.get(pathKey(path, 'zip'));
+  /**
+   * スコープの中のパスからフォルダIDを取得。監視の通知 (ディスク上のパス) は監視中のフォルダのルートの行を、
+   * フォルダ内の ZIP の行・タブ (`sub.zip` なら `sub`・`sub/src`) はその ZIP の行をスコープに渡す
+   */
+  getFolderIdByPath(scopeId: string | null | undefined, path: string): string | undefined {
+    return scopeId ? this.foldersByPath.get(pathKey(scopeId, path)) : undefined;
   }
 
   // フォルダを削除（中のファイルも削除）
   removeFolder(folderId: string): void {
-    const folder = this.folders.get(folderId);
-    if (folder?.path) {
-      const key = pathKey(folder.path, folderOrigin(folder));
-      if (this.foldersByPath.get(key) === folderId) this.foldersByPath.delete(key);
-    }
+    this.unindex(this.foldersByPath, this.folderKeys, folderId);
     this.folders.delete(folderId);
 
     // 子フォルダも削除
@@ -288,8 +281,7 @@ export class Sidebar {
       }
     });
     filesToRemove.forEach((id) => {
-      const file = this.files.get(id);
-      if (file) this.unindexFile(file);
+      this.unindex(this.filesByPath, this.fileKeys, id);
       this.files.delete(id);
       if (this.activeFileId === id) {
         this.activeFileId = null;
@@ -298,9 +290,9 @@ export class Sidebar {
     this.render();
   }
 
-  // パスでフォルダを削除 (実フォルダの行)
-  removeFolderByPath(path: string): void {
-    const folderId = this.getFolderIdByPath(path);
+  // スコープの中のパスでフォルダを削除
+  removeFolderByPath(scopeId: string | null | undefined, path: string): void {
+    const folderId = this.getFolderIdByPath(scopeId, path);
     if (folderId) {
       this.removeFolder(folderId);
     }
@@ -332,8 +324,7 @@ export class Sidebar {
   }
 
   removeFile(id: string): void {
-    const file = this.files.get(id);
-    if (file) this.unindexFile(file);
+    this.unindex(this.filesByPath, this.fileKeys, id);
     this.files.delete(id);
     if (this.activeFileId === id) {
       this.activeFileId = null;
@@ -341,22 +332,20 @@ export class Sidebar {
     this.render();
   }
 
-  // パスでファイルを削除 (実ファイルの行)
-  removeFileByPath(path: string): void {
-    const fileId = this.getFileIdByPath(path);
+  // スコープの中のパスでファイルを削除
+  removeFileByPath(scopeId: string | null | undefined, path: string): void {
+    const fileId = this.getFileIdByPath(scopeId, path);
     if (fileId) {
       this.removeFile(fileId);
     }
   }
 
-  // パスからファイルIDを取得 (実ファイルの行。監視の通知などディスク上のパスで引く)
-  getFileIdByPath(path: string): string | undefined {
-    return this.filesByPath.get(pathKey(path, 'disk'));
-  }
-
-  /** フォルダ内の ZIP から開いたファイルを、そのタブのパス (`sub.zip` の中の `a_proof.json` なら `sub/a_proof.json`) で引く (#836) */
-  getZipFileIdByPath(path: string): string | undefined {
-    return this.filesByPath.get(pathKey(path, 'zip'));
+  /**
+   * スコープの中のパスからファイルIDを取得。監視中のフォルダのファイルは FSA パス、フォルダ内の ZIP のタブは
+   * そのタブのパス (`sub.zip` の中の `a_proof.json` なら `sub/a_proof.json`) で引く
+   */
+  getFileIdByPath(scopeId: string | null | undefined, path: string): string | undefined {
+    return scopeId ? this.filesByPath.get(pathKey(scopeId, path)) : undefined;
   }
 
   updateFileStatus(id: string, status: FileStatus, progress?: number): void {
@@ -459,6 +448,8 @@ export class Sidebar {
     this.folders.clear();
     this.foldersByPath.clear();
     this.filesByPath.clear();
+    this.folderKeys.clear();
+    this.fileKeys.clear();
     this.activeFileId = null;
     this.render();
   }
