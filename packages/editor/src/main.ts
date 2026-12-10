@@ -132,7 +132,7 @@ import { showBootFailure } from './app/bootFailure.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import { resolveNewTabProofSpec } from './config/proofSpec.js';
+import { TYPING_PROOF_V1_SPEC } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import { startNewSession } from './app/sessionStart.js';
 
@@ -1028,15 +1028,17 @@ async function runExamUnlock(appCtx: AppContext): Promise<void> {
   // #236: ゲートの表示中に Turnstile + session/start を並行して先行取得する (widget はゲートの中)。
   // 得た token は #0 の verified の印と署名専用 token (ADR-0027) に使う。解錠はこれを待たない (ADR-0006)。
   const slot = gate.attestationSlot();
-  // 先取りする token の仕様は、ゲートを描いた時点ではファイルの形式が分からないので新しいタブの既定に合わせる (#935)。
-  // 解錠したファイルの形式と違えば、タブを作るときに TabManager がその仕様の署名専用 token を取り直す
+  // 先取りする token の仕様は typing-proof@1 に固定する (#935 / #963)。ゲートを描いた時点ではファイルの形式が分からず、
+  // editor は legacy の token を取らないので、取れるのはこの仕様だけ。新しいタブの既定 (`resolveNewTabProofSpec()`) に
+  // 合わせると、dev の上書き (legacy) の下では先行取得が走らず、exam-package@1 の試験の #0 が verified にならない。
+  // #0 の verified の印は Turnstile の結果で決まり、token の仕様には依らない (legacy の `.tcexam` でも同じ)
   const preAttestation = slot
     ? (appCtx.tabManager?.startExamPreAttestation(
         {
           ...slot,
           onStateChange: (state) => gate.setAttestationState(state),
         },
-        resolveNewTabProofSpec()
+        TYPING_PROOF_V1_SPEC
       ) ?? null)
     : null;
 
