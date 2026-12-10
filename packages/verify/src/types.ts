@@ -400,6 +400,11 @@ export interface HierarchicalFolder {
   expanded: boolean;
   depth: number;
   sourceType?: 'fsaccess' | 'zip' | 'file';
+  /**
+   * フォルダ内の ZIP から開いた行 (ZIP の配下の行ではなく ZIP そのもの) の、ZIP 自体のパス (`nested/sub.zip`)。
+   * 同じ階層に同名の実フォルダがあるときの表示名に使う (#836)
+   */
+  zipPath?: string;
   directoryHandle?: FileSystemDirectoryHandle;
 }
 

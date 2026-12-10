@@ -91,7 +91,7 @@ async function openBothWays(proof: string, extra: Record<string, string | Uint8A
   await viaZip.folder.openFolder(
     new FakeFolder('submission', { ...extra, 'sub.zip': await zipBytes({ 'sub_proof.json': proof }) }).handle()
   );
-  const zip = screenshotSummaryOf(viaZip.tabAt('sub/sub_proof.json'));
+  const zip = screenshotSummaryOf(viaZip.zipTabAt('sub.zip', 'sub/sub_proof.json'));
 
   // 画面 (Sidebar の DOM) は 1 つなので、組み立て直してから開く
   stopAllWatching();
@@ -142,7 +142,7 @@ describe("chain backing of the folder's screenshots for the proof of a ZIP witho
       }).handle()
     );
 
-    const tab = s.tabAt('sub/sub_proof.json');
+    const tab = s.zipTabAt('sub.zip', 'sub/sub_proof.json');
     expect(tab.screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
     expect(screenshotSummaryOf(tab)).toMatchObject({ total: 1, tampered: 0 });
   });
@@ -153,13 +153,13 @@ describe("chain backing of the folder's screenshots for the proof of a ZIP witho
  * (#786) なので、集合を取り直してフォルダのスクショを読み直す。期待は「その状態のフォルダを開き直したときと同じ判定」。
  */
 describe("chain backing of the folder's screenshots while a ZIP in the watched folder changes (#834)", () => {
-  /** `files` のフォルダを新しく開いたときの、`path` のタブのスクショの集計 */
-  async function summaryOnOpen(files: Record<string, string | Uint8Array>, path: string) {
+  /** `files` のフォルダを新しく開いたときの、`path` のタブ (`zip` なら ZIP から開いたタブ) のスクショの集計 */
+  async function summaryOnOpen(files: Record<string, string | Uint8Array>, path: string, zip = false) {
     stopAllWatching();
     mountVerifyIndexHtml();
     const fresh = folderStack();
     await fresh.folder.openFolder(new FakeFolder('submission', files).handle());
-    return screenshotSummaryOf(fresh.tabAt(path));
+    return screenshotSummaryOf(zip ? fresh.zipTabAt('sub.zip', path) : fresh.tabAt(path));
   }
 
   /** 監視を 1 回回し、ZIP の取り込みとスクショの読み直しが落ち着くまで待つ */
@@ -187,10 +187,10 @@ describe("chain backing of the folder's screenshots while a ZIP in the watched f
       const fake = new FakeFolder('submission', base);
       await s.folder.openFolder(fake.handle());
       fake.write('sub.zip', zip);
-      await syncZip(s, () => expect(() => s.tabAt('sub/sub_proof.json')).not.toThrow());
-      const watched = screenshotSummaryOf(s.tabAt('sub/sub_proof.json'));
+      await syncZip(s, () => expect(() => s.zipTabAt('sub.zip', 'sub/sub_proof.json')).not.toThrow());
+      const watched = screenshotSummaryOf(s.zipTabAt('sub.zip', 'sub/sub_proof.json'));
 
-      const opened = await summaryOnOpen({ ...base, 'sub.zip': zip }, 'sub/sub_proof.json');
+      const opened = await summaryOnOpen({ ...base, 'sub.zip': zip }, 'sub/sub_proof.json', true);
       expect(watched).toEqual(opened);
     }
   );
@@ -204,7 +204,7 @@ describe("chain backing of the folder's screenshots while a ZIP in the watched f
     const s = folderStack();
     const fake = new FakeFolder('submission', files);
     await s.folder.openFolder(fake.handle());
-    expect(screenshotSummaryOf(s.tabAt('sub/sub_proof.json'))).toMatchObject({ total: 1, tampered: 1 });
+    expect(screenshotSummaryOf(s.zipTabAt('sub.zip', 'sub/sub_proof.json'))).toMatchObject({ total: 1, tampered: 1 });
 
     // 読み直しは ZIP の proof (先に取り込んだ) を控えてから、単独の proof (z_ で後に並ぶ) を読む。
     // 監視の 1 回の走査での getFile(): ZIP は 走査 → 取り込み → 読み直しの一覧 → 集合、単独の proof は
@@ -225,18 +225,18 @@ describe("chain backing of the folder's screenshots while a ZIP in the watched f
       }
     };
     const replaced = await zipBytes({ 'sub_proof.json': await proofCapturing(GENUINE) });
-    const before = s.tabAt('sub/sub_proof.json').id;
+    const before = s.zipTabAt('sub.zip', 'sub/sub_proof.json').id;
     fake.write('sub.zip', replaced);
     const synced = s.sync();
     await vi.waitFor(() => expect(rereading).toBe(true));
     releaseImport();
-    await vi.waitFor(() => expect(s.tabAt('sub/sub_proof.json').id).not.toBe(before));
+    await vi.waitFor(() => expect(s.zipTabAt('sub.zip', 'sub/sub_proof.json').id).not.toBe(before));
     releaseReread();
     await synced;
     await s.folder.whenScreenshotsResynced();
 
-    const watched = screenshotSummaryOf(s.tabAt('sub/sub_proof.json'));
-    expect(watched).toEqual(await summaryOnOpen({ ...files, 'sub.zip': replaced }, 'sub/sub_proof.json'));
+    const watched = screenshotSummaryOf(s.zipTabAt('sub.zip', 'sub/sub_proof.json'));
+    expect(watched).toEqual(await summaryOnOpen({ ...files, 'sub.zip': replaced }, 'sub/sub_proof.json', true));
     expect(watched).toMatchObject({ total: 1, tampered: 0 });
   });
 
@@ -257,9 +257,9 @@ describe("chain backing of the folder's screenshots while a ZIP in the watched f
     expect(screenshotSummaryOf(s.tabAt('other_proof.json'))).toMatchObject({ total: 1, tampered: 0 });
 
     const replaced = await zipBytes({ 'sub_proof.json': await proofCapturing(OTHER) });
-    const before = s.tabAt('sub/sub_proof.json').id;
+    const before = s.zipTabAt('sub.zip', 'sub/sub_proof.json').id;
     fake.write('sub.zip', replaced);
-    await syncZip(s, () => expect(s.tabAt('sub/sub_proof.json').id).not.toBe(before));
+    await syncZip(s, () => expect(s.zipTabAt('sub.zip', 'sub/sub_proof.json').id).not.toBe(before));
     const watched = screenshotSummaryOf(s.tabAt('other_proof.json'));
 
     expect(watched).toEqual(await summaryOnOpen({ ...files, 'sub.zip': replaced }, 'other_proof.json'));
@@ -273,7 +273,7 @@ describe("chain backing of the folder's screenshots while a ZIP in the watched f
     await s.folder.openFolder(fake.handle());
 
     fake.remove('sub.zip');
-    await syncZip(s, () => expect(s.sidebar.getFileIdByPath('sub/sub_proof.json')).toBeUndefined());
+    await syncZip(s, () => expect(s.zipFileIdAt('sub.zip', 'sub/sub_proof.json')).toBeUndefined());
     const watched = screenshotSummaryOf(s.tabAt('other_proof.json'));
 
     const { 'sub.zip': _removed, ...rest } = files;
