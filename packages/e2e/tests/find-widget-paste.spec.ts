@@ -105,3 +105,34 @@ test('置換欄への貼り付けは外部ペーストとして記録され、�
   expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(false);
   expect(result.verdicts[0]!.processSummary.externalInputCount).toBeGreaterThan(0);
 });
+
+test('検索欄に貼って copy した外部の文字列をコードへ貼ると、内部ペーストにならず外部ペーストとして残る', async ({
+  page,
+}) => {
+  // 洗浄の経路の負のオラクル: 検索欄への貼り付けは記録しないので、検索欄で copy した文字列を内部のコピーと
+  // して登録すると、外部の文字列が insertFromInternalPaste (Pure Typing のまま) でコードに入ってしまう
+  const LAUNDERED = 'LAUNDERED_VIA_FIND_INPUT';
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.typeCode('int foo = 1;\n');
+
+  await openFindWidget(app);
+  await pasteInto(app, findInput(app), LAUNDERED);
+  await page.keyboard.press(`${PASTE_MODIFIER}+A`);
+  await page.keyboard.press(`${PASTE_MODIFIER}+C`);
+  await page.keyboard.press('Escape');
+  // 検索欄で copy した文字列がクリップボードにあるまま、コードへ貼る
+  await app.focusEditor();
+  await page.keyboard.press(`${PASTE_MODIFIER}+V`);
+  await expect.poll(() => app.editorValue()).toContain(LAUNDERED);
+
+  const zipPath = await app.exportAllTabs();
+  const events = await readProofEvents(zipPath);
+  expect(codeEventsContaining(events, LAUNDERED).filter((e) => e.inputType === 'insertFromInternalPaste')).toEqual([]);
+  const paste = events.find((e) => e.type === 'externalInput' && e.inputType === 'insertFromPaste');
+  expect(paste?.data, 'the paste into the code should stay an external paste').toBe(LAUNDERED);
+
+  const result = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+  expect(result.passed, result.stdout + result.stderr).toBe(true);
+  expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(false);
+});

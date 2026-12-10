@@ -12,15 +12,18 @@ export type InputDetectorEventType = 'paste' | 'drop' | 'copy';
 const ALL_EVENT_TYPES: readonly InputDetectorEventType[] = ['paste', 'drop', 'copy'];
 
 export interface InputDetectorOptions {
-  /** true を返した target への paste は通知しない (Monaco の検索欄など、コードを変えない入力欄。#732) */
-  ignorePasteTarget?: (target: EventTarget | null) => boolean;
+  /**
+   * true を返した種類と target のイベントは通知しない (Monaco の検索・置換ウィジェットの入力欄など、
+   * コードの入力でない欄。#732)
+   */
+  ignoreTarget?: (eventType: InputDetectorEventType, target: EventTarget | null) => boolean;
 }
 
 export class InputDetector {
   private element: HTMLElement | null;
   private onDetectedAction: OnDetectedCallback;
   private readonly eventTypes: readonly InputDetectorEventType[];
-  private readonly ignorePasteTarget: (target: EventTarget | null) => boolean;
+  private readonly ignoreTarget: (eventType: InputDetectorEventType, target: EventTarget | null) => boolean;
 
   /**
    * @param domElement - capture で聞く要素。この要素の中が target のイベントだけを拾う
@@ -36,7 +39,7 @@ export class InputDetector {
     this.element = domElement;
     this.onDetectedAction = onDetectedAction ?? (() => {});
     this.eventTypes = eventTypes;
-    this.ignorePasteTarget = options.ignorePasteTarget ?? (() => false);
+    this.ignoreTarget = options.ignoreTarget ?? (() => false);
     this.setupDetectors();
   }
 
@@ -51,7 +54,7 @@ export class InputDetector {
       this.element.addEventListener(
         'paste',
         (e: ClipboardEvent) => {
-          if (this.ignorePasteTarget(e.target)) return;
+          if (this.ignoreTarget('paste', e.target)) return;
           const clipboardData = e.clipboardData ?? window.clipboardData;
           const pastedText = clipboardData?.getData('text') ?? '';
 
@@ -69,6 +72,7 @@ export class InputDetector {
       this.element.addEventListener(
         'drop',
         (e: DragEvent) => {
+          if (this.ignoreTarget('drop', e.target)) return;
           const droppedText = e.dataTransfer?.getData('text') ?? '';
 
           this.notifyDetected('drop', t('events.drop', { length: String(droppedText.length) }), {
@@ -84,7 +88,8 @@ export class InputDetector {
     if (this.eventTypes.includes('copy')) {
       this.element.addEventListener(
         'copy',
-        () => {
+        (e: ClipboardEvent) => {
+          if (this.ignoreTarget('copy', e.target)) return;
           const selection = window.getSelection();
           const copiedText = selection?.toString() ?? '';
 

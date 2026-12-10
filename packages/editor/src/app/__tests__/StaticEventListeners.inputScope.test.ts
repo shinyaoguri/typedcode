@@ -110,6 +110,21 @@ function copyFrom(target: HTMLElement, text: string): void {
   selection.removeAllRanges();
 }
 
+/**
+ * textarea の中の文字列を選択して copy を発火する。Chromium の window.getSelection() は focus 中の
+ * textarea の選択を文字列で返す (e2e の find-widget-paste.spec.ts で確かめる) ので、ここでもそれに寄せる
+ */
+function copyFromInput(input: HTMLTextAreaElement, text = input.value): void {
+  input.value = text;
+  const original = window.getSelection;
+  window.getSelection = () => ({ toString: () => text }) as Selection;
+  try {
+    input.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true }));
+  } finally {
+    window.getSelection = original;
+  }
+}
+
 describe('setupStaticEventListeners: external input scope (#697)', () => {
   it.each([
     ['the terminal textarea', '.xterm-helper-textarea'],
@@ -169,6 +184,30 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
       inputType: 'insertFromPaste',
       data: 'EXTERNAL_REPLACEMENT_VALUE',
     });
+  });
+
+  // #732 の洗浄の経路: 検索欄への貼り付けは記録しないので、検索欄で copy した文字列を内部のコピーとして
+  // 登録すると、外部の文字列をコードへの内部ペーストにすり替えられる。ウィジェットの入力欄からの copy は
+  // 登録も記録もしない (コードをコピーしたのではない)
+  it.each([
+    ['find', '.find-part textarea'],
+    ['replace', '.replace-part textarea'],
+  ])('does not launder external text copied from the %s input into an internal paste', (_label, selector) => {
+    pasteInto(el(selector), 'LAUNDERED_VIA_WIDGET');
+    copyFromInput(el(selector) as HTMLTextAreaElement, 'LAUNDERED_VIA_WIDGET');
+    record.mockClear();
+
+    pasteInto(el('.native-edit-context'), 'LAUNDERED_VIA_WIDGET');
+
+    expect(contentRegistry.isInternalContent('LAUNDERED_VIA_WIDGET')).toBe(false);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
+  });
+
+  it('records no copyOperation for a copy made in the find widget inputs', () => {
+    copyFromInput(el('.find-part textarea') as HTMLTextAreaElement, 'SEARCH_TERM_COPY');
+
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('records a drop on the editor area outside Monaco once as externalInput / insertFromDrop', () => {
