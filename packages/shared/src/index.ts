@@ -150,6 +150,7 @@ export {
   summarizeMonitoringEvidence,
   evaluateMonitoringPolicy,
   applyMonitoringPolicy,
+  toMonitoringScreenshotInput,
   normalizeMonitoringPolicy,
   hasMonitoringPolicy,
   SCREENSHOTS_NOT_INSPECTABLE_MESSAGE,

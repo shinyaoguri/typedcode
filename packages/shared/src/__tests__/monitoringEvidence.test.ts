@@ -13,6 +13,7 @@ import {
   hasMonitoringPolicy,
   normalizeMonitoringPolicy,
   summarizeMonitoringEvidence,
+  toMonitoringScreenshotInput,
   type MonitoringScreenshotInput,
 } from '../monitoringEvidence.js';
 import type { ScreenshotEntryCheck } from '../screenshotVerification.js';
@@ -266,6 +267,16 @@ describe('applyMonitoringPolicy (#722)', () => {
 
   it('throws instead of passing silently when an evaluated policy gets no evidence', () => {
     expect(() => applyMonitoringPolicy(clean, undefined, BOTH)).toThrow();
+  });
+});
+
+describe('toMonitoringScreenshotInput (#722)', () => {
+  it('treats a manifest without entries the same as a missing manifest, as the Web cannot tell them apart', () => {
+    expect(toMonitoringScreenshotInput([])).toEqual({ entries: [], manifestPresent: false });
+  });
+
+  it('marks the manifest present when it lists at least one entry', () => {
+    expect(toMonitoringScreenshotInput([entry('h1', 'missing')]).manifestPresent).toBe(true);
   });
 });
 

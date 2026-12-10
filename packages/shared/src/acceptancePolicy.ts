@@ -76,7 +76,7 @@ export interface AcceptancePolicyViolation {
   unsignedTailEvents?: number;
   /** `screenshots-missing` のときだけ: チェーンが記録したのに ZIP に画像がそろわない撮影の数。 */
   missingImages?: number;
-  /** `screenshots-missing` のときだけ: ZIP に `screenshots/manifest.json` があったか。 */
+  /** `screenshots-missing` のときだけ: ZIP の `screenshots/manifest.json` が 1 件以上の entry を挙げていたか (無い・空は false)。 */
   manifestPresent?: boolean;
   /** `screenshots-tampered` のときだけ: その proof に帰属する画像のうちハッシュが合わない数。 */
   tamperedImages?: number;

@@ -379,9 +379,10 @@ export class TabController {
     // 「0 枚のセッション」と「検査していない」の混同は overclaim (CLI と同じ扱い #213)。
     this.deps.resultPanel.updateScreenshotVerification(screenshotSummary);
     // 監視の記録 (#722): verify-cli と同じ shared の要約を表示するだけ (受理ゲートは持たない)。
-    // 整合性が通っていない proof では出さない (改ざん proof の値で監視を語らない。CLI と同じ)
+    // 整合性 (shared の integrityValid) が通っていない proof では出さない (改ざん proof の値で監視を語らない。
+    // CLI の verify.ts と同じ条件。metadata / chain だけでは token・署名 cp の失敗を見落とす)
     this.deps.resultPanel.updateMonitoringEvidence(
-      vr?.metadataValid && vr.chainValid ? summarizeTabMonitoring({ screenshots: tabState.screenshots, events }) : null
+      vr?.integrityValid === true ? summarizeTabMonitoring({ screenshots: tabState.screenshots, events }) : null
     );
 
     // Render charts

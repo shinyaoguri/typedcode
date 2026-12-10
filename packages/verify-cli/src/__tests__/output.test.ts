@@ -998,7 +998,9 @@ describe('formatResult — monitoring evidence (#722)', () => {
       )
     );
 
-    expect(text).toContain('FAIL screenshots-missing: m (2 image(s) missing; no screenshots/manifest.json in the ZIP)');
+    expect(text).toContain(
+      'FAIL screenshots-missing: m (2 image(s) missing; screenshots/manifest.json is missing or empty)'
+    );
   });
 
   it('adds the mismatched count to a screenshots-tampered violation', () => {
@@ -1095,7 +1097,7 @@ describe('formatResult — monitoring evidence (#722)', () => {
 
     expect(notInspectable).toContain('Screenshots: not inspectable (proof JSON only; 3 recorded in the chain)');
     expect(none).toContain("Screenshots: none recorded in this proof's chain");
-    expect(partial).toContain('(no screenshots/manifest.json in the ZIP)');
+    expect(partial).toContain('(screenshots/manifest.json is missing or empty)');
     expect(partial).toContain('! 1 missing');
     expect(partial).toContain('! 1 do not match their recorded hash');
   });

@@ -11,6 +11,7 @@ import {
   collectChainImageHashes,
   countChainOnlyImageHashes,
   summarizeMonitoringEvidence,
+  toMonitoringScreenshotInput,
   type MonitoringEvidence,
   type StoredEvent,
 } from '@typedcode/shared';
@@ -52,22 +53,22 @@ export function summarizeTabScreenshots(input: TabScreenshotSummaryInput): Scree
  *
  * per-image の判定は読込時に shared の `checkScreenshotImage` が済ませたもの (`verified` / `missing` / `tampered`) を
  * shared の 3 状態に写すだけ。`screenshots` が `undefined` (proof.json 単体) は「検査できない」。ZIP / フォルダで
- * entry が 0 件のときは manifest が無い (= チェーンが記録した画像は全部欠けている) と数える。
+ * entry が 0 件のときは manifest が無い (= チェーンが記録した画像は全部欠けている) と数える。入力の組み立ては
+ * CLI と同じ shared の `toMonitoringScreenshotInput`。
  */
 export function summarizeTabMonitoring(input: TabScreenshotSummaryInput): MonitoringEvidence {
   const { screenshots, events } = input;
   return summarizeMonitoringEvidence({
     events: events ?? [],
     screenshots: screenshots
-      ? {
-          entries: screenshots.map((s) => ({
+      ? toMonitoringScreenshotInput(
+          screenshots.map((s) => ({
             filename: s.filename,
             imageHash: s.imageHash,
             // 判定前・読めなかった画像を検証済みに数えない
             status: s.tampered ? 'tampered' : s.missing ? 'missing' : s.verified ? 'verified' : 'missing',
-          })),
-          manifestPresent: screenshots.length > 0,
-        }
+          }))
+        )
       : undefined,
   });
 }

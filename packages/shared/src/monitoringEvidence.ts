@@ -52,7 +52,7 @@ export interface MonitoringEvidence {
   screenshots: {
     /** 画像を検査できたか。JSON 単体の入力 (画像が無い) は false */
     inspectable: boolean;
-    /** ZIP に `screenshots/manifest.json` があったか。検査できないときは null */
+    /** ZIP の `screenshots/manifest.json` が 1 件以上の entry を挙げていたか (無い・空は false)。検査できないときは null */
     manifestPresent: boolean | null;
     /** その proof のチェーンが記録した撮影の数 (異なる imageHash の数) */
     chainRecorded: number;
@@ -91,7 +91,17 @@ export interface MonitoringEvidence {
  */
 export interface MonitoringScreenshotInput {
   entries: readonly ScreenshotEntryCheck[];
+  /**
+   * manifest が 1 件以上の entry を挙げていたか。manifest が無い ZIP と、entry が 0 件の manifest は区別しない
+   * (Web は読み込んだ画像の一覧しか持たず、両者を見分けられない。CLI と Web で値を揃えるため。#722)。
+   * 組み立ては `toMonitoringScreenshotInput` で行う。
+   */
   manifestPresent: boolean;
+}
+
+/** ZIP / フォルダの画像の判定から、監視証拠の要約に渡す入力を作る (CLI と Web の唯一の組み立て方)。 */
+export function toMonitoringScreenshotInput(entries: readonly ScreenshotEntryCheck[]): MonitoringScreenshotInput {
+  return { entries, manifestPresent: entries.length > 0 };
 }
 
 export const SCREENSHOTS_NOT_INSPECTABLE_MESSAGE =

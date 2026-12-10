@@ -81,6 +81,11 @@ export interface VerificationResultData {
    * スクショ改竄 / exam 束縛は proof 外の証拠なので UI 側 (VerificationController) で合流させる。
    */
   valid: boolean;
+  /**
+   * shared の `integrityValid` (受理ポリシーを足す前の整合性の結論。ADR-0043)。監視の記録の行 (#722) を
+   * 出すかの判定に使う (verify-cli と同じく、整合性が落ちた proof では監視を語らない)。無い結果は false 扱い。
+   */
+  integrityValid?: boolean;
   metadataValid: boolean;
   rootValid?: boolean;
   /** root がサーバアンカーされているか (ADR-0017)。`sessionStartToken` で root がアンカーされていれば true。 */

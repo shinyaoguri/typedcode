@@ -12,6 +12,7 @@ import {
   collectChainImageHashes,
   sha256HexOfBytes,
   summarizeMonitoringEvidence,
+  toMonitoringScreenshotInput,
   type StoredEvent,
 } from '@typedcode/shared';
 import { summarizeTabMonitoring } from '../screenshotSummary.js';
@@ -37,7 +38,7 @@ async function cliEvidence(events: StoredEvent[], shots: Shot[] | undefined) {
     getImageBytes: async (name) => shots.find((s) => s.filename === name)?.bytes ?? null,
     chainImageHashes: collectChainImageHashes([events]),
   });
-  return summarizeMonitoringEvidence({ events, screenshots: { entries, manifestPresent: shots.length > 0 } });
+  return summarizeMonitoringEvidence({ events, screenshots: toMonitoringScreenshotInput(entries) });
 }
 
 /** Web の読込時の判定を模して VerifyScreenshot を組み、Web の経路で要約する */
@@ -86,6 +87,8 @@ describe('monitoring evidence parity between verify-cli and the Web (#722)', asy
     ],
     ['a proof JSON alone', monitored, undefined],
     ['stripped screenshots', monitored, []],
+    // manifest はあるが entry が 0 件。CLI も Web も shared の toMonitoringScreenshotInput で manifest 無しと同じに数える
+    ['an empty manifest', monitored, []],
     [
       'a missing image file',
       monitored,

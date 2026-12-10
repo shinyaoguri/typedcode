@@ -236,7 +236,7 @@ const MONITORING_CODES: ReadonlySet<string> = new Set([
 function violationTail(v: AcceptancePolicyResult['violations'][number]): string {
   if (v.unsignedTailEvents !== undefined) return ` (${safe(v.unsignedTailEvents)} unsigned trailing events)`;
   if (v.missingImages !== undefined) {
-    return ` (${safe(v.missingImages)} image(s) missing${v.manifestPresent === false ? '; no screenshots/manifest.json in the ZIP' : ''})`;
+    return ` (${safe(v.missingImages)} image(s) missing${v.manifestPresent === false ? '; screenshots/manifest.json is missing or empty' : ''})`;
   }
   if (v.tamperedImages !== undefined) return ` (${safe(v.tamperedImages)} image(s) do not match)`;
   return '';
@@ -312,7 +312,7 @@ function formatMonitoring(monitoring: MonitoringEvidence | undefined): string[] 
   } else {
     lines.push(
       `Screenshots: ${safe(shots.verified)}/${safe(shots.chainRecorded)} recorded in this proof's chain are present and match` +
-        (shots.manifestPresent ? '' : ' (no screenshots/manifest.json in the ZIP)')
+        (shots.manifestPresent ? '' : ' (screenshots/manifest.json is missing or empty)')
     );
     const missing = shots.missingFromManifest + shots.missingImages;
     if (missing > 0) lines.push(c('yellow', `  ! ${safe(missing)} missing`));

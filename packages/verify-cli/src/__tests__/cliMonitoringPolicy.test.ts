@@ -86,7 +86,8 @@ let multiProofZip: string; // 2 つの proof。片方の画像だけ欠ける
 let partialZip: string; // manifest はあるが画像ファイルが 1 つ欠ける
 let tamperedZip: string; // 画像のバイト列を差し替え
 let stoppedZip: string; // 途中で共有が止まり、再開しない
-let noShareZip: string; // 共有の記録が 1 件も無い (拒否も選択も記録されていない)
+let noShareZip: string;
+let emptyManifestZip: string; // manifest はあるが entry が 0 件 // 共有の記録が 1 件も無い (拒否も選択も記録されていない)
 
 beforeAll(async () => {
   const refused = await buildProof('refused', [{ kind: 'optOut' }, { kind: 'type', ch: 'a' }]);
@@ -144,6 +145,8 @@ beforeAll(async () => {
     screenshots: [{ filename: 'one.jpg', image: IMAGE_1 }],
   });
 
+  emptyManifestZip = await writeZip({ proofs: [{ name: 'monitored', proof: monitored }], screenshots: [] });
+
   const noShare = await buildProof('noshare', [{ kind: 'type', ch: 'd' }]);
   noShareZip = await writeZip({ proofs: [{ name: 'noshare', proof: noShare }] });
 }, 120_000);
@@ -194,7 +197,15 @@ describe('with monitoring requirements (#722)', () => {
     expect(exitCode).toBe(1);
     expect(entries[0]).toMatchObject({ integrityValid: true, policyViolations: ['screenshots-missing'] });
     expect(entries[0]?.monitoring?.screenshots).toMatchObject({ chainRecorded: 2, missingFromManifest: 2 });
-    expect(stdout).toContain('(2 image(s) missing; no screenshots/manifest.json in the ZIP)');
+    expect(stdout).toContain('(2 image(s) missing; screenshots/manifest.json is missing or empty)');
+  });
+
+  it('reports a manifest without entries the same as a stripped manifest (same as the Web)', () => {
+    const stripped = runWithResultJson([strippedZip, '--require-screenshots']);
+    const empty = runWithResultJson([emptyManifestZip, '--require-screenshots']);
+
+    expect(empty.entries[0]?.monitoring).toEqual(stripped.entries[0]?.monitoring);
+    expect(empty.stdout).toContain('screenshots/manifest.json is missing or empty');
   });
 
   it('says that missing monitoring evidence is not a finding of misconduct', () => {

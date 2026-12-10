@@ -34,6 +34,7 @@ import {
   collectChainImageHashes,
   checkScreenshotArtifacts,
   summarizeScreenshotChecks,
+  toMonitoringScreenshotInput,
   type MonitoringScreenshotInput,
   matchSubmissionSources,
   submissionSeverity,
@@ -291,7 +292,7 @@ async function main(): Promise<void> {
           chainImageHashes,
         });
         screenshotSummary = summarizeScreenshotChecks(screenshotChecks, chainImageHashes);
-        monitoringScreenshots = { entries: screenshotChecks, manifestPresent: artifacts !== null };
+        monitoringScreenshots = toMonitoringScreenshotInput(screenshotChecks);
       } else if (ext === '.json') {
         const content = await readFile(filePath, 'utf-8');
         const proof = JSON.parse(content) as ProofFile;
