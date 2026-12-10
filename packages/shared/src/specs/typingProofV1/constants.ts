@@ -4,7 +4,10 @@
  * 式の正本は docs/system-spec.md §4.11。ここの値は**仕様の一部**で、変えると固定ベクタ
  * (`__tests__/fixtures/spec-vectors/typing-proof-1/`) が一致しなくなる。変えるなら新しい specVersion を割り当てる。
  *
- * 生成側 (editor / workers) と検証器 (`KIND_SPECS` への登録) はまだこの仕様を使わない (#914 / #915 / #916)。
+ * 使う側: 検証器は `KIND_SPECS` に登録済み (`specs/identify.ts`、#914)。生成側は workers の発行
+ * (`packages/workers/src/proofSpec.ts`、#915) と、新しいタブの既定をこの仕様にした editor
+ * (`packages/editor/src/config/proofSpec.ts`、#916)。
+ * legacy の発行の撤去は #938、公開 SDK の切り出しは #811。
  */
 
 /** proof の仕様識別子 */

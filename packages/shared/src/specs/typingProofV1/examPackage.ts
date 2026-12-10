@@ -5,7 +5,7 @@
  * `packageHash = H("typedcode:exam-package@1:core", core)`、署名の対象は `UTF-8(C(core))`。KDF は Argon2id、
  * 暗号は AES-256-GCM に固定で、ファイルが方式を選ぶことはない。params は値域 (`EXAM_KDF_PARAM_RANGES_V1`) で縛る。
  *
- * 封印・復号 (`buildExamPackage` / `decryptExamPackage`) と author の書き手は #916。
+ * 封印・復号は `exam/examPackageV1.ts` の `buildExamPackageV1` / `decryptExamPackageV1` (#916)、author の書き手は #947。
  */
 
 import {

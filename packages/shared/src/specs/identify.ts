@@ -4,7 +4,8 @@
  * 選び方は**静的な registry への完全一致だけ**。大小比較や「同じ major だから」で対応済みにしない。
  * 1.0.0・1.1.0 は現行の `verifyProofFile` (`classifyProofVersion`) なら受理するが、当時の出力を固定した
  * ファイルが無く、元の規則で検証できていると確かめられないので、ここでは `unsupported` を返す
- * (2026-11-20 メンテナ決定)。公式 Web / CLI はまだ `verifyProofFile` を使っており、切り替えは #811。
+ * (2026-11-20 メンテナ決定)。公式 Web / CLI と editor の自己検証は typing-proof@1 を `verifyProofBySpec` へ流す
+ * (#916)。legacy の proof はまだ `verifyProofFile` を直接使い、その置き換えは #811。
  *
  * 新形式 (`kind` + `specVersion`) は `typing-proof@1` だけを登録する (#914)。識別子が合っても構造が
  * typing-proof@1 の形 (system-spec §5.3) でなければ `malformed` で、legacy の検証器へは落とさない。

@@ -48,14 +48,29 @@ async function writeProofVariant(zipPath: string, mutate?: (proof: Record<string
  * 検証は失敗する)。結果パネルの本文 (コードプレビュー) は、最終状態に proof の `content` を、それが無いときは
  * イベントの再生を出すので、両方に印を入れて、どちらの proof を表示しているかを本文で見分けられるようにする。
  * 最後のイベントに足すのは、後続の打鍵の位置で印が崩れないため。
+ *
+ * 再生は shared の規則 (#960) で `contentSnapshot` が文書を置き換えるので、その打鍵より後の `contentSnapshot`
+ * (editor が 100 イベントごとに記録する全文) にも印を足す。足さないと、打鍵の後に記録したスナップショットが
+ * 印の無い本文で文書を置き換え、再生の本文から印が消える。
  */
 function tamperContent(proof: Record<string, unknown>): void {
   const events = (proof.proof as { events: Array<Record<string, unknown>> }).events;
-  const target = [...events]
-    .reverse()
-    .find((e) => e.type === 'contentChange' && typeof e.data === 'string' && e.data.length > 0);
+  let targetIndex = -1;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.type === 'contentChange' && typeof e.data === 'string' && e.data.length > 0) {
+      targetIndex = i;
+      break;
+    }
+  }
+  const target = events[targetIndex];
   if (!target) throw new Error('no content-change event with data to tamper');
   target.data = `${target.data as string}${MARK}`;
+  for (const later of events.slice(targetIndex + 1)) {
+    if (later.type === 'contentSnapshot' && typeof later.data === 'string') {
+      later.data = `${later.data}${MARK}`;
+    }
+  }
   proof.content = `${proof.content as string}${MARK}`;
 }
 
