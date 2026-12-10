@@ -35,6 +35,10 @@
   color: #22c55e;
 }
 
+:root[data-theme="light"] .assurance-chip.success .assurance-chip-value {
+  color: #178640; /* #737: 文字のコントラスト 4.5:1 のため */
+}
+
 .assurance-chip.warning {
   border-color: rgba(251, 191, 36, 0.5);
 }
@@ -43,12 +47,20 @@
   color: #fbbf24;
 }
 
+:root[data-theme="light"] .assurance-chip.warning .assurance-chip-value {
+  color: #976e03; /* #737: 文字のコントラスト 4.5:1 のため */
+}
+
 .assurance-chip.error {
   border-color: rgba(239, 68, 68, 0.5);
 }
 
 .assurance-chip.error .assurance-chip-value {
   color: #ef4444;
+}
+
+:root[data-theme="light"] .assurance-chip.error .assurance-chip-value {
+  color: #e81414; /* #737: 文字のコントラスト 4.5:1 のため */
 }
 
 /* 著述性は advisory — 判定色 (緑/赤) を使わず中立に保つ (ADR-0020) */

@@ -110,8 +110,7 @@
 }
 
 .statusbar .sync-status.synced {
-  color: var(--statusbar-text);
-  opacity: 0.7;
+  color: inherit; /* #737: 帯の文字色 (--feature-accent-fg) に従い、opacity で薄めない (4.5:1 のため) */
 }
 
 .statusbar .sync-status.synced i {
@@ -156,7 +155,7 @@
 .statusbar #language-selector {
   background: transparent;
   border: none;
-  color: var(--statusbar-text);
+  color: inherit; /* #737: 文字のコントラスト 4.5:1 のため */
   font-size: 12px;
   cursor: pointer;
   padding: 0;
@@ -268,5 +267,5 @@
 }
 
 .runtime-state-indicator.not-ready {
-  color: rgba(255, 255, 255, 0.5);
+  color: inherit; /* #737: 文字のコントラスト 4.5:1 のため */
 }

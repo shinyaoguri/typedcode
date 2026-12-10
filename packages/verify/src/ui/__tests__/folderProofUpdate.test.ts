@@ -53,6 +53,7 @@ function entry(path: string, content: string): FSAccessFileEntry {
 
 /** 監視・初回読み込みの経路は FolderController の private メンバー。テストからはこれだけを触る。 */
 interface FolderInternals {
+  watchedRootFolderId: string | null;
   processFileFromHandle(fileEntry: FSAccessFileEntry, folderMap: Map<string, string>): Promise<void>;
   handleExternalFileAdded(file: FSAccessFileEntry): Promise<void>;
   handleExternalFileModified(file: FSAccessFileEntry): Promise<void>;
@@ -160,7 +161,9 @@ function stack() {
     onFileRemove,
   } satisfies FolderControllerDependencies) as unknown as FolderInternals;
 
-  sidebar.addFolder({ id: 'folder', name: 'folder', expanded: true });
+  // 監視中のフォルダの行 (openFolder と同じ sourceType。監視の通知はこの行の下のファイルをパスで引く。#968)
+  sidebar.addFolder({ id: 'folder', name: 'folder', expanded: true, sourceType: 'fsaccess' });
+  folder.watchedRootFolderId = 'folder';
 
   /** フォルダを開いたときと同じ経路で読み込む (全ファイルが揃ってから照合する)。 */
   async function open(entries: Record<string, string>): Promise<void> {
@@ -185,7 +188,7 @@ function stack() {
   }
 
   function tabAt(path: string): VerifyTabState {
-    const id = sidebar.getFileIdByPath(path);
+    const id = sidebar.getFileIdByPath('folder', path);
     const tab = id ? tabManager.getTab(id) : undefined;
     if (!tab) throw new Error(`no tab for ${path}`);
     return tab;
