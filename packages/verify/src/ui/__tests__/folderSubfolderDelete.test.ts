@@ -53,7 +53,7 @@ describe('a subfolder of a watched folder is deleted (#835)', () => {
     expect(s.tabManager.getTab(subProof)).toBeFalsy();
     expect(s.tabManager.getTab(subSource)).toBeFalsy();
     expect(s.waiting.has(subProof)).toBe(false);
-    expect(s.sidebar.getFolderIdByPath('sub')).toBeUndefined();
+    expect(s.folderIdAt('sub')).toBeUndefined();
     expect(rows()).toEqual(['root_proof.json']);
 
     await s.drain();

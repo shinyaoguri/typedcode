@@ -236,7 +236,7 @@
 
 .about-version {
   font-size: 14px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #737: 文字のコントラスト 4.5:1 のため */
   margin: 0;
 }
 
@@ -281,7 +281,7 @@
 }
 
 .about-info-label {
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #737: 文字のコントラスト 4.5:1 のため */
 }
 
 .about-info-value {

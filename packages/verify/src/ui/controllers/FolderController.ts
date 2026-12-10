@@ -16,6 +16,14 @@ import type { StatusBarUI } from '../StatusBarUI';
 import type { FSAccessFileEntry, HierarchicalFolder, VerifyScreenshot } from '../../types';
 import { t } from '../../i18n/index';
 
+/** フォルダ内の ZIP 1 つから開いたもの (#785 / #974) */
+interface ZipContents {
+  /** ZIP の行 (サイドバーで ZIP のタブを引くスコープ) */
+  folderId: string;
+  /** フォルダのスクショへ落とした proof (タブのパス → ZIP から読んだ内容。#742)。ディスクではなくここから取り込み直す */
+  screenshotProofs: Map<string, ParsedFileData>;
+}
+
 /** フォルダの screenshots/ 配下の画像か (画像タブとして並べる。それ以外は FileProcessor で読む) */
 function isScreenshotImage(path: string): boolean {
   return path.startsWith('screenshots/') && /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(path);
@@ -125,13 +133,8 @@ export class FolderController {
 
   /** 監視中のフォルダのスクショ (#703)。フォルダを開いていなければ null */
   private folderScreenshots: FolderScreenshots | null = null;
-  /** フォルダのスクショを渡した proof の FSA パス。スクショが変わったらこれらを取り込み直す (#703) */
+  /** フォルダのスクショを渡したディスク上の proof の FSA パス。スクショが変わったらこれらを取り込み直す (#703) */
   private screenshotProofPaths = new Set<string>();
-  /**
-   * screenshotProofPaths のうち、フォルダのスクショへ落とした ZIP の proof (タブのパス → ZIP から読んだ内容。#742)。
-   * ディスク上の単独のファイルではないので、取り込み直しはディスクではなくここから行う
-   */
-  private zipScreenshotProofs = new Map<string, ParsedFileData>();
   /** スクショの読み直しの世代。フォルダを開き直す・次の読み直しを予約すると、古い読み直しの結果を捨てる */
   private screenshotGeneration = 0;
   /** 予約したがまだ始まっていない読み直しがあるか (同じ走査の通知を 1 回にまとめる) */
@@ -163,11 +166,13 @@ export class FolderController {
    */
   private changeLoads = new Map<string, ChangeLoad>();
   /**
-   * フォルダ内の ZIP (FSA パス) → その ZIP から開いたフォルダ行とタブのパス (#785)。ZIP のタブは ZIP のフォルダ
-   * (`sub.zip` なら `sub/…`) の下にあり ZIP 自体のパスでは引けないので、ZIP が変わった・消えたときはここから引く
-   * (パスの接頭辞では引かない。`sub.zip` と `sub2.zip`、同名の実フォルダを取り違える)
+   * フォルダ内の ZIP (FSA パス) → その ZIP から開いたフォルダ行と、フォルダのスクショへ落とした proof (#785 / #742)。
+   * ZIP のタブは ZIP のフォルダ (`sub.zip` なら `sub/…`) の下にあり ZIP 自体のパスでは引けないので、ZIP が変わった・
+   * 消えたときはここから引く (パスの接頭辞では引かない。`sub.zip` と `sub2.zip`、同名の実フォルダを取り違える)。
+   * タブはサイドバーで ZIP の行をスコープにして引く。タブのパスは同じ階層の実フォルダ (`sub/`) や別の ZIP
+   * (`sub/inner.zip` の `sub/inner/…`) のパスと重なりうるので、ZIP ごとに分けて持つ (#836 / #974)
    */
-  private zipContents = new Map<string, { folderId: string; tabPaths: string[] }>();
+  private zipContents = new Map<string, ZipContents>();
 
   constructor(deps: FolderControllerDependencies) {
     this.deps = deps;
@@ -222,7 +227,6 @@ export class FolderController {
     this.screenshotGeneration++;
     this.folderScreenshots = null;
     this.screenshotProofPaths.clear();
-    this.zipScreenshotProofs.clear();
     this.screenshotResyncDemand = null;
     this.screenshotResyncFailing = false;
     this.failedChanges.clear();
@@ -356,8 +360,11 @@ export class FolderController {
     if (fileEntry.name.startsWith('.')) return;
 
     const parentPath = fileEntry.path.split('/').slice(0, -1).join('/');
+    // 親の行が無ければ監視中のルートの下に入れる (監視中に足したファイルと同じ)。行の下に無いファイルはサイドバーが
+    // ディスク上のパスで引けない (#968)
+    const folderId = folderMap.get(parentPath) ?? this.watchedRootFolderId ?? undefined;
     try {
-      await this.loadNewFile(fileEntry, folderMap.get(parentPath), folderMap);
+      await this.loadNewFile(fileEntry, folderId);
     } catch (error) {
       // 読めなかったファイルを黙って飛ばさない。監視で足されたファイルと同じく、次に走査が成功した回にやり直す (#773)
       console.error('Error processing file:', fileEntry.path, error);
@@ -373,7 +380,6 @@ export class FolderController {
   private async loadNewFile(
     fileEntry: FSAccessFileEntry,
     folderId: string | undefined,
-    folderMap: Map<string, string>,
     isCurrent: () => boolean = () => true
   ): Promise<void> {
     // screenshots フォルダ内の画像は、ファイル一覧に画像として追加する (クリックでプレビュー表示)。
@@ -387,7 +393,7 @@ export class FolderController {
     // ZIPファイルを階層的に処理 (チェーン側の imageHash 集合も同じ規則で ZIP を読む。#786)
     if (isZipInFolder(fileEntry.name)) {
       const parentPath = fileEntry.path.split('/').slice(0, -1).join('/');
-      await this.processZipWithinFolder(fileEntry, parentPath, folderId, folderMap, isCurrent);
+      await this.processZipWithinFolder(fileEntry, parentPath, folderId, isCurrent);
       return;
     }
 
@@ -459,9 +465,10 @@ export class FolderController {
   /** 監視で足されたファイルを読み込む。読み取りに失敗したら投げる */
   private async loadAddedFile(file: FSAccessFileEntry, isCurrent: () => boolean): Promise<void> {
     const parentPath = file.path.split('/').slice(0, -1).join('/');
-    const folderId = this.deps.sidebar.getFolderIdByPath(parentPath) ?? this.watchedRootFolderId ?? undefined;
+    const root = this.watchedRootFolderId;
+    const folderId = this.deps.sidebar.getFolderIdByPath(root, parentPath) ?? root ?? undefined;
     const isZip = isZipInFolder(file.name);
-    await this.loadNewFile(file, folderId, isZip ? this.buildFolderMapFromSidebar() : new Map(), isCurrent);
+    await this.loadNewFile(file, folderId, isCurrent);
     // ZIP は processZipWithinFolder が照合と知らせを済ませる。新しい読み込みに譲ったら、そちらが済ませる
     if (isZip || !isCurrent()) return;
     if (!isScreenshotImage(file.path)) this.deps.settleSubmission();
@@ -532,7 +539,7 @@ export class FolderController {
       await this.loadAddedFile(file, isCurrent);
       return;
     }
-    if (!this.deps.sidebar.getFileIdByPath(file.path)) return;
+    if (!this.watchedFileId(file.path)) return;
 
     // 読み方は初回取り込み (loadNewFile) と同じ: screenshots/ の画像は Blob、それ以外は FileProcessor
     let fileData: ParsedFileData | undefined;
@@ -544,7 +551,7 @@ export class FolderController {
       fileData = result.files[0];
     }
     // 読んでいる間に同じパスの新しい読み込みが始まった・ファイルが消えた (#787)
-    const existingFileId = this.deps.sidebar.getFileIdByPath(file.path);
+    const existingFileId = this.watchedFileId(file.path);
     if (!fileData || !existingFileId || !isCurrent()) return;
 
     this.deps.replaceFile(existingFileId, fileData);
@@ -558,8 +565,9 @@ export class FolderController {
     // 読み込みに失敗していた変更はやり直さない (削除として扱う。#773)。読み込み中の変更の結果も捨てる (#787)
     this.failedChanges.delete(path);
     this.changeLoads.delete(path);
+    // ZIP から開いたタブの読み直しの対象 (zipContents) は、同名の実フォルダのファイルとパスが重なりうるので
+    // このパスでは外さない。ZIP の削除は下の removeZipContents が外す (#836)
     this.screenshotProofPaths.delete(path);
-    this.zipScreenshotProofs.delete(path);
     if (affectsFolderScreenshots(path)) this.scheduleScreenshotResync(path);
     const filename = path.split('/').pop() ?? path;
     // ZIP から開いたタブとフォルダ行は ZIP のパスでは引けない (#785)
@@ -567,7 +575,7 @@ export class FolderController {
       this.notify(`${t('messages.fileDeleted')}: ${filename}`);
       return;
     }
-    const fileId = this.deps.sidebar.getFileIdByPath(path);
+    const fileId = this.watchedFileId(path);
     if (fileId) {
       this.deps.onFileRemove?.(fileId);
       this.notify(`${t('messages.fileDeleted')}: ${filename}`);
@@ -582,10 +590,6 @@ export class FolderController {
     const contents = this.zipContents.get(zipPath);
     if (!contents) return false;
     this.zipContents.delete(zipPath);
-    for (const tabPath of contents.tabPaths) {
-      this.screenshotProofPaths.delete(tabPath);
-      this.zipScreenshotProofs.delete(tabPath);
-    }
     for (const fileId of this.deps.sidebar.getFileIdsInFolderTree(contents.folderId)) {
       this.deps.onFileRemove?.(fileId);
     }
@@ -654,21 +658,15 @@ export class FolderController {
       // 取り込み直す proof を先にすべて読む。読んでいる間に足された proof も読み、残りが無くなったところで
       // (await を挟まずに) スクショを更新して取り込み直す。足された proof の取り込み口はスクショを待った後で
       // 引くので、ここより後なら新しいスクショを受け取る
-      // ZIP の proof ('zip') はタブと内容を確定の時点で引く (#834)。ZIP の取り込み直し (#785) は読み直しと並んで
-      // 走り、途中で終わるとタブ ID と内容が入れ替わる。ここで控えると、新しいタブを古いスクショのまま取りこぼす
-      const reread = new Map<string, { tabId: string; fileData: ParsedFileData } | 'zip' | null>();
-      if (demand.force || changed) {
+      const replace = demand.force || changed;
+      const reread = new Map<string, { tabId: string; fileData: ParsedFileData } | null>();
+      if (replace) {
         const entries = new Map(listing.files.map((entry) => [entry.path, entry]));
         for (;;) {
           const pending = [...this.screenshotProofPaths].filter((path) => !reread.has(path));
           if (pending.length === 0) break;
           for (const path of pending) {
-            // フォルダのスクショへ落とした ZIP の proof は、ZIP から読んだ内容で取り込み直す (#742)
-            if (this.zipScreenshotProofs.has(path)) {
-              reread.set(path, 'zip');
-              continue;
-            }
-            const tabId = this.deps.sidebar.getFileIdByPath(path);
+            const tabId = this.watchedFileId(path);
             const entry = entries.get(path) ?? (await this.findFileEntry(current.rootHandle, path));
             if (!tabId || !entry) {
               reread.set(path, null);
@@ -690,13 +688,20 @@ export class FolderController {
         startTimestamp: loaded.startTimestamp,
       };
       if (loaded.screenshotService) this.deps.onScreenshotServiceUpdate?.(loaded.screenshotService);
-      for (const [path, entry] of reread) {
-        const proof = entry === 'zip' ? this.zipProofToReplace(path) : entry;
-        if (!proof) continue;
-        this.deps.replaceFile(proof.tabId, proof.fileData, {
-          screenshots: loaded.screenshots,
-          startTimestamp: loaded.startTimestamp,
-        });
+      const container = { screenshots: loaded.screenshots, startTimestamp: loaded.startTimestamp };
+      for (const proof of reread.values()) {
+        if (proof) this.deps.replaceFile(proof.tabId, proof.fileData, container);
+      }
+      // フォルダのスクショへ落とした ZIP の proof は、ZIP から読んだ内容で取り込み直す (#742)。タブと内容はこの確定の
+      // 時点で引く (#834)。ZIP の取り込み直し (#785) は読み直しと並んで走り、途中で終わるとタブ ID と内容が入れ替わる。
+      // 読む前に控えると、新しいタブを古いスクショのまま取りこぼす
+      if (replace) {
+        for (const contents of [...this.zipContents.values()]) {
+          for (const [tabPath, fileData] of contents.screenshotProofs) {
+            const tabId = this.deps.sidebar.getFileIdByPath(contents.folderId, tabPath);
+            if (tabId) this.deps.replaceFile(tabId, fileData, container);
+          }
+        }
       }
       if (this.screenshotResyncDemand === demand) this.screenshotResyncDemand = null;
       if (this.screenshotResyncFailing) {
@@ -717,11 +722,12 @@ export class FolderController {
     }
   }
 
-  /** フォルダのスクショへ落とした ZIP の proof の、いまのタブと ZIP から読んだ内容 (無くなっていれば null) */
-  private zipProofToReplace(path: string): { tabId: string; fileData: ParsedFileData } | null {
-    const fileData = this.zipScreenshotProofs.get(path);
-    const tabId = this.deps.sidebar.getFileIdByPath(path);
-    return fileData && tabId ? { tabId, fileData } : null;
+  /**
+   * 監視中のフォルダのファイル (FSA パス) のタブ。監視の通知はこれで引く。前に開いたフォルダ・フォルダ内の ZIP・
+   * フォルダの外から入れたもののタブは、監視中のフォルダのルートの行をスコープにしないので返らない (#968 / #975)
+   */
+  private watchedFileId(path: string): string | undefined {
+    return this.deps.sidebar.getFileIdByPath(this.watchedRootFolderId, path);
   }
 
   /** 走査の一覧に無い proof (読み直しの間に足されたもの) のハンドルを引く。 */
@@ -743,7 +749,8 @@ export class FolderController {
    */
   private handleExternalFolderAdded(path: string, name: string): void {
     const parentPath = path.split('/').slice(0, -1).join('/');
-    const parentId = this.deps.sidebar.getFolderIdByPath(parentPath) ?? this.watchedRootFolderId;
+    const parentId =
+      this.deps.sidebar.getFolderIdByPath(this.watchedRootFolderId, parentPath) ?? this.watchedRootFolderId;
     const depth = path.split('/').length;
 
     const folder: HierarchicalFolder = {
@@ -764,7 +771,7 @@ export class FolderController {
    * 外部でフォルダが削除された時の処理
    */
   private handleExternalFolderDeleted(path: string): void {
-    this.deps.sidebar.removeFolderByPath(path);
+    this.deps.sidebar.removeFolderByPath(this.watchedRootFolderId, path);
     const folderName = path.split('/').pop() ?? path;
     this.notify(`${t('messages.folderDeleted')}: ${folderName}`);
   }
@@ -809,7 +816,6 @@ export class FolderController {
     fileEntry: FSAccessFileEntry,
     parentPath: string,
     parentFolderId: string | undefined,
-    folderMap: Map<string, string>,
     isCurrent: () => boolean = () => true
   ): Promise<void> {
     // ZIP の読み取りの失敗は投げる (呼び出し側がやり直しに回す。#773)。中身が壊れた ZIP (下の success: false) は
@@ -821,11 +827,8 @@ export class FolderController {
     if (!isCurrent()) return;
 
     // 同じ ZIP から前に開いたもの (監視で ZIP が変わった) は外してから取り込み直す (#785)。新しい ZIP が壊れていても
-    // 古い提出物のタブは残さない。外したフォルダ行を指す folderMap の項目も消す
-    if (this.removeZipContents(fileEntry.path)) {
-      const liveFolders = new Set(this.deps.sidebar.getAllFolders().map((folder) => folder.id));
-      for (const [path, id] of folderMap) if (!liveFolders.has(id)) folderMap.delete(path);
-    }
+    // 古い提出物のタブは残さない
+    this.removeZipContents(fileEntry.path);
 
     if (!result.success) {
       console.error('[FolderController] Failed to process ZIP:', result.error);
@@ -848,12 +851,15 @@ export class FolderController {
       expanded: true,
       depth: zipFolderPath.split('/').length,
       sourceType: 'zip',
+      zipPath: fileEntry.path,
     };
 
     this.deps.sidebar.addHierarchicalFolder(zipFolder);
-    folderMap.set(zipFolderPath, zipFolderId);
-    const tabPaths: string[] = [];
-    this.zipContents.set(fileEntry.path, { folderId: zipFolderId, tabPaths });
+    // ZIP の配下の行の親は、ZIP 内のパスで引くこの表だけで決める (#836)。フォルダ全体の folderMap やサイドバーの
+    // パスの表から引くと、同じ階層の同名の実フォルダ (`sub.zip` に対する `sub/`) の行を取り違える
+    const zipFolders = new Map<string, string>([['', zipFolderId]]);
+    const screenshotProofs = new Map<string, ParsedFileData>();
+    this.zipContents.set(fileEntry.path, { folderId: zipFolderId, screenshotProofs });
 
     // ZIP内のフォルダ構造を作成
     if (result.folderPaths) {
@@ -863,8 +869,7 @@ export class FolderController {
         const fullPath = `${zipFolderPath}/${internalPath}`;
         const parts = fullPath.split('/');
         const folderName = parts[parts.length - 1];
-        const folderParentPath = parts.slice(0, -1).join('/');
-        const folderParentId = folderMap.get(folderParentPath) ?? zipFolderId;
+        const folderParentId = zipFolders.get(internalPath.split('/').slice(0, -1).join('/')) ?? zipFolderId;
         const depth = parts.length;
 
         // screenshotsフォルダはデフォルトで閉じた状態
@@ -882,7 +887,7 @@ export class FolderController {
         };
 
         this.deps.sidebar.addHierarchicalFolder(subFolder);
-        folderMap.set(fullPath, subFolder.id);
+        zipFolders.set(internalPath, subFolder.id);
       }
     }
 
@@ -899,22 +904,17 @@ export class FolderController {
 
     // ZIPからファイルを処理
     for (const fileData of result.files) {
-      // 階層内でのフルパスを計算
-      const fullRelativePath = fileData.relativePath
-        ? `${zipFolderPath}/${fileData.relativePath}`
-        : `${zipFolderPath}/${fileData.filename}`;
+      // 階層内でのフルパス (タブのパス) を計算
+      const internalPath = fileData.relativePath || fileData.filename;
+      const fullRelativePath = `${zipFolderPath}/${internalPath}`;
 
-      // 親フォルダIDを検索
-      const fileParts = fullRelativePath.split('/');
-      const fileParentPath = fileParts.slice(0, -1).join('/');
-      const fileFolderId = folderMap.get(fileParentPath) ?? zipFolderId;
-      tabPaths.push(fullRelativePath);
+      // 親フォルダIDを ZIP 内のパスで検索
+      const fileFolderId = zipFolders.get(internalPath.split('/').slice(0, -1).join('/')) ?? zipFolderId;
 
       if (fileData.type === 'proof') {
         // フォルダのスクショを渡した proof は、フォルダのスクショが変わったら取り込み直す (#703 / #742)
         if (usesFolderScreenshots) {
-          this.screenshotProofPaths.add(fullRelativePath);
-          this.zipScreenshotProofs.set(fullRelativePath, { ...fileData, relativePath: fullRelativePath });
+          screenshotProofs.set(fullRelativePath, { ...fileData, relativePath: fullRelativePath });
         }
         this.deps.addFileToVerification(
           fileData.filename,
@@ -935,31 +935,14 @@ export class FolderController {
     this.notify(`${t('messages.folderOpened')}: ${zipFolderName}`);
   }
 
-  /**
-   * 既存のサイドバー状態からfolderMapを構築
-   */
-  private buildFolderMapFromSidebar(): Map<string, string> {
-    const folderMap = new Map<string, string>();
-
-    // ルートフォルダ
-    if (this.watchedRootFolderId) {
-      folderMap.set('', this.watchedRootFolderId);
-    }
-
-    // サイドバーの全フォルダからpath -> idマッピングを構築
-    const folders = this.deps.sidebar.getAllFolders();
-    for (const folder of folders) {
-      if (folder.path !== undefined) {
-        folderMap.set(folder.path, folder.id);
-      }
-    }
-
-    return folderMap;
-  }
-
   /** 最後に予約したスクショの読み直し (#703) が終わるのを待つ */
   whenScreenshotsResynced(): Promise<void> {
     return this.screenshotResync;
+  }
+
+  /** フォルダ内の ZIP (FSA パス) から開いた行の ID。その ZIP から開いたものが無ければ undefined */
+  getZipFolderId(zipPath: string): string | undefined {
+    return this.zipContents.get(zipPath)?.folderId;
   }
 
   /**

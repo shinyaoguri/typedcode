@@ -45,6 +45,7 @@
 /* 検証完了後の集約に失敗を含むとき (#282)。オレンジのバーの上で目立つよう濃い赤の地に白 */
 .status-item.has-failure {
   background-color: #b71c1c;
+  color: #ffffff; /* #737: 帯の文字が濃くなっても白を保つ */
   font-weight: 600;
 }
 
@@ -58,10 +59,8 @@
   margin-right: 5px;
 }
 
-/* キャンセル (未検証。#331) は失敗ではないので地の色は変えず、文言を添えるだけ */
-.status-summary-cancelled {
-  opacity: 0.85;
-}
+/* キャンセル (未検証。#331) は失敗ではないので地の色は変えず、文言を添えるだけ。
+   opacity で薄めると緑の帯の上で 4.5:1 に届かないので、帯の文字色のまま出す (#737) */
 
 /* Queue status with progress */
 .status-queue {

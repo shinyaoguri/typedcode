@@ -36,6 +36,14 @@
   border-bottom-color: var(--accent-primary);
 }
 
+:root[data-theme="light"] .chart-tab.active {
+  color: #c53f15; /* #737: 文字のコントラスト 4.5:1 のため */
+}
+
+:root[data-theme="dark"] .chart-tab.active {
+  color: #ff6230; /* #737: 文字のコントラスト 4.5:1 のため */
+}
+
 .chart-tab i {
   font-size: 12px;
 }

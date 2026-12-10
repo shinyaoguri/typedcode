@@ -53,7 +53,7 @@
 .terms-notice-ok {
   border-color: var(--accent-info, #3794ff);
   background: var(--accent-info, #3794ff);
-  color: #fff;
+  color: #001e41; /* #737: 明るい地の白文字は 4.5:1 に届かない */
 }
 
 .terms-notice-btn:hover:not(:disabled) {
