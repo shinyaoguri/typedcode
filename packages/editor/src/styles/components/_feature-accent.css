@@ -40,4 +40,5 @@ body::before {
 }
 .statusbar {
   background: var(--feature-accent);
+  color: var(--feature-accent-fg); /* #737: 文字のコントラスト 4.5:1 のため */
 }

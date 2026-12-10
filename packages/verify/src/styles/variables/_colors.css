@@ -17,7 +17,8 @@
 
   /* 機能別アクセント (要望: ぱっと見で機能を判別)。検証アプリ = 緑。 */
   --feature-accent: #2ea043;
-  --feature-accent-fg: #ffffff;
+  /* 明るい緑では白が 4.5:1 に届かないので、同じ色相の濃い文字にする (#737) */
+  --feature-accent-fg: #0c2911;
 }
 
 :root[data-theme="dark"] {
