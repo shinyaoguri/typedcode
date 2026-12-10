@@ -95,7 +95,7 @@
   gap: 8px;
   padding: 10px 20px;
   background-color: var(--accent-primary);
-  color: white;
+  color: #2a0e05; /* #737: 明るい地の白文字は 4.5:1 に届かない */
   border-radius: 6px;
   font-size: 14px;
   font-weight: 500;

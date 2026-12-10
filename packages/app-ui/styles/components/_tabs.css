@@ -63,23 +63,21 @@
   border-right: 1px solid var(--border-color);
   cursor: pointer;
   font-size: 13px;
-  color: var(--text-tertiary);
+  /* opacity で薄めると文字も地に溶けて 4.5:1 に届かない (#737)。非アクティブは地 (--bg-tertiary) と文字色で示す */
+  color: var(--text-secondary);
   user-select: none;
   position: relative;
   min-width: 120px;
   max-width: 200px;
-  opacity: 0.7;
 }
 
 .editor-tab:hover {
   background: var(--bg-secondary);
-  opacity: 0.9;
 }
 
 .editor-tab.active {
   background: var(--bg-primary);
   color: var(--text-primary);
-  opacity: 1;
   border-bottom: 1px solid var(--bg-primary);
   margin-bottom: -1px;
 }
@@ -122,7 +120,7 @@
 }
 
 .editor-tab .tab-extension {
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #737: 文字のコントラスト 4.5:1 のため */
 }
 
 /* Tab Verification Indicator */

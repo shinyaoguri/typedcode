@@ -35,4 +35,5 @@ body::before {
 /* verify: statusbar を機能色 (緑) に揃える (editor の statusbar=機能色パターンと一致)。 */
 .statusbar {
   background: var(--feature-accent);
+  color: var(--feature-accent-fg); /* #737: 文字のコントラスト 4.5:1 のため */
 }
