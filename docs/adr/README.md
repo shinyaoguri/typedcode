@@ -38,7 +38,7 @@
 | [0004](0004-verifier-checkpoint-stance.md) | Accepted | 検証側は未署名 cp の sampling を成功条件にしない |
 | [0005](0005-input-type-policy.md) | Accepted | 許可/禁止 InputType の方針 |
 | [0006](0006-exam-mode-sealed-problem-binding.md) | Accepted | 試験モードは封印問題パッケージで proof を試験にバインドする |
-| [0007](0007-maximal-signal-capture.md) | Accepted | 記録/試験モードで捕捉する生信号を最大化し確定する |
+| [0007](0007-maximal-signal-capture.md) | Accepted (実装済み。捕捉信号に合成打鍵の `isTrusted` を追補 = ADR-0018。`beforeinput` / `input` の `inputType` を Monaco の隠し入力要素から捕捉する計画は採らなかった: Monaco 0.57 は Chromium で native EditContext を使い、IME の間は DOM に `beforeinput` が届かない。現行の inputType は Monaco の変更の形と長さからの推定、composition 系は Monaco の composition との対応付けで決める = #720 / #754、system-spec §4.1。#789) | 記録/試験モードで捕捉する生信号を最大化し確定する |
 | [0008](0008-exam-fullscreen-request-not-enforce.md) | Accepted | 試験モードはフルスクリーンを要求するが強制せず状態を記録する |
 | [0009](0009-pluggable-analysis-layer.md) | Accepted | 改ざん検証と直交する pluggable な分析層フレームワークを定義する |
 | [0010](0010-exam-session-model.md) | Accepted (sticky 部分は ADR-0011 で置換) | 試験モードのセッション構造 (1問1タブ・固定・リロード復帰可能) |
