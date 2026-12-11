@@ -442,6 +442,10 @@ export type {
   AnalysisReport,
   AnalyzerRunStatus,
   AnalyzerStatus,
+  AnalysisCoverage,
+  EditEvidenceCoverage,
+  KeystrokeSampleCoverage,
+  KeystrokeSampleStatus,
   RunAnalysisOptions,
 } from './analysis/index.js';
 

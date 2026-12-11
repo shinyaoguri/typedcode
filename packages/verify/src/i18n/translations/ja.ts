@@ -507,6 +507,24 @@ export const ja: VerifyTranslationKeys = {
       externalInput: '外部入力あり: ペースト ${paste} 件 / ドロップ ${drop} 件 / 複数行一括投入 ${bulk} 件',
       templateInjection: 'テンプレートで入った文字数 ${template} / 打った文字数 ${typed}',
     },
+    coverage: {
+      title: '分析の材料',
+      keystrokeSamples: 'キーを押していた時間の試料: ${count} 件 (分析に必要: ${required} 件)',
+      samplesNotEvaluated:
+        '打鍵の記録が無いか少なすぎるため、打鍵の規則性は評価していません。シグナルが無いことは「見て何も無かった」を意味しません。',
+      samplesInsufficient:
+        '試料が足りないため、打鍵の規則性は評価していません。シグナルが無いことは「見て何も無かった」を意味しません。',
+      samplesSufficient: '打鍵の規則性を評価できる量があります。',
+      editEvidence: '挿入した ${total} 文字と、入力の記録との対応 (文字数)',
+      evidenceKeystroke: '打鍵',
+      evidenceEditorAssist: '打鍵による補完・括弧の補助',
+      evidenceIme: 'IME の変換',
+      evidenceRecordedSeparately: '貼り付け・一括挿入・元に戻す',
+      evidenceUnattributed: '対応が取れない',
+      unattributedNote:
+        '「対応が取れない」は、直前の打鍵・IME・貼り付けの記録と結び付けられなかった編集 (${edits} 件) です。マウスでの補完の確定・音声入力・支援技術でも出るので、不正を意味しません。',
+      identityNote: '「ピュアタイピング」の表示は、誰が打ったか (本人性) を保証するものではありません。',
+    },
   },
 
   pattern: {

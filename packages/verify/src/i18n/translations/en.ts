@@ -515,6 +515,24 @@ export const en: VerifyTranslationKeys = {
       externalInput: 'External input present: ${paste} paste, ${drop} drop, ${bulk} bulk insertion(s)',
       templateInjection: 'Template-injected content: ${template} chars from templates, ${typed} chars typed',
     },
+    coverage: {
+      title: 'Material available to the analysis',
+      keystrokeSamples: 'Key hold-time samples: ${count} (needed for the analysis: ${required})',
+      samplesNotEvaluated:
+        'Typing rhythm was not evaluated because there are no keystroke records, or too few. The absence of signals does not mean the keystrokes were checked and nothing was found.',
+      samplesInsufficient:
+        'Typing rhythm was not evaluated because there are too few samples. The absence of signals does not mean the keystrokes were checked and nothing was found.',
+      samplesSufficient: 'There are enough samples to evaluate typing rhythm.',
+      editEvidence: 'How the ${total} inserted characters match the recorded input (characters)',
+      evidenceKeystroke: 'Keystrokes',
+      evidenceEditorAssist: 'Completion and brackets from a keystroke',
+      evidenceIme: 'IME conversion',
+      evidenceRecordedSeparately: 'Paste, bulk insertion, undo',
+      evidenceUnattributed: 'Not matched',
+      unattributedNote:
+        '"Not matched" counts edits (${edits}) that could not be linked to a preceding keystroke, IME, or paste record. Completions accepted with the mouse, voice input, and assistive technology also appear here, so it does not mean misconduct.',
+      identityNote: '"Pure typing" does not guarantee who typed the code (identity).',
+    },
   },
 
   pattern: {

@@ -184,7 +184,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 | ファイル | 検証内容 |
 |---|---|
-| ai-bulk-insert.spec.ts | Copilot/snippet 相当の単一編集での複数行コード投入 → Pure Typing: NO / 外部入力 / bulk として検出。打鍵は YES (区別) |
+| ai-bulk-insert.spec.ts | Copilot/snippet 相当の単一編集での複数行コード投入 → Pure Typing: NO / 外部入力 / bulk として検出。打鍵は YES (区別)。行と改行を別々の編集で投入すると「対応が取れない編集量」と打鍵の試料不足が CLI と検証 Web に同じ値で出て、打鍵では 0 件 (#721) |
 | proof-forgery.spec.ts | export 済み proof への 5 種の偽造 (nonce/fingerprint/複製/順序入替/切り詰め) を verify-cli が全て exit 1 で拒否 |
 
 > ai-bulk-insert は実装の **検出漏れ** (executeEdits の複数行投入が insertParagraph で記録され
