@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { EditorApp, listZipEntries, readProofEvents, readZipEntryText, type ProofEvent } from './helpers/app.js';
 import { captureDisplayStreams, displayStreamCount, endLastScreenShare } from './helpers/faults.js';
 import { expectAcceptedWith, expectPassesWithoutFlags } from './helpers/strictPolicy.js';
+import { runVerifyCliWithResult } from './helpers/verifyCli.js';
+import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /**
  * 離脱・復帰の撮影 (#724): 5 秒より短い往復でも、離脱の直後と復帰時に撮影を要求して記録が残る。
@@ -9,6 +11,7 @@ import { expectAcceptedWith, expectPassesWithoutFlags } from './helpers/strictPo
  * 撮影の契機・上限・合流・世代の細かい場合分けは editor の `ScreenCaptureService.focus.test.ts` が固定している。
  * ここで確かめるのは実ブラウザの round-trip:
  * - 画像とチェーンの記録が 1 対 1 で対になり (片方だけが残らない)、verify-cli の `--require-screenshots` を通る
+ * - 離脱と撮影の数値が verify-cli と検証 Web で一致する
  * - 共有の停止・フレームの未更新・ページの凍結・撮影の失敗があっても、対が崩れず、編集と export が続く
  *
  * headless では本物の blur / focus が出ないので window に投げる (idle.spec.ts と同じ)。
@@ -88,6 +91,17 @@ test('5 秒より短い往復でも離脱の直後と復帰時の撮影が記録
     'focusRegained',
   ]);
   expectAcceptedWith(zipPath, ['--require-screenshots', '--require-screen-share']);
+
+  // 離脱と撮影の数値: verify-cli の --result-json と検証 Web の行が同じ値を出す。
+  // 連打の 4 回は 1 回ごとには撮れないので、最後の 1 回を除く 3 回が「撮影の記録が付いていない」に数えられる
+  const cli = runVerifyCliWithResult(zipPath, ['--mode', 'fast', '--require-screen-share']);
+  const observed = cli.results[0]?.monitoring?.observation;
+  expect(observed).toMatchObject({ absences: 5, shortAbsences: 5, absencesWithoutCapture: 3 });
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  const [file] = await web.load([zipPath]);
+  await web.readVerdict(file!.filename);
+  expect(await web.monitoringObservation()).toEqual(observed);
 });
 
 test('離脱中に共有が止まると撮影の要求も止まり、止まった後の画像が残らない', async ({ page }) => {
