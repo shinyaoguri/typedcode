@@ -275,12 +275,12 @@ describe('performTurnstileVerification', () => {
     await expect(pending).resolves.toMatchObject({ success: false, failureReason: 'token_acquisition_failed' });
   });
 
-  it('returns the signed session token from /api/session/start and sends proofSpec only for typing-proof@1', async () => {
+  it('returns the signed session token from /api/session/start and always sends proofSpec typing-proof@1 in the body (#963)', async () => {
     const { performTurnstileVerification } = await loadService();
     stubDocument('load');
     stubTurnstile('token');
     const token = { payload: { action: 'create_tab' } };
-    const fetchMock = stubFetch(json(200, { success: true, token }), json(200, { success: true, token }));
+    const fetchMock = stubFetch(json(200, { success: true, token }));
 
     const v1 = performTurnstileVerification('create_tab', {
       ...widgetOptions(),
@@ -289,24 +289,14 @@ describe('performTurnstileVerification', () => {
     await vi.advanceTimersByTimeAsync(1500);
     await expect(v1).resolves.toEqual({ success: true, score: 1.0, action: 'create_tab', sessionToken: token });
 
-    const legacy = performTurnstileVerification('create_tab', {
-      ...widgetOptions(),
-      sessionStart: { sessionId: 's-2', fingerprintHash: 'e'.repeat(64), proofSpec: 'legacy' },
-    });
-    await vi.advanceTimersByTimeAsync(1500);
-    await legacy;
-
+    // legacy の要求 (proofSpec 無し) は型で作れず、body から proofSpec が落ちる経路も無い (#963 / #938)
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('http://api.test/api/session/start');
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
       turnstileToken: 'turnstile-token',
       sessionId: 's-1',
       fingerprintHash: 'f'.repeat(64),
       proofSpec: 'typing-proof@1',
-    });
-    expect(JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string)).toEqual({
-      turnstileToken: 'turnstile-token',
-      sessionId: 's-2',
-      fingerprintHash: 'e'.repeat(64),
     });
   });
 
@@ -325,7 +315,7 @@ describe('performTurnstileVerification', () => {
 
       const pending = performTurnstileVerification('create_tab', {
         ...widgetOptions(),
-        sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64) },
+        sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
       });
       await vi.advanceTimersByTimeAsync(1500);
 
@@ -343,7 +333,7 @@ describe('performTurnstileVerification', () => {
 
     const pending = performTurnstileVerification('create_tab', {
       ...widgetOptions(),
-      sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64) },
+      sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
     });
     await vi.advanceTimersByTimeAsync(1500);
 

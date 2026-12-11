@@ -43,7 +43,6 @@ import {
 import {
   LEGACY_PROOF_SPEC,
   TYPING_PROOF_V1_SPEC,
-  isLegacyWritingEnabled,
   resolveNewTabProofSpec,
   type TabProofSpec,
 } from '../../config/proofSpec.js';
@@ -73,6 +72,7 @@ import { debugLog } from '../../utils/logger.js';
 import { TAB_CREATE_VERIFICATION_BUDGET_MS } from '../../config/timeouts.js';
 import { EXAM_ATTESTATION_ACTION, buildExamHumanAttestation } from './humanAttestation.js';
 import { createPoswWorker } from '../../workers/createPoswWorker.js';
+import { CommittedEventAppender } from '../../core/CommittedEventAppender.js';
 
 // Re-export for convenience
 export type { VerificationState, VerificationDetails };
@@ -312,10 +312,16 @@ export class TabManager {
   /** proof の変化の通知を microtask に積んである間 true (同じ tick の変化を 1 回にまとめる。#521) */
   private proofChangeNotifyQueued = false;
   /**
-   * そのタブについて記録中のイベント (PoSW 計算 → IndexedDB への append) が片付くまで待つ関数 (#342)。
-   * EventRecorder が持つので main.ts が注入する。未設定ならこの待ちを省く
+   * そのタブについて EventRecorder が走らせている記録 (PoSW の確定と LogViewer への反映) が片付くまで待つ
+   * 関数 (#342)。EventRecorder が持つので main.ts が注入する。未設定ならこの待ちを省く。
+   * IndexedDB への append はここに入らない (確定の通知を受ける `committedEventAppender` が持つ。#877)
    */
   private tabSettleBarrier: ((tabId: string) => Promise<void>) | null = null;
+  /**
+   * チェーンに確定したイベントを確定順に IndexedDB へ append する受け手 (#877)。append の起点はここだけで、
+   * `watchProofChanges` が全タブの TypingProof に配線する (記録の入口によらない = 不変条件 5)
+   */
+  private committedEventAppender = new CommittedEventAppender(() => this.sessionService);
   /** 閉じたタブの後始末 (retireTab) のうち、まだ終わっていないもの */
   private retiringTabs = new Set<Promise<void>>();
   /** 開き直している最中の閉じたタブ (#317。二度押しで同じタブを 2 つ組み立てない) */
@@ -474,15 +480,25 @@ export class TabManager {
   }
 
   /**
-   * TypingProof の pending の増減 (記録の受付と PoSW の確定) を、保存と proof の変化の通知へつなぐ。
+   * TypingProof の pending の増減 (記録の受付と PoSW の確定) を保存と proof の変化の通知へ、イベントの確定を
+   * IndexedDB への append (`committedEventAppender`。#877) へつなぐ。
    * タブの TypingProof を作る・復元する経路はすべてここを通す (どれか 1 つでも漏れると、その経路の
-   * タブだけ保存か表示の追従が抜ける)。
+   * タブだけ保存・append・表示の追従が抜ける)。#0 などの最初の記録より前に呼ぶ。
    */
-  private watchProofChanges(typingProof: TypingProof): void {
+  private watchProofChanges(tabId: string, typingProof: TypingProof): void {
     typingProof.setOnPendingEventChange(() => {
       this.saveToStorage();
       this.queueProofChangeNotification();
     });
+    this.committedEventAppender.watch(tabId, typingProof);
+  }
+
+  /**
+   * そのタブについて、確定したイベントの IndexedDB への append がすべて終わるまで待つ (#877)。
+   * 待っている間に始まった append も待つ。失敗した append も終わったものとして数える (reject しない)。
+   */
+  whenEventsAppended(tabId: string): Promise<void> {
+    return this.committedEventAppender.whenTabSettled(tabId);
   }
 
   private queueProofChangeNotification(): void {
@@ -656,8 +672,14 @@ export class TabManager {
       this.adoptSigningToken(authToken, 'tab-create token of another spec');
     }
 
-    // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-    this.watchProofChanges(typingProof);
+    // Pending Event の増減を保存 (即時) と表示の追従へ、確定を IndexedDB への append へつなぐ (#877)。
+    // 以下の #0 / examOpened / languageSet は、tabs 行 (最初のデバウンス保存が書く) より先に events に入る。
+    // 作成がこの後で失敗するか、最初の保存の前にページが落ちると、tabs 行の無い events 行が残るが無害:
+    // events を読む経路 (loadTabs / getTab / getSessionSummary / listArchivedTabs / 復元) はどれも tabs 行を
+    // 引いてから tabId で events を読むので、その行には届かず、appendEvent も tabs 行の無いタブに位置
+    // (tabProgress) を作らない。tabId は UUID なので後のタブと重ならず、clearSession と全消去は store ごと消す。
+    // tabs 行が無ければ以前からタブは復元されないので、復元できる範囲は変わらない
+    this.watchProofChanges(id, typingProof);
 
     // Signed checkpoint service を tab 毎に作成して hook を配線。
     // VITE_API_URL 未設定なら null (graceful degradation)。
@@ -814,7 +836,7 @@ export class TabManager {
     // 署名クレデンシャルとしてだけ best-effort で取得する (ADR-0027。root には焼かない)。
     // 復元経路でも呼ばれるので、リロード後の exam セッションもここで回復する。失敗したら
     // signingTokenRetry がバックオフと online で取り直す (#236)。ゲート中の先行取得が走っていれば
-    // それを 1 本と数えるので、2 本目は始めない。legacy の token は新しく取らない editor (#937) では頼まない
+    // それを 1 本と数えるので、2 本目は始めない。legacy の試験のタブには頼まない (editor は legacy の token を取らない = #963)
     if (isExamProof(typingProof) && !this.findSigningToken(undefined, spec) && this.mayAcquireSigningToken(spec)) {
       this.retryFor(spec).request();
     }
@@ -892,9 +914,9 @@ export class TabManager {
   private handleSigningTokenExpired(token: AnySessionToken): void {
     this.expiredSigningTokens.add(token.signature);
     const spec = isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC;
-    // legacy の token を新しく取らない editor (#937) では取り直さない。そのタブの cp は以後、署名なしで残る
+    // legacy の token は取り直さない (editor は legacy の token を取らない = #963)。そのタブの cp は以後、署名なしで残る
     if (!this.mayAcquireSigningToken(spec)) {
-      debugLog('[TabManager] Legacy signing token expired; not re-acquiring (legacy writing is off)');
+      debugLog('[TabManager] Legacy signing token expired; not re-acquiring (the editor never acquires legacy tokens)');
       return;
     }
     debugLog('[TabManager] Signing token expired (TOKEN_EXPIRED); re-acquiring a signing-only token');
@@ -902,12 +924,12 @@ export class TabManager {
   }
 
   /**
-   * この仕様の session token を新しく取ってよいか (#937 / #916 の決定 3)。新仕様はいつでも取る。legacy は
-   * 新しいタブの仕様が legacy の editor (dev の上書き) だけが取る。既定の editor が復元した legacy のタブは、
-   * 手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
+   * この仕様の session token を新しく取ってよいか (#937 / #963)。新仕様はいつでも取る。legacy は取らない
+   * (dev の上書きで作った legacy のタブも同じ。workers は `proofSpec` を省略した session/start を受けない = #938)。
+   * 復元した legacy のタブは、手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
    */
   private mayAcquireSigningToken(spec: TabProofSpec): boolean {
-    return spec !== LEGACY_PROOF_SPEC || isLegacyWritingEnabled();
+    return spec !== LEGACY_PROOF_SPEC;
   }
 
   /**
@@ -947,7 +969,7 @@ export class TabManager {
   }
 
   /** session/start に渡す sessionId と fingerprint (仕様ごと。#935)。揃っていなければ null */
-  private sessionStartInput(spec: TabProofSpec = LEGACY_PROOF_SPEC): SessionStartRequest | null {
+  private sessionStartInput(spec: TabProofSpec): SessionStartRequest | null {
     const sessionId = this.sessionService.getCurrentSessionId();
     if (!sessionId || !this.fingerprint) return null;
     return this.sessionStartRequest(sessionId, spec);
@@ -956,14 +978,14 @@ export class TabManager {
   /**
    * session/start の入力。typing-proof@1 は `proofSpec` を送り、fingerprintHash は書き出す components
    * (JSON を通した値) から `computeFingerprintHashV1` で求める (legacy の `JSON.stringify` の hash とは別の値。
-   * 検証器が token の fingerprintHash と proof の値の一致を要求する)。legacy は従来のまま
+   * 検証器が token の fingerprintHash と proof の値の一致を要求する)。
+   * legacy は null (#963。legacy の token は取らない = `mayAcquireSigningToken`)。dev の上書きで作る legacy のタブは
+   * session/start を通らず、root は未アンカー (ADR-0017 (b) の degraded fallback)・署名 cp 無しで記録する
    */
   private sessionStartRequest(sessionId: string, spec: TabProofSpec): SessionStartRequest | null {
-    if (spec !== TYPING_PROOF_V1_SPEC) {
-      return this.fingerprint ? { sessionId, fingerprintHash: this.fingerprint } : null;
-    }
+    if (spec !== TYPING_PROOF_V1_SPEC) return null;
     const fingerprintHash = this.fingerprintHashV1();
-    return fingerprintHash ? { sessionId, fingerprintHash, proofSpec: TYPING_PROOF_V1_SPEC } : null;
+    return fingerprintHash ? { sessionId, fingerprintHash, proofSpec: 'typing-proof@1' } : null;
   }
 
   /**
@@ -1019,7 +1041,7 @@ export class TabManager {
    * token を得た後の段階 (session/start) なら止めずに、届いた token を署名専用に回す。失敗したら
    * `signingTokenRetry` がバックオフで引き継ぐ。
    *
-   * @returns Turnstile 未設定・sessionId / fingerprint が無いときは null (ゲートは確認欄を出さない)
+   * @returns Turnstile 未設定・sessionId / fingerprint が無い・`spec` が legacy のときは null (ゲートは確認欄を出さない)
    */
   startExamPreAttestation(
     ui: {
@@ -1028,11 +1050,10 @@ export class TabManager {
       onStateChange: (state: 'pending' | 'verified' | 'failed') => void;
     },
     /**
-     * 先取りする token の仕様 (#935)。ゲートを描いた時点では問題パッケージの形式がまだ分からないので、
-     * 呼び出し側が新しいタブの既定 (`resolveNewTabProofSpec()`) を渡す。解錠したパッケージの形式と違えば、
-     * タブを作るときの署名専用 token の取得 (`attachSignedCheckpointService`) がその仕様の token を取り直す
+     * 先取りする token の仕様 (#935)。ゲートを描いた時点では問題パッケージの形式がまだ分からず、legacy の token は
+     * 取らない (#963) ので、呼び出し側は typing-proof@1 を渡す。legacy を渡すと null (先行取得しない)
      */
-    spec: TabProofSpec = LEGACY_PROOF_SPEC
+    spec: TabProofSpec
   ): { takeResult(): VerificationResult | null } | null {
     if (!isTurnstileConfigured()) return null;
     const sessionStart = this.sessionStartInput(spec);
@@ -1136,14 +1157,20 @@ export class TabManager {
    * 閉じたタブ (tabs から外した直後) の後始末を非同期に進める (#342)。順序が要る:
    *
    * 1. `waitForQueueDrain`: 計算中のイベントの PoSW が確定するまで待つ。
-   * 2. `tabSettleBarrier`: 確定した記録の IndexedDB への append が済むまで待つ。drain だけでは足りない。
-   *    append は確定後の `.then` で走るので、ここで待たずに行を消すと、そのあとで tabs 行の無い
-   *    events 行が増える (孤児)。
-   * 3. 行の後始末 (`closedTabPolicy`):
+   * 2. `tabSettleBarrier`: EventRecorder が走らせた記録の後段 (LogViewer への反映など) が済むまで待つ。
+   * 3. `committedEventAppender.unwatch`: 確定の通知を外す (#877)。drain が打ち切られた (`drained: false`) とき、
+   *    計算中だったイベントは後で確定しうる (dispose の後はメインスレッドで計算して確定する)。外さないと、その確定が
+   *    閉じた (exam では消した) タブの events 行を書き、tabs 行の無い孤児を作る。以前もデバウンス保存は
+   *    `this.tabs` だけを書くので、閉じたタブには書かなかった。
+   * 4. `committedEventAppender.whenTabSettled`: 始まっている append が済むまで待つ (#877)。drain だけでは
+   *    足りない。append は確定の通知 (push と同期) で始まるので drain の後には登録済みだが、終わってはいない。
+   *    ここで待たずに行を消すと、そのあとで tabs 行の無い events 行が増える (孤児)。通知は 3 で外したので、
+   *    待ち終えた後に始まる append は無い。記録の入口によらず (proof へ直接記録した分も) 待つ。
+   * 5. 行の後始末 (`closedTabPolicy`):
    *    - `archive` (exam 以外。#317): `archiveTabInIndexedDB` が、確定したチェーンを欠けなく events に足し、
    *      tabs 行を `archived: true` で残す。計算中だったイベントも閉じたタブの記録に入る。
    *    - `delete` (exam): `deleteTabFromIndexedDB` が tabs 行と events 行を消す。計算中のイベントは捨てず、タブごと消える。
-   * 4. `TypingProof.dispose()`: PoSW Worker を終了する。途中で失敗・打ち切りでも必ず終了する。
+   * 6. `TypingProof.dispose()`: PoSW Worker を終了する。途中で失敗・打ち切りでも必ず終了する。
    *
    * 他のタブの記録には触らない。
    */
@@ -1158,6 +1185,8 @@ export class TabManager {
           );
         }
         await this.tabSettleBarrier?.(tab.id);
+        this.committedEventAppender.unwatch(tab.typingProof);
+        await this.committedEventAppender.whenTabSettled(tab.id);
         if (policy === 'archive') {
           await this.archiveTabInIndexedDB(tab, content);
         } else {
@@ -1166,6 +1195,8 @@ export class TabManager {
       } catch (e) {
         console.warn('[TabManager] Failed to settle closed tab before disposing it:', e);
       } finally {
+        // 途中で throw して 3 を通らなかったときも、閉じたタブへの append を止める
+        this.committedEventAppender.unwatch(tab.typingProof);
         tab.typingProof.dispose();
       }
     })();
@@ -1323,7 +1354,7 @@ export class TabManager {
     }
 
     // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-    this.watchProofChanges(typingProof);
+    this.watchProofChanges(id, typingProof);
 
     // 共有された認証データがあれば event #0 として記録
     if (sharedAttestation) {
@@ -2164,7 +2195,7 @@ export class TabManager {
       }
 
       // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-      this.watchProofChanges(typingProof);
+      this.watchProofChanges(id, typingProof);
 
       // 既存 checkpoints を渡して signing service を attach (chain state を復元)
       const signedCheckpointService = this.attachSignedCheckpointService(id, typingProof, typingProof.checkpoints);
@@ -2276,7 +2307,7 @@ export class TabManager {
       );
 
       // 5. コールバック設定 (Pending Event の増減を保存 (即時) と表示の追従へつなぐ)
-      this.watchProofChanges(typingProof);
+      this.watchProofChanges(id, typingProof);
 
       // 6. Monacoモデル作成（contentはsessionStorageから）
       // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
@@ -2476,7 +2507,7 @@ export class TabManager {
     );
 
     // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-    this.watchProofChanges(typingProof);
+    this.watchProofChanges(storedTab.id, typingProof);
 
     // Monacoモデルを作成
     // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する

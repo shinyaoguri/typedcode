@@ -44,6 +44,11 @@ const VALID_PROOF = JSON.parse(VALID) as Record<string, unknown>;
 const TAMPERED = JSON.stringify({ ...VALID_PROOF, content: 'TAMPERED OLD CONTENT' });
 const PROOF_PATH = 'valid_proof.json';
 
+// 検証は full モードで本物の PoSW (valid.json) を再計算するので、カバレッジ計測下の単独実行で 1 件 0.3〜1 秒台、
+// 並列実行の負荷が重なると既定の 5 秒を超えうる (#977)。proof の反復数は仕様の定数で下げられず、検証の経路を
+// 変えないよう軽くはせず、このファイルだけ上限を広げる (webCliParity.test.ts の full と同じ値)。
+vi.setConfig({ testTimeout: 60_000 });
+
 /** FSA の FileSystemFileHandle の代わり (getFile だけ使われる)。 */
 function entry(path: string, content: string): FSAccessFileEntry {
   const name = path.split('/').pop() ?? path;

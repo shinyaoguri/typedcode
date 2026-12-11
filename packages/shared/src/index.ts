@@ -7,7 +7,7 @@ export * from './types.js';
 
 // タイピング証明
 export { TypingProof } from './typingProof.js';
-export type { InitializeV1Options } from './typingProof/index.js';
+export type { InitializeV1Options, EventCommittedHook } from './typingProof/index.js';
 // PoSW Worker の故障の観測 (#701)。editor が Worker の生成と同じ同期区間で呼ぶ
 export { observePoswWorkerFailure } from './typingProof/PoswManager.js';
 

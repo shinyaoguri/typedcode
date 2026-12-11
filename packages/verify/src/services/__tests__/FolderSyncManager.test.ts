@@ -294,3 +294,37 @@ describe('FolderSyncManager initial scan read failures without an opening listin
     expect(cb.onFolderAdded).not.toHaveBeenCalled();
   });
 });
+
+describe('FolderSyncManager notification order', () => {
+  /** 通知を 1 本の列に記録する (種類とパス)。呼ばれた順に並ぶ */
+  function recordOrder(cb: ReturnType<typeof callbacks>): string[] {
+    const order: string[] = [];
+    cb.onFileAdded.mockImplementation((f: { path: string }) => order.push(`file+ ${f.path}`));
+    cb.onFolderAdded.mockImplementation((path: string) => order.push(`folder+ ${path}`));
+    cb.onFileDeleted.mockImplementation((path: string) => order.push(`file- ${path}`));
+    cb.onFolderDeleted.mockImplementation((path: string) => order.push(`folder- ${path}`));
+    return order;
+  }
+
+  it('reports added folders, parents first, before the files added inside them (#976)', async () => {
+    const root = dir({ 'main_proof.json': file() });
+    const { cb, sync } = await watch(root);
+    const order = recordOrder(cb);
+
+    root.children.new = dir({ 'a_proof.json': file(), deep: dir({ 'b_proof.json': file() }) });
+    await sync();
+
+    expect(order).toEqual(['folder+ new', 'folder+ new/deep', 'file+ new/a_proof.json', 'file+ new/deep/b_proof.json']);
+  });
+
+  it('still reports deleted files before their deleted folder (#835)', async () => {
+    const root = dir({ 'main_proof.json': file(), sub: dir({ 'a_proof.json': file() }) });
+    const { cb, sync } = await watch(root);
+    const order = recordOrder(cb);
+
+    delete root.children.sub;
+    await sync();
+
+    expect(order).toEqual(['file- sub/a_proof.json', 'folder- sub']);
+  });
+});

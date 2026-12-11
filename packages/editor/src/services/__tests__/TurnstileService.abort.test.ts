@@ -163,7 +163,7 @@ describe('performTurnstileVerification abort (#375)', () => {
 
     void performTurnstileVerification('create_tab', {
       widgetContainer,
-      sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64) },
+      sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
       signal: controller.signal,
     });
     // token は得たが、成功表示の待ち (1.5 秒) の途中で中断する
@@ -185,7 +185,7 @@ describe('performTurnstileVerification abort (#375)', () => {
     const result = track(
       performTurnstileVerification('create_tab', {
         widgetContainer,
-        sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64) },
+        sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
         signal: controller.signal,
       })
     );
@@ -216,7 +216,7 @@ describe('performTurnstileVerification abort (#375)', () => {
     const result = track(
       performTurnstileVerification('create_tab', {
         widgetContainer,
-        sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64) },
+        sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
       })
     );
     await vi.advanceTimersByTimeAsync(0);

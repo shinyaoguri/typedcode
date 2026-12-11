@@ -151,6 +151,17 @@ export class FolderSyncManager {
         }
       }
 
+      // 追加されたフォルダを、追加されたファイルより先に通知する (#976)。受け手 (FolderController) はファイルの
+      // 親の行をパスで引くので、サブフォルダごと足されたファイルの通知が先だと親の行がまだ無く、ルートの直下に入る。
+      // currentFolders は前順の走査で入るので、親のフォルダは子のフォルダより先に通知される。
+      // 削除は逆にファイル → フォルダの順 (上。#835)
+      for (const path of currentFolders) {
+        if (!this.folderPaths.has(path)) {
+          const name = path.split('/').pop() ?? path;
+          this.callbacks.onFolderAdded?.(path, name);
+        }
+      }
+
       // 追加・変更されたファイルを検出
       for (const [path, snapshot] of currentFiles) {
         const oldSnapshot = this.fileSnapshots.get(path);
@@ -171,14 +182,6 @@ export class FolderSyncManager {
             name: path.split('/').pop() ?? path,
             lastModified: snapshot.lastModified,
           });
-        }
-      }
-
-      // 追加されたフォルダを検出
-      for (const path of currentFolders) {
-        if (!this.folderPaths.has(path)) {
-          const name = path.split('/').pop() ?? path;
-          this.callbacks.onFolderAdded?.(path, name);
         }
       }
 

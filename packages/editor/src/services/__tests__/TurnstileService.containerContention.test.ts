@@ -91,7 +91,7 @@ function track<T>(promise: Promise<T>): { value: T | undefined } {
   return box;
 }
 
-const sessionStart = { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64) };
+const sessionStart = { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' as const };
 const foregroundContainer = (): HTMLElement => document.getElementById('turnstile-widget-container')!;
 const challengeContainer = (): HTMLElement => document.getElementById('verification-challenge-container')!;
 
