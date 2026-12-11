@@ -4,6 +4,7 @@ import { runVerifyCli } from '../helpers/verifyCli.js';
 import { closeClosedTabs, closedTabRows, openClosedTabs, openClosedTabsUntilListed } from '../helpers/closedTabs.js';
 import {
   clickSettingsItem,
+  confirmResetAndWaitReload,
   loadClassPackage,
   typeIntoEveryTab,
   waitDialogClosed,
@@ -29,20 +30,6 @@ async function tabState(app: EditorApp) {
 async function openReset(app: EditorApp): Promise<void> {
   await clickSettingsItem(app.page, 'reset-btn');
   await waitDialogOpen(app, 'reset');
-}
-
-/**
- * 確定を押し、ページが読み直されるまで待つ。URL はパラメータ無しのまま変わらないので (遷移先が同じ URL)、
- * 古いページに付けた印が新しい文書から消えることで読み直しを見る。
- */
-async function confirmResetAndWaitReload(app: EditorApp, pathPattern: RegExp): Promise<void> {
-  const { page } = app;
-  await page.evaluate(() => {
-    (window as unknown as { __tcBeforeReset?: boolean }).__tcBeforeReset = true;
-  });
-  await page.locator('#reset-confirm-btn').click();
-  await page.waitForFunction(() => !(window as unknown as { __tcBeforeReset?: boolean }).__tcBeforeReset);
-  await expect(page).toHaveURL(pathPattern);
 }
 
 test('class: リセットは Esc と背景クリックでは何も消さずに閉じ、確定すると全タブが消えてウェルカムになる', async ({
@@ -80,7 +67,8 @@ test('class: リセットは Esc と背景クリックでは何も消さずに�
   // 確認ダイアログは、消えるモード名と、そのモードのタブ数を出す。
   await expect(page.locator('#reset-scope')).toHaveAttribute('data-mode', 'class');
   await expect(page.locator('#reset-scope')).toHaveAttribute('data-tab-count', String(before.length));
-  await confirmResetAndWaitReload(app, /\/class$/);
+  // 問題は配布物の作業スペース (#646) で開いているので、消えるのも起動し直すのもその作業スペース
+  await confirmResetAndWaitReload(app, /\/w\/class\/2026-algo-week3\/classroom$/);
   // 現在のモードを消して起動し直す。規約の同意はモード共通のキーなので残り、出るのは画面共有の選択から。
   await waitDialogOpen(app, 'screen-share-choice');
   await page.locator('.screen-share-choice-dialog [data-choice="share"]').click();
@@ -168,12 +156,13 @@ test('casual のリセットは casual の session DB とキーだけを消し�
   await app.waitForSynced();
   const casualIds = (await app.tabs()).map((t) => t.id);
 
-  // assignment に実データ (問題タブ) を作る。
+  // assignment に実データ (新規ファイルのタブ) を作る。
   await installTermsAccepted(page);
   await page.goto('/assignment');
   await waitDialogOpen(app, 'welcome');
-  await loadClassPackage(app);
-  await typeIntoEveryTab(app, 'int mine;');
+  await page.locator('#welcome-new-file').click();
+  await app.waitReady();
+  await app.typeCode('int mine;');
   await app.waitForSynced();
   const assignmentTabs = (await app.tabs()).map((t) => t.id);
   expect(assignmentTabs.length).toBeGreaterThan(0);
