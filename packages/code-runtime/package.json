@@ -10,6 +10,7 @@
     "./terminal": "./src/terminal/CTerminal.ts",
     "./non-interactive": "./src/executors/nonInteractive/runNonInteractive.ts",
     "./executor-types": "./src/executors/interfaces/ILanguageExecutor.ts",
+    "./files": "./src/executors/files/executionFiles.ts",
     "./error-marker-range": "./src/executors/errorMarkerRange.ts",
     "./c/lazy": "./src/executors/c/LazyClangExecutor.ts",
     "./c/executor": "./src/executors/c/CExecutor.ts",

@@ -1,6 +1,6 @@
 /**
- * プログラムの引数 (#712) が、メイン側の代理 (`ClangWorkerExecutor`) から Worker のプロトコルを通って、Worker の中の
- * host (`startClangWorkerHost`) が呼ぶ executor の `run` まで届くこと。
+ * プログラムの引数 (#712) と入力ファイル・生成物 (#992) が、メイン側の代理 (`ClangWorkerExecutor`) から Worker のプロトコルを通って、Worker の中の
+ * host (`startClangWorkerHost`) が呼ぶ executor の `run` まで届くこと (生成物はその逆向き)。
  *
  * 代理と host を node の `MessageChannel` の両端でつなぐ (本物の Worker と同じく structured clone され、非同期に届く)。
  * executor だけを偽物にし、`run` が受け取った options を見る。代理が options を落とすと host は run の要求を
@@ -15,8 +15,10 @@ import { type ClangWorkerScope, type HostedClangExecutor, startClangWorkerHost }
 import type { ClangWorkerRequest } from '../clangWorkerProtocol.js';
 import { C_EXECUTOR_CONFIG } from '../LazyClangExecutor.js';
 
-/** Worker の中の executor の偽物。run が受け取った options を残す */
-function fakeHostedExecutor() {
+const done: ExecutionResult = { success: true, exitCode: 0, stdout: '', stderr: '' };
+
+/** Worker の中の executor の偽物。run が受け取った options を残し、決めた結果を返す */
+function fakeHostedExecutor(result: ExecutionResult = done) {
   const received: (ExecutionOptions | undefined)[] = [];
   const executor: HostedClangExecutor = {
     config: C_EXECUTOR_CONFIG,
@@ -29,7 +31,7 @@ function fakeHostedExecutor() {
       options?: ExecutionOptions
     ): Promise<ExecutionResult> => {
       received.push(options);
-      return { success: true, exitCode: 0, stdout: '', stderr: '' };
+      return result;
     },
     abort: () => {},
     parseErrors: () => [],
@@ -90,6 +92,40 @@ describe('program arguments through the C/C++ worker (#712)', () => {
     await result;
 
     expect(received[0]?.args).toEqual(['hello world', '日本語', '', '"q"']);
+    worker.terminate();
+  });
+});
+
+describe('input and output files through the C/C++ worker (#992)', () => {
+  const ioCallbacks: ExecutionCallbacks = { onStdout: () => {}, onStderr: () => {} };
+
+  it('delivers the input files byte for byte, leaving the arrays of the caller usable', async () => {
+    const { executor: hosted, received } = fakeHostedExecutor();
+    const worker = connectedWorker(hosted);
+    const executor = new ClangWorkerExecutor(C_EXECUTOR_CONFIG, 'c', () => worker, memoryStore());
+    await executor.initialize();
+    const bytes = new Uint8Array([0, 255, 13, 10]);
+
+    const result = executor.run('x', ioCallbacks, { inputFiles: [{ path: 'データ.bin', bytes }] });
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    await result;
+
+    expect(received[0]?.inputFiles).toEqual([{ path: 'データ.bin', bytes: new Uint8Array([0, 255, 13, 10]) }]);
+    expect(bytes).toEqual(new Uint8Array([0, 255, 13, 10]));
+    worker.terminate();
+  });
+
+  it('returns the output files and the issues of the executor inside the worker to the caller', async () => {
+    const reported: ExecutionResult = {
+      ...done,
+      outputFiles: [{ path: 'output/r.bin', bytes: new Uint8Array([0, 255]) }],
+      outputIssues: [{ code: 'unreadable', path: 'output/link' }, { code: 'too-many-files' }],
+    };
+    const worker = connectedWorker(fakeHostedExecutor(reported).executor);
+    const executor = new ClangWorkerExecutor(C_EXECUTOR_CONFIG, 'c', () => worker, memoryStore());
+    await executor.initialize();
+
+    await expect(executor.run('x', ioCallbacks, { inputFiles: [] })).resolves.toStrictEqual(reported);
     worker.terminate();
   });
 });

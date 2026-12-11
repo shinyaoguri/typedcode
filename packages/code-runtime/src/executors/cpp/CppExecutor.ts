@@ -5,7 +5,8 @@
  * Uses the same Clang compiler with C++ specific options.
  */
 
-import { CExecutor, WORKSPACE_DIR } from '../c/CExecutor.js';
+import { CExecutor } from '../c/CExecutor.js';
+import { CPP_SOURCE_FILE, LIBCXX_VERSION_WARNING_GUARD_FILE, WORKSPACE_DIR } from '../c/workspaceLayout.js';
 import type {
   ExecutorConfig,
   ExecutionCallbacks,
@@ -36,7 +37,7 @@ export const LIBCXX_VERSION_WARNING_GUARD = `#pragma clang diagnostic push
 `;
 
 /** LIBCXX_VERSION_WARNING_GUARD を置くゲストのパス */
-export const LIBCXX_VERSION_WARNING_GUARD_PATH = `${WORKSPACE_DIR}/typedcode-libcxx-guard.h`;
+export const LIBCXX_VERSION_WARNING_GUARD_PATH = `${WORKSPACE_DIR}/${LIBCXX_VERSION_WARNING_GUARD_FILE}`;
 
 /** C++ のコンパイルフラグ (target の後ろに付ける)。C の `C_COMPILE_FLAGS` とは別に持つ (#710) */
 const CPP_COMPILE_ARGS: readonly string[] = ['-O2', '-std=c++17', '-include', LIBCXX_VERSION_WARNING_GUARD_PATH];
@@ -58,7 +59,7 @@ export class CppExecutor extends CExecutor {
       code,
       callbacks,
       {
-        sourceFile: 'main.cpp',
+        sourceFile: CPP_SOURCE_FILE,
         // C++ として扱わせるのは拡張子 `.cpp` (ドライバが `-x c++` を cc1 に渡す)。`-xc++` は入力ファイルの
         // 後ろでは効かずに警告だけを出し、前に置いても cc1 とリンクの引数は変わらないので渡さない (#871)。
         // C の固定のフラグ (`C_COMPILE_FLAGS`。#710) は使わない (C++ の規格・警告・最適化は #710 の範囲外で、従来の `-O2`)
