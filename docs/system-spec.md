@@ -567,6 +567,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 - **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
+- **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
 
 **名前空間 (ADR-0011 / ADR-0062)**: 上の名前には、開いた場所ごとの接尾辞が付く。共通なのは利用規約同意・テーマ・表示言語だけ。
 
@@ -1441,3 +1442,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-12 | 分析の材料の量を所見と分けて示す (#721 段 1) | §8.2 に `AnalysisReport.coverage` を追加: 打鍵の試料 (`not-evaluated` / `insufficient` / `sufficient`) と、挿入した文字数の根拠ごとの内訳 (打鍵・補完と括弧の補助・IME・別に記録されるもの・対応が取れない) を、ハッシュ対象に射影したイベントから数える。verify の分析カードと verify-cli の advisory の節に出し、`--analysis-json` と Tier A には `analysis` ごと載る。Tier S (`--aggregate-bundle`)・`--result-json`・exit code には入れない。**signal・`analyzerStatus`・`reviewPriority`・`isPureTyping` の規則・proof の形式は変えていない** |
 | 2026-12-12 | 授業・課題の保存領域を配布物の作業スペースに分ける (#646、ADR-0062) | §4.8 に作業スペースの URL・方針の名前・mode の決め方・移動・改訂版の扱いを追加し、§5.1 に名前空間の表を足した。`proof.mode` は配布物の方針から決まる (以前は入口のパス)。proof・`.tcclass` の形式と検証の規則は変えていない。以前からあるモード別の保存領域は従来の URL でそのまま開く |
 | 2026-12-12 | 短い離脱の撮影と、離脱と撮影の間隔の表示 (#724 の段 1) | 画面共有中は、離脱 (window blur) の直後と編集画面に戻ったとき (window focus) にも撮影する。`screenshotCapture` の `captureType` に `focusRegained` を足した (検証器は値を見ないので、仕様の版も旧い proof の検証も変わらない)。shared の監視証拠の要約に `observation` (離脱の回数・短い離脱・撮影の記録が付いていない離脱・撮影の間隔の最大) を足し、verify (Web) と verify-cli の `--- Monitoring ---`・`--result-json` の `monitoring.observation` に出す。受理の違反・総合判定・分析の優先度・終了コードは変えない |
+| 2026-12-12 | 自由利用の C / C++ で入力ファイルと生成物を扱う (#705、実行側は #992) | §5.1 に、入力ファイルと生成物をどこにも保存せず、証明・エクスポート ZIP・救出ファイルに入れず、イベントとしても記録しないことを追記した。授業・課題・試験では使えない。proof の形式・記録するイベント・検証の規則は変えていない |
