@@ -15,7 +15,7 @@
 
 import type { AcceptancePolicy, AcceptancePolicyViolation } from '../acceptancePolicy.js';
 import type { IntegrityLevel } from '../assurance.js';
-import type { CheckpointPublicKey } from '../checkpointKeys/index.js';
+import type { CheckpointKeyEnvironment, CheckpointPublicKey } from '../checkpointKeys/index.js';
 import type { RegistryKeyTrustStatus } from '../checkpointKeys/keyValidity.js';
 import type { ExamBindingVerificationResult, ExamTimeBox, ExamVerifiedIdentifiers } from '../exam/examPackage.js';
 import type { ExamStarterCheck } from '../exam/examStarter.js';
@@ -33,8 +33,9 @@ import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js'
 /**
  * 共通の結果の形の版。結果の形を変えたら上げる (仕様の版とも、アプリの版とも別。ADR-0053 §1)。
  * 2 (#914): 軸 `declarations`、受理方針の `acceptedSpecs` と違反 `spec-not-accepted`、`detail` の仕様ごとの union
+ * 3 (#987): `trust.keys` の `untrustedEnvironment`。`trust.snapshot.digest` の入力に `checkpointKeyEnvironments` が入る
  */
-export const SPEC_RESULT_SCHEMA = 2 as const;
+export const SPEC_RESULT_SCHEMA = 3 as const;
 
 /**
  * 登録済みの仕様の識別子 (ADR-0053 §2)。legacy の typing proof 1.2.0 (2026-11-20 メンテナ決定) と、
@@ -82,7 +83,17 @@ export interface SpecAcceptanceResult {
  */
 export interface SpecTrustInput {
   label?: string;
+  /**
+   * 署名 cp と session token の鍵の一覧。**信頼しない環境の鍵も除かずに渡す**: 除くと「registry に無い鍵」と区別できず、
+   * 正しく署名された証拠が失敗になる (#987)。
+   */
   checkpointKeys: readonly CheckpointPublicKey[];
+  /**
+   * 時刻の証拠に数える鍵の環境 (#987。範囲は `trustedCheckpointKeyEnvironments` で決める)。範囲の外の環境の鍵による
+   * 署名 cp・session token は、検査をすべて通っても「証拠が無い」ものとして扱う (検査は `not-applicable`、整合性は落とさない。
+   * 鍵は `trust.keys` の `untrustedEnvironment` に出る)。署名・連鎖・有効期間の検査の失敗は環境に依らず失敗のまま。
+   */
+  checkpointKeyEnvironments: readonly CheckpointKeyEnvironment[];
   examAuthorityKeys: readonly ExamAuthorityKey[];
 }
 
@@ -164,7 +175,10 @@ export type SpecCheckCode =
   | 'checkpoint-mismatch'
   /** 署名 cp の証拠が合わない (署名・連鎖・照合値) */
   | 'signed-checkpoint-invalid'
-  /** 署名 cp の鍵を信頼できない (未登録・失効・期間外・registry のエントリ不正)。`trust.keys` に状態がある */
+  /**
+   * 署名 cp の鍵を信頼できない (未登録・失効・期間外・registry のエントリ不正)。`trust.keys` に状態がある。
+   * 信頼しない環境の鍵 (#987) はここに入らない (失敗ではなく「証拠が無い」)
+   */
   | 'signed-checkpoint-key-untrusted'
   | RootAnchorFailureCode
   /** token と署名 cp の sessionId が食い違う (別セッションの token の流用) */
@@ -205,8 +219,12 @@ export interface SpecChecks {
   content: SpecCheck;
   /** 未署名 cp の照合値 */
   checkpoints: SpecCheck;
+  /** 信頼しない環境の鍵の署名 cp は、検査をすべて通ったら署名 cp が無いのと同じ `not-applicable` (#987) */
   signedCheckpoints: SpecCheck;
-  /** sessionStartToken による root のサーバアンカー (ADR-0017) */
+  /**
+   * sessionStartToken による root のサーバアンカー (ADR-0017)。信頼しない環境の鍵の token は、検査をすべて通ったら
+   * token が無いのと同じ `not-applicable` (#987)
+   */
   sessionAnchor: SpecCheck;
   /** 試験の問題パッケージへの束縛 (ADR-0006) */
   problemBinding: SpecCheck;
@@ -233,7 +251,14 @@ export interface SpecTrustedKey {
   role: SpecKeyRole;
   /** registry にある鍵は registry の値。未登録の鍵は決めた文字種に合うときだけ載せる */
   keyId?: string;
+  /** 鍵の登録と有効期間の状態。環境を信頼するかは含まない (`untrustedEnvironment`) */
   status: RegistryKeyTrustStatus;
+  /**
+   * 鍵の環境が信頼の範囲 (`SpecTrustInput.checkpointKeyEnvironments`) の外のときだけ、その環境 (registry の値。エントリに
+   * 環境が無ければ `unlabeled`) を載せる (#987)。この鍵の証拠は時刻アンカーに数えない。鍵についての事実なので、
+   * 検査が失敗した proof でも付く。出題者鍵は環境を持たないので付かない
+   */
+  untrustedEnvironment?: CheckpointKeyEnvironment | 'unlabeled';
   /**
    * 判定に使った証拠側の時刻 (ISO 8601 に正規化。署名 cp は `serverTimestamp`、token は `issuedAt`、
    * 出題者鍵は `releaseTime`)。同じ鍵・同じ状態の署名 cp が複数あるときは最後のもの
@@ -244,7 +269,7 @@ export interface SpecTrustedKey {
 export interface SpecTrustResult {
   snapshot: {
     label?: string;
-    /** `{ checkpointKeys, examAuthorityKeys }` を `deterministicStringify` した SHA-256 (16 進) */
+    /** `{ checkpointKeys, checkpointKeyEnvironments, examAuthorityKeys }` を `deterministicStringify` した SHA-256 (16 進) */
     digest: string;
   };
   keys: SpecTrustedKey[];
@@ -288,7 +313,8 @@ export interface TypingProofV1Detail {
   languageHistory: LanguageHistoryEntryV1[] | null;
   /**
    * 署名 cp の被覆と密度 (受理方針の材料) と、post-hoc (事後の一括署名。#320) の照合 (`temporal`。legacy の
-   * `verifySignedCheckpoints` と同じ `computeTemporal` の値。署名 cp が無ければ null。#939)。署名 cp の検査を通らなければ null
+   * `verifySignedCheckpoints` と同じ `computeTemporal` の値。署名 cp が無ければ null。#939)。署名 cp の検査を通らなければ null。
+   * 信頼しない環境の鍵の署名 cp は数えない (署名 cp が無いときと同じ値。#987)
    */
   signedCheckpoints: Pick<SignedCheckpointsVerificationResult, 'coverage' | 'density' | 'temporal'> | null;
   /** exam の proof にパッケージを渡したときだけ */

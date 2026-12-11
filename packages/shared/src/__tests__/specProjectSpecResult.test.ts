@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   describeCheckCode,
   projectSpecResult,
   verifyProofBySpec,
@@ -39,7 +40,11 @@ async function verifyFrozen(name: 'casual' | 'session'): Promise<Verified> {
   const proof = load<{ proof: { events: Verified['events'] } }>(`${name}.proof.json`);
   const spec = await verifyProofBySpec(proof, {
     mode: 'fast',
-    trust: { checkpointKeys: [load<CheckpointPublicKey>('checkpoint-key.json')], examAuthorityKeys: [] },
+    trust: {
+      checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+      checkpointKeys: [load<CheckpointPublicKey>('checkpoint-key.json')],
+      examAuthorityKeys: [],
+    },
     evaluationTime: load<{ evaluationTime: string }>('expected.json').evaluationTime,
   });
   return { proof, events: proof.proof.events, spec };

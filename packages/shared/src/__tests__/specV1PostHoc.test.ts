@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   verifyProofBySpec,
   type CheckpointPublicKey,
   type ExamAuthorityKey,
@@ -82,6 +83,7 @@ describe('post-hoc check on the frozen typing-proof@1 proofs', () => {
   const context = (examPackage: boolean) => ({
     mode: 'fast' as const,
     trust: {
+      checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
       checkpointKeys: [load<CheckpointPublicKey>('checkpoint-key.json')],
       examAuthorityKeys: [load<ExamAuthorityKey>('exam-authority-key.json')],
     },

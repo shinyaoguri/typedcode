@@ -9,6 +9,7 @@
  */
 
 import {
+  ALL_CHECKPOINT_KEY_ENVIRONMENTS,
   CHECKPOINT_PUBLIC_KEYS,
   EXAM_AUTHORITY_KEYS,
   identifyProofSpec,
@@ -39,8 +40,8 @@ export function isSpecResultConsistent(result: SpecVerificationResult): boolean 
 }
 
 /**
- * proof を検証する。typing-proof@1 の信頼する鍵は registry の全体 (staging を含む): これは利用者自身の proof の
- * 整合の自己点検で、受理の判断ではない (環境ごとに鍵を絞るのは検証器 = verify / verify-cli の役目)。
+ * proof を検証する。typing-proof@1 の信頼する鍵は registry の全体で、環境も区別しない (staging を含む): これは利用者自身の proof の
+ * 整合の自己点検で、受理の判断ではない (時刻の証拠に数える環境を決めるのは検証器 = verify / verify-cli の役目)。
  * `evaluationTime` は呼び出し側が渡す (隠れた時計に頼らない)。
  */
 export async function verifyExportedProof(proof: unknown, evaluationTime: string): Promise<SelfVerification> {
@@ -52,6 +53,7 @@ export async function verifyExportedProof(proof: unknown, evaluationTime: string
       trust: {
         label: 'editor-self-check',
         checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
+        checkpointKeyEnvironments: ALL_CHECKPOINT_KEY_ENVIRONMENTS,
         examAuthorityKeys: EXAM_AUTHORITY_KEYS,
       },
     });

@@ -8,7 +8,12 @@
 
 import { EXAM_BUNDLE_SCHEMA, computeBundleProblemHash } from '../../exam/examBundle.js';
 import { buildExamPackageV1, examPackageCoreOfV1, type ExamPackageFileV1 } from '../../exam/examPackageV1.js';
-import type { CheckpointPublicKey, ExamAuthorityKey, SpecVerificationContext } from '../../index.js';
+import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+  type CheckpointPublicKey,
+  type ExamAuthorityKey,
+  type SpecVerificationContext,
+} from '../../index.js';
 import {
   canonicalizeV1,
   computeCheckpointLinkHashV1,
@@ -101,7 +106,11 @@ export async function createV1TestKeys(): Promise<V1TestKeys> {
 export function v1Context(keys: V1TestKeys, overrides: Partial<SpecVerificationContext> = {}): SpecVerificationContext {
   return {
     mode: 'full',
-    trust: { checkpointKeys: [keys.checkpointEntry], examAuthorityKeys: [keys.examAuthorityEntry] },
+    trust: {
+      checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+      checkpointKeys: [keys.checkpointEntry],
+      examAuthorityKeys: [keys.examAuthorityEntry],
+    },
     evaluationTime: V1_EVALUATION_TIME,
     ...overrides,
   };
