@@ -24,6 +24,9 @@ const SESSION_SNAPSHOT_EVENT_TYPES: readonly EventType[] = [
   'networkStatusChange',
   'environmentProbe',
   'screenShareOptOut',
+  // 共有中の画面共有 (#978)。class / exam は起動時に共有を始めてからタブを作るので、流し直さないと
+  // どの proof にも開始が載らない。停止・opt-out で消す (下の recordToAllTabs)。opt-out とは排他
+  'screenShareStart',
 ];
 
 export interface EventRecorderOptions {
@@ -275,6 +278,10 @@ export class EventRecorder {
     // 以降に作るタブへ流し直さない (開始後のタブに「共有しない」と記録してしまう)
     if (event.type === 'screenShareStart') {
       this.sessionSnapshot.delete('screenShareOptOut');
+    }
+    // 止まった共有・共有なしを選んだ後に作るタブへ、共有の開始を流し直さない (#978)
+    if (event.type === 'screenShareStop' || event.type === 'screenShareOptOut') {
+      this.sessionSnapshot.delete('screenShareStart');
     }
 
     const allTabs = this.tabManager.getAllTabs();

@@ -12,6 +12,7 @@ import {
   checkScreenshotImage,
   countChainOnlyImageHashes,
   summarizeScreenshotArtifacts,
+  checkScreenshotArtifacts,
   extractScreenshotArtifactsFromZip,
 } from '../index.js';
 import type { StoredEvent } from '../types.js';
@@ -127,6 +128,49 @@ describe('summarizeScreenshotArtifacts', () => {
     });
     expect(summary.total).toBe(0);
     expect(summary.chainOnly).toBe(2);
+  });
+});
+
+describe('checkScreenshotArtifacts (#722)', () => {
+  it('returns one status per manifest entry: verified, tampered (hash or chain) and missing', async () => {
+    const okBytes = enc.encode('ok');
+    const okHash = await sha256HexOfBytes(okBytes);
+    const unbackedBytes = enc.encode('not in any chain');
+    const unbackedHash = await sha256HexOfBytes(unbackedBytes);
+    const images = new Map<string, Uint8Array>([
+      ['ok.webp', okBytes],
+      ['swapped.webp', enc.encode('swapped')],
+      ['unbacked.webp', unbackedBytes],
+    ]);
+
+    const checks = await checkScreenshotArtifacts({
+      entries: [
+        { filename: 'ok.webp', imageHash: okHash },
+        { filename: 'swapped.webp', imageHash: okHash },
+        { filename: 'unbacked.webp', imageHash: unbackedHash },
+        { filename: 'gone.webp', imageHash: okHash },
+      ],
+      getImageBytes: async (name) => images.get(name) ?? null,
+      chainImageHashes: new Set([okHash]),
+    });
+
+    expect(checks.map((c) => [c.filename, c.status])).toEqual([
+      ['ok.webp', 'verified'],
+      ['swapped.webp', 'tampered'],
+      ['unbacked.webp', 'tampered'],
+      ['gone.webp', 'missing'],
+    ]);
+  });
+
+  it('treats an image whose read throws as missing', async () => {
+    const checks = await checkScreenshotArtifacts({
+      entries: [{ filename: 'broken.webp', imageHash: 'a'.repeat(64) }],
+      getImageBytes: async () => {
+        throw new Error('read failed');
+      },
+    });
+
+    expect(checks).toEqual([{ filename: 'broken.webp', imageHash: 'a'.repeat(64), status: 'missing' }]);
   });
 });
 

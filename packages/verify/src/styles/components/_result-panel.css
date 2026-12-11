@@ -293,6 +293,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--spacing-md);
   padding: 6px 0;
 }
 
@@ -300,7 +301,9 @@
   border-bottom: 1px solid var(--border-color);
 }
 
+/* 値が長い行 (監視の記録・スクリーンショットの欠け) で見出しが 1〜2 文字ずつに折り返されないよう、縮めずに値の側で折り返す */
 .result-row-label {
+  flex-shrink: 0;
   color: var(--text-secondary);
 }
 

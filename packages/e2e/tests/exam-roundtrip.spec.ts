@@ -114,10 +114,21 @@ test('exam: 誤コードはゲートに留まり、正コードで解錠 → 打
   expect(events[2]?.type).toBe('templateInjection');
   expect((events[2]?.data as { content?: string } | undefined)?.content).toBe(fixture.starter);
 
-  await test.step('正しい問題パッケージ: 受理ポリシーの 4 条件を立てても exit 0 と束縛 PASS (starter・許可言語の照合を含む)', async () => {
-    const ok = runVerifyCli(zipPath, [...EXAM_STRICT_FLAGS, '--exam-package', fixture.packagePath], {
-      examAuthorityKeys: true,
-    });
+  // #978: 起動時の選択ダイアログで共有を始めた試験の proof にも、共有の開始が載る (callback の前に始まった共有を
+  // Phase 5.5 で記録し、解錠で作ったタブへ流し直す)。載らないと --require-screen-share (#722) が正直な答案を落とす
+  expect(
+    events.filter((e) => e.type === 'screenShareStart').length,
+    'the boot-time screen share start reaches the exam proof'
+  ).toBe(1);
+
+  await test.step('正しい問題パッケージ: 受理ポリシーの 4 条件と --require-screen-share を立てても exit 0 と束縛 PASS (starter・許可言語の照合を含む)', async () => {
+    const ok = runVerifyCli(
+      zipPath,
+      [...EXAM_STRICT_FLAGS, '--require-screen-share', '--exam-package', fixture.packagePath],
+      {
+        examAuthorityKeys: true,
+      }
+    );
     expect(ok.exitCode, ok.stdout + ok.stderr).toBe(0);
     // exit 0 だけでは束縛ブロックの欠落を見逃すので、束縛の各要素の PASS 行を個別に固定する。
     // stdout のまま残す理由: 束縛の内訳 (署名・packageHash・root・内容ハッシュ) は人向け出力にしか無い

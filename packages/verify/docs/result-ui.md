@@ -24,6 +24,12 @@
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す
 
+## 監視の記録の行 (#722 / ADR-0061)
+
+- ハッシュチェーンのカードの「スクリーンショット」の下の行 (`#monitoring-evidence-row`)。値は shared の `summarizeMonitoringEvidence` (verify-cli の `--- Monitoring ---` と同じ要約) を `services/screenshotSummary.ts` の `summarizeTabMonitoring` で作る。CLI との一致は `services/__tests__/monitoringParity.test.ts` が固定する
+- **表示だけ**: タブの status・`TrustCalculator`・`valid` には効かせない (受理の判定は verify-cli の `--require-screenshots` / `--require-screen-share`。ADR-0043 決定 6)。行の中にも「表示のみ・不正の認定ではない」旨を出す
+- 整合性 (metadata と chain) が通っていない proof と、監視の記録 (撮影・共有の開始・共有なしの選択) が 1 件も無い proof では行を隠す
+
 ## UI レイアウトの不変条件 (UI レビュー 2026-06-12)
 
 - **チャート/シークバーはステータスカード直後 (result-cards の前)** に置く。採点の主要ツールなので 9 枚のカードの下に埋めない (index.html の `#chart-section` 位置)。戻さないこと

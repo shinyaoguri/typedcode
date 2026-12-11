@@ -32,7 +32,10 @@ import {
   buildAnalysisBundle,
   toAggregateBundle,
   collectChainImageHashes,
-  summarizeScreenshotArtifacts,
+  checkScreenshotArtifacts,
+  summarizeScreenshotChecks,
+  toMonitoringScreenshotInput,
+  type MonitoringScreenshotInput,
   matchSubmissionSources,
   submissionSeverity,
   type SubmissionReport,
@@ -96,6 +99,11 @@ async function main(): Promise<void> {
   // 違反は整合性の失敗と分けて `--- Acceptance policy ---` に出し、exit 1 にする。
   const requireSignedCheckpoints = args.includes('--require-signed-checkpoints');
   const requireTerminalAnchor = args.includes('--require-final-anchor');
+
+  // 監視証拠の要件 (#722 / ADR-0061): その proof のチェーンが記録した画像がそろうこと・画面共有の記録があること。
+  // 既定は従来どおり warning だけ。違反は受理ポリシーの違反 (整合性とは別) として出し、exit 1 にする。
+  const requireScreenshots = args.includes('--require-screenshots');
+  const requireScreenShare = args.includes('--require-screen-share');
 
   // staging の鍵 (#321): 既定では staging の Worker が署名した token / 署名 cp を時刻証拠に数えない。
   // staging で作った proof を staging の鍵込みで確かめるとき (staging の E2E など) だけ明示する。
@@ -233,6 +241,8 @@ async function main(): Promise<void> {
     // ZIP 内の `*_proof.json` のうち proof として読めなかったもの (#292)。1 件でも失敗として数える。
     let unreadable: ProofExtractionFailure[] = [];
     let screenshotSummary: ScreenshotVerificationSummary | undefined;
+    // 画像ごとの判定 (#722)。proof ごとの帰属は shared の監視証拠の要約が決める。undefined = 検査できない (JSON 単体)。
+    let monitoringScreenshots: MonitoringScreenshotInput | undefined;
     // 提出物の照合 (#293)。undefined = 未検査 (JSON 単体入力は同梱ソースが無い)。
     let submissionReport: SubmissionReport | undefined;
     // ZIP の同梱ソース候補 (生バイト)。`--extract-sources` が対のソースの本体を引く。
@@ -276,11 +286,13 @@ async function main(): Promise<void> {
         const artifacts = await extractScreenshotArtifacts(filePath);
         // スクショ無しセッション (manifest もチェーン記録も無し) は全ゼロの summary になり
         // 出力上は沈黙する。undefined は「検査できない」(JSON 単体入力) の意味に限定する。
-        screenshotSummary = await summarizeScreenshotArtifacts({
+        const screenshotChecks = await checkScreenshotArtifacts({
           entries: artifacts?.entries ?? [],
           getImageBytes: async (filename) => artifacts?.images.get(filename) ?? null,
           chainImageHashes,
         });
+        screenshotSummary = summarizeScreenshotChecks(screenshotChecks, chainImageHashes);
+        monitoringScreenshots = toMonitoringScreenshotInput(screenshotChecks);
       } else if (ext === '.json') {
         const content = await readFile(filePath, 'utf-8');
         const proof = JSON.parse(content) as ProofFile;
@@ -357,9 +369,12 @@ async function main(): Promise<void> {
           requireRootAnchor,
           requireSignedCheckpoints,
           requireTerminalAnchor,
+          requireScreenshots,
+          requireScreenShare,
           allowStagingKeys,
           analyzers,
           screenshotSummary,
+          monitoringScreenshots,
         });
       } catch (error) {
         // 1 件の検証中の例外で残りの入力を未検証のまま落とさない。失敗として数えて続ける。

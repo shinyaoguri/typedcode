@@ -281,6 +281,20 @@ const SHOTS = [
     caption:
       'エディタ: プログラムの引数のダイアログ。1 つの欄が 1 つの引数で、空白・日本語・空の欄もそのまま渡す (シェルの解釈はしない。#712)',
   },
+  {
+    file: '41-verify-monitoring-captured.png',
+    caption:
+      '検証 Web: 画面を共有して撮影した proof のハッシュチェーンのカード。「監視の記録」の行に撮影と共有の記録が出る (#722)',
+  },
+  {
+    file: '42-verify-monitoring-stripped.png',
+    caption:
+      '検証 Web: 41 の ZIP から screenshots/ を除いたときの「監視の記録」の行 (撮影の記録はあるのに画像が無い。#722)',
+  },
+  {
+    file: '43-verify-monitoring-opted-out.png',
+    caption: '検証 Web: 授業モードで画面共有を断った proof の「監視の記録」の行 (共有なしの選択。#722)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -965,6 +979,52 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await card.locator('.result-card-header').click();
     }
     await card.screenshot({ path: out('37-verify-exam-package-v1-bound.png'), animations: 'disabled' });
+  });
+
+  // 41〜43 (#722): 結果画面の「監視の記録」の行。監視の記録 (撮影・共有の開始・共有なしの選択) を持つ proof でだけ出るので、
+  // 03 の proof (通常モード・共有なし) には写らない。作り方は verify-cli-monitoring.spec.ts と同じ
+  test('検証 Web の監視の記録の行を撮る @shots', async ({ page }) => {
+    const shootRow = async (zipPath: string, file: ShotFile) => {
+      const [proof] = (await listProofEntries(zipPath)).map((n) => basename(n));
+      if (!proof) {
+        console.warn(`[shots] ZIP に proof が無いので ${file} を飛ばす`);
+        return;
+      }
+      const web = new VerifyWebApp(page);
+      await web.open('fast');
+      await web.load([zipPath]);
+      await web.readVerdict(proof);
+      // 行はハッシュチェーンのカードの中にあり、カードは畳まれて出るので、見出しを押して開く
+      const card = page.locator('#card-chain');
+      await card.waitFor({ state: 'visible' });
+      if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
+        await card.locator('.result-card-header').click();
+      }
+      await page.locator('#monitoring-evidence-row').waitFor({ state: 'visible' });
+      await card.screenshot({ path: out(file), animations: 'disabled' });
+    };
+
+    // 41〜42: 通常モードで画面共有を始めて打ち、撮影を載せて export する。42 はその ZIP から screenshots/ を除いたもの
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await app.enableScreenShare();
+    await app.typeCode(CODE);
+    await app.waitForSynced();
+    const captured = await app.exportAllTabs();
+    await shootRow(captured, '41-verify-monitoring-captured.png');
+    const stripped = await writeZipVariant(captured, {
+      dropEntry: (name) => name.startsWith('screenshots/'),
+      outName: 'stripped.zip',
+    });
+    await shootRow(stripped, '42-verify-monitoring-stripped.png');
+
+    // 43: 授業モードの起動時に画面共有を断る
+    await app.openModeFresh('class', { screenShare: 'optOut', waitReady: false });
+    await page.locator('#welcome-new-file').click();
+    await app.waitReady();
+    await app.typeCode(CODE);
+    await app.waitForSynced();
+    await shootRow(await app.exportAllTabs(), '43-verify-monitoring-opted-out.png');
   });
 
   // 06〜08 (#331): 検証中の進捗表示 (キャンセルボタン) と、キャンセルした後の表示。キャンセルは処理中の項目への

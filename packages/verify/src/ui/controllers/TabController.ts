@@ -17,7 +17,7 @@ import type { VerificationQueue } from '../../state/VerificationQueue';
 import type { VerifyTabState, ProgressDetails, VerifyScreenshot, VerificationStepType } from '../../types';
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
 import { TrustCalculator } from '../../services/TrustCalculator';
-import { summarizeTabScreenshots } from '../../services/screenshotSummary';
+import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
 import { t } from '../../i18n/index';
@@ -378,6 +378,12 @@ export class TabController {
     // スクリーンショット検証結果を表示。未検査 (undefined) もその旨を出す —
     // 「0 枚のセッション」と「検査していない」の混同は overclaim (CLI と同じ扱い #213)。
     this.deps.resultPanel.updateScreenshotVerification(screenshotSummary);
+    // 監視の記録 (#722): verify-cli と同じ shared の要約を表示するだけ (受理ゲートは持たない)。
+    // 整合性 (shared の integrityValid) が通っていない proof では出さない (改ざん proof の値で監視を語らない。
+    // CLI の verify.ts と同じ条件。metadata / chain だけでは token・署名 cp の失敗を見落とす)
+    this.deps.resultPanel.updateMonitoringEvidence(
+      vr?.integrityValid === true ? summarizeTabMonitoring({ screenshots: tabState.screenshots, events }) : null
+    );
 
     // Render charts
     if (events.length > 0) {

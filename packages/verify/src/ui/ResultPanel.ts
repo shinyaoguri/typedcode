@@ -16,7 +16,12 @@ import type {
   ScreenshotVerificationSummary,
   LanguageHistoryEntry,
 } from '../types';
-import type { SignedCheckpointsVerificationResult, ExamBindingVerificationResult, SpecId } from '@typedcode/shared';
+import type {
+  SignedCheckpointsVerificationResult,
+  ExamBindingVerificationResult,
+  MonitoringEvidence,
+  SpecId,
+} from '@typedcode/shared';
 import type { SignedCheckpointReport } from '../types';
 import { escapeHtml, type AnalysisReport, type AssuranceResult, type ProcessSummary } from '@typedcode/shared';
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
@@ -139,6 +144,8 @@ export class ResultPanel {
   private chainEvents: HTMLElement;
   private screenshotVerificationRow: HTMLElement;
   private screenshotVerification: HTMLElement;
+  private monitoringEvidenceRow: HTMLElement;
+  private monitoringEvidence: HTMLElement;
   // Chain error details
   private chainErrorDetails: HTMLElement;
   private chainErrorPosition: HTMLElement;
@@ -284,6 +291,8 @@ export class ResultPanel {
     this.chainEvents = document.getElementById('chain-events')!;
     this.screenshotVerificationRow = document.getElementById('screenshot-verification-row')!;
     this.screenshotVerification = document.getElementById('screenshot-verification')!;
+    this.monitoringEvidenceRow = document.getElementById('monitoring-evidence-row')!;
+    this.monitoringEvidence = document.getElementById('monitoring-evidence')!;
     // Chain error details
     this.chainErrorDetails = document.getElementById('chain-error-details')!;
     this.chainErrorPosition = document.getElementById('chain-error-position')!;
@@ -1207,6 +1216,20 @@ export class ResultPanel {
     this.screenshotVerification.innerHTML = html;
   }
 
+  /**
+   * 監視の記録の行 (#722)。表示だけで、タブの status や valid には効かない (受理の判定は verify-cli の要件)。
+   * `null` (整合性が通っていない・監視の記録が何も無い) なら行を隠す。
+   */
+  updateMonitoringEvidence(evidence: MonitoringEvidence | null): void {
+    const html = buildMonitoringEvidenceHtml(evidence);
+    if (html === null) {
+      this.monitoringEvidenceRow.style.display = 'none';
+      return;
+    }
+    this.monitoringEvidenceRow.style.display = '';
+    this.monitoringEvidence.innerHTML = html;
+  }
+
   reset(): void {
     // Reset all cards to pending state
     const icons = [this.typingIcon, this.chainIcon, this.poswIcon];
@@ -1863,5 +1886,48 @@ export function buildScreenshotVerificationHtml(summary: ScreenshotVerificationS
     parts.push(`<span class="warning">${escapeHtml(t('result.screenshotsChainOnly', { count: chainOnly }))}</span>`);
   }
 
+  return parts.join(' ');
+}
+
+/**
+ * 監視の記録の行の内側 HTML (#722 / ADR-0061)。値は shared の `summarizeMonitoringEvidence` (verify-cli の
+ * `--- Monitoring ---` と同じ要約) で、数値と固定の語彙だけを出す。受理の判定はしない (表示だけ)。
+ *
+ * 監視の記録 (撮影・共有の開始・共有なしの選択) が 1 件も無い proof では行を隠す (監視を使わない授業の proof に
+ * 不足を出さない)。整合性が通っていない proof は呼び出し側が `null` を渡す (改ざん proof の値で監視を語らない)。
+ */
+export function buildMonitoringEvidenceHtml(evidence: MonitoringEvidence | null): string | null {
+  if (!evidence) return null;
+  const { screenshots: shots, screenShare: share } = evidence;
+  if (shots.chainRecorded === 0 && share.starts === 0 && share.optOuts === 0) return null;
+
+  const parts: string[] = [];
+  if (!shots.inspectable) {
+    parts.push(
+      `<span class="muted">${escapeHtml(t('result.monitoringScreenshotsNotInspectable', { recorded: shots.chainRecorded }))}</span>`
+    );
+  } else if (shots.chainRecorded === 0) {
+    parts.push(`<span class="warning">${escapeHtml(t('result.monitoringScreenshotsNone'))}</span>`);
+  } else {
+    const missing = shots.missingFromManifest + shots.missingImages;
+    parts.push(
+      missing === 0 && shots.tampered === 0
+        ? `<span class="success">${escapeHtml(t('result.monitoringScreenshotsVerified', { verified: shots.verified, recorded: shots.chainRecorded }))}</span>`
+        : `<span class="warning">${escapeHtml(t('result.monitoringScreenshotsIncomplete', { recorded: shots.chainRecorded, missing, tampered: shots.tampered }))}</span>`
+    );
+  }
+
+  if (share.starts === 0) {
+    const key = share.optOuts > 0 ? 'result.monitoringShareOptedOut' : 'result.monitoringShareNotRecorded';
+    parts.push(`<span class="warning">${escapeHtml(t(key))}</span>`);
+  } else if (share.gaps.length === 0) {
+    parts.push(`<span class="success">${escapeHtml(t('result.monitoringShareContinuous'))}</span>`);
+  } else {
+    const seconds = Math.round(share.gaps.reduce((sum, g) => sum + g.durationMs, 0) / 1000);
+    parts.push(
+      `<span class="warning">${escapeHtml(t('result.monitoringShareGaps', { count: share.gaps.length, seconds }))}</span>`
+    );
+  }
+  parts.push(`<span class="muted">${escapeHtml(t('result.monitoringNote'))}</span>`);
   return parts.join(' ');
 }

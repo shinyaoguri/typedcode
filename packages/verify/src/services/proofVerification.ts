@@ -316,6 +316,7 @@ export async function runProofVerification(
 
   return {
     valid: result.valid,
+    integrityValid: result.integrityValid,
     metadataValid: result.metadataValid,
     rootValid: result.rootValid,
     rootAnchored: result.rootAnchored,

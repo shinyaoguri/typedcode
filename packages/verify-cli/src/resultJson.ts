@@ -9,6 +9,7 @@
 import {
   isProofVersionRejected,
   type AcceptancePolicyViolationCode,
+  type MonitoringEvidence,
   type SpecId,
   type ProofVersionStatus,
   type SignedCheckpointsVerificationResult,
@@ -131,6 +132,11 @@ export interface ResultJsonEntry {
    * proof は null。読めなかった入力には付かない。
    */
   languageHistory?: LanguageHistoryEntry[] | null;
+  /**
+   * 監視証拠の要約 (#722 / ADR-0061)。`--require-screenshots` / `--require-screen-share` を立て、整合性が通った proof の
+   * ときだけ付く (要件を立てなければ要素の形を変えない)。
+   */
+  monitoring?: MonitoringEvidence;
 }
 
 /** CLI の gate (exam 束縛・スクリーンショット・提出物) を足した総合 valid と、検証の結果から 1 要素を組む */
@@ -172,6 +178,7 @@ export function buildResultEntry(filename: string, valid: boolean, result: CLIVe
     policyViolations: result.policy.violations.map((v) => v.code),
     spec: result.spec ?? null,
     languageHistory: result.languageHistory ?? null,
+    ...(result.monitoring ? { monitoring: result.monitoring } : {}),
   };
 }
 

@@ -53,6 +53,8 @@ function stopScreenshots(ctx: ClassPolicyContext, deps: ClassPolicyRuntimeDeps):
   ctx.trackers.screenshot = null;
   ctx.proofExporter.setScreenshotTracker(null);
   ctx.eventRecorder?.forgetSessionSnapshot('screenShareOptOut');
+  // 止めた共有の開始も、以降に作るタブへ流し直さない (#978)
+  ctx.eventRecorder?.forgetSessionSnapshot('screenShareStart');
   deps.hideScreenShareUi();
 }
 

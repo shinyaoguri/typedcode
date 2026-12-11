@@ -49,7 +49,7 @@ describe('applyClassPolicy', () => {
       ctx.proofExporter.setScreenshotTracker.mock.calls,
       ctx.eventRecorder.forgetSessionSnapshot.mock.calls,
       deps.hideScreenShareUi.mock.calls.length,
-    ]).toEqual([1, null, [[null]], [['screenShareOptOut']], 1]);
+    ]).toEqual([1, null, [[null]], [['screenShareOptOut'], ['screenShareStart']], 1]);
   });
 
   it('stops fullscreen tracking and best-effort export for a take-home package under /class', async () => {

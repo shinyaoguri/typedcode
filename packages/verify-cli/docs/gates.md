@@ -24,6 +24,15 @@
 - JSON 単体入力は画像が無いので未検査 — 出力に `Screenshots: not checked` を明示する (overclaim 防止)
 - サマリは ZIP 単位で一度だけ計算し全 proof に共有する (スクショはセッション単位で proof 横断)。`deriveAssurance` へは `screenshotsTampered` として渡る
 
+## 監視証拠の要件 (#722 / ADR-0061)
+
+- `--require-screenshots` / `--require-screen-share` (任意・boolean)。判定は shared の `summarizeMonitoringEvidence` / `evaluateMonitoringPolicy` / `applyMonitoringPolicy` に委譲し、CLI は ZIP の画像の判定 (`checkScreenshotArtifacts` の per-entry の結果) と proof のイベントを渡すだけ。**CLI に判定式を書かない**
+- 要件は `AcceptancePolicy` ではなく `MonitoringPolicy` (材料の画像が proof の外にあり、`verifyProofFile` に渡しても評価できないため。渡せる型にすると黙って通る)。違反は `verify.ts` が `policy.violations` に合流させ、`valid` と、監視の違反だけで落ちたときの `errorMessage` を作り直す。`resultJson.ts` の `failedCheck` は `policy` になる
+- 画像は proof ごとに帰属させる (その proof のチェーンの imageHash だけ)。ZIP 単位の `screenshotSummary` (#147) は従来どおり proof 横断で、`tampered > 0` の exit 1 もそのまま
+- 整合性が落ちた proof では要約も評価もしない (`policy.evaluated: false`。`monitoring` は付かない)
+- 要件を立てなければ出力・`--result-json` の形を変えない。立てたときは `--- Acceptance policy ---` の `Applied:` にフラグが並び、`--- Monitoring ---` 節 (画像と共有の空白) が出る。共有の空白は報告だけで合否に効かない (#724 の後に閾値)
+- 監視の違反があるときは、不正の認定ではない旨の 1 行を添える (文言を消さない。#300)
+
 ## 受理ポリシー (ADR-0043)
 
 - 4 つの opt-in 要件を受理ポリシーとして評価する: `--require-root-anchor` (`root-anchor-missing`) / `--require-anchor-density` (`anchor-density-sparse`) / `--require-signed-checkpoints` (`signed-checkpoints-missing`) / `--require-final-anchor` (`terminal-anchor-missing`。未署名の末尾の件数つき)。判定は shared の `evaluateAcceptancePolicy` (`verifyProofFile` が呼ぶ) に委譲し、CLI はフラグを通すだけ。**CLI に判定式を書かない**

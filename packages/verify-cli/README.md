@@ -72,6 +72,8 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
 | `--require-signed-checkpoints` | 署名 cp が 1 件も無い proof を exit 1 にする (#296) |
 | `--require-final-anchor` | 最終イベントが署名 cp に覆われていない (未署名の末尾がある) proof を exit 1 にする (#296)。長いセッションでは使わない ([受理ポリシー](#受理ポリシー---require-)) |
+| `--require-screenshots` | その proof のチェーンが記録した撮影の画像が ZIP にそろわない・ハッシュが合わない・撮影が 0 件・JSON 単体 (検査できない) の proof を exit 1 にする (#722。[監視証拠の要件](#監視証拠の要件---require-screenshots----require-screen-share)) |
+| `--require-screen-share` | その proof のチェーンに画面共有の開始が 1 件も無い (拒否・未選択・共有なしを選択) proof を exit 1 にする (#722)。共有の空白は報告だけ |
 | `--allow-staging-keys` | staging の鍵で署名された token / 署名 cp も時刻証拠に数える (#321)。staging で作った proof を確かめるときだけ使う ([staging の鍵](#staging-の鍵---allow-staging-keys)) |
 | `--analyzer <module>` | 外部 Analyzer モジュールを読み込む (反復可、ADR-0023) |
 | `--no-default-analyzers` | 同梱の分析器を外し、`--analyzer` で指定したものだけを使う |
@@ -177,6 +179,17 @@ Anchoring:   VERIFIED (12 signed checkpoints, 100.0% coverage)
 - 提出期間 (time-box) と LMS の受領時刻はポリシーに含みません (ADR-0013)
 
 > **注意: `--require-final-anchor` は、短時間の試験以外で常用しないでください。** editor は署名 token の期限切れ (`TOKEN_EXPIRED`) を受けると token を取り直して署名を続けます (#682) が、取り直しが失敗している間 (画面に出さない人間確認なので、対話チャレンジを求められると通らない)・オフラインの間・サーバとの時計ずれで取り直した token もすぐ拒否される間は、最終イベントへの署名を取れないことがあります。長い課題のセッションでは、改ざんしていない正直な提出が不受理 (exit 1) になりえます。
+
+### 監視証拠の要件 (`--require-screenshots` / `--require-screen-share`)
+
+画面共有と撮影の記録を受理の条件にする opt-in の要件です (#722 / ADR-0061)。既定は off で、立てなければ不足は今までどおり warning (`Screenshots: PARTIAL`・`screenshots may have been stripped` など) だけで、exit code も出力も変わりません。違反は上の受理ポリシーと同じく `--- Acceptance policy ---` に `FAIL <code>` で並び、exit 1 になります。`Metadata` / `Hash Chain` / `Integrity` は落ちません (改ざんとは区別できます)。
+
+- `--require-screenshots`: その proof のチェーン (`screenshotCapture`) が記録した画像が、ZIP にそろってハッシュが合うこと。code は `screenshots-not-inspectable` (proof JSON 単体。画像が無いので検査できない) / `screenshots-not-recorded` (チェーンに撮影が 0 件) / `screenshots-missing` (欠けた件数と、`screenshots/manifest.json` 自体が無いかを添える) / `screenshots-tampered` (ハッシュが合わない件数を添える)
+- `--require-screen-share`: その proof のチェーンに画面共有の開始 (`screenShareStart`) があること。code は `screen-share-not-recorded` / `screen-share-opted-out` (共有なしを選んだ)
+- 画像は **proof ごとに帰属**させます。ZIP の画像はセッション単位で全タブ共通ですが、その proof のチェーンが記録した画像だけをその proof の証拠に数えます。画像が 1 枚あるだけでは、試験全体を監視済みとはみなしません
+- 要件を立てると、整合性が通った proof に `--- Monitoring ---` 節が出ます。画像のそろい方と、画面共有の時間・**空白** (共有していない区間。始める前・停止・共有なしの選択と、その長さ) を並べます。**空白は報告だけで、今は合否に効きません** (許容値は #724 の実測の後に決めます)。`--result-json` の要素にも `monitoring` が入ります
+- **要件未達は不正の認定ではありません。** 撮影や通信の障害でも起きます。提出物は保存・救出・検証されているので、採点者が学生と確かめてください (出力にも 1 行添えます)。配慮が要る受験者 (画面共有ができない事情がある等) には、この 2 つの要件を使わないでください
+- Web の検証画面は同じ要約を「監視の記録」の行に表示するだけで、受理の判定はしません
 
 ## 終了コード
 

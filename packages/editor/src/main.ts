@@ -1843,6 +1843,9 @@ async function initializeApp(): Promise<void> {
   if (ctx.trackers.screenshot?.isOptedOut()) {
     ctx.trackers.screenshot.emitScreenShareOptOutEvent();
   }
+  // 起動時の選択ダイアログで共有を始めた場合、開始は callback より前だったのでここで記録する (#978)。
+  // 後から作るタブへは EventRecorder のスナップショットが流し直す
+  ctx.trackers.screenshot?.emitPendingScreenShareStartEvent();
 
   // Phase 6: LogViewerの初期化 (EventRecorder は Phase 4.9 で生成済み #132)
   initializeLogViewer(ctx);
