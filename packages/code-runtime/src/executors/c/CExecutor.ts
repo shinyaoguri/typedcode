@@ -24,8 +24,17 @@ import {
 import { CLANG_ASSETS_ORIGIN } from '../../origins.js';
 import { BaseExecutor } from '../base/BaseExecutor.js';
 import { WasmerSdkCorruptedError } from './errors.js';
-import { parseClangErrors, STDOUT_SUPPORT_BASENAME } from './clangDiagnostics.js';
+import { collectOutputFiles } from '../files/collectOutputFiles.js';
+import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
+import { parseClangErrors } from './clangDiagnostics.js';
 import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
+import {
+  C_SOURCE_FILE,
+  OUTPUT_DIR,
+  PROGRAM_WASM_FILE,
+  stdoutSupportFileName,
+  WORKSPACE_DIR,
+} from './workspaceLayout.js';
 import type {
   ExecutorConfig,
   ExecutionCallbacks,
@@ -47,9 +56,6 @@ export type { ParsedError } from '../interfaces/ILanguageExecutor.js';
  * Update this when uploading a new version via scripts/update-clang.sh
  */
 const CLANG_VERSION = '0.1.1';
-
-/** Guest directory where the source and compiled binary are placed */
-export const WORKSPACE_DIR = '/workspace';
 
 /**
  * 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。
@@ -94,7 +100,7 @@ export function buildClangArgs(sourceFile: string, compileArgs: readonly string[
     `${WORKSPACE_DIR}/${sourceFile}`,
     `${WORKSPACE_DIR}/${stdoutSupportFileName(sourceFile)}`,
     '-o',
-    `${WORKSPACE_DIR}/main.wasm`,
+    `${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`,
     ...TARGET_ARGS,
     ...compileArgs,
     ...LINK_ARGS,
@@ -150,12 +156,6 @@ static void __typedcode_init_stdout(void) {
 }
 `;
 
-/** 支援コードのファイル名。利用者のソースと同じ拡張子にして、clang に同じ言語として扱わせる */
-export function stdoutSupportFileName(sourceFile: string): string {
-  const dot = sourceFile.lastIndexOf('.');
-  return `${STDOUT_SUPPORT_BASENAME}${dot >= 0 ? sourceFile.slice(dot) : '.c'}`;
-}
-
 /** Options for compiling with different settings */
 export interface CompileOptions {
   sourceFile?: string;
@@ -183,6 +183,15 @@ interface ActiveRun {
 /** 停止した run の結果。controller は aborted を自分で記録するので、ここは executor 単体の契約 */
 function abortedResult(exitCode = 1): ExecutionResult {
   return { success: false, exitCode, stdout: '', stderr: '', outcome: 'aborted' };
+}
+
+/**
+ * 終わったプログラムの結果に、生成物 (#992) を足す。sandbox を閉じる前に呼ぶ。`exitCode` と `success` は変えず、
+ * 回収の失敗は `outputIssues` に出る。回収の途中で停止された run は、読んだ分も渡さず aborted にする
+ */
+async function withOutputFiles(run: ActiveRun, sandbox: Sandbox, result: ExecutionResult): Promise<ExecutionResult> {
+  const collected = await collectOutputFiles(sandbox.fs, () => run.aborted);
+  return collected ? { ...result, ...collected } : abortedResult(result.exitCode);
 }
 
 export class CExecutor extends BaseExecutor {
@@ -302,6 +311,25 @@ export class CExecutor extends BaseExecutor {
     options: CompileOptions,
     execution: ExecutionOptions
   ): Promise<ExecutionResult> {
+    // 入力ファイル (#992) は sandbox を作る前に検査する。渡されていなければ、以下はすべて従来と同じ呼び出しになる
+    const { inputFiles } = execution;
+    const inputIssues = checkInputFiles(
+      (inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength }))
+    );
+    if (inputIssues.length > 0) {
+      // ターミナルに出る文字列なので、断った名前 (制御文字を含みうる) は載せない。名前は inputIssues にある
+      const codes = [...new Set(inputIssues.map((issue) => issue.code))].join(', ');
+      return {
+        success: false,
+        exitCode: 1,
+        stdout: '',
+        stderr: '',
+        error: `Input files were rejected (${codes})`,
+        outcome: 'error',
+        inputIssues,
+      };
+    }
+
     // Auto-reset and reinitialize if runtime was corrupted
     if (this._runtimeCorrupted) {
       console.log('[CExecutor] Runtime was corrupted, attempting recovery...');
@@ -336,12 +364,14 @@ export class CExecutor extends BaseExecutor {
       throw new Error('Executor not initialized. Call initialize() first.');
     }
 
-    const sourceFile = options.sourceFile ?? 'main.c';
+    const sourceFile = options.sourceFile ?? C_SOURCE_FILE;
     const extraArgs = options.compileArgs ?? [];
 
     const wasmer = this.wasmer;
     const clangPkg = this.clangPkg;
     let sandbox: Sandbox | null = null;
+    /** 利用者のプログラムが動いて終わった (実行時エラーで落ちたものも含む。書き終えたファイルを回収できる) */
+    let programEnded = false;
 
     try {
       callbacks.onProgress?.('Compiling...');
@@ -353,12 +383,20 @@ export class CExecutor extends BaseExecutor {
       sandbox = await wasmer.sandboxes.create({
         packages: [clangPkg],
         files: {
+          ...Object.fromEntries(
+            (inputFiles ?? []).map(({ path, bytes }) => [`${WORKSPACE_DIR}/${normalizeInputPath(path)}`, bytes])
+          ),
           ...options.extraFiles,
           [`${WORKSPACE_DIR}/${sourceFile}`]: code,
           [`${WORKSPACE_DIR}/${supportFile}`]: STDOUT_SUPPORT_SOURCE,
         },
       });
       if (run.aborted) return abortedResult();
+      if (inputFiles) {
+        // `fopen("output/…", "w")` はフォルダを作らないので、先に作っておく
+        await sandbox.fs.mkdir(`${WORKSPACE_DIR}/${OUTPUT_DIR}`);
+        if (run.aborted) return abortedResult();
+      }
 
       // Compile the code (clang package used as selector = its entrypoint).
       // run() ではなく spawn() で起こし、abort() がコンパイラを止められるよう Process を持つ (#711)
@@ -390,15 +428,18 @@ export class CExecutor extends BaseExecutor {
       callbacks.onProgress?.('Running...');
 
       // Read the compiled WASM binary and install it as a package (raw wasm → command `main`)
-      const wasmBinary = await sandbox.fs.readFile(`${WORKSPACE_DIR}/main.wasm`);
+      const wasmBinary = await sandbox.fs.readFile(`${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`);
       if (run.aborted) return abortedResult();
       const program = await sandbox.installPackage(wasmBinary);
       if (run.aborted) return abortedResult();
 
-      // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main`。シェルの解釈はしない)
-      const runInstance = await sandbox
-        .command(program, execution.args ?? [])
-        .spawn({ stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
+      // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main`。シェルの解釈はしない)。
+      // 作業ディレクトリは SDK の既定も `/workspace` だが、相対パスで開くファイルを渡す run では既定に頼らない (#992)
+      const programArgs = execution.args ?? [];
+      const command = inputFiles
+        ? sandbox.command(program, programArgs, { cwd: WORKSPACE_DIR })
+        : sandbox.command(program, programArgs);
+      const runInstance = await command.spawn({ stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
       if (!this.holdProcess(run, runInstance, true)) return abortedResult();
 
       // Stream stdout/stderr to callbacks. Keep the promises to ensure all output
@@ -424,6 +465,7 @@ export class CExecutor extends BaseExecutor {
         runResult = await runInstance.wait();
       } finally {
         run.process = null;
+        programEnded = true;
       }
       // 停止された run は、kill が間に合わずに exit 0 で終わっても success にしない
       if (run.aborted) return abortedResult(runResult.exitCode);
@@ -433,12 +475,13 @@ export class CExecutor extends BaseExecutor {
       const flushTimeout = new Promise<void>((resolve) => setTimeout(resolve, 100));
       await Promise.race([Promise.all([stdoutPromise, stderrPromise]), flushTimeout]);
 
-      return {
+      const finished: ExecutionResult = {
         success: runResult.exitCode === 0,
         exitCode: runResult.exitCode,
         stdout: '', // Already streamed via callbacks
         stderr: '', // Already streamed via callbacks
       };
+      return inputFiles ? await withOutputFiles(run, sandbox, finished) : finished;
     } catch (error) {
       // 停止済みの run の遅れた失敗は、新しい run の runtime 状態 (破損の印) にも出力にも触れない
       if (run.aborted) return abortedResult();
@@ -457,13 +500,15 @@ export class CExecutor extends BaseExecutor {
         callbacks.onStderr(`Error: ${errorMsg}\n`);
       }
 
-      return {
+      const failed: ExecutionResult = {
         success: false,
         exitCode: 1,
         stdout: '',
         stderr: errorMsg,
         error: errorMsg,
       };
+      // 実行時エラー (範囲外アクセスなど) で落ちたプログラムは wait が投げる。それまでに書き終えたファイルは残っている
+      return inputFiles && sandbox && programEnded ? await withOutputFiles(run, sandbox, failed) : failed;
     } finally {
       // Release the per-run sandbox (errors on close are not actionable)
       if (sandbox) {
