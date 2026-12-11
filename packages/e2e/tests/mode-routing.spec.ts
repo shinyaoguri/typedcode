@@ -38,7 +38,7 @@ test('/casual を開いても同じ練習のエディタが開き、記録を始
 
 // #646: 配布物の作業スペースの URL が壊れていたら、別の作業スペースや練習として記録を始めない
 // (復号できない %-エスケープは dev サーバが先に断るので、ユニットテスト (core/__tests__/workspace.test.ts) が見る)
-for (const path of ['/w/class/week-1', '/w/class/week-1/unknown', '/w/exam/week-1']) {
+for (const path of ['/w/class/week-1', '/w/class/week-1/unknown', '/w/exam', '/w/exam/week-1/B/x']) {
   test(`壊れた作業スペースの URL (${path}) はエディタを起動せず、「このページはありません」の画面になる`, async ({
     page,
   }) => {

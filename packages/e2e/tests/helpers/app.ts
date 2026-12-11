@@ -46,26 +46,61 @@ export class EditorApp {
    *   `acceptTerms` で同意済みにして飛ばす。既定は casual 以外で true (casual の既存 spec の
    *   記録内容を変えないため、casual では何も足さない)
    * - 起動時の画面共有の選択ダイアログ (class と exam で出る) は `screenShare` で選ぶ ('optOut' は続く確認ダイアログも閉じる)。省略時は触らない
-   * - class / exam 固有の操作 (問題の読み込み・試験ゲート) はここに入れない。エディタが
+   * - class / exam 固有の操作 (問題の読み込み・試験ゲート) はここに入れない (試験は `openExam`)。エディタが
    *   その手前で止まるモードでは `waitReady: false` にして、呼び出し側で続きを駆動する
    */
   async openModeFresh(mode: EditorMode, opts: OpenModeOptions = {}): Promise<void> {
     const { acceptTerms = mode !== 'casual', screenShare, waitReady = true } = opts;
     if (acceptTerms) await installTermsAccepted(this.page);
     await this.page.goto(`/${mode}`);
-    if (screenShare) {
-      const choice = this.page.locator(`.screen-share-choice-dialog [data-choice="${screenShare}"]`);
-      await choice.waitFor({ state: 'visible', timeout: 30_000 });
-      await choice.click();
-      if (screenShare === 'optOut') {
-        // optOut は続けて確認ダイアログ (ScreenCaptureDialogs.ts) が出て、confirm を押すまで
-        // 先へ進まない (#374)。ここで閉じる。
-        const confirm = this.page.locator('.screen-share-optout-confirm-dialog [data-action="confirm"]');
-        await confirm.waitFor({ state: 'visible', timeout: 30_000 });
-        await confirm.click();
-      }
-    }
+    if (screenShare) await this.answerScreenShareChoice(screenShare);
     if (waitReady) await this.waitReady();
+  }
+
+  /** 起動時の画面共有の選択ダイアログが出るまで待ち、`choice` を選ぶ。 */
+  async answerScreenShareChoice(choice: 'share' | 'optOut'): Promise<void> {
+    const button = this.page.locator(`.screen-share-choice-dialog [data-choice="${choice}"]`);
+    await button.waitFor({ state: 'visible', timeout: 30_000 });
+    await button.click();
+    if (choice === 'optOut') {
+      // optOut は続けて確認ダイアログ (ScreenCaptureDialogs.ts) が出て、confirm を押すまで
+      // 先へ進まない (#374)。ここで閉じる。
+      const confirm = this.page.locator('.screen-share-optout-confirm-dialog [data-action="confirm"]');
+      await confirm.waitFor({ state: 'visible', timeout: 30_000 });
+      await confirm.click();
+    }
+  }
+
+  /** 試験の入口 (`/exam`) をクリーンなセッションで開き、ファイルを選ぶ段 (#889) が出るまで待つ。 */
+  async openExamEntry(): Promise<void> {
+    await this.openModeFresh('exam', { waitReady: false });
+    await this.waitExamGateStep('file');
+  }
+
+  /**
+   * 試験ゲートに問題パッケージを渡し、その試験の作業スペース (`/w/exam/…`。#889) へ移って、監督コードを入れる段が
+   * 出るまで待つ。画面共有の選択は移った先の起動で出る (既定は「共有」)。
+   */
+  async chooseExamPackage(packagePath: string, screenShare: 'share' | 'optOut' = 'share'): Promise<void> {
+    const from = this.page.url();
+    await this.page.locator('#exam-gate-file').setInputFiles(packagePath);
+    await this.page.waitForURL((url) => url.href !== from && url.pathname.startsWith('/w/exam/'), { timeout: 60_000 });
+    await this.answerScreenShareChoice(screenShare);
+    await this.waitExamGateStep('unlock');
+  }
+
+  /** `/exam` で問題パッケージを選び、その試験の作業スペースで監督コードを入れる段まで進む (#889)。 */
+  async openExam(packagePath: string): Promise<void> {
+    await this.openExamEntry();
+    await this.chooseExamPackage(packagePath);
+  }
+
+  /** 試験ゲートの段 (状態契約 `[data-dialog="exam-gate"][data-step]`) が出て、操作を待つ状態になるまで待つ。 */
+  async waitExamGateStep(step: 'file' | 'unlock'): Promise<void> {
+    await this.page
+      .locator(`[data-dialog="exam-gate"][data-step="${step}"]`)
+      .waitFor({ state: 'visible', timeout: BOOT_TIMEOUT_MS });
+    await expect.poll(() => this.appState()).toBe('gate');
   }
 
   /** エディタとイベント記録 (#0 humanAttestation) が立ち上がるまで待つ。 */
@@ -409,15 +444,13 @@ export class EditorApp {
   }
 
   /**
-   * 試験ゲート (`ExamStartGate`) に `.tcexam` と監督コードを入れて「開始」を押す (#229)。
+   * 監督コードを入れて「開始」を押す (#229)。問題パッケージは入口で選んで届いているものを使う (#889)。
    * 解錠できたかどうかは見ない (誤コードの拒否を確かめるときにも使う)。
    *
    * 復号の Argon2id (64 MiB / 3 iters) はメインスレッドで同期に走るので、押した直後の数秒は
    * ページが固まる。ここでは押すところまでで、結果は `unlockExam` / 呼び出し側の assert が待つ。
-   * ファイルは hidden の `<input type="file">` に直接渡す (ドロップゾーンのクリックを経ない)。
    */
-  async submitExamGate(packagePath: string, code: string): Promise<void> {
-    await this.page.locator('#exam-gate-file').setInputFiles(packagePath);
+  async submitExamGate(code: string): Promise<void> {
     await this.page.locator('#exam-gate-code').fill(code);
     const start = this.page.locator('#exam-gate-start');
     await expect(start).toBeEnabled();
@@ -425,11 +458,11 @@ export class EditorApp {
   }
 
   /**
-   * 試験ゲートを解錠して、エディタとイベント記録 (#0 / #1 examOpened) が立ち上がるまで待つ。
+   * 試験ゲートを解錠して、エディタとイベント記録 (#0 と、束縛したチェーンの先頭) が立ち上がるまで待つ。
    * 解錠後はゲートが外れて `html[data-app-state]` が `ready` になる。
    */
-  async unlockExam(packagePath: string, code: string): Promise<void> {
-    await this.submitExamGate(packagePath, code);
+  async unlockExam(code: string): Promise<void> {
+    await this.submitExamGate(code);
     await expect.poll(() => this.appState(), { timeout: UNLOCK_TIMEOUT_MS }).toBe('ready');
     await expect(this.page.locator('#exam-start-gate')).toHaveCount(0);
     await this.waitReady();

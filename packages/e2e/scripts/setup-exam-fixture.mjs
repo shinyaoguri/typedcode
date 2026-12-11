@@ -7,6 +7,7 @@
  *                                 p1 の提出に対しては「別の問題パッケージ」(束縛の負のオラクル)
  *   - p1.v1.json / other.v1.json … 同じバンドル・同じ鍵の `exam-package@1` (#936。shared の `buildExamPackageV1` で作る)。
  *                                 other は examId だけが違う別の問題パッケージ
+ *   - revised.v1.json          … p1.v1.json と同じ examId で封印し直した版 (packageHash が違う。#889)
  *   - authority-keys.mjs       … 上記の署名に使った出題者「公開」鍵 (`LOCAL_EXAM_AUTHORITY_KEYS`)。秘密鍵はディスクに残さない
  *   - fixture.json             … spec が読む入口 (監督コード・パッケージのパス・keyId)
  *
@@ -68,7 +69,15 @@ export const BUNDLE = {
  * fixture.json に封印した平文を残して突き合わせる (#718: starter を変えた後に古い package で走らない)。
  */
 export function isFixtureComplete(dir) {
-  const files = ['fixture.json', 'authority-keys.mjs', 'p1.tcexam', 'other.tcexam', 'p1.v1.json', 'other.v1.json'];
+  const files = [
+    'fixture.json',
+    'authority-keys.mjs',
+    'p1.tcexam',
+    'other.tcexam',
+    'p1.v1.json',
+    'other.v1.json',
+    'revised.v1.json',
+  ];
   if (!files.every((f) => existsSync(join(dir, f)))) return false;
   try {
     const fixture = JSON.parse(readFileSync(join(dir, 'fixture.json'), 'utf8'));
@@ -179,6 +188,8 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
     const targetsV1 = [
       { out: join(dir, 'p1.v1.json'), examId: 'e2e-exam' },
       { out: join(dir, 'other.v1.json'), examId: 'e2e-exam-other' },
+      // 封印の塩が毎回違うので、同じ examId でも packageHash は p1.v1.json と違う
+      { out: join(dir, 'revised.v1.json'), examId: 'e2e-exam' },
     ];
     for (const target of targetsV1) {
       const failure = makePackageV1({ root, bundleFile: problemFile, keyId, privateJwk, ...target });
@@ -220,6 +231,7 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
         otherPackage: 'other.tcexam',
         packageV1: 'p1.v1.json',
         otherPackageV1: 'other.v1.json',
+        revisedPackageV1: 'revised.v1.json',
         keyId,
         problemId: 'p1',
         starter: BUNDLE.problems[0].starter.content,

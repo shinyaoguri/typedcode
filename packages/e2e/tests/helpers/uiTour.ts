@@ -21,7 +21,7 @@ import { VerifyWebApp } from './verifyWeb.js';
  * a11y (axe)・i18n の漏れ・レイアウトの退行検査 (#728) が共通に回る「画面の巡回」。
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
- * 共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲート)、
+ * 共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
  * 検証 Web の初期 / 結果表示。巡回は 5 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
@@ -42,6 +42,7 @@ export type ScreenId =
   | 'class-ready'
   | 'assignment-welcome'
   | 'assignment-ready'
+  | 'exam-file-step'
   | 'exam-gate'
   | 'exam-ready'
   | 'verify-initial'
@@ -63,7 +64,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
   ],
   class: ['class-screen-share-choice', 'class-welcome', 'class-problem-loader', 'class-ready'],
   assignment: ['assignment-welcome', 'assignment-ready'],
-  exam: ['exam-gate', 'exam-ready'],
+  exam: ['exam-file-step', 'exam-gate', 'exam-ready'],
   verify: ['verify-initial', 'verify-result'],
 };
 
@@ -196,10 +197,11 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
         test.skip(true, 'exam fixture 未生成 (npm run setup -w @typedcode/e2e で作る)');
         return;
       }
-      await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-      await expect.poll(() => app.appState()).toBe('gate');
+      await app.openExamEntry();
+      await at('exam-file-step');
+      await app.chooseExamPackage(fixture.packagePath);
       await at('exam-gate');
-      await app.unlockExam(fixture.packagePath, fixture.code);
+      await app.unlockExam(fixture.code);
       await at('exam-ready');
       return;
     }

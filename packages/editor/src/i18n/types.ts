@@ -362,6 +362,8 @@ export interface TranslationKeys {
     languageNotSelectable: string;
     /** いまの作業を保存できず、問題の作業スペースへ移らなかった (#646) */
     workspaceMoveFailed: string;
+    /** 前の記録を再開したが、選んだ問題パッケージの内容はその記録の試験と違う (#889) */
+    examPackageChanged: string;
     runtimeNotFound: string;
     executionFailed: string;
     compilationStarted: string;
@@ -707,6 +709,9 @@ export interface TranslationKeys {
     gate: {
       title: string;
       description: string;
+      /** `/exam` の入口でファイルだけを選ぶ段 (#889) */
+      fileStepTitle: string;
+      fileStepDescription: string;
       packageLabel: string;
       dropHint: string;
       codeLabel: string;
@@ -719,6 +724,10 @@ export interface TranslationKeys {
       errorUnsupportedFormat: string;
       /** 旧い形式 (legacy) の `.tcexam`。既定の editor は開かない (#937 / #916 の決定 3) */
       errorLegacyFormat: string;
+      /** examId か variant を作業スペースの URL にできない (#889) */
+      errorUnusableId: string;
+      /** 保存領域に書けず、試験の作業スペースへ移れなかった (#889) */
+      errorMoveFailed: string;
       errorUntrusted: string;
       errorWrongCode: string;
       errorUnlockFailed: string;

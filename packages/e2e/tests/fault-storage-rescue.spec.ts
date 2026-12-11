@@ -93,9 +93,8 @@ test('#300 保存先が全滅して failed でも、exam は問題パネルの�
   }
 
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await expect.poll(() => app.appState()).toBe('gate');
-  await app.unlockExam(fixture.packagePath, fixture.code);
+  await app.openExam(fixture.packagePath);
+  await app.unlockExam(fixture.code);
   await app.typeCode('int main(void) {\n');
   await app.waitForSynced();
 

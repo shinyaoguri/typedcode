@@ -18,7 +18,7 @@ describe('resolveEditorLocation for the entry URLs', () => {
     ['/assignment', 'assignment', '-assignment'],
     ['/exam', 'exam', '-exam'],
   ])('opens %s in %s with the namespace it has always had (%j)', (path, mode, namespace) => {
-    expect(resolveEditorLocation(path)).toEqual({ mode, namespace, classWorkspace: null });
+    expect(resolveEditorLocation(path)).toEqual({ mode, namespace, classWorkspace: null, examWorkspace: null });
   });
 
   it('is case-insensitive on the segment and tolerates leading slashes', () => {
@@ -46,6 +46,21 @@ describe('resolveEditorLocation for a class workspace (#646)', () => {
   });
 });
 
+describe('resolveEditorLocation for an exam workspace (#889)', () => {
+  it('always records as exam, whatever the examId and variant are called', () => {
+    for (const path of ['/w/exam/midterm', '/w/exam/midterm/B', '/w/exam/class/take-home']) {
+      expect(resolveEditorLocation(path)?.mode).toBe('exam');
+      expect(resolveEditorLocation(path)?.classWorkspace).toBeNull();
+    }
+  });
+
+  it('routes a broken exam workspace URL to not-found instead of recording into another workspace', () => {
+    for (const path of ['/w/exam', '/w/exam//B', '/w/exam/midterm/B/x', '/w/exam/%E0%A4%A']) {
+      expect(resolveRoute(path)).toBe('not-found');
+    }
+  });
+});
+
 describe('instanceGuardName', () => {
   const nameOf = (path: string): string => instanceGuardName(resolveEditorLocation(path)!);
 
@@ -54,9 +69,16 @@ describe('instanceGuardName', () => {
   });
 
   it('gives each workspace its own name so only the same workspace counts as a duplicate', () => {
-    const names = ['/class', '/w/class/week-1/classroom', '/w/class/week-1/take-home', '/w/class/week-2/classroom'].map(
-      nameOf
-    );
+    const names = [
+      '/class',
+      '/w/class/week-1/classroom',
+      '/w/class/week-1/take-home',
+      '/w/class/week-2/classroom',
+      '/exam',
+      '/w/exam/week-1',
+      '/w/exam/week-1/classroom',
+      '/w/exam/week-2',
+    ].map(nameOf);
     expect(new Set(names).size).toBe(names.length);
   });
 });

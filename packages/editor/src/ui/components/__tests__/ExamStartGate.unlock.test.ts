@@ -10,6 +10,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildExamPackageV1, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV1 } from '@typedcode/shared';
+import { examWorkspaceFor } from '../../../core/workspace.js';
 
 const registry = vi.hoisted(() => ({ mode: 'valid' as 'valid' | 'throw' }));
 vi.mock('@typedcode/shared', async (importOriginal) => {
@@ -30,6 +31,8 @@ vi.mock('../../../i18n/index.js', () => ({
 const { ExamStartGate } = await import('../ExamStartGate.js');
 
 const CODE = 'ABCD2345';
+/** 選ぶファイル (exam-1) の試験の作業スペースで開いたゲート */
+const PLACE = { workspace: examWorkspaceFor('exam-1', null), keep: vi.fn(), moveTo: vi.fn() };
 let file: ExamPackageFileV1;
 
 beforeAll(async () => {
@@ -108,7 +111,7 @@ describe('ExamStartGate unlock', () => {
   });
 
   it('keeps start disabled until both a package file and a proctor code are present', async () => {
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(PLACE).prompt();
     expect(startBtn().disabled).toBe(true);
 
     enterCode(CODE);
@@ -127,7 +130,7 @@ describe('ExamStartGate unlock', () => {
 
   it('stays in the gate with errorWrongCode and lets the student retry after a wrong proctor code', async () => {
     const onUnlock = vi.fn();
-    void new ExamStartGate().prompt().then(onUnlock);
+    void new ExamStartGate(PLACE).prompt().then(onUnlock);
     await chooseFile();
     enterCode('ZZZZ9999');
 
@@ -142,7 +145,7 @@ describe('ExamStartGate unlock', () => {
   });
 
   it('rejects a code that has no valid characters after normalisation with errorNoCode', async () => {
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(PLACE).prompt();
     await chooseFile();
     enterCode('----');
 
@@ -154,7 +157,7 @@ describe('ExamStartGate unlock', () => {
   it(
     'unlocks with a lower-case, hyphenated code by normalising it to the canonical start token',
     async () => {
-      const unlocked = new ExamStartGate().prompt();
+      const unlocked = new ExamStartGate(PLACE).prompt();
       await chooseFile();
       enterCode('abcd-2345');
 
@@ -170,7 +173,7 @@ describe('ExamStartGate unlock', () => {
   it(
     'starts the unlock with Enter in the code field',
     async () => {
-      const unlocked = new ExamStartGate().prompt();
+      const unlocked = new ExamStartGate(PLACE).prompt();
       await chooseFile();
       enterCode(CODE);
 
@@ -183,7 +186,7 @@ describe('ExamStartGate unlock', () => {
 
   it('ignores Enter in the code field while start is disabled', async () => {
     const onUnlock = vi.fn();
-    void new ExamStartGate().prompt().then(onUnlock);
+    void new ExamStartGate(PLACE).prompt().then(onUnlock);
     enterCode(CODE);
 
     byId('exam-gate-code').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -195,7 +198,7 @@ describe('ExamStartGate unlock', () => {
 
   it('stays in the gate with errorUnlockFailed when verification throws, and re-enables start', async () => {
     registry.mode = 'throw';
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(PLACE).prompt();
     await chooseFile();
     enterCode(CODE);
 
@@ -207,7 +210,7 @@ describe('ExamStartGate unlock', () => {
   });
 
   it('clears the previous error as soon as the code is edited', async () => {
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(PLACE).prompt();
     await chooseFile();
     enterCode('----');
     startBtn().click();
@@ -219,7 +222,7 @@ describe('ExamStartGate unlock', () => {
   });
 
   it('accepts a package dropped onto the dropzone and highlights the zone only while dragging over it', async () => {
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(PLACE).prompt();
     const dropzone = byId('exam-gate-dropzone');
 
     dropzone.dispatchEvent(new Event('dragover', { cancelable: true }));
@@ -242,14 +245,14 @@ describe('ExamStartGate attestation display (#236)', () => {
   });
 
   it('has no attestation slot and ignores state changes before the gate is shown', () => {
-    const gate = new ExamStartGate();
+    const gate = new ExamStartGate(PLACE);
 
     expect(gate.attestationSlot()).toBeNull();
     expect(() => gate.setAttestationState('pending')).not.toThrow();
   });
 
   it('exposes the Turnstile containers inside the gate once it is shown', () => {
-    const gate = new ExamStartGate();
+    const gate = new ExamStartGate(PLACE);
     void gate.prompt();
 
     expect(gate.attestationSlot()).toEqual({
@@ -263,7 +266,7 @@ describe('ExamStartGate attestation display (#236)', () => {
     ['verified', 'exam.gate.attestationVerified'],
     ['failed', 'exam.gate.attestationFailed'],
   ] as const)('shows the %s state with its message', (state, text) => {
-    const gate = new ExamStartGate();
+    const gate = new ExamStartGate(PLACE);
     void gate.prompt();
 
     gate.setAttestationState(state);
@@ -275,7 +278,7 @@ describe('ExamStartGate attestation display (#236)', () => {
   });
 
   it('hides the section and clears the message for the off state', () => {
-    const gate = new ExamStartGate();
+    const gate = new ExamStartGate(PLACE);
     void gate.prompt();
     gate.setAttestationState('pending');
 

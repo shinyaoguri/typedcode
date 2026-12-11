@@ -30,13 +30,12 @@ test('exam: 封印 starter と違う内容を templateInjection で注入した 
   }
 
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await expect.poll(() => app.appState()).toBe('gate');
+  await app.openExam(fixture.packagePath);
   // 署名 cp が載る経路 (ゲート中に得た token を署名専用に使う。#236 / ADR-0027) で解錠する。
   await expect(page.locator('#exam-gate-attestation')).toHaveAttribute('data-attestation-state', 'verified', {
     timeout: 30_000,
   });
-  await app.unlockExam(fixture.packagePath, fixture.code);
+  await app.unlockExam(fixture.code);
 
   // 改造クライアントの再現: 封印 starter ではない完成コードを雛形として注入する (内容変更は記録しない)。
   await page.evaluate(async (content) => {

@@ -79,7 +79,7 @@ export const ja: TranslationKeys = {
     warning: 'この操作は取り消せません！',
     scope: '「${mode}」モード（${count} タブ）の以下のデータが完全に削除されます。ほかのモードのデータは残ります。',
     scopeWorkspace:
-      '配布物「${classId}」の作業スペース（${mode}、${count} タブ）の以下のデータが完全に削除されます。ほかの配布物やモードのデータは残ります。',
+      '配布物「${packageId}」の作業スペース（${mode}、${count} タブ）の以下のデータが完全に削除されます。ほかの配布物やモードのデータは残ります。',
     itemTabs: 'このモードのタブとコード',
     itemLogs: 'このモードの操作ログ',
     itemProofs: 'このモードのタイピング証明',
@@ -349,6 +349,8 @@ export const ja: TranslationKeys = {
     languageNotSelectable: '${language} は新しく選べない言語です (既存のファイルは開けます)',
     workspaceMoveFailed:
       'いまの作業を保存できなかったため、問題を開きませんでした。作業はこのページに残っています。ブラウザの空き容量を確かめて、もう一度読み込んでください。',
+    examPackageChanged:
+      '前の記録を再開しました。選んだ問題パッケージは、この記録の試験とは内容が違います。記録は元の問題のまま続きます。',
     runtimeNotFound: '${language} の実行環境が見つかりません',
     executionFailed: 'コードの実行に失敗しました',
     compilationStarted: 'コンパイル中...',
@@ -676,6 +678,8 @@ export const ja: TranslationKeys = {
     gate: {
       title: '試験を開始',
       description: '配布された問題パッケージ（.tcexam）を読み込み、監督が知らせる監督コードを入力してください。',
+      fileStepTitle: '受ける試験を選択',
+      fileStepDescription: '配布された問題パッケージ（.tcexam）を選んでください。監督コードは次の画面で入力します。',
       packageLabel: '問題パッケージ（.tcexam）',
       dropHint: 'ファイルを選択、またはここにドロップ',
       codeLabel: '監督コード',
@@ -690,6 +694,10 @@ export const ja: TranslationKeys = {
         'この問題パッケージの形式はもう対応していません。出題者に新しいパッケージを依頼してください。',
       errorLegacyFormat:
         'この問題パッケージは旧い形式です。出題者に、作問画面で書き出し直したパッケージを依頼してください。',
+      errorUnusableId:
+        'この問題パッケージは、試験の ID か variant が使えない文字のため開けません。出題者に新しいパッケージを依頼してください。',
+      errorMoveFailed:
+        '問題パッケージをブラウザに保存できなかったため、試験を開けませんでした。ブラウザの空き容量を確かめて、もう一度選んでください。',
       errorUntrusted: 'この問題パッケージは信頼できる出題者の署名で検証できませんでした。',
       errorWrongCode: '監督コードが違います。もう一度入力してください。',
       errorUnlockFailed: '解錠に失敗しました。パッケージとコードを確認してください。',

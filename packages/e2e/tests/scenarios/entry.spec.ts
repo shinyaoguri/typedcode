@@ -9,7 +9,7 @@ import { waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
  * - 練習は規約のモーダルを出さず、未同意なら利用規約の通知 (`[data-banner="terms"]`) を出す。通知には、どのモードでも
  *   証明しないことの注記 (`[data-note="scope"]`。#240) を添える。閉じたら同意として
  *   開いている全タブに termsAccepted を記録し、後から作るタブには #405 の流し直しで載る (どのタブもちょうど 1 件)
- * - `/class` `/assignment` `/exam` の直リンクは今までと同じ最初の画面 (`data-dialog`) になる
+ * - `/class` `/assignment` `/exam` の直リンクはそれぞれの最初の画面 (`data-dialog`) になる
  * - titlebar のモード表示 (`.mode-badge[data-mode]`) は表示だけで、押しても別モードへ移るメニューは開かない
  *
  * 判定は `html[data-app-state]` / `html[data-mode]` / `data-dialog` / `data-banner` / proof のイベント列と
@@ -159,11 +159,11 @@ test('規約に同意済みなら / で通知は出ない', async ({ page }) => 
   await expect(termsNotice(app)).toHaveCount(0);
 });
 
-/** 直リンクで開いたときの最初の画面 (`data-dialog`)。規約は同意済みの状態で開く。 */
+/** 直リンクで開いたときの最初の画面 (`data-dialog`)。規約は同意済みの状態で開く。試験はファイルを選ぶ段から (#889)。 */
 const FIRST_SCREEN = {
   class: 'screen-share-choice',
   assignment: 'welcome',
-  exam: 'screen-share-choice',
+  exam: 'exam-gate',
 } as const;
 
 for (const mode of ['class', 'assignment', 'exam'] as const) {
@@ -179,9 +179,7 @@ for (const mode of ['class', 'assignment', 'exam'] as const) {
       await app.expectConsistent();
     }
     if (mode === 'exam') {
-      await page.locator('.screen-share-choice-dialog [data-choice="share"]').click();
-      await waitDialogOpen(app, 'exam-gate');
-      await expect.poll(() => app.appState()).toBe('gate');
+      await app.waitExamGateStep('file');
     }
     await expect(termsNotice(app)).toHaveCount(0);
   });

@@ -6,7 +6,8 @@
  *
  * - 入口 (`/` `/class` `/assignment` `/exam`): 従来のモード別の名前 (`mode.ts` の `modeNamespace`)。**casual は
  *   接尾辞なし** — 既存ユーザーのセッションを移さずに開く
- * - 配布物の作業スペース (`/w/class/…`。#646): `-w:class:<classId>:<方針>` (`workspace.ts` の `workspaceNamespace`)
+ * - 配布物の作業スペース: `/w/class/…` (#646) は `-w:class:<classId>:<方針>`、`/w/exam/…` (#889) は
+ *   `-w:exam:<examId>[:<variant>]` (`workspace.ts` の `workspaceNamespace`)
  *
  * 使い方: main.ts の最初期に `setStorageNamespace(namespace)` を 1 回呼ぶ。以降、各ストレージ
  * 消費者は **キー literal の代わりに本モジュールの getter を使用時に呼ぶ** (モジュール
@@ -72,6 +73,14 @@ export function pendingClassPackageKey(namespace: StorageNamespace = ns): string
 }
 
 /**
+ * 試験の作業スペースへ渡す問題パッケージ (sessionStorage) のキー (#889)。封印されたままのファイルだけを入れ、
+ * 移動先が開き終えたら消す (`services/PendingExamPackageStore.ts`)。
+ */
+export function pendingExamPackageKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-pending-exam-package${namespace}`;
+}
+
+/**
  * 現在の名前空間が localStorage に持つキー (リセットの消去対象)。共通のキー (規約同意・表示言語・
  * テーマ) は含めない。新しいキーを足したらここにも追加すること (#323)。
  */
@@ -81,5 +90,5 @@ export function modeLocalStorageKeys(): readonly string[] {
 
 /** 現在の名前空間が sessionStorage に持つキー (リセットの消去対象)。足したらここにも追加する (#323)。 */
 export function modeSessionStorageKeys(): readonly string[] {
-  return [tabsKey(), sessionActiveKey(), pendingClassPackageKey()];
+  return [tabsKey(), sessionActiveKey(), pendingClassPackageKey(), pendingExamPackageKey()];
 }

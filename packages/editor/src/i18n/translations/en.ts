@@ -80,7 +80,7 @@ export const en: TranslationKeys = {
     scope:
       'The following data in "${mode}" mode (tabs: ${count}) will be permanently deleted. Data in the other modes is kept.',
     scopeWorkspace:
-      'The following data in the workspace for "${classId}" (${mode}, tabs: ${count}) will be permanently deleted. Data in other workspaces and modes is kept.',
+      'The following data in the workspace for "${packageId}" (${mode}, tabs: ${count}) will be permanently deleted. Data in other workspaces and modes is kept.',
     itemTabs: 'Tabs and code in this mode',
     itemLogs: 'Operation logs in this mode',
     itemProofs: 'Typing proofs in this mode',
@@ -350,6 +350,8 @@ export const en: TranslationKeys = {
     languageNotSelectable: '${language} can no longer be selected (existing files still open)',
     workspaceMoveFailed:
       'The problems were not opened because your current work could not be saved. Your work is still on this page. Check the free storage space of your browser and load the file again.',
+    examPackageChanged:
+      'Your previous recording was resumed. The problem package you chose differs from the exam in this recording, which continues with its original problems.',
     runtimeNotFound: 'Runtime for ${language} not found',
     executionFailed: 'Code execution failed',
     compilationStarted: 'Compiling...',
@@ -679,6 +681,9 @@ export const en: TranslationKeys = {
       title: 'Start Exam',
       description:
         'Load the distributed problem package (.tcexam) and enter the proctor code announced by your invigilator.',
+      fileStepTitle: 'Choose an Exam',
+      fileStepDescription:
+        'Choose the distributed problem package (.tcexam). You will enter the proctor code on the next screen.',
       packageLabel: 'Problem package (.tcexam)',
       dropHint: 'Choose a file or drop it here',
       codeLabel: 'Proctor code',
@@ -693,6 +698,10 @@ export const en: TranslationKeys = {
         'This problem package uses a format that is no longer supported. Please ask the exam administrator for a new one.',
       errorLegacyFormat:
         'This problem package uses the old format. Please ask the exam administrator to export it again from the authoring page.',
+      errorUnusableId:
+        'This problem package cannot be opened because of its exam ID or variant. Please ask the exam administrator for a new one.',
+      errorMoveFailed:
+        'The exam could not be opened because your browser could not save the problem package. Check the free storage space of your browser and choose the file again.',
       errorUntrusted: 'This problem package could not be verified against a trusted exam authority signature.',
       errorWrongCode: 'Wrong proctor code. Please try again.',
       errorUnlockFailed: 'Unlock failed. Please check the package and the code.',

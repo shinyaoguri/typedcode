@@ -1,6 +1,6 @@
 # ADR-0062: 授業・課題の保存領域を、配布物 (classId) と方針の組ごとの作業スペースに分ける
 
-- **Status**: Accepted (授業・課題の `.tcclass` に適用。試験の `.tcexam` は #889 で扱う)
+- **Status**: Accepted (授業・課題の `.tcclass` に適用。試験の `.tcexam` は [ADR-0063](0063-exam-workspace-unlocks-in-its-own-gate.md) (#889) で同じ形にした。封印を解く場所が要るので、移り方だけが違う)
 - **Date**: 2026-12-12
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#646 を閉じる PR)
@@ -40,7 +40,7 @@
 **Option D を採る。** [ADR-0011](0011-course-modes-and-path-routing.md) §1 の「モードは URL パスから毎回確定する」を、配布物の単位まで延ばす。
 
 1. **URL** は `/w/class/<encodeURIComponent(classId)>/<方針>`。方針は `classroom` (教室で実施)・`take-home` (持ち帰り)、プリセットに無い組み合わせは `custom-<3 ビット>` (スクリーンショット・全画面の記録・export 前認証の緩和の順)。同じ方針に 2 つの名前は認めない (`custom-111` は不正)
-2. **名前空間**は `-w:class:<encodeURIComponent(classId)>:<方針>`。`:` は ID の符号化で必ず消えるので、ID が何であっても別の組と衝突しない。試験は `-w:exam:<examId>[:<variant>]` を予約する (/author は examId を classId に流用するので、種別を必ず入れる)。多重起動の検出 (`SingleInstanceGuard`) も同じ単位にする
+2. **名前空間**は `-w:class:<encodeURIComponent(classId)>:<方針>`。`:` は ID の符号化で必ず消えるので、ID が何であっても別の組と衝突しない。試験は `-w:exam:<examId>[:<variant>]` を予約する (ADR-0063 が使う。/author は examId を classId に流用するので、種別を必ず入れる)。多重起動の検出 (`SingleInstanceGuard`) も同じ単位にする
 3. **mode は方針から決める**: スクリーンショットを撮るなら `class`、撮らないなら `assignment`
 4. **方針の無い `.tcclass`** (#645 より前) は、読み込んだ場所の方針で開く。`/class` は教室で実施、`/assignment` と練習 (`/`) は持ち帰り、作業スペースの中ならその方針
 5. **壊れた URL** (知らない方針・復号できない ID・区切りの数が違う) は not-found にし、エディタを起動しない。既定の作業スペースや練習に倒すと、書いたものが別の場所に記録される
@@ -66,7 +66,7 @@
 - 同じ classId を別の科目で使うと、同じブラウザでは同じ作業スペースになる。classId を一意にするのは教員の責任のまま
 
 ### Follow-ups / 残課題
-- 試験の `.tcexam` を配布物の単位にする (#889)
+- ~~試験の `.tcexam` を配布物の単位にする (#889)~~ → [ADR-0063](0063-exam-workspace-unlocks-in-its-own-gate.md) で実装
 - 作業スペースの一覧から戻る画面は持たない。戻る手段は URL・履歴・同じファイルの読み込み直し
 
 ## References

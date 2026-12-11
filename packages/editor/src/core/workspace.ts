@@ -1,9 +1,11 @@
 /**
- * 配布物ごとの作業スペース (#646 / ADR-0062)。
+ * 配布物ごとの作業スペース (#646 / ADR-0062、試験は #889 / ADR-0063)。
  *
- * 授業・課題の配布物 (`.tcclass`) は、`classId` と方針の組ごとに 1 つの作業スペースで開く。作業スペースは
- * URL (`/w/class/<encodeURIComponent(classId)>/<方針>`) で決まり、mode・方針・保存領域の名前空間はすべて
- * URL から同期的に導く (typing-proof@1 は `mode` を root に束縛するので、タブを作る前に決まっていないといけない)。
+ * 授業・課題の配布物 (`.tcclass`) は `classId` と方針の組ごとに、試験の問題パッケージ (`.tcexam`) は `examId` と
+ * `variant` の組ごとに、1 つの作業スペースで開く。作業スペースは URL
+ * (`/w/class/<encodeURIComponent(classId)>/<方針>`・`/w/exam/<encodeURIComponent(examId)>[/<variant>]`) で決まり、
+ * mode・方針・保存領域の名前空間はすべて URL から同期的に導く (typing-proof@1 は `mode` を root に束縛するので、
+ * タブを作る前に決まっていないといけない)。
  *
  * このモジュールは純粋関数だけを持ち、`mode.ts` を通して `entry.ts` の初期ロードにも入る (#302)。
  * エディタ側のモジュールを import しない。
@@ -25,7 +27,7 @@ export type WorkspaceKind = 'class' | 'exam';
 export type StorageNamespace = '' | `-${string}`;
 
 /**
- * 配布物の作業スペースの名前空間。`-w:<種別>:<ID>[:<区分>]` で、区分は class なら方針、exam なら variant (#889)。
+ * 配布物の作業スペースの名前空間。`-w:<種別>:<ID>[:<区分>]` で、区分は class なら方針、exam なら variant (無ければ省く。#889)。
  * 区切りの `:` は `encodeURIComponent` が必ず符号化するので、ID に何が入っていても別の組と衝突しない。
  */
 export function workspaceNamespace(kind: WorkspaceKind, id: string, qualifier?: string): StorageNamespace {
@@ -94,19 +96,27 @@ function classWorkspace(classId: string, policy: ClassPolicy): ClassWorkspace {
  * %-エスケープ・知らない方針は null (呼び出し側は not-found にし、別の作業スペースへ黙って記録しない)。
  */
 export function classWorkspaceFromPath(pathname: string): ClassWorkspace | null {
-  const segments = pathname.replace(/^\/+/, '').replace(/\/$/, '').split('/');
-  if (segments.length !== 4) return null;
-  const [route, kind, encodedId, policyName] = segments as [string, string, string, string];
-  if (route.toLowerCase() !== WORKSPACE_ROUTE || kind.toLowerCase() !== 'class') return null;
+  const segments = workspaceSegments(pathname, 'class');
+  if (segments?.length !== 2) return null;
+  const [encodedId, policyName] = segments as [string, string];
   const policy = classPolicyFromName(policyName.toLowerCase());
-  if (!policy) return null;
-  let classId: string;
+  const classId = decodeSegment(encodedId);
+  return policy && classId !== null ? classWorkspace(classId, policy) : null;
+}
+
+/** 作業スペースの URL パスのうち、種別より後の部分 (末尾の `/` は 1 つまで無視する)。その種別の URL でなければ null */
+function workspaceSegments(pathname: string, kind: WorkspaceKind): string[] | null {
+  const [route, urlKind, ...rest] = pathname.replace(/^\/+/, '').replace(/\/$/, '').split('/');
+  return route?.toLowerCase() === WORKSPACE_ROUTE && urlKind?.toLowerCase() === kind ? rest : null;
+}
+
+/** URL の 1 区切りを復号する。空・復号できない %-エスケープは null */
+function decodeSegment(encoded: string): string | null {
   try {
-    classId = decodeURIComponent(encodedId);
+    return decodeURIComponent(encoded) || null;
   } catch {
     return null;
   }
-  return classId === '' ? null : classWorkspace(classId, policy);
 }
 
 /** 作業スペースの URL パス */
@@ -119,13 +129,60 @@ export function classWorkspacePath(workspace: Pick<ClassWorkspace, 'classId' | '
  * ならないサロゲートは符号化できない) は null で、開けない配布物として断る。
  */
 export function classWorkspaceFor(classId: string, policy: ClassPolicy): ClassWorkspace | null {
+  return ifUrlReturns(() => classWorkspace(classId, policy), classWorkspacePath, classWorkspaceFromPath);
+}
+
+/** 作った作業スペースの URL を、ブラウザが正規化した後に読み戻しても同じ作業スペースになるときだけ返す */
+function ifUrlReturns<W extends { namespace: StorageNamespace }>(
+  create: () => W,
+  toPath: (workspace: W) => string,
+  fromPath: (pathname: string) => W | null
+): W | null {
   try {
-    const workspace = classWorkspace(classId, policy);
-    const normalized = new URL(classWorkspacePath(workspace), 'https://typedcode.invalid').pathname;
-    return classWorkspaceFromPath(normalized)?.namespace === workspace.namespace ? workspace : null;
+    const workspace = create();
+    const normalized = new URL(toPath(workspace), 'https://typedcode.invalid').pathname;
+    return fromPath(normalized)?.namespace === workspace.namespace ? workspace : null;
   } catch {
     return null;
   }
+}
+
+/** 試験の問題パッケージの作業スペース (#889) */
+export interface ExamWorkspace {
+  examId: string;
+  /** 無ければ null (exam-package@1 と同じ。空文字は exam-package@1 の検査が拒否するので、別の作業スペースにならない) */
+  variant: string | null;
+  namespace: StorageNamespace;
+}
+
+function examWorkspace(examId: string, variant: string | null): ExamWorkspace {
+  return { examId, variant, namespace: workspaceNamespace('exam', examId, variant ?? undefined) };
+}
+
+/**
+ * URL パスから試験の作業スペースを決める。`/w/exam/<examId>` か `/w/exam/<examId>/<variant>` の形でないもの・空の
+ * examId や variant・復号できない %-エスケープは null (授業・課題と同じく、呼び出し側は not-found にする)。
+ */
+export function examWorkspaceFromPath(pathname: string): ExamWorkspace | null {
+  const segments = workspaceSegments(pathname, 'exam');
+  if (!segments || segments.length < 1 || segments.length > 2) return null;
+  const [examId, variant = null] = segments.map(decodeSegment);
+  if (!examId || (segments.length === 2 && variant === null)) return null;
+  return examWorkspace(examId, variant);
+}
+
+/** 試験の作業スペースの URL パス */
+export function examWorkspacePath({ examId, variant }: Pick<ExamWorkspace, 'examId' | 'variant'>): string {
+  const suffix = variant === null ? '' : `/${encodeURIComponent(variant)}`;
+  return `/${WORKSPACE_ROUTE}/exam/${encodeURIComponent(examId)}${suffix}`;
+}
+
+/**
+ * 試験の作業スペース。URL にしたときに同じ examId・variant へ戻らないもの (`.`・`..`・空文字・対にならない
+ * サロゲート) は null で、開けない問題パッケージとして断る (`classWorkspaceFor` と同じ)。
+ */
+export function examWorkspaceFor(examId: string, variant: string | null): ExamWorkspace | null {
+  return ifUrlReturns(() => examWorkspace(examId, variant), examWorkspacePath, examWorkspaceFromPath);
 }
 
 /** 読み込む場所。作業スペースの中か、入口 (`/` `/class` `/assignment`) か */

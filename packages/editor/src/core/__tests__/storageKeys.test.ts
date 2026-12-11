@@ -6,6 +6,7 @@ import {
   modeLocalStorageKeys,
   modeSessionStorageKeys,
   pendingClassPackageKey,
+  pendingExamPackageKey,
   sessionActiveKey,
   sessionDbName,
   setStorageNamespace,
@@ -53,11 +54,14 @@ describe('setStorageNamespace is the single switch that re-points every getter',
   });
 });
 
-describe('storage namespace for a class workspace (#646)', () => {
+describe('storage namespace for a workspace (#646 / #889)', () => {
   const workspace = workspaceNamespace('class', 'week-1', 'classroom');
 
-  it('gives every key that the reset removes a name of its own, shared with no entry namespace', () => {
-    setStorageNamespace(workspace);
+  it.each([
+    ['class', workspace],
+    ['exam', workspaceNamespace('exam', 'midterm', 'B')],
+  ])('gives every key that the reset removes a name of its own in a %s workspace, shared with no entry', (_, ns) => {
+    setStorageNamespace(ns);
     const keys = [sessionDbName(), ...modeLocalStorageKeys(), ...modeSessionStorageKeys()];
     for (const mode of ALL_EDITOR_MODES) {
       setStorageNamespace(modeNamespace(mode));
@@ -70,6 +74,9 @@ describe('storage namespace for a class workspace (#646)', () => {
     setStorageNamespace('');
     expect(pendingClassPackageKey(workspace)).toBe('typedcode-pending-class-package-w:class:week-1:classroom');
     expect(pendingClassPackageKey()).toBe('typedcode-pending-class-package');
+    expect(pendingExamPackageKey(workspaceNamespace('exam', 'midterm'))).toBe(
+      'typedcode-pending-exam-package-w:exam:midterm'
+    );
   });
 });
 
@@ -86,6 +93,7 @@ describe('keys that the reset removes (modeLocalStorageKeys / modeSessionStorage
       'typedcode-tabs',
       'typedcode-session-active',
       'typedcode-pending-class-package',
+      'typedcode-pending-exam-package',
     ]);
   });
 
@@ -101,6 +109,7 @@ describe('keys that the reset removes (modeLocalStorageKeys / modeSessionStorage
       'typedcode-tabs-assignment',
       'typedcode-session-active-assignment',
       'typedcode-pending-class-package-assignment',
+      'typedcode-pending-exam-package-assignment',
     ]);
   });
 
