@@ -17,6 +17,7 @@ import type { VerificationQueue } from '../../state/VerificationQueue';
 import type { VerifyTabState, ProgressDetails, VerifyScreenshot, VerificationStepType } from '../../types';
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
 import { TrustCalculator } from '../../services/TrustCalculator';
+import { readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
@@ -341,7 +342,7 @@ export class TabController {
       associatedSourceMismatch: tabState.associatedSourceMismatch,
     });
 
-    const events = tabState.proofData?.proof?.events ?? [];
+    const events = readableEvents(tabState.proofData);
 
     // スクリーンショット検証サマリー (#213): 剥ぎ取り軸 (chainOnly) を含む。
     // undefined = 未検査 (proof.json 単体投入)。判定は shared に委譲する。

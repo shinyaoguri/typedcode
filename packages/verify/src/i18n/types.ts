@@ -423,7 +423,8 @@ export interface VerifyTranslationKeys {
     issueExamPackageNotApplicable: string;
     issuePoswSkipped: string;
     issueVersionUnsupported: string;
-    issueVersionNewer: string;
+    issueVersionMalformed: string;
+    issueStructureInvalid: string;
     components: {
       metadata: string;
       version: string;
@@ -481,6 +482,8 @@ export interface VerifyTranslationKeys {
     modeSelfAsserted: string;
     integrityHint: string;
     integrityPartialHint: string;
+    notEvaluated: string;
+    notEvaluatedHint: string;
     temporalHint: string;
     provenanceHint: string;
     mode: {

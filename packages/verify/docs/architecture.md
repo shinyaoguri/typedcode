@@ -10,7 +10,7 @@
 | `ui/controllers/` | `VerificationController`, `TabController`, `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js) |
-| `services/` | `specResult` (新仕様 typing-proof@1 の `verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。試験束縛以外は verify-cli と同じ shared の `projectSpecResult`), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像) |
+| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像) |
 | `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ。検証は `services/proofVerification` へ) |
 
 ## データフロー
@@ -21,13 +21,12 @@ File Selection (drag&drop / FSA API)
   → 形式判定 (single / multi: タブ毎に独立 proof)
   → VerificationController → VerificationQueue
   → workers/verificationWorker.ts (Web Worker。メッセージ入出力のみ)
-  → services/proofVerification.runProofVerification (shared の identifyProofSpec で仕様を分ける。新仕様 typing-proof@1 は
-  │  verifyProofBySpec → services/specResult (shared の projectSpecResult) で既存の結果に写す = verify-cli と同じ判定。不変条件 15。問題パッケージは
-  │  services/examPackageInput が中身で .tcexam / exam-package@1 に分け、後者を examPackage に渡して束縛を検証する (#941)。以下は legacy の経路)
-     ├─ verifyExamBinding (ADR-0006。package 提供時は**必ず**・verifyProofFile より前。
-     │  #218: `proof.exam &&` を条件にすると exam ブロック無しの proof で束縛が黙って無効化される)
-     ├─ shared の verifyProofFile (metadata / chain / PoSW / finalHash / content /
-     │  checkpoint / 署名済み cp / sessionStartToken 突合 の合成は**すべて shared**)
+  → services/proofVerification.runProofVerification (不変条件 15)
+     ├─ shared の verifyProofBySpec (仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
+     │  署名済み cp / sessionStartToken 突合・問題パッケージの束縛の合成は**すべて shared**。対応していない版は検査しない。
+     │  問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@1 に分けて読み、検証せずに渡す)
+     ├─ services/specResult (shared の projectSpecResult) で既存の結果の形に写す = verify-cli と同じ判定
+     │  (#218: package を渡したのに exam ブロックが無い proof は、黙って無視せず束縛の失敗にする)
      └─ runAnalysis (ADR-0009。advisory のみ・valid に不反映・失敗しても検証結果を落とさない)
   → VerificationController.handleComplete (タブ status を決める唯一の場所)
   → TabController.renderResult (TrustCalculator / deriveAssurance)

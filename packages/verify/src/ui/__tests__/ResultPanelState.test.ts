@@ -14,6 +14,7 @@ import { TabController, type TabControllerDependencies } from '../controllers/Ta
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
 import { UIStateManager } from '../../state/UIStateManager.js';
 import type { TrustLevel } from '../../types.js';
+import { t } from '../../i18n/index.js';
 import { mountVerifyIndexHtml } from './verifyDom.js';
 
 function assurance(overrides: Partial<AssuranceResult> = {}): AssuranceResult {
@@ -30,6 +31,7 @@ function resultData(overrides: Partial<ResultData> = {}, level: TrustLevel = 've
     filename: 'main.c_proof.json',
     content: 'int main(void) { return 0; }',
     language: 'c',
+    evaluated: true,
     result: { chainValid: true, pureTyping: true },
     eventCount: 10,
     typingTime: '1s',
@@ -64,7 +66,7 @@ afterEach(() => {
 });
 
 describe('ResultPanel assurance state contract', () => {
-  it.each<IntegrityLevel>(['proven', 'partial', 'failed'])(
+  it.each<IntegrityLevel>(['proven', 'partial', 'failed', 'not-evaluated'])(
     'exposes integrity=%s as the raw value on both the strip and the integrity chip',
     (integrity) => {
       panel.render(resultData({ assurance: assurance({ integrity }) }));
@@ -126,6 +128,45 @@ describe('ResultPanel assurance state contract', () => {
     expect(strip().hasAttribute('data-integrity')).toBe(false);
     expect(strip().hasAttribute('data-temporal')).toBe(false);
     expect(strip().hasAttribute('data-pure-typing')).toBe(false);
+  });
+});
+
+describe('ResultPanel for a proof that was not evaluated (#995)', () => {
+  const CHECK_CARDS = ['typing', 'chain', 'posw', 'anchoring'] as const;
+  const badge = (card: string): HTMLElement => document.getElementById(`${card}-badge`)!;
+  const notEvaluated = (): ResultData =>
+    resultData(
+      {
+        evaluated: false,
+        result: { chainValid: false, pureTyping: false },
+        assurance: assurance({
+          integrity: 'not-evaluated',
+          temporal: 'unanchored',
+          provenance: { pureTyping: false, notableSignals: null, reviewPriority: null },
+        }),
+      },
+      'failed'
+    );
+
+  it('draws the integrity chip in neither the failure nor the warning colour', () => {
+    panel.render(notEvaluated());
+    expect([...chip('integrity')!.classList]).toContain('neutral');
+    expect([...chip('integrity')!.classList]).not.toContain('error');
+    expect(warningChipAxes()).not.toContain('integrity');
+  });
+
+  it('marks every check card as not evaluated instead of failed', () => {
+    panel.render(notEvaluated());
+    for (const card of CHECK_CARDS) {
+      expect(badge(card).classList.contains('pending')).toBe(true);
+      expect(badge(card).textContent).toBe(t('assurance.notEvaluated'));
+    }
+  });
+
+  it('leaves no not-evaluated card behind when the next file was evaluated', () => {
+    panel.render(notEvaluated());
+    panel.render(resultData());
+    expect(CHECK_CARDS.map((card) => badge(card).textContent)).not.toContain(t('assurance.notEvaluated'));
   });
 });
 

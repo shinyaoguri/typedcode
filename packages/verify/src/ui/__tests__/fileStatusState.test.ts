@@ -111,6 +111,7 @@ function wire(): { controller: VerificationController; tabManager: VerifyTabMana
 function healthyResult(overrides: Partial<VerificationResultData> = {}): VerificationResultData {
   return {
     valid: true,
+    support: { status: 'supported', spec: 'legacy-typing-proof@1.2.0', declared: { version: '1.2.0' } },
     metadataValid: true,
     chainValid: true,
     isPureTyping: true,
@@ -127,10 +128,14 @@ describe('VerificationController as the single source of file status', () => {
     ['warning', { poswMode: 'skipped' }],
     ['warning', { isPureTyping: false }],
     ['error', { valid: false, chainValid: false }],
-    // #223: 未知の新 major は warning (TrustCalculator と同じ軸)、下限未満・不正形式は error
-    ['warning', { versionStatus: 'newer', declaredVersion: '2.0.0' }],
-    ['error', { valid: false, versionStatus: 'tooOld' }],
-    ['success', { versionStatus: 'supported' }],
+    // #995: 対応していない版は、新しい版も古い版も error (TrustCalculator と同じ軸)
+    [
+      'error',
+      {
+        valid: false,
+        support: { status: 'unsupported', declared: { version: '2.0.0' }, code: 'version-not-registered' },
+      },
+    ],
   ];
 
   it.each(cases)(
