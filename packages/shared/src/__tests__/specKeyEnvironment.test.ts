@@ -370,4 +370,36 @@ describe('projectSpecResult of evidence signed by an untrusted environment (#987
     expect(projected.signedCheckpoints).toMatchObject({ anchored: true, valid: false });
     expect(projected.signedCheckpoints?.untrustedKeys).toBeUndefined();
   });
+
+  it('names an untrusted key only for the kind of evidence it signed, and only the untrusted ones', async () => {
+    const proof = V1.load();
+    const spec = await verifyStaging(V1, WITHOUT_STAGING);
+    spec.trust.keys = [
+      { role: 'session-token', keyId: 'token-staging', status: 'trusted', untrustedEnvironment: 'staging' },
+      { role: 'checkpoint', keyId: 'cp-production', status: 'trusted' },
+      { role: 'checkpoint', keyId: 'cp-unlabeled', status: 'trusted', untrustedEnvironment: 'unlabeled' },
+      // 結果に載せられない文字種の keyId は、鍵の記録に付かない
+      { role: 'checkpoint', status: 'trusted', untrustedEnvironment: 'development' },
+    ];
+    const events = proof.proof.events as ProofFile['proof']['events'];
+    const { result } = projectSpecResult({ proof, events, spec });
+
+    expect(result.rootAnchorUntrustedKey).toEqual({ keyId: 'token-staging', environment: 'staging' });
+    expect(result.signedCheckpoints?.untrustedKeys).toEqual([
+      { keyId: 'cp-unlabeled' },
+      { keyId: '?', environment: 'development' },
+    ]);
+  });
+
+  it('names no untrusted key when there is no signed checkpoint and the token key is trusted', async () => {
+    const keys = await createV1TestKeys();
+    const proof = await recordV1Proof('class', await sessionAnchorV1(keys));
+    const spec = await verifyProofBySpec(proof, context([keys.checkpointEntry], WITHOUT_STAGING));
+    const { result } = projectSpecResult({ proof, events: proof.proof.events, spec });
+
+    expect(result.rootAnchored).toBe(true);
+    expect(result).not.toHaveProperty('rootAnchorUntrustedKey');
+    expect(result.signedCheckpoints).toMatchObject({ valid: true, anchored: false });
+    expect(result.signedCheckpoints).not.toHaveProperty('untrustedKeys');
+  });
 });
