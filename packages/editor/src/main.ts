@@ -80,6 +80,8 @@ import { EditorController } from './editor/EditorController.js';
 import { SettingsDropdown } from './ui/components/SettingsDropdown.js';
 import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
+import { RunArgsButton } from './ui/components/RunArgsButton.js';
+import { RunArgsStore } from './services/RunArgsStore.js';
 import { CodeExecutionController } from '@typedcode/code-runtime/execution';
 import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
@@ -809,6 +811,14 @@ function initializeTerminal(): void {
       });
     }
   }
+
+  // プログラムの引数 (#712): アクティブなタブの引数を編集する。タブの切替・言語の変更で refresh する
+  const runArgsBtn = document.getElementById('run-args-btn') as HTMLButtonElement | null;
+  if (runArgsBtn) {
+    ctx.runArgsButton = new RunArgsButton(runArgsBtn, {
+      getActiveTab: () => ctx.tabManager?.getActiveTab() ?? null,
+    });
+  }
 }
 
 function initializeCodeExecution(): void {
@@ -884,6 +894,8 @@ function initializeCodeExecution(): void {
       filename: activeTab.filename,
       code: activeTab.model.getValue(),
       ownerTabId: activeTab.id,
+      // プログラムの引数 (#712)。実行の入力で proof には記録しない。controller が開始時に複製して固定する
+      args: RunArgsStore.get(activeTab.id),
     });
   };
 
@@ -1783,6 +1795,8 @@ async function initializeApp(): Promise<void> {
     ctx.tabUIController?.updateUI();
     // ステータスバーをリセット
     ctx.proofStatusDisplay.reset();
+    // 引数のボタンをタブなしの状態 (数 0・押せない) にする (#712。タブの切替の handleTabChange はここを通らない)
+    ctx.runArgsButton?.refresh();
     // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
     ctx.trackers.screenshot?.setCaptureEnabled(false);
     // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。

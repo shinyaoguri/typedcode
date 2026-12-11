@@ -11,13 +11,14 @@ import {
   waitDialogClosed,
   waitDialogOpen,
 } from './scenario.js';
+import { closeRunArgsDialog, openRunArgsDialog, saveRunArgs } from './runArgs.js';
 import { VerifyWebApp } from './verifyWeb.js';
 
 /**
  * a11y (axe)・i18n の漏れ・レイアウトの退行検査 (#728) が共通に回る「画面の巡回」。
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
- * 共通のダイアログ (セルフレビュー・閉じたタブ (#317)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲート)、
+ * 共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲート)、
  * 検証 Web の初期 / 結果表示。巡回は 5 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
@@ -30,6 +31,7 @@ export type ScreenId =
   | 'casual-about'
   | 'casual-self-review'
   | 'casual-closed-tabs'
+  | 'casual-run-args'
   | 'class-screen-share-choice'
   | 'class-welcome'
   | 'class-problem-loader'
@@ -47,7 +49,7 @@ export const TOUR_FLOWS: readonly TourFlow[] = ['casual', 'class', 'assignment',
 
 /** 流れごとに訪れる画面 (表示順)。spec のタイトルと、基準の画面名の値域に使う。 */
 export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
-  casual: ['casual-ready', 'casual-about', 'casual-self-review', 'casual-closed-tabs'],
+  casual: ['casual-ready', 'casual-about', 'casual-self-review', 'casual-closed-tabs', 'casual-run-args'],
   class: ['class-screen-share-choice', 'class-welcome', 'class-problem-loader', 'class-ready'],
   assignment: ['assignment-welcome', 'assignment-ready'],
   exam: ['exam-gate', 'exam-ready'],
@@ -132,6 +134,12 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await expect(page.locator('#block-notification')).toHaveClass(/hidden/, { timeout: 10_000 });
       await at('casual-closed-tabs');
       await closeClosedTabs(app);
+
+      // プログラムの引数のダイアログ (#712)。引数のある状態 (欄が 1 つ) で巡る
+      await saveRunArgs(page, ['hello world']);
+      await openRunArgsDialog(page);
+      await at('casual-run-args');
+      await closeRunArgsDialog(page, 'cancel');
       return;
     }
     case 'class': {

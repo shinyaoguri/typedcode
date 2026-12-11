@@ -4,16 +4,18 @@
  * exam 以外では、利用者の明示の操作 (復旧ダイアログの「完全に削除する」と、設定メニューのリセット) なしに
  * コードと記録を消さない。「新規」の既定 (前のセッションを残す) は前のセッションの開いているタブを閉じたタブ
  * (`archived`) にするだけで、events・位置・スクリーンショットは残す。残したタブはメインメニューの「閉じたタブ」から
- * 開き直せる。exam は従来どおり全ストアを消す (`clearSession`)。
+ * 開き直せる。exam は従来どおり全ストアを消す (`clearSession`)。消すときは、消えたタブのプログラムの引数
+ * (#712。モード別の localStorage) も一緒に消す (同じ id のタブは二度と現れないので、残しても読まれない値になる)。
  */
 
 import type { SessionMetadata } from '@typedcode/shared';
+import { RunArgsStore } from '../services/RunArgsStore.js';
 import type { SessionStorageService } from '../services/SessionStorageService.js';
 
 /**
  * 前のセッションをどう扱うか。
  * - `keep`: 前のセッションの開いているタブを閉じたタブにして残す (exam 以外の既定)
- * - `delete`: `clearSession` で全ストアを消す (「完全に削除する」と exam)
+ * - `delete`: `clearSession` で全ストアを消し、現在のモードのプログラムの引数も消す (「完全に削除する」と exam)
  */
 export type PreviousSessionDisposition = 'keep' | 'delete';
 
@@ -31,6 +33,7 @@ export async function startNewSession(
 ): Promise<SessionMetadata> {
   if (disposition === 'delete') {
     await sessionService.clearSession();
+    RunArgsStore.clearAll();
   } else if (previousSessionId) {
     await sessionService.archiveSessionTabs(previousSessionId, now());
   }

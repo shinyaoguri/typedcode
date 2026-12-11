@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import type { StoredEvent, StoredScreenshotData, StoredTabData } from '@typedcode/shared';
-import { setStorageNamespace } from '../../core/storageKeys.js';
+import { runArgsKey, setStorageNamespace } from '../../core/storageKeys.js';
 import { SessionStorageService } from '../../services/SessionStorageService.js';
 import { closedTabPolicyFor, shouldClearScreenshotsWhenAllTabsClosed } from '../closedTabs.js';
 import { startNewSession } from '../sessionStart.js';
@@ -59,12 +59,28 @@ function screenshot(id: string, sessionId: string): StoredScreenshotData {
   return { id, sessionId, imageHash: 'h', timestamp: 1 } as unknown as StoredScreenshotData;
 }
 
+/** node 環境には localStorage が無いので、Map で足す (プログラムの引数 = #712 の保存先) */
+function memoryStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, String(value)),
+    removeItem: (key) => void items.delete(key),
+    clear: () => items.clear(),
+    key: (i) => [...items.keys()][i] ?? null,
+    get length() {
+      return items.size;
+    },
+  };
+}
+
 describe('startNewSession (#317)', () => {
   let service: SessionStorageService;
   let previous: string;
 
   beforeEach(async () => {
     globalThis.indexedDB = new IDBFactory();
+    vi.stubGlobal('localStorage', memoryStorage());
     setStorageNamespace('casual');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -79,9 +95,11 @@ describe('startNewSession (#317)', () => {
   afterEach(() => {
     service.close();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it('keeps the previous tabs as closed tabs with their events and screenshots when keeping', async () => {
+  it('keeps the previous tabs as closed tabs with their events, screenshots and program arguments when keeping', async () => {
+    localStorage.setItem(runArgsKey(), JSON.stringify({ a: ['x'] }));
     const next = await startNewSession(service, previous, 'keep', () => 4242);
 
     expect(next.sessionId).not.toBe(previous);
@@ -89,6 +107,7 @@ describe('startNewSession (#317)', () => {
     expect(await service.getTab('a')).toMatchObject({ archived: true, archivedAt: 4242, content: 'int a;' });
     expect(await service.getEvents('a')).toHaveLength(1);
     expect(await service.getScreenshotCount(previous)).toBe(1);
+    expect(localStorage.getItem(runArgsKey())).not.toBeNull();
     // 前のセッションの開いているタブとしては数えない (次の起動で復旧ダイアログが出ない)
     expect(await service.hasExistingSession()).toBe(false);
     expect((await service.listArchivedTabs()).map((t) => t.id)).toEqual(['a']);
@@ -101,6 +120,20 @@ describe('startNewSession (#317)', () => {
     expect(await service.getTab('a')).toBeNull();
     expect(await service.getEvents('a')).toEqual([]);
     expect(await service.getScreenshotCount()).toBe(0);
+  });
+
+  it('removes the program arguments of the current mode, and only of it, when deleting permanently', async () => {
+    localStorage.setItem(runArgsKey(), JSON.stringify({ a: ['x'] }));
+    setStorageNamespace('exam');
+    localStorage.setItem(runArgsKey(), JSON.stringify({ e: ['y'] }));
+    setStorageNamespace('casual');
+
+    await startNewSession(service, previous, 'delete');
+
+    expect(localStorage.getItem(runArgsKey())).toBeNull();
+    setStorageNamespace('exam');
+    expect(localStorage.getItem(runArgsKey())).not.toBeNull();
+    setStorageNamespace('casual');
   });
 
   it('does not create a new session when the previous tabs cannot be kept', async () => {

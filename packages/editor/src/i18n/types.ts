@@ -722,6 +722,34 @@ export interface TranslationKeys {
     };
   };
 
+  // プログラムの引数 (#712)。ターミナルの見出しのボタンとダイアログ。引数は proof に記録しない
+  runArgs: {
+    /** ボタンの文字 */
+    button: string;
+    /** ボタンの title (C / C++ のタブ) */
+    buttonTitle: string;
+    /** ボタンの title (引数を渡せない言語のタブ。ボタンは押せない) */
+    unsupportedTitle: string;
+    dialogTitle: string;
+    /** ダイアログの説明 (シェルの解釈をしない・空の欄は空文字列・記録しない) */
+    description: string;
+    /** 上限の案内 ({maxCount} / {maxLength}) */
+    limits: string;
+    /** 引数が 1 つも無いときの表示 */
+    empty: string;
+    add: string;
+    /** 行の削除ボタンの aria-label ({index} は 1 始まり) */
+    remove: string;
+    /** 入力欄の aria-label ({index} は 1 始まり) */
+    argLabel: string;
+    /** 保存しなかった理由 ({max} / {index}) */
+    errorTooMany: string;
+    errorTooLong: string;
+    errorNul: string;
+    /** 検査は通ったが localStorage に書き込めず、保存しなかった (容量切れ・使えない環境) */
+    errorStorage: string;
+  };
+
   // 問題パネルの入出力例 (#648 / ADR-0048)。判定はせず、受講者が自分で見比べる
   problemExamples: {
     heading: string;

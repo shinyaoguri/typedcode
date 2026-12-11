@@ -12,6 +12,7 @@ import {
   writeZipVariant,
 } from './helpers/app.js';
 import { writeFrozenExamPackage, writeFrozenProof } from './helpers/frozenProofs.js';
+import { openRunArgsDialog, saveRunArgs } from './helpers/runArgs.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 import {
   MAX_FAKE_RESULTS,
@@ -269,6 +270,16 @@ const SHOTS = [
     file: '38-exam-gate-legacy-format.png',
     caption:
       'エディタ (試験モード): 旧い形式 (legacy) の問題パッケージを選んだ試験開始ゲート。開かずに、出題者に作問画面で書き出し直したパッケージを依頼するよう案内する (#937)',
+  },
+  {
+    file: '39-terminal-run-args-button.png',
+    caption:
+      'エディタ: ターミナルの見出しの「引数」ボタン。アクティブなタブに保存したプログラムの引数の数を出す (C / C++ だけ。#712)',
+  },
+  {
+    file: '40-run-args-dialog.png',
+    caption:
+      'エディタ: プログラムの引数のダイアログ。1 つの欄が 1 つの引数で、空白・日本語・空の欄もそのまま渡す (シェルの解釈はしない。#712)',
   },
 ] as const;
 
@@ -620,6 +631,17 @@ test.describe('見た目・動きの証跡 @shots', () => {
       animations: 'disabled',
       mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
     });
+  });
+
+  // 39 / 40 (#712): ターミナルの見出しの「引数」ボタンと、引数のダイアログ
+  test('プログラムの引数のボタンとダイアログを撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await saveRunArgs(page, ['hello world', '日本語', '']);
+    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+    await page.screenshot({ path: out('39-terminal-run-args-button.png'), animations: 'disabled', mask });
+    await openRunArgsDialog(page);
+    await page.screenshot({ path: out('40-run-args-dialog.png'), animations: 'disabled', mask });
   });
 
   // 17 (#644): 未知のパスはエディタを起動せず、`/` へのリンクだけを出す

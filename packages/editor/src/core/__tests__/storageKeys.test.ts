@@ -57,6 +57,7 @@ describe('keys that the reset removes (modeLocalStorageKeys / modeSessionStorage
       'typedcode-exam-packages',
       'typedcode-class-problems',
       'typedcode-class-policy',
+      'typedcode-run-args',
     ]);
     expect(modeSessionStorageKeys()).toEqual(['typedcode-tabs', 'typedcode-session-active']);
   });
@@ -67,6 +68,7 @@ describe('keys that the reset removes (modeLocalStorageKeys / modeSessionStorage
       'typedcode-exam-packages-assignment',
       'typedcode-class-problems-assignment',
       'typedcode-class-policy-assignment',
+      'typedcode-run-args-assignment',
     ]);
     expect(modeSessionStorageKeys()).toEqual(['typedcode-tabs-assignment', 'typedcode-session-active-assignment']);
   });

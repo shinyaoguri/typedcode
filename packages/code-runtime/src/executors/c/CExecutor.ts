@@ -395,8 +395,10 @@ export class CExecutor extends BaseExecutor {
       const program = await sandbox.installPackage(wasmBinary);
       if (run.aborted) return abortedResult();
 
-      // Start the program
-      const runInstance = await sandbox.command(program).spawn({ stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
+      // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main`。シェルの解釈はしない)
+      const runInstance = await sandbox
+        .command(program, execution.args ?? [])
+        .spawn({ stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
       if (!this.holdProcess(run, runInstance, true)) return abortedResult();
 
       // Stream stdout/stderr to callbacks. Keep the promises to ensure all output

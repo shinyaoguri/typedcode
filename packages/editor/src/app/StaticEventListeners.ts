@@ -160,6 +160,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
       ctx.tabUIController?.updateUI();
       showLanguageDescriptionInTerminal(ctx, target.value);
       ctx.runtime.updateIndicator(target.value);
+      ctx.runArgsButton?.refresh();
     }
   });
 

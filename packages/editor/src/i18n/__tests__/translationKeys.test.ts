@@ -39,4 +39,12 @@ describe('editor translations', () => {
       .map(([k]) => k);
     expect(bad).toEqual([]);
   });
+
+  // 埋め込みは `${name}` だけが置き換わる (I18nService.formatMessage)。`{name}` と書くと、そのまま画面に出る (#712)
+  it.each(Object.entries(locales))('%s has no `{name}` placeholder missing its `$`', (_locale, tree) => {
+    const bad = flatten(tree)
+      .filter(([, v]) => typeof v === 'string' && /(^|[^$])\{\w+\}/.test(v))
+      .map(([k]) => k);
+    expect(bad).toEqual([]);
+  });
 });

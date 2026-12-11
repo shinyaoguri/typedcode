@@ -828,6 +828,26 @@ describe.each([
     expect(out.stdin).toBeNull();
   });
 
+  it('starts the program with the given arguments as argv[1..], verbatim (#712)', async () => {
+    const executor = await ready();
+
+    await executor.run('int main(void){}', collectCallbacks().callbacks, { args: ['hello world', '日本語', ''] });
+
+    expect(sdk.commands.find((c) => (c.selector as { id: string }).id === 'program')?.args).toEqual([
+      'hello world',
+      '日本語',
+      '',
+    ]);
+  });
+
+  it('starts the program with no arguments when none are given (#712)', async () => {
+    const executor = await ready();
+
+    await executor.run('int main(void){}', collectCallbacks().callbacks);
+
+    expect(sdk.commands.find((c) => (c.selector as { id: string }).id === 'program')?.args).toEqual([]);
+  });
+
   it('reports the start of the user program once, after it has been spawned', async () => {
     const executor = await ready();
     const starts: string[] = [];
