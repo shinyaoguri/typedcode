@@ -12,8 +12,10 @@
  * - **帰属は proof ごと**: ZIP の画像はセッション単位で proof 横断なので、別の proof のチェーンにしか無い画像を
  *   この proof の証拠に数えない。画像 1 枚の存在で試験全体を監視済みとしない
  * - **JSON 単体は「検査できない」**: 画像を伴わない入力を「撮影 0 件」と混同しない (`inspectable: false`)
- * - **共有の空白は報告だけ**: どこまで許すかは #724 の実測の後に決める。それまでは、共有の記録が 1 件も無い
- *   proof だけを違反にし、途中の停止・再開までの空白・途中の optOut は `gaps` に理由つきで並べる
+ * - **共有の空白は報告だけ**: どこまで許すかは、まだ決めていない (#724 の実測を材料に、別に決める)。それまでは、共有の
+ *   記録が 1 件も無い proof だけを違反にし、途中の停止・再開までの空白・途中の optOut は `gaps` に理由つきで並べる
+ * - **離脱と撮影の間隔は数えるだけ** (#724): `observation` は記録の有無を数えた中立の値で、違反にも reviewPriority にも
+ *   使わない。離脱は資料の確認やウィンドウの操作でも起きる。撮影が付いていても、離脱先の画面が写っているとは限らない
  * - **不足は不正の認定ではない**: 違反は「要求された証拠水準に届かない」という検証結果で、受領・保存・救出を
  *   止める意味は持たない (#300 / ADR-0043)
  */
@@ -45,6 +47,42 @@ export interface MonitoringGap {
   toEventIndex: number | null;
   /** 空白の長さ (ms。イベントの記録時刻の差) */
   durationMs: number;
+}
+
+/**
+ * 「短い離脱」の上限 (ms)。復帰までがこれより短い離脱を短い離脱と数える (ちょうどは含まない)。editor の離脱中の
+ * 繰り返し撮影が始まる 5 秒 (`ScreenCaptureService` の `focusLostDelayMs`) に合わせ、その撮影が届かない離脱を数える。
+ * 分析器 focus-burst の 15 秒とは別の値で、そちらは変えない。
+ */
+export const SHORT_ABSENCE_MS = 5_000;
+
+/**
+ * 復帰の後に記録された撮影を、その離脱に付いたものと数える猶予 (ms)。復帰時の撮影は、最小間隔 (2 秒)・画像の変換と
+ * 保存のぶん復帰より後に記録される。
+ */
+export const ABSENCE_CAPTURE_GRACE_MS = 5_000;
+
+/**
+ * 共有の記録がある間の、離脱と撮影の数え上げ (#724)。共有していない時間は `screenShare.gaps` が持つので、ここでは
+ * 数えない (「共有していない」と「共有していたのに撮影が無い」を混ぜない)。評価する区間は `screenShare` と同じ。
+ */
+export interface MonitoringObservation {
+  /** 共有中に始まった離脱 (`focusChange` の focused: false) の数 */
+  absences: number;
+  /** そのうち、共有中に復帰し、復帰までが `SHORT_ABSENCE_MS` 未満のもの。復帰の記録が無い離脱は含めない */
+  shortAbsences: number;
+  /** 短い離脱の長さの合計 (ms) */
+  shortAbsenceTotalMs: number;
+  /**
+   * 離脱のうち、撮影の記録が 1 件も付いていないもの。付いたと数えるのは、離脱から復帰の `ABSENCE_CAPTURE_GRACE_MS` 後
+   * まで (次の離脱・共有の終わりが先ならそこまで) に記録された撮影。契機の種類は問わない
+   */
+  absencesWithoutCapture: number;
+  /**
+   * 共有中に撮影の記録が無かった最長の時間 (ms)。共有の始まり・終わりと撮影の間も数える。共有の記録が無ければ null。
+   * アイドル停止・リロードの間 (どちらも停止としては記録されない) も入る
+   */
+  longestCaptureIntervalMs: number | null;
 }
 
 /** proof 1 件分の監視証拠の要約。CLI と Web が同じこの値を出す (パリティ)。 */
@@ -83,6 +121,8 @@ export interface MonitoringEvidence {
     /** 共有していない区間。長さ 0 の区間は含めない */
     gaps: MonitoringGap[];
   };
+  /** 共有の記録がある間の離脱と撮影の間隔 (#724) */
+  observation: MonitoringObservation;
 }
 
 /**
@@ -214,6 +254,80 @@ function summarizeScreenShare(events: readonly StoredEvent[]): MonitoringEvidenc
   };
 }
 
+/** 共有中の離脱と撮影の間隔を数える (#724)。区間は共有の要約と同じ (`examOpened` があればそこから)。 */
+function summarizeObservation(events: readonly StoredEvent[], windowFrom: number): MonitoringObservation {
+  let absences = 0;
+  let shortAbsences = 0;
+  let shortAbsenceTotalMs = 0;
+  let absencesWithoutCapture = 0;
+  let longestCaptureIntervalMs: number | null = null;
+
+  let sharing = false;
+  /** 撮影の無い時間の始まり (共有の始まりか、直前の撮影) */
+  let uncapturedSince = 0;
+  let absence: { leftAt: number; returnedAt: number | null; captured: boolean } | null = null;
+
+  const closeUncaptured = (at: number): void => {
+    longestCaptureIntervalMs = Math.max(longestCaptureIntervalMs ?? 0, at - uncapturedSince);
+    uncapturedSince = at;
+  };
+  const closeAbsence = (): void => {
+    if (absence && !absence.captured) absencesWithoutCapture++;
+    absence = null;
+  };
+
+  events.forEach((event, index) => {
+    const at = timestampOf(event);
+    if (index === windowFrom) uncapturedSince = at;
+    const counted = sharing && index >= windowFrom;
+    switch (event?.type) {
+      case 'screenShareStart':
+        // 停止の記録が無いまま始まった 2 回目 (リロード) は、共有の続きとして数える (`sharedMs` と同じ)
+        if (!sharing && index >= windowFrom) uncapturedSince = at;
+        sharing = true;
+        break;
+      case 'screenShareStop':
+      case 'screenShareOptOut':
+        if (counted) {
+          closeUncaptured(at);
+          closeAbsence();
+        }
+        sharing = false;
+        break;
+      case 'focusChange': {
+        if (!counted) break;
+        const focused = (event.data as { focused?: unknown } | null | undefined)?.focused;
+        if (focused === false) {
+          closeAbsence();
+          absences++;
+          absence = { leftAt: at, returnedAt: null, captured: false };
+        } else if (focused === true && absence && absence.returnedAt === null) {
+          absence.returnedAt = at;
+          const durationMs = at - absence.leftAt;
+          if (durationMs < SHORT_ABSENCE_MS) {
+            shortAbsences++;
+            shortAbsenceTotalMs += durationMs;
+          }
+        }
+        break;
+      }
+      case 'screenshotCapture':
+        if (!counted) break;
+        closeUncaptured(at);
+        if (absence && (absence.returnedAt === null || at - absence.returnedAt <= ABSENCE_CAPTURE_GRACE_MS)) {
+          absence.captured = true;
+        }
+        break;
+      default:
+        break;
+    }
+  });
+  if (sharing) closeUncaptured(timestampOf(events[events.length - 1]));
+  closeAbsence();
+
+  return { absences, shortAbsences, shortAbsenceTotalMs, absencesWithoutCapture, longestCaptureIntervalMs };
+}
+
 function summarizeScreenshots(
   events: readonly StoredEvent[],
   input: MonitoringScreenshotInput | undefined
@@ -262,14 +376,16 @@ export function summarizeMonitoringEvidence(input: {
   events: readonly StoredEvent[];
   screenshots: MonitoringScreenshotInput | undefined;
 }): MonitoringEvidence {
+  const screenShare = summarizeScreenShare(input.events);
   return {
     screenshots: summarizeScreenshots(input.events, input.screenshots),
-    screenShare: summarizeScreenShare(input.events),
+    screenShare,
+    observation: summarizeObservation(input.events, screenShare.windowFromEventIndex),
   };
 }
 
 /**
- * 監視証拠の要件の違反を列挙する (純関数)。並びは画像 → 共有。共有の空白は違反にしない (#724 の後に決める)。
+ * 監視証拠の要件の違反を列挙する (純関数)。並びは画像 → 共有。共有の空白・離脱・撮影の間隔は違反にしない。
  */
 export function evaluateMonitoringPolicy(
   evidence: MonitoringEvidence,
