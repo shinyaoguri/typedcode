@@ -185,14 +185,17 @@ test('legacy 1.2.0 の export した proof への各種偽造を verify-cli が�
   // ⑦ metadata を合わせた切り詰め: ⑤ と同じ削除に件数と typingProofHash を合わせ、消したイベントを指す
   //    checkpoint も取り除く。残ったチェーンはそれ自体整合しているので chain 層は通り、焼かれた最終ハッシュ
   //    (proof.finalHash / finalEventChainHash) が残った末尾と食い違って finalHash 層で落ちる。
-  //    - checkpoint を取り除くのは、export は末尾のイベントに署名付き checkpoint を打つので、残すと
+  //    - checkpoint を取り除くのは、export は末尾のイベントに checkpoint を打つ (署名の有無によらない。shared の
+  //      `TypingProof.finalizeCheckpointsForExport` が `createCheckpoint` で作る) ので、残すと
   //      「消えたイベントを指す checkpoint」が errorAt 付きで落ち、`failedCheck` が chain と読まれて
-  //      finalHash 層だけが捕まえたことにならないため (verify-cli の resultJson.ts の既知の限界)
+  //      finalHash 層だけが捕まえたことにならないため (verify-cli の resultJson.ts の既知の限界)。この legacy の
+  //      proof は legacy の token を取らない editor (#963) が作るので root 未アンカー・署名 cp 無しで、末尾の
+  //      checkpoint も未署名
   //    - 最終ハッシュまでは書き換えない。それは「切り詰め」ではなく「短い正規 proof の名乗り」(最終ハッシュも
   //      作り直す偽造) で、metadata の合わせ直しという #674 の範囲を超える。正規 proof の先頭部分は
   //      それ自体が正しく記録された打鍵列なので、そこまで作り直されたものを既定の検証 (受理ポリシーを足さない)
-  //      で拒否する層は無い (末尾の署名付き checkpoint を剥がされても、残った checkpoint だけで anchored のまま。
-  //      署名されない末尾は警告として出る)
+  //      で拒否する層は無い (署名付き checkpoint を持つ proof なら、末尾のものを剥がされても残った checkpoint
+  //      だけで anchored のまま、署名されない末尾は警告として出る。この proof はもともと時刻アンカーを持たない)
   const truncatedRealigned = await extractProofJson(zipPath, (p) => {
     const ev = events(p);
     if (ev.length < 2) throw new Error('too few events');

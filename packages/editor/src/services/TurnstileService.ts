@@ -5,7 +5,6 @@
 
 import { t } from '../i18n/index.js';
 import type { AnySessionToken } from './sessionToken.js';
-import { TYPING_PROOF_V1_SPEC, type TabProofSpec } from '../config/proofSpec.js';
 import { TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
 import { WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
 
@@ -630,14 +629,14 @@ export interface TurnstileVerificationOptions {
 }
 
 /**
- * `/api/session/start` に送る入力 (#935)。`proofSpec` が typing-proof@1 のときだけ body に `proofSpec` を足し、
- * `fingerprintHash` は呼び出し側が仕様の式で求めた値を渡す (新仕様は `computeFingerprintHashV1`。検証器が
- * token の fingerprintHash と proof の値の一致を要求する)。省略は legacy で、body は従来のまま。
+ * `/api/session/start` に送る入力 (#935)。body には常に `proofSpec: 'typing-proof@1'` を載せる (#963。editor は
+ * legacy の token を取らず、workers は `proofSpec` を省略した要求を受けない = #938)。`fingerprintHash` は
+ * 呼び出し側が `computeFingerprintHashV1` で求めた値を渡す (検証器が token の fingerprintHash と proof の値の一致を要求する)。
  */
 export interface SessionStartRequest {
   sessionId: string;
   fingerprintHash: string;
-  proofSpec?: TabProofSpec;
+  proofSpec: 'typing-proof@1';
 }
 
 /**
@@ -656,7 +655,7 @@ async function requestSessionStart(turnstileToken: string, input: SessionStartRe
         turnstileToken,
         sessionId: input.sessionId,
         fingerprintHash: input.fingerprintHash,
-        ...(input.proofSpec === TYPING_PROOF_V1_SPEC ? { proofSpec: TYPING_PROOF_V1_SPEC } : {}),
+        proofSpec: input.proofSpec,
       }),
       // 無応答でもタブ作成が固まらないよう上限を付ける。タイムアウトは catch で network_error になり、
       // 呼び出し側の degraded fallback (root 未アンカー) に合流する (#324)

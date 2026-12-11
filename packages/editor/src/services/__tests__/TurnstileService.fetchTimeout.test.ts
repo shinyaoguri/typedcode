@@ -97,7 +97,7 @@ describe('performTurnstileVerification with sessionStart fetch timeout (#324)', 
 
     const pending = performTurnstileVerification('create_tab', {
       widgetContainer: { innerHTML: '' } as unknown as HTMLElement,
-      sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64) },
+      sessionStart: { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
     });
     // 成功表示の待ち (1.5s) + session/start の上限
     await vi.advanceTimersByTimeAsync(1500 + WORKERS_FETCH_TIMEOUT_MS);

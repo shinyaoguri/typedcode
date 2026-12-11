@@ -43,7 +43,6 @@ import {
 import {
   LEGACY_PROOF_SPEC,
   TYPING_PROOF_V1_SPEC,
-  isLegacyWritingEnabled,
   resolveNewTabProofSpec,
   type TabProofSpec,
 } from '../../config/proofSpec.js';
@@ -837,7 +836,7 @@ export class TabManager {
     // 署名クレデンシャルとしてだけ best-effort で取得する (ADR-0027。root には焼かない)。
     // 復元経路でも呼ばれるので、リロード後の exam セッションもここで回復する。失敗したら
     // signingTokenRetry がバックオフと online で取り直す (#236)。ゲート中の先行取得が走っていれば
-    // それを 1 本と数えるので、2 本目は始めない。legacy の token は新しく取らない editor (#937) では頼まない
+    // それを 1 本と数えるので、2 本目は始めない。legacy の試験のタブには頼まない (editor は legacy の token を取らない = #963)
     if (isExamProof(typingProof) && !this.findSigningToken(undefined, spec) && this.mayAcquireSigningToken(spec)) {
       this.retryFor(spec).request();
     }
@@ -915,9 +914,9 @@ export class TabManager {
   private handleSigningTokenExpired(token: AnySessionToken): void {
     this.expiredSigningTokens.add(token.signature);
     const spec = isSessionTokenV1(token) ? TYPING_PROOF_V1_SPEC : LEGACY_PROOF_SPEC;
-    // legacy の token を新しく取らない editor (#937) では取り直さない。そのタブの cp は以後、署名なしで残る
+    // legacy の token は取り直さない (editor は legacy の token を取らない = #963)。そのタブの cp は以後、署名なしで残る
     if (!this.mayAcquireSigningToken(spec)) {
-      debugLog('[TabManager] Legacy signing token expired; not re-acquiring (legacy writing is off)');
+      debugLog('[TabManager] Legacy signing token expired; not re-acquiring (the editor never acquires legacy tokens)');
       return;
     }
     debugLog('[TabManager] Signing token expired (TOKEN_EXPIRED); re-acquiring a signing-only token');
@@ -925,12 +924,12 @@ export class TabManager {
   }
 
   /**
-   * この仕様の session token を新しく取ってよいか (#937 / #916 の決定 3)。新仕様はいつでも取る。legacy は
-   * 新しいタブの仕様が legacy の editor (dev の上書き) だけが取る。既定の editor が復元した legacy のタブは、
-   * 手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
+   * この仕様の session token を新しく取ってよいか (#937 / #963)。新仕様はいつでも取る。legacy は取らない
+   * (dev の上書きで作った legacy のタブも同じ。workers は `proofSpec` を省略した session/start を受けない = #938)。
+   * 復元した legacy のタブは、手持ちの token (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する
    */
   private mayAcquireSigningToken(spec: TabProofSpec): boolean {
-    return spec !== LEGACY_PROOF_SPEC || isLegacyWritingEnabled();
+    return spec !== LEGACY_PROOF_SPEC;
   }
 
   /**
@@ -970,7 +969,7 @@ export class TabManager {
   }
 
   /** session/start に渡す sessionId と fingerprint (仕様ごと。#935)。揃っていなければ null */
-  private sessionStartInput(spec: TabProofSpec = LEGACY_PROOF_SPEC): SessionStartRequest | null {
+  private sessionStartInput(spec: TabProofSpec): SessionStartRequest | null {
     const sessionId = this.sessionService.getCurrentSessionId();
     if (!sessionId || !this.fingerprint) return null;
     return this.sessionStartRequest(sessionId, spec);
@@ -979,14 +978,14 @@ export class TabManager {
   /**
    * session/start の入力。typing-proof@1 は `proofSpec` を送り、fingerprintHash は書き出す components
    * (JSON を通した値) から `computeFingerprintHashV1` で求める (legacy の `JSON.stringify` の hash とは別の値。
-   * 検証器が token の fingerprintHash と proof の値の一致を要求する)。legacy は従来のまま
+   * 検証器が token の fingerprintHash と proof の値の一致を要求する)。
+   * legacy は null (#963。legacy の token は取らない = `mayAcquireSigningToken`)。dev の上書きで作る legacy のタブは
+   * session/start を通らず、root は未アンカー (ADR-0017 (b) の degraded fallback)・署名 cp 無しで記録する
    */
   private sessionStartRequest(sessionId: string, spec: TabProofSpec): SessionStartRequest | null {
-    if (spec !== TYPING_PROOF_V1_SPEC) {
-      return this.fingerprint ? { sessionId, fingerprintHash: this.fingerprint } : null;
-    }
+    if (spec !== TYPING_PROOF_V1_SPEC) return null;
     const fingerprintHash = this.fingerprintHashV1();
-    return fingerprintHash ? { sessionId, fingerprintHash, proofSpec: TYPING_PROOF_V1_SPEC } : null;
+    return fingerprintHash ? { sessionId, fingerprintHash, proofSpec: 'typing-proof@1' } : null;
   }
 
   /**
@@ -1042,7 +1041,7 @@ export class TabManager {
    * token を得た後の段階 (session/start) なら止めずに、届いた token を署名専用に回す。失敗したら
    * `signingTokenRetry` がバックオフで引き継ぐ。
    *
-   * @returns Turnstile 未設定・sessionId / fingerprint が無いときは null (ゲートは確認欄を出さない)
+   * @returns Turnstile 未設定・sessionId / fingerprint が無い・`spec` が legacy のときは null (ゲートは確認欄を出さない)
    */
   startExamPreAttestation(
     ui: {
@@ -1051,11 +1050,10 @@ export class TabManager {
       onStateChange: (state: 'pending' | 'verified' | 'failed') => void;
     },
     /**
-     * 先取りする token の仕様 (#935)。ゲートを描いた時点では問題パッケージの形式がまだ分からないので、
-     * 呼び出し側が新しいタブの既定 (`resolveNewTabProofSpec()`) を渡す。解錠したパッケージの形式と違えば、
-     * タブを作るときの署名専用 token の取得 (`attachSignedCheckpointService`) がその仕様の token を取り直す
+     * 先取りする token の仕様 (#935)。ゲートを描いた時点では問題パッケージの形式がまだ分からず、legacy の token は
+     * 取らない (#963) ので、呼び出し側は typing-proof@1 を渡す。legacy を渡すと null (先行取得しない)
      */
-    spec: TabProofSpec = LEGACY_PROOF_SPEC
+    spec: TabProofSpec
   ): { takeResult(): VerificationResult | null } | null {
     if (!isTurnstileConfigured()) return null;
     const sessionStart = this.sessionStartInput(spec);

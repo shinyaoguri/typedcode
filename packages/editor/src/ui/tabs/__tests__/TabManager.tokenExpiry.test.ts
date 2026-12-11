@@ -7,18 +7,19 @@
  * - casual/class/assignment でも同じ。取り直した token は root にも proof にも焼かない (root の token は残す)
  * - 取り直した token がすぐまた拒否されても (時計ずれ等)、取得はバーストしない
  *
+ * 取り直すのは typing-proof@1 の token (session-token@1) だけ。editor は legacy の token を取らない (#963。dev で
+ * legacy に上書きしたタブも同じ) ので、このファイルは既定 (typing-proof@1) の editor で、試験は exam-package@1 の
+ * 束縛 (`examV1`) で動かす。legacy の token を取り直さないことは TabManager.legacyTokens.test.ts が見る。
+ *
  * Monaco / Turnstile / IndexedDB / 署名サービスは node 環境に無いので境界だけスタブし、TypingProof は本物を使う。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { computeHash } from '@typedcode/shared';
-import type {
-  ExamSessionContext,
-  FingerprintComponents,
-  SessionStartToken,
-  SignedCheckpointEnvelope,
-} from '@typedcode/shared';
+import { computeHash, typingProofV1 } from '@typedcode/shared';
+import type { FingerprintComponents, SignedCheckpointEnvelope } from '@typedcode/shared';
 import type { VerificationUIResult } from '../TabVerificationUI.js';
+import type { ExamBindingV1 } from '../TabManager.js';
+import type { AnySessionToken } from '../../../services/sessionToken.js';
 import type { SignedCheckpointServiceOptions } from '../../../services/SignedCheckpointService.js';
 import { SIGNING_TOKEN_RETRY_BASE_MS, SIGNING_TOKEN_RETRY_MAX_MS } from '../../../config/timeouts.js';
 
@@ -60,15 +61,6 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
   },
 }));
 
-// legacy の token と cp の形で書いたテスト。dev で legacy に上書きした editor (切り替え前の editor と同じ振る舞い。
-// #937) として動かす。既定 (typing-proof@1) の editor が legacy の token を新しく取らないことは
-// TabManager.legacyTokens.test.ts が見る
-vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
-  resolveNewTabProofSpec: () => 'legacy',
-  isLegacyWritingEnabled: () => true,
-}));
-
 vi.mock('../../../i18n/index.js', () => ({
   t: (key: string) => key,
 }));
@@ -101,34 +93,71 @@ const components: FingerprintComponents = {
   maxTouchPoints: 0,
 };
 
-const examContext: ExamSessionContext = {
+const examV1: ExamBindingV1 = {
   examId: 'exam-1',
   problemId: 'p1',
   variant: null,
   packageHash: 'a'.repeat(64),
-  problemContentHash: 'b'.repeat(64),
   startToken: 'ABCDEFGH',
+  problemContentHash: 'b'.repeat(64),
 };
 
-/** signature は token ごとに変える (期限切れの記憶は signature で引く) */
-function sessionToken(label: string, issuedAt: string): SessionStartToken {
+/**
+ * session-token@1 (root に焼けるよう payload は仕様の形にする。署名は見ない)。
+ * signature は token ごとに変える (期限切れの記憶は signature で引く)
+ */
+function sessionToken(label: string, issuedAt: string): AnySessionToken {
   return {
     keyId: 'k1',
+    algorithm: typingProofV1.SIGNATURE_ALGORITHM_V1,
     payload: {
+      kind: 'session-token',
+      specVersion: typingProofV1.SPEC_VERSION_V1,
+      proofSpec: 'typing-proof@1',
       sessionId: 'session-1',
-      issuedAt,
       serverNonce: 'c'.repeat(64),
-      action: 'create_tab',
+      fingerprintHash: 'd'.repeat(64),
+      issuedAt,
+      turnstileVerified: true,
       hostname: 'localhost',
+      action: 'create_tab',
+      poswIterations: typingProofV1.POSW_ITERATIONS_V1,
     },
     signature: `sig-${label}`,
-  } as unknown as SessionStartToken;
+  } as unknown as AnySessionToken;
 }
 
 const rootToken = sessionToken('root', '2026-10-01T00:00:00.000Z');
 
+/** signed-checkpoint@1 の envelope (形だけ。typing-proof@1 のタブは attach で形を検査する) */
+function signedCheckpointEnvelopeV1(eventIndex: number): SignedCheckpointEnvelope {
+  return {
+    keyId: 'k1',
+    algorithm: typingProofV1.SIGNATURE_ALGORITHM_V1,
+    payload: {
+      kind: 'signed-checkpoint',
+      specVersion: typingProofV1.SPEC_VERSION_V1,
+      proofSpec: 'typing-proof@1',
+      sessionId: 'session-1',
+      tabId: 'tab-1',
+      checkpointIndex: 0,
+      eventIndex,
+      initialEventChainHash: 'a'.repeat(64),
+      chainHash: 'b'.repeat(64),
+      contentHash: 'c'.repeat(64),
+      previousSignedCheckpointHash: null,
+      totalEventsSincePrevious: 1,
+      poswIterations: typingProofV1.POSW_ITERATIONS_V1,
+      clientTimestamp: '2026-11-01T00:00:00.000Z',
+      serverTimestamp: '2026-11-01T00:00:00.000Z',
+      firstSeenAt: '2026-11-01T00:00:00.000Z',
+    },
+    signature: 'sig-cp',
+  } as unknown as SignedCheckpointEnvelope;
+}
+
 /** 予算内に session/start まで通った作成時の認証 (root は rootToken でアンカーされる) */
-function anchoredVerification(token: SessionStartToken): VerificationUIResult {
+function anchoredVerification(token: AnySessionToken): VerificationUIResult {
   return {
     verificationState: 'verified',
     verificationDetails: { timestamp: '2026-10-01T00:00:00.000Z' },
@@ -175,7 +204,7 @@ class MockPoswWorker {
 interface TabManagerInternals {
   fingerprint: string;
   fingerprintComponents: FingerprintComponents;
-  findSigningToken: () => SessionStartToken | null;
+  findSigningToken: (sessionId: string | undefined, spec: 'typing-proof@1') => AnySessionToken | null;
 }
 
 async function setup() {
@@ -184,7 +213,9 @@ async function setup() {
   const internals = tabManager as unknown as TabManagerInternals;
   internals.fingerprint = await computeHash(JSON.stringify(components));
   internals.fingerprintComponents = components;
-  return { tabManager, internals };
+  /** typing-proof@1 のタブの署名に使う token */
+  const signingToken = () => internals.findSigningToken(undefined, 'typing-proof@1');
+  return { tabManager, signingToken };
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -192,7 +223,7 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 /** sign が TOKEN_EXPIRED を返したことを、そのタブの署名サービスとして TabManager に伝える */
-function reportExpired(serviceIndex: number, token: SessionStartToken): void {
+function reportExpired(serviceIndex: number, token: AnySessionToken): void {
   const onTokenExpired = signing.services[serviceIndex]?.options.onTokenExpired;
   expect(onTokenExpired).toBeTypeOf('function');
   onTokenExpired?.(token);
@@ -232,14 +263,15 @@ describe('TabManager re-acquires the signing token on TOKEN_EXPIRED (#682)', () 
   });
 
   it('re-acquires a signing-only token in casual mode and resumes signing on every tab, keeping the root token in the proof', async () => {
-    const { tabManager, internals } = await setup();
+    const { tabManager, signingToken } = await setup();
     ui.performVerificationWithUI.mockResolvedValue(anchoredVerification(rootToken));
     const fresh = sessionToken('fresh', '2026-11-01T00:00:00.000Z');
     turnstile.performTurnstileVerification.mockResolvedValue({ success: true, score: 1, sessionToken: fresh });
 
     const first = await tabManager.createTab('a.c', 'c', '');
     await tabManager.createTab('b.c', 'c', '');
-    expect(internals.findSigningToken()).toBe(rootToken);
+    expect(first?.typingProof.spec).toBe('typing-proof@1');
+    expect(signingToken()).toBe(rootToken);
     expect(turnstile.performTurnstileVerification).not.toHaveBeenCalled();
 
     reportExpired(0, rootToken);
@@ -248,37 +280,43 @@ describe('TabManager re-acquires the signing token on TOKEN_EXPIRED (#682)', () 
     expect(turnstile.performTurnstileVerification).toHaveBeenCalledTimes(1);
     expect(turnstile.performTurnstileVerification).toHaveBeenCalledWith(
       'checkpoint_signing',
-      expect.objectContaining({ sessionStart: expect.objectContaining({ sessionId: 'session-1' }) })
+      expect.objectContaining({
+        sessionStart: expect.objectContaining({ sessionId: 'session-1', proofSpec: 'typing-proof@1' }),
+      })
     );
-    expect(internals.findSigningToken()).toBe(fresh);
+    expect(signingToken()).toBe(fresh);
     for (const service of signing.services) {
       expect(service.retryPendingSignatures).toHaveBeenCalled();
     }
-    // 取り直した token は root にも proof にも焼かない
-    expect(first?.typingProof.sessionStartToken).toBe(rootToken);
+    // 取り直した token は root にも proof にも焼かない (root の anchor は作成時の token のまま)
+    expect(first?.typingProof.getTypingProofV1Context()?.anchor).toMatchObject({
+      type: 'session',
+      sessionStartToken: rootToken,
+    });
   });
 
   it('re-acquires the exam signing-only token once the server rejects it as expired', async () => {
-    const { tabManager, internals } = await setup();
+    const { tabManager, signingToken } = await setup();
     const old = sessionToken('old', '2026-10-01T00:00:00.000Z');
     const fresh = sessionToken('fresh', '2026-11-01T00:00:00.000Z');
     turnstile.performTurnstileVerification
       .mockResolvedValueOnce({ success: true, score: 1, sessionToken: old })
       .mockResolvedValueOnce({ success: true, score: 1, sessionToken: fresh });
 
-    await tabManager.createTab('answer.c', 'c', '', { examContext, examVerification: null });
+    const tab = await tabManager.createTab('answer.c', 'c', '', { examV1, examVerification: null });
     await flushMicrotasks();
-    expect(internals.findSigningToken()).toBe(old);
+    expect(tab?.typingProof.spec).toBe('typing-proof@1');
+    expect(signingToken()).toBe(old);
 
     reportExpired(0, old);
     await flushMicrotasks();
 
     expect(turnstile.performTurnstileVerification).toHaveBeenCalledTimes(2);
-    expect(internals.findSigningToken()).toBe(fresh);
+    expect(signingToken()).toBe(fresh);
   });
 
   it('does not offer the expired token for signing while the re-acquisition is still in flight', async () => {
-    const { tabManager, internals } = await setup();
+    const { tabManager, signingToken } = await setup();
     ui.performVerificationWithUI.mockResolvedValue(anchoredVerification(rootToken));
     turnstile.performTurnstileVerification.mockReturnValue(new Promise(() => {}));
 
@@ -286,7 +324,7 @@ describe('TabManager re-acquires the signing token on TOKEN_EXPIRED (#682)', () 
     reportExpired(0, rootToken);
     await flushMicrotasks();
 
-    expect(internals.findSigningToken()).toBeNull();
+    expect(signingToken()).toBeNull();
     expect(signing.services[0]?.options.getSessionStartToken()).toBeNull();
   });
 
@@ -356,7 +394,7 @@ describe('TabManager re-acquires the signing token on TOKEN_EXPIRED (#682)', () 
     reportExpired(0, rootToken);
     await flushMicrotasks();
     // first で sign が通った (attachSignature が呼ばれる)
-    signing.services[0]?.options.attachSignature(0, {} as SignedCheckpointEnvelope);
+    signing.services[0]?.options.attachSignature(0, signedCheckpointEnvelopeV1(0));
     reportExpired(0, first);
     await vi.advanceTimersByTimeAsync(SIGNING_TOKEN_RETRY_BASE_MS / 2 - 1);
 
