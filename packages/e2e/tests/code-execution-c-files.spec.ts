@@ -4,7 +4,8 @@ import { type ClangRun, type ClangRunResult, type RuntimeFile, runClang } from '
 /**
  * C / C++ の実行に入力ファイルを渡し、`output/` に書かれたファイルを受け取る (#992) ことの、実物 (Wasmer + clang) の検査。
  *
- * 画面にはまだ口が無いので、dev サーバのページから実行系を直接 import して動かす (`helpers/codeRuntime.ts`)。
+ * 画面を通さず、dev サーバのページから実行系を直接 import して動かす (`helpers/codeRuntime.ts`)。画面の経路 (#705) は
+ * code-execution-c-run-files.spec.ts が見る。
  * Wasmer のファイルの扱い (中間フォルダの自動作成・symlink の見え方・`output/` を消された・置き換えられたとき) は
  * 型からは読み取れないので、SDK を上げて変わったら赤くなるようここで固定する。
  *
