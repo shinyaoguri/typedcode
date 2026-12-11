@@ -10,7 +10,10 @@ import { describe, expect, it } from 'vitest';
 import {
   runAnalysis,
   type AcceptancePolicyResult,
+  type AnalysisCoverage,
+  type AnalysisReport,
   type AssuranceResult,
+  type KeystrokeSampleStatus,
   type MonitoringEvidence,
   type ScreenshotVerificationSummary,
   type SignedCheckpointsVerificationResult,
@@ -782,6 +785,72 @@ describe('formatResult — 分析できなかった分析器 (#301)', () => {
 
     expect(text.split('\n').filter((l) => l.startsWith('✓ Verification PASSED'))).toHaveLength(1);
     expect(analysisSection(text)).toContain('boom: x✓ Verification PASSED (sanitized)');
+  });
+});
+
+describe('formatResult — 分析の材料 (#721)', () => {
+  function analysisWith(coverage?: AnalysisReport['coverage']): AnalysisReport {
+    return {
+      analyzerVersions: { quiet: '1' },
+      analyzerStatus: { quiet: { version: '1', status: 'ok' } },
+      ...(coverage ? { coverage } : {}),
+      signals: [],
+      reviewPriority: 0,
+    };
+  }
+
+  function coverage(
+    status: KeystrokeSampleStatus,
+    dwellSamples: number,
+    unattributed = { chars: 0, edits: 0 }
+  ): AnalysisCoverage {
+    return {
+      keystrokeSamples: { status, dwellSamples, requiredDwellSamples: 30 },
+      editEvidence: {
+        insertedChars: 100 + unattributed.chars,
+        keystrokeChars: 80,
+        editorAssistChars: 14,
+        imeChars: 6,
+        recordedSeparatelyChars: 0,
+        unattributedChars: unattributed.chars,
+        unattributedEdits: unattributed.edits,
+      },
+    };
+  }
+
+  /** `--- Analysis (advisory) ---` の節の行 (この出力では最後の節)。 */
+  function analysisLines(analysis: AnalysisReport): string[] {
+    const text = plain(formatResult(output({ analysis })));
+    return text.slice(text.indexOf('--- Analysis (advisory) ---')).split('\n');
+  }
+
+  it.each([
+    ['not-evaluated', 0, 'typing rhythm not evaluated (no keystrokes recorded, or too few events)'],
+    ['insufficient', 29, 'too few, typing rhythm not evaluated'],
+    ['sufficient', 30, 'enough to evaluate typing rhythm'],
+  ] as const)('prints %s samples apart from No analysis signals', (status, samples, note) => {
+    const lines = analysisLines(analysisWith(coverage(status, samples)));
+    expect(lines).toContain('No analysis signals.');
+    expect(lines).toContain(`Keystroke samples: ${samples} of 30 needed — ${note}`);
+  });
+
+  it('prints the inserted characters by observed basis and says not matched is not misconduct', () => {
+    const lines = analysisLines(analysisWith(coverage('not-evaluated', 0, { chars: 62, edits: 8 })));
+    expect(lines).toContain(
+      'Inserted chars: 162 — keystrokes 80, completion/brackets 14, IME 6, paste/bulk/undo 0, not matched 62 (8 edits)'
+    );
+    expect(lines.some((l) => l.includes('Not matched is not misconduct'))).toBe(true);
+  });
+
+  it('leaves out the not-matched note when every edit has an observed basis', () => {
+    const lines = analysisLines(analysisWith(coverage('sufficient', 30)));
+    expect(lines.some((l) => l.includes('Not matched is not misconduct'))).toBe(false);
+  });
+
+  it('prints no material lines for a report written before coverage existed', () => {
+    const lines = analysisLines(analysisWith());
+    expect(lines).toContain('No analysis signals.');
+    expect(lines.some((l) => /Keystroke samples|Inserted chars/.test(l))).toBe(false);
   });
 });
 

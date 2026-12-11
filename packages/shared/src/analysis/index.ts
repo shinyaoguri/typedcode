@@ -15,6 +15,10 @@ export type {
   AnalysisReport,
   AnalyzerRunStatus,
   AnalyzerStatus,
+  AnalysisCoverage,
+  EditEvidenceCoverage,
+  KeystrokeSampleCoverage,
+  KeystrokeSampleStatus,
 } from './types.js';
 
 export { runAnalysis, ANALYZER_TIMEOUT_MS } from './orchestrator.js';
