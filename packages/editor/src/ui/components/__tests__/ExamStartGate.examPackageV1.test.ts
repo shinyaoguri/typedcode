@@ -55,6 +55,13 @@ beforeAll(async () => {
 
 const byId = (id: string): HTMLElement => document.getElementById(id)!;
 
+/**
+ * 解錠 (Argon2id の KDF・本文の復号・packageHash) を実際に回すテストの上限 (#977)。KDF の引数は上の封印で
+ * 既に最小 (memKiB 256 / iterations 1) なので軽くはできない。単独では 0.1 秒未満でも、カバレッジ計測と
+ * 並列実行の負荷の下で既定の 5 秒を超えたので、明示のタイムアウトにする。
+ */
+const UNLOCK_TIMEOUT_MS = 30_000;
+
 /** ファイルを選んで読み込み (FileReader の完了まで待つ) */
 async function chooseFile(json: unknown): Promise<void> {
   const input = byId('exam-gate-file') as HTMLInputElement;
@@ -81,19 +88,23 @@ describe('ExamStartGate with exam-package@1 (#935)', () => {
     vi.restoreAllMocks();
   });
 
-  it('unlocks an exam-package@1 file and reports its format together with the packageHash', async () => {
-    const unlocked = new ExamStartGate().prompt();
-    await chooseFile(file);
-    enterCode(CODE);
+  it(
+    'unlocks an exam-package@1 file and reports its format together with the packageHash',
+    async () => {
+      const unlocked = new ExamStartGate().prompt();
+      await chooseFile(file);
+      enterCode(CODE);
 
-    byId('exam-gate-start').click();
-    const result = await unlocked;
+      byId('exam-gate-start').click();
+      const result = await unlocked;
 
-    expect(result.format).toBe('exam-package@1');
-    expect(result.manifest).toMatchObject({ kind: 'exam-package', examId: 'exam-1' });
-    expect(result.packageHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(result.startToken).toBe(CODE);
-  });
+      expect(result.format).toBe('exam-package@1');
+      expect(result.manifest).toMatchObject({ kind: 'exam-package', examId: 'exam-1' });
+      expect(result.packageHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(result.startToken).toBe(CODE);
+    },
+    UNLOCK_TIMEOUT_MS
+  );
 
   it('stays in the gate when the author key is not trusted', async () => {
     registry.valid = false;
