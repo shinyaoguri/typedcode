@@ -11,7 +11,7 @@
 
 ## 入口 (package.json の `exports`)
 
-barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C++ の実行系 (`@wasmer/sdk`) が JS だけの利用にも付いてくる (#617)。サブパスは `./execution`・`./terminal`・`./non-interactive`・`./executor-types`・`./error-marker-range`・`./origins`・`./delivery-paths`・`./c/lazy` (最初の実行まで読まない入口)・`./c/executor`・`./c/worker-executor`・`./cpp`・`./javascript`・`./typescript`・`./python`・`./python/protocol`・`./vite`。新しい入口は `exports` へ 1 行ずつ足す。
+barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C++ の実行系 (`@wasmer/sdk`) が JS だけの利用にも付いてくる (#617)。サブパスは `./execution`・`./terminal`・`./non-interactive`・`./executor-types`・`./files`・`./error-marker-range`・`./origins`・`./delivery-paths`・`./c/lazy` (最初の実行まで読まない入口)・`./c/executor`・`./c/worker-executor`・`./cpp`・`./javascript`・`./typescript`・`./python`・`./python/protocol`・`./vite`。新しい入口は `exports` へ 1 行ずつ足す。
 
 ## 重要な不変条件
 
@@ -34,6 +34,7 @@ barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C+
 - Wasmer の `Process.kill()` は、走っている wasm を止めない (#711 の実測)
 - 対話の実行の stdin の行規律はターミナルが持つ (#707)
 - C / C++ の実行系は、最初の実行まで読み込まない (#617)
+- 入力ファイルと生成物 (C / C++) は、渡さない実行の形を変えず、回収の失敗を終了コードに混ぜない (#992)
 - 非対話の実行 (一括検証の基盤) は対話の実行の挙動を変えない (#802 / ADR-0051)
 
 ## テスト
