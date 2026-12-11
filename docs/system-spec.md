@@ -1162,6 +1162,11 @@ verify-cli は proof ごとに `identifyProofSpec` で仕様を見分ける。`t
   60s を超えて遅れて署名したセッションは post-hoc 疑い (temporal `partial`) になり、スリープで `performance.now` が止まる環境では
   スリープを跨いだ区間で `sparse` が立ちうる (どちらも過小主張側)
 - **タイピングパターン分析** (verify 側に別途実装): キーストロークの dwell/flight time から「人間っぽさ」を判定するが、これは UI 表示用の参考値で proof valid 判定には使われない
+- **分析の材料の量** (`AnalysisReport.coverage`、#721): 分析シグナルが 0 件でも、「見て何も無かった」のか「見る材料が足りなかった」のかは分からない。`runAnalysis` は、ハッシュ対象だけに射影したイベント (§4.3) から材料の量を数えて `coverage` に載せる。**所見でも判定でもない中立の数値**で、signal・`analyzerStatus`・`reviewPriority`・`valid`・`isPureTyping` のどれも変えない。`coverage` の無いレポート (この項目より前の JSON) は「不明」と読み、「足りていた」と扱わない
+  - **打鍵の試料** (`keystrokeSamples`): `keyUp` の有効な `dwellTime` の件数と、分析に要る `MIN_DWELL_SAMPLES` (30) 件。状態は `not-evaluated` (打鍵のイベントが無い、または試料はあるがイベントの総数が `minEventsRequired` (100) 未満で計算できない) / `insufficient` (30 件未満) / `sufficient`。「足りていて所見ゼロ」は、`sufficient` と、`typing-pattern` の `analyzerStatus` が `ok` で signal が無いことの組で分かる
+  - **編集の根拠** (`editEvidence`): 挿入した文字数 (`insertedCharCount` の合計) を、記録の中で結び付けられた根拠ごとに分ける。`keystrokeChars` (直前の打鍵が出す文字・改行そのもの) / `editorAssistChars` (打鍵が起こした補完の確定・括弧の補助・字下げ) / `imeChars` (composition の inputType) / `recordedSeparatelyChars` (貼り付け・ドロップ・undo / redo・正規でない一括挿入など、別に記録や所見があるもの) / `unattributedChars` (どれにも対応が取れない。件数は `unattributedEdits`)。合計は `insertedChars` に一致する。打鍵は、keyDown から `KEYSTROKE_EDIT_WINDOW_MS` (1,000 ms) 以内の編集の根拠になり、1 回の打鍵が説明するのは、そのままの文字 1 回と、その前の補完・補助 1 回まで (押し続けたキーの繰り返しは認める)。合成打鍵 (`isTrusted === false`) は根拠にしない
+  - **何が分かるか**: 120 文字以下の行と改行を別々の編集で流し込むと、1 件ずつは補完・Enter と同じ形なので `isPureTyping` は `true` のまま (`isBenignEditorInsert`)。打鍵の記録が無いので、流し込んだ量は `unattributedChars` に出る
+  - **限界**: 打鍵と編集の対応は記録の順と時刻からの推定で、編集の出自の記録ではない。編集ごとに打鍵を挟む・遅延を入れて打鍵に合わせる投入や、OS が整合する打鍵を作る入力は、根拠がある側に入り、この数値では見分けられない。逆に、マウスでの補完の確定・検索置換のボタン・音声入力・支援技術は打鍵を伴わないので `unattributedChars` に入る (**不正を意味しない**)。補完・IME との正確な対応付けは次の版の記録 (#964) で扱う。値は実データで校正していない ([analysis-eval-protocol.md](analysis-eval-protocol.md))
 
 ### 8.3. 守れない性質 (Out of Scope)
 
@@ -1312,6 +1317,8 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `SESSION_TOKEN_FORMAT_VERSION` | 1 | `version.ts` (セッション開始トークン payload, ADR-0017) |
 | `COHORT_MIN_N` | 5 | `analysis/cohort.ts` (コホート基準の小 N ガード, ADR-0025) |
 | `ANALYZER_TIMEOUT_MS` | 10_000 | `analysis/orchestrator.ts` (分析器 1 つあたりの期限。超過は `analyzerStatus` に `timeout` として残し、後から解決しても結果は捨てる。同期の無限ループは止まらない。ADR-0009、#301) |
+| `MIN_DWELL_SAMPLES` | 30 | `typingPattern/dwellSamples.ts` (打鍵の規則性を語るのに要る dwell の試料数。`typing-pattern` 分析器はこれ未満で所見を出さず、`AnalysisReport.coverage` は不足を `insufficient` として出す。§8.2 / #721) |
+| `KEYSTROKE_EDIT_WINDOW_MS` | 1_000 | `analysis/coverage.ts` (keyDown から、その打鍵が起こした編集とみなす最大の間隔 (ms)。実ブラウザの記録は 5 ms 以内。判定には使わない。§8.2 / #721) |
 | `STORAGE_FORMAT_VERSION` | 1 | `version.ts` |
 | `MIN_SUPPORTED_VERSION` | '1.0.0' | `version.ts` (`proof.version` の下限。これ未満と `MAJOR.MINOR.PATCH` 以外の形式は `verifyProofFile` が reject する。§6.3。#223) |
 | `EXAM_PACKAGE_FORMAT_VERSION` | 1 | `version.ts` (`.tcexam` の formatVersion。`parseExamPackageManifest` は一致しない値を拒否する。§6.4。#223) |
@@ -1411,3 +1418,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-07 | verify-cli が typing-proof@1 の proof と exam-package@1 を検証する (#933、#916 D1) | §6.5.5 を追加、§9.3 を更新: verify-cli は proof ごとに仕様を見分け、新仕様だけを `verifyProofBySpec` (registry の鍵を `trustedCheckpointKeyEnvironments` で絞って渡す) で検証して既存の出力へ写す。`--result-json` に `spec` と `languageHistory` を足し (既存の項目は変えない)、`--exam-package` は `exam-package@1` も読む。legacy の proof の検証と出力は変えない。新仕様の署名 cp には post-hoc の照合が無いので Timeline は `partial` で止める |
 | 2026-12-07 | editor と作問画面の既定を typing-proof@1 / exam-package@1 に切り替える (#937、#916 D5) | editor の新しいタブと作問画面の出力の既定を新仕様にした (§4.4・§4.6・§4.11・§5.3)。切り替えた editor は legacy の token を新しく取らず、legacy の `.tcexam` を「作問画面で書き出し直す」と表示して開かない。復元した legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。§4.4・§6.1・§6.2・§7・§8.2・用語集の反復数を仕様で分けて書いた (typing-proof@1 = 1000、legacy 1.2.0 = 10000)。legacy 1.2.0 の形式と検証、workers の legacy の発行 (撤去は #938) は変えていない |
 | 2026-12-07 | typing-proof@1 の検証器が post-hoc の照合を返す (#939) | §4.11 に署名 cp の時刻の照合を追記し、§6.5.5 を直した: 検証器は legacy と同じ規則・同じ関数 (`computeTemporal`) で post-hoc を照合し、共通の結果の `detail.signedCheckpoints.temporal` に返す。verify-cli と verify (Web) はそれを写して、正直な新仕様の proof の Timeline を legacy と同じ基準で `anchored` にする (照合の無い結果だけ `partial` で止める安全網は残す)。規則・許容差・署名と連鎖の検査・proof の形式は不変 |
+| 2026-12-12 | 分析の材料の量を所見と分けて示す (#721 段 1) | §8.2 に `AnalysisReport.coverage` を追加: 打鍵の試料 (`not-evaluated` / `insufficient` / `sufficient`) と、挿入した文字数の根拠ごとの内訳 (打鍵・補完と括弧の補助・IME・別に記録されるもの・対応が取れない) を、ハッシュ対象に射影したイベントから数える。verify の分析カードと verify-cli の advisory の節に出し、`--analysis-json` と Tier A には `analysis` ごと載る。Tier S (`--aggregate-bundle`)・`--result-json`・exit code には入れない。**signal・`analyzerStatus`・`reviewPriority`・`isPureTyping` の規則・proof の形式は変えていない** |

@@ -121,12 +121,19 @@ typedcode-verify proof.json --analyzer ./my-analyzer.mjs --analysis-json out.jso
 
 昇格する場合も、severity を上げるのは **当該 dimension・当該閾値のみ**。閾値は `eval-report.json` の `recommended.threshold` を出発点にアナライザ側へ反映し、その PR に本レポートを添える。
 
+### 分析の材料の量 (`coverage`) を所見へ上げるとき (#721)
+
+`AnalysisReport.coverage` の「対応が取れない編集量」(`unattributedChars` / `unattributedEdits`) と打鍵の試料の状態は、**所見でも判定でもない中立の数値**で、`evaluateAnalysis` の指標にも入らない。`KEYSTROKE_EDIT_WINDOW_MS` (1,000 ms) と `MIN_DWELL_SAMPLES` (30) は手元の記録から決めた既定値で、実データで校正していない。
+
+この量を signal にする・`review` に上げる場合も、上の手順をそのまま踏む。先に量の分布を genuine と automated で測り、閾値はその結果から決める。genuine には、マウスで補完を確定する人・音声入力・支援技術・IME の利用者を含める (打鍵を伴わない正規の入力が「対応が取れない」に入るため。この群だけ偽陽性が突出するなら上げない)。
+
 ---
 
 ## 5. 誠実な限界
 
 - **合成コーパスは実証の代替ではない**。打鍵分布・思考停止・IME 挙動は実データでしか測れない。
 - **CDP / ハードウェア注入は `isTrusted=true`** で、automation アナライザでも検出できない (ADR-0018)。本評価が測れるのは「検出可能な自動化」に対する性能だけ。最終防衛は proctor + process-first (ADR-0020 三層保証の著述性は常に advisory)。
+- **「対応が取れない編集量」は出自の証明ではない** (#721)。遅延を入れて打鍵に合わせた投入や、OS が整合する打鍵を作る入力は「打鍵」の側に入る。編集と打鍵・補完・IME の正確な対応付けは、次の版の記録 (#964) を待つ。
 - アナライザは**判定しない**。本プロトコルの結論は「どの手掛かりを採点者の注意に値する `review` に上げてよいか」であって、合否の自動化ではない。
 
 ---
