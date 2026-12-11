@@ -54,6 +54,11 @@ export interface ModeCapabilities {
    * exam は時間圧迫を避けて off (記録自体は他モードと同一フォーマット)。
    */
   selfReview: boolean;
+  /**
+   * C / C++ の実行に入力ファイルを渡し、生成物を取り出せるか (#705)。自由利用の casual だけ。授業・課題・試験では
+   * 配布と提出の契約 (#715) が決まるまで出さず、実行にも渡さない。
+   */
+  runFiles: boolean;
 }
 
 /**
@@ -72,6 +77,7 @@ const CASUAL: ModeCapabilities = {
   problemPanel: false,
   preExportBestEffort: false,
   selfReview: true,
+  runFiles: true,
 };
 
 const EXAM: ModeCapabilities = {
@@ -85,6 +91,7 @@ const EXAM: ModeCapabilities = {
   problemPanel: true,
   preExportBestEffort: true,
   selfReview: false,
+  runFiles: false,
 };
 
 /**
@@ -105,6 +112,7 @@ const CLASS: ModeCapabilities = {
   problemPanel: true,
   preExportBestEffort: true,
   selfReview: true,
+  runFiles: false,
 };
 
 /**
@@ -112,7 +120,7 @@ const CLASS: ModeCapabilities = {
  * する (自宅画面のキャプチャを避ける。ADR-0011)。封印なし。**問題パネルは持つ** (ADR-0015) —
  * 平文 `.tcclass` を「問題を読み込む」からいつでも取り込める (class と同じ非封印 tier ①)。
  */
-const ASSIGNMENT: ModeCapabilities = { ...CASUAL, screenshots: false, problemPanel: true };
+const ASSIGNMENT: ModeCapabilities = { ...CASUAL, screenshots: false, problemPanel: true, runFiles: false };
 
 /**
  * 能力マトリクス (ADR-0011 / ADR-0014)。
