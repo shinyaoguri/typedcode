@@ -27,4 +27,9 @@ export interface KnownA11yViolation {
 // 残すとしていた。直す前の測定でも、ダイアログを開いた画面 (class / assignment のウェルカムなど) のステータスバーは
 // axe が減光されていない地 (機能色そのもの) で測っており、文字色を直したら違反が出なくなったので、例外として残す行は無い。
 // ダイアログの背後の要素で color-contrast が新たに出たら、その例外 (減光は意図したもの) に当たるかを確かめてから足す。
-export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [];
+export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [
+  // ターミナルのパネルを開くと、ステータスバーの実行系の表示 (not-ready の `Clang`) が color-contrast に掛かる。
+  // パネルを閉じた起動直後の画面では出ない。巡回でパネルを開くのは引数のダイアログ (#712) が最初で、
+  // ダイアログを開く前 (パネルを開いただけ) の画面でも同じく出るので、ダイアログの違反ではない既存の不具合 (#971 の `.runtime-state-indicator.not-ready`)
+  { rule: 'color-contrast', target: '#runtime-state-indicator', screens: ['casual-run-args'], issue: 971 },
+];

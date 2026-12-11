@@ -12,6 +12,7 @@ import {
   writeZipVariant,
 } from './helpers/app.js';
 import { writeFrozenExamPackage, writeFrozenProof } from './helpers/frozenProofs.js';
+import { openRunArgsDialog, saveRunArgs } from './helpers/runArgs.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 import {
   MAX_FAKE_RESULTS,
@@ -271,17 +272,27 @@ const SHOTS = [
       'エディタ (試験モード): 旧い形式 (legacy) の問題パッケージを選んだ試験開始ゲート。開かずに、出題者に作問画面で書き出し直したパッケージを依頼するよう案内する (#937)',
   },
   {
-    file: '39-verify-monitoring-captured.png',
+    file: '39-terminal-run-args-button.png',
+    caption:
+      'エディタ: ターミナルの見出しの「引数」ボタン。アクティブなタブに保存したプログラムの引数の数を出す (C / C++ だけ。#712)',
+  },
+  {
+    file: '40-run-args-dialog.png',
+    caption:
+      'エディタ: プログラムの引数のダイアログ。1 つの欄が 1 つの引数で、空白・日本語・空の欄もそのまま渡す (シェルの解釈はしない。#712)',
+  },
+  {
+    file: '41-verify-monitoring-captured.png',
     caption:
       '検証 Web: 画面を共有して撮影した proof のハッシュチェーンのカード。「監視の記録」の行に撮影と共有の記録が出る (#722)',
   },
   {
-    file: '40-verify-monitoring-stripped.png',
+    file: '42-verify-monitoring-stripped.png',
     caption:
-      '検証 Web: 39 の ZIP から screenshots/ を除いたときの「監視の記録」の行 (撮影の記録はあるのに画像が無い。#722)',
+      '検証 Web: 41 の ZIP から screenshots/ を除いたときの「監視の記録」の行 (撮影の記録はあるのに画像が無い。#722)',
   },
   {
-    file: '41-verify-monitoring-opted-out.png',
+    file: '43-verify-monitoring-opted-out.png',
     caption: '検証 Web: 授業モードで画面共有を断った proof の「監視の記録」の行 (共有なしの選択。#722)',
   },
 ] as const;
@@ -636,6 +647,17 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
   });
 
+  // 39 / 40 (#712): ターミナルの見出しの「引数」ボタンと、引数のダイアログ
+  test('プログラムの引数のボタンとダイアログを撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await saveRunArgs(page, ['hello world', '日本語', '']);
+    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+    await page.screenshot({ path: out('39-terminal-run-args-button.png'), animations: 'disabled', mask });
+    await openRunArgsDialog(page);
+    await page.screenshot({ path: out('40-run-args-dialog.png'), animations: 'disabled', mask });
+  });
+
   // 17 (#644): 未知のパスはエディタを起動せず、`/` へのリンクだけを出す
   test('未知のパスの not-found 画面を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
@@ -959,7 +981,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await card.screenshot({ path: out('37-verify-exam-package-v1-bound.png'), animations: 'disabled' });
   });
 
-  // 39〜41 (#722): 結果画面の「監視の記録」の行。監視の記録 (撮影・共有の開始・共有なしの選択) を持つ proof でだけ出るので、
+  // 41〜43 (#722): 結果画面の「監視の記録」の行。監視の記録 (撮影・共有の開始・共有なしの選択) を持つ proof でだけ出るので、
   // 03 の proof (通常モード・共有なし) には写らない。作り方は verify-cli-monitoring.spec.ts と同じ
   test('検証 Web の監視の記録の行を撮る @shots', async ({ page }) => {
     const shootRow = async (zipPath: string, file: ShotFile) => {
@@ -982,27 +1004,27 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await card.screenshot({ path: out(file), animations: 'disabled' });
     };
 
-    // 39〜40: 通常モードで画面共有を始めて打ち、撮影を載せて export する。40 はその ZIP から screenshots/ を除いたもの
+    // 41〜42: 通常モードで画面共有を始めて打ち、撮影を載せて export する。42 はその ZIP から screenshots/ を除いたもの
     const app = new EditorApp(page);
     await app.openCasualFresh();
     await app.enableScreenShare();
     await app.typeCode(CODE);
     await app.waitForSynced();
     const captured = await app.exportAllTabs();
-    await shootRow(captured, '39-verify-monitoring-captured.png');
+    await shootRow(captured, '41-verify-monitoring-captured.png');
     const stripped = await writeZipVariant(captured, {
       dropEntry: (name) => name.startsWith('screenshots/'),
       outName: 'stripped.zip',
     });
-    await shootRow(stripped, '40-verify-monitoring-stripped.png');
+    await shootRow(stripped, '42-verify-monitoring-stripped.png');
 
-    // 41: 授業モードの起動時に画面共有を断る
+    // 43: 授業モードの起動時に画面共有を断る
     await app.openModeFresh('class', { screenShare: 'optOut', waitReady: false });
     await page.locator('#welcome-new-file').click();
     await app.waitReady();
     await app.typeCode(CODE);
     await app.waitForSynced();
-    await shootRow(await app.exportAllTabs(), '41-verify-monitoring-opted-out.png');
+    await shootRow(await app.exportAllTabs(), '43-verify-monitoring-opted-out.png');
   });
 
   // 06〜08 (#331): 検証中の進捗表示 (キャンセルボタン) と、キャンセルした後の表示。キャンセルは処理中の項目への

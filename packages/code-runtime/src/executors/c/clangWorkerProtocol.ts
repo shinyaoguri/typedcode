@@ -85,6 +85,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+/** プログラムの引数 (#712) の形。省略か、文字列だけの配列 */
+function isValidArgs(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((arg) => typeof arg === 'string'));
+}
+
 /** Worker からのメッセージの形を確かめる。知らない形は null (代理は捨てる) */
 export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
   if (!isRecord(data) || typeof data.type !== 'string') return null;
@@ -125,7 +130,10 @@ export function parseClangWorkerRequest(data: unknown): ClangWorkerRequest | nul
         ? (data as ClangWorkerRequest)
         : null;
     case 'run':
-      return Number.isInteger(data.runId) && typeof data.code === 'string' && isRecord(data.options)
+      return Number.isInteger(data.runId) &&
+        typeof data.code === 'string' &&
+        isRecord(data.options) &&
+        isValidArgs(data.options.args)
         ? (data as ClangWorkerRequest)
         : null;
     case 'stdin-line':
