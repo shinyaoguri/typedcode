@@ -56,6 +56,13 @@ beforeAll(async () => {
 /** 解錠 (Argon2 の KDF) と FileReader は負荷の高い CI で遅れうるので、既定 (1s) より長く、テストの上限 (5s) より短く待つ */
 const WAIT = { timeout: 4_000 };
 
+/**
+ * 解錠の結果 (prompt の Promise) を最後まで待つテストの上限 (#977)。KDF・本文の復号・packageHash を実際に回す。
+ * KDF の引数は上の封印で既に最小 (memKiB 256 / iterations 1) なので軽くはできず、カバレッジ計測と並列実行の
+ * 負荷の下で既定の 5 秒を超えうる (ExamStartGate.examPackageV1.test.ts で実際に超えた) ので、明示のタイムアウトにする。
+ */
+const UNLOCK_TIMEOUT_MS = 30_000;
+
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const startBtn = (): HTMLButtonElement => byId<HTMLButtonElement>('exam-gate-start');
 const errorEl = (): HTMLElement => byId('exam-gate-error');
@@ -144,27 +151,35 @@ describe('ExamStartGate unlock', () => {
     await vi.waitFor(() => expect(errorEl().textContent).toBe('exam.gate.errorNoCode'), WAIT);
   });
 
-  it('unlocks with a lower-case, hyphenated code by normalising it to the canonical start token', async () => {
-    const unlocked = new ExamStartGate().prompt();
-    await chooseFile();
-    enterCode('abcd-2345');
+  it(
+    'unlocks with a lower-case, hyphenated code by normalising it to the canonical start token',
+    async () => {
+      const unlocked = new ExamStartGate().prompt();
+      await chooseFile();
+      enterCode('abcd-2345');
 
-    startBtn().click();
-    const result = await unlocked;
+      startBtn().click();
+      const result = await unlocked;
 
-    expect(result.startToken).toBe(CODE);
-    expect(byId('exam-start-gate')?.classList.contains('hidden')).toBe(true);
-  });
+      expect(result.startToken).toBe(CODE);
+      expect(byId('exam-start-gate')?.classList.contains('hidden')).toBe(true);
+    },
+    UNLOCK_TIMEOUT_MS
+  );
 
-  it('starts the unlock with Enter in the code field', async () => {
-    const unlocked = new ExamStartGate().prompt();
-    await chooseFile();
-    enterCode(CODE);
+  it(
+    'starts the unlock with Enter in the code field',
+    async () => {
+      const unlocked = new ExamStartGate().prompt();
+      await chooseFile();
+      enterCode(CODE);
 
-    byId('exam-gate-code').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      byId('exam-gate-code').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
-    await expect(unlocked).resolves.toMatchObject({ format: 'exam-package@1', startToken: CODE });
-  });
+      await expect(unlocked).resolves.toMatchObject({ format: 'exam-package@1', startToken: CODE });
+    },
+    UNLOCK_TIMEOUT_MS
+  );
 
   it('ignores Enter in the code field while start is disabled', async () => {
     const onUnlock = vi.fn();
