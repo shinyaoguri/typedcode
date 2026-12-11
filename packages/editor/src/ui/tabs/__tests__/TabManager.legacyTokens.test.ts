@@ -9,6 +9,10 @@
  *
  * 「切り替えより前に作られたタブ」は、作成のときだけ新しいタブの仕様を legacy に差し替えて作る。
  * `isLegacyWritingEnabled` は差し替えず本物 (dev の上書きなし = 既定) を使う。
+ *
+ * dev で legacy に上書きした editor (`?tcProofSpec=legacy`) も legacy の token を取らない (#963。workers は
+ * `proofSpec` を省略した session/start を受けない = #938)。上書きで作る legacy のタブは session/start を通らず
+ * root は未アンカー・署名 cp 無しで記録する。これは末尾の describe で、`isLegacyWritingEnabled` も真に差し替えて見る。
  * Monaco / Turnstile / IndexedDB / 署名サービスは node 環境に無いので境界だけスタブし、TypingProof は本物を使う。
  */
 
@@ -53,12 +57,17 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
   },
 }));
 
-// 新しいタブの仕様だけを差し替える (切り替えより前に作られたタブを作るため)。legacy で書いてよいかの判定は本物
-const spec = vi.hoisted(() => ({ next: 'legacy' as 'legacy' | 'typing-proof@1' }));
-vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
-  resolveNewTabProofSpec: () => spec.next,
-}));
+// 新しいタブの仕様を差し替える (切り替えより前に作られたタブを作るため)。legacy で書いてよいかの判定は、
+// `devOverride` が偽なら本物 (既定の editor)、真なら dev で legacy に上書きした editor として真を返す (#963)
+const spec = vi.hoisted(() => ({ next: 'legacy' as 'legacy' | 'typing-proof@1', devOverride: false }));
+vi.mock('../../../config/proofSpec.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../config/proofSpec.js')>();
+  return {
+    ...actual,
+    resolveNewTabProofSpec: () => spec.next,
+    isLegacyWritingEnabled: () => spec.devOverride || actual.isLegacyWritingEnabled(),
+  };
+});
 
 vi.mock('../../../i18n/index.js', () => ({
   t: (key: string) => key,
@@ -187,6 +196,7 @@ describe('TabManager in the default editor never newly acquires a legacy token (
     ui.performVerificationWithUI.mockReset();
     signing.services.length = 0;
     spec.next = 'legacy';
+    spec.devOverride = false;
   });
 
   afterEach(() => {
@@ -243,5 +253,98 @@ describe('TabManager in the default editor never newly acquires a legacy token (
       'checkpoint_signing',
       expect.objectContaining({ sessionStart: expect.objectContaining({ proofSpec: 'typing-proof@1' }) })
     );
+  });
+});
+
+describe('TabManager in a dev editor overridden to legacy never acquires a legacy token either (#963)', () => {
+  /** session/start を頼んだ (sessionStart を渡した) ときだけ token が返る、本物の performVerificationWithUI と同じ振る舞い */
+  function verificationAnsweringOnlySessionStart(): void {
+    ui.performVerificationWithUI.mockImplementation(async (_action: string, _t: unknown, sessionStart?: unknown) =>
+      anchoredVerification(sessionStart ? legacyToken('root') : null)
+    );
+  }
+
+  /** performTurnstileVerification に渡った sessionStart のうち、proofSpec を持たない (= legacy の) 要求 */
+  function legacySessionStartRequests(): unknown[] {
+    return turnstile.performTurnstileVerification.mock.calls
+      .map((call) => (call[1] as { sessionStart?: { proofSpec?: string } } | undefined)?.sessionStart)
+      .filter((sessionStart) => sessionStart !== undefined && sessionStart.proofSpec !== 'typing-proof@1');
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { hostname: 'localhost' } }));
+    vi.stubGlobal('Worker', MockPoswWorker);
+    vi.spyOn(TabManager.prototype, 'saveToStorage').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    turnstile.performTurnstileVerification.mockReset();
+    turnstile.performTurnstileVerification.mockResolvedValue({
+      success: true,
+      score: 1,
+      sessionToken: legacyToken('fresh'),
+    });
+    ui.performVerificationWithUI.mockReset();
+    signing.services.length = 0;
+    // `?tcProofSpec=legacy` の dev の editor: 新しいタブは legacy で、legacy で書いてよい
+    spec.next = 'legacy';
+    spec.devOverride = true;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('creates a casual legacy tab through Turnstile alone, without session/start, leaving the root unanchored', async () => {
+    const tabManager = await setup();
+    verificationAnsweringOnlySessionStart();
+
+    const tab = await tabManager.createTab('a.c', 'c', '');
+
+    expect(ui.performVerificationWithUI).toHaveBeenCalledTimes(1);
+    expect(ui.performVerificationWithUI.mock.calls[0]?.[0]).toBe('create_tab');
+    expect(ui.performVerificationWithUI.mock.calls[0]?.[2]).toBeUndefined();
+    expect(tab?.typingProof.spec).toBe('legacy');
+    expect(tab?.typingProof.sessionStartToken).toBeNull();
+    expect(signing.services[0]?.options.getSessionStartToken()).toBeNull();
+  });
+
+  it('does not request a legacy signing-only token for a legacy exam tab', async () => {
+    const tabManager = await setup();
+
+    await tabManager.createTab('answer.c', 'c', '', { examContext, examVerification: null });
+    await flushMicrotasks();
+
+    expect(legacySessionStartRequests()).toEqual([]);
+    expect(turnstile.performTurnstileVerification).not.toHaveBeenCalled();
+  });
+
+  it('does not re-acquire a legacy token after a legacy tab token is rejected as expired', async () => {
+    const tabManager = await setup();
+    // 手持ちの legacy の token を root に持つタブ (上書きの editor でも、復元した legacy のタブはこうなりうる)
+    const root = legacyToken('root');
+    ui.performVerificationWithUI.mockResolvedValue(anchoredVerification(root));
+    await tabManager.createTab('a.c', 'c', '');
+    expect(signing.services[0]?.options.getSessionStartToken()).toBe(root);
+
+    signing.services[0]?.options.onTokenExpired?.(root);
+    await flushMicrotasks();
+
+    expect(legacySessionStartRequests()).toEqual([]);
+    expect(turnstile.performTurnstileVerification).not.toHaveBeenCalled();
+  });
+
+  it('does not start the exam gate pre-attestation for the legacy spec', async () => {
+    const tabManager = await setup();
+    const onStateChange = vi.fn();
+
+    const pre = tabManager.startExamPreAttestation(
+      { widgetContainer: {} as HTMLElement, parentContainer: {} as HTMLElement, onStateChange },
+      'legacy'
+    );
+
+    expect(pre).toBeNull();
+    expect(onStateChange).not.toHaveBeenCalled();
+    expect(turnstile.performTurnstileVerification).not.toHaveBeenCalled();
   });
 });

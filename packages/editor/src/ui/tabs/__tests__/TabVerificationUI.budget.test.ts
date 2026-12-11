@@ -59,7 +59,7 @@ const sessionToken = {
   signature: 'sig',
 } as unknown as SessionStartToken;
 
-const sessionStart = { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64) };
+const sessionStart = { sessionId: 'session-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' as const };
 
 /** 手で決着させる認証 (performTurnstileVerification の戻り値) */
 function deferredVerification() {
