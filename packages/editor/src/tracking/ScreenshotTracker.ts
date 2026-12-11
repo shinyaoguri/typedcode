@@ -79,6 +79,8 @@ export class ScreenshotTracker {
   private state: ScreenshotTrackerState;
   /** callback を付ける前に共有が始まり、開始のイベントをまだ記録していない (#978) */
   private pendingStartEvent = false;
+  /** dispose の回数。保存の途中で破棄されたかを見分ける (#724) */
+  private disposals = 0;
 
   constructor(sessionService: SessionStorageService, options?: ScreenshotTrackerOptions) {
     const captureOptions: ScreenCaptureOptions = {
@@ -418,6 +420,7 @@ export class ScreenshotTracker {
     // TypingProofと同じ相対時間を使用（performance.now() - startTime）
     const timestamp = this.state.getRelativeTimestamp();
     const createdAt = Date.now();
+    const disposals = this.disposals;
 
     // ストレージに保存
     try {
@@ -430,6 +433,14 @@ export class ScreenshotTracker {
         displayInfo,
         eventSequence: this.state.lastEventSequence,
       });
+
+      // 保存している間に破棄された・記録が止まった (アイドル停止、タブが無くなった) ときは、チェーンに載らないので
+      // 画像も残さない (#503 / #724)
+      if (disposals !== this.disposals || !this.state.captureEnabled) {
+        console.debug('[ScreenshotTracker] Capture dropped - recording stopped while saving');
+        await this.storageService.delete(storageKey);
+        return;
+      }
 
       // イベントデータを作成
       const eventData: ScreenshotCaptureData = {
@@ -466,6 +477,8 @@ export class ScreenshotTracker {
         return t('screenCapture.capturedPeriodic') ?? 'Periodic screenshot captured';
       case 'focusLost':
         return t('screenCapture.capturedFocusLost') ?? 'Screenshot captured after focus lost';
+      case 'focusRegained':
+        return t('screenCapture.capturedFocusRegained') ?? 'Screenshot captured on return to the editor';
       case 'manual':
         return t('screenCapture.capturedManual') ?? 'Manual screenshot captured';
       default:
@@ -569,6 +582,7 @@ export class ScreenshotTracker {
    * リソースを解放
    */
   dispose(): void {
+    this.disposals++;
     this.detach();
     this.captureService.dispose();
     this.storageService.close();

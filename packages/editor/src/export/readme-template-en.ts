@@ -149,7 +149,8 @@ Screenshots are captured periodically and their hashes are recorded in the chain
 
 ### Capture Triggers
 - **Periodic**: Every 30 seconds
-- **Focus Lost**: 5 seconds after window loses focus
+- **Leaving** (\`focusLost\`): Right after the window loses focus, and every 5 seconds while it stays unfocused. The first image may still show the screen before the switch
+- **Returning** (\`focusRegained\`): When focus comes back to the editor. It shows the screen at the moment of return, not what was viewed while away
 - **Manual**: User-triggered (future feature)
 
 ### Storage Format

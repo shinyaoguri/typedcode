@@ -4,6 +4,7 @@
  */
 
 import type { ScreenshotCaptureType, DisplayInfo, ScreenCapturePermissionState } from '@typedcode/shared';
+import { DEFAULT_FOCUS_CAPTURE_LIMITS, FocusCaptureLimiter, type FocusCaptureLimits } from './FocusCaptureLimiter.js';
 
 /** Screen Captureオプション */
 export interface ScreenCaptureOptions {
@@ -11,10 +12,12 @@ export interface ScreenCaptureOptions {
   jpegQuality?: number;
   /** 定期キャプチャ間隔（ミリ秒） デフォルト: 30000 (30秒) */
   periodicIntervalMs?: number;
-  /** フォーカス喪失後の最初のキャプチャ遅延（ミリ秒） デフォルト: 5000 (5秒) */
+  /** 離脱中の繰り返し撮影を始めるまでの遅延（ミリ秒） デフォルト: 5000 (5秒)。離脱の直後の 1 枚はこれを待たない */
   focusLostDelayMs?: number;
   /** フォーカス喪失中のキャプチャ間隔（ミリ秒） デフォルト: 5000 (5秒) */
   focusLostIntervalMs?: number;
+  /** 離脱の直後・復帰時の撮影の上限 (#724)。デフォルト: 最小間隔 2 秒・1 分 12 枚 */
+  focusCaptureLimits?: FocusCaptureLimits;
 }
 
 /** キャプチャ結果 */
@@ -41,8 +44,9 @@ export type StreamEndedCallback = () => void;
 const DEFAULT_OPTIONS: Required<ScreenCaptureOptions> = {
   jpegQuality: 0.1, // 容量削減のため圧縮率を高める
   periodicIntervalMs: 30000, // 30秒
-  focusLostDelayMs: 5000, // 5秒後から撮影開始
+  focusLostDelayMs: 5000, // 5秒後から繰り返しの撮影を開始
   focusLostIntervalMs: 5000, // フォーカス喪失中は5秒ごとに撮影
+  focusCaptureLimits: DEFAULT_FOCUS_CAPTURE_LIMITS,
 };
 
 // HMRによる複数インスタンス生成を防ぐためのグローバルタイマーID追跡
@@ -65,6 +69,20 @@ export class ScreenCaptureService {
   private callback: ScreenCaptureCallback | null = null;
   private streamEndedCallback: StreamEndedCallback | null = null;
   private isCapturing = false;
+  /**
+   * 共有の世代 (#724)。共有の停止・破棄・やり直しで進める。撮影は非同期なので、始めた世代と違っていれば
+   * 結果を捨てる (止めた共有の画像を、記録先が変わった後のチェーンに載せない)
+   */
+  private generation = 0;
+  /** 離脱を通知されてから、まだ復帰していない */
+  private isAway = false;
+  /** 撮影を待っている離脱・復帰の要求。最後の 1 件だけを持つ (撮影中・上限の待ちの間に来た分は合流する) */
+  private pendingFocusCapture: 'focusLost' | 'focusRegained' | null = null;
+  /** 上限が明けるのを待つタイマー */
+  private focusCaptureTimer: number | null = null;
+  /** 撮影中に来た、離脱・復帰の直後以外の要求 (定期・離脱中の繰り返し)。最後の 1 件だけを持つ */
+  private mergedCapture: ScreenshotCaptureType | null = null;
+  private readonly focusCaptureLimiter: FocusCaptureLimiter;
   private permissionState: ScreenCapturePermissionState = 'prompt';
 
   constructor(options?: ScreenCaptureOptions) {
@@ -74,7 +92,9 @@ export class ScreenCaptureService {
       periodicIntervalMs: options?.periodicIntervalMs ?? DEFAULT_OPTIONS.periodicIntervalMs,
       focusLostDelayMs: options?.focusLostDelayMs ?? DEFAULT_OPTIONS.focusLostDelayMs,
       focusLostIntervalMs: options?.focusLostIntervalMs ?? DEFAULT_OPTIONS.focusLostIntervalMs,
+      focusCaptureLimits: options?.focusCaptureLimits ?? DEFAULT_OPTIONS.focusCaptureLimits,
     };
+    this.focusCaptureLimiter = new FocusCaptureLimiter(this.options.focusCaptureLimits);
     console.log('[ScreenCapture] Initialized with options:', this.options);
   }
 
@@ -142,8 +162,10 @@ export class ScreenCaptureService {
       await this.setupCaptureElements();
 
       // ストリーム終了（ユーザーが共有を停止）を監視
+      const stream = this.mediaStream;
       track?.addEventListener('ended', () => {
-        this.handleStreamEnded();
+        // 共有をやり直した後に届いた、前の共有の終了では止めない
+        if (this.mediaStream === stream) this.handleStreamEnded();
       });
 
       this.permissionState = 'granted';
@@ -232,58 +254,101 @@ export class ScreenCaptureService {
   }
 
   /**
-   * フォーカス喪失イベントを処理
-   * 5秒後から5秒ごとにフォーカス復帰までキャプチャを続ける
+   * 離脱 (ウィンドウのフォーカス喪失) を処理 (#724)
+   *
+   * 直後に 1 枚要求し、5 秒後からは復帰するまで 5 秒ごとに撮る。直後の 1 枚は、まだ元の画面が写っていることがある
+   * (OS の切り替えとフレームの更新の前に撮る)。離脱先の画面が写っているとは限らない。
    */
   handleFocusLost(): void {
-    // 既存のタイマーをキャンセル
-    if (this.focusLostTimer !== null) {
-      clearInterval(this.focusLostTimer);
-    }
+    if (!this.isSharing()) return;
+    this.clearFocusLostTimer();
+    this.isAway = true;
 
-    console.log(
-      `[ScreenCapture] Focus lost, starting capture in ${this.options.focusLostDelayMs}ms, ` +
-        `then every ${this.options.focusLostIntervalMs}ms until focus regained`
-    );
-
-    // 最初のキャプチャを遅延後に実行し、その後は定期的にキャプチャ
+    // 上限の外: 枚数は間隔で決まる。往復の連打で上限を使い切っても、長い離脱の撮影は止めない
     this.focusLostTimer = window.setTimeout(() => {
-      // 最初のキャプチャを実行
-      this.captureNow('focusLost').catch(console.error);
-
-      // その後は定期的にキャプチャを続ける
-      this.focusLostTimer = window.setInterval(() => {
-        console.log('[ScreenCapture] Focus lost interval capture');
-        this.captureNow('focusLost').catch(console.error);
-      }, this.options.focusLostIntervalMs);
+      this.captureWhileAway();
+      this.focusLostTimer = window.setInterval(() => this.captureWhileAway(), this.options.focusLostIntervalMs);
     }, this.options.focusLostDelayMs);
+
+    this.requestFocusCapture('focusLost');
   }
 
   /**
-   * フォーカス復帰時にスケジュール済みキャプチャをキャンセル
+   * 復帰を処理 (#724)。離脱中の繰り返しを止め、戻ったときの画面を 1 枚要求する。
+   * 写るのは編集画面に戻ったときの画面で、離脱中に見ていた画面ではない。
    */
   handleFocusRegained(): void {
-    if (this.focusLostTimer !== null) {
-      // setTimeout または setInterval どちらも clearInterval でクリア可能
-      clearInterval(this.focusLostTimer);
-      this.focusLostTimer = null;
-      console.log('[ScreenCapture] Focus regained, stopped focus-lost captures');
+    this.clearFocusLostTimer();
+    // 共有を始める前からの離脱・離脱の通知が無い復帰では撮らない (共有開始時の撮影がある)
+    if (!this.isAway) return;
+    this.isAway = false;
+    // 撮影中に合流していた離脱中の 1 枚は、戻った後には撮らない (復帰時の撮影が続く)
+    if (this.mergedCapture === 'focusLost') this.mergedCapture = null;
+    this.requestFocusCapture('focusRegained');
+  }
+
+  /** 離脱が続いている間の 1 枚。上限を待っている離脱の直後の要求は、この 1 枚が兼ねる */
+  private captureWhileAway(): void {
+    this.pendingFocusCapture = null;
+    this.clearFocusCaptureTimer();
+    this.captureNow('focusLost').catch(console.error);
+  }
+
+  /**
+   * 離脱の直後・復帰時の撮影を要求する (#724)。すぐ撮れないとき (撮影中・上限) は捨てずに待たせ、その間に来た要求は
+   * 最後の種類へ畳む。捨てると、上限の間に終わった短い往復が 1 枚も残らないため。待たせるのは常に 1 件なので溜まらない。
+   */
+  private requestFocusCapture(captureType: 'focusLost' | 'focusRegained'): void {
+    this.pendingFocusCapture = captureType;
+    this.flushFocusCapture();
+  }
+
+  private flushFocusCapture(): void {
+    const captureType = this.pendingFocusCapture;
+    // 撮影中なら、終わったときに drainAfterCapture がもう一度呼ぶ
+    if (captureType === null || this.isCapturing) return;
+
+    this.clearFocusCaptureTimer();
+    const now = performance.now();
+    const delayMs = this.focusCaptureLimiter.delayUntilAllowed(now);
+    if (delayMs > 0) {
+      this.focusCaptureTimer = window.setTimeout(() => {
+        this.focusCaptureTimer = null;
+        this.flushFocusCapture();
+      }, Math.ceil(delayMs));
+      return;
+    }
+
+    this.pendingFocusCapture = null;
+    this.focusCaptureLimiter.record(now);
+    this.captureNow(captureType).catch(console.error);
+  }
+
+  /** 撮影が終わった後、その間に来た要求を撮る。離脱・復帰の要求がすぐ撮れるなら、定期撮影の分はその 1 枚が兼ねる */
+  private drainAfterCapture(): void {
+    const merged = this.mergedCapture;
+    this.mergedCapture = null;
+    this.flushFocusCapture();
+    if (merged !== null && !this.isCapturing) {
+      this.captureNow(merged).catch(console.error);
     }
   }
 
   /**
-   * 即座にスクリーンショットを撮影
+   * 即座にスクリーンショットを撮影。撮影中なら、終わった後の 1 回に合流する
    */
   async captureNow(captureType: ScreenshotCaptureType): Promise<CaptureResult> {
-    if (this.isCapturing) {
-      return { success: false, error: 'Capture already in progress' };
-    }
-
-    if (!this.mediaStream || this.permissionState !== 'granted') {
+    if (!this.isSharing()) {
       return { success: false, error: 'Not initialized or permission not granted' };
     }
 
+    if (this.isCapturing) {
+      this.mergedCapture = captureType;
+      return { success: false, error: 'Capture already in progress' };
+    }
+
     this.isCapturing = true;
+    const generation = this.generation;
 
     try {
       const frameResult = await this.captureFrame();
@@ -293,6 +358,11 @@ export class ScreenCaptureService {
 
       const { blob, displayInfo } = frameResult;
       const imageHash = await this.computeImageHash(blob);
+
+      if (generation !== this.generation) {
+        console.log(`[ScreenCapture] Discarded (${captureType}): the share ended while capturing`);
+        return { success: false, error: 'Screen share ended while capturing' };
+      }
 
       // コールバックを呼び出し
       if (this.callback) {
@@ -312,13 +382,35 @@ export class ScreenCaptureService {
       console.error('[ScreenCapture] Capture failed:', err.message);
       return { success: false, error: err.message };
     } finally {
-      this.isCapturing = false;
+      // 世代が進んでいれば、撮影中の印は次の共有のもの。前の共有の撮影が終わっても触らない
+      if (generation === this.generation) {
+        this.isCapturing = false;
+        this.drainAfterCapture();
+      }
     }
   }
 
   // ========================================
   // 内部メソッド
   // ========================================
+
+  /** 共有中か (撮影できるストリームがあるか) */
+  private isSharing(): boolean {
+    return this.mediaStream !== null && this.permissionState === 'granted';
+  }
+
+  private clearFocusLostTimer(): void {
+    if (this.focusLostTimer === null) return;
+    // setTimeout または setInterval どちらも clearInterval でクリア可能
+    clearInterval(this.focusLostTimer);
+    this.focusLostTimer = null;
+  }
+
+  private clearFocusCaptureTimer(): void {
+    if (this.focusCaptureTimer === null) return;
+    clearTimeout(this.focusCaptureTimer);
+    this.focusCaptureTimer = null;
+  }
 
   /**
    * キャプチャ用のDOM要素をセットアップ
@@ -422,9 +514,18 @@ export class ScreenCaptureService {
   }
 
   /**
-   * リソースをクリーンアップ
+   * リソースをクリーンアップ。共有の世代を進め、走っている撮影・待っている要求・離脱のタイマーを無効にする
+   * (上限の数え方は共有をまたいで引き継ぐ)
    */
   private cleanup(): void {
+    this.generation++;
+    this.isCapturing = false;
+    this.isAway = false;
+    this.pendingFocusCapture = null;
+    this.mergedCapture = null;
+    this.clearFocusLostTimer();
+    this.clearFocusCaptureTimer();
+
     if (this.mediaStream) {
       for (const track of this.mediaStream.getTracks()) track.stop();
       this.mediaStream = null;
@@ -444,12 +545,6 @@ export class ScreenCaptureService {
    */
   dispose(): void {
     this.stopPeriodicCapture();
-
-    if (this.focusLostTimer !== null) {
-      clearInterval(this.focusLostTimer);
-      this.focusLostTimer = null;
-    }
-
     this.cleanup();
     this.callback = null;
     this.permissionState = 'prompt';
