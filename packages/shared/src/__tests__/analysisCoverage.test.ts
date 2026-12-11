@@ -131,6 +131,25 @@ function dwellSamples(n: number): Recording {
   return recording;
 }
 
+/** 押下時間と間隔がキーごとに揺れ、ときどき打ち直す入力 (打鍵動態の分析器が所見を出さない)。乱数は使わない。 */
+function naturalTyping(n: number): Recording {
+  const recording = new Recording();
+  for (let i = 0; i < n; i++) {
+    const key = i % 12 === 11 ? 'Backspace' : 'abcdefgh'.charAt(i % 8);
+    const dwell = 70 + ((i * 37) % 60);
+    const flight = 90 + ((i * 53) % 110) + (i % 9 === 8 ? 400 : 0); // ときどき休む
+    recording.wait(flight).keyDown(key, { flightTime: flight });
+    if (key === 'Backspace') {
+      recording.push({ type: 'contentChange', inputType: 'deleteContentBackward', rangeOffset: 0, rangeLength: 1 });
+      recording.cursorMove();
+    } else {
+      recording.wait(1).insert(key, 'insertText');
+    }
+    recording.wait(dwell).keyUp(key, dwell);
+  }
+  return recording;
+}
+
 describe('coverage: keystroke samples (#721)', () => {
   const samples = (recording: Recording) => summarizeAnalysisCoverage(recording.events).keystrokeSamples;
 
@@ -172,9 +191,14 @@ describe('coverage: keystroke samples (#721)', () => {
 
   it('tells a short honest answer (too few samples) apart from an evaluated proof with no findings', async () => {
     const short = await runAnalysis(new Recording().type('x=1;\n').input());
-    expect(short.signals).toEqual([]);
-    expect(short.analyzerStatus['typing-pattern']?.status).toBe('ok');
+    const evaluated = await runAnalysis(naturalTyping(60).input());
+    // signal と analyzerStatus だけでは、この 2 つは同じに見える
+    for (const report of [short, evaluated]) {
+      expect(report.signals).toEqual([]);
+      expect(report.analyzerStatus['typing-pattern']?.status).toBe('ok');
+    }
     expect(short.coverage?.keystrokeSamples.status).toBe('insufficient');
+    expect(evaluated.coverage?.keystrokeSamples.status).toBe('sufficient');
   });
 });
 
