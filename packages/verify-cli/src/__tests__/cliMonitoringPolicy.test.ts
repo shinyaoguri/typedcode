@@ -69,6 +69,7 @@ interface ResultEntry {
   monitoring?: {
     screenshots: { chainRecorded: number; verified: number; missingFromManifest: number; missingImages: number };
     screenShare: { starts: number; gaps: Array<{ reason: string }> };
+    observation: Record<string, number | null>;
   };
 }
 
@@ -87,6 +88,7 @@ let partialZip: string; // manifest はあるが画像ファイルが 1 つ欠�
 let tamperedZip: string; // 画像のバイト列を差し替え
 let stoppedZip: string; // 途中で共有が止まり、再開しない
 let noShareZip: string;
+let roundTripZip: string; // 短い往復に離脱の直後・復帰時 (知らない契機) の撮影が付く (#724)
 let emptyManifestZip: string; // manifest はあるが entry が 0 件 // 共有の記録が 1 件も無い (拒否も選択も記録されていない)
 
 beforeAll(async () => {
@@ -147,6 +149,16 @@ beforeAll(async () => {
 
   emptyManifestZip = await writeZip({ proofs: [{ name: 'monitored', proof: monitored }], screenshots: [] });
 
+  const roundTrip = await buildProof('roundtrip', [
+    { kind: 'start' },
+    { kind: 'focus', focused: false },
+    { kind: 'capture', image: IMAGE_1, captureType: 'focusLost' },
+    { kind: 'focus', focused: true },
+    { kind: 'capture', image: IMAGE_2, captureType: 'someFutureTrigger' },
+    { kind: 'type', ch: 'e' },
+  ]);
+  roundTripZip = await writeZip({ proofs: [{ name: 'roundtrip', proof: roundTrip }], screenshots: bothImages });
+
   const noShare = await buildProof('noshare', [{ kind: 'type', ch: 'd' }]);
   noShareZip = await writeZip({ proofs: [{ name: 'noshare', proof: noShare }] });
 }, 120_000);
@@ -206,6 +218,21 @@ describe('with monitoring requirements (#722)', () => {
 
     expect(empty.entries[0]?.monitoring).toEqual(stripped.entries[0]?.monitoring);
     expect(empty.stdout).toContain('screenshots/manifest.json is missing or empty');
+  });
+
+  it('puts the absence and capture counts into --result-json without changing the verdict, even for an unknown trigger (#724)', () => {
+    const { exitCode, stdout, entries } = runWithResultJson([roundTripZip, ...BOTH]);
+
+    expect(exitCode).toBe(0);
+    expect(entries[0]).toMatchObject({ valid: true, policyViolations: [] });
+    expect(entries[0]?.monitoring?.observation).toEqual({
+      absences: 1,
+      shortAbsences: 1,
+      shortAbsenceTotalMs: expect.any(Number),
+      absencesWithoutCapture: 0,
+      longestCaptureIntervalMs: expect.any(Number),
+    });
+    expect(stdout).toMatch(/^ {2}Absences: 1 \(1 returned within 5\.0s/m);
   });
 
   it('says that missing monitoring evidence is not a finding of misconduct', () => {

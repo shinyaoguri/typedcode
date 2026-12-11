@@ -79,6 +79,14 @@ export type CliFailedCheck =
   | 'policy'
   | 'other';
 
+export interface MonitoringObservationValues {
+  absences: number;
+  shortAbsences: number;
+  shortAbsenceTotalMs: number;
+  absencesWithoutCapture: number;
+  longestCaptureIntervalMs: number | null;
+}
+
 export interface CliResultEntry {
   filename: string;
   valid: boolean;
@@ -95,6 +103,8 @@ export interface CliResultEntry {
   spec?: string | null;
   /** typing-proof@1 の言語の切り替えの履歴 (#933)。legacy と、導けなかった proof は null。読めなかった入力には付かない */
   languageHistory?: Array<{ sequence: number; language: string }> | null;
+  /** 監視の要件 (`--require-screenshots` / `--require-screen-share`) を立てたときだけ付く。E2E が読むのは離脱と撮影の数値 (#724) */
+  monitoring?: { observation: MonitoringObservationValues };
 }
 
 export interface CliResultWithResult extends CliResult {

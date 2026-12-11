@@ -174,6 +174,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | mode-routing.spec.ts | `/` と `/casual` は練習のエディタを直接開く (打鍵 → export → verify-cli)、未知パスは not-found 画面 (エディタ非初期化・`/` へのリンクだけ) |
 | reload-recovery.spec.ts | 編集→リロード→復元→追記→export、チェーンがリロードをまたいで検証 pass |
 | screen-share.spec.ts | 画面共有有効化 → screenShareStart + スクショ記録 → ZIP に screenshots/ → 検証 pass |
+| focus-capture.spec.ts | 離脱・復帰の撮影 (#724)。5 秒未満の往復で `focusLost` / `focusRegained` が残り、画像・manifest・チェーンの記録が 1 対 1。離脱中の共有停止・ページの凍結・撮影の失敗でも対が崩れず、編集と export が続く |
 | exam-roundtrip.spec.ts | `/exam` で `.tcexam` を誤コードで拒否 (ゲートに留まる) → 正コードで解錠 → 打鍵 → export → `verify-cli --mode fast --exam-package` が exit 0 + Exam binding の PASS 行。別パッケージ・本物の registry では exit 1。署名 envelope ≥ 1 (#229) |
 
 > reload-recovery は実装の **sessionStartToken 喪失バグ** (リロードで root アンカーが落ち

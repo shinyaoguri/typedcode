@@ -1188,7 +1188,7 @@ verify-cli は proof ごとに `identifyProofSpec` で仕様を見分ける。`t
 
 - **リアルタイム不正の防止**: 攻撃者が録画中に自動入力スクリプトを走らせる、外部からテキストを inject する等は、正規システムを使う以上 proof は valid になる。これに対しては:
   - Turnstile 人間認証 (タブ作成時、エクスポート時)
-  - スクリーンショット定期取得 (30 秒間隔)
+  - 画面共有中のスクリーンショット (定期取得・離脱の直後と離脱中・編集画面に戻ったとき。間隔と上限は `ScreenCaptureService.ts` の `DEFAULT_OPTIONS` と `FocusCaptureLimiter.ts` の `DEFAULT_FOCUS_CAPTURE_LIMITS`)。写るのは共有した画面だけで、別の端末や共有の範囲の外は写らない。ブラウザが渡した最後のフレームを撮るので、離脱先の画面が写っているとは限らない
   - フォーカス変化 / ウィンドウサイズ変化の記録
   - タイピングパターン分析 (人間離れした規則性を warning 表示)
   - といった補助情報が proof に含まれるが、これらは proof valid 判定とは独立した「読み手の判断材料」である
@@ -1331,6 +1331,9 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `MAX_UNANCHORED_EVENT_SPAN_MS` | 50_000 | `signedCheckpoints.ts` (署名で挟まれていないイベントの時刻の幅の上限。#320) |
 | `PROOF_FORMAT_VERSION` | '1.2.0' | `version.ts` (1.1.0 = exam root 式 ADR-0006、1.2.0 = session アンカー ADR-0017。いずれも加算的で後方互換) |
 | `SESSION_TOKEN_FORMAT_VERSION` | 1 | `version.ts` (セッション開始トークン payload, ADR-0017) |
+| `SHORT_ABSENCE_MS` | 5_000 | `monitoringEvidence.ts` (監視証拠の要約で「短い離脱」に数える長さの上限。ちょうどは含まない。表示だけで判定には使わない。#724) |
+| `ABSENCE_CAPTURE_GRACE_MS` | 5_000 | `monitoringEvidence.ts` (復帰の後、この時間までの撮影を、その離脱に付いた撮影に数える。#724) |
+| `DEFAULT_FOCUS_CAPTURE_LIMITS` | 最小間隔 2_000 ms・1 分 12 枚 | `editor/src/services/FocusCaptureLimiter.ts` (離脱の直後・復帰時の撮影の上限。定期撮影・共有開始時・離脱中の繰り返しには掛けない。根拠の実測は packages/editor/docs/pitfalls/storage-and-lifecycle.md。#724) |
 | `COHORT_MIN_N` | 5 | `analysis/cohort.ts` (コホート基準の小 N ガード, ADR-0025) |
 | `ANALYZER_TIMEOUT_MS` | 10_000 | `analysis/orchestrator.ts` (分析器 1 つあたりの期限。超過は `analyzerStatus` に `timeout` として残し、後から解決しても結果は捨てる。同期の無限ループは止まらない。ADR-0009、#301) |
 | `MIN_DWELL_SAMPLES` | 30 | `typingPattern/dwellSamples.ts` (打鍵の規則性を語るのに要る dwell の試料数。`typing-pattern` 分析器はこれ未満で所見を出さず、`AnalysisReport.coverage` は不足を `insufficient` として出す。§8.2 / #721) |
@@ -1437,3 +1440,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-12 | 仕様別の入口が信頼する鍵の環境を受け取る (#987、#811 段階 A) | `verifyProofBySpec` の `trust` に `checkpointKeyEnvironments` を必須で足し、範囲の外の環境の鍵の署名 cp・token を、typing-proof@1 でも legacy 1.2.0 と同じ「証拠が無い」(`not-applicable`。整合性は落とさない) にした。verify-cli と verify (Web) は鍵の一覧を絞らずに範囲を渡す。本番の検証器では、staging の鍵で署名された typing-proof@1 の proof が `signed-checkpoint-key-untrusted` の失敗から「有効・時刻アンカーなし」に変わる。§6.5.3 / §6.5.5 / §8.4 を反映、`SPEC_RESULT_SCHEMA` 3。未登録の鍵・壊れた署名・連鎖の切れの扱いと proof の形式は不変 |
 | 2026-12-12 | 分析の材料の量を所見と分けて示す (#721 段 1) | §8.2 に `AnalysisReport.coverage` を追加: 打鍵の試料 (`not-evaluated` / `insufficient` / `sufficient`) と、挿入した文字数の根拠ごとの内訳 (打鍵・補完と括弧の補助・IME・別に記録されるもの・対応が取れない) を、ハッシュ対象に射影したイベントから数える。verify の分析カードと verify-cli の advisory の節に出し、`--analysis-json` と Tier A には `analysis` ごと載る。Tier S (`--aggregate-bundle`)・`--result-json`・exit code には入れない。**signal・`analyzerStatus`・`reviewPriority`・`isPureTyping` の規則・proof の形式は変えていない** |
 | 2026-12-12 | 授業・課題の保存領域を配布物の作業スペースに分ける (#646、ADR-0062) | §4.8 に作業スペースの URL・方針の名前・mode の決め方・移動・改訂版の扱いを追加し、§5.1 に名前空間の表を足した。`proof.mode` は配布物の方針から決まる (以前は入口のパス)。proof・`.tcclass` の形式と検証の規則は変えていない。以前からあるモード別の保存領域は従来の URL でそのまま開く |
+| 2026-12-12 | 短い離脱の撮影と、離脱と撮影の間隔の表示 (#724 の段 1) | 画面共有中は、離脱 (window blur) の直後と編集画面に戻ったとき (window focus) にも撮影する。`screenshotCapture` の `captureType` に `focusRegained` を足した (検証器は値を見ないので、仕様の版も旧い proof の検証も変わらない)。shared の監視証拠の要約に `observation` (離脱の回数・短い離脱・撮影の記録が付いていない離脱・撮影の間隔の最大) を足し、verify (Web) と verify-cli の `--- Monitoring ---`・`--result-json` の `monitoring.observation` に出す。受理の違反・総合判定・分析の優先度・終了コードは変えない |

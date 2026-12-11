@@ -17,7 +17,6 @@ import {
   Filler,
   type ChartConfiguration,
   type ChartDataset,
-  type Point,
 } from 'chart.js';
 import annotationPlugin from 'chartjs-plugin-annotation';
 import type { AnnotationOptions } from 'chartjs-plugin-annotation';
@@ -27,6 +26,12 @@ import type { VerifyScreenshot, IntegratedChartCache } from '../types.js';
 import type { ChartEventVisibility } from '../types/chartVisibility.js';
 import { DEFAULT_CHART_EVENT_VISIBILITY, isEventTypeVisible } from '../types/chartVisibility.js';
 import { t } from '../i18n/index.js';
+import {
+  buildScreenshotDatasets,
+  captureTypeLabel,
+  isScreenshotDatasetLabel,
+  type ScreenshotPointData,
+} from './screenshotDatasets.js';
 
 // Chart.js登録
 Chart.register(
@@ -62,11 +67,6 @@ export interface IntegratedChartOptions {
 export interface IntegratedChartDrawOptions {
   /** 記録開始時刻（Unix timestamp ms）- X軸を実時刻で表示するため */
   startTimestamp?: number;
-}
-
-/** スクリーンショットポイントデータ */
-interface ScreenshotPointData extends Point {
-  screenshot: VerifyScreenshot;
 }
 
 // ============================================================================
@@ -622,122 +622,7 @@ export class IntegratedChart {
         })),
       });
 
-      // 定期撮影（periodic）- 上部に配置
-      const periodicScreenshots = this.cache.screenshots.filter((s) => s.captureType === 'periodic');
-      if (periodicScreenshots.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.datasets.periodicCapture'),
-          data: periodicScreenshots.map((s) => ({
-            x: s.timestamp,
-            y: 0.6, // 上部に配置
-            screenshot: s,
-          })) as unknown as Point[],
-          backgroundColor: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (!data?.screenshot) return '#3b82f6';
-            if (data.screenshot.missing) return 'rgba(239, 68, 68, 0.3)';
-            if (!data.screenshot.verified) return 'rgba(251, 191, 36, 0.5)';
-            return '#3b82f6'; // 青
-          },
-          borderColor: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (!data?.screenshot) return '#2563eb';
-            if (data.screenshot.missing) return '#ef4444';
-            if (!data.screenshot.verified) return '#f59e0b';
-            return '#2563eb';
-          },
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (data?.screenshot?.missing) return 'crossRot';
-            if (data?.screenshot && !data.screenshot.verified) return 'triangle';
-            return 'circle';
-          },
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-
-      // フォーカス喪失撮影（focusLost）- 定期撮影より少し下に配置
-      const focusLostScreenshots = this.cache.screenshots.filter((s) => s.captureType === 'focusLost');
-      if (focusLostScreenshots.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.datasets.focusLostCapture'),
-          data: focusLostScreenshots.map((s) => ({
-            x: s.timestamp,
-            y: 0.3, // 定期撮影より下に配置
-            screenshot: s,
-          })) as unknown as Point[],
-          backgroundColor: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (!data?.screenshot) return '#f59e0b';
-            if (data.screenshot.missing) return 'rgba(239, 68, 68, 0.3)';
-            if (!data.screenshot.verified) return 'rgba(251, 191, 36, 0.5)';
-            return '#f59e0b'; // オレンジ
-          },
-          borderColor: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (!data?.screenshot) return '#d97706';
-            if (data.screenshot.missing) return '#ef4444';
-            if (!data.screenshot.verified) return '#f59e0b';
-            return '#d97706';
-          },
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (data?.screenshot?.missing) return 'crossRot';
-            if (data?.screenshot && !data.screenshot.verified) return 'triangle';
-            return 'rectRot'; // ひし形で区別
-          },
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-
-      // 手動撮影（manual）- 最上部に配置
-      const manualScreenshots = this.cache.screenshots.filter((s) => s.captureType === 'manual');
-      if (manualScreenshots.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.datasets.manualCapture'),
-          data: manualScreenshots.map((s) => ({
-            x: s.timestamp,
-            y: 0.9, // 最上部
-            screenshot: s,
-          })) as unknown as Point[],
-          backgroundColor: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (!data?.screenshot) return '#10b981';
-            if (data.screenshot.missing) return 'rgba(239, 68, 68, 0.3)';
-            if (!data.screenshot.verified) return 'rgba(251, 191, 36, 0.5)';
-            return '#10b981'; // 緑
-          },
-          borderColor: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (!data?.screenshot) return '#059669';
-            if (data.screenshot.missing) return '#ef4444';
-            if (!data.screenshot.verified) return '#f59e0b';
-            return '#059669';
-          },
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: (ctx) => {
-            const data = ctx.raw as ScreenshotPointData | undefined;
-            if (data?.screenshot?.missing) return 'crossRot';
-            if (data?.screenshot && !data.screenshot.verified) return 'triangle';
-            return 'rect'; // 四角で区別
-          },
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
+      datasets.push(...buildScreenshotDatasets(this.cache.screenshots));
     }
 
     // 7. 認証系イベント（termsAccepted, preExportAttestation）
@@ -1215,15 +1100,10 @@ export class IntegratedChart {
     const context = ctx as { dataset: { label: string }; raw: unknown };
     const label = context.dataset.label;
 
-    // スクリーンショット関連のラベル（定期撮影、フォーカス喪失撮影、手動撮影）
-    if (this.isScreenshotDataset(label)) {
+    // スクリーンショット関連のラベル（撮影の契機ごと）
+    if (isScreenshotDatasetLabel(label)) {
       const data = context.raw as ScreenshotPointData;
-      const typeMap: Record<string, string> = {
-        periodic: t('screenshot.typePeriodic'),
-        focusLost: t('screenshot.typeFocusLost'),
-        manual: t('screenshot.typeManual'),
-      };
-      const type = typeMap[data.screenshot.captureType] ?? data.screenshot.captureType;
+      const type = captureTypeLabel(data.screenshot.captureType);
       const time = this.formatAxisTime(data.screenshot.timestamp);
 
       if (data.screenshot.missing) {
@@ -1284,21 +1164,6 @@ export class IntegratedChart {
   }
 
   /**
-   * スクリーンショット関連のデータセットかどうか判定
-   */
-  private isScreenshotDataset(label: string | undefined): boolean {
-    if (!label) return false;
-    // 新しいラベル形式（定期撮影、フォーカス喪失撮影、手動撮影）
-    return (
-      label === t('charts.datasets.periodicCapture') ||
-      label === t('charts.datasets.focusLostCapture') ||
-      label === t('charts.datasets.manualCapture') ||
-      // 後方互換のための旧ラベル
-      label.startsWith('スクリーンショット')
-    );
-  }
-
-  /**
    * クリックハンドラ
    */
   private handleClick(_event: unknown, elements: unknown[]): void {
@@ -1307,7 +1172,7 @@ export class IntegratedChart {
     const element = elements[0] as { datasetIndex: number; index: number };
     const dataset = this.chart?.data.datasets[element.datasetIndex];
 
-    if (this.isScreenshotDataset(dataset?.label)) {
+    if (isScreenshotDatasetLabel(dataset?.label)) {
       // スクリーンショットデータを取得（データポイントから直接）
       const dataPoint = dataset?.data[element.index] as ScreenshotPointData | undefined;
       if (dataPoint?.screenshot && this.options.onScreenshotClick) {
@@ -1331,7 +1196,7 @@ export class IntegratedChart {
     const nativeEvent = event as { native: MouseEvent };
     const screenshotElement = (elements as { datasetIndex: number; index: number }[]).find((el) => {
       const dataset = this.chart?.data.datasets[el.datasetIndex];
-      return this.isScreenshotDataset(dataset?.label);
+      return isScreenshotDatasetLabel(dataset?.label);
     });
 
     if (screenshotElement && this.options.onScreenshotHover) {

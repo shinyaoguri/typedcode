@@ -30,6 +30,8 @@
 - ハッシュチェーンのカードの「スクリーンショット」の下の行 (`#monitoring-evidence-row`)。値は shared の `summarizeMonitoringEvidence` (verify-cli の `--- Monitoring ---` と同じ要約) を `services/screenshotSummary.ts` の `summarizeTabMonitoring` で作る。CLI との一致は `services/__tests__/monitoringParity.test.ts` が固定する
 - **表示だけ**: タブの status・`TrustCalculator`・`valid` には効かせない (受理の判定は verify-cli の `--require-screenshots` / `--require-screen-share`。ADR-0043 決定 6)。行の中にも「表示のみ・不正の認定ではない」旨を出す
 - 整合性 (metadata と chain) が通っていない proof と、監視の記録 (撮影・共有の開始・共有なしの選択) が 1 件も無い proof では行を隠す
+- **離脱と撮影の行 (`#monitoring-observation-row`、#724)**: 同じ要約の `observation` (共有中の離脱の回数・`SHORT_ABSENCE_MS` 未満の離脱の回数と合計・撮影の記録が付いていない離脱の数・撮影の間隔の最大) を、成功・警告の色を付けずに出す。数え方の定義は shared の `MonitoringObservation`。画面共有の記録が無い proof (`longestCaptureIntervalMs` が null) では行を隠す — 共有していないのを「撮れなかった」と見せない。表示だけで、判定・信頼の issue・分析の優先度には効かせない
+- **撮影の契機の名前は `charts/screenshotDatasets.ts` だけで決める (#724)**: 統合チャートの点・ツールチップ・プレビュー・拡大表示が同じ `captureTypeLabel` を使う。`focusRegained` は「編集画面に戻ったときの画面」で、離脱中の画面の証拠に見せない。`captureType` は manifest (未署名) の値なので、知らない値は「その他の撮影」に入れて点を落とさない。契機を足すときはここの表と i18n に足す
 
 ## UI レイアウトの不変条件 (UI レビュー 2026-06-12)
 

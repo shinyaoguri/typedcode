@@ -30,7 +30,8 @@
 - 要件は `AcceptancePolicy` ではなく `MonitoringPolicy` (材料の画像が proof の外にあり、`verifyProofFile` に渡しても評価できないため。渡せる型にすると黙って通る)。違反は `verify.ts` が `policy.violations` に合流させ、`valid` と、監視の違反だけで落ちたときの `errorMessage` を作り直す。`resultJson.ts` の `failedCheck` は `policy` になる
 - 画像は proof ごとに帰属させる (その proof のチェーンの imageHash だけ)。ZIP 単位の `screenshotSummary` (#147) は従来どおり proof 横断で、`tampered > 0` の exit 1 もそのまま
 - 整合性が落ちた proof では要約も評価もしない (`policy.evaluated: false`。`monitoring` は付かない)
-- 要件を立てなければ出力・`--result-json` の形を変えない。立てたときは `--- Acceptance policy ---` の `Applied:` にフラグが並び、`--- Monitoring ---` 節 (画像と共有の空白) が出る。共有の空白は報告だけで合否に効かない (#724 の後に閾値)
+- 要件を立てなければ出力・`--result-json` の形を変えない。立てたときは `--- Acceptance policy ---` の `Applied:` にフラグが並び、`--- Monitoring ---` 節 (画像と共有の空白、離脱と撮影の間隔) が出る。共有の空白は報告だけで合否に効かない (#724 の後に閾値)
+- 離脱と撮影の間隔 (`monitoring.observation`、#724) も報告だけ。shared が数えた値をそのまま並べ、警告の色・違反・exit に結びつけない。画面共有の記録が無い proof では行を出さない (共有していないのを「撮れなかった」と見せない)
 - 監視の違反があるときは、不正の認定ではない旨の 1 行を添える (文言を消さない。#300)
 
 ## 受理ポリシー (ADR-0043)

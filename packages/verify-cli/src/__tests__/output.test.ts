@@ -1036,6 +1036,13 @@ describe('formatResult — monitoring evidence (#722)', () => {
         gaps: [],
         ...share,
       },
+      observation: {
+        absences: 3,
+        shortAbsences: 2,
+        shortAbsenceTotalMs: 1_250,
+        absencesWithoutCapture: 1,
+        longestCaptureIntervalMs: 30_040,
+      },
     };
   }
 
@@ -1047,6 +1054,34 @@ describe('formatResult — monitoring evidence (#722)', () => {
       monitoringApplied: { requireScreenshots: true, requireScreenShare: true },
     };
   }
+
+  it('reports the absences and the capture interval as counts marked as not a verdict, without a warning mark (#724)', () => {
+    const text = plain(formatResult(output({ policy: monitoringPolicy(), monitoring: evidence() })));
+    const from = text.indexOf('Absences and captures while sharing');
+    const section = text.slice(from, text.indexOf('outside the share.', from));
+
+    expect(section).toContain('(reported only, not a verdict)');
+    expect(section).toContain('Absences: 3 (2 returned within 5.0s, 1.3s in total)');
+    expect(section).toContain('Absences without a recorded capture: 1');
+    expect(section).toContain('Longest interval between captures: 30s');
+    expect(section).not.toMatch(/^ *(!|FAIL)/m);
+  });
+
+  it('prints no capture counts for a proof that never shared the screen (#724)', () => {
+    const never = evidence({}, { starts: 0, optOuts: 1 });
+    never.observation = {
+      absences: 0,
+      shortAbsences: 0,
+      shortAbsenceTotalMs: 0,
+      absencesWithoutCapture: 0,
+      longestCaptureIntervalMs: null,
+    };
+    const text = plain(formatResult(output({ policy: monitoringPolicy(), monitoring: never })));
+
+    expect(text).toContain('--- Monitoring ---');
+    expect(text).not.toContain('Absences');
+    expect(text).not.toContain('Longest interval');
+  });
 
   it('lists the monitoring flags under Applied even when no ADR-0043 requirement is set', () => {
     const text = plain(formatResult(output({ policy: monitoringPolicy(), monitoring: evidence() })));

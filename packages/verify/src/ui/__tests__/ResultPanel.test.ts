@@ -21,6 +21,7 @@ import {
   examBindingCardStatus,
   buildScreenshotVerificationHtml,
   buildMonitoringEvidenceHtml,
+  buildMonitoringObservationHtml,
   type ResultData,
 } from '../ResultPanel.js';
 import type { ScreenshotVerificationSummary } from '../../types.js';
@@ -301,6 +302,13 @@ describe('buildMonitoringEvidenceHtml (#722)', () => {
         gaps: [],
         ...share,
       },
+      observation: {
+        absences: 0,
+        shortAbsences: 0,
+        shortAbsenceTotalMs: 0,
+        absencesWithoutCapture: 0,
+        longestCaptureIntervalMs: null,
+      },
     };
   }
 
@@ -340,5 +348,45 @@ describe('buildMonitoringEvidenceHtml (#722)', () => {
     );
 
     expect(html).toContain(escapeHtml(t('result.monitoringScreenshotsNotInspectable', { recorded: 3 })));
+  });
+});
+
+describe('buildMonitoringObservationHtml (#724)', () => {
+  function observed(observation: Partial<MonitoringEvidence['observation']>): MonitoringEvidence {
+    return {
+      observation: {
+        absences: 3,
+        shortAbsences: 2,
+        shortAbsenceTotalMs: 1_250,
+        absencesWithoutCapture: 1,
+        longestCaptureIntervalMs: 30_040,
+        ...observation,
+      },
+    } as MonitoringEvidence;
+  }
+
+  it('shows the absence and capture counts with the note that they are not a verdict', () => {
+    const html = buildMonitoringObservationHtml(observed({}));
+
+    expect(html).toContain(
+      escapeHtml(t('result.monitoringAbsences', { absences: 3, threshold: 5, short: 2, seconds: '1.3' }))
+    );
+    expect(html).toContain(escapeHtml(t('result.monitoringAbsencesWithoutCapture', { count: 1 })));
+    expect(html).toContain(escapeHtml(t('result.monitoringLongestCaptureInterval', { seconds: '30.0' })));
+    expect(html).toContain(escapeHtml(t('result.monitoringObservationNote')));
+  });
+
+  it('never colors the counts as a success or a warning', () => {
+    expect(buildMonitoringObservationHtml(observed({ absences: 500, absencesWithoutCapture: 500 }))).not.toMatch(
+      /class="(success|warning|error)"/
+    );
+  });
+
+  it('hides the row for a proof without a recorded share instead of showing missing captures', () => {
+    expect(buildMonitoringObservationHtml(observed({ longestCaptureIntervalMs: null }))).toBeNull();
+  });
+
+  it('hides the row when the caller passes null for a proof whose integrity failed', () => {
+    expect(buildMonitoringObservationHtml(null)).toBeNull();
   });
 });

@@ -113,10 +113,48 @@ describe('monitoring evidence parity between verify-cli and the Web (#722)', asy
         { filename: '3.jpg', imageHash: h3, bytes: enc.encode('three') },
       ],
     ],
+    // 離脱と撮影の間隔 (#724): 短い往復・撮影の付かない離脱・共有していない間の離脱・知らない契機
+    [
+      'short round trips while sharing',
+      [
+        ev('screenShareStart', 0),
+        ev('screenshotCapture', 10, { imageHash: h1, captureType: 'periodic' }),
+        ev('focusChange', 1000, { focused: false }),
+        ev('screenshotCapture', 1050, { imageHash: h2, captureType: 'focusLost' }),
+        ev('focusChange', 2000, { focused: true }),
+        ev('focusChange', 2100, { focused: false }),
+        ev('focusChange', 2200, { focused: true }),
+        ev('screenShareStop', 9000, { reason: 'user_stopped' }),
+        ev('focusChange', 9100, { focused: false }),
+        ev('focusChange', 9200, { focused: true }),
+        ev('screenShareStart', 20000),
+        ev('focusChange', 21000, { focused: false }),
+        ev('focusChange', 29000, { focused: true }),
+        ev('screenshotCapture', 29100, { imageHash: h1, captureType: 'someFutureTrigger' }),
+      ],
+      [
+        { filename: '1.jpg', imageHash: h1, bytes: IMG_1 },
+        { filename: '2.jpg', imageHash: h2, bytes: IMG_2 },
+      ],
+    ],
     ['a refused share', [ev('screenShareOptOut', 0, { reason: 'user_choice' }), ev('contentChange', 100, 'a')], []],
   ];
 
   it.each(cases)('produces the same summary for %s', async (_name, events, shots) => {
     expect(await webEvidence(events, shots)).toEqual(await cliEvidence(events, shots));
+  });
+
+  it('shows the short round trips and the absence without a capture on both sides (#724)', async () => {
+    const [, events, shots] = cases.find(([name]) => name === 'short round trips while sharing')!;
+
+    for (const evidence of [await webEvidence(events, shots), await cliEvidence(events, shots)]) {
+      expect(evidence.observation).toEqual({
+        absences: 3,
+        shortAbsences: 2,
+        shortAbsenceTotalMs: 1100,
+        absencesWithoutCapture: 1,
+        longestCaptureIntervalMs: 9100,
+      });
+    }
   });
 });

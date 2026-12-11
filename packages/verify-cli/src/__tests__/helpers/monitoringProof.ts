@@ -38,7 +38,8 @@ export type MonitoringStep =
   | { kind: 'start' }
   | { kind: 'stop' }
   | { kind: 'optOut' }
-  | { kind: 'capture'; image: Uint8Array }
+  | { kind: 'capture'; image: Uint8Array; captureType?: string }
+  | { kind: 'focus'; focused: boolean }
   | { kind: 'type'; ch: string };
 
 /** 指定した手順で有効な proof を組み、エクスポートした JSON (content 等を足したもの) を返す */
@@ -80,8 +81,15 @@ export async function buildMonitoringProof(
         case 'capture':
           await proof.recordEvent({
             type: 'screenshotCapture',
-            data: { imageHash: await sha256HexOfBytes(step.image), captureType: 'periodic', timestamp: 0 } as never,
+            data: {
+              imageHash: await sha256HexOfBytes(step.image),
+              captureType: step.captureType ?? 'periodic',
+              timestamp: 0,
+            } as never,
           });
+          break;
+        case 'focus':
+          await proof.recordEvent({ type: 'focusChange', data: { focused: step.focused } as never });
           break;
         case 'type':
           await proof.recordEvent({
