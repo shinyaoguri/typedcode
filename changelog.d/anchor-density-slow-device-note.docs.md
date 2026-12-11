@@ -1,0 +1,1 @@
+verify-cli の README に、`--require-anchor-density` の運用注意を足しました。この要件は記録側の処理待ちを含む時間で判定するため、legacy 1.2.0 の proof や極端に遅い端末では、改ざんしていない正直な提出でも不受理 (exit 1) になることがあります。この違反だけで不正と判断せず、`Density:` 行の `unanchored event time` と proof の仕様 (`Spec:` 行) を確かめてください。判定の基準 (50 秒) は変えていません。
