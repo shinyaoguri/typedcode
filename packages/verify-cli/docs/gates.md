@@ -8,11 +8,11 @@
 - **識別子は束縛合格時のみ検証済み** (#273): `CLIExamResult` の `examId` / `problemId` / `variant` は、束縛が合格したときだけ shared の `verifiedIds` (署名済み manifest 側の値) になり `identifiersVerified: true`。package 未提供・束縛失敗では proof の自己申告値のままで `identifiersVerified: false`、`Exam:` 行に `(self-reported)` を付ける。**検証済みに見せない**ことが不変条件で、表示値は従来どおり `safe()` を通す
 - `--submitted-at <ISO>` (任意): time-box の `withinWindow` 判定 (Moodle 提出時刻)。未指定なら window 表示のみ
 - package 指定で束縛失敗は **exit 1**。exam 束縛のみ失敗時は出力ヘッダに束縛理由を出す (chain の成功メッセージを誤表示しない)
-- **`--exam-package` を渡したら `exam` ブロックの無い proof も必ず束縛検証にかける** (#218)。呼び出し側で `proof.exam &&` を条件にすると、casual proof が何も検証されないまま exit 0 で通る (採点ゲートのサイレント無効化)。判定は shared の `verifyExamBinding` が fail-closed (`reason: 'Proof has no exam block'`) で持つので、CLI はそこへ**到達させる**だけ。ZIP では per-proof に失敗させる (不変条件 3 と同型)
+- **`--exam-package` を渡したら `exam` ブロックの無い proof も必ず束縛検証にかける** (#218)。呼び出し側で `proof.exam &&` を条件にすると、casual proof が何も検証されないまま exit 0 で通る (採点ゲートのサイレント無効化)。判定は shared の `projectExamBinding` が fail-closed (`reason: 'Proof has no exam block'`) で持つ。ZIP では per-proof に失敗させる (不変条件 3 と同型)
 - **束縛が「対象外の proof」で落ちても `integrity` は落とさない**: これはゲートの誤用であって改ざんではない (ADR-0020 の語彙)。`deriveAssurance` へ渡す `exam.present` を固定値 `true` にしないこと
 - `--submitted-at` は time-box (advisory) 専用。`--exam-package` 無しでは効かないので warning を出す (exit code は変えない)
-- ロジックは全て shared (`verifyExamBinding` / `parseExamPackageManifestResult`) に委譲。CLI は薄いラッパに留める。`.tcexam` の取込は理由つきの `parseExamPackageManifestResult` を使い、未知の `formatVersion` (新旧) と形式不正を出し分ける (null を返す旧 `parseExamPackageManifest` は使わない。#223)
-- **proof の形式バージョン (#223)**: 判定 (`versionStatus`) は shared の `verifyProofFile` が持つ。CLI は `newer` を合否の直下の warning として出し (exit code には干渉しない)、`tooOld` / `malformed` は `errorMessage` を `Error:` に出す。**自己申告の `proof.version` は生で stdout に出さず**、`verify.ts` が `parseVersionStrict` で数字に正規化した `declaredVersion` だけを使う (shared AGENTS.md 不変条件 11)
+- ロジックは全て shared (束縛は `verifyProofBySpec`、取込の形の確認は `parseExamPackageManifestResult`) に委譲。CLI は薄いラッパに留める。`.tcexam` の取込は理由つきの `parseExamPackageManifestResult` を使い、未知の `formatVersion` (新旧) と形式不正を出し分ける (null を返す旧 `parseExamPackageManifest` は使わない。#223)
+- **対応していない版 (#223 / #995)**: 判定 (`support`) は shared の `verifyProofBySpec` が持つ。`supported` 以外は exit 1 で、`errorMessage` を `Error:` に出し、各検査の行は `FAIL` ではなく `NOT EVALUATED` にする (検査していないので改ざんとは言えない)。`failedCheck` は版・識別子の問題なら `version`、版は合うのに構造が合わない 1.2.0 なら `metadata` (shared の `unsupportedLayer`)。**自己申告の `proof.version` は生で stdout にも JSON にも出さず**、shared が正規化した `support.declared` だけを使う (shared AGENTS.md 不変条件 11)
 
 - **新仕様 (typing-proof@1 / exam-package@1。#933)**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば exam-package@1。`parseExamPackageV1` で形だけ確かめ、不正なら全体を exit 1)。束縛は typing-proof@1 の proof ごとに shared の `verifyProofBySpec` が 1 つの検査 (`problemBinding`) として行い、出力は `Binding: PASS / FAIL` の 1 行 (段ごとの合否は作らない)。出題者鍵は shared の `EXAM_AUTHORITY_KEYS`。**パッケージを渡したのに束縛しない組み合わせは失敗にする**: exam ブロックの無い proof (#218 と同じ)・legacy の proof に exam-package@1・新仕様の proof に `.tcexam` (`exam-package-malformed`)
 
@@ -27,7 +27,7 @@
 ## 監視証拠の要件 (#722 / ADR-0061)
 
 - `--require-screenshots` / `--require-screen-share` (任意・boolean)。判定は shared の `summarizeMonitoringEvidence` / `evaluateMonitoringPolicy` / `applyMonitoringPolicy` に委譲し、CLI は ZIP の画像の判定 (`checkScreenshotArtifacts` の per-entry の結果) と proof のイベントを渡すだけ。**CLI に判定式を書かない**
-- 要件は `AcceptancePolicy` ではなく `MonitoringPolicy` (材料の画像が proof の外にあり、`verifyProofFile` に渡しても評価できないため。渡せる型にすると黙って通る)。違反は `verify.ts` が `policy.violations` に合流させ、`valid` と、監視の違反だけで落ちたときの `errorMessage` を作り直す。`resultJson.ts` の `failedCheck` は `policy` になる
+- 要件は `AcceptancePolicy` ではなく `MonitoringPolicy` (材料の画像が proof の外にあり、shared の検証の入口に渡しても評価できないため。渡せる型にすると黙って通る)。違反は `verify.ts` が `policy.violations` に合流させ、`valid` と、監視の違反だけで落ちたときの `errorMessage` を作り直す。`resultJson.ts` の `failedCheck` は `policy` になる
 - 画像は proof ごとに帰属させる (その proof のチェーンの imageHash だけ)。ZIP 単位の `screenshotSummary` (#147) は従来どおり proof 横断で、`tampered > 0` の exit 1 もそのまま
 - 整合性が落ちた proof では要約も評価もしない (`policy.evaluated: false`。`monitoring` は付かない)
 - 要件を立てなければ出力・`--result-json` の形を変えない。立てたときは `--- Acceptance policy ---` の `Applied:` にフラグが並び、`--- Monitoring ---` 節 (画像と共有の空白) が出る。共有の空白は報告だけで合否に効かない (#724 の後に閾値)
@@ -35,7 +35,7 @@
 
 ## 受理ポリシー (ADR-0043)
 
-- 4 つの opt-in 要件を受理ポリシーとして評価する: `--require-root-anchor` (`root-anchor-missing`) / `--require-anchor-density` (`anchor-density-sparse`) / `--require-signed-checkpoints` (`signed-checkpoints-missing`) / `--require-final-anchor` (`terminal-anchor-missing`。未署名の末尾の件数つき)。判定は shared の `evaluateAcceptancePolicy` (`verifyProofFile` が呼ぶ) に委譲し、CLI はフラグを通すだけ。**CLI に判定式を書かない**
+- 4 つの opt-in 要件を受理ポリシーとして評価する: `--require-root-anchor` (`root-anchor-missing`) / `--require-anchor-density` (`anchor-density-sparse`) / `--require-signed-checkpoints` (`signed-checkpoints-missing`) / `--require-final-anchor` (`terminal-anchor-missing`。未署名の末尾の件数つき)。判定は shared の `evaluateAcceptancePolicy` (shared の仕様ごとの検証器が呼ぶ) に委譲し、CLI はフラグを通すだけ。**CLI に判定式を書かない**
 - 結果は整合性 (`integrityValid`) と違反 (`policy.violations`) に分かれて返る。総合 `valid` (= exit code) は `integrityValid && violations が空`。整合性が落ちた proof ではポリシーを評価しない (`policy.evaluated: false`)
 - 出力は、フラグを 1 つでも立てたときだけ `--- Acceptance policy ---` 節を出す。**フラグ無しの出力は変えない** (既定のポリシーは空 = 従来どおりの結論。不足は warning のまま)。`--analysis-json` の各要素にも `policy` を載せる。`--analysis-bundle` (Tier A) には載せない (content-free な派生物で、ポリシーは採点側の設定)
 - 違反した proof も、他の入力の検証と `--analysis-*` / `--extract-sources` を止めない (不変条件 6 の経路)
@@ -45,10 +45,10 @@
 ## アンカー密度 gate (ADR-0016)
 
 - `--require-anchor-density` (任意・boolean): 署名 cp が「主張したイベント数 / 経過時間」に対して**疎**な proof を **exit 1** にする (採点向け opt-in)。既定は warning のみで `Anchoring` 行の下に `! Anchoring is sparse …` を出す
-- 判定は shared の受理ポリシー (ADR-0043、`anchor-density-sparse`) に委譲。CLI は `verifyProofFile` にフラグを通すだけ。閾値 (cadence×5) は shared の `computeDensity` が単一ソース。密度不足は `signedCheckpoints.valid` を落とさない (Anchoring 行は `VERIFIED` + `! Anchoring is sparse`、Acceptance policy 節に違反)。cp が 0 件の proof は対象外 (`density: null`)。cp の存在を求めるのは `--require-signed-checkpoints`
+- 判定は shared の受理ポリシー (ADR-0043、`anchor-density-sparse`) に委譲。CLI は `verifyProofBySpec` の `policy` にフラグを通すだけ。閾値 (cadence×5) は shared の `computeDensity` が単一ソース。密度不足は `signedCheckpoints.valid` を落とさない (Anchoring 行は `VERIFIED` + `! Anchoring is sparse`、Acceptance policy 節に違反)。cp が 0 件の proof は対象外 (`density: null`)。cp の存在を求めるのは `--require-signed-checkpoints`
 - 末尾 1 個の署名 cp で長いチェーンをアンカーする手口を捕捉する (`coverageRatio` は 1.0 でも疎)。**非破壊** (proof フォーマット不変)
 
 ## root アンカー gate (ADR-0017)
 
-- `--require-root-anchor` (任意・boolean): root がサーバアンカーされていない (`sessionStartToken` 無し = オフライン劣化 / 旧 proof) proof を **exit 1** にする (採点向け opt-in)。既定は warning のみで `Root anchor: unanchored` を出す。token はあるが検証できない proof (`rootAnchorFailure`、#329) は既定で exit 1 (整合性は落とさない) で、`Root anchor: UNTRUSTED (<理由>)` を出す (`no session start token` と出さない。keyId は `safe()` を通す)。gate を立てていても Error 行は token の失敗理由を優先する。**exam proof の免除は束縛が検証済み (`--exam-package` で `verifyExamBinding` 合格) のときのみ** (#131) — 自己申告の exam ブロックだけでは gate を回避できない
-- 判定は shared の `verifyProofFile` (`requireRootAnchor` + `examBindingVerified`) に委譲 (受理ポリシーの `root-anchor-missing`。ADR-0043)。CLI は `verifyExamBinding` を先に実行して結果フラグを通すだけ。proof は `PROOF_FORMAT_VERSION` 1.2.0 (`MIN_SUPPORTED` 1.0.0 据置) なので **旧 proof もそのまま検証**でき、`rootAnchored:false` で受理 (後方互換)
+- `--require-root-anchor` (任意・boolean): root がサーバアンカーされていない (`sessionStartToken` 無し = オフライン劣化 / 旧 proof) proof を **exit 1** にする (採点向け opt-in)。既定は warning のみで `Root anchor: unanchored` を出す。token はあるが検証できない proof (`rootAnchorFailure`、#329) は既定で exit 1 (整合性は落とさない) で、`Root anchor: UNTRUSTED (<理由>)` を出す (`no session start token` と出さない。keyId は `safe()` を通す)。gate を立てていても Error 行は token の失敗理由を優先する。**exam proof の免除は束縛が検証済み (`--exam-package` を渡し、束縛の検証に合格) のときのみ** (#131) — 自己申告の exam ブロックだけでは gate を回避できない
+- 判定は shared の `verifyProofBySpec` に委譲 (受理ポリシーの `root-anchor-missing`。ADR-0043)。束縛の検証も入口が行い、CLI は問題パッケージを渡すだけ (「検証済み」と申告する口は無い。#995)。`sessionStartToken` の無い 1.2.0 の proof は `rootAnchored:false` で受理する (要件を立てなければ)

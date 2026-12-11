@@ -49,6 +49,7 @@ function assurance(overrides: Partial<AssuranceResult> = {}): AssuranceResult {
 function output(overrides: Partial<VerificationOutput> = {}): VerificationOutput {
   return {
     valid: true,
+    support: { status: 'supported', spec: 'legacy-typing-proof@1.2.0', declared: { version: '1.2.0' } },
     metadataValid: true,
     chainValid: true,
     isPureTyping: true,
@@ -519,43 +520,63 @@ describe('printUsage — --mode の説明が実装と一致する (#283 c2)', ()
   });
 });
 
-describe('formatResult — proof format version (#223)', () => {
-  const VERSION_ERROR = 'Proof version 0.1.0 is older than the minimum supported version 1.0.0';
+describe('formatResult — a proof that was not evaluated (#223 / #995)', () => {
+  const VERSION_ERROR = 'Unsupported proof version 2.0.0 (this verify-cli has no verification rules for it)';
 
-  it('prints a newer-major warning right under the PASSED header and keeps the verdict', () => {
-    const text = plain(formatResult(output({ versionStatus: 'newer', declaredVersion: '2.0.0' })));
-
-    const header = text.slice(text.indexOf('Verification PASSED'), text.indexOf('--- Assurance'));
-    expect(header).toContain('proof format version 2.0.0 is newer than this verifier supports');
-  });
-
-  it('prints no version warning for current / supported proofs', () => {
-    for (const versionStatus of ['current', 'supported'] as const) {
-      expect(plain(formatResult(output({ versionStatus })))).not.toContain('newer than this verifier');
-    }
-  });
-
-  it('prints a rejected version as the failure reason even when an exam binding failure is the only other reason', () => {
-    const text = plain(
+  /** 対応していない版の proof の出力 (検査は 1 つも実施していないので、どの欄も成功していない) */
+  function unevaluated(overrides: Partial<VerificationOutput> = {}): string {
+    return plain(
       formatResult(
         output({
           valid: false,
-          versionStatus: 'tooOld',
+          support: { status: 'unsupported', declared: { version: '2.0.0' }, code: 'version-not-registered' },
+          metadataValid: false,
+          chainValid: false,
+          isPureTyping: false,
+          rootAnchored: false,
           errorMessage: VERSION_ERROR,
-          exam: examBindingFailed(),
+          assurance: assurance({
+            integrity: 'not-evaluated',
+            temporal: 'unanchored',
+            provenance: { pureTyping: false, notableSignals: 0, reviewPriority: 0 },
+          }),
+          ...overrides,
         })
       )
     );
+  }
 
-    const header = failureHeader(text);
-    expect(header).toContain(`Error: ${VERSION_ERROR}`);
-    expect(header).toContain('Exam binding failed: packageHash mismatch');
+  it('prints NOT EVALUATED instead of FAILED or FAIL for the integrity and every check', () => {
+    const text = unevaluated();
+    for (const label of ['Integrity', 'Metadata', 'Hash Chain', 'Pure Typing', 'Root anchor', 'Anchoring']) {
+      expect(text).toMatch(new RegExp(`^${label}:\\s+NOT EVALUATED`, 'm'));
+    }
+    expect(text).not.toMatch(/\bFAIL\b/);
+  });
+
+  it('does not mention tampering, because an unsupported version is not evidence of it', () => {
+    expect(unevaluated()).not.toMatch(/tamper/i);
+  });
+
+  it('claims no PoSW recomputation even in full mode', () => {
+    expect(unevaluated({ mode: 'full' })).not.toContain('PoSW');
+  });
+
+  it('prints the version as the failure reason right under the FAILED header', () => {
+    expect(failureHeader(unevaluated())).toContain(`Error: ${VERSION_ERROR}`);
   });
 
   it('does not print the version error line twice when nothing else failed', () => {
-    const text = plain(formatResult(output({ valid: false, versionStatus: 'tooOld', errorMessage: VERSION_ERROR })));
+    expect(unevaluated().split(VERSION_ERROR).length - 1).toBe(1);
+  });
 
-    expect(text.split(VERSION_ERROR).length - 1).toBe(1);
+  it('keeps FAILED for a supported proof whose chain is broken', () => {
+    const text = plain(
+      formatResult(output({ valid: false, chainValid: false, assurance: assurance({ integrity: 'failed' }) }))
+    );
+    expect(text).toMatch(/^Integrity:\s+FAILED/m);
+    expect(text).toMatch(/^Hash Chain:\s+FAIL$/m);
+    expect(text).not.toContain('NOT EVALUATED');
   });
 });
 

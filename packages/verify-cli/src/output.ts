@@ -48,12 +48,7 @@ export function safe(value: unknown): string {
   return truncated === raw ? truncated : `${truncated} (sanitized)`;
 }
 
-import {
-  PROOF_FORMAT_VERSION,
-  hasAcceptancePolicy,
-  isProofVersionRejected,
-  parseVersionStrict,
-} from '@typedcode/shared';
+import { hasAcceptancePolicy } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
   MonitoringEvidence,
@@ -71,12 +66,12 @@ import type {
   ProcessKeyMoment,
   ScreenshotVerificationSummary,
   ProofExtractionFailureReason,
-  ProofVersionStatus,
   RootAnchorFailure,
   UntrustedEnvironmentKey,
   SubmissionPair,
   SubmissionSeverity,
   SpecId,
+  SpecSupport,
 } from '@typedcode/shared';
 import type { LanguageHistoryEntry } from './specResult.js';
 import type { CLIExamResult } from './verify.js';
@@ -124,10 +119,8 @@ export interface VerificationOutput {
   processSummary?: ProcessSummary;
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
-  /** `proof.version` の分類 (#223)。`newer` のとき warning を出し、`tooOld` / `malformed` は失敗理由を出す。 */
-  versionStatus?: ProofVersionStatus;
-  /** 自己申告 version を数字だけに正規化した値 (不正形式は undefined)。表示に使ってよいのはこちらだけ。 */
-  declaredVersion?: string;
+  /** 仕様への対応の判定 (#995)。`supported` 以外は検査を実施していないので、各検査を FAIL でなく NOT EVALUATED と出す。 */
+  support: SpecSupport;
   /** スクリーンショット検証 (#147)。undefined = 未検査 (JSON 単体入力)。 */
   screenshots?: ScreenshotVerificationSummary;
   /** 検証に使った仕様 (#933)。legacy 1.2.0 のときは出力に出さない (legacy の出力は変えない) */
@@ -346,6 +339,9 @@ function passFail(ok: boolean): string {
   return ok ? c('green', 'PASS') : c('red', 'FAIL');
 }
 
+/** 検査を実施していない項目の値 (#995)。FAIL (検査が落ちた) とも PARTIAL (一部だけ実施した) とも区別する */
+const NOT_EVALUATED = 'NOT EVALUATED';
+
 /**
  * 三層保証語彙 (ADR-0020) の 1 行サマリ。
  * 整合性 / 時刻アンカーは決定的、著述性は常に advisory (判定ではない) として併記する。
@@ -358,7 +354,13 @@ function formatAssurance(a: AssuranceResult): string[] {
       ? c('green', 'PROVEN')
       : a.integrity === 'partial'
         ? c('yellow', 'PARTIAL')
-        : c('red', 'FAILED');
+        : a.integrity === 'not-evaluated'
+          ? c('yellow', NOT_EVALUATED)
+          : c('red', 'FAILED');
+
+  // #995: 検査していない proof の行に、改ざんの検査をした結果と読める説明を付けない
+  const integrityNote =
+    a.integrity === 'not-evaluated' ? '(no check was run)' : '(tamper evidence — cryptographic, deterministic)';
 
   let temporal: string;
   switch (a.temporal) {
@@ -375,7 +377,13 @@ function formatAssurance(a: AssuranceResult): string[] {
       temporal = c('yellow', 'UNANCHORED');
   }
 
-  const parts: string[] = [a.provenance.pureTyping ? 'pure typing' : 'external input present'];
+  const parts: string[] = [
+    a.integrity === 'not-evaluated'
+      ? 'input origin not evaluated'
+      : a.provenance.pureTyping
+        ? 'pure typing'
+        : 'external input present',
+  ];
   if (a.provenance.notableSignals !== null) {
     parts.push(`${a.provenance.notableSignals} signal(s)`);
   }
@@ -383,13 +391,18 @@ function formatAssurance(a: AssuranceResult): string[] {
     parts.push(`review ${(a.provenance.reviewPriority * 100).toFixed(0)}%`);
   }
 
-  const lines = [
-    c('cyan', '--- Assurance (ADR-0020) ---'),
-    `Integrity:  ${integrity}  ${c('dim', '(tamper evidence — cryptographic, deterministic)')}`,
-  ];
+  const lines = [c('cyan', '--- Assurance (ADR-0020) ---'), `Integrity:  ${integrity}  ${c('dim', integrityNote)}`];
   if (a.integrity === 'partial') {
     lines.push(c('dim', '            PoSW was not recomputed — the declared values are consistent with the proof,'));
     lines.push(c('dim', '            but the sequential work itself is unverified (see --mode full).'));
+  }
+  if (a.integrity === 'not-evaluated') {
+    lines.push(
+      c(
+        'dim',
+        '            This verifier does not support the proof version, or the proof does not have its structure.'
+      )
+    );
   }
   lines.push(
     `Timeline:   ${temporal}  ${c('dim', '(when it existed — server-signed / exam T0)')}`,
@@ -625,10 +638,6 @@ export function formatResult(result: VerificationOutput): string {
     const submissionFailedOnly = result.metadataValid && result.chainValid && submissionFailure !== undefined;
     if (examBindingFailedOnly || screenshotsFailedOnly || submissionFailedOnly) {
       // 両方落ちることもある (exam proof の ZIP でスクショも改ざん) ので、片方に潰さず両方出す。
-      // #223: version の不合格が重なるときもその理由を落とさない (shared は version の理由を errorMessage の先頭に置く)。
-      if (result.versionStatus !== undefined && isProofVersionRejected(result.versionStatus) && result.errorMessage) {
-        lines.push(c('red', `  Error: ${safe(result.errorMessage)}`));
-      }
       if (examBindingFailedOnly) {
         lines.push(c('red', `  Exam binding failed: ${safe(result.exam!.binding!.reason ?? 'see section below')}`));
       }
@@ -663,22 +672,6 @@ export function formatResult(result: VerificationOutput): string {
     lines.push(c('yellow', '  ! fast mode: PoSW was NOT recomputed — sequential work is unverified'));
     lines.push(c('dim', '    Re-run with --mode full to verify the PoSW iterations.'));
   }
-  // #223: 検証器が知る major を超える proof。reject はしない (valid / exit code は他の検査で決まる) が、
-  // 意味が変わったフィールドを旧規則で読んでいる恐れがあるので、合否の直下で明示する。
-  // 表示するのは数字に正規化した値だけ (proof.version の生値は stdout に補間しない)。
-  if (result.versionStatus === 'newer') {
-    const declared = result.declaredVersion ? ` ${safe(result.declaredVersion)}` : '';
-    const supported = parseVersionStrict(PROOF_FORMAT_VERSION);
-    lines.push(
-      c(
-        'yellow',
-        `  ! proof format version${declared} is newer than this verifier supports (up to ${supported?.major ?? '?'}.x)`
-      )
-    );
-    lines.push(
-      c('dim', '    Fields whose meaning changed may be read with the old rules — use an up-to-date verifier.')
-    );
-  }
   lines.push('');
 
   // 三層保証語彙 (ADR-0020): PASS/FAIL の直下で「何がどの強さで保証されているか」を先に示す。
@@ -701,10 +694,15 @@ export function formatResult(result: VerificationOutput): string {
   lines.push('');
 
   lines.push(c('cyan', '--- Checks ---'));
-  lines.push(`Metadata:    ${result.metadataValid ? c('green', 'PASS') : c('red', 'FAIL')}`);
-  lines.push(`Hash Chain:  ${result.chainValid ? c('green', 'PASS') : c('red', 'FAIL')}`);
+  // #995: 対応していない版・仕様と構造不正は検査していない。FAIL (検査が落ちた) と読ませない
+  const evaluated = result.support.status === 'supported';
+  const check = (ok: boolean): string => (evaluated ? passFail(ok) : c('yellow', NOT_EVALUATED));
+  lines.push(`Metadata:    ${check(result.metadataValid)}`);
+  lines.push(`Hash Chain:  ${check(result.chainValid)}`);
 
-  if (result.isPureTyping) {
+  if (!evaluated) {
+    lines.push(`Pure Typing: ${c('yellow', NOT_EVALUATED)}`);
+  } else if (result.isPureTyping) {
     lines.push(`Pure Typing: ${c('green', 'YES')} (no paste/drop detected)`);
   } else {
     lines.push(`Pure Typing: ${c('yellow', 'NO')}`);
@@ -716,7 +714,7 @@ export function formatResult(result: VerificationOutput): string {
     }
   }
 
-  if (result.poswIterations) {
+  if (evaluated && result.poswIterations) {
     const poswStatus = result.poswSkipped ? c('yellow', 'SKIPPED (fast mode)') : c('green', 'VERIFIED');
     // 型は number だが値は proof の自己申告なので、非数値が来たら整形せず safe() で出す (#266)。
     const iterations =
@@ -731,7 +729,10 @@ export function formatResult(result: VerificationOutput): string {
   }
 
   // root のサーバアンカー (ADR-0017)。exam は独自の T0 束縛を持つため表示しない。
-  if (!result.exam?.present) {
+  if (!evaluated) {
+    lines.push(`Root anchor: ${c('yellow', NOT_EVALUATED)}`);
+    lines.push(`Anchoring:   ${c('yellow', NOT_EVALUATED)}`);
+  } else if (!result.exam?.present) {
     if (result.rootAnchored) {
       lines.push(`Root anchor: ${c('green', 'VERIFIED')} (server-anchored chain root)`);
     } else if (result.rootAnchorFailure) {
@@ -747,7 +748,7 @@ export function formatResult(result: VerificationOutput): string {
     }
   }
 
-  const sc = result.signedCheckpoints;
+  const sc = evaluated ? result.signedCheckpoints : undefined;
   if (sc) {
     if (!sc.anchored && sc.untrustedKeys && sc.untrustedKeys.length > 0) {
       // #321: 署名 cp は検査を通ったが、信頼しない環境 (staging) の鍵。時刻証拠に数えない (失敗ではない)。
@@ -1065,7 +1066,9 @@ ${c('cyan', 'Options:')}
                    JSON: { filename, valid, integrityValid, failedCheck, errorMessage,
                    rootAnchored, temporal, policyViolations }. failedCheck names the first
                    layer that failed (null when valid; 'unreadable' for inputs that could
-                   not be verified, which are included). Advisory — never affects the exit code.
+                   not be verified, which are included). A proof whose version or spec this
+                   verifier does not support fails with failedCheck 'version' and gets a
+                   support field { status, code, declared }. Advisory — never affects the exit code.
   --analysis-bundle
                    Write the Tier A analysis bundle (ADR-0024) for every proof:
                    content-free { processSummary, analysis, assurance } with NO

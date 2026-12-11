@@ -27,7 +27,11 @@ describe('toBundleIntegrityValid (ADR-0024 / ADR-0031)', () => {
     expect(toBundleIntegrityValid(assurance('partial'))).toBe(true);
   });
 
-  it('reports integrity as invalid only when the integrity checks actually failed', () => {
+  it('reports integrity as invalid when the integrity checks failed', () => {
     expect(toBundleIntegrityValid(assurance('failed'))).toBe(false);
+  });
+
+  it('never reports integrity as valid for a proof that was not evaluated (fail-closed, #995)', () => {
+    expect(toBundleIntegrityValid(assurance('not-evaluated'))).toBe(false);
   });
 });
