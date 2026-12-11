@@ -6,8 +6,10 @@
  * 直後に record() の打鍵が続くと、後続の seq だけが先に append されて events に欠番ができ、
  * そのまま落ちると復元したチェーンが欠番で切れた (editor の不変条件 5)。
  *
- * 本物の EventRecorder / EventPersistence / SessionStorageService (fake-indexeddb) を使い、
- * 境界の PoSW Worker だけスタブする。TabManager のデバウンス保存は走らせない (saveToStorage は no-op)。
+ * いまの append は確定の通知を受ける CommittedEventAppender が行う (#877)。実機では TabManager が全タブの proof に
+ * 配線するので、ここでも同じく配線する。本物の EventRecorder / CommittedEventAppender / SessionStorageService
+ * (fake-indexeddb) を使い、境界の PoSW Worker だけスタブする。TabManager のデバウンス保存は走らせない
+ * (saveToStorage は no-op)。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -17,6 +19,7 @@ import type { FingerprintComponents } from '@typedcode/shared';
 import { setStorageNamespace } from '../storageKeys.js';
 import { initSessionStorageService, type SessionStorageService } from '../../services/SessionStorageService.js';
 import type { TabManager, TabState } from '../../ui/tabs/TabManager.js';
+import { CommittedEventAppender } from '../CommittedEventAppender.js';
 
 vi.mock('../../i18n/index.js', () => ({
   t: (key: string) => key,
@@ -76,9 +79,11 @@ class MockPoswWorker {
 const keystroke = { type: 'contentChange', inputType: 'insertText', data: 'a' } as const;
 const focusChange = { type: 'focusChange', data: { focused: false } } as const;
 
-async function newTab(id: string): Promise<TabState> {
+/** TabManager.watchProofChanges と同じく、タブの proof に確定の通知の受け手を配線する */
+async function newTab(id: string, appender: CommittedEventAppender): Promise<TabState> {
   const typingProof = new TypingProof();
   await typingProof.initialize(await computeHash(JSON.stringify(components)), components);
+  appender.watch(id, typingProof);
   return { id, typingProof } as unknown as TabState;
 }
 
@@ -86,7 +91,8 @@ async function setup() {
   const service: SessionStorageService = await initSessionStorageService();
   await service.createSession();
 
-  const tab = await newTab('tab-1');
+  const appender = new CommittedEventAppender();
+  const tab = await newTab('tab-1', appender);
   const tabManager = {
     getActiveTab: () => tab,
     getActiveProof: () => tab.typingProof,
@@ -95,7 +101,7 @@ async function setup() {
   } as unknown as TabManager;
   const recorder = new EventRecorder({ tabManager, getLogViewer: () => null });
   recorder.setInitialized(true);
-  return { service, tab, recorder };
+  return { service, tab, recorder, appender };
 }
 
 describe('EventRecorder persists events recorded to every tab (#471)', () => {
@@ -124,6 +130,7 @@ describe('EventRecorder persists events recorded to every tab (#471)', () => {
     await s.recorder.recordToAllTabs(focusChange);
     s.recorder.record(keystroke);
     await s.recorder.whenTabSettled(s.tab.id);
+    await s.appender.whenTabSettled(s.tab.id);
 
     expect(s.tab.typingProof.events.map((e) => e.sequence)).toEqual([0, 1, 2]);
     const stored = await service.getEvents(s.tab.id);
@@ -135,8 +142,9 @@ describe('EventRecorder persists events recorded to every tab (#471)', () => {
     service = s.service;
     await s.recorder.recordToAllTabs({ type: 'networkStatusChange', data: null });
 
-    const created = await newTab('tab-2');
+    const created = await newTab('tab-2', s.appender);
     await s.recorder.recordSessionSnapshotTo(created);
+    await s.appender.whenTabSettled(created.id);
 
     expect(created.typingProof.events.map((e) => e.sequence)).toEqual([0]);
     const stored = await service.getEvents(created.id);

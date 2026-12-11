@@ -15,13 +15,11 @@ import type { LogViewer } from '../../ui/components/LogViewer.js';
 import type { ExecutionResult } from '@typedcode/code-runtime/executor-types';
 
 const persistence = vi.hoisted(() => ({
-  saveEventToIndexedDB: vi.fn(async () => {}),
   saveTabsToSessionStorage: vi.fn(),
 }));
 
 vi.mock('../../core/EventPersistence.js', () => ({
   EventPersistence: class {
-    saveEventToIndexedDB = persistence.saveEventToIndexedDB;
     saveTabsToSessionStorage = persistence.saveTabsToSessionStorage;
   },
 }));
@@ -143,7 +141,6 @@ async function recordedExecutionData(typingProof: TypingProof, expectedCount: nu
 describe('code execution results reach the hash chain with their data (ADR-0021, #491)', () => {
   beforeEach(() => {
     vi.stubGlobal('Worker', MockPoswWorker);
-    persistence.saveEventToIndexedDB.mockClear();
     fakeRun.impl = async () => ({ success: true, exitCode: 0 }) as ExecutionResult;
   });
 

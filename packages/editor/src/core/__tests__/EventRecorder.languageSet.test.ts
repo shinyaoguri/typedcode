@@ -1,7 +1,8 @@
 /**
  * EventRecorder.recordLanguageSet (#935 / 受け入れ条件 d の記録側)。
  *
- * typing-proof@1 のタブの言語の変更は languageSet としてチェーンに載り、IndexedDB へ append される。
+ * typing-proof@1 のタブの言語の変更は languageSet としてチェーンに載り、IndexedDB へ append される
+ * (append は確定の通知を受ける CommittedEventAppender が行う = #877。ここでも TabManager と同じく配線する)。
  * legacy のタブでは何も記録しない (legacy の出力は変わらない)。
  */
 
@@ -10,18 +11,27 @@ import { TypingProof } from '@typedcode/shared';
 import type { FingerprintComponents } from '@typedcode/shared';
 import type { TabManager } from '../../ui/tabs/TabManager.js';
 import { handleWorkerRequest } from '../../workers/poswWorker.js';
+import type { SessionStorageService } from '../../services/SessionStorageService.js';
+import { CommittedEventAppender } from '../CommittedEventAppender.js';
 
 const persistence = vi.hoisted(() => ({
-  saveEventToIndexedDB: vi.fn(async () => {}),
+  /** 確定の通知を受けた CommittedEventAppender が呼ぶ保存層の append (#877) */
+  appendEvent: vi.fn(async (_tabId: string, _event: { type: string }) => {}),
   saveTabsToSessionStorage: vi.fn(),
 }));
 
 vi.mock('../EventPersistence.js', () => ({
   EventPersistence: class {
-    saveEventToIndexedDB = persistence.saveEventToIndexedDB;
     saveTabsToSessionStorage = persistence.saveTabsToSessionStorage;
   },
 }));
+
+/** 初期化済みのセッションを装う保存層。append だけを数える */
+const fakeSessionService = {
+  isInitialized: () => true,
+  getCurrentSessionId: () => 'session-1',
+  appendEvent: (tabId: string, event: { type: string }) => persistence.appendEvent(tabId, event),
+} as unknown as SessionStorageService;
 
 vi.mock('../../i18n/index.js', () => ({
   t: (key: string) => key,
@@ -56,6 +66,8 @@ async function setup(spec: 'legacy' | 'typing-proof@1') {
     await typingProof.initialize('f'.repeat(64), components, worker);
   }
   const tab = { id: 'tab-1', typingProof };
+  // TabManager.watchProofChanges と同じく、確定の通知の受け手を配線する (作成時の languageSet の後から数える)
+  new CommittedEventAppender(() => fakeSessionService).watch(tab.id, typingProof);
   const tabManager = {
     getActiveTab: () => tab,
     getTab: (id: string) => (id === tab.id ? tab : undefined),
@@ -74,7 +86,7 @@ const languagesOf = (typingProof: TypingProof): unknown[] =>
 
 describe('EventRecorder.recordLanguageSet (#935)', () => {
   beforeEach(() => {
-    persistence.saveEventToIndexedDB.mockClear();
+    persistence.appendEvent.mockClear();
   });
 
   afterEach(() => {
@@ -87,7 +99,9 @@ describe('EventRecorder.recordLanguageSet (#935)', () => {
     recorder.recordLanguageSet('tab-1', 'python');
     await vi.waitFor(() => expect(languagesOf(typingProof)).toEqual(['c', 'python']));
 
-    await vi.waitFor(() => expect(persistence.saveEventToIndexedDB).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(persistence.appendEvent.mock.calls.map(([, event]) => event.type)).toEqual(['languageSet'])
+    );
   });
 
   it('records nothing for a legacy tab', async () => {
@@ -99,6 +113,6 @@ describe('EventRecorder.recordLanguageSet (#935)', () => {
 
     expect(recordEvent).not.toHaveBeenCalled();
     expect(typingProof.events).toHaveLength(0);
-    expect(persistence.saveEventToIndexedDB).not.toHaveBeenCalled();
+    expect(persistence.appendEvent).not.toHaveBeenCalled();
   });
 });

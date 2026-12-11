@@ -72,6 +72,7 @@ import { debugLog } from '../../utils/logger.js';
 import { TAB_CREATE_VERIFICATION_BUDGET_MS } from '../../config/timeouts.js';
 import { EXAM_ATTESTATION_ACTION, buildExamHumanAttestation } from './humanAttestation.js';
 import { createPoswWorker } from '../../workers/createPoswWorker.js';
+import { CommittedEventAppender } from '../../core/CommittedEventAppender.js';
 
 // Re-export for convenience
 export type { VerificationState, VerificationDetails };
@@ -311,10 +312,16 @@ export class TabManager {
   /** proof の変化の通知を microtask に積んである間 true (同じ tick の変化を 1 回にまとめる。#521) */
   private proofChangeNotifyQueued = false;
   /**
-   * そのタブについて記録中のイベント (PoSW 計算 → IndexedDB への append) が片付くまで待つ関数 (#342)。
-   * EventRecorder が持つので main.ts が注入する。未設定ならこの待ちを省く
+   * そのタブについて EventRecorder が走らせている記録 (PoSW の確定と LogViewer への反映) が片付くまで待つ
+   * 関数 (#342)。EventRecorder が持つので main.ts が注入する。未設定ならこの待ちを省く。
+   * IndexedDB への append はここに入らない (確定の通知を受ける `committedEventAppender` が持つ。#877)
    */
   private tabSettleBarrier: ((tabId: string) => Promise<void>) | null = null;
+  /**
+   * チェーンに確定したイベントを確定順に IndexedDB へ append する受け手 (#877)。append の起点はここだけで、
+   * `watchProofChanges` が全タブの TypingProof に配線する (記録の入口によらない = 不変条件 5)
+   */
+  private committedEventAppender = new CommittedEventAppender(() => this.sessionService);
   /** 閉じたタブの後始末 (retireTab) のうち、まだ終わっていないもの */
   private retiringTabs = new Set<Promise<void>>();
   /** 開き直している最中の閉じたタブ (#317。二度押しで同じタブを 2 つ組み立てない) */
@@ -473,15 +480,25 @@ export class TabManager {
   }
 
   /**
-   * TypingProof の pending の増減 (記録の受付と PoSW の確定) を、保存と proof の変化の通知へつなぐ。
+   * TypingProof の pending の増減 (記録の受付と PoSW の確定) を保存と proof の変化の通知へ、イベントの確定を
+   * IndexedDB への append (`committedEventAppender`。#877) へつなぐ。
    * タブの TypingProof を作る・復元する経路はすべてここを通す (どれか 1 つでも漏れると、その経路の
-   * タブだけ保存か表示の追従が抜ける)。
+   * タブだけ保存・append・表示の追従が抜ける)。#0 などの最初の記録より前に呼ぶ。
    */
-  private watchProofChanges(typingProof: TypingProof): void {
+  private watchProofChanges(tabId: string, typingProof: TypingProof): void {
     typingProof.setOnPendingEventChange(() => {
       this.saveToStorage();
       this.queueProofChangeNotification();
     });
+    this.committedEventAppender.watch(tabId, typingProof);
+  }
+
+  /**
+   * そのタブについて、確定したイベントの IndexedDB への append がすべて終わるまで待つ (#877)。
+   * 待っている間に始まった append も待つ。失敗した append も終わったものとして数える (reject しない)。
+   */
+  whenEventsAppended(tabId: string): Promise<void> {
+    return this.committedEventAppender.whenTabSettled(tabId);
   }
 
   private queueProofChangeNotification(): void {
@@ -655,8 +672,14 @@ export class TabManager {
       this.adoptSigningToken(authToken, 'tab-create token of another spec');
     }
 
-    // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-    this.watchProofChanges(typingProof);
+    // Pending Event の増減を保存 (即時) と表示の追従へ、確定を IndexedDB への append へつなぐ (#877)。
+    // 以下の #0 / examOpened / languageSet は、tabs 行 (最初のデバウンス保存が書く) より先に events に入る。
+    // 作成がこの後で失敗するか、最初の保存の前にページが落ちると、tabs 行の無い events 行が残るが無害:
+    // events を読む経路 (loadTabs / getTab / getSessionSummary / listArchivedTabs / 復元) はどれも tabs 行を
+    // 引いてから tabId で events を読むので、その行には届かず、appendEvent も tabs 行の無いタブに位置
+    // (tabProgress) を作らない。tabId は UUID なので後のタブと重ならず、clearSession と全消去は store ごと消す。
+    // tabs 行が無ければ以前からタブは復元されないので、復元できる範囲は変わらない
+    this.watchProofChanges(id, typingProof);
 
     // Signed checkpoint service を tab 毎に作成して hook を配線。
     // VITE_API_URL 未設定なら null (graceful degradation)。
@@ -1134,14 +1157,20 @@ export class TabManager {
    * 閉じたタブ (tabs から外した直後) の後始末を非同期に進める (#342)。順序が要る:
    *
    * 1. `waitForQueueDrain`: 計算中のイベントの PoSW が確定するまで待つ。
-   * 2. `tabSettleBarrier`: 確定した記録の IndexedDB への append が済むまで待つ。drain だけでは足りない。
-   *    append は確定後の `.then` で走るので、ここで待たずに行を消すと、そのあとで tabs 行の無い
-   *    events 行が増える (孤児)。
-   * 3. 行の後始末 (`closedTabPolicy`):
+   * 2. `tabSettleBarrier`: EventRecorder が走らせた記録の後段 (LogViewer への反映など) が済むまで待つ。
+   * 3. `committedEventAppender.unwatch`: 確定の通知を外す (#877)。drain が打ち切られた (`drained: false`) とき、
+   *    計算中だったイベントは後で確定しうる (dispose の後はメインスレッドで計算して確定する)。外さないと、その確定が
+   *    閉じた (exam では消した) タブの events 行を書き、tabs 行の無い孤児を作る。以前もデバウンス保存は
+   *    `this.tabs` だけを書くので、閉じたタブには書かなかった。
+   * 4. `committedEventAppender.whenTabSettled`: 始まっている append が済むまで待つ (#877)。drain だけでは
+   *    足りない。append は確定の通知 (push と同期) で始まるので drain の後には登録済みだが、終わってはいない。
+   *    ここで待たずに行を消すと、そのあとで tabs 行の無い events 行が増える (孤児)。通知は 3 で外したので、
+   *    待ち終えた後に始まる append は無い。記録の入口によらず (proof へ直接記録した分も) 待つ。
+   * 5. 行の後始末 (`closedTabPolicy`):
    *    - `archive` (exam 以外。#317): `archiveTabInIndexedDB` が、確定したチェーンを欠けなく events に足し、
    *      tabs 行を `archived: true` で残す。計算中だったイベントも閉じたタブの記録に入る。
    *    - `delete` (exam): `deleteTabFromIndexedDB` が tabs 行と events 行を消す。計算中のイベントは捨てず、タブごと消える。
-   * 4. `TypingProof.dispose()`: PoSW Worker を終了する。途中で失敗・打ち切りでも必ず終了する。
+   * 6. `TypingProof.dispose()`: PoSW Worker を終了する。途中で失敗・打ち切りでも必ず終了する。
    *
    * 他のタブの記録には触らない。
    */
@@ -1156,6 +1185,8 @@ export class TabManager {
           );
         }
         await this.tabSettleBarrier?.(tab.id);
+        this.committedEventAppender.unwatch(tab.typingProof);
+        await this.committedEventAppender.whenTabSettled(tab.id);
         if (policy === 'archive') {
           await this.archiveTabInIndexedDB(tab, content);
         } else {
@@ -1164,6 +1195,8 @@ export class TabManager {
       } catch (e) {
         console.warn('[TabManager] Failed to settle closed tab before disposing it:', e);
       } finally {
+        // 途中で throw して 3 を通らなかったときも、閉じたタブへの append を止める
+        this.committedEventAppender.unwatch(tab.typingProof);
         tab.typingProof.dispose();
       }
     })();
@@ -1321,7 +1354,7 @@ export class TabManager {
     }
 
     // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-    this.watchProofChanges(typingProof);
+    this.watchProofChanges(id, typingProof);
 
     // 共有された認証データがあれば event #0 として記録
     if (sharedAttestation) {
@@ -2162,7 +2195,7 @@ export class TabManager {
       }
 
       // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-      this.watchProofChanges(typingProof);
+      this.watchProofChanges(id, typingProof);
 
       // 既存 checkpoints を渡して signing service を attach (chain state を復元)
       const signedCheckpointService = this.attachSignedCheckpointService(id, typingProof, typingProof.checkpoints);
@@ -2274,7 +2307,7 @@ export class TabManager {
       );
 
       // 5. コールバック設定 (Pending Event の増減を保存 (即時) と表示の追従へつなぐ)
-      this.watchProofChanges(typingProof);
+      this.watchProofChanges(id, typingProof);
 
       // 6. Monacoモデル作成（contentはsessionStorageから）
       // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
@@ -2474,7 +2507,7 @@ export class TabManager {
     );
 
     // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-    this.watchProofChanges(typingProof);
+    this.watchProofChanges(storedTab.id, typingProof);
 
     // Monacoモデルを作成
     // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
