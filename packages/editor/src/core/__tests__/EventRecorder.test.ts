@@ -8,6 +8,10 @@
  * - 起動時ワンショットを、後から作ったタブに流し直す (#405)。
  *   class / assignment は起動時にタブが無いので、recordToAllTabs の時点では載せる先が無い。
  * - contentSnapshot も他のイベントと同じく確定順に IndexedDB へ append する (#873)。
+ *
+ * IndexedDB への append は EventRecorder ではなく、TypingProof の確定の通知を受ける CommittedEventAppender が
+ * 行う (#877)。実機では TabManager が全タブに配線するので、ここでも受け手を proof に配線し、保存層だけ差し替えて
+ * 「記録の入口 → 確定 → append」をまとめて確かめる。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -15,18 +19,34 @@ import { TypingProof, computeHash } from '@typedcode/shared';
 import type { FingerprintComponents, RecordEventInput, WindowSizeData } from '@typedcode/shared';
 import type { TabManager, TabState } from '../../ui/tabs/TabManager.js';
 import type { LogViewer } from '../../ui/components/LogViewer.js';
+import type { SessionStorageService } from '../../services/SessionStorageService.js';
+import { CommittedEventAppender } from '../CommittedEventAppender.js';
 
 const persistence = vi.hoisted(() => ({
-  saveEventToIndexedDB: vi.fn(async () => {}),
+  /** 確定の通知を受けた CommittedEventAppender が呼ぶ保存層の append (#877) */
+  appendEvent: vi.fn(async (_tabId: string, _event: unknown) => {}),
   saveTabsToSessionStorage: vi.fn(),
 }));
 
 vi.mock('../EventPersistence.js', () => ({
   EventPersistence: class {
-    saveEventToIndexedDB = persistence.saveEventToIndexedDB;
     saveTabsToSessionStorage = persistence.saveTabsToSessionStorage;
   },
 }));
+
+/** 初期化済みのセッションを装う保存層。append だけを数える */
+const fakeSessionService = {
+  isInitialized: () => true,
+  getCurrentSessionId: () => 'session-1',
+  appendEvent: (tabId: string, event: unknown) => persistence.appendEvent(tabId, event),
+} as unknown as SessionStorageService;
+
+/** TabManager.watchProofChanges と同じく、タブの proof に確定の通知の受け手を配線する */
+function watchAppends(tabId: string, typingProof: TypingProof): CommittedEventAppender {
+  const appender = new CommittedEventAppender(() => fakeSessionService);
+  appender.watch(tabId, typingProof);
+  return appender;
+}
 
 vi.mock('../../i18n/index.js', () => ({
   t: (key: string) => key,
@@ -92,6 +112,7 @@ async function setup() {
   const typingProof = new TypingProof();
   await typingProof.initialize(await computeHash(JSON.stringify(components)), components);
   const tab = { id: 'tab-1', typingProof };
+  const appender = watchAppends(tab.id, typingProof);
   const tabManager = {
     getActiveTab: () => tab,
     getActiveProof: () => typingProof,
@@ -104,7 +125,7 @@ async function setup() {
   const onStatusUpdate = vi.fn();
   const recorder = new EventRecorder({ tabManager, getLogViewer: () => logViewer, onStatusUpdate });
   recorder.setInitialized(true);
-  return { typingProof, recorder, addLogEntry, onStatusUpdate };
+  return { typingProof, recorder, appender, addLogEntry, onStatusUpdate };
 }
 
 /** 次の computePoSW 呼び出しを 1 回だけ失敗させる (イベントはチェーンに載らない) */
@@ -117,7 +138,7 @@ function failNextPoSW(typingProof: TypingProof): void {
 describe('EventRecorder with a dropped event (#284)', () => {
   beforeEach(() => {
     vi.stubGlobal('Worker', MockPoswWorker);
-    persistence.saveEventToIndexedDB.mockClear();
+    persistence.appendEvent.mockClear();
     persistence.saveTabsToSessionStorage.mockClear();
     // 失敗は console.error / warn に出る。テスト出力を汚さない
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -134,7 +155,7 @@ describe('EventRecorder with a dropped event (#284)', () => {
 
     recorder.record({ type: 'contentChange', inputType: 'insertText', data: 'a' });
     await vi.waitFor(() => expect(onStatusUpdate).toHaveBeenCalledTimes(2));
-    expect(persistence.saveEventToIndexedDB).toHaveBeenCalledTimes(1);
+    expect(persistence.appendEvent).toHaveBeenCalledTimes(1);
 
     failNextPoSW(typingProof);
     recorder.record({ type: 'contentChange', inputType: 'insertText', data: 'b' });
@@ -142,7 +163,7 @@ describe('EventRecorder with a dropped event (#284)', () => {
 
     expect(typingProof.events.length).toBe(1);
     expect(addLogEntry).toHaveBeenCalledTimes(1);
-    expect(persistence.saveEventToIndexedDB).toHaveBeenCalledTimes(1);
+    expect(persistence.appendEvent).toHaveBeenCalledTimes(1);
   });
 
   it('does not re-send the previous event to LogViewer when recordToAllTabs() drops an event', async () => {
@@ -162,8 +183,8 @@ describe('EventRecorder with a dropped event (#284)', () => {
 describe('EventRecorder.recordContentSnapshot (#873)', () => {
   beforeEach(() => {
     vi.stubGlobal('Worker', MockPoswWorker);
-    persistence.saveEventToIndexedDB.mockReset();
-    persistence.saveEventToIndexedDB.mockImplementation(async () => {});
+    persistence.appendEvent.mockReset();
+    persistence.appendEvent.mockImplementation(async () => {});
   });
 
   afterEach(() => {
@@ -172,15 +193,16 @@ describe('EventRecorder.recordContentSnapshot (#873)', () => {
   });
 
   it('appends a content snapshot to IndexedDB in chain order together with the surrounding events', async () => {
-    const { typingProof, recorder } = await setup();
+    const { typingProof, recorder, appender } = await setup();
 
     recorder.record({ type: 'contentChange', inputType: 'insertText', data: 'a' });
     const snapshot = recorder.recordContentSnapshot('a');
     recorder.record({ type: 'contentChange', inputType: 'insertText', data: 'b' });
     await snapshot;
     await recorder.whenTabSettled('tab-1');
+    await appender.whenTabSettled('tab-1');
 
-    const appended = persistence.saveEventToIndexedDB.mock.calls.map((call) => {
+    const appended = persistence.appendEvent.mock.calls.map((call) => {
       const [tabId, event] = call as unknown as [string, { sequence: number; type: string }];
       return [tabId, event.sequence, event.type];
     });
@@ -196,8 +218,8 @@ describe('EventRecorder.recordContentSnapshot (#873)', () => {
 describe('EventRecorder.whenTabSettled (#342)', () => {
   beforeEach(() => {
     vi.stubGlobal('Worker', MockPoswWorker);
-    persistence.saveEventToIndexedDB.mockReset();
-    persistence.saveEventToIndexedDB.mockImplementation(async () => {});
+    persistence.appendEvent.mockReset();
+    persistence.appendEvent.mockImplementation(async () => {});
     persistence.saveTabsToSessionStorage.mockClear();
   });
 
@@ -206,36 +228,61 @@ describe('EventRecorder.whenTabSettled (#342)', () => {
     vi.unstubAllGlobals();
   });
 
+  /** 次の computePoSW を、返した関数を呼ぶまで止める (PoSW の確定待ちを作る) */
+  function holdNextPoSW(typingProof: TypingProof): () => void {
+    const poswManager = (typingProof as unknown as PoswInternals).poswManager;
+    const computePoSW = poswManager.computePoSW.bind(poswManager);
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(poswManager, 'computePoSW').mockImplementationOnce(async (...args: unknown[]) => {
+      await released;
+      return computePoSW(...args);
+    });
+    return release;
+  }
+
   it('resolves immediately when nothing is in flight for the tab', async () => {
     const { recorder } = await setup();
 
     await expect(recorder.whenTabSettled('tab-1')).resolves.toBeUndefined();
   });
 
-  it('does not resolve until the IndexedDB append of an in-flight record() has finished', async () => {
-    const { recorder } = await setup();
-    let finishAppend: () => void = () => {};
-    persistence.saveEventToIndexedDB.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (finishAppend = resolve))
-    );
+  it('does not resolve until the PoSW of an in-flight record() has committed', async () => {
+    const { typingProof, recorder } = await setup();
+    const release = holdNextPoSW(typingProof);
     recorder.record({ type: 'contentChange', inputType: 'insertText', data: 'a' });
-    await vi.waitFor(() => expect(persistence.saveEventToIndexedDB).toHaveBeenCalledTimes(1));
 
     let settled = false;
     const waiting = recorder.whenTabSettled('tab-1').then(() => (settled = true));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(settled).toBe(false);
 
+    release();
+    await waiting;
+    expect(typingProof.events).toHaveLength(1);
+  });
+
+  it('starts the IndexedDB append of a record() when the event commits, so closing can wait for it on the appender', async () => {
+    const { recorder, appender } = await setup();
+    let finishAppend: () => void = () => {};
+    persistence.appendEvent.mockImplementationOnce(() => new Promise<void>((resolve) => (finishAppend = resolve)));
+    recorder.record({ type: 'contentChange', inputType: 'insertText', data: 'a' });
+    await recorder.whenTabSettled('tab-1');
+
+    let appended = false;
+    const waiting = appender.whenTabSettled('tab-1').then(() => (appended = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect([persistence.appendEvent.mock.calls.length, appended]).toEqual([1, false]);
+
     finishAppend();
     await waiting;
-    expect(settled).toBe(true);
+    expect(appended).toBe(true);
   });
 
   it("does not wait for another tab's in-flight record()", async () => {
-    const { recorder } = await setup();
-    persistence.saveEventToIndexedDB.mockImplementationOnce(() => new Promise<void>(() => {}));
+    const { typingProof, recorder } = await setup();
+    holdNextPoSW(typingProof);
     recorder.record({ type: 'contentChange', inputType: 'insertText', data: 'a' });
-    await vi.waitFor(() => expect(persistence.saveEventToIndexedDB).toHaveBeenCalledTimes(1));
 
     await expect(recorder.whenTabSettled('tab-other')).resolves.toBeUndefined();
   });

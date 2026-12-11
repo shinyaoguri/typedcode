@@ -78,6 +78,12 @@ import {
   type SignedEnvelopeV1,
 } from '../specs/typingProofV1/index.js';
 
+/**
+ * イベントがチェーンに確定した (events に push された) ときの通知 (#877)。
+ * `event` は `events[index]` と同じもの。recordQueue が直列なので、通知の順はチェーンへの確定順と一致する。
+ */
+export type EventCommittedHook = (event: StoredEvent, index: number) => void;
+
 const LEGACY_EVENT_TYPE_SET: ReadonlySet<string> = new Set(LEGACY_1_2_0_EVENT_TYPES);
 const V1_EVENT_TYPE_SET: ReadonlySet<string> = new Set(TYPING_PROOF_V1_EVENT_TYPES);
 const V1_CONTENT_EVENT_TYPE_SET: ReadonlySet<string> = new Set(CONTENT_EVENT_TYPES_V1);
@@ -254,6 +260,12 @@ export class TypingProof {
    * sessionStorageへの即時保存に使用
    */
   private onPendingEventChange: ((pending: PendingEventData[]) => void) | null = null;
+
+  /**
+   * イベントがチェーンに確定したときに同期で呼ばれる通知 (#877)。
+   * editor はこれを受けて IndexedDB へ確定順に append する (記録の入口によらず 1 か所で受ける)
+   */
+  private onEventCommitted: EventCommittedHook | null = null;
 
   // 内部マネージャー
   private hashChainManager: HashChainManager;
@@ -853,6 +865,10 @@ export class TypingProof {
     };
     this.events.push(storedEvent);
 
+    // 確定の通知 (#877)。push と同じ同期区間で、checkpoint の作成より前に呼ぶ。
+    // 受け手の失敗でチェーンの記録を壊さない (イベントは既に載っている)
+    this.notifyEventCommitted(storedEvent, eventIndex);
+
     // 9. チェックポイントの自動作成
     if (this.checkpointManager.shouldCreateCheckpoint(eventIndex)) {
       await this.checkpointManager.createCheckpoint(eventIndex, this.events);
@@ -1432,6 +1448,26 @@ export class TypingProof {
    */
   setOnPendingEventChange(callback: ((pending: PendingEventData[]) => void) | null): void {
     this.onPendingEventChange = callback;
+  }
+
+  /**
+   * イベントがチェーンに確定したときの通知を設定する (#877)。null で外す。
+   * 通知は `events` への push の直後に同期で、確定順に 1 件ずつ来る (hook の中で `events[index]` が読める)。
+   * 復元 (`restoreState` / `fromSerializedState`) と `reset` では呼ばない (確定ではない)。
+   * hook が throw しても記録は続く (ログに出して握る)。
+   */
+  setOnEventCommitted(hook: EventCommittedHook | null): void {
+    this.onEventCommitted = hook;
+  }
+
+  private notifyEventCommitted(event: StoredEvent, index: number): void {
+    const hook = this.onEventCommitted;
+    if (!hook) return;
+    try {
+      hook(event, index);
+    } catch (error) {
+      console.error('[TypingProof] onEventCommitted hook failed (chain continues):', error);
+    }
   }
 
   /**

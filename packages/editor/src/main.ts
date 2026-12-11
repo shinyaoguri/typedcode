@@ -516,7 +516,7 @@ async function initializeTabManager(
   });
 
   ctx.proofStatusDisplay.setSnapshotCallback(
-    // EventRecorder を通して記録し、他のイベントと同じく確定順に IndexedDB へ append する (#873)
+    // EventRecorder を通して記録する。IndexedDB へは他のイベントと同じく確定の通知で確定順に append される (#873 / #877)
     (content) => ctx.eventRecorder?.recordContentSnapshot(content) ?? Promise.reject(new Error('No active proof')),
     () => ctx.editor.getValue()
   );
@@ -597,7 +597,7 @@ function initializeEventRecorder(): void {
     void ctx.eventRecorder?.recordSessionSnapshotTo(tab);
   });
 
-  // 閉じたタブの記録中イベントの append が済んでから、tabs 行を消して PoSW Worker を終了する (#342)
+  // 閉じたタブの記録中イベントが片付いてから、行を書き / 消して PoSW Worker を終了する (#342。append の完了は TabManager が別に待つ = #877)
   ctx.tabManager!.setTabSettleBarrier((tabId) => ctx.eventRecorder?.whenTabSettled(tabId) ?? Promise.resolve());
 }
 

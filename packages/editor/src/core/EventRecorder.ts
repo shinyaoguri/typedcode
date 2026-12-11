@@ -2,11 +2,11 @@
  * EventRecorder - 中央イベント記録システム
  * 各種トラッカーからのイベントを受け取り、TypingProofに記録
  *
- * イベントはIndexedDBにインクリメンタルに保存され、
- * ブラウザタブを閉じた後も復旧可能
+ * チェーンに確定したイベントの IndexedDB への append はここでは行わない。TypingProof の確定の通知を受ける
+ * `CommittedEventAppender` (TabManager が全タブに配線する) が、記録の入口によらず確定順に append する (#877)。
  */
 
-import type { EventType, RecordEventInput, RecordEventResult, StoredEvent } from '@typedcode/shared';
+import type { EventType, RecordEventInput, RecordEventResult } from '@typedcode/shared';
 import type { TabManager, TabState } from '../ui/tabs/TabManager.js';
 import type { LogViewer } from '../ui/components/LogViewer.js';
 import { t } from '../i18n/index.js';
@@ -50,9 +50,9 @@ export class EventRecorder {
   /** スナップショット型ごとの最新イベント (#405)。タブが 0 件のときも保持する */
   private sessionSnapshot = new Map<EventType, RecordEventInput>();
   /**
-   * record() が走らせた「PoSW 計算 → IndexedDB への append」の完了待ち (#342)。tabId ごとに、
-   * 終わっていない分だけを持つ。タブを閉じるとき、これが空になってから tabs 行を消す
-   * (先に消すと、後から append された events 行がどのタブにも属さない孤児として残る)
+   * 記録の入口が走らせた「PoSW の確定 → LogViewer への反映」の完了待ち (#342)。tabId ごとに、
+   * 終わっていない分だけを持つ。タブを閉じるとき、これが空になってから後始末へ進む。
+   * IndexedDB への append の完了待ちは CommittedEventAppender が持つ (#877)
    */
   private inFlightByTab = new Map<string, Set<Promise<void>>>();
 
@@ -113,25 +113,20 @@ export class EventRecorder {
     this.onStatusUpdate?.();
 
     const settled = recordPromise
-      .then(async (result) => {
-        // 記録に失敗してチェーンに載らなかったイベントは UI / IndexedDB に流さない (#284)
+      .then((result) => {
+        // 記録に失敗してチェーンに載らなかったイベントは UI に流さない (#284。確定の通知も来ないので append もされない)
         if (!result.recorded) {
-          console.warn('[EventRecorder] Event was not recorded (dropped); skipping LogViewer / IndexedDB');
+          console.warn('[EventRecorder] Event was not recorded (dropped); skipping LogViewer');
           return;
         }
 
         const recordedEvent = activeProof.events[result.index];
 
         // ログビューアに追加（非同期）
+        // IndexedDB への append は確定の通知で始まっている (CommittedEventAppender。#877)
         const logViewer = this.getLogViewer();
         if (logViewer?.isVisible && recordedEvent) {
           logViewer.addLogEntry(recordedEvent, result.index);
-        }
-
-        // IndexedDBにイベントをインクリメンタルに保存
-        // イベント発生時にキャプチャしたtabIdを使用（現在のアクティブタブではなく）
-        if (recordedEvent) {
-          await this.persistEvent(capturedTabId, recordedEvent);
         }
 
         // タブデータを保存（sessionStorage用）
@@ -154,7 +149,8 @@ export class EventRecorder {
   /**
    * タブの言語の変更を `languageSet` として記録する (#935。typing-proof@1 のタブだけ。legacy のタブでは何もしない)。
    * 呼び出し側 (言語セレクタ) は、許可言語の guard (`TabManager.setTabLanguage`) を通って言語が変わった後に呼ぶ。
-   * 打鍵と同じ `EventRecorder` を通す (不変条件 5): チェーンへの確定順に IndexedDB へ append され、直後の打鍵より先に載る。
+   * 打鍵と同じ `EventRecorder` を通す: 打鍵と同じ recordQueue に積まれ、直後の打鍵より先にチェーンへ載る
+   * (IndexedDB へは確定の通知で確定順に append される = 不変条件 5)。
    * 同じ言語への切り替えでは呼ばないこと (履歴に同じ言語が重なる)
    */
   recordLanguageSet(tabId: string, language: string): void {
@@ -185,11 +181,10 @@ export class EventRecorder {
   }
 
   /**
-   * アクティブタブに contentSnapshot を記録し、確定したら IndexedDB へ append する (#873)。
-   * ProofStatusDisplay が 100 イベントごとに呼ぶ。以前は proof へ直接記録して append せず、保存を
-   * TabManager のデバウンス保存 (saveToIndexedDB) に任せていた。PoSW の処理待ちが続く間はデバウンスが
-   * 発火しないので、その間に読み直すと、保存済みの events にスナップショットの分だけ sequence の飛びが残った。
-   * 他のイベントと同じく「確定の通知順」に append を始める (recordToTab と同じ。#471)。
+   * アクティブタブに contentSnapshot を記録する (#873)。ProofStatusDisplay が 100 イベントごとに呼ぶ。
+   * 以前は proof へ直接記録して IndexedDB への append を TabManager のデバウンス保存に任せていたため、
+   * PoSW の処理待ちが続く間に読み直すと events にスナップショットの分だけ sequence の飛びが残った。
+   * いまは確定の通知 (CommittedEventAppender。#877) が他のイベントと同じく確定順に append する。
    * `enabled` は見ない (直接記録していた従来どおり、スナップショットの記録の有無は変えない)。
    */
   recordContentSnapshot(content: string): Promise<RecordEventResult> {
@@ -197,16 +192,13 @@ export class EventRecorder {
     if (!tab) return Promise.reject(new Error('No active proof'));
 
     const recordPromise = tab.typingProof.recordContentSnapshot(content);
-    const settled = recordPromise
-      .then(async (result) => {
-        if (!result.recorded) return;
-        const recordedEvent = tab.typingProof.events[result.index];
-        if (recordedEvent) await this.persistEvent(tab.id, recordedEvent);
-      })
-      .catch(() => {
+    const settled = recordPromise.then(
+      () => {},
+      () => {
         // 記録の失敗は呼び出し側 (ProofStatusDisplay) が recordPromise で受けてログに出す
-      });
-    // タブを閉じるとき、この append も待つ (#342)
+      }
+    );
+    // タブを閉じるとき、この確定も待つ (#342)
     this.trackInFlight(tab.id, settled);
     return recordPromise;
   }
@@ -228,9 +220,10 @@ export class EventRecorder {
   }
 
   /**
-   * そのタブについて record() が走らせた記録 (PoSW の確定と IndexedDB への append) がすべて
-   * 終わるまで待つ (#342)。TabManager がタブを閉じるとき、tabs 行の削除と PoSW Worker の終了の前に
-   * 呼ぶ。待っている間に始まった記録も待つ。失敗した記録も「終わった」ものとして数える (reject しない)。
+   * そのタブについて記録の入口が走らせた記録 (PoSW の確定と LogViewer への反映) がすべて終わるまで待つ (#342)。
+   * TabManager がタブを閉じるとき、行の後始末と PoSW Worker の終了の前に呼ぶ (main.ts が `setTabSettleBarrier`
+   * で注入)。IndexedDB への append はここでは待たない (TabManager が CommittedEventAppender を別に待つ。#877)。
+   * 待っている間に始まった記録も待つ。失敗した記録も「終わった」ものとして数える (reject しない)。
    */
   async whenTabSettled(tabId: string): Promise<void> {
     for (;;) {
@@ -375,16 +368,12 @@ export class EventRecorder {
     this.onStatusUpdate?.();
 
     const settled = recordPromise
-      .then(async (result) => {
-        // 記録に失敗してチェーンに載らなかったイベントは UI / IndexedDB に流さない (#284)
+      .then((result) => {
+        // 記録に失敗してチェーンに載らなかったイベントは UI に流さない (#284)
         if (!result.recorded) return;
 
+        // IndexedDB への append は確定の通知で、確定順に始まっている (CommittedEventAppender。#471 / #877)
         const recordedEvent = tab.typingProof.events[result.index];
-
-        // IndexedDB へ 1 件ずつ append する (#471)。record() と同じ経路に乗せる。
-        // append は「確定の通知順」に開始する必要があるので、await より前の同期区間で呼ぶ
-        // (デバウンス保存だけに任せると、直後の record() の seq だけが先に入って欠番ができる)
-        const appended = recordedEvent ? this.persistEvent(tab.id, recordedEvent) : Promise.resolve();
 
         // アクティブタブの場合のみログビューアに追加
         const activeTab = this.tabManager.getActiveTab();
@@ -399,8 +388,6 @@ export class EventRecorder {
         if (isActive && logViewerVisible && logViewer && recordedEvent) {
           logViewer.addLogEntry(recordedEvent, result.index);
         }
-
-        await appended;
       })
       .catch((err) => {
         console.error(`[EventRecorder] Recording to tab ${tab.id} failed:`, err);
@@ -411,15 +398,6 @@ export class EventRecorder {
     // タブを閉じるとき、この append も待つ (#342)
     this.trackInFlight(tab.id, settled);
     return settled;
-  }
-
-  /** IndexedDB への append。失敗は EventPersistence がログに出すので握って続ける */
-  private async persistEvent(tabId: string, event: StoredEvent): Promise<void> {
-    try {
-      await this.persistence.saveEventToIndexedDB(tabId, event);
-    } catch {
-      // エラーはEventPersistence内でログ出力済み
-    }
   }
 
   /**
