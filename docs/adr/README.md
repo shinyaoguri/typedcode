@@ -42,7 +42,7 @@
 | [0008](0008-exam-fullscreen-request-not-enforce.md) | Accepted | 試験モードはフルスクリーンを要求するが強制せず状態を記録する |
 | [0009](0009-pluggable-analysis-layer.md) | Accepted | 改ざん検証と直交する pluggable な分析層フレームワークを定義する |
 | [0010](0010-exam-session-model.md) | Accepted (sticky 部分は ADR-0011 で置換) | 試験モードのセッション構造 (1問1タブ・固定・リロード復帰可能) |
-| [0011](0011-course-modes-and-path-routing.md) | Accepted (実装済み。§6 前半は未実装・後半は ADR-0020 で実現。§3 の授業と課題の能力の違いは ADR-0046 段階 2 (#645) で `.tcclass` の方針へ移した (入口のパスと `proof.mode` は残る)。author/verify 配信は ADR-0052 で分離予定、学生モードのパスは維持) | 授業・課題・試験を1ドメインのパスで分岐し能力プリセットでモデル化する |
+| [0011](0011-course-modes-and-path-routing.md) | Accepted (実装済み。§6 前半は未実装・後半は ADR-0020 で実現。§3 の授業と課題の能力の違いは ADR-0046 段階 2 (#645) で `.tcclass` の方針へ移した (入口のパスと `proof.mode` は残る)。author/verify 配信は ADR-0052 で分離予定、学生モードのパスは維持。§1 のモード別の保存領域は、授業・課題の配布物について ADR-0062 (#646) が配布物と方針の組ごとの作業スペースに置き換え (入口のパスの名前空間は従来のまま)) | 授業・課題・試験を1ドメインのパスで分岐し能力プリセットでモデル化する |
 | [0012](0012-sealed-starter-template-in-exam-payload.md) | Accepted | 封印問題の平文を構造化し N問バンドル＋問題ごとのスターターコードを同梱する |
 | [0013](0013-exam-schedule-advisory-keep-manifest-format.md) | Accepted | 試験スケジュールを advisory とし manifest フォーマットは据え置く |
 | [0014](0014-class-mode-unsealed-problem-distribution.md) | Accepted | 授業モードは平文 `.tcclass` で問題を配布し受動 fullscreen を記録する (tier ①) |
@@ -77,7 +77,7 @@
 | [0043](0043-acceptance-policy-separated-from-integrity.md) | Accepted | 受理ポリシー (root / 密度 / 署名 cp の存在 / 最終署名の 4 つの opt-in 要件) を検証の結論から分け、`integrityValid` と `policy.violations` (列挙型の code) で返す (密度 gate を signedCheckpoints から外す・整合性が落ちたら評価しない・Web は適用しない・time-box は入れない) |
 | [0044](0044-fingerprint-collection-scope.md) | Accepted | fingerprint の収集を用途のあるコンポーネントに絞る (canvas・fonts を集めず、WebGL は `unmaskedVendor` / `unmaskedRenderer` の 2 値だけ。残す 13 キーごとに理由を書き、新しいキーは読むコードか理由を書いてから集める。旧 proof は受け付け続ける) |
 | [0045](0045-lower-posw-iterations-for-recording-throughput.md) | Accepted (実装は #611) | PoSW の反復数を 10,000 から 1,000 に下げる (CPU 4 倍相当で記録が入力に追いつかない実測が根拠・偽造側の下限は 10,000 でも分単位で防御にならない・記録側の await / 同期は形式と安全性に影響しない実装詳細・root アンカーで変える案と同期化だけの案は不採用) |
-| [0046](0046-entry-without-mode-choice.md) | Accepted (段階 1 = #644・段階 2 = #645 (PR #865) を実装。段階 3 = #646 (授業・課題) と #889 (試験) は未完了) | 学生にモードを選ばせず、`/` で練習のエディタを直接開く (モードは配布物と教員のリンクが決める・未知パスは not-found・titlebar はモード表示だけ・練習の規約は受動通知で同意を記録・段階 2 で授業と課題を `.tcclass` の方針に統合・段階 3 で保存領域を配布物単位に) |
+| [0046](0046-entry-without-mode-choice.md) | Accepted (段階 1 = #644・段階 2 = #645 (PR #865) を実装。段階 3 は授業・課題 = #646 を ADR-0062 で実装し、試験 = #889 は未完了) | 学生にモードを選ばせず、`/` で練習のエディタを直接開く (モードは配布物と教員のリンクが決める・未知パスは not-found・titlebar はモード表示だけ・練習の規約は受動通知で同意を記録・段階 2 で授業と課題を `.tcclass` の方針に統合・段階 3 で保存領域を配布物単位に) |
 | [0047](0047-python-in-dedicated-worker-with-terminal-stdin.md) | Accepted (Worker の置き場所を ADR-0056 で改訂) | Python (Pyodide) を専用の module Worker で動かし、ターミナルの入力を SharedArrayBuffer の行チャネルで stdin に渡す (`prompt()` のまま・JSPI でメインスレッドのままを却下・行の編集はメイン側・stdout は write ハンドラで逐次・停止とタイムアウトは terminate・タイムアウトは入力待ちを数えない・opaque origin への隔離は #650) |
 | [0048](0048-problem-io-examples-shown-not-judged.md) | Accepted (段階 1 = #648) | 問題に入出力例 (`examples: { name, stdin, stdout }[]`) を持たせ、受講者には判定せず問題パネルに見せるだけにする (自動判定・テストボタンを却下・「テスト」の語を UI に出さない・入力のコピーボタン・proof に記録しない・1 件以上のときだけ正準形に含めハッシュ不変・入出力例付きの `.tcexam` は新しい editor が前提・非公開テストと比較規則は段階 2) |
 | [0049](0049-staging-turnstile-testing-keys.md) | Accepted (Worker = #660、E2E = #655) | staging と PR プレビューは Turnstile の公開テストキーで動かし、main push ごとに staging の実 URL をブラウザ E2E で通す (Worker は testing key の結果を staging でだけ通し、production・未知の環境では拒否・E2E 用の迂回ヘッダと best-effort 経路だけの案を却下・production には当てない・本物の Turnstile を通すのは production だけになる) |
@@ -93,6 +93,7 @@
 | [0059](0059-clang-in-dedicated-worker-terminated-on-stop.md) | Accepted | C / C++ の実行系 (Wasmer + clang) を同じ origin の専用の module Worker で動かし、停止では Worker を terminate して次の run で作り直す (`Process.kill()` は協調的で wasm を止めない・SDK の内部の worker の強制終了と現状維持を却下・opaque origin の箱は C / C++ に要らない・webc はメイン側で持ち越す・本番は `worker.plugins`) |
 | [0060](0060-runner-pages-with-own-csp.md) | Accepted | JS / Python の runner を同じ origin の専用ページ (`src` + `sandbox`、opaque origin のまま) で配信し、`_headers` の規則ごとに CSP を分ける (親の `script-src` から `'unsafe-inline'`・`'unsafe-eval'` を外す・runner と Wasmer の Worker だけに要る許可・広い規則の CSP は `!` で外す・runner は meta にも CSP・実 Pages は staging の deployed spec で確かめる・srcdoc + nonce / hash と別 origin を却下) |
 | [0061](0061-monitoring-evidence-as-opt-in-acceptance-requirements.md) | Accepted | 監視証拠の不足 (撮影画像の欠け・改ざん・画面共有の記録なし) を verify-cli の opt-in の受理要件 (`--require-screenshots` / `--require-screen-share`) にし、違反を ADR-0043 の `policy.violations` に合流させる (画像は proof ごとにチェーンへ帰属・JSON 単体は検査できない・共有の空白は報告だけで閾値は #724 の後・既定は warning のまま・Web は表示だけ・問題パッケージには載せない) |
+| [0062](0062-workspace-per-distributed-package.md) | Accepted (授業・課題の `.tcclass` に適用。試験の `.tcexam` は #889 で扱う) | 授業・課題の保存領域を、配布物 (classId) と方針の組ごとの作業スペースに分ける (URL `/w/class/<classId>/<方針>` から mode・能力・名前空間を同期的に決める・`proof.mode` は方針から・保存してからページごと移る・改訂版は問題文だけ差し替え・壊れた URL は not-found・以前からあるモード別の領域はコピーも削除もしない) |
 
 ## 参考
 
