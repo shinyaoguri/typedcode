@@ -53,6 +53,15 @@ export function supportsProgramArgs(language: string): boolean {
   return ARGS_LANGUAGES.includes(language);
 }
 
+/**
+ * ターミナルに出す引数の 1 つを JSON の文字列にする (#712)。`JSON.stringify` は C1 制御文字
+ * (U+0080〜U+009F) をそのまま残し、xterm は U+009B を CSI として解釈するので、引数の値で端末の表示を
+ * 操作できてしまう。C1 も JSON と同じ形 (`\u` と小文字 16 進 4 桁) に逃がす
+ */
+function quoteArgForTerminal(arg: string): string {
+  return JSON.stringify(arg).replace(/[\u0080-\u009f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 /** ランタイム状態 */
 export type RuntimeState = 'not-ready' | 'loading' | 'ready';
 
@@ -250,9 +259,7 @@ export class CodeExecutionController {
     const argsSupported = supportsProgramArgs(target.language);
     if (args.length > 0) {
       if (argsSupported) {
-        this.terminal?.writeInfo(
-          `$ Arguments (${args.length}): [${args.map((arg) => JSON.stringify(arg)).join(',')}]\n`
-        );
+        this.terminal?.writeInfo(`$ Arguments (${args.length}): [${args.map(quoteArgForTerminal).join(',')}]\n`);
       } else {
         this.terminal?.writeInfo(`$ Program arguments are not supported for ${langName}; running without them\n`);
       }

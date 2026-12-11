@@ -6,7 +6,8 @@
  * 引数は実行の入力で、proof には記録しない (`execution/runArgs.ts`)。
  *
  * 読み出しは壊れた値・上限を超えた値を「引数なし」(`[]`) として扱い、投げない。localStorage が使えない環境でも
- * 投げない (保存できないときは、リロード後に引数なしへ戻るだけ)。
+ * 投げない。書き込めなかったとき (容量切れ・使えない環境) は `set` が false を返し、呼び出し側 (ダイアログ) が
+ * 理由を出す (保存したつもりで実は残っていない、を作らない)。
  */
 
 import { runArgsKey } from '../core/storageKeys.js';
@@ -25,12 +26,14 @@ function readMap(): RunArgsMap {
   }
 }
 
-function writeMap(map: RunArgsMap): void {
+/** 書き込めたら true。容量切れ・localStorage が使えない環境では投げずに false */
+function writeMap(map: RunArgsMap): boolean {
   try {
     if (Object.keys(map).length === 0) localStorage.removeItem(runArgsKey());
     else localStorage.setItem(runArgsKey(), JSON.stringify(map));
+    return true;
   } catch {
-    /* 保存できない環境では、リロード後に引数なしへ戻るだけ */
+    return false;
   }
 }
 
@@ -43,7 +46,8 @@ export const RunArgsStore = {
   },
 
   /**
-   * タブの引数を保存する。上限を超えた引数は保存せずに false を返す (呼び出し側が理由を出す)。
+   * タブの引数を保存する。上限を超えた引数と、localStorage に書き込めなかったときは false を返す
+   * (呼び出し側が理由を出す。ダイアログは先に `validateRunArgs` を通すので、そこでの false は書き込みの失敗)。
    * 空の配列は「引数なし」で、そのタブの項目を消す
    */
   set(tabId: string, args: readonly string[]): boolean {
@@ -51,8 +55,7 @@ export const RunArgsStore = {
     const map = readMap();
     if (args.length === 0) delete map[tabId];
     else map[tabId] = [...args];
-    writeMap(map);
-    return true;
+    return writeMap(map);
   },
 
   /** タブの引数を消す */
@@ -61,5 +64,17 @@ export const RunArgsStore = {
     if (!Object.hasOwn(map, tabId)) return;
     delete map[tabId];
     writeMap(map);
+  },
+
+  /**
+   * 現在のモードの全タブの引数を消す。前のセッションを「完全に削除する」とき (`app/sessionStart.ts`) に、
+   * 消えたタブの引数を残さないために呼ぶ。投げない
+   */
+  clearAll(): void {
+    try {
+      localStorage.removeItem(runArgsKey());
+    } catch {
+      /* 使えない環境では、消すものも読めない */
+    }
   },
 };

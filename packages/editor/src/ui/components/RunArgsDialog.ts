@@ -4,12 +4,14 @@
  * 1 つの入力欄が 1 つの引数 (`argv[1]` から順)。シェルの解釈はせず、空白・引用符・日本語を含む文字列も
  * 欄の値のまま 1 つの引数にする。空の欄は空文字列の引数。欄の追加は上限 (`MAX_RUN_ARGS`) で止め、
  * 欄の長さは `maxlength` で抑える。保存時に `validateRunArgs` を通し、上限を超えていれば保存せずに理由を出す
- * (ダイアログは開いたまま)。引数は実行の入力で、proof には記録しない。
+ * (ダイアログは開いたまま)。検査を通っても保存 (localStorage への書き込み) に失敗したら、同じ場所に理由
+ * (`storage`) を出して開いたままにする。引数は実行の入力で、proof には記録しない。
  *
  * 状態契約 (packages/editor/docs/state-contract.md): overlay に `data-dialog="run-args"` と `data-row-count` (欄の数)。
  * 欄は `.run-args-row` の中の `input[data-role="arg"]`、行の削除は `data-action="remove"`、追加は `data-action="add"`、
  * 保存 / 取り消しは `data-action="save"` / `"cancel"`。保存しなかった理由は `[data-role="error"]` の
- * `data-reason` (`tooMany` / `tooLong` / `nul`) と `data-index` (0 始まり)。出ていないときは `hidden` で属性なし。
+ * `data-reason` (`tooMany` / `tooLong` / `nul` / `storage`) と `data-index` (0 始まり。`storage` には無い)。
+ * 出ていないときは `hidden` で属性なし。
  */
 
 import { escapeHtml } from '@typedcode/shared';
@@ -20,13 +22,18 @@ import { showModal } from './Modal.js';
 export interface RunArgsDialogDeps {
   /** 開いた時点の引数 (アクティブなタブの保存済みの値) */
   initial: readonly string[];
-  /** 検査を通った引数を保存する。保存できなかったら false (ダイアログを開いたままにする) */
+  /** 検査を通った引数を保存する。書き込めなかったら false (理由 `storage` を出し、ダイアログを開いたままにする) */
   save: (args: string[]) => boolean;
 }
 
+/** 保存しなかった理由。上限の検査で止めたものと、書き込みに失敗したもの (`storage`) */
+type SaveError = Extract<RunArgsValidation, { ok: false }> | { reason: 'storage' };
+
 /** 保存しなかった理由の文言 (index は 1 始まりで見せる) */
-function errorMessage(result: Extract<RunArgsValidation, { ok: false }>): string {
+function errorMessage(result: SaveError): string {
   switch (result.reason) {
+    case 'storage':
+      return t('runArgs.errorStorage');
     case 'tooMany':
       return t('runArgs.errorTooMany', { max: MAX_RUN_ARGS });
     case 'tooLong':
@@ -74,7 +81,9 @@ export async function showRunArgsDialog(deps: RunArgsDialogDeps): Promise<void> 
             showError(overlay, result);
             return false;
           }
-          return deps.save(args);
+          if (deps.save(args)) return true;
+          showError(overlay, { reason: 'storage' });
+          return false;
         },
       },
     ],
@@ -161,12 +170,13 @@ function syncRows(overlay: HTMLElement): void {
   clearError(overlay);
 }
 
-function showError(overlay: HTMLElement, result: Extract<RunArgsValidation, { ok: false }>): void {
+function showError(overlay: HTMLElement, result: SaveError): void {
   const error = overlay.querySelector<HTMLElement>('[data-role="error"]');
   if (!error) return;
   error.textContent = errorMessage(result);
   error.dataset.reason = result.reason;
-  error.dataset.index = String(result.index);
+  if ('index' in result) error.dataset.index = String(result.index);
+  else delete error.dataset.index;
   error.hidden = false;
 }
 

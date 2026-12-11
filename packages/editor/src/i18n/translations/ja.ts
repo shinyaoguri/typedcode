@@ -708,6 +708,7 @@ export const ja: TranslationKeys = {
     errorTooMany: '引数は ${max} 個までです。保存していません。',
     errorTooLong: '引数 ${index} が長すぎます (${max} 文字まで)。保存していません。',
     errorNul: '引数 ${index} に NUL 文字は使えません。保存していません。',
+    errorStorage: 'ブラウザの保存領域に書き込めず、引数を保存できませんでした。',
   },
 
   problemExamples: {

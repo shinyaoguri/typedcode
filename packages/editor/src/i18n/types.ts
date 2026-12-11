@@ -746,6 +746,8 @@ export interface TranslationKeys {
     errorTooMany: string;
     errorTooLong: string;
     errorNul: string;
+    /** 検査は通ったが localStorage に書き込めず、保存しなかった (容量切れ・使えない環境) */
+    errorStorage: string;
   };
 
   // 問題パネルの入出力例 (#648 / ADR-0048)。判定はせず、受講者が自分で見比べる

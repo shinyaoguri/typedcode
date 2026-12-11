@@ -1793,6 +1793,8 @@ async function initializeApp(): Promise<void> {
     ctx.tabUIController?.updateUI();
     // ステータスバーをリセット
     ctx.proofStatusDisplay.reset();
+    // 引数のボタンをタブなしの状態 (数 0・押せない) にする (#712。タブの切替の handleTabChange はここを通らない)
+    ctx.runArgsButton?.refresh();
     // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
     ctx.trackers.screenshot?.setCaptureEnabled(false);
     // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。

@@ -4,6 +4,17 @@ import { runArgsKey, setStorageNamespace } from '../../core/storageKeys.js';
 import { MAX_RUN_ARG_LENGTH, MAX_RUN_ARGS } from '../../execution/runArgs.js';
 import { RunArgsStore } from '../RunArgsStore.js';
 
+/**
+ * 書き込めない localStorage。happy-dom の localStorage は `Storage.prototype` を spy しても差し替わらないので、
+ * グローバルごと差し替える
+ */
+function unwritableStorage(): Storage {
+  const fail = () => {
+    throw new DOMException('full', 'QuotaExceededError');
+  };
+  return { getItem: () => null, setItem: fail, removeItem: fail, clear: () => {}, key: () => null, length: 0 };
+}
+
 describe('RunArgsStore (#712)', () => {
   beforeEach(() => {
     setStorageNamespace('casual');
@@ -11,6 +22,7 @@ describe('RunArgsStore (#712)', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
     setStorageNamespace('casual');
   });
@@ -71,15 +83,32 @@ describe('RunArgsStore (#712)', () => {
   });
 
   it('does not throw when localStorage cannot be read or written', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('denied');
-    });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('denied');
+    vi.stubGlobal('localStorage', {
+      ...unwritableStorage(),
+      getItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+      },
     });
     expect(RunArgsStore.get('tab-a')).toEqual([]);
     expect(() => RunArgsStore.set('tab-a', ['A'])).not.toThrow();
     expect(() => RunArgsStore.delete('tab-a')).not.toThrow();
+  });
+
+  it('reports a save as failed when localStorage cannot be written', () => {
+    vi.stubGlobal('localStorage', unwritableStorage());
+    expect(RunArgsStore.set('tab-a', ['A'])).toBe(false);
+    expect(RunArgsStore.set('tab-a', [])).toBe(false);
+    expect(() => RunArgsStore.clearAll()).not.toThrow();
+  });
+
+  it('clears the arguments of every tab of the current mode only', () => {
+    RunArgsStore.set('tab-a', ['A']);
+    setStorageNamespace('exam');
+    RunArgsStore.set('tab-x', ['X']);
+    RunArgsStore.clearAll();
+    expect(localStorage.getItem(runArgsKey())).toBeNull();
+    setStorageNamespace('casual');
+    expect(RunArgsStore.get('tab-a')).toEqual(['A']);
   });
 
   it('returns a copy, so changing it does not change what is saved', () => {

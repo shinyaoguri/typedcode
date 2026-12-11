@@ -132,6 +132,25 @@ describe('program arguments (#712)', () => {
     await running;
   });
 
+  it('escapes C1 control characters in the echoed arguments so that none reaches the terminal raw', async () => {
+    const { controller, written } = setup();
+
+    const running = controller.run({
+      language: 'c',
+      filename: 'a.c',
+      code: 'x',
+      args: ['\u009b31m', 'a\u0080\u009fb'],
+    });
+    await flush();
+
+    expect(written).toContain('$ Arguments (2): ["\\u009b31m","a\\u0080\\u009fb"]\n');
+    expect(written.some((line) => /[\u0080-\u009f]/.test(line))).toBe(false);
+    // executor には元の値のまま渡す (逃がすのは表示だけ)
+    expect(fake.runs[0]?.options).toEqual({ args: ['\u009b31m', 'a\u0080\u009fb'] });
+    fake.runs[0]?.resolve(done);
+    await running;
+  });
+
   it('calls the executor exactly as before, without options, when there are no arguments', async () => {
     const { controller, written } = setup();
 

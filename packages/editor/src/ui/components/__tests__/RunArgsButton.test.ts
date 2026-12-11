@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStorageNamespace } from '../../../core/storageKeys.js';
 import { MAX_RUN_ARGS } from '../../../execution/runArgs.js';
 import { RunArgsStore } from '../../../services/RunArgsStore.js';
@@ -33,6 +33,7 @@ describe('RunArgsButton (#712)', () => {
     localStorage.clear();
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     document.body.innerHTML = '';
     localStorage.clear();
   });
@@ -116,6 +117,33 @@ describe('RunArgsButton (#712)', () => {
     expect(overlay()).not.toBeNull();
     expect([error()?.hidden, error()?.dataset.reason, error()?.dataset.index]).toEqual([false, 'nul', '1']);
     expect(RunArgsStore.get('tab-a')).toEqual(['kept']);
+    click('cancel');
+  });
+
+  it('keeps the dialog open and says the storage failed when the arguments cannot be written', async () => {
+    RunArgsStore.set('tab-a', ['kept']);
+    const { button, control } = setup({ id: 'tab-a', language: 'c' });
+    // 読めるが書けない localStorage (happy-dom の localStorage は Storage.prototype の spy では差し替わらない)
+    const real = localStorage;
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => real.getItem(key),
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+      removeItem: () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+    });
+
+    void control.open();
+    click('add');
+    click('save');
+    await flush();
+
+    expect(overlay()).not.toBeNull();
+    expect([error()?.hidden, error()?.dataset.reason, error()?.dataset.index]).toEqual([false, 'storage', undefined]);
+    expect(error()?.textContent).not.toBe('');
+    expect(button.dataset.runArgsCount).toBe('1');
     click('cancel');
   });
 

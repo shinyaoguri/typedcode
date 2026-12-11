@@ -20,6 +20,7 @@ import {
  * - 空白・日本語・空文字列の引数はそのまま残り、リロードしても残る
  * - 上限 (32 個) で追加が止まり、NUL を含む引数は保存せずに理由 (`data-reason`) を出す
  * - 引数を渡せない言語 (C / C++ 以外) のタブではボタンを押せない。保存した引数は言語を戻すとまた使える
+ * - 最後のタブを閉じると、ボタンはタブの無い状態 (`0` / `false`) に戻る
  *
  * 状態は状態契約 (`data-run-args-count` / `data-run-args-supported` / `data-row-count` / `data-reason`) で読み、
  * 翻訳テキストに依存しない。
@@ -103,4 +104,19 @@ test('the arguments button is disabled for a language that cannot take arguments
   await expect(page.locator(BUTTON)).toHaveAttribute('data-run-args-supported', 'true');
   await expect(page.locator(BUTTON)).toBeEnabled();
   expect(await runArgsCount(page)).toBe('1');
+});
+
+test('closing the last tab resets the arguments button to no tab (#712)', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await saveRunArgs(page, ['x', 'y']);
+  await expect(page.locator(BUTTON)).toHaveAttribute('data-run-args-supported', 'true');
+
+  // タブが無い状態は状態契約の「タブが無ければ 0 / false」
+  await app.requestCloseTab(await activeTabId(app));
+  await app.answerCloseTab('confirm');
+  expect(await app.tabs()).toEqual([]);
+  await expect(page.locator(BUTTON)).toHaveAttribute('data-run-args-count', '0');
+  await expect(page.locator(BUTTON)).toHaveAttribute('data-run-args-supported', 'false');
+  await expect(page.locator(BUTTON)).toBeDisabled();
 });

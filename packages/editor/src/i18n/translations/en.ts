@@ -711,6 +711,7 @@ export const en: TranslationKeys = {
     errorTooMany: 'At most ${max} arguments are allowed. Not saved.',
     errorTooLong: 'Argument ${index} is too long (up to ${max} characters). Not saved.',
     errorNul: 'Argument ${index} cannot contain a NUL character. Not saved.',
+    errorStorage: 'Could not write to the browser storage. The arguments were not saved.',
   },
 
   problemExamples: {
