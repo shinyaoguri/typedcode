@@ -520,6 +520,22 @@ export interface VerifyTranslationKeys {
       externalInput: string;
       templateInjection: string;
     };
+    /** #721: 分析の材料がどれだけあったか (所見でも判定でもない中立の節) */
+    coverage: {
+      title: string;
+      keystrokeSamples: string;
+      samplesNotEvaluated: string;
+      samplesInsufficient: string;
+      samplesSufficient: string;
+      editEvidence: string;
+      evidenceKeystroke: string;
+      evidenceEditorAssist: string;
+      evidenceIme: string;
+      evidenceRecordedSeparately: string;
+      evidenceUnattributed: string;
+      unattributedNote: string;
+      identityNote: string;
+    };
   };
 
   pattern: {

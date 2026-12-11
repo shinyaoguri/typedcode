@@ -161,6 +161,15 @@ export async function proofNames(zipPath: string): Promise<string[]> {
   return (await listProofEntries(zipPath)).map((n) => basename(n));
 }
 
+/** 分析カードの「分析の材料」の状態契約 (`VerifyWebApp.analysisCoverage`。#721)。 */
+export interface VerifyAnalysisCoverage {
+  keystrokeSamples: string;
+  dwellSamples: number;
+  insertedChars: number;
+  unattributedChars: number;
+  unattributedEdits: number;
+}
+
 export class VerifyWebApp {
   /**
    * @param page    Playwright の Page (editor と同じ page を使い回してよい)
@@ -387,6 +396,25 @@ export class VerifyWebApp {
       ),
       historyState: await history.getAttribute('data-state'),
     };
+  }
+
+  /**
+   * いま開いている結果の分析カードの「分析の材料」(`.analysis-coverage` の data-*。#721)。`readVerdict` などで
+   * そのファイルを選んだ後に読む。節が無ければ (coverage を持たないレポート) null。
+   */
+  async analysisCoverage(): Promise<VerifyAnalysisCoverage | null> {
+    return this.page.locator('#analysis-content').evaluate((content) => {
+      const section = content.querySelector<HTMLElement>('.analysis-coverage');
+      if (!section) return null;
+      const shares = [...section.querySelectorAll<HTMLElement>('[data-edit-evidence]')];
+      return {
+        keystrokeSamples: section.dataset.keystrokeSamples ?? '',
+        dwellSamples: Number(section.dataset.dwellSamples),
+        insertedChars: Number(section.dataset.insertedChars),
+        unattributedChars: Number(shares.find((el) => el.dataset.editEvidence === 'unattributed')?.dataset.chars),
+        unattributedEdits: Number(section.dataset.unattributedEdits),
+      };
+    });
   }
 
   /**

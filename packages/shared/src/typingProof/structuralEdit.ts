@@ -213,6 +213,18 @@ export function isFlaggedBulkInsert(event: StoredEvent, sessionDerived: boolean)
   return !sessionDerived;
 }
 
+/**
+ * Pure Typing を崩す「正規でない一括挿入」か。`evaluatePureTyping` の (a) と (b) の条件そのもので、
+ * 材料の量の要約 (`analysis/coverage.ts`) が「別の所見が扱う挿入」を同じ条件で見分けるために関数にしてある (#721)。
+ * `sessionDerived` は `SessionProvenanceLedger.checkAndApply` が当該イベントに返した値。
+ */
+export function isNonBenignBulkInsert(event: StoredEvent, sessionDerived: boolean): boolean {
+  return (
+    (isSuspiciousBulkInsert(event) && !isBenignEditorInsert(event) && !sessionDerived) ||
+    isFlaggedBulkInsert(event, sessionDerived)
+  );
+}
+
 /** `evaluatePureTyping` の結果。isPureTyping の内訳を呼び出し側へ返す。 */
 export interface PureTypingEvaluation {
   /** advisory な「打鍵だけで書かれたか」。決定ロジックは `evaluatePureTyping` だけが持つ。 */
@@ -268,11 +280,8 @@ export function evaluatePureTyping(events: readonly StoredEvent[]): PureTypingEv
       divergentContentSnapshotEventIndexes.push(i);
     }
     const sessionDerived = ledger.checkAndApply(event);
-    const suspicious = isSuspiciousBulkInsert(event);
-    if (suspicious) suspiciousBulkInsertEventIndexes.push(i);
-    if ((suspicious && !isBenignEditorInsert(event) && !sessionDerived) || isFlaggedBulkInsert(event, sessionDerived)) {
-      nonBenignBulkInsertCount++;
-    }
+    if (isSuspiciousBulkInsert(event)) suspiciousBulkInsertEventIndexes.push(i);
+    if (isNonBenignBulkInsert(event, sessionDerived)) nonBenignBulkInsertCount++;
   }
 
   return {
