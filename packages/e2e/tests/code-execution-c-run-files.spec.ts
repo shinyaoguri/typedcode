@@ -122,7 +122,7 @@ test('c: @nightly 選んだ input.txt を読んだ結果を output/result.txt �
 });
 
 // 上書きと追記を別のファイルで見るのは、Wasmer SDK 0.19.1 が「"w" で短くした後の "a"」を前の長さの位置に書くため
-// (間が NUL で埋まる。packages/code-runtime/docs/pitfalls/code-execution.md の #992 の項)
+// (間が NUL で埋まる。packages/code-runtime/docs/pitfalls/code-execution.md の #992 の項。#1000)
 test('c: @nightly 上書き・追記・日本語の名前と中身・空ファイルが画面からダウンロードでき、無いファイルは ENOENT になる (#705)', async () => {
   const outcome = await run(
     main(`
