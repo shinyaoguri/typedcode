@@ -10,7 +10,8 @@
  *    (ADR-0053 §3。整合性が落ちた・評価していない proof では acceptance を評価しない)
  *
  * 隠れた入力を持たない: 時計 (`Date.now()`・引数なしの `new Date()`・`performance.now()`) もネットワーク
- * (`fetch`) も使わない。信頼する鍵と評価時刻は `context` で必ず受け取り、既定の registry に黙って落とさない。
+ * (`fetch`) も使わない。信頼する鍵・鍵の環境の範囲・評価時刻は `context` で必ず受け取り、既定の registry や既定の範囲に
+ * 黙って落とさない。
  * 同じ入力・同じ信頼・同じ方針・同じ評価時刻なら同じ結果を返す。
  *
  * typing-proof@1 の proof は、verify-cli (`packages/verify-cli/src/verify.ts`)・verify Web
@@ -72,8 +73,15 @@ interface SpecOutcome {
 /** `context` の必須の値を確かめる。欠けていれば既定に落とさず throw する (呼び出し側の誤り) */
 function assertContext(context: SpecVerificationContext): void {
   const trust = context?.trust;
-  if (!trust || !Array.isArray(trust.checkpointKeys) || !Array.isArray(trust.examAuthorityKeys)) {
-    throw new TypeError('verifyProofBySpec: context.trust.checkpointKeys and examAuthorityKeys are required');
+  if (
+    !trust ||
+    !Array.isArray(trust.checkpointKeys) ||
+    !Array.isArray(trust.checkpointKeyEnvironments) ||
+    !Array.isArray(trust.examAuthorityKeys)
+  ) {
+    throw new TypeError(
+      'verifyProofBySpec: context.trust.checkpointKeys, checkpointKeyEnvironments and examAuthorityKeys are required'
+    );
   }
   if (typeof context.evaluationTime !== 'string' || !Number.isFinite(Date.parse(context.evaluationTime))) {
     throw new TypeError('verifyProofBySpec: context.evaluationTime must be an ISO 8601 date string');
@@ -119,11 +127,12 @@ async function verifyWithSpec(spec: SpecId, input: unknown, context: SpecVerific
   return { ...outcome, detail };
 }
 
-/** 信頼に使った鍵一覧の識別。鍵一覧が 1 つでも違えば digest も変わる */
+/** 信頼の入力の識別。鍵一覧や信頼する環境の範囲が 1 つでも違えば digest も変わる */
 async function trustSnapshot(context: SpecVerificationContext): Promise<SpecTrustResult['snapshot']> {
   const digest = await computeHash(
     deterministicStringify({
       checkpointKeys: context.trust.checkpointKeys,
+      checkpointKeyEnvironments: context.trust.checkpointKeyEnvironments,
       examAuthorityKeys: context.trust.examAuthorityKeys,
     })
   );

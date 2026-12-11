@@ -3,13 +3,13 @@
  *
  * TypedCode は演習授業の全工程で使う: casual(素のエディタ) / class(授業) /
  * assignment(課題) / exam(試験)。**モードは URL パスから確定**する
- * (`/exam` `/class` `/assignment`、他は casual)。sticky フラグは持たない
- * (path はリロードで永続するため)。試験の整合性は封印パッケージの暗号束縛 (ADR-0006)
+ * (`/exam` `/class` `/assignment`、`/` は casual、配布物の作業スペース `/w/class/…` は方針から。#646)。
+ * sticky フラグは持たない (path はリロードで永続するため)。試験の整合性は封印パッケージの暗号束縛 (ADR-0006)
  * が担保するので、モードに「閉じ込める」必要はない。
  *
  * 実装状況 (ADR-0011 PR1–3, develop マージ済み): routing + 能力モデル + exam の path 化 +
- * proof への mode 記録、能力差の実配線 (assignment はスクショ off 等)、storage のモード別
- * 名前空間化 (core/storageKeys.ts) まで完了。
+ * proof への mode 記録、能力差の実配線 (assignment はスクショ off 等)、storage の
+ * 名前空間化 (core/storageKeys.ts。授業・課題の配布物は作業スペースごと = #646 / ADR-0062) まで完了。
  * **class 固有の能力 (ADR-0014)**: 問題表示 (problemPanel) + 受動的 fullscreen 記録
  * (fullscreenTracking + fullscreenBanner=false) を実装。問題は平文 `.tcclass` で配布
  * (tier ① 自己申告、封印なし・root 束縛なし)。監督は教室の物理在室で担保。
@@ -17,6 +17,7 @@
  */
 
 import type { ClassPolicy } from '@typedcode/shared';
+import { classWorkspaceFromPath, type ClassWorkspace, type StorageNamespace } from './workspace.js';
 
 export type EditorMode = 'casual' | 'class' | 'assignment' | 'exam';
 
@@ -127,30 +128,55 @@ export const MODE_CAPABILITIES: Record<EditorMode, ModeCapabilities> = {
   exam: EXAM,
 };
 
-/** URL パスの先頭セグメントからモードを確定する (editor mode 解決用)。 */
-export function resolveModeFromPath(pathname: string): EditorMode {
-  const seg = pathname.replace(/^\/+/, '').split('/')[0]?.toLowerCase() ?? '';
-  switch (seg) {
-    case 'exam':
-      return 'exam';
-    case 'class':
-      return 'class';
-    case 'assignment':
-      return 'assignment';
-    default:
-      return 'casual';
-  }
-}
-
 /**
  * ルート (#644。ADR-0015 のランディングを置き換え): エディタモードに加え `'not-found'` を持つ。
  * `/` (と互換の `/casual`) は練習 (casual) のエディタを直接開く。**未知パスは黙って casual にせず**
  * `'not-found'` に落とす — タイポ (`/exsm` 等) で「試験のつもりが練習」になる事故を防ぐ (ADR-0015 から引き継ぐ)。
+ * 配布物の作業スペース (`/w/class/…`。#646) の URL が壊れているときも同じ (別の作業スペースに記録を混ぜない)。
  */
 export type Route = 'not-found' | EditorMode;
 
-/** URL パスの先頭セグメントからルートを確定する。`/`・`/casual` → 'casual'、未知 → 'not-found'。 */
+/**
+ * 開いた場所 (#646)。mode・保存領域の名前空間・作業スペースの方針は、ここで URL から同期的に決まる。
+ * `main.ts` がタブを作る前に 1 回だけ解決する (typing-proof@1 は mode を root に束縛し、後から変えられない)。
+ */
+export interface EditorLocation {
+  mode: EditorMode;
+  namespace: StorageNamespace;
+  /** 配布物の作業スペース。入口 (`/` `/class` `/assignment` `/exam`) では null */
+  classWorkspace: ClassWorkspace | null;
+}
+
+/** 入口ごとの従来の名前空間 (ADR-0011)。casual は接尾辞なし (既存のセッションを移さずに開くため) */
+export function modeNamespace(mode: EditorMode): StorageNamespace {
+  return mode === 'casual' ? '' : `-${mode}`;
+}
+
+/** URL パスから開く場所を決める。知らないパス・壊れた作業スペースの URL は null (エディタを起動しない)。 */
+export function resolveEditorLocation(pathname: string): EditorLocation | null {
+  const classWorkspace = classWorkspaceFromPath(pathname);
+  if (classWorkspace) {
+    return { mode: classWorkspace.mode, namespace: classWorkspace.namespace, classWorkspace };
+  }
+  const mode = entryModeFromPath(pathname);
+  return mode && { mode, namespace: modeNamespace(mode), classWorkspace: null };
+}
+
+/**
+ * 多重起動の検出 (`SingleInstanceGuard`) の名前。作業スペースごとに分け、同じ作業スペースだけを二重起動とみなす。
+ * 入口では mode の id のまま (前の版のエディタと同じロックを取り合う必要がある)。
+ */
+export function instanceGuardName(location: EditorLocation): string {
+  return location.classWorkspace ? location.namespace.slice(1) : location.mode;
+}
+
+/** URL パスからルートを確定する。`/`・`/casual` → 'casual'、未知 → 'not-found'。 */
 export function resolveRoute(pathname: string): Route {
+  return resolveEditorLocation(pathname)?.mode ?? 'not-found';
+}
+
+/** 入口のパスの先頭セグメントからモードを決める。入口でなければ null */
+function entryModeFromPath(pathname: string): EditorMode | null {
   const seg = pathname.replace(/^\/+/, '').split('/')[0]?.toLowerCase() ?? '';
   switch (seg) {
     case '':
@@ -163,7 +189,7 @@ export function resolveRoute(pathname: string): Route {
     case 'exam':
       return 'exam';
     default:
-      return 'not-found'; // 未知パスはエディタを起動しない
+      return null; // 未知パスはエディタを起動しない
   }
 }
 

@@ -1,8 +1,8 @@
 /**
  * リセット確認ダイアログ (`#reset-dialog`) の差し込みと確定処理 (#323)。
  *
- * リセットが消すのは現在のモードのデータだけ (`utils/StorageClearHelper.ts`)。ダイアログには、消えるモード名と
- * そのモードのタブ数を開くたびに差し込む。静的 HTML の `#reset-scope` に、表示文のほか、E2E が読む状態契約の
+ * リセットが消すのは現在の入口・作業スペースのデータだけ (`utils/StorageClearHelper.ts`)。ダイアログには、消えるモード名
+ * (配布物の作業スペースなら classId も。#646) とタブ数を開くたびに差し込む。静的 HTML の `#reset-scope` に、表示文のほか、E2E が読む状態契約の
  * `data-mode` (モード id) と `data-tab-count` (タブ数) も付ける。
  */
 
@@ -13,21 +13,24 @@ import { showStaticDialog, type DialogA11yHandle } from '@typedcode/app-ui/dialo
 import { clearCurrentModeData } from '../utils/StorageClearHelper.js';
 import { showNotification } from './AppHelpers.js';
 
-/** `#reset-scope` に、消えるモード名とタブ数の文と状態契約の属性を差し込む。 */
+/** `#reset-scope` に、消える範囲 (モード名。作業スペースなら classId も) とタブ数の文と状態契約の属性を差し込む。 */
 export function fillResetScope(
   el: Pick<HTMLElement, 'textContent' | 'setAttribute'>,
   mode: EditorMode,
-  tabCount: number
+  tabCount: number,
+  classId: string | null = null
 ): void {
-  el.textContent = t('resetDialog.scope', { mode: t(`feature.${mode}`), count: tabCount });
+  const params = { mode: t(`feature.${mode}`), count: tabCount };
+  el.textContent =
+    classId === null ? t('resetDialog.scope', params) : t('resetDialog.scopeWorkspace', { ...params, classId });
   el.setAttribute('data-mode', mode);
   el.setAttribute('data-tab-count', String(tabCount));
 }
 
 /** ダイアログを開く直前に呼ぶ。現在のモードとタブ数を差し込む。 */
-export function prepareResetDialog(ctx: Pick<AppContext, 'mode' | 'tabManager'>): void {
+export function prepareResetDialog(ctx: Pick<AppContext, 'mode' | 'classWorkspace' | 'tabManager'>): void {
   const scope = document.getElementById('reset-scope');
-  if (scope) fillResetScope(scope, ctx.mode, ctx.tabManager?.getTabCount() ?? 0);
+  if (scope) fillResetScope(scope, ctx.mode, ctx.tabManager?.getTabCount() ?? 0, ctx.classWorkspace?.classId);
 }
 
 /**
@@ -62,7 +65,7 @@ export async function confirmReset(ctx: Pick<AppContext, 'skipBeforeUnload' | 't
  * 閉じた設定メニューの項目ではなく設定ボタン (`aria-controls` の制御元) へ戻る。
  */
 export function setupResetDialog(
-  ctx: Pick<AppContext, 'mode' | 'tabManager' | 'skipBeforeUnload' | 'settingsDropdown'>
+  ctx: Pick<AppContext, 'mode' | 'classWorkspace' | 'tabManager' | 'skipBeforeUnload' | 'settingsDropdown'>
 ): void {
   const resetDialog = document.getElementById('reset-dialog');
   if (!resetDialog) return;

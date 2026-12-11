@@ -12,7 +12,6 @@
  */
 
 import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';
-import { ALL_CHECKPOINT_KEY_ENVIRONMENTS } from '../checkpointKeys/keyEnvironment.js';
 import {
   parseExamPackageManifest,
   verifyExamBinding,
@@ -29,6 +28,7 @@ import {
   deriveIntegrity,
   fail,
   keyEntry,
+  withKeyEnvironment,
 } from './checkResults.js';
 import type {
   SpecCheck,
@@ -60,13 +60,21 @@ function signedCheckpointsFailedOnTrust(result: SignedCheckpointsVerificationRes
 }
 
 /** 署名 cp の detail から鍵の信頼状態を集める。同じ鍵・同じ状態は 1 件にまとめ、anchor は最後のもの */
-function checkpointKeys(proof: ProofFile, result: SignedCheckpointsVerificationResult): SpecTrustedKey[] {
+function checkpointKeys(
+  proof: ProofFile,
+  result: SignedCheckpointsVerificationResult,
+  context: SpecVerificationContext
+): SpecTrustedKey[] {
   const signed = (proof.checkpoints ?? []).filter((cp) => !!cp.signature);
   const byIdentity = new Map<string, SpecTrustedKey>();
   result.details.forEach((detail, i) => {
     if (detail.keyStatus === undefined) return;
     // details は署名 cp の順に積まれる (検査で落ちたらそこで止まる) ので、i 番目の detail は i 番目の署名 cp
-    const entry = keyEntry('checkpoint', detail.keyId, detail.keyStatus, signed[i]?.signature?.payload.serverTimestamp);
+    const key = keyEntry('checkpoint', detail.keyId, detail.keyStatus, signed[i]?.signature?.payload.serverTimestamp);
+    const entry =
+      detail.keyStatus === 'unknown'
+        ? key
+        : withKeyEnvironment(key, detail.keyEnvironment, context.trust.checkpointKeyEnvironments);
     byIdentity.set(`${entry.keyId ?? ''}\u0000${entry.status}`, entry);
   });
   return [...byIdentity.values()];
@@ -118,6 +126,8 @@ function sessionAnchorCheck(proof: ProofFile, r: FullVerificationResult): SpecCh
   if (proof.exam) return r.sessionTokenMismatch === true ? fail('token-session-mismatch') : NOT_APPLICABLE;
   if (r.rootAnchorFailure) return fail(r.rootAnchorFailure.code);
   if (r.sessionTokenMismatch === true) return fail('token-session-mismatch');
+  // token は検査を通ったが、信頼しない環境の鍵 (#321 / #987)。token が無いのと同じ (root が合うときだけ付く)
+  if (r.rootAnchorUntrustedKey) return NOT_APPLICABLE;
   return r.rootValid === true && r.rootAnchored === true ? PASS : NOT_CHECKED;
 }
 
@@ -183,7 +193,9 @@ async function sessionTokenKeys(proof: ProofFile, context: SpecVerificationConte
   // verifyProofFile の中 (verifyInitialHashRoot) と同じ入力で同じ関数を呼ぶ。鍵の状態は判定ではなく記録に使う
   const tokenResult = await verifySessionStartToken(token, context.trust.checkpointKeys);
   if (tokenResult.keyStatus === undefined) return [];
-  return [keyEntry('session-token', tokenResult.keyId, tokenResult.keyStatus, token.payload.issuedAt)];
+  const key = keyEntry('session-token', tokenResult.keyId, tokenResult.keyStatus, token.payload.issuedAt);
+  if (tokenResult.keyStatus === 'unknown') return [key];
+  return [withKeyEnvironment(key, tokenResult.environment, context.trust.checkpointKeyEnvironments)];
 }
 
 /**
@@ -200,9 +212,8 @@ export async function verifyLegacyTypingProof(
     ...normalizeAcceptancePolicy(context.policy ?? {}),
     mode,
     signedCheckpointKeyRegistry: context.trust.checkpointKeys,
-    // 信頼の範囲は呼び出し側が渡した鍵の一覧そのもの (#321)。鍵の環境では絞らない: 一覧に staging の鍵を
-    // 入れるかどうかを呼び出し側が決める (既定の環境の範囲に黙って落とさない。不変条件 15)
-    trustedKeyEnvironments: ALL_CHECKPOINT_KEY_ENVIRONMENTS,
+    // 時刻証拠に数える環境は呼び出し側が渡した範囲 (#987。既定の範囲に黙って落とさない。不変条件 16)
+    trustedKeyEnvironments: context.trust.checkpointKeyEnvironments,
     // 入口が自分で検証した束縛の結果だけを渡す (呼び出し側の申告は受けない。ADR-0054 §1)
     examBindingVerified: problem.binding?.valid === true,
   });
@@ -231,7 +242,7 @@ export async function verifyLegacyTypingProof(
 
   const keys = [
     ...(await sessionTokenKeys(proof, context)),
-    ...(signedCheckpoints ? checkpointKeys(proof, signedCheckpoints) : []),
+    ...(signedCheckpoints ? checkpointKeys(proof, signedCheckpoints, context) : []),
     ...problem.keys,
   ];
 

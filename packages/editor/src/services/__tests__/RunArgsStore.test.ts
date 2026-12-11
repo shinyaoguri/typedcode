@@ -17,14 +17,14 @@ function unwritableStorage(): Storage {
 
 describe('RunArgsStore (#712)', () => {
   beforeEach(() => {
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     localStorage.clear();
   });
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     localStorage.clear();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
   });
 
   it('returns the saved arguments verbatim, including spaces, Japanese and empty strings', () => {
@@ -42,7 +42,7 @@ describe('RunArgsStore (#712)', () => {
 
   it('keeps the arguments of one mode out of the other modes', () => {
     RunArgsStore.set('tab-a', ['A']);
-    setStorageNamespace('exam');
+    setStorageNamespace('-exam');
     expect(RunArgsStore.get('tab-a')).toEqual([]);
   });
 
@@ -103,11 +103,11 @@ describe('RunArgsStore (#712)', () => {
 
   it('clears the arguments of every tab of the current mode only', () => {
     RunArgsStore.set('tab-a', ['A']);
-    setStorageNamespace('exam');
+    setStorageNamespace('-exam');
     RunArgsStore.set('tab-x', ['X']);
     RunArgsStore.clearAll();
     expect(localStorage.getItem(runArgsKey())).toBeNull();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     expect(RunArgsStore.get('tab-a')).toEqual(['A']);
   });
 

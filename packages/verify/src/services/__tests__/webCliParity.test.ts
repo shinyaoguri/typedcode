@@ -687,6 +687,22 @@ describe('web ↔ CLI parity (#216)', () => {
     expect(cli.assurance.temporal).toBe('unanchored');
   });
 
+  it('reports the same analysis coverage, and keeps a proof without keystrokes valid (#721)', async () => {
+    // 打鍵のイベントを持たない proof: 材料が足りないだけで、検証の失敗にも要確認度にもしない
+    const proof = await buildPlainProof();
+
+    const web = await runProofVerification(proof, { mode: 'fast', signedCheckpointKeyRegistry: registry });
+    const cli = await verifyProof(proof, { mode: 'fast', signedCheckpointKeyRegistry: registry });
+
+    expect(cli.analysis.coverage).toMatchObject({
+      keystrokeSamples: { status: 'not-evaluated', dwellSamples: 0 },
+      editEvidence: { insertedChars: 3, unattributedChars: 3, unattributedEdits: 3 },
+    });
+    expect(web.analysis?.coverage).toEqual(cli.analysis.coverage);
+    expect([web.valid, cli.valid]).toEqual([true, true]);
+    expect([web.analysis?.reviewPriority, cli.analysis.reviewPriority]).toEqual([0, 0]);
+  });
+
   it('agrees on an exam proof whose package was not provided (binding unverified)', async () => {
     const proof = await buildPlainProof(forgedExamContext());
 

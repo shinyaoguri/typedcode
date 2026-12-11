@@ -20,7 +20,7 @@ export const DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS: readonly CheckpointKey
   'development',
 ]);
 
-/** すべての環境。呼び出し側が渡した鍵の一覧そのものを信頼の範囲にするとき (仕様別の入口) に使う */
+/** すべての環境。受理の判断をしない自己点検 (editor の export 直後の検証) のように、環境で区別しないときに使う */
 export const ALL_CHECKPOINT_KEY_ENVIRONMENTS: readonly CheckpointKeyEnvironment[] = Object.freeze([
   'production',
   'staging',

@@ -5,7 +5,7 @@
  * 別物として扱う:
  *
  * - `skipBeforeUnload` (リセット確定): 全消去して起動し直すので、**保存も確認も両方飛ばす**
- * - `skipUnloadConfirm` (表示言語の切替): 作業は失われず同じセッションが
+ * - `skipUnloadConfirm` (表示言語の切替・作業スペースへの移動 #646): 作業は失われず同じセッションが
  *   続くので、**確認だけ出さず、保存は通常どおり行う**。ここで `skipBeforeUnload` を流用すると
  *   リロード復元に必要な保存まで飛び、セッションとチェーンが続かなくなる (#445)
  */
@@ -39,7 +39,7 @@ export function handleBeforeUnload(ctx: BeforeUnloadContext, e: Pick<BeforeUnloa
     // ignore - sessionStorageへの同期保存も失敗する可能性がある（QuotaExceeded等）
   }
 
-  // 作業が失われない遷移 (モード移動・表示言語の切替) では確認を出さない
+  // 作業が失われない遷移 (作業スペースへの移動・表示言語の切替) では確認を出さない
   if (ctx.skipUnloadConfirm) return;
 
   const activeProof = ctx.tabManager?.getActiveProof();

@@ -101,6 +101,53 @@ export interface AnalyzerStatus {
   discardedSignals?: number;
 }
 
+/**
+ * 打鍵の試料の状態 (#721)。
+ *
+ * - `not-evaluated`: 打鍵のイベントが無い、またはイベントの総数が少なく計算できない
+ * - `insufficient`: 打鍵はあるが、試料が `requiredDwellSamples` に届かない (打鍵動態の分析器は黙る)
+ * - `sufficient`: 足りている。このとき打鍵動態の所見が 0 件で、その分析器が `ok` なら「見て何も無かった」と読める
+ */
+export type KeystrokeSampleStatus = 'not-evaluated' | 'insufficient' | 'sufficient';
+
+/** 打鍵動態の分析に使える試料の量 (#721)。 */
+export interface KeystrokeSampleCoverage {
+  status: KeystrokeSampleStatus;
+  /** キー押下時間 (dwell) を測れた打鍵の数。 */
+  dwellSamples: number;
+  /** 打鍵動態の分析に要る dwell の試料数 (`MIN_DWELL_SAMPLES`)。 */
+  requiredDwellSamples: number;
+}
+
+/**
+ * 挿入した文字数を、記録の中で結び付けられた根拠ごとに分けた量 (#721)。単位は文字 (`insertedCharCount`)。
+ * 5 つの内訳の和が `insertedChars` になる。数え方と限界は `coverage.ts`。
+ */
+export interface EditEvidenceCoverage {
+  /** `contentChange` で挿入した文字数の合計。貼り付けの監査イベントと `templateInjection` は含まない。 */
+  insertedChars: number;
+  /** 直前の打鍵がそのまま出した文字・改行・字下げ。 */
+  keystrokeChars: number;
+  /** 直前の打鍵が起こしたまとまった挿入 (補完の確定・括弧の自動閉じ・行の複製など)。 */
+  editorAssistChars: number;
+  /** IME の変換 (composition に対応付いた編集)。変換中の置き換えも数えるので、残った文字数より多い。 */
+  imeChars: number;
+  /** 別の記録・所見が扱うもの (貼り付け・ドロップ・一括挿入・検証済みの内部ペースト・undo / redo)。 */
+  recordedSeparatelyChars: number;
+  /**
+   * 上のどれとも結び付けられなかった量。**不正を意味しない**: マウスでの補完の確定・音声入力・支援技術もここに入る。
+   */
+  unattributedChars: number;
+  /** `unattributedChars` を作った編集の数。 */
+  unattributedEdits: number;
+}
+
+/** 分析の材料がどれだけあったか (#721)。所見でも判定でもなく、`reviewPriority` に寄与しない。 */
+export interface AnalysisCoverage {
+  keystrokeSamples: KeystrokeSampleCoverage;
+  editEvidence: EditEvidenceCoverage;
+}
+
 /** 分析レポート。判定 (pass/fail) は含めない。 */
 export interface AnalysisReport {
   /** 走らせた分析器の id → version (出自記録・再現性)。互換のため残す (正本は `analyzerStatus`)。 */
@@ -113,6 +160,13 @@ export interface AnalysisReport {
    * 読み手は**無ければ「分析できたか不明」として扱い**、正常なゼロ signal と見なさないこと。
    */
   analyzerStatus: Record<string, AnalyzerStatus>;
+  /**
+   * 分析の材料がどれだけあったか (#721)。signal 0 件を「見て何も無かった」と読んでよいかの手掛かり。
+   *
+   * このフィールドより前に書かれた JSON には無く、イベントの一覧が無い proof にも付かない。読み手は
+   * **無ければ「不明」として扱い**、材料が足りていたと見なさないこと。
+   */
+  coverage?: AnalysisCoverage;
   signals: AnalysisSignal[];
   /** 0..1 の「要確認」優先度。**判定ではない**。 */
   reviewPriority: number;

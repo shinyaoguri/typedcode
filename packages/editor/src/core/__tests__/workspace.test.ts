@@ -1,0 +1,126 @@
+import { CLASS_POLICY_PRESETS, type ClassPolicy } from '@typedcode/shared';
+import { describe, expect, it } from 'vitest';
+import { ALL_EDITOR_MODES, modeNamespace } from '../mode.js';
+import {
+  classPolicyFromName,
+  classPolicyName,
+  classWorkspaceFor,
+  classWorkspaceFromPath,
+  classWorkspacePath,
+  policyForPackage,
+  workspaceNamespace,
+} from '../workspace.js';
+
+const { classroom } = CLASS_POLICY_PRESETS;
+const takeHome = CLASS_POLICY_PRESETS['take-home'];
+
+/** 方針の 8 通りすべて */
+const ALL_POLICIES: ClassPolicy[] = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => ({
+  screenshots: (n & 4) !== 0,
+  fullscreenTracking: (n & 2) !== 0,
+  preExportBestEffort: (n & 1) !== 0,
+}));
+
+describe('workspaceNamespace', () => {
+  it('names a class workspace by kind, encoded classId and policy', () => {
+    expect(classWorkspaceFor('情報 A', classroom)?.namespace).toBe('-w:class:%E6%83%85%E5%A0%B1%20A:classroom');
+  });
+
+  it('separates two policies of the same classId', () => {
+    expect(classWorkspaceFor('week-1', classroom)?.namespace).not.toBe(
+      classWorkspaceFor('week-1', takeHome)?.namespace
+    );
+  });
+
+  it('separates a class and an exam that share the same id', () => {
+    expect(workspaceNamespace('class', 'week-1')).not.toBe(workspaceNamespace('exam', 'week-1'));
+    expect(workspaceNamespace('class', 'week-1', 'classroom')).not.toBe(
+      workspaceNamespace('exam', 'week-1', 'classroom')
+    );
+  });
+
+  it('keeps an id that contains the separator from colliding with an id plus a qualifier', () => {
+    expect(workspaceNamespace('class', 'a:classroom')).not.toBe(workspaceNamespace('class', 'a', 'classroom'));
+  });
+
+  it('never equals an entry namespace, even when the classId is the name of a mode', () => {
+    const entries = ALL_EDITOR_MODES.map(modeNamespace);
+    for (const id of ['casual', 'class', 'assignment', 'exam']) {
+      expect(entries).not.toContain(workspaceNamespace('class', id, 'classroom'));
+    }
+  });
+});
+
+describe('class policy names', () => {
+  it('names the two presets after the preset and the other policies after their three bits', () => {
+    expect(ALL_POLICIES.map(classPolicyName)).toEqual([
+      'take-home',
+      'custom-001',
+      'custom-010',
+      'custom-011',
+      'custom-100',
+      'custom-101',
+      'custom-110',
+      'classroom',
+    ]);
+  });
+
+  it('turns every name back into the same policy', () => {
+    for (const policy of ALL_POLICIES) expect(classPolicyFromName(classPolicyName(policy))).toEqual(policy);
+  });
+
+  it('rejects the bit spelling of a preset, which would split one workspace into two', () => {
+    expect(classPolicyFromName('custom-111')).toBeNull();
+    expect(classPolicyFromName('custom-000')).toBeNull();
+  });
+});
+
+describe('class workspace URL', () => {
+  it('returns to the same workspace for ids that need escaping', () => {
+    for (const id of ['week-1', 'a/b', 'a:b', '100%', '%2F', '情報 A', '?q#h', '...']) {
+      const workspace = classWorkspaceFor(id, takeHome)!;
+      const { pathname } = new URL(classWorkspacePath(workspace), 'https://typedcode.test');
+      expect(classWorkspaceFromPath(pathname)).toEqual(workspace);
+    }
+  });
+
+  it('accepts a trailing slash and any letter case except in the classId', () => {
+    expect(classWorkspaceFromPath('/W/Class/Week-1/ClassRoom/')?.namespace).toBe('-w:class:Week-1:classroom');
+  });
+
+  it.each([
+    ['a missing policy', '/w/class/week-1'],
+    ['an empty classId', '/w/class//classroom'],
+    ['an unknown kind', '/w/exam/week-1/classroom'],
+    ['an unknown policy', '/w/class/week-1/custom-12'],
+    ['an extra segment', '/w/class/week-1/classroom/x'],
+    ['a broken percent escape', '/w/class/%zz/classroom'],
+  ])('rejects %s', (_label, path) => {
+    expect(classWorkspaceFromPath(path)).toBeNull();
+  });
+
+  it('refuses a classId that cannot survive a URL, instead of opening the workspace of another id', () => {
+    for (const id of ['', '.', '..', '\ud800']) expect(classWorkspaceFor(id, classroom)).toBeNull();
+  });
+});
+
+describe('policyForPackage', () => {
+  it('uses the policy of the package wherever it is loaded', () => {
+    expect(policyForPackage(takeHome, { mode: 'class', classWorkspace: null })).toEqual(takeHome);
+  });
+
+  it('treats a package without a policy as take-home when it is loaded from practice', () => {
+    expect(policyForPackage(undefined, { mode: 'casual', classWorkspace: null })).toEqual(takeHome);
+  });
+
+  it('gives a package without a policy the policy of the /class or /assignment entry', () => {
+    expect(policyForPackage(undefined, { mode: 'class', classWorkspace: null })).toEqual(classroom);
+    expect(policyForPackage(undefined, { mode: 'assignment', classWorkspace: null })).toEqual(takeHome);
+  });
+
+  it('keeps the policy of the open workspace for a package without a policy', () => {
+    const custom: ClassPolicy = { screenshots: true, fullscreenTracking: false, preExportBestEffort: false };
+    const classWorkspace = classWorkspaceFor('week-1', custom);
+    expect(policyForPackage(undefined, { mode: 'class', classWorkspace })).toEqual(custom);
+  });
+});

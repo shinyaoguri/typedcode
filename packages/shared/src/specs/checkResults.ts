@@ -5,6 +5,8 @@
  * 仕様ごとの検証器は、ここの関数で `checks` と `trust.keys` を組み、整合性は `deriveIntegrity` だけで導く。
  */
 
+import { isCheckpointKeyEnvironmentTrusted } from '../checkpointKeys/keyEnvironment.js';
+import type { CheckpointKeyEnvironment } from '../checkpointKeys/registry.js';
 import type { RegistryKeyTrustStatus } from '../checkpointKeys/keyValidity.js';
 import type { SpecCheck, SpecChecks, SpecIntegrity, SpecTrustedKey } from './types.js';
 
@@ -50,6 +52,20 @@ export function keyEntry(
   const at = normalizeAnchor(anchor);
   if (at !== undefined) entry.anchor = at;
   return entry;
+}
+
+/**
+ * registry にある署名 cp・session token の鍵の記録に、環境が信頼の範囲の外ならその環境を足す (#987)。
+ * 範囲の判定は legacy の検証器と同じ `isCheckpointKeyEnvironmentTrusted` (環境の無いエントリは信頼しない)。
+ * 未登録の鍵 (`unknown`) には環境が無いので、呼び出し側は使わない。
+ */
+export function withKeyEnvironment(
+  entry: SpecTrustedKey,
+  environment: CheckpointKeyEnvironment | undefined,
+  trusted: readonly CheckpointKeyEnvironment[]
+): SpecTrustedKey {
+  if (isCheckpointKeyEnvironmentTrusted(environment, trusted)) return entry;
+  return { ...entry, untrustedEnvironment: environment ?? 'unlabeled' };
 }
 
 /**

@@ -167,7 +167,7 @@ describe('SessionStorageService', () => {
   beforeEach(() => {
     // テストごとに IndexedDB を丸ごと差し替えて分離する
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     // サービスの console.log / error を黙らせる (失敗時の診断は throw 側で出る)
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -930,7 +930,7 @@ describe('SessionStorageService', () => {
       await service.saveTab(makeTab('tab-1', casual.sessionId));
       service.close();
 
-      setStorageNamespace('exam');
+      setStorageNamespace('-exam');
       const exam = new SessionStorageService();
       service = exam;
       await exam.initialize();

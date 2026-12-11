@@ -51,6 +51,7 @@ function open(): void {
 describe('reset dialog a11y', () => {
   let ctx: {
     mode: 'casual';
+    classWorkspace: null;
     tabManager: null;
     skipBeforeUnload: boolean;
     settingsDropdown: InstanceType<typeof SettingsDropdown>;
@@ -60,7 +61,7 @@ describe('reset dialog a11y', () => {
     document.body.innerHTML = HTML;
     const settingsDropdown = new SettingsDropdown();
     settingsDropdown.initialize({ buttonId: 'settings-btn', dropdownId: 'settings-dropdown' });
-    ctx = { mode: 'casual', tabManager: null, skipBeforeUnload: false, settingsDropdown };
+    ctx = { mode: 'casual', classWorkspace: null, tabManager: null, skipBeforeUnload: false, settingsDropdown };
     setupResetDialog(ctx);
   });
 

@@ -108,14 +108,23 @@ const poswResult = await verifyPoSW(previousHash, eventDataString, event.posw);
 
 #### 仕様別の検証 (`verifyProofBySpec`)
 
-proof の版から検証器を 1 つだけ選び、対応状況・項目別の検査・保証範囲・鍵の信頼・受理を分けた結果を返す入口 (#809。規則は [system-spec §6.5](../../docs/system-spec.md))。信頼する鍵と評価時刻は必ず渡す (既定の registry に落とさない)。いまは legacy の proof `1.2.0` だけを読み、それ以外の版は `unsupported` を返す。公式 Web / CLI はまだ `verifyProofFile` を使っており、切り替えは #811。結果の型名は内部用で、公開名は #811 で確定する。
+proof の版から検証器を 1 つだけ選び、対応状況・項目別の検査・保証範囲・鍵の信頼・受理を分けた結果を返す入口 (#809。規則は [system-spec §6.5](../../docs/system-spec.md))。信頼する鍵・時刻の証拠に数える鍵の環境・評価時刻は必ず渡す (既定の registry や既定の範囲に落とさない)。鍵の一覧は環境で絞らずに渡す (範囲の外の環境の鍵の証拠は、失敗ではなく「証拠が無い」になる。#987)。いまは legacy の proof `1.2.0` だけを読み、それ以外の版は `unsupported` を返す。公式 Web / CLI はまだ `verifyProofFile` を使っており、切り替えは #811。結果の型名は内部用で、公開名は #811 で確定する。
 
 ```typescript
-import { verifyProofBySpec, CHECKPOINT_PUBLIC_KEYS, EXAM_AUTHORITY_KEYS } from '@typedcode/shared';
+import {
+  verifyProofBySpec,
+  trustedCheckpointKeyEnvironments,
+  CHECKPOINT_PUBLIC_KEYS,
+  EXAM_AUTHORITY_KEYS,
+} from '@typedcode/shared';
 
 const result = await verifyProofBySpec(JSON.parse(proofJson), {
   mode: 'full',
-  trust: { checkpointKeys: CHECKPOINT_PUBLIC_KEYS, examAuthorityKeys: EXAM_AUTHORITY_KEYS },
+  trust: {
+    checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
+    checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false }),
+    examAuthorityKeys: EXAM_AUTHORITY_KEYS,
+  },
   evaluationTime: '2026-11-20T00:00:00.000Z',
   examPackage: undefined, // exam の proof なら .tcexam を JSON.parse した値
 });

@@ -249,8 +249,8 @@ body:not(.has-problem-panel) #toggle-problem-btn {
   display: none;
 }
 
-/* 「問題を読み込む」は非封印の問題モード (授業/課題) のみ表示。capabilities.problemPanel &&
-   !sealedProblem のとき body.can-load-problem が付く (exam は封印ゲートで入るので出さない。ADR-0015)。 */
+/* 「問題を読み込む」は試験以外 (練習・授業・課題) で表示。capabilities.sealedProblem でないとき
+   body.can-load-problem が付く (exam は封印ゲートで入るので出さない。ADR-0015 / #646)。 */
 body:not(.can-load-problem) #load-problem-btn {
   display: none;
 }

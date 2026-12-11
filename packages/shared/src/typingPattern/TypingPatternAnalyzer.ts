@@ -18,6 +18,7 @@ import type {
   PatternJudgment,
 } from '../types/index.js';
 import { DEFAULT_TYPING_PATTERN_ANALYZER_CONFIG } from '../types/typingPattern.js';
+import { dwellTimeSample, MAX_VALID_KEY_TIME_MS } from './dwellSamples.js';
 
 // ============================================================================
 // TypingPatternAnalyzer クラス
@@ -74,7 +75,6 @@ export class TypingPatternAnalyzer {
     const dwellTimes: number[] = [];
     const flightTimes: number[] = [];
     const keySpecificDwellTimes: Record<string, number[]> = {};
-    const MAX_VALID_TIME = 10000;
 
     let backspaceCount = 0;
     let totalKeystrokes = 0;
@@ -84,23 +84,22 @@ export class TypingPatternAnalyzer {
       const data = event.data as KeystrokeDynamicsData | null;
       if (!data || typeof data !== 'object') return;
 
-      if (event.type === 'keyUp' && 'dwellTime' in data && data.dwellTime !== undefined) {
-        if (data.dwellTime >= 0 && data.dwellTime <= MAX_VALID_TIME) {
-          dwellTimes.push(data.dwellTime);
+      const dwellTime = dwellTimeSample(event);
+      if (dwellTime !== undefined) {
+        dwellTimes.push(dwellTime);
 
-          // キー別にも収集
-          if (data.key) {
-            const key = data.key.toLowerCase();
-            if (!keySpecificDwellTimes[key]) {
-              keySpecificDwellTimes[key] = [];
-            }
-            keySpecificDwellTimes[key].push(data.dwellTime);
+        // キー別にも収集
+        if (data.key) {
+          const key = data.key.toLowerCase();
+          if (!keySpecificDwellTimes[key]) {
+            keySpecificDwellTimes[key] = [];
           }
+          keySpecificDwellTimes[key].push(dwellTime);
         }
       }
 
       if (event.type === 'keyDown' && 'flightTime' in data && data.flightTime !== undefined) {
-        if (data.flightTime >= 0 && data.flightTime <= MAX_VALID_TIME) {
+        if (data.flightTime >= 0 && data.flightTime <= MAX_VALID_KEY_TIME_MS) {
           flightTimes.push(data.flightTime);
         }
         totalKeystrokes++;

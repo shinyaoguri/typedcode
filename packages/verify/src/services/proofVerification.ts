@@ -17,7 +17,6 @@ import {
   deriveAssurance,
   findCheckpointPublicKey,
   identifyProofSpec,
-  isCheckpointKeyEnvironmentTrusted,
   parseVersionStrict,
   runAnalysis,
   summarizeAnalysisForAssurance,
@@ -357,6 +356,7 @@ export async function runProofVerification(
 /**
  * 仕様の入口 (typing-proof@1) の署名 cp のカード用の詳細。個別の cp の結果 (`details`) は shared が返さず、署名 cp の検査は
  * 全体で 1 つ (`pass` なら全部通った) なので、`validCount` は検査が通ったときだけ署名数にする (通らなければ 0)。
+ * 信頼しない環境の鍵 (`untrustedKeys`) は、検査を全部通ったうえで数えなかったものなので、legacy と同じく署名数にする (#987)。
  */
 function buildSpecSignedCheckpointReport(
   checkpoints: readonly CheckpointData[],
@@ -364,17 +364,16 @@ function buildSpecSignedCheckpointReport(
   registry: readonly CheckpointPublicKey[] | undefined
 ): SignedCheckpointReport {
   const report = buildSignedCheckpointReport(checkpoints, result, registry);
-  return { ...report, validCount: result.anchored && result.valid ? report.signedCount : 0 };
+  const allPassed = (result.anchored && result.valid) || (result.untrustedKeys?.length ?? 0) > 0;
+  return { ...report, validCount: allPassed ? report.signedCount : 0 };
 }
 
-/** 仕様別の入口に渡す信頼。鍵は registry をビルドが信頼する環境で絞ったものだけ (verify-cli の `trustInput` と同じ。#811 の引き継ぎ) */
+/** 仕様別の入口に渡す信頼。鍵の一覧は絞らず、このビルドが時刻証拠に数える環境の範囲を渡す (verify-cli の `trustInput` と同じ。#987) */
 function trustInput(options: RunProofVerificationOptions): SpecVerificationContext['trust'] {
-  const trusted = trustedKeyEnvironmentsForBuild(options.trustStagingKeys);
   return {
     label: 'verify',
-    checkpointKeys: (options.signedCheckpointKeyRegistry ?? CHECKPOINT_PUBLIC_KEYS).filter((key) =>
-      isCheckpointKeyEnvironmentTrusted(key.environment, trusted)
-    ),
+    checkpointKeys: options.signedCheckpointKeyRegistry ?? CHECKPOINT_PUBLIC_KEYS,
+    checkpointKeyEnvironments: trustedKeyEnvironmentsForBuild(options.trustStagingKeys),
     examAuthorityKeys: options.examAuthorityRegistry ?? EXAM_AUTHORITY_KEYS,
   };
 }

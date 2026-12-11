@@ -276,7 +276,7 @@ describe('TabManager closing a tab (#342 / #317)', () => {
   beforeEach(() => {
     // テストごとに IndexedDB を丸ごと差し替えて分離する
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     log = [];
     appendDelayMs = 0;
     MockPoswWorker.instances = [];
@@ -577,7 +577,7 @@ describe('TabManager closing a tab in exam mode (closedTabPolicy: delete)', () =
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('exam');
+    setStorageNamespace('-exam');
     log = [];
     appendDelayMs = 0;
     MockPoswWorker.instances = [];
@@ -692,7 +692,7 @@ describe('TabManager closing a tab while record requests keep arriving (#788)', 
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     log = [];
     appendDelayMs = 0;
     MockPoswWorker.instances = [];
@@ -798,7 +798,7 @@ describe('TabManager closing a tab while flushToIndexedDB is saving (#833)', () 
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     log = [];
     appendDelayMs = 0;
     MockPoswWorker.instances = [];
@@ -909,7 +909,7 @@ describe('TabManager reopening a closed tab (#317)', () => {
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     log = [];
     appendDelayMs = 0;
     MockPoswWorker.instances = [];

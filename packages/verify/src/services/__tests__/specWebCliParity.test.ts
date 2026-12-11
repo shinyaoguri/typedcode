@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   verifyProofBySpec,
   type CheckpointPublicKey,
   type ExamAuthorityKey,
@@ -35,7 +36,9 @@ import {
   runProofVerification,
   usesSpecEntry,
 } from '../proofVerification.js';
+import { t } from '../../i18n/index.js';
 import type { ProofFile } from '../../types.js';
+import { TrustCalculator } from '../TrustCalculator.js';
 
 const FROZEN_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -64,6 +67,8 @@ interface Options {
   manifest?: ExamPackageManifest;
   /** `exam-package@1` のファイルを JSON.parse した値 (verify-cli の `--exam-package` に渡るものと同じ) */
   examPackageV1?: unknown;
+  /** staging の鍵を時刻証拠に数えるか (#987)。web は staging ビルドの値、CLI は `--allow-staging-keys` */
+  trustStagingKeys?: boolean;
 }
 
 /** 両方の入口が比べられる値 (CLI の `CLIVerificationResult` と Web の `VerificationResultData` から同じ軸を取り出す) */
@@ -80,6 +85,8 @@ interface Conclusion {
   temporal: string;
   /** post-hoc (#320) の照合の結論 (#939)。照合が無ければ undefined */
   postHocSuspected: boolean | undefined;
+  /** 信頼しない環境の鍵だったために数えなかった token と署名 cp の鍵 (#987) */
+  untrustedKeys: unknown;
   pureTyping: boolean;
   examPresent: boolean | undefined;
   examBindingValid: boolean | undefined;
@@ -95,6 +102,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
       ? {}
       : { signedCheckpointKeyRegistry: options.checkpointKeys ?? CHECKPOINT_KEYS, examAuthorityRegistry: EXAM_KEYS }),
     ...(options.manifest ? { manifest: options.manifest } : {}),
+    ...(options.trustStagingKeys !== undefined ? { trustStagingKeys: options.trustStagingKeys } : {}),
     ...(options.examPackageV1 !== undefined ? { examPackageV1: options.examPackageV1 } : {}),
   });
   const assurance = deriveAssuranceForResult(result);
@@ -110,6 +118,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     integrity: assurance.integrity,
     temporal: assurance.temporal,
     postHocSuspected: result.signedCheckpointTemporal?.postHocSuspected,
+    untrustedKeys: [result.rootAnchorUntrustedKey, result.signedCheckpointUntrustedKeys],
     pureTyping: assurance.provenance.pureTyping,
     examPresent: result.exam?.present,
     examBindingValid: result.exam?.binding?.valid,
@@ -129,6 +138,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
           examAuthorityKeyRegistry: EXAM_KEYS,
         }),
     ...(options.manifest ? { examPackageManifest: options.manifest } : {}),
+    allowStagingKeys: options.trustStagingKeys,
     ...(options.examPackageV1 !== undefined ? { examPackageJson: options.examPackageV1 } : {}),
   });
   return {
@@ -143,6 +153,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     integrity: result.assurance.integrity,
     temporal: result.assurance.temporal,
     postHocSuspected: result.signedCheckpoints?.temporal?.postHocSuspected,
+    untrustedKeys: [result.rootAnchorUntrustedKey, result.signedCheckpoints?.untrustedKeys],
     pureTyping: result.assurance.provenance.pureTyping,
     examPresent: result.exam?.present,
     examBindingValid: result.exam?.binding?.valid,
@@ -228,7 +239,11 @@ describe('the temporal layer of a new-spec proof', () => {
     const proof = load('session');
     const spec = await verifyProofBySpec(proof, {
       mode: 'fast',
-      trust: { checkpointKeys: CHECKPOINT_KEYS, examAuthorityKeys: EXAM_KEYS },
+      trust: {
+        checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+        checkpointKeys: CHECKPOINT_KEYS,
+        examAuthorityKeys: EXAM_KEYS,
+      },
       evaluationTime: EVALUATION_TIME,
     });
     const detail = spec.detail as TypingProofV1Detail;
@@ -248,6 +263,71 @@ describe('the temporal layer of a new-spec proof', () => {
     const web = await webConclusion(load('casual'), 'fast');
 
     expect(web.temporal).toBe('unanchored');
+  });
+});
+
+describe('a new-spec proof signed by a staging key (#987)', () => {
+  const stagingKeys = (): CheckpointPublicKey[] => CHECKPOINT_KEYS.map((key) => ({ ...key, environment: 'staging' }));
+  const untrusted = () => ({ keyId: CHECKPOINT_KEYS[0]!.keyId, environment: 'staging' });
+  const inProduction = () =>
+    runProofVerification(load('session'), {
+      mode: 'fast',
+      evaluationTime: EVALUATION_TIME,
+      signedCheckpointKeyRegistry: stagingKeys(),
+    });
+
+  it('stays valid without a time anchor in the production build, exactly like the default verify-cli', async () => {
+    const { web, cli } = await bothConclusions(load('session'), 'fast', {
+      checkpointKeys: stagingKeys(),
+      trustStagingKeys: false,
+    });
+
+    expect(web).toEqual(cli);
+    expect({ valid: web.valid, temporal: web.temporal, untrustedKeys: web.untrustedKeys }).toEqual({
+      valid: true,
+      temporal: 'unanchored',
+      untrustedKeys: [untrusted(), [untrusted()]],
+    });
+  });
+
+  it('is anchored in the staging build, exactly like verify-cli --allow-staging-keys', async () => {
+    const { web, cli } = await bothConclusions(load('session'), 'fast', {
+      checkpointKeys: stagingKeys(),
+      trustStagingKeys: true,
+    });
+
+    expect(web).toEqual(cli);
+    expect({ valid: web.valid, temporal: web.temporal }).toEqual({ valid: true, temporal: 'anchored' });
+  });
+
+  it('is rejected when a checkpoint signature was altered, in both builds and exactly like verify-cli', async () => {
+    for (const trustStagingKeys of [false, true]) {
+      const proof = load('session');
+      const envelope = proof.checkpoints!.filter((cp) => cp.signature).at(-1)!.signature!;
+      envelope.signature = (envelope.signature.startsWith('a') ? 'b' : 'a') + envelope.signature.slice(1);
+      const { web, cli } = await bothConclusions(proof, 'fast', { checkpointKeys: stagingKeys(), trustStagingKeys });
+
+      expect(web).toEqual(cli);
+      expect(web.valid).toBe(false);
+    }
+  });
+
+  it('raises the same anchoring warnings as a legacy proof signed by a staging key', async () => {
+    const result = await inProduction();
+    const anchoring = TrustCalculator.calculate(result, undefined).issues.filter((i) => i.component === 'anchoring');
+    const { keyId } = untrusted();
+
+    expect(anchoring.map((i) => [i.severity, i.message])).toEqual([
+      ['warning', t('trust.issueAnchoringUntrustedKeyEnvironment', { keyId })],
+      ['warning', t('trust.issueRootUntrustedKeyEnvironment', { keyId })],
+    ]);
+  });
+
+  it('reports every signed checkpoint as having passed the checks, since none of them failed', async () => {
+    const report = (await inProduction()).signedCheckpointReport!;
+
+    expect(report.signedCount).toBeGreaterThan(0);
+    expect(report.validCount).toBe(report.signedCount);
   });
 });
 

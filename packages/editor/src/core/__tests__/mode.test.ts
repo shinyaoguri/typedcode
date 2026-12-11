@@ -2,51 +2,61 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_EDITOR_MODES,
   capabilitiesFor,
+  instanceGuardName,
   MODE_CAPABILITIES,
-  resolveModeFromPath,
+  resolveEditorLocation,
   resolveRoute,
   type EditorMode,
 } from '../mode.js';
 
-describe('resolveModeFromPath', () => {
-  it('maps /exam to exam mode', () => {
-    expect(resolveModeFromPath('/exam')).toBe('exam');
+describe('resolveEditorLocation for the entry URLs', () => {
+  it.each([
+    ['/', 'casual', ''],
+    ['/casual', 'casual', ''],
+    ['/class', 'class', '-class'],
+    ['/assignment', 'assignment', '-assignment'],
+    ['/exam', 'exam', '-exam'],
+  ])('opens %s in %s with the namespace it has always had (%j)', (path, mode, namespace) => {
+    expect(resolveEditorLocation(path)).toEqual({ mode, namespace, classWorkspace: null });
   });
 
-  it('maps /class to class mode', () => {
-    expect(resolveModeFromPath('/class')).toBe('class');
-  });
-
-  it('maps /assignment to assignment mode', () => {
-    expect(resolveModeFromPath('/assignment')).toBe('assignment');
-  });
-
-  it('falls back to casual at the root path', () => {
-    expect(resolveModeFromPath('/')).toBe('casual');
-  });
-
-  it('falls back to casual for an empty path', () => {
-    expect(resolveModeFromPath('')).toBe('casual');
-  });
-
-  it('falls back to casual for an unknown first segment', () => {
-    expect(resolveModeFromPath('/playground')).toBe('casual');
-  });
-
-  it('uses only the first path segment so nested paths keep the mode', () => {
-    expect(resolveModeFromPath('/exam/problem-1')).toBe('exam');
-  });
-
-  it('is case-insensitive on the segment', () => {
-    expect(resolveModeFromPath('/EXAM')).toBe('exam');
-  });
-
-  it('tolerates leading slashes', () => {
-    expect(resolveModeFromPath('//exam')).toBe('exam');
+  it('is case-insensitive on the segment and tolerates leading slashes', () => {
+    expect(resolveEditorLocation('/EXAM')?.mode).toBe('exam');
+    expect(resolveEditorLocation('//exam')?.mode).toBe('exam');
   });
 
   it('does not treat a substring match as the mode (examples is not exam)', () => {
-    expect(resolveModeFromPath('/examples')).toBe('casual');
+    expect(resolveEditorLocation('/examples')).toBeNull();
+  });
+});
+
+describe('resolveEditorLocation for a class workspace (#646)', () => {
+  it('binds the proof mode to the policy in the URL: class with screenshots, assignment without', () => {
+    expect(resolveEditorLocation('/w/class/week-1/classroom')?.mode).toBe('class');
+    expect(resolveEditorLocation('/w/class/week-1/take-home')?.mode).toBe('assignment');
+    expect(resolveEditorLocation('/w/class/week-1/custom-100')?.mode).toBe('class');
+    expect(resolveEditorLocation('/w/class/week-1/custom-011')?.mode).toBe('assignment');
+  });
+
+  it('routes a broken workspace URL to not-found instead of recording into another workspace', () => {
+    for (const path of ['/w', '/w/class/week-1', '/w/class/week-1/unknown', '/w/class/%E0%A4%A/classroom']) {
+      expect(resolveRoute(path)).toBe('not-found');
+    }
+  });
+});
+
+describe('instanceGuardName', () => {
+  const nameOf = (path: string): string => instanceGuardName(resolveEditorLocation(path)!);
+
+  it('keeps the mode id for the entry URLs so it competes with tabs opened by an older version', () => {
+    expect(['/', '/class', '/assignment', '/exam'].map(nameOf)).toEqual(['casual', 'class', 'assignment', 'exam']);
+  });
+
+  it('gives each workspace its own name so only the same workspace counts as a duplicate', () => {
+    const names = ['/class', '/w/class/week-1/classroom', '/w/class/week-1/take-home', '/w/class/week-2/classroom'].map(
+      nameOf
+    );
+    expect(new Set(names).size).toBe(names.length);
   });
 });
 

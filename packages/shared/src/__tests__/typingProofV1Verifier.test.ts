@@ -7,7 +7,12 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { verifyProofBySpec, type SpecVerificationResult, type TypingProofV1Detail } from '../index.js';
+import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+  verifyProofBySpec,
+  type SpecVerificationResult,
+  type TypingProofV1Detail,
+} from '../index.js';
 import { computeHash } from '../utils/hashUtils.js';
 import {
   computeEventHashV1,
@@ -501,7 +506,11 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
 
   it('fails the signed checkpoints when their key is not trusted', async () => {
     const result = await verifyTampered(session, () => {}, {
-      trust: { checkpointKeys: [], examAuthorityKeys: [] },
+      trust: {
+        checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+        checkpointKeys: [],
+        examAuthorityKeys: [],
+      },
     });
     expect(result.checks.signedCheckpoints).toEqual({ status: 'fail', code: 'signed-checkpoint-key-untrusted' });
   });
@@ -509,6 +518,7 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
   it('fails the signed checkpoints when the key had expired at serverTimestamp', async () => {
     const result = await verifyTampered(session, () => {}, {
       trust: {
+        checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
         checkpointKeys: [{ ...keys.checkpointEntry, validUntil: '2026-12-01T00:00:30.000Z' }],
         examAuthorityKeys: [],
       },
@@ -520,7 +530,13 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
     const proof = await recordV1Proof('class', await sessionAnchorV1(keys));
     const result = await verifyProofBySpec(
       proof,
-      v1Context(keys, { trust: { checkpointKeys: [], examAuthorityKeys: [] } })
+      v1Context(keys, {
+        trust: {
+          checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+          checkpointKeys: [],
+          examAuthorityKeys: [],
+        },
+      })
     );
     expect(result.checks.sessionAnchor).toEqual({ status: 'fail', code: 'token-unknown-key' });
   });
@@ -545,6 +561,7 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
       proof,
       v1Context(keys, {
         trust: {
+          checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
           checkpointKeys: [{ ...keys.checkpointEntry, validFrom: '2026-12-02T00:00:00.000Z' }],
           examAuthorityKeys: [],
         },
@@ -564,7 +581,11 @@ describe('typing-proof@1 checks: each check fails on its own evidence', () => {
       examProof,
       v1Context(keys, {
         examPackage: exam.file,
-        trust: { checkpointKeys: [keys.checkpointEntry], examAuthorityKeys: [] },
+        trust: {
+          checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+          checkpointKeys: [keys.checkpointEntry],
+          examAuthorityKeys: [],
+        },
       })
     );
     expect(result.checks.problemBinding).toEqual({ status: 'fail', code: 'exam-authority-key-untrusted' });

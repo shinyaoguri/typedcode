@@ -17,17 +17,10 @@
 
 import type { AnalysisInput, AnalysisSignal, Analyzer, AnalysisSeverity } from '../types.js';
 import { TypingPatternAnalyzer } from '../../typingPattern/TypingPatternAnalyzer.js';
+import { MIN_DWELL_SAMPLES } from '../../typingPattern/dwellSamples.js';
 import type { IssueSeverity } from '../../types/typingPattern.js';
 
 const ID = 'typing-pattern';
-
-/**
- * 打鍵動態 (Dwell Time) サンプルがこれ未満の proof では分析の基盤が無いので黙る。
- * `TypingPatternAnalyzer` の minEventsRequired は **totalEvents** を見るため、ペースト主体や
- * keyDown/keyUp を持たない proof でも閾値を超えて「空のタイミング」から所見を出しうる。
- * keystroke timing が乏しい (= 判断材料が無い) ときに誤って踏まないためのガード (★6b 配慮)。
- */
-const MIN_KEYSTROKE_SAMPLES = 30;
 
 function clamp01(n: number): number {
   if (Number.isNaN(n)) return 0;
@@ -46,8 +39,11 @@ export const typingPatternAnalyzer: Analyzer = {
     const events = input.proof.proof?.events ?? [];
     const analysis = new TypingPatternAnalyzer().analyze(events);
 
-    // 打鍵動態サンプルが乏しい proof は判断材料が無いので黙る (★6b 配慮)。
-    if (analysis.rawStats.dwellTimes.length < MIN_KEYSTROKE_SAMPLES) return [];
+    // 打鍵動態 (Dwell Time) の試料が乏しい proof は判断材料が無いので黙る (★6b 配慮)。
+    // `TypingPatternAnalyzer` の minEventsRequired は **totalEvents** を見るため、ペースト主体や
+    // keyDown/keyUp を持たない proof でも閾値を超えて「空のタイミング」から所見を出しうる。
+    // 黙った理由は signal にも analyzerStatus にも載らないので、`AnalysisReport.coverage` が示す (#721)。
+    if (analysis.rawStats.dwellTimes.length < MIN_DWELL_SAMPLES) return [];
 
     // 試料不足 (confidence 0 = createInsufficientDataResult) や所見ゼロは黙る
     // (他アナライザと同じ保守姿勢。clean な proof で signal を出さない)。
