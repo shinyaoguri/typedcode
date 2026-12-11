@@ -12,7 +12,7 @@
  * 検証側と同じ同期 SHA-256 反復 (`iterateSha256HexSync`) で PoSW を焼き直した本物のチェーンを組む。
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   POSW_ITERATIONS,
   TypingProof,
@@ -28,6 +28,13 @@ import {
 } from '../index.js';
 import { iterateSha256HexSync } from '../utils/hashUtils.js';
 import { pickHashedEventFields } from '../verification.js';
+import { FULL_VERIFY_TIMEOUT_MS } from './fixtures/frozenProofFixtures.js';
+
+// このファイルのテストはほとんどが本物の PoSW でチェーンを焼き直し、full モードの検証ではさらに再計算する。
+// カバレッジ計測下の単独実行で 1 件 0.5〜1 秒台、並列実行の負荷が重なると既定の 5 秒を超えうる (#977)。
+// PoSW の反復数は仕様の定数 (POSW_ITERATIONS) で下げられず、遅いのは計測と負荷のオーバーヘッドなので、
+// 軽くはせずこのファイルだけ上限を広げる。
+vi.setConfig({ testTimeout: FULL_VERIFY_TIMEOUT_MS });
 
 const createMockFingerprintComponents = (): FingerprintComponents => ({
   userAgent: 'Mozilla/5.0 (RootAnchorAndPosw Test)',

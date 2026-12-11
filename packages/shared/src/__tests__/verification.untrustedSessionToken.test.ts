@@ -27,6 +27,13 @@ import {
 } from '../index.js';
 import { iterateSha256HexSync } from '../utils/hashUtils.js';
 import { buildSignedCheckpoints, createTestKey, type TestKey } from './fixtures/signedCheckpointFixtures.js';
+import { FULL_VERIFY_TIMEOUT_MS } from './fixtures/frozenProofFixtures.js';
+
+// このファイルのテストはどれも、本物の PoSW で proof を組み、full モードで再計算する。
+// カバレッジ計測下の単独実行で 1 件 0.5〜1 秒台、並列実行の負荷が重なると既定の 5 秒を超えうる (#977)。
+// PoSW の反復数は仕様の定数 (POSW_ITERATIONS) で下げられず、遅いのは計測と負荷のオーバーヘッドなので、
+// 軽くはせずこのファイルだけ上限を広げる。
+vi.setConfig({ testTimeout: FULL_VERIFY_TIMEOUT_MS });
 
 /** PoSW を本当に計算する Worker スタブ (`poswWorker.ts` と同じ入力。`verifyPoSW` の再計算と一致する)。 */
 class RealPoswWorkerStub {

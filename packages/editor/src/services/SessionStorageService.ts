@@ -962,8 +962,8 @@ export class SessionStorageService {
    *
    * 同じ (tabId, sequence) が既にある場合 (ConstraintError) は、同じトランザクション内で
    * 保存済みイベントを読み hash を比べる (#484 / #237):
-   * - hash が同じ: 冪等に成功扱い。保存の再試行や、EventRecorder と TabManager.saveToIndexedDB の
-   *   二重書き込みはここに入る。位置は書き換えない (古いイベントで currentHash を巻き戻さない)
+   * - hash が同じ: 冪等に成功扱い。保存の再試行や、確定の通知の append (CommittedEventAppender。#877) と
+   *   後ろ盾の TabManager.saveToIndexedDB の二重書き込みはここに入る。位置は書き換えない (古いイベントで currentHash を巻き戻さない)
    * - hash が違う: 同じセッションに別のチェーンを書こうとした二重インスタンスの乖離。
    *   `EventChainConflictError` で reject し、events も位置も tabs 行も変更しない
    *

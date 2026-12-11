@@ -167,6 +167,9 @@ describe.each<[FrozenName, Mode]>([
   ['exam', 'fast'],
   ['exam', 'full'],
 ])('the frozen typing-proof@1 %s proof in %s mode', (name, mode) => {
+  // full の場合は web と CLI がそれぞれ PoSW を再計算するので、カバレッジ計測下の単独実行で 1 件 0.4〜1 秒、
+  // 並列実行の負荷が重なると既定の 5 秒を超えうる (#977)。凍結 proof の反復数は仕様の定数で下げられないので、
+  // 軽くはせず明示のタイムアウトにする (webCliParity.test.ts の full と同じ値)。
   it('gets the same conclusion from verify (web) and verify-cli', async () => {
     const { web, cli } = await bothConclusions(load(name), mode);
 
@@ -174,7 +177,7 @@ describe.each<[FrozenName, Mode]>([
     expect(web.valid).toBe(true);
     expect(web.spec).toBe('typing-proof@1');
     expect(web.integrity).toBe(mode === 'full' ? 'proven' : 'partial');
-  });
+  }, 60_000);
 });
 
 describe('the language history of a frozen proof', () => {
