@@ -1,5 +1,6 @@
 // 開いた場所 (ADR-0011 / ADR-0062): モード・保存領域の名前空間・作業スペースの方針を URL パスから確定する
-// (`/` は練習、`/class` `/assignment` `/exam` は各モード、`/w/class/…` は授業・課題の配布物の作業スペース = #646)。
+// (`/` は練習、`/class` `/assignment` `/exam` は各モード、`/w/class/…` は授業・課題の配布物の作業スペース = #646、
+// `/w/exam/…` は試験の作業スペース = #889 / ADR-0063)。
 // sticky は持たない — path はリロードで永続し、試験の整合性は封印の暗号束縛 (ADR-0006) が担保する。
 // **名前空間は最初期に確定**させる — 以降の storage 参照が storageKeys の getter を使うため。mode もタブを作る前に
 // 決まっていないといけない (typing-proof@1 は root に束縛する)。
@@ -101,13 +102,20 @@ import { RuntimeManager } from './execution/RuntimeManager.js';
 import { TabUIController } from './ui/tabs/TabUIController.js';
 import { LogViewerPanel } from './ui/components/LogViewerPanel.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
-import { ExamStartGate } from './ui/components/ExamStartGate.js';
+import { ExamStartGate, type ExamGatePlace } from './ui/components/ExamStartGate.js';
 import { ExamPackageStore } from './services/ExamPackageStore.js';
 import { ClassProblemLoader } from './ui/components/ClassProblemLoader.js';
 import { ClassProblemStore } from './services/ClassProblemStore.js';
 import { ClassPolicyStore } from './services/ClassPolicyStore.js';
 import { PendingClassPackageStore } from './services/PendingClassPackageStore.js';
+import { PendingExamPackageStore, type PickedExamPackage } from './services/PendingExamPackageStore.js';
 import { moveToClassWorkspace, openClassProblems } from './app/classWorkspace.js';
+import {
+  hasExamLeftAtEntry,
+  isBoundToAnotherPackage,
+  moveToExamWorkspace,
+  receivedExamPackage,
+} from './app/examWorkspace.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
 import { FullscreenTracker } from './tracking/FullscreenTracker.js';
 import { EventRecorder, SessionContentRegistry } from './core/index.js';
@@ -142,7 +150,7 @@ import { showBootFailure } from './app/bootFailure.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import { TYPING_PROOF_V1_SPEC } from './config/proofSpec.js';
+import { isLegacyWritingEnabled, TYPING_PROOF_V1_SPEC } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import { startNewSession } from './app/sessionStart.js';
 
@@ -300,6 +308,7 @@ const ctx: AppContext = {
   examMode,
   mode,
   classWorkspace: editorLocation.classWorkspace,
+  examWorkspace: editorLocation.examWorkspace,
   // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる
   capabilities: capabilitiesWithPolicy(
     mode,
@@ -1027,16 +1036,44 @@ function recordTermsAcceptance(): void {
 // 試験モード (ADR-0006) の解錠フロー
 // ========================================
 
+/** 開始ゲートに、いまの作業スペースと、ファイルを選んだときの行き先を渡す (#889)。 */
+function examGatePlace(appCtx: AppContext): ExamGatePlace {
+  const workspace = appCtx.examWorkspace;
+  return {
+    workspace,
+    keep: (picked) => {
+      if (workspace) PendingExamPackageStore.put(workspace.namespace, picked);
+    },
+    moveTo: (picked, target) =>
+      moveToExamWorkspace(appCtx, picked, target, { navigate: (path) => window.location.assign(path) }),
+  };
+}
+
 /**
- * 初回入場: ブロック型ゲートで封印問題を開封し、exam タブを生成する。
+ * `/exam` で試験を始めるところか (#889 / ADR-0063)。ここではファイルだけを選ばせ、選んだ試験の作業スペースへ移る。
+ * dev で legacy に上書きした editor だけは、legacy の `.tcexam` を従来どおり `/exam` のゲートで開く。
+ */
+function startsExamsInWorkspace(appCtx: AppContext): boolean {
+  return appCtx.examMode && !appCtx.examWorkspace && !isLegacyWritingEnabled();
+}
+
+/** `/exam` の入口でファイルを選ぶ段を出す。ページごと移るので、初期化はここで終える。 */
+function showExamFileStep(appCtx: AppContext): void {
+  hideInitOverlay();
+  setAppState('gate');
+  new ExamStartGate(examGatePlace(appCtx)).showFileStep();
+}
+
+/**
+ * 初回入場: ブロック型ゲートで封印問題を開封し、exam タブを生成する。`received` は入口で選ばれたファイル (#889)。
  * 平文を decode し、N問バンドル (ADR-0012) なら **1問 = 1タブ**で N タブを v2 束縛で開く。
  * 旧来の単一 markdown は 1 タブ (v1) で従来どおり。問題本文は ProblemPanel に表示し、
  * リロード再表示用に ExamPackageStore へ (problemId キーで) 保存する。
  */
-async function runExamUnlock(appCtx: AppContext): Promise<void> {
-  const gate = new ExamStartGate();
+async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | null): Promise<void> {
+  const gate = new ExamStartGate(examGatePlace(appCtx));
   setAppState('gate');
-  const unlocked = gate.prompt(); // 解錠まで block (オーバーレイはここで描かれる)
+  const unlocked = gate.prompt(received); // 解錠まで block (オーバーレイはここで描かれる)
 
   // #236: ゲートの表示中に Turnstile + session/start を並行して先行取得する (widget はゲートの中)。
   // 得た token は #0 の verified の印と署名専用 token (ADR-0027) に使う。解錠はこれを待たない (ADR-0006)。
@@ -1507,6 +1544,13 @@ async function initializeApp(): Promise<void> {
     updateInitMessage(t('app.initializing'));
   }
 
+  // Phase 1.1: 試験の入口 (#889 / ADR-0063)。`/exam` に続きを開ける試験が残っていなければ、ファイルだけを選ばせて
+  // 試験の作業スペースへ移る。空き容量の試験と画面共有の選択は移った先で 1 回だけ行うので、それより前に出す
+  if (startsExamsInWorkspace(ctx) && !(await hasExamLeftAtEntry(await initSessionStorageService()))) {
+    showExamFileStep(ctx);
+    return;
+  }
+
   // Phase 1.2: 空き容量の試験 (#626)。セッション DB とは別の DB に約 200MB を書いて消す。
   // 書けなければ警告を出し、続行は選べる (起動は止めない)。判定できなかったときは何も出さない。
   // 未知パス (not-found) は entry.ts が main.ts を読まないので走らない
@@ -1669,15 +1713,27 @@ async function initializeApp(): Promise<void> {
   // 作業スペースへ移ってきた配布物 (#646)。タブは Phase 10 の後で開く (起動時ワンショットを全タブに流し直せるように)
   const pendingClassPackage = editorLocation.classWorkspace ? PendingClassPackageStore.get() : null;
 
+  // 入口で選ばれ、この作業スペースへ届いている問題パッケージ (#889)。前の記録を開いたときに、別の内容なら知らせる
+  const receivedExam = receivedExamPackage(ctx.examWorkspace);
+  let resumedAnotherExamPackage = false;
+
   // 試験モード (ADR-0006): 初回入場 (タブ無し) は解錠ゲートで封印問題を開封してから
   // exam タブを 1 つ生成する (1問1タブ, ADR-0010)。genesis = 監督コード入力の瞬間。
   // リロード時は復元済みタブ (examContext 付き) があるので、問題本文だけ再表示する。
   if (ctx.examMode) {
-    if (!ctx.tabManager?.hasAnyTabs()) {
-      await runExamUnlock(ctx);
-    } else {
+    if (ctx.tabManager?.hasAnyTabs()) {
       restoreExamProblemDisplay(ctx);
+      const resumedProof = ctx.tabManager.getActiveTab()?.typingProof;
+      resumedAnotherExamPackage = receivedExam !== null && isBoundToAnotherPackage(resumedProof, receivedExam);
+    } else if (startsExamsInWorkspace(ctx)) {
+      // `/exam` に残っていた試験の復旧で「新規」を選んだ: 新しい試験はその試験の作業スペースで始める
+      showExamFileStep(ctx);
+      return;
+    } else {
+      await runExamUnlock(ctx, receivedExam);
     }
+    // 開き終えるまでは残し、ゲートでリロードしても選び直さずに済むようにする
+    if (ctx.tabManager?.hasAnyTabs()) PendingExamPackageStore.clear();
   } else if (ctx.mode === 'class' || ctx.mode === 'assignment') {
     // 授業/課題 (ADR-0014/0015): 起動時に問題ローダを**強制しない**。問題は左の
     // 「問題を読み込む」(`#load-problem-btn`) からいつでも平文 `.tcclass` を取り込める。
@@ -1828,6 +1884,11 @@ async function initializeApp(): Promise<void> {
 
   // 状態契約: ここから編集できる (タブ 0 本ならウェルカム画面)
   setAppState('ready');
+
+  // 同じ試験の別の版を選んで前の記録を再開した (#889)。記録は元の問題のまま続くので、選んだ内容とは違うと知らせる
+  if (resumedAnotherExamPackage) {
+    showNotification(t('notifications.examPackageChanged'), 'exam-package-changed');
+  }
 
   // 練習で規約に未同意なら、規約の通知を出す (#644)。EventRecorder (Phase 4.9) の後なので、閉じたときに記録できる
   if (ctx.mode === 'casual' && !hasAcceptedTerms()) {

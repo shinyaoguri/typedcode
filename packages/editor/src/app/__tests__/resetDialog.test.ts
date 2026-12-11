@@ -27,7 +27,7 @@ vi.mock('../AppHelpers.js', () => ({
   showNotification: (message: string) => showNotification(message),
 }));
 
-const { fillResetScope, confirmReset } = await import('../resetDialog.js');
+const { fillResetScope, prepareResetDialog, confirmReset } = await import('../resetDialog.js');
 
 describe('fillResetScope', () => {
   it('writes the mode name and the tab count into the dialog text and the state contract attributes', () => {
@@ -57,7 +57,22 @@ describe('fillResetScope in a class workspace (#646)', () => {
 
     fillResetScope(el, 'class', 2, 'week-1');
 
-    expect(el.textContent).toBe('resetDialog.scopeWorkspace(mode=feature.class,count=2,classId=week-1)');
+    expect(el.textContent).toBe('resetDialog.scopeWorkspace(mode=feature.class,count=2,packageId=week-1)');
+  });
+
+  it('names the variant too in an exam workspace, where each variant is a workspace of its own (#889)', () => {
+    const el = { textContent: '', setAttribute: () => undefined };
+    vi.stubGlobal('document', { getElementById: () => el });
+
+    prepareResetDialog({
+      mode: 'exam',
+      classWorkspace: null,
+      examWorkspace: { examId: 'midterm', variant: 'B', namespace: '-w:exam:midterm:B' },
+      tabManager: null,
+    });
+
+    expect(el.textContent).toContain('packageId=midterm / B');
+    vi.unstubAllGlobals();
   });
 });
 

@@ -21,11 +21,21 @@ function pressKey(init: KeyboardEventInit, target: EventTarget = document.active
 
 const byId = (id: string): HTMLElement => document.getElementById(id)!;
 
+const examGate = (): ExamStartGate => new ExamStartGate({ workspace: null, keep: vi.fn(), moveTo: vi.fn() });
+
 const surfaces = [
   {
-    name: 'ExamStartGate',
+    name: 'ExamStartGate (file step, #889)',
     dialogName: 'exam-gate',
-    open: (): void => void new ExamStartGate().prompt(),
+    open: (): void => examGate().showFileStep(),
+    dropzone: 'exam-gate-dropzone',
+    fileInput: 'exam-gate-file',
+    initialFocus: 'exam-gate-dropzone',
+  },
+  {
+    name: 'ExamStartGate (unlock step)',
+    dialogName: 'exam-gate',
+    open: (): void => void examGate().prompt(),
     dropzone: 'exam-gate-dropzone',
     fileInput: 'exam-gate-file',
     // 監督コードの欄が初期フォーカス (従来の setTimeout での focus と同じ先)

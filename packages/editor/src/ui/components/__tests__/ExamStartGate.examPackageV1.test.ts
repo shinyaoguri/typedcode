@@ -11,6 +11,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildExamPackageV1, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV1 } from '@typedcode/shared';
+import { examWorkspaceFor } from '../../../core/workspace.js';
 
 const registry = vi.hoisted(() => ({ valid: true }));
 vi.mock('@typedcode/shared', async (importOriginal) => {
@@ -30,6 +31,8 @@ vi.mock('../../../i18n/index.js', () => ({
 const { ExamStartGate } = await import('../ExamStartGate.js');
 
 const CODE = 'ABCD2345';
+/** 選ぶファイル (exam-1) の試験の作業スペースで開いたゲート */
+const PLACE = { workspace: examWorkspaceFor('exam-1', null), keep: vi.fn(), moveTo: vi.fn() };
 let file: ExamPackageFileV1;
 
 beforeAll(async () => {
@@ -91,7 +94,7 @@ describe('ExamStartGate with exam-package@1 (#935)', () => {
   it(
     'unlocks an exam-package@1 file and reports its format together with the packageHash',
     async () => {
-      const unlocked = new ExamStartGate().prompt();
+      const unlocked = new ExamStartGate(PLACE).prompt();
       await chooseFile(file);
       enterCode(CODE);
 
@@ -108,7 +111,7 @@ describe('ExamStartGate with exam-package@1 (#935)', () => {
 
   it('stays in the gate when the author key is not trusted', async () => {
     registry.valid = false;
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(PLACE).prompt();
     await chooseFile(file);
     enterCode(CODE);
 
@@ -119,7 +122,7 @@ describe('ExamStartGate with exam-package@1 (#935)', () => {
   });
 
   it('rejects a malformed exam-package@1 file as invalid-file', async () => {
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(PLACE).prompt();
     await chooseFile({ ...file, signature: 'not-hex' });
 
     expect(byId('exam-gate-error').dataset.reason).toBe('invalid-file');

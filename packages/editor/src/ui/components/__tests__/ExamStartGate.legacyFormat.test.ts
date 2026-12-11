@@ -16,6 +16,9 @@ vi.mock('../../../i18n/index.js', () => ({
 
 const { ExamStartGate } = await import('../ExamStartGate.js');
 
+/** `/exam` の入口 */
+const ENTRY = { workspace: null, keep: vi.fn(), moveTo: vi.fn() };
+
 let legacyManifest: ExamPackageManifest;
 
 beforeAll(async () => {
@@ -67,7 +70,7 @@ describe('ExamStartGate with a legacy .tcexam (#937)', () => {
   });
 
   it('rejects a legacy .tcexam in the default editor and asks for a re-export from the authoring page', async () => {
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(ENTRY).prompt();
     await chooseFile(legacyManifest);
 
     await vi.waitFor(() => expect(byId('exam-gate-error').hidden).toBe(false));
@@ -78,7 +81,7 @@ describe('ExamStartGate with a legacy .tcexam (#937)', () => {
 
   it('still loads a legacy .tcexam when the dev override makes new tabs legacy', async () => {
     window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
-    void new ExamStartGate().prompt();
+    void new ExamStartGate(ENTRY).prompt();
     await chooseFile(legacyManifest);
 
     await vi.waitFor(() => expect(byId('exam-gate-dropzone').classList.contains('has-file')).toBe(true));

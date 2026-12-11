@@ -13,7 +13,7 @@ import type { ThemeManager } from '../editor/ThemeManager.js';
 import type { CTerminal } from '@typedcode/code-runtime/terminal';
 import type { EventRecorder } from './EventRecorder.js';
 import type { EditorMode, ModeCapabilities } from './mode.js';
-import type { ClassWorkspace } from './workspace.js';
+import type { ClassWorkspace, ExamWorkspace } from './workspace.js';
 import type { SessionContentRegistry } from './SessionContentRegistry.js';
 
 // Trackers
@@ -114,8 +114,10 @@ export interface AppContext {
   skipUnloadConfirm: boolean;
   /** 現在のモード (ADR-0011): URL パスで確定する (casual/class/assignment/exam。作業スペースは方針から)。 */
   mode: EditorMode;
-  /** 配布物の作業スペース (#646)。入口 (`/` `/class` `/assignment` `/exam`) では null。 */
+  /** 授業・課題の配布物の作業スペース (#646)。入口 (`/` `/class` `/assignment` `/exam`) と試験では null。 */
   classWorkspace: ClassWorkspace | null;
+  /** 試験の作業スペース (#889)。入口の `/exam` と試験以外では null。 */
+  examWorkspace: ExamWorkspace | null;
   /**
    * 実効の能力 (単一の真実源)。mode の能力に、作業スペースの方針 (#645 / #646) を重ねたもの。起動時に決まり、変わらない。
    */

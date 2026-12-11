@@ -7,6 +7,9 @@ import {
   classWorkspaceFor,
   classWorkspaceFromPath,
   classWorkspacePath,
+  examWorkspaceFor,
+  examWorkspaceFromPath,
+  examWorkspacePath,
   policyForPackage,
   workspaceNamespace,
 } from '../workspace.js';
@@ -101,6 +104,64 @@ describe('class workspace URL', () => {
 
   it('refuses a classId that cannot survive a URL, instead of opening the workspace of another id', () => {
     for (const id of ['', '.', '..', '\ud800']) expect(classWorkspaceFor(id, classroom)).toBeNull();
+  });
+});
+
+describe('exam workspace (#889)', () => {
+  it('separates the variants of an exam from each other and from the exam without a variant', () => {
+    const namespaces = [null, 'A', 'B'].map((variant) => examWorkspaceFor('midterm', variant)?.namespace);
+    expect(namespaces).toEqual(['-w:exam:midterm', '-w:exam:midterm:A', '-w:exam:midterm:B']);
+  });
+
+  it('keeps an examId that contains the separators from colliding with an examId plus a variant', () => {
+    expect(examWorkspaceFor('midterm:A', null)?.namespace).not.toBe(examWorkspaceFor('midterm', 'A')?.namespace);
+    expect(examWorkspaceFor('midterm/A', null)?.namespace).not.toBe(examWorkspaceFor('midterm', 'A')?.namespace);
+  });
+
+  it('separates a .tcclass and a .tcexam of the same id, even when the variant is the name of a policy', () => {
+    const classNamespaces = ALL_POLICIES.map((policy) => classWorkspaceFor('week-1', policy)!.namespace);
+    for (const variant of [null, ...ALL_POLICIES.map(classPolicyName)]) {
+      expect(classNamespaces).not.toContain(examWorkspaceFor('week-1', variant)!.namespace);
+    }
+  });
+
+  it('never opens a class workspace from an exam URL, nor the other way round', () => {
+    expect(classWorkspaceFromPath('/w/exam/week-1/classroom')).toBeNull();
+    expect(examWorkspaceFromPath('/w/class/week-1/classroom')).toBeNull();
+  });
+
+  it('returns to the same workspace for ids and variants that need escaping', () => {
+    const names = ['midterm', 'a/b', 'a:b', '100%', '%2F', '情報 A', '?q#h', '...'];
+    for (const examId of names) {
+      for (const variant of [null, ...names]) {
+        const workspace = examWorkspaceFor(examId, variant)!;
+        const { pathname } = new URL(examWorkspacePath(workspace), 'https://typedcode.test');
+        expect(examWorkspaceFromPath(pathname)).toEqual(workspace);
+      }
+    }
+  });
+
+  it('accepts a trailing slash and any letter case except in the examId and the variant', () => {
+    expect(examWorkspaceFromPath('/W/Exam/Midterm/B/')?.namespace).toBe('-w:exam:Midterm:B');
+    expect(examWorkspaceFromPath('/w/exam/Midterm/')?.namespace).toBe('-w:exam:Midterm');
+  });
+
+  it.each([
+    ['a missing examId', '/w/exam'],
+    ['an empty examId', '/w/exam//B'],
+    ['an empty variant', '/w/exam/midterm//'],
+    ['an extra segment', '/w/exam/midterm/B/x'],
+    ['a broken percent escape in the examId', '/w/exam/%zz'],
+    ['a broken percent escape in the variant', '/w/exam/midterm/%zz'],
+  ])('rejects %s', (_label, path) => {
+    expect(examWorkspaceFromPath(path)).toBeNull();
+  });
+
+  it('refuses an examId or variant that cannot survive a URL, instead of opening another workspace', () => {
+    for (const name of ['', '.', '..', '\ud800']) {
+      expect(examWorkspaceFor(name, null)).toBeNull();
+      expect(examWorkspaceFor('midterm', name)).toBeNull();
+    }
   });
 });
 

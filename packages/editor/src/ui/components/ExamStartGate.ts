@@ -8,6 +8,11 @@
  * を求める。開始時に署名検証 → 復号 (Argon2id + AES-256-GCM) を行い、成功したら
  * `{ manifest, plaintext, examContext }` を resolve する。**genesis = この解錠の瞬間**。
  *
+ * 段は 2 つある (状態契約 `[data-dialog="exam-gate"][data-step]`。#889 / ADR-0063):
+ * - `file` (`showFileStep`): `/exam` の入口。①だけを求め、選んだ試験の作業スペースへページごと移る
+ * - `unlock` (`prompt`): 試験の作業スペース。渡されたファイルを読み込んだ状態で始まり、②③で解錠する。別の試験の
+ *   ファイルを選ぶと、その試験の作業スペースへ移る
+ *
  * 解錠まではエディタを操作できず、URL 改竄でもバイパスできない (sticky exam mode)。
  * 誤コードは GCM 認証で弾かれ、ゲート内でリトライできる (試行回数無制限)。
  */
@@ -17,8 +22,6 @@ import {
   decryptExamPackage,
   canonicalizeStartToken,
   computeExamPackageHash,
-  parseExamPackageManifestResult,
-  parseExamPackageV1,
   verifyExamPackageFileV1WithRegistry,
   decryptExamPackageV1,
   examPackageCoreOfV1,
@@ -30,7 +33,11 @@ import {
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
+import { readExamPackage, type ExamPackageRejection, type LoadedExamPackage } from './examPackageIntake.js';
 import { isLegacyWritingEnabled } from '../../config/proofSpec.js';
+import type { ExamWorkspace } from '../../core/workspace.js';
+import type { PickedExamPackage } from '../../services/PendingExamPackageStore.js';
+import type { ExamMoveResult } from '../../app/examWorkspace.js';
 
 /**
  * ゲート内の人間確認 (Turnstile) の状態 (#236)。`#exam-gate-attestation[data-attestation-state]` に出す。
@@ -77,20 +84,40 @@ export interface ExamPackageV1UnlockResult extends ExamUnlockBase {
   manifest: ExamPackageFileV1;
 }
 
-/** ゲートが読み込んだ問題パッケージ (形式ごと) */
-type LoadedPackage =
-  | { format: 'legacy'; manifest: ExamPackageManifest }
-  | { format: 'exam-package@1'; manifest: ExamPackageFileV1 };
-
-/** JSON が exam-package@1 の形式の宣言 (`kind: 'exam-package'`) を持つか。従来の `.tcexam` は持たない */
-function isExamPackageV1Json(json: unknown): boolean {
-  return typeof json === 'object' && json !== null && (json as { kind?: unknown }).kind === 'exam-package';
+/** ゲートを出す場所と、exam-package@1 のファイルを選んだときの行き先 (#889) */
+export interface ExamGatePlace {
+  /** いま開いている試験の作業スペース。`/exam` の入口では null */
+  workspace: ExamWorkspace | null;
+  /** この作業スペースの試験のファイルを選んだ (ゲートでリロードしても選び直さずに済むように残す) */
+  keep: (picked: PickedExamPackage) => void;
+  /** ほかの作業スペースの試験のファイルを選んだ (署名を確かめてから移る) */
+  moveTo: (picked: PickedExamPackage, workspace: ExamWorkspace) => Promise<ExamMoveResult>;
 }
+
+/** ゲートの段 (状態契約 `data-step`) */
+type ExamGateStep = 'file' | 'unlock';
+
+/** ファイルを開かなかった理由 (状態契約 `#exam-gate-error[data-reason]`) */
+type ExamFileError = ExamPackageRejection | Exclude<ExamMoveResult, 'moved'>;
+
+const FILE_ERROR_MESSAGES = {
+  'invalid-file': 'exam.gate.errorInvalidFile',
+  'newer-format': 'exam.gate.errorNewerFormat',
+  'unsupported-format': 'exam.gate.errorUnsupportedFormat',
+  'legacy-format': 'exam.gate.errorLegacyFormat',
+  'unusable-id': 'exam.gate.errorUnusableId',
+  untrusted: 'exam.gate.errorUntrusted',
+  'move-failed': 'exam.gate.errorMoveFailed',
+} as const satisfies Record<ExamFileError, string>;
 
 export class ExamStartGate {
   private overlay: HTMLElement | null = null;
   private a11y: DialogA11yHandle | null = null;
-  private manifest: LoadedPackage | null = null;
+  private manifest: LoadedExamPackage | null = null;
+  /** 選ばれたファイルの署名を確かめて移る間と、解錠の間。新しいファイルを受け付けない (途中のタブを残して移らない) */
+  private busy = false;
+
+  constructor(private readonly place: ExamGatePlace) {}
 
   /**
    * ゲート内の人間確認の容器 (#236)。`prompt()` を呼んだ後 (オーバーレイを描いた後) だけ返す。
@@ -125,111 +152,36 @@ export class ExamStartGate {
     status.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i> ${escapeHtml(text)}`;
   }
 
-  /** ゲートを表示し、解錠成功で result を resolve する (キャンセル経路は無い = sticky)。 */
-  prompt(): Promise<ExamUnlockResult> {
-    return new Promise((resolve) => {
-      const overlay = document.createElement('div');
-      overlay.className = 'exam-gate-overlay';
-      overlay.dataset.dialog = 'exam-gate';
-      overlay.id = 'exam-start-gate';
-      overlay.innerHTML = this.render();
-      document.body.appendChild(overlay);
-      this.overlay = overlay;
+  /**
+   * `/exam` の入口: ファイルを選ぶ段だけを出す (#889)。監督コードの欄と人間確認は無い。選んだファイルの試験の
+   * 作業スペースへページごと移るので、この段が閉じることはない (開けないファイルなら理由を出して選び直させる)。
+   */
+  showFileStep(): void {
+    const overlay = this.mount('file');
+    this.wireFileIntake(overlay, () => undefined);
+    this.trapFocus(overlay, overlay.querySelector<HTMLElement>('#exam-gate-dropzone')!);
+  }
 
-      const fileInput = overlay.querySelector<HTMLInputElement>('#exam-gate-file')!;
-      const dropzone = overlay.querySelector<HTMLElement>('#exam-gate-dropzone')!;
-      const filenameEl = overlay.querySelector<HTMLElement>('#exam-gate-filename')!;
+  /**
+   * ゲートを表示し、解錠成功で result を resolve する (キャンセル経路は無い = sticky)。
+   * `received` は入口で選んだファイルで、読み込んだ状態から始まる (署名は「開始」でもう一度確かめる)。
+   */
+  prompt(received: PickedExamPackage | null = null): Promise<ExamUnlockResult> {
+    return new Promise((resolve) => {
+      const overlay = this.mount('unlock');
       const codeInput = overlay.querySelector<HTMLInputElement>('#exam-gate-code')!;
       const startBtn = overlay.querySelector<HTMLButtonElement>('#exam-gate-start')!;
-      const errorEl = overlay.querySelector<HTMLElement>('#exam-gate-error')!;
-
-      // reason は E2E が翻訳テキストではなくこれを読むための状態契約 (editor/AGENTS.md)。
-      // 取込の拒否理由 (`invalid-file` / `newer-format` / `unsupported-format` / `legacy-format`) だけに付け、他の誤りでは付けない。
-      const showError = (msg: string, reason?: string): void => {
-        errorEl.textContent = msg;
-        if (reason) errorEl.dataset.reason = reason;
-        else delete errorEl.dataset.reason;
-        errorEl.hidden = false;
-      };
-      const clearError = (): void => {
-        errorEl.hidden = true;
-        delete errorEl.dataset.reason;
-      };
       const refreshStartEnabled = (): void => {
         startBtn.disabled = !this.manifest || codeInput.value.trim().length === 0;
       };
-
-      const handleFile = (file: File): void => {
-        clearError();
-        const reader = new FileReader();
-        reader.onload = () => {
-          // #223: 「壊れている」と「このエディタより新しい / もう対応しない形式」を出し分ける。
-          // 新しい形式を「不正」と読ませると、受験者はファイルを選び直し続けてしまう。
-          let rejection: { message: string; reason: string } | null = null;
-          try {
-            const json: unknown = JSON.parse(String(reader.result));
-            // 形式は `kind` で決まる (#935)。exam-package@1 は `kind: 'exam-package'` を持ち、従来の `.tcexam` は持たない
-            const v1 = isExamPackageV1Json(json) ? parseExamPackageV1(json) : null;
-            const parsed = v1 ? null : parseExamPackageManifestResult(json);
-            if (v1?.ok) {
-              this.manifest = { format: 'exam-package@1', manifest: v1.file };
-              filenameEl.textContent = file.name;
-              dropzone.classList.add('has-file');
-            } else if (parsed?.ok && !isLegacyWritingEnabled()) {
-              // 既定の editor は legacy の `.tcexam` を開かない (#937 / #916 の決定 3)。新しく legacy で記録させず、
-              // 作問画面で exam-package@1 として書き出し直させる (dev で legacy に上書きした editor だけが開く)
-              rejection = { message: t('exam.gate.errorLegacyFormat'), reason: 'legacy-format' };
-            } else if (parsed?.ok) {
-              this.manifest = { format: 'legacy', manifest: parsed.manifest };
-              filenameEl.textContent = file.name;
-              dropzone.classList.add('has-file');
-            } else if (parsed && parsed.code === 'unsupportedFormatVersion') {
-              rejection = parsed.newer
-                ? { message: t('exam.gate.errorNewerFormat'), reason: 'newer-format' }
-                : { message: t('exam.gate.errorUnsupportedFormat'), reason: 'unsupported-format' };
-            } else {
-              rejection = { message: t('exam.gate.errorInvalidFile'), reason: 'invalid-file' };
-            }
-          } catch {
-            rejection = { message: t('exam.gate.errorInvalidFile'), reason: 'invalid-file' };
-          }
-          if (rejection) {
-            this.manifest = null;
-            dropzone.classList.remove('has-file');
-            filenameEl.textContent = t('exam.gate.dropHint');
-            showError(rejection.message, rejection.reason);
-          }
-          refreshStartEnabled();
-        };
-        reader.onerror = () => showError(t('exam.gate.errorInvalidFile'));
-        reader.readAsText(file);
-      };
-
-      // ファイル取込 (ピッカー。キーボードでは Enter / Space。#743)
-      dropzone.addEventListener('click', () => fileInput.click());
-      makeDropzoneKeyboardOperable(dropzone, () => fileInput.click());
-      fileInput.addEventListener('change', () => {
-        const file = fileInput.files?.[0];
-        if (file) handleFile(file);
-      });
-
-      // ファイル取込 (ドラッグ&ドロップ)
-      for (const evt of ['dragenter', 'dragover']) {
-        dropzone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          dropzone.classList.add('dragover');
+      const { load, showError, clearError } = this.wireFileIntake(overlay, refreshStartEnabled);
+      if (received && this.place.workspace) {
+        load(received.filename, {
+          format: 'exam-package@1',
+          manifest: received.file,
+          workspace: this.place.workspace,
         });
       }
-      for (const evt of ['dragleave', 'drop']) {
-        dropzone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          dropzone.classList.remove('dragover');
-        });
-      }
-      dropzone.addEventListener('drop', (e) => {
-        const file = (e as DragEvent).dataTransfer?.files?.[0];
-        if (file) handleFile(file);
-      });
 
       codeInput.addEventListener('input', () => {
         clearError();
@@ -246,14 +198,129 @@ export class ExamStartGate {
         });
       });
 
-      // a11y (#743): 名前付きの modal dialog にし、Tab を閉じ込める。キャンセル経路は無い (sticky) ので Escape は無視する
-      this.a11y = attachDialogA11y(overlay.querySelector<HTMLElement>('.exam-gate-content')!, {
-        labelledBy: overlay.querySelector<HTMLElement>('h2')!,
-        initialFocus: codeInput,
-        closeOnEscape: false,
-        onRequestClose: () => undefined,
-      });
+      this.trapFocus(overlay, codeInput);
     });
+  }
+
+  private mount(step: ExamGateStep): HTMLElement {
+    const overlay = document.createElement('div');
+    overlay.className = 'exam-gate-overlay';
+    overlay.dataset.dialog = 'exam-gate';
+    overlay.dataset.step = step;
+    overlay.id = 'exam-start-gate';
+    overlay.innerHTML = this.render(step);
+    document.body.appendChild(overlay);
+    this.overlay = overlay;
+    return overlay;
+  }
+
+  /** a11y (#743): 名前付きの modal dialog にし、Tab を閉じ込める。キャンセル経路は無い (sticky) ので Escape は無視する */
+  private trapFocus(overlay: HTMLElement, initialFocus: HTMLElement): void {
+    this.a11y = attachDialogA11y(overlay.querySelector<HTMLElement>('.exam-gate-content')!, {
+      labelledBy: overlay.querySelector<HTMLElement>('h2')!,
+      initialFocus,
+      closeOnEscape: false,
+      onRequestClose: () => undefined,
+    });
+  }
+
+  /**
+   * ファイルの取込とエラーの表示を配線する。この場所の試験のファイルなら `this.manifest` に読み込み、別の試験の
+   * ファイルならその作業スペースへ移る。`onLoadedChange` は、読み込んだファイルが変わる (無くなる) たびに呼ぶ。
+   */
+  private wireFileIntake(overlay: HTMLElement, onLoadedChange: () => void) {
+    const fileInput = overlay.querySelector<HTMLInputElement>('#exam-gate-file')!;
+    const dropzone = overlay.querySelector<HTMLElement>('#exam-gate-dropzone')!;
+    const filenameEl = overlay.querySelector<HTMLElement>('#exam-gate-filename')!;
+    const errorEl = overlay.querySelector<HTMLElement>('#exam-gate-error')!;
+
+    // reason は E2E が翻訳テキストではなくこれを読むための状態契約 (editor/AGENTS.md)。
+    // 選んだファイルを開かなかった理由 (`ExamFileError`) だけに付け、「開始」の後の誤りでは付けない。
+    const showError = (msg: string, reason?: ExamFileError): void => {
+      errorEl.textContent = msg;
+      if (reason) errorEl.dataset.reason = reason;
+      else delete errorEl.dataset.reason;
+      errorEl.hidden = false;
+    };
+    const clearError = (): void => {
+      errorEl.hidden = true;
+      delete errorEl.dataset.reason;
+    };
+    const load = (filename: string, loaded: LoadedExamPackage | null): void => {
+      this.manifest = loaded;
+      dropzone.classList.toggle('has-file', loaded !== null);
+      filenameEl.textContent = loaded ? filename : t('exam.gate.dropHint');
+      onLoadedChange();
+    };
+    const reject = (reason: ExamFileError): void => {
+      load('', null);
+      showError(t(FILE_ERROR_MESSAGES[reason]), reason);
+    };
+
+    const open = async (filename: string, text: string): Promise<void> => {
+      if (this.busy) return;
+      const { workspace } = this.place;
+      // 既定の editor は legacy の `.tcexam` を開かない (#937 / #916 の決定 3)。新しく legacy で記録させず、作問画面で
+      // exam-package@1 として書き出し直させる (dev で legacy に上書きした editor だけが、`/exam` でその場で開く)
+      const read = readExamPackage(text, { acceptsLegacy: workspace === null && isLegacyWritingEnabled() });
+      if ('rejected' in read) return reject(read.rejected);
+      if (read.format === 'legacy') return load(filename, read);
+
+      const picked: PickedExamPackage = { filename, file: read.manifest };
+      if (read.workspace.namespace === workspace?.namespace) {
+        this.place.keep(picked);
+        return load(filename, read);
+      }
+      // 移る間は「開始」を押せないように、前に読み込んだファイルを外す
+      load('', null);
+      this.busy = true;
+      try {
+        const result = await this.place.moveTo(picked, read.workspace);
+        if (result !== 'moved') reject(result);
+      } catch {
+        reject('move-failed');
+      } finally {
+        this.busy = false;
+      }
+    };
+
+    const handleFile = (file: File): void => {
+      clearError();
+      const reader = new FileReader();
+      reader.onload = () => void open(file.name, String(reader.result));
+      reader.onerror = () => showError(t('exam.gate.errorInvalidFile'));
+      reader.readAsText(file);
+    };
+
+    // ファイル取込 (ピッカー。キーボードでは Enter / Space。#743)
+    dropzone.addEventListener('click', () => fileInput.click());
+    makeDropzoneKeyboardOperable(dropzone, () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (file) handleFile(file);
+      // 移れなかったときに、同じファイルをもう一度選んでも change が届くようにする
+      fileInput.value = '';
+    });
+
+    // ファイル取込 (ドラッグ&ドロップ)
+    for (const evt of ['dragenter', 'dragover']) {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+    }
+    for (const evt of ['dragleave', 'drop']) {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+      });
+    }
+    dropzone.addEventListener('drop', (e) => {
+      const file = (e as DragEvent).dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    return { load, showError, clearError };
   }
 
   /** 署名検証 → 復号 → examContext 構築。失敗時はゲートに留まりエラー表示する。 */
@@ -277,6 +344,7 @@ export class ExamStartGate {
 
     clearError();
     const originalLabel = startBtn.innerHTML;
+    this.busy = true;
     startBtn.disabled = true;
     startBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(t('exam.gate.unlocking'))}`;
 
@@ -325,6 +393,7 @@ export class ExamStartGate {
     } catch {
       showError(t('exam.gate.errorUnlockFailed'));
     } finally {
+      this.busy = false;
       startBtn.innerHTML = originalLabel;
       startBtn.disabled = false;
     }
@@ -339,12 +408,13 @@ export class ExamStartGate {
     this.overlay = null;
   }
 
-  private render(): string {
+  private render(step: ExamGateStep): string {
+    const isFileStep = step === 'file';
     return `
       <div class="exam-gate-content">
         <i class="fas fa-lock fa-3x exam-gate-icon"></i>
-        <h2 id="exam-gate-title">${escapeHtml(t('exam.gate.title'))}</h2>
-        <p class="exam-gate-desc">${escapeHtml(t('exam.gate.description'))}</p>
+        <h2 id="exam-gate-title">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepTitle' : 'exam.gate.title'))}</h2>
+        <p class="exam-gate-desc">${escapeHtml(t(isFileStep ? 'exam.gate.fileStepDescription' : 'exam.gate.description'))}</p>
 
         <div class="exam-gate-field">
           <label id="exam-gate-package-label">${escapeHtml(t('exam.gate.packageLabel'))}</label>
@@ -356,6 +426,14 @@ export class ExamStartGate {
           </div>
         </div>
 
+        ${isFileStep ? '<p class="exam-gate-error" id="exam-gate-error" hidden></p>' : this.renderUnlockFields()}
+      </div>
+    `;
+  }
+
+  /** 解錠の段だけの欄: 監督コード・人間確認・開始 */
+  private renderUnlockFields(): string {
+    return `
         <div class="exam-gate-field">
           <label for="exam-gate-code">${escapeHtml(t('exam.gate.codeLabel'))}</label>
           <input type="text" id="exam-gate-code" class="exam-gate-code-input"
@@ -375,7 +453,6 @@ export class ExamStartGate {
         <button class="btn btn-primary exam-gate-start" id="exam-gate-start" disabled>
           <i class="fas fa-play"></i> ${escapeHtml(t('exam.gate.startButton'))}
         </button>
-      </div>
     `;
   }
 }

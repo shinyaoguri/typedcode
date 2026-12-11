@@ -6,7 +6,7 @@
 
 | ディレクトリ | 役割 |
 |---|---|
-| `core/` | `AppContext`, `EventRecorder` (中央イベント記録), `CommittedEventAppender` (確定したイベントを確定順に IndexedDB へ append する唯一の起点。#877), `mode.ts` / `workspace.ts` / `storageKeys.ts` (URL から mode・配布物の作業スペース・保存領域の名前空間を決める。#646) |
+| `core/` | `AppContext`, `EventRecorder` (中央イベント記録), `CommittedEventAppender` (確定したイベントを確定順に IndexedDB へ append する唯一の起点。#877), `mode.ts` / `workspace.ts` / `storageKeys.ts` (URL から mode・配布物の作業スペース・保存領域の名前空間を決める。#646 / #889) |
 | `tracking/` | イベント検出器: `InputDetector`, `OperationDetector` (composition 系の inputType は `CompositionTracker` (Monaco アダプタ) + `compositionCorrelation.ts` (純関数) が実際の composition に範囲で対応付けた編集にだけ付ける。文字種では推定しない = #720。`EditorController` が change ごとに記録と同じ順で `attribute` を呼び、帰属を `detectOperationType` の第 3 引数で渡す), `KeystrokeTracker` (keyDown/keyUp。**合成打鍵は `data.isTrusted=false` を載せる** = ADR-0018。信頼打鍵は省略し hash 不変)、`MouseTracker`, `WindowTracker`, `VisibilityTracker`, `NetworkTracker`, `ScreenshotTracker`, `EnvironmentTracker` (起動時ワンショット `environmentProbe`。**editor-assist 宣言** = Monaco 解決済み支援オプションを `editorAssist` に焼く = ADR-0019。provider は main.ts が `recordInitial` 前に注入、正規化は `editorAssist.ts` の純関数) |
 | `editor/` | `EditorController`, `CursorTracker`, `ThemeManager` |
 | `execution/` | `RuntimeManager` (言語の実行系の準備状態)、`codeExecutionRecording.ts` (実行の start / result を所有タブへ記録)、`compilerMarkers.ts` (コンパイラの診断を所有タブのモデルへ)。実行コントローラ本体 (`CodeExecutionController`) は `@typedcode/code-runtime` |
