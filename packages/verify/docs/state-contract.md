@@ -15,6 +15,8 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | 〃 (`mode` のチップ) | `data-mode` | proof の自己申告 `mode` (`normalizeProofMode` 済み) | 参考表示。保証の導出には使っていない |
 | `#exam-starter-row` | `data-starter` | `matched` / `mismatch` / `not-evaluated` | 試験束縛の starter 照合 (shared `ExamStarterCheck.status`。#718)。package 未提供・束縛の前段で失敗したときは行を隠す (照合済みと出さない) |
 | `#exam-language-row` | `data-language-check` | `allowed` / `not-allowed` / `not-evaluated` | 試験束縛の許可言語の照合 (shared `ExamLanguageCheck.status`。#727)。隠す条件は starter の行と同じ。proof.language は提出時の言語の申告 |
+| `#analysis-content .analysis-coverage` | `data-keystroke-samples` / `data-dwell-samples` / `data-inserted-chars` / `data-unattributed-edits` | 順に `not-evaluated` / `insufficient` / `sufficient`、dwell の試料数、挿入した文字数、対応が取れない編集の件数 (shared の `AnalysisCoverage`) | 分析カードの「分析の材料」の節 (#721)。所見でも判定でもない。`coverage` の無いレポートでは節ごと出さない |
+| `.analysis-coverage [data-edit-evidence]` | `data-edit-evidence` / `data-chars` | `keystroke` / `editor-assist` / `ime` / `recorded-separately` / `unattributed` と、その文字数 | 挿入した文字数の根拠ごとの内訳 (#721)。合計は `data-inserted-chars` に一致する |
 | `#card-spec` | `data-spec` | 仕様の識別子 (shared `SpecId`。いまは `typing-proof@1`) | 結果パネルの「仕様と言語の履歴」カード (#934)。**新仕様の proof のときだけ出し、legacy では隠して属性も付けない** |
 | `#spec-language-history .language-history-item` | `data-sequence` / `data-language` | イベントの sequence (整数の 10 進文字列) / 言語 (shared が許す文字種) | 言語の切り替えの履歴の 1 件 (チェーンの順。verify-cli の `--result-json` の `languageHistory` と同じ値) |
 | `#spec-language-history` | `data-state` | `unavailable` (規則に合わず履歴を導けなかった) / `empty` (記録 0 件) | 通常 (履歴がある) は属性なし |

@@ -7,16 +7,20 @@
  *   採点者が現場を検分できるようにする (ADR-0009 の証拠リンク必須要件)
  * - 分析器の失敗・時間切れ・不正な出力は「シグナルなし」と区別して出す (#301)。カードの
  *   `data-analysis-availability` (complete / partial / unavailable) が状態契約
+ * - 分析の材料がどれだけあったか (#721) を、所見とは別の中立な節 (`.analysis-coverage` の data-*) に出す。
+ *   バッジ・可用性・要確認度には反映しない。`coverage` の無いレポートでは節ごと出さない (不明であって「十分」ではない)
  */
 
 import {
   escapeHtml,
+  type AnalysisCoverage,
   type AnalysisReport,
   type AnalysisSignal,
   type AnalysisDimension,
   type AnalysisSeverity,
   type AnalyzerRunStatus,
   type EvidenceRef,
+  type KeystrokeSampleStatus,
 } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 
@@ -126,8 +130,52 @@ export class AnalysisReportCard {
       </div>
       ${unavailableNote}
       ${signals}
+      ${report.coverage ? this.renderCoverage(report.coverage) : ''}
       <div class="analysis-versions">${t('analysis.analyzers')}: ${versions}</div>
     `;
+  }
+
+  /** 分析の材料の節 (#721)。数値の出所は shared の `summarizeAnalysisCoverage` で、ここでは数え直さない。 */
+  private renderCoverage({ keystrokeSamples, editEvidence }: AnalysisCoverage): string {
+    const shares: ReadonlyArray<[kind: string, label: string, chars: number]> = [
+      ['keystroke', t('analysis.coverage.evidenceKeystroke'), editEvidence.keystrokeChars],
+      ['editor-assist', t('analysis.coverage.evidenceEditorAssist'), editEvidence.editorAssistChars],
+      ['ime', t('analysis.coverage.evidenceIme'), editEvidence.imeChars],
+      ['recorded-separately', t('analysis.coverage.evidenceRecordedSeparately'), editEvidence.recordedSeparatelyChars],
+      ['unattributed', t('analysis.coverage.evidenceUnattributed'), editEvidence.unattributedChars],
+    ];
+    const items = shares
+      .map(
+        ([kind, label, chars]) =>
+          `<div class="analysis-coverage-share" data-edit-evidence="${kind}" data-chars="${chars}"><dt>${label}</dt><dd>${chars}</dd></div>`
+      )
+      .join('');
+    const unattributedNote =
+      editEvidence.unattributedEdits > 0
+        ? `<p class="analysis-coverage-note">${t('analysis.coverage.unattributedNote', { edits: editEvidence.unattributedEdits })}</p>`
+        : '';
+
+    return `
+      <section class="analysis-coverage" data-keystroke-samples="${escapeHtml(keystrokeSamples.status)}" data-dwell-samples="${keystrokeSamples.dwellSamples}" data-inserted-chars="${editEvidence.insertedChars}" data-unattributed-edits="${editEvidence.unattributedEdits}">
+        <h4 class="analysis-coverage-title">${t('analysis.coverage.title')}</h4>
+        <p>${t('analysis.coverage.keystrokeSamples', { count: keystrokeSamples.dwellSamples, required: keystrokeSamples.requiredDwellSamples })}</p>
+        <p class="analysis-coverage-note">${this.sampleStatusNote(keystrokeSamples.status)}</p>
+        <p>${t('analysis.coverage.editEvidence', { total: editEvidence.insertedChars })}</p>
+        <dl class="analysis-coverage-shares">${items}</dl>
+        ${unattributedNote}
+        <p class="analysis-coverage-note">${t('analysis.coverage.identityNote')}</p>
+      </section>`;
+  }
+
+  private sampleStatusNote(status: KeystrokeSampleStatus): string {
+    switch (status) {
+      case 'sufficient':
+        return t('analysis.coverage.samplesSufficient');
+      case 'insufficient':
+        return t('analysis.coverage.samplesInsufficient');
+      case 'not-evaluated':
+        return t('analysis.coverage.samplesNotEvaluated');
+    }
   }
 
   private statusLabel(status: AnalyzerRunStatus): string {

@@ -129,6 +129,51 @@
   background: rgba(79, 193, 255, 0.12);
 }
 
+/* 分析の材料 (#721)。所見でも判定でもないので、警告色を使わない */
+.analysis-coverage {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.analysis-coverage p {
+  margin: 0 0 4px;
+}
+
+.analysis-coverage-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.analysis-coverage .analysis-coverage-note {
+  margin-bottom: 8px;
+  color: var(--text-secondary, #9da5b4);
+}
+
+.analysis-coverage-shares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+}
+
+.analysis-coverage-share {
+  display: flex;
+  gap: 6px;
+}
+
+.analysis-coverage-share dt {
+  color: var(--text-secondary, #9da5b4);
+}
+
+.analysis-coverage-share dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .analysis-versions {
   margin-top: 10px;
   font-size: 10px;

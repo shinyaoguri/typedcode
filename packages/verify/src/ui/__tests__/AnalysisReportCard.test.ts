@@ -7,7 +7,7 @@
  * 読めることを実際の翻訳で固定する。
  */
 
-import { runAnalysis, type AnalysisReport } from '@typedcode/shared';
+import { runAnalysis, type AnalysisReport, type KeystrokeSampleStatus } from '@typedcode/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getI18n } from '../../i18n/index.js';
 import { AnalysisReportCard } from '../AnalysisReportCard.js';
@@ -166,5 +166,89 @@ describe('AnalysisReportCard: analyzers that could not finish (#301)', () => {
     expect(card().dataset['analysisAvailability']).toBe('complete');
     expect(badge().textContent).toBe('No analysis signals');
     expect(badge().classList.contains('success')).toBe(true);
+  });
+});
+
+describe('AnalysisReportCard: material available to the analysis (#721)', () => {
+  function reportWith(status: KeystrokeSampleStatus, dwellSamples: number, unattributedEdits = 0): AnalysisReport {
+    const unattributedChars = unattributedEdits * 10;
+    return {
+      analyzerVersions: { quiet: '1.0.0' },
+      analyzerStatus: { quiet: { version: '1.0.0', status: 'ok' } },
+      coverage: {
+        keystrokeSamples: { status, dwellSamples, requiredDwellSamples: 30 },
+        editEvidence: {
+          insertedChars: 60 + unattributedChars,
+          keystrokeChars: 40,
+          editorAssistChars: 12,
+          imeChars: 5,
+          recordedSeparatelyChars: 3,
+          unattributedChars,
+          unattributedEdits,
+        },
+      },
+      signals: [],
+      reviewPriority: 0,
+    };
+  }
+
+  const section = () => document.querySelector<HTMLElement>('#analysis-content .analysis-coverage');
+  const sectionText = () => section()?.textContent ?? '';
+
+  it.each([
+    ['not-evaluated', 0, '打鍵の記録が無いか少なすぎるため、打鍵の規則性は評価していません'],
+    ['insufficient', 29, '試料が足りないため、打鍵の規則性は評価していません'],
+    ['sufficient', 30, '打鍵の規則性を評価できる量があります'],
+  ] as const)('tells %s samples apart from finding nothing', (status, samples, note) => {
+    getI18n().setLocale('ja');
+    new AnalysisReportCard().render(reportWith(status, samples));
+    expect(section()?.dataset).toMatchObject({ keystrokeSamples: status, dwellSamples: String(samples) });
+    expect(sectionText()).toContain(note);
+    expect(document.querySelector('#analysis-content .analysis-no-signals')?.textContent).toBe('分析シグナルなし');
+  });
+
+  it('lists the inserted characters by observed basis in the data attributes', () => {
+    new AnalysisReportCard().render(reportWith('sufficient', 30, 2));
+    const shares = [...document.querySelectorAll<HTMLElement>('#analysis-content [data-edit-evidence]')].map((el) => [
+      el.dataset['editEvidence'],
+      el.dataset['chars'],
+    ]);
+    expect(shares).toEqual([
+      ['keystroke', '40'],
+      ['editor-assist', '12'],
+      ['ime', '5'],
+      ['recorded-separately', '3'],
+      ['unattributed', '20'],
+    ]);
+    expect(section()?.dataset).toMatchObject({ insertedChars: '80', unattributedEdits: '2' });
+  });
+
+  it('says that unmatched edits do not mean misconduct, only when there are any', () => {
+    getI18n().setLocale('ja');
+    new AnalysisReportCard().render(reportWith('sufficient', 30, 2));
+    expect(sectionText()).toContain('不正を意味しません');
+    new AnalysisReportCard().render(reportWith('sufficient', 30, 0));
+    expect(sectionText()).not.toContain('不正を意味しません');
+  });
+
+  it('says that pure typing does not guarantee who typed the code', () => {
+    getI18n().setLocale('en');
+    new AnalysisReportCard().render(reportWith('sufficient', 30));
+    expect(sectionText()).toContain('does not guarantee who typed the code');
+  });
+
+  it('keeps the availability and the badge unchanged however little material there was', () => {
+    getI18n().setLocale('ja');
+    new AnalysisReportCard().render(reportWith('not-evaluated', 0, 8));
+    const badge = document.getElementById('analysis-badge');
+    expect(document.getElementById('card-analysis')?.dataset['analysisAvailability']).toBe('complete');
+    expect(badge?.textContent).toBe('分析シグナルなし');
+    expect(badge?.classList.contains('success')).toBe(true);
+  });
+
+  it('shows no section for a report written before coverage existed', () => {
+    const { coverage: _coverage, ...old } = reportWith('sufficient', 30);
+    new AnalysisReportCard().render(old);
+    expect(section()).toBeNull();
   });
 });
