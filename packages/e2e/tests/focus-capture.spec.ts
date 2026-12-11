@@ -1,5 +1,13 @@
+import { basename } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { EditorApp, listZipEntries, readProofEvents, readZipEntryText, type ProofEvent } from './helpers/app.js';
+import {
+  EditorApp,
+  listProofEntries,
+  listZipEntries,
+  readProofEvents,
+  readZipEntryText,
+  type ProofEvent,
+} from './helpers/app.js';
 import { captureDisplayStreams, displayStreamCount, endLastScreenShare } from './helpers/faults.js';
 import { expectAcceptedWith, expectPassesWithoutFlags } from './helpers/strictPolicy.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
@@ -99,8 +107,9 @@ test('5 秒より短い往復でも離脱の直後と復帰時の撮影が記録
   expect(observed).toMatchObject({ absences: 5, shortAbsences: 5, absencesWithoutCapture: 3 });
   const web = new VerifyWebApp(page);
   await web.open('fast');
-  const [file] = await web.load([zipPath]);
-  await web.readVerdict(file!.filename);
+  await web.load([zipPath]);
+  const [proofEntry] = await listProofEntries(zipPath);
+  await web.readVerdict(basename(proofEntry!));
   expect(await web.monitoringObservation()).toEqual(observed);
 });
 
