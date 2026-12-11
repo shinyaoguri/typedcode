@@ -18,9 +18,12 @@
  *   `detail.signedCheckpoints.temporal` (#939) をそのまま写し、時刻アンカー層は legacy と同じく `postHocSuspected` で決まる。
  *   署名 cp が検査を通ったのに `temporal` が無い結果だけは `postHocUnchecked` を立て、アプリが時刻アンカー層を `anchored` に
  *   上げない (照合していないものを「事後の一括署名ではない」と読ませない安全網)
+ * - 信頼しない環境の鍵の証拠 (#321 / #987) は、検査が `not-applicable` で `trust.keys` に `untrustedEnvironment` がある形で
+ *   来る。legacy と同じ `rootAnchorUntrustedKey` / `untrustedKeys` に写し、アプリが「証拠が無い」理由を同じ文言で出す
  */
 
 import type { AcceptancePolicyResult } from '../acceptancePolicy.js';
+import type { UntrustedEnvironmentKey } from '../checkpointKeys/keyEnvironment.js';
 import type { ProofData, SignedCheckpointsVerificationResult, StoredEvent } from '../types.js';
 import {
   verifyProofMetadata,
@@ -29,7 +32,7 @@ import {
   type RootAnchorFailureCode,
 } from '../verification.js';
 import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
-import type { SpecCheck, SpecCheckCode, SpecId, SpecSupport, SpecVerificationResult } from './types.js';
+import type { SpecCheck, SpecCheckCode, SpecId, SpecKeyRole, SpecSupport, SpecVerificationResult } from './types.js';
 
 type Events = ReadonlyArray<{ inputType?: string | null }>;
 
@@ -160,6 +163,18 @@ function emptyCoverage(eventCount: number): SignedCheckpointsVerificationResult[
   };
 }
 
+/**
+ * 検査を通ったが信頼しない環境だったために数えなかった鍵 (#987)。検査が `not-applicable` のときだけ呼ぶ: 失敗した検査の
+ * 鍵を「証拠が無いだけ」と読ませない。keyId は registry の値 (結果に載せられない文字種なら `?`)。
+ */
+function untrustedEnvironmentKeys(spec: SpecVerificationResult, role: SpecKeyRole): UntrustedEnvironmentKey[] {
+  return spec.trust.keys.flatMap((key) => {
+    if (key.role !== role || key.untrustedEnvironment === undefined) return [];
+    const keyId = key.keyId ?? '?';
+    return [key.untrustedEnvironment === 'unlabeled' ? { keyId } : { keyId, environment: key.untrustedEnvironment }];
+  });
+}
+
 function projectSignedCheckpoints(
   spec: SpecVerificationResult,
   eventCount: number
@@ -180,12 +195,15 @@ function projectSignedCheckpoints(
     };
   }
   if (check.status === 'not-applicable') {
+    const untrustedKeys = untrustedEnvironmentKeys(spec, 'checkpoint');
     return {
       ...base,
-      valid: true,
+      // 信頼しない環境の鍵の署名 cp は、legacy と同じく `valid: false` / `anchored: false` に鍵を添える (#987)
+      valid: untrustedKeys.length === 0,
       anchored: false,
       coverage: evidence?.coverage ?? emptyCoverage(eventCount),
       density: null,
+      ...(untrustedKeys.length > 0 ? { untrustedKeys } : {}),
     };
   }
   // fail (と、あってはならない not-checked): 署名 cp はあるが信頼できない。fail-closed
@@ -287,6 +305,9 @@ export function projectSpecResult(
     result.chainFailure = checks.chain.code;
   }
   if (rootAnchorFailure) result.rootAnchorFailure = rootAnchorFailure;
+  const untrustedTokenKey =
+    checks.sessionAnchor.status === 'not-applicable' ? untrustedEnvironmentKeys(spec, 'session-token')[0] : undefined;
+  if (untrustedTokenKey) result.rootAnchorUntrustedKey = untrustedTokenKey;
   // 新形式の識別子を持つのに仕様の検証器に渡せない入力は、legacy の版のゲートと同じ「版の不合格」に写す (`failedCheck: 'version'`)
   if (!supported) result.versionStatus = 'malformed';
 

@@ -8,7 +8,12 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { verifyProofBySpec, type SpecVerificationContext } from '../index.js';
+import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+  trustedCheckpointKeyEnvironments,
+  verifyProofBySpec,
+  type SpecVerificationContext,
+} from '../index.js';
 import {
   EVALUATION_TIME,
   FULL_VERIFY_TIMEOUT_MS,
@@ -133,6 +138,22 @@ describe('verifyProofBySpec trust snapshot and evaluation time', () => {
     expect(revoked.trust.snapshot.digest).not.toBe(base.trust.snapshot.digest);
   });
 
+  it('changes the digest when the trusted key environments change (#987)', async () => {
+    const context = frozenContext({ mode: 'fast' });
+    const base = await verifyProofBySpec({ version: '2.0.0' }, context);
+    const allowing = await verifyProofBySpec(
+      { version: '2.0.0' },
+      {
+        ...context,
+        trust: {
+          ...context.trust,
+          checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: true }),
+        },
+      }
+    );
+    expect(allowing.trust.snapshot.digest).not.toBe(base.trust.snapshot.digest);
+  });
+
   it('changes the digest when the exam authority key list changes', async () => {
     const context = frozenContext({ mode: 'fast' });
     const base = await verifyProofBySpec({ version: '2.0.0' }, context);
@@ -166,9 +187,20 @@ describe('verifyProofBySpec required context', () => {
   it('throws when a key list is not an array', async () => {
     const context = {
       evaluationTime: EVALUATION_TIME,
-      trust: { checkpointKeys: [frozenCheckpointKey()] },
+      trust: {
+        checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+        checkpointKeys: [frozenCheckpointKey()],
+      },
     } as unknown as SpecVerificationContext;
     await expect(verifyProofBySpec(proof, context)).rejects.toThrow(/context\.trust/);
+  });
+
+  it('throws a TypeError instead of trusting the default environments when the trusted key environments are missing (#987)', async () => {
+    const { checkpointKeyEnvironments: _omit, ...trust } = frozenContext().trust;
+    const context = frozenContext({ trust: trust as SpecVerificationContext['trust'] });
+    const verification = verifyProofBySpec(proof, context);
+    await expect(verification).rejects.toThrow(TypeError);
+    await expect(verification).rejects.toThrow(/checkpointKeyEnvironments/);
   });
 
   it('throws instead of reading the clock when the evaluation time is missing', async () => {

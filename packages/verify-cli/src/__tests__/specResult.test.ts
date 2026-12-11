@@ -4,7 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { verifyProofBySpec, type SpecVerificationResult, type TypingProofV1Detail } from '@typedcode/shared';
+import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+  verifyProofBySpec,
+  type SpecVerificationResult,
+  type TypingProofV1Detail,
+} from '@typedcode/shared';
 import { projectSpecResult } from '../specResult.js';
 import { frozenKeyOptions, loadFrozenProof } from './helpers/frozenV1.js';
 
@@ -16,6 +21,7 @@ async function verifiedFrozen(
   const spec = await verifyProofBySpec(proof, {
     mode: 'fast',
     trust: {
+      checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
       label: 'verify-cli',
       checkpointKeys: keys.signedCheckpointKeyRegistry,
       examAuthorityKeys: keys.examAuthorityKeyRegistry,
