@@ -7,13 +7,14 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type {
-  CheckpointPublicKey,
-  ExamAuthorityKey,
-  LegacyTypingProofDetail,
-  ProofFile,
-  SpecVerificationContext,
-  SpecVerificationResult,
+import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+  type CheckpointPublicKey,
+  type ExamAuthorityKey,
+  type LegacyTypingProofDetail,
+  type ProofFile,
+  type SpecVerificationContext,
+  type SpecVerificationResult,
 } from '../../index.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
@@ -51,7 +52,11 @@ export const EVALUATION_TIME = '2026-11-20T00:00:00.000Z';
 export function frozenContext(overrides: Partial<SpecVerificationContext> = {}): SpecVerificationContext {
   return {
     mode: 'full',
-    trust: { checkpointKeys: [frozenCheckpointKey()], examAuthorityKeys: [frozenExamAuthorityKey()] },
+    trust: {
+      checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+      checkpointKeys: [frozenCheckpointKey()],
+      examAuthorityKeys: [frozenExamAuthorityKey()],
+    },
     evaluationTime: EVALUATION_TIME,
     ...overrides,
   };

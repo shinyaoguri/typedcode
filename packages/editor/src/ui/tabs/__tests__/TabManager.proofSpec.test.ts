@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { computeHash, verifyProofBySpec } from '@typedcode/shared';
+import { DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS, computeHash, verifyProofBySpec } from '@typedcode/shared';
 import type {
   ExportedProof,
   ExportedProofV1,
@@ -85,7 +85,11 @@ const changedComponents = { ...components, timezone: 'Asia/Tokyo', timezoneOffse
 /** verify-cli と同じ入口 (`verifyProofBySpec`) の full。鍵を使わない proof なので信頼は空でよい */
 const fullContext: SpecVerificationContext = {
   mode: 'full',
-  trust: { checkpointKeys: [], examAuthorityKeys: [] },
+  trust: {
+    checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+    checkpointKeys: [],
+    examAuthorityKeys: [],
+  },
   evaluationTime: '2026-12-07T00:00:00.000Z',
 };
 

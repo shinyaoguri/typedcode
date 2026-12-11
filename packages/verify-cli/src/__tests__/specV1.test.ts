@@ -209,19 +209,54 @@ describe('keys and policy for typing-proof@1', () => {
     expect(result.rootAnchorFailure?.code).toBe('token-unknown-key');
   });
 
-  it('does not count a staging-environment key unless --allow-staging-keys is given', async () => {
-    const key = frozenKeyOptions().signedCheckpointKeyRegistry[0] as CheckpointPublicKey;
-    const staging = [{ ...key, environment: 'staging' as const }];
+  describe('a proof signed by a staging key (#987)', () => {
+    const stagingKey = (): CheckpointPublicKey => ({
+      ...(frozenKeyOptions().signedCheckpointKeyRegistry[0] as CheckpointPublicKey),
+      environment: 'staging',
+    });
+    const verifyStaging = (options: VerifyProofOptions = {}) =>
+      verifyFrozen('session', { mode: 'fast', signedCheckpointKeyRegistry: [stagingKey()], ...options });
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI エスケープの除去そのものが目的
+    const plain = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, '');
 
-    const refused = await verifyFrozen('session', { mode: 'fast', signedCheckpointKeyRegistry: staging });
-    const allowed = await verifyFrozen('session', {
-      mode: 'fast',
-      signedCheckpointKeyRegistry: staging,
-      allowStagingKeys: true,
+    it('stays valid without a time anchor by default, because staging evidence is absent evidence', async () => {
+      const result = await verifyStaging();
+
+      expect({
+        valid: result.valid,
+        integrity: result.assurance.integrity,
+        temporal: result.assurance.temporal,
+      }).toEqual({ valid: true, integrity: 'partial', temporal: 'unanchored' });
     });
 
-    expect(refused.valid).toBe(false);
-    expect(allowed.valid).toBe(true);
+    it('anchors the timeline with --allow-staging-keys', async () => {
+      const result = await verifyStaging({ allowStagingKeys: true });
+
+      expect({ valid: result.valid, temporal: result.assurance.temporal }).toEqual({
+        valid: true,
+        temporal: 'anchored',
+      });
+    });
+
+    it('prints the staging key as the reason on the root anchor and anchoring lines, with the legacy wording', async () => {
+      const lines = plain(formatResult(await verifyStaging())).split('\n');
+      const { keyId } = stagingKey();
+
+      expect(lines).toContain(
+        `Root anchor: unanchored (session start token is signed by a staging key (${keyId}) — not counted as a time anchor; pass --allow-staging-keys to count staging keys)`
+      );
+      expect(lines).toContain(
+        `Anchoring:   unavailable (signed checkpoints are signed by a staging key (${keyId}) — not counted as time anchors; pass --allow-staging-keys to count staging keys)`
+      );
+    });
+
+    it('fails --require-signed-checkpoints on policy only', async () => {
+      const result = await verifyStaging({ requireSignedCheckpoints: true });
+
+      expect(result.valid).toBe(false);
+      expect(result.integrityValid).toBe(true);
+      expect(result.policy.violations.map((v) => v.code)).toEqual(['signed-checkpoints-missing']);
+    });
   });
 
   it('anchors the timeline of the honest session proof, since the post-hoc check finds no batch signing (#939)', async () => {
