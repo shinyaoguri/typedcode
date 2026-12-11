@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { listProofEntries, type EditorApp } from './app.js';
-import type { CliResultWithVerdicts } from './verifyCli.js';
+import type { CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
 
 /**
  * 検証 Web (`packages/verify`) を Playwright から駆動するページオブジェクト。
@@ -376,6 +376,25 @@ export class VerifyWebApp {
         severity: (el as HTMLElement).dataset.severity ?? '',
       }))
     );
+  }
+
+  /**
+   * いま開いている結果の「離脱と撮影」の行 (`#monitoring-observation`。#724)。共有の記録が無い proof では行ごと隠れて null。
+   * `readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async monitoringObservation(): Promise<MonitoringObservationValues | null> {
+    return this.page.locator('#monitoring-observation').evaluate((el) => {
+      const { absences, shortAbsences, shortAbsenceTotalMs, absencesWithoutCapture, longestCaptureIntervalMs } =
+        el.dataset;
+      if (absences === undefined) return null;
+      return {
+        absences: Number(absences),
+        shortAbsences: Number(shortAbsences),
+        shortAbsenceTotalMs: Number(shortAbsenceTotalMs),
+        absencesWithoutCapture: Number(absencesWithoutCapture),
+        longestCaptureIntervalMs: Number(longestCaptureIntervalMs),
+      };
+    });
   }
 
   /**

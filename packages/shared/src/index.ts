@@ -163,9 +163,12 @@ export {
   SCREENSHOTS_TAMPERED_MESSAGE,
   SCREEN_SHARE_NOT_RECORDED_MESSAGE,
   SCREEN_SHARE_OPTED_OUT_MESSAGE,
+  SHORT_ABSENCE_MS,
+  ABSENCE_CAPTURE_GRACE_MS,
 } from './monitoringEvidence.js';
 export type {
   MonitoringEvidence,
+  MonitoringObservation,
   MonitoringGap,
   MonitoringGapReason,
   MonitoringStopReason,

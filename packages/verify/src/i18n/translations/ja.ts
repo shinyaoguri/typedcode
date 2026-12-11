@@ -115,6 +115,13 @@ export const ja: VerifyTranslationKeys = {
     monitoringShareOptedOut: '⚠ 画面共有なしを選択 (共有の記録なし)',
     monitoringShareContinuous: '画面共有の空白なし',
     monitoringShareGaps: '⚠ 画面共有の空白 ${count} 件 (計 ${seconds} 秒)',
+    monitoringObservation: '離脱と撮影',
+    monitoringAbsences:
+      '共有中の離脱 ${absences} 回 (うち ${threshold} 秒未満で戻ったもの ${short} 回、計 ${seconds} 秒)',
+    monitoringAbsencesWithoutCapture: '撮影の記録が付いていない離脱 ${count} 回',
+    monitoringLongestCaptureInterval: '撮影の間隔は最大 ${seconds} 秒',
+    monitoringObservationNote:
+      '回数と長さを数えただけで、判定には使いません。写るのは共有した画面だけで、別の端末や共有の範囲の外は写りません。離脱の画像に離脱先の画面が写っているとは限りません',
     monitoringNote: '表示のみ。不足は不正の認定ではなく、受理の判定は採点者が verify-cli の要件で行います',
     screenshotsNotChecked: '未検査（エクスポート ZIP を読み込むと検証されます）',
     screenshotsCount: '${count}枚',
@@ -256,7 +263,9 @@ export const ja: VerifyTranslationKeys = {
   screenshot: {
     typePeriodic: '定期キャプチャ',
     typeFocusLost: 'フォーカス喪失',
+    typeFocusRegained: '編集画面に戻ったときの画面',
     typeManual: '手動',
+    typeOther: 'その他の撮影',
   },
 
   lightbox: {
@@ -295,7 +304,9 @@ export const ja: VerifyTranslationKeys = {
       internalPaste: '内部ペースト',
       periodicCapture: '定期撮影',
       focusLostCapture: 'フォーカス喪失撮影',
+      focusRegainedCapture: '編集画面に戻ったときの撮影',
       manualCapture: '手動撮影',
+      otherCapture: 'その他の撮影',
       humanAttestation: '人間検証',
       preExportAttestation: 'エクスポート認証',
       networkStatusChange: 'ネットワーク変更',

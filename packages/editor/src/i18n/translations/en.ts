@@ -189,7 +189,8 @@ export const en: TranslationKeys = {
     screenCapturePermission:
       'Screen sharing permission: A browser screen sharing dialog will appear on first launch. Please select "Entire Screen"',
     screenCaptureInterval: 'Periodic capture: Screenshots are automatically taken every 30 seconds',
-    screenCaptureFocus: 'Focus loss: Screenshots are also taken when focus leaves the editor',
+    screenCaptureFocus:
+      'Leaving and returning: Screenshots are also taken right after focus leaves the editor, every 5 seconds while it is away, and when you return to the editor',
     screenCaptureHash: 'Hashing: Captured images are hashed with SHA-256 and linked to proof data',
     screenCaptureStorage:
       '<strong>Local storage</strong>: Image data is stored only in the browser and never sent to servers',
@@ -235,6 +236,7 @@ export const en: TranslationKeys = {
     captured: 'Screenshot captured',
     capturedPeriodic: 'Periodic screenshot captured',
     capturedFocusLost: 'Screenshot captured after focus lost',
+    capturedFocusRegained: 'Screenshot captured on return to the editor',
     capturedManual: 'Manual screenshot captured',
     lockTitle: 'Screen sharing stopped',
     lockDescription: 'Screen sharing of the entire screen is required to use TypedCode.',

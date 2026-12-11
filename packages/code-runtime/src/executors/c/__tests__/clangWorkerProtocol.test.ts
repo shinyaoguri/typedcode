@@ -34,4 +34,43 @@ describe('clangWorkerProtocol (#711)', () => {
     expect(run({ args: ['a', 1] })).toBeNull();
     expect(run({ args: null })).toBeNull();
   });
+
+  it('accepts a run request whose input files are absent or pairs of a path and bytes, and drops any other shape (#992)', () => {
+    const run = (inputFiles: unknown) =>
+      parseClangWorkerRequest({ type: 'run', runId: 1, code: 'x', options: { inputFiles } });
+    const bytes = new Uint8Array([1]);
+    expect(run(undefined)).not.toBeNull();
+    expect(run([])).not.toBeNull();
+    expect(run([{ path: 'a', bytes }])).not.toBeNull();
+    expect(run(null)).toBeNull();
+    expect(run({ path: 'a', bytes })).toBeNull();
+    expect(run([{ path: 'a', bytes }, null])).toBeNull();
+    expect(run([{ path: 1, bytes }])).toBeNull();
+    expect(run([{ path: 'a', bytes: 'text' }])).toBeNull();
+    expect(run([{ path: 'a', bytes: [1] }])).toBeNull();
+  });
+
+  it('drops a result whose output files or issues are not of the expected shape (#992)', () => {
+    const result = (extra: Record<string, unknown>) =>
+      parseClangWorkerEvent({
+        type: 'result',
+        runId: 1,
+        result: { success: true, exitCode: 0, stdout: '', stderr: '', ...extra },
+        runtimeCorrupted: false,
+      });
+    const bytes = new Uint8Array([1]);
+    expect(result({})).not.toBeNull();
+    expect(
+      result({
+        outputFiles: [{ path: 'output/a', bytes }],
+        outputIssues: [{ code: 'unreadable', path: 'output/b' }, { code: 'too-many-files' }],
+      })
+    ).not.toBeNull();
+    expect(result({ inputIssues: [{ code: 'duplicate-path', path: 'a' }] })).not.toBeNull();
+    expect(result({ outputFiles: [{ path: 'output/a', bytes: 'x' }] })).toBeNull();
+    expect(result({ outputIssues: 'unreadable' })).toBeNull();
+    expect(result({ outputIssues: [{ code: 'no-such-code' }] })).toBeNull();
+    expect(result({ outputIssues: [{ code: 'unreadable', path: 1 }] })).toBeNull();
+    expect(result({ inputIssues: [{ code: 'unreadable' }] })).toBeNull();
+  });
 });

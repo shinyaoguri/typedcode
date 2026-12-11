@@ -6,6 +6,7 @@
  */
 
 import type { CodeExecutionOutcome } from '@typedcode/shared';
+import type { ExecutionFile, InputFileIssue, OutputFileIssue } from '../files/executionFiles.js';
 
 /**
  * Configuration for a language executor
@@ -89,6 +90,13 @@ export interface ExecutionOptions {
    * 対応するのは C / C++ だけで、ほかの executor は無視する。省略・空配列は引数なし (argc = 1)
    */
   args?: readonly string[];
+  /**
+   * 入力ファイル (#992)。`path` (作業ディレクトリからの相対パス) に置いてから走らせ、終わったら `output/` の下の
+   * ファイルを `ExecutionResult.outputFiles` で返す。空の配列は「入力は無いが、生成物は回収する」。
+   * 省略すると、フォルダを作らず回収もしない従来の実行になる。パスと容量の決まりは `checkInputFiles`
+   * (`executors/files/executionFiles.ts`)。対応するのは C / C++ だけで、ほかの executor は無視する
+   */
+  inputFiles?: readonly ExecutionFile[];
 }
 
 /**
@@ -115,6 +123,15 @@ export interface ExecutionResult {
    * 「timed out after Ns」に使う。無ければ JS / TS の sandbox の上限で出す
    */
   timeoutMs?: number;
+  /** 入力ファイル (#992) を断った理由。断った run はコンパイルもせず `outcome: 'error'` で終わる。断らなければ無い */
+  inputIssues?: readonly InputFileIssue[];
+  /**
+   * プログラムが `output/` の下に書いたファイル (#992)。`path` は `output/` から始まる。プログラムが終わった run
+   * (終了コードは問わない。実行時エラーで落ちたものも含む) で、`inputFiles` を渡したときだけ付く
+   */
+  outputFiles?: readonly ExecutionFile[];
+  /** 回収できなかった生成物とその理由 (無ければ空)。`outputFiles` と一緒に付く。`success` と `exitCode` には響かない */
+  outputIssues?: readonly OutputFileIssue[];
 }
 
 /**
