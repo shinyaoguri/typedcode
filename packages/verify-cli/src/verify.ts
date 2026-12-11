@@ -16,7 +16,6 @@ import {
   parseVersionStrict,
   EXAM_AUTHORITY_KEYS,
   CHECKPOINT_PUBLIC_KEYS,
-  isCheckpointKeyEnvironmentTrusted,
   trustedCheckpointKeyEnvironments,
   type ExamAuthorityKey,
   type SpecId,
@@ -306,16 +305,14 @@ function usesSpecEntry(proof: unknown, support: SpecSupport): boolean {
 }
 
 /**
- * 仕様別の入口に渡す信頼。鍵は registry を `trustedCheckpointKeyEnvironments` で絞ったものだけ (#811 の引き継ぎ。
- * `verifyProofBySpec` は渡された鍵をそのまま信頼するので、staging の鍵は `--allow-staging-keys` のときだけ入れる)。
+ * 仕様別の入口に渡す信頼。鍵の一覧は絞らず、時刻証拠に数える環境の範囲を legacy の経路と同じ関数で決めて渡す (#987)。
+ * staging の鍵は `--allow-staging-keys` のときだけ数える。一覧から除くと「registry に無い鍵」の失敗になる。
  */
 function trustInput(options: VerifyProofOptions): SpecVerificationContext['trust'] {
-  const trusted = trustedCheckpointKeyEnvironments({ allowStaging: options.allowStagingKeys === true });
   return {
     label: 'verify-cli',
-    checkpointKeys: (options.signedCheckpointKeyRegistry ?? CHECKPOINT_PUBLIC_KEYS).filter((key) =>
-      isCheckpointKeyEnvironmentTrusted(key.environment, trusted)
-    ),
+    checkpointKeys: options.signedCheckpointKeyRegistry ?? CHECKPOINT_PUBLIC_KEYS,
+    checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: options.allowStagingKeys === true }),
     examAuthorityKeys: options.examAuthorityKeyRegistry ?? EXAM_AUTHORITY_KEYS,
   };
 }

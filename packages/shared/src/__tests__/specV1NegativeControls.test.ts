@@ -10,6 +10,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   createSessionStartToken,
   createSignedCheckpointEnvelope,
   verifyProofBySpec,
@@ -165,6 +166,7 @@ describe('typing-proof@1 tokens and checkpoints do not mix into a legacy proof',
     return frozenContext({
       mode: 'fast',
       trust: {
+        checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
         checkpointKeys: [frozenCheckpointKey(), keys.checkpointEntry],
         examAuthorityKeys: [frozenExamAuthorityKey()],
       },

@@ -13,6 +13,9 @@
  * 言語の履歴を申告と許可言語の両方に照合すること。post-hoc (事後の一括署名。#320) の照合は legacy と同じ
  * `computeTemporal` で計量し、`detail.signedCheckpoints.temporal` に返す (結論は三層保証の時刻アンカー層が読む。#939)。
  *
+ * 鍵の環境 (#987) も legacy と同じ順序で見る: 署名 cp・token の検査をすべて通った後で、信頼の範囲
+ * (`trust.checkpointKeyEnvironments`) の外の鍵があれば、その証拠を「無い」ものとして扱う (失敗にしない。不変条件 16)。
+ *
  * 隠れた入力を持たない (時計・ネットワークを使わない)。鍵の有効期間は証拠側の時刻で判定する。
  */
 
@@ -36,7 +39,15 @@ import type { CheckpointData, ProofData, StoredEvent } from '../types/proof.js';
 import type { SignedCheckpointEnvelope } from '../types/signedCheckpoint.js';
 import type { ChainFailureCode } from '../types/verification.js';
 import { verifyContentReplay, verifyProofMetadata } from '../verification.js';
-import { NOT_APPLICABLE, NOT_CHECKED, PASS, deriveIntegrity, fail, keyEntry } from './checkResults.js';
+import {
+  NOT_APPLICABLE,
+  NOT_CHECKED,
+  PASS,
+  deriveIntegrity,
+  fail,
+  keyEntry,
+  withKeyEnvironment,
+} from './checkResults.js';
 import { verifyProblemBindingV1 } from './typingProofV1ProblemBinding.js';
 import { canonicalizeV1 } from './typingProofV1/canonical.js';
 import { EXAM_PACKAGE_SPEC_V1, POSW_ITERATIONS_V1 } from './typingProofV1/constants.js';
@@ -279,7 +290,7 @@ interface SignedCheckpointsOutcome {
    * (基点に検証済み token の issuedAt を使うため)
    */
   evidence: Omit<SignedCheckpointsEvidence, 'temporal'> | null;
-  /** 検査を通った署名 cp の時刻 (post-hoc の照合の点。#939)。検査が途中で落ちたら空 */
+  /** 検査を通った署名 cp の時刻 (post-hoc の照合の点。#939)。検査が途中で落ちた・信頼しない環境の鍵なら空 */
   anchors: TimedAnchor[];
 }
 
@@ -291,6 +302,10 @@ class KeyRecorder {
   }
   list(): SpecTrustedKey[] {
     return [...this.byIdentity.values()];
+  }
+  /** 信頼しない環境の鍵が 1 つでもあるか (#987) */
+  hasUntrustedEnvironment(): boolean {
+    return this.list().some((key) => key.untrustedEnvironment !== undefined);
   }
 }
 
@@ -307,7 +322,8 @@ async function importOrNull(jwk: JsonWebKey): Promise<CryptoKey | null> {
  * 署名 cp を検証する。各 cp で: payload が signed-checkpoint@1 の形 (legacy の `version: 1` の envelope は
  * ここで落ちる) → keyId を `trust.checkpointKeys` で引く → 署名 (`verifySignedCheckpointV1`) → 鍵の有効期間
  * (`serverTimestamp` で判定) → 連鎖と照合値。鍵を信頼できなければ `signed-checkpoint-key-untrusted`、
- * それ以外の不一致は `signed-checkpoint-invalid`。
+ * それ以外の不一致は `signed-checkpoint-invalid`。全 cp が検査を通った後で、信頼しない環境の鍵が 1 つでもあれば
+ * 署名 cp が無いのと同じ結果を返す (#987。legacy の `verifySignedCheckpoints` と同じ規則)。
  *
  * 照合値: sessionId・firstSeenAt は全 cp で同じ、checkpointIndex は 0 からの連番、eventIndex と
  * serverTimestamp は狭義増加、`previousSignedCheckpointHash` は直前の cp の `computeCheckpointLinkHashV1`
@@ -321,14 +337,14 @@ async function checkSignedCheckpoints(
 ): Promise<SignedCheckpointsOutcome> {
   const events = proof.proof.events;
   const signed = (proof.checkpoints ?? []).filter((cp) => cp.signature !== undefined);
-  if (signed.length === 0) {
-    return {
-      check: NOT_APPLICABLE,
-      keys: [],
-      evidence: { coverage: computeCoverage(events, []), density: null },
-      anchors: [],
-    };
-  }
+  /** 時刻の証拠に数える署名 cp が無いときの結果 */
+  const absent = (keys: SpecTrustedKey[]): SignedCheckpointsOutcome => ({
+    check: NOT_APPLICABLE,
+    keys,
+    evidence: { coverage: computeCoverage(events, []), density: null },
+    anchors: [],
+  });
+  if (signed.length === 0) return absent([]);
 
   const keys = new KeyRecorder();
   const stop = (code: 'signed-checkpoint-invalid' | 'signed-checkpoint-key-untrusted'): SignedCheckpointsOutcome => ({
@@ -369,7 +385,13 @@ async function checkSignedCheckpoints(
     }
     const serverMs = Date.parse(payload.serverTimestamp);
     const verdict = checkRegistryKeyValidityAt(entry, serverMs);
-    keys.record(keyEntry('checkpoint', entry.keyId, registryKeyTrustStatus(verdict), payload.serverTimestamp));
+    keys.record(
+      withKeyEnvironment(
+        keyEntry('checkpoint', entry.keyId, registryKeyTrustStatus(verdict), payload.serverTimestamp),
+        entry.environment,
+        context.trust.checkpointKeyEnvironments
+      )
+    );
     if (!verdict.ok) return stop('signed-checkpoint-key-untrusted');
 
     first ??= payload;
@@ -395,6 +417,10 @@ async function checkSignedCheckpoints(
     previousEventIndex = payload.eventIndex;
     previousServerMs = serverMs;
   }
+
+  // 信頼しない環境の鍵の署名は、検査をすべて通っても数えない。検査の途中では見ない: 途中で見ると、壊れた署名や
+  // 連鎖の切れを「証拠が無い」に隠す
+  if (keys.hasUntrustedEnvironment()) return absent(keys.list());
 
   // 被覆と密度が読むのは payload の eventIndex・serverTimestamp・firstSeenAt だけ (legacy と同じ項目)
   const asLegacyShape = signed as unknown as Array<CheckpointData & { signature: SignedCheckpointEnvelope }>;
@@ -429,7 +455,7 @@ function withTemporal(
 interface SessionAnchorOutcome {
   check: SpecCheck;
   keys: SpecTrustedKey[];
-  /** 署名を検証できた token の `issuedAt` (post-hoc の照合の基点。`check` が `pass` のときだけ使う。#939) */
+  /** 検証済みの token の `issuedAt` (post-hoc の照合の基点。`check` が `pass` のときだけ付く。#939) */
   issuedAt?: string;
 }
 
@@ -438,7 +464,8 @@ interface SessionAnchorOutcome {
  * `token-unknown-key`) → 署名 (`verifySessionTokenV1`。legacy の `version: 1` の token や、署名 cp の
  * envelope を token として使ったものは payload の検査で落ちる) → 鍵の有効期間 (`issuedAt` で判定) →
  * fingerprintHash が proof と一致 → sessionId が署名 cp と一致。serverNonce は root の anchor そのもので、
- * root の照合で束縛済み。root が合わなければアンカーは確かめていない (`not-checked`)。
+ * root の照合で束縛済み。root が合わなければアンカーは確かめていない (`not-checked`)。すべて通った後で、鍵の環境が
+ * 信頼の範囲の外なら token が無いのと同じ `not-applicable` (#987。legacy の `rootAnchorUntrustedKey` と同じ扱い)。
  */
 async function checkSessionAnchor(
   proof: ExportedProofV1,
@@ -463,7 +490,12 @@ async function checkSessionAnchor(
 
   const payload = verified.payload;
   const verdict = checkRegistryKeyValidityAt(entry, Date.parse(payload.issuedAt));
-  const keys = [keyEntry('session-token', entry.keyId, registryKeyTrustStatus(verdict), payload.issuedAt)];
+  const key = withKeyEnvironment(
+    keyEntry('session-token', entry.keyId, registryKeyTrustStatus(verdict), payload.issuedAt),
+    entry.environment,
+    context.trust.checkpointKeyEnvironments
+  );
+  const keys = [key];
   if (!verdict.ok) return { check: fail('token-invalid'), keys };
   if (payload.fingerprintHash !== proof.typingProofData.fingerprintHash) {
     return { check: fail('token-fingerprint-mismatch'), keys };
@@ -474,7 +506,9 @@ async function checkSessionAnchor(
   if (signedSessionId !== undefined && signedSessionId !== payload.sessionId) {
     return { check: fail('token-session-mismatch'), keys };
   }
-  return { check: root.status === 'pass' ? PASS : NOT_CHECKED, keys, issuedAt: payload.issuedAt };
+  if (root.status !== 'pass') return { check: NOT_CHECKED, keys };
+  if (key.untrustedEnvironment !== undefined) return { check: NOT_APPLICABLE, keys };
+  return { check: PASS, keys, issuedAt: payload.issuedAt };
 }
 
 // ============================================================================

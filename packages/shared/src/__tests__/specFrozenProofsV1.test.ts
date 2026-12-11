@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   verifyProofBySpec,
   type CheckpointPublicKey,
   type ExamAuthorityKey,
@@ -41,6 +42,7 @@ function context(fixture: Fixture, mode: Mode): SpecVerificationContext {
   return {
     mode,
     trust: {
+      checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
       checkpointKeys: [load<CheckpointPublicKey>('checkpoint-key.json')],
       examAuthorityKeys: [load<ExamAuthorityKey>('exam-authority-key.json')],
     },

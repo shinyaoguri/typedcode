@@ -8,6 +8,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   EXAM_ROOT_ANCHOR_REQUIRED_MESSAGE,
   verifyProofBySpec,
   type SpecVerificationResult,
@@ -257,6 +258,7 @@ describe('typing-proof@1 problem binding edges', () => {
       mode: 'fast',
       examPackage: exam.file,
       trust: {
+        checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
         checkpointKeys: [keys.checkpointEntry],
         examAuthorityKeys: [{ ...keys.examAuthorityEntry, validUntil: '2026-11-30T00:00:00.000Z' }],
       },
@@ -271,7 +273,11 @@ describe('typing-proof@1 problem binding edges', () => {
     const result = await verify(examProof, {
       mode: 'fast',
       examPackage: exam.file,
-      trust: { checkpointKeys: [keys.checkpointEntry], examAuthorityKeys: [] },
+      trust: {
+        checkpointKeyEnvironments: DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
+        checkpointKeys: [keys.checkpointEntry],
+        examAuthorityKeys: [],
+      },
     });
     expect(result.trust.keys).toEqual([
       { role: 'exam-authority', keyId: 'v1-test-exam', status: 'unknown', anchor: '2026-12-01T00:00:00.000Z' },
