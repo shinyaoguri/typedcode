@@ -108,7 +108,7 @@ const poswResult = await verifyPoSW(previousHash, eventDataString, event.posw);
 
 #### 仕様別の検証 (`verifyProofBySpec`)
 
-proof の版から検証器を 1 つだけ選び、対応状況・項目別の検査・保証範囲・鍵の信頼・受理を分けた結果を返す入口 (#809。規則は [system-spec §6.5](../../docs/system-spec.md))。信頼する鍵・時刻の証拠に数える鍵の環境・評価時刻は必ず渡す (既定の registry や既定の範囲に落とさない)。鍵の一覧は環境で絞らずに渡す (範囲の外の環境の鍵の証拠は、失敗ではなく「証拠が無い」になる。#987)。いまは legacy の proof `1.2.0` だけを読み、それ以外の版は `unsupported` を返す。公式 Web / CLI はまだ `verifyProofFile` を使っており、切り替えは #811。結果の型名は内部用で、公開名は #811 で確定する。
+proof の版から検証器を 1 つだけ選び、対応状況・項目別の検査・保証範囲・鍵の信頼・受理を分けた結果を返す入口 (#809。規則は [system-spec §6.5](../../docs/system-spec.md))。信頼する鍵・時刻の証拠に数える鍵の環境・評価時刻は必ず渡す (既定の registry や既定の範囲に落とさない)。鍵の一覧は環境で絞らずに渡す (範囲の外の環境の鍵の証拠は、失敗ではなく「証拠が無い」になる。#987)。legacy の proof `1.2.0` と新仕様 `typing-proof@1` を読み、それ以外の版・仕様は検査せずに `unsupported` を返す。公式 Web / CLI はすべての proof をこの入口で検証する (#995)。結果の型名は内部用で、公開名は #811 で確定する。
 
 ```typescript
 import {

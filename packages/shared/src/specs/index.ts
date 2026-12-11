@@ -2,12 +2,14 @@
 export { verifyProofBySpec, SPEC_NOT_ACCEPTED_MESSAGE } from './verifyProofBySpec.js';
 export { identifyProofSpec, isLegacyTypingProofStructure, isTypingProofV1Structure } from './identify.js';
 export { REGISTERED_SPEC_IDS, SPEC_RESULT_SCHEMA } from './types.js';
-// 新仕様の結果を legacy の `FullVerificationResult` の形へ写す (#942。verify-cli と verify が同じ関数を呼ぶ)
-export { projectSpecResult, describeCheckCode } from './projectSpecResult.js';
+// 仕様別の結果を legacy の `FullVerificationResult` の形へ写す (#942 / #995。verify-cli と verify が同じ関数を呼ぶ)
+export { projectSpecResult, projectExamBinding, unsupportedLayer, describeCheckCode } from './projectSpecResult.js';
 export type {
   SpecResultProjection,
   SpecResultProjectionInput,
   SpecResultProjectionOptions,
+  ExamBindingProjection,
+  ExamBindingProjectionInput,
 } from './projectSpecResult.js';
 export type {
   SpecId,

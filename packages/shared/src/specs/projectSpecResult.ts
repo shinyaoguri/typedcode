@@ -3,8 +3,12 @@
  *
  * verify-cli (`src/specResult.ts`。#933) と verify (web) (`src/services/specResult.ts`。#934) が同じ規則を 2 か所に
  * 持っていたのを、ここ 1 か所に寄せた。アプリは射影を受け取り、後半 (分析・三層保証・出力 / 表示) を legacy と同じコードで通す。
- * 試験束縛の写し (`exam`) は出力の形がアプリごとに違う (CLI の `CLIExamResult` と Web の `VerificationResultData['exam']`)
- * ので、各アプリに残す。
+ * 試験束縛は、判定と内訳 (`projectExamBinding`) までをここで決める。それを載せる形 (CLI の `CLIExamResult` と Web の
+ * `VerificationResultData['exam']`) だけがアプリごとに違うので、各アプリに残す。
+ *
+ * legacy 1.2.0 (#995) は写さない: 入口が `detail.legacyProof` に返す `verifyProofFile` の結果そのものを射影にする。
+ * 共通の `checks` から組み直すと、`errorMessage`・`errorAt`・署名 cp の `details` など、legacy の出力が出している値が失われる。
+ * 下の規則は typing-proof@1 と、仕様の検証器に渡せなかった入力に当てはまる。
  *
  * 純関数だけを置く。写し方の規則 (不変条件 15「legacy より甘くしない」と同じ考え方):
  * - **自由文を読まない**。写す元は `checks` の `status` / `code`・`limitations`・`acceptance`・`detail` だけ
@@ -24,6 +28,7 @@
 
 import type { AcceptancePolicyResult } from '../acceptancePolicy.js';
 import type { UntrustedEnvironmentKey } from '../checkpointKeys/keyEnvironment.js';
+import { parseExamPackageManifest, type ExamBindingVerificationResult } from '../exam/examPackage.js';
 import type { ProofData, SignedCheckpointsVerificationResult, StoredEvent } from '../types.js';
 import {
   verifyProofMetadata,
@@ -37,7 +42,7 @@ import type { SpecCheck, SpecCheckCode, SpecId, SpecKeyRole, SpecSupport, SpecVe
 type Events = ReadonlyArray<{ inputType?: string | null }>;
 
 export interface SpecResultProjectionInput {
-  /** `verifyProofBySpec` に渡した入力そのもの (新形式の識別子を持つ入力) */
+  /** `verifyProofBySpec` に渡した入力そのもの */
   proof: unknown;
   events: Events;
   spec: SpecVerificationResult;
@@ -45,7 +50,7 @@ export interface SpecResultProjectionInput {
 
 export interface SpecResultProjectionOptions {
   /**
-   * 仕様が登録されていない入力 (`kind-not-registered`) の理由に出す、更新を勧める検証器の名前
+   * 仕様や版が登録されていない入力の理由に出す、更新を勧める検証器の名前
    * (`use an up-to-date <verifierName>`)。アプリが決める固定の語で、proof 由来の値を入れない。既定は `verifier`
    */
   verifierName?: string;
@@ -56,8 +61,11 @@ export interface SpecResultProjection {
   /** legacy の `FullVerificationResult` と同じ形の射影 (分析器にもこれを渡す) */
   result: FullVerificationResult;
   spec: SpecId | null;
-  /** 仕様の検証器に渡せた入力か (`support` が `supported`)。false なら試験束縛を写さない */
-  supported: boolean;
+  /**
+   * 対応の判定 (入口の `support` そのもの)。`supported` 以外は検査を 1 つも実施していないので、アプリは結果の false を
+   * 「失敗した」と読ませず、三層保証に `evaluated: false` を渡す (#995)
+   */
+  support: SpecSupport;
   /** チェーンから導いた言語の履歴。導けなければ (規則違反・仕様の検証器に渡せなかった) null */
   languageHistory: LanguageHistoryEntryV1[] | null;
   /**
@@ -103,9 +111,28 @@ export function describeCheckCode(code: SpecCheckCode | undefined): string {
   return CODE_TEXT[code] ?? code;
 }
 
-/** 新形式の識別子を持つが対応していない・構造が不正な入力の理由 (`support.code`) */
+/**
+ * 検査を実施しなかった入力 (`support.status` が `supported` でない) を、失敗の代表としてどの層に数えるか (#995)。
+ * verify-cli の `failedCheck` と verify の issue の区分が同じ値を使う。
+ *
+ * - `version`: 版・仕様の識別子が無い・読めない・登録されていない。新形式の構造不正もここ (#933 から)
+ * - `metadata`: 版は対応している (legacy 1.2.0) が、その構造を満たさない
+ */
+export function unsupportedLayer(support: SpecSupport): 'version' | 'metadata' {
+  return support.code === 'structure-invalid' && support.declared?.version !== undefined ? 'metadata' : 'version';
+}
+
+/**
+ * 検査を実施しなかった入力の理由 (`support.code`)。版は `identifyProofSpec` が数字から組み直した値だけを出す
+ * (不変条件 11)。検査していないので、改ざんの有無に触れる言い方をしない。
+ */
 function describeSupport(support: SpecSupport, verifierName: string): string {
   switch (support.code) {
+    case 'version-not-registered':
+      return `Unsupported proof version ${support.declared?.version ?? '?'} (this ${verifierName} has no verification rules for it, so nothing was checked)`;
+    case 'version-missing':
+    case 'version-malformed':
+      return 'Proof version is missing or not in MAJOR.MINOR.PATCH form';
     case 'kind-not-registered':
       return `Unsupported proof spec (kind / specVersion is not registered in this verifier; use an up-to-date ${verifierName})`;
     case 'kind-malformed':
@@ -217,12 +244,24 @@ function projectSignedCheckpoints(
   };
 }
 
+/** 検査を実施していない入力の署名 cp。失敗 (`anchored: true` / `valid: false`) ではなく、証拠として数えないだけ */
+function notEvaluatedSignedCheckpoints(eventCount: number): SignedCheckpointsVerificationResult {
+  return {
+    valid: false,
+    anchored: false,
+    details: [],
+    coverage: emptyCoverage(eventCount),
+    temporal: null,
+    density: null,
+  };
+}
+
 function projectPolicy(spec: SpecVerificationResult): AcceptancePolicyResult {
   const { acceptedSpecs: _accepted, ...applied } = spec.acceptance.applied;
   return {
     applied,
     evaluated: spec.acceptance.evaluated,
-    // `spec-not-accepted` は `acceptedSpecs` を渡さないアプリ (verify-cli・verify) では起きない。起きたら `valid` が落ちる (下)
+    // `spec-not-accepted` は `acceptedSpecs` を渡さないアプリ (verify-cli・verify) では起きない。起きたら `valid` が落ちる
     // ので落とさず型だけ合わせる
     violations: spec.acceptance.violations.filter(
       (v) => v.code !== 'spec-not-accepted'
@@ -230,12 +269,35 @@ function projectPolicy(spec: SpecVerificationResult): AcceptancePolicyResult {
   };
 }
 
-/** `verifyProofBySpec` の結果を、`FullVerificationResult` の形の射影と表示用の値に写す (試験束縛の写しはアプリ側) */
+/**
+ * legacy 1.2.0 の射影。`verifyProofFile` の結果をそのまま返す (#995)。
+ *
+ * 受理ポリシーも legacy の評価結果のままにする: 入口の `acceptance` は問題束縛の失敗でも評価を止めるが、legacy の出力は
+ * 問題束縛を総合判定の別の項として足してきた。入口だけが知る違反 (`spec-not-accepted`) があるときだけ `valid` を落とす。
+ */
+function projectLegacyResult(
+  spec: SpecVerificationResult,
+  legacyProof: FullVerificationResult
+): FullVerificationResult {
+  const notAccepted = spec.acceptance.violations.find((v) => v.code === 'spec-not-accepted');
+  return notAccepted ? { ...legacyProof, valid: false, errorMessage: notAccepted.message } : legacyProof;
+}
+
+/** `verifyProofBySpec` の結果を、`FullVerificationResult` の形の射影と表示用の値に写す (試験束縛は `projectExamBinding`) */
 export function projectSpecResult(
   input: SpecResultProjectionInput,
   options: SpecResultProjectionOptions = {}
 ): SpecResultProjection {
   const { spec, events } = input;
+  if (spec.detail && 'legacyProof' in spec.detail) {
+    return {
+      result: projectLegacyResult(spec, spec.detail.legacyProof),
+      spec: spec.support.spec ?? null,
+      support: spec.support,
+      languageHistory: null,
+      postHocUnchecked: false,
+    };
+  }
   const supported = spec.support.status === 'supported' && spec.support.spec !== undefined;
   const checks = spec.checks;
   const eventCount = events.length;
@@ -282,7 +344,9 @@ export function projectSpecResult(
   const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail : undefined;
 
   const sessionAnchored = passed(checks.sessionAnchor);
-  const signedCheckpoints = projectSignedCheckpoints(spec, eventCount);
+  const signedCheckpoints = supported
+    ? projectSignedCheckpoints(spec, eventCount)
+    : notEvaluatedSignedCheckpoints(eventCount);
 
   const result: FullVerificationResult = {
     valid,
@@ -291,9 +355,9 @@ export function projectSpecResult(
     metadataValid,
     rootValid: passed(checks.root),
     chainValid,
-    finalHashValid: checks.finalHash.status !== 'fail',
-    contentValid: checks.content.status !== 'fail',
-    checkpointValid: checks.checkpoints.status !== 'fail',
+    finalHashValid: supported && checks.finalHash.status !== 'fail',
+    contentValid: supported && checks.content.status !== 'fail',
+    checkpointValid: supported && checks.checkpoints.status !== 'fail',
     isPureTyping: supported ? isPureTyping(input.proof, events) : false,
     poswSkipped: spec.limitations.includes('posw-not-recomputed'),
     signedCheckpoints,
@@ -308,16 +372,99 @@ export function projectSpecResult(
   const untrustedTokenKey =
     checks.sessionAnchor.status === 'not-applicable' ? untrustedEnvironmentKeys(spec, 'session-token')[0] : undefined;
   if (untrustedTokenKey) result.rootAnchorUntrustedKey = untrustedTokenKey;
-  // 新形式の識別子を持つのに仕様の検証器に渡せない入力は、legacy の版のゲートと同じ「版の不合格」に写す (`failedCheck: 'version'`)
+  // 仕様の検証器に渡せない入力は、legacy の版のゲートと同じ「版の不合格」に写す。理由の区別は `support` が持つ
   if (!supported) result.versionStatus = 'malformed';
 
   return {
     result,
     spec: spec.support.spec ?? null,
-    supported,
+    support: spec.support,
     languageHistory: detail?.languageHistory ?? null,
     postHocUnchecked:
       supported && signedCheckpoints.anchored && signedCheckpoints.valid && signedCheckpoints.temporal === null,
+  };
+}
+
+/** exam ブロックの無い proof に問題パッケージを渡したときの理由 (`verifyExamBinding` と同じ文) */
+const NO_EXAM_BLOCK_REASON = 'Proof has no exam block';
+
+/** legacy の proof に、legacy の形式でない問題パッケージを渡したときの理由 */
+const LEGACY_PROOF_NEEDS_LEGACY_PACKAGE =
+  'This proof is a legacy typing proof, which cannot be bound to an exam-package@1 file (a .tcexam package is required)';
+
+/** 失敗した束縛 (全項目 false)。理由だけを持つ。個別の項目が false なのは「通らなかった」であって「その検査が失敗した」ではない */
+function rejectedBinding(reason: string): ExamBindingVerificationResult {
+  return {
+    valid: false,
+    packageSignatureValid: false,
+    packageHashMatches: false,
+    rootMatches: false,
+    problemContentHashMatches: false,
+    identifiersMatch: false,
+    timeBox: null,
+    reason,
+  };
+}
+
+export interface ExamBindingProjectionInput {
+  /** `verifyProofBySpec` に渡した入力そのもの */
+  proof: unknown;
+  spec: SpecVerificationResult;
+  /** `verifyProofBySpec` の `context.examPackage` に渡した値。undefined = 渡していない */
+  examPackage: unknown;
+}
+
+export interface ExamBindingProjection {
+  binding: ExamBindingVerificationResult;
+  /**
+   * 段ごとの合否 (署名・packageHash・root・問題の hash・識別子) が実際の検査の結果か。false なら、束縛は 1 つの検査で
+   * (typing-proof@1)、または束縛の検査に進めなかった。アプリは段ごとの項目を出さず、合否だけを出す
+   */
+  stepwise: boolean;
+}
+
+/**
+ * 問題束縛の判定と内訳を、legacy の `ExamBindingVerificationResult` の形で返す (#995。verify-cli と verify が同じ関数を呼ぶ)。
+ *
+ * - 問題パッケージを渡していない・仕様の検証器に渡せなかった入力 → undefined (束縛を語らない)
+ * - 渡したのに束縛できない組み合わせは失敗にする: exam ブロックの無い proof (#218)、legacy の proof に exam-package@1 (#933)、
+ *   typing-proof@1 の proof に `.tcexam`。渡したパッケージを黙って無視しない
+ */
+export function projectExamBinding(input: ExamBindingProjectionInput): ExamBindingProjection | undefined {
+  const { spec, examPackage } = input;
+  if (examPackage === undefined || spec.support.status !== 'supported') return undefined;
+  const hasExam = !!(input.proof as { exam?: unknown }).exam;
+  const check = spec.checks.problemBinding;
+
+  if (spec.detail && 'legacyProof' in spec.detail) {
+    if (parseExamPackageManifest(examPackage) === null) {
+      return { binding: rejectedBinding(LEGACY_PROOF_NEEDS_LEGACY_PACKAGE), stepwise: false };
+    }
+    if (!hasExam) return { binding: rejectedBinding(NO_EXAM_BLOCK_REASON), stepwise: false };
+    const binding = spec.detail.examBinding;
+    return binding
+      ? { binding, stepwise: true }
+      : { binding: rejectedBinding(describeCheckCode(check.code)), stepwise: false };
+  }
+
+  if (!hasExam) return { binding: rejectedBinding(NO_EXAM_BLOCK_REASON), stepwise: false };
+  const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail.examBinding : undefined;
+  const extras = { timeBox: detail?.timeBox ?? null, ...(detail?.starter ? { starter: detail.starter } : {}) };
+  if (!passed(check)) {
+    return { binding: { ...rejectedBinding(describeCheckCode(check.code)), ...extras }, stepwise: false };
+  }
+  return {
+    binding: {
+      valid: true,
+      packageSignatureValid: true,
+      packageHashMatches: true,
+      rootMatches: passed(spec.checks.root),
+      problemContentHashMatches: true,
+      identifiersMatch: true,
+      ...extras,
+      ...(detail?.verifiedIds ? { verifiedIds: detail.verifiedIds } : {}),
+    },
+    stepwise: false,
   };
 }
 

@@ -2,10 +2,9 @@
  * 入力から検証器を 1 つだけ選ぶ (#809 / ADR-0053 §2)。
  *
  * 選び方は**静的な registry への完全一致だけ**。大小比較や「同じ major だから」で対応済みにしない。
- * 1.0.0・1.1.0 は現行の `verifyProofFile` (`classifyProofVersion`) なら受理するが、当時の出力を固定した
- * ファイルが無く、元の規則で検証できていると確かめられないので、ここでは `unsupported` を返す
- * (2026-11-20 メンテナ決定)。公式 Web / CLI と editor の自己検証は typing-proof@1 を `verifyProofBySpec` へ流す
- * (#916)。legacy の proof はまだ `verifyProofFile` を直接使い、その置き換えは #811。
+ * 1.0.0・1.1.0 は、当時の出力を固定したファイルが無く、元の規則で検証できていると確かめられないので
+ * `unsupported` を返す (2026-11-20 メンテナ決定)。公式 Web / CLI はすべての proof をこの識別で受けるので、
+ * これらの版を受理しない (#995)。`verifyProofFile` に残る従来のゲート (`classifyProofVersion`) の撤去は #811。
  *
  * 新形式 (`kind` + `specVersion`) は `typing-proof@1` だけを登録する (#914)。識別子が合っても構造が
  * typing-proof@1 の形 (system-spec §5.3) でなければ `malformed` で、legacy の検証器へは落とさない。

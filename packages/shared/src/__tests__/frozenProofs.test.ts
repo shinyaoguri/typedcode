@@ -53,6 +53,7 @@ const examAuthorityRegistry: readonly ExamAuthorityKey[] = [loadFixture<ExamAuth
 /** verify-cli `verify.ts` の `deriveAssurance` 呼び出しと同じ写像 (分析・スクショは省く)。 */
 function assuranceOf(result: FullVerificationResult, binding?: ExamBindingVerificationResult): AssuranceResult {
   const input: AssuranceInput = {
+    evaluated: true,
     metadataValid: result.metadataValid,
     chainValid: result.chainValid,
     exam: binding ? { present: true, packageProvided: true, bindingValid: binding.valid } : undefined,

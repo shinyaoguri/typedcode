@@ -74,7 +74,7 @@ export interface FullVerificationResult {
    * 検証失敗 (#329)・署名 cp の失敗・token と cp の sessionId の不一致のどれも無いとき true。
    *
    * ADR-0020 の `assurance.integrity` (三層保証の整合性。token の失敗や署名 cp の失敗では落ちない) や、
-   * Tier A バンドルの `integrityValid` (verify-cli の `toBundleIntegrityValid` = `integrity !== 'failed'`)
+   * Tier A バンドルの `integrityValid` (verify-cli の `toBundleIntegrityValid` = `integrity` が `proven` / `partial`)
    * とは**別の値**。こちらは「opt-in の受理要件を外したときに `valid` がどうなるか」を表す。
    */
   integrityValid: boolean;
