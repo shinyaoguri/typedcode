@@ -21,6 +21,7 @@ export class VisibilityTracker extends BaseTracker<VisibilityTrackerEvent, Visib
   private boundHandleBlur: () => void;
   private focusLostCallback: (() => void) | null = null;
   private focusRegainedCallback: (() => void) | null = null;
+  private focusRecordedCallback: (() => void) | null = null;
 
   constructor() {
     super();
@@ -37,10 +38,17 @@ export class VisibilityTracker extends BaseTracker<VisibilityTrackerEvent, Visib
   }
 
   /**
-   * フォーカス復帰時のコールバックを設定
+   * フォーカス復帰時のコールバックを設定。復帰と同時に呼ぶ (記録の完了を待たない)
    */
   setFocusRegainedCallback(callback: () => void): void {
     this.focusRegainedCallback = callback;
+  }
+
+  /**
+   * 復帰のイベントの記録が完了した後に呼ぶコールバックを設定 (記録済みのイベントを表示し直す側が使う)
+   */
+  setFocusRecordedCallback(callback: () => void): void {
+    this.focusRecordedCallback = callback;
   }
 
   protected attachListeners(): void {
@@ -75,22 +83,25 @@ export class VisibilityTracker extends BaseTracker<VisibilityTrackerEvent, Visib
 
   /**
    * フォーカス取得イベントハンドラ
-   * イベント記録完了を待ってからfocusRegainedCallbackを呼び出す
+   *
+   * focusRegainedCallback は記録の完了 (PoSW の計算) を待たずに呼ぶ (#724)。待つと、その間に次の離脱が来たとき、
+   * 遅れて届いた復帰が新しい離脱の撮影を止め、離脱中の画面を「復帰時」として撮ってしまう。
    */
   private async handleFocus(): Promise<void> {
     const focusData: FocusChangeData = {
       focused: true,
     };
 
-    // イベント記録の完了を待つ
-    await this.callback?.({
+    const recorded = this.callback?.({
       type: 'focusChange',
       data: focusData,
       description: t('events.windowFocused'),
     });
 
-    // フォーカス復帰コールバックを呼び出し（イベント記録完了後）
     this.focusRegainedCallback?.();
+
+    await recorded;
+    this.focusRecordedCallback?.();
 
     console.log('[TypedCode] Window focused');
   }
@@ -119,5 +130,6 @@ export class VisibilityTracker extends BaseTracker<VisibilityTrackerEvent, Visib
     super.dispose();
     this.focusLostCallback = null;
     this.focusRegainedCallback = null;
+    this.focusRecordedCallback = null;
   }
 }

@@ -29,7 +29,7 @@ export interface TrackersInitializerOptions {
   recordEventToAllTabs: RecordEventToAllTabsCallback;
   onProofStatusUpdate: () => void;
   onStorageSave: () => void;
-  /** フォーカス復帰時のコールバック（LogViewer更新等） */
+  /** フォーカス復帰のイベントを記録し終えたときのコールバック（LogViewer更新等） */
   onFocusRegained?: () => void;
 }
 
@@ -108,9 +108,9 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
     trackers.screenshot?.notifyFocusRegained();
     // アイドルタイムアウトタイマーリセット
     ctx.idleTimeoutManager?.handleFocusRegained();
-    // LogViewer更新等のコールバック
-    onFocusRegained?.();
   });
+  // LogViewer更新等のコールバック
+  trackers.visibility.setFocusRecordedCallback(() => onFocusRegained?.());
 
   trackers.visibility.attach();
 
