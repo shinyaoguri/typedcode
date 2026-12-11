@@ -33,7 +33,8 @@ EXAM_SIGNING_KEY_JWK='{...秘密鍵JWK...}' EXAM_SIGNING_KEY_ID=<keyId> \
 
 1. editor を試験モードで開く: dev は <http://localhost:5173/exam>、プレビューは
    `<preview-url>/exam`（モードは **URL パス `/exam`** で確定。ADR-0011 で `?exam=1` sticky を置換）。
-2. `ExamStartGate`（全画面）で `/tmp/p1.tcexam` を取り込み、監督コード（手順 2 の値）を入力 → 開始。
+2. `/tmp/p1.tcexam` を選ぶと、その試験の作業スペース（`/w/exam/<examId>`。#889）へ移る。画面共有を選び、
+   `ExamStartGate`（全画面）で監督コード（手順 2 の値）を入力 → 開始。
 3. 署名検証 → 復号が通り、問題が表示される。タイプしてから問題パネルの
    「ログをダウンロード」で証明 ZIP を取得。
 4. その ZIP を `/verify` に投入 → exam 束縛カードで root 束縛を確認。

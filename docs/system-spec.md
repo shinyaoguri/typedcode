@@ -327,7 +327,7 @@ interface SignedCheckpointEnvelope {
 
 **(2) 監督コード (`startToken`)**: **8 文字 Crockford Base32 (`I L O U` 除外, 40 bit)**。CSPRNG 生成、T0 に監督が口頭/板書で解禁。入力は正準化 (大文字化 + 区切り除去) して KDF / root / `proof.exam` の全経路で一致させる。**コードの正しさは AES-GCM 認証タグで判定** (誤コード → 復号失敗)。平文 manifest に token のコミットメント (`H(token)`) は**置かない** (低エントロピーゆえ総当たりで漏れる)。封印は「T0 までの数分だけ確実に持つ消費期限つき」であり永続金庫ではない。
 
-**(3) 解錠とチェーン根束縛**: 受験者は事前に `.tcexam` をローカル取込し、T0 に監督コードを入力する。
+**(3) 解錠とチェーン根束縛**: 受験者は事前に `.tcexam` をローカル取込し、T0 に監督コードを入力する。取込は `/exam` の入口、監督コードの入力は試験の作業スペースで行う (下の「作業スペース」)。
 1. `examAuthorityKeys` で **package 署名を検証** (本物の問題)。
 2. Argon2id で監督コードから鍵を導出し **AES-256-GCM 復号** (誤コードは GCM で失敗)。
 3. **genesis = この瞬間**。root を v1=`SHA256(… + packageHash + startToken)` / v2=末尾に `+ problemContentHash` で確定 (現行 editor は v2、§4.2)。
@@ -338,6 +338,13 @@ interface SignedCheckpointEnvelope {
 **(5) 出題者鍵レジストリ** (`examAuthorityKeys/registry.ts`): cp 署名鍵 (`checkpointKeys`) とは**別系統**だが同型 (append-only、`status: 'active'|'revoked'`、git 永続)。問題パッケージ署名の真正性を担う。生成は `generate-exam-authority-key.mjs`、パッケージ生成は `make-exam-package.mjs`。
 
 **(6) サーバ非依存**: T0 に必要なのは監督コードのみ (100 名同時・不安定網でもサーバゼロ)。署名 cp や Turnstile は best-effort、**export 前認証も試験モードでは best-effort 化** (Workers 不達でも提出 ZIP を生成できる)。
+
+**(7) 作業スペース (#889 / ADR-0063)**: exam-package@1 の問題パッケージは、examId と variant の組ごとの作業スペースで開く。URL は `/w/exam/<encodeURIComponent(examId)>`、variant があれば `/w/exam/<examId>/<encodeURIComponent(variant)>`。mode は常に `exam` で、storage 名前空間 (§5.1) とともに、タブを作る前に URL だけから決まる。
+- `/exam` の入口は、規約の後、空き容量の試験と画面共有の選択より前に、ファイルだけを選ばせる。形式と出題者の署名を確かめ、**封印されたままの**ファイルを移動先の名前空間の sessionStorage (`typedcode-pending-exam-package<名前空間>`) へ書いて、ページごと移る。署名を確かめられない・書けない・ID を URL にできないときは移らない
+- 作業スペースは規約 → 空き容量 → 画面共有 → 復旧 → ゲートの順に起動し、渡されたファイルを読み込んだゲートで監督コードを受けて (3) の解錠を行う (署名もここで再度検証する)。ゲートで別の試験のファイルを選ぶと、その作業スペースへ移る。渡したファイルは、タブを開き終えるか前の記録を再開したら消す
+- 監督コードと復号した問題は、URL にも受け渡しにも載らない
+- 同じ examId・variant で packageHash の違うファイルを選んで前の記録を再開すると、内容が違うと知らせる。記録の束縛は変わらない
+- `/exam` の名前空間に以前の版で始めた試験が残っていれば、`/exam` は従来どおり復旧を出す。legacy の `.tcexam` は作業スペースでは開かない (dev で legacy に上書きした editor が `/exam` で開く)
 
 ### 4.8. 授業モード: 平文問題配布 (ADR-0014)
 
@@ -568,15 +575,16 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
 
-**名前空間 (ADR-0011 / ADR-0062)**: 上の名前には、開いた場所ごとの接尾辞が付く。共通なのは利用規約同意・テーマ・表示言語だけ。
+**名前空間 (ADR-0011 / ADR-0062 / ADR-0063)**: 上の名前には、開いた場所ごとの接尾辞が付く。共通なのは利用規約同意・テーマ・表示言語だけ。
 
 | 開いた場所 | 接尾辞 | 例 (IndexedDB) |
 |---|---|---|
 | 練習 (`/`・`/casual`) | なし | `typedcode-session` |
 | `/class`・`/assignment`・`/exam` | `-<mode>` | `typedcode-session-class` |
 | 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
+| 試験の作業スペース `/w/exam/<examId>[/<variant>]` | `-w:exam:<encodeURIComponent(examId)>[:<encodeURIComponent(variant)>]` | `typedcode-session-w:exam:final-2026:B` |
 
-入口の名前は #646 より前から変わらず、作業スペースへ移っても以前のセッションをコピーも削除もしない。多重起動の検出も同じ単位で行う。試験の配布物は `-w:exam:…` を予約している (#889)。
+入口の名前は #646 より前から変わらず、作業スペースへ移っても以前のセッションをコピーも削除もしない。多重起動の検出も同じ単位で行う。
 
 ローカル保存は **生存中のみ意味があり、検証可能性とは独立**。エクスポート時に proof.json へ凝縮される。
 
@@ -1294,8 +1302,8 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **session start token / serverNonce (ADR-0017)** | session/start が Turnstile 後に発行する ECDSA 署名トークン。`serverNonce` を root (`SHA256(fp ‖ localNonce ‖ serverNonce)`) に焼き、開始時刻をサーバアンカーする。完全オフライン捏造を封じる。Turnstile ゲート + root アンカー + 人間ゲートを兼ね、HMAC attestation の作成経路を置換 |
 | **rootAnchored (ADR-0017)** | proof の root が serverNonce トークンでアンカーされているか。`sessionStartToken` 同梱で true。false (旧 proof / オフライン劣化) は warning、`requireRootAnchor` で受理ポリシーの違反 `root-anchor-missing`。exam の免除は束縛検証合格 (`examBindingVerified`) が条件 (#131) |
 | **isTrusted / 合成打鍵 (ADR-0018)** | keyDown/keyUp の `data.isTrusted===false` = JS dispatch (拡張/ページスクリプト) の合成打鍵。keystroke data 経由で hash chain に焼かれ改ざん耐性あり。`automationAnalyzer` が数えて advisory signal。**限界**: CDP/ハード注入は isTrusted=true で捕捉不可 (部分的) |
-| **(試験) 試験モード** | URL パス `/exam` で入る anti-AI-cheating モード (ADR-0011 でモードを path 分岐化、旧 `?exam=1` sticky を置換)。封印問題 + 監督コード + チェーン根束縛。ADR-0006〜0011 |
-| **モード (casual/class/assignment/exam)** | URL パスで確定する動作モード (ADR-0011/0046)。`/` `/casual` `/class` `/assignment` `/exam` と、配布物の作業スペース `/w/class/…` (方針から class か assignment。§4.8)。能力 (スクショ/封印/フルスクリーン等) はモード (と `.tcclass` の方針) が、storage 名前空間は入口または作業スペースが決める (§5.1)。proof に自己申告 `mode` を記録 |
+| **(試験) 試験モード** | URL パス `/exam` で入る anti-AI-cheating モード (ADR-0011 でモードを path 分岐化、旧 `?exam=1` sticky を置換)。選んだ問題パッケージの作業スペース `/w/exam/…` で解錠して受ける (ADR-0063)。封印問題 + 監督コード + チェーン根束縛。ADR-0006〜0011 |
+| **モード (casual/class/assignment/exam)** | URL パスで確定する動作モード (ADR-0011/0046)。`/` `/casual` `/class` `/assignment` `/exam` と、配布物の作業スペース `/w/class/…` (方針から class か assignment。§4.8)・`/w/exam/…` (exam。§4.7)。能力 (スクショ/封印/フルスクリーン等) はモード (と `.tcclass` の方針) が、storage 名前空間は入口または作業スペースが決める (§5.1)。proof に自己申告 `mode` を記録 |
 | **入口 / `/`** | `/` と `/casual` は練習 (casual) のエディタを直接開く (ADR-0046。学生にモードを選ばせない)。`/class` `/assignment` `/exam` は教員が配る直リンクの入口。それ以外のパスは not-found 画面 (`/` へのリンクだけ。エディタは初期化せず chunk も読まない) に落とし、タイポ (`/exsm` 等) を黙って練習にしない。ADR-0015 の 4 モード比較カードと「続きから」バッジは撤去した |
 | **(練習) 練習モード / `/casual`** | 素のエディタ・お試し/個人・最低保証 (ADR-0015。表示名「練習/Demo」、内部 id/ルートは `casual`)。利用規約モーダルなし (同意は入口で一度)・画面共有は既定オフでバナーからオプトイン。Turnstile `#0` は維持。proof 整合は不変 |
 | **モード表示** | エディタ titlebar に現在のモード名を出すだけ (ADR-0046)。別モードへ移るメニューは持たない (ADR-0015 のドロップダウンを撤去)。他モードのセッションへは配られたリンクで戻る |
@@ -1437,3 +1445,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-12 | 仕様別の入口が信頼する鍵の環境を受け取る (#987、#811 段階 A) | `verifyProofBySpec` の `trust` に `checkpointKeyEnvironments` を必須で足し、範囲の外の環境の鍵の署名 cp・token を、typing-proof@1 でも legacy 1.2.0 と同じ「証拠が無い」(`not-applicable`。整合性は落とさない) にした。verify-cli と verify (Web) は鍵の一覧を絞らずに範囲を渡す。本番の検証器では、staging の鍵で署名された typing-proof@1 の proof が `signed-checkpoint-key-untrusted` の失敗から「有効・時刻アンカーなし」に変わる。§6.5.3 / §6.5.5 / §8.4 を反映、`SPEC_RESULT_SCHEMA` 3。未登録の鍵・壊れた署名・連鎖の切れの扱いと proof の形式は不変 |
 | 2026-12-12 | 分析の材料の量を所見と分けて示す (#721 段 1) | §8.2 に `AnalysisReport.coverage` を追加: 打鍵の試料 (`not-evaluated` / `insufficient` / `sufficient`) と、挿入した文字数の根拠ごとの内訳 (打鍵・補完と括弧の補助・IME・別に記録されるもの・対応が取れない) を、ハッシュ対象に射影したイベントから数える。verify の分析カードと verify-cli の advisory の節に出し、`--analysis-json` と Tier A には `analysis` ごと載る。Tier S (`--aggregate-bundle`)・`--result-json`・exit code には入れない。**signal・`analyzerStatus`・`reviewPriority`・`isPureTyping` の規則・proof の形式は変えていない** |
 | 2026-12-12 | 授業・課題の保存領域を配布物の作業スペースに分ける (#646、ADR-0062) | §4.8 に作業スペースの URL・方針の名前・mode の決め方・移動・改訂版の扱いを追加し、§5.1 に名前空間の表を足した。`proof.mode` は配布物の方針から決まる (以前は入口のパス)。proof・`.tcclass` の形式と検証の規則は変えていない。以前からあるモード別の保存領域は従来の URL でそのまま開く |
+| 2026-12-12 | 試験の保存領域を問題パッケージの作業スペースに分ける (#889、ADR-0063) | §4.7 に作業スペースの URL・入口でのファイルの検査と受け渡し・解錠の場所を追加し、§5.1 の名前空間の表に `-w:exam:…` を足した。封印・監督コード・root の束縛・proof と問題パッケージの形式・検証の規則は変えていない。以前の版で `/exam` に始めた試験は従来の URL で再開できる |
