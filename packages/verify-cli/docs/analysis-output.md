@@ -13,6 +13,7 @@
 - `--analyzer <module>` (任意・反復可) / `--no-default-analyzers` (ADR-0023 / プラットフォーム方針): 採点者/研究者の**外部 Analyzer** (ADR-0009 契約を default / `analyzer` / `analyzers` で export する ES モジュール) を**フォークせず**差し込む。既定では同梱分析器に**追加**、`--no-default-analyzers` で既定を外して外部のみ。読込は `src/analyzers.ts` の `loadExternalAnalyzers` (動的 import + 契約バリデーション + 重複 id 拒否) で、**分析ロジックは外部モジュール側**。`runAnalysis(input, analyzers)` に渡すだけ。advisory のみで exit code 非干渉。**注意**: 任意モジュールを動的 import する = 任意コード実行。信頼できるモジュールのみ
 - 分析ロジックは shared の `runAnalysis` に委譲。**CLI 側に分析器を書かない** (`--analyzer` も読込 I/O のみで中身は外部)
 - **分析できなかった分析器は `Analysis unavailable: <id> (<status>), ...` に出す** (#301): shared の `runAnalysis` が分析器ごとに期限 (`ANALYZER_TIMEOUT_MS` = 10 秒、CLI オプションは足さない) を付け、throw・期限切れ・不正な出力を `analysis.analyzerStatus` に残す。解決しない Promise を返す `--analyzer` でも、期限後に検証結果を最後まで出して exit code を返す (`cliExitProcess.test.ts` が実時間 10 秒で固定)。`No analysis signals.` は全分析器が ok で 0 件のときだけ。id と message は `safe()` を通す。ok の分析器が 0 なら Assurance の Authorship に signal 数と `review N%` を出さない (`summarizeAnalysisForAssurance` が undefined)。期限は非同期の待ちにしか効かず、同期の無限ループは止まらない (外部分析器は信頼済みコードの前提、README に明記)。`VerifyProofOptions.analysisTimeoutMs` はテストの継ぎ目
+- **分析の材料の量は signal の後に `Keystroke samples:` と `Inserted chars:` の行で出す** (#721): shared の `AnalysisReport.coverage` を写すだけで、CLI 側で数え直さない。色を付けず、exit code・`--result-json`・`--aggregate-bundle` には入れない (`--analysis-json` / `--analysis-bundle` には `analysis` ごと載る)。対応が取れない編集が 1 件でもあれば、不正を意味しない旨の 1 行を添える。`coverage` の無いレポートでは行ごと出さない
 
 ## 三層保証サマリ (ADR-0020)
 

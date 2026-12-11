@@ -63,8 +63,10 @@ import type {
   AcceptancePolicyResult,
   VerificationMode,
   SignedCheckpointsVerificationResult,
+  AnalysisCoverage,
   AnalysisReport,
   AssuranceResult,
+  KeystrokeSampleStatus,
   ProcessSummary,
   ProcessKeyMoment,
   ScreenshotVerificationSummary,
@@ -905,11 +907,39 @@ export function formatResult(result: VerificationOutput): string {
         }
       }
     }
+    if (analysis.coverage) lines.push(...formatAnalysisCoverage(analysis.coverage));
   }
 
   lines.push('');
 
   return lines.join('\n');
+}
+
+/** 打鍵の試料の状態の読み方 (#721)。足りないことを「見て何も無かった」と読ませない。 */
+const KEYSTROKE_SAMPLE_NOTES: Record<KeystrokeSampleStatus, string> = {
+  'not-evaluated': 'typing rhythm not evaluated (no keystrokes recorded, or too few events)',
+  insufficient: 'too few, typing rhythm not evaluated',
+  sufficient: 'enough to evaluate typing rhythm',
+};
+
+/**
+ * 分析の材料がどれだけあったか (#721)。所見でも判定でもないので色を付けず、exit code にも影響しない。
+ * `coverage` の無いレポートでは呼ばない (不明であって「十分」ではない)。
+ */
+function formatAnalysisCoverage({ keystrokeSamples, editEvidence }: AnalysisCoverage): string[] {
+  const lines = [
+    `Keystroke samples: ${keystrokeSamples.dwellSamples} of ${keystrokeSamples.requiredDwellSamples} needed — ${KEYSTROKE_SAMPLE_NOTES[keystrokeSamples.status]}`,
+    `Inserted chars: ${editEvidence.insertedChars} — keystrokes ${editEvidence.keystrokeChars}, completion/brackets ${editEvidence.editorAssistChars}, IME ${editEvidence.imeChars}, paste/bulk/undo ${editEvidence.recordedSeparatelyChars}, not matched ${editEvidence.unattributedChars} (${editEvidence.unattributedEdits} edits)`,
+  ];
+  if (editEvidence.unattributedEdits > 0) {
+    lines.push(
+      c(
+        'dim',
+        '  Not matched is not misconduct: mouse-accepted completions, voice input and assistive tech land there too.'
+      )
+    );
+  }
+  return lines;
 }
 
 /**
