@@ -125,6 +125,12 @@ describe('summarizeMonitoringEvidence: absences without a capture (#724)', () =>
     expect(observe([start(0), blur(100)]).absencesWithoutCapture).toBe(1);
   });
 
+  it('does not attach a capture taken after sharing stopped and started again', () => {
+    const events = [start(0), blur(100), stop(200), start(300), capture(310, 'periodic'), focus(400)];
+
+    expect(observe(events).absencesWithoutCapture).toBe(1);
+  });
+
   it('attaches a capture whatever its trigger, including an unknown one', () => {
     expect(observe([start(0), blur(100), capture(150, 'from-the-future'), focus(200)]).absencesWithoutCapture).toBe(0);
   });

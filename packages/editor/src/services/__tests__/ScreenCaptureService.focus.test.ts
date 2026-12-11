@@ -218,6 +218,21 @@ describe('ScreenCaptureService focus-triggered captures (#724)', () => {
     expect(shots.filter((s) => s.type === 'periodic').map((s) => s.at)).toEqual([0, 30_000]);
   });
 
+  it('does not let a periodic capture delay or use up the limit of the leave that follows it', async () => {
+    const { service, shots } = await share(
+      new ScreenCaptureService({ focusCaptureLimits: { minIntervalMs: 2_000, maxPerMinute: 1 } })
+    );
+    service.startPeriodicCapture();
+    await advance(1_000);
+    service.handleFocusLost();
+    await advance(100);
+
+    expect(shots).toEqual([
+      { type: 'periodic', at: 0 },
+      { type: 'focusLost', at: 1_000 },
+    ]);
+  });
+
   it('takes one return capture after the capture in progress finishes', async () => {
     encodeMs = 3_000;
     const { service, shots } = await share();

@@ -50,6 +50,7 @@ export function safe(value: unknown): string {
 
 import {
   PROOF_FORMAT_VERSION,
+  SHORT_ABSENCE_MS,
   hasAcceptancePolicy,
   isProofVersionRejected,
   parseVersionStrict,
@@ -339,7 +340,23 @@ function formatMonitoring(monitoring: MonitoringEvidence | undefined): string[] 
       );
     }
   }
+  lines.push(...formatObservation(monitoring.observation));
   return lines;
+}
+
+/**
+ * 離脱と撮影の間隔 (#724)。検証 Web の「離脱と撮影」の行と同じ値で、合否には効かない。共有の記録が無い proof では
+ * 出さない (共有していないのを「撮れなかった」と見せない)。
+ */
+function formatObservation(observation: MonitoringEvidence['observation']): string[] {
+  if (observation.longestCaptureIntervalMs === null) return [];
+  return [
+    'Absences and captures while sharing (reported only, not a verdict):',
+    `  Absences: ${safe(observation.absences)} (${safe(observation.shortAbsences)} returned within ${formatSeconds(SHORT_ABSENCE_MS)}, ${formatSeconds(observation.shortAbsenceTotalMs)} in total)`,
+    `  Absences without a recorded capture: ${safe(observation.absencesWithoutCapture)}`,
+    `  Longest interval between captures: ${formatSeconds(observation.longestCaptureIntervalMs)}`,
+    '  Captures show the shared screen only, not other devices or anything outside the share.',
+  ];
 }
 
 function passFail(ok: boolean): string {
