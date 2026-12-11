@@ -109,7 +109,7 @@ describe('EventRecorder persists events recorded to every tab (#471)', () => {
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.stubGlobal('Worker', MockPoswWorker);
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });

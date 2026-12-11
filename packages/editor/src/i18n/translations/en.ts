@@ -79,6 +79,8 @@ export const en: TranslationKeys = {
     warning: 'This action cannot be undone!',
     scope:
       'The following data in "${mode}" mode (tabs: ${count}) will be permanently deleted. Data in the other modes is kept.',
+    scopeWorkspace:
+      'The following data in the workspace for "${classId}" (${mode}, tabs: ${count}) will be permanently deleted. Data in other workspaces and modes is kept.',
     itemTabs: 'Tabs and code in this mode',
     itemLogs: 'Operation logs in this mode',
     itemProofs: 'Typing proofs in this mode',
@@ -344,6 +346,8 @@ export const en: TranslationKeys = {
     languageNotExecutable: '${language} cannot be executed',
     languageNotAllowed: '${language} is not allowed in this exam',
     languageNotSelectable: '${language} can no longer be selected (existing files still open)',
+    workspaceMoveFailed:
+      'The problems were not opened because your current work could not be saved. Your work is still on this page. Check the free storage space of your browser and load the file again.',
     runtimeNotFound: 'Runtime for ${language} not found',
     executionFailed: 'Code execution failed',
     compilationStarted: 'Compiling...',
@@ -727,9 +731,9 @@ export const en: TranslationKeys = {
 
   class: {
     loader: {
-      title: 'Load Class Problem',
+      title: 'Load Problems',
       description:
-        'Load the distributed problem file (.tcclass). There is no seal or proctor code. You can also skip and start with a blank editor.',
+        'Opens the distributed problem file (.tcclass) in a workspace of its own. Your current tabs are saved, and you can continue them when you return to this page.',
       packageLabel: 'Problem file (.tcclass)',
       dropHint: 'Choose a file or drop it here',
       loadButton: 'Load',

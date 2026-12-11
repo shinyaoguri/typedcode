@@ -63,6 +63,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 - 試験の許可言語は境界ごとに判定する (#727)
 - 授業/課題モードの平文問題配布 (ADR-0014/0015)
 - `.tcclass` の方針 (`policy`) は入口の能力より優先する (#645)
+- 配布物は classId と方針の組ごとの作業スペースで開く (#646 / ADR-0062)
 - 入場時の初期状態 (ADR-0015)
 
 作問画面 (`/author`) の罠は `packages/author` に移った ([AGENTS.md](../author/AGENTS.md)。#807)。
@@ -70,6 +71,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 ### 保存・タブ・インスタンスのライフサイクル — [docs/pitfalls/storage-and-lifecycle.md](docs/pitfalls/storage-and-lifecycle.md)
 
 - beforeunload は「確認」と「状態保存」を別のフラグで分ける (#445)
+- 作業スペースへ移る前に、記録の計算を待ち、IndexedDB と sessionStorage の両方の保存を確かめる (#646 / ADR-0062)
 - `SingleInstanceGuard` の判定は Web Locks で、時間に依存させない (#494)
 - `SingleInstanceGuard` はページを離れるとき (`pagehide`) にだけ破棄する (#483)
 - スクリーンショットは「チェーンに記録できるときだけ」保存する (#503)

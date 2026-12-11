@@ -311,7 +311,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   // (セッションの isActive は書き換えない。リロードとタブ閉じの区別は下の sessionStorage フラグで行う)
   window.addEventListener('beforeunload', (e) => handleBeforeUnload(ctx, e));
 
-  // bfcache から戻ったとき (モード移動・言語切替の後に履歴で戻った場合など) は、確認の抑止を解除して
+  // bfcache から戻ったとき (作業スペースへの移動・言語切替の後に履歴で戻った場合など) は、確認の抑止を解除して
   // 以後のタブ閉じでは確認が出るようにする
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) ctx.skipUnloadConfirm = false;

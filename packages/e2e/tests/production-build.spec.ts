@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
 import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
 import { E2E_PORTS } from '../ports.js';
-import { EditorApp, listProofEntries, readProofJson } from './helpers/app.js';
+import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
 import { enlargeTerminal } from './helpers/cExecution.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
@@ -360,6 +360,40 @@ for (const [mode, firstState] of [
     expect(pageErrors, pageErrors.join('\n')).toEqual([]);
   });
 }
+
+/**
+ * 配布物の作業スペース (`/w/class/<classId>/<方針>`。#646) は階層の深いパスなので、相対で解決する参照が 1 つでもあると
+ * 本番ビルドでだけ壊れる。index.html が返ること、記録 (PoSW の Worker) と TS の実行 (Monaco の worker と runner の
+ * ページ) が入口のパスと同じに動くことを見る。`%2F` を含む classId は、パスの区切りとして扱われないことも見る。
+ */
+test('production build: 配布物の作業スペースの URL に直接アクセスすると、記録と TS の実行が動く (#646)', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  const app = new EditorApp(page);
+  await installTermsAccepted(page);
+  await page.goto('/w/class/week%2F1/take-home');
+  await expect.poll(() => app.appState(), { timeout: 30_000 }).toBe('ready');
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'assignment');
+
+  await page.locator('#welcome-new-file').click();
+  await app.waitReady();
+  await app.setLanguage('typescript');
+  await app.typeCode('const n: number = 6 * 7; console.log("hello-" + n)');
+  await app.waitForSynced();
+
+  const terminal = page.locator('#xterm-container');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 30_000 });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  await expect(terminal.locator('.xterm-rows')).toContainText('hello-42');
+  expect((await page.evaluate(() => indexedDB.databases())).map((db) => db.name)).toContain(
+    'typedcode-session-w:class:week%2F1:take-home'
+  );
+  expect(errors, errors.join('\n')).toEqual([]);
+});
 
 test('production build: verify (/verify/) が proof を読んで判定の状態契約を出す', async ({ page, baseURL }) => {
   const pageErrors: string[] = [];

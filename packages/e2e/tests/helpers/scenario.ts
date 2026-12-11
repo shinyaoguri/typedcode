@@ -166,6 +166,20 @@ export async function clickSettingsItem(page: Page, itemId: string): Promise<voi
   await page.locator(`#${itemId}`).click();
 }
 
+/**
+ * 確定を押し、ページが読み直されるまで待つ。URL はパラメータ無しのまま変わらないので (遷移先が同じ URL)、
+ * 古いページに付けた印が新しい文書から消えることで読み直しを見る。
+ */
+export async function confirmResetAndWaitReload(app: EditorApp, pathPattern: RegExp): Promise<void> {
+  const { page } = app;
+  await page.evaluate(() => {
+    (window as unknown as { __tcBeforeReset?: boolean }).__tcBeforeReset = true;
+  });
+  await page.locator('#reset-confirm-btn').click();
+  await page.waitForFunction(() => !(window as unknown as { __tcBeforeReset?: boolean }).__tcBeforeReset);
+  await expect(page).toHaveURL(pathPattern);
+}
+
 /** 左のメインメニュー (`#main-menu-btn`) を開いて項目を押す。 */
 export async function clickMainMenuItem(page: Page, itemId: string): Promise<void> {
   await page.locator('#main-menu-btn').click();
@@ -187,33 +201,76 @@ export function panelOpen(page: Page, panelId: 'log-viewer' | 'problem-panel'): 
   return page.locator(`#${panelId}`).getAttribute('data-open');
 }
 
-/**
- * 授業 / 課題で「問題を読み込む」(`#load-problem-btn`) から `.tcclass` を取り込み、問題タブができて
- * エディタと記録が立ち上がるまで待つ。
- * 画面共有を求める方針 (#645) の問題を、画面共有をしていない入口 (`/assignment`) で読み込むと、読み込みの直後に
- * 画面共有の選択が出る。そのときは `screenShare` でボタンを選ぶ (省略時は触らない)。
- */
-export async function loadClassPackage(
-  app: EditorApp,
-  file: FilePayload = classPackageFile(),
-  opts: { screenShare?: 'share' } = {}
-): Promise<void> {
+/** 「問題を読み込む」(`#load-problem-btn`) を押し、ローダが開くまで待つ。 */
+export async function openClassLoader(app: EditorApp): Promise<void> {
   await app.page.locator('#load-problem-btn').click();
   await waitDialogOpen(app, 'class-problem-loader');
+}
+
+/** 開いているローダに `.tcclass` を渡して「読み込む」を押す。 */
+export async function submitClassPackage(app: EditorApp, file: FilePayload = classPackageFile()): Promise<void> {
   await app.page.locator('#class-loader-file').setInputFiles(file);
   const load = app.page.locator('#class-loader-load');
   await expect(load).toBeEnabled();
   await load.click();
+}
+
+/** 読み込んだ結果。`askedScreenShare` は、移った先の起動で画面共有の選択が出たか (出たら「共有」を選んである)。 */
+export interface LoadedClassPackage {
+  askedScreenShare: boolean;
+}
+
+/**
+ * `.tcclass` を読み込み、その配布物の作業スペース (`/w/class/…`。#646) で問題のタブがそろうまで待つ。
+ * 作業スペースへはページごと移るので、スクリーンショットを撮る方針なら起動時の画面共有の選択が出る (「共有」を選ぶ)。
+ * 同じ作業スペースの中で読み込む (改訂版) ときは `stays: true` を渡す (ページが変わらないことも見る)。
+ */
+export async function loadClassPackage(
+  app: EditorApp,
+  file: FilePayload = classPackageFile(),
+  opts: { stays?: boolean } = {}
+): Promise<LoadedClassPackage> {
+  const { page } = app;
+  // 古いページに付けた印が消えることで、ページが移ったことを見る (作業スペースから別の作業スペースへも移るため)
+  await page.evaluate(() => {
+    (window as unknown as { __tcBeforeLoad?: boolean }).__tcBeforeLoad = true;
+  });
+  await openClassLoader(app);
+  await submitClassPackage(app, file);
+  if (!opts.stays) return waitClassWorkspace(app);
   await waitDialogClosed(app, 'class-problem-loader');
-  if (opts.screenShare) {
-    const choice = app.page.locator(`.screen-share-choice-dialog [data-choice="${opts.screenShare}"]`);
-    await choice.waitFor({ state: 'visible', timeout: 30_000 });
-    await choice.click();
-  }
+  expect(await page.evaluate(() => (window as unknown as { __tcBeforeLoad?: boolean }).__tcBeforeLoad)).toBe(true);
+  return { askedScreenShare: false };
+}
+
+/** 読み込みを押した後に、作業スペースへ移って問題のタブがそろうまで待つ (`loadClassPackage` の後半)。 */
+export async function waitClassWorkspace(app: EditorApp): Promise<LoadedClassPackage> {
+  const { page } = app;
+  await page.waitForURL(/\/w\/class\//, { timeout: 60_000 });
+  await page.waitForFunction(() => !(window as unknown as { __tcBeforeLoad?: boolean }).__tcBeforeLoad);
+  const askedScreenShare = await answerScreenShareIfAsked(app);
   await app.waitReady();
-  // 問題タブは 1 本ずつ作られ、最後に問題パネルが開く (main.ts の openClassTabs)。waitReady は先頭のタブで
-  // 抜けるので、全タブがそろったことはパネルの data-open で待つ。
-  await expect(app.page.locator('#problem-panel')).toHaveAttribute('data-open', 'true', { timeout: 30_000 });
+  // 問題のタブは 1 本ずつ作られ、最後に問題パネルが開いてから ready になる (main.ts の showClassProblems)
+  await expect.poll(() => app.appState(), { timeout: 60_000 }).toBe('ready');
+  await expect(page.locator('#problem-panel')).toHaveAttribute('data-open', 'true', { timeout: 30_000 });
+  return { askedScreenShare };
+}
+
+/** 起動が終わるか画面共有の選択が出るまで待ち、出たら「共有」を選ぶ。選択が出たかを返す。 */
+export async function answerScreenShareIfAsked(app: EditorApp): Promise<boolean> {
+  const choice = app.page.locator('.screen-share-choice-dialog [data-choice="share"]');
+  let asked = false;
+  await expect
+    .poll(
+      async () => {
+        asked = await choice.isVisible();
+        return asked || (await app.appState()) === 'ready';
+      },
+      { timeout: 60_000 }
+    )
+    .toBe(true);
+  if (asked) await choice.click();
+  return asked;
 }
 
 /**
