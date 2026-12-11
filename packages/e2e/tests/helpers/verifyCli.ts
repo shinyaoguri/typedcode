@@ -42,6 +42,16 @@ export interface CliAnalysisEntry {
     findings?: Array<{ analyzerId: string; severity: string; summary: string }>;
     /** 分析器が立てた signal (shared の `AnalysisSignal`)。`analyzerId` は分析器の id ('automation' など) */
     signals?: Array<{ analyzerId: string; severity: string; summary: string }>;
+    /** 分析の材料 (shared の `AnalysisCoverage`。#721) のうち E2E が読む部分 */
+    coverage?: {
+      keystrokeSamples: { status: string; dwellSamples: number };
+      editEvidence: {
+        insertedChars: number;
+        keystrokeChars: number;
+        unattributedChars: number;
+        unattributedEdits: number;
+      };
+    };
     [k: string]: unknown;
   };
 }
