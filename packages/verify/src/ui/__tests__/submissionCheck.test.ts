@@ -36,6 +36,7 @@ function proofJson(filename: string, language: string, content: string): string 
 function healthy(): VerificationResultData {
   return {
     valid: true,
+    support: { status: 'supported', spec: 'legacy-typing-proof@1.2.0', declared: { version: '1.2.0' } },
     metadataValid: true,
     chainValid: true,
     isPureTyping: true,

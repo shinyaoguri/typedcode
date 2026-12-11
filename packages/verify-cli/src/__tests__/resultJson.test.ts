@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SpecSupport } from '@typedcode/shared';
 import { deriveFailedCheck, unreadableResultEntry, type FailedCheckInput } from '../resultJson.js';
 
 /**
@@ -9,7 +10,7 @@ import { deriveFailedCheck, unreadableResultEntry, type FailedCheckInput } from 
  */
 const OK: FailedCheckInput = {
   valid: false,
-  versionStatus: 'current',
+  support: { status: 'supported', spec: 'legacy-typing-proof@1.2.0', declared: { version: '1.2.0' } },
   metadataValid: true,
   rootValid: true,
   chainValid: true,
@@ -26,17 +27,20 @@ describe('deriveFailedCheck', () => {
     expect(deriveFailedCheck({ ...OK, valid: true, chainValid: false })).toBeNull();
   });
 
-  it('version: a rejected version status wins over every other failure', () => {
-    expect(deriveFailedCheck({ ...OK, versionStatus: 'tooOld', metadataValid: false, chainValid: false })).toBe(
-      'version'
-    );
-    expect(deriveFailedCheck({ ...OK, versionStatus: 'malformed' })).toBe('version');
+  it('version: an unsupported or unreadable version wins over every other failure', () => {
+    const unsupported: SpecSupport = {
+      status: 'unsupported',
+      declared: { version: '2.0.0' },
+      code: 'version-not-registered',
+    };
+    const missing: SpecSupport = { status: 'malformed', code: 'version-missing' };
+    expect(deriveFailedCheck({ ...OK, support: unsupported, metadataValid: false, chainValid: false })).toBe('version');
+    expect(deriveFailedCheck({ ...OK, support: missing })).toBe('version');
   });
 
-  it('a newer (not rejected) version does not count as version', () => {
-    expect(deriveFailedCheck({ ...OK, versionStatus: 'newer', policyViolationCodes: ['root-anchor-missing'] })).toBe(
-      'policy'
-    );
+  it('metadata: a supported legacy version whose structure is broken is not blamed on the version', () => {
+    const broken: SpecSupport = { status: 'malformed', declared: { version: '1.2.0' }, code: 'structure-invalid' };
+    expect(deriveFailedCheck({ ...OK, support: broken, rootValid: false, metadataValid: false })).toBe('metadata');
   });
 
   it('root: metadata invalid because the root does not match', () => {

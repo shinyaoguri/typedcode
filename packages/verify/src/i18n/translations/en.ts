@@ -419,9 +419,11 @@ export const en: VerifyTranslationKeys = {
     issueExamPackageNotApplicable: 'A problem package was provided, but this proof has no exam block',
     issuePoswSkipped: 'Verified in fast mode — the PoSW (sequential work) was not recomputed',
     issueVersionUnsupported:
-      'Proof format version is missing, malformed, or older than the minimum version this verifier supports',
-    issueVersionNewer:
-      'Proof format version ${version} is newer than this verifier supports — fields whose meaning changed may be read with the old rules',
+      'This verifier does not support this proof version (${declared}). No check was run, so it cannot say whether the proof is correct',
+    issueVersionMalformed:
+      'The proof version number is missing or unreadable. No check was run, so the verifier cannot say whether the proof is correct',
+    issueStructureInvalid:
+      'The proof does not have the structure of the version it declares. No check was run, so the verifier cannot say whether the proof is correct',
     components: {
       metadata: 'Metadata',
       version: 'Format Version',
@@ -477,6 +479,9 @@ export const en: VerifyTranslationKeys = {
     integrityHint: 'Has the record been tampered with — cryptographic verification (deterministic)',
     integrityPartialHint:
       'Verified in fast mode: no tampering was found, but the PoSW recompute was skipped (the declared PoSW values are consistent with the proof; whether 10,000 iterations were actually performed is unverified). Re-verify in full mode',
+    notEvaluated: 'Not evaluated',
+    notEvaluatedHint:
+      'No check was run because this verifier does not support the proof version, or the proof does not have the structure of that version. Whether the proof is correct is undetermined',
     temporalHint: 'When did the record exist — server signatures / exam T0 binding (deterministic)',
     provenanceHint: 'Does the typing look authored — advisory only, not a verdict. Final judgment is human',
     mode: {

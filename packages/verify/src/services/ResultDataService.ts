@@ -8,6 +8,7 @@
 
 import type { PoswStatsDisplay, VerifyTabState, ChainErrorDetails, VerificationResult } from '../types';
 import type { ResultData } from '../ui/ResultPanel';
+import { readableEvents } from './proofEvents.js';
 import { normalizeProofMode } from './proofMode.js';
 
 // Re-export from shared for backward compatibility
@@ -53,10 +54,10 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
   if (!tabState.proofData || !tabState.verificationResult) return null;
 
   const { proofData, verificationResult } = tabState;
-  const events = proofData.proof?.events;
+  const events = readableEvents(proofData);
 
   // Calculate stats
-  const eventCount = events?.length || 0;
+  const eventCount = events.length;
   const typingTime = formatTypingTime(events);
   const contentLength = proofData.content?.length || 0;
   const typingSpeed = calculateTypingSpeedShared(contentLength, events);
@@ -117,13 +118,14 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
     // 自己申告モードラベル (ADR-0011)。参考表示のみ — 保証導出には使わない (ADR-0020)。
     // proof.json は攻撃者が組み立てられる入力なので、型を信用せず allowlist に落とす (#210)。
     mode: normalizeProofMode(proofData.mode),
+    evaluated: verificationResult.support.status === 'supported',
     result,
     poswStats,
     eventCount,
     typingTime,
     typingSpeed,
     // プロセス要約 (Phase 8 W3): 制作過程の中立な記述 (疑い指標ではない)。
-    processSummary: events && events.length > 0 ? summarizeProcess(events) : undefined,
+    processSummary: events.length > 0 ? summarizeProcess(events) : undefined,
     // 分析層 (ADR-0009): worker が runAnalysis で生成した advisory レポート (判定ではない)。
     analysis: verificationResult.analysis,
     verificationMode: verificationResult.verificationMode,

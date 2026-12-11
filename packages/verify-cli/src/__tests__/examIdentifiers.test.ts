@@ -94,9 +94,10 @@ afterEach(() => {
 /** 束縛だけが整った最小の exam proof (チェーン本体の検証結果は見ない)。 */
 function examProof(exam: unknown): ProofFile {
   return {
-    version: '1.0.0',
+    version: '1.2.0',
     language: 'c',
     content: '',
+    typingProofHash: '',
     metadata: { timestamp: new Date(0).toISOString() },
     fingerprint: { hash: fpHash, components: { lang: 'en-US', tz: 'UTC' } },
     typingProofData: { initialHashNonce: nonce, initialEventChainHash: root, finalEventChainHash: root, metadata: {} },
@@ -110,7 +111,7 @@ const silence = () => vi.spyOn(console, 'log').mockImplementation(() => {});
 describe('verifyProof — exam identifiers (#273)', () => {
   it('reports the manifest identifiers as verified when the binding passes', async () => {
     silence();
-    const result = await verifyProof(examProof(examBlock), { mode: 'fast', examPackageManifest: manifest });
+    const result = await verifyProof(examProof(examBlock), { mode: 'fast', examPackage: manifest });
 
     expect(result.exam).toMatchObject({
       present: true,
@@ -125,7 +126,7 @@ describe('verifyProof — exam identifiers (#273)', () => {
   it('normalizes an absent proof variant to the manifest null when verified', async () => {
     silence();
     const { variant: _variant, ...withoutVariant } = examBlock;
-    const result = await verifyProof(examProof(withoutVariant), { mode: 'fast', examPackageManifest: manifest });
+    const result = await verifyProof(examProof(withoutVariant), { mode: 'fast', examPackage: manifest });
 
     expect(result.exam).toMatchObject({ identifiersVerified: true, variant: null });
   });
@@ -146,7 +147,7 @@ describe('verifyProof — exam identifiers (#273)', () => {
     silence();
     const result = await verifyProof(examProof({ ...examBlock, examId: 'other-exam' }), {
       mode: 'fast',
-      examPackageManifest: manifest,
+      examPackage: manifest,
     });
 
     expect(result.valid).toBe(false);
@@ -165,7 +166,7 @@ describe('formatResult — exam identifiers (#273)', () => {
 
   it('does not label verified identifiers as self-reported', async () => {
     silence();
-    const result = await verifyProof(examProof(examBlock), { mode: 'fast', examPackageManifest: manifest });
+    const result = await verifyProof(examProof(examBlock), { mode: 'fast', examPackage: manifest });
     expect(examLine(formatResult(result))).not.toContain('self-reported');
   });
 
@@ -179,7 +180,7 @@ describe('formatResult — exam identifiers (#273)', () => {
     silence();
     const result = await verifyProof(examProof({ ...examBlock, examId: 'other-exam' }), {
       mode: 'fast',
-      examPackageManifest: manifest,
+      examPackage: manifest,
     });
     const text = formatResult(result);
     expect(examLine(text)).toContain('other-exam');
@@ -195,7 +196,7 @@ describe('verifyProof — exam allowed languages (#727)', () => {
 
   it('fails the result with a FAIL Languages line when proof.language is not allowed by the package', async () => {
     silence();
-    const result = await verifyProof(withLanguage('html'), { mode: 'fast', examPackageManifest: manifest });
+    const result = await verifyProof(withLanguage('html'), { mode: 'fast', examPackage: manifest });
 
     // 束縛の失敗は verifyProof の examValid を通じて exit 1 になる (チェーン本体の結果とは別軸)
     expect(result.exam?.present && result.exam.binding?.valid).toBe(false);
@@ -209,7 +210,7 @@ describe('verifyProof — exam allowed languages (#727)', () => {
     ['c', 'PASS'],
   ])('labels the Languages line as self-reported for proof.language=%s (%s) (#911)', async (language, verdict) => {
     silence();
-    const result = await verifyProof(withLanguage(language), { mode: 'fast', examPackageManifest: manifest });
+    const result = await verifyProof(withLanguage(language), { mode: 'fast', examPackage: manifest });
     // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI エスケープの除去そのものが目的
     const out = formatResult(result).replace(/\x1b\[[0-9;]*m/g, '');
     const line = out.split('\n').find((l) => l.startsWith('Languages:'));
@@ -220,7 +221,7 @@ describe('verifyProof — exam allowed languages (#727)', () => {
 
   it('keeps the binding valid when proof.language is allowed by the package', async () => {
     silence();
-    const result = await verifyProof(withLanguage('c'), { mode: 'fast', examPackageManifest: manifest });
+    const result = await verifyProof(withLanguage('c'), { mode: 'fast', examPackage: manifest });
 
     expect(result.exam?.present && result.exam.binding?.language).toEqual({ status: 'allowed' });
     expect(result.exam?.present && result.exam.binding?.valid).toBe(true);

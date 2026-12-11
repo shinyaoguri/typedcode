@@ -1,7 +1,7 @@
 /**
  * proofVerification - verify (web) の検証実行 (Web Worker から呼ばれる純ロジック)
  *
- * **検証そのものは shared の `verifyProofFile` に全面委譲する** (#211)。ここは
+ * **検証そのものは shared の仕様別の入口 `verifyProofBySpec` に全面委譲する** (#211 / #995)。ここは
  * 「shared の結果を UI 型 (VerificationResultData) に写す」だけのアダプタで、判定ロジックを
  * 書かない (verify/AGENTS.md の不変条件: shared の検証ロジックを再実装しない)。
  *
@@ -17,12 +17,9 @@ import {
   deriveAssurance,
   findCheckpointPublicKey,
   identifyProofSpec,
-  parseVersionStrict,
   runAnalysis,
   summarizeAnalysisForAssurance,
-  verifyExamBinding,
   verifyProofBySpec,
-  verifyProofFile,
 } from '@typedcode/shared';
 import type {
   AnalysisReport,
@@ -33,11 +30,8 @@ import type {
   CheckpointPublicKey,
   ExamAuthorityKey,
   ExamPackageManifest,
-  FullVerificationResult,
   ProofFile as SharedProofFile,
   SignedCheckpointsVerificationResult,
-  SpecId,
-  SpecSupport,
   SpecVerificationContext,
   StoredEvent,
 } from '@typedcode/shared';
@@ -45,7 +39,6 @@ import type {
   AnchorEnvelopeIssue,
   AnchorKeyInfo,
   AnchorPoint,
-  LanguageHistoryEntry,
   PoswMode,
   ProofFile,
   SignedCheckpointReport,
@@ -53,22 +46,19 @@ import type {
   VerificationResultData,
 } from '../types.js';
 import { trustedKeyEnvironmentsForBuild } from './checkpointKeyTrust.js';
-import { projectSpecResult, rejectedBinding } from './specResult.js';
-
-/** legacy の proof に、legacy の形式でない問題パッケージを渡したときの束縛の失敗の理由 (verify-cli の同名の定数と同じ文) */
-const LEGACY_PROOF_NEEDS_LEGACY_PACKAGE =
-  'This proof is a legacy typing proof, which cannot be bound to an exam-package@1 file (a .tcexam package is required)';
+import { readableEvents } from './proofEvents.js';
+import { projectSpecResult } from './specResult.js';
 
 /** 検証以前に弾く不備 (i18n キー)。Worker はこれを sendError で返す。 */
 export type UnsupportedProofReason = 'errors.unsupportedFormat' | 'errors.noEvents';
 
 export interface RunProofVerificationOptions {
   mode?: VerificationMode;
-  /** 試験モード (ADR-0006): 問題パッケージ。あれば exam 束縛を完全検証する。 */
+  /** 試験モード (ADR-0006): 問題パッケージ `.tcexam`。検証せずに入口へ渡し、束縛は入口が検証する (#995)。 */
   manifest?: ExamPackageManifest;
   /**
    * 試験モード: 問題パッケージ `exam-package@1` (JSON.parse した値。形は読み込み側が確かめ済み。#941)。`manifest` とは同時に渡さない。
-   * 新仕様 (typing-proof@1) の proof は束縛を shared の仕様の入口が検証する。legacy の proof は束縛できないので失敗にする。
+   * proof の仕様に合わない形式 (legacy の proof に `exam-package@1`、typing-proof@1 の proof に `.tcexam`) は束縛の失敗になる。
    */
   examPackageV1?: unknown;
   /** チェーン検証の進捗 (current, total)。shared の `VerificationProgressCallback` と同形。 */
@@ -90,14 +80,14 @@ export interface RunProofVerificationOptions {
   /** 分析器 1 つあたりの期限 (ms, テストから注入)。未指定なら shared の `ANALYZER_TIMEOUT_MS`。 */
   analysisTimeoutMs?: number;
   /**
-   * 仕様別の入口に渡す評価時刻 (ISO 8601)。未指定なら実行時の時刻。typing-proof@1 の規則は評価時刻を判定に使わず結果に写すだけ
+   * 仕様別の入口に渡す評価時刻 (ISO 8601)。未指定なら実行時の時刻。いまの規則は評価時刻を判定に使わず結果に写すだけ
    * (system-spec §6.5) なので、結論は時刻に依存しない。テストが固定するための口で、UI からは渡さない。
    */
   evaluationTime?: string;
 }
 
 /**
- * 新形式の識別子 (`kind` / `specVersion`) を名乗る入力か。名乗るなら legacy の版のゲートには落とさない (shared の識別と同じ)。
+ * 新形式の識別子 (`kind` / `specVersion`) を名乗る入力か (shared の識別と同じ分け方)。
  * proof だけでなく問題パッケージにも使う (`exam-package@1` か従来の `.tcexam` かを中身で分ける。verify-cli の `declaresNewFormat` と同じ。#941)。
  */
 export function declaresNewFormat(proof: unknown): boolean {
@@ -105,23 +95,13 @@ export function declaresNewFormat(proof: unknown): boolean {
 }
 
 /**
- * proof を shared の `verifyProofBySpec` に流すか (#934 / #916 D2。verify-cli の `usesSpecEntry` と同じ分け方)。
- * 流すのは typing-proof@1 と、新形式の識別子を持つのに対応していない (未登録の版・構造不正) 入力だけ。後者は legacy の版のゲートへ
- * 落とさず、仕様の入口の `unsupported` / `malformed` で失敗にする。legacy 1.2.0 と `version` だけを持つ旧版は従来の
- * `verifyProofFile` の経路 (結果の表示も変えない。legacy の入口の置き換えは #811)。
- */
-export function usesSpecEntry(proof: unknown, support: SpecSupport = identifyProofSpec(proof)): boolean {
-  if (support.status === 'supported') return support.spec === 'typing-proof@1';
-  return declaresNewFormat(proof);
-}
-
-/**
  * 検証に入る前の形式チェック。null なら検証可能。
- * metadata (v3.0.0 以降) と events が無い proof は検証対象外として UI にエラーを出す。
+ * metadata (v3.0.0 以降) と events が無い legacy の proof は検証対象外として UI にエラーを出す。
  */
 export function findUnsupportedProofReason(proof: ProofFile): UnsupportedProofReason | null {
-  // 新形式の識別子を持つ入力の構造は仕様の入口が確かめる (結果に失敗の理由が出る)。legacy の形を要求しない
-  if (usesSpecEntry(proof)) return null;
+  // 新形式の識別子を持つ入力と、対応していない版の proof は、仕様の入口が理由つきの結果を返す。legacy の形を要求しない
+  // (版が違えば形も違いうるので、「メタデータが無い」ではなく「対応していない版」と出す。#995)
+  if (declaresNewFormat(proof) || identifyProofSpec(proof).status === 'unsupported') return null;
   // content は空文字列を許可（初期化のみのファイル）
   const hasContent = proof.content !== undefined && proof.content !== null;
   if (!proof.typingProofHash || !proof.typingProofData || !hasContent) {
@@ -193,17 +173,11 @@ const EMPTY_SIGNED_CHECKPOINTS: SignedCheckpointsVerificationResult = {
   density: null,
 };
 
-/** 自己申告 version のうち、表示してよい形 (`MAJOR.MINOR.PATCH` の数字だけ) に正規化する (#223) */
-function normalizeDeclaredVersion(version: unknown): string | undefined {
-  const parsed = parseVersionStrict(version);
-  return parsed ? `${parsed.major}.${parsed.minor}.${parsed.patch}` : undefined;
-}
-
 /**
  * 検証を実行し UI 型の結果を返す。
  *
- * 手順は verify-cli (`packages/verify-cli/src/verify.ts`) と同じ順序:
- * exam 束縛 → `verifyProofFile` → `runAnalysis` (advisory)。
+ * 手順は verify-cli (`packages/verify-cli/src/verify.ts`) と同じ: すべての proof を `verifyProofBySpec` に渡し
+ * (版・仕様の識別と検証器の選択、問題パッケージの束縛の検証は入口が行う。#995)、結果を写して `runAnalysis` (advisory) に渡す。
  */
 export async function runProofVerification(
   proof: ProofFile,
@@ -211,102 +185,40 @@ export async function runProofVerification(
 ): Promise<VerificationResultData> {
   const mode: VerificationMode = options.mode ?? 'full';
   const sharedProof = proof as unknown as SharedProofFile;
-  // 仕様ごとに検証器を分ける (#934 / #916 D2)。新仕様 (typing-proof@1) だけを shared の `verifyProofBySpec` に流し、
-  // legacy は従来の `verifyProofFile` の経路のまま (結果の表示も変えない。legacy の入口の置き換えは #811)。
-  const support = identifyProofSpec(proof);
-  const viaSpec = usesSpecEntry(proof, support);
-  const packageProvided = !!options.manifest || options.examPackageV1 !== undefined;
-  const events: StoredEvent[] = Array.isArray(proof.proof?.events) ? proof.proof.events : [];
+  // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
+  // (`projectSpecResult` が失敗にする)。
+  const examPackage: unknown = options.examPackageV1 ?? options.manifest;
+  const specResult = await verifyProofBySpec(proof, {
+    mode,
+    trust: trustInput(options),
+    evaluationTime: options.evaluationTime ?? new Date().toISOString(),
+    examPackage,
+    onProgress: options.onChainProgress,
+  });
+  // 仕様の検証器に渡せた入力は、入口が events の構造を確かめている
+  const evaluated = specResult.support.status === 'supported';
+  const events: StoredEvent[] = evaluated ? proof.proof.events : readableEvents(proof);
   const totalEvents = events.length;
-
-  let result: FullVerificationResult;
-  let examResult: VerificationResultData['exam'];
-  let spec: SpecId | undefined;
-  let languageHistory: LanguageHistoryEntry[] | null | undefined;
-  let postHocUnchecked = false;
-
-  if (viaSpec) {
-    // typing-proof@1 (と、新形式の識別子を持つが仕様の検証器に渡せない入力): 仕様の入口で検証し、既存の表示が読む形へ写す。
-    // 写し方は verify-cli (`specResult.ts`) と同じ判定。問題パッケージは `exam-package@1` を `examPackage` に渡して束縛を検証させる。
-    // legacy の `.tcexam` (manifest) は仕様の入口が `exam-package-malformed` で弾くので、渡したのに束縛できない失敗になる (verify-cli と同じ)。
-    const projection = projectSpecResult({
-      proof,
-      events,
-      packageProvided,
-      spec: await verifyProofBySpec(proof, {
-        mode,
-        trust: trustInput(options),
-        evaluationTime: options.evaluationTime ?? new Date().toISOString(),
-        examPackage: options.examPackageV1 ?? options.manifest,
-        onProgress: options.onChainProgress,
-      }),
-    });
-    result = projection.result;
-    examResult = projection.exam;
-    spec = projection.spec ?? undefined;
-    // `typing-proof@1` として検証できたときだけ履歴を載せる (仕様の検証器に渡せなかった入力は履歴の概念を持たない)
-    languageHistory = projection.spec === 'typing-proof@1' ? projection.languageHistory : undefined;
-    postHocUnchecked = projection.postHocUnchecked;
-  } else {
-    // 1. 試験モード (ADR-0006): package が渡されたら**必ず**完全束縛を検証する。
-    //    #218: `proof.exam &&` を条件にすると exam ブロックの無い proof で束縛が黙って無効になる
-    //    (CLI 側と同じ fail-open)。shared の `verifyExamBinding` が exam 無しを fail-closed で弾く。
-    //    root アンカー gate (#131) の exam 免除は「検証済み束縛」に基づくので verifyProofFile より前に計算する。
-    let examBinding: NonNullable<VerificationResultData['exam']>['binding'];
-    if (options.manifest) {
-      try {
-        examBinding = await verifyExamBinding(sharedProof, options.manifest, {
-          ...(options.examAuthorityRegistry ? { examAuthorityRegistry: options.examAuthorityRegistry } : {}),
-        });
-      } catch (err) {
-        examBinding = {
-          valid: false,
-          packageSignatureValid: false,
-          packageHashMatches: false,
-          rootMatches: false,
-          problemContentHashMatches: false,
-          identifiersMatch: false,
-          timeBox: null,
-          reason: `Exam binding verification threw: ${err instanceof Error ? err.message : String(err)}`,
-        };
-      }
-    } else if (options.examPackageV1 !== undefined) {
-      // legacy の proof は exam-package@1 に束縛できない。黙って無視せず失敗にする (verify-cli と同じ。#941)
-      examBinding = rejectedBinding(LEGACY_PROOF_NEEDS_LEGACY_PACKAGE);
-    }
-
-    // 2. 検証本体。metadata / chain / finalHash / content / checkpoint / 署名 cp /
-    //    sessionStartToken 突合 の合成はすべて shared 側 (CLI と同一の結論)。
-    result = await verifyProofFile(sharedProof, options.onChainProgress, {
-      mode,
-      examBindingVerified: examBinding?.valid === true,
-      signedCheckpointKeyRegistry: options.signedCheckpointKeyRegistry,
-      trustedKeyEnvironments: trustedKeyEnvironmentsForBuild(options.trustStagingKeys),
-    });
-
-    // #218: package を渡したのに exam ブロックが無い proof も結果に載せる (present: false)。
-    // 総合判定 (isOverallValid) はこの binding の失敗で落ちる。
-    examResult = proof.exam
-      ? {
-          present: true,
-          rootValid: result.rootValid ?? false,
-          packageProvided,
-          binding: examBinding,
-        }
-      : examBinding
-        ? { present: false, rootValid: false, packageProvided: true, binding: examBinding }
-        : undefined;
-  }
+  const {
+    result,
+    exam: examResult,
+    spec,
+    support,
+    languageHistory,
+    postHocUnchecked,
+  } = projectSpecResult({ proof, events, spec: specResult, examPackage });
 
   const signedCheckpoints = result.signedCheckpoints ?? EMPTY_SIGNED_CHECKPOINTS;
 
-  // 3. 分析層 (ADR-0009): 検証と直交する post-hoc 分析。advisory であって判定ではない
+  // 分析層 (ADR-0009): 検証と直交する post-hoc 分析。advisory であって判定ではない
   //    (valid には一切反映しない)。分析の失敗は検証結果を落とさない。分析器ごとの throw・期限切れ・
   //    不正な出力は runAnalysis が analyzerStatus に記録して resolve する (#301) ので、解決しない
   //    分析器があっても検証結果は期限後に返る。catch は orchestrator 自体の想定外の失敗への保険。
   let analysis: AnalysisReport | undefined;
   try {
-    analysis = await runAnalysis({ proof: sharedProof, verification: result }, options.analyzers, {
+    // 検査していない入力の events は読める形とは限らないので、上で選んだものに差し替えて渡す (verify-cli と同じ)
+    const analyzedProof = evaluated ? sharedProof : { ...sharedProof, proof: { ...sharedProof.proof, events } };
+    analysis = await runAnalysis({ proof: analyzedProof, verification: result }, options.analyzers, {
       timeoutMs: options.analysisTimeoutMs,
     });
   } catch {
@@ -322,8 +234,7 @@ export async function runProofVerification(
     rootAnchorFailure: result.rootAnchorFailure,
     rootAnchorUntrustedKey: result.rootAnchorUntrustedKey,
     sessionTokenMismatch: result.sessionTokenMismatch,
-    versionStatus: result.versionStatus,
-    declaredVersion: normalizeDeclaredVersion(proof.version),
+    support,
     chainValid: result.chainValid,
     finalHashValid: result.finalHashValid,
     contentValid: result.contentValid,
@@ -332,7 +243,7 @@ export async function runProofVerification(
     message: result.errorMessage,
     errorAt: result.errorAt,
     totalEvents,
-    poswStats: calculatePoSWStats(proof.proof.events),
+    poswStats: evaluated ? calculatePoSWStats(events) : undefined,
     verificationMode: mode,
     poswMode: poswModeFor(mode),
     signedCheckpointValid: signedCheckpoints.anchored ? signedCheckpoints.valid : undefined,
@@ -342,13 +253,19 @@ export async function runProofVerification(
     signedCheckpointDensity: signedCheckpoints.density,
     signedCheckpointReason: signedCheckpoints.reason,
     signedCheckpointUntrustedKeys: signedCheckpoints.untrustedKeys,
-    signedCheckpointReport: viaSpec
-      ? buildSpecSignedCheckpointReport(proof.checkpoints ?? [], signedCheckpoints, options.signedCheckpointKeyRegistry)
-      : buildSignedCheckpointReport(proof.checkpoints ?? [], signedCheckpoints, options.signedCheckpointKeyRegistry),
+    signedCheckpointReport: !evaluated
+      ? undefined
+      : spec === 'typing-proof@1'
+        ? buildSpecSignedCheckpointReport(
+            proof.checkpoints ?? [],
+            signedCheckpoints,
+            options.signedCheckpointKeyRegistry
+          )
+        : buildSignedCheckpointReport(proof.checkpoints ?? [], signedCheckpoints, options.signedCheckpointKeyRegistry),
     analysis,
     exam: examResult,
-    ...(spec !== undefined ? { spec } : {}),
-    ...(languageHistory !== undefined ? { languageHistory } : {}),
+    // 仕様のカードは typing-proof@1 のときだけ出す (legacy の表示は変えない)
+    ...(spec === 'typing-proof@1' ? { spec, languageHistory } : {}),
     ...(postHocUnchecked ? { postHocUnchecked } : {}),
   };
 }
@@ -379,7 +296,7 @@ function trustInput(options: RunProofVerificationOptions): SpecVerificationConte
 }
 
 /**
- * UI の総合判定。verify-cli の `valid` (= `verifyProofFile` の valid × exam 束縛 × スクショ改竄)
+ * UI の総合判定。verify-cli の `valid` (= shared の valid × exam 束縛 × スクショ改竄)
  * と**同じ合成**にする。ここが CLI とずれると「Web で OK / CLI で NG」が起きる。
  */
 export function isOverallValid(
@@ -402,6 +319,8 @@ export function buildAssuranceInput(
   options: { screenshotsTampered?: number } = {}
 ): AssuranceInput {
   return {
+    // #995: 対応していない版・仕様と構造不正は検査していない。下の false を改ざんと読ませない (CLI の `evaluated` と同じ)。
+    evaluated: result.support.status === 'supported',
     metadataValid: result.metadataValid,
     chainValid: result.chainValid,
     screenshotsTampered: options.screenshotsTampered,

@@ -411,9 +411,12 @@ export const ja: VerifyTranslationKeys = {
     issueExamUnverified: '問題パッケージ未読込のため真正性は未確認です',
     issueExamPackageNotApplicable: '問題パッケージが渡されましたが、この proof に試験ブロックがありません',
     issuePoswSkipped: 'fast モードで検証したため PoSW（逐次作業）は再計算されていません',
-    issueVersionUnsupported: 'proof の形式バージョンが無い・不正、またはこの検証器が対応する最小バージョンより古いです',
-    issueVersionNewer:
-      'proof の形式バージョン ${version} はこの検証器が対応するものより新しく、意味が変わったフィールドを旧規則で読んでいる恐れがあります',
+    issueVersionUnsupported:
+      'この検証器が対応していない版の proof です（${declared}）。検査を実施していないため、内容が正しいかどうかは判定していません',
+    issueVersionMalformed:
+      'proof の版の番号が無いか、読めない形です。検査を実施していないため、内容が正しいかどうかは判定していません',
+    issueStructureInvalid:
+      'proof の構造が、名乗っている版の形に合いません。検査を実施していないため、内容が正しいかどうかは判定していません',
     components: {
       metadata: 'メタデータ',
       version: '形式バージョン',
@@ -469,6 +472,9 @@ export const ja: VerifyTranslationKeys = {
     integrityHint: '記録が事後改変されていないか — 暗号検証 (決定的)',
     integrityPartialHint:
       'fast モードで検証しました。改ざんは検出されていませんが、PoSW の反復再計算はスキップしています（申告 PoSW 値が proof 全体と一貫していることまでは確認済み。実際に 10,000 回反復したかは未検証）。full モードで再検証してください',
+    notEvaluated: '未評価',
+    notEvaluatedHint:
+      '対応していない版か、版の形に合わない proof のため、検査を 1 つも実施していません。正しいかどうかは判定していません',
     temporalHint: '記録がいつ存在したか — サーバ署名 / 試験 T0 束縛 (決定的)',
     provenanceHint: '打鍵が著述に見えるか — 参考情報であり判定ではありません。最終判断は人間が行います',
     mode: {

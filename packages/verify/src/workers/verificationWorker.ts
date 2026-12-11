@@ -3,7 +3,7 @@
  * メインスレッドをブロックせずにハッシュ鎖とPoSWの検証を行う
  *
  * ここはメッセージの入出力だけを担う薄いアダプタ。検証と結果の組み立ては
- * `services/proofVerification.ts` (最終的には shared の `verifyProofFile`) が持つ。
+ * `services/proofVerification.ts` (最終的には shared の `verifyProofBySpec`) が持つ。
  * Worker 内に検証ロジックを書き戻さないこと (#211: 再実装が web↔CLI の乖離を生んだ)。
  */
 

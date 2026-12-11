@@ -9,6 +9,7 @@ import type { StatusBarUI } from '../StatusBarUI';
 import type { ResultPanel } from '../ResultPanel';
 import type { TabController } from './TabController';
 import type { ProgressDetails, VerificationResultData } from '../../types';
+import { readableEvents } from '../../services/proofEvents';
 import { summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { isOverallValid } from '../../services/proofVerification';
 import { t } from '../../i18n/index';
@@ -86,7 +87,7 @@ export class VerificationController {
     // TrustCalculator (改竄 = error) / deriveAssurance (integrity failed) と同じ軸を見る —
     // ここだけ見ないとサイドバー/タブの緑と開いた結果バッジが食い違い、緑の流し見で
     // 改竄提出が素通りする (verify/AGENTS.md「両者を揃えて変更すること」)。
-    const events = currentTabState?.proofData?.proof?.events ?? [];
+    const events = readableEvents(currentTabState?.proofData);
     const screenshotSummary = summarizeTabScreenshots({ screenshots: currentTabState?.screenshots, events });
     const screenshotsTampered = screenshotSummary?.tampered ?? 0;
     const screenshotsMissing = screenshotSummary?.missing ?? 0;
@@ -99,19 +100,16 @@ export class VerificationController {
     // ステータス判定: エラー > 警告 > 成功。
     // - error: shared の総合判定 (`isOverallValid`) が false — チェーン/メタデータ破綻、署名 cp が
     //          あるのに無効、セッショントークンの sessionId 不一致 (spec §6.3)、package 提供下で
-    //          exam 束縛失敗 (spec §6.4)、スクショ改竄 (#146)。**verify-cli の valid と同じ合成**。
+    //          exam 束縛失敗 (spec §6.4)、スクショ改竄 (#146)、対応していない版・仕様 (#995)。**verify-cli の valid と同じ合成**。
     // - warning: 非ピュアタイピング / ソース不一致 / 時刻アンカー無し (偽造不能要素が無い) /
     //            post-hoc 一括署名疑い / anchoring 密度が疎 (ADR-0016) / exam だが問題パッケージ未検証 (真正性未確認) /
     //            スクショ欠損 / 剥ぎ取り疑い (#213) / 画面共有オプトアウト (#146) /
-    //            PoSW 未再計算 = fast モード (#214) / proof の形式バージョンが検証器より新しい (#223)
+    //            PoSW 未再計算 = fast モード (#214)
     const examPresentButUnverified = !!result.exam?.present && !result.exam.packageProvided;
     // #214: fast モードは PoSW を再計算していない。TrustCalculator の warning と同じ軸に揃える —
     // ここを見ないと「タブは緑なのに信頼バッジは警告」になり、fast のまま流した提出物が全件緑で
     // 素通りする (verify/AGENTS.md「両者を揃えて変更すること」)。
     const poswSkipped = result.poswMode === 'skipped';
-    // #223: 検証器が知る major を超える proof。TrustCalculator の warning と同じ軸に揃える
-    // (reject はしない。下限未満・不正形式は shared が valid:false にするので上の error に入る)。
-    const versionNewer = result.versionStatus === 'newer';
     // ADR-0017: root 未アンカー (serverNonce トークン無し) は警告。exam は独自束縛のため対象外。
     const rootNotAnchored = !result.rootAnchored && !result.exam?.present;
     let status: FileStatus;
@@ -128,8 +126,7 @@ export class VerificationController {
       screenshotsMissing > 0 ||
       screenshotsChainOnly > 0 ||
       hasScreenShareOptOut ||
-      poswSkipped ||
-      versionNewer
+      poswSkipped
     ) {
       status = 'warning';
     } else {

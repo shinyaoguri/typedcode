@@ -13,7 +13,8 @@ import { verifyProof, type ProofFile } from '../verify.js';
 /** language 以外は最小構成の proof。検証は FAIL してよい (見るのは language だけ)。 */
 function proofWithLanguage(language: unknown): ProofFile {
   return {
-    version: '1.0.0',
+    version: '1.2.0',
+    typingProofHash: '',
     language,
     content: '',
     metadata: { timestamp: new Date(0).toISOString() },

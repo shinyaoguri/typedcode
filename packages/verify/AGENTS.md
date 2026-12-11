@@ -38,11 +38,11 @@
 12. **同梱ソースと `proof.content` の照合は shared の `matchSubmissionSources` に委譲する** (#293): `FileController` が登録した材料 (フォルダごとの proof・ソース・読めない proof) を、全ファイルが揃ってから `settleSubmission` で照合する (途中で判定すると、まだ読んでいないソースが「欠落」に見える。ZIP は `processFile` の末尾、フォルダは `FolderController` が読み込み後に呼ぶ)
 13. **外部更新 (FSA フォルダ監視) は同じタブ ID での取り込み直し** (#695)。表示状態 (proofData・language・startTimestamp)・照合材料 (`proofs[]` / `unreadable[]` / `sources[]`)・検証結果を新しい内容の同じスナップショットに揃え、更新経路で状態を部分的に組み立てない (旧実装は status と結果だけを初期化して新しい rawData を検証に回し、古い本文と新しい検証結果を合成して表示していた)
 14. **フォルダ監視の読み取り失敗は削除ではない** (#699)。`FolderSyncManager.traverseForComparison` は読み取りの失敗 (ディレクトリの `values()`・個別の `getFile()`) を握り潰さずに投げ、`checkForChanges` はその回の追加・変更・削除を一切確定せず前回のスナップショットを保って `onSyncError` を呼ぶ (読めなかったエントリを「消えた」と見ると、読み込み済みのタブ・検証結果が一覧から消える)
-15. **proof ごとに仕様を分け、新仕様 `typing-proof@1` の結果の写し方は verify-cli と同じ判定にそろえる** (#934 / #916 D2)。`usesSpecEntry` が shared の `identifyProofSpec` で分け、新仕様だけ `verifyProofBySpec` へ流し、legacy は無変更。写しは verify-cli と同じ shared の `projectSpecResult` を呼び (#942)、`services/specResult.ts` は試験束縛を Web の形に写すだけ (`specWebCliParity.test.ts` が一致を固定)。時刻アンカー層は shared が返す post-hoc の照合で legacy と同じく決め、照合の無い結果だけ `partial` で止める (`deriveAssuranceForResult`。#939)。テスト鍵の注入口は UI・URL・環境変数に出さない
+15. **すべての proof を shared の `verifyProofBySpec` に渡し、結果の写し方を verify-cli と同じ判定にそろえる** (#934 / #995)。仕様を自分で見分けず、問題パッケージも検証せずに渡す。写しは verify-cli と同じ shared の `projectSpecResult` を呼び (#942)、`services/specResult.ts` は試験束縛を Web の形に組み立てるだけ (`webCliParity.test.ts` / `specWebCliParity.test.ts` が一致を固定)。対応していない版・構造不正は検査していない (`support`・`data-integrity="not-evaluated"`) として error にし、改ざんとは書かない。表示・統計が events を読むときは `services/proofEvents.ts` の `readableEvents` を通す。時刻アンカー層は shared が返す post-hoc の照合で決め、照合の無い結果だけ `partial` で止める (`deriveAssuranceForResult`。#939)。テスト鍵の注入口は UI・URL・環境変数に出さない
 
 ## データフロー
 
-流れの図と各段の注記は [docs/architecture.md](docs/architecture.md)。**Worker 内で検証を再合成しないこと** (#211): 検証の合成は shared の `verifyProofFile` (新仕様 `typing-proof@1` は `verifyProofBySpec`。不変条件 15) に一本化してあり、web と CLI の結論の一致は `services/__tests__/webCliParity.test.ts` (#216) が固定している。
+流れの図と各段の注記は [docs/architecture.md](docs/architecture.md)。**Worker 内で検証を再合成しないこと** (#211): 検証の合成は shared の `verifyProofBySpec` (不変条件 15) に一本化してあり、web と CLI の結論の一致は `services/__tests__/webCliParity.test.ts` (#216) が固定している。
 
 ## 状態契約 (data-* 属性)
 

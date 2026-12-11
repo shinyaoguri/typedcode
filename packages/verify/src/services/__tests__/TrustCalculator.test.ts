@@ -7,14 +7,18 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import type { SpecSupport } from '@typedcode/shared';
 import { TrustCalculator } from '../TrustCalculator.js';
 import type { ContentMismatchInfo, ScreenshotVerificationSummary, VerificationResultData } from '../../types.js';
 import { t } from '../../i18n/index.js';
+import { en } from '../../i18n/translations/en.js';
+import { ja } from '../../i18n/translations/ja.js';
 
 /** 健全な anchored proof の検証結果 (テストごとに上書きして崩す)。 */
 function healthyResult(): VerificationResultData {
   return {
     valid: true,
+    support: { status: 'supported', spec: 'legacy-typing-proof@1.2.0', declared: { version: '1.2.0' } },
     metadataValid: true,
     chainValid: true,
     isPureTyping: true,
@@ -264,33 +268,65 @@ describe('TrustCalculator.calculate — level determination', () => {
     expect(r.issues.some((i) => i.component === 'exam' && i.severity === 'error')).toBe(true);
   });
 
-  // #223: proof.version のゲート。下限未満・不正形式は shared が valid:false にするので、バッジ側も
-  // 理由つきで failed に落ちる必要がある。未知の新 major は reject せず warning。
-  it.each(['tooOld', 'malformed'] as const)(
-    'fails with a version issue when the proof version is %s (#223)',
-    (versionStatus) => {
-      const r = calc({ ...healthyResult(), valid: false, versionStatus });
-      expect(r.level).toBe('failed');
-      expect(r.issues.some((i) => i.component === 'version' && i.severity === 'error')).toBe(true);
-    }
-  );
+  // #995: 検証規則を持たない版・仕様と構造不正は検査していない。理由を 1 件だけ error で出し、検査ごとの issue は積まない。
+  describe('a proof that was not evaluated', () => {
+    /** 検査を実施していない結果 (どの検査の欄も成功していない) */
+    const unevaluated = (support: SpecSupport): VerificationResultData => ({
+      ...healthyResult(),
+      valid: false,
+      support,
+      metadataValid: false,
+      chainValid: false,
+      isPureTyping: false,
+      rootAnchored: false,
+      signedCheckpointAnchored: false,
+      signedCheckpointValid: false,
+    });
+    const unsupported = (version: string): SpecSupport => ({
+      status: 'unsupported',
+      declared: { version },
+      code: 'version-not-registered',
+    });
 
-  it('warns (partial, not failed) with the normalized version when the proof version is a newer major (#223)', () => {
-    const r = calc({ ...healthyResult(), versionStatus: 'newer', declaredVersion: '2.0.0' });
-    expect(r.level).toBe('partial');
-    const issue = r.issues.find((i) => i.component === 'version');
-    expect(issue?.severity).toBe('warning');
-    expect(issue?.message).toContain('2.0.0');
+    it.each(['1.0.0', '1.1.0', '2.0.0', '0.1.0'])(
+      'fails version %s with a single version error that names the version',
+      (version) => {
+        const r = calc(unevaluated(unsupported(version)));
+        expect(r.level).toBe('failed');
+        expect(r.issues).toEqual([
+          { component: 'version', severity: 'error', message: expect.stringContaining(version) },
+        ]);
+      }
+    );
+
+    it.each([
+      ['a missing version', { status: 'malformed', code: 'version-missing' }, 'version'],
+      ['a malformed version', { status: 'malformed', code: 'version-malformed' }, 'version'],
+      [
+        'an unregistered spec version',
+        { status: 'unsupported', declared: { kind: 'typing-proof', specVersion: 2 }, code: 'kind-not-registered' },
+        'version',
+      ],
+      [
+        'a supported legacy version with a broken structure',
+        { status: 'malformed', declared: { version: '1.2.0' }, code: 'structure-invalid' },
+        'metadata',
+      ],
+    ] as const)('reports %s as one error on the layer that is at fault', (_label, support, component) => {
+      const { issues } = calc(unevaluated(support));
+      expect(issues.map((i) => [i.component, i.severity])).toEqual([[component, 'error']]);
+    });
+
+    it('never words an unevaluated proof as tampered, in either language', () => {
+      const keys = ['issueVersionUnsupported', 'issueVersionMalformed', 'issueStructureInvalid'] as const;
+      const texts = [ja, en].flatMap((locale) => [
+        ...keys.map((key) => locale.trust[key]),
+        locale.assurance.notEvaluated,
+        locale.assurance.notEvaluatedHint,
+      ]);
+      for (const text of texts) expect(text).not.toMatch(/改ざん|改竄|tamper/i);
+    });
   });
-
-  it.each(['current', 'supported'] as const)(
-    'raises no version issue for a %s proof version (#223)',
-    (versionStatus) => {
-      const r = calc({ ...healthyResult(), versionStatus });
-      expect(r.level).toBe('verified');
-      expect(r.issues.some((i) => i.component === 'version')).toBe(false);
-    }
-  );
 
   it('error always dominates warnings in the final level', () => {
     const r = calc(

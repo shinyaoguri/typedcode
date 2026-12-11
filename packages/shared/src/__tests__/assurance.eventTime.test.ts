@@ -125,6 +125,7 @@ const verify = (proofFile: AnchoredProof) =>
 /** verify-cli `verify.ts` の `deriveAssurance` 呼び出しと同じ写像 (分析・スクショは時刻層に効かないので省く)。 */
 function temporalOf(result: FullVerificationResult) {
   const input: AssuranceInput = {
+    evaluated: true,
     metadataValid: result.metadataValid,
     chainValid: result.chainValid,
     rootAnchored: result.rootAnchored ?? false,

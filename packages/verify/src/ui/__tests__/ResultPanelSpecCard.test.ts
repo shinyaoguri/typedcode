@@ -15,6 +15,7 @@ function resultData(overrides: Partial<ResultData> = {}): ResultData {
     filename: 'main.js_proof.json',
     content: 'let x = 1;',
     language: 'javascript',
+    evaluated: true,
     result: { chainValid: true, pureTyping: true },
     eventCount: 10,
     typingTime: '1s',
