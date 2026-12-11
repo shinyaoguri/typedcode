@@ -22,8 +22,8 @@ import {
 const SCREEN_EVENTS = ['screenShareStart', 'screenShareOptOut', 'screenshotCapture'];
 
 /**
- * ウィンドウのフォーカスを、スクリーンショットの tracker が 1 枚撮るまで外してから戻す (フォーカスを失ってから
- * 5 秒後に撮る。ScreenCaptureService の focusLostDelayMs)。headless では本物の blur が出ないので window に投げる
+ * ウィンドウのフォーカスを、スクリーンショットの tracker が撮るまで外してから戻す (離脱の直後と 5 秒後、戻ったときに
+ * 撮る。ScreenCaptureService の handleFocusLost / handleFocusRegained)。headless では本物の blur が出ないので window に投げる
  * (idle.spec.ts と同じ)。tracker が動いていれば `screenshotCapture` と ZIP の screenshots/ が残り、止まっていれば残らない
  */
 async function loseFocusUntilCaptured(page: Page): Promise<void> {
