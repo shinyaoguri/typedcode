@@ -33,7 +33,7 @@
 11. **proof 由来の自己申告文字列は表示前に allowlist へ落とす** (#210 / #248): `proof.json` は攻撃者が組み立てられる入力で、型注釈は `JSON.parse` の結果を cast しただけ
 12. **分析器はハッシュ対象のフィールドしか見ない** (#328): `description` / `insertLength` / `selectedText` などはハッシュに入らず、proof.json を書き換えても検証が通る
 13. **token の検証失敗は改ざんではなく時刻アンカーの失敗** (#329): `verifyInitialHashRoot` は token の未登録 keyId・署名不正・`fingerprintHash` の不一致で `valid:false` を返さない
-14. **分析器の失敗は signal にせず `analyzerStatus` に出す** (#301): `runAnalysis` は throw (同期・非同期)・期限切れ・契約に合わない出力を、その分析器の `analyzerStatus` に `failed` / `timeout` / `invalid-output` として残し、他の分析器を止めない
+14. **分析器の失敗は signal にせず `analyzerStatus` に出す** (#301): `runAnalysis` は throw (同期・非同期)・期限切れ・契約に合わない出力を、その分析器の `analyzerStatus` に `failed` / `timeout` / `invalid-output` として残し、他の分析器を止めない。材料の不足 (打鍵の試料不足・対応が取れない編集量) はそのどちらでもなく、中立の `coverage` に出す (#721)
 15. **仕様別の結果は自由文を読まず、legacy より甘くしない** (#809): `specs/legacyTypingProof.ts` は `FullVerificationResult` の構造化フィールド (`chainFailure`・`typingProofHashValid`・`eventMetadataValid`・`rootAnchorFailure.code`) と各検証の `keyStatus` だけから検査と鍵の信頼を写す
 16. **鍵の環境は署名の検証の後で判定する** (#321 / ADR-0002): `registry.ts` のエントリは `environment` (`production` / `staging`) が必須 (型と `registryFormat.test.ts`)
 

@@ -16,6 +16,7 @@ import type {
 import type { ExportedProof, StoredEvent } from '../types/proof.js';
 import { pickHashedEventFields } from '../verification.js';
 import { defaultAnalyzers } from './analyzers/index.js';
+import { summarizeAnalysisCoverage } from './coverage.js';
 
 /**
  * 分析器 1 つあたりの既定の期限 (ms, #301)。既定の分析器は 1 proof あたり ms オーダーで終わるので、
@@ -204,6 +205,8 @@ export interface RunAnalysisOptions {
  * - 不正な signal は捨て、`reviewPriority` にも寄与させない (壊れた出力が要確認度を最大にしないため)。
  * - `reviewPriority` は signal 寄与度の **最大値** (一本でも強い手掛かりがあれば優先)。
  *   **判定ではない**。
+ * - 分析の材料がどれだけあったかは `coverage` に載せる (#721)。射影した後のイベントから数え、分析器の増減や
+ *   `reviewPriority` には影響しない。
  */
 export async function runAnalysis(
   rawInput: AnalysisInput,
@@ -212,6 +215,9 @@ export async function runAnalysis(
 ): Promise<AnalysisReport> {
   const timeoutMs = options.timeoutMs ?? ANALYZER_TIMEOUT_MS;
   const input = { ...rawInput, proof: projectProofToHashedEvents(rawInput.proof) };
+  // 分析器より先に数える (分析器は同じイベントの参照を受け取るので、書き換えられても値が動かないように)
+  const events = input.proof.proof?.events;
+  const coverage = Array.isArray(events) ? summarizeAnalysisCoverage(events) : undefined;
   const signals: AnalysisSignal[] = [];
   const analyzerVersions: Record<string, string> = {};
   const analyzerStatus: Record<string, AnalyzerStatus> = {};
@@ -224,5 +230,5 @@ export async function runAnalysis(
 
   const reviewPriority = signals.reduce((max, signal) => Math.max(max, signalContribution(signal)), 0);
 
-  return { analyzerVersions, analyzerStatus, signals, reviewPriority };
+  return { analyzerVersions, analyzerStatus, ...(coverage ? { coverage } : {}), signals, reviewPriority };
 }
