@@ -1,8 +1,9 @@
 /**
  * StorageClearHelper - 設定メニューの「このモードをリセット」(en は Reset This Mode) の消去処理 (#323)
  *
- * 消すのは**現在のモードのデータだけ**: そのモードの session IndexedDB と、`core/storageKeys.ts` で
- * モード別になっている localStorage / sessionStorage のキー。ほかのモードのデータ、モード共通のキー
+ * 消すのは**現在のモードのデータだけ** (配布物の作業スペースを開いているなら、その作業スペースのデータだけ。#646):
+ * その session IndexedDB と、`core/storageKeys.ts` の名前空間が付く localStorage / sessionStorage のキー。
+ * ほかのモード・作業スペースのデータ、共通のキー
  * (規約同意・表示言語・テーマ)、Cookie には触れない。リンクを開くだけで消える経路は無く
  * (URL の `?reset` は撤去済み)、この関数は確認ダイアログの確定からだけ呼ばれる。
  */

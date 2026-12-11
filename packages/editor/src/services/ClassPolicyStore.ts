@@ -1,10 +1,9 @@
 /**
- * ClassPolicyStore - 授業/課題で読み込んだ `.tcclass` の方針 (#645) を覚えておくストア
+ * ClassPolicyStore - `/class` `/assignment` の保存領域に残っている `.tcclass` の方針 (#645) を読む
  *
- * 方針は問題を読み込んだ時点で能力に重ねるが、リロード後の起動 (画面共有の選択・フルスクリーン記録・
- * export 前認証の扱い) も同じ能力で始めるために、モード別の localStorage (`classPolicyKey`) に保存する。
- * 問題本文の `ClassProblemStore` と同じく、解除は設定メニューのリセット (現在のモードの分だけ消える。#323) か、
- * 方針の無い問題を読み込んだとき (`save(null)`)。
+ * #646 より前は、入口のページのまま問題を読み込み、その方針をモード別の localStorage (`classPolicyKey`) に
+ * 覚えていた。そのときのセッションを従来の URL で開いたときに、読み込んだときと同じ能力で起動するために読む。
+ * 新しくは書かない (問題は作業スペース `/w/class/…` で開き、方針は URL が持つ)。解除は設定メニューのリセット。
  *
  * 読み出しは shared の `parseClassPolicy` を通す (壊れた値・部分的な値は「方針なし」= 入口の能力に戻す)。
  */
@@ -20,16 +19,6 @@ export const ClassPolicyStore = {
       return raw ? parseClassPolicy(JSON.parse(raw)) : null;
     } catch {
       return null;
-    }
-  },
-
-  /** 読み込んだ問題の方針を保存する。方針の無い問題 (null) なら消して入口の能力に戻す */
-  save(policy: ClassPolicy | null): void {
-    try {
-      if (policy) localStorage.setItem(classPolicyKey(), JSON.stringify(policy));
-      else localStorage.removeItem(classPolicyKey());
-    } catch {
-      /* 保存できない環境では、リロード後に入口の能力へ戻るだけ */
     }
   },
 };

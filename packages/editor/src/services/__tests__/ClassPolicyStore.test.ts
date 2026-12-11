@@ -7,28 +7,22 @@ const TAKE_HOME = { screenshots: false, fullscreenTracking: false, preExportBest
 
 describe('ClassPolicyStore', () => {
   beforeEach(() => {
-    setStorageNamespace('class');
+    setStorageNamespace('-class');
     localStorage.clear();
   });
   afterEach(() => {
     localStorage.clear();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
   });
 
-  it('returns the saved policy so a reload starts with the same capabilities', () => {
-    ClassPolicyStore.save(TAKE_HOME);
+  it('returns the policy saved before #646 so the old entry URL starts with the same capabilities', () => {
+    localStorage.setItem('typedcode-class-policy-class', JSON.stringify(TAKE_HOME));
     expect(ClassPolicyStore.get()).toEqual(TAKE_HOME);
   });
 
-  it('forgets the policy when a package without a policy is loaded', () => {
-    ClassPolicyStore.save(TAKE_HOME);
-    ClassPolicyStore.save(null);
-    expect(ClassPolicyStore.get()).toBeNull();
-  });
-
   it('keeps the policy of one mode out of the other modes', () => {
-    ClassPolicyStore.save(TAKE_HOME);
-    setStorageNamespace('assignment');
+    localStorage.setItem(classPolicyKey(), JSON.stringify(TAKE_HOME));
+    setStorageNamespace('-assignment');
     expect(ClassPolicyStore.get()).toBeNull();
   });
 

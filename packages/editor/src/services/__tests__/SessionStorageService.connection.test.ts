@@ -131,7 +131,7 @@ describe('SessionStorageService connection lifecycle (#325)', () => {
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -64,7 +64,7 @@ describe('SessionStorageService closed tabs (#317)', () => {
 
   beforeEach(async () => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     service = new SessionStorageService();

@@ -1,77 +1,85 @@
 /**
- * モード別のストレージ名前空間 (ADR-0011 PR3)。
+ * ストレージの名前空間 (ADR-0011 PR3 / ADR-0062)。
  *
- * モードはパスで分岐する (ADR-0011) ため、同一 origin で複数モードのセッションが
- * 共存しうる。各モードのセッション (IndexedDB / sessionStorage / 問題キャッシュ) を
- * **モード別に名前空間化**して混在を防ぎ、モード間でセッションを共存させる
- * (PR1/PR2 の「モード切替時 auto-clear」を置換)。
+ * 同一 origin で複数の入口・作業スペースのセッションが共存するので、セッション (IndexedDB / sessionStorage /
+ * 問題キャッシュなど) のキーに名前空間の接尾辞を付けて混在を防ぐ。
  *
- * **casual は従来名のまま** (サフィックス無し) — 既存ユーザーのセッションを移行不要に保つ。
- * exam/class/assignment はサフィックス `-<mode>` を付ける。
+ * - 入口 (`/` `/class` `/assignment` `/exam`): 従来のモード別の名前 (`mode.ts` の `modeNamespace`)。**casual は
+ *   接尾辞なし** — 既存ユーザーのセッションを移さずに開く
+ * - 配布物の作業スペース (`/w/class/…`。#646): `-w:class:<classId>:<方針>` (`workspace.ts` の `workspaceNamespace`)
  *
- * 使い方: main.ts の最初期に `setStorageNamespace(mode)` を 1 回呼ぶ。以降、各ストレージ
+ * 使い方: main.ts の最初期に `setStorageNamespace(namespace)` を 1 回呼ぶ。以降、各ストレージ
  * 消費者は **キー literal の代わりに本モジュールの getter を使用時に呼ぶ** (モジュール
- * ロード時に評価される const にしない — NS 確定前に評価されてしまうため)。
+ * ロード時に評価される const にしない — NS 確定前に評価されてしまうため)。getter は引数で別の名前空間も
+ * 指せる (作業スペースへ移る前に、移動先へ配布物を書くため)。
  */
 
-import type { EditorMode } from './mode.js';
+import type { StorageNamespace } from './workspace.js';
 
-let ns = '';
+let ns: StorageNamespace = '';
 
-/** main.ts の最初期に 1 回呼ぶ。casual は '' (従来名)、他は '-<mode>'。 */
-export function setStorageNamespace(mode: EditorMode): void {
-  ns = mode === 'casual' ? '' : `-${mode}`;
+/** main.ts の最初期に 1 回呼ぶ (`resolveEditorLocation` が URL から決めた名前空間)。 */
+export function setStorageNamespace(namespace: StorageNamespace): void {
+  ns = namespace;
 }
 
 /** セッション IndexedDB 名 (tabs/events/screenshots/sessions ストアを含む)。 */
-export function sessionDbName(): string {
-  return `typedcode-session${ns}`;
+export function sessionDbName(namespace: StorageNamespace = ns): string {
+  return `typedcode-session${namespace}`;
 }
 
 /** タブ状態の sessionStorage キー。 */
-export function tabsKey(): string {
-  return `typedcode-tabs${ns}`;
+export function tabsKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-tabs${namespace}`;
 }
 
 /** リロード検出フラグの sessionStorage キー。 */
-export function sessionActiveKey(): string {
-  return `typedcode-session-active${ns}`;
+export function sessionActiveKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-session-active${namespace}`;
 }
 
 /** 封印問題キャッシュ (localStorage) のキー。 */
-export function examPackagesKey(): string {
-  return `typedcode-exam-packages${ns}`;
+export function examPackagesKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-exam-packages${namespace}`;
 }
 
 /** class 問題キャッシュ (localStorage) のキー (ADR-0014、リロード再表示用)。 */
-export function classProblemsKey(): string {
-  return `typedcode-class-problems${ns}`;
+export function classProblemsKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-class-problems${namespace}`;
 }
 
 /**
- * 読み込んだ `.tcclass` の方針 (localStorage) のキー (#645)。授業/課題で方針を持つ問題を読み込むと書き、
- * 起動時にこれを入口の能力に重ねる (リロード後も同じ能力で開くため)。方針の無い問題を読み込むと消す。
+ * 読み込んだ `.tcclass` の方針 (localStorage) のキー (#645)。#646 より前に `/class` `/assignment` で読み込んだ分を
+ * 起動時に読むだけで、新しくは書かない (作業スペースの方針は URL が持つ)。
  */
-export function classPolicyKey(): string {
-  return `typedcode-class-policy${ns}`;
+export function classPolicyKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-class-policy${namespace}`;
 }
 
 /**
  * タブごとのプログラムの引数 (localStorage) のキー (#712)。`{ [tabId]: string[] }` の JSON (`services/RunArgsStore.ts`)。
  */
-export function runArgsKey(): string {
-  return `typedcode-run-args${ns}`;
+export function runArgsKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-run-args${namespace}`;
 }
 
 /**
- * 現在のモードが localStorage に持つキー (リセットの消去対象)。モード共通のキー (規約同意・表示言語・
- * テーマ) は含めない。新しいモード別キーを足したらここにも追加すること (#323)。
+ * 作業スペースへ渡す配布物 (sessionStorage) のキー (#646)。移る前に移動先の名前空間へ書き、移動先が開いたら消す
+ * (`services/PendingClassPackageStore.ts`)。
+ */
+export function pendingClassPackageKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-pending-class-package${namespace}`;
+}
+
+/**
+ * 現在の名前空間が localStorage に持つキー (リセットの消去対象)。共通のキー (規約同意・表示言語・
+ * テーマ) は含めない。新しいキーを足したらここにも追加すること (#323)。
  */
 export function modeLocalStorageKeys(): readonly string[] {
   return [examPackagesKey(), classProblemsKey(), classPolicyKey(), runArgsKey()];
 }
 
-/** 現在のモードが sessionStorage に持つキー (リセットの消去対象)。足したらここにも追加する (#323)。 */
+/** 現在の名前空間が sessionStorage に持つキー (リセットの消去対象)。足したらここにも追加する (#323)。 */
 export function modeSessionStorageKeys(): readonly string[] {
-  return [tabsKey(), sessionActiveKey()];
+  return [tabsKey(), sessionActiveKey(), pendingClassPackageKey()];
 }

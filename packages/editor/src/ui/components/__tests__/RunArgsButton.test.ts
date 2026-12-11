@@ -29,7 +29,7 @@ const error = () => overlay()?.querySelector<HTMLElement>('[data-role="error"]')
 
 describe('RunArgsButton (#712)', () => {
   beforeEach(() => {
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     localStorage.clear();
   });
   afterEach(() => {

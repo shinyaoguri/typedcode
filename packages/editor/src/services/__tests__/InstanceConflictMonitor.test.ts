@@ -110,7 +110,7 @@ describe('InstanceConflictMonitor on the ping/pong fallback (#237)', () => {
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });

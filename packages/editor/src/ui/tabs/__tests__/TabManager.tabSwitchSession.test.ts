@@ -121,7 +121,7 @@ describe('TabManager keeps the tab switch history per session (#891)', () => {
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     snapshot = null;
     vi.stubGlobal('Worker', MockPoswWorker);
     vi.stubGlobal('sessionStorage', { removeItem: vi.fn(), getItem: vi.fn(() => snapshot), setItem: vi.fn() });

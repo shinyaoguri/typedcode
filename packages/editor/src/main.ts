@@ -1,12 +1,15 @@
-// モード (ADR-0011): URL パスでモードを確定する (`/exam` `/class` `/assignment`、他は casual)。
+// 開いた場所 (ADR-0011 / ADR-0062): モード・保存領域の名前空間・作業スペースの方針を URL パスから確定する
+// (`/` は練習、`/class` `/assignment` `/exam` は各モード、`/w/class/…` は授業・課題の配布物の作業スペース = #646)。
 // sticky は持たない — path はリロードで永続し、試験の整合性は封印の暗号束縛 (ADR-0006) が担保する。
-// ストレージはモード別に名前空間化する (PR3) ので、モード間でセッションが混ざらず共存できる
-// (PR1/PR2 の「モード切替時 auto-clear」を置換)。**NS は最初期に確定**させる — 以降の storage
-// 参照が storageKeys の getter を使うため。
-// ルート (#644): 未知パスは 'not-found' で、entry.ts が NotFoundPage だけを描きこのモジュールを読み込まない (#302)。
-// ここに来るのは `/` `/casual` (どちらも練習) と `/class` `/assignment` `/exam` のとき。
-const mode: EditorMode = resolveModeFromPath(window.location.pathname);
-setStorageNamespace(mode);
+// **名前空間は最初期に確定**させる — 以降の storage 参照が storageKeys の getter を使うため。mode もタブを作る前に
+// 決まっていないといけない (typing-proof@1 は root に束縛する)。
+// 未知パス・壊れた作業スペースの URL は 'not-found' で、entry.ts が NotFoundPage だけを描きこのモジュールを
+// 読み込まない (#302 / #644)。ここで null になるのは entry.ts を通らずに読まれたときだけで、別の名前空間に倒さず止める。
+const resolvedLocation = resolveEditorLocation(window.location.pathname);
+if (!resolvedLocation) throw new Error(`Unknown editor path: ${window.location.pathname}`);
+const editorLocation: EditorLocation = resolvedLocation;
+const mode = editorLocation.mode;
+setStorageNamespace(editorLocation.namespace);
 const examMode = mode === 'exam';
 
 // 機能別アクセント (要望): 作成アプリは data-feature=editor、色はモードで切替 (data-mode)。
@@ -35,7 +38,14 @@ import {
   type ClassPackage,
   type RecordEventInput,
 } from '@typedcode/shared';
-import { resolveModeFromPath, acceptsClassPolicy, capabilitiesWithPolicy, type EditorMode } from './core/mode.js';
+import {
+  acceptsClassPolicy,
+  capabilitiesWithPolicy,
+  instanceGuardName,
+  resolveEditorLocation,
+  type EditorLocation,
+} from './core/mode.js';
+import { classWorkspaceFor, policyForPackage } from './core/workspace.js';
 import { setAppState, getAppState, buildTestSnapshot, setCapabilityContract } from './core/stateContract.js';
 import { renderModeBadge } from './ui/components/ModeBadge.js';
 import { showTermsNotice } from './ui/components/TermsNotice.js';
@@ -96,7 +106,9 @@ import { ExamPackageStore } from './services/ExamPackageStore.js';
 import { ClassProblemLoader } from './ui/components/ClassProblemLoader.js';
 import { ClassProblemStore } from './services/ClassProblemStore.js';
 import { ClassPolicyStore } from './services/ClassPolicyStore.js';
-import { applyClassPolicy, startFullscreenTracking } from './app/classPolicyRuntime.js';
+import { PendingClassPackageStore } from './services/PendingClassPackageStore.js';
+import { moveToClassWorkspace, openClassProblems } from './app/classWorkspace.js';
+import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
 import { FullscreenTracker } from './tracking/FullscreenTracker.js';
 import { EventRecorder, SessionContentRegistry } from './core/index.js';
 import type { AppContext } from './core/AppContext.js';
@@ -118,11 +130,7 @@ import {
   showScreenShareOptOutBanner,
   hideScreenShareOptOutBanner,
 } from './ui/dialogs/ScreenCaptureDialogs.js';
-import {
-  getSessionStorageService,
-  initSessionStorageService,
-  SessionStorageBlockedError,
-} from './services/SessionStorageService.js';
+import { initSessionStorageService, SessionStorageBlockedError } from './services/SessionStorageService.js';
 import {
   probeStorageCapacity,
   resolveStorageProbeBytes,
@@ -291,8 +299,12 @@ const ctx: AppContext = {
   skipUnloadConfirm: false,
   examMode,
   mode,
-  // 授業/課題は、前に読み込んだ問題の方針 (#645) を入口の能力に重ねて起動する (リロード後も同じ能力)
-  capabilities: capabilitiesWithPolicy(mode, acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null),
+  classWorkspace: editorLocation.classWorkspace,
+  // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる
+  capabilities: capabilitiesWithPolicy(
+    mode,
+    editorLocation.classWorkspace?.policy ?? (acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null)
+  ),
 
   // Welcome Screen
   welcomeScreen: null as WelcomeScreen | null,
@@ -428,14 +440,15 @@ if (ctx.capabilities.problemPanel) {
   document.getElementById('problem-rescue-btn')?.addEventListener('click', () => {
     rescueCode();
   });
-  // 非封印モード (授業/課題) は「問題を読み込む」でいつでも平文 `.tcclass` を取り込める (ADR-0015)。
-  // exam は封印ゲートで入るのでこのボタンは出さない (sealedProblem で判別)。
-  if (!ctx.capabilities.sealedProblem) {
-    document.body.classList.add('can-load-problem');
-    document.getElementById('load-problem-btn')?.addEventListener('click', () => {
-      void runClassLoad(ctx);
-    });
-  }
+}
+
+// 「問題を読み込む」: 平文 `.tcclass` をいつでも取り込める (ADR-0015)。練習 (`/`) にも出す (#646。問題は配布物の
+// 作業スペースで開くので、練習に問題パネルは要らない)。exam は封印ゲートで入るので出さない (sealedProblem で判別)。
+if (!ctx.capabilities.sealedProblem) {
+  document.body.classList.add('can-load-problem');
+  document.getElementById('load-problem-btn')?.addEventListener('click', () => {
+    void runClassLoad(ctx);
+  });
 }
 
 // ========================================
@@ -1014,18 +1027,6 @@ function recordTermsAcceptance(): void {
 // 試験モード (ADR-0006) の解錠フロー
 // ========================================
 
-/** 言語 ID → ファイル拡張子 (exam タブのファイル名生成用) */
-function examFileExtension(language: string): string {
-  const map: Record<string, string> = {
-    c: 'c',
-    cpp: 'cpp',
-    python: 'py',
-    javascript: 'js',
-    typescript: 'ts',
-  };
-  return map[language] ?? language;
-}
-
 /**
  * 初回入場: ブロック型ゲートで封印問題を開封し、exam タブを生成する。
  * 平文を decode し、N問バンドル (ADR-0012) なら **1問 = 1タブ**で N タブを v2 束縛で開く。
@@ -1092,7 +1093,7 @@ async function openLegacyExamTab(
   examVerification: VerificationResult | null
 ): Promise<void> {
   const language = manifest.allowed.languages[0] ?? 'c';
-  const filename = `answer.${examFileExtension(language)}`;
+  const filename = `answer.${problemFileExtension(language)}`;
   const problemContentHash = await computeProblemContentHash(statement);
   const examContext: ExamSessionContext = {
     examId: manifest.examId,
@@ -1127,8 +1128,7 @@ async function openBundleTabs(
 
   for (let i = 0; i < problems.length; i++) {
     const problem = problems[i]!;
-    const language = problem.starter?.language ?? manifest.allowed.languages[0] ?? 'c';
-    const filename = problem.starter?.filename ?? `${problem.problemId}.${examFileExtension(language)}`;
+    const { language, filename } = problemTabFile(problem, manifest.allowed.languages);
     const starterContent = problem.starter?.content ?? '';
     const problemContentHash = await computeBundleProblemHash(problem);
 
@@ -1203,8 +1203,7 @@ async function openBundleTabsV1(
 
   for (let i = 0; i < problems.length; i++) {
     const problem = problems[i]!;
-    const language = problem.starter?.language ?? file.allowed.languages[0] ?? 'c';
-    const filename = problem.starter?.filename ?? `${problem.problemId}.${examFileExtension(language)}`;
+    const { language, filename } = problemTabFile(problem, file.allowed.languages);
     const starterContent = problem.starter?.content ?? '';
     const problemContentHash = await computeBundleProblemHash(problem);
 
@@ -1264,85 +1263,40 @@ function restoreExamProblemDisplay(appCtx: AppContext): void {
 }
 
 /**
- * 授業/課題モードの問題読み込み (ADR-0014/0015)。左の「問題を読み込む」からいつでも呼べる。
- * 非ブロッキングの問題ローダで平文 `.tcclass` を取り込み、各問を 1 タブで展開する。
- * スキップ時 (resolve(null)) は何もしない。ウェルカム画面が出ていれば閉じてエディタへ切り替える。
+ * 「問題を読み込む」(ADR-0014/0015 / #646)。非ブロッキングの問題ローダで平文 `.tcclass` を取り込む。
+ * 配布物の作業スペースの中で読み込んだら (改訂版) そのまま開き、それ以外はその作業スペースへ移る。
+ * スキップ時 (resolve(null)) は何もしない。
  */
 async function runClassLoad(appCtx: AppContext): Promise<void> {
   const loader = new ClassProblemLoader();
   const pkg = await loader.prompt();
-  if (!pkg) return; // スキップ = 素のエディタ / 現状維持
-  hideWelcomeScreen(appCtx);
-  // 配布物の方針 (#645) を、問題のタブを作る前に当てる (方針の無い旧ファイルは入口の能力に戻す)。
-  // 画面共有を求める方針なら、ここで起動時と同じ画面共有の選択を出す
-  await applyClassPolicy(appCtx, pkg.policy ?? null, {
-    startScreenShare: () => startScreenShareForPolicy(appCtx),
-    hideScreenShareUi: () => {
-      hideScreenShareOptOutBanner();
-      hideScreenCaptureLockOverlay();
-    },
+  if (!pkg) return; // スキップ = 現状維持
+  const workspace = classWorkspaceFor(pkg.classId, policyForPackage(pkg.policy, editorLocation));
+  if (!workspace) throw new Error('No workspace for this classId (ClassProblemLoader rejects such packages)');
+  if (workspace.namespace === editorLocation.namespace) {
+    await showClassProblems(appCtx, pkg);
+    return;
+  }
+  await moveToClassWorkspace(appCtx, pkg, workspace, {
+    navigate: (path) => window.location.assign(path),
+    notify: showNotification,
   });
-  await openClassTabs(appCtx, pkg);
-  // 問題タブができたのでキャプチャ再有効化・LogViewer 初期化・UI 更新 (welcome 経由の取込に対応)。
+}
+
+/** 作業スペースの中で問題のタブを開き、エディタの表示をタブのある状態にする (ウェルカム画面からの取込を含む)。 */
+async function showClassProblems(appCtx: AppContext, pkg: ClassPackage): Promise<void> {
+  hideWelcomeScreen(appCtx);
+  await openClassProblems(appCtx, pkg);
+  if (!appCtx.tabManager?.hasAnyTabs()) {
+    // 1 つも開けなかった: 新規タブの認証失敗と同じくウェルカム画面に戻す
+    showWelcomeScreen(appCtx);
+    showNotification(t('notifications.authFailed'));
+    return;
+  }
+  // 問題タブができたのでキャプチャ再有効化・LogViewer 初期化・UI 更新
   appCtx.trackers.screenshot?.setCaptureEnabled(true);
   initializeLogViewer(appCtx);
   appCtx.tabUIController?.updateUI();
-}
-
-/**
- * 授業モード (ADR-0014): バンドル各問を 1 タブで開く (封印・root 束縛なし = casual genesis)。
- * exam の openBundleTabs と同じ `sharedAttestation` で先頭タブの #0 を共有し Turnstile storm を避ける。
- * starter は templateInjection で「与えられた雛形」として記録し、`templateName='tcclass/${problemId}'`
- * が **self-asserted problemId を proof に残す** (tier ①)。問題本文は ProblemPanel + ClassProblemStore。
- * タブは固定しない (tabLock なし) ので受講者は自由にタブを足せる。
- */
-async function openClassTabs(appCtx: AppContext, pkg: ClassPackage): Promise<void> {
-  const problems = pkg.bundle.problems;
-  let sharedAttestation: HumanAttestationEventData | null = null;
-
-  for (let i = 0; i < problems.length; i++) {
-    const problem = problems[i]!;
-    const language = problem.starter?.language ?? pkg.allowed.languages[0] ?? 'c';
-    const filename = problem.starter?.filename ?? `${problem.problemId}.${examFileExtension(language)}`;
-    const starterContent = problem.starter?.content ?? '';
-
-    const tab: TabState | null =
-      (await appCtx.tabManager?.createTab(filename, language, starterContent, {
-        ...(i > 0 && sharedAttestation ? { sharedAttestation } : {}),
-      })) ?? null;
-
-    if (i === 0 && tab) {
-      sharedAttestation = tab.typingProof.getHumanAttestation();
-    }
-
-    // starter は「タイプされていない雛形」なので注入イベントで明示する (純タイピング判定を汚さない)。
-    // templateName に classId/problemId を入れて self-asserted ラベルを残す (tier ①)。
-    if (tab && starterContent.length > 0) {
-      const contentHash = await computeHash(starterContent);
-      await tab.typingProof.recordTemplateInjection({
-        templateName: `tcclass/${pkg.classId}/${problem.problemId}`,
-        templateHash: contentHash,
-        filename,
-        content: starterContent,
-        contentHash,
-        contentLength: starterContent.length,
-        totalFilesInTemplate: 1,
-        injectionSource: 'file_import',
-      });
-    }
-
-    ClassProblemStore.save(filename, {
-      problemId: problem.problemId,
-      statement: problem.statement,
-      ...(problem.examples ? { examples: problem.examples } : {}),
-    });
-  }
-
-  // 先頭タブをアクティブにし、その問題文を表示する。
-  const first = appCtx.tabManager?.getAllTabs()[0];
-  if (first) await appCtx.tabManager?.switchTab(first.id);
-  appCtx.problemPanel.setProblem(problems[0]?.statement ?? '', problems[0]?.examples);
-  if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
 /** リロード時: 復元タブの filename に対応する問題本文を ClassProblemStore から再表示する。 */
@@ -1355,7 +1309,7 @@ function restoreClassProblemDisplay(appCtx: AppContext): void {
 }
 
 // ========================================
-// 画面共有の選択 (起動時と、画面共有を求める方針の問題を読み込んだとき #645)
+// 画面共有の選択 (起動時)
 // ========================================
 
 /** 画面共有を再開 (または初めて有効化) する。ロック画面とオプトアウトのバナーのボタンから呼ぶ。 */
@@ -1394,49 +1348,18 @@ async function continueWithoutScreenShare(): Promise<boolean> {
 }
 
 /**
- * 起動後に、スクリーンショットを撮る方針の問題を読み込んだとき (#645。例: `/assignment` で「教室で実施」の問題)、
- * 起動時と同じ画面共有の選択を出して screenshot tracker を始める。記録は起動時と同じく全タブへ流す。
- */
-async function startScreenShareForPolicy(appCtx: AppContext): Promise<void> {
-  if (!ScreenshotTracker.isSupported()) {
-    showNotification(t('screenCapture.notSupported') ?? 'Screen Capture not supported in this browser');
-    return;
-  }
-  const sessionService = getSessionStorageService();
-  const tracker = new ScreenshotTracker(sessionService);
-  const sessionId = sessionService.getCurrentSessionId();
-  if (sessionId) tracker.setSessionId(sessionId);
-  tracker.setCallback((event) => {
-    void appCtx.eventRecorder?.recordToAllTabs({ type: event.type, data: event.data, description: event.description });
-  });
-  // タブが無い間は撮らない (起動時と同じ。撮っても記録先のチェーンが無く、検証で「チェーンに裏付けの無い画像」になる)。
-  // 問題のタブを作った後に runClassLoad が有効に戻す
-  if (!appCtx.tabManager?.hasAnyTabs()) tracker.setCaptureEnabled(false);
-  // ロック画面とバナーのボタン (resumeScreenShare など) は ctx.trackers.screenshot を見るので、選択の前に入れる
-  appCtx.trackers.screenshot = tracker;
-  appCtx.proofExporter.setScreenshotTracker(tracker);
-  await promptScreenShareChoice(tracker, false);
-  // オプトアウトは起動時の Phase 5.5 と同じく、記録のコールバックを付けた後で発火する (後から作るタブへも流し直される)
-  if (tracker.isOptedOut()) tracker.emitScreenShareOptOutEvent();
-}
-
-/**
- * 画面共有の選択ダイアログ (「画面共有を開始」/「画面共有なしで使用」) を出し、選ばれたとおりに始める。
+ * 起動時の画面共有の選択ダイアログ (「画面共有を開始」/「画面共有なしで使用」) を出し、選ばれたとおりに始める。
  * 許可が得られなかったらロック画面を出して false を返す (オプトアウトを確定したときは true)。
- * `atBoot` のときは、選択の間だけ初期化オーバーレイを隠し、許可要求の進み具合をそこに出す。
+ * 選択の間だけ初期化オーバーレイを隠し、許可要求の進み具合をそこに出す。
  */
-async function promptScreenShareChoice(tracker: ScreenshotTracker, atBoot: boolean): Promise<boolean> {
-  const hideInitOverlay = (): void => {
-    if (atBoot) initOverlay?.classList.add('hidden');
-  };
+async function promptScreenShareChoice(tracker: ScreenshotTracker): Promise<boolean> {
+  const hideInitOverlay = (): void => initOverlay?.classList.add('hidden');
   const showInitOverlay = (): void => {
-    if (!atBoot) return;
     initOverlay?.classList.remove('hidden');
     updateInitMessage(t('app.initializing'));
   };
-  const progress = atBoot ? updateInitMessage : undefined;
   const requestAndWatch = async (): Promise<boolean> => {
-    const permissionGranted = await requestScreenCaptureWithRetry(tracker, progress);
+    const permissionGranted = await requestScreenCaptureWithRetry(tracker, updateInitMessage);
     if (!permissionGranted) {
       showScreenCaptureLockOverlay(resumeScreenShare, continueWithoutScreenShare);
       return false;
@@ -1467,7 +1390,7 @@ async function promptScreenShareChoice(tracker: ScreenshotTracker, atBoot: boole
   }
   // オプトアウト確定
   tracker.setOptedOut(true);
-  // 注: オプトアウトイベントは記録のコールバックが設定されてから発火する (起動時は Phase 5.5)
+  // 注: オプトアウトイベントは記録のコールバックが設定されてから発火する (Phase 5.5)
   // バナーを表示（途中から画面共有を有効にするボタン付き）
   showScreenShareOptOutBanner(resumeScreenShare);
   console.log('[TypedCode] Screen sharing opted out');
@@ -1540,8 +1463,8 @@ function showStorageLowDialog(): Promise<void> {
 // ========================================
 
 async function initializeApp(): Promise<void> {
-  // Phase 0: 複数インスタンスの検出 (モード別名前空間: 別モードのタブを誤ブロックしない)
-  const instanceGuard = new SingleInstanceGuard(mode);
+  // Phase 0: 複数インスタンスの検出 (入口・作業スペースごと: 別の保存領域のタブを誤ブロックしない)
+  const instanceGuard = new SingleInstanceGuard(instanceGuardName(editorLocation));
   const hasExistingInstance = await instanceGuard.checkForExistingInstance();
 
   if (hasExistingInstance) {
@@ -1622,7 +1545,7 @@ async function initializeApp(): Promise<void> {
       screenshotTracker.setOptedOut(true);
       showScreenShareOptOutBanner(resumeScreenShare);
       console.log('[TypedCode] Screen-share not prompted at start (opt-in via banner) for mode:', ctx.mode);
-    } else if (!(await promptScreenShareChoice(screenshotTracker, true))) {
+    } else if (!(await promptScreenShareChoice(screenshotTracker))) {
       return;
     }
 
@@ -1743,6 +1666,9 @@ async function initializeApp(): Promise<void> {
 
   hideInitOverlay();
 
+  // 作業スペースへ移ってきた配布物 (#646)。タブは Phase 10 の後で開く (起動時ワンショットを全タブに流し直せるように)
+  const pendingClassPackage = editorLocation.classWorkspace ? PendingClassPackageStore.get() : null;
+
   // 試験モード (ADR-0006): 初回入場 (タブ無し) は解錠ゲートで封印問題を開封してから
   // exam タブを 1 つ生成する (1問1タブ, ADR-0010)。genesis = 監督コード入力の瞬間。
   // リロード時は復元済みタブ (examContext 付き) があるので、問題本文だけ再表示する。
@@ -1753,7 +1679,7 @@ async function initializeApp(): Promise<void> {
       restoreExamProblemDisplay(ctx);
     }
   } else if (ctx.mode === 'class' || ctx.mode === 'assignment') {
-    // 授業/課題モード (ADR-0014/0015): 起動時に問題ローダを**強制しない**。問題は左の
+    // 授業/課題 (ADR-0014/0015): 起動時に問題ローダを**強制しない**。問題は左の
     // 「問題を読み込む」(`#load-problem-btn`) からいつでも平文 `.tcclass` を取り込める。
     // リロード時は復元済みタブの filename に対応する問題本文を再表示する (未読込なら何もしない)。
     if (ctx.tabManager?.hasAnyTabs()) {
@@ -1766,7 +1692,8 @@ async function initializeApp(): Promise<void> {
 
   // タブがない場合はウェルカム画面を表示、ある場合は通常のエディタ表示
   if (!ctx.tabManager?.hasAnyTabs()) {
-    showWelcomeScreen(ctx);
+    // 届いている配布物があれば、この後すぐ問題のタブを開くのでウェルカム画面は挟まない
+    if (!pendingClassPackage) showWelcomeScreen(ctx);
     // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
     ctx.trackers.screenshot?.setCaptureEnabled(false);
   } else {
@@ -1854,7 +1781,10 @@ async function initializeApp(): Promise<void> {
   // exam は警告バナー + 要求ボタン (fullscreenBanner=true、ボタンが開始ジェスチャ)。
   // class は受動記録のみ (fullscreenBanner=false、状態は記録するがバナーは出さない)。
   if (ctx.capabilities.fullscreenTracking) {
-    startFullscreenTracking(ctx);
+    ctx.fullscreenTracker.setRecordCallback((event) => {
+      void ctx.eventRecorder?.recordToAllTabs(event);
+    });
+    ctx.fullscreenTracker.initialize(ctx.capabilities.fullscreenBanner);
   }
 
   // Phase 7: ターミナルとコード実行の初期化
@@ -1885,6 +1815,16 @@ async function initializeApp(): Promise<void> {
 
   // Phase 10: IdleTimeoutManagerの初期化
   initializeIdleTimeoutManager();
+
+  // 届いている配布物の問題を開く (#646)。前の作業が復元されていれば、改訂版として問題文だけ差し替わる。
+  // 開き終えてから消すので、途中でリロードしても足りないタブから続く。失敗したら起動失敗の画面を出し、次は持ち越さない
+  if (pendingClassPackage) {
+    try {
+      await showClassProblems(ctx, pendingClassPackage);
+    } finally {
+      PendingClassPackageStore.clear();
+    }
+  }
 
   // 状態契約: ここから編集できる (タブ 0 本ならウェルカム画面)
   setAppState('ready');

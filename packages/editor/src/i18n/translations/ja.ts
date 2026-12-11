@@ -78,6 +78,8 @@ export const ja: TranslationKeys = {
     title: 'このモードのデータをリセット',
     warning: 'この操作は取り消せません！',
     scope: '「${mode}」モード（${count} タブ）の以下のデータが完全に削除されます。ほかのモードのデータは残ります。',
+    scopeWorkspace:
+      '配布物「${classId}」の作業スペース（${mode}、${count} タブ）の以下のデータが完全に削除されます。ほかの配布物やモードのデータは残ります。',
     itemTabs: 'このモードのタブとコード',
     itemLogs: 'このモードの操作ログ',
     itemProofs: 'このモードのタイピング証明',
@@ -343,6 +345,8 @@ export const ja: TranslationKeys = {
     languageNotExecutable: '${language} は実行できません',
     languageNotAllowed: 'この試験では ${language} を使えません',
     languageNotSelectable: '${language} は新しく選べない言語です (既存のファイルは開けます)',
+    workspaceMoveFailed:
+      'いまの作業を保存できなかったため、問題を開きませんでした。作業はこのページに残っています。ブラウザの空き容量を確かめて、もう一度読み込んでください。',
     runtimeNotFound: '${language} の実行環境が見つかりません',
     executionFailed: 'コードの実行に失敗しました',
     compilationStarted: 'コンパイル中...',
@@ -723,9 +727,9 @@ export const ja: TranslationKeys = {
 
   class: {
     loader: {
-      title: '授業問題を読み込む',
+      title: '問題を読み込む',
       description:
-        '配布された問題ファイル（.tcclass）を読み込みます。封印・監督コードはありません。スキップして素のエディタで始めることもできます。',
+        '配布された問題ファイル（.tcclass）を、その配布物専用の作業スペースで開きます。いまのタブは保存され、元のページに戻ると続きから書けます。',
       packageLabel: '問題ファイル（.tcclass）',
       dropHint: 'ファイルを選択、またはここにドロップ',
       loadButton: '読み込む',

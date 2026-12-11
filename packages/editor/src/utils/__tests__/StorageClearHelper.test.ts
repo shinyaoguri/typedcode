@@ -15,6 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
+import { modeNamespace } from '../../core/mode.js';
 import { setStorageNamespace } from '../../core/storageKeys.js';
 import {
   SessionStorageService,
@@ -130,7 +131,7 @@ describe('clearCurrentModeData', () => {
         'typedcode-session-active-exam': 'true',
       })
     );
-    setStorageNamespace('casual');
+    setStorageNamespace('');
   });
 
   afterEach(() => {
@@ -156,7 +157,7 @@ describe('clearCurrentModeData', () => {
       // /author (packages/author) が教材フォルダのハンドルを覚える DB。名前は author の folderHandleStore.ts の
       // WORKSPACE_DB_NAME と同じ文字列で、editor は author を import できないのでここに書く (#795 / #807)
       await createDb('typedcode-author-workspace');
-      setStorageNamespace(mode);
+      setStorageNamespace(modeNamespace(mode));
 
       await clearCurrentModeData();
 
@@ -182,7 +183,7 @@ describe('clearCurrentModeData', () => {
   });
 
   it('targets the suffixed db and keys when the current mode is not casual', async () => {
-    setStorageNamespace('exam');
+    setStorageNamespace('-exam');
     await createDb('typedcode-session');
     await createDb('typedcode-session-exam');
 

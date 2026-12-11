@@ -81,7 +81,7 @@ describe('startNewSession (#317)', () => {
   beforeEach(async () => {
     globalThis.indexedDB = new IDBFactory();
     vi.stubGlobal('localStorage', memoryStorage());
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     service = new SessionStorageService();
@@ -124,16 +124,16 @@ describe('startNewSession (#317)', () => {
 
   it('removes the program arguments of the current mode, and only of it, when deleting permanently', async () => {
     localStorage.setItem(runArgsKey(), JSON.stringify({ a: ['x'] }));
-    setStorageNamespace('exam');
+    setStorageNamespace('-exam');
     localStorage.setItem(runArgsKey(), JSON.stringify({ e: ['y'] }));
-    setStorageNamespace('casual');
+    setStorageNamespace('');
 
     await startNewSession(service, previous, 'delete');
 
     expect(localStorage.getItem(runArgsKey())).toBeNull();
-    setStorageNamespace('exam');
+    setStorageNamespace('-exam');
     expect(localStorage.getItem(runArgsKey())).not.toBeNull();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
   });
 
   it('does not create a new session when the previous tabs cannot be kept', async () => {

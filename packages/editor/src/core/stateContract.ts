@@ -35,7 +35,7 @@ export function getAppState(root: HTMLElement = document.documentElement): AppSt
 }
 
 /**
- * 方針 (#645) が決める 3 つの実効の能力を `html` に出す。起動時と、問題を読み込んで方針を当てたときに呼ぶ。
+ * 方針 (#645) が決める 3 つの実効の能力を `html` に出す。起動時に 1 回呼ぶ (以降は変わらない。#646)。
  * E2E は入口 (`/class` `/assignment`) と方針の組み合わせで能力が同じになることをこれで見る。
  */
 export function setCapabilityContract(

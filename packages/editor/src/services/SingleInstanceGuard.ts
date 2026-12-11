@@ -38,15 +38,15 @@ export class SingleInstanceGuard {
   private onDuplicateDetected: ((senderId: string) => void) | null = null;
 
   /**
-   * @param namespace モード等の名前空間。指定するとチャンネルとロックを分離し、別モードのタブ
-   *   (例: /casual を開いた状態で /exam を別タブで開く) を「重複インスタンス」と誤判定しない。
-   *   storage は既にモード別名前空間化されているので共存して問題ない。
+   * @param namespace 入口のモードか配布物の作業スペース (#646) の名前 (`core/mode.ts` の `instanceGuardName`)。
+   *   指定するとチャンネルとロックを分離し、保存領域の違うタブ (例: /casual を開いた状態で /exam を別タブで開く) を
+   *   「重複インスタンス」と誤判定しない。
    * @param options.instanceId テストで 2 つのインスタンスを並べるときだけ渡す。既定は SessionStorageService の id
    */
   constructor(namespace?: string, options: { instanceId?: string } = {}) {
     // instanceId の権威は永続化される SessionStorageService 側 (生成箇所を 1 つに保つ)
     this.instanceId = options.instanceId ?? getSessionStorageService().getInstanceId();
-    // ロック名もチャンネル名と同じ `typedcode-instance-guard:<mode>`
+    // ロック名もチャンネル名と同じ `typedcode-instance-guard:<名前>`
     this.channelName = namespace ? `${CHANNEL_NAME_BASE}:${namespace}` : CHANNEL_NAME_BASE;
   }
 

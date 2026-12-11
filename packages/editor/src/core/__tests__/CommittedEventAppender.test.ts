@@ -211,7 +211,7 @@ describe('CommittedEventAppender appends every committed event to IndexedDB (#87
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
 
