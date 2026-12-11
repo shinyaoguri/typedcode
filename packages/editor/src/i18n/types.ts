@@ -100,6 +100,8 @@ export interface TranslationKeys {
     warning: string;
     /** 消えるモード名 (`${mode}`) とそのモードのタブ数 (`${count}`) を差し込む */
     scope: string;
+    /** 配布物の作業スペース (#646) での scope。配布物の ID (`${classId}`)・モード名・タブ数を差し込む */
+    scopeWorkspace: string;
     itemTabs: string;
     itemLogs: string;
     itemProofs: string;
@@ -356,6 +358,8 @@ export interface TranslationKeys {
     languageNotAllowed: string;
     /** 新しく選べない言語 (html / css。#953) へ変えようとした */
     languageNotSelectable: string;
+    /** いまの作業を保存できず、問題の作業スペースへ移らなかった (#646) */
+    workspaceMoveFailed: string;
     runtimeNotFound: string;
     executionFailed: string;
     compilationStarted: string;

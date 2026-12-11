@@ -83,7 +83,7 @@ describe('SessionStorageService ownership after another instance resumed the ses
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -241,7 +241,7 @@ describe('SessionStorageService ownership check without a usable connection (#23
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});

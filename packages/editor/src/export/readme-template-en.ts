@@ -154,7 +154,7 @@ Screenshots are captured periodically and their hashes are recorded in the chain
 - **Manual**: User-triggered (future feature)
 
 ### Storage Format
-- **Format**: JPEG (60% quality)
+- **Format**: JPEG (reduced quality, to keep the file small)
 - **Location**: \`screenshots/\` folder in ZIP
 - **Naming**: \`screenshot_SEQUENCE_TIMESTAMP.jpg\`
 
@@ -254,9 +254,9 @@ Visit the TypedCode verification page and upload the proof JSON file for automat
 |-----------|---------------|
 | Hash Algorithm | SHA-256 |
 | PoSW Iterations | ${formatPoswIterationsCell(specs)} |
-| Screenshot Format | JPEG, 60% quality |
+| Screenshot Format | JPEG (reduced quality) |
 | Screenshot Interval | 30 seconds |
-| Focus Lost Delay | 5 seconds |
+| Capture Interval While Unfocused | 5 seconds |
 | Storage | IndexedDB (local) |
 
 ---

@@ -22,7 +22,8 @@ import {
  * #434-3: 授業 (class) / 課題 (assignment) で `.tcclass` を読み込み、問題ごとのタブで書いて export する
  * (ADR-0014/0015)。問題の数だけタブができ、問題パネルが開き、starter のある問題の proof には
  * `templateInjection` (`templateName = tcclass/<classId>/<problemId>`) が載る。export は verify-cli (fast) で pass。
- * 違いは起動時の画面共有の選択: class は出る、assignment は一度も出ない。
+ * 問題は配布物の作業スペース (`/w/class/…`。#646) で開く。違いは起動時の画面共有の選択: class は出る、assignment は
+ * 一度も出ない。
  */
 
 const problems = sampleClassPackage().bundle.problems;
@@ -44,7 +45,9 @@ async function openAndLoad(app: EditorApp, mode: EditorMode): Promise<void> {
   }
   await waitDialogOpen(app, 'welcome');
   expect(await panelOpen(app.page, 'problem-panel')).toBe('false');
-  await loadClassPackage(app);
+  // 方針の無い問題は入口の方針になる (#646): /class は作業スペースの起動でも画面共有の選択が出て、/assignment は出ない
+  const { askedScreenShare } = await loadClassPackage(app);
+  expect(askedScreenShare).toBe(mode === 'class');
 }
 
 for (const mode of ['class', 'assignment'] as const) {
@@ -53,7 +56,6 @@ for (const mode of ['class', 'assignment'] as const) {
   }) => {
     const app = new EditorApp(page);
     await openAndLoad(app, mode);
-    if (mode === 'assignment') expect(await app.openDialogs()).not.toContain('screen-share-choice');
 
     // 問題の数だけタブができ、言語は starter (無ければ allowed の先頭) に従う。ファイル名は下の #441 の回帰テストが見る。
     const tabs = await app.tabs();
@@ -81,7 +83,8 @@ for (const mode of ['class', 'assignment'] as const) {
   });
 }
 
-// #645: 方針 (policy) を持たない旧 .tcclass は、開いた入口の能力のまま開く (/class は教室、/assignment は持ち帰りの値)。
+// #645 / #646: 方針 (policy) を持たない旧 .tcclass は、読み込んだ入口の方針の作業スペースで開く (/class は教室、
+// /assignment は持ち帰りの値)。
 for (const mode of ['class', 'assignment'] as const) {
   test(`${mode}: 方針の無い .tcclass を読んでも入口の能力が変わらない`, async ({ page }) => {
     const app = new EditorApp(page);

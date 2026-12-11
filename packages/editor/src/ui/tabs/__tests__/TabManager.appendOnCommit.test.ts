@@ -128,7 +128,7 @@ describe('TabManager appends the events a tab commits without the debounced save
 
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    setStorageNamespace('casual');
+    setStorageNamespace('');
     vi.stubGlobal('Worker', MockPoswWorker);
     vi.stubGlobal('sessionStorage', { removeItem: vi.fn(), getItem: vi.fn(), setItem: vi.fn() });
     // デバウンス保存 (sessionStorage / IndexedDB) を走らせない。行があれば確定の通知で append されたもの

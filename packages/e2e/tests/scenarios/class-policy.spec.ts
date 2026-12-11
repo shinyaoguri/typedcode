@@ -14,6 +14,7 @@ import {
 
 /**
  * #645: `.tcclass` の方針 (policy) が、開いた入口 (`/class` `/assignment`) より優先して能力を決める。
+ * 方針は、移った先の配布物の作業スペース (`/w/class/<classId>/<方針>`。#646) の URL が持つ。
  * 「教室で実施」の問題は `/assignment` で読んでも `/class` と同じ能力 (画面共有の選択が出る・全画面の記録・
  * export 前認証の best-effort) になり、「持ち帰り」の問題は `/class` で読んでも `/assignment` と同じ能力
  * (スクリーンショットを撮らない) になる。能力は状態契約 `html[data-cap-*]`、画面共有は `data-dialog` と ZIP で見る。
@@ -44,14 +45,15 @@ test('assignment: 「教室で実施」の .tcclass を読むと画面共有の�
   await waitDialogOpen(app, 'welcome');
   expect(await capabilityContract(page)).toEqual(contractOf(CLASS_POLICIES.takeHome));
 
-  await loadClassPackage(app, packageWith(CLASS_POLICIES.classroom), { screenShare: 'share' });
+  const { askedScreenShare } = await loadClassPackage(app, packageWith(CLASS_POLICIES.classroom));
+  expect(askedScreenShare).toBe(true);
   expect(await capabilityContract(page)).toEqual(contractOf(CLASS_POLICIES.classroom));
 
   await typeIntoEveryTab(app, 'int x;');
   await loseFocusUntilCaptured(page);
   await app.waitForSynced();
   const zipPath = await app.exportViaLogButton();
-  // 読み込み時に始めた画面共有で撮れている (起動時に画面共有を始めた /class と同じ)
+  // 作業スペースの起動で始めた画面共有で撮れている (/class と同じ)
   expect((await listZipEntries(zipPath)).some((name) => /screenshots?\//i.test(name))).toBe(true);
   const captures = [...(await readAllProofEvents(zipPath)).values()]
     .flat()
@@ -62,7 +64,7 @@ test('assignment: 「教室で実施」の .tcclass を読むと画面共有の�
   await app.expectConsistent();
 });
 
-test('class: 「持ち帰り」の .tcclass を読むとスクリーンショットをやめ、/assignment と同じ能力で書き出す', async ({
+test('class: 「持ち帰り」の .tcclass を読むとスクリーンショットを撮らず、/assignment と同じ能力で書き出す', async ({
   page,
 }) => {
   const app = new EditorApp(page);
@@ -70,9 +72,10 @@ test('class: 「持ち帰り」の .tcclass を読むとスクリーンショッ
   await waitDialogOpen(app, 'welcome');
   expect(await capabilityContract(page)).toEqual(contractOf(CLASS_POLICIES.classroom));
 
-  await loadClassPackage(app, packageWith(CLASS_POLICIES.takeHome));
+  // 入口で始めた画面共有は離れるときに終わり、作業スペースでは聞かれもロックもされない
+  const { askedScreenShare } = await loadClassPackage(app, packageWith(CLASS_POLICIES.takeHome));
+  expect(askedScreenShare).toBe(false);
   expect(await capabilityContract(page)).toEqual(contractOf(CLASS_POLICIES.takeHome));
-  // 自分で止めた画面共有をロック画面にしない
   expect(await app.openDialogs()).not.toContain('screen-capture-lock');
 
   await typeIntoEveryTab(app, 'int x;');

@@ -1,5 +1,5 @@
 /**
- * ClassProblemLoader - 授業モード (ADR-0014) の**非ブロッキング**問題ローダ
+ * ClassProblemLoader - 授業・課題の問題 (ADR-0014) の**非ブロッキング**問題ローダ。練習 (`/`) からも開く (#646)
  *
  * エディタを覆うオーバーレイで、受講者に平文問題ファイル (.tcclass) の取込
  * (ピッカー / ドラッグ&ドロップ) を促す。exam の ExamStartGate と異なり:
@@ -10,7 +10,8 @@
  * 視覚は exam-gate-* の CSS クラスを流用する (見た目を統一)。
  */
 
-import { parseClassPackage, escapeHtml, type ClassPackage } from '@typedcode/shared';
+import { CLASS_POLICY_PRESETS, parseClassPackage, escapeHtml, type ClassPackage } from '@typedcode/shared';
+import { classWorkspaceFor } from '../../core/workspace.js';
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
@@ -57,6 +58,10 @@ export class ClassProblemLoader {
           try {
             const parsed = parseClassPackage(JSON.parse(String(reader.result)));
             if (!parsed) throw new Error('not a class package');
+            // 作業スペースの URL にできない classId (`.` など) は、読み込んでも開けないので断る (#646)
+            if (!classWorkspaceFor(parsed.classId, parsed.policy ?? CLASS_POLICY_PRESETS.classroom)) {
+              throw new Error('classId cannot name a workspace');
+            }
             this.pkg = parsed;
             filenameEl.textContent = file.name;
             dropzone.classList.add('has-file');

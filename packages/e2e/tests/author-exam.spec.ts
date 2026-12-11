@@ -189,6 +189,7 @@ test('/author: 「持ち帰り」で書き出した .tcclass を /class で読�
     mimeType: 'application/json',
     buffer: readFileSync(packagePath),
   });
+  await expect(page).toHaveURL(/\/w\/class\/lesson\/take-home$/);
   expect(await capabilityContract(page)).toEqual(contractOf(CLASS_POLICIES.takeHome));
 });
 

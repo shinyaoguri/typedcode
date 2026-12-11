@@ -51,6 +51,16 @@ describe('fillResetScope', () => {
   });
 });
 
+describe('fillResetScope in a class workspace (#646)', () => {
+  it('names the distributed package, so the user can tell which workspace is deleted', () => {
+    const el = { textContent: '', setAttribute: () => undefined };
+
+    fillResetScope(el, 'class', 2, 'week-1');
+
+    expect(el.textContent).toBe('resetDialog.scopeWorkspace(mode=feature.class,count=2,classId=week-1)');
+  });
+});
+
 describe('confirmReset', () => {
   let location: { origin: string; pathname: string; href: string };
 

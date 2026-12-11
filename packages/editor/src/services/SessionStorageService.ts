@@ -37,7 +37,7 @@ export interface ArchivedTabSummary {
   eventCount: number;
 }
 
-// DB 名はモード別に名前空間化する (ADR-0011 PR3): casual=typedcode-session、他は -<mode>。
+// DB 名は入口のモード・配布物の作業スペースごとに名前空間化する (ADR-0011 PR3 / ADR-0062): casual=typedcode-session、他は接尾辞付き。
 // storageKeys.sessionDbName() を使用時 (initialize) に呼ぶ — main.ts が最初期に NS を確定する。
 // 2 → 3: unprovenContents ストアを追加 (#413。既存のストアと行は変えない)
 // 3 → 4: tabProgress ストアを追加 (#627。既存のストアと行は変えない。旧版の tabs 行の位置はそのまま読む)
