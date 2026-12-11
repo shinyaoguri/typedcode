@@ -1,6 +1,6 @@
 # ADR-0016: 署名チェックポイントの「アンカー密度」をシグナル化し、任意で gate する
 
-- **Status**: Accepted (gate の置き場は ADR-0043 で受理ポリシーへ移した。`signedCheckpoints.valid` はもう密度で落ちない)
+- **Status**: Accepted (gate の置き場は ADR-0043 で受理ポリシーへ移した。`signedCheckpoints.valid` はもう密度で落ちない)。運用注意 (#684): 署名 cp の無いイベントの時刻差 (50 秒) は記録側の PoSW の処理待ちを含むので、legacy 1.2.0 (10,000 反復) の proof や極端に遅い端末では、改ざんしていない提出も gate で不受理になりうる。閾値は据え置き、計測値と読み方は [verify-cli の README](../../packages/verify-cli/README.md#受理ポリシー---require-) に書いた
 - **Date**: 2026-06-12
 - **Deciders**: develop レビュー (Phase 7 / ADR-B)
 - **PR / Commit**: `feat/phase7-anchoring-density` (Phase 7 の最初の一手)
