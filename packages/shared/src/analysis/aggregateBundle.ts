@@ -90,7 +90,12 @@ const DIMENSIONS: Record<AnalysisDimension, true> = {
   'focus-burst-correlation': true,
 };
 const SEVERITIES: Record<AnalysisSeverity, true> = { info: true, notice: true, review: true };
-const INTEGRITY_LEVELS: Record<IntegrityLevel, true> = { proven: true, partial: true, failed: true };
+const INTEGRITY_LEVELS: Record<IntegrityLevel, true> = {
+  proven: true,
+  partial: true,
+  failed: true,
+  'not-evaluated': true,
+};
 const TEMPORAL_LEVELS: Record<TemporalLevel, true> = {
   anchored: true,
   partial: true,

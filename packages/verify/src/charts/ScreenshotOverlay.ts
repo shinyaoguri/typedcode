@@ -7,7 +7,7 @@
 
 import type { VerifyScreenshot } from '../types.js';
 import type { ScreenshotService } from '../services/ScreenshotService.js';
-import { t } from '../i18n/index.js';
+import { captureTypeLabel } from './screenshotDatasets.js';
 
 /**
  * スクリーンショットプレビューオーバーレイ
@@ -85,13 +85,7 @@ export class ScreenshotOverlay {
     }
 
     // 情報を更新
-    const typeMap: Record<string, string> = {
-      periodic: t('screenshot.typePeriodic'),
-      focusLost: t('screenshot.typeFocusLost'),
-      manual: t('screenshot.typeManual'),
-    };
-
-    this.typeEl.textContent = typeMap[screenshot.captureType] ?? screenshot.captureType;
+    this.typeEl.textContent = captureTypeLabel(screenshot.captureType);
     this.timeEl.textContent = this.formatTime(screenshot.timestamp);
 
     // 表示してからサイズを取得

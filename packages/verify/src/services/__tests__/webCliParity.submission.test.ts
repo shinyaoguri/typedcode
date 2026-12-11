@@ -45,6 +45,7 @@ function proofFor(filename: string, language: string): string {
 
 const healthy: VerificationResultData = {
   valid: true,
+  support: { status: 'supported', spec: 'legacy-typing-proof@1.2.0', declared: { version: '1.2.0' } },
   metadataValid: true,
   chainValid: true,
   isPureTyping: true,

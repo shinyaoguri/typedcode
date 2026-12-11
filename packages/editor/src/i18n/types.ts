@@ -239,6 +239,7 @@ export interface TranslationKeys {
     captured: string;
     capturedPeriodic: string;
     capturedFocusLost: string;
+    capturedFocusRegained: string;
     capturedManual: string;
     lockTitle: string;
     lockDescription: string;

@@ -41,7 +41,6 @@ import {
   type SubmissionReport,
   type SubmissionSourceInput,
   type VerificationMode,
-  type ExamPackageManifest,
   type Analyzer,
   type AnalysisBundle,
   type AggregateBundle,
@@ -180,14 +179,12 @@ async function main(): Promise<void> {
   // 問題パッケージ (.tcexam / exam-package@1) の読込・パース (任意)。全入力に共通で適用するので一度だけ読む。
   // 読めない・不正なら、どの入力も検証できないので全体を失敗にする。
   // 形式は中身で分ける (#933): `kind` / `specVersion` を持てば新形式 exam-package@1、無ければ legacy の `.tcexam`。
-  // 新形式は shared の `parseExamPackageV1` で形を確かめ、束縛の検証は typing-proof@1 の proof ごとに `verifyProofBySpec` が行う。
-  let examPackageManifest: ExamPackageManifest | undefined;
-  let examPackageJson: unknown;
+  // ここでは形だけを確かめ、束縛の検証は proof ごとに shared の `verifyProofBySpec` が行う (#995)。
+  let examPackage: unknown;
   if (examPackagePath !== undefined) {
     try {
       const raw = await readFile(resolve(examPackagePath), 'utf-8');
       const json: unknown = JSON.parse(raw);
-      examPackageJson = json;
       if (declaresNewFormat(json)) {
         const parsed = parseExamPackageV1(json);
         if (!parsed.ok) {
@@ -213,8 +210,8 @@ async function main(): Promise<void> {
           process.exitCode = 1;
           return;
         }
-        examPackageManifest = parsed.manifest;
       }
+      examPackage = json;
     } catch (error) {
       printError(error instanceof Error ? error.message : String(error));
       process.exitCode = 1;
@@ -362,8 +359,7 @@ async function main(): Promise<void> {
       try {
         result = await verifyProof(proof, {
           mode,
-          examPackageManifest,
-          examPackageJson,
+          examPackage,
           submittedAtMs,
           requireAnchorDensity,
           requireRootAnchor,

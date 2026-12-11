@@ -35,7 +35,7 @@ function verifyFrozen(
 ): Promise<CLIVerificationResult> {
   return verifyProof(proof, {
     ...frozenKeyOptions(),
-    ...(name === 'exam' ? { examPackageJson: loadFrozen('exam.package.json') } : {}),
+    ...(name === 'exam' ? { examPackage: loadFrozen('exam.package.json') } : {}),
     ...options,
   });
 }
@@ -142,7 +142,7 @@ describe('exam-package@1 binding', () => {
     const other = loadFrozen<Record<string, unknown>>('exam.package.json');
     other.deadline = '2999-12-30T00:00:00.000Z';
 
-    const result = await verifyFrozen('exam', { examPackageJson: other });
+    const result = await verifyFrozen('exam', { examPackage: other });
     const entry = buildResultEntry('x', result.valid, result);
 
     expect(result.valid).toBe(false);
@@ -163,7 +163,7 @@ describe('exam-package@1 binding', () => {
   it('fails when the package is a legacy .tcexam, which cannot bind a typing-proof@1 proof', async () => {
     const legacyPackage = loadFrozen('../exam-v2.tcexam.json');
 
-    const result = await verifyFrozen('exam', { examPackageJson: legacyPackage });
+    const result = await verifyFrozen('exam', { examPackage: legacyPackage });
 
     expect(result.valid).toBe(false);
     expect(result.errorMessage).toBe('the exam package is not a valid exam-package@1 file');
@@ -179,7 +179,7 @@ describe('exam-package@1 binding', () => {
   });
 
   it('fails a proof with no exam block when a package is given (the gate is not silently disabled)', async () => {
-    const result = await verifyFrozen('casual', { examPackageJson: loadFrozen('exam.package.json') });
+    const result = await verifyFrozen('casual', { examPackage: loadFrozen('exam.package.json') });
 
     expect(result.valid).toBe(false);
     expect(result.exam).toMatchObject({
@@ -194,7 +194,7 @@ describe('exam-package@1 binding', () => {
   it('fails a legacy proof when an exam-package@1 file is given, instead of ignoring the package', async () => {
     const legacyProof = JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile;
 
-    const result = await verifyProof(legacyProof, { examPackageJson: loadFrozen('exam.package.json') });
+    const result = await verifyProof(legacyProof, { examPackage: loadFrozen('exam.package.json') });
 
     expect(result.valid).toBe(false);
     expect(result.exam).toMatchObject({ packageProvided: true, binding: { valid: false } });
@@ -291,7 +291,7 @@ describe('keys and policy for typing-proof@1', () => {
   });
 });
 
-describe('legacy proofs keep their path', () => {
+describe('legacy proofs go through the same spec entry', () => {
   it('names the legacy spec and has no language history, and prints no new lines', async () => {
     const legacyProof = JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile;
 
@@ -305,14 +305,18 @@ describe('legacy proofs keep their path', () => {
     expect(text).not.toContain('Language history');
   });
 
-  it('keeps an unsupported legacy version on the legacy version gate, not on the spec entry', async () => {
+  it('reports a legacy version without rules as unsupported, with no spec', async () => {
     const legacyProof = JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile;
     (legacyProof as { version: string }).version = '1.0.0';
 
     const result = await verifyProof(legacyProof);
 
     expect(result.spec).toBeNull();
-    expect(result.versionStatus).toBe('supported');
+    expect(result.support).toEqual({
+      status: 'unsupported',
+      declared: { version: '1.0.0' },
+      code: 'version-not-registered',
+    });
   });
 });
 

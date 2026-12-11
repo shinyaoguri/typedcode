@@ -45,7 +45,9 @@ function proofWithReflectionNote(): string {
     proof: { events: Array<Record<string, unknown>> };
   };
   const last = proof.proof.events[proof.proof.events.length - 1]!;
+  // 分析が読むのは、構造が仕様を満たす (= 検証器が読める) events だけなので、最後のイベントと同じ欄をそろえる
   proof.proof.events.push({
+    ...last,
     sequence: (last.sequence as number) + 1,
     timestamp: (last.timestamp as number) + 1000,
     type: 'reflectionNote',

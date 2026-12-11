@@ -86,12 +86,16 @@ export {
   SPEC_NOT_ACCEPTED_MESSAGE,
   SPEC_RESULT_SCHEMA,
   projectSpecResult,
+  projectExamBinding,
+  unsupportedLayer,
   describeCheckCode,
 } from './specs/index.js';
 export type {
   SpecResultProjection,
   SpecResultProjectionInput,
   SpecResultProjectionOptions,
+  ExamBindingProjection,
+  ExamBindingProjectionInput,
   SpecId,
   SpecTrustInput,
   SpecVerificationContext,
@@ -159,9 +163,12 @@ export {
   SCREENSHOTS_TAMPERED_MESSAGE,
   SCREEN_SHARE_NOT_RECORDED_MESSAGE,
   SCREEN_SHARE_OPTED_OUT_MESSAGE,
+  SHORT_ABSENCE_MS,
+  ABSENCE_CAPTURE_GRACE_MS,
 } from './monitoringEvidence.js';
 export type {
   MonitoringEvidence,
+  MonitoringObservation,
   MonitoringGap,
   MonitoringGapReason,
   MonitoringStopReason,

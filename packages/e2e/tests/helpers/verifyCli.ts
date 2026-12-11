@@ -79,6 +79,14 @@ export type CliFailedCheck =
   | 'policy'
   | 'other';
 
+export interface MonitoringObservationValues {
+  absences: number;
+  shortAbsences: number;
+  shortAbsenceTotalMs: number;
+  absencesWithoutCapture: number;
+  longestCaptureIntervalMs: number | null;
+}
+
 export interface CliResultEntry {
   filename: string;
   valid: boolean;
@@ -93,8 +101,12 @@ export interface CliResultEntry {
    * 読めなかった入力 (`failedCheck: 'unreadable'`) には付かない。
    */
   spec?: string | null;
+  /** 検査を実施しなかった入力 (対応していない版・仕様、構造不正) にだけ付く (#995)。対応している proof には無い */
+  support?: { status: string; code?: string; declared?: Record<string, unknown> };
   /** typing-proof@1 の言語の切り替えの履歴 (#933)。legacy と、導けなかった proof は null。読めなかった入力には付かない */
   languageHistory?: Array<{ sequence: number; language: string }> | null;
+  /** 監視の要件 (`--require-screenshots` / `--require-screen-share`) を立てたときだけ付く。E2E が読むのは離脱と撮影の数値 (#724) */
+  monitoring?: { observation: MonitoringObservationValues };
 }
 
 export interface CliResultWithResult extends CliResult {
@@ -205,6 +217,8 @@ export interface CliVerdictEntry {
   processSummary: { externalInputCount: number; focusLossCount: number; [k: string]: unknown };
   /** `--result-json` の `spec` (#933): 検証に使った仕様。選べなかった入力は null */
   spec: string | null;
+  /** `--result-json` の `support` (#995): 検査を実施しなかった proof にだけ付く */
+  support?: CliResultEntry['support'];
   /** `--result-json` の `languageHistory` (#933): typing-proof@1 の言語の切り替えの履歴。legacy と導けなかった proof は null */
   languageHistory: Array<{ sequence: number; language: string }> | null;
 }
@@ -257,6 +271,7 @@ export function runVerifyCliWithVerdicts(
       assurance: b.assurance,
       processSummary: b.processSummary,
       spec: r.spec ?? null,
+      ...(r.support ? { support: r.support } : {}),
       languageHistory: r.languageHistory ?? null,
     };
   });

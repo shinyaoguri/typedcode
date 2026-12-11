@@ -115,6 +115,13 @@ export const ja: VerifyTranslationKeys = {
     monitoringShareOptedOut: '⚠ 画面共有なしを選択 (共有の記録なし)',
     monitoringShareContinuous: '画面共有の空白なし',
     monitoringShareGaps: '⚠ 画面共有の空白 ${count} 件 (計 ${seconds} 秒)',
+    monitoringObservation: '離脱と撮影',
+    monitoringAbsences:
+      '共有中の離脱 ${absences} 回 (うち ${threshold} 秒未満で戻ったもの ${short} 回、計 ${seconds} 秒)',
+    monitoringAbsencesWithoutCapture: '撮影の記録が付いていない離脱 ${count} 回',
+    monitoringLongestCaptureInterval: '撮影の間隔は最大 ${seconds} 秒',
+    monitoringObservationNote:
+      '回数と長さを数えただけで、判定には使いません。写るのは共有した画面だけで、別の端末や共有の範囲の外は写りません。離脱の画像に離脱先の画面が写っているとは限りません',
     monitoringNote: '表示のみ。不足は不正の認定ではなく、受理の判定は採点者が verify-cli の要件で行います',
     screenshotsNotChecked: '未検査（エクスポート ZIP を読み込むと検証されます）',
     screenshotsCount: '${count}枚',
@@ -256,7 +263,9 @@ export const ja: VerifyTranslationKeys = {
   screenshot: {
     typePeriodic: '定期キャプチャ',
     typeFocusLost: 'フォーカス喪失',
+    typeFocusRegained: '編集画面に戻ったときの画面',
     typeManual: '手動',
+    typeOther: 'その他の撮影',
   },
 
   lightbox: {
@@ -295,7 +304,9 @@ export const ja: VerifyTranslationKeys = {
       internalPaste: '内部ペースト',
       periodicCapture: '定期撮影',
       focusLostCapture: 'フォーカス喪失撮影',
+      focusRegainedCapture: '編集画面に戻ったときの撮影',
       manualCapture: '手動撮影',
+      otherCapture: 'その他の撮影',
       humanAttestation: '人間検証',
       preExportAttestation: 'エクスポート認証',
       networkStatusChange: 'ネットワーク変更',
@@ -400,9 +411,12 @@ export const ja: VerifyTranslationKeys = {
     issueExamUnverified: '問題パッケージ未読込のため真正性は未確認です',
     issueExamPackageNotApplicable: '問題パッケージが渡されましたが、この proof に試験ブロックがありません',
     issuePoswSkipped: 'fast モードで検証したため PoSW（逐次作業）は再計算されていません',
-    issueVersionUnsupported: 'proof の形式バージョンが無い・不正、またはこの検証器が対応する最小バージョンより古いです',
-    issueVersionNewer:
-      'proof の形式バージョン ${version} はこの検証器が対応するものより新しく、意味が変わったフィールドを旧規則で読んでいる恐れがあります',
+    issueVersionUnsupported:
+      'この検証器が対応していない版の proof です（${declared}）。検査を実施していないため、内容が正しいかどうかは判定していません',
+    issueVersionMalformed:
+      'proof の版の番号が無いか、読めない形です。検査を実施していないため、内容が正しいかどうかは判定していません',
+    issueStructureInvalid:
+      'proof の構造が、名乗っている版の形に合いません。検査を実施していないため、内容が正しいかどうかは判定していません',
     components: {
       metadata: 'メタデータ',
       version: '形式バージョン',
@@ -458,6 +472,9 @@ export const ja: VerifyTranslationKeys = {
     integrityHint: '記録が事後改変されていないか — 暗号検証 (決定的)',
     integrityPartialHint:
       'fast モードで検証しました。改ざんは検出されていませんが、PoSW の反復再計算はスキップしています（申告 PoSW 値が proof 全体と一貫していることまでは確認済み。実際に 10,000 回反復したかは未検証）。full モードで再検証してください',
+    notEvaluated: '未評価',
+    notEvaluatedHint:
+      '対応していない版か、版の形に合わない proof のため、検査を 1 つも実施していません。正しいかどうかは判定していません',
     temporalHint: '記録がいつ存在したか — サーバ署名 / 試験 T0 束縛 (決定的)',
     provenanceHint: '打鍵が著述に見えるか — 参考情報であり判定ではありません。最終判断は人間が行います',
     mode: {

@@ -174,6 +174,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | mode-routing.spec.ts | `/` と `/casual` は練習のエディタを直接開く (打鍵 → export → verify-cli)、未知パスは not-found 画面 (エディタ非初期化・`/` へのリンクだけ) |
 | reload-recovery.spec.ts | 編集→リロード→復元→追記→export、チェーンがリロードをまたいで検証 pass |
 | screen-share.spec.ts | 画面共有有効化 → screenShareStart + スクショ記録 → ZIP に screenshots/ → 検証 pass |
+| focus-capture.spec.ts | 離脱・復帰の撮影 (#724)。5 秒未満の往復で `focusLost` / `focusRegained` が残り、画像・manifest・チェーンの記録が 1 対 1。離脱中の共有停止・ページの凍結・撮影の失敗でも対が崩れず、編集と export が続く |
 | exam-roundtrip.spec.ts | `/exam` で `.tcexam` を誤コードで拒否 (ゲートに留まる) → 正コードで解錠 → 打鍵 → export → `verify-cli --mode fast --exam-package` が exit 0 + Exam binding の PASS 行。別パッケージ・本物の registry では exit 1。署名 envelope ≥ 1 (#229) |
 
 > reload-recovery は実装の **sessionStartToken 喪失バグ** (リロードで root アンカーが落ち
@@ -195,7 +196,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 | ファイル | 検証内容 |
 |---|---|
-| verify-web-parity.spec.ts | export ZIP を検証 Web に入れ、data-* の状態契約 (status / integrity / temporal / pure-typing / 総合判定) が同じ ZIP に対する verify-cli の判定と一致する。改ざん ZIP は Web も CLI も拒否。version が新 major なら warning、下限未満なら拒否 (#223) |
+| verify-web-parity.spec.ts | export ZIP を検証 Web に入れ、data-* の状態契約 (status / integrity / temporal / pure-typing / 総合判定) が同じ ZIP に対する verify-cli の判定と一致する。改ざん ZIP は Web も CLI も拒否。検証規則を持たない version (1.0.0・1.1.0・2.0.0 など) は、Web も CLI も「対応していない版」として拒否し、整合性は `not-evaluated` (#995) |
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
 | production-build.spec.ts | 本番ビルドの verify (`/verify/`) が proof を読んで状態契約の属性を出す |

@@ -7,12 +7,12 @@
  */
 
 import {
-  isProofVersionRejected,
+  unsupportedLayer,
   type AcceptancePolicyViolationCode,
   type MonitoringEvidence,
   type SpecId,
-  type ProofVersionStatus,
   type SignedCheckpointsVerificationResult,
+  type SpecSupport,
   type TemporalLevel,
 } from '@typedcode/shared';
 import type { LanguageHistoryEntry } from './specResult.js';
@@ -41,7 +41,8 @@ export type FailedCheck =
 export interface FailedCheckInput {
   /** CLI の総合 valid (exam 束縛・スクリーンショット・提出物の gate も含む) */
   valid: boolean;
-  versionStatus?: ProofVersionStatus;
+  /** 仕様への対応の判定。`supported` 以外は検査を実施していないので、以下の false を読まない */
+  support: SpecSupport;
   metadataValid: boolean;
   rootValid?: boolean;
   chainValid: boolean;
@@ -67,7 +68,8 @@ export interface FailedCheckInput {
  * `errorMessage` がハッシュ不一致の文言でも 'root' を返すことがある。下の「既知の限界」も参照。
  * `errorMessage` の文言から `failedCheck` を推さないこと。
  *
- *  1. version        バージョンゲート (tooOld / malformed)。`errorMessage` の先頭
+ *  1. version        検査を実施していない (`support` が `supported` でない)。対応していない版・仕様、識別子が無い・読めない
+ *     metadata       同じく実施していないが、版は対応していて構造だけが仕様を満たさない legacy 1.2.0 (shared の `unsupportedLayer`)
  *  2. root           root の不一致 (fingerprint / nonce / deviceId / 初期ハッシュ)。metadata の一部だが、より具体的。
  *                    nonce の書き換えは typingProofHash も壊すため `errorMessage` は先にハッシュ不一致の文言を出すが、
  *                    落ちた層としてはより具体的な root を返す
@@ -91,7 +93,7 @@ export interface FailedCheckInput {
 export function deriveFailedCheck(input: FailedCheckInput): Exclude<FailedCheck, 'unreadable'> | null {
   if (input.valid) return null;
 
-  if (input.versionStatus !== undefined && isProofVersionRejected(input.versionStatus)) return 'version';
+  if (input.support.status !== 'supported') return unsupportedLayer(input.support);
 
   if (!input.metadataValid) return input.rootValid === false ? 'root' : 'metadata';
 
@@ -128,6 +130,13 @@ export interface ResultJsonEntry {
    */
   spec?: SpecId | null;
   /**
+   * この検証器がその proof の仕様に対応していなかった理由 (#995)。**検査を実施しなかった proof のときだけ付く**
+   * (付いていなければ対応している。読めなかった入力にも付かない)。`status` は `unsupported` (識別子は正しいが未登録) か
+   * `malformed` (識別子か構造が不正)、`code` は固定の語彙。`declared` は proof が名乗った版・仕様を shared が正規化した値で、
+   * 読めなかった項目は無い。
+   */
+  support?: SpecSupport;
+  /**
    * typing-proof@1 の言語の履歴 (#933。チェーンの `languageSet` から導いた切り替えの履歴)。legacy と、履歴を導けなかった
    * proof は null。読めなかった入力には付かない。
    */
@@ -143,7 +152,7 @@ export interface ResultJsonEntry {
 export function buildResultEntry(filename: string, valid: boolean, result: CLIVerificationResult): ResultJsonEntry {
   const failedCheck = deriveFailedCheck({
     valid,
-    versionStatus: result.versionStatus,
+    support: result.support,
     metadataValid: result.metadataValid,
     rootValid: result.rootValid,
     chainValid: result.chainValid,
@@ -177,6 +186,7 @@ export function buildResultEntry(filename: string, valid: boolean, result: CLIVe
     temporal: result.assurance.temporal,
     policyViolations: result.policy.violations.map((v) => v.code),
     spec: result.spec ?? null,
+    ...(result.support.status !== 'supported' ? { support: result.support } : {}),
     languageHistory: result.languageHistory ?? null,
     ...(result.monitoring ? { monitoring: result.monitoring } : {}),
   };

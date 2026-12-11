@@ -31,6 +31,7 @@ const storage = {
   initialize: vi.fn<() => Promise<void>>(),
   count: vi.fn<() => Promise<number>>(),
   save: vi.fn<(s: Record<string, unknown>) => Promise<string>>(),
+  delete: vi.fn<(id: string) => Promise<void>>(),
   close: vi.fn(),
 };
 const guideShow = vi.fn();
@@ -64,6 +65,7 @@ vi.mock('../../services/ScreenshotStorageService.js', () => ({
     initialize = storage.initialize;
     count = storage.count;
     save = storage.save;
+    delete = storage.delete;
     close = storage.close;
   },
 }));
@@ -103,6 +105,7 @@ beforeEach(() => {
   storage.initialize.mockReset().mockResolvedValue(undefined);
   storage.count.mockReset().mockResolvedValue(0);
   storage.save.mockReset().mockResolvedValue('key-1');
+  storage.delete.mockReset().mockResolvedValue(undefined);
   guideShow.mockReset();
   for (const level of ['log', 'warn', 'error', 'debug'] as const) {
     vi.spyOn(console, level).mockImplementation(() => {});
@@ -269,6 +272,7 @@ describe('ScreenshotTracker capture recording', () => {
   it.each([
     ['periodic', 'Periodic screenshot captured'],
     ['focusLost', 'Screenshot captured after focus lost'],
+    ['focusRegained', 'Screenshot captured on return to the editor'],
     ['manual', 'Manual screenshot captured'],
     ['other' as ScreenshotCaptureType, 'Screenshot captured'],
   ] as const)('describes a %s capture as "%s"', async (type, description) => {
@@ -289,6 +293,25 @@ describe('ScreenshotTracker capture recording', () => {
     expect(storage.save).not.toHaveBeenCalled();
     expect(events).toEqual([]);
   });
+
+  it.each([
+    ['recording is suspended', (tracker: ScreenshotTracker) => tracker.setCaptureEnabled(false)],
+    ['the tracker is disposed', (tracker: ScreenshotTracker) => tracker.dispose()],
+  ])(
+    'removes the image instead of leaving it without a chain event when %s during the save (#724)',
+    async (_name, stop) => {
+      const { tracker, capture, events } = await attached();
+      let finishSave: (key: string) => void = () => undefined;
+      storage.save.mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
+      capture.captureCallback?.(new Blob(['img']), 'e'.repeat(64), 'focusLost', displayInfo);
+
+      stop(tracker);
+      finishSave('key-9');
+      await vi.waitFor(() => expect(storage.delete).toHaveBeenCalledWith('key-9'));
+
+      expect(events).toEqual([]);
+    }
+  );
 
   it('records no event when saving the screenshot fails', async () => {
     const { capture, events } = await attached();

@@ -6,7 +6,7 @@
 
 ## 責務と境界
 
-- **持つ**: JSON / ZIP の解析、チェーン検証 (`@typedcode/shared` の `verifyProofFile` を使う。新仕様 `typing-proof@1` の proof は `verifyProofBySpec` を使う。不変条件 9)、PoSW 検証、署名済み cp 検証、結果の整形と終了コード
+- **持つ**: JSON / ZIP の解析、チェーン検証 (`@typedcode/shared` の `verifyProofBySpec` を使う。不変条件 9)、PoSW 検証、署名済み cp 検証、結果の整形と終了コード
 - **持たない**: 独自の暗号ロジック (すべて `shared` に委譲)、UI (verify 側)、proof 生成 (editor 側)
 
 ## 触る前に読む
@@ -14,7 +14,7 @@
 | 触るもの | 先に読む |
 |---|---|
 | `--exam-package` / `--submitted-at` (試験の束縛)、スクリーンショットの検証、`--require-root-anchor` などの受理ポリシーとアンカーの gate | [docs/gates.md](docs/gates.md) |
-| 仕様ごとの振り分け (`verify.ts` の `usesSpecEntry`)・新仕様 (`typing-proof@1` / `exam-package@1`) の結果の写し方 (shared の `projectSpecResult` と、試験束縛だけを写す `specResult.ts`)・鍵の渡し方・`--result-json` の `spec` / `languageHistory` | [docs/spec-dispatch.md](docs/spec-dispatch.md) |
+| 検証の入口 (`verify.ts` が呼ぶ shared の `verifyProofBySpec`)・結果の写し方 (shared の `projectSpecResult` と、試験束縛の表示の形だけを作る `specResult.ts`)・対応していない版の出し方・鍵の渡し方・`--result-json` の `spec` / `support` / `languageHistory` | [docs/spec-dispatch.md](docs/spec-dispatch.md) |
 | 分析層の出力 (`--analysis-json` / `--result-json` / `--analysis-bundle` / `--aggregate-bundle` / `--analyzer`)、三層保証サマリ、プロセス要約 | [docs/analysis-output.md](docs/analysis-output.md) |
 
 ## 動作要件
@@ -35,7 +35,7 @@
 
 8. **`--extract-sources` は元のソースを上書きせず、`<dir>` の外に書かない** (#409): ZIP の proof ごとに `<dir>/<proof のベース名>/` へ `submitted.<ext>` (同梱ソースの原文バイト)・`verified.<ext>` (`proof.content`)・`report.json` を書く。実装は `src/extractSources.ts` で、`cli.ts` は検証の結果 (または `verifyProof` の例外) を渡すだけ。守ること: ① **上書きしない**: ファイルは `open(path, 'wx')` (O_EXCL。既存・シンボリックリンクのどちらも失敗する)、ディレクトリは非 recursive の `mkdir` で、既存なら**その proof は何も書かずに失敗**させる (再実行で黙って別名を作らない)。入力 ZIP は読むだけ。`wx` と `mkdir` の組を `w` / recursive に緩めない (`extractSources.test.ts` と `cliExtractSources.test.ts` が固定) ② **`<dir>` の外に書かない**: ディレクトリ名は ZIP エントリ名、拡張子は期待ソース名 (proof の `filename` / `language` 由来) から作る。どちらも攻撃者が書けるので `sanitizeEntryName` (最後のパス区切りより後ろだけ・文字種を `\p{L}\p{N}\p{M}._-` に絞る・先頭末尾の `.` を除く・予約名と空を置換・長さを切る) と `sanitizeExtension` (英数字のみ、外れたら `txt`) を通し、さらに書く直前に解決したパスが `<dir>` の直下かを確かめる。名前の組み立てをこの 2 関数の外へ出さない ③ 同じ実行で名前が衝突したら (複数 ZIP の同名エントリ。大文字小文字を区別しない) `createDirNamer` が `_2`… を付ける ④ **`submitted` は対にできた `match` / `mismatch` だけ**、**`verified` はチェーンが検証に通った proof だけ** (名前が「検証済み」を約束する)。検証失敗・不一致でも submitted は書く (コード回収を検証の結論に妨げさせない。#300) ⑤ 書き出しは**検証の判定を変えない**: exit code を動かすのは書き出し自体の失敗 (exit 1) だけ。`valid` や `assurance` に書き出しの結果を混ぜない。対応規則 (`matchSubmissionSources`) と ZIP の読み出し (shared の予算付きリーダー経由の `extractSubmissionSources`) は再実装・再読込しない
 
-9. **proof ごとに仕様を分け、新仕様だけを `verifyProofBySpec` に流す** (#933): 振り分けは `verify.ts` の `usesSpecEntry` (shared の `identifyProofSpec`)。legacy は従来の `verifyProofFile` の経路で出力も変えない。**鍵の一覧は絞らずに渡し、信頼する環境の範囲を `trustedCheckpointKeyEnvironments` で渡す (#987)。テスト鍵を注入する口は `verifyProof` の引数にだけ置く (CLI のフラグ・環境変数に出さない)**。結果の写し方は shared の `projectSpecResult` (verify と共有。試験束縛だけ `specResult.ts`) で、**legacy より甘くしない** (全文: [docs/spec-dispatch.md](docs/spec-dispatch.md))
+9. **すべての proof を shared の `verifyProofBySpec` に渡し、仕様を自分で見分けない** (#933 / #995)。問題パッケージも検証せずに渡す (「束縛を検証済み」と申告しない)。対応していない版・構造不正は検査していない (`support`・`Integrity: NOT EVALUATED`) として exit 1 にし、改ざんとは書かない。**鍵の一覧は絞らずに渡し、信頼する環境の範囲を `trustedCheckpointKeyEnvironments` で渡す (#987)。テスト鍵を注入する口は `verifyProof` の引数にだけ置く (CLI のフラグ・環境変数に出さない)**。結果の写し方は shared の `projectSpecResult` (verify と共有) で、**legacy より甘くしない** (全文: [docs/spec-dispatch.md](docs/spec-dispatch.md))
 
 ## ファイル構成
 

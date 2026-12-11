@@ -24,11 +24,16 @@
  *            「申告 PoSW 値が proof 全体とハッシュ的に一貫している」ことまでで、
  *            「実際に 10,000 回反復したか」は確認していない。改ざんの疑いという意味ではない
  * - failed:  暗号検査のどれかが破れた (改ざん検出)
+ * - not-evaluated: **検査を 1 つも実施していない** (#995)。この検証器が規則を持たない版・仕様か、仕様の構造を
+ *            満たさないので検証器に渡せなかった入力。改ざんを見つけたわけでも、一部を確かめたわけでもない
  *
  * `partial` を `proven` に丸めないこと (#214)。ADR-0020 は保証語彙を**実際に得た証拠から**
  * 導出することを求めており、未実施の検査を「証明済み」と表示するのは overclaim にあたる。
+ * `not-evaluated` を `failed` に丸めると、読めないだけの proof を改ざんと告発する。`partial` に丸めると、
+ * 何も確かめていない proof を「改ざんは見つからなかった」と読ませる。受理の条件に使うときは
+ * `!== 'failed'` と書かず、通してよい値 (`proven` / `partial`) を列挙する (fail-closed)。
  */
-export type IntegrityLevel = 'proven' | 'partial' | 'failed';
+export type IntegrityLevel = 'proven' | 'partial' | 'failed' | 'not-evaluated';
 
 /**
  * 時刻アンカー: 記録の存在時刻がどの程度固定されているか。
@@ -48,7 +53,10 @@ export type TemporalLevel = 'anchored' | 'partial' | 'unanchored' | 'exam-t0';
 
 /** 著述性: レベルを持たない advisory サマリ。判定に使ってはならない。 */
 export interface ProvenanceAdvisory {
-  /** ペースト/ドロップ等の外部入力が無いか (入力出自、ADR-0005)。 */
+  /**
+   * ペースト/ドロップ等の外部入力が無いか (入力出自、ADR-0005)。
+   * `integrity` が `not-evaluated` のときは確かめていない (false になるが「外部入力があった」ではない)。
+   */
   pureTyping: boolean;
   /** severity が info を超える分析シグナル数 (ADR-0009)。分析未実行は null。 */
   notableSignals: number | null;
@@ -64,6 +72,14 @@ export interface AssuranceResult {
 
 /** 導出に必要な最小の実証拠。UI 固有型に依存しない (verify / verify-cli 両方から使う)。 */
 export interface AssuranceInput {
+  /**
+   * 仕様の検証器が検査を実施したか (`SpecSupport.status === 'supported'`。#995)。false なら、下の値が何であっても
+   * 整合性は `not-evaluated`、時刻アンカーは `unanchored` になる。
+   *
+   * **optional にしないこと**: 渡し忘れが「検査していないのに proven」= overclaim か、「読めないだけなのに failed」=
+   * 誤った改ざん告発に倒れる (`poswSkipped` と同じ理由、#214)。
+   */
+  evaluated: boolean;
   /** メタデータ整合 (typingProofHash / root / metadata 再カウント)。 */
   metadataValid: boolean;
   /** ハッシュチェーン整合 (finalHash / content replay / checkpoint 含む複合)。 */
@@ -133,14 +149,21 @@ export function deriveAssurance(input: AssuranceInput): AssuranceResult {
     input.metadataValid && input.chainValid && (input.screenshotsTampered ?? 0) === 0 && !examBindingFailed;
   // 改ざん検出は fast モードでも成立する (hash 連鎖・content 再生・metadata は実施済み) ので、
   // failed が partial に優先する。
-  const integrity: IntegrityLevel = !cryptoChecksPassed ? 'failed' : input.poswSkipped ? 'partial' : 'proven';
+  // 検査を実施していない入力は、他の値が何であっても not-evaluated (#995)。false で埋まった検査の値を改ざんと読まない。
+  const integrity: IntegrityLevel = !input.evaluated
+    ? 'not-evaluated'
+    : !cryptoChecksPassed
+      ? 'failed'
+      : input.poswSkipped
+        ? 'partial'
+        : 'proven';
 
-  // --- 時刻アンカー
-  const temporal = deriveTemporal(input);
+  // --- 時刻アンカー。検証していない署名を時刻の証拠に数えない。
+  const temporal = input.evaluated ? deriveTemporal(input) : 'unanchored';
 
   // --- 著述性: 常に advisory。レベル化しない。
   const provenance: ProvenanceAdvisory = {
-    pureTyping: input.isPureTyping,
+    pureTyping: input.evaluated && input.isPureTyping,
     notableSignals: input.analysis ? input.analysis.notableSignals : null,
     reviewPriority: input.analysis ? input.analysis.reviewPriority : null,
   };

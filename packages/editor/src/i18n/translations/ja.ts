@@ -186,7 +186,8 @@ export const ja: TranslationKeys = {
     screenCapturePermission:
       '画面共有の許可：初回起動時にブラウザの画面共有ダイアログが表示されます。「画面全体」を選択してください',
     screenCaptureInterval: '定期撮影：30秒ごとに自動的にスクリーンショットを撮影します',
-    screenCaptureFocus: 'フォーカス喪失時：エディタからフォーカスが外れた際にも撮影されます',
+    screenCaptureFocus:
+      '離脱と復帰：エディタからフォーカスが外れた直後と、外れている間は5秒ごとに撮影します。編集画面に戻ったときにも撮影します',
     screenCaptureHash: 'ハッシュ化：撮影した画像はSHA-256でハッシュ化され、証明データと紐づけられます',
     screenCaptureStorage:
       '<strong>ローカル保存</strong>：画像データはブラウザ内にのみ保存され、サーバーには送信されません',
@@ -232,6 +233,7 @@ export const ja: TranslationKeys = {
     captured: 'スクリーンショットを撮影しました',
     capturedPeriodic: '定期スクリーンショットを撮影しました',
     capturedFocusLost: 'フォーカス喪失後にスクリーンショットを撮影しました',
+    capturedFocusRegained: '編集画面に戻ったときにスクリーンショットを撮影しました',
     capturedManual: '手動でスクリーンショットを撮影しました',
     lockTitle: '画面共有が停止されました',
     lockDescription: 'TypedCodeを使用するには画面全体の共有が必要です。',

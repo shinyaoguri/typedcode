@@ -4,16 +4,13 @@
  */
 
 import {
-  verifyProofFile,
   verifyProofBySpec,
-  identifyProofSpec,
+  verifyEventArrayStructure,
   runAnalysis,
-  verifyExamBinding,
   deriveAssurance,
   summarizeAnalysisForAssurance,
   summarizeProcess,
   normalizeProofLanguage,
-  parseVersionStrict,
   EXAM_AUTHORITY_KEYS,
   CHECKPOINT_PUBLIC_KEYS,
   trustedCheckpointKeyEnvironments,
@@ -29,11 +26,9 @@ import {
   type AnalysisReport,
   type AssuranceResult,
   type ProcessSummary,
-  type ExamPackageManifest,
   type ExamBindingVerificationResult,
   type ScreenshotVerificationSummary,
   type CheckpointPublicKey,
-  type ProofVersionStatus,
   type RootAnchorFailure,
   type UntrustedEnvironmentKey,
   type AcceptancePolicyResult,
@@ -44,7 +39,7 @@ import {
   hasMonitoringPolicy,
 } from '@typedcode/shared';
 import { ProgressBar } from './progress.js';
-import { projectSpecResult, rejectedBinding, type LanguageHistoryEntry } from './specResult.js';
+import { projectSpecResult, type LanguageHistoryEntry } from './specResult.js';
 
 // Re-export ProofFile for use in other modules
 export type { ProofFile };
@@ -54,9 +49,9 @@ export type { ProofFile };
  * - present: proof に exam ブロックがあるか。**`false` でも `--exam-package` が渡されていれば
  *   このオブジェクトは作られる** (#218: gate のサイレント無効化を許さない)。その場合
  *   examId / problemId / variant は無く、binding が shared の fail-closed 分岐の結果を持つ。
- * - rootBindingValid: proof 自己完結の exam root 束縛 (verifyProofFile の rootValid)。package 不要。
+ * - rootBindingValid: proof 自己完結の exam root 束縛 (shared の rootValid)。package 不要。
  *   非 exam proof (present=false) では意味を持たないので false 固定。
- * - binding: `.tcexam` が渡されたときのみ。署名 → packageHash → root → 内容ハッシュ → time-box。
+ * - binding: 問題パッケージが渡されたときのみ。署名 → packageHash → root → 内容ハッシュ → time-box。
  */
 export type CLIExamResult =
   | {
@@ -146,15 +141,12 @@ export interface CLIVerificationResult {
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
   /**
-   * `proof.version` の分類 (#223)。`tooOld` / `malformed` は shared が `valid: false` にしている
-   * (`errorMessage` に理由)。`newer` は reject せず、出力が warning を出す (exit code は他の検査で決まる)。
+   * この検証器がその proof の仕様に対応しているか (shared の `verifyProofBySpec` の `support`。#995)。`supported` 以外は
+   * 検査を 1 つも実施していない (`valid: false`・`assurance.integrity: 'not-evaluated'`)。各検査の false を「失敗」と
+   * 読ませない。`declared` は shared が正規化した値だけなので表示に使ってよい (生の `proof.version` は攻撃者が書ける —
+   * shared AGENTS.md 不変条件 11)。
    */
-  versionStatus?: ProofVersionStatus;
-  /**
-   * 自己申告 `proof.version` を `MAJOR.MINOR.PATCH` の数字だけに正規化した値。不正形式は undefined。
-   * 表示に使ってよいのはこちらだけ (生の `proof.version` は攻撃者が書ける — shared AGENTS.md 不変条件 11)。
-   */
-  declaredVersion?: string;
+  support: SpecSupport;
   /**
    * スクリーンショット検証 (#147)。ZIP 入力で計算されたときのみ。undefined = 未検査
    * (JSON 単体入力など)。判定は shared の summarizeScreenshotArtifacts (verify web と同一実装)。
@@ -185,21 +177,21 @@ export interface CLIVerificationResult {
  * - `=== 'proven'` にしないのは、ADR-0031 (#253) で `IntegrityLevel` に `'partial'` が入り fast モードが
  *   `'partial'` になるため。`'partial'` は「実施していない検査がある」であって「整合性が失敗した」では
  *   ないので、ここで false に潰してはいけない。
+ * - `!== 'failed'` と書かない (#995): `'not-evaluated'` (対応していない版・仕様。検査を実施していない) まで true になる。
+ *   通してよい値を列挙する。
  */
 export function toBundleIntegrityValid(assurance: AssuranceResult): boolean {
-  return assurance.integrity !== 'failed';
+  return assurance.integrity === 'proven' || assurance.integrity === 'partial';
 }
 
 export interface VerifyProofOptions {
   mode?: VerificationMode;
-  /** `.tcexam` 問題パッケージ (任意)。あれば署名/復号/内容まで完全検証する。 */
-  examPackageManifest?: ExamPackageManifest;
   /**
-   * `--exam-package` で渡された問題パッケージを JSON.parse した値 (形式を問わない。#933)。typing-proof@1 の proof は
-   * これを exam-package@1 として shared が読む。legacy の proof に exam-package@1 を渡したときは、束縛を失敗にする
-   * (パッケージを渡したのに黙って無視しない)。
+   * `--exam-package` で渡された問題パッケージを JSON.parse した値 (`.tcexam` か `exam-package@1`。任意)。検証せずに
+   * そのまま shared の入口へ渡し、署名・復号・内容の束縛は入口が検証する (#995。「検証済み」の申告を渡す口は無い)。
+   * proof の仕様に合わない形式なら束縛の失敗になる (パッケージを渡したのに黙って無視しない。#933)。
    */
-  examPackageJson?: unknown;
+  examPackage?: unknown;
   /** Moodle 提出時刻 (epoch ms, 任意)。time-box の withinWindow 判定に使う。 */
   submittedAtMs?: number;
   /** anchoring 密度 gate (ADR-0016)。true で密度が疎な proof を fail させる (採点 opt-in, 受理ポリシー #296)。 */
@@ -254,12 +246,12 @@ export interface VerifyProofOptions {
    */
   allowStagingKeys?: boolean;
   /**
-   * 出題者鍵の registry (typing-proof@1 の束縛用)。未指定なら shared の `EXAM_AUTHORITY_KEYS` (本番運用)。
+   * 出題者鍵の registry (問題束縛用)。未指定なら shared の `EXAM_AUTHORITY_KEYS` (本番運用)。
    * テスト鍵を注入するための口で、**CLI のフラグには出さない**。任意の鍵を信頼させる口を本番の CLI に作らない。
    */
   examAuthorityKeyRegistry?: readonly ExamAuthorityKey[];
   /**
-   * 仕様別の入口に渡す評価時刻 (ISO 8601)。未指定なら実行時の時刻。typing-proof@1 の規則は評価時刻を判定に使わず、
+   * 仕様別の入口に渡す評価時刻 (ISO 8601)。未指定なら実行時の時刻。いまの規則は評価時刻を判定に使わず、
    * 結果に写すだけ (system-spec §6.5)。テストが固定するための口で、CLI のフラグには出さない。
    */
   evaluationTime?: string;
@@ -283,29 +275,13 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-/** 自己申告 version のうち、表示してよい形 (`MAJOR.MINOR.PATCH` の数字だけ) に正規化する */
-function declaredVersion(version: unknown): string | undefined {
-  const parsed = parseVersionStrict(version);
-  return parsed ? `${parsed.major}.${parsed.minor}.${parsed.patch}` : undefined;
-}
-
-/** 新形式の識別子 (`kind` / `specVersion`) を名乗る入力か。名乗るなら legacy の版のゲートには落とさない (shared の識別と同じ) */
-export function declaresNewFormat(proof: unknown): boolean {
-  return typeof proof === 'object' && proof !== null && ('kind' in proof || 'specVersion' in proof);
+/** 問題パッケージが新形式の識別子 (`kind` / `specVersion`) を名乗るか (shared の proof の識別と同じ分け方) */
+export function declaresNewFormat(json: unknown): boolean {
+  return typeof json === 'object' && json !== null && ('kind' in json || 'specVersion' in json);
 }
 
 /**
- * proof を shared の `verifyProofBySpec` に流すか (#933)。流すのは typing-proof@1 と、新形式の識別子を持つのに対応していない
- * (未登録の版・構造不正) 入力だけ。後者は legacy の版のゲートへ落とさず、仕様の入口の `unsupported` / `malformed` で失敗にする。
- * それ以外 (legacy 1.2.0 と、`version` だけを持つ旧版) は従来の `verifyProofFile` の経路。
- */
-function usesSpecEntry(proof: unknown, support: SpecSupport): boolean {
-  if (support.status === 'supported') return support.spec === 'typing-proof@1';
-  return declaresNewFormat(proof);
-}
-
-/**
- * 仕様別の入口に渡す信頼。鍵の一覧は絞らず、時刻証拠に数える環境の範囲を legacy の経路と同じ関数で決めて渡す (#987)。
+ * 仕様別の入口に渡す信頼。鍵の一覧は絞らず、時刻証拠に数える環境の範囲を渡す (#987)。
  * staging の鍵は `--allow-staging-keys` のときだけ数える。一覧から除くと「registry に無い鍵」の失敗になる。
  */
 function trustInput(options: VerifyProofOptions): SpecVerificationContext['trust'] {
@@ -317,134 +293,59 @@ function trustInput(options: VerifyProofOptions): SpecVerificationContext['trust
   };
 }
 
-/** legacy の proof に、legacy の形式でない問題パッケージを渡したときの束縛の失敗の理由 */
-const LEGACY_PROOF_NEEDS_LEGACY_PACKAGE =
-  'This proof is a legacy typing proof, which cannot be bound to an exam-package@1 file (a .tcexam package is required)';
-
 export async function verifyProof(proof: ProofFile, options: VerifyProofOptions = {}): Promise<CLIVerificationResult> {
   const mode: VerificationMode = options.mode ?? 'full';
   const startTime = performance.now();
-  // 仕様ごとに検証器を分ける (#933 / #916 D1)。新仕様 (typing-proof@1) だけを shared の `verifyProofBySpec` に流し、
-  // legacy は従来の `verifyProofFile` の経路のまま (出力も変えない。legacy の入口の置き換えは #811)。
-  const support = identifyProofSpec(proof);
-  const viaSpec = usesSpecEntry(proof, support);
-  const events: ProofFile['proof']['events'] = viaSpec
-    ? Array.isArray(proof.proof?.events)
-      ? proof.proof.events
-      : []
-    : proof.proof.events;
-  const eventCount = events.length;
+  const rawEvents: unknown = proof.proof?.events;
 
   // Setup progress bar
   console.log('');
-  const progressBar = new ProgressBar(eventCount, 'Verifying');
+  const progressBar = new ProgressBar(Array.isArray(rawEvents) ? rawEvents.length : 0, 'Verifying');
 
   const onProgress: VerificationProgressCallback = (current) => {
     progressBar.update(current);
   };
 
-  // 試験モード (ADR-0006): package が渡されたら**必ず**束縛を検証する。
-  // #218: ここで `proof.exam &&` を条件にすると、exam ブロックの無い proof に package を渡したとき
-  // 何も検証されず exit 0 で通る (採点ゲートのサイレント無効化)。shared の `verifyExamBinding` は
-  // exam ブロック無しを fail-closed で弾く (`reason: 'Proof has no exam block'`) ので、そこへ到達させる。
-  // root アンカー gate (#131) の exam 免除は「検証済み束縛」に基づくため verifyProofFile より前に計算する。
-  // legacy の proof に exam-package@1 (`examPackageJson`) を渡したときは、束縛できないので失敗にする (黙って無視しない。#933)。
-  const packageProvided = !!options.examPackageManifest || options.examPackageJson !== undefined;
-  const binding = viaSpec
-    ? undefined
-    : options.examPackageManifest
-      ? await verifyExamBinding(proof, options.examPackageManifest, {
-          examAuthorityRegistry: EXAM_AUTHORITY_KEYS,
-          submissionTimeMs: options.submittedAtMs,
-        })
-      : options.examPackageJson !== undefined
-        ? rejectedBinding(LEGACY_PROOF_NEEDS_LEGACY_PACKAGE)
-        : undefined;
-
-  let result: FullVerificationResult;
-  let exam: CLIExamResult | undefined;
-  let spec: SpecId | null = support.spec ?? null;
-  let languageHistory: LanguageHistoryEntry[] | null = null;
-  let postHocUnchecked = false;
-  if (viaSpec) {
-    // typing-proof@1 (と、新形式の識別子を持つが仕様の検証器に渡せない入力): 仕様の入口で検証し、既存の出力へ写す
-    const projection = projectSpecResult({
-      proof,
-      events,
-      packageProvided,
-      spec: await verifyProofBySpec(proof, {
-        mode,
-        trust: trustInput(options),
-        policy: {
-          requireAnchorDensity: options.requireAnchorDensity,
-          requireRootAnchor: options.requireRootAnchor,
-          requireSignedCheckpoints: options.requireSignedCheckpoints,
-          requireTerminalAnchor: options.requireTerminalAnchor,
-        },
-        evaluationTime: options.evaluationTime ?? new Date().toISOString(),
-        examPackage: options.examPackageJson,
-        submissionTimeMs: options.submittedAtMs,
-        onProgress,
-      }),
-    });
-    result = projection.result;
-    exam = projection.exam;
-    spec = projection.spec;
-    languageHistory = projection.languageHistory;
-    postHocUnchecked = projection.postHocUnchecked;
-    progressBar.complete();
-    deepFreeze(result);
-  } else {
-    // Run verification using shared utilities
-    result = await verifyProofFile(proof, onProgress, {
-      mode,
+  // すべての proof を shared の仕様別の入口に渡す (#995)。版・仕様の識別と検証器の選択、問題パッケージの束縛の検証は入口が行う。
+  // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
+  // (`projectSpecResult` が失敗にする)。
+  const specResult = await verifyProofBySpec(proof, {
+    mode,
+    trust: trustInput(options),
+    policy: {
       requireAnchorDensity: options.requireAnchorDensity,
       requireRootAnchor: options.requireRootAnchor,
       requireSignedCheckpoints: options.requireSignedCheckpoints,
       requireTerminalAnchor: options.requireTerminalAnchor,
-      // 免除は検証済み束縛のみ。package 未提供 (binding=undefined) の exam proof は gate 対象。
-      examBindingVerified: binding?.valid === true,
-      signedCheckpointKeyRegistry: options.signedCheckpointKeyRegistry,
-      trustedKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: options.allowStagingKeys === true }),
-    });
+    },
+    evaluationTime: options.evaluationTime ?? new Date().toISOString(),
+    examPackage: options.examPackage,
+    submissionTimeMs: options.submittedAtMs,
+    onProgress,
+  });
+  const evaluated = specResult.support.status === 'supported';
+  // 検査していない入力で進捗を 100% にしない
+  if (evaluated) progressBar.complete();
+  else console.log();
 
-    progressBar.complete();
+  // 仕様の検証器に渡せた入力は、入口が events の構造を確かめている。渡せなかった入力 (対応していない版など) の events は
+  // 統計・分析が読める形のときだけ使う (読めない形なら空。結論は不合格のまま変わらない)
+  const events: ProofFile['proof']['events'] =
+    evaluated || verifyEventArrayStructure(rawEvents).valid ? proof.proof.events : [];
+  const eventCount = events.length;
 
-    // #238 (c3): 検証結果を凍結してから分析層へ渡す。`AnalysisInput.verification` は
-    // このオブジェクトそのものなので、凍結しないと外部 analyzer が `valid` 等を書き換えられる。
-    // 小さなサマリ (signedCheckpoints.details は署名 cp 数ぶんで event 数には比例しない) なので
-    // 深く凍結してよい。以降このオブジェクトは誰も書き換えない。
-    deepFreeze(result);
+  const { result, exam, spec, support, languageHistory, postHocUnchecked } = projectSpecResult({
+    proof,
+    events,
+    spec: specResult,
+    examPackage: options.examPackage,
+  });
 
-    // 試験モード (ADR-0006): root 束縛は proof 自己完結 (verifyProofFile が rootValid で検証済み)。
-    // package が渡されたときのみ署名/復号/内容まで完全検証する (binding は上で計算済み)。
-    // #218: package を渡したのに exam ブロックが無い proof も結果に載せる (present: false)。
-    // 黙って無視すると採点者に何も見えないまま exit 0 で通る。
-    if (proof.exam) {
-      // #273: 束縛が合格したときだけ検証済み manifest 側の識別子を載せる。それ以外 (package 未提供・
-      // 束縛失敗) は proof の自己申告値のままで、identifiersVerified=false で区別する。
-      const verifiedIds = binding?.valid ? binding.verifiedIds : undefined;
-      exam = {
-        present: true,
-        examId: verifiedIds?.examId ?? proof.exam.examId,
-        problemId: verifiedIds?.problemId ?? proof.exam.problemId,
-        variant: verifiedIds ? verifiedIds.variant : (proof.exam.variant ?? null),
-        identifiersVerified: verifiedIds !== undefined,
-        packageProvided,
-        rootBindingValid: result.rootValid ?? false,
-        binding,
-        // exam-package@1 を渡された legacy の proof: 段ごとの合否は無い
-        ...(binding && !options.examPackageManifest ? { bindingSummary: { valid: false } } : {}),
-      };
-    } else if (binding) {
-      exam = {
-        present: false,
-        packageProvided: true,
-        rootBindingValid: false,
-        binding,
-      };
-    }
-  }
+  // #238 (c3): 検証結果を凍結してから分析層へ渡す。`AnalysisInput.verification` は
+  // このオブジェクトそのものなので、凍結しないと外部 analyzer が `valid` 等を書き換えられる。
+  // 小さなサマリ (signedCheckpoints.details は署名 cp 数ぶんで event 数には比例しない) なので
+  // 深く凍結してよい。以降このオブジェクトは誰も書き換えない。
+  deepFreeze(result);
 
   // Calculate statistics
   const pasteEvents = events.filter((e) => e.inputType === 'insertFromPaste').length;
@@ -489,11 +390,13 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
   const valid = result.valid && examValid && screenshotsValid && monitoringViolations.length === 0;
 
   // 分析層 (ADR-0009): 検証と直交する post-hoc 分析。既定の分析器は方向性を示す
-  // プレースホルダのみ。advisory であって判定ではない (verifyProofFile の valid とは別軸)。
+  // プレースホルダのみ。advisory であって判定ではない (検証の valid とは別軸)。
   // options.analyzers が渡れば (採点者/研究者の外部アナライザ) それを使う。未指定なら shared 既定。
   // 分析器ごとに期限があり (#301)、throw・期限切れ・不正な出力は analyzerStatus に残って先へ進む。
   // 解決しない Promise を返す分析器でも、検証結果の出力と exit code はここで止まらない。
-  const analysis = await runAnalysis({ proof, verification: result }, options.analyzers, {
+  // 検査していない入力の events は読める形とは限らないので、上で選んだものに差し替えて渡す。
+  const analyzedProof: ProofFile = evaluated ? proof : { ...proof, proof: { ...proof.proof, events } };
+  const analysis = await runAnalysis({ proof: analyzedProof, verification: result }, options.analyzers, {
     timeoutMs: options.analysisTimeoutMs,
   });
 
@@ -502,6 +405,8 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
   // 三層保証語彙 (ADR-0020): 実証拠のみから導出 (自己申告 mode は使わない)。
   // analysis は `process` 層 (notableSignals / reviewPriority) にしか流れない (shared/assurance.ts)。
   const derivedAssurance = deriveAssurance({
+    // #995: 対応していない版・仕様と構造不正は検査していない。下の false を改ざんと読ませない。
+    evaluated,
     metadataValid: result.metadataValid,
     chainValid: result.chainValid,
     exam: exam
@@ -572,8 +477,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     assurance,
     processSummary,
     exam,
-    versionStatus: result.versionStatus,
-    declaredVersion: declaredVersion(proof.version),
+    support,
     screenshots: options.screenshotSummary,
     spec,
     languageHistory,

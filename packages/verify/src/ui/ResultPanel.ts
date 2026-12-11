@@ -23,7 +23,13 @@ import type {
   SpecId,
 } from '@typedcode/shared';
 import type { SignedCheckpointReport } from '../types';
-import { escapeHtml, type AnalysisReport, type AssuranceResult, type ProcessSummary } from '@typedcode/shared';
+import {
+  escapeHtml,
+  SHORT_ABSENCE_MS,
+  type AnalysisReport,
+  type AssuranceResult,
+  type ProcessSummary,
+} from '@typedcode/shared';
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
 import type { ProofMode } from '../services/proofMode.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
@@ -37,6 +43,11 @@ export interface ResultData {
   filename: string;
   content: string;
   language: string;
+  /**
+   * 検査を実施したか (#995)。false は対応していない版・仕様か構造不正で、`result` の false は「検査が落ちた」ではない。
+   * 検査のカードを「無効」でなく「未評価」で出す。
+   */
+  evaluated: boolean;
   result: VerificationResult;
   poswStats?: PoswStatsDisplay;
   eventCount: number;
@@ -146,6 +157,8 @@ export class ResultPanel {
   private screenshotVerification: HTMLElement;
   private monitoringEvidenceRow: HTMLElement;
   private monitoringEvidence: HTMLElement;
+  private monitoringObservationRow: HTMLElement;
+  private monitoringObservation: HTMLElement;
   // Chain error details
   private chainErrorDetails: HTMLElement;
   private chainErrorPosition: HTMLElement;
@@ -293,6 +306,8 @@ export class ResultPanel {
     this.screenshotVerification = document.getElementById('screenshot-verification')!;
     this.monitoringEvidenceRow = document.getElementById('monitoring-evidence-row')!;
     this.monitoringEvidence = document.getElementById('monitoring-evidence')!;
+    this.monitoringObservationRow = document.getElementById('monitoring-observation-row')!;
+    this.monitoringObservation = document.getElementById('monitoring-observation')!;
     // Chain error details
     this.chainErrorDetails = document.getElementById('chain-error-details')!;
     this.chainErrorPosition = document.getElementById('chain-error-position')!;
@@ -678,6 +693,8 @@ export class ResultPanel {
     // Anchoring card (signed checkpoints)
     this.renderAnchoringCard(data.signedCheckpoint);
 
+    if (!data.evaluated) this.markCheckCardsNotEvaluated();
+
     // Exam binding card (ADR-0006)
     this.renderExamBindingCard(data.examBinding);
 
@@ -790,6 +807,19 @@ export class ResultPanel {
 
   private renderCard(iconEl: HTMLElement, badgeEl: HTMLElement, isValid: boolean | null, badgeText: string): void {
     this.renderCardStatus(iconEl, badgeEl, isValid === null ? 'pending' : isValid ? 'success' : 'error', badgeText);
+  }
+
+  /** 検査を実施していない proof (#995): 検査のカードを「無効」「外部入力あり」などと読ませず、未評価で出す。 */
+  private markCheckCardsNotEvaluated(): void {
+    const label = t('assurance.notEvaluated');
+    this.renderCardStatus(this.typingIcon, this.typingBadge, 'pending', label);
+    this.renderCardStatus(this.chainIcon, this.chainBadge, 'pending', label);
+    this.renderCardStatus(this.poswIcon, this.poswBadge, 'pending', label);
+    this.renderCardStatus(this.anchoringIcon, this.anchoringBadge, 'pending', label);
+    this.pasteCount.textContent = '-';
+    this.internalPasteCount.textContent = '-';
+    this.externalInput.textContent = '-';
+    this.anchoringStatus.textContent = label;
   }
 
   /** カードのアイコン・バッジを 4 状態 (success / warning / error / pending) で描画する。 */
@@ -1221,6 +1251,7 @@ export class ResultPanel {
    * `null` (整合性が通っていない・監視の記録が何も無い) なら行を隠す。
    */
   updateMonitoringEvidence(evidence: MonitoringEvidence | null): void {
+    this.updateMonitoringObservation(evidence);
     const html = buildMonitoringEvidenceHtml(evidence);
     if (html === null) {
       this.monitoringEvidenceRow.style.display = 'none';
@@ -1228,6 +1259,25 @@ export class ResultPanel {
     }
     this.monitoringEvidenceRow.style.display = '';
     this.monitoringEvidence.innerHTML = html;
+  }
+
+  /** 離脱と撮影の間隔の行 (#724)。共有の記録が無い proof では隠す。値は data-* の状態契約にも出す (E2E が CLI と比べる) */
+  private updateMonitoringObservation(evidence: MonitoringEvidence | null): void {
+    const html = buildMonitoringObservationHtml(evidence);
+    const values = html === null ? null : evidence!.observation;
+    const attributes: Array<[string, number | null | undefined]> = [
+      ['data-absences', values?.absences],
+      ['data-short-absences', values?.shortAbsences],
+      ['data-short-absence-total-ms', values?.shortAbsenceTotalMs],
+      ['data-absences-without-capture', values?.absencesWithoutCapture],
+      ['data-longest-capture-interval-ms', values?.longestCaptureIntervalMs],
+    ];
+    for (const [name, value] of attributes) {
+      if (value === null || value === undefined) this.monitoringObservation.removeAttribute(name);
+      else this.monitoringObservation.setAttribute(name, String(value));
+    }
+    this.monitoringObservationRow.style.display = html === null ? 'none' : '';
+    this.monitoringObservation.innerHTML = html ?? '-';
   }
 
   reset(): void {
@@ -1766,6 +1816,12 @@ export function buildAssuranceStripHtml(assurance: AssuranceResult, mode?: Resul
       integrityValue = t('assurance.integrityPartial');
       integrityHint = t('assurance.integrityPartialHint');
       break;
+    case 'not-evaluated':
+      // #995: 検査していない。失敗 (赤) でも一部未検証 (黄) でもないので中立色で出す。
+      integrityClass = 'neutral';
+      integrityValue = t('assurance.notEvaluated');
+      integrityHint = t('assurance.notEvaluatedHint');
+      break;
     default:
       integrityClass = 'error';
       integrityValue = t('assurance.integrityFailed');
@@ -1793,7 +1849,13 @@ export function buildAssuranceStripHtml(assurance: AssuranceResult, mode?: Resul
   }
 
   const p = assurance.provenance;
-  const provenanceParts: string[] = [p.pureTyping ? t('assurance.pureTypingYes') : t('assurance.pureTypingNo')];
+  const provenanceParts: string[] = [
+    assurance.integrity === 'not-evaluated'
+      ? t('assurance.notEvaluated')
+      : p.pureTyping
+        ? t('assurance.pureTypingYes')
+        : t('assurance.pureTypingNo'),
+  ];
   if (p.notableSignals !== null) {
     provenanceParts.push(`${t('assurance.signals')} ${p.notableSignals}`);
   }
@@ -1930,4 +1992,35 @@ export function buildMonitoringEvidenceHtml(evidence: MonitoringEvidence | null)
   }
   parts.push(`<span class="muted">${escapeHtml(t('result.monitoringNote'))}</span>`);
   return parts.join(' ');
+}
+
+/**
+ * 離脱と撮影の間隔の行の内側 HTML (#724)。shared が数えた値を、良し悪しの色を付けずに出す (verify-cli の
+ * `--- Monitoring ---` と同じ値)。共有の記録が無い proof では `null` (共有していないのを「撮れなかった」と見せない)。
+ */
+export function buildMonitoringObservationHtml(evidence: MonitoringEvidence | null): string | null {
+  if (!evidence) return null;
+  const { absences, shortAbsences, shortAbsenceTotalMs, absencesWithoutCapture, longestCaptureIntervalMs } =
+    evidence.observation;
+  if (longestCaptureIntervalMs === null) return null;
+
+  const lines = [
+    t('result.monitoringAbsences', {
+      absences,
+      threshold: SHORT_ABSENCE_MS / 1000,
+      short: shortAbsences,
+      seconds: formatTenths(shortAbsenceTotalMs),
+    }),
+    t('result.monitoringAbsencesWithoutCapture', { count: absencesWithoutCapture }),
+    t('result.monitoringLongestCaptureInterval', { seconds: formatTenths(longestCaptureIntervalMs) }),
+  ];
+  return [
+    `<span>${lines.map((line) => escapeHtml(line)).join('<br>')}</span>`,
+    `<span class="muted">${escapeHtml(t('result.monitoringObservationNote'))}</span>`,
+  ].join('<br>');
+}
+
+/** 秒で小数 1 桁まで。短い離脱は 1 秒未満もあるので、丸めて 0 秒に見せない */
+function formatTenths(ms: number): string {
+  return (ms / 1000).toFixed(1);
 }

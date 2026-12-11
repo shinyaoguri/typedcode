@@ -129,6 +129,11 @@ export interface VerifyTranslationKeys {
     monitoringShareOptedOut: string;
     monitoringShareContinuous: string;
     monitoringShareGaps: string;
+    monitoringObservation: string;
+    monitoringAbsences: string;
+    monitoringAbsencesWithoutCapture: string;
+    monitoringLongestCaptureInterval: string;
+    monitoringObservationNote: string;
     monitoringNote: string;
     screenshotsNotChecked: string;
     screenshotsCount: string;
@@ -272,7 +277,9 @@ export interface VerifyTranslationKeys {
   screenshot: {
     typePeriodic: string;
     typeFocusLost: string;
+    typeFocusRegained: string;
     typeManual: string;
+    typeOther: string;
   };
 
   // Screenshot lightbox
@@ -317,7 +324,9 @@ export interface VerifyTranslationKeys {
       internalPaste: string;
       periodicCapture: string;
       focusLostCapture: string;
+      focusRegainedCapture: string;
       manualCapture: string;
+      otherCapture: string;
       humanAttestation: string;
       preExportAttestation: string;
       networkStatusChange: string;
@@ -423,7 +432,8 @@ export interface VerifyTranslationKeys {
     issueExamPackageNotApplicable: string;
     issuePoswSkipped: string;
     issueVersionUnsupported: string;
-    issueVersionNewer: string;
+    issueVersionMalformed: string;
+    issueStructureInvalid: string;
     components: {
       metadata: string;
       version: string;
@@ -481,6 +491,8 @@ export interface VerifyTranslationKeys {
     modeSelfAsserted: string;
     integrityHint: string;
     integrityPartialHint: string;
+    notEvaluated: string;
+    notEvaluatedHint: string;
     temporalHint: string;
     provenanceHint: string;
     mode: {

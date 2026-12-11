@@ -34,7 +34,6 @@ import {
   findUnsupportedProofReason,
   isOverallValid,
   runProofVerification,
-  usesSpecEntry,
 } from '../proofVerification.js';
 import { t } from '../../i18n/index.js';
 import type { ProofFile } from '../../types.js';
@@ -137,9 +136,9 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
           signedCheckpointKeyRegistry: options.checkpointKeys ?? CHECKPOINT_KEYS,
           examAuthorityKeyRegistry: EXAM_KEYS,
         }),
-    ...(options.manifest ? { examPackageManifest: options.manifest } : {}),
+    ...(options.manifest ? { examPackage: options.manifest } : {}),
     allowStagingKeys: options.trustStagingKeys,
-    ...(options.examPackageV1 !== undefined ? { examPackageJson: options.examPackageV1 } : {}),
+    ...(options.examPackageV1 !== undefined ? { examPackage: options.examPackageV1 } : {}),
   });
   return {
     valid: result.valid,
@@ -251,7 +250,7 @@ describe('the temporal layer of a new-spec proof', () => {
       ...spec,
       detail: { ...detail, signedCheckpoints: { ...detail.signedCheckpoints!, temporal: null } },
     };
-    const input = { proof, events: proof.proof.events, spec: withoutTemporal, packageProvided: false };
+    const input = { proof, events: proof.proof.events, spec: withoutTemporal, examPackage: undefined };
 
     expect({
       web: projectWebSpecResult(input).postHocUnchecked,
@@ -367,7 +366,7 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
     expect(web.valid).toBe(false);
   });
 
-  it('fails an unregistered specVersion as a malformed version, instead of falling back to the legacy gate', async () => {
+  it('fails an unregistered specVersion as unsupported, instead of falling back to the legacy rules', async () => {
     const proof = load('casual') as ProofFile & { specVersion: number };
     proof.specVersion = 2;
     const web = await runProofVerification(proof, { mode: 'fast', evaluationTime: EVALUATION_TIME });
@@ -375,8 +374,8 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
 
     expect(isOverallValid(web)).toBe(false);
     expect(cli.valid).toBe(false);
-    expect(web.versionStatus).toBe('malformed');
-    expect(web.versionStatus).toBe(cli.versionStatus);
+    expect(web.support).toMatchObject({ status: 'unsupported', code: 'kind-not-registered' });
+    expect(web.support).toEqual(cli.support);
     expect(web.spec).toBeUndefined();
     expect(web.languageHistory).toBeUndefined();
   });
@@ -429,7 +428,7 @@ describe('the exam-package@1 file given for an exam proof (#941)', () => {
   it('fails a legacy proof given an exam-package@1 file, instead of silently ignoring the package, as verify-cli does', async () => {
     const legacy = loadFrozen<ProofFile>('../exam-v1.proof.json');
     const web = await runProofVerification(legacy, { mode: 'fast', examPackageV1: examPackage() });
-    const cli = await verifyProof(legacy, { mode: 'fast', examPackageJson: examPackage() });
+    const cli = await verifyProof(legacy, { mode: 'fast', examPackage: examPackage() });
 
     expect(isOverallValid(web)).toBe(false);
     expect(cli.valid).toBe(false);
@@ -440,10 +439,9 @@ describe('the exam-package@1 file given for an exam proof (#941)', () => {
 });
 
 describe('dispatch', () => {
-  it('sends only new-format proofs to the spec entry, never a legacy one', () => {
-    expect(usesSpecEntry(load('casual'))).toBe(true);
-    expect(usesSpecEntry({ version: '1.2.0', proof: { events: [] } })).toBe(false);
-    expect(usesSpecEntry({ kind: 'typing-proof', specVersion: 99 })).toBe(true);
+  it('lets an unsupported version through the shape gate, so it is answered with its version and not a shape error', () => {
+    const unsupported = { version: '2.0.0', somethingNew: true } as unknown as ProofFile;
+    expect(findUnsupportedProofReason(unsupported)).toBeNull();
   });
 
   it('does not apply the legacy shape gate to a new-format proof, but still does for a legacy one', () => {

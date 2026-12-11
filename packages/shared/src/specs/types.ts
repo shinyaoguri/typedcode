@@ -283,7 +283,7 @@ export interface SpecTrustResult {
  * 甘くしない)。`assurance.integrity` (署名 cp・token の失敗を時刻アンカー層に数える) とも、
  * `FullVerificationResult.integrityValid` (問題束縛を含まない) とも別 (system-spec §6.5.3)
  */
-export type SpecIntegrity = IntegrityLevel | 'not-evaluated';
+export type SpecIntegrity = IntegrityLevel;
 
 /**
  * legacy 1.2.0 の元の結果。**共通契約ではない** (仕様ごとに形が違い、#811 の公開型には入れない)。

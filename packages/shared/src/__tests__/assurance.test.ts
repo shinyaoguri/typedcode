@@ -9,6 +9,7 @@ import { deriveAssurance, summarizeAnalysisForAssurance, type AssuranceInput } f
 /** 健全な anchored casual proof の入力 (テストごとに上書きして崩す)。 */
 function healthyInput(): AssuranceInput {
   return {
+    evaluated: true,
     metadataValid: true,
     chainValid: true,
     screenshotsTampered: 0,
@@ -61,6 +62,39 @@ describe('deriveAssurance — integrity', () => {
       exam: { present: true, packageProvided: false },
     };
     expect(deriveAssurance(input).integrity).toBe('proven');
+  });
+});
+
+/**
+ * 検査を実施していない入力 (#995): 対応していない版・仕様と構造不正では、検査の欄がどれも false で来る。
+ * それを改ざん (`failed`) とも「一部だけ未検証」(`partial`) とも読まない。
+ */
+describe('deriveAssurance — not evaluated', () => {
+  /** 検査を実施していない入力の形 (どの検査も通っていない) */
+  const unevaluated = (): AssuranceInput => ({
+    ...healthyInput(),
+    evaluated: false,
+    metadataValid: false,
+    chainValid: false,
+  });
+
+  it('reports integrity as not-evaluated, not failed, when no check was run', () => {
+    expect(deriveAssurance(unevaluated()).integrity).toBe('not-evaluated');
+  });
+
+  it('does not upgrade an unevaluated proof to proven or partial even if every field claims success', () => {
+    const integrity = [false, true].map(
+      (poswSkipped) => deriveAssurance({ ...healthyInput(), evaluated: false, poswSkipped }).integrity
+    );
+    expect(integrity).toEqual(['not-evaluated', 'not-evaluated']);
+  });
+
+  it('does not count time evidence that was never verified', () => {
+    expect(deriveAssurance({ ...healthyInput(), evaluated: false }).temporal).toBe('unanchored');
+  });
+
+  it('does not claim pure typing for an unevaluated proof', () => {
+    expect(deriveAssurance({ ...healthyInput(), evaluated: false }).provenance.pureTyping).toBe(false);
   });
 });
 

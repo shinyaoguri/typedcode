@@ -15,6 +15,7 @@ import {
   DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   describeCheckCode,
   projectSpecResult,
+  unsupportedLayer,
   verifyProofBySpec,
   type CheckpointPublicKey,
   type SpecCheck,
@@ -22,6 +23,7 @@ import {
   type SpecVerificationResult,
   type TypingProofV1Detail,
 } from '../index.js';
+import { frozenContext } from './fixtures/frozenProofFixtures.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
 const DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'frozen-proofs', 'typing-proof-1');
@@ -159,19 +161,77 @@ describe('projectSpecResult: inputs the spec verifier could not take', () => {
       ...casual,
       spec: { ...casual.spec, support: { status: 'unsupported', code: 'kind-not-registered' } },
     };
-    const { result, supported } = projectSpecResult(unsupported, { verifierName: 'verify-cli' });
+    const { result, support } = projectSpecResult(unsupported, { verifierName: 'verify-cli' });
     expect({
-      supported,
+      support,
       valid: result.valid,
       versionStatus: result.versionStatus,
       errorMessage: result.errorMessage,
     }).toEqual({
-      supported: false,
+      support: { status: 'unsupported', code: 'kind-not-registered' },
       valid: false,
       versionStatus: 'malformed',
       errorMessage:
         'Unsupported proof spec (kind / specVersion is not registered in this verifier; use an up-to-date verify-cli)',
     });
+  });
+
+  it.each([
+    ['an unregistered version', '2.0.0', 'Unsupported proof version 2.0.0 (this verify-cli has no verification rules'],
+    ['a malformed version', 'x\n✓ Verification PASSED', 'Proof version is missing or not in MAJOR.MINOR.PATCH form'],
+    ['no version', undefined, 'Proof version is missing or not in MAJOR.MINOR.PATCH form'],
+  ])('names the version problem of a proof with %s without quoting the raw value', async (_label, version, message) => {
+    const proof = { version, proof: { events: [] } };
+    const spec = await verifyProofBySpec(proof, frozenContext());
+    const { result } = projectSpecResult({ proof, events: [], spec }, { verifierName: 'verify-cli' });
+    expect(result.errorMessage).toContain(message);
+    expect(result.errorMessage).not.toContain('PASSED');
+  });
+
+  it('leaves every check of an input that was not evaluated unsuccessful, and claims no signed checkpoint', async () => {
+    const proof = { version: '1.0.0', proof: { events: [] } };
+    const spec = await verifyProofBySpec(proof, frozenContext());
+    const { result } = projectSpecResult({ proof, events: [], spec });
+    expect({
+      valid: result.valid,
+      integrityValid: result.integrityValid,
+      metadataValid: result.metadataValid,
+      rootValid: result.rootValid,
+      chainValid: result.chainValid,
+      finalHashValid: result.finalHashValid,
+      contentValid: result.contentValid,
+      checkpointValid: result.checkpointValid,
+      rootAnchored: result.rootAnchored,
+      signedAnchored: result.signedCheckpoints?.anchored,
+      policyEvaluated: result.policy.evaluated,
+    }).toEqual({
+      valid: false,
+      integrityValid: false,
+      metadataValid: false,
+      rootValid: false,
+      chainValid: false,
+      finalHashValid: false,
+      contentValid: false,
+      checkpointValid: false,
+      rootAnchored: false,
+      signedAnchored: false,
+      policyEvaluated: false,
+    });
+  });
+});
+
+describe('unsupportedLayer', () => {
+  it('counts only a legacy proof of a supported version with a broken structure as metadata', () => {
+    expect([
+      unsupportedLayer({ status: 'unsupported', declared: { version: '1.0.0' }, code: 'version-not-registered' }),
+      unsupportedLayer({ status: 'malformed', code: 'version-missing' }),
+      unsupportedLayer({
+        status: 'malformed',
+        declared: { kind: 'typing-proof', specVersion: 1 },
+        code: 'structure-invalid',
+      }),
+      unsupportedLayer({ status: 'malformed', declared: { version: '1.2.0' }, code: 'structure-invalid' }),
+    ]).toEqual(['version', 'version', 'version', 'metadata']);
   });
 });
 

@@ -106,7 +106,7 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 | フラグ | 対象読者 | 出力内容 |
 |---|---|---|
 | `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis}`。分析器の評価ハーネスの入口 |
-| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
+| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
 | `--analysis-bundle <out.json>` (Tier A) | **その授業の採点者** (授業内レビュー) | proof ごとの `{filename, schema, notice, integrityValid, processSummary, analysis, assurance}` |
 | `--aggregate-bundle <out.json>` (Tier S) | 集計・研究 (授業の外を含む) | proof ごとの `{schema, notice, integrityValid, processSummary, analysis, assurance}` を数値とカテゴリだけに絞ったもの |
 
@@ -191,6 +191,16 @@ Anchoring:   VERIFIED (12 signed checkpoints, 100.0% coverage)
 - `--require-screen-share`: その proof のチェーンに画面共有の開始 (`screenShareStart`) があること。code は `screen-share-not-recorded` / `screen-share-opted-out` (共有なしを選んだ)
 - 画像は **proof ごとに帰属**させます。ZIP の画像はセッション単位で全タブ共通ですが、その proof のチェーンが記録した画像だけをその proof の証拠に数えます。画像が 1 枚あるだけでは、試験全体を監視済みとはみなしません
 - 要件を立てると、整合性が通った proof に `--- Monitoring ---` 節が出ます。画像のそろい方と、画面共有の時間・**空白** (共有していない区間。始める前・停止・共有なしの選択と、その長さ) を並べます。**空白は報告だけで、今は合否に効きません** (許容値は #724 の実測の後に決めます)。`--result-json` の要素にも `monitoring` が入ります
+- 画面共有の記録があれば、共有中の**離脱** (ウィンドウのフォーカスを失った区間) と撮影の間隔も並びます (#724)。これも報告だけで、合否に効きません。`--result-json` では `monitoring.observation` に入ります
+
+  | 項目 | 意味 |
+  |---|---|
+  | `absences` | 共有中に始まった離脱の回数 |
+  | `shortAbsences` / `shortAbsenceTotalMs` | そのうち 5 秒未満で戻ったもの (`SHORT_ABSENCE_MS`。ちょうど 5 秒は含まない) の回数と、離れていた時間の合計 (ミリ秒) |
+  | `absencesWithoutCapture` | 離脱から、戻って 5 秒 (`ABSENCE_CAPTURE_GRACE_MS`) までに撮影の記録が 1 件も無い離脱の数。次の離脱・共有の終わりが先ならそこまで |
+  | `longestCaptureIntervalMs` | 共有中に撮影の記録が無かった最長の区間 (ミリ秒)。共有の始まり・終わりとの間も数える。共有の記録が無ければ `null` (出力にも並びません) |
+
+  共有していない時間は、どの値にも入りません。撮影できるのは共有した画面だけなので、別の端末や共有の範囲の外は写りません。離脱の画像に離脱先の画面が写っているとも限りません。`absencesWithoutCapture` は、正直な提出でも増えます (短い時間に往復を繰り返すと editor の上限で 1 枚に畳まれ、旧い版の editor は 5 秒未満の離脱を撮りません)
 - **要件未達は不正の認定ではありません。** 撮影や通信の障害でも起きます。提出物は保存・救出・検証されているので、採点者が学生と確かめてください (出力にも 1 行添えます)。配慮が要る受験者 (画面共有ができない事情がある等) には、この 2 つの要件を使わないでください
 - Web の検証画面は同じ要約を「監視の記録」の行に表示するだけで、受理の判定はしません
 
@@ -290,15 +300,23 @@ graded/
 6. **署名済みチェックポイント検証**: 任意。サーバ署名・連結ハッシュ・時刻整合を検証
 7. **試験束縛検証** (ADR-0006): `proof.exam` があれば root 束縛 (自己完結) を検証し、`--exam-package` 指定時は署名・packageHash・問題内容ハッシュ・time-box まで検証する。**`--exam-package` を渡したのに `exam` ブロックが無い proof は invalid (exit 1)** — 採点ゲートを黙って無効化させない (#218)
 
-**新仕様 `typing-proof@1` の proof** (#933): `kind: "typing-proof"` と `specVersion: 1` を持つ proof (`version` は持たない) は、shared の仕様別の入口 (`verifyProofBySpec`) で検証し、結果を上と同じ出力 (三層保証・`--result-json`・exit code) に写します。proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様の proof を同じ ZIP・同じ実行で混ぜて検証できます。legacy の proof の検証と出力は変わりません。
+**新仕様 `typing-proof@1` の proof** (#933): `kind: "typing-proof"` と `specVersion: 1` を持つ proof (`version` は持たない) も、legacy 1.2.0 の proof と同じ出力 (三層保証・`--result-json`・exit code) で検証します。proof ごとに仕様を見分けるので、2 つの形式の proof を同じ ZIP・同じ実行で混ぜて検証できます。
 
 - **出力**: `--- Details ---` に `Spec:` と、チェーンに記録された言語の切り替えの履歴 (`Language history:` の下に `event #N: <言語>`) を出します。`--result-json` には `spec` と `languageHistory` が付きます
-- **新仕様の検査**: PoSW の反復数は仕様の 1,000 回で、legacy の 10,000 回の proof を新仕様として名乗らせても落ちます (`failedCheck: "chain"`)。申告の `language` はチェーンの言語の履歴の最後と一致が要り、書き換えると落ちます (`failedCheck: "metadata"`)。署名 cp の鍵・token の鍵・出題者鍵は、同梱の registry にある鍵だけを信頼します (任意の鍵を信頼させる口はありません)。staging の鍵は `--allow-staging-keys` を付けたときだけ数えます (付けなければ、staging の鍵で署名された証拠は鍵を信頼できない失敗として exit 1 になります。legacy は時刻証拠に数えないだけで失敗にはしません)
+- **新仕様の検査**: PoSW の反復数は仕様の 1,000 回で、legacy の 10,000 回の proof を新仕様として名乗らせても落ちます (`failedCheck: "chain"`)。申告の `language` はチェーンの言語の履歴の最後と一致が要り、書き換えると落ちます (`failedCheck: "metadata"`)。署名 cp の鍵・token の鍵・出題者鍵は、同梱の registry にある鍵だけを信頼します (任意の鍵を信頼させる口はありません)。staging の鍵は `--allow-staging-keys` を付けたときだけ数えます (付けなければ、legacy と同じく時刻の証拠に数えないだけで、失敗にはしません)
 - **試験**: `--exam-package` に `exam-package@1` を渡すと、署名・packageHash・識別子・問題の hash・starter・許可言語までの束縛を 1 つの検査として検証します (`--- Exam binding ---` に `Binding: PASS / FAIL`)。別のパッケージや改ざんしたパッケージ、legacy の `.tcexam` では失敗します
 - **時刻アンカー**: 新仕様の署名 cp も、事後の一括署名 (post-hoc) を legacy と同じ規則で照合します (#939)。正直な proof の Timeline は legacy と同じ条件で `ANCHORED` になり、疑いがあれば `PARTIAL` に下がって `Post-hoc batch signing suspected` の行が出ます (整合性と exit code は変わりません)。照合の結果が無い場合だけは、照合していないものを「事後ではない」と読ませないよう `PARTIAL` で止め、出力に理由を 1 行出します (試験の `EXAM-T0` は影響しません)
-- **対象外**: legacy の入口の置き換え・版のゲートの撤去・SDK 化は [#811](https://github.com/shinyaoguri/typedcode/issues/811) で行います
 
-**形式バージョンのゲート** (#223): proof の `version` が `MIN_SUPPORTED_VERSION` 未満・`MAJOR.MINOR.PATCH` 以外・欠落のとき、`Error:` に version の理由を出して **exit 1** にします。この検証器が知る major を超える `version` (例 `2.0.0`) は reject せず、合否の直下に `! proof format version … is newer than this verifier supports` の warning を出します (exit code は他の検査で決まります。意味が変わったフィールドを旧規則で読んでいる恐れがあるので、最新の verify-cli で確かめ直してください)。`--exam-package` の `.tcexam` が未知の `formatVersion` のときは、形式不正とは別の文言 (新しい形式なら最新の verify-cli を使う旨) を stderr に出して exit 1 です。
+### 対応する版
+
+検証できるのは、検証規則を持つ legacy の `1.2.0` と新仕様 `typing-proof@1` だけです (#995)。それ以外の版 (`1.0.0`・`1.1.0`・この検証器が知らない新しい版) と、版が無い・読めない proof は、検査を 1 つも実施せずに **exit 1** にします。
+
+- `Error:` に対応していない版である旨を出し、`Integrity` と各検査の行は `NOT EVALUATED` になります。**改ざんが見つかったという意味ではありません**。検査していないので、正しいとも正しくないとも言えない状態です
+- `--result-json` は `failedCheck: "version"` になり、`support` が付きます (例: `{"status": "unsupported", "declared": {"version": "2.0.0"}, "code": "version-not-registered"}`)。対応している proof には `support` は付きません
+- 新しい版の proof なら、最新の verify-cli で検証してください。`1.0.0`・`1.1.0` の proof には、当時の規則で検証したと言える検証器がありません
+- 版は `1.2.0` なのに構造が合わない proof は、`failedCheck: "metadata"` と `support.status: "malformed"` になります
+
+`--exam-package` の `.tcexam` が未知の `formatVersion` のときは、形式不正とは別の文言 (新しい形式なら最新の verify-cli を使う旨) を stderr に出して exit 1 です。
 
 > 注: export 前アテステーション (`preExportAttestation`) の `signature` は **CLI でも verify(web) でも検証しません**。新しい proof では `'unsigned'` で、旧い proof に残る HMAC 値は legacy として読むだけです (署名は [#415](https://github.com/shinyaoguri/typedcode/issues/415) でやめました。どちらの proof も検証結果は同じです)。人間ゲートの暗号的な証拠は **セッション開始トークン** (ADR-0017) が担い、公開鍵レジストリだけで**オフライン検証**されます (`--require-root-anchor` 参照)。analysis レポート (ADR-0009) は advisory で判定には使いません。
 

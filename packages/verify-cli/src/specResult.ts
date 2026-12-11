@@ -1,15 +1,14 @@
 /**
- * 仕様別の入口 (`verifyProofBySpec`) の共通の結果を、verify-cli の既存の出力 (三層保証・分析・exit code) が読む形へ写す (#933 / #916 D1)。
+ * 仕様別の入口 (`verifyProofBySpec`) の共通の結果を、verify-cli の既存の出力 (三層保証・分析・exit code) が読む形へ写す (#933 / #995)。
  *
- * 純関数だけを置く。試験束縛を除く写し (`FullVerificationResult` の形の射影・言語の履歴・post-hoc の照合の有無) は
- * shared の `projectSpecResult` が持ち、verify (web) と同じ関数を呼ぶ (#942。規則はそちらの冒頭と
- * [docs/spec-dispatch.md](../docs/spec-dispatch.md))。ここに残すのは、出力の形が Web と違う試験束縛の写し (`CLIExamResult`) だけ。
+ * 純関数だけを置く。写し方の規則 (`FullVerificationResult` の形の射影・言語の履歴・post-hoc の照合の有無・試験束縛の判定と内訳) は
+ * shared の `projectSpecResult` / `projectExamBinding` が持ち、verify (web) と同じ関数を呼ぶ (#942。規則はそちらの冒頭と
+ * [docs/spec-dispatch.md](../docs/spec-dispatch.md))。ここに残すのは、出力の形が Web と違う `CLIExamResult` の組み立てだけ。
  */
 
 import {
+  projectExamBinding,
   projectSpecResult as projectSharedSpecResult,
-  describeCheckCode,
-  type ExamBindingVerificationResult,
   type SpecResultProjection,
   type SpecVerificationResult,
   type TypingProofV1Detail,
@@ -22,7 +21,7 @@ export type LanguageHistoryEntry = NonNullable<TypingProofV1Detail['languageHist
 type Events = ReadonlyArray<{ inputType?: string | null }>;
 
 /** 写像の結果。`verify.ts` が後半の処理に渡す */
-export interface SpecProjection extends Omit<SpecResultProjection, 'supported'> {
+export interface SpecProjection extends SpecResultProjection {
   exam: CLIExamResult | undefined;
 }
 
@@ -30,92 +29,46 @@ interface ProofClaims {
   exam?: { examId: string; problemId: string; variant?: string | null };
 }
 
-const NO_EXAM_BLOCK_REASON = 'Proof has no exam block';
-
-/** 失敗した束縛 (全項目 false)。理由だけを持つ。個別の項目が false なのは「通らなかった」であって「その検査が失敗した」ではない */
-export function rejectedBinding(reason: string): ExamBindingVerificationResult {
-  return {
-    valid: false,
-    packageSignatureValid: false,
-    packageHashMatches: false,
-    rootMatches: false,
-    problemContentHashMatches: false,
-    identifiersMatch: false,
-    timeBox: null,
-    reason,
-  };
-}
-
-function projectExam(
-  claims: ProofClaims,
-  spec: SpecVerificationResult,
-  packageProvided: boolean,
-  rootValid: boolean
-): CLIExamResult | undefined {
-  const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail.examBinding : undefined;
-  const check = spec.checks.problemBinding;
-  if (!claims.exam) {
-    // #218: package を渡したのに exam ブロックが無い proof も失敗にする (採点ゲートのサイレント無効化を許さない)
-    return packageProvided
-      ? {
-          present: false,
-          packageProvided: true,
-          rootBindingValid: false,
-          binding: rejectedBinding(NO_EXAM_BLOCK_REASON),
-        }
-      : undefined;
-  }
-  const verifiedIds = check.status === 'pass' ? detail?.verifiedIds : undefined;
-  let binding: ExamBindingVerificationResult | undefined;
-  if (packageProvided) {
-    binding =
-      check.status === 'pass'
-        ? {
-            valid: true,
-            packageSignatureValid: true,
-            packageHashMatches: true,
-            rootMatches: rootValid,
-            problemContentHashMatches: true,
-            identifiersMatch: true,
-            timeBox: detail?.timeBox ?? null,
-            ...(verifiedIds ? { verifiedIds } : {}),
-            ...(detail?.starter ? { starter: detail.starter } : {}),
-          }
-        : {
-            ...rejectedBinding(describeCheckCode(check.code)),
-            timeBox: detail?.timeBox ?? null,
-            ...(detail?.starter ? { starter: detail.starter } : {}),
-          };
-  }
-  return {
-    present: true,
-    examId: verifiedIds?.examId ?? claims.exam.examId,
-    problemId: verifiedIds?.problemId ?? claims.exam.problemId,
-    variant: verifiedIds ? verifiedIds.variant : (claims.exam.variant ?? null),
-    identifiersVerified: verifiedIds !== undefined,
-    packageProvided,
-    rootBindingValid: rootValid,
-    binding,
-    // typing-proof@1 の束縛は 1 つの検査 (署名・packageHash・識別子・復号・問題の hash・starter・許可言語) なので、段ごとの合否を作らない
-    ...(binding ? { bindingSummary: { valid: binding.valid } } : {}),
-  };
-}
-
 export interface ProjectInput {
-  /** `verifyProofBySpec` に渡した入力そのもの (新形式の識別子を持つ入力) */
+  /** `verifyProofBySpec` に渡した入力そのもの */
   proof: unknown;
   events: Events;
   spec: SpecVerificationResult;
-  packageProvided: boolean;
+  /** `verifyProofBySpec` に渡した問題パッケージ。undefined = 渡していない */
+  examPackage: unknown;
+}
+
+function projectExam(input: ProjectInput, rootValid: boolean): CLIExamResult | undefined {
+  // 検査していない入力の exam ブロックは語らない
+  if (input.spec.support.status !== 'supported') return undefined;
+  const claims = (input.proof as ProofClaims).exam;
+  const projected = projectExamBinding(input);
+  if (!claims) {
+    // #218: package を渡したのに exam ブロックが無い proof も結果に載せる (present: false)。
+    // 黙って無視すると採点者に何も見えないまま exit 0 で通る。
+    return projected
+      ? { present: false, packageProvided: true, rootBindingValid: false, binding: projected.binding }
+      : undefined;
+  }
+  const binding = projected?.binding;
+  // #273: 束縛が合格したときだけ検証済み manifest 側の識別子を載せる。それ以外 (package 未提供・
+  // 束縛失敗) は proof の自己申告値のままで、identifiersVerified=false で区別する。
+  const verifiedIds = binding?.valid ? binding.verifiedIds : undefined;
+  return {
+    present: true,
+    examId: verifiedIds?.examId ?? claims.examId,
+    problemId: verifiedIds?.problemId ?? claims.problemId,
+    variant: verifiedIds ? verifiedIds.variant : (claims.variant ?? null),
+    identifiersVerified: verifiedIds !== undefined,
+    packageProvided: projected !== undefined,
+    rootBindingValid: rootValid,
+    binding,
+    ...(projected && !projected.stepwise ? { bindingSummary: { valid: projected.binding.valid } } : {}),
+  };
 }
 
 /** `verifyProofBySpec` の結果を、`FullVerificationResult` の形の射影と表示用の値に写す */
 export function projectSpecResult(input: ProjectInput): SpecProjection {
-  const { supported, ...projection } = projectSharedSpecResult(input, { verifierName: 'verify-cli' });
-  return {
-    ...projection,
-    exam: supported
-      ? projectExam(input.proof as ProofClaims, input.spec, input.packageProvided, projection.result.rootValid === true)
-      : undefined,
-  };
+  const projection = projectSharedSpecResult(input, { verifierName: 'verify-cli' });
+  return { ...projection, exam: projectExam(input, projection.result.rootValid === true) };
 }

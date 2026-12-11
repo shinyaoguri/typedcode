@@ -34,9 +34,9 @@ import {
   type ExamSessionContext,
   type FingerprintComponents,
   type ScreenshotCaptureData,
-  type ProofVersionStatus,
   type ScreenshotVerificationSummary,
   type SessionStartToken,
+  type SpecSupport,
   type VerificationMode,
 } from '@typedcode/shared';
 import {
@@ -47,6 +47,8 @@ import {
 import { buildSamplePackage, makeExamAuthority } from '../../../../shared/src/__tests__/fixtures/examFixtures.js';
 import { verifyProof } from '../../../../verify-cli/src/verify.js';
 import { formatResult } from '../../../../verify-cli/src/output.js';
+import { ProgressBar } from '../../../../verify-cli/src/progress.js';
+import { buildResultEntry } from '../../../../verify-cli/src/resultJson.js';
 import { TrustCalculator } from '../TrustCalculator.js';
 import { buildAssuranceInput, isOverallValid, runProofVerification } from '../proofVerification.js';
 import { summarizeTabScreenshots } from '../screenshotSummary.js';
@@ -337,11 +339,11 @@ interface ParityConclusion {
   assurance: AssuranceResult;
   exam: { present: boolean; packageProvided: boolean; bindingValid?: boolean } | null;
   /**
-   * proof.version のゲート (#223)。`status` は shared の分類、`warns` は「検証器より新しい」warning を
-   * 出したか (web は TrustCalculator の issue、CLI は formatResult の行)、`errorMentionsVersion` は
-   * 不合格の理由に version が出たか。
+   * 仕様への対応の判定 (#995)。`blamed` は検査を実施しなかった proof で失敗の理由に挙げた層
+   * (web は TrustCalculator の error、CLI は `--result-json` の `failedCheck`)。検査を実施した proof では null。
    */
-  version: { status: ProofVersionStatus | undefined; warns: boolean; errorMentionsVersion: boolean };
+  support: SpecSupport;
+  blamed: string | null;
 }
 
 interface ConclusionOptions {
@@ -382,11 +384,14 @@ async function webConclusion(
           bindingValid: result.exam.binding?.valid,
         }
       : null,
-    version: {
-      status: result.versionStatus,
-      warns: trust.issues.some((i) => i.component === 'version' && i.severity === 'warning'),
-      errorMentionsVersion: /version/i.test(result.message ?? ''),
-    },
+    support: result.support,
+    blamed:
+      result.support.status === 'supported'
+        ? null
+        : trust.issues
+            .filter((i) => i.severity === 'error')
+            .map((i) => i.component)
+            .join(','),
   };
 }
 
@@ -398,7 +403,7 @@ async function cliConclusion(
 ): Promise<ParityConclusion> {
   const result = await verifyProof(proof, {
     mode: options.mode ?? 'fast',
-    examPackageManifest: options.manifest,
+    examPackage: options.manifest,
     signedCheckpointKeyRegistry: registry,
     screenshotSummary: options.screenshots,
     allowStagingKeys: options.trustStagingKeys,
@@ -413,12 +418,8 @@ async function cliConclusion(
           bindingValid: result.exam.binding?.valid,
         }
       : null,
-    version: {
-      status: result.versionStatus,
-      // 色は TTY 依存で付くので、警告文の本体だけを見る (ANSI の有無に左右されない)。
-      warns: formatResult(result).includes('newer than this verifier supports'),
-      errorMentionsVersion: /version/i.test(result.errorMessage ?? ''),
-    },
+    support: result.support,
+    blamed: result.support.status === 'supported' ? null : buildResultEntry('p', result.valid, result).failedCheck,
   };
 }
 
@@ -431,7 +432,8 @@ function expectSameConclusion(web: ParityConclusion, cli: ParityConclusion): voi
   expect(web.valid).toBe(cli.valid);
   expect(comparableAssurance(web.assurance)).toEqual(comparableAssurance(cli.assurance));
   expect(web.exam).toEqual(cli.exam);
-  expect(web.version).toEqual(cli.version);
+  expect(web.support).toEqual(cli.support);
+  expect(web.blamed).toBe(cli.blamed);
 }
 
 let testKey: TestKey;
@@ -676,6 +678,26 @@ describe('web ↔ CLI parity (#216)', () => {
     expect(cli.assurance.integrity).toBe('failed');
   });
 
+  it('reports the progress of every event of a legacy proof to the web handler and to the CLI progress bar (#995)', async () => {
+    const proof = await buildPlainProof();
+    const web: number[] = [];
+    await runProofVerification(proof, { mode: 'fast', onChainProgress: (current) => web.push(current) });
+    const update = vi.spyOn(ProgressBar.prototype, 'update');
+    let cli: number[];
+    try {
+      await cliConclusion(proof, registry);
+      cli = update.mock.calls.map(([current]) => current);
+    } finally {
+      update.mockRestore();
+    }
+
+    const total = proof.proof.events.length;
+    expect(total).toBeGreaterThan(0);
+    expect(Math.max(...web)).toBe(total);
+    // CLI は最後に complete() が 100% を描くので、その前までが同じ並びになる
+    expect(cli.slice(0, web.length)).toEqual(web);
+  });
+
   it('agrees on an unanchored casual proof (no signed checkpoints)', async () => {
     const proof = await buildPlainProof();
 
@@ -833,10 +855,10 @@ describe('web ↔ CLI parity (#216)', () => {
     expect(cli.assurance.integrity).not.toBe('failed');
   });
 
-  // #223: proof.version のゲート。version は typingProofHash の入力ではないので、名乗り替えても
+  // #223 / #995: proof.version のゲート。version は typingProofHash の入力ではないので、名乗り替えても
   // 他の検査は無傷 — 結論の差は version だけから生じる。
-  describe('proof version gate (#223)', () => {
-    it('agrees that a current-version proof raises no version warning', async () => {
+  describe('proof version gate (#223 / #995)', () => {
+    it('agrees that a proof of the supported version is evaluated', async () => {
       const proof = await buildPlainProof();
 
       const web = await webConclusion(proof, registry);
@@ -844,40 +866,56 @@ describe('web ↔ CLI parity (#216)', () => {
 
       expectSameConclusion(web, cli);
       expect(cli.valid).toBe(true);
-      expect(cli.version).toEqual({ status: 'current', warns: false, errorMentionsVersion: false });
-    });
-
-    it('agrees that a newer-major proof stays valid but warns on both paths', async () => {
-      const proof = { ...(await buildPlainProof()), version: '2.0.0' } as ProofFile;
-
-      const web = await webConclusion(proof, registry);
-      const cli = await cliConclusion(proof, registry);
-
-      expectSameConclusion(web, cli);
-      expect(cli.valid).toBe(true);
-      expect(cli.version).toEqual({ status: 'newer', warns: true, errorMentionsVersion: false });
+      expect([cli.support.status, cli.blamed]).toEqual(['supported', null]);
     });
 
     it.each([
-      ['below the minimum supported version', '0.9.0', 'tooOld'],
-      ['not MAJOR.MINOR.PATCH', '1.2.0-beta', 'malformed'],
-      ['missing', undefined, 'malformed'],
+      ['1.0.0, whose rules were never fixed', '1.0.0', 'version-not-registered'],
+      ['1.1.0, whose rules were never fixed', '1.1.0', 'version-not-registered'],
+      ['a newer major', '2.0.0', 'version-not-registered'],
+      ['a newer minor', '1.3.0', 'version-not-registered'],
+      ['an older one', '0.9.0', 'version-not-registered'],
+      ['not MAJOR.MINOR.PATCH', '1.2.0-beta', 'version-malformed'],
     ] as const)(
-      'agrees that a proof whose version is %s is rejected with a version reason',
-      async (_label, version, status) => {
-        const base = await buildPlainProof();
-        const proof = { ...base, version } as ProofFile;
+      'agrees that a proof whose version is %s is rejected as not evaluated, blaming the version',
+      async (_label, version, code) => {
+        const proof = { ...(await buildPlainProof()), version } as ProofFile;
 
         const web = await webConclusion(proof, registry);
         const cli = await cliConclusion(proof, registry);
 
         expectSameConclusion(web, cli);
         expect(cli.valid).toBe(false);
-        expect(cli.version).toEqual({ status, warns: false, errorMentionsVersion: true });
-        // 整合性 (改ざん耐性) の主張は version では変わらない — 改ざん告発に化けさせない。
-        expect(cli.assurance.integrity).not.toBe('failed');
+        expect([cli.support.code, cli.blamed]).toEqual([code, 'version']);
+        // 対応していないことは改ざんの証拠ではない — 改ざん告発に化けさせない。
+        expect(cli.assurance.integrity).toBe('not-evaluated');
       }
     );
+
+    it('agrees that a tampered proof of the supported version is failed, not merely unevaluated', async () => {
+      const base = await buildPlainProof();
+      const proof = { ...base, content: `${base.content}x` } as ProofFile;
+
+      const web = await webConclusion(proof, registry);
+      const cli = await cliConclusion(proof, registry);
+
+      expectSameConclusion(web, cli);
+      expect([cli.valid, cli.assurance.integrity]).toEqual([false, 'failed']);
+    });
+
+    it('agrees that a supported version with a broken structure is blamed on the structure, not the version', async () => {
+      const proof = { ...(await buildPlainProof()), checkpoints: { not: 'an array' } } as unknown as ProofFile;
+
+      const web = await webConclusion(proof, registry);
+      const cli = await cliConclusion(proof, registry);
+
+      expectSameConclusion(web, cli);
+      expect([cli.support.code, cli.blamed, cli.assurance.integrity]).toEqual([
+        'structure-invalid',
+        'metadata',
+        'not-evaluated',
+      ]);
+    });
   });
 
   /**

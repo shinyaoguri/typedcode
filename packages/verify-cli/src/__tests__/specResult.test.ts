@@ -34,7 +34,7 @@ async function verifiedFrozen(
 describe('projectSpecResult', () => {
   it('projects an honest typing-proof@1 result as valid', async () => {
     const { proof, events, spec } = await verifiedFrozen('casual');
-    const { result } = projectSpecResult({ proof, events, spec, packageProvided: false });
+    const { result } = projectSpecResult({ proof, events, spec, examPackage: undefined });
     expect(result.integrityValid).toBe(true);
     expect(result.valid).toBe(true);
   });
@@ -47,7 +47,7 @@ describe('projectSpecResult', () => {
         ...spec,
         checks: { ...spec.checks, [name]: { ...spec.checks[name], status: 'not-checked' } },
       };
-      const { result } = projectSpecResult({ proof, events, spec: tampered, packageProvided: false });
+      const { result } = projectSpecResult({ proof, events, spec: tampered, examPackage: undefined });
       expect(result.integrityValid).toBe(false);
       expect(result.valid).toBe(false);
     }
@@ -55,7 +55,7 @@ describe('projectSpecResult', () => {
 
   it('carries the post-hoc comparison of the signed checkpoints over, so the timeline is not capped (#939)', async () => {
     const { proof, events, spec } = await verifiedFrozen('session');
-    const projection = projectSpecResult({ proof, events, spec, packageProvided: false });
+    const projection = projectSpecResult({ proof, events, spec, examPackage: undefined });
     expect({
       postHoc: projection.result.signedCheckpoints?.temporal?.postHocSuspected,
       unchecked: projection.postHocUnchecked,
@@ -69,7 +69,7 @@ describe('projectSpecResult', () => {
       ...spec,
       detail: { ...detail, signedCheckpoints: { ...detail.signedCheckpoints!, temporal: null } },
     };
-    const projection = projectSpecResult({ proof, events, spec: withoutTemporal, packageProvided: false });
+    const projection = projectSpecResult({ proof, events, spec: withoutTemporal, examPackage: undefined });
     expect(projection.postHocUnchecked).toBe(true);
   });
 });
