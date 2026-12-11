@@ -31,5 +31,10 @@ export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [
   // ターミナルのパネルを開くと、ステータスバーの実行系の表示 (not-ready の `Clang`) が color-contrast に掛かる。
   // パネルを閉じた起動直後の画面では出ない。巡回でパネルを開くのは引数のダイアログ (#712) が最初で、
   // ダイアログを開く前 (パネルを開いただけ) の画面でも同じく出るので、ダイアログの違反ではない既存の不具合 (#971 の `.runtime-state-indicator.not-ready`)
-  { rule: 'color-contrast', target: '#runtime-state-indicator', screens: ['casual-run-args'], issue: 971 },
+  {
+    rule: 'color-contrast',
+    target: '#runtime-state-indicator',
+    screens: ['casual-run-args', 'casual-run-files'],
+    issue: 971,
+  },
 ];

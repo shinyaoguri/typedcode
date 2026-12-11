@@ -6,7 +6,9 @@ import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/or
 import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
 import { E2E_PORTS } from '../ports.js';
 import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
-import { enlargeTerminal } from './helpers/cExecution.js';
+import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
+import { showTerminal } from './helpers/runArgs.js';
+import { readRunOutputs, setRunFiles, textFile } from './helpers/runFiles.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /** `vite preview` が配る editor の dist */
@@ -811,6 +813,31 @@ test('production build: @nightly C の行入力と EOF (Ctrl+D・「入力終了
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
   await expect(terminal.locator('.xterm-rows')).toContainText('count-5-2');
   await expect(page.locator('#stdin-eof-btn')).toBeHidden();
+  expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * 実行で使うファイル (#705) は、ファイル選択 → 実行系の Worker → Blob のダウンロードと、本番の CSP と chunk を通る経路を
+ * 足す。細かい検査は dev の `code-execution-c-run-files.spec.ts` が見る。clang の webc を外部から取るので `@nightly`。
+ */
+test('production build: @nightly 選んだ入力ファイルを C が読み、生成物をダウンロードできる (#705)', async ({
+  page,
+}) => {
+  test.setTimeout(360_000);
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.typeCode(
+    '#include <stdio.h>\nint main(void){int x,s=0;FILE*i=fopen("input.txt","r"),*o=fopen("output/result.txt","w");' +
+      'while(fscanf(i,"%d",&x)==1)s+=x;fprintf(o,"sum=%d\\n",s);return fclose(o);}'
+  );
+  await showTerminal(page);
+  await setRunFiles(page, [textFile('input.txt', '10\n20\n30\n')]);
+
+  expect(await runAndWait(page), await terminalText(page)).toBe('success');
+
+  expect(await readRunOutputs(page)).toEqual({ 'output/result.txt': 'sum=60\n' });
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 

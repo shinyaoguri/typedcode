@@ -93,13 +93,15 @@ import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
 import { RunArgsButton } from './ui/components/RunArgsButton.js';
 import { RunArgsStore } from './services/RunArgsStore.js';
+import { RunFilesButton } from './ui/components/RunFilesButton.js';
+import { RunFiles, runOutputMessage } from './execution/RunFiles.js';
 import { CodeExecutionController } from '@typedcode/code-runtime/execution';
 import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
 import { ProofExporter } from './export/ProofExporter.js';
 import { createRescueExporter, downloadBlobAsFile, type RescueExporter } from './export/RescueExporter.js';
 import { RuntimeManager } from './execution/RuntimeManager.js';
-import { TabUIController } from './ui/tabs/TabUIController.js';
+import { TabUIController, tabFullFilename } from './ui/tabs/TabUIController.js';
 import { LogViewerPanel } from './ui/components/LogViewerPanel.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
 import { ExamStartGate, type ExamGatePlace } from './ui/components/ExamStartGate.js';
@@ -872,6 +874,17 @@ function initializeCodeExecution(): void {
     );
   };
 
+  // 入力ファイルと生成物 (#705)。自由利用だけで、無ければボタンを出さず、実行にも渡さない (従来の実行のまま)
+  const runFiles = ctx.capabilities.runFiles ? new RunFiles() : null;
+  const runFilesBtn = document.getElementById('run-files-btn') as HTMLButtonElement | null;
+  if (runFiles && runFilesBtn) {
+    new RunFilesButton(runFilesBtn, {
+      files: runFiles,
+      getActiveLanguage: () => ctx.tabManager?.getActiveTab()?.language ?? null,
+      download: downloadBlobAsFile,
+    });
+  }
+
   ctx.codeExecution.setTerminal(ctx.terminal!);
   // 試験の許可言語 (#727): 実行開始の境界。復元や直接の状態変更で非許可の言語になったタブも止める
   ctx.codeExecution.setLanguageGate((language) => {
@@ -883,6 +896,7 @@ function initializeCodeExecution(): void {
       runCodeBtn?.classList.add('running');
       stopCodeBtn?.classList.remove('hidden');
       ctx.terminalPanel.show();
+      runFiles?.beginRun();
     },
     onRunEnd: () => {
       runCodeBtn?.classList.remove('running');
@@ -903,6 +917,13 @@ function initializeCodeExecution(): void {
     onRecordEvent: (event, ownerTabId) => recordToOwnerTab(ctx.eventRecorder, event, ownerTabId),
     onShowErrors: (errors, ownerTabId) => showErrorsInOwnerTab(ctx.tabManager, ownerTabId, errors, setModelMarkers),
     onClearErrors: (ownerTabId) => clearErrorsInOwnerTab(ctx.tabManager, ownerTabId, setModelMarkers),
+    // 生成物 (#705)。proof には記録しない
+    onOutputFiles: (output, ownerTabId) => {
+      const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
+      runFiles?.receiveOutput(output, { tabId: ownerTabId, tabName: owner ? tabFullFilename(owner) : null });
+      const message = runOutputMessage(output);
+      if (message) ctx.terminal?.writeInfo(`${message}\n`);
+    },
   });
 
   const handleRunCode = async (): Promise<void> => {
@@ -918,6 +939,8 @@ function initializeCodeExecution(): void {
       ownerTabId: activeTab.id,
       // プログラムの引数 (#712)。実行の入力で proof には記録しない。controller が開始時に複製して固定する
       args: RunArgsStore.get(activeTab.id),
+      // 入力ファイル (#705)。これも proof には記録せず、controller が開始時に中身ごと複製して固定する
+      inputFiles: runFiles?.inputFilesFor(activeTab.language),
     });
   };
 

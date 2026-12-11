@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_EDITOR_MODES,
   capabilitiesFor,
+  capabilitiesWithPolicy,
   instanceGuardName,
   MODE_CAPABILITIES,
   resolveEditorLocation,
@@ -124,10 +125,16 @@ describe('capabilitiesFor', () => {
     expect(capabilitiesFor('assignment').screenshots).toBe(false);
   });
 
-  it('keeps assignment like casual but with screenshots off and a problem panel (ADR-0015)', () => {
+  it('gives the run files (#705) to casual only, also when a class package policy overrides the capabilities', () => {
+    expect(ALL_EDITOR_MODES.filter((m) => capabilitiesFor(m).runFiles)).toEqual(['casual']);
+    const policy = { screenshots: true, fullscreenTracking: true, preExportBestEffort: true };
+    expect(ALL_EDITOR_MODES.filter((m) => capabilitiesWithPolicy(m, policy).runFiles)).toEqual(['casual']);
+  });
+
+  it('keeps assignment like casual but with screenshots and run files off and a problem panel (ADR-0015)', () => {
     const casual = capabilitiesFor('casual');
     const assignment = capabilitiesFor('assignment');
-    expect(assignment).toEqual({ ...casual, screenshots: false, problemPanel: true });
+    expect(assignment).toEqual({ ...casual, screenshots: false, problemPanel: true, runFiles: false });
   });
 
   it('lets class and assignment load an unsealed problem (problemPanel without a seal)', () => {

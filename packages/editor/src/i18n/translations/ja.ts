@@ -725,6 +725,59 @@ export const ja: TranslationKeys = {
     errorStorage: 'ブラウザの保存領域に書き込めず、引数を保存できませんでした。',
   },
 
+  runFiles: {
+    button: 'ファイル',
+    buttonTitle: 'ファイル (入力 ${inputs} 個、生成物 ${outputs} 個)',
+    dialogTitle: '実行で使うファイル',
+    unsupported:
+      'いまのタブの言語では、ここのファイルは使われません。ファイルを読み書きできるのは C / C++ の実行だけです。',
+    inputsHeading: '入力ファイル',
+    inputsDescription:
+      'プログラムからは fopen("名前", "r") で読めます。プログラムが書き換えても、PC 上の元のファイルとこの一覧は変わりません。最大 ${maxInputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
+    inputsEmpty: '入力ファイルはありません。',
+    add: 'ファイルを追加',
+    remove: '${name} を一覧から外す',
+    notAdded: '追加していません。',
+    outputsHeading: '生成されたファイル',
+    outputsDescription:
+      'プログラムが output フォルダに書いたファイルだけを取り出せます (例: fopen("output/result.txt", "w"))。フォルダは用意してあります。次に実行すると、この一覧は空になります。最大 ${maxOutputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
+    outputsOwner: '${name} の実行で作られたファイル:',
+    outputsEmpty: '取り出せるファイルはありません。',
+    download: '${name} をダウンロード',
+    notCollected: '次のものは取り出せませんでした (プログラムの終了コードとは別です)。',
+    storage:
+      'ファイルはこのページの中だけに置きます。再読み込みすると消え、証明にも書き出す ZIP にも入りません。必要なものはダウンロードしてください。',
+    terminalFiles: 'output/ に書かれたファイルが ${count} 個あります。「ファイル」ボタンからダウンロードできます。',
+    terminalIssues: 'output/ から取り出せなかったものが ${count} 件あります。理由は「ファイル」ボタンで確認できます。',
+    inputIssues: {
+      'empty-path': '名前が空です。',
+      'absolute-path': '/ で始まる名前は使えません。',
+      'empty-segment': '/ が続く名前や / で終わる名前は使えません。',
+      'dot-segment': '. や .. は名前に使えません。',
+      backslash: '\\ を含む名前は使えません。',
+      'invalid-character': '制御文字など、使えない文字が名前に含まれています。',
+      'duplicate-path':
+        '同じ名前のファイルがあります (大文字と小文字は区別しません)。入れ替えるには、先に一覧から外してください。',
+      'path-conflict': '同じ名前のフォルダがあります。',
+      'reserved-name': '実行環境が使う名前です。別の名前に変えてください。',
+      'output-conflict': 'output は生成物を置くフォルダの名前です。別の名前に変えてください。',
+      'too-many-files': '入力ファイルは ${maxInputs} 個までです。',
+      'file-too-large': '1 つのファイルは ${maxFile} までです。',
+      'total-too-large': '入力ファイルの合計は ${maxTotal} までです。',
+      'read-failed': 'ブラウザがファイルを読み込めませんでした。',
+    },
+    outputIssues: {
+      'output-dir-unavailable': 'output フォルダがありません (プログラムが消したか、置き換えました)。',
+      unreadable: '読み出せませんでした (シンボリックリンクなど、通常のファイルでないもの)。',
+      'unsafe-name': '名前に \\ か制御文字が含まれています。',
+      'file-too-large': '1 つのファイルは ${maxFile} までです。',
+      'total-too-large': '生成物の合計が ${maxTotal} を超えます。',
+      'too-many-files': '生成物が ${maxOutputs} 個を超えました。残りは取り出していません。',
+      'too-many-entries': 'ファイルとフォルダが ${maxEntries} 個を超えました。残りは取り出していません。',
+      'too-deep': 'フォルダが ${maxDepth} 段より深いので、中は取り出していません。',
+    },
+  },
+
   problemExamples: {
     heading: '動作確認の例',
     instructions: '▶ 実行してから、入力例をターミナルに打つか貼り、出力が同じになるか見比べてください。',

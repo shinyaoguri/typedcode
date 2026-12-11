@@ -574,6 +574,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 - **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
+- **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
 
 **名前空間 (ADR-0011 / ADR-0062 / ADR-0063)**: 上の名前には、開いた場所ごとの接尾辞が付く。共通なのは利用規約同意・テーマ・表示言語だけ。
 
@@ -1451,4 +1452,5 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-12 | 授業・課題の保存領域を配布物の作業スペースに分ける (#646、ADR-0062) | §4.8 に作業スペースの URL・方針の名前・mode の決め方・移動・改訂版の扱いを追加し、§5.1 に名前空間の表を足した。`proof.mode` は配布物の方針から決まる (以前は入口のパス)。proof・`.tcclass` の形式と検証の規則は変えていない。以前からあるモード別の保存領域は従来の URL でそのまま開く |
 | 2026-12-12 | 短い離脱の撮影と、離脱と撮影の間隔の表示 (#724 の段 1) | 画面共有中は、離脱 (window blur) の直後と編集画面に戻ったとき (window focus) にも撮影する。`screenshotCapture` の `captureType` に `focusRegained` を足した (検証器は値を見ないので、仕様の版も旧い proof の検証も変わらない)。shared の監視証拠の要約に `observation` (離脱の回数・短い離脱・撮影の記録が付いていない離脱・撮影の間隔の最大) を足し、verify (Web) と verify-cli の `--- Monitoring ---`・`--result-json` の `monitoring.observation` に出す。受理の違反・総合判定・分析の優先度・終了コードは変えない |
 | 2026-12-12 | 公式の検証器がすべての proof を仕様別の入口で検証する (#995、#811 段階 B) | verify-cli と verify (Web) が legacy 1.2.0 の proof も `verifyProofBySpec` に渡し、`verifyProofFile` の直接呼び出しと「束縛を検証済み」の申告をやめた (§6.3・§6.5・§6.5.5)。**検証規則を固定できていない版 (`1.0.0`・`1.1.0`) と未知の版 (`2.0.0` など) は、受理から拒否に変わる** (verify-cli の exit 0 → 1)。検査していないので整合性は `failed` ではなく、`IntegrityLevel` に足した `not-evaluated` になる。`--result-json` は対応していない入力にだけ `support` を足す。legacy 1.2.0 の判定・出力と proof の形式、`SPEC_RESULT_SCHEMA` は不変。`verifyProofFile` の従来のゲートの撤去は #811 に残る |
+| 2026-12-12 | 自由利用の C / C++ で入力ファイルと生成物を扱う (#705、実行側は #992) | §5.1 に、入力ファイルと生成物をどこにも保存せず、証明・エクスポート ZIP・救出ファイルに入れず、イベントとしても記録しないことを追記した。授業・課題・試験では使えない。proof の形式・記録するイベント・検証の規則は変えていない |
 | 2026-12-12 | 試験の保存領域を問題パッケージの作業スペースに分ける (#889、ADR-0063) | §4.7 に作業スペースの URL・入口でのファイルの検査と受け渡し・解錠の場所を追加し、§5.1 の名前空間の表に `-w:exam:…` を足した。封印・監督コード・root の束縛・proof と問題パッケージの形式・検証の規則は変えていない。以前の版で `/exam` に始めた試験は従来の URL で再開できる |

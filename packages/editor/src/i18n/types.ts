@@ -1,3 +1,5 @@
+import type { InputFileIssueCode, OutputFileIssueCode } from '@typedcode/code-runtime/files';
+
 /**
  * Supported locales
  */
@@ -762,6 +764,45 @@ export interface TranslationKeys {
     errorNul: string;
     /** 検査は通ったが localStorage に書き込めず、保存しなかった (容量切れ・使えない環境) */
     errorStorage: string;
+  };
+
+  // 入力ファイルと生成物 (#705)。ターミナルの見出しのボタンとダイアログ。ファイルはメモリにだけ持ち、proof に記録しない
+  runFiles: {
+    /** ボタンの文字 */
+    button: string;
+    /** ボタンの title ({inputs} / {outputs} は数) */
+    buttonTitle: string;
+    dialogTitle: string;
+    /** アクティブなタブの言語では使われないことの案内 */
+    unsupported: string;
+    inputsHeading: string;
+    /** 読み方・元のファイルは変わらないこと・上限 ({maxInputs} / {maxFile} / {maxTotal}) */
+    inputsDescription: string;
+    inputsEmpty: string;
+    add: string;
+    /** 一覧から外すボタンの名前 ({name}) */
+    remove: string;
+    /** 追加を断ったときの見出し (下に理由の一覧) */
+    notAdded: string;
+    outputsHeading: string;
+    /** 取り出せる場所・次の実行で消えること・上限 ({maxOutputs} / {maxFile} / {maxTotal}) */
+    outputsDescription: string;
+    /** どのタブの実行か ({name}) */
+    outputsOwner: string;
+    outputsEmpty: string;
+    /** ダウンロードのボタンの名前 ({name}) */
+    download: string;
+    /** 回収できなかったときの見出し (下に理由の一覧) */
+    notCollected: string;
+    /** どこに置かれ、いつ消え、何に入らないか */
+    storage: string;
+    /** ターミナルに出す行 ({count}) */
+    terminalFiles: string;
+    terminalIssues: string;
+    /** 追加を断った理由 (code-runtime の検査の理由と、ブラウザが読めなかった `read-failed`) */
+    inputIssues: Record<InputFileIssueCode | 'read-failed', string>;
+    /** 回収できなかった理由 */
+    outputIssues: Record<OutputFileIssueCode, string>;
   };
 
   // 問題パネルの入出力例 (#648 / ADR-0048)。判定はせず、受講者が自分で見比べる

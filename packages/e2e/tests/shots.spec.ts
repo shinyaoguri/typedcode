@@ -12,7 +12,9 @@ import {
   writeZipVariant,
 } from './helpers/app.js';
 import { writeFrozenExamPackage, writeFrozenProof } from './helpers/frozenProofs.js';
-import { openRunArgsDialog, saveRunArgs } from './helpers/runArgs.js';
+import { replaceLines, runAndWait } from './helpers/cExecution.js';
+import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
+import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 import {
   MAX_FAKE_RESULTS,
@@ -296,7 +298,12 @@ const SHOTS = [
     caption: '検証 Web: 授業モードで画面共有を断った proof の「監視の記録」の行 (共有なしの選択。#722)',
   },
   {
-    file: '44-exam-file-step.png',
+    file: '44-run-files-dialog.png',
+    caption:
+      'エディタ (自由利用): 実行で使うファイルのダイアログ。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード (#705)',
+  },
+  {
+    file: '45-exam-file-step.png',
     caption:
       'エディタ (試験モード): `/exam` を開いたときの、受ける試験のファイルだけを選ぶ段。選ぶとその試験の作業スペースへ移り、監督コードは次の画面で入れる (#889)',
   },
@@ -663,6 +670,26 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.screenshot({ path: out('40-run-args-dialog.png'), animations: 'disabled', mask });
   });
 
+  // 44 (#705): 入力ファイルと生成物のダイアログ。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
+  test('実行で使うファイルのダイアログを撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await showTerminal(page);
+    await setRunFiles(page, [textFile('input.txt', '10\n20\n30\n'), textFile('日本語.csv', '名前,点\n')]);
+    await replaceLines(app, [
+      '#include <stdio.h>',
+      'int main(void) {',
+      '    FILE *out = fopen("output/result.txt", "w");',
+      '    fprintf(out, "sum=%d\\n", 60);',
+      '    return fclose(out);',
+      '}',
+    ]);
+    await runAndWait(page);
+    await openRunFiles(page);
+    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+    await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
+  });
+
   // 17 (#644): 未知のパスはエディタを起動せず、`/` へのリンクだけを出す
   test('未知のパスの not-found 画面を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
@@ -831,7 +858,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 44 (#889): `/exam` の入口の、ファイルだけを選ぶ段。監督コードの欄は次の画面 (21) に出る。
   test('試験の入口のファイルを選ぶ段を撮る @shots', async ({ page }) => {
     await new EditorApp(page).openExamEntry();
-    await page.screenshot({ path: out('44-exam-file-step.png'), animations: 'disabled' });
+    await page.screenshot({ path: out('45-exam-file-step.png'), animations: 'disabled' });
   });
 
   // 38 (#937): 既定の editor は legacy の `.tcexam` を開かない (#916 の決定 3)。fixture の legacy のパッケージを選んだゲートを撮る。
