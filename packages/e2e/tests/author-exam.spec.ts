@@ -242,8 +242,8 @@ test('/author: 書き出した .tcexam を /exam のゲートで開くと、初�
   await download.saveAs(packagePath);
 
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await app.unlockExam(packagePath, code);
+  await app.openExam(packagePath);
+  await app.unlockExam(code);
   expect(trusted, 'the gate loaded the authority keys through the route').toBe(true);
 
   const snapshot = await app.snapshot();

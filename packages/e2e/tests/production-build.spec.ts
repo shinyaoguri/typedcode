@@ -353,7 +353,8 @@ for (const [mode, firstState] of [
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     const app = new EditorApp(page);
-    await app.openModeFresh(mode, { screenShare: 'optOut', waitReady: false });
+    // 試験の画面共有の選択は、選んだ試験の作業スペースに移ってから出る (#889)
+    await app.openModeFresh(mode, { screenShare: mode === 'exam' ? undefined : 'optOut', waitReady: false });
     await expect.poll(() => app.appState(), { timeout: 30_000 }).toBe(firstState);
     await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
     await expect(page.locator('.monaco-editor')).toHaveCount(1);
@@ -391,6 +392,24 @@ test('production build: 配布物の作業スペースの URL に直接アクセ
   await expect(terminal.locator('.xterm-rows')).toContainText('hello-42');
   expect((await page.evaluate(() => indexedDB.databases())).map((db) => db.name)).toContain(
     'typedcode-session-w:class:week%2F1:take-home'
+  );
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+// 試験の作業スペース (#889) も同じ深さのパスなので、直接開いて解錠のゲートまで起動することを見る
+test('production build: 試験の作業スペースの URL に直接アクセスすると、その試験の解錠のゲートが出る (#889)', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  const app = new EditorApp(page);
+  await installTermsAccepted(page);
+  await page.goto('/w/exam/final%2F1/B');
+  await app.answerScreenShareChoice('optOut');
+  await app.waitExamGateStep('unlock');
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'exam');
+  expect((await page.evaluate(() => indexedDB.databases())).map((db) => db.name)).toContain(
+    'typedcode-session-w:exam:final%2F1:B'
   );
   expect(errors, errors.join('\n')).toEqual([]);
 });

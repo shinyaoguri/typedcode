@@ -45,8 +45,8 @@ test('exam-package@1 の fixture: 解錠 → 打鍵 → export → verify-cli --
 }) => {
   const f = requireFixture();
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await app.unlockExam(f.packagePath, f.code);
+  await app.openExam(f.packagePath);
+  await app.unlockExam(f.code);
   await app.typeCode(ANSWER);
   await app.waitForSynced();
   const zipPath = await app.exportViaLogButton();
@@ -166,8 +166,8 @@ test('既定の作問画面が書き出した exam-package@1 を既定の editor
   expect(file).not.toHaveProperty('publicKeyJwk');
 
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await app.unlockExam(exported.path, exported.code);
+  await app.openExam(exported.path);
+  await app.unlockExam(exported.code);
   expect(keys.wasTrusted(), 'the gate loaded the authority keys through the route').toBe(true);
   expect(
     (await app.snapshot()).tabs.map((t) => [t.filename, t.proofSpec, t.content.includes('/* STARTER-936 */')])
@@ -237,8 +237,7 @@ test('dev で作問画面を legacy に戻すと legacy の .tcexam を書き (�
 
   // #916 の決定 3: 既定の editor は legacy の .tcexam を開かず、作問画面で書き出し直すよう案内する
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await expect.poll(() => app.appState()).toBe('gate');
+  await app.openExamEntry();
   await page.locator('#exam-gate-file').setInputFiles(exported.path);
   await expect(page.locator('#exam-gate-error')).toHaveAttribute('data-reason', 'legacy-format');
   expect(await app.appState()).toBe('gate');

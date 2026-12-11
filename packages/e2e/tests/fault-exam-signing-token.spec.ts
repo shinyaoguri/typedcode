@@ -37,14 +37,13 @@ test('exam: 開始時に session/start が応答しなくても待たずに解�
 
   const sessionStart = await injectApiFault(page, 'session/start', 'hang');
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await expect.poll(() => app.appState()).toBe('gate');
+  await app.openExam(fixture.packagePath);
 
   await test.step('ゲートの人間確認が決着していなくても解錠できる', async () => {
     // 先行取得が session/start まで進んだ (注入が空振りしていない) のを見てから、決着を待たずに解錠する。
     await expect.poll(() => sessionStart.calls(), { timeout: 30_000 }).toBeGreaterThan(0);
     await expect(page.locator('#exam-gate-attestation')).toHaveAttribute('data-attestation-state', 'pending');
-    await app.unlockExam(fixture.packagePath, fixture.code);
+    await app.unlockExam(fixture.code);
   });
 
   await app.typeCode(CHECKPOINT_TRIGGER_CODE);

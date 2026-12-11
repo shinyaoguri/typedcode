@@ -21,17 +21,23 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 const fixture = loadExamFixture();
 
-/** sessionStorage の exam のタブ状態 (`typedcode-tabs-exam`) の言語を、次の読み込みの前に書き換える。 */
+/** fixture の試験の作業スペースのタブ状態 (sessionStorage。#889) */
+const TABS_KEY = 'typedcode-tabs-w:exam:e2e-exam';
+
+/** sessionStorage の試験のタブ状態の言語を、次の読み込みの前に書き換える。 */
 async function tamperRestoredLanguageOnNextLoad(page: Page, language: string): Promise<void> {
-  await page.addInitScript((lang) => {
-    if (sessionStorage.getItem('__tc_e2e_tamper_language') !== '1') return;
-    sessionStorage.removeItem('__tc_e2e_tamper_language');
-    const raw = sessionStorage.getItem('typedcode-tabs-exam');
-    if (!raw) return;
-    const storage = JSON.parse(raw) as { tabs: Record<string, { language: string }> };
-    for (const tab of Object.values(storage.tabs)) tab.language = lang;
-    sessionStorage.setItem('typedcode-tabs-exam', JSON.stringify(storage));
-  }, language);
+  await page.addInitScript(
+    ([lang, key]) => {
+      if (sessionStorage.getItem('__tc_e2e_tamper_language') !== '1') return;
+      sessionStorage.removeItem('__tc_e2e_tamper_language');
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return;
+      const storage = JSON.parse(raw) as { tabs: Record<string, { language: string }> };
+      for (const tab of Object.values(storage.tabs)) tab.language = lang;
+      sessionStorage.setItem(key, JSON.stringify(storage));
+    },
+    [language, TABS_KEY] as const
+  );
   await page.evaluate(() => sessionStorage.setItem('__tc_e2e_tamper_language', '1'));
 }
 
@@ -46,9 +52,8 @@ test('exam: 許可されない言語 (python) は選べず、直接の変更も�
   }
 
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await expect.poll(() => app.appState()).toBe('gate');
-  await app.unlockExam(fixture.packagePath, fixture.code);
+  await app.openExam(fixture.packagePath);
+  await app.unlockExam(fixture.code);
 
   const selector = page.locator('#language-selector');
 

@@ -39,9 +39,8 @@ test('exam: 解錠したタブは starter の filename (main.c) がそのまま�
   }
 
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await expect.poll(() => app.appState()).toBe('gate');
-  await app.unlockExam(fixture.packagePath, fixture.code);
+  await app.openExam(fixture.packagePath);
+  await app.unlockExam(fixture.code);
 
   expect(await app.visibleTabNames()).toEqual(['main.c']);
   expect(await app.visibleTabNames()).toEqual((await app.tabs()).map((t) => t.filename));

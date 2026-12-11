@@ -160,7 +160,7 @@ const SHOTS = [
   {
     file: '21-exam-gate-attestation-pending.png',
     caption:
-      'エディタ (試験モード): 試験開始ゲートで人間確認 (Turnstile) を先行取得している最中。ゲートの中に widget が出て、確認を待たずに開始できる旨の案内 (#236)',
+      'エディタ (試験モード): 試験開始ゲートで人間確認 (Turnstile) を先行取得している最中。ゲートの中に widget が出て、確認を待たずに開始できる旨の案内 (#236)。入口で選んだ問題パッケージが読み込まれている (#889)',
   },
   {
     file: '22-exam-gate-attestation-verified.png',
@@ -294,6 +294,11 @@ const SHOTS = [
   {
     file: '43-verify-monitoring-opted-out.png',
     caption: '検証 Web: 授業モードで画面共有を断った proof の「監視の記録」の行 (共有なしの選択。#722)',
+  },
+  {
+    file: '44-exam-file-step.png',
+    caption:
+      'エディタ (試験モード): `/exam` を開いたときの、受ける試験のファイルだけを選ぶ段。選ぶとその試験の作業スペースへ移り、監督コードは次の画面で入れる (#889)',
   },
 ] as const;
 
@@ -765,14 +770,18 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   // 21〜23 (#236): 試験開始ゲートの人間確認の欄。ゲートを出している間に Turnstile (公開テストキー) と
   // session/start を先行取得するので、確認欄 (`#exam-gate-attestation[data-attestation-state]`) が pending → verified と
-  // 進む。その間をコマ撮りしてアニメーション WebP に束ね、widget の出ている pending のコマ (その中ほど) と verified の
-  // 画面を PNG でも残す。ゲートは問題パッケージを読む前に出るので exam fixture は要らない。base (確認欄の無い版) では
-  // ゲートだけを 21 に撮る。テストキーの widget は数秒で済むので、コマは止めずに撮り続ける。
+  // 進む。ゲートは入口で選んだ試験の作業スペースで出る (#889)。その間をコマ撮りしてアニメーション WebP に束ね、
+  // widget の出ている pending のコマ (その中ほど) と verified の画面を PNG でも残す。exam fixture が無いときは飛ばす。
+  // base (確認欄の無い版) ではゲートだけを 21 に撮る。テストキーの widget は数秒で済むので、コマは止めずに撮り続ける。
   // 画面共有の開始で出る案内 (`.screen-share-guide`) は開始ボタンに重なるので、利用者と同じく押して閉じる。
   test('試験開始ゲートの人間確認の欄を撮る @shots', async ({ page }) => {
+    const fixture = loadExamFixture();
+    if (!fixture) {
+      console.warn('[shots] exam fixture が無いので試験開始ゲートの撮影を飛ばす (npm run setup -w @typedcode/e2e)');
+      return;
+    }
     const app = new EditorApp(page);
-    await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-    await expect.poll(() => app.appState()).toBe('gate');
+    await app.openExam(fixture.packagePath);
     const content = page.locator('#exam-start-gate .exam-gate-content');
     await content.waitFor({ state: 'visible' });
     const guide = page.locator('.screen-share-guide');
@@ -819,6 +828,12 @@ test.describe('見た目・動きの証跡 @shots', () => {
     rmSync(FRAMES, { recursive: true, force: true });
   });
 
+  // 44 (#889): `/exam` の入口の、ファイルだけを選ぶ段。監督コードの欄は次の画面 (21) に出る。
+  test('試験の入口のファイルを選ぶ段を撮る @shots', async ({ page }) => {
+    await new EditorApp(page).openExamEntry();
+    await page.screenshot({ path: out('44-exam-file-step.png'), animations: 'disabled' });
+  });
+
   // 38 (#937): 既定の editor は legacy の `.tcexam` を開かない (#916 の決定 3)。fixture の legacy のパッケージを選んだゲートを撮る。
   // base (拒否しない版) では、ファイルを受け付けたゲートが写る。exam fixture が無いときは飛ばす。
   test('試験開始ゲートが legacy の問題パッケージを拒否した状態を撮る @shots', async ({ page }) => {
@@ -830,8 +845,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       return;
     }
     const app = new EditorApp(page);
-    await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-    await expect.poll(() => app.appState()).toBe('gate');
+    await app.openExamEntry();
     await page.locator('#exam-gate-file').setInputFiles(fixture.legacyPackagePath);
     await page
       .locator('#exam-gate-error[data-reason="legacy-format"]')
@@ -1087,12 +1101,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
       return;
     }
     const app = new EditorApp(page);
-    await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-    await expect.poll(() => app.appState()).toBe('gate');
+    await app.openExam(fixture.packagePath);
     await expect(page.locator('#exam-gate-attestation')).toHaveAttribute('data-attestation-state', 'verified', {
       timeout: 30_000,
     });
-    await app.unlockExam(fixture.packagePath, fixture.code);
+    await app.unlockExam(fixture.code);
     if (forged !== null) {
       await page.evaluate(async (content) => {
         const forge = (window as unknown as { __tcTestForgeTemplateInjection?: (c: string) => Promise<void> })

@@ -427,9 +427,20 @@ test('the exam start gate is a named modal that traps Tab, ignores Escape and op
 }) => {
   const choosers = watchFileChoosers(page);
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await expect.poll(() => app.appState()).toBe('gate');
-  await waitDialogOpen(app, 'exam-gate');
+  // 入口 (`/exam`) のファイルだけを選ぶ段 (#889)
+  await app.openExamEntry();
+  await expectNamedModal(page, 'exam-gate');
+  await expect(page.locator('#exam-gate-dropzone')).toBeFocused();
+  await expectTabTrapped(page, 'exam-gate');
+  await page.keyboard.press('Escape');
+  expect(await app.openDialogs()).toContain('exam-gate');
+  await page.locator('#exam-gate-dropzone').focus();
+  await choosers.pressOpens('Enter');
+
+  // 試験の作業スペースで監督コードを入れる段 (URL を直接開いたので、ファイルもここで選ぶ)
+  await page.goto('/w/exam/midterm');
+  await page.locator('.screen-share-choice-dialog [data-choice="share"]').click();
+  await app.waitExamGateStep('unlock');
 
   await expectNamedModal(page, 'exam-gate');
   await expect(page.locator('#exam-gate-code')).toBeFocused();

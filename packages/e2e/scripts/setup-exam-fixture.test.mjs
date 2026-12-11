@@ -16,7 +16,7 @@ import { BUNDLE, FIXTURE_FORMAT, isFixtureComplete } from './setup-exam-fixture.
 let dir;
 
 function writeFixture(fixtureJson) {
-  for (const f of ['authority-keys.mjs', 'p1.tcexam', 'other.tcexam', 'p1.v1.json', 'other.v1.json'])
+  for (const f of ['authority-keys.mjs', 'p1.tcexam', 'other.tcexam', 'p1.v1.json', 'other.v1.json', 'revised.v1.json'])
     writeFileSync(join(dir, f), '');
   writeFileSync(join(dir, 'fixture.json'), fixtureJson);
 }

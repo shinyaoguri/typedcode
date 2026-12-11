@@ -16,6 +16,8 @@ export interface ExamFixture {
   packagePath: string;
   /** examId だけが違う別の exam-package@1。packagePath の提出に束縛されない。 */
   otherPackagePath: string;
+  /** packagePath と同じ examId で packageHash が違う exam-package@1 (同じ試験を封印し直した版。#889)。 */
+  revisedPackagePath: string;
   /**
    * 同じバンドル・同じ鍵の legacy の `.tcexam` (formatVersion 1、v2 バンドル)。既定の editor は開かない
    * (#937 / #916 の決定 3)。dev で legacy に上書きした editor の e2e と、拒否の e2e・束縛しない組み合わせの負の対照に使う。
@@ -55,6 +57,7 @@ export function loadExamFixture(): ExamFixture | null {
     otherPackage: string;
     packageV1: string;
     otherPackageV1: string;
+    revisedPackageV1: string;
     keyId: string;
     starter?: string;
   };
@@ -62,6 +65,7 @@ export function loadExamFixture(): ExamFixture | null {
     code: m.code,
     packagePath: join(FIXTURE_DIR, m.packageV1),
     otherPackagePath: join(FIXTURE_DIR, m.otherPackageV1),
+    revisedPackagePath: join(FIXTURE_DIR, m.revisedPackageV1),
     legacyPackagePath: join(FIXTURE_DIR, m.package),
     legacyOtherPackagePath: join(FIXTURE_DIR, m.otherPackage),
     keyId: m.keyId,

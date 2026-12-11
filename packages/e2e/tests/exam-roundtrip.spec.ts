@@ -57,11 +57,11 @@ test('exam: 誤コードはゲートに留まり、正コードで解錠 → 打
   );
 
   const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
+  await app.openExam(fixture.packagePath);
 
   await test.step('誤コードはゲートに留まる (sticky)', async () => {
     await expect.poll(() => app.appState()).toBe('gate');
-    await app.submitExamGate(fixture.packagePath, 'ZZZZZZZZ');
+    await app.submitExamGate('ZZZZZZZZ');
     // 復号の失敗 (GCM 認証) でエラーが表示され、開始ボタンが戻る。解錠もしていない。
     await expect(page.locator('#exam-gate-error')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('#exam-gate-start')).toBeEnabled();
@@ -76,7 +76,7 @@ test('exam: 誤コードはゲートに留まり、正コードで解錠 → 打
   });
 
   await test.step('正コードで解錠できる (署名検証 → 復号 → 束縛したチェーン)', async () => {
-    await app.unlockExam(fixture.packagePath, fixture.code);
+    await app.unlockExam(fixture.code);
   });
 
   // 本物の打鍵で答案を書く。

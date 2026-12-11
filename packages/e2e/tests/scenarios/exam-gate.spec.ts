@@ -1,38 +1,54 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp } from '../helpers/app.js';
-import { waitDialogOpen } from '../helpers/scenario.js';
+import { classPackageFile } from '../helpers/scenario.js';
 
 /**
  * #223: 試験ゲート (`exam-gate`) が問題パッケージ (.tcexam) の取込を拒否するとき、理由を出し分ける。
  * 新しい形式のパッケージを「不正」と読ませると、受験者はファイルを選び直し続けてしまう。
  * 判定は `#exam-gate-error[data-reason]` と開始ボタンの状態だけを読む (翻訳テキストは見ない)。
  * 正規に署名・復号できるパッケージの解錠そのものは別の仕事 (#229)。ここは取込の入口だけ。
+ *
+ * ファイルを選べるのは `/exam` の入口の段と、試験の作業スペースの解錠の段の 2 か所 (#889)。
  */
 
 function tcexam(content: unknown): { name: string; mimeType: string; buffer: Buffer } {
   return { name: 'problem.tcexam', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(content)) };
 }
 
-test('試験ゲートは取込を拒否した理由を、新しい形式・古い形式・不正な形式で出し分ける (#223)', async ({ page }) => {
-  const app = new EditorApp(page);
-  await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-  await waitDialogOpen(app, 'exam-gate');
+const REJECTIONS = [
+  { label: '新しい形式', file: tcexam({ formatVersion: 2 }), reason: 'newer-format' },
+  { label: '古い形式', file: tcexam({ formatVersion: 0 }), reason: 'unsupported-format' },
+  // formatVersion が読めても必須フィールドが無ければ「不正」(新旧の話ではない)
+  { label: '壊れたファイル', file: tcexam({ formatVersion: 1 }), reason: 'invalid-file' },
+  { label: '授業・課題の .tcclass', file: classPackageFile(), reason: 'invalid-file' },
+] as const;
 
-  const error = page.locator('#exam-gate-error');
-  const fileInput = page.locator('#exam-gate-file');
-  // 監督コードを入れても、取込を拒否されたパッケージでは開始できない (manifest が無い)。
+test('/exam の入口は取込を拒否した理由を、新しい形式・古い形式・不正な形式で出し分け、作業スペースへ移らない (#223 / #889)', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openExamEntry();
+
+  for (const { label, file, reason } of REJECTIONS) {
+    await page.locator('#exam-gate-file').setInputFiles(file);
+    await expect(page.locator('#exam-gate-error'), label).toHaveAttribute('data-reason', reason);
+    await expect(page, label).toHaveURL(/\/exam$/);
+  }
+});
+
+test('作業スペースの試験ゲートは、監督コードを入れても、取込を拒否したファイルでは開始できない (#223)', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openExamEntry();
+  await page.goto('/w/exam/midterm');
+  await app.answerScreenShareChoice('share');
+  await app.waitExamGateStep('unlock');
   await page.locator('#exam-gate-code').fill('ABCD1234');
 
-  await fileInput.setInputFiles(tcexam({ formatVersion: 2 }));
-  await expect(error).toHaveAttribute('data-reason', 'newer-format');
-  await expect(page.locator('#exam-gate-start')).toBeDisabled();
-
-  await fileInput.setInputFiles(tcexam({ formatVersion: 0 }));
-  await expect(error).toHaveAttribute('data-reason', 'unsupported-format');
-  await expect(page.locator('#exam-gate-start')).toBeDisabled();
-
-  // formatVersion が読めても必須フィールドが無ければ「不正」(新旧の話ではない)。
-  await fileInput.setInputFiles(tcexam({ formatVersion: 1 }));
-  await expect(error).toHaveAttribute('data-reason', 'invalid-file');
-  await expect(page.locator('#exam-gate-start')).toBeDisabled();
+  for (const { label, file, reason } of REJECTIONS) {
+    await page.locator('#exam-gate-file').setInputFiles(file);
+    await expect(page.locator('#exam-gate-error'), label).toHaveAttribute('data-reason', reason);
+    await expect(page.locator('#exam-gate-start'), label).toBeDisabled();
+  }
 });
