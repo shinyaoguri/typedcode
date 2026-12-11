@@ -8,11 +8,11 @@ import type {
   ExamPackageManifest,
   ExamBindingVerificationResult,
   AnalysisReport,
-  ProofVersionStatus,
   RootAnchorFailure,
   SubmissionPairStatus,
   UntrustedEnvironmentKey,
   SpecId,
+  SpecSupport,
   TypingProofV1Detail,
 } from '@typedcode/shared';
 
@@ -76,7 +76,7 @@ export type PoswMode = 'skipped' | 'full';
 /** 検証結果データ（Worker→メインスレッドへ渡すデータ） */
 export interface VerificationResultData {
   /**
-   * 総合判定。shared の `verifyProofFile` が返す `valid` をそのまま持つ (= verify-cli と同一の結論)。
+   * 総合判定。shared の `valid` をそのまま持つ (= verify-cli と同一の結論)。
    * metadata / chain に加えて、署名 cp の失敗とセッショントークンの sessionId 不一致 (spec §6.3) を含む。
    * スクショ改竄 / exam 束縛は proof 外の証拠なので UI 側 (VerificationController) で合流させる。
    */
@@ -107,15 +107,12 @@ export interface VerificationResultData {
    */
   sessionTokenMismatch?: boolean;
   /**
-   * `proof.version` の分類 (#223)。`tooOld` / `malformed` は shared が `valid: false` にしている。
-   * `newer` (検証器が知る major を超える) は reject せず、TrustCalculator / VerificationController が warning にする。
+   * この検証器がその proof の仕様に対応しているか (shared の `verifyProofBySpec` の `support`。#995)。`supported` 以外は
+   * 検査を 1 つも実施していない (`valid: false`)。このとき各検査の false を「失敗」と表示しない。
+   * `declared` は shared が正規化した値だけなので表示に使ってよい — 生の `proof.version` は攻撃者が書ける
+   * (shared AGENTS.md 不変条件 11)。
    */
-  versionStatus?: ProofVersionStatus;
-  /**
-   * 自己申告 `proof.version` を `MAJOR.MINOR.PATCH` の数字だけに正規化した値 (不正形式は undefined)。
-   * 表示に使ってよいのはこちらだけ — 生の `proof.version` は攻撃者が書ける (shared AGENTS.md 不変条件 11)。
-   */
-  declaredVersion?: string;
+  support: SpecSupport;
   chainValid: boolean;
   finalHashValid?: boolean;
   contentValid?: boolean;

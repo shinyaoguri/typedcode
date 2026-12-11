@@ -24,6 +24,7 @@ function tabState(mode: unknown): VerifyTabState {
       proof: { events: [] },
     },
     verificationResult: {
+      support: { status: 'supported', spec: 'legacy-typing-proof@1.2.0', declared: { version: '1.2.0' } },
       chainValid: true,
       isPureTyping: true,
     },

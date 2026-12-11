@@ -6,7 +6,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
-| `#assurance-strip` | `data-integrity` | `proven` / `partial` / `failed` | 三層保証の整合性 (shared `IntegrityLevel`)。`partial` = fast モードで PoSW 未再計算 (#214) |
+| `#assurance-strip` | `data-integrity` | `proven` / `partial` / `failed` / `not-evaluated` | 三層保証の整合性 (shared `IntegrityLevel`)。`partial` = fast モードで PoSW 未再計算 (#214)。`not-evaluated` = 対応していない版・構造不正で検査していない (#995。`failed` = 改ざんの検出とは別) |
 | `#assurance-strip` | `data-temporal` | `anchored` / `partial` / `unanchored` / `exam-t0` | 時刻アンカー (shared `TemporalLevel`) |
 | `#assurance-strip` | `data-pure-typing` | `true` / `false` | 著述性の `provenance.pureTyping` (advisory。判定ではない) |
 | `#assurance-strip .assurance-chip` | `data-axis` | `integrity` / `temporal` / `provenance` / `mode` | どの軸のチップか |
@@ -22,7 +22,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | `#spec-language-history .language-history-item` | `data-sequence` / `data-language` | イベントの sequence (整数の 10 進文字列) / 言語 (shared が許す文字種) | 言語の切り替えの履歴の 1 件 (チェーンの順。verify-cli の `--result-json` の `languageHistory` と同じ値) |
 | `#spec-language-history` | `data-state` | `unavailable` (規則に合わず履歴を導けなかった) / `empty` (記録 0 件) | 通常 (履歴がある) は属性なし |
 | `#result-status-icon` | `data-level` | `verified` / `partial` / `failed` | 総合判定 (`TrustCalculator` の `TrustLevel`) |
-| `#trust-issues-list .trust-issue-item` | `data-component` / `data-severity` | `TrustIssueComponent` (`metadata` / `version` / `chain` / `posw` / `screenshots` / `source` / `anchoring` / `exam` / `typing`) / `error` / `warning` | 信頼バッジの issue 1 件。リストは issue が 0 件なら無い。`version` は proof の形式バージョン (#223): `newer` は warning、`tooOld` / `malformed` は error。**`VerificationController` の status と同じ軸** (`newer` → `warning`) |
+| `#trust-issues-list .trust-issue-item` | `data-component` / `data-severity` | `TrustIssueComponent` (`metadata` / `version` / `chain` / `posw` / `screenshots` / `source` / `anchoring` / `exam` / `typing`) / `error` / `warning` | 信頼バッジの issue 1 件。リストは issue が 0 件なら無い。`version` は対応していない版・仕様、または版が読めない proof (#223 / #995) で、常に error。このとき proof の検査ごとの issue は並ばない。**`VerificationController` の status と同じ軸** |
 | `#file-list .file-item` | `data-status` | `pending` / `verifying` / `success` / `warning` / `error` / `cancelled` | ファイルの検証状態。`cancelled` = 利用者が検証をキャンセルした (未検証。判定ではないので `error` と区別し、色も中立色にする。#331) |
 | `#file-list .file-item` | `data-filename` | 表示名 | どのファイルの行か |
 | `#tabbar .tab` | `data-status` / `data-filename` | `.file-item` と同じ | タブの検証状態 |

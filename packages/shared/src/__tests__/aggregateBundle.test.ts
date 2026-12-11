@@ -125,6 +125,12 @@ describe('toAggregateBundle (Tier S, #304)', () => {
     expect(json).not.toContain('SECRET');
   });
 
+  it('keeps not-evaluated apart from failed and from the bucket for unknown values', () => {
+    const base = tierA(summary(), { ...leakyBundle().analysis, signals: [] }, false);
+    const agg = toAggregateBundle({ ...base, assurance: { ...assurance, integrity: 'not-evaluated' } });
+    expect(agg.assurance.integrity).toBe('not-evaluated');
+  });
+
   it('serializes exactly the allowlisted keys at every level', () => {
     const agg = toAggregateBundle(leakyBundle());
     expect(Object.keys(agg).sort()).toEqual(

@@ -153,6 +153,7 @@ type BuiltProof = Awaited<ReturnType<typeof buildProof>>;
 /** verify-cli `verify.ts` の `deriveAssurance` 呼び出しと同じ写像 (分析・スクショは省く)。 */
 function toAssuranceInput(result: FullVerificationResult): AssuranceInput {
   return {
+    evaluated: true,
     metadataValid: result.metadataValid,
     chainValid: result.chainValid,
     rootAnchored: result.rootAnchored ?? false,

@@ -86,12 +86,16 @@ export {
   SPEC_NOT_ACCEPTED_MESSAGE,
   SPEC_RESULT_SCHEMA,
   projectSpecResult,
+  projectExamBinding,
+  unsupportedLayer,
   describeCheckCode,
 } from './specs/index.js';
 export type {
   SpecResultProjection,
   SpecResultProjectionInput,
   SpecResultProjectionOptions,
+  ExamBindingProjection,
+  ExamBindingProjectionInput,
   SpecId,
   SpecTrustInput,
   SpecVerificationContext,

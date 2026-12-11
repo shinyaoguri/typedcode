@@ -70,6 +70,7 @@ async function verifyLayout(
 /** root アンカー済み・最終イベントまで署名済みの前提で、この結果の temporal を導出する。 */
 function temporalOf(result: SignedCheckpointsVerificationResult) {
   return deriveAssurance({
+    evaluated: true,
     metadataValid: true,
     chainValid: true,
     rootAnchored: true,

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { EditorApp, tamperFirstContentChange, writeZipVariant } from './helpers/app.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { writeFrozenExamPackage, writeFrozenLegacyExam, writeFrozenProof } from './helpers/frozenProofs.js';
@@ -44,7 +44,17 @@ test('verify Web の判定が同じ ZIP に対する verify-cli の判定と一�
 });
 
 test('改ざんした ZIP を verify Web が error として出し、verify-cli と同じく拒否する', async ({ page }) => {
-  const zipPath = await typeAndExport(new EditorApp(page));
+  await expectTamperedZipRejected(page, { legacy: false });
+});
+
+test('改ざんした legacy 1.2.0 の ZIP は、対応していない版ではなく整合性の失敗として両方が拒否する (#995)', async ({
+  page,
+}) => {
+  await expectTamperedZipRejected(page, { legacy: true });
+});
+
+async function expectTamperedZipRejected(page: Page, { legacy }: { legacy: boolean }): Promise<void> {
+  const zipPath = await typeAndExport(new EditorApp(page), { legacy });
   const tamperedZip = await writeZipVariant(zipPath, {
     mutateProof: tamperFirstContentChange,
     outName: 'tampered.zip',
@@ -67,71 +77,60 @@ test('改ざんした ZIP を verify Web が error として出し、verify-cli 
     expect([null, 'failed'], JSON.stringify(v)).toContain(v.integrity);
     expect([null, 'failed'], JSON.stringify(v)).toContain(v.level);
   }
-});
+  expect(cli.verdicts.map((v) => v.assurance.integrity)).toEqual(names.map(() => 'failed'));
+}
 
-test('未知の新 major の proof は reject されず、verify Web と verify-cli の両方が warning を出す (#223)', async ({
+test('検証規則を持たない version の proof は、verify Web も verify-cli も「対応していない版」として拒否し、改ざんとは扱わない (#995)', async ({
   page,
 }) => {
   // version を持つのは legacy 1.2.0 の proof だけ (typing-proof@1 の識別子 kind / specVersion は束縛される。#810)
   const zipPath = await typeAndExport(new EditorApp(page), { legacy: true });
+  const web = new VerifyWebApp(page);
+  // 1.0.0 / 1.1.0 は当時の規則を固定できていない旧版、2.0.0 は未知の新版、0.1.0 は下限未満だった旧版 (#223)。
   // version は typingProofHash の入力ではないので、書き換えても他の検査は無傷 (差は version だけから生じる)。
-  const newerZip = await writeZipVariant(zipPath, {
-    mutateProof: (proof) => {
-      proof.version = '2.0.0';
-    },
-    outName: 'newer-major.zip',
-  });
-  const names = await proofNames(newerZip);
+  for (const version of ['1.0.0', '1.1.0', '2.0.0', '0.1.0']) {
+    const zip = await writeZipVariant(zipPath, {
+      mutateProof: (proof) => {
+        proof.version = version;
+      },
+      outName: `version-${version}.zip`,
+    });
+    const names = await proofNames(zip);
 
-  const cli = runVerifyCliWithVerdicts(newerZip, ['--mode', 'fast']);
-  expect(cli.exitCode, 'a newer major is a warning, not a rejection\n' + cli.stdout).toBe(0);
-  // 人向けの warning 文言そのものが検査対象: 新しい major は reject されない (valid) ので failedCheck も versionStatus も
-  // 機械可読な出力に出ない。verify Web の trustIssues (下) と対にして見る。
-  expect(cli.stdout).toContain('is newer than this verifier supports');
+    const cli = runVerifyCliWithVerdicts(zip, ['--mode', 'fast']);
+    expect(cli.exitCode, cli.stdout).toBe(1);
+    for (const v of cli.verdicts) {
+      expect(v.failedCheck, version).toBe('version');
+      expect(v.support, version).toEqual({
+        status: 'unsupported',
+        code: 'version-not-registered',
+        declared: { version },
+      });
+      expect(v.assurance.integrity, version).toBe('not-evaluated');
+    }
 
-  const web = new VerifyWebApp(page);
-  await web.open('fast');
-  await web.load([newerZip]);
-  const verdicts = await web.readVerdicts(names);
+    await web.open('fast');
+    await web.load([zip]);
+    const verdicts = await web.readVerdicts(names);
 
-  expectWebCliParity(verdicts, cli);
-  for (const v of verdicts) {
-    expect(v.status, JSON.stringify(v)).not.toBe('error');
-    await web.selectFile(v.filename);
-    expect(await web.trustIssues(), v.filename).toContainEqual({ component: 'version', severity: 'warning' });
-  }
-});
-
-test('下限未満の version の proof を verify Web が error として出し、verify-cli と同じく拒否する (#223)', async ({
-  page,
-}) => {
-  // version を持つのは legacy 1.2.0 の proof だけ (上と同じ)
-  const zipPath = await typeAndExport(new EditorApp(page), { legacy: true });
-  const oldZip = await writeZipVariant(zipPath, {
-    mutateProof: (proof) => {
-      proof.version = '0.1.0';
-    },
-    outName: 'too-old.zip',
-  });
-  const names = await proofNames(oldZip);
-
-  const cli = runVerifyCliWithVerdicts(oldZip, ['--mode', 'fast']);
-  expect(cli.exitCode, cli.stdout).toBe(1);
-  // 下限未満の version は version ゲートで落ちる (`--result-json` の failedCheck)。
-  expect(cli.verdicts.map((v) => v.failedCheck)).toEqual(names.map(() => 'version'));
-
-  const web = new VerifyWebApp(page);
-  await web.open('fast');
-  await web.load([oldZip]);
-  const verdicts = await web.readVerdicts(names);
-
-  expectWebCliParity(verdicts, cli);
-  for (const v of verdicts) {
-    expect(v.status, JSON.stringify(v)).toBe('error');
-    // チェーンは無傷なので改ざん告発 (integrity failed) にはしない。理由は version の issue として出る。
-    expect(v.integrity).not.toBe('failed');
-    await web.selectFile(v.filename);
-    expect(await web.trustIssues(), v.filename).toContainEqual({ component: 'version', severity: 'error' });
+    expectWebCliParity(verdicts, cli);
+    for (const v of verdicts) {
+      expect(v.status, JSON.stringify(v)).toBe('error');
+      // 検査していないので改ざん告発 (integrity failed) にはしない。
+      expect(v.integrity, JSON.stringify(v)).toBe('not-evaluated');
+      await web.selectFile(v.filename);
+      // 理由は version の error 1 件で、proof の検査ごとの issue (chain・anchoring など) は並ばない。E2E は画面共有を
+      // オプトアウトして記録するので、proof の検査ではない screenshots の warning だけは残る。
+      const issues = await web.trustIssues();
+      expect(
+        issues.filter((issue) => issue.component !== 'screenshots'),
+        v.filename
+      ).toEqual([{ component: 'version', severity: 'error' }]);
+      expect(
+        issues.filter((issue) => issue.severity === 'error'),
+        v.filename
+      ).toHaveLength(1);
+    }
   }
 });
 

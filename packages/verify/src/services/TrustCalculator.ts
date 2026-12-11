@@ -4,7 +4,8 @@
  * 注意: メインスレッド専用 (TabController から呼ばれる)。
  * t() を使うため Web Worker 内では使用しないこと。
  */
-import type { RootAnchorFailure, UntrustedEnvironmentKey } from '@typedcode/shared';
+import { unsupportedLayer } from '@typedcode/shared';
+import type { RootAnchorFailure, SpecSupport, UntrustedEnvironmentKey } from '@typedcode/shared';
 import { t } from '../i18n/index';
 import type {
   TrustLevel,
@@ -61,22 +62,53 @@ function untrustedKeyIds(keys: readonly UntrustedEnvironmentKey[]): string {
   return keys.map((k) => k.keyId).join(', ');
 }
 
+/**
+ * 検査を実施しなかった理由 (#995)。検査していないので、改ざんの有無に触れる言い方をしない。出すのは shared が正規化した
+ * `declared` だけ (生の `proof.version` は DOM に入れない)。
+ */
+function unsupportedMessage(support: SpecSupport): string {
+  switch (support.code) {
+    case 'version-not-registered':
+    case 'kind-not-registered': {
+      const { version, kind, specVersion } = support.declared ?? {};
+      return t('trust.issueVersionUnsupported', { declared: version ?? `${kind ?? '?'}@${specVersion ?? '?'}` });
+    }
+    case 'structure-invalid':
+      return t('trust.issueStructureInvalid');
+    default:
+      return t('trust.issueVersionMalformed');
+  }
+}
+
 export class TrustCalculator {
   /**
    * 検証結果から信頼度を計算
-   * @param verificationResult - 検証結果
+   * @param result - 検証結果
    * @param screenshots - スクリーンショット検証サマリー（`undefined` = 未検査。CLI の
    *                      `Screenshots: not checked` と同じで、issue は上げない）
    * @param contentMismatches - ソースファイル不一致情報（オプション）
    * @param options - 追加オプション
    */
   static calculate(
-    verificationResult: VerificationResultData | null,
+    result: VerificationResultData | null,
     screenshots: ScreenshotVerificationSummary | undefined,
     contentMismatches?: ContentMismatchInfo[],
     options?: TrustCalculatorOptions
   ): TrustResult {
     const issues: TrustIssue[] = [];
+
+    // 0. 検査を実施していない proof (#995): 対応していない版・仕様と、構造不正。理由を 1 件だけ error で出す。
+    //    検査結果の欄はどれも false だが「検査が落ちた」ではないので、下の検査ごとの issue は積まない
+    //    (verify-cli の `failedCheck` と同じ層に数える)。proof の検査ではないスクショ・提出物の issue はそのまま積む。
+    const evaluated = result?.support.status === 'supported';
+    if (result && !evaluated) {
+      issues.push({
+        component: unsupportedLayer(result.support),
+        severity: 'error',
+        message: unsupportedMessage(result.support),
+      });
+    }
+    const verificationResult = evaluated ? result : null;
 
     // 1. メタデータ検証
     if (verificationResult && !verificationResult.metadataValid) {
@@ -84,23 +116,6 @@ export class TrustCalculator {
         component: 'metadata',
         severity: 'error',
         message: t('trust.issueMetadataInvalid'),
-      });
-    }
-
-    // 1.5 proof format version (#223)。下限未満・不正形式・欠落は shared が valid:false にしている
-    //     (error)。検証器が知る major を超えるものは reject せず、旧規則で誤読する恐れを warning で示す。
-    //     表示するのは数字に正規化した declaredVersion だけ (生の proof.version は DOM に入れない)。
-    if (verificationResult?.versionStatus === 'tooOld' || verificationResult?.versionStatus === 'malformed') {
-      issues.push({
-        component: 'version',
-        severity: 'error',
-        message: t('trust.issueVersionUnsupported'),
-      });
-    } else if (verificationResult?.versionStatus === 'newer') {
-      issues.push({
-        component: 'version',
-        severity: 'warning',
-        message: t('trust.issueVersionNewer', { version: verificationResult.declaredVersion ?? '?' }),
       });
     }
 

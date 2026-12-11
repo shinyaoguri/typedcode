@@ -33,7 +33,7 @@ export interface VerifyFileState {
  * 検証自体が失敗したファイル (status `error`・結果なし) では assurance / level が null になりうる。
  */
 export interface VerifyVerdict extends VerifyFileState {
-  /** `#assurance-strip[data-integrity]`: proven / partial / failed */
+  /** `#assurance-strip[data-integrity]`: proven / partial / failed / not-evaluated */
   integrity: string | null;
   /** `#assurance-strip[data-temporal]`: anchored / partial / unanchored / exam-t0 */
   temporal: string | null;

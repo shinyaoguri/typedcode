@@ -43,6 +43,11 @@ export interface ResultData {
   filename: string;
   content: string;
   language: string;
+  /**
+   * 検査を実施したか (#995)。false は対応していない版・仕様か構造不正で、`result` の false は「検査が落ちた」ではない。
+   * 検査のカードを「無効」でなく「未評価」で出す。
+   */
+  evaluated: boolean;
   result: VerificationResult;
   poswStats?: PoswStatsDisplay;
   eventCount: number;
@@ -688,6 +693,8 @@ export class ResultPanel {
     // Anchoring card (signed checkpoints)
     this.renderAnchoringCard(data.signedCheckpoint);
 
+    if (!data.evaluated) this.markCheckCardsNotEvaluated();
+
     // Exam binding card (ADR-0006)
     this.renderExamBindingCard(data.examBinding);
 
@@ -800,6 +807,19 @@ export class ResultPanel {
 
   private renderCard(iconEl: HTMLElement, badgeEl: HTMLElement, isValid: boolean | null, badgeText: string): void {
     this.renderCardStatus(iconEl, badgeEl, isValid === null ? 'pending' : isValid ? 'success' : 'error', badgeText);
+  }
+
+  /** 検査を実施していない proof (#995): 検査のカードを「無効」「外部入力あり」などと読ませず、未評価で出す。 */
+  private markCheckCardsNotEvaluated(): void {
+    const label = t('assurance.notEvaluated');
+    this.renderCardStatus(this.typingIcon, this.typingBadge, 'pending', label);
+    this.renderCardStatus(this.chainIcon, this.chainBadge, 'pending', label);
+    this.renderCardStatus(this.poswIcon, this.poswBadge, 'pending', label);
+    this.renderCardStatus(this.anchoringIcon, this.anchoringBadge, 'pending', label);
+    this.pasteCount.textContent = '-';
+    this.internalPasteCount.textContent = '-';
+    this.externalInput.textContent = '-';
+    this.anchoringStatus.textContent = label;
   }
 
   /** カードのアイコン・バッジを 4 状態 (success / warning / error / pending) で描画する。 */
@@ -1796,6 +1816,12 @@ export function buildAssuranceStripHtml(assurance: AssuranceResult, mode?: Resul
       integrityValue = t('assurance.integrityPartial');
       integrityHint = t('assurance.integrityPartialHint');
       break;
+    case 'not-evaluated':
+      // #995: 検査していない。失敗 (赤) でも一部未検証 (黄) でもないので中立色で出す。
+      integrityClass = 'neutral';
+      integrityValue = t('assurance.notEvaluated');
+      integrityHint = t('assurance.notEvaluatedHint');
+      break;
     default:
       integrityClass = 'error';
       integrityValue = t('assurance.integrityFailed');
@@ -1823,7 +1849,13 @@ export function buildAssuranceStripHtml(assurance: AssuranceResult, mode?: Resul
   }
 
   const p = assurance.provenance;
-  const provenanceParts: string[] = [p.pureTyping ? t('assurance.pureTypingYes') : t('assurance.pureTypingNo')];
+  const provenanceParts: string[] = [
+    assurance.integrity === 'not-evaluated'
+      ? t('assurance.notEvaluated')
+      : p.pureTyping
+        ? t('assurance.pureTypingYes')
+        : t('assurance.pureTypingNo'),
+  ];
   if (p.notableSignals !== null) {
     provenanceParts.push(`${t('assurance.signals')} ${p.notableSignals}`);
   }

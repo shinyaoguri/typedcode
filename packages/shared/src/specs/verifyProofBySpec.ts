@@ -14,9 +14,9 @@
  * 黙って落とさない。
  * 同じ入力・同じ信頼・同じ方針・同じ評価時刻なら同じ結果を返す。
  *
- * typing-proof@1 の proof は、verify-cli (`packages/verify-cli/src/verify.ts`)・verify Web
- * (`packages/verify/src/services/proofVerification.ts`)・editor の自己検証 (`packages/editor/src/export/selfVerify.ts`)
- * がここへ流す (#916)。legacy の proof はまだ各入口が `verifyProofFile` を直接使い、その置き換えは #811。
+ * 公式の検証器 (`packages/verify-cli/src/verify.ts`・`packages/verify/src/services/proofVerification.ts`) は
+ * すべての proof をここへ渡す (#995)。editor の自己検証 (`packages/editor/src/export/selfVerify.ts`) は typing-proof@1 だけを
+ * ここへ渡し、legacy で記録したタブは `verifyProofFile` を直接使う (撤去は #811)。
  */
 
 import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';

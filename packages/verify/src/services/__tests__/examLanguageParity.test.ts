@@ -112,7 +112,7 @@ async function cliConclusion(proof: ProofFile): Promise<LanguageConclusion> {
   try {
     const result = await verifyProof(proof as Parameters<typeof verifyProof>[0], {
       mode: 'fast',
-      examPackageManifest: manifest,
+      examPackage: manifest,
     });
     const binding = result.exam?.present ? result.exam.binding : undefined;
     return { valid: result.valid, bindingValid: binding?.valid, language: binding?.language?.status };
