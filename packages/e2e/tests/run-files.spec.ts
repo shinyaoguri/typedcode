@@ -213,9 +213,9 @@ test('the files button is not offered in the class, assignment and exam modes (#
     const app = new EditorApp(page);
     if (mode === 'casual') await app.openCasualFresh();
     else if (mode === 'exam') {
-      await app.openModeFresh('exam', { screenShare: 'share', waitReady: false });
-      await expect.poll(() => app.appState()).toBe('gate');
-      await app.unlockExam(exam!.packagePath, exam!.code);
+      // 試験は入口でファイルを選び、その試験の作業スペースで解錠する (#889)
+      await app.openExam(exam!.packagePath);
+      await app.unlockExam(exam!.code);
     } else {
       await app.openModeFresh(mode, { waitReady: false, ...(mode === 'class' ? { screenShare: 'share' } : {}) });
       await waitDialogOpen(app, 'welcome');
