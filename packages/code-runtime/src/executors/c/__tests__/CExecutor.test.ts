@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WritableBytes } from '@wasmer/sdk';
+import { checkInputFiles } from '../../files/executionFiles.js';
 import type { ExecutionCallbacks, InteractiveStdin } from '../../interfaces/ILanguageExecutor.js';
 
 /** 偽 SDK の状態。各テストが振る舞いを差し替える */
@@ -15,7 +16,7 @@ const sdk = vi.hoisted(() => {
    * テストが `reached(stage)` で受け取った release を呼ぶまで進まない (固定の sleep に頼らない)。
    * release に数を渡すとその段階の終了コード (compile / program)、Error を渡すとその段階を reject する
    */
-  type Stage = 'ready' | 'sandbox' | 'compile' | 'install' | 'program';
+  type Stage = 'ready' | 'sandbox' | 'compile' | 'install' | 'program' | 'collect';
   type Release = (value?: number | Error) => void;
   const arrivals = new Map<Stage, Release[]>();
   const waiters = new Map<Stage, ((release: Release) => void)[]>();
@@ -30,6 +31,12 @@ const sdk = vi.hoisted(() => {
     killIgnored: false,
     sandboxFiles: [] as Record<string, string | Uint8Array>[],
     commands: [] as { selector: unknown; args: readonly string[] | undefined }[],
+    /** command() に渡された引数そのもの (渡さなかった options を見分ける。#992) */
+    commandParams: [] as unknown[][],
+    /** プログラムが `/workspace/output/` に書いたことにするファイル (#992) */
+    outputs: {} as Record<string, string>,
+    /** sandbox のファイルの口と close の呼び出しの順 (コンパイル結果の読み出しは除く。#992) */
+    fsLog: [] as string[],
     /** 利用者プログラム (コンパイル結果) を spawn した回数 */
     programSpawns: 0,
     /** run が入った段階の順 (後続の段階へ進んでいないかを見る) */
@@ -65,6 +72,9 @@ const sdk = vi.hoisted(() => {
       state.killIgnored = false;
       state.sandboxFiles = [];
       state.commands = [];
+      state.commandParams = [];
+      state.outputs = {};
+      state.fsLog = [];
       state.programSpawns = 0;
       state.entered = [];
       state.sandboxClosed = 0;
@@ -111,9 +121,29 @@ vi.mock('@wasmer/sdk', () => {
 
   class FakeSandbox {
     fs = {
-      readFile: async () => {
+      readFile: async (path: string) => {
+        if (path.startsWith('/workspace/output/')) {
+          sdk.fsLog.push(`readFile ${path}`);
+          return new TextEncoder().encode(sdk.outputs[path.slice('/workspace/output/'.length)]);
+        }
         sdk.entered.push('readFile');
         return new Uint8Array([0, 0x61, 0x73, 0x6d]);
+      },
+      mkdir: async (path: string) => {
+        sdk.fsLog.push(`mkdir ${path}`);
+      },
+      stat: async (path: string) => {
+        sdk.fsLog.push(`stat ${path}`);
+        if (path !== '/workspace/output') {
+          return { kind: 'file', size: sdk.outputs[path.slice('/workspace/output/'.length)]?.length ?? 0 };
+        }
+        // 回収の入口。ここを止めたり失敗させたりする
+        await sdk.arrive('collect');
+        return { kind: 'directory', size: 0 };
+      },
+      readDir: async (path: string) => {
+        sdk.fsLog.push(`readDir ${path}`);
+        return Object.keys(sdk.outputs).map((name) => ({ name, kind: 'file', size: sdk.outputs[name]?.length }));
       },
     };
     async installPackage() {
@@ -121,8 +151,10 @@ vi.mock('@wasmer/sdk', () => {
       await sdk.arrive('install');
       return { id: 'program' };
     }
-    command(selector: { id: string }, args?: readonly string[]) {
+    command(...params: [{ id: string }, (readonly string[])?, object?]) {
+      const [selector, args] = params;
       sdk.commands.push({ selector, args });
+      sdk.commandParams.push(params);
       const isCompile = selector.id === 'clang';
       return {
         run: async () => {
@@ -172,6 +204,7 @@ vi.mock('@wasmer/sdk', () => {
     }
     async close() {
       sdk.sandboxClosed++;
+      sdk.fsLog.push('close');
     }
   }
 
@@ -940,3 +973,219 @@ describe('pipeInteractiveStdin (#707)', () => {
     await vi.waitFor(() => expect(log).toEqual(['write:kept\n', 'close']));
   });
 });
+
+describe.each([
+  ['C', () => new CExecutor()],
+  ['C++', () => new CppExecutor()],
+])('files of a %s run (#992)', (_language, create) => {
+  async function ready() {
+    const executor = create();
+    await executor.initialize();
+    return executor;
+  }
+  const file = (path: string, text: string) => ({ path, bytes: encode(text) });
+  const programParams = () => sdk.commandParams.find((params) => (params[0] as { id: string }).id === 'program');
+
+  it('places the input files under /workspace before compiling and starts the program there, with output/ ready', async () => {
+    const executor = await ready();
+
+    await executor.run('x', collectCallbacks().callbacks, {
+      args: ['a'],
+      inputFiles: [file('input.txt', '10\n'), file('data/ガ.txt'.normalize('NFD'), 'x')],
+    });
+
+    expect(sdk.sandboxFiles[0]).toMatchObject({
+      '/workspace/input.txt': encode('10\n'),
+      // 打ったコードの `fopen("data/ガ.txt")` と同じ形 (NFC) で置く
+      ['/workspace/data/ガ.txt'.normalize('NFC')]: encode('x'),
+    });
+    expect(sdk.fsLog[0]).toBe('mkdir /workspace/output');
+    expect(programParams()?.slice(1)).toEqual([['a'], { cwd: '/workspace' }]);
+  });
+
+  it('returns what the program wrote under output/, read before the sandbox is closed', async () => {
+    const executor = await ready();
+    sdk.outputs = { 'result.txt': 'sum=60\n' };
+
+    const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [file('input.txt', '10')] });
+
+    expect(result).toStrictEqual({
+      success: true,
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+      outputFiles: [file('output/result.txt', 'sum=60\n')],
+      outputIssues: [],
+    });
+    expect(sdk.fsLog.slice(-2)).toEqual(['readFile /workspace/output/result.txt', 'close']);
+  });
+
+  it('collects the output of a run that was given an empty list of input files', async () => {
+    const executor = await ready();
+    sdk.outputs = { 'only.txt': 'x' };
+
+    const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
+
+    expect(result.outputFiles?.map((f) => f.path)).toEqual(['output/only.txt']);
+  });
+
+  it('keeps the calls to the sandbox and the shape of the result as they were when no input files are passed', async () => {
+    const executor = await ready();
+    sdk.outputs = { 'result.txt': 'x' };
+    const { callbacks } = collectCallbacks();
+
+    const result = await executor.run('x', callbacks, { args: ['a'] });
+
+    expect(result).toStrictEqual({ success: true, exitCode: 0, stdout: '', stderr: '' });
+    expect(programParams()?.slice(1)).toEqual([['a']]);
+    expect(sdk.fsLog).toEqual(['close']);
+    expect(Object.keys(sdk.sandboxFiles[0] ?? {}).filter((path) => !isInternal(path))).toEqual([]);
+  });
+
+  it('returns the files of a program that exits with a non-zero code, with exitCode and success unchanged', async () => {
+    const executor = await ready();
+    sdk.runExitCode = 7;
+    sdk.outputs = { 'partial.txt': 'partial' };
+
+    const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
+
+    expect(result).toMatchObject({
+      success: false,
+      exitCode: 7,
+      outputFiles: [file('output/partial.txt', 'partial')],
+      outputIssues: [],
+    });
+  });
+
+  it('returns the files of a program that crashed, reporting the crash as before', async () => {
+    const executor = await ready();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    sdk.holds.add('program');
+    sdk.outputs = { 'partial.txt': 'partial' };
+    const { out, callbacks } = collectCallbacks();
+
+    const running = executor.run('x', callbacks, { inputFiles: [] });
+    (await sdk.reached('program'))(new Error('RuntimeError: memory access out of bounds'));
+    const result = await running;
+
+    expect(result).toMatchObject({
+      success: false,
+      exitCode: 1,
+      error: 'RuntimeError: memory access out of bounds',
+      outputFiles: [file('output/partial.txt', 'partial')],
+    });
+    expect(out.stderr).toContain('Runtime Error: Memory access out of bounds');
+    expect(sdk.fsLog.at(-1)).toBe('close');
+  });
+
+  it('keeps the exit code, reports the reason and closes the sandbox when the collection fails', async () => {
+    const executor = await ready();
+    sdk.holds.add('collect');
+    const { out, callbacks } = collectCallbacks();
+
+    const running = executor.run('x', callbacks, { inputFiles: [] });
+    (await sdk.reached('collect'))(new Error('the filesystem is gone'));
+    const result = await running;
+
+    expect(result).toStrictEqual({
+      success: true,
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+      outputFiles: [],
+      outputIssues: [{ code: 'output-dir-unavailable' }],
+    });
+    expect(out.stderr).toBe('');
+    expect(sdk.sandboxClosed).toBe(1);
+  });
+
+  it('collects nothing from a run that failed to compile', async () => {
+    const executor = await ready();
+    sdk.compile = { exitCode: 1, stdout: '', stderr: 'boom' };
+
+    const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
+
+    expect(result).toStrictEqual({
+      success: false,
+      exitCode: 1,
+      stdout: '',
+      stderr: 'boom',
+      error: 'Compilation failed',
+    });
+    expect(sdk.fsLog).toEqual(['mkdir /workspace/output', 'close']);
+  });
+
+  it('collects nothing from a stopped program, even if it still exits with 0 afterwards', async () => {
+    const executor = await ready();
+    sdk.holds.add('program');
+    sdk.killIgnored = true;
+    sdk.outputs = { 'result.txt': 'x' };
+
+    const running = executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
+    const release = await sdk.reached('program');
+    executor.abort();
+    release(0);
+    const result = await running;
+
+    expect(result).toStrictEqual({ success: false, exitCode: 0, stdout: '', stderr: '', outcome: 'aborted' });
+    expect(sdk.fsLog).toEqual(['mkdir /workspace/output', 'close']);
+  });
+
+  it('settles as aborted without files, and closes the sandbox, when stopped during the collection', async () => {
+    const executor = await ready();
+    sdk.holds.add('collect');
+    sdk.outputs = { 'result.txt': 'x' };
+
+    const running = executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
+    const release = await sdk.reached('collect');
+    executor.abort();
+    release();
+    const result = await running;
+
+    expect(result).toStrictEqual({ success: false, exitCode: 0, stdout: '', stderr: '', outcome: 'aborted' });
+    expect(sdk.fsLog.slice(-2)).toEqual(['stat /workspace/output', 'close']);
+  });
+
+  it('refuses invalid input files with their reasons before it creates the sandbox', async () => {
+    const executor = await ready();
+
+    const result = await executor.run('x', collectCallbacks().callbacks, {
+      inputFiles: [file('ok.txt', 'x'), file('../evil\u001b', 'x'), file('../x', 'x'), file('main.c', 'x')],
+    });
+
+    expect(sdk.entered).toEqual([]);
+    expect(result).toStrictEqual({
+      success: false,
+      exitCode: 1,
+      stdout: '',
+      stderr: '',
+      outcome: 'error',
+      // ターミナルに出る文字列に、断った名前 (制御文字を含みうる) は入らない
+      error: 'Input files were rejected (invalid-character, dot-segment, reserved-name)',
+      inputIssues: [
+        { code: 'invalid-character', path: '../evil\u001b' },
+        { code: 'dot-segment', path: '../x' },
+        { code: 'reserved-name', path: 'main.c' },
+      ],
+    });
+  });
+
+  it('refuses an input file named like any file the runtime places or makes next to the source', async () => {
+    const executor = await ready();
+
+    await executor.run('x', collectCallbacks().callbacks);
+
+    const compileArgs = sdk.commands[0]?.args ?? [];
+    const own = new Set([
+      ...Object.keys(sdk.sandboxFiles[0] ?? {}),
+      ...compileArgs.filter((arg) => arg.startsWith('/workspace/')),
+    ]);
+    expect(own.size).toBeGreaterThanOrEqual(3);
+    for (const path of own) expect(isInternal(path), path).toBe(true);
+  });
+});
+
+/** 実行系が使う名前として断られるパスか */
+function isInternal(guestPath: string): boolean {
+  return checkInputFiles([{ path: guestPath.slice('/workspace/'.length), size: 0 }])[0]?.code === 'reserved-name';
+}

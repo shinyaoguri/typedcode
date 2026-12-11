@@ -10,6 +10,7 @@
  * このモジュールは型と純粋関数だけを持ち、`@wasmer/sdk` も `CExecutor` も import しない (#617)
  */
 
+import { INPUT_FILE_ISSUE_CODES, OUTPUT_FILE_ISSUE_CODES } from '../files/executionFiles.js';
 import type { ExecutionOptions, ExecutionResult, InitializationProgress } from '../interfaces/ILanguageExecutor.js';
 
 /** Worker が受け持つ言語 */
@@ -90,6 +91,29 @@ function isValidArgs(value: unknown): boolean {
   return value === undefined || (Array.isArray(value) && value.every((arg) => typeof arg === 'string'));
 }
 
+/** 入力ファイル・生成物 (#992) の形。省略か、パスとバイト列の配列 (パスの中身は executor の検査が見る) */
+function isValidFiles(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.every((file) => isRecord(file) && typeof file.path === 'string' && file.bytes instanceof Uint8Array))
+  );
+}
+
+/** ファイルを断った・回収できなかった理由 (#992) の形。省略か、知っているコードの配列 */
+function isValidIssues(value: unknown, codes: readonly string[]): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.every(
+        (issue) =>
+          isRecord(issue) &&
+          codes.includes(issue.code as string) &&
+          (issue.path === undefined || typeof issue.path === 'string')
+      ))
+  );
+}
+
 /** Worker からのメッセージの形を確かめる。知らない形は null (代理は捨てる) */
 export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
   if (!isRecord(data) || typeof data.type !== 'string') return null;
@@ -114,7 +138,13 @@ export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
     case 'run-error':
       return typeof data.message === 'string' ? (data as ClangWorkerEvent) : null;
     case 'result':
-      return isRecord(data.result) && typeof data.runtimeCorrupted === 'boolean' ? (data as ClangWorkerEvent) : null;
+      return isRecord(data.result) &&
+        typeof data.runtimeCorrupted === 'boolean' &&
+        isValidFiles(data.result.outputFiles) &&
+        isValidIssues(data.result.inputIssues, INPUT_FILE_ISSUE_CODES) &&
+        isValidIssues(data.result.outputIssues, OUTPUT_FILE_ISSUE_CODES)
+        ? (data as ClangWorkerEvent)
+        : null;
     default:
       return data as ClangWorkerEvent;
   }
@@ -133,7 +163,8 @@ export function parseClangWorkerRequest(data: unknown): ClangWorkerRequest | nul
       return Number.isInteger(data.runId) &&
         typeof data.code === 'string' &&
         isRecord(data.options) &&
-        isValidArgs(data.options.args)
+        isValidArgs(data.options.args) &&
+        isValidFiles(data.options.inputFiles)
         ? (data as ClangWorkerRequest)
         : null;
     case 'stdin-line':

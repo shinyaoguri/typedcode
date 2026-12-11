@@ -3,8 +3,10 @@
  * 言語に応じたExecutorの選択、実行、中断を管理
  */
 
+import type { ExecutionFile, OutputFileIssue } from '../executors/files/executionFiles.js';
 import type {
   ExecutionCallbacks,
+  ExecutionOptions,
   ILanguageExecutor,
   InteractiveStdin,
   ParsedError,
@@ -53,13 +55,32 @@ export function supportsProgramArgs(language: string): boolean {
   return ARGS_LANGUAGES.includes(language);
 }
 
+/** 入力ファイル (#992) を渡せる言語。ほかの言語では渡さず、その旨をターミナルに出す */
+export const INPUT_FILES_LANGUAGES: readonly string[] = ['c', 'cpp'];
+
+/** 言語が入力ファイルを受け取り、生成物を返せるか (#992) */
+export function supportsInputFiles(language: string): boolean {
+  return INPUT_FILES_LANGUAGES.includes(language);
+}
+
 /**
- * ターミナルに出す引数の 1 つを JSON の文字列にする (#712)。`JSON.stringify` は C1 制御文字
- * (U+0080〜U+009F) をそのまま残し、xterm は U+009B を CSI として解釈するので、引数の値で端末の表示を
+ * ターミナルに出す引数 (#712) や入力ファイルのパス (#992) の 1 つを JSON の文字列にする。`JSON.stringify` は C1 制御文字
+ * (U+0080〜U+009F) をそのまま残し、xterm は U+009B を CSI として解釈するので、値で端末の表示を
  * 操作できてしまう。C1 も JSON と同じ形 (`\u` と小文字 16 進 4 桁) に逃がす
  */
-function quoteArgForTerminal(arg: string): string {
-  return JSON.stringify(arg).replace(/[\u0080-\u009f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+function quoteForTerminal(value: string): string {
+  return JSON.stringify(value).replace(
+    /[\u0080-\u009f]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+}
+
+/** 実行が作ったファイル (#992) */
+export interface ExecutionOutput {
+  /** `output/` の下に書かれたファイル (`path` は `output/` から始まる) */
+  files: readonly ExecutionFile[];
+  /** 回収できなかったものとその理由 */
+  issues: readonly OutputFileIssue[];
 }
 
 /** ランタイム状態 */
@@ -88,6 +109,12 @@ export interface CodeExecutionCallbacks {
    */
   onShowErrors?: (errors: ParsedError[], ownerTabId: string | undefined) => void;
   onClearErrors?: (ownerTabId: string | undefined) => void;
+  /**
+   * 生成物 (#992) を受け取る。`inputFiles` を渡した run のプログラムが終わったときに 1 回、`onRunEnd` より前に呼ぶ
+   * (終了コードは問わない。何も書かれていなければ空)。停止した run・古い run・コンパイルに失敗した run では呼ばない。
+   * 生成物は proof に記録しない。`ownerTabId` は onRecordEvent と同じ run の所有タブ
+   */
+  onOutputFiles?: (output: ExecutionOutput, ownerTabId: string | undefined) => void;
 }
 
 export interface ExecutionTarget {
@@ -105,6 +132,12 @@ export interface ExecutionTarget {
    * 実行の入力 (stdin と同じ扱い) で、proof には記録しない
    */
   args?: readonly string[];
+  /**
+   * 入力ファイル (#992)。空の配列は「入力は無いが、生成物は回収する」で、省略すると従来の実行になる。C / C++ だけが
+   * 受け取る。run() の開始時に中身ごと複製して固定するので、実行中に一覧や中身を変えても、その run には効かない。
+   * 実行の入力 (stdin・args と同じ扱い) で、proof には記録しない
+   */
+  inputFiles?: readonly ExecutionFile[];
 }
 
 export class CodeExecutionController {
@@ -199,6 +232,8 @@ export class CodeExecutionController {
   async run(target: ExecutionTarget): Promise<void> {
     // 引数は最初の await より前に複製して固定する (#712。実行中の編集・別タブの引数が混ざらない)
     const args = target.args ? [...target.args] : [];
+    // 入力ファイルも同じ (#992)。`slice` は、呼び出し側が大きなバッファの一部を渡していても、その範囲だけを写す
+    const inputFiles = target.inputFiles?.map(({ path, bytes }) => ({ path, bytes: bytes.slice() }));
     if (this.isRunning) {
       this.callbacks.onNotification?.(this.translate('alreadyRunning'));
       return;
@@ -259,13 +294,27 @@ export class CodeExecutionController {
     const argsSupported = supportsProgramArgs(target.language);
     if (args.length > 0) {
       if (argsSupported) {
-        this.terminal?.writeInfo(`$ Arguments (${args.length}): [${args.map(quoteArgForTerminal).join(',')}]\n`);
+        this.terminal?.writeInfo(`$ Arguments (${args.length}): [${args.map(quoteForTerminal).join(',')}]\n`);
       } else {
         this.terminal?.writeInfo(`$ Program arguments are not supported for ${langName}; running without them\n`);
       }
     }
-    // 引数が無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)
-    const runOptions = argsSupported && args.length > 0 ? { args } : undefined;
+    // 入力ファイル (#992) も同じ
+    const filesSupported = supportsInputFiles(target.language);
+    if (inputFiles && inputFiles.length > 0) {
+      if (filesSupported) {
+        const paths = inputFiles.map(({ path }) => quoteForTerminal(path)).join(',');
+        this.terminal?.writeInfo(`$ Input files (${inputFiles.length}): [${paths}]\n`);
+      } else {
+        this.terminal?.writeInfo(`$ Input files are not supported for ${langName}; running without them\n`);
+      }
+    }
+    // どちらも無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)
+    const passed: ExecutionOptions = {
+      ...(argsSupported && args.length > 0 ? { args } : {}),
+      ...(filesSupported && inputFiles ? { inputFiles } : {}),
+    };
+    const runOptions = Object.keys(passed).length > 0 ? passed : undefined;
 
     // コード実行イベントを記録 (ADR-0021: start / result の 2 イベント)
     const executionStartedAt = performance.now();
@@ -375,6 +424,9 @@ export class CodeExecutionController {
         this.writeOutcome(langName, outcome, result.exitCode, result.error, result.timeoutMs);
         const exitCode = outcome === 'success' || outcome === 'failure' ? (result.exitCode ?? null) : null;
         recordResult(outcome, exitCode);
+        if (result.outputFiles) {
+          this.callbacks.onOutputFiles?.({ files: result.outputFiles, issues: result.outputIssues ?? [] }, ownerTabId);
+        }
       }
     } catch (error) {
       console.error('[CodeExecutionController] Execution error:', error);

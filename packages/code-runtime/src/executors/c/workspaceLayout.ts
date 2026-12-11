@@ -1,0 +1,46 @@
+/**
+ * C / C++ の実行ごとの sandbox の中の配置 (`/workspace/`)。実行系が自分で置く・作るファイルの名前の正本。
+ *
+ * 利用者の入力ファイル (#992) がこれらの名前と衝突しないかの検査 (`files/executionFiles.ts`) はメイン側の画面からも
+ * 使うので、名前は `@wasmer/sdk` を import する `CExecutor.ts` / `CppExecutor.ts` ではなくここに置く (#617。
+ * このファイルは SDK を連れてこない)
+ */
+
+import { STDOUT_SUPPORT_BASENAME } from './clangDiagnostics.js';
+
+/** ソースとコンパイル結果を置くゲストのディレクトリ。プログラムの作業ディレクトリでもある */
+export const WORKSPACE_DIR = '/workspace';
+
+/** 利用者の C のソース */
+export const C_SOURCE_FILE = 'main.c';
+
+/** 利用者の C++ のソース */
+export const CPP_SOURCE_FILE = 'main.cpp';
+
+/** コンパイル結果 */
+export const PROGRAM_WASM_FILE = 'main.wasm';
+
+/** libc++ の版の `#warning` を黙らせる guard (#871)。中身は `CppExecutor.ts` */
+export const LIBCXX_VERSION_WARNING_GUARD_FILE = 'typedcode-libcxx-guard.h';
+
+/** 生成物を回収するフォルダ (#992)。ファイルを渡した run だけ、先に空で作る */
+export const OUTPUT_DIR = 'output';
+
+/** stdout の支援コード (#709) のファイル名。利用者のソースと同じ拡張子にして、clang に同じ言語として扱わせる */
+export function stdoutSupportFileName(sourceFile: string): string {
+  const dot = sourceFile.lastIndexOf('.');
+  return `${STDOUT_SUPPORT_BASENAME}${dot >= 0 ? sourceFile.slice(dot) : '.c'}`;
+}
+
+/**
+ * 実行系が `/workspace/` の直下に置く・作るファイルの全部 (C と C++ の和)。利用者の入力ファイルはこの名前を使えない。
+ * 言語で分けないのは、同じ入力の一覧を C でも C++ でも使えるようにするため
+ */
+export const INTERNAL_WORKSPACE_FILES: readonly string[] = [
+  C_SOURCE_FILE,
+  CPP_SOURCE_FILE,
+  stdoutSupportFileName(C_SOURCE_FILE),
+  stdoutSupportFileName(CPP_SOURCE_FILE),
+  PROGRAM_WASM_FILE,
+  LIBCXX_VERSION_WARNING_GUARD_FILE,
+];
