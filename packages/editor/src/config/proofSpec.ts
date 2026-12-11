@@ -10,9 +10,12 @@
  * - 試験のタブは問題パッケージの形式に従う (`exam-package@1` なら新仕様、legacy の `.tcexam` なら legacy)。
  *   パッケージを読み込む前の「先行取得」など、形式がまだ分からない場面は `examPackageSpec` を渡さない
  * - **新しく legacy で書くのは、新しいタブの仕様が legacy のときだけ** (#937 / #916 の決定 3。`isLegacyWritingEnabled`)。
- *   既定 (typing-proof@1) の editor は legacy の token を新しく取らず、legacy の `.tcexam` を開かない。復元した
- *   legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する。dev で legacy に上書きした
- *   editor だけが、切り替え前の editor と同じに振る舞う (legacy の e2e に使う)
+ *   既定 (typing-proof@1) の editor は legacy の `.tcexam` を開かない。復元した legacy のタブは legacy のまま記録を
+ *   続け、手持ちの token が使える間だけ署名する。dev で legacy に上書きした editor は legacy のタブを作り、legacy の
+ *   `.tcexam` も開く (legacy の e2e に使う)
+ * - **editor は legacy の token を取らない** (#963。上書きの有無によらない = `TabManager.mayAcquireSigningToken`)。
+ *   上書きで作った legacy のタブは root 未アンカー・署名 cp 無しで記録する (#938 で workers が legacy の token の
+ *   発行をやめた後の、本番の legacy のタブと同じ状態)
  *
  * 純関数 (`decideNewTabProofSpec` / `parseProofSpecOverride`) と、環境を読む薄い入口 (`resolveNewTabProofSpec`) に分ける。
  */
@@ -82,9 +85,8 @@ export function resolveNewTabProofSpec(examPackageFormat?: ExamPackageFormat): T
 
 /**
  * legacy で新しく書いてよいか (#937 / #916 の決定 3)。新しいタブの仕様 (`resolveNewTabProofSpec()`) が legacy の
- * ときだけ真。偽の editor は次をしない:
- * - legacy の session token を新しく取る (署名専用 token の取得・`TOKEN_EXPIRED` の後の取り直し)
- * - legacy の `.tcexam` を開く (試験ゲートは「作問画面で書き出し直す」と出して拒む)
+ * ときだけ真。偽の editor は legacy の `.tcexam` を開かない (試験ゲートは「作問画面で書き出し直す」と出して拒む)。
+ * legacy の session token は、この値によらず取らない (#963。`TabManager.mayAcquireSigningToken`)。
  *
  * 既定 (typing-proof@1) の本番ビルドでは常に偽。dev で legacy に上書きしたときだけ真になる。
  */
