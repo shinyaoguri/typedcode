@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { verifyProofBySpec, type CheckpointPublicKey, type SpecVerificationContext } from '../index.js';
 import {
+  FULL_VERIFY_TIMEOUT_MS,
   frozenCheckpointKey,
   frozenContext,
   frozenExamAuthorityKey,
@@ -69,10 +70,18 @@ describe('verifyProofBySpec: exam proof without its problem package', () => {
     expect(result.checks.problemBinding).toEqual({ status: 'not-checked' });
   });
 
-  it('lists the missing package as a limitation', async () => {
-    const result = await verifyProofBySpec(loadFrozenProof('exam-v1'), frozenContext());
-    expect(result.limitations).toEqual(['legacy-spec-version-unbound', 'problem-package-not-provided']);
-  });
+  // ここから 3 件は full モード (PoSW 10,000 回 × イベント数を実際に再計算する) で、カバレッジ計測下の単独実行で
+  // 2 秒前後、並列実行の負荷が重なると既定の 5 秒を超える (#977。CI で 5000ms のタイムアウトを見た)。
+  // 軽くはせず明示のタイムアウトにする: 最初の 1 件は fast にすると limitations に posw-not-recomputed が
+  // 加わって結論が変わり、残る 2 件は受理方針の判定を full の検証経路 (整合性 proven の上) で見ている。
+  it(
+    'lists the missing package as a limitation',
+    async () => {
+      const result = await verifyProofBySpec(loadFrozenProof('exam-v1'), frozenContext());
+      expect(result.limitations).toEqual(['legacy-spec-version-unbound', 'problem-package-not-provided']);
+    },
+    FULL_VERIFY_TIMEOUT_MS
+  );
 
   it('records no authority key without a package', async () => {
     // exam-v1 は署名 cp も token も持たないので、鍵は 1 つも現れない
@@ -90,21 +99,29 @@ describe('verifyProofBySpec: exam proof without its problem package', () => {
     });
   });
 
-  it('does not exempt the exam from the root anchor requirement', async () => {
-    const result = await verifyProofBySpec(
-      loadFrozenProof('exam-v2'),
-      frozenContext({ policy: { requireRootAnchor: true } })
-    );
-    expect(result.acceptance.violations.map((v) => v.code)).toEqual(['root-anchor-missing']);
-  });
+  it(
+    'does not exempt the exam from the root anchor requirement',
+    async () => {
+      const result = await verifyProofBySpec(
+        loadFrozenProof('exam-v2'),
+        frozenContext({ policy: { requireRootAnchor: true } })
+      );
+      expect(result.acceptance.violations.map((v) => v.code)).toEqual(['root-anchor-missing']);
+    },
+    FULL_VERIFY_TIMEOUT_MS
+  );
 
-  it('exempts the exam from the root anchor requirement once the entry verified the binding itself', async () => {
-    const result = await verifyProofBySpec(
-      loadFrozenProof('exam-v2'),
-      frozenContext({ policy: { requireRootAnchor: true }, examPackage: loadFrozenExamPackage('exam-v2') })
-    );
-    expect(result.acceptance.violations).toEqual([]);
-  });
+  it(
+    'exempts the exam from the root anchor requirement once the entry verified the binding itself',
+    async () => {
+      const result = await verifyProofBySpec(
+        loadFrozenProof('exam-v2'),
+        frozenContext({ policy: { requireRootAnchor: true }, examPackage: loadFrozenExamPackage('exam-v2') })
+      );
+      expect(result.acceptance.violations).toEqual([]);
+    },
+    FULL_VERIFY_TIMEOUT_MS
+  );
 });
 
 describe('verifyProofBySpec: exam package problems', () => {
