@@ -394,13 +394,23 @@ describe('handleSignCheckpoint', () => {
     // 初回 checkpoint の KV 書き込み失敗は致命的: firstSeenAt が固定されないまま
     // envelope を返すと、次回リクエストで別の firstSeenAt が確定し proof 全体が
     // 無効化される。よって署名済み envelope は返さずクライアントにリトライさせる。
-    kv.failNextPut = true;
-    const res = await sign(makeRequest(makeInput()));
-    expect(res.status).toBe(503);
-    const body = (await res.json()) as ErrorResponseBody;
-    expect(body.code).toBe('SESSION_PERSIST_FAILED');
-    // 状態は永続化されていない
-    expect(kv.store.has('session:test-session:tab-1')).toBe(false);
+    // 失敗の原因はログに残す (#1005: 黙って捨てると KV の上限に当たったことが分からない)。
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      kv.failNextPut = true;
+      const res = await sign(makeRequest(makeInput()));
+      expect(res.status).toBe(503);
+      const body = (await res.json()) as ErrorResponseBody;
+      expect(body.code).toBe('SESSION_PERSIST_FAILED');
+      // 状態は永続化されていない
+      expect(kv.store.has('session:test-session:tab-1')).toBe(false);
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[checkpoint] initial session record write failed:',
+        expect.objectContaining({ message: 'simulated KV write failure' })
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('still returns envelope when a LATER KV write fails (firstSeenAt already locked)', async () => {
@@ -411,13 +421,23 @@ describe('handleSignCheckpoint', () => {
 
     // 2 回目の書き込みだけ失敗させる。firstSeenAt は既に固定済みなので
     // best-effort で envelope を返してよい (graceful degradation)。
-    kv.failNextPut = true;
-    const res2 = await sign(
-      makeRequest(makeInput({ checkpointIndex: 1, previousSignedCheckpointHash: 'e'.repeat(64) }))
-    );
-    expect(res2.status).toBe(200);
-    const body = (await res2.json()) as SignResponseBody;
-    expect(body.envelope.signature).toMatch(/^[0-9a-f]+$/);
+    // 200 のままでも、失敗の原因はログに残す (#1005)。
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      kv.failNextPut = true;
+      const res2 = await sign(
+        makeRequest(makeInput({ checkpointIndex: 1, previousSignedCheckpointHash: 'e'.repeat(64) }))
+      );
+      expect(res2.status).toBe(200);
+      const body = (await res2.json()) as SignResponseBody;
+      expect(body.envelope.signature).toMatch(/^[0-9a-f]+$/);
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[checkpoint] session record write failed (best-effort):',
+        expect.objectContaining({ message: 'simulated KV write failure' })
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   // ---------- sessionStartToken 前提化 (ADR-0027 / #136) ----------
