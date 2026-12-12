@@ -615,8 +615,10 @@ export async function handleSignCheckpoint(
     await env.CHECKPOINT_SESSIONS.put(sessionKey, JSON.stringify(nextRecord), {
       expirationTtl: SESSION_TTL_SECONDS,
     });
-  } catch {
+  } catch (err) {
+    // 原因 (KV の書き込み上限など) をログに残す (#1005)。sessionId / tabId は出さない。
     if (isFirstCheckpoint) {
+      console.error('[checkpoint] initial session record write failed:', err);
       // 初回書き込みの失敗は致命的: firstSeenAt がまだ KV 上に固定されていない。
       // ここで envelope を返してしまうと、次回リクエスト時に existing が依然 null と
       // なり、別の firstSeenAt が確定する。verifier はすべての envelope で firstSeenAt
@@ -633,6 +635,7 @@ export async function handleSignCheckpoint(
     }
     // 2 回目以降は firstSeenAt が既に KV 上で確定済みなので best-effort で良い
     // (失敗しても次回の書き込みで lastCheckpointIndex / lastEnvelope が追従する)。
+    console.error('[checkpoint] session record write failed (best-effort):', err);
   }
 
   // タブ台帳への登録 (best-effort)。書けなくても署名は成立させる — 台帳は cap 判定の

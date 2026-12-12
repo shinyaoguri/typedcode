@@ -59,10 +59,12 @@ KV read  ≈ 人数 × 分 × N + タブ数 × 1    (台帳の read) + 冪等再
 | 枯渇するもの | 挙動 | クライアント |
 |---|---|---|
 | read (session record) | 全署名が 503 `SESSION_STATE_UNAVAILABLE` (初回に限らない)。署名しない | editor の `SignedCheckpointService` がバックオフ再送 |
-| write、タブの初回 cp | 503 `SESSION_PERSIST_FAILED`。署名済み envelope は破棄 | 同上 (`firstSeenAt` が固定されるまで署名は成立しない) |
-| write、2 回目以降 | **200 のまま** envelope を返す。record は更新されず (`lastCheckpointIndex` / `lastEnvelope` が古いまま)、次に書けた署名で追従する | 成功として扱う (失敗に気づかない) |
+| write、タブの初回 cp | 503 `SESSION_PERSIST_FAILED`。署名済み envelope は破棄し、`console.error` に原因を出す | 同上 (`firstSeenAt` が固定されるまで署名は成立しない) |
+| write、2 回目以降 | **200 のまま** envelope を返す (`console.error` に原因は出す)。record は更新されず (`lastCheckpointIndex` / `lastEnvelope` が古いまま)、次に書けた署名で追従する | 成功として扱う (失敗に気づかない) |
 | read (タブ台帳) / write (台帳) | エラーにならない。台帳が読めなければタブ数の上限判定を飛ばし、書けなければ台帳が欠けて上限が甘くなる側にしか倒れない | 影響なし |
 
 editor は署名を best-effort で扱い、export は `waitForFlush` が timeout で返るので止まらない。ただし署名待ちの cp は未署名のまま残る。write の枯渇後に始まるタブは初回 cp が 503 になって署名が付かない形で現れるので、授業・試験の前に Paid であることを確かめる。
+
+**Free の write 上限はアカウント全体に掛かる** (namespace ごとではない)。同じアカウントの別の Worker や namespace の書き込みでも尽きるので、この namespace のメトリクスに書き込みがほとんど無くても上限に当たりうる。拒否された書き込みは namespace のメトリクスの書き込み回数に表れず、症状は「読み取りの『見つかりません』だけが増え、書き込みは 0、署名は 503 `SESSION_PERSIST_FAILED`」になる (実例は #1005。2026-12-11、staging が Free だった)。原因は Workers のログの `[checkpoint] ... write failed` で読める。
 
 Durable Objects 化 (ADR-0027 Option C) は `firstSeenAt` の分裂 (#151) の恒久対策として別に扱う。Paid であれば、容量を理由に急ぐものではない。
