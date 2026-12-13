@@ -224,7 +224,10 @@ jobs:
       # 即座に終わる一方、--with-deps が入れる OS 依存パッケージ (apt) はキャッシュの
       # 対象外 (~/.cache/ms-playwright に含まれない) なので毎回必要。
       - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+        # 使わない Microsoft の apt 配信元を外してから入れる (403 で apt-get update ごと落ちるため。#993)
+        run: |
+          sudo "$(command -v node)" scripts/drop-apt-sources.mjs
+          npx playwright install --with-deps chromium
 
       - name: Run E2E shard ${{ matrix.shard }}/${{ strategy.job-total }} (editor → export → verify-cli / verify Web)
         run: npm run test -w @typedcode/e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
@@ -549,7 +552,10 @@ jobs:
             playwright-browsers-${{ runner.os }}-
 
       - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+        # 使わない Microsoft の apt 配信元を外してから入れる (403 で apt-get update ごと落ちるため。#993)
+        run: |
+          sudo "$(command -v node)" scripts/drop-apt-sources.mjs
+          npx playwright install --with-deps chromium
 
       # URL は deploy-staging が出した deployment の label から組み立てる (label だけを渡す理由は
       # deploy-staging の outputs のコメント)。Pages のプロジェクトのホストは docs と同じ公開値。

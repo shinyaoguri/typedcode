@@ -157,7 +157,10 @@ jobs:
       # --with-deps の OS 依存パッケージはキャッシュに含まれないので毎回入れる (deploy.yml と同じ)。
       - name: Install Playwright browser (head)
         working-directory: head
-        run: npx playwright install --with-deps chromium
+        # 使わない Microsoft の apt 配信元を外してから入れる (403 で apt-get update ごと落ちるため。#993)
+        run: |
+          sudo "$(command -v node)" scripts/drop-apt-sources.mjs
+          npx playwright install --with-deps chromium
 
       # 打鍵の動きをアニメーション WebP に束ねる img2webp (無いと shots.spec.ts は WebP だけ飛ばす)。
       - name: Install img2webp
@@ -189,7 +192,10 @@ jobs:
       - name: Install Playwright browser (base)
         if: steps.base-shots.outputs.present == 'true'
         working-directory: base
-        run: npx playwright install --with-deps chromium
+        # 外す手順は head の写しを使う (base はこのスクリプトより古いことがある。外すのは head と同じ #993)
+        run: |
+          sudo "$(command -v node)" ../head/scripts/drop-apt-sources.mjs
+          npx playwright install --with-deps chromium
 
       # head のサーバが残っていても衝突しないよう、base は別のポートで立てる (playwright.config.ts が読む)。
       - name: Capture before (base)
