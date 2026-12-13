@@ -165,7 +165,7 @@ describe('SignedCheckpointService TOKEN_EXPIRED (#227)', () => {
     const startedAt = Date.now();
     const result = await service.waitForFlush(5000);
     expect(Date.now() - startedAt).toBeLessThan(1000);
-    expect(result).toEqual({ flushed: false, remaining: 1 });
+    expect(result).toEqual({ outcome: 'unavailable', flushed: false, remaining: 1, attached: 0, abandoned: 0 });
     service.dispose();
   });
 

@@ -62,6 +62,8 @@ export interface SignedCheckpointServiceOptions {
   backoffSchedule?: number[];
   /** `[0, 1)` の乱数 (再送時刻のばらつき。#1008)。デフォルト: Math.random */
   random?: () => number;
+  /** 時計 (ms。`waitForFlush` の期限の判定。#1009)。デフォルト: Date.now */
+  now?: () => number;
   /** 1 リクエスト最大試行回数 (バックオフ枯渇後は drop) */
   maxAttemptsPerCheckpoint?: number;
   /**
@@ -87,6 +89,45 @@ interface QueuedEntry {
    */
   retryTimer?: ReturnType<typeof setTimeout>;
 }
+
+/**
+ * 提出時の署名待ち (`waitForFlush`) の結果の区分 (#1009)。
+ * - `complete`: 送るべき cp はすべて署名が付いた (署名に送らない cp = 空の contentHash #571・切り詰めた記録 #900 は数えない)
+ * - `timeout`: 期限が来た時点で、まだ署名の付いていない cp が待ち行列に残っている (応答待ちの送信を含む)
+ * - `abandoned`: 待ち行列は空だが、このタブで署名を断念した cp がある (試行上限 / token の恒久拒否)。
+ *   待ち行列が空でも全件署名ではない
+ * - `unavailable`: 署名クレデンシャルが無い (または期限切れと返された token しか無い) ので進まず、期限を待たずに返した
+ */
+export type SigningFlushOutcome = 'complete' | 'timeout' | 'abandoned' | 'unavailable';
+
+/** `waitForFlush` の結果。返した後に変わらない写し (後から届いた応答で書き換わらない) */
+export interface SigningFlushResult {
+  outcome: SigningFlushOutcome;
+  /** 待ち行列が空になった。署名が付いたとは限らない (断念しても空になる) ので、全件署名かは `outcome` で見る */
+  flushed: boolean;
+  /** 返した時点で待ち行列に残る cp の数 (応答待ちの送信を含む) */
+  remaining: number;
+  /** この待機の間に実際に添付できた署名の数 */
+  attached: number;
+  /** このタブで署名を断念した cp の累計 (試行上限 / token の恒久拒否)。待機より前に断念した分も数える */
+  abandoned: number;
+}
+
+/**
+ * 書き出し側の警告の文 (#1009)。全件署名 (`complete`) なら null。それ以外は、未署名の cp が proof に残ることを
+ * 件数とともに述べる (export は止めない: 署名は時刻の証拠で、無くても検証の整合は保たれる = ADR-0027 の劣化モード)。
+ */
+export function describeSigningShortfall(result: SigningFlushResult): string | null {
+  if (result.outcome === 'complete') return null;
+  const parts: string[] = [];
+  if (result.remaining > 0) parts.push(`${result.remaining} checkpoint(s) still unsigned`);
+  if (result.abandoned > 0) parts.push(`${result.abandoned} checkpoint(s) gave up signing`);
+  const detail = parts.length > 0 ? parts.join(', ') : 'signatures missing';
+  return `signing ${result.outcome} at export time: ${detail}`;
+}
+
+/** `waitForFlush` が待ち行列を見直す間隔 (ms) */
+const WAIT_FOR_FLUSH_POLL_MS = 100;
 
 const DEFAULT_BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000, 60000];
 const DEFAULT_MAX_ATTEMPTS = 10;
@@ -136,6 +177,7 @@ export class SignedCheckpointService {
   private readonly fetchImpl: typeof fetch;
   private readonly backoffSchedule: number[];
   private readonly random: () => number;
+  private readonly now: () => number;
   private readonly maxAttempts: number;
   /**
    * 復元で記録を切り詰めた (#900)。飛びより後の署名済み cp は proof から外れたが、サーバは
@@ -161,6 +203,10 @@ export class SignedCheckpointService {
    * バックオフ再送する (伝播後のリトライは正しい firstSeenAt で署名される)。
    */
   private knownFirstSeenAt: string | null = null;
+  /** 添付できた署名の累計 (`waitForFlush` の `attached` は待機の前後の差。#1009) */
+  private attachedCount = 0;
+  /** 署名を断念した cp の累計 (試行上限 / token の恒久拒否。#1009) */
+  private abandonedCount = 0;
   /**
    * サーバがこのセッションの token を恒久拒否した (TOKEN_INVALID / TOKEN_SESSION_MISMATCH)。
    * リトライで回復しない失敗なので、以降の署名は諦めて queue を空にする
@@ -213,6 +259,7 @@ export class SignedCheckpointService {
     }
     this.backoffSchedule = options.backoffSchedule ?? DEFAULT_BACKOFF_MS;
     this.random = options.random ?? Math.random;
+    this.now = options.now ?? Date.now;
     this.maxAttempts = options.maxAttemptsPerCheckpoint ?? DEFAULT_MAX_ATTEMPTS;
     this.recordTrimmed = options.recordTrimmed ?? false;
     if (this.recordTrimmed) {
@@ -280,20 +327,40 @@ export class SignedCheckpointService {
   /**
    * Pending が全て 0 になるか timeout まで待機。
    * ProofExporter の flush フェーズで呼ぶ。
+   *
+   * 送信 (`flush`) の完了は待たない (#1009): 応答待ちの fetch や連続送信が残っていても、`timeoutMs` が過ぎたら
+   * 返す。送信は裏で続き (単一フライトのまま)、後から届いた応答は live の checkpoint に添付されるだけで、
+   * 同じ cp を送り直さず、返した結果も変えない。結果は全件署名・期限超過・試行断念・署名できないを区別する。
    */
-  async waitForFlush(timeoutMs: number): Promise<{ flushed: boolean; remaining: number }> {
-    const startedAt = Date.now();
-    while (this.queue.size > 0 && Date.now() - startedAt < timeoutMs) {
+  async waitForFlush(timeoutMs: number): Promise<SigningFlushResult> {
+    const deadline = this.now() + timeoutMs;
+    const attachedBefore = this.attachedCount;
+    let unavailable = false;
+    while (this.queue.size > 0) {
+      const left = deadline - this.now();
+      if (left <= 0) break;
       // 署名クレデンシャルが無い / 恒久拒否された間は進展しないので timeout まで待たない
       // (ADR-0027 の劣化モード: 署名なしで export を続行する)。
-      if (this.tokenRejected || !this.resolveUsableToken()) break;
-      // online であれば即時 flush を試みる
-      if (this.isOnline()) {
-        await this.flush();
+      if (this.tokenRejected || !this.resolveUsableToken()) {
+        unavailable = true;
+        break;
       }
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // online であれば送信を起こす (送信中なら単一フライトで何もしない。再送の予約時刻の前も送らない = #1008)。
+      // 完了は待たず、待ち行列を見直す間隔か期限の早い方で起きる
+      if (this.isOnline()) void this.flush();
+      await new Promise((resolve) => setTimeout(resolve, Math.min(WAIT_FOR_FLUSH_POLL_MS, left)));
     }
-    return { flushed: this.queue.size === 0, remaining: this.queue.size };
+    const remaining = this.queue.size;
+    let outcome: SigningFlushOutcome;
+    if (remaining > 0) outcome = unavailable ? 'unavailable' : 'timeout';
+    else outcome = this.abandonedCount > 0 ? 'abandoned' : 'complete';
+    return {
+      outcome,
+      flushed: remaining === 0,
+      remaining,
+      attached: this.attachedCount - attachedBefore,
+      abandoned: this.abandonedCount,
+    };
   }
 
   /**
@@ -431,6 +498,7 @@ export class SignedCheckpointService {
             `[SignedCheckpointService] session token permanently rejected (${errBody.code}); disabling signing for this session`
           );
           this.tokenRejected = true;
+          this.abandonedCount += this.queue.size;
           for (const e of this.queue.values()) {
             if (e.retryTimer) clearTimeout(e.retryTimer);
           }
@@ -482,6 +550,7 @@ export class SignedCheckpointService {
       this.lastCheckpointIndex = envelope.payload.checkpointIndex;
       this.lastEventIndex = envelope.payload.eventIndex;
       if (this.knownFirstSeenAt === null) this.knownFirstSeenAt = envelope.payload.firstSeenAt;
+      this.attachedCount++;
       this.queue.delete(eventIndex);
       return true;
     } catch (err) {
@@ -516,6 +585,7 @@ export class SignedCheckpointService {
       console.warn(
         `[SignedCheckpointService] giving up on checkpoint event=${eventIndex} after ${entry.attempts} attempts: ${reason}`
       );
+      this.abandonedCount++;
       this.queue.delete(eventIndex);
       return false;
     }

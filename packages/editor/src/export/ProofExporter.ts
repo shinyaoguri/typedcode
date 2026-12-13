@@ -16,7 +16,8 @@ import {
   loadTurnstileScript,
   type VerificationResult,
 } from '../services/TurnstileService.js';
-import { PRE_EXPORT_VERIFICATION_BUDGET_MS } from '../config/timeouts.js';
+import { PRE_EXPORT_VERIFICATION_BUDGET_MS, SIGNING_FLUSH_TIMEOUT_MS } from '../config/timeouts.js';
+import { describeSigningShortfall } from '../services/SignedCheckpointService.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
@@ -503,10 +504,13 @@ export class ProofExporter {
         const proof = isV1 ? await tab.typingProof.exportProofV1(content) : await tab.typingProof.exportProof(content);
 
         // 最終 checkpoint が作成された直後で signing が pending な可能性がある。
-        // JSON シリアライズ前に最大 5 秒待機して envelope を反映させる。
-        const flushResult = await tab.signedCheckpointService?.waitForFlush(5000);
-        if (flushResult && !flushResult.flushed) {
-          console.warn(`[ProofExporter] tab ${tab.id}: ${flushResult.remaining} unsigned checkpoint(s) at export time`);
+        // JSON シリアライズ前に最大 5 秒待機して envelope を反映させる。待機は送信の完了を待たず期限で返り (#1009)、
+        // 下のシリアライズまで await を挟まないので、後から届いた署名はこの ZIP の proof を変えない (次の export に載る)。
+        // 待ち行列が空でも断念した cp があれば署名不足なので、`flushed` ではなく結果の区分で警告する (export は止めない)
+        const flushResult = await tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS);
+        const signingShortfall = flushResult ? describeSigningShortfall(flushResult) : null;
+        if (signingShortfall) {
+          console.warn(`[ProofExporter] tab ${tab.id}: ${signingShortfall}`);
         }
 
         const {
