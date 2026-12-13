@@ -78,11 +78,44 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 
 ### Rate Limiting の設定 (#136・defense-in-depth)
 
-**恒久対策は実装済み** (ADR-0027): `/api/checkpoint/sign` は `sessionStartToken` 前提になり、無認証リクエストは KV に触れる前に 401 で棄却される。新規 sessionId の作成コストは Turnstile 1 回に転嫁され、tabId 連打も per-session タブ台帳 (64) で有界。Rate Limiting Rule は **defense-in-depth** として引き続き推奨する (ECDSA 検証そのものの CPU コストと、session/start への負荷を抑える):
+**恒久対策は実装済み** (ADR-0027): `/api/checkpoint/sign` は `sessionStartToken` 前提になり、無認証リクエストは KV に触れる前に 401 で棄却される。新規 sessionId の作成コストは Turnstile 1 回に転嫁され、tabId 連打も per-session タブ台帳 (64) で有界。Rate Limiting Rule は **defense-in-depth** として引き続き推奨する (ECDSA 検証そのものの CPU コストと、session/start への負荷を抑える)。
 
-1. Cloudflare ダッシュボード → 対象 Worker のゾーン → Security → WAF → Rate limiting rules
-2. Rule: `URI Path eq "/api/checkpoint/sign"` かつ method POST に対し、**同一 IP から 60 秒あたり N リクエスト** (署名 API の実利用は 1 セッション数秒〜十数秒に 1 回程度なので N=60 程度から始め、正規利用のログを見て調整) を超えたら `Block` (または `Managed Challenge`)
-3. `/api/session/start` にも同様の Rule を推奨 (Turnstile ゲートはあるが署名を伴う)
-4. 設定後、正規の連続 checkpoint (長時間セッション) が誤ブロックされないことを staging で確認する
+**上限値は 1 人の頻度からではなく、出口 IP を共有する人数から決める** (#1011)。Rate limiting rule は既定で送信元の IP ごとに数える。学内ネットワークでは教室・建物の端末が少数の出口 IP (NAT・プロキシ) を共有しうるので、1 つの IP の数には、その出口の後ろにいる全員の要求が足し合わされる。
+
+**1 人あたりの要求の件数** ([kv.md](kv.md)「KV の容量見積もりと枯渇時の挙動」の見積もりと同じ式):
+
+| API | 1 人あたり | いつ集中するか |
+|---|---|---|
+| `/api/checkpoint/sign` | 打鍵中のタブ 1 つにつき `N = max(6, イベント数/分 ÷ 100)` 件/分 (cp は 10 秒ごとか 100 イベントごと。shared の `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` / `DEFAULT_MAX_EVENTS_PER_CHECKPOINT`)。操作していないタブは 0 | 提出時 (export が最終イベントの cp に署名を求める)。失敗すると editor が backoff で再送する (1・2・4・8 秒…、最大 10 回) |
+| `/api/session/start` | タブを開くごとに 1 件 | 授業・試験の開始時 (全員がほぼ同時に開く) |
+| `/api/verify-captcha` | export の前の認証で 1 件 | 提出時 |
+
+KV の見積もりは KV に触れた要求だけを数えるが、Rate limiting rule は 401・409・冪等再送を含むすべての要求を数える。
+
+**例: 100 人が 1 つの出口 IP を共有する授業**。各自が 1 タブで打鍵を続けると、`/api/checkpoint/sign` だけで 100 × 6 = **600 件/分**になる (時間トリガだけの定常分。打鍵が速い・再送が重なるとさらに増える)。以前の設定例「同一 IP から 60 秒あたり 60 件」は 1 人の利用 (数秒〜十数秒に 1 回) から決めた値で、6 件/分の利用者 10 人ぶんにしかならない。この授業では定常時から要求の約 9 割が止められ、editor は再送を 10 回で諦める。止められた cp は未署名のまま残り、提出時の集中で最終イベントにも署名が付かない (検証では `Timeline: PARTIAL`・`unsigned tail`。[runbook.md](runbook.md)「提出物の署名不足」)。開始時に `/api/session/start` が止められたタブは開始トークンを持たず、署名も要求できない。実際の件数は操作の頻度・空のデータ・再送・出口の分散で変わるので、上の数は目安で、負荷試験で確かめたものではない。
+
+**上限値を決める手順**:
+
+1. **出口を共有する最大人数 P を見積もる**: 学内ネットワークの管理者に、教室・建物ごとの出口 IP の数を確かめる。同じ出口の後ろで同時に TypedCode を使う授業があれば、その人数も足す。分からなければ、同時に使う全員が 1 つの IP を共有すると仮定する
+2. **定常分**: 1 人が同時に打鍵するタブの数を T (通常は 1) として、`/api/checkpoint/sign` は P × T × 6 件/分
+3. **集中分を足す**: 提出時は、全員の最終 cp の署名 (P × T 件) と再送が 1〜2 分に重なる。開始時は `/api/session/start` が P × 開くタブの数だけ、1 分ほどに重なる。集計期間が 1 分より短いとき、定常分は期間の長さに比例して減るが、集中分は 1 つの期間に収まりうるので割り引かない
+4. **余裕を掛ける**: 再送や打鍵の速い利用者のぶんを見込み、2 倍程度を上限値にする。例の授業 (P = 100、T = 1、集計期間 1 分) なら、`/api/checkpoint/sign` は (600 + 100) × 2 = 1,400 件/分、`/api/session/start` は 100 × 2 = 200 件/分が目安
+5. **ルールを書く**: Cloudflare ダッシュボード → API のホストのゾーン → Security → WAF → Rate limiting rules に、`URI Path eq "/api/checkpoint/sign"` かつ method POST のルールを、4 の上限値で置く。`/api/session/start` にも同様に置く。集計の単位に IP 以外 (ヘッダなど) を選べるか、集計期間に何を選べるかはプランで違うので、設定画面で選べる値から選ぶ。IP でしか数えられないなら、上の P から決める。超えたときの動作は `Block` にする (`Managed Challenge` は editor の fetch が解けないので、API に対しては止めるのと同じになる)
+
+**実際の API ホストに掛かっている制限を確かめる** (設定を変えずに読むだけ):
+
+1. **API のホストを知る**: editor を開き、開発者ツールの Network で `/api/session/start` の要求先のホストを見る。ホストはビルドの `VITE_API_URL` で決まり、GitHub の secret なのでリポジトリからは読めない
+2. **ゾーンのルールが当たるホストか確かめる**: Rate limiting rule はゾーン (自分のドメイン) の設定で、そのゾーンのホスト名への要求にだけ掛かる。`wrangler.{staging,production}.toml` には route もカスタムドメインも Workers の Rate Limiting の binding も無いので、Worker はリポジトリの設定では `*.workers.dev` で配信される。**ホストが `*.workers.dev` なら自分のゾーンではないので、ゾーンに置いたルールはその API に当たらない**。ダッシュボードで足したカスタムドメイン・route は、Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`) → Settings → Domains & Routes で確かめる
+3. **ルールを読む**: ゾーンの Rate limiting rules の一覧から、API のホストとパスに一致するルールの式・集計の単位・集計期間・上限値・動作・止める時間を書き写す (秘密情報ではない)。確認した日付も書く
+4. **当たったかを読む**: ゾーンの Security → Events で、そのルールの一致を授業の時間帯に絞って見る。一致があれば、その時間帯の要求の一部が Worker に届かずに止められている。Worker のログには何も残らない ([runbook.md](runbook.md)「HTTP 429」)
+
+この節のゾーンと workers.dev の扱いは、Cloudflare の文書 ([Rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) / [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)) を開いて確かめたものではない。ルールを置く・外す判断の前に出典で確かめ、確認日を書き足すこと。
+
+**正規の開始と署名が拒否されず、最終イベントに署名が付くことを確かめる** (公開環境での負荷試験はしない):
+
+1. **机上で比べる**: 上の手順の上限値と、授業の P・T から出した件数を比べる。定常分と集中分の和に余裕が無ければ上限値を見直す
+2. **1 人で通す**: 対象の環境でテスト用セッションを作り、打鍵・export・verify-cli まで通して、`Root anchor: VERIFIED`・`last signed event #` が `Total Events:` − 1・`--require-final-anchor` で exit 0 を確かめる (手順は [runbook.md](runbook.md)「テスト用セッションで通しを確かめる」)。ルールが 1 人の利用を止めないことと、最終イベントまで署名が届くことはこれで分かる (多人数の集中は確かめられない)
+3. **授業の後に数える**: 集めた提出物に `--require-signed-checkpoints` と `--require-final-anchor` を掛けて、落ちた件数を数える (runbook.md「提出物の署名不足」)。あわせて Security → Events のルールの一致を見る。一致が 0 件で全員の提出物が通れば、開始と署名は拒否されていない。一致があれば上限値を見直す (件数だけを記録し、誰の提出物かは書かない)
+4. staging と production で API のホスト・ゾーンが違うときは、staging で確かめても production のルールを確かめたことにはならない
 
 > この Rule は Worker コード外 (ダッシュボード管理) なのでリポジトリに設定証跡が残らない。**新環境 (staging/production) を立てるたびに手動で入れること。** 未設定でも ADR-0027 の token ゲートで KV write 増幅 DoS は成立しないが、署名 API の CPU 消費までは抑えられない。
