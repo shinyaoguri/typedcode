@@ -27,6 +27,7 @@ import { DEFAULT_TYPING_PATTERN_ANALYZER_CONFIG } from '../types/typingPattern.j
 import { dwellTimeSample, MIN_DWELL_SAMPLES } from '../typingPattern/dwellSamples.js';
 import { isProhibitedInputType } from '../typingProof/InputTypeValidator.js';
 import { insertedCharCount, isNonBenignBulkInsert, SessionProvenanceLedger } from '../typingProof/structuralEdit.js';
+import { isInternalPasteAuditEvent } from '../typingProof/replay.js';
 import type { AnalysisCoverage, EditEvidenceCoverage, KeystrokeSampleCoverage } from './types.js';
 
 /**
@@ -220,8 +221,7 @@ function releasesKey(event: StoredEvent, keyPress: KeyPress): boolean {
  * の無い contentChange で残り、どちらも文書は変えない (`typingProof/replay.ts`)。文書に入らないので挿入量にも数えない。
  */
 function pasteMarkerOf(event: StoredEvent): PasteMarker | null {
-  const internal =
-    event.type === 'contentChange' && event.inputType === 'insertFromInternalPaste' && event.rangeOffset == null;
+  const internal = isInternalPasteAuditEvent(event);
   if (!internal && event.type !== 'externalInput') return null;
   return { text: normalizeEol(typeof event.data === 'string' ? event.data : ''), internal, batch: null };
 }
