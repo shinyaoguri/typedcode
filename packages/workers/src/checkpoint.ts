@@ -468,7 +468,8 @@ export async function handleSignCheckpoint(
     const stored = await env.CHECKPOINT_SESSIONS.get<unknown>(sessionKey, 'json');
     if (stored !== null && !isSessionRecord(stored)) {
       // 不正形の record も「読めなかった」扱い。null に倒すと別の firstSeenAt で署名してしまう。
-      throw new Error(`malformed session record at ${sessionKey}`);
+      // ログに残るので KV のキー (sessionId と tabId を含む) は載せない (docs/runbook.md)
+      throw new Error('malformed session record');
     }
     existing = stored;
   } catch (err) {

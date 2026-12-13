@@ -773,9 +773,21 @@ describe('handleSignCheckpoint', () => {
   it('rejects a malformed session record with 503 instead of throwing', async () => {
     // record を null 扱いにすると既存セッションに別の firstSeenAt で署名してしまう (#151 と同じ罠)。
     kv.store.set('session:test-session:tab-1', JSON.stringify([]));
-    const res = await sign(makeRequest(makeInput({ tabId: 'tab-1' })));
-    expect(res.status).toBe(503);
-    expect(((await res.json()) as ErrorResponseBody).code).toBe('SESSION_STATE_UNAVAILABLE');
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await sign(makeRequest(makeInput({ tabId: 'tab-1' })));
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as ErrorResponseBody).code).toBe('SESSION_STATE_UNAVAILABLE');
+      // ログに KV のキー (sessionId と tabId を含む) を載せない (docs/runbook.md)
+      const logText = errorSpy.mock.calls
+        .map((args) => args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
+        .join('\n');
+      expect(logText).toContain('malformed session record');
+      expect(logText).not.toContain('test-session');
+      expect(logText).not.toContain('tab-1');
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   // ---------- serverTimestamp の単調クランプ (#226) ----------
