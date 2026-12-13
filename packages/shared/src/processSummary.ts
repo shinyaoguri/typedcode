@@ -21,7 +21,7 @@ import {
   isFlaggedBulkInsert,
   SessionProvenanceLedger,
 } from './typingProof/structuralEdit.js';
-import { isDivergentContentSnapshot } from './typingProof/replay.js';
+import { isDivergentContentSnapshot, isInternalPasteAuditEvent } from './typingProof/replay.js';
 
 /** 編集の停止 (考え中) とみなす contentChange 間ギャップの下限。 */
 export const PROCESS_PAUSE_THRESHOLD_MS = 10_000;
@@ -157,6 +157,10 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
 
     switch (event.type) {
       case 'contentChange': {
+        // 内部ペーストの監査イベントは文書を変えない (実際の挿入は rangeOffset 付きの別の contentChange)。
+        // rangeLength は貼った文字数で削除ではないので、編集回数・挿入/削除・削除のまとまり・停止・復帰直後の
+        // 入力量のどれにも数えない (#991)。台帳 (上の checkAndApply) と外部入力の判定 (下) には通す
+        if (isInternalPasteAuditEvent(event)) break;
         contentChangeCount++;
 
         const inserted = insertedCharCount(event);
