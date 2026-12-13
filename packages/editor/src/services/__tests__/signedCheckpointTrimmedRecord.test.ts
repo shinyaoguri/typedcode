@@ -93,7 +93,7 @@ describe('SignedCheckpointService for a record trimmed on restore (#900)', () =>
     const startedAt = Date.now();
     const result = await service.waitForFlush(5000);
     expect(Date.now() - startedAt).toBeLessThan(500);
-    expect(result).toEqual({ flushed: true, remaining: 0 });
+    expect(result).toEqual({ outcome: 'complete', flushed: true, remaining: 0, attached: 0, abandoned: 0 });
     expect(fetchImpl).not.toHaveBeenCalled();
 
     service.dispose();

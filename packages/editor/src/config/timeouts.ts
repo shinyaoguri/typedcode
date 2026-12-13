@@ -18,6 +18,12 @@ export const WORKERS_FETCH_TIMEOUT_MS = 10_000;
 export const PRE_EXPORT_VERIFICATION_BUDGET_MS = 15_000;
 
 /**
+ * export でタブごとに署名 cp の到着を待つ上限 (`SignedCheckpointService.waitForFlush`)。応答待ちの送信が残っていても
+ * この時間で書き出しに戻る (#1009)。署名は時刻の証拠で、届かなくても export は続ける (ADR-0027 の劣化モード)。
+ */
+export const SIGNING_FLUSH_TIMEOUT_MS = 5_000;
+
+/**
  * casual/class/assignment のタブ作成時の認証 (Turnstile スクリプト読込 + チャレンジ + session/start)
  * の予算 (#375)。値は `PRE_EXPORT_VERIFICATION_BUDGET_MS` と同じ 15 秒だが、使う場所と打ち切った後の
  * 扱いが違うので名前を分ける。
