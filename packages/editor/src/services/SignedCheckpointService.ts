@@ -5,7 +5,7 @@
  * - CheckpointManager の onCheckpointCreated フックを購読し、新規 checkpoint を
  *   Workers に送って ECDSA-P256 署名を取得する。
  * - 取得した envelope を TypingProof.attachSignedCheckpoint で書き戻す。
- * - オフライン/失敗時は指数バックオフで再送。
+ * - オフライン/失敗時は指数バックオフで再送。再送は予約した時刻まで送らない (#1008)。
  * - 1 tab につき 1 インスタンス。`tabId` は constructor で固定。
  *
  * スコープ外 (将来):
@@ -55,8 +55,13 @@ export interface SignedCheckpointServiceOptions {
   isOnline?: () => boolean;
   /** デフォルト: window.fetch */
   fetchImpl?: typeof fetch;
-  /** デフォルト: 1000ms, 2000ms, 4000ms, ..., max 60_000ms */
+  /**
+   * n 回目の失敗の後に待つ時間の上限。実際の待ち時間は `[上限/2, 上限)` に `random` で散らす (#1008)。
+   * デフォルト: 1000ms, 2000ms, 4000ms, ..., max 60_000ms
+   */
   backoffSchedule?: number[];
+  /** `[0, 1)` の乱数 (再送時刻のばらつき。#1008)。デフォルト: Math.random */
+  random?: () => number;
   /** 1 リクエスト最大試行回数 (バックオフ枯渇後は drop) */
   maxAttemptsPerCheckpoint?: number;
   /**
@@ -75,12 +80,30 @@ interface QueuedEntry {
     clientTimestamp: string;
   };
   attempts: number;
-  /** スケジュール済みの setTimeout id */
+  /**
+   * 失敗の後に予約した再送の setTimeout id。これがある間は再送の予約時刻の前なので、この cp を送らない
+   * (#1008: 提出時の `waitForFlush` のポーリングや後続の cp の追加が、予約より先に同じ要求を出さない)。
+   * 昇順で送るので、先頭の cp が待っている間は後続の cp も送らない。タイマーが発火したら外す
+   */
   retryTimer?: ReturnType<typeof setTimeout>;
 }
 
 const DEFAULT_BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000, 60000];
 const DEFAULT_MAX_ATTEMPTS = 10;
+
+/**
+ * `attempts` 回目の失敗の後に再送まで待つ時間 (ms)。上限 `d` は `backoffSchedule` の `attempts` 番目 (尽きたら最後の値)
+ * で、`[d/2, d)` に `random()` (`[0, 1)`) で散らす (#1008)。障害から同時に戻った複数の端末・タブが、同じ時刻に
+ * 再送を揃えないため (`SigningTokenRetry` の `signingTokenBackoffMs` と同じ散らし方)。
+ */
+export function signedCheckpointRetryDelayMs(
+  attempts: number,
+  backoffSchedule: readonly number[],
+  random: () => number
+): number {
+  const ceiling = backoffSchedule[Math.min(Math.max(0, attempts - 1), backoffSchedule.length - 1)] ?? 60_000;
+  return ceiling / 2 + random() * (ceiling / 2);
+}
 
 /**
  * VITE_API_URL が設定されていれば SignedCheckpointService を返す。
@@ -112,6 +135,7 @@ export class SignedCheckpointService {
   private readonly isOnline: () => boolean;
   private readonly fetchImpl: typeof fetch;
   private readonly backoffSchedule: number[];
+  private readonly random: () => number;
   private readonly maxAttempts: number;
   /**
    * 復元で記録を切り詰めた (#900)。飛びより後の署名済み cp は proof から外れたが、サーバは
@@ -188,6 +212,7 @@ export class SignedCheckpointService {
       this.fetchImpl = null as unknown as typeof fetch;
     }
     this.backoffSchedule = options.backoffSchedule ?? DEFAULT_BACKOFF_MS;
+    this.random = options.random ?? Math.random;
     this.maxAttempts = options.maxAttemptsPerCheckpoint ?? DEFAULT_MAX_ATTEMPTS;
     this.recordTrimmed = options.recordTrimmed ?? false;
     if (this.recordTrimmed) {
@@ -359,8 +384,12 @@ export class SignedCheckpointService {
         if (nextEventIndex === null) return;
         const entry = this.queue.get(nextEventIndex);
         if (!entry) continue;
+        // 再送の予約時刻の前 (#1008)。予約したタイマーが flush を起こすまで、この cp も後続も送らない
+        if (entry.retryTimer !== undefined) return;
         const ok = await this.signOne(nextEventIndex, entry);
-        if (!ok) return; // 失敗時は backoff 再試行 / online 復帰 / 次の handleNewCheckpoint に委ねる
+        // 失敗時は予約した再送のタイマーに委ねる (online 復帰・次の handleNewCheckpoint・waitForFlush の flush は
+        // 予約時刻より前なら上の判定で何もしない = #1008)。token 待ちなどタイマーの無い待機は、それらの契機で再開する
+        if (!ok) return;
       }
     } finally {
       this.flushing = false;
@@ -481,6 +510,8 @@ export class SignedCheckpointService {
   }
 
   private handleFailure(eventIndex: number, entry: QueuedEntry, reason: string): boolean {
+    // 応答待ちの間にタブを破棄した (#1008)。破棄したタブの service は再送を予約しない
+    if (this.disposed) return false;
     if (entry.attempts >= this.maxAttempts) {
       console.warn(
         `[SignedCheckpointService] giving up on checkpoint event=${eventIndex} after ${entry.attempts} attempts: ${reason}`
@@ -488,9 +519,10 @@ export class SignedCheckpointService {
       this.queue.delete(eventIndex);
       return false;
     }
-    const delay = this.backoffSchedule[Math.min(entry.attempts - 1, this.backoffSchedule.length - 1)] ?? 60_000;
+    const delay = signedCheckpointRetryDelayMs(entry.attempts, this.backoffSchedule, this.random);
     if (entry.retryTimer) clearTimeout(entry.retryTimer);
     entry.retryTimer = setTimeout(() => {
+      entry.retryTimer = undefined;
       void this.flush();
     }, delay);
     return false;
