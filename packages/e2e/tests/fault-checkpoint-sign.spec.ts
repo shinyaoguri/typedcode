@@ -3,6 +3,7 @@ import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
 import { injectApiFault } from './helpers/faults.js';
 import type { ApiFault } from './helpers/faults.js';
+import { expectRejectedByPolicy } from './helpers/strictPolicy.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 
 /**
@@ -45,5 +46,10 @@ for (const fault of ['503', 'abort'] as const satisfies readonly ApiFault[]) {
     expect(result.verdicts).toHaveLength(1);
     expect(result.verdicts[0]!.assurance.integrity).toBe('partial');
     expect(result.verdicts[0]!.assurance.temporal).toBe('partial');
+
+    // 署名 0 件は `--require-signed-checkpoints` が受理ポリシーの違反として拒否する。末尾だけ未署名の proof
+    // (`--require-signed-checkpoints` は通り `--require-final-anchor` で落ちる) との見分け方は
+    // verify-cli-strict-sparse.spec.ts と packages/workers/docs/runbook.md (#1012)。
+    expectRejectedByPolicy(zipPath, ['--require-signed-checkpoints'], ['signed-checkpoints-missing']);
   });
 }

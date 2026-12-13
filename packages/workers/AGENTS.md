@@ -17,6 +17,7 @@
 | `/api/checkpoint/sign` のエラーコード、`proofSpec` (token と cp の仕様の選び方)、CORS (`ALLOWED_ORIGINS`)、per-session の上限、Rate Limiting | [docs/api.md](docs/api.md) |
 | KV のキー・record の形・タブ台帳、容量の見積もり、KV が枯渇したときの挙動 | [docs/kv.md](docs/kv.md) |
 | `wrangler*.toml`・シークレットの宣言・`Env` の型、ローカルの立ち上げ、デプロイ環境と GitHub Environments | [docs/operations.md](docs/operations.md) |
+| 署名が届かない・503 / 429 の報告の切り分けと復旧後の確認 (運用。記録に残さないもの) | [docs/runbook.md](docs/runbook.md) |
 
 ## 重要な不変条件
 
