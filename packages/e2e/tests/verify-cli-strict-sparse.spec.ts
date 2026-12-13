@@ -62,4 +62,8 @@ test('署名が途中で止まり末尾 500 イベント超が未署名の proof
   expectPassesWithoutFlags(zipPath);
   expectRejectedByPolicy(zipPath, ['--require-anchor-density'], ['anchor-density-sparse']);
   expectAcceptedWith(zipPath, ['--require-root-anchor']);
+  // 署名はあるので `--require-signed-checkpoints` は通り、最終イベントに署名が無いので `--require-final-anchor` で落ちる。
+  // 署名 0 件の proof (両方で落ちる) との見分け方 (#1012。fault-checkpoint-sign.spec.ts と packages/workers/docs/runbook.md)。
+  expectAcceptedWith(zipPath, ['--require-signed-checkpoints']);
+  expectRejectedByPolicy(zipPath, ['--require-final-anchor'], ['terminal-anchor-missing']);
 });
