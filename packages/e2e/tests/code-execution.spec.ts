@@ -7,6 +7,7 @@ import {
   readZipEntryText,
 } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
+import { formatRerunSamples, judgeRerunTicks, parseTickIds, type RerunSample } from '../scripts/rerun-ticks.mjs';
 import {
   editorGroup,
   openAuthorFolder,
@@ -289,38 +290,92 @@ test('実行コードから親 DOM・IndexedDB・localStorage・ネットワー�
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 
-test('停止してすぐ再実行しても古い run の出力が混ざらず、新しい run を停止できる', async ({ page }) => {
-  const app = await openJsTab(page);
-  await replaceCode(
-    app,
-    [
-      'const id = Math.random().toString(36).slice(2, 8);',
-      'setInterval(() => console.log("tick " + id), 50);',
-      '',
-    ].join('\n')
-  );
+// 停止 → 即再実行の判定 (scripts/rerun-ticks.mjs)。新しい ID はそれを見てから SETTLE の間、古い ID も別の ID も
+// 混ざらなければ合格。新しい ID を見ないまま CAP が過ぎたら出力なしで落とす (#1004)。観測は 100 ms ごと
+const RERUN_SETTLE_MS = 500;
+const RERUN_CAP_MS = 10_000;
+// 再実行の runner のページの読み込みに足す遅れ。以前の「600 ms 後に 1 回だけ読む」検査なら 0 件で落ちた長さ (#1004)
+const RERUN_RUNNER_DELAY_MS = 1_500;
+const RERUN_TICKS = [
+  "const id = Math.random().toString(36).slice(2, 8).padEnd(6, '0');",
+  'setInterval(() => console.log("tick " + id), 50);',
+  '',
+].join('\n');
 
-  const first = await startRun(page);
-  await expect.poll(() => terminalText(page)).toContain('tick ');
-  await stopRun(page);
-  const second = await startRun(page);
-  expect(second).toBe(first + 1);
+/**
+ * 再実行の後の tick の ID を、判定が合否を出すまで読み続ける (#1004)。落ちたときは観測した ID と実行の状態の推移を添える。
+ * 合格したときは最初に新しい ID を見た時点 (再実行が始まってからの経過) を返す
+ */
+async function expectOnlyNewTicks(page: Page, firstId: string): Promise<number> {
+  const options = { firstId, settleMs: RERUN_SETTLE_MS, capMs: RERUN_CAP_MS };
+  const samples: RerunSample[] = [];
+  const startedAt = Date.now();
+  for (;;) {
+    const [text, s] = await Promise.all([terminalText(page), execState(page)]);
+    samples.push({ atMs: Date.now() - startedAt, ids: parseTickIds(text), state: s.state, run: s.run });
+    const verdict = judgeRerunTicks(samples, options);
+    if (verdict.kind !== 'wait') {
+      expect(
+        verdict.kind,
+        `rerun ticks (first run id ${firstId}): ${verdict.kind}; observed: ${formatRerunSamples(samples)}`
+      ).toBe('pass');
+      return verdict.firstNewAtMs ?? 0;
+    }
+    await page.waitForTimeout(100);
+  }
+}
 
-  await page.waitForTimeout(600);
-  const ids = new Set([...(await terminalText(page)).matchAll(/tick (\w{6})/g)].map((m) => m[1]));
-  expect(ids.size, `ticks from more than one run: ${[...ids].join(', ')}`).toBe(1);
+for (const delayRunner of [false, true]) {
+  const variant = delayRunner ? ` (再実行の runner の読み込みを ${RERUN_RUNNER_DELAY_MS} ms 遅らせる)` : '';
+  test(`停止してすぐ再実行しても古い run の出力が混ざらず、新しい run を停止できる${variant}`, async ({ page }) => {
+    // runner のページ (iframe の文書) の 2 回目の読み込みを遅らせ、再実行の最初の tick を確実に遅らせる。
+    // route を張ると HTTP キャッシュを使わないので、run ごとの iframe の読み込みが毎回ここを通る
+    let runnerLoads = 0;
+    let delayedLoads = 0;
+    if (delayRunner) {
+      await page.route(
+        (url) => url.pathname.startsWith('/runner/js/'),
+        async (route) => {
+          if (route.request().resourceType() === 'document' && ++runnerLoads === 2) {
+            delayedLoads++;
+            await new Promise((r) => setTimeout(r, RERUN_RUNNER_DELAY_MS));
+          }
+          await route.fallback();
+        }
+      );
+    }
+    const app = await openJsTab(page);
+    await replaceCode(app, RERUN_TICKS);
 
-  // 新しい run は今も停止できる
-  expect((await execState(page)).state).toBe('running');
-  await stopRun(page);
-  expect(await waitOutcome(page, second)).toBe('aborted');
-  // xterm は次のフレームで描くので、停止の行が出るまで待ってから比べる
-  await expect.poll(() => terminalText(page)).toContain('execution aborted');
-  const settled = await terminalText(page);
-  await page.waitForTimeout(400);
-  expect(await terminalText(page)).toBe(settled);
-  await expectNoRunnerFrame(page);
-});
+    const first = await startRun(page);
+    await expect.poll(async () => parseTickIds(await terminalText(page)), { timeout: 30_000 }).not.toEqual([]);
+    const firstIds = parseTickIds(await terminalText(page));
+    expect(firstIds, 'the first run prints ticks of exactly one id').toHaveLength(1);
+    const firstId = firstIds[0]!;
+
+    await stopRun(page);
+    const second = await startRun(page);
+    expect(second).toBe(first + 1);
+
+    const firstNewAtMs = await expectOnlyNewTicks(page, firstId);
+    if (delayRunner) {
+      // 遅れが空振りしていない (2 回目の読み込みを遅らせ、新しい ID は 600 ms より後に出た)
+      expect(delayedLoads).toBe(1);
+      expect(firstNewAtMs).toBeGreaterThan(600);
+    }
+
+    // 新しい run は今も停止できる
+    expect((await execState(page)).state).toBe('running');
+    await stopRun(page);
+    expect(await waitOutcome(page, second)).toBe('aborted');
+    // xterm は次のフレームで描くので、停止の行が出るまで待ってから比べる
+    await expect.poll(() => terminalText(page)).toContain('execution aborted');
+    const settled = await terminalText(page);
+    await page.waitForTimeout(400);
+    expect(await terminalText(page)).toBe(settled);
+    await expectNoRunnerFrame(page);
+  });
+}
 
 test('タイムアウト・正常終了・実行時エラーが区別され、エラーのマーカーが投げた行に付く', async ({ page }) => {
   const app = await openJsTab(page);
