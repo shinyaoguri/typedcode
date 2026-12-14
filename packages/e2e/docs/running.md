@@ -4,8 +4,8 @@ E2E の回し方の全部と、`helpers/app.ts` の入口。[AGENTS.md](../AGENT
 
 ```bash
 npm run test -w @typedcode/e2e               # 全シナリオ (サーバは Playwright が自動起動)。pretest が setup と install-browsers を先に走らせる (#335)
-npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → vite preview)
-E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev npm run test:deployed -w @typedcode/e2e   # デプロイ済みの staging の round-trip (#655)
+npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → editor と verify を別ポートの vite preview で配信。#857)
+E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.<verify のプロジェクト>.pages.dev npm run test:deployed -w @typedcode/e2e   # デプロイ済みの staging の round-trip (#655。verify は別 origin = #857)
 npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 npm run shots -w @typedcode/e2e              # 見た目・動きの証跡を shots/ に撮る (@shots だけ。WebP の束ねに img2webp が要る。preshots が同じ準備をする)
 npm run setup -w @typedcode/e2e              # 単独で打つとき: テストキー + 署名鍵 + exam fixture の用意 (pretest / preshots が呼ぶ)
@@ -22,7 +22,7 @@ npm run bench:export -w @typedcode/e2e       # export の容量のベンチ (`ex
 
 CI では `deploy.yml` の `e2e-shard` job が Playwright の `--shard` で 3 分割して matrix で並列に走らせ (分割数の正本は matrix の `shard: [1, 2, 3]`。分母は `strategy.job-total` から取るので、変えるのはそこだけ。#772) (`test:build` は shard 1 だけ)、集約 job **`e2e`** が全 shard の成功を要求する。`e2e` が main ruleset の required check であり、`build-preview` (PR プレビューの build。deploy は `deploy-preview.yml` が成功した run の artifact でだけ行う) / `deploy-staging` / `deploy-production` の **必須ゲート** (`needs: [test, check, e2e]`) になっている。matrix の job は check 名が `e2e (shard 1/3)` に変わるので、**集約 job の名前 `e2e` と `if: always()` を外さないこと** (外すと shard 失敗時に skipped = ruleset 上は通過になる)。shard の手元再現は `npm run test -w @typedcode/e2e -- --shard=1/3`
 
-**`test:deployed` は staging にだけ当てる (#655 / ADR-0049)**。CI では `deploy.yml` の `e2e-staging` job が、main push の `deploy-staging` の後に、その deploy の Pages の URL (wrangler-action の `deployment-url` = `https://<label>.typedcode.pages.dev`。deploy ごとに固定で、後の push で `staging.` の alias が動いても相手がずれない) を `E2E_DEPLOYED_URL` に渡して走らせる。job 間では `<label>` だけを渡す (プロジェクト名が secret に入っていて、URL のままでは GitHub が secret を含む job output として空にする)。staging は Turnstile の公開テストキーで動くので headless で通る。production の deploy には付けない (本物の Turnstile は headless で安定して通らず、通すための緩めを production に入れない)。spec は staging の署名鍵を期待するので、production に向けても通らない。`npm run setup` は要らない (相手は手元の workers ではなく、verify-cli が import する `localKeys.ts` は `npm ci` の postinstall が `.example` から作る)
+**`test:deployed` は staging にだけ当てる (#655 / ADR-0049)**。CI では `deploy.yml` の `e2e-staging` job が、main push の `deploy-staging` の後に、その deploy の Pages の URL (wrangler-action の `deployment-url` = `https://<label>.typedcode.pages.dev`。deploy ごとに固定で、後の push で `staging.` の alias が動いても相手がずれない) を `E2E_DEPLOYED_URL` に、同じ deploy で verify のプロジェクトへ送った verify の URL (`https://<label>.<verify のプロジェクト>.pages.dev`。プロジェクト名はリポジトリの variable `CLOUDFLARE_VERIFY_PROJECT_NAME`) を `E2E_DEPLOYED_VERIFY_URL` に渡して走らせる (#857)。job 間では `<label>` だけを渡す (editor のプロジェクト名が secret に入っていて、URL のままでは GitHub が secret を含む job output として空にする。verify のプロジェクト名が editor のプロジェクト名を含む名前でも同じことが起きるので、verify も label だけ)。staging は Turnstile の公開テストキーで動くので headless で通る。production の deploy には付けない (本物の Turnstile は headless で安定して通らず、通すための緩めを production に入れない)。spec は staging の署名鍵を期待するので、production に向けても通らない。`npm run setup` は要らない (相手は手元の workers ではなく、verify-cli が import する `localKeys.ts` は `npm ci` の postinstall が `.example` から作る)
 
 ## モード共通の入口 (helpers/app.ts)
 

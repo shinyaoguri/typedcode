@@ -23,6 +23,18 @@ TypedCode のエクスポートファイルを検証する Web アプリ。VSCod
 
 検証はすべてブラウザ内で完結します (ネットワークアクセスなし)。
 
+## 公開先
+
+エディタとは別の Pages プロジェクト・別の origin で配信します (#857 / [ADR-0052](../../docs/adr/0052-independent-app-packages-and-deployments.md))。
+
+| 環境 | URL |
+|---|---|
+| production | https://verify.typedcode.dev |
+| staging | `https://staging.<verify のプロジェクト>.pages.dev` |
+| PR の preview | `https://pr-<PR 番号>.<verify のプロジェクト>.pages.dev` (PR のコメントに載る) |
+
+エディタの origin の `/verify` (例: https://typedcode.dev/verify) は、上の URL へ転送されます (302)。origin が違うので、テーマと言語の設定 (localStorage) はエディタと共有しません。
+
 ## 対応ブラウザ
 
 動作確認は Chromium のみ (E2E は Chromium でしか回していない。[ADR-0033](../../docs/adr/0033-e2e-round-trip-harness-as-deploy-gate.md))。他のブラウザ (Safari・Firefox など) は保証しません。editor と違って遮断はしていないので開けますが、壊れたときの報告を受けてから確かめます (#596)。
@@ -30,8 +42,8 @@ TypedCode のエクスポートファイルを検証する Web アプリ。VSCod
 ## 開発
 
 ```bash
-npm run dev      # http://localhost:5174
-npm run build
+npm run dev      # http://localhost:5174 (npm run dev で全体を起こすと、editor の /verify はここへリダイレクト)
+npm run build    # dist/ に base `/` で出す。配信ヘッダ (COOP / COEP / CSP) の _headers も dist の直下に生成する
 npm run preview
 ```
 
@@ -204,4 +216,11 @@ const handle = await showDirectoryPicker();
 
 ## 環境変数
 
-なし。verify アプリは Workers API を含む外部サービスを一切呼びません (証明の検証はすべてクライアント側で完結します)。
+実行時に読むものはありません。verify アプリは Workers API を含む外部サービスを一切呼びません (証明の検証はすべてクライアント側で完結します)。
+
+ビルド時に読む公開値:
+
+| 変数 | 意味 |
+|---|---|
+| `VITE_EDITOR_URL` | エディタの origin (末尾の `/` なし)。エディタへのリンクに埋め込む。未指定のビルドは production の `https://typedcode.dev`、dev は editor の dev サーバ。deploy.yml が環境ごとに渡す |
+| `TYPEDCODE_TRUST_STAGING_KEYS` | 上の「開発」を参照 |

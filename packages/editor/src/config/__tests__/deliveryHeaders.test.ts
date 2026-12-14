@@ -117,14 +117,11 @@ describe('deliveryHeaders', () => {
     expect(PYTHON_RUNNER_CSP).toMatch(/jsdelivr/);
   });
 
-  it('allows every external stylesheet and script the editor, author and verify pages link to', () => {
+  // verify は別の origin で自分の CSP を持つ (#857。packages/verify の deliveryHeaders.test.ts が同じことを見る)
+  it('allows every external stylesheet and script the editor and author pages link to', () => {
     const p = csp(API_URL);
     const allowed = new Set([...(p.get('style-src') ?? []), ...(p.get('script-src') ?? [])]);
-    const linked = [
-      ...externalOriginsOf('../../../index.html'),
-      ...externalOriginsOf('../../../../author/index.html'),
-      ...externalOriginsOf('../../../../verify/index.html'),
-    ];
+    const linked = [...externalOriginsOf('../../../index.html'), ...externalOriginsOf('../../../../author/index.html')];
     expect(linked.length).toBeGreaterThan(0);
     for (const origin of linked) expect(allowed.has(origin), origin).toBe(true);
   });
@@ -182,8 +179,8 @@ describe('deliveryHeaderRules', () => {
 });
 
 describe('effectiveHeaders', () => {
-  it('serves app pages, verify and the author page with the app CSP and cross-origin isolation', () => {
-    for (const path of ['/', '/casual', '/verify/', '/author', '/assets/main-1.js', '/assets/poswWorker-1.js']) {
+  it('serves app pages and the author page with the app CSP and cross-origin isolation', () => {
+    for (const path of ['/', '/casual', '/author', '/assets/main-1.js', '/assets/poswWorker-1.js']) {
       expect(effectiveHeaders(rules(), path), path).toEqual(deliveryHeaders(API_URL));
     }
   });

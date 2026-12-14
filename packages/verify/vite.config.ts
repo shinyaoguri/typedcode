@@ -1,11 +1,20 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { applyAppOrigin } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
+import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
 import { resolveTrustStagingKeys } from '../../scripts/checkpoint-key-trust.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
+import { deliveryHeaderRules } from './src/config/deliveryHeaders.js';
 
 const isDev = process.env.NODE_ENV !== 'production';
+
+// editor の origin (#857)。verify は editor と別の Pages プロジェクト・別の origin で配るので、「エディタを開く」のリンク
+// (index.html の `%VITE_EDITOR_URL%`) をビルドごとに決める。`VITE_EDITOR_URL` があればそれ、無ければ dev は手元の editor の
+// dev サーバ (EDITOR_PORT)、build と preview は production の正規の origin (scripts/app-origins.mjs)。process.env に入れるので、
+// Vite が後で集める env (HTML の置換と import.meta.env) にも同じ値が入る
+applyAppOrigin('editor', { env: process.env, dev: isDev });
 
 // ビルド情報を取得。版はビルドに渡したタグ名 (TYPEDCODE_VERSION) から決め、リポジトリのファイルからは読まない。
 // 渡されなければ dev+<コミット>、形に合わない値ならビルドを止める (#842 / ADR-0055)
@@ -32,8 +41,38 @@ const buildInfo = getBuildInfo();
 // (5174) にフォールバックする。
 const verifyPort = Number(process.env.VERIFY_PORT) || 5174;
 
+// 本番 (Cloudflare Pages) の `_headers` と `vite preview` のヘッダ (COOP / COEP / CSP) を、同じ規則から作る (#857)。
+// verify は editor と別の origin で配るので、editor の CSP を借りずに自分の規則 (src/config/deliveryHeaders.ts) を持つ。
+// ビルドで dist の直下に `_headers` を出し、preview は要求のパスごとに Pages と同じ当て方 (`effectiveHeaders`) で付ける
+// (editor の vite.config.ts の deliveryHeadersFile と同じ形)。dev サーバには CSP を付けない (Vite の HMR の client が
+// inline script と WebSocket を使う)。
+function deliveryHeadersFile(): Plugin {
+  const rules = deliveryHeaderRules();
+  return {
+    name: 'delivery-headers',
+    config() {
+      // preview.headers は未指定だと server.headers (作業ツリーの識別子) を引き継ぐので、空にして打ち消す。
+      // 配信のヘッダは下の middleware が全部付ける
+      return { preview: { headers: {} } };
+    },
+    configurePreviewServer(server) {
+      // 戻り値を返さないので、Vite の静的配信より前に走る (応答のヘッダを先に置く)
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url ?? '/').split(/[?#]/)[0] || '/';
+        for (const [name, value] of Object.entries(effectiveHeaders(rules, pathname))) res.setHeader(name, value);
+        next();
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: '_headers', source: renderHeadersFile(rules) });
+    },
+  };
+}
+
 export default defineConfig({
-  base: isDev ? '/' : '/verify/',
+  plugins: [deliveryHeadersFile()],
+  // 自分の origin の直下で配る (#857。以前は editor の dist の `verify/` に重ねるため、build だけ `/verify/` だった)
+  base: '/',
   server: {
     port: verifyPort,
     // ランチャー割当時 (VERIFY_PORT あり) は strictPort。editor の /verify のリダイレクト先が

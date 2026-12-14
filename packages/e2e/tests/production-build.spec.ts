@@ -1,10 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
 import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
-import { E2E_PORTS } from '../ports.js';
+import { renderVerifyRedirects } from '../../../scripts/pages-redirects.mjs';
+import { E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
 import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
 import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
 import { showTerminal } from './helpers/runArgs.js';
@@ -13,6 +14,10 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /** `vite preview` が配る editor の dist */
 const EDITOR_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../editor/dist');
+/** verify の dist。deploy と同じく editor の dist に重ねず、verify の `vite preview` が別の origin で配る (#857) */
+const VERIFY_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../verify/dist');
+/** verify の preview の origin (playwright.build.config.ts が editor と author のビルドに `VITE_VERIFY_URL` として渡す) */
+const VERIFY_ORIGIN = E2E_BUILD_VERIFY_ORIGIN;
 /** author の assets。`scripts/stage-pages-dist.mjs` が editor の dist へ `author-assets/` として重ねる (author の `build.assetsDir`) */
 const AUTHOR_ASSETS = join(EDITOR_DIST, 'author-assets');
 /**
@@ -40,8 +45,8 @@ function jsFilesUnder(dir: string): string[] {
  * (dev サーバに対して走らせても目的の退行を検出できないため)。
  *
  * オラクルは「console / pageerror が出ない」「Monaco が実際にマウントされる」
- * 「打鍵がエディタに入る」の 3 点、dev フック (`__tcTestInsertBlock` / `__tcTestSnapshot`) が dist に無いこと、verify の本番ビルド (`/verify/` 配下) が proof を読んで
- * 状態契約の属性を出すこと。重い round-trip と判定の中身 (Web↔CLI パリティ) は dev 側の
+ * 「打鍵がエディタに入る」の 3 点、dev フック (`__tcTestInsertBlock` / `__tcTestSnapshot`) が dist に無いこと、verify の本番ビルド (別の origin の
+ * preview。#857) が proof を読んで状態契約の属性を出すこと。重い round-trip と判定の中身 (Web↔CLI パリティ) は dev 側の
  * spec (verify-web-*.spec.ts) が担うので、ここには増やさない (AGENTS.md「CI 時間を意識」)。
  * dist には dev フックが無いので、dev 限定 API に依存しないこと。
  */
@@ -416,21 +421,29 @@ test('production build: 試験の作業スペースの URL に直接アクセス
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('production build: verify (/verify/) が proof を読んで判定の状態契約を出す', async ({ page, baseURL }) => {
+test('production build: 別の origin の verify が、editor で作った proof を読んで判定の状態契約を出す (#857)', async ({
+  page,
+}) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   // proof は本番ビルドの editor で作る (dev フックは使わない)。
   const app = new EditorApp(page);
   await app.openCasualFresh();
+  // editor の「証明を検証」のリンクは、ビルドに渡した verify の origin を指す (同じ origin の `/verify/` ではない)
+  await expect(page.locator('#settings-dropdown a:has([data-i18n="settings.verifyProof"])')).toHaveAttribute(
+    'href',
+    `${VERIFY_ORIGIN}/`
+  );
   await app.typeCode('int main(){return 0;}\n');
   const zipPath = await app.exportAllTabs();
   const names = (await listProofEntries(zipPath)).map((n) => basename(n));
   expect(names.length).toBeGreaterThan(0);
 
-  // deploy と同じ配置: editor の dist の `verify/` (base: '/verify/' でビルドされた verify)。
-  const web = new VerifyWebApp(page, new URL('/verify/', baseURL).toString());
+  // deploy と同じ配置: verify は自分の origin の直下 (base: '/') で、自分の `_headers` の CSP の下で動く
+  const web = new VerifyWebApp(page, `${VERIFY_ORIGIN}/`);
   await web.open('fast');
+  expect(new URL(page.url()).origin).toBe(VERIFY_ORIGIN);
   const states = await web.load([zipPath]);
   expect(states.length, 'ZIP のファイルがサイドバーに並ぶ').toBeGreaterThan(0);
 
@@ -444,6 +457,57 @@ test('production build: verify (/verify/) が proof を読んで判定の状態�
     expect(['verified', 'partial'], JSON.stringify(v)).toContain(v.level);
   }
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * verify を editor の配信物から分けたこと (#857)。editor の dist に `verify/` が無く (scripts/stage-pages-dist.mjs が重ねない)、
+ * verify の dist は自分の origin の直下 (`base: '/'`) のアセットを指し、editor と author のビルドは verify の origin を焼き込む。
+ */
+test('production build: editor の配信物に verify が入らず、verify は自分の origin の直下のアセットを指す (#857)', () => {
+  expect(existsSync(join(EDITOR_DIST, 'verify')), 'editor の dist に verify/ がある').toBe(false);
+
+  const html = readFileSync(join(VERIFY_DIST, 'index.html'), 'utf8');
+  const assets = [
+    ...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g),
+    ...html.matchAll(/<link\b[^>]*\brel="(?:stylesheet|modulepreload)"[^>]*\bhref="([^"]+)"/g),
+  ]
+    .map((m) => String(m[1]))
+    .filter((url) => !/^https?:\/\//.test(url));
+  expect(assets.length, html).toBeGreaterThan(0);
+  for (const url of assets) expect(url, 'verify のアセットは自分の origin の /assets/ を指す').toMatch(/^\/assets\//);
+  expect(html, 'verify の dist に /verify/ の参照が残っている').not.toContain('"/verify/');
+  // 「エディタを開く」のリンクは、ビルドに渡した editor の origin (playwright.build.config.ts の VITE_EDITOR_URL)
+  expect(html).toContain(`href="http://localhost:${E2E_PREVIEW_PORTS.editor}/"`);
+
+  // author のビルドも、「証明を検証」のリンクに verify の origin を焼き込む (`import.meta.env.VITE_VERIFY_URL`)
+  const authorJs = readdirSync(AUTHOR_ASSETS).filter((file) => file.endsWith('.js'));
+  const withVerifyOrigin = authorJs.filter((file) =>
+    readFileSync(join(AUTHOR_ASSETS, file), 'utf8').includes(VERIFY_ORIGIN)
+  );
+  expect(withVerifyOrigin.length, 'author の dist に verify の origin が無い').toBeGreaterThan(0);
+});
+
+/**
+ * editor の origin に残る旧入口 `/verify` (#857)。editor のビルドは dist の直下に Pages の `_redirects` を出し、`vite preview` は
+ * 同じ規則 (scripts/pages-redirects.mjs) で verify の origin へ 302 を返す。query は引き継ぐ (Pages の実際の挙動は
+ * post-deploy-check が staging で観測する)。`/verify` で始まるだけの別のパスは転送しない。
+ */
+test('production build: editor の旧入口 /verify は verify の origin へ 302 で転送する (#857)', async ({ request }) => {
+  expect(readFileSync(join(EDITOR_DIST, '_redirects'), 'utf8')).toBe(renderVerifyRedirects(VERIFY_ORIGIN));
+
+  for (const [path, location] of [
+    ['/verify', `${VERIFY_ORIGIN}/`],
+    ['/verify/', `${VERIFY_ORIGIN}/`],
+    ['/verify/?x=1', `${VERIFY_ORIGIN}/?x=1`],
+    ['/verify?mode=fast', `${VERIFY_ORIGIN}/?mode=fast`],
+  ] as const) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(302);
+    expect(response.headers().location, path).toBe(location);
+  }
+  // `/verify` で始まるだけの別のパスは editor のページ (not-found の画面) のまま
+  const other = await request.get('/verifyfoo', { maxRedirects: 0 });
+  expect(other.status()).toBe(200);
 });
 
 test('production build: JS の実行が sandbox (iframe 内の Worker) で動き、dev 限定の上限の上書きが効かない', async ({
@@ -511,10 +575,10 @@ test('production build: TS の実行が transpile されて runner のページ�
 
 /**
  * 本番の配信ヘッダ (#411 / #897)。`_headers` は editor のビルドが dist の直下に生成する (vite.config.ts の `deliveryHeadersFile`。
- * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist を土台に verify を `verify/` に
- * 重ねるので、この直下の `_headers` が `/verify/*` にも掛かる。ここでは、生成物の規則 (アプリのページの CSP に
- * `'unsafe-inline'` と `'unsafe-eval'` が無いこと、runner のページと Wasmer の worker だけが CSP を差し替えること) と、
- * preview がアプリのページ・`/verify/`・作問画面・runner のページ・C / C++ の実行系の Worker (#711)・その中の Wasmer の
+ * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist を土台に author を `author.html` として
+ * 重ねるので、この直下の `_headers` が作問画面にも掛かる (verify は別の origin で自分の `_headers` を持つ。下の verify の検査)。
+ * ここでは、生成物の規則 (アプリのページの CSP に `'unsafe-inline'` と `'unsafe-eval'` が無いこと、runner のページと Wasmer の
+ * worker だけが CSP を差し替えること) と、preview がアプリのページ・作問画面・runner のページ・C / C++ の実行系の Worker (#711)・その中の Wasmer の
  * worker (同じ origin の URL の worker は自分の応答の CSP を受ける) に、規則を Pages と同じに当てた値 (`effectiveHeaders`) を
  * 1 つずつ返すことを見る。CSP の中身の細部はユニットテスト (editor の `deliveryHeaders.test.ts`) が固定する。
  */
@@ -575,7 +639,6 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
 
   const expected: [path: string, csp: string | 'app' | 'wasm'][] = [
     ['/casual', 'app'],
-    ['/verify/', 'app'],
     ['/author.html', 'app'],
     ['/runner/js/?v=0', SANDBOX_RUNNER_CSP],
     [runnerScript, SANDBOX_RUNNER_CSP],
@@ -599,6 +662,48 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
     const headers = response.headers();
     expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(headers['cross-origin-embedder-policy'], path).toBe('credentialless');
+  }
+});
+
+/**
+ * verify の配信ヘッダ (#857)。verify は別の origin で配り、自分のビルドが dist の直下に `_headers` を出す (packages/verify の
+ * vite.config.ts の `deliveryHeadersFile`。規則は `src/config/deliveryHeaders.ts`)。生成物の規則 (CSP の要点: Turnstile と API を
+ * 許さない、script-src に `'unsafe-inline'` と `'unsafe-eval'` が無い) と、verify の preview がページ・アセット・検証の Worker に
+ * 規則どおりの値を 1 つずつ返すことを見る。CSP の下で検証が動くこと (違反 0 件) は上の verify の round-trip が見る。
+ */
+test('production build: verify の生成した _headers の規則どおりの CSP と COOP / COEP を、verify の配信が返す (#857)', async ({
+  request,
+}) => {
+  const CSP = 'Content-Security-Policy';
+  const rules = parseHeadersFile(readFileSync(join(VERIFY_DIST, '_headers'), 'utf8'));
+  expect(rules.map((r) => r.path)).toEqual(['/*']);
+  const headers = rules[0]?.headers ?? {};
+  expect(headers['Cross-Origin-Opener-Policy']).toBe('same-origin');
+  expect(headers['Cross-Origin-Embedder-Policy']).toBe('credentialless');
+  const policy = parseCsp(headers[CSP] ?? '');
+  expect(policy.get('default-src')).toEqual(["'self'"]);
+  expect(policy.get('object-src')).toEqual(["'none'"]);
+  expect(policy.get('frame-src')).toEqual(["'none'"]);
+  expect(policy.get('script-src')).not.toContain("'unsafe-inline'");
+  expect(policy.get('script-src')).not.toContain("'unsafe-eval'");
+  // verify は API も Turnstile も使わない: editor のビルドが connect-src に入れる workers の origin も、Turnstile も無い
+  expect(headers[CSP]).not.toContain('challenges.cloudflare.com');
+  expect(headers[CSP]).not.toContain(`localhost:${E2E_PORTS.workers}`);
+
+  const assets = readdirSync(join(VERIFY_DIST, 'assets'));
+  const worker = assets.find((name) => /^verificationWorker-.*\.js$/.test(name));
+  expect(worker, '検証の Worker が verify の assets に無い').toBeDefined();
+  const main = assets.find((name) => name.endsWith('.js') && name !== worker);
+  for (const path of ['/', '/?mode=fast', `/assets/${main}`, `/assets/${worker}`]) {
+    const response = await request.get(`${VERIFY_ORIGIN}${path}`);
+    expect(response.status(), path).toBe(200);
+    const csp = response.headersArray().filter((h) => h.name.toLowerCase() === 'content-security-policy');
+    expect(csp, `${path} は CSP を 1 つだけ返す`).toHaveLength(1);
+    expect(csp[0]?.value, path).toBe(effectiveHeaders(rules, path.split('?')[0] ?? path)[CSP]);
+    expect(csp[0]?.value, path).toBe(headers[CSP]);
+    const got = response.headers();
+    expect(got['cross-origin-opener-policy'], path).toBe('same-origin');
+    expect(got['cross-origin-embedder-policy'], path).toBe('credentialless');
   }
 });
 
