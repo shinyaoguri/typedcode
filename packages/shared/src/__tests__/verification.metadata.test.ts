@@ -16,7 +16,6 @@ import {
   POSW_ITERATIONS,
   TypingProof,
   computeHash,
-  verifyProofFile,
   verifyProofMetadata,
   type ExportedProof,
   type FingerprintComponents,
@@ -24,6 +23,7 @@ import {
   type ProofFile,
   type StoredEvent,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 
 const createMockFingerprintComponents = (): FingerprintComponents => ({
   userAgent: 'Mozilla/5.0 (Metadata Verification Test)',

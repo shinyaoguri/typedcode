@@ -1,12 +1,12 @@
 /**
- * export 直後の自己検証 (#935 / 受け入れ条件 e)。
+ * export 直後の自己検証 (#935 / #1034)。
  *
- * typing-proof@1 の正直な proof は、legacy の検証器ではなく仕様別の入口 (`verifyProofBySpec`) で見る。
- * legacy の検証器に当てると版のゲートで落ちて「検証に失敗」と誤報するので、仕様で検証器を分ける。
+ * どの proof も仕様別の入口 (`verifyProofBySpec`) で見る (仕様で検証器を分けない)。typing-proof@1 も
+ * legacy 1.2.0 も、正直な proof は valid、export の後に content を書き換えた proof は invalid になる。
  */
 
 import { describe, expect, it } from 'vitest';
-import { TypingProof } from '@typedcode/shared';
+import { TypingProof, computeHash } from '@typedcode/shared';
 import type { FingerprintComponents } from '@typedcode/shared';
 import { handleWorkerRequest } from '../../workers/poswWorker.js';
 import { verifyExportedProof } from '../selfVerify.js';
@@ -39,16 +39,19 @@ async function honestV1Proof() {
 
 async function honestLegacyProof() {
   const typingProof = new TypingProof();
-  await typingProof.initialize('f'.repeat(64), COMPONENTS, new InProcessPoswWorker() as unknown as Worker);
+  // root はフィンガープリントの hash から作るので、components の hash を渡す (でないと root-mismatch になる)
+  const fingerprintHash = await computeHash(JSON.stringify(COMPONENTS, null, 0));
+  await typingProof.initialize(fingerprintHash, COMPONENTS, new InProcessPoswWorker() as unknown as Worker);
   await typingProof.waitForQueueDrain();
-  return typingProof.exportProof('');
+  // ProofExporter と同じく、legacy の proof には export 時の content と言語を載せる
+  return { ...(await typingProof.exportProof('')), filename: 'main.c', content: '', language: 'c' };
 }
 
 describe('verifyExportedProof (#935)', () => {
   it('reports no failure for an honest typing-proof@1 proof, through the spec-aware verifier', async () => {
     const result = await verifyExportedProof(await honestV1Proof(), NOW);
 
-    expect(result.verifier).toBe('typing-proof@1');
+    expect(result.spec.support.spec).toBe('typing-proof@1');
     expect(result.valid).toBe(true);
   });
 
@@ -57,14 +60,23 @@ describe('verifyExportedProof (#935)', () => {
 
     const result = await verifyExportedProof(proof, NOW);
 
-    expect(result.verifier).toBe('typing-proof@1');
+    expect(result.spec.support.spec).toBe('typing-proof@1');
     expect(result.valid).toBe(false);
   });
 
-  it('keeps routing a legacy proof to the legacy verifier', async () => {
+  it('reports no failure for an honest legacy 1.2.0 proof, through the same spec-aware verifier', async () => {
     const result = await verifyExportedProof(await honestLegacyProof(), NOW);
 
-    expect(result.verifier).toBe('legacy');
-    expect(result.legacy).toBeDefined();
+    expect(result.spec.support.spec).toBe('legacy-typing-proof@1.2.0');
+    expect(result.valid).toBe(true);
+  });
+
+  it('reports a failure for a legacy 1.2.0 proof whose content was altered after export', async () => {
+    const proof = { ...(await honestLegacyProof()), content: 'tampered' };
+
+    const result = await verifyExportedProof(proof, NOW);
+
+    expect(result.spec.support.spec).toBe('legacy-typing-proof@1.2.0');
+    expect(result.valid).toBe(false);
   });
 });

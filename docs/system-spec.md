@@ -959,17 +959,17 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
   - **表示層 (Web / CLI で同じ結論)**: 「対応していない版」と出し、改ざんとは書かない。verify-cli は exit 1 で、`Error:` に版の理由、`--result-json` に `failedCheck: "version"` と `support` (`status`・`code`・正規化した `declared`) を出す。verify (Web) は `component: 'version'` の error 1 件で `failed` にする。どちらも、検査ごとの行・カードは失敗ではなく「未評価」と出す
   - 版は対応しているのに構造が合わない 1.2.0 の proof (`malformed` の `structure-invalid`) も `not-evaluated` だが、版のせいではないので `failedCheck` と Web の `component` は `metadata` にする (`unsupportedLayer`)
   - 表示してよい自己申告の版は、数字に正規化した値 (`support.declared`) だけで、不正形式の値は stdout / DOM / JSON に補間しない。固定は `webCliParity.test.ts`
-  - `verifyProofFile` の入口には、`classifyProofVersion` による従来のゲート (`versionStatus`。下限未満と不正形式を拒否し、`newer` は拒否しない) が残っている。公式の検証器はこれを通らない (撤去は #811)
+  - 版の判定は §6.5.1 の registry だけが行う。下限と major の比較で受理していた `verifyProofFile` の入口の従来のゲート (と結果の `versionStatus`) は撤去した (#1034)。`verifyProofFile` は legacy 1.2.0 の検証器の中身で `proof.version` を見ず、shared の公開入口からも外した
 - レイヤ間優先順位: metadata → chain → finalHash → checkpoint → content → signedCheckpoint
 - いずれかが false なら、エラー位置 (event index) とメッセージを返す
 
 #### 6.3.1. 受理ポリシー (#296, ADR-0043)
 
-整合性 (改ざんされていないか) とは別に、採点者が opt-in で足す受理要件。判定は shared の `evaluateAcceptancePolicy` (純関数) 1 か所で、`verifyProofFile` が options (`AcceptancePolicy`) から受けて評価する。
+整合性 (改ざんされていないか) とは別に、採点者が opt-in で足す受理要件。判定は shared の `evaluateAcceptancePolicy` (純関数) 1 か所で、仕様別の入口 `verifyProofBySpec` が `policy` から受け、各仕様の検証器 (legacy 1.2.0 は内部の `verifyProofFile`) が評価する。
 
 | 要件 (`AcceptancePolicy`) | verify-cli | 違反 code | 違反の条件 |
 |---|---|---|---|
-| `requireRootAnchor` | `--require-root-anchor` | `root-anchor-missing` | `rootAnchored` でない (exam は束縛が検証済み = `examBindingVerified` のときだけ免除。#131) |
+| `requireRootAnchor` | `--require-root-anchor` | `root-anchor-missing` | `rootAnchored` でない (exam は、入口が問題パッケージで束縛を検証して合格したとき (`examBindingVerified`) だけ免除。呼び出し側が申告する口は無い。#131 / #1034) |
 | `requireAnchorDensity` | `--require-anchor-density` | `anchor-density-sparse` | `density.sparse` (署名 cp 0 件は `density=null` で対象外) |
 | `requireSignedCheckpoints` | `--require-signed-checkpoints` | `signed-checkpoints-missing` | `coverage.signedCount === 0` |
 | `requireTerminalAnchor` | `--require-final-anchor` | `terminal-anchor-missing` | `!coverage.terminalAnchored && coverage.unsignedTailEvents > 0`。違反に `unsignedTailEvents` を添える (署名 cp 0 件は全イベントを未署名の末尾として数える。イベント 0 件の proof は対象外) |
@@ -1166,7 +1166,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   - root 式の入力 (fingerprint の `hash` と `components`、`initialHashNonce`、`exam` ブロックの root の入力、`sessionStartToken` の `serverNonce`。Layer 1)。token のそれ以外 (署名された `payload`・`signature`・`keyId`・`algorithm`) を書き換えると token を検証できず `valid` が落ちる (改ざんではなく時刻アンカーの失敗として `rootAnchorFailure` で返す。#329)
   - 未署名 cp の照合値 (Layer 5) と、署名 cp の `payload` (ECDSA。Layer 6)
 
-  legacy の検証器 `verifyProofFile` は `proof.version` で規則を切り替えない (`MIN_SUPPORTED_VERSION` 以降のどの版も同じ規則で検証する)。仕様別の入口 `verifyProofBySpec` (§6.5。公式 Web / CLI はこちらを使う) は版の完全一致で検証器を選び、legacy は `1.2.0` だけを legacy の検証器 (= `verifyProofFile`) で読み、新仕様は `typing-proof@1` だけを typing-proof@1 の検証器で読む。どちらの入口でも、1.2.0 の中の root の方式は版ではなくブロックの有無で分かれる: 1.1.0 で加わった `exam` と 1.2.0 で加わった `sessionStartToken` は、proof にあれば root の入力に加わる (`verifyInitialHashRoot`)。**上のどれにも入らないフィールドは、書き換えても `valid` が変わらない**: イベントの派生フィールド (`description` / `insertLength` / `selectedText` など。#328)、`version` (§6.5.1 の識別に使うだけ。対応していない版・不正形式にすれば拒否されるが、署名や hash には入らないので、名乗り替えを改ざんとしては検出しない)、`proof` ブロックの `totalEvents` / `startTime` / `endTime` / `signature`、トップレベルの `metadata` (`typingProofData.metadata` はハッシュ対象)、§5.3 で自己申告とした `rootAnchored` / `mode` / `filename` / `language`。このうち `language` は試験の許可言語の照合 (§6.4 手順 5c) が読むので、許可されない値にすれば束縛は落ちるが、許可された値への書き換えはこの照合では検出できない (照合は申告値を見るだけで、`language` はハッシュにも署名にも入らない。#731)。**typing-proof@1 の proof** (#914。仕様別の入口だけが読む) では、言語の決定・変更が `languageSet` としてチェーンに入り、検証器が申告の `language` を履歴の最後と照合する (書き換えると `declarations: language-mismatch` で落ちる)。`mode` は root の入力で、識別子 (`kind`・`specVersion`) はタグで root と最終 hash に束縛されるので、どれも書き換えれば落ちる。`fingerprint.components` は正準化 C の hash が root に入る `fingerprintHash` と照合されるので、1 項目の書き換えでも落ちる (`fingerprint-mismatch`。§4.11 / §6.5)。表示や判断にこれらを使うときは、検証済みの値から導き直す (分析器は `pickHashedEventFields` へ射影する。shared/AGENTS.md 不変条件 12)
+  legacy の検証器 `verifyProofFile` は `proof.version` を見ない (版の識別は入口の registry が行い、1.2.0 と識別した proof だけが来る。#1034)。仕様別の入口 `verifyProofBySpec` (§6.5。公式 Web / CLI はこちらを使う) は版の完全一致で検証器を選び、legacy は `1.2.0` だけを legacy の検証器 (= `verifyProofFile`) で読み、新仕様は `typing-proof@1` だけを typing-proof@1 の検証器で読む。どちらの入口でも、1.2.0 の中の root の方式は版ではなくブロックの有無で分かれる: 1.1.0 で加わった `exam` と 1.2.0 で加わった `sessionStartToken` は、proof にあれば root の入力に加わる (`verifyInitialHashRoot`)。**上のどれにも入らないフィールドは、書き換えても `valid` が変わらない**: イベントの派生フィールド (`description` / `insertLength` / `selectedText` など。#328)、`version` (§6.5.1 の識別に使うだけ。対応していない版・不正形式にすれば拒否されるが、署名や hash には入らないので、名乗り替えを改ざんとしては検出しない)、`proof` ブロックの `totalEvents` / `startTime` / `endTime` / `signature`、トップレベルの `metadata` (`typingProofData.metadata` はハッシュ対象)、§5.3 で自己申告とした `rootAnchored` / `mode` / `filename` / `language`。このうち `language` は試験の許可言語の照合 (§6.4 手順 5c) が読むので、許可されない値にすれば束縛は落ちるが、許可された値への書き換えはこの照合では検出できない (照合は申告値を見るだけで、`language` はハッシュにも署名にも入らない。#731)。**typing-proof@1 の proof** (#914。仕様別の入口だけが読む) では、言語の決定・変更が `languageSet` としてチェーンに入り、検証器が申告の `language` を履歴の最後と照合する (書き換えると `declarations: language-mismatch` で落ちる)。`mode` は root の入力で、識別子 (`kind`・`specVersion`) はタグで root と最終 hash に束縛されるので、どれも書き換えれば落ちる。`fingerprint.components` は正準化 C の hash が root に入る `fingerprintHash` と照合されるので、1 項目の書き換えでも落ちる (`fingerprint-mismatch`。§4.11 / §6.5)。表示や判断にこれらを使うときは、検証済みの値から導き直す (分析器は `pickHashedEventFields` へ射影する。shared/AGENTS.md 不変条件 12)
   - テスト: fast で「どのイベントのどのハッシュ対象フィールドを 1 つ変えても拒否する」ことは `verification.property.test.ts` の `rejects a proof in which any one hashed field of any one event was changed` が生成した proof で固定する。正規の proof が full で通る正の対照は `frozenProofs.test.ts` (凍結 fixture)
 - **流用検出**: 別の fingerprint / sessionId / initialEventChainHash 由来のデータ流用は決定的に検出される
 - **時刻アンカリング (signed checkpoints 利用時)**: 各 envelope の `serverTimestamp` は「サーバが署名要求を受け取った時刻」を証明する → proof は最古の `serverTimestamp` 以降に存在していたことが証明される
@@ -1349,7 +1349,6 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `MIN_DWELL_SAMPLES` | 30 | `typingPattern/dwellSamples.ts` (打鍵の規則性を語るのに要る dwell の試料数。`typing-pattern` 分析器はこれ未満で所見を出さず、`AnalysisReport.coverage` は不足を `insufficient` として出す。§8.2 / #721) |
 | `KEYSTROKE_EDIT_WINDOW_MS` | 1_000 | `analysis/coverage.ts` (keyDown から、その打鍵が起こした編集とみなす最大の間隔 (ms)。実ブラウザの記録は 5 ms 以内。判定には使わない。§8.2 / #721) |
 | `STORAGE_FORMAT_VERSION` | 1 | `version.ts` |
-| `MIN_SUPPORTED_VERSION` | '1.0.0' | `version.ts` (`proof.version` の下限。これ未満と `MAJOR.MINOR.PATCH` 以外の形式は `verifyProofFile` が reject する。§6.3。#223) |
 | `EXAM_PACKAGE_FORMAT_VERSION` | 1 | `version.ts` (`.tcexam` の formatVersion。`parseExamPackageManifest` は一致しない値を拒否する。§6.4。#223) |
 | `EXAM_PROOF_VERSION` | 1 | `version.ts` (`proof.exam.examProofVersion`。`verifyExamBinding` は一致しない値を束縛失敗にする。欠落は 1 とみなす。§6.4。#223) |
 | `EXAM_ROOT_BINDING` | 'v1' | `version.ts` (単一問題, ADR-0006) |
@@ -1454,3 +1453,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-12 | 公式の検証器がすべての proof を仕様別の入口で検証する (#995、#811 段階 B) | verify-cli と verify (Web) が legacy 1.2.0 の proof も `verifyProofBySpec` に渡し、`verifyProofFile` の直接呼び出しと「束縛を検証済み」の申告をやめた (§6.3・§6.5・§6.5.5)。**検証規則を固定できていない版 (`1.0.0`・`1.1.0`) と未知の版 (`2.0.0` など) は、受理から拒否に変わる** (verify-cli の exit 0 → 1)。検査していないので整合性は `failed` ではなく、`IntegrityLevel` に足した `not-evaluated` になる。`--result-json` は対応していない入力にだけ `support` を足す。legacy 1.2.0 の判定・出力と proof の形式、`SPEC_RESULT_SCHEMA` は不変。`verifyProofFile` の従来のゲートの撤去は #811 に残る |
 | 2026-12-12 | 自由利用の C / C++ で入力ファイルと生成物を扱う (#705、実行側は #992) | §5.1 に、入力ファイルと生成物をどこにも保存せず、証明・エクスポート ZIP・救出ファイルに入れず、イベントとしても記録しないことを追記した。授業・課題・試験では使えない。proof の形式・記録するイベント・検証の規則は変えていない |
 | 2026-12-12 | 試験の保存領域を問題パッケージの作業スペースに分ける (#889、ADR-0063) | §4.7 に作業スペースの URL・入口でのファイルの検査と受け渡し・解錠の場所を追加し、§5.1 の名前空間の表に `-w:exam:…` を足した。封印・監督コード・root の束縛・proof と問題パッケージの形式・検証の規則は変えていない。以前の版で `/exam` に始めた試験は従来の URL で再開できる |
+| 2026-12-14 | 古い版ゲートと `verifyProofFile` を shared の公開入口から外す (#1034、#811 段階 C) | `verifyProofFile` の入口の従来の版のゲート (下限の版と major の比較で受理する規則と、結果の `versionStatus`) を撤去し、版の判定を §6.5.1 の registry だけにした (§6.3)。`verifyProofFile` とその options (`examBindingVerified` を持つ) を shared の index から外し、試験の root アンカーの免除は入口が束縛を検証して合格したときだけにした (§6.3.1、ADR-0054 §1)。editor の export 後の自己検証も legacy 1.2.0 の proof を含めて `verifyProofBySpec` に通す。定数表から下限の版の定数を外した。利用者に見える変化は無い |

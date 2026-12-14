@@ -22,13 +22,12 @@ import {
   evaluateAcceptancePolicy,
   hasAcceptancePolicy,
   normalizeAcceptancePolicy,
-  verifyProofFile,
   type AcceptancePolicy,
   type AcceptancePolicyEvidence,
   type AcceptancePolicyViolationCode,
   type FingerprintComponents,
-  type VerifyProofFileOptions,
 } from '../index.js';
+import { verifyProofFile, type VerifyProofFileOptions } from '../verification.js';
 import { buildSignedCheckpoints, createTestKey, type TestKey } from './fixtures/signedCheckpointFixtures.js';
 
 // ---------------------------------------------------------------------------

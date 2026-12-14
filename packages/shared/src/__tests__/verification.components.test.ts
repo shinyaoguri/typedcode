@@ -20,12 +20,12 @@ import {
   verifyCheckpoints,
   verifyFinalChainHash,
   verifyInitialHashRoot,
-  verifyProofFile,
   type ExportedProof,
   type FingerprintComponents,
   type ProofFile,
   type StoredEvent,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 
 const createMockFingerprintComponents = (): FingerprintComponents => ({
   userAgent: 'Mozilla/5.0 (Verification Components Test)',
