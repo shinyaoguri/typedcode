@@ -63,6 +63,8 @@ export default defineConfig({
   // 遅い CI ランナーでも収まるよう長めに取る。
   timeout: 300_000,
   expect: { timeout: 15_000 },
+  // 既定はファイル単位の分配 (同じファイルのテストは同じ worker で順に走る)。CI の PR ゲート (deploy.yml の e2e-shard) だけは
+  // CLI の --fully-parallel でテスト単位に分配し、16 分割の各組へ均す (#1037)。nightly・撮影・ベンチと手元の実行はこのまま。
   fullyParallel: false,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
