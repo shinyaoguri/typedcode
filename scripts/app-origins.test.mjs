@@ -1,5 +1,5 @@
 /**
- * scripts/app-origins.mjs (相手のアプリの origin をビルドのときに決める。#857) の検証。
+ * scripts/app-origins.mjs (相手のアプリの origin をビルドのときに決める。#857 / #858) の検証。
  * 実行: `node --test scripts/app-origins.test.mjs`
  */
 
@@ -45,6 +45,24 @@ describe('resolveAppOrigin', () => {
       'https://verify.typedcode.dev'
     );
     assert.equal(resolveAppOrigin('editor', { env: { EDITOR_PORT: '5183' }, dev: false }), 'https://typedcode.dev');
+  });
+
+  // #858: author も別の origin。editor は旧入口 `/author` の転送先に使う
+  it('resolves the author origin like the others: the given URL, the local author dev server, or author.typedcode.dev', () => {
+    assert.equal(
+      resolveAppOrigin('author', { env: { VITE_AUTHOR_URL: 'https://pr-7.typedcode-author.pages.dev/x' }, dev: false }),
+      'https://pr-7.typedcode-author.pages.dev'
+    );
+    assert.equal(resolveAppOrigin('author', { env: {}, dev: true }), 'http://localhost:5175');
+    assert.equal(resolveAppOrigin('author', { env: { AUTHOR_PORT: '5185' }, dev: true }), 'http://localhost:5185');
+    assert.equal(
+      resolveAppOrigin('author', { env: { AUTHOR_PORT: '5185' }, dev: false }),
+      'https://author.typedcode.dev'
+    );
+    assert.throws(
+      () => resolveAppOrigin('author', { env: { VITE_AUTHOR_URL: 'author.typedcode.dev' }, dev: false }),
+      /VITE_AUTHOR_URL is not a valid URL/
+    );
   });
 });
 

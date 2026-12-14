@@ -149,7 +149,7 @@ npm run doctor
 npm run dev
 # http://localhost:5173 が editor
 # http://localhost:5174 が verify (editor の /verify はここへリダイレクト。本番でも verify は別 origin)
-# http://localhost:5175 が author (editor の /author はここへリダイレクト)
+# http://localhost:5175 が author (editor の /author はここへリダイレクト。本番でも author は別 origin)
 # http://localhost:8787 が workers
 ```
 
@@ -289,13 +289,17 @@ CI が `wrangler` を使ってデプロイするので、適切な権限の API 
 
 | Variable | 値 |
 |---|---|
-| `CLOUDFLARE_VERIFY_PROJECT_NAME` | verify 用の Cloudflare Pages のプロジェクト名 (**M3 で作成**したもの。#857) |
+| `CLOUDFLARE_VERIFY_PROJECT_NAME` | verify 用の Cloudflare Pages のプロジェクト名 (**M3 で作成**したもの。#857。例: `typedcode-verify`) |
+| `CLOUDFLARE_AUTHOR_PROJECT_NAME` | author (作問画面) 用の Cloudflare Pages のプロジェクト名 (**M3 で作成**したもの。#858。例: `typedcode-author`) |
 
-verify は editor と別の Pages プロジェクト・別の origin で配信する ([ADR-0052](adr/0052-independent-app-packages-and-deployments.md))。プロジェクト名は `https://<branch>.<名前>.pages.dev` として公開の URL に出るので、secret ではなく variable に置く。variable なら secrets を持たない `build-preview` からも verify の URL を組んでビルドに埋め込める。空のままだと `build-preview` / `deploy-staging` / `deploy-production` / `deploy-preview.yml` が最初の step で `::error::` を出して落ちる。
+verify と author は editor と別の Pages プロジェクト・別の origin で配信する ([ADR-0052](adr/0052-independent-app-packages-and-deployments.md))。プロジェクト名は `https://<branch>.<名前>.pages.dev` として公開の URL に出るので、secret ではなく variable に置く。variable なら secrets を持たない `build-preview` からも verify と author の URL を組んでビルドに埋め込める。どちらかが空のままだと `build-preview` / `deploy-staging` / `deploy-production` / `deploy-preview.yml` が最初の step で `::error::` を出して落ちる。2 つに同じプロジェクトを入れても落ちる (後から送った方が前の配信物を上書きするため)。
 
 ```bash
 gh variable set CLOUDFLARE_VERIFY_PROJECT_NAME --body '<verify のプロジェクト名>'
+gh variable set CLOUDFLARE_AUTHOR_PROJECT_NAME --body '<author のプロジェクト名>'
 ```
+
+プロジェクト名が editor のプロジェクト名 (secret の `CLOUDFLARE_PROJECT_NAME`) を部分文字列として含む (例: `typedcode` に対する `typedcode-verify`・`typedcode-author`) と、その名前を含む URL は GitHub に secret としてマスクされる。`deploy.yml` は job の間で deployment の label だけを渡して、受け手の job で URL を組み直す。
 
 ### GitHub Environments の作成
 
@@ -361,25 +365,27 @@ CI が `wrangler pages deploy --project-name=<name>` で使うプロジェクト
 npx wrangler pages project create typedcode --production-branch=main
 ```
 
-### verify の Pages プロジェクト作成 (初回のみ。#857)
+### verify と author の Pages プロジェクト作成 (初回のみ。#857 / #858)
 
-verify は editor と別のプロジェクトへ送る。上と同じ方法で 2 つ目のプロジェクトを作り、その名前を M2 の repo variable `CLOUDFLARE_VERIFY_PROJECT_NAME` に入れる。production branch は `main` にする (deploy-production が `--branch=main` で送る)。
+verify と author は editor と別のプロジェクトへ送る。上と同じ方法でプロジェクトを 1 つずつ作り (例: `typedcode-verify` と `typedcode-author`)、その名前を M2 の repo variable `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` に入れる。production branch は `main` にする (deploy-production が `--branch=main` で送る)。
 
 ```bash
 npx wrangler pages project create <verify のプロジェクト名> --production-branch=main
+npx wrangler pages project create <author のプロジェクト名> --production-branch=main
 ```
 
 配信の URL:
 
-| 環境 | editor | verify |
-|---|---|---|
-| production | `https://typedcode.dev` (カスタムドメイン) | `https://verify.typedcode.dev` (カスタムドメイン) |
-| staging | `https://staging.<editor のプロジェクト>.pages.dev` | `https://staging.<verify のプロジェクト>.pages.dev` |
-| PR の preview | `https://pr-<PR 番号>.<editor のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<verify のプロジェクト>.pages.dev` |
+| 環境 | editor | verify | author |
+|---|---|---|---|
+| production | `https://typedcode.dev` (カスタムドメイン) | `https://verify.typedcode.dev` (カスタムドメイン) | `https://author.typedcode.dev` (カスタムドメイン) |
+| staging | `https://staging.<editor のプロジェクト>.pages.dev` | `https://staging.<verify のプロジェクト>.pages.dev` | `https://staging.<author のプロジェクト>.pages.dev` |
+| PR の preview | `https://pr-<PR 番号>.<editor のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<verify のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<author のプロジェクト>.pages.dev` |
 
-- production の verify の正規の入口は `https://verify.typedcode.dev`。ダッシュボードの Workers & Pages → verify のプロジェクト → **Custom domains** で `verify.typedcode.dev` を足す。**verify を分けた最初の正式版を production へ出す前に**済ませる (editor の `https://typedcode.dev/verify` は、このビルドからここへ 302 で転送する)
-- 互いの URL はビルドに埋め込む (`VITE_VERIFY_URL` / `VITE_EDITOR_URL`)。`deploy.yml` が環境ごとに上の表の値を渡すので、プロジェクト名を変えたら variable も変える (preview と staging の editor のホストは `deploy.yml` に `typedcode.pages.dev` と書いてある)
-- verify は Worker の API を呼ばないので、Worker の `ALLOWED_ORIGINS` と Turnstile のホスト名に verify の origin を足さない (ADR-0052 §3)
+- production の verify の正規の入口は `https://verify.typedcode.dev`、author は `https://author.typedcode.dev`。ダッシュボードの Workers & Pages → それぞれのプロジェクト → **Custom domains** で足す。**分けた最初の正式版を production へ出す前に**済ませる (editor の `https://typedcode.dev/verify` と `/author`・`/author.html` は、そのビルドからここへ 302 で転送する)
+- 互いの URL はビルドに埋め込む (`VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL`)。`deploy.yml` が環境ごとに上の表の値を渡すので、プロジェクト名を変えたら variable も変える (preview と staging の editor のホストは `deploy.yml` に `typedcode.pages.dev` と書いてある)
+- verify と author は Worker の API を呼ばないので、Worker の `ALLOWED_ORIGINS` と Turnstile のホスト名に verify と author の origin を足さない (ADR-0052 §3)
+- author の配信ヘッダ (COOP / COEP / CSP) は author のビルドが出す `_headers` で、editor の CSP は掛からない。教材フォルダ・表示言語・テーマの記憶は origin ごとなので、editor の origin の `/author` で開いていた利用者は author の origin で教材フォルダを開き直す
 
 確認:
 ```bash
@@ -478,7 +484,7 @@ git push origin main
 GitHub Actions タブで:
 
 - ✓ `test` / `check` / `e2e`
-- ✓ `deploy-staging` (Workers staging + editor と verify の Pages の staging エイリアス)
+- ✓ `deploy-staging` (Workers staging + editor・verify・author の Pages の staging エイリアス)
 - ⊘ `build-preview` (skipped, push event のため。`Deploy Preview` workflow も PR の run ではないので skipped)
 - ⊘ `nightly-gate` / `deploy-production` (skipped, タグの ref の `workflow_dispatch` ではないため)
 
@@ -494,13 +500,13 @@ CF API token の権限不足。M1 の権限 4 種類が全部設定されてい�
 
 CF Pages API が非 ASCII コミットメッセージを弾くケース。`deploy.yml` で `--commit-message="${{ github.sha }}"` を渡しているはずなので、ここを削っていないか確認。
 
-### `CLOUDFLARE_VERIFY_PROJECT_NAME が空か、Pages のプロジェクト名の形でない`
+### `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` が空か、Pages のプロジェクト名の形でない
 
-repo variable `CLOUDFLARE_VERIFY_PROJECT_NAME` が無い (M2) か、英小文字・数字・ハイフン以外を含む。M3 の verify のプロジェクトを作り、その名前を入れる。
+その repo variable が無い (M2) か、英小文字・数字・ハイフン以外を含む。M3 の verify / author のプロジェクトを作り、その名前を入れる。2 つが同じプロジェクトを指しているときも同じ step が落ちる。
 
-### PR の preview で editor と verify が互いに行き来できない / `/verify` の転送先が開けない
+### PR の preview で editor と verify / author が互いに行き来できない / `/verify`・`/author` の転送先が開けない
 
-PR の preview は、editor と verify をそれぞれのプロジェクトの `pr-<PR 番号>` という branch で送り、`https://pr-<N>.<project>.pages.dev` をビルドに埋め込む (PR の head のブランチ名は使わない。alias の切り詰めの規則が文書に無く、前もって URL を組めないため)。Cloudflare が別の alias を付けると、`deploy-preview.yml` が warning を出す。`deploy.yml` の `build-preview` と `deploy-preview.yml` の branch 名 (`pr-<N>`) が揃っているか、editor のプロジェクトのホスト (`typedcode.pages.dev`) と variable が実際のプロジェクト名と合っているかを確認。
+PR の preview は、editor・verify・author をそれぞれのプロジェクトの `pr-<PR 番号>` という branch で送り、`https://pr-<N>.<project>.pages.dev` をビルドに埋め込む (PR の head のブランチ名は使わない。alias の切り詰めの規則が文書に無く、前もって URL を組めないため)。Cloudflare が別の alias を付けると、`deploy-preview.yml` が warning を出す。`deploy.yml` の `build-preview` と `deploy-preview.yml` の branch 名 (`pr-<N>`) が揃っているか、editor のプロジェクトのホスト (`typedcode.pages.dev`) と variable が実際のプロジェクト名と合っているかを確認。
 
 ### 本番デプロイが承認待ちにならず即実行される
 
@@ -516,7 +522,7 @@ PR の preview は、editor と verify をそれぞれのプロジェクトの `
 
 ### 本番デプロイが Pages の preview 扱いになる
 
-タグ checkout は detached HEAD のため、`pages deploy` に `--branch=main` (= Pages プロジェクトの production branch) を明示する必要がある。deploy.yml の editor と verify の両方の deploy から削っていないか、verify のプロジェクトの production branch が `main` か確認。
+タグ checkout は detached HEAD のため、`pages deploy` に `--branch=main` (= Pages プロジェクトの production branch) を明示する必要がある。deploy.yml の editor・verify・author のどの deploy からも削っていないか、verify と author のプロジェクトの production branch が `main` か確認。
 
 ---
 

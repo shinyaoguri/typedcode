@@ -1,11 +1,11 @@
 /**
- * editor の dev サーバで `/verify` と `/author` を開いたときのリダイレクト先 (#829 / #807 / #857)。
+ * editor の dev サーバで `/verify` と `/author` を開いたときのリダイレクト先 (#829 / #807 / #857 / #858)。
  *
- * 検証 Web は本番でも別の origin (verify の Pages プロジェクト) にあり、エディタと作問画面の「証明を検証」のリンクは
- * ビルドで決めた verify の origin (`VITE_VERIFY_URL`。dev では verify の dev サーバ) を直接指す。editor の origin に残る
- * 旧入口 `/verify` は、本番と `vite preview` では verify の正規の origin へ転送し (`scripts/pages-redirects.mjs`)、dev では
- * ここで verify の dev サーバへ転送する。作問画面は本番では `/author` (`author.html`。`scripts/stage-pages-dist.mjs` が
- * editor の dist へ重ねる。origin の分離は #858) にあり、dev では author の dev サーバへ転送する。
+ * 検証 Web と作問画面は本番でも別の origin (それぞれの Pages プロジェクト) にあり、エディタと作問画面の「証明を検証」の
+ * リンクはビルドで決めた verify の origin (`VITE_VERIFY_URL`。dev では verify の dev サーバ) を直接指す。editor の origin に
+ * 残る旧入口 `/verify` と `/author`・`/author.html` は、本番と `vite preview` ではそれぞれの正規の origin へ転送し
+ * (`scripts/pages-redirects.mjs`)、dev ではここでそれぞれの dev サーバへ転送する (dev の `/author.html` は転送しない。
+ * `author.html` は本番の editor の dist にあった入口で、dev の editor には元から無い)。
  *
  * dev の verify と author は `base: '/'` で別のポートに立つ。以前は editor が転送 (proxy) してパスを外していたが、返る
  * HTML の `/src/main.ts` をブラウザが editor のオリジンで解決して editor の main.ts を読み、壊れた画面になった。なので

@@ -1,8 +1,9 @@
 /**
- * 相手のアプリの origin をビルドのときに決める (#857 / ADR-0052 §3)。
+ * 相手のアプリの origin をビルドのときに決める (#857 / #858 / ADR-0052 §3)。
  *
- * verify は editor と別の Pages プロジェクト・別の origin で配る。editor と author は「証明を検証」のリンクに verify の
- * origin (`VITE_VERIFY_URL`) を、verify は「エディタを開く」のリンクに editor の origin (`VITE_EDITOR_URL`) を使う。
+ * verify と author は editor と別の Pages プロジェクト・別の origin で配る。editor と author は「証明を検証」のリンクに
+ * verify の origin (`VITE_VERIFY_URL`) を、verify は「エディタを開く」のリンクに editor の origin (`VITE_EDITOR_URL`) を、
+ * editor は旧入口 `/author` の転送先に author の origin (`VITE_AUTHOR_URL`) を使う。
  * 値はビルドごとに違う (dev・e2e の preview・staging・PR の preview・production) ので、vite.config.ts がこのモジュールで
  * 決めて `process.env` に入れる。Vite は設定ファイルを読んだ後に env を集め、`process.env` の `VITE_*` を `.env` より
  * 優先するので、`index.html` の `%VITE_VERIFY_URL%` の置換と `import.meta.env.VITE_VERIFY_URL` の両方に同じ値が入る。
@@ -10,14 +11,14 @@
  * 決め方:
  * - 環境変数があればそれ。URL として読めない値・http(s) でない値はビルドを止める (相手を指さないリンクを黙って出さない)。
  *   値は origin に正規化する (パスと末尾の `/` は落とす)
- * - 無ければ、dev は手元の dev サーバ (`http://localhost:<VERIFY_PORT | EDITOR_PORT>`。`scripts/dev.mjs` が割り当てた
- *   ポートに追従し、個別起動は既定の 5174 / 5173)、build と preview は production の正規の origin
+ * - 無ければ、dev は手元の dev サーバ (`http://localhost:<VERIFY_PORT | EDITOR_PORT | AUTHOR_PORT>`。`scripts/dev.mjs` が
+ *   割り当てたポートに追従し、個別起動は既定の 5174 / 5173 / 5175)、build と preview は production の正規の origin
  *
  * 実行時に hostname から相手を推さない: e2e-staging は deployment ごとのハッシュ付きの URL を開くので、推した URL が当たらない。
  */
 
 /**
- * @typedef {'verify' | 'editor'} AppName
+ * @typedef {'verify' | 'editor' | 'author'} AppName
  * @typedef {{ envVar: string, portVar: string, defaultPort: number, production: string }} AppOriginSpec
  */
 
@@ -30,6 +31,12 @@ export const APP_ORIGINS = Object.freeze({
     production: 'https://verify.typedcode.dev',
   },
   editor: { envVar: 'VITE_EDITOR_URL', portVar: 'EDITOR_PORT', defaultPort: 5173, production: 'https://typedcode.dev' },
+  author: {
+    envVar: 'VITE_AUTHOR_URL',
+    portVar: 'AUTHOR_PORT',
+    defaultPort: 5175,
+    production: 'https://author.typedcode.dev',
+  },
 });
 
 /**

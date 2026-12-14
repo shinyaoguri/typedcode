@@ -8,12 +8,15 @@ const config = {
   pagesUrl: 'https://pages.test',
   verifyPagesUrl: 'https://abc123.verify-pages.test',
   verifyOrigin: 'https://verify.test',
+  authorPagesUrl: 'https://def456.author-pages.test',
+  authorOrigin: 'https://author.test',
   apiUrl: 'https://api.test',
   origins: ['https://pages.test', 'https://alias.test'],
 };
 const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' };
 const EDITOR_CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com";
 const VERIFY_CSP = "default-src 'self'; script-src 'self'; frame-src 'none'";
+const AUTHOR_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; frame-src 'self'";
 
 function response(url, init) {
   if (url.pathname === '/health') return Response.json({ status: 'ok', signing: { ok: true } });
@@ -32,7 +35,10 @@ function response(url, init) {
       headers: { Location: `https://verify.test/${url.pathname.slice('/verify/'.length)}${url.search}` },
     });
   }
-  const csp = url.host === 'pages.test' ? EDITOR_CSP : VERIFY_CSP;
+  if (url.host === 'pages.test' && ['/author', '/author.html'].includes(url.pathname)) {
+    return new Response(null, { status: 302, headers: { Location: `https://author.test/${url.search}` } });
+  }
+  const csp = { 'pages.test': EDITOR_CSP, 'def456.author-pages.test': AUTHOR_CSP }[url.host] ?? VERIFY_CSP;
   return new Response('page', { headers: { ...ISOLATION, 'Content-Security-Policy': csp } });
 }
 
@@ -47,10 +53,13 @@ function fetchWith(match, edit) {
 
 const isEditorRoot = (url) => url.host === 'pages.test' && url.pathname === '/';
 const isVerifyRoot = (url) => url.host === 'abc123.verify-pages.test' && url.pathname === '/';
-const isLegacy = (url) => url.host === 'pages.test' && url.pathname.startsWith('/verify');
+const isAuthorRoot = (url) => url.host === 'def456.author-pages.test' && url.pathname === '/';
+const isLegacyVerify = (url) => url.host === 'pages.test' && url.pathname.startsWith('/verify');
+const isLegacyAuthor = (url) => url.host === 'pages.test' && url.pathname.startsWith('/author');
+const isLegacy = (url) => isLegacyVerify(url) || isLegacyAuthor(url);
 
 describe('post-deploy checks', () => {
-  it('checks the editor page, the /verify redirects, the verify page, signing health and every Origin with bounded requests', async () => {
+  it('checks the editor page, the /verify and /author redirects, the verify and author pages, signing health and every Origin with bounded requests', async () => {
     const calls = [];
     const result = await checkDeployment(config, async (url, init) => {
       calls.push([url.href, init]);
@@ -64,14 +73,18 @@ describe('post-deploy checks', () => {
         'https://pages.test/',
         'https://pages.test/verify',
         'https://pages.test/verify/?mode=fast',
+        'https://pages.test/author',
+        'https://pages.test/author.html',
+        'https://pages.test/author?lang=en',
         'https://abc123.verify-pages.test/',
+        'https://def456.author-pages.test/',
         'https://api.test/health',
         'https://api.test/api/checkpoint/sign',
         'https://api.test/api/checkpoint/sign',
       ]
     );
     assert.deepEqual(
-      calls.slice(5).map(([, init]) => init.headers),
+      calls.slice(9).map(([, init]) => init.headers),
       config.origins.map((origin) => ({
         Origin: origin,
         'Access-Control-Request-Method': 'POST',
@@ -82,6 +95,9 @@ describe('post-deploy checks', () => {
       redirects: [
         { path: '/verify', status: 302, location: 'https://verify.test/', queryPreserved: null },
         { path: '/verify/?mode=fast', status: 302, location: 'https://verify.test/?mode=fast', queryPreserved: true },
+        { path: '/author', status: 302, location: 'https://author.test/', queryPreserved: null },
+        { path: '/author.html', status: 302, location: 'https://author.test/', queryPreserved: null },
+        { path: '/author?lang=en', status: 302, location: 'https://author.test/?lang=en', queryPreserved: true },
       ],
       warnings: [],
     });
@@ -90,6 +106,7 @@ describe('post-deploy checks', () => {
   for (const [label, match] of [
     ['editor /', isEditorRoot],
     ['verify /', isVerifyRoot],
+    ['author /', isAuthorRoot],
   ]) {
     for (const header of ['Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy', 'Content-Security-Policy']) {
       for (const invalid of [null, 'unsafe-none']) {
@@ -111,17 +128,22 @@ describe('post-deploy checks', () => {
     }
   }
 
-  it('rejects a verify CSP that allows Turnstile', async () => {
-    await assert.rejects(
-      checkDeployment(
-        config,
-        fetchWith(isVerifyRoot, (res) => {
-          res.headers.set('Content-Security-Policy', `${VERIFY_CSP}; frame-src https://challenges.cloudflare.com`);
-        })
-      ),
-      /verify \/: CSP allows challenges\.cloudflare\.com/
-    );
-  });
+  for (const [label, match, csp] of [
+    ['verify /', isVerifyRoot, VERIFY_CSP],
+    ['author /', isAuthorRoot, AUTHOR_CSP],
+  ]) {
+    it(`rejects ${label} with a CSP that allows Turnstile`, async () => {
+      await assert.rejects(
+        checkDeployment(
+          config,
+          fetchWith(match, (res) => {
+            res.headers.set('Content-Security-Policy', `${csp}; frame-src https://challenges.cloudflare.com`);
+          })
+        ),
+        new RegExp(`${label.replace('/', '\\/')}: CSP allows challenges\\.cloudflare\\.com`)
+      );
+    });
+  }
 
   for (const path of ['/verify', '/verify/']) {
     it(`rejects an editor ${path} that serves a page instead of redirecting`, async () => {
@@ -151,12 +173,41 @@ describe('post-deploy checks', () => {
     });
   }
 
+  // author の旧入口: `/author.html` は #807 から #858 までの本番の入口 (今はどちらも author の origin へ)
+  for (const path of ['/author', '/author.html']) {
+    it(`rejects an editor ${path} that serves a page instead of redirecting to the author origin`, async () => {
+      await assert.rejects(
+        checkDeployment(
+          config,
+          fetchWith(
+            (url) => url.host === 'pages.test' && url.pathname === path,
+            () => new Response('page', { headers: ISOLATION })
+          )
+        ),
+        new RegExp(`editor ${path.replace('.', '\\.')}.*expected a redirect to https://author\\.test, got HTTP 200`)
+      );
+    });
+
+    it(`rejects an editor ${path} that redirects to the verify origin instead of AUTHOR_ORIGIN`, async () => {
+      await assert.rejects(
+        checkDeployment(
+          config,
+          fetchWith(
+            (url) => url.host === 'pages.test' && url.pathname === path,
+            () => new Response(null, { status: 302, headers: { Location: 'https://verify.test/' } })
+          )
+        ),
+        /redirects to https:\/\/verify\.test, expected https:\/\/author\.test/
+      );
+    });
+  }
+
   it('rejects a response that carries a Location to verify but is not a redirect status', async () => {
     await assert.rejects(
       checkDeployment(
         config,
         fetchWith(
-          isLegacy,
+          isLegacyVerify,
           () => new Response('created', { status: 201, headers: { Location: 'https://verify.test/' } })
         )
       ),
@@ -168,17 +219,24 @@ describe('post-deploy checks', () => {
     for (const status of [301, 307, 308]) {
       const result = await checkDeployment(
         config,
-        fetchWith(isLegacy, () => new Response(null, { status, headers: { Location: 'https://verify.test/' } }))
+        fetchWith(isLegacy, (_res, url) => {
+          const origin = isLegacyAuthor(url) ? 'https://author.test' : 'https://verify.test';
+          return new Response(null, { status, headers: { Location: `${origin}/` } });
+        })
       );
       assert.deepEqual(
-        result.redirects.map((r) => [r.status, r.queryPreserved]),
+        result.redirects.map((r) => [r.path, r.status, r.queryPreserved]),
         [
-          [status, null],
-          [status, false],
+          ['/verify', status, null],
+          ['/verify/?mode=fast', status, false],
+          ['/author', status, null],
+          ['/author.html', status, null],
+          ['/author?lang=en', status, false],
         ]
       );
-      assert.equal(result.warnings.length, 1);
+      assert.equal(result.warnings.length, 2);
       assert.match(result.warnings[0], /\/verify\/\?mode=fast: the redirect dropped the query/);
+      assert.match(result.warnings[1], /\/author\?lang=en: the redirect dropped the query/);
     }
   });
 
@@ -237,6 +295,7 @@ describe('post-deploy checks', () => {
   for (const [label, match] of [
     ['editor /', isEditorRoot],
     ['verify /', isVerifyRoot],
+    ['author /', isAuthorRoot],
     ['/health', (url) => url.pathname === '/health'],
     ['/api/checkpoint/sign', (url) => url.pathname === '/api/checkpoint/sign'],
   ]) {
@@ -250,7 +309,7 @@ describe('post-deploy checks', () => {
       );
     });
   }
-  it('rejects network failure, malformed health JSON, an empty Origin list and missing or malformed verify inputs', async () => {
+  it('rejects network failure, malformed health JSON, an empty Origin list and missing or malformed verify and author inputs', async () => {
     await assert.rejects(
       checkDeployment(config, async () => {
         throw new Error('offline');
@@ -270,7 +329,16 @@ describe('post-deploy checks', () => {
     await assert.rejects(checkDeployment({ ...config, origins: [] }), /Origin/);
     await assert.rejects(checkDeployment({ ...config, verifyPagesUrl: undefined }), /VERIFY_PAGES_URL is required/);
     await assert.rejects(checkDeployment({ ...config, verifyOrigin: '' }), /VERIFY_ORIGIN is required/);
-    await assert.rejects(checkDeployment({ ...config, verifyOrigin: 'https://verify.test/' }), /exact Origin/);
+    await assert.rejects(
+      checkDeployment({ ...config, verifyOrigin: 'https://verify.test/' }),
+      /VERIFY_ORIGIN.*exact Origin/
+    );
+    await assert.rejects(checkDeployment({ ...config, authorPagesUrl: undefined }), /AUTHOR_PAGES_URL is required/);
+    await assert.rejects(checkDeployment({ ...config, authorOrigin: '' }), /AUTHOR_ORIGIN is required/);
+    await assert.rejects(
+      checkDeployment({ ...config, authorOrigin: 'https://author.test/author' }),
+      /AUTHOR_ORIGIN.*exact Origin/
+    );
   });
 });
 
@@ -295,6 +363,11 @@ it('CLI exits nonzero for each failed deployment check, and zero for a healthy d
         headers(res);
         res.end('page');
       } else res.writeHead(302, { Location: `${verifyBase}/` }).end();
+    } else if (req.url?.startsWith('/author')) {
+      if (failure === 'author-redirect') {
+        headers(res);
+        res.end('page');
+      } else res.writeHead(302, { Location: `${authorBase}/${new URL(req.url, 'http://x').search}` }).end();
     } else {
       headers(res);
       res.end('page');
@@ -306,11 +379,24 @@ it('CLI exits nonzero for each failed deployment check, and zero for a healthy d
     if (failure !== 'verify-csp') res.setHeader('Content-Security-Policy', "default-src 'self'");
     res.end('verify');
   });
-  t.after(() => Promise.all([editor, verify].map((s) => new Promise((resolve) => s.close(resolve)))));
-  await Promise.all([editor, verify].map((s) => new Promise((resolve) => s.listen(0, '127.0.0.1', resolve))));
+  const author = createServer((_req, res) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+    res.setHeader(
+      'Content-Security-Policy',
+      failure === 'author-csp'
+        ? "default-src 'self'; frame-src https://challenges.cloudflare.com"
+        : "default-src 'self'"
+    );
+    res.end('author');
+  });
+  const servers = [editor, verify, author];
+  t.after(() => Promise.all(servers.map((s) => new Promise((resolve) => s.close(resolve)))));
+  await Promise.all(servers.map((s) => new Promise((resolve) => s.listen(0, '127.0.0.1', resolve))));
   const base = `http://127.0.0.1:${editor.address().port}`;
   const verifyBase = `http://127.0.0.1:${verify.address().port}`;
-  for (failure of ['', 'headers', 'redirect', 'verify-csp', 'health', 'cors']) {
+  const authorBase = `http://127.0.0.1:${author.address().port}`;
+  for (failure of ['', 'headers', 'redirect', 'verify-csp', 'author-redirect', 'author-csp', 'health', 'cors']) {
     const { exit, stdout } = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ['scripts/post-deploy-check.mjs'], {
         env: {
@@ -318,6 +404,8 @@ it('CLI exits nonzero for each failed deployment check, and zero for a healthy d
           PAGES_URL: base,
           VERIFY_PAGES_URL: verifyBase,
           VERIFY_ORIGIN: verifyBase,
+          AUTHOR_PAGES_URL: authorBase,
+          AUTHOR_ORIGIN: authorBase,
           API_URL: base,
           CHECK_ORIGINS: base,
           GITHUB_ACTIONS: 'true',
@@ -339,6 +427,8 @@ it('CLI exits nonzero for each failed deployment check, and zero for a healthy d
         stdout,
         /::warning title=post-deploy-check::editor \/verify\/\?mode=fast: the redirect dropped the query/
       );
+      assert.match(stdout, /editor \/author\.html -> 302 http:\/\/127\.0\.0\.1:\d+\//);
+      assert.match(stdout, /editor \/author\?lang=en -> 302 http:\/\/127\.0\.0\.1:\d+\/\?lang=en \(query preserved\)/);
     }
   }
 });

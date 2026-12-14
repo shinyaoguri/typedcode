@@ -118,9 +118,10 @@ console.log(`  ${C.cyan}editor ${C.reset} http://localhost:${ports.editor}/`);
 console.log(`  ${C.cyan}verify ${C.reset} http://localhost:${ports.verify}/`);
 console.log(`  ${C.cyan}author ${C.reset} http://localhost:${ports.author}/`);
 console.log(`  ${C.cyan}workers${C.reset} http://localhost:${ports.workers}/`);
-// verify は本番でも別の origin (#857)。editor の `/verify` は、本番では verify の正規の origin へ、dev では verify の dev サーバへ転送する
+// verify と author は本番でも別の origin (#857 / #858)。editor の `/verify`・`/author` は、本番ではそれぞれの正規の origin へ、
+// dev ではそれぞれの dev サーバへ転送する
 console.log(
-  `${C.dim}  verify は editor と別の origin で動く。editor の /verify は verify の dev サーバ (http://localhost:${ports.verify}/) へ転送される${C.reset}`
+  `${C.dim}  verify と author は editor と別の origin で動く。editor の /verify と /author はそれぞれの dev サーバへ転送される${C.reset}`
 );
 console.log('');
 

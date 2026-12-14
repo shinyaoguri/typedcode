@@ -6,25 +6,19 @@
  * e2e の `production-build.spec.ts` が両者の一致と、CSP の下で動くことを見る)。API の origin はビルドごとに違う
  * (`VITE_API_URL`。preview・staging・本番で別) ので、静的な `public/_headers` には書けない。
  *
- * deploy では author の dist が `author.html` と `author-assets/` として editor の dist に同居し (scripts/stage-pages-dist.mjs)、
- * Pages は直下の `_headers` しか読まないので、`/*` の CSP は `/author` にも掛かる (author も同じ CSP の下で動かす。
- * #411 のメンテナ決定。origin の分離は #858)。verify は別の Pages プロジェクト・別の origin で配り、自分の CSP を
- * `packages/verify/src/config/deliveryHeaders.ts` に持つ (#857)。editor の origin の `/verify` は `_redirects` で verify へ転送する。
+ * editor の dist はそのまま editor の Pages へ送り、Pages は直下の `_headers` しか読まない。verify と author は別の Pages プロジェクト・
+ * 別の origin で配り、自分の CSP を持つ (verify は `packages/verify/src/config/deliveryHeaders.ts` = #857、author は
+ * `packages/author/src/config/deliveryHeaders.ts` = #858)。editor の origin の `/verify`・`/author` は `_redirects` で転送する。
  *
  * `_headers` の書式の汎用部分 (`HeaderRule`・本文の生成と読み戻し・Pages と同じ当て方・CSP の組み立てと分解) は
- * verify と共有するので `scripts/pages-headers.mjs` に置き、ここから再エクスポートする。
+ * verify・author・code-runtime と共有するので `scripts/pages-headers.mjs` に置き、ここから再エクスポートする。
  *
  * 規則 (`deliveryHeaderRules`。Pages は合う規則を上から全部当てる):
  * - `/*`: COOP / COEP と、アプリのページの CSP (`contentSecurityPolicyDirectives`)
- * - runner のページ (`/runner/js/*`・`/runner/python/*`。#897): `/*` の CSP を外して (detach)、runner の CSP
- *   (code-runtime の `origins.ts` の `SANDBOX_RUNNER_CSP` / `PYTHON_RUNNER_CSP`) を付ける。runner は opaque origin の sandbox iframe に
- *   `src=` で読ませるので、親の CSP ではなくこの応答の CSP を受ける。Pages は同じ名前のヘッダを重ねると両方を送り、
- *   2 つの CSP が両方効く (runner の `'unsafe-eval'` が親の CSP で塞がれる) ので、必ず外してから付ける。外し損ねても
- *   runner のページは同じ CSP を `<meta>` に持つ
- * - Wasmer の worker (`/<assetsDir>/wasm-runtime/*`): `/*` の CSP を外して、アプリの CSP に `'unsafe-eval'` を
- *   足したものを付ける。C / C++ の実行系の Worker と、その中から起こす Wasmer の worker は同じ origin の URL の
- *   worker なので自分の応答の CSP を受け、Wasmer の glue (wasm-bindgen) が `new Function` を使う。どちらの worker で
- *   呼ばれるかは確かめていないので、両方 (と glue) をこのディレクトリに出す (code-runtime の `vite.ts`)
+ * - 実行系の配信物 (runner のページ `/runner/js/*`・`/runner/python/*` と、Wasmer の worker `/assets/wasm-runtime/*`。#897):
+ *   `/*` の CSP を外して (detach) それぞれの CSP を付ける。規則は author と同じなので code-runtime の
+ *   `codeRuntimeHeaderRules` (`@typedcode/code-runtime/delivery-headers`) が作る (理由もそちらの doc)。Wasmer の worker の
+ *   CSP は、下のアプリの CSP に `'unsafe-eval'` だけを足したもの
  *
  * アプリのページの CSP の許可は、アプリ自身が使う配信元だけにする (#411 のメンテナ決定。学校の外部教材は許可しない)。
  * - **`script-src` に `'unsafe-inline'` と `'unsafe-eval'` を入れない** (#897)。inline script を要った JS / Python の runner は
@@ -45,15 +39,10 @@
  */
 
 // code-runtime はパッケージ名で読む (vite.config.ts の読み込みでは Node がそのまま読むので、読む先は相対の import を持たない)
-import { RUNNER_PAGE_DIRS, WASM_RUNTIME_DIR } from '@typedcode/code-runtime/delivery-paths';
-import {
-  CLANG_ASSETS_ORIGIN,
-  CROSS_ORIGIN_ISOLATION_HEADERS,
-  PYTHON_RUNNER_CSP,
-  SANDBOX_RUNNER_CSP,
-} from '@typedcode/code-runtime/origins';
+import { codeRuntimeHeaderRules } from '@typedcode/code-runtime/delivery-headers';
+import { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS } from '@typedcode/code-runtime/origins';
 
-// `_headers` の書式の汎用部分は verify と共有する (#857)。相対パスで読むので、vite.config.ts の読み込みではこのファイルと一緒に束ねられる
+// `_headers` の書式の汎用部分は verify・author と共有する (#857 / #858)。相対パスで読むので、vite.config.ts の読み込みではこのファイルと一緒に束ねられる
 import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../../scripts/pages-headers.mjs';
 
 // 実行系の配信元とヘッダの正本は code-runtime の `origins.ts`。vite.config.ts と既存の呼び出し元はここから読む
@@ -70,13 +59,8 @@ export {
   serializeCsp,
 } from '../../../../scripts/pages-headers.mjs';
 
-/**
- * 配信物に同居するアプリの assetsDir (editor の既定と、author の `build.assetsDir`。author は scripts/stage-pages-dist.mjs が
- * 重ねる)。Wasmer の worker の規則をそれぞれに置く
- */
-export const APP_ASSETS_DIRS: readonly string[] = ['assets', 'author-assets'];
-
-const CSP_HEADER = 'Content-Security-Policy';
+/** editor の `build.assetsDir` (Vite の既定)。Wasmer の worker はその下の `wasm-runtime/` に出る (#897) */
+export const EDITOR_ASSETS_DIR = 'assets';
 
 /** Turnstile の配信元 (script と iframe)。`TurnstileService.ts` の script の URL もここから作る */
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
@@ -135,16 +119,6 @@ export function contentSecurityPolicyDirectives(apiUrl: string | undefined): Csp
   ];
 }
 
-/**
- * Wasmer の worker (`/<assetsDir>/wasm-runtime/*`) の CSP の directive。アプリの CSP の script-src に `'unsafe-eval'`
- * だけを足す (Wasmer の glue の `new Function`。#897)
- */
-export function wasmRuntimeCspDirectives(apiUrl: string | undefined): CspDirectives {
-  return contentSecurityPolicyDirectives(apiUrl).map(([name, sources]) =>
-    name === 'script-src' ? ([name, [...sources, "'unsafe-eval'"]] as const) : ([name, sources] as const)
-  );
-}
-
 /** 配信のヘッダ (名前 → 値) */
 export type DeliveryHeaders = {
   'Cross-Origin-Opener-Policy': string;
@@ -160,18 +134,10 @@ export function deliveryHeaders(apiUrl: string | undefined): DeliveryHeaders {
   };
 }
 
-/** `/*` の CSP を外して、別の CSP を付ける規則 */
-function replaceCsp(path: string, csp: string): HeaderRule {
-  return { path, detach: [CSP_HEADER], headers: { [CSP_HEADER]: csp } };
-}
-
-/** 配信の規則。上から順に当てる (`/*` を先頭に置き、後ろの規則が CSP を差し替える) */
+/** 配信の規則。上から順に当てる (`/*` を先頭に置き、後ろの実行系の規則が CSP を差し替える) */
 export function deliveryHeaderRules(apiUrl: string | undefined): HeaderRule[] {
-  const wasmRuntimeCsp = serializeCsp(wasmRuntimeCspDirectives(apiUrl));
   return [
     { path: '/*', detach: [], headers: deliveryHeaders(apiUrl) },
-    replaceCsp(`/${RUNNER_PAGE_DIRS.js}/*`, SANDBOX_RUNNER_CSP),
-    replaceCsp(`/${RUNNER_PAGE_DIRS.python}/*`, PYTHON_RUNNER_CSP),
-    ...APP_ASSETS_DIRS.map((dir) => replaceCsp(`/${dir}/${WASM_RUNTIME_DIR}/*`, wasmRuntimeCsp)),
+    ...codeRuntimeHeaderRules({ assetsDir: EDITOR_ASSETS_DIR, appCsp: contentSecurityPolicyDirectives(apiUrl) }),
   ];
 }

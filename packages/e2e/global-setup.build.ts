@@ -1,7 +1,7 @@
 /**
  * build 設定 (playwright.build.config.ts / `npm run test:build`) の照合 (#560)。
  *
- * 照合するのは workers の 1 台だけ。editor-preview と verify-preview は `reuseExistingServer: false` で毎回この作業ツリーの
+ * 照合するのは workers の 1 台だけ。editor・verify・author の preview は `reuseExistingServer: false` で毎回この作業ツリーの
  * dist を build して起こすので、別の作業ツリーのサーバを再利用することがない (ポートが埋まっていれば Playwright が起動前に落とす)。
  * 判定と throw は global-setup.ts の checkIdentities と同じで、再実行例だけ build 用のコマンドにする。
  */

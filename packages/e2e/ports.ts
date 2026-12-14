@@ -12,14 +12,18 @@ export const E2E_PORTS = {
 } as const;
 
 /**
- * 本番ビルドの e2e (playwright.build.config.ts) の `vite preview` のポート。editor (author を重ねた dist) と verify は
- * deploy と同じく別の origin で立てる (#857)。E2E_PREVIEW_PORT / E2E_VERIFY_PREVIEW_PORT で上書きできる。
+ * 本番ビルドの e2e (playwright.build.config.ts) の `vite preview` のポート。editor・verify・author は deploy と同じく
+ * 別の origin で立てる (#857 / #858)。E2E_PREVIEW_PORT / E2E_VERIFY_PREVIEW_PORT / E2E_AUTHOR_PREVIEW_PORT で上書きできる。
  * 設定 (起動とビルドに渡す origin) と production-build.spec.ts (転送先とリンクの照合) が同じ値を読む。
  */
 export const E2E_PREVIEW_PORTS = {
   editor: Number(process.env.E2E_PREVIEW_PORT ?? 4173),
   verify: Number(process.env.E2E_VERIFY_PREVIEW_PORT ?? 4174),
+  author: Number(process.env.E2E_AUTHOR_PREVIEW_PORT ?? 4175),
 } as const;
 
-/** 本番ビルドの e2e の verify の preview の origin (editor のビルドに `VITE_VERIFY_URL` として渡す値) */
+/** 本番ビルドの e2e の verify の preview の origin (editor と author のビルドに `VITE_VERIFY_URL` として渡す値) */
 export const E2E_BUILD_VERIFY_ORIGIN = `http://localhost:${E2E_PREVIEW_PORTS.verify}`;
+
+/** 本番ビルドの e2e の author の preview の origin (editor のビルドに `VITE_AUTHOR_URL` として渡す値) */
+export const E2E_BUILD_AUTHOR_ORIGIN = `http://localhost:${E2E_PREVIEW_PORTS.author}`;

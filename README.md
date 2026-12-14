@@ -60,7 +60,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 | パッケージ | 説明 |
 |---------|-------------|
 | [@typedcode/editor](packages/editor/) | Monaco ベースのエディタ。キーストローク追跡とコード実行を担当 |
-| [@typedcode/author](packages/author/) | 作問画面 (`/author`)。教材フォルダの編集・一括検証・配布物の書き出し |
+| [@typedcode/author](packages/author/) | 作問画面 (`https://author.typedcode.dev`)。教材フォルダの編集・一括検証・配布物の書き出し |
 | [@typedcode/verify](packages/verify/) | Web ベースの証明検証アプリ |
 | [@typedcode/verify-cli](packages/verify-cli/) | CLI 検証ツール (Node.js ≥24) |
 | [@typedcode/shared](packages/shared/) | コアライブラリ: TypingProof / Fingerprint / 検証 / 型定義 |
@@ -73,6 +73,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 
 - **エディタ**: [https://typedcode.dev](https://typedcode.dev)
 - **検証アプリ**: [https://verify.typedcode.dev](https://verify.typedcode.dev) (エディタとは別の origin。エディタの `https://typedcode.dev/verify` はここへ転送される。#857 を含む正式版より前の production では、`/verify` が検証アプリそのもの)
+- **作問画面**: [https://author.typedcode.dev](https://author.typedcode.dev) (エディタとも検証アプリとも別の origin。エディタの `https://typedcode.dev/author` と `/author.html` はここへ転送される。#858 を含む正式版より前の production では、`/author` が作問画面そのもの。origin が変わるので、教材フォルダは新しい origin で開き直す)
 
 ## クイックスタート
 

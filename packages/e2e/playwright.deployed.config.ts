@@ -7,15 +7,16 @@ import { E2E_BROWSER_ENV } from './browser-env.js';
  * 既定の `playwright.config.ts` (vite dev) と `playwright.build.config.ts` (手元で build した dist を
  * vite preview) はどちらも手元のサーバが相手で、secrets を入れて build し直した配信物・本物の Workers・
  * Cloudflare の配信 (ヘッダ・CORS) の組み合わせは通らない。ここではサーバを一切起こさず、
- * `E2E_DEPLOYED_URL` で渡した editor の URL に `tests/deployed.spec.ts` だけを走らせる。verify は別の Pages プロジェクト・
- * 別の origin (#857) なので、verify の配信物の URL は `E2E_DEPLOYED_VERIFY_URL` で渡す (spec がその `/` を開く)。
+ * `E2E_DEPLOYED_URL` で渡した editor の URL に `tests/deployed.spec.ts` だけを走らせる。verify と author は別の Pages
+ * プロジェクト・別の origin (#857 / #858) なので、それぞれの配信物の URL は `E2E_DEPLOYED_VERIFY_URL` と
+ * `E2E_DEPLOYED_AUTHOR_URL` で渡す (spec がその `/` を開く)。
  *
  * 実行: E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.typedcode-verify.pages.dev \
- *       npm run test:deployed -w @typedcode/e2e
+ *       E2E_DEPLOYED_AUTHOR_URL=https://staging.typedcode-author.pages.dev npm run test:deployed -w @typedcode/e2e
  *
  * 当てるのは staging だけ (ADR-0049: staging は Turnstile の公開テストキーで動かす。production は本物の
  * Turnstile なので headless では通らず、spec は staging の署名鍵を期待する)。CI では deploy.yml の
- * e2e-staging job が、deploy-staging が出したその deploy の URL (editor と verify) を渡す。
+ * e2e-staging job が、deploy-staging が出したその deploy の URL (editor・verify・author) を渡す。
  *
  * webServer と globalSetup (作業ツリーの照合) は持たない。相手は手元のプロセスではないので照合するものが無い。
  */
@@ -43,6 +44,18 @@ if (!DEPLOYED_VERIFY_URL) {
 }
 if (!URL.canParse(DEPLOYED_VERIFY_URL)) {
   throw new Error(`E2E_DEPLOYED_VERIFY_URL が URL として読めません: ${DEPLOYED_VERIFY_URL}`);
+}
+// author の配信物 (別の Pages プロジェクト・別の origin。#858)。spec が `/` を開く。verify と同じ理由で、editor の
+// `/author` の転送 (ビルドに渡した origin) には頼らない
+const DEPLOYED_AUTHOR_URL = process.env.E2E_DEPLOYED_AUTHOR_URL;
+if (!DEPLOYED_AUTHOR_URL) {
+  throw new Error(
+    'E2E_DEPLOYED_AUTHOR_URL が未設定です。デプロイ済みの author の配信物の URL を渡してください ' +
+      '(例: E2E_DEPLOYED_AUTHOR_URL=https://staging.typedcode-author.pages.dev)'
+  );
+}
+if (!URL.canParse(DEPLOYED_AUTHOR_URL)) {
+  throw new Error(`E2E_DEPLOYED_AUTHOR_URL が URL として読めません: ${DEPLOYED_AUTHOR_URL}`);
 }
 
 const isCI = !!process.env.CI;
