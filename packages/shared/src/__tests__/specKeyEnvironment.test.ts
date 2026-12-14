@@ -14,7 +14,6 @@ import {
   projectSpecResult,
   trustedCheckpointKeyEnvironments,
   verifyProofBySpec,
-  verifyProofFile,
   type CheckpointKeyEnvironment,
   type CheckpointPublicKey,
   type ProofFile,
@@ -23,6 +22,7 @@ import {
   type SpecVerificationResult,
   type TypingProofV1Detail,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import { createSignedCheckpointV1 } from '../specs/typingProofV1/index.js';
 import type { ExportedProofV1 } from '../types.js';
 import {

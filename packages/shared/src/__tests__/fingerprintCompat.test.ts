@@ -15,12 +15,12 @@ import { describe, expect, it } from 'vitest';
 import {
   TypingProof,
   computeHash,
-  verifyProofFile,
   type CollectedFingerprintComponents,
   type ExportedProof,
   type FingerprintComponents,
   type ProofFile,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 
 const SCREEN = {
   width: 1920,

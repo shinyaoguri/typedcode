@@ -20,14 +20,13 @@ import {
   deterministicStringify,
   verifyChain,
   verifyInitialHashRoot,
-  verifyProofFile,
   type ExportedProof,
   type FingerprintComponents,
   type PoSWData,
   type StoredEvent,
 } from '../index.js';
 import { iterateSha256HexSync } from '../utils/hashUtils.js';
-import { pickHashedEventFields } from '../verification.js';
+import { verifyProofFile, pickHashedEventFields } from '../verification.js';
 import { FULL_VERIFY_TIMEOUT_MS } from './fixtures/frozenProofFixtures.js';
 
 // このファイルのテストはほとんどが本物の PoSW でチェーンを焼き直し、full モードの検証ではさらに再計算する。

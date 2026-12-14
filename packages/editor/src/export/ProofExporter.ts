@@ -375,9 +375,9 @@ export class ProofExporter {
   }
 
   /**
-   * ダウンロードの後に、ZIP に入れたのと同じ proof.json (全タブ分) をその版の検証器にかけて
-   * 結果を通知する (#586。#779 で全タブ版へ移した)。検証器は仕様で分ける (`selfVerify.ts`。legacy は
-   * `verifyProofFile`、typing-proof@1 は `verifyProofBySpec`。#935)。
+   * ダウンロードの後に、ZIP に入れたのと同じ proof.json (全タブ分) を検証器にかけて
+   * 結果を通知する (#586。#779 で全タブ版へ移した)。検証器は仕様で分けず、どの proof も shared の
+   * 仕様別の入口 `verifyProofBySpec` に通す (`selfVerify.ts`。#935 / #1034)。
    *
    * 全部 valid なら成功、1 つでも invalid か検証の throw があれば `export.verifyFailed` を 1 回だけ出す
    * (通知の欄は 1 つで、続けて出すと上書きされるため)。
@@ -392,7 +392,8 @@ export class ProofExporter {
       let allValid = true;
       for (const proofJson of proofJsons) {
         const verification = await verifyExportedProof(JSON.parse(proofJson), new Date().toISOString());
-        console.log('[TypedCode] Verification result:', verification.legacy ?? verification);
+        // e2e (export-during-verify.spec.ts) はこのログの `valid` を読む。`spec` に仕様別の入口の結果がそのまま入る
+        console.log('[TypedCode] Verification result:', verification);
         if (!verification.valid) allValid = false;
       }
       this.callbacks.onNotification?.(

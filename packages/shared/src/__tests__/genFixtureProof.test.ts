@@ -14,7 +14,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { TypingProof, computeHash, verifyProofFile } from '../index.js';
+import { TypingProof, computeHash } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import type { FingerprintComponents } from '../types.js';
 
 const components: FingerprintComponents = {
