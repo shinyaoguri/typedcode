@@ -2,7 +2,7 @@
  * legacy 1.2.0 の試験の proof を仕様別の入口に通したときの、問題パッケージのゲート (#995)。
  *
  * CLI は問題パッケージを検証せずに `verifyProofBySpec` へ渡すだけで、束縛の結果を自分で申告しない
- * (`examBindingVerified` を渡す口が無い)。したがって root アンカーの要件 (`--require-root-anchor`) が免除されるのは、
+ * (`examBindingVerified` を渡す口が無い。shared の公開入口にも無い = #1034)。したがって root アンカーの要件 (`--require-root-anchor`) が免除されるのは、
  * 入口が束縛を検証して通したときに限る。入力は shared の凍結 proof で、鍵は `verifyProof` の引数で注入する。
  */
 

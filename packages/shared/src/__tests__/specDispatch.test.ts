@@ -10,7 +10,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { identifyProofSpec, verifyProofBySpec, verifyProofFile, type SpecChecks } from '../index.js';
+import { identifyProofSpec, verifyProofBySpec, type SpecChecks } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import { frozenCheckpointKey, frozenContext, loadFrozenProof } from './fixtures/frozenProofFixtures.js';
 
 const ALL_NOT_CHECKED: SpecChecks = {

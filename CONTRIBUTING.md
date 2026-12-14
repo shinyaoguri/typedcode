@@ -16,16 +16,19 @@ feature   ●─●    ●─●        ●─●               ← 機能ごと
 
 | 対象 | 役割 | デプロイ |
 |---|---|---|
-| `main` | 唯一の長命ブランチ・常時統合 | push → **staging** 自動 (https://staging.typedcode.pages.dev) |
+| `main` | 唯一の長命ブランチ・常時統合 | push → **staging** 自動 (https://staging.typedcode.pages.dev。verify は `https://staging.<verify のプロジェクト>.pages.dev`) |
 | `vYYYY.M.0-beta.N` タグ | beta 版 (日次・自動。[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)) | タグと prerelease の Release だけ。配信はまだ無い (beta 環境は #845) |
-| `vYYYY.M.0` タグ | 正式版 (2 月・8 月。beta の昇格) | 昇格がタグの ref で配信を起こす → **production** (承認ゲート付き。https://typedcode.dev) |
+| `vYYYY.M.0` タグ | 正式版 (2 月・8 月。beta の昇格) | 昇格がタグの ref で配信を起こす → **production** (承認ゲート付き。https://typedcode.dev と https://verify.typedcode.dev) |
 | `release/A.B` と `vA.B.P` タグ | 学期中の patch (緊急修正のときだけ) | patch の起動がタグの ref で配信を起こす → **production** (承認ゲート付き) |
-| `<type>/*` | 機能開発 (`feat/*`, `fix/*`, ...) | PR → preview URL 自動発行 |
+| `<type>/*` | 機能開発 (`feat/*`, `fix/*`, ...) | PR → preview URL 自動発行 (editor と verify。`https://pr-<PR 番号>.<project>.pages.dev`) |
 
-公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の preview)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
+公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
 
 - `develop` / `hotfix/*` ブランチは**ありません**。`release/A.B` は学期中の緊急修正のときだけ正式版のタグから切ります (下の「本番緊急修正」)。それ以外は main が常にリリース候補です。
-- **`staging` はブランチ名として予約** (staging Pages エイリアスと衝突するため使用禁止)。
+- **Pages は editor (+ author) と verify の 2 つのプロジェクトに分かれ、origin も別** (#857 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。editor の origin の `/verify` は verify の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` で埋め込むので、URL は環境 (preview・staging・production) ごとに決まる。配信の前提 (人が用意するもの):
+  - Cloudflare の verify 用 Pages プロジェクト (Direct Upload、production branch は `main`) と、その名前を入れたリポジトリの **variable** `CLOUDFLARE_VERIFY_PROJECT_NAME` (公開 URL に出るので secret にしない)。無いと build-preview / deploy-staging / deploy-production / deploy-preview の最初の step が落ちる
+  - production の `verify.typedcode.dev` を、そのプロジェクトのカスタムドメインにすること (#857 を含む最初の正式版より前に)。手順は [docs/setup.md](docs/setup.md) の M2・M3
+- `release/A.B` は自分のコミットの `deploy.yml` で配信されるので、分割より前の正式版の patch は旧構成 (verify を editor の dist の `verify/` に重ねた 1 つのプロジェクト) のまま出る
 
 ## 普段の開発フロー
 
@@ -147,7 +150,7 @@ git worktree list   # 一覧確認
 ### 気をつけること
 
 - **`node_modules` は worktree ごとに独立。** 作成した直後は必ず `npm ci` する。メインのチェックアウトも、`git pull` で lockfile が変わったら `npm ci` し直す (忘れると「コマンドが見つからない」系のエラーになる)
-- **dev サーバのポートは自動割当 ([ADR-0030](docs/adr/0030-dev-port-autoswitch.md))。** `npm run dev` は既定ポート (editor 5173 / verify 5174 / author 5175 / workers 8787) が使用中だと**セットごと +10** (5183/5184/5185/8797, …) して空きへ移り、editor の `/verify` と `/author` のリダイレクト先 (verify と author の dev サーバ。#829 / #807) と `VITE_API_URL` も追従する。複数 worktree・別プロジェクトとの同時起動は無調整で共存でき、実際の URL は起動バナーで確認する。個別起動 (`npm run dev:editor` 等) は従来どおり固定ポート (衝突時は vite が +1 フォールバックするだけで配線は追従しない点に注意)
+- **dev サーバのポートは自動割当 ([ADR-0030](docs/adr/0030-dev-port-autoswitch.md))。** `npm run dev` は既定ポート (editor 5173 / verify 5174 / author 5175 / workers 8787) が使用中だと**セットごと +10** (5183/5184/5185/8797, …) して空きへ移り、editor の `/verify` と `/author` のリダイレクト先 (verify と author の dev サーバ。#829 / #807。verify は本番でも別 origin = #857) と `VITE_API_URL` も追従する。複数 worktree・別プロジェクトとの同時起動は無調整で共存でき、実際の URL は起動バナーで確認する。個別起動 (`npm run dev:editor` 等) は従来どおり固定ポート (衝突時は vite が +1 フォールバックするだけで配線は追従しない点に注意)
 - **skip-worktree はインデックス単位で、worktree 間で共有されない。** メインのチェックアウトで隠している `packages/workers/wrangler.toml` のローカル版は、新しい worktree には存在しない (HEAD のプレースホルダ版がチェックアウトされる)
 - **gitignore 済みのローカル設定も worktree ごとに別。** `.dev.vars` や dev 鍵の置き場 `packages/shared/src/checkpointKeys/localKeys.ts` / `packages/shared/src/examAuthorityKeys/localKeys.ts` (#338) は新しい worktree に引き継がれない (`localKeys.ts` は `npm ci` の postinstall が `.example` の空配列版を置く)。ユニットテストはそのまま通るが、worktree 内で workers をローカル起動するには上の `wrangler.toml` と合わせて再セットアップが必要 ([packages/workers/AGENTS.md](packages/workers/AGENTS.md) の手順)。E2E は `npm run setup -w @typedcode/e2e` が鍵を実行時生成するので不要
 - **`git stash` は全 worktree 共有。** 取り違えやすいので、作業を退避したいときは stash ではなく WIP コミットにする
@@ -248,7 +251,7 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.0-beta.N
 
 **書き手の版より前へ Pages を戻さない** (#937、ADR-0053 §5)。#937 を含む正式版から、editor と作問画面は `typing-proof@1` / `exam-package@1` を書く。読み手 (editor の復元と試験のゲート・検証 Web・verify-cli) も同じ正式版で新形式に対応したので、それより前の production デプロイへ Pages を戻すと、すでに学生・教員の手元にある新形式の proof・問題パッケージ・記録中のタブを、戻した editor と検証 Web が読めない。その版より前の振る舞いが要る不具合は、戻さずに fix を入れた patch で前へ進める。Worker の legacy の発行は #938 (#916 D6) で撤去するまで残る (切り替えより前の editor と、復元した legacy のタブが使う)。
 
-以下、`<project>` は Pages のプロジェクト名 (GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値)。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
+以下、`<project>` は Pages のプロジェクト名。editor (+ author) は GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値、verify はリポジトリの variable `CLOUDFLARE_VERIFY_PROJECT_NAME` の値 (#857)。2 つは別のプロジェクトなので、Pages は壊れた方だけを戻せる (両方を戻すなら、それぞれで同じ操作をする)。互いへのリンクと editor の `/verify` の転送は origin を指すだけなので、片方だけを戻しても外れない。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
 
 ### production
 
@@ -273,7 +276,7 @@ npx wrangler deployments status --config wrangler.production.toml   # 現役の�
 
 ### staging
 
-Pages のロールバックは production デプロイにしか効かない (staging は `--branch=staging` の preview デプロイなので対象外)。staging の Pages は、前の main の run の `deploy-staging` job を再実行して出し直す。同じ commit で build して Workers → Pages の順に出し直すので、Workers も一緒に戻る。再実行は build からやり直すので、元のデプロイとバイト単位では同じにならない (`__BUILD_DATE__` が再実行の時刻になり、アセット名も変わる)。GitHub の secrets も再実行の時点の値を使う。1 回は 1 分弱で終わる (#656 の予行で実測)。
+Pages のロールバックは production デプロイにしか効かない (staging は `--branch=staging` の preview デプロイなので対象外)。staging の Pages は、前の main の run の `deploy-staging` job を再実行して出し直す。同じ commit で build して Workers → Pages (editor・verify) の順に出し直すので、Workers も一緒に戻る。再実行は build からやり直すので、元のデプロイとバイト単位では同じにならない (`__BUILD_DATE__` が再実行の時刻になり、アセット名も変わる)。GitHub の secrets も再実行の時点の値を使う。1 回は 1 分弱で終わる (#656 の予行で実測)。
 
 ```bash
 # Pages (+ Workers): 戻す先の main の run と、その deploy-staging の job ID を引いて再実行する

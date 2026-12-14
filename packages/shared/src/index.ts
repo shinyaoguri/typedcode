@@ -58,9 +58,10 @@ export {
   verifyEventArrayStructure,
   verifyProofMetadata,
   verifyChain,
-  verifyProofFile,
   calculatePoswStats,
 } from './verification.js';
+// legacy 1.2.0 の検証器の中身 `verifyProofFile` とその options (`examBindingVerified` を持つ) は公開しない。
+// 検証は仕様別の入口 `verifyProofBySpec` を通す (ADR-0054 §1 申告で検査を省略できる標準入口を作らない。#1034)
 // content replay の best-effort な適用 (検証 Web の再生の途中表示が、検証と同じ規則で文書を組み立てる。#960)
 export { applyReplayEventTolerant } from './typingProof/replay.js';
 
@@ -70,7 +71,6 @@ export type {
   VerificationProgressCallback,
   PoswStats,
   VerificationMode,
-  VerifyProofFileOptions,
   EventArrayStructureResult,
   RootAnchorFailure,
   RootAnchorFailureCode,
@@ -309,21 +309,14 @@ export {
   EXAM_PROOF_VERSION,
   EXAM_ROOT_BINDING,
   EXAM_ROOT_BINDING_V2,
-  MIN_SUPPORTED_VERSION,
-  parseVersion,
-  compareVersions,
-  isVersionSupported,
   parseVersionStrict,
-  classifyProofVersion,
-  isProofVersionRejected,
-  proofVersionRejectionMessage,
   getBuildInfo,
   formatAppVersion,
   GITHUB_REPO,
   GITHUB_URL,
   AUTHOR_GITHUB,
 } from './version.js';
-export type { BuildInfo, ParsedVersion, ProofVersionStatus } from './version.js';
+export type { BuildInfo, ParsedVersion } from './version.js';
 
 // i18n (多言語対応)
 export {

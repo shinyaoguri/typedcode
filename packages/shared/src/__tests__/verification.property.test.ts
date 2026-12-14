@@ -26,14 +26,13 @@ import {
   TypingProof,
   computeHash,
   deterministicStringify,
-  verifyProofFile,
   type EventHashData,
   type FingerprintComponents,
   type ProofFile,
   type RecordEventInput,
   type StoredEvent,
 } from '../index.js';
-import { pickHashedEventFields } from '../verification.js';
+import { verifyProofFile, pickHashedEventFields } from '../verification.js';
 
 /** 失敗したら fast-check が出すシードと path で再現できる。値を変えると生成列が変わる */
 const FC_PARAMS = { seed: 595, numRuns: 300 } as const;

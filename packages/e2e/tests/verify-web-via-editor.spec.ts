@@ -6,10 +6,11 @@ import { VerifyWebApp, expectWebCliParity, proofNames, typeAndExport } from './h
 /**
  * editor の dev サーバの `/verify/` から検証 Web に入れる (#829)。
  *
- * エディタと作問画面の「証明を検証」のリンクは `/verify/` を指す。dev の verify は `base: '/'` で別のポートに
- * 立つので、editor が `/verify` を転送すると返る HTML の `/src/main.ts` が editor のオリジンで解決され、
+ * editor の origin の `/verify` は、検証 Web が別の origin になった後 (#857) も旧入口として残る (本番と preview は
+ * verify の正規の origin へ、dev は verify の dev サーバへ転送する)。dev の verify は `base: '/'` で別のポートに
+ * 立つので、editor が `/verify` を proxy すると返る HTML の `/src/main.ts` が editor のオリジンで解決され、
  * editor の main.ts が verify の HTML の上で走って落ちていた (`Editor container not found`)。いまは verify の
- * dev サーバへリダイレクトする (scripts/dev-redirect.mjs)。
+ * dev サーバへリダイレクトする (scripts/dev-redirect.mjs)。本番ビルドの転送は production-build.spec.ts が見る。
  *
  * オラクルは「`/verify/` から入った検証 Web で pageerror / console の error が 0 件」「入れた ZIP の判定 (data-* の
  * 状態契約) が verify-cli と一致する」の 2 点。判定の中身の網羅は verify-web-parity が担う。
