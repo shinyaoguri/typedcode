@@ -91,9 +91,8 @@ export function runnerPagesMiddleware(pages: readonly RunnerPage[], base = '/'):
  * dev サーバでは同じパスで返す。親 (SandboxRunner / PythonRunner) が iframe に読ませる URL (`?v=` 付き) は
  * `define` の `__TC_RUNNER_PAGES__` で渡す (`src/deliveryPaths.ts` の `runnerPageUrl`)。
  *
- * editor と author の両方のビルドが同じ中身を出す (中身は code-runtime の定数だけから決まる)。本番は 1 つの配信物に
- * 重ね (`scripts/stage-pages-dist.mjs` は同じ中身のファイルだけを重ねてよいものとして扱う)、`/author` も
- * 同じ origin の `/runner/` を読む。
+ * editor と author の両方のビルドが同じ中身を出す (中身は code-runtime の定数だけから決まる)。editor と author は
+ * 別の origin で配る (#858) ので、それぞれ自分の origin の `/runner/` を読む (配信ヘッダの規則は `src/deliveryHeaders.ts`)。
  */
 export function runnerPagesPlugin(): Plugin {
   let pages: RunnerPage[] = [];

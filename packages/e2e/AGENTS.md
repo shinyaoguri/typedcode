@@ -36,11 +36,11 @@
 
 ```bash
 npm run test -w @typedcode/e2e               # 全シナリオ (サーバは Playwright が自動起動)。pretest が setup と install-browsers を先に走らせる (#335)
-npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → editor と verify を別ポートの vite preview = 別 origin で配信。#857)
+npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → editor・verify・author を別ポートの vite preview = 別 origin で配信。#857 / #858)
 npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 ```
 
-- nightly・staging (`test:deployed`。editor は `E2E_DEPLOYED_URL`、verify は別 origin なので `E2E_DEPLOYED_VERIFY_URL`)・証跡 (`shots`)・ベンチ・セットアップのコマンドと、CI のシャードは [docs/running.md](docs/running.md)
+- nightly・staging (`test:deployed`。editor は `E2E_DEPLOYED_URL`、verify と author は別 origin なので `E2E_DEPLOYED_VERIFY_URL` と `E2E_DEPLOYED_AUTHOR_URL`)・証跡 (`shots`)・ベンチ・セットアップのコマンドと、CI のシャードは [docs/running.md](docs/running.md)
 - **`@nightly` は通常の実行と CI のシャードから外れる** (`playwright.config.ts` と `playwright.build.config.ts` の grepInvert。`@shots` と同じ扱いで、`NIGHTLY=1` のときだけ含める)
 - **editor の UI 状態は状態契約と `expectConsistent()` で判定する** (#433)。`helpers/app.ts` の入口 (`openModeFresh` など) は docs/running.md
 

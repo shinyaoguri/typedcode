@@ -74,10 +74,10 @@ e2e の後も手元の verifier が偽の出題者鍵を信頼し続ける。#22
 エディタが起動しない**状態で CI が緑のまま main に載った。
 
 そのため [playwright.build.config.ts](playwright.build.config.ts) を別に持ち、
-`vite build` → `vite preview` (editor :4173、verify は別ポート :4174 = 別 origin) に対して
+`vite build` → `vite preview` (editor :4173、verify :4174、author :4175 = それぞれ別 origin) に対して
 [tests/production-build.spec.ts](tests/production-build.spec.ts) だけを走らせる
-(`npm run test:build`)。verify と author も build する。author は deploy と同じく editor の dist に
-(`author.html` と `author-assets/`) 重ねて ([scripts/stage-pages-dist.mjs](../../scripts/stage-pages-dist.mjs)) `/author.html` で開き、verify は本番と同じく別の origin (verify の dist の vite preview) の `/` で開く (#857)。既定の `playwright.config.ts` は `testIgnore` でこの spec を
+(`npm run test:build`)。verify と author も build し、本番と同じくそれぞれの dist をそれぞれの vite preview の `/` で開く
+(重ね合わせない。#857 / #858)。editor の旧入口 `/verify`・`/author`・`/author.html` は、それぞれの preview へ 302 を返す。既定の `playwright.config.ts` は `testIgnore` でこの spec を
 外しているので、dev 向けシナリオの挙動は変わらない。
 
 ## 見た目・動きの証跡 (`npm run shots`)

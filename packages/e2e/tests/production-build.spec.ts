@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
 import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
-import { renderVerifyRedirects } from '../../../scripts/pages-redirects.mjs';
-import { E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
+import { renderPagesRedirects } from '../../../scripts/pages-redirects.mjs';
+import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
 import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
+import { authorRoot, createOpfsFolder, editorGroup, openFromExplorer, waitForOpenFolder } from './helpers/author.js';
 import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { readRunOutputs, setRunFiles, textFile } from './helpers/runFiles.js';
-import { VerifyWebApp } from './helpers/verifyWeb.js';
+import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { expectWebCliParity, proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
+import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
 
 /** `vite preview` が配る editor の dist */
 const EDITOR_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../editor/dist');
@@ -18,8 +21,12 @@ const EDITOR_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../..
 const VERIFY_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../verify/dist');
 /** verify の preview の origin (playwright.build.config.ts が editor と author のビルドに `VITE_VERIFY_URL` として渡す) */
 const VERIFY_ORIGIN = E2E_BUILD_VERIFY_ORIGIN;
-/** author の assets。`scripts/stage-pages-dist.mjs` が editor の dist へ `author-assets/` として重ねる (author の `build.assetsDir`) */
-const AUTHOR_ASSETS = join(EDITOR_DIST, 'author-assets');
+/** author の dist。deploy と同じく editor の dist に重ねず、author の `vite preview` が別の origin で配る (#858) */
+const AUTHOR_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../author/dist');
+/** author の preview の origin (playwright.build.config.ts が editor のビルドに `VITE_AUTHOR_URL` として渡す) */
+const AUTHOR_ORIGIN = E2E_BUILD_AUTHOR_ORIGIN;
+/** author の assets (author の `build.assetsDir` は Vite の既定の `assets`。#858) */
+const AUTHOR_ASSETS = join(AUTHOR_DIST, 'assets');
 /**
  * C / C++ の実行系の Worker と Wasmer の worker・glue を置く assetsDir の下のディレクトリ (#897。code-runtime の
  * `deliveryPaths.ts` の `WASM_RUNTIME_DIR`)。`_headers` がここにだけ `'unsafe-eval'` を足す
@@ -46,7 +53,8 @@ function jsFilesUnder(dir: string): string[] {
  *
  * オラクルは「console / pageerror が出ない」「Monaco が実際にマウントされる」
  * 「打鍵がエディタに入る」の 3 点、dev フック (`__tcTestInsertBlock` / `__tcTestSnapshot`) が dist に無いこと、verify の本番ビルド (別の origin の
- * preview。#857) が proof を読んで状態契約の属性を出すこと。重い round-trip と判定の中身 (Web↔CLI パリティ) は dev 側の
+ * preview。#857) が proof を読んで状態契約の属性を出すこと、author の本番ビルド (別の origin の preview。#858) から配布物を作って
+ * editor で解き、verify-cli と verify が検証できること。重い round-trip と判定の中身 (Web↔CLI パリティ) は dev 側の
  * spec (verify-web-*.spec.ts) が担うので、ここには増やさない (AGENTS.md「CI 時間を意識」)。
  * dist には dev フックが無いので、dev 限定 API に依存しないこと。
  */
@@ -286,11 +294,11 @@ test('production build: 記録の仕様の dev 限定の上書きが dist に残
   ).toEqual(['typing-proof', 1]);
 });
 
-test('production build: /author に教材フォルダの dev 限定フックが残っていない', async ({ page }) => {
+test('production build: author に教材フォルダの dev 限定フックが残っていない', async ({ page }) => {
   // dev フック `__tcTestAuthorWorkspace` (author の main.ts の `import.meta.env.DEV` ガード内の dynamic import。#795) は
-  // 任意のハンドルを教材フォルダとして覚えさせられるので、本番に残してはいけない。preview は clean URL を
-  // 解決しないので author.html を直接開く。dev では mount の後に dynamic import で入るので、通信が落ち着くまで待つ
-  await page.goto('/author.html');
+  // 任意のハンドルを教材フォルダとして覚えさせられるので、本番に残してはいけない。author は自分の origin の `/` で開く (#858)。
+  // dev では mount の後に dynamic import で入るので、通信が落ち着くまで待つ
+  await page.goto(`${AUTHOR_ORIGIN}/`);
   // 覚えているフォルダが無いので起動画面になる (#796。前回のフォルダの再開を待ち終えた印)
   await expect(page.locator('#author-root')).toHaveAttribute('data-workspace-state', 'welcome');
   await page.waitForLoadState('networkidle');
@@ -301,7 +309,7 @@ test('production build: /author に教材フォルダの dev 限定フックが�
   // その文字列が無いことも見る (フックの外から import されるようになったら気付く)
   // (author 自身の assets を見る。editor の assets にも無いことを併せて見る)
   const authorJs = readdirSync(AUTHOR_ASSETS).filter((file) => file.endsWith('.js'));
-  expect(authorJs.length, 'author-assets に JS が無い (重ね方か assetsDir が変わった)').toBeGreaterThan(0);
+  expect(authorJs.length, 'author の assets に JS が無い (assetsDir が変わった)').toBeGreaterThan(0);
   const leaked = [
     ...authorJs.map((file) => join(AUTHOR_ASSETS, file)),
     ...readdirSync(join(EDITOR_DIST, 'assets'))
@@ -318,7 +326,7 @@ test('production build: /author に教材フォルダの dev 限定フックが�
  */
 test('production build: 書き出しの形式の dev 限定の上書きが author の dist に残らない (#936 / #937)', async () => {
   const authorJs = readdirSync(AUTHOR_ASSETS).filter((file) => file.endsWith('.js'));
-  expect(authorJs.length, 'author-assets に JS が無い (重ね方か assetsDir が変わった)').toBeGreaterThan(0);
+  expect(authorJs.length, 'author の assets に JS が無い (assetsDir が変わった)').toBeGreaterThan(0);
   const leaked = authorJs.filter((file) => {
     const text = readFileSync(join(AUTHOR_ASSETS, file), 'utf8');
     return text.includes('tcProofSpec') || text.includes('typedcode.dev.proofSpec');
@@ -460,7 +468,7 @@ test('production build: 別の origin の verify が、editor で作った proof
 });
 
 /**
- * verify を editor の配信物から分けたこと (#857)。editor の dist に `verify/` が無く (scripts/stage-pages-dist.mjs が重ねない)、
+ * verify を editor の配信物から分けたこと (#857)。editor の dist に `verify/` が無く (deploy は editor の dist をそのまま送る)、
  * verify の dist は自分の origin の直下 (`base: '/'`) のアセットを指し、editor と author のビルドは verify の origin を焼き込む。
  */
 test('production build: editor の配信物に verify が入らず、verify は自分の origin の直下のアセットを指す (#857)', () => {
@@ -491,9 +499,12 @@ test('production build: editor の配信物に verify が入らず、verify は�
  * editor の origin に残る旧入口 `/verify` (#857)。editor のビルドは dist の直下に Pages の `_redirects` を出し、`vite preview` は
  * 同じ規則 (scripts/pages-redirects.mjs) で verify の origin へ 302 を返す。query は引き継ぐ (Pages の実際の挙動は
  * post-deploy-check が staging で観測する)。`/verify` で始まるだけの別のパスは転送しない。
+ * 生成した `_redirects` の本文は author の旧入口 (#858) も含めて固定する。author の転送は下の author の分離のテストが見る。
  */
 test('production build: editor の旧入口 /verify は verify の origin へ 302 で転送する (#857)', async ({ request }) => {
-  expect(readFileSync(join(EDITOR_DIST, '_redirects'), 'utf8')).toBe(renderVerifyRedirects(VERIFY_ORIGIN));
+  expect(readFileSync(join(EDITOR_DIST, '_redirects'), 'utf8')).toBe(
+    renderPagesRedirects({ verify: VERIFY_ORIGIN, author: AUTHOR_ORIGIN })
+  );
 
   for (const [path, location] of [
     ['/verify', `${VERIFY_ORIGIN}/`],
@@ -508,6 +519,53 @@ test('production build: editor の旧入口 /verify は verify の origin へ 30
   // `/verify` で始まるだけの別のパスは editor のページ (not-found の画面) のまま
   const other = await request.get('/verifyfoo', { maxRedirects: 0 });
   expect(other.status()).toBe(200);
+});
+
+/**
+ * author を editor の配信物から分けたこと (#858。受け入れ条件 2)。editor の dist に作問画面の実働ページ (`author.html`) と
+ * その assets (`author-assets/`) が無く、editor の origin の旧入口 `/author`・`/author.html` (#807 から #858 までの本番の入口)・
+ * `/author/...` は author の origin へ 302 で転送する (query は引き継ぐ)。`/author` で始まるだけの別のパスは転送しない。
+ * author の dist は自分の origin の直下 (`base: '/'`) の `/assets/` を指す。
+ */
+test('production build: editor の配信物に author が入らず、旧入口 /author・/author.html は author の origin へ 302 で転送する (#858)', async ({
+  request,
+}) => {
+  expect(existsSync(join(EDITOR_DIST, 'author.html')), 'editor の dist に author.html がある').toBe(false);
+  expect(existsSync(join(EDITOR_DIST, 'author-assets')), 'editor の dist に author-assets/ がある').toBe(false);
+  expect(existsSync(join(EDITOR_DIST, 'author')), 'editor の dist に author/ がある').toBe(false);
+
+  for (const [path, location] of [
+    ['/author', `${AUTHOR_ORIGIN}/`],
+    ['/author/', `${AUTHOR_ORIGIN}/`],
+    ['/author.html', `${AUTHOR_ORIGIN}/`],
+    ['/author?lang=en', `${AUTHOR_ORIGIN}/?lang=en`],
+    ['/author/x?q=1', `${AUTHOR_ORIGIN}/x?q=1`],
+  ] as const) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(302);
+    expect(response.headers().location, path).toBe(location);
+  }
+  // `/author` で始まるだけの別のパスは editor のページ (not-found の画面) のまま
+  for (const path of ['/authorfoo', '/author-assets/x.js']) {
+    const other = await request.get(path, { maxRedirects: 0 });
+    expect(other.status(), path).toBe(200);
+  }
+
+  // author の dist は自分の origin の直下の assets を指す (editor の dist に重ねていたときの `/author-assets/` を指さない)
+  const html = readFileSync(join(AUTHOR_DIST, 'index.html'), 'utf8');
+  const assets = [
+    ...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g),
+    ...html.matchAll(/<link\b[^>]*\brel="(?:stylesheet|modulepreload|icon)"[^>]*\bhref="([^"]+)"/g),
+  ]
+    .map((m) => String(m[1]))
+    .filter((url) => !/^https?:\/\//.test(url));
+  expect(assets.length, html).toBeGreaterThan(0);
+  for (const url of assets)
+    expect(url, 'author のアセットは自分の origin の直下を指す').toMatch(/^\/(assets\/|favicon\.ico$)/);
+  // favicon は自分の dist に入る (editor の配信物から借りられない)
+  const favicon = await request.get(`${AUTHOR_ORIGIN}/favicon.ico`);
+  expect(favicon.status()).toBe(200);
+  expect(favicon.headers()['content-type']).toMatch(/icon/);
 });
 
 test('production build: JS の実行が sandbox (iframe 内の Worker) で動き、dev 限定の上限の上書きが効かない', async ({
@@ -575,10 +633,10 @@ test('production build: TS の実行が transpile されて runner のページ�
 
 /**
  * 本番の配信ヘッダ (#411 / #897)。`_headers` は editor のビルドが dist の直下に生成する (vite.config.ts の `deliveryHeadersFile`。
- * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist を土台に author を `author.html` として
- * 重ねるので、この直下の `_headers` が作問画面にも掛かる (verify は別の origin で自分の `_headers` を持つ。下の verify の検査)。
+ * API の origin がビルドごとに違うので静的なファイルにしない)。deploy.yml は editor の dist をそのまま送るので、この `_headers` は
+ * editor のページにだけ掛かる (verify と author は別の origin で自分の `_headers` を持つ。下の verify と author の検査。#857 / #858)。
  * ここでは、生成物の規則 (アプリのページの CSP に `'unsafe-inline'` と `'unsafe-eval'` が無いこと、runner のページと Wasmer の
- * worker だけが CSP を差し替えること) と、preview がアプリのページ・作問画面・runner のページ・C / C++ の実行系の Worker (#711)・その中の Wasmer の
+ * worker だけが CSP を差し替えること) と、preview がアプリのページ・runner のページ・C / C++ の実行系の Worker (#711)・その中の Wasmer の
  * worker (同じ origin の URL の worker は自分の応答の CSP を受ける) に、規則を Pages と同じに当てた値 (`effectiveHeaders`) を
  * 1 つずつ返すことを見る。CSP の中身の細部はユニットテスト (editor の `deliveryHeaders.test.ts`) が固定する。
  */
@@ -587,13 +645,7 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
 }) => {
   const CSP = 'Content-Security-Policy';
   const rules = parseHeadersFile(readFileSync(join(EDITOR_DIST, '_headers'), 'utf8'));
-  expect(rules.map((r) => r.path)).toEqual([
-    '/*',
-    '/runner/js/*',
-    '/runner/python/*',
-    `/assets/${WASM_RUNTIME}/*`,
-    `/author-assets/${WASM_RUNTIME}/*`,
-  ]);
+  expect(rules.map((r) => r.path)).toEqual(['/*', '/runner/js/*', '/runner/python/*', `/assets/${WASM_RUNTIME}/*`]);
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
   expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
@@ -625,28 +677,14 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
   const wasmerWorker = find(`assets/${WASM_RUNTIME}`, /^browser-worker-.*\.js$/, 'Wasmer の worker');
   // C / C++ の実行系の専用 Worker (#711)。Wasmer の worker はこの Worker の中から起こす nested worker
   const clangWorker = find(`assets/${WASM_RUNTIME}`, /^clangWorker-.*\.js$/, 'C / C++ の実行系の Worker');
-  // author の実行系 (C / C++ の Worker と Wasmer の worker) も、editor の `_headers` の下で配信される
-  const authorWasmerWorker = find(
-    `author-assets/${WASM_RUNTIME}`,
-    /^browser-worker-.*\.js$/,
-    'author の Wasmer の worker'
-  );
-  const authorClangWorker = find(
-    `author-assets/${WASM_RUNTIME}`,
-    /^clangWorker-.*\.js$/,
-    'author の C / C++ の Worker'
-  );
 
   const expected: [path: string, csp: string | 'app' | 'wasm'][] = [
     ['/casual', 'app'],
-    ['/author.html', 'app'],
     ['/runner/js/?v=0', SANDBOX_RUNNER_CSP],
     [runnerScript, SANDBOX_RUNNER_CSP],
     ['/runner/python/', PYTHON_RUNNER_CSP],
     [wasmerWorker, 'wasm'],
     [clangWorker, 'wasm'],
-    [authorWasmerWorker, 'wasm'],
-    [authorClangWorker, 'wasm'],
   ];
   for (const [path, kind] of expected) {
     const response = await request.get(path);
@@ -705,6 +743,161 @@ test('production build: verify の生成した _headers の規則どおりの CS
     expect(got['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(got['cross-origin-embedder-policy'], path).toBe('credentialless');
   }
+});
+
+/**
+ * author の配信ヘッダ (#858。受け入れ条件 6)。author は別の origin で配り、自分のビルドが dist の直下に `_headers` を出す
+ * (packages/author の vite.config.ts の `deliveryHeadersFile`。規則は `src/config/deliveryHeaders.ts`。editor の `_headers` はもう
+ * 掛からない)。生成物の規則 (CSP の要点: Turnstile と API を許さない、script-src に `'unsafe-inline'` と `'unsafe-eval'` が無い、
+ * runner のページと Wasmer の worker だけが CSP を差し替える) と、author の preview がページ・runner のページ・C / C++ の実行系の
+ * Worker・Wasmer の worker に規則どおりの値を 1 つずつ返すことを見る。CSP の下でコードの試行が動くこと (違反 0 件) は下の
+ * author の round-trip が見る。CSP の中身の細部はユニットテスト (author の `deliveryHeaders.test.ts`) が固定する。
+ */
+test('production build: author の生成した _headers の規則どおりの CSP と COOP / COEP を、author の配信が返す (#858)', async ({
+  request,
+}) => {
+  const CSP = 'Content-Security-Policy';
+  const rules = parseHeadersFile(readFileSync(join(AUTHOR_DIST, '_headers'), 'utf8'));
+  expect(rules.map((r) => r.path)).toEqual(['/*', '/runner/js/*', '/runner/python/*', `/assets/${WASM_RUNTIME}/*`]);
+  const app = rules[0]?.headers ?? {};
+  expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
+  expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
+  for (const rule of rules.slice(1)) {
+    expect(rule.detach, rule.path).toEqual([CSP]);
+    expect(Object.keys(rule.headers), rule.path).toEqual([CSP]);
+  }
+  const policy = parseCsp(app[CSP] ?? '');
+  expect(policy.get('default-src')).toEqual(["'self'"]);
+  expect(policy.get('object-src')).toEqual(["'none'"]);
+  expect(policy.get('frame-src')).toEqual(["'self'"]);
+  expect(policy.get('script-src')).toContain("'wasm-unsafe-eval'");
+  expect(policy.get('script-src')).not.toContain("'unsafe-inline'");
+  expect(policy.get('script-src')).not.toContain("'unsafe-eval'");
+  // author は API も Turnstile も使わない: editor のビルドが connect-src に入れる workers の origin も、Turnstile も無い
+  for (const rule of rules) {
+    expect(rule.headers[CSP], rule.path).not.toContain('challenges.cloudflare.com');
+    expect(rule.headers[CSP], rule.path).not.toContain(`localhost:${E2E_PORTS.workers}`);
+  }
+
+  const find = (dir: string, re: RegExp, what: string) => {
+    const name = readdirSync(join(AUTHOR_DIST, dir)).find((n) => re.test(n));
+    expect(name, `${what} が author の ${dir} に無い`).toBeDefined();
+    return `/${dir}/${name}`;
+  };
+  const runnerScript = find('runner/js', /^runner-[0-9a-f]+\.js$/, 'JS の runner のスクリプト');
+  const wasmerWorker = find(`assets/${WASM_RUNTIME}`, /^browser-worker-.*\.js$/, 'Wasmer の worker');
+  const clangWorker = find(`assets/${WASM_RUNTIME}`, /^clangWorker-.*\.js$/, 'C / C++ の実行系の Worker');
+  const main = readdirSync(AUTHOR_ASSETS).find((n) => /^index-.*\.js$/.test(n));
+  expect(main, 'author の entry の JS が assets に無い').toBeDefined();
+
+  const expected: [path: string, csp: string | 'app' | 'wasm'][] = [
+    ['/', 'app'],
+    [`/assets/${main}`, 'app'],
+    ['/runner/js/?v=0', SANDBOX_RUNNER_CSP],
+    [runnerScript, SANDBOX_RUNNER_CSP],
+    ['/runner/python/', PYTHON_RUNNER_CSP],
+    [wasmerWorker, 'wasm'],
+    [clangWorker, 'wasm'],
+  ];
+  for (const [path, kind] of expected) {
+    const response = await request.get(`${AUTHOR_ORIGIN}${path}`);
+    expect(response.status(), path).toBe(200);
+    const csp = response.headersArray().filter((h) => h.name.toLowerCase() === 'content-security-policy');
+    expect(csp, `${path} は CSP を 1 つだけ返す`).toHaveLength(1);
+    const value = csp[0]?.value ?? '';
+    expect(value, path).toBe(effectiveHeaders(rules, path.split('?')[0] ?? path)[CSP]);
+    if (kind === 'app') expect(value, path).toBe(app[CSP]);
+    else if (kind === 'wasm') {
+      expect(parseCsp(value).get('script-src'), path).toEqual([...(policy.get('script-src') ?? []), "'unsafe-eval'"]);
+    } else expect(value, path).toBe(kind);
+    const headers = response.headers();
+    expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
+    expect(headers['cross-origin-embedder-policy'], path).toBe('credentialless');
+  }
+});
+
+/** author の round-trip の教材フォルダ (1 問・JS の初期コードつき・授業の試験定義) */
+const ROUND_TRIP_FOLDER = 'e2e-material-858';
+const ROUND_TRIP_FILES: Record<string, string> = {
+  'p1.problem.yaml': 'format: tc-problem/1\nid: p1\ntitle: 出力\nstatement: p1.md\nstarter: p1.js\n',
+  'p1.md': '# 出力\n',
+  'p1.js': 'console.log("starter-" + 6 * 7);\n',
+  '授業.exam.yaml':
+    'format: tc-exam/1\nexamId: lesson858\nkind: class\nlanguages: [javascript]\nproblems: [p1.problem.yaml]\n',
+};
+
+/**
+ * 独立した origin の本番ビルドの round-trip (#858。受け入れ条件 1・4)。author の origin で教材フォルダを開き (dev フックは
+ * 本番に無いので、ブラウザの `showDirectoryPicker` を OPFS のフォルダを返すものに差し替え、実際の「フォルダを開く」ボタンから
+ * 開く。新しい origin で開き直して作問を続けられること)、初期コードを試し (author の CSP の下でのコードの試行)、`.tcclass` を
+ * 書き出す。editor の origin でそれを読み込んで打鍵し、export した ZIP を verify-cli と別の origin の verify で検証して、
+ * 両者の判定が一致することを見る。C / Python は外部の配信物が要るので、ここでは JS で試す (C は @nightly の spec が見る)。
+ */
+test('production build: 別の origin の author で教材フォルダを開いて初期コードを試し、書き出した .tcclass を editor で解いた proof を verify-cli と verify が検証する (#858)', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(`${page.url()}: ${err.message}`));
+
+  // ピッカーは、この origin の OPFS に置いた教材フォルダを返す (読み書きの許可は OPFS のハンドルなので要らない)
+  await page.addInitScript((folder) => {
+    (window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker =
+      async () => (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+  }, ROUND_TRIP_FOLDER);
+  await page.goto(`${AUTHOR_ORIGIN}/`);
+  await expect(authorRoot(page)).toHaveAttribute('data-workspace-state', 'welcome');
+  await createOpfsFolder(page, ROUND_TRIP_FOLDER, ROUND_TRIP_FILES);
+  await page.locator('#author-open-folder').click();
+  await waitForOpenFolder(page, ROUND_TRIP_FOLDER);
+
+  // 初期コードを試す (runner のページの Worker で動く。author の CSP の違反 0 件は afterEach が見る)
+  await openFromExplorer(page, 'p1.js', 'starter');
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', 'p1.js');
+  const terminal = page.locator('#author-terminal');
+  await page.locator('#author-run-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  await expect(terminal.locator('.xterm-rows')).toContainText('starter-42');
+
+  // 「持ち帰り」の授業の配布物を書き出す
+  if (await page.locator('#author-settings-panel').isHidden()) await page.locator('#author-settings-toggle').click();
+  await expect(page.locator('#author-export-target')).toHaveValue('授業.exam.yaml');
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
+  await page.locator('input[name="author-class-policy"][value="take-home"]').check();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
+  expect(download.suggestedFilename()).toBe('lesson858.tcclass');
+  const packagePath = test.info().outputPath('lesson858.tcclass');
+  await download.saveAs(packagePath);
+
+  // editor の origin で配布物を読み込み、初期コードの入ったタブに打鍵して export する
+  const app = new EditorApp(page);
+  await app.openModeFresh('class', { screenShare: 'optOut', waitReady: false });
+  expect(new URL(page.url()).origin).toBe(`http://localhost:${E2E_PREVIEW_PORTS.editor}`);
+  await waitDialogOpen(app, 'welcome');
+  await loadClassPackage(app, {
+    name: 'lesson858.tcclass',
+    mimeType: 'application/json',
+    buffer: readFileSync(packagePath),
+  });
+  await expect(page).toHaveURL(/\/w\/class\/lesson858\/take-home$/);
+  expect(await app.editorValue()).toContain('starter-');
+  await app.typeCode('let typed = 1;');
+  await app.waitForSynced();
+  const zipPath = await app.exportAllTabs();
+  const names = await proofNames(zipPath);
+  expect(names.length).toBeGreaterThan(0);
+
+  // verify-cli と、別の origin の verify の判定が一致し、どちらも通す
+  const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+  expect(cli.exitCode, cli.stdout + cli.stderr).toBe(0);
+  const web = new VerifyWebApp(page, `${VERIFY_ORIGIN}/`);
+  await web.open('fast');
+  expect(new URL(page.url()).origin).toBe(VERIFY_ORIGIN);
+  await web.load([zipPath]);
+  expectWebCliParity(await web.readVerdicts(names), cli);
+  expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
 /**

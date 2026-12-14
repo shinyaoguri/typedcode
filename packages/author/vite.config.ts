@@ -1,15 +1,24 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { applyAppOrigin } from '../../scripts/app-origins.mjs';
+import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
 import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
-import { CROSS_ORIGIN_ISOLATION_HEADERS } from '../code-runtime/src/origins.ts';
+import {
+  AUTHOR_ASSETS_DIR,
+  CROSS_ORIGIN_ISOLATION_HEADERS,
+  deliveryHeaderRules,
+} from './src/config/deliveryHeaders.js';
 
-// assetsDir は下の build.assetsDir と同じ値 (Wasmer の worker を `author-assets/wasm-runtime/` に出す。#897)
-const AUTHOR_ASSETS_DIR = 'author-assets';
+// assetsDir は Vite の既定 (`assets`)。Wasmer の worker は `assets/wasm-runtime/` に出て、`_headers` がそこにだけ
+// `'unsafe-eval'` を足す (src/config/deliveryHeaders.ts。#897 / #858)
 const codeRuntime = codeRuntimeViteConfig({ assetsDir: AUTHOR_ASSETS_DIR });
+
+/** favicon の置き場。dev は editor の public をそのまま借り、build は favicon だけを自分の dist に入れる (下の authorFavicon) */
+const EDITOR_PUBLIC_DIR = resolve(__dirname, '../editor/public');
 
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、既定 (5175) にフォールバックする。
 // editor の dev サーバは `/author` をこのポートへ 302 で返す (scripts/dev-redirect.mjs。editor の vite.config.ts)
@@ -20,19 +29,61 @@ const authorPort = Number(process.env.AUTHOR_PORT) || 5175;
 // `VITE_VERIFY_URL` があればそれ、無ければ dev は手元の verify の dev サーバ、build と preview は production の正規の origin
 applyAppOrigin('verify', { env: process.env, dev: process.env.NODE_ENV !== 'production' });
 
-// 本番 (Cloudflare Pages) では、このアプリの dist を `scripts/stage-pages-dist.mjs` が editor の dist へ
-// `author.html` と `author-assets/` として重ねる (同一 origin。origin の分離は #858)。配信のヘッダ (COOP / COEP / CSP) は
-// editor の dist の `_headers` が掛ける (`/author-assets/wasm-runtime/*` の規則も editor の `config/deliveryHeaders.ts` が持つ) ので、
-// ここでは作らない。runner のページ (`runner/`。#897) は editor と同じ中身を出し、重ねるときに同じものとして扱われる。dev と `vite preview` には、実行系のために
-// cross-origin isolation のヘッダだけ付ける (CSP は付けない。Vite の HMR の client が inline script と WebSocket を使う)。
+// 本番 (Cloudflare Pages) では、このアプリの dist をそのまま author 用の Pages プロジェクト・自分の origin で配る (#858 /
+// ADR-0052。production は https://author.typedcode.dev)。以前は editor の dist に `author.html` と `author-assets/` として
+// 重ねていた。editor の origin の旧入口 `/author`・`/author.html` は editor の `_redirects` がここへ 302 で転送する。
+//
+// 本番の `_headers` と `vite preview` のヘッダ (COOP / COEP / CSP) を、同じ規則から作る (#858)。author は editor の CSP を借りずに
+// 自分の規則 (src/config/deliveryHeaders.ts) を持つ。ビルドで dist の直下に `_headers` を出し、preview は要求のパスごとに
+// Pages と同じ当て方 (`effectiveHeaders`) で付ける (editor と verify の vite.config.ts の deliveryHeadersFile と同じ形)。
+// dev サーバには CSP を付けず、実行系のために cross-origin isolation のヘッダだけ付ける (Vite の HMR の client が inline script と
+// WebSocket を使う。runner のページだけは code-runtime の vite.ts が自分の CSP を付けて返す)。
+function deliveryHeadersFile(): Plugin {
+  const rules = deliveryHeaderRules();
+  return {
+    name: 'delivery-headers',
+    config() {
+      // preview.headers は未指定だと server.headers (作業ツリーの識別子を含む) を引き継ぐので、空にして打ち消す。
+      // 配信のヘッダは下の middleware が全部付ける
+      return { preview: { headers: {} } };
+    },
+    configurePreviewServer(server) {
+      // 戻り値を返さないので、Vite の静的配信より前に走る (応答のヘッダを先に置く)
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url ?? '/').split(/[?#]/)[0] || '/';
+        for (const [name, value] of Object.entries(effectiveHeaders(rules, pathname))) res.setHeader(name, value);
+        next();
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: '_headers', source: renderHeadersFile(rules) });
+    },
+  };
+}
+
+// favicon (`index.html` の `/favicon.ico`) を build の dist に入れる。自分の origin で配るので editor の配信物からは借りられない。
+// editor の public には OGP の画像やアイコンもあるが、author が読むのは favicon だけなので、public ごとは入れない
+function authorFavicon(): Plugin {
+  return {
+    name: 'author-favicon',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'favicon.ico',
+        source: readFileSync(resolve(EDITOR_PUBLIC_DIR, 'favicon.ico')),
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
-  plugins: [...codeRuntime.plugins],
+  plugins: [...codeRuntime.plugins, deliveryHeadersFile(), authorFavicon()],
   base: '/',
   resolve: codeRuntime.resolve,
   worker: codeRuntime.worker,
-  // favicon を editor の public から借りるのは dev だけ。本番は editor の dist に favicon があるので、
-  // author の dist には public を入れない (重ねるときに editor の同名のファイルを上書きしない)
-  publicDir: command === 'build' ? false : resolve(__dirname, '../editor/public'),
+  // dev は editor の public (favicon) をそのまま借りる。build は favicon だけを authorFavicon が入れる
+  publicDir: command === 'build' ? false : EDITOR_PUBLIC_DIR,
   server: {
     port: authorPort,
     // ランチャー割当時 (AUTHOR_PORT あり) は strictPort で「ずれたら失敗」にする。editor の `/author` のリダイレクト先が
@@ -45,14 +96,11 @@ export default defineConfig(({ command }) => ({
       [WORKTREE_ID_HEADER]: worktreeIdOf(resolve(__dirname, '../..')),
     },
   },
-  preview: {
-    headers: { ...CROSS_ORIGIN_ISOLATION_HEADERS },
-  },
+  // preview のヘッダ (COOP / COEP / CSP) は deliveryHeadersFile が要求のパスごとに入れる (本番の `_headers` と同じ規則)
   build: {
     target: 'esnext',
     minify: 'esbuild',
-    // editor の dist の `assets/` と同名・別内容のファイルが衝突しないよう、別のディレクトリへ出す
-    // (重ねる処理は scripts/stage-pages-dist.mjs)
+    // 自分の origin で配るので、editor と名前を分ける必要は無い (以前の `author-assets` は editor の dist に重ねるための分離。#858)
     assetsDir: AUTHOR_ASSETS_DIR,
     rollupOptions: {
       output: {

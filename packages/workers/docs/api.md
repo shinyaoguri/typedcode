@@ -60,7 +60,7 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 
 **fail-closed**: 非 development で `ALLOWED_ORIGINS` が空 / 不一致なら拒否する。以前は未設定時に任意 Origin を reflect する fail-open だったが、staging/production の config に値を commit したため廃止した。**新しい環境を追加するときは `ALLOWED_ORIGINS` の設定が必須** (未設定だとフロントから API を読めない)。
 
-**API を呼ぶのは editor (+ author) の Pages プロジェクトだけ**なので、許可する origin はそのプロジェクトの分だけ。verify は別の Pages プロジェクト・別の origin (#857。production は `https://verify.typedcode.dev`) だが、Worker の API を呼ばないので `ALLOWED_ORIGINS` に足さない (ADR-0052 §3)。実際の設定:
+**API を呼ぶのは editor の Pages プロジェクトだけ**なので、許可する origin はそのプロジェクトの分だけ。verify と author は別の Pages プロジェクト・別の origin (#857 / #858。production は `https://verify.typedcode.dev` と `https://author.typedcode.dev`) だが、Worker の API を呼ばないので `ALLOWED_ORIGINS` に足さない (ADR-0052 §3)。実際の設定:
 
 | 環境 | Worker | `ALLOWED_ORIGINS` | 理由 |
 |---|---|---|---|

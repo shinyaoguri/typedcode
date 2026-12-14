@@ -6,6 +6,7 @@
   "exports": {
     "./origins": "./src/origins.ts",
     "./delivery-paths": "./src/deliveryPaths.ts",
+    "./delivery-headers": "./src/deliveryHeaders.ts",
     "./execution": "./src/execution/CodeExecutionController.ts",
     "./terminal": "./src/terminal/CTerminal.ts",
     "./non-interactive": "./src/executors/nonInteractive/runNonInteractive.ts",

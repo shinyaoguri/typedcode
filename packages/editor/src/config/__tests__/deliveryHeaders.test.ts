@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
 import {
-  APP_ASSETS_DIRS,
   apiOriginOf,
   CROSS_ORIGIN_ISOLATION_HEADERS,
   contentSecurityPolicyDirectives,
@@ -117,11 +116,11 @@ describe('deliveryHeaders', () => {
     expect(PYTHON_RUNNER_CSP).toMatch(/jsdelivr/);
   });
 
-  // verify は別の origin で自分の CSP を持つ (#857。packages/verify の deliveryHeaders.test.ts が同じことを見る)
-  it('allows every external stylesheet and script the editor and author pages link to', () => {
+  // verify と author は別の origin で自分の CSP を持つ (#857 / #858。それぞれの deliveryHeaders.test.ts が同じことを見る)
+  it('allows every external stylesheet and script the editor page links to', () => {
     const p = csp(API_URL);
     const allowed = new Set([...(p.get('style-src') ?? []), ...(p.get('script-src') ?? [])]);
-    const linked = [...externalOriginsOf('../../../index.html'), ...externalOriginsOf('../../../../author/index.html')];
+    const linked = externalOriginsOf('../../../index.html');
     expect(linked.length).toBeGreaterThan(0);
     for (const origin of linked) expect(allowed.has(origin), origin).toBe(true);
   });
@@ -147,7 +146,8 @@ describe('deliveryHeaderRules', () => {
       '/*',
       '/runner/js/*',
       '/runner/python/*',
-      ...APP_ASSETS_DIRS.map((dir) => `/${dir}/wasm-runtime/*`),
+      // author の assets (`/author-assets/`) は持たない: author は別の origin で自分の `_headers` を持つ (#858)
+      '/assets/wasm-runtime/*',
     ]);
   });
 
@@ -164,9 +164,9 @@ describe('deliveryHeaderRules', () => {
     });
   });
 
-  it("gives the Wasmer worker directories of the editor and the author the app CSP plus 'unsafe-eval' and nothing else", () => {
+  it("gives the editor's Wasmer worker directory the app CSP plus 'unsafe-eval' and nothing else", () => {
     const app = csp(API_URL);
-    for (const dir of ['assets', 'author-assets']) {
+    for (const dir of ['assets']) {
       const r = rule(`/${dir}/wasm-runtime/*`);
       expect(r?.detach, dir).toEqual([CSP]);
       const worker = parseCsp(r?.headers[CSP] ?? '');
@@ -179,8 +179,8 @@ describe('deliveryHeaderRules', () => {
 });
 
 describe('effectiveHeaders', () => {
-  it('serves app pages and the author page with the app CSP and cross-origin isolation', () => {
-    for (const path of ['/', '/casual', '/author', '/assets/main-1.js', '/assets/poswWorker-1.js']) {
+  it('serves app pages with the app CSP and cross-origin isolation', () => {
+    for (const path of ['/', '/casual', '/assets/main-1.js', '/assets/poswWorker-1.js']) {
       expect(effectiveHeaders(rules(), path), path).toEqual(deliveryHeaders(API_URL));
     }
   });
@@ -196,8 +196,8 @@ describe('effectiveHeaders', () => {
   });
 
   it("serves the Wasmer workers with the app CSP plus 'unsafe-eval'", () => {
-    const headers = effectiveHeaders(rules(), '/author-assets/wasm-runtime/browser-worker-1.js');
-    expect(headers[CSP]).toBe(rule('/author-assets/wasm-runtime/*')?.headers[CSP]);
+    const headers = effectiveHeaders(rules(), '/assets/wasm-runtime/browser-worker-1.js');
+    expect(headers[CSP]).toBe(rule('/assets/wasm-runtime/*')?.headers[CSP]);
     expect(parseCsp(headers[CSP] ?? '').get('script-src')).toContain("'unsafe-eval'");
   });
 

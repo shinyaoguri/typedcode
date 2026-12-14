@@ -1,0 +1,67 @@
+/**
+ * 実行系を取り込むアプリ (editor・author) の配信ヘッダの規則のうち、実行系が決める部分 (#897 / #858)。
+ *
+ * editor と author は別の Pages プロジェクト・別の origin で配り (ADR-0052)、それぞれ自分の `_headers` を持つ
+ * (editor の `config/deliveryHeaders.ts`、author の `config/deliveryHeaders.ts`)。アプリのページの CSP (`/*`) はアプリごとに
+ * 違う (editor は API と Turnstile を許し、author は許さない) が、実行系の配信物に掛ける規則は同じなので、ここに 1 つだけ置く。
+ * author は editor の src を import できない (ADR-0052) ので、共有の置き場はこのパッケージになる。
+ *
+ * 規則 (`codeRuntimeHeaderRules`。アプリの `/*` の規則の後ろに並べる。Pages は合う規則を上から全部当てる):
+ * - runner のページ (`/runner/js/*`・`/runner/python/*`): `/*` の CSP を外して (detach)、runner の CSP (`origins.ts` の
+ *   `SANDBOX_RUNNER_CSP` / `PYTHON_RUNNER_CSP`) を付ける。runner は opaque origin の sandbox iframe に `src=` で読ませるので、
+ *   親の CSP ではなくこの応答の CSP を受ける。Pages は同じ名前のヘッダを重ねると両方を送り、2 つの CSP が両方効く
+ *   (runner の `'unsafe-eval'` が親の CSP で塞がれる) ので、必ず外してから付ける
+ * - Wasmer の worker (`/<assetsDir>/wasm-runtime/*`): `/*` の CSP を外して、アプリの CSP の script-src に `'unsafe-eval'`
+ *   だけを足したものを付ける。C / C++ の実行系の Worker と、その中から起こす Wasmer の worker は同じ origin の URL の
+ *   worker なので自分の応答の CSP を受け、Wasmer の glue (wasm-bindgen) が `new Function` を使う
+ *
+ * このファイルは `deliveryPaths.ts` と `origins.ts` をパッケージ名で読む: アプリの `vite.config.ts` の読み込みでは、
+ * Node がこのファイルを TypeScript のまま読む (`./x.js` を `./x.ts` に解決しない)。`_headers` の書式の汎用部分は
+ * root の `scripts/pages-headers.mjs` (JS なので Node がそのまま読める)。
+ */
+
+import { RUNNER_PAGE_DIRS, WASM_RUNTIME_DIR } from '@typedcode/code-runtime/delivery-paths';
+import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
+import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../scripts/pages-headers.mjs';
+
+const CSP_HEADER = 'Content-Security-Policy';
+
+/** 実行系の規則を作るのに要るアプリの値 */
+export interface CodeRuntimeHeaderOptions {
+  /** アプリの `build.assetsDir` (Wasmer の worker はその下の `wasm-runtime/` に出る。code-runtime の `vite.ts`) */
+  readonly assetsDir: string;
+  /** アプリのページの CSP (`/*` の規則の値)。Wasmer の worker の CSP はここから作る */
+  readonly appCsp: CspDirectives;
+}
+
+/**
+ * Wasmer の worker の CSP の directive。アプリの CSP の script-src に `'unsafe-eval'` だけを足す。
+ * script-src の無い CSP は投げる (`'unsafe-eval'` を足す先が無く、worker が default-src で止まる配信物を黙って出さない)
+ */
+export function wasmRuntimeCspDirectives(appCsp: CspDirectives): CspDirectives {
+  if (!appCsp.some(([name]) => name === 'script-src')) {
+    throw new Error('[delivery-headers] the app CSP has no script-src to add the Wasmer worker exception to');
+  }
+  return appCsp.map(([name, sources]) =>
+    name === 'script-src' ? ([name, [...sources, "'unsafe-eval'"]] as const) : ([name, sources] as const)
+  );
+}
+
+/** `/*` の CSP を外して、別の CSP を付ける規則 */
+function replaceCsp(path: string, csp: string): HeaderRule {
+  return { path, detach: [CSP_HEADER], headers: { [CSP_HEADER]: csp } };
+}
+
+/** 実行系の配信物 (runner のページと Wasmer の worker) の規則。アプリの `/*` の規則の後ろに並べる */
+export function codeRuntimeHeaderRules({ assetsDir, appCsp }: CodeRuntimeHeaderOptions): HeaderRule[] {
+  if (!/^[\w-]+(\/[\w-]+)*$/.test(assetsDir)) {
+    throw new Error(
+      `[delivery-headers] assetsDir must be a relative directory without slashes at the ends: ${assetsDir}`
+    );
+  }
+  return [
+    replaceCsp(`/${RUNNER_PAGE_DIRS.js}/*`, SANDBOX_RUNNER_CSP),
+    replaceCsp(`/${RUNNER_PAGE_DIRS.python}/*`, PYTHON_RUNNER_CSP),
+    replaceCsp(`/${assetsDir}/${WASM_RUNTIME_DIR}/*`, serializeCsp(wasmRuntimeCspDirectives(appCsp))),
+  ];
+}

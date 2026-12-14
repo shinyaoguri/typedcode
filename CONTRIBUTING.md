@@ -16,19 +16,19 @@ feature   ●─●    ●─●        ●─●               ← 機能ごと
 
 | 対象 | 役割 | デプロイ |
 |---|---|---|
-| `main` | 唯一の長命ブランチ・常時統合 | push → **staging** 自動 (https://staging.typedcode.pages.dev。verify は `https://staging.<verify のプロジェクト>.pages.dev`) |
+| `main` | 唯一の長命ブランチ・常時統合 | push → **staging** 自動 (https://staging.typedcode.pages.dev。verify は `https://staging.<verify のプロジェクト>.pages.dev`、author は `https://staging.<author のプロジェクト>.pages.dev`) |
 | `vYYYY.M.0-beta.N` タグ | beta 版 (日次・自動。[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)) | タグと prerelease の Release だけ。配信はまだ無い (beta 環境は #845) |
 | `vYYYY.M.0` タグ | 正式版 (2 月・8 月。beta の昇格) | 昇格がタグの ref で配信を起こす → **production** (承認ゲート付き。https://typedcode.dev と https://verify.typedcode.dev) |
 | `release/A.B` と `vA.B.P` タグ | 学期中の patch (緊急修正のときだけ) | patch の起動がタグの ref で配信を起こす → **production** (承認ゲート付き) |
-| `<type>/*` | 機能開発 (`feat/*`, `fix/*`, ...) | PR → preview URL 自動発行 (editor と verify。`https://pr-<PR 番号>.<project>.pages.dev`) |
+| `<type>/*` | 機能開発 (`feat/*`, `fix/*`, ...) | PR → preview URL 自動発行 (editor・verify・author。`https://pr-<PR 番号>.<project>.pages.dev`) |
 
-公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
+公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify と author の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
 
 - `develop` / `hotfix/*` ブランチは**ありません**。`release/A.B` は学期中の緊急修正のときだけ正式版のタグから切ります (下の「本番緊急修正」)。それ以外は main が常にリリース候補です。
-- **Pages は editor (+ author) と verify の 2 つのプロジェクトに分かれ、origin も別** (#857 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。editor の origin の `/verify` は verify の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` で埋め込むので、URL は環境 (preview・staging・production) ごとに決まる。配信の前提 (人が用意するもの):
-  - Cloudflare の verify 用 Pages プロジェクト (Direct Upload、production branch は `main`) と、その名前を入れたリポジトリの **variable** `CLOUDFLARE_VERIFY_PROJECT_NAME` (公開 URL に出るので secret にしない)。無いと build-preview / deploy-staging / deploy-production / deploy-preview の最初の step が落ちる
-  - production の `verify.typedcode.dev` を、そのプロジェクトのカスタムドメインにすること (#857 を含む最初の正式版より前に)。手順は [docs/setup.md](docs/setup.md) の M2・M3
-- `release/A.B` は自分のコミットの `deploy.yml` で配信されるので、分割より前の正式版の patch は旧構成 (verify を editor の dist の `verify/` に重ねた 1 つのプロジェクト) のまま出る
+- **Pages は editor・verify・author の 3 つのプロジェクトに分かれ、origin も別** (#857 / #858 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。各アプリの dist をそのまま自分のプロジェクトへ送る (重ね合わせない)。editor の origin の `/verify` は verify の、`/author`・`/author.html` は author の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL` で埋め込むので、URL は環境 (preview・staging・production) ごとに決まる。配信の前提 (人が用意するもの):
+  - Cloudflare の verify 用と author 用の Pages プロジェクト (Direct Upload、production branch は `main`) と、それぞれの名前を入れたリポジトリの **variable** `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` (公開 URL に出るので secret にしない。例: `typedcode-verify` / `typedcode-author`)。無いと build-preview / deploy-staging / deploy-production / deploy-preview の最初の step が落ちる
+  - production の `verify.typedcode.dev` と `author.typedcode.dev` を、それぞれのプロジェクトのカスタムドメインにすること (#857 / #858 を含む最初の正式版より前に)。手順は [docs/setup.md](docs/setup.md) の M2・M3
+- `release/A.B` は自分のコミットの `deploy.yml` で配信されるので、分割より前の正式版の patch は旧構成 (verify や author を editor の dist に重ねた 1 つのプロジェクト) のまま出る
 
 ## 普段の開発フロー
 
@@ -60,7 +60,7 @@ gh pr merge --squash --delete-branch
   - **`--rebase` は付けない** (UI の「Update with rebase」も同じ)。GitHub がサーバー上で rebase したコミットは署名されず、押した人の名義で force push されるので、ruleset の `required_signatures` でマージできなくなる。merge 方式なら GitHub が merge コミットに署名するので通る (#923)
   - **Dependabot の PR は自分で更新しない**。`@dependabot rebase` をコメントすると、Dependabot が署名付きで作り直す。Dependabot 以外が push すると、Dependabot はその PR の rebase を引き受けなくなる (#919 で踏んだ。戻すには `@dependabot recreate`)
 - 「完了」の基準は下記「完了の定義」。**CI が緑なら手動の動作確認は不要**にすることが目標で、そのためにテストを足す。
-- マージされると main push の CI が staging へ自動デプロイする。staging / production ともデプロイ直後に `scripts/post-deploy-check.mjs` がその deploy の不変 URL (alias・custom domain ではなく) で editor / verify の COOP・COEP、Worker の署名 readiness、Pages の Origin に対する CORS preflight を検査し、不備があれば deploy job を失敗させる (#579)。staging では続く `e2e-staging` job がその deploy の URL をブラウザで通す (打鍵 → 署名付き checkpoint → export → verify-cli と `/verify/`。#655)。staging は Turnstile の公開テストキーで動くので、本物の Turnstile は production でしか通らない ([ADR-0049](docs/adr/0049-staging-turnstile-testing-keys.md))。人が触って確かめるなら https://staging.typedcode.pages.dev で。
+- マージされると main push の CI が staging へ自動デプロイする。staging / production ともデプロイ直後に `scripts/post-deploy-check.mjs` がその deploy の不変 URL (alias・custom domain ではなく) で editor / verify / author の COOP・COEP・CSP と editor の旧入口 (`/verify`・`/author`) の転送、Worker の署名 readiness、Pages の Origin に対する CORS preflight を検査し、不備があれば deploy job を失敗させる (#579)。staging では続く `e2e-staging` job がその deploy の URL をブラウザで通す (打鍵 → 署名付き checkpoint → export → verify-cli と `/verify/`。#655)。staging は Turnstile の公開テストキーで動くので、本物の Turnstile は production でしか通らない ([ADR-0049](docs/adr/0049-staging-turnstile-testing-keys.md))。人が触って確かめるなら https://staging.typedcode.pages.dev で。
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して**ローカルブランチと worktree を掃除する (下記「マージ後の掃除」)。
 
 ## 完了の定義 (Definition of Done)
@@ -247,11 +247,11 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.0-beta.N
 
 本番が壊れて fix を待てないときは、Cloudflare に残っている直前のデプロイへ戻す (#656)。タグも CI も通さないので数分で済む。戻すのは応急処置で、**その後に fix を入れて次の patch を出し、前へ進める**のは下の「本番緊急修正」と同じ (タグは付け替えない)。
 
-**戻す順序は Pages → Workers (deploy の逆順)**。まず Pages (editor / verify) だけを戻すのが基本で、それで直らず Worker 側が原因と分かったときに Worker も戻す。「新しい Worker + 1 つ前の editor / verify」は動くことが不変条件で保証されている ([packages/workers/AGENTS.md](packages/workers/AGENTS.md) の不変条件 10) が、逆の「1 つ前の Worker + 新しい editor / verify」は保証しない。Worker だけを戻すときは、そのリリースで editor / verify が Worker の新しい API や応答に依存していないかを先に確かめる (`git diff <前のタグ> <今のタグ> -- packages/workers/src`)。
+**戻す順序は Pages → Workers (deploy の逆順)**。まず Pages (editor / verify / author) だけを戻すのが基本で、それで直らず Worker 側が原因と分かったときに Worker も戻す。「新しい Worker + 1 つ前の editor / verify」は動くことが不変条件で保証されている ([packages/workers/AGENTS.md](packages/workers/AGENTS.md) の不変条件 10) が、逆の「1 つ前の Worker + 新しい editor / verify」は保証しない。Worker だけを戻すときは、そのリリースで editor / verify が Worker の新しい API や応答に依存していないかを先に確かめる (`git diff <前のタグ> <今のタグ> -- packages/workers/src`)。
 
 **書き手の版より前へ Pages を戻さない** (#937、ADR-0053 §5)。#937 を含む正式版から、editor と作問画面は `typing-proof@1` / `exam-package@1` を書く。読み手 (editor の復元と試験のゲート・検証 Web・verify-cli) も同じ正式版で新形式に対応したので、それより前の production デプロイへ Pages を戻すと、すでに学生・教員の手元にある新形式の proof・問題パッケージ・記録中のタブを、戻した editor と検証 Web が読めない。その版より前の振る舞いが要る不具合は、戻さずに fix を入れた patch で前へ進める。Worker の legacy の発行は #938 (#916 D6) で撤去するまで残る (切り替えより前の editor と、復元した legacy のタブが使う)。
 
-以下、`<project>` は Pages のプロジェクト名。editor (+ author) は GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値、verify はリポジトリの variable `CLOUDFLARE_VERIFY_PROJECT_NAME` の値 (#857)。2 つは別のプロジェクトなので、Pages は壊れた方だけを戻せる (両方を戻すなら、それぞれで同じ操作をする)。互いへのリンクと editor の `/verify` の転送は origin を指すだけなので、片方だけを戻しても外れない。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
+以下、`<project>` は Pages のプロジェクト名。editor は GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値、verify はリポジトリの variable `CLOUDFLARE_VERIFY_PROJECT_NAME` の値 (#857)、author は variable `CLOUDFLARE_AUTHOR_PROJECT_NAME` の値 (#858)。3 つは別のプロジェクトなので、Pages は壊れたものだけを戻せる (複数を戻すなら、それぞれで同じ操作をする)。互いへのリンクと editor の `/verify`・`/author` の転送は origin を指すだけなので、1 つだけを戻しても外れない。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
 
 ### production
 
@@ -292,7 +292,7 @@ npx wrangler rollback <version-id> --config wrangler.staging.toml --message "<�
 
 ### 戻るもの・戻らないもの
 
-- **戻る**: Pages の配信物 (editor / verify のバンドル。`VITE_API_URL` などビルド時に埋め込んだ値も含む)。Worker のコードと、**版ごとに記録されている secret の組・`compatibility_date`・vars** (`npx wrangler versions view <version-id> --config ...` で secret の名前と bindings が見える)。署名鍵のローテをまたいで戻すと旧 `keyId` の鍵で署名することになる。公開鍵レジストリは append-only なので、その鍵を `revoked` にしていなければ動く
+- **戻る**: Pages の配信物 (editor / verify / author のバンドル。`VITE_API_URL` などビルド時に埋め込んだ値も含む)。Worker のコードと、**版ごとに記録されている secret の組・`compatibility_date`・vars** (`npx wrangler versions view <version-id> --config ...` で secret の名前と bindings が見える)。署名鍵のローテをまたいで戻すと旧 `keyId` の鍵で署名することになる。公開鍵レジストリは append-only なので、その鍵を `revoked` にしていなければ動く
 - **戻らない**: KV のデータ (`CHECKPOINT_SESSIONS`)、GitHub の secrets / Environment、Pages のカスタムドメインや設定。戻した後に `wrangler secret put` すると新しい版ができ、それが現役になる (戻した状態が上書きされる)
 
 ## 本番緊急修正 (patch)

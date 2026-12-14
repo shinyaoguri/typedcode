@@ -6,12 +6,13 @@ TypedCode の作問画面 (`/author`)。教員が教材フォルダ (問題文�
 
 | 場所 | 役割 |
 |---|---|
-| `index.html` / `src/main.ts` | ページのエントリ。本番では `author.html` として editor の dist に重ねる |
+| `index.html` / `src/main.ts` | ページのエントリ。本番は自分の origin の `/` で配る (#858) |
 | `src/AuthorPage.ts` | 画面の殻 (組み立て・書き出しのパネル・実行と検証の配線) |
 | `src/workspace/` | 教材フォルダの読み書き・文書の状態 (`AuthorWorkspace`)・定義ファイルの読み書き・問題のコピー |
 | `src/ui/` | エクスプローラー・エディタ群・フォーム・プレビュー・ダイアログ |
 | `src/verification/` | 解答例 × ケースの一括検証 (実行は `@typedcode/code-runtime`) |
 | `src/distribution.ts` ほか | 試験定義と問題列から配布物を組み立てる |
+| `src/config/deliveryHeaders.ts` | 配信ヘッダ (COOP / COEP / CSP) の正本。build が `_headers` を出し、`vite preview` も同じ値を返す |
 | `src/i18n/` | `/author` の翻訳 (ja / en) |
 | `src/styles/author.css` | `/author` のスタイル (共通のクロムは `@typedcode/app-ui/styles`) |
 
@@ -25,7 +26,7 @@ npm run test:coverage -w @typedcode/author
 npm run build:author                         # packages/author/dist
 ```
 
-本番の配信物は、build の後に `node scripts/stage-pages-dist.mjs --out ./dist` が editor の dist を土台に `author.html` と `author-assets/` を重ねて作る (verify は別の Pages プロジェクトへ送るので重ねない。#857)。
+本番は `packages/author/dist` をそのまま author 用の Pages プロジェクトへ送り、自分の origin で配る (#858 / ADR-0052)。production は `https://author.typedcode.dev`、staging と PR の preview は `staging.<author のプロジェクト>.pages.dev` / `pr-<N>.<author のプロジェクト>.pages.dev` (プロジェクト名はリポジトリの variable `CLOUDFLARE_AUTHOR_PROJECT_NAME`。例: `typedcode-author`)。editor の origin の旧入口 `/author`・`/author.html` は author の `/` へ 302 で転送する。教材フォルダ・表示言語・テーマの記憶は origin ごとなので、editor の origin で開いていた教材フォルダは author の origin で開き直す。
 
 ## 依存関係
 

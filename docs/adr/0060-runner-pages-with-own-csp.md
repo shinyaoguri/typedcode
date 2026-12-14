@@ -76,7 +76,7 @@ HTML プレビューは #953 (PR #955) で撤去したので、残る対象は�
 
 ### Follow-ups / 残課題
 - p5.js の描画 runner (#706) は、同じ形 (専用ページ + 個別の CSP) に乗せる
-- author を別の origin で配信する (#858) ときは、author の配信物にも runner ページを含める
+- author を別の origin で配信する (#858) ときは、author の配信物にも runner ページを含める (#858 で実施: author のビルドが自分の dist に `runner/` を出し、規則は code-runtime の `deliveryHeaders.ts` を editor と共有する)
 
 ## References
 

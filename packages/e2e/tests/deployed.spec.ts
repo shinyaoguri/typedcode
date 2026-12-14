@@ -31,16 +31,26 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  *
  * dev フック (`__tcTestInsertBlock` / `__tcTestSnapshot`) は配信物に無いので使わない (打鍵は実キー入力)。
  *
+ * author の配信物 (別の Pages プロジェクト・別の origin。#858。`E2E_DEPLOYED_AUTHOR_URL` の `/`) は、起動画面が出て
+ * console / page エラーが 0 件であることだけを見る (教材フォルダを開く操作は本番ビルドの e2e が見る)。
+ *
  * 実行 (専用の playwright.deployed.config.ts。既定・build の config からは外してある):
  *   E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.typedcode-verify.pages.dev \
- *     npm run test:deployed -w @typedcode/e2e
- * CI では deploy.yml の e2e-staging job が、deploy-staging が出したその deploy の URL (editor と verify) を渡す。
+ *     E2E_DEPLOYED_AUTHOR_URL=https://staging.typedcode-author.pages.dev npm run test:deployed -w @typedcode/e2e
+ * CI では deploy.yml の e2e-staging job が、deploy-staging が出したその deploy の URL (editor・verify・author) を渡す。
  */
 
 /** verify の配信物のルート (playwright.deployed.config.ts が未設定なら止める) */
 function deployedVerifyUrl(): string {
   const url = process.env.E2E_DEPLOYED_VERIFY_URL;
   if (!url) throw new Error('E2E_DEPLOYED_VERIFY_URL is not set (playwright.deployed.config.ts requires it)');
+  return new URL('/', url).toString();
+}
+
+/** author の配信物のルート (playwright.deployed.config.ts が未設定なら止める) */
+function deployedAuthorUrl(): string {
+  const url = process.env.E2E_DEPLOYED_AUTHOR_URL;
+  if (!url) throw new Error('E2E_DEPLOYED_AUTHOR_URL is not set (playwright.deployed.config.ts requires it)');
   return new URL('/', url).toString();
 }
 
@@ -199,6 +209,28 @@ test('deployed: runner のページと Wasmer の worker が、それぞれの C
     ...(appPolicy.get('script-src') ?? []),
     "'unsafe-eval'",
   ]);
+});
+
+test('deployed: author の配信物が自分の origin で起動画面を出し、console / page エラーを出さない (#858)', async ({
+  page,
+}) => {
+  const problems: string[] = [];
+  page.on('console', (msg) => {
+    const { url } = msg.location();
+    if (isIrrelevant(msg.text()) || isIrrelevant(url)) return;
+    if (msg.type() === 'error' || /Content Security Policy/i.test(msg.text())) problems.push(`${msg.text()} (${url})`);
+  });
+  page.on('pageerror', (err) => {
+    if (!isIrrelevant(err.message)) problems.push(err.message);
+  });
+
+  const authorUrl = deployedAuthorUrl();
+  await page.goto(authorUrl);
+  expect(new URL(page.url()).origin, 'author は editor の origin へ戻らない').toBe(new URL(authorUrl).origin);
+  // 覚えている教材フォルダが無い新しい origin では起動画面になる
+  await expect(page.locator('#author-root')).toHaveAttribute('data-workspace-state', 'welcome', { timeout: 30_000 });
+  await page.waitForLoadState('networkidle');
+  expect(problems, problems.join('\n')).toEqual([]);
 });
 
 test('deployed: JS の実行が runner のページの Worker で動き、success で終わる (#897)', async ({ page }) => {
