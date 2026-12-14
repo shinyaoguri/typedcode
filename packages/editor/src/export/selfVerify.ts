@@ -1,33 +1,24 @@
 /**
- * export 直後の自己検証 (#586 / #935)。ZIP に入れたのと同じ proof.json を、その版の検証器にかけて
- * 「整合しているか」だけを返す (受理ポリシー・時刻アンカーの強さは見ない。verify-cli の既定と同じ結論)。
+ * export 直後の自己検証 (#586 / #935)。ZIP に入れたのと同じ proof.json を、shared の仕様別の入口
+ * `verifyProofBySpec` にかけて「整合しているか」だけを返す (受理ポリシー・時刻アンカーの強さは見ない。
+ * verify-cli の既定と同じ結論)。
  *
- * 仕様ごとに検証器を分ける (`identifyProofSpec`):
- * - typing-proof@1: shared の `verifyProofBySpec` (registry の鍵・評価時刻を渡す)。新仕様の正直な proof に
- *   legacy の検証器 (`verifyProofFile`) を当てると版のゲートで落ちて「検証に失敗」と誤報するので、必ず分ける
- * - それ以外 (legacy 1.2.0 と、それより古い版): 従来どおり `verifyProofFile`
+ * 仕様 (legacy 1.2.0 / typing-proof@1) で分岐しない: 版の識別と検証器の選択は入口の registry が行う
+ * (#1034。公式の verify / verify-cli と同じ入口を通す)。
  */
 
 import {
   ALL_CHECKPOINT_KEY_ENVIRONMENTS,
   CHECKPOINT_PUBLIC_KEYS,
   EXAM_AUTHORITY_KEYS,
-  identifyProofSpec,
   verifyProofBySpec,
-  verifyProofFile,
-  type FullVerificationResult,
-  type ProofFile,
   type SpecVerificationResult,
 } from '@typedcode/shared';
 
 export interface SelfVerification {
   valid: boolean;
-  /** どの検証器で見たか (`typing-proof@1` は仕様別の入口、`legacy` は従来の `verifyProofFile`) */
-  verifier: 'typing-proof@1' | 'legacy';
-  /** 仕様別の入口の結果 (`verifier === 'typing-proof@1'` のときだけ) */
-  spec?: SpecVerificationResult;
-  /** 従来の検証器の結果 (`verifier === 'legacy'` のときだけ) */
-  legacy?: FullVerificationResult;
+  /** 仕様別の入口の結果 */
+  spec: SpecVerificationResult;
 }
 
 /**
@@ -40,25 +31,20 @@ export function isSpecResultConsistent(result: SpecVerificationResult): boolean 
 }
 
 /**
- * proof を検証する。typing-proof@1 の信頼する鍵は registry の全体で、環境も区別しない (staging を含む): これは利用者自身の proof の
+ * proof を検証する。信頼する鍵は registry の全体で、環境も区別しない (staging を含む): これは利用者自身の proof の
  * 整合の自己点検で、受理の判断ではない (時刻の証拠に数える環境を決めるのは検証器 = verify / verify-cli の役目)。
  * `evaluationTime` は呼び出し側が渡す (隠れた時計に頼らない)。
  */
 export async function verifyExportedProof(proof: unknown, evaluationTime: string): Promise<SelfVerification> {
-  const support = identifyProofSpec(proof);
-  if (support.status === 'supported' && support.spec === 'typing-proof@1') {
-    const spec = await verifyProofBySpec(proof, {
-      mode: 'fast',
-      evaluationTime,
-      trust: {
-        label: 'editor-self-check',
-        checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
-        checkpointKeyEnvironments: ALL_CHECKPOINT_KEY_ENVIRONMENTS,
-        examAuthorityKeys: EXAM_AUTHORITY_KEYS,
-      },
-    });
-    return { valid: isSpecResultConsistent(spec), verifier: 'typing-proof@1', spec };
-  }
-  const legacy = await verifyProofFile(proof as ProofFile, undefined, { mode: 'fast' });
-  return { valid: legacy.valid, verifier: 'legacy', legacy };
+  const spec = await verifyProofBySpec(proof, {
+    mode: 'fast',
+    evaluationTime,
+    trust: {
+      label: 'editor-self-check',
+      checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
+      checkpointKeyEnvironments: ALL_CHECKPOINT_KEY_ENVIRONMENTS,
+      examAuthorityKeys: EXAM_AUTHORITY_KEYS,
+    },
+  });
+  return { valid: isSpecResultConsistent(spec), spec };
 }

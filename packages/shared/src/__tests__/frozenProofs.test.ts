@@ -22,7 +22,6 @@ import {
   deriveAssurance,
   parseExamPackageManifest,
   verifyExamBinding,
-  verifyProofFile,
   type AssuranceInput,
   type AssuranceResult,
   type CheckpointPublicKey,
@@ -32,6 +31,7 @@ import {
   type FullVerificationResult,
   type ProofFile,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
 const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'frozen-proofs');
