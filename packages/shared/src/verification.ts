@@ -28,14 +28,7 @@ import { deterministicStringify, computeHash, iterateSha256HexSync } from './uti
 import { computeExamChainRoot } from './exam/examPackage.js';
 import { evaluatePureTyping } from './typingProof/structuralEdit.js';
 import { isTemplateInjectionData, offsetFromRange } from './typingProof/replay.js';
-import {
-  POSW_ITERATIONS,
-  EXAM_ROOT_BINDING_V2,
-  classifyProofVersion,
-  isProofVersionRejected,
-  proofVersionRejectionMessage,
-  type ProofVersionStatus,
-} from './version.js';
+import { POSW_ITERATIONS, EXAM_ROOT_BINDING_V2 } from './version.js';
 import { verifyProofSignedCheckpoints } from './signedCheckpoints.js';
 import {
   evaluateAcceptancePolicy,
@@ -133,12 +126,6 @@ export interface FullVerificationResult {
    * (chain に畳み込むと「改ざんされた」と誤って告発する — #211)。
    */
   sessionTokenMismatch?: boolean;
-  /**
-   * `proof.version` の分類 (#223)。`tooOld` / `malformed` は `valid: false` (`errorMessage` に出す)。
-   * `newer` (この検証器が知る major を超える) は reject せず、他の検査どおり `valid` を決めたうえで
-   * 表示層が「旧規則で誤読する恐れ」の warning を出す。
-   */
-  versionStatus?: ProofVersionStatus;
 }
 
 /**
@@ -151,7 +138,7 @@ export interface FullVerificationResult {
 export type VerificationMode = 'fast' | 'audit' | 'full';
 
 /**
- * `verifyProofFile` の options。受理ポリシー (#296 / ADR-0043) の 4 要件
+ * `verifyProofFile` の options (shared の内部。index から公開しない = #1034)。受理ポリシー (#296 / ADR-0043) の 4 要件
  * (`requireRootAnchor` / `requireAnchorDensity` / `requireSignedCheckpoints` / `requireTerminalAnchor`) は
  * `AcceptancePolicy` から受ける。どれも既定 false で、違反は `policy.violations` に出て `valid` だけを落とす
  * (`integrityValid` は落とさない)。
@@ -169,10 +156,12 @@ export interface VerifyProofFileOptions extends AcceptancePolicy {
    */
   trustedKeyEnvironments?: readonly CheckpointKeyEnvironment[];
   /**
-   * exam 束縛が実際に検証済みか (#131)。呼び出し側が `verifyExamBinding` (署名→packageHash→root→
-   * 内容ハッシュ) に合格したときのみ true を渡す。`requireRootAnchor` の exam 免除はこのフラグに
-   * 基づく — `proof.exam` の**存在だけ**では免除しない (架空の exam ブロックを付けるだけで gate を
-   * 回避できてしまうため。ADR-0020「自己申告を判定に昇格させない」)。
+   * exam 束縛が実際に検証済みか (#131)。内部のオプションで、渡すのは仕様別の入口
+   * (`specs/legacyTypingProof.ts` の `verifyLegacyTypingProof`) だけ。入口は自分で `verifyExamBinding`
+   * (署名→packageHash→root→内容ハッシュ) を走らせ、合格したときのみ true を渡す。呼び出し側の申告を
+   * そのまま流す口は無い (ADR-0054 §1。#1034 で `verifyProofFile` ごと index から外した)。
+   * `requireRootAnchor` の exam 免除はこのフラグに基づく — `proof.exam` の**存在だけ**では免除しない
+   * (架空の exam ブロックを付けるだけで gate を回避できてしまうため。ADR-0020「自己申告を判定に昇格させない」)。
    */
   examBindingVerified?: boolean;
 }
@@ -540,7 +529,7 @@ export interface EventArrayStructureResult {
  * そこで「数える対象」と「走査される対象」が必ず一致するよう、再カウント (docs/system-spec.md
  * §7 の Layer 1) の**手前**で構造を検査して弾く。検査は最低限のフィールド
  * (sequence / timestamp / type / previousHash / inputType / posw) に留め、proof フォーマット自体は
- * 変えない — 正規に export された proof は `MIN_SUPPORTED_VERSION` の頃から
+ * 変えない — 正規に export された proof は 1.0.0 の頃から
  * これらを常に持つため、既存 proof の検証性は変わらない。
  */
 export function verifyEventArrayStructure(events: unknown): EventArrayStructureResult {
@@ -1015,6 +1004,10 @@ export async function verifyChain(
 /**
  * Verify a complete proof file
  *
+ * legacy 1.2.0 の検証器 (`specs/legacyTypingProof.ts` の `verifyLegacyTypingProof`) の中身で、shared の内部
+ * (index から公開しない = #1034)。版の識別は仕様別の入口の registry (`identifyProofSpec`) が完全一致で行い、
+ * 1.2.0 と識別した proof だけがここへ来るので、ここでは `proof.version` を見ない。
+ *
  * `options.mode`:
  * - 'fast'  → PoSW 再計算をスキップ。chain/content/metadata/signed checkpoint は実施
  * - 'audit' → 現状は 'full' と同等 (将来: 決定的 PoSW サンプリングを追加)
@@ -1037,13 +1030,6 @@ export async function verifyProofFile(
   const mode = options.mode ?? 'full';
   const skipPosw = mode === 'fast';
   const events = proof.proof.events;
-
-  // 0. バージョンゲート (#223)。proof.version は typingProofHash の入力ではないので、名乗り替えても
-  //    他の検査は影響を受けない。下限未満・不正形式はここで不合格、未知の新 major は warning として
-  //    versionStatus で返す。「どの層が落ちたか」を残すため、不合格でも以降の検査は走らせる。
-  const versionStatus = classifyProofVersion(proof.version);
-  const versionRejected = isProofVersionRejected(versionStatus);
-  const versionError = proofVersionRejectionMessage(versionStatus, proof.version);
 
   // 1. Verify metadata
   let metadataValid = false;
@@ -1121,12 +1107,7 @@ export async function verifyProofFile(
 
   // ポリシーを何も足さないときの結論 (#296)。
   const integrityValid =
-    !versionRejected &&
-    metadataValid &&
-    chainValid &&
-    !rootAnchorFailure &&
-    !signedCheckpointBlocks &&
-    !tokenSessionMismatch;
+    metadataValid && chainValid && !rootAnchorFailure && !signedCheckpointBlocks && !tokenSessionMismatch;
 
   // 5. 受理ポリシー (#296 / ADR-0043。root アンカー ADR-0017・密度 ADR-0016 を含む opt-in の要件)。
   //    整合性が落ちた proof では評価しない (改ざん proof の値で要件を語らない)。
@@ -1182,11 +1163,10 @@ export async function verifyProofFile(
     checkpointValid: checkpointResult.valid,
     isPureTyping,
     errorAt: chainResult.errorAt ?? checkpointResult.errorAt ?? signedCheckpointResult.errorAt,
-    errorMessage: versionError ?? verificationError,
+    errorMessage: verificationError,
     poswSkipped: skipPosw,
     signedCheckpoints: signedCheckpointResult,
     sessionTokenMismatch: !!tokenSessionMismatch,
-    versionStatus,
   };
 }
 

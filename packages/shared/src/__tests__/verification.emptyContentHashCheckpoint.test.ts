@@ -16,10 +16,10 @@ import {
   TypingProof,
   computeHash,
   createSessionStartToken,
-  verifyProofFile,
   type CheckpointData,
   type FingerprintComponents,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import { buildSignedCheckpoints, createTestKey, type TestKey } from './fixtures/signedCheckpointFixtures.js';
 
 const SESSION_ID = 'session-571';

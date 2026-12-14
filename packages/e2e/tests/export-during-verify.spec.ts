@@ -14,7 +14,7 @@ import { join } from 'node:path';
  * 2 回目は 1 回目の検証の途中で同じ proof に記録する (reflectionNote / preExportAttestation) ので、
  * その proof が verify-cli で pass することもあわせて見る。
  *
- * #586: 自己検証は ZIP に入れた proof.json に `verifyProofFile` (fast) をかけた結論。実エディタの proof
+ * #586: 自己検証は ZIP に入れた proof.json に `verifyProofBySpec` (fast) をかけた結論 (#1034)。実エディタの proof
  * (dev 鍵の registry を含む) で、2 回の export の自己検証がどちらも `valid: true` を出すことも見る。
  */
 

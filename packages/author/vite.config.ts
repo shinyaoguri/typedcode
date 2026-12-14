@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import { applyAppOrigin } from '../../scripts/app-origins.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
@@ -13,6 +14,11 @@ const codeRuntime = codeRuntimeViteConfig({ assetsDir: AUTHOR_ASSETS_DIR });
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、既定 (5175) にフォールバックする。
 // editor の dev サーバは `/author` をこのポートへ 302 で返す (scripts/dev-redirect.mjs。editor の vite.config.ts)
 const authorPort = Number(process.env.AUTHOR_PORT) || 5175;
+
+// verify の origin (#857)。verify は別の Pages プロジェクト・別の origin で配るので、「証明を検証」のリンク
+// (`import.meta.env.VITE_VERIFY_URL`。AuthorPage.ts) をビルドごとに決める。editor と同じ規則 (scripts/app-origins.mjs):
+// `VITE_VERIFY_URL` があればそれ、無ければ dev は手元の verify の dev サーバ、build と preview は production の正規の origin
+applyAppOrigin('verify', { env: process.env, dev: process.env.NODE_ENV !== 'production' });
 
 // 本番 (Cloudflare Pages) では、このアプリの dist を `scripts/stage-pages-dist.mjs` が editor の dist へ
 // `author.html` と `author-assets/` として重ねる (同一 origin。origin の分離は #858)。配信のヘッダ (COOP / COEP / CSP) は

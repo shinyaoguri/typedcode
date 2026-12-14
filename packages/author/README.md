@@ -25,7 +25,7 @@ npm run test:coverage -w @typedcode/author
 npm run build:author                         # packages/author/dist
 ```
 
-本番の配信物は、build の後に `node scripts/stage-pages-dist.mjs --out ./dist` が editor の dist を土台に `author.html` と `author-assets/` と `verify/` を重ねて作る。
+本番の配信物は、build の後に `node scripts/stage-pages-dist.mjs --out ./dist` が editor の dist を土台に `author.html` と `author-assets/` を重ねて作る (verify は別の Pages プロジェクトへ送るので重ねない。#857)。
 
 ## 依存関係
 

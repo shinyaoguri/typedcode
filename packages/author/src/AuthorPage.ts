@@ -1243,7 +1243,7 @@ export class AuthorPage {
               <button class="activitybar-item" id="author-settings-toggle" aria-controls="author-settings-panel" aria-expanded="false" title="${escapeHtml(t('author.export.heading'))}" aria-label="${escapeHtml(t('author.export.heading'))}"><i class="fas fa-box-archive"></i></button>
             </div>
             <div class="activitybar-bottom">
-              <a class="activitybar-item" href="/verify/" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.verifyProof'))}" aria-label="${escapeHtml(t('settings.verifyProof'))}"><i class="fas fa-circle-check"></i></a>
+              <a class="activitybar-item" href="${escapeHtml(`${import.meta.env.VITE_VERIFY_URL}/`)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.verifyProof'))}" aria-label="${escapeHtml(t('settings.verifyProof'))}"><i class="fas fa-circle-check"></i></a>
               <button class="activitybar-item" id="author-lang-toggle" title="${escapeHtml(t('settings.language'))}" aria-label="${escapeHtml(t('settings.language'))}"><i class="fas fa-globe"></i></button>
               <button class="activitybar-item" id="author-theme-toggle" title="${escapeHtml(t('settings.toggleTheme'))}" aria-label="${escapeHtml(t('settings.toggleTheme'))}"><i class="fas fa-moon"></i></button>
             </div>

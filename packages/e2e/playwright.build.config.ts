@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { E2E_BROWSER_ENV } from './browser-env.js';
-import { E2E_PORTS } from './ports.js';
+import { E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from './ports.js';
 
 /**
  * 本番ビルド (dist) 専用の Playwright 設定。
@@ -8,10 +8,12 @@ import { E2E_PORTS } from './ports.js';
  * 既定の `playwright.config.ts` は vite **dev** サーバを起動するため、チャンク
  * 分割やバンドル変換に起因する退行を原理的に検出できない (#255: dev では console
  * エラー 0 件、本番ビルドだけエディタが起動しない状態で CI が緑のまま main に載った)。
- * ここでは editor・verify・author を `vite build` し、deploy.yml と同じく editor の dist に verify を
- * `verify/`、author を `author.html` として重ねてから (`scripts/stage-pages-dist.mjs`) `vite preview` で
- * 配信し、`tests/production-build.spec.ts` だけを走らせる。verify は `/verify/` 配下、author は
- * `/author.html` で開く (preview は Pages の clean URL を解決しない)。
+ * ここでは editor・verify・author を `vite build` し、deploy.yml と同じく editor の dist に author を
+ * `author.html` として重ねてから (`scripts/stage-pages-dist.mjs`) editor の `vite preview` で配信する。verify は
+ * deploy と同じく別の origin (#857): verify の dist を verify の `vite preview` で別のポート (`E2E_VERIFY_PREVIEW_PORT`、
+ * 既定 4174) に立てる。互いの origin はビルドに渡す (editor と author は `VITE_VERIFY_URL`、verify は `VITE_EDITOR_URL`)
+ * ので、editor の「証明を検証」のリンクと旧入口 `/verify` の 302 は verify の preview を指す。走らせるのは
+ * `tests/production-build.spec.ts` だけ。author は `/author.html` で開く (preview は Pages の clean URL を解決しない)。
  *
  * 実行: npm run test:build -w @typedcode/e2e
  *
@@ -20,9 +22,13 @@ import { E2E_PORTS } from './ports.js';
  * (global-setup.ts の checkIdentities) だけは dev 設定と同じものを使う (#560)。
  */
 
-const PREVIEW_PORT = Number(process.env.E2E_PREVIEW_PORT ?? 4173);
+const PREVIEW_PORT = E2E_PREVIEW_PORTS.editor;
+const VERIFY_PREVIEW_PORT = E2E_PREVIEW_PORTS.verify;
 const WORKERS_PORT = E2E_PORTS.workers;
 const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${PREVIEW_PORT}`;
+// editor と verify の preview の origin。互いのビルドに渡す (spec は ports.ts の同じ値で転送先とリンクを照合する)
+const EDITOR_ORIGIN = `http://localhost:${PREVIEW_PORT}`;
+const VERIFY_ORIGIN = E2E_BUILD_VERIFY_ORIGIN;
 const isCI = !!process.env.CI;
 
 export default defineConfig({
@@ -63,7 +69,7 @@ export default defineConfig({
 
   // テストより前に、起こした / 再利用した workers がこの作業ツリーのものかを照合する (#560)。
   // `port:` は TCP 応答しか見ないので、ローカルで reuseExistingServer が別の worktree の workers に
-  // 黙ってつながるのを防ぐ。editor-preview は毎回起こすので照合しない (global-setup.build.ts)。
+  // 黙ってつながるのを防ぐ。editor-preview と verify-preview は毎回起こすので照合しない (global-setup.build.ts)。
   globalSetup: './global-setup.build.ts',
 
   webServer: [
@@ -85,20 +91,36 @@ export default defineConfig({
       // 検証対象は「いま build した dist」でなければ意味がないので、build を
       // コマンドに含め `reuseExistingServer: false` で既存 preview の再利用も禁じる。
       name: 'editor-preview',
-      // verify と author は deploy と同じく editor の dist に重ねる (verify は base: '/verify/' でビルドされ、
-      // author は author.html と author-assets/ になる)。
+      // author は deploy と同じく editor の dist に重ねる (author.html と author-assets/ になる)。verify は重ねない (#857)。
       command: [
         'npm run build -w @typedcode/editor',
-        'npm run build -w @typedcode/verify',
         'npm run build -w @typedcode/author',
         'node scripts/stage-pages-dist.mjs',
         `npm run preview -w @typedcode/editor -- --port ${PREVIEW_PORT} --strictPort`,
       ].join(' && '),
       // packages/editor/vite.config.ts は build 時も WORKERS_PORT を読み、VITE_API_URL がローカル既定なら
       // そのポートへ追従させる。渡さないと、ビルドした editor は E2E_WORKERS_PORT ではなく .env の値を叩く (#560)。
-      env: { WORKERS_PORT: String(WORKERS_PORT) },
+      // VITE_VERIFY_URL は「証明を検証」のリンクと `/verify` の転送先 (editor と author。preview も同じ値で 302 を返す)。
+      env: { WORKERS_PORT: String(WORKERS_PORT), VITE_VERIFY_URL: VERIFY_ORIGIN },
       cwd: '../..',
       port: PREVIEW_PORT,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+    {
+      // verify は deploy と同じく別の origin (#857)。自分の dist を自分の preview で配る (base: '/'、自分の `_headers`)。
+      // editor-preview と同じく、いま build した dist だけを相手にする
+      name: 'verify-preview',
+      command: [
+        'npm run build -w @typedcode/verify',
+        `npm run preview -w @typedcode/verify -- --port ${VERIFY_PREVIEW_PORT} --strictPort`,
+      ].join(' && '),
+      // 「エディタを開く」のリンクの先 (packages/verify/vite.config.ts)
+      env: { VITE_EDITOR_URL: EDITOR_ORIGIN },
+      cwd: '../..',
+      port: VERIFY_PREVIEW_PORT,
       reuseExistingServer: false,
       timeout: 240_000,
       stdout: 'pipe',

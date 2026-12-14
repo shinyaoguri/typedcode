@@ -13,8 +13,8 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  * 他の spec の相手は手元のサーバ (vite dev / 手元で build した dist の vite preview + wrangler dev) だけで、
  * secrets を入れて build し直した配信物・本物の staging Worker (session/start・checkpoint/sign・CORS)・
  * Cloudflare の配信 (COEP などのヘッダの下での Turnstile の読み込み) の組み合わせを利用者の操作として
- * 通したことが無い。ここでは `/casual` で打鍵 → export → verify-cli (fast) と、同じ ZIP を配信物の
- * `/verify/` に入れるところまでを、配信物の URL に対して 1 本で通す。
+ * 通したことが無い。ここでは `/casual` で打鍵 → export → verify-cli (fast) と、同じ ZIP を verify の配信物
+ * (別の Pages プロジェクト・別の origin。#857。`E2E_DEPLOYED_VERIFY_URL` の `/`) に入れるところまでを、1 本で通す。
  *
  * 見るもの:
  * - console error / pageerror が 0 件 (production-build.spec と同じ収集。Cloudflare Web Analytics は除外)
@@ -23,7 +23,7 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  *   手元の E2E 鍵ではなく staging の Worker が署名した証拠
  * - sessionStartToken があり root がアンカーされ、`--analysis-bundle` の temporal が `anchored`
  *   (happy-path.spec の ④⑤ と同じ判定)
- * - 配信物の `/verify/` の判定の状態契約が verify-cli の判定と一致する (`expectWebCliParity`)
+ * - verify の配信物の判定の状態契約が verify-cli の判定と一致する (`expectWebCliParity`)
  *
  * 見ないもの: 本物の Turnstile。staging (と PR プレビュー) は Cloudflare の公開テストキー (常に通る) で
  * 動かし、staging の Worker はテストキーの結果を staging でだけ受け付ける (ADR-0049)。production は
@@ -32,9 +32,17 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  * dev フック (`__tcTestInsertBlock` / `__tcTestSnapshot`) は配信物に無いので使わない (打鍵は実キー入力)。
  *
  * 実行 (専用の playwright.deployed.config.ts。既定・build の config からは外してある):
- *   E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev npm run test:deployed -w @typedcode/e2e
- * CI では deploy.yml の e2e-staging job が、deploy-staging が出したその deploy の URL を渡す。
+ *   E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.typedcode-verify.pages.dev \
+ *     npm run test:deployed -w @typedcode/e2e
+ * CI では deploy.yml の e2e-staging job が、deploy-staging が出したその deploy の URL (editor と verify) を渡す。
  */
+
+/** verify の配信物のルート (playwright.deployed.config.ts が未設定なら止める) */
+function deployedVerifyUrl(): string {
+  const url = process.env.E2E_DEPLOYED_VERIFY_URL;
+  if (!url) throw new Error('E2E_DEPLOYED_VERIFY_URL is not set (playwright.deployed.config.ts requires it)');
+  return new URL('/', url).toString();
+}
 
 /**
  * staging の Worker の checkpoint 署名鍵 (`packages/shared/src/checkpointKeys/registry.ts` の `environment: 'staging'`)。
@@ -53,9 +61,8 @@ test('staging の期待する署名鍵が registry に staging の鍵として a
   expect(entry!.environment).toBe('staging');
 });
 
-test('deployed: casual で打鍵 → export が staging の署名付きで verify-cli と配信物の /verify/ を通る', async ({
+test('deployed: casual で打鍵 → export が staging の署名付きで verify-cli と verify の配信物を通る', async ({
   page,
-  baseURL,
 }) => {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
@@ -80,7 +87,7 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
 
   // ② verify-cli (fast) が pass する。三層保証は `--analysis-bundle` から読む。
   // staging の Worker が署名した proof なので、staging の鍵を時刻証拠に数える `--allow-staging-keys` を付ける
-  // (既定の verify-cli は production の鍵だけを数える。#321)。配信物の /verify/ は staging のビルドなので同じ範囲を信頼する。
+  // (既定の verify-cli は production の鍵だけを数える。#321)。verify の配信物は staging のビルドなので同じ範囲を信頼する。
   const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast', '--allow-staging-keys']);
   expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
   expect(cli.verdicts.length).toBeGreaterThan(0);
@@ -113,10 +120,10 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
   );
   expect(cli.verdicts[0]!.assurance.temporal, 'an honest session is anchored up to its final event').toBe('anchored');
 
-  // ⑤ 同じ ZIP を配信物の /verify/ に入れ、判定の状態契約が verify-cli の判定と一致する。
+  // ⑤ 同じ ZIP を verify の配信物 (別の origin。#857) に入れ、判定の状態契約が verify-cli の判定と一致する。
   const names = await proofNames(zipPath);
   expect(names.length).toBeGreaterThan(0);
-  const web = new VerifyWebApp(page, new URL('/verify/', baseURL).toString());
+  const web = new VerifyWebApp(page, deployedVerifyUrl());
   await web.open('fast');
   await web.load([zipPath]);
   expectWebCliParity(await web.readVerdicts(names), cli);
