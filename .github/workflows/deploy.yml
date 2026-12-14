@@ -175,6 +175,10 @@ jobs:
   # spec の増加 (#346) を吸収するため Playwright の --shard で分割して並列に走らせる。
   # 分割数は下の matrix の 1 か所でだけ決め、--shard の分母・job 名・summary の見出しは
   # strategy.job-total から取る (#772: 2 分割では shard が 30 分の timeout に届いたので 3 分割にした)。
+  # #1037 で 16 分割にし、--fully-parallel でファイルではなくテスト単位に分配する (重いファイルが 1 組に偏って
+  # 全体を遅らせないため)。各組は playwright.config.ts の workers: 2 のまま。--fully-parallel はこの PR ゲートだけに渡し、
+  # nightly・撮影・ベンチ・手元の実行は config の fullyParallel: false のまま。全 shard の和が分割なしと同じテストを
+  # 各 1 回ずつ流すことは packages/e2e/scripts/shard-coverage.test.mjs (check job) が --list で照合する。
   # matrix の job の check 名は `e2e (shard 1/3)` のように変わるので、required check と
   # deploy-* の `needs: [test, check, e2e]` が参照する `e2e` は下の集約 job が名乗る。
   # --------------------------------------------------------------------
@@ -187,10 +191,10 @@ jobs:
     # timeout はその実測に余裕を持たせた上限。実測が近づいたら見直す。
     timeout-minutes: 30
     strategy:
-      # 片方の shard が落ちても、もう片方の失敗も見えるよう最後まで走らせる。
+      # ある shard が落ちても、他の shard の失敗も見えるよう最後まで走らせる。
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -229,7 +233,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run E2E shard ${{ matrix.shard }}/${{ strategy.job-total }} (editor → export → verify-cli / verify Web)
-        run: npm run test -w @typedcode/e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: npm run test -w @typedcode/e2e -- --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       # 本番ビルド (vite build → vite preview) のスモーク。上の round-trip は
       # vite dev サーバに対して走るため、バンドル変換やチャンク分割に起因する退行を
