@@ -440,6 +440,116 @@ describe('handleSignCheckpoint', () => {
     }
   });
 
+  // ---------- KV の結果の見分け方 (#1012) ----------
+  //
+  // 「認証も /health も通るのに署名が届かない」(#1005) を、運用では HTTP ステータス・エラーコード・Workers のログの
+  // 組で切り分ける (docs/runbook.md)。正常・KV の読み取り失敗・初回の保存失敗・後続の保存失敗の 4 つがその組で
+  // 互いに区別でき、後続の保存失敗は応答 (200 + envelope) では正常と同じで、ログ (#1006) だけで見分けられることを固定する。
+
+  describe('telling KV outcomes apart (#1012)', () => {
+    type Outcome = 'normal' | 'read-failure' | 'first-write-failure' | 'later-write-failure';
+
+    interface Observed {
+      status: number;
+      code: string | null;
+      hasEnvelope: boolean;
+      /** `[checkpoint] ` で始まる console.error の 1 つ目の引数 (原因の文言を除いた固定部分) */
+      logs: string[];
+    }
+
+    /**
+     * 新しい KV で、指定した結果になる署名を 1 回行って見え方を返す。初回の保存失敗は 1 つ目の署名
+     * (checkpointIndex 0) が対象。それ以外は 1 つ目を正常に済ませ、2 つ目 (checkpointIndex 1) を対象にする。
+     * `logText` は console.error の全引数を文字列にしたもの (ログに何が載るかの検査用)。
+     */
+    async function observe(outcome: Outcome): Promise<Observed & { logText: string }> {
+      kv = new MockKV();
+      env = { ...env, CHECKPOINT_SESSIONS: kv as unknown as KVNamespace };
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        let request = makeRequest(makeInput());
+        if (outcome === 'first-write-failure') {
+          kv.failNextPut = true;
+        } else {
+          const first = await sign(makeRequest(makeInput()));
+          expect(first.status).toBe(200);
+          errorSpy.mockClear();
+          request = makeRequest(makeInput({ checkpointIndex: 1, previousSignedCheckpointHash: 'e'.repeat(64) }));
+          if (outcome === 'read-failure') kv.failNextGet = true;
+          if (outcome === 'later-write-failure') kv.failNextPut = true;
+        }
+        const res = await sign(request);
+        const body = (await res.json()) as Partial<SignResponseBody & ErrorResponseBody>;
+        const calls = errorSpy.mock.calls;
+        return {
+          status: res.status,
+          code: body.code ?? null,
+          hasEnvelope: body.envelope !== undefined,
+          logs: calls.map((args) => String(args[0])).filter((first) => first.startsWith('[checkpoint] ')),
+          logText: calls
+            .map((args) => args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
+            .join('\n'),
+        };
+      } finally {
+        errorSpy.mockRestore();
+      }
+    }
+
+    it('distinguishes normal, KV read failure, first write failure and later write failure by status, code and log', async () => {
+      const expected: Record<Outcome, Observed> = {
+        normal: { status: 200, code: null, hasEnvelope: true, logs: [] },
+        'read-failure': {
+          status: 503,
+          code: 'SESSION_STATE_UNAVAILABLE',
+          hasEnvelope: false,
+          logs: ['[checkpoint] KV read failed:'],
+        },
+        'first-write-failure': {
+          status: 503,
+          code: 'SESSION_PERSIST_FAILED',
+          hasEnvelope: false,
+          logs: ['[checkpoint] initial session record write failed:'],
+        },
+        // 応答は正常と同じ (200 + envelope)。違いはログだけ
+        'later-write-failure': {
+          status: 200,
+          code: null,
+          hasEnvelope: true,
+          logs: ['[checkpoint] session record write failed (best-effort):'],
+        },
+      };
+      const observed: Partial<Record<Outcome, Observed>> = {};
+      for (const outcome of Object.keys(expected) as Outcome[]) {
+        const { logText: _, ...seen } = await observe(outcome);
+        observed[outcome] = seen;
+      }
+      expect(observed).toEqual(expected);
+      // どの 2 つも同じ見え方にならない
+      expect(new Set(Object.values(observed).map((o) => JSON.stringify(o))).size).toBe(4);
+    });
+
+    it('leaves the stored record at the previous checkpoint after a later write failure', async () => {
+      await observe('later-write-failure');
+      const stored = JSON.parse(kv.store.get('session:test-session:tab-1')!) as {
+        lastCheckpointIndex: number;
+        signedCount: number;
+      };
+      // 応答は index 1 の envelope だが、record は index 0 のまま (次に書けた署名で追従する。kv.md)
+      expect(stored.lastCheckpointIndex).toBe(0);
+      expect(stored.signedCount).toBe(1);
+    });
+
+    it('keeps the sessionId and tabId out of the KV failure logs', async () => {
+      // 運用の記録にログを写すとき、利用者を特定できる値が混ざらない (docs/runbook.md)
+      for (const outcome of ['read-failure', 'first-write-failure', 'later-write-failure'] as const) {
+        const { logText } = await observe(outcome);
+        expect(logText, outcome).toContain('[checkpoint] ');
+        expect(logText, outcome).not.toContain('test-session');
+        expect(logText, outcome).not.toContain('tab-1');
+      }
+    });
+  });
+
   // ---------- sessionStartToken 前提化 (ADR-0027 / #136) ----------
 
   it('rejects a request without a sessionStartToken and pays no KV cost (TOKEN_REQUIRED)', async () => {
@@ -663,9 +773,21 @@ describe('handleSignCheckpoint', () => {
   it('rejects a malformed session record with 503 instead of throwing', async () => {
     // record を null 扱いにすると既存セッションに別の firstSeenAt で署名してしまう (#151 と同じ罠)。
     kv.store.set('session:test-session:tab-1', JSON.stringify([]));
-    const res = await sign(makeRequest(makeInput({ tabId: 'tab-1' })));
-    expect(res.status).toBe(503);
-    expect(((await res.json()) as ErrorResponseBody).code).toBe('SESSION_STATE_UNAVAILABLE');
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await sign(makeRequest(makeInput({ tabId: 'tab-1' })));
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as ErrorResponseBody).code).toBe('SESSION_STATE_UNAVAILABLE');
+      // ログに KV のキー (sessionId と tabId を含む) を載せない (docs/runbook.md)
+      const logText = errorSpy.mock.calls
+        .map((args) => args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
+        .join('\n');
+      expect(logText).toContain('malformed session record');
+      expect(logText).not.toContain('test-session');
+      expect(logText).not.toContain('tab-1');
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   // ---------- serverTimestamp の単調クランプ (#226) ----------
