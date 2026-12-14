@@ -16,7 +16,8 @@ import {
   loadTurnstileScript,
   type VerificationResult,
 } from '../services/TurnstileService.js';
-import { PRE_EXPORT_VERIFICATION_BUDGET_MS } from '../config/timeouts.js';
+import { PRE_EXPORT_VERIFICATION_BUDGET_MS, SIGNING_FLUSH_TIMEOUT_MS } from '../config/timeouts.js';
+import { describeSigningShortfall } from '../services/SignedCheckpointService.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
@@ -374,9 +375,9 @@ export class ProofExporter {
   }
 
   /**
-   * ダウンロードの後に、ZIP に入れたのと同じ proof.json (全タブ分) をその版の検証器にかけて
-   * 結果を通知する (#586。#779 で全タブ版へ移した)。検証器は仕様で分ける (`selfVerify.ts`。legacy は
-   * `verifyProofFile`、typing-proof@1 は `verifyProofBySpec`。#935)。
+   * ダウンロードの後に、ZIP に入れたのと同じ proof.json (全タブ分) を検証器にかけて
+   * 結果を通知する (#586。#779 で全タブ版へ移した)。検証器は仕様で分けず、どの proof も shared の
+   * 仕様別の入口 `verifyProofBySpec` に通す (`selfVerify.ts`。#935 / #1034)。
    *
    * 全部 valid なら成功、1 つでも invalid か検証の throw があれば `export.verifyFailed` を 1 回だけ出す
    * (通知の欄は 1 つで、続けて出すと上書きされるため)。
@@ -391,7 +392,8 @@ export class ProofExporter {
       let allValid = true;
       for (const proofJson of proofJsons) {
         const verification = await verifyExportedProof(JSON.parse(proofJson), new Date().toISOString());
-        console.log('[TypedCode] Verification result:', verification.legacy ?? verification);
+        // e2e (export-during-verify.spec.ts) はこのログの `valid` を読む。`spec` に仕様別の入口の結果がそのまま入る
+        console.log('[TypedCode] Verification result:', verification);
         if (!verification.valid) allValid = false;
       }
       this.callbacks.onNotification?.(
@@ -503,10 +505,13 @@ export class ProofExporter {
         const proof = isV1 ? await tab.typingProof.exportProofV1(content) : await tab.typingProof.exportProof(content);
 
         // 最終 checkpoint が作成された直後で signing が pending な可能性がある。
-        // JSON シリアライズ前に最大 5 秒待機して envelope を反映させる。
-        const flushResult = await tab.signedCheckpointService?.waitForFlush(5000);
-        if (flushResult && !flushResult.flushed) {
-          console.warn(`[ProofExporter] tab ${tab.id}: ${flushResult.remaining} unsigned checkpoint(s) at export time`);
+        // JSON シリアライズ前に最大 5 秒待機して envelope を反映させる。待機は送信の完了を待たず期限で返り (#1009)、
+        // 下のシリアライズまで await を挟まないので、後から届いた署名はこの ZIP の proof を変えない (次の export に載る)。
+        // 待ち行列が空でも断念した cp があれば署名不足なので、`flushed` ではなく結果の区分で警告する (export は止めない)
+        const flushResult = await tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS);
+        const signingShortfall = flushResult ? describeSigningShortfall(flushResult) : null;
+        if (signingShortfall) {
+          console.warn(`[ProofExporter] tab ${tab.id}: ${signingShortfall}`);
         }
 
         const {

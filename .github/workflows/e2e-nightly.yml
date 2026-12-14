@@ -69,7 +69,10 @@ jobs:
             playwright-browsers-${{ runner.os }}-
 
       - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+        # 使わない Microsoft の apt 配信元を外してから入れる (403 で apt-get update ごと落ちるため。#993)
+        run: |
+          sudo "$(command -v node)" scripts/drop-apt-sources.mjs
+          npx playwright install --with-deps chromium
 
       # retries を 0 にする: シードを指定しない run ではリトライのたびに別のシードになり、
       # 失敗した列が「リトライで通った」として消えてしまうため。

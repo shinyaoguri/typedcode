@@ -37,7 +37,7 @@ EXAM_SIGNING_KEY_JWK='{...秘密鍵JWK...}' EXAM_SIGNING_KEY_ID=<keyId> \
    `ExamStartGate`（全画面）で監督コード（手順 2 の値）を入力 → 開始。
 3. 署名検証 → 復号が通り、問題が表示される。タイプしてから問題パネルの
    「ログをダウンロード」で証明 ZIP を取得。
-4. その ZIP を `/verify` に投入 → exam 束縛カードで root 束縛を確認。
+4. その ZIP を検証アプリ (verify。editor の `/verify` から転送される別 origin) に投入 → exam 束縛カードで root 束縛を確認。
    「問題パッケージを読み込む」で `/tmp/p1.tcexam` を渡すと署名/packageHash/内容まで完全検証。
 
 > dev 鍵は `localKeys.ts`（gitignore 済み）にのみ置く。registry.ts は本番運用鍵のみを

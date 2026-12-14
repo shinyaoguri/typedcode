@@ -74,10 +74,10 @@ e2e の後も手元の verifier が偽の出題者鍵を信頼し続ける。#22
 エディタが起動しない**状態で CI が緑のまま main に載った。
 
 そのため [playwright.build.config.ts](playwright.build.config.ts) を別に持ち、
-`vite build` → `vite preview` (:4173) に対して
+`vite build` → `vite preview` (editor :4173、verify は別ポート :4174 = 別 origin) に対して
 [tests/production-build.spec.ts](tests/production-build.spec.ts) だけを走らせる
-(`npm run test:build`)。verify と author も build し、deploy と同じく editor の dist に
-(verify は `verify/`、author は `author.html` と `author-assets/`) 重ねて ([scripts/stage-pages-dist.mjs](../../scripts/stage-pages-dist.mjs)) `/verify/` と `/author.html` で開く。既定の `playwright.config.ts` は `testIgnore` でこの spec を
+(`npm run test:build`)。verify と author も build する。author は deploy と同じく editor の dist に
+(`author.html` と `author-assets/`) 重ねて ([scripts/stage-pages-dist.mjs](../../scripts/stage-pages-dist.mjs)) `/author.html` で開き、verify は本番と同じく別の origin (verify の dist の vite preview) の `/` で開く (#857)。既定の `playwright.config.ts` は `testIgnore` でこの spec を
 外しているので、dev 向けシナリオの挙動は変わらない。
 
 ## 見た目・動きの証跡 (`npm run shots`)
@@ -135,7 +135,7 @@ CI には `.dev.vars` も `editor/.env` も存在しない (gitignore)。`npm ru
 (片方だけ別の worktree から持ってきた、`localKeys.ts` が `.example` から作り直された、など)、
 食い違ったままだと workers が署名を拒否して e2e が「署名 0 件」で落ちるため。
 
-CI ジョブは `.github/workflows/deploy.yml` の `e2e-shard` (Playwright の `--shard` で 3 分割した
+CI ジョブは `.github/workflows/deploy.yml` の `e2e-shard` (Playwright の `--shard` と `--fully-parallel` で 16 分割した
 matrix。`test:build` は shard 1 だけ) と、全 shard の成功を要求する集約 job `e2e`。
 `build-preview` / `deploy-staging` / `deploy-production` は `[test, check, e2e]` でゲートされ、
 main ruleset の required check も `e2e`。
@@ -199,7 +199,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | verify-web-parity.spec.ts | export ZIP を検証 Web に入れ、data-* の状態契約 (status / integrity / temporal / pure-typing / 総合判定) が同じ ZIP に対する verify-cli の判定と一致する。改ざん ZIP は Web も CLI も拒否。検証規則を持たない version (1.0.0・1.1.0・2.0.0 など) は、Web も CLI も「対応していない版」として拒否し、整合性は `not-evaluated` (#995) |
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
-| production-build.spec.ts | 本番ビルドの verify (`/verify/`) が proof を読んで状態契約の属性を出す |
+| production-build.spec.ts | 本番ビルドの verify (別 origin の vite preview の `/`。#857) が proof を読んで状態契約の属性を出す |
 
 > Web↔CLI で比べられるのは合否 (`data-status` error ⇔ CLI の `valid=false`、総合判定 failed も同じ軸) と
 > 三層保証 (`--analysis-bundle` の assurance)。success / warning・verified / partial の区別は Web だけの

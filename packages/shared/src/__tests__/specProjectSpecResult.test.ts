@@ -156,7 +156,7 @@ describe('projectSpecResult: integrityValid', () => {
 });
 
 describe('projectSpecResult: inputs the spec verifier could not take', () => {
-  it('fails an input the spec verifier could not take as a version failure, naming the verifier given by the app', () => {
+  it('fails an input the spec verifier could not take, naming the verifier given by the app', () => {
     const unsupported: Verified = {
       ...casual,
       spec: { ...casual.spec, support: { status: 'unsupported', code: 'kind-not-registered' } },
@@ -165,12 +165,10 @@ describe('projectSpecResult: inputs the spec verifier could not take', () => {
     expect({
       support,
       valid: result.valid,
-      versionStatus: result.versionStatus,
       errorMessage: result.errorMessage,
     }).toEqual({
       support: { status: 'unsupported', code: 'kind-not-registered' },
       valid: false,
-      versionStatus: 'malformed',
       errorMessage:
         'Unsupported proof spec (kind / specVersion is not registered in this verifier; use an up-to-date verify-cli)',
     });
@@ -186,6 +184,15 @@ describe('projectSpecResult: inputs the spec verifier could not take', () => {
     const { result } = projectSpecResult({ proof, events: [], spec }, { verifierName: 'verify-cli' });
     expect(result.errorMessage).toContain(message);
     expect(result.errorMessage).not.toContain('PASSED');
+  });
+
+  it('never echoes an ill-formed self-declared version into the error message', async () => {
+    const hostile = '<img src=x onerror=alert(1)>';
+    const proof = { version: hostile, proof: { events: [] } };
+    const spec = await verifyProofBySpec(proof, frozenContext());
+    const { result } = projectSpecResult({ proof, events: [], spec }, { verifierName: 'verify-cli' });
+    expect(result.errorMessage).toContain('Proof version is missing or not in MAJOR.MINOR.PATCH form');
+    expect(result.errorMessage).not.toContain('<img');
   });
 
   it('leaves every check of an input that was not evaluated unsuccessful, and claims no signed checkpoint', async () => {

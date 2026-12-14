@@ -2,7 +2,7 @@
  * 受理ポリシー (#296 / ADR-0043)
  *
  * 「proof は改ざんされていないか」(整合性) と「この proof を採点で受理するか」(受理ポリシー) を
- * 分けて返すためのモジュール。整合性の判定は `verifyProofFile` が持ち、ここは整合性を通った proof に
+ * 分けて返すためのモジュール。整合性の判定は各仕様の検証器 (legacy 1.2.0 は `verifyProofFile`) が持ち、ここは整合性を通った proof に
  * 対して、採点者が opt-in で足す要件を**判定の材料 (検証済みの値) だけから**評価する純関数を持つ。
  *
  * - ADR-0016 (密度) / ADR-0017 (root アンカー) の gate を一般化したもの。かつて密度 gate は
@@ -20,7 +20,8 @@ import type { SignedCheckpointsVerificationResult } from './types.js';
 export interface AcceptancePolicy {
   /**
    * root がサーバアンカーされていること (ADR-0017。verify-cli の `--require-root-anchor`)。
-   * exam proof の免除は束縛が検証済み (`examBindingVerified`) のときだけ (#131)。
+   * exam proof の免除は束縛が検証済み (`examBindingVerified`) のときだけ (#131)。束縛を検証して合否を決めるのは
+   * 仕様別の入口 `verifyProofBySpec` で、呼び出し側が申告する口は無い (ADR-0054 §1 / #1034)。
    */
   requireRootAnchor?: boolean;
   /**

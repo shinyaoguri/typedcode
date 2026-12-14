@@ -4,7 +4,8 @@
  * 選び方は**静的な registry への完全一致だけ**。大小比較や「同じ major だから」で対応済みにしない。
  * 1.0.0・1.1.0 は、当時の出力を固定したファイルが無く、元の規則で検証できていると確かめられないので
  * `unsupported` を返す (2026-11-20 メンテナ決定)。公式 Web / CLI はすべての proof をこの識別で受けるので、
- * これらの版を受理しない (#995)。`verifyProofFile` に残る従来のゲート (`classifyProofVersion`) の撤去は #811。
+ * これらの版を受理しない (#995)。版の判定はこの registry だけが行う (`verifyProofFile` の入口にあった、下限と major の
+ * 比較で受理する従来のゲートは #1034 で撤去した)。
  *
  * 新形式 (`kind` + `specVersion`) は `typing-proof@1` だけを登録する (#914)。識別子が合っても構造が
  * typing-proof@1 の形 (system-spec §5.3) でなければ `malformed` で、legacy の検証器へは落とさない。

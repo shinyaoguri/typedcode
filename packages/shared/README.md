@@ -15,7 +15,7 @@ import type { FingerprintComponents, StoredEvent, ExportedProof } from '@typedco
 
 ### TypingProof
 
-ハッシュチェーンと Proof of Sequential Work (PoSW) を司るエンジン。モジュラ構成でハッシュ・PoSW・チェックポイント・統計を内部で分担しています。検証はしません (検証は下の「検証関数」)。
+ハッシュチェーンと Proof of Sequential Work (PoSW) を司るエンジン。モジュラ構成でハッシュ・PoSW・チェックポイント・統計を内部で分担しています。検証はしません (検証は下の「仕様別の検証」)。
 
 ```typescript
 const proof = new TypingProof();
@@ -32,8 +32,19 @@ await proof.recordEvent({
 // 証明データをエクスポート
 const exported = await proof.exportProof(finalContent);
 
-// 検証は TypingProof ではなく検証関数で行う (下の「検証関数」)。editor の export 後の自己検証も同じ呼び出し
-const result = await verifyProofFile({ ...exported, content: finalContent, language: 'c' }, undefined, { mode: 'fast' });
+// 検証は TypingProof ではなく仕様別の入口で行う (下の「仕様別の検証」)。editor の export 後の自己検証も同じ入口
+const result = await verifyProofBySpec(
+  { ...exported, content: finalContent, language: 'c' },
+  {
+    mode: 'fast',
+    trust: {
+      checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
+      checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false }),
+      examAuthorityKeys: EXAM_AUTHORITY_KEYS,
+    },
+    evaluationTime: new Date().toISOString(),
+  }
+);
 ```
 
 **主なメソッド:**
@@ -93,11 +104,10 @@ const proof = await parseZipBuffer(arrayBuffer);
 
 ### 検証関数
 
-```typescript
-import { verifyProofFile, verifyChain, verifyPoSW } from '@typedcode/shared';
+proof 全体の検証は、下の仕様別の入口 `verifyProofBySpec` で行う。legacy 1.2.0 の検証器の中身 `verifyProofFile` は shared の内部で、公開しない (#1034)。
 
-// フル検証
-const result = await verifyProofFile(proof);
+```typescript
+import { verifyChain, verifyPoSW } from '@typedcode/shared';
 
 // チェーンのみ検証 (記録中の proof なら proof.events を渡す)
 const chainResult = await verifyChain(events, onProgress, { skipPosw: false });
@@ -227,7 +237,7 @@ h_i = SHA-256(h_{i-1} || JSON(event_i) || PoSW_i)
 
 すべての公開定数の **唯一の真実** はソースコード:
 
-- バージョン定数 (`PROOF_FORMAT_VERSION`, `STORAGE_FORMAT_VERSION`, `MIN_SUPPORTED_VERSION`, `POSW_ITERATIONS`): [`src/version.ts`](src/version.ts)
+- バージョン定数 (`PROOF_FORMAT_VERSION`, `STORAGE_FORMAT_VERSION`, `POSW_ITERATIONS`): [`src/version.ts`](src/version.ts)
 - チェックポイントトリガ (`DEFAULT_MAX_EVENTS_PER_CHECKPOINT`, `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS`): [`src/typingProof/CheckpointManager.ts`](src/typingProof/CheckpointManager.ts)
 - 集計表は [docs/system-spec.md §定数一覧](../../docs/system-spec.md)
 

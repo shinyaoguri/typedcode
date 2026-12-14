@@ -14,12 +14,12 @@ import {
   projectSpecResult,
   verifyExamBinding,
   verifyProofBySpec,
-  verifyProofFile,
   type ExamBindingVerificationResult,
   type FullVerificationResult,
   type ProofFile,
   type SpecVerificationContext,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import {
   FULL_VERIFY_TIMEOUT_MS,
   frozenCheckpointKey,

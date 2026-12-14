@@ -23,7 +23,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { TypingProof, computeHash, verifyProofFile, runAnalysis } from '../index.js';
+import { TypingProof, computeHash, runAnalysis } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import { evaluateAnalysis, formatEvalReportMarkdown } from '../analysis/eval.js';
 import type { EvalLabel, EvalReport, LabeledAnalysis } from '../analysis/eval.js';
 import type { AnalysisReport } from '../analysis/types.js';

@@ -60,12 +60,12 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 
 **fail-closed**: 非 development で `ALLOWED_ORIGINS` が空 / 不一致なら拒否する。以前は未設定時に任意 Origin を reflect する fail-open だったが、staging/production の config に値を commit したため廃止した。**新しい環境を追加するときは `ALLOWED_ORIGINS` の設定が必須** (未設定だとフロントから API を読めない)。
 
-**editor と verify は同一 Pages プロジェクト** (`editor=/`, `verify=/verify`) にデプロイされるため origin は環境ごとに 1 つ。実際の設定:
+**API を呼ぶのは editor (+ author) の Pages プロジェクトだけ**なので、許可する origin はそのプロジェクトの分だけ。verify は別の Pages プロジェクト・別の origin (#857。production は `https://verify.typedcode.dev`) だが、Worker の API を呼ばないので `ALLOWED_ORIGINS` に足さない (ADR-0052 §3)。実際の設定:
 
 | 環境 | Worker | `ALLOWED_ORIGINS` | 理由 |
 |---|---|---|---|
 | production | `typedcode-api` | `https://typedcode.dev,https://typedcode.pages.dev` | カスタムドメイン + 既定 pages.dev |
-| staging | `typedcode-api-staging` | `https://*.typedcode.pages.dev` | staging デプロイ (`staging.typedcode.pages.dev`) + PR プレビュー (`<branch>.typedcode.pages.dev`) を許可 |
+| staging | `typedcode-api-staging` | `https://*.typedcode.pages.dev` | staging デプロイ (`staging.typedcode.pages.dev`) + PR プレビュー (`pr-<PR 番号>.typedcode.pages.dev`) を許可 |
 | dev (local) | (local) | 未設定 | `ENVIRONMENT=development` で localhost 自動許可 |
 
 `*.domain` wildcard は **1 段以上のサブドメインを要求** し (apex は含めない)、先頭リテラルドット要求で `https://eviltypedcode.pages.dev` のような prefix 偽装を弾く。`*.pages.dev` のように広げると他人の Pages サイトまで通るので**自プロジェクト配下に限定**すること (`<branch>.<project>.pages.dev` は自プロジェクトの branch alias に限られる)。新しいカスタムドメイン (例: `www.`) を足すときは production の `ALLOWED_ORIGINS` に追記する。
