@@ -23,13 +23,13 @@ import {
   createSessionStartToken,
   deriveAssurance,
   trustedCheckpointKeyEnvironments,
-  verifyProofFile,
   type AssuranceInput,
   type CheckpointKeyEnvironment,
   type FingerprintComponents,
   type FullVerificationResult,
   type SessionStartToken,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import { iterateSha256HexSync } from '../utils/hashUtils.js';
 import { buildSignedCheckpoints, createTestKey, type TestKey } from './fixtures/signedCheckpointFixtures.js';
 import { FULL_VERIFY_TIMEOUT_MS } from './fixtures/frozenProofFixtures.js';

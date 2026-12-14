@@ -8,13 +8,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  TypingProof,
-  computeHash,
-  verifyProofFile,
-  type ExamSessionContext,
-  type FingerprintComponents,
-} from '../index.js';
+import { TypingProof, computeHash, type ExamSessionContext, type FingerprintComponents } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 
 const createMockFingerprintComponents = (): FingerprintComponents => ({
   userAgent: 'Mozilla/5.0 (RootAnchorGate Test)',
