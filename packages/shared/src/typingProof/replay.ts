@@ -31,6 +31,17 @@ export function isDivergentContentSnapshot(event: StoredEvent, replayContentBefo
   return event.type === 'contentSnapshot' && typeof event.data === 'string' && event.data !== replayContentBeforeApply;
 }
 
+/**
+ * 内部ペーストの監査イベントか: `insertFromInternalPaste` で範囲 (`rangeOffset`) を持たない contentChange。
+ *
+ * editor は内部ペーストを 2 件で残す。この監査イベント (`data` は貼った文字列、`rangeLength` は**貼った文字数**) と、
+ * Monaco の変更から作る実際の挿入 (`rangeOffset` 付き) である。監査イベントは文書を変えないので、replay は読み飛ばし、
+ * 編集量を数える側 (`processSummary.ts`・`analysis/coverage.ts`) も挿入・削除に数えない (#991)。見分け方はここ 1 か所に置く。
+ */
+export function isInternalPasteAuditEvent(event: StoredEvent): boolean {
+  return event.type === 'contentChange' && event.inputType === 'insertFromInternalPaste' && event.rangeOffset == null;
+}
+
 /** Monaco の range (1-origin 行/列) を文書内 offset へ変換する。範囲外なら null。 */
 export function offsetFromRange(content: string, event: StoredEvent): number | null {
   if (typeof event.rangeOffset === 'number') {
@@ -72,7 +83,7 @@ export function applyReplayEventTolerant(content: string, event: StoredEvent): s
 
   if (event.type !== 'contentChange') return content;
 
-  if (event.inputType === 'insertFromInternalPaste' && event.rangeOffset == null) {
+  if (isInternalPasteAuditEvent(event)) {
     return content;
   }
 

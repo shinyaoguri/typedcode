@@ -361,3 +361,81 @@ describe('summarizeProcess — moments', () => {
     expect([...indexes].sort((a, b) => a - b)).toEqual(indexes);
   });
 });
+
+describe('summarizeProcess — internal paste audit events (#991)', () => {
+  /** 打鍵の挿入 (rangeOffset 付き。Monaco の変更から作る contentChange の形) */
+  function typed(timestamp: number, offset: number, text: string): StoredEvent {
+    return makeEvent({
+      type: 'contentChange',
+      timestamp,
+      inputType: 'insertText',
+      data: text,
+      rangeOffset: offset,
+      rangeLength: 0,
+    });
+  }
+
+  function copy(timestamp: number, text: string): StoredEvent {
+    return makeEvent({ type: 'copyOperation', timestamp, data: text });
+  }
+
+  /**
+   * 内部ペーストの記録: 監査イベント (rangeOffset なし・rangeLength は貼った文字数。文書は変えない) と、
+   * 実際の挿入 (rangeOffset 付き。選択範囲を置き換えるなら rangeLength はその長さ) の 2 件
+   */
+  function internalPaste(timestamp: number, offset: number, text: string, replacedLength = 0): StoredEvent[] {
+    return [
+      makeEvent({
+        type: 'contentChange',
+        timestamp,
+        inputType: 'insertFromInternalPaste',
+        data: text,
+        rangeLength: text.length,
+      }),
+      makeEvent({
+        type: 'contentChange',
+        timestamp: timestamp + 1,
+        inputType: replacedLength > 0 ? 'replaceContent' : 'insertText',
+        data: text,
+        rangeOffset: offset,
+        rangeLength: replacedLength,
+      }),
+    ];
+  }
+
+  it('counts a copy-and-append internal paste once and as no deletion', () => {
+    const s = summarizeProcess([typed(0, 0, 'abcde'), copy(100, 'abcde'), ...internalPaste(200, 5, 'abcde')]);
+    expect({
+      insertedChars: s.insertedChars,
+      deletedChars: s.deletedChars,
+      contentChangeCount: s.contentChangeCount,
+      deletionRatio: s.deletionRatio,
+    }).toEqual({ insertedChars: 10, deletedChars: 0, contentChangeCount: 2, deletionRatio: 0 });
+  });
+
+  it('does not let an audit event lengthen the deletion run it follows', () => {
+    const s = summarizeProcess([typed(0, 0, 'abcde'), del(100, 2), copy(200, 'abc'), ...internalPaste(300, 3, 'abc')]);
+    expect(s.moments.find((x) => x.kind === 'largest-deletion')?.value).toBe(2);
+  });
+
+  it('does not let an audit event add to the input right after a focus return', () => {
+    const text = 'x'.repeat(PROCESS_FOCUS_BURST_MIN_CHARS + 10);
+    const s = summarizeProcess([
+      typed(0, 0, text),
+      copy(100, text),
+      focus(200, false),
+      focus(5_000, true),
+      ...internalPaste(5_100, text.length, text),
+    ]);
+    expect(s.moments.find((x) => x.kind === 'focus-return-burst')?.value).toBe(text.length);
+  });
+
+  it('still counts the selection an internal paste replaces as deleted characters', () => {
+    const s = summarizeProcess([
+      typed(0, 0, 'hello world'),
+      copy(100, 'hello'),
+      ...internalPaste(200, 6, 'hello', 'world'.length),
+    ]);
+    expect(s.deletedChars).toBe('world'.length);
+  });
+});
