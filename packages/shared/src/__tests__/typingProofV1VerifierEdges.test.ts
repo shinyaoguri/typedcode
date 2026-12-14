@@ -22,6 +22,7 @@ import {
 } from '../specs/typingProofV1/index.js';
 import type { ExportedProofV1 } from '../types.js';
 import {
+  checkpointContentHashV1,
   cloneV1,
   createV1TestKeys,
   examFixtureV1,
@@ -208,6 +209,23 @@ describe('typing-proof@1 signed checkpoint time order', () => {
     expect((await verify(proof, { mode: 'fast' })).checks.signedCheckpoints).toEqual({
       status: 'fail',
       code: 'signed-checkpoint-invalid',
+    });
+  });
+});
+
+describe('typing-proof@1 session anchor edges', () => {
+  it('fails the session anchor with token-session-mismatch when an unsigned checkpoint precedes the signed ones of another session', async () => {
+    // token の流用の検査は「最初の署名 cp」の sessionId を見る。先頭が未署名 cp の並びで、それを読み飛ばさずに
+    // 「最初の cp」を見ると sessionId が無いので検査ごと素通りする (#988)
+    const base = await recordV1Proof('class', await sessionAnchorV1(keys));
+    const first = base.proof.events[1]!;
+    base.checkpoints = [
+      { eventIndex: 1, hash: first.hash, timestamp: first.timestamp, contentHash: checkpointContentHashV1(first.data) },
+    ];
+    const proof = await signCheckpointsV1(base, keys.checkpoint, { eventIndexes: [3], sessionId: 'v1-session-other' });
+    expect((await verify(proof, { mode: 'fast' })).checks.sessionAnchor).toEqual({
+      status: 'fail',
+      code: 'token-session-mismatch',
     });
   });
 });
