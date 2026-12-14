@@ -143,6 +143,8 @@ jobs:
       #   - setup-env: e2e の環境準備。既存の .dev.vars の署名鍵と localKeys.ts の食い違いを検知する (#388)。
       #     setup の後も git status が clean であること (#338)
       #   - server-identity: e2e が使う dev サーバがこの作業ツリーのものかの照合 (#552)
+      #   - shard-coverage: 下の e2e-shard の分割と引数で、全 shard の和が分割なしの通常 E2E と同じテストを
+      #     各 1 回ずつ流すこと (playwright --list で照合。#1037)
       # - scripts/e2e-flaky.test.mjs: e2e-shard / e2e-flaky-report が使う flaky の収集 (#583)。
       - name: Test scripts (node:test)
         run: node --test 'scripts/*.test.mjs' 'packages/e2e/scripts/*.test.mjs'
