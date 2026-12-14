@@ -372,8 +372,6 @@ export function projectSpecResult(
   const untrustedTokenKey =
     checks.sessionAnchor.status === 'not-applicable' ? untrustedEnvironmentKeys(spec, 'session-token')[0] : undefined;
   if (untrustedTokenKey) result.rootAnchorUntrustedKey = untrustedTokenKey;
-  // 仕様の検証器に渡せない入力は、legacy の版のゲートと同じ「版の不合格」に写す。理由の区別は `support` が持つ
-  if (!supported) result.versionStatus = 'malformed';
 
   return {
     result,
