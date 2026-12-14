@@ -2,7 +2,9 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { appRedirectLocation } from '../../scripts/dev-redirect.mjs';
+import { applyAppOrigin } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
+import { renderVerifyRedirects, verifyRedirectTarget } from '../../scripts/pages-redirects.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 import {
   CROSS_ORIGIN_ISOLATION_HEADERS,
@@ -44,6 +46,12 @@ const editorPort = Number(process.env.EDITOR_PORT) || 5173;
 const verifyPort = Number(process.env.VERIFY_PORT) || 5174;
 const authorPort = Number(process.env.AUTHOR_PORT) || 5175;
 
+// verify の origin (#857)。verify は別の Pages プロジェクト・別の origin で配るので、「証明を検証」のリンク (index.html の
+// `%VITE_VERIFY_URL%`) と、旧入口 `/verify` の転送先 (下の verifyRedirectsFile) をビルドごとに決める。`VITE_VERIFY_URL` が
+// あればそれ、無ければ dev は手元の verify の dev サーバ、build と preview は production の正規の origin
+// (scripts/app-origins.mjs)。process.env に入れるので、Vite が後で集める env (HTML の置換と import.meta.env) にも同じ値が入る
+const verifyOrigin = applyAppOrigin('verify', { env: process.env, dev: process.env.NODE_ENV !== 'production' });
+
 // ランチャー (scripts/dev.mjs) がポート割当した場合、.env の VITE_API_URL が
 // ローカル既定 (http://localhost:<port>) のままなら実際の workers ポートへ追従させる。
 // staging 等の外部 URL を明示している場合は触らない。
@@ -59,8 +67,9 @@ if (workersPort) {
 
 // 本番 (Cloudflare Pages) の `_headers` と `vite preview` のヘッダ (COOP / COEP / CSP) を、同じ規則から作る (#411 / #897)。
 // CSP の connect-src に入る API の origin はビルドごとに違う (`VITE_API_URL`) ので、静的な `public/_headers` には
-// 書かず、ビルドで dist の直下に `_headers` を出す。deploy は editor の dist を土台に verify を `verify/`、author を `author.html` として
-// 重ねる (scripts/stage-pages-dist.mjs) ので、この `_headers` が配信物の直下になり、`/verify/*` と `/author` にも掛かる。
+// 書かず、ビルドで dist の直下に `_headers` を出す。deploy は editor の dist を土台に author を `author.html` として
+// 重ねる (scripts/stage-pages-dist.mjs) ので、この `_headers` が配信物の直下になり、`/author` にも掛かる。verify は別の origin で
+// 自分の `_headers` を持つ (packages/verify/vite.config.ts。#857)。
 // 規則はパスごとに違う (runner のページと Wasmer の worker は CSP を差し替える) ので、preview は要求のパスごとに
 // Pages と同じ当て方 (`effectiveHeaders`) で付ける。値の正本と許可の理由は src/config/deliveryHeaders.ts。
 // dev サーバには CSP を付けない (Vite の HMR の client が inline script と WebSocket を使う。runner のページだけは
@@ -90,9 +99,32 @@ function deliveryHeadersFile(): Plugin {
   };
 }
 
+// editor の origin に残る検証画面の旧入口 `/verify`・`/verify/...` を verify の origin へ 302 で転送する (#857)。本番 (Cloudflare Pages)
+// には dist の直下の `_redirects` で、`vite preview` には同じ規則 (scripts/pages-redirects.mjs) の middleware で返す。転送はヘッダ付け
+// (deliveryHeadersFile) より前に置き、302 の応答には配信ヘッダを付けない。dev サーバの `/verify` は下の app-dev-redirect が
+// verify の dev サーバへ返す (configurePreviewServer だけなので dev には効かない)。
+function verifyRedirectsFile(): Plugin {
+  return {
+    name: 'verify-redirects',
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const location = verifyRedirectTarget(req.url, verifyOrigin);
+        if (!location) return next();
+        res.statusCode = 302;
+        res.setHeader('Location', location);
+        res.end();
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: '_redirects', source: renderVerifyRedirects(verifyOrigin) });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     ...codeRuntime.plugins,
+    verifyRedirectsFile(),
     deliveryHeadersFile(),
     // vite-plugin-top-level-await は使わない (#255)。このプラグインは
     // チャンクの全エクスポートを先頭の let へ巻き上げて本体を async IIFE で包むため、
@@ -102,8 +134,8 @@ export default defineConfig({
     // dev サーバで `/verify` と `/author` (と、その配下) を、verify / author の dev サーバへ 302 でリダイレクトする (#829 / #807)。
     // 転送 (server.proxy) にすると、どちらの dev も `base: '/'` なので返る HTML の `/src/main.ts` を
     // ブラウザが editor のオリジンで解決し、editor の main.ts が別アプリの HTML の上で走って落ちる。
-    // 本番 / preview は dist の `verify/` (verify の `base: '/verify/'`) と `author.html` (scripts/stage-pages-dist.mjs が
-    // 重ねる。Pages の clean URL が `/author` を返す) をそのまま返すので、dev だけの処理。
+    // 本番 / preview の `/verify` は verify の origin へ転送し (verifyRedirectsFile)、`/author` は `author.html`
+    // (scripts/stage-pages-dist.mjs が重ねる。Pages の clean URL が `/author` を返す) をそのまま返すので、dev だけの処理。
     {
       name: 'app-dev-redirect',
       configureServer(server) {
@@ -135,10 +167,11 @@ export default defineConfig({
     },
   },
   preview: {
-    // preview は dist の配信なので、deploy と同じく dist の `verify/` (e2e の playwright.build.config.ts が
-    // 重ねる) をそのまま返す。dev の `/verify` と `/author` のリダイレクト (app-dev-redirect) は configureServer
-    // だけなので preview には効かない。preview.proxy は未指定だと server.proxy を引き継ぐので、server.proxy
-    // に `/verify` を足すときはここで打ち消すこと (dev の verify サーバへ転送されて 502 になる)。
+    // preview は dist の配信なので、deploy と同じく `/verify` を verify の origin へ 302 で返す (verifyRedirectsFile の
+    // middleware。e2e の playwright.build.config.ts は verify を別の preview で立て、その origin を VITE_VERIFY_URL で渡す)。
+    // dev の `/verify` と `/author` のリダイレクト (app-dev-redirect) は configureServer だけなので preview には効かない。
+    // preview.proxy は未指定だと server.proxy を引き継ぐので、server.proxy に `/verify` を足すときはここで打ち消すこと
+    // (転送より先に dev の verify サーバへの proxy が当たり、preview では 502 になる)。
     proxy: {},
     // headers (COOP / COEP / CSP) は deliveryHeadersFile が要求のパスごとに入れる (本番の `_headers` と同じ規則)
   },

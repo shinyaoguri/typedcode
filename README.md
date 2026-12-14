@@ -72,7 +72,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 ## ライブデモ
 
 - **エディタ**: [https://typedcode.dev](https://typedcode.dev)
-- **検証アプリ**: [https://typedcode.dev/verify](https://typedcode.dev/verify)
+- **検証アプリ**: [https://verify.typedcode.dev](https://verify.typedcode.dev) (エディタとは別の origin。エディタの `https://typedcode.dev/verify` はここへ転送される。#857 を含む正式版より前の production では、`/verify` が検証アプリそのもの)
 
 ## クイックスタート
 
@@ -101,7 +101,7 @@ npm run dev
 
 # 個別起動
 npm run dev:editor    # http://localhost:5173
-npm run dev:verify    # http://localhost:5174
+npm run dev:verify    # http://localhost:5174 (editor の /verify はここへリダイレクト)
 npm run dev:author    # http://localhost:5175 (editor の /author はここへリダイレクト)
 npm run dev:workers   # http://localhost:8787
 ```

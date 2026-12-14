@@ -3,8 +3,8 @@ import type { SpecSupport } from '@typedcode/shared';
 import { deriveFailedCheck, unreadableResultEntry, type FailedCheckInput } from '../resultJson.js';
 
 /**
- * `failedCheck` の優先順位 (#588)。`verifyProofFile` の `errorMessage` が採る順
- * (version → metadata/root → chain → finalHash → checkpoint → content → rootAnchor → sessionToken
+ * `failedCheck` の優先順位 (#588)。入口の対応状況 (version) と、`verifyProofFile` の `errorMessage` が採る順
+ * (metadata/root → chain → finalHash → checkpoint → content → rootAnchor → sessionToken
  * → signed checkpoint → policy) に沿わせた診断の優先順位を、分岐ごとに固定する。実行順や
  * `errorMessage` の文言とは一致しない箇所がある (root を metadata より先に選ぶなど。resultJson.ts 参照)。
  */

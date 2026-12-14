@@ -1,11 +1,12 @@
 /**
  * 全タブの export (書き出しの唯一の経路。#779) の、ダウンロード後の自己検証のテスト (#565 / #586)。
  *
- * 自己検証は、ZIP に入れたのと同じ proof.json の文字列 (全タブ分) に検証器 `verifyProofFile` を
- * `{ mode: 'fast' }` でかけ、全部 valid なら「検証: OK」、1 つでも invalid なら「警告」を出す (#586)。
- * verify-cli の結論も `verifyProof` (packages/verify-cli/src/verify.ts) が同じ `verifyProofFile` の `valid` を
- * 元にするので、ここでは downloadBlob が受けた ZIP を開き、その proof.json に `verifyProofFile(fast)`
- * (モックしない実体) をかけた `valid` を verify-cli の結論の代わりにして、自己検証の通知と突き合わせる。
+ * 自己検証は、ZIP に入れたのと同じ proof.json の文字列 (全タブ分) を shared の仕様別の入口 `verifyProofBySpec` に
+ * `mode: 'fast'` でかけ、全部 valid なら「検証: OK」、1 つでも invalid なら「警告」を出す (#586 / #1034)。
+ * verify-cli の結論も `verifyProof` (packages/verify-cli/src/verify.ts) が同じ `verifyProofBySpec` の結果を
+ * `projectSpecResult` で写した `valid` なので、ここでは downloadBlob が受けた ZIP を開き、その proof.json に
+ * verify-cli と同じ形で `verifyProofBySpec(fast)` (モックしない実体) → `projectSpecResult` をかけた `valid` を
+ * verify-cli の結論の代わりにして、自己検証の通知と突き合わせる。
  *
  * 自己検証は export の区間 (`isExporting`) の外で行い、その間に押した次の export を無視しない (#565)。
  * 検証するのは ZIP と同じスナップショットなので、検証中に同じ proof へ追記されても結論は変わらない。
@@ -14,14 +15,22 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import JSZip from 'jszip';
-import { TypingProof, computeHash, verifyProofFile } from '@typedcode/shared';
-import type { FingerprintComponents, FullVerificationResult, ProofFile } from '@typedcode/shared';
+import {
+  CHECKPOINT_PUBLIC_KEYS,
+  EXAM_AUTHORITY_KEYS,
+  TypingProof,
+  computeHash,
+  projectSpecResult,
+  trustedCheckpointKeyEnvironments,
+  verifyProofBySpec,
+} from '@typedcode/shared';
+import type { FingerprintComponents, ProofFile, SpecVerificationResult } from '@typedcode/shared';
 import type { PersistOutcome, TabManager, TabState } from '../../ui/tabs/TabManager.js';
 
-// 自己検証の呼び出しを保留・失敗させられるよう、verifyProofFile だけを差し替え可能にする (既定は実体)。
+// 自己検証の呼び出しを保留・失敗させられるよう、verifyProofBySpec だけを差し替え可能にする (既定は実体)。
 vi.mock('@typedcode/shared', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@typedcode/shared')>();
-  return { ...actual, verifyProofFile: vi.fn(actual.verifyProofFile) };
+  return { ...actual, verifyProofBySpec: vi.fn(actual.verifyProofBySpec) };
 });
 
 vi.mock('../../services/TurnstileService.js', () => ({
@@ -50,9 +59,9 @@ vi.mock('../../i18n/index.js', () => ({
 
 const { ProofExporter } = await import('../ProofExporter.js');
 /** 突き合わせの相手 (verify-cli の結論の代わり)。モックを通さない実体 */
-const { verifyProofFile: realVerifyProofFile } =
+const { verifyProofBySpec: realVerifyProofBySpec } =
   await vi.importActual<typeof import('@typedcode/shared')>('@typedcode/shared');
-const verifyProofFileMock = vi.mocked(verifyProofFile);
+const verifyProofBySpecMock = vi.mocked(verifyProofBySpec);
 
 const components: FingerprintComponents = {
   userAgent: 'Mozilla/5.0 (VerifyAfterDownload Test)',
@@ -190,11 +199,26 @@ async function proofInZip(blob: Blob): Promise<ProofFile> {
   return proofs[0]!;
 }
 
-/** verify-cli の結論の代わり: ZIP の各 proof.json (名前順) に実体の verifyProofFile を fast でかけた valid */
+/**
+ * verify-cli の結論の代わり: ZIP の各 proof.json (名前順) に、verify-cli の既定と同じ信頼 (staging を数えない) で
+ * 実体の verifyProofBySpec を fast でかけ、`projectSpecResult` で写した valid
+ */
 async function verdictsOfZip(blob: Blob): Promise<boolean[]> {
   const proofs = await proofsInZip(blob);
   return Promise.all(
-    proofs.map(async (proof) => (await realVerifyProofFile(proof, undefined, { mode: 'fast' })).valid)
+    proofs.map(async (proof) => {
+      const spec = await realVerifyProofBySpec(proof, {
+        mode: 'fast',
+        evaluationTime: new Date().toISOString(),
+        trust: {
+          label: 'verify-cli',
+          checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
+          checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false }),
+          examAuthorityKeys: EXAM_AUTHORITY_KEYS,
+        },
+      });
+      return projectSpecResult({ proof, events: proof.proof.events, spec }).result.valid;
+    })
   );
 }
 
@@ -210,8 +234,8 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
-  verifyProofFileMock.mockReset();
-  verifyProofFileMock.mockImplementation(realVerifyProofFile);
+  verifyProofBySpecMock.mockReset();
+  verifyProofBySpecMock.mockImplementation(realVerifyProofBySpec);
   vi.stubGlobal('Worker', MockPoswWorker);
   vi.stubGlobal('document', { getElementById: () => null });
   vi.stubGlobal('window', { location: { hostname: 'unit-test.local' } });
@@ -237,8 +261,8 @@ describe('ProofExporter.exportAllTabsAsZip verification after download (#565 / #
 
   it('starts a second export while the first export is still verifying its proof after the download', async () => {
     const tab = await makeTab('abc');
-    const firstVerification = deferred<FullVerificationResult>();
-    verifyProofFileMock.mockReturnValueOnce(firstVerification.promise);
+    const firstVerification = deferred<SpecVerificationResult>();
+    verifyProofBySpecMock.mockReturnValueOnce(firstVerification.promise);
     const { exporter, downloads, whenDownloaded } = createExporter([tab]);
     let second: Promise<void> | null = null;
     whenDownloaded(() => {
@@ -254,13 +278,16 @@ describe('ProofExporter.exportAllTabsAsZip verification after download (#565 / #
     await second;
 
     expect(downloads).toHaveLength(2);
-    firstVerification.resolve({ valid: true } as FullVerificationResult);
+    firstVerification.resolve({
+      support: { status: 'supported' },
+      integrity: 'proven',
+    } as unknown as SpecVerificationResult);
     await first;
   });
 
   it('reports a verification that throws after the download as a verification failure, not as a failed export', async () => {
     const tab = await makeTab('abc');
-    verifyProofFileMock.mockRejectedValue(new Error('verifier crashed'));
+    verifyProofBySpecMock.mockRejectedValue(new Error('verifier crashed'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { exporter, notifications, downloads } = createExporter([tab]);
 
@@ -287,7 +314,7 @@ describe('ProofExporter.exportAllTabsAsZip verification after download (#565 / #
 
     // 記録が実際に載ったこと (載らなければこのテストは何も確かめていない)
     expect(tab.typingProof.events.length).toBeGreaterThan(eventsAtDownload);
-    const verified = verifyProofFileMock.mock.calls[0]![0];
+    const verified = verifyProofBySpecMock.mock.calls[0]![0] as ProofFile;
     expect(verified.proof.events).toHaveLength(eventsAtDownload);
     expect(verified).toEqual(await proofInZip(downloads[0]!.blob));
     expect(notifications).toEqual(['export.zipSuccessVerified(1)']);
@@ -326,7 +353,7 @@ describe('ProofExporter.exportAllTabsAsZip verification after download (#565 / #
 
     await exporter.exportAllTabsAsZip();
 
-    expect(verifyProofFileMock).toHaveBeenCalledTimes(2);
+    expect(verifyProofBySpecMock).toHaveBeenCalledTimes(2);
     expect(await verdictsOfZip(downloads[0]!.blob)).toEqual([true, true]);
     expect(notifications).toEqual(['export.zipSuccessVerified(2)']);
   });

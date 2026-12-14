@@ -16,12 +16,12 @@ import {
   computeHash,
   createSessionStartToken,
   deriveAssurance,
-  verifyProofFile,
   type AssuranceInput,
   type FingerprintComponents,
   type FullVerificationResult,
   type SessionStartToken,
 } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import { buildSignedCheckpoints, createTestKey, type TestKey } from './fixtures/signedCheckpointFixtures.js';
 
 const createMockFingerprintComponents = (): FingerprintComponents => ({

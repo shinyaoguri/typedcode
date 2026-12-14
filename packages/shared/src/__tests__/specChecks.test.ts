@@ -9,13 +9,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  computeHash,
-  verifyProofBySpec,
-  verifyProofFile,
-  type ProofFile,
-  type SpecVerificationResult,
-} from '../index.js';
+import { computeHash, verifyProofBySpec, type ProofFile, type SpecVerificationResult } from '../index.js';
+import { verifyProofFile } from '../verification.js';
 import { FULL_VERIFY_TIMEOUT_MS, frozenContext, loadFrozenProof } from './fixtures/frozenProofFixtures.js';
 
 /** 16 進文字列の最後の 1 文字を別の 16 進文字に変える */
