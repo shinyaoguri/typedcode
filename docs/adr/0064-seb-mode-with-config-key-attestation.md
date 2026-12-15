@@ -121,7 +121,7 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 - **editor 自身の応答にも CORP が要る**。runner は opaque origin の sandbox iframe なので、親から見ると別 origin になる。`require-corp` の親の中では、runner のページに `Cross-Origin-Resource-Policy` が無いと読み込まれない
 - editor の応答をすべて `require-corp` と CORP `cross-origin` にすると、Chromium では C と Python の hello が通った (記録・export・verify-cli まで)。WebKit でも C の hello が通った
 - **WebKit の Python は、いまの runner のままでは動かない**。WebKit では、opaque origin の sandbox iframe の文書で `crossOriginIsolated` が false になる (`SharedArrayBuffer` はあり、その中で作った Worker は true)。runner は文書で `crossOriginIsolated` を確かめて、false なら fail closed で止める (`pythonRunnerDocument.ts`)
-- 本物の SEB (WKWebView) で同じになるか、特に Turnstile が SEB の中で通るかは、まだ確かめていない
+- **本物の SEB でも同じだった** (SEB 3.7.2 for macOS、Force Modern、`?coep=require-corp`。#1046 の調査ページ): `crossOriginIsolated` は true。Font Awesome の CSS と font、clang の webc (HEAD 200)、pyodide.js、PyPI の JSON はすべて読め、Pyodide で `runPython('6*7')` が 42 を返した。Turnstile は公開テストキーで api.js が読め、ウィジェットが描かれ、約 1.6 秒で token が出た
 
 推奨: **案 a**。SEB 用の入口の下だけ COEP を `require-corp` にし、editor 自身の応答に CORP を付ける。WebKit の Python は、runner の判定を直すまで使えない。直すには、文書の `crossOriginIsolated` ではなく、Worker の中の値と SharedArrayBuffer の受け渡しで確かめる形にする。それができるかは、実装の sub-issue で確かめる。
 
@@ -133,7 +133,7 @@ SEB の中では Turnstile を省く案 (迂回経路) は採らない。
 - 迂回経路に入る条件 (「SEB の中から来た」) を、Workers は確かめられない。UA と `window.SafeExamBrowser` は偽装でき、Config Key のハッシュは .seb ファイルから計算できる。3 のとおり、Workers は期待する Config Key も知らない。そのため迂回経路は、SEB を名乗れば誰でも Turnstile を通らずに済む入口になり、SEB 以外の利用者も含めた署名 API の守りが実質なくなる。迂回するときは署名を出さないことにすると、3 の記録 (Workers が署名する nonce) が成り立たない。どちらの形でも、editor・Workers・verify に経路とテストが増える
 - 動かすのに追加のコードは要らない。Playwright の WebKit では、`require-corp` の文書でも Turnstile の iframe が開き、token が出た (6)。CSP の `frame-src` にも既に入っている
 - SEB の中で Turnstile が失敗しても、いまの失敗時の経路 (記録して続ける。ADR-0008 の「止めない」原則) で止まらない。新しい分岐を作らずに済む
-- 本物の SEB で Turnstile が通るかは、プローブで確かめる (Follow-ups)。毎回失敗するようなら、SEB の受験では署名付きの記録が残らないので、この判断を見直す
+- 本物の SEB の中でも、Turnstile は `require-corp` の文書で読み込まれ、token が出た (6。公開テストキーなので、ボットかどうかの判定そのものは見ていない)。本物のサイトキーで、SEB の中でも判定が通るかは Follow-ups に残す。毎回失敗するようなら、SEB の受験では署名付きの記録が残らないので、この判断を見直す
 
 ## Consequences
 
@@ -154,7 +154,7 @@ SEB の中では Turnstile を省く案 (迂回経路) は採らない。
 
 ### Follow-ups / 残課題
 
-- 6 (cross-origin isolation) の決定と 7 の裏付け。本物の SEB で、Turnstile と別 origin の部品が `require-corp` の文書で読めるかを、プローブに節を足して確かめる
+- 7 の残り: localhost を許可した本物のサイトキーで、SEB の中でも Turnstile の判定が通るか (調査ページの節 7 にサイトキーを入れて確かめる)
 - WebKit の Python の runner (opaque origin の文書で `crossOriginIsolated` が false になる) の扱い
 - 実装の sub-issue: WebKit の例外と E2E / 方針と配布物の SEB の指定 / /author の .seb の読み込み (Config Key の計算と設定の検査) / Workers の nonce と署名付きの記録 / verify・verify-cli の受理要件 / SEB の外で開いたときの警告と記録
 - Option D (.seb の暗号化) の検証
