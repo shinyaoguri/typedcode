@@ -1,4 +1,10 @@
-import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, sep } from 'node:path';
+import { test, expect, type Page } from '@playwright/test';
+import { CLANG_WEBC_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
+import { FONT_AWESOME_ORIGIN, TURNSTILE_ORIGIN } from '../../editor/src/config/deliveryHeaders.js';
+import { FONT_AWESOME_CSS_PATH, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
 
 /**
  * SEB の調査ページ `/seb-probe.html` (dev サーバだけ。#1043) の配線。
@@ -13,7 +19,86 @@ import { test, expect } from '@playwright/test';
  *   Chromium ではどちらでも `crossOriginIsolated` が true で echo も読めること (WebKit の SEB で切り替えて比べるための口)
  * を、`[data-probe-section]` / `[data-probe-hash]` の `data-probe-status` と `data-probe-coep` で確かめる (docs/state-contract.md)。
  * ハッシュの定義そのものは editor のユニット `dev/__tests__/sebProbeCore.test.ts` が固定する。
+ *
+ * 別 origin の部品と Turnstile の節 (#1046) は、外部の配信元に繋がない: 各部品と Turnstile の api.js を `page.route` で
+ * 差し替え、それ以外の localhost でない要求は止めて数える (0 件であることを見る)。確かめるのは配線
+ * (要求が出て、結果が `[data-probe-part]` と Turnstile の節と送信する JSON に出て、token の文字列がどこにも出ない) と、
+ * `?coep=require-corp` の文書でも節が動くこと。差し替えた応答には本物の配信元と同じく CORS と CORP を付けるが、
+ * `route.fulfill` の応答は CORS / CORP の検査に掛からない (両方を外しても、どちらの COEP でも読めた) ので、
+ * 本物の配信元が require-corp の文書に読めるかはここでは分からない。それは実機の SEB で見る (docs/seb-probe.md)。
  */
+
+/** 差し替えた cross-origin の応答に付けるヘッダ (本物の配信元に合わせる。上のとおり、fulfill では検査されない) */
+const CROSS_ORIGIN_OK = {
+  'access-control-allow-origin': '*',
+  'access-control-expose-headers': 'content-length',
+  'cross-origin-resource-policy': 'cross-origin',
+};
+
+/** Font Awesome の CSS が指す font の差し替え先 (中身は Monaco の codicon。font として読めれば何でもよい) */
+const STUB_FONT_URL = `${FONT_AWESOME_ORIGIN}/seb-probe-stub/fa-solid-900.ttf`;
+const STUB_TOKEN = 'stub-token';
+
+/**
+ * editor が依存する Monaco の codicon の font のパス。monaco-editor の `exports` は package の中のファイルを出さないので、
+ * editor から解決した入口のパスからパッケージの root を切り出す
+ */
+function codiconFontPath(): string {
+  const entry = createRequire(new URL('../../editor/package.json', import.meta.url)).resolve('monaco-editor');
+  const marker = `${sep}node_modules${sep}monaco-editor${sep}`;
+  const root = entry.slice(0, entry.lastIndexOf(marker) + marker.length);
+  return join(root, 'esm', 'vs', 'base', 'browser', 'ui', 'codicons', 'codicon', 'codicon.ttf');
+}
+
+/**
+ * 部品と Turnstile の外部の要求を差し替える。返す配列には、差し替えなかった外部への要求 (止めたもの) が入る。
+ * Playwright は後から登録した route を先に見るので、止める route を先に登録する
+ */
+async function stubExternalParts(page: Page): Promise<string[]> {
+  const escaped: string[] = [];
+  await page.route(
+    (url) => url.hostname !== 'localhost' && url.hostname !== '127.0.0.1',
+    (route) => {
+      escaped.push(route.request().url());
+      return route.abort('blockedbyclient');
+    }
+  );
+  const font = readFileSync(codiconFontPath());
+  await page.route(`${FONT_AWESOME_ORIGIN}${FONT_AWESOME_CSS_PATH}`, (route) =>
+    route.fulfill({
+      headers: { ...CROSS_ORIGIN_OK, 'content-type': 'text/css' },
+      body: `@font-face { font-family: "Font Awesome 6 Free"; font-style: normal; font-weight: 900; src: url("${STUB_FONT_URL}") format("truetype"); }`,
+    })
+  );
+  await page.route(STUB_FONT_URL, (route) =>
+    route.fulfill({ headers: { ...CROSS_ORIGIN_OK, 'content-type': 'font/ttf' }, body: font })
+  );
+  await page.route(CLANG_WEBC_URL, (route) =>
+    route.fulfill({ headers: { ...CROSS_ORIGIN_OK, 'content-type': 'application/octet-stream' }, body: '' })
+  );
+  await page.route(`${PYODIDE_CDN_URL}pyodide.js`, (route) =>
+    route.fulfill({
+      headers: { ...CROSS_ORIGIN_OK, 'content-type': 'text/javascript' },
+      body: 'window.loadPyodide = async () => ({ runPython: () => 42 });',
+    })
+  );
+  await page.route(`${PYPI_ORIGINS[0]}/pypi/${PYPI_PROBE_PACKAGE}/json`, (route) =>
+    route.fulfill({ headers: { ...CROSS_ORIGIN_OK, 'content-type': 'application/json' }, body: '{}' })
+  );
+  await page.route(`${TURNSTILE_ORIGIN}/turnstile/v0/api.js*`, (route) =>
+    route.fulfill({
+      headers: { ...CROSS_ORIGIN_OK, 'content-type': 'text/javascript' },
+      body: `window.turnstile = {
+        render(el, opts) { setTimeout(() => opts.callback(${JSON.stringify(STUB_TOKEN)}), 10); return 'w1'; },
+        remove() {},
+      };`,
+    })
+  );
+  return escaped;
+}
+
+const PARTS = ['fontAwesome', 'clang', 'pyodide', 'pypi'] as const;
+const TEST_SITE_KEY = '1x00000000000000000000AA';
 
 const CONFIG_KEY = 'ab'.repeat(32);
 
@@ -95,5 +180,75 @@ test.describe('SEB 調査ページ', () => {
     expect(fallback.headers()['cross-origin-embedder-policy']).toBe('credentialless');
     await expect(features).toHaveAttribute('data-probe-coep', 'credentialless');
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  });
+  test('別 origin の部品と Turnstile を差し替えた応答で確かめ、結果が画面と送信する JSON に出て token は出ない (#1046)', async ({
+    page,
+  }) => {
+    const escaped = await stubExternalParts(page);
+    await page.goto('/seb-probe.html');
+    const section = (name: string) => page.locator(`[data-probe-section="${name}"]`);
+    // ボタンを押すまで何も読まない
+    await expect(section('features')).toHaveAttribute('data-probe-status', 'ok');
+    await expect(section('parts')).toHaveAttribute('data-probe-status', 'pending');
+    await expect(section('turnstile')).toHaveAttribute('data-probe-status', 'pending');
+
+    await page.locator('#probe-parts-run').click();
+    await expect(section('parts')).toHaveAttribute('data-probe-status', 'ok');
+    for (const id of PARTS) {
+      await expect(page.locator(`[data-probe-part="${id}"]`)).toHaveAttribute('data-probe-status', 'ok');
+    }
+    await page.locator('#probe-python-run').click();
+    await expect(page.locator('[data-probe-part="python"]')).toHaveAttribute('data-probe-status', 'ok');
+    await expect(section('parts')).toHaveAttribute('data-probe-status', 'ok');
+
+    await page.locator('#probe-turnstile-sitekey').fill(TEST_SITE_KEY);
+    await page.locator('#probe-turnstile-run').click();
+    await expect(section('turnstile')).toHaveAttribute('data-probe-status', 'ok');
+    await expect(section('turnstile')).toHaveAttribute('data-probe-site-key-kind', 'test-always-pass');
+    expect(await page.content()).not.toContain(STUB_TOKEN);
+
+    const [request] = await Promise.all([
+      page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/api/dev/seb-probe'),
+      page.locator('#probe-report-send').click(),
+    ]);
+    await expect(section('report')).toHaveAttribute('data-probe-status', 'ok');
+    expect(request.postData() ?? '').not.toContain(STUB_TOKEN);
+    const report = request.postDataJSON() as {
+      sections: {
+        parts: { coep: string; results: Record<string, { status: string; httpStatus: number | null; detail: string }> };
+        turnstile: Record<string, unknown>;
+      };
+    };
+    expect(report.sections.parts.coep).toBe('credentialless');
+    for (const id of [...PARTS, 'python']) expect(report.sections.parts.results[id]?.status).toBe('ok');
+    expect(report.sections.parts.results.clang?.httpStatus).toBe(200);
+    expect(report.sections.parts.results.python?.detail).toContain('42');
+    expect(report.sections.turnstile).toMatchObject({
+      siteKey: TEST_SITE_KEY,
+      kind: 'test-always-pass',
+      isTestKey: true,
+      script: 'loaded',
+      rendered: true,
+      tokenIssued: true,
+      errorCode: null,
+    });
+    expect(escaped).toEqual([]);
+  });
+
+  test('?coep=require-corp の文書でも、別 origin の部品と Turnstile の節が動く (#1046)', async ({ page }) => {
+    const escaped = await stubExternalParts(page);
+    await page.goto('/seb-probe.html?coep=require-corp');
+    const section = (name: string) => page.locator(`[data-probe-section="${name}"]`);
+    await expect(section('features')).toHaveAttribute('data-probe-coep', 'require-corp');
+
+    await page.locator('#probe-parts-run').click();
+    await expect(section('parts')).toHaveAttribute('data-probe-status', 'ok');
+    for (const id of PARTS) {
+      await expect(page.locator(`[data-probe-part="${id}"]`)).toHaveAttribute('data-probe-status', 'ok');
+    }
+    await page.locator('#probe-turnstile-sitekey').fill(TEST_SITE_KEY);
+    await page.locator('#probe-turnstile-run').click();
+    await expect(section('turnstile')).toHaveAttribute('data-probe-status', 'ok');
+    expect(escaped).toEqual([]);
   });
 });

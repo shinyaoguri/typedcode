@@ -21,7 +21,7 @@ import {
   type WritableBytes,
 } from '@wasmer/sdk';
 
-import { CLANG_ASSETS_ORIGIN } from '../../origins.js';
+import { CLANG_WEBC_URL } from '../../origins.js';
 import { BaseExecutor } from '../base/BaseExecutor.js';
 import { WasmerSdkCorruptedError } from './errors.js';
 import { collectOutputFiles } from '../files/collectOutputFiles.js';
@@ -51,12 +51,6 @@ export type { ParsedError } from '../interfaces/ILanguageExecutor.js';
 /**
  * Error patterns that indicate runtime corruption requiring reset
  */
-/**
- * Clang compiler version hosted on Cloudflare R2
- * Update this when uploading a new version via scripts/update-clang.sh
- */
-const CLANG_VERSION = '0.1.1';
-
 /**
  * 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。
  *
@@ -236,9 +230,8 @@ export class CExecutor extends BaseExecutor {
         // Load clang package from Cloudflare R2 to avoid:
         // 1. CORS issues with Wasmer CDN
         // 2. Cloudflare Pages 25MB file size limit
-        // Version in filename ensures cache busting when updated
-        const clangWebcUrl = `${CLANG_ASSETS_ORIGIN}/wasm/clang-${CLANG_VERSION}.webc`;
-        const response = await fetch(clangWebcUrl);
+        // Version in filename ensures cache busting when updated (CLANG_WEBC_URL in origins.ts)
+        const response = await fetch(CLANG_WEBC_URL);
         if (!response.ok) {
           throw new Error(`Failed to fetch clang.webc: ${response.status} ${response.statusText}`);
         }

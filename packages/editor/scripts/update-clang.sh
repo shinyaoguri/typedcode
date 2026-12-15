@@ -6,7 +6,7 @@
 # This script:
 # 1. Downloads the latest clang package from Wasmer CDN
 # 2. Uploads it to Cloudflare R2 with version in filename
-# 3. Updates CLANG_VERSION in CExecutor.ts
+# 3. Updates CLANG_VERSION in code-runtime/src/origins.ts
 #
 # Prerequisites:
 #   - wrangler CLI installed and authenticated
@@ -15,7 +15,7 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXECUTOR_FILE="$SCRIPT_DIR/../../code-runtime/src/executors/c/CExecutor.ts"
+VERSION_FILE="$SCRIPT_DIR/../../code-runtime/src/origins.ts"
 TEMP_DIR=$(mktemp -d)
 CLANG_WEBC="$TEMP_DIR/clang.webc"
 R2_BUCKET="typedcode-assets"
@@ -52,9 +52,9 @@ echo "Latest version: $VERSION"
 echo "Created at: $CREATED_AT"
 echo ""
 
-# Check current version in CExecutor.ts
-CURRENT_VERSION=$(grep "const CLANG_VERSION = " "$EXECUTOR_FILE" | grep -o "'[^']*'" | tr -d "'")
-echo "Current version in CExecutor.ts: $CURRENT_VERSION"
+# Check current version in origins.ts
+CURRENT_VERSION=$(grep "const CLANG_VERSION = " "$VERSION_FILE" | grep -o "'[^']*'" | tr -d "'")
+echo "Current version in origins.ts: $CURRENT_VERSION"
 
 if [ "$VERSION" = "$CURRENT_VERSION" ]; then
     echo ""
@@ -100,17 +100,17 @@ npx wrangler r2 object put "$R2_BUCKET/$R2_PATH" \
 echo ""
 echo "✓ Upload complete!"
 
-# Update CExecutor.ts
+# Update origins.ts
 echo ""
-echo "Updating CExecutor.ts..."
-sed -i '' "s/const CLANG_VERSION = '.*'/const CLANG_VERSION = '${VERSION}'/" "$EXECUTOR_FILE"
+echo "Updating origins.ts..."
+sed -i '' "s/const CLANG_VERSION = '.*'/const CLANG_VERSION = '${VERSION}'/" "$VERSION_FILE"
 
 # Verify the update
-NEW_VERSION=$(grep "const CLANG_VERSION = " "$EXECUTOR_FILE" | grep -o "'[^']*'" | tr -d "'")
+NEW_VERSION=$(grep "const CLANG_VERSION = " "$VERSION_FILE" | grep -o "'[^']*'" | tr -d "'")
 if [ "$NEW_VERSION" = "$VERSION" ]; then
-    echo "✓ CExecutor.ts updated to version $VERSION"
+    echo "✓ origins.ts updated to version $VERSION"
 else
-    echo "Error: Failed to update CExecutor.ts"
+    echo "Error: Failed to update origins.ts"
     exit 1
 fi
 
@@ -121,5 +121,5 @@ echo "Version: $CURRENT_VERSION -> $VERSION"
 echo ""
 echo "Next steps:"
 echo "  1. Test locally: npm run dev:editor"
-echo "  2. Commit the change: git add ../code-runtime/src/executors/c/CExecutor.ts"
+echo "  2. Commit the change: git add ../code-runtime/src/origins.ts"
 echo "  3. Push and deploy"
