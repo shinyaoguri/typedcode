@@ -114,7 +114,15 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 - 案 a: SEB 用の入口だけ `require-corp` にし、部品を対応させる。Turnstile が `require-corp` の文書に入らない場合の扱い (SEB モードでは Turnstile を外して 3 の記録で代える、など) も決める
 - 案 b: SEB モードでは `credentialless` のままにし、C/C++ と Python の実行を使えないことにする (JavaScript / TypeScript は SharedArrayBuffer を要らない)
 
-推奨: 部品ごとに `require-corp` で読めるかをプローブで確かめ、Turnstile まで通れば案 a、通らなければ案 b から始める。
+#### 手元の WebKit で確かめたこと (Playwright WebKit 27.2 と Chromium 159。結果は #1042 のコメント)
+
+- **別 origin の部品は、すべて `require-corp` の文書で読めた**。Font Awesome の CSS と font、clang の webc、Pyodide の JS と wasm、PyPI の JSON は、どれも CORS (`Access-Control-Allow-Origin: *`) か CORP (`cross-origin`) を返す。Turnstile も、テストキーで iframe が開き、token が出た。Pyodide はその文書で Python を動かせた
+- **editor 自身の応答にも CORP が要る**。runner は opaque origin の sandbox iframe なので、親から見ると別 origin になる。`require-corp` の親の中では、runner のページに `Cross-Origin-Resource-Policy` が無いと読み込まれない
+- editor の応答をすべて `require-corp` と CORP `cross-origin` にすると、Chromium では C と Python の hello が通った (記録・export・verify-cli まで)。WebKit でも C の hello が通った
+- **WebKit の Python は、いまの runner のままでは動かない**。WebKit では、opaque origin の sandbox iframe の文書で `crossOriginIsolated` が false になる (`SharedArrayBuffer` はあり、その中で作った Worker は true)。runner は文書で `crossOriginIsolated` を確かめて、false なら fail closed で止める (`pythonRunnerDocument.ts`)
+- 本物の SEB (WKWebView) で同じになるか、特に Turnstile が SEB の中で通るかは、まだ確かめていない
+
+推奨: **案 a**。SEB 用の入口の下だけ COEP を `require-corp` にし、editor 自身の応答に CORP を付ける。WebKit の Python は、runner の判定を直すまで使えない。直すには、文書の `crossOriginIsolated` ではなく、Worker の中の値と SharedArrayBuffer の受け渡しで確かめる形にする。それができるかは、実装の sub-issue で確かめる。
 
 ## Consequences
 
@@ -131,11 +139,12 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 - 保証は暗号的なものではない。学生は .seb ファイルから Config Key を計算できるので、SEB の外で値を偽れる。Option D で強める余地はあるが、それまでは「摩擦と証拠」の水準で、試験監督と組み合わせる前提になる。SEB そのものの改造、別の端末、他人の手も防げない
 - WebKit という、これまで止めていたエンジンで記録させる。IME の composition など Chromium と違う経路を、WebKit の E2E で見張り続ける必要がある
 - 受験者が SEB を終えずに別の .seb を開くと、前の設定の鍵が持ち越され、Config Key が合わないことがある。案内と、不一致のときの表示が要る
-- 6 の決め方によっては、SEB の中で C/C++ と Python が使えない
+- 案 a でも、WebKit の Python は runner の判定を直すまで使えない。直せなければ、SEB の中では Python が使えない
 
 ### Follow-ups / 残課題
 
-- 6 (cross-origin isolation) の決定。別 origin の部品が `require-corp` で読めるかを、プローブ (`packages/editor/docs/seb-probe.md`) に足して確かめる
+- 6 (cross-origin isolation) の決定。本物の SEB で、Turnstile と別 origin の部品が `require-corp` の文書で読めるかを確かめる
+- WebKit の Python の runner (opaque origin の文書で `crossOriginIsolated` が false になる) の扱い
 - 実装の sub-issue: WebKit の例外と E2E / 方針と配布物の SEB の指定 / /author の .seb の読み込み (Config Key の計算と設定の検査) / Workers の nonce と署名付きの記録 / verify・verify-cli の受理要件 / SEB の外で開いたときの警告と記録
 - Option D (.seb の暗号化) の検証
 - 教員向けの SEB の設定手順 (#1041 の docs)。受験者向けに「SEB を一度終えてから配布された .seb を開く」の案内
