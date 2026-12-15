@@ -3,7 +3,8 @@
  *
  * editor の dev 専用ページ `/seb-probe.html` が、SEB が付ける要求ヘッダ (`X-SafeExamBrowser-*`) と
  * 要求 URL を読み返して、Config Key / Browser Exam Key のハッシュを手元で照合するのに使う。
- * - GET: 要求 URL と、許可リストに載せたヘッダだけを JSON で返す (Cookie・Authorization は返さない)
+ * - GET: 要求 URL と、許可リストに載せたヘッダだけを JSON で返し、同じ内容を `console.log` する (Cookie・Authorization は
+ *   返さない。ページとして開いたときの結果も wrangler のターミナルに残すため)
  * - POST: 調査結果の JSON を受け取り、wrangler のターミナルへ `console.log` する (SEB の中のクリップボードは
  *   SEB の外へ出ないので、結果の持ち出し口にする)
  *
@@ -62,5 +63,9 @@ export async function handleSebProbe(
     return json({ ok: true }, 200);
   }
 
-  return json({ requestUrl: request.url, headers: pickEchoHeaders(request.headers) }, 200);
+  // ページとして開いた (トップレベルの遷移) GET の結果は SEB の画面に出るだけで持ち出せないので、fetch の分も含めて
+  // ログに残す。fetch か遷移かは `sec-fetch-mode` (cors / navigate) で分かる
+  const echo = { requestUrl: request.url, headers: pickEchoHeaders(request.headers) };
+  console.log('[seb-probe] echo', JSON.stringify(echo));
+  return json(echo, 200);
 }

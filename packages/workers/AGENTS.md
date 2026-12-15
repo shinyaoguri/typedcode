@@ -61,7 +61,7 @@ src/
 | `/api/session/start` | POST | **ADR-0017**: Turnstile 検証 → `serverNonce` 入り ECDSA-P256 署名トークンを発行。クライアントは serverNonce を chain root に焼く。署名鍵は checkpoint と同一系統 (`getSigningKey`)。任意の `proofSpec` で種類を選ぶ (省略・`legacy-typing-proof@1.2.0` → legacy の `version: 1`、`typing-proof@1` → `session-token@1`、それ以外 → 400。#915) |
 | `/api/checkpoint/sign` | POST | 未署名 cp に ECDSA-P256 署名 + `serverTimestamp` 付与。**`sessionStartToken` 前提** (ADR-0027: body に同送された token を registry で検証し `sessionId` 一致を要求)。cp の種類は token の種類 (legacy の token → legacy の cp、`session-token@1` → `signed-checkpoint@1`。#915) |
 | `/api/checkpoint/public-keys` | GET | 公開鍵レジストリ取得 (検証側のキャッシュ用) |
-| `/api/dev/seb-probe` | GET / POST | **dev 限定** (#1043): SEB の調査用。GET は要求 URL と許可リストのヘッダ (`X-SafeExamBrowser-*` など) を返し、POST は結果を `console.log` する。`ENVIRONMENT !== 'development'` では未知の経路と同じ 404 |
+| `/api/dev/seb-probe` | GET / POST | **dev 限定** (#1043): SEB の調査用。GET は要求 URL と許可リストのヘッダ (`X-SafeExamBrowser-*` など) を返して同じ内容を `console.log` し、POST は結果を `console.log` する。`ENVIRONMENT !== 'development'` では未知の経路と同じ 404 |
 | `/health` | GET | ヘルスチェック。dev (`npm run dev` の `--var DEV_WORKTREE_ID`) では作業ツリーの識別子 `worktree` も返す (e2e の照合用。#552)。署名鍵の readiness は [README の `/health`](README.md#get-health) を参照 |
 
 `/api/session/start` (ADR-0017) は **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ねる。`handleSessionStart` (`src/index.ts`) が `verifyTurnstile` + hostname 照合 → `getSigningKey` (checkpoint.ts から export、鍵流用) で `createSessionStartToken` (legacy) か `issueSessionTokenV1` (新仕様) を署名発行。**KV を使わない** (ステートレス・冪等不要)。入力検証は shared の `validateSessionStartInput` (sessionId / fingerprintHash)。トークン検証 (registry-only) は shared の `verifySessionStartToken` (legacy) と `verifySessionTokenV1WithRegistry` (新仕様)。

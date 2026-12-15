@@ -26,7 +26,7 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 
 1. **環境**: `navigator.userAgent` と、その中の `SEB/<版>` のトークン、`window.SafeExamBrowser` の有無と `version`・`security.configKey`・`security.browserExamKey`・`security.appVersion`。`security.updateKeys` が関数なら、読む前に呼んで callback を最大 2 秒待つ (結果は `updated` / `timeout` / `unavailable` / `error`)。`location.href` も出す
 2. **ブラウザ機能**: `crossOriginIsolated`、`SharedArrayBuffer` と `WebAssembly` の有無、blob の Worker を起こせるか、使い捨ての IndexedDB を開けるか (開けたら消す)、`navigator.mediaDevices.getDisplayMedia` の有無、`document.fullscreenEnabled`、`isSecureContext`。editor の記録と実行が SEB の中で動くかの目安
-3. **ヘッダの echo (候補 A)**: workers の `/api/dev/seb-probe` に fetch し、workers が受け取った要求 URL と、許可リストのヘッダ (`X-SafeExamBrowser-ConfigKeyHash`・`X-SafeExamBrowser-RequestHash`・`User-Agent`・`Origin`・`Referer`・`Sec-Fetch-*`) を読み返す。Cookie と Authorization は返さない。「echo をページとして開く」は同じ URL をトップレベルの遷移で開き、fetch との違い (SEB がどちらにヘッダを付けるか) を見る
+3. **ヘッダの echo (候補 A)**: workers の `/api/dev/seb-probe` に fetch し、workers が受け取った要求 URL と、許可リストのヘッダ (`X-SafeExamBrowser-ConfigKeyHash`・`X-SafeExamBrowser-RequestHash`・`User-Agent`・`Origin`・`Referer`・`Sec-Fetch-*`) を読み返す。Cookie と Authorization は返さない。「echo をページとして開く」は同じ URL をトップレベルの遷移で開き、fetch との違い (SEB がどちらにヘッダを付けるか) を見る。workers は GET のたびに、返したのと同じ内容を `[seb-probe] echo {...}` としてログに出すので、遷移で開いた結果も SEB の外に残る (fetch か遷移かは `sec-fetch-mode` の `cors` / `navigate` で分かる)
 4. **ハッシュの照合**: SEB の定義どおり、SHA-256(fragment を除いた URL + 鍵) を手元で計算し、SEB が出した値と比べる (`一致` / `不一致` / `値なし`)。比べる組は 4 つ
    - ヘッダ `X-SafeExamBrowser-ConfigKeyHash` と、echo の要求 URL + Config Key
    - ヘッダ `X-SafeExamBrowser-RequestHash` と、echo の要求 URL + Browser Exam Key
@@ -39,7 +39,7 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 
 ## 結果の持ち出し
 
-SEB のクリップボードは SEB の中に閉じていて、外のアプリに貼れない。結果は「結果を送信」で workers へ POST し、`npm run dev` を動かしているターミナル (wrangler のログ) に `[seb-probe] report {...}` の 1 行として出たものを写す。本文の上限は他の POST と同じ (`MAX_JSON_BODY_BYTES`。`packages/workers/src/body.ts`) で、超えると 400 になる。
+SEB のクリップボードは SEB の中に閉じていて、外のアプリに貼れない。結果は「結果を送信」で workers へ POST し、`npm run dev` を動かしているターミナル (wrangler のログ) に `[seb-probe] report {...}` の 1 行として出たものを写す (echo の GET は `[seb-probe] echo {...}`)。SEB は設定 (禁止するプロセスの一覧) によって起動時に他のアプリを終了させ、Claude Code などのアプリから起こしたプロセスも一緒に止まりうるので、`npm run dev` は Terminal.app で起こし、`npm run dev 2>&1 | tee <ログのファイル>` のようにファイルにも残しておくと、SEB を終えた後に読める。鍵の照合も、送った結果に生の値と URL が入っているので、SEB を終えた後に 4 の式で計算できる (SEB の中で鍵を貼らなくてよい)。本文の上限は他の POST と同じ (`MAX_JSON_BODY_BYTES`。`packages/workers/src/body.ts`) で、超えると 400 になる。
 
 ## 関連
 

@@ -60,6 +60,21 @@ describe('/api/dev/seb-probe in development', () => {
     });
   });
 
+  it('logs the echo too, so a top-level navigation inside SEB leaves a record outside SEB', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await worker.fetch(
+      probeGet({ 'X-SafeExamBrowser-ConfigKeyHash': 'c'.repeat(64), 'Sec-Fetch-Mode': 'navigate' }),
+      devEnv
+    );
+    expect(log).toHaveBeenCalledWith(
+      '[seb-probe] echo',
+      JSON.stringify({
+        requestUrl: PROBE_URL,
+        headers: { 'x-safeexambrowser-configkeyhash': 'c'.repeat(64), 'sec-fetch-mode': 'navigate' },
+      })
+    );
+  });
+
   it('never echoes Cookie or Authorization', async () => {
     const res = await worker.fetch(probeGet({ Cookie: 'session=secret', Authorization: 'Bearer secret' }), devEnv);
     const body = (await res.json()) as { headers: Record<string, string> };
