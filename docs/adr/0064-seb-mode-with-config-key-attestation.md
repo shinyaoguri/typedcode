@@ -82,6 +82,7 @@ SEB の中で受験したことを確かめる方式 (#1042 の (2)) を比べ�
   - ヘッダ送信を使わない (`sendBrowserExamKey` が false)
   - content filter を使わない (`URLFilterEnableContentFilter` が false。有効だと classic WebView になる)
   - Start URL が editor の SEB 用の入口を指す
+  - URL フィルタを使うなら、editor・Workers・Turnstile (`challenges.cloudflare.com`)・実行系の配信元 (clang・Pyodide・PyPI)・Font Awesome を許可している (7)
 - Browser Exam Key は必須にしない
 
 ### 3. SEB の中で受験したことを、Workers の署名付きの記録に残す
@@ -111,7 +112,7 @@ SEB の中で受験したことを確かめる方式 (#1042 の (2)) を比べ�
 
 WebKit は COEP `credentialless` を実装していないので、SEB の中で C/C++ (Wasmer) と Python を動かすには、文書の COEP を `require-corp` にする必要がある。`_headers` はパスで当てるので、SEB 用の入口のパス (例: `/seb/...`) を設け、その下だけ `require-corp` にする。`require-corp` の文書では、別 origin の部品 (Turnstile の iframe、Font Awesome、clang の配信元 `assets.typedcode.dev`、Pyodide の `cdn.jsdelivr.net` と PyPI) が CORP か CORS に対応している必要がある。ADR-0041 / ADR-0056 で `credentialless` を選んだ理由とぶつかる。
 
-- 案 a: SEB 用の入口だけ `require-corp` にし、部品を対応させる。Turnstile が `require-corp` の文書に入らない場合の扱い (SEB モードでは Turnstile を外して 3 の記録で代える、など) も決める
+- 案 a: SEB 用の入口だけ `require-corp` にし、部品を対応させる。Turnstile は迂回せず、`require-corp` の文書でも動かす (7)
 - 案 b: SEB モードでは `credentialless` のままにし、C/C++ と Python の実行を使えないことにする (JavaScript / TypeScript は SharedArrayBuffer を要らない)
 
 #### 手元の WebKit で確かめたこと (Playwright WebKit 27.2 と Chromium 159。結果は #1042 のコメント)
@@ -123,6 +124,16 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 - 本物の SEB (WKWebView) で同じになるか、特に Turnstile が SEB の中で通るかは、まだ確かめていない
 
 推奨: **案 a**。SEB 用の入口の下だけ COEP を `require-corp` にし、editor 自身の応答に CORP を付ける。WebKit の Python は、runner の判定を直すまで使えない。直すには、文書の `crossOriginIsolated` ではなく、Worker の中の値と SharedArrayBuffer の受け渡しで確かめる形にする。それができるかは、実装の sub-issue で確かめる。
+
+### 7. SEB の中でも Turnstile を通す (迂回経路を作らない)
+
+SEB の中では Turnstile を省く案 (迂回経路) は採らない。
+
+- Turnstile が守っているのは、受験者の確認ではなく、Workers の署名 API をボットに使わせないことである。`/api/session/start` は Turnstile を通った要求にだけトークンを出し、`/api/checkpoint/sign` はそのトークンを前提にする (`packages/workers/AGENTS.md`)
+- 迂回経路に入る条件 (「SEB の中から来た」) を、Workers は確かめられない。UA と `window.SafeExamBrowser` は偽装でき、Config Key のハッシュは .seb ファイルから計算できる。3 のとおり、Workers は期待する Config Key も知らない。そのため迂回経路は、SEB を名乗れば誰でも Turnstile を通らずに済む入口になり、SEB 以外の利用者も含めた署名 API の守りが実質なくなる。迂回するときは署名を出さないことにすると、3 の記録 (Workers が署名する nonce) が成り立たない。どちらの形でも、editor・Workers・verify に経路とテストが増える
+- 動かすのに追加のコードは要らない。Playwright の WebKit では、`require-corp` の文書でも Turnstile の iframe が開き、token が出た (6)。CSP の `frame-src` にも既に入っている
+- SEB の中で Turnstile が失敗しても、いまの失敗時の経路 (記録して続ける。ADR-0008 の「止めない」原則) で止まらない。新しい分岐を作らずに済む
+- 本物の SEB で Turnstile が通るかは、プローブで確かめる (Follow-ups)。毎回失敗するようなら、SEB の受験では署名付きの記録が残らないので、この判断を見直す
 
 ## Consequences
 
@@ -143,7 +154,7 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 
 ### Follow-ups / 残課題
 
-- 6 (cross-origin isolation) の決定。本物の SEB で、Turnstile と別 origin の部品が `require-corp` の文書で読めるかを確かめる
+- 6 (cross-origin isolation) の決定と 7 の裏付け。本物の SEB で、Turnstile と別 origin の部品が `require-corp` の文書で読めるかを、プローブに節を足して確かめる
 - WebKit の Python の runner (opaque origin の文書で `crossOriginIsolated` が false になる) の扱い
 - 実装の sub-issue: WebKit の例外と E2E / 方針と配布物の SEB の指定 / /author の .seb の読み込み (Config Key の計算と設定の検査) / Workers の nonce と署名付きの記録 / verify・verify-cli の受理要件 / SEB の外で開いたときの警告と記録
 - Option D (.seb の暗号化) の検証
