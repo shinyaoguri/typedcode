@@ -244,7 +244,12 @@ async function probeFeatures(): Promise<void> {
 
 // --- 3. ヘッダの echo ---
 
-/** echo をページとして開くリンク (同じウィンドウ。トップレベルの遷移で SEB が付けるヘッダを見る) を置く */
+/**
+ * 遷移 (navigate) として echo を要求するボタンを置く。fetch (`sec-fetch-mode: cors`) と、遷移でのヘッダの付き方の違いを
+ * 見るため。SEB には戻るボタンが無く、トップレベルで echo へ移ると調査ページへ戻れない (実機で詰まった) ので、
+ * 見えない iframe に読ませる。workers の CSP (`frame-ancestors 'none'`) で表示は止まるが、要求は届いてログに残る
+ * (`sec-fetch-mode: navigate`・`sec-fetch-dest: iframe`)
+ */
 function renderEchoLink(): void {
   const slot = document.getElementById('probe-echo-link');
   if (!slot) return;
@@ -252,10 +257,18 @@ function renderEchoLink(): void {
     slot.replaceChildren();
     return;
   }
-  const a = document.createElement('a');
-  a.href = echoUrl;
-  a.textContent = 'echo をページとして開く (同じウィンドウ)';
-  slot.replaceChildren(a);
+  const url = echoUrl;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = '遷移として echo を送る (ページは移らない。結果は workers のログ)';
+  button.addEventListener('click', () => {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.src = url;
+    document.body.append(frame);
+    setTimeout(() => frame.remove(), 5000);
+  });
+  slot.replaceChildren(button);
 }
 
 async function probeEcho(): Promise<void> {
