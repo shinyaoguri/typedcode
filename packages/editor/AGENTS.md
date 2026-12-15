@@ -24,6 +24,7 @@
 | `/author` (作問画面) | [packages/author/AGENTS.md](../author/AGENTS.md) (editor には無い) |
 | タブを閉じる・消す経路、IndexedDB のスキーマと接続、二重起動、離脱、スクリーンショット | [docs/pitfalls/storage-and-lifecycle.md](docs/pitfalls/storage-and-lifecycle.md) |
 | IME・Monaco のイベント、ダイアログ、起動時の処理、対応ブラウザ、Vite の設定 | [docs/pitfalls/recording-ui-build.md](docs/pitfalls/recording-ui-build.md) |
+| Safe Exam Browser の調査ページ (`/seb-probe.html`・`src/dev/`。dev サーバだけ) | [docs/seb-probe.md](docs/seb-probe.md) |
 
 ## 重要な不変条件
 

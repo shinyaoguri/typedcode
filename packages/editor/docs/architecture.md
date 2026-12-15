@@ -17,6 +17,7 @@
 | `services/` | `TurnstileService`, `SessionStorageService`, `ScreenshotStorageService`, `SignedCheckpointService` |
 | (`terminal/`) | `CTerminal` (xterm.js) も `@typedcode/code-runtime/terminal` |
 | `i18n/` | 翻訳 (ja/en) と型定義 |
+| `dev/` | dev サーバだけで配るページの部品。`sebProbe.ts` / `sebProbeCore.ts` は Safe Exam Browser の調査ページ `/seb-probe.html` (#1043。[seb-probe.md](seb-probe.md))。vite build の入力は `index.html` だけなので dist に入らない |
 
 ## データフロー
 

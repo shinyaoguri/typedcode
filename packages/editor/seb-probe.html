@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>SEB 調査ページ (dev 専用)</title>
+  <!--
+    Safe Exam Browser (SEB) が何を公開しているかを調べる dev サーバ専用のページ (#1043)。
+    vite build の入力は index.html だけなので dist には入らない。使い方は docs/seb-probe.md。
+  -->
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; line-height: 1.5; }
+    body { max-width: 960px; margin: 0 auto; padding: 1rem 1.5rem 4rem; }
+    h1 { font-size: 1.4rem; }
+    h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+    section { border: 1px solid #8884; border-radius: 6px; padding: 0.75rem 1rem; margin: 1rem 0; }
+    section[data-probe-status="error"] { border-color: #d33; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+    th, td { text-align: left; vertical-align: top; padding: 0.2rem 0.5rem; border-bottom: 1px solid #8883; }
+    th { width: 16rem; font-weight: 600; }
+    td { word-break: break-all; font-family: ui-monospace, Menlo, monospace; }
+    pre { background: #8881; padding: 0.5rem; overflow-x: auto; font-size: 0.8rem; max-height: 20rem; }
+    details { margin-top: 0.5rem; }
+    button { margin: 0.25rem 0.5rem 0.25rem 0; padding: 0.3rem 0.8rem; }
+    label { display: block; margin: 0.4rem 0; }
+    input[type="text"] { width: 100%; font-family: ui-monospace, Menlo, monospace; padding: 0.25rem; box-sizing: border-box; }
+    .note { font-size: 0.85rem; opacity: 0.8; }
+    [data-probe-hash][data-probe-status="match"] .verdict { color: #2a2; font-weight: 700; }
+    [data-probe-hash][data-probe-status="mismatch"] .verdict { color: #d33; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>SEB 調査ページ (dev 専用・#1043)</h1>
+  <p class="note">Safe Exam Browser が公開する値 (UA・JS API・要求ヘッダ) とブラウザ機能を調べます。本番には配信しません。</p>
+  <p>
+    <button type="button" id="probe-rerun">すべて再実行</button>
+  </p>
+
+  <section id="probe-environment" data-probe-section="environment" data-probe-status="pending">
+    <h2>1. 環境</h2>
+    <table><tbody class="probe-rows"></tbody></table>
+    <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
+  <section id="probe-features" data-probe-section="features" data-probe-status="pending">
+    <h2>2. ブラウザ機能</h2>
+    <p class="note">COEP は既定で <code>credentialless</code> です。WebKit (SEB) は <code>credentialless</code> を実装していないので、<code>crossOriginIsolated</code> が false なら <code>require-corp</code> で開き直して比べます。</p>
+    <p id="probe-coep-link"></p>
+    <table><tbody class="probe-rows"></tbody></table>
+    <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
+  <section id="probe-echo" data-probe-section="echo" data-probe-status="pending">
+    <h2>3. ヘッダの echo (候補 A)</h2>
+    <p class="note">Workers の <code>/api/dev/seb-probe</code> に fetch し、SEB が付けた要求ヘッダを読み返します。</p>
+    <p id="probe-echo-link"></p>
+    <table><tbody class="probe-rows"></tbody></table>
+    <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
+  <section id="probe-hashes" data-probe-section="hashes" data-probe-status="pending">
+    <h2>4. ハッシュの照合</h2>
+    <p class="note">SEB の設定画面に出る Config Key と Browser Exam Key (16 進) を貼ると、手元で計算した SHA-256(URL + 鍵) と SEB が出した値を比べます。</p>
+    <label>Config Key <input type="text" id="probe-config-key" autocomplete="off" spellcheck="false"></label>
+    <label>Browser Exam Key <input type="text" id="probe-bek" autocomplete="off" spellcheck="false"></label>
+    <button type="button" id="probe-hash-run">照合する</button>
+    <table>
+      <thead><tr><th>照合</th><th>結果</th></tr></thead>
+      <tbody class="probe-rows"></tbody>
+    </table>
+    <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
+  <section id="probe-nonce" data-probe-section="nonce" data-probe-status="pending">
+    <h2>5. URL の nonce (候補 B)</h2>
+    <p class="note">URL を変えたとき、JS API の値が新しい URL で計算し直されるか (pushState) と、読み込み直したときを比べます。</p>
+    <button type="button" id="probe-nonce-push">pushState で nonce を付ける</button>
+    <button type="button" id="probe-nonce-reload">nonce を付けて読み込み直す</button>
+    <table><tbody class="probe-rows"></tbody></table>
+    <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
+  <section id="probe-report" data-probe-section="report" data-probe-status="pending">
+    <h2>6. 結果の送信</h2>
+    <p class="note">結果の JSON を Workers に POST します。<code>npm run dev</code> のターミナル (wrangler のログ) に <code>[seb-probe] report</code> として出ます。</p>
+    <button type="button" id="probe-report-send">結果を送信</button>
+    <table><tbody class="probe-rows"></tbody></table>
+    <details><summary>送信する JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
+  <script type="module" src="/src/dev/sebProbe.ts"></script>
+</body>
+</html>
