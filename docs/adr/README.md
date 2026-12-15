@@ -95,6 +95,7 @@
 | [0061](0061-monitoring-evidence-as-opt-in-acceptance-requirements.md) | Accepted | 監視証拠の不足 (撮影画像の欠け・改ざん・画面共有の記録なし) を verify-cli の opt-in の受理要件 (`--require-screenshots` / `--require-screen-share`) にし、違反を ADR-0043 の `policy.violations` に合流させる (画像は proof ごとにチェーンへ帰属・JSON 単体は検査できない・共有の空白は報告だけで閾値は #724 の後・既定は warning のまま・Web は表示だけ・問題パッケージには載せない) |
 | [0062](0062-workspace-per-distributed-package.md) | Accepted (授業・課題の `.tcclass` に適用。試験の `.tcexam` は ADR-0063) | 授業・課題の保存領域を、配布物 (classId) と方針の組ごとの作業スペースに分ける (URL `/w/class/<classId>/<方針>` から mode・能力・名前空間を同期的に決める・`proof.mode` は方針から・保存してからページごと移る・改訂版は問題文だけ差し替え・壊れた URL は not-found・以前からあるモード別の領域はコピーも削除もしない) |
 | [0063](0063-exam-workspace-unlocks-in-its-own-gate.md) | Accepted | 試験も問題パッケージ (examId と variant) ごとの作業スペース `/w/exam/<examId>[/<variant>]` で開き、封印はその作業スペースのゲートで解く (`/exam` は空き容量の試験と画面共有より前にファイルを選ばせて署名だけを確かめ、封印されたまま渡す・監督コードと復号した問題は渡さない・解錠のときに署名をもう一度確かめる・以前からある `/exam` の領域は従来どおり復旧できる・入口で解錠する案と検査せずに渡す案を却下) |
+| [0064](0064-seb-mode-with-config-key-attestation.md) | Accepted (実装は #1048〜#1055) | macOS の Safe Exam Browser で受験する SEB モードを設ける (SEB の中なら WebKit を許す・SEB の中で受験したことを JS API の Config Key のハッシュと Workers の署名付き nonce で記録し、採点側が .seb から計算した Config Key で照合する・SEB 指定の配布物を SEB の外で開いたら警告して記録し Chrome の扱いに戻す・SEB の中でも Turnstile を通す・ヘッダ方式と Browser Exam Key を主にする案と Turnstile の迂回経路を却下・SEB 用の入口の下だけ COEP を require-corp にし editor の応答に CORP を付ける) |
 
 ## 参考
 
