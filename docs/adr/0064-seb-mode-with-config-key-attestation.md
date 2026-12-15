@@ -1,9 +1,9 @@
 # ADR-0064: macOS の Safe Exam Browser で受験する SEB モードを設け、SEB の中で受験したことを Config Key と nonce で記録する
 
-- **Status**: Proposed
+- **Status**: Accepted (実装は #1048〜#1055)
 - **Date**: 2026-12-15
 - **Deciders**: @shinyaoguri
-- **PR / Commit**: (#1042 を閉じる PR)
+- **PR / Commit**: #1045
 
 ## Context
 
@@ -108,12 +108,12 @@ SEB の中で受験したことを確かめる方式 (#1042 の (2)) を比べ�
 - 能力は Chrome の扱い (方針の `screenshots` と `fullscreenTracking`。SEB の指定が無いときと同じ) に戻す。どの経路でも、証拠はいまより弱くならない
 - 「SEB を指定されたが SEB の外で開いた」ことをハッシュチェーンに記録する
 
-### 6. cross-origin isolation (未決。メンテナが決める)
+### 6. cross-origin isolation (案 a)
 
 WebKit は COEP `credentialless` を実装していないので、SEB の中で C/C++ (Wasmer) と Python を動かすには、文書の COEP を `require-corp` にする必要がある。`_headers` はパスで当てるので、SEB 用の入口のパス (例: `/seb/...`) を設け、その下だけ `require-corp` にする。`require-corp` の文書では、別 origin の部品 (Turnstile の iframe、Font Awesome、clang の配信元 `assets.typedcode.dev`、Pyodide の `cdn.jsdelivr.net` と PyPI) が CORP か CORS に対応している必要がある。ADR-0041 / ADR-0056 で `credentialless` を選んだ理由とぶつかる。
 
-- 案 a: SEB 用の入口だけ `require-corp` にし、部品を対応させる。Turnstile は迂回せず、`require-corp` の文書でも動かす (7)
-- 案 b: SEB モードでは `credentialless` のままにし、C/C++ と Python の実行を使えないことにする (JavaScript / TypeScript は SharedArrayBuffer を要らない)
+- **案 a (採る)**: SEB 用の入口だけ `require-corp` にし、部品を対応させる。Turnstile は迂回せず、`require-corp` の文書でも動かす (7)
+- 案 b (採らない): SEB モードでは `credentialless` のままにし、C/C++ と Python の実行を使えないことにする (JavaScript / TypeScript は SharedArrayBuffer を要らない)
 
 #### 手元の WebKit で確かめたこと (Playwright WebKit 27.2 と Chromium 159。結果は #1042 のコメント)
 
@@ -123,7 +123,7 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 - **WebKit の Python は、いまの runner のままでは動かない**。WebKit では、opaque origin の sandbox iframe の文書で `crossOriginIsolated` が false になる (`SharedArrayBuffer` はあり、その中で作った Worker は true)。runner は文書で `crossOriginIsolated` を確かめて、false なら fail closed で止める (`pythonRunnerDocument.ts`)
 - **本物の SEB でも同じだった** (SEB 3.7.2 for macOS、Force Modern、`?coep=require-corp`。#1046 の調査ページ): `crossOriginIsolated` は true。Font Awesome の CSS と font、clang の webc (HEAD 200)、pyodide.js、PyPI の JSON はすべて読め、Pyodide で `runPython('6*7')` が 42 を返した。Turnstile は公開テストキーで api.js が読め、ウィジェットが描かれ、約 1.6 秒で token が出た
 
-推奨: **案 a**。SEB 用の入口の下だけ COEP を `require-corp` にし、editor 自身の応答に CORP を付ける。WebKit の Python は、runner の判定を直すまで使えない。直すには、文書の `crossOriginIsolated` ではなく、Worker の中の値と SharedArrayBuffer の受け渡しで確かめる形にする。それができるかは、実装の sub-issue で確かめる。
+決定: **案 a**。SEB 用の入口の下だけ COEP を `require-corp` にし、editor 自身の応答に CORP を付ける。WebKit の Python は、runner の判定を直すまで使えない。直すには、文書の `crossOriginIsolated` ではなく、Worker の中の値と SharedArrayBuffer の受け渡しで確かめる形にする。それができるかは、実装の sub-issue で確かめる。
 
 ### 7. SEB の中でも Turnstile を通す (迂回経路を作らない)
 
@@ -156,7 +156,7 @@ SEB の中では Turnstile を省く案 (迂回経路) は採らない。
 
 - 7 の残り: localhost を許可した本物のサイトキーで、SEB の中でも Turnstile の判定が通るか (調査ページの節 7 にサイトキーを入れて確かめる)
 - WebKit の Python の runner (opaque origin の文書で `crossOriginIsolated` が false になる) の扱い
-- 実装の sub-issue: WebKit の例外と E2E / 方針と配布物の SEB の指定 / /author の .seb の読み込み (Config Key の計算と設定の検査) / Workers の nonce と署名付きの記録 / verify・verify-cli の受理要件 / SEB の外で開いたときの警告と記録
+- 実装の sub-issue (#1042 の sub-issue): #1048 WebKit の例外と E2E / #1049 SEB 用の入口の COEP と CORP / #1050 WebKit の Python の runner / #1051 配布物の SEB の指定と /author の .seb の読み込み / #1052 Workers の nonce と SEB の記録 / #1053 照合と受理要件 / #1054 SEB モードの能力と SEB の外で開いたときの警告と記録 / #1055 本物のサイトキーでの Turnstile の確認
 - Option D (.seb の暗号化) の検証
 - 教員向けの SEB の設定手順 (#1041 の docs)。受験者向けに「SEB を一度終えてから配布された .seb を開く」の案内
 - `docs/system-spec.md` に、SEB の記録のイベントと受理要件の code を足す (実装と同時)
