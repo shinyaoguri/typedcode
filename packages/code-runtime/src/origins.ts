@@ -13,6 +13,18 @@
 export const CLANG_ASSETS_ORIGIN = 'https://assets.typedcode.dev';
 
 /**
+ * Clang compiler version hosted on Cloudflare R2
+ * Update this when uploading a new version via scripts/update-clang.sh (the script rewrites this line)
+ */
+export const CLANG_VERSION = '0.1.1';
+
+/**
+ * clang の webc の URL (版をファイル名に入れてキャッシュを切り替える)。`executors/c/CExecutor.ts` が取得し、
+ * editor の SEB 調査ページ (`src/dev/sebProbe.ts`) が HEAD で届くかを見る (CExecutor を import すると `@wasmer/sdk` が付いてくるので、ここに置く)
+ */
+export const CLANG_WEBC_URL = `${CLANG_ASSETS_ORIGIN}/wasm/clang-${CLANG_VERSION}.webc`;
+
+/**
  * cross-origin isolation のヘッダ。Wasmer と Python の SharedArrayBuffer のため (ADR-0041 / ADR-0056)。
  * dev サーバ (`server.headers`) も同じものを付ける
  */

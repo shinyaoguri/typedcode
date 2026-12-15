@@ -216,3 +216,195 @@ export interface ProbeReport {
 export function buildProbeReport(sections: Record<string, unknown>, location: string, now: Date): ProbeReport {
   return { kind: 'typedcode-seb-probe', issue: 1043, generatedAt: now.toISOString(), location, sections };
 }
+
+// --- 6. 別 origin の部品 / 7. Turnstile (#1046) ---
+
+/**
+ * editor の `index.html` が読む Font Awesome の CSS。`index.html` は静的で定数を読めないので、同じ URL をここに置き、
+ * 一致はユニットテストが見る (`index.html` の版を上げたらここも上げる)。integrity は付けない (調べたいのは届くかどうか)
+ */
+export const FONT_AWESOME_CSS_PATH = '/ajax/libs/font-awesome/6.5.1/css/all.min.css';
+
+/** Font Awesome の solid の font を読ませるときの指定 (`document.fonts.load` / `check`) */
+export const FONT_AWESOME_FONT = '900 16px "Font Awesome 6 Free"';
+
+/** PyPI の JSON API で引く小さなパッケージ (届くかだけを見る) */
+export const PYPI_PROBE_PACKAGE = 'six';
+
+/** 別 origin の部品の名前。`python` だけは別のボタン (Pyodide の本体 約 10 MB を読む) */
+export type PartId = 'fontAwesome' | 'clang' | 'pyodide' | 'pypi' | 'python';
+
+/** 部品の確かめ方が返す値。`ok` は届いて使えたか */
+export interface PartCheck {
+  ok: boolean;
+  /** HTTP の状態 (fetch で取ったときだけ) */
+  httpStatus?: number | null;
+  /** 補足 (font の数・`typeof loadPyodide`・Python の値など) */
+  detail?: string | null;
+}
+
+/** 部品 1 つの結果 (画面と送信する JSON に出す) */
+export interface PartResult {
+  status: 'ok' | 'error';
+  httpStatus: number | null;
+  detail: string | null;
+  /** 投げた例外 (`<name>: <message>`)。投げなければ null */
+  error: string | null;
+  /** 確かめるのに掛かった時間 (ミリ秒。整数に丸める) */
+  ms: number;
+}
+
+function errorString(err: unknown): string {
+  return err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+}
+
+/**
+ * 部品の確かめ方を走らせ、掛かった時間と結果を `PartResult` にする。投げたら `error` に入れて返す (投げ返さない)。
+ * 時計は `now` で差し替えられる (テスト用。既定は `performance.now`)
+ */
+export async function runTimedPart(
+  check: () => Promise<PartCheck>,
+  now: () => number = () => performance.now()
+): Promise<PartResult> {
+  const start = now();
+  try {
+    const result = await check();
+    return {
+      status: result.ok ? 'ok' : 'error',
+      httpStatus: result.httpStatus ?? null,
+      detail: result.detail ?? null,
+      error: null,
+      ms: Math.round(now() - start),
+    };
+  } catch (err) {
+    return { status: 'error', httpStatus: null, detail: null, error: errorString(err), ms: Math.round(now() - start) };
+  }
+}
+
+/** 部品の節の状態。まだ何も確かめていなければ `pending`、1 つでも失敗があれば `error` */
+export function partsSectionStatus(results: Partial<Record<PartId, PartResult>>): 'pending' | 'ok' | 'error' {
+  const all = Object.values(results);
+  if (all.length === 0) return 'pending';
+  return all.some((r) => r?.status === 'error') ? 'error' : 'ok';
+}
+
+/**
+ * Turnstile のサイトキーの分類。Cloudflare の公開テストキー (開発者向け文書 "Testing" の dummy sitekeys) は
+ * 判定をせずに決まった結果を返すので、テストキーで token が出ても「SEB が Turnstile に通る」ことにはならない
+ */
+export type TurnstileSiteKeyKind =
+  | 'empty'
+  | 'test-always-pass'
+  | 'test-always-block'
+  | 'test-force-interactive'
+  | 'real';
+
+/** Cloudflare の公開テストのサイトキーと、その振る舞い (visible / invisible の別は分類に入れない) */
+const TURNSTILE_TEST_SITE_KEYS: Readonly<Record<string, TurnstileSiteKeyKind>> = {
+  '1x00000000000000000000AA': 'test-always-pass',
+  '1x00000000000000000000BB': 'test-always-pass',
+  '2x00000000000000000000AB': 'test-always-block',
+  '2x00000000000000000000BB': 'test-always-block',
+  '3x00000000000000000000FF': 'test-force-interactive',
+};
+
+/** サイトキーの分類 (送信する JSON に残す) */
+export interface TurnstileSiteKeyInfo {
+  /** 前後の空白を除いたサイトキー (公開の値。token とは違い、残してよい) */
+  siteKey: string;
+  kind: TurnstileSiteKeyKind;
+  isTestKey: boolean;
+}
+
+/** 入力欄のサイトキーを分類する。テストキーの一覧に無い空でない値は `real` (本物かどうかは Cloudflare が決める) */
+export function classifyTurnstileSiteKey(raw: string): TurnstileSiteKeyInfo {
+  const siteKey = raw.trim();
+  if (siteKey === '') return { siteKey, kind: 'empty', isTestKey: false };
+  const kind = TURNSTILE_TEST_SITE_KEYS[siteKey] ?? 'real';
+  return { siteKey, kind, isTestKey: kind !== 'real' };
+}
+
+/**
+ * Turnstile の節の結果。**token の文字列は持たない** (出たかどうかだけ)。token は署名の前提になる秘密なので、
+ * 画面にも送信する JSON にも出さない
+ */
+export interface TurnstileProbeState extends TurnstileSiteKeyInfo {
+  /** api.js の読み込み */
+  script: 'pending' | 'loaded' | 'error';
+  /** api.js が読めなかったときの理由 */
+  scriptError: string | null;
+  /** `turnstile.render` が widget を返したか */
+  rendered: boolean;
+  /** `turnstile.render` が投げたときの理由 */
+  renderError: string | null;
+  tokenIssued: boolean;
+  /** `error-callback` に来たエラーのコード (最後のもの) */
+  errorCode: string | null;
+  /** `expired-callback` が来たか (token の期限切れ) */
+  expired: boolean;
+  /** `timeout-callback` が来たか (対話のチャレンジの時間切れ) */
+  timedOut: boolean;
+  /** render を呼んでから token が出るまで (ミリ秒) */
+  msToToken: number | null;
+}
+
+/** Turnstile の節に起きたこと。token の event は token の文字列を運ばない (呼び出し側で捨てる) */
+export type TurnstileProbeEvent =
+  | { type: 'script-loaded' }
+  | { type: 'script-error'; error: string }
+  | { type: 'rendered' }
+  | { type: 'render-error'; error: string }
+  | { type: 'token'; elapsedMs: number }
+  | { type: 'error'; code: string }
+  | { type: 'expired' }
+  | { type: 'timeout' };
+
+/** サイトキーから、まだ何もしていない Turnstile の節の結果を作る */
+export function initialTurnstileProbe(siteKey: string): TurnstileProbeState {
+  return {
+    ...classifyTurnstileSiteKey(siteKey),
+    script: 'pending',
+    scriptError: null,
+    rendered: false,
+    renderError: null,
+    tokenIssued: false,
+    errorCode: null,
+    expired: false,
+    timedOut: false,
+    msToToken: null,
+  };
+}
+
+/** Turnstile の節の結果に、起きたことを 1 つ足す (元の値は変えない) */
+export function applyTurnstileEvent(state: TurnstileProbeState, event: TurnstileProbeEvent): TurnstileProbeState {
+  switch (event.type) {
+    case 'script-loaded':
+      return { ...state, script: 'loaded', scriptError: null };
+    case 'script-error':
+      return { ...state, script: 'error', scriptError: event.error };
+    case 'rendered':
+      return { ...state, rendered: true };
+    case 'render-error':
+      return { ...state, renderError: event.error };
+    case 'token':
+      return { ...state, tokenIssued: true, msToToken: Math.round(event.elapsedMs) };
+    case 'error':
+      return { ...state, errorCode: event.code };
+    case 'expired':
+      return { ...state, expired: true };
+    case 'timeout':
+      return { ...state, timedOut: true };
+  }
+}
+
+/**
+ * Turnstile の節の状態。サイトキーが空なら `skipped`、読み込み・描画の失敗・エラーのコード・時間切れは `error`、
+ * token が出れば `ok` (出た後の期限切れは `ok` のまま。表に出す)、それ以外は待っている間 (`running`)
+ */
+export function turnstileSectionStatus(state: TurnstileProbeState): 'running' | 'ok' | 'error' | 'skipped' {
+  if (state.kind === 'empty') return 'skipped';
+  if (state.script === 'error' || state.renderError !== null || state.errorCode !== null || state.timedOut) {
+    return 'error';
+  }
+  return state.tokenIssued ? 'ok' : 'running';
+}

@@ -81,8 +81,31 @@
     <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
   </section>
 
+  <section id="probe-parts" data-probe-section="parts" data-probe-status="pending">
+    <h2>6. 別 origin の部品</h2>
+    <p class="note">editor が別 origin から読む部品 (Font Awesome・clang の webc・Pyodide・PyPI) が、この COEP で読めるかを見ます (#1046)。押すまで何も読みません。Python を動かすと Pyodide の本体 (約 10 MB) を読みます。</p>
+    <button type="button" id="probe-parts-run">部品を読む</button>
+    <button type="button" id="probe-python-run">Python を 1 行動かす</button>
+    <table>
+      <thead><tr><th>部品</th><th>結果</th></tr></thead>
+      <tbody class="probe-rows"></tbody>
+    </table>
+    <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
+  <section id="probe-turnstile" data-probe-section="turnstile" data-probe-status="pending">
+    <h2>7. Turnstile</h2>
+    <p class="note">サイトキーで Turnstile のウィジェットを描き、token が出るかを見ます (token の文字列は画面にも送信にも出しません)。Cloudflare の公開テストキーは判定をせずに決まった結果を返すので、SEB が通るかを見るには localhost を許可した本物のサイトキーを入れます。</p>
+    <label>サイトキー <input type="text" id="probe-turnstile-sitekey" autocomplete="off" spellcheck="false"></label>
+    <p class="note" id="probe-turnstile-sitekey-note"></p>
+    <button type="button" id="probe-turnstile-run">Turnstile を描く</button>
+    <div id="probe-turnstile-widget"></div>
+    <table><tbody class="probe-rows"></tbody></table>
+    <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
+  </section>
+
   <section id="probe-report" data-probe-section="report" data-probe-status="pending">
-    <h2>6. 結果の送信</h2>
+    <h2>8. 結果の送信</h2>
     <p class="note">結果の JSON を Workers に POST します。<code>npm run dev</code> のターミナル (wrangler のログ) に <code>[seb-probe] report</code> として出ます。</p>
     <button type="button" id="probe-report-send">結果を送信</button>
     <table><tbody class="probe-rows"></tbody></table>
