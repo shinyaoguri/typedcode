@@ -45,6 +45,16 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 | not-found 画面のリンク (`#not-found-page a`) | `data-action` | `open-editor` | 未知パスの画面にある唯一のリンク (`href="/"`)。#644 |
 | `#language-selector option` | `disabled` / `hidden` (標準属性) | — | 試験の許可言語に入らない選択肢 (#727) と、新しく選べない言語 (html / css。#953) の選択肢 (アクティブタブがその言語のときは付けない)。どちらも `app/examLanguageGuard.ts` の `applyLanguageOptions`。試験の許可言語は、試験以外とパッケージが許可言語を挙げないときは掛からない。`#block-notification[data-notice]` の `language-not-allowed` は、許可されない言語・新しく選べない言語への変更と、許可されない言語の実行を断ったときの通知 |
 
+## SEB 調査ページ (`/seb-probe.html`。dev サーバだけ)
+
+Safe Exam Browser の調査用のページ (#1043。[seb-probe.md](seb-probe.md))。dist には入らない。読み手は `packages/e2e/tests/seb-probe.spec.ts`。
+
+| 要素 | 属性 | 値 | 意味 |
+|---|---|---|---|
+| `[data-probe-section]` (`environment` / `features` / `echo` / `hashes` / `nonce` / `report`) | `data-probe-status` | `pending` / `running` / `ok` / `error` / `skipped` | 節の処理の状態。`skipped` は `VITE_API_URL` が空で echo・送信の相手が無いとき |
+| `[data-probe-section="hashes"]` | `data-probe-url` | URL | 最後に照合に使った `location.href` (pushState の後に照合し直したかを見分ける) |
+| `[data-probe-hash]` (`headerConfigKeyHash` / `headerRequestHash` / `jsConfigKey` / `jsBrowserExamKey`) | `data-probe-status` | `match` / `mismatch` / `no-value` | ハッシュの照合の結果。`no-value` は鍵か SEB の値が無い |
+
 ## 作問画面 (`/author`)
 
 `/author` は `packages/author` に移った (#807)。要素・属性・dev フック `__tcTestAuthorWorkspace` の表は [packages/author/docs/state-contract.md](../../author/docs/state-contract.md)。

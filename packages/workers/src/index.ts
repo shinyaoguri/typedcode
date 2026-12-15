@@ -14,7 +14,8 @@ import {
 import type { SessionStartToken, SessionTokenPayloadV1, SignedEnvelopeV1 } from '@typedcode/shared/checkpoint';
 import { readRequestedProofSpec } from './proofSpec.js';
 import { checkSigningHealth } from './health.js';
-import { MAX_JSON_BODY_BYTES, MAX_TURNSTILE_TOKEN_LENGTH, readJsonBodyLimited, type ReadJsonResult } from './body.js';
+import { MAX_TURNSTILE_TOKEN_LENGTH, bodyErrorMessage, readJsonBodyLimited } from './body.js';
+import { handleSebProbe } from './sebProbe.js';
 
 interface Env extends CheckpointEnv {
   TURNSTILE_SECRET_KEY: string;
@@ -226,18 +227,6 @@ function checkpointResponder(
       return { ...corsHeaders(origin, env), ...extra };
     },
   };
-}
-
-/** 本文読み取りの失敗を、クライアントに返す固定文言にする */
-function bodyErrorMessage(kind: Extract<ReadJsonResult, { ok: false }>['kind']): string {
-  switch (kind) {
-    case 'too_large':
-      return `Request body exceeds ${MAX_JSON_BODY_BYTES} bytes`;
-    case 'invalid_json':
-      return 'Invalid JSON body';
-    case 'read_error':
-      return 'Invalid request body';
-  }
 }
 
 /**
@@ -470,6 +459,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (url.pathname === '/api/checkpoint/public-keys' && request.method === 'GET') {
     const origin = request.headers.get('Origin');
     return handlePublicKeys(checkpointResponder(origin, env));
+  }
+
+  // SEB の調査用 echo (#1043)。development 以外では未知の経路と同じ 404 を返す (中で判定する)
+  if (url.pathname === '/api/dev/seb-probe' && (request.method === 'GET' || request.method === 'POST')) {
+    return handleSebProbe(request, env.ENVIRONMENT, corsHeaders(request.headers.get('Origin'), env));
   }
 
   // ヘルスチェック

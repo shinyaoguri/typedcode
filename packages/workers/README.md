@@ -78,6 +78,7 @@ npm run dev  # http://localhost:8787
 | `/api/checkpoint/public-keys` | GET | 公開鍵レジストリ取得 (検証側のキャッシュ用) |
 | `/api/verify-captcha` | POST | Turnstile トークン検証 + アテステーション発行 |
 | `/health` | GET | ヘルスチェック |
+| `/api/dev/seb-probe` | GET / POST | Safe Exam Browser の調査用 echo (development だけ。それ以外は 404。#1043、使い方は [editor の docs/seb-probe.md](../editor/docs/seb-probe.md)) |
 
 ### POST `/api/session/start`
 

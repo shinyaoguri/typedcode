@@ -6,7 +6,7 @@
  * を数え、上限を超えた時点でストリームを cancel して打ち切る。Content-Length は信用しない
  * (欠落・詐称・chunked でも実バイトで強制する) が、宣言値が上限超なら 1 バイトも読まずに弾く。
  *
- * 全 POST ハンドラ (verify-captcha / session/start / checkpoint/sign) が
+ * 全 POST ハンドラ (verify-captcha / session/start / checkpoint/sign、dev 限定の seb-probe) が
  * Turnstile fetch・署名・KV に触れる**前**にここを通す。
  */
 
@@ -76,5 +76,17 @@ export async function readJsonBodyLimited(
     return { ok: true, value: JSON.parse(text) as unknown };
   } catch {
     return { ok: false, kind: 'invalid_json' };
+  }
+}
+
+/** 本文読み取りの失敗を、クライアントに返す固定文言にする */
+export function bodyErrorMessage(kind: Extract<ReadJsonResult, { ok: false }>['kind']): string {
+  switch (kind) {
+    case 'too_large':
+      return `Request body exceeds ${MAX_JSON_BODY_BYTES} bytes`;
+    case 'invalid_json':
+      return 'Invalid JSON body';
+    case 'read_error':
+      return 'Invalid request body';
   }
 }
