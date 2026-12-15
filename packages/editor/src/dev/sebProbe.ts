@@ -4,23 +4,42 @@
  * 判定・ハッシュ・結果の組み立ては `sebProbeCore.ts` の純関数に置き、ここは読み取りと表示だけを持つ。
  * 各節は `[data-probe-section]` の `data-probe-status` (pending / running / ok / error / skipped) で状態を出し、
  * ハッシュの照合の行は `[data-probe-hash]` の `data-probe-status` (match / mismatch / no-value) で結果を出す
- * (照合の節は、照合に使った `location.href` を `data-probe-url` に、ブラウザ機能の節は文書の COEP を `data-probe-coep` に出す)
+ * (照合の節は、照合に使った `location.href` を `data-probe-url` に、ブラウザ機能の節は文書の COEP を `data-probe-coep` に出す)。
+ * 別 origin の部品の行は `[data-probe-part]` の `data-probe-status` (ok / error) で、Turnstile の節はサイトキーの分類を
+ * `data-probe-site-key-kind` に出す (#1046)
  * (docs/state-contract.md の「SEB 調査ページ」)。固定文言は日本語だけで、i18n は通さない (dev 専用)。
  */
 
+import { CLANG_WEBC_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '@typedcode/code-runtime/origins';
+import { FONT_AWESOME_ORIGIN, TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
 import {
+  applyTurnstileEvent,
   buildProbeReport,
   callUpdateKeys,
   type CoepMode,
   coepModeOf,
   coepModeUrl,
   compareSebHash,
+  classifyTurnstileSiteKey,
   detectSebUserAgent,
+  FONT_AWESOME_CSS_PATH,
+  FONT_AWESOME_FONT,
   type HashComparison,
+  initialTurnstileProbe,
   nonceOf,
   normalizeKeyInput,
+  type PartCheck,
+  type PartId,
+  type PartResult,
+  partsSectionStatus,
+  PYPI_PROBE_PACKAGE,
   randomNonceHex,
   readSebJsApi,
+  runTimedPart,
+  type TurnstileProbeEvent,
+  type TurnstileProbeState,
+  type TurnstileSiteKeyKind,
+  turnstileSectionStatus,
   withNonce,
 } from './sebProbeCore.js';
 
@@ -34,7 +53,7 @@ const KEY_INPUTS_STORAGE_KEY = 'typedcode-seb-probe-keys';
 const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 const echoUrl = apiBase === '' ? null : `${apiBase}/api/dev/seb-probe`;
 
-type SectionName = 'environment' | 'features' | 'echo' | 'hashes' | 'nonce' | 'report';
+type SectionName = 'environment' | 'features' | 'echo' | 'hashes' | 'nonce' | 'parts' | 'turnstile' | 'report';
 type SectionStatus = 'pending' | 'running' | 'ok' | 'error' | 'skipped';
 
 interface Row {
@@ -42,6 +61,8 @@ interface Row {
   value: unknown;
   /** ハッシュの照合の行だけ: `data-probe-hash` の名前と照合の結果 */
   hash?: { id: string; status: HashComparison['status'] };
+  /** 別 origin の部品の行だけ: `data-probe-part` の名前と結果 */
+  part?: { id: PartId; status: PartResult['status'] };
 }
 
 /** 送信する結果。節ごとの生の JSON (report 自身は入れない) */
@@ -87,6 +108,10 @@ function render(name: SectionName, status: SectionStatus, rows: Row[], raw: unkn
           tr.dataset.probeHash = row.hash.id;
           tr.dataset.probeStatus = row.hash.status;
           td.classList.add('verdict');
+        }
+        if (row.part) {
+          tr.dataset.probePart = row.part.id;
+          tr.dataset.probeStatus = row.part.status;
         }
         tr.append(th, td);
         return tr;
@@ -411,7 +436,322 @@ function reloadWithNonce(): void {
   location.assign(withNonce(location.href, randomNonceHex()));
 }
 
-// --- 6. 結果の送信 ---
+// --- 6. 別 origin の部品 (#1046) ---
+
+/** 別 origin の CSS・JS・fetch を待つ上限 */
+const EXTERNAL_LOAD_TIMEOUT_MS = 15000;
+/** Pyodide の本体 (約 10 MB) を読んで Python を 1 行動かすのを待つ上限 */
+const PYTHON_RUN_TIMEOUT_MS = 120000;
+
+const FONT_AWESOME_CSS_URL = `${FONT_AWESOME_ORIGIN}${FONT_AWESOME_CSS_PATH}`;
+const PYODIDE_SCRIPT_URL = `${PYODIDE_CDN_URL}pyodide.js`;
+/** micropip が引く PyPI の JSON API (`PYPI_ORIGINS` の先頭が API、後ろは配布物の取得元) */
+const PYPI_JSON_URL = `${PYPI_ORIGINS[0]}/pypi/${PYPI_PROBE_PACKAGE}/json`;
+
+const PART_LABELS: Record<PartId, string> = {
+  fontAwesome: `Font Awesome (CSS と font。${FONT_AWESOME_CSS_URL})`,
+  clang: `clang の webc (HEAD。${CLANG_WEBC_URL})`,
+  pyodide: `Pyodide の JS (${PYODIDE_SCRIPT_URL})`,
+  pypi: `PyPI の JSON (${PYPI_JSON_URL})`,
+  python: 'Python を 1 行 (loadPyodide → runPython("6*7"))',
+};
+
+const partResults: Partial<Record<PartId, PartResult>> = {};
+
+/** `promise` が `ms` までに決まらなければ reject する */
+function rejectAfter<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}: ${ms} ms で時間切れ`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** `<link>` / `<script>` の load か error を待つ (要素を DOM に入れる前に呼ぶ) */
+function waitForElementLoad(el: HTMLLinkElement | HTMLScriptElement, what: string): Promise<void> {
+  const loaded = new Promise<void>((resolve, reject) => {
+    el.addEventListener('load', () => resolve(), { once: true });
+    el.addEventListener('error', () => reject(new Error(`${what}: 読み込みの失敗 (error イベント)`)), { once: true });
+  });
+  return rejectAfter(loaded, EXTERNAL_LOAD_TIMEOUT_MS, what);
+}
+
+function formatPart(r: PartResult): string {
+  const parts = [r.status === 'ok' ? 'ok' : '失敗'];
+  if (r.httpStatus !== null) parts.push(`HTTP ${r.httpStatus}`);
+  if (r.detail !== null) parts.push(r.detail);
+  if (r.error !== null) parts.push(r.error);
+  parts.push(`${r.ms} ms`);
+  return parts.join(' / ');
+}
+
+/** 部品の節を出し直す。確かめている途中は `running` のままにする (途中の ok を読んで E2E が先へ進まないため) */
+function renderParts(running: boolean): void {
+  const ids = (Object.keys(PART_LABELS) as PartId[]).filter((id) => partResults[id] !== undefined);
+  const rows: Row[] = ids.map((id) => {
+    const r = partResults[id] as PartResult;
+    return { label: PART_LABELS[id], value: formatPart(r), part: { id, status: r.status } };
+  });
+  const status = partsSectionStatus(partResults);
+  render('parts', running ? 'running' : status, rows, {
+    coep: coepModeOf(location.search),
+    crossOriginIsolated: globalThis.crossOriginIsolated === true,
+    results: { ...partResults },
+  });
+}
+
+/** editor の `index.html` と同じ CSS を入れ、Font Awesome の solid の font が読めるかを見る */
+async function checkFontAwesome(): Promise<PartCheck> {
+  document.getElementById('probe-fa-css')?.remove();
+  const link = document.createElement('link');
+  link.id = 'probe-fa-css';
+  link.rel = 'stylesheet';
+  link.crossOrigin = 'anonymous';
+  link.referrerPolicy = 'no-referrer';
+  link.href = FONT_AWESOME_CSS_URL;
+  const loaded = waitForElementLoad(link, 'Font Awesome の CSS');
+  document.head.append(link);
+  await loaded;
+  // check() は合う font face が 1 つも無いときも true を返すので、load() が返した face の数も見る
+  const faces = await rejectAfter(document.fonts.load(FONT_AWESOME_FONT), EXTERNAL_LOAD_TIMEOUT_MS, 'font');
+  const checked = document.fonts.check(FONT_AWESOME_FONT);
+  return { ok: faces.length > 0 && checked, detail: `CSS: 読めた / font face: ${faces.length} 個 / check: ${checked}` };
+}
+
+async function checkClang(): Promise<PartCheck> {
+  const res = await fetch(CLANG_WEBC_URL, {
+    method: 'HEAD',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(EXTERNAL_LOAD_TIMEOUT_MS),
+  });
+  return {
+    ok: res.ok,
+    httpStatus: res.status,
+    detail: `content-length: ${res.headers.get('content-length') ?? '(読めない)'}`,
+  };
+}
+
+type LoadPyodide = (options?: { indexURL?: string }) => Promise<{ runPython: (code: string) => unknown }>;
+
+function loadPyodideFn(): unknown {
+  return (window as unknown as { loadPyodide?: unknown }).loadPyodide;
+}
+
+let pyodideScript: Promise<void> | null = null;
+
+/** pyodide.js を 1 度だけ入れる (失敗したら次の呼び出しでやり直す) */
+function ensurePyodideScript(): Promise<void> {
+  if (typeof loadPyodideFn() === 'function') return Promise.resolve();
+  pyodideScript ??= (async () => {
+    const script = document.createElement('script');
+    script.src = PYODIDE_SCRIPT_URL;
+    script.crossOrigin = 'anonymous';
+    const loaded = waitForElementLoad(script, 'pyodide.js');
+    document.head.append(script);
+    await loaded;
+  })().catch((err: unknown) => {
+    pyodideScript = null;
+    throw err;
+  });
+  return pyodideScript;
+}
+
+async function checkPyodide(): Promise<PartCheck> {
+  await ensurePyodideScript();
+  const kind = typeof loadPyodideFn();
+  return { ok: kind === 'function', detail: `typeof loadPyodide: ${kind}` };
+}
+
+async function checkPypi(): Promise<PartCheck> {
+  const res = await fetch(PYPI_JSON_URL, { cache: 'no-store', signal: AbortSignal.timeout(EXTERNAL_LOAD_TIMEOUT_MS) });
+  void res.body?.cancel();
+  return { ok: res.ok, httpStatus: res.status };
+}
+
+let pyodideInstance: ReturnType<LoadPyodide> | null = null;
+
+/**
+ * Pyodide を読み、決まった式 `6*7` だけを動かす。editor は Pyodide を opaque origin の runner の中でしか動かさないが
+ * (code-runtime の罠「Python (Pyodide) は、エディタのメインスレッドでも同じ origin でも動かさない」)、ここで動かすのは
+ * 利用者のコードではない固定の式で、dev サーバの調査ページだけなので、このページのメインスレッドで読む
+ */
+async function checkPython(): Promise<PartCheck> {
+  await ensurePyodideScript();
+  const load = loadPyodideFn();
+  if (typeof load !== 'function') return { ok: false, detail: `typeof loadPyodide: ${typeof load}` };
+  pyodideInstance ??= (load as LoadPyodide)({ indexURL: PYODIDE_CDN_URL }).catch((err: unknown) => {
+    pyodideInstance = null;
+    throw err;
+  });
+  const py = await rejectAfter(pyodideInstance, PYTHON_RUN_TIMEOUT_MS, 'loadPyodide');
+  const value = String(py.runPython('6*7'));
+  return { ok: value === '42', detail: `値: ${value}` };
+}
+
+const PART_CHECKS: [Exclude<PartId, 'python'>, () => Promise<PartCheck>][] = [
+  ['fontAwesome', checkFontAwesome],
+  ['clang', checkClang],
+  ['pyodide', checkPyodide],
+  ['pypi', checkPypi],
+];
+
+/** 部品を 1 つずつ確かめる (並べると、どれが遅いか・どれが止めたかが分からなくなる) */
+async function probeParts(): Promise<void> {
+  for (const [id] of PART_CHECKS) delete partResults[id];
+  renderParts(true);
+  for (const [id, check] of PART_CHECKS) {
+    partResults[id] = await runTimedPart(check);
+    renderParts(true);
+  }
+  renderParts(false);
+}
+
+async function probePython(): Promise<void> {
+  delete partResults.python;
+  renderParts(true);
+  partResults.python = await runTimedPart(checkPython);
+  renderParts(false);
+}
+
+// --- 7. Turnstile (#1046) ---
+
+/** editor の `TurnstileService` と同じ api.js を、明示の描画 (`render=explicit`) で読む */
+const TURNSTILE_SCRIPT_URL = `${TURNSTILE_ORIGIN}/turnstile/v0/api.js?render=explicit`;
+const DEFAULT_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) ?? '';
+
+const SITE_KEY_KIND_LABEL: Record<TurnstileSiteKeyKind, string> = {
+  empty: '空 (サイトキーを入れてください)',
+  'test-always-pass': 'Cloudflare のテストキー (常に通る)',
+  'test-always-block': 'Cloudflare のテストキー (常に弾く)',
+  'test-force-interactive': 'Cloudflare のテストキー (常に対話のチャレンジ)',
+  real: 'テストキーではない (本物のサイトキーとして扱う)',
+};
+
+interface ProbeTurnstileApi {
+  render: (container: HTMLElement, options: Record<string, unknown>) => string | undefined;
+  remove?: (widgetId: string) => void;
+}
+
+function turnstileApi(): ProbeTurnstileApi | undefined {
+  return (window as unknown as { turnstile?: ProbeTurnstileApi }).turnstile;
+}
+
+let turnstileState: TurnstileProbeState | null = null;
+let turnstileWidgetId: string | null = null;
+let turnstileScript: Promise<void> | null = null;
+/** 描き直すたびに増やす。前の widget の callback が後から来ても、今の結果に混ぜない */
+let turnstileRun = 0;
+
+function renderTurnstile(): void {
+  const s = turnstileState;
+  if (!s) return;
+  render(
+    'turnstile',
+    turnstileSectionStatus(s),
+    [
+      { label: 'サイトキー', value: s.siteKey },
+      { label: 'サイトキーの分類', value: SITE_KEY_KIND_LABEL[s.kind] },
+      { label: 'api.js の読み込み', value: s.scriptError === null ? s.script : `${s.script} (${s.scriptError})` },
+      { label: 'ウィジェットを描いた', value: s.renderError === null ? s.rendered : `失敗 (${s.renderError})` },
+      { label: 'token が出た (文字列は出さない)', value: s.tokenIssued },
+      { label: 'render から token まで (ms)', value: s.msToToken },
+      { label: 'error-callback のコード', value: s.errorCode },
+      { label: 'expired-callback', value: s.expired },
+      { label: 'timeout-callback', value: s.timedOut },
+    ],
+    s
+  );
+  sectionEl('turnstile').dataset.probeSiteKeyKind = s.kind;
+  previewReport();
+}
+
+function updateTurnstile(run: number, event: TurnstileProbeEvent): void {
+  if (run !== turnstileRun || turnstileState === null) return;
+  turnstileState = applyTurnstileEvent(turnstileState, event);
+  renderTurnstile();
+}
+
+/** api.js を 1 度だけ入れる (失敗したら次の呼び出しでやり直す)。editor と同じく crossorigin を付けない */
+function ensureTurnstileScript(): Promise<void> {
+  if (turnstileApi() !== undefined) return Promise.resolve();
+  turnstileScript ??= (async () => {
+    const script = document.createElement('script');
+    script.src = TURNSTILE_SCRIPT_URL;
+    const loaded = waitForElementLoad(script, 'Turnstile の api.js');
+    document.head.append(script);
+    await loaded;
+  })().catch((err: unknown) => {
+    turnstileScript = null;
+    throw err;
+  });
+  return turnstileScript;
+}
+
+function siteKeyInput(): HTMLInputElement | null {
+  return document.getElementById('probe-turnstile-sitekey') as HTMLInputElement | null;
+}
+
+/** 入力欄のサイトキーの分類を、欄の下に出す */
+function renderSiteKeyNote(): void {
+  const note = document.getElementById('probe-turnstile-sitekey-note');
+  if (!note) return;
+  const info = classifyTurnstileSiteKey(siteKeyInput()?.value ?? '');
+  const origin = DEFAULT_TURNSTILE_SITE_KEY === '' ? 'VITE_TURNSTILE_SITE_KEY は空' : '既定は VITE_TURNSTILE_SITE_KEY';
+  note.textContent = `${origin}。いまの値: ${SITE_KEY_KIND_LABEL[info.kind]}`;
+}
+
+async function probeTurnstile(): Promise<void> {
+  const run = ++turnstileRun;
+  const api = turnstileApi();
+  if (turnstileWidgetId !== null && api?.remove) {
+    try {
+      api.remove(turnstileWidgetId);
+    } catch {
+      /* 前の widget が消せなくても描き直せる */
+    }
+  }
+  turnstileWidgetId = null;
+  const container = document.getElementById('probe-turnstile-widget');
+  container?.replaceChildren();
+  turnstileState = initialTurnstileProbe(siteKeyInput()?.value ?? '');
+  renderTurnstile();
+  if (turnstileState.kind === 'empty' || !container) return;
+  try {
+    await ensureTurnstileScript();
+  } catch (err) {
+    updateTurnstile(run, { type: 'script-error', error: errorText(err) });
+    return;
+  }
+  updateTurnstile(run, { type: 'script-loaded' });
+  if (run !== turnstileRun) return;
+  const loaded = turnstileApi();
+  if (typeof loaded?.render !== 'function') {
+    updateTurnstile(run, { type: 'render-error', error: 'window.turnstile.render がありません' });
+    return;
+  }
+  const startedAt = performance.now();
+  try {
+    const widgetId = loaded.render(container, {
+      sitekey: turnstileState.siteKey,
+      // token を隠し input (cf-turnstile-response) として DOM に置かせない
+      'response-field': false,
+      // token の文字列は受け取っても使わない (画面にも送信する JSON にも出さない)
+      callback: () => updateTurnstile(run, { type: 'token', elapsedMs: performance.now() - startedAt }),
+      'error-callback': (code: unknown) => {
+        updateTurnstile(run, { type: 'error', code: String(code) });
+        return true;
+      },
+      'expired-callback': () => updateTurnstile(run, { type: 'expired' }),
+      'timeout-callback': () => updateTurnstile(run, { type: 'timeout' }),
+    });
+    turnstileWidgetId = typeof widgetId === 'string' ? widgetId : null;
+    updateTurnstile(run, { type: 'rendered' });
+  } catch (err) {
+    updateTurnstile(run, { type: 'render-error', error: errorText(err) });
+  }
+}
+
+// --- 8. 結果の送信 ---
 
 function currentReport(): ReturnType<typeof buildProbeReport> {
   return buildProbeReport({ ...results }, location.href, new Date());
@@ -465,9 +805,20 @@ function on(id: string, handler: () => void | Promise<void>): void {
 }
 
 restoreKeyInputs();
+{
+  const input = siteKeyInput();
+  if (input) {
+    input.value = DEFAULT_TURNSTILE_SITE_KEY;
+    input.addEventListener('input', renderSiteKeyNote);
+  }
+  renderSiteKeyNote();
+}
 on('probe-rerun', runAll);
 on('probe-hash-run', () => runSection('hashes', probeHashes).then(previewReport));
 on('probe-nonce-push', () => runSection('nonce', pushNonce).then(previewReport));
 on('probe-nonce-reload', reloadWithNonce);
+on('probe-parts-run', () => runSection('parts', probeParts).then(previewReport));
+on('probe-python-run', () => runSection('parts', probePython).then(previewReport));
+on('probe-turnstile-run', () => runSection('turnstile', probeTurnstile).then(previewReport));
 on('probe-report-send', () => runSection('report', sendReport));
 void runAll();

@@ -1,8 +1,17 @@
-/** SEB の調査ページの純関数 (#1043)。 */
+/** SEB の調査ページの純関数 (#1043 / #1046)。 */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
+import { FONT_AWESOME_ORIGIN } from '../../config/deliveryHeaders.js';
 import {
+  applyTurnstileEvent,
   buildProbeReport,
   callUpdateKeys,
+  classifyTurnstileSiteKey,
+  FONT_AWESOME_CSS_PATH,
+  initialTurnstileProbe,
+  partsSectionStatus,
+  runTimedPart,
+  turnstileSectionStatus,
   coepModeOf,
   coepModeUrl,
   compareSebHash,
@@ -14,6 +23,7 @@ import {
   sebKeyHash,
   sebProbeCoepOverride,
   stripFragment,
+  type PartResult,
   withNonce,
 } from '../sebProbeCore.js';
 
@@ -193,5 +203,128 @@ describe('buildProbeReport', () => {
       location: 'http://localhost:5173/seb-probe.html',
       sections,
     });
+  });
+});
+
+describe('FONT_AWESOME_CSS_PATH', () => {
+  it('is the Font Awesome stylesheet that the editor index.html loads', () => {
+    const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8');
+    expect(html).toContain(`href="${FONT_AWESOME_ORIGIN}${FONT_AWESOME_CSS_PATH}"`);
+  });
+});
+
+describe('runTimedPart', () => {
+  /** 呼ぶたびに times の値を順に返す時計 */
+  const clock =
+    (...times: number[]) =>
+    () =>
+      times.shift() ?? Number.NaN;
+
+  it('reports the check result with its HTTP status, detail and rounded duration', async () => {
+    const result = await runTimedPart(async () => ({ ok: true, httpStatus: 200, detail: 'd' }), clock(10, 52.6));
+    expect(result).toEqual({ status: 'ok', httpStatus: 200, detail: 'd', error: null, ms: 43 });
+  });
+
+  it('reports a check that resolves not ok as an error without an exception', async () => {
+    expect(await runTimedPart(async () => ({ ok: false, httpStatus: 404 }), clock(0, 5))).toEqual({
+      status: 'error',
+      httpStatus: 404,
+      detail: null,
+      error: null,
+      ms: 5,
+    });
+  });
+
+  it('turns a thrown exception into an error result instead of rethrowing', async () => {
+    const result = await runTimedPart(
+      async () => {
+        throw new TypeError('Load failed');
+      },
+      clock(0, 7)
+    );
+    expect(result).toEqual({ status: 'error', httpStatus: null, detail: null, error: 'TypeError: Load failed', ms: 7 });
+  });
+});
+
+describe('partsSectionStatus', () => {
+  const ok: PartResult = { status: 'ok', httpStatus: 200, detail: null, error: null, ms: 1 };
+  const failed: PartResult = { ...ok, status: 'error' };
+
+  it('is pending before any part is checked, ok when all pass and error when any part fails', () => {
+    expect(partsSectionStatus({})).toBe('pending');
+    expect(partsSectionStatus({ clang: ok, pypi: ok })).toBe('ok');
+    expect(partsSectionStatus({ clang: ok, pypi: failed })).toBe('error');
+  });
+});
+
+describe('classifyTurnstileSiteKey', () => {
+  it('recognises each Cloudflare test site key by its fixed behaviour', () => {
+    expect(classifyTurnstileSiteKey('1x00000000000000000000AA')).toEqual({
+      siteKey: '1x00000000000000000000AA',
+      kind: 'test-always-pass',
+      isTestKey: true,
+    });
+    expect(classifyTurnstileSiteKey('1x00000000000000000000BB').kind).toBe('test-always-pass');
+    expect(classifyTurnstileSiteKey('2x00000000000000000000AB').kind).toBe('test-always-block');
+    expect(classifyTurnstileSiteKey('2x00000000000000000000BB').kind).toBe('test-always-block');
+    expect(classifyTurnstileSiteKey('3x00000000000000000000FF').kind).toBe('test-force-interactive');
+  });
+
+  it('treats any other non-empty key as real, after trimming the input', () => {
+    expect(classifyTurnstileSiteKey('  0x4AAAAAAABkMYinukE8nzYS \n')).toEqual({
+      siteKey: '0x4AAAAAAABkMYinukE8nzYS',
+      kind: 'real',
+      isTestKey: false,
+    });
+    // テストキーと 1 文字違えば本物扱い (前方一致で判定しない)
+    expect(classifyTurnstileSiteKey('1x00000000000000000000AB').isTestKey).toBe(false);
+  });
+
+  it('reports an empty or blank input as empty, not as a test key', () => {
+    expect(classifyTurnstileSiteKey('   ')).toEqual({ siteKey: '', kind: 'empty', isTestKey: false });
+  });
+});
+
+describe('Turnstile probe state', () => {
+  const TEST_KEY = '1x00000000000000000000AA';
+
+  it('becomes ok once a token is issued and records the time from render to token', () => {
+    let state = initialTurnstileProbe(TEST_KEY);
+    expect(turnstileSectionStatus(state)).toBe('running');
+    state = applyTurnstileEvent(state, { type: 'script-loaded' });
+    state = applyTurnstileEvent(state, { type: 'rendered' });
+    expect(turnstileSectionStatus(state)).toBe('running');
+    state = applyTurnstileEvent(state, { type: 'token', elapsedMs: 812.4 });
+    expect(state).toMatchObject({ script: 'loaded', rendered: true, tokenIssued: true, msToToken: 812 });
+    expect(turnstileSectionStatus(state)).toBe('ok');
+    // token の後の期限切れは ok のまま (表に出すだけ)
+    state = applyTurnstileEvent(state, { type: 'expired' });
+    expect(state.expired).toBe(true);
+    expect(turnstileSectionStatus(state)).toBe('ok');
+  });
+
+  it('keeps the site key classification in the state sent with the report', () => {
+    expect(initialTurnstileProbe(` ${TEST_KEY} `)).toMatchObject({
+      siteKey: TEST_KEY,
+      kind: 'test-always-pass',
+      isTestKey: true,
+    });
+  });
+
+  it('becomes error on a script failure, a render failure, an error code or a challenge timeout', () => {
+    const base = applyTurnstileEvent(initialTurnstileProbe(TEST_KEY), { type: 'script-loaded' });
+    const failures = [
+      applyTurnstileEvent(initialTurnstileProbe(TEST_KEY), { type: 'script-error', error: 'load error' }),
+      applyTurnstileEvent(base, { type: 'render-error', error: 'boom' }),
+      applyTurnstileEvent(base, { type: 'error', code: '600010' }),
+      applyTurnstileEvent(base, { type: 'timeout' }),
+    ];
+    expect(failures.map(turnstileSectionStatus)).toEqual(['error', 'error', 'error', 'error']);
+    expect(failures[0]).toMatchObject({ script: 'error', scriptError: 'load error' });
+    expect(failures[2]?.errorCode).toBe('600010');
+  });
+
+  it('is skipped when no site key is given', () => {
+    expect(turnstileSectionStatus(initialTurnstileProbe(''))).toBe('skipped');
   });
 });
