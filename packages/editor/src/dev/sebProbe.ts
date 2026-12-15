@@ -4,13 +4,16 @@
  * 判定・ハッシュ・結果の組み立ては `sebProbeCore.ts` の純関数に置き、ここは読み取りと表示だけを持つ。
  * 各節は `[data-probe-section]` の `data-probe-status` (pending / running / ok / error / skipped) で状態を出し、
  * ハッシュの照合の行は `[data-probe-hash]` の `data-probe-status` (match / mismatch / no-value) で結果を出す
- * (照合の節は、照合に使った `location.href` を `data-probe-url` に出す)
+ * (照合の節は、照合に使った `location.href` を `data-probe-url` に、ブラウザ機能の節は文書の COEP を `data-probe-coep` に出す)
  * (docs/state-contract.md の「SEB 調査ページ」)。固定文言は日本語だけで、i18n は通さない (dev 専用)。
  */
 
 import {
   buildProbeReport,
   callUpdateKeys,
+  type CoepMode,
+  coepModeOf,
+  coepModeUrl,
   compareSebHash,
   detectSebUserAgent,
   type HashComparison,
@@ -188,9 +191,30 @@ function probeIndexedDb(): Promise<string> {
   return withTimeout(attempt, FEATURE_TIMEOUT_MS, 'timeout');
 }
 
+const COEP_LABEL: Record<CoepMode, string> = {
+  credentialless: 'credentialless (既定)',
+  'require-corp': 'require-corp',
+};
+
+/** 今の COEP を節に出し、もう一方の COEP で開き直すリンク (nonce は外す) を置く */
+function renderCoepLink(mode: CoepMode): void {
+  sectionEl('features').dataset.probeCoep = mode;
+  const slot = document.getElementById('probe-coep-link');
+  if (!slot) return;
+  const other: CoepMode = mode === 'require-corp' ? 'credentialless' : 'require-corp';
+  const a = document.createElement('a');
+  a.id = 'probe-coep-switch';
+  a.href = coepModeUrl(location.href, other);
+  a.textContent = `COEP を ${COEP_LABEL[other]} にして開き直す`;
+  slot.replaceChildren(a);
+}
+
 async function probeFeatures(): Promise<void> {
+  const coep = coepModeOf(location.search);
+  renderCoepLink(coep);
   const [worker, indexedDb] = await Promise.all([probeWorker(), probeIndexedDb()]);
   const raw = {
+    coep,
     crossOriginIsolated: globalThis.crossOriginIsolated === true,
     sharedArrayBuffer: typeof SharedArrayBuffer,
     webAssembly: typeof WebAssembly,
@@ -204,6 +228,7 @@ async function probeFeatures(): Promise<void> {
     'features',
     'ok',
     [
+      { label: 'COEP (このページ。?coep で切り替え)', value: COEP_LABEL[raw.coep] },
       { label: 'crossOriginIsolated', value: raw.crossOriginIsolated },
       { label: 'typeof SharedArrayBuffer', value: raw.sharedArrayBuffer },
       { label: 'typeof WebAssembly', value: raw.webAssembly },

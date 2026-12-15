@@ -19,13 +19,14 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 4. 設定ウィンドウに表示される **Config Key** と **Browser Exam Key** (どちらも 16 進の文字列) を控える。表示の場所は SEB の版で違うので、SEB の設定ウィンドウの試験 (Exam) の設定まわりで確かめる。Browser Exam Key は設定と SEB の本体 (版) の両方で変わる
 5. その設定で SEB を起動し、調査ページで各節を見る。4 の鍵を「ハッシュの照合」の欄に貼って「照合する」を押す
 6. 「結果を送信」を押して、結果を手元に持ち出す (下の「結果の持ち出し」)
+7. 「ブラウザ機能」の節の「COEP を require-corp にして開き直す」で同じページを `?coep=require-corp` で開き直し、`crossOriginIsolated` が `はい` になるかを見て、もう一度「結果を送信」を押す (下の「COEP の切り替え」。送った JSON の `sections.features.coep` でどちらの結果か分かる)。Start URL を最初から `http://localhost:<editor のポート>/seb-probe.html?coep=require-corp` にしてもよい
 
 ## 各節の意味
 
 各節は結果の表と生の JSON (畳んである) を出す。節の状態は `data-probe-status` で読める ([state-contract.md](state-contract.md)「SEB 調査ページ」)。
 
 1. **環境**: `navigator.userAgent` と、その中の `SEB/<版>` のトークン、`window.SafeExamBrowser` の有無と `version`・`security.configKey`・`security.browserExamKey`・`security.appVersion`。`security.updateKeys` が関数なら、読む前に呼んで callback を最大 2 秒待つ (結果は `updated` / `timeout` / `unavailable` / `error`)。`location.href` も出す
-2. **ブラウザ機能**: `crossOriginIsolated`、`SharedArrayBuffer` と `WebAssembly` の有無、blob の Worker を起こせるか、使い捨ての IndexedDB を開けるか (開けたら消す)、`navigator.mediaDevices.getDisplayMedia` の有無、`document.fullscreenEnabled`、`isSecureContext`。editor の記録と実行が SEB の中で動くかの目安
+2. **ブラウザ機能**: この文書の COEP の切り替え (`credentialless (既定)` / `require-corp`。下の「COEP の切り替え」) ともう一方で開き直すリンク、`crossOriginIsolated`、`SharedArrayBuffer` と `WebAssembly` の有無、blob の Worker を起こせるか、使い捨ての IndexedDB を開けるか (開けたら消す)、`navigator.mediaDevices.getDisplayMedia` の有無、`document.fullscreenEnabled`、`isSecureContext`。editor の記録と実行が SEB の中で動くかの目安
 3. **ヘッダの echo (候補 A)**: workers の `/api/dev/seb-probe` に fetch し、workers が受け取った要求 URL と、許可リストのヘッダ (`X-SafeExamBrowser-ConfigKeyHash`・`X-SafeExamBrowser-RequestHash`・`User-Agent`・`Origin`・`Referer`・`Sec-Fetch-*`) を読み返す。Cookie と Authorization は返さない。「echo をページとして開く」は同じ URL をトップレベルの遷移で開き、fetch との違い (SEB がどちらにヘッダを付けるか) を見る。workers は GET のたびに、返したのと同じ内容を `[seb-probe] echo {...}` としてログに出すので、遷移で開いた結果も SEB の外に残る (fetch か遷移かは `sec-fetch-mode` の `cors` / `navigate` で分かる)
 4. **ハッシュの照合**: SEB の定義どおり、SHA-256(fragment を除いた URL + 鍵) を手元で計算し、SEB が出した値と比べる (`一致` / `不一致` / `値なし`)。比べる組は 4 つ
    - ヘッダ `X-SafeExamBrowser-ConfigKeyHash` と、echo の要求 URL + Config Key
@@ -37,11 +38,20 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 5. **URL の nonce (候補 B)**: URL ごとに値が変わることを使えるかを見る。「pushState で nonce を付ける」は `history.pushState` で `?nonce=<乱数>` を付け、`updateKeys` を呼び直してから JS の値を読み、4 を新しい URL で照合し直す (SEB が URL の変化に追従して値を計算し直すか)。「nonce を付けて読み込み直す」は新しい nonce の URL を読み込み直す (トップレベルの遷移なら値が新しい URL のものになるか)
 6. **結果の送信**: 1〜5 の結果を 1 つの JSON (`kind: 'typedcode-seb-probe'`・時刻・URL・各節) にまとめて workers へ POST する。送る JSON は節の下に出る。「すべて再実行」は 1〜4 をやり直す
 
+## COEP の切り替え (`?coep=require-corp`)
+
+editor の dev サーバは、すべての応答に `CROSS_ORIGIN_ISOLATION_HEADERS` (COOP `same-origin` + COEP `credentialless`。`packages/code-runtime/src/origins.ts`) を付ける。WebKit は COEP の `credentialless` を実装していないので、macOS の SEB (WKWebView) と Playwright の WebKit では、既定のままだと `crossOriginIsolated` が false になる (`SharedArrayBuffer` が使えず、editor の実行系が動かない)。`require-corp` なら Playwright の WebKit では true になることを確かめてあり、実機の SEB でも同じかを見るために切り替えを置く。
+
+- `/seb-probe.html?coep=require-corp` で開いたときだけ、その文書の応答の COEP が `require-corp` になる (COOP は `same-origin` のまま)。クエリ無しの `/seb-probe.html`・`index.html`・ページが読む資産 (`/src/dev/sebProbe.ts` など) のヘッダは変わらない。差し替えは `packages/editor/vite.config.ts` の `seb-probe-coep` (dev サーバだけ。`apply: 'serve'`)。どの要求を差し替えるかは `sebProbeCoepOverride` (`src/dev/sebProbeCore.ts`) が決める
+- preview と本番の配信ヘッダ (`src/config/deliveryHeaders.ts` と dist の `_headers`) は変えない。ここで分かるのは「WebKit で分離できるか」までで、本番の COEP を `require-corp` に変えるかは別の判断 (cross-origin の資産が全部 CORP / CORS を持つ必要がある)
+- 見るもの: 「ブラウザ機能」の節の `COEP` の行と `crossOriginIsolated`・`typeof SharedArrayBuffer`。`require-corp` でも echo と送信 (workers への CORS の fetch) は動く。切り替えのリンクは nonce と fragment を外して開き直す (「nonce を付けて読み込み直す」は `coep` を保つ)
+- E2E (`seb-probe.spec.ts`) は Chromium で、`?coep=require-corp` の応答のヘッダが `require-corp`・クエリ無しが `credentialless` で、どちらでも `crossOriginIsolated` が true であることを見る。WebKit での値は実機で確かめる
+
 ## 結果の持ち出し
 
 SEB のクリップボードは SEB の中に閉じていて、外のアプリに貼れない。結果は「結果を送信」で workers へ POST し、`npm run dev` を動かしているターミナル (wrangler のログ) に `[seb-probe] report {...}` の 1 行として出たものを写す (echo の GET は `[seb-probe] echo {...}`)。SEB は設定 (禁止するプロセスの一覧) によって起動時に他のアプリを終了させ、Claude Code などのアプリから起こしたプロセスも一緒に止まりうるので、`npm run dev` は Terminal.app で起こし、`npm run dev 2>&1 | tee <ログのファイル>` のようにファイルにも残しておくと、SEB を終えた後に読める。鍵の照合も、送った結果に生の値と URL が入っているので、SEB を終えた後に 4 の式で計算できる (SEB の中で鍵を貼らなくてよい)。本文の上限は他の POST と同じ (`MAX_JSON_BODY_BYTES`。`packages/workers/src/body.ts`) で、超えると 400 になる。
 
 ## 関連
 
-- コード: `packages/editor/seb-probe.html`、`packages/editor/src/dev/sebProbe.ts` (DOM の配線)、`packages/editor/src/dev/sebProbeCore.ts` (純関数。ユニットテストは `src/dev/__tests__/sebProbeCore.test.ts`)、`packages/workers/src/sebProbe.ts`
+- コード: `packages/editor/seb-probe.html`、`packages/editor/src/dev/sebProbe.ts` (DOM の配線)、`packages/editor/src/dev/sebProbeCore.ts` (純関数。ユニットテストは `src/dev/__tests__/sebProbeCore.test.ts`)、`packages/editor/vite.config.ts` の `seb-probe-coep` (COEP の切り替え)、`packages/workers/src/sebProbe.ts`
 - E2E: `packages/e2e/tests/seb-probe.spec.ts` (`window.SafeExamBrowser` の偽物で配線を確かめる。実物の SEB は動かさない)

@@ -45,6 +45,8 @@
 
   <section id="probe-features" data-probe-section="features" data-probe-status="pending">
     <h2>2. ブラウザ機能</h2>
+    <p class="note">COEP は既定で <code>credentialless</code> です。WebKit (SEB) は <code>credentialless</code> を実装していないので、<code>crossOriginIsolated</code> が false なら <code>require-corp</code> で開き直して比べます。</p>
+    <p id="probe-coep-link"></p>
     <table><tbody class="probe-rows"></tbody></table>
     <details><summary>生の JSON</summary><pre class="probe-json"></pre></details>
   </section>

@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 import {
   buildProbeReport,
   callUpdateKeys,
+  coepModeOf,
+  coepModeUrl,
   compareSebHash,
   detectSebUserAgent,
   nonceOf,
@@ -10,6 +12,7 @@ import {
   randomNonceHex,
   readSebJsApi,
   sebKeyHash,
+  sebProbeCoepOverride,
   stripFragment,
   withNonce,
 } from '../sebProbeCore.js';
@@ -144,6 +147,37 @@ describe('nonce helpers', () => {
 
   it('formats the injected random bytes as hex', () => {
     expect(randomNonceHex(3, (bytes) => bytes.fill(0xa))).toBe('0a0a0a');
+  });
+});
+
+describe('COEP mode helpers', () => {
+  it('reads require-corp only from an exact coep=require-corp query and defaults to credentialless', () => {
+    expect(coepModeOf('?coep=require-corp')).toBe('require-corp');
+    expect(coepModeOf('nonce=1&coep=require-corp')).toBe('require-corp');
+    expect(coepModeOf('')).toBe('credentialless');
+    expect(coepModeOf('?coep=REQUIRE-CORP')).toBe('credentialless');
+    expect(coepModeOf('?coep=unsafe-none')).toBe('credentialless');
+  });
+
+  it('overrides the dev server COEP only for the probe page requested with coep=require-corp', () => {
+    expect(sebProbeCoepOverride('/seb-probe.html?coep=require-corp')).toBe('require-corp');
+    expect(sebProbeCoepOverride('/seb-probe.html?nonce=ab&coep=require-corp')).toBe('require-corp');
+    expect(sebProbeCoepOverride('/seb-probe.html')).toBeNull();
+    expect(sebProbeCoepOverride('/seb-probe.html?coep=credentialless')).toBeNull();
+    expect(sebProbeCoepOverride('/?coep=require-corp')).toBeNull();
+    expect(sebProbeCoepOverride('/index.html?coep=require-corp')).toBeNull();
+    expect(sebProbeCoepOverride('/src/dev/sebProbe.ts?coep=require-corp')).toBeNull();
+    expect(sebProbeCoepOverride('/seb-probe.html/x?coep=require-corp')).toBeNull();
+    expect(sebProbeCoepOverride(undefined)).toBeNull();
+  });
+
+  it('builds the URL to reopen the page in the other mode, dropping the nonce and fragment', () => {
+    expect(coepModeUrl('http://localhost:5173/seb-probe.html?nonce=ab#x', 'require-corp')).toBe(
+      'http://localhost:5173/seb-probe.html?coep=require-corp'
+    );
+    expect(coepModeUrl('http://localhost:5173/seb-probe.html?coep=require-corp&nonce=ab&a=1', 'credentialless')).toBe(
+      'http://localhost:5173/seb-probe.html?a=1'
+    );
   });
 });
 

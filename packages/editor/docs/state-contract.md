@@ -53,6 +53,7 @@ Safe Exam Browser の調査用のページ (#1043。[seb-probe.md](seb-probe.md)
 |---|---|---|---|
 | `[data-probe-section]` (`environment` / `features` / `echo` / `hashes` / `nonce` / `report`) | `data-probe-status` | `pending` / `running` / `ok` / `error` / `skipped` | 節の処理の状態。`skipped` は `VITE_API_URL` が空で echo・送信の相手が無いとき |
 | `[data-probe-section="hashes"]` | `data-probe-url` | URL | 最後に照合に使った `location.href` (pushState の後に照合し直したかを見分ける) |
+| `[data-probe-section="features"]` | `data-probe-coep` | `credentialless` / `require-corp` | `location.search` の `coep` から読んだ、この文書の COEP の切り替え (`?coep=require-corp` のときだけ `require-corp`)。節の処理を始めた時点で付く |
 | `[data-probe-hash]` (`headerConfigKeyHash` / `headerRequestHash` / `jsConfigKey` / `jsBrowserExamKey`) | `data-probe-status` | `match` / `mismatch` / `no-value` | ハッシュの照合の結果。`no-value` は鍵か SEB の値が無い |
 
 ## 作問画面 (`/author`)

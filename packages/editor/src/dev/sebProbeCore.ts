@@ -150,6 +150,49 @@ export function nonceOf(url: string): string | null {
   return new URL(url).searchParams.get('nonce');
 }
 
+/**
+ * 調査ページの文書に付ける COEP。既定は dev サーバの `server.headers` のまま (`credentialless`) で、
+ * `?coep=require-corp` を付けて開いたときだけ `require-corp` になる (WebKit は `credentialless` を実装していない。docs/seb-probe.md)
+ */
+export type CoepMode = 'credentialless' | 'require-corp';
+
+/** 調査ページのパス (dev サーバの `server.headers` を差し替える対象。vite.config.ts) */
+export const SEB_PROBE_PATH = '/seb-probe.html';
+
+/** COEP の切り替えのクエリの名前 */
+const COEP_PARAM = 'coep';
+
+/** クエリ文字列 (`?` 付きでも無しでもよい) から COEP の切り替えを読む。`require-corp` 以外 (無い・別の値) は既定 */
+export function coepModeOf(search: string): CoepMode {
+  return new URLSearchParams(search).get(COEP_PARAM) === 'require-corp' ? 'require-corp' : 'credentialless';
+}
+
+/**
+ * dev サーバへの要求 (`req.url`。パス + クエリ) が、調査ページを `?coep=require-corp` で開くものなら `'require-corp'`、
+ * それ以外 (別のパス・クエリ無し・別の値) は null。vite.config.ts が、この要求の文書の COEP だけを差し替えるのに使う
+ */
+export function sebProbeCoepOverride(url: string | undefined): 'require-corp' | null {
+  if (url === undefined) return null;
+  const withoutFragment = stripFragment(url);
+  const q = withoutFragment.indexOf('?');
+  const path = q === -1 ? withoutFragment : withoutFragment.slice(0, q);
+  if (path !== SEB_PROBE_PATH || q === -1) return null;
+  return coepModeOf(withoutFragment.slice(q + 1)) === 'require-corp' ? 'require-corp' : null;
+}
+
+/**
+ * 調査ページを `mode` の COEP で開き直す URL。`credentialless` (既定) なら `coep` のクエリを外す。
+ * nonce は前の読み込みの調査の印なので外し、fragment も外す
+ */
+export function coepModeUrl(url: string, mode: CoepMode): string {
+  const u = new URL(url);
+  u.searchParams.delete('nonce');
+  if (mode === 'require-corp') u.searchParams.set(COEP_PARAM, mode);
+  else u.searchParams.delete(COEP_PARAM);
+  u.hash = '';
+  return u.toString();
+}
+
 /** `byteLength` バイトの乱数の 16 進。乱数源は差し替えられる (テスト用) */
 export function randomNonceHex(
   byteLength = 8,
