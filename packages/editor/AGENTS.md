@@ -94,7 +94,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 - Monaco の `onDidChangeModelContent` イベントは ICustomEvent ではない
 - 配信ヘッダ (COOP / COEP / CSP) は `config/deliveryHeaders.ts` から作り、`public/_headers` に書かない (#411)
 - ビルド時に注入される `__GIT_COMMIT__` 等
-- 記録させるのは Chromium 系だけ (#596 / ADR-0033)
+- 記録させるのは Chromium 系と、SEB の中の WebKit だけ (#596 / #1048 / ADR-0033 / ADR-0064)
 
 ## i18n
 

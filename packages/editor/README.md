@@ -19,6 +19,12 @@
 
 Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記録できます。E2E を Chromium でしか回していないため ([ADR-0033](../../docs/adr/0033-e2e-round-trip-harness-as-deploy-gate.md))、Safari と Firefox (と iOS のブラウザ。iOS では Chrome も WebKit で動く) は起動時に「サポートされていないブラウザです」の画面で止め、証明を記録させません (#596)。判定はユーザーエージェント (UA) の文字列だけで行います (`src/app/browserSupport.ts`)。
 
+例外は macOS の Safe Exam Browser (SEB) です ([ADR-0064](../../docs/adr/0064-seb-mode-with-config-key-attestation.md))。SEB は WebKit で動きますが、UA に `SEB/<版>` があれば止めません (#1048)。JavaScript を打鍵して書き出した証明が検証に通ることは、WebKit の E2E で毎晩確かめています。SEB への対応は途中で、いまできるのは開いて記録し、書き出すことまでです。
+
+- C / C++ と Python の実行は、SEB の中ではまだ動きません (#1049 / #1050)
+- SEB の中で受験したことは、まだ証明に残りません。UA は偽れるので、SEB で開けたことは SEB を使った証拠になりません
+- 日本語入力 (IME) は、WebKit では自動テストで確かめていません
+
 ## ブラウザ内コード実行
 
 | 言語 | ランタイム | 補足 |
