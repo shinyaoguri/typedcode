@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { EditorApp, readAllProofEvents, type ProofEvent } from './helpers/app.js';
+import { CDP_IME_ONLY, EditorApp, readAllProofEvents, type ProofEvent } from './helpers/app.js';
 import { runVerifyCliWithVerdicts, type CliVerdictEntry } from './helpers/verifyCli.js';
 
 /**
@@ -16,6 +16,9 @@ import { runVerifyCliWithVerdicts, type CliVerdictEntry } from './helpers/verify
  * が緑でも実 IME に対応済みの根拠にはしない (実機の確認は #720 の受け入れ条件に残す)。取消は
  * `imeSetComposition('')` で行う: `Input.insertText('')` で取り消すと Monaco に compositionEnd が届かず
  * composition が開いたまま残る (実測)。
+ *
+ * WebKit の project (SEB。#1048) では CDP が無いので、composition を使うテストは skip する。composition を経ない
+ * 2 本 (直接挿入・外部ペースト) は WebKit でも回る。
  */
 
 /** #720 の再現入力: 日本語 1 文字入りの 346 文字の 1 行。 */
@@ -108,7 +111,11 @@ test('同じ文字列の通常の外部ペーストは insertFromPaste として
   expect(verdict.processSummary.externalInputCount).toBeGreaterThanOrEqual(1);
 });
 
-test('IME の確定 (にほん → 日本) は composition 系として残り、Pure Typing: YES / 外部入力 0', async ({ page }) => {
+test('IME の確定 (にほん → 日本) は composition 系として残り、Pure Typing: YES / 外部入力 0', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', CDP_IME_ONLY);
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('// ');
@@ -127,7 +134,8 @@ test('IME の確定 (にほん → 日本) は composition 系として残り、
   expect(verdict.processSummary.externalInputCount).toBe(0);
 });
 
-test('150 文字を超える長い確定も composition 系で、Pure Typing: YES', async ({ page }) => {
+test('150 文字を超える長い確定も composition 系で、Pure Typing: YES', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', CDP_IME_ONLY);
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('// ');
@@ -144,7 +152,8 @@ test('150 文字を超える長い確定も composition 系で、Pure Typing: YE
   expect(verdict.processSummary.externalInputCount).toBe(0);
 });
 
-test('取消した composition は deleteCompositionText として残り、内容は元に戻る', async ({ page }) => {
+test('取消した composition は deleteCompositionText として残り、内容は元に戻る', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', CDP_IME_ONLY);
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('// ');
@@ -161,7 +170,8 @@ test('取消した composition は deleteCompositionText として残り、内�
   expect(verdict.processSummary.externalInputCount).toBe(0);
 });
 
-test('再変換 (確定済みの文字を選んで変換し直す) は composition 系として残る', async ({ page }) => {
+test('再変換 (確定済みの文字を選んで変換し直す) は composition 系として残る', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', CDP_IME_ONLY);
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('// ');
@@ -178,7 +188,8 @@ test('再変換 (確定済みの文字を選んで変換し直す) は compositi
   expect(verdict.processSummary.externalInputCount).toBe(0);
 });
 
-test('確定の後の直接挿入は composition に帰属せず insertReplacementText のまま', async ({ page }) => {
+test('確定の後の直接挿入は composition に帰属せず insertReplacementText のまま', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', CDP_IME_ONLY);
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('// ');
@@ -192,7 +203,8 @@ test('確定の後の直接挿入は composition に帰属せず insertReplaceme
   expect(verdict.processSummary.externalInputCount).toBeGreaterThanOrEqual(1);
 });
 
-test('composition の途中でタブを切り替えた後の直接挿入は composition に帰属しない', async ({ page }) => {
+test('composition の途中でタブを切り替えた後の直接挿入は composition に帰属しない', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', CDP_IME_ONLY);
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('// ');

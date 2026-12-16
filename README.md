@@ -19,7 +19,7 @@
 
 **無料・無制限・サインアップ不要。ソースコードと打鍵内容はブラウザ外に出ません。**
 
-**対応ブラウザ**: エディタで証明を記録できるのは Chromium 系のブラウザ (Chrome・Edge など) だけです。Safari と Firefox (と iOS のすべてのブラウザ) では「サポートされていないブラウザです」の画面で止まり、証明を記録しません。検証アプリは他のブラウザでも開けますが、動作を保証するのは Chromium 系だけです (詳細は [packages/editor/README.md](packages/editor/README.md))。
+**対応ブラウザ**: エディタで証明を記録できるのは Chromium 系のブラウザ (Chrome・Edge など) だけです。Safari と Firefox (と iOS のすべてのブラウザ) では「サポートされていないブラウザです」の画面で止まり、証明を記録しません。例外として、macOS の Safe Exam Browser (SEB) の中では開いて記録できます (C / C++ と Python の実行はまだ動きません)。検証アプリは他のブラウザでも開けますが、動作を保証するのは Chromium 系だけです (詳細は [packages/editor/README.md](packages/editor/README.md))。
 
 サーバへ送られるのは、人間確認 (Cloudflare Turnstile) のトークンと、時刻アンカーのための**不透明なハッシュ・時刻・クライアント生成の識別子**だけです (セッション開始時の `sessionId` + フィンガープリントのハッシュ、署名チェックポイントのチェーン/コンテンツハッシュと時刻)。コード・キーストローク・個人情報は送信せず、証明の保管もしません ([ADR-0011 §5](docs/adr/0011-course-modes-and-path-routing.md))。
 

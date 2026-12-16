@@ -6,7 +6,7 @@
 
 ## 責務と境界
 
-- **持つ**: Playwright (Chromium) でのシナリオ駆動、export ZIP の取得、verify-cli の spawn と exit code / `--result-json` (どの検査で落ちたか = `failedCheck`。stdout の文言ではなくこれを assert する) / `--analysis-json` / `--analysis-bundle` 判定、敵対的パック (偽造・改竄・合成打鍵・AI 一括投入) の負のオラクル、検証 Web (verify) に ZIP を入れて状態契約を読む Web↔CLI パリティ
+- **持つ**: Playwright でのシナリオ駆動 (Chromium。SEB の WebKit は `WEBKIT=1` の project `webkit-seb` だけで、nightly が回す。#1048)、export ZIP の取得、verify-cli の spawn と exit code / `--result-json` (どの検査で落ちたか = `failedCheck`。stdout の文言ではなくこれを assert する) / `--analysis-json` / `--analysis-bundle` 判定、敵対的パック (偽造・改竄・合成打鍵・AI 一括投入) の負のオラクル、検証 Web (verify) に ZIP を入れて状態契約を読む Web↔CLI パリティ
 - **持つ (UI)**: UI の振る舞いの検査。ただし **`data-*` 属性の状態契約** (実装が生の enum 値・状態を属性で出す) を読んで assert し、翻訳テキスト・CSS クラス・見た目には依存しない ([ADR-0034](../../docs/adr/0034-replace-manual-verification-with-automated-tests.md))。見た目は DOM / 状態 / a11y (axe) / レイアウト不変条件で機械検査する
 - **持つ (証跡)**: 人が見る見た目・動きの証跡を撮る撮影 spec (`tests/shots.spec.ts`、タイトルに `@shots`)。**何も assert しない** (待ち合わせは data-* の状態契約と既存ヘルパの wait 系だけ)。通常の実行と CI のシャードからは `playwright.config.ts` の `grepInvert` で外し、`npm run shots` (`SHOTS=1`) のときだけ走る。base と head で同じ画面になるよう `ja-JP`・`Asia/Tokyo`・light・1280×800 で撮り、撮るたびに変わる要素 (時計・ハッシュ) は mask で隠す。何を撮ったかは `shots/manifest.json` (`[{file, caption}]`) が正本で、ファイル名は連番で固定する (CI の `.github/workflows/visual-evidence.yml` が base と head で撮り、before/after を `file` で対にして PR にコメントする / #393)。画像を比べて合否を出すのではないので、下の「画素比較を持たない」とは矛盾しない ([ADR-0036](../../docs/adr/0036-visual-evidence-on-prs.md))
 - **持たない**: 画素比較 (スクリーンショット差分。OS 差と基準画像の運用コストで不採用 / ADR-0034)、翻訳テキストや見た目に依存した assert、ユニットテスト (各パッケージの `__tests__` が担う)、proof 生成/検証ロジック本体 (editor / shared)
@@ -37,6 +37,7 @@
 ```bash
 npm run test -w @typedcode/e2e               # 全シナリオ (サーバは Playwright が自動起動)。pretest が setup と install-browsers を先に走らせる (#335)
 npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → editor・verify・author を別ポートの vite preview = 別 origin で配信。#857 / #858)
+npm run test:webkit -w @typedcode/e2e        # SEB の UA の WebKit だけ (打鍵 → export → 検証・貼り付け・undo。pretest:webkit が WebKit を入れる。#1048)
 npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 ```
 
@@ -68,6 +69,7 @@ npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 - 打鍵 1 文字は約 5 件のイベントになり、処理の速さは負荷で大きく変わる (#892)
 - 打鍵した改行は `\r\n` になる
 - undo / redo は Ctrl 系で押す
+- WebKit の project では CDP が使えず、キーは Mac の UA に従う (#1048)
 - `page.clock` の時刻表記は `hh:mm:ss`
 - AI 一括投入の再現は dev フック経由
 - 保存済みの `currentHash` を書き換える改ざんは、tabs 行と `tabProgress` の両方を書き換える (#627)

@@ -1546,7 +1546,8 @@ async function initializeApp(): Promise<void> {
   }
 
   // Phase 0.5: 未対応ブラウザの検出 (#596)
-  // E2E で確かめている Chromium 系だけで記録させ、Safari (WebKit)・Firefox (Gecko) などは止める (app/browserSupport.ts)
+  // E2E で確かめている Chromium 系だけで記録させ、Safari (WebKit)・Firefox (Gecko) などは止める。
+  // Safe Exam Browser の中の WebKit だけは通す (#1048。app/browserSupport.ts)
   const unsupportedBrowser = detectUnsupportedBrowser(navigator.userAgent);
 
   if (unsupportedBrowser) {

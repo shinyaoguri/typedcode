@@ -1,0 +1,79 @@
+import { test, expect, devices, type Page } from '@playwright/test';
+import { EditorApp, readProofEvents, readProofJson } from './helpers/app.js';
+import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+
+/**
+ * macOS の Safe Exam Browser (SEB) の中で editor を開けること (ADR-0064 の Decision 1 / #1048)。
+ *
+ * 実物の SEB は動かさない。Playwright の WebKit に SEB の UA (`playwright.config.ts` の project `webkit-seb`) と
+ * 偽の `window.SafeExamBrowser` を与え、打鍵 → export → verify-cli が通ることを見る。負の対照は、同じ WebKit で
+ * SEB の UA だけを外したもの。project は WEBKIT=1 のときだけあるので、通常の E2E (Chromium) では走らない。
+ */
+
+/** このページの origin にある、セッション DB (`typedcode-session*`) の名前。 */
+function sessionDatabases(page: Page): Promise<string[]> {
+  return page.evaluate(async () =>
+    (await indexedDB.databases()).map((db) => db.name ?? '').filter((name) => name.startsWith('typedcode-session'))
+  );
+}
+
+/**
+ * SEB の JS API の偽物 (modern WebView の形)。鍵の値は、表示中の URL と鍵から SEB が計算するハッシュの代わりの固定値。
+ * 実機では `updateKeys` の callback が返らなかった (ADR-0064) ので、ここでも呼ばない。
+ */
+async function installFakeSeb(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    (window as unknown as { SafeExamBrowser: unknown }).SafeExamBrowser = {
+      version: '3.7.2',
+      security: { configKey: 'ab'.repeat(32), browserExamKey: 'cd'.repeat(32), updateKeys: () => {} },
+    };
+  });
+}
+
+test.beforeEach(({ page }) => installFakeSeb(page));
+
+test('SEB の中の WebKit で JavaScript を打鍵して export した証明が、verify-cli で pass する', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  expect(await app.appState()).toBe('ready');
+  expect(await app.openDialogs()).not.toContain('unsupported-browser');
+  await app.setLanguage('javascript');
+
+  const code = 'const total = [1, 2].length;';
+  await app.typeCode(code);
+  await app.expectConsistent();
+  const [tab] = (await app.snapshot()).tabs;
+  expect(tab!.language).toBe('javascript');
+  expect(tab!.content).toBe(code);
+
+  await app.waitForSynced();
+  const zipPath = await app.exportAllTabs();
+  expect((await readProofJson(zipPath)).content).toBe(code);
+  // Playwright の打鍵は WebKit でも本物 (isTrusted=true) として届き、合成打鍵としては残らない
+  const keyDowns = (await readProofEvents(zipPath)).filter((e) => e.type === 'keyDown');
+  expect(keyDowns.length).toBeGreaterThanOrEqual(code.length);
+  expect(keyDowns.filter((e) => (e.data as { isTrusted?: boolean }).isTrusted === false)).toEqual([]);
+
+  const result = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+  expect(result.passed, result.stdout + result.stderr).toBe(true);
+  expect(result.verdicts).toHaveLength(1);
+  expect(result.verdicts[0]!.valid).toBe(true);
+  expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(true);
+  expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
+});
+
+// 負の対照: 通すのは UA の `SEB/<版>` だけで、`window.SafeExamBrowser` があっても WebKit は止まる。
+test.describe('SEB を名乗らない WebKit', () => {
+  test.use({ userAgent: devices['Desktop Safari'].userAgent });
+
+  test('SEB を名乗らない WebKit では unsupported-browser で止まり、タブも記録も始まらない', async ({ page }) => {
+    const app = new EditorApp(page);
+    await page.goto('/casual');
+
+    await expect.poll(() => app.openDialogs(), { timeout: 30_000 }).toEqual(['unsupported-browser']);
+    expect(await app.appState()).toBe('initializing');
+    expect(await app.tabs()).toEqual([]);
+    expect(await app.eventCount()).toBe(0);
+    expect(await sessionDatabases(page)).toEqual([]);
+  });
+});

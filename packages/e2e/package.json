@@ -10,6 +10,8 @@
     "test": "playwright test",
     "test:build": "playwright test --config playwright.build.config.ts",
     "test:deployed": "playwright test --config playwright.deployed.config.ts",
+    "pretest:webkit": "npm run setup && npm run install-browsers:webkit",
+    "test:webkit": "WEBKIT=1 playwright test --project=webkit-seb",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
     "preshots": "npm run setup && npm run install-browsers",
@@ -21,6 +23,7 @@
     "bench:signing": "tsx load/signing.bench.ts",
     "report": "playwright show-report",
     "install-browsers": "playwright install chromium",
+    "install-browsers:webkit": "playwright install webkit",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

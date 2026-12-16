@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { EditorApp, readProofEvents, readProofJson } from './helpers/app.js';
+import { CDP_IME_ONLY, EditorApp, readProofEvents, readProofJson } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -10,7 +10,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
 
 test('IME の変換中入力 (imeSetComposition → insertText) が記録され、確定した文字列が proof の最終内容になる', async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', CDP_IME_ONLY);
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('// ');
@@ -50,18 +52,19 @@ test('undo / redo の後の最終内容が proof と一致し、historyUndo / hi
   await app.typeCode('int a = 1;');
   await app.expectConsistent();
 
-  // Monaco の undo は語の切れ目ごと (`int a = 1;` → `int a =`)。キーは Ctrl 系で押す: Playwright の
+  // Monaco の undo は語の切れ目ごと (`int a = 1;` → `int a =`)。修飾キーは UA で決まる: Playwright の
   // `Desktop Chrome` は Windows の UA なので、Monaco は mac 上でも Ctrl+Z / Ctrl+Shift+Z を undo / redo にする
-  // (ControlOrMeta だと mac では Cmd になって何も起きない)。
-  await page.keyboard.press('Control+Z');
+  // (ControlOrMeta だと mac では Cmd になって何も起きない)。WebKit の project は Mac の UA なので Cmd になる。
+  const modifier = await app.monacoModifier();
+  await page.keyboard.press(`${modifier}+Z`);
   await app.expectConsistent();
   expect((await app.snapshot()).tabs[0]!.content).toBe('int a =');
-  await page.keyboard.press('Control+Shift+Z');
+  await page.keyboard.press(`${modifier}+Shift+Z`);
   await app.expectConsistent();
   expect((await app.snapshot()).tabs[0]!.content).toBe('int a = 1;');
 
   // もう一度 undo して打ち足し、undo が最終内容に効いている proof にする。
-  await page.keyboard.press('Control+Z');
+  await page.keyboard.press(`${modifier}+Z`);
   await app.typeCode(' 2;');
   await app.expectConsistent();
   const expected = 'int a = 2;';

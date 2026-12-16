@@ -23,12 +23,20 @@ const PLAYWRIGHT = join(REPO_ROOT, 'node_modules', '.bin', 'playwright');
 
 /**
  * 手元と CI で一覧が変わらないよう、config の分岐に効く環境変数を外す
- * (CI は retries / reporter / forbidOnly、SHOTS / NIGHTLY / BENCH はタグの除外、
+ * (CI は retries / reporter / forbidOnly、SHOTS / NIGHTLY / BENCH はタグの除外、WEBKIT は WebKit の project の追加、
  * PLAYWRIGHT_JSON_OUTPUT_* は json reporter の出力先を stdout 以外へ向ける)。
  */
 function listEnv() {
   const env = { ...process.env };
-  for (const key of ['CI', 'SHOTS', 'NIGHTLY', 'BENCH', 'PLAYWRIGHT_JSON_OUTPUT_FILE', 'PLAYWRIGHT_JSON_OUTPUT_NAME']) {
+  for (const key of [
+    'CI',
+    'SHOTS',
+    'NIGHTLY',
+    'BENCH',
+    'WEBKIT',
+    'PLAYWRIGHT_JSON_OUTPUT_FILE',
+    'PLAYWRIGHT_JSON_OUTPUT_NAME',
+  ]) {
     delete env[key];
   }
   return env;
@@ -78,6 +86,14 @@ test('the e2e-shard shards together list every test of the unsharded E2E exactly
     tagged.map((t) => t.id),
     [],
     `the CI E2E must not include ${EXCLUDED_TAGS.join(' / ')} tests`
+  );
+
+  // WebKit は WEBKIT=1 のときだけ (毎晩の e2e-nightly.yml)。PR ゲートの shard は WebKit を入れない (#1048)
+  const webkit = whole.filter((t) => !t.id.startsWith('chromium › ') || t.id.includes('seb-webkit.spec.ts'));
+  assert.deepEqual(
+    webkit.map((t) => t.id),
+    [],
+    'the CI E2E must run only in Chromium, without the WebKit-only spec'
   );
 });
 

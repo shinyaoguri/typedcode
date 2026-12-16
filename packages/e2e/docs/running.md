@@ -6,6 +6,7 @@ E2E の回し方の全部と、`helpers/app.ts` の入口。[AGENTS.md](../AGENT
 npm run test -w @typedcode/e2e               # 全シナリオ (サーバは Playwright が自動起動)。pretest が setup と install-browsers を先に走らせる (#335)
 npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → editor・verify・author を別ポートの vite preview で配信。#857 / #858)
 E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.<verify のプロジェクト>.pages.dev E2E_DEPLOYED_AUTHOR_URL=https://staging.<author のプロジェクト>.pages.dev npm run test:deployed -w @typedcode/e2e   # デプロイ済みの staging の round-trip (#655。verify と author は別 origin = #857 / #858)
+npm run test:webkit -w @typedcode/e2e        # SEB の UA の WebKit だけ (project `webkit-seb`。pretest:webkit が setup と WebKit の導入を先に走らせる。#1048)
 npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 npm run shots -w @typedcode/e2e              # 見た目・動きの証跡を shots/ に撮る (@shots だけ。WebP の束ねに img2webp が要る。preshots が同じ準備をする)
 npm run setup -w @typedcode/e2e              # 単独で打つとき: テストキー + 署名鍵 + exam fixture の用意 (pretest / preshots が呼ぶ)
@@ -18,6 +19,8 @@ npm run bench:signing -w @typedcode/e2e -- --sessions 1000 --scenario all   # �
 ```
 
 **`@nightly` は通常の実行と CI のシャードから外れる** (`playwright.config.ts` と `playwright.build.config.ts` の grepInvert。`@shots` と同じ扱いで、`NIGHTLY=1` のときだけ含める)。毎晩 `.github/workflows/e2e-nightly.yml` が `--grep @nightly --retries=0` で dev 設定 (`test`) と本番ビルド (`test:build`。出力先は `test-results-build/` に分ける) の順に回し、失敗したらテストの出力ディレクトリの `model-failure.md` (シード・縮約後の操作列・再実行コマンド) を同名の open Issue に集める。PR ゲートの shard (`retries: 1`) で retry で通った flaky も同じ形で集める (#583): CI のときだけ両 config が `reports/e2e.json` / `reports/e2e-build.json` に Playwright の json レポートを出し、`scripts/e2e-flaky.mjs` (ルートの scripts/) が job summary に一覧を出し、main への push の run でだけ deploy.yml の `e2e-flaky-report` が `test: E2E の flaky (自動)` の Issue に run の URL・テスト名・1 回目のエラーの先頭を追記する。model-based の失敗は報告に出る `FC_SEED=… FC_PATH=… FC_REPLAY_PATH=…` を付けて同じ列を再実行できる。fast-check の縮約は同じ列を何度も流し直すので、**列ごとに新しいブラウザコンテキストで始める** (同じページで `openCasualFresh()` を繰り返すと前の列の状態が残る)。
+
+**WebKit は `WEBKIT=1` のときだけ project `webkit-seb` として足される (#1048)**。`test:webkit` がこれだけを流し、通常の実行・CI のシャードの一覧は変わらない (`scripts/shard-coverage.test.mjs` が見る)。macOS の Safe Exam Browser (SEB) の UA で editor を開き、対象は config の `WEBKIT_SPECS` (`seb-webkit`・貼り付け 2 本・`ime-provenance`・`ime-undo`)。composition を CDP で作るテストは WebKit では理由付きで skip する。PR ゲートには載せず、`e2e-nightly.yml` が本番ビルドの step の後に回す (16 個の shard すべてに WebKit を入れずに済み、SEB モードが揃うまでは翌朝に分かれば足りるため)。出力先は `test-results-webkit/`・`playwright-report-webkit/`。シードを使わない固定のテストなので `--retries=0` は付けない。nightly の成否は `nightly-gate` が見るので、ここが赤いと production のリリースも止まる。
 
 **`pretest` / `preshots` は `npm run setup && npm run install-browsers`**。`.env` も `.dev.vars` もブラウザも無い新しい worktree・環境で、`npm ci` の直後に `npm run test` だけで通る。どちらも繰り返し実行して安全: setup は既存の `.dev.vars` を上書きせず鍵 ID の検査だけ、`playwright install` は導入済みなら何もしない。`test:headed` / `test:ui` / `test:build` には付けていない (準備済みの環境で使う前提)。`--with-deps` は sudo が要るので付けておらず、Linux で共有ライブラリが足りなければ手で `npx playwright install --with-deps chromium` を打つ (CI は deploy.yml の既存 step が入れる。その前に、使わない Microsoft の apt 配信元を [scripts/drop-apt-sources.mjs](../../../scripts/drop-apt-sources.mjs) で外す。#993)。
 
