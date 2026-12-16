@@ -1,0 +1,1 @@
+C の授業向けに、自分の Mac (Apple clang) で補うための手順と、TypedCode との環境差の対応表を [docs/c-native-environment.md](https://github.com/shinyaoguri/typedcode/blob/main/docs/c-native-environment.md) に置きました。分割コンパイル・LLDB・Sanitizer の使い方、打鍵証明に含まれない範囲、模範解答と典型誤答つきの例題を含みます。
