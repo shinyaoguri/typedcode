@@ -92,6 +92,8 @@ export async function runSteps<T>(steps: Generator<number, T>, gate: AbortGate |
   let current = steps.next();
   while (!current.done) {
     await gate.step(current.value);
+    // 待つ間 (microtask) に中断されていれば、次の 1 件 (進捗の通知を含む) へ進まない
+    gate.throwIfAborted();
     current = steps.next();
   }
   return current.value;

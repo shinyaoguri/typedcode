@@ -126,6 +126,24 @@ describe.each(MATRIX)('verifyProofBySpec aborted midway on a %s proof in %s mode
   );
 
   it(
+    'reports no progress after an abort that arrives between two events',
+    async () => {
+      const controller = new AbortController();
+      const progress: number[] = [];
+      const onProgress = (current: number) => {
+        progress.push(current);
+        // 3 件目の後の確認は通り、4 件目の進捗を知らせる前に中断される
+        if (current === 3) queueMicrotask(() => controller.abort(REASON));
+      };
+      const rejection = await rejectionOf(
+        verifyProofBySpec(frozenProof(spec), contextFor(spec, { mode, signal: controller.signal, onProgress }))
+      );
+      expect({ rejection, progress }).toEqual({ rejection: REASON, progress: [1, 2, 3] });
+    },
+    FULL_VERIFY_TIMEOUT_MS
+  );
+
+  it(
     'returns the same result as without a signal when nobody aborts',
     async () => {
       const withSignal = await verifyProofBySpec(
