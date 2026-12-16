@@ -17,6 +17,9 @@
  * (`trust.checkpointKeyEnvironments`) の外の鍵があれば、その証拠を「無い」ものとして扱う (失敗にしない。不変条件 16)。
  *
  * 隠れた入力を持たない (時計・ネットワークを使わない)。鍵の有効期間は証拠側の時刻で判定する。
+ *
+ * 中断 (#1060): イベント数か cp の数に比例する処理は 1 件ごとに仕事量を `yield` する generator に置き、`runSteps` が `gate` で
+ * 中断を見ながら進める。`gate` は検査の `try` / `catch` の中から呼ばない (中断が検査の失敗に化ける)。
  */
 
 import {
@@ -38,7 +41,8 @@ import type { ExportedProofV1 } from '../types/typingProofV1.js';
 import type { CheckpointData, ProofData, StoredEvent } from '../types/proof.js';
 import type { SignedCheckpointEnvelope } from '../types/signedCheckpoint.js';
 import type { ChainFailureCode } from '../types/verification.js';
-import { verifyContentReplay, verifyProofMetadata } from '../verification.js';
+import { poswCost, runSteps, type AbortGate } from '../utils/abortGate.js';
+import { contentReplaySteps, proofMetadataSteps } from '../verification.js';
 import {
   NOT_APPLICABLE,
   NOT_CHECKED,
@@ -179,13 +183,14 @@ interface ChainOutcome {
  * timestamp は単調非減少、previousHash は直前の hash、`posw.iterations` は仕様の定数 1,000、PoSW は
  * full のときだけ再計算、hash は `computeEventHashV1`。最初に合わなかった検査で止まる。
  */
-function checkChain(
+function* chainSteps(
   events: readonly StoredEvent[],
   skipPosw: boolean,
   onProgress: SpecVerificationContext['onProgress']
-): ChainOutcome {
+): Generator<number, ChainOutcome> {
   let hash: string | null = events[0]?.previousHash ?? null;
   let lastTimestamp = -Infinity;
+  const cost = skipPosw ? 1 : poswCost(POSW_ITERATIONS_V1);
   for (let i = 0; i < events.length; i++) {
     const event = events[i]!;
     if (event.sequence !== i) return { failure: 'sequence-mismatch' };
@@ -204,6 +209,7 @@ function checkChain(
     }
     hash = event.hash;
     onProgress?.(i + 1, events.length);
+    yield cost;
   }
   return { computedHash: hash };
 }
@@ -235,9 +241,9 @@ function finalHashCheck(proof: ExportedProofV1, chain: ChainOutcome): SpecCheck 
 
 /**
  * `typingProofHash = computeFinalHashV1(typingProofData)` と `finalContentHash = computeContentHashV1(content)`、
- * メタデータの再カウント (legacy と同じ `verifyProofMetadata`)、`proof.totalEvents` の件数。
+ * メタデータの再カウント (legacy の `verifyProofMetadata` と同じ `proofMetadataSteps`)、`proof.totalEvents` の件数。
  */
-function metadataCheck(proof: ExportedProofV1): SpecCheck {
+async function metadataCheck(proof: ExportedProofV1, gate: AbortGate | undefined): Promise<SpecCheck> {
   const data = proof.typingProofData;
   const hashValid =
     equalsOrFalse(() => computeFinalHashV1(data), proof.typingProofHash) &&
@@ -245,26 +251,28 @@ function metadataCheck(proof: ExportedProofV1): SpecCheck {
   if (!hashValid) return fail('typing-proof-hash-mismatch');
   const events = proof.proof.events;
   // 再カウントが読むのは metadata だけ (legacy の ProofData の他の項目は見ない)
-  const recount = verifyProofMetadata(data as unknown as ProofData, events);
+  const recount = await runSteps(proofMetadataSteps(data as unknown as ProofData, events), gate);
   if (!recount.valid || proof.proof.totalEvents !== events.length) return fail('event-metadata-mismatch');
   return PASS;
 }
 
-/** 内容に効くイベントを再生して `content` と一致するか (legacy と同じ `verifyContentReplay`。languageSet は内容を変えない) */
-function contentCheck(proof: ExportedProofV1): SpecCheck {
-  return verifyContentReplay(proof.proof.events, proof.content).valid ? PASS : fail('content-mismatch');
+/** 内容に効くイベントを再生して `content` と一致するか (legacy の `verifyContentReplay` と同じ `contentReplaySteps`。languageSet は内容を変えない) */
+async function contentCheck(proof: ExportedProofV1, gate: AbortGate | undefined): Promise<SpecCheck> {
+  const replay = await runSteps(contentReplaySteps(proof.proof.events, proof.content), gate);
+  return replay.valid ? PASS : fail('content-mismatch');
 }
 
 /**
  * 未署名 cp の照合値 (legacy の `verifyCheckpoints` と同じ項目): eventIndex は整数で狭義増加、指すイベントが
  * あり、hash・timestamp が一致し、contentHash が typing-proof@1 の式 (`SHA-256(UTF-8(C(data ?? null)))`)。
  */
-function checkpointsCheck(proof: ExportedProofV1): SpecCheck {
+function* checkpointsSteps(proof: ExportedProofV1): Generator<number, SpecCheck> {
   const checkpoints = proof.checkpoints ?? [];
   if (checkpoints.length === 0) return NOT_APPLICABLE;
   const events = proof.proof.events;
   let lastIndex = -1;
   for (const checkpoint of checkpoints) {
+    yield 1;
     const eventIndex = checkpoint.eventIndex;
     if (!Number.isInteger(eventIndex) || eventIndex <= lastIndex) return fail('checkpoint-mismatch');
     const event = events[eventIndex];
@@ -333,7 +341,8 @@ async function importOrNull(jwk: JsonWebKey): Promise<CryptoKey | null> {
  */
 async function checkSignedCheckpoints(
   proof: ExportedProofV1,
-  context: SpecVerificationContext
+  context: SpecVerificationContext,
+  gate: AbortGate | undefined
 ): Promise<SignedCheckpointsOutcome> {
   const events = proof.proof.events;
   const signed = (proof.checkpoints ?? []).filter((cp) => cp.signature !== undefined);
@@ -362,6 +371,7 @@ async function checkSignedCheckpoints(
   const anchors: TimedAnchor[] = [];
 
   for (const [i, checkpoint] of signed.entries()) {
+    if (gate) await gate.step();
     const envelope = checkpoint.signature as unknown as Record<string, unknown>;
     let payload: SignedCheckpointPayloadV1;
     try {
@@ -540,18 +550,19 @@ function checkDeclarations(proof: ExportedProofV1, root: RootOutcome): Declarati
 
 /**
  * typing-proof@1 の proof を検証する。`proof` は `identifyProofSpec` が `supported` と判定した入力
- * (構造は `isTypingProofV1Structure` で確かめ済み)。
+ * (構造は `isTypingProofV1Structure` で確かめ済み)。`gate` は中断 (#1060)。中断されたら結果を返さず reject する。
  */
 export async function verifyTypingProofV1(
   proof: ExportedProofV1,
-  context: SpecVerificationContext
+  context: SpecVerificationContext,
+  gate?: AbortGate
 ): Promise<TypingProofV1Outcome> {
   const mode = context.mode ?? 'full';
   const skipPosw = mode === 'fast';
 
   const root = checkRoot(proof);
-  const chain = checkChain(proof.proof.events, skipPosw, context.onProgress);
-  const signedCheckpoints = await checkSignedCheckpoints(proof, context);
+  const chain = await runSteps(chainSteps(proof.proof.events, skipPosw, context.onProgress), gate);
+  const signedCheckpoints = await checkSignedCheckpoints(proof, context, gate);
   const sessionAnchor = await checkSessionAnchor(proof, root.check, context);
   const signedCheckpointsEvidence = withTemporal(proof, signedCheckpoints, sessionAnchor);
   const declarations = checkDeclarations(proof, root);
@@ -559,13 +570,13 @@ export async function verifyTypingProofV1(
 
   const checks: SpecChecks = {
     structure: PASS,
-    metadata: metadataCheck(proof),
+    metadata: await metadataCheck(proof, gate),
     root: root.check,
     chain: chainCheck(chain),
     posw: poswCheck(chain, skipPosw),
     finalHash: finalHashCheck(proof, chain),
-    content: contentCheck(proof),
-    checkpoints: checkpointsCheck(proof),
+    content: await contentCheck(proof, gate),
+    checkpoints: await runSteps(checkpointsSteps(proof), gate),
     signedCheckpoints: signedCheckpoints.check,
     sessionAnchor: sessionAnchor.check,
     problemBinding: problem.check,

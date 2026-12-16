@@ -24,9 +24,10 @@ export {
   computeHash,
 } from './utils/hashUtils.js';
 
+import { poswCost, runSteps, runToEnd, type AbortGate } from './utils/abortGate.js';
 import { deterministicStringify, computeHash, iterateSha256HexSync } from './utils/hashUtils.js';
 import { computeExamChainRoot } from './exam/examPackage.js';
-import { evaluatePureTyping } from './typingProof/structuralEdit.js';
+import { pureTypingSteps } from './typingProof/structuralEdit.js';
 import { isTemplateInjectionData, offsetFromRange } from './typingProof/replay.js';
 import { POSW_ITERATIONS, EXAM_ROOT_BINDING_V2 } from './version.js';
 import { verifyProofSignedCheckpoints } from './signedCheckpoints.js';
@@ -164,6 +165,8 @@ export interface VerifyProofFileOptions extends AcceptancePolicy {
    * (架空の exam ブロックを付けるだけで gate を回避できてしまうため。ADR-0020「自己申告を判定に昇格させない」)。
    */
   examBindingVerified?: boolean;
+  /** 中断 (#1060)。仕様別の入口が `signal` を渡されたときだけ渡す */
+  gate?: AbortGate;
 }
 
 /**
@@ -417,9 +420,18 @@ function firstMismatchIndex(left: string, right: string): number {
  * Replay content-affecting events and compare them with the exported final content.
  */
 export function verifyContentReplay(events: StoredEvent[], finalContent: string): ContentReplayVerificationResult {
+  return runToEnd(contentReplaySteps(events, finalContent));
+}
+
+/** `verifyContentReplay` の本体。1 件ごとに仕事量を `yield` する (中断できる検証が `runSteps` で進める。#1060) */
+export function* contentReplaySteps(
+  events: StoredEvent[],
+  finalContent: string
+): Generator<number, ContentReplayVerificationResult> {
   let content = '';
 
   for (let i = 0; i < events.length; i++) {
+    yield 1;
     const event = events[i];
     if (!event) continue;
 
@@ -640,7 +652,7 @@ const uncountedMetadata = (): ProofMetadata => ({
   averageTypingSpeed: 0,
 });
 
-function recomputeProofMetadata(events: StoredEvent[]): ProofMetadataVerificationResult {
+function* recomputeProofMetadata(events: StoredEvent[]): Generator<number, ProofMetadataVerificationResult> {
   let pasteEvents = 0;
   let internalPasteEvents = 0;
   let dropEvents = 0;
@@ -661,7 +673,7 @@ function recomputeProofMetadata(events: StoredEvent[]): ProofMetadataVerificatio
   // 自己申告 (`TypingProof.generateTypingProofHash`) も同じ関数を使うため、proof に焼かれる
   // 申告値と採点側の結論が食い違わない。`suspiciousBulkInsertEventIndexes` (= 申告メタデータ
   // 照合に使う bulkInsertEvents の再計算値) の定義は従来どおりで、後方互換は保たれる。
-  const pureTyping = evaluatePureTyping(events);
+  const pureTyping = yield* pureTypingSteps(events);
   const { suspiciousBulkInsertEventIndexes, divergentContentSnapshotEventIndexes } = pureTyping;
 
   const totalTypingTime = events[events.length - 1]?.timestamp ?? 0;
@@ -696,6 +708,14 @@ function recomputeProofMetadata(events: StoredEvent[]): ProofMetadataVerificatio
  * どちらも必ず本関数を通るため、構造検証はここ 1 箇所で両経路に効く。
  */
 export function verifyProofMetadata(proofData: ProofData, events: StoredEvent[]): ProofMetadataVerificationResult {
+  return runToEnd(proofMetadataSteps(proofData, events));
+}
+
+/** `verifyProofMetadata` の本体。1 件ごとに仕事量を `yield` する (中断できる検証が `runSteps` で進める。#1060) */
+export function* proofMetadataSteps(
+  proofData: ProofData,
+  events: StoredEvent[]
+): Generator<number, ProofMetadataVerificationResult> {
   const structure = verifyEventArrayStructure(events);
   if (!structure.valid) {
     return {
@@ -708,7 +728,7 @@ export function verifyProofMetadata(proofData: ProofData, events: StoredEvent[])
     };
   }
 
-  const result = recomputeProofMetadata(events);
+  const result = yield* recomputeProofMetadata(events);
   const claimed = proofData.metadata;
   const recomputed = result.recomputedMetadata;
   const countKeys = [
@@ -756,7 +776,8 @@ export function verifyProofMetadata(proofData: ProofData, events: StoredEvent[])
  */
 export async function verifyCheckpoints(
   events: StoredEvent[],
-  checkpoints?: ExportedProof['checkpoints']
+  checkpoints?: ExportedProof['checkpoints'],
+  gate?: AbortGate
 ): Promise<{ valid: boolean; reason?: string; errorAt?: number }> {
   if (!checkpoints || checkpoints.length === 0) {
     return { valid: true };
@@ -764,6 +785,7 @@ export async function verifyCheckpoints(
 
   let lastIndex = -1;
   for (const checkpoint of checkpoints) {
+    if (gate) await gate.step();
     if (!Number.isInteger(checkpoint.eventIndex) || checkpoint.eventIndex <= lastIndex) {
       return {
         valid: false,
@@ -888,15 +910,17 @@ export function pickHashedEventFields(event: EventHashData): Omit<EventHashData,
  *
  * `options.skipPosw: true` で PoSW 反復再計算をスキップする。
  * iterations 値の整合性チェックと hash 連鎖検証は引き続き行う。
+ * `options.gate` は中断 (#1060)。中断した後は `onProgress` を呼ばずに `signal.reason` で reject する。
  */
 export async function verifyChain(
   events: StoredEvent[],
   onProgress?: VerificationProgressCallback,
-  options: { skipPosw?: boolean } = {}
+  options: { skipPosw?: boolean; gate?: AbortGate } = {}
 ): Promise<VerificationResult> {
   let hash = events[0]?.previousHash ?? null;
   let lastTimestamp = -Infinity;
   const total = events.length;
+  const cost = options.skipPosw ? 1 : poswCost(POSW_ITERATIONS);
 
   for (let i = 0; i < events.length; i++) {
     const event = events[i];
@@ -989,9 +1013,12 @@ export async function verifyChain(
 
     hash = event.hash;
 
+    // ハッシュの計算を待つ間に中断されていれば、進捗を知らせない
+    options.gate?.throwIfAborted();
     if (onProgress) {
       onProgress(i + 1, total);
     }
+    if (options.gate) await options.gate.step(cost);
   }
 
   return {
@@ -1029,6 +1056,7 @@ export async function verifyProofFile(
 ): Promise<FullVerificationResult> {
   const mode = options.mode ?? 'full';
   const skipPosw = mode === 'fast';
+  const gate = options.gate;
   const events = proof.proof.events;
 
   // 1. Verify metadata
@@ -1050,7 +1078,7 @@ export async function verifyProofFile(
       signedCheckpointKeyRegistry: options.signedCheckpointKeyRegistry,
       trustedKeyEnvironments: options.trustedKeyEnvironments,
     });
-    eventMetadataResult = verifyProofMetadata(proof.typingProofData, events);
+    eventMetadataResult = await runSteps(proofMetadataSteps(proof.typingProofData, events), gate);
     rootValid = rootResult.valid;
     rootAnchored = rootResult.rootAnchored;
     rootAnchorFailure = rootResult.anchorFailure;
@@ -1068,14 +1096,14 @@ export async function verifyProofFile(
   }
 
   // 2. Verify hash chain (PoSW skipped in fast mode)
-  const chainResult = await verifyChain(events, onProgress, { skipPosw });
+  const chainResult = await verifyChain(events, onProgress, { skipPosw, gate });
   const finalHashResult = chainResult.valid
     ? verifyFinalChainHash(proof, chainResult.computedHash)
     : { valid: false, reason: chainResult.message };
-  const checkpointResult = await verifyCheckpoints(events, proof.checkpoints);
+  const checkpointResult = await verifyCheckpoints(events, proof.checkpoints, gate);
   const contentResult =
     proof.content !== undefined && proof.content !== null
-      ? verifyContentReplay(events, proof.content)
+      ? await runSteps(contentReplaySteps(events, proof.content), gate)
       : { valid: false, reason: 'Final content is missing' };
   const chainValid = chainResult.valid && finalHashResult.valid && checkpointResult.valid && contentResult.valid;
 
@@ -1087,6 +1115,7 @@ export async function verifyProofFile(
     registry: options.signedCheckpointKeyRegistry,
     trustedKeyEnvironments: options.trustedKeyEnvironments,
     sessionAnchorIssuedAt: rootAnchored ? (proof.sessionStartToken?.payload.issuedAt ?? null) : null,
+    gate,
   });
 
   // 4. ADR-0017: セッション開始トークンと署名 cp の sessionId 突合 (アンカーとチェーンの結びつき)。

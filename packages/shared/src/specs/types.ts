@@ -34,8 +34,9 @@ import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js'
  * 共通の結果の形の版。結果の形を変えたら上げる (仕様の版とも、アプリの版とも別。ADR-0053 §1)。
  * 2 (#914): 軸 `declarations`、受理方針の `acceptedSpecs` と違反 `spec-not-accepted`、`detail` の仕様ごとの union
  * 3 (#987): `trust.keys` の `untrustedEnvironment`。`trust.snapshot.digest` の入力に `checkpointKeyEnvironments` が入る
+ * 4 (#1060): `notEvaluated`。`support` が `supported` でも `integrity` が `not-evaluated` (`detail` 無し) になりうる
  */
-export const SPEC_RESULT_SCHEMA = 3 as const;
+export const SPEC_RESULT_SCHEMA = 4 as const;
 
 /**
  * 登録済みの仕様の識別子 (ADR-0053 §2)。legacy の typing proof 1.2.0 (2026-11-20 メンテナ決定) と、
@@ -97,6 +98,16 @@ export interface SpecTrustInput {
   examAuthorityKeys: readonly ExamAuthorityKey[];
 }
 
+/** 検証の作業量の上限 (#1060)。どれも既定は無い (渡さなければ制限しない) */
+export interface SpecVerificationLimits {
+  /**
+   * 検証するイベントの数の上限 (0 以上の整数。それ以外は TypeError)。ちょうど上限なら検証する。超えたら検証器を呼ばず、
+   * `integrity: 'not-evaluated'` と `notEvaluated.code: 'max-events-exceeded'` を返す。
+   * 識別と構造の検査は先に済ませる (`support` は実際の値になる) ので、入力の大きさの上限の代わりにはならない。
+   */
+  maxEvents?: number;
+}
+
 export interface SpecVerificationContext {
   /** 既定は `full` (`verifyProofFile` と同じ)。`fast` は PoSW の再計算を省く */
   mode?: VerificationMode;
@@ -118,6 +129,13 @@ export interface SpecVerificationContext {
   /** 提出時刻 (epoch ms)。試験の time-box (advisory) に渡すだけ */
   submissionTimeMs?: number;
   onProgress?: VerificationProgressCallback;
+  /**
+   * 中断 (#1060)。中断されたら、検証の結果を返さずに `signal.reason` で reject し、その後は `onProgress` を呼ばない
+   * (中断は「失敗」でも「未対応」でもない)。渡すと、検証が一定の仕事量ごとにイベントループの次の task へ譲る。
+   */
+  signal?: AbortSignal;
+  /** 作業量の上限 (#1060) */
+  limits?: SpecVerificationLimits;
 }
 
 /** 対応状況 */
@@ -275,10 +293,17 @@ export interface SpecTrustResult {
   keys: SpecTrustedKey[];
 }
 
+/** 対応している proof なのに、検証を始めなかった理由 (#1060)。失敗 (`failed`) でも未対応 (`support`) でもない */
+export interface SpecNotEvaluated {
+  /** イベントの数が `limits.maxEvents` を超えた */
+  code: 'max-events-exceeded';
+}
+
 /**
  * 整合性。値の語彙は ADR-0020 / ADR-0031 と同じだが、`checks` だけから導く別の値:
  * どれかが `fail` なら `failed`、`fail` が無くどれかが `not-checked` なら `partial`、すべて `pass` か
- * `not-applicable` なら `proven`。`unsupported` / `malformed` では `not-evaluated`。
+ * `not-applicable` なら `proven`。`unsupported` / `malformed` と、`notEvaluated` が付いた結果では
+ * `not-evaluated`。
  * 鍵を信頼できない失敗・token の検証失敗・sessionId の不一致も `failed` になる (legacy の `integrityValid` より
  * 甘くしない)。`assurance.integrity` (署名 cp・token の失敗を時刻アンカー層に数える) とも、
  * `FullVerificationResult.integrityValid` (問題束縛を含まない) とも別 (system-spec §6.5.3)
@@ -327,6 +352,8 @@ export type SpecVerificationDetail = LegacyTypingProofDetail | TypingProofV1Deta
 export interface SpecVerificationResult {
   resultSchema: typeof SPEC_RESULT_SCHEMA;
   support: SpecSupport;
+  /** `supported` の proof の検証を始めなかったときだけ付く (#1060)。検査はすべて `not-checked`、`detail` は付かない */
+  notEvaluated?: SpecNotEvaluated;
   integrity: SpecIntegrity;
   checks: SpecChecks;
   limitations: SpecLimitationCode[];

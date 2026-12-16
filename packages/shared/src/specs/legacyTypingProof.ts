@@ -19,6 +19,7 @@ import {
 } from '../exam/examPackage.js';
 import { verifySessionStartToken } from '../sessionStartToken.js';
 import type { SignedCheckpointsVerificationResult } from '../types.js';
+import type { AbortGate } from '../utils/abortGate.js';
 import { verifyProofFile, type FullVerificationResult, type ProofFile } from '../verification.js';
 import {
   NOT_APPLICABLE,
@@ -200,11 +201,12 @@ async function sessionTokenKeys(proof: ProofFile, context: SpecVerificationConte
 
 /**
  * legacy 1.2.0 の proof を検証する。`proof` は `identifyProofSpec` が `supported` と判定した入力
- * (構造は `isLegacyTypingProofStructure` で確かめ済み)。
+ * (構造は `isLegacyTypingProofStructure` で確かめ済み)。`gate` は中断 (#1060)。中断されたら結果を返さず reject する。
  */
 export async function verifyLegacyTypingProof(
   proof: ProofFile,
-  context: SpecVerificationContext
+  context: SpecVerificationContext,
+  gate?: AbortGate
 ): Promise<LegacyTypingProofOutcome> {
   const mode = context.mode ?? 'full';
   const problem = await verifyProblemBinding(proof, context);
@@ -216,6 +218,7 @@ export async function verifyLegacyTypingProof(
     trustedKeyEnvironments: context.trust.checkpointKeyEnvironments,
     // 入口が自分で検証した束縛の結果だけを渡す (呼び出し側の申告は受けない。ADR-0054 §1)
     examBindingVerified: problem.binding?.valid === true,
+    gate,
   });
 
   const signedCheckpoints = legacyProof.signedCheckpoints;
