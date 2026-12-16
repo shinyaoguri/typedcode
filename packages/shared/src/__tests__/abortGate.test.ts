@@ -43,6 +43,13 @@ describe('AbortGate', () => {
     expect(steps).toBeLessThanOrEqual(YIELD_BUDGET * 2);
   });
 
+  it('yields once per YIELD_BUDGET of work, not on every step', async () => {
+    const immediates = vi.spyOn(globalThis, 'setImmediate');
+    const gate = new AbortGate(new AbortController().signal);
+    for (let i = 0; i < YIELD_BUDGET * 2; i++) await gate.step();
+    expect(immediates).toHaveBeenCalledTimes(2);
+  });
+
   it('throws the signal reason itself on the next step after an abort', async () => {
     const controller = new AbortController();
     const gate = new AbortGate(controller.signal);
