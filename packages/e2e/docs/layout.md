@@ -89,5 +89,6 @@ checkpoint-keys/ + vite.verify.config.mjs # 署名 cp・token の公開鍵に sh
 scripts/drain-wait.mjs     # `expectConsistent` (helpers/app.ts) の待ちの判定 (純関数。#892): 処理待ちが進んでいる間は上限まで待ち、一定時間進まなければ stalled。失敗の報告に添える推移の整形も持つ。テストは drain-wait.test.mjs (node --test)
 scripts/rerun-ticks.mjs    # `code-execution.spec.ts` の停止 → 即再実行の判定 (純関数。#1004): 初回の tick の ID を基準に、再実行の後の観測の列から合否 (新しい ID だけが一定時間続いた / 出力なし / 古い ID のみ / 新旧混在 / 新しい ID の後に古い ID / 別の ID が複数 / running でなくなった) を出す。失敗の報告に添える ID と実行状態の推移の整形も持つ。テストは rerun-ticks.test.mjs (node --test)
 (dist の配置は deploy.yml と同じ: editor・verify・author の dist を重ねず、それぞれの vite preview で別の origin に配信する = #857 / #858)
+load/                      # 署名の負荷の測定 (`npm run bench:signing`。#1013): workers の `handleSignCheckpoint` と editor の `SignedCheckpointService` を模擬 KV で直結する。Playwright を使わず tsx で動く。入口は signing.bench.ts、テストは scripts/signing-bench.test.mjs。結果は packages/workers/docs/load.md
 shots/                     # npm run shots の出力 (PNG・アニメーション WebP・manifest.json)。gitignore 済み
 ```

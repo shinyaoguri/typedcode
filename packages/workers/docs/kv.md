@@ -45,6 +45,8 @@ KV read  ≈ 人数 × 分 × N + タブ数 × 1    (台帳の read) + 冪等再
 
 例: 40 人 × 90 分 × 6 件/分 = 約 21,600 write (read もほぼ同数)。Free の 1 日 1,000 write は約 4 分で尽き、1 人あたりでも約 2.8 時間ぶんにしかならない。Paid なら月に含まれる 100 万 write の約 2% で、超過課金になっても write 分で 1 コマ約 $0.11。数字は上の式からの**机上の見積もり**で、負荷試験で確かめたものではない。
 
+手元で模擬の KV を使って測った結果 (要求・再送・保存失敗の件数) と、実環境で測る計画は [load.md](load.md) (公開環境の人数の保証ではない。#1013)。
+
 **Cloudflare の上限** (確認日 2026-11-01。出典: [KV limits](https://developers.cloudflare.com/kv/platform/limits/) / [KV pricing](https://developers.cloudflare.com/kv/platform/pricing/) / [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)。料金・上限は改定されうるので、判断の前に出典を見直すこと):
 
 | | Free | Paid |

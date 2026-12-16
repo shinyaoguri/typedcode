@@ -18,6 +18,7 @@
 | KV のキー・record の形・タブ台帳、容量の見積もり、KV が枯渇したときの挙動 | [docs/kv.md](docs/kv.md) |
 | `wrangler*.toml`・シークレットの宣言・`Env` の型、ローカルの立ち上げ、デプロイ環境と GitHub Environments | [docs/operations.md](docs/operations.md) |
 | 署名が届かない・503 / 429 の報告の切り分けと復旧後の確認 (運用。記録に残さないもの) | [docs/runbook.md](docs/runbook.md) |
+| 署名の負荷の測り方と結果 (定常・一斉提出・通信復旧)、実環境で測る次の段階の計画 | [docs/load.md](docs/load.md) |
 
 ## 重要な不変条件
 
