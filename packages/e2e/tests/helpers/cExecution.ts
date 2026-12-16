@@ -11,7 +11,7 @@ import type { EditorApp } from './app.js';
 
 export const TERMINAL = '#xterm-container';
 
-/** 実行系の取得・初期化 (clang の webc は約 100 MB) を含む 1 回目の実行の終わりを待つ上限 (CDN の遅い夜を見込む) */
+/** 実行系の取得・初期化 を含む 1 回目の実行の終わりを待つ上限 (CDN の遅い夜を見込む) */
 export const FIRST_RUN_TIMEOUT_MS = 240_000;
 
 /** アクティブなタブの中身を code に置き換える (Monaco の自動補完・自動インデントを通らない 1 回の編集で入れる) */

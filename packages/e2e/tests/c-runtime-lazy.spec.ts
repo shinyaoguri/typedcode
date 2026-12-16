@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Request } from '@playwright/test';
+import { CLANG_ASSETS_ORIGIN, CLANG_WEBC_URL } from '../../code-runtime/src/origins.js';
 import { EditorApp } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
@@ -15,13 +16,12 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  */
 
 const TERMINAL = '#xterm-container';
-const CLANG_ORIGIN = 'https://assets.typedcode.dev/**';
+const CLANG_ORIGIN = CLANG_ASSETS_ORIGIN + '/**';
 
 /** C / C++ の実行系に属する取得 (dev サーバは node_modules と src をそのまま配る) */
 const C_RUNTIME_REQUESTS: readonly RegExp[] = [
   /@wasmer\/sdk/, // SDK の JS (dist/index.js・worker・glue)
   /wasmer_sdk_js_bg\.wasm/, // SDK の wasm 本体
-  /\.webc(\?|$)/, // clang
   /\/executors\/c\/CExecutor\.ts/,
   /\/executors\/cpp\/CppExecutor\.ts/,
   // C / C++ の実行系の Worker の代理と Worker 本体 (#711)。代理は最初の実行で読み、Worker はその初期化で起こす
@@ -30,7 +30,7 @@ const C_RUNTIME_REQUESTS: readonly RegExp[] = [
 ];
 
 function isCRuntimeRequest(url: string): boolean {
-  return C_RUNTIME_REQUESTS.some((re) => re.test(url));
+  return url.startsWith(CLANG_ASSETS_ORIGIN + '/') || C_RUNTIME_REQUESTS.some((re) => re.test(url));
 }
 
 /** ページの要求をすべて記録する (route で止めた要求も含む) */
@@ -91,9 +91,9 @@ test('JS だけの起動・編集・実行・export では Wasmer の SDK・wasm
 test('最初の C の実行で初めて clang を取りに行き、取得に失敗した実行は error で終わり、次の実行で取り直す (#617)', async ({
   page,
 }) => {
-  let clangFetches = 0;
+  const clangFetches: string[] = [];
   await page.route(CLANG_ORIGIN, (route) => {
-    clangFetches++;
+    clangFetches.push(route.request().url());
     return route.fulfill({ status: 503, body: 'unavailable' });
   });
   const requests = recordRequests(page);
@@ -107,16 +107,16 @@ test('最初の C の実行で初めて clang を取りに行き、取得に失�
   await expect(indicator).toHaveAttribute('data-runtime-state', 'not-ready');
   // C のタブを開いて打っただけでは取りに行かない
   expect(requests.map((r) => r.url()).filter(isCRuntimeRequest)).toEqual([]);
-  expect(clangFetches).toBe(0);
+  expect(clangFetches).toEqual([]);
 
   expect(await runAndWait(page)).toBe('error');
-  expect(clangFetches).toBe(1);
+  expect(clangFetches).toEqual([CLANG_WEBC_URL]);
   await expect(page.locator('#clang-loading-overlay')).toBeHidden();
   await expect(indicator).toHaveAttribute('data-runtime-state', 'not-ready');
 
   // 失敗した初期化は残らず、次の実行が取り直す
   expect(await runAndWait(page)).toBe('error');
-  expect(clangFetches).toBe(2);
+  expect(clangFetches).toEqual([CLANG_WEBC_URL, CLANG_WEBC_URL]);
   await expect(page.locator('#clang-loading-overlay')).toBeHidden();
   await expect(indicator).toHaveAttribute('data-runtime-state', 'not-ready');
 });

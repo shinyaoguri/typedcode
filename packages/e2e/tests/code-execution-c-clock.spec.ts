@@ -4,7 +4,7 @@ import { EditorApp } from './helpers/app.js';
 /**
  * C / C++ の `clock()` の nightly 検査 (#714)。
  *
- * clang の webc (`clang-0.1.1.webc`) のドライバは `-D_WASI_EMULATED_PROCESS_CLOCKS` を自分で足して
+ * clang の webc (0.1.1) のドライバは `-D_WASI_EMULATED_PROCESS_CLOCKS` を自分で足して
  * `<time.h>` に `clock()` を宣言させるが、リンクには実体のある `libwasi-emulated-process-clocks.a` を
  * 足さない。CExecutor がリンクの引数 `-lwasi-emulated-process-clocks` を渡すので、`clock()` がリンクできる。
  *
