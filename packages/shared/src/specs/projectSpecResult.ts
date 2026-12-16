@@ -37,7 +37,15 @@ import {
   type RootAnchorFailureCode,
 } from '../verification.js';
 import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
-import type { SpecCheck, SpecCheckCode, SpecId, SpecKeyRole, SpecSupport, SpecVerificationResult } from './types.js';
+import type {
+  SpecCheck,
+  SpecCheckCode,
+  SpecId,
+  SpecKeyRole,
+  SpecNotEvaluated,
+  SpecSupport,
+  SpecVerificationResult,
+} from './types.js';
 
 type Events = ReadonlyArray<{ inputType?: string | null }>;
 
@@ -66,6 +74,11 @@ export interface SpecResultProjection {
    * 「失敗した」と読ませず、三層保証に `evaluated: false` を渡す (#995)
    */
   support: SpecSupport;
+  /**
+   * 対応している proof の検証を始めなかった理由 (入口の `notEvaluated` そのもの。#1060)。付いているときも `supported` 以外と同じく
+   * 検査を 1 つも実施していない。上限 (`limits`) を渡した呼び出し側だけが受け取る
+   */
+  notEvaluated?: SpecNotEvaluated;
   /** チェーンから導いた言語の履歴。導けなければ (規則違反・仕様の検証器に渡せなかった) null */
   languageHistory: LanguageHistoryEntryV1[] | null;
   /**
@@ -143,6 +156,11 @@ function describeSupport(support: SpecSupport, verifierName: string): string {
       return `Unsupported proof format (${support.code ?? support.status})`;
   }
 }
+
+/** 対応している proof の検証を始めなかった理由の文 (#1060)。検査していないので、改ざんにも未対応にも触れない */
+const NOT_EVALUATED_TEXT: Readonly<Record<SpecNotEvaluated['code'], string>> = {
+  'max-events-exceeded': 'The proof has more events than the limit set for this verification, so nothing was checked',
+};
 
 /** 失敗の代表 1 つを選ぶ順 (`verifyProofFile` が `errorMessage` に採る順に沿わせた診断の順) */
 const FAILURE_ORDER = [
@@ -298,18 +316,21 @@ export function projectSpecResult(
       postHocUnchecked: false,
     };
   }
-  const supported = spec.support.status === 'supported' && spec.support.spec !== undefined;
+  const notEvaluated = spec.notEvaluated;
+  // 検証器の検査を受けたか。未対応・構造不正と、検証を始めなかった proof (#1060) の検査は、失敗ではなく実施していない
+  const evaluated =
+    spec.support.status === 'supported' && spec.support.spec !== undefined && notEvaluated === undefined;
   const checks = spec.checks;
   const eventCount = events.length;
 
   const metadataValid =
-    supported &&
+    evaluated &&
     passed(checks.structure) &&
     passed(checks.metadata) &&
     passed(checks.root) &&
     passedOrNotApplicable(checks.declarations);
   const chainValid =
-    supported &&
+    evaluated &&
     passed(checks.chain) &&
     checks.posw.status !== 'fail' &&
     passed(checks.finalHash) &&
@@ -337,14 +358,15 @@ export function projectSpecResult(
 
   const failure = firstFailure(spec);
   let errorMessage: string | undefined;
-  if (!supported) errorMessage = describeSupport(spec.support, options.verifierName ?? 'verifier');
+  if (notEvaluated) errorMessage = NOT_EVALUATED_TEXT[notEvaluated.code];
+  else if (!evaluated) errorMessage = describeSupport(spec.support, options.verifierName ?? 'verifier');
   else if (failure) errorMessage = describeCheckCode(failure.code);
   else if (!policyClean) errorMessage = spec.acceptance.violations[0]?.message;
 
   const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail : undefined;
 
   const sessionAnchored = passed(checks.sessionAnchor);
-  const signedCheckpoints = supported
+  const signedCheckpoints = evaluated
     ? projectSignedCheckpoints(spec, eventCount)
     : notEvaluatedSignedCheckpoints(eventCount);
 
@@ -355,10 +377,10 @@ export function projectSpecResult(
     metadataValid,
     rootValid: passed(checks.root),
     chainValid,
-    finalHashValid: supported && checks.finalHash.status !== 'fail',
-    contentValid: supported && checks.content.status !== 'fail',
-    checkpointValid: supported && checks.checkpoints.status !== 'fail',
-    isPureTyping: supported ? isPureTyping(input.proof, events) : false,
+    finalHashValid: evaluated && checks.finalHash.status !== 'fail',
+    contentValid: evaluated && checks.content.status !== 'fail',
+    checkpointValid: evaluated && checks.checkpoints.status !== 'fail',
+    isPureTyping: evaluated ? isPureTyping(input.proof, events) : false,
     poswSkipped: spec.limitations.includes('posw-not-recomputed'),
     signedCheckpoints,
     rootAnchored: sessionAnchored,
@@ -377,9 +399,10 @@ export function projectSpecResult(
     result,
     spec: spec.support.spec ?? null,
     support: spec.support,
+    ...(notEvaluated ? { notEvaluated } : {}),
     languageHistory: detail?.languageHistory ?? null,
     postHocUnchecked:
-      supported && signedCheckpoints.anchored && signedCheckpoints.valid && signedCheckpoints.temporal === null,
+      evaluated && signedCheckpoints.anchored && signedCheckpoints.valid && signedCheckpoints.temporal === null,
   };
 }
 
@@ -424,13 +447,13 @@ export interface ExamBindingProjection {
 /**
  * 問題束縛の判定と内訳を、legacy の `ExamBindingVerificationResult` の形で返す (#995。verify-cli と verify が同じ関数を呼ぶ)。
  *
- * - 問題パッケージを渡していない・仕様の検証器に渡せなかった入力 → undefined (束縛を語らない)
+ * - 問題パッケージを渡していない・仕様の検証器に渡せなかった入力・検証を始めなかった proof (#1060) → undefined (束縛を語らない)
  * - 渡したのに束縛できない組み合わせは失敗にする: exam ブロックの無い proof (#218)、legacy の proof に exam-package@1 (#933)、
  *   typing-proof@1 の proof に `.tcexam`。渡したパッケージを黙って無視しない
  */
 export function projectExamBinding(input: ExamBindingProjectionInput): ExamBindingProjection | undefined {
   const { spec, examPackage } = input;
-  if (examPackage === undefined || spec.support.status !== 'supported') return undefined;
+  if (examPackage === undefined || spec.support.status !== 'supported' || spec.notEvaluated) return undefined;
   const hasExam = !!(input.proof as { exam?: unknown }).exam;
   const check = spec.checks.problemBinding;
 

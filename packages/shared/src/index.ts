@@ -99,6 +99,8 @@ export type {
   SpecId,
   SpecTrustInput,
   SpecVerificationContext,
+  SpecVerificationLimits,
+  SpecNotEvaluated,
   SpecSupportStatus,
   SpecSupportCode,
   SpecDeclaredIdentifier,
