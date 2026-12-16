@@ -49,10 +49,10 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 
 ## COEP の切り替え (`?coep=require-corp`)
 
-editor の dev サーバは、すべての応答に `CROSS_ORIGIN_ISOLATION_HEADERS` (COOP `same-origin` + COEP `credentialless`。`packages/code-runtime/src/origins.ts`) を付ける。WebKit は COEP の `credentialless` を実装していないので、macOS の SEB (WKWebView) と Playwright の WebKit では、既定のままだと `crossOriginIsolated` が false になる (`SharedArrayBuffer` が使えず、editor の実行系が動かない)。`require-corp` なら Playwright の WebKit では true になることを確かめてあり、実機の SEB でも同じかを見るために切り替えを置く。
+editor の dev サーバは、SEB 用の入口 (`/seb/…`) 以外の文書に `CROSS_ORIGIN_ISOLATION_HEADERS` (COOP `same-origin` + COEP `credentialless`。`packages/code-runtime/src/origins.ts`) を付ける。WebKit は COEP の `credentialless` を実装していないので、macOS の SEB (WKWebView) と Playwright の WebKit では、既定のままだと `crossOriginIsolated` が false になる (`SharedArrayBuffer` が使えず、editor の実行系が動かない)。`require-corp` なら Playwright の WebKit では true になることを確かめてあり、実機の SEB でも同じかを見るために切り替えを置く。
 
-- `/seb-probe.html?coep=require-corp` で開いたときだけ、その文書の応答の COEP が `require-corp` になる (COOP は `same-origin` のまま)。クエリ無しの `/seb-probe.html`・`index.html`・ページが読む資産 (`/src/dev/sebProbe.ts` など) のヘッダは変わらない。差し替えは `packages/editor/vite.config.ts` の `seb-probe-coep` (dev サーバだけ。`apply: 'serve'`)。どの要求を差し替えるかは `sebProbeCoepOverride` (`src/dev/sebProbeCore.ts`) が決める
-- preview と本番の配信ヘッダ (`src/config/deliveryHeaders.ts` と dist の `_headers`) は変えない。ここで分かるのは「WebKit で分離できるか」までで、本番の COEP を `require-corp` に変えるかは別の判断 (cross-origin の資産が全部 CORP / CORS を持つ必要がある)
+- `/seb-probe.html?coep=require-corp` で開いたときだけ、その文書の応答の COEP が `require-corp` になる (COOP は `same-origin` のまま)。クエリ無しの `/seb-probe.html` と `index.html` のヘッダは変わらない。ページが読む資産 (`/src/dev/sebProbe.ts` など) は、クエリに関わらず `require-corp` と CORP `cross-origin` を返す (#1049。本番の `/assets/*` と同じ扱い)。差し替えは `packages/editor/vite.config.ts` の `dev-cross-origin-headers` (dev サーバだけ。`apply: 'serve'`)。どの要求を差し替えるかは `sebProbeCoepOverride` (`src/dev/sebProbeCore.ts`) が決める
+- preview と本番の配信ヘッダ (`src/config/deliveryHeaders.ts` と dist の `_headers`) は、このクエリでは変わらない。本番で `require-corp` になる文書は SEB 用の入口 (`/seb/…`) だけ (ADR-0064 の Decision 6 / #1049)
 - 見るもの: 「ブラウザ機能」の節の `COEP` の行と `crossOriginIsolated`・`typeof SharedArrayBuffer`。`require-corp` でも echo と送信 (workers への CORS の fetch) は動く。切り替えのリンクは nonce と fragment を外して開き直す (「nonce を付けて読み込み直す」は `coep` を保つ)
 - E2E (`seb-probe.spec.ts`) は Chromium で、`?coep=require-corp` の応答のヘッダが `require-corp`・クエリ無しが `credentialless` で、どちらでも `crossOriginIsolated` が true であることを見る。WebKit での値は実機で確かめる
 
@@ -71,5 +71,5 @@ SEB のクリップボードは SEB の中に閉じていて、外のアプリ�
 
 ## 関連
 
-- コード: `packages/editor/seb-probe.html`、`packages/editor/src/dev/sebProbe.ts` (DOM の配線)、`packages/editor/src/dev/sebProbeCore.ts` (純関数。ユニットテストは `src/dev/__tests__/sebProbeCore.test.ts`)、`packages/editor/vite.config.ts` の `seb-probe-coep` (COEP の切り替え)、`packages/workers/src/sebProbe.ts`
-- E2E: `packages/e2e/tests/seb-probe.spec.ts` (`window.SafeExamBrowser` の偽物で配線を確かめる。実物の SEB は動かさない。別 origin の部品と Turnstile は `page.route` で差し替え、外部の配信元に繋がない。`route.fulfill` の応答は CORS / CORP の検査に掛からないので、本物の配信元が `require-corp` の文書に読めるかは E2E では分からず、実機で見る)
+- コード: `packages/editor/seb-probe.html`、`packages/editor/src/dev/sebProbe.ts` (DOM の配線)、`packages/editor/src/dev/sebProbeCore.ts` (純関数。ユニットテストは `src/dev/__tests__/sebProbeCore.test.ts`)、`packages/editor/vite.config.ts` の `dev-cross-origin-headers` (COEP の切り替え)、`packages/workers/src/sebProbe.ts`
+- E2E: `packages/e2e/tests/seb-probe.spec.ts` (`window.SafeExamBrowser` の偽物で配線を確かめる。実物の SEB は動かさない。別 origin の部品と Turnstile は `page.route` で差し替え、外部の配信元に繋がない。`route.fulfill` の応答は CORS / CORP の検査に掛からないので、本物の配信元が `require-corp` の文書に読めるかはこの spec では分からない。editor の入口で読めることは nightly の `seb-entry-runtime.spec.ts` が WebKit で見て、SEB そのものは実機で見る)

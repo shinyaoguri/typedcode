@@ -121,6 +121,11 @@ describe('not-found page', () => {
     expect([...links].map((a) => a.getAttribute('href'))).toEqual(['/']);
     expect(links[0]!.dataset.action).toBe('open-editor');
   });
+
+  it('links back to the SEB entry when the unknown path is below it (#1049)', () => {
+    new NotFoundPage('/seb').render();
+    expect(document.querySelector('#not-found-page a')!.getAttribute('href')).toBe('/seb/');
+  });
 });
 
 describe('mode badge', () => {

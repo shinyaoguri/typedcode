@@ -222,7 +222,7 @@ leaks --atExit -- ./leak
 | デバッガ・Sanitizer | 無い | 使える | **ネイティブ** |
 | C++ の `<iostream>`・`<string>`・`<vector>` | **使えない** (#573) | 使える (`clang++ -std=c++17`) | **ネイティブ** |
 
-TypedCode で記録できるのは Chromium 系のブラウザ (Chrome・Edge など) だけです (#596)。Safari と Firefox は起動時に止まります。例外の Safe Exam Browser でも、C と C++ の実行はまだ動きません (#1049)。教員が授業の配布物 (`.tcclass`) に入力ファイルを同梱することは、まだできません (#715)。
+TypedCode で記録できるのは Chromium 系のブラウザ (Chrome・Edge など) だけです (#596)。Safari と Firefox は起動時に止まります。例外の Safe Exam Browser で C と C++ を実行するには、URL の前に `/seb` を付けた入口 (`/seb/class` など) から開きます (#1049)。教員が授業の配布物 (`.tcclass`) に入力ファイルを同梱することは、まだできません (#715)。
 
 ### 値と動作の違い
 

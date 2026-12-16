@@ -1,6 +1,6 @@
 // 開いた場所 (ADR-0011 / ADR-0062): モード・保存領域の名前空間・作業スペースの方針を URL パスから確定する
 // (`/` は練習、`/class` `/assignment` `/exam` は各モード、`/w/class/…` は授業・課題の配布物の作業スペース = #646、
-// `/w/exam/…` は試験の作業スペース = #889 / ADR-0063)。
+// `/w/exam/…` は試験の作業スペース = #889 / ADR-0063。どれも先頭に SEB 用の `/seb` が付いていてよい = #1049)。
 // sticky は持たない — path はリロードで永続し、試験の整合性は封印の暗号束縛 (ADR-0006) が担保する。
 // **名前空間は最初期に確定**させる — 以降の storage 参照が storageKeys の getter を使うため。mode もタブを作る前に
 // 決まっていないといけない (typing-proof@1 は root に束縛する)。
@@ -1068,7 +1068,10 @@ function examGatePlace(appCtx: AppContext): ExamGatePlace {
       if (workspace) PendingExamPackageStore.put(workspace.namespace, picked);
     },
     moveTo: (picked, target) =>
-      moveToExamWorkspace(appCtx, picked, target, { navigate: (path) => window.location.assign(path) }),
+      moveToExamWorkspace(appCtx, picked, target, {
+        navigate: (path) => window.location.assign(path),
+        entryPrefix: editorLocation.entryPrefix,
+      }),
   };
 }
 
@@ -1339,6 +1342,7 @@ async function runClassLoad(appCtx: AppContext): Promise<void> {
   }
   await moveToClassWorkspace(appCtx, pkg, workspace, {
     navigate: (path) => window.location.assign(path),
+    entryPrefix: editorLocation.entryPrefix,
     notify: showNotification,
   });
 }

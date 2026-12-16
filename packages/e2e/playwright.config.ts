@@ -49,9 +49,13 @@ const SEB_USER_AGENT = `${devices['Desktop Safari'].userAgent} SEB/3.7.2 SEB/3.7
 /** WebKit でしか意味を持たない spec。Chromium の project から外す。 */
 const WEBKIT_ONLY_SPEC = /seb-webkit\.spec\.ts$/;
 
-/** SEB の WebKit で記録が成り立つかを見る spec (`webkit-seb`)。エンジンで経路が変わる貼り付けと IME に絞る。 */
+/**
+ * SEB の WebKit で記録と実行が成り立つかを見る spec (`webkit-seb`)。エンジンで経路が変わる貼り付けと IME と、
+ * cross-origin isolation が要る実行 (`/seb/…` の入口。#1049) に絞る。
+ */
 const WEBKIT_SPECS = [
   WEBKIT_ONLY_SPEC,
+  /seb-entry-runtime\.spec\.ts$/,
   /external-paste\.spec\.ts$/,
   /internal-paste\.spec\.ts$/,
   /ime-provenance\.spec\.ts$/,

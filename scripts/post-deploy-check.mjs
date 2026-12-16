@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * デプロイ直後の配信の検査 (#579 / #857 / #858)。editor・verify・author の Pages の隔離ヘッダと CSP、editor の旧入口
- * (`/verify`・`/author`・`/author.html`) の転送、Worker の署名の readiness、実 Origin の CORS を見る。
+ * デプロイ直後の配信の検査 (#579 / #857 / #858)。editor・verify・author の Pages の隔離ヘッダと CSP (SEB 用の入口の
+ * 文書だけ COEP が違う。#1049)、editor の旧入口 (`/verify`・`/author`・`/author.html`) の転送、Worker の署名の readiness、
+ * 実 Origin の CORS を見る。
  *
  * 入力 (環境変数):
  * - `PAGES_URL`: editor の今回の deployment の URL
@@ -25,6 +26,10 @@ export const LEGACY_VERIFY_PATHS = ['/verify', '/verify/?mode=fast'];
 
 /** 転送を確かめる editor の旧入口 (author 宛て)。`/author.html` は #807 から #858 までの本番の入口 */
 export const LEGACY_AUTHOR_PATHS = ['/author', '/author.html', '/author?lang=en'];
+
+/** SEB 用の入口の文書と、どの入口の文書も iframe で読む runner のページ (#1049) */
+const SEB_ENTRY_PATH = '/seb/casual';
+const RUNNER_PATH = '/runner/js/';
 
 /** verify と author の CSP が許してはいけない配信元 (どちらも Turnstile を使わない) */
 const FORBIDDEN_CSP_SOURCES = ['challenges.cloudflare.com'];
@@ -66,19 +71,26 @@ export async function checkDeployment(
     if (!response.ok) throw new Error(`${new URL(url).host}${new URL(url).pathname}: HTTP ${response.status}`);
     return response;
   };
-  const checkIsolation = (label, res) => {
+  const checkIsolation = (label, res, coep = 'credentialless') => {
     if (res.headers.get('Cross-Origin-Opener-Policy') !== 'same-origin')
       throw new Error(`${label}: missing/invalid COOP`);
-    if (!['credentialless', 'require-corp'].includes(res.headers.get('Cross-Origin-Embedder-Policy'))) {
-      throw new Error(`${label}: missing/invalid COEP`);
+    // Pages が `/*` の値を外さずに重ねると `credentialless, require-corp` になり、ブラウザはどちらとも読まない
+    if (res.headers.get('Cross-Origin-Embedder-Policy') !== coep) {
+      throw new Error(`${label}: missing/invalid COEP (expected ${coep})`);
     }
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     if (!csp.trim()) throw new Error(`${label}: missing CSP`);
     return csp;
   };
 
-  // editor のページ
+  // editor のページ。SEB 用の入口の文書と、その中で読む runner のページは `require-corp` (#1049)
   checkIsolation('editor /', await request(new URL('/', pages)));
+  checkIsolation(`editor ${SEB_ENTRY_PATH}`, await request(new URL(SEB_ENTRY_PATH, pages)), 'require-corp');
+  const runner = await request(new URL(RUNNER_PATH, pages));
+  checkIsolation(`editor ${RUNNER_PATH}`, runner, 'require-corp');
+  if (runner.headers.get('Cross-Origin-Resource-Policy') !== 'cross-origin') {
+    throw new Error(`editor ${RUNNER_PATH}: missing/invalid CORP`);
+  }
 
   // editor の旧入口は、それぞれのアプリの正規の origin へ転送する
   const redirects = [];

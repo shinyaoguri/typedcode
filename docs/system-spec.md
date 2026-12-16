@@ -585,6 +585,8 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 | 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
 | 試験の作業スペース `/w/exam/<examId>[/<variant>]` | `-w:exam:<encodeURIComponent(examId)>[:<encodeURIComponent(variant)>]` | `typedcode-session-w:exam:final-2026:B` |
 
+SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外した URL と同じ名前空間を使う。
+
 入口の名前は #646 より前から変わらず、作業スペースへ移っても以前のセッションをコピーも削除もしない。多重起動の検出も同じ単位で行う。
 
 ローカル保存は **生存中のみ意味があり、検証可能性とは独立**。エクスポート時に proof.json へ凝縮される。
@@ -1316,7 +1318,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **isTrusted / 合成打鍵 (ADR-0018)** | keyDown/keyUp の `data.isTrusted===false` = JS dispatch (拡張/ページスクリプト) の合成打鍵。keystroke data 経由で hash chain に焼かれ改ざん耐性あり。`automationAnalyzer` が数えて advisory signal。**限界**: CDP/ハード注入は isTrusted=true で捕捉不可 (部分的) |
 | **(試験) 試験モード** | URL パス `/exam` で入る anti-AI-cheating モード (ADR-0011 でモードを path 分岐化、旧 `?exam=1` sticky を置換)。選んだ問題パッケージの作業スペース `/w/exam/…` で解錠して受ける (ADR-0063)。封印問題 + 監督コード + チェーン根束縛。ADR-0006〜0011 |
 | **モード (casual/class/assignment/exam)** | URL パスで確定する動作モード (ADR-0011/0046)。`/` `/casual` `/class` `/assignment` `/exam` と、配布物の作業スペース `/w/class/…` (方針から class か assignment。§4.8)・`/w/exam/…` (exam。§4.7)。能力 (スクショ/封印/フルスクリーン等) はモード (と `.tcclass` の方針) が、storage 名前空間は入口または作業スペースが決める (§5.1)。proof に自己申告 `mode` を記録 |
-| **入口 / `/`** | `/` と `/casual` は練習 (casual) のエディタを直接開く (ADR-0046。学生にモードを選ばせない)。`/class` `/assignment` `/exam` は教員が配る直リンクの入口。それ以外のパスは not-found 画面 (`/` へのリンクだけ。エディタは初期化せず chunk も読まない) に落とし、タイポ (`/exsm` 等) を黙って練習にしない。ADR-0015 の 4 モード比較カードと「続きから」バッジは撤去した |
+| **入口 / `/`** | `/` と `/casual` は練習 (casual) のエディタを直接開く (ADR-0046。学生にモードを選ばせない)。`/class` `/assignment` `/exam` は教員が配る直リンクの入口。macOS の Safe Exam Browser で開くときは、どの URL も前に `/seb` を付けられる (`/seb/casual` など。文書の COEP だけが違い、モードと保存領域は同じ。#1049 / ADR-0064)。それ以外のパスは not-found 画面 (入口へのリンクだけ。エディタは初期化せず chunk も読まない) に落とし、タイポ (`/exsm` 等) を黙って練習にしない。ADR-0015 の 4 モード比較カードと「続きから」バッジは撤去した |
 | **(練習) 練習モード / `/casual`** | 素のエディタ・お試し/個人・最低保証 (ADR-0015。表示名「練習/Demo」、内部 id/ルートは `casual`)。利用規約モーダルなし (同意は入口で一度)・画面共有は既定オフでバナーからオプトイン。Turnstile `#0` は維持。proof 整合は不変 |
 | **モード表示** | エディタ titlebar に現在のモード名を出すだけ (ADR-0046)。別モードへ移るメニューは持たない (ADR-0015 のドロップダウンを撤去)。他モードのセッションへは配られたリンクで戻る |
 | **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
@@ -1464,4 +1466,5 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-12 | 自由利用の C / C++ で入力ファイルと生成物を扱う (#705、実行側は #992) | §5.1 に、入力ファイルと生成物をどこにも保存せず、証明・エクスポート ZIP・救出ファイルに入れず、イベントとしても記録しないことを追記した。授業・課題・試験では使えない。proof の形式・記録するイベント・検証の規則は変えていない |
 | 2026-12-12 | 試験の保存領域を問題パッケージの作業スペースに分ける (#889、ADR-0063) | §4.7 に作業スペースの URL・入口でのファイルの検査と受け渡し・解錠の場所を追加し、§5.1 の名前空間の表に `-w:exam:…` を足した。封印・監督コード・root の束縛・proof と問題パッケージの形式・検証の規則は変えていない。以前の版で `/exam` に始めた試験は従来の URL で再開できる |
 | 2026-12-14 | 古い版ゲートと `verifyProofFile` を shared の公開入口から外す (#1034、#811 段階 C) | `verifyProofFile` の入口の従来の版のゲート (下限の版と major の比較で受理する規則と、結果の `versionStatus`) を撤去し、版の判定を §6.5.1 の registry だけにした (§6.3)。`verifyProofFile` とその options (`examBindingVerified` を持つ) を shared の index から外し、試験の root アンカーの免除は入口が束縛を検証して合格したときだけにした (§6.3.1、ADR-0054 §1)。editor の export 後の自己検証も legacy 1.2.0 の proof を含めて `verifyProofBySpec` に通す。定数表から下限の版の定数を外した。利用者に見える変化は無い |
+| 2026-12-17 | SEB 用の入口 `/seb/…` (#1049、ADR-0064 の Decision 6) | §5.1 に、入口の接頭辞 `/seb` を外した URL と同じ名前空間を使うことを追記した。用語集の「入口」にも足した。違うのは文書の COEP (`require-corp`) だけで、proof の形式・記録するイベント・検証の規則は変えていない |
 | 2026-12-17 | 仕様別の検証の入口が中断とイベント数の上限を受け取る (#1060、#811 段階 D) | §6.5.6 を追加: `verifyProofBySpec` の `signal` は中断を `signal.reason` の reject で返し (結果にしない)、`limits.maxEvents` の超過は検証を始めずに `not-evaluated` と `notEvaluated.code: 'max-events-exceeded'` を返す。`SPEC_RESULT_SCHEMA` 4 (§6.5.3)。既定の上限は無く、どちらも渡さない公式の verify-cli・verify (Web)・editor の判定と出力は変わらない。検証の規則と proof の形式は不変 |

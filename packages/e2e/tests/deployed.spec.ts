@@ -211,6 +211,29 @@ test('deployed: runner のページと Wasmer の worker が、それぞれの C
   ]);
 });
 
+/**
+ * COEP / CORP の分け方 (#1049)。SEB 用の入口の文書と、どの入口も使う部品だけが `require-corp` で、部品は CORP も返す。
+ * CSP と同じく `/*` の値を外して付け直すので、外れずに `credentialless, require-corp` とつながっていないことを配信物で見る
+ */
+test('deployed: SEB 用の入口の文書と共有の部品だけが COEP require-corp を 1 つだけ返し、ほかの文書は credentialless のまま (#1049)', async ({
+  request,
+}) => {
+  const clangWorker = await findDeployedAsset(request, /^\/assets\/wasm-runtime\/clangWorker-[\w-]+\.js$/);
+  for (const [path, coep, corp] of [
+    ['/casual', 'credentialless', undefined],
+    ['/seb', 'require-corp', undefined],
+    ['/seb/casual', 'require-corp', undefined],
+    ['/runner/js/', 'require-corp', 'cross-origin'],
+    ['/runner/python/', 'require-corp', 'cross-origin'],
+    [clangWorker, 'require-corp', 'cross-origin'],
+  ] as const) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()['cross-origin-embedder-policy'], path).toBe(coep);
+    expect(response.headers()['cross-origin-resource-policy'], path).toBe(corp);
+  }
+});
+
 test('deployed: author の配信物が自分の origin で起動画面を出し、console / page エラーを出さない (#858)', async ({
   page,
 }) => {

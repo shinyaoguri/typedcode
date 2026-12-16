@@ -15,6 +15,8 @@
  *
  * 規則 (`deliveryHeaderRules`。Pages は合う規則を上から全部当てる):
  * - `/*`: COOP / COEP と、アプリのページの CSP (`contentSecurityPolicyDirectives`)
+ * - SEB 用の入口 (`/seb`・`/seb/*`) と、入口が共有する部品 (`/assets/*`・`/runner/*`): COEP を差し替える
+ *   (`crossOriginHeaderRules`。ADR-0064 の Decision 6 / #1049)
  * - 実行系の配信物 (runner のページ `/runner/js/*`・`/runner/python/*` と、Wasmer の worker `/assets/wasm-runtime/*`。#897):
  *   `/*` の CSP を外して (detach) それぞれの CSP を付ける。規則は author と同じなので code-runtime の
  *   `codeRuntimeHeaderRules` (`@typedcode/code-runtime/delivery-headers`) が作る (理由もそちらの doc)。Wasmer の worker の
@@ -36,6 +38,8 @@
  * - Cloudflare Web Analytics: Pages が配信のときに beacon を差し込む (#655)
  *
  * 許可を足す・外すときは、ここと `deliveryHeaders.test.ts` を同じ変更で直す。
+ *
+ * dev サーバの文書と部品の COEP / CORP も、同じ規則から決める (`devServerCrossOriginHeaders`)。
  */
 
 // code-runtime はパッケージ名で読む (vite.config.ts の読み込みでは Node がそのまま読むので、読む先は相対の import を持たない)
@@ -43,7 +47,13 @@ import { codeRuntimeHeaderRules } from '@typedcode/code-runtime/delivery-headers
 import { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS } from '@typedcode/code-runtime/origins';
 
 // `_headers` の書式の汎用部分は verify・author と共有する (#857 / #858)。相対パスで読むので、vite.config.ts の読み込みではこのファイルと一緒に束ねられる
-import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../../scripts/pages-headers.mjs';
+import {
+  type CspDirectives,
+  effectiveHeaders,
+  type HeaderRule,
+  serializeCsp,
+} from '../../../../scripts/pages-headers.mjs';
+import { SEB_ENTRY_PREFIX } from '../core/entryPrefix.js';
 
 // 実行系の配信元とヘッダの正本は code-runtime の `origins.ts`。vite.config.ts と既存の呼び出し元はここから読む
 export { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS };
@@ -134,10 +144,61 @@ export function deliveryHeaders(apiUrl: string | undefined): DeliveryHeaders {
   };
 }
 
-/** 配信の規則。上から順に当てる (`/*` を先頭に置き、後ろの実行系の規則が CSP を差し替える) */
+const COEP_HEADER = 'Cross-Origin-Embedder-Policy';
+
+/** `/*` の COEP を外して `require-corp` を付ける規則。Pages は同じ名前を重ねると値をつなぐので、必ず外してから付ける */
+function requireCorp(path: string, extra: Readonly<Record<string, string>> = {}): HeaderRule {
+  return { path, detach: [COEP_HEADER], headers: { [COEP_HEADER]: 'require-corp', ...extra } };
+}
+
+/** 入口が共有する部品の規則。`require-corp` に加えて、別 origin の文書からも読めるようにする */
+function sharedPart(path: string): HeaderRule {
+  return requireCorp(path, { 'Cross-Origin-Resource-Policy': 'cross-origin' });
+}
+
+/**
+ * COEP / CORP の規則 (ADR-0064 の Decision 6 / #1049)。WebKit は COEP `credentialless` を実装していないので、Safe Exam
+ * Browser (SEB) の中で cross-origin isolation を得るには `require-corp` が要る。
+ *
+ * - **文書**: SEB 用の入口 (`/seb` と `/seb/*`) だけ `require-corp`。ほかの文書は `/*` の `credentialless` のまま
+ *   (`require-corp` の文書は、CORS も CORP も返さない別 origin の部品を読めない)
+ * - **部品** (`/assets/*` と `/runner/*`): 通常の入口と同じ URL を使うので、入口では分けられない。`require-corp` の文書が
+ *   読む Worker の script は自分の応答にも `require-corp` が要り、runner のページは opaque origin の sandbox iframe に
+ *   なるので、ページとその script の両方に CORP `cross-origin` が要る。`credentialless` の文書からも今までどおり読める
+ *
+ * どのパスにも COEP を付け直す規則は 1 つしか当たらない (CSP を差し替える `codeRuntimeHeaderRules` は COEP に触れない)。
+ */
+function crossOriginHeaderRules(): HeaderRule[] {
+  return [
+    requireCorp(SEB_ENTRY_PREFIX),
+    requireCorp(`${SEB_ENTRY_PREFIX}/*`),
+    sharedPart(`/${EDITOR_ASSETS_DIR}/*`),
+    sharedPart('/runner/*'),
+  ];
+}
+
+/** 配信の規則。上から順に当てる (`/*` を先頭に置き、後ろの規則が COEP と CSP を差し替える) */
 export function deliveryHeaderRules(apiUrl: string | undefined): HeaderRule[] {
   return [
     { path: '/*', detach: [], headers: deliveryHeaders(apiUrl) },
+    ...crossOriginHeaderRules(),
     ...codeRuntimeHeaderRules({ assetsDir: EDITOR_ASSETS_DIR, appCsp: contentSecurityPolicyDirectives(apiUrl) }),
   ];
+}
+
+/**
+ * dev サーバが、ビルド前の部品を返すパス (Vite の内部の `/@vite/…`・`/@fs/…`・`/@id/…`、アプリのソース、依存の事前バンドル)。
+ * 本番の `/assets/*` に当たる。WebKit は、`require-corp` の文書が起こした module Worker から COEP の無い応答を import すると
+ * Worker ごと止めるので、Worker が読む可能性のあるものを全部含める
+ */
+const DEV_PART_PATHS: readonly string[] = ['/@*', '/src/*', '/node_modules/*'];
+
+/** dev サーバの要求のパス (クエリを除く) に付ける COOP / COEP / CORP。文書と部品の分け方は本番と同じ。CSP は付けない */
+export function devServerCrossOriginHeaders(pathname: string): Record<string, string> {
+  const rules = [
+    { path: '/*', detach: [], headers: CROSS_ORIGIN_ISOLATION_HEADERS },
+    ...crossOriginHeaderRules(),
+    ...DEV_PART_PATHS.map(sharedPart),
+  ];
+  return effectiveHeaders(rules, pathname);
 }

@@ -1,0 +1,1 @@
+macOS の Safe Exam Browser (SEB) の中でも、C / C++ のコードを実行できるようにしました。SEB には、いつもの URL の前に `/seb` を付けた入口 (`/seb/casual`・`/seb/class`・`/seb/exam` など) を開かせてください。画面と保存の扱いは変わらず、問題ファイルを読み込んで移った先でも `/seb` は残ります。Python の実行は、SEB の中ではまだ動きません。

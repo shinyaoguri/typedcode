@@ -604,6 +604,28 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
 });
 
 /**
+ * SEB 用の入口 (#1049)。COEP `require-corp` の文書では、opaque origin の runner のページと、その script が CORP を返さないと
+ * 読めない。本番の CSP と合わせて、cross-origin isolated のまま JS が動くことを見る (C と Python は dev の
+ * seb-entry-runtime.spec.ts)
+ */
+test('production build: SEB 用の入口 (/seb/casual) が cross-origin isolated で開き、JS の実行が success で終わる (#1049)', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  const app = new EditorApp(page);
+  await page.goto('/seb/casual');
+  await app.waitReady();
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  await app.setLanguage('javascript');
+  await app.focusEditor();
+  await page.keyboard.type('console.log("seb-" + (6*7))');
+  expect(await runAndWait(page, 60_000), await terminalText(page)).toBe('success');
+  await expect.poll(() => terminalText(page)).toContain('seb-42');
+  expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
  * TS は Monaco の TypeScript の worker で transpile してから、JS と同じ runner のページで動く (#897)。Monaco の worker も
  * runner も、`'unsafe-eval'` の無いアプリの CSP の下で動くこと (違反 0 件は afterEach が見る)
  */
@@ -638,20 +660,29 @@ test('production build: TS の実行が transpile されて runner のページ�
  * worker だけが CSP を差し替えること) と、preview がアプリのページ・runner のページ・C / C++ の実行系の Worker (#711)・その中の Wasmer の
  * worker (同じ origin の URL の worker は自分の応答の CSP を受ける) に、規則を Pages と同じに当てた値 (`effectiveHeaders`) を
  * 1 つずつ返すことを見る。CSP の中身の細部はユニットテスト (editor の `deliveryHeaders.test.ts`) が固定する。
+ * COEP は、SEB 用の入口 (`/seb/…`) の文書と、どの入口も使う部品 (`/assets/*`・`/runner/*`) だけが `require-corp` で、部品は
+ * CORP `cross-origin` も返す (#1049)。
  */
 test('production build: 生成した _headers の規則どおりの CSP と COOP / COEP を、ページ・runner・Wasmer の worker の配信が返す (#411 / #897)', async ({
   request,
 }) => {
   const CSP = 'Content-Security-Policy';
+  const COEP = 'Cross-Origin-Embedder-Policy';
   const rules = parseHeadersFile(readFileSync(join(EDITOR_DIST, '_headers'), 'utf8'));
-  expect(rules.map((r) => r.path)).toEqual(['/*', '/runner/js/*', '/runner/python/*', `/assets/${WASM_RUNTIME}/*`]);
+  const coepPaths = ['/seb', '/seb/*', '/assets/*', '/runner/*'];
+  const cspPaths = ['/runner/js/*', '/runner/python/*', `/assets/${WASM_RUNTIME}/*`];
+  expect(rules.map((r) => r.path)).toEqual(['/*', ...coepPaths, ...cspPaths]);
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
   expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
-  // runner のページと Wasmer の worker の規則は、`/*` の CSP を外してから自分の CSP を付ける (Pages は重ねると両方送る)
+  // 後ろの規則は、`/*` の値を外してから自分の値を付ける (Pages は重ねると両方送る)。COEP と CSP は別の規則が持つ
   for (const rule of rules.slice(1)) {
-    expect(rule.detach, rule.path).toEqual([CSP]);
-    expect(Object.keys(rule.headers), rule.path).toEqual([CSP]);
+    const replaced = coepPaths.includes(rule.path) ? COEP : CSP;
+    expect(rule.detach, rule.path).toEqual([replaced]);
+    expect(
+      Object.keys(rule.headers).filter((name) => name !== 'Cross-Origin-Resource-Policy'),
+      rule.path
+    ).toEqual([replaced]);
   }
 
   const policy = parseCsp(app[CSP] ?? '');
@@ -677,15 +708,23 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
   // C / C++ の実行系の専用 Worker (#711)。Wasmer の worker はこの Worker の中から起こす nested worker
   const clangWorker = find(`assets/${WASM_RUNTIME}`, /^clangWorker-.*\.js$/, 'C / C++ の実行系の Worker');
 
-  const expected: [path: string, csp: string | 'app' | 'wasm'][] = [
-    ['/casual', 'app'],
-    ['/runner/js/?v=0', SANDBOX_RUNNER_CSP],
-    [runnerScript, SANDBOX_RUNNER_CSP],
-    ['/runner/python/', PYTHON_RUNNER_CSP],
-    [wasmerWorker, 'wasm'],
-    [clangWorker, 'wasm'],
+  const poswWorker = find('assets', /^poswWorker-.*\.js$/, 'PoSW の Worker');
+
+  const part = { coep: 'require-corp', corp: 'cross-origin' };
+  const expected: [path: string, csp: string | 'app' | 'wasm', crossOrigin: { coep: string; corp?: string }][] = [
+    ['/casual', 'app', { coep: 'credentialless' }],
+    ['/w/exam/seb', 'app', { coep: 'credentialless' }],
+    ['/seb', 'app', { coep: 'require-corp' }],
+    ['/seb/casual', 'app', { coep: 'require-corp' }],
+    ['/seb/w/exam/midterm', 'app', { coep: 'require-corp' }],
+    [poswWorker, 'app', part],
+    ['/runner/js/?v=0', SANDBOX_RUNNER_CSP, part],
+    [runnerScript, SANDBOX_RUNNER_CSP, part],
+    ['/runner/python/', PYTHON_RUNNER_CSP, part],
+    [wasmerWorker, 'wasm', part],
+    [clangWorker, 'wasm', part],
   ];
-  for (const [path, kind] of expected) {
+  for (const [path, kind, { coep, corp }] of expected) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     const csp = response.headersArray().filter((h) => h.name.toLowerCase() === 'content-security-policy');
@@ -698,7 +737,8 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
     } else expect(value, path).toBe(kind);
     const headers = response.headers();
     expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
-    expect(headers['cross-origin-embedder-policy'], path).toBe('credentialless');
+    expect(headers['cross-origin-embedder-policy'], path).toBe(coep);
+    expect(headers['cross-origin-resource-policy'], path).toBe(corp);
   }
 });
 

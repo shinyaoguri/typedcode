@@ -10,11 +10,15 @@
  */
 
 import { escapeHtml } from '@typedcode/shared';
+import type { EntryPrefix } from '../../core/entryPrefix.js';
 import { t } from '../../i18n/index.js';
 
 export const NOT_FOUND_PAGE_ID = 'not-found-page';
 
 export class NotFoundPage {
+  /** @param entryPrefix いまの URL の接頭辞。SEB 用の入口の下では、戻り先も `/seb/` にする (#1049) */
+  constructor(private readonly entryPrefix: EntryPrefix = '') {}
+
   /** 画面を body に描き、エディタシェルの DOM (index.html の #app) と起動中の表示を外す。 */
   render(): void {
     const page = document.createElement('div');
@@ -25,7 +29,7 @@ export class NotFoundPage {
         <img src="/icon-192.png" alt="TypedCode" class="not-found-logo">
         <h1 class="not-found-title">${escapeHtml(t('notFound.title'))}</h1>
         <p class="not-found-body">${escapeHtml(t('notFound.body'))}</p>
-        <a class="not-found-link" href="/" data-action="open-editor">
+        <a class="not-found-link" href="${this.entryPrefix}/" data-action="open-editor">
           <i class="fas fa-pen" aria-hidden="true"></i>
           ${escapeHtml(t('notFound.openEditor'))}
         </a>

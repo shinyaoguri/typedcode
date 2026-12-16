@@ -8,6 +8,7 @@
 
 import { CLASS_POLICY_PRESETS, type ClassPackage, type ExamBundleProblem } from '@typedcode/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EntryPrefix } from '../../core/entryPrefix.js';
 import { setStorageNamespace } from '../../core/storageKeys.js';
 import { classWorkspaceFor } from '../../core/workspace.js';
 import { ClassProblemStore } from '../../services/ClassProblemStore.js';
@@ -40,7 +41,9 @@ afterEach(() => {
 describe('moveToClassWorkspace', () => {
   const saved = { idbOk: true, sessionStorageOk: true };
 
-  function setup(options: { outcome?: object; recorded?: boolean; pending?: number[] } = {}) {
+  function setup(
+    options: { outcome?: object; recorded?: boolean; pending?: number[]; entryPrefix?: EntryPrefix } = {}
+  ) {
     const calls: string[] = [];
     const ctx = {
       skipUnloadConfirm: false,
@@ -61,6 +64,7 @@ describe('moveToClassWorkspace', () => {
     };
     const deps = {
       navigate: vi.fn((path: string) => void calls.push(`navigate:${path}:${ctx.skipUnloadConfirm}`)),
+      entryPrefix: options.entryPrefix ?? '',
       notify: vi.fn(),
     };
     const move = () =>
@@ -76,6 +80,12 @@ describe('moveToClassWorkspace', () => {
     const { calls, move } = setup({ pending: [2, 3] });
     expect(await move()).toBe(true);
     expect(calls).toEqual(['wait:5', 'flush', 'navigate:/w/class/week-1/take-home:true']);
+  });
+
+  it('stays below the SEB entry when the page it leaves was opened there (#1049)', async () => {
+    const { deps, move } = setup({ entryPrefix: '/seb' });
+    await move();
+    expect(deps.navigate).toHaveBeenCalledWith('/seb/w/class/week-1/take-home');
   });
 
   it('delivers the package with the policy that was decided where it was loaded', async () => {

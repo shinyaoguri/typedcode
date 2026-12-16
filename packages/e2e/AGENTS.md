@@ -37,7 +37,7 @@
 ```bash
 npm run test -w @typedcode/e2e               # 全シナリオ (サーバは Playwright が自動起動)。pretest が setup と install-browsers を先に走らせる (#335)
 npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → editor・verify・author を別ポートの vite preview = 別 origin で配信。#857 / #858)
-npm run test:webkit -w @typedcode/e2e        # SEB の UA の WebKit だけ (打鍵 → export → 検証・貼り付け・undo。pretest:webkit が WebKit を入れる。#1048)
+npm run test:webkit -w @typedcode/e2e        # SEB の UA の WebKit だけ (打鍵 → export → 検証・貼り付け・undo。pretest:webkit が WebKit を入れる。#1048。C の実行も見るなら NIGHTLY=1 を付ける。#1049)
 npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 ```
 

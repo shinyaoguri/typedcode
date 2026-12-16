@@ -7,11 +7,15 @@
  * mode・方針・保存領域の名前空間はすべて URL から同期的に導く (typing-proof@1 は `mode` を root に束縛するので、
  * タブを作る前に決まっていないといけない)。
  *
+ * SEB 用の入口 (`/seb/…`。#1049) では、この URL の前に接頭辞が付く。読むとき (`…FromPath`) は `mode.ts` が外したパスを
+ * 受け取り、移る先の URL を作るとき (`…Path`) はいまの接頭辞を渡す。接頭辞は作業スペースの名前空間に入らない。
+ *
  * このモジュールは純粋関数だけを持ち、`mode.ts` を通して `entry.ts` の初期ロードにも入る (#302)。
  * エディタ側のモジュールを import しない。
  */
 
 import { CLASS_POLICY_PRESETS, type ClassPolicy, type ClassPolicyPreset } from '@typedcode/shared';
+import type { EntryPrefix } from './entryPrefix.js';
 import type { EditorMode } from './mode.js';
 
 /** 作業スペースの URL の先頭セグメント */
@@ -119,9 +123,12 @@ function decodeSegment(encoded: string): string | null {
   }
 }
 
-/** 作業スペースの URL パス */
-export function classWorkspacePath(workspace: Pick<ClassWorkspace, 'classId' | 'policyName'>): string {
-  return `/${WORKSPACE_ROUTE}/class/${encodeURIComponent(workspace.classId)}/${workspace.policyName}`;
+/** 作業スペースの URL パス。`entryPrefix` は、いま開いている場所の接頭辞 (`EditorLocation.entryPrefix`) */
+export function classWorkspacePath(
+  workspace: Pick<ClassWorkspace, 'classId' | 'policyName'>,
+  entryPrefix: EntryPrefix
+): string {
+  return `${entryPrefix}/${WORKSPACE_ROUTE}/class/${encodeURIComponent(workspace.classId)}/${workspace.policyName}`;
 }
 
 /**
@@ -129,7 +136,11 @@ export function classWorkspacePath(workspace: Pick<ClassWorkspace, 'classId' | '
  * ならないサロゲートは符号化できない) は null で、開けない配布物として断る。
  */
 export function classWorkspaceFor(classId: string, policy: ClassPolicy): ClassWorkspace | null {
-  return ifUrlReturns(() => classWorkspace(classId, policy), classWorkspacePath, classWorkspaceFromPath);
+  return ifUrlReturns(
+    () => classWorkspace(classId, policy),
+    (w) => classWorkspacePath(w, ''),
+    classWorkspaceFromPath
+  );
 }
 
 /** 作った作業スペースの URL を、ブラウザが正規化した後に読み戻しても同じ作業スペースになるときだけ返す */
@@ -171,10 +182,13 @@ export function examWorkspaceFromPath(pathname: string): ExamWorkspace | null {
   return examWorkspace(examId, variant);
 }
 
-/** 試験の作業スペースの URL パス */
-export function examWorkspacePath({ examId, variant }: Pick<ExamWorkspace, 'examId' | 'variant'>): string {
+/** 試験の作業スペースの URL パス。`entryPrefix` は `classWorkspacePath` と同じ */
+export function examWorkspacePath(
+  { examId, variant }: Pick<ExamWorkspace, 'examId' | 'variant'>,
+  entryPrefix: EntryPrefix
+): string {
   const suffix = variant === null ? '' : `/${encodeURIComponent(variant)}`;
-  return `/${WORKSPACE_ROUTE}/exam/${encodeURIComponent(examId)}${suffix}`;
+  return `${entryPrefix}/${WORKSPACE_ROUTE}/exam/${encodeURIComponent(examId)}${suffix}`;
 }
 
 /**
@@ -182,7 +196,11 @@ export function examWorkspacePath({ examId, variant }: Pick<ExamWorkspace, 'exam
  * サロゲート) は null で、開けない問題パッケージとして断る (`classWorkspaceFor` と同じ)。
  */
 export function examWorkspaceFor(examId: string, variant: string | null): ExamWorkspace | null {
-  return ifUrlReturns(() => examWorkspace(examId, variant), examWorkspacePath, examWorkspaceFromPath);
+  return ifUrlReturns(
+    () => examWorkspace(examId, variant),
+    (w) => examWorkspacePath(w, ''),
+    examWorkspaceFromPath
+  );
 }
 
 /** 読み込む場所。作業スペースの中か、入口 (`/` `/class` `/assignment`) か */

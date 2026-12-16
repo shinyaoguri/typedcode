@@ -125,6 +125,15 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 
 決定: **案 a**。SEB 用の入口の下だけ COEP を `require-corp` にし、editor 自身の応答に CORP を付ける。WebKit の Python は、runner の判定を直すまで使えない。直すには、文書の `crossOriginIsolated` ではなく、Worker の中の値と SharedArrayBuffer の受け渡しで確かめる形にする。それができるかは、実装の sub-issue で確かめる。
 
+#### 追記 (#1049): 入口の形と、部品にも付ける理由
+
+- **入口は `/seb/<既存のパス>`**: `/seb/casual`・`/seb/class`・`/seb/w/exam/…` のように、既存の URL の前に `/seb` を付ける (`/seb` と `/seb/` は `/` と同じ)。接頭辞を外した残りを、いままでと同じ解決に渡すので、SEB のためのモードや画面は増えない。editor の中で別の場所へ移るとき (配布物の作業スペースへの移動・読み込み直し・リセット・「このページはありません」の画面のリンク) は、接頭辞を引き継ぐ。落とすと、移った先の文書が `credentialless` に戻り、SEB の中で C / C++ が動かなくなる
+- **保存領域は分けない**: `/seb/casual` と `/casual` は同じ名前空間を使う。SEB は自分の保存領域を持ち、Chrome とは混ざらない。分けると、名前空間の規則 (ADR-0062 / ADR-0063) に例外が増えるだけになる
+- **接頭辞は小文字の `/seb` だけを、1 回だけ受ける**: `_headers` のパスは大文字小文字を区別する。`/SEB/casual` を editor だけが受けると、`require-corp` の付かない文書で開き、実行だけが動かない。受けずに「このページはありません」にすれば、URL の誤りに気付ける
+- **`/runner/*` と `/assets/*` は、どの入口から読んでも `require-corp` と CORP `cross-origin` を返す**: 部品の URL は通常の入口と同じなので、入口の下だけには絞れない。`require-corp` の文書から起こす Worker は、自分の script の応答にも `require-corp` が要る。runner は opaque origin の sandbox iframe なので、ページと、ページが読む script の両方に CORP が要る
+- **通常の入口の扱いは変わらない**: 通常の文書は `credentialless` のままで、CORS も CORP も無い別 origin の部品を、いままでどおり読める。runner の sandbox (`allow-same-origin` を足さない) と CSP も変えない。CORP `cross-origin` で他のサイトから読めるようになるのは、認証なしで公開している静的なファイルだけである
+- author の配信は変えない。author を SEB の中で使う予定が無いため
+
 ### 7. SEB の中でも Turnstile を通す (迂回経路を作らない)
 
 SEB の中では Turnstile を省く案 (迂回経路) は採らない。

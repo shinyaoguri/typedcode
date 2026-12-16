@@ -12,6 +12,7 @@
 
 import './styles/main.css';
 import { BaseThemeManager } from '@typedcode/shared';
+import { splitEntryPrefix } from './core/entryPrefix.js';
 import { resolveRoute } from './core/mode.js';
 import { setAppState } from './core/stateContract.js';
 import { initDOMi18n } from './i18n/index.js';
@@ -29,7 +30,7 @@ function bootNotFound(): void {
   new BaseThemeManager(EDITOR_THEME_OPTIONS);
   initDOMi18n();
   setAppState('not-found');
-  new NotFoundPage().render();
+  new NotFoundPage(splitEntryPrefix(window.location.pathname).entryPrefix).render();
 }
 
 if (resolveRoute(window.location.pathname) === 'not-found') {
