@@ -1,125 +1,28 @@
 #!/bin/bash
-# Script to update the clang.webc file in Cloudflare R2
-#
-# Usage: ./scripts/update-clang.sh
-#
-# This script:
-# 1. Downloads the latest clang package from Wasmer CDN
-# 2. Uploads it to Cloudflare R2 with version in filename
-# 3. Updates CLANG_VERSION in code-runtime/src/origins.ts
-#
-# Prerequisites:
-#   - wrangler CLI installed and authenticated
-#   - curl installed
+# Wasmer の最新版を調べて webc を取得する。公開と参照の更新は --publish のときだけ。
+# 同じ版の再圧縮と手元の webc からの更新は README.md を参照。
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --publish ) ]]; then
+  echo "Usage: $0 [--publish]" >&2
+  exit 1
+fi
 
-set -e
+VERSION=$(curl -fsS https://registry.wasmer.io/graphql \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"{ getPackageVersion(name: \"syrusakbary/clang\") { version } }"}' |
+  node -p 'JSON.parse(require("node:fs").readFileSync(0)).data.getPackageVersion.version')
+CURRENT=$(node --input-type=module -e "import { CLANG_VERSION } from './packages/code-runtime/src/origins.ts'; console.log(CLANG_VERSION)")
+echo "clang: $CURRENT -> $VERSION"
+if [[ "$VERSION" == "$CURRENT" ]]; then
+  echo "Already up to date."
+  exit 0
+fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION_FILE="$SCRIPT_DIR/../../code-runtime/src/origins.ts"
+echo "https://wasmer.io/syrusakbary/clang で $VERSION の webc hash を確認してください。"
+read -r -p "webc hash: " HASH
+[[ "$HASH" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 1
 TEMP_DIR=$(mktemp -d)
-CLANG_WEBC="$TEMP_DIR/clang.webc"
-R2_BUCKET="typedcode-assets"
-
-cleanup() {
-    rm -rf "$TEMP_DIR"
-}
-trap cleanup EXIT
-
-echo "=== Clang WebC Updater (Cloudflare R2) ==="
-echo ""
-
-# Check prerequisites
-if ! command -v npx &> /dev/null; then
-    echo "Error: npx is not installed."
-    exit 1
-fi
-
-# Query Wasmer registry for latest version
-echo "Checking Wasmer registry for latest version..."
-VERSION_INFO=$(curl -s "https://registry.wasmer.io/graphql" -X POST \
-  -H "Content-Type: application/json" \
-  -d '{"query":"{ getPackageVersion(name: \"syrusakbary/clang\") { version createdAt }}"}')
-
-VERSION=$(echo "$VERSION_INFO" | grep -o '"version":"[^"]*"' | cut -d'"' -f4)
-CREATED_AT=$(echo "$VERSION_INFO" | grep -o '"createdAt":"[^"]*"' | cut -d'"' -f4)
-
-if [ -z "$VERSION" ]; then
-    echo "Error: Could not get version from Wasmer registry"
-    exit 1
-fi
-
-echo "Latest version: $VERSION"
-echo "Created at: $CREATED_AT"
-echo ""
-
-# Check current version in origins.ts
-CURRENT_VERSION=$(grep "const CLANG_VERSION = " "$VERSION_FILE" | grep -o "'[^']*'" | tr -d "'")
-echo "Current version in origins.ts: $CURRENT_VERSION"
-
-if [ "$VERSION" = "$CURRENT_VERSION" ]; then
-    echo ""
-    echo "Already up to date!"
-    exit 0
-fi
-
-# Get the webc hash
-echo ""
-echo "To download, you need to find the webc hash from:"
-echo "  https://wasmer.io/syrusakbary/clang"
-echo ""
-read -p "Enter the webc hash: " WEBC_HASH
-
-if [ -z "$WEBC_HASH" ]; then
-    echo "Error: webc hash is required"
-    exit 1
-fi
-
-# Download the file
-echo ""
-echo "Downloading clang.webc..."
-curl -L -o "$CLANG_WEBC" "https://cdn.wasmer.io/webcimages/${WEBC_HASH}.webc"
-
-# Verify the file
-if ! head -c 5 "$CLANG_WEBC" | grep -q "webc"; then
-    echo "Error: Downloaded file is not a valid webc file"
-    exit 1
-fi
-
-FILE_SIZE=$(ls -lh "$CLANG_WEBC" | awk '{print $5}')
-echo "Downloaded: $FILE_SIZE"
-echo ""
-
-# Upload to R2 with version in filename
-R2_PATH="wasm/clang-${VERSION}.webc"
-echo "Uploading to Cloudflare R2 as $R2_PATH..."
-npx wrangler r2 object put "$R2_BUCKET/$R2_PATH" \
-    --file="$CLANG_WEBC" \
-    --content-type="application/octet-stream" \
-    --remote
-
-echo ""
-echo "✓ Upload complete!"
-
-# Update origins.ts
-echo ""
-echo "Updating origins.ts..."
-sed -i '' "s/const CLANG_VERSION = '.*'/const CLANG_VERSION = '${VERSION}'/" "$VERSION_FILE"
-
-# Verify the update
-NEW_VERSION=$(grep "const CLANG_VERSION = " "$VERSION_FILE" | grep -o "'[^']*'" | tr -d "'")
-if [ "$NEW_VERSION" = "$VERSION" ]; then
-    echo "✓ origins.ts updated to version $VERSION"
-else
-    echo "Error: Failed to update origins.ts"
-    exit 1
-fi
-
-echo ""
-echo "=== Summary ==="
-echo "R2 URL: https://assets.typedcode.dev/$R2_PATH"
-echo "Version: $CURRENT_VERSION -> $VERSION"
-echo ""
-echo "Next steps:"
-echo "  1. Test locally: npm run dev:editor"
-echo "  2. Commit the change: git add ../code-runtime/src/origins.ts"
-echo "  3. Push and deploy"
+trap 'rm -rf "$TEMP_DIR"' EXIT
+curl -fsSL -o "$TEMP_DIR/clang.webc" "https://cdn.wasmer.io/webcimages/$HASH.webc"
+node scripts/clang-asset.mjs "$VERSION" "$TEMP_DIR/clang.webc" "$@"

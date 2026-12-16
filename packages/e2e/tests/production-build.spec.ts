@@ -2,7 +2,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
-import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
+import {
+  CLANG_ASSETS_ORIGIN,
+  CLANG_WEBC_URL,
+  PYTHON_RUNNER_CSP,
+  SANDBOX_RUNNER_CSP,
+} from '../../code-runtime/src/origins.js';
 import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/config/deliveryHeaders.js';
 import { renderPagesRedirects } from '../../../scripts/pages-redirects.mjs';
 import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
@@ -221,15 +226,7 @@ test('production build: / を開くと練習のエディタが直接開き、Mon
  * CppExecutor と Wasmer の SDK を含む。#711)、Wasmer の glue・worker・wasm、clang の webc。最初の C / C++ の実行まで、
  * どれも取りに行かない
  */
-const C_RUNTIME_ASSETS = [
-  /clangWorker/i,
-  /CExecutor/,
-  /CppExecutor/,
-  /wasmer/i,
-  /browser-worker/,
-  /\/wasm-runtime\//,
-  /\.webc(\?|$)/,
-];
+const C_RUNTIME_ASSETS = [/clangWorker/i, /CExecutor/, /CppExecutor/, /wasmer/i, /browser-worker/, /\/wasm-runtime\//];
 
 test('production build: JS だけの起動と編集では C / C++ の実行系 (Wasmer・clang) を取りに行かない (#617)', async ({
   page,
@@ -249,7 +246,7 @@ test('production build: JS だけの起動と編集では C / C++ の実行系 (
   expect(traced).toEqual([]);
 
   // 万一取りに行っても外部へは出さない (要求そのものは記録に残る)
-  await page.route('https://assets.typedcode.dev/**', (route) => route.abort('blockedbyclient'));
+  await page.route(CLANG_ASSETS_ORIGIN + '/**', (route) => route.abort('blockedbyclient'));
   const requested: string[] = [];
   page.on('request', (req) => requested.push(req.url()));
 
@@ -261,7 +258,9 @@ test('production build: JS だけの起動と編集では C / C++ の実行系 (
   await expect.poll(() => app.eventCount(), { timeout: 30_000 }).toBeGreaterThan(1);
   await page.waitForLoadState('networkidle');
 
-  const leaked = requested.filter((url) => C_RUNTIME_ASSETS.some((re) => re.test(new URL(url).pathname)));
+  const leaked = requested.filter(
+    (url) => url.startsWith(CLANG_ASSETS_ORIGIN + '/') || C_RUNTIME_ASSETS.some((re) => re.test(new URL(url).pathname))
+  );
   expect(leaked, `JS だけの利用で取得した URL:\n${requested.join('\n')}`).toEqual([]);
 });
 
@@ -904,7 +903,7 @@ test('production build: 別の origin の author で教材フォルダを開い�
  * @wasmer/sdk の worker と wasm-bindgen の glue は、本番ビルドでだけ壊れる (vite.config.ts の
  * `wasmerSdkBundledWorkers` が差し替えている。editor/AGENTS.md の #364 の項)。dev サーバの C の実行
  * (code-execution-c-python.spec.ts) では検出できないので、ここで本番ビルドの C の hello を実行する。
- * clang の webc (約 100 MB) を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
+ * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.build.config.ts の grepInvert。NIGHTLY=1 で含まれる)。
  * clang の webc は最初の実行まで取らず、2 回目の実行では取り直さないことも見る (#617。dynamic import にした
  * 代理のチャンクが起こす C / C++ の実行系の Worker (#711) の中から、Wasmer の worker が本番ビルドで起動できることの確認を兼ねる)。
@@ -917,7 +916,7 @@ test('production build: @nightly C の hello が Wasmer の clang でコンパ�
   page.on('pageerror', (err) => pageErrors.push(err.message));
   const clangFetches: string[] = [];
   page.on('request', (req) => {
-    if (/\.webc(\?|$)/.test(req.url())) clangFetches.push(req.url());
+    if (req.url().startsWith(CLANG_ASSETS_ORIGIN + '/')) clangFetches.push(req.url());
   });
 
   const app = new EditorApp(page);
@@ -945,7 +944,7 @@ test('production build: @nightly C の hello が Wasmer の clang でコンパ�
   await expect(terminal).toHaveAttribute('data-exec-run', '2');
   await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
-  expect(clangFetches).toHaveLength(1);
+  expect(clangFetches).toEqual([CLANG_WEBC_URL]);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
