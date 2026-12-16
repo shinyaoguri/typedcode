@@ -122,6 +122,7 @@ npm run coverage:ratchet                    # 各 vitest.config.ts の床を実�
 npm run shots -w @typedcode/e2e             # 見た目・動きの証跡を packages/e2e/shots/ に撮る (検査ではない。ADR-0036)
 npm run bench:posw -w @typedcode/e2e        # 記録側 PoSW のスループットと backlog を 1 倍と CPU 4 倍相当で測る (検査ではない。ADR-0045)
 npm run bench:export -w @typedcode/e2e      # export の容量 (件数ごとの proof の JSON の大きさ・各段階の時間・メモリ) を測る (検査ではない。#628)
+npm run bench:signing -w @typedcode/e2e     # 署名の負荷 (定常・一斉提出・通信復旧) を模擬の KV で測る (検査ではない。packages/workers/docs/load.md。#1013)
 
 # リリース (scripts/release.mjs。手順は下の「リリース」「本番緊急修正」)
 node scripts/release.mjs notes  # 前回の v* タグ以降に追加された changelog.d/ の断片 (と断片の無い fix / feat の件名) から Release ノートを組む (stdout)
