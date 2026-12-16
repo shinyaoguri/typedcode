@@ -10,6 +10,7 @@
   },
   "include": [
     "tests/**/*.ts",
+    "load/**/*.ts",
     "playwright.config.ts",
     "playwright.build.config.ts",
     "playwright.deployed.config.ts",
