@@ -37,6 +37,9 @@ npm run test -w @typedcode/e2e
 # 本番ビルド (dist) のスモークだけを実行 (editor を build → vite preview)
 npm run test:build -w @typedcode/e2e
 
+# Safe Exam Browser (SEB) の UA を名乗る WebKit だけを実行 (#1048。WebKit は pretest:webkit が入れる。毎晩の CI でも回す)
+npm run test:webkit -w @typedcode/e2e
+
 # 失敗調査
 npm run test:headed -w @typedcode/e2e   # ブラウザを表示
 npm run report -w @typedcode/e2e        # 直近の HTML レポート (trace 付き)

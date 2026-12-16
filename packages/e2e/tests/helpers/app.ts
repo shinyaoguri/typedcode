@@ -21,6 +21,13 @@ export const BOOT_TIMEOUT_MS = 60_000;
 export const NEUTRAL_PATH = '/no-such-page';
 
 /**
+ * 合成した composition を使うテストを Chromium 以外で飛ばす理由 (#1048)。isTrusted=false の合成イベントで代用すると
+ * IME の経路を通らないまま緑になるので、代わりは置かない。
+ */
+export const CDP_IME_ONLY =
+  'composition を CDP の Input.imeSetComposition で作るので Chromium でしか動かない (WebKit の IME は実機で確かめる)';
+
+/**
  * 実物の TypedCode エディタを Playwright から駆動するページオブジェクト。
  * 操作のセレクタは安定した既存 DOM id (#download-btn 等) を使い、状態の判定は editor の
  * 状態契約 (data-* と dev フック `__tcTestSnapshot`。packages/editor/AGENTS.md「状態契約」) だけを読む。
@@ -203,6 +210,14 @@ export class EditorApp {
   }
 
   /**
+   * Monaco 自身が処理するキー (undo / redo など) の修飾キー。Monaco は OS を UA で決めるので、動かしている OS とは
+   * 一致しないことがある: `Desktop Chrome` は Windows の UA で Control、WebKit の project (SEB) は Mac の UA で Meta。
+   */
+  async monacoModifier(): Promise<'Meta' | 'Control'> {
+    return (await this.page.evaluate(() => navigator.userAgent.includes('Macintosh'))) ? 'Meta' : 'Control';
+  }
+
+  /**
    * 外部由来テキストをクリップボードに置き、エディタに実ペースト (Cmd/Ctrl+V) する。
    * Monaco/InputDetector は DOM の paste イベントで検出するので insertFromPaste として記録される。
    */
@@ -215,9 +230,11 @@ export class EditorApp {
   /** 全選択 → コピー → 末尾へ移動 → ペースト (内部ペースト = insertFromInternalPaste 経路)。 */
   async selectAllCopyPaste(): Promise<void> {
     await this.focusEditor();
-    await this.page.keyboard.press(`${this.modifier}+A`);
+    // Mac の UA を名乗る WebKit を Linux で動かすと、Monaco は Ctrl+A を行頭への移動にする。選択と移動は Monaco に合わせる
+    const select = (await this.monacoModifier()) === 'Meta' ? 'Meta' : this.modifier;
+    await this.page.keyboard.press(`${select}+A`);
     await this.page.keyboard.press(`${this.modifier}+C`);
-    await this.page.keyboard.press(`${this.modifier}+ArrowDown`);
+    await this.page.keyboard.press(`${select}+ArrowDown`);
     await this.page.keyboard.press('End');
     await this.page.keyboard.press('Enter');
     await this.page.keyboard.press(`${this.modifier}+V`);

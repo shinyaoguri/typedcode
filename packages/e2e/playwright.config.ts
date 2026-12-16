@@ -40,14 +40,34 @@ function excludedTags(): RegExp | undefined {
   return tags.length === 0 ? undefined : new RegExp(tags.join('|'));
 }
 
+/**
+ * macOS の Safe Exam Browser (SEB 3.7.2) の UA: WebKit の UA の末尾に `SEB/<版>` が 4 つ並ぶ (実機の値。#1042)。
+ * editor の入口 (`app/browserSupport.ts`) は、WebKit ではこのトークンがあるときだけ通す (ADR-0064 / #1048)。
+ */
+const SEB_USER_AGENT = `${devices['Desktop Safari'].userAgent} SEB/3.7.2 SEB/3.7 SEB/3.7.1 SEB/3.7.1.1`;
+
+/** WebKit でしか意味を持たない spec。Chromium の project から外す。 */
+const WEBKIT_ONLY_SPEC = /seb-webkit\.spec\.ts$/;
+
+/** SEB の WebKit で記録が成り立つかを見る spec (`webkit-seb`)。エンジンで経路が変わる貼り付けと IME に絞る。 */
+const WEBKIT_SPECS = [
+  WEBKIT_ONLY_SPEC,
+  /external-paste\.spec\.ts$/,
+  /internal-paste\.spec\.ts$/,
+  /ime-provenance\.spec\.ts$/,
+  /ime-undo\.spec\.ts$/,
+];
+
+// production-build.spec.ts は dist (vite preview) を対象にする専用 spec なので、
+// dev サーバ向けのこの設定からは外す。実行は playwright.build.config.ts
+// (`npm run test:build -w @typedcode/e2e`) が担う。
+// deployed.spec.ts はデプロイ済みの staging を相手にする専用 spec (#655) で、実行は
+// playwright.deployed.config.ts (`npm run test:deployed -w @typedcode/e2e`) が担う。
+const OTHER_CONFIG_SPECS = [/production-build\.spec\.ts$/, /deployed\.spec\.ts$/];
+
 export default defineConfig({
   testDir: './tests',
-  // production-build.spec.ts は dist (vite preview) を対象にする専用 spec なので、
-  // dev サーバ向けのこの設定からは外す。実行は playwright.build.config.ts
-  // (`npm run test:build -w @typedcode/e2e`) が担う。
-  // deployed.spec.ts はデプロイ済みの staging を相手にする専用 spec (#655) で、実行は
-  // playwright.deployed.config.ts (`npm run test:deployed -w @typedcode/e2e`) が担う。
-  testIgnore: [/production-build\.spec\.ts$/, /deployed\.spec\.ts$/],
+  testIgnore: OTHER_CONFIG_SPECS,
   // 下の webServer がこの作業ツリーのサーバか (別の worktree のサーバを再利用していないか) を、
   // テストより前に照合する (#552)。Playwright は webServer の準備を globalSetup より先に済ませる。
   globalSetup: './global-setup.ts',
@@ -99,6 +119,8 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      // project の testIgnore は上の testIgnore を置き換えるので、両方を書く
+      testIgnore: [...OTHER_CONFIG_SPECS, WEBKIT_ONLY_SPEC],
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {
@@ -112,6 +134,22 @@ export default defineConfig({
         },
       },
     },
+    // SEB の中の WebKit で記録できること (ADR-0064 の Decision 1 / #1048)。PR ゲートと通常の実行には入れず、
+    // `npm run test:webkit` (WEBKIT=1) と毎晩の e2e-nightly.yml だけが走らせる。
+    ...(process.env.WEBKIT === '1'
+      ? [
+          {
+            name: 'webkit-seb',
+            testMatch: WEBKIT_SPECS,
+            use: {
+              ...devices['Desktop Safari'],
+              userAgent: SEB_USER_AGENT,
+              // 上の clipboard-write は WebKit に無い権限で、渡すとページを開くときに落ちる。書き込みは権限なしで通る
+              permissions: [],
+            },
+          },
+        ]
+      : []),
   ],
 
   // `port:` は TCP 応答しか見ないため、既定ポートを別プロセスが握っていると

@@ -13,7 +13,7 @@ proof が約束することごとに、仕様・判断の根拠、それを確�
 | 略記 | 意味 |
 |---|---|
 | unit | ユニットテスト。`npm run test:coverage` (= `check:fast`・CI の test job) で走る |
-| E2E | Playwright の E2E。`npm run test -w @typedcode/e2e` (= `check`・CI の e2e job) で走る。ブラウザは Chromium だけ (`packages/e2e/playwright.config.ts` の `projects`) |
+| E2E | Playwright の E2E。`npm run test -w @typedcode/e2e` (= `check`・CI の e2e job) で走る。ブラウザは Chromium だけ (`packages/e2e/playwright.config.ts` の `projects`。SEB の WebKit は nightly の `webkit-seb` だけで、IME の composition は回らない。#1048) |
 | nightly | `@nightly` の E2E。PR ゲートには載らない (`NIGHTLY=1`。[packages/e2e/AGENTS.md](../packages/e2e/AGENTS.md)) |
 | fast / full | 検証モード。fast は PoSW の反復を再計算しない ([system-spec §6.1](system-spec.md#61-3-検証モード)) |
 | PoSW モック | shared のユニットは `src/__tests__/setup.ts` の `MockWorker` が偽の PoSW を返す。記録した proof は fast でしか通らない |
