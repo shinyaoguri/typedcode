@@ -1,5 +1,7 @@
 # examples
 
+C の例題 (ネイティブ環境で補うもの) は [c-native/](c-native/README.md) にあります。以下は試験モードの手順です。
+
 ADR-0006 試験モードの**動作確認 (e2e) 用**手順。配布する封印サンプルは置かない
 （出題者公開鍵を本番 registry に commit しない方針のため。registry は実運用鍵のみ）。
 各 maintainer が **dev 鍵で自分用の `.tcexam` を生成**して受験フローを確認する。
