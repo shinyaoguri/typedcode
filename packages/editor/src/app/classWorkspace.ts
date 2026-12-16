@@ -7,6 +7,7 @@
 
 import { computeHash, type ClassPackage, type HumanAttestationEventData } from '@typedcode/shared';
 import type { AppContext } from '../core/AppContext.js';
+import type { EntryPrefix } from '../core/entryPrefix.js';
 import { classWorkspacePath, type ClassWorkspace } from '../core/workspace.js';
 import { t } from '../i18n/index.js';
 import { ClassProblemStore, type StoredClassProblem } from '../services/ClassProblemStore.js';
@@ -15,6 +16,8 @@ import { problemTabFile } from './problemFiles.js';
 
 export interface MoveToWorkspaceDeps {
   navigate: (path: string) => void;
+  /** いまのページの接頭辞。移る先でも引き継ぐ (#1049) */
+  entryPrefix: EntryPrefix;
   notify: (message: string, notice?: string) => void;
 }
 
@@ -55,7 +58,7 @@ export async function moveToClassWorkspace(
   }
 
   ctx.skipUnloadConfirm = true;
-  deps.navigate(classWorkspacePath(workspace));
+  deps.navigate(classWorkspacePath(workspace, deps.entryPrefix));
   return true;
 }
 

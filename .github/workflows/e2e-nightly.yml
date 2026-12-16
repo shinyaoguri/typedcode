@@ -5,7 +5,7 @@ name: E2E nightly
 # (clang の webc・Pyodide) に依存する C / Python の実行のスモーク (#589) を回す。
 # `@nightly` は playwright.config.ts と playwright.build.config.ts の grepInvert で通常の実行から外れていて、
 # NIGHTLY=1 のときだけ含まれる。dev サーバ向け (test) と本番ビルド向け (test:build) を別の step で回す。
-# 最後の step は、Safe Exam Browser (SEB) の中の WebKit で記録できるかを見る (test:webkit / #1048)。
+# 最後の step は、Safe Exam Browser (SEB) の中の WebKit で、記録と C の実行ができるかを見る (test:webkit / #1048 / #1049)。
 #
 # 失敗したら、テストが出力ディレクトリに書く model-failure.md (シード・縮約後の操作列・再実行コマンド) を
 # 集めて Issue にする。同じタイトルの open Issue があればコメント追記に切り替える (freshness.yml と同じ形)。
@@ -105,13 +105,15 @@ jobs:
           npm run test:build -w @typedcode/e2e -- --grep @nightly --retries=0 --output test-results-build 2>&1 \
             | tee "${RUNNER_TEMP}/e2e-nightly-build.log"
 
-      # SEB の UA を名乗る WebKit で、記録・貼り付け・undo が verify-cli を通るかを見る (ADR-0064 / #1048)。
+      # SEB の UA を名乗る WebKit で、記録・貼り付け・undo が verify-cli を通るかと、SEB 用の入口 (/seb/casual) で
+      # C が動くかを見る (ADR-0064 / #1048 / #1049)。C の実行は @nightly なので NIGHTLY=1 が要る。
       # 上のどちらかの step が落ちても走らせ、出力先を分ける (理由は上の step と同じ)。シードを使わない固定の
       # テストなので、--retries=0 は付けない。
       - name: Run WebKit (SEB) E2E
         id: nightly-webkit
         if: ${{ !cancelled() && (success() || steps.nightly-dev.outcome == 'failure' || steps.nightly-build.outcome == 'failure') }}
         env:
+          NIGHTLY: '1'
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-webkit
         run: |
           set -o pipefail
@@ -164,7 +166,7 @@ jobs:
             {
               echo "model-failure.md が見つからない (タイムアウトや model-based 以外のテストの失敗)。"
               echo "上のシードと、実行ログの \`[model #N]\` の操作ログ・artifact の Playwright レポートから辿る。"
-              echo "C / Python の実行のスモーク (code-execution-c-python.spec.ts と production-build.spec.ts の @nightly) の失敗は、"
+              echo "C / Python の実行のスモーク (code-execution-c-python.spec.ts・seb-entry-runtime.spec.ts と production-build.spec.ts の @nightly) の失敗は、"
               echo "artifact の \`test-results/\` (dev サーバ) と \`test-results-build/\` (本番ビルド) にある。"
             } >> "$body"
           fi
@@ -173,8 +175,8 @@ jobs:
           if [ "$WEBKIT_OUTCOME" = 'failure' ]; then
             {
               echo
-              echo "WebKit (SEB) の E2E も失敗した (#1048)。artifact の \`test-results-webkit/\` にある。"
-              echo "再実行: \`npm run test:webkit -w @typedcode/e2e\`"
+              echo "WebKit (SEB) の E2E も失敗した (#1048 / #1049)。artifact の \`test-results-webkit/\` にある。"
+              echo "再実行: \`NIGHTLY=1 npm run test:webkit -w @typedcode/e2e\`"
             } >> "$body"
           fi
           cat "$body"

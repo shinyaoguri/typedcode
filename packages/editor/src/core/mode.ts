@@ -4,6 +4,7 @@
  * TypedCode は演習授業の全工程で使う: casual(素のエディタ) / class(授業) /
  * assignment(課題) / exam(試験)。**モードは URL パスから確定**する
  * (`/exam` `/class` `/assignment`、`/` は casual、配布物の作業スペースは `/w/class/…` が方針から (#646)、`/w/exam/…` が exam (#889))。
+ * 先頭に SEB 用の接頭辞 `/seb` が付いていても、開くモードと保存領域は同じ (#1049。`entryPrefix.ts`)。
  * sticky フラグは持たない (path はリロードで永続するため)。試験の整合性は封印パッケージの暗号束縛 (ADR-0006)
  * が担保するので、モードに「閉じ込める」必要はない。
  *
@@ -17,6 +18,7 @@
  */
 
 import type { ClassPolicy } from '@typedcode/shared';
+import { splitEntryPrefix, type EntryPrefix } from './entryPrefix.js';
 import {
   classWorkspaceFromPath,
   examWorkspaceFromPath,
@@ -161,6 +163,8 @@ export interface EditorLocation {
   classWorkspace: ClassWorkspace | null;
   /** 試験の作業スペース (#889)。それ以外 (入口の `/exam` を含む) では null */
   examWorkspace: ExamWorkspace | null;
+  /** 開いた URL の接頭辞 (#1049)。ここから別の作業スペースへ移る URL は、これを引き継いで作る */
+  entryPrefix: EntryPrefix;
 }
 
 /** 入口ごとの従来の名前空間 (ADR-0011)。casual は接尾辞なし (既存のセッションを移さずに開くため) */
@@ -170,16 +174,18 @@ export function modeNamespace(mode: EditorMode): StorageNamespace {
 
 /** URL パスから開く場所を決める。知らないパス・壊れた作業スペースの URL は null (エディタを起動しない)。 */
 export function resolveEditorLocation(pathname: string): EditorLocation | null {
-  const classWorkspace = classWorkspaceFromPath(pathname);
+  const { entryPrefix, rest } = splitEntryPrefix(pathname);
+  const classWorkspace = classWorkspaceFromPath(rest);
   if (classWorkspace) {
-    return { mode: classWorkspace.mode, namespace: classWorkspace.namespace, classWorkspace, examWorkspace: null };
+    const { mode, namespace } = classWorkspace;
+    return { mode, namespace, classWorkspace, examWorkspace: null, entryPrefix };
   }
-  const examWorkspace = examWorkspaceFromPath(pathname);
+  const examWorkspace = examWorkspaceFromPath(rest);
   if (examWorkspace) {
-    return { mode: 'exam', namespace: examWorkspace.namespace, classWorkspace: null, examWorkspace };
+    return { mode: 'exam', namespace: examWorkspace.namespace, classWorkspace: null, examWorkspace, entryPrefix };
   }
-  const mode = entryModeFromPath(pathname);
-  return mode && { mode, namespace: modeNamespace(mode), classWorkspace: null, examWorkspace: null };
+  const mode = entryModeFromPath(rest);
+  return mode && { mode, namespace: modeNamespace(mode), classWorkspace: null, examWorkspace: null, entryPrefix };
 }
 
 /**

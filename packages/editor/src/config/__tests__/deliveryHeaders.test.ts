@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { RUNNER_PAGE_DIRS } from '@typedcode/code-runtime/delivery-paths';
 import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
 import {
   apiOriginOf,
@@ -8,6 +9,7 @@ import {
   contentSecurityPolicyDirectives,
   deliveryHeaderRules,
   deliveryHeaders,
+  devServerCrossOriginHeaders,
   effectiveHeaders,
   headerPathMatches,
   parseCsp,
@@ -136,14 +138,24 @@ describe('deliveryHeaders', () => {
 });
 
 const CSP = 'Content-Security-Policy';
+const COOP = 'Cross-Origin-Opener-Policy';
+const COEP = 'Cross-Origin-Embedder-Policy';
+const CORP = 'Cross-Origin-Resource-Policy';
+/** 入口が共有する部品の COOP / COEP / CORP (#1049) */
+const SHARED_PART = { [COOP]: 'same-origin', [COEP]: 'require-corp', [CORP]: 'cross-origin' };
 const rules = () => deliveryHeaderRules(API_URL);
 const rule = (path: string) => rules().find((r) => r.path === path);
 
 describe('deliveryHeaderRules', () => {
-  it('puts the app headers under /* first, so that the narrower rules below can replace its CSP', () => {
+  it('puts the app headers under /* first, so that the narrower rules below can replace its COEP and CSP', () => {
     expect(rules()[0]).toEqual({ path: '/*', detach: [], headers: deliveryHeaders(API_URL) });
     expect(rules().map((r) => r.path)).toEqual([
       '/*',
+      // SEB 用の入口の文書と、入口が共有する部品 (#1049)
+      '/seb',
+      '/seb/*',
+      '/assets/*',
+      '/runner/*',
       '/runner/js/*',
       '/runner/python/*',
       // author の assets (`/author-assets/`) は持たない: author は別の origin で自分の `_headers` を持つ (#858)
@@ -180,24 +192,52 @@ describe('deliveryHeaderRules', () => {
 
 describe('effectiveHeaders', () => {
   it('serves app pages with the app CSP and cross-origin isolation', () => {
-    for (const path of ['/', '/casual', '/assets/main-1.js', '/assets/poswWorker-1.js']) {
+    for (const path of ['/', '/casual', '/exam', '/w/exam/seb', '/w/class/seb/classroom', '/exsm']) {
       expect(effectiveHeaders(rules(), path), path).toEqual(deliveryHeaders(API_URL));
     }
   });
 
-  it('serves the runner pages with exactly the runner CSP, keeping cross-origin isolation', () => {
+  it('serves the documents below the SEB entry with COEP require-corp and everything else like the app pages', () => {
+    for (const path of ['/seb', '/seb/', '/seb/casual', '/seb/w/class/week-1/classroom', '/seb/w/exam/midterm/B']) {
+      expect(effectiveHeaders(rules(), path), path).toEqual({ ...deliveryHeaders(API_URL), [COEP]: 'require-corp' });
+    }
+  });
+
+  it('keeps COEP credentialless on paths that only look like the SEB entry', () => {
+    for (const path of ['/sebx', '/sebx/casual', '/seb-probe.html', '/SEB/casual']) {
+      expect(effectiveHeaders(rules(), path)[COEP], path).toBe('credentialless');
+    }
+  });
+
+  it('serves the assets, which every entry shares, with require-corp, CORP cross-origin and the app CSP', () => {
+    for (const path of ['/assets/main-1.js', '/assets/poswWorker-1.js']) {
+      expect(effectiveHeaders(rules(), path), path).toEqual({ ...deliveryHeaders(API_URL), ...SHARED_PART });
+    }
+  });
+
+  it('ends up with a single COEP, CORP and CSP on every path where several rules overlap', () => {
+    const runnerPaths = Object.values(RUNNER_PAGE_DIRS).map((dir) => `/${dir}/`);
+    for (const path of [...runnerPaths, '/assets/wasm-runtime/browser-worker-1.js', '/seb/casual']) {
+      const headers = effectiveHeaders(rules(), path);
+      expect(headers[COEP], path).toBe('require-corp');
+      expect([undefined, 'cross-origin'], path).toContain(headers[CORP]);
+      expect(headers[CSP]?.match(/default-src/g), path).toHaveLength(1);
+    }
+  });
+
+  it('serves the runner pages with exactly the runner CSP and the cross-origin headers of a shared part', () => {
     for (const [path, policy] of [
       ['/runner/js/', SANDBOX_RUNNER_CSP],
       ['/runner/js/runner-abc.js', SANDBOX_RUNNER_CSP],
       ['/runner/python/', PYTHON_RUNNER_CSP],
     ] as const) {
-      expect(effectiveHeaders(rules(), path), path).toEqual({ ...CROSS_ORIGIN_ISOLATION_HEADERS, [CSP]: policy });
+      expect(effectiveHeaders(rules(), path), path).toEqual({ ...SHARED_PART, [CSP]: policy });
     }
   });
 
   it("serves the Wasmer workers with the app CSP plus 'unsafe-eval'", () => {
     const headers = effectiveHeaders(rules(), '/assets/wasm-runtime/browser-worker-1.js');
-    expect(headers[CSP]).toBe(rule('/assets/wasm-runtime/*')?.headers[CSP]);
+    expect(headers).toEqual({ ...SHARED_PART, [CSP]: rule('/assets/wasm-runtime/*')?.headers[CSP] });
     expect(parseCsp(headers[CSP] ?? '').get('script-src')).toContain("'unsafe-eval'");
   });
 
@@ -211,6 +251,31 @@ describe('effectiveHeaders', () => {
       '/x/y'
     );
     expect(joined).toEqual({ A: '1, 2', B: '2' });
+  });
+});
+
+describe('devServerCrossOriginHeaders', () => {
+  const crossOriginOnly = (path: string) => {
+    const { [CSP]: _csp, ...headers } = effectiveHeaders(rules(), path);
+    return headers;
+  };
+
+  it('gives documents and runner pages the same COOP, COEP and CORP as the production rules', () => {
+    for (const path of ['/', '/casual', '/w/exam/a.b', '/seb', '/seb/casual', '/seb/w/exam/a.b', '/runner/python/']) {
+      expect(devServerCrossOriginHeaders(path), path).toEqual(crossOriginOnly(path));
+    }
+  });
+
+  it('treats what Vite serves before bundling as shared parts, like /assets/ in production', () => {
+    for (const path of [
+      '/@vite/client',
+      '/@fs/repo/node_modules/vite/dist/client/env.mjs',
+      '/@id/__x00__virtual',
+      '/src/main.ts',
+      '/node_modules/.vite/deps/monaco-editor.js',
+    ]) {
+      expect(devServerCrossOriginHeaders(path), path).toEqual(SHARED_PART);
+    }
   });
 });
 

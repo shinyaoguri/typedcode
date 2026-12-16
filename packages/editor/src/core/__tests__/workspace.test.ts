@@ -1,6 +1,6 @@
 import { CLASS_POLICY_PRESETS, type ClassPolicy } from '@typedcode/shared';
 import { describe, expect, it } from 'vitest';
-import { ALL_EDITOR_MODES, modeNamespace } from '../mode.js';
+import { ALL_EDITOR_MODES, modeNamespace, resolveEditorLocation } from '../mode.js';
 import {
   classPolicyFromName,
   classPolicyName,
@@ -82,7 +82,7 @@ describe('class workspace URL', () => {
   it('returns to the same workspace for ids that need escaping', () => {
     for (const id of ['week-1', 'a/b', 'a:b', '100%', '%2F', '情報 A', '?q#h', '...']) {
       const workspace = classWorkspaceFor(id, takeHome)!;
-      const { pathname } = new URL(classWorkspacePath(workspace), 'https://typedcode.test');
+      const { pathname } = new URL(classWorkspacePath(workspace, ''), 'https://typedcode.test');
       expect(classWorkspaceFromPath(pathname)).toEqual(workspace);
     }
   });
@@ -135,7 +135,7 @@ describe('exam workspace (#889)', () => {
     for (const examId of names) {
       for (const variant of [null, ...names]) {
         const workspace = examWorkspaceFor(examId, variant)!;
-        const { pathname } = new URL(examWorkspacePath(workspace), 'https://typedcode.test');
+        const { pathname } = new URL(examWorkspacePath(workspace, ''), 'https://typedcode.test');
         expect(examWorkspaceFromPath(pathname)).toEqual(workspace);
       }
     }
@@ -161,6 +161,25 @@ describe('exam workspace (#889)', () => {
     for (const name of ['', '.', '..', '\ud800']) {
       expect(examWorkspaceFor(name, null)).toBeNull();
       expect(examWorkspaceFor('midterm', name)).toBeNull();
+    }
+  });
+});
+
+describe('workspace URL under the SEB entry (#1049)', () => {
+  const locationOf = (path: string) => resolveEditorLocation(new URL(path, 'https://typedcode.test').pathname);
+
+  it('returns to the same workspace and keeps the prefix, for ids that need escaping', () => {
+    for (const id of ['week-1', 'a/b', '%2F', '情報 A', 'seb', '...']) {
+      const classWorkspace = classWorkspaceFor(id, takeHome)!;
+      expect(locationOf(classWorkspacePath(classWorkspace, '/seb'))).toMatchObject({
+        classWorkspace,
+        entryPrefix: '/seb',
+      });
+      const examWorkspace = examWorkspaceFor(id, 'B')!;
+      expect(locationOf(examWorkspacePath(examWorkspace, '/seb'))).toMatchObject({
+        examWorkspace,
+        entryPrefix: '/seb',
+      });
     }
   });
 });

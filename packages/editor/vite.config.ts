@@ -9,6 +9,7 @@ import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs'
 import {
   CROSS_ORIGIN_ISOLATION_HEADERS,
   deliveryHeaderRules,
+  devServerCrossOriginHeaders,
   effectiveHeaders,
   type HeaderRule,
   renderHeadersFile,
@@ -127,26 +128,32 @@ function legacyRedirectsFile(): Plugin {
   };
 }
 
-// SEB の調査ページ (`/seb-probe.html`。dev サーバだけ) を `?coep=require-corp` で開いたときだけ、その文書の
-// COEP を `require-corp` にする (#1043)。WebKit (macOS の SEB が使う WKWebView、Playwright の WebKit) は COEP の
-// `credentialless` を実装しておらず、server.headers の既定 (CROSS_ORIGIN_ISOLATION_HEADERS) のままでは
-// `crossOriginIsolated` が false になる。`require-corp` なら分離できるかを、実機の SEB で確かめるための切り替え
-// (docs/seb-probe.md)。他の要求 (クエリ無しの調査ページ・index.html・資産) はそのまま。preview と本番の配信
-// (deliveryHeadersFile と `_headers`) には `apply: 'serve'` で効かせない。
-// Vite は server.headers を、HTML を返す直前 (indexHtmlMiddleware の send) に res.setHeader で置くので、ここで先に
-// setHeader しても上書きされる。そこでこの応答の setHeader を包み、COEP の値だけを差し替える。
-function sebProbeCoep(): Plugin {
+// dev サーバの文書と部品の COEP / CORP を、本番の `_headers` と同じ分け方にする (#1049。`devServerCrossOriginHeaders`):
+// SEB 用の入口 (`/seb/…`) の文書と部品は `require-corp`、ほかの文書は `credentialless`。部品には Vite の内部の応答
+// (`/@fs/…`・`/node_modules/.vite/deps/…`) も含む。Vite はその一部に server.headers を付けず、WebKit は COEP の無い応答を
+// import した module Worker を止める。
+// SEB の調査ページ (`/seb-probe.html`) は、`?coep=require-corp` で開いたときだけ文書を `require-corp` にする (#1043。
+// docs/seb-probe.md)。preview と本番の配信 (deliveryHeadersFile と `_headers`) には `apply: 'serve'` で効かせない。
+// Vite は server.headers を、HTML を返す直前 (indexHtmlMiddleware の send) に res.setHeader で置き、code-runtime の runner の
+// ページの middleware も自分で COEP を置くので、ここで先に setHeader しても上書きされる。そこで応答の setHeader を包み、
+// ここで決めたヘッダだけを差し替える。runner の middleware より先に走らせるので、plugins の先頭に置く。
+function devCrossOriginHeaders(): Plugin {
   return {
-    name: 'seb-probe-coep',
+    name: 'dev-cross-origin-headers',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const coep = sebProbeCoepOverride(req.url);
-        if (coep === null) return next();
+        const decided = new Map(
+          Object.entries(devServerCrossOriginHeaders((req.url ?? '/').split(/[?#]/)[0] || '/')).map(([name, value]) => [
+            name.toLowerCase(),
+            value,
+          ])
+        );
+        const probeCoep = sebProbeCoepOverride(req.url);
+        if (probeCoep !== null) decided.set('cross-origin-embedder-policy', probeCoep);
         const setHeader = res.setHeader.bind(res);
-        res.setHeader = (name, value) =>
-          setHeader(name, name.toLowerCase() === 'cross-origin-embedder-policy' ? coep : value);
-        res.setHeader('Cross-Origin-Embedder-Policy', coep);
+        res.setHeader = (name, value) => setHeader(name, decided.get(name.toLowerCase()) ?? value);
+        for (const [name, value] of decided) setHeader(name, value);
         next();
       });
     },
@@ -155,10 +162,10 @@ function sebProbeCoep(): Plugin {
 
 export default defineConfig({
   plugins: [
+    devCrossOriginHeaders(),
     ...codeRuntime.plugins,
     legacyRedirectsFile(),
     deliveryHeadersFile(),
-    sebProbeCoep(),
     // vite-plugin-top-level-await は使わない (#255)。このプラグインは
     // チャンクの全エクスポートを先頭の let へ巻き上げて本体を async IIFE で包むため、
     // 関数宣言の巻き上げに依存している monaco (vs/platform/instantiation) が壊れ、

@@ -14,6 +14,9 @@ const config = {
   origins: ['https://pages.test', 'https://alias.test'],
 };
 const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' };
+/** SEB 用の入口の文書と runner のページのヘッダ (#1049) */
+const REQUIRE_CORP = { ...ISOLATION, 'Cross-Origin-Embedder-Policy': 'require-corp' };
+const RUNNER_HEADERS = { ...REQUIRE_CORP, 'Cross-Origin-Resource-Policy': 'cross-origin' };
 const EDITOR_CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com";
 const VERIFY_CSP = "default-src 'self'; script-src 'self'; frame-src 'none'";
 const AUTHOR_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; frame-src 'self'";
@@ -39,7 +42,8 @@ function response(url, init) {
     return new Response(null, { status: 302, headers: { Location: `https://author.test/${url.search}` } });
   }
   const csp = { 'pages.test': EDITOR_CSP, 'def456.author-pages.test': AUTHOR_CSP }[url.host] ?? VERIFY_CSP;
-  return new Response('page', { headers: { ...ISOLATION, 'Content-Security-Policy': csp } });
+  const isolation = isSebEntry(url) ? REQUIRE_CORP : isRunner(url) ? RUNNER_HEADERS : ISOLATION;
+  return new Response('page', { headers: { ...isolation, 'Content-Security-Policy': csp } });
 }
 
 /** `match(url, init)` の要求だけ `edit(res)` で書き換える fetch */
@@ -52,6 +56,8 @@ function fetchWith(match, edit) {
 }
 
 const isEditorRoot = (url) => url.host === 'pages.test' && url.pathname === '/';
+const isSebEntry = (url) => url.host === 'pages.test' && url.pathname === '/seb/casual';
+const isRunner = (url) => url.host === 'pages.test' && url.pathname === '/runner/js/';
 const isVerifyRoot = (url) => url.host === 'abc123.verify-pages.test' && url.pathname === '/';
 const isAuthorRoot = (url) => url.host === 'def456.author-pages.test' && url.pathname === '/';
 const isLegacyVerify = (url) => url.host === 'pages.test' && url.pathname.startsWith('/verify');
@@ -59,7 +65,7 @@ const isLegacyAuthor = (url) => url.host === 'pages.test' && url.pathname.starts
 const isLegacy = (url) => isLegacyVerify(url) || isLegacyAuthor(url);
 
 describe('post-deploy checks', () => {
-  it('checks the editor page, the /verify and /author redirects, the verify and author pages, signing health and every Origin with bounded requests', async () => {
+  it('checks the editor page, the SEB entry, a runner page, the /verify and /author redirects, the verify and author pages, signing health and every Origin with bounded requests', async () => {
     const calls = [];
     const result = await checkDeployment(config, async (url, init) => {
       calls.push([url.href, init]);
@@ -71,6 +77,8 @@ describe('post-deploy checks', () => {
       calls.map(([url]) => url),
       [
         'https://pages.test/',
+        'https://pages.test/seb/casual',
+        'https://pages.test/runner/js/',
         'https://pages.test/verify',
         'https://pages.test/verify/?mode=fast',
         'https://pages.test/author',
@@ -84,7 +92,7 @@ describe('post-deploy checks', () => {
       ]
     );
     assert.deepEqual(
-      calls.slice(9).map(([, init]) => init.headers),
+      calls.slice(11).map(([, init]) => init.headers),
       config.origins.map((origin) => ({
         Origin: origin,
         'Access-Control-Request-Method': 'POST',
@@ -105,6 +113,8 @@ describe('post-deploy checks', () => {
 
   for (const [label, match] of [
     ['editor /', isEditorRoot],
+    ['editor /seb/casual', isSebEntry],
+    ['editor /runner/js/', isRunner],
     ['verify /', isVerifyRoot],
     ['author /', isAuthorRoot],
   ]) {
@@ -127,6 +137,40 @@ describe('post-deploy checks', () => {
       }
     }
   }
+
+  for (const [label, match, coep] of [
+    ['editor /', isEditorRoot, 'require-corp'],
+    ['editor /seb/casual', isSebEntry, 'credentialless'],
+    ['editor /seb/casual', isSebEntry, 'credentialless, require-corp'],
+    ['editor /runner/js/', isRunner, 'credentialless'],
+  ]) {
+    it(`rejects ${label} that answers with COEP "${coep}"`, async () => {
+      await assert.rejects(
+        checkDeployment(
+          config,
+          fetchWith(match, (res) => {
+            res.headers.set('Cross-Origin-Embedder-Policy', coep);
+          })
+        ),
+        new RegExp(`^Error: ${label}: missing/invalid COEP`)
+      );
+    });
+  }
+
+  it('rejects a runner page without CORP cross-origin, which a require-corp document could not embed', async () => {
+    for (const corp of [null, 'same-origin']) {
+      await assert.rejects(
+        checkDeployment(
+          config,
+          fetchWith(isRunner, (res) => {
+            if (corp === null) res.headers.delete('Cross-Origin-Resource-Policy');
+            else res.headers.set('Cross-Origin-Resource-Policy', corp);
+          })
+        ),
+        /editor \/runner\/js\/: missing\/invalid CORP/
+      );
+    }
+  });
 
   for (const [label, match, csp] of [
     ['verify /', isVerifyRoot, VERIFY_CSP],
@@ -344,9 +388,14 @@ describe('post-deploy checks', () => {
 
 it('CLI exits nonzero for each failed deployment check, and zero for a healthy deployment', async (t) => {
   let failure = '';
-  const headers = (res) => {
+  const headers = (res, url = '/') => {
     if (failure !== 'headers') res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-    res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+    const shared = url.startsWith('/runner/');
+    res.setHeader(
+      'Cross-Origin-Embedder-Policy',
+      shared || url.startsWith('/seb/') ? 'require-corp' : 'credentialless'
+    );
+    if (shared) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Content-Security-Policy', "default-src 'self'");
   };
   const editor = createServer((req, res) => {
@@ -369,7 +418,7 @@ it('CLI exits nonzero for each failed deployment check, and zero for a healthy d
         res.end('page');
       } else res.writeHead(302, { Location: `${authorBase}/${new URL(req.url, 'http://x').search}` }).end();
     } else {
-      headers(res);
+      headers(res, req.url);
       res.end('page');
     }
   });

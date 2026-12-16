@@ -88,24 +88,34 @@ describe('moveToExamWorkspace', () => {
   it('delivers a package signed by a trusted author and leaves for its workspace without a confirmation', async () => {
     const { ctx, navigate } = setup();
 
-    expect(await moveToExamWorkspace(ctx, midterm, MIDTERM, { navigate, registry })).toBe('moved');
+    expect(await moveToExamWorkspace(ctx, midterm, MIDTERM, { navigate, entryPrefix: '', registry })).toBe('moved');
     expect(navigate).toHaveBeenCalledWith('/w/exam/midterm');
     expect(ctx.skipUnloadConfirm).toBe(true);
     expect(receivedExamPackage(MIDTERM)).toEqual(midterm);
+  });
+
+  it('stays below the SEB entry when the page it leaves was opened there (#1049)', async () => {
+    const { ctx, navigate } = setup();
+    await moveToExamWorkspace(ctx, midterm, MIDTERM, { navigate, entryPrefix: '/seb', registry });
+    expect(navigate).toHaveBeenCalledWith('/seb/w/exam/midterm');
   });
 
   it('neither moves nor writes when the signature does not match the content', async () => {
     const { ctx, navigate } = setup();
     const tampered = { ...midterm, file: { ...midterm.file, deadline: '2026-12-02T02:00:00.000Z' } };
 
-    expect(await moveToExamWorkspace(ctx, tampered, MIDTERM, { navigate, registry })).toBe('untrusted');
+    expect(await moveToExamWorkspace(ctx, tampered, MIDTERM, { navigate, entryPrefix: '', registry })).toBe(
+      'untrusted'
+    );
     expect(navigate).not.toHaveBeenCalled();
     expect(ctx.skipUnloadConfirm).toBe(false);
     expect(sessionStorage.length).toBe(0);
   });
 
   it('trusts only the author keys of the app when no registry is given', async () => {
-    expect(await moveToExamWorkspace(setup().ctx, midterm, MIDTERM, { navigate: vi.fn() })).toBe('untrusted');
+    expect(await moveToExamWorkspace(setup().ctx, midterm, MIDTERM, { navigate: vi.fn(), entryPrefix: '' })).toBe(
+      'untrusted'
+    );
   });
 
   it('stays when the package cannot be written to the storage', async () => {
@@ -117,7 +127,9 @@ describe('moveToExamWorkspace', () => {
       },
     });
 
-    expect(await moveToExamWorkspace(ctx, midterm, MIDTERM, { navigate, registry })).toBe('move-failed');
+    expect(await moveToExamWorkspace(ctx, midterm, MIDTERM, { navigate, entryPrefix: '', registry })).toBe(
+      'move-failed'
+    );
     expect(navigate).not.toHaveBeenCalled();
     expect(ctx.skipUnloadConfirm).toBe(false);
   });

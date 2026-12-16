@@ -15,6 +15,7 @@ import {
   type ExamAuthorityKey,
 } from '@typedcode/shared';
 import type { AppContext } from '../core/AppContext.js';
+import type { EntryPrefix } from '../core/entryPrefix.js';
 import { tabsKey } from '../core/storageKeys.js';
 import { examWorkspaceFor, examWorkspacePath, type ExamWorkspace } from '../core/workspace.js';
 import { PendingExamPackageStore, type PickedExamPackage } from '../services/PendingExamPackageStore.js';
@@ -26,6 +27,8 @@ export type ExamMoveResult = 'moved' | 'untrusted' | 'move-failed';
 
 export interface MoveToExamWorkspaceDeps {
   navigate: (path: string) => void;
+  /** いまのページの接頭辞。移る先でも引き継ぐ (#1049) */
+  entryPrefix: EntryPrefix;
   /** 出題者鍵の一覧。省略するとアプリの registry (テストで差し替える) */
   registry?: readonly ExamAuthorityKey[];
 }
@@ -38,13 +41,13 @@ export async function moveToExamWorkspace(
   ctx: Pick<AppContext, 'skipUnloadConfirm'>,
   picked: PickedExamPackage,
   workspace: ExamWorkspace,
-  { navigate, registry }: MoveToExamWorkspaceDeps
+  { navigate, entryPrefix, registry }: MoveToExamWorkspaceDeps
 ): Promise<ExamMoveResult> {
   const signature = await verifyExamPackageFileV1WithRegistry(picked.file, registry);
   if (!signature.valid) return 'untrusted';
   if (!PendingExamPackageStore.put(workspace.namespace, picked)) return 'move-failed';
   ctx.skipUnloadConfirm = true;
-  navigate(examWorkspacePath(workspace));
+  navigate(examWorkspacePath(workspace, entryPrefix));
   return 'moved';
 }
 

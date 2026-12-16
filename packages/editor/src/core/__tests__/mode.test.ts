@@ -18,7 +18,13 @@ describe('resolveEditorLocation for the entry URLs', () => {
     ['/assignment', 'assignment', '-assignment'],
     ['/exam', 'exam', '-exam'],
   ])('opens %s in %s with the namespace it has always had (%j)', (path, mode, namespace) => {
-    expect(resolveEditorLocation(path)).toEqual({ mode, namespace, classWorkspace: null, examWorkspace: null });
+    expect(resolveEditorLocation(path)).toEqual({
+      mode,
+      namespace,
+      classWorkspace: null,
+      examWorkspace: null,
+      entryPrefix: '',
+    });
   });
 
   it('is case-insensitive on the segment and tolerates leading slashes', () => {
@@ -61,11 +67,49 @@ describe('resolveEditorLocation for an exam workspace (#889)', () => {
   });
 });
 
+describe('resolveEditorLocation under the SEB entry (#1049)', () => {
+  const withoutPrefix = (path: string) => ({ ...resolveEditorLocation(path)!, entryPrefix: '/seb' });
+
+  it.each([
+    '/casual',
+    '/class',
+    '/assignment',
+    '/exam',
+    '/w/class/week-1/take-home',
+    '/w/exam/midterm/B',
+    '/w/exam/seb',
+  ])('opens /seb%s in the same mode, workspace and storage namespace as the URL without the prefix', (path) => {
+    expect(resolveEditorLocation(`/seb${path}`)).toEqual(withoutPrefix(path));
+  });
+
+  it('opens /seb and /seb/ as the practice editor, like /', () => {
+    for (const path of ['/seb', '/seb/']) expect(resolveEditorLocation(path)).toEqual(withoutPrefix('/'));
+  });
+
+  it('routes a broken URL below the prefix to not-found, like the same URL without the prefix', () => {
+    for (const path of ['/seb/exsm', '/seb/w/class/week-1', '/seb/w/exam', '/seb/seb/casual']) {
+      expect(resolveRoute(path), path).toBe('not-found');
+    }
+  });
+
+  it('routes a look-alike of the prefix to not-found, where the require-corp header rule would not match', () => {
+    for (const path of ['/sebx', '/sebx/casual', '/seb-probe', '/SEB/casual', '//seb/casual']) {
+      expect(resolveRoute(path), path).toBe('not-found');
+    }
+  });
+});
+
 describe('instanceGuardName', () => {
   const nameOf = (path: string): string => instanceGuardName(resolveEditorLocation(path)!);
 
   it('keeps the mode id for the entry URLs so it competes with tabs opened by an older version', () => {
     expect(['/', '/class', '/assignment', '/exam'].map(nameOf)).toEqual(['casual', 'class', 'assignment', 'exam']);
+  });
+
+  it('competes for the same name with and without the SEB prefix, because both open the same storage', () => {
+    for (const path of ['/casual', '/exam', '/w/class/week-1/classroom', '/w/exam/midterm']) {
+      expect(nameOf(`/seb${path}`)).toBe(nameOf(path));
+    }
   });
 
   it('gives each workspace its own name so only the same workspace counts as a duplicate', () => {
