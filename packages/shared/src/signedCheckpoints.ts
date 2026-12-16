@@ -23,6 +23,7 @@ import type {
 // 関数本体は CheckpointData の構造しか触らないので browser 実装は要らない。
 import type { CheckpointData, ExportedProof, StoredEvent } from './types/proof.js';
 import { POSW_ITERATIONS, SIGNED_CHECKPOINT_FORMAT_VERSION } from './version.js';
+import type { AbortGate } from './utils/abortGate.js';
 import { computeHash, deterministicStringify } from './utils/hashUtils.js';
 import {
   CHECKPOINT_PUBLIC_KEYS,
@@ -419,6 +420,8 @@ interface VerifySignedCheckpointsOptions {
    * `untrustedKeys` を付けて「署名 cp が無い」と同じ結果を返す。
    */
   trustedKeyEnvironments?: readonly CheckpointKeyEnvironment[];
+  /** 中断 (#1060)。中断されたら結果を返さず `signal.reason` で reject する */
+  gate?: AbortGate;
 }
 
 /** `verifyProofSignedCheckpoints` の options。root アンカーの基点を渡し忘れないよう必須にする (#320)。 */
@@ -539,6 +542,7 @@ export async function verifySignedCheckpoints(
   };
 
   for (const checkpoint of signedCheckpoints) {
+    if (options.gate) await options.gate.step();
     const envelope = checkpoint.signature;
     const payload = envelope.payload;
     const detailBase: SignedCheckpointVerificationDetail = {

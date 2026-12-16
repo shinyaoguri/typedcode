@@ -9,6 +9,9 @@
  * 4. 受理方針の `acceptedSpecs` に含まれない仕様なら、整合性は変えず acceptance に `spec-not-accepted` を足す
  *    (ADR-0053 §3。整合性が落ちた・評価していない proof では acceptance を評価しない)
  *
+ * 中断と上限 (#1060): `signal` の中断は結果にせず `signal.reason` で reject し、`limits.maxEvents` の超過は検証器を呼ばずに
+ * `notEvaluated` を付けて返す。どちらも渡さなければ結果は変わらない。
+ *
  * 隠れた入力を持たない: 時計 (`Date.now()`・引数なしの `new Date()`・`performance.now()`) もネットワーク
  * (`fetch`) も使わない。信頼する鍵・鍵の環境の範囲・評価時刻は `context` で必ず受け取り、既定の registry や既定の範囲に
  * 黙って落とさない。
@@ -22,6 +25,7 @@
 
 import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';
 import type { ExportedProofV1 } from '../types/typingProofV1.js';
+import { AbortGate } from '../utils/abortGate.js';
 import { computeHash, deterministicStringify } from '../utils/hashUtils.js';
 import type { ProofFile } from '../verification.js';
 import { identifyProofSpec } from './identify.js';
@@ -94,6 +98,20 @@ function assertContext(context: SpecVerificationContext): void {
   ) {
     throw new TypeError('verifyProofBySpec: context.policy.acceptedSpecs must list registered spec ids');
   }
+  const limits: unknown = context.limits;
+  if (limits !== undefined && (typeof limits !== 'object' || limits === null)) {
+    throw new TypeError('verifyProofBySpec: context.limits must be an object');
+  }
+  const maxEvents = context.limits?.maxEvents;
+  if (maxEvents !== undefined && (!Number.isInteger(maxEvents) || maxEvents < 0)) {
+    throw new TypeError('verifyProofBySpec: context.limits.maxEvents must be a non-negative integer');
+  }
+}
+
+/** イベントの数が上限を超えるか (#1060)。`input` は構造の検査を通った proof で、どの仕様でも `proof.events` は配列 */
+function exceedsMaxEvents(input: unknown, limits: SpecVerificationContext['limits']): boolean {
+  const maxEvents = limits?.maxEvents;
+  return maxEvents !== undefined && (input as ProofFile).proof.events.length > maxEvents;
 }
 
 /**
@@ -118,11 +136,16 @@ function applyAcceptedSpecs(
 }
 
 /** `support.spec` の検証器を 1 つだけ呼ぶ (失敗しても別の版で試し直さない) */
-async function verifyWithSpec(spec: SpecId, input: unknown, context: SpecVerificationContext): Promise<SpecOutcome> {
+async function verifyWithSpec(
+  spec: SpecId,
+  input: unknown,
+  context: SpecVerificationContext,
+  gate: AbortGate | undefined
+): Promise<SpecOutcome> {
   if (spec === 'typing-proof@1') {
-    return verifyTypingProofV1(input as ExportedProofV1, context);
+    return verifyTypingProofV1(input as ExportedProofV1, context, gate);
   }
-  const outcome = await verifyLegacyTypingProof(input as ProofFile, context);
+  const outcome = await verifyLegacyTypingProof(input as ProofFile, context, gate);
   const detail: LegacyTypingProofDetail = { legacyProof: outcome.legacyProof };
   if (outcome.examBinding) detail.examBinding = outcome.examBinding;
   return { ...outcome, detail };
@@ -152,30 +175,52 @@ export async function verifyProofBySpec(
   context: SpecVerificationContext
 ): Promise<SpecVerificationResult> {
   assertContext(context);
+  const { signal } = context;
+  if (!signal) return verifyIdentified(input, context, undefined);
+  signal.throwIfAborted();
+  const gate = new AbortGate(signal);
+  try {
+    const result = await verifyIdentified(input, context, gate);
+    // 最後の検査の途中で中断されていても、結果は返さない
+    gate.throwIfAborted();
+    return result;
+  } finally {
+    gate.close();
+  }
+}
+
+async function verifyIdentified(
+  input: unknown,
+  context: SpecVerificationContext,
+  gate: AbortGate | undefined
+): Promise<SpecVerificationResult> {
   const mode = context.mode ?? 'full';
   const support = identifyProofSpec(input);
   const snapshot = await trustSnapshot(context);
   const evaluation = { time: context.evaluationTime, mode };
-
-  if (support.status !== 'supported' || support.spec === undefined) {
-    const acceptance = applyAcceptedSpecs(
+  /** 検証器を呼ばなかった結果 */
+  const notEvaluated = (reason: Pick<SpecVerificationResult, 'notEvaluated'>): SpecVerificationResult => ({
+    resultSchema: SPEC_RESULT_SCHEMA,
+    support,
+    ...reason,
+    integrity: 'not-evaluated',
+    checks: NOT_CHECKED_CHECKS,
+    limitations: [],
+    trust: { snapshot, keys: [] },
+    acceptance: applyAcceptedSpecs(
       { applied: normalizeAcceptancePolicy(context.policy ?? {}), evaluated: false, violations: [] },
-      undefined,
+      support.spec,
       context
-    );
-    return {
-      resultSchema: SPEC_RESULT_SCHEMA,
-      support,
-      integrity: 'not-evaluated',
-      checks: NOT_CHECKED_CHECKS,
-      limitations: [],
-      trust: { snapshot, keys: [] },
-      acceptance,
-      evaluation,
-    };
-  }
+    ),
+    evaluation,
+  });
 
-  const outcome = await verifyWithSpec(support.spec, input, { ...context, mode });
+  if (support.status !== 'supported' || support.spec === undefined) return notEvaluated({});
+  if (exceedsMaxEvents(input, context.limits)) return notEvaluated({ notEvaluated: { code: 'max-events-exceeded' } });
+
+  // 信頼の識別を計算する間に中断されていれば、検証器 (問題パッケージの復号を含む) を始めない
+  gate?.throwIfAborted();
+  const outcome = await verifyWithSpec(support.spec, input, { ...context, mode }, gate);
   return {
     resultSchema: SPEC_RESULT_SCHEMA,
     support,

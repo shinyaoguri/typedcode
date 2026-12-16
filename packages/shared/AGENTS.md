@@ -36,6 +36,7 @@
 14. **分析器の失敗は signal にせず `analyzerStatus` に出す** (#301): `runAnalysis` は throw (同期・非同期)・期限切れ・契約に合わない出力を、その分析器の `analyzerStatus` に `failed` / `timeout` / `invalid-output` として残し、他の分析器を止めない。材料の不足 (打鍵の試料不足・対応が取れない編集量) はそのどちらでもなく、中立の `coverage` に出す (#721)
 15. **仕様別の結果は自由文を読まず、legacy より甘くしない** (#809): `specs/legacyTypingProof.ts` は `FullVerificationResult` の構造化フィールド (`chainFailure`・`typingProofHashValid`・`eventMetadataValid`・`rootAnchorFailure.code`) と各検証の `keyStatus` だけから検査と鍵の信頼を写す
 16. **鍵の環境は署名の検証の後で判定する** (#321 / #987 / ADR-0002): `registry.ts` のエントリは `environment` (`production` / `staging`) が必須 (型と `registryFormat.test.ts`)。`verifyProofBySpec` には鍵の一覧を絞らずに渡し、範囲は `trust.checkpointKeyEnvironments` で渡す
+17. **中断は結果にせず reject し、上限の超過は失敗にも未対応にもしない** (#1060): `verifyProofBySpec` の `signal` と `limits.maxEvents`
 
 ## 型定義の運用
 

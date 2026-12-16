@@ -22,6 +22,7 @@
  */
 
 import type { StoredEvent, EditorAssistDeclaration } from '../types.js';
+import { runToEnd } from '../utils/abortGate.js';
 import { applyReplayEventTolerant, isDivergentContentSnapshot } from './replay.js';
 
 /**
@@ -260,6 +261,11 @@ export interface PureTypingEvaluation {
  * 既存 proof が invalid になる (`isSuspiciousBulkInsert` の警告コメント参照)。
  */
 export function evaluatePureTyping(events: readonly StoredEvent[]): PureTypingEvaluation {
+  return runToEnd(pureTypingSteps(events));
+}
+
+/** `evaluatePureTyping` の本体。1 件ごとに仕事量を `yield` する (中断できる検証が `runSteps` で進める。#1060) */
+export function* pureTypingSteps(events: readonly StoredEvent[]): Generator<number, PureTypingEvaluation> {
   let pasteEvents = 0;
   let dropEvents = 0;
   let nonBenignBulkInsertCount = 0;
@@ -282,6 +288,7 @@ export function evaluatePureTyping(events: readonly StoredEvent[]): PureTypingEv
     const sessionDerived = ledger.checkAndApply(event);
     if (isSuspiciousBulkInsert(event)) suspiciousBulkInsertEventIndexes.push(i);
     if (isNonBenignBulkInsert(event, sessionDerived)) nonBenignBulkInsertCount++;
+    yield 1;
   }
 
   return {

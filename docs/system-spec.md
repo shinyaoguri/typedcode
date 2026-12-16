@@ -1072,8 +1072,9 @@ typing-proof@1 の検証器 (#914) は、構造を確かめた proof を root �
 | 軸 | 意味 |
 |---|---|
 | `support` | 対応状況 (上の表)。`supported` のときだけ `spec` が付く |
+| `notEvaluated` | `supported` の proof の検証を始めなかったときだけ付く理由 (#1060。§6.5.6)。`code` は `max-events-exceeded` だけ |
 | `checks` | 項目別: `structure`・`metadata` (`typingProofHash` と再カウント)・`root`・`chain` (sequence・時刻・previousHash・反復数・hash)・`posw` (`intermediateHash` の再計算)・`finalHash`・`content`・`checkpoints` (未署名 cp)・`signedCheckpoints`・`sessionAnchor`・`problemBinding`・`declarations` (申告の `mode`・`language` が証拠と合うか。typing-proof@1 だけが持ち、legacy は常に `not-applicable`。#914)。それぞれ `pass` / `fail` (`code` つき) / `not-checked` / `not-applicable` |
-| `integrity` と `limitations` | 保証範囲。`integrity` は語彙だけ ADR-0020 / ADR-0031 と同じ (`proven` / `partial` / `failed`) で、`checks` だけから導く (下の写像の規則)。`unsupported` / `malformed` では `not-evaluated`。`limitations` は省略・欠落した検査と legacy の制限の code |
+| `integrity` と `limitations` | 保証範囲。`integrity` は語彙だけ ADR-0020 / ADR-0031 と同じ (`proven` / `partial` / `failed`) で、`checks` だけから導く (下の写像の規則)。`unsupported` / `malformed` と、`notEvaluated` が付いた結果では `not-evaluated`。`limitations` は省略・欠落した検査と legacy の制限の code |
 | `trust` | 鍵の信頼。`snapshot` は呼び出し側が渡した信頼の入力の識別 (`label` と、`{ checkpointKeys, checkpointKeyEnvironments, examAuthorityKeys }` を `deterministicStringify` した SHA-256 の `digest`)。`keys` は証拠に現れた鍵ごとの `role` (`checkpoint` / `session-token` / `exam-authority`)・`keyId`・`status`・`anchor` (ISO 8601 に正規化した証拠側の時刻)。鍵の環境が信頼の範囲の外なら `untrustedEnvironment` (その環境。エントリに環境が無ければ `unlabeled`) が付く (#987) |
 | `acceptance` | 受理ポリシー (§6.3.1) の評価結果。`applied` に受理する仕様 `acceptedSpecs` (省略なら登録済みのすべて) が加わり、含まれない仕様の proof には違反 `spec-not-accepted` を先頭に足す (整合性は変えない。#914 / ADR-0053 §3) |
 | `evaluation` | 評価時刻とモード (入力の写し) |
@@ -1090,7 +1091,7 @@ typing-proof@1 の検証器 (#914) は、構造を確かめた proof を root �
 - 似た名前の別の値: ADR-0020 の `assurance.integrity` (`deriveAssurance`) は、署名 cp・token の失敗と sessionId の不一致を時刻アンカー層に数えて integrity に流さず、スクリーンショットの改ざんを含む。`FullVerificationResult.integrityValid` (§6.3.1) は問題束縛を含まない。`verifyProofBySpec` の `integrity` はどちらとも別の値で、互いに置き換えない
 - 鍵の `status` は `trusted` / `trusted-revoked-after-anchor` / `unknown` / `revoked` / `expired` / `not-yet-valid` / `malformed-entry`。`checkRegistryKeyValidityAt` の verdict を `registryKeyTrustStatus` で写したもの (未登録は `unknown`) で、署名 cp・token・出題者鍵の検証結果に `keyStatus` として載る (自由文の `reason` は読まない)。署名が合わなかった署名 cp の鍵は判定に進んでいないので載せない。未登録の鍵の `keyId` は `^[A-Za-z0-9._-]{1,128}$` に合うときだけ載せる
 - `acceptance` は `integrity` が `failed` か `not-evaluated` なら `evaluated: false` (`spec-not-accepted` も足さない)。それ以外は、legacy は `verifyProofFile` の `policy` をそのまま使い (こちらは token・署名 cp の失敗でも評価しない)、typing-proof@1 は上の材料で `evaluateAcceptancePolicy` を評価する。`policy.acceptedSpecs` は登録済みの仕様の id だけを受ける (それ以外は呼び出し側の誤りとして throw)
-- 結果の形の版 `SPEC_RESULT_SCHEMA` は 3 (2 は #914 で `declarations`・`acceptedSpecs`・`spec-not-accepted`・`detail` の union を足した。3 は #987 で `trust.keys` に `untrustedEnvironment` を足し、`trust.snapshot.digest` の入力に信頼する環境の範囲を含めた)
+- 結果の形の版 `SPEC_RESULT_SCHEMA` は 4 (2 は #914 で `declarations`・`acceptedSpecs`・`spec-not-accepted`・`detail` の union を足した。3 は #987 で `trust.keys` に `untrustedEnvironment` を足し、`trust.snapshot.digest` の入力に信頼する環境の範囲を含めた。4 は #1060 で `notEvaluated` を足し、`supported` でも `not-evaluated` になりうるようにした)
 - typing-proof@1 の check code: `fingerprint-mismatch` (`root` 軸)・`mode-mismatch`・`language-mismatch`・`language-history-invalid`・`exam-language-not-allowed` を足し、ほかは legacy と同じ語彙 (`root-mismatch`・`ChainFailureCode`・`final-hash-mismatch`・`typing-proof-hash-mismatch`・`event-metadata-mismatch`・`content-mismatch`・`checkpoint-mismatch`・`signed-checkpoint-invalid` / `-key-untrusted`・`token-*`・`exam-package-malformed`・`exam-authority-key-untrusted`・`exam-binding-invalid`) を使う
 
 隠れた入力を持たない: 入口は時計 (`Date.now()`・`performance.now()`) もネットワーク (`fetch`) も使わず、`trust` (鍵の一覧と、信頼する環境の範囲 `checkpointKeyEnvironments`) と `evaluationTime` は必須 (欠ければ既定の registry や既定の範囲に落とさず throw)。同じ入力・信頼・方針・評価時刻なら同じ結果を返す。
@@ -1107,6 +1108,15 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - **結果の写し方**: legacy 1.2.0 の結果は `detail.legacyProof` (`verifyProofFile` の結果そのもの) を使う。新仕様は共通の結果を、既存の出力 (三層保証・`--result-json`・exit code) が読む `FullVerificationResult` と同じ形に写して、後半は legacy と同じコードを通す。**legacy より甘くしない**: 自由文を読まず `checks` の `status` / `code` だけから写し、問題束縛を除く `fail` が 1 つでもあれば整合性は落ち (`申告の language` の書き換えは `metadata`、`posw.iterations` の書き換えは `chain` に出る)、`valid` は整合性・問題束縛・受理ポリシーのすべてが通ったときだけ true。共通の結果に無い値 (`errorAt`・署名 cp の個別の結果) は作らない。post-hoc の照合 (`detail.signedCheckpoints.temporal`、§4.11) はそのまま写し、三層保証の Timeline は legacy と同じく `postHocSuspected` で決まる (#939)。署名 cp が検査を通ったのに `temporal` が無い結果だけは、照合していないものを「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` で止める (安全網。試験の `exam-t0` は束縛の検証済みが条件なので影響しない)。verify (Web) も同じ規則で写す (#934)
 - **問題パッケージ**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば `exam-package@1`、無ければ legacy の `.tcexam`)。新仕様の proof の束縛は `problemBinding` の 1 つの検査で、段ごとの合否は出さない。パッケージを渡したのに束縛しない組み合わせ (exam ブロックの無い proof・legacy の proof に `exam-package@1`・新仕様の proof に `.tcexam`) は失敗にする
 - **出力**: `--- Details ---` に仕様と言語の切り替えの履歴 (チェーンの `languageSet` から導いた `[{sequence, language}]`)。`--result-json` の各要素に `spec` と `languageHistory` を足す (既存の項目は変えない。legacy の履歴は null)
+
+#### 6.5.6. 中断とイベント数の上限 (#1060)
+
+`verifyProofBySpec` の `context` は、中断の `signal` (`AbortSignal`) と作業量の上限 `limits` を任意で受ける。legacy 1.2.0 でも typing-proof@1 でも、full でも fast でも同じに働く。**どちらにも既定は無く**、渡さなければ結果も結果のキーも変わらない。公式の verify-cli と verify (Web) はまだ渡さない (#811)。
+
+- **中断は検証の結果ではない**: 中断されたら `signal.reason` で reject し、結果 (`failed`・`unsupported` など) を返さない。その後は `onProgress` を呼ばない。始める前に中断済みなら、入力を読まずに reject する。最後の検査の途中で中断された場合も結果は返さない
+- **効くまでの間隔**: イベント数か cp の数に比例する検査 (メタデータの再カウント・チェーンと PoSW・内容の再生・未署名 cp・署名 cp) は 1 件ごとに中断を見て、一定の仕事量ごとにイベントループの次の task へ譲る。そのため、Web Worker に届いた message やタイマーから呼んだ `abort()` も、PoSW の再計算の途中で効く。識別と構造の検査、問題パッケージの復号 (Argon2id) のように 1 件ずつ区切れない処理の間は、それが終わってから効く。譲るのは `signal` を渡されたときだけで、譲り方は結果に影響しない
+- **`limits.maxEvents`**: `proof.events` の件数の上限 (0 以上の整数。負・NaN・非整数・数でない値は呼び出し側の誤りとして TypeError)。ちょうど上限なら検証する。1 件でも超えたら検証器を呼ばず、`integrity: 'not-evaluated'`・`notEvaluated: { code: 'max-events-exceeded' }`・全検査 `not-checked`・`acceptance.evaluated: false` を返す (`detail` は付かない)。`support` は識別の結果のまま `supported` で、失敗 (改ざん) とも未対応とも言わない。`unsupported` / `malformed` の入力は上限に関わらずそのまま返す
+- 上限は識別と構造の検査の後で見る。入力の大きさ (ZIP・JSON のバイト数) の上限の代わりにはならない
 
 ---
 
@@ -1457,3 +1467,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-12 | 試験の保存領域を問題パッケージの作業スペースに分ける (#889、ADR-0063) | §4.7 に作業スペースの URL・入口でのファイルの検査と受け渡し・解錠の場所を追加し、§5.1 の名前空間の表に `-w:exam:…` を足した。封印・監督コード・root の束縛・proof と問題パッケージの形式・検証の規則は変えていない。以前の版で `/exam` に始めた試験は従来の URL で再開できる |
 | 2026-12-14 | 古い版ゲートと `verifyProofFile` を shared の公開入口から外す (#1034、#811 段階 C) | `verifyProofFile` の入口の従来の版のゲート (下限の版と major の比較で受理する規則と、結果の `versionStatus`) を撤去し、版の判定を §6.5.1 の registry だけにした (§6.3)。`verifyProofFile` とその options (`examBindingVerified` を持つ) を shared の index から外し、試験の root アンカーの免除は入口が束縛を検証して合格したときだけにした (§6.3.1、ADR-0054 §1)。editor の export 後の自己検証も legacy 1.2.0 の proof を含めて `verifyProofBySpec` に通す。定数表から下限の版の定数を外した。利用者に見える変化は無い |
 | 2026-12-17 | SEB 用の入口 `/seb/…` (#1049、ADR-0064 の Decision 6) | §5.1 に、入口の接頭辞 `/seb` を外した URL と同じ名前空間を使うことを追記した。用語集の「入口」にも足した。違うのは文書の COEP (`require-corp`) だけで、proof の形式・記録するイベント・検証の規則は変えていない |
+| 2026-12-17 | 仕様別の検証の入口が中断とイベント数の上限を受け取る (#1060、#811 段階 D) | §6.5.6 を追加: `verifyProofBySpec` の `signal` は中断を `signal.reason` の reject で返し (結果にしない)、`limits.maxEvents` の超過は検証を始めずに `not-evaluated` と `notEvaluated.code: 'max-events-exceeded'` を返す。`SPEC_RESULT_SCHEMA` 4 (§6.5.3)。既定の上限は無く、どちらも渡さない公式の verify-cli・verify (Web)・editor の判定と出力は変わらない。検証の規則と proof の形式は不変 |
