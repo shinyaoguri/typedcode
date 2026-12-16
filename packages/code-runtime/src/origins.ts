@@ -12,17 +12,17 @@
 /** clang の webc の配信元 (Cloudflare R2)。`executors/c/CExecutor.ts` の URL も、アプリの CSP もここから作る */
 export const CLANG_ASSETS_ORIGIN = 'https://assets.typedcode.dev';
 
-/**
- * Clang compiler version hosted on Cloudflare R2
- * Update this when uploading a new version via scripts/update-clang.sh (the script rewrites this line)
- */
+/** 版と圧縮後 SHA-256 の先頭 16 桁。scripts/clang-asset.mjs が配信を確かめてから一緒に更新する。 */
 export const CLANG_VERSION = '0.1.1';
+const CLANG_BR_HASH = 'c52771826f865892';
 
-/**
- * clang の webc の URL (版をファイル名に入れてキャッシュを切り替える)。`executors/c/CExecutor.ts` が取得し、
- * editor の SEB 調査ページ (`src/dev/sebProbe.ts`) が HEAD で届くかを見る (CExecutor を import すると `@wasmer/sdk` が付いてくるので、ここに置く)
- */
-export const CLANG_WEBC_URL = `${CLANG_ASSETS_ORIGIN}/wasm/clang-${CLANG_VERSION}.webc`;
+/** 同じ版の再圧縮でも別キーにする。末尾の .bin は Cloudflare の標準キャッシュ対象 (#1062)。 */
+export function clangWebcUrl(version: string, hash: string): string {
+  return `${CLANG_ASSETS_ORIGIN}/wasm/clang-${version}-${hash}.br.bin`;
+}
+
+/** CExecutor の GET と editor の SEB 調査ページの HEAD が同じ URL を使う。展開はブラウザに任せる。 */
+export const CLANG_WEBC_URL = clangWebcUrl(CLANG_VERSION, CLANG_BR_HASH);
 
 /**
  * cross-origin isolation のヘッダ。Wasmer と Python の SharedArrayBuffer のため (ADR-0041 / ADR-0056)。
