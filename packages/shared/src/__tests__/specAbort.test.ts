@@ -227,6 +227,41 @@ describe('verifyProofBySpec abort on an input no verifier reads', () => {
   });
 });
 
+describe('verifyProofBySpec yielding where setImmediate does not exist (browsers)', () => {
+  const nodeSetImmediate = globalThis.setImmediate;
+
+  afterEach(() => {
+    globalThis.setImmediate = nodeSetImmediate;
+  });
+
+  it.each([
+    ['completes', false],
+    ['is aborted', true],
+  ])(
+    'closes the message channel it yielded through when the verification %s',
+    async (_, aborts) => {
+      globalThis.setImmediate = undefined as unknown as typeof setImmediate;
+      const channels = vi.spyOn(globalThis, 'MessageChannel');
+      let close = vi.fn();
+      const controller = new AbortController();
+      const onProgress = (current: number, total: number) => {
+        if (current !== total) return;
+        // ここまでに譲っているので、channel は開いている
+        close = vi.spyOn((channels.mock.results[0]!.value as MessageChannel).port1, 'close') as typeof close;
+        if (aborts) controller.abort(REASON);
+      };
+      await rejectionOf(
+        verifyProofBySpec(
+          frozenProof('typing-proof@1'),
+          contextFor('typing-proof@1', { signal: controller.signal, onProgress })
+        )
+      );
+      expect({ opened: channels.mock.calls.length, closed: close.mock.calls.length }).toEqual({ opened: 1, closed: 1 });
+    },
+    FULL_VERIFY_TIMEOUT_MS
+  );
+});
+
 describe.each(SPECS)('every abort check inside the %s verifier', (spec) => {
   /** 中断を見る箇所の `k` 回目で中断する signal。`k` が無ければ数えるだけ */
   function abortAtCheck(k?: number): { signal: AbortSignal; checks: () => number } {
