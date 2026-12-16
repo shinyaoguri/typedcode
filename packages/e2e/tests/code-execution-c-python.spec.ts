@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { CLANG_ASSETS_ORIGIN, CLANG_WEBC_URL } from '../../code-runtime/src/origins.js';
 import { EditorApp, readAllProofEvents, readProofEvents } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
@@ -26,7 +27,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * 実行の状態は状態契約 (ターミナルのコンテナの `data-exec-state` / `data-exec-run` /
  * `data-exec-outcome`) で読み、翻訳テキストに依存しない。ターミナルの中身は利用者のコードが出した文字列と
- * clang の英語のメッセージだけを読む。初回の実行は実行系の取得と初期化 (clang の webc は約 100 MB) を
+ * clang の英語のメッセージだけを読む。初回の実行は実行系の取得と初期化 を
  * 含むので、終わりの待ちには明示の timeout を渡す。
  */
 
@@ -174,7 +175,7 @@ test('c: @nightly 起動では C の実行系を取らず、最初の実行で 1
   const wasmerWasmFetches: string[] = [];
   page.on('request', (request) => {
     const url = request.url();
-    if (/\.webc(\?|$)/.test(url)) clangFetches.push(url);
+    if (url.startsWith(CLANG_ASSETS_ORIGIN + '/')) clangFetches.push(url);
     if (/wasmer_sdk_js_bg\.wasm/.test(url)) wasmerWasmFetches.push(url);
   });
 
@@ -198,7 +199,7 @@ test('c: @nightly 起動では C の実行系を取らず、最初の実行で 1
 
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
   await expect.poll(() => terminalText(page)).toContain('lazy-c-42');
-  expect(clangFetches).toHaveLength(1);
+  expect(clangFetches).toEqual([CLANG_WEBC_URL]);
   expect(wasmerWasmFetches).toHaveLength(1);
 });
 
