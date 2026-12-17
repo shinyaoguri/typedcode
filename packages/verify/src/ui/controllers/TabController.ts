@@ -406,13 +406,25 @@ export class TabController {
       vr?.integrityValid === true ? summarizeTabMonitoring({ screenshots: tabState.screenshots, events }) : null
     );
 
-    // Render charts
+    // Render charts (読めるイベントの無い答案では区画ごと隠す。#1098)
     if (events.length > 0) {
       this.renderCharts(events, tabState.screenshots, tabState.startTimestamp);
     } else {
-      // 描く材料の無い答案: 前の答案のデータで、後から非表示のパネルを描かない
-      this.chartPanels.setData(null);
+      this.hideCharts();
     }
+  }
+
+  /**
+   * 表示中の答案に読めるイベントが無いとき (#1098)。チャートの区画 (グラフ・共通統計・シークバー) を区画ごと隠し、
+   * 前の答案で描いたもの・数えたもの・再生していたものを残さない。片付けはここ 1 か所で行う (区画を出すのは
+   * renderCharts の先頭)。空のグラフや 0 件の統計にしないのは、「イベントが 0 件の答案」と読み違えるため。
+   */
+  private hideCharts(): void {
+    // 前の答案のデータで、後から非表示のパネルを描かない (どのパネルの data-drawn-events も外す)
+    this.chartPanels.setData(null);
+    // 前の答案の再生を止め、範囲と位置を捨てる (止めないと表示中の答案のコードプレビューを書き換え続ける)
+    this.deps.getSeekbarController?.()?.clear();
+    this.deps.resultPanel.hideChartSection();
   }
 
   /**
@@ -426,6 +438,9 @@ export class TabController {
     const integratedChart = this.deps.getIntegratedChart?.();
     const screenshotLightbox = this.deps.getScreenshotLightbox?.();
     const seekbarController = this.deps.getSeekbarController?.();
+
+    // 読めるイベントの無い答案で隠した区画を、描く前に出す (隠したまま描くと描画バッファが 0×0 のまま残る。#1073 / #1098)
+    this.deps.resultPanel.showChartSection();
 
     // 答案の切り替え・同じタブへの再取り込みでは、前のデータで描いた印を捨てて選択中のパネルだけ描く
     this.chartPanels.setData({ events, screenshots: screenshots ?? [], startTimestamp });

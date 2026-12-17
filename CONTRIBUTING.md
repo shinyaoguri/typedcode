@@ -5,26 +5,26 @@ TypedCode のブランチ運用は **タグ式 GitHub Flow** です。判断の�
 ## 全体像
 
 ```
-release/A.B                          ●──●       ← 学期中の緊急修正のときだけ切る (fix の cherry-pick → patch vA.B.P)
-                                    ╱
-tags          …-beta.N  …-beta.M  vA.B.0        ← beta は日次・自動。正式版 (2 月・8 月) は beta の昇格
-                 ●         ●      ●            ← 正式版と patch だけが production へ (承認ゲート)
-main     ●──●──●──●──●──●──●──●──●──●──●────   ← 唯一の長命ブランチ (push で staging 自動デプロイ)
+release/A.B                                       ●──●      ← 期間外の緊急修正のときだけ、そのサイクルの最後の版から切る (cherry-pick → patch)
+                                                 ╱
+tags          …-beta.N  vA.B.0  vA.B.1-beta.1  vA.B.1       ← beta は日次・自動。2 月・8 月 (メンテナンス期間) は beta を何回でも昇格
+                  ●        ●           ●        ●           ← 正式版と patch だけが production へ (承認ゲート)
+main     ●──●──●──●──●──●──●──●──●──●──●──●──●──●──●────    ← 唯一の長命ブランチ (push で staging 自動デプロイ)
           ╲  ╱   ╲  ╱      ╲  ╱
-feature   ●─●    ●─●        ●─●               ← 機能ごとに切る (PR → main, squash)
+feature   ●─●    ●─●        ●─●                             ← 機能ごとに切る (PR → main, squash)
 ```
 
 | 対象 | 役割 | デプロイ |
 |---|---|---|
 | `main` | 唯一の長命ブランチ・常時統合 | push → **staging** 自動 (https://staging.typedcode.pages.dev。verify は `https://staging.<verify のプロジェクト>.pages.dev`、author は `https://staging.<author のプロジェクト>.pages.dev`) |
-| `vYYYY.M.0-beta.N` タグ | beta 版 (日次・自動。[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)) | タグと prerelease の Release だけ。配信はまだ無い (beta 環境は #845) |
-| `vYYYY.M.0` タグ | 正式版 (2 月・8 月。beta の昇格) | 昇格がタグの ref で配信を起こす → **production** (承認ゲート付き。https://typedcode.dev と https://verify.typedcode.dev) |
-| `release/A.B` と `vA.B.P` タグ | 学期中の patch (緊急修正のときだけ) | patch の起動がタグの ref で配信を起こす → **production** (承認ゲート付き) |
+| `vYYYY.M.P-beta.N` タグ | beta 版 (日次・自動。[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)。`P` はふだん 0) | タグと prerelease の Release だけ。配信はまだ無い (beta 環境は #845) |
+| `vYYYY.M.P` タグ (main) | 正式版 (2 月・8 月のメンテナンス期間に beta を昇格。期間中は `vYYYY.M.0` → `vYYYY.M.1` → … と何回でも) | 昇格がタグの ref で配信を起こす → **production** (承認ゲート付き。https://typedcode.dev と https://verify.typedcode.dev) |
+| `release/A.B` と `vA.B.P` タグ | 期間外 (学期中) の patch (緊急修正のときだけ) | patch の起動がタグの ref で配信を起こす → **production** (承認ゲート付き) |
 | `<type>/*` | 機能開発 (`feat/*`, `fix/*`, ...) | PR → preview URL 自動発行 (editor・verify・author。`https://pr-<PR 番号>.<project>.pages.dev`) |
 
 公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify と author の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
 
-- `develop` / `hotfix/*` ブランチは**ありません**。`release/A.B` は学期中の緊急修正のときだけ正式版のタグから切ります (下の「本番緊急修正」)。それ以外は main が常にリリース候補です。
+- `develop` / `hotfix/*` ブランチは**ありません**。`release/A.B` はメンテナンス期間の外 (学期中) の緊急修正のときだけ、そのサイクルの最後の正式版のタグから切ります (下の「本番緊急修正」)。それ以外は main が常にリリース候補です。
 - **Pages は editor・verify・author の 3 つのプロジェクトに分かれ、origin も別** (#857 / #858 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。各アプリの dist をそのまま自分のプロジェクトへ送る (重ね合わせない)。editor の origin の `/verify` は verify の、`/author`・`/author.html` は author の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL` で埋め込むので、URL は環境 (preview・staging・production) ごとに決まる。配信の前提 (人が用意するもの):
   - Cloudflare の verify 用と author 用の Pages プロジェクト (Direct Upload、production branch は `main`) と、それぞれの名前を入れたリポジトリの **variable** `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` (公開 URL に出るので secret にしない。例: `typedcode-verify` / `typedcode-author`)。無いと build-preview・editor / verify / author の公開 (`publish-app.yml`)・deploy-preview の最初の step が落ちる
   - production の `verify.typedcode.dev` と `author.typedcode.dev` を、それぞれのプロジェクトのカスタムドメインにすること (#857 / #858 を含む最初の正式版より前に)。手順は [docs/setup.md](docs/setup.md) の M2・M3
@@ -209,7 +209,14 @@ Issue の起票・着手してよい条件 (`verify: triaged`)・着手時の確
 
 ## リリース (正式版 = beta の昇格)
 
-正式版 (production) は授業の無い 2 月と 8 月に、そのサイクルの beta 版を昇格して出す ([ADR-0055 の決定 5](docs/adr/0055-release-channels-and-calendar-versioning.md#5-正式版は-beta-の昇格))。昇格は beta と同じコミットに正式版のタグ (`vYYYY.M.0`。beta タグから `-beta.N` を除いた名前) を打ち、Latest の Release を作り、そのタグの ref で配信 (`deploy.yml`) を起こす。
+production へ出す道は 2 つあり、どちらを使うかは日付 (JST) で決まる ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md) の決定 1・2・5・6 を [ADR-0065](docs/adr/0065-maintenance-month-releases.md) が改めた)。
+
+| 時期 | production へ出す道 | 中身 | 版 |
+|---|---|---|---|
+| **メンテナンス期間** (授業の無い 2 月と 8 月。その月の 1 日から月末まで) | main の beta を昇格する (この節)。期間中は何回でも | 制限なし (破壊的な変更も含む) | `vYYYY.M.0` → `vYYYY.M.1` → `vYYYY.M.2` … (`YYYY.M` はその月) |
+| **期間外** (それ以外の月 = 学期中) | `release/A.B` からの patch (下の「[本番緊急修正](#本番緊急修正-patch)」) | 3 種類の緊急修正だけ | そのサイクルの最後の版 `vA.B.k` の次の `vA.B.(k+1)` |
+
+昇格は beta と同じコミットに正式版のタグ (beta タグから `-beta.N` を除いた名前) を打ち、Latest の Release を作り、そのタグの ref で配信 (`deploy.yml`) を起こす。期間中の 1 回目は `vYYYY.M.0-beta.N` を昇格して `vYYYY.M.0`。その後の日次の beta は同じサイクルの次の版 (`vYYYY.M.1-beta.N`) になり、昇格すると `vYYYY.M.1`。期間が終わると、beta は次のサイクルの `.0` (2 月の後なら `vYYYY.8.0-beta.N`) へ進む。
 
 ```bash
 # 1. 昇格する beta を選ぶ (そのサイクルの最新の beta。Releases の prerelease か git tag で見る)
@@ -217,40 +224,41 @@ git fetch --tags origin
 git tag --list 'v*-beta.*' --sort=-creatordate | head
 
 # 2. 下見: タグを打たず、配信も起こさず、打つタグ・コミット・前回の正式版・ノートを run の summary に出す
-gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.0-beta.N -f dry_run=true
+gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.P-beta.N -f dry_run=true
 
 # 3. 昇格する (タグ・Release を作り、タグの ref で Deploy を起こす)
-gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.0-beta.N
+gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.P-beta.N
 
 # 4. Actions の Deploy の run (ref がタグのもの) で、test / check / e2e / nightly-gate / release-gate の後に production の承認を押す
 #    (公開の job ごとに承認が要る。上の「全体像」の「公開の単位はアプリ + 環境」)
 ```
 
-- 手元の下見は `git fetch --tags origin` の後に `node scripts/release.mjs promote --beta <beta タグ>` (`--today YYYY-MM-DD` で日付を変えられる)。ノートは前回の正式版以降の全断片で、途中の beta のノートに載ったものも含む (`node scripts/release.mjs notes --since <前回の正式版> --to <beta タグ>` で見られる)
+- 手元の下見は `git fetch --tags origin` の後に `node scripts/release.mjs promote --beta <beta タグ>` (`--today YYYY-MM-DD` で日付を変えられる)。ノートは前回の正式版 (期間中の 2 回目以降なら、同じ期間に出した 1 つ前の版) 以降の全断片で、途中の beta のノートに載ったものも含む (`node scripts/release.mjs notes --since <前回の正式版> --to <beta タグ>` で見られる)
 - About に出る版はタグ名から決まる (`publish-app.yml` の production のビルドがタグ名を `TYPEDCODE_VERSION` として渡す) ので、版の bump の PR は要らない。ノートの材料と書き方は [changelog.d/README.md](changelog.d/README.md)
 - **昇格できない場合** (run は赤で終わり、理由が notice と log に出る):
-  - 渡したタグが beta 形 (`vYYYY.M.0-beta.N`) でない、またはそのタグが無い
-  - そのサイクルの正式版 (`vYYYY.M.0`) が既に出ている
-  - サイクルの月がまだ来ていない (3 月に `v2027.8.0-beta.N` は昇格できない。2 月の正式版が 3 月にずれたら、2 月の最後の beta を昇格する)
+  - 渡したタグが beta 形 (`vYYYY.M.P-beta.N`) でない、またはそのタグが無い
+  - その版 (`vYYYY.M.P`) が既に出ている (期間中に同じ版を一度出した後の、古い beta)
+  - サイクルの月がまだ来ていない (3 月に `v2027.8.0-beta.N` は昇格できない。2 月の正式版 `.0` が 3 月にずれたら、2 月の最後の beta を昇格する)
+  - `.0` の後の版 (`vYYYY.M.P-beta.N`、P ≥ 1) を、そのサイクルのメンテナンス期間の外で昇格しようとした (3 月に `v2027.2.1-beta.N` は昇格できない。期間外は下の「本番緊急修正」の patch で出す)
   - `deploy.yml` に `workflow_dispatch` が入る前 (#844 より前) のコミットに打った beta タグ (`v2027.2.0-beta.1` など) は、昇格の判定は通っても、そのコミットの `deploy.yml` では配信を起こせない。昇格に使わない
-- 配信の定義は、タグのコミットにある `deploy.yml` になる (`workflow_dispatch` は指定した ref の定義で走る)。タグの ref でも test / check / e2e を再実行し、`release-gate` が `node scripts/release.mjs verify-tag` でタグの位置 (正式版は main の祖先、patch は `release/A.B` の祖先で `vA.B.0` の子孫) を検証する。production の公開の job (`publish-production-<app>`) は、これらと `nightly-gate` がすべて通ってから承認待ちになる
+- 配信の定義は、タグのコミットにある `deploy.yml` になる (`workflow_dispatch` は指定した ref の定義で走る)。タグの ref でも test / check / e2e を再実行し、`release-gate` が `node scripts/release.mjs verify-tag` でタグの位置 (`vA.B.0` は main の祖先。`.0` の後の版は `vA.B.0` の子孫で、main (期間中の昇格) か `release/A.B` (期間外の patch) の祖先。main の祖先なら `release/A.B` は無くてよい) を検証する。production の公開の job (`publish-production-<app>`) は、これらと `nightly-gate` がすべて通ってから承認待ちになる
 - `nightly-gate` は main の `e2e-nightly.yml` の最新の完了 run が `success` のときだけ通る (#593)。進行中は飛ばすが、失敗・cancelled・完了 run なし・API 取得失敗は拒否する。タグと nightly の SHA 一致は要求しない。ゲートは環境を持たない別 job なので、本番の承認待ちより前に止まる
 - `nightly-gate` が落ちたら、原因を直し、`gh workflow run e2e-nightly.yml --ref main` で nightly を走らせて成功を待つ。その後、タグの ref の Deploy の run の失敗 job を re-run する (`gh run rerun <Deploy-run-id> --failed`、または Actions の Re-run failed jobs)。タグの付け替えは不要
 - 配信を起こし直すとき (Deploy の run を最初からやり直す・昇格の run の配信の起動が失敗した) は `gh workflow run deploy.yml --ref <tag>`。1 つのアプリだけなら `-f apps=<app>` を足す。タグは打ち直さない
-- **タグの付け替え・削除はしない** (ruleset でも禁止)。本番が壊れたら、まず下の「[本番を戻す](#本番を戻す-ロールバック)」で直前のデプロイへ戻し、fix を入れて**次の patch** で前へ進める
+- **タグの付け替え・削除はしない** (ruleset でも禁止)。本番が壊れたら、まず下の「[本番を戻す](#本番を戻す-ロールバック)」で直前のデプロイへ戻し、fix を入れて**次の版**で前へ進める (メンテナンス期間中は次の beta の昇格、期間外は次の patch)
 - 破壊的な証明フォーマット変更は `PROOF_FORMAT_VERSION` とも対応させる。
-- **いつリリースするか** ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)): 正式版は 2 月と 8 月に昇格で出す (時期は規約で守る。それ以外の月の昇格を止める検査は無い)。それ以外の時期の変更は、下の「beta 版」として毎日自動で積まれる。
-  - **本番に効くセキュリティ修正を main に入れたら、7 日以内**に下の「本番緊急修正」の手順で patch を出す。本番に効くセキュリティ修正とは、`security` ラベルの Issue を閉じた PR と、Dependabot の security update のこと。PR 側の `security` ラベルは付け漏れが多いので、Issue 側のラベルで判断する
-- **授業・試験の期間の凍結は別に設けない** (#662 は ADR-0055 で決着した)。学期中に production へ入るのは patch だけになる
+- **いつリリースするか** ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)): 正式版は 2 月と 8 月のメンテナンス期間に昇格で出す。期間中は、破壊的な変更を含めて何回出してもよい。`.0` の後の版は期間の外では昇格できない (`release.mjs promote` が拒否する)。`.0` の昇格の時期は規約で守る (遅れた `.0` を期間の後に昇格する道は残してある)。期間外の変更は、下の「beta 版」として毎日自動で積まれる。
+  - **本番に効くセキュリティ修正を main に入れたら、7 日以内**に production へ出す (メンテナンス期間中は次の beta の昇格、期間外は下の「本番緊急修正」の patch)。本番に効くセキュリティ修正とは、`security` ラベルの Issue を閉じた PR と、Dependabot の security update のこと。PR 側の `security` ラベルは付け漏れが多いので、Issue 側のラベルで判断する
+- **授業・試験の期間の凍結は別に設けない** (#662 は ADR-0055 で決着した)。期間外 (学期中) に production へ入るのは patch だけになる
 
 ### beta 版 (日次・自動)
 
-- 毎日 05:47 JST 頃に [`release.yml`](.github/workflows/release.yml) が走り、main の変更に beta 版 (`vYYYY.M.0-beta.N`) のタグを打って、prerelease の GitHub Release を作る (Latest にはしない)。beta 形のタグ (`-` を含む) では production へ配信しない
+- 毎日 05:47 JST 頃に [`release.yml`](.github/workflows/release.yml) が走り、main の変更に beta 版 (`vYYYY.M.P-beta.N`) のタグを打って、prerelease の GitHub Release を作る (Latest にはしない)。beta 形のタグ (`-` を含む) では production へ配信しない
 - 出すのは次をすべて満たす日だけ。満たさない日は見送り、run は緑で終わる (理由は run の summary と notice に出る)。判定そのものができなかったとき (git・GitHub API の失敗) は見送りにせず、run を赤にする
   - 最新のタグ (beta を含む) 以降に `fix` / `feat` のコミット (`feat(scope)!:` も含む) がある
   - タグは main のコミットのうち、`Deploy` (staging への配信と実 URL の E2E) が success の最新のものに打つ。main の先端とは限らない。fix / feat を数えるのも、そのコミットまで
   - main の最新の完了 nightly が success (`nightly-gate.mjs` と同じ判定)
-- 版の決め方: 向かうサイクル (`YYYY.M`) は、その日 (JST) 以降で最初に来る 2 月か 8 月で、その正式版が既に出ていれば次のサイクル。`N` は同じサイクルの beta タグの最大 + 1 (根拠と例は [ADR-0055 の決定 2](docs/adr/0055-release-channels-and-calendar-versioning.md#2-版の形と決め方))
+- 版の決め方: 向かうサイクル (`YYYY.M`) は、メンテナンス期間 (2 月・8 月) の中ならその月、外ならその後で最初に来る 2 月か 8 月 (日付は JST)。`P` はそのサイクルの正式版の最大 + 1 で、まだ無ければ 0 (期間中に `v2027.2.0` を出した後は `v2027.2.1-beta.N`、3 月 1 日からは `v2027.8.0-beta.N`)。`N` は同じ `YYYY.M.P` の beta タグの最大 + 1 (根拠と例は [ADR-0055 の決定 2](docs/adr/0055-release-channels-and-calendar-versioning.md#2-版の形と決め方) と [ADR-0065](docs/adr/0065-maintenance-month-releases.md))
 - 急ぐときは `gh workflow run release.yml` (`action` の既定が `beta`)。打たずに選ぶコミット・版・ノートだけを見るなら `gh workflow run release.yml -f dry_run=true`
 - 手元の下見は `git fetch --tags origin` の後に `GITHUB_REPOSITORY=shinyaoguri/typedcode node scripts/release.mjs beta` (`--today YYYY-MM-DD` で日付を変えられる。見送りは exit 3)
 - **打ったタグは消せない** (ruleset)。間違えたら消さずに、次の番号で前へ進める
@@ -320,16 +328,19 @@ npx wrangler deployments status --config wrangler.<env>.toml   # 現役の版を
 
 ## 本番緊急修正 (patch)
 
-学期中の production は正式版 `vA.B.0` のまま動くので、main の先端 (半年分の未リリースの変更を含む) からは出さない。正式版のタグから切った `release/A.B` に fix だけを cherry-pick して、patch `vA.B.P` を出す ([ADR-0055 の決定 6](docs/adr/0055-release-channels-and-calendar-versioning.md#6-学期中の-patch))。
+**メンテナンス期間 (2 月・8 月) の中は、緊急修正も昇格で出せる**。fix を main に入れ、次の beta を上の「[リリース](#リリース-正式版--beta-の昇格)」の手順で昇格する (急ぐなら `gh workflow run release.yml` で beta を先に打つ)。中身の制限も無い。そのサイクルの `.0` をまだ出していないうちに、production の前のサイクルの版だけを直したいときは、下の期間外と同じ手順でそのサイクルの `release/A.B` から patch を出してもよい。
 
-**patch にしてよいのは次の 3 つだけ**: 本番に効くセキュリティ修正・データを失う不具合・授業や試験が続けられない不具合。機能の追加と見た目の変更は次の正式版まで待つ。本番に効くセキュリティ修正を main に入れたら 7 日以内に patch を出す (上の「リリース」の「いつリリースするか」)。
+**期間外** (学期中) の production は、そのサイクルの最後の版 `vA.B.k` (期間中に main から出した最後の版か、その後の patch) のまま動くので、main の先端 (未リリースの変更を含む) からは出さない。`vA.B.k` のタグから切った `release/A.B` に fix だけを cherry-pick して、patch `vA.B.(k+1)` を出す ([ADR-0055 の決定 6](docs/adr/0055-release-channels-and-calendar-versioning.md#6-学期中の-patch)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md))。
+
+**期間外の patch にしてよいのは次の 3 つだけ**: 本番に効くセキュリティ修正・データを失う不具合・授業や試験が続けられない不具合。機能の追加と見た目の変更は次のメンテナンス期間まで待つ。本番に効くセキュリティ修正を main に入れたら 7 日以内に production へ出す (上の「リリース」の「いつリリースするか」)。この制限は規約で守る (`release.mjs` は中身を見ない)。
 
 ```bash
 # 1. fix を先に main へ入れる (普段の開発フローと同じ。PR は Issue を閉じる)
 
-# 2. release/A.B が無ければ、production の正式版のタグから切る (最初の patch が要るときだけ)
+# 2. release/A.B が無ければ、そのサイクルの最後の版 vA.B.k (production に出ている版) のタグから切る (最初の patch が要るときだけ)
 git fetch --tags origin
-git push origin 'vA.B.0^{commit}:refs/heads/release/A.B'
+git tag --list 'vA.B.*' --sort=-v:refname | grep -v -- - | head -n 1   # 最後の版 vA.B.k (beta 形を除く)
+git push origin 'vA.B.k^{commit}:refs/heads/release/A.B'
 
 # 3. main の fix を cherry-pick した PR を release/A.B 宛てに出す
 git fetch origin
@@ -348,7 +359,8 @@ gh workflow run release.yml -f action=patch -f branch=release/A.B
 - **`release/A.B` にだけある修正を作らない**。fix は必ず先に main へ入れ、その cherry-pick を入れる (次の正式版で修正が消えないように)
 - backport の PR は `Closes #N` で Issue を閉じられない (紐づけは既定ブランチ宛ての PR にしか作られない)。本文に元の fix の PR を書き、ラベル `no-issue` を付けて `require-issue` を通す。Issue は元の fix の PR が閉じている
 - `release/**` 宛ての PR と push でも test / check / e2e が走り、PR にはプレビューも出る。staging へは出さない (staging への公開は main の ref だけ)
-- patch のタグは `release/A.B` の先端に打たれる。版は `vA.B.<既存の最大 + 1>`。先端に新しいコミットが無い (既に `vA.B.*` が付いている)・`vA.B.0` が無い・先端が `vA.B.0` の子孫でない、のどれかなら拒否される。手元の下見は `node scripts/release.mjs patch --branch release/A.B`
+- patch のタグは `release/A.B` の先端に打たれる。版は `vA.B.<既存の最大 + 1>` (メンテナンス期間中に main から出した版も数える)。先端に新しいコミットが無い (既に `vA.B.*` が付いている)・`vA.B.0` が無い・先端が `vA.B.0` の子孫でない、のどれかなら拒否される。手元の下見は `node scripts/release.mjs patch --branch release/A.B`
+- **`release/A.B` は最後の版から切る**。期間中に main から何回か出したサイクルで古い版 (`vA.B.0` など) から切ると、その後に出した版の変更が patch で production から消える。切る元を確かめる検査は無い (`verify-tag` が見るのは `vA.B.0` の子孫であることまで) ので、手順 2 のコマンドで最後の版を確かめてから切る
 - 配信の定義は patch のタグのコミット (= `release/A.B`) にある `deploy.yml` になる。main の構成が変わった後も、`release/A.B` は自分のコードに合う定義で出せる
 - 本番緊急修正も `nightly-gate` を通す。赤なら上の「リリース」の復旧手順で nightly を緑にしてから失敗 job を再実行する
 - **patch の配信は、起こしてから production の承認待ちになるまでに 20 分ほどかかる** (タグの ref で test / check / e2e を再実行するため。`v1.5.0` の通しでは約 19 分だった。#844)。本番が壊れていて待てないときは、先に上の「[本番を戻す](#本番を戻す-ロールバック)」で直前のデプロイへ戻し、その後に patch で前へ進める

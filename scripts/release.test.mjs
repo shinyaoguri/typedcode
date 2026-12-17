@@ -6,7 +6,8 @@
  * notes と beta の git の扱い (前回のタグ・追加された断片・断片を足したコミットの除外・タグ以降のコミット) は、
  * 使い捨ての git リポジトリを組み立てて CLI を実際に打って確かめる。beta が読む Deploy の run は
  * RELEASE_DEPLOY_RUNS_FILE で差し替える。正式版の昇格・patch・タグの位置の検証 (#844) は純関数で決め、
- * promote / patch / verify-tag の CLI も同じ足場で打つ。末尾で deploy.yml と release.yml の条件も固定する。
+ * promote / patch / verify-tag の CLI も同じ足場で打つ。2 月・8 月のメンテナンス期間中に main から何回も出す形
+ * (#1106) は、期間の中と外の日付で同じ CLI を打ち分けて確かめる。末尾で deploy.yml と release.yml の条件も固定する。
  */
 
 import assert from 'node:assert/strict';
@@ -22,6 +23,7 @@ import {
   cycleFor,
   EMPTY_NOTES,
   EXIT_SKIP,
+  inMaintenancePeriod,
   isReleaseSubject,
   jstYearMonth,
   lintFragments,
@@ -271,16 +273,30 @@ describe('release.mjs notes (CLI on a throwaway git repository)', () => {
 // beta 版 (#843 / ADR-0055 の決定 2・4)
 // ---------------------------------------------------------------------------
 
-const betas = (year, month, from, to) =>
-  Array.from({ length: to - from + 1 }, (_, i) => `v${year}.${month}.0-beta.${from + i}`);
+const betas = (year, month, from, to, patch = 0) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `v${year}.${month}.${patch}-beta.${from + i}`);
 
 describe('nextBetaVersion', () => {
   const cases = [
     { today: { year: 2026, month: 11 }, tags: ['v1.4.0'], expected: 'v2027.2.0-beta.1' },
     { today: { year: 2026, month: 12 }, tags: ['v1.4.0', ...betas(2027, 2, 1, 9)], expected: 'v2027.2.0-beta.10' },
     { today: { year: 2027, month: 2 }, tags: ['v1.4.0', ...betas(2027, 2, 1, 40)], expected: 'v2027.2.0-beta.41' },
-    { today: { year: 2027, month: 2 }, tags: [...betas(2027, 2, 1, 40), 'v2027.2.0'], expected: 'v2027.8.0-beta.1' },
+    // メンテナンス期間 (2 月) の中は、正式版を出した後もそのサイクルに留まり、次の版の beta になる (#1106)
+    { today: { year: 2027, month: 2 }, tags: [...betas(2027, 2, 1, 40), 'v2027.2.0'], expected: 'v2027.2.1-beta.1' },
+    {
+      today: { year: 2027, month: 2 },
+      tags: [...betas(2027, 2, 1, 40), 'v2027.2.0', ...betas(2027, 2, 1, 3, 1)],
+      expected: 'v2027.2.1-beta.4',
+    },
+    {
+      today: { year: 2027, month: 2 },
+      tags: ['v2027.2.0', ...betas(2027, 2, 1, 3, 1), 'v2027.2.1'],
+      expected: 'v2027.2.2-beta.1',
+    },
+    { today: { year: 2027, month: 8 }, tags: ['v2027.2.0', 'v2027.2.1', 'v2027.8.0'], expected: 'v2027.8.1-beta.1' },
+    // 期間が終われば次のサイクルの .0 へ進む
     { today: { year: 2027, month: 3 }, tags: ['v1.4.0', ...betas(2027, 2, 1, 40)], expected: 'v2027.8.0-beta.1' },
+    { today: { year: 2027, month: 3 }, tags: ['v2027.2.0', 'v2027.2.1', 'v2027.2.2'], expected: 'v2027.8.0-beta.1' },
   ];
   for (const { today, tags, expected } of cases) {
     const shown = tags.length > 3 ? `${tags.length} tags` : tags.join(', ');
@@ -302,22 +318,46 @@ describe('nextBetaVersion', () => {
       'v2027.8.0-beta.1'
     );
   });
+
+  it('numbers the patch from the releases of its own cycle only, ignoring other series and beta tags', () => {
+    assert.equal(
+      nextBetaVersion({ year: 2027, month: 2 }, [
+        'v2027.2.0',
+        'v2026.2.5',
+        'v2027.8.3',
+        'v20272.2.4',
+        'v2027.2.3-beta.1',
+      ]),
+      'v2027.2.1-beta.1'
+    );
+  });
 });
 
 describe('cycleFor', () => {
   const cases = [
-    { today: { year: 2027, month: 1 }, tags: [], expected: { year: 2027, month: 2 } },
-    { today: { year: 2027, month: 2 }, tags: [], expected: { year: 2027, month: 2 } },
-    { today: { year: 2027, month: 3 }, tags: [], expected: { year: 2027, month: 8 } },
-    { today: { year: 2027, month: 8 }, tags: [], expected: { year: 2027, month: 8 } },
-    { today: { year: 2027, month: 9 }, tags: [], expected: { year: 2028, month: 2 } },
-    { today: { year: 2027, month: 12 }, tags: [], expected: { year: 2028, month: 2 } },
-    { today: { year: 2027, month: 8 }, tags: ['v2027.8.0'], expected: { year: 2028, month: 2 } },
-    { today: { year: 2027, month: 2 }, tags: ['v2027.2.0', 'v2027.8.0'], expected: { year: 2028, month: 2 } },
+    { today: { year: 2027, month: 1 }, expected: { year: 2027, month: 2 } },
+    { today: { year: 2027, month: 2 }, expected: { year: 2027, month: 2 } },
+    { today: { year: 2027, month: 3 }, expected: { year: 2027, month: 8 } },
+    { today: { year: 2027, month: 8 }, expected: { year: 2027, month: 8 } },
+    { today: { year: 2027, month: 9 }, expected: { year: 2028, month: 2 } },
+    { today: { year: 2027, month: 12 }, expected: { year: 2028, month: 2 } },
   ];
-  for (const { today, tags, expected } of cases) {
-    it(`heads for ${expected.year}.${expected.month} on ${today.year}-${today.month} with [${tags.join(', ')}]`, () => {
-      assert.deepEqual(cycleFor(today, tags), expected);
+  for (const { today, expected } of cases) {
+    it(`heads for ${expected.year}.${expected.month} on ${today.year}-${today.month}`, () => {
+      assert.deepEqual(cycleFor(today), expected);
+    });
+  }
+});
+
+describe('inMaintenancePeriod', () => {
+  for (const month of [2, 8]) {
+    it(`treats the whole of month ${month} as the maintenance period`, () => {
+      assert.equal(inMaintenancePeriod({ year: 2027, month }), true);
+    });
+  }
+  for (const month of [1, 3, 7, 9, 12]) {
+    it(`treats month ${month} as outside the maintenance period`, () => {
+      assert.equal(inMaintenancePeriod({ year: 2027, month }), false);
     });
   }
 });
@@ -519,6 +559,52 @@ describe('release.mjs beta (CLI on a throwaway git repository)', () => {
   });
 });
 
+describe('release.mjs beta after v2027.2.0, in and after the maintenance period (CLI, #1106)', () => {
+  let repo;
+  let git;
+  let commit;
+  let fixSha;
+  let runsDir;
+  let runsFile;
+  const beta = (today) =>
+    spawnSync(process.execPath, [SCRIPT, 'beta', '--ref', 'HEAD', '--today', today], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, RELEASE_DEPLOY_RUNS_FILE: runsFile, GITHUB_REPOSITORY: '' },
+    });
+
+  before(() => {
+    ({ repo, git, commit } = throwawayRepo('release-beta-period-'));
+    commit('chore: init', { 'README.md': 'repo\n' });
+    git('tag', 'v1.5.0');
+    commit('feat: a');
+    git('tag', 'v2027.2.0-beta.1');
+    git('tag', 'v2027.2.0');
+    fixSha = commit('fix: after the release');
+    runsDir = mkdtempSync(join(tmpdir(), 'release-beta-period-runs-'));
+    runsFile = join(runsDir, 'runs.json');
+    writeFileSync(runsFile, JSON.stringify({ workflow_runs: [{ head_sha: fixSha, conclusion: 'success' }] }));
+  });
+  after(() => {
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(runsDir, { recursive: true, force: true });
+  });
+
+  for (const today of ['2027-02-10', '2027-02-28']) {
+    it(`stays in the 2027.2 cycle and prints v2027.2.1-beta.1 on ${today}`, () => {
+      const result = beta(today);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, `tag=v2027.2.1-beta.1\nsha=${fixSha}\n`);
+    });
+  }
+
+  it('moves on to v2027.8.0-beta.1 on 2027-03-01, once the maintenance period is over', () => {
+    const result = beta('2027-03-01');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `tag=v2027.8.0-beta.1\nsha=${fixSha}\n`);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 正式版の昇格と patch (#844 / ADR-0055 の決定 5・6)
 // ---------------------------------------------------------------------------
@@ -546,6 +632,19 @@ describe('planPromotion', () => {
     },
     { betaTag: 'v2027.8.0-beta.3', tags: ['v2027.2.0', 'v2027.8.0-beta.3'], today: ym(2027, 8), expected: 'v2027.8.0' },
     { betaTag: 'v2028.2.0-beta.1', tags: ['v2027.8.0', 'v2028.2.0-beta.1'], today: ym(2028, 2), expected: 'v2028.2.0' },
+    // メンテナンス期間中は、.0 の後の版も main の beta から昇格できる (#1106)
+    {
+      betaTag: 'v2027.2.1-beta.3',
+      tags: ['v2027.2.0', 'v2027.2.1-beta.3'],
+      today: ym(2027, 2),
+      expected: 'v2027.2.1',
+    },
+    {
+      betaTag: 'v2027.8.2-beta.1',
+      tags: ['v2027.8.0', 'v2027.8.1', 'v2027.8.2-beta.1'],
+      today: ym(2027, 8),
+      expected: 'v2027.8.2',
+    },
   ];
   for (const { betaTag, tags, today, expected } of accepted) {
     it(`promotes ${betaTag} to ${expected} on ${today.year}-${today.month}`, () => {
@@ -553,7 +652,7 @@ describe('planPromotion', () => {
     });
   }
 
-  for (const betaTag of ['v2027.2.0', 'v1.5.0', 'main', 'v2027.2.1-beta.1']) {
+  for (const betaTag of ['v2027.2.0', 'v2027.2.1', 'v1.5.0', 'main']) {
     it(`rejects ${betaTag}, which is not a beta tag`, () => {
       const plan = planPromotion({ betaTag, tags: [betaTag], today: ym(2027, 2) });
       assert.equal(plan.ok, false);
@@ -577,17 +676,40 @@ describe('planPromotion', () => {
     assert.match(plan.reason, /既に出ている/);
   });
 
+  it('rejects a beta whose version was already released in the maintenance period', () => {
+    const plan = planPromotion({
+      betaTag: 'v2027.2.1-beta.2',
+      tags: ['v2027.2.0', 'v2027.2.1-beta.2', 'v2027.2.1-beta.3', 'v2027.2.1'],
+      today: ym(2027, 2),
+    });
+    assert.equal(plan.ok, false);
+    assert.match(plan.reason, /v2027\.2\.1 は既に出ている/);
+  });
+
   const notYet = [
     { betaTag: 'v2027.8.0-beta.1', today: ym(2027, 3) },
     { betaTag: 'v2027.2.0-beta.1', today: ym(2026, 11) },
     { betaTag: 'v2028.2.0-beta.1', today: ym(2027, 12) },
     { betaTag: 'v2028.2.0-beta.1', today: ym(2028, 1) },
+    { betaTag: 'v2027.8.1-beta.1', today: ym(2027, 7) },
   ];
   for (const { betaTag, today } of notYet) {
     it(`rejects ${betaTag} on ${today.year}-${today.month} because the cycle's month has not come yet`, () => {
       const plan = planPromotion({ betaTag, tags: [betaTag], today });
       assert.equal(plan.ok, false);
       assert.match(plan.reason, /月がまだ来ていない/);
+    });
+  }
+
+  // .0 の後の版は、そのサイクルのメンテナンス期間 (リリース月の 1 日〜月末) の外では昇格しない (#1106)。
+  // 期間外の緊急修正は release/A.B の patch で出す
+  const outOfPeriod = [ym(2027, 3), ym(2027, 8), ym(2028, 2)];
+  for (const today of outOfPeriod) {
+    it(`rejects v2027.2.1-beta.3 on ${today.year}-${today.month}, outside the maintenance period of 2027.2`, () => {
+      const plan = planPromotion({ betaTag: 'v2027.2.1-beta.3', tags: ['v2027.2.0', 'v2027.2.1-beta.3'], today });
+      assert.equal(plan.ok, false);
+      assert.match(plan.reason, /期間外/);
+      assert.match(plan.reason, /release\/2027\.2/);
     });
   }
 });
@@ -616,6 +738,14 @@ describe('planPatch', () => {
   it('does not count patch tags of another series', () => {
     const plan = planPatch({ branch: 'release/1.5', tags: ['v1.5.0', 'v1.4.3', 'v11.5.2', 'v1.55.4'] });
     assert.equal(plan.tag, 'v1.5.1');
+  });
+
+  it('follows the last release of the cycle made on main in the maintenance period, v2027.2.2, with v2027.2.3', () => {
+    const plan = planPatch({
+      branch: 'release/2027.2',
+      tags: ['v2027.2.0', 'v2027.2.1-beta.2', 'v2027.2.1', 'v2027.2.2-beta.1', 'v2027.2.2', 'v2027.8.0-beta.4'],
+    });
+    assert.deepEqual(plan, { ok: true, tag: 'v2027.2.3', base: 'v2027.2.0' });
   });
 
   it('rejects release/1.5 when v1.5.0 does not exist', () => {
@@ -665,19 +795,38 @@ describe('checkTagPlacement', () => {
     ]);
     assert.deepEqual(checkTagPlacement({ tag: 'v2027.2.1', isAncestorOf }), { ok: true });
     assert.deepEqual(calls, [
+      ['v2027.2.1', 'origin/main'],
       ['v2027.2.1', 'origin/release/2027.2'],
       ['v2027.2.0', 'v2027.2.1'],
     ]);
   });
 
-  it('rejects a patch that is on main but not on its release branch', () => {
-    const { isAncestorOf } = fakeAncestry([
+  // メンテナンス期間中に main の beta から出した版 (#1106)。期間中は release/A.B が無くてよいので、見に行かない
+  it('accepts v2027.2.1 on origin/main that descends from v2027.2.0, without looking at origin/release/2027.2', () => {
+    const { isAncestorOf, calls } = fakeAncestry([
       ['v2027.2.1', 'origin/main'],
       ['v2027.2.0', 'v2027.2.1'],
     ]);
+    assert.deepEqual(checkTagPlacement({ tag: 'v2027.2.1', isAncestorOf }), { ok: true });
+    assert.deepEqual(calls, [
+      ['v2027.2.1', 'origin/main'],
+      ['v2027.2.0', 'v2027.2.1'],
+    ]);
+  });
+
+  it('rejects v2027.2.1 on origin/main that does not descend from v2027.2.0', () => {
+    const { isAncestorOf } = fakeAncestry([['v2027.2.1', 'origin/main']]);
     const result = checkTagPlacement({ tag: 'v2027.2.1', isAncestorOf });
     assert.equal(result.ok, false);
-    assert.match(result.reason, /origin\/release\/2027\.2 の祖先ではない/);
+    assert.match(result.reason, /v2027\.2\.0 の子孫ではない/);
+    assert.doesNotMatch(result.reason, /祖先でもない/);
+  });
+
+  it('rejects v2027.2.1 that descends from v2027.2.0 but is on neither origin/main nor origin/release/2027.2', () => {
+    const { isAncestorOf } = fakeAncestry([['v2027.2.0', 'v2027.2.1']]);
+    const result = checkTagPlacement({ tag: 'v2027.2.1', isAncestorOf });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /origin\/main の祖先でも origin\/release\/2027\.2 の祖先でもない/);
     assert.doesNotMatch(result.reason, /子孫ではない/);
   });
 
@@ -752,6 +901,43 @@ describe('release.mjs promote (CLI on a throwaway git repository)', () => {
   });
 });
 
+describe('release.mjs promote of v2027.2.1-beta.N, in and after the maintenance period (CLI, #1106)', () => {
+  let repo;
+  let git;
+  let commit;
+  let betaSha;
+  const promote = (today) =>
+    spawnSync(process.execPath, [SCRIPT, 'promote', '--beta', 'v2027.2.1-beta.1', '--today', today], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+
+  before(() => {
+    ({ repo, git, commit } = throwawayRepo('release-promote-period-'));
+    commit('chore: init', { 'README.md': 'repo\n' });
+    git('tag', 'v1.5.0');
+    commit('feat: a');
+    git('tag', 'v2027.2.0-beta.1');
+    git('tag', 'v2027.2.0');
+    betaSha = commit('fix: c', { 'changelog.d/fragment-c.fix.md': 'Fragment C body.\n' });
+    git('tag', 'v2027.2.1-beta.1');
+  });
+  after(() => rmSync(repo, { recursive: true, force: true }));
+
+  it('promotes it to v2027.2.1 on 2027-02-28, with v2027.2.0 as the previous release', () => {
+    const result = promote('2027-02-28');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `tag=v2027.2.1\nsha=${betaSha}\nsince=v2027.2.0\n`);
+  });
+
+  it('exits 2 on 2027-03-01, outside the maintenance period', () => {
+    const result = promote('2027-03-01');
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /期間外/);
+  });
+});
+
 describe('release.mjs patch (CLI on a throwaway git repository)', () => {
   let repo;
   let git;
@@ -799,6 +985,38 @@ describe('release.mjs patch (CLI on a throwaway git repository)', () => {
   });
 });
 
+describe('release.mjs patch from release/2027.2 cut from v2027.2.2, the last release of the maintenance period (CLI, #1106)', () => {
+  let repo;
+  let git;
+  let commit;
+  let tipSha;
+  const patch = (...args) => spawnSync(process.execPath, [SCRIPT, 'patch', ...args], { cwd: repo, encoding: 'utf8' });
+
+  before(() => {
+    ({ repo, git, commit } = throwawayRepo('release-patch-period-'));
+    commit('chore: init', { 'README.md': 'repo\n' });
+    // 2 月中に main の beta から 3 回出した (v2027.2.0 → v2027.2.1 → v2027.2.2)
+    for (const patchNumber of [0, 1, 2]) {
+      commit(`feat: release ${patchNumber}`);
+      git('tag', `v2027.2.${patchNumber}-beta.1`);
+      git('tag', `v2027.2.${patchNumber}`);
+    }
+    commit('feat: after the maintenance period');
+    git('tag', 'v2027.8.0-beta.1');
+    // 期間外の緊急修正: そのサイクルの最後の版 v2027.2.2 から release/2027.2 を切り、fix を cherry-pick する
+    git('checkout', '-q', '-b', 'release/2027.2', 'v2027.2.2');
+    tipSha = commit('fix: backport');
+    git('checkout', '-q', 'main');
+  });
+  after(() => rmSync(repo, { recursive: true, force: true }));
+
+  it('prints v2027.2.3 and the tip of release/2027.2', () => {
+    const result = patch('--branch', 'release/2027.2', '--ref', 'release/2027.2');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `tag=v2027.2.3\nsha=${tipSha}\n`);
+  });
+});
+
 describe('release.mjs verify-tag (CLI on a throwaway git repository with origin/* refs)', () => {
   let repo;
   let git;
@@ -810,34 +1028,65 @@ describe('release.mjs verify-tag (CLI on a throwaway git repository with origin/
     commit('chore: init', { 'README.md': 'repo\n' });
     git('tag', 'v1.5.0');
     git('tag', 'v1.7.0');
+    // v2027.2.0 より前の main のコミット (main の祖先だが v2027.2.0 の子孫ではない)
+    git('tag', 'v2027.2.5');
     git('checkout', '-q', '-b', 'release/1.5', 'v1.5.0');
     commit('fix: backport');
     git('tag', 'v1.5.1');
     git('checkout', '-q', 'main');
-    commit('feat: main only');
-    git('tag', 'v1.5.2');
-    git('tag', 'v1.7.1');
+    commit('feat: a');
+    git('tag', 'v2027.2.0');
+    // 2027 年 2 月のメンテナンス期間中に main の beta から出した版 (#1106)
+    commit('feat: b');
+    git('tag', 'v2027.2.1');
     git('tag', 'v2027.2.0-beta.3');
+    // 期間外の緊急修正 (release/2027.2 はそのサイクルの最後の版 v2027.2.1 から切る)
+    git('checkout', '-q', '-b', 'release/2027.2', 'v2027.2.1');
+    commit('fix: backport 2027.2');
+    git('tag', 'v2027.2.2');
+    // main にも release/2027.2 にも入っていない枝
+    git('checkout', '-q', '-b', 'unmerged', 'v2027.2.1');
+    commit('feat: unmerged');
+    git('tag', 'v2027.2.3');
+    git('tag', 'v1.7.1');
+    // 2027 年 8 月のメンテナンス期間中に main から出した版。release/2027.8 はまだ無い
+    git('checkout', '-q', 'main');
+    commit('feat: c');
+    git('tag', 'v2027.8.0');
+    commit('feat: d');
+    git('tag', 'v2027.8.1');
     // deploy.yml が fetch するリモート追跡の参照を、手元のブランチから作る
     git('update-ref', 'refs/remotes/origin/main', 'main');
     git('update-ref', 'refs/remotes/origin/release/1.5', 'release/1.5');
+    git('update-ref', 'refs/remotes/origin/release/2027.2', 'release/2027.2');
   });
   after(() => rmSync(repo, { recursive: true, force: true }));
 
-  for (const tag of ['v1.5.0', 'v1.5.1']) {
+  for (const tag of ['v1.5.0', 'v1.5.1', 'v2027.2.0', 'v2027.2.1', 'v2027.2.2', 'v2027.8.0']) {
     it(`exits 0 for ${tag}, which is in place`, () => {
       const result = verify(tag);
       assert.equal(result.status, 0, result.stderr);
     });
   }
 
-  it('exits 1 for a patch tag that is on main but not on its release branch', () => {
-    const result = verify('v1.5.2');
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /origin\/release\/1\.5 の祖先ではない/);
+  it('exits 0 for v2027.8.1, which is on main and descends from v2027.8.0, while release/2027.8 does not exist', () => {
+    const result = verify('v2027.8.1');
+    assert.equal(result.status, 0, result.stderr);
   });
 
-  it('exits 1 naming the unresolved ref when the release branch is not fetched', () => {
+  it('exits 1 for v2027.2.5, which is on main but does not descend from v2027.2.0', () => {
+    const result = verify('v2027.2.5');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /v2027\.2\.0 の子孫ではない/);
+  });
+
+  it('exits 1 for v2027.2.3, which is on neither main nor release/2027.2', () => {
+    const result = verify('v2027.2.3');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /origin\/main の祖先でも origin\/release\/2027\.2 の祖先でもない/);
+  });
+
+  it('exits 1 naming the unresolved ref when the tag is off main and its release branch is not fetched', () => {
     const result = verify('v1.7.1');
     assert.equal(result.status, 1);
     assert.match(result.stderr, /origin\/release\/1\.7 が解決できない/);
