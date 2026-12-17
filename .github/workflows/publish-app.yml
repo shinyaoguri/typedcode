@@ -1,0 +1,314 @@
+name: Publish app
+
+# 1 つのアプリを 1 つの環境へ公開する再利用ワークフロー (#1104 / ADR-0052 §2)。呼ぶのは deploy.yml の publish-* job だけ
+# (`secrets: inherit`)。公開の単位を「アプリ + 環境」にし、author だけ・verify だけを出せるようにする。
+#
+# 手順 (Pages のアプリ = editor・verify・author):
+#   そのアプリだけを build → dist のファイルごとの sha256 の一覧 (manifest.sha256) と、その sha256 (= digest) を作る
+#   → dist と一覧を成果物 `<app>-<environment>` に上げる → Pages へ送る → そのアプリの配信後検査 → 記録
+# workers は build・digest・成果物が無い (`wrangler deploy` が自分で bundle する)。送る → 配信後検査 → 記録。
+#
+# 記録: job summary の表と `::notice` に app・environment・commit SHA・digest・配信 ID (Pages は wrangler-action の
+# pages-deployment-id、workers は wrangler の出力の Version ID) を出し、同じ内容の JSON を成果物
+# `publish-record-<app>-<environment>` に上げる。
+#
+# 直列化: job の concurrency `publish-<app>-<environment>` (グループ名はリポジトリ全体で効く)。同じアプリと環境への公開は
+# 前のものが終わるまで待ち、他のアプリは止めない。cancel-in-progress は false で、実行中の公開は途中で取り消さない。
+# ただし GitHub の concurrency は待機を 1 つしか持たないので、3 つ目が来ると待機中だったものは取り消される (最新が残る)。
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: 公開するアプリ (editor / verify / author / workers)
+        required: true
+        type: string
+      environment:
+        description: 公開先の環境 (staging / production)。同じ名前の GitHub Environment の secrets と承認を使う
+        required: true
+        type: string
+    outputs:
+      pages-deployment-label:
+        description: Pages の今回の deployment のサブドメイン (`<label>.<project>.pages.dev` の `<label>`)。workers では空
+        value: ${{ jobs.publish.outputs.pages-deployment-label }}
+      deployment-id:
+        description: 配信 ID (Pages の deployment ID か Worker の Version ID)
+        value: ${{ jobs.publish.outputs.deployment-id }}
+      digest:
+        description: 成果物の digest (`sha256:<manifest.sha256 の sha256>`)。workers では空
+        value: ${{ jobs.publish.outputs.digest }}
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: publish ${{ inputs.app }} (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    # 注: Environment "production" の承認待ち時間は timeout-minutes に含まれない (job 開始 = 承認後)。実行時間のみの上限。
+    timeout-minutes: 20
+    # GitHub の Deployment を作るのは editor だけ。url は GitHub の Deployments と PR 画面の「View deployment」に出る
+    # 公開先で、環境ごとに 1 つの URL しか持てないので editor の入口にする (#667)。verify・author・workers も環境の
+    # secrets と承認は使うが、Deployment を作ると環境の最新が url の無いものに置き換わる。
+    # url は固定値で書く: Pages のプロジェクト名が secret (CLOUDFLARE_PROJECT_NAME) なので、wrangler の出力から組むと
+    # ログの伏せ字 (***) が混ざり URL が壊れ得る。
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.app == 'editor' && (inputs.environment == 'production' && 'https://typedcode.dev' || 'https://staging.typedcode.pages.dev') || '' }}
+      deployment: ${{ inputs.app == 'editor' }}
+    concurrency:
+      group: publish-${{ inputs.app }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      deployments: write
+    # e2e-staging (deploy.yml) がこの deploy の Pages を開くための、deployment ごとのサブドメイン (`<label>.<project>.pages.dev`
+    # の `<label>`)。URL そのもの (wrangler-action の deployment-url) を出さないのは、editor のプロジェクト名が
+    # secrets.CLOUDFLARE_PROJECT_NAME に入っていて URL がその値を含み、secret を含む job output は GitHub が渡さない
+    # (redact して空になる) ため (#655)。verify と author のプロジェクト名は variable で秘密ではないが、こちらも label
+    # だけを出す。プロジェクト名が editor のプロジェクト名 (secret) を含む名前 (例: typedcode-verify ⊃ typedcode) だと、
+    # URL が secret の値を含むことになり、同じく job output が空になるため (#857 / #858)。
+    outputs:
+      pages-deployment-label: ${{ steps.deployment.outputs.label }}
+      deployment-id: ${{ steps.deployment.outputs.id }}
+      digest: ${{ steps.digest.outputs.digest }}
+    env:
+      APP: ${{ inputs.app }}
+      TARGET_ENV: ${{ inputs.environment }}
+    steps:
+      # 呼び出し側の打ち間違いで、知らないアプリや環境へ何かを送らない (workflow_call の入力に選択肢の型は無い)
+      - name: Require a known app and environment
+        run: |
+          case "$APP" in
+            editor|verify|author|workers) ;;
+            *) echo "::error::app は editor / verify / author / workers のどれか (受け取った値: $APP)"; exit 1 ;;
+          esac
+          case "$TARGET_ENV" in
+            staging|production) ;;
+            *) echo "::error::environment は staging / production のどちらか (受け取った値: $TARGET_ENV)"; exit 1 ;;
+          esac
+
+      # verify と author の URL を組むのに使い、verify と author はその名前のプロジェクトへ送る
+      # (このあと install や build に時間を使う前に落とす)。editor のプロジェクト名 (secret) も見る: 下の
+      # "Deploy to Cloudflare Pages" の式は `a && x || b && y || z` の形なので、editor の secret が空だと
+      # author のプロジェクト名へ落ちて、editor の dist を author のプロジェクトへ送ってしまう
+      - name: Require Pages project names
+        if: inputs.app != 'workers'
+        env:
+          EDITOR_PROJECT: ${{ secrets.CLOUDFLARE_PROJECT_NAME }}
+          VERIFY_PROJECT: ${{ vars.CLOUDFLARE_VERIFY_PROJECT_NAME }}
+          AUTHOR_PROJECT: ${{ vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
+        run: |
+          status=0
+          if [ "$APP" = editor ] && [ -z "$EDITOR_PROJECT" ]; then
+            echo "::error::secret CLOUDFLARE_PROJECT_NAME (editor の Pages のプロジェクト名) が空 (docs/setup.md の M2)"
+            status=1
+          fi
+          require() {
+            if [[ ! "$2" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+              echo "::error::リポジトリの variable $1 が空か、Pages のプロジェクト名の形でない。Cloudflare に $3 用の Pages プロジェクトを作り、その名前を variable に設定する (docs/setup.md の M2 / M3)"
+              status=1
+            fi
+          }
+          require CLOUDFLARE_VERIFY_PROJECT_NAME "$VERIFY_PROJECT" verify
+          require CLOUDFLARE_AUTHOR_PROJECT_NAME "$AUTHOR_PROJECT" author
+          # 同じプロジェクトを指すと、後から送った方が前の配信物を上書きする
+          if [ "$status" -eq 0 ] && [ "$VERIFY_PROJECT" = "$AUTHOR_PROJECT" ]; then
+            echo "::error::CLOUDFLARE_VERIFY_PROJECT_NAME と CLOUDFLARE_AUTHOR_PROJECT_NAME が同じプロジェクトを指している。verify と author は別の Pages プロジェクトに送る (docs/setup.md の M3)"
+            status=1
+          fi
+          exit "$status"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --include=optional
+
+      # Pages の Cloudflare バンドルは VITE_API_URL・VITE_VERIFY_URL・VITE_EDITOR_URL・VITE_AUTHOR_URL が baked-in なので、
+      # 環境ごとに build する (staging build と production build が別物)。staging と production で step を分け、
+      # 環境ごとに渡す値を step の本文に固定する (scripts/checkpoint-key-trust.test.mjs が production の step に
+      # TYPEDCODE_TRUST_STAGING_KEYS が無いことを読む)。
+      - name: Build (staging API)
+        if: inputs.app != 'workers' && inputs.environment == 'staging'
+        run: npm run build -w "@typedcode/$APP"
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          # 互いの origin は staging の alias (--branch=staging)。editor のプロジェクトのホストは environment の url と同じ公開値
+          VITE_VERIFY_URL: https://staging.${{ vars.CLOUDFLARE_VERIFY_PROJECT_NAME }}.pages.dev
+          VITE_EDITOR_URL: https://staging.typedcode.pages.dev
+          VITE_AUTHOR_URL: https://staging.${{ vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}.pages.dev
+          # staging の Worker が署名した proof を、このビルドの verify では時刻証拠に数える (#321)。
+          # production のビルドには渡さない (本番の verify は staging の鍵を信頼しない)
+          TYPEDCODE_TRUST_STAGING_KEYS: 'true'
+
+      - name: Build (production API)
+        if: inputs.app != 'workers' && inputs.environment == 'production'
+        run: npm run build -w "@typedcode/$APP"
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          # 互いの正規の origin (未指定のビルドの既定と同じ値だが、production の配信先として明示する)
+          VITE_VERIFY_URL: https://verify.typedcode.dev
+          VITE_EDITOR_URL: https://typedcode.dev
+          VITE_AUTHOR_URL: https://author.typedcode.dev
+          # タグ名 (v*) が About の版になる (scripts/app-version.mjs。#842)。staging・PR プレビューの
+          # ビルドには渡さないので、そちらの About は dev+<コミット> になる
+          TYPEDCODE_VERSION: ${{ github.ref_name }}
+
+      # dist の中のファイルを相対パスの順 (LC_ALL=C) に並べた `sha256sum` の一覧を manifest.sha256 にし、その sha256 を
+      # digest とする。一覧は dist の外 (packages/<app>/manifest.sha256) に置く (dist の中に置くと Pages へ一緒に送られる)。
+      # 同じ dist なら同じ digest になるので、復旧 (#1105) で保存済みの成果物を送り直す前に照合できる。
+      - name: Compute the dist digest
+        id: digest
+        if: inputs.app != 'workers'
+        run: |
+          set -euo pipefail
+          manifest="packages/$APP/manifest.sha256"
+          (cd "packages/$APP/dist" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 -r sha256sum --) > "$manifest"
+          if [ ! -s "$manifest" ]; then
+            echo "::error::packages/$APP/dist にファイルが無い"
+            exit 1
+          fi
+          digest="sha256:$(sha256sum "$manifest" | cut -d' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "$APP の dist: $(wc -l < "$manifest") ファイル、digest $digest"
+
+      # dist と一覧をまとめて上げる (共通の親 packages/<app>/ からの相対で `dist/...` と `manifest.sha256` になる)。
+      # 保存期間は production を長く取る (次の正式版まで戻せるように)
+      - name: Upload the published build
+        if: inputs.app != 'workers'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.app }}-${{ inputs.environment }}
+          path: |
+            packages/${{ inputs.app }}/dist/
+            packages/${{ inputs.app }}/manifest.sha256
+          if-no-files-found: error
+          # job の re-run で同じ名前を上げ直せるように
+          overwrite: true
+          retention-days: ${{ inputs.environment == 'production' && 90 || 30 }}
+
+      - name: Deploy Workers
+        id: workers-deploy
+        if: inputs.app == 'workers'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: packages/workers
+          command: deploy --config wrangler.${{ inputs.environment }}.toml
+
+      # staging は --branch=staging で staging.<project>.pages.dev という stable URL になる (--branch=main は Pages
+      # プロジェクトの production branch と衝突して production デプロイ扱いになるため使わない)。
+      # production は --branch=main (= Pages プロジェクトの production branch) を明示する。タグ checkout は detached HEAD に
+      # なり branch 推定が効かないため、省略すると preview デプロイ扱いになって本番 URL が更新されない。
+      # プロジェクト名: editor は secret の CLOUDFLARE_PROJECT_NAME、verify と author は最初の step で形を検査した variable
+      # (wrangler-action はシェルを介さず引数に分けるので、空白や引用符が混ざらないことをそこで保証している)。
+      # verify の production の正規の入口 https://verify.typedcode.dev、author の https://author.typedcode.dev は、それぞれの
+      # プロジェクトのカスタムドメイン (docs/setup.md の M3)。
+      - name: Deploy to Cloudflare Pages
+        id: pages-deploy
+        if: inputs.app != 'workers'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy packages/${{ inputs.app }}/dist --project-name=${{ inputs.app == 'editor' && secrets.CLOUDFLARE_PROJECT_NAME || inputs.app == 'verify' && vars.CLOUDFLARE_VERIFY_PROJECT_NAME || vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }} --branch=${{ inputs.environment == 'production' && 'main' || 'staging' }} --commit-hash=${{ github.sha }} --commit-message="${{ github.sha }}"
+
+      # 配信 ID と、Pages の deployment の label を取り出す。wrangler-action の deployment-url はこの deploy の不変 URL
+      # (`https://<label>.<project>.pages.dev`)。staging. の alias と違い、後続の push で別の deploy を指すようにならないので、
+      # e2e-staging はこちらを開く。job output には secret (プロジェクト名) を含まない <label> だけを出す (上の outputs のコメント)。
+      # 取り出せなくても配信は済んでいるのでここでは落とさない (label が空なら e2e-staging が落ち、配信 ID が空なら記録に残る)。
+      - name: Read the deployment ID
+        id: deployment
+        env:
+          PAGES_DEPLOYMENT_ID: ${{ steps.pages-deploy.outputs.pages-deployment-id }}
+          PAGES_DEPLOYMENT_URL: ${{ steps.pages-deploy.outputs.deployment-url }}
+          WORKERS_OUTPUT: ${{ steps.workers-deploy.outputs.command-output }}
+        run: |
+          if [ "$APP" = workers ]; then
+            # wrangler deploy は `Current Version ID: <uuid>` を出す
+            id="$(printf '%s\n' "$WORKERS_OUTPUT" | sed -n 's/.*Current Version ID: *\([0-9A-Za-z-]*\).*/\1/p' | head -n 1)"
+          else
+            id="$PAGES_DEPLOYMENT_ID"
+            host="${PAGES_DEPLOYMENT_URL#https://}"
+            label="${host%%.*}"
+            if [[ "$label" =~ ^[a-z0-9-]+$ ]]; then
+              echo "label=$label" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::$APP の Pages の deployment-url から deployment の label を取り出せない (e2e-staging は落ちる)"
+            fi
+          fi
+          if [[ "$id" =~ ^[0-9A-Za-z-]+$ ]]; then
+            echo "id=$id" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$APP の配信 ID を wrangler の出力から取り出せない (記録の配信 ID が空になる)"
+          fi
+
+      # ヘッダはこの deploy の不変 URL で見る。staging. の alias や custom domain は切り替えが遅れると前の deploy を返し、
+      # 今回の配信物が壊れていても緑になりうる (e2e-staging が label を使うのと同じ理由)。
+      # editor の /verify と /author の転送先 (VERIFY_ORIGIN / AUTHOR_ORIGIN) は、ビルドに渡した VITE_VERIFY_URL / VITE_AUTHOR_URL
+      # と同じ値。workers の CORS の Origin は利用者が開く editor の alias・custom domain のまま (Worker の ALLOWED_ORIGINS の
+      # 検査なので、Pages の版に依らない。verify と author は Worker を呼ばないので ALLOWED_ORIGINS に足さない = ADR-0052 §3)。
+      - name: Check the deployed app
+        id: check
+        run: node scripts/post-deploy-check.mjs
+        env:
+          CHECK_APP: ${{ inputs.app }}
+          PAGES_URL: ${{ steps.pages-deploy.outputs.deployment-url }}
+          VERIFY_ORIGIN: ${{ inputs.environment == 'production' && 'https://verify.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_VERIFY_PROJECT_NAME) }}
+          AUTHOR_ORIGIN: ${{ inputs.environment == 'production' && 'https://author.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_AUTHOR_PROJECT_NAME) }}
+          API_URL: ${{ secrets.VITE_API_URL }}
+          CHECK_ORIGINS: ${{ inputs.environment == 'production' && 'https://typedcode.dev,https://typedcode.pages.dev' || 'https://staging.typedcode.pages.dev' }}
+
+      # 配信が済んだら、配信後検査が落ちても記録を残す (戻す先を探す手掛かりになる)。検査の結果も記録に入れる
+      - name: Record the publish
+        if: ${{ !cancelled() && (steps.pages-deploy.outcome == 'success' || steps.workers-deploy.outcome == 'success') }}
+        env:
+          DIGEST: ${{ steps.digest.outputs.digest }}
+          DEPLOYMENT_ID: ${{ steps.deployment.outputs.id }}
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg app "$APP" --arg environment "$TARGET_ENV" --arg ref "$REF_NAME" --arg commit "$COMMIT" \
+            --arg digest "$DIGEST" --arg deployment_id "$DEPLOYMENT_ID" --arg check "$CHECK_OUTCOME" \
+            --arg run_id "$RUN_ID" --arg run_attempt "$RUN_ATTEMPT" \
+            '{app: $app, environment: $environment, ref: $ref, commit: $commit,
+              digest: (if $digest == "" then null else $digest end),
+              deployment_id: (if $deployment_id == "" then null else $deployment_id end),
+              post_deploy_check: $check, run_id: ($run_id | tonumber), run_attempt: ($run_attempt | tonumber)}' \
+            > "$RUNNER_TEMP/publish-record.json"
+          {
+            echo "### publish: $APP → $TARGET_ENV"
+            echo
+            echo "| app | environment | commit | digest | 配信 ID | 配信後検査 |"
+            echo "|---|---|---|---|---|---|"
+            echo "| $APP | $TARGET_ENV | \`$COMMIT\` | \`${DIGEST:--}\` | \`${DEPLOYMENT_ID:--}\` | $CHECK_OUTCOME |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=publish $APP ($TARGET_ENV)::commit=$COMMIT digest=${DIGEST:--} deployment=${DEPLOYMENT_ID:--} check=$CHECK_OUTCOME"
+
+      - name: Upload the publish record
+        if: ${{ !cancelled() && (steps.pages-deploy.outcome == 'success' || steps.workers-deploy.outcome == 'success') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publish-record-${{ inputs.app }}-${{ inputs.environment }}
+          path: ${{ runner.temp }}/publish-record.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: ${{ inputs.environment == 'production' && 90 || 30 }}

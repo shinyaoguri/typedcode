@@ -29,7 +29,7 @@
  *     通れば stdout に `tag=vA.B.P` と `sha=<先端>` の 2 行で exit 0。拒否 (ブランチの形・`vA.B.0` が無い・先端が
  *     `vA.B.0` の子孫でない・先端に既に `vA.B.*` のタグがある = 新しいコミットが無い) は exit 2
  *   node scripts/release.mjs verify-tag <tag>
- *     production へ出すタグの位置を検証する (deploy.yml の deploy-production が呼ぶ)。`.0` は origin/main の祖先、
+ *     production へ出すタグの位置を検証する (deploy.yml の release-gate が呼ぶ)。`.0` は origin/main の祖先、
  *     patch は origin/release/A.B の祖先で `vA.B.0` の子孫であること。beta 形は対象外。通れば exit 0、
  *     拒否と参照の解決の失敗 (fetch されていない) は理由を stderr に出して exit 1
  *

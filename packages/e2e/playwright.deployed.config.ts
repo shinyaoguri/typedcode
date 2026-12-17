@@ -16,7 +16,7 @@ import { E2E_BROWSER_ENV } from './browser-env.js';
  *
  * 当てるのは staging だけ (ADR-0049: staging は Turnstile の公開テストキーで動かす。production は本物の
  * Turnstile なので headless では通らず、spec は staging の署名鍵を期待する)。CI では deploy.yml の
- * e2e-staging job が、deploy-staging が出したその deploy の URL (editor・verify・author) を渡す。
+ * e2e-staging job が、publish-staging-{editor,verify,author} が出したその deploy の URL (editor・verify・author) を渡す。
  *
  * webServer と globalSetup (作業ツリーの照合) は持たない。相手は手元のプロセスではないので照合するものが無い。
  */
