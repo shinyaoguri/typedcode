@@ -20,4 +20,4 @@
 
 ## テスト
 
-ユニットテストは `src/__tests__/` (vitest。DOM が要るファイルは `// @vitest-environment happy-dom`)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。見た目と a11y は `packages/e2e` が担う。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。
+ユニットテストは `src/__tests__/` (vitest。DOM が要るファイルは `// @vitest-environment happy-dom`)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。見た目と a11y は `packages/e2e` が担う。**happy-dom (21) では DOMPurify が実ブラウザと同じには sanitize しない** (見出しのタグを落とし、`onerror` を残す) ので、`renderMarkdown` が危険な属性を除くことは happy-dom のユニットテストでは確かめられない。実ブラウザの E2E で見る (#1082。`author-workspace.spec.ts`)。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。

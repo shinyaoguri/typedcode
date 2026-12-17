@@ -45,6 +45,12 @@ export class LogViewer {
   private typingProof: TypingProof;
   isVisible: boolean = false;
   private autoScroll: boolean = true;
+  /**
+   * `refreshLogs` が全履歴を描き直している最中か (#1078)。最中は行の追加・グループの更新ごとの末尾への
+   * スクロールを省き、描き終えてから 1 回だけ流す (スクロールは `scrollHeight` を読むのでレイアウトを強いる。
+   * 5,000 件で 5,000 回になっていた)。`refreshLogs` が try/finally で必ず戻す
+   */
+  private rebuilding = false;
 
   // グループ化用の状態
   private lastGroupedEntry: GroupedEntry | null = null;
@@ -131,12 +137,16 @@ export class LogViewer {
     this.container.innerHTML = '';
     this.lastGroupedEntry = null;
 
-    events.forEach((event, index) => {
-      this.addLogEntry(event, index);
-    });
-
-    if (this.autoScroll) {
-      this.scrollToBottom();
+    this.rebuilding = true;
+    try {
+      events.forEach((event, index) => {
+        this.addLogEntry(event, index);
+      });
+    } finally {
+      // 途中で例外が出てもフラグを戻す (戻さないと、以後の通常の追記が末尾に追従しない)。
+      // スクロールも、描けた分の末尾まで 1 回だけ流す
+      this.rebuilding = false;
+      this.followTail();
     }
   }
 
@@ -236,7 +246,7 @@ export class LogViewer {
     if (this.isSameTypeGroupable(event)) {
       this.lastGroupedEntry = null;
       const entry = this.createSameTypeGroupEntry(event, index);
-      this.container.appendChild(entry);
+      this.appendRow(entry, index);
       this.lastGroupedEntry = {
         element: entry,
         groupType: 'sameType',
@@ -253,7 +263,7 @@ export class LogViewer {
       this.lastGroupedEntry = null;
       const keyInputKind = this.getKeyInputKind(event);
       const entry = this.createKeyInputGroupEntry(event, index, keyInputKind);
-      this.container.appendChild(entry);
+      this.appendRow(entry, index);
       this.lastGroupedEntry = {
         element: entry,
         groupType: 'keyInput',
@@ -270,7 +280,7 @@ export class LogViewer {
     else if (this.isMouseInputGroupable(event)) {
       this.lastGroupedEntry = null;
       const entry = this.createMouseInputGroupEntry(event, index);
-      this.container.appendChild(entry);
+      this.appendRow(entry, index);
       this.lastGroupedEntry = {
         element: entry,
         groupType: 'mouseInput',
@@ -286,18 +296,26 @@ export class LogViewer {
     else if (event.type === 'screenshotCapture') {
       this.lastGroupedEntry = null;
       const entry = createScreenshotEntry(event, index, this.screenshotStorage, t);
-      this.container.appendChild(entry);
+      this.appendRow(entry, index);
     }
     // グループ化しないイベント
     else {
       this.lastGroupedEntry = null;
       const entry = this.createLogEntry(event, index);
-      this.container.appendChild(entry);
+      this.appendRow(entry, index);
     }
 
-    if (this.autoScroll) {
-      this.scrollToBottom();
-    }
+    this.followTail();
+  }
+
+  /**
+   * 行を末尾に足す。状態契約 (docs/state-contract.md): 行が表す event の範囲を、0 始まりの生の index で
+   * `data-first-index` / `data-last-index` に出す (グループに足したときは `updateGroupedEntry` が後者を進める)
+   */
+  private appendRow(entry: HTMLElement, index: number): void {
+    entry.dataset.firstIndex = String(index);
+    entry.dataset.lastIndex = String(index);
+    this.container.appendChild(entry);
   }
 
   /**
@@ -312,6 +330,7 @@ export class LogViewer {
     this.lastGroupedEntry.lastIndex = index;
 
     const element = this.lastGroupedEntry.element;
+    element.dataset.lastIndex = String(index);
 
     if (this.lastGroupedEntry.groupType === 'sameType') {
       // 同種イベント: カウントバッジを更新
@@ -344,9 +363,7 @@ export class LogViewer {
       this.updateKeyInputDetails(element, event);
     }
 
-    if (this.autoScroll) {
-      this.scrollToBottom();
-    }
+    this.followTail();
   }
 
   /**
@@ -857,6 +874,15 @@ export class LogViewer {
     }
 
     return `"${formatted}"`;
+  }
+
+  /**
+   * 1 件を足した後に末尾へ追従する。`refreshLogs` の描き直しの最中は省く (描き終えてから 1 回だけ流す。#1078)
+   */
+  private followTail(): void {
+    if (this.autoScroll && !this.rebuilding) {
+      this.scrollToBottom();
+    }
   }
 
   /**
