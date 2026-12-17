@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { expect, type Page } from '@playwright/test';
+import { isProofExportFilename } from '@typedcode/shared';
 import JSZip from 'jszip';
 import { BOOT_TIMEOUT_MS, CASUAL_SESSION_DB, EditorApp, NEUTRAL_PATH } from '../helpers/app.js';
 import { runVerifyCliWithVerdicts } from '../helpers/verifyCli.js';
@@ -338,7 +339,8 @@ interface ExportedProof {
 
 async function readProofs(zipPath: string): Promise<ExportedProof[]> {
   const zip = await JSZip.loadAsync(await readFile(zipPath));
-  const entries = Object.keys(zip.files).filter((n) => n.endsWith('_proof.json') || /_proof_\d+\.json$/.test(n));
+  // proof の判定は helpers/app.ts の `listProofEntries` と同じ shared の規則 (#1091)
+  const entries = Object.keys(zip.files).filter(isProofExportFilename);
   return Promise.all(
     entries.map(async (entry) => {
       const proof = JSON.parse(await zip.files[entry]!.async('string')) as Omit<ExportedProof, 'entry'>;

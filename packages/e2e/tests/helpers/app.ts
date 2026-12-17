@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import JSZip from 'jszip';
 import type { Download, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { isProofExportFilename } from '@typedcode/shared';
 import { type DrainSample, formatDrainTrajectory, judgeDrain } from '../../scripts/drain-wait.mjs';
 
 /**
@@ -664,11 +665,23 @@ export async function installTermsAccepted(page: Page): Promise<void> {
   });
 }
 
-/** ZIP 内の `*_proof.json` エントリ名一覧。 */
+/**
+ * ZIP 内の proof のエントリ名一覧 (ZIP の並び = export したタブの順)。`<name>_proof.json` と、同名のタブに付く
+ * `<name>_proof_<N>.json` の両方を数える (#1091)。
+ */
 export async function listProofEntries(zipPath: string): Promise<string[]> {
   const buf = await readFileBuffer(zipPath);
   const zip = await JSZip.loadAsync(buf);
-  return Object.keys(zip.files).filter((n) => n.endsWith('_proof.json'));
+  return proofEntryNames(zip);
+}
+
+/**
+ * ZIP 内の proof のエントリ名。判定は shared の `isProofExportFilename` (verify-cli の ZIP 抽出と verify Web の読込が
+ * 使う規則) をそのまま使い、e2e に別の規則を持たない (#1091)。かつての `endsWith('_proof.json')` は同名のタブの
+ * `_proof_<N>.json` を数えず、ZIP 内の proof と CLI の判定の照合 (#1076) から外していた。
+ */
+function proofEntryNames(zip: JSZip): string[] {
+  return Object.keys(zip.files).filter(isProofExportFilename);
 }
 
 /** ZIP 内の全エントリ名一覧 (screenshots/ の有無確認などに使う)。 */
@@ -834,14 +847,14 @@ export async function readProofEvents(zipPath: string): Promise<ProofEvent[]> {
 }
 
 /**
- * ZIP 内の全 `*_proof.json` から events 配列を読み出す (全タブ export の proof ごとの検査用)。
- * キーは ZIP のエントリ名。
+ * ZIP 内の全 proof (`listProofEntries` と同じ判定。同名のタブの `_proof_<N>.json` も含む) から events 配列を
+ * 読み出す (全タブ export の proof ごとの検査用)。キーは ZIP のエントリ名。
  */
 export async function readAllProofEvents(zipPath: string): Promise<Map<string, ProofEvent[]>> {
   const buf = await readFileBuffer(zipPath);
   const zip = await JSZip.loadAsync(buf);
   const result = new Map<string, ProofEvent[]>();
-  for (const entryName of Object.keys(zip.files).filter((n) => n.endsWith('_proof.json'))) {
+  for (const entryName of proofEntryNames(zip)) {
     const proof = JSON.parse(await zip.files[entryName]!.async('string')) as {
       proof?: { events?: ProofEvent[] };
     };

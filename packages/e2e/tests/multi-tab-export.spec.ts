@@ -24,6 +24,40 @@ test('casual: 複数タブを ZIP export → CLI が全 proof を検証', async 
   const entries = await listProofEntries(zipPath);
   expect(entries.length).toBe(2);
 
+  expectEveryProofVerified(zipPath, entries);
+});
+
+/**
+ * 同名のタブ 2 つ (#1091): 2 つ目の proof は番号付きの `<name>_proof_1.json` になる (shared の `createExportNamer`)。
+ * `listProofEntries` がそれも proof として数え、CLI が 2 つとも 1 つずつ判定したことを照合する。名前が
+ * `_proof.json` で終わるエントリだけを数えていたころは、番号付きの proof が照合から外れ、CLI がその判定を
+ * 落としても気づけなかった。
+ */
+test('casual: 同名の 2 タブを ZIP export → 番号付きの proof も CLI が検証する', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+
+  await app.typeCode('let first = 1;\n');
+  await app.addTab();
+  await app.typeCode('let second = 2;\n');
+
+  // 2 つのタブを同じ名前にする (エディタは同名を拒まない)。
+  const [first, second] = await app.tabs();
+  await app.renameTab(second!.id, 'main');
+  await app.renameTab(first!.id, 'main');
+  expect((await app.tabs()).map((t) => t.filename)).toEqual(['main.c', 'main.c']);
+
+  const zipPath = await app.exportAllTabs();
+
+  // 番号の付いた 2 つ目の proof も数える。
+  const entries = await listProofEntries(zipPath);
+  expect([...entries].sort()).toEqual(['main_proof.json', 'main_proof_1.json']);
+
+  expectEveryProofVerified(zipPath, entries);
+});
+
+/** CLI (fast) が ZIP を exit 0 で通し、`entries` の各 proof にちょうど 1 つずつ有効な判定を返したことを確かめる。 */
+function expectEveryProofVerified(zipPath: string, entries: readonly string[]): void {
   // CLI は ZIP を直接受け取り、全 proof を検証して exit 0。
   const result = runVerifyCliWithResult(zipPath, ['--mode', 'fast']);
   const output = result.stdout + result.stderr;
@@ -33,4 +67,4 @@ test('casual: 複数タブを ZIP export → CLI が全 proof を検証', async 
     compareProofVerdicts(entries, result.results),
     `every proof in the ZIP gets exactly one passing verdict\n${output}`
   ).toEqual({ missing: [], unexpected: [], failed: [] });
-});
+}
