@@ -292,7 +292,7 @@ CI が `wrangler` を使ってデプロイするので、適切な権限の API 
 | `CLOUDFLARE_VERIFY_PROJECT_NAME` | verify 用の Cloudflare Pages のプロジェクト名 (**M3 で作成**したもの。#857。例: `typedcode-verify`) |
 | `CLOUDFLARE_AUTHOR_PROJECT_NAME` | author (作問画面) 用の Cloudflare Pages のプロジェクト名 (**M3 で作成**したもの。#858。例: `typedcode-author`) |
 
-verify と author は editor と別の Pages プロジェクト・別の origin で配信する ([ADR-0052](adr/0052-independent-app-packages-and-deployments.md))。プロジェクト名は `https://<branch>.<名前>.pages.dev` として公開の URL に出るので、secret ではなく variable に置く。variable なら secrets を持たない `build-preview` からも verify と author の URL を組んでビルドに埋め込める。どちらかが空のままだと `build-preview` / `deploy-staging` / `deploy-production` / `deploy-preview.yml` が最初の step で `::error::` を出して落ちる。2 つに同じプロジェクトを入れても落ちる (後から送った方が前の配信物を上書きするため)。
+verify と author は editor と別の Pages プロジェクト・別の origin で配信する ([ADR-0052](adr/0052-independent-app-packages-and-deployments.md))。プロジェクト名は `https://<branch>.<名前>.pages.dev` として公開の URL に出るので、secret ではなく variable に置く。variable なら secrets を持たない `build-preview` からも verify と author の URL を組んでビルドに埋め込める。どちらかが空のままだと `build-preview` / `publish-app.yml` (editor・verify・author の公開) / `deploy-preview.yml` が最初の step で `::error::` を出して落ちる。2 つに同じプロジェクトを入れても落ちる (後から送った方が前の配信物を上書きするため)。
 
 ```bash
 gh variable set CLOUDFLARE_VERIFY_PROJECT_NAME --body '<verify のプロジェクト名>'
@@ -331,7 +331,7 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
   | `VITE_API_URL` | staging Worker の URL (`https://typedcode-api-staging.<your-subdomain>.workers.dev`) |
   | `VITE_TURNSTILE_SITE_KEY` | Cloudflare の公開テスト用 Site Key `1x00000000000000000000AA` (常に通る。main push ごとに staging の実 URL をブラウザ E2E で通すため。[ADR-0049](adr/0049-staging-turnstile-testing-keys.md)) |
 
-- **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main push の `deploy-staging` と、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: staging` 経由でトークンを取り出せる (#582)
+- **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-staging-*` (publish-app.yml) と、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: staging` 経由でトークンを取り出せる (#582)
 
 #### Environment `production` (承認ゲート付き、`v*` タグの ref の `workflow_dispatch` でのみ動作)
 - Secrets:
@@ -367,7 +367,7 @@ npx wrangler pages project create typedcode --production-branch=main
 
 ### verify と author の Pages プロジェクト作成 (初回のみ。#857 / #858)
 
-verify と author は editor と別のプロジェクトへ送る。上と同じ方法でプロジェクトを 1 つずつ作り (例: `typedcode-verify` と `typedcode-author`)、その名前を M2 の repo variable `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` に入れる。production branch は `main` にする (deploy-production が `--branch=main` で送る)。
+verify と author は editor と別のプロジェクトへ送る。上と同じ方法でプロジェクトを 1 つずつ作り (例: `typedcode-verify` と `typedcode-author`)、その名前を M2 の repo variable `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` に入れる。production branch は `main` にする (`publish-production-*` の publish-app.yml が `--branch=main` で送る)。
 
 ```bash
 npx wrangler pages project create <verify のプロジェクト名> --production-branch=main
@@ -484,9 +484,10 @@ git push origin main
 GitHub Actions タブで:
 
 - ✓ `test` / `check` / `e2e`
-- ✓ `deploy-staging` (Workers staging + editor・verify・author の Pages の staging エイリアス)
+- ✓ `select-apps` と `publish-staging-workers` / `publish-staging-editor` / `publish-staging-verify` / `publish-staging-author` (Workers staging + editor・verify・author の Pages の staging エイリアス。アプリごとの job)
+- ✓ `e2e-staging`
 - ⊘ `build-preview` (skipped, push event のため。`Deploy Preview` workflow も PR の run ではないので skipped)
-- ⊘ `nightly-gate` / `deploy-production` (skipped, タグの ref の `workflow_dispatch` ではないため)
+- ⊘ `nightly-gate` / `release-gate` / `publish-production-*` (skipped, タグの ref の `workflow_dispatch` ではないため)
 
 すべて green なら、本番リリースは正式版の昇格 (`gh workflow run release.yml -f action=promote -f beta_tag=<beta タグ>`) か patch (`-f action=patch -f branch=release/A.B`) で、タグの ref の Deploy の run が承認待ちになります (手順は [CONTRIBUTING.md](../CONTRIBUTING.md)「リリース」「本番緊急修正」)。
 
@@ -515,9 +516,9 @@ PR の preview は、editor・verify・author をそれぞれのプロジェク�
 ### タグを打ったのに本番デプロイが走らない / 拒否される
 
 - タグの push では走らない。本番デプロイは、タグの ref を指定した `deploy.yml` の `workflow_dispatch` でだけ走る (昇格・patch の `release.yml` が起こす)。起こし直すなら `gh workflow run deploy.yml --ref <tag>`
-- タグが `-` を含まない `v` 始まりか (`v1.5.0`)。beta 形 (`-beta.N`) では `nightly-gate` / `deploy-production` が skipped になる
+- タグが `-` を含まない `v` 始まりか (`v1.5.0`)。beta 形 (`-beta.N`) では `nightly-gate` / `release-gate` / `publish-production-*` が skipped になる
 - タグのコミットの `deploy.yml` が `workflow_dispatch` を持つか。`workflow_dispatch` が入る前 (#844 より前) のコミットに打ったタグでは起こせない
-- タグの位置 (`deploy-production` の `node scripts/release.mjs verify-tag` で拒否される): 正式版 `vA.B.0` は main の祖先、patch `vA.B.P` は `release/A.B` の祖先で `vA.B.0` の子孫であること
+- タグの位置 (`release-gate` の `node scripts/release.mjs verify-tag` で拒否される): 正式版 `vA.B.0` は main の祖先、patch `vA.B.P` は `release/A.B` の祖先で `vA.B.0` の子孫であること
 - `production` Environment の Deployment branches/tags 制限に tag rule `v*` が含まれているか (branch のみに絞るとタグデプロイが拒否される)。
 
 ### 本番デプロイが Pages の preview 扱いになる

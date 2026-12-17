@@ -24,7 +24,7 @@ name: Release
 # nightly 自身が Issue に集めているので、ここでは赤にしない)。git・API の失敗は赤にする。
 #
 # 既定のトークン (GITHUB_TOKEN) が作ったタグの push は他のワークフローを起こさない。beta 形のタグでは
-# production へ配信しない (deploy.yml の nightly-gate / deploy-production は `-` を含むタグで走らない)。
+# production へ配信しない (deploy.yml の nightly-gate / release-gate / publish-production-* は `-` を含むタグで走らない)。
 # 打ったタグは消せない (ruleset)。打ち間違えたら消さずに、次の番号で前へ進める。
 on:
   schedule:
