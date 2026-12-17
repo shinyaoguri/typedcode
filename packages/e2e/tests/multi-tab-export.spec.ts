@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { compareProofVerdicts } from '../scripts/proof-verdicts.mjs';
-import { EditorApp, listProofEntries } from './helpers/app.js';
+import { EditorApp, listProofEntries, tamperFirstContentChange, writeZipVariant } from './helpers/app.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -34,7 +34,52 @@ test('casual: 複数タブを ZIP export → CLI が全 proof を検証', async 
  * 落としても気づけなかった。
  */
 test('casual: 同名の 2 タブを ZIP export → 番号付きの proof も CLI が検証する', async ({ page }) => {
-  const app = new EditorApp(page);
+  const zipPath = await exportSameNameTabs(new EditorApp(page));
+
+  // 番号の付いた 2 つ目の proof も数える。
+  const entries = await listProofEntries(zipPath);
+  expect([...entries].sort()).toEqual(['main_proof.json', 'main_proof_1.json']);
+
+  expectEveryProofVerified(zipPath, entries);
+});
+
+/**
+ * 同名のタブ 2 つの ZIP の書き換え (#1108): `writeZipVariant` の `renameProof` は番号を保って改名し
+ * (`main_proof_1.json` → `renamed_proof_1.json`)、`mutateProof` は番号付きの proof も書き換える。2 つの proof を
+ * verify-cli が両方とも拒否することで、両方に改ざんが入ったことを見る。以前の `writeZipVariant` は名前が
+ * `_proof.json` で終わるエントリだけを書き換え、番号付きの proof は改名も改ざんもせずにそのまま残していた。
+ */
+test('casual: 同名の 2 タブの ZIP を writeZipVariant で改名・改ざんすると、番号を保って改名され CLI が 2 件とも拒否する', async ({
+  page,
+}) => {
+  const zipPath = await exportSameNameTabs(new EditorApp(page));
+
+  const variant = await writeZipVariant(zipPath, { renameProof: 'renamed', mutateProof: tamperFirstContentChange });
+  const entries = await listProofEntries(variant);
+  expect([...entries].sort()).toEqual(['renamed_proof.json', 'renamed_proof_1.json']);
+
+  // 改ざんした proof は exit 1 で拒否する (負のオラクル)。
+  const result = runVerifyCliWithResult(variant, ['--mode', 'fast']);
+  const output = result.stdout + result.stderr;
+  expect(result.exitCode, `tampered proofs must be rejected\n${output}`).toBe(1);
+  // 2 つとも判定が返り、2 つとも無効 (片方だけを書き換えていれば failed は 1 件になる)。
+  expect(
+    compareProofVerdicts(entries, result.results),
+    `both renamed proofs are judged and rejected\n${output}`
+  ).toEqual({
+    missing: [],
+    unexpected: [],
+    failed: ['renamed_proof.json', 'renamed_proof_1.json'],
+  });
+  // どちらも改ざんで落ちる (改名で読めなくなったのではない)。落ちる層は verify-cli の `failedCheck`。
+  expect(result.results.map((r) => [r.filename, r.failedCheck]).sort(), output).toEqual([
+    ['renamed_proof.json', 'metadata'],
+    ['renamed_proof_1.json', 'metadata'],
+  ]);
+});
+
+/** casual で 2 タブに打鍵し、両方を `main` (`main.c`) に改名して全タブ ZIP を export する。保存パスを返す。 */
+async function exportSameNameTabs(app: EditorApp): Promise<string> {
   await app.openCasualFresh();
 
   await app.typeCode('let first = 1;\n');
@@ -47,14 +92,8 @@ test('casual: 同名の 2 タブを ZIP export → 番号付きの proof も CLI
   await app.renameTab(first!.id, 'main');
   expect((await app.tabs()).map((t) => t.filename)).toEqual(['main.c', 'main.c']);
 
-  const zipPath = await app.exportAllTabs();
-
-  // 番号の付いた 2 つ目の proof も数える。
-  const entries = await listProofEntries(zipPath);
-  expect([...entries].sort()).toEqual(['main_proof.json', 'main_proof_1.json']);
-
-  expectEveryProofVerified(zipPath, entries);
-});
+  return app.exportAllTabs();
+}
 
 /** CLI (fast) が ZIP を exit 0 で通し、`entries` の各 proof にちょうど 1 つずつ有効な判定を返したことを確かめる。 */
 function expectEveryProofVerified(zipPath: string, entries: readonly string[]): void {

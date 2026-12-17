@@ -4,7 +4,7 @@
 
 ```
 tests/
-├── helpers/app.ts        # EditorApp ページオブジェクト + ZIP/proof 読み出しヘルパ (ZIP 内の proof の判定は shared の `isProofExportFilename` をそのまま使う = `_proof.json` と同名のタブの `_proof_N.json`。#1091)
+├── helpers/app.ts        # EditorApp ページオブジェクト + ZIP/proof 読み出しヘルパ (ZIP 内の proof の判定は、読み出しも `writeZipVariant` の書き換えも shared の `isProofExportFilename` をそのまま使う = `_proof.json` と同名のタブの `_proof_N.json`。#1091 / #1108。spec の中で proof の名前を選ぶときも同じ関数を使う)
 ├── helpers/verifyCli.ts  # tsx で verify-cli/src/cli.ts を直接実行 (build 待ち不要。dist は verify-cli の test:dist が担保)
 ├── helpers/frozenProofs.ts  # shared の凍結 proof (typing-proof@1) を、検証 Web と verify-cli に渡すファイルとして書き出す (改ざんは書き出すコピーにだけ。#934。試験の `exam` と exam-package@1・legacy の試験 proof も。#941)
 ├── helpers/verifyWeb.ts  # VerifyWebApp: 検証 Web を開き #file-input に ZIP/JSON を渡し、data-* の状態契約だけを読む

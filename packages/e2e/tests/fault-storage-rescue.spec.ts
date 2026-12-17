@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
+import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readZipEntryText } from './helpers/app.js';
 import { loadExamFixture } from './helpers/examFixture.js';
 import { injectQuotaExceeded, quotaFailureCount } from './helpers/faults.js';
@@ -11,7 +12,7 @@ import { injectQuotaExceeded, quotaFailureCount } from './helpers/faults.js';
  * 同期状態が `failed` になっても、救出ボタンでメモリ上の最新のコードを `RESCUE_TC<ts>.zip` として持ち出せる。
  *
  * - `src/` の各ファイルが、エディタの内容 (`__tcTestSnapshot` の content) と一致する
- * - 証明ではない: `*_proof.json` が無く、manifest (`rescue-manifest.json`) が `notAProof: true` でタブ数が合う
+ * - 証明ではない: proof の名前のエントリ (`*_proof.json` / `*_proof_N.json`) が無く、manifest (`rescue-manifest.json`) が `notAProof: true` でタブ数が合う
  * - casual は設定メニュー (`#settings-btn` → `#rescue-download-btn`。#779 で DL メニューから移した)、exam は
  *   問題パネル (`#problem-rescue-btn`。提出の入口の隣) から出す
  *
@@ -44,7 +45,8 @@ async function rescue(page: Page, route: 'settingsMenu' | 'problemPanel'): Promi
 /** 救出 ZIP が証明を含まず、`src/` がエディタの各タブの内容と一致することを確かめる */
 async function expectRescueMatchesEditor(app: EditorApp, zipPath: string, mode: string): Promise<void> {
   const entries = await listZipEntries(zipPath);
-  expect(entries.filter((e) => e.endsWith('_proof.json'))).toEqual([]);
+  // 番号付きの名前 (同名のタブの `_proof_<N>.json`) も proof として拒む (#1108)
+  expect(entries.filter(isProofExportFilename)).toEqual([]);
 
   const manifest = JSON.parse(await readZipEntryText(zipPath, 'rescue-manifest.json')) as RescueManifest;
   expect(manifest).toMatchObject({ schema: 'typedcode-rescue/2', notAProof: true, mode });

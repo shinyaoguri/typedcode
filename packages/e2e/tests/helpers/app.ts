@@ -676,9 +676,9 @@ export async function listProofEntries(zipPath: string): Promise<string[]> {
 }
 
 /**
- * ZIP 内の proof のエントリ名。判定は shared の `isProofExportFilename` (verify-cli の ZIP 抽出と verify Web の読込が
- * 使う規則) をそのまま使い、e2e に別の規則を持たない (#1091)。かつての `endsWith('_proof.json')` は同名のタブの
- * `_proof_<N>.json` を数えず、ZIP 内の proof と CLI の判定の照合 (#1076) から外していた。
+ * ZIP 内の proof のエントリ名 (ZIP の並び)。判定は shared の `isProofExportFilename` (verify-cli の ZIP 抽出と verify Web の
+ * 読込が使う規則) をそのまま使い、e2e に別の規則を持たない (#1091 / #1108)。かつての「名前が `_proof.json` で終わる」
+ * 判定は同名のタブの `_proof_<N>.json` を見ず、ZIP 内の proof と CLI の判定の照合 (#1076) から外していた。
  */
 function proofEntryNames(zip: JSZip): string[] {
   return Object.keys(zip.files).filter(isProofExportFilename);
@@ -703,7 +703,8 @@ export async function readZipEntryText(zipPath: string, entryName: string): Prom
 /**
  * ZIP から最初の proof.json を取り出し、`mutate` で書き換えた JSON を一時ファイルに
  * 書き出してパスを返す。改ざん検出 (負のオラクル) シナリオ用。`mutate` を省くと
- * 無改ざんの proof.json をそのまま書き出す (positive control 用)。
+ * 無改ざんの proof.json をそのまま書き出す (positive control 用)。「最初の proof」は ZIP の並びで先頭の proof
+ * (`proofEntryNames`)。export はタブの順に書くので、先頭の proof の名前には番号が付かない。
  */
 export async function extractProofJson(
   zipPath: string,
@@ -711,8 +712,8 @@ export async function extractProofJson(
 ): Promise<string> {
   const buf = await readFileBuffer(zipPath);
   const zip = await JSZip.loadAsync(buf);
-  const entryName = Object.keys(zip.files).find((n) => n.endsWith('_proof.json'));
-  if (!entryName) throw new Error(`no *_proof.json in ${zipPath}`);
+  const [entryName] = proofEntryNames(zip);
+  if (!entryName) throw new Error(`no proof entry in ${zipPath}`);
   const raw = await zip.files[entryName]!.async('string');
   const proof = JSON.parse(raw) as Record<string, unknown>;
   if (mutate) mutate(proof);
@@ -726,10 +727,11 @@ export async function extractProofJson(
  * export ZIP を読み、書き換えた ZIP を一時ファイルに書き出してパスを返す (verify Web に ZIP の
  * まま渡す改ざん / 破損シナリオ用。`extractProofJson` の ZIP 版)。
  *
- * - `mutateProof`: ZIP 内の全 `*_proof.json` を JSON として書き換える (hash は再計算しない)
- * - `renameProof`: proof のエントリ名のベースを置き換える (`<base>_proof.json`)。同じ export から
- *   作った ZIP を 2 つ同時に verify Web へ入れると、表示名 (`data-filename`) が同じになって
- *   どちらの行か区別できないため
+ * - `mutateProof`: ZIP 内の全 proof (`listProofEntries` と同じ判定。同名のタブの `_proof_<N>.json` も含む) を
+ *   JSON として書き換える (hash は再計算しない)
+ * - `renameProof`: proof のエントリ名のベースを置き換える (`<base>_proof.json`。番号付きの名前は番号を保って
+ *   `<base>_proof_<N>.json`。#1108)。同じ export から作った ZIP を 2 つ同時に verify Web へ入れると、表示名
+ *   (`data-filename`) が同じになってどちらの行か区別できないため
  * - `extraEntries`: 追加するエントリ (名前 → 中身の文字列。壊れた proof の注入など)
  * - `dropEntry`: true を返したエントリを書き出さない (スクリーンショットの剥ぎ取りなど。#722)
  */
@@ -749,15 +751,14 @@ export async function writeZipVariant(
   for (const [name, entry] of Object.entries(src.files)) {
     if (entry.dir) continue;
     if (opts.dropEntry?.(name)) continue;
-    if (name.endsWith('_proof.json')) {
+    if (isProofExportFilename(name)) {
       let raw = await entry.async('string');
       if (opts.mutateProof) {
         const proof = JSON.parse(raw) as Record<string, unknown>;
         opts.mutateProof(proof);
         raw = JSON.stringify(proof);
       }
-      const dest = opts.renameProof ? name.replace(/[^/]*_proof\.json$/, `${opts.renameProof}_proof.json`) : name;
-      out.file(dest, raw);
+      out.file(opts.renameProof ? renameProofEntry(name, opts.renameProof) : name, raw);
     } else {
       out.file(name, await entry.async('uint8array'));
     }
@@ -767,6 +768,17 @@ export async function writeZipVariant(
   const dest = join(dir, opts.outName ?? 'variant.zip');
   await writeFile(dest, await out.generateAsync({ type: 'nodebuffer' }));
   return dest;
+}
+
+/**
+ * proof のエントリ名のベースを `base` に置き換える。ディレクトリと番号 (`_proof_<N>`) は保つ (#1108)。番号を落とすと、
+ * 同名のタブの 2 つの proof が同じ名前になり、後から書いた方が先の方を上書きする。
+ */
+function renameProofEntry(name: string, base: string): string {
+  return name.replace(
+    /[^/]*_proof(_\d+)?\.json$/i,
+    (_match, suffix: string | undefined) => `${base}_proof${suffix ?? ''}.json`
+  );
 }
 
 /**
@@ -829,8 +841,8 @@ export function claimsRootAnchor(proof: object): boolean {
 export async function readProofJson(zipPath: string): Promise<Record<string, unknown>> {
   const buf = await readFileBuffer(zipPath);
   const zip = await JSZip.loadAsync(buf);
-  const entryName = Object.keys(zip.files).find((n) => n.endsWith('_proof.json'));
-  if (!entryName) throw new Error(`no *_proof.json in ${zipPath}`);
+  const [entryName] = proofEntryNames(zip);
+  if (!entryName) throw new Error(`no proof entry in ${zipPath}`);
   return JSON.parse(await zip.files[entryName]!.async('string')) as Record<string, unknown>;
 }
 
@@ -838,8 +850,8 @@ export async function readProofJson(zipPath: string): Promise<Record<string, unk
 export async function readProofEvents(zipPath: string): Promise<ProofEvent[]> {
   const buf = await readFileBuffer(zipPath);
   const zip = await JSZip.loadAsync(buf);
-  const entryName = Object.keys(zip.files).find((n) => n.endsWith('_proof.json'));
-  if (!entryName) throw new Error(`no *_proof.json in ${zipPath}`);
+  const [entryName] = proofEntryNames(zip);
+  if (!entryName) throw new Error(`no proof entry in ${zipPath}`);
   const proof = JSON.parse(await zip.files[entryName]!.async('string')) as {
     proof?: { events?: ProofEvent[] };
   };

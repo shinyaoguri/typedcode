@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, writeZipVariant } from './helpers/app.js';
 import { VerifyWebApp, proofNames, typeAndExport } from './helpers/verifyWeb.js';
 
@@ -139,7 +140,7 @@ test.describe('検証のキャンセル (#331)', () => {
     await web.cancelVerification();
 
     const settled = await web.waitSettled(3, 240_000);
-    const proofs = settled.filter((s) => s.filename.endsWith('_proof.json'));
+    const proofs = settled.filter((s) => isProofExportFilename(s.filename));
     expect(proofs, JSON.stringify(settled)).toHaveLength(3);
     expect(proofs.find((s) => s.filename === target)?.status, JSON.stringify(settled)).toBe('cancelled');
     for (const other of proofs.filter((s) => s.filename !== target)) {

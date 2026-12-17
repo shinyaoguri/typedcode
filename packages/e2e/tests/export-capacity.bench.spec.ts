@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import JSZip from 'jszip';
 import { test, type Browser, type Download, type Page } from '@playwright/test';
+import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
@@ -502,7 +503,7 @@ test('export capacity: real typing session and verify-cli positive control @benc
   };
   if (zipPath) {
     const zip = await JSZip.loadAsync(readFileSync(zipPath));
-    const name = Object.keys(zip.files).find((n) => n.endsWith('_proof.json')) as string;
+    const name = Object.keys(zip.files).find(isProofExportFilename) as string;
     const text = await zip.files[name]!.async('string');
     const proof = JSON.parse(text) as { proof: { events: Array<{ type: string }> }; checkpoints?: unknown[] };
     const events = proof.proof.events;

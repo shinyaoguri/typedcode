@@ -158,7 +158,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 |---|---|---|
 | 1 | happy-path.spec.ts | /casual で入力 (括弧含む) → export → CLI 検証 pass、Pure Typing: YES |
 | 1b | happy-path-ja.spec.ts | 同じ往復を ja-JP・Asia/Tokyo で (`<html lang="ja">` を確認、verify-cli は fast)。他の spec は config で en-US・UTC に固定 (#597) |
-| 9 | multi-tab-export.spec.ts | 複数タブ ZIP export → CLI が全 proof を検証 (同名の 2 タブで番号付きの `_proof_1.json` も。#1091) |
+| 9 | multi-tab-export.spec.ts | 複数タブ ZIP export → CLI が全 proof を検証 (同名の 2 タブで番号付きの `_proof_1.json` も。#1091)。同名の 2 タブの ZIP を `writeZipVariant` で改名・改ざんすると番号を保って改名され、CLI が 2 件とも拒否する (#1108) |
 | 10 | tamper-detection.spec.ts | export 済み proof を改ざん → CLI が exit 1 (負のオラクル) |
 
 **Phase B (入力完全性)**

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
+import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, claimsRootAnchor, listProofEntries } from './helpers/app.js';
 import { injectApiFault } from './helpers/faults.js';
 import type { ApiFault } from './helpers/faults.js';
@@ -19,10 +20,10 @@ import { runVerifyCli, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * verify-cli は `--mode fast` なので integrity の上限は `partial` (PoSW を再計算しない = #214)。
  */
 
-/** 全 `*_proof.json` をトップレベルごと読む (rootAnchored / sessionStartToken をタブごとに見る)。 */
+/** 全 proof (`*_proof.json` / `*_proof_N.json`) をトップレベルごと読む (rootAnchored / sessionStartToken をタブごとに見る)。 */
 async function readAllProofJson(zipPath: string): Promise<Array<Record<string, unknown>>> {
   const zip = await JSZip.loadAsync(await readFile(zipPath));
-  const names = Object.keys(zip.files).filter((n) => n.endsWith('_proof.json'));
+  const names = Object.keys(zip.files).filter(isProofExportFilename);
   return Promise.all(
     names.map(async (n) => JSON.parse(await zip.files[n]!.async('string')) as Record<string, unknown>)
   );
