@@ -37,7 +37,7 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  * 実行 (専用の playwright.deployed.config.ts。既定・build の config からは外してある):
  *   E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.typedcode-verify.pages.dev \
  *     E2E_DEPLOYED_AUTHOR_URL=https://staging.typedcode-author.pages.dev npm run test:deployed -w @typedcode/e2e
- * CI では deploy.yml の e2e-staging job が、deploy-staging が出したその deploy の URL (editor・verify・author) を渡す。
+ * CI では deploy.yml の e2e-staging job が、publish-staging-{editor,verify,author} が出したその deploy の URL (editor・verify・author) を渡す。
  */
 
 /** verify の配信物のルート (playwright.deployed.config.ts が未設定なら止める) */

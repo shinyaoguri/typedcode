@@ -26,7 +26,7 @@ name: Deploy Preview
 # 使う前にシェルで文字種を検査し、検査済みの値だけを step output で後続へ渡す。
 #
 # 残るリスク (このファイルの範囲外): main に入った依存の install script は、deploy.yml の
-# deploy-staging / deploy-production で同じ job のトークンと同居する。ここはレビュー
+# publish-app.yml (publish-staging-* / publish-production-*) で同じ job のトークンと同居する。ここはレビュー
 # (依存の追加・更新の PR) とリリースの承認 (production 環境の required reviewers) で守る。
 #
 # 注: workflow_run は default branch にあるこのファイルでしか発火しない。このファイルを変える
