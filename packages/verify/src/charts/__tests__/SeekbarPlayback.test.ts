@@ -662,3 +662,42 @@ describe('SeekbarController preview keeps the replay rules and escaping (#960 / 
     expect([...m.code.querySelectorAll('.line-number')].map((el) => el.textContent)).toEqual(['1', '2']);
   });
 });
+
+describe('SeekbarController.clear for an answer without readable events (#1098)', () => {
+  it('stops the previous answer playback so that it no longer rewrites the preview of the answer on screen', () => {
+    vi.useFakeTimers();
+    const s = mountWithCallbacks(contractEvents(), 'abcd');
+    s.seekbar.seekTo(0);
+    s.seekbar.play();
+    vi.advanceTimersByTime(TICK_MS * 2);
+    expect(previewText(s.code)).toBe('ab');
+
+    // TabController.renderResult と同じ順: 結果パネルが表示中の答案の本文を書いてから、シークバーを片付ける
+    new ResultPanel().render(resultData('unreadable answer'));
+    s.onSeek.mockClear();
+    s.seekbar.clear();
+
+    // 次の tick を待たずに止まる
+    expect(s.seekbar.getIsPlaying()).toBe(false);
+    expect(s.onPlayStateChange.mock.lastCall).toEqual([false]);
+    vi.advanceTimersByTime(TICK_MS * 10);
+    expect(s.onSeek).not.toHaveBeenCalled();
+    expect(s.code.textContent).toContain('unreadable answer');
+  });
+
+  it("hides the seekbar and drops the previous answer's range, position and key moments", () => {
+    const s = mountWithCallbacks(contractEvents(), 'abcd');
+    s.seekbar.setKeyMoments([{ kind: 'longest-pause', fromEventIndex: 2, timestamp: 1000, value: 2000 }]);
+    s.seekbar.seekTo(2);
+    const slider = document.getElementById('seekbar-slider') as HTMLInputElement;
+    const markers = document.getElementById('seekbar-markers')!;
+    expect(markers.children).toHaveLength(1);
+
+    s.seekbar.clear();
+
+    expect(document.getElementById('chart-seekbar')!.style.display).toBe('none');
+    expect({ max: slider.max, value: slider.value }).toEqual({ max: '0', value: '0' });
+    expect(markers.children).toHaveLength(0);
+    expect(s.seekbar.getEvents()).toEqual([]);
+  });
+});

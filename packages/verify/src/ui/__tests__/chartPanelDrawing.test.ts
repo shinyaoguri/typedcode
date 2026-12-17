@@ -6,6 +6,9 @@
  * 見ていないパネルの集計と描画は結果の表示を遅らせる (#1077)。TabController (答案の表示) と ResultPanel
  * (タブの選択) を AppController と同じ配線でつなぎ、どのチャートを、どの答案で、いつ描いたかを見る。
  * 描画バッファの寸法そのものはレイアウトの無い happy-dom では測れないので E2E (`verify-web-charts.spec.ts`) が見る。
+ *
+ * 読めるイベントの無い答案では、チャートの区画 (グラフ・共通統計・シークバー) ごと隠して前の答案のものを残さず、
+ * 読める答案に戻ったら区画を出してから描く (#1098)。シークバーは実物 (index.html の要素) を使う。
  */
 
 import { readFileSync } from 'node:fs';
@@ -14,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import type { StoredEvent } from '@typedcode/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartPanelName } from '../../charts/DeferredChartPanels.js';
+import { SeekbarController } from '../../charts/SeekbarController.js';
 import { runProofVerification } from '../../services/proofVerification.js';
 import { UIStateManager } from '../../state/UIStateManager.js';
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
@@ -37,16 +41,30 @@ function eventCountOf(proof: ProofFile): number {
   return (proof.proof as { events: unknown[] }).events.length;
 }
 
+/** 1 件の `sequence` を文字列にした proof (#1098 の例)。`verifyEventArrayStructure` が invalid を返し、読める events は 0 件 */
+const UNREADABLE = {
+  ...SHORT,
+  proof: {
+    ...SHORT.proof,
+    events: (SHORT.proof as unknown as { events: Record<string, unknown>[] }).events.map((e, i) =>
+      i === 1 ? { ...e, sequence: String(e.sequence) } : e
+    ),
+  },
+} as unknown as ProofFile;
+
 interface DrawCall {
   chart: ChartPanelName;
   eventCount: number;
   /** 描いた瞬間に、そのチャートのパネルが表示されていたか */
   panelShown: boolean;
+  /** 描いた瞬間に、チャートの区画 (`#chart-section`) が表示されていたか (#1098) */
+  sectionShown: boolean;
 }
 
 let panel: ResultPanel;
 let controller: TabController;
 let tabManager: VerifyTabManager;
+let seekbar: SeekbarController;
 let draws: DrawCall[];
 
 function fakeChart(chart: ChartPanelName) {
@@ -56,9 +74,26 @@ function fakeChart(chart: ChartPanelName) {
         chart,
         eventCount: events.length,
         panelShown: document.getElementById(`panel-${chart}`)!.classList.contains('active'),
+        sectionShown: chartSection().style.display !== 'none',
       });
     },
+    // シークバーが初期化のときに統合グラフのマーカーを外す
+    clearMarker: () => {},
   };
+}
+
+function chartSection(): HTMLElement {
+  return document.getElementById('chart-section')!;
+}
+
+function chartStatsAttributes(): Record<string, string | undefined> {
+  const { keydownCount, mouseEventCount } = document.getElementById('chart-stats')!.dataset;
+  return { keydownCount, mouseEventCount };
+}
+
+function sliderRange(): { max: string; value: string } {
+  const slider = document.getElementById('seekbar-slider') as HTMLInputElement;
+  return { max: slider.max, value: slider.value };
 }
 
 /** 検証済みのタブを足して表示する (検証キューの完了と同じく、結果と proof を持ったタブを開く) */
@@ -99,13 +134,34 @@ beforeEach(() => {
     timeline: fakeChart('timeline'),
     mouse: fakeChart('mouse'),
   };
+  // 要素の対応は ChartController.initialize と同じ
+  const byId = (id: string) => document.getElementById(id);
+  seekbar = new SeekbarController({
+    floatingSeekbar: byId('chart-seekbar'),
+    slider: byId('seekbar-slider') as HTMLInputElement | null,
+    progressBar: byId('seekbar-progress'),
+    timeDisplay: byId('seekbar-time'),
+    eventCountDisplay: byId('seekbar-event-count'),
+    startButton: byId('seekbar-start'),
+    prevButton: byId('seekbar-prev'),
+    playButton: byId('seekbar-play'),
+    playIcon: byId('play-icon'),
+    nextButton: byId('seekbar-next'),
+    endButton: byId('seekbar-end'),
+    speedButton: byId('seekbar-speed'),
+    markersContainer: byId('seekbar-markers'),
+    contentPreview: document.querySelector<HTMLElement>('#code-preview code'),
+  });
   controller = new TabController({
     tabManager,
     uiState: new UIStateManager(),
     resultPanel: panel,
+    // シークバーの初期化が本文を読むアクティブタブ。無ければ events から再構成する
+    tabBar: { getActiveTabId: () => null },
     getIntegratedChart: () => charts.integrated,
     getTimelineChart: () => charts.timeline,
     getMouseChart: () => charts.mouse,
+    getSeekbarController: () => seekbar,
   } as unknown as TabControllerDependencies);
   // AppController と同じ配線
   panel.onChartTabShown = (tab) => controller.handleChartTabShown(tab);
@@ -113,6 +169,7 @@ beforeEach(() => {
 
 afterEach(() => {
   panel.stopProgressTimer();
+  seekbar.destroy();
   vi.restoreAllMocks();
 });
 
@@ -120,7 +177,9 @@ describe('chart panels drawn on demand (#1073 / #1077)', () => {
   it('draws only the selected chart when a result is shown', async () => {
     await showAnswer('a', SHORT);
 
-    expect(draws).toEqual([{ chart: 'integrated', eventCount: eventCountOf(SHORT), panelShown: true }]);
+    expect(draws).toEqual([
+      { chart: 'integrated', eventCount: eventCountOf(SHORT), panelShown: true, sectionShown: true },
+    ]);
   });
 
   it('draws a hidden chart only after its panel is shown, with the answer on screen', async () => {
@@ -130,7 +189,9 @@ describe('chart panels drawn on demand (#1073 / #1077)', () => {
 
     clickChartTab('timeline');
 
-    expect(draws).toEqual([{ chart: 'timeline', eventCount: eventCountOf(LONG), panelShown: true }]);
+    expect(draws).toEqual([
+      { chart: 'timeline', eventCount: eventCountOf(LONG), panelShown: true, sectionShown: true },
+    ]);
   });
 
   it('redraws the selected chart with the next answer and leaves the hidden ones for later', async () => {
@@ -140,7 +201,7 @@ describe('chart panels drawn on demand (#1073 / #1077)', () => {
 
     await showAnswer('b', LONG);
 
-    expect(draws).toEqual([{ chart: 'mouse', eventCount: eventCountOf(LONG), panelShown: true }]);
+    expect(draws).toEqual([{ chart: 'mouse', eventCount: eventCountOf(LONG), panelShown: true, sectionShown: true }]);
     expect(drawnEvents()).toEqual({ 'panel-mouse': String(eventCountOf(LONG)) });
   });
 
@@ -155,5 +216,45 @@ describe('chart panels drawn on demand (#1073 / #1077)', () => {
 
     expect(draws).toEqual([]);
     expect(drawnEvents()).toEqual({});
+  });
+});
+
+describe('chart section for an answer without readable events (#1098)', () => {
+  it("hides the chart section and drops the previous answer's chart stats", async () => {
+    await showAnswer('a', LONG);
+    expect(chartStatsAttributes().keydownCount).toBeDefined();
+
+    await showAnswer('unreadable', UNREADABLE);
+
+    expect(chartSection().style.display).toBe('none');
+    expect(chartSection().dataset.state).toBe('no-readable-events');
+    expect(chartStatsAttributes()).toEqual({ keydownCount: undefined, mouseEventCount: undefined });
+  });
+
+  it("drops the previous answer's seekbar range and position", async () => {
+    await showAnswer('a', LONG);
+    expect(sliderRange()).toEqual({ max: String(eventCountOf(LONG)), value: String(eventCountOf(LONG)) });
+
+    await showAnswer('unreadable', UNREADABLE);
+
+    expect(sliderRange()).toEqual({ max: '0', value: '0' });
+    expect(seekbar.getEvents()).toEqual([]);
+  });
+
+  it('shows the chart section before drawing the selected chart when an answer with readable events follows', async () => {
+    await showAnswer('a', SHORT);
+    clickChartTab('timeline');
+    await showAnswer('unreadable', UNREADABLE);
+    draws.length = 0;
+
+    await showAnswer('b', LONG);
+
+    expect(draws).toEqual([
+      { chart: 'timeline', eventCount: eventCountOf(LONG), panelShown: true, sectionShown: true },
+    ]);
+    expect(chartSection().style.display).toBe('');
+    expect(chartSection().dataset.state).toBeUndefined();
+    expect(chartStatsAttributes().keydownCount).toBeDefined();
+    expect(sliderRange()).toEqual({ max: String(eventCountOf(LONG)), value: String(eventCountOf(LONG)) });
   });
 });
