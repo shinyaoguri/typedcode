@@ -82,7 +82,7 @@ ADR-0026 (2026-06-29) で軽量 Git Flow (main=リリース, develop=常時統�
 - 公開するアプリは `workflow_dispatch` の入力 `apps` で選ぶ (既定は全部)。main の push は全アプリを staging へ出し、main の ref の dispatch は選んだアプリを staging へ、正式版と patch のタグの ref の dispatch は選んだアプリを production へ出す (例: `gh workflow run deploy.yml --ref main -f apps=author`、`gh workflow run deploy.yml --ref <tag> -f apps=verify`)。タグの付け方と production へ出る契機は [ADR-0055](0055-release-channels-and-calendar-versioning.md) のまま変えない
 - 上の「リリースゲート」はそのまま残す。タグの ref でも test / check / e2e を再実行し、タグの位置の検証 (2 の祖先照合。今は `scripts/release.mjs verify-tag`) は環境を持たない `release-gate` job に移した。production の公開の job はどれも test / check / e2e / nightly-gate / release-gate を待ち、Environment `production` の承認を受ける
 - 同じアプリと環境への公開は直列にし (job の concurrency `publish-<app>-<environment>`)、他のアプリの公開は止めない。editor は Worker を呼ぶので workers の後に出す
-- 保存した成果物への復旧は [#1105](https://github.com/shinyaoguri/typedcode/issues/1105) で足す。手順は CONTRIBUTING の「公開の単位はアプリ + 環境」と「本番を戻す」
+- 保存した成果物への復旧は [#1105](https://github.com/shinyaoguri/typedcode/issues/1105) で足した (`restore.yml`。アプリと環境を指定し、鍵の信頼情報が違う版と形式の下限より前の版へは戻さない)。手順は CONTRIBUTING の「公開の単位はアプリ + 環境」と「本番を戻す」
 
 ## References
 

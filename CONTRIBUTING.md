@@ -265,50 +265,61 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.P-beta.N
 
 ## 本番を戻す (ロールバック)
 
-本番が壊れて fix を待てないときは、Cloudflare に残っている直前のデプロイへ戻す (#656)。タグも CI も通さないので数分で済む。戻すのは応急処置で、**その後に fix を入れて次の patch を出し、前へ進める**のは下の「本番緊急修正」と同じ (タグは付け替えない)。
+本番が壊れて fix を待てないときは、保存済みの成果物へ戻す (#656 / #1105)。タグも CI も通さないので数分で済む。戻すのは応急処置で、**その後に fix を入れて次の版を出し、前へ進める** (出し方は上の「リリース」と下の「本番緊急修正」。タグは付け替えない)。
 
 **戻す順序は Pages → Workers (deploy の逆順)**。まず Pages (editor / verify / author) だけを戻すのが基本で、それで直らず Worker 側が原因と分かったときに Worker も戻す。「新しい Worker + 1 つ前の editor / verify」は動くことが不変条件で保証されている ([packages/workers/AGENTS.md](packages/workers/AGENTS.md) の不変条件 10) が、逆の「1 つ前の Worker + 新しい editor / verify」は保証しない。Worker だけを戻すときは、そのリリースで editor / verify が Worker の新しい API や応答に依存していないかを先に確かめる (`git diff <前のタグ> <今のタグ> -- packages/workers/src`)。
 
-**書き手の版より前へ Pages を戻さない** (#937、ADR-0053 §5)。#937 を含む正式版から、editor と作問画面は `typing-proof@1` / `exam-package@1` を書く。読み手 (editor の復元と試験のゲート・検証 Web・verify-cli) も同じ正式版で新形式に対応したので、それより前の production デプロイへ Pages を戻すと、すでに学生・教員の手元にある新形式の proof・問題パッケージ・記録中のタブを、戻した editor と検証 Web が読めない。その版より前の振る舞いが要る不具合は、戻さずに fix を入れた patch で前へ進める。Worker の legacy の発行は #938 (#916 D6) で撤去するまで残る (切り替えより前の editor と、復元した legacy のタブが使う)。
+**書き手の版より前へ Pages を戻さない** (#937、ADR-0053 §5)。#937 を含む正式版から、editor と作問画面は `typing-proof@1` / `exam-package@1` を書く。読み手 (editor の復元と試験のゲート・検証 Web・verify-cli) も同じ正式版で新形式に対応したので、それより前の production デプロイへ Pages を戻すと、すでに学生・教員の手元にある新形式の proof・問題パッケージ・記録中のタブを、戻した editor と検証 Web が読めない。その版より前の振る舞いが要る不具合は、戻さずに fix を入れた patch で前へ進める。`restore.yml` はこの下限 (#949 の squash merge `756711a`) を含まないコミットへは戻さない (下の「拒否されたら」)。Worker の legacy の発行は #938 (#916 D6) で撤去するまで残る (切り替えより前の editor と、復元した legacy のタブが使う)。
 
-以下、`<project>` は Pages のプロジェクト名。editor は GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値、verify はリポジトリの variable `CLOUDFLARE_VERIFY_PROJECT_NAME` の値 (#857)、author は variable `CLOUDFLARE_AUTHOR_PROJECT_NAME` の値 (#858)。3 つは別のプロジェクトなので、Pages は壊れたものだけを戻せる (複数を戻すなら、それぞれで同じ操作をする)。互いへのリンクと editor の `/verify`・`/author` の転送は origin を指すだけなので、1 つだけを戻しても外れない。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
+以下、`<project>` は Pages のプロジェクト名。editor は GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値、verify はリポジトリの variable `CLOUDFLARE_VERIFY_PROJECT_NAME` の値 (#857)、author は variable `CLOUDFLARE_AUTHOR_PROJECT_NAME` の値 (#858)。3 つは別のプロジェクトなので、Pages は壊れたものだけを戻せる (複数を戻すなら、アプリごとに同じ操作をする)。互いへのリンクと editor の `/verify`・`/author` の転送は origin を指すだけなので、1 つだけを戻しても外れない。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
 
-### production
+### Pages (editor・verify・author): `restore.yml`
+
+Pages のアプリは [`restore.yml`](.github/workflows/restore.yml) で、アプリと環境を指定して 1 つずつ戻す。戻るのは指定したアプリだけで、他のアプリと Workers の配信は変わらない。
+
+```bash
+# staging: 戻す先の main の Deploy の run を選ぶ (その run が戻すアプリを公開していること。main の push の run は全アプリを出す)
+gh run list --workflow deploy.yml --branch main -L 10
+gh workflow run restore.yml -f app=author -f environment=staging -f target=<run ID>
+
+# production: 戻す先の production デプロイを選ぶ (Source 列が commit。上が新しい)
+cd packages/workers
+npx wrangler pages deployment list --project-name <project> --environment production
+gh workflow run restore.yml -f app=editor -f environment=production -f target=<deployment ID>
+#    → Actions の Restore app の run で、Environment "production" の承認を押す (公開と同じ承認)
+
+# 結果は run の summary (app・commit・digest・配信 ID・配信後検査・戻す元・置き換えた現役) と、成果物 publish-record-<app>-<environment>
+```
+
+- **staging** は、その run が保存した成果物 (`publish-app.yml` の `<app>-staging`) を、再ビルドせずに `--branch=staging` で送り直す。送る前に dist を記録の digest と照合し、一致しなければ送らない。Cloudflare の rollback は production デプロイにしか効かない (staging は `--branch=staging` の preview デプロイ) ので、送り直す形にしている
+- **production** は Cloudflare の rollback API で、Cloudflare に残っている成功した production デプロイへ戻す (再ビルドも送り直しもしない)
+- 同じアプリと環境への公開 (`deploy.yml`) とは直列になる (job の concurrency `publish-<app>-<environment>`)。記録は公開と同じ形で、戻す元と置き換えた現役が足される
+- 前へ戻すとき (戻した版から新しい版へ) も同じ操作で、新しい方の run・デプロイを target にする
+- 成果物は staging が 30 日、production が 90 日で消える。staging で成果物の消えた run へ戻すなら、その run の `publish-staging-<app>` job を再実行して build から出し直す (`gh run rerun <run-id> --job <job-id>`)。元のデプロイとバイト単位では同じにならない (`__BUILD_DATE__` とアセット名が変わり、secrets も再実行の時点の値を使う)。この経路は下の検査を通らないので、先に手元で `node scripts/publish-guard.mjs check --target <その run の commit> --current <現役の commit>` を打って確かめる (全履歴が要る)
+- **v2027.2.0 より前の production (v1.5.x) は `restore.yml` で戻せない**。`release/1.5` のコミットは下の形式の下限を含まないので拒否される (v1.5.x の production は、verify と author を editor に重ねた 1 つのプロジェクトでもある)。その間は、Cloudflare のダッシュボードの Workers & Pages → `<project>` → Deployments → All deployments で、戻す先の行の ⋯ → "Rollback to this deployment" を選ぶ
+
+**拒否されたら、戻さずに fix を出して前へ進む**。`restore.yml` は、送る前に [`scripts/publish-guard.mjs`](scripts/publish-guard.mjs) で次を検査し、どれかに当たれば何も送らずに赤で終わる (理由は run の annotation と log に出る):
+
+- **鍵の信頼情報が違う**: 戻す先のコミットと現役のコミット (Cloudflare のデプロイに記録されたもの) で、`packages/shared/src/checkpointKeys/` か `packages/shared/src/examAuthorityKeys/` が違う。Pages のバンドルは鍵の registry を埋め込んでいるので、戻すと鍵の失効・追加まで巻き戻る ([ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) §2)。差分は `git diff <戻す先> <現役> -- packages/shared/src/checkpointKeys packages/shared/src/examAuthorityKeys`
+- **形式の下限より前**: 戻す先のコミットが #949 (`756711a`) を含まない (上の「書き手の版より前へ Pages を戻さない」)
+- **成果物が記録と一致しない** (staging): dist が `manifest.sha256` と違う、`manifest.sha256` の sha256 が記録の digest と違う、記録の app・environment・commit が戻すものと違う
+- **target が違う** (staging): main の `deploy.yml` の push / workflow_dispatch の run でない (fork の PR の run は、同じ名前の成果物を上げられる)
+
+当たったときは、壊れた振る舞いを直す fix を main に入れ、staging は main の push で、production は次の版 (上の「リリース」の昇格か、下の「本番緊急修正」の patch) で前へ進める。鍵を失効させた後に壊れたなら、失効を残したまま直す (古い成果物へ戻すと、失効させた鍵を信頼し直すことになる)。
+
+### Workers
+
+Workers は `restore.yml` の対象外。Worker 側が原因と分かったときだけ、wrangler で戻す (`<env>` は `staging` か `production`)。
 
 ```bash
 cd packages/workers
-
-# 1. Pages: 戻す先の production デプロイを探す (Source 列が commit。上が新しい)
-npx wrangler pages deployment list --project-name <project> --environment production
-#    → ダッシュボードの Workers & Pages → <project> → Deployments → All deployments で、
-#      戻す先の行の ⋯ → "Rollback to this deployment" (確認ダイアログが出る)
-#    API なら POST /accounts/{account_id}/pages/projects/<project>/deployments/{deployment_id}/rollback
-
-# 2. Workers (Worker 側が原因のときだけ): 戻す先の版を探して戻す
-npx wrangler versions list --config wrangler.production.toml
-npx wrangler rollback <version-id> --config wrangler.production.toml --message "<戻す理由>"
-npx wrangler deployments status --config wrangler.production.toml   # 現役の版を確認
+npx wrangler versions list --config wrangler.<env>.toml
+npx wrangler rollback <version-id> --config wrangler.<env>.toml --message "<戻す理由>"
+npx wrangler deployments status --config wrangler.<env>.toml   # 現役の版を確認
 ```
 
-- Pages の rollback の対象は**成功した production デプロイ**だけ。前へ戻すとき (fix のタグを待たずに戻した版から最新へ戻す) も同じ操作で新しい方を選べる
 - `wrangler rollback` は `--message` を付けると確認の対話を飛ばす。版 ID を省くと 1 つ前の版になる。戻せるのは直近 100 版まで。前へ戻すときも同じコマンドで新しい版の ID を指定する
-- 前のタグの定義で出し直したいときは、そのタグの run の `publish-production-<app>` job を再実行してもよい (`gh run rerun <run-id> --job <job-id>`。build から走り、承認も要るので数分〜)。アプリごとの job なので、出し直すのは選んだアプリだけ
-
-### staging
-
-Pages のロールバックは production デプロイにしか効かない (staging は `--branch=staging` の preview デプロイなので対象外)。staging の Pages は、前の main の run の `publish-staging-<app>` job (`<app>` は editor・verify・author) を再実行して出し直す。アプリごとの job なので、戻るのは再実行したアプリだけ。Workers も戻すなら `publish-staging-workers` も再実行する (GitHub の再実行は、その job を needs に持つ job も走らせるので、workers を再実行すると editor も出し直される)。再実行は build からやり直すので、元のデプロイとバイト単位では同じにならない (`__BUILD_DATE__` が再実行の時刻になり、アセット名も変わる)。GitHub の secrets も再実行の時点の値を使う。1 回は 1 分弱で終わる (#656 の予行で実測)。
-
-```bash
-# Pages: 戻す先の main の run と、戻すアプリの publish-staging-<app> の job ID を引いて再実行する
-gh run list --workflow deploy.yml --branch main -L 5
-gh run view <run-id> --json jobs --jq '.jobs[] | select(.name | startswith("publish-staging-author")) | .databaseId'
-gh run rerun <run-id> --job <job-id>
-# 前へ戻すときは最新の run の publish-staging-<app> を同じように再実行する
-
-# Workers だけ: production と同じコマンドを wrangler.staging.toml で
-npx wrangler versions list --config wrangler.staging.toml
-npx wrangler rollback <version-id> --config wrangler.staging.toml --message "<戻す理由>"
-```
+- staging で `publish-staging-workers` job を再実行して出し直すこともできる。GitHub の再実行は、その job を needs に持つ job も走らせるので、editor も build から出し直される (その editor は上の検査を通らない)
 
 ### 戻るもの・戻らないもの
 

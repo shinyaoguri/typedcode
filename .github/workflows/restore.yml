@@ -1,0 +1,322 @@
+name: Restore app
+
+# 1 つのアプリを 1 つの環境で、保存済みの成果物へ戻す (#1105 / #859 / ADR-0052 §2)。手で起こす (workflow_dispatch) だけ:
+#   gh workflow run restore.yml -f app=author -f environment=staging -f target=<deploy.yml の run ID>
+#   gh workflow run restore.yml -f app=editor -f environment=production -f target=<Pages の deployment ID>
+# 使い方・拒否されたときにすること・戻るものと戻らないものは CONTRIBUTING.md「本番を戻す」。
+#
+# 戻し方:
+#   staging    — target は deploy.yml の run ID。その run の publish-app.yml が上げた成果物 `<app>-staging` (dist と
+#                manifest.sha256) と記録 `publish-record-<app>-staging` を download し、digest を照合してから、再ビルドせずに
+#                `--branch=staging` で送り直す (Cloudflare の rollback は production の deployment にしか効かない)。
+#                成果物の保存期間 (30 日) を過ぎた run へは戻せない
+#   production — target は Pages の production の deployment ID。Cloudflare の rollback API で、Cloudflare に残っている成功した
+#                production の deployment へ戻す (再ビルドも送り直しもしない)
+# Workers は対象にしない (`wrangler rollback` の手順のまま)。
+#
+# 送る前の検査 (scripts/publish-guard.mjs)。どれかに当たれば、何も送らずに落ちる:
+#   - staging の target が、このリポジトリの main の deploy.yml の push / workflow_dispatch の run であること (source-run)
+#   - 成果物が、記録の digest・app・environment・commit と一致すること (verify-artifact)
+#   - 戻す先と現役のコミットで鍵の信頼情報が同じで、戻す先が形式の下限 (#949) を含むこと (check)。
+#     現役のコミットは Cloudflare の deployment に記録されたもの (staging は branch が staging の最新の成功、production は
+#     プロジェクトの canonical_deployment)。staging は送り直すときに戻す先のコミットを記録するので、戻した後も中身と一致する
+#
+# 直列化と記録は publish-app.yml と同じ。job の concurrency `publish-<app>-<environment>` はリポジトリ全体で効くので、
+# deploy.yml の同じアプリと環境への公開と待ち合う (他のアプリは止めない)。記録は summary の表・`::notice`・成果物
+# `publish-record-<app>-<environment>` に、publish-app.yml と同じ項目と、戻す元・置き換えた現役を残す。
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 戻すアプリ (Workers は対象外。CONTRIBUTING.md「本番を戻す」)
+        type: choice
+        required: true
+        options:
+          - editor
+          - verify
+          - author
+      environment:
+        description: 戻す環境
+        type: choice
+        required: true
+        options:
+          - staging
+          - production
+      target:
+        description: 戻す先 (staging は deploy.yml の run ID、production は Pages の deployment ID)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: restore ${{ inputs.app }} (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    # 注: Environment "production" の承認待ち時間は timeout-minutes に含まれない (job 開始 = 承認後)。実行時間のみの上限。
+    timeout-minutes: 15
+    # secrets と承認は環境のもの (production は publish と同じく承認が要る)。Deployment を作るのは editor だけ (理由は
+    # publish-app.yml の同じ箇所)
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.app == 'editor' && (inputs.environment == 'production' && 'https://typedcode.dev' || 'https://staging.typedcode.pages.dev') || '' }}
+      deployment: ${{ inputs.app == 'editor' }}
+    concurrency:
+      group: publish-${{ inputs.app }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # 別の run (deploy.yml) の成果物を download し、その run を読む
+      actions: read
+      deployments: write
+    env:
+      APP: ${{ inputs.app }}
+      TARGET_ENV: ${{ inputs.environment }}
+      TARGET: ${{ inputs.target }}
+      # 戻すアプリの Pages のプロジェクト名 (publish-app.yml と同じ式)。式は `a && x || b && y || z` の形で、editor の secret
+      # が空だと author のプロジェクト名へ落ちるので、2 つ目の step で元の値と照らしてから使う
+      PAGES_PROJECT: ${{ inputs.app == 'editor' && secrets.CLOUDFLARE_PROJECT_NAME || inputs.app == 'verify' && vars.CLOUDFLARE_VERIFY_PROJECT_NAME || vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
+    steps:
+      # 送る前の検査 (publish-guard.mjs) と形式の下限は、checkout した ref のものを使う。main 以外の ref から起こすと、
+      # 古いか書き換えた検査で戻せてしまうので、main の ref だけで走らせる (gh workflow run は既定で main。
+      # staging は Environment の Deployment branches でも main に絞っている。docs/setup.md)。
+      # target は API の URL と download の run ID に入るので、形を確かめてから使う (値はログに出さない)
+      - name: Require the main ref and a known app, environment and target
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::restore.yml は main の ref で起こす (受け取った ref: $GITHUB_REF。gh workflow run restore.yml --ref main)"
+            exit 1
+          fi
+          case "$APP" in
+            editor|verify|author) ;;
+            *) echo "::error::app は editor / verify / author のどれか (Workers は wrangler rollback で戻す)"; exit 1 ;;
+          esac
+          case "$TARGET_ENV" in
+            staging)
+              if [[ ! "$TARGET" =~ ^[1-9][0-9]{0,19}$ ]]; then
+                echo "::error::staging の target は deploy.yml の run ID (数字。gh run list --workflow deploy.yml --branch main で引く)"
+                exit 1
+              fi
+              ;;
+            production)
+              if [[ ! "$TARGET" =~ ^[0-9A-Za-z-]+$ ]]; then
+                echo "::error::production の target は Pages の deployment ID (npx wrangler pages deployment list で引く)"
+                exit 1
+              fi
+              ;;
+            *) echo "::error::environment は staging / production のどちらか"; exit 1 ;;
+          esac
+
+      - name: Require the Pages project name
+        env:
+          EDITOR_PROJECT: ${{ secrets.CLOUDFLARE_PROJECT_NAME }}
+          VERIFY_PROJECT: ${{ vars.CLOUDFLARE_VERIFY_PROJECT_NAME }}
+          AUTHOR_PROJECT: ${{ vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
+        run: |
+          case "$APP" in
+            editor) name=CLOUDFLARE_PROJECT_NAME; expected="$EDITOR_PROJECT" ;;
+            verify) name=CLOUDFLARE_VERIFY_PROJECT_NAME; expected="$VERIFY_PROJECT" ;;
+            *) name=CLOUDFLARE_AUTHOR_PROJECT_NAME; expected="$AUTHOR_PROJECT" ;;
+          esac
+          if [[ ! "$expected" =~ ^[a-z0-9][a-z0-9-]*$ ]] || [ "$PAGES_PROJECT" != "$expected" ]; then
+            echo "::error::$name ($APP の Pages のプロジェクト名) が空か、プロジェクト名の形でない (docs/setup.md の M2 / M3)"
+            exit 1
+          fi
+
+      # publish-guard.mjs check が戻す先・現役・形式の下限の祖先関係と tree を git で読むので、全履歴を取る
+      # (浅いと下限のコミットが無く、check は通さずに拒否する)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ inputs.environment == 'staging' && 'npm' || '' }}
+
+      # staging は wrangler で送り直すので、package-lock.json の wrangler を入れる (publish-app.yml と同じ版で送る)。
+      # production は curl で Cloudflare の API を呼ぶだけで、publish-guard.mjs と post-deploy-check.mjs は標準の
+      # モジュールだけを使うので入れない
+      - name: Install dependencies
+        if: inputs.environment == 'staging'
+        run: npm ci --include=optional
+
+      - name: Check the run to restore from
+        id: source
+        if: inputs.environment == 'staging'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET" > "$RUNNER_TEMP/source-run.json"
+          node scripts/publish-guard.mjs source-run --run "$RUNNER_TEMP/source-run.json" --repository "$GITHUB_REPOSITORY"
+
+      # 展開先は workspace の外 (runner.temp)。成果物は publish-app.yml が packages/<app>/ を根に上げたもので、
+      # dist/ と manifest.sha256 が並ぶ。その run が戻すアプリを公開していない (apps で選ばなかった) か、保存期間を
+      # 過ぎていると、ここで見つからずに落ちる
+      - name: Download the saved build
+        if: inputs.environment == 'staging'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.app }}-staging
+          path: ${{ runner.temp }}/restore-build
+          run-id: ${{ inputs.target }}
+          github-token: ${{ github.token }}
+
+      - name: Download the publish record
+        if: inputs.environment == 'staging'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: publish-record-${{ inputs.app }}-staging
+          path: ${{ runner.temp }}/restore-record
+          run-id: ${{ inputs.target }}
+          github-token: ${{ github.token }}
+
+      # dist から一覧を作り直して保存された manifest.sha256 と比べ、その sha256 を記録の digest と比べる。
+      # 一致しなければ exit 1 で、送る step へ進まない
+      - name: Verify the saved build against its publish record
+        id: artifact
+        if: inputs.environment == 'staging'
+        env:
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          node scripts/publish-guard.mjs verify-artifact \
+            --dir "$RUNNER_TEMP/restore-build" \
+            --record "$RUNNER_TEMP/restore-record/publish-record.json" \
+            --app "$APP" --environment staging --commit "$SOURCE_COMMIT"
+
+      # Pages API (https://api.cloudflare.com/client/v4/accounts/<account>/pages/projects/<project>/...) から、
+      # production では戻す先の deployment (`deployments/<id>`) と現役 (プロジェクトの canonical_deployment)、staging では
+      # 現役 (`deployments?env=preview` のうち branch が staging の最新の成功) を引く。応答の検査と取り出しは publish-guard.mjs
+      # (success が false なら、応答の errors を添えて落ちる)
+      - name: Read the deployments from Cloudflare
+        id: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT"
+          get() {
+            if ! curl -sS --retry 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -o "$1" "$2"; then
+              echo "::error::Cloudflare の Pages API に届かない"
+              exit 1
+            fi
+          }
+          if [ "$TARGET_ENV" = production ]; then
+            get "$RUNNER_TEMP/target-deployment.json" "$api/deployments/$TARGET"
+            node scripts/publish-guard.mjs deployment --role target --environment production --id "$TARGET" \
+              --response "$RUNNER_TEMP/target-deployment.json"
+            get "$RUNNER_TEMP/active.json" "$api"
+          else
+            get "$RUNNER_TEMP/active.json" "$api/deployments?env=preview"
+          fi
+          node scripts/publish-guard.mjs deployment --role active --environment "$TARGET_ENV" \
+            --response "$RUNNER_TEMP/active.json"
+
+      # 鍵の信頼情報が違うか、戻す先が形式の下限を含まなければ、戻さずに落ちる (fix を出して前へ進む)
+      - name: Refuse to roll back key trust or the proof format
+        env:
+          TARGET_COMMIT: ${{ inputs.environment == 'staging' && steps.source.outputs.commit || steps.cloudflare.outputs.target-commit }}
+          ACTIVE_COMMIT: ${{ steps.cloudflare.outputs.active-commit }}
+        run: node scripts/publish-guard.mjs check --target "$TARGET_COMMIT" --current "$ACTIVE_COMMIT"
+
+      # 照合した成果物をそのまま送り直す。--commit-hash は戻す先のコミット (現役の判定と記録が中身と一致する)。
+      # command の ${{ }} の直接展開と --commit-message の形は deploy-preview.yml の同じ step のコメントのとおり
+      # (wrangler-action はシェルを介さない)。展開するのは形を確かめた値だけ
+      - name: Deploy the saved build to Cloudflare Pages
+        id: pages-deploy
+        if: inputs.environment == 'staging'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy ${{ runner.temp }}/restore-build/dist --project-name=${{ env.PAGES_PROJECT }} --branch=staging --commit-hash=${{ steps.source.outputs.commit }} --commit-message="${{ steps.source.outputs.commit }}"
+
+      # POST .../deployments/<id>/rollback (body は空の JSON)。戻せるのは成功した production の deployment だけで、
+      # 上の step が確かめている。応答の deployment ID を記録に残す (取れなければ戻す先の ID)
+      - name: Roll back the production deployment
+        id: rollback
+        if: inputs.environment == 'production'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_ID: ${{ steps.cloudflare.outputs.target-id }}
+        run: |
+          set -euo pipefail
+          response="$RUNNER_TEMP/rollback.json"
+          status="$(curl -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+            --data '{}' -o "$response" -w '%{http_code}' \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT/deployments/$TARGET_ID/rollback")"
+          if [ "$(jq -r '.success' "$response" 2>/dev/null)" != true ]; then
+            echo "::error::Cloudflare の rollback が失敗した (HTTP $status): $(jq -c '.errors' "$response" 2>/dev/null || echo '応答を読めない')"
+            exit 1
+          fi
+          id="$(jq -r '.result.id // empty' "$response")"
+          echo "id=${id:-$TARGET_ID}" >> "$GITHUB_OUTPUT"
+
+      # 戻した deployment の不変 URL で見る (staging は送り直した deployment、production は戻す先の deployment)。
+      # 転送先の origin は publish-app.yml の同じ step と同じ値 (ビルドに渡した VITE_VERIFY_URL / VITE_AUTHOR_URL)
+      - name: Check the deployed app
+        id: check
+        run: node scripts/post-deploy-check.mjs
+        env:
+          CHECK_APP: ${{ inputs.app }}
+          PAGES_URL: ${{ inputs.environment == 'staging' && steps.pages-deploy.outputs.deployment-url || steps.cloudflare.outputs.target-url }}
+          VERIFY_ORIGIN: ${{ inputs.environment == 'production' && 'https://verify.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_VERIFY_PROJECT_NAME) }}
+          AUTHOR_ORIGIN: ${{ inputs.environment == 'production' && 'https://author.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_AUTHOR_PROJECT_NAME) }}
+
+      # publish-app.yml と同じ項目 (commit は戻した中身のコミット) に、戻す元と置き換えた現役を足す。
+      # 送った後は、配信後検査が落ちても記録を残す
+      - name: Record the restore
+        if: ${{ !cancelled() && (steps.pages-deploy.outcome == 'success' || steps.rollback.outcome == 'success') }}
+        env:
+          COMMIT: ${{ inputs.environment == 'staging' && steps.source.outputs.commit || steps.cloudflare.outputs.target-commit }}
+          DIGEST: ${{ steps.artifact.outputs.digest }}
+          DEPLOYMENT_ID: ${{ inputs.environment == 'staging' && steps.pages-deploy.outputs.pages-deployment-id || steps.rollback.outputs.id }}
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
+          REPLACED_ID: ${{ steps.cloudflare.outputs.active-id }}
+          REPLACED_COMMIT: ${{ steps.cloudflare.outputs.active-commit }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$DEPLOYMENT_ID" =~ ^[0-9A-Za-z-]+$ ]]; then
+            echo "::warning::$APP の配信 ID を取り出せない (記録の配信 ID が空になる)"
+            DEPLOYMENT_ID=""
+          fi
+          jq -n \
+            --arg app "$APP" --arg environment "$TARGET_ENV" --arg ref "$REF_NAME" --arg commit "$COMMIT" \
+            --arg digest "$DIGEST" --arg deployment_id "$DEPLOYMENT_ID" --arg check "$CHECK_OUTCOME" \
+            --arg run_id "$RUN_ID" --arg run_attempt "$RUN_ATTEMPT" \
+            --arg source "$TARGET" --arg replaced_id "$REPLACED_ID" --arg replaced_commit "$REPLACED_COMMIT" \
+            '{app: $app, environment: $environment, ref: $ref, commit: $commit,
+              digest: (if $digest == "" then null else $digest end),
+              deployment_id: (if $deployment_id == "" then null else $deployment_id end),
+              post_deploy_check: $check, run_id: ($run_id | tonumber), run_attempt: ($run_attempt | tonumber),
+              restore: {source: $source, replaced: {deployment_id: $replaced_id, commit: $replaced_commit}}}' \
+            > "$RUNNER_TEMP/publish-record.json"
+          {
+            echo "### restore: $APP → $TARGET_ENV"
+            echo
+            echo "| app | environment | commit | digest | 配信 ID | 配信後検査 |"
+            echo "|---|---|---|---|---|---|"
+            echo "| $APP | $TARGET_ENV | \`$COMMIT\` | \`${DIGEST:--}\` | \`${DEPLOYMENT_ID:--}\` | $CHECK_OUTCOME |"
+            echo
+            echo "戻す元: \`$TARGET\` ($([ "$TARGET_ENV" = staging ] && echo 'deploy.yml の run' || echo 'Pages の deployment'))。置き換えた現役: 配信 ID \`$REPLACED_ID\`、commit \`$REPLACED_COMMIT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=restore $APP ($TARGET_ENV)::commit=$COMMIT digest=${DIGEST:--} deployment=${DEPLOYMENT_ID:--} check=$CHECK_OUTCOME from=$TARGET replaced=$REPLACED_ID"
+
+      - name: Upload the publish record
+        if: ${{ !cancelled() && (steps.pages-deploy.outcome == 'success' || steps.rollback.outcome == 'success') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publish-record-${{ inputs.app }}-${{ inputs.environment }}
+          path: ${{ runner.temp }}/publish-record.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: ${{ inputs.environment == 'production' && 90 || 30 }}
