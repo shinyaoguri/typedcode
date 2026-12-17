@@ -250,7 +250,7 @@ jobs:
           sudo "$(command -v node)" scripts/drop-apt-sources.mjs
           npx playwright install --with-deps chromium
 
-      # `npm run test` (e2e) は終了の見張り (packages/e2e/scripts/exit-watch.mjs) の下で走る。テストの後 120 秒たっても
+      # `npm run test` (e2e) は終了の見張り (packages/e2e/scripts/exit-watch.mjs) の下で走る。テストの後 DEFAULT_GRACE_MS (exit-watch.mjs) たっても
       # ランナーが終わらなければ、待機箇所の診断をこの step のログに出して exit 1 で止める (timeout-minutes の取り消しを待たない。#1068)
       - name: Run E2E shard ${{ matrix.shard }}/${{ strategy.job-total }} (editor → export → verify-cli / verify Web)
         run: npm run test -w @typedcode/e2e -- --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
