@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import {
   TWO_PROBLEMS,
   appendToEditor,
@@ -46,6 +46,37 @@ interface HookWindow {
 
 async function saveActive(page: Page): Promise<void> {
   await page.locator('#author-save-btn').click();
+}
+
+/**
+ * 要素の直下の childList の変化 (子要素の置き換え) を数え始め、それまでの回数を読む関数を返す (#1082)。
+ * MutationObserver の記録は microtask で callback へ渡るので、callback で受けた数と takeRecords の数を足す。
+ */
+async function countChildListChanges(locator: Locator): Promise<() => Promise<number>> {
+  type Observed = HTMLElement & { __tcChildList?: { count: number; observer: MutationObserver } };
+  await locator.evaluate((el) => {
+    const state = { count: 0, observer: null as unknown as MutationObserver };
+    state.observer = new MutationObserver((records) => {
+      state.count += records.length;
+    });
+    state.observer.observe(el, { childList: true });
+    (el as Observed).__tcChildList = state;
+  });
+  return () =>
+    locator.evaluate((el) => {
+      const state = (el as Observed).__tcChildList!;
+      state.count += state.observer.takeRecords().length;
+      return state.count;
+    });
+}
+
+/** 左右に分割し、右の群 (群 1) を Markdown のプレビューにする (左右とも `path` を開いた状態から) */
+async function splitWithPreviewOnRight(page: Page, path: string): Promise<void> {
+  await openFromExplorer(page, path, 'statement');
+  await page.locator('#author-split-btn').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', path);
+  await editorGroup(page, 1).locator('[data-action="view-preview"]').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-view', 'preview');
 }
 
 test('/author: OPFS のフォルダに保存し、読み直した後に前回のフォルダで再開して同じ内容を読める', async ({ page }) => {
@@ -231,4 +262,201 @@ test('/author: 同じ文書を左右の群で開き、Markdown は群ごとに�
   await editorGroup(page, 1).locator('[data-action="close-group"]').click();
   await expect(editorGroup(page, 1)).toBeHidden();
   await expect(tab(page, 'p1.md', 0)).toHaveAttribute('data-dirty', 'true');
+});
+
+test('/author: 分割の隣で別の文書を打っても、本文の変わらない Markdown のプレビューは描き直さない (#1082)', async ({
+  page,
+}) => {
+  await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
+  await splitWithPreviewOnRight(page, 'p1.md');
+  // 左の群にフォーカスを移してから p2.md を開く (右は p1.md のプレビューのまま)
+  await editorGroup(page, 0).locator('.view-lines').click();
+  await openFromExplorer(page, 'p2.md', 'statement');
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-view', 'edit');
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-view', 'preview');
+
+  const preview = editorGroup(page, 1).locator('.author-preview');
+  const before = await preview.innerHTML();
+  const replacements = await countChildListChanges(preview);
+
+  // 左に 1 文字ずつ 10 回打つ
+  await appendToEditor(page, 'x');
+  for (let i = 1; i < 10; i++) await page.keyboard.insertText('x');
+  await expect.poll(async () => ((await documentState(page, 'p2.md'))?.text.match(/x/g) ?? []).length).toBe(10);
+  // 編集した側の未保存の印は今までどおり付く
+  await expect(tab(page, 'p2.md', 0)).toHaveAttribute('data-dirty', 'true');
+  expect(await replacements()).toBe(0);
+  expect(await preview.innerHTML()).toBe(before);
+
+  // 右の文書そのものを左で編集すれば、右はすぐ描き直す (数え方が効いていることの確かめにもなる)
+  await tab(page, 'p1.md', 0).click();
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-active-path', 'p1.md');
+  await appendToEditor(page, '\n\nNEW');
+  await expect(preview).toContainText('NEW');
+  expect(await replacements()).toBeGreaterThan(0);
+});
+
+test('/author: 同じ文書を左右で開くと、空にする・元に戻す・読み直し・表示の作り直しがすぐ右のプレビューに出る (#1082)', async ({
+  page,
+}) => {
+  await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
+  await splitWithPreviewOnRight(page, 'p1.md');
+  const preview = editorGroup(page, 1).locator('.author-preview');
+  await expect(preview).toContainText('数列の最大値を出力する。');
+
+  // 左で全文を消すと、右も空になる
+  await editorGroup(page, 0).locator('.view-lines').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await documentState(page, 'p1.md'))?.text).toBe('');
+  await expect.poll(() => preview.innerHTML()).toBe('');
+
+  // 元に戻すと、右も元の本文に戻る
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await documentState(page, 'p1.md'))?.dirty).toBe(false);
+  await expect(preview).toContainText('数列の最大値を出力する。');
+
+  // 外部で変わったファイルを読み直すと、右も読み直した本文になる
+  await appendToEditor(page, '追記');
+  await writeFolderFileExternally(page, FOLDER, 'p1.md', '# 外部で書き換えた\n');
+  await saveActive(page);
+  await dialog(page, 'conflict').locator('[data-action="reload"]').click();
+  await expect(preview).toContainText('外部で書き換えた');
+  await expect(preview).not.toContainText('数列の最大値');
+
+  // 表示を作り直しても (テキスト → プレビュー)、本文は前と同じでも描く
+  await editorGroup(page, 1).locator('[data-action="view-edit"]').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-view', 'edit');
+  await editorGroup(page, 1).locator('[data-action="view-preview"]').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-view', 'preview');
+  await expect(preview).toContainText('外部で書き換えた');
+});
+
+test('/author: Markdown のプレビューは本文の危険な属性・要素を除いて描く (#1082 / ADR-0012)', async ({ page }) => {
+  await openAuthorFolder(page, FOLDER, {
+    ...TWO_PROBLEMS,
+    'p1.md': [
+      '# 危険な本文',
+      '',
+      '<img src="missing.png" onerror="window.__tcXss = 1">',
+      '',
+      '<a href="javascript:window.__tcXss = 2" onclick="window.__tcXss = 3">リンク</a>',
+      '',
+      '<script>window.__tcXss = 4</script>',
+      '',
+    ].join('\n'),
+  });
+  await openFromExplorer(page, 'p1.md', 'statement');
+  await editorGroup(page, 0).locator('[data-action="view-preview"]').click();
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-view', 'preview');
+  const preview = editorGroup(page, 0).locator('.author-preview');
+  // 本文は描かれている (見出し・画像・リンクの文字)
+  await expect(preview.locator('h1')).toHaveText('危険な本文');
+  await expect(preview.locator('img')).toHaveCount(1);
+  await expect(preview.locator('a')).toHaveText('リンク');
+  // 危険な属性・要素は残らない
+  await expect(preview.locator('[onerror], [onclick], script, a[href^="javascript:"]')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __tcXss?: number }).__tcXss)).toBeUndefined();
+});
+
+/**
+ * #1083 の再現の手順: 左の群で p2.md・p1.md の順に開き、p1.md を表示したまま分割する。
+ * 左 = [p2.md, p1.md] (p1.md を表示)、右 = [p1.md] で、右の群がアクティブになる。
+ * 群は mousedown / focusin でアクティブになるので、反対側の群のタブを押すと、群の切り替えと click が 1 回の操作に重なる
+ */
+async function splitWithTwoTabsOnLeft(page: Page): Promise<void> {
+  await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
+  await openFromExplorer(page, 'p2.md', 'statement');
+  await openFromExplorer(page, 'p1.md', 'statement');
+  await page.locator('#author-split-btn').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+}
+
+test('/author: 分割中に反対側の群のタブを 1 回クリックするとその文書に切り替わり、もう片方の群の文書と表示は変わらない (#1083)', async ({
+  page,
+}) => {
+  await splitWithTwoTabsOnLeft(page);
+  await editorGroup(page, 1).locator('[data-action="view-preview"]').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-view', 'preview');
+
+  // 右がアクティブなまま、左の p2.md のファイル名を通常の 1 クリックで押す
+  await tab(page, 'p2.md', 0).locator('.tab-filename').click();
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-active-path', 'p2.md');
+  await expect(tab(page, 'p2.md', 0)).toHaveAttribute('data-active', 'true');
+  await expect(tab(page, 'p1.md', 0)).toHaveAttribute('data-active', 'false');
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-view', 'preview');
+
+  // 続けて左に打つと p2.md だけが変わる
+  await appendToEditor(page, '追記');
+  await expect(tab(page, 'p2.md', 0)).toHaveAttribute('data-dirty', 'true');
+  expect((await documentState(page, 'p2.md'))?.text).toBe(`${TWO_PROBLEMS['p2.md']}追記`);
+  expect(await documentState(page, 'p1.md')).toMatchObject({ text: TWO_PROBLEMS['p1.md'], dirty: false });
+});
+
+test('/author: 左の群がアクティブなときも、右の群のタブを 1 回クリックするとその文書に切り替わる (#1083)', async ({
+  page,
+}) => {
+  await splitWithTwoTabsOnLeft(page);
+  // 右の群にも p2.md を開く (開く先はアクティブな群) → 右 = [p1.md, p2.md] で p2.md を表示
+  await explorerItem(page, 'p2.md', 'statement').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p2.md');
+  // 左の p1.md をプレビューにする (左の群がアクティブになる)
+  await editorGroup(page, 0).locator('[data-action="view-preview"]').click();
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-view', 'preview');
+
+  await tab(page, 'p1.md', 1).locator('.tab-filename').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+  await expect(tab(page, 'p1.md', 1)).toHaveAttribute('data-active', 'true');
+  await expect(tab(page, 'p2.md', 1)).toHaveAttribute('data-active', 'false');
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-active-path', 'p1.md');
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-view', 'preview');
+
+  // 続けて右に打つと p1.md だけが変わる
+  await appendToEditor(page, '追記', 1);
+  await expect(tab(page, 'p1.md', 1)).toHaveAttribute('data-dirty', 'true');
+  expect((await documentState(page, 'p1.md'))?.text).toBe(`${TWO_PROBLEMS['p1.md']}追記`);
+  expect(await documentState(page, 'p2.md')).toMatchObject({ text: TWO_PROBLEMS['p2.md'], dirty: false });
+});
+
+test('/author: 分割中に反対側の群のタブへフォーカスを移すと、Enter でその文書を選べる (#1083)', async ({ page }) => {
+  await splitWithTwoTabsOnLeft(page);
+
+  // 右がアクティブなまま、左の p2.md のタブにフォーカスを移す (focusin で群が切り替わってもフォーカスはタブに残る)
+  await tab(page, 'p2.md', 0).focus();
+  await page.keyboard.press('Enter');
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-active-path', 'p2.md');
+  await expect(tab(page, 'p2.md', 0)).toHaveAttribute('data-active', 'true');
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+});
+
+test('/author: 分割中に反対側の群のタブの × を 1 回押すと、未保存なら確かめてから閉じる (#1083)', async ({ page }) => {
+  await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
+  await openFromExplorer(page, 'p1.md', 'statement');
+  await openFromExplorer(page, 'p2.md', 'statement');
+  await appendToEditor(page, '追記');
+  await expect(tab(page, 'p2.md', 0)).toHaveAttribute('data-dirty', 'true');
+  // 左 = [p1.md, p2.md] で p1.md を表示して分割する → 未保存の p2.md は左にしか無い
+  await tab(page, 'p1.md', 0).locator('.tab-filename').click();
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-active-path', 'p1.md');
+  await page.locator('#author-split-btn').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+
+  // 右がアクティブなまま左の p2.md の × を押す → 確かめる → やめると未保存のまま残る
+  await tab(page, 'p2.md', 0).locator('.tab-close-btn').click();
+  await expect(dialog(page, 'unsaved')).toBeVisible();
+  await dialog(page, 'unsaved').locator('[data-action="cancel"]').click();
+  await expect(dialog(page, 'unsaved')).toBeHidden();
+  await expect(tab(page, 'p2.md', 0)).toHaveAttribute('data-dirty', 'true');
+
+  // 右をアクティブに戻してから、もう一度左の × を押す → 捨てると閉じる (右の p1.md はそのまま)
+  await tab(page, 'p1.md', 1).locator('.tab-filename').click();
+  await tab(page, 'p2.md', 0).locator('.tab-close-btn').click();
+  await expect(dialog(page, 'unsaved')).toBeVisible();
+  await dialog(page, 'unsaved').locator('[data-action="discard"]').click();
+  await expect(tab(page, 'p2.md', 0)).toHaveCount(0);
+  await expect(editorGroup(page, 0)).toHaveAttribute('data-active-path', 'p1.md');
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+  expect(await documentState(page, 'p2.md')).toBeNull();
 });

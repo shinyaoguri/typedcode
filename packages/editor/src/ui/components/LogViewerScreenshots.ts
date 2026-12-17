@@ -102,7 +102,8 @@ export function createScreenshotEntry(
       previewContainer.appendChild(imgInfo);
       entry.appendChild(previewContainer);
 
-      // クリックで展開/折りたたみ
+      // クリックで展開/折りたたみ。状態契約 (docs/state-contract.md): 開閉は `.expanded` と同時に data-expanded で出す
+      entry.dataset.expanded = 'false';
       entry.style.cursor = 'pointer';
       header.addEventListener('click', () => {
         toggleScreenshotPreview(entry, data.storageKey, img, imgInfo, expandIcon, screenshotStorage);
@@ -138,6 +139,7 @@ async function toggleScreenshotPreview(
   if (isExpanded) {
     // 折りたたむ
     entry.classList.remove('expanded');
+    entry.dataset.expanded = 'false';
     expandIcon.textContent = '▶';
 
     // Blob URLを解放
@@ -155,6 +157,7 @@ async function toggleScreenshotPreview(
         infoEl.textContent = 'Screenshot unavailable (data lost after reload)';
         infoEl.style.color = 'var(--vscode-errorForeground, #f48771)';
         entry.classList.add('expanded');
+        entry.dataset.expanded = 'true';
         expandIcon.textContent = '▼';
         return;
       }
@@ -168,6 +171,7 @@ async function toggleScreenshotPreview(
       infoEl.textContent = `${screenshot.displayInfo.width}×${screenshot.displayInfo.height} | ${capturedAt}`;
 
       entry.classList.add('expanded');
+      entry.dataset.expanded = 'true';
       expandIcon.textContent = '▼';
     } catch (error) {
       console.error('[LogViewerScreenshots] Failed to load screenshot:', error);
