@@ -248,7 +248,7 @@ CI が `wrangler` を使ってデプロイするので、適切な権限の API 
 ### Rulesets (Settings → Rules → Rulesets)
 
 - **`protect-key-branches`** (ブランチ): 対象は `main` だけ。削除・force push を禁じ、PR・必須チェック・署名・直線の履歴を求める。必須チェックは、最新の main を取り込んだ状態で緑であることも求める (`strict_required_status_checks_policy: true`。[ADR-0034](adr/0034-replace-manual-verification-with-automated-tests.md) の決定 6)。承認レビューの件数は 0
-- **`protect-release-branches`** (ブランチ): 対象は `release/*` (学期中の patch のブランチ。[ADR-0055](adr/0055-release-channels-and-calendar-versioning.md) の決定 6)。規則は `protect-key-branches` と同じものから、次の 2 点だけを変える
+- **`protect-release-branches`** (ブランチ): 対象は `release/*` (メンテナンス期間の外 = 学期中の patch のブランチ。[ADR-0055](adr/0055-release-channels-and-calendar-versioning.md) の決定 6・[ADR-0065](adr/0065-maintenance-month-releases.md))。規則は `protect-key-branches` と同じものから、次の 2 点だけを変える
   - **直線の履歴 (`required_linear_history`) を入れない**。main の履歴には旧 Git Flow の頃の merge コミットがあり、この規則は新しいブランチの作成でその履歴の全体を見る。main から切る `release/A.B` は必ずそのコミットを含むので、規則があると正式版のタグからブランチを切る push (CONTRIBUTING.md「本番緊急修正」の手順 2) が `This branch must not contain merge commits` で拒否される (#855)。そのため `release/*` は `protect-key-branches` の対象に足さず、別の ruleset にする。直線の履歴は、規則が無くても保たれる (リポジトリが許す merge 方式は squash だけで、PR の規則も `allowed_merge_methods` を squash に限っている)
   - **必須チェックは作成時に求めない** (`do_not_enforce_on_create`)。必須チェックには PR でしか走らない検査 (`pr-title`・`require-issue` など) が入っている
   - 作り方: `protect-key-branches` を読み、名前・対象と上の 2 点だけを変えて作る
@@ -518,7 +518,7 @@ PR の preview は、editor・verify・author をそれぞれのプロジェク�
 - タグの push では走らない。本番デプロイは、タグの ref を指定した `deploy.yml` の `workflow_dispatch` でだけ走る (昇格・patch の `release.yml` が起こす)。起こし直すなら `gh workflow run deploy.yml --ref <tag>`
 - タグが `-` を含まない `v` 始まりか (`v1.5.0`)。beta 形 (`-beta.N`) では `nightly-gate` / `release-gate` / `publish-production-*` が skipped になる
 - タグのコミットの `deploy.yml` が `workflow_dispatch` を持つか。`workflow_dispatch` が入る前 (#844 より前) のコミットに打ったタグでは起こせない
-- タグの位置 (`release-gate` の `node scripts/release.mjs verify-tag` で拒否される): 正式版 `vA.B.0` は main の祖先、patch `vA.B.P` は `release/A.B` の祖先で `vA.B.0` の子孫であること
+- タグの位置 (`release-gate` の `node scripts/release.mjs verify-tag` で拒否される): 正式版 `vA.B.0` は main の祖先、`.0` の後の版 `vA.B.P` は `vA.B.0` の子孫で、かつ main (メンテナンス期間中の昇格) か `release/A.B` (期間外の patch) の祖先であること
 - `production` Environment の Deployment branches/tags 制限に tag rule `v*` が含まれているか (branch のみに絞るとタグデプロイが拒否される)。
 
 ### 本番デプロイが Pages の preview 扱いになる
