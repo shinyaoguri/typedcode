@@ -1,7 +1,7 @@
 name: Deploy
 
 on:
-  # release/** は学期中の patch のブランチ (ADR-0055 の決定 6)。push と PR で test / check / e2e を走らせるが、
+  # release/** はメンテナンス期間の外の patch のブランチ (ADR-0055 の決定 6、#1106)。push と PR で test / check / e2e を走らせるが、
   # staging へは出さない (publish-staging-* は main の ref だけ)
   push:
     branches: [main, 'release/**']
@@ -72,11 +72,12 @@ concurrency:
 #     /author と /author.html を VITE_AUTHOR_URL へ 302 で転送する
 #
 # 設計判断:
-#   - 本番は手動承認ゲート前提。main = staging で動作確認 → beta タグ (日次) → 昇格 (正式版) か
-#     release/A.B からの patch (release.yml がタグを打ち、タグの ref でこのワークフローを起こす) → 承認 → 本番。
+#   - 本番は手動承認ゲート前提。main = staging で動作確認 → beta タグ (日次) → 昇格 (正式版。2 月・8 月のメンテナンス
+#     期間中は何回でも) か release/A.B からの patch (期間外。release.yml がタグを打ち、タグの ref でこのワークフローを
+#     起こす) → 承認 → 本番。
 #   - タグの ref の workflow_dispatch でも test/check/e2e を再実行する (リリースゲート)。タグは CI 未通過の
 #     コミットにも打ててしまうため、タグの ref での再検証が唯一の強制ゲートになる。
-#   - タグの位置 (.0 は main の祖先、patch は release/A.B の祖先で vA.B.0 の子孫) は release-gate が
+#   - タグの位置 (.0 は main の祖先、.0 の後の版は vA.B.0 の子孫で main か release/A.B の祖先) は release-gate が
 #     scripts/release.mjs verify-tag で検証する。環境を持たない job なので、production の承認待ちより前に止まる。
 #   - Pages の Cloudflare バンドルは VITE_API_URL・VITE_VERIFY_URL・VITE_EDITOR_URL・VITE_AUTHOR_URL が baked-in なので、
 #     ターゲットごとに build を回す (staging build と production build が別物)。
@@ -675,7 +676,7 @@ jobs:
           retention-days: 7
 
   # 最新の完了 nightly を承認待ちより前に確認する (#593)。環境・デプロイ権限は持たせない。
-  # beta 形のタグ (`vYYYY.M.0-beta.N`。`-` を含む) は production へ出さないので走らせない
+  # beta 形のタグ (`vYYYY.M.P-beta.N`。`-` を含む) は production へ出さないので走らせない
   # (ADR-0055 の決定 4。scripts/release.test.mjs がこの条件を固定する)。
   nightly-gate:
     if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
@@ -700,8 +701,9 @@ jobs:
 
   # --------------------------------------------------------------------
   # v* タグの ref の workflow_dispatch: production へ出す前段の検査 (環境を持たない job。承認待ちより前に止まる)
-  # タグは任意のコミットに打てるため、位置を検証する。正式版 (vA.B.0) は main の祖先、patch (vA.B.P) は release/A.B の
-  # 祖先で vA.B.0 の子孫であること (ADR-0055 の決定 6)。外れたタグ・参照が解決できないときは、どのアプリも production へ
+  # タグは任意のコミットに打てるため、位置を検証する。正式版 (vA.B.0) は main の祖先、.0 の後の版 (vA.B.P) は vA.B.0 の
+  # 子孫で、main (メンテナンス期間中の昇格) か release/A.B (期間外の patch) の祖先であること (ADR-0055 の決定 6、#1106)。
+  # release/A.B が無くても、main の祖先なら通る。外れたタグ・参照が解決できないときは、どのアプリも production へ
   # 出さない。release.mjs は標準ライブラリだけを使うので npm ci はしない。
   # beta 形のタグでは走らない (nightly-gate と同じ条件。scripts/release.test.mjs がこの条件を固定する)。
   # --------------------------------------------------------------------
@@ -731,7 +733,7 @@ jobs:
 
   # --------------------------------------------------------------------
   # v* タグの ref の workflow_dispatch: 選んだアプリを production 環境へ公開する
-  # 起こすのは release.yml の promote (正式版) と patch (release/A.B)。手で起こし直すなら
+  # 起こすのは release.yml の promote (正式版。メンテナンス期間中は .0 の後の版も) と patch (release/A.B)。手で起こし直すなら
   # `gh workflow run deploy.yml --ref <tag>` (アプリを絞るなら `-f apps=verify`。CONTRIBUTING.md「リリース」)。
   # GitHub Environment "production" の Required reviewers で承認待ち (公開の job ごと)。
   # 正式版と patch (`-` を含まない v* タグ) の ref の workflow_dispatch だけ。beta 形のタグでは production へ

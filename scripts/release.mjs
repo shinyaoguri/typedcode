@@ -11,7 +11,8 @@
  *   node scripts/release.mjs lint
  *     `changelog.d/` 直下のファイルの名前と本文を検査する。問題があれば stderr に出して exit 1
  *   node scripts/release.mjs beta [--today YYYY-MM-DD] [--ref <ref>]
- *     次の beta 版 (`vYYYY.M.0-beta.N`) と、それを打つコミットを決める (#843 / ADR-0055 の決定 2・4)。
+ *     次の beta 版 (`vYYYY.M.P-beta.N`) と、それを打つコミットを決める (#843 / ADR-0055 の決定 2・4)。P は、
+ *     メンテナンス期間 (2 月と 8 月。#1106) にそのサイクルの正式版を出した後は次の版の番号、それ以外は 0。
  *     打つのは `<ref>` (既定 origin/main) の最新のタグより新しいコミットのうち、Deploy (deploy.yml) の
  *     main push の run が success の最新のもの。そこまでに fix / feat が無ければ見送る。
  *     出すときは stdout に `tag=<版>` と `sha=<コミット>` の 2 行で exit 0、見送るときは理由を stderr に出して
@@ -21,16 +22,20 @@
  *   node scripts/release.mjs promote --beta <beta タグ> [--today YYYY-MM-DD]
  *     beta タグを正式版へ昇格するときの版を決める (#844 / ADR-0055 の決定 5)。正式版は beta タグから `-beta.N` を
  *     除いた名前で、beta と同じコミットに打つ。通れば stdout に `tag=<正式版>`・`sha=<beta のコミット>`・
- *     `since=<前回の正式版>` の 3 行で exit 0。拒否 (beta 形でない・タグが無い・そのサイクルの正式版が既にある・
- *     サイクルの月がまだ来ていない・前回の正式版が辿れない) は理由を stderr に出して exit 2。
+ *     `since=<前回の正式版>` の 3 行で exit 0。拒否 (beta 形でない・タグが無い・その版が既に出ている・
+ *     サイクルの月がまだ来ていない・`.0` の後の版をそのサイクルのメンテナンス期間の外で昇格する (#1106)・
+ *     前回の正式版が辿れない) は理由を stderr に出して exit 2。
  *     前回の正式版は、そのコミットから辿れる最も近い `-` を含まない `v*` タグ (正式版のノートは途中の beta をまたぐ)
  *   node scripts/release.mjs patch --branch release/A.B [--ref <ref>]
  *     `release/A.B` の先端 (`<ref>`。既定 origin/release/A.B) に打つ patch の版を決める (#844 / ADR-0055 の決定 6)。
- *     通れば stdout に `tag=vA.B.P` と `sha=<先端>` の 2 行で exit 0。拒否 (ブランチの形・`vA.B.0` が無い・先端が
- *     `vA.B.0` の子孫でない・先端に既に `vA.B.*` のタグがある = 新しいコミットが無い) は exit 2
+ *     メンテナンス期間の外の緊急修正で使う (`release/A.B` はそのサイクルの最後の版から切る。#1106)。
+ *     通れば stdout に `tag=vA.B.P` と `sha=<先端>` の 2 行で exit 0。P は main で出した期間中の版も数えた最大 + 1。
+ *     拒否 (ブランチの形・`vA.B.0` が無い・先端が `vA.B.0` の子孫でない・先端に既に `vA.B.*` のタグがある =
+ *     新しいコミットが無い) は exit 2
  *   node scripts/release.mjs verify-tag <tag>
  *     production へ出すタグの位置を検証する (deploy.yml の release-gate が呼ぶ)。`.0` は origin/main の祖先、
- *     patch は origin/release/A.B の祖先で `vA.B.0` の子孫であること。beta 形は対象外。通れば exit 0、
+ *     `.0` の後の版 (P ≥ 1) は `vA.B.0` の子孫で、かつ origin/main (メンテナンス期間中に main から出した版) か
+ *     origin/release/A.B (期間外の patch) の祖先であること (#1106)。beta 形は対象外。通れば exit 0、
  *     拒否と参照の解決の失敗 (fetch されていない) は理由を stderr に出して exit 1
  *
  * 判定 (名前の形・節の振り分け・ノートの組み立て・lint・版とコミットの選択・昇格と patch の版・タグの位置) は純関数。git・GitHub API と
@@ -164,56 +169,81 @@ export function lintFragments(entries) {
 }
 
 // ---------------------------------------------------------------------------
-// beta 版 (#843 / ADR-0055 の決定 2・4)
+// beta 版 (#843 / ADR-0055 の決定 2・4) とメンテナンス期間 (#1106)
 // ---------------------------------------------------------------------------
 
 /** beta を見送るときの終了コード (失敗の 2 と分け、ワークフローが緑で終えられるようにする)。 */
 export const EXIT_SKIP = 3;
 
-/** その月以降で最初に来るリリース月 (2 か 8。リリース月は月末まで含む)。 */
-function firstCycleFrom({ year, month }) {
-  if (month <= 2) return { year, month: 2 };
-  if (month <= 8) return { year, month: 8 };
-  return { year: year + 1, month: 2 };
-}
+/** リリース月。その月の 1 日から月末までがメンテナンス期間 (#1106)。 */
+const RELEASE_MONTHS = [2, 8];
 
-/** 次のサイクル (2 月 → 同年 8 月、8 月 → 翌年 2 月)。 */
-function nextCycle({ year, month }) {
-  return month === 2 ? { year, month: 8 } : { year: year + 1, month: 2 };
+/**
+ * 今日がメンテナンス期間 (リリース月の 1 日から月末まで) の中か (純関数。#1106)。日付は今日を決める側 (JST) に
+ * 従い、月だけを見る。期間中は main の beta を何回でも正式版へ昇格でき、期間外に production へ出せるのは
+ * `release/A.B` の patch だけ。
+ *
+ * @param {{ year: number, month: number }} today
+ * @returns {boolean}
+ */
+export function inMaintenancePeriod(today) {
+  return RELEASE_MONTHS.includes(today.month);
 }
 
 /**
- * beta が向かうサイクル (純関数)。その月以降で最初に来るリリース月で、そのサイクルの正式版
- * `v<year>.<month>.0` が既に `tags` にあれば次のサイクルへ進む。
+ * beta が向かうサイクル (純関数)。メンテナンス期間中はその月のサイクルに留まり (そのサイクルの正式版を出した
+ * 後も。#1106)、期間外はその後で最初に来るリリース月。
  *
  * @param {{ year: number, month: number }} today
- * @param {Iterable<string>} tags
  * @returns {{ year: number, month: number }}
  */
-export function cycleFor(today, tags) {
-  const released = new Set(tags);
-  let cycle = firstCycleFrom(today);
-  while (released.has(`v${cycle.year}.${cycle.month}.0`)) cycle = nextCycle(cycle);
-  return cycle;
+export function cycleFor(today) {
+  if (inMaintenancePeriod(today)) return { year: today.year, month: today.month };
+  if (today.month < 2) return { year: today.year, month: 2 };
+  if (today.month < 8) return { year: today.year, month: 8 };
+  return { year: today.year + 1, month: 2 };
 }
 
 /**
- * 次の beta 版のタグ名 (純関数)。`N` は同じサイクルの beta タグの最大 + 1 (数として比べる)。無ければ 1。
+ * サイクル `A.B` の正式版 (`vA.B.<数>`。beta 形を除く) の P の最大 (純関数)。無ければ null。
+ * メンテナンス期間中に main から出した版も、`release/A.B` の patch も数える。
+ *
+ * @param {string} series `A.B`
+ * @param {Iterable<string>} tags
+ * @returns {number | null}
+ */
+function latestReleasePatch(series, tags) {
+  let latest = null;
+  for (const tag of tags) {
+    const version = parseVersionTag(tag);
+    if (version && version.beta === null && `${version.a}.${version.b}` === series) {
+      latest = Math.max(latest ?? 0, version.patch);
+    }
+  }
+  return latest;
+}
+
+/**
+ * 次の beta 版のタグ名 (純関数)。`P` はサイクルの正式版の P の最大 + 1 で、そのサイクルの正式版がまだ無ければ 0
+ * (期間中に `v2027.2.0` を出した後は `v2027.2.1-beta.N`。#1106)。`N` は同じサイクルと P の beta タグの
+ * 最大 + 1 (数として比べる)。無ければ 1。
  *
  * @param {{ year: number, month: number }} today
  * @param {Iterable<string>} tags
- * @returns {string} `v<year>.<month>.0-beta.<N>`
+ * @returns {string} `v<year>.<month>.<P>-beta.<N>`
  */
 export function nextBetaVersion(today, tags) {
   const list = [...tags];
-  const { year, month } = cycleFor(today, list);
-  const pattern = new RegExp(`^v${year}\\.${month}\\.0-beta\\.(\\d+)$`);
+  const { year, month } = cycleFor(today);
+  const latest = latestReleasePatch(`${year}.${month}`, list);
+  const patch = latest === null ? 0 : latest + 1;
+  const pattern = new RegExp(`^v${year}\\.${month}\\.${patch}-beta\\.(\\d+)$`);
   let max = 0;
   for (const tag of list) {
     const match = pattern.exec(tag);
     if (match) max = Math.max(max, Number(match[1]));
   }
-  return `v${year}.${month}.0-beta.${max + 1}`;
+  return `v${year}.${month}.${patch}-beta.${max + 1}`;
 }
 
 /**
@@ -295,24 +325,35 @@ export function parseVersionTag(tag) {
 /**
  * beta タグを正式版へ昇格するときの版を決める (純関数)。正式版の名前は beta タグから `-beta.N` を除いたもの。
  * サイクルの月がまだ来ていない beta は拒否する (3 月に `v2027.8.0-beta.N` を昇格すると、8 月の正式版が
- * `v2028.2.0` を名乗ることになるため。#844)。
+ * `v2028.2.0` を名乗ることになるため。#844)。`.0` の後の版 (`vA.B.P-beta.N`、P ≥ 1) は、そのサイクルの
+ * メンテナンス期間 (リリース月の 1 日から月末まで) の中でだけ昇格できる (#1106)。期間外に production へ出すのは
+ * `release/A.B` の patch。`.0` は期間を過ぎても昇格できる (2 月の正式版が 3 月にずれたら、2 月の最後の beta を
+ * 昇格する。ADR-0055 の決定 5)。
  *
  * @param {{ betaTag: string, tags: Iterable<string>, today: { year: number, month: number } }} input
  * @returns {{ ok: true, tag: string } | { ok: false, reason: string }}
  */
 export function planPromotion({ betaTag, tags, today }) {
   const version = parseVersionTag(betaTag);
-  if (!version || version.beta === null || version.patch !== 0) {
-    return { ok: false, reason: `${betaTag} は beta 形 (vYYYY.M.0-beta.N) のタグではない` };
+  if (!version || version.beta === null) {
+    return { ok: false, reason: `${betaTag} は beta 形 (vYYYY.M.P-beta.N) のタグではない` };
   }
   const existing = new Set(tags);
   if (!existing.has(betaTag)) return { ok: false, reason: `${betaTag} というタグが無い` };
-  const tag = `v${version.a}.${version.b}.0`;
-  if (existing.has(tag)) return { ok: false, reason: `このサイクルの正式版 ${tag} は既に出ている` };
+  const series = `${version.a}.${version.b}`;
+  const tag = `v${series}.${version.patch}`;
+  if (existing.has(tag)) return { ok: false, reason: `正式版 ${tag} は既に出ている` };
   if (today.year < version.a || (today.year === version.a && today.month < version.b)) {
     return {
       ok: false,
-      reason: `サイクル ${version.a}.${version.b} の月がまだ来ていない (今日は ${today.year}-${today.month})。遅れた正式版は、その前のサイクルの最後の beta を昇格する`,
+      reason: `サイクル ${series} の月がまだ来ていない (今日は ${today.year}-${today.month})。遅れた正式版は、その前のサイクルの最後の beta を昇格する`,
+    };
+  }
+  const inItsPeriod = inMaintenancePeriod(today) && today.year === version.a && today.month === version.b;
+  if (version.patch > 0 && !inItsPeriod) {
+    return {
+      ok: false,
+      reason: `期間外: ${tag} (.0 の後の版) を main の beta から昇格できるのは、サイクル ${series} のメンテナンス期間 (${version.a}-${version.b} の 1 日から月末まで) の中だけ (今日は ${today.year}-${today.month})。期間外の緊急修正は release/${series} から patch で出す`,
     };
   }
   return { ok: true, tag };
@@ -320,6 +361,8 @@ export function planPromotion({ betaTag, tags, today }) {
 
 /**
  * `release/A.B` から出す patch の版を決める (純関数)。P は `vA.B.<数>` (beta 形を除く) の最大 + 1 (数として比べる)。
+ * メンテナンス期間中に main から出した版も数えるので、`release/A.B` をそのサイクルの最後の版 `vA.B.k` から切れば
+ * `vA.B.(k+1)` になる (#1106)。
  *
  * @param {{ branch: string, tags: Iterable<string> }} input
  * @returns {{ ok: true, tag: string, base: string } | { ok: false, reason: string }}
@@ -333,19 +376,14 @@ export function planPatch({ branch, tags }) {
   if (!list.includes(base)) {
     return { ok: false, reason: `${branch} の元になる正式版 ${base} が無い` };
   }
-  let max = 0;
-  for (const tag of list) {
-    const version = parseVersionTag(tag);
-    if (version && version.beta === null && `${version.a}.${version.b}` === series) {
-      max = Math.max(max, version.patch);
-    }
-  }
-  return { ok: true, tag: `v${series}.${max + 1}`, base };
+  return { ok: true, tag: `v${series}.${latestReleasePatch(series, list) + 1}`, base };
 }
 
 /**
  * production へ出すタグの位置を検証する (純関数。git への問い合わせは注入する)。
- * `.0` は `origin/main` の祖先、patch は `origin/release/A.B` の祖先で、かつ `vA.B.0` の子孫であること。
+ * `.0` は `origin/main` の祖先であること。`.0` の後の版 (P ≥ 1) は `vA.B.0` の子孫で、かつ `origin/main` の祖先
+ * (メンテナンス期間中に main の beta から出した版) か `origin/release/A.B` の祖先 (期間外の patch) であること
+ * (#1106)。main の祖先なら `origin/release/A.B` は見ない (期間中は `release/A.B` が無くてよい)。
  * beta 形・形に合わないタグは production の対象外。
  *
  * @param {{ tag: string, isAncestorOf: (ancestorRef: string, descendantRef: string) => boolean }} input
@@ -363,9 +401,11 @@ export function checkTagPlacement({ tag, isAncestorOf }) {
   const branch = `origin/release/${version.a}.${version.b}`;
   const base = `v${version.a}.${version.b}.0`;
   const missing = [];
-  if (!isAncestorOf(tag, branch)) missing.push(`${branch} の祖先ではない`);
+  if (!isAncestorOf(tag, 'origin/main') && !isAncestorOf(tag, branch)) {
+    missing.push(`origin/main の祖先でも ${branch} の祖先でもない`);
+  }
   if (!isAncestorOf(base, tag)) missing.push(`${base} の子孫ではない`);
-  return missing.length === 0 ? { ok: true } : { ok: false, reason: `patch ${tag} のコミットが ${missing.join('、')}` };
+  return missing.length === 0 ? { ok: true } : { ok: false, reason: `${tag} のコミットが ${missing.join('、')}` };
 }
 
 /** JST (Asia/Tokyo) での年と月 (純関数)。 */

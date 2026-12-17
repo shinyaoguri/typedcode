@@ -1,12 +1,16 @@
 name: Release
 
-# beta 版の日次の自動採番 (#843 / ADR-0055 の決定 2・4) と、正式版の昇格・学期中の patch (#844 / 決定 5・6)。
+# beta 版の日次の自動採番 (#843 / ADR-0055 の決定 2・4) と、正式版の昇格・期間外の patch (#844 / 決定 5・6)。
+# 2 月と 8 月 (JST の月の 1 日から月末まで) はメンテナンス期間で、main の beta を何回でも正式版へ昇格できる
+# (#1106 / ADR-0065)。期間外に production へ出すのは `release/A.B` の patch だけ。
 # 手で起こすときは `action` で選ぶ (既定 beta)。schedule で走るのは beta だけ。
 #
-# 昇格 (action=promote, beta_tag=<beta タグ>): beta と同じコミットに正式版 `vYYYY.M.0` (beta タグから `-beta.N`
+# 昇格 (action=promote, beta_tag=<beta タグ>): beta と同じコミットに正式版 `vYYYY.M.P` (beta タグから `-beta.N`
 # を除いた名前) を打ち、Latest の Release を作る。ノートは前回の正式版以降の全断片。拒否 (beta 形でない・無い・
-# そのサイクルの正式版が既にある・サイクルの月がまだ来ていない) は見送りではなく失敗にする。
-# patch (action=patch, branch=release/A.B): `release/A.B` の先端に `vA.B.P` を打ち、Release を作る (ノートは前の patch か `vA.B.0` 以降)。
+# その版が既にある・サイクルの月がまだ来ていない・`.0` の後の版をそのサイクルのメンテナンス期間の外で昇格する) は
+# 見送りではなく失敗にする。
+# patch (action=patch, branch=release/A.B): `release/A.B` の先端に `vA.B.P` を打ち、Release を作る (ノートは最も近い
+# タグ以降。`release/A.B` はそのサイクルの最後の版から切るので、その版以降になる)。
 # どちらも、打ったタグの ref で deploy.yml を workflow_dispatch で起こす (`gh workflow run deploy.yml --ref <tag>`)。
 # 既定のトークンでも workflow_dispatch は起きる (起きないのは push などのイベント)。配信の定義はタグのコミットの
 # deploy.yml になり、test / check / e2e / nightly-gate と Environment production の承認はそちらの run で通る。
@@ -16,7 +20,9 @@ name: Release
 # 以下は beta。
 #
 # 毎日 1 回、staging への配信と実 URL の E2E まで通った main のコミット (Deploy の main push の run が success)
-# のうち最新のものに `vYYYY.M.0-beta.N` のタグを打ち、prerelease の GitHub Release を作る (Latest にしない)。
+# のうち最新のものに `vYYYY.M.P-beta.N` のタグを打ち、prerelease の GitHub Release を作る (Latest にしない)。
+# P はふだん 0 で、メンテナンス期間中にそのサイクルの正式版を出した後は次の版の番号 (`v2027.2.0` の後は
+# `v2027.2.1-beta.N`)。期間が終われば次のサイクルの `.0` へ進む。
 # 版とコミットの決め方は scripts/release.mjs beta、ノートは scripts/release.mjs notes。
 #
 # 見送り: 最新のタグ以降に fix / feat が無い・Deploy が success のコミットが無い・main の最新の完了 nightly が
@@ -38,7 +44,7 @@ on:
         options: [beta, promote, patch]
         default: beta
       beta_tag:
-        description: promote のとき必須。昇格する beta タグ (例 v2027.2.0-beta.40)
+        description: promote のとき必須。昇格する beta タグ (例 v2027.2.0-beta.40。メンテナンス期間中の 2 回目以降は v2027.2.1-beta.3 など)
         type: string
         required: false
       branch:
@@ -186,7 +192,8 @@ jobs:
             echo "タグは打っていない。打つはずだったタグ: \`${TAG}\`、コミット: \`${SHA}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # 正式版の昇格 (#844 / ADR-0055 の決定 5)。拒否は見送りではなく失敗にする (人が起こしたものなので赤で知らせる)
+  # 正式版の昇格 (#844 / ADR-0055 の決定 5。メンテナンス期間中は何回でも = #1106)。拒否は見送りではなく失敗にする
+  # (人が起こしたものなので赤で知らせる)
   promote:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'promote'
     runs-on: ubuntu-latest
@@ -288,7 +295,7 @@ jobs:
             echo "タグは打たず、配信も起こしていない。打つはずだったタグ: \`${TAG}\`、コミット: \`${SHA}\`、前回の正式版: \`${SINCE}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # 学期中の patch (#844 / ADR-0055 の決定 6)。拒否は失敗にする
+  # メンテナンス期間の外の patch (#844 / ADR-0055 の決定 6、#1106)。拒否は失敗にする
   patch:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'patch'
     runs-on: ubuntu-latest
@@ -333,7 +340,7 @@ jobs:
           fi
           cat "$out" >> "$GITHUB_OUTPUT"
 
-      # ノートは最も近いタグ (前の patch か vA.B.0) 以降
+      # ノートは最も近いタグ (前の patch か、release/A.B を切った元のそのサイクルの最後の版) 以降
       - name: Build release notes
         env:
           TAG: ${{ steps.plan.outputs.tag }}
