@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
 import { E2E_BROWSER_ENV } from './browser-env.js';
 import { E2E_PORTS } from './ports.js';
 
@@ -62,6 +62,15 @@ const WEBKIT_SPECS = [
   /ime-undo\.spec\.ts$/,
 ];
 
+/**
+ * 終了の見張り (scripts/exit-watch.mjs。`npm run test` / `test:build` が通す) が E2E_EXIT_WATCH_FILE を渡したときだけ、
+ * reporter の**先頭**に段階の記録 (scripts/exit-watch-reporter.mjs) を入れる (#1068)。先頭でないと、記録から
+ * 「他のレポーターの onEnd の途中」と「レポーターの後」を分けられない。playwright.build.config.ts にも同じ定義がある。
+ */
+const EXIT_WATCH_REPORTER: ReporterDescription[] = process.env.E2E_EXIT_WATCH_FILE
+  ? [['./scripts/exit-watch-reporter.mjs']]
+  : [];
+
 // production-build.spec.ts は dist (vite preview) を対象にする専用 spec なので、
 // dev サーバ向けのこの設定からは外す。実行は playwright.build.config.ts
 // (`npm run test:build -w @typedcode/e2e`) が担う。
@@ -98,9 +107,13 @@ export default defineConfig({
   workers: 2,
   // CI の json は retry で通った flaky を拾う入力 (scripts/e2e-flaky.mjs / #583)。出力先は固定で、
   // deploy.yml の e2e-shard が読む。本番ビルド向け (playwright.build.config.ts) は reports/e2e-build.json に分ける。
-  reporter: isCI
-    ? [['list'], ['html', { open: 'never' }], ['github'], ['json', { outputFile: 'reports/e2e.json' }]]
-    : [['list'], ['html', { open: 'never' }]],
+  // 先頭の EXIT_WATCH_REPORTER は終了の見張りが渡したときだけ入る (#1068)。
+  reporter: [
+    ...EXIT_WATCH_REPORTER,
+    ...(isCI
+      ? ([['list'], ['html', { open: 'never' }], ['github'], ['json', { outputFile: 'reports/e2e.json' }]] as const)
+      : ([['list'], ['html', { open: 'never' }]] as const)),
+  ],
 
   use: {
     baseURL: BASE_URL,

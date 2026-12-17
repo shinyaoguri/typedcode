@@ -173,6 +173,8 @@ jobs:
       #   - server-identity: e2e が使う dev サーバがこの作業ツリーのものかの照合 (#552)
       #   - shard-coverage: 下の e2e-shard の分割と引数で、全 shard の和が分割なしの通常 E2E と同じテストを
       #     各 1 回ずつ流すこと (playwright --list で照合。#1037)
+      #   - exit-watch: e2e の `npm run test` / `test:build` の終了の見張り。成功の後に終わらないランナーを、診断を出して
+      #     exit 1 で止めること (模擬のランナーと、ブラウザを使わない小さな Playwright の config で確かめる。#1068)
       # - scripts/e2e-flaky.test.mjs: e2e-shard / e2e-flaky-report が使う flaky の収集 (#583)。
       - name: Test scripts (node:test)
         run: node --test 'scripts/*.test.mjs' 'packages/e2e/scripts/*.test.mjs'
@@ -263,6 +265,8 @@ jobs:
           sudo "$(command -v node)" scripts/drop-apt-sources.mjs
           npx playwright install --with-deps chromium
 
+      # `npm run test` (e2e) は終了の見張り (packages/e2e/scripts/exit-watch.mjs) の下で走る。テストの後 DEFAULT_GRACE_MS (exit-watch.mjs) たっても
+      # ランナーが終わらなければ、待機箇所の診断をこの step のログに出して exit 1 で止める (timeout-minutes の取り消しを待たない。#1068)
       - name: Run E2E shard ${{ matrix.shard }}/${{ strategy.job-total }} (editor → export → verify-cli / verify Web)
         run: npm run test -w @typedcode/e2e -- --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 

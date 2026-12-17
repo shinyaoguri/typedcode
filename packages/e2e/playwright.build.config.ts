@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
 import { E2E_BROWSER_ENV } from './browser-env.js';
 import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from './ports.js';
 
@@ -32,6 +32,11 @@ const EDITOR_ORIGIN = `http://localhost:${PREVIEW_PORT}`;
 const VERIFY_ORIGIN = E2E_BUILD_VERIFY_ORIGIN;
 const AUTHOR_ORIGIN = E2E_BUILD_AUTHOR_ORIGIN;
 const isCI = !!process.env.CI;
+// 終了の見張り (scripts/exit-watch.mjs。`npm run test:build` が通す) が渡したときだけ、reporter の先頭に段階の記録を入れる。
+// 理由と並びの意味は playwright.config.ts の同名の定義 (#1068)
+const EXIT_WATCH_REPORTER: ReporterDescription[] = process.env.E2E_EXIT_WATCH_FILE
+  ? [['./scripts/exit-watch-reporter.mjs']]
+  : [];
 
 export default defineConfig({
   testDir: './tests',
@@ -47,9 +52,17 @@ export default defineConfig({
   retries: isCI ? 1 : 0,
   workers: 1,
   // CI の json は flaky の収集の入力 (scripts/e2e-flaky.mjs / #583)。dev 設定の reports/e2e.json と分ける。
-  reporter: isCI
-    ? [['list'], ['html', { open: 'never' }], ['github'], ['json', { outputFile: 'reports/e2e-build.json' }]]
-    : [['list'], ['html', { open: 'never' }]],
+  reporter: [
+    ...EXIT_WATCH_REPORTER,
+    ...(isCI
+      ? ([
+          ['list'],
+          ['html', { open: 'never' }],
+          ['github'],
+          ['json', { outputFile: 'reports/e2e-build.json' }],
+        ] as const)
+      : ([['list'], ['html', { open: 'never' }]] as const)),
+  ],
 
   use: {
     baseURL: BASE_URL,
