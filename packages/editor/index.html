@@ -397,19 +397,31 @@
     <!-- Page Transition Overlay -->
     <div id="page-transition-overlay" class="page-transition-overlay"></div>
 
-    <!-- C Compiler Loading Overlay -->
-    <div id="clang-loading-overlay" class="modal-overlay hidden" role="status" aria-live="polite">
-      <div class="modal-dialog modal-info">
+    <!-- C Compiler Loading Overlay (#1069: 取得の進み具合と、取得に失敗したときの再試行 / 編集に戻る。中身は ui/components/ClangLoadingOverlay.ts)。
+         読み上げは段階が変わったときだけ (#clang-announce)。overlay 全体を live region にすると、取得の量の更新ごとに読み上げる -->
+    <div id="clang-loading-overlay" class="modal-overlay hidden" data-dialog="clang-loading">
+      <div class="modal-dialog modal-info clang-loading-dialog">
         <div class="modal-header">
-          <i class="fas fa-spinner fa-spin"></i>
-          <h3 data-i18n="clangDialog.title">Cコンパイラを準備中...</h3>
+          <i class="fas fa-spinner fa-spin clang-icon-busy" aria-hidden="true"></i>
+          <i class="fas fa-triangle-exclamation clang-icon-failed" aria-hidden="true"></i>
+          <h3 id="clang-title" data-i18n="clangDialog.title">Cコンパイラを準備中...</h3>
         </div>
         <div class="modal-body">
-          <p data-i18n="clangDialog.description">初回のみ、コンパイラのダウンロードが必要です。</p>
-          <div class="processing-progress">
-            <div class="processing-progress-bar clang-progress" id="clang-progress-bar"></div>
+          <p class="clang-description" data-i18n="clangDialog.description">初回のみ、コンパイラのダウンロードが必要です。</p>
+          <div class="processing-progress clang-progress-track" id="clang-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="clang-status">
+            <div class="processing-progress-bar clang-progress" id="clang-progress-bar" data-indeterminate="true"></div>
           </div>
-          <p class="processing-status" id="clang-status" data-i18n="clangDialog.initializing">初期化中...</p>
+          <p class="processing-status" id="clang-status" data-i18n="clangDialog.preparing">実行環境を起動しています...</p>
+          <p class="processing-status clang-bytes" id="clang-bytes"></p>
+          <div class="clang-failure" id="clang-failure" hidden>
+            <p id="clang-failure-reason"></p>
+            <p data-i18n="clangDialog.failedHint">入力したコードと記録はそのまま残っています。再試行するか、編集に戻って後で「実行」を押し直してください。</p>
+          </div>
+          <p class="clang-announce" id="clang-announce" role="status" aria-live="polite"></p>
+        </div>
+        <div class="modal-footer" id="clang-actions" hidden>
+          <button type="button" class="modal-btn modal-btn-cancel" data-action="back" data-i18n="clangDialog.back">編集に戻る</button>
+          <button type="button" class="modal-btn modal-btn-primary" data-action="retry" data-i18n="clangDialog.retry">再試行</button>
         </div>
       </div>
     </div>

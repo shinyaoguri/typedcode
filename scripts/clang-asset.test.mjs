@@ -22,6 +22,7 @@ const ok = {
 it('prepares a versioned, content-addressed Brotli object and rejects invalid sources', () => {
   assert.deepEqual(brotliDecompressSync(asset.bytes), webc);
   assert.match(asset.url, /\/wasm\/clang-0\.1\.1-[0-9a-f]{16}\.br\.bin$/);
+  assert.equal(asset.size, webc.length);
   assert.notEqual(prepare('0.1.2', webc).url, asset.url);
   assert.notEqual(prepare('0.1.1', Buffer.concat([webc, Buffer.of(1)])).url, asset.url);
   assert.throws(() => prepare('0.1.1', Buffer.from('<html>webc')), /webc/);
@@ -79,11 +80,12 @@ it('leaves existing objects intact and fails closed on inconclusive responses', 
   }
 });
 
-it('switches both constants together only after successful delivery, including same-version repacks', async (t) => {
+it('switches the version, hash and uncompressed size together only after successful delivery, including same-version repacks', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'clang-asset-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'origins.ts');
-  const before = "export const CLANG_VERSION = '0.1.1';\nconst CLANG_BR_HASH = 'old';";
+  const before =
+    "export const CLANG_VERSION = '0.1.1';\nconst CLANG_BR_HASH = 'old';\nexport const CLANG_WEBC_SIZE = 1;";
   writeFileSync(file, before);
   const read = () => readFileSync(file, 'utf8');
   await assert.rejects(
@@ -94,15 +96,27 @@ it('switches both constants together only after successful delivery, including s
   );
   assert.equal(read(), before);
   await update(asset, file, async () => assert.equal(read(), before));
-  assert.equal(read(), before.replace('old', asset.hash));
+  assert.equal(read(), before.replace('old', asset.hash).replace('SIZE = 1', `SIZE = ${webc.length}`));
   const next = prepare('0.2.0', Buffer.concat([webc, Buffer.of(2)]));
   await update(next, file, async () => {});
-  assert.equal(read(), before.replace('old', next.hash).replace('0.1.1', '0.2.0'));
+  assert.equal(
+    read(),
+    before
+      .replace('old', next.hash)
+      .replace('0.1.1', '0.2.0')
+      .replace('SIZE = 1', `SIZE = ${webc.length + 1}`)
+  );
   await assert.rejects(
     update(asset, file, async () => writeFileSync(file, 'concurrent edit')),
     /changed during upload/
   );
   assert.equal(read(), 'concurrent edit');
+  await assert.rejects(
+    update(asset, file, () => assert.fail('unexpected upload')),
+    /format/
+  );
+  // 展開後の大きさ (進捗の分母。#1069) の無い origins.ts は、版とハッシュだけを書き換えずに断る
+  writeFileSync(file, "export const CLANG_VERSION = '0.1.1';\nconst CLANG_BR_HASH = 'old';");
   await assert.rejects(
     update(asset, file, () => assert.fail('unexpected upload')),
     /format/

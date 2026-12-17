@@ -7,7 +7,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WritableBytes } from '@wasmer/sdk';
 import { checkInputFiles } from '../../files/executionFiles.js';
-import type { ExecutionCallbacks, InteractiveStdin } from '../../interfaces/ILanguageExecutor.js';
+import type {
+  ExecutionCallbacks,
+  InitializationProgress,
+  InteractiveStdin,
+} from '../../interfaces/ILanguageExecutor.js';
+import { CLANG_WEBC_SIZE } from '../../../origins.js';
+import { ClangFetchError } from '../errors.js';
 
 /** 偽 SDK の状態。各テストが振る舞いを差し替える */
 const sdk = vi.hoisted(() => {
@@ -43,6 +49,8 @@ const sdk = vi.hoisted(() => {
     entered: [] as string[],
     sandboxClosed: 0,
     clientsClosed: 0,
+    /** `packages.load` を失敗させる (取得した webc を Wasmer が読めない。#1069) */
+    loadError: null as Error | null,
     killed: 0,
     stdinStreams: [] as WritableStream<Uint8Array>[],
     /** 利用者プログラムの stdin への書き込みと close の順 (非対話の実行 #802) */
@@ -64,6 +72,7 @@ const sdk = vi.hoisted(() => {
       return new Promise((resolve) => waiters.set(stage, [...(waiters.get(stage) ?? []), resolve]));
     },
     reset() {
+      state.loadError = null;
       state.compile = { exitCode: 0, stdout: '', stderr: '' };
       state.stdoutChunks = [];
       state.stderrChunks = [];
@@ -209,7 +218,12 @@ vi.mock('@wasmer/sdk', () => {
   }
 
   class Wasmer {
-    packages = { load: async () => ({ id: 'clang' }) };
+    packages = {
+      load: async () => {
+        if (sdk.loadError) throw sdk.loadError;
+        return { id: 'clang' };
+      },
+    };
     sandboxes = {
       create: async (options: { files: Record<string, string | Uint8Array> }) => {
         sdk.sandboxFiles.push(options.files);
@@ -382,13 +396,76 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
     const executor = new CExecutor();
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 503, statusText: 'Service Unavailable' }));
 
-    await expect(executor.initialize()).rejects.toThrow('Failed to initialize C compiler');
+    const error = await executor.initialize().catch((e: unknown) => e);
+    // 取得の失敗は種類を持ったまま返す (#1069。汎用の Error に包むと、画面が再試行を選ばせられない)
+    expect(error).toBeInstanceOf(ClangFetchError);
+    expect((error as ClangFetchError).failure).toEqual({ kind: 'http', status: 503 });
     expect(executor.isInitialized).toBe(false);
     expect(sdk.clientsClosed).toBe(1);
 
     await executor.initialize();
     expect(executor.isInitialized).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the progress of the first download (#1069)', () => {
+  function collect() {
+    const progress: InitializationProgress[] = [];
+    return { progress, onProgress: (p: InitializationProgress) => progress.push(p) };
+  }
+
+  it('reports the download in uncompressed bytes against the uncompressed size, then loads it as a separate stage', async () => {
+    const executor = new CExecutor();
+    const { progress, onProgress } = collect();
+    await executor.initialize(onProgress);
+
+    expect(progress.map((p) => [p.stage, p.download ?? null])).toEqual([
+      ['sdk', null],
+      ['compiler', { receivedBytes: 0, totalBytes: CLANG_WEBC_SIZE }],
+      ['compiler', { receivedBytes: 3, totalBytes: CLANG_WEBC_SIZE }],
+      ['runtime', null],
+      ['ready', null],
+    ]);
+  });
+
+  it('reports no download stage and no download progress when it initializes from a clang webc it already has', async () => {
+    const executor = new CExecutor();
+    executor.useClangWebc(new Uint8Array([9]));
+    const { progress, onProgress } = collect();
+    await executor.initialize(onProgress);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(progress.map((p) => p.stage)).toEqual(['sdk', 'runtime', 'ready']);
+    expect(progress.some((p) => p.download !== undefined || p.percentage !== undefined)).toBe(false);
+  });
+
+  it('keeps none of a download that broke off midway and downloads it again from the start on the next initialize', async () => {
+    const executor = new CExecutor();
+    const broken = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([5, 5]));
+        controller.error(new TypeError('network error'));
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(broken));
+
+    const error = await executor.initialize().catch((e: unknown) => e);
+    expect((error as ClangFetchError).failure).toEqual({ kind: 'interrupted' });
+    expect(executor.clangWebc).toBeNull();
+
+    await executor.initialize();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(executor.clangWebc).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it('does not report a fetch failure for a downloaded webc that Wasmer cannot load', async () => {
+    const executor = new CExecutor();
+    sdk.loadError = new Error('invalid webc');
+
+    const error = await executor.initialize().catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(ClangFetchError);
+    expect(String(error)).toContain('Failed to initialize C compiler');
   });
 });
 
