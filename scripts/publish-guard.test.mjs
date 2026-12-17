@@ -656,6 +656,15 @@ describe('restore.yml', () => {
     assert.equal(publish.cancelInProgress, 'false');
   });
 
+  it('refuses a ref other than main before checking out, so that the guard and the format floor are the ones on main', () => {
+    const ref = indexOf(/if \[ "\$GITHUB_REF" != refs\/heads\/main \]; then\n(?:.*\n)*? +exit 1\n/);
+    assert.ok(ref >= 0, 'main 以外の ref を拒否する step が無い');
+    for (const later of [/uses: actions\/checkout@/, /pages deploy .*restore-build\/dist/, /\/rollback"/]) {
+      assert.ok(ref < indexOf(later), `${later} の step が main の ref の検査より前にある`);
+    }
+    assert.doesNotMatch(restoreSteps[ref], /continue-on-error|^ {8}if:/m);
+  });
+
   it('checks out the full history, without which the guard cannot find the format floor', () => {
     const checkout = restoreSteps.find((step) => /uses: actions\/checkout@/.test(step));
     assert.match(checkout ?? '', /fetch-depth: 0/);

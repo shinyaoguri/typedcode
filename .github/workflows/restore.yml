@@ -79,9 +79,16 @@ jobs:
       # が空だと author のプロジェクト名へ落ちるので、2 つ目の step で元の値と照らしてから使う
       PAGES_PROJECT: ${{ inputs.app == 'editor' && secrets.CLOUDFLARE_PROJECT_NAME || inputs.app == 'verify' && vars.CLOUDFLARE_VERIFY_PROJECT_NAME || vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
     steps:
+      # 送る前の検査 (publish-guard.mjs) と形式の下限は、checkout した ref のものを使う。main 以外の ref から起こすと、
+      # 古いか書き換えた検査で戻せてしまうので、main の ref だけで走らせる (gh workflow run は既定で main。
+      # staging は Environment の Deployment branches でも main に絞っている。docs/setup.md)。
       # target は API の URL と download の run ID に入るので、形を確かめてから使う (値はログに出さない)
-      - name: Require a known app, environment and target
+      - name: Require the main ref and a known app, environment and target
         run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::restore.yml は main の ref で起こす (受け取った ref: $GITHUB_REF。gh workflow run restore.yml --ref main)"
+            exit 1
+          fi
           case "$APP" in
             editor|verify|author) ;;
             *) echo "::error::app は editor / verify / author のどれか (Workers は wrangler rollback で戻す)"; exit 1 ;;

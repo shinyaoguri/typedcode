@@ -1,6 +1,6 @@
 # ADR-0052: author・editor・verify を同じリポジトリで独立してビルド・公開する
 
-- **Status**: Accepted (方針決定済み、実装は #807・#808。#808 は #857〜#859 に分割。#857 で verify の origin 分離 (専用の Pages プロジェクト・`verify.typedcode.dev`・editor の `/verify` の転送) を実装。#858 で author の origin 分離 (専用の Pages プロジェクト・`author.typedcode.dev`・自分の `_headers` の CSP・editor の `/author`・`/author.html` の転送) を実装。#1104 でアプリと環境を指定する公開 (`publish-app.yml`・`deploy.yml` の入力 `apps`・同じ app/environment の直列化・commit SHA・digest・配信 ID の記録・アプリ別の配信後検査) を実装 (保存した成果物への復旧は #1105)。ADR-0011 の author/verify の同一 origin 配信と ADR-0028 のアプリ一括公開を実装時に置換。タグの付け方と production へ出す契機は [ADR-0055](0055-release-channels-and-calendar-versioning.md) に従う)
+- **Status**: Accepted (方針決定済み、実装は #807・#808。#808 は #857〜#859 に分割。#857 で verify の origin 分離 (専用の Pages プロジェクト・`verify.typedcode.dev`・editor の `/verify` の転送) を実装。#858 で author の origin 分離 (専用の Pages プロジェクト・`author.typedcode.dev`・自分の `_headers` の CSP・editor の `/author`・`/author.html` の転送) を実装。#1104 でアプリと環境を指定する公開 (`publish-app.yml`・`deploy.yml` の入力 `apps`・同じ app/environment の直列化・commit SHA・digest・配信 ID の記録・アプリ別の配信後検査) を実装。#1105 で保存した成果物への復旧 (`restore.yml`・送る前の検査 `scripts/publish-guard.mjs`。§2 の鍵の信頼情報と ADR-0053 §5 の形式の下限を巻き戻さない) を実装。ADR-0011 の author/verify の同一 origin 配信と ADR-0028 のアプリ一括公開を実装時に置換。タグの付け方と production へ出す契機は [ADR-0055](0055-release-channels-and-calendar-versioning.md) に従う)
 - **Date**: 2026-11-18
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: #814 (#805 を閉じる文書 PR)
