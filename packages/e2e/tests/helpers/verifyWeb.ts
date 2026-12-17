@@ -616,6 +616,14 @@ export class VerifyWebApp {
     return keydown === null || mouse === null ? null : { keydown: Number(keydown), mouse: Number(mouse) };
   }
 
+  /**
+   * `#chart-section[data-state]` (#1098)。`no-readable-events` = 表示中の答案に読めるイベントが無いので、チャートの区画
+   * (グラフ・共通統計・シークバー) を隠している。読めるイベントのある答案を描いている間は null。
+   */
+  async chartSectionState(): Promise<string | null> {
+    return this.page.locator('#chart-section').getAttribute('data-state');
+  }
+
   /** シークバー (`#seekbar-slider`) の範囲と位置。max は表示中の答案のイベント数、value は適用済みのイベント数。 */
   async seekbarRange(): Promise<{ max: number; value: number }> {
     return this.page.locator('#seekbar-slider').evaluate((el) => {

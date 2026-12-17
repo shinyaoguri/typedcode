@@ -242,6 +242,9 @@ export class ResultPanel implements ChartPanelView {
    */
   onChartTabShown?: (tab: ChartPanelName) => void;
 
+  /** チャートの区画 (グラフ・共通統計・シークバー)。読めるイベントの無い答案では区画ごと隠す (#1098) */
+  private chartSection: HTMLElement;
+
   // Chart stats
   private chartStats: HTMLElement;
   private keydownCount: HTMLElement;
@@ -395,6 +398,8 @@ export class ResultPanel implements ChartPanelView {
     this.panelTimeline = document.getElementById('panel-timeline')!;
     this.panelMouse = document.getElementById('panel-mouse')!;
 
+    this.chartSection = document.getElementById('chart-section')!;
+
     // Chart stats
     this.chartStats = document.getElementById('chart-stats')!;
     this.keydownCount = document.getElementById('keydown-count')!;
@@ -475,6 +480,27 @@ export class ResultPanel implements ChartPanelView {
     const el = { integrated: this.panelIntegrated, timeline: this.panelTimeline, mouse: this.panelMouse }[panel];
     if (eventCount === null) delete el.dataset.drawnEvents;
     else el.dataset.drawnEvents = String(eventCount);
+  }
+
+  /**
+   * チャートの区画 (グラフ・共通統計・シークバー) を出す (#1098)。隠したまま描くと canvas の描画バッファが
+   * 0×0 のまま残る (#1073) ので、読めるイベントのある答案を描く前に呼ぶ。
+   */
+  showChartSection(): void {
+    this.chartSection.style.display = '';
+    delete this.chartSection.dataset.state;
+  }
+
+  /**
+   * 表示中の答案に読めるイベントが無いとき (#1098)。区画ごと隠し (区画に何を足しても前の答案のものは見えない)、
+   * 状態契約に `data-state="no-readable-events"` を出す。前の答案の共通統計の件数は外す (状態契約: 値を表示していない
+   * 間は属性を付けない)。
+   */
+  hideChartSection(): void {
+    this.chartSection.style.display = 'none';
+    this.chartSection.dataset.state = 'no-readable-events';
+    delete this.chartStats.dataset.keydownCount;
+    delete this.chartStats.dataset.mouseEventCount;
   }
 
   show(): void {
