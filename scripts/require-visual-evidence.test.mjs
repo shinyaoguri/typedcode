@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
-import { evaluate, hasImage, isVisualFile } from './require-visual-evidence.mjs';
+import { evaluate, findImageLinks, formatFailure, hasImage, isVisualFile } from './require-visual-evidence.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./require-visual-evidence.mjs', import.meta.url));
 
@@ -127,6 +127,75 @@ describe('hasImage', () => {
   });
 });
 
+describe('findImageLinks', () => {
+  it('picks plain links to an image file or to i.gyazo.com, in the order they appear', () => {
+    const body = [
+      '| [before](https://i.gyazo.com/a.png) | [after](<https://example.com/shots/b.WEBP?raw=1#x>) |',
+      '[gyazo](https://i.gyazo.com/0123abcd)',
+      '[photo](https://example.com/p.jpeg "title")',
+      '[angle](<https://i.gyazo.com/4567cdef>)',
+    ].join('\n');
+    assert.deepEqual(findImageLinks(body), [
+      '[before](https://i.gyazo.com/a.png)',
+      '[after](<https://example.com/shots/b.WEBP?raw=1#x>)',
+      '[gyazo](https://i.gyazo.com/0123abcd)',
+      '[photo](https://example.com/p.jpeg "title")',
+      '[angle](<https://i.gyazo.com/4567cdef>)',
+    ]);
+  });
+
+  it('does not pick links to non-image targets, including the gyazo page (not the image) and a png in a path segment', () => {
+    const body = [
+      '[ADR](docs/adr/0036-visual-evidence-on-prs.md)',
+      '[page](https://gyazo.com/0123abcd)',
+      '[dir](https://example.com/a.png/view)',
+      '[fake](https://i.gyazo.com.evil.example/a)',
+    ].join('\n');
+    assert.deepEqual(findImageLinks(body), []);
+  });
+
+  it('does not pick Markdown images, which already count', () => {
+    assert.deepEqual(findImageLinks('![before](https://i.gyazo.com/a.png)'), []);
+  });
+
+  it('ignores links inside HTML comments, fenced code blocks and inline code', () => {
+    const body = [
+      '<!-- [a](https://i.gyazo.com/a.png) -->',
+      '```',
+      '[b](https://i.gyazo.com/b.png)',
+      '```',
+      '例: `[c](https://i.gyazo.com/c.png)`',
+    ].join('\n');
+    assert.deepEqual(findImageLinks(body), []);
+  });
+});
+
+describe('formatFailure', () => {
+  const failed = (body) => formatFailure(evaluate({ ...feat({ body }), files: [CSS] }));
+
+  it('names the plain links to images and tells to prefix them with "!"', () => {
+    const message = failed(
+      '## 見た目の証跡\n\n| [before](https://i.gyazo.com/a.png) | [after](https://i.gyazo.com/b.png) |\n'
+    );
+    assert.match(message, /画像記法になっていないリンク/);
+    assert.match(
+      message,
+      /- `\[before\]\(https:\/\/i\.gyazo\.com\/a\.png\)`\n- `\[after\]\(https:\/\/i\.gyazo\.com\/b\.png\)`/
+    );
+    assert.match(message, /先頭に `!` を足す/);
+  });
+
+  it('wraps a link containing a backtick in a longer code span so that it stays one span', () => {
+    const message = failed('[a`b](https://i.gyazo.com/a.png)');
+    assert.ok(message.includes('- `` [a`b](https://i.gyazo.com/a.png) ``'), message);
+  });
+
+  it('does not add the section when the body has no link to an image', () => {
+    const message = failed('## Summary\n\n[ADR](docs/adr/0036-visual-evidence-on-prs.md)');
+    assert.doesNotMatch(message, /画像記法になっていないリンク|先頭に `!`/);
+  });
+});
+
 describe('evaluate', () => {
   it('passes a visual change whose PR body has an image', () => {
     assert.equal(evaluate({ ...feat({ body: IMAGE_BODY }), files: [CSS] }).verdict, 'has-image');
@@ -144,6 +213,13 @@ describe('evaluate', () => {
     });
     assert.equal(outcome.ok, false);
     assert.deepEqual(outcome.visualFiles, [CSS]);
+    assert.deepEqual(outcome.imageLinks, []);
+  });
+
+  it('keeps failing a body whose only images are plain links, and reports those links', () => {
+    const outcome = evaluate({ ...feat({ body: '[before](https://i.gyazo.com/a.png)' }), files: [CSS] });
+    assert.equal(outcome.verdict, 'missing-image');
+    assert.deepEqual(outcome.imageLinks, ['[before](https://i.gyazo.com/a.png)']);
   });
 
   it('fails when the only image is inside an HTML comment', () => {
@@ -228,6 +304,12 @@ describe('CLI', () => {
     const child = run([CSS], ['--pr', prFile()]);
     assert.equal(child.status, 1);
     assert.match(child.stdout, /^::error /m);
+  });
+
+  it('names the plain links to images in the failure output', () => {
+    const child = run([CSS], ['--pr', prFile({ body: '| [after](https://i.gyazo.com/b.png) |' })]);
+    assert.equal(child.status, 1);
+    assert.match(child.stdout, /^- `\[after\]\(https:\/\/i\.gyazo\.com\/b\.png\)`$/m);
   });
 
   it('exits 0 when the PR body in the PR JSON has an image', () => {

@@ -163,6 +163,26 @@ export class SeekbarController {
   }
 
   /**
+   * 表示中の答案に読めるイベントが無いとき (#1098)。前の答案の再生を止めてシークバーを隠し、events・見どころ・
+   * 範囲と位置を捨てる。止めないと、前の答案の再生が表示中の答案のコードプレビューを書き換え続ける。
+   * コードプレビューには書かない (本文は結果パネルが表示中の答案で書いている)。次の答案は initialize で出す。
+   */
+  clear(): void {
+    this.hide();
+    this.events = [];
+    this.currentIndex = 0;
+    this.finalContent = '';
+    this.contentCache.clear();
+    this.lastBuiltContent = null;
+    this.renderedPreview = null;
+    if (this.options.slider) {
+      this.options.slider.max = '0';
+      this.options.slider.value = '0';
+    }
+    this.options.markersContainer?.replaceChildren();
+  }
+
+  /**
    * イベントリスナーを設定
    */
   setupEventListeners(): void {
