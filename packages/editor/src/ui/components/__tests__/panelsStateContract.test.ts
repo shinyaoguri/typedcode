@@ -12,9 +12,11 @@ import { renderModeBadge } from '../ModeBadge.js';
 import { NotFoundPage } from '../NotFoundPage.js';
 import { showTermsNotice } from '../TermsNotice.js';
 import { LogViewer } from '../LogViewer.js';
+import { createScreenshotEntry } from '../LogViewerScreenshots.js';
 import { ProblemPanel } from '../ProblemPanel.js';
 import { SelfReviewDialog } from '../SelfReviewDialog.js';
-import type { ProcessSummary, TypingProof } from '@typedcode/shared';
+import type { ProcessSummary, StoredEvent, TypingProof } from '@typedcode/shared';
+import type { ScreenshotStorageService } from '../../../services/ScreenshotStorageService.js';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -40,6 +42,57 @@ describe('#log-viewer data-open', () => {
     expect(el.dataset.open).toBe('false');
     v.toggle();
     expect(el.dataset.open).toBe('true');
+  });
+});
+
+describe('log rows data-first-index / data-last-index (#1078)', () => {
+  it('reports the 0-based event range of each row and advances data-last-index as events merge into the row', () => {
+    document.body.innerHTML = '<div class="log-content"><div id="log-entries"></div></div>';
+    const key = (type: string, k: string) => ({ type, timestamp: 0, data: { key: k, code: k } });
+    const events = [
+      { type: 'humanAttestation', timestamp: 0 },
+      key('keyDown', 'a'),
+      { type: 'contentChange', timestamp: 0, data: 'a' },
+      key('keyUp', 'a'),
+      { type: 'focusChange', timestamp: 0 },
+    ] as unknown as StoredEvent[];
+    const container = document.getElementById('log-entries')!;
+    const viewer = new LogViewer(container, { events: [] } as unknown as TypingProof);
+    events.forEach((event, index) => {
+      viewer.addLogEntry(event, index);
+    });
+
+    const ranges = [...container.children].map((row) => {
+      const { firstIndex, lastIndex } = (row as HTMLElement).dataset;
+      return [firstIndex, lastIndex];
+    });
+    expect(ranges).toEqual([
+      ['0', '0'],
+      ['1', '3'],
+      ['4', '4'],
+    ]);
+  });
+});
+
+describe('screenshot row data-expanded (#1078)', () => {
+  it('reports data-expanded="false" on a row with a preview and follows the preview as it opens and closes', async () => {
+    const storage = {
+      getById: async () => ({ imageBlob: new Blob(['x']), createdAt: 0, displayInfo: { width: 2, height: 1 } }),
+    } as unknown as ScreenshotStorageService;
+    const event = {
+      type: 'screenshotCapture',
+      timestamp: 0,
+      data: { captureType: 'periodic', storageKey: 'shot-1', displayInfo: { width: 2, height: 1 } },
+    } as unknown as StoredEvent;
+    const row = createScreenshotEntry(event, 0, storage, (key) => key);
+    document.body.appendChild(row);
+    const header = row.querySelector<HTMLElement>('.log-entry-header')!;
+
+    expect(row.dataset.expanded).toBe('false');
+    header.click();
+    await vi.waitFor(() => expect(row.dataset.expanded).toBe('true'));
+    header.click();
+    expect(row.dataset.expanded).toBe('false');
   });
 });
 
