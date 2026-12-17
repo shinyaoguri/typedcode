@@ -13,6 +13,7 @@ import { ChartUtils } from './ChartUtils.js';
 import { BaseCanvasChart, type BaseChartOptions } from './BaseCanvasChart.js';
 import { createEventIndexLookup } from './eventIndexLookup.js';
 import { computeTypingSpeedSeries } from './typingSpeedSeries.js';
+import { maxWithFloor } from './maxWithFloor.js';
 
 // ============================================================================
 // 型定義
@@ -210,7 +211,9 @@ export class TimelineChart extends BaseCanvasChart<IntegratedTimelineCache, Time
       }
     });
 
-    const maxSpeed = Math.ceil(Math.max(...typingSpeedData.map((d) => d.speed), 1) * 1.2);
+    // 配列を Math.max の引数に展開しない。長い答案で RangeError になる (#1099)
+    const speeds = typingSpeedData.map((d) => d.speed);
+    const maxSpeed = Math.ceil(maxWithFloor(speeds, 1) * 1.2);
 
     return { typingSpeedData, externalInputMarkers, maxSpeed };
   }

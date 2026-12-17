@@ -33,6 +33,7 @@ import {
   type ScreenshotPointData,
 } from './screenshotDatasets.js';
 import { computeTypingSpeedSeries } from './typingSpeedSeries.js';
+import { maxWithFloor } from './maxWithFloor.js';
 
 // Chart.js登録
 Chart.register(
@@ -228,13 +229,12 @@ export class IntegratedChart {
       data: e.data,
     }));
 
-    // 最大値を計算
-    const maxSpeed = Math.ceil(Math.max(...typingSpeedData.map((d) => d.y), 1) * 1.2);
-    const maxKeystrokeTime = Math.max(
-      ...keystrokeData.dwell.map((d) => d.y),
-      ...keystrokeData.flight.map((d) => d.y),
-      300
-    );
+    // 最大値を計算 (配列を Math.max の引数に展開しない。長い答案で RangeError になる = #1099)
+    const speeds = typingSpeedData.map((d) => d.y);
+    const maxSpeed = Math.ceil(maxWithFloor(speeds, 1) * 1.2);
+    const dwellTimes = keystrokeData.dwell.map((d) => d.y);
+    const flightTimes = keystrokeData.flight.map((d) => d.y);
+    const maxKeystrokeTime = maxWithFloor(flightTimes, maxWithFloor(dwellTimes, 300));
 
     return {
       totalTime,
