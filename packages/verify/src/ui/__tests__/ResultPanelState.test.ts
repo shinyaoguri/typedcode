@@ -513,6 +513,45 @@ describe('ResultPanel chart tab state contract (#395)', () => {
   });
 });
 
+describe('ResultPanel chart drawing state contract (#1073 / #1077)', () => {
+  it('notifies the clicked chart tab only after its panel has become the shown one', () => {
+    const shown: { tab: string; activePanels: string[] }[] = [];
+    panel.onChartTabShown = (tab) =>
+      shown.push({
+        tab,
+        activePanels: [...document.querySelectorAll<HTMLElement>('.chart-panel.active')].map((el) => el.id),
+      });
+
+    document.getElementById('tab-timeline')!.click();
+
+    expect(shown).toEqual([{ tab: 'timeline', activePanels: ['panel-timeline'] }]);
+  });
+
+  it('reports the chart tab whose panel is shown', () => {
+    expect(panel.getActiveChartTab()).toBe('integrated');
+    document.getElementById('tab-mouse')!.click();
+    expect(panel.getActiveChartTab()).toBe('mouse');
+  });
+
+  it('exposes the drawn event count on the panel and removes the attribute when it is not drawn', () => {
+    const timeline = document.getElementById('panel-timeline')!;
+
+    panel.setChartPanelDrawn('timeline', 42);
+    expect(timeline.dataset.drawnEvents).toBe('42');
+
+    panel.setChartPanelDrawn('timeline', null);
+    expect(timeline.hasAttribute('data-drawn-events')).toBe(false);
+  });
+
+  it('exposes the raw keydown and mouse event counts on #chart-stats', () => {
+    panel.updateChartStats({ keydownCount: 12, avgDwellTime: 80.4, avgFlightTime: 120.6, mouseEventCount: 0 });
+
+    const stats = document.getElementById('chart-stats')!;
+    expect(stats.dataset.keydownCount).toBe('12');
+    expect(stats.dataset.mouseEventCount).toBe('0');
+  });
+});
+
 /** 色クラス `warning` を持つチップの軸 (data-axis) の一覧。 */
 function warningChipAxes(): string[] {
   return Array.from(strip().querySelectorAll<HTMLElement>('.assurance-chip.warning')).map(

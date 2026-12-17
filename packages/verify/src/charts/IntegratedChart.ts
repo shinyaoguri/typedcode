@@ -32,6 +32,7 @@ import {
   isScreenshotDatasetLabel,
   type ScreenshotPointData,
 } from './screenshotDatasets.js';
+import { computeTypingSpeedSeries } from './typingSpeedSeries.js';
 
 // Chart.js登録
 Chart.register(
@@ -259,35 +260,10 @@ export class IntegratedChart {
   }
 
   /**
-   * タイピング速度を計算
+   * タイピング速度を計算 (5 秒窓の CPS。x は ms。計算はタイムラインと共通 = #1077)
    */
   private calculateTypingSpeed(events: StoredEvent[], totalTime: number): { x: number; y: number }[] {
-    const windowSize = 5000; // 5秒ウィンドウ
-    const data: { x: number; y: number }[] = [];
-
-    for (let time = 0; time <= totalTime; time += 1000) {
-      const windowStart = Math.max(0, time - windowSize);
-      const windowEnd = time;
-
-      let charCount = 0;
-      for (const event of events) {
-        if (event.timestamp >= windowStart && event.timestamp <= windowEnd) {
-          if (
-            event.type === 'contentChange' &&
-            event.data &&
-            event.inputType !== 'insertFromPaste' &&
-            event.inputType !== 'insertFromDrop'
-          ) {
-            charCount += typeof event.data === 'string' ? event.data.length : 0;
-          }
-        }
-      }
-
-      const speed = charCount / (windowSize / 1000); // CPS
-      data.push({ x: time, y: speed });
-    }
-
-    return data;
+    return computeTypingSpeedSeries(events, totalTime).map((point) => ({ x: point.timeMs, y: point.cps }));
   }
 
   /**
