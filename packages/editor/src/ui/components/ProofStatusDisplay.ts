@@ -3,16 +3,23 @@
  * イベント数、ハッシュ、処理進捗をリアルタイム表示
  */
 
-export interface ProofStats {
-  totalEvents: number;
-  currentHash: string | null;
-  pendingCount: number;
+import type { RecordingStatus } from '@typedcode/shared';
+import { t } from '../../i18n/index.js';
+
+/** 表示する 3 値 (件数・現在のハッシュ・PoSW 待ちの件数) */
+export type ProofStats = RecordingStatus;
+
+/**
+ * 表示が読む proof (`TypingProof`)。読むのは events を走査しない `getRecordingStatus` だけにする (#1080)。
+ * 表示の更新は打鍵のたびに走るので、種別の集計で全履歴をたどる `getStats` は使わない
+ */
+export interface ProofStatusSource {
+  getRecordingStatus(): ProofStats;
 }
 
-export type GetStatsCallback = () => ProofStats | null;
+/** 表示する proof (アクティブなタブのもの) を返す。タブが無ければ null */
+export type ProofSourceCallback = () => ProofStatusSource | null;
 export type SnapshotCallback = (content: string) => Promise<{ index: number; recorded: boolean }>;
-
-import { t } from '../../i18n/index.js';
 
 const PROGRESS_RING_CIRCUMFERENCE = 2 * Math.PI * 8; // 円周 = 2πr (r=8)
 
@@ -23,7 +30,7 @@ export class ProofStatusDisplay {
   private proofProgressRing: HTMLElement | null;
   private progressBar: SVGCircleElement | null;
   private peakPendingCount = 0;
-  private getStats: GetStatsCallback | null = null;
+  private getProofSource: ProofSourceCallback | null = null;
   private snapshotCallback: SnapshotCallback | null = null;
   private getEditorContent: (() => string) | null = null;
   private lastSnapshotEventCount = 0;
@@ -37,10 +44,10 @@ export class ProofStatusDisplay {
   }
 
   /**
-   * 統計取得コールバックを設定
+   * 表示する proof を返すコールバックを設定 (#1080)。表示は proof の `getRecordingStatus` だけを読む
    */
-  setGetStats(callback: GetStatsCallback): void {
-    this.getStats = callback;
+  setProofSource(callback: ProofSourceCallback): void {
+    this.getProofSource = callback;
   }
 
   /**
@@ -55,7 +62,7 @@ export class ProofStatusDisplay {
    * ステータス表示を更新
    */
   update(): void {
-    const stats = this.getStats?.();
+    const stats = this.getProofSource?.()?.getRecordingStatus();
     if (!stats) return;
 
     // イベント数を更新 (data-count は状態契約。packages/editor/AGENTS.md「状態契約」)
@@ -180,7 +187,7 @@ export class ProofStatusDisplay {
     this.proofStatusItemEl = null;
     this.proofProgressRing = null;
     this.progressBar = null;
-    this.getStats = null;
+    this.getProofSource = null;
     this.snapshotCallback = null;
     this.getEditorContent = null;
   }

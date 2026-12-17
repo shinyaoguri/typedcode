@@ -44,9 +44,12 @@ export async function moveToClassWorkspace(
 
   const tabManager = ctx.tabManager;
   if (tabManager) {
-    // 計算中の打鍵が残ったまま離れると、戻ったときに証明に載っていない編集として外される (#413) ので待つ
+    // 計算中の打鍵が残ったまま離れると、戻ったときに証明に載っていない編集として外される (#413) ので待つ。
+    // 待ちの件数は 100ms ごとに読むので、events を走査しない getRecordingStatus で読む (#1088)
     const recorded = await ctx.processingDialog.waitForComplete(() => ({
-      pendingCount: tabManager.getAllTabs().reduce((sum, tab) => sum + tab.typingProof.getStats().pendingCount, 0),
+      pendingCount: tabManager
+        .getAllTabs()
+        .reduce((sum, tab) => sum + tab.typingProof.getRecordingStatus().pendingCount, 0),
     }));
     if (!recorded) {
       PendingClassPackageStore.clear(workspace.namespace);

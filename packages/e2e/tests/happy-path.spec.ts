@@ -11,6 +11,8 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * verify-cli は既定の full モード (PoSW 全再計算) のまま実行する。E2E 全体で
  * 唯一の full positive control であり、他の spec が --mode fast に寄せても
  * PoSW を含む完全検証経路はここで担保される (AGENTS.md 不変条件 4)。
+ * full で走ったことは `--analysis-bundle` の integrity が proven であることで確かめる
+ * (fast は PoSW を再計算しないので partial になる。ADR-0031 / #1076)。
  *
  * 既定の新しいタブは typing-proof@1 (#937)。全イベントの PoSW が新仕様の 1,000 反復で、それを full で
  * 再計算して pass することもここで縛る (#611)。
@@ -90,7 +92,13 @@ test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => 
   );
 
   // ⑥ 既定の新しいタブは typing-proof@1 で、全イベントの PoSW が新仕様の 1,000 反復 (#937 / #611)。
-  // ① の full がこの反復数で PoSW を再計算して pass している。
+  // ① の full がこの反復数で PoSW を再計算して pass している。再計算したことは integrity が proven であることで見る
+  // (#1076)。fast も exit 0・valid のままで、反復数はイベントに書かれた値なので、① と下の反復数だけでは
+  // 既定のモードが fast に変わっても気づけない (fast は integrity を proven に上げず partial にする。ADR-0031)。
+  expect(
+    result.verdicts[0]!.assurance.integrity,
+    'the default (full) mode recomputes every PoSW, so integrity is proven rather than partial'
+  ).toBe('proven');
   expect(result.verdicts[0]!.spec).toBe('typing-proof@1');
   expect(events.length).toBeGreaterThan(0);
   for (const event of events) {
