@@ -92,6 +92,7 @@ import { SettingsDropdown } from './ui/components/SettingsDropdown.js';
 import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
 import { RunArgsButton } from './ui/components/RunArgsButton.js';
+import { ClangLoadingOverlay } from './ui/components/ClangLoadingOverlay.js';
 import { RunArgsStore } from './services/RunArgsStore.js';
 import { RunFilesButton } from './ui/components/RunFilesButton.js';
 import { RunFiles, runOutputMessage } from './execution/RunFiles.js';
@@ -848,14 +849,16 @@ function initializeTerminal(): void {
 function initializeCodeExecution(): void {
   const runCodeBtn = document.getElementById('run-code-btn');
   const stopCodeBtn = document.getElementById('stop-code-btn');
-  const clangLoadingOverlay = document.getElementById('clang-loading-overlay');
-  const clangStatus = document.getElementById('clang-status');
-
-  const showClangLoading = (): void => clangLoadingOverlay?.classList.remove('hidden');
-  const hideClangLoading = (): void => clangLoadingOverlay?.classList.add('hidden');
-  const updateClangStatus = (message: string): void => {
-    if (clangStatus) clangStatus.textContent = message;
-  };
+  const clangLoadingRoot = document.getElementById('clang-loading-overlay');
+  // C / C++ の読み込みの表示 (#1069)。取得の進み具合と、取得に失敗したときの「再試行 / 編集に戻る」
+  let retryClangRun: (() => void) | null = null;
+  const clangLoading = clangLoadingRoot
+    ? new ClangLoadingOverlay(clangLoadingRoot, {
+        translate: (key, params) => t(`clangDialog.${key}`, params),
+        onRetry: () => retryClangRun?.(),
+        onBack: () => ctx.editor.focus(),
+      })
+    : null;
 
   // マーカーは表示中のタブではなく run を始めたタブのモデルに付ける・消す (#741)
   const setModelMarkers = (model: monaco.editor.ITextModel, owner: string, markers: ExecutionMarker[]): void => {
@@ -910,9 +913,19 @@ function initializeCodeExecution(): void {
         ctx.runtime.updateIndicator(currentLanguage);
       }
     },
-    onShowClangLoading: showClangLoading,
-    onHideClangLoading: hideClangLoading,
-    onUpdateClangStatus: updateClangStatus,
+    onShowClangLoading: () => clangLoading?.show(),
+    onHideClangLoading: () => clangLoading?.hide(),
+    onClangProgress: (progress) => clangLoading?.update(progress),
+    // 取得の失敗 (#1069): 表示を失敗の選択に切り替える。再試行は run を始めたタブの今のコードで新しい run を始める
+    // (取得に失敗した run は start / result を記録して終わっている。通常の「実行」と同じ経路)
+    onClangFetchFailed: (failure, ownerTabId) => {
+      retryClangRun = () => {
+        const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
+        if (owner) void runTab(owner);
+        else clangLoading?.hide();
+      };
+      clangLoading?.showFetchFailure(failure);
+    },
     // 記録先は表示中のタブではなく、run を始めたタブ (#698)
     onRecordEvent: (event, ownerTabId) => recordToOwnerTab(ctx.eventRecorder, event, ownerTabId),
     onShowErrors: (errors, ownerTabId) => showErrorsInOwnerTab(ctx.tabManager, ownerTabId, errors, setModelMarkers),
@@ -926,22 +939,26 @@ function initializeCodeExecution(): void {
     },
   });
 
+  const runTab = async (tab: TabState): Promise<void> => {
+    await ctx.codeExecution.run({
+      language: tab.language,
+      filename: tab.filename,
+      code: tab.model.getValue(),
+      ownerTabId: tab.id,
+      // プログラムの引数 (#712)。実行の入力で proof には記録しない。controller が開始時に複製して固定する
+      args: RunArgsStore.get(tab.id),
+      // 入力ファイル (#705)。これも proof には記録せず、controller が開始時に中身ごと複製して固定する
+      inputFiles: runFiles?.inputFilesFor(tab.language),
+    });
+  };
+
   const handleRunCode = async (): Promise<void> => {
     const activeTab = ctx.tabManager?.getActiveTab();
     if (!activeTab) {
       showNotification(t('notifications.noActiveTab'));
       return;
     }
-    await ctx.codeExecution.run({
-      language: activeTab.language,
-      filename: activeTab.filename,
-      code: activeTab.model.getValue(),
-      ownerTabId: activeTab.id,
-      // プログラムの引数 (#712)。実行の入力で proof には記録しない。controller が開始時に複製して固定する
-      args: RunArgsStore.get(activeTab.id),
-      // 入力ファイル (#705)。これも proof には記録せず、controller が開始時に中身ごと複製して固定する
-      inputFiles: runFiles?.inputFilesFor(activeTab.language),
-    });
+    await runTab(activeTab);
   };
 
   const handleStopCode = (): void => {

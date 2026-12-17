@@ -110,7 +110,18 @@ export const en: TranslationKeys = {
   clangDialog: {
     title: 'Preparing C Compiler...',
     description: 'The compiler needs to be downloaded on first use.',
-    initializing: 'Initializing...',
+    preparing: 'Starting the runtime...',
+    downloading: 'Downloading the compiler...',
+    loading: 'Loading the compiler...',
+    downloadProgress: '${received} MB of ${total} MB (uncompressed) — ${percent}%',
+    downloadReceived: '${received} MB received (uncompressed; total unknown)',
+    failedTitle: 'Could not download the compiler',
+    failedHttp: 'The server did not respond (HTTP ${status}).',
+    failedNetwork: 'Could not connect. Check your network connection.',
+    failedInterrupted: 'The download was interrupted.',
+    failedHint: 'Your code and its record are kept. Retry now, or go back to editing and press Run again later.',
+    retry: 'Retry',
+    back: 'Back to editing',
   },
 
   verification: {

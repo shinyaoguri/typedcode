@@ -132,11 +132,27 @@ export interface TranslationKeys {
     statusWithProgress: string;
   };
 
-  // C compiler loading overlay
+  // C compiler loading overlay (#1069: 取得の進み具合と、取得に失敗したときの選択)
   clangDialog: {
     title: string;
     description: string;
-    initializing: string;
+    /** 段階ごとの文言 (Worker・Wasmer の起動 / 取得中 / 取得後の読み込み) */
+    preparing: string;
+    downloading: string;
+    loading: string;
+    /** 取得の量 (MB は展開後の量。${received} / ${total} / ${percent}) */
+    downloadProgress: string;
+    /** 総量が分からないときの取得の量 (${received}) */
+    downloadReceived: string;
+    failedTitle: string;
+    /** 取得の失敗の種類 (`ClangFetchFailureKind`)。http は ${status} */
+    failedHttp: string;
+    failedNetwork: string;
+    failedInterrupted: string;
+    /** 次にできる操作の案内 */
+    failedHint: string;
+    retry: string;
+    back: string;
   };
 
   // Human verification modal
