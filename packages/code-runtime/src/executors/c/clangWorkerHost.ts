@@ -9,7 +9,7 @@
  * 1 本の Worker は 1 回だけ初期化する (初期化に失敗した Worker は代理が捨てて作り直す)
  */
 
-import { WasmerSdkCorruptedError } from './errors.js';
+import { ClangFetchError, WasmerSdkCorruptedError } from './errors.js';
 import type { ExecutionCallbacks, ILanguageExecutor, InteractiveStdin } from '../interfaces/ILanguageExecutor.js';
 import {
   type ClangLanguage,
@@ -62,7 +62,13 @@ export function startClangWorkerHost(
     try {
       await executor.initialize((progress) => post({ type: 'init-progress', progress }));
     } catch (error) {
-      post({ type: 'init-error', message: messageOf(error), sdkCorrupted: error instanceof WasmerSdkCorruptedError });
+      post({
+        type: 'init-error',
+        message: messageOf(error),
+        sdkCorrupted: error instanceof WasmerSdkCorruptedError,
+        // 取得の失敗は種類を写す (#1069。メイン側が同じ型で投げ直し、画面が再試行を選ばせる)
+        ...(error instanceof ClangFetchError ? { fetchFailure: { ...error.failure } } : {}),
+      });
       return;
     }
     // 取得した webc をメイン側へ写す (次の Worker が取り直さないため)。受け取った webc は返さない

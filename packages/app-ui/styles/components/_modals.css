@@ -218,10 +218,49 @@
   transition: width 0.15s ease;
 }
 
-/* Clang loading progress - indeterminate animation */
-.processing-progress-bar.clang-progress {
+/*
+ * C / C++ のコンパイラの読み込み (editor の #clang-loading-overlay。#1069)。
+ * 割合が分かる間 (取得中で総量が分かる) はバーの幅が割合を表し、分からない段階 (起動・取得後の読み込み・総量が不明) だけ
+ * 往復のアニメーションにする (data-indeterminate)。取得に失敗したら (data-clang-phase="failed") バーを外して理由と選択を出す
+ */
+.processing-progress-bar.clang-progress[data-indeterminate] {
   width: 30%;
   animation: clang-loading 1.5s ease-in-out infinite;
+}
+
+.clang-loading-dialog .clang-icon-failed,
+[data-clang-phase="failed"] .clang-loading-dialog .clang-icon-busy,
+[data-clang-phase="failed"] .clang-description,
+[data-clang-phase="failed"] .clang-progress-track,
+[data-clang-phase="failed"] .processing-status {
+  display: none;
+}
+
+[data-clang-phase="failed"] .clang-loading-dialog .clang-icon-failed {
+  display: inline-block;
+  color: var(--accent-warning);
+}
+
+.clang-failure p {
+  margin: 0 0 8px;
+}
+
+/* .modal-footer の display: flex が hidden 属性より強いので、取得に失敗するまで選択を隠すのはここで決める */
+.clang-loading-dialog [hidden] {
+  display: none;
+}
+
+/* 段階が変わったときだけ読み上げる live region (見た目には出さない) */
+.clang-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @keyframes clang-loading {

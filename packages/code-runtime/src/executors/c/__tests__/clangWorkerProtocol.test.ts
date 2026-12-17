@@ -73,4 +73,35 @@ describe('clangWorkerProtocol (#711)', () => {
     expect(result({ outputIssues: [{ code: 'unreadable', path: 1 }] })).toBeNull();
     expect(result({ inputIssues: [{ code: 'unreadable' }] })).toBeNull();
   });
+
+  it('accepts init progress whose download is absent or a byte count with a total or null, and drops any other shape (#1069)', () => {
+    const progress = (download: unknown) =>
+      parseClangWorkerEvent({ type: 'init-progress', progress: { stage: 'compiler', message: 'm', download } });
+    expect(progress(undefined)).not.toBeNull();
+    expect(progress({ receivedBytes: 5, totalBytes: 10 })).not.toBeNull();
+    expect(progress({ receivedBytes: 0, totalBytes: null })).not.toBeNull();
+    expect(progress({ receivedBytes: -1, totalBytes: 10 })).toBeNull();
+    expect(progress({ receivedBytes: 1.5, totalBytes: 10 })).toBeNull();
+    expect(progress({ receivedBytes: 5, totalBytes: 0 })).toBeNull();
+    expect(progress({ receivedBytes: 5 })).toBeNull();
+    expect(progress('5 MB')).toBeNull();
+  });
+
+  it('accepts an init error whose fetch failure is absent or of a known kind, with a status only for http (#1069)', () => {
+    const initError = (fetchFailure: unknown) =>
+      parseClangWorkerEvent({ type: 'init-error', message: 'm', sdkCorrupted: false, fetchFailure });
+    expect(initError(undefined)).not.toBeNull();
+    expect(initError({ kind: 'http', status: 503 })).toEqual({
+      type: 'init-error',
+      message: 'm',
+      sdkCorrupted: false,
+      fetchFailure: { kind: 'http', status: 503 },
+    });
+    expect(initError({ kind: 'network' })).not.toBeNull();
+    expect(initError({ kind: 'interrupted' })).not.toBeNull();
+    expect(initError({ kind: 'http' })).toBeNull();
+    expect(initError({ kind: 'http', status: 42 })).toBeNull();
+    expect(initError({ kind: 'network', status: 503 })).toBeNull();
+    expect(initError({ kind: 'timeout' })).toBeNull();
+  });
 });

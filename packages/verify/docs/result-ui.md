@@ -34,6 +34,14 @@
 - **離脱と撮影の行 (`#monitoring-observation-row`、#724)**: 同じ要約の `observation` (共有中の離脱の回数・`SHORT_ABSENCE_MS` 未満の離脱の回数と合計・撮影の記録が付いていない離脱の数・撮影の間隔の最大) を、成功・警告の色を付けずに出す。数え方の定義は shared の `MonitoringObservation`。画面共有の記録が無い proof (`longestCaptureIntervalMs` が null) では行を隠す — 共有していないのを「撮れなかった」と見せない。表示だけで、判定・信頼の issue・分析の優先度には効かせない
 - **撮影の契機の名前は `charts/screenshotDatasets.ts` だけで決める (#724)**: 統合チャートの点・ツールチップ・プレビュー・拡大表示が同じ `captureTypeLabel` を使う。`focusRegained` は「編集画面に戻ったときの画面」で、離脱中の画面の証拠に見せない。`captureType` は manifest (未署名) の値なので、知らない値は「その他の撮影」に入れて点を落とさない。契機を足すときはここの表と i18n に足す
 
+## チャートの描画 (#1073 / #1077)
+
+- **パネル固有のグラフ (統合グラフ / タイムライン / マウス軌跡) は、表示しているパネルだけを描く**。非選択の `.chart-panel` は `display: none` で寸法が 0×0 なので、そこで canvas を初期化すると描画バッファが 0×0 のまま残り、タブを選んでも何も出なかった (#1073)。見ていないパネルの集計と描画は、長い答案で結果の表示を遅らせていた (#1077)
+- 描く・描かないを決めるのは `charts/DeferredChartPanels.ts` の 1 か所。`TabController.renderCharts` が表示中の答案のデータを渡し (`setData`。前の答案で描いた印を捨て、選択中のパネルだけを描く)、`ResultPanel` がタブを切り替えてパネルを表示した**後で** `onChartTabShown` を呼び、まだ描いていないパネルをその時点の答案で描く (`AppController` が `TabController.handleChartTabShown` へつなぐ)。同じ答案で同じパネルを二度描かない。読めるイベントの無い答案では `setData(null)` で材料を捨て、後から前の答案で描かない
+- シークバー・見どころ・共通統計 (`#chart-stats`) はパネルに属さないので、どのパネルを選んでいても結果の表示と同時に出す。統合グラフの表示設定 (イベントの絞り込み) とマーカーの時刻は `IntegratedChart` が描く前から持ち、後から描くときに使う
+- 描いたかどうかは `.chart-panel[data-drawn-events]` (状態契約。[state-contract.md](state-contract.md)) に出す。happy-dom にはレイアウトが無いので、描画バッファの寸法は E2E (`verify-web-charts.spec.ts`) が見る
+- 速度の系列 (5 秒窓の文字/秒) は統合グラフとタイムラインで `charts/typingSpeedSeries.ts` を共有する (統合グラフは x を ms、タイムラインは time を秒で持つ)。入力 1 件ごとに数えられる時点の範囲を求めて足し合わせる O(N + S) で、旧実装 (毎秒すべてのイベントを走査) と全点が一致することを `charts/__tests__/typingSpeedSeries.test.ts` が旧計算を基準に固定する。打鍵と軌跡の点の `eventIndex` は `charts/eventIndexLookup.ts` の表で引く (`findIndex` と同じく重複は先頭、無ければ -1)
+
 ## UI レイアウトの不変条件 (UI レビュー 2026-06-12)
 
 - **チャート/シークバーはステータスカード直後 (result-cards の前)** に置く。採点の主要ツールなので 9 枚のカードの下に埋めない (index.html の `#chart-section` 位置)。戻さないこと

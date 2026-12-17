@@ -39,7 +39,8 @@ concurrency:
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    # model-based の長尺 (既定 40 手 × 3 本) と失敗時の縮約 (テスト側で 60 分に打ち切る) に、
+    # model-based の長尺 (既定 40 手 × 3 本) と失敗時の縮約 (テスト側で列と縮約を合わせて 60 分に打ち切る。
+    # 反例が無くても、予定の本数を流し終える前に打ち切られたら失敗にする = #1075) に、
     # C / Python のスモークと本番ビルド (build + preview)、WebKit の数分を足して収める
     timeout-minutes: 100
     steps:

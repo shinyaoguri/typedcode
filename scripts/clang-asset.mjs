@@ -19,7 +19,8 @@ export function prepare(version, webc) {
   if (!brotliDecompressSync(bytes).equals(webc)) throw new Error('Brotli round trip failed');
   const hash = sha256(bytes).slice(0, 16);
   const url = clangWebcUrl(version, hash);
-  return { version, hash, url, bytes };
+  // 展開後の大きさは取得の進捗の分母 (#1069。ブラウザが展開した量と比べる)。圧縮後の本文と一緒に変わる
+  return { version, hash, url, bytes, size: webc.length };
 }
 
 function download(url) {
@@ -88,10 +89,13 @@ export async function update(asset, file, deliver = publish) {
   const before = readFileSync(file, 'utf8');
   const version = /export const CLANG_VERSION = '[^']+';/;
   const hash = /const CLANG_BR_HASH = '[^']+';/;
-  if (!version.test(before) || !hash.test(before)) throw new Error('Unexpected origins.ts format');
+  const size = /export const CLANG_WEBC_SIZE = \d+;/;
+  if (!version.test(before) || !hash.test(before) || !size.test(before))
+    throw new Error('Unexpected origins.ts format');
   const after = before
     .replace(version, `export const CLANG_VERSION = '${asset.version}';`)
-    .replace(hash, `const CLANG_BR_HASH = '${asset.hash}';`);
+    .replace(hash, `const CLANG_BR_HASH = '${asset.hash}';`)
+    .replace(size, `export const CLANG_WEBC_SIZE = ${asset.size};`);
   await deliver(asset);
   if (readFileSync(file, 'utf8') !== before) throw new Error('origins.ts changed during upload');
   if (after !== before) writeFileSync(file, after);
@@ -103,7 +107,7 @@ if (import.meta.main) {
     throw new Error('Usage: node scripts/clang-asset.mjs VERSION FILE [--publish]');
   const webc = readFileSync(path);
   const asset = prepare(version, webc);
-  console.log(`${asset.url}\nwebc SHA-256: ${sha256(webc)}\n${webc.length} -> ${asset.bytes.length} bytes`);
+  console.log(`${asset.url}\nwebc SHA-256: ${sha256(webc)}\n${asset.size} -> ${asset.bytes.length} bytes`);
   if (flag === '--publish') {
     await update(asset, new URL('../packages/code-runtime/src/origins.ts', import.meta.url));
     console.log('Verified Brotli, CORS, cache-control, CDN HIT and exact content.');

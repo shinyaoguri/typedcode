@@ -34,6 +34,7 @@ import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
 import type { ProofMode } from '../services/proofMode.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
+import type { ChartPanelName, ChartPanelView } from '../charts/DeferredChartPanels.js';
 import { t } from '../i18n/index.js';
 
 /** 結果カードのアイコン・バッジの状態 (CSS クラス名と一致)。 */
@@ -119,7 +120,7 @@ export interface ImageData {
   imageBlob?: Blob;
 }
 
-export class ResultPanel {
+export class ResultPanel implements ChartPanelView {
   private container: HTMLElement;
   private loading: HTMLElement;
   private content: HTMLElement;
@@ -235,8 +236,14 @@ export class ResultPanel {
   private panelIntegrated: HTMLElement;
   private panelTimeline: HTMLElement;
   private panelMouse: HTMLElement;
+  /**
+   * チャートタブを表示した (クラスを切り替えて寸法が決まった) 後に呼ぶ (AppController が配線)。
+   * 非表示のパネルのグラフは、ここで初めて表示中の答案で描く (#1073 / #1077)
+   */
+  onChartTabShown?: (tab: ChartPanelName) => void;
 
   // Chart stats
+  private chartStats: HTMLElement;
   private keydownCount: HTMLElement;
   private avgDwellTime: HTMLElement;
   private avgFlightTime: HTMLElement;
@@ -389,6 +396,7 @@ export class ResultPanel {
     this.panelMouse = document.getElementById('panel-mouse')!;
 
     // Chart stats
+    this.chartStats = document.getElementById('chart-stats')!;
     this.keydownCount = document.getElementById('keydown-count')!;
     this.avgDwellTime = document.getElementById('avg-dwell-time')!;
     this.avgFlightTime = document.getElementById('avg-flight-time')!;
@@ -435,7 +443,7 @@ export class ResultPanel {
     });
   }
 
-  private setActiveChartTab(tab: 'integrated' | 'timeline' | 'mouse'): void {
+  private setActiveChartTab(tab: ChartPanelName): void {
     // 選択状態は class (見た目) と data-active (E2E の状態契約。active のときだけ "true"、他は属性なし)。
     const set = (el: HTMLElement, active: boolean): void => {
       el.classList.toggle('active', active);
@@ -448,6 +456,25 @@ export class ResultPanel {
     set(this.panelIntegrated, tab === 'integrated');
     set(this.panelTimeline, tab === 'timeline');
     set(this.panelMouse, tab === 'mouse');
+    // パネルが表示されてから知らせる (描く側が読む canvas の寸法は、表示後のレイアウトで決まる)
+    this.onChartTabShown?.(tab);
+  }
+
+  /** 選択中のチャートタブ (表示中のパネル。`.chart-panel.active`) */
+  getActiveChartTab(): ChartPanelName {
+    if (this.panelTimeline.classList.contains('active')) return 'timeline';
+    if (this.panelMouse.classList.contains('active')) return 'mouse';
+    return 'integrated';
+  }
+
+  /**
+   * パネルのグラフを表示中の答案で描いたかを状態契約に出す (`.chart-panel[data-drawn-events]`。#1073 / #1077)。
+   * 値は描いた答案のイベント数。null = 表示中の答案ではまだ描いていない (属性を外す)
+   */
+  setChartPanelDrawn(panel: ChartPanelName, eventCount: number | null): void {
+    const el = { integrated: this.panelIntegrated, timeline: this.panelTimeline, mouse: this.panelMouse }[panel];
+    if (eventCount === null) delete el.dataset.drawnEvents;
+    else el.dataset.drawnEvents = String(eventCount);
   }
 
   show(): void {
@@ -1229,6 +1256,9 @@ export class ResultPanel {
     this.avgDwellTime.textContent = `${Math.round(stats.avgDwellTime)}ms`;
     this.avgFlightTime.textContent = `${Math.round(stats.avgFlightTime)}ms`;
     this.mouseEventCount.textContent = stats.mouseEventCount.toString();
+    // 状態契約 (#1077): 共通統計の生の件数。どのチャートタブを選んでいても、結果を描いた時点で出る
+    this.chartStats.dataset.keydownCount = String(stats.keydownCount);
+    this.chartStats.dataset.mouseEventCount = String(stats.mouseEventCount);
   }
 
   /**

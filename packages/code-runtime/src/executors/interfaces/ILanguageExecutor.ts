@@ -34,6 +34,19 @@ export interface InitializationProgress {
   message: string;
   /** Optional percentage (0-100) of completion */
   percentage?: number;
+  /**
+   * 取得の進み具合 (#1069)。C / C++ のコンパイラを取得している間 (`stage: 'compiler'`) だけ付く。
+   * 取得済みのコンパイラを使う初期化には付かない
+   */
+  download?: DownloadProgress;
+}
+
+/** 取得の進み具合 (#1069)。量はどちらもブラウザが展開した後のバイト数 (Brotli の圧縮後の量ではない) */
+export interface DownloadProgress {
+  /** 受け取った量 */
+  receivedBytes: number;
+  /** 総量。分からない (配信物の総量を知らない・受け取った量が見込みを超えた) ときは null で、割合を出さない */
+  totalBytes: number | null;
 }
 
 /**
