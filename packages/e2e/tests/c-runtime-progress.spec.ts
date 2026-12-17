@@ -281,11 +281,18 @@ test.describe('再試行と編集に戻る (#1069)', () => {
     const run1 = await startRun(page);
     await expectFetchFailed(page, run1, 'http');
 
-    // 連打: 1 回目で失敗の選択が外れ、2 回目は何も始めない
+    // 連打: 1 回目で失敗の選択が外れ、2 回目は何も始めない。ボタンが隠れる前に 2 回目が届いても同じ (2 回の click を
+    // 同じタスクで続けて送る。画面の上の 2 回目の click は隠れたボタンに当たらないので、それだけでは連打を試せない)
     delivery.respondWith('stream');
-    await page.locator(RETRY).dblclick();
+    await page.locator(RETRY).evaluate((button: HTMLElement) => {
+      button.click();
+      button.click();
+    });
     await delivery.waitForStream(1);
     await expect(page.locator('#xterm-container')).toHaveAttribute('data-exec-run', String(run1 + 1));
+    await page.waitForTimeout(1_000);
+    expect(delivery.requests).toBe(2);
+    expect((await execState(page)).run).toBe(run1 + 1);
     // 新しい試行は前の失敗と量を持ち越さない
     await expect(page.locator(OVERLAY)).toHaveAttribute('data-clang-phase', 'downloading');
     expect(await overlayState(page)).toMatchObject({ failure: null, httpStatus: null, received: '0' });

@@ -113,7 +113,7 @@ describe('fetchClangWebc (#1069)', () => {
   });
 
   it('returns exactly the bytes it received, in order, whether or not they fit the expected size', async () => {
-    for (const expected of [6, 4, null]) {
+    for (const expected of [8, 6, 4, null]) {
       const body = controlledBody();
       const { promise } = start(expected, body.response);
       body.push([1, 2]);
