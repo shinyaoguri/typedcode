@@ -1,7 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import type { Browser, BrowserContext, TestInfo } from '@playwright/test';
 import fc from 'fast-check';
-import { type EditorModel, AddTab, editorCommandArbitraries } from './editorModel.js';
+import { type ModelCheckFailure, modelEnv, runModelCheck } from '../../scripts/model-check.mjs';
+import { type EditorDriver, type EditorModel, AddTab, editorCommandArbitraries } from './editorModel.js';
 import { PlaywrightEditorDriver } from './playwrightDriver.js';
 
 /**
@@ -12,12 +13,15 @@ import { PlaywrightEditorDriver } from './playwrightDriver.js';
  * 繰り返しても前の列の状態が残るため (URL を開くだけで保存データを消す仕組みは無い。#323。各 spec は
  * 新しいコンテキストで始まるので普段は表に出ない)。縮約は同じ列を何度も流し直すので、列どうしが独立でないと
  * 縮約が壊れる。
+ * fast-check の回し方と合否 (時間切れで予定の本数に届かなければ、反例が無くても落とす。#1075) は
+ * scripts/model-check.mjs。ここはブラウザで 1 列を流す処理と、失敗の報告を持つ。
  * 失敗したら fast-check が操作列を縮約し、シード・path・縮約後の操作列と、同じ列を再実行するコマンドを
  * テスト出力と `model-failure.md` (テストの出力ディレクトリ。nightly はこれを Issue に集める) に出す。
+ * 時間切れで予定の本数に届かなかったときも、完了本数・予定本数・シードと再実行のコマンドを同じ所に出す。
  *
- * 再実行の入口 (環境変数。どのテストでも効く):
+ * 再実行の入口 (環境変数。どのテストでも効く。読み取りは scripts/model-check.mjs の `modelEnv`):
  *   FC_SEED / FC_PATH / FC_REPLAY_PATH  fast-check の seed・path と fc.commands の replayPath
- *   FC_STEPS / FC_RUNS                  列の長さ (maxCommands) と本数 (numRuns)
+ *   FC_STEPS / FC_RUNS                  列の長さ (maxCommands) と本数 (numRuns)。1 以上
  *   FC_NO_SHRINK=1                      縮約せず最初の失敗で止める (調査用)
  */
 export interface ModelRunOptions {
@@ -29,7 +33,10 @@ export interface ModelRunOptions {
   seed: number;
   steps: number;
   runs: number;
-  /** 縮約を含めた fast-check の持ち時間。超えたらそこまでの最小の反例で報告する */
+  /**
+   * 列と縮約を合わせた fast-check の持ち時間。超えたら走っている列も待たずに打ち切る。反例があればそこまでの
+   * 最小の反例で、無ければ (予定の本数に届かなかったので) 完了本数と予定本数で落ちる (#1075)
+   */
   timeLimitMs: number;
   /**
    * 失敗したら縮約するか。false なら最初の失敗で止めて縮約前の列を報告する (PR ゲートの retry。#771)。
@@ -40,33 +47,30 @@ export interface ModelRunOptions {
   nightly: boolean;
 }
 
-/** 環境変数の整数 (無ければ undefined)。 */
-export function envInt(name: string): number | undefined {
-  const raw = process.env[name];
-  if (raw === undefined || raw === '') return undefined;
-  const n = Number(raw);
-  if (!Number.isInteger(n)) throw new Error(`${name} must be an integer (got ${JSON.stringify(raw)})`);
-  return n;
-}
+/** 1 本の列 (fc.commands が生成する手の並び) */
+type Commands = Iterable<fc.AsyncCommand<EditorModel, EditorDriver, false>>;
 
 export async function runModelBased(o: ModelRunOptions): Promise<void> {
-  const path = process.env.FC_PATH || undefined;
-  const replayPath = process.env.FC_REPLAY_PATH || undefined;
-  let runNo = 0;
+  const env = modelEnv();
   let context: BrowserContext | null = null;
-  /** 最後に失敗した列の操作ログ (= 報告する反例の列。縮約は失敗した候補だけを採るので) */
-  let failingLog: string[] = [];
+  /** fast-check が戻った後か (時間切れで打ち切られ、結果を捨てられた列がまだ走っていれば、コンテキストを閉じて止める) */
+  let checkEnded = false;
+  /** 落ちた列の操作ログ (列の番号ごと)。報告するのは反例の値を流した列のもの (`failingRunNo`) */
+  const failingLogs = new Map<number, string[]>();
   console.log(
     `[model] seed=${o.seed} steps=${o.steps} runs=${o.runs}` +
-      (path ? ` path=${path}` : '') +
-      (replayPath ? ` replayPath=${replayPath}` : '')
+      (env.path ? ` path=${env.path}` : '') +
+      (env.replayPath ? ` replayPath=${env.replayPath}` : '')
   );
 
-  const property = fc.asyncProperty(
+  await runModelCheck<Commands>({
     // size: 'max' で列の長さを maxCommands まで散らす (既定の small だと 15 手を指定しても 10 手前後で終わる)
-    fc.commands(editorCommandArbitraries(), { maxCommands: o.steps, size: 'max', replayPath }),
-    async (cmds) => {
-      runNo += 1;
+    arbitrary: fc.commands(editorCommandArbitraries(), {
+      maxCommands: o.steps,
+      size: 'max',
+      replayPath: env.replayPath,
+    }),
+    runSequence: async (cmds, runNo) => {
       // 列ごとに新しいコンテキスト (#446 の回避。上の説明を参照)
       await context?.close();
       context = await o.browser.newContext();
@@ -79,36 +83,42 @@ export async function runModelBased(o: ModelRunOptions): Promise<void> {
         }, cmds);
         await finish(model!, driver);
       } catch (e) {
-        driver.log(`FAILED: ${errorText(e)}`);
-        failingLog = [...driver.lines];
+        if (checkEnded) {
+          driver.log('stopped: cut off by the time limit (fast-check discarded this run)');
+        } else {
+          driver.log(`FAILED: ${errorText(e)}`);
+          failingLogs.set(runNo, [...driver.lines]);
+        }
         throw e;
       }
-    }
-  );
-
-  let details: fc.RunDetails<unknown>;
-  try {
-    details = await fc.check(property, {
-      seed: o.seed,
-      numRuns: o.runs,
-      path,
-      endOnFailure: !o.shrink || process.env.FC_NO_SHRINK === '1',
-      plugins: [fc.interruptAfterTimeLimit(o.timeLimitMs)],
-    });
-  } finally {
-    await (context as BrowserContext | null)?.close();
-  }
-  if (details.interrupted) {
-    console.log(`[model] interrupted after ${o.timeLimitMs}ms (runs=${details.numRuns}, failed=${details.failed})`);
-  }
-  if (!details.failed) return;
-
-  const report = formatReport(o, details, failingLog);
-  console.log(report);
-  const reportPath = o.testInfo.outputPath('model-failure.md');
-  await writeFile(reportPath, report);
-  await o.testInfo.attach('model-failure.md', { path: reportPath, contentType: 'text/markdown' });
-  throw new Error(report);
+    },
+    seed: o.seed,
+    runs: o.runs,
+    timeLimitMs: o.timeLimitMs,
+    shrink: o.shrink && !env.noShrink,
+    path: env.path,
+    // 時間切れで打ち切られた列は裏で走り続けるので、報告の前にそのコンテキストを閉じて止める
+    afterRuns: async () => {
+      checkEnded = true;
+      await context?.close();
+    },
+    report: async (failure) => {
+      if (failure.details.interrupted) {
+        console.log(
+          `[model] interrupted after ${o.timeLimitMs}ms (runs=${failure.details.numRuns}, failed=${failure.details.failed})`
+        );
+      }
+      const report =
+        failure.kind === 'counterexample'
+          ? formatReport(o, failure.details, failingLogs.get(failure.failingRunNo ?? -1) ?? [])
+          : formatIncompleteReport(o, failure, env);
+      console.log(report);
+      const reportPath = o.testInfo.outputPath('model-failure.md');
+      await writeFile(reportPath, report);
+      await o.testInfo.attach('model-failure.md', { path: reportPath, contentType: 'text/markdown' });
+      return report;
+    },
+  });
 }
 
 /** 失敗の要約 (expect の差分まで。呼び出し履歴は落とす)。 */
@@ -137,21 +147,13 @@ async function finish(model: EditorModel, driver: PlaywrightEditorDriver): Promi
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI のエスケープ列を落とすための意図した制御文字
 const ANSI = /\u001b\[[0-9;]*m/g;
 
-function formatReport(o: ModelRunOptions, details: fc.RunDetails<unknown>, failingLog: readonly string[]): string {
-  const commands = details.counterexample ? String((details.counterexample as unknown[])[0]) : '(none)';
+function formatReport(o: ModelRunOptions, details: fc.RunDetails<[Commands]>, failingLog: readonly string[]): string {
+  const commands = details.counterexample ? String(details.counterexample[0]) : '(none)';
   const replayPath = /replayPath="([^"]*)"/.exec(commands)?.[1];
   const error =
     details.errorInstance instanceof Error
       ? (details.errorInstance.stack ?? details.errorInstance.message)
       : String(details.errorInstance);
-  const env = [
-    `FC_SEED=${details.seed}`,
-    `FC_PATH=${details.counterexamplePath ?? ''}`,
-    ...(replayPath ? [`FC_REPLAY_PATH='${replayPath}'`] : []),
-    `FC_STEPS=${o.steps}`,
-    `FC_RUNS=${o.runs}`,
-    ...(o.nightly ? ['NIGHTLY=1'] : []),
-  ].join(' ');
   return [
     `### model-based E2E failure: ${o.testInfo.title}`,
     '',
@@ -168,7 +170,7 @@ function formatReport(o: ModelRunOptions, details: fc.RunDetails<unknown>, faili
     '再実行:',
     '',
     '```sh',
-    `${env} npm run test -w @typedcode/e2e -- tests/model/model-based.spec.ts -g '${o.grepToken}'`,
+    rerunCommand(o, { seed: details.seed, path: details.counterexamplePath ?? '', replayPath }),
     '```',
     '',
     '<details><summary>エラー</summary>',
@@ -188,4 +190,42 @@ function formatReport(o: ModelRunOptions, details: fc.RunDetails<unknown>, faili
     '</details>',
     '',
   ].join('\n');
+}
+
+/**
+ * 時間切れで予定の本数に届かなかった (反例は無い) ときの報告 (#1075)。同じシードで流し直すと、打ち切られた列から
+ * 先を確かめられる (列の生成はシードで決まる)。
+ */
+function formatIncompleteReport(
+  o: ModelRunOptions,
+  failure: Extract<ModelCheckFailure<Commands>, { kind: 'incomplete' }>,
+  env: { path?: string; replayPath?: string }
+): string {
+  return [
+    `### model-based E2E incomplete: ${o.testInfo.title}`,
+    '',
+    `- seed: \`${failure.details.seed}\``,
+    '',
+    failure.message,
+    '',
+    '再実行:',
+    '',
+    '```sh',
+    rerunCommand(o, { seed: failure.details.seed, path: env.path, replayPath: env.replayPath }),
+    '```',
+    '',
+  ].join('\n');
+}
+
+/** 同じ列を流し直すコマンド (path・replayPath は有るときだけ付ける。反例の報告は空の path も付ける)。 */
+function rerunCommand(o: ModelRunOptions, at: { seed: number; path?: string; replayPath?: string }): string {
+  const env = [
+    `FC_SEED=${at.seed}`,
+    ...(at.path !== undefined ? [`FC_PATH=${at.path}`] : []),
+    ...(at.replayPath ? [`FC_REPLAY_PATH='${at.replayPath}'`] : []),
+    `FC_STEPS=${o.steps}`,
+    `FC_RUNS=${o.runs}`,
+    ...(o.nightly ? ['NIGHTLY=1'] : []),
+  ].join(' ');
+  return `${env} npm run test -w @typedcode/e2e -- tests/model/model-based.spec.ts -g '${o.grepToken}'`;
 }

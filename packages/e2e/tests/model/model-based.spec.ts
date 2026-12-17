@@ -1,6 +1,7 @@
 import { test } from '@playwright/test';
+import { modelEnv } from '../../scripts/model-check.mjs';
 import { PR_MODEL_TIME_BUDGET } from '../../scripts/model-time-budget.mjs';
-import { envInt, runModelBased } from './runner.js';
+import { runModelBased } from './runner.js';
 
 /**
  * model-based E2E (#436): ランダムな操作列 (タブの追加・切替・改名・閉じる・打鍵・外部ペースト・
@@ -14,7 +15,9 @@ import { envInt, runModelBased } from './runner.js';
  * - `@nightly`: ランダムシード (FC_SEED 指定時はそれ) で長い列を複数本。通常の実行と CI のシャードからは
  *   playwright.config.ts の grepInvert で外し、NIGHTLY=1 のときだけ走る (.github/workflows/e2e-nightly.yml)
  *
- * 失敗の再現は報告に出るコマンド (FC_SEED / FC_PATH / FC_REPLAY_PATH) で行う (runner.ts)。
+ * 失敗の再現は報告に出るコマンド (FC_SEED / FC_PATH / FC_REPLAY_PATH) で行う (runner.ts)。FC_STEPS / FC_RUNS は
+ * 1 以上だけ受け付ける (scripts/model-check.mjs の `modelEnv`)。持ち時間 (`timeLimitMs`) の内に予定の本数を
+ * 流し終えなければ、反例が無くても落ちる (#1075)。
  */
 
 // 2 本の固定シードを別のワーカー・シャードに散らせるようにする (ファイル単位だと同じシャードに寄る)。
@@ -43,13 +46,14 @@ for (const [i, seed] of PR_SEEDS.entries()) {
     // 収まることの検査は scripts/model-time-budget.mjs / .test.mjs (#771)。
     const retry = testInfo.retry > 0;
     test.setTimeout(retry ? PR_MODEL_TIME_BUDGET.retryAttemptMs : PR_MODEL_TIME_BUDGET.firstAttemptMs);
+    const env = modelEnv();
     await runModelBased({
       browser,
       testInfo,
       grepToken,
-      seed: envInt('FC_SEED') ?? seed,
-      steps: envInt('FC_STEPS') ?? PR_STEPS,
-      runs: envInt('FC_RUNS') ?? 1,
+      seed: env.seed ?? seed,
+      steps: env.steps ?? PR_STEPS,
+      runs: env.runs ?? 1,
       timeLimitMs: PR_MODEL_TIME_BUDGET.shrinkLimitMs,
       shrink: !retry,
       nightly: false,
@@ -61,13 +65,14 @@ test('model-nightly: @nightly ランダムシードの長い操作列で、各�
   browser,
 }, testInfo) => {
   test.setTimeout(75 * 60_000);
+  const env = modelEnv();
   await runModelBased({
     browser,
     testInfo,
     grepToken: 'model-nightly',
-    seed: envInt('FC_SEED') ?? Date.now() ^ Math.floor(Math.random() * 0x7fffffff),
-    steps: envInt('FC_STEPS') ?? 40,
-    runs: envInt('FC_RUNS') ?? 3,
+    seed: env.seed ?? Date.now() ^ Math.floor(Math.random() * 0x7fffffff),
+    steps: env.steps ?? 40,
+    runs: env.runs ?? 3,
     timeLimitMs: 60 * 60_000,
     shrink: true,
     nightly: true,
