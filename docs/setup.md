@@ -331,9 +331,9 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
   | `VITE_API_URL` | staging Worker の URL (`https://typedcode-api-staging.<your-subdomain>.workers.dev`) |
   | `VITE_TURNSTILE_SITE_KEY` | Cloudflare の公開テスト用 Site Key `1x00000000000000000000AA` (常に通る。main push ごとに staging の実 URL をブラウザ E2E で通すため。[ADR-0049](adr/0049-staging-turnstile-testing-keys.md)) |
 
-- **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-staging-*` (publish-app.yml) と、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: staging` 経由でトークンを取り出せる (#582)
+- **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-staging-*` (publish-app.yml) と `restore.yml` (保存済みの成果物への復旧。#1105)、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: staging` 経由でトークンを取り出せる (#582)
 
-#### Environment `production` (承認ゲート付き、`v*` タグの ref の `workflow_dispatch` でのみ動作)
+#### Environment `production` (承認ゲート付き、`v*` タグの ref の `workflow_dispatch` (公開) と main の ref の `restore.yml` (復旧。#1105) でのみ動作)
 - Secrets:
 
   | Secret | 値 |
@@ -345,7 +345,7 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
 - **Deployment protection rules** → **Required reviewers** を ON にして自分 (またはチーム) を 1 名以上追加
   → これで昇格・patch が起こした Deploy の run (タグの ref) で、Actions タブの Approve を押すまで本番デプロイが保留される
   → 本番 `CLOUDFLARE_API_TOKEN` もこのゲートの内側にあるため、承認なしには使われない
-- **Deployment branches and tags** は今は絞っていない (production へ出るかは `deploy.yml` の `if` と承認が決める)。絞る場合は **tag rule `v*` を必ず含める** (配信はタグの ref で走るので、branch のみに制限するとタグからのデプロイが拒否され、リリースが不能になる)
+- **Deployment branches and tags** は今は絞っていない (production へ出るかは `deploy.yml` の `if` と承認が決める)。絞る場合は **tag rule `v*` と branch rule `main` を必ず含める** (配信はタグの ref で走るので、branch のみに制限するとタグからのデプロイが拒否され、リリースが不能になる。`restore.yml` は main の ref で走るので、`main` を外すと本番を戻せなくなる)
 
 ## M3. Cloudflare 側の準備
 
