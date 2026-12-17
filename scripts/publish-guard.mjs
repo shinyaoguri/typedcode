@@ -56,7 +56,7 @@ export const ENVIRONMENTS = Object.freeze(['staging', 'production']);
 
 /** 拒否したときに添える案内 */
 export const FORWARD_FIX =
-  '戻さずに、fix を main に入れて前へ進む (staging は main の push、production は patch。CONTRIBUTING.md「本番を戻す」)';
+  '戻さずに、fix を main に入れて前へ進む (staging は main の push、production は次の版の昇格か patch。CONTRIBUTING.md「本番を戻す」)';
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;

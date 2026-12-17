@@ -257,7 +257,7 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.0-beta.N
 
 ## 本番を戻す (ロールバック)
 
-本番が壊れて fix を待てないときは、保存済みの成果物へ戻す (#656 / #1105)。タグも CI も通さないので数分で済む。戻すのは応急処置で、**その後に fix を入れて次の patch を出し、前へ進める**のは下の「本番緊急修正」と同じ (タグは付け替えない)。
+本番が壊れて fix を待てないときは、保存済みの成果物へ戻す (#656 / #1105)。タグも CI も通さないので数分で済む。戻すのは応急処置で、**その後に fix を入れて次の版を出し、前へ進める** (出し方は上の「リリース」と下の「本番緊急修正」。タグは付け替えない)。
 
 **戻す順序は Pages → Workers (deploy の逆順)**。まず Pages (editor / verify / author) だけを戻すのが基本で、それで直らず Worker 側が原因と分かったときに Worker も戻す。「新しい Worker + 1 つ前の editor / verify」は動くことが不変条件で保証されている ([packages/workers/AGENTS.md](packages/workers/AGENTS.md) の不変条件 10) が、逆の「1 つ前の Worker + 新しい editor / verify」は保証しない。Worker だけを戻すときは、そのリリースで editor / verify が Worker の新しい API や応答に依存していないかを先に確かめる (`git diff <前のタグ> <今のタグ> -- packages/workers/src`)。
 
@@ -297,7 +297,7 @@ gh workflow run restore.yml -f app=editor -f environment=production -f target=<d
 - **成果物が記録と一致しない** (staging): dist が `manifest.sha256` と違う、`manifest.sha256` の sha256 が記録の digest と違う、記録の app・environment・commit が戻すものと違う
 - **target が違う** (staging): main の `deploy.yml` の push / workflow_dispatch の run でない (fork の PR の run は、同じ名前の成果物を上げられる)
 
-当たったときは、壊れた振る舞いを直す fix を main に入れ、staging は main の push で、production は下の「本番緊急修正」の patch で前へ進める。鍵を失効させた後に壊れたなら、失効を残したまま直す (古い成果物へ戻すと、失効させた鍵を信頼し直すことになる)。
+当たったときは、壊れた振る舞いを直す fix を main に入れ、staging は main の push で、production は次の版 (上の「リリース」の昇格か、下の「本番緊急修正」の patch) で前へ進める。鍵を失効させた後に壊れたなら、失効を残したまま直す (古い成果物へ戻すと、失効させた鍵を信頼し直すことになる)。
 
 ### Workers
 
