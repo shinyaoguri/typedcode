@@ -194,7 +194,12 @@ export function runVerifyCliWithResult(
   return { ...res, results: JSON.parse(readFileSync(resultPath, 'utf-8')) as CliResultEntry[] };
 }
 
-/** 1 件以上の入力がすべて valid で、落ちた層が無い (`failedCheck` が null)。0 件は false (何も検証されていない) */
+/**
+ * 1 件以上の入力がすべて valid で、落ちた層が無い (`failedCheck` が null)。0 件は false (何も検証されていない)。
+ * 見るのは返った判定だけで、ZIP 内の proof の数・対応は見ない (CLI が一部の proof を落としても、同じ判定を重ねても真)。
+ * ZIP 内の全 proof に 1 つずつ判定が返ったことまで確かめるときは `scripts/proof-verdicts.mjs` の
+ * `compareProofVerdicts` で ZIP 内のパスと突き合わせる (#1076)
+ */
 export function allPassed(results: readonly CliResultEntry[]): boolean {
   return results.length > 0 && results.every((r) => r.valid && r.failedCheck === null);
 }
