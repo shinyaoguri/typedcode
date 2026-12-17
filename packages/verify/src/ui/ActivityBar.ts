@@ -244,6 +244,8 @@ export class ActivityBar {
     if (this.verifyModeLabel) {
       this.verifyModeLabel.textContent = this.verifyMode;
     }
+    // 状態契約 (docs/state-contract.md): 次に検証する proof に使うモード。E2E はラベルの本文ではなくこれを読む (#1074)
+    this.verifyModeBtn?.setAttribute('data-verify-mode', this.verifyMode);
   }
 
   /**

@@ -189,6 +189,29 @@ export class VerifyWebApp {
   }
 
   /**
+   * 設定メニューの検証モードのボタン (`#verify-mode-btn`) の `data-verify-mode`: いま選んでいるモード (#1074)。
+   * 次に検証する proof に使われる値で、既に出した結果のモードではない。
+   */
+  async verifyMode(): Promise<VerifyMode | null> {
+    return (await this.page.locator('#verify-mode-btn').getAttribute('data-verify-mode')) as VerifyMode | null;
+  }
+
+  /**
+   * 設定メニュー (`#settings-btn`) を開いて検証モードのボタン (`#verify-mode-btn`) を 1 回押し、メニューを閉じる (#1074)。
+   * ボタンは fast → audit → full → fast と巡回する。押した後のモードは `verifyMode()` で読む。
+   *
+   * ボタンを押してもメニューは開いたまま (クリックを外へ伝えない) で、サイドバーの上に重なるので、
+   * `#settings-btn` をもう一度押して閉じる (閉じたことは見えなくなるまで待つ)。
+   */
+  async clickVerifyMode(): Promise<void> {
+    const button = this.page.locator('#verify-mode-btn');
+    await this.page.locator('#settings-btn').click();
+    await button.click({ timeout: 10_000 });
+    await this.page.locator('#settings-btn').click();
+    await expect(button).toBeHidden();
+  }
+
+  /**
    * ファイル (ZIP / proof JSON) を `#file-input` (multiple) に一度に渡し、全ファイルの検証が
    * 終わるまで待つ。サイドバーの全 `.file-item` の状態を返す。
    */
