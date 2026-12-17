@@ -234,7 +234,9 @@ export class EditorArea {
   private focusGroup(index: GroupIndex): void {
     if (this.layout.activeGroup === index || index >= this.layout.groupCount) return;
     this.layout.focus(index);
-    this.renderTabs();
+    // タブは作り直さない (#1083): mousedown / focusin の中で押した・フォーカスしたタブや × を DOM から外すと、
+    // click が届かず (反対側の群のタブの 1 回目のクリックが効かない)、キーボードのフォーカスも失う
+    this.renderGroupSelection();
     this.handlers.onStateChange();
   }
 
@@ -295,8 +297,16 @@ export class EditorArea {
     this.handlers.onStateChange();
   }
 
+  /** アクティブな群の印 (分割しているときだけ) を付け直す。タブの中身はアクティブな群に依存しないので触れない */
+  private renderGroupSelection(): void {
+    this.slots.forEach((slot, i) => {
+      slot.element.classList.toggle('active', this.layout.activeGroup === i && this.layout.groupCount > 1);
+    });
+  }
+
   /** タブ (未保存の印・アクティブ) だけを描き直す (打鍵のたびに呼ぶので Monaco には触れない) */
   renderTabs(): void {
+    this.renderGroupSelection();
     this.slots.forEach((slot, i) => {
       const index = i as GroupIndex;
       const group = this.layout.group(index);
@@ -304,8 +314,6 @@ export class EditorArea {
         slot.tabs.innerHTML = '';
         return;
       }
-      const isActiveGroup = this.layout.activeGroup === index;
-      slot.element.classList.toggle('active', isActiveGroup && this.layout.groupCount > 1);
       slot.tabs.innerHTML = group.tabs
         .map((path) => {
           const active = path === group.active;
