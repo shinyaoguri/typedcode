@@ -14,6 +14,7 @@ import { classWorkspaceFor } from '../../core/workspace.js';
 import { ClassProblemStore } from '../../services/ClassProblemStore.js';
 import { PendingClassPackageStore } from '../../services/PendingClassPackageStore.js';
 import { moveToClassWorkspace, openClassProblems } from '../classWorkspace.js';
+import { typeCountingProof } from '../../core/__tests__/fixtures/typeCountingProof.js';
 
 const takeHome = CLASS_POLICY_PRESETS['take-home'];
 const WORKSPACE = classWorkspaceFor('week-1', takeHome)!;
@@ -55,7 +56,9 @@ describe('moveToClassWorkspace', () => {
       },
       tabManager: {
         getAllTabs: () =>
-          (options.pending ?? [0]).map((pendingCount) => ({ typingProof: { getStats: () => ({ pendingCount }) } })),
+          (options.pending ?? [0]).map((pendingCount) => ({
+            typingProof: { getRecordingStatus: () => ({ pendingCount }) },
+          })),
         flushToIndexedDB: vi.fn(async () => {
           calls.push('flush');
           return options.outcome ?? saved;
@@ -120,6 +123,37 @@ describe('moveToClassWorkspace', () => {
     expect(await move()).toBe(false);
     expect(deps.navigate).not.toHaveBeenCalled();
     expect(deps.notify).toHaveBeenCalledWith(expect.any(String), 'workspace-move-failed');
+  });
+
+  // 待機のダイアログは待ちの件数を 100ms ごとに読むので、全タブの件数は events を走査しない
+  // getRecordingStatus から取る (#1088)
+  it('polls the pending count of every tab without calling getStats or reading the type of any recorded event', async () => {
+    const tabs = [typeCountingProof(5_000), typeCountingProof(5_000)];
+    const ctx = {
+      skipUnloadConfirm: false,
+      processingDialog: {
+        waitForComplete: vi.fn(async (stats: () => { pendingCount: number }) => {
+          stats();
+          stats();
+          return true;
+        }),
+      },
+      tabManager: {
+        getAllTabs: () => tabs.map(({ proof }) => ({ typingProof: proof })),
+        flushToIndexedDB: vi.fn(async () => saved),
+      },
+    };
+
+    await moveToClassWorkspace(ctx as never, packageOf({ problemId: 'q1', statement: '# Q1' }), WORKSPACE, {
+      navigate: vi.fn(),
+      entryPrefix: '',
+      notify: vi.fn(),
+    });
+
+    expect(tabs.map((tab) => ({ typeReads: tab.typeReads(), getStatsCalls: tab.getStatsCalls() }))).toEqual([
+      { typeReads: 0, getStatsCalls: 0 },
+      { typeReads: 0, getStatsCalls: 0 },
+    ]);
   });
 });
 

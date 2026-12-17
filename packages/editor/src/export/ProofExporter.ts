@@ -185,13 +185,14 @@ export class ProofExporter {
   }
 
   /**
-   * ハッシュチェーン生成が完了するまで待機
+   * ハッシュチェーン生成が完了するまで待機。
+   * 待ちの件数は 100ms ごとに読むので、events を走査しない getRecordingStatus で読む (#1088)
    */
   private async waitForProcessingComplete(): Promise<boolean> {
     const activeProof = this.tabManager?.getActiveProof();
     if (!activeProof || !this.processingDialog) return true;
 
-    return this.processingDialog.waitForComplete(() => activeProof.getStats());
+    return this.processingDialog.waitForComplete(() => activeProof.getRecordingStatus());
   }
 
   /**

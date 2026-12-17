@@ -57,7 +57,8 @@ const result = await verifyProofBySpec(
 | `exportProof(content)` | 証明データをエクスポート |
 | `isAllowedInputType(type)` | 許可された入力タイプか |
 | `isProhibitedInputType(type)` | 禁止された入力タイプか |
-| `getStats()` | イベント統計を取得 |
+| `getStats()` | イベント統計を取得 (種別の集計のため全イベントを読む) |
+| `getRecordingStatus()` | 件数・現在のハッシュ・PoSW 待ちの件数を、イベントを走査せずに取得 (打鍵のたびに読む表示用。#1080) |
 | `getTypingStatistics()` | タイピング固有の統計を取得 |
 | `reset()` | チェーンとストレージをリセット |
 

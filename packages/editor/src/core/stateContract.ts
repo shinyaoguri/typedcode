@@ -74,9 +74,10 @@ export interface SnapshotSource {
   getActiveTab(): Pick<TabState, 'id'> | null;
 }
 
+/** 件数・待ち数・ハッシュは events を走査しない getRecordingStatus で読む (値は getStats と同じ。#1088) */
 export function buildTestSnapshot(source: SnapshotSource | null, appState: AppState | null): TestSnapshot {
   const tabs = (source?.getAllTabs() ?? []).map((tab): TestSnapshotTab => {
-    const stats = tab.typingProof.getStats();
+    const stats = tab.typingProof.getRecordingStatus();
     return {
       id: tab.id,
       filename: tabFullFilename(tab),
