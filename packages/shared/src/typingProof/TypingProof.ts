@@ -13,6 +13,7 @@ import type {
   StoredEvent,
   SignatureData,
   ExportedProof,
+  RecordingStatus,
   TypingStats,
   TypingStatistics,
   TypingProofHashResult,
@@ -1160,10 +1161,26 @@ export class TypingProof {
   }
 
   /**
-   * 統計情報を取得
+   * 統計情報を取得 (種別の集計のため events を全件読む。打鍵のたびに読む表示には `getRecordingStatus` を使う)
    */
   getStats(): TypingStats {
     return this.statisticsCalculator.getStats(this.events, this.startTime, this.currentHash, this.queuedEventCount);
+  }
+
+  /**
+   * 記録の状態 (件数・現在のハッシュ・PoSW 待ちの件数) を取得する (#1080)。
+   *
+   * ステータスバーが打鍵のたびに読むので、events を走査・複製せず定数時間で返す。値は同じ時点の
+   * `getStats()` の同名のフィールドと一致する。待ち数は `pendingEvents.length` で代用しない: 確定の後、
+   * pendingEvents からの削除 (と `onPendingEventChange` の通知) は `queuedEventCount` の減算より先に起きるので、
+   * その間に読むと `getStats()` とずれる。
+   */
+  getRecordingStatus(): RecordingStatus {
+    return {
+      totalEvents: this.events.length,
+      currentHash: this.currentHash,
+      pendingCount: this.queuedEventCount,
+    };
   }
 
   /**
