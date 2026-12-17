@@ -4,7 +4,7 @@
 
 ```
 tests/
-├── helpers/app.ts        # EditorApp ページオブジェクト + ZIP/proof 読み出しヘルパ
+├── helpers/app.ts        # EditorApp ページオブジェクト + ZIP/proof 読み出しヘルパ (ZIP 内の proof の判定は、読み出しも `writeZipVariant` の書き換えも shared の `isProofExportFilename` をそのまま使う = `_proof.json` と同名のタブの `_proof_N.json`。#1091 / #1108。spec の中で proof の名前を選ぶときも同じ関数を使う)
 ├── helpers/verifyCli.ts  # tsx で verify-cli/src/cli.ts を直接実行 (build 待ち不要。dist は verify-cli の test:dist が担保)
 ├── helpers/frozenProofs.ts  # shared の凍結 proof (typing-proof@1) を、検証 Web と verify-cli に渡すファイルとして書き出す (改ざんは書き出すコピーにだけ。#934。試験の `exam` と exam-package@1・legacy の試験 proof も。#941)
 ├── helpers/verifyWeb.ts  # VerifyWebApp: 検証 Web を開き #file-input に ZIP/JSON を渡し、data-* の状態契約だけを読む
@@ -94,7 +94,7 @@ exam-keys/ + vite.editor.config.mjs + vite.verify.config.mjs # exam の出題者
 checkpoint-keys/ + vite.verify.config.mjs # 署名 cp・token の公開鍵に shared の凍結 proof (typing-proof@1) のテスト鍵を足す (#934): verify の dev サーバ用 Vite プラグインと、verify-cli (tsx) 用の resolve フック (`runVerifyCli*` の `frozenCheckpointKey: true`)。`localKeys.ts` は書き換えない。本番ビルド・通常の dev・配布物の CLI は信頼しない。凍結 proof の試験の出題者鍵は `exam-keys/authority-keys-with-frozen.mjs` が fixture の鍵に足す (`runVerifyCli*` の `examAuthorityKeys: true`。#941)
 scripts/drain-wait.mjs     # `expectConsistent` (helpers/app.ts) の待ちの判定 (純関数。#892): 処理待ちが進んでいる間は上限まで待ち、一定時間進まなければ stalled。失敗の報告に添える推移の整形も持つ。テストは drain-wait.test.mjs (node --test)
 scripts/rerun-ticks.mjs    # `code-execution.spec.ts` の停止 → 即再実行の判定 (純関数。#1004): 初回の tick の ID を基準に、再実行の後の観測の列から合否 (新しい ID だけが一定時間続いた / 出力なし / 古い ID のみ / 新旧混在 / 新しい ID の後に古い ID / 別の ID が複数 / running でなくなった) を出す。失敗の報告に添える ID と実行状態の推移の整形も持つ。テストは rerun-ticks.test.mjs (node --test)
-scripts/proof-verdicts.mjs # `multi-tab-export.spec.ts` の ZIP 内の proof と verify-cli の判定 (`--result-json`) の照合 (純関数。#1076): パスと filename を多重集合で突き合わせ、判定の欠落 (`missing`)・同じ proof への重複や ZIP に無い名前 (`unexpected`)・無効の判定 (`failed`) を返す。返った判定しか見ない `allPassed` の代わりに、全 proof に 1 つずつ判定が返ったことまで確かめるときに使う。テストは proof-verdicts.test.mjs (node --test)
+scripts/proof-verdicts.mjs # `multi-tab-export.spec.ts` (名前の違う 2 タブと、同名の 2 タブ = `_proof_1.json` を含む ZIP。#1091) の ZIP 内の proof と verify-cli の判定 (`--result-json`) の照合 (純関数。#1076): パスと filename を多重集合で突き合わせ、判定の欠落 (`missing`)・同じ proof への重複や ZIP に無い名前 (`unexpected`)・無効の判定 (`failed`) を返す。返った判定しか見ない `allPassed` の代わりに、全 proof に 1 つずつ判定が返ったことまで確かめるときに使う。テストは proof-verdicts.test.mjs (node --test)
 scripts/model-check.mjs    # model-based E2E (`tests/model/runner.ts`) の fast-check の回し方と合否 (#1075): 1 列を流す処理を受け取り、時間の上限 (走っている列も待たずに打ち切る) の内に予定の本数を流し終えたら passed、反例が無いまま流し終えずに終われば完了本数・予定本数・シードを書いて落とし、反例があれば (縮約の途中で打ち切られても) seed・path と反例の列の番号を報告に渡す。再実行の入口 (FC_*) の読み取り (`modelEnv`。FC_RUNS / FC_STEPS は 1 以上) も持つ。テストは model-check.test.mjs (node --test。ブラウザの代わりに検査用のドライバを注入する)
 scripts/exit-watch.mjs     # `npm run test` / `test:build` の終了の見張り (#1068): `playwright test` を子として起こし、段階の `end` から `DEFAULT_GRACE_MS` たっても終わらなければ、待機箇所の診断 (止まった段・イベントループが回っていたか・生きていたリソース・子孫の ps・スレッドごとの wchan / syscall・fd) を出して子孫を止め、exit 1 (通っていても緑にしない)。判定と整形は純関数。テストは exit-watch.test.mjs (node --test。`exit-watch-fixture/` の模擬のランナーと、ブラウザを使わない小さな Playwright の config)。読み方は docs/running.md
 scripts/exit-watch-reporter.mjs # 上の見張りに段階 (end / heartbeat / exit / process-exit) を同期の書き込みで知らせるレポーター。見張りが `E2E_EXIT_WATCH_FILE` を渡したときだけ、両 config の reporter の先頭に入る
