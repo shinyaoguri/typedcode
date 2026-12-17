@@ -70,6 +70,10 @@ export class Sidebar {
   private activeFileId: string | null = null;
   private isResizing = false;
   private isDragOver = false;
+  /** 開いている一括の読み込みの数 (#1079)。0 より大きい間は一覧の描き直しを溜める */
+  private batchDepth = 0;
+  /** 一括の読み込みの間に描き直しが要るようになったか (最後の一括が閉じたときに 1 回描く) */
+  private renderDeferred = false;
 
   private onFileSelect: (id: string) => void;
   private onAddFile: () => void;
@@ -180,6 +184,35 @@ export class Sidebar {
     this.resizeHandle.classList.remove('resizing');
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
+  }
+
+  /**
+   * 一括の読み込み (ZIP・フォルダ・フォルダ内の ZIP) を始める (#1079)。返した関数で閉じるまで、行の追加・外し・状態の
+   * 更新による一覧の描き直しを溜め、開いている一括が無くなったときに 1 回だけ描く (1 件ずつ描き直すと、N 件で
+   * N(N+1)/2 行を作る)。行・パスの表・状態はその場で登録・更新するので、読み込みの途中でもパスで引け、途中に届いた
+   * 検証の完了も最後の描画に出る (描く材料を終わりにまとめて渡す作りにすると、途中の更新を古い pending で上書きする)。
+   * 利用者の操作 (行の選択・フォルダの開閉) は溜めずに描く。返した関数は 2 回目から何もしない。await をまたぐ
+   * 一括は呼び出し側が finally で閉じる (閉じ忘れると以後の描き直しがすべて止まる)
+   */
+  beginBatch(): () => void {
+    this.batchDepth++;
+    let open = true;
+    return () => {
+      if (!open) return;
+      open = false;
+      this.batchDepth--;
+      if (this.batchDepth === 0 && this.renderDeferred) this.render();
+    };
+  }
+
+  /** 同期の一括処理 `fn` の間の描き直しを、終わりの 1 回にまとめる (#1079)。`fn` が投げても一括は閉じる */
+  batch<T>(fn: () => T): T {
+    const end = this.beginBatch();
+    try {
+      return fn();
+    } finally {
+      end();
+    }
   }
 
   // フォルダを追加
@@ -303,7 +336,8 @@ export class Sidebar {
     const folder = this.folders.get(folderId);
     if (folder) {
       folder.expanded = !folder.expanded;
-      this.render();
+      // 利用者の操作なので、一括の読み込みの間でも溜めずに描く (#1079)
+      this.draw();
     }
   }
 
@@ -389,7 +423,8 @@ export class Sidebar {
   /** active を切り替える。null で active を外す (開いているタブが無くなったとき)。 */
   setActiveFile(id: string | null): void {
     this.activeFileId = id;
-    this.render();
+    // 行の選択は利用者の操作 (と、それに続く active の寄せ) なので、一括の読み込みの間でも溜めずに描く (#1079)
+    this.draw();
   }
 
   getActiveFileId(): string | null {
@@ -454,7 +489,18 @@ export class Sidebar {
     this.render();
   }
 
+  /** 一覧を描き直す。一括の読み込みの間は溜め、最後の一括が閉じたときに描く (#1079) */
   private render(): void {
+    if (this.batchDepth > 0) {
+      this.renderDeferred = true;
+      return;
+    }
+    this.draw();
+  }
+
+  /** いまの状態で一覧全体を作り直す (溜めていた描き直しもこれで済む) */
+  private draw(): void {
+    this.renderDeferred = false;
     // Show/hide empty state
     if (this.files.size === 0 && this.folders.size === 0) {
       this.emptyState.style.display = 'flex';

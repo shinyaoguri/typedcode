@@ -9,11 +9,11 @@ import {
   isZipInFolder,
   loadFolderScreenshots,
 } from '../../services/folderScreenshotLoader';
-import type { FileProcessor, ParsedFileData } from '../../services/FileProcessor';
+import type { FileProcessor, FileProcessResult, ParsedFileData } from '../../services/FileProcessor';
 import type { ContainerInput } from './FileController';
 import type { Sidebar } from '../Sidebar';
 import type { StatusBarUI } from '../StatusBarUI';
-import type { FSAccessFileEntry, HierarchicalFolder, VerifyScreenshot } from '../../types';
+import type { FSAccessFileEntry, HierarchicalFolder, ReadDirectoryResult, VerifyScreenshot } from '../../types';
 import { t } from '../../i18n/index';
 
 /** フォルダ内の ZIP 1 つから開いたもの (#785 / #974) */
@@ -274,6 +274,27 @@ export class FolderController {
       this.screenshotResyncFailing = true;
     }
 
+    // 行・ファイルを 1 件ずつ足すたびに一覧全体を描き直さない (#1079)。行・状態はその場で登録するので、読み込みの
+    // 途中に届いた検証の完了もそのまま最後の描画に出る。読み込みの await をまたぐので finally で閉じる
+    const endBatch = this.deps.sidebar.beginBatch();
+    try {
+      await this.importFolderListing(handle, result);
+    } finally {
+      endBatch();
+    }
+
+    // 監視を開始
+    await this.syncManager.startWatching(handle, 3000, result);
+
+    // 読めなかったものがあれば、開いた知らせの代わりに失敗を出す (次に監視の走査が成功した回にやり直す)
+    this.changeLoadFailing = this.failedChanges.size > 0;
+    const readError = screenshotReadError ?? this.failedChanges.values().next().value?.error;
+    if (readError) this.showReadFailure(readError);
+    else this.notify(`${t('messages.folderOpened')}: ${result.rootName}`);
+  }
+
+  /** 開いたフォルダの一覧から、ルート・サブフォルダの行とファイルを足し、同梱ソースを照合する */
+  private async importFolderListing(handle: FileSystemDirectoryHandle, result: ReadDirectoryResult): Promise<void> {
     // ルートフォルダを作成
     const rootFolderId = this.deps.generateId();
     const rootFolder: HierarchicalFolder = {
@@ -327,15 +348,6 @@ export class FolderController {
       await this.processFileFromHandle(fileEntry, folderMap);
     }
     this.deps.settleSubmission();
-
-    // 監視を開始
-    await this.syncManager.startWatching(handle, 3000, result);
-
-    // 読めなかったものがあれば、開いた知らせの代わりに失敗を出す (次に監視の走査が成功した回にやり直す)
-    this.changeLoadFailing = this.failedChanges.size > 0;
-    const readError = screenshotReadError ?? this.failedChanges.values().next().value?.error;
-    if (readError) this.showReadFailure(readError);
-    else this.notify(`${t('messages.folderOpened')}: ${result.rootName}`);
   }
 
   /** フォルダの読み取りに失敗して、変更を反映していないことを知らせる */
@@ -826,6 +838,19 @@ export class FolderController {
     // 読んでいる間に同じ ZIP の新しい読み込みが始まった (#787)。ここから先は await を挟まずに一覧を書き換える
     if (!isCurrent()) return;
 
+    // 行・ファイルを 1 件ずつ足すたびに一覧全体を描き直さない (#1079)。フォルダを開くときは openFolder の一括の入れ子
+    this.deps.sidebar.batch(() => this.importZipWithinFolder(fileEntry, parentPath, parentFolderId, result));
+  }
+
+  /**
+   * 読み終えたフォルダ内の ZIP の中身を、ZIP の行の下に足す (同じ ZIP から前に開いたものは外す)。await を挟まない
+   */
+  private importZipWithinFolder(
+    fileEntry: FSAccessFileEntry,
+    parentPath: string,
+    parentFolderId: string | undefined,
+    result: FileProcessResult
+  ): void {
     // 同じ ZIP から前に開いたもの (監視で ZIP が変わった) は外してから取り込み直す (#785)。新しい ZIP が壊れていても
     // 古い提出物のタブは残さない
     this.removeZipContents(fileEntry.path);

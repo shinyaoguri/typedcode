@@ -102,11 +102,11 @@ npm run gen-checkpoint-key -w @typedcode/workers   # production 用
    ↓ feature ブランチ → PR → squash merge
 main ブランチ push
    ↓
-[CI] test → deploy-staging (auto)
+[CI] test → publish-staging-* (auto。アプリごと、editor は workers の後)
    ↓
 post-deploy 検査 (ヘッダ・署名鍵・CORS) → staging のブラウザ E2E
    ↓ release.yml の promote (beta → 正式版) か patch (release/A.B)。タグを打ち、タグの ref で deploy.yml を起こす
-[CI] test → deploy-production (タグの位置の検証 → 承認待ち)
+[CI] test → release-gate (タグの位置の検証) → publish-production-* (承認待ち)
    ↓ Actions タブで Approve
 本番デプロイ実行 (Workers → Pages の順。不変条件 10)
 ```
