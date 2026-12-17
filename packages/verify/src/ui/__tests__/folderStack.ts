@@ -178,6 +178,8 @@ export function folderStack() {
     folder,
     sidebar,
     tabManager,
+    /** 検証の進み・キャンセル・再検証の待ちを、検証キューの代わりに渡す (#1090) */
+    verification,
     waiting,
     enqueued,
     drain,
