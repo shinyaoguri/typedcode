@@ -1,6 +1,6 @@
 # ADR-0055: リリースを main → beta → 正式版 (年 2 回) の 3 チャンネルにし、版を暦の形でタグから自動採番する
 
-- **Status**: Accepted (#842・#843・#844 で実装済み。残りは beta 環境の #845。[ADR-0028](0028-tag-based-github-flow.md) のうち「`v*` タグならどれでも production」「緊急修正は main へ fix → 即パッチタグ」「`release/*` の廃止」を置換。決定 2・5・6 は #844 の実装時に修正した (2026-11-20))
+- **Status**: Accepted (#842・#843・#844 で実装済み。残りは beta 環境の #845。[ADR-0028](0028-tag-based-github-flow.md) のうち「`v*` タグならどれでも production」「緊急修正は main へ fix → 即パッチタグ」「`release/*` の廃止」を置換。決定 2・5・6 は #844 の実装時に修正した (2026-11-20)。決定 1・2・5・6 のリリース月の扱い (正式版を 1 回だけ出す・`.0` の後は patch だけ) は [ADR-0065](0065-maintenance-month-releases.md) が改めた: 2 月・8 月のメンテナンス期間中は main の beta を何回でも昇格する (#1106))
 - **Date**: 2026-11-20
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#841 を閉じる PR)
