@@ -89,14 +89,21 @@ jobs:
           esac
 
       # verify と author の URL を組むのに使い、verify と author はその名前のプロジェクトへ送る
-      # (このあと install や build に時間を使う前に落とす)
-      - name: Require verify and author Pages project variables
+      # (このあと install や build に時間を使う前に落とす)。editor のプロジェクト名 (secret) も見る: 下の
+      # "Deploy to Cloudflare Pages" の式は `a && x || b && y || z` の形なので、editor の secret が空だと
+      # author のプロジェクト名へ落ちて、editor の dist を author のプロジェクトへ送ってしまう
+      - name: Require Pages project names
         if: inputs.app != 'workers'
         env:
+          EDITOR_PROJECT: ${{ secrets.CLOUDFLARE_PROJECT_NAME }}
           VERIFY_PROJECT: ${{ vars.CLOUDFLARE_VERIFY_PROJECT_NAME }}
           AUTHOR_PROJECT: ${{ vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }}
         run: |
           status=0
+          if [ "$APP" = editor ] && [ -z "$EDITOR_PROJECT" ]; then
+            echo "::error::secret CLOUDFLARE_PROJECT_NAME (editor の Pages のプロジェクト名) が空 (docs/setup.md の M2)"
+            status=1
+          fi
           require() {
             if [[ ! "$2" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
               echo "::error::リポジトリの variable $1 が空か、Pages のプロジェクト名の形でない。Cloudflare に $3 用の Pages プロジェクトを作り、その名前を variable に設定する (docs/setup.md の M2 / M3)"
