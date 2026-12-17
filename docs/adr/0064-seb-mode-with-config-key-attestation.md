@@ -77,7 +77,7 @@ SEB の中で受験したことを確かめる方式 (#1042 の (2)) を比べ�
 ### 2. 方針として持たせ、作問画面で .seb から Config Key を求める
 
 - `.tcclass` の `ClassPolicy` (#645) と試験の問題パッケージ (`.tcexam`) に、SEB の指定を持たせる。値は「SEB を要る」と「期待する Config Key」
-- 作問画面 (/author) は、教員が選んだ .seb ファイルから Config Key を計算して配布物に入れる。同時に .seb の設定を検査し、満たさなければ警告する。検査するのは次の 4 つ:
+- 作問画面 (/author) は、教員が選んだ .seb ファイルから Config Key を計算して配布物に入れる。同時に .seb の設定を検査し、満たさなければ警告する。検査するのは次の 5 つ:
   - modern WebView を使う (`browserWindowWebView` が Force Modern)
   - ヘッダ送信を使わない (`sendBrowserExamKey` が false)
   - content filter を使わない (`URLFilterEnableContentFilter` が false。有効だと classic WebView になる)
