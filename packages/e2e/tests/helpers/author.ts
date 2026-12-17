@@ -167,9 +167,9 @@ export async function openFromExplorer(page: Page, path: string, role?: string):
   await expect(editorGroup(page).locator('.view-lines')).toBeVisible();
 }
 
-/** 群 0 のエディタの末尾に文字を足す (Monaco の自動補完を通さないよう insertText で入れる) */
-export async function appendToEditor(page: Page, text: string): Promise<void> {
-  const editor = editorGroup(page).locator('.monaco-editor');
+/** 群 (既定は 0) のエディタの末尾に文字を足す (Monaco の自動補完を通さないよう insertText で入れる) */
+export async function appendToEditor(page: Page, text: string, group: 0 | 1 = 0): Promise<void> {
+  const editor = editorGroup(page, group).locator('.monaco-editor');
   await editor.locator('.view-lines').click();
   // 文書の末尾へ (Ctrl/Cmd+End は OS で割り当てが違うので、Monaco のコマンドに頼らず末尾の行をクリックしてから End)
   await editor.locator('.view-line').last().click();
