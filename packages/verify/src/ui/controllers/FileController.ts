@@ -1,7 +1,7 @@
 /**
  * FileController - ファイル処理を担当するコントローラー
  */
-import type { FileProcessor, ParsedFileData } from '../../services/FileProcessor';
+import type { FileProcessor, FileProcessResult, ParsedFileData } from '../../services/FileProcessor';
 import type { ScreenshotService } from '../../services/ScreenshotService';
 import type { VerifyTabManager } from '../../state/VerifyTabManager';
 import type { UIStateManager } from '../../state/UIStateManager';
@@ -235,95 +235,102 @@ export class FileController {
         return;
       }
 
-      // ZIPファイルの場合はフォルダ階層を作成
-      let rootFolderId: string | undefined;
-      const folderMap = new Map<string, string>(); // path -> folderId
-
-      if (file.name.endsWith('.zip') && result.folderPaths) {
-        rootFolderId = this.createFolderForZip(file.name);
-        folderMap.set('', rootFolderId);
-
-        // フォルダパスをソート（親フォルダが先に処理されるように）
-        const sortedPaths = result.folderPaths.sort((a, b) => a.localeCompare(b));
-
-        for (const folderPath of sortedPaths) {
-          const folderId = this.deps.generateId();
-          const parts = folderPath.split('/');
-          const folderName = parts[parts.length - 1];
-          const parentPath = parts.slice(0, -1).join('/');
-          const parentId = folderMap.get(parentPath) ?? rootFolderId;
-          const depth = parts.length;
-
-          // screenshotsフォルダはデフォルトで閉じた状態
-          const isScreenshotsFolder = folderName === 'screenshots' || folderPath.startsWith('screenshots/');
-          const expanded = isScreenshotsFolder ? false : depth <= 1;
-
-          this.deps.sidebar.addHierarchicalFolder({
-            id: folderId,
-            name: folderName ?? '',
-            path: folderPath,
-            parentId,
-            expanded,
-            depth,
-          });
-          folderMap.set(folderPath, folderId);
-        }
-      } else if (file.name.endsWith('.zip')) {
-        rootFolderId = this.createFolderForZip(file.name);
-        folderMap.set('', rootFolderId);
-      }
-
-      // スクリーンショットサービスを保存（ZIPに含まれている場合）
-      if (result.screenshotService && this.deps.onScreenshotServiceUpdate) {
-        this.deps.onScreenshotServiceUpdate(result.screenshotService);
-      }
-
-      // 2パスで処理: 1) proofファイル、2) plaintext/imageファイル
-      // これにより、plaintextファイル処理時にproofのcontentを参照できる
-      const proofFiles = result.files.filter((f) => f.type === 'proof');
-      const otherFiles = result.files.filter((f) => f.type !== 'proof');
-
-      // パス1: proofファイルを先に処理
-      for (const fileData of proofFiles) {
-        let folderId = rootFolderId;
-        if (fileData.relativePath) {
-          const parts = fileData.relativePath.split('/');
-          const parentPath = parts.slice(0, -1).join('/');
-          folderId = folderMap.get(parentPath) ?? rootFolderId;
-        }
-        this.addFileToVerification(
-          fileData.filename,
-          fileData.rawData,
-          folderId,
-          fileData.relativePath,
-          result.screenshots,
-          result.startTimestamp
-        );
-      }
-
-      // パス2: plaintext/imageファイルを処理
-      for (const fileData of otherFiles) {
-        // ファイルの親フォルダを特定
-        let folderId = rootFolderId;
-        if (fileData.relativePath) {
-          const parts = fileData.relativePath.split('/');
-          const parentPath = parts.slice(0, -1).join('/');
-          folderId = folderMap.get(parentPath) ?? rootFolderId;
-        }
-
-        if (fileData.type === 'image') {
-          this.addImageFile(fileData, folderId);
-        } else {
-          this.addPlaintextFile(fileData, folderId);
-        }
-      }
-
-      // 全ファイルが揃ったので、同梱ソースと proof.content を照合する (#293)
-      this.settleSubmission();
+      // 読み終えた中身を 1 件ずつ足すたびに一覧全体を描き直さない (#1079)。行・状態はその場で登録し、
+      // 描画だけを照合の後の 1 回にまとめる
+      this.deps.sidebar.batch(() => this.importProcessed(file, result));
     } catch (error) {
       console.error('Error processing file:', error);
       this.deps.statusBar.setError(`${t('errors.fileReadError')}: ${file.name}`);
     }
+  }
+
+  /** 読み終えたファイル (ZIP・単体) の中身を一覧・タブ・検証に登録し、同梱ソースを照合する */
+  private importProcessed(file: File, result: FileProcessResult): void {
+    // ZIPファイルの場合はフォルダ階層を作成
+    let rootFolderId: string | undefined;
+    const folderMap = new Map<string, string>(); // path -> folderId
+
+    if (file.name.endsWith('.zip') && result.folderPaths) {
+      rootFolderId = this.createFolderForZip(file.name);
+      folderMap.set('', rootFolderId);
+
+      // フォルダパスをソート（親フォルダが先に処理されるように）
+      const sortedPaths = result.folderPaths.sort((a, b) => a.localeCompare(b));
+
+      for (const folderPath of sortedPaths) {
+        const folderId = this.deps.generateId();
+        const parts = folderPath.split('/');
+        const folderName = parts[parts.length - 1];
+        const parentPath = parts.slice(0, -1).join('/');
+        const parentId = folderMap.get(parentPath) ?? rootFolderId;
+        const depth = parts.length;
+
+        // screenshotsフォルダはデフォルトで閉じた状態
+        const isScreenshotsFolder = folderName === 'screenshots' || folderPath.startsWith('screenshots/');
+        const expanded = isScreenshotsFolder ? false : depth <= 1;
+
+        this.deps.sidebar.addHierarchicalFolder({
+          id: folderId,
+          name: folderName ?? '',
+          path: folderPath,
+          parentId,
+          expanded,
+          depth,
+        });
+        folderMap.set(folderPath, folderId);
+      }
+    } else if (file.name.endsWith('.zip')) {
+      rootFolderId = this.createFolderForZip(file.name);
+      folderMap.set('', rootFolderId);
+    }
+
+    // スクリーンショットサービスを保存（ZIPに含まれている場合）
+    if (result.screenshotService && this.deps.onScreenshotServiceUpdate) {
+      this.deps.onScreenshotServiceUpdate(result.screenshotService);
+    }
+
+    // 2パスで処理: 1) proofファイル、2) plaintext/imageファイル
+    // これにより、plaintextファイル処理時にproofのcontentを参照できる
+    const proofFiles = result.files.filter((f) => f.type === 'proof');
+    const otherFiles = result.files.filter((f) => f.type !== 'proof');
+
+    // パス1: proofファイルを先に処理
+    for (const fileData of proofFiles) {
+      let folderId = rootFolderId;
+      if (fileData.relativePath) {
+        const parts = fileData.relativePath.split('/');
+        const parentPath = parts.slice(0, -1).join('/');
+        folderId = folderMap.get(parentPath) ?? rootFolderId;
+      }
+      this.addFileToVerification(
+        fileData.filename,
+        fileData.rawData,
+        folderId,
+        fileData.relativePath,
+        result.screenshots,
+        result.startTimestamp
+      );
+    }
+
+    // パス2: plaintext/imageファイルを処理
+    for (const fileData of otherFiles) {
+      // ファイルの親フォルダを特定
+      let folderId = rootFolderId;
+      if (fileData.relativePath) {
+        const parts = fileData.relativePath.split('/');
+        const parentPath = parts.slice(0, -1).join('/');
+        folderId = folderMap.get(parentPath) ?? rootFolderId;
+      }
+
+      if (fileData.type === 'image') {
+        this.addImageFile(fileData, folderId);
+      } else {
+        this.addPlaintextFile(fileData, folderId);
+      }
+    }
+
+    // 全ファイルが揃ったので、同梱ソースと proof.content を照合する (#293)
+    this.settleSubmission();
   }
 
   /**

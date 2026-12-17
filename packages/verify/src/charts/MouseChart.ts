@@ -9,6 +9,7 @@
 import type { StoredEvent, MousePositionData, WindowSizeData } from '@typedcode/shared';
 import type { MouseTrajectoryCache } from '../types.js';
 import { BaseCanvasChart, type BaseChartOptions } from './BaseCanvasChart.js';
+import { createEventIndexLookup } from './eventIndexLookup.js';
 
 // ============================================================================
 // 型定義
@@ -55,6 +56,7 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
 
     const mouseEvents = events.filter((e) => e.type === 'mousePositionChange');
     if (mouseEvents.length === 0) {
+      this.clearTrajectory();
       this.hide();
       return;
     }
@@ -75,10 +77,12 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
     let maxX = 0;
     let maxY = 0;
 
+    // 点ごとに currentEvents を探さず、最初の出現位置の表から引く (#1077。重複は先頭、無ければ -1)
+    const indexOf = createEventIndexLookup(currentEvents);
     mouseEvents.forEach((event) => {
       const data = event.data as MousePositionData | null;
       if (data && typeof data === 'object' && 'x' in data && 'y' in data) {
-        const eventIndex = currentEvents.findIndex((e) => e.sequence === event.sequence);
+        const eventIndex = indexOf(event.sequence);
         positions.push({
           x: data.x,
           y: data.y,
@@ -112,6 +116,7 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
     });
 
     if (positions.length === 0) {
+      this.clearTrajectory();
       this.hide();
       return;
     }
@@ -141,6 +146,15 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
     super.drawBackground(ctx, width, height);
     this.drawWindowRects(ctx, windowRects, padding, scale, minScreenX, minScreenY);
     this.drawTrajectory(ctx, positions, padding, scale);
+  }
+
+  /**
+   * 位置データの無い答案を描くとき、前の答案の軌跡を残さない (#1073)。キャッシュを捨て、描画バッファを
+   * 作り直して空にする (canvas の寸法を設定し直すと中身は消える)。
+   */
+  private clearTrajectory(): void {
+    this.cache = null;
+    this.initCanvas();
   }
 
   /**

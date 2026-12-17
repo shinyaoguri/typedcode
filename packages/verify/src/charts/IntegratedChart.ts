@@ -32,6 +32,7 @@ import {
   isScreenshotDatasetLabel,
   type ScreenshotPointData,
 } from './screenshotDatasets.js';
+import { computeTypingSpeedSeries } from './typingSpeedSeries.js';
 
 // Chart.js登録
 Chart.register(
@@ -259,35 +260,10 @@ export class IntegratedChart {
   }
 
   /**
-   * タイピング速度を計算
+   * タイピング速度を計算 (5 秒窓の CPS。x は ms。計算はタイムラインと共通 = #1077)
    */
   private calculateTypingSpeed(events: StoredEvent[], totalTime: number): { x: number; y: number }[] {
-    const windowSize = 5000; // 5秒ウィンドウ
-    const data: { x: number; y: number }[] = [];
-
-    for (let time = 0; time <= totalTime; time += 1000) {
-      const windowStart = Math.max(0, time - windowSize);
-      const windowEnd = time;
-
-      let charCount = 0;
-      for (const event of events) {
-        if (event.timestamp >= windowStart && event.timestamp <= windowEnd) {
-          if (
-            event.type === 'contentChange' &&
-            event.data &&
-            event.inputType !== 'insertFromPaste' &&
-            event.inputType !== 'insertFromDrop'
-          ) {
-            charCount += typeof event.data === 'string' ? event.data.length : 0;
-          }
-        }
-      }
-
-      const speed = charCount / (windowSize / 1000); // CPS
-      data.push({ x: time, y: speed });
-    }
-
-    return data;
+    return computeTypingSpeedSeries(events, totalTime).map((point) => ({ x: point.timeMs, y: point.cps }));
   }
 
   /**
@@ -1254,8 +1230,13 @@ export class IntegratedChart {
 
   /**
    * シークバー位置にマーカーを表示
+   *
+   * いま描いている位置と同じなら、注釈の組み直しと Chart.js の update を省く (#1081。実時間再生は次のイベントを
+   * 待つ間も 50 ms ごとに呼ぶ)。比べる相手はこのチャートが描いている位置 (draw / rebuildChart も同じ値から
+   * 注釈を組む) なので、画像から動かしたマーカー (ChartController) の後にシークバーから呼ばれれば描き直す。
    */
   updateMarker(timestamp: number): void {
+    if (this.currentMarkerTimestamp === timestamp) return;
     this.currentMarkerTimestamp = timestamp;
 
     if (!this.chart) return;
@@ -1269,9 +1250,10 @@ export class IntegratedChart {
   }
 
   /**
-   * マーカーをクリア
+   * マーカーをクリア (描いていなければ何もしない。#1081)
    */
   clearMarker(): void {
+    if (this.currentMarkerTimestamp === null) return;
     this.currentMarkerTimestamp = null;
     if (this.chart) {
       const annotationPlugin = this.chart.options.plugins?.annotation;

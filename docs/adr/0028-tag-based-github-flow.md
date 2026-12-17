@@ -1,6 +1,6 @@
 # ADR-0028: ブランチ運用をタグ式 GitHub Flow にする (main 1 本 + v* タグで production リリース)
 
-- **Status**: Accepted (Supersedes [ADR-0026](0026-lightweight-git-flow-branching.md)。production へ出す契機・緊急修正の経路・`release/*` の扱い・タグの打ち方は [ADR-0055](0055-release-channels-and-calendar-versioning.md) が置換する。実装は #842〜#845 で、それまでは本 ADR の手順が現行。タグで全アプリと workers を一括で公開する点は [ADR-0052](0052-independent-app-packages-and-deployments.md) がアプリ別の公開へ置換する予定で、実装は #808)
+- **Status**: Accepted (Supersedes [ADR-0026](0026-lightweight-git-flow-branching.md)。production へ出す契機・緊急修正の経路・`release/*` の扱い・タグの打ち方は [ADR-0055](0055-release-channels-and-calendar-versioning.md) が置換する。実装は #842〜#845 で、それまでは本 ADR の手順が現行。タグで全アプリと workers を一括で公開する点は [ADR-0052](0052-independent-app-packages-and-deployments.md) がアプリ別の公開へ置換し、#1104 で実装した。末尾の「追補: 公開の単位をアプリ + 環境にする」)
 - **Date**: 2026-07-07
 - **Deciders**: (PR 上の合意者 / レビュアー)
 - **PR / Commit**: 移行 PR
@@ -73,6 +73,16 @@ ADR-0026 (2026-06-29) で軽量 Git Flow (main=リリース, develop=常時統�
 - 「本番のコード」をブランチとして checkout できない (タグで代替: `git checkout v1.1.0`)。
 - リリースごとに CI を再実行するコスト (~20 分)。リリース頻度が上がって問題になったら e2e のみタグ時 skip を再検討する。
 - 将来チームが増えて統合ブランチが再び必要になったら、その時点で新 ADR を起こす。
+
+## 追補: 公開の単位をアプリ + 環境にする (2026-12-17, [#1104](https://github.com/shinyaoguri/typedcode/issues/1104))
+
+本 ADR は、タグ (と main の push) 1 つで editor・verify・author の Pages と Worker を 1 つの job でまとめて build して公開していた。Pages が 3 つのプロジェクト・3 つの origin に分かれた (#857 / #858) 後も一括のままで、author だけ・verify だけを出すことができなかった ([ADR-0052](0052-independent-app-packages-and-deployments.md) §2)。
+
+- 公開の単位を **アプリ + 環境** にする。`deploy.yml` はアプリごとに別の job (`publish-staging-<app>` / `publish-production-<app>`) で再利用ワークフロー `publish-app.yml` を呼び、そのアプリだけを build・記録 (commit SHA・成果物の digest・配信 ID)・公開・配信後検査する
+- 公開するアプリは `workflow_dispatch` の入力 `apps` で選ぶ (既定は全部)。main の push は全アプリを staging へ出し、main の ref の dispatch は選んだアプリを staging へ、正式版と patch のタグの ref の dispatch は選んだアプリを production へ出す (例: `gh workflow run deploy.yml --ref main -f apps=author`、`gh workflow run deploy.yml --ref <tag> -f apps=verify`)。タグの付け方と production へ出る契機は [ADR-0055](0055-release-channels-and-calendar-versioning.md) のまま変えない
+- 上の「リリースゲート」はそのまま残す。タグの ref でも test / check / e2e を再実行し、タグの位置の検証 (2 の祖先照合。今は `scripts/release.mjs verify-tag`) は環境を持たない `release-gate` job に移した。production の公開の job はどれも test / check / e2e / nightly-gate / release-gate を待ち、Environment `production` の承認を受ける
+- 同じアプリと環境への公開は直列にし (job の concurrency `publish-<app>-<environment>`)、他のアプリの公開は止めない。editor は Worker を呼ぶので workers の後に出す
+- 保存した成果物への復旧は [#1105](https://github.com/shinyaoguri/typedcode/issues/1105) で足す。手順は CONTRIBUTING の「公開の単位はアプリ + 環境」と「本番を戻す」
 
 ## References
 

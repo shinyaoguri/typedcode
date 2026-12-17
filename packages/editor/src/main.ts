@@ -535,12 +535,9 @@ async function initializeTabManager(
     ctx.proofExporter.setScreenshotTracker(ctx.trackers.screenshot);
   }
 
-  // ProofStatusDisplayのコールバックを設定
-  ctx.proofStatusDisplay.setGetStats(() => {
-    const activeProof = ctx.tabManager?.getActiveProof();
-    if (!activeProof) return null;
-    return activeProof.getStats();
-  });
+  // ProofStatusDisplay はアクティブなタブの proof を読む。読むのは events を走査しない getRecordingStatus だけで、
+  // 種別の集計 (getStats) は打鍵のたびの更新では呼ばない (#1080)
+  ctx.proofStatusDisplay.setProofSource(() => ctx.tabManager?.getActiveProof() ?? null);
 
   ctx.proofStatusDisplay.setSnapshotCallback(
     // EventRecorder を通して記録する。IndexedDB へは他のイベントと同じく確定の通知で確定順に append される (#873 / #877)
@@ -550,7 +547,7 @@ async function initializeTabManager(
 
   // proof が変わったら (EventRecorder を通らない直接の記録を含む) ステータスバーを追従させる (#521)。
   // 非アクティブなタブの変化でも呼ばれるが、update はアクティブなタブを読むので害は無く、
-  // タブ 0 本では getStats が null を返して reset 後の表示を上書きしない。
+  // タブ 0 本では proof が無い (null) ので reset 後の表示を上書きしない。
   ctx.tabManager.setOnProofChange(() => updateProofStatus(ctx));
 
   // タブ変更コールバックを設定

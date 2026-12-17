@@ -7,8 +7,8 @@
   "scripts": {
     "setup": "node scripts/setup-env.mjs && node scripts/setup-exam-fixture.mjs",
     "pretest": "npm run setup && npm run install-browsers",
-    "test": "playwright test",
-    "test:build": "playwright test --config playwright.build.config.ts",
+    "test": "node scripts/exit-watch.mjs playwright test",
+    "test:build": "node scripts/exit-watch.mjs playwright test --config playwright.build.config.ts",
     "test:deployed": "playwright test --config playwright.deployed.config.ts",
     "pretest:webkit": "npm run setup && npm run install-browsers:webkit",
     "test:webkit": "WEBKIT=1 playwright test --project=webkit-seb",

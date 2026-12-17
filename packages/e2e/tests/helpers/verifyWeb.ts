@@ -83,6 +83,15 @@ export type VerifyFolderFile = string | { path: string; from: string };
 /** 結果パネルのチャートタブ (`#tab-<name>` / `#panel-<name>`)。 */
 export type ChartTabName = 'integrated' | 'timeline' | 'mouse';
 
+/** チャートの canvas の描画バッファと CSS 寸法 (`VerifyWebApp.chartCanvasSize`。#1073)。 */
+export interface ChartCanvasSize {
+  width: number;
+  height: number;
+  clientWidth: number;
+  clientHeight: number;
+  dpr: number;
+}
+
 const UNSETTLED: ReadonlySet<string> = new Set(['pending', 'verifying']);
 
 /**
@@ -186,6 +195,29 @@ export class VerifyWebApp {
     url.searchParams.set('mode', mode);
     await this.page.goto(url.toString());
     await this.page.locator('#file-input').waitFor({ state: 'attached' });
+  }
+
+  /**
+   * 設定メニューの検証モードのボタン (`#verify-mode-btn`) の `data-verify-mode`: いま選んでいるモード (#1074)。
+   * 次に検証する proof に使われる値で、既に出した結果のモードではない。
+   */
+  async verifyMode(): Promise<VerifyMode | null> {
+    return (await this.page.locator('#verify-mode-btn').getAttribute('data-verify-mode')) as VerifyMode | null;
+  }
+
+  /**
+   * 設定メニュー (`#settings-btn`) を開いて検証モードのボタン (`#verify-mode-btn`) を 1 回押し、メニューを閉じる (#1074)。
+   * ボタンは fast → audit → full → fast と巡回する。押した後のモードは `verifyMode()` で読む。
+   *
+   * ボタンを押してもメニューは開いたまま (クリックを外へ伝えない) で、サイドバーの上に重なるので、
+   * `#settings-btn` をもう一度押して閉じる (閉じたことは見えなくなるまで待つ)。
+   */
+  async clickVerifyMode(): Promise<void> {
+    const button = this.page.locator('#verify-mode-btn');
+    await this.page.locator('#settings-btn').click();
+    await button.click({ timeout: 10_000 });
+    await this.page.locator('#settings-btn').click();
+    await expect(button).toBeHidden();
   }
 
   /**
@@ -542,6 +574,54 @@ export class VerifyWebApp {
     const loc = this.page.locator('#chart-section .chart-panel[data-active="true"]');
     if ((await loc.count()) !== 1) return null;
     return (await loc.getAttribute('id'))?.replace(/^panel-/, '') ?? null;
+  }
+
+  /**
+   * `#panel-<name>[data-drawn-events]`: そのパネルのグラフを描いた答案のイベント数 (#1073 / #1077)。
+   * 表示中の答案でまだ描いていない (非表示のパネルは表示されるまで描かない) 間は null。
+   */
+  async chartDrawnEvents(name: ChartTabName): Promise<number | null> {
+    const raw = await this.page.locator(`#panel-${name}`).getAttribute('data-drawn-events');
+    return raw === null ? null : Number(raw);
+  }
+
+  /**
+   * `#panel-<name>` の canvas の描画バッファ (`width` × `height`)・CSS 寸法 (`clientWidth` × `clientHeight`)・
+   * `devicePixelRatio` (#1073)。描画が画面に反映されるよう 2 フレーム待ってから読む。
+   */
+  async chartCanvasSize(name: ChartTabName): Promise<ChartCanvasSize> {
+    await this.page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
+    return this.page.locator(`#panel-${name} canvas`).evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      return {
+        width: canvas.width,
+        height: canvas.height,
+        clientWidth: canvas.clientWidth,
+        clientHeight: canvas.clientHeight,
+        dpr: window.devicePixelRatio,
+      };
+    });
+  }
+
+  /**
+   * チャートの共通統計 (`#chart-stats[data-keydown-count][data-mouse-event-count]`。#1077)。結果を描いて
+   * いない間は null。
+   */
+  async chartStats(): Promise<{ keydown: number; mouse: number } | null> {
+    const stats = this.page.locator('#chart-stats');
+    const keydown = await stats.getAttribute('data-keydown-count');
+    const mouse = await stats.getAttribute('data-mouse-event-count');
+    return keydown === null || mouse === null ? null : { keydown: Number(keydown), mouse: Number(mouse) };
+  }
+
+  /** シークバー (`#seekbar-slider`) の範囲と位置。max は表示中の答案のイベント数、value は適用済みのイベント数。 */
+  async seekbarRange(): Promise<{ max: number; value: number }> {
+    return this.page.locator('#seekbar-slider').evaluate((el) => {
+      const slider = el as HTMLInputElement;
+      return { max: Number(slider.max), value: Number(slider.value) };
+    });
   }
 
   /** セレクタに一致する要素がちょうど 1 つならその `data-filename`、0 個なら null。2 個以上は契約違反。 */

@@ -13,6 +13,7 @@ import type { IntegratedChart } from '../../charts/IntegratedChart';
 import type { ScreenshotOverlay } from '../../charts/ScreenshotOverlay';
 import type { ScreenshotLightbox } from '../ScreenshotLightbox';
 import type { SeekbarController } from '../../charts/SeekbarController';
+import { DeferredChartPanels, type ChartPanelName } from '../../charts/DeferredChartPanels';
 import type { VerificationQueue } from '../../state/VerificationQueue';
 import type { VerifyTabState, ProgressDetails, VerifyScreenshot, VerificationStepType } from '../../types';
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
@@ -43,9 +44,28 @@ export interface TabControllerDependencies {
 
 export class TabController {
   private deps: TabControllerDependencies;
+  /** チャートのパネルは表示しているものだけ描き、非表示のものは表示されたときに描く (#1073 / #1077) */
+  private chartPanels: DeferredChartPanels;
 
   constructor(deps: TabControllerDependencies) {
     this.deps = deps;
+    this.chartPanels = new DeferredChartPanels(
+      {
+        integrated: ({ events, screenshots, startTimestamp }) =>
+          this.deps.getIntegratedChart?.()?.draw(events, screenshots, { startTimestamp }),
+        timeline: ({ events }) => this.deps.getTimelineChart()?.draw(events, events),
+        mouse: ({ events }) => this.deps.getMouseChart()?.draw(events, events),
+      },
+      this.deps.resultPanel
+    );
+  }
+
+  /**
+   * 結果パネルのチャートタブが表示されたとき (ResultPanel.onChartTabShown)。表示中の答案でまだ描いていない
+   * パネルならここで描く (非表示の間は寸法が 0×0 なので描かない。#1073)。
+   */
+  handleChartTabShown(tab: ChartPanelName): void {
+    this.chartPanels.panelShown(tab);
   }
 
   /**
@@ -389,23 +409,29 @@ export class TabController {
     // Render charts
     if (events.length > 0) {
       this.renderCharts(events, tabState.screenshots, tabState.startTimestamp);
+    } else {
+      // 描く材料の無い答案: 前の答案のデータで、後から非表示のパネルを描かない
+      this.chartPanels.setData(null);
     }
   }
 
   /**
    * チャートをレンダリング
+   *
+   * パネル固有の集計・描画 (統合グラフ / タイムライン / マウス軌跡) は選択中のパネルだけ今行い、非表示の
+   * パネルはタブが表示されたときに行う (#1073 / #1077)。シークバー・見どころ・共通統計はどのパネルを
+   * 選んでいてもすぐ出す。
    */
   private renderCharts(events: StoredEvent[], screenshots?: VerifyScreenshot[], startTimestamp?: number): void {
-    const timelineChart = this.deps.getTimelineChart();
-    const mouseChart = this.deps.getMouseChart();
     const integratedChart = this.deps.getIntegratedChart?.();
     const screenshotLightbox = this.deps.getScreenshotLightbox?.();
     const seekbarController = this.deps.getSeekbarController?.();
 
+    // 答案の切り替え・同じタブへの再取り込みでは、前のデータで描いた印を捨てて選択中のパネルだけ描く
+    this.chartPanels.setData({ events, screenshots: screenshots ?? [], startTimestamp });
+
     // IntegratedChartが利用可能な場合はそれを使用
     if (integratedChart) {
-      integratedChart.draw(events, screenshots ?? [], { startTimestamp });
-
       // スクリーンショット一覧をライトボックスに設定
       if (screenshotLightbox && screenshots && screenshots.length > 0) {
         screenshotLightbox.setScreenshots(screenshots);
@@ -423,15 +449,6 @@ export class TabController {
         // 見どころマーカー (W3-C): プロセス要約の moments をトラックに重ねる。
         seekbarController.setKeyMoments(summarizeProcess(events).moments);
       }
-    }
-
-    // TimelineChartとMouseChartは常に描画（別キャンバスのため）
-    if (timelineChart) {
-      timelineChart.draw(events, events);
-    }
-
-    if (mouseChart) {
-      mouseChart.draw(events, events);
     }
 
     // Update chart stats

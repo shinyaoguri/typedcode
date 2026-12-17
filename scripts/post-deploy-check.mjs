@@ -1,22 +1,28 @@
 #!/usr/bin/env node
 /**
- * デプロイ直後の配信の検査 (#579 / #857 / #858)。editor・verify・author の Pages の隔離ヘッダと CSP (SEB 用の入口の
- * 文書だけ COEP が違う。#1049)、editor の旧入口 (`/verify`・`/author`・`/author.html`) の転送、Worker の署名の readiness、
- * 実 Origin の CORS を見る。
+ * デプロイ直後の配信の検査 (#579 / #857 / #858)。公開はアプリごとに分かれている (`publish-app.yml`。#1104) ので、
+ * 検査もアプリごとに分け、公開したアプリの検査だけをする。
  *
- * 入力 (環境変数):
- * - `PAGES_URL`: editor の今回の deployment の URL
- * - `VERIFY_PAGES_URL`: verify の今回の deployment の URL (verify は別の Pages プロジェクト・別の origin。#857)
- * - `VERIFY_ORIGIN`: editor の `/verify` の転送先として期待する verify の正規の origin (ビルドに渡した `VITE_VERIFY_URL`)
- * - `AUTHOR_PAGES_URL`: author の今回の deployment の URL (author も別の Pages プロジェクト・別の origin。#858)
- * - `AUTHOR_ORIGIN`: editor の `/author` の転送先として期待する author の正規の origin (ビルドに渡した `VITE_AUTHOR_URL`)
- * - `API_URL`: Worker の URL
- * - `CHECK_ORIGINS`: CORS を確かめる Origin (カンマ区切り)。editor の origin だけ (verify と author は API を呼ばない)
+ * - editor: Pages の隔離ヘッダと CSP (SEB 用の入口の文書と runner のページだけ COEP が違う。#1049)、旧入口
+ *   (`/verify`・`/author`・`/author.html`) の転送
+ * - verify・author: Pages の隔離ヘッダと CSP (Turnstile の配信元を許さない)
+ * - workers: Worker の署名の readiness と、実 Origin の CORS preflight
+ *
+ * 入力 (環境変数)。`CHECK_APP` で選んだアプリに要るものだけを要求する:
+ * - `CHECK_APP`: 検査するアプリ (`editor` / `verify` / `author` / `workers`)
+ * - `PAGES_URL` (editor・verify・author): そのアプリの今回の deployment の URL
+ * - `VERIFY_ORIGIN` (editor): `/verify` の転送先として期待する verify の正規の origin (ビルドに渡した `VITE_VERIFY_URL`)
+ * - `AUTHOR_ORIGIN` (editor): `/author` の転送先として期待する author の正規の origin (ビルドに渡した `VITE_AUTHOR_URL`)
+ * - `API_URL` (workers): Worker の URL
+ * - `CHECK_ORIGINS` (workers): CORS を確かめる Origin (カンマ区切り)。editor の origin だけ (verify と author は API を呼ばない)
  *
  * 転送の query: Cloudflare の文書は `_redirects` が query を引き継ぐかを書いていない。転送先の origin は必須で見るが、
  * query は引き継がれていれば ok、落ちていれば warning を出すだけにして、どちらだったかをログに出す (staging で観測する)。
  */
 import { pathToFileURL } from 'node:url';
+
+/** 検査できるアプリ (`publish-app.yml` の入力 `app` と同じ名前) */
+export const APPS = ['editor', 'verify', 'author', 'workers'];
 
 /** 転送として受け付ける status */
 const REDIRECT_STATUSES = [301, 302, 307, 308];
@@ -47,41 +53,41 @@ function exactOrigin(name, value) {
   }
 }
 
-/**
- * @param {{ pagesUrl: string, verifyPagesUrl: string, verifyOrigin: string, authorPagesUrl: string, authorOrigin: string, apiUrl: string, origins: string[] }} config
- * @param {typeof fetch} [fetchImpl]
- * @returns {Promise<{ redirects: { path: string, status: number, location: string, queryPreserved: boolean | null }[], warnings: string[] }>}
- */
-export async function checkDeployment(
-  { pagesUrl, verifyPagesUrl, verifyOrigin, authorPagesUrl, authorOrigin, apiUrl, origins },
-  fetchImpl = fetch
-) {
-  const pages = httpUrl('PAGES_URL', pagesUrl);
-  const verifyPages = httpUrl('VERIFY_PAGES_URL', verifyPagesUrl);
-  const authorPages = httpUrl('AUTHOR_PAGES_URL', authorPagesUrl);
-  const api = httpUrl('API_URL', apiUrl);
-  exactOrigin('VERIFY_ORIGIN', verifyOrigin);
-  exactOrigin('AUTHOR_ORIGIN', authorOrigin);
-  if (!origins?.length || origins.some((origin) => new URL(origin).origin !== origin)) {
-    throw new Error('At least one exact Origin is required');
-  }
+/** 時間を区切り、転送を既定で失敗にする要求 (`send`) と、2xx 以外を失敗にする要求 (`request`) */
+function requester(fetchImpl) {
   const send = (url, init = {}) => fetchImpl(url, { redirect: 'error', ...init, signal: AbortSignal.timeout(10_000) });
   const request = async (url, init = {}) => {
     const response = await send(url, init);
     if (!response.ok) throw new Error(`${new URL(url).host}${new URL(url).pathname}: HTTP ${response.status}`);
     return response;
   };
-  const checkIsolation = (label, res, coep = 'credentialless') => {
-    if (res.headers.get('Cross-Origin-Opener-Policy') !== 'same-origin')
-      throw new Error(`${label}: missing/invalid COOP`);
-    // Pages が `/*` の値を外さずに重ねると `credentialless, require-corp` になり、ブラウザはどちらとも読まない
-    if (res.headers.get('Cross-Origin-Embedder-Policy') !== coep) {
-      throw new Error(`${label}: missing/invalid COEP (expected ${coep})`);
-    }
-    const csp = res.headers.get('Content-Security-Policy') ?? '';
-    if (!csp.trim()) throw new Error(`${label}: missing CSP`);
-    return csp;
-  };
+  return { send, request };
+}
+
+/** COOP・COEP・CSP の検査。CSP の値を返す */
+function checkIsolation(label, res, coep = 'credentialless') {
+  if (res.headers.get('Cross-Origin-Opener-Policy') !== 'same-origin')
+    throw new Error(`${label}: missing/invalid COOP`);
+  // Pages が `/*` の値を外さずに重ねると `credentialless, require-corp` になり、ブラウザはどちらとも読まない
+  if (res.headers.get('Cross-Origin-Embedder-Policy') !== coep) {
+    throw new Error(`${label}: missing/invalid COEP (expected ${coep})`);
+  }
+  const csp = res.headers.get('Content-Security-Policy') ?? '';
+  if (!csp.trim()) throw new Error(`${label}: missing CSP`);
+  return csp;
+}
+
+/**
+ * editor の Pages: ページの隔離ヘッダ (SEB 用の入口と runner は `require-corp`) と、旧入口の転送。
+ * @param {{ pagesUrl: string, verifyOrigin: string, authorOrigin: string }} config
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<{ redirects: { path: string, status: number, location: string, queryPreserved: boolean | null }[], warnings: string[] }>}
+ */
+export async function checkEditor({ pagesUrl, verifyOrigin, authorOrigin }, fetchImpl = fetch) {
+  const pages = httpUrl('PAGES_URL', pagesUrl);
+  exactOrigin('VERIFY_ORIGIN', verifyOrigin);
+  exactOrigin('AUTHOR_ORIGIN', authorOrigin);
+  const { send, request } = requester(fetchImpl);
 
   // editor のページ。SEB 用の入口の文書と、その中で読む runner のページは `require-corp` (#1049)
   checkIsolation('editor /', await request(new URL('/', pages)));
@@ -117,18 +123,44 @@ export async function checkDeployment(
       redirects.push({ path, status: res.status, location: target.href, queryPreserved });
     }
   }
+  return { redirects, warnings };
+}
 
-  // verify と author のページ (それぞれ自分の CSP を持ち、Turnstile を許さない)
-  for (const [label, base] of [
-    ['verify /', verifyPages],
-    ['author /', authorPages],
-  ]) {
-    const csp = checkIsolation(label, await request(new URL('/', base)));
-    for (const source of FORBIDDEN_CSP_SOURCES) {
-      if (csp.includes(source)) throw new Error(`${label}: CSP allows ${source}`);
-    }
+/** verify と author の Pages: 自分の CSP を持ち、Turnstile を許さない */
+async function checkPagesApp(app, { pagesUrl }, fetchImpl) {
+  const pages = httpUrl('PAGES_URL', pagesUrl);
+  const { request } = requester(fetchImpl);
+  const label = `${app} /`;
+  const csp = checkIsolation(label, await request(new URL('/', pages)));
+  for (const source of FORBIDDEN_CSP_SOURCES) {
+    if (csp.includes(source)) throw new Error(`${label}: CSP allows ${source}`);
   }
+  return { redirects: [], warnings: [] };
+}
 
+/**
+ * @param {{ pagesUrl: string }} config
+ * @param {typeof fetch} [fetchImpl]
+ */
+export const checkVerify = (config, fetchImpl = fetch) => checkPagesApp('verify', config, fetchImpl);
+
+/**
+ * @param {{ pagesUrl: string }} config
+ * @param {typeof fetch} [fetchImpl]
+ */
+export const checkAuthor = (config, fetchImpl = fetch) => checkPagesApp('author', config, fetchImpl);
+
+/**
+ * Worker: 署名の readiness と、editor の Origin ごとの CORS preflight。
+ * @param {{ apiUrl: string, origins: string[] }} config
+ * @param {typeof fetch} [fetchImpl]
+ */
+export async function checkWorkers({ apiUrl, origins }, fetchImpl = fetch) {
+  const api = httpUrl('API_URL', apiUrl);
+  if (!origins?.length || origins.some((origin) => new URL(origin).origin !== origin)) {
+    throw new Error('At least one exact Origin is required');
+  }
+  const { request } = requester(fetchImpl);
   const health = await (await request(new URL('/health', api))).json();
   if (health?.status !== 'ok' || health?.signing?.ok !== true) throw new Error('/health: signing is not ready');
   for (const origin of origins) {
@@ -150,23 +182,60 @@ export async function checkDeployment(
     if (!methods.includes('POST') || !headers.includes('content-type'))
       throw new Error('CORS: POST/Content-Type not allowed');
   }
-  return { redirects, warnings };
+  return { redirects: [], warnings: [] };
+}
+
+/** 各アプリの検査と、終わったときにログに出す検査の範囲 */
+const CHECKS = {
+  editor: {
+    run: (env, fetchImpl) =>
+      checkEditor(
+        { pagesUrl: env.PAGES_URL, verifyOrigin: env.VERIFY_ORIGIN, authorOrigin: env.AUTHOR_ORIGIN },
+        fetchImpl
+      ),
+    scope: 'editor Pages headers, /verify and /author redirects',
+  },
+  verify: {
+    run: (env, fetchImpl) => checkVerify({ pagesUrl: env.PAGES_URL }, fetchImpl),
+    scope: 'verify Pages headers',
+  },
+  author: {
+    run: (env, fetchImpl) => checkAuthor({ pagesUrl: env.PAGES_URL }, fetchImpl),
+    scope: 'author Pages headers',
+  },
+  workers: {
+    run: (env, fetchImpl) =>
+      checkWorkers(
+        {
+          apiUrl: env.API_URL,
+          origins: (env.CHECK_ORIGINS ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        },
+        fetchImpl
+      ),
+    scope: 'Worker signing health, CORS',
+  },
+};
+
+/**
+ * `CHECK_APP` で選んだアプリの検査だけをする。読む環境変数もそのアプリの分だけ。
+ * @param {Record<string, string | undefined>} env
+ * @param {typeof fetch} [fetchImpl]
+ */
+export async function checkApp(env, fetchImpl = fetch) {
+  const app = env.CHECK_APP;
+  if (!Object.hasOwn(CHECKS, app ?? '')) {
+    throw new Error(`CHECK_APP must be one of ${APPS.join(', ')} (got ${JSON.stringify(app ?? '')})`);
+  }
+  const result = await CHECKS[app].run(env, fetchImpl);
+  return { app, scope: CHECKS[app].scope, ...result };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { redirects, warnings } = await checkDeployment({
-      pagesUrl: process.env.PAGES_URL,
-      verifyPagesUrl: process.env.VERIFY_PAGES_URL,
-      verifyOrigin: process.env.VERIFY_ORIGIN,
-      authorPagesUrl: process.env.AUTHOR_PAGES_URL,
-      authorOrigin: process.env.AUTHOR_ORIGIN,
-      apiUrl: process.env.API_URL,
-      origins: (process.env.CHECK_ORIGINS ?? '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-    });
+    const { app, scope, redirects, warnings } = await checkApp(process.env);
     for (const { path, status, location, queryPreserved } of redirects) {
       const query = queryPreserved === null ? '' : ` (query ${queryPreserved ? 'preserved' : 'dropped'})`;
       console.log(`editor ${path} -> ${status} ${location}${query}`);
@@ -176,9 +245,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         process.env.GITHUB_ACTIONS === 'true' ? `::warning title=post-deploy-check::${warning}` : `warning: ${warning}`
       );
     }
-    console.log(
-      'Post-deploy checks passed (editor, verify and author Pages headers, /verify and /author redirects, signing health, CORS)'
-    );
+    console.log(`Post-deploy checks passed for ${app} (${scope})`);
   } catch (error) {
     console.error(`Post-deploy checks failed: ${error.message}`);
     process.exitCode = 1;

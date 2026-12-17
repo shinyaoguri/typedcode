@@ -20,7 +20,7 @@ import { ChartController } from './controllers/ChartController';
 import { FolderController } from './controllers/FolderController';
 import { getI18n } from '../i18n/index';
 import { showAboutDialog } from './AboutDialog';
-import { bindFileInput, processFilesInOrder } from './fileInput';
+import { bindFileInput, importFilesInOrder } from './fileInput';
 import { resolveInitialVerifyMode } from '../services/verifyModeQuery';
 import { summarizeVerification } from '../services/verificationSummary';
 import { renderStatusBar } from './statusBarView';
@@ -190,6 +190,9 @@ export class AppController {
     this.resultPanel.onCancelRequested = () => this.cancelActiveVerification();
     this.resultPanel.onRetryRequested = () => this.retryActiveVerification();
 
+    // チャートタブを表示したら、まだ描いていないパネルを表示中の答案で描く (#1073 / #1077)
+    this.resultPanel.onChartTabShown = (tab) => this.tabController.handleChartTabShown(tab);
+
     // Initialize FolderController
     this.folderController = new FolderController({
       fileProcessor: this.fileProcessor,
@@ -322,7 +325,8 @@ export class AppController {
   }
 
   private async handleFilesSelected(files: FileList | File[]): Promise<void> {
-    await processFilesInOrder(Array.from(files), (file) => this.fileController.processFile(file));
+    // 投入した全件を取り込み終えてから一覧を 1 回だけ描く (#1089)
+    await importFilesInOrder(this.sidebar, Array.from(files), (file) => this.fileController.processFile(file));
   }
 
   private handleFileSelect(id: string): void {

@@ -24,6 +24,7 @@
 - 見どころ (初回実行 / 最長停止 / 最大書き直し / 復帰直後バースト / 外部入力) は `verify:seek-to-event` で当該イベントへジャンプ (分析カードと同じ経路)
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す
+- **再生の描き直しを省く判定は、描いてあるものと比べる (#1081)**: 実時間再生は次のイベントを待つ間も `PLAY_TICK_MS` ごとに tick する (仮想時刻を進め、`onSeek` も毎 tick 呼ぶ)。コードプレビューは「描いた本文と、そのとき作った先頭・末尾の子ノード」と比べて同じなら `innerHTML` を置き換えず、統合グラフのマーカーは `IntegratedChart.updateMarker` が「いま描いている位置」と比べて同じなら Chart.js を update しない。**前に描いた添字だけを覚えて省かない**: 結果パネル (`ResultPanel.render` / `reset`) が同じ `#code-preview code` に書く、ライトボックスの画像送りが `ChartController` 経由でマーカーを画像の時刻へ動かす、同じ件数の別答案に切り替える、のどれでも古い表示が残る。`initialize` は本文の再構成の覚え (`lastBuiltContent`) を捨て、前の答案のマーカーを外す (`draw` は前の答案のマーカーを引き継いで注釈を組むため)。テストは `charts/__tests__/SeekbarPlayback.test.ts` と E2E の `verify-web-seekbar.spec.ts`
 
 ## 監視の記録の行 (#722 / ADR-0061)
 
@@ -32,6 +33,14 @@
 - 整合性 (metadata と chain) が通っていない proof と、監視の記録 (撮影・共有の開始・共有なしの選択) が 1 件も無い proof では行を隠す
 - **離脱と撮影の行 (`#monitoring-observation-row`、#724)**: 同じ要約の `observation` (共有中の離脱の回数・`SHORT_ABSENCE_MS` 未満の離脱の回数と合計・撮影の記録が付いていない離脱の数・撮影の間隔の最大) を、成功・警告の色を付けずに出す。数え方の定義は shared の `MonitoringObservation`。画面共有の記録が無い proof (`longestCaptureIntervalMs` が null) では行を隠す — 共有していないのを「撮れなかった」と見せない。表示だけで、判定・信頼の issue・分析の優先度には効かせない
 - **撮影の契機の名前は `charts/screenshotDatasets.ts` だけで決める (#724)**: 統合チャートの点・ツールチップ・プレビュー・拡大表示が同じ `captureTypeLabel` を使う。`focusRegained` は「編集画面に戻ったときの画面」で、離脱中の画面の証拠に見せない。`captureType` は manifest (未署名) の値なので、知らない値は「その他の撮影」に入れて点を落とさない。契機を足すときはここの表と i18n に足す
+
+## チャートの描画 (#1073 / #1077)
+
+- **パネル固有のグラフ (統合グラフ / タイムライン / マウス軌跡) は、表示しているパネルだけを描く**。非選択の `.chart-panel` は `display: none` で寸法が 0×0 なので、そこで canvas を初期化すると描画バッファが 0×0 のまま残り、タブを選んでも何も出なかった (#1073)。見ていないパネルの集計と描画は、長い答案で結果の表示を遅らせていた (#1077)
+- 描く・描かないを決めるのは `charts/DeferredChartPanels.ts` の 1 か所。`TabController.renderCharts` が表示中の答案のデータを渡し (`setData`。前の答案で描いた印を捨て、選択中のパネルだけを描く)、`ResultPanel` がタブを切り替えてパネルを表示した**後で** `onChartTabShown` を呼び、まだ描いていないパネルをその時点の答案で描く (`AppController` が `TabController.handleChartTabShown` へつなぐ)。同じ答案で同じパネルを二度描かない。読めるイベントの無い答案では `setData(null)` で材料を捨て、後から前の答案で描かない
+- シークバー・見どころ・共通統計 (`#chart-stats`) はパネルに属さないので、どのパネルを選んでいても結果の表示と同時に出す。統合グラフの表示設定 (イベントの絞り込み) とマーカーの時刻は `IntegratedChart` が描く前から持ち、後から描くときに使う
+- 描いたかどうかは `.chart-panel[data-drawn-events]` (状態契約。[state-contract.md](state-contract.md)) に出す。happy-dom にはレイアウトが無いので、描画バッファの寸法は E2E (`verify-web-charts.spec.ts`) が見る
+- 速度の系列 (5 秒窓の文字/秒) は統合グラフとタイムラインで `charts/typingSpeedSeries.ts` を共有する (統合グラフは x を ms、タイムラインは time を秒で持つ)。入力 1 件ごとに数えられる時点の範囲を求めて足し合わせる O(N + S) で、旧実装 (毎秒すべてのイベントを走査) と全点が一致することを `charts/__tests__/typingSpeedSeries.test.ts` が旧計算を基準に固定する。打鍵と軌跡の点の `eventIndex` は `charts/eventIndexLookup.ts` の表で引く (`findIndex` と同じく重複は先頭、無ければ -1)
 
 ## UI レイアウトの不変条件 (UI レビュー 2026-06-12)
 

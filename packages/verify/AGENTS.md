@@ -60,6 +60,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 - **`finalChainHash` の検証は 2 段**: `proof.finalHash` が記録値、`verifyFinalChainHash` が再計算値。両者一致を確認する
 - **本番は自分の origin と CSP で動く (#857 / ADR-0052)**: verify は専用の Pages プロジェクトに base `/` で出る (production は `https://verify.typedcode.dev`、staging は `staging.<verify のプロジェクト>.pages.dev`、PR の preview は `pr-<N>.<verify のプロジェクト>.pages.dev`)。配信ヘッダ (COOP / COEP / CSP) はビルドが dist の直下に生成する `_headers` で、規則は `src/config/deliveryHeaders.ts`。外部の配信元を足すときはそこを直す (`public/_headers` は置かない。editor の CSP はもう掛からない)。editor の origin の `/verify` は editor の `_redirects` が転送する
 - **editor の URL はビルド時の `VITE_EDITOR_URL` で決まる** (#857): editor へのリンクは相対パス (`/`) にしない (別 origin なので verify 自身の `/` に戻る)。localStorage (テーマ・言語の設定) は editor と origin が分かれていて共有しない
+- **一括の読み込み (ZIP・フォルダ・フォルダ内の ZIP・複数のファイルの投入) の間はサイドバーを描き直さない** (#1079 / #1089): `Sidebar.beginBatch` / `batch` で溜め、終わりに 1 回描く。状態はその場で登録し、描く材料を終わりにまとめて渡さない。await をまたぐ一括は finally で閉じる。詳細は [docs/architecture.md](docs/architecture.md)「サイドバーの描き直し」
 - **File System Access API はブラウザ依存**: Chrome/Edge のみ。フォールバック (`<input type="file">`) を維持
 - **チャートのズーム / パン状態は `ChartPreferencesService` で永続化**: 検証結果のリセット時にクリアするか、ユーザー設定として残すかの線引きに注意
 - **`tab-switches.json` はチェーン外の平文サイドファイル**: 各タブの proof とは独立で、ハッシュ連鎖に入らず verify / verify-cli も読まない。順序や内容を変えても検証結果は変わらない (監査用の人間向け情報)
