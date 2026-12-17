@@ -5,7 +5,8 @@
  * 本番の verify が staging の鍵を信頼しないことは、次の 3 つがそろって成り立つ:
  * 1. 値の解釈 (未指定は false) — resolveTrustStagingKeys
  * 2. verify の vite.config.ts が環境変数をこの関数に通して define に焼く
- * 3. deploy.yml が production のビルドに環境変数を渡さず、staging と PR プレビューのビルドにだけ true を渡す
+ * 3. ワークフローが production のビルドに環境変数を渡さず、staging と PR プレビューのビルドにだけ true を渡す
+ *    (staging と production のビルドは publish-app.yml、PR プレビューのビルドは deploy.yml の build-preview。#1104)
  */
 
 import assert from 'node:assert/strict';
@@ -52,27 +53,37 @@ describe('wiring of the staging key trust into the verify build', () => {
     );
   });
 
-  /** deploy.yml の `- name: <name>` の step の本文 (次の step の手前まで) */
-  function stepBody(workflow, name) {
-    const start = workflow.indexOf(`- name: ${name}`);
-    assert.notEqual(start, -1, `${name} の step が無い`);
-    const next = workflow.indexOf('\n      - ', start + 1);
-    return workflow.slice(start, next === -1 ? undefined : next);
+  const readWorkflow = (name) => readFileSync(join(REPO_ROOT, '.github/workflows', name), 'utf8');
+
+  /** ワークフローの `- name: <name>` の step の本文 (次の step の手前まで)。同じ名前の step はすべて返す */
+  function stepBodies(workflow, name) {
+    return workflow
+      .split(`- name: ${name}\n`)
+      .slice(1)
+      .map((step) => {
+        const next = step.indexOf('\n      - ');
+        return next === -1 ? step : step.slice(0, next);
+      });
   }
 
-  it('does not pass the variable to the production build', () => {
-    const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/deploy.yml'), 'utf8');
+  it('does not pass the variable to the production build, which runs only for the production environment', () => {
+    const [body, ...rest] = stepBodies(readWorkflow('publish-app.yml'), 'Build (production API)');
 
-    assert.doesNotMatch(stepBody(workflow, 'Build (production API)'), /TYPEDCODE_TRUST_STAGING_KEYS/);
+    assert.ok(body, 'publish-app.yml に Build (production API) の step が無い');
+    assert.equal(rest.length, 0);
+    assert.match(body, /^ {8}if: .*inputs\.environment == 'production'/m);
+    assert.doesNotMatch(body, /TYPEDCODE_TRUST_STAGING_KEYS/);
+    assert.doesNotMatch(readWorkflow('deploy.yml'), /- name: Build \(production API\)/);
   });
 
-  it('passes true to every build that talks to the staging API (staging deploy and PR preview)', () => {
-    const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/deploy.yml'), 'utf8');
-    const stagingSteps = workflow.split('- name: Build (staging API)').slice(1);
+  it('passes true to every build that talks to the staging API (staging publish and PR preview)', () => {
+    const publish = stepBodies(readWorkflow('publish-app.yml'), 'Build (staging API)');
+    const preview = stepBodies(readWorkflow('deploy.yml'), 'Build (staging API)');
 
-    assert.equal(stagingSteps.length, 2, 'staging API のビルドは deploy-staging と build-preview の 2 つ');
-    for (const step of stagingSteps) {
-      const body = step.slice(0, step.indexOf('\n      - '));
+    assert.equal(publish.length, 1, 'staging への公開のビルドは publish-app.yml の 1 つ');
+    assert.equal(preview.length, 1, 'PR プレビューのビルドは deploy.yml の build-preview の 1 つ');
+    assert.match(publish[0], /^ {8}if: .*inputs\.environment == 'staging'/m);
+    for (const body of [...publish, ...preview]) {
       assert.match(body, /TYPEDCODE_TRUST_STAGING_KEYS: 'true'/);
     }
   });
