@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import JSZip from 'jszip';
+import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, readProofEvents, readProofJson, readZipEntryText } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
 import { openClosedTabsUntilListed, reopenClosedTab } from './helpers/closedTabs.js';
@@ -161,7 +162,7 @@ test('切り替えより前の legacy のタブは、上書きの無い editor �
 async function signedCheckpointCountsBySpec(zipPath: string): Promise<{ legacy: number; v1: number }> {
   const zip = await JSZip.loadAsync(readFileSync(zipPath));
   const counts = { legacy: 0, v1: 0 };
-  const names = Object.keys(zip.files).filter((name) => name.endsWith('_proof.json'));
+  const names = Object.keys(zip.files).filter(isProofExportFilename);
   expect(names.length, 'two proofs in the ZIP').toBe(2);
   for (const name of names) {
     const proof = JSON.parse(await zip.files[name]!.async('string')) as {

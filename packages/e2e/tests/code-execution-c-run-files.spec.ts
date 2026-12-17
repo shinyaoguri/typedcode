@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
+import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readZipEntryText } from './helpers/app.js';
 import {
   execState,
@@ -114,7 +115,7 @@ test('c: @nightly 選んだ input.txt を読んだ結果を output/result.txt �
   const zipPath = await app.exportAllTabs();
   const entries = await listZipEntries(zipPath);
   expect(entries.filter((name) => /input\.txt|result\.txt|output/.test(name))).toEqual([]);
-  const proof = await readZipEntryText(zipPath, entries.find((name) => name.endsWith('_proof.json'))!);
+  const proof = await readZipEntryText(zipPath, entries.find(isProofExportFilename)!);
   // ソースに書いた名前は残るので、中身 (入力と、プログラムが作った結果) で見る
   expect(proof).not.toMatch(/10\\n20\\n30|sum=60/);
   const verified = runVerifyCli(zipPath, ['--mode', 'fast']);
