@@ -884,14 +884,57 @@ function section(lines, header, indent) {
 /** job の範囲の行。 */
 const jobLines = (workflowText, job) => section(workflowText.split('\n'), new RegExp(`^ {2}${job}:\\s*$`), 2);
 
+/** job の直下のキーの値。`>-` などの複数行の値は、続く深い行を空白でつないで返す。無ければ null。 */
+function jobValue(workflowText, job, key) {
+  const lines = jobLines(workflowText, job);
+  const start = lines.findIndex((line) => new RegExp(`^ {4}${key}:`).test(line));
+  if (start < 0) return null;
+  const value = lines[start].replace(new RegExp(`^ {4}${key}:\\s*`), '');
+  if (!/^[>|]/.test(value)) return value;
+  const body = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() !== '' && line.length - line.trimStart().length <= 4) break;
+    body.push(line.trim());
+  }
+  return body.join(' ').trim();
+}
+
 /** job の直下の `if:` の値。job か `if:` が無ければ throw。 */
 function jobIf(workflowText, job) {
-  for (const line of jobLines(workflowText, job)) {
-    const match = /^ {4}if:\s*(.+)$/.exec(line);
-    if (match) return match[1];
-  }
-  throw new Error(`if: not found directly under job ${job}`);
+  const condition = jobValue(workflowText, job, 'if');
+  if (condition === null) throw new Error(`if: not found directly under job ${job}`);
+  return condition;
 }
+
+/** job の直下の `needs: [a, b]` の名前。無ければ []。 */
+function jobNeeds(workflowText, job) {
+  const value = jobValue(workflowText, job, 'needs') ?? '';
+  return value
+    .replace(/^\[|\]$/g, '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+/** 再利用ワークフローを呼ぶ job の `with:` の値 (`key: value` の組)。 */
+function jobWith(workflowText, job) {
+  const lines = jobLines(workflowText, job);
+  const start = lines.findIndex((line) => /^ {4}with:\s*$/.test(line));
+  if (start < 0) return {};
+  const entries = {};
+  for (const line of lines.slice(start + 1)) {
+    const match = /^ {6}([\w-]+):\s*(.*)$/.exec(line);
+    if (!match) break;
+    entries[match[1]] = match[2];
+  }
+  return entries;
+}
+
+/** ワークフローの jobs の名前。 */
+const jobNames = (workflowText) =>
+  section(workflowText.split('\n'), /^jobs:\s*$/, 0)
+    .map((line) => /^ {2}([\w-]+):\s*$/.exec(line)?.[1])
+    .filter(Boolean);
 
 /** job の step ごとに、`if:` の値 (無ければ null) とコメントを除いた本文。 */
 function jobSteps(workflowText, job) {
@@ -911,7 +954,7 @@ function jobSteps(workflowText, job) {
 const triggerLines = (workflowText, trigger) =>
   section(section(workflowText.split('\n'), /^on:\s*$/, 0), new RegExp(`^ {2}${trigger}:`), 2);
 
-describe('deploy.yml sends only release and patch tags to production, by workflow_dispatch on the tag ref', () => {
+describe('deploy.yml publishes each app, and sends only release and patch tags to production, by workflow_dispatch on the tag ref', () => {
   const deploy = readWorkflow('deploy.yml');
 
   it('does not trigger on tag pushes', () => {
@@ -931,22 +974,84 @@ describe('deploy.yml sends only release and patch tags to production, by workflo
     });
   }
 
-  for (const job of ['nightly-gate', 'deploy-production']) {
+  /** publish-app.yml を呼ぶ job の名前・アプリ・環境 */
+  const publishJobs = jobNames(deploy)
+    .filter((job) =>
+      jobLines(deploy, job).some((line) => /^ {4}uses: \.\/\.github\/workflows\/publish-app\.yml\s*$/.test(line))
+    )
+    .map((job) => ({ job, ...jobWith(deploy, job) }));
+  const productionJobs = publishJobs.filter((p) => p.environment === 'production');
+  const stagingJobs = publishJobs.filter((p) => p.environment === 'staging');
+
+  it('publishes each of editor, verify, author and workers to production in its own publish-app.yml job', () => {
+    assert.deepEqual(productionJobs.map((p) => [p.job, p.app]).sort(), [
+      ['publish-production-author', 'author'],
+      ['publish-production-editor', 'editor'],
+      ['publish-production-verify', 'verify'],
+      ['publish-production-workers', 'workers'],
+    ]);
+    assert.equal(publishJobs.length, productionJobs.length + stagingJobs.length, JSON.stringify(publishJobs));
+  });
+
+  for (const job of ['nightly-gate', 'release-gate', ...productionJobs.map((p) => p.job)]) {
     it(`runs ${job} only for workflow_dispatch on v* tags without "-"`, () => {
       const condition = jobIf(deploy, job);
       assert.ok(condition.includes("github.event_name == 'workflow_dispatch'"), condition);
       assert.ok(condition.includes("startsWith(github.ref, 'refs/tags/v')"), condition);
       assert.ok(condition.includes("!contains(github.ref_name, '-')"), condition);
       assert.ok(!condition.includes("'push'"), condition);
+      assert.ok(!condition.includes('always()'), condition);
     });
   }
 
-  it('verifies the tag placement with release.mjs verify-tag before deploying to production', () => {
-    const steps = jobSteps(deploy, 'deploy-production');
-    const verify = steps.findIndex((step) => step.text.includes('node scripts/release.mjs verify-tag'));
-    const install = steps.findIndex((step) => step.text.includes('npm ci'));
-    assert.ok(verify >= 0, 'deploy-production does not call release.mjs verify-tag');
-    assert.ok(verify < install, 'verify-tag must run before npm ci');
+  for (const { job } of productionJobs) {
+    it(`makes ${job} wait for test, check, e2e, nightly-gate and release-gate`, () => {
+      const needs = jobNeeds(deploy, job);
+      for (const gate of ['test', 'check', 'e2e', 'nightly-gate', 'release-gate']) {
+        assert.ok(needs.includes(gate), `${job} の needs に ${gate} が無い: ${needs.join(', ')}`);
+      }
+      // skipped の needs を許すために !cancelled() で書いた条件は、前段の成功を自分で要求する
+      const condition = jobIf(deploy, job);
+      if (condition.includes('!cancelled()')) {
+        for (const gate of ['test', 'check', 'e2e', 'nightly-gate', 'release-gate']) {
+          assert.ok(condition.includes(`needs.${gate}.result == 'success'`), `${job}: ${gate} の成功を要求していない`);
+        }
+      }
+    });
+  }
+
+  for (const { job } of stagingJobs) {
+    it(`runs ${job} only on the main ref`, () => {
+      const condition = jobIf(deploy, job);
+      assert.ok(condition.includes("github.ref == 'refs/heads/main'"), condition);
+      assert.ok(!condition.includes('refs/tags/'), condition);
+    });
+  }
+
+  for (const environment of ['staging', 'production']) {
+    it(`publishes the editor to ${environment} after the workers, also when the workers are not selected`, () => {
+      const job = `publish-${environment}-editor`;
+      assert.ok(jobNeeds(deploy, job).includes(`publish-${environment}-workers`), job);
+      assert.ok(jobIf(deploy, job).includes(`needs.publish-${environment}-workers.result == 'skipped'`), job);
+    });
+  }
+
+  it('verifies the tag placement with release.mjs verify-tag in release-gate, which has no environment to approve', () => {
+    const steps = jobSteps(deploy, 'release-gate');
+    assert.ok(
+      steps.some((step) => step.text.includes('node scripts/release.mjs verify-tag')),
+      'release-gate does not call release.mjs verify-tag'
+    );
+    assert.equal(jobValue(deploy, 'release-gate', 'environment'), null);
+  });
+
+  it('runs the publish job of publish-app.yml in the environment that the caller names', () => {
+    const publishApp = readWorkflow('publish-app.yml');
+    const environment = section(jobLines(publishApp, 'publish'), /^ {4}environment:\s*$/, 4);
+    assert.ok(
+      environment.some((line) => /^ {6}name: \$\{\{ inputs\.environment \}\}\s*$/.test(line)),
+      environment.join('\n')
+    );
   });
 });
 
