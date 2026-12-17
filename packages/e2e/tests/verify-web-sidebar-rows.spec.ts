@@ -7,7 +7,8 @@ import JSZip from 'jszip';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /**
- * 検証 Web の一括の読み込み (ZIP・フォルダ・フォルダ内の ZIP) で、ファイル行を 1 回ずつだけ作る (#1079)。
+ * 検証 Web の一括の読み込み (ZIP・フォルダ・フォルダ内の ZIP。#1079) と、選択ダイアログで一度に選んだ複数の
+ * ファイル (#1089) で、ファイル行を 1 回ずつだけ作る。
  *
  * 旧実装はファイルを 1 件足すたびにサイドバーの一覧全体を作り直していたので、200 ファイルの ZIP で行を延べ
  * 20,100 行作っていた。いまは読み込みの間の描き直しを溜めて終わりに 1 回描く。行の作り直しは Issue の計測と同じく
@@ -30,6 +31,14 @@ async function writeZip(name: string, entries: Record<string, string>): Promise<
   const path = join(mkdtempSync(join(tmpdir(), 'tc-e2e-rows-')), name);
   await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }));
   return path;
+}
+
+/** `entries` をそれぞれ単体のファイルとして 1 つの一時ディレクトリに書き、パスを名前の順で返す */
+async function writeFiles(entries: Record<string, string>): Promise<string[]> {
+  const dir = mkdtempSync(join(tmpdir(), 'tc-e2e-rows-'));
+  const names = Object.keys(entries).sort();
+  await Promise.all(names.map((name) => writeFile(join(dir, name), entries[name]!)));
+  return names.map((name) => join(dir, name));
 }
 
 /** 平文のファイルを一時ディレクトリに書き、そのパスを返す */
@@ -58,7 +67,7 @@ async function rowsAdded(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { __tcRowsAdded: number }).__tcRowsAdded);
 }
 
-test.describe('verify Web sidebar rows on bulk loads (#1079)', () => {
+test.describe('verify Web sidebar rows on bulk loads (#1079, #1089)', () => {
   test('a ZIP of 200 files from the file input creates each of its 200 rows once', async ({ page }) => {
     const web = new VerifyWebApp(page);
     await web.open('fast');
@@ -69,6 +78,23 @@ test.describe('verify Web sidebar rows on bulk loads (#1079)', () => {
     const rows = await web.waitSettled(200);
 
     expect(rows.map((r) => r.filename).sort()).toEqual(Object.keys(codeEntries(200)).sort());
+    expect(rows.every((r) => r.status === 'success')).toBe(true);
+    // 1 件ずつ描き直すと 1 + 2 + … + 200 = 20,100 行
+    expect(await rowsAdded(page)).toBe(200);
+  });
+
+  test('200 files chosen at once in the file input create each of their 200 rows once', async ({ page }) => {
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    // 検証の走らない通常の JSON (proof の名前でも proof 構造でもない) にして、検証の完了による描き直しを混ぜない
+    const entries = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`data${i}.json`, `{"n":${i}}`]));
+    const paths = await writeFiles(entries);
+    await startCountingRows(page);
+
+    await web.addFiles(paths);
+    const rows = await web.waitSettled(200);
+
+    expect(rows.map((r) => r.filename).sort()).toEqual(Object.keys(entries).sort());
     expect(rows.every((r) => r.status === 'success')).toBe(true);
     // 1 件ずつ描き直すと 1 + 2 + … + 200 = 20,100 行
     expect(await rowsAdded(page)).toBe(200);

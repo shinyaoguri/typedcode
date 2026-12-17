@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * ZIP・フォルダ・フォルダ内の ZIP の一括の読み込みで、ファイルを 1 件足すたびに一覧全体を描き直さない (#1079)。
+ * ZIP・フォルダ・フォルダ内の ZIP の一括の読み込み (#1079) と、選ぶ・落とすで一度に投入した複数のファイル (#1089) で、
+ * ファイルを 1 件足すたびに一覧全体を描き直さない。
  *
  * 旧実装は `Sidebar.addFile` が毎回ツリー全体を作り直していたので、200 ファイルの ZIP で行を延べ 20,100 行作っていた。
  * いまは読み込みの間の描き直しを `Sidebar.beginBatch` / `batch` で溜め、終わりに 1 回だけ描く。行・パスの表・状態は
@@ -13,6 +14,7 @@
 
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { importFilesInOrder } from '../fileInput.js';
 import { Sidebar, type SidebarFile } from '../Sidebar.js';
 import { FakeFolder } from './fakeFolder.js';
 import { folderStack, stopAllWatching, VALID } from './folderStack.js';
@@ -274,6 +276,159 @@ describe('folder opened with File System Access (#1079)', () => {
       ['a_proof.json', verified],
       ['c.txt', source],
     ]);
+  });
+});
+
+describe('several files selected or dropped at once (#1089)', () => {
+  /** AppController.handleFilesSelected と同じ取り込み (選択ダイアログ・2 か所のドロップの共通の入口) */
+  function importAll(s: Stack, files: File[]): Promise<void> {
+    return importFilesInOrder(s.sidebar, files, (file) => s.importFile(file));
+  }
+
+  function proofs(count: number): File[] {
+    return Array.from({ length: count }, (_, i) => new File([VALID], `p${i}_proof.json`));
+  }
+
+  /** 中身の読み込みを、返した `release` を呼ぶまで止めるファイル */
+  function heldFile(name: string, content: string) {
+    let reached!: () => void;
+    const reachedRead = new Promise<void>((resolve) => (reached = resolve));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    class HeldFile extends File {
+      override async text(): Promise<string> {
+        reached();
+        await released;
+        return super.text();
+      }
+    }
+    return { file: new HeldFile([content], name), reachedRead, release };
+  }
+
+  /** 表示名 `filename` のタブの状態 (一括の間は行がまだ描かれていないので、タブから引く) */
+  function tabStatus(s: Stack, filename: string): string | undefined {
+    return s.tabManager.getAllTabs().find((tab) => tab.filename === filename)?.status;
+  }
+
+  /** 中身を読もうとすると失敗するファイル (読み取り中にディスクから消えた・ロックされたなど) */
+  class UnreadableFile extends File {
+    override text(): Promise<string> {
+      return Promise.reject(new DOMException('busy', 'NotReadableError'));
+    }
+  }
+
+  it('creates as many file rows as proofs selected, for 50 and 200 proofs', async () => {
+    const rowsCreated = async (count: number): Promise<number> => {
+      mountVerifyIndexHtml();
+      const s = folderStack();
+      const stop = countAddedRows();
+      await importAll(s, proofs(count));
+      expect(rows()).toHaveLength(count);
+      return stop();
+    };
+
+    // 1 件ずつ描き直すと 50 件で 1,275 行、200 件で 20,100 行になる
+    expect(await rowsCreated(50)).toBe(50);
+    expect(await rowsCreated(200)).toBe(200);
+  });
+
+  it('creates each file row once when ZIPs are selected together with single files', async () => {
+    const s = folderStack();
+    const stop = countAddedRows();
+
+    await importAll(s, [
+      await zipFile('first.zip', codeEntries(30)),
+      new File([VALID], 'valid_proof.json'),
+      await zipFile('second.zip', codeEntries(20)),
+    ]);
+
+    // ZIP ごとの一括の終わりで描くと 30 + 31 + 51 = 112 行になる
+    expect(rows()).toHaveLength(51);
+    expect(stop()).toBe(51);
+  });
+
+  it('draws a single selected file as one row', async () => {
+    const s = folderStack();
+    const stop = countAddedRows();
+
+    await importAll(s, [new File([VALID], 'valid_proof.json')]);
+
+    expect(rows()).toEqual([['valid_proof.json', 'pending']]);
+    expect(stop()).toBe(1);
+  });
+
+  it('leaves the same list as drawing each added file, with the selected row, a ZIP and statuses', async () => {
+    const load = async (s: Stack): Promise<void> => {
+      // 先に入れた proof を選んでおく (続けて投入しても選択中の行のまま)
+      await s.importFile(new File([VALID], 'selected_proof.json'));
+      s.sidebar.setActiveFile(rowId('selected_proof.json'));
+      await importAll(s, [
+        new File([VALID], 'valid_proof.json'),
+        new File(['{ not json'], 'broken_proof.json'),
+        new File(['{"a":1}'], 'data.json'),
+        await zipFile('submission.zip', {
+          'other_proof.json': proofJson('other.c', 'c', 'int x;'),
+          'other.c': 'DIFFERENT',
+          'src/notes.txt': 'notes',
+        }),
+        new File(['let a = 1;'], 'code.ts'),
+      ]);
+    };
+
+    const batched = await listAfter(load, false);
+    expect(batched).toContain('data-active="true"');
+    expect(batched).toContain('data-status="error"');
+    expect(batched).toBe(await listAfter(load, true));
+  });
+
+  it('shows the result of a verification that finished while a later file was still being read', async () => {
+    const s = folderStack();
+    const slow = heldFile('zz_data.json', '{"a":1}');
+
+    const importing = importAll(s, [new File([VALID], 'valid_proof.json'), slow.file]);
+    await slow.reachedRead;
+    await s.drain();
+    const verified = tabStatus(s, 'valid_proof.json');
+    expect(verified).not.toBe('pending');
+    slow.release();
+    await importing;
+
+    expect(rows()).toEqual([
+      ['valid_proof.json', verified],
+      ['zz_data.json', 'success'],
+    ]);
+  });
+
+  it('keeps the rows of the other files when one of them cannot be read', async () => {
+    const s = folderStack();
+
+    await importAll(s, [
+      new File([VALID], 'a_proof.json'),
+      new UnreadableFile(['{}'], 'b.json'),
+      new File(['let c = 1;'], 'c.ts'),
+    ]);
+    await s.drain();
+
+    const verified = tabStatus(s, 'a_proof.json');
+    expect(verified).not.toBe('pending');
+    expect(rows()).toEqual([
+      ['a_proof.json', verified],
+      ['c.ts', 'success'],
+    ]);
+  });
+
+  it('draws the rows imported before a file whose import throws, and passes the error on', async () => {
+    const s = folderStack();
+    const fail = new File(['x'], 'fail.txt');
+
+    await expect(
+      importFilesInOrder(s.sidebar, [new File(['a'], 'a.txt'), fail], async (file) => {
+        if (file === fail) throw new Error('boom');
+        await s.importFile(file);
+      })
+    ).rejects.toThrow('boom');
+
+    expect(rows()).toEqual([['a.txt', 'success']]);
   });
 });
 
