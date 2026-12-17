@@ -97,6 +97,19 @@ export class SeekbarController {
   private playbackMode: PlaybackMode = 'steps';
   /** 実時間比例再生の仮想時刻 (イベント timestamp 系の ms)。 */
   private virtualTimeMs = 0;
+  /**
+   * 直前に組み立てた位置と本文 (#1081)。実時間再生は次のイベントを待つ間も同じ位置で tick するので、
+   * 同じ位置の本文を毎回組み立て直さない。events が変わる initialize / destroy で捨てる
+   * (同じ件数の別答案に切り替えたあとで、前の答案の本文を返さないため)。
+   */
+  private lastBuiltContent: { index: number; content: string } | null = null;
+  /**
+   * コードプレビューに描いた本文と、そのとき作った先頭・末尾の子ノード (#1081)。本文が同じで子ノードも
+   * 描いたままなら innerHTML を置き換えない。結果パネル (ResultPanel) も同じ code 要素に書くので、子ノードが
+   * 入れ替わっていたら外から書き換えられたとみなして描き直す。前に描いた添字だけを覚えて省くと、外からの
+   * 書き換えや同じ件数の別答案への切り替えのあとに古い表示が残る。
+   */
+  private renderedPreview: { content: string; first: ChildNode | null; last: ChildNode | null } | null = null;
 
   // Chart.js連携
   private integratedChart: IntegratedChart | null = null;
@@ -125,10 +138,15 @@ export class SeekbarController {
 
     this.events = events;
     this.contentCache.clear();
+    this.lastBuiltContent = null;
+    this.renderedPreview = null;
     // content が渡されない (proof.json 単体 = ソースファイルなし) ときは events から
     // 最終状態を再構成する。これがないと最終インデックスの再生が空になる。
     this.finalContent = finalContent || this.reconstructFinalContent(events);
     this.currentIndex = events.length;
+    // 統合グラフは前の答案のマーカーを引き継いで描かれる (draw は注釈を組み直すだけ) ので、
+    // 読み込み直後と同じ「マーカーなし」に戻す。残すと別の答案に前の答案の位置が出る (#1081)
+    this.integratedChart?.clearMarker();
 
     // シークバーを表示
     if (this.options.floatingSeekbar) {
@@ -322,6 +340,9 @@ export class SeekbarController {
         }
       }
 
+      // 次のイベントを待つ間 (位置が変わらない tick) も呼ぶ。変わっていない表示は updateUI とマーカーの側で
+      // 描いてあるものと比べて省く (#1081)。ここで「位置が変わった tick だけ」に絞ると、外から書き換えられた
+      // プレビューや画像から動かしたマーカーが、次のイベントまで古いまま残る
       this.updateUI();
       this.updateChartMarker();
       this.callbacks.onSeek?.(this.currentIndex);
@@ -394,17 +415,22 @@ export class SeekbarController {
 
   /**
    * UIを更新
+   *
+   * 表示中の値と同じものは書かない (#1081)。比べる相手は DOM に出ているもの (プレビューは描いた本文と子ノード)
+   * なので、外から書き換えられていれば描き直す。
    */
   private updateUI(): void {
     // スライダー
     if (this.options.slider) {
-      this.options.slider.value = String(this.currentIndex);
+      const value = String(this.currentIndex);
+      if (this.options.slider.value !== value) this.options.slider.value = value;
     }
 
     // 進捗バー
     if (this.options.progressBar) {
       const progress = this.events.length > 0 ? (this.currentIndex / this.events.length) * 100 : 0;
-      this.options.progressBar.style.width = `${progress}%`;
+      const width = `${progress}%`;
+      if (this.options.progressBar.style.width !== width) this.options.progressBar.style.width = width;
     }
 
     // 時間表示
@@ -412,21 +438,32 @@ export class SeekbarController {
       const currentEvent = this.events[Math.min(this.currentIndex, this.events.length - 1)];
       const currentTime = currentEvent?.timestamp ?? 0;
       const totalTime = this.events[this.events.length - 1]?.timestamp ?? 0;
-      this.options.timeDisplay.textContent = `${ChartUtils.formatTime(currentTime)} / ${ChartUtils.formatTime(totalTime)}`;
+      setText(this.options.timeDisplay, `${ChartUtils.formatTime(currentTime)} / ${ChartUtils.formatTime(totalTime)}`);
     }
 
     // イベント数表示
     if (this.options.eventCountDisplay) {
-      this.options.eventCountDisplay.textContent = `${this.currentIndex} / ${this.events.length}`;
+      setText(this.options.eventCountDisplay, `${this.currentIndex} / ${this.events.length}`);
     }
 
     // コンテンツプレビュー（行番号付き）
     if (this.options.contentPreview) {
-      const content = this.getContentAtIndex(this.currentIndex);
-      const withLineNumbers = this.addLineNumbers(content);
-      this.options.contentPreview.innerHTML = withLineNumbers;
-      this.options.contentPreview.classList.add('with-line-numbers');
+      this.renderContentPreview(this.options.contentPreview, this.getContentAtIndex(this.currentIndex));
     }
+  }
+
+  /**
+   * コードプレビューに本文を行番号付きで描く。描いてある本文と同じで、子ノードも描いたまま
+   * (結果パネルなどが書き換えていない) なら置き換えない (#1081)。
+   */
+  private renderContentPreview(preview: HTMLElement, content: string): void {
+    const drawn = this.renderedPreview;
+    if (drawn && drawn.content === content && preview.firstChild === drawn.first && preview.lastChild === drawn.last) {
+      return;
+    }
+    preview.innerHTML = this.addLineNumbers(content);
+    preview.classList.add('with-line-numbers');
+    this.renderedPreview = { content, first: preview.firstChild, last: preview.lastChild };
   }
 
   /**
@@ -465,6 +502,11 @@ export class SeekbarController {
       return this.finalContent;
     }
 
+    // 直前と同じ位置 (実時間再生の待ち区間) なら組み立て直さない (#1081)
+    if (this.lastBuiltContent?.index === index) {
+      return this.lastBuiltContent.content;
+    }
+
     // 近いキャッシュを探す（index未満で最大のもの）
     let nearestCacheIndex = 0;
     let nearestContent = '';
@@ -494,6 +536,7 @@ export class SeekbarController {
     if (index % 100 === 0) {
       this.contentCache.set(cacheKey, content);
     }
+    this.lastBuiltContent = { index, content };
 
     return content;
   }
@@ -570,5 +613,12 @@ export class SeekbarController {
     this.removeEventListeners();
     this.events = [];
     this.contentCache.clear();
+    this.lastBuiltContent = null;
+    this.renderedPreview = null;
   }
+}
+
+/** 表示中の文字列と同じなら書かない (同じ文字列の代入でもテキストノードは置き換わる) */
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
 }
