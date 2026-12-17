@@ -41,3 +41,14 @@ File Selection (drag&drop / FSA API)
 `services/__tests__/webCliParity.test.ts` (#216) が CI で固定する — verify-cli の `verifyProof` を
 実際に呼んで `valid` / 三層保証 / exam 束縛 / スクショ集計 (tampered・chainOnly) を突き合わせるので、
 片側だけ直すと落ちる。スクショの**読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212) の担当。
+
+## サイドバーの描き直し (#1079)
+
+`Sidebar` は行・フォルダ・パスの表・状態を変えるたびに一覧全体 (`#file-list`) を作り直す。ZIP・フォルダ・フォルダ内の ZIP の一括の読み込みでこれを 1 件ずつ行うと、N 件で N(N+1)/2 行を作る (200 ファイルの ZIP で 20,100 行)。そのため一括の読み込みは `Sidebar.beginBatch` / `batch` で包み、その間の描き直しを溜めて、開いている一括が無くなったときに 1 回だけ描く。包む場所は `FileController.processFile` (読み終えた後の同期部分)・`FolderController.openFolder` (ルートの行から照合まで。読み込みの await をまたぐ)・`FolderController.processZipWithinFolder` (読み終えた後の同期部分。フォルダを開くときは openFolder の一括の入れ子) の 3 つ。監視による 1 件ずつの追加・変更・削除は包まない。
+
+- **状態はその場で登録し、描画だけを溜める**: 行・パスの表 (`getFileIdByPath` などが引く)・状態 (`updateFileStatus`) は一括の間も即座に変わる。描く材料を集めて終わりに `addFiles` で渡す作りにすると、読み込みの途中に届いた検証の完了や照合の結果を、後から古い pending で上書きする (行がまだ無い間の `updateFileStatus` は空振りする)。読み込みの途中でもパスで引ける必要がある (フォルダのスクショの読み直し・ZIP の取り込み直し)
+- **一括の間、`#file-list` の DOM は状態より古い**: 行の DOM を直接触る処理 (`updateFileProgress` の進捗バー) は、行がまだ描かれていなければ空振りするが、値は状態に残るので最後の描画に出る。DOM を読んで判断する処理を足さない
+- **await をまたぐ一括は finally で閉じる**: 閉じ忘れると、以後のすべての描き直し (他の読み込み・検証の完了) が止まる。一括の数は Sidebar 全体で数えるので、開いている間は他の操作の描き直しも溜まる。そのため一括は読み取りを終えてから開き、await をまたぐのは読み込みと登録が交互に続く `openFolder` だけにする (フォルダを開いている間は、他の操作の描き直しもそこまで溜まる)
+- **利用者の操作は溜めない**: 行の選択 (`setActiveFile`) とフォルダの開閉 (`toggleFolder`) は一括の間でもその場で描く (そのときまでに登録した行もそこで描かれる)
+
+`ui/__tests__/sidebarBatch.test.ts` (行の生成がファイル数に比例する・最後の一覧が 1 件ずつ描いた場合と同じ・途中の検証の完了が残る・読み取りの失敗で成功済みの行が消えない) と e2e `verify-web-sidebar-rows.spec.ts` (実ブラウザでの行の生成数) が固定する。
