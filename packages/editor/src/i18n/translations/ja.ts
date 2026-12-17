@@ -110,7 +110,19 @@ export const ja: TranslationKeys = {
   clangDialog: {
     title: 'Cコンパイラを準備中...',
     description: '初回のみ、コンパイラのダウンロードが必要です。',
-    initializing: '初期化中...',
+    preparing: '実行環境を起動しています...',
+    downloading: 'コンパイラをダウンロードしています...',
+    loading: 'コンパイラを読み込んでいます...',
+    downloadProgress: '${received} MB / ${total} MB (展開後) — ${percent}%',
+    downloadReceived: '${received} MB を受信 (展開後。総量は不明)',
+    failedTitle: 'コンパイラを取得できませんでした',
+    failedHttp: '配信元が応答しませんでした (HTTP ${status})。',
+    failedNetwork: '通信できませんでした。ネットワークの接続を確かめてください。',
+    failedInterrupted: 'ダウンロードが途中で切れました。',
+    failedHint:
+      '入力したコードと記録はそのまま残っています。再試行するか、編集に戻って後で「実行」を押し直してください。',
+    retry: '再試行',
+    back: '編集に戻る',
   },
 
   verification: {

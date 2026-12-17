@@ -8,6 +8,7 @@ import type {
   ExecutionCallbacks,
   ExecutionOptions,
   ILanguageExecutor,
+  InitializationProgress,
   InteractiveStdin,
   ParsedError,
 } from '../executors/interfaces/ILanguageExecutor.js';
@@ -15,11 +16,14 @@ import type { CTerminal } from '../terminal/CTerminal.js';
 import type { CodeExecutionEventData, CodeExecutionOutcome, EventType } from '@typedcode/shared';
 // C / C++ は最初の実行まで Wasmer を読まない入口を通す (#617。CExecutor / CppExecutor を静的に import しない)
 import { getLazyCExecutor, getLazyCppExecutor } from '../executors/c/LazyClangExecutor.js';
-import { WasmerSdkCorruptedError } from '../executors/c/errors.js';
+import { ClangFetchError, type ClangFetchFailure, WasmerSdkCorruptedError } from '../executors/c/errors.js';
 import { getJavaScriptExecutor } from '../executors/javascript/JavaScriptExecutor.js';
 import { getTypeScriptExecutor } from '../executors/typescript/TypeScriptExecutor.js';
 import { getPythonExecutor } from '../executors/python/PythonExecutor.js';
 import { getExecutionLimits } from '../executors/sandbox/limits.js';
+
+/** コンパイラの取得の失敗 (#1069)。`onClangFetchFailed` の受け手 (editor の読み込みの表示) が読む */
+export type { ClangFetchFailure, ClangFetchFailureKind } from '../executors/c/errors.js';
 
 /**
  * 実行の通知と記録の description に使う文言の id (editor の翻訳では `notifications.<id>`)。
@@ -94,7 +98,21 @@ export interface CodeExecutionCallbacks {
   onRuntimeStatusChange?: (language: string, status: RuntimeState) => void;
   onShowClangLoading?: () => void;
   onHideClangLoading?: () => void;
+  /** C / C++ の初期化の文言 (段階)。同じ run の中で文言が変わったときだけ呼ぶ (取得の量の更新では呼ばない。#1069) */
   onUpdateClangStatus?: (message: string) => void;
+  /**
+   * C / C++ の初期化の進み具合 (段階と取得の量。#1069)。届くたびに呼ぶ (Worker が 1% ごとに間引いて送る)。
+   * 読み込みの表示の中を更新するためのもので、ターミナルや読み上げへは流さない
+   */
+  onClangProgress?: (progress: InitializationProgress) => void;
+  /**
+   * 今の run の初期化が、コンパイラの取得の失敗 (`ClangFetchError`) で終わった (#1069)。渡すと、読み込みの表示を
+   * 外さず (`onHideClangLoading` を呼ばず)、汎用の `executionFailed` の通知も出さずにこれを呼ぶ。表示を外すかどうかは
+   * 受け手が決める (editor は「再試行 / 編集に戻る」を選ばせる)。run はほかの失敗と同じく result (`error`) を記録して
+   * 終わるので、再試行は新しい run として始める。`ownerTabId` は onRecordEvent と同じ run の所有タブ。
+   * 渡さなければ (`/author`) 従来どおり表示を外して通知する
+   */
+  onClangFetchFailed?: (failure: ClangFetchFailure, ownerTabId: string | undefined) => void;
   /**
    * 実行の start / result を記録する。`ownerTabId` は run() に渡された `ExecutionTarget.ownerTabId`
    * (実行を始めたタブ) で、run の間ずっと同じ値を渡す (#698)。記録先は表示中のタブではなくこれで決める。
@@ -355,6 +373,8 @@ export class CodeExecutionController {
     };
     this.recordAbortedResult = () => recordResult('aborted', null);
 
+    // 今の run の取得の失敗を受け手に渡したか (#1069。渡したら読み込みの表示は外さない)
+    let fetchFailure: ClangFetchFailure | null = null;
     try {
       // 初回は初期化 (C / C++ はここで初めて実行系を読み込む = #617。並行する初期化は executor が 1 つにまとめる)
       if (!executor.isInitialized) {
@@ -363,9 +383,16 @@ export class CodeExecutionController {
         }
         this.callbacks.onRuntimeStatusChange?.(target.language, 'loading');
 
+        // 文言が変わったときだけターミナルに 1 行書く (取得の量の更新ごとに書かない。#1069)
+        let lastMessage: string | null = null;
         try {
           await executor.initialize((progress) => {
             if (!isCurrent()) return;
+            if (isCompiled) {
+              this.callbacks.onClangProgress?.(progress);
+            }
+            if (progress.message === lastMessage) return;
+            lastMessage = progress.message;
             if (isCompiled) {
               this.callbacks.onUpdateClangStatus?.(progress.message);
             }
@@ -374,10 +401,14 @@ export class CodeExecutionController {
         } catch (error) {
           // 失敗した初期化は残らない (次の実行で取り直す)。表示を loading のまま残さない
           this.callbacks.onRuntimeStatusChange?.(target.language, 'not-ready');
+          if (isCompiled && isCurrent() && error instanceof ClangFetchError && this.callbacks.onClangFetchFailed) {
+            fetchFailure = error.failure;
+          }
           throw error;
         } finally {
-          // 待ちが終われば、成否と停止を問わず読み込みの表示を外す (停止した run の待ちの後も残さない)
-          if (isCompiled) {
+          // 待ちが終われば、成否と停止を問わず読み込みの表示を外す (停止した run の待ちの後も残さない)。
+          // ただし今の run の取得の失敗は、受け手が表示を失敗の案内に切り替えるので外さない (#1069)
+          if (isCompiled && !fetchFailure) {
             this.callbacks.onHideClangLoading?.();
           }
         }
@@ -431,7 +462,7 @@ export class CodeExecutionController {
     } catch (error) {
       console.error('[CodeExecutionController] Execution error:', error);
       if (!isCurrent()) return;
-      this.callbacks.onHideClangLoading?.();
+      if (!fetchFailure) this.callbacks.onHideClangLoading?.();
 
       // Handle unrecoverable Wasmer SDK corruption
       if (error instanceof WasmerSdkCorruptedError) {
@@ -443,7 +474,12 @@ export class CodeExecutionController {
       } else {
         this.terminal?.writeError('Execution error: ' + error + '\n');
       }
-      this.callbacks.onNotification?.(this.translate('executionFailed'));
+      if (fetchFailure) {
+        // 読み込みの表示が失敗と次の操作を案内するので、汎用の通知は重ねない (#1069)
+        this.callbacks.onClangFetchFailed?.({ ...fetchFailure }, ownerTabId);
+      } else {
+        this.callbacks.onNotification?.(this.translate('executionFailed'));
+      }
       recordResult('error', null);
     } finally {
       // 今の run のときだけ状態を戻す (停止 → 再実行の後の古い run は何も書かない)

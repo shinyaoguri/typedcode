@@ -24,13 +24,14 @@
 import { parseClangErrors } from './clangDiagnostics.js';
 import {
   type ClangLanguage,
+  type ClangWorkerEvent,
   type ClangWorkerRequest,
   KILLED_EXIT_CODE,
   PROGRAM_STOPPED_NOTICE,
   parseClangWorkerEvent,
   SDK_CORRUPTED_NOTICE,
 } from './clangWorkerProtocol.js';
-import { ClangInitializationStoppedError, WasmerSdkCorruptedError } from './errors.js';
+import { ClangFetchError, ClangInitializationStoppedError, WasmerSdkCorruptedError } from './errors.js';
 import type { ClangExecutor } from './LazyClangExecutor.js';
 import type {
   ExecutionCallbacks,
@@ -131,6 +132,13 @@ interface PendingRun {
   trace: ClangTraceRun | null;
 }
 
+/** Worker の初期化の失敗を、Worker の中と同じ型のエラーに戻す (呼び出し側が `instanceof` で見分ける) */
+function initErrorOf(event: Extract<ClangWorkerEvent, { type: 'init-error' }>): Error {
+  if (event.sdkCorrupted) return new WasmerSdkCorruptedError(event.message);
+  if (event.fetchFailure) return new ClangFetchError(event.fetchFailure, event.message);
+  return new Error(event.message);
+}
+
 function workerFailureMessage(event: Event): string {
   // ErrorEvent はスクリプトの例外の文言を持つ (読み込みの失敗では空)。node のテストには ErrorEvent が無いので形で見る
   const message = (event as { message?: unknown }).message;
@@ -221,8 +229,12 @@ export class ClangWorkerExecutor implements ClangExecutor {
           await this.slot.init.promise;
         } else {
           run.callbacks.onProgress?.('Resetting runtime due to previous error...');
+          // 文言が変わったときだけ渡す (取得の量の更新ごとにターミナルへ書かない。#1069)
+          let lastMessage: string | null = null;
           await this.spawn((progress) => {
-            if (this.active === run) run.callbacks.onProgress?.(progress.message);
+            if (this.active !== run || progress.message === lastMessage) return;
+            lastMessage = progress.message;
+            run.callbacks.onProgress?.(progress.message);
           }).promise;
         }
       } catch (error) {
@@ -302,7 +314,7 @@ export class ClangWorkerExecutor implements ClangExecutor {
         return;
       }
       case 'init-error':
-        this.discard(slot, event.sdkCorrupted ? new WasmerSdkCorruptedError(event.message) : new Error(event.message));
+        this.discard(slot, initErrorOf(event));
         return;
       default:
         break;
