@@ -21,7 +21,8 @@
  *     packages/verify/src/charts/**。テスト (require-tests の isTestFile) は数えない
  *   - 見た目のファイルが無ければ pass。ラベル `no-visual-change` があれば pass
  *   - 本文 (HTML コメント・フェンス付きコードブロック・インラインコードを除く) に
- *     `![alt](url)` か `<img ... src=...>` があれば pass。無ければ fail
+ *     `![alt](url)` か `<img ... src=...>` があれば pass。無ければ fail。
+ *     `!` の無いリンク `[alt](画像の URL)` は数えないが、fail の説明で名指しする (#1115。#1112 で取り違えた)
  *
  * 対象パスの選び方: 過去の PR を「絵がたいてい変わるか」で仕分けて決めた (gyazo-capture スキル D-b:
  * 対象パスは実績で決め、外れはラベルで逃がす)。
@@ -104,15 +105,45 @@ function stripFencedCode(text) {
 }
 
 /**
- * PR 本文に画像があるか。HTML コメント・フェンス付きコードブロック・インラインコードの中は数えない
- * (PR テンプレートの説明コメントや、書き方の例として置いた記法で通さないため)。
+ * 人が読む本文だけを残す。HTML コメント・フェンス付きコードブロック・インラインコードの中は除く
+ * (PR テンプレートの説明コメントや、書き方の例として置いた記法を数えないため)。
  */
-export function hasImage(body = '') {
+function visibleBody(body) {
   const withoutComments = body.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(-->|$)/g, '');
-  const visible = stripFencedCode(withoutComments).replace(/(`+)[\s\S]*?\1/g, '');
+  return stripFencedCode(withoutComments).replace(/(`+)[\s\S]*?\1/g, '');
+}
+
+/** PR 本文に画像があるか。数えない範囲は visibleBody。 */
+export function hasImage(body = '') {
+  const visible = visibleBody(body);
   return (
     /!\[[^\]]*\]\(\s*<?[^\s)>]+/.test(visible) || /<img\b[^>]*\bsrc\s*=\s*("[^"]+"|'[^']+'|[^\s"'>]+)/i.test(visible)
   );
+}
+
+/** 画像を指す URL か (画像の拡張子で終わるパス、または Gyazo の画像の配信元)。 */
+function isImageUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url, 'https://relative.invalid/');
+  } catch {
+    return false;
+  }
+  return parsed.hostname === 'i.gyazo.com' || /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(parsed.pathname);
+}
+
+/**
+ * 画像記法になっていない (`!` の無い) リンクのうち、画像を指すものを本文の順に返す (#1115)。
+ * 判定には使わない (リンクは画像として数えない)。失敗文で名指しして、`!` の付け忘れに気付かせるため。
+ * 数えない範囲は hasImage と同じ。
+ */
+export function findImageLinks(body = '') {
+  const links = [];
+  const link = /(?<!!)\[[^\]\n]*\]\(\s*(<[^>\n]*>|[^\s)]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+  for (const match of visibleBody(body).matchAll(link)) {
+    if (isImageUrl(match[1].replace(/^<|>$/g, ''))) links.push(match[0]);
+  }
+  return links;
 }
 
 /**
@@ -120,7 +151,8 @@ export function hasImage(body = '') {
  *
  * @param {{ files: string[], title?: string, labels?: string[], body?: string, author?: string }} pr
  * @returns {{ ok: boolean, verdict: 'exempt' | 'no-visual-files' | 'waived' | 'has-image' | 'missing-image',
- *             detail: string, visualFiles: string[] }}
+ *             detail: string, visualFiles: string[], imageLinks?: string[] }}
+ *   imageLinks は missing-image のときだけ載る (findImageLinks。失敗文の案内に使う)
  */
 export function evaluate({ files, title = '', labels = [], body = '', author = '' }) {
   const visualFiles = files.filter(isVisualFile);
@@ -131,7 +163,32 @@ export function evaluate({ files, title = '', labels = [], body = '', author = '
   if (visualFiles.length === 0) return result(true, 'no-visual-files', '見た目に効くパスの変更なし');
   if (labels.includes(NO_VISUAL_LABEL)) return result(true, 'waived', `ラベル ${NO_VISUAL_LABEL} あり`);
   if (hasImage(body)) return result(true, 'has-image', 'PR 本文に画像あり');
-  return result(false, 'missing-image', '見た目に効くパスを変更しているが、PR 本文に画像が無い');
+  return {
+    ...result(false, 'missing-image', '見た目に効くパスを変更しているが、PR 本文に画像が無い'),
+    imageLinks: findImageLinks(body),
+  };
+}
+
+/** 中身にバッククォートがあっても 1 つのインラインコードに収める (中の最長の連続より長いフェンスで囲む)。 */
+function codeSpan(text) {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return longest === 0 ? `${fence}${text}${fence}` : `${fence} ${text} ${fence}`;
+}
+
+/** 画像記法になっていない画像へのリンクの節。無ければ空 (#1115)。 */
+function imageLinksSection(imageLinks = []) {
+  if (imageLinks.length === 0) return [];
+  return [
+    '### 画像記法になっていないリンク',
+    '',
+    '本文に画像を指すリンクがあるが、先頭に `!` が無いので画像として数えていない:',
+    '',
+    ...imageLinks.map((link) => `- ${codeSpan(link)}`),
+    '',
+    '画像として載せるなら、それぞれの先頭に `!` を足す (`[alt](url)` → `![alt](url)`)。',
+    '',
+  ];
 }
 
 /** fail 時に人間へ見せる説明 (Markdown)。 */
@@ -146,6 +203,7 @@ export function formatFailure(outcome) {
     '',
     list,
     '',
+    ...imageLinksSection(outcome.imageLinks),
     '### 直し方',
     '',
     `- 見た目が変わるなら、PR 本文の「${EVIDENCE_HEADING}」節に before / after の画像を載せる`,

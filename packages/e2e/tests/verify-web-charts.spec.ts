@@ -12,6 +12,7 @@ import { VerifyWebApp, proofNames, type ChartCanvasSize, type VerifyFolderFile }
  * 非表示のパネルは描かずに、タブを初めて表示した時点 (寸法が決まった後) に表示中の答案で描く (#1077)。
  * 描いたかどうかは `.chart-panel[data-drawn-events]` (そのパネルを描いた答案のイベント数。まだ描いていなければ
  * 属性なし) で、描画バッファは canvas の `width` / `height` と CSS 寸法で見る (verify の docs/state-contract.md)。
+ * 読めるイベントの無い答案では、チャートの区画ごと隠して前の答案のグラフ・統計・シークバーを残さない (#1098)。
  * 画素は比べない。検証は fast (不変条件 4)。
  */
 
@@ -176,5 +177,53 @@ test('#1077: 監視中のフォルダで表示中の proof を上書きすると
   expectBufferMatchesCss(await web.chartCanvasSize('timeline'), 'timeline');
   expect(await web.chartDrawnEvents('integrated'), '非表示の統合グラフは表示するまで描かない').toBeNull();
   expect(await web.seekbarRange()).toEqual({ max: eventCountOf(after), value: eventCountOf(after) });
+  expect(errors).toEqual([]);
+});
+
+// #1098: イベント列を読めない答案 (verifyEventArrayStructure が invalid を返す proof) を開いても、グラフ・共通統計・
+// シークバーが前の答案のまま残っていた。区画ごと隠して前の答案の値を捨て、読める答案に戻すとその答案で描き直す。
+// 選択中のパネルはタイムラインにする (統合グラフと違い寸法の変化を追わないので、区画を出す前に描くと 0×0 のまま残る)。
+test('#1098: イベント列を読めない答案を開くと前の答案のグラフ・統計・シークバーを残さず、読める答案に戻すとその答案で描く', async ({
+  page,
+}) => {
+  const errors = collectPageErrors(page);
+  const outDir = test.info().outputPath('frozen');
+  const casual = writeFrozenProof('casual', outDir, 'casual_proof.json');
+  // 1 件の sequence を文字列にする (Issue の例。読める events は 0 件になる)
+  const broken = writeFrozenProof('casual', outDir, 'broken_proof.json', (proof) => {
+    proof.proof.events[1]!.sequence = '1';
+  });
+  const casualEvents = eventCountOf(casual);
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([casual, broken]);
+  await web.readVerdict('casual_proof.json');
+  await web.clickChartTab('timeline');
+  await expect.poll(() => web.chartDrawnEvents('timeline')).toBe(casualEvents);
+  const casualStats = await web.chartStats();
+  expect(casualStats, '読める答案では共通統計が出る').not.toBeNull();
+  expect(await web.chartSectionState()).toBeNull();
+
+  const verdict = await web.readVerdict('broken_proof.json');
+  expect(verdict.integrity, '構造の壊れた proof は検査していない (#995)').toBe('not-evaluated');
+  expect(await web.chartStats(), '共通統計は前の答案の値を残さない').toBeNull();
+  expect(await web.seekbarRange(), 'シークバーは前の答案の範囲・位置を残さない').toEqual({ max: 0, value: 0 });
+  for (const name of ['integrated', 'timeline', 'mouse'] as const) {
+    expect(await web.chartDrawnEvents(name), `${name} は前の答案で描いたままにしない`).toBeNull();
+  }
+  expect(await web.chartSectionState()).toBe('no-readable-events');
+  await expect(page.locator('#chart-section')).toBeHidden();
+
+  await web.readVerdict('casual_proof.json');
+  expect(await web.chartSectionState()).toBeNull();
+  await expect(page.locator('#chart-section')).toBeVisible();
+  expect(await web.activeChartTab(), '区画を隠してもチャートタブの選択は残る').toBe('timeline');
+  expect(await web.chartDrawnEvents('timeline'), '選択中のパネルは戻した答案で描く').toBe(casualEvents);
+  expectBufferMatchesCss(await web.chartCanvasSize('timeline'), 'timeline');
+  expect(await web.chartDrawnEvents('integrated'), '非表示のパネルは表示するまで描かない').toBeNull();
+  expect(await web.chartStats()).toEqual(casualStats);
+  expect(await web.seekbarRange()).toEqual({ max: casualEvents, value: casualEvents });
+  await expect(page.locator('#chart-seekbar')).toBeVisible();
   expect(errors).toEqual([]);
 });
