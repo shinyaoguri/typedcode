@@ -7,8 +7,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * C / C++ の実行系 (Wasmer + clang) は最初の C / C++ の実行まで取らない (#617)。
  *
  * - JS だけの起動・編集・実行・export では、Wasmer の SDK (JS と wasm) も clang の webc も要求しない
- * - 最初の C の実行で初めて取りに行く。clang の取得に失敗した実行は error で終わり、読み込みの表示を残さず、
- *   ランタイムの表示 (`#runtime-state-indicator[data-runtime-state]`) を not-ready に戻す。次の実行は取り直す
+ * - 最初の C の実行で初めて取りに行く。clang の取得に失敗した実行は error で終わり、読み込みの段階を残さず
+ *   (表示は取得の失敗の選択になる。#1069)、ランタイムの表示 (`#runtime-state-indicator[data-runtime-state]`) を
+ *   not-ready に戻す。次の実行は取り直す
  *
  * clang の webc の取得先 (assets.typedcode.dev) は route で止めるので、外部の配信に依存しない (PR ゲート)。
  * 実物の clang で hello を 2 回実行し、取得と初期化が 1 回で済むことは code-execution-c-python.spec.ts の
@@ -109,14 +110,18 @@ test('最初の C の実行で初めて clang を取りに行き、取得に失�
   expect(requests.map((r) => r.url()).filter(isCRuntimeRequest)).toEqual([]);
   expect(clangFetches).toEqual([]);
 
+  const overlay = page.locator('#clang-loading-overlay');
   expect(await runAndWait(page)).toBe('error');
   expect(clangFetches).toEqual([CLANG_WEBC_URL]);
-  await expect(page.locator('#clang-loading-overlay')).toBeHidden();
+  // 読み込みの段階に残らず、取得の失敗の選択になる (#1069。c-runtime-progress.spec.ts)。「編集に戻る」で閉じる
+  await expect(overlay).toHaveAttribute('data-clang-phase', 'failed');
   await expect(indicator).toHaveAttribute('data-runtime-state', 'not-ready');
+  await overlay.locator('[data-action="back"]').click();
+  await expect(overlay).toBeHidden();
 
   // 失敗した初期化は残らず、次の実行が取り直す
   expect(await runAndWait(page)).toBe('error');
   expect(clangFetches).toEqual([CLANG_WEBC_URL, CLANG_WEBC_URL]);
-  await expect(page.locator('#clang-loading-overlay')).toBeHidden();
+  await expect(overlay).toHaveAttribute('data-clang-phase', 'failed');
   await expect(indicator).toHaveAttribute('data-runtime-state', 'not-ready');
 });

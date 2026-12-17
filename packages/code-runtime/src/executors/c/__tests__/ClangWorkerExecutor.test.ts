@@ -11,7 +11,7 @@ import type { ExecutionCallbacks, InteractiveStdin } from '../../interfaces/ILan
 import { type ClangWebcStore, ClangWorkerExecutor, type ClangWorkerPort } from '../ClangWorkerExecutor.js';
 import type { ClangWorkerEvent, ClangWorkerRequest } from '../clangWorkerProtocol.js';
 import { KILLED_EXIT_CODE, PROGRAM_STOPPED_NOTICE } from '../clangWorkerProtocol.js';
-import { ClangInitializationStoppedError, WasmerSdkCorruptedError } from '../errors.js';
+import { ClangFetchError, ClangInitializationStoppedError, WasmerSdkCorruptedError } from '../errors.js';
 import { C_EXECUTOR_CONFIG, getLazyCExecutor } from '../LazyClangExecutor.js';
 
 class FakeWorker implements ClangWorkerPort {
@@ -314,6 +314,75 @@ describe('ClangWorkerExecutor (#711)', () => {
 
     await expect(init).rejects.toBeInstanceOf(WasmerSdkCorruptedError);
     expect(workers[0]!.terminated).toBe(true);
+  });
+
+  it('rejects with ClangFetchError of the same kind when the worker reports a failed download, and fetches again on a new worker (#1069)', async () => {
+    const { executor, workers } = setup();
+    const init = executor.initialize();
+    workers[0]!.emit({
+      type: 'init-error',
+      message: 'HTTP 503',
+      sdkCorrupted: false,
+      fetchFailure: { kind: 'http', status: 503 },
+    });
+
+    const error = await init.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ClangFetchError);
+    expect((error as ClangFetchError).failure).toEqual({ kind: 'http', status: 503 });
+    expect(workers[0]!.terminated).toBe(true);
+    void executor.initialize();
+    expect(workers).toHaveLength(2);
+    expect(workers[1]!.posted).toEqual([{ type: 'init', language: 'c' }]);
+  });
+
+  it('passes the download progress of the initialization through unchanged (#1069)', async () => {
+    const { executor, workers } = setup();
+    const seen: unknown[] = [];
+    const init = executor.initialize((p) => seen.push(p.download));
+    workers[0]!.emit({
+      type: 'init-progress',
+      progress: {
+        stage: 'compiler',
+        message: 'Downloading C compiler...',
+        download: { receivedBytes: 7, totalBytes: 10 },
+      },
+    });
+    workers[0]!.emit({ type: 'init-done', clangWebc: WEBC });
+    await init;
+
+    expect(seen).toEqual([{ receivedBytes: 7, totalBytes: 10 }]);
+  });
+
+  it('passes each message of a run-time re-initialization to the run once, however often the download progresses (#1069)', async () => {
+    const { executor, workers } = await ready();
+    const first = executor.run('int main(){}', collect().callbacks);
+    await flush();
+    executor.abort();
+    await first;
+
+    const { out, callbacks } = collect();
+    const run = executor.run('int main(){}', callbacks);
+    for (const receivedBytes of [0, 1, 2, 3]) {
+      workers[1]!.emit({
+        type: 'init-progress',
+        progress: {
+          stage: 'compiler',
+          message: 'Downloading C compiler...',
+          download: { receivedBytes, totalBytes: 3 },
+        },
+      });
+    }
+    workers[1]!.emit({ type: 'init-progress', progress: { stage: 'runtime', message: 'Loading C compiler...' } });
+    workers[1]!.emit({ type: 'init-done' });
+    await flush();
+    workers[1]!.emit(success(workers[1]!.lastRunId()));
+    await run;
+
+    expect(out.progress).toEqual([
+      'Resetting runtime due to previous error...',
+      'Downloading C compiler...',
+      'Loading C compiler...',
+    ]);
   });
 
   it('reads clang diagnostics on the main thread without asking the worker', () => {

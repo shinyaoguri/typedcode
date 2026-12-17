@@ -382,28 +382,49 @@ export class Sidebar {
     return scopeId ? this.filesByPath.get(pathKey(scopeId, path)) : undefined;
   }
 
+  /**
+   * 行の状態 (と進み) を変える。状態は `files` にその場で登録し、描かれている行の状態の部分だけを書き換える (#1090)。
+   * 一覧全体は作り直さない (状態の変わるたびに作り直すと、proof が N 個の ZIP の検証で延べ約 2N² 行を作る)
+   */
   updateFileStatus(id: string, status: FileStatus, progress?: number): void {
     const file = this.files.get(id);
-    if (file) {
-      const statusChanged = file.status !== status;
-      file.status = status;
-      if (progress !== undefined) {
-        file.progress = progress;
-      }
+    if (!file) return;
+    const statusChanged = file.status !== status;
+    file.status = status;
+    if (progress !== undefined) {
+      file.progress = progress;
+    }
 
-      // ステータスが変わった場合のみ再レンダリング
-      // 進捗のみの更新は部分更新で対応
-      if (statusChanged) {
-        this.render();
-      } else if (progress !== undefined) {
-        // 進捗バーのみ更新
-        this.updateFileProgressBar(id, progress);
-      }
+    if (statusChanged) {
+      this.redrawFileStatus(file);
+    } else if (progress !== undefined) {
+      // 進捗バーのみ更新
+      this.updateFileProgressBar(id, progress);
     }
   }
 
+  /**
+   * 状態が変わった行の、状態の部分だけを描き直す (#1090)。行の要素は作り直さないので、選択の印や他の行は触らない。
+   * フォルダの行は子の状態を出さない (件数だけ) ので、祖先のフォルダ行は描き直さない (出すようにするなら、ここで
+   * 祖先も追従させる)。一括の読み込みの間は `#file-list` が状態より古いので、描き直しを溜めて終わりの描画に任せる
+   * (#1079)。行が描かれていない (閉じたフォルダの中) ときは何もしない (状態は登録済みなので、次に描くときに出る)
+   */
+  private redrawFileStatus(file: SidebarFile): void {
+    if (this.batchDepth > 0) {
+      this.render();
+      return;
+    }
+    const item = this.findFileRow(file.id);
+    if (item) this.paintFileStatus(item, file);
+  }
+
+  /** 描かれているファイル行。閉じたフォルダの中・一括の読み込みでまだ描いていない行は null */
+  private findFileRow(id: string): HTMLElement | null {
+    return this.fileList.querySelector<HTMLElement>(`.file-item[data-id="${id}"]`);
+  }
+
   private updateFileProgressBar(id: string, progress: number): void {
-    const progressEl = this.fileList.querySelector(`[data-id="${id}"] .file-item-progress-bar`) as HTMLElement;
+    const progressEl = this.findFileRow(id)?.querySelector<HTMLElement>('.file-item-progress-bar');
     if (progressEl) {
       progressEl.style.width = `${progress}%`;
     }
@@ -413,10 +434,7 @@ export class Sidebar {
     const file = this.files.get(id);
     if (file) {
       file.progress = progress;
-      const progressEl = this.fileList.querySelector(`[data-id="${id}"] .file-item-progress-bar`) as HTMLElement;
-      if (progressEl) {
-        progressEl.style.width = `${progress}%`;
-      }
+      this.updateFileProgressBar(id, progress);
     }
   }
 
@@ -643,9 +661,6 @@ export class Sidebar {
     item.dataset.id = file.id;
     // 状態契約: アクティブなファイル行にだけ data-active="true" を付ける (それ以外は属性なし)。
     if (isActive) item.dataset.active = 'true';
-    // 状態契約 (verify/AGENTS.md): status は VerificationController が決めた値をそのまま出す。
-    // ここで検証結果から導出し直さないこと (タブ・信頼バッジと食い違う)。
-    item.dataset.status = file.status;
     item.dataset.filename = file.filename;
     item.style.paddingLeft = `${12 + depth * 16}px`;
 
@@ -666,8 +681,7 @@ export class Sidebar {
     name.title = file.filename;
 
     const status = document.createElement('div');
-    status.className = `file-item-status ${file.status}`;
-    status.innerHTML = this.getStatusIcon(file.status);
+    status.className = 'file-item-status';
 
     const removeBtn = document.createElement('button');
     removeBtn.className = 'file-item-remove';
@@ -678,17 +692,7 @@ export class Sidebar {
     item.appendChild(name);
     item.appendChild(status);
     item.appendChild(removeBtn);
-
-    // Progress bar for verifying status
-    if (file.status === 'verifying') {
-      const progressContainer = document.createElement('div');
-      progressContainer.className = 'file-item-progress';
-      const progressBar = document.createElement('div');
-      progressBar.className = 'file-item-progress-bar';
-      progressBar.style.width = `${file.progress || 0}%`;
-      progressContainer.appendChild(progressBar);
-      item.appendChild(progressContainer);
-    }
+    this.paintFileStatus(item, file);
 
     item.addEventListener('click', (e) => {
       if (!(e.target as HTMLElement).closest('.file-item-remove')) {
@@ -703,6 +707,35 @@ export class Sidebar {
     });
 
     return item;
+  }
+
+  /**
+   * 行の状態の部分 (#1090): `data-status`・状態のアイコン・検証中の間だけの進みのバー。行を作るとき (`createFileItem`)
+   * と状態が変わったとき (`redrawFileStatus`) の両方がここを通るので、書き換えた行は同じ状態で作り直した行と同じになる。
+   * 状態で変わる表示を足すときはここに書く (`createFileItem` に書くと、状態の更新で古いまま残る)
+   */
+  private paintFileStatus(item: HTMLElement, file: SidebarFile): void {
+    // 状態契約 (verify/AGENTS.md): status は VerificationController が決めた値をそのまま出す。
+    // ここで検証結果から導出し直さないこと (タブ・信頼バッジと食い違う)。
+    item.dataset.status = file.status;
+
+    const status = item.querySelector<HTMLElement>('.file-item-status');
+    if (status) {
+      status.className = `file-item-status ${file.status}`;
+      status.innerHTML = this.getStatusIcon(file.status);
+    }
+
+    // Progress bar for verifying status
+    item.querySelector('.file-item-progress')?.remove();
+    if (file.status === 'verifying') {
+      const progressContainer = document.createElement('div');
+      progressContainer.className = 'file-item-progress';
+      const progressBar = document.createElement('div');
+      progressBar.className = 'file-item-progress-bar';
+      progressBar.style.width = `${file.progress || 0}%`;
+      progressContainer.appendChild(progressBar);
+      item.appendChild(progressContainer);
+    }
   }
 
   /**
