@@ -130,6 +130,7 @@ export type {
 export type {
   EventTypeCounts,
   InputTypeCounts,
+  RecordingStatus,
   TypingStats,
   TypingStatistics,
   LogStats,
