@@ -6,10 +6,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypingProof, computeHash } from '@typedcode/shared';
-import type { FingerprintComponents, StoredEvent } from '@typedcode/shared';
+import type { FingerprintComponents } from '@typedcode/shared';
 import { getI18n } from '../../../i18n/index.js';
 import { ja } from '../../../i18n/translations/ja.js';
 import { ProofStatusDisplay, type ProofStats } from '../ProofStatusDisplay.js';
+import { typeCountingProof } from '../../../core/__tests__/fixtures/typeCountingProof.js';
 
 const FULL_HASH = 'a'.repeat(32) + 'b'.repeat(32);
 
@@ -217,25 +218,13 @@ describe('ProofStatusDisplay reading a TypingProof (#1080)', () => {
   });
 
   it('updates from the proof without calling getStats or reading the type of any recorded event', () => {
-    const proof = new TypingProof();
-    let typeReads = 0;
-    proof.events = Array.from({ length: 5_000 }, (_, i) => {
-      const event = { sequence: i, hash: `h${i}` } as unknown as StoredEvent;
-      Object.defineProperty(event, 'type', {
-        get: () => {
-          typeReads += 1;
-          return 'keyDown';
-        },
-      });
-      return event;
-    });
-    const getStats = vi.spyOn(proof, 'getStats');
+    const { proof, typeReads, getStatsCalls } = typeCountingProof(5_000);
     const d = new ProofStatusDisplay();
     d.setProofSource(() => proof);
 
     d.update();
 
-    expect({ getStatsCalls: getStats.mock.calls.length, typeReads, count: eventCount().dataset.count }).toEqual({
+    expect({ getStatsCalls: getStatsCalls(), typeReads: typeReads(), count: eventCount().dataset.count }).toEqual({
       getStatsCalls: 0,
       typeReads: 0,
       count: '5000',
