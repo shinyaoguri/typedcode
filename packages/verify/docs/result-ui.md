@@ -24,6 +24,7 @@
 - 見どころ (初回実行 / 最長停止 / 最大書き直し / 復帰直後バースト / 外部入力) は `verify:seek-to-event` で当該イベントへジャンプ (分析カードと同じ経路)
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す
+- **再生の描き直しを省く判定は、描いてあるものと比べる (#1081)**: 実時間再生は次のイベントを待つ間も 50 ms ごとに tick する (仮想時刻を進め、`onSeek` も毎 tick 呼ぶ)。コードプレビューは「描いた本文と、そのとき作った先頭・末尾の子ノード」と比べて同じなら `innerHTML` を置き換えず、統合グラフのマーカーは `IntegratedChart.updateMarker` が「いま描いている位置」と比べて同じなら Chart.js を update しない。**前に描いた添字だけを覚えて省かない**: 結果パネル (`ResultPanel.render` / `reset`) が同じ `#code-preview code` に書く、ライトボックスの画像送りが `ChartController` 経由でマーカーを画像の時刻へ動かす、同じ件数の別答案に切り替える、のどれでも古い表示が残る。`initialize` は本文の再構成の覚え (`lastBuiltContent`) を捨て、前の答案のマーカーを外す (`draw` は前の答案のマーカーを引き継いで注釈を組むため)。テストは `charts/__tests__/SeekbarPlayback.test.ts` と E2E の `verify-web-seekbar.spec.ts`
 
 ## 監視の記録の行 (#722 / ADR-0061)
 
