@@ -6,11 +6,15 @@
  * - 初期化の失敗で、ランタイムの表示が not-ready に戻り、読み込みの表示が外れ、次の実行が初期化をやり直す
  * - 初期化を待つ間に止めた run は、初期化が終わっても実行しない。続く run は同じ初期化を待ち、初期化は 1 回
  * - 初期化が済んだ後の実行は初期化を繰り返さない
+ * - コンパイラの取得の失敗 (#1069) は、受け手がいれば読み込みの表示を残してそれに渡し、ほかの失敗・停止と区別する。
+ *   進み具合は届くたびに渡し、ターミナルへは文言が変わったときだけ書く
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CodeExecutionEventData } from '@typedcode/shared';
-import type { ExecutionResult } from '../../executors/interfaces/ILanguageExecutor.js';
+import type { ExecutionResult, InitializationProgress } from '../../executors/interfaces/ILanguageExecutor.js';
+import { ClangFetchError, WasmerSdkCorruptedError } from '../../executors/c/errors.js';
+import type { CodeExecutionCallbacks } from '../CodeExecutionController.js';
 import type { ClangExecutor } from '../../executors/c/LazyClangExecutor.js';
 import type { CTerminal } from '../../terminal/CTerminal.js';
 
@@ -22,7 +26,11 @@ vi.mock('../../executors/python/PythonExecutor.js', () => ({ getPythonExecutor: 
 const real = vi.hoisted(() => {
   const state = {
     initialized: false,
-    pendingInits: [] as Array<{ resolve: () => void; reject: (e: Error) => void }>,
+    pendingInits: [] as Array<{
+      resolve: () => void;
+      reject: (e: Error) => void;
+      onProgress?: (progress: InitializationProgress) => void;
+    }>,
     initializeCalls: 0,
     runCalls: 0,
     loads: 0,
@@ -45,7 +53,7 @@ vi.mock('../../executors/c/LazyClangExecutor.js', async (importOriginal) => {
       return real.initialized;
     },
     isInitializing: false,
-    initialize: () => {
+    initialize: (onProgress) => {
       real.initializeCalls++;
       return new Promise<void>((resolve, reject) => {
         real.pendingInits.push({
@@ -54,6 +62,7 @@ vi.mock('../../executors/c/LazyClangExecutor.js', async (importOriginal) => {
             resolve();
           },
           reject,
+          onProgress,
         });
       });
     },
@@ -90,11 +99,12 @@ const lazyModule = (await import('../../executors/c/LazyClangExecutor.js')) as u
 
 function fakeTerminal() {
   const state: Record<string, string | undefined> = {};
+  const info: string[] = [];
   const terminal = {
     clear: () => {},
     write: () => {},
     writeError: () => {},
-    writeInfo: () => {},
+    writeInfo: (text: string) => info.push(text),
     writeSuccess: () => {},
     disconnectStdin: () => {},
     connectStdin: () => {},
@@ -107,30 +117,36 @@ function fakeTerminal() {
       state.execOutcome = outcome;
     },
   };
-  return { terminal: terminal as unknown as CTerminal, state };
+  return { terminal: terminal as unknown as CTerminal, state, info };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const target = { language: 'c', filename: 'main.c', code: 'int main(void){return 0;}' };
 
-function setup() {
+function setup(extra: CodeExecutionCallbacks = {}) {
   const controller = new CodeExecutionController({ translate: (key) => `notifications.${key}` });
-  const { terminal, state } = fakeTerminal();
+  const { terminal, state, info } = fakeTerminal();
   const results: CodeExecutionEventData[] = [];
+  /** 記録した codeExecution の [phase, 所有タブ] */
+  const records: Array<[string | undefined, string | undefined]> = [];
   const statuses: string[] = [];
+  const notifications: string[] = [];
   const overlay = { shown: 0, hidden: 0 };
   controller.setTerminal(terminal);
   controller.setCallbacks({
-    onRecordEvent: (e) => {
+    onRecordEvent: (e, ownerTabId) => {
+      records.push([e.data?.phase, ownerTabId]);
       if (e.data?.phase === 'result') results.push(e.data);
     },
     onRuntimeStatusChange: (_language, status) => statuses.push(status),
     onShowClangLoading: () => overlay.shown++,
     onHideClangLoading: () => overlay.hidden++,
+    onNotification: (message) => notifications.push(message),
+    ...extra,
   });
   /** 読み込みの表示が今出ているか (表示と非表示の回数の差) */
   const overlayVisible = () => overlay.shown > overlay.hidden;
-  return { controller, state, results, statuses, overlayVisible };
+  return { controller, state, results, records, statuses, notifications, info, overlayVisible };
 }
 
 beforeEach(() => {
@@ -226,5 +242,115 @@ describe('CodeExecutionController with a lazily initialized C runtime (#617)', (
     expect(real.runCalls).toBe(3);
     expect(results.map((r) => r.outcome)).toEqual(['success', 'success', 'success']);
     expect(statuses).toEqual(['loading', 'ready']);
+  });
+});
+
+describe('CodeExecutionController with a failed compiler download (#1069)', () => {
+  const failed = () =>
+    new ClangFetchError({ kind: 'http', status: 503 }, 'Failed to download the C/C++ compiler: HTTP 503');
+
+  it('hands a failed download of the current run to onClangFetchFailed with its owner tab, keeping the loading overlay', async () => {
+    const fetchFailures: unknown[] = [];
+    const { controller, state, records, notifications, statuses, overlayVisible } = setup({
+      onClangFetchFailed: (failure, ownerTabId) => fetchFailures.push([failure, ownerTabId]),
+    });
+
+    const run = controller.run({ ...target, ownerTabId: 'tab-1' });
+    await flush();
+    real.pendingInits[0]!.reject(failed());
+    await run;
+
+    expect(fetchFailures).toEqual([[{ kind: 'http', status: 503 }, 'tab-1']]);
+    expect(overlayVisible()).toBe(true);
+    expect(notifications).not.toContain('notifications.executionFailed');
+    // run はほかの失敗と同じく終わり、start と result (error) を所有タブに 1 回ずつ記録する
+    expect(records).toEqual([
+      ['start', 'tab-1'],
+      ['result', 'tab-1'],
+    ]);
+    expect(state.execOutcome).toBe('error');
+    expect(statuses).toEqual(['loading', 'not-ready']);
+    expect(controller.running).toBe(false);
+    expect(real.runCalls).toBe(0);
+  });
+
+  it('hides the loading overlay and notifies as before when nobody takes the failed download (/author)', async () => {
+    const { controller, notifications, overlayVisible } = setup();
+
+    const run = controller.run(target);
+    await flush();
+    real.pendingInits[0]!.reject(failed());
+    await run;
+
+    expect(overlayVisible()).toBe(false);
+    expect(notifications).toEqual(['notifications.executionFailed']);
+  });
+
+  it('does not report other initialization failures as a failed download', async () => {
+    for (const error of [
+      new Error('Failed to initialize C compiler: invalid webc'),
+      new WasmerSdkCorruptedError('reload'),
+    ]) {
+      real.reset();
+      lazyModule.resetLazyForTest();
+      const fetchFailures: unknown[] = [];
+      const { controller, notifications, overlayVisible } = setup({
+        onClangFetchFailed: (failure) => fetchFailures.push(failure),
+      });
+
+      const run = controller.run(target);
+      await flush();
+      real.pendingInits[0]!.reject(error);
+      await run;
+
+      expect(fetchFailures).toEqual([]);
+      expect(overlayVisible()).toBe(false);
+      expect(notifications).toEqual(['notifications.executionFailed']);
+    }
+  });
+
+  it('does not report the failed download of a run the user already stopped', async () => {
+    const fetchFailures: unknown[] = [];
+    const { controller, results, overlayVisible } = setup({
+      onClangFetchFailed: (failure) => fetchFailures.push(failure),
+    });
+
+    const stopped = controller.run(target);
+    await flush();
+    controller.abort();
+    real.pendingInits[0]!.reject(failed());
+    await stopped;
+
+    expect(fetchFailures).toEqual([]);
+    expect(overlayVisible()).toBe(false);
+    expect(results.map((r) => r.outcome)).toEqual(['aborted']);
+  });
+
+  it('passes every progress update to onClangProgress but writes each message to the terminal and the status once', async () => {
+    const progress: InitializationProgress[] = [];
+    const statusMessages: string[] = [];
+    const { controller, info } = setup({
+      onClangProgress: (p) => progress.push(p),
+      onUpdateClangStatus: (m) => statusMessages.push(m),
+    });
+
+    const run = controller.run(target);
+    await flush();
+    const emit = real.pendingInits[0]!.onProgress!;
+    emit({ stage: 'sdk', message: 'Initializing Wasmer SDK...' });
+    for (let receivedBytes = 0; receivedBytes <= 100; receivedBytes += 10) {
+      emit({ stage: 'compiler', message: 'Downloading C compiler...', download: { receivedBytes, totalBytes: 100 } });
+    }
+    emit({ stage: 'runtime', message: 'Loading C compiler...' });
+    real.pendingInits[0]!.resolve();
+    await run;
+
+    expect(progress).toHaveLength(13);
+    expect(progress.filter((p) => p.download).map((p) => p.download!.receivedBytes)).toEqual([
+      0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
+    ]);
+    const messages = ['Initializing Wasmer SDK...', 'Downloading C compiler...', 'Loading C compiler...'];
+    expect(statusMessages).toEqual(messages);
+    expect(info.filter((line) => messages.includes(line.trim()))).toEqual(messages.map((m) => `${m}\n`));
   });
 });

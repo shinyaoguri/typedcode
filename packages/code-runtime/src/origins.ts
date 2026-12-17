@@ -12,9 +12,14 @@
 /** clang の webc の配信元 (Cloudflare R2)。`executors/c/CExecutor.ts` の URL も、アプリの CSP もここから作る */
 export const CLANG_ASSETS_ORIGIN = 'https://assets.typedcode.dev';
 
-/** 版と圧縮後 SHA-256 の先頭 16 桁。scripts/clang-asset.mjs が配信を確かめてから一緒に更新する。 */
+/** 版と圧縮後 SHA-256 の先頭 16 桁と展開後の大きさ。scripts/clang-asset.mjs が配信を確かめてから一緒に更新する。 */
 export const CLANG_VERSION = '0.1.1';
 const CLANG_BR_HASH = 'c52771826f865892';
+/**
+ * 展開後の webc のバイト数 (#1069)。取得の進捗の分母で、分子はブラウザが展開した本文の累積量。
+ * `Content-Length` は Brotli の圧縮後の量なので分母に使わない (割ると途中で 100% を超える)
+ */
+export const CLANG_WEBC_SIZE = 109418872;
 
 /** 同じ版の再圧縮でも別キーにする。末尾の .bin は Cloudflare の標準キャッシュ対象 (#1062)。 */
 export function clangWebcUrl(version: string, hash: string): string {

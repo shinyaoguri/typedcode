@@ -12,7 +12,7 @@ import type {
 } from '../../interfaces/ILanguageExecutor.js';
 import { type ClangWorkerScope, type HostedClangExecutor, startClangWorkerHost } from '../clangWorkerHost.js';
 import type { ClangWorkerEvent, ClangWorkerRequest } from '../clangWorkerProtocol.js';
-import { WasmerSdkCorruptedError } from '../errors.js';
+import { ClangFetchError, WasmerSdkCorruptedError } from '../errors.js';
 import { C_EXECUTOR_CONFIG } from '../LazyClangExecutor.js';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -105,6 +105,33 @@ describe('clangWorkerHost (#711)', () => {
     await flush();
 
     expect(posted.at(-1)).toEqual({ type: 'init-error', message: 'reload', sdkCorrupted: true });
+  });
+
+  it('reports a failed download with its kind and status so that the main side can offer a retry (#1069)', async () => {
+    const { posted, send, executor } = setup();
+    executor.initialize.mockRejectedValueOnce(new ClangFetchError({ kind: 'http', status: 503 }, 'HTTP 503'));
+    send({ type: 'init', language: 'c' });
+    await flush();
+
+    expect(posted.at(-1)).toEqual({
+      type: 'init-error',
+      message: 'HTTP 503',
+      sdkCorrupted: false,
+      fetchFailure: { kind: 'http', status: 503 },
+    });
+  });
+
+  it('reports other initialization failures without a fetch failure (#1069)', async () => {
+    const { posted, send, executor } = setup();
+    executor.initialize.mockRejectedValueOnce(new Error('Failed to initialize C compiler: invalid webc'));
+    send({ type: 'init', language: 'c' });
+    await flush();
+
+    expect(posted.at(-1)).toEqual({
+      type: 'init-error',
+      message: 'Failed to initialize C compiler: invalid webc',
+      sdkCorrupted: false,
+    });
   });
 
   it('forwards the callbacks and the result of a run tagged with its run id, with the corruption flag of the executor', async () => {

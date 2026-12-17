@@ -12,6 +12,7 @@
 
 import { INPUT_FILE_ISSUE_CODES, OUTPUT_FILE_ISSUE_CODES } from '../files/executionFiles.js';
 import type { ExecutionOptions, ExecutionResult, InitializationProgress } from '../interfaces/ILanguageExecutor.js';
+import { CLANG_FETCH_FAILURE_KINDS, type ClangFetchFailure } from './errors.js';
 
 /** Worker が受け持つ言語 */
 export type ClangLanguage = 'c' | 'cpp';
@@ -56,6 +57,8 @@ export type ClangWorkerEvent =
       message: string;
       /** Wasmer の SDK が壊れていて、ページの再読み込みが要る (`WasmerSdkCorruptedError`) */
       sdkCorrupted: boolean;
+      /** clang の webc を取れなかった (`ClangFetchError`。#1069)。メイン側は同じ型で投げ直す */
+      fetchFailure?: ClangFetchFailure;
     }
   | { type: 'stdout'; runId: number; text: string }
   | { type: 'stderr'; runId: number; text: string }
@@ -114,16 +117,44 @@ function isValidIssues(value: unknown, codes: readonly string[]): boolean {
   );
 }
 
+function isByteCount(value: unknown): boolean {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/** 取得の進み具合 (#1069) の形。省略か、受け取った量と総量 (不明なら null) */
+function isValidDownload(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) &&
+      isByteCount(value.receivedBytes) &&
+      (value.totalBytes === null || (isByteCount(value.totalBytes) && (value.totalBytes as number) > 0)))
+  );
+}
+
+/** 取得の失敗 (#1069) の形。省略か、知っている種類と、HTTP の状態コード (`http` のときだけ) */
+function isValidFetchFailure(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isRecord(value) || !CLANG_FETCH_FAILURE_KINDS.includes(value.kind as ClangFetchFailure['kind'])) return false;
+  if (value.kind !== 'http') return value.status === undefined;
+  return Number.isInteger(value.status) && (value.status as number) >= 100 && (value.status as number) <= 599;
+}
+
 /** Worker からのメッセージの形を確かめる。知らない形は null (代理は捨てる) */
 export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
   if (!isRecord(data) || typeof data.type !== 'string') return null;
   switch (data.type) {
     case 'init-progress':
-      return isRecord(data.progress) && typeof data.progress.message === 'string' ? (data as ClangWorkerEvent) : null;
+      return isRecord(data.progress) &&
+        typeof data.progress.message === 'string' &&
+        isValidDownload(data.progress.download)
+        ? (data as ClangWorkerEvent)
+        : null;
     case 'init-done':
       return data.clangWebc === undefined || data.clangWebc instanceof Uint8Array ? (data as ClangWorkerEvent) : null;
     case 'init-error':
-      return typeof data.message === 'string' && typeof data.sdkCorrupted === 'boolean'
+      return typeof data.message === 'string' &&
+        typeof data.sdkCorrupted === 'boolean' &&
+        isValidFetchFailure(data.fetchFailure)
         ? (data as ClangWorkerEvent)
         : null;
     default:

@@ -21,9 +21,10 @@ import {
   type WritableBytes,
 } from '@wasmer/sdk';
 
-import { CLANG_WEBC_URL } from '../../origins.js';
+import { CLANG_WEBC_SIZE, CLANG_WEBC_URL } from '../../origins.js';
 import { BaseExecutor } from '../base/BaseExecutor.js';
-import { WasmerSdkCorruptedError } from './errors.js';
+import { ClangFetchError, WasmerSdkCorruptedError } from './errors.js';
+import { fetchClangWebc } from './fetchClangWebc.js';
 import { collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
 import { parseClangErrors } from './clangDiagnostics.js';
@@ -208,54 +209,44 @@ export class CExecutor extends BaseExecutor {
   /** The run that `abort()` stops (null when nothing is running). See ActiveRun */
   private activeRun: ActiveRun | null = null;
 
+  /**
+   * Wasmer を起こし、clang の webc を取って読み込む。進み具合の段階は `sdk` (Wasmer の起動) → `compiler` (取得。取得
+   * するときだけで、`download` に展開後の量を載せる。#1069) → `runtime` (取得した・持ち越した webc の読み込み) → `ready`。
+   * 取得済みの webc を持っていれば `compiler` の段階は出さない (取得していない進み具合を出さない)。
+   * 取得の失敗は `ClangFetchError` のまま投げる (画面が再試行を選ばせる。#1069)
+   */
   protected async _doInitialize(onProgress?: (progress: InitializationProgress) => void): Promise<void> {
     try {
-      onProgress?.({
-        stage: 'sdk',
-        message: 'Initializing Wasmer SDK...',
-        percentage: 10,
-      });
+      onProgress?.({ stage: 'sdk', message: 'Initializing Wasmer SDK...' });
 
       this.wasmer = new Wasmer();
       await this.wasmer.ready();
 
       // Cache Clang binary to avoid re-downloading on reset
       if (!this.clangBinary) {
-        onProgress?.({
-          stage: 'compiler',
-          message: 'Downloading C compiler...',
-          percentage: 30,
-        });
-
         // Load clang package from Cloudflare R2 to avoid:
         // 1. CORS issues with Wasmer CDN
         // 2. Cloudflare Pages 25MB file size limit
         // Version in filename ensures cache busting when updated (CLANG_WEBC_URL in origins.ts)
-        const response = await fetch(CLANG_WEBC_URL);
-        if (!response.ok) {
-          throw new Error(`Failed to fetch clang.webc: ${response.status} ${response.statusText}`);
-        }
-        this.clangBinary = new Uint8Array(await response.arrayBuffer());
-      } else {
-        onProgress?.({
-          stage: 'compiler',
-          message: 'Loading C compiler from cache...',
-          percentage: 30,
+        // 途中で失敗したら途中までのデータは持たない (次の initialize が取り直す)
+        this.clangBinary = await fetchClangWebc(CLANG_WEBC_URL, {
+          expectedBytes: CLANG_WEBC_SIZE,
+          onProgress: (download) => onProgress?.({ stage: 'compiler', message: 'Downloading C compiler...', download }),
         });
       }
 
+      onProgress?.({ stage: 'runtime', message: 'Loading C compiler...' });
       this.clangPkg = await this.wasmer.packages.load(this.clangBinary);
 
-      onProgress?.({
-        stage: 'ready',
-        message: 'C compiler ready!',
-        percentage: 100,
-      });
+      onProgress?.({ stage: 'ready', message: 'C compiler ready!' });
     } catch (error) {
       console.error('[CExecutor] Initialization failed:', error);
       // 失敗した回の client (worker pool) を手放す。次の initialize が作り直す (#617。再試行で client を溜めない)
       this.closeWasmer();
       this.clangPkg = null;
+
+      // 取得の失敗は種類を持ったまま返す (#1069)。文言で SDK の破損と取り違えない (`aborted` などを含みうる)
+      if (error instanceof ClangFetchError) throw error;
 
       // Check if this is an unrecoverable Wasmer SDK corruption
       const errorMsg = error instanceof Error ? error.message : String(error);
