@@ -190,6 +190,9 @@ export class AppController {
     this.resultPanel.onCancelRequested = () => this.cancelActiveVerification();
     this.resultPanel.onRetryRequested = () => this.retryActiveVerification();
 
+    // チャートタブを表示したら、まだ描いていないパネルを表示中の答案で描く (#1073 / #1077)
+    this.resultPanel.onChartTabShown = (tab) => this.tabController.handleChartTabShown(tab);
+
     // Initialize FolderController
     this.folderController = new FolderController({
       fileProcessor: this.fileProcessor,

@@ -11,6 +11,8 @@ import type { StoredEvent, KeystrokeDynamicsData, InputType } from '@typedcode/s
 import type { IntegratedTimelineCache } from '../types.js';
 import { ChartUtils } from './ChartUtils.js';
 import { BaseCanvasChart, type BaseChartOptions } from './BaseCanvasChart.js';
+import { createEventIndexLookup } from './eventIndexLookup.js';
+import { computeTypingSpeedSeries } from './typingSpeedSeries.js';
 
 // ============================================================================
 // 型定義
@@ -192,31 +194,12 @@ export class TimelineChart extends BaseCanvasChart<IntegratedTimelineCache, Time
     externalInputMarkers: { time: number; type: InputType }[];
     maxSpeed: number;
   } {
-    const windowSize = 5000;
-    const typingSpeedData: { time: number; speed: number }[] = [];
+    // 計算は統合グラフと共通 (#1077)。こちらの時刻は秒
+    const typingSpeedData = computeTypingSpeedSeries(events, totalTime).map((point) => ({
+      time: point.timeMs / 1000,
+      speed: point.cps,
+    }));
     const externalInputMarkers: { time: number; type: InputType }[] = [];
-
-    for (let time = 0; time <= totalTime; time += 1000) {
-      const windowStart = Math.max(0, time - windowSize);
-      const windowEnd = time;
-
-      let charCount = 0;
-      events.forEach((event) => {
-        if (event.timestamp >= windowStart && event.timestamp <= windowEnd) {
-          if (
-            event.type === 'contentChange' &&
-            event.data &&
-            event.inputType !== 'insertFromPaste' &&
-            event.inputType !== 'insertFromDrop'
-          ) {
-            charCount += typeof event.data === 'string' ? event.data.length : 0;
-          }
-        }
-      });
-
-      const speed = charCount / (windowSize / 1000);
-      typingSpeedData.push({ time: time / 1000, speed });
-    }
 
     events.forEach((event) => {
       if (event.inputType === 'insertFromPaste' || event.inputType === 'insertFromDrop') {
@@ -247,11 +230,13 @@ export class TimelineChart extends BaseCanvasChart<IntegratedTimelineCache, Time
     const keyUpData: { time: number; dwellTime: number; key: string; eventIndex: number }[] = [];
     const keyDownData: { time: number; flightTime: number; key: string; eventIndex: number }[] = [];
     let maxKeystrokeTime = 0;
+    // 点ごとに currentEvents を探さず、最初の出現位置の表から引く (#1077。重複は先頭、無ければ -1)
+    const indexOf = createEventIndexLookup(currentEvents);
 
     keyUpEvents.forEach((event) => {
       const data = event.data as KeystrokeDynamicsData | null;
       if (data && typeof data === 'object' && 'dwellTime' in data && data.dwellTime !== undefined) {
-        const eventIndex = currentEvents.findIndex((e) => e.sequence === event.sequence);
+        const eventIndex = indexOf(event.sequence);
         keyUpData.push({
           time: event.timestamp,
           dwellTime: data.dwellTime,
@@ -265,7 +250,7 @@ export class TimelineChart extends BaseCanvasChart<IntegratedTimelineCache, Time
     keyDownEvents.forEach((event) => {
       const data = event.data as KeystrokeDynamicsData | null;
       if (data && typeof data === 'object' && 'flightTime' in data && data.flightTime !== undefined) {
-        const eventIndex = currentEvents.findIndex((e) => e.sequence === event.sequence);
+        const eventIndex = indexOf(event.sequence);
         keyDownData.push({
           time: event.timestamp,
           flightTime: data.flightTime,
