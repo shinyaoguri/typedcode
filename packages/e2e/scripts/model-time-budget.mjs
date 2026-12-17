@@ -13,9 +13,12 @@
 
 /**
  * PR ゲートの model-based 1 本あたりの上限 (ミリ秒)。
- * - `shrinkLimitMs`: 1 回目の fast-check の持ち時間 (fc.interruptAfterTimeLimit)。超えたらそこまでの最小の反例で報告する。
- *   この打ち切りは列と列の間でしか効かないので、走っている 1 列 (`maxRunMs`) の分だけ超えうる
- * - `firstAttemptMs`: 1 回目の test timeout。報告が書かれる前に切られないよう `shrinkLimitMs + maxRunMs` 以上
+ * - `shrinkLimitMs`: 1 回目の fast-check の持ち時間 (fc.interruptAfterTimeLimit。列と縮約を合わせた時間)。超えたら
+ *   走っている列も待たずに打ち切り (結果を捨てて戻る。scripts/model-check.mjs)、反例があればそこまでの最小の反例で、
+ *   無ければ予定の本数に届かなかったとして落とす (#1075)
+ * - `firstAttemptMs`: 1 回目の test timeout。報告が書かれる前に切られないよう `shrinkLimitMs + maxRunMs` 以上。
+ *   打ち切りは走っている列を待たないので、持ち時間の後に要るのはコンテキストを閉じて報告を書く時間だけだが、
+ *   1 列分 (`maxRunMs`) を余裕として残す
  * - `retryAttemptMs`: retry の test timeout。縮約せず同じ列を 1 回流すだけなので `maxRunMs` 以上
  * - `maxRunMs`: 1 列 (15 手 + export + verify-cli) の上限の見込み。CI の実測 2.0〜2.1 分 (下の SHARD_MEASUREMENT) に余裕を足した値
  */
