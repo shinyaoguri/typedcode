@@ -62,17 +62,45 @@ export interface DocumentKind {
 
 const EDIT: ViewDefinition = { name: 'edit', label: () => t('author.views.edit') };
 
+/**
+ * Markdown のプレビュー。描くのは共通のレンダラ (`renderMarkdown`。受験時の問題パネルと同じ。ADR-0012) を通した HTML。
+ *
+ * `update` はどの文書・索引の変更でも呼ばれる (分割の隣で別の文書を打つたびにも来る) ので、**この表示が最後に描いた
+ * 本文と今の本文が同じなら、変換も DOM の置き換えもしない** (#1082)。覚えるのはインスタンスの中だけなので、表示を
+ * 作り直す (表示の切り替え・別の文書・フォルダの変更) と、本文が前と同じでも必ず最初に描く。HTML は本文だけで
+ * 決まる (レンダラの設定は読み込み時に固定) ので、本文が同じなら描き直しても同じ HTML になる。本文は開いている
+ * 文書の今のテキストだけを読み、フォルダを読み直さない。
+ *
+ * `render` は数えるテストのための差し込み口で、画面からは既定の共通レンダラだけを使う。
+ */
+export function mountMarkdownPreview(
+  context: ViewContext,
+  render: (markdown: string) => string = renderMarkdown
+): ViewInstance {
+  const { host, path, workspace } = context;
+  /** この表示が最後に描いた本文 (まだ描いていなければ null) */
+  let rendered: string | null = null;
+  const update = (): void => {
+    const text = workspace.document(path)?.text ?? '';
+    if (text === rendered) return;
+    host.innerHTML = render(text);
+    rendered = text;
+  };
+  update();
+  return {
+    update,
+    dispose: () => {
+      rendered = null;
+      host.replaceChildren();
+    },
+  };
+}
+
 const MARKDOWN_PREVIEW: ViewDefinition = {
   name: 'preview',
   label: () => t('author.views.preview'),
   className: 'markdown-rendered',
-  mount(context) {
-    const render = (): void => {
-      context.host.innerHTML = renderMarkdown(context.workspace.document(context.path)?.text ?? '');
-    };
-    render();
-    return { update: render, dispose: () => undefined };
-  },
+  mount: (context) => mountMarkdownPreview(context),
 };
 
 export const DOCUMENT_KINDS: readonly DocumentKind[] = [

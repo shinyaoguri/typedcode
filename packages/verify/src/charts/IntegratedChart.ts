@@ -1254,8 +1254,13 @@ export class IntegratedChart {
 
   /**
    * シークバー位置にマーカーを表示
+   *
+   * いま描いている位置と同じなら、注釈の組み直しと Chart.js の update を省く (#1081。実時間再生は次のイベントを
+   * 待つ間も 50 ms ごとに呼ぶ)。比べる相手はこのチャートが描いている位置 (draw / rebuildChart も同じ値から
+   * 注釈を組む) なので、画像から動かしたマーカー (ChartController) の後にシークバーから呼ばれれば描き直す。
    */
   updateMarker(timestamp: number): void {
+    if (this.currentMarkerTimestamp === timestamp) return;
     this.currentMarkerTimestamp = timestamp;
 
     if (!this.chart) return;
@@ -1269,9 +1274,10 @@ export class IntegratedChart {
   }
 
   /**
-   * マーカーをクリア
+   * マーカーをクリア (描いていなければ何もしない。#1081)
    */
   clearMarker(): void {
+    if (this.currentMarkerTimestamp === null) return;
     this.currentMarkerTimestamp = null;
     if (this.chart) {
       const annotationPlugin = this.chart.options.plugins?.annotation;
