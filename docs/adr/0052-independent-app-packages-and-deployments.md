@@ -100,6 +100,6 @@ workspace のライブラリはアプリのビルドに取り込む。SDK の外
 
 - [ADR-0011](0011-course-modes-and-path-routing.md)、[ADR-0028](0028-tag-based-github-flow.md)、[ADR-0030](0030-dev-port-autoswitch.md)、[ADR-0049](0049-staging-turnstile-testing-keys.md)、[ADR-0051](0051-authoring-from-local-material-folder.md)
 - [ADR-0053](0053-versioned-verification-contracts.md)、[ADR-0054](0054-public-verification-and-replay-sdk.md)、[ADR-0055](0055-release-channels-and-calendar-versioning.md)
-- [現行 deploy](../../.github/workflows/deploy.yml)、[author](../../packages/editor/src/authoring/AuthorPage.ts)、[verify の base](../../packages/verify/vite.config.ts)
+- [現行 deploy](../../.github/workflows/deploy.yml)、[author](../../packages/author/src/AuthorPage.ts)、[verify の base](../../packages/verify/vite.config.ts)
 - [Cloudflare Pages: Monorepos](https://developers.cloudflare.com/pages/configuration/monorepos/)、[CI からの Direct Upload](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
 - [内部パッケージを利用側でコンパイルする選択肢](https://turborepo.dev/docs/core-concepts/internal-packages) (ツールの採用を意味しない)
