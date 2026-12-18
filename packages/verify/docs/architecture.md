@@ -22,7 +22,7 @@ File Selection (drag&drop / FSA API)
   → VerificationController → VerificationQueue
   → workers/verificationWorker.ts (Web Worker。メッセージ入出力のみ)
   → services/proofVerification.runProofVerification (不変条件 15)
-     ├─ shared の verifyProofBySpec (仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
+     ├─ @typedcode/verifier の verifyProofWithDetail (legacy-view。#1123) → shared の verifyProofBySpec (仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
      │  署名済み cp / sessionStartToken 突合・問題パッケージの束縛の合成は**すべて shared**。対応していない版は検査しない。
      │  問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@1 に分けて読み、検証せずに渡す)
      ├─ services/specResult (shared の projectSpecResult) で既存の結果の形に写す = verify-cli と同じ判定

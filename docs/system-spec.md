@@ -1022,7 +1022,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 
 ### 6.5. 仕様別の検証と共通の結果 (#809, ADR-0053)
 
-shared の `verifyProofBySpec` (`packages/shared/src/specs/`) は、proof の版から検証器を 1 つだけ選び、結果を共通の形で返す入口 ([ADR-0053](adr/0053-versioned-verification-contracts.md))。**公式の verify-cli と verify (Web) は、legacy 1.2.0 も新仕様もすべてこの入口で検証する** (#933 / #934 / #995。§6.5.5)。legacy 1.2.0 の判定と出力は、`verifyProofFile` を直接呼んでいたときと変わらない (`specLegacyProjection.test.ts` が 2 つの経路を突き合わせる)。結果の型名は内部用で、公開する名前は #811 で確定する。
+shared の `verifyProofBySpec` (`packages/shared/src/specs/`) は、proof の版から検証器を 1 つだけ選び、結果を共通の形で返す入口 ([ADR-0053](adr/0053-versioned-verification-contracts.md))。**公式の verify-cli と verify (Web) は、legacy 1.2.0 も新仕様もすべてこの入口で検証する** (#933 / #934 / #995。§6.5.5。呼び出しは `@typedcode/verifier` を通る = #1123)。legacy 1.2.0 の判定と出力は、`verifyProofFile` を直接呼んでいたときと変わらない (`specLegacyProjection.test.ts` が 2 つの経路を突き合わせる)。結果の型名は内部用で、公開する名前は #811 で確定する。
 
 #### 6.5.1. 識別と対応表
 
@@ -1102,7 +1102,7 @@ typing-proof@1 の検証器 (#914) は、構造を確かめた proof を root �
 
 #### 6.5.5. 公式の検証器での扱い (#933、#916 D1、#995)
 
-verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `verifyProofBySpec` に渡す。`unsupported` / `malformed` は検査を実施していない結果として拒否する (CLI は exit 1。§6.3 の「版の扱い」)。
+verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `verifyProofBySpec` に渡す (`@typedcode/verifier` 経由。#1123)。`unsupported` / `malformed` は検査を実施していない結果として拒否する (CLI は exit 1。§6.3 の「版の扱い」)。
 
 - **信頼**: 鍵は registry (`CHECKPOINT_PUBLIC_KEYS`) を絞らずに渡し、時刻証拠に数える環境の範囲を `trustedCheckpointKeyEnvironments` で渡す (staging は `--allow-staging-keys` のときだけ入る。範囲の外の鍵の証拠は legacy と同じく「無い」扱いで、合否を落とさない。#987)。出題者鍵は `EXAM_AUTHORITY_KEYS`。評価時刻は実行時の時刻 (結果に写すだけ)。任意の鍵を信頼させるフラグ・環境変数は無い
 - **結果の写し方**: legacy 1.2.0 の結果は `detail.legacyProof` (`verifyProofFile` の結果そのもの) を使う。新仕様は共通の結果を、既存の出力 (三層保証・`--result-json`・exit code) が読む `FullVerificationResult` と同じ形に写して、後半は legacy と同じコードを通す。**legacy より甘くしない**: 自由文を読まず `checks` の `status` / `code` だけから写し、問題束縛を除く `fail` が 1 つでもあれば整合性は落ち (`申告の language` の書き換えは `metadata`、`posw.iterations` の書き換えは `chain` に出る)、`valid` は整合性・問題束縛・受理ポリシーのすべてが通ったときだけ true。共通の結果に無い値 (`errorAt`・署名 cp の個別の結果) は作らない。post-hoc の照合 (`detail.signedCheckpoints.temporal`、§4.11) はそのまま写し、三層保証の Timeline は legacy と同じく `postHocSuspected` で決まる (#939)。署名 cp が検査を通ったのに `temporal` が無い結果だけは、照合していないものを「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` で止める (安全網。試験の `exam-t0` は束縛の検証済みが条件なので影響しない)。verify (Web) も同じ規則で写す (#934)

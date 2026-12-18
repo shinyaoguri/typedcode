@@ -3,15 +3,23 @@ import { CLANG_WEBC_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtim
 import { TURNSTILE_ORIGIN } from '../../editor/src/config/deliveryHeaders.js';
 import { FONT_AWESOME_FONT, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
 import { EditorApp, readProofEvents } from './helpers/app.js';
-import { replaceCode, runAndWait, terminalText } from './helpers/cExecution.js';
+import {
+  FIRST_RUN_TIMEOUT_MS,
+  TERMINAL,
+  replaceCode,
+  runAndWait,
+  startRun,
+  terminalText,
+  waitOutcome,
+} from './helpers/cExecution.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
  * SEB 用の入口 (`/seb/casual`。COEP `require-corp`) で、実物の実行系と本物の配信元が使えること
  * (ADR-0064 の Decision 6 / #1049)。Chromium と、SEB の UA の WebKit (project `webkit-seb`) の両方で回す。
  *
- * - C・C++・Python の hello が動き、export した proof が verify-cli (fast) を通る。WebKit の Python は runner の判定を直すまで
- *   動かない (#1050)
+ * - C・C++・Python の hello が動き、export した proof が verify-cli (fast) を通る。Python は `input()` も通す。WebKit でも
+ *   Python が動くのは、runner が isolation を文書の値ではなく検査用の Worker 同士の受け渡しで確かめるから (#1050)
  * - editor が別 origin から読む部品 (Turnstile・Font Awesome・clang・Pyodide・PyPI) が `require-corp` の文書で読める。
  *   `page.route` で差し替えた応答は CORS / CORP の検査に掛からないので、**本物の配信元に繋ぐ** (差し替えない)
  *
@@ -30,13 +38,17 @@ async function openSebEntry(page: Page): Promise<EditorApp> {
   return app;
 }
 
+async function expectExportPasses(app: EditorApp): Promise<void> {
+  await app.waitForSynced();
+  const result = runVerifyCli(await app.exportAllTabs(), ['--mode', 'fast']);
+  expect(result.passed, result.stdout + result.stderr).toBe(true);
+}
+
 async function expectHelloRoundTrip(app: EditorApp, code: string, expected: string): Promise<void> {
   await replaceCode(app, code);
   expect(await runAndWait(app.page), `terminal:\n${await terminalText(app.page)}`).toBe('success');
   await expect.poll(() => terminalText(app.page)).toContain(expected);
-  await app.waitForSynced();
-  const result = runVerifyCli(await app.exportAllTabs(), ['--mode', 'fast']);
-  expect(result.passed, result.stdout + result.stderr).toBe(true);
+  await expectExportPasses(app);
 }
 
 for (const { language, code } of [
@@ -58,17 +70,24 @@ for (const { language, code } of [
   });
 }
 
-test('python: @nightly SEB 用の入口で hello が実行され、export が verify-cli を通る (#1049)', async ({
+// WebKit では runner (opaque origin の sandbox iframe) の文書の crossOriginIsolated が false になる。runner は文書の値ではなく、
+// 検査用の Worker と SharedArrayBuffer を共有して確かめるので、WebKit でも hello と input() (Atomics.wait) が通る (#1050)
+test('python: @nightly SEB 用の入口で hello と input() が実行され、export が verify-cli を通る (#1049 / #1050)', async ({
   page,
-  browserName,
 }) => {
-  test.fixme(
-    browserName === 'webkit',
-    '#1050 WebKit では runner の文書の crossOriginIsolated が false になり、実行を止める'
-  );
   const app = await openSebEntry(page);
   await app.setLanguage('python');
-  await expectHelloRoundTrip(app, 'print("seb-py-" + str(6 * 7))\n', 'seb-py-42');
+  await replaceCode(app, 'print("seb-py-" + str(6 * 7))\nname = input("name? ")\nprint("seb-py-input-" + name)\n');
+  const run = await startRun(page);
+  await expect(page.locator(TERMINAL)).toHaveAttribute('data-stdin-state', 'open', { timeout: FIRST_RUN_TIMEOUT_MS });
+  await page.locator(TERMINAL).click();
+  await page.keyboard.type('webkit');
+  await page.keyboard.press('Enter');
+  expect(await waitOutcome(page, run, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
+  await expect
+    .poll(async () => (await terminalText(page)).split('\n').map((line) => line.trim()))
+    .toEqual(expect.arrayContaining(['seb-py-42', 'name? webkit', 'seb-py-input-webkit']));
+  await expectExportPasses(app);
 });
 
 test('@nightly SEB 用の入口で、本物の Turnstile・Font Awesome・clang・Pyodide・PyPI が読める (#1049)', async ({

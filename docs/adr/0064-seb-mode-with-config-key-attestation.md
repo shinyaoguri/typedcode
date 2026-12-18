@@ -125,6 +125,8 @@ WebKit は COEP `credentialless` を実装していないので、SEB の中で 
 
 決定: **案 a**。SEB 用の入口の下だけ COEP を `require-corp` にし、editor 自身の応答に CORP を付ける。WebKit の Python は、runner の判定を直すまで使えない。直すには、文書の `crossOriginIsolated` ではなく、Worker の中の値と SharedArrayBuffer の受け渡しで確かめる形にする。それができるかは、実装の sub-issue で確かめる。
 
+追記 (#1050): 確かめた結果、上の形 (runner と Worker の間で SharedArrayBuffer を受け渡す) は WebKit では成り立たなかった (runner の文書から Worker へ送ると DataCloneError)。Worker 同士なら受け渡せるので、stdin の SharedArrayBuffer を runner の中の Worker 同士の間でだけ共有する形に改め、判定も検査用の Worker 2 本で同じ形を確かめるようにした (ADR-0056 の決定 3 の追記)。iframe の `sandbox` と `allow` の属性と fail closed は変えていない。Playwright の WebKit で、SEB 用の入口の Python の hello と `input()`、`python-isolation.spec.ts` の隔離の検査が通る。
+
 #### 追記 (#1049): 入口の形と、部品にも付ける理由
 
 - **入口は `/seb/<既存のパス>`**: `/seb/casual`・`/seb/class`・`/seb/w/exam/…` のように、既存の URL の前に `/seb` を付ける (`/seb` と `/seb/` は `/` と同じ)。接頭辞を外した残りを、いままでと同じ解決に渡すので、SEB のためのモードや画面は増えない。editor の中で別の場所へ移るとき (配布物の作業スペースへの移動・読み込み直し・リセット・「このページはありません」の画面のリンク) は、接頭辞を引き継ぐ。落とすと、移った先の文書が `credentialless` に戻り、SEB の中で C / C++ が動かなくなる
@@ -164,7 +166,7 @@ SEB の中では Turnstile を省く案 (迂回経路) は採らない。
 ### Follow-ups / 残課題
 
 - 7 の残り: localhost を許可した本物のサイトキーで、SEB の中でも Turnstile の判定が通るか (調査ページの節 7 にサイトキーを入れて確かめる)
-- WebKit の Python の runner (opaque origin の文書で `crossOriginIsolated` が false になる) の扱い
+- ~~WebKit の Python の runner (opaque origin の文書で `crossOriginIsolated` が false になる) の扱い~~ → #1050 で runner の判定を直した (上の決定 6 の追記)
 - 実装の sub-issue (#1042 の sub-issue): #1048 WebKit の例外と E2E / #1049 SEB 用の入口の COEP と CORP / #1050 WebKit の Python の runner / #1051 配布物の SEB の指定と /author の .seb の読み込み / #1052 Workers の nonce と SEB の記録 / #1053 照合と受理要件 / #1054 SEB モードの能力と SEB の外で開いたときの警告と記録 / #1055 本物のサイトキーでの Turnstile の確認
 - Option D (.seb の暗号化) の検証
 - 教員向けの SEB の設定手順 (#1041 の docs)。受験者向けに「SEB を一度終えてから配布された .seb を開く」の案内

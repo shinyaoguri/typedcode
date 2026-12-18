@@ -2,12 +2,14 @@
  * Python の stdin を Worker へ渡す 1 方向のチャネル (#649 / #719) のソース (文字列定数)。
  *
  * Pyodide の stdin のコールバックは同期で値を返す必要があるので、Pyodide を動かす Worker は
- * `Atomics.wait` で入力を待つ。書き手は Worker を作った runner (opaque origin の sandbox iframe) で、
- * 親 (エディタ) から postMessage で届いた行を貯めておき、Worker が入力を求めたとき (`stdin-request`) に
- * 領域に入るだけ書いて `Atomics.notify` で起こす。SharedArrayBuffer は runner が作って Worker と
- * 共有し、親とは共有しない (親の SAB は opaque origin へ渡せない = #719 の PoC)。
+ * `Atomics.wait` で入力を待つ。SharedArrayBuffer は Pyodide の Worker (読み手) が run ごとに作り、
+ * runner (opaque origin の sandbox iframe) が並べて起こす stdin の書き手の Worker (`stdinWriterWorkerSource.ts`) へ、
+ * Worker 同士の MessageChannel で渡す。書き手は、親 (エディタ) から runner を経て届いた行を貯めておき、読み手が
+ * 入力を求めたとき (`stdin-request` → runner → 書き手への `offer`) に、領域に入るだけ書いて `Atomics.notify` で起こす。
+ * runner の文書と親は SharedArrayBuffer に触れない (WebKit では opaque origin の文書と Worker の間で受け渡せない = #1050。
+ * 親の SAB も opaque origin へ渡せない = #719 の PoC)。
  *
- * runner (runner のページのスクリプト。#897) と Worker (Blob の classic Worker) の両方に連結して使うので、
+ * 読み手 (pythonRunnerWorkerSource.ts) と書き手 (stdinWriterWorkerSource.ts) の 2 つの Worker のソースに連結して使うので、
  * 文字列定数にしている (バンドラの変換を受けない)。テストは node の vm で評価して確かめる
  * (`__tests__/stdinChannelSource.test.ts`)。テンプレートリテラルと `${` は中で使わない。
  *
