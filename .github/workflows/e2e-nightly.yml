@@ -2,7 +2,7 @@ name: E2E nightly
 
 # 毎晩の長い E2E (`@nightly` の付いたテスト)。PR ゲート (deploy.yml の e2e-shard) には重すぎる、
 # ランダムシードの長い操作列を流す model-based E2E (packages/e2e/tests/model/ / #436) と、外部の配信物
-# (clang の webc・Pyodide) に依存する C / Python の実行のスモーク (#589) を回す。
+# (clang の bundle・Pyodide) に依存する C / Python の実行のスモーク (#589) を回す。
 # `@nightly` は playwright.config.ts と playwright.build.config.ts の grepInvert で通常の実行から外れていて、
 # NIGHTLY=1 のときだけ含まれる。dev サーバ向け (test) と本番ビルド向け (test:build) を別の step で回す。
 # 最後の step は、Safe Exam Browser (SEB) の中の WebKit で、記録と C の実行ができるかを見る (test:webkit / #1048 / #1049)。
