@@ -3,7 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-12-18
 - **Deciders**: shinyaoguri (方針は #713 の 2026-12-10 の決定)
-- **PR / Commit**: #713 を閉じる PR
+- **PR / Commit**: (#713 を閉じる PR)
 
 ## Context
 
