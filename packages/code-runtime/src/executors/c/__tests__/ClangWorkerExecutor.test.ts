@@ -49,7 +49,7 @@ class FakeWorker implements ClangWorkerPort {
   }
 }
 
-const WEBC = new Uint8Array([1, 2, 3]);
+const BUNDLE = new Uint8Array([1, 2, 3]);
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function memoryStore(): ClangBundleStore {
@@ -78,11 +78,11 @@ function setup() {
   return { executor, workers, store };
 }
 
-/** 初期化を終えた executor (1 本目の Worker が webc を取得して返した) */
+/** 初期化を終えた executor (1 本目の Worker が bundle を取得して返した) */
 async function ready() {
   const ctx = setup();
   const init = ctx.executor.initialize();
-  ctx.workers[0]!.emit({ type: 'init-done', clangBundle: WEBC });
+  ctx.workers[0]!.emit({ type: 'init-done', clangBundle: BUNDLE });
   await init;
   return ctx;
 }
@@ -125,7 +125,7 @@ describe('ClangWorkerExecutor (#711)', () => {
     expect(workers).toHaveLength(1);
     expect(workers[0]!.posted).toEqual([{ type: 'init', language: 'c' }]);
     workers[0]!.emit({ type: 'init-progress', progress: { stage: 'compiler', message: 'Downloading C compiler...' } });
-    workers[0]!.emit({ type: 'init-done', clangBundle: WEBC });
+    workers[0]!.emit({ type: 'init-done', clangBundle: BUNDLE });
     await init;
 
     expect(progress).toEqual(['Downloading C compiler...']);
@@ -160,7 +160,7 @@ describe('ClangWorkerExecutor (#711)', () => {
     expect(out.stderr).toBe(PROGRAM_STOPPED_NOTICE);
   });
 
-  it('runs the next run on a new worker initialized with the clang webc the first worker fetched', async () => {
+  it('runs the next run on a new worker initialized with the clang bundle the first worker fetched', async () => {
     const { executor, workers, store } = await ready();
     const stopped = executor.run('int main(void){ for(;;); }', collect().callbacks);
     await flush();
@@ -253,9 +253,9 @@ describe('ClangWorkerExecutor (#711)', () => {
     const retry = executor.initialize();
     expect(workers).toHaveLength(2);
     // 止めた Worker の遅れた完了は、次の初期化を終わらせない
-    workers[0]!.emit({ type: 'init-done', clangBundle: WEBC });
+    workers[0]!.emit({ type: 'init-done', clangBundle: BUNDLE });
     expect(executor.isInitialized).toBe(false);
-    workers[1]!.emit({ type: 'init-done', clangBundle: WEBC });
+    workers[1]!.emit({ type: 'init-done', clangBundle: BUNDLE });
     await retry;
     expect(executor.isInitialized).toBe(true);
   });
@@ -347,7 +347,7 @@ describe('ClangWorkerExecutor (#711)', () => {
         download: { receivedBytes: 7, totalBytes: 10 },
       },
     });
-    workers[0]!.emit({ type: 'init-done', clangBundle: WEBC });
+    workers[0]!.emit({ type: 'init-done', clangBundle: BUNDLE });
     await init;
 
     expect(seen).toEqual([{ receivedBytes: 7, totalBytes: 10 }]);

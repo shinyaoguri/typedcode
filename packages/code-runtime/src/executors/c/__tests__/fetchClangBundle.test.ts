@@ -1,5 +1,5 @@
 /**
- * clang の webc の取得 (#1069)。本文はテストが塊ごとに流す ReadableStream で、`fetch` は差し替える。
+ * clang の bundle の取得 (#1069)。本文はテストが塊ごとに流す ReadableStream で、`fetch` は差し替える。
  * 見るのは、本文の完了を待たずに受け取った量 (展開後) が進むこと、割合が総量の見込みに対して決まり 100% を超えないこと、
  * 進み具合を間引くこと、時間では打ち切らないこと、失敗の分類 (HTTP・通信断・途中切断) と途中のデータを返さないこと。
  */
@@ -9,7 +9,7 @@ import type { DownloadProgress } from '../../interfaces/ILanguageExecutor.js';
 import { ClangFetchError } from '../errors.js';
 import { fetchClangBundle, UNKNOWN_TOTAL_PROGRESS_STEP } from '../fetchClangBundle.js';
 
-const WEBC_URL = 'https://assets.example/clang.br.bin';
+const BUNDLE_URL = 'https://assets.example/clang.br.bin';
 
 /** テストが塊を流す本文 */
 function controlledBody() {
@@ -36,7 +36,7 @@ function start(expectedBytes: number | null, response: Response | Promise<Respon
   const progress: DownloadProgress[] = [];
   const fetch = vi.fn(async () => response);
   let settled = false;
-  const promise = fetchClangBundle(WEBC_URL, { expectedBytes, onProgress: (p) => progress.push(p), fetch });
+  const promise = fetchClangBundle(BUNDLE_URL, { expectedBytes, onProgress: (p) => progress.push(p), fetch });
   void promise.then(
     () => (settled = true),
     () => (settled = true)

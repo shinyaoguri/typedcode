@@ -25,7 +25,7 @@ import {
  * - 失敗したコンパイルの診断 (error と warning) は 1 回ずつだけ出て、それぞれの行にマーカーが付く
  * - C++ (main.cpp) でも同じ
  *
- * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
+ * clang の bundle を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。本番ビルドでの同じ経路は production-build.spec.ts の
  * `@nightly` が見る。C++ は C と同じ診断の形にするため `<cstdio>` で書く。
  */

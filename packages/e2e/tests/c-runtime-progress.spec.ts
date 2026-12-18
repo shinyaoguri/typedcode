@@ -7,12 +7,12 @@ import { findTranslationKeyLeaks, watchI18nWarnings } from './helpers/uiInvarian
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
- * C / C++ のコンパイラ (clang の webc) の取得の進み具合と、取得に失敗したときの再試行・編集に戻る (#1069)。
+ * C / C++ のコンパイラ (clang の bundle) の取得の進み具合と、取得に失敗したときの再試行・編集に戻る (#1069)。
  *
  * 読み込みの表示 `#clang-loading-overlay` の状態は状態契約 (`data-clang-phase` / `data-clang-received` /
  * `data-clang-total` / `data-clang-percent` / `data-clang-failure` / `data-clang-http-status`。editor の
  * docs/state-contract.md) で読み、翻訳テキストに依存しない。clang の配信は `helpers/clangDelivery.ts` が route で
- * 差し替えるので、外部の配信に依存しない (PR ゲート)。本文はゼロ埋めで webc として読めないので、取得の後の読み込みは
+ * 差し替えるので、外部の配信に依存しない (PR ゲート)。本文はゼロ埋めで bundle として読めないので、取得の後の読み込みは
  * 失敗する (取得の失敗にはならない)。実物の clang で再試行が成功まで進むこと、取得済みなら取り直さず取得の表示を
  * 出さないことは `@nightly` の 2 本が外部の配信で見る。
  */

@@ -630,7 +630,7 @@ test('/author で終わらない実行を「停止」で止めると aborted で
 test('/author で C の実行系の読み込み中に「停止」しても、読み込みの終わりを待たずに検証を始められる (#820)', async ({
   page,
 }) => {
-  // clang の webc の取得を応答しないまま止め、初回の initialize の中に居続けさせる。停止は initialize の終わりを
+  // clang の bundle の取得を応答しないまま止め、初回の initialize の中に居続けさせる。停止は initialize の終わりを
   // 待たずに run を終わらせる (CodeExecutionController.abort が onRunEnd を呼ぶ) ので、排他もそこで外れる必要がある
   let clangFetches = 0;
   await page.route('https://assets.typedcode.dev/**', () => {

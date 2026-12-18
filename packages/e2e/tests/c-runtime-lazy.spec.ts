@@ -6,12 +6,12 @@ import { runVerifyCli } from './helpers/verifyCli.js';
 /**
  * C / C++ の実行系 (Wasmer + clang) は最初の C / C++ の実行まで取らない (#617)。
  *
- * - JS だけの起動・編集・実行・export では、Wasmer の SDK (JS と wasm) も clang の webc も要求しない
+ * - JS だけの起動・編集・実行・export では、Wasmer の SDK (JS と wasm) も clang の bundle も要求しない
  * - 最初の C の実行で初めて取りに行く。clang の取得に失敗した実行は error で終わり、読み込みの段階を残さず
  *   (表示は取得の失敗の選択になる。#1069)、ランタイムの表示 (`#runtime-state-indicator[data-runtime-state]`) を
  *   not-ready に戻す。次の実行は取り直す
  *
- * clang の webc の取得先 (assets.typedcode.dev) は route で止めるので、外部の配信に依存しない (PR ゲート)。
+ * clang の bundle の取得先 (assets.typedcode.dev) は route で止めるので、外部の配信に依存しない (PR ゲート)。
  * 実物の clang で hello を 2 回実行し、取得と初期化が 1 回で済むことは code-execution-c-python.spec.ts の
  * `@nightly`、本番ビルドの network は production-build.spec.ts が見る。
  */
@@ -66,7 +66,7 @@ async function runAndWait(page: Page, timeout = 60_000): Promise<string | null> 
   return (await execState(page)).outcome;
 }
 
-test('JS だけの起動・編集・実行・export では Wasmer の SDK・wasm も clang の webc も要求しない (#617)', async ({
+test('JS だけの起動・編集・実行・export では Wasmer の SDK・wasm も clang の bundle も要求しない (#617)', async ({
   page,
 }) => {
   // 万一取りに行っても外部へは出さない (要求そのものは記録に残る)

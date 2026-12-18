@@ -29,7 +29,7 @@ import {
  * 固定の sleep ではなく「run の進み具合が Compiling... に来た」と「Wasmer の worker が clang で塞がっている」を待ってから止める。
  * Wasmer の worker は Worker の中から起こす nested worker で、Playwright の `page.workers()` に並ぶ。
  *
- * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
+ * clang の bundle を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。重いコンパイルは C と C++ で同じマクロで作る
  * (標準ライブラリのヘッダの重さに頼らず、関数の数でコンパイルの長さを決める)。
  */

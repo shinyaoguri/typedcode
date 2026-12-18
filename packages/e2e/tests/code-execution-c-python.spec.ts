@@ -7,13 +7,13 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * C (Wasmer + clang) と Python (Pyodide) の実行の nightly スモーク (#589)。
  *
  * JS / TS の実行は code-execution.spec.ts が PR ゲートで見ている。C と Python は実行系を外部の配信物
- * (clang の webc は assets.typedcode.dev、Pyodide は jsDelivr) から取るので PR ゲートには載せず、
+ * (clang の bundle は assets.typedcode.dev、Pyodide は jsDelivr) から取るので PR ゲートには載せず、
  * タイトルに `@nightly` を付けて毎晩だけ回す (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。
  * ここで確かめること:
  * - C と Python の hello が実行され、出力がターミナルに出て、proof の result イベントに success が載る
  * - その proof を含む export が verify-cli (fast) を通る
  * - C のコンパイルエラーが、利用者のコードの行を指す (#489 の回帰。利用者のソースには何も前置しない = #709)
- * - C の実行系 (Wasmer の wasm と clang の webc) は起動では取らず、最初の実行で 1 回だけ取得・初期化し、
+ * - C の実行系 (Wasmer の wasm と clang の bundle) は起動では取らず、最初の実行で 1 回だけ取得・初期化し、
  *   続く実行は取り直さない (#617)
  * - Python の `input()` がターミナルに打った行を読み、`window.prompt` に落ちない。案内文は入力の前に出て、
  *   入力待ちの間に停止できる (#649 / #719。Pyodide を opaque origin の sandbox iframe の中の Worker で動かし、

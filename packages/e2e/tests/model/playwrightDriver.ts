@@ -33,7 +33,7 @@ const DOC_END = 'Control+End';
 const SAME_TAB_CLICK_GAP_MS = 350;
 
 /**
- * C ランタイムの取得先 (CExecutor が clang の webc を取る外部配信)。editor は C / C++ を実行するまで C ランタイムを
+ * C ランタイムの取得先 (CExecutor が clang の bundle を取る外部配信)。editor は C / C++ を実行するまで C ランタイムを
  * 取らない (#617) ので、コードを実行する手の無い model の列はここへ取りに行かないはず。到達できる日とできない日で
  * 結果が変わらないよう、model では常に route で止める (`start()`。#771)。万一起動や再開で取りに行けば、止めた結果の
  * console.error が許可リストに無いので列が落ちる (起動で取らないことの見張りを兼ねる)。C の実物の実行は `@nightly` の

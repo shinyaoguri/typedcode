@@ -450,7 +450,7 @@ const PYPI_JSON_URL = `${PYPI_ORIGINS[0]}/pypi/${PYPI_PROBE_PACKAGE}/json`;
 
 const PART_LABELS: Record<PartId, string> = {
   fontAwesome: `Font Awesome (CSS と font。${FONT_AWESOME_CSS_URL})`,
-  clang: `clang の webc (HEAD。${CLANG_BUNDLE_URL})`,
+  clang: `clang の bundle (HEAD。${CLANG_BUNDLE_URL})`,
   pyodide: `Pyodide の JS (${PYODIDE_SCRIPT_URL})`,
   pypi: `PyPI の JSON (${PYPI_JSON_URL})`,
   python: 'Python を 1 行 (loadPyodide → runPython("6*7"))',

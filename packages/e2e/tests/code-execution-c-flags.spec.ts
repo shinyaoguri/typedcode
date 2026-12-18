@@ -21,9 +21,9 @@ import {
  *   stdout の支援コード (#709) の翻訳単位も、同じフラグで警告を出さない
  * - 未使用の変数 (`-Wall`)・printf の書式の不一致・未使用の引数 (`-Wextra`) は警告で、実行は success のまま
  * - 宣言の無い関数の呼び出しはエラーで、プログラムを実行しない。clang は (16 も 22 も) C99 以降でこれを既定でエラーにするので、
- *   今の webc では `-Werror=implicit-function-declaration` の有無はこの検査に出ない (既定が変わってもエラーのままにするフラグ)
+ *   今の bundle では `-Werror=implicit-function-declaration` の有無はこの検査に出ない (既定が変わってもエラーのままにするフラグ)
  *
- * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
+ * clang の bundle を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。C++ のフラグは #710 の範囲外で変えていない。
  */
 
