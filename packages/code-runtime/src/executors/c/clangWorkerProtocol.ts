@@ -37,7 +37,7 @@ export type ClangWorkerRequest =
   | {
       type: 'init';
       language: ClangLanguage;
-      /** 前の Worker が取得した clang の webc (あれば Worker は取得しない) */
+      /** 前の Worker が取得した clang の bundle (あれば Worker は取得しない) */
       clangBundle?: Uint8Array;
     }
   | { type: 'run'; runId: number; code: string; options: ExecutionOptions }
@@ -49,7 +49,7 @@ export type ClangWorkerEvent =
   | { type: 'init-progress'; progress: InitializationProgress }
   | {
       type: 'init-done';
-      /** この Worker が取得した clang の webc (メイン側で持ち越す)。受け取って使った場合は無い */
+      /** この Worker が取得した clang の bundle (メイン側で持ち越す)。受け取って使った場合は無い */
       clangBundle?: Uint8Array;
     }
   | {
@@ -57,7 +57,7 @@ export type ClangWorkerEvent =
       message: string;
       /** Wasmer の SDK が壊れていて、ページの再読み込みが要る (`WasmerSdkCorruptedError`) */
       sdkCorrupted: boolean;
-      /** clang の webc を取れなかった (`ClangFetchError`。#1069)。メイン側は同じ型で投げ直す */
+      /** clang の bundle を取れなかった (`ClangFetchError`。#1069)。メイン側は同じ型で投げ直す */
       fetchFailure?: ClangFetchFailure;
     }
   | { type: 'stdout'; runId: number; text: string }

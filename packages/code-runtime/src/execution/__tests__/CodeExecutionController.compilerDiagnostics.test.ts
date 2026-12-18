@@ -16,50 +16,53 @@ vi.mock('../../executors/javascript/JavaScriptExecutor.js', () => ({ getJavaScri
 vi.mock('../../executors/typescript/TypeScriptExecutor.js', () => ({ getTypeScriptExecutor: () => null }));
 vi.mock('../../executors/python/PythonExecutor.js', () => ({ getPythonExecutor: () => null }));
 
-/** 偽 SDK: コンパイルの結果だけをテストが決める。プログラムは何も出さずに exit 0 で終わる */
-const compile = vi.hoisted(() => ({ exitCode: 0, stderr: '' }));
+/**
+ * 偽 SDK: 利用者のソースの cc1 の結果だけをテストが決める (ドライバの `-###` は実物の clang 22 の出力。#573)。
+ * ほかの子プロセスは何も出さずに exit 0 で終わり、プログラムも何も出さずに exit 0 で終わる
+ */
+const compile = vi.hoisted(() => ({ exitCode: 0, stderr: '', driverOutputs: {} as Record<string, string> }));
 
 vi.mock('@wasmer/sdk', () => {
   const captured = (text: string) => ({ bytes: new TextEncoder().encode(text), truncated: false, text: () => text });
   const empty = { async *[Symbol.asyncIterator]() {} };
+  const exited = (exitCode: number, stderr: string) => ({
+    stdin: null,
+    stdout: null,
+    stderr: null,
+    wait: async () => ({ exitCode, reason: 'exited', stdout: captured(''), stderr: captured(stderr) }),
+    kill: async () => {},
+  });
   class FakeSandbox {
-    fs = { readFile: async () => new Uint8Array([0, 0x61, 0x73, 0x6d]) };
+    fs = { readFile: async () => new Uint8Array([0, 0x61, 0x73, 0x6d]), mkdir: async () => {} };
     async installPackage() {
       return { id: 'program' };
     }
-    command(selector: { id: string }) {
+    command(selector: { id?: string; name?: string }, args: readonly string[] = []) {
       return {
         run: async () => {
-          throw new Error('compile must be spawned so that it can be killed (#711)');
+          throw new Error('every process must be spawned so that it can be killed (#711)');
         },
-        // コンパイラ (clang) は spawn + wait で結果を受け取る (#711)。プログラムは何も出さずに exit 0
-        spawn: async () =>
-          selector.id === 'clang'
-            ? {
-                stdin: null,
-                stdout: null,
-                stderr: null,
-                wait: async () => ({
-                  exitCode: compile.exitCode,
-                  reason: 'exited',
-                  stdout: captured(''),
-                  stderr: captured(compile.stderr),
-                }),
-                kill: async () => {},
-              }
-            : {
-                stdin: null,
-                stdout: empty,
-                stderr: empty,
-                wait: async () => ({ exitCode: 0, reason: 'exited' }),
-                kill: async () => {},
-              },
+        // ドライバ (`-###`)・cc1・wasm-ld は spawn + wait で結果を受け取る (#711)。プログラムは何も出さずに exit 0
+        spawn: async () => {
+          if (selector.name === undefined) {
+            return {
+              stdin: null,
+              stdout: empty,
+              stderr: empty,
+              wait: async () => ({ exitCode: 0, reason: 'exited' }),
+              kill: async () => {},
+            };
+          }
+          if (args[0] === '-###') return exited(0, compile.driverOutputs[selector.name] ?? '');
+          if (/^\/workspace\/main\.(c|cpp)$/.test(args.at(-1) ?? '')) return exited(compile.exitCode, compile.stderr);
+          return exited(0, '');
+        },
       };
     }
     async close() {}
   }
   class Wasmer {
-    packages = { load: async () => ({ id: 'clang' }) };
+    packages = { create: async () => ({ id: 'clang', command: (name: string) => ({ name }) }) };
     sandboxes = { create: async () => new FakeSandbox() };
     async ready() {
       return this;
@@ -71,6 +74,9 @@ vi.mock('@wasmer/sdk', () => {
 
 const { CodeExecutionController } = await import('../CodeExecutionController.js');
 const { InProcessClangWorker } = await import('../../executors/c/__tests__/inProcessClangWorker.js');
+const { C_DRIVER_OUTPUT, CPP_DRIVER_OUTPUT, fakeClangBundle } = await import(
+  '../../executors/c/__tests__/clangFixtures.js'
+);
 
 const FORMAT_WARNING =
   "/workspace/main.c:3:24: warning: format specifies type 'int' but the argument has type 'char *' [-Wformat]\n" +
@@ -108,11 +114,12 @@ function setup() {
 beforeEach(() => {
   compile.exitCode = 0;
   compile.stderr = '';
+  compile.driverOutputs = { clang: C_DRIVER_OUTPUT, 'clang++': CPP_DRIVER_OUTPUT };
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  // clang の webc の取得 (初回の initialize) だけを偽物にする
+  // clang の bundle の取得 (初回の initialize) だけを偽物にする
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(new Uint8Array([1, 2, 3])))
+    vi.fn(async () => new Response(fakeClangBundle()))
   );
   vi.stubGlobal('Worker', InProcessClangWorker);
 });

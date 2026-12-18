@@ -14,21 +14,38 @@ import type {
 } from '../../interfaces/ILanguageExecutor.js';
 import { CLANG_BUNDLE_SIZE } from '../../../origins.js';
 import { ClangFetchError } from '../errors.js';
+import {
+  BAD_FLAG_DRIVER_OUTPUT,
+  C_DRIVER_OUTPUT,
+  CPP_DRIVER_OUTPUT,
+  fakeClangBundle,
+  MISSING_INPUT_DRIVER_OUTPUT,
+} from './clangFixtures.js';
 
 /** 偽 SDK の状態。各テストが振る舞いを差し替える */
 const sdk = vi.hoisted(() => {
   /**
    * 止めて待ち合わせられる段階 (#711)。`holds` に入れた段階は、そこに着いた時点で止まり、
    * テストが `reached(stage)` で受け取った release を呼ぶまで進まない (固定の sleep に頼らない)。
-   * release に数を渡すとその段階の終了コード (compile / program)、Error を渡すとその段階を reject する
+   * release に数を渡すとその段階の終了コード (driver / cc1 / link / program)、Error を渡すとその段階を reject する。
+   * コンパイルはドライバの代行 (#573 / ADR-0066) の 3 段: `driver` (`-###`)・`cc1` (入力ごとに 1 回)・`link` (wasm-ld)
    */
-  type Stage = 'ready' | 'sandbox' | 'compile' | 'install' | 'program' | 'collect';
+  type Stage = 'ready' | 'sandbox' | 'driver' | 'cc1' | 'link' | 'install' | 'program' | 'collect';
   type Release = (value?: number | Error) => void;
+  /** 子プロセス 1 つの結果 (省略は exit 0・出力なし) */
+  type ToolResult = { exitCode?: number; stdout?: string; stderr?: string };
   const arrivals = new Map<Stage, Release[]>();
   const waiters = new Map<Stage, ((release: Release) => void)[]>();
 
   const state = {
-    compile: { exitCode: 0, stdout: '', stderr: '' },
+    /**
+     * `-###` の結果。stderr が null なら、ドライバの名前 (`clang` / `clang++`) の fixture (実物の clang 22 の出力) を返す
+     */
+    driver: { exitCode: 0, stdout: '', stderr: null as string | null },
+    /** ドライバの名前 → `-###` の出力 (テストのファイルが fixture から入れる) */
+    driverFixtures: {} as Record<string, string>,
+    /** cc1 は入力のファイル名 (`main.c` など)、リンクは `wasm-ld` を鍵にした結果 */
+    jobs: {} as Record<string, ToolResult>,
     stdoutChunks: [] as Uint8Array[],
     stderrChunks: [] as Uint8Array[],
     runExitCode: 0,
@@ -43,14 +60,18 @@ const sdk = vi.hoisted(() => {
     outputs: {} as Record<string, string>,
     /** sandbox のファイルの口と close の呼び出しの順 (コンパイル結果の読み出しは除く。#992) */
     fsLog: [] as string[],
+    /** mkdir と子プロセスの起動の順 (`mkdir <path>` / `spawn <tool> <最初の引数>`) */
+    timeline: [] as string[],
     /** 利用者プログラム (コンパイル結果) を spawn した回数 */
     programSpawns: 0,
     /** run が入った段階の順 (後続の段階へ進んでいないかを見る) */
     entered: [] as string[],
     sandboxClosed: 0,
     clientsClosed: 0,
-    /** `packages.load` を失敗させる (取得した webc を Wasmer が読めない。#1069) */
-    loadError: null as Error | null,
+    /** `packages.create` に渡された定義 */
+    created: [] as unknown[],
+    /** `packages.create` を失敗させる (展開した bundle を Wasmer がパッケージにできない。#1069) */
+    createError: null as Error | null,
     killed: 0,
     stdinStreams: [] as WritableStream<Uint8Array>[],
     /** 利用者プログラムの stdin への書き込みと close の順 (非対話の実行 #802) */
@@ -72,8 +93,10 @@ const sdk = vi.hoisted(() => {
       return new Promise((resolve) => waiters.set(stage, [...(waiters.get(stage) ?? []), resolve]));
     },
     reset() {
-      state.loadError = null;
-      state.compile = { exitCode: 0, stdout: '', stderr: '' };
+      state.createError = null;
+      state.created = [];
+      state.driver = { exitCode: 0, stdout: '', stderr: null };
+      state.jobs = {};
       state.stdoutChunks = [];
       state.stderrChunks = [];
       state.runExitCode = 0;
@@ -84,6 +107,7 @@ const sdk = vi.hoisted(() => {
       state.commandParams = [];
       state.outputs = {};
       state.fsLog = [];
+      state.timeline = [];
       state.programSpawns = 0;
       state.entered = [];
       state.sandboxClosed = 0;
@@ -110,7 +134,7 @@ vi.mock('@wasmer/sdk', () => {
    * wait() が段階の release か kill() で終わるプロセス。段階に「着く」のは呼び出し側が
    * spawn の結果を受け取って wait() を呼んだ時点 (= プロセスを手にして待っている間)
    */
-  function fakeProcess(stage: 'compile' | 'program', defaultExitCode: () => number) {
+  function fakeProcess(stage: 'driver' | 'cc1' | 'link' | 'program', defaultExitCode: () => number) {
     let onKill: (code: number) => void = () => {};
     const killed = new Promise<number>((resolve) => {
       onKill = resolve;
@@ -128,6 +152,55 @@ vi.mock('@wasmer/sdk', () => {
     };
   }
 
+  /** `Package.command(name)` が返す CommandRef */
+  class CommandRef {
+    constructor(
+      readonly pkg: FakePackage,
+      readonly name: string
+    ) {}
+  }
+
+  class FakePackage {
+    readonly id = 'clang';
+    command(name: string) {
+      return new CommandRef(this, name);
+    }
+  }
+
+  /** ドライバ (`-###`)・cc1・wasm-ld のプロセス。出力は capture で、wait() がまとめて返す */
+  function spawnTool(name: string, args: readonly string[]) {
+    const isDriver = args[0] === '-###';
+    const stage = isDriver ? 'driver' : name === 'wasm-ld' ? 'link' : 'cc1';
+    sdk.entered.push(stage);
+    sdk.timeline.push(`spawn ${name} ${args[0] ?? ''}`);
+    const result: Required<ToolResultShape> = isDriver
+      ? {
+          exitCode: sdk.driver.exitCode,
+          stdout: sdk.driver.stdout,
+          stderr: sdk.driver.stderr ?? sdk.driverFixtures[name] ?? '',
+        }
+      : {
+          exitCode: 0,
+          stdout: '',
+          stderr: '',
+          ...sdk.jobs[stage === 'link' ? 'wasm-ld' : ((args.at(-1) ?? '').split('/').pop() ?? '')],
+        };
+    const tool = fakeProcess(stage, () => result.exitCode);
+    return {
+      stdin: null,
+      stdout: null,
+      stderr: null,
+      wait: async () => ({
+        exitCode: await tool.exited,
+        reason: 'exited',
+        stdout: captured(result.stdout),
+        stderr: captured(result.stderr),
+      }),
+      kill: tool.kill,
+    };
+  }
+  type ToolResultShape = { exitCode?: number; stdout?: string; stderr?: string };
+
   class FakeSandbox {
     fs = {
       readFile: async (path: string) => {
@@ -140,6 +213,7 @@ vi.mock('@wasmer/sdk', () => {
       },
       mkdir: async (path: string) => {
         sdk.fsLog.push(`mkdir ${path}`);
+        sdk.timeline.push(`mkdir ${path}`);
       },
       stat: async (path: string) => {
         sdk.fsLog.push(`stat ${path}`);
@@ -160,32 +234,16 @@ vi.mock('@wasmer/sdk', () => {
       await sdk.arrive('install');
       return { id: 'program' };
     }
-    command(...params: [{ id: string }, (readonly string[])?, object?]) {
+    command(...params: [CommandRef | { id: string }, (readonly string[])?, object?]) {
       const [selector, args] = params;
       sdk.commands.push({ selector, args });
       sdk.commandParams.push(params);
-      const isCompile = selector.id === 'clang';
       return {
         run: async () => {
-          throw new Error('compile must be spawned so that it can be killed (#711)');
+          throw new Error('every process must be spawned so that it can be killed (#711)');
         },
         spawn: async () => {
-          if (isCompile) {
-            sdk.entered.push('compile');
-            const compiler = fakeProcess('compile', () => sdk.compile.exitCode);
-            return {
-              stdin: null,
-              stdout: null,
-              stderr: null,
-              wait: async () => ({
-                exitCode: await compiler.exited,
-                reason: 'exited',
-                stdout: captured(sdk.compile.stdout),
-                stderr: captured(sdk.compile.stderr),
-              }),
-              kill: compiler.kill,
-            };
-          }
+          if (selector instanceof CommandRef) return spawnTool(selector.name, args ?? []);
           sdk.programSpawns++;
           sdk.entered.push('program');
           const program = fakeProcess('program', () => sdk.runExitCode);
@@ -220,8 +278,12 @@ vi.mock('@wasmer/sdk', () => {
   class Wasmer {
     packages = {
       load: async () => {
-        if (sdk.loadError) throw sdk.loadError;
-        return { id: 'clang' };
+        throw new Error('the clang bundle is not a webc: it must be turned into a package with packages.create');
+      },
+      create: async (definition: unknown) => {
+        sdk.created.push(definition);
+        if (sdk.createError) throw sdk.createError;
+        return new FakePackage();
       },
     };
     sandboxes = {
@@ -241,14 +303,32 @@ vi.mock('@wasmer/sdk', () => {
     }
   }
 
-  return { Wasmer };
+  return { Wasmer, CommandRef };
 });
 
 const { CExecutor, C_COMPILE_FLAGS, STDOUT_SUPPORT_SOURCE, pipeInteractiveStdin } = await import('../CExecutor.js');
-const { CppExecutor, LIBCXX_VERSION_WARNING_GUARD, LIBCXX_VERSION_WARNING_GUARD_PATH } = await import(
-  '../../cpp/CppExecutor.js'
-);
+const { CppExecutor } = await import('../../cpp/CppExecutor.js');
 const { C_EXECUTOR_CONFIG, CPP_EXECUTOR_CONFIG } = await import('../LazyClangExecutor.js');
+
+sdk.driverFixtures = { clang: C_DRIVER_OUTPUT, 'clang++': CPP_DRIVER_OUTPUT };
+
+/** clang の子プロセスの中間ファイルを置くフォルダ (#573) */
+const TEMP_DIR = '/workspace/.typedcode-clang';
+
+/** ドライバ (`-###`) に渡した引数 (`-###` を除く)。最初の command がドライバであることも確かめる */
+function driverArgs(): readonly string[] {
+  const first = sdk.commands[0];
+  expect((first?.selector as { name?: string } | undefined)?.name).toMatch(/^clang(\+\+)?$/);
+  expect(first?.args?.[0]).toBe('-###');
+  return first?.args?.slice(1) ?? [];
+}
+
+/** ドライバの後に起こした子プロセス (`[ツール名, ...引数]`) */
+function jobCalls(): string[][] {
+  return sdk.commands
+    .filter((c) => (c.selector as { name?: string }).name !== undefined && c.args?.[0] !== '-###')
+    .map((c) => [(c.selector as { name: string }).name, ...(c.args ?? [])]);
+}
 
 function collectCallbacks() {
   const out = { stdout: '', stderr: '', stdin: null as InteractiveStdin | null };
@@ -266,7 +346,9 @@ function collectCallbacks() {
   return { out, callbacks };
 }
 
-const fetchMock = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+/** 取得する bundle (形の正しい小さな tar) */
+const BUNDLE = fakeClangBundle();
+const fetchMock = vi.fn(async () => new Response(BUNDLE.slice()));
 
 beforeEach(() => {
   sdk.reset();
@@ -285,19 +367,21 @@ async function readyExecutor() {
 }
 
 describe('CExecutor on @wasmer/sdk 0.19', () => {
-  it('compiles /workspace/<source> and links the emulated process clocks that declare clock() (#714)', async () => {
+  it('asks the clang driver for /workspace/<source> as a wasm32-wasip1 program, with the clock() macro and library (#714)', async () => {
     const executor = await readyExecutor();
     const { callbacks } = collectCallbacks();
 
     await executor.run('int main(){return 0;}', callbacks);
 
-    expect(sdk.commands[0]?.args).toEqual([
+    expect((sdk.commands[0]?.selector as { name?: string } | undefined)?.name).toBe('clang');
+    expect(driverArgs()).toEqual([
       '/workspace/main.c',
       '/workspace/__typedcode_stdout.c',
       '-o',
       '/workspace/main.wasm',
       '-target',
-      'wasm32-wasi',
+      'wasm32-wasip1',
+      '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
     ]);
@@ -306,7 +390,7 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
   it('reports a compile failure with clang stderr and does not run the program', async () => {
     const executor = await readyExecutor();
     const { out, callbacks } = collectCallbacks();
-    sdk.compile = { exitCode: 1, stdout: '', stderr: 'main.c:3:5: error: boom' };
+    sdk.jobs['main.c'] = { exitCode: 1, stderr: 'main.c:3:5: error: boom' };
 
     const result = await executor.run('bad', callbacks);
 
@@ -318,7 +402,7 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
       error: 'Compilation failed',
     });
     expect(out.stderr).toBe('main.c:3:5: error: boom');
-    expect(sdk.commands).toHaveLength(1);
+    expect(sdk.programSpawns).toBe(0);
   });
 
   it('streams program output decoding UTF-8 sequences split across chunks', async () => {
@@ -348,7 +432,7 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
   it('closes the per-run sandbox whether compilation succeeds or fails', async () => {
     const executor = await readyExecutor();
     await executor.run('ok', collectCallbacks().callbacks);
-    sdk.compile = { exitCode: 1, stdout: '', stderr: 'err' };
+    sdk.jobs['main.c'] = { exitCode: 1, stderr: 'err' };
     await executor.run('bad', collectCallbacks().callbacks);
 
     expect(sdk.sandboxClosed).toBe(2);
@@ -381,12 +465,12 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes the clang webc it downloaded and initializes from a handed-over webc without downloading (#711)', async () => {
+  it('exposes the clang bundle it downloaded and initializes from a handed-over bundle without downloading (#711)', async () => {
     const executor = await readyExecutor();
-    expect(executor.clangBundle).toEqual(new Uint8Array([1, 2, 3]));
+    expect(executor.clangBundle).toEqual(BUNDLE);
 
     const next = new CExecutor();
-    next.useClangBundle(new Uint8Array([9]));
+    next.useClangBundle(fakeClangBundle());
     await next.initialize();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(next.isInitialized).toBe(true);
@@ -423,15 +507,15 @@ describe('the progress of the first download (#1069)', () => {
     expect(progress.map((p) => [p.stage, p.download ?? null])).toEqual([
       ['sdk', null],
       ['compiler', { receivedBytes: 0, totalBytes: CLANG_BUNDLE_SIZE }],
-      ['compiler', { receivedBytes: 3, totalBytes: CLANG_BUNDLE_SIZE }],
+      ['compiler', { receivedBytes: BUNDLE.byteLength, totalBytes: CLANG_BUNDLE_SIZE }],
       ['runtime', null],
       ['ready', null],
     ]);
   });
 
-  it('reports no download stage and no download progress when it initializes from a clang webc it already has', async () => {
+  it('reports no download stage and no download progress when it initializes from a clang bundle it already has', async () => {
     const executor = new CExecutor();
-    executor.useClangBundle(new Uint8Array([9]));
+    executor.useClangBundle(fakeClangBundle());
     const { progress, onProgress } = collect();
     await executor.initialize(onProgress);
 
@@ -456,16 +540,45 @@ describe('the progress of the first download (#1069)', () => {
 
     await executor.initialize();
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(executor.clangBundle).toEqual(new Uint8Array([1, 2, 3]));
+    expect(executor.clangBundle).toEqual(BUNDLE);
   });
 
-  it('does not report a fetch failure for a downloaded webc that Wasmer cannot load', async () => {
+  it('does not report a fetch failure for a downloaded bundle that Wasmer cannot turn into a package', async () => {
     const executor = new CExecutor();
-    sdk.loadError = new Error('invalid webc');
+    sdk.createError = new Error('invalid module');
 
     const error = await executor.initialize().catch((e: unknown) => e);
     expect(error).not.toBeInstanceOf(ClangFetchError);
     expect(String(error)).toContain('Failed to initialize C compiler');
+  });
+
+  it('fails the initialization, not the fetch, for a downloaded bundle that is not a clang bundle, without making a package', async () => {
+    const executor = new CExecutor();
+    fetchMock.mockResolvedValueOnce(new Response(new Uint8Array(1024)));
+
+    const error = await executor.initialize().catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(ClangFetchError);
+    expect(String(error)).toMatch(/Failed to initialize C compiler: .*llvm\.wasm/);
+    expect(sdk.created).toEqual([]);
+    expect(executor.isInitialized).toBe(false);
+  });
+});
+
+describe('the clang package made from the bundle (#573 / ADR-0066)', () => {
+  it('makes one package of the LLVM module and the /usr sysroot, with clang, clang++ and wasm-ld as commands of that module', async () => {
+    await readyExecutor();
+
+    expect(sdk.created).toEqual([
+      {
+        modules: { llvm: new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]) },
+        commands: { clang: { module: 'llvm' }, 'clang++': { module: 'llvm' }, 'wasm-ld': { module: 'llvm' } },
+        entrypoint: 'clang',
+        files: {
+          '/usr/include/stdio.h': new TextEncoder().encode('/* stdio */\n'),
+          '/usr/lib/wasm32-wasip1/libc.a': new TextEncoder().encode('!<arch>\n'),
+        },
+      },
+    ]);
   });
 });
 
@@ -488,7 +601,7 @@ describe.each([
     return executor;
   }
 
-  it.each(['sandbox', 'compile', 'install'] as const)(
+  it.each(['sandbox', 'driver', 'cc1', 'link', 'install'] as const)(
     'does not enter any later stage, nor start the user program, when stopped while %s is pending',
     async (stage) => {
       const executor = await ready();
@@ -511,19 +624,23 @@ describe.each([
     }
   );
 
-  it('kills the compiler process when stopped during compilation', async () => {
-    const executor = await ready();
-    sdk.holds.add('compile');
+  it.each(['driver', 'cc1', 'link'] as const)(
+    'kills the %s process when stopped during compilation and starts no later process',
+    async (stage) => {
+      const executor = await ready();
+      sdk.holds.add(stage);
 
-    const running = executor.run('int main(void){ return 0; }', collectCallbacks().callbacks);
-    await sdk.reached('compile');
-    executor.abort();
-    const result = await running;
+      const running = executor.run('int main(void){ return 0; }', collectCallbacks().callbacks);
+      await sdk.reached(stage);
+      executor.abort();
+      const result = await running;
 
-    expect(sdk.killed).toBe(1);
-    expect(sdk.programSpawns).toBe(0);
-    expect(result).toMatchObject({ success: false, outcome: 'aborted' });
-  });
+      expect(sdk.killed).toBe(1);
+      expect(sdk.entered.at(-1)).toBe(stage);
+      expect(sdk.programSpawns).toBe(0);
+      expect(result).toMatchObject({ success: false, outcome: 'aborted' });
+    }
+  );
 
   it('does not start the user program when stopped while the runtime is being re-initialized', async () => {
     const executor = await ready();
@@ -549,22 +666,22 @@ describe.each([
 });
 
 describe('run ownership across a stop and an immediate re-run (#711)', () => {
-  /** 1 本目をコンパイル中に止め (SDK はコンパイラを殺せない)、2 本目をプログラムの実行中まで進める */
+  /** 1 本目をコンパイル中 (ドライバ) に止め (SDK はコンパイラを殺せない)、2 本目をプログラムの実行中まで進める */
   async function stopFirstThenStartSecond() {
     const executor = await readyExecutor();
     const first = collectCallbacks();
     const second = collectCallbacks();
-    sdk.holds.add('compile');
+    sdk.holds.add('driver');
     sdk.killIgnored = true;
 
     const firstRun = executor.run('int main(void){ return 0; }', first.callbacks);
-    const releaseFirstCompile = await sdk.reached('compile');
+    const releaseFirstCompile = await sdk.reached('driver');
     executor.abort();
 
     sdk.stdoutChunks = [encode('second\n')];
     sdk.holds.add('program');
     const secondRun = executor.run('int main(void){ puts("second"); }', second.callbacks);
-    (await sdk.reached('compile'))(0);
+    (await sdk.reached('driver'))(0);
     const releaseSecondProgram = await sdk.reached('program');
     sdk.killIgnored = false;
 
@@ -629,6 +746,183 @@ describe('run ownership across a stop and an immediate re-run (#711)', () => {
   });
 });
 
+describe('compiling through the clang driver commands (#573 / ADR-0066)', () => {
+  it('runs the cc1 and wasm-ld commands of `-###` in order, after making the folder their intermediate files move to', async () => {
+    const executor = await readyExecutor();
+
+    const result = await executor.run('int main(void){return 0;}', collectCallbacks().callbacks);
+
+    expect(sdk.timeline).toEqual([
+      'spawn clang -###',
+      `mkdir ${TEMP_DIR}`,
+      'spawn clang -cc1',
+      'spawn clang -cc1',
+      'spawn wasm-ld -m',
+    ]);
+    expect(result).toEqual({ success: true, exitCode: 0, stdout: '', stderr: '' });
+  });
+
+  it('moves the /tmp/ objects of the driver commands into the workspace folder, so that wasm-ld reads what cc1 wrote', async () => {
+    const executor = await readyExecutor();
+
+    await executor.run('int main(void){return 0;}', collectCallbacks().callbacks);
+
+    const [mainCc1, supportCc1, link] = jobCalls();
+    expect(
+      jobCalls()
+        .flat()
+        .filter((arg) => arg.startsWith('/tmp/'))
+    ).toEqual([]);
+    expect(mainCc1?.slice(-5)).toEqual(['-o', `${TEMP_DIR}/main-4a2173.o`, '-x', 'c', '/workspace/main.c']);
+    expect(supportCc1?.at(-1)).toBe('/workspace/__typedcode_stdout.c');
+    expect(link?.filter((arg) => arg.startsWith(`${TEMP_DIR}/`))).toEqual([
+      `${TEMP_DIR}/main-4a2173.o`,
+      `${TEMP_DIR}/__typedcode_stdout-c544f9.o`,
+    ]);
+  });
+
+  it('starts every command as a command of the clang package, by the tool name the driver gave', async () => {
+    const executor = new CppExecutor();
+    await executor.initialize();
+
+    await executor.run('int main(){return 0;}', collectCallbacks().callbacks);
+
+    const tools = sdk.commands.slice(0, 4).map((c) => c.selector as { pkg: { id: string }; name: string });
+    expect(tools.map((t) => [t.pkg.id, t.name])).toEqual([
+      ['clang', 'clang++'],
+      ['clang', 'clang++'],
+      ['clang', 'clang++'],
+      ['clang', 'wasm-ld'],
+    ]);
+    expect(jobCalls()[2]).toEqual(expect.arrayContaining(['-lc++', '-lc++abi']));
+  });
+
+  it('stops at the first command that fails, returns its exit code and its diagnostics, and does not link', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    sdk.jobs['main.c'] = { exitCode: 3, stderr: FATAL_ERROR };
+
+    const result = await executor.run('#include "student.h"', callbacks);
+
+    expect(jobCalls().map((job) => job[0])).toEqual(['clang']);
+    expect(sdk.programSpawns).toBe(0);
+    expect(result).toEqual({
+      success: false,
+      exitCode: 3,
+      stdout: '',
+      stderr: FATAL_ERROR,
+      error: 'Compilation failed',
+    });
+    expect(out.stderr).toBe(FATAL_ERROR);
+  });
+
+  it('fails a link error after both translation units compiled, with the diagnostics of every command in order', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    const onStderr = vi.spyOn(callbacks, 'onStderr');
+    const linkError = 'wasm-ld: error: /workspace/.typedcode-clang/main-4a2173.o: undefined symbol: square\n';
+    sdk.jobs['main.c'] = { stderr: FORMAT_WARNING };
+    sdk.jobs['wasm-ld'] = { exitCode: 1, stderr: linkError };
+
+    const result = await executor.run('int main(void){}', callbacks);
+
+    expect(jobCalls().map((job) => job[0])).toEqual(['clang', 'clang', 'wasm-ld']);
+    expect(onStderr).toHaveBeenCalledTimes(1);
+    expect(out.stderr).toBe(FORMAT_WARNING + linkError);
+    expect(result).toMatchObject({ success: false, exitCode: 1, error: 'Compilation failed' });
+  });
+
+  it('forwards the driver diagnostics before those of the commands, once, and still runs a successful compile', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    const onStderr = vi.spyOn(callbacks, 'onStderr');
+    const driverWarning =
+      "clang: warning: argument unused during compilation: '-pthread' [-Wunused-command-line-argument]\n";
+    sdk.driver.stderr = driverWarning + C_DRIVER_OUTPUT;
+    sdk.jobs['main.c'] = { stderr: FORMAT_WARNING };
+
+    const result = await executor.run('int main(void){}', callbacks);
+
+    expect(onStderr).toHaveBeenCalledTimes(1);
+    expect(out.stderr).toBe(driverWarning + FORMAT_WARNING);
+    expect(result).toMatchObject({ success: true, exitCode: 0 });
+  });
+
+  it('also reads the commands the driver printed to stdout', async () => {
+    const executor = await readyExecutor();
+    sdk.driver = { exitCode: 0, stdout: C_DRIVER_OUTPUT, stderr: '' };
+
+    const result = await executor.run('int main(void){}', collectCallbacks().callbacks);
+
+    expect(jobCalls()).toHaveLength(3);
+    expect(result).toMatchObject({ success: true });
+  });
+
+  it('fails with only the driver diagnostics, starting no command, when the driver rejects the arguments', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    const onStderr = vi.spyOn(callbacks, 'onStderr');
+    sdk.driver = { exitCode: 1, stdout: '', stderr: BAD_FLAG_DRIVER_OUTPUT };
+
+    const result = await executor.run('int main(void){}', callbacks);
+
+    expect(result).toEqual({
+      success: false,
+      exitCode: 1,
+      stdout: '',
+      stderr: "clang: error: unknown argument: '-fno-such-flag'\n",
+      error: 'Compilation failed',
+    });
+    expect(onStderr).toHaveBeenCalledTimes(1);
+    expect(out.stderr).toBe(result.stderr);
+    expect(sdk.timeline).toEqual(['spawn clang -###']);
+  });
+
+  it('runs none of the commands the driver printed when the driver itself failed', async () => {
+    const executor = await readyExecutor();
+    sdk.driver = { exitCode: 1, stdout: '', stderr: MISSING_INPUT_DRIVER_OUTPUT };
+
+    const result = await executor.run('int main(void){}', collectCallbacks().callbacks);
+
+    expect(jobCalls()).toEqual([]);
+    expect(result).toMatchObject({ success: false, exitCode: 1, error: 'Compilation failed' });
+    expect(result.stderr).toContain("clang: error: no such file or directory: '/workspace/main.c'");
+  });
+
+  it('fails, with a message of its own, a driver that exits 0 without any command', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    sdk.driver = { exitCode: 0, stdout: '', stderr: 'clang version 22.1.6\nTarget: wasm32-unknown-wasip1\n' };
+
+    const result = await executor.run('int main(void){}', callbacks);
+
+    expect(jobCalls()).toEqual([]);
+    expect(result).toMatchObject({ success: false, exitCode: 1, error: 'Compilation failed' });
+    expect(out.stderr).toMatch(/^clang: error: .+\n$/);
+  });
+
+  it('starts no command when one of them names a tool other than clang, clang++ or wasm-ld', async () => {
+    const executor = await readyExecutor();
+    const { out, callbacks } = collectCallbacks();
+    sdk.driver.stderr = `${C_DRIVER_OUTPUT} "sh" "-c" "echo hi"\n`;
+
+    const result = await executor.run('int main(void){}', callbacks);
+
+    expect(sdk.timeline).toEqual(['spawn clang -###']);
+    expect(result).toMatchObject({ success: false, exitCode: 1, error: 'Compilation failed' });
+    expect(out.stderr).toContain('"sh"');
+  });
+});
+
+describe('the working directory of the user program (#573 / #992)', () => {
+  it('changes to /workspace from a constructor of the support code, because wasip1 ignores the host working directory', () => {
+    expect(STDOUT_SUPPORT_SOURCE).toContain('#include <unistd.h>');
+    expect(STDOUT_SUPPORT_SOURCE).toMatch(
+      /__attribute__\(\(constructor\)\)\s*static void \w+\(void\) \{\s*\(void\)chdir\("\/workspace"\);\s*\}/
+    );
+  });
+});
+
 describe('stdout support in a separate translation unit (#709)', () => {
   it('passes the user source to clang byte-for-byte, so line numbers, __LINE__ and missing includes stay as written (#489)', async () => {
     for (const [Executor, source] of [
@@ -655,11 +949,9 @@ describe('stdout support in a separate translation unit (#709)', () => {
       await executor.initialize();
       await executor.run('int main(){return 0;}', collectCallbacks().callbacks);
 
-      // C++ の libc++ の警告の guard (#871) は入力ではなく `-include` で読ませるヘッダなので、ここでは除いて見る
-      const files = Object.keys(sdk.sandboxFiles[0] ?? {}).filter((f) => f !== LIBCXX_VERSION_WARNING_GUARD_PATH);
-      expect(files).toEqual([source, support]);
+      expect(Object.keys(sdk.sandboxFiles[0] ?? {})).toEqual([source, support]);
       expect(sdk.sandboxFiles[0]?.[support]).toBe(STDOUT_SUPPORT_SOURCE);
-      expect(sdk.commands[0]?.args?.slice(0, 2)).toEqual([source, support]);
+      expect(driverArgs().slice(0, 2)).toEqual([source, support]);
     }
   });
 
@@ -721,77 +1013,70 @@ describe('fixed C compile flags (#710)', () => {
     ]);
   });
 
-  it('passes exactly the fixed C flags to clang, between the target and the link arguments, with no other optimization level', async () => {
+  it('passes exactly the fixed C flags to clang, after the target and the clock() macro and before the link arguments, with no other optimization level', async () => {
     const executor = await readyExecutor();
 
     await executor.run('int main(void){return 0;}', collectCallbacks().callbacks);
 
-    const args = sdk.commands[0]?.args ?? [];
+    const args = driverArgs();
     const target = args.indexOf('-target');
-    expect(args.slice(target, target + 2 + C_COMPILE_FLAGS.length)).toEqual([
+    expect(args.slice(target, target + 3 + C_COMPILE_FLAGS.length + 1)).toEqual([
       '-target',
-      'wasm32-wasi',
+      'wasm32-wasip1',
+      '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
+      '-lwasi-emulated-process-clocks',
     ]);
     expect(args.filter((arg) => /^-O/.test(arg))).toEqual(['-O0']);
   });
 
-  it('keeps the C++ compile arguments as they were and mixes none of the C-only flags into them', async () => {
+  it('gives the C++ driver its own compile arguments and mixes none of the C-only flags into them', async () => {
     const executor = new CppExecutor();
     await executor.initialize();
 
     await executor.run('int main(){return 0;}', collectCallbacks().callbacks);
 
-    const args = sdk.commands[0]?.args ?? [];
+    const args = driverArgs();
+    expect((sdk.commands[0]?.selector as { name?: string } | undefined)?.name).toBe('clang++');
     expect(args).toEqual([
       '/workspace/main.cpp',
       '/workspace/__typedcode_stdout.cpp',
       '-o',
       '/workspace/main.wasm',
       '-target',
-      'wasm32-wasi',
+      'wasm32-wasip1',
+      '-D_WASI_EMULATED_PROCESS_CLOCKS',
       '-O2',
       '-std=c++17',
-      '-include',
-      LIBCXX_VERSION_WARNING_GUARD_PATH,
+      '-fno-exceptions',
       '-lwasi-emulated-process-clocks',
     ]);
     expect(args.filter((arg) => C_COMPILE_FLAGS.includes(arg))).toEqual([]);
   });
 });
 
-describe('C++ compile arguments (#871)', () => {
+describe('C++ compile arguments (#871 / #573)', () => {
   async function cppCompileArgs(): Promise<readonly string[]> {
     const executor = new CppExecutor();
     await executor.initialize();
     await executor.run('int main(){return 0;}', collectCallbacks().callbacks);
-    return sdk.commands[0]?.args ?? [];
+    return driverArgs();
   }
 
-  it('passes no -x language option after the C++ input file, where clang ignores it with a warning', async () => {
+  it('disables exceptions, which the bundled libc++abi cannot link, and keeps C++17', async () => {
     const args = await cppCompileArgs();
 
-    const input = args.indexOf('/workspace/main.cpp');
-    expect(input).toBeGreaterThanOrEqual(0);
-    expect(args.slice(input + 1).filter((arg) => arg.startsWith('-x'))).toEqual([]);
+    expect(args).toContain('-fno-exceptions');
     expect(args).toContain('-std=c++17');
   });
 
-  it('force-includes the guard header it places next to the source, so libc++ is configured inside the guard', async () => {
+  it('passes no -x language option and force-includes nothing, leaving the language to the .cpp extension', async () => {
     const args = await cppCompileArgs();
 
-    const include = args.indexOf('-include');
-    expect(args.slice(include, include + 2)).toEqual(['-include', LIBCXX_VERSION_WARNING_GUARD_PATH]);
-    expect(sdk.sandboxFiles[0]?.[LIBCXX_VERSION_WARNING_GUARD_PATH]).toBe(LIBCXX_VERSION_WARNING_GUARD);
-  });
-
-  it('silences only -W#warnings, only while <__config> is included, and restores the diagnostic state afterwards', () => {
-    expect(LIBCXX_VERSION_WARNING_GUARD.split('\n')).toEqual([
-      '#pragma clang diagnostic push',
-      '#pragma clang diagnostic ignored "-W#warnings"',
-      '#include <__config>',
-      '#pragma clang diagnostic pop',
-      '',
+    expect(args.filter((arg) => arg.startsWith('-x') || arg === '-include')).toEqual([]);
+    expect(Object.keys(sdk.sandboxFiles[0] ?? {})).toEqual([
+      '/workspace/main.cpp',
+      '/workspace/__typedcode_stdout.cpp',
     ]);
   });
 });
@@ -801,7 +1086,7 @@ describe('compiler diagnostics (#708)', () => {
     const executor = await readyExecutor();
     const { out, callbacks } = collectCallbacks();
     const onStderr = vi.spyOn(callbacks, 'onStderr');
-    sdk.compile = { exitCode: 0, stdout: '', stderr: FORMAT_WARNING };
+    sdk.jobs['main.c'] = { stderr: FORMAT_WARNING };
     sdk.stdoutChunks = [new TextEncoder().encode('ran despite warning\n')];
 
     const result = await executor.run('int main(void){}', callbacks);
@@ -810,14 +1095,14 @@ describe('compiler diagnostics (#708)', () => {
     expect(out.stderr).toBe(FORMAT_WARNING);
     expect(out.stdout).toBe('ran despite warning\n');
     expect(result).toMatchObject({ success: true, exitCode: 0 });
-    expect(sdk.commands).toHaveLength(2);
+    expect(sdk.programSpawns).toBe(1);
   });
 
   it('forwards the diagnostics of a failed compile to the terminal exactly once', async () => {
     const executor = await readyExecutor();
     const { out, callbacks } = collectCallbacks();
     const onStderr = vi.spyOn(callbacks, 'onStderr');
-    sdk.compile = { exitCode: 1, stdout: '', stderr: FATAL_ERROR };
+    sdk.jobs['main.c'] = { exitCode: 1, stderr: FATAL_ERROR };
 
     const result = await executor.run('#include "student.h"', callbacks);
 
@@ -877,7 +1162,7 @@ describe('compiler diagnostics (#708)', () => {
     const cppWarning =
       "/workspace/main.cpp:2:9: warning: unused variable 'n' [-Wunused-variable]\n1 warning generated.\n";
     const cppFatal = "/workspace/main.cpp:1:10: fatal error: 'student.hpp' file not found\n";
-    sdk.compile = { exitCode: 0, stdout: '', stderr: cppWarning };
+    sdk.jobs['main.cpp'] = { stderr: cppWarning };
 
     const result = await executor.run('int main(){ int n; }', callbacks);
 
@@ -895,13 +1180,13 @@ describe('compiler diagnostics (#708)', () => {
   it('does not forward the diagnostics of a run stopped during compilation, even if the compiler finishes with warnings (#711)', async () => {
     const executor = await readyExecutor();
     const { out, callbacks } = collectCallbacks();
-    sdk.compile = { exitCode: 0, stdout: '', stderr: FORMAT_WARNING };
-    sdk.holds.add('compile');
+    sdk.jobs['main.c'] = { stderr: FORMAT_WARNING };
+    sdk.holds.add('cc1');
     // SDK がコンパイラを殺せず、警告付きで完了まで走る場合
     sdk.killIgnored = true;
 
     const running = executor.run('int main(void){}', callbacks);
-    const release = await sdk.reached('compile');
+    const release = await sdk.reached('cc1');
     executor.abort();
     release(0);
     const result = await running;
@@ -965,7 +1250,7 @@ describe.each([
 
     await executor.run('int main(void){}', { ...callbacks, onProgramStart: () => starts.push(sdk.entered.join(',')) });
 
-    expect(starts).toEqual(['sandbox,compile,readFile,install,program']);
+    expect(starts).toEqual(['sandbox,driver,cc1,cc1,link,readFile,install,program']);
   });
 });
 
@@ -1054,7 +1339,7 @@ describe('pipeInteractiveStdin (#707)', () => {
 describe.each([
   ['C', () => new CExecutor()],
   ['C++', () => new CppExecutor()],
-])('files of a %s run (#992)', (_language, create) => {
+])('files of a %s run (#992)', (language, create) => {
   async function ready() {
     const executor = create();
     await executor.initialize();
@@ -1115,7 +1400,8 @@ describe.each([
 
     expect(result).toStrictEqual({ success: true, exitCode: 0, stdout: '', stderr: '' });
     expect(programParams()?.slice(1)).toEqual([['a']]);
-    expect(sdk.fsLog).toEqual(['close']);
+    // コンパイルの中間ファイルのフォルダ (#573) は入力ファイルの有無によらず作る
+    expect(sdk.fsLog).toEqual([`mkdir ${TEMP_DIR}`, 'close']);
     expect(Object.keys(sdk.sandboxFiles[0] ?? {}).filter((path) => !isInternal(path))).toEqual([]);
   });
 
@@ -1178,7 +1464,7 @@ describe.each([
 
   it('collects nothing from a run that failed to compile', async () => {
     const executor = await ready();
-    sdk.compile = { exitCode: 1, stdout: '', stderr: 'boom' };
+    sdk.jobs[language === 'C' ? 'main.c' : 'main.cpp'] = { exitCode: 1, stderr: 'boom' };
 
     const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
 
@@ -1189,7 +1475,7 @@ describe.each([
       stderr: 'boom',
       error: 'Compilation failed',
     });
-    expect(sdk.fsLog).toEqual(['mkdir /workspace/output', 'close']);
+    expect(sdk.fsLog).toEqual(['mkdir /workspace/output', `mkdir ${TEMP_DIR}`, 'close']);
   });
 
   it('collects nothing from a stopped program, even if it still exits with 0 afterwards', async () => {
@@ -1205,7 +1491,7 @@ describe.each([
     const result = await running;
 
     expect(result).toStrictEqual({ success: false, exitCode: 0, stdout: '', stderr: '', outcome: 'aborted' });
-    expect(sdk.fsLog).toEqual(['mkdir /workspace/output', 'close']);
+    expect(sdk.fsLog).toEqual(['mkdir /workspace/output', `mkdir ${TEMP_DIR}`, 'close']);
   });
 
   it('settles as aborted without files, and closes the sandbox, when stopped during the collection', async () => {
@@ -1252,12 +1538,16 @@ describe.each([
 
     await executor.run('x', collectCallbacks().callbacks);
 
-    const compileArgs = sdk.commands[0]?.args ?? [];
+    // 置くファイル・ドライバに渡すパス・中間ファイルのフォルダ・子プロセスが書くファイル (`-o` の値)
+    const jobOutputs = jobCalls().map((job) => job[job.indexOf('-o') + 1] ?? '');
     const own = new Set([
       ...Object.keys(sdk.sandboxFiles[0] ?? {}),
-      ...compileArgs.filter((arg) => arg.startsWith('/workspace/')),
+      ...driverArgs().filter((arg) => arg.startsWith('/workspace/')),
+      TEMP_DIR,
+      ...jobOutputs,
     ]);
-    expect(own.size).toBeGreaterThanOrEqual(3);
+    expect(jobOutputs.filter((path) => path.startsWith(`${TEMP_DIR}/`))).toHaveLength(2);
+    expect(own.size).toBeGreaterThanOrEqual(5);
     for (const path of own) expect(isInternal(path), path).toBe(true);
   });
 });

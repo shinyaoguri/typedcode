@@ -1,5 +1,5 @@
 /**
- * clang の webc を、本文を読みながら取得する (#1069)。C / C++ の実行系の Worker の中で `CExecutor` が呼ぶ。
+ * clang の bundle を、本文を読みながら取得する (#1069)。C / C++ の実行系の Worker の中で `CExecutor` が呼ぶ。
  *
  * - 量はブラウザが展開した本文の累積量で数える。配信は `Content-Encoding: br` なので、`Content-Length` は圧縮後の
  *   量で、展開後の量を割ると途中で 100% を超える。総量には、版・ハッシュと一緒に持つ展開後の大きさ

@@ -71,7 +71,7 @@ export function startClangWorkerHost(
       });
       return;
     }
-    // 取得した webc をメイン側へ写す (次の Worker が取り直さないため)。受け取った webc は返さない
+    // 取得した bundle をメイン側へ写す (次の Worker が取り直さないため)。受け取った bundle は返さない
     const fetched = request.clangBundle ? null : executor.clangBundle;
     post(fetched ? { type: 'init-done', clangBundle: fetched } : { type: 'init-done' });
   };
