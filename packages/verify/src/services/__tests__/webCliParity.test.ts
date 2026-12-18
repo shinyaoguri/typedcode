@@ -16,6 +16,9 @@
  *
  * 注: スクショの **読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212) が持つ。
  * ここが見るのは「同じ材料から web と CLI が同じ集計と同じ結論に至るか」(#213 の軸を含む)。
+ *
+ * CLI の経路を通すケースは、同じ入力を `@typedcode/verifier` の公開入口 `verifyProof` にも通し、`decision` が
+ * `accepted` かどうかが CLI の `valid` と一致することも確かめる (#1123 受け入れ条件 3。`expectSdkAgreesWithCli`)。
  */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -45,6 +48,7 @@ import {
   type TestKey,
 } from '../../../../shared/src/__tests__/fixtures/signedCheckpointFixtures.js';
 import { buildSamplePackage, makeExamAuthority } from '../../../../shared/src/__tests__/fixtures/examFixtures.js';
+import { officialTrustSnapshot, verifyProof as verifyWithSdk, type AcceptancePolicy } from '@typedcode/verifier';
 import { verifyProof } from '../../../../verify-cli/src/verify.js';
 import { formatResult } from '../../../../verify-cli/src/output.js';
 import { ProgressBar } from '../../../../verify-cli/src/progress.js';
@@ -58,6 +62,8 @@ const SERVER_NONCE = 'a1'.repeat(32);
 // 署名 cp (fixture の既定は 2026-05-28T12:00:01Z から 1 秒間隔) より前。token の後に root を作り、その後に
 // 打鍵・署名するので、issuedAt が cp の serverTimestamp より後だと post-hoc の照合の基点で矛盾する (#320)。
 const ISSUED_AT = '2026-05-28T12:00:00.000Z';
+/** CLI と SDK に渡す評価時刻 (どちらも結果に写すだけで判定には使わないが、比べる入力をそろえる) */
+const EVALUATION_TIME = '2026-06-01T00:00:00.000Z';
 
 /**
  * PoSW 用 Web Worker のスタブ (shared の `src/__tests__/setup.ts` と同じ役割)。
@@ -395,19 +401,50 @@ async function webConclusion(
   };
 }
 
-/** verify-cli の経路: CLI 本体の verifyProof をそのまま呼ぶ。 */
+/**
+ * SDK (`@typedcode/verifier` の公開入口) の経路: 同じ入力・信頼・受理方針・評価時刻・問題パッケージで `verifyProof` を呼び、
+ * `decision === 'accepted'` が CLI の `valid` と一致することを確かめる (#1123 受け入れ条件 3)。
+ *
+ * 比べる CLI の `valid` は、スクリーンショット・同梱ソースを渡していないもの (SDK はそれらを受け取らない。アプリに残る判定)。
+ * 信頼は CLI と同じく公式の registry に、テストの署名鍵の注入口と同じ一覧を差し込む。
+ */
+async function expectSdkAgreesWithCli(
+  proof: ProofFile,
+  registry: readonly TestKey['registryEntry'][],
+  cliValid: boolean,
+  options: Pick<ConclusionOptions, 'manifest' | 'mode' | 'trustStagingKeys'> & { policy?: AcceptancePolicy } = {}
+): Promise<void> {
+  const official = officialTrustSnapshot({ allowStagingKeys: options.trustStagingKeys === true });
+  const result = await verifyWithSdk(proof, {
+    trust: { ...official, checkpointKeys: registry },
+    evaluationTime: EVALUATION_TIME,
+    mode: (options.mode ?? 'fast') === 'fast' ? 'fast' : 'full',
+    examPackage: options.manifest,
+    policy: options.policy,
+  });
+
+  expect(result.decision === 'accepted', JSON.stringify(result.reasons)).toBe(cliValid);
+}
+
+/**
+ * verify-cli の経路: CLI 本体の verifyProof をそのまま呼ぶ。同じ入力を SDK にも通して、受理の結論が CLI と同じことを
+ * 確かめる (`expectSdkAgreesWithCli`)。
+ */
 async function cliConclusion(
   proof: ProofFile,
   registry: readonly TestKey['registryEntry'][],
   options: ConclusionOptions = {}
 ): Promise<ParityConclusion> {
-  const result = await verifyProof(proof, {
+  const cliOptions = {
     mode: options.mode ?? 'fast',
+    evaluationTime: EVALUATION_TIME,
     examPackage: options.manifest,
     signedCheckpointKeyRegistry: registry,
-    screenshotSummary: options.screenshots,
     allowStagingKeys: options.trustStagingKeys,
-  });
+  };
+  const result = await verifyProof(proof, { ...cliOptions, screenshotSummary: options.screenshots });
+  const withoutScreenshots = options.screenshots === undefined ? result : await verifyProof(proof, cliOptions);
+  await expectSdkAgreesWithCli(proof, registry, withoutScreenshots.valid, options);
   return {
     valid: result.valid,
     assurance: result.assurance,
@@ -578,8 +615,9 @@ describe('web ↔ CLI parity (#216)', () => {
 
       const webResult = await runProofVerification(proof, { mode: 'fast', signedCheckpointKeyRegistry: registry });
       const trust = TrustCalculator.calculate(webResult, undefined);
+      const cliResult = await verifyProof(proof, { mode: 'fast', signedCheckpointKeyRegistry: registry });
       const cliText = formatResult(
-        await verifyProof(proof, { mode: 'fast', signedCheckpointKeyRegistry: registry })
+        cliResult
         // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI エスケープの除去そのものが目的
       ).replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -587,6 +625,7 @@ describe('web ↔ CLI parity (#216)', () => {
       expect(trust.issues.some((i) => i.component === 'metadata' || i.component === 'chain')).toBe(false);
       expect(cliText).toMatch(/^Root anchor: UNTRUSTED /m);
       expect(cliText).toMatch(/^Metadata: {4}PASS$/m);
+      await expectSdkAgreesWithCli(proof, registry, cliResult.valid);
     });
   });
 
@@ -723,6 +762,7 @@ describe('web ↔ CLI parity (#216)', () => {
     expect(web.analysis?.coverage).toEqual(cli.analysis.coverage);
     expect([web.valid, cli.valid]).toEqual([true, true]);
     expect([web.analysis?.reviewPriority, cli.analysis.reviewPriority]).toEqual([0, 0]);
+    await expectSdkAgreesWithCli(proof, registry, cli.valid);
   });
 
   it('agrees on an exam proof whose package was not provided (binding unverified)', async () => {
@@ -978,6 +1018,8 @@ describe('web ↔ CLI parity (#216)', () => {
       'final events unsigned': ['terminal-anchor-missing'],
     };
 
+    const STRICT_POLICY = { requireSignedCheckpoints: true, requireTerminalAnchor: true } as const;
+
     async function bothPaths(build: () => Promise<ProofFile>) {
       const proof = await build();
       const web = await runProofVerification(proof, { mode: 'fast', signedCheckpointKeyRegistry: registry });
@@ -985,10 +1027,9 @@ describe('web ↔ CLI parity (#216)', () => {
       const cliStrict = await verifyProof(proof, {
         mode: 'fast',
         signedCheckpointKeyRegistry: registry,
-        requireSignedCheckpoints: true,
-        requireTerminalAnchor: true,
+        ...STRICT_POLICY,
       });
-      return { web, cliPlain, cliStrict };
+      return { proof, web, cliPlain, cliStrict };
     }
 
     it.each(CASES)(
@@ -1036,6 +1077,16 @@ describe('web ↔ CLI parity (#216)', () => {
 
         expect(web.valid).toBe(cliPlain.valid);
         expect(cliPlain.policy.violations).toEqual([]);
+      }
+    );
+
+    it.each(CASES)(
+      'keeps the SDK decision equal to the CLI verdict with and without the strict policy for "%s" (#1123)',
+      async (_label, build) => {
+        const { proof, cliPlain, cliStrict } = await bothPaths(build);
+
+        await expectSdkAgreesWithCli(proof, registry, cliPlain.valid);
+        await expectSdkAgreesWithCli(proof, registry, cliStrict.valid, { policy: STRICT_POLICY });
       }
     );
   });

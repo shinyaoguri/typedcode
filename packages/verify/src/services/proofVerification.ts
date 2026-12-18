@@ -1,9 +1,9 @@
 /**
  * proofVerification - verify (web) の検証実行 (Web Worker から呼ばれる純ロジック)
  *
- * **検証そのものは shared の仕様別の入口 `verifyProofBySpec` に全面委譲する** (#211 / #995)。ここは
- * 「shared の結果を UI 型 (VerificationResultData) に写す」だけのアダプタで、判定ロジックを
- * 書かない (verify/AGENTS.md の不変条件: shared の検証ロジックを再実装しない)。
+ * **検証そのものは `@typedcode/verifier` (`legacy-view` の `verifyProofWithDetail`。中身は shared の仕様別の入口
+ * `verifyProofBySpec`) に全面委譲する** (#211 / #995 / #1123)。ここは「shared の結果を UI 型 (VerificationResultData) に
+ * 写す」だけのアダプタで、判定ロジックを書かない (verify/AGENTS.md の不変条件: shared の検証ロジックを再実装しない)。
  *
  * 過去にここでレイヤを再合成していたため、
  * - `sessionStartToken` ↔ 署名 cp の sessionId 突合 (spec §6.3) が web だけ欠落
@@ -13,13 +13,11 @@
 
 import {
   CHECKPOINT_PUBLIC_KEYS,
-  EXAM_AUTHORITY_KEYS,
   deriveAssurance,
   findCheckpointPublicKey,
   identifyProofSpec,
   runAnalysis,
   summarizeAnalysisForAssurance,
-  verifyProofBySpec,
 } from '@typedcode/shared';
 import type {
   AnalysisReport,
@@ -32,9 +30,10 @@ import type {
   ExamPackageManifest,
   ProofFile as SharedProofFile,
   SignedCheckpointsVerificationResult,
-  SpecVerificationContext,
   StoredEvent,
 } from '@typedcode/shared';
+import { officialTrustSnapshot, type TrustSnapshot } from '@typedcode/verifier';
+import { verifyProofWithDetail } from '@typedcode/verifier/legacy-view';
 import type {
   AnchorEnvelopeIssue,
   AnchorKeyInfo,
@@ -45,8 +44,7 @@ import type {
   VerificationMode,
   VerificationResultData,
 } from '../types.js';
-import { trustedKeyEnvironmentsForBuild } from './checkpointKeyTrust.js';
-import { readableEvents } from './proofEvents.js';
+import { BUILD_TRUSTS_STAGING_KEYS } from './checkpointKeyTrust.js';
 import { projectSpecResult } from './specResult.js';
 
 /** 検証以前に弾く不備 (i18n キー)。Worker はこれを sendError で返す。 */
@@ -176,8 +174,9 @@ const EMPTY_SIGNED_CHECKPOINTS: SignedCheckpointsVerificationResult = {
 /**
  * 検証を実行し UI 型の結果を返す。
  *
- * 手順は verify-cli (`packages/verify-cli/src/verify.ts`) と同じ: すべての proof を `verifyProofBySpec` に渡し
- * (版・仕様の識別と検証器の選択、問題パッケージの束縛の検証は入口が行う。#995)、結果を写して `runAnalysis` (advisory) に渡す。
+ * 手順は verify-cli (`packages/verify-cli/src/verify.ts`) と同じ: すべての proof を `@typedcode/verifier` の
+ * `verifyProofWithDetail` に渡し (版・仕様の識別と検証器の選択、問題パッケージの束縛の検証は shared の入口が行う。#995)、
+ * 結果を写して `runAnalysis` (advisory) に渡す。
  */
 export async function runProofVerification(
   proof: ProofFile,
@@ -188,16 +187,16 @@ export async function runProofVerification(
   // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
   // (`projectSpecResult` が失敗にする)。
   const examPackage: unknown = options.examPackageV1 ?? options.manifest;
-  const specResult = await verifyProofBySpec(proof, {
-    mode,
+  // verifier の mode は `full` / `fast` だけ (`audit` は shared の中でも `full` と同じ)。表示の `verificationMode` は Web の値のまま
+  const { spec: specResult, events } = await verifyProofWithDetail(proof, {
+    mode: mode === 'fast' ? 'fast' : 'full',
     trust: trustInput(options),
     evaluationTime: options.evaluationTime ?? new Date().toISOString(),
     examPackage,
     onProgress: options.onChainProgress,
   });
-  // 仕様の検証器に渡せた入力は、入口が events の構造を確かめている
+  // events は verifier が選ぶ (`readableEvents`)。仕様の検証器に渡せた入力は、入口が events の構造を確かめている
   const evaluated = specResult.support.status === 'supported';
-  const events: StoredEvent[] = evaluated ? proof.proof.events : readableEvents(proof);
   const totalEvents = events.length;
   const {
     result,
@@ -285,13 +284,20 @@ function buildSpecSignedCheckpointReport(
   return { ...report, validCount: allPassed ? report.signedCount : 0 };
 }
 
-/** 仕様別の入口に渡す信頼。鍵の一覧は絞らず、このビルドが時刻証拠に数える環境の範囲を渡す (verify-cli の `trustInput` と同じ。#987) */
-function trustInput(options: RunProofVerificationOptions): SpecVerificationContext['trust'] {
-  return {
+/**
+ * 検証に渡す信頼。公式の registry と、このビルドが時刻証拠に数える環境の範囲は `@typedcode/verifier` の
+ * `officialTrustSnapshot` が決める (鍵の一覧は絞らない。staging の鍵は staging のビルドだけ数える。verify-cli の `trustInput` と
+ * 同じ。#987)。テスト鍵の注入口 (UI・URL・環境変数には出さない) が渡されたら、その一覧で置き換える。
+ */
+function trustInput(options: RunProofVerificationOptions): TrustSnapshot {
+  const official = officialTrustSnapshot({
+    allowStagingKeys: options.trustStagingKeys ?? BUILD_TRUSTS_STAGING_KEYS,
     label: 'verify',
-    checkpointKeys: options.signedCheckpointKeyRegistry ?? CHECKPOINT_PUBLIC_KEYS,
-    checkpointKeyEnvironments: trustedKeyEnvironmentsForBuild(options.trustStagingKeys),
-    examAuthorityKeys: options.examAuthorityRegistry ?? EXAM_AUTHORITY_KEYS,
+  });
+  return {
+    ...official,
+    checkpointKeys: options.signedCheckpointKeyRegistry ?? official.checkpointKeys,
+    examAuthorityKeys: options.examAuthorityRegistry ?? official.examAuthorityKeys,
   };
 }
 

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@typedcode/shared": "*",
+    "@typedcode/verifier": "*",
     "chart.js": "^4.6.1",
     "chartjs-plugin-annotation": "^3.0.1",
     "chartjs-plugin-zoom": "^3.0.0",

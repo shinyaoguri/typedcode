@@ -6,6 +6,9 @@
  * shared の `projectSpecResult` 1 か所にある (#942)。ここが見張るのは、各アプリに残る exam の写し・shared への配線・
  * 三層保証の導出 (`temporalCapped` を含む) が Web と CLI でずれないこと。鍵は registry に無いので、
  * 注入口 (`signedCheckpointKeyRegistry` / `examAuthorityRegistry`。UI・本番のビルドには無い) にこのテストの中だけで渡す。
+ *
+ * CLI の経路を通すケースは、同じ入力を `@typedcode/verifier` の公開入口 `verifyProof` にも通し、`decision` が
+ * `accepted` かどうかが CLI の `valid` と一致することも確かめる (#1123 受け入れ条件 3。`expectSdkAgreesWithCli`)。
  */
 
 import { readFileSync } from 'node:fs';
@@ -21,6 +24,7 @@ import {
   type SpecVerificationResult,
   type TypingProofV1Detail,
 } from '@typedcode/shared';
+import { officialTrustSnapshot, verifyProof as verifyWithSdk } from '@typedcode/verifier';
 import { projectSpecResult as projectCliSpecResult } from '../../../../verify-cli/src/specResult.js';
 import { verifyProof } from '../../../../verify-cli/src/verify.js';
 import { projectSpecResult as projectWebSpecResult } from '../specResult.js';
@@ -126,6 +130,31 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
   };
 }
 
+/**
+ * SDK (`@typedcode/verifier` の公開入口) の経路: 同じ入力・信頼・評価時刻・問題パッケージで `verifyProof` を呼び、
+ * `decision === 'accepted'` が CLI の `valid` と一致することを確かめる (#1123 受け入れ条件 3)。信頼は CLI と同じく公式の
+ * registry に、テスト鍵の注入口と同じ一覧を差し込む (`keys: false` なら公式の registry のまま)。
+ */
+async function expectSdkAgreesWithCli(
+  proof: ProofFile,
+  mode: Mode,
+  cliValid: boolean,
+  options: Options & { examPackage?: unknown } = {}
+): Promise<void> {
+  const official = officialTrustSnapshot({ allowStagingKeys: options.trustStagingKeys === true });
+  const result = await verifyWithSdk(proof, {
+    trust:
+      options.keys === false
+        ? official
+        : { ...official, checkpointKeys: options.checkpointKeys ?? CHECKPOINT_KEYS, examAuthorityKeys: EXAM_KEYS },
+    evaluationTime: EVALUATION_TIME,
+    mode,
+    examPackage: options.examPackageV1 ?? options.manifest ?? options.examPackage,
+  });
+
+  expect(result.decision === 'accepted', JSON.stringify(result.reasons)).toBe(cliValid);
+}
+
 async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}): Promise<Conclusion> {
   const result = await verifyProof(proof, {
     mode,
@@ -140,6 +169,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     allowStagingKeys: options.trustStagingKeys,
     ...(options.examPackageV1 !== undefined ? { examPackage: options.examPackageV1 } : {}),
   });
+  await expectSdkAgreesWithCli(proof, mode, result.valid, options);
   return {
     valid: result.valid,
     metadataValid: result.metadataValid,
@@ -374,6 +404,7 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
 
     expect(isOverallValid(web)).toBe(false);
     expect(cli.valid).toBe(false);
+    await expectSdkAgreesWithCli(proof, 'fast', cli.valid, { keys: false });
     expect(web.support).toMatchObject({ status: 'unsupported', code: 'kind-not-registered' });
     expect(web.support).toEqual(cli.support);
     expect(web.spec).toBeUndefined();
@@ -432,6 +463,7 @@ describe('the exam-package@1 file given for an exam proof (#941)', () => {
 
     expect(isOverallValid(web)).toBe(false);
     expect(cli.valid).toBe(false);
+    await expectSdkAgreesWithCli(legacy, 'fast', cli.valid, { keys: false, examPackage: examPackage() });
     expect(web.exam?.packageProvided).toBe(true);
     expect(web.exam?.binding?.valid).toBe(false);
     expect(cli.exam?.binding?.valid).toBe(false);
