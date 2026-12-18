@@ -8,6 +8,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * 後続の利用シーン網羅・障害注入・model-based E2E (#434〜#436) はこの契約と `expectConsistent()` を土台にする。
  *
  * 証明の妥当性は従来どおり verify-cli の結論で見る (途中で export して `--mode fast` で pass)。
+ *
+ * export のダウンロードの瞬間 (自己検証より前) にも件数とハッシュが揃っていることを見る (#521)。
+ * ダウンロードの瞬間に読むときは、`a[download]` の追加を MutationObserver で捕まえる (export-during-verify.spec.ts も同じ)。
  */
 test('casual: タブ操作の各段階で DOM の状態契約と内部状態が一致し、全部閉じるとウェルカムになる', async ({ page }) => {
   const app = new EditorApp(page);

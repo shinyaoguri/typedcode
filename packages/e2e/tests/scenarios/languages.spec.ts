@@ -9,6 +9,7 @@ import { runVerifyCli } from '../helpers/verifyCli.js';
  * 一致し続けることを見て、最後の export が verify-cli (fast) で pass することで判定する。
  * CI 時間を抑えるため 1 タブで回す。打つのは Monaco の自動補完で括弧が閉じられない単純な語。
  */
+
 const LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python', 'plaintext'];
 
 test('#953 casual の言語セレクタは HTML / CSS を選ばせず、HTML プレビューのボタンとパネルも無い', async ({ page }) => {

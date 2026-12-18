@@ -24,6 +24,12 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  * - sessionStartToken があり root がアンカーされ、`--analysis-bundle` の temporal が `anchored`
  *   (happy-path.spec の ④⑤ と同じ判定)
  * - verify の配信物の判定の状態契約が verify-cli の判定と一致する (`expectWebCliParity`)
+ * - staging の鍵の keyId は spec の定数 (`STAGING_CHECKPOINT_KEY_ID`) で、registry.ts に staging の鍵として active で載って
+ *   いることも見る
+ * - runner のページと Wasmer の worker が、それぞれの CSP をちょうど 1 つだけ返す (#897。Pages の `_headers` の `!` と
+ *   splat の解釈は本物の Pages でしか確かめられない)
+ * - COEP は SEB 用の入口と共有の部品だけが `require-corp` を 1 つだけ返す (#1049)
+ * - JS の実行が runner のページで success になる (#897)
  *
  * 見ないもの: 本物の Turnstile。staging (と PR プレビュー) は Cloudflare の公開テストキー (常に通る) で
  * 動かし、staging の Worker はテストキーの結果を staging でだけ受け付ける (ADR-0049)。production は

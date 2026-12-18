@@ -25,6 +25,8 @@ import {
  *
  * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。C++ のフラグは #710 の範囲外で変えていない。
+ *
+ * 手順 (コンパイル・実行・出力の読み取り) は `helpers/cExecution.ts`。
  */
 
 test.describe.configure({ timeout: 360_000 });

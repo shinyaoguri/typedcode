@@ -12,6 +12,9 @@ import { VerifyWebApp, proofNames, typeAndExport } from './helpers/verifyWeb.js'
  * 検証は fast (`?mode=fast` / `--mode fast`)。PoSW full は happy-path の 1 本だけ (不変条件 4)。例外は
  * 検証のキャンセル (#331) の 1 本で、「処理中」を掴むために full で流す (理由はその test のコメント)。
  * 同じ系統の兄弟: verify-web-parity / verify-web-submission / verify-web-ui (1 ファイルが CI で Slow Test の閾値 5 分を超えたため分割。共通の手順は helpers/verifyWeb.ts)。
+ *
+ * タブを閉じたあとの active / 表示の一致 (#281 / #387)・チャートタブ (#395)。
+ * 3 ファイルに分けた理由は、1 ファイル 10 本が CI で Playwright の Slow Test の閾値 5 分を超えたため (#533)。
  */
 
 /**

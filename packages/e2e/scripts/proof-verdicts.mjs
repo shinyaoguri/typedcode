@@ -1,5 +1,6 @@
 /**
- * ZIP 内の proof と verify-cli の判定 (`--result-json`) の照合 (#1076)。`multi-tab-export.spec.ts` が使う。
+ * ZIP 内の proof と verify-cli の判定 (`--result-json`) の照合 (#1076)。`multi-tab-export.spec.ts` (名前の違う 2 タブと、
+ * 同名の 2 タブ = `_proof_1.json` を含む ZIP。#1091) が使う。
  * 副作用の無い関数だけを置き、テストは proof-verdicts.test.mjs (node --test) が持つ。
  *
  * `allPassed` (tests/helpers/verifyCli.ts) は「1 件以上が返り、返った全件が正常」しか見ないので、CLI が ZIP 内の

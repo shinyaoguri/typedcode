@@ -11,6 +11,10 @@ import { type ClangRun, type ClangRunResult, type RuntimeFile, runClang } from '
  *
  * clang を外部の配信物から取るので `@nightly`。実行ごとに新しい sandbox を使うので、ページは 1 つを使い回す
  * (取得と初期化を 1 回で済ませる)。
+ *
+ * 確かめること: `input.txt` を読んで `output/result.txt` が返る。1 MiB のバイナリ・空のファイル・日本語名・サブフォルダが
+ * バイト単位で一致する。0 以外の終了と実行時エラーでも返る。次の実行に前回の生成物と入力の変更が残らない。symlink の先を
+ * 返さない。`output/` を消した・置き換えたときの理由。上限いっぱいの往復と超過。入力を渡さない実行は従来の形のまま。
  */
 
 test.describe.configure({ timeout: 360_000 });
