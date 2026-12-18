@@ -16,6 +16,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * Pyodide を jsDelivr から取るテストは `@nightly` (code-execution-c-python.spec.ts と同じ扱い)。
  * 取得元を塞いだ初期化失敗のテストは外部に依存しないので PR ゲートで走る。
  * 実行の状態はターミナルの状態契約 (`data-exec-state` / `data-exec-run` / `data-exec-outcome`) で読む。
+ * Chromium と、SEB の UA の WebKit (project `webkit-seb`。SEB 用の入口から開く。#1050) の両方で回す。
  */
 
 const TERMINAL = '#xterm-container';

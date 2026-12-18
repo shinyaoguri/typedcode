@@ -18,8 +18,8 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * SEB 用の入口 (`/seb/casual`。COEP `require-corp`) で、実物の実行系と本物の配信元が使えること
  * (ADR-0064 の Decision 6 / #1049)。Chromium と、SEB の UA の WebKit (project `webkit-seb`) の両方で回す。
  *
- * - C・C++・Python の hello が動き、export した proof が verify-cli (fast) を通る。WebKit の Python は runner の判定を直すまで
- *   動かない (#1050)
+ * - C・C++・Python の hello が動き、export した proof が verify-cli (fast) を通る。Python は `input()` も通す。WebKit でも
+ *   Python が動くのは、runner が isolation を文書の値ではなく検査用の Worker 同士の受け渡しで確かめるから (#1050)
  * - editor が別 origin から読む部品 (Turnstile・Font Awesome・clang・Pyodide・PyPI) が `require-corp` の文書で読める。
  *   `page.route` で差し替えた応答は CORS / CORP の検査に掛からないので、**本物の配信元に繋ぐ** (差し替えない)
  *
