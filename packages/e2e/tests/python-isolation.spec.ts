@@ -26,9 +26,27 @@ const PYODIDE_ROUTE = 'https://cdn.jsdelivr.net/pyodide/**';
 
 test.describe.configure({ timeout: 360_000 });
 
+/**
+ * クリーンな casual のセッションで開く。WebKit は COEP `credentialless` を実装していないので、通常の入口 (`/casual`) の
+ * 文書は cross-origin isolated にならず、Python は fail closed で止まる。WebKit の project (`webkit-seb`) では、SEB 用の
+ * 入口 (`/seb/casual`。COEP `require-corp`) から開く (#1050 / ADR-0064)。Chromium は今までどおり通常の入口から開く
+ */
+async function openFresh(page: Page, browserName: string): Promise<EditorApp> {
+  const app = new EditorApp(page);
+  if (browserName === 'webkit') {
+    await page.goto('/seb/casual');
+    await app.waitReady();
+  } else {
+    await app.openCasualFresh();
+  }
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  return app;
+}
+
 async function replaceCode(app: EditorApp, code: string): Promise<void> {
   await app.focusEditor();
-  await app.page.keyboard.press('Control+A');
+  // 全選択は Monaco が UA で選ぶ (SEB の WebKit は Mac の UA なので Cmd+A。Ctrl+A では行頭へ動くだけ)
+  await app.page.keyboard.press(`${await app.monacoModifier()}+A`);
   await app.page.keyboard.press('Delete');
   await app.injectCodeBlock(code);
 }
@@ -108,10 +126,15 @@ async function expectExportPasses(app: EditorApp): Promise<void> {
   expect(result.passed, result.stdout + result.stderr).toBe(true);
 }
 
+/** 実行コードが取りに行く、runner の CSP (connect-src) の外の URL */
+const FORBIDDEN_FETCH_URL = 'https://cdn.jsdelivr.net/npm/left-pad@1.3.0/package.json';
+
 /**
  * 実行コードから届いてはいけないものを試し、結果を `TC719 <結果>` の行で出す。
  * 修正前 (同じ origin の Worker) では IndexedDB を readwrite で開け、jsDelivr の任意のファイルを取れ、
- * Worker の postMessage で偽の done を送ると run がその内容で終わっていた
+ * Worker の postMessage で偽の done を送ると run がその内容で終わっていた。
+ * fetch は 5 秒まで待ち、決着しなければ `fetch-pending` にする (WebKit では CSP で止めた fetch が拒否されずに
+ * 決着しないまま残る。要求が出ていないことは、テストの側で通信を見張って確かめる。#1050)
  */
 const PROBE_CODE = [
   'import js, asyncio',
@@ -148,11 +171,19 @@ const PROBE_CODE = [
   '    mark("eval-ok")',
   'except Exception as e:',
   '    mark("eval-blocked")',
-  'try:',
-  '    r = await js.fetch("https://cdn.jsdelivr.net/npm/left-pad@1.3.0/package.json")',
-  '    mark("fetch-ok " + str(r.status))',
-  'except Exception as e:',
-  '    mark("fetch-blocked")',
+  'async def try_fetch():',
+  '    state = {}',
+  '    def ok(r):',
+  '        state["v"] = "fetch-ok " + str(r.status)',
+  '    def ng(e):',
+  '        state["v"] = "fetch-blocked"',
+  `    js.fetch("${FORBIDDEN_FETCH_URL}").then(create_proxy(ok), create_proxy(ng))`,
+  '    for _ in range(50):',
+  '        if "v" in state:',
+  '            return state["v"]',
+  '        await asyncio.sleep(0.1)',
+  '    return "fetch-pending"',
+  'mark(await try_fetch())',
   'mark("document " + str(hasattr(js, "document")))',
   'for run_id in range(1, 4):',
   '    js.postMessage(to_js({"type": "done", "runId": run_id, "success": False, "error": "forged", "result": None}, dict_converter=js.Object.fromEntries))',
@@ -162,9 +193,14 @@ const PROBE_CODE = [
 
 test('python: @nightly 実行コードから proof の IndexedDB に届かず、記録は変わらず、export が verify-cli を通る (#719)', async ({
   page,
+  browserName,
 }) => {
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
+  // 実行コードの fetch が要求として外へ出ないこと (CSP で止まる)。Worker の要求も context の request に現れる
+  const leaked: string[] = [];
+  page.context().on('request', (request) => {
+    if (request.url() === FORBIDDEN_FETCH_URL) leaked.push(request.url());
+  });
+  const app = await openFresh(page, browserName);
   await app.setLanguage('python');
   // 実際の打鍵で proof を作ってから、隔離を試すコードに入れ替える
   await app.typeCode('# typed by a human\n');
@@ -181,10 +217,12 @@ test('python: @nightly 実行コードから proof の IndexedDB に届かず、
     'TC719 list-blocked SecurityError',
     'TC719 open-blocked SecurityError',
     'TC719 eval-blocked',
-    'TC719 fetch-blocked',
+    // WebKit は CSP で止めた fetch を拒否せず、決着しないまま残す (要求は出ない = 下の leaked)。Chromium は拒否する
+    browserName === 'webkit' ? 'TC719 fetch-pending' : 'TC719 fetch-blocked',
     'TC719 document False',
     'TC719 end',
   ]);
+  expect(leaked).toEqual([]);
 
   // 実行の前に保存されていたイベントは、実行の後もそのまま (実行の記録は後ろに足されるだけ)
   await app.waitForSynced();
@@ -195,9 +233,9 @@ test('python: @nightly 実行コードから proof の IndexedDB に届かず、
 
 test('python: @nightly 隔離した runner でも stdout / stderr / 複数行の input / sys.stdin / 空の行の Ctrl+D の EOF が動く', async ({
   page,
+  browserName,
 }) => {
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
+  const app = await openFresh(page, browserName);
   await app.setLanguage('python');
   await replaceCode(
     app,
@@ -229,9 +267,9 @@ test('python: @nightly 隔離した runner でも stdout / stderr / 複数行の
 
 test('python: @nightly 無限ループの間も打鍵が記録され、停止すると aborted で終わり、export が verify-cli を通る', async ({
   page,
+  browserName,
 }) => {
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
+  const app = await openFresh(page, browserName);
   await app.setLanguage('python');
   await replaceCode(app, 'while True:\n    pass\n');
 
@@ -251,13 +289,13 @@ test('python: @nightly 無限ループの間も打鍵が記録され、停止す
 
 test('python: @nightly 出力が予算を超えると打ち切って error で終わり、次の実行は runner を作り直して動く', async ({
   page,
+  browserName,
 }) => {
   // dev 限定の上書きで出力の予算を縮める (limits.ts の __tcExecLimits)
   await page.addInitScript(() => {
     (window as unknown as { __tcExecLimits?: unknown }).__tcExecLimits = { outputBudgetChars: 5_000 };
   });
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
+  const app = await openFresh(page, browserName);
   await app.setLanguage('python');
   await replaceCode(app, 'for i in range(1000000):\n    print(i)\n');
 
@@ -273,6 +311,7 @@ test('python: @nightly 出力が予算を超えると打ち切って error で�
 
 test('python: Pyodide を取得できないと runner の初期化が error で終わり、エディタの記録と export は止まらない', async ({
   page,
+  browserName,
 }) => {
   // Pyodide の取得を止めておき、その間に runner の iframe の属性を確かめてから失敗させる (外部に依存しない)
   let releaseRoute!: () => void;
@@ -286,8 +325,7 @@ test('python: Pyodide を取得できないと runner の初期化が error で�
     await route.abort();
   });
 
-  const app = new EditorApp(page);
-  await app.openCasualFresh();
+  const app = await openFresh(page, browserName);
   await app.setLanguage('python');
   await replaceCode(app, 'print("never")\n');
 

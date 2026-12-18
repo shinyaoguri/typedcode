@@ -1,13 +1,23 @@
 /**
- * Python の runner のスクリプト (runner のページが読む classic script。#719 / #897)。CSP と、スクリプトの振る舞い
- * (opaque origin の iframe の中でだけ動く・受け取りの検査・runnerId の受け取り・fail closed・中継・stdin の受け渡し)
- * を確かめる。スクリプトは node の vm で評価し、window・Worker・MessageChannel を偽物にする。
+ * Python の runner のスクリプト (runner のページが読む classic script。#719 / #897 / #1050)。CSP と、スクリプトの振る舞い
+ * (opaque origin の iframe の中でだけ動く・受け取りの検査・runnerId の受け取り・検査用の Worker による判定と fail closed・
+ * 中継・stdin の受け渡し) を確かめる。スクリプトは node の vm で評価し、window・Worker・MessageChannel を偽物にする。
+ * 検査用の Worker と stdin の書き手の Worker は、本物のソースを別の vm で動かす (Pyodide の Worker だけは偽物)。
  */
 
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
-import { buildPythonRunnerScript, PYTHON_RUNNER_CSP } from '../pythonRunnerDocument.js';
+import {
+  buildPythonRunnerScript,
+  ISOLATION_PROBE_WAIT_MS,
+  PYTHON_ISOLATION_PROBE_SOURCE,
+  PYTHON_RUNNER_CSP,
+  STDIN_CAPACITY_BYTES,
+} from '../pythonRunnerDocument.js';
 import { PYODIDE_CDN_URL } from '../pythonRunnerProtocol.js';
+import { RUNNER_READY_TIMEOUT_MS } from '../../sandbox/limits.js';
+import { STDIN_CHANNEL_SOURCE } from '../stdinChannelSource.js';
+import { STDIN_WRITER_WORKER_SOURCE } from '../stdinWriterWorkerSource.js';
 
 const RUNNER_ID = 'runner-1';
 /** runner のページの配信元 (= 親の origin) */
@@ -34,38 +44,220 @@ describe('Python runner CSP', () => {
   });
 });
 
+type Msg = Record<string, unknown>;
+
 interface Posted {
-  message: Record<string, unknown>;
+  message: Msg;
   target: string;
 }
 
-/** runner のスクリプトを偽の window で動かす。`origin` は runner の文書の origin (sandbox なら 'null') */
-function startRunner(opts: { isolated?: boolean; origin?: string; topLevel?: boolean } = {}) {
+/**
+ * 検査用の Worker の振る舞い。`ok` と `*-not-isolated` / `copy` / `no-wait` / `clone-error` / `messageerror` は、本物の
+ * ソースを vm で動かし、Worker の環境 (自分の crossOriginIsolated・Worker 同士の受け渡し・Atomics.wait) を変える
+ * - `reader-not-isolated` / `writer-not-isolated`: その Worker の `crossOriginIsolated` が false
+ * - `copy`: Worker 同士で SharedArrayBuffer が共有されず、中身の写しが届く
+ * - `no-wait`: 読み手の Worker で `Atomics.wait` が使えない (呼ぶと投げる)
+ * - `clone-error`: Worker 同士の `postMessage` が SharedArrayBuffer で DataCloneError を投げる
+ * - `messageerror`: 書き手が SharedArrayBuffer を受け取れない (messageerror)
+ * - `writer-fails-first`: 書き手の Worker が isolated でなく、読み手の Worker は領域を渡すが返事をしない
+ *   (読み手の待ちの上限を待たずに、書き手の失敗だけで止まるか)
+ * - `error`: 検査用の Worker が error を出す / `construct-error`: Worker を作れない / `silent`: 返事が来ない
+ */
+type ProbeMode =
+  | 'ok'
+  | 'reader-not-isolated'
+  | 'writer-not-isolated'
+  | 'copy'
+  | 'no-wait'
+  | 'clone-error'
+  | 'messageerror'
+  | 'writer-fails-first'
+  | 'error'
+  | 'construct-error'
+  | 'silent';
+
+/** 本物の検査用のソースを vm で動かす振る舞い */
+const VM_PROBES = new Set<ProbeMode>([
+  'ok',
+  'reader-not-isolated',
+  'writer-not-isolated',
+  'copy',
+  'no-wait',
+  'clone-error',
+  'messageerror',
+  'writer-fails-first',
+]);
+
+interface RunnerOptions {
+  /**
+   * WebKit の形にする: 文書の `crossOriginIsolated` が false で、文書から Worker へ SharedArrayBuffer を
+   * `postMessage` すると DataCloneError になる (#1050 の実測。Worker 同士なら渡せる)
+   */
+  webkit?: boolean;
+  /** runner の文書に SharedArrayBuffer があるか */
+  sharedArrayBuffer?: boolean;
+  probe?: ProbeMode;
+  /** runner の文書の origin (sandbox なら 'null') */
+  origin?: string;
+  topLevel?: boolean;
+}
+
+function hasSharedArrayBuffer(value: unknown): boolean {
+  if (value instanceof SharedArrayBuffer) return true;
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.values(value).some((v) => v instanceof SharedArrayBuffer);
+}
+
+/** 偽の MessagePort。`inWorker` は Worker へ渡された (Worker の側で使われる) か */
+class FakePort {
+  other: FakePort | null = null;
+  inWorker = false;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onmessageerror: ((e: unknown) => void) | null = null;
+  received: unknown[] = [];
+  constructor(private readonly env: { webkit: boolean; probe: ProbeMode }) {}
+  postMessage(data: unknown): void {
+    const sab = hasSharedArrayBuffer(data);
+    if (sab && !this.inWorker && this.env.webkit) throw new Error('DataCloneError: The object can not be cloned.');
+    if (sab && this.inWorker && this.env.probe === 'clone-error') throw new Error('DataCloneError');
+    const target = this.other;
+    if (!target) return;
+    if (sab && this.inWorker && this.env.probe === 'messageerror') {
+      target.onmessageerror?.({});
+      return;
+    }
+    let delivered = data;
+    if (data instanceof SharedArrayBuffer && this.env.probe === 'copy') {
+      const copy = new SharedArrayBuffer(data.byteLength);
+      new Uint8Array(copy).set(new Uint8Array(data));
+      delivered = copy;
+    }
+    if (target.onmessage) target.onmessage({ data: delivered });
+    else target.received.push(delivered);
+  }
+}
+
+/** 検査用の Worker のソースを、Worker の中に見立てた vm の context で動かす。返り値は起動メッセージを渡す関数 */
+function startProbe(mode: ProbeMode, reply: (data: unknown) => void): (data: { role: string }) => void {
+  let deliver: (data: { role: string }) => void = () => {};
+  deliver = (data) => {
+    const isolated =
+      !(mode === 'reader-not-isolated' && data.role === 'reader') &&
+      !((mode === 'writer-not-isolated' || mode === 'writer-fails-first') && data.role === 'writer');
+    // 偽物の受け渡しは同期なので、読み手が待つ時間は短くしてよい (待つ前に書き手が書き終えている)
+    const atomics = Object.create(Atomics, {
+      wait: {
+        value: (a: Int32Array, i: number, v: number, t: number) => {
+          if (mode === 'no-wait') throw new TypeError('Atomics.wait cannot be called in this context');
+          return Atomics.wait(a, i, v, Math.min(t, 5));
+        },
+      },
+    });
+    const scope = vm.createContext({
+      crossOriginIsolated: isolated,
+      SharedArrayBuffer,
+      Int32Array,
+      Atomics: atomics,
+      postMessage: mode === 'writer-fails-first' && data.role === 'reader' ? () => {} : reply,
+    });
+    vm.runInContext('globalThis.self = globalThis;', scope);
+    vm.runInContext(PYTHON_ISOLATION_PROBE_SOURCE, scope);
+    (scope as { onmessage?: (e: { data: unknown }) => void }).onmessage?.({ data });
+  };
+  return deliver;
+}
+
+/** stdin の書き手の Worker の本物のソースを vm で動かす。返り値は起動メッセージを渡す関数 */
+function startStdinWriter(): (data: unknown) => void {
+  const listeners = new Map<string, (e: unknown) => void>();
+  const scope = vm.createContext({
+    SharedArrayBuffer,
+    Int32Array,
+    Uint8Array,
+    Atomics,
+    TextEncoder,
+    addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
+    removeEventListener: (type: string) => listeners.delete(type),
+  });
+  vm.runInContext('globalThis.self = globalThis;', scope);
+  vm.runInContext(STDIN_WRITER_WORKER_SOURCE, scope);
+  return (data) => listeners.get('message')?.({ data });
+}
+
+/** 本物の読み手 (tcStdinRead) で、書かれた分を 1 回読む。待たせない (書かれていなければ null) */
+function readOnce(sab: SharedArrayBuffer): string | null {
+  if (Atomics.load(new Int32Array(sab, 0, 2), 0) !== 1) return null;
+  const context = vm.createContext({ Int32Array, Uint8Array, Atomics });
+  vm.runInContext(STDIN_CHANNEL_SOURCE, context);
+  const read = vm.runInContext('tcStdinRead', context) as (b: SharedArrayBuffer) => Uint8Array;
+  return new TextDecoder().decode(read(sab));
+}
+
+/** runner のスクリプトを偽の window で動かす */
+function startRunner(opts: RunnerOptions = {}) {
+  const env = { webkit: opts.webkit ?? false, probe: opts.probe ?? 'ok' };
   const script = buildPythonRunnerScript('WORKER');
   const toParent: Posted[] = [];
-  const toWorker: Record<string, unknown>[] = [];
-  const workers: { source: string; posted: Record<string, unknown>[] }[] = [];
+  /** Pyodide の Worker と stdin の書き手の Worker (検査用の Worker は probes) */
+  const workers: { source: string; posted: Msg[]; crash(message: string): void }[] = [];
+  const probes: { role?: string; terminated: boolean }[] = [];
+  const revoked: string[] = [];
   let parentListener: ((e: { source: unknown; origin: string; data: unknown }) => void) | null = null;
   const parentWindow = {
-    postMessage: (message: Record<string, unknown>, target: string) => toParent.push({ message, target }),
+    postMessage: (message: Msg, target: string) => toParent.push({ message, target }),
   };
-  const port1: { onmessage: ((e: { data: unknown }) => void) | null; postMessage(m: Record<string, unknown>): void } = {
-    onmessage: null,
-    postMessage: (m) => toWorker.push(m),
-  };
+  const blobs = new Map<string, string>();
+
   class FakeWorker {
-    posted: Record<string, unknown>[] = [];
-    onerror: unknown = null;
+    posted: Msg[] = [];
+    onerror: ((e: { preventDefault(): void; message: string }) => void) | null = null;
+    onmessage: ((e: { data: unknown }) => void) | null = null;
+    onmessageerror: ((e: unknown) => void) | null = null;
+    terminated = false;
+    private readonly probe: { role?: string; terminated: boolean } | null = null;
+    private readonly deliver: ((data: never) => void) | null = null;
     constructor(public url: string) {
-      workers.push({ source: blobs.get(url) as string, posted: this.posted });
+      const source = blobs.get(url) as string;
+      if (source === PYTHON_ISOLATION_PROBE_SOURCE) {
+        if (env.probe === 'construct-error') throw new Error('blocked by CSP');
+        this.probe = { terminated: false };
+        probes.push(this.probe);
+        if (VM_PROBES.has(env.probe)) {
+          // 偽物なので返事は同期で返す (runner は postMessage の前に受け手を付けている)。止めた後の返事は捨てる
+          this.deliver = startProbe(env.probe, (data) => {
+            if (!this.terminated) this.onmessage?.({ data });
+          });
+        }
+        return;
+      }
+      workers.push({
+        source,
+        posted: this.posted,
+        crash: (message) => this.onerror?.({ preventDefault() {}, message }),
+      });
+      if (source === STDIN_WRITER_WORKER_SOURCE) this.deliver = startStdinWriter();
     }
-    postMessage(m: Record<string, unknown>) {
+    postMessage(m: Msg, transfer: FakePort[] = []) {
+      if (env.webkit && hasSharedArrayBuffer(m)) throw new Error('DataCloneError: The object can not be cloned.');
+      for (const port of transfer) port.inWorker = true;
       this.posted.push(m);
+      if (this.probe) {
+        this.probe.role = m.role as string;
+        if (env.probe === 'error') {
+          this.onerror?.({ preventDefault() {}, message: 'probe crashed' });
+          return;
+        }
+      }
+      this.deliver?.(m as never);
+    }
+    terminate() {
+      this.terminated = true;
+      if (this.probe) this.probe.terminated = true;
     }
   }
-  const blobs = new Map<string, string>();
+
   const context = vm.createContext({
-    crossOriginIsolated: opts.isolated ?? true,
+    crossOriginIsolated: !env.webkit,
     parent: parentWindow,
     addEventListener: (type: string, fn: typeof parentListener) => {
       if (type === 'message') parentListener = fn;
@@ -80,15 +272,22 @@ function startRunner(opts: { isolated?: boolean; origin?: string; topLevel?: boo
         blobs.set(url, (blob as unknown as { parts: string[] }).parts.join(''));
         return url;
       }
+      static override revokeObjectURL(url: string): void {
+        revoked.push(url);
+      }
     },
     origin: opts.origin ?? 'null',
     location: { href: `${PARENT}/runner/python/?v=1` },
     Worker: FakeWorker,
     MessageChannel: class {
-      port1 = port1;
-      port2 = { name: 'port2' };
+      port1 = new FakePort(env);
+      port2 = new FakePort(env);
+      constructor() {
+        this.port1.other = this.port2;
+        this.port2.other = this.port1;
+      }
     },
-    SharedArrayBuffer: opts.isolated === false ? undefined : SharedArrayBuffer,
+    SharedArrayBuffer: opts.sharedArrayBuffer === false ? undefined : SharedArrayBuffer,
     Int32Array,
     Uint8Array,
     Atomics,
@@ -97,16 +296,44 @@ function startRunner(opts: { isolated?: boolean; origin?: string; topLevel?: boo
   vm.runInContext(`globalThis.self = globalThis;${opts.topLevel ? ' globalThis.parent = globalThis;' : ''}`, context);
   vm.runInContext(script, context);
 
-  const fromParent = (data: Record<string, unknown>, e: { source?: unknown; origin?: string } = {}) =>
+  const fromParent = (data: Msg, e: { source?: unknown; origin?: string } = {}) =>
     (parentListener as ((e: { source: unknown; origin: string; data: unknown }) => void) | null)?.({
       source: e.source ?? parentWindow,
       origin: e.origin ?? PARENT,
       data: { runnerId: RUNNER_ID, ...data },
     });
-  const fromWorker = (data: Record<string, unknown>) => port1.onmessage?.({ data });
   /** 親の最初の要求 (runnerId を渡して Worker を起こす) */
   const bind = () => fromParent({ type: 'init' });
-  return { toParent, toWorker, workers, fromParent, fromWorker, bind, hasListener: () => parentListener !== null };
+  /** Pyodide の Worker の側 (起動メッセージで受け取った port) */
+  const pyodide = () => {
+    const connect = workers.find((w) => w.source === 'WORKER')?.posted[0] as
+      | { port: FakePort; stdinPort: FakePort }
+      | undefined;
+    if (!connect) throw new Error('the Pyodide worker has not started');
+    return {
+      connect: connect as unknown as Msg,
+      /** runner から Pyodide の Worker へ届いたもの */
+      received: () => connect.port.received as Msg[],
+      /** Pyodide の Worker から runner へ送る */
+      send: (data: Msg) => connect.port.postMessage(data),
+      /** run の stdin の領域を作って書き手へ渡す (Pyodide の Worker がすること) */
+      handBuffer: (runId: number) => {
+        const buffer = new SharedArrayBuffer(8 + 64);
+        connect.stdinPort.postMessage({ type: 'buffer', runId, buffer });
+        return buffer;
+      },
+    };
+  };
+  return {
+    toParent,
+    workers,
+    probes,
+    revoked,
+    fromParent,
+    bind,
+    pyodide,
+    hasListener: () => parentListener !== null,
+  };
 }
 
 describe('Python runner script', () => {
@@ -116,27 +343,94 @@ describe('Python runner script', () => {
     expect(r.workers).toEqual([]);
   });
 
-  it('takes the runner ID from the first parent request, then starts the worker from the bundled source', () => {
+  it('checks isolation with a reader and a writer probe worker joined by a channel, then stops them (#1050)', () => {
+    const r = startRunner();
+    expect(r.probes.map((p) => p.role)).toEqual(['writer', 'reader']);
+    expect(r.probes.every((p) => p.terminated)).toBe(true);
+    expect(r.revoked).toHaveLength(2);
+  });
+
+  it('runs in the WebKit shape: the document is not isolated and cannot post a SharedArrayBuffer, but workers can share one (#1050)', () => {
+    const r = startRunner({ webkit: true });
+    expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: true }]);
+    r.bind();
+    expect(r.workers.map((w) => w.source)).toEqual(['WORKER', STDIN_WRITER_WORKER_SOURCE]);
+    const py = r.pyodide();
+    expect(py.received()).toEqual([{ type: 'init' }]);
+
+    // run → 親の入力の行 → 書き手が Worker 同士で共有した領域に書く。runner は SharedArrayBuffer に触れない
+    r.fromParent({ type: 'run', runId: 1, code: 'input()', packages: [], outputBudgetChars: 10 });
+    const sab = py.handBuffer(1);
+    r.fromParent({ type: 'stdin', runId: 1, text: 'あ\n' });
+    expect(readOnce(sab)).toBe('あ\n');
+
+    // 入力を求められ、書き手に貯めが無いときだけ、親に入力を求める
+    py.send({ type: 'stdin-request', runId: 1 });
+    expect(r.toParent.at(-1)?.message).toEqual({ type: 'stdin-request', runId: 1, received: 1, runnerId: RUNNER_ID });
+  });
+
+  it('takes the runner ID from the first parent request, then starts the Pyodide worker and the stdin writer and connects them', () => {
     const r = startRunner();
     r.bind();
-    expect(r.workers.map((w) => w.source)).toEqual(['WORKER']);
-    expect(r.workers[0]?.posted[0]).toMatchObject({ type: 'connect', indexURL: PYODIDE_CDN_URL });
-    expect(r.toWorker).toEqual([{ type: 'init' }]);
+    expect(r.workers.map((w) => w.source)).toEqual(['WORKER', STDIN_WRITER_WORKER_SOURCE]);
+    const py = r.pyodide();
+    expect(py.connect).toMatchObject({
+      type: 'connect',
+      indexURL: PYODIDE_CDN_URL,
+      stdinCapacity: STDIN_CAPACITY_BYTES,
+      port: expect.any(FakePort),
+      stdinPort: expect.any(FakePort),
+    });
+    expect(r.workers[1]?.posted[0]).toMatchObject({ type: 'connect', runner: expect.any(FakePort) });
+    expect(py.received()).toEqual([{ type: 'init' }]);
   });
 
   it('does nothing outside an opaque-origin frame (no sandbox, or opened as a top-level page)', () => {
     for (const r of [startRunner({ origin: PARENT }), startRunner({ topLevel: true })]) {
       expect(r.hasListener()).toBe(false);
       expect(r.toParent).toEqual([]);
+      expect(r.probes).toEqual([]);
     }
   });
 
-  it('fails closed without cross-origin isolation: starts no worker and reports that it is not isolated', () => {
-    const r = startRunner({ isolated: false });
+  it('fails closed without SharedArrayBuffer: starts no probe or worker and reports that it is not isolated', () => {
+    const r = startRunner({ sharedArrayBuffer: false });
     expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: false }]);
+    expect(r.probes).toEqual([]);
     r.bind();
     expect(r.workers).toEqual([]);
-    expect(r.toWorker).toEqual([]);
+  });
+
+  it.each<[ProbeMode, string]>([
+    ['reader-not-isolated', 'the reader worker is not cross-origin isolated'],
+    ['writer-not-isolated', 'the writer worker is not cross-origin isolated'],
+    ['copy', 'the buffer reaches the other worker as a copy, not shared'],
+    ['no-wait', 'Atomics.wait is not usable in the worker'],
+    ['clone-error', 'a worker cannot post the buffer (DataCloneError)'],
+    ['messageerror', 'the other worker cannot deserialize the buffer'],
+    ['writer-fails-first', 'the writer fails while the reader has not answered'],
+    ['error', 'a probe worker fails'],
+    ['construct-error', 'a probe worker cannot be created'],
+  ])('fails closed when %s (%s): reports that it is not isolated and ignores the parent', (probe) => {
+    const r = startRunner({ probe });
+    expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: false }]);
+    expect(r.probes.every((p) => p.terminated)).toBe(true);
+    r.bind();
+    expect(r.workers).toEqual([]);
+  });
+
+  it('sends no ready reply and ignores the parent while the probe workers do not answer', () => {
+    const r = startRunner({ probe: 'silent' });
+    expect(r.toParent).toEqual([]);
+    r.bind();
+    expect(r.workers).toEqual([]);
+  });
+
+  it('lets the reader wait for the writer no longer than the probe limit, below the parent ready timeout', () => {
+    expect(ISOLATION_PROBE_WAIT_MS).toBeLessThan(RUNNER_READY_TIMEOUT_MS);
+    const r = startRunner();
+    expect(r.probes).toHaveLength(2);
+    expect(buildPythonRunnerScript('WORKER')).toContain(`var PROBE_WAIT_MS = ${ISOLATION_PROBE_WAIT_MS};`);
   });
 
   it('accepts a request only from the parent window, from the parent origin and, once bound, for this runner', () => {
@@ -148,64 +442,83 @@ describe('Python runner script', () => {
     r.bind();
     r.fromParent({ type: 'init', runnerId: 'runner-2' });
     r.fromParent({ type: 'eval', code: '1' });
-    expect(r.toWorker).toEqual([{ type: 'init' }]);
+    expect(r.pyodide().received()).toEqual([{ type: 'init' }]);
   });
 
-  it('starts a run with a fresh stdin buffer shared with the worker and rejects a malformed run', () => {
+  it('starts a run without handing the worker any stdin buffer and rejects a malformed run', () => {
     const r = startRunner();
     r.bind();
     r.fromParent({ type: 'run', runId: 1, code: 1, packages: [], outputBudgetChars: 10 });
     r.fromParent({ type: 'run', runId: 1, code: 'x', packages: [1], outputBudgetChars: 10 });
-    expect(r.toWorker).toEqual([{ type: 'init' }]);
+    r.fromParent({ type: 'run', runId: 1, code: 'x', packages: [], outputBudgetChars: 0 });
+    const py = r.pyodide();
+    expect(py.received()).toEqual([{ type: 'init' }]);
     r.fromParent({ type: 'run', runId: 1, code: 'print(1)', packages: ['numpy'], outputBudgetChars: 10 });
-    expect(r.toWorker.at(-1)).toEqual({
+    expect(py.received().at(-1)).toEqual({
       type: 'run',
       runId: 1,
       code: 'print(1)',
       packages: ['numpy'],
       outputBudgetChars: 10,
-      stdinBuffer: expect.any(SharedArrayBuffer),
     });
   });
 
   it('relays worker messages to the parent origin with the runner ID', () => {
     const r = startRunner();
     r.bind();
-    r.fromWorker({ type: 'stdout', runId: 1, text: 'hi' });
+    r.pyodide().send({ type: 'stdout', runId: 1, text: 'hi' });
     expect(r.toParent.at(-1)).toEqual({
       message: { type: 'stdout', runId: 1, text: 'hi', runnerId: RUNNER_ID },
       target: PARENT,
     });
   });
 
-  it('hands buffered input to the waiting worker itself and asks the parent only when it has none', () => {
+  it('lets the stdin writer hand buffered input to the waiting worker and asks the parent only when it has none', () => {
     const r = startRunner();
     r.bind();
+    const py = r.pyodide();
     r.fromParent({ type: 'run', runId: 1, code: 'input()', packages: [], outputBudgetChars: 10 });
-    const sab = r.toWorker.at(-1)?.stdinBuffer as SharedArrayBuffer;
-    const state = new Int32Array(sab, 0, 2);
+    const sab = py.handBuffer(1);
+    r.fromParent({ type: 'stdin', runId: 1, text: 'one\n' });
+    r.fromParent({ type: 'stdin', runId: 1, text: 'two\n' });
+    expect(readOnce(sab)).toBe('one\n');
 
-    r.fromParent({ type: 'stdin', runId: 1, text: 'あ\n' });
-    expect(Atomics.load(state, 0)).toBe(1);
-    expect(new TextDecoder().decode(new Uint8Array(sab, 8, Atomics.load(state, 1)))).toBe('あ\n');
-    Atomics.store(state, 0, 0); // Worker が読んだ
-
+    // 2 行目は書き手の貯めにあるので、親には入力を求めない
     const before = r.toParent.length;
-    r.fromWorker({ type: 'stdin-request', runId: 1 });
+    py.send({ type: 'stdin-request', runId: 1 });
+    expect(readOnce(sab)).toBe('two\n');
+    expect(r.toParent.length).toBe(before);
+
+    py.send({ type: 'stdin-request', runId: 1 });
     expect(r.toParent.slice(before).map((p) => p.message)).toEqual([
-      { type: 'stdin-request', runId: 1, received: 1, runnerId: RUNNER_ID },
+      { type: 'stdin-request', runId: 1, received: 2, runnerId: RUNNER_ID },
     ]);
   });
 
-  it('writes EOF as an empty chunk once the parent closes stdin, and ignores stdin of another run', () => {
+  it('writes EOF as an empty chunk once the parent closes stdin, and ignores stdin and requests of another run', () => {
     const r = startRunner();
     r.bind();
+    const py = r.pyodide();
     r.fromParent({ type: 'run', runId: 2, code: 'input()', packages: [], outputBudgetChars: 10 });
-    const sab = r.toWorker.at(-1)?.stdinBuffer as SharedArrayBuffer;
-    const state = new Int32Array(sab, 0, 2);
+    const sab = py.handBuffer(2);
     r.fromParent({ type: 'stdin', runId: 1, text: 'old\n' });
-    expect(Atomics.load(state, 0)).toBe(0);
+    expect(readOnce(sab)).toBeNull();
+    const before = r.toParent.length;
+    py.send({ type: 'stdin-request', runId: 1 });
+    expect(r.toParent.length).toBe(before);
     r.fromParent({ type: 'stdin-eof', runId: 2 });
-    expect([Atomics.load(state, 0), Atomics.load(state, 1)]).toEqual([1, 0]);
+    expect(readOnce(sab)).toBe('');
+  });
+
+  it('reports a crash of either worker as fatal with the runner ID', () => {
+    const r = startRunner();
+    r.bind();
+    const [pyodide, writer] = r.workers;
+    pyodide?.crash('out of memory');
+    writer?.crash('boom');
+    expect(r.toParent.slice(-2).map((p) => p.message)).toEqual([
+      { type: 'fatal', message: 'The Python runner crashed: out of memory', runnerId: RUNNER_ID },
+      { type: 'fatal', message: 'The Python stdin channel crashed: boom', runnerId: RUNNER_ID },
+    ]);
   });
 });
