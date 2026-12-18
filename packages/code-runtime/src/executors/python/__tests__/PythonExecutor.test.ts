@@ -3,7 +3,7 @@
  *
  * Pyodide を動かす runner (sandbox iframe + Worker) だけを偽物に差し替える。偽の runner は受け取った
  * 要求を貯め、テストが runner からの (検査済みの) メッセージを手で送る。期限は本物を使う
- * (line discipline はターミナル側。#707。stdin の SharedArrayBuffer は runner 側 = stdinChannelSource.test.ts)。
+ * (line discipline はターミナル側。#707。stdin の SharedArrayBuffer は runner の中の Worker 同士 = stdinChannelSource.test.ts・stdinWriterWorkerSource.test.ts)。
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';

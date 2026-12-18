@@ -98,7 +98,12 @@ function startWorker(options: {
       }
     },
   };
-  listeners.get('message')?.({ data: { type: 'connect', port, indexURL: 'https://cdn.example/pyodide/' } });
+  // stdin の書き手の Worker への port (Worker は run ごとに作った領域をここへ渡す)
+  const toWriter: Msg[] = [];
+  const stdinPort = { postMessage: (m: Msg) => toWriter.push(m) };
+  listeners.get('message')?.({
+    data: { type: 'connect', port, stdinPort, indexURL: 'https://cdn.example/pyodide/', stdinCapacity: 64 },
+  });
   const request = (data: Record<string, unknown>) => port.onmessage?.({ data });
   const next = (type: string) =>
     new Promise<Msg>((resolve) => {
@@ -111,7 +116,7 @@ function startWorker(options: {
       .filter((m) => m.type === stream)
       .map((m) => m.text as string)
       .join('');
-  return { context, messages, imported, request, next, text };
+  return { context, messages, toWriter, imported, request, next, text, hasListener: () => listeners.has('message') };
 }
 
 async function ready(programs: Record<string, (py: FakePy) => unknown | Promise<unknown>>) {
@@ -121,10 +126,12 @@ async function ready(programs: Record<string, (py: FakePy) => unknown | Promise<
   return w;
 }
 
+/** run を始め、Worker が書き手へ渡した stdin の領域を返す */
 function run(w: ReturnType<typeof startWorker>, code: string, extra: Record<string, unknown> = {}) {
-  const stdinBuffer = new SharedArrayBuffer(8 + 64);
-  w.request({ type: 'run', runId: 1, code, packages: [], outputBudgetChars: 1_000_000, stdinBuffer, ...extra });
-  return stdinBuffer;
+  const runId = (extra.runId as number | undefined) ?? 1;
+  w.request({ type: 'run', runId, code, packages: [], outputBudgetChars: 1_000_000, ...extra });
+  const handed = w.toWriter.filter((m) => m.type === 'buffer' && m.runId === runId).at(-1);
+  return handed?.buffer as SharedArrayBuffer;
 }
 
 describe('Python runner worker', () => {
@@ -181,20 +188,57 @@ describe('Python runner worker', () => {
     expect(w.text('stdout')).toBe('012345');
   });
 
-  it('reads the line the runner wrote to the shared stdin buffer', async () => {
-    let stdinBuffer: SharedArrayBuffer | null = null;
+  it('creates a fresh stdin buffer for each run and hands it to the stdin writer worker (#1050)', async () => {
+    const w = await ready({ main: () => null });
+    const first = run(w, 'main', { runId: 1 });
+    await w.next('done');
+    const second = run(w, 'main', { runId: 2 });
+    expect(w.toWriter).toEqual([
+      { type: 'buffer', runId: 1, buffer: expect.any(SharedArrayBuffer) },
+      { type: 'buffer', runId: 2, buffer: expect.any(SharedArrayBuffer) },
+    ]);
+    expect(first.byteLength).toBe(8 + 64);
+    expect(second).not.toBe(first);
+  });
+
+  it('ignores a connect message without the stdin port or capacity', () => {
+    const listeners = new Map<string, (e: unknown) => void>();
+    const context = vm.createContext({
+      setTimeout,
+      performance,
+      addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    });
+    vm.runInContext('globalThis.self = globalThis;', context);
+    vm.runInContext(PYTHON_RUNNER_WORKER_SOURCE, context);
+    const port = { postMessage() {}, onmessage: null };
+    listeners.get('message')?.({ data: { type: 'connect', port, indexURL: 'x', stdinCapacity: 64 } });
+    listeners.get('message')?.({ data: { type: 'connect', port, stdinPort: port, indexURL: 'x', stdinCapacity: 0 } });
+    expect(port.onmessage).toBeNull();
+    expect(listeners.has('message')).toBe(true);
+  });
+
+  it('reads the line the stdin writer wrote to the shared stdin buffer', async () => {
+    // 領域を受け取れたのを確かめてから読ませる (受け取れないまま読むと Atomics.wait でテストの thread ごと止まる)
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const w = await ready({
-      main: (py) => {
+      main: async (py) => {
         py.write('stdout', 'name: ');
+        await gate;
         return py.read();
       },
     });
-    // runner の書き手を真似る: 入力を求められる前に 1 行を書いておく (Worker は待たずに読む)
-    stdinBuffer = run(w, 'main');
+    // 書き手を真似る: 入力を求められる前に 1 行を書いておく (Worker は待たずに読む)
+    const stdinBuffer = run(w, 'main');
+    expect(stdinBuffer).toBeInstanceOf(SharedArrayBuffer);
     const state = new Int32Array(stdinBuffer, 0, 2);
     new Uint8Array(stdinBuffer, 8).set(new TextEncoder().encode('Taro\n'));
     Atomics.store(state, 1, 5);
     Atomics.store(state, 0, 1);
+    release();
     expect(await w.next('done')).toMatchObject({ success: true, result: 'Taro\n' });
     expect(w.text('stdout')).toBe('name: ');
   });
