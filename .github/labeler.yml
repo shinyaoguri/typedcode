@@ -19,6 +19,7 @@
       - any-glob-to-any-file:
           - "packages/verify/**"
           - "packages/verify-cli/**"
+          - "packages/verifier/**"
 
 "pkg:workers":
   - changed-files:

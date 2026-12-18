@@ -20,7 +20,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@typedcode/shared": "*"
+    "@typedcode/shared": "*",
+    "@typedcode/verifier": "*"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

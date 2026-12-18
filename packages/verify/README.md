@@ -206,6 +206,7 @@ const handle = await showDirectoryPicker();
 | パッケージ | 用途 |
 |---------|---------|
 | @typedcode/shared | コア型と検証ロジック |
+| @typedcode/verifier | 検証の入口 (shared の仕様別の入口を包み、公式の信頼を明示的な値で渡す) |
 | chart.js | チャート描画 |
 | chartjs-plugin-annotation | チャートのアノテーション |
 | chartjs-plugin-zoom | チャートのズーム/パン |
