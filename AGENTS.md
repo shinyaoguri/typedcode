@@ -93,7 +93,7 @@ Issue の起票から PR の close までの規律はこの節で完結する。
 ### 進め方
 
 1. 変更は Issue の起票から始める。起票は雑でよい。未トリアージの Issue を調べて受け入れ条件を本文に書くところまでは、着手を待たずにしてよい (`verify: triaged` は付けない。判定の区分と印は下の「トリアージ判定」)
-2. **着手できるのは `verify: triaged` の付いた Issue だけ**。このラベルはメンテナが付ける。エージェントが付けてよいのは、自分で起票し受け入れ条件を書いた Issue だけ。triaged の中は `severity:critical` → `high` → `medium` → `low` の順に選ぶ (無印は最後)。着手したら `status: in progress` を付け、merge か中断で外す
+2. **着手できるのは `verify: triaged` の付いた Issue だけ**。このラベルはメンテナが付ける。エージェントが付けてよいのは、自分で起票し受け入れ条件を書いた Issue だけ。triaged の中は `severity:critical` → `high` → `medium` → `low` の順に選ぶ (無印は最後)。選ぶ前に `node scripts/inflight.mjs` で open な PR が触っているファイルと着手中の Issue を出し、触るファイルが重なる Issue は後回しにする (`--paths <パス>...` で絞れる。#1120)。着手したら `status: in progress` を付け、merge か中断で外す
 3. 着手時に、Issue 本文と全コメントを読み、各受け入れ条件を現行コードと突き合わせて「まだ有効 / 既に満たされている / 差し替えが要る」をプランに書く。事実のずれ (行番号・綴り・数) は先に本文を直す。条件を緩める・絞る・差し替えるときは、本文は直さず根拠をコメントして人の判断を待つ
 4. プラン (変更点・確認方法) を Issue にコメントする。PR を出した後に変わったら、差分を PR にコメントする
 5. PR 本文の「Test plan」に、閉じる Issue ごとに受け入れ条件と確かめ方の対応表を置く (形は [PR テンプレート](.github/pull_request_template.md))。`Closes #N` は PR 本文に書く
