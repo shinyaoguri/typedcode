@@ -6,6 +6,11 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
  *
  * どの注入も「本当に効いたか」を spec で assert できるよう、呼ばれた回数を返す / window に残す。
  * 空振りした注入 (URL の取り違え・呼ばれる前に外れた) は、回数が 0 のまま緑になるので必ず見る。
+ *
+ * 注入するもの: Workers の API を 1 つずつ 503 / abort / hang (呼び出し回数を返す)・Turnstile のスクリプトの遮断・
+ * IndexedDB の open 失敗 / QuotaExceeded / request の success 後の transaction の abort (#543)・保存先の注入の解除・
+ * 起動時の空き容量の試験の書き込みだけの失敗 (`failStorageProbe`。QuotaExceeded か、ディスク満杯で Chromium が返す
+ * `DataError: Failed to write blobs (IOError)` での abort。#626)・getDisplayMedia の stream の退避とトラックの ended。
  */
 
 const WORKERS_PORT = Number(process.env.E2E_WORKERS_PORT ?? 8787);

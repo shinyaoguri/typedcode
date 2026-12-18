@@ -15,6 +15,13 @@ import { writeFrozenExamPackage, writeFrozenProof } from './helpers/frozenProofs
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
+import {
+  activeTabId,
+  addNamedTab,
+  nameActiveTab,
+  openProgramSourcesDialog,
+  saveProgramSources,
+} from './helpers/programSources.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 import {
   MAX_FAKE_RESULTS,
@@ -55,6 +62,7 @@ import {
  * - 言語は locale で決める (context が新しく localStorage が空なので、言語設定は navigator.language →
  *   既定の順に落ちる)。時刻・配色・画面幅も固定し、base と head で同じ条件の画像を得る
  * - 撮影後の画像はリポジトリにコミットしない (shots/ は gitignore 済み)。Gyazo へ上げて URL を貼る
+ * - 撮影 spec を増やすなら `*.shots.spec.ts` (require-tests がテストに数えない命名) にし、タイトルに `@shots` を付ける
  */
 
 /** 置き場。gitignore 済み。 */
@@ -306,6 +314,16 @@ const SHOTS = [
     file: '45-exam-file-step.png',
     caption:
       'エディタ (試験モード): `/exam` を開いたときの、受ける試験のファイルだけを選ぶ段。選ぶとその試験の作業スペースへ移り、監督コードは次の画面で入れる (#889)',
+  },
+  {
+    file: '46-terminal-program-sources-button.png',
+    caption:
+      'エディタ (自由利用): ターミナルの見出しの「ソース」ボタン。入口の main.c と一緒にコンパイルするタブの数を出す。タブ列のヘッダは `add.h` のまま (C だけ。#713)',
+  },
+  {
+    file: '47-program-sources-dialog.png',
+    caption:
+      'エディタ (自由利用): 一緒にコンパイルするファイルのダイアログ。候補はほかの C のタブで、選んだ集合は入口のタブごとに保存する (#713)',
   },
 ] as const;
 
@@ -668,6 +686,29 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.screenshot({ path: out('39-terminal-run-args-button.png'), animations: 'disabled', mask });
     await openRunArgsDialog(page);
     await page.screenshot({ path: out('40-run-args-dialog.png'), animations: 'disabled', mask });
+  });
+
+  // 46 / 47 (#713): ターミナルの見出しの「ソース」ボタンと、一緒にコンパイルするファイルのダイアログ
+  test('一緒にコンパイルするファイルのボタンとダイアログを撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await showTerminal(page);
+    const main = await activeTabId(app);
+    await nameActiveTab(
+      app,
+      main,
+      'main.c',
+      '#include <stdio.h>\n#include "add.h"\nint main(void) {\n    printf("%d\\n", add(2, 3));\n}\n'
+    );
+    const addC = await addNamedTab(app, 'add.c', '#include "add.h"\nint add(int a, int b) { return a + b; }\n');
+    const addH = await addNamedTab(app, 'add.h', 'int add(int a, int b);\n');
+    await addNamedTab(app, 'other.c', 'int main(void) { return 0; }\n');
+    await app.switchToTab(main);
+    await saveProgramSources(page, [addC, addH]);
+    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+    await page.screenshot({ path: out('46-terminal-program-sources-button.png'), animations: 'disabled', mask });
+    await openProgramSourcesDialog(page);
+    await page.screenshot({ path: out('47-program-sources-dialog.png'), animations: 'disabled', mask });
   });
 
   // 44 (#705): 入力ファイルと生成物のダイアログ。生成物は C を実行しないとできないので、ここだけ clang を外部から取る

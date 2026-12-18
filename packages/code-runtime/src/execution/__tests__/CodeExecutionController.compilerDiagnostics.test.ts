@@ -160,6 +160,7 @@ describe('compiler diagnostics reach the editor markers (#708)', () => {
           column: 10,
           severity: 'error',
           message: "'student.h' file not found",
+          file: 'main.c',
         },
       ],
     ]);

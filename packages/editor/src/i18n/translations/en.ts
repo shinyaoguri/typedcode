@@ -793,6 +793,35 @@ export const en: TranslationKeys = {
     },
   },
 
+  programSources: {
+    button: 'Sources',
+    buttonTitle: 'Choose the files to compile together with this tab',
+    unsupportedTitle: 'Files to compile together can be chosen for C tabs only',
+    headerTitle:
+      'Files to compile together cannot be chosen for a header (.h) tab. Running it runs this tab alone. Choose the files in a .c tab',
+    dialogTitle: 'Files to compile together',
+    entry: 'Tab to run: ${name}',
+    description:
+      'Choose the files to compile together when this tab is run. A .c file is compiled and linked with it, and a .h file is put next to it so that #include can read it. If you choose nothing, this tab is run on its own. The run is recorded only in the proof of this tab.',
+    candidatesHeading: 'Other C tabs',
+    noCandidates:
+      'There are no other C tabs. Create a new tab, set its language to C and give it a name such as add.c or add.h, and it will be listed here.',
+    errorTooMany: 'At most ${max} files can be compiled together. Not saved.',
+    errorStorage: 'Could not write to the browser storage. The chosen files were not saved.',
+    issues: {
+      'invalid-name': 'Not run: "${name}" cannot be used as a file name. Rename the tab.',
+      'entry-not-source':
+        'Not run: "${name}" is not a .c file, so it cannot be run with the chosen files. Run the .c tab instead.',
+      'bad-extension':
+        'Not run: "${name}" is neither a .c nor a .h file, so it cannot be compiled together. Rename the tab.',
+      'reserved-name': 'Not run: "${name}" is a name used by the runtime. Rename the tab.',
+      'duplicate-path': 'Not run: another file has the same name as "${name}" (case is ignored). Rename the tab.',
+      'input-conflict': 'Not run: "${name}" has the same name as an input file. Rename the tab or the input file.',
+      'too-many-files':
+        'Not run: at most ${max} files, including the tab you run, can be compiled together. Choose fewer files.',
+    },
+  },
+
   problemExamples: {
     heading: 'Examples to check your program',
     instructions:

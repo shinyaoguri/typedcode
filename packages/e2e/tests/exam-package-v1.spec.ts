@@ -22,7 +22,12 @@ import { runVerifyCli, runVerifyCliWithResult } from './helpers/verifyCli.js';
  *    (#937 / #916 の決定 3)
  *
  * 作問画面の鍵はテストが作る使い捨て。editor には `page.route` で fixtures/exam/authority-keys.mjs の応答へ公開鍵を足し、
- * verify-cli には同じ公開鍵を足した .mjs を `examAuthorityKeysModule` で渡す (秘密鍵はディスクに置かない)。
+ * verify-cli には同じ公開鍵を足した .mjs を `examAuthorityKeysModule` (`E2E_EXAM_AUTHORITY_KEYS_MODULE`) で渡す
+ * (秘密鍵はディスクに置かない)。
+ *
+ * 作問画面の書き出しは `#author-build-btn[data-package-format="exam-package@1"]` で確かめ、`#author-embed-pubkey-field` は hidden、
+ * ファイルに `publicKeyJwk` が無い。dev で legacy に戻すのは localStorage `typedcode.dev.proofSpec=legacy`。
+ * fixture が無いとき CI では落とし (setup の配線の壊れ)、ローカルでは skip する。
  */
 
 const fixture = loadExamFixture();

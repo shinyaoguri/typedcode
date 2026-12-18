@@ -16,6 +16,9 @@ import { VerifyWebApp, expectWebCliParity } from './helpers/verifyWeb.js';
  * `POSW_ITERATIONS_V1`) だけにし、editor での記録も挟まない。判定は同じモードの verify-cli と突き合わせる
  * (不変条件 6)。凍結 proof の鍵は registry に無いので、検証 Web の dev サーバと verify-cli はテスト鍵だけを
  * 足して信頼する (`frozenCheckpointKey: true`。helpers/frozenProofs.ts)。
+ *
+ * 流れ: `?mode=fast` で開き、`#verify-mode-btn` で fast → audit → full と切り替えてから入れた凍結 proof (casual) の
+ * 整合性が `proven`。続けて fast にして入れた同じ proof (別名) の整合性は `partial` で、先に出した判定は変わらない。
  */
 
 const FROZEN = { frozenCheckpointKey: true } as const;

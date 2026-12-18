@@ -96,7 +96,11 @@ import { ClangLoadingOverlay } from './ui/components/ClangLoadingOverlay.js';
 import { RunArgsStore } from './services/RunArgsStore.js';
 import { RunFilesButton } from './ui/components/RunFilesButton.js';
 import { RunFiles, runOutputMessage } from './execution/RunFiles.js';
-import { CodeExecutionController } from '@typedcode/code-runtime/execution';
+import { ProgramSourcesButton } from './ui/components/ProgramSourcesButton.js';
+import { ProgramSourcesStore } from './services/ProgramSourcesStore.js';
+import { resolveProgramSources } from './execution/programSources.js';
+import { programSourcesIssueMessage } from './execution/programSourcesMessage.js';
+import { CodeExecutionController, type ExecutionProgram } from '@typedcode/code-runtime/execution';
 import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
 import { ProofExporter } from './export/ProofExporter.js';
@@ -567,6 +571,8 @@ async function initializeTabManager(
     if (activeTab) {
       document.title = documentTitleFor(activeTab);
     }
+    // 一緒にコンパイルするタブ (#713) の数と押せるかは、ほかのタブの改名・言語の変更・閉じるでも変わる
+    ctx.programSourcesButton?.refresh();
   });
 
   ctx.tabManager.setOnVerification(() => {
@@ -885,6 +891,15 @@ function initializeCodeExecution(): void {
     });
   }
 
+  // 一緒にコンパイルするファイル (#713)。自由利用だけで、それ以外ではボタンを出さず、実行は単一ファイルのまま
+  const programSourcesBtn = document.getElementById('program-sources-btn') as HTMLButtonElement | null;
+  if (ctx.capabilities.programSources && programSourcesBtn) {
+    ctx.programSourcesButton = new ProgramSourcesButton(programSourcesBtn, {
+      getActiveTab: () => ctx.tabManager?.getActiveTab() ?? null,
+      getAllTabs: () => ctx.tabManager?.getAllTabs() ?? [],
+    });
+  }
+
   ctx.codeExecution.setTerminal(ctx.terminal!);
   // 試験の許可言語 (#727): 実行開始の境界。復元や直接の状態変更で非許可の言語になったタブも止める
   ctx.codeExecution.setLanguageGate((language) => {
@@ -918,15 +933,18 @@ function initializeCodeExecution(): void {
     onClangFetchFailed: (failure, ownerTabId) => {
       retryClangRun = () => {
         const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
-        if (owner) void runTab(owner);
+        // run を始めなかった (一緒にコンパイルするファイルの名前で断った。#713) ときは、表示を残さない
+        if (owner) void runTab(owner).then((started) => started || clangLoading?.hide());
         else clangLoading?.hide();
       };
       clangLoading?.showFetchFailure(failure);
     },
     // 記録先は表示中のタブではなく、run を始めたタブ (#698)
     onRecordEvent: (event, ownerTabId) => recordToOwnerTab(ctx.eventRecorder, event, ownerTabId),
-    onShowErrors: (errors, ownerTabId) => showErrorsInOwnerTab(ctx.tabManager, ownerTabId, errors, setModelMarkers),
-    onClearErrors: (ownerTabId) => clearErrorsInOwnerTab(ctx.tabManager, ownerTabId, setModelMarkers),
+    // マーカーの付け先は controller が決めたタブ: 単一ファイルの run は所有タブ、複数のソースの run (#713) は診断の
+    // ファイルのタブ (開始時に固定した「ファイル名 → タブ」の表)。消すのは開始時に、所有タブと選んだファイルのタブ
+    onShowErrors: (errors, tabId) => showErrorsInOwnerTab(ctx.tabManager, tabId, errors, setModelMarkers),
+    onClearErrors: (tabId) => clearErrorsInOwnerTab(ctx.tabManager, tabId, setModelMarkers),
     // 生成物 (#705)。proof には記録しない
     onOutputFiles: (output, ownerTabId) => {
       const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
@@ -936,7 +954,26 @@ function initializeCodeExecution(): void {
     },
   });
 
-  const runTab = async (tab: TabState): Promise<void> => {
+  // 「実行」・Ctrl+Enter・取得の失敗の再試行 (#1069) はどれもここを通る (同じタブなら同じ集合 = #713 で走る)。
+  // run を始める前に断ったときだけ false
+  const runTab = async (tab: TabState): Promise<boolean> => {
+    const inputFiles = runFiles?.inputFilesFor(tab.language);
+    // 一緒にコンパイルするファイル (#713)。自由利用だけ。開始時に今あるタブを引き直して名前と内容を写す
+    // (controller がさらに複製して固定する)。名前の検査に引っかかったら run を始めずに通知し、何も記録しない
+    let program: ExecutionProgram | undefined;
+    if (ctx.capabilities.programSources) {
+      const resolution = resolveProgramSources(
+        tab,
+        ProgramSourcesStore.get(tab.id),
+        (id) => ctx.tabManager?.getTab(id),
+        inputFiles?.map(({ path }) => path)
+      );
+      if (resolution.kind === 'rejected') {
+        showNotification(programSourcesIssueMessage(resolution.issues[0]!), 'program-sources-rejected');
+        return false;
+      }
+      if (resolution.kind === 'program') program = resolution.program;
+    }
     await ctx.codeExecution.run({
       language: tab.language,
       filename: tab.filename,
@@ -945,8 +982,11 @@ function initializeCodeExecution(): void {
       // プログラムの引数 (#712)。実行の入力で proof には記録しない。controller が開始時に複製して固定する
       args: RunArgsStore.get(tab.id),
       // 入力ファイル (#705)。これも proof には記録せず、controller が開始時に中身ごと複製して固定する
-      inputFiles: runFiles?.inputFilesFor(tab.language),
+      inputFiles,
+      // 一緒にコンパイルするファイル (#713)。記録は入口 (このタブ) の start の sources だけ
+      ...(program ? { program } : {}),
     });
+    return true;
   };
 
   const handleRunCode = async (): Promise<void> => {
@@ -1822,6 +1862,7 @@ async function initializeApp(): Promise<void> {
     ctx.proofStatusDisplay.reset();
     // 引数のボタンをタブなしの状態 (数 0・押せない) にする (#712。タブの切替の handleTabChange はここを通らない)
     ctx.runArgsButton?.refresh();
+    ctx.programSourcesButton?.refresh();
     // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
     ctx.trackers.screenshot?.setCaptureEnabled(false);
     // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。

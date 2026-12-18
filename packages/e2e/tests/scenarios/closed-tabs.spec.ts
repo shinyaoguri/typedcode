@@ -15,6 +15,9 @@ import { clickMainMenuItem, templateFile, waitDialogClosed, waitDialogOpen } fro
  * 一覧は閉じた時刻の新しい順に、ファイル名・言語・閉じた時刻・イベント数を出す。開き直したタブは同じ中身と
  * イベント数でアクティブになり、一覧から消える。打鍵を続けた export は verify-cli (fast) で pass する。
  * 閉じたタブはリロードで開いたタブとして蘇らない (#145)。
+ *
+ * 最後のタブ・テンプレートの取り込みでも閉じたタブとして残る。前のセッションのタブを開き直したときの署名の sessionId は
+ * recovery-fresh.spec.ts が見る。操作は `helpers/closedTabs.ts`。
  */
 
 /** タブ 1 本分の中身とイベント数 (snapshot) */

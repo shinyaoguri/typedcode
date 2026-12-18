@@ -8,6 +8,10 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * 実物の SEB は動かさない。Playwright の WebKit に SEB の UA (`playwright.config.ts` の project `webkit-seb`) と
  * 偽の `window.SafeExamBrowser` を与え、打鍵 → export → verify-cli が通ることを見る。負の対照は、同じ WebKit で
  * SEB の UA だけを外したもの。project は WEBKIT=1 のときだけあるので、通常の E2E (Chromium) では走らない。
+ *
+ * project `webkit-seb` (`npm run test:webkit`) だけで走る。JavaScript の打鍵 → export → verify-cli (fast) が pass し、
+ * 打鍵が合成打鍵として残らない。負の対照では UA に `SEB/` が無ければ `unsupported-browser` で止まり、
+ * タブ・イベント・セッション DB が無い。
  */
 
 /** このページの origin にある、セッション DB (`typedcode-session*`) の名前。 */

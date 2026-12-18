@@ -286,6 +286,12 @@
                 <span class="run-files-count" data-role="input-count" hidden><i class="fas fa-arrow-up" aria-hidden="true"></i> <span data-role="number">0</span></span>
                 <span class="run-files-count" data-role="output-count" hidden><i class="fas fa-arrow-down" aria-hidden="true"></i> <span data-role="number">0</span></span>
               </button>
+              <!-- 一緒にコンパイルするファイル (#713)。自由利用のときだけ ProgramSourcesButton が hidden を外し、数と押せるか (C の .c のタブだけ) をアクティブなタブに合わせる -->
+              <button id="program-sources-btn" type="button" class="terminal-control-btn terminal-program-sources-btn" data-program-sources-count="0" data-program-sources-supported="false" disabled hidden>
+                <i class="fas fa-layer-group" aria-hidden="true"></i>
+                <span data-i18n="programSources.button">Sources</span>
+                <span class="program-sources-count" data-role="count">0</span>
+              </button>
               <button id="reset-runtime-btn" class="terminal-control-btn" data-i18n-title="terminal.resetRuntime" title="Reset Runtime">
                 <i class="fas fa-rotate"></i>
               </button>

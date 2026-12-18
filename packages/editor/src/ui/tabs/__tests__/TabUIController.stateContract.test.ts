@@ -146,6 +146,14 @@ describe('TabUIController visible tab name (#828)', () => {
     for (const el of els) expect(visibleName(el)).toBe(el.dataset.filename);
   });
 
+  it('renders a C header tab as name and .h with data-filename equal to the stored name (#713)', () => {
+    const container = render([tab('a', { filename: 'add.h', language: 'c' })], 'a');
+
+    const el = tabEls(container)[0]!;
+    expect([el.querySelector('.tab-filename')?.textContent, extensionSpan(el).textContent]).toEqual(['add', '.h']);
+    expect(el.dataset.filename).toBe('add.h');
+  });
+
   /** 拡張子込みの名前 (p1.c) のタブで改名を始め、入力欄に `value` を入れて `key` で終える */
   function editExtensionfulTab(value: string, key: 'Enter' | 'Escape') {
     const tabs = [tab('a', { filename: 'p1.c', language: 'c' })];
@@ -177,6 +185,16 @@ describe('TabUIController visible tab name (#828)', () => {
     expect(tabEl.querySelector('.tab-filename')?.textContent).toBe('plain');
     expect(extensionSpan(tabEl).textContent).toBe('.c');
     expect(tabEl.dataset.filename).toBe('plain.c');
+  });
+
+  it('shows a C tab renamed to a header name as the header, with data-filename equal to the new name (#713)', () => {
+    const { tabEl } = editExtensionfulTab('add.h', 'Enter');
+
+    expect([tabEl.querySelector('.tab-filename')?.textContent, extensionSpan(tabEl).textContent]).toEqual([
+      'add',
+      '.h',
+    ]);
+    expect(tabEl.dataset.filename).toBe('add.h');
   });
 
   it('restores the original visible name when the edit is cancelled with Escape', () => {
@@ -213,6 +231,14 @@ describe('tabDisplayParts', () => {
     });
   });
 
+  it('shows a C header tab with the .h extension instead of the language extension (#713)', () => {
+    expect(tabDisplayParts({ filename: 'add.h', language: 'c' })).toEqual({ name: 'add', extension: '.h' });
+    // C 以外の言語・名前が `.h` だけ・大文字の `.H` はヘッダとしない (shared の isCHeaderFilename と同じ)
+    expect(tabDisplayParts({ filename: 'add.h', language: 'cpp' })).toEqual({ name: 'add.h', extension: '.cpp' });
+    expect(tabDisplayParts({ filename: '.h', language: 'c' })).toEqual({ name: '.h', extension: '.c' });
+    expect(tabDisplayParts({ filename: 'ADD.H', language: 'c' })).toEqual({ name: 'ADD.H', extension: '.c' });
+  });
+
   it('joins back into tabFullFilename for every input', () => {
     const inputs = [
       { filename: 'p1', language: 'c' },
@@ -221,6 +247,8 @@ describe('tabDisplayParts', () => {
       { filename: 'a.py', language: 'c' },
       { filename: 'v1.2', language: 'c' },
       { filename: 'notes', language: 'no-such-language' },
+      { filename: 'add.h', language: 'c' },
+      { filename: 'add.h', language: 'cpp' },
     ];
     for (const input of inputs) {
       const { name, extension } = tabDisplayParts(input);
@@ -244,5 +272,10 @@ describe('tabFullFilename', () => {
 
   it('falls back to the txt extension for a language without a registered extension', () => {
     expect(tabFullFilename({ filename: 'notes', language: 'no-such-language' } as TabState)).toBe('notes.txt');
+  });
+
+  it('keeps the name of a C header tab as it is, like the export ZIP does (#713)', () => {
+    expect(tabFullFilename({ filename: 'add.h', language: 'c' } as TabState)).toBe('add.h');
+    expect(tabFullFilename({ filename: 'add.h', language: 'cpp' } as TabState)).toBe('add.h.cpp');
   });
 });

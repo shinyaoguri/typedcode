@@ -18,7 +18,7 @@
  * 同じ入力・同じ信頼・同じ方針・同じ評価時刻なら同じ結果を返す。
  *
  * 公式の検証器 (`packages/verify-cli/src/verify.ts`・`packages/verify/src/services/proofVerification.ts`) は
- * すべての proof をここへ渡す (#995)。editor の自己検証 (`packages/editor/src/export/selfVerify.ts`) も、legacy で記録した
+ * すべての proof を `@typedcode/verifier` (`packages/verifier`) 経由でここへ渡す (#995 / #1123。直接は呼ばない)。editor の自己検証 (`packages/editor/src/export/selfVerify.ts`) も、legacy で記録した
  * タブを含めてすべての proof をここへ渡す (#1034)。legacy 1.2.0 の検証器の中身 `verifyProofFile` は shared の内部で、
  * index から公開しない。
  */

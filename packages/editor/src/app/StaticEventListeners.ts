@@ -161,6 +161,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
       showLanguageDescriptionInTerminal(ctx, target.value);
       ctx.runtime.updateIndicator(target.value);
       ctx.runArgsButton?.refresh();
+      ctx.programSourcesButton?.refresh();
     }
   });
 

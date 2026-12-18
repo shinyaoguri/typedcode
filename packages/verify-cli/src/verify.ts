@@ -4,20 +4,14 @@
  */
 
 import {
-  verifyProofBySpec,
-  verifyEventArrayStructure,
   runAnalysis,
   deriveAssurance,
   summarizeAnalysisForAssurance,
   summarizeProcess,
   normalizeProofLanguage,
-  EXAM_AUTHORITY_KEYS,
-  CHECKPOINT_PUBLIC_KEYS,
-  trustedCheckpointKeyEnvironments,
   type ExamAuthorityKey,
   type SpecId,
   type SpecSupport,
-  type SpecVerificationContext,
   type ProofFile,
   type VerificationProgressCallback,
   type VerificationMode,
@@ -38,6 +32,8 @@ import {
   applyMonitoringPolicy,
   hasMonitoringPolicy,
 } from '@typedcode/shared';
+import { officialTrustSnapshot, type TrustSnapshot } from '@typedcode/verifier';
+import { verifyProofWithDetail } from '@typedcode/verifier/legacy-view';
 import { ProgressBar } from './progress.js';
 import { projectSpecResult, type LanguageHistoryEntry } from './specResult.js';
 
@@ -281,15 +277,16 @@ export function declaresNewFormat(json: unknown): boolean {
 }
 
 /**
- * 仕様別の入口に渡す信頼。鍵の一覧は絞らず、時刻証拠に数える環境の範囲を渡す (#987)。
- * staging の鍵は `--allow-staging-keys` のときだけ数える。一覧から除くと「registry に無い鍵」の失敗になる。
+ * 検証に渡す信頼。公式の registry と時刻証拠に数える環境の範囲は `@typedcode/verifier` の `officialTrustSnapshot` が決める
+ * (鍵の一覧は絞らず、staging の鍵は `--allow-staging-keys` のときだけ数える。#987)。テスト鍵の注入口 (CLI のフラグには
+ * 出さない) が渡されたら、その一覧で置き換える。
  */
-function trustInput(options: VerifyProofOptions): SpecVerificationContext['trust'] {
+function trustInput(options: VerifyProofOptions): TrustSnapshot {
+  const official = officialTrustSnapshot({ allowStagingKeys: options.allowStagingKeys === true, label: 'verify-cli' });
   return {
-    label: 'verify-cli',
-    checkpointKeys: options.signedCheckpointKeyRegistry ?? CHECKPOINT_PUBLIC_KEYS,
-    checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: options.allowStagingKeys === true }),
-    examAuthorityKeys: options.examAuthorityKeyRegistry ?? EXAM_AUTHORITY_KEYS,
+    ...official,
+    checkpointKeys: options.signedCheckpointKeyRegistry ?? official.checkpointKeys,
+    examAuthorityKeys: options.examAuthorityKeyRegistry ?? official.examAuthorityKeys,
   };
 }
 
@@ -306,11 +303,14 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     progressBar.update(current);
   };
 
-  // すべての proof を shared の仕様別の入口に渡す (#995)。版・仕様の識別と検証器の選択、問題パッケージの束縛の検証は入口が行う。
+  // すべての proof を `@typedcode/verifier` に渡す (中身は shared の仕様別の入口 `verifyProofBySpec`。#995 / #1123)。
+  // 版・仕様の識別と検証器の選択、問題パッケージの束縛の検証は入口が行う。
   // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
   // (`projectSpecResult` が失敗にする)。
-  const specResult = await verifyProofBySpec(proof, {
-    mode,
+  // verifier の mode は `full` / `fast` だけ。`audit` は shared の中でも `full` と同じ (PoSW を飛ばすのは `fast` だけ) なので
+  // `full` で渡す。出力の mode は CLI の値のまま
+  const { spec: specResult, events } = await verifyProofWithDetail(proof, {
+    mode: mode === 'fast' ? 'fast' : 'full',
     trust: trustInput(options),
     policy: {
       requireAnchorDensity: options.requireAnchorDensity,
@@ -328,10 +328,8 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
   if (evaluated) progressBar.complete();
   else console.log();
 
-  // 仕様の検証器に渡せた入力は、入口が events の構造を確かめている。渡せなかった入力 (対応していない版など) の events は
-  // 統計・分析が読める形のときだけ使う (読めない形なら空。結論は不合格のまま変わらない)
-  const events: ProofFile['proof']['events'] =
-    evaluated || verifyEventArrayStructure(rawEvents).valid ? proof.proof.events : [];
+  // events は verifier が選ぶ (`readableEvents`): 仕様の検証器に渡せた入力は入口が events の構造を確かめているのでそのまま、
+  // 渡せなかった入力 (対応していない版など) は統計・分析が読める形のときだけ使う (読めない形なら空。結論は不合格のまま変わらない)
   const eventCount = events.length;
 
   const { result, exam, spec, support, languageHistory, postHocUnchecked } = projectSpecResult({

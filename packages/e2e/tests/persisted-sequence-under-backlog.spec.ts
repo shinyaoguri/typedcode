@@ -17,6 +17,9 @@ import { allPassed, runVerifyCliWithResult } from './helpers/verifyCli.js';
  * 掃けるのを待たずにリロードする。
  *
  * 実時間で 1〜2 分かかる (PoSW を実際に回す) ので `@nightly`。
+ *
+ * 処理待ちが残るうちに IndexedDB の events が 0 から欠けずに続く (contentSnapshot を含む) ことと、
+ * 掃ける前に読み直しても gap が出ず、export が verify-cli (fast) を通ることを見る。
  */
 
 const CHUNK = 'v1 = v1 + 1;\n'.repeat(16).slice(0, 200);

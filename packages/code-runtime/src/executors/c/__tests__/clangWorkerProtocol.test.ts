@@ -50,6 +50,37 @@ describe('clangWorkerProtocol (#711)', () => {
     expect(run([{ path: 'a', bytes: [1] }])).toBeNull();
   });
 
+  it('accepts a run request whose program is absent or an entry name with files of a name and code, and drops any other shape (#713)', () => {
+    const run = (program: unknown) =>
+      parseClangWorkerRequest({ type: 'run', runId: 1, code: 'x', options: { program } });
+    expect(run(undefined)).not.toBeNull();
+    expect(run({ entryPath: 'main.c', files: [] })).not.toBeNull();
+    expect(run({ entryPath: 'main.c', files: [{ path: 'add.h', code: 'int add(int, int);' }] })).not.toBeNull();
+    expect(run(null)).toBeNull();
+    expect(run({ files: [] })).toBeNull();
+    expect(run({ entryPath: 1, files: [] })).toBeNull();
+    expect(run({ entryPath: 'main.c' })).toBeNull();
+    expect(run({ entryPath: 'main.c', files: { path: 'a.h', code: '' } })).toBeNull();
+    expect(run({ entryPath: 'main.c', files: [null] })).toBeNull();
+    expect(run({ entryPath: 'main.c', files: [{ path: 'a.h' }] })).toBeNull();
+    expect(run({ entryPath: 'main.c', files: [{ path: 1, code: '' }] })).toBeNull();
+  });
+
+  it('drops a result whose program source issues are not known reasons (#713)', () => {
+    const result = (programIssues: unknown) =>
+      parseClangWorkerEvent({
+        type: 'result',
+        runId: 1,
+        result: { success: false, exitCode: 1, stdout: '', stderr: '', programIssues },
+        runtimeCorrupted: false,
+      });
+    expect(result(undefined)).not.toBeNull();
+    expect(result([{ code: 'duplicate-path', path: 'a.c' }, { code: 'too-many-files' }])).not.toBeNull();
+    expect(result([{ code: 'output-dir-unavailable' }])).toBeNull();
+    expect(result([{ code: 'invalid-name', path: 1 }])).toBeNull();
+    expect(result('invalid-name')).toBeNull();
+  });
+
   it('drops a result whose output files or issues are not of the expected shape (#992)', () => {
     const result = (extra: Record<string, unknown>) =>
       parseClangWorkerEvent({

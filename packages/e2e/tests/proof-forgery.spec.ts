@@ -4,6 +4,8 @@ import { EditorApp, extractProofJson } from './helpers/app.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
+ * 敵対的パック (proof-forgery / tamper-detection / ai-bulk-insert / synthetic-keystroke) の一員。
+ *
  * 敵対的 (負のオラクル群): 本物の export 済み proof に対する代表的な偽造を verify-cli が
  * すべて拒否する (exit 1) うえで、**期待する検査で**落ちること (`--result-json` の `failedCheck`) を確認する。
  * 1 種でも素通りすると「壊れた検証器」になるし、別の検査で落ちているなら (たとえば入力が読めずに exit 1 に
@@ -18,6 +20,7 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * 自己申告値を合わせ直す偽造 (⑥⑦、#674) は legacy だけに掛ける: 合わせ直しには typingProofHash の式が要り、
  * typing-proof@1 の式 (`computeFinalHashV1`。正準化とドメイン分離) は shared のユニットの固定ベクタが縛る。
  */
+
 type Proof = Record<string, unknown>;
 interface Tp {
   /** legacy 1.2.0 の root の nonce */

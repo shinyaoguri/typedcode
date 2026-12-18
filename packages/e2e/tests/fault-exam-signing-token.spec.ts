@@ -17,6 +17,10 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * 「起動時に Workers へ届かない」は session/start だけを応答させない (`hang`) ことで作る。setOffline は
  * 読込後にだけ使う (fault-network.spec.ts と同じ。読込前に入れると Monaco などの読み込みまで遮断される)。
  * ここでは `online` イベントを起こすためだけに、塞ぎを外した後でオフライン → オンラインと切り替える。
+ *
+ * ゲートの人間確認 (`#exam-gate-attestation[data-attestation-state]`) が `pending` のまま解錠できる。塞ぎを外して `online` を起こした後の
+ * checkpoint が署名されると、verify-cli --exam-package (fast) が通る。
+ * fixture が無いとき CI では落とし (setup の配線の壊れ)、ローカルでは skip する。
  */
 
 const fixture = loadExamFixture();

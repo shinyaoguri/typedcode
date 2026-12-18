@@ -12,7 +12,7 @@
  * global-setup.ts (dev 設定の 3 台) と global-setup.build.ts (build 設定の workers。#560) がそれを読み
  * (observeServer)、ここの checkServerIdentities で照合して、合わなければ
  * テストを 1 本も走らせずに落とす。setup-env.mjs と同じく、判定は副作用の無い関数に置き、
- * ネットワークと git の呼び出しは引数で差し替えられるようにする。
+ * ネットワークと git の呼び出しは引数で差し替えられるようにする。テストは server-identity.test.mjs (node --test)。
  */
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../../scripts/worktree-id.mjs';
 

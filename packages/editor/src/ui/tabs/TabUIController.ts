@@ -4,10 +4,13 @@
  */
 
 import type { TabManager, TabState } from './TabManager.js';
-import { escapeHtml } from '@typedcode/shared';
+import { escapeHtml, isCHeaderFilename } from '@typedcode/shared';
 import { getLanguageDefinition, FILE_EXTENSIONS } from '../../config/SupportedLanguages.js';
 import { t } from '../../i18n/index.js';
 import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
+
+/** C のヘッダのタブに見せる拡張子 (#713) */
+const C_HEADER_EXTENSION = '.h';
 
 /**
  * タブに描く名前の 2 つの部分 (`.tab-filename` と `.tab-extension`)。つなげると tabFullFilename と一致する。
@@ -15,8 +18,13 @@ import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
  * `tab.filename` は拡張子なし (`Untitled-1`) でも拡張子込み (class の starter・テンプレート・exam の
  * `p1.c`、改名で入れた `q.c`) でも入ってくるので、既にその言語の拡張子で終わっていれば name から外す
  * (外さずに拡張子を並べると `p1.c.c` と見える。#828)。別の拡張子 (`a.py` の c タブ) は name に残す。
+ * C のヘッダ (言語 `c` で `.h` で終わる名前。shared の `isCHeaderFilename`) は拡張子を `.h` にする (`add.h` →
+ * `add` + `.h`。#713)。export の ZIP の名前 (`withLanguageExtension`) と同じ規則で、`add.h.c` と見せない。
  */
 export function tabDisplayParts(tab: Pick<TabState, 'filename' | 'language'>): { name: string; extension: string } {
+  if (isCHeaderFilename(tab.filename, tab.language)) {
+    return { name: tab.filename.slice(0, -C_HEADER_EXTENSION.length), extension: C_HEADER_EXTENSION };
+  }
   const extension = `.${FILE_EXTENSIONS[tab.language] ?? 'txt'}`;
   const name = tab.filename.endsWith(extension) ? tab.filename.slice(0, -extension.length) : tab.filename;
   return { name, extension };

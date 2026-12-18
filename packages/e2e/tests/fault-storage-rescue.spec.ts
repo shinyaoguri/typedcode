@@ -17,6 +17,8 @@ import { injectQuotaExceeded, quotaFailureCount } from './helpers/faults.js';
  *   問題パネル (`#problem-rescue-btn`。提出の入口の隣) から出す
  *
  * 救出 ZIP は verify-cli に通さない (検証できるものではないことが仕様。証明の export は fault-storage.spec.ts)。
+ *
+ * casual は 2 タブで確かめる。exam の分は fixture が無いとき CI では落とし (setup の配線の壊れ)、ローカルでは skip する。
  */
 
 interface RescueManifest {

@@ -35,6 +35,12 @@ import {
  * `data-exec-outcome`。packages/editor/AGENTS.md「状態契約」) で読み、翻訳テキストに依存しない。
  * ターミナルの中身はユーザーコードが出した文字列と executor の英語固定の行だけを読む。
  * タイムアウトと出力予算は dev 限定フック `window.__tcExecLimits` で縮める。
+ *
+ * 補足: 同期ループ中も記録が進むことはテスト側の watchdog で見る。`/author` は OPFS の教材フォルダを開いて初期コードの
+ * 文書を実行する (教材に種類が試験の試験定義を置き、書き出しのパネルに `#author-jwk` の欄を出す = #797)。
+ * 停止 → 即再実行は、再実行の出力を上限付きで待ち、初回の ID が混ざらないことを見る (runner のページの読み込みを
+ * route で遅らせた変種も持つ = #1004)。異常はエラーのマーカーの行も見る。`/author` の「停止」(`#author-stop-btn`) は
+ * 実行中だけ押せ、止めると aborted で検証を始められる。C の実行系の読み込み中に止めても排他が外れる (#820)。
  */
 
 const TERMINAL = '#xterm-container';

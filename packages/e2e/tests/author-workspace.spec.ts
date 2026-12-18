@@ -29,6 +29,12 @@ import {
  * OPFS のハンドルは権限が常に granted なので、権限が prompt のときの経路 (ボタンのクリックで requestPermission)
  * はユニットテスト (folderAccess.test.ts) が担う。dev フックを使うので dev サーバ向けの設定でだけ走る
  * (playwright.build.config.ts は production-build.spec だけを選ぶ)。
+ *
+ * 確かめること: 開く・編集・保存・ページの読み直し後の前回のフォルダでの再開、問題の作成と要素の追加、未保存の印と
+ * 外部の変更での競合 (上書きしない・上書きする・読み直す)、分割とプレビュー。
+ * Markdown のプレビュー (#1082): 分割の隣で別の文書を 1 文字ずつ 10 回打っても、右の `.author-preview` 直下の子要素が
+ * 置き換わらない (MutationObserver の childList で数える)。同じ文書を左右で開いて空にする・元に戻す・競合からの読み直し・
+ * 表示の作り直しがすぐ右に出る。危険な属性・要素 (onerror・onclick・script・javascript: のリンク) を除いて描く。
  */
 
 /** OPFS の中に置くテスト用の教材フォルダ名 (テストごとに作り直す) */
