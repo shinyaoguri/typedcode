@@ -14,8 +14,9 @@ import {
  * 実物の clang のコンパイラ診断がターミナルとエディタのマーカーに届くことの nightly 検査 (#708)。
  *
  * unit (`CExecutor.test.ts` の `compiler diagnostics (#708)`・`CodeExecutionController.compilerDiagnostics.test.ts`) は
- * 偽の SDK で経路を固定している。ここでは本物の clang 16 (Wasmer) が出す stderr の形 (`/workspace/main.c:3:24: warning:`)
- * と、コンパイルを `spawn({ stderr: 'capture' })` + `wait()` で起こしたときに stderr が実際に取れることを確かめる。
+ * 偽の SDK で経路を固定している。ここでは本物の clang (Wasmer) が出す stderr の形 (`/workspace/main.c:3:24: warning:`)
+ * と、コンパイル (ドライバの子プロセスの cc1 と wasm-ld。#573) を `spawn({ stderr: 'capture' })` + `wait()` で起こしたときに
+ * stderr が実際に取れることを確かめる。
  * - 警告だけのコンパイルは実行まで進んで success のまま、警告がターミナルに 1 回出て、元のソースの行に warning のマーカーが付く。
  *   次の実行で古いマーカーは消える
  * - ターミナルは見えている行 (xterm の DOM の行) だけを読むので、パネルを広げ (`enlargeTerminal`)、診断の行数も
@@ -26,7 +27,7 @@ import {
  *
  * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。本番ビルドでの同じ経路は production-build.spec.ts の
- * `@nightly` が見る。C++ は `<iostream>` だとコンパイルが終わらない (#573) ので `<cstdio>` で書く。
+ * `@nightly` が見る。C++ は C と同じ診断の形にするため `<cstdio>` で書く。
  */
 
 test.describe.configure({ timeout: 360_000 });

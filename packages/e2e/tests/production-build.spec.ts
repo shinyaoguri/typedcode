@@ -990,8 +990,8 @@ test('production build: @nightly C の hello が Wasmer の clang でコンパ�
 
 /**
  * C++ も同じ実行系の Worker (と Wasmer の worker) で動く。`'unsafe-eval'` を足すのは Wasmer の worker のディレクトリだけ
- * なので (#897)、C と同じく本番の配信ヘッダの下でコンパイルと実行が通ることを見る。`<iostream>` はコンパイルが終わらない
- * (#573) ので、`printf` を宣言して使う。clang の webc を外部から取るので `@nightly`。
+ * なので (#897)、C と同じく本番の配信ヘッダの下でコンパイルと実行が通ることを見る。C++ の標準ライブラリ (`<iostream>`。
+ * #573) がリンクまで通ることも合わせて見る。clang の bundle を外部から取るので `@nightly`。
  */
 test('production build: @nightly C++ の hello が Wasmer の clang でコンパイルされて実行され、success で終わる (#897)', async ({
   page,
@@ -1006,9 +1006,11 @@ test('production build: @nightly C++ の hello が Wasmer の clang でコンパ
   await app.focusEditor();
   await page.keyboard.press('Control+A');
   await page.keyboard.press('Delete');
-  // dev フックは dist に無いので打鍵で入れる。自動インデントを通らないよう 1 行にし、C++ でしか通らない lambda で値を作る
+  // dev フックは dist に無いので打鍵で入れる。自動インデントを通らないよう本体は 1 行にし、C++ でしか通らない lambda で値を作る
+  await page.keyboard.type('#include <iostream>');
+  await page.keyboard.press('Enter');
   await page.keyboard.type(
-    'extern "C" int printf(const char *, ...);int main(){auto f=[](int a){return a*7;};printf("hello-cpp-%d\\n", f(6));return 0;}'
+    'int main(){auto f=[](int a){return a*7;};std::cout<<"hello-cpp-"<<f(6)<<std::endl;return 0;}'
   );
 
   const terminal = page.locator('#xterm-container');
