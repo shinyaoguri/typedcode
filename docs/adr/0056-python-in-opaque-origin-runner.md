@@ -49,7 +49,7 @@ ADR-0047 は Python (Pyodide) をメインスレッドから専用の module Wor
 1. **構成**: Python は、親が作る hidden の iframe (`sandbox="allow-scripts"`・`allow="cross-origin-isolated"`・`srcdoc`) の中の classic Worker でだけ動く。**同じ origin で Python を動かす経路は製品コードに残さない** (`pythonWorker.ts` は削除)
 2. **fail closed**: runner が cross-origin isolated でない・準備の応答が上限までに来ない・Worker が落ちた、のどれでも、iframe を除去してエラーで終える。同じ origin の Worker での実行へは戻さない
 3. **stdin**: SAB は runner が作って Worker と共有する。親は、ターミナルが確定した行と EOF (#707 の `InteractiveStdin`) を postMessage で runner へ送る。親は SAB を持たない
-   - **追記 (#1050)**: SAB は runner の文書ではなく、runner が起こした Worker 同士の間でだけ共有する。WebKit (Safe Exam Browser。ADR-0064) では、opaque origin の runner の文書と Worker の間で SAB を受け渡せない (文書から Worker へは DataCloneError、Worker から文書へは届かない)。Worker 同士 (MessageChannel) なら受け渡せ、`Atomics.wait` / `notify` も通る (Playwright の WebKit で実測。Chromium も同じ)。そこで、Pyodide の Worker が run ごとに SAB を作り、runner が並べて起こす stdin の書き手の Worker へ渡す。runner は親から来た行を書き手へ中継するだけで、SAB に触れない。runner が isolated かどうか (準備の応答) も、文書の `crossOriginIsolated` (WebKit では false になる) ではなく、検査用の Worker 2 本で同じ形の受け渡しが通るかで確かめ、通らなければ今までどおり実行しない。iframe の属性・opaque origin・CSP・親から渡すもの・fail closed は変えていない
+   - **追記 (#1050)**: SAB は runner の文書ではなく、runner が起こした Worker 同士の間でだけ共有する。WebKit (Safe Exam Browser。ADR-0064) では、opaque origin の runner の文書と Worker の間で SAB を受け渡せない (文書から Worker へは DataCloneError、Worker から文書へは届かない)。Worker 同士 (MessageChannel) なら受け渡せ、`Atomics.wait` / `notify` も通る (Playwright の WebKit で実測。Chromium も同じ)。そこで、Pyodide の Worker が run ごとに SAB を作り、runner が並べて起こす stdin の書き手の Worker へ渡す。runner は親から来た行を書き手へ中継するだけで、SAB に触れない。runner が isolated かどうか (準備の応答) も、文書の `crossOriginIsolated` (WebKit では false になる) ではなく、検査用の Worker 2 本で同じ形の受け渡しが通るかで確かめ、通らなければ今までどおり実行しない。iframe の属性・opaque origin・CSP・親から渡すもの・fail closed は変えていない。WebKit で runner が別のプロセスになるかは確かめていない (Consequences の「実行コードが高精度のタイマーと SAB を持つ」の追記)
 4. **親から渡すもの**: コード・パッケージ名・stdin の行・出力の予算だけ。proof・sessionStartToken・鍵・DB 名は渡さない
 5. **親が受け取るものの検査**: 送り手が runner の window (`e.source`) で、origin が `'null'` (opaque origin) であること。そのうえで、runner ごとの ID・run の番号・`type` の許可リスト・各フィールドの型と長さ (65,536 文字まで) を検査し、知っているフィールドだけを写す。**runner と Worker の中は実行コードの支配下にあるとみなす**: 親は、型と長さを通ったメッセージの中身を「実行コードの出力」として扱い、それ以上は信用しない (下の「既知の限界」)
 6. **CSP と通信の権限** (runner の `meta`):
@@ -77,8 +77,9 @@ ADR-0047 は Python (Pyodide) をメインスレッドから専用の module Wor
 - **PyPI への通信が開いている**: micropip のために許しているので、実行コードは `pypi.org` と `files.pythonhosted.org` へ GET を送れる (URL に情報を載せられる)。通信の方針は #723 で扱う
 - **任意の外部通信ができなくなる**: 実行コードから外部の API を叩く演習は動かなくなる (利用者に見える変更)
 - **実行コードが高精度のタイマーと SAB を持つ**: runner に cross-origin isolation を与えるため。本体の Chromium では runner が別プロセスになることを実測したが、ほかのブラウザのプロセス分離は確かめていない
+  - 追記 (#1050): SEB の WebKit (ADR-0064) で Python が動くようになったので、この限界は実際に使われる条件になった。WebKit で runner が親 (editor) と別のプロセスになるかは確かめていない (Playwright の WebKit でも、実機の SEB でも)。別のプロセスにならなければ、高精度のタイマーと SAB を持つ実行コードが、Spectre 型の読み出しで同じプロセスにある editor のメモリに届く余地が残る
 - **Chromium 以外は未実測**: opaque origin の iframe に `allow="cross-origin-isolated"` で isolation が付かないブラウザでは、Python は fail closed でエラーになる。editor は Chromium 系以外を起動時に止める (#596 / ADR-0033) ので、対象外
-  - 追記 (#1050): SEB の WebKit (ADR-0064) は通すようになった。WebKit では runner の文書の `crossOriginIsolated` が false だが、決定 3 の追記の形で動く (Playwright の WebKit で実測)
+  - 追記 (#1050): SEB の WebKit (ADR-0064) は通すようになった。WebKit では runner の文書の `crossOriginIsolated` が false だが、決定 3 の追記の形で動く (Playwright の WebKit で実測)。WebKit のプロセス分離は確かめていない (上の「実行コードが高精度のタイマーと SAB を持つ」の追記)
 - Worker のソースと stdin のチャネルを文字列定数で持つ (opaque origin の Blob から module Worker を起動できないため)。型検査が効かないので、ユニットテストは文字列を `vm` で動かして確かめる
 - `=> 値` と traceback は出力の予算の外で、65,536 文字に切り詰める
 
