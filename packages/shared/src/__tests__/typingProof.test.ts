@@ -527,6 +527,16 @@ describe('TypingProof', () => {
       expect(result.valid).toBe(true);
     });
 
+    it('verifies a chain whose codeExecution start carries the sources of a multi-source run (#713)', async () => {
+      await proof.recordEvent({
+        type: 'codeExecution',
+        data: { phase: 'start', filename: 'main.c', language: 'c', sources: ['main.c', 'add.c', 'add.h'] },
+      });
+
+      const result = await verifyChain(proof.events, undefined, SKIP_MOCKED_POSW);
+      expect(result.valid).toBe(true);
+    });
+
     it('should verify multiple events chain', async () => {
       await proof.recordEvent({ type: 'contentChange', data: 'a' });
       await proof.recordEvent({ type: 'contentChange', data: 'b' });

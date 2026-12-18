@@ -21,6 +21,8 @@ import { getJavaScriptExecutor } from '../executors/javascript/JavaScriptExecuto
 import { getTypeScriptExecutor } from '../executors/typescript/TypeScriptExecutor.js';
 import { getPythonExecutor } from '../executors/python/PythonExecutor.js';
 import { getExecutionLimits } from '../executors/sandbox/limits.js';
+// 名前の定数だけを読む (SDK を連れてこない。#617)
+import { C_SOURCE_FILE, CPP_SOURCE_FILE } from '../executors/c/workspaceLayout.js';
 
 /** コンパイラの取得の失敗 (#1069)。`onClangFetchFailed` の受け手 (editor の読み込みの表示) が読む */
 export type { ClangFetchFailure, ClangFetchFailureKind } from '../executors/c/errors.js';
@@ -67,6 +69,20 @@ export function supportsInputFiles(language: string): boolean {
   return INPUT_FILES_LANGUAGES.includes(language);
 }
 
+/** 複数のソースをまとめてコンパイルできる言語 (#713。C だけ。C++ は対象外)。ほかの言語では渡さず、その旨をターミナルに出す */
+export const PROGRAM_SOURCES_LANGUAGES: readonly string[] = ['c'];
+
+/** 言語が複数のソースからなるプログラム (#713) を受け取れるか */
+export function supportsProgramSources(language: string): boolean {
+  return PROGRAM_SOURCES_LANGUAGES.includes(language);
+}
+
+/**
+ * program を渡さない run の診断のうち、所有タブに付けてよいファイル (#713)。単一ファイルの run が置く利用者のソースの
+ * 名前で、入力ファイル (#992) のヘッダなど、ほかのファイルの診断を所有タブの行に付けない (`file` の無い診断は付ける)
+ */
+const SINGLE_SOURCE_FILES: ReadonlySet<string> = new Set([C_SOURCE_FILE, CPP_SOURCE_FILE]);
+
 /**
  * ターミナルに出す引数 (#712) や入力ファイルのパス (#992) の 1 つを JSON の文字列にする。`JSON.stringify` は C1 制御文字
  * (U+0080〜U+009F) をそのまま残し、xterm は U+009B を CSI として解釈するので、値で端末の表示を
@@ -77,6 +93,68 @@ function quoteForTerminal(value: string): string {
     /[\u0080-\u009f]/g,
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
   );
+}
+
+/** 複数のソース (#713) を要素ごとに写す (呼び出し側の配列・要素を後から変えても、写しは変わらない) */
+function copyProgram(program: ExecutionProgram): ExecutionProgram {
+  return {
+    entryPath: program.entryPath,
+    files: program.files.map(({ path, code, tabId }) => (tabId === undefined ? { path, code } : { path, code, tabId })),
+  };
+}
+
+/** 選んだファイルのタブ (#713)。所有タブ・重複・タブの無いファイルを除く */
+function programFileTabs(program: ExecutionProgram | undefined, ownerTabId: string | undefined): string[] {
+  const tabs = new Set<string>();
+  for (const { tabId } of program?.files ?? []) {
+    if (tabId !== undefined && tabId !== ownerTabId) tabs.add(tabId);
+  }
+  return [...tabs];
+}
+
+/**
+ * 診断のマーカーを付けるタブ。`null` は付け先が無い (捨てる)。`undefined` は所有タブを持たない run の所有タブ
+ * (`onShowErrors` に従来どおり渡す)
+ */
+type MarkerTabOf = (error: ParsedError) => string | undefined | null;
+
+/**
+ * run の開始時に、診断のマーカーを付けるタブの決め方を固定する (#713)。
+ *
+ * - 複数のソースの run: 入口の名前 → 所有タブ、選んだファイルの名前 → そのタブ、の表で決める。表に無いファイル
+ *   (システムのヘッダ・入力ファイルのヘッダ・タブの無いファイル) の診断は捨てる。`file` の無い診断は所有タブ
+ * - 単一ファイルの run: `file` が無いか、利用者のソースの名前 (`main.c` / `main.cpp`) の診断だけを所有タブに付ける
+ *   (今までの「main.c の診断だけが所有タブに付く」と同じ。JavaScript / TypeScript / Python の診断は `file` が無い)
+ */
+function markerTabResolver(program: ExecutionProgram | undefined, ownerTabId: string | undefined): MarkerTabOf {
+  if (!program) {
+    return (error) => (error.file === undefined || SINGLE_SOURCE_FILES.has(error.file) ? ownerTabId : null);
+  }
+  const tabs = new Map<string, string | undefined>();
+  for (const { path, tabId } of program.files) {
+    if (tabId !== undefined) tabs.set(path, tabId);
+  }
+  tabs.set(program.entryPath, ownerTabId);
+  return (error) => {
+    if (error.file === undefined) return ownerTabId;
+    return tabs.has(error.file) ? tabs.get(error.file) : null;
+  };
+}
+
+/** 診断をマーカーを付けるタブごとに分ける (タブは最初に出てきた順、各タブの中は元の順)。付け先の無い診断は捨てる */
+function groupByMarkerTab(
+  errors: readonly ParsedError[],
+  markerTabOf: MarkerTabOf
+): Map<string | undefined, ParsedError[]> {
+  const groups = new Map<string | undefined, ParsedError[]>();
+  for (const error of errors) {
+    const tabId = markerTabOf(error);
+    if (tabId === null) continue;
+    const group = groups.get(tabId);
+    if (group) group.push(error);
+    else groups.set(tabId, [error]);
+  }
+  return groups;
 }
 
 /** 実行が作ったファイル (#992) */
@@ -122,11 +200,13 @@ export interface CodeExecutionCallbacks {
     ownerTabId: string | undefined
   ) => void;
   /**
-   * 実行の診断をマーカーにする / 消す。`ownerTabId` は onRecordEvent と同じ run の所有タブで、
-   * マーカーは表示中のタブではなくこのタブのモデルに付ける・消す (#741)。消すのはこのタブの次の run の開始時。
+   * 実行の診断をマーカーにする / 消す。`tabId` はマーカーを付ける・消すタブで、単一ファイルの run は所有タブ
+   * (onRecordEvent と同じ)、複数のソースの run (#713) ではその診断のファイルのタブ。マーカーは表示中のタブではなく
+   * このタブのモデルに付ける・消す (#741)。付けるのはタブごとに 1 回ずつ (同じ stderr の中では出てきた順)。
+   * 消すのは run の開始時で、所有タブと、複数のソースの run ではそれぞれのファイルのタブ
    */
-  onShowErrors?: (errors: ParsedError[], ownerTabId: string | undefined) => void;
-  onClearErrors?: (ownerTabId: string | undefined) => void;
+  onShowErrors?: (errors: ParsedError[], tabId: string | undefined) => void;
+  onClearErrors?: (tabId: string | undefined) => void;
   /**
    * 生成物 (#992) を受け取る。`inputFiles` を渡した run のプログラムが終わったときに 1 回、`onRunEnd` より前に呼ぶ
    * (終了コードは問わない。何も書かれていなければ空)。停止した run・古い run・コンパイルに失敗した run では呼ばない。
@@ -156,6 +236,29 @@ export interface ExecutionTarget {
    * 実行の入力 (stdin・args と同じ扱い) で、proof には記録しない
    */
   inputFiles?: readonly ExecutionFile[];
+  /**
+   * 一緒にコンパイルするファイル (#713)。C だけが受け取る (ほかの言語では渡さず、その旨をターミナルに出す)。
+   * run() の開始時に複製して固定するので、実行中に呼び出し側の配列や要素 (名前・内容) を変えても、その run には効かない。
+   * 省略すると従来の単一ファイルの実行。記録には start の `sources` (名前の一覧) だけが載る
+   */
+  program?: ExecutionProgram;
+}
+
+/** 複数のソースからなる C のプログラム (#713) の、ほかのファイル 1 つ */
+export interface ExecutionProgramFile {
+  /** `/workspace/` の直下に置く名前 (拡張子込み。`.c` / `.h`) */
+  path: string;
+  code: string;
+  /** そのファイルのタブ (診断のマーカーを付ける先)。無ければ、そのファイルの診断はマーカーにしない */
+  tabId?: string;
+}
+
+/** 複数のソースからなる C のプログラム (#713) */
+export interface ExecutionProgram {
+  /** 入口のファイル名 (`.c`)。`ExecutionTarget.code` をこの名前で置く。診断は所有タブに付ける */
+  entryPath: string;
+  /** 入口以外のファイル */
+  files: readonly ExecutionProgramFile[];
 }
 
 export class CodeExecutionController {
@@ -252,6 +355,8 @@ export class CodeExecutionController {
     const args = target.args ? [...target.args] : [];
     // 入力ファイルも同じ (#992)。`slice` は、呼び出し側が大きなバッファの一部を渡していても、その範囲だけを写す
     const inputFiles = target.inputFiles?.map(({ path, bytes }) => ({ path, bytes: bytes.slice() }));
+    // 複数のソース (#713) も同じ。名前・内容・タブを要素ごとに写す (実行中の編集・改名・タブの削除が混ざらない)
+    const program = target.program && copyProgram(target.program);
     if (this.isRunning) {
       this.callbacks.onNotification?.(this.translate('alreadyRunning'));
       return;
@@ -285,10 +390,16 @@ export class CodeExecutionController {
     const needsRecovery = executor.isRuntimeCorrupted?.() ?? false;
 
     const ownerTabId = target.ownerTabId;
+    // 複数のソース (#713) は対応する言語 (C) のときだけ渡す。渡さなければ、ほかはすべて従来の単一ファイルの run と同じ
+    const programPassed = program && supportsProgramSources(target.language) ? program : undefined;
+    const sources = programPassed && [programPassed.entryPath, ...programPassed.files.map(({ path }) => path)];
     this.currentExecutor = executor;
     this.isRunning = true;
     this.callbacks.onRunStart?.();
     this.callbacks.onClearErrors?.(ownerTabId);
+    // 選んだファイルのタブのマーカーも、この run の開始時に消す (所有タブは上で消した)
+    for (const tabId of programFileTabs(programPassed, ownerTabId)) this.callbacks.onClearErrors?.(tabId);
+    const markerTabOf = markerTabResolver(programPassed, ownerTabId);
 
     const isCompiled = this.isCompiled(target.language);
     const langName = executor.config.name;
@@ -306,6 +417,15 @@ export class CodeExecutionController {
       this.terminal?.writeInfo(`$ Compiling ${langName} program (${target.filename})...\n`);
     } else {
       this.terminal?.writeInfo(`$ Running ${langName} (${target.filename})...\n`);
+    }
+
+    // 複数のソース (#713) も黙って捨てない: 使うならファイルの一覧を、渡せない言語ならその旨を 1 行出す
+    if (sources) {
+      this.terminal?.writeInfo(`$ Sources (${sources.length}): [${sources.map(quoteForTerminal).join(',')}]\n`);
+    } else if (program) {
+      this.terminal?.writeInfo(
+        `$ Program sources are not supported for ${langName}; running ${target.filename} alone\n`
+      );
     }
 
     // 引数 (#712) は黙って捨てない: 渡すならその値を、渡せない言語ならその旨を 1 行出す
@@ -327,10 +447,18 @@ export class CodeExecutionController {
         this.terminal?.writeInfo(`$ Input files are not supported for ${langName}; running without them\n`);
       }
     }
-    // どちらも無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)
+    // どれも無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)。複数のソースのタブは実行系に渡さない
     const passed: ExecutionOptions = {
       ...(argsSupported && args.length > 0 ? { args } : {}),
       ...(filesSupported && inputFiles ? { inputFiles } : {}),
+      ...(programPassed
+        ? {
+            program: {
+              entryPath: programPassed.entryPath,
+              files: programPassed.files.map(({ path, code }) => ({ path, code })),
+            },
+          }
+        : {}),
     };
     const runOptions = Object.keys(passed).length > 0 ? passed : undefined;
 
@@ -343,6 +471,8 @@ export class CodeExecutionController {
           phase: 'start',
           filename: target.filename,
           language: target.language,
+          // 複数のソースの run (#713) だけ、置いたファイルの名前 (入口が先頭)。result には載せない
+          ...(sources ? { sources } : {}),
         },
         description: this.translate('codeExecution', { filename: target.filename }),
       },
@@ -426,9 +556,9 @@ export class CodeExecutionController {
         onStderr: (text: string) => {
           if (!isCurrent()) return;
           this.terminal?.writeError(text);
-          const errors = executor.parseErrors(text) ?? [];
-          if (errors.length > 0) {
-            this.callbacks.onShowErrors?.(errors, ownerTabId);
+          // マーカーを付けるタブごとに分けて、タブごとに 1 回渡す (#713。付け先の無い診断は捨てる)
+          for (const [tabId, errors] of groupByMarkerTab(executor.parseErrors(text) ?? [], markerTabOf)) {
+            this.callbacks.onShowErrors?.(errors, tabId);
           }
         },
         onStdinReady: (stdin: InteractiveStdin) => {

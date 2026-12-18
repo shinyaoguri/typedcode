@@ -213,6 +213,11 @@ export interface CodeExecutionEventData {
   exitCode?: number | null;
   /** phase 'result' のみ。start からの経過 ms。 */
   elapsedMs?: number;
+  /**
+   * phase 'start' のみ。複数のソースをまとめた実行 (#713) で、sandbox に置いたファイルの名前の全部 (入口が先頭)。
+   * 単一ファイルの実行には無い。加算的な欄で PROOF_FORMAT_VERSION は据え置き
+   */
+  sources?: string[];
 }
 
 /**

@@ -11,6 +11,7 @@
  */
 
 import { INPUT_FILE_ISSUE_CODES, OUTPUT_FILE_ISSUE_CODES } from '../files/executionFiles.js';
+import { PROGRAM_SOURCE_ISSUE_CODES } from '../files/programSources.js';
 import type { ExecutionOptions, ExecutionResult, InitializationProgress } from '../interfaces/ILanguageExecutor.js';
 import { CLANG_FETCH_FAILURE_KINDS, type ClangFetchFailure } from './errors.js';
 
@@ -103,6 +104,20 @@ function isValidFiles(value: unknown): boolean {
   );
 }
 
+/**
+ * 複数のソース (#713) の形。省略か、文字列の `entryPath` と、文字列の `path` / `code` の組の配列の `files`
+ * (名前の中身は executor の検査 `checkProgramSources` が見る)
+ */
+function isValidProgram(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) &&
+      typeof value.entryPath === 'string' &&
+      Array.isArray(value.files) &&
+      value.files.every((file) => isRecord(file) && typeof file.path === 'string' && typeof file.code === 'string'))
+  );
+}
+
 /** ファイルを断った・回収できなかった理由 (#992) の形。省略か、知っているコードの配列 */
 function isValidIssues(value: unknown, codes: readonly string[]): boolean {
   return (
@@ -173,7 +188,8 @@ export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
         typeof data.runtimeCorrupted === 'boolean' &&
         isValidFiles(data.result.outputFiles) &&
         isValidIssues(data.result.inputIssues, INPUT_FILE_ISSUE_CODES) &&
-        isValidIssues(data.result.outputIssues, OUTPUT_FILE_ISSUE_CODES)
+        isValidIssues(data.result.outputIssues, OUTPUT_FILE_ISSUE_CODES) &&
+        isValidIssues(data.result.programIssues, PROGRAM_SOURCE_ISSUE_CODES)
         ? (data as ClangWorkerEvent)
         : null;
     default:
@@ -195,7 +211,8 @@ export function parseClangWorkerRequest(data: unknown): ClangWorkerRequest | nul
         typeof data.code === 'string' &&
         isRecord(data.options) &&
         isValidArgs(data.options.args) &&
-        isValidFiles(data.options.inputFiles)
+        isValidFiles(data.options.inputFiles) &&
+        isValidProgram(data.options.program)
         ? (data as ClangWorkerRequest)
         : null;
     case 'stdin-line':

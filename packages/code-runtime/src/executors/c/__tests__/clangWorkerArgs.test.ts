@@ -129,3 +129,45 @@ describe('input and output files through the C/C++ worker (#992)', () => {
     worker.terminate();
   });
 });
+
+describe('a C program of several sources through the C/C++ worker (#713)', () => {
+  const ioCallbacks: ExecutionCallbacks = { onStdout: () => {}, onStderr: () => {} };
+
+  it('delivers the entry name and the chosen files to the run of the executor inside the worker', async () => {
+    const { executor: hosted, received } = fakeHostedExecutor();
+    const worker = connectedWorker(hosted);
+    const executor = new ClangWorkerExecutor(C_EXECUTOR_CONFIG, 'c', () => worker, memoryStore());
+    await executor.initialize();
+    const program = { entryPath: 'main.c', files: [{ path: '足し 算.h', code: 'int add(int, int);\n' }] };
+
+    const result = executor.run('x', ioCallbacks, { program });
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    await result;
+
+    expect(received[0]?.program).toEqual({
+      entryPath: 'main.c',
+      files: [{ path: '足し 算.h', code: 'int add(int, int);\n' }],
+    });
+    worker.terminate();
+  });
+
+  it('returns the reasons the executor inside the worker rejected the source names to the caller', async () => {
+    const reported: ExecutionResult = {
+      success: false,
+      exitCode: 1,
+      stdout: '',
+      stderr: '',
+      error: 'Program sources were rejected (bad-extension)',
+      outcome: 'error',
+      programIssues: [{ code: 'bad-extension', path: 'notes.txt' }],
+    };
+    const worker = connectedWorker(fakeHostedExecutor(reported).executor);
+    const executor = new ClangWorkerExecutor(C_EXECUTOR_CONFIG, 'c', () => worker, memoryStore());
+    await executor.initialize();
+
+    await expect(
+      executor.run('x', ioCallbacks, { program: { entryPath: 'main.c', files: [{ path: 'notes.txt', code: '' }] } })
+    ).resolves.toStrictEqual(reported);
+    worker.terminate();
+  });
+});

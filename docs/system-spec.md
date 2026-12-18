@@ -117,7 +117,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - **環境/自動化**: `environmentProbe` (起動時ワンショット。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が消費。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
 - **認証**: `humanAttestation`, `preExportAttestation`, `termsAccepted`
 - **振り返り**: `reflectionNote` (提出前セルフレビューで学生が任意に書く振り返り。チェーンに焼かれ改ざん検出つき。空文字は記録しない。ADR-0022)
-- **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当), `terminalInput`
+- **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの名前の全部 `sources` (入口が先頭) を持つ。加算的な欄で、単一ファイルの実行には無い), `terminalInput`
 - **キャプチャ**: `screenshotCapture`, `screenShareStart`, `screenShareStop`, `screenShareOptOut`
 - **セッション**: `sessionResumed`, `copyOperation`
 - **言語 (typing-proof@1 だけ)**: `languageSet` (言語の決定・変更。#731、§4.11。legacy 1.2.0 の proof には現れず、仕様別の入口は持つ 1.2.0 の proof を構造不正にする)
@@ -632,11 +632,11 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 
 proof を検証しても、同梱ソースが `proof.content` と同じである保証にはならない。ZIP からソースを取り出して採点する運用で「検証したもの」と「採点するもの」がずれないよう、検証器 (verify-cli / verify Web) は同梱ソースを `proof.content` と照合する。実装は shared の `matchSubmissionSources` (`fileProcessing/submissionSources.ts`) の 1 つで、CLI と Web が同じ結論を出す。
 
-**ソースの候補**: ZIP のエントリのうち、ディレクトリ・`screenshots/` 配下・`.json` (proof・`tab-switches.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・隠しファイル・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
+**ソースの候補**: ZIP のエントリのうち、ディレクトリ・`screenshots/` 配下・`.json` (proof・`tab-switches.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・隠しファイル・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子 (C のヘッダは `.h`) で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
 
 **対応規則**: proof 1 件につき、期待されるソース名を 1 つだけ作る。名前の推測 (ベース名の一致など) は使わない。
 
-1. proof の自己申告 `filename` と `language` から、editor の export と同じ手順 (`exportNaming.ts`) でソース名を作る。`filename` が `.<ext>` で終わっていなければ `.<ext>` を足す。`<ext>` は言語から決まる表 (`LANGUAGE_FILE_EXTENSIONS`。未知の言語は `txt`) で、editor もこの表を使う
+1. proof の自己申告 `filename` と `language` から、editor の export と同じ手順 (`exportNaming.ts`) でソース名を作る。`filename` が `.<ext>` で終わっていなければ `.<ext>` を足す。`<ext>` は言語から決まる表 (`LANGUAGE_FILE_EXTENSIONS`。未知の言語は `txt`) で、editor もこの表を使う。例外は C のヘッダで、言語 `c` の `filename` が `.h` で終わる (拡張子の前に 1 文字以上ある) ときは何も足さない (`add.h` のまま。`isCHeaderFilename`。#713 / ADR-0066)
 2. 同じ名前のタブが複数あるときは、proof ファイル名の `_proof` / `_proof_1` / `_proof_2`… の順 (= タブの順) に、ソース名へ `_1` / `_2`… を割り当てる。数え方はソースと proof で違う (ソースは拡張子込み、proof は拡張子なし) ので、`main.c` + `main.py` は、ソースが `main.c` / `main.py`、proof が `main_proof.json` / `main_proof_1.json` になる
 3. 期待名のソースが無ければ `missing-source`、あれば `proof.content` と比較する
 
@@ -1468,3 +1468,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-14 | 古い版ゲートと `verifyProofFile` を shared の公開入口から外す (#1034、#811 段階 C) | `verifyProofFile` の入口の従来の版のゲート (下限の版と major の比較で受理する規則と、結果の `versionStatus`) を撤去し、版の判定を §6.5.1 の registry だけにした (§6.3)。`verifyProofFile` とその options (`examBindingVerified` を持つ) を shared の index から外し、試験の root アンカーの免除は入口が束縛を検証して合格したときだけにした (§6.3.1、ADR-0054 §1)。editor の export 後の自己検証も legacy 1.2.0 の proof を含めて `verifyProofBySpec` に通す。定数表から下限の版の定数を外した。利用者に見える変化は無い |
 | 2026-12-17 | SEB 用の入口 `/seb/…` (#1049、ADR-0064 の Decision 6) | §5.1 に、入口の接頭辞 `/seb` を外した URL と同じ名前空間を使うことを追記した。用語集の「入口」にも足した。違うのは文書の COEP (`require-corp`) だけで、proof の形式・記録するイベント・検証の規則は変えていない |
 | 2026-12-17 | 仕様別の検証の入口が中断とイベント数の上限を受け取る (#1060、#811 段階 D) | §6.5.6 を追加: `verifyProofBySpec` の `signal` は中断を `signal.reason` の reject で返し (結果にしない)、`limits.maxEvents` の超過は検証を始めずに `not-evaluated` と `notEvaluated.code: 'max-events-exceeded'` を返す。`SPEC_RESULT_SCHEMA` 4 (§6.5.3)。既定の上限は無く、どちらも渡さない公式の verify-cli・verify (Web)・editor の判定と出力は変わらない。検証の規則と proof の形式は不変 |
+| 2026-12-18 | C の複数ソースの実行の記録とヘッダの名前 (#713、ADR-0066) | §4.1 の `codeExecution` の start に任意の `sources` (複数のソースをまとめた実行で、sandbox に置いたファイルの名前の全部。入口が先頭) を足した。記録は入口のタブの proof だけ。export の ZIP のソース名は、言語 `c` で名前が `.h` で終わるタブ (ヘッダ) だけ言語の拡張子を足さない (`add.h` のまま。`withLanguageExtension`・`createExportNamer`)。検証側の照合 (#293) も同じ規則を読む。以前の版で `.h` と名付けた C のタブの ZIP (ソースは `foo.h.c`) は照合で警告 (`missing-source` と孤立ソース) になる。**`PROOF_FORMAT_VERSION`・ハッシュの式・検証の結論は不変** |
