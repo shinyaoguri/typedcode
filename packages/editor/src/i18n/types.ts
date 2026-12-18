@@ -1,4 +1,5 @@
 import type { InputFileIssueCode, OutputFileIssueCode } from '@typedcode/code-runtime/files';
+import type { ProgramSourceIssueCode } from '@typedcode/code-runtime/program-sources';
 
 /**
  * Supported locales
@@ -819,6 +820,34 @@ export interface TranslationKeys {
     inputIssues: Record<InputFileIssueCode | 'read-failed', string>;
     /** 回収できなかった理由 */
     outputIssues: Record<OutputFileIssueCode, string>;
+  };
+
+  // 一緒にコンパイルするファイル (#713 / ADR-0066)。ターミナルの見出しのボタンとダイアログ、実行を断ったときの通知。
+  // 選んだ集合はタブの ID でモード別の localStorage に持ち、proof には記録しない (実行の start の sources だけが残る)
+  programSources: {
+    /** ボタンの文字 */
+    button: string;
+    /** ボタンの title (入口になれる C のタブ) */
+    buttonTitle: string;
+    /** ボタンの title (C 以外のタブ・タブなし。ボタンは押せない) */
+    unsupportedTitle: string;
+    /** ボタンの title (C のヘッダ `.h` のタブ。ボタンは押せない) */
+    headerTitle: string;
+    dialogTitle: string;
+    /** 入口のタブの名前 ({name}) */
+    entry: string;
+    /** 何を選ぶか・.c と .h の扱い・選ばないとき・記録は入口のタブだけ */
+    description: string;
+    /** 候補の一覧の見出し */
+    candidatesHeading: string;
+    /** ほかに C のタブが無いときの案内 (新しいタブの言語を C にして add.c / add.h と名付ける) */
+    noCandidates: string;
+    /** 選べる数を超えた ({max}。入口を除く数) */
+    errorTooMany: string;
+    /** localStorage に書き込めず、保存しなかった (容量切れ・使えない環境) */
+    errorStorage: string;
+    /** 名前の検査で実行を断ったときの通知 ({name} はタブの名前、{max} は入口を含む上限) */
+    issues: Record<ProgramSourceIssueCode, string>;
   };
 
   // 問題パネルの入出力例 (#648 / ADR-0048)。判定はせず、受講者が自分で見比べる

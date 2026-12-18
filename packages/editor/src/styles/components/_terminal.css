@@ -336,6 +336,109 @@
   margin-bottom: 16px;
 }
 
+/* 「ソース」(#713): 一緒にコンパイルするタブの数の付いたボタン。自由利用でだけ出し、選んでいないときは数を出さない。
+   入口になれないタブ (C 以外・ヘッダ) では薄くする */
+.terminal-program-sources-btn {
+  width: auto;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.terminal-program-sources-btn[hidden] {
+  display: none;
+}
+
+.terminal-program-sources-btn[data-program-sources-count="0"] .program-sources-count {
+  display: none;
+}
+
+.program-sources-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent-primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.terminal-program-sources-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.terminal-program-sources-btn:disabled:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+/* 一緒にコンパイルするファイルのダイアログ (#713) */
+.program-sources-dialog {
+  max-width: 560px;
+}
+
+.program-sources-entry {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+
+.program-sources-description,
+.program-sources-empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+
+.program-sources-heading {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.program-sources-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.program-sources-list[hidden] {
+  display: none;
+}
+
+.program-sources-list li {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.program-sources-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.program-sources-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: monospace;
+}
+
+.program-sources-error {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--accent-danger);
+}
+
 /* Terminal Content */
 .terminal-content {
   flex: 1;
