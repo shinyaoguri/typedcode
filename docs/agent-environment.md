@@ -40,8 +40,10 @@ next-task が無いときは、並行作業と重ならないことを次の 3 �
 
 ```bash
 gh issue list --state open --label "verify: triaged" --json number,title,labels   # 着手できる Issue (severity の順に選ぶ)
-gh issue list --state open --label "status: in progress"                          # 他が持っている Issue
-gh pr list --state open --json number,title,files                                 # in-flight の PR が触っているファイル
+node scripts/inflight.mjs                                                         # in-flight の PR が触っているファイルと、他が持っている Issue
+node scripts/inflight.mjs --paths <触るつもりのパス>...                            # そのパスに触っている open な PR (無ければ「重なりなし」)
 ```
+
+`gh pr list --json files` を手で引くと、既定で 30 件・1 PR あたり 100 ファイルで黙って切れます。[scripts/inflight.mjs](../scripts/inflight.mjs) は切れた分を引き直し、引けなかった PR はそう名指しします (#1120)。
 
 他が持っている Issue、in-flight の PR と触るファイルが重なる Issue、同じ親の鎖で先行がまだマージされていない Issue は避けます。
