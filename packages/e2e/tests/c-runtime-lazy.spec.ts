@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Request } from '@playwright/test';
-import { CLANG_ASSETS_ORIGIN, CLANG_WEBC_URL } from '../../code-runtime/src/origins.js';
+import { CLANG_ASSETS_ORIGIN, CLANG_BUNDLE_URL } from '../../code-runtime/src/origins.js';
 import { EditorApp } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
@@ -112,7 +112,7 @@ test('最初の C の実行で初めて clang を取りに行き、取得に失�
 
   const overlay = page.locator('#clang-loading-overlay');
   expect(await runAndWait(page)).toBe('error');
-  expect(clangFetches).toEqual([CLANG_WEBC_URL]);
+  expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
   // 読み込みの段階に残らず、取得の失敗の選択になる (#1069。c-runtime-progress.spec.ts)。「編集に戻る」で閉じる
   await expect(overlay).toHaveAttribute('data-clang-phase', 'failed');
   await expect(indicator).toHaveAttribute('data-runtime-state', 'not-ready');
@@ -121,7 +121,7 @@ test('最初の C の実行で初めて clang を取りに行き、取得に失�
 
   // 失敗した初期化は残らず、次の実行が取り直す
   expect(await runAndWait(page)).toBe('error');
-  expect(clangFetches).toEqual([CLANG_WEBC_URL, CLANG_WEBC_URL]);
+  expect(clangFetches).toEqual([CLANG_BUNDLE_URL, CLANG_BUNDLE_URL]);
   await expect(overlay).toHaveAttribute('data-clang-phase', 'failed');
   await expect(indicator).toHaveAttribute('data-runtime-state', 'not-ready');
 });

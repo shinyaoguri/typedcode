@@ -21,10 +21,10 @@ import {
   type WritableBytes,
 } from '@wasmer/sdk';
 
-import { CLANG_WEBC_SIZE, CLANG_WEBC_URL } from '../../origins.js';
+import { CLANG_BUNDLE_SIZE, CLANG_BUNDLE_URL } from '../../origins.js';
 import { BaseExecutor } from '../base/BaseExecutor.js';
 import { ClangFetchError, WasmerSdkCorruptedError } from './errors.js';
-import { fetchClangWebc } from './fetchClangWebc.js';
+import { fetchClangBundle } from './fetchClangBundle.js';
 import { collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
 import { parseClangErrors } from './clangDiagnostics.js';
@@ -227,10 +227,10 @@ export class CExecutor extends BaseExecutor {
         // Load clang package from Cloudflare R2 to avoid:
         // 1. CORS issues with Wasmer CDN
         // 2. Cloudflare Pages 25MB file size limit
-        // Version in filename ensures cache busting when updated (CLANG_WEBC_URL in origins.ts)
+        // Version in filename ensures cache busting when updated (CLANG_BUNDLE_URL in origins.ts)
         // 途中で失敗したら途中までのデータは持たない (次の initialize が取り直す)
-        this.clangBinary = await fetchClangWebc(CLANG_WEBC_URL, {
-          expectedBytes: CLANG_WEBC_SIZE,
+        this.clangBinary = await fetchClangBundle(CLANG_BUNDLE_URL, {
+          expectedBytes: CLANG_BUNDLE_SIZE,
           onProgress: (download) => onProgress?.({ stage: 'compiler', message: 'Downloading C compiler...', download }),
         });
       }
@@ -623,14 +623,14 @@ export class CExecutor extends BaseExecutor {
 
   /**
    * 取得済みの clang の webc (#711)。この executor は専用の Worker の中で動き、停止のたびに Worker ごと捨てられるので、
-   * host (`clangWorkerHost.ts`) がこれをメイン側へ写し、次の Worker に `useClangWebc` で渡して取り直さない
+   * host (`clangWorkerHost.ts`) がこれをメイン側へ写し、次の Worker に `useClangBundle` で渡して取り直さない
    */
-  get clangWebc(): Uint8Array | null {
+  get clangBundle(): Uint8Array | null {
     return this.clangBinary;
   }
 
   /** 前の Worker が取得した clang の webc を使う。持っていれば initialize は取得しない (#711) */
-  useClangWebc(bytes: Uint8Array): void {
+  useClangBundle(bytes: Uint8Array): void {
     this.clangBinary = bytes;
   }
 

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { CLANG_ASSETS_ORIGIN, CLANG_WEBC_URL } from '../../code-runtime/src/origins.js';
+import { CLANG_ASSETS_ORIGIN, CLANG_BUNDLE_URL } from '../../code-runtime/src/origins.js';
 import { EditorApp, readAllProofEvents, readProofEvents } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
@@ -199,7 +199,7 @@ test('c: @nightly 起動では C の実行系を取らず、最初の実行で 1
 
   expect(await runAndWait(page, 60_000), `terminal:\n${await terminalText(page)}`).toBe('success');
   await expect.poll(() => terminalText(page)).toContain('lazy-c-42');
-  expect(clangFetches).toEqual([CLANG_WEBC_URL]);
+  expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
   expect(wasmerWasmFetches).toHaveLength(1);
 });
 

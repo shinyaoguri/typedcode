@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import {
   CLANG_ASSETS_ORIGIN,
-  CLANG_WEBC_URL,
+  CLANG_BUNDLE_URL,
   PYTHON_RUNNER_CSP,
   SANDBOX_RUNNER_CSP,
 } from '../../code-runtime/src/origins.js';
@@ -984,7 +984,7 @@ test('production build: @nightly C の hello が Wasmer の clang でコンパ�
   await expect(terminal).toHaveAttribute('data-exec-run', '2');
   await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
-  expect(clangFetches).toEqual([CLANG_WEBC_URL]);
+  expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 

@@ -3,7 +3,7 @@
  *
  * - 量はブラウザが展開した本文の累積量で数える。配信は `Content-Encoding: br` なので、`Content-Length` は圧縮後の
  *   量で、展開後の量を割ると途中で 100% を超える。総量には、版・ハッシュと一緒に持つ展開後の大きさ
- *   (`origins.ts` の `CLANG_WEBC_SIZE`) を渡す。受け取った量がそれを超えたら (定数が古い) 総量を「不明」に落とす
+ *   (`origins.ts` の `CLANG_BUNDLE_SIZE`) を渡す。受け取った量がそれを超えたら (定数が古い) 総量を「不明」に落とす
  * - 経過時間では打ち切らない (#717 の決定: 初回の取得は取得できるまで待つ。止めるのは利用者の停止 = Worker の terminate)
  * - 失敗は `ClangFetchError` にする: 2xx 以外は `http`、応答を受け取れなければ `network`、本文の途中で切れたら
  *   `interrupted`。途中まで読んだデータは返さない (呼び出し側は次の初期化で取り直す)
@@ -19,8 +19,8 @@ import { ClangFetchError } from './errors.js';
 /** 総量が分からないときに進み具合を渡す間隔 (受け取った量) */
 export const UNKNOWN_TOTAL_PROGRESS_STEP = 1024 * 1024;
 
-export interface FetchClangWebcOptions {
-  /** 展開後の総量の見込み (`CLANG_WEBC_SIZE`)。分からなければ null */
+export interface FetchClangBundleOptions {
+  /** 展開後の総量の見込み (`CLANG_BUNDLE_SIZE`)。分からなければ null */
   expectedBytes: number | null;
   /** 進み具合 (間引いて渡す) */
   onProgress?: (progress: DownloadProgress) => void;
@@ -80,7 +80,7 @@ class ChunkSink {
   }
 }
 
-export async function fetchClangWebc(url: string, options: FetchClangWebcOptions): Promise<Uint8Array> {
+export async function fetchClangBundle(url: string, options: FetchClangBundleOptions): Promise<Uint8Array> {
   const { expectedBytes, onProgress } = options;
   const doFetch = options.fetch ?? ((target: string) => fetch(target));
 

@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DownloadProgress } from '../../interfaces/ILanguageExecutor.js';
 import { ClangFetchError } from '../errors.js';
-import { fetchClangWebc, UNKNOWN_TOTAL_PROGRESS_STEP } from '../fetchClangWebc.js';
+import { fetchClangBundle, UNKNOWN_TOTAL_PROGRESS_STEP } from '../fetchClangBundle.js';
 
 const WEBC_URL = 'https://assets.example/clang.br.bin';
 
@@ -36,7 +36,7 @@ function start(expectedBytes: number | null, response: Response | Promise<Respon
   const progress: DownloadProgress[] = [];
   const fetch = vi.fn(async () => response);
   let settled = false;
-  const promise = fetchClangWebc(WEBC_URL, { expectedBytes, onProgress: (p) => progress.push(p), fetch });
+  const promise = fetchClangBundle(WEBC_URL, { expectedBytes, onProgress: (p) => progress.push(p), fetch });
   void promise.then(
     () => (settled = true),
     () => (settled = true)
@@ -48,7 +48,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('fetchClangWebc (#1069)', () => {
+describe('fetchClangBundle (#1069)', () => {
   it('reports the bytes received so far before the body completes, against the uncompressed total', async () => {
     const body = controlledBody();
     const { progress, isSettled } = start(1000, body.response);

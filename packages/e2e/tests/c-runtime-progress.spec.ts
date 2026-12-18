@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { CLANG_ASSETS_ORIGIN, CLANG_WEBC_SIZE, CLANG_WEBC_URL } from '../../code-runtime/src/origins.js';
+import { CLANG_ASSETS_ORIGIN, CLANG_BUNDLE_SIZE, CLANG_BUNDLE_URL } from '../../code-runtime/src/origins.js';
 import { EditorApp } from './helpers/app.js';
 import { execState, FIRST_RUN_TIMEOUT_MS, startRun, terminalText, waitOutcome } from './helpers/cExecution.js';
 import { ClangDelivery } from './helpers/clangDelivery.js';
@@ -22,7 +22,7 @@ const RETRY = `${OVERLAY} [data-action="retry"]`;
 const BACK = `${OVERLAY} [data-action="back"]`;
 
 /** 割合が k% に上がる最初のバイト数 (送った量がちょうどここで終われば、表示の量もこの値になる) */
-const percentBoundary = (k: number): number => Math.ceil((k * CLANG_WEBC_SIZE) / 100);
+const percentBoundary = (k: number): number => Math.ceil((k * CLANG_BUNDLE_SIZE) / 100);
 
 /** 読み込みの表示の状態契約 (無い属性は null) */
 async function overlayState(page: Page) {
@@ -156,7 +156,7 @@ test.describe('取得中と取得後の読み込み (#1069)', () => {
     await expect(overlay).toHaveAttribute('data-clang-received', String(percentBoundary(10)));
     expect(await overlayState(page)).toMatchObject({
       phase: 'downloading',
-      total: String(CLANG_WEBC_SIZE),
+      total: String(CLANG_BUNDLE_SIZE),
       percent: '10',
       failure: null,
     });
@@ -167,18 +167,18 @@ test.describe('取得中と取得後の読み込み (#1069)', () => {
     expect((await execState(page)).state).toBe('running');
 
     // 展開後の総量のちょうど半分で 50%。バーの幅と progressbar の値もそれに合わせる
-    await delivery.sendUntil(CLANG_WEBC_SIZE / 2);
+    await delivery.sendUntil(CLANG_BUNDLE_SIZE / 2);
     await expect(overlay).toHaveAttribute('data-clang-percent', '50');
     expect(await overlayState(page)).toMatchObject({
-      received: String(CLANG_WEBC_SIZE / 2),
-      total: String(CLANG_WEBC_SIZE),
+      received: String(CLANG_BUNDLE_SIZE / 2),
+      total: String(CLANG_BUNDLE_SIZE),
     });
     await expect(progressbar).toHaveAttribute('aria-valuenow', '50');
     expect(await page.locator('#clang-progress-bar').evaluate((el) => el.style.width)).toBe('50%');
 
     // 総量の見込みを超えたら、受信量だけを出し、推測の割合を出さない
-    await delivery.sendUntil(CLANG_WEBC_SIZE + 1);
-    await expect(overlay).toHaveAttribute('data-clang-received', String(CLANG_WEBC_SIZE + 1));
+    await delivery.sendUntil(CLANG_BUNDLE_SIZE + 1);
+    await expect(overlay).toHaveAttribute('data-clang-received', String(CLANG_BUNDLE_SIZE + 1));
     expect(await overlayState(page)).toMatchObject({ phase: 'downloading', total: null, percent: null });
     expect(await progressbar.getAttribute('aria-valuenow')).toBeNull();
 
@@ -478,14 +478,14 @@ test.describe('実物の clang (#1069)', () => {
     });
     const app = await openCTab(page);
     expect(await waitOutcome(page, await startRun(page), FIRST_RUN_TIMEOUT_MS)).toBe('success');
-    expect(clangFetches).toEqual([CLANG_WEBC_URL]);
+    expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
 
     await watchOverlay(page);
     expect(await waitOutcome(page, await startRun(page), 60_000)).toBe('success');
     await app.setLanguage('cpp');
     expect(await waitOutcome(page, await startRun(page), FIRST_RUN_TIMEOUT_MS)).toBe('success');
 
-    expect(clangFetches).toEqual([CLANG_WEBC_URL]);
+    expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
     const history = await overlayHistory(page);
     expect(history.phases).not.toContain('downloading');
     expect(history.receivedUpdates).toBe(0);

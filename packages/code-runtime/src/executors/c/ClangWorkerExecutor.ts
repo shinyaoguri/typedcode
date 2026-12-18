@@ -51,16 +51,16 @@ export interface ClangWorkerPort {
 }
 
 /** clang の webc の持ち越し先 (Worker を作り直しても取り直さない。C と C++ で共有する) */
-export interface ClangWebcStore {
+export interface ClangBundleStore {
   get(): Uint8Array | null;
   set(bytes: Uint8Array): void;
 }
 
-let sharedClangWebc: Uint8Array | null = null;
-const sharedClangWebcStore: ClangWebcStore = {
-  get: () => sharedClangWebc,
+let sharedClangBundle: Uint8Array | null = null;
+const sharedClangBundleStore: ClangBundleStore = {
+  get: () => sharedClangBundle,
   set: (bytes) => {
-    sharedClangWebc = bytes;
+    sharedClangBundle = bytes;
   },
 };
 
@@ -166,7 +166,7 @@ export class ClangWorkerExecutor implements ClangExecutor {
     readonly config: ExecutorConfig,
     private readonly language: ClangLanguage,
     private readonly createWorker: () => ClangWorkerPort = createClangWorker,
-    private readonly webcStore: ClangWebcStore = sharedClangWebcStore
+    private readonly webcStore: ClangBundleStore = sharedClangBundleStore
   ) {}
 
   /** 一度初期化した後は true のまま (停止で捨てた Worker の作り直しは run の中で行う)。`resetRuntime` で false に戻る */
@@ -285,9 +285,9 @@ export class ClangWorkerExecutor implements ClangExecutor {
     port.addEventListener('messageerror', () =>
       this.onWorkerFailure(slot, 'The C/C++ runtime worker sent a message that could not be read')
     );
-    const clangWebc = this.webcStore.get();
+    const clangBundle = this.webcStore.get();
     port.postMessage(
-      clangWebc ? { type: 'init', language: this.language, clangWebc } : { type: 'init', language: this.language }
+      clangBundle ? { type: 'init', language: this.language, clangBundle } : { type: 'init', language: this.language }
     );
     return init;
   }
@@ -304,7 +304,7 @@ export class ClangWorkerExecutor implements ClangExecutor {
       case 'init-done': {
         const init = slot.init;
         if (!init) return;
-        if (event.clangWebc) this.webcStore.set(event.clangWebc);
+        if (event.clangBundle) this.webcStore.set(event.clangBundle);
         slot.init = null;
         slot.ready = true;
         if (slot.trace) slot.trace.state = 'ready';

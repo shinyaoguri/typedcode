@@ -85,7 +85,7 @@ it('switches the version, hash and uncompressed size together only after success
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'origins.ts');
   const before =
-    "export const CLANG_VERSION = '0.1.1';\nconst CLANG_BR_HASH = 'old';\nexport const CLANG_WEBC_SIZE = 1;";
+    "export const CLANG_VERSION = '0.1.1';\nconst CLANG_BR_HASH = 'old';\nexport const CLANG_BUNDLE_SIZE = 1;";
   writeFileSync(file, before);
   const read = () => readFileSync(file, 'utf8');
   await assert.rejects(

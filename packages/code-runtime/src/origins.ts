@@ -19,15 +19,15 @@ const CLANG_BR_HASH = 'c52771826f865892';
  * 展開後の webc のバイト数 (#1069)。取得の進捗の分母で、分子はブラウザが展開した本文の累積量。
  * `Content-Length` は Brotli の圧縮後の量なので分母に使わない (割ると途中で 100% を超える)
  */
-export const CLANG_WEBC_SIZE = 109418872;
+export const CLANG_BUNDLE_SIZE = 109418872;
 
 /** 同じ版の再圧縮でも別キーにする。末尾の .bin は Cloudflare の標準キャッシュ対象 (#1062)。 */
-export function clangWebcUrl(version: string, hash: string): string {
+export function clangBundleUrl(version: string, hash: string): string {
   return `${CLANG_ASSETS_ORIGIN}/wasm/clang-${version}-${hash}.br.bin`;
 }
 
 /** CExecutor の GET と editor の SEB 調査ページの HEAD が同じ URL を使う。展開はブラウザに任せる。 */
-export const CLANG_WEBC_URL = clangWebcUrl(CLANG_VERSION, CLANG_BR_HASH);
+export const CLANG_BUNDLE_URL = clangBundleUrl(CLANG_VERSION, CLANG_BR_HASH);
 
 /**
  * cross-origin isolation のヘッダ。Wasmer と Python の SharedArrayBuffer のため (ADR-0041 / ADR-0056)。

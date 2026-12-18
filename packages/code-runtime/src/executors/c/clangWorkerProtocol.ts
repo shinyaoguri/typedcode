@@ -38,7 +38,7 @@ export type ClangWorkerRequest =
       type: 'init';
       language: ClangLanguage;
       /** 前の Worker が取得した clang の webc (あれば Worker は取得しない) */
-      clangWebc?: Uint8Array;
+      clangBundle?: Uint8Array;
     }
   | { type: 'run'; runId: number; code: string; options: ExecutionOptions }
   | { type: 'stdin-line'; runId: number; line: string }
@@ -50,7 +50,7 @@ export type ClangWorkerEvent =
   | {
       type: 'init-done';
       /** この Worker が取得した clang の webc (メイン側で持ち越す)。受け取って使った場合は無い */
-      clangWebc?: Uint8Array;
+      clangBundle?: Uint8Array;
     }
   | {
       type: 'init-error';
@@ -150,7 +150,9 @@ export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
         ? (data as ClangWorkerEvent)
         : null;
     case 'init-done':
-      return data.clangWebc === undefined || data.clangWebc instanceof Uint8Array ? (data as ClangWorkerEvent) : null;
+      return data.clangBundle === undefined || data.clangBundle instanceof Uint8Array
+        ? (data as ClangWorkerEvent)
+        : null;
     case 'init-error':
       return typeof data.message === 'string' &&
         typeof data.sdkCorrupted === 'boolean' &&
@@ -187,7 +189,7 @@ export function parseClangWorkerRequest(data: unknown): ClangWorkerRequest | nul
   switch (data.type) {
     case 'init':
       return (data.language === 'c' || data.language === 'cpp') &&
-        (data.clangWebc === undefined || data.clangWebc instanceof Uint8Array)
+        (data.clangBundle === undefined || data.clangBundle instanceof Uint8Array)
         ? (data as ClangWorkerRequest)
         : null;
     case 'run':

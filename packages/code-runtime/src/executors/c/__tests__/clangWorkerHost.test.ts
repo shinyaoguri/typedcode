@@ -40,10 +40,10 @@ function fakeExecutor() {
     parseErrors: vi.fn(() => []),
     isRuntimeCorrupted: vi.fn(() => false),
     dispose: vi.fn(),
-    get clangWebc() {
+    get clangBundle() {
       return webc;
     },
-    useClangWebc: vi.fn((bytes: Uint8Array) => {
+    useClangBundle: vi.fn((bytes: Uint8Array) => {
       webc = bytes;
     }),
   } satisfies HostedClangExecutor;
@@ -76,16 +76,16 @@ describe('clangWorkerHost (#711)', () => {
     expect(create).toHaveBeenCalledWith('cpp');
     expect(posted).toEqual([
       { type: 'init-progress', progress: { stage: 'compiler', message: 'Downloading C compiler...' } },
-      { type: 'init-done', clangWebc: new Uint8Array([7]) },
+      { type: 'init-done', clangBundle: new Uint8Array([7]) },
     ]);
   });
 
   it('initializes from a handed-over clang webc and does not send it back', async () => {
     const { posted, send, executor } = setup();
-    send({ type: 'init', language: 'c', clangWebc: new Uint8Array([9]) });
+    send({ type: 'init', language: 'c', clangBundle: new Uint8Array([9]) });
     await flush();
 
-    expect(executor.useClangWebc).toHaveBeenCalledWith(new Uint8Array([9]));
+    expect(executor.useClangBundle).toHaveBeenCalledWith(new Uint8Array([9]));
     expect(posted.at(-1)).toEqual({ type: 'init-done' });
   });
 

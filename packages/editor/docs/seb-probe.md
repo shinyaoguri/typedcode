@@ -39,7 +39,7 @@ macOS の Safe Exam Browser (SEB) が、ページに何を見せるか (UA・JS 
 5. **URL の nonce (候補 B)**: URL ごとに値が変わることを使えるかを見る。「pushState で nonce を付ける」は `history.pushState` で `?nonce=<乱数>` を付け、`updateKeys` を呼び直してから JS の値を読み、4 を新しい URL で照合し直す (SEB が URL の変化に追従して値を計算し直すか)。「nonce を付けて読み込み直す」は新しい nonce の URL を読み込み直す (トップレベルの遷移なら値が新しい URL のものになるか)
 6. **別 origin の部品** (#1046): editor が別 origin から読む部品が、この文書の COEP で読めるかを見る。ボタンを押すまで何も読まない (外部が落ちていても 1〜5 は変わらない)。「部品を読む」は次を 1 つずつ確かめ、部品ごとに結果 (`ok` / 失敗・HTTP の状態・補足・エラー・掛かった ms) を出す
    - **Font Awesome**: editor の `index.html` と同じ CSS (`FONT_AWESOME_ORIGIN` + `FONT_AWESOME_CSS_PATH`。一致はユニットテストが見る) を `crossorigin="anonymous"` の `<link>` で入れ (integrity は付けない)、`document.fonts.load(FONT_AWESOME_FONT)` が返した font face の数と `document.fonts.check` を見る (`check` は合う face が無いときも true なので、数も見る)
-   - **clang の webc**: `CLANG_WEBC_URL` (`packages/code-runtime/src/origins.ts`) へ `HEAD` の fetch。HTTP の状態と、読めれば `content-length`
+   - **clang の webc**: `CLANG_BUNDLE_URL` (`packages/code-runtime/src/origins.ts`) へ `HEAD` の fetch。HTTP の状態と、読めれば `content-length`
    - **Pyodide の JS**: `PYODIDE_CDN_URL` の `pyodide.js` を `crossorigin="anonymous"` の `<script>` で入れ、`typeof loadPyodide` を見る
    - **PyPI**: `PYPI_ORIGINS` の先頭の JSON API (`/pypi/<PYPI_PROBE_PACKAGE>/json`) へ fetch して HTTP の状態を見る
 

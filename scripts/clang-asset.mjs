@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { get } from 'node:https';
 import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
-import { clangWebcUrl } from '../packages/code-runtime/src/origins.ts';
+import { clangBundleUrl } from '../packages/code-runtime/src/origins.ts';
 
 const CACHE_CONTROL = 'public, max-age=31536000, immutable, no-transform';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -18,7 +18,7 @@ export function prepare(version, webc) {
   const bytes = brotliCompressSync(webc, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } });
   if (!brotliDecompressSync(bytes).equals(webc)) throw new Error('Brotli round trip failed');
   const hash = sha256(bytes).slice(0, 16);
-  const url = clangWebcUrl(version, hash);
+  const url = clangBundleUrl(version, hash);
   // 展開後の大きさは取得の進捗の分母 (#1069。ブラウザが展開した量と比べる)。圧縮後の本文と一緒に変わる
   return { version, hash, url, bytes, size: webc.length };
 }
@@ -89,13 +89,13 @@ export async function update(asset, file, deliver = publish) {
   const before = readFileSync(file, 'utf8');
   const version = /export const CLANG_VERSION = '[^']+';/;
   const hash = /const CLANG_BR_HASH = '[^']+';/;
-  const size = /export const CLANG_WEBC_SIZE = \d+;/;
+  const size = /export const CLANG_BUNDLE_SIZE = \d+;/;
   if (!version.test(before) || !hash.test(before) || !size.test(before))
     throw new Error('Unexpected origins.ts format');
   const after = before
     .replace(version, `export const CLANG_VERSION = '${asset.version}';`)
     .replace(hash, `const CLANG_BR_HASH = '${asset.hash}';`)
-    .replace(size, `export const CLANG_WEBC_SIZE = ${asset.size};`);
+    .replace(size, `export const CLANG_BUNDLE_SIZE = ${asset.size};`);
   await deliver(asset);
   if (readFileSync(file, 'utf8') !== before) throw new Error('origins.ts changed during upload');
   if (after !== before) writeFileSync(file, after);

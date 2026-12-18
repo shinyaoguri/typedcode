@@ -12,7 +12,7 @@ import type {
   InitializationProgress,
   InteractiveStdin,
 } from '../../interfaces/ILanguageExecutor.js';
-import { CLANG_WEBC_SIZE } from '../../../origins.js';
+import { CLANG_BUNDLE_SIZE } from '../../../origins.js';
 import { ClangFetchError } from '../errors.js';
 
 /** 偽 SDK の状態。各テストが振る舞いを差し替える */
@@ -383,10 +383,10 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
 
   it('exposes the clang webc it downloaded and initializes from a handed-over webc without downloading (#711)', async () => {
     const executor = await readyExecutor();
-    expect(executor.clangWebc).toEqual(new Uint8Array([1, 2, 3]));
+    expect(executor.clangBundle).toEqual(new Uint8Array([1, 2, 3]));
 
     const next = new CExecutor();
-    next.useClangWebc(new Uint8Array([9]));
+    next.useClangBundle(new Uint8Array([9]));
     await next.initialize();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(next.isInitialized).toBe(true);
@@ -422,8 +422,8 @@ describe('the progress of the first download (#1069)', () => {
 
     expect(progress.map((p) => [p.stage, p.download ?? null])).toEqual([
       ['sdk', null],
-      ['compiler', { receivedBytes: 0, totalBytes: CLANG_WEBC_SIZE }],
-      ['compiler', { receivedBytes: 3, totalBytes: CLANG_WEBC_SIZE }],
+      ['compiler', { receivedBytes: 0, totalBytes: CLANG_BUNDLE_SIZE }],
+      ['compiler', { receivedBytes: 3, totalBytes: CLANG_BUNDLE_SIZE }],
       ['runtime', null],
       ['ready', null],
     ]);
@@ -431,7 +431,7 @@ describe('the progress of the first download (#1069)', () => {
 
   it('reports no download stage and no download progress when it initializes from a clang webc it already has', async () => {
     const executor = new CExecutor();
-    executor.useClangWebc(new Uint8Array([9]));
+    executor.useClangBundle(new Uint8Array([9]));
     const { progress, onProgress } = collect();
     await executor.initialize(onProgress);
 
@@ -452,11 +452,11 @@ describe('the progress of the first download (#1069)', () => {
 
     const error = await executor.initialize().catch((e: unknown) => e);
     expect((error as ClangFetchError).failure).toEqual({ kind: 'interrupted' });
-    expect(executor.clangWebc).toBeNull();
+    expect(executor.clangBundle).toBeNull();
 
     await executor.initialize();
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(executor.clangWebc).toEqual(new Uint8Array([1, 2, 3]));
+    expect(executor.clangBundle).toEqual(new Uint8Array([1, 2, 3]));
   });
 
   it('does not report a fetch failure for a downloaded webc that Wasmer cannot load', async () => {
