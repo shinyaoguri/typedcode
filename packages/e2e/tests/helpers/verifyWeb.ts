@@ -11,6 +11,9 @@ import type { CliResultWithVerdicts, MonitoringObservationValues } from './verif
  * 判定は **data-* の状態契約だけ** を読む (verify/AGENTS.md「状態契約」、ADR-0034)。
  * 翻訳テキスト・色クラス・見た目には依存しない。契約の表と値域を変えるときはこのファイルも
  * 同じ PR で直すこと。
+ *
+ * `VerifyWebApp` は検証 Web を開き、`#file-input` に ZIP / proof JSON を渡して、`data-*` の状態契約だけを読む。
+ * verify-web 系の spec が共有する手順 (`typeAndExport` / `expectWebCliParity` / `proofNames`) もここに置く。
  */
 
 /**

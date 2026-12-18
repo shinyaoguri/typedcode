@@ -20,8 +20,13 @@
  * 封印は `packages/workers/scripts/make-exam-package.mjs` を実際に spawn して行う。このスクリプトは
  * shared の canonical serialization の手書きコピーなので、ここで使うことで shared とのドリフトも E2E が検出する。
  *
+ * p1.v1.json / other.v1.json / revised.v1.json は `scripts/make-exam-package-v1.mts` (shared の `buildExamPackageV1` を
+ * tsx で呼ぶ) で作る。`npm run setup` では setup-env.mjs の次に走る。
+ *
  * 繰り返し実行して安全: fixture が揃っていれば何もしない。dev サーバが前回の鍵を読み込み済みでも、
- * 鍵とパッケージが入れ替わって食い違うことが無いようにするため、再生成は fixtures/ を消したときだけ。
+ * 鍵とパッケージが入れ替わって食い違うことが無いようにするため、再生成は fixtures/ を消したときのほか、
+ * fixture.json の `format` が今の `FIXTURE_FORMAT` と違う (印の無い古い legacy だけの fixture)・bundle が今の `BUNDLE` と
+ * 違う (古い starter 空の fixture を使い続けない。#718) ときだけ。テストは setup-exam-fixture.test.mjs。
  */
 import { webcrypto } from 'node:crypto';
 import { spawnSync } from 'node:child_process';

@@ -26,6 +26,11 @@ import { allPassed, runVerifyCliWithResult } from './helpers/verifyCli.js';
  * 2 回目以降の復元 (飛びは 1 回目で events から外れて見えない) でも送らない。
  *
  * 検証は `--mode fast` (確かめるのはチェーンと content の replay で、PoSW の再計算は要らない)。
+ *
+ * 2 本で見る: IndexedDB からの再開と、sessionStorage からの読み直し。再開するとバッファが飛びの手前の版になり、events が 0 から
+ * 欠けずに続く。保存されていた content と飛びより後のイベント (`truncatedEvents`) が `unprovenContents` に残る。
+ * export した proof は飛びの手前の記録を先頭にそのまま持ち、飛びより後のイベントを含まず verify-cli (fast) を通る。
+ * 続きを打った export と読み直し後の export も通る。
  */
 
 const FIRST = 'int a = 1;\n';

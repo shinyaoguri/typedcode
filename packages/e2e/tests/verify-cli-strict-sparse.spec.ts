@@ -17,6 +17,9 @@ import {
  * 疎な proof は「1 個目の署名の後で `/api/checkpoint/sign` を落とし、最後の署名から 500 イベント
  * (`MAX_ANCHOR_GAP_EVENTS`) を超えて打つ」で作る。打鍵が多く遅い CI で数分かかるので、
  * verify-cli-strict.spec.ts とはファイルを分けている (helpers/strictPolicy.ts の doc)。
+ *
+ * 署名が途中で止まり末尾 500 イベント超が未署名の proof (sparse) は `--require-anchor-density` で exit 1
+ * (`failedCheck: policy` / `anchor-density-sparse`)。理由は `--result-json` で読む。共通の手順は `helpers/strictPolicy.ts`。
  */
 
 /**

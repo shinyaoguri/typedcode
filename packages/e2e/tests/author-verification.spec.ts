@@ -24,6 +24,11 @@ import {
  * 結果を返す。`hang` は中止まで終わらない) に差し替える。実物の C (Wasmer + clang) と Python (Pyodide) で回す
  * テストはタイトルに `@nightly` を付けて毎晩だけ回す (外部の配信物を取るので PR ゲートに載せない。
  * code-execution-c-python.spec.ts と同じ扱い)。
+ *
+ * 確かめること (PR ごと): 結果表のセルが結果どおりの判定になる。不一致のセルで期待と実際の差分が出る。中止で残りを走らせず
+ * aborted になり、検証中は「実行」が使えない。解答例の無い問題は blocked で理由を出す。下のパネルの切り替え
+ * (`#author-verify-panel` の data-*)。`@nightly` は実物の C (0 で初期化した誤答が負の数だけのケースで不一致・
+ * 無限ループが時間切れで画面を操作できる) と Python (一致し、最後の式の値が混ざらない)。
  */
 
 const FOLDER = 'e2e-material-799';

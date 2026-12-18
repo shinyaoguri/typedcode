@@ -11,6 +11,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * ここでは両方を無応答にして、新規ファイルのクリックから予算 + 余裕 (5 秒) 以内に打鍵が記録されることを
  * 計時し、その proof が未アンカー (root に session/start の token を持たない) のまま export・検証に通ることを確かめる。
  * class は export 前認証も best-effort (予算 15 秒) なので、同じ網のまま ZIP が出る。
+ * 未アンカーの proof は verify-cli (fast) で通る。
  */
 
 const WORKERS_PORT = Number(process.env.E2E_WORKERS_PORT ?? 8787);

@@ -3,6 +3,14 @@ import { EditorApp, listProofEntries, readProofEvents } from './helpers/app.js';
 import { runVerifyCliWithAnalysis, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
+/**
+ * 敵対的パック (proof-forgery / tamper-detection / ai-bulk-insert / synthetic-keystroke) のうち、AI が生成したコードの
+ * 一括投入。同じコードを一括で投入した proof と 1 文字ずつ打った proof (対照) を対にして、一括投入が痕跡として残り、
+ * verify-cli (fast) の分析で Pure Typing: NO・外部入力として打鍵と区別されることを確かめる。行と改行に分けた投入は
+ * Pure Typing では区別できない (判定の限界) ので、対応が取れない編集量と打鍵の試料不足が CLI と検証 Web に同じ値で
+ * 出ることを見る (#721)。それぞれの test の doc コメントに詳細がある。
+ */
+
 const CODE_BLOCK = 'int compute(int a, int b) {\n  int r = a * b;\n  return r;\n}\n';
 
 /**

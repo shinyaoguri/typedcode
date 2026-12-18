@@ -4,6 +4,9 @@ import { expect } from '@playwright/test';
 /**
  * プログラムの引数 (#712) のボタン (`#run-args-btn`) とダイアログ (`[data-dialog="run-args"]`) の操作。
  * 状態は状態契約 (`data-run-args-count` / `data-run-args-supported` / `data-row-count`) で読み、翻訳テキストに依存しない。
+ *
+ * 操作はターミナルを開く・ダイアログで入れ直して保存する・欄の値を読む。
+ * `run-args.spec.ts`・`code-execution-c-args.spec.ts`・`shots.spec.ts` が使う。
  */
 
 export const RUN_ARGS_BUTTON = '#run-args-btn';

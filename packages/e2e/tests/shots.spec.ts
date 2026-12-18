@@ -55,6 +55,7 @@ import {
  * - 言語は locale で決める (context が新しく localStorage が空なので、言語設定は navigator.language →
  *   既定の順に落ちる)。時刻・配色・画面幅も固定し、base と head で同じ条件の画像を得る
  * - 撮影後の画像はリポジトリにコミットしない (shots/ は gitignore 済み)。Gyazo へ上げて URL を貼る
+ * - 撮影 spec を増やすなら `*.shots.spec.ts` (require-tests がテストに数えない命名) にし、タイトルに `@shots` を付ける
  */
 
 /** 置き場。gitignore 済み。 */

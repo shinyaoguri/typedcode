@@ -8,6 +8,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * 翻訳キーの名前そのもの (`statusBar.events` など) が画面に出ていないこと、翻訳を引けなかったときの
  * I18nService の警告が出ていないことを見る。翻訳の文言は比べない。
  * ja / en のキー集合の一致は各パッケージのユニットテスト (`src/i18n/__tests__/translationKeys.test.ts`) が見る。
+ *
+ * `helpers/uiTour.ts` の `walkTour` が対象画面 (各モードの ready・About・共通ダイアログ・検証 Web の初期 / 結果) を巡る
+ * (localhost 以外への通信は止める)。負の対照を 1 本持つ (キーの形のテキストは拾い、ファイル名・URL・バージョンは拾わない)。
  */
 
 const LOCALES = [

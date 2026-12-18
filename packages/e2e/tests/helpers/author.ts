@@ -9,6 +9,11 @@ import { BOOT_TIMEOUT_MS } from './app.js';
  * (packages/author/src/workspace/devWorkspaceHook.ts)。画面の状態は状態契約の `data-*` で読み、
  * 文書のテキストはフックの `document(path)` で読む (Monaco の表示は空白・折り返しで照合しにくい)。
  * 外部での変更は、テストが OPFS のファイルに直接書いて模擬する。
+ *
+ * 置くもの: OPFS に教材フォルダを作って画面に開かせる操作・OPFS のファイルを読む / 外部での変更を模擬して書く操作・
+ * 画面の文書の状態 (`document(path)`)・エクスプローラーの項目 / エディタ群 / タブ / ダイアログの locator・
+ * ケースファイルのフォームの locator と `parseCasesText` (#798)。`parseCasesText` は dev サーバが配る editor の
+ * `definitions.ts` をページの中で import し、画面と同じ parser でファイルを読む (dev サーバでだけ動く)。
  */
 
 export interface AuthorDocumentState {

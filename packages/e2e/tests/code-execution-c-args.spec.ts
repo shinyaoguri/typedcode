@@ -23,7 +23,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * 実行系を外部の配信物から取るので `@nightly` (code-execution-c-stdout.spec.ts と同じ扱い)。実行の状態は
  * 状態契約 (`data-exec-*` / `data-stdin-state` / `data-run-args-count`) で読み、ターミナルからは利用者のコードが
- * 出した文字列だけを読む。
+ * 出した文字列だけを読む。ダイアログの操作は `helpers/runArgs.ts`。
  */
 
 test.describe.configure({ timeout: 360_000 });

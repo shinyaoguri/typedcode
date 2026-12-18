@@ -9,6 +9,13 @@ import { isProofExportFilename } from '@typedcode/shared';
 import { type DrainSample, formatDrainTrajectory, judgeDrain } from '../../scripts/drain-wait.mjs';
 
 /**
+ * EditorApp ページオブジェクトと、ZIP / proof の読み出しヘルパ。
+ *
+ * ZIP 内の proof の判定は、読み出しも `writeZipVariant` の書き換えも shared の `isProofExportFilename` をそのまま使う
+ * (= `_proof.json` と、同名のタブの `_proof_N.json`。#1091 / #1108)。spec の中で proof の名前を選ぶときも同じ関数を使う。
+ */
+
+/**
  * アプリの起動待ち (Monaco の `.view-lines` が visible になるまで) の上限。待ちの既定は config の
  * `actionTimeout` (30 秒) だが、CI の各 shard の最初のテストは vite dev が Monaco を初めて変換する時間を含むので、
  * 起動待ちだけ長めに取る (#584)。
