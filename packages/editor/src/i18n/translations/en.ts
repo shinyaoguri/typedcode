@@ -797,7 +797,8 @@ export const en: TranslationKeys = {
     button: 'Sources',
     buttonTitle: 'Choose the files to compile together with this tab',
     unsupportedTitle: 'Files to compile together can be chosen for C tabs only',
-    headerTitle: 'A header (.h) tab is not run on its own. Choose the files in the .c tab you run',
+    headerTitle:
+      'Files to compile together cannot be chosen for a header (.h) tab. Running it runs this tab alone. Choose the files in a .c tab',
     dialogTitle: 'Files to compile together',
     entry: 'Tab to run: ${name}',
     description:

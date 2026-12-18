@@ -7,7 +7,8 @@
  * ヘッダ・タブなし) では押せず、title で理由を出す (C 以外と `.h` で文言を分ける)。
  *
  * 数は保存した ID のうち、今あって言語が C のタブの数 (入口を含まない。実行で渡すファイルと同じ
- * `selectedProgramSourceTabs` で数える)。ほかのタブの改名・言語の変更・閉じる・作るでも変わりうるので、
+ * `selectedProgramSourceTabs` で数える)。入口になれないタブ (C 以外・`.h`) では、保存した選択が残っていても実行は
+ * 単一ファイルなので (`resolveProgramSources`) 0 にする。ほかのタブの改名・言語の変更・閉じる・作るでも変わりうるので、
  * タブの切替 (`handleTabChange`)・タブの更新の通知 (`setOnTabUpdate`)・言語の選択・全タブを閉じたときに `refresh()` を呼ぶ。
  *
  * 状態契約 (packages/editor/docs/state-contract.md): `#program-sources-btn` の `data-program-sources-count` と
@@ -16,7 +17,7 @@
 
 import { supportsProgramSources } from '@typedcode/code-runtime/execution';
 import { isCHeaderFilename } from '@typedcode/shared';
-import { selectedProgramSourceTabs } from '../../execution/programSources.js';
+import { isProgramSourceEntry, selectedProgramSourceTabs } from '../../execution/programSources.js';
 import { t } from '../../i18n/index.js';
 import { ProgramSourcesStore } from '../../services/ProgramSourcesStore.js';
 import { tabFullFilename } from '../tabs/TabUIController.js';
@@ -38,10 +39,10 @@ export interface ProgramSourcesButtonDeps {
 /** 入口にならないときの理由。`null` は入口になれる */
 type UnsupportedReason = 'language' | 'header' | null;
 
+/** 入口になれるかは実行 (`resolveProgramSources`) と同じ `isProgramSourceEntry` で決める */
 function unsupportedReason(tab: ProgramSourcesTab | null): UnsupportedReason {
-  if (!tab || !supportsProgramSources(tab.language)) return 'language';
-  if (isCHeaderFilename(tab.filename, tab.language)) return 'header';
-  return null;
+  if (tab && isProgramSourceEntry(tab)) return null;
+  return tab && isCHeaderFilename(tab.filename, tab.language) ? 'header' : 'language';
 }
 
 export class ProgramSourcesButton {
@@ -57,8 +58,9 @@ export class ProgramSourcesButton {
   /** アクティブなタブに合わせて、数・押せるか・title を直す */
   refresh(): void {
     const tab = this.deps.getActiveTab();
-    const count = tab ? this.selectedTabs(tab).length : 0;
     const reason = unsupportedReason(tab);
+    // 入口になれないタブは、選択が残っていても実行に使わないので数えない
+    const count = tab && reason === null ? this.selectedTabs(tab).length : 0;
     this.button.dataset.programSourcesCount = String(count);
     this.button.dataset.programSourcesSupported = String(reason === null);
     this.button.disabled = reason !== null;

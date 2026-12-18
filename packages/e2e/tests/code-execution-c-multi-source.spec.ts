@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { isProofExportFilename } from '@typedcode/shared';
+import { type CodeExecutionSource, isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readAllProofEvents, type ProofEvent } from './helpers/app.js';
 import {
   enlargeTerminal,
@@ -12,7 +12,14 @@ import {
   terminalText,
   waitOutcome,
 } from './helpers/cExecution.js';
-import { activeTabId, addNamedTab, nameActiveTab, saveProgramSources, setTabCode } from './helpers/programSources.js';
+import {
+  activeTabId,
+  addNamedTab,
+  nameActiveTab,
+  runSourcesInZip,
+  saveProgramSources,
+  setTabCode,
+} from './helpers/programSources.js';
 import { saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { setRunFiles, textFile } from './helpers/runFiles.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
@@ -26,7 +33,8 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * 3. 選んだ集合が足りなければ `undefined symbol`、重なれば `duplicate symbol` でリンクに失敗する
  * 4. 改名・タブを閉じる・実行中の編集は、次の run の開始時に今のタブから引き直して効く (実行中の run には効かない)
  * 5. export の ZIP のソースは `main.c` / `add.c` / `add.h` (`add.h.c` は無い) で、verify-cli が全 proof を通し、提出物の
- *    照合も一致する。実行の start は入口の proof にだけ記録され、`sources` が sandbox に置いた名前の全部
+ *    照合も一致する。実行の start は入口の proof にだけ記録され、`sources` が sandbox に置いた名前の全部で、各要素の
+ *    チェーンの根から ZIP の中の対のソースを引くと同じ 3 つになる (重名の ZIP は PR ゲートの program-sources.spec.ts)
  * 6. docs/examples の count-lines (3 ファイル) が、入力ファイルと引数を使って動く
  *
  * 実行系を外部の配信物から取るので `@nightly`。取得と初期化を 1 回で済ませるため、ページは 1 つを使い回し、テストごとに
@@ -128,10 +136,10 @@ async function errorLinesIn(tabId: string): Promise<string[]> {
   return [...new Set(await squigglyLines(page, 'error'))];
 }
 
-function codeExecutions(events: ProofEvent[]): { phase?: string; sources?: string[] }[] {
+function codeExecutions(events: ProofEvent[]): { phase?: string; sources?: CodeExecutionSource[] }[] {
   return events
     .filter((e) => e.type === 'codeExecution')
-    .map((e) => (e.data ?? {}) as { phase?: string; sources?: string[] });
+    .map((e) => (e.data ?? {}) as { phase?: string; sources?: CodeExecutionSource[] });
 }
 
 test('c: @nightly 入口と選んだ add.c・add.h だけをまとめてコンパイルし、export は 3 つのソースのまま verify-cli を通って、sources は入口の start にだけ残る (#713 条件 1 / 5)', async () => {
@@ -168,7 +176,11 @@ test('c: @nightly 入口と選んだ add.c・add.h だけをまとめてコン�
   const executions = [...(await readAllProofEvents(zipPath)).values()].map(codeExecutions);
   expect(executions.map((runs) => runs.length > 0)).toEqual([true, false, false]);
   const starts = executions[0]!.filter((run) => run.phase === 'start');
-  expect(starts.map((run) => run.sources)).toEqual([['main.c', 'add.c', 'add.h']]);
+  expect(starts.map((run) => run.sources?.map(({ path }) => path))).toEqual([['main.c', 'add.c', 'add.h']]);
+  // 各要素のチェーンの根から、ZIP の中の対のソースを引くと、置いた 3 つのファイルになる
+  expect(await runSourcesInZip(zipPath)).toEqual({
+    'main.c': [{ paths: ['main.c', 'add.c', 'add.h'], zipSources: ['main.c', 'add.c', 'add.h'] }],
+  });
 });
 
 test('c: @nightly 選んだ add.c と add.h のコンパイルエラーは、それぞれのタブの行にマーカーが付き、入口のタブには付かない (#713 条件 2)', async () => {

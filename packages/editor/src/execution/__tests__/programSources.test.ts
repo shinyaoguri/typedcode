@@ -2,19 +2,36 @@
  * 入口のタブと選んだタブの ID から、実行に渡す C のプログラム (`ExecutionTarget.program`) を作る関数のテスト (#713)。
  *
  * 集合はタブの ID で持ち、実行の開始時に今あるタブを引き直す。閉じたタブ・C でなくなったタブは外れ、改名した
- * タブは新しい名前で渡り、名前の検査に引っかかれば run を始めずに理由を返す。
+ * タブは新しい名前で渡り、名前の検査に引っかかれば run を始めずに理由を返す。各ファイルにはそのタブの proof の
+ * チェーンの根を添え (start の `sources` に載る)、入口が C のヘッダなら選択を無視して単一ファイルで実行する。
  */
 
 import { describe, expect, it } from 'vitest';
 import { MAX_PROGRAM_SOURCES } from '@typedcode/code-runtime/program-sources';
-import { type ProgramSourceTab, resolveProgramSources, selectedProgramSourceTabs } from '../programSources.js';
+import {
+  isProgramSourceEntry,
+  type ProgramSourceTab,
+  resolveProgramSources,
+  selectedProgramSourceTabs,
+} from '../programSources.js';
 
 interface FakeTab extends ProgramSourceTab {
   content: string;
+  /** タブの proof のチェーンの根 (null は得られない) */
+  root: string | null;
 }
 
+/** チェーンの根は既定で `root-of-<id>` */
 function tab(id: string, filename: string, language = 'c', content = `/* ${id} */`): FakeTab {
-  const fake: FakeTab = { id, filename, language, content, model: { getValue: () => fake.content } };
+  const fake: FakeTab = {
+    id,
+    filename,
+    language,
+    content,
+    root: `root-of-${id}`,
+    model: { getValue: () => fake.content },
+    typingProof: { getInitialEventChainHash: () => fake.root },
+  };
   return fake;
 }
 
@@ -28,19 +45,40 @@ const addC = tab('add-c', 'add.c', 'c', 'int add(int a, int b) { return a + b; }
 const addH = tab('add-h', 'add.h', 'c', 'int add(int a, int b);');
 
 describe('resolveProgramSources (#713)', () => {
-  it('builds a program of the entry name and the selected tabs, with their names, contents and tab ids in the saved order', () => {
+  it('builds a program of the entry name and the selected tabs, with their names, contents, tab ids and chain roots in the saved order', () => {
     const result = resolveProgramSources(main, ['add-c', 'add-h'], lookup(main, addC, addH));
 
     expect(result).toEqual({
       kind: 'program',
       program: {
         entryPath: 'main.c',
+        entryChainRoot: 'root-of-main',
         files: [
-          { path: 'add.c', code: 'int add(int a, int b) { return a + b; }', tabId: 'add-c' },
-          { path: 'add.h', code: 'int add(int a, int b);', tabId: 'add-h' },
+          {
+            path: 'add.c',
+            code: 'int add(int a, int b) { return a + b; }',
+            tabId: 'add-c',
+            chainRoot: 'root-of-add-c',
+          },
+          { path: 'add.h', code: 'int add(int a, int b);', tabId: 'add-h', chainRoot: 'root-of-add-h' },
         ],
       },
     });
+  });
+
+  it('leaves out the chain root of a tab whose proof has none yet, without a chainRoot key', () => {
+    const entry = tab('main', 'main.c');
+    entry.root = null;
+    const rootless = tab('add-c', 'add.c');
+    rootless.root = null;
+
+    const result = resolveProgramSources(entry, ['add-c', 'add-h'], lookup(entry, rootless, addH));
+
+    const program = result.kind === 'program' ? result.program : null;
+    expect([
+      program && 'entryChainRoot' in program,
+      program?.files.map((file) => ('chainRoot' in file ? file.chainRoot : null)),
+    ]).toEqual([false, [null, 'root-of-add-h']]);
   });
 
   it('runs a single file when nothing is selected', () => {
@@ -98,10 +136,10 @@ describe('resolveProgramSources (#713)', () => {
     expect(result).toEqual({ kind: 'rejected', issues: [{ code: 'duplicate-path', path: 'ADD.c' }] });
   });
 
-  it('refuses a header as the entry when tabs are selected for it', () => {
+  it('runs a C header entry as a single file, ignoring the tabs still selected for it', () => {
     const header = tab('main', 'main.h');
     const result = resolveProgramSources(header, ['add-c'], lookup(header, addC));
-    expect(result).toEqual({ kind: 'rejected', issues: [{ code: 'entry-not-source', path: 'main.h' }] });
+    expect(result).toEqual({ kind: 'single' });
   });
 
   it('refuses more tabs than the limit', () => {
@@ -124,5 +162,19 @@ describe('selectedProgramSourceTabs (#713)', () => {
       lookup(main, addC, addH, python)
     );
     expect(tabs.map((t) => t.id)).toEqual(['add-h', 'add-c']);
+  });
+});
+
+describe('isProgramSourceEntry (#713)', () => {
+  it('lets only a C tab that is not a header be the entry', () => {
+    expect(
+      [
+        tab('a', 'main.c'),
+        tab('b', 'Untitled-1'),
+        tab('c', 'add.h'),
+        tab('d', 'main.h', 'cpp'),
+        tab('e', 'x', 'python'),
+      ].map(isProgramSourceEntry)
+    ).toEqual([true, true, false, false, false]);
   });
 });

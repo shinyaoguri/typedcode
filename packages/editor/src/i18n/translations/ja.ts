@@ -794,7 +794,8 @@ export const ja: TranslationKeys = {
     button: 'ソース',
     buttonTitle: 'このタブと一緒にコンパイルするファイルを選ぶ',
     unsupportedTitle: '一緒にコンパイルするファイルは C のタブでだけ選べます',
-    headerTitle: 'ヘッダ (.h) のタブは単独では実行しません。実行する .c のタブで選んでください',
+    headerTitle:
+      'ヘッダ (.h) のタブでは、一緒にコンパイルするファイルを選べません。実行するとこのタブだけを実行します。.c のタブで選んでください',
     dialogTitle: '一緒にコンパイルするファイル',
     entry: '実行するタブ: ${name}',
     description:

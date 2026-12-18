@@ -22,6 +22,7 @@ export type {
   SessionResumedData,
   CodeExecutionEventData,
   CodeExecutionOutcome,
+  CodeExecutionSource,
   ReflectionNoteData,
   EditorAssistDeclaration,
   EnvironmentProbeData,

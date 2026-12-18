@@ -831,7 +831,7 @@ export interface TranslationKeys {
     buttonTitle: string;
     /** ボタンの title (C 以外のタブ・タブなし。ボタンは押せない) */
     unsupportedTitle: string;
-    /** ボタンの title (C のヘッダ `.h` のタブ。ボタンは押せない) */
+    /** ボタンの title (C のヘッダ `.h` のタブ。ボタンは押せず、保存した選択は無視してこのタブだけを実行する) */
     headerTitle: string;
     dialogTitle: string;
     /** 入口のタブの名前 ({name}) */

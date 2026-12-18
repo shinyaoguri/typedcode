@@ -57,13 +57,27 @@
 #### Option A: 集合のすべてのタブの proof に start / result を記録する
 - Cons: 選んだタブはそのタブで実行したわけではない。1 回の実行が複数のチェーンに載り、どの proof の打鍵とどの実行が対応するかが曖昧になる。#698 で塞いだ「表示中ではないタブへの記録」を集合の分だけ増やす
 
-#### Option B: 入口のタブの proof にだけ記録し、使ったファイルの名前を start に載せる (採用)
-- Pros: 1 回の実行は 1 つのチェーンにだけ載る (#698 と同じ所有タブ)。start の `data.sources` (入口が先頭) から、提出 ZIP の中でどのソースが 1 つのプログラムだったかを復元できる。加算的な欄なので `PROOF_FORMAT_VERSION` は据え置き (ADR-0021 の timeout と同じ扱い)
-- Cons: `sources` は名前だけで、そのときの内容のハッシュは持たない (選んだタブの内容は、それぞれのタブの proof が証明する)
+#### Option B: 入口のタブの proof にだけ記録し、使ったファイルを start に載せる (採用)
+- Pros: 1 回の実行は 1 つのチェーンにだけ載る (#698 と同じ所有タブ)。start の `data.sources` (入口が先頭) から、提出 ZIP の中でどのソースが 1 つのプログラムだったかを復元できる (各要素の持ち方は次の小節)。加算的な欄なので `PROOF_FORMAT_VERSION` は据え置き (ADR-0021 の timeout と同じ扱い)
+- Cons: `sources` は使ったファイルを指すだけで、そのときの内容のハッシュは持たない (選んだタブの内容は、それぞれのタブの proof が証明する)
+
+### `sources` の各要素で、ZIP の中のファイルをどう指すか
+
+#### Option A: sandbox に置いた名前だけ
+- Pros: 短い。ターミナルの `$ Sources` の行と同じ
+- Cons: ZIP の中のファイルを決められない。export は重名に `_1` を付ける (`createExportNamer`) ので、同じセッションで同じ名前の集合 (`main.c`・`add.c`・`add.h`) を 2 つ実行すると ZIP は `main.c` と `main_1.c` などになり、2 つ目の start の名前は 1 つ目の集合を指す。実行後に改名したときも、名前は ZIP のどのファイルとも合わない。重名がありうることは、集合をタブの ID で選ばせる理由でもある
+
+#### Option B: 名前と、そのファイルのタブの ID
+- Pros: 集合を選ぶ単位 (タブの ID) と同じ
+- Cons: proof にタブの ID が載るのは署名済みチェックポイントの payload だけで、署名が届かなかったタブ (オフライン・短いヘッダ) の proof には無い。ZIP から引けない場合が残る
+
+#### Option C: 名前 (`path`) と、そのファイルのタブの proof のチェーンの根 (`chainRoot`) (採用)
+- Pros: 根 (`typingProofData.initialEventChainHash` = event #0 の `previousHash`) は legacy と typing-proof@1 のどちらの proof にも必ずあり、hash に入っている。ZIP の中で `chainRoot` が一致する proof を探し、その proof と対になるソース (#293 の照合) を引けば、名前の重なりや改名に関係なく 1 つのプログラムだったファイルが決まる
+- Cons: 記録が長くなる (1 ファイルにつきハッシュ 1 つ)。根を得られないタブ (初期化の前) では `chainRoot` を省き、そのファイルは名前でしか引けない。根の指す proof を ZIP に入れなかった (タブを閉じてから export した) ときは引けない
 
 ## Decision
 
-自由利用 (casual) だけで、入口の C のタブ (`.c`) ごとに、一緒にコンパイルするほかの C のタブ (`.c` / `.h`) をタブの ID で選ばせる (ターミナルの見出しの「ソース」ボタン)。選んだ実行は、開始時に入口と選んだタブの内容と名前を複製して固定し、全部を自分の名前で `/workspace/` に置いて、`.c` を 1 回の clang の呼び出しでコンパイル・リンクする。診断は開始時に固定した「ファイル名 → タブ」の表でそのタブのマーカーにし、start / result は入口のタブの proof にだけ記録して、start に使ったファイルの名前 (`sources`) を載せる。ヘッダは言語 `c` のまま `.h` で終わる名前のタブとし、表示と ZIP の名前をその名前のままにする。
+自由利用 (casual) だけで、入口の C のタブ (`.c`) ごとに、一緒にコンパイルするほかの C のタブ (`.c` / `.h`) をタブの ID で選ばせる (ターミナルの見出しの「ソース」ボタン)。選んだ実行は、開始時に入口と選んだタブの内容と名前を複製して固定し、全部を自分の名前で `/workspace/` に置いて、`.c` を 1 回の clang の呼び出しでコンパイル・リンクする。診断は開始時に固定した「ファイル名 → タブ」の表でそのタブのマーカーにし、start / result は入口のタブの proof にだけ記録して、start に使ったファイル (`sources`。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot`) を載せる。ヘッダは言語 `c` のまま `.h` で終わる名前のタブとし、表示と ZIP の名前をその名前のままにする。ヘッダのタブは入口にならず、選んだ集合が残ったまま入口のタブを `.h` に改名したときは、その集合を無視して従来の単一ファイルの実行にする (選んだ集合は消さず、`.c` に戻すとまた効く)。
 
 ## Consequences
 
@@ -74,7 +88,7 @@
 
 ### Negative / Trade-offs
 - 選んだ集合はタブの ID でモード別の localStorage に持つ (引数 #712 と同じ)。proof にも ZIP にも、選んだ「設定」は入らない (実行ごとの `sources` だけが入る)
-- 入口ではないタブで実行すると、そのタブだけの実行になる
+- 入口ではないタブで実行すると、そのタブだけの実行になる。ヘッダ (`.h`) のタブで実行したときも、残っている選択を使わずにそのタブだけの実行になる
 - 以前の版で `.h` と名付けた C のタブの ZIP は、照合で警告が出る
 
 ### Follow-ups / 残課題
@@ -87,6 +101,7 @@
 - `packages/code-runtime/src/executors/files/programSources.ts` (名前の検査)
 - `packages/code-runtime/src/executors/c/CExecutor.ts` (`buildClangArgs`・sandbox への置き方)
 - `packages/code-runtime/src/execution/CodeExecutionController.ts` (複製・診断の振り分け・記録)
-- `packages/shared/src/fileProcessing/exportNaming.ts` (`isCHeaderFilename`・`withLanguageExtension`)
+- `packages/shared/src/fileProcessing/exportNaming.ts` (`isCHeaderFilename`・`withLanguageExtension`・重名に `_1` を付ける `createExportNamer`)
+- `packages/shared/src/types/events.ts` (`CodeExecutionEventData.sources` と `CodeExecutionSource`)
 - ADR-0021 (実行結果の記録)、#698 (所有タブへの記録)、#741 (所有タブのマーカー)、#709 (stdout の支援コード)、#705 / #992 (入力ファイル)、#712 (引数)
 - #713

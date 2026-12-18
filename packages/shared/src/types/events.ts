@@ -203,6 +203,21 @@ export interface ReflectionNoteData {
  */
 export type CodeExecutionOutcome = 'success' | 'failure' | 'error' | 'aborted' | 'timeout';
 
+/**
+ * 複数のソースをまとめた実行 (#713) の start に載せる、使ったファイル 1 つ。
+ *
+ * 名前だけでは export の ZIP の中のどのファイルかが決まらない (同じ名前のタブは `main_1.c` のように番号が付き、
+ * 実行の後の改名もある) ので、そのファイルのタブの proof のチェーンの根を添える。根は export した proof の
+ * `typingProofData.initialEventChainHash` (= event #0 の `previousHash`) と同じ値で、legacy と typing-proof@1 の
+ * どちらの proof にもあり、hash に入っている。
+ */
+export interface CodeExecutionSource {
+  /** sandbox に置いた名前 (拡張子込み。`.c` / `.h`) */
+  path: string;
+  /** そのファイルのタブの proof のチェーンの根。実行の開始時に得られなかったときは無い */
+  chainRoot?: string;
+}
+
 export interface CodeExecutionEventData {
   phase: 'start' | 'result';
   filename: string | null;
@@ -214,10 +229,11 @@ export interface CodeExecutionEventData {
   /** phase 'result' のみ。start からの経過 ms。 */
   elapsedMs?: number;
   /**
-   * phase 'start' のみ。複数のソースをまとめた実行 (#713) で、sandbox に置いたファイルの名前の全部 (入口が先頭)。
+   * phase 'start' のみ。複数のソースをまとめた実行 (#713) で、sandbox に置いたファイルの全部 (入口が先頭)。
+   * 各要素は名前とそのタブの proof のチェーンの根 ({@link CodeExecutionSource})。
    * 単一ファイルの実行には無い。加算的な欄で PROOF_FORMAT_VERSION は据え置き
    */
-  sources?: string[];
+  sources?: CodeExecutionSource[];
 }
 
 /**

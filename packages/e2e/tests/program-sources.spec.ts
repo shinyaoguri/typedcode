@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readAllProofEvents } from './helpers/app.js';
+import { startRun, waitOutcome } from './helpers/cExecution.js';
+import { ClangDelivery } from './helpers/clangDelivery.js';
 import {
   activeTabId,
   addNamedTab,
@@ -12,6 +14,7 @@ import {
   PROGRAM_SOURCES_BUTTON as BUTTON,
   PROGRAM_SOURCES_DIALOG as DIALOG,
   programSourceCandidates,
+  runSourcesInZip,
   saveProgramSources,
 } from './helpers/programSources.js';
 import { showTerminal } from './helpers/runArgs.js';
@@ -29,9 +32,17 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * - C のタブを `add.h` と改名するとヘッダとして `data-filename` が `add.h` になり、export の ZIP のソースも `add.h`
  *   (`add.h.c` にならない) で、verify-cli が全 proof を通し、提出物の照合も一致する
  * - 名前の検査に引っかかる集合の実行は、始めずに断る (通知 `program-sources-rejected`。run の番号は進まない)
+ * - 実行の start の `sources` は各ファイルのタブの proof のチェーンの根を持ち、同じ名前の集合 (`main.c`・`add.c`・
+ *   `add.h`) を 2 組実行して export しても (ZIP では 2 組目が `main_1.c`・`add_1.c`・`add_1.h`)、根と ZIP の proof の
+ *   `typingProofData.initialEventChainHash` を突き合わせて対のソース (#293 の照合) を引くと、それぞれの組のソースになる
+ * - 選択を保存した入口を `.h` に改名すると、ボタンの数は 0 になり、実行は選択を無視してそのタブだけで始まる (断らない。
+ *   start に `sources` は無い)。選択は消さないので、`.c` に戻すとまた数える
  *
- * 状態は状態契約 (`data-program-sources-*`・ダイアログの `data-entry-tab-id` / `data-tab-id`・タブの `data-filename`) で
- * 読み、翻訳テキストに依存しない。
+ * 実行を見るテストは clang の webc の取得を `helpers/clangDelivery.ts` で 503 にする (外部の配信に出ない)。start は
+ * 実行系の初期化 (取得) の前に記録されるので、run は取得の失敗 (`error`) で終わっても start は proof に残る。
+ *
+ * 状態は状態契約 (`data-program-sources-*`・ダイアログの `data-entry-tab-id` / `data-tab-id`・タブの `data-filename`・
+ * `data-exec-*`・読み込みの表示の `data-clang-failure`) で読み、翻訳テキストに依存しない。
  */
 
 const MAIN = '#include "add.h"\nint main(void) { return add(2, 3) == 5 ? 0 : 1; }\n';
@@ -47,6 +58,32 @@ async function openWithAddExample(app: EditorApp): Promise<{ main: string; addC:
   const addC = await addNamedTab(app, 'add.c', ADD_C);
   const addH = await addNamedTab(app, 'add.h', ADD_H);
   return { main, addC, addH };
+}
+
+const CLANG_OVERLAY = '#clang-loading-overlay';
+
+/**
+ * clang の webc の取得を 503 にする (`ClangDelivery`)。C の run は取得の失敗で `error` に終わるが、start は取得の前に
+ * 記録される。ページを開く前に呼ぶ
+ */
+async function failClangFetch(page: Page): Promise<ClangDelivery> {
+  const delivery = await ClangDelivery.start(page);
+  delivery.respondWith({ status: 503 });
+  return delivery;
+}
+
+/**
+ * タブ `entry` で実行し、run が clang の取得の失敗で `error` に終わるまで待って、失敗の表示を「編集に戻る」で閉じる。
+ * run の番号を返す
+ */
+async function runUntilClangFetchFails(app: EditorApp, entry: string): Promise<number> {
+  await app.switchToTab(entry);
+  const run = await startRun(app.page);
+  expect(await waitOutcome(app.page, run, 60_000)).toBe('error');
+  await expect(app.page.locator(CLANG_OVERLAY)).toHaveAttribute('data-clang-failure', 'http');
+  await app.page.locator(`${CLANG_OVERLAY} [data-action="back"]`).click();
+  await expect(app.page.locator(CLANG_OVERLAY)).toBeHidden();
+  return run;
 }
 
 test('the sources button is offered only in casual, and stays hidden in the class and assignment modes (#713)', async ({
@@ -181,4 +218,84 @@ test('a run whose chosen names collide is refused before it starts and is not re
   const executions = [...(await readAllProofEvents(zipPath)).values()].flat().filter((e) => e.type === 'codeExecution');
   expect(executions).toEqual([]);
   expect(await page.locator('#xterm-container').getAttribute('data-exec-run')).toBeNull();
+});
+
+test('the sources of a run carry the chain roots of their tabs, which pick its own set out of an export ZIP that numbers duplicate names (#713)', async ({
+  page,
+}) => {
+  const delivery = await failClangFetch(page);
+  const app = new EditorApp(page);
+  const first = await openWithAddExample(app);
+  const second = {
+    main: await addNamedTab(app, 'main.c', MAIN),
+    addC: await addNamedTab(app, 'add.c', ADD_C),
+    addH: await addNamedTab(app, 'add.h', ADD_H),
+  };
+  for (const { main, addC, addH } of [first, second]) {
+    await app.switchToTab(main);
+    await saveProgramSources(page, [addC, addH]);
+    await runUntilClangFetchFails(app, main);
+  }
+  expect(delivery.requests).toBe(2);
+
+  await app.waitForSynced();
+  const zipPath = await app.exportAllTabs();
+  const entries = await listZipEntries(zipPath);
+  expect(entries.filter((name) => !isProofExportFilename(name) && /\.[ch]$/.test(name)).sort()).toEqual([
+    'add.c',
+    'add.h',
+    'add_1.c',
+    'add_1.h',
+    'main.c',
+    'main_1.c',
+  ]);
+  const result = runVerifyCliWithResult(zipPath, ['--mode', 'fast']);
+  expect(result.passed, result.stdout + result.stderr).toBe(true);
+  expect(result.results.map((r) => r.valid)).toEqual([true, true, true, true, true, true]);
+
+  // 記録された名前は 2 つの実行で同じ (名前だけでは ZIP のどちらの組かが決まらない)。根で引くと、それぞれの組になる
+  expect(await runSourcesInZip(zipPath)).toEqual({
+    'main.c': [{ paths: ['main.c', 'add.c', 'add.h'], zipSources: ['main.c', 'add.c', 'add.h'] }],
+    'main_1.c': [{ paths: ['main.c', 'add.c', 'add.h'], zipSources: ['main_1.c', 'add_1.c', 'add_1.h'] }],
+  });
+  await delivery.close();
+});
+
+test('an entry renamed to a header runs alone, ignoring but keeping the tabs chosen for it (#713)', async ({
+  page,
+}) => {
+  const delivery = await failClangFetch(page);
+  const app = new EditorApp(page);
+  const { main, addC, addH } = await openWithAddExample(app);
+  await app.switchToTab(main);
+  await saveProgramSources(page, [addC, addH]);
+
+  await nameActiveTab(app, main, 'main.h', MAIN);
+  await expect(page.locator(BUTTON)).toHaveAttribute('data-program-sources-supported', 'false');
+  await expect(page.locator(BUTTON)).toHaveAttribute('data-program-sources-count', '0');
+
+  // 断らずに run が始まる (番号が進み、取得の失敗で終わる)
+  const run = await runUntilClangFetchFails(app, main);
+  expect(run).toBe(1);
+  await expect(page.locator('#block-notification')).not.toHaveAttribute('data-notice', 'program-sources-rejected');
+
+  // 選択は消えていない: .c に戻すとまた数える
+  await nameActiveTab(app, main, 'main.c', MAIN);
+  await expect(page.locator(BUTTON)).toHaveAttribute('data-program-sources-count', '2');
+
+  // start は入口の proof にだけあり、sources を持たない (単一ファイルの実行)
+  await app.waitForSynced();
+  const zipPath = await app.exportAllTabs();
+  const starts = [...(await readAllProofEvents(zipPath)).entries()].map(([name, events]) => [
+    name,
+    events
+      .filter((e) => e.type === 'codeExecution' && (e.data as { phase?: string }).phase === 'start')
+      .map((e) => e.data),
+  ]);
+  expect(starts).toEqual([
+    ['main_proof.json', [{ phase: 'start', filename: 'main.h', language: 'c' }]],
+    ['add_proof.json', []],
+    ['add_proof_1.json', []],
+  ]);
+  await delivery.close();
 });

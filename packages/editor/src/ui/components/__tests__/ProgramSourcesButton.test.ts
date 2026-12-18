@@ -94,6 +94,23 @@ describe('ProgramSourcesButton (#713)', () => {
     expect(new Set([supportedTitle, headerTitle, button.title]).size).toBe(3);
   });
 
+  it('counts nothing for a header or a tab of another language, as their runs ignore what is still selected for them', () => {
+    ProgramSourcesStore.set('main', ['add-c']);
+    const { button, update } = setup([main, addC], 'main');
+    expect(button.dataset.programSourcesCount).toBe('1');
+
+    update({ tabs: [{ ...main, filename: 'main.h' }, addC] });
+    expect([button.dataset.programSourcesCount, button.querySelector('[data-role="count"]')?.textContent]).toEqual([
+      '0',
+      '0',
+    ]);
+    update({ tabs: [{ ...main, language: 'cpp' }, addC] });
+    expect(button.dataset.programSourcesCount).toBe('0');
+    // 選択は消していないので、.c に戻せばまた数える
+    update({ tabs: [main, addC] });
+    expect(button.dataset.programSourcesCount).toBe('1');
+  });
+
   it('is disabled with no count when there is no tab', () => {
     ProgramSourcesStore.set('main', ['add-c']);
     const { button } = setup([], null);

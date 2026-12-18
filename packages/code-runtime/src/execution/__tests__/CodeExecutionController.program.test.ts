@@ -4,7 +4,8 @@
  *
  * - program は run() の開始時に要素ごとに複製して固定する (実行中の編集・改名・削除はその run に効かない)
  * - C だけに渡す。ほかの言語には渡さず、その旨をターミナルに 1 行出す
- * - 使ったファイルの名前を start の記録の `sources` に載せる (result には載せない)。記録先は所有タブだけ (#698)
+ * - 使ったファイルの名前とそのタブの proof のチェーンの根を start の記録の `sources` に載せる (result には載せない)。
+ *   記録先は所有タブだけ (#698)。根は実行系には渡さない
  * - 診断は、run の開始時に固定した「名前 → タブ」の表でマーカーを付けるタブを決める
  *
  * 言語ランタイムだけを偽物に差し替える。偽の executor の run は、テストが手で解決する Promise を返す。
@@ -73,16 +74,21 @@ const diagnostic = (file: string | undefined, line: number): ParsedError => ({
 /** 呼び出し側が持つ program (テストが run の後に書き換える) */
 interface MutableProgram {
   entryPath: string;
-  files: { path: string; code: string; tabId?: string }[];
+  entryChainRoot?: string;
+  files: { path: string; code: string; tabId?: string; chainRoot?: string }[];
 }
 
-/** 入口 main.c (所有タブ owner) と、選んだ add.c (tab-add-c)・add.h (tab-add-h) */
+/** 各タブの proof のチェーンの根 (不透明な文字列として扱われる) */
+const ROOT = { owner: 'root-of-owner', addC: 'root-of-add-c', addH: 'root-of-add-h' };
+
+/** 入口 main.c (所有タブ owner) と、選んだ add.c (tab-add-c)・add.h (tab-add-h)。どれもチェーンの根を持つ */
 function target(language = 'c') {
   const program: MutableProgram = {
     entryPath: language === 'c' ? 'main.c' : 'main.cpp',
+    entryChainRoot: ROOT.owner,
     files: [
-      { path: 'add.c', code: 'int add(int a, int b) { return a + b; }', tabId: 'tab-add-c' },
-      { path: 'add.h', code: 'int add(int a, int b);', tabId: 'tab-add-h' },
+      { path: 'add.c', code: 'int add(int a, int b) { return a + b; }', tabId: 'tab-add-c', chainRoot: ROOT.addC },
+      { path: 'add.h', code: 'int add(int a, int b);', tabId: 'tab-add-h', chainRoot: ROOT.addH },
     ],
   };
   return {
@@ -143,7 +149,7 @@ describe('a C program of several sources (#713)', () => {
     expect(['c', 'cpp', 'javascript', 'typescript', 'python'].filter(supportsProgramSources)).toEqual(['c']);
   });
 
-  it('passes the names and contents taken at the start of the run, without the tabs, even if they change while it initializes', async () => {
+  it('passes the names and contents taken at the start of the run, without the tabs and chain roots, even if they change while it initializes', async () => {
     const { controller } = setup();
     fake.initialized = false;
     let initialized = () => {};
@@ -189,15 +195,40 @@ describe('a C program of several sources (#713)', () => {
     await running;
   });
 
-  it('records the names of the files, entry first, in the start event of the owner tab', async () => {
+  it('records the names of the files with the chain roots of their tabs, entry first, in the start event of the owner tab', async () => {
     const { controller, records } = setup();
 
     await runWithStderr(controller, target());
 
     expect(records[0]).toEqual({
-      data: { phase: 'start', filename: 'main.c', language: 'c', sources: ['main.c', 'add.c', 'add.h'] },
+      data: {
+        phase: 'start',
+        filename: 'main.c',
+        language: 'c',
+        sources: [
+          { path: 'main.c', chainRoot: ROOT.owner },
+          { path: 'add.c', chainRoot: ROOT.addC },
+          { path: 'add.h', chainRoot: ROOT.addH },
+        ],
+      },
       ownerTabId: 'owner',
     });
+  });
+
+  it('records a file without a chain root by its name alone, with no chainRoot key', async () => {
+    const { controller, records } = setup();
+    const t = target();
+    delete t.program.entryChainRoot;
+    t.program.files.push({ path: 'null-root.c', code: '', tabId: 'tab-null', chainRoot: null as unknown as string });
+    delete t.program.files[1]!.chainRoot;
+
+    await runWithStderr(controller, t);
+
+    const sources = records[0]?.data?.sources ?? [];
+    expect([sources, sources.map((source) => 'chainRoot' in source)]).toEqual([
+      [{ path: 'main.c' }, { path: 'add.c', chainRoot: ROOT.addC }, { path: 'add.h' }, { path: 'null-root.c' }],
+      [false, true, false, false],
+    ]);
   });
 
   it('does not record the names of the files in the result event', async () => {

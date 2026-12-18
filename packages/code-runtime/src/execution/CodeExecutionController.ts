@@ -13,7 +13,7 @@ import type {
   ParsedError,
 } from '../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../terminal/CTerminal.js';
-import type { CodeExecutionEventData, CodeExecutionOutcome, EventType } from '@typedcode/shared';
+import type { CodeExecutionEventData, CodeExecutionOutcome, CodeExecutionSource, EventType } from '@typedcode/shared';
 // C / C++ は最初の実行まで Wasmer を読まない入口を通す (#617。CExecutor / CppExecutor を静的に import しない)
 import { getLazyCExecutor, getLazyCppExecutor } from '../executors/c/LazyClangExecutor.js';
 import { ClangFetchError, type ClangFetchFailure, WasmerSdkCorruptedError } from '../executors/c/errors.js';
@@ -95,12 +95,37 @@ function quoteForTerminal(value: string): string {
   );
 }
 
-/** 複数のソース (#713) を要素ごとに写す (呼び出し側の配列・要素を後から変えても、写しは変わらない) */
+/**
+ * チェーンの根 (#713) があるときだけ `{ chainRoot }`。省略・null はキーを置かない (記録の正準化 C は `undefined` の
+ * 値を拒否する)
+ */
+function withChainRoot(chainRoot: string | null | undefined): { chainRoot?: string } {
+  return typeof chainRoot === 'string' ? { chainRoot } : {};
+}
+
+/**
+ * 複数のソース (#713) を要素ごとに写す (呼び出し側の配列・要素を後から変えても、写しは変わらない)。
+ * タブとチェーンの根は、あるときだけキーを置く
+ */
 function copyProgram(program: ExecutionProgram): ExecutionProgram {
   return {
     entryPath: program.entryPath,
-    files: program.files.map(({ path, code, tabId }) => (tabId === undefined ? { path, code } : { path, code, tabId })),
+    ...(typeof program.entryChainRoot === 'string' ? { entryChainRoot: program.entryChainRoot } : {}),
+    files: program.files.map(({ path, code, tabId, chainRoot }) => ({
+      path,
+      code,
+      ...(tabId === undefined ? {} : { tabId }),
+      ...withChainRoot(chainRoot),
+    })),
   };
+}
+
+/** start の記録に載せる、使ったファイルの全部 (#713。入口が先頭)。名前と、そのタブの proof のチェーンの根 */
+function programSources(program: ExecutionProgram): CodeExecutionSource[] {
+  return [
+    { path: program.entryPath, ...withChainRoot(program.entryChainRoot) },
+    ...program.files.map(({ path, chainRoot }) => ({ path, ...withChainRoot(chainRoot) })),
+  ];
 }
 
 /** 選んだファイルのタブ (#713)。所有タブ・重複・タブの無いファイルを除く */
@@ -239,7 +264,7 @@ export interface ExecutionTarget {
   /**
    * 一緒にコンパイルするファイル (#713)。C だけが受け取る (ほかの言語では渡さず、その旨をターミナルに出す)。
    * run() の開始時に複製して固定するので、実行中に呼び出し側の配列や要素 (名前・内容) を変えても、その run には効かない。
-   * 省略すると従来の単一ファイルの実行。記録には start の `sources` (名前の一覧) だけが載る
+   * 省略すると従来の単一ファイルの実行。記録には start の `sources` (名前とチェーンの根の一覧) だけが載る
    */
   program?: ExecutionProgram;
 }
@@ -251,12 +276,19 @@ export interface ExecutionProgramFile {
   code: string;
   /** そのファイルのタブ (診断のマーカーを付ける先)。無ければ、そのファイルの診断はマーカーにしない */
   tabId?: string;
+  /**
+   * そのファイルのタブの proof のチェーンの根 (export した proof の `typingProofData.initialEventChainHash`)。
+   * start の `sources` に名前と組にして記録するだけの不透明な文字列で、実行系には渡さない。無ければ記録でも省く
+   */
+  chainRoot?: string;
 }
 
 /** 複数のソースからなる C のプログラム (#713) */
 export interface ExecutionProgram {
   /** 入口のファイル名 (`.c`)。`ExecutionTarget.code` をこの名前で置く。診断は所有タブに付ける */
   entryPath: string;
+  /** 入口のタブ (所有タブ) の proof のチェーンの根。`ExecutionProgramFile.chainRoot` と同じ扱い */
+  entryChainRoot?: string;
   /** 入口以外のファイル */
   files: readonly ExecutionProgramFile[];
 }
@@ -355,7 +387,7 @@ export class CodeExecutionController {
     const args = target.args ? [...target.args] : [];
     // 入力ファイルも同じ (#992)。`slice` は、呼び出し側が大きなバッファの一部を渡していても、その範囲だけを写す
     const inputFiles = target.inputFiles?.map(({ path, bytes }) => ({ path, bytes: bytes.slice() }));
-    // 複数のソース (#713) も同じ。名前・内容・タブを要素ごとに写す (実行中の編集・改名・タブの削除が混ざらない)
+    // 複数のソース (#713) も同じ。名前・内容・タブ・チェーンの根を要素ごとに写す (実行中の編集・改名・タブの削除が混ざらない)
     const program = target.program && copyProgram(target.program);
     if (this.isRunning) {
       this.callbacks.onNotification?.(this.translate('alreadyRunning'));
@@ -392,7 +424,7 @@ export class CodeExecutionController {
     const ownerTabId = target.ownerTabId;
     // 複数のソース (#713) は対応する言語 (C) のときだけ渡す。渡さなければ、ほかはすべて従来の単一ファイルの run と同じ
     const programPassed = program && supportsProgramSources(target.language) ? program : undefined;
-    const sources = programPassed && [programPassed.entryPath, ...programPassed.files.map(({ path }) => path)];
+    const sources = programPassed && programSources(programPassed);
     this.currentExecutor = executor;
     this.isRunning = true;
     this.callbacks.onRunStart?.();
@@ -421,7 +453,8 @@ export class CodeExecutionController {
 
     // 複数のソース (#713) も黙って捨てない: 使うならファイルの一覧を、渡せない言語ならその旨を 1 行出す
     if (sources) {
-      this.terminal?.writeInfo(`$ Sources (${sources.length}): [${sources.map(quoteForTerminal).join(',')}]\n`);
+      const paths = sources.map(({ path }) => quoteForTerminal(path)).join(',');
+      this.terminal?.writeInfo(`$ Sources (${sources.length}): [${paths}]\n`);
     } else if (program) {
       this.terminal?.writeInfo(
         `$ Program sources are not supported for ${langName}; running ${target.filename} alone\n`
@@ -447,7 +480,7 @@ export class CodeExecutionController {
         this.terminal?.writeInfo(`$ Input files are not supported for ${langName}; running without them\n`);
       }
     }
-    // どれも無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)。複数のソースのタブは実行系に渡さない
+    // どれも無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)。複数のソースのタブとチェーンの根は実行系に渡さない
     const passed: ExecutionOptions = {
       ...(argsSupported && args.length > 0 ? { args } : {}),
       ...(filesSupported && inputFiles ? { inputFiles } : {}),
@@ -471,7 +504,7 @@ export class CodeExecutionController {
           phase: 'start',
           filename: target.filename,
           language: target.language,
-          // 複数のソースの run (#713) だけ、置いたファイルの名前 (入口が先頭)。result には載せない
+          // 複数のソースの run (#713) だけ、置いたファイルの名前とチェーンの根 (入口が先頭)。result には載せない
           ...(sources ? { sources } : {}),
         },
         description: this.translate('codeExecution', { filename: target.filename }),

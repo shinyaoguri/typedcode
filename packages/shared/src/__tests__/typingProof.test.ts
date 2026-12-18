@@ -527,10 +527,19 @@ describe('TypingProof', () => {
       expect(result.valid).toBe(true);
     });
 
-    it('verifies a chain whose codeExecution start carries the sources of a multi-source run (#713)', async () => {
+    it('verifies a chain whose codeExecution start carries the sources of a multi-source run with their chain roots (#713)', async () => {
       await proof.recordEvent({
         type: 'codeExecution',
-        data: { phase: 'start', filename: 'main.c', language: 'c', sources: ['main.c', 'add.c', 'add.h'] },
+        data: {
+          phase: 'start',
+          filename: 'main.c',
+          language: 'c',
+          sources: [
+            { path: 'main.c', chainRoot: 'a'.repeat(64) },
+            { path: 'add.c', chainRoot: 'b'.repeat(64) },
+            { path: 'add.h' },
+          ],
+        },
       });
 
       const result = await verifyChain(proof.events, undefined, SKIP_MOCKED_POSW);

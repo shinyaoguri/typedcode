@@ -92,12 +92,21 @@ const ALL_PASS_EXCEPT = (overrides: Partial<SpecVerificationResult['checks']>): 
 });
 
 describe('typing-proof@1 and the sources of a multi-source C run (#713)', () => {
-  it('passes every check of a casual proof whose codeExecution start carries the sources, as without them', async () => {
+  it('passes every check of a casual proof whose codeExecution start carries the sources and their chain roots, as without them', async () => {
     const proof = await recordV1Proof('casual', { type: 'none' }, async (tp) => {
       await typeAbInC(tp);
       await tp.recordEvent({
         type: 'codeExecution',
-        data: { phase: 'start', filename: 'main.c', language: 'c', sources: ['main.c', 'add.c', 'add.h'] },
+        data: {
+          phase: 'start',
+          filename: 'main.c',
+          language: 'c',
+          sources: [
+            { path: 'main.c', chainRoot: 'a'.repeat(64) },
+            { path: 'add.c', chainRoot: 'b'.repeat(64) },
+            { path: 'add.h' },
+          ],
+        },
       });
     });
 
