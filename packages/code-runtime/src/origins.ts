@@ -9,21 +9,28 @@
  * 設定の読み込みでは外部の依存として Node がそのまま読む (TypeScript の型を外すだけで、`./x.js` を `./x.ts` に解決しない)。
  */
 
-/** clang の webc の配信元 (Cloudflare R2)。`executors/c/CExecutor.ts` の URL も、アプリの CSP もここから作る */
+/**
+ * clang の配信物の配信元 (Cloudflare R2)。`executors/c/CExecutor.ts` の URL も、アプリの CSP もここから作る。
+ * 配信物は npm の `@yowasp/clang` から作る clang の bundle で、`llvm.wasm` と `usr/…` の sysroot を 1 つにまとめた tar
+ * (形式は `executors/c/clangBundle.ts`。ADR-0066)
+ */
 export const CLANG_ASSETS_ORIGIN = 'https://assets.typedcode.dev';
 
-/** 版と圧縮後 SHA-256 の先頭 16 桁と展開後の大きさ。scripts/clang-asset.mjs が配信を確かめてから一緒に更新する。 */
+/** `@yowasp/clang` の版と圧縮後 SHA-256 の先頭 16 桁と展開後の大きさ。scripts/clang-asset.mjs が配信を確かめてから一緒に更新する。 */
 export const CLANG_VERSION = '0.1.1';
 const CLANG_BR_HASH = 'c52771826f865892';
 /**
- * 展開後の webc のバイト数 (#1069)。取得の進捗の分母で、分子はブラウザが展開した本文の累積量。
+ * 展開後の bundle (tar) のバイト数 (#1069)。取得の進捗の分母で、分子はブラウザが展開した本文の累積量。
  * `Content-Length` は Brotli の圧縮後の量なので分母に使わない (割ると途中で 100% を超える)
  */
 export const CLANG_BUNDLE_SIZE = 109418872;
 
-/** 同じ版の再圧縮でも別キーにする。末尾の .bin は Cloudflare の標準キャッシュ対象 (#1062)。 */
+/**
+ * 同じ版の再圧縮でも別キーにする。末尾の .bin は Cloudflare の標準キャッシュ対象 (#1062)。キーの名前は旧形式の webc
+ * (`wasm/clang-<版>-<ハッシュ>.br.bin`。旧版のアプリが読む) と分けて `clang-bundle-` で始める
+ */
 export function clangBundleUrl(version: string, hash: string): string {
-  return `${CLANG_ASSETS_ORIGIN}/wasm/clang-${version}-${hash}.br.bin`;
+  return `${CLANG_ASSETS_ORIGIN}/wasm/clang-bundle-${version}-${hash}.br.bin`;
 }
 
 /** CExecutor の GET と editor の SEB 調査ページの HEAD が同じ URL を使う。展開はブラウザに任せる。 */
