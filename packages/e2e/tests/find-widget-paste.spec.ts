@@ -13,6 +13,10 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * どちらも実 Monaco のウィジェットに実ペースト (クリップボード → Cmd/Ctrl+V) する。貼れたことを
  * 入力欄の値で確かめてから proof を見る (貼れていないのに「記録されない」で通らないように)。
  * コードへの貼り付け (ウィジェットの外) は external-paste.spec.ts が確かめる。
+ *
+ * 検証は verify-cli (fast): 検索欄へ貼った proof は pureTyping、置換欄へ貼って「すべて置換」した proof は pureTyping でない。
+ * 検索欄に貼って copy した文字列をコードへ貼っても insertFromInternalPaste にならない (洗浄の経路の負のオラクル)。
+ * Monaco の Cmd/Ctrl+F は UA で選ぶ (headless Chromium は mac でも Control)。
  */
 
 const SEARCH_TERM = 'EXTERNAL_SEARCH_TERM';

@@ -23,6 +23,12 @@ import {
  *
  * 密度ゲートは署名 cp が 0 件の proof を対象外にする (`density: null`。cp の存在を求めるのは
  * `--require-signed-checkpoints`)。密度ゲートが疎な proof を拒否することは verify-cli-strict-sparse.spec.ts。
+ *
+ * 署名 cp の無い proof は `--require-root-anchor` で exit 1 (`failedCheck: policy` / `root-anchor-missing`)。密な署名 cp の
+ * proof は両フラグで exit 0。理由は `--result-json` で読む。共通の手順は `helpers/strictPolicy.ts`。
+ * **密な proof は 1 打鍵ごとに `waitForSynced` を挟んで打つ** (`typeAtRecordingPace`): まとめて打つと PoSW の処理待ちの
+ * ぶん cp の指すイベントの時刻が古くなり、遅いランナーでは正直な proof でも密度ゲートの「署名 cp の間のイベント時刻の幅
+ * 50 秒」を超えて疎になる。
  */
 
 test('署名 cp の無い proof は --require-root-anchor で受理ポリシーの違反として exit 1 になり、密度ゲートは対象外にする', async ({

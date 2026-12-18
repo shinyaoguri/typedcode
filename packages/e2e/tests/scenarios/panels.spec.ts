@@ -4,6 +4,12 @@ import { runVerifyCli } from '../helpers/verifyCli.js';
 import { dragBy, loadClassPackage, panelOpen, waitDialogOpen, waitWidthSettled, widthOf } from '../helpers/scenario.js';
 
 /**
+ * #434-10: ログビューア (`#log-viewer`) と問題パネル (`#problem-panel`) の開閉とリサイズ。開閉は状態契約
+ * `data-open` で、リサイズはパネルの幅 (boundingBox) の変化で見る。操作のたびに DOM と内部状態が一致し、
+ * 最後の export が verify-cli (fast) で pass する。ログのクリアは UI にボタンが無い (#443) ので対象外。
+ */
+
+/**
  * ログビューアの幅の下限と上限の係数。packages/editor/src/ui/components/LogViewerPanel.ts の `handleMouseMove`
  * (`minWidth = 200` / `maxWidth = mainWidth * 0.7`) の写しで、製品は定数を export していない。製品の値を変えたら
  * ここも合わせる。既定の寸法 (main 1232px・開いた幅 35%) の ±120px のドラッグはどちらにも掛からないので、ずれても
@@ -36,11 +42,6 @@ async function dragLogViewerBy(page: Page, dx: number): Promise<number> {
   return widthOf(page, '#log-viewer');
 }
 
-/**
- * #434-10: ログビューア (`#log-viewer`) と問題パネル (`#problem-panel`) の開閉とリサイズ。開閉は状態契約
- * `data-open` で、リサイズはパネルの幅 (boundingBox) の変化で見る。操作のたびに DOM と内部状態が一致し、
- * 最後の export が verify-cli (fast) で pass する。ログのクリアは UI にボタンが無い (#443) ので対象外。
- */
 test('class: 問題パネルとログビューアを開閉・リサイズしても状態が一致し、export が verify (fast) で pass する', async ({
   page,
 }) => {

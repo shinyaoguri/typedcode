@@ -19,6 +19,7 @@ import {
  *   editor のユニットテスト (`deliveryHeaders.test.ts`) と production-build.spec.ts が見る
  * - Chromium では、どちらの入口でも `crossOriginIsolated` が true で、JavaScript が動く (runner のページが読める)
  * - 配布物の作業スペースへ移る・読み直す・リセットする・知らないパスから戻る、のどれでも接頭辞が残る
+ *   (`.tcclass`・`.tcexam` の作業スペースへの移動。`/sebx/…` は not-found で、`/seb/` の下の not-found のリンクは `/seb/` へ戻る)
  *
  * 外部の配信物が要る C と Python の実行と、本物の配信元が `require-corp` の文書に読めるかは、seb-entry-runtime.spec.ts
  * (`@nightly`。WebKit でも回す) が見る。

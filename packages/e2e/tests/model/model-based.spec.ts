@@ -18,6 +18,19 @@ import { runModelBased } from './runner.js';
  * 失敗の再現は報告に出るコマンド (FC_SEED / FC_PATH / FC_REPLAY_PATH) で行う (runner.ts)。FC_STEPS / FC_RUNS は
  * 1 以上だけ受け付ける (scripts/model-check.mjs の `modelEnv`)。持ち時間 (`timeLimitMs`) の内に予定の本数を
  * 流し終えなければ、反例が無くても落ちる (#1075)。
+ *
+ * 手には、ブラウザのタブを閉じて復旧ダイアログから再開する `CloseAndResume` (IndexedDB からの復旧経路。`Reload` は
+ * sessionStorage 経路。#450) と、閉じた後に保存データへ手を入れてから再開する変種を含む。`CloseAndResume(staleHash)` は
+ * tabs レコードの `currentHash` を 1 つ前の hash に戻し (#322)、`CloseAndResume(emptyTabOrder)` は session の `tabOrder` を
+ * 空にする (#367)。観測には、モデルが追記順に持つタブ切替の履歴 (from / to) と export の `tab-switches.json` の並びの一致
+ * (#401。timestamp の値は見ない) と、再開の後と列の最後の保存データの照合 (`expectStoredStateMatches`。tabs レコードの
+ * 集合・内容がモデルと一致し、保存された events が前の hash でつながり、`currentHash` が events 末尾。#616) を含む。
+ * 実アプリの操作は playwrightDriver.ts、実行と失敗の報告は runner.ts、fast-check の回し方と合否は
+ * `scripts/model-check.mjs`。C ランタイムの取得先 (`assets.typedcode.dev`) は列ごとのコンテキストで常に route で止め、
+ * console.error の許可は持たない (#617 / #771)。
+ *
+ * PR ゲートの時間の上限 (縮約の持ち時間・1 回目と retry の test timeout。retry では縮約しない) は
+ * `scripts/model-time-budget.mjs` が正本で、e2e-shard の `timeout-minutes` に収まることを `model-time-budget.test.mjs` が見る。
  */
 
 // 2 本の固定シードを別のワーカー・シャードに散らせるようにする (ファイル単位だと同じシャードに寄る)。

@@ -11,6 +11,10 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *   箱の中身は除く。判定は helpers/uiInvariants.ts の measureLayout)
  * - 開いているダイアログが画面に収まっている
  * ことを見る。画素は比べない。viewport.spec.ts はこの画面サイズでの操作と検証の往復を見る (ここでは操作しない)。
+ *
+ * 対象画面 (各モードの ready・About・共通ダイアログ・検証 Web の初期 / 結果) は `walkTour` が巡る
+ * (localhost 以外への通信は止める)。負の対照を 1 本持つ (画面より大きいダイアログと切られる横長の要素は拾い、
+ * 内部スクロールの箱の中身は拾わない)。
  */
 
 const VIEWPORTS = [

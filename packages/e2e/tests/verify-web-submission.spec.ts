@@ -13,6 +13,9 @@ import { VerifyWebApp, expectWebCliParity, proofNames, typeAndExport } from './h
  * 壊れた / 差し替えられた提出物を CLI と同じく失敗として出すこと (不変条件 2, 6)。
  * 検証はすべて fast (`?mode=fast` / `--mode fast`)。PoSW full は happy-path の 1 本だけ (不変条件 4)。
  * 同じ系統の兄弟: verify-web-parity / verify-web-submission / verify-web-ui (1 ファイルが CI で Slow Test の閾値 5 分を超えたため分割。共通の手順は helpers/verifyWeb.ts)。
+ *
+ * 複数ファイルの混在 (#215)・壊れた proof (#292)・同梱ソースの差し替え (#293)。
+ * 3 ファイルに分けた理由は、1 ファイル 10 本が CI で Playwright の Slow Test の閾値 5 分を超えたため (#533)。
  */
 
 test('正常と改ざんの ZIP を一度に入れても、ファイルごとの判定が混ざらない (#215)', async ({ page }) => {

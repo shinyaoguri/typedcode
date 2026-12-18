@@ -30,6 +30,12 @@ import {
  * `.tcexam` を `/exam` のゲートで開く 1 本は、テストが作った使い捨ての出題者鍵で署名する。ゲートが信頼する鍵は
  * E2E の dev サーバが fixtures/exam/authority-keys.mjs に差し替えている (exam-keys/vite-plugin.mjs) ので、
  * そのモジュールの応答に、このテストの鍵の公開鍵を足す (page.route。秘密鍵はディスクに置かない)。
+ * fixture が無いとき、CI では落とし、ローカルでは skip する。
+ *
+ * 確かめること: 新しい試験を作り、3 問から 2 問をフォームで採用して並べ替え (上へ / 下へはキーボード) → 保存 →
+ * 学生プレビューの順 (`[data-preview-problem]`)。採用しなかった問題のファイルが OPFS に残る。採用問題の初期コードを
+ * 消して書き出すと `#author-build-error[data-reason="invalid"]` の `[data-issues]` に問題とパスが出て、ダウンロードが
+ * 起きない。書き出した `.tcexam` を `/exam` のゲートで開くと、初期コードの入ったタブと公開ケースの入出力例が見える。
  */
 
 const FOLDER = 'e2e-material-797';

@@ -7,7 +7,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * C (Wasmer + clang) と Python (Pyodide) の実行の nightly スモーク (#589)。
  *
  * JS / TS の実行は code-execution.spec.ts が PR ゲートで見ている。C と Python は実行系を外部の配信物
- * (clang の webc は assets.typedcode.dev、Pyodide は jsDelivr) から取るので PR ゲートには載せず、
+ * (clang の webc (約 100 MB) は assets.typedcode.dev、Pyodide は jsDelivr) から取るので PR ゲートには載せず、
  * タイトルに `@nightly` を付けて毎晩だけ回す (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。
  * ここで確かめること:
  * - C と Python の hello が実行され、出力がターミナルに出て、proof の result イベントに success が載る

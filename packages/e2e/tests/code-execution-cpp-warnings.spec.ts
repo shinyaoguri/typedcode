@@ -27,6 +27,7 @@ import {
  * 実行系を外部の配信物から取るので `@nightly` (code-execution-c-python.spec.ts と同じ扱い)。
  * ターミナルは見えている行しか読めないので、パネルを広げ (`enlargeTerminal`)、`countInTerminal` で run の
  * 先頭が画面に残っていることを確かめてから数える (警告が無いことを、流れて見えないだけと取り違えないため)。
+ * 手順は `helpers/cExecution.ts`。
  */
 
 test.describe.configure({ timeout: 360_000 });

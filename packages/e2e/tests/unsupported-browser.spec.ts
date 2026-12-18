@@ -9,6 +9,9 @@ import { EditorApp } from './helpers/app.js';
  *
  * 判定は `data-dialog` / `html[data-app-state]` / タブの状態契約 / `#event-count[data-count]` と、
  * セッション DB (`typedcode-session*`) が作られたかだけを読む (翻訳テキストは読まない)。
+ *
+ * Safari / Firefox の UA では `unsupported-browser` が出て `initializing` のまま、タブ 0・イベント 0・セッション DB 無し。
+ * Chrome / Edge の UA なら起動する。iOS の Chrome (= WebKit) など UA ごとの境界はユニットの `browserSupport.test.ts`。
  */
 
 const UA = {

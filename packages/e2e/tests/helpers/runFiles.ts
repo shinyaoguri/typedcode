@@ -7,6 +7,10 @@ import { saveDownload } from './scenario.js';
  * 実行で使うファイル (#705) のボタン (`#run-files-btn`) とダイアログ (`[data-dialog="run-files"]`) の操作。
  * 状態は状態契約 (`data-run-files-input-count` / `data-run-files-output-count` と、一覧の行の `data-path` / `data-reason`)
  * で読み、翻訳テキストに依存しない。
+ *
+ * 操作は入力を入れ替える・数を待つ・一覧と理由を読む・生成物をダウンロードして中身を返す。
+ * `run-files.spec.ts`・`code-execution-c-run-files.spec.ts`・`production-build.spec.ts`・`shots.spec.ts`・
+ * `helpers/uiTour.ts` が使う。
  */
 
 export const RUN_FILES_BUTTON = '#run-files-btn';

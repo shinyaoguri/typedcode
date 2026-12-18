@@ -16,6 +16,8 @@ import { join } from 'node:path';
  *
  * #586: 自己検証は ZIP に入れた proof.json に `verifyProofBySpec` (fast) をかけた結論 (#1034)。実エディタの proof
  * (dev 鍵の registry を含む) で、2 回の export の自己検証がどちらも `valid: true` を出すことも見る。
+ *
+ * ダウンロードの瞬間に何かを読む・押すときは、`a[download]` の追加を MutationObserver で捕まえる (state-contract.spec.ts も同じ)。
  */
 
 /** 2 回目の export のセルフレビューが出るまでの上限。押した export が無視されるとここで落ちる。 */

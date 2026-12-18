@@ -18,7 +18,13 @@ import {
  *
  * 教材フォルダは OPFS に作り、dev フック `__tcTestAuthorWorkspace.openInPage` で画面に開かせる (author-workspace.spec.ts
  * と同じ足場)。フォームの状態は状態契約の `data-*` で読み (packages/editor/AGENTS.md)、保存したファイルは画面と同じ
- * parser (`parseCasesDefinition`) で読んで値を比べる。
+ * parser (`parseCasesDefinition`) で読んで値を比べる (`helpers/author.ts` の `parseCasesText` が、ページの中でその
+ * parser を呼ぶ wrapper)。
+ *
+ * 確かめること: 追加 (キーボード)・複製・改名・削除 → 保存 → YAML と読み直した一覧。先頭の空白・空行・末尾の改行 2 個の
+ * 値の往復と末尾の改行の表示 (`data-count`)。`public` の切り替えで学生プレビューの入出力例が増減する。CRLF の値は
+ * 選び直しやフォーカスの出入りで書き換えず、別の欄の編集でも残す。名前が空・重複の誤り。読めないファイルの
+ * テキスト表示への切り替え。
  */
 
 const FOLDER = 'e2e-material-798';
