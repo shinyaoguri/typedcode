@@ -38,7 +38,7 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * - 選択を保存した入口を `.h` に改名すると、ボタンの数は 0 になり、実行は選択を無視してそのタブだけで始まる (断らない。
  *   start に `sources` は無い)。選択は消さないので、`.c` に戻すとまた数える
  *
- * 実行を見るテストは clang の webc の取得を `helpers/clangDelivery.ts` で 503 にする (外部の配信に出ない)。start は
+ * 実行を見るテストは clang の bundle の取得を `helpers/clangDelivery.ts` で 503 にする (外部の配信に出ない)。start は
  * 実行系の初期化 (取得) の前に記録されるので、run は取得の失敗 (`error`) で終わっても start は proof に残る。
  *
  * 状態は状態契約 (`data-program-sources-*`・ダイアログの `data-entry-tab-id` / `data-tab-id`・タブの `data-filename`・
@@ -63,7 +63,7 @@ async function openWithAddExample(app: EditorApp): Promise<{ main: string; addC:
 const CLANG_OVERLAY = '#clang-loading-overlay';
 
 /**
- * clang の webc の取得を 503 にする (`ClangDelivery`)。C の run は取得の失敗で `error` に終わるが、start は取得の前に
+ * clang の bundle の取得を 503 にする (`ClangDelivery`)。C の run は取得の失敗で `error` に終わるが、start は取得の前に
  * 記録される。ページを開く前に呼ぶ
  */
 async function failClangFetch(page: Page): Promise<ClangDelivery> {

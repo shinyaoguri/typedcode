@@ -1,0 +1,6 @@
+clang: error: unknown argument: '-fno-such-flag'
+clang version 22.1.6 (https://codeberg.org/YoWASP/llvm-project a8982d303c49a9e9f0ec66fd2ab6de2180f58ccc)
+Target: wasm32-unknown-wasip1
+Thread model: posix
+InstalledDir: 
+Build config: +assertions

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, sep } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { CLANG_WEBC_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
+import { CLANG_BUNDLE_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
 import { FONT_AWESOME_ORIGIN, TURNSTILE_ORIGIN } from '../../editor/src/config/deliveryHeaders.js';
 import { FONT_AWESOME_CSS_PATH, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
 
@@ -73,7 +73,7 @@ async function stubExternalParts(page: Page): Promise<string[]> {
   await page.route(STUB_FONT_URL, (route) =>
     route.fulfill({ headers: { ...CROSS_ORIGIN_OK, 'content-type': 'font/ttf' }, body: font })
   );
-  await page.route(CLANG_WEBC_URL, (route) =>
+  await page.route(CLANG_BUNDLE_URL, (route) =>
     route.fulfill({ headers: { ...CROSS_ORIGIN_OK, 'content-type': 'application/octet-stream' }, body: '' })
   );
   await page.route(`${PYODIDE_CDN_URL}pyodide.js`, (route) =>

@@ -40,10 +40,9 @@ describe('the file a clang diagnostic points at (#713)', () => {
     expect(parseClangErrors(stderr).map((e) => e.file)).toEqual(['main.c']);
   });
 
-  it('drops diagnostics in the stdout support code and the C++ libc++ guard that the runtime places', () => {
+  it('drops diagnostics in the stdout support code that the runtime places', () => {
     const stderr = [
       '/workspace/__typedcode_stdout.c:4:1: warning: something in the support code',
-      '/workspace/typedcode-libcxx-guard.h:3:10: warning: something in the guard',
       '__typedcode_stdout.cpp:4:1: warning: relative support code',
       '/workspace/main.c:1:1: error: kept',
     ].join('\n');

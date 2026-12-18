@@ -21,8 +21,8 @@ import {
 /** Worker の中で動かす executor (CExecutor / CppExecutor) のうち、host が使う面 */
 export interface HostedClangExecutor extends ILanguageExecutor {
   isRuntimeCorrupted(): boolean;
-  readonly clangWebc: Uint8Array | null;
-  useClangWebc(bytes: Uint8Array): void;
+  readonly clangBundle: Uint8Array | null;
+  useClangBundle(bytes: Uint8Array): void;
 }
 
 /** Worker の global (`self`) のうち、host が使う面 */
@@ -58,7 +58,7 @@ export function startClangWorkerHost(
       return;
     }
     executor = createExecutor(request.language);
-    if (request.clangWebc) executor.useClangWebc(request.clangWebc);
+    if (request.clangBundle) executor.useClangBundle(request.clangBundle);
     try {
       await executor.initialize((progress) => post({ type: 'init-progress', progress }));
     } catch (error) {
@@ -71,9 +71,9 @@ export function startClangWorkerHost(
       });
       return;
     }
-    // 取得した webc をメイン側へ写す (次の Worker が取り直さないため)。受け取った webc は返さない
-    const fetched = request.clangWebc ? null : executor.clangWebc;
-    post(fetched ? { type: 'init-done', clangWebc: fetched } : { type: 'init-done' });
+    // 取得した bundle をメイン側へ写す (次の Worker が取り直さないため)。受け取った bundle は返さない
+    const fetched = request.clangBundle ? null : executor.clangBundle;
+    post(fetched ? { type: 'init-done', clangBundle: fetched } : { type: 'init-done' });
   };
 
   const run = async (request: Extract<ClangWorkerRequest, { type: 'run' }>): Promise<void> => {

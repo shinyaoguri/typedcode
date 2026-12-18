@@ -15,7 +15,7 @@ import {
  *
  * C / C++ の実行系 (Wasmer の SDK・その worker pool・clang の wasm) は専用の Worker (`executors/c/clangWorker.ts`) の中で動き、
  * 停止はその Worker の `terminate()` で行う (Wasmer の `Process.kill()` は走っている wasm を止めない)。ここでは本物の
- * clang 16 (Wasmer) で、次を確かめる:
+ * clang (Wasmer。ドライバの子プロセスの cc1 と wasm-ld は実行器が起こす = #573) で、次を確かめる:
  * - コンパイル中に停止すると aborted で終わり、利用者のプログラムは起動されない (出力も出ない)
  * - 停止直後の再実行が新しい Worker で成功し、停止した run の出力・結果が混ざらない
  * - 停止の後に、塞がった (応答しない) Wasmer の worker も、止めた run の Worker も残らない
@@ -29,9 +29,9 @@ import {
  * 固定の sleep ではなく「run の進み具合が Compiling... に来た」と「Wasmer の worker が clang で塞がっている」を待ってから止める。
  * Wasmer の worker は Worker の中から起こす nested worker で、Playwright の `page.workers()` に並ぶ。
  *
- * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
- * (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。C++ は `<iostream>` だとコンパイルが終わらない (#573) ので、
- * 重いコンパイルは C と同じマクロで作る (#573 に依存しない)。
+ * clang の bundle を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
+ * (playwright.config.ts の grepInvert。NIGHTLY=1 で含まれる)。重いコンパイルは C と C++ で同じマクロで作る
+ * (標準ライブラリのヘッダの重さに頼らず、関数の数でコンパイルの長さを決める)。
  */
 
 test.describe.configure({ timeout: 360_000 });
@@ -41,7 +41,8 @@ const EXECUTED_MARK = 'EXECUTED_AFTER_COMPILE_ABORT';
 
 /**
  * コンパイルに時間のかかるコード: F が 1 個の関数、L1..L7 がそれぞれ 4 倍にして 4^7 = 16384 個の関数を
- * コンパイルさせる (C は `-O0`、C++ は `-O2`。#710。時間は -O2 の頃の手元の clang 16 / Wasmer で約 40 秒、4^6 で約 10 秒)。
+ * コンパイルさせる (C は `-O0`、C++ は `-O2`。#710。時間は -O2 の頃の手元の clang 16 / Wasmer で約 40 秒、4^6 で約 10 秒。
+ * 停止の検査はコンパイルの途中で止められれば足りるので、clang 22 で時間が変わっても長さは決め打ちしない)。
  * 外部リンケージなので最適化で消えない
  */
 function slowToCompile(lang: 'c' | 'cpp'): string {

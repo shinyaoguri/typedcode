@@ -27,8 +27,12 @@ export const CPP_SOURCE_FILE = 'main.cpp';
 /** コンパイル結果 */
 export const PROGRAM_WASM_FILE = 'main.wasm';
 
-/** libc++ の版の `#warning` を黙らせる guard (#871)。中身は `CppExecutor.ts` */
-export const LIBCXX_VERSION_WARNING_GUARD_FILE = 'typedcode-libcxx-guard.h';
+/**
+ * clang のドライバの子プロセス (cc1 と wasm-ld) が中間ファイルを受け渡すフォルダ (#573 / ADR-0067)。
+ * ドライバは `/tmp/` を指すが、Wasmer ではプロセスごとの `/tmp` が共有されないので、`/workspace` の下のこの名前へ移す
+ * (`clangDriver.ts` の `relocateTempPaths`)。コンパイルのたびに作る
+ */
+export const CLANG_TEMP_DIR = '.typedcode-clang';
 
 /** 生成物を回収するフォルダ (#992)。ファイルを渡した run だけ、先に空で作る */
 export const OUTPUT_DIR = 'output';
@@ -49,5 +53,5 @@ export const INTERNAL_WORKSPACE_FILES: readonly string[] = [
   stdoutSupportFileName(C_SOURCE_FILE),
   stdoutSupportFileName(CPP_SOURCE_FILE),
   PROGRAM_WASM_FILE,
-  LIBCXX_VERSION_WARNING_GUARD_FILE,
+  CLANG_TEMP_DIR,
 ];

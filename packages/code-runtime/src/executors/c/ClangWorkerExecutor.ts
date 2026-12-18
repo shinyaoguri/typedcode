@@ -13,7 +13,7 @@
  *   その run を `outcome: 'aborted'` で確定する (利用者のプログラムが動いていたら exit 137 と停止の通知)。
  *   run が無く初期化だけが進んでいれば、Worker を terminate して初期化を `ClangInitializationStoppedError` で
  *   reject する。どちらも無ければ何もしない
- * - 停止の後の run は、新しい Worker を起こして初期化し直してから走る (clang の webc は前の Worker が取得したものを
+ * - 停止の後の run は、新しい Worker を起こして初期化し直してから走る (clang の bundle は前の Worker が取得したものを
  *   メイン側で持ち越して渡すので、取り直さない)。作り直しは run の中で行い、進み具合は `onProgress` に出す
  * - Worker のメッセージは、今の Worker の今の run の番号のものだけを扱う (停止 → 即再実行で古い出力が混ざらない)
  * - `parseErrors` は Worker に問い合わせない純粋関数 (`clangDiagnostics.ts`)
@@ -50,17 +50,17 @@ export interface ClangWorkerPort {
   addEventListener(type: 'message' | 'error' | 'messageerror', listener: (event: Event) => void): void;
 }
 
-/** clang の webc の持ち越し先 (Worker を作り直しても取り直さない。C と C++ で共有する) */
-export interface ClangWebcStore {
+/** clang の bundle の持ち越し先 (Worker を作り直しても取り直さない。C と C++ で共有する) */
+export interface ClangBundleStore {
   get(): Uint8Array | null;
   set(bytes: Uint8Array): void;
 }
 
-let sharedClangWebc: Uint8Array | null = null;
-const sharedClangWebcStore: ClangWebcStore = {
-  get: () => sharedClangWebc,
+let sharedClangBundle: Uint8Array | null = null;
+const sharedClangBundleStore: ClangBundleStore = {
+  get: () => sharedClangBundle,
   set: (bytes) => {
-    sharedClangWebc = bytes;
+    sharedClangBundle = bytes;
   },
 };
 
@@ -160,13 +160,13 @@ export class ClangWorkerExecutor implements ClangExecutor {
    * @param config 表示用の設定 (`C_EXECUTOR_CONFIG` / `CPP_EXECUTOR_CONFIG`)
    * @param language Worker に作らせる executor
    * @param createWorker Worker を起こす (テストで差し替える)
-   * @param webcStore clang の webc の持ち越し先 (テストで差し替える)
+   * @param bundleStore clang の bundle の持ち越し先 (テストで差し替える)
    */
   constructor(
     readonly config: ExecutorConfig,
     private readonly language: ClangLanguage,
     private readonly createWorker: () => ClangWorkerPort = createClangWorker,
-    private readonly webcStore: ClangWebcStore = sharedClangWebcStore
+    private readonly bundleStore: ClangBundleStore = sharedClangBundleStore
   ) {}
 
   /** 一度初期化した後は true のまま (停止で捨てた Worker の作り直しは run の中で行う)。`resetRuntime` で false に戻る */
@@ -285,9 +285,9 @@ export class ClangWorkerExecutor implements ClangExecutor {
     port.addEventListener('messageerror', () =>
       this.onWorkerFailure(slot, 'The C/C++ runtime worker sent a message that could not be read')
     );
-    const clangWebc = this.webcStore.get();
+    const clangBundle = this.bundleStore.get();
     port.postMessage(
-      clangWebc ? { type: 'init', language: this.language, clangWebc } : { type: 'init', language: this.language }
+      clangBundle ? { type: 'init', language: this.language, clangBundle } : { type: 'init', language: this.language }
     );
     return init;
   }
@@ -304,7 +304,7 @@ export class ClangWorkerExecutor implements ClangExecutor {
       case 'init-done': {
         const init = slot.init;
         if (!init) return;
-        if (event.clangWebc) this.webcStore.set(event.clangWebc);
+        if (event.clangBundle) this.bundleStore.set(event.clangBundle);
         slot.init = null;
         slot.ready = true;
         if (slot.trace) slot.trace.state = 'ready';
@@ -432,7 +432,7 @@ export class ClangWorkerExecutor implements ClangExecutor {
     return (this.initializedOnce && !this.slot?.ready) || this.workerReportedCorruption;
   }
 
-  /** Worker を捨てて初期化前に戻す (次の実行は initialize からやり直す)。取得済みの clang の webc は持ち越す */
+  /** Worker を捨てて初期化前に戻す (次の実行は initialize からやり直す)。取得済みの clang の bundle は持ち越す */
   async resetRuntime(): Promise<void> {
     this.release();
   }

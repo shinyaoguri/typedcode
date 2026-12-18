@@ -12,7 +12,7 @@ describe('clangWorkerProtocol (#711)', () => {
     expect(parseClangWorkerEvent({ type: 'stdout', runId: '1', text: 'x' })).toBeNull();
     expect(parseClangWorkerEvent({ type: 'stdout', runId: 1, text: 3 })).toBeNull();
     expect(parseClangWorkerEvent({ type: 'result', runId: 1, result: {} })).toBeNull();
-    expect(parseClangWorkerEvent({ type: 'init-done', clangWebc: 'bytes' })).toBeNull();
+    expect(parseClangWorkerEvent({ type: 'init-done', clangBundle: 'bytes' })).toBeNull();
     expect(parseClangWorkerEvent(null)).toBeNull();
   });
 

@@ -4,9 +4,9 @@ import { EditorApp } from './helpers/app.js';
 /**
  * C / C++ の `clock()` の nightly 検査 (#714)。
  *
- * clang の webc (0.1.1) のドライバは `-D_WASI_EMULATED_PROCESS_CLOCKS` を自分で足して
- * `<time.h>` に `clock()` を宣言させるが、リンクには実体のある `libwasi-emulated-process-clocks.a` を
- * 足さない。CExecutor がリンクの引数 `-lwasi-emulated-process-clocks` を渡すので、`clock()` がリンクできる。
+ * wasi-libc の `<time.h>` は `_WASI_EMULATED_PROCESS_CLOCKS` が無いと `clock()` を非推奨として宣言し、実体は
+ * `libwasi-emulated-process-clocks.a` にある。clang 22 のドライバはどちらも足さないので、CExecutor が
+ * `-D_WASI_EMULATED_PROCESS_CLOCKS` とリンクの引数 `-lwasi-emulated-process-clocks` を渡し、`clock()` が警告なしにリンクできる。
  *
  * その `clock()` は wasi-libc のエミュレーションで、プログラムの開始からの CLOCK_MONOTONIC の経過
  * (= 実時間) を返す。CPU 時間ではない (Wasmer のランタイムは CPU 時間の時計
@@ -128,7 +128,7 @@ test('c: @nightly clock() はこの実行環境では実時間で進み、眠っ
 test('cpp: @nightly std::clock() もリンクされて実行できる (#714)', async ({ page }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
-  // C++ の標準ライブラリの多くは #573 で使えないので、<cstdio> と <ctime> だけを使う
+  // C の検査と同じ形にするため、<cstdio> と <ctime> だけを使う
   const code = [
     '#include <cstdio>',
     '#include <ctime>',

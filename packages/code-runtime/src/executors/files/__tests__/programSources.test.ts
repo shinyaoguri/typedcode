@@ -66,9 +66,9 @@ describe('checkProgramSources (#713)', () => {
   });
 
   it('rejects the names of the files the runtime places next to the source, compared without case', () => {
-    expect(checkProgramSources('main.c', ['__typedcode_stdout.c', 'TypedCode-LibCxx-Guard.h'])).toEqual([
+    expect(checkProgramSources('main.c', ['__typedcode_stdout.c', '__TypedCode_Stdout.c'])).toEqual([
       { code: 'reserved-name', path: '__typedcode_stdout.c' },
-      { code: 'reserved-name', path: 'TypedCode-LibCxx-Guard.h' },
+      { code: 'reserved-name', path: '__TypedCode_Stdout.c' },
     ]);
   });
 

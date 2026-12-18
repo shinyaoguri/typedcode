@@ -270,7 +270,7 @@ test('cpp: @nightly <cstdio> でも改行の無いプロンプトが入力の前
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.setLanguage('cpp');
-  // C++ の標準ライブラリの多くは #573 で使えないので、<cstdio> だけを使う
+  // C の検査と同じ形にするため、<cstdio> だけを使う (<iostream> の入力は code-execution-cpp-stdlib.spec.ts)
   await replaceLines(app, [
     '#include <cstdio>',
     'int main() {',

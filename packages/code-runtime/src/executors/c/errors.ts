@@ -30,7 +30,7 @@ export class ClangInitializationStoppedError extends Error {
 }
 
 /**
- * clang の webc の取得の失敗の種類 (#1069)。
+ * clang の bundle の取得の失敗の種類 (#1069)。
  * - `http`: 配信元が 2xx 以外を返した (`status` に HTTP の状態コード)
  * - `network`: 応答を受け取れなかった (オフライン・名前解決・接続の失敗など。fetch が reject した)
  * - `interrupted`: 本文を読み取る途中で切れた (途中までのデータは使わない)
@@ -47,8 +47,8 @@ export interface ClangFetchFailure {
 }
 
 /**
- * clang の webc を取れなかった (#1069)。初期化の失敗のうち、利用者がその場で再試行できるものだけをこれにする。
- * Worker の起動・Wasmer の起動・webc の読み込み (`packages.load`)・SDK の破損 (`WasmerSdkCorruptedError`)・
+ * clang の bundle を取れなかった (#1069)。初期化の失敗のうち、利用者がその場で再試行できるものだけをこれにする。
+ * Worker の起動・Wasmer の起動・bundle の展開とパッケージの作成 (`packages.create`)・SDK の破損 (`WasmerSdkCorruptedError`)・
  * 停止 (`ClangInitializationStoppedError`) はこれにしない (取り直しても直らないか、利用者が自分で止めたもの)
  */
 export class ClangFetchError extends Error {

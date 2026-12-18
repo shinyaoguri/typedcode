@@ -10,7 +10,7 @@
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it, vi } from 'vitest';
 import type { ExecutionCallbacks, ExecutionOptions, ExecutionResult } from '../../interfaces/ILanguageExecutor.js';
-import { type ClangWebcStore, ClangWorkerExecutor, type ClangWorkerPort } from '../ClangWorkerExecutor.js';
+import { type ClangBundleStore, ClangWorkerExecutor, type ClangWorkerPort } from '../ClangWorkerExecutor.js';
 import { type ClangWorkerScope, type HostedClangExecutor, startClangWorkerHost } from '../clangWorkerHost.js';
 import type { ClangWorkerRequest } from '../clangWorkerProtocol.js';
 import { C_EXECUTOR_CONFIG } from '../LazyClangExecutor.js';
@@ -37,8 +37,8 @@ function fakeHostedExecutor(result: ExecutionResult = done) {
     parseErrors: () => [],
     isRuntimeCorrupted: () => false,
     dispose: () => {},
-    clangWebc: new Uint8Array([1]),
-    useClangWebc: () => {},
+    clangBundle: new Uint8Array([1]),
+    useClangBundle: () => {},
   };
   return { executor, received };
 }
@@ -68,7 +68,7 @@ function connectedWorker(executor: HostedClangExecutor): ClangWorkerPort {
   };
 }
 
-const memoryStore = (): ClangWebcStore => {
+const memoryStore = (): ClangBundleStore => {
   let bytes: Uint8Array | null = null;
   return {
     get: () => bytes,

@@ -139,7 +139,7 @@ describe('LazyClangExecutor (#617)', () => {
     const b = lazy.initialize();
     loader.resolveNext();
     await flush();
-    inits[0]!.done.reject(new Error('Failed to fetch clang.webc: 503'));
+    inits[0]!.done.reject(new Error('Failed to fetch clang bundle: 503'));
     await expect(a).rejects.toThrow('503');
     await expect(b).rejects.toThrow('503');
     expect(lazy.isInitialized).toBe(false);

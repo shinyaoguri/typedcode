@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { CLANG_ASSETS_ORIGIN } from '../../../code-runtime/src/origins.js';
 
 /**
- * clang の webc の配信 (assets.typedcode.dev) を、テストが操る配信に差し替える (#1069)。外部の配信には出ない (PR ゲート)。
+ * clang の bundle の配信 (assets.typedcode.dev) を、テストが操る配信に差し替える (#1069)。外部の配信には出ない (PR ゲート)。
  *
  * - `respondWith('stream')` (既定): 要求を route で 307 にし、テストの中の HTTP サーバへ回す。本文はテストが `send` した分だけ
  *   届き、`end` で終わり、`cut` で途中で切れる (分割して遅く届く応答・本文の途中切断)。route の `fulfill` は本文を一度に
@@ -13,14 +13,14 @@ import { CLANG_ASSETS_ORIGIN } from '../../../code-runtime/src/origins.js';
  * - `respondWith({ status })`: route がその状態で返す (HTTP 503 など)
  * - `respondWith('network-error')`: route が要求を落とす (通信断。fetch が reject する)
  *
- * 本文はゼロ埋めのバイト列で、webc として読めない。取得の段階 (量・割合・失敗) を見るためのもので、取得の後の読み込みは
+ * 本文はゼロ埋めのバイト列で、bundle として読めない。取得の段階 (量・割合・失敗) を見るためのもので、取得の後の読み込みは
  * 失敗する (取得の失敗にはならない)。実物の clang を読む実行は `@nightly` の spec が外部の配信で見る
  */
 
 export type ClangReply = 'stream' | 'network-error' | { status: number };
 
 export class ClangDelivery {
-  /** clang の webc への要求の数 (route が受けた数。リダイレクトの後の要求は数えない) */
+  /** clang の bundle への要求の数 (route が受けた数。リダイレクトの後の要求は数えない) */
   requests = 0;
   private reply: ClangReply = 'stream';
   private readonly responses: http.ServerResponse[] = [];
@@ -28,7 +28,7 @@ export class ClangDelivery {
 
   private constructor(private readonly server: http.Server) {}
 
-  /** テストの中の配信を起こし、ページの clang の webc の要求をそこへ回す */
+  /** テストの中の配信を起こし、ページの clang の bundle の要求をそこへ回す */
   static async start(page: Page): Promise<ClangDelivery> {
     let delivery: ClangDelivery | null = null;
     const server = http.createServer((_req, res) => delivery?.accept(res));
@@ -43,7 +43,7 @@ export class ClangDelivery {
       if (reply !== 'stream') return route.fulfill({ status: reply.status, body: 'unavailable' });
       return route.fulfill({
         status: 307,
-        headers: { location: `http://127.0.0.1:${port}/clang.webc`, 'access-control-allow-origin': '*' },
+        headers: { location: `http://127.0.0.1:${port}/clang.bin`, 'access-control-allow-origin': '*' },
       });
     });
     return delivery;
@@ -69,7 +69,7 @@ export class ClangDelivery {
     const deadline = Date.now() + timeoutMs;
     while (this.responses.length < n) {
       if (Date.now() > deadline)
-        throw new Error(`clang の webc の要求が ${n} 本目まで届かない (${this.responses.length} 本)`);
+        throw new Error(`clang の bundle の要求が ${n} 本目まで届かない (${this.responses.length} 本)`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
@@ -112,7 +112,7 @@ export class ClangDelivery {
 
   private current(): http.ServerResponse {
     const res = this.responses.at(-1);
-    if (!res) throw new Error('clang の webc の要求がまだ届いていない (waitForStream を先に)');
+    if (!res) throw new Error('clang の bundle の要求がまだ届いていない (waitForStream を先に)');
     return res;
   }
 }

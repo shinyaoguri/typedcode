@@ -10,7 +10,7 @@
  * (docs/state-contract.md の「SEB 調査ページ」)。固定文言は日本語だけで、i18n は通さない (dev 専用)。
  */
 
-import { CLANG_WEBC_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '@typedcode/code-runtime/origins';
+import { CLANG_BUNDLE_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '@typedcode/code-runtime/origins';
 import { FONT_AWESOME_ORIGIN, TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
 import {
   applyTurnstileEvent,
@@ -450,7 +450,7 @@ const PYPI_JSON_URL = `${PYPI_ORIGINS[0]}/pypi/${PYPI_PROBE_PACKAGE}/json`;
 
 const PART_LABELS: Record<PartId, string> = {
   fontAwesome: `Font Awesome (CSS と font。${FONT_AWESOME_CSS_URL})`,
-  clang: `clang の webc (HEAD。${CLANG_WEBC_URL})`,
+  clang: `clang の bundle (HEAD。${CLANG_BUNDLE_URL})`,
   pyodide: `Pyodide の JS (${PYODIDE_SCRIPT_URL})`,
   pypi: `PyPI の JSON (${PYPI_JSON_URL})`,
   python: 'Python を 1 行 (loadPyodide → runPython("6*7"))',
@@ -519,7 +519,7 @@ async function checkFontAwesome(): Promise<PartCheck> {
 }
 
 async function checkClang(): Promise<PartCheck> {
-  const res = await fetch(CLANG_WEBC_URL, {
+  const res = await fetch(CLANG_BUNDLE_URL, {
     method: 'HEAD',
     cache: 'no-store',
     signal: AbortSignal.timeout(EXTERNAL_LOAD_TIMEOUT_MS),
