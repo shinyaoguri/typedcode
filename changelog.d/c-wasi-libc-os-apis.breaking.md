@@ -1,0 +1,1 @@
+C / C++ のコンパイラが Clang 22 (標準 C ライブラリは wasi-libc) に替わったため、これまで一部動いていた次の OS の機能が使えなくなりました: スレッド (`pthread_create` が失敗します)・`signal` / `raise` (`<signal.h>` がエラーになります)・`pipe`・`fork`・`system`・`<threads.h>` のスレッド。型の大きさ・`clock()`・ファイルの読み書き・引数などは変わりません。これらの機能を授業で扱う場合は、手元の環境 (macOS の clang など) で動かしてください。手順は「C をネイティブ環境で補う」(`docs/c-native-environment.md`) にあります。

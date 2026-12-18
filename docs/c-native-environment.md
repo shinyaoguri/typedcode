@@ -79,7 +79,7 @@ alias cc17='clang -std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-de
 cc17 hello.c -o hello
 ```
 
-同じなのは言語の規格・警告・最適化の設定です。コンパイラの版 (TypedCode は Clang 16.0.0)、作るもの (TypedCode は 32 ビットの WebAssembly)、標準ライブラリは違います。
+同じなのは言語の規格・警告・最適化の設定です。コンパイラの版 (TypedCode は Clang 22.1.6)、作るもの (TypedCode は 32 ビットの WebAssembly)、標準ライブラリは違います。
 
 ### 複数のファイルに分ける
 
@@ -218,9 +218,9 @@ leaks --atExit -- ./leak
 | `argv` | 使える (「引数」ボタン) | 使える (シェルから) | 読み方は TypedCode、シェルの展開はネイティブ |
 | 独自のヘッダ・分割コンパイル | **使えない** (#713) | 使える | **ネイティブ** |
 | プロセス (`fork`・`exec`・`system`)・`mmap` | **使えない** | 使える | **ネイティブ** |
-| スレッド (`pthread`)・`signal` と `raise`・`pipe` | 小さい例は動く | 使える | 入門は TypedCode でもよい。本格的にはネイティブ |
+| スレッド (`pthread`)・`signal` と `raise`・`pipe` | **使えない** | 使える | **ネイティブ** |
 | デバッガ・Sanitizer | 無い | 使える | **ネイティブ** |
-| C++ の `<iostream>`・`<string>`・`<vector>` | **使えない** (#573) | 使える (`clang++ -std=c++17`) | **ネイティブ** |
+| C++ の `<iostream>`・`<string>`・`<vector>` | 使える。例外 (`try`・`throw`) は使えない (#573) | 使える (`clang++ -std=c++17`) | 基本は TypedCode、例外はネイティブ |
 
 TypedCode で記録できるのは Chromium 系のブラウザ (Chrome・Edge など) だけです (#596)。Safari と Firefox は起動時に止まります。例外の Safe Exam Browser で C と C++ を実行するには、URL の前に `/seb` を付けた入口 (`/seb/class` など) から開きます (#1049)。教員が授業の配布物 (`.tcclass`) に入力ファイルを同梱することは、まだできません (#715)。
 
@@ -228,7 +228,7 @@ TypedCode で記録できるのは Chromium 系のブラウザ (Chrome・Edge �
 
 「確認」の欄は、値の根拠です。書いていない組み合わせは確かめていません。
 
-- **実**: ネイティブは冒頭の Mac で実行した値。TypedCode は、製品と同じコンパイラ (`clang-0.1.1.webc`) と引数・支援コードを、`@wasmer/sdk` 0.19.1 の Node 版で実行した値 (ブラウザで確かめた値ではありません)
+- **実**: ネイティブは冒頭の Mac で実行した値。TypedCode は、製品と同じコンパイラ (`@yowasp/clang` 22.0.0-git20695-13 の clang 22.1.6。配信物は `clang-bundle-22.0.0-git20695-13-…`) と引数・支援コードを、`@wasmer/sdk` 0.19.1 の Node 版で実行した値 (2026-12-18。ブラウザで確かめた値ではありません)
 - **E2E**: ブラウザでの動作を、リポジトリの E2E (`packages/e2e/tests/`) が固定している
 - **コード**: リポジトリのコードと文書から読み取った
 
@@ -286,7 +286,7 @@ TypedCode は `4 4 4 4`、確かめた Mac は `4 8 8 8` です。
 |---|---|---|---|
 | 改行の無い `printf("name? ")` の後の `fgets` | 入力の前に出る | 端末では、入力の前に出た | TypedCode: E2E (`code-execution-c-stdout.spec.ts`)、ネイティブ: 実 |
 | 改行の無い `printf` の後に、計算や待ちが続く | すぐ出る | 端末でも、**終わるまで出ない** | TypedCode: コード、ネイティブ: 実 |
-| 改行のある `printf` の後に `SIGKILL` で終わる | 出る | 端末では出る。パイプにつなぐと**消える** | 実 |
+| 改行のある `printf` の後に `SIGKILL` で終わる | 書けない (`<signal.h>` が使えない。[OS API](#os-api-と時計)) | 端末では出る。パイプにつなぐと**消える** | 実 |
 | `printf` (stdout) と `fprintf(stderr, ...)` の順 | 2 つの流れの順は保証されない | 端末では書いた順。1 つのパイプにまとめると stderr が先に出た | ネイティブ: 実 |
 
 - **標準**: `fflush(stdout)` を呼べば、たまっている出力を送り出す。`exit` と `main` からの `return` でも送り出す
@@ -334,21 +334,21 @@ TypedCode は `4 4 4 4`、確かめた Mac は `4 8 8 8` です。
 
 #### OS API と時計
 
-`fork` などは標準 C ではなく POSIX の機能で、あるかどうかは環境によります。**「ブラウザだから全部使えない」わけではありません。** 下は小さい例を 1 つずつ動かした結果で、API の全体の対応を示すものではありません。
+`fork` などは標準 C ではなく POSIX の機能で、あるかどうかは環境によります。TypedCode のプログラムは WASI (`wasm32-wasip1`) の上で動き、スレッド・シグナル・プロセスを持ちません。**多くはコンパイルかリンクの段階で止まり**、実行してから失敗するのは `pthread_create` だけです。標準 C の `signal` と `raise` も、`<signal.h>` を取り込んだ時点でエラーになります。下は小さい例を 1 つずつ動かした結果で、API の全体の対応を示すものではありません。
 
 | 機能 | TypedCode | ネイティブ | 確認 |
 |---|---|---|---|
-| `pthread_create` / `pthread_join` | 動いた | 動いた | 実 |
-| `signal` と `raise` (自分で送る) | 動いた | 動いた | 実 |
-| `pipe` (1 つのプロセスの中) | 動いた | 動いた | 実 |
-| `fork` と `waitpid` | 子を作れず、異常終了した | 動いた | 実 |
-| `system("echo ...")` | `-1` で失敗した (`system(NULL)` は「使える」と答える) | 動いた | 実 |
-| `mmap` | リンクエラー | 動いた | 実 |
-| `<threads.h>` (C11 の任意の機能) | 取り込めた | **ヘッダが無い** | 実 |
+| `pthread_create` / `pthread_join` | 取り込めてリンクも通るが、`pthread_create` が `ENOTSUP` で失敗した | 動いた | 実 |
+| `signal` と `raise` (自分で送る) | `<signal.h>` がエラーになる (`wasm lacks signal support`) | 動いた | 実 |
+| `pipe` (1 つのプロセスの中) | 宣言されない (`call to undeclared function 'pipe'`) | 動いた | 実 |
+| `fork` と `waitpid` | `<sys/wait.h>` が無い。`fork` も宣言されない | 動いた | 実 |
+| `system("echo ...")` | リンクエラー (`undefined symbol: system`。`system(NULL)` も同じ) | 動いた | 実 |
+| `mmap` | `<sys/mman.h>` がエラーになる (`WASI lacks a true mmap`) | 動いた | 実 |
+| `<threads.h>` (C11 の任意の機能) | 取り込めるが、`thrd_create` などがリンクエラー | **ヘッダが無い** | 実 |
 | `clock()` で測る時間 | 実際に過ぎた時間 (眠っている間も進む。#714) | CPU を使った時間 | 実、E2E (`code-execution-c-clock.spec.ts`) |
 | `-std=c17` での `M_PI` | 宣言されない。`#include` の前に `#define _XOPEN_SOURCE 700` を書けば使える | そのまま使えた | 実 |
 
-- **標準**: `signal` と `raise`、`clock`、`system` があること。`M_PI` は標準 C に無い
+- **標準**: `signal` と `raise`、`clock`、`system` があること (TypedCode には `signal`・`raise`・`system` が無い)。`M_PI` は標準 C に無い
 - **実装依存**: `system` に渡した文字列の扱い、`clock()` の始点と刻み
 - **未定義動作**: 2 つのスレッドが同じ変数を、ロックや atomic なしで同時に読み書きする (データ競合)
 - **採点の基準にしないもの**: `rand()` の列、アドレス、プロセス ID、`errno` の数値、実行時間。環境が違えば変わります
@@ -402,7 +402,7 @@ bash docs/examples/c-native/check.sh
 |---|---|
 | 版の確認・ビルド・警告・LLDB・Sanitizer・`leaks` | 冒頭の Mac で、この文書のコマンドを実行した (2026-12-17) |
 | 例題 | `check.sh` を実行した。Xcode に付属の clang と、Command Line Tools の clang (同じ版) の両方で通った |
-| 対応表の TypedCode 側の「実」 | 製品と同じコンパイラを Node で実行した (2026-12-17)。ブラウザでは実行していない |
+| 対応表の TypedCode 側の「実」 | 製品と同じコンパイラ (clang 22.1.6) を Node で実行した (2026-12-18)。ブラウザでは実行していない |
 
 次は確かめていません。
 

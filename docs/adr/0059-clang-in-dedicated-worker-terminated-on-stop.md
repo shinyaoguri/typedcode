@@ -1,6 +1,6 @@
 # ADR-0059: C / C++ の実行系 (Wasmer + clang) を専用の module Worker で動かし、停止では Worker を terminate する
 
-- **Status**: Accepted
+- **Status**: Accepted (コンパイラは ADR-0066 で clang 16 の webc から `@yowasp/clang` の clang 22 の bundle に替えた。専用の Worker・停止での terminate・取得物の持ち越しの決定は変わらない)
 - **Date**: 2026-11-29
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#711 を閉じる PR。直し方の決定は #711 のメンテナ決定 2026-11-23)
