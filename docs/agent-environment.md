@@ -18,6 +18,25 @@ AGENTS.md の手順を、個人のプラグインを入れていないエージ�
 | マージ後の掃除 | [scripts/sweep.sh](../scripts/sweep.sh) | なし | 初回だけ `git config alias.sweep '!bash scripts/sweep.sh'` (CONTRIBUTING.md「マージ後の掃除」) |
 | 実装の委譲 | なし | なし | `.claude/agents/` のサブエージェントは Claude Code 専用。他のエージェントは自分で実装する |
 
+## クラウドのセッションで自動で整うもの
+
+Claude Code のクラウドのセッション (claude.ai/code) では、[.claude/settings.json](../.claude/settings.json) の SessionStart フックが [scripts/session-start.mjs](../scripts/session-start.mjs) を起動 (`startup`) と再開 (`resume`) のたびに呼ぶ (#1119)。スクリプトは `CLAUDE_CODE_REMOTE=true` のときにだけ動き、ローカルでは何も実行も出力もしない (手元の環境は開発者のもの)。
+
+| 整えるもの | 条件 | すること |
+|---|---|---|
+| ロケール | `LANG` と `LC_ALL` がどちらも無い (コンテナは POSIX ロケールで、日本語を含むパスを使う E2E が時間切れで落ちる。#1100) | `CLAUDE_ENV_FILE` に `export LANG=C.UTF-8` を書く。以後の Bash コマンドに効く |
+| 依存 | `node_modules` が無いか、npm の `node_modules/.package-lock.json` が `package-lock.json` と食い違う | `npm ci --include=optional` (CI と同じ) |
+| E2E のブラウザ | 毎回 (入っていれば Playwright が取得を飛ばし、1 秒かからない) | `npm run install-browsers -w @typedcode/e2e` (chromium) |
+
+結果の 1 行と、失敗したときの補い方はセッションの文脈に出る。失敗してもセッションは止まらないので、出ていたら補い方のとおりに打ち直す。
+
+次のものはフックでは整わず、claude.ai の環境設定と利用者の側に残る。
+
+- **ネットワーク**: 新しい環境は Limited に「Allow package managers」が付いた状態で始まる。`registry.npmjs.org` と GitHub (actionlint・shellcheck の取得) は既定の許可一覧に入っている。Playwright の配布元は入っていないので、chromium を取得するには環境の **Allowed domains** に `cdn.playwright.dev` と `playwright.download.prss.microsoft.com` を足す ([既定の許可一覧](https://code.claude.com/docs/en/cloud-environments#default-allowed-domains))。ネットワークが None なら、依存もブラウザも入らない
+- **`gh` の認証**: Issue・PR への書き込みに要る (上の棚卸しの表)
+- **フックが走らないセッション**: 複数のリポジトリを開いたセッションと、プロジェクトのスレッドでは、リポジトリの `.claude/settings.json` のフックが走らない。その場合は `npm ci --include=optional`・`npm run install-browsers -w @typedcode/e2e`・`export LANG=C.UTF-8` を手で打つ
+- **個人の設定**: `~/.claude` (個人のプラグインやフック) はクラウドに届かない。プラグイン無しでの回し方は、この文書の他の節を参照
+
 ## プラグイン無しで視覚の証跡を載せる
 
 AGENTS.md と PR テンプレートの「before/after を本文へ」を、プラグイン無しで満たす順です。根拠は [ADR-0036](adr/0036-visual-evidence-on-prs.md)。

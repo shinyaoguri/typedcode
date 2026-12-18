@@ -64,5 +64,19 @@
       "Read(./**/.env.*)",
       "Read(./**/.dev.vars)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/session-start.mjs\"",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
   }
 }
