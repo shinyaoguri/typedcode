@@ -18,7 +18,11 @@
  * 子とその子孫を SIGKILL で止めて exit 1 で終える。子が自分で終われば、その exit code をそのまま返す。
  * `--reporter` を CLI で渡すと config の reporter が置き換わって段階が書かれないので、そのときは何もせず子を待つだけになる。
  *
- * 判定と整形は副作用の無い関数に分け、テストは exit-watch.test.mjs (node --test) が持つ。
+ * 診断は、止まった段・イベントループが回っていたか・生きていたリソース・子孫の ps・スレッドごとの wchan / syscall・fd。
+ * 読み方は docs/running.md。
+ *
+ * 判定と整形は副作用の無い関数に分け、テストは exit-watch.test.mjs (node --test) が持つ
+ * (`exit-watch-fixture/` の模擬のランナーと、ブラウザを使わない小さな Playwright の config を使う)。
  */
 
 import { spawn, spawnSync } from 'node:child_process';

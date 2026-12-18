@@ -38,6 +38,11 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * ファイル選択 → 実行 → 一覧 → ダウンロードの経路と、実行をまたいだ一覧の入れ替わりだけを見る。
  *
  * clang を外部の配信物から取るので `@nightly`。取得と初期化を 1 回で済ませるため、ページは 1 つを使い回す。
+ *
+ * 確かめること: 選んだ `input.txt` から `output/result.txt` (`sum=60\n`) をダウンロードでき、export の ZIP には入らず
+ * verify-cli (fast) を通る。上書き・追記・日本語名・空ファイル・無いファイル。1 MiB のバイナリの全 byte 一致と seek。
+ * 0 以外の終了。再実行に前の生成物と入力の変更が残らない。実行中の一覧の変更は次の実行から。停止した後の続行。
+ * 回収できなかった理由。授業モードでは `output/` を作らない。
  */
 
 test.describe.configure({ timeout: 360_000 });

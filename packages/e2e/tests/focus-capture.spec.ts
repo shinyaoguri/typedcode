@@ -18,9 +18,11 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * 撮影の契機・上限・合流・世代の細かい場合分けは editor の `ScreenCaptureService.focus.test.ts` が固定している。
  * ここで確かめるのは実ブラウザの round-trip:
+ * - 5 秒未満の往復で `focusLost` / `focusRegained` が残り、verify-cli の監視の要件を通る。連打は 1 枚に畳まれる
  * - 画像とチェーンの記録が 1 対 1 で対になり (片方だけが残らない)、verify-cli の `--require-screenshots` を通る
  * - 離脱と撮影の数値が verify-cli と検証 Web で一致する
- * - 共有の停止・フレームの未更新・ページの凍結・撮影の失敗があっても、対が崩れず、編集と export が続く
+ * - 共有の停止・フレームの未更新・ページの凍結・撮影の失敗 (`toBlob` を失敗させる) があっても、対が崩れず、編集と export が続く
+ *   (離脱中に共有を止めると、その後の撮影は無い)
  *
  * headless では本物の blur / focus が出ないので window に投げる (idle.spec.ts と同じ)。
  */

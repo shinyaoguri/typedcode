@@ -11,6 +11,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * `WORKER_REQUEST_TIMEOUT_MS` (30 秒) を待ってメインスレッドで計算していた (記録は直列なので数文字で数分の
  * backlog になり、export の drain が停滞する)。今は生成と同じ同期区間で故障を観測し (`createPoswWorker`)、
  * attach の時点で故障済みの個体を捨てて、最初からメインスレッドのフォールバックで掃く。
+ *
+ * 期待: #0 が 30 秒の期限を待たずに記録され、打鍵の backlog (`pendingCount`) が短時間で 0 になり、
+ * export が verify-cli (fast) を通る。
  */
 
 /** 注入の手口: PoSW Worker のスクリプト (Vite dev では `poswWorker.ts?worker_file&type=module`) を 404 にする。 */

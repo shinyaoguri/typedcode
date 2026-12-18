@@ -7,6 +7,8 @@ import type { Page } from '@playwright/test';
  * dev サーバはワークスペースのソースを `/@fs/<絶対パス>` でそのまま配るので、editor と同じ origin・同じ配信ヘッダ
  * (cross-origin isolation) の下で、本物の Worker と Wasmer を動かせる。画面にまだ口の無い機能 (入力ファイルと生成物)
  * を実物で確かめるのに使う。本番ビルドでは読めない (`production-build.spec.ts` からは使えない)
+ *
+ * C / C++ の実行系を動かす (`runClang`)。`code-execution-c-files.spec.ts` が使う。
  */
 
 const CODE_RUNTIME_SRC = fileURLToPath(new URL('../../../code-runtime/src/', import.meta.url));

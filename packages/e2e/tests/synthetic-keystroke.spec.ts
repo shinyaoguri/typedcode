@@ -3,6 +3,8 @@ import { EditorApp, readProofEvents } from './helpers/app.js';
 import { runVerifyCliWithAnalysis } from './helpers/verifyCli.js';
 
 /**
+ * 敵対的パック (proof-forgery / tamper-detection / ai-bulk-insert / synthetic-keystroke) の一員。
+ *
  * 合成打鍵の検出 (ADR-0018): スクリプトが dispatchEvent で注入した KeyboardEvent は
  * ブラウザにより isTrusted=false になる。KeystrokeTracker はこれを data.isTrusted=false
  * として記録し、automationAnalyzer が数える。

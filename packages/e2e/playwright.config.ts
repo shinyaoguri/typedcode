@@ -51,11 +51,12 @@ const WEBKIT_ONLY_SPEC = /seb-webkit\.spec\.ts$/;
 
 /**
  * SEB の WebKit で記録と実行が成り立つかを見る spec (`webkit-seb`)。エンジンで経路が変わる貼り付けと IME と、
- * cross-origin isolation が要る実行 (`/seb/…` の入口。#1049) に絞る。
+ * cross-origin isolation が要る実行 (`/seb/…` の入口。#1049) と、Python の runner の隔離 (#1050) に絞る。
  */
 const WEBKIT_SPECS = [
   WEBKIT_ONLY_SPEC,
   /seb-entry-runtime\.spec\.ts$/,
+  /python-isolation\.spec\.ts$/,
   /external-paste\.spec\.ts$/,
   /internal-paste\.spec\.ts$/,
   /ime-provenance\.spec\.ts$/,

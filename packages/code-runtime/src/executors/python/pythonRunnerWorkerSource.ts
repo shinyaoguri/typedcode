@@ -7,8 +7,11 @@
  * - 全体を即時関数で包み、MessagePort などを global に置かない。Pyodide の `js` は Worker の
  *   globalThis なので、Python のコードからは port に触れず、runner へ結果を偽れない。Worker の
  *   `postMessage` は runner が聞いていない
- * - 起動メッセージ `{ type: 'connect', port, indexURL }` を 1 回だけ受け、以後の通信は port だけで行う
- * - stdin は runner が作った SharedArrayBuffer から `Atomics.wait` で読む (stdinChannelSource.ts)
+ * - 起動メッセージ `{ type: 'connect', port, stdinPort, indexURL, stdinCapacity }` を 1 回だけ受け、以後の通信は
+ *   port (runner) と stdinPort (stdin の書き手の Worker。stdinWriterWorkerSource.ts) だけで行う
+ * - stdin の SharedArrayBuffer は run ごとにこの Worker が作り、stdinPort で書き手へ渡して `Atomics.wait` で読む
+ *   (stdinChannelSource.ts)。runner の文書とは共有しない: WebKit では opaque origin の文書と Worker の間で
+ *   SharedArrayBuffer を受け渡せない (DataCloneError)。Worker 同士なら渡せる (#1050 の実測)
  * - 出力はまとめて送る: 8 KiB (OUTPUT_CHUNK_CHARS) に達したとき、前回送ってから 16ms 経ったとき、
  *   タイマーの 1 tick (Python が制御を返したとき)、入力を待つ前、終わる前。同期のループの途中の出力も
  *   16ms ごとには届く。1 つのメッセージは 8 KiB 以下 (サロゲートペアの途中では切らない)
@@ -30,6 +33,9 @@ const WORKER_BODY = String.raw`
 
   var port = null;
   var portPost = null;
+  var stdinPort = null;
+  var stdinPortPost = null;
+  var stdinCapacity = 0;
   var indexURL = '';
   var py = null;
   var installedPackages = new Set();
@@ -166,6 +172,16 @@ const WORKER_BODY = String.raw`
       return;
     }
 
+    // この run の stdin の領域を作り、書き手へ渡す (書き手は runner から届いた行をここへ書く)
+    var stdinBuffer;
+    try {
+      stdinBuffer = tcCreateStdinBuffer(stdinCapacity);
+      stdinPortPost.call(stdinPort, { type: 'buffer', runId: runId, buffer: stdinBuffer });
+    } catch (error) {
+      send({ type: 'done', runId: runId, success: false, error: clip('Failed to set up stdin: ' + errorMessage(error)), result: null });
+      return;
+    }
+
     var stdout = streamWriter('stdout');
     var stderr = streamWriter('stderr');
     var pending = new Uint8Array(0);
@@ -175,7 +191,7 @@ const WORKER_BODY = String.raw`
     py.setStdin({
       read: function (target) {
         if (pending.length === 0) {
-          pending = tcStdinRead(d.stdinBuffer, function () {
+          pending = tcStdinRead(stdinBuffer, function () {
             // 案内文 (改行の無い input("名前: ")) を出してから待つ
             flush();
             send({ type: 'stdin-request', runId: runId });
@@ -223,10 +239,14 @@ const WORKER_BODY = String.raw`
 
   function onConnect(e) {
     var d = e.data || {};
-    if (port || d.type !== 'connect' || !d.port) return;
+    if (port || d.type !== 'connect' || !d.port || !d.stdinPort) return;
+    if (typeof d.stdinCapacity !== 'number' || !(d.stdinCapacity > 0)) return;
     g.removeEventListener('message', onConnect);
     port = d.port;
     portPost = port.postMessage;
+    stdinPort = d.stdinPort;
+    stdinPortPost = stdinPort.postMessage;
+    stdinCapacity = d.stdinCapacity;
     indexURL = String(d.indexURL);
     port.onmessage = onRequest;
   }
