@@ -38,6 +38,7 @@ export function handleTabChange(ctx: AppContext, tab: TabInfo): void {
   showLanguageDescriptionInTerminal(ctx, tab.language);
   ctx.runtime.updateIndicator(tab.language);
   ctx.runArgsButton?.refresh();
+  ctx.programSourcesButton?.refresh();
 
   if (ctx.logViewer && ctx.tabManager) {
     const activeTab = ctx.tabManager.getActiveTab();

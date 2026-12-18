@@ -27,6 +27,7 @@ import { ClangFetchError, WasmerSdkCorruptedError } from './errors.js';
 import { fetchClangWebc } from './fetchClangWebc.js';
 import { collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
+import { checkProgramSources, isCSourcePath } from '../files/programSources.js';
 import { parseClangErrors } from './clangDiagnostics.js';
 import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
 import {
@@ -88,12 +89,16 @@ export const C_COMPILE_FLAGS: readonly string[] = [
 
 /**
  * clang に渡す引数の全体 (#710)。入力 (利用者のソースと stdout の支援コード) → 出力 → target → 言語ごとの
- * フラグ (`compileArgs`) → リンクの引数、の順に並べる
+ * フラグ (`compileArgs`) → リンクの引数、の順に並べる。
+ *
+ * 利用者のソースは、`/workspace/` の下の名前を 1 つか、複数のソースの run (#713) では翻訳単位 (`.c`) の名前を
+ * 入口から順に渡す。支援コードは先頭の名前と同じ拡張子で 1 つだけ足す。名前を 1 つ渡せば従来と同じ配列になる
  */
-export function buildClangArgs(sourceFile: string, compileArgs: readonly string[]): string[] {
+export function buildClangArgs(sourceFiles: string | readonly string[], compileArgs: readonly string[]): string[] {
+  const sources = typeof sourceFiles === 'string' ? [sourceFiles] : sourceFiles;
   return [
-    `${WORKSPACE_DIR}/${sourceFile}`,
-    `${WORKSPACE_DIR}/${stdoutSupportFileName(sourceFile)}`,
+    ...sources.map((source) => `${WORKSPACE_DIR}/${source}`),
+    `${WORKSPACE_DIR}/${stdoutSupportFileName(sources[0] ?? C_SOURCE_FILE)}`,
     '-o',
     `${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`,
     ...TARGET_ARGS,
@@ -173,6 +178,14 @@ interface ActiveRun {
   /** process が利用者プログラムか (停止の通知と既存の 137 の流儀を分ける) */
   isProgram: boolean;
   callbacks: ExecutionCallbacks;
+}
+
+/**
+ * 断った理由のコードを重複を除いて `, ` でつなぐ。ターミナルに出る文字列 (`error`) に使うので、断った名前
+ * (制御文字を含みうる) は載せない。名前は結果の `inputIssues` / `programIssues` にある
+ */
+function issueCodes(issues: readonly { code: string }[]): string {
+  return [...new Set(issues.map((issue) => issue.code))].join(', ');
 }
 
 /** 停止した run の結果。controller は aborted を自分で記録するので、ここは executor 単体の契約 */
@@ -262,6 +275,7 @@ export class CExecutor extends BaseExecutor {
     }
   }
 
+  /** C の実行。複数のソース (`execution.program`。#713) を受け取るのは C だけ (`CppExecutor.run` は外して渡す) */
   async run(code: string, callbacks: ExecutionCallbacks, execution: ExecutionOptions = {}): Promise<ExecutionResult> {
     return this.runWithOptions(code, callbacks, { compileArgs: C_COMPILE_FLAGS }, execution);
   }
@@ -296,22 +310,39 @@ export class CExecutor extends BaseExecutor {
     execution: ExecutionOptions
   ): Promise<ExecutionResult> {
     // 入力ファイル (#992) は sandbox を作る前に検査する。渡されていなければ、以下はすべて従来と同じ呼び出しになる
-    const { inputFiles } = execution;
+    const { inputFiles, program } = execution;
     const inputIssues = checkInputFiles(
       (inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength }))
     );
     if (inputIssues.length > 0) {
-      // ターミナルに出る文字列なので、断った名前 (制御文字を含みうる) は載せない。名前は inputIssues にある
-      const codes = [...new Set(inputIssues.map((issue) => issue.code))].join(', ');
       return {
         success: false,
         exitCode: 1,
         stdout: '',
         stderr: '',
-        error: `Input files were rejected (${codes})`,
+        error: `Input files were rejected (${issueCodes(inputIssues)})`,
         outcome: 'error',
         inputIssues,
       };
+    }
+    // 複数のソース (#713) の名前も同じく sandbox を作る前に検査する (画面も同じ関数で断るが、Worker の内側でもう一度見る)
+    if (program) {
+      const programIssues = checkProgramSources(
+        program.entryPath,
+        program.files.map(({ path }) => path),
+        (inputFiles ?? []).map(({ path }) => normalizeInputPath(path))
+      );
+      if (programIssues.length > 0) {
+        return {
+          success: false,
+          exitCode: 1,
+          stdout: '',
+          stderr: '',
+          error: `Program sources were rejected (${issueCodes(programIssues)})`,
+          outcome: 'error',
+          programIssues,
+        };
+      }
     }
 
     // Auto-reset and reinitialize if runtime was corrupted
@@ -360,8 +391,20 @@ export class CExecutor extends BaseExecutor {
     try {
       callbacks.onProgress?.('Compiling...');
 
+      // 利用者のソース。複数のソースの run (#713) は入口と各ファイルを自分の名前で置き (`main.c` は使わない。診断に
+      // 実際のファイル名が出る)、`.c` だけを翻訳単位にする (`.h` は置くだけ)。渡さない run は従来どおり `sourceFile` 1 つ
+      const userFiles: Record<string, string> = program
+        ? Object.fromEntries([
+            [`${WORKSPACE_DIR}/${program.entryPath}`, code],
+            ...program.files.map(({ path, code: fileCode }) => [`${WORKSPACE_DIR}/${path}`, fileCode]),
+          ])
+        : { [`${WORKSPACE_DIR}/${sourceFile}`]: code };
+      const translationUnits = program
+        ? [program.entryPath, ...program.files.map(({ path }) => path).filter(isCSourcePath)]
+        : [sourceFile];
+
       // 利用者のソースはそのまま置き、stdout の支援コードは別の翻訳単位として隣に置く (#709)
-      const supportFile = stdoutSupportFileName(sourceFile);
+      const supportFile = stdoutSupportFileName(translationUnits[0] ?? sourceFile);
 
       // Each run gets a fresh sandbox holding clang and the source files
       sandbox = await wasmer.sandboxes.create({
@@ -371,7 +414,7 @@ export class CExecutor extends BaseExecutor {
             (inputFiles ?? []).map(({ path, bytes }) => [`${WORKSPACE_DIR}/${normalizeInputPath(path)}`, bytes])
           ),
           ...options.extraFiles,
-          [`${WORKSPACE_DIR}/${sourceFile}`]: code,
+          ...userFiles,
           [`${WORKSPACE_DIR}/${supportFile}`]: STDOUT_SUPPORT_SOURCE,
         },
       });
@@ -385,7 +428,7 @@ export class CExecutor extends BaseExecutor {
       // Compile the code (clang package used as selector = its entrypoint).
       // run() ではなく spawn() で起こし、abort() がコンパイラを止められるよう Process を持つ (#711)
       const compiler = await sandbox
-        .command(clangPkg, buildClangArgs(sourceFile, extraArgs))
+        .command(clangPkg, buildClangArgs(translationUnits, extraArgs))
         .spawn({ stdin: 'closed', stdout: 'capture', stderr: 'capture' });
       if (!this.holdProcess(run, compiler, false)) return abortedResult();
       const compileResult = await compiler.wait({ check: false });
@@ -414,15 +457,15 @@ export class CExecutor extends BaseExecutor {
       // Read the compiled WASM binary and install it as a package (raw wasm → command `main`)
       const wasmBinary = await sandbox.fs.readFile(`${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`);
       if (run.aborted) return abortedResult();
-      const program = await sandbox.installPackage(wasmBinary);
+      const programPackage = await sandbox.installPackage(wasmBinary);
       if (run.aborted) return abortedResult();
 
       // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main`。シェルの解釈はしない)。
       // 作業ディレクトリは SDK の既定も `/workspace` だが、相対パスで開くファイルを渡す run では既定に頼らない (#992)
       const programArgs = execution.args ?? [];
       const command = inputFiles
-        ? sandbox.command(program, programArgs, { cwd: WORKSPACE_DIR })
-        : sandbox.command(program, programArgs);
+        ? sandbox.command(programPackage, programArgs, { cwd: WORKSPACE_DIR })
+        : sandbox.command(programPackage, programArgs);
       const runInstance = await command.spawn({ stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
       if (!this.holdProcess(run, runInstance, true)) return abortedResult();
 

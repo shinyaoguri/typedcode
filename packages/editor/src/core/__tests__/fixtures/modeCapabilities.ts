@@ -20,6 +20,7 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     preExportBestEffort: false,
     selfReview: true,
     runFiles: true,
+    programSources: true,
   },
   class: {
     sealedProblem: false,
@@ -33,6 +34,7 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     preExportBestEffort: true,
     selfReview: true,
     runFiles: false,
+    programSources: false,
   },
   assignment: {
     sealedProblem: false,
@@ -46,6 +48,7 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     preExportBestEffort: false,
     selfReview: true,
     runFiles: false,
+    programSources: false,
   },
   exam: {
     sealedProblem: true,
@@ -59,5 +62,6 @@ export const MODE_CAPABILITIES_FIXTURE: Readonly<Record<EditorMode, Readonly<Mod
     preExportBestEffort: true,
     selfReview: false,
     runFiles: false,
+    programSources: false,
   },
 };

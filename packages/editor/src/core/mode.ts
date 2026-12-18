@@ -67,6 +67,11 @@ export interface ModeCapabilities {
    * 配布と提出の契約 (#715) が決まるまで出さず、実行にも渡さない。
    */
   runFiles: boolean;
+  /**
+   * C の入口のタブごとに、一緒にコンパイルするほかの C のタブ (`.c` / `.h`) を選べるか (#713 / ADR-0066)。自由利用の
+   * casual だけ。授業・課題・試験では配布と提出の単位 (#646・#715 の後) が決まるまで出さず、実行は単一ファイルのまま。
+   */
+  programSources: boolean;
 }
 
 /**
@@ -86,6 +91,7 @@ const CASUAL: ModeCapabilities = {
   preExportBestEffort: false,
   selfReview: true,
   runFiles: true,
+  programSources: true,
 };
 
 const EXAM: ModeCapabilities = {
@@ -100,6 +106,7 @@ const EXAM: ModeCapabilities = {
   preExportBestEffort: true,
   selfReview: false,
   runFiles: false,
+  programSources: false,
 };
 
 /**
@@ -121,6 +128,7 @@ const CLASS: ModeCapabilities = {
   preExportBestEffort: true,
   selfReview: true,
   runFiles: false,
+  programSources: false,
 };
 
 /**
@@ -128,7 +136,13 @@ const CLASS: ModeCapabilities = {
  * する (自宅画面のキャプチャを避ける。ADR-0011)。封印なし。**問題パネルは持つ** (ADR-0015) —
  * 平文 `.tcclass` を「問題を読み込む」からいつでも取り込める (class と同じ非封印 tier ①)。
  */
-const ASSIGNMENT: ModeCapabilities = { ...CASUAL, screenshots: false, problemPanel: true, runFiles: false };
+const ASSIGNMENT: ModeCapabilities = {
+  ...CASUAL,
+  screenshots: false,
+  problemPanel: true,
+  runFiles: false,
+  programSources: false,
+};
 
 /**
  * 能力マトリクス (ADR-0011 / ADR-0014)。

@@ -103,8 +103,11 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 /** 対になっていないサロゲート (UTF-8 にできず、sandbox では別の名前に化ける) */
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
-/** 名前に使わせない文字 (`\` は別の理由として返すので含めない) */
-function hasInvalidCharacter(text: string): boolean {
+/**
+ * 名前に使わせない文字 (NUL・制御文字・対になっていないサロゲート) を含むか。`\` は別の理由として返すので含めない。
+ * 複数のソースの名前の検査 (`programSources.ts`。#713) も同じ判定を使う
+ */
+export function hasInvalidCharacter(text: string): boolean {
   return CONTROL_CHARACTERS.test(text) || LONE_SURROGATE.test(text);
 }
 
@@ -128,8 +131,11 @@ export function normalizeInputPath(path: string): string {
   return path.normalize('NFC');
 }
 
-/** 重複と衝突を比べるときの形。大文字と小文字だけが違う名前も同じとみなす (区別しない PC へ持ち出すと潰し合うため) */
-function foldPath(path: string): string {
+/**
+ * 重複と衝突を比べるときの形。大文字と小文字だけが違う名前も同じとみなす (区別しない PC へ持ち出すと潰し合うため)。
+ * 複数のソースの名前 (`programSources.ts`。#713) も同じ形で比べる
+ */
+export function foldPath(path: string): string {
   return normalizeInputPath(path).toLowerCase();
 }
 

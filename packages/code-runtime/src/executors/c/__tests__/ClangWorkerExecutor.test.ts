@@ -388,7 +388,7 @@ describe('ClangWorkerExecutor (#711)', () => {
   it('reads clang diagnostics on the main thread without asking the worker', () => {
     const { executor, workers } = setup();
     expect(executor.parseErrors("main.c:2:5: error: use of undeclared identifier 'x'")).toEqual([
-      { line: 2, column: 5, severity: 'error', message: "use of undeclared identifier 'x'" },
+      { line: 2, column: 5, severity: 'error', message: "use of undeclared identifier 'x'", file: 'main.c' },
     ]);
     expect(workers).toHaveLength(0);
   });

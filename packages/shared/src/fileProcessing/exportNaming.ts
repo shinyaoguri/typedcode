@@ -9,6 +9,8 @@
  *
  * 規則 (editor の複数タブ export と同じ):
  * - ソース: `filename` が `.<ext>` で終わっていなければ `.<ext>` を足す (`<ext>` は言語から決まる。未知の言語は `txt`)。
+ *   ただし言語が `c` で名前が `.h` で終わるタブはヘッダで、名前をそのまま使う (`add.h` のまま。`add.h.c` にしない。#713。
+ *   判定は `isCHeaderFilename`)。`cpp` など他の言語は変えない (`add.h` + cpp → `add.h.cpp`)。
  *   同じ**拡張子込みの名前**が 2 つ目以降なら、拡張子の前に `_1`, `_2`… を挟む (`main.c` → `main_1.c`)
  * - proof: `filename` から最後の拡張子を除いた base に `_proof.json`。同じ **base** が 2 つ目以降なら
  *   `_proof_1.json`, `_proof_2.json`…
@@ -50,8 +52,23 @@ export function fileExtensionForLanguage(language: string): string {
     : FALLBACK_FILE_EXTENSION;
 }
 
-/** タブ名に言語の拡張子を補う (既にその拡張子で終わっていれば足さない)。重複の番号付けはしない。 */
+/** C のヘッダの拡張子 (#713) */
+const C_HEADER_SUFFIX = '.h';
+
+/**
+ * C のヘッダのタブか (#713): 言語が `c` で、名前が `.h` で終わり、その前に 1 文字以上ある (小文字の `.h` だけ)。
+ * ヘッダの名前には言語の拡張子を足さない (`withLanguageExtension`)。editor のタブの表示もこれで決める
+ */
+export function isCHeaderFilename(filename: string, language: string): boolean {
+  return language === 'c' && filename.length > C_HEADER_SUFFIX.length && filename.endsWith(C_HEADER_SUFFIX);
+}
+
+/**
+ * タブ名に言語の拡張子を補う (既にその拡張子で終わっていれば足さない)。重複の番号付けはしない。
+ * C のヘッダ (`isCHeaderFilename`) は名前のまま返す (#713)
+ */
 export function withLanguageExtension(filename: string, language: string): string {
+  if (isCHeaderFilename(filename, language)) return filename;
   const ext = fileExtensionForLanguage(language);
   return filename.endsWith(`.${ext}`) ? filename : `${filename}.${ext}`;
 }

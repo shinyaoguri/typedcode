@@ -7,6 +7,7 @@
 
 import type { CodeExecutionOutcome } from '@typedcode/shared';
 import type { ExecutionFile, InputFileIssue, OutputFileIssue } from '../files/executionFiles.js';
+import type { ProgramSourceIssue, ProgramSources } from '../files/programSources.js';
 
 /**
  * Configuration for a language executor
@@ -110,6 +111,13 @@ export interface ExecutionOptions {
    * (`executors/files/executionFiles.ts`)。対応するのは C / C++ だけで、ほかの executor は無視する
    */
   inputFiles?: readonly ExecutionFile[];
+  /**
+   * 複数のソースからなる C のプログラム (#713)。入口 (run の `code`) を `entryPath` の名前で、ほかのファイルを
+   * それぞれの名前で `/workspace/` に置き、`.c` の全部を 1 つのプログラムとしてコンパイル・リンクする (`.h` は置くだけ)。
+   * 名前の決まりは `checkProgramSources` (`executors/files/programSources.ts`)。対応するのは C だけで、ほかの executor
+   * (C++ を含む) は無視する。省略すると従来の単一ファイルの実行 (`main.c`)
+   */
+  program?: ProgramSources;
 }
 
 /**
@@ -145,6 +153,11 @@ export interface ExecutionResult {
   outputFiles?: readonly ExecutionFile[];
   /** 回収できなかった生成物とその理由 (無ければ空)。`outputFiles` と一緒に付く。`success` と `exitCode` には響かない */
   outputIssues?: readonly OutputFileIssue[];
+  /**
+   * 複数のソース (#713) の名前を断った理由。断った run はコンパイルもせず `outcome: 'error'` で終わる。
+   * 断らなければ (program を渡さない run も) 無い
+   */
+  programIssues?: readonly ProgramSourceIssue[];
 }
 
 /**
@@ -159,6 +172,11 @@ export interface ParsedError {
   severity: 'error' | 'warning' | 'note';
   /** Error message */
   message: string;
+  /**
+   * 診断が指すファイル (#713)。`/workspace/` の下のファイルなら、その下の名前 (`add.h`)。
+   * 言語によっては無い (JavaScript / TypeScript / Python・C の `<stdin>`)
+   */
+  file?: string;
 }
 
 /**

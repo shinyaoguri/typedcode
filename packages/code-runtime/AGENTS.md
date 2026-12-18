@@ -11,7 +11,7 @@
 
 ## 入口 (package.json の `exports`)
 
-barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C++ の実行系 (`@wasmer/sdk`) が JS だけの利用にも付いてくる (#617)。サブパスは `./execution`・`./terminal`・`./non-interactive`・`./executor-types`・`./files`・`./error-marker-range`・`./origins`・`./delivery-paths`・`./delivery-headers`・`./c/lazy` (最初の実行まで読まない入口)・`./c/executor`・`./c/worker-executor`・`./cpp`・`./javascript`・`./typescript`・`./python`・`./python/protocol`・`./vite`。新しい入口は `exports` へ 1 行ずつ足す。
+barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C++ の実行系 (`@wasmer/sdk`) が JS だけの利用にも付いてくる (#617)。サブパスは `./execution`・`./terminal`・`./non-interactive`・`./executor-types`・`./files`・`./program-sources`・`./error-marker-range`・`./origins`・`./delivery-paths`・`./delivery-headers`・`./c/lazy` (最初の実行まで読まない入口)・`./c/executor`・`./c/worker-executor`・`./cpp`・`./javascript`・`./typescript`・`./python`・`./python/protocol`・`./vite`。新しい入口は `exports` へ 1 行ずつ足す。
 
 ## 重要な不変条件
 
@@ -36,6 +36,7 @@ barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C+
 - C / C++ の実行系は、最初の実行まで読み込まない (#617)
 - clang の webc の取得の進み具合は展開後の量で数え、取得の失敗だけを `ClangFetchError` で返す (#1069)
 - 入力ファイルと生成物 (C / C++) は、渡さない実行の形を変えず、回収の失敗を終了コードに混ぜない (#992)
+- C の複数ソースの run (#713) は、渡さない run の形を変えず、入口と選んだファイルを自分の名前で置く
 - 非対話の実行 (一括検証の基盤) は対話の実行の挙動を変えない (#802 / ADR-0051)
 
 ## テスト

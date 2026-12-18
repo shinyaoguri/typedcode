@@ -8,7 +8,13 @@
 
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { createExportNamer, fileExtensionForLanguage, planExportFilenames } from '../fileProcessing/exportNaming.js';
+import {
+  createExportNamer,
+  fileExtensionForLanguage,
+  isCHeaderFilename,
+  planExportFilenames,
+  withLanguageExtension,
+} from '../fileProcessing/exportNaming.js';
 import { extractSubmissionSourcesFromZip } from '../fileProcessing/parser.js';
 import {
   isSubmissionSourceEntry,
@@ -332,6 +338,57 @@ describe('problem statements bundled next to the proofs (#778)', () => {
       sources: paths.filter(isSubmissionSourceEntry).map((p) => source(p, 'a')),
     });
     expect(report.orphanSources).toEqual(['notes.md']);
+  });
+});
+
+describe('C header tabs (#713)', () => {
+  it('keeps the name of a C tab ending in .h without appending .c', () => {
+    expect(withLanguageExtension('add.h', 'c')).toBe('add.h');
+  });
+
+  it('still appends the language extension to a .h tab of another language', () => {
+    expect(withLanguageExtension('add.h', 'cpp')).toBe('add.h.cpp');
+  });
+
+  it('treats a C tab as a header only when at least one character precedes .h', () => {
+    expect(
+      [
+        ['add.h', 'c'],
+        ['.h', 'c'],
+        ['add.H', 'c'],
+        ['add.hpp', 'c'],
+        ['add.h', 'cpp'],
+      ].map(([filename, language]) => isCHeaderFilename(filename as string, language as string))
+    ).toEqual([true, false, false, false, false]);
+  });
+
+  it('names the source of a header tab after the tab and numbers its proof after the .c tab of the same base', () => {
+    expect(
+      planExportFilenames([
+        { filename: 'add.c', language: 'c' },
+        { filename: 'add.h', language: 'c' },
+      ])
+    ).toEqual([
+      { source: 'add.c', proof: 'add_proof.json', problem: 'add_problem.md' },
+      { source: 'add.h', proof: 'add_proof_1.json', problem: 'add_problem_1.md' },
+    ]);
+  });
+
+  it('pairs the proof of a C header tab with the bundled header source and leaves no orphan', () => {
+    const report = matchSubmissionSources({
+      proofs: [
+        proof('add_proof.json', 'add.c', 'c', 'int add(int a, int b) { return a + b; }\n'),
+        proof('add_proof_1.json', 'add.h', 'c', 'int add(int a, int b);\n'),
+      ],
+      sources: [
+        source('add.c', 'int add(int a, int b) { return a + b; }\n'),
+        source('add.h', 'int add(int a, int b);\n'),
+      ],
+    });
+    expect([statuses(report), report.orphanSources]).toEqual([
+      { 'add_proof.json': 'match', 'add_proof_1.json': 'match' },
+      [],
+    ]);
   });
 });
 

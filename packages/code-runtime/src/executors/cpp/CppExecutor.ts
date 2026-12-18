@@ -50,11 +50,16 @@ export class CppExecutor extends CExecutor {
     monacoLanguage: 'cpp',
   };
 
+  /**
+   * C++ の実行。複数のソース (`execution.program`。#713) は C だけが対象で、C++ では外して渡す
+   * (受け取っても無視し、従来どおり `main.cpp` 1 つをコンパイルする)
+   */
   override async run(
     code: string,
     callbacks: ExecutionCallbacks,
     execution: ExecutionOptions = {}
   ): Promise<ExecutionResult> {
+    const { program: _program, ...cppExecution } = execution;
     return this.runWithOptions(
       code,
       callbacks,
@@ -66,7 +71,7 @@ export class CppExecutor extends CExecutor {
         compileArgs: CPP_COMPILE_ARGS,
         extraFiles: { [LIBCXX_VERSION_WARNING_GUARD_PATH]: LIBCXX_VERSION_WARNING_GUARD },
       },
-      execution
+      cppExecution
     );
   }
 }

@@ -5,6 +5,10 @@
  * 実行中にタブを切り替えたとき診断が別のタブに付き、元のタブには前の実行のマーカーが残る。
  * マーカーはそのタブの最後の実行結果に属し、そのタブを次に実行する開始時に消す (他のタブの実行では消さない)。
  * `ownerTabId` は記録先 (#698、`recordToOwnerTab`) と同じ `ExecutionTarget.ownerTabId`。
+ *
+ * C の複数ソースの run (#713) では、controller が診断の `file` からマーカーを付けるタブを決め、選んだファイルの診断は
+ * そのファイルのタブの ID で渡す (`onShowErrors(errors, tabId)`)。ここではそのタブを「所有タブ」として扱う
+ * (選んだファイルのタブのマーカーも、そのタブを含む次の run の開始時に消える)。
  */
 
 import type { ParsedError } from '@typedcode/code-runtime/executor-types';
