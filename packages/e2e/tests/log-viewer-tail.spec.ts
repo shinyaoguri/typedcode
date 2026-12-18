@@ -11,6 +11,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * 効いていることを、状態契約 (行の `data-last-index` と `#event-count[data-count]`) とスクロール位置で見る。
  * スクロールの回数・逐次追加との DOM の一致は editor のユニット `LogViewer.rebuildScroll.test.ts` が固定している。
  * 撮影の行のプレビューの開閉 (`data-expanded`) も、描き直しの後に保たれていることを見る。
+ *
+ * 画面共有 (共有開始の撮影で撮影の行ができる) と改行を混ぜた打鍵の後、`.log-content` が溢れたうえで末尾まで流れていることを見る。
+ * 撮影の行を押すと `data-expanded` が `true` になって画像が読み込まれ、もう一度押すと `false`。export は verify-cli (fast) を通る。
  */
 
 /** 末尾まで見えるか。最後の行がアクティブなタブの最後の記録で、`.log-content` が溢れていて末尾まで流れている */

@@ -17,6 +17,10 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * 中身は平文だけ (proof を入れない) なので検証は走らず、行の状態の付け直し (検証の完了) による描き直しも混ざらない。
  * editor の export を要さない。フォルダは `showDirectoryPicker` だけを OPFS のハンドルに差し替える (`openFolder`)。
+ *
+ * 見る入口は 3 つ: `#file-input` で入れた 200 ファイルの ZIP、`#file-input` で一度に選んだ単体のファイル 200 件、
+ * 「フォルダを開く」で開いた ZIP 入りのフォルダ (ZIP と同名の実フォルダが並ぶ)。いずれも `#file-list` の childList に
+ * 足されたファイル行の数 (MutationObserver) が最終の行数と同じ (1 件ずつ描き直すと 200 ファイルで 20,100 行)。
  */
 
 /** Issue の再現と同じ形の中身: `code0.ts` 〜 `code{n-1}.ts` (各 `let a = 1;`) */

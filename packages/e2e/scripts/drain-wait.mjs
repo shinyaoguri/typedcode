@@ -8,6 +8,7 @@
  * 上限 (`capMs`) まで待ち、`stallMs` の間 1 件も進まなければ止まっているとみなして落とす。
  *
  * 進んだ = 直前の観測より確定件数 (committed = totalEvents) が増えたか、処理待ち (pending) が減った。
+ * 失敗の報告に添える推移の整形 (`formatDrainTrajectory`) も持つ。
  */
 
 /**

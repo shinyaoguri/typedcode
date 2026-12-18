@@ -26,6 +26,13 @@ import {
  *
  * 検証はすべて fast (`?mode=fast` / `--mode fast`。不変条件 4)。兄弟の verify-web-* と同じく、
  * 1 ファイルを肥大させない (#533)。
+ *
+ * 経路は案内パネル `#drop-zone` とサイドバーへの drag & drop、「フォルダを開く」の 3 つで、結論 (行・判定・`#queue-status`
+ * の集約) を `#file-input` のときと比べる。drop は `DataTransfer` を積んだ DragEvent (`dropFiles`)、フォルダは
+ * `showDirectoryPicker` だけを OPFS に作ったディレクトリのハンドルに差し替える (`openFolder`。走査・ZIP の展開・検証は本物)。
+ * 検証がフォルダを開く処理の末尾より先に終わっても集約が残ること (#683) は、verify のユニット `folderStatusSummary.test.ts`
+ * が開く処理の末尾を止めて固定する (監視が開いたときの一覧を基準にするようになり、ここで遅らせていた初期スナップショットが
+ * 無くなった。#734)。
  */
 
 interface Submission {

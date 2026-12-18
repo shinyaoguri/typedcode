@@ -12,6 +12,10 @@ import { VerifyWebApp, expectWebCliParity, proofNames, typeAndExport } from './h
  * (Web↔CLI パリティ) を軸にし、改ざんで両方が拒否する負のオラクルと対にする (不変条件 2)。
  * 検証はすべて fast (`?mode=fast` / `--mode fast`)。PoSW full は happy-path の 1 本だけ (不変条件 4)。
  * 同じ系統の兄弟: verify-web-parity / verify-web-submission / verify-web-ui (1 ファイルが CI で Slow Test の閾値 5 分を超えたため分割。共通の手順は helpers/verifyWeb.ts)。
+ *
+ * 新仕様 typing-proof@1 の凍結 proof (shared の `frozen-proofs/typing-proof-1/`) の、仕様と言語の履歴・時刻層の上限・改ざん (#934)。
+ * その試験と exam-package@1 の束縛 (別の package・`.tcexam`・legacy の proof への誤用は Web と CLI の両方が拒否する。#941)。
+ * 3 ファイルに分けた理由は、1 ファイル 10 本が CI で Playwright の Slow Test の閾値 5 分を超えたため (#533)。
  */
 
 test('verify Web の判定が同じ ZIP に対する verify-cli の判定と一致する (無改ざん)', async ({ page }) => {

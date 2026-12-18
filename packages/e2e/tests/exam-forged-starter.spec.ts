@@ -13,6 +13,8 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * dev フック `__tcTestForgeTemplateInjection` (内容変更を記録せずにモデルを差し替える) で別の内容を注入 →
  * 本物の打鍵 → 実ローカル Workers の署名付き export → exam-roundtrip.spec.ts の正の対照と同じ条件の
  * verify-cli が exit 1 で、その理由が starter の不一致であることを確かめる。
+ *
+ * verify-cli は `Starter: FAIL` と理由を出し、他の束縛行 (チェーンや root の束縛) は PASS のままであることも見る。
  */
 
 const FORGED_SOLUTION = 'int main(void) {\n  return 0;\n}\n';
