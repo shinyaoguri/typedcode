@@ -55,6 +55,7 @@ export {
   LANGUAGE_FILE_EXTENSIONS,
   FALLBACK_FILE_EXTENSION,
   fileExtensionForLanguage,
+  isCHeaderFilename,
   withLanguageExtension,
   proofBaseName,
   createExportNamer,

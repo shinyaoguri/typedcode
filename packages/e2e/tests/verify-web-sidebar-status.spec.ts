@@ -20,6 +20,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * (行を選ぶと一覧全体が描き直される)。判定の値そのものは読まないので verify-cli とは突き合わせない (判定の一致は
  * verify-web-parity が見る)。proof は shared の凍結 proof (casual) を名前を変えて詰め、fast で検証する。editor の
  * export を要さない。
+ *
+ * 凍結 proof を 50 個・200 個詰めた ZIP を `#file-input` から `?mode=fast` で入れ、全件の検証が終わるまでに `#file-list` の
+ * childList に足されたファイル行 (MutationObserver) が 2N 以下 (状態の変わるたびに描き直すと 200 個で 80,400 行)。
  */
 
 /** 凍結 proof (casual) を `p0_proof.json` 〜 `p{n-1}_proof.json` として詰めた ZIP を書き、そのパスと名前を返す */

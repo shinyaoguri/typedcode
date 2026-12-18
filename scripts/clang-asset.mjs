@@ -1,6 +1,6 @@
 /**
  * clang の配信物を準備する (#1062 / #573)。使い方は packages/editor/scripts/README.md。
- * 配信物は npm の `@yowasp/clang` の tarball から作る clang の bundle (tar。形式は clangBundle.ts、ADR-0066)。
+ * 配信物は npm の `@yowasp/clang` の tarball から作る clang の bundle (tar。形式は clangBundle.ts、ADR-0067)。
  * Node の fetch は br を展開するため、配信物そのものの照合には https.get を使う。
  */
 import { execFileSync } from 'node:child_process';

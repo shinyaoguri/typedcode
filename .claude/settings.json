@@ -17,6 +17,7 @@
       "Bash(npx vitest run:*)",
       "Bash(node scripts/doctor.mjs:*)",
       "Bash(node scripts/dev.mjs:*)",
+      "Bash(node scripts/inflight.mjs:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",

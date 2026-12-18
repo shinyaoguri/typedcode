@@ -8,7 +8,8 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * なので、実行できる別の言語の Python は許可されない。
  *
  * - 言語セレクタの python の選択肢は無効 (選べない)
- * - select の値を直接 python に書き換えて change を投げても、タブの言語は c のまま (言語変更の境界)
+ * - select の値を直接 python に書き換えて change を投げても、タブの言語は c のまま (言語変更の境界。
+ *   `#block-notification[data-notice="language-not-allowed"]` で断る)
  * - 保存状態 (sessionStorage のタブ状態) を python に書き換えてリロードしても、実行は始まらない
  *   (`data-exec-run` が付かない)。打鍵したコードは復元される
  * - その状態で export した proof は typing-proof@1 (#937 で既定) なので、言語はチェーンに記録した `languageSet` から決まる
@@ -17,6 +18,8 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  *   (#731。負のオラクル)
  *
  * 許可されない言語へ切り替えて戻した (チェーンに python が載る) proof を落とすのは shared のユニット (#731) が見る。
+ *
+ * 保存状態の書き換えは `addInitScript` でリロードの前に仕込む。
  */
 
 const fixture = loadExamFixture();

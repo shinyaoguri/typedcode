@@ -12,7 +12,7 @@
 /**
  * clang の配信物の配信元 (Cloudflare R2)。`executors/c/CExecutor.ts` の URL も、アプリの CSP もここから作る。
  * 配信物は npm の `@yowasp/clang` から作る clang の bundle で、`llvm.wasm` と `usr/…` の sysroot を 1 つにまとめた tar
- * (形式は `executors/c/clangBundle.ts`。ADR-0066)
+ * (形式は `executors/c/clangBundle.ts`。ADR-0067)
  */
 export const CLANG_ASSETS_ORIGIN = 'https://assets.typedcode.dev';
 

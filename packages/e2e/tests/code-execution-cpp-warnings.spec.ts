@@ -17,7 +17,7 @@ import {
  * - `clang-16: warning: '-x c++' after last input file has no effect` (CppExecutor が `-xc++` を
  *   入力ファイルの後ろに渡していた。C++ として扱わせるのは拡張子 `.cpp` で足りるので渡さない)
  * - libc++ 19 の `#warning "Libc++ only supports Clang 17 and later"` (clang 16 との版の食い違い = #573)。
- *   版の揃った clang 22 / libc++ 22 の bundle に替えて (ADR-0066) 出なくなった
+ *   版の揃った clang 22 / libc++ 22 の bundle に替えて (ADR-0067) 出なくなった
  *
  * ドライバの代行 (#573) で、ドライバの診断 (`clang: warning: …`) と cc1 の診断はつないで 1 回だけ端末に出す。
  * 利用者が書いた `#warning` と、利用者のコードの `-Wformat` などの警告が、端末と行のマーカーに 1 回ずつ出ること
@@ -26,6 +26,7 @@ import {
  * 実行系を外部の配信物から取るので `@nightly` (code-execution-c-python.spec.ts と同じ扱い)。
  * ターミナルは見えている行しか読めないので、パネルを広げ (`enlargeTerminal`)、`countInTerminal` で run の
  * 先頭が画面に残っていることを確かめてから数える (警告が無いことを、流れて見えないだけと取り違えないため)。
+ * 手順は `helpers/cExecution.ts`。
  */
 
 test.describe.configure({ timeout: 360_000 });

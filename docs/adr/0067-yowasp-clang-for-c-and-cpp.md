@@ -1,4 +1,4 @@
-# ADR-0066: C / C++ のコンパイラを npm の `@yowasp/clang` (clang 22) に替え、ドライバの子プロセスを実行器が代わりに起こす
+# ADR-0067: C / C++ のコンパイラを npm の `@yowasp/clang` (clang 22) に替え、ドライバの子プロセスを実行器が代わりに起こす
 
 - **Status**: Accepted
 - **Date**: 2026-12-18

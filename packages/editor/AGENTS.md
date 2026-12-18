@@ -53,7 +53,9 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 
 ### コード実行 — [docs/pitfalls/code-execution.md](docs/pitfalls/code-execution.md)
 
-いまは見出しが無い (HTML プレビューの罠は #953 で撤去とともに外した)。実行器・コントローラ・ターミナルの罠は `@typedcode/code-runtime` に移った ([AGENTS.md](../code-runtime/AGENTS.md) にある見出しの本文は [その罠](../code-runtime/docs/pitfalls/code-execution.md))。
+- C の複数ソースの実行 (#713) の start / result は入口のタブにだけ記録し、集合はタブの ID で持つ
+
+実行器・コントローラ・ターミナルの罠は `@typedcode/code-runtime` にある ([AGENTS.md](../code-runtime/AGENTS.md) にある見出しの本文は [その罠](../code-runtime/docs/pitfalls/code-execution.md))。HTML プレビューの罠は #953 で撤去とともに外した。
 
 ### 入口とモード — [docs/pitfalls/modes.md](docs/pitfalls/modes.md)
 

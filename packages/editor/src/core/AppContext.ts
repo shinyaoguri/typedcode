@@ -35,6 +35,7 @@ import type { ProofStatusDisplay } from '../ui/components/ProofStatusDisplay.js'
 import type { SettingsDropdown } from '../ui/components/SettingsDropdown.js';
 import type { MainMenuDropdown } from '../ui/components/MainMenuDropdown.js';
 import type { TerminalPanel } from '../ui/components/TerminalPanel.js';
+import type { ProgramSourcesButton } from '../ui/components/ProgramSourcesButton.js';
 import type { RunArgsButton } from '../ui/components/RunArgsButton.js';
 import type { ProblemPanel } from '../ui/components/ProblemPanel.js';
 import type { FullscreenTracker } from '../tracking/FullscreenTracker.js';
@@ -99,6 +100,11 @@ export interface AppContext {
   terminalPanel: TerminalPanel;
   /** ターミナルの見出しの「引数」ボタン (#712)。ターミナルを組み立てた後に置く。タブの切替・言語の変更で refresh する */
   runArgsButton?: RunArgsButton;
+  /**
+   * ターミナルの見出しの「ソース」ボタン (#713)。自由利用 (`ModeCapabilities.programSources`) でだけ置く。
+   * タブの切替・タブの更新の通知 (改名・言語の変更・閉じる・並べ替え)・言語の選択・全タブを閉じたときに refresh する
+   */
+  programSourcesButton?: ProgramSourcesButton;
   /** 試験モードの問題表示パネル (ADR-0006: 復号した問題本文の表示 + ログ DL を担う) */
   problemPanel: ProblemPanel;
   /** 試験モードのフルスクリーン追跡・警告バナー (ADR-0008) */

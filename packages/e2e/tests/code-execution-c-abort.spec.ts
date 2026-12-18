@@ -11,7 +11,7 @@ import {
 } from './helpers/cExecution.js';
 
 /**
- * 実物の clang のコンパイル中・利用者のプログラムの実行中に停止したときの nightly 検査 (#711)。
+ * 実物の clang のコンパイル中・利用者のプログラムの実行中に停止したときの nightly 検査 (#711 / #870)。
  *
  * C / C++ の実行系 (Wasmer の SDK・その worker pool・clang の wasm) は専用の Worker (`executors/c/clangWorker.ts`) の中で動き、
  * 停止はその Worker の `terminate()` で行う (Wasmer の `Process.kill()` は走っている wasm を止めない)。ここでは本物の

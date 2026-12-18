@@ -18,6 +18,13 @@ import {
 } from './editorModel.js';
 
 /**
+ * model-based E2E (#436) の手を実アプリ (Playwright) に当てる操作と観測 (`EditorDriver` の実装)。
+ * モデル (editorModel.ts) との突き合わせ・保存データの照合・全タブ export の verify-cli (fast) 検証の観測もここ。
+ * C ランタイムの取得先 (`assets.typedcode.dev`) は列ごとのコンテキストで常に route で止め、console.error の許可は
+ * 持たない (#617 / #771)。
+ */
+
+/**
  * キー操作。Playwright の `Desktop Chrome` は Windows の UA なので、Monaco はどの OS で動かしても
  * Windows のキー割り当て (全選択 Ctrl+A・文書の末尾 Ctrl+End) と改行 CRLF を使う。一方コピー・ペーストは
  * ブラウザ本来の操作なので、実際の OS の修飾キーで押す (mac: Cmd / それ以外: Ctrl。EditorApp と同じ)。

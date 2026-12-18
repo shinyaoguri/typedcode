@@ -19,10 +19,9 @@
 
 Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記録できます。E2E を Chromium でしか回していないため ([ADR-0033](../../docs/adr/0033-e2e-round-trip-harness-as-deploy-gate.md))、Safari と Firefox (と iOS のブラウザ。iOS では Chrome も WebKit で動く) は起動時に「サポートされていないブラウザです」の画面で止め、証明を記録させません (#596)。判定はユーザーエージェント (UA) の文字列だけで行います (`src/app/browserSupport.ts`)。
 
-例外は macOS の Safe Exam Browser (SEB) です ([ADR-0064](../../docs/adr/0064-seb-mode-with-config-key-attestation.md))。SEB は WebKit で動きますが、UA に `SEB/<版>` があれば止めません (#1048)。JavaScript を打鍵して書き出した証明が検証に通ることは、WebKit の E2E で毎晩確かめています。SEB への対応は途中で、いまできるのは、開いて記録し、書き出すことと、Python 以外のコードの実行までです。
+例外は macOS の Safe Exam Browser (SEB) です ([ADR-0064](../../docs/adr/0064-seb-mode-with-config-key-attestation.md))。SEB は WebKit で動きますが、UA に `SEB/<版>` があれば止めません (#1048)。JavaScript を打鍵して書き出した証明が検証に通ることは、WebKit の E2E で毎晩確かめています。SEB への対応は途中で、いまできるのは、開いて記録し、書き出すことと、コードの実行までです。
 
-- SEB には、いつもの URL の前に `/seb` を付けた入口 (`/seb/casual`・`/seb/class`・`/seb/exam` など) を開かせます。C / C++ の実行は、この入口でだけ動きます (#1049)。画面と保存の扱いは `/seb` の無い URL と同じで、配布物の作業スペースへ移っても `/seb` は残ります
-- Python の実行は、SEB の中ではまだ動きません (#1050)
+- SEB には、いつもの URL の前に `/seb` を付けた入口 (`/seb/casual`・`/seb/class`・`/seb/exam` など) を開かせます。C / C++ と Python の実行は、この入口でだけ動きます (#1049 / #1050)。画面と保存の扱いは `/seb` の無い URL と同じで、配布物の作業スペースへ移っても `/seb` は残ります
 - SEB の中で受験したことは、まだ証明に残りません。UA は偽れるので、SEB で開けたことは SEB を使った証拠になりません
 - 日本語入力 (IME) は、WebKit では自動テストで確かめていません
 
@@ -30,7 +29,7 @@ Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記�
 
 | 言語 | ランタイム | 補足 |
 |----------|---------|---------|
-| C | Wasmer SDK | Clang WASM、stdin/stdout 対応。**コンパイルの設定は固定で、利用者は変えられない** (#710): target は `-target wasm32-wasip1`、フラグは `-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0` (値の正本は `packages/code-runtime/src/executors/c/CExecutor.ts` の `C_COMPILE_FLAGS`)。規格は C17 の厳密モード (GNU 拡張のモードではない) で、`<math.h>` の `M_PI` や `<time.h>` の `nanosleep` のような POSIX の拡張は、`#define _XOPEN_SOURCE 700` などの機能マクロを `#include` より前に書かないと宣言されない。警告 (未使用の変数・printf の書式の不一致・未使用の引数など) はターミナルとその行のマーカーに出るが、実行は止めない。宣言の無い関数の呼び出しだけはエラーにする。最適化はしない (`-O0`)。コンパイラは Clang 22.1.6 (npm の [`@yowasp/clang`](https://github.com/YoWASP/clang)。初回実行時に約 20 MB を取得。[配信物の更新手順](scripts/README.md)。版の正本は `packages/code-runtime/src/origins.ts` の `CLANG_VERSION`。[ADR-0066](../../docs/adr/0066-yowasp-clang-for-c-and-cpp.md))、ランタイムは `@wasmer/sdk` 0.19.1 (`packages/code-runtime/package.json`)。**`clock()` は実時間** (プログラムの開始からの経過時間) を返す。ネイティブの C のような CPU 時間ではなく、入力待ちや `sleep` の間も進む。`CLOCK_PROCESS_CPUTIME_ID` も実時間で、この環境で CPU 時間を測る手段は無い (`getrusage` / `times` は正しい値を返さない)。刻みは 1 ミリ秒程度。値はブラウザ上の WebAssembly (`-O0`。ランタイムの初期化は含まない) での経過時間なので、ネイティブ環境の計測とは比べられない (#714) |
+| C | Wasmer SDK | Clang WASM、stdin/stdout 対応。**コンパイルの設定は固定で、利用者は変えられない** (#710): target は `-target wasm32-wasip1`、フラグは `-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0` (値の正本は `packages/code-runtime/src/executors/c/CExecutor.ts` の `C_COMPILE_FLAGS`)。規格は C17 の厳密モード (GNU 拡張のモードではない) で、`<math.h>` の `M_PI` や `<time.h>` の `nanosleep` のような POSIX の拡張は、`#define _XOPEN_SOURCE 700` などの機能マクロを `#include` より前に書かないと宣言されない。警告 (未使用の変数・printf の書式の不一致・未使用の引数など) はターミナルとその行のマーカーに出るが、実行は止めない。宣言の無い関数の呼び出しだけはエラーにする。最適化はしない (`-O0`)。コンパイラは Clang 22.1.6 (npm の [`@yowasp/clang`](https://github.com/YoWASP/clang)。初回実行時に約 20 MB を取得。[配信物の更新手順](scripts/README.md)。版の正本は `packages/code-runtime/src/origins.ts` の `CLANG_VERSION`。[ADR-0067](../../docs/adr/0066-yowasp-clang-for-c-and-cpp.md))、ランタイムは `@wasmer/sdk` 0.19.1 (`packages/code-runtime/package.json`)。**`clock()` は実時間** (プログラムの開始からの経過時間) を返す。ネイティブの C のような CPU 時間ではなく、入力待ちや `sleep` の間も進む。`CLOCK_PROCESS_CPUTIME_ID` も実時間で、この環境で CPU 時間を測る手段は無い (`getrusage` / `times` は正しい値を返さない)。刻みは 1 ミリ秒程度。値はブラウザ上の WebAssembly (`-O0`。ランタイムの初期化は含まない) での経過時間なので、ネイティブ環境の計測とは比べられない (#714) |
 | C++ | Wasmer SDK | C と同じ Clang WASM。フラグは C とは別で、`-target wasm32-wasip1 -O2 -std=c++17 -fno-exceptions` (C の固定のフラグは付けない)。`<iostream>` (`std::cout` / `std::cin`)・`<string>`・`<vector>`・`<algorithm>` などの C++ 標準ライブラリが使える (コンパイラと同梱の libc++ はどちらも 22.1.6)。**例外 (`try` / `throw`) は使えない**: 書くと `cannot use 'throw' with exceptions disabled` のコンパイルエラーになる。同梱の libc++abi に例外の実体が無いため ([#573](https://github.com/shinyaoguri/typedcode/issues/573)) |
 | Python | Pyodide | CPython を WebAssembly にしたもの。jsdelivr から読み込む |
 | JavaScript | ネイティブ | ブラウザ eval + console キャプチャ |

@@ -12,7 +12,7 @@ import {
 } from './helpers/cExecution.js';
 
 /**
- * C++ の標準ライブラリが実物の clang で使えることの nightly 検査 (#573 / ADR-0066)。
+ * C++ の標準ライブラリが実物の clang で使えることの nightly 検査 (#573 / ADR-0067)。
  *
  * 以前の clang の webc は clang 16 と libc++ 19 の組み合わせで、`<iostream>` / `<string>` / `<vector>` を取り込むと
  * コンパイルが終わらないかクラッシュした。いまは npm の `@yowasp/clang` (clang 22 と libc++ 22) の bundle で、実行器が
@@ -24,6 +24,7 @@ import {
  *
  * 実行系を外部の配信物から取るので `@nightly` (code-execution-c-python.spec.ts と同じ扱い)。実行の状態は状態契約
  * (`data-exec-*` / `data-stdin-state`) で読み、ターミナルからは利用者のコードが出した文字列と clang の英語のメッセージだけを読む。
+ * 手順は `helpers/cExecution.ts`。
  */
 
 test.describe.configure({ timeout: 360_000 });

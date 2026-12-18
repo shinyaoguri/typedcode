@@ -18,7 +18,7 @@ import type {
  * C++ のコンパイルフラグ (target の後ろに付ける)。C の `C_COMPILE_FLAGS` とは別に持つ (#710)。
  *
  * `-fno-exceptions`: 同梱の libc++abi には例外の実体が無く、clang 22 は wasm の C++ で例外を既定で有効にするので、
- * 付けないと `<iostream>` だけのプログラムもリンクで落ちる (#573 / ADR-0066)。`try` / `throw` はコンパイルエラーになる
+ * 付けないと `<iostream>` だけのプログラムもリンクで落ちる (#573 / ADR-0067)。`try` / `throw` はコンパイルエラーになる
  */
 export const CPP_COMPILE_ARGS: readonly string[] = ['-O2', '-std=c++17', '-fno-exceptions'];
 
@@ -30,11 +30,16 @@ export class CppExecutor extends CExecutor {
     monacoLanguage: 'cpp',
   };
 
+  /**
+   * C++ の実行。複数のソース (`execution.program`。#713) は C だけが対象で、C++ では外して渡す
+   * (受け取っても無視し、従来どおり `main.cpp` 1 つをコンパイルする)
+   */
   override async run(
     code: string,
     callbacks: ExecutionCallbacks,
     execution: ExecutionOptions = {}
   ): Promise<ExecutionResult> {
+    const { program: _program, ...cppExecution } = execution;
     return this.runWithOptions(
       code,
       callbacks,
@@ -47,7 +52,7 @@ export class CppExecutor extends CExecutor {
         // C の固定のフラグ (`C_COMPILE_FLAGS`。#710) は使わない (C++ の規格・警告・最適化は #710 の範囲外で、従来の `-O2`)
         compileArgs: CPP_COMPILE_ARGS,
       },
-      execution
+      cppExecution
     );
   }
 }

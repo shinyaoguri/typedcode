@@ -12,6 +12,9 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * 動かないので、ここではターミナルの textarea に paste イベントを直接届ける。実行中でない
  * ターミナルは入力を捨てる (CTerminal) ので、正しければ貼り付けで記録は 1 件も増えない。
  * 同じ proof に、エディタへの実ペーストが引き続き insertFromPaste で残る正の対照を置く。
+ *
+ * xterm は Ctrl+V を `^V` にするので、paste イベントを textarea に dispatch する。ターミナルにだけ貼った proof は
+ * verify-cli (fast) で pureTyping。
  */
 
 const STDIN_SAMPLE = 'TERMINAL_STDIN_7 11';

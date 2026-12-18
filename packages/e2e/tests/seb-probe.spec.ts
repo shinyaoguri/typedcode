@@ -18,7 +18,7 @@ import { FONT_AWESOME_CSS_PATH, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/
  * - `?coep=require-corp` で開くと文書の COEP だけが `require-corp` になり (クエリ無しは `credentialless` のまま)、
  *   Chromium ではどちらでも `crossOriginIsolated` が true で echo も読めること (WebKit の SEB で切り替えて比べるための口)
  * を、`[data-probe-section]` / `[data-probe-hash]` の `data-probe-status` と `data-probe-coep` で確かめる (docs/state-contract.md)。
- * ハッシュの定義そのものは editor のユニット `dev/__tests__/sebProbeCore.test.ts` が固定する。
+ * ハッシュの定義そのものとサイトキーの分類は editor のユニット `dev/__tests__/sebProbeCore.test.ts` が固定する。
  *
  * 別 origin の部品と Turnstile の節 (#1046) は、外部の配信元に繋がない: 各部品と Turnstile の api.js を `page.route` で
  * 差し替え、それ以外の localhost でない要求は止めて数える (0 件であることを見る)。確かめるのは配線

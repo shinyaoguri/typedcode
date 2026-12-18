@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import type { StoredEvent, StoredScreenshotData, StoredTabData } from '@typedcode/shared';
-import { runArgsKey, setStorageNamespace } from '../../core/storageKeys.js';
+import { programSourcesKey, runArgsKey, setStorageNamespace } from '../../core/storageKeys.js';
 import { SessionStorageService } from '../../services/SessionStorageService.js';
 import { closedTabPolicyFor, shouldClearScreenshotsWhenAllTabsClosed } from '../closedTabs.js';
 import { startNewSession } from '../sessionStart.js';
@@ -134,6 +134,28 @@ describe('startNewSession (#317)', () => {
     setStorageNamespace('-exam');
     expect(localStorage.getItem(runArgsKey())).not.toBeNull();
     setStorageNamespace('');
+  });
+
+  it('removes the program sources of the current mode, and only of it, when deleting permanently', async () => {
+    localStorage.setItem(programSourcesKey(), JSON.stringify({ a: ['b'] }));
+    setStorageNamespace('-class');
+    localStorage.setItem(programSourcesKey(), JSON.stringify({ e: ['f'] }));
+    setStorageNamespace('');
+
+    await startNewSession(service, previous, 'delete');
+
+    expect(localStorage.getItem(programSourcesKey())).toBeNull();
+    setStorageNamespace('-class');
+    expect(localStorage.getItem(programSourcesKey())).not.toBeNull();
+    setStorageNamespace('');
+  });
+
+  it('keeps the program sources of the previous tabs when keeping them as closed tabs', async () => {
+    localStorage.setItem(programSourcesKey(), JSON.stringify({ a: ['b'] }));
+
+    await startNewSession(service, previous, 'keep');
+
+    expect(localStorage.getItem(programSourcesKey())).not.toBeNull();
   });
 
   it('does not create a new session when the previous tabs cannot be kept', async () => {

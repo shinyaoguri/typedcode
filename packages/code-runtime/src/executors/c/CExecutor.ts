@@ -29,6 +29,7 @@ import { parseClangBundle } from './clangBundle.js';
 import { parseDriverOutput, relocateTempPaths } from './clangDriver.js';
 import { collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
+import { checkProgramSources, isCSourcePath } from '../files/programSources.js';
 import { parseClangErrors } from './clangDiagnostics.js';
 import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
 import {
@@ -104,12 +105,17 @@ export const C_COMPILE_FLAGS: readonly string[] = [
 
 /**
  * clang のドライバに渡す引数の全体 (#710)。入力 (利用者のソースと stdout の支援コード) → 出力 → target →
- * `clock()` のマクロ (#714) → 言語ごとのフラグ (`compileArgs`) → リンクの引数、の順に並べる
+ * `clock()` のマクロ (#714) → 言語ごとのフラグ (`compileArgs`) → リンクの引数、の順に並べる。
+ *
+ * 利用者のソースは、`/workspace/` の下の名前を 1 つか、複数のソースの run (#713) では翻訳単位 (`.c`) の名前を
+ * 入口から順に渡す (ドライバは翻訳単位ごとに cc1 のジョブを 1 つ出す)。支援コードは先頭の名前と同じ拡張子で
+ * 1 つだけ足す。名前を 1 つ渡せば従来と同じ配列になる
  */
-export function buildClangArgs(sourceFile: string, compileArgs: readonly string[]): string[] {
+export function buildClangArgs(sourceFiles: string | readonly string[], compileArgs: readonly string[]): string[] {
+  const sources = typeof sourceFiles === 'string' ? [sourceFiles] : sourceFiles;
   return [
-    `${WORKSPACE_DIR}/${sourceFile}`,
-    `${WORKSPACE_DIR}/${stdoutSupportFileName(sourceFile)}`,
+    ...sources.map((source) => `${WORKSPACE_DIR}/${source}`),
+    `${WORKSPACE_DIR}/${stdoutSupportFileName(sources[0] ?? C_SOURCE_FILE)}`,
     '-o',
     `${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`,
     ...TARGET_ARGS,
@@ -212,6 +218,14 @@ interface ActiveRun {
   callbacks: ExecutionCallbacks;
 }
 
+/**
+ * 断った理由のコードを重複を除いて `, ` でつなぐ。ターミナルに出る文字列 (`error`) に使うので、断った名前
+ * (制御文字を含みうる) は載せない。名前は結果の `inputIssues` / `programIssues` にある
+ */
+function issueCodes(issues: readonly { code: string }[]): string {
+  return [...new Set(issues.map((issue) => issue.code))].join(', ');
+}
+
 /** 停止した run の結果。controller は aborted を自分で記録するので、ここは executor 単体の契約 */
 function abortedResult(exitCode = 1): ExecutionResult {
   return { success: false, exitCode, stdout: '', stderr: '', outcome: 'aborted' };
@@ -275,7 +289,7 @@ export class CExecutor extends BaseExecutor {
 
       onProgress?.({ stage: 'runtime', message: 'Loading C compiler...' });
       // bundle = LLVM のモジュール (clang・wasm-ld などを 1 つにまとめた WASI のモジュール) と `/usr/…` の sysroot
-      // (#573 / ADR-0066)。コマンドはどれも同じモジュールを指し、argv[0] (コマンド名) でツールが切り替わる
+      // (#573 / ADR-0067)。コマンドはどれも同じモジュールを指し、argv[0] (コマンド名) でツールが切り替わる
       const { llvm, files } = parseClangBundle(this.clangBinary);
       this.clangPkg = await this.wasmer.packages.create({
         modules: { llvm },
@@ -308,6 +322,7 @@ export class CExecutor extends BaseExecutor {
     }
   }
 
+  /** C の実行。複数のソース (`execution.program`。#713) を受け取るのは C だけ (`CppExecutor.run` は外して渡す) */
   async run(code: string, callbacks: ExecutionCallbacks, execution: ExecutionOptions = {}): Promise<ExecutionResult> {
     return this.runWithOptions(code, callbacks, { compileArgs: C_COMPILE_FLAGS }, execution);
   }
@@ -342,22 +357,39 @@ export class CExecutor extends BaseExecutor {
     execution: ExecutionOptions
   ): Promise<ExecutionResult> {
     // 入力ファイル (#992) は sandbox を作る前に検査する。渡されていなければ、以下はすべて従来と同じ呼び出しになる
-    const { inputFiles } = execution;
+    const { inputFiles, program } = execution;
     const inputIssues = checkInputFiles(
       (inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength }))
     );
     if (inputIssues.length > 0) {
-      // ターミナルに出る文字列なので、断った名前 (制御文字を含みうる) は載せない。名前は inputIssues にある
-      const codes = [...new Set(inputIssues.map((issue) => issue.code))].join(', ');
       return {
         success: false,
         exitCode: 1,
         stdout: '',
         stderr: '',
-        error: `Input files were rejected (${codes})`,
+        error: `Input files were rejected (${issueCodes(inputIssues)})`,
         outcome: 'error',
         inputIssues,
       };
+    }
+    // 複数のソース (#713) の名前も同じく sandbox を作る前に検査する (画面も同じ関数で断るが、Worker の内側でもう一度見る)
+    if (program) {
+      const programIssues = checkProgramSources(
+        program.entryPath,
+        program.files.map(({ path }) => path),
+        (inputFiles ?? []).map(({ path }) => normalizeInputPath(path))
+      );
+      if (programIssues.length > 0) {
+        return {
+          success: false,
+          exitCode: 1,
+          stdout: '',
+          stderr: '',
+          error: `Program sources were rejected (${issueCodes(programIssues)})`,
+          outcome: 'error',
+          programIssues,
+        };
+      }
     }
 
     // Auto-reset and reinitialize if runtime was corrupted
@@ -407,8 +439,20 @@ export class CExecutor extends BaseExecutor {
     try {
       callbacks.onProgress?.('Compiling...');
 
+      // 利用者のソース。複数のソースの run (#713) は入口と各ファイルを自分の名前で置き (`main.c` は使わない。診断に
+      // 実際のファイル名が出る)、`.c` だけを翻訳単位にする (`.h` は置くだけ)。渡さない run は従来どおり `sourceFile` 1 つ
+      const userFiles: Record<string, string> = program
+        ? Object.fromEntries([
+            [`${WORKSPACE_DIR}/${program.entryPath}`, code],
+            ...program.files.map(({ path, code: fileCode }) => [`${WORKSPACE_DIR}/${path}`, fileCode]),
+          ])
+        : { [`${WORKSPACE_DIR}/${sourceFile}`]: code };
+      const translationUnits = program
+        ? [program.entryPath, ...program.files.map(({ path }) => path).filter(isCSourcePath)]
+        : [sourceFile];
+
       // 利用者のソースはそのまま置き、stdout の支援コードは別の翻訳単位として隣に置く (#709)
-      const supportFile = stdoutSupportFileName(sourceFile);
+      const supportFile = stdoutSupportFileName(translationUnits[0] ?? sourceFile);
 
       // Each run gets a fresh sandbox holding clang and the source files
       sandbox = await wasmer.sandboxes.create({
@@ -417,7 +461,7 @@ export class CExecutor extends BaseExecutor {
           ...Object.fromEntries(
             (inputFiles ?? []).map(({ path, bytes }) => [`${WORKSPACE_DIR}/${normalizeInputPath(path)}`, bytes])
           ),
-          [`${WORKSPACE_DIR}/${sourceFile}`]: code,
+          ...userFiles,
           [`${WORKSPACE_DIR}/${supportFile}`]: STDOUT_SUPPORT_SOURCE,
         },
       });
@@ -428,7 +472,8 @@ export class CExecutor extends BaseExecutor {
         if (run.aborted) return abortedResult();
       }
 
-      const compiled = await this.compile(run, sandbox, clangPkg, driver, buildClangArgs(sourceFile, extraArgs));
+      // `-###` は入力ファイルの存在を確かめるので、利用者のファイル (ヘッダを含む) は上で sandbox に置いてから起こす
+      const compiled = await this.compile(run, sandbox, clangPkg, driver, buildClangArgs(translationUnits, extraArgs));
       // コンパイル中に停止された (SDK がコンパイラを殺せずに完了まで走った場合も含む)
       if (!compiled) return abortedResult();
 
@@ -453,7 +498,7 @@ export class CExecutor extends BaseExecutor {
       // Read the compiled WASM binary and install it as a package (raw wasm → command `main`)
       const wasmBinary = await sandbox.fs.readFile(`${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`);
       if (run.aborted) return abortedResult();
-      const program = await sandbox.installPackage(wasmBinary);
+      const programPackage = await sandbox.installPackage(wasmBinary);
       if (run.aborted) return abortedResult();
 
       // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main`。シェルの解釈はしない)。
@@ -462,8 +507,8 @@ export class CExecutor extends BaseExecutor {
       // `chdir` (`STDOUT_SUPPORT_SOURCE`)。ここの `cwd` は SDK の側の指定として残す
       const programArgs = execution.args ?? [];
       const command = inputFiles
-        ? sandbox.command(program, programArgs, { cwd: WORKSPACE_DIR })
-        : sandbox.command(program, programArgs);
+        ? sandbox.command(programPackage, programArgs, { cwd: WORKSPACE_DIR })
+        : sandbox.command(programPackage, programArgs);
       const runInstance = await command.spawn({ stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
       if (!this.holdProcess(run, runInstance, true)) return abortedResult();
 
@@ -543,7 +588,7 @@ export class CExecutor extends BaseExecutor {
   }
 
   /**
-   * ドライバの代行でコンパイルする (#573 / ADR-0066)。WASI ではドライバが子プロセスを起こせないので、まず
+   * ドライバの代行でコンパイルする (#573 / ADR-0067)。WASI ではドライバが子プロセスを起こせないので、まず
    * `<driver> -###` で子プロセスのコマンド列 (入力ごとの cc1 と wasm-ld) を読み取り、同じ sandbox で順に起こす。
    * `/tmp/` を指す中間ファイルは `/workspace/<CLANG_TEMP_DIR>/` へ移す (プロセスごとの `/tmp` は共有されない)。
    *

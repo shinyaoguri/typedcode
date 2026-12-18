@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
  * fixture は作り直さない (その README.md)。読むだけで、改ざんは書き出すコピーに対してだけ行う。凍結 proof の署名 cp と
  * token の鍵は registry に無いので、検証 Web の dev サーバは `vite.verify.config.mjs` の差し替え、verify-cli は
  * `runVerifyCli*` の `frozenCheckpointKey: true` で、この鍵だけを信頼する (`checkpoint-keys/`。本番ビルドは信頼しない)。
+ *
+ * 試験の `exam` と exam-package@1・legacy の試験 proof も書き出す (#941)。
  */
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));

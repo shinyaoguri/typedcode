@@ -9,9 +9,9 @@
  * localStorage・DOM に届かない。runner が cross-origin isolated でなければ実行しない (fail closed)。
  * メインスレッドはここで runner を作り、メッセージを中継するだけ。
  * - stdin: ターミナル (`CTerminal`) が line discipline (stdinLineDiscipline.ts) で行にした入力を、
- *   postMessage で runner へ送る。runner は自分の SharedArrayBuffer のチャネル (stdinChannelSource.ts) に
- *   書き、Worker は `Atomics.wait` で待つ。EOF (空の行の Ctrl+D・「入力終了」) は `stdin-eof` で渡す
- *   (#707。`input()` は EOFError になる)
+ *   postMessage で runner へ送る。runner は stdin の書き手の Worker へ中継し、書き手が Pyodide の Worker と共有する
+ *   SharedArrayBuffer のチャネル (stdinChannelSource.ts) に書いて、Pyodide の Worker は `Atomics.wait` で待つ (#1050)。
+ *   EOF (空の行の Ctrl+D・「入力終了」) は `stdin-eof` で渡す (#707。`input()` は EOFError になる)
  * - 停止とタイムアウト: runner を `terminate()` (iframe ごと除去) して捨てる。次の実行で初期化し直す
  *   (`CodeExecutionController` の `!executor.isInitialized` の分岐)
  * - タイムアウトは入力を待っている間を数えない (pausableDeadline.ts)

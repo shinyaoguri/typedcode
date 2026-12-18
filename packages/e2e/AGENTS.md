@@ -24,13 +24,13 @@
 
 | すること | 先に読む |
 |---|---|
-| spec を足す・探す、helper や設定ファイルの役割を知る | [docs/layout.md](docs/layout.md) (spec と設定ファイルの一覧) |
+| spec を足す・探す、helper や設定ファイルの役割を知る | [docs/layout.md](docs/layout.md) (ディレクトリ・命名の規則・設定ファイル。個々の spec の説明は各ファイルの先頭) |
 | nightly・本番ビルド・staging・ベンチ・証跡の回し方、CI のシャード、`helpers/app.ts` の入口 | [docs/running.md](docs/running.md) |
 | spec が不安定・環境で落ちる、新しい操作を書く | [docs/pitfalls.md](docs/pitfalls.md) |
 
 ## 構成
 
-`tests/` の spec・helper と、設定ファイルの一覧は [docs/layout.md](docs/layout.md)。spec を足したら、その一覧に 1 行足す。
+ディレクトリ・命名の規則・設定ファイルの役割は [docs/layout.md](docs/layout.md)。**spec を足したら、その先頭 (import の次) に、何を確かめるかの doc コメント (`/** ... */`) を書く** (`scripts/spec-headers.test.mjs` が確かめる)。helper・スクリプトも同じく先頭に役割を書く。個々のファイルの説明や Issue 番号は layout.md に足さない (#1118)。
 
 ## 実行
 

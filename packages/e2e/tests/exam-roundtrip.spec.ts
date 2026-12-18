@@ -31,6 +31,10 @@ import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWe
  * 生成する。shared の localKeys.ts (開発者の鍵置き場。gitignore 済み) は書き換えず、editor / verify の dev サーバ (vite.editor.config.mjs / vite.verify.config.mjs)
  * と verify-cli (exam-keys/) が E2E の実行時だけ公開鍵を差し替える。verify-cli は既定どおり fast
  * (PoSW 全再計算は happy-path の 1 本だけ。AGENTS.md 不変条件 4)。
+ *
+ * #718 以降は starter 照合の正の対照も兼ねる: `#2 templateInjection` が封印 starter (fixture の TODO コメントだけの内容) と同じであることと、
+ * 受理ポリシー 4 条件 (`EXAM_STRICT_FLAGS`) + `--exam-package` で exit 0・`Starter: PASS` になることを見る。
+ * fixture が無いとき CI では落とし (setup の配線の壊れ)、ローカルでは skip する。
  */
 
 const LOCAL_KEYS_TS = resolve(

@@ -175,10 +175,22 @@ describe('capabilitiesFor', () => {
     expect(ALL_EDITOR_MODES.filter((m) => capabilitiesWithPolicy(m, policy).runFiles)).toEqual(['casual']);
   });
 
-  it('keeps assignment like casual but with screenshots and run files off and a problem panel (ADR-0015)', () => {
+  it('gives the program sources (#713) to casual only, also when a class package policy overrides the capabilities', () => {
+    expect(ALL_EDITOR_MODES.filter((m) => capabilitiesFor(m).programSources)).toEqual(['casual']);
+    const policy = { screenshots: true, fullscreenTracking: true, preExportBestEffort: true };
+    expect(ALL_EDITOR_MODES.filter((m) => capabilitiesWithPolicy(m, policy).programSources)).toEqual(['casual']);
+  });
+
+  it('keeps assignment like casual but with screenshots, run files and program sources off and a problem panel (ADR-0015)', () => {
     const casual = capabilitiesFor('casual');
     const assignment = capabilitiesFor('assignment');
-    expect(assignment).toEqual({ ...casual, screenshots: false, problemPanel: true, runFiles: false });
+    expect(assignment).toEqual({
+      ...casual,
+      screenshots: false,
+      problemPanel: true,
+      runFiles: false,
+      programSources: false,
+    });
   });
 
   it('lets class and assignment load an unsealed problem (problemPanel without a seal)', () => {

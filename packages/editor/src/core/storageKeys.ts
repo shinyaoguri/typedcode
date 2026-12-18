@@ -65,6 +65,14 @@ export function runArgsKey(namespace: StorageNamespace = ns): string {
 }
 
 /**
+ * 入口の C のタブごとに一緒にコンパイルするタブ (localStorage) のキー (#713)。`{ [入口のタブ ID]: タブ ID[] }` の JSON
+ * (`services/ProgramSourcesStore.ts`)。
+ */
+export function programSourcesKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-program-sources${namespace}`;
+}
+
+/**
  * 作業スペースへ渡す配布物 (sessionStorage) のキー (#646)。移る前に移動先の名前空間へ書き、移動先が開いたら消す
  * (`services/PendingClassPackageStore.ts`)。
  */
@@ -85,7 +93,7 @@ export function pendingExamPackageKey(namespace: StorageNamespace = ns): string 
  * テーマ) は含めない。新しいキーを足したらここにも追加すること (#323)。
  */
 export function modeLocalStorageKeys(): readonly string[] {
-  return [examPackagesKey(), classProblemsKey(), classPolicyKey(), runArgsKey()];
+  return [examPackagesKey(), classProblemsKey(), classPolicyKey(), runArgsKey(), programSourcesKey()];
 }
 
 /** 現在の名前空間が sessionStorage に持つキー (リセットの消去対象)。足したらここにも追加する (#323)。 */

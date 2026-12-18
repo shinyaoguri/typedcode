@@ -9,6 +9,11 @@ import { FLOW_SCREENS, TOUR_FLOWS, blockExternalRequests, settle, walkTour } fro
  *
  * 基準は表示言語 en で取ったものなので、表示言語は en に固定する (基準の selector は title の文言に依存しない。#739)。
  * axe が通ることはスクリーンリーダーで実際に操作できることの確認ではない (#305。docs は packages/e2e/README.md)。
+ *
+ * `helpers/uiTour.ts` の `walkTour` が対象画面 (各モードの ready・About・共通ダイアログ・検証 Web の初期 / 結果) を巡る
+ * (localhost 以外への通信は止める)。基準は rule + セレクタ + 画面 + Issue で持つ (`helpers/a11yBaseline.ts`)。
+ * 負の対照を 1 本持つ (aria-label と dialog role を外すと新規違反として報告される)。
+ * 基準の作り直しは README の「a11y・i18n・レイアウトの検査」。
  */
 
 test.use({ locale: 'en-US' });

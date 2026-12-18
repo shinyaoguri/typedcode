@@ -12,6 +12,10 @@ import { expectAcceptedWith, expectPassesWithoutFlags, expectRejectedByPolicy } 
  *   (要件未達で提出物を拒まない。#300 / ADR-0043)
  * - フラグを立てたときだけ exit 1 になり、落ちた層は整合性ではなく受理ポリシー (`failedCheck: policy`)
  * - 共有して撮影した proof は要件を満たし、ZIP から `screenshots/` を剥ぎ取ると `screenshots-missing` で落ちる
+ *
+ * 画面共有を断った proof は、フラグ無しは pass、`--require-screen-share` / `--require-screenshots` を立てたときだけ
+ * `failedCheck: policy` で exit 1 (`screen-share-opted-out` / `screenshots-not-recorded`)。共有して撮影した proof は
+ * 両フラグで pass する。
  */
 
 test('画面共有を断った proof は export でき、フラグ無しは pass、監視の要件を立てたときだけ受理ポリシーの違反で exit 1', async ({

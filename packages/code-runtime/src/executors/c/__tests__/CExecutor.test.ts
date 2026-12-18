@@ -20,6 +20,7 @@ import {
   CPP_DRIVER_OUTPUT,
   fakeClangBundle,
   MISSING_INPUT_DRIVER_OUTPUT,
+  SEVERAL_SOURCES_DRIVER_OUTPUT,
 } from './clangFixtures.js';
 
 /** 偽 SDK の状態。各テストが振る舞いを差し替える */
@@ -28,7 +29,7 @@ const sdk = vi.hoisted(() => {
    * 止めて待ち合わせられる段階 (#711)。`holds` に入れた段階は、そこに着いた時点で止まり、
    * テストが `reached(stage)` で受け取った release を呼ぶまで進まない (固定の sleep に頼らない)。
    * release に数を渡すとその段階の終了コード (driver / cc1 / link / program)、Error を渡すとその段階を reject する。
-   * コンパイルはドライバの代行 (#573 / ADR-0066) の 3 段: `driver` (`-###`)・`cc1` (入力ごとに 1 回)・`link` (wasm-ld)
+   * コンパイルはドライバの代行 (#573 / ADR-0067) の 3 段: `driver` (`-###`)・`cc1` (入力ごとに 1 回)・`link` (wasm-ld)
    */
   type Stage = 'ready' | 'sandbox' | 'driver' | 'cc1' | 'link' | 'install' | 'program' | 'collect';
   type Release = (value?: number | Error) => void;
@@ -306,7 +307,9 @@ vi.mock('@wasmer/sdk', () => {
   return { Wasmer, CommandRef };
 });
 
-const { CExecutor, C_COMPILE_FLAGS, STDOUT_SUPPORT_SOURCE, pipeInteractiveStdin } = await import('../CExecutor.js');
+const { CExecutor, C_COMPILE_FLAGS, STDOUT_SUPPORT_SOURCE, buildClangArgs, pipeInteractiveStdin } = await import(
+  '../CExecutor.js'
+);
 const { CppExecutor } = await import('../../cpp/CppExecutor.js');
 const { C_EXECUTOR_CONFIG, CPP_EXECUTOR_CONFIG } = await import('../LazyClangExecutor.js');
 
@@ -564,7 +567,7 @@ describe('the progress of the first download (#1069)', () => {
   });
 });
 
-describe('the clang package made from the bundle (#573 / ADR-0066)', () => {
+describe('the clang package made from the bundle (#573 / ADR-0067)', () => {
   it('makes one package of the LLVM module and the /usr sysroot, with clang, clang++ and wasm-ld as commands of that module', async () => {
     await readyExecutor();
 
@@ -746,7 +749,7 @@ describe('run ownership across a stop and an immediate re-run (#711)', () => {
   });
 });
 
-describe('compiling through the clang driver commands (#573 / ADR-0066)', () => {
+describe('compiling through the clang driver commands (#573 / ADR-0067)', () => {
   it('runs the cc1 and wasm-ld commands of `-###` in order, after making the folder their intermediate files move to', async () => {
     const executor = await readyExecutor();
 
@@ -969,7 +972,7 @@ describe('stdout support in a separate translation unit (#709)', () => {
     ].join('\n');
 
     expect(executor.parseErrors(stderr)).toEqual([
-      { line: 2, column: 3, severity: 'error', message: "use of undeclared identifier 'printf'" },
+      { line: 2, column: 3, severity: 'error', message: "use of undeclared identifier 'printf'", file: 'main.cpp' },
     ]);
   });
 });
@@ -979,7 +982,13 @@ describe('compile error line numbers (#489)', () => {
     const executor = new CExecutor();
 
     expect(executor.parseErrors("main.c:1:19: error: use of undeclared identifier 'undefined_var'")).toEqual([
-      { line: 1, column: 19, severity: 'error', message: "use of undeclared identifier 'undefined_var'" },
+      {
+        line: 1,
+        column: 19,
+        severity: 'error',
+        message: "use of undeclared identifier 'undefined_var'",
+        file: 'main.c',
+      },
     ]);
     expect(executor.parseErrors('main.cpp:1:5: warning: unused variable')[0]?.line).toBe(1);
   });
@@ -1123,7 +1132,7 @@ describe('compiler diagnostics (#708)', () => {
 
   it('marks a fatal error as an error at its line and column', () => {
     expect(new CExecutor().parseErrors(FATAL_ERROR)).toEqual([
-      { line: 2, column: 10, severity: 'error', message: "'student.h' file not found" },
+      { line: 2, column: 10, severity: 'error', message: "'student.h' file not found", file: 'main.c' },
     ]);
   });
 
@@ -1150,6 +1159,7 @@ describe('compiler diagnostics (#708)', () => {
         column: 24,
         severity: 'warning',
         message: "format specifies type 'int' but the argument has type 'char *' [-Wformat]",
+        file: 'main.c',
       },
     ]);
   });
@@ -1170,10 +1180,10 @@ describe('compiler diagnostics (#708)', () => {
     expect(out.stderr).toBe(cppWarning);
     expect(result).toMatchObject({ success: true, exitCode: 0 });
     expect(executor.parseErrors(cppWarning)).toEqual([
-      { line: 2, column: 9, severity: 'warning', message: "unused variable 'n' [-Wunused-variable]" },
+      { line: 2, column: 9, severity: 'warning', message: "unused variable 'n' [-Wunused-variable]", file: 'main.cpp' },
     ]);
     expect(executor.parseErrors(cppFatal)).toEqual([
-      { line: 1, column: 10, severity: 'error', message: "'student.hpp' file not found" },
+      { line: 1, column: 10, severity: 'error', message: "'student.hpp' file not found", file: 'main.cpp' },
     ]);
   });
 
@@ -1549,6 +1559,207 @@ describe.each([
     expect(jobOutputs.filter((path) => path.startsWith(`${TEMP_DIR}/`))).toHaveLength(2);
     expect(own.size).toBeGreaterThanOrEqual(5);
     for (const path of own) expect(isInternal(path), path).toBe(true);
+  });
+});
+
+describe('a C program of several sources (#713)', () => {
+  const program = {
+    entryPath: 'main.c',
+    files: [
+      { path: 'add.c', code: 'int add(int a, int b) { return a + b; }\n' },
+      { path: 'add.h', code: 'int add(int a, int b);\n' },
+      { path: 'sub.c', code: 'int sub(int a, int b) { return a - b; }\n' },
+    ],
+  };
+  const ENTRY = '#include "add.h"\nint main(void) { return add(2, 3) - 5; }\n';
+  const userFiles = () => Object.keys(sdk.sandboxFiles[0] ?? {}).filter((path) => !path.includes('__typedcode_stdout'));
+
+  it('lists each translation unit under /workspace/ in order, then one stdout support unit named after the first', () => {
+    expect(buildClangArgs(['main.c', 'add.c'], ['-O0']).slice(0, 5)).toEqual([
+      '/workspace/main.c',
+      '/workspace/add.c',
+      '/workspace/__typedcode_stdout.c',
+      '-o',
+      '/workspace/main.wasm',
+    ]);
+  });
+
+  it('builds the same arguments as before from a single source name', () => {
+    expect(buildClangArgs('main.cpp', ['-O2'])).toEqual([
+      '/workspace/main.cpp',
+      '/workspace/__typedcode_stdout.cpp',
+      '-o',
+      '/workspace/main.wasm',
+      '-target',
+      'wasm32-wasip1',
+      '-D_WASI_EMULATED_PROCESS_CLOCKS',
+      '-O2',
+      '-lwasi-emulated-process-clocks',
+    ]);
+  });
+
+  it('places the entry and every chosen file under their own names, and no main.c of its own', async () => {
+    const executor = await readyExecutor();
+
+    await executor.run(ENTRY, collectCallbacks().callbacks, { program: { ...program, entryPath: 'calc.c' } });
+
+    expect(sdk.sandboxFiles[0]).toMatchObject({
+      '/workspace/calc.c': ENTRY,
+      '/workspace/add.c': program.files[0]?.code,
+      '/workspace/add.h': program.files[1]?.code,
+      '/workspace/sub.c': program.files[2]?.code,
+    });
+    expect(userFiles()).not.toContain('/workspace/main.c');
+  });
+
+  it('asks the driver to compile the entry and the chosen .c files as translation units, leaving the headers to #include', async () => {
+    const executor = await readyExecutor();
+
+    await executor.run(ENTRY, collectCallbacks().callbacks, { program });
+
+    const args = driverArgs();
+    expect(args.slice(0, args.indexOf('-o'))).toEqual([
+      '/workspace/main.c',
+      '/workspace/add.c',
+      '/workspace/sub.c',
+      '/workspace/__typedcode_stdout.c',
+    ]);
+  });
+
+  it('places every user file, headers included, in the sandbox before the driver checks that its inputs exist (#573)', async () => {
+    const executor = await readyExecutor();
+
+    await executor.run(ENTRY, collectCallbacks().callbacks, { program });
+
+    expect([sdk.entered.slice(0, 2), userFiles()]).toEqual([
+      ['sandbox', 'driver'],
+      ['/workspace/main.c', '/workspace/add.c', '/workspace/add.h', '/workspace/sub.c'],
+    ]);
+  });
+
+  it('runs one cc1 command per translation unit on its absolute path, then links every object (#573)', async () => {
+    const executor = await readyExecutor();
+    sdk.driver.stderr = SEVERAL_SOURCES_DRIVER_OUTPUT;
+
+    const result = await executor.run(ENTRY, collectCallbacks().callbacks, { program });
+
+    const jobs = jobCalls();
+    // cc1 は入力の絶対パスを受け取るので、`#include "add.h"` はソースと同じフォルダから引ける
+    expect(jobs.filter(([, first]) => first === '-cc1').map((job) => job.at(-1))).toEqual([
+      '/workspace/main.c',
+      '/workspace/add.c',
+      '/workspace/sub.c',
+      '/workspace/__typedcode_stdout.c',
+    ]);
+    expect(jobs.at(-1)?.filter((arg) => arg.startsWith(`${TEMP_DIR}/`))).toEqual([
+      `${TEMP_DIR}/main-4a2173.o`,
+      `${TEMP_DIR}/add-7d3e91.o`,
+      `${TEMP_DIR}/sub-b20c58.o`,
+      `${TEMP_DIR}/__typedcode_stdout-c544f9.o`,
+    ]);
+    expect(result).toEqual({ success: true, exitCode: 0, stdout: '', stderr: '' });
+  });
+
+  it('stops at the translation unit that fails, without compiling the later ones or linking', async () => {
+    const executor = await readyExecutor();
+    sdk.driver.stderr = SEVERAL_SOURCES_DRIVER_OUTPUT;
+    sdk.jobs['add.c'] = { exitCode: 1, stderr: "add.c:1:5: error: redefinition of 'add'\n" };
+
+    const result = await executor.run(ENTRY, collectCallbacks().callbacks, { program });
+
+    expect([jobCalls().map((job) => job.at(-1)), result]).toEqual([
+      ['/workspace/main.c', '/workspace/add.c'],
+      {
+        success: false,
+        exitCode: 1,
+        stdout: '',
+        stderr: "add.c:1:5: error: redefinition of 'add'\n",
+        error: 'Compilation failed',
+      },
+    ]);
+  });
+
+  it('keeps the fixed C compile flags for a program of several sources (#710)', async () => {
+    const executor = await readyExecutor();
+
+    await executor.run(ENTRY, collectCallbacks().callbacks, { program });
+
+    const args = driverArgs();
+    expect(args.slice(args.indexOf('-target'))).toEqual([
+      '-target',
+      'wasm32-wasip1',
+      '-D_WASI_EMULATED_PROCESS_CLOCKS',
+      ...C_COMPILE_FLAGS,
+      '-lwasi-emulated-process-clocks',
+    ]);
+  });
+
+  it('refuses invalid source names with their reasons before it creates the sandbox', async () => {
+    const executor = await readyExecutor();
+
+    const result = await executor.run(ENTRY, collectCallbacks().callbacks, {
+      program: {
+        entryPath: 'main.c',
+        files: [
+          { path: 'notes.txt', code: '' },
+          { path: 'evil\u001b.h', code: '' },
+          { path: 'MAIN.c', code: '' },
+        ],
+      },
+    });
+
+    expect(sdk.entered).toEqual([]);
+    expect(result).toStrictEqual({
+      success: false,
+      exitCode: 1,
+      stdout: '',
+      stderr: '',
+      outcome: 'error',
+      // ターミナルに出る文字列に、断った名前 (制御文字を含みうる) は入らない
+      error: 'Program sources were rejected (bad-extension, invalid-name, duplicate-path)',
+      programIssues: [
+        { code: 'bad-extension', path: 'notes.txt' },
+        { code: 'invalid-name', path: 'evil\u001b.h' },
+        { code: 'duplicate-path', path: 'MAIN.c' },
+      ],
+    });
+  });
+
+  it('refuses a source named like an input file of the same run', async () => {
+    const executor = await readyExecutor();
+
+    const result = await executor.run(ENTRY, collectCallbacks().callbacks, {
+      program,
+      inputFiles: [{ path: 'add.h', bytes: encode('x') }],
+    });
+
+    expect([sdk.entered, result.programIssues]).toEqual([[], [{ code: 'input-conflict', path: 'add.h' }]]);
+  });
+
+  it('places main.c and compiles it alone, as before, when no program is passed', async () => {
+    const executor = await readyExecutor();
+
+    const result = await executor.run(ENTRY, collectCallbacks().callbacks);
+
+    expect([userFiles(), driverArgs().slice(0, 2), result]).toEqual([
+      ['/workspace/main.c'],
+      ['/workspace/main.c', '/workspace/__typedcode_stdout.c'],
+      { success: true, exitCode: 0, stdout: '', stderr: '' },
+    ]);
+  });
+
+  it('ignores a program passed to C++, compiling main.cpp alone as before', async () => {
+    const executor = new CppExecutor();
+    await executor.initialize();
+
+    await executor.run('int main(){return 0;}', collectCallbacks().callbacks, {
+      program: { entryPath: 'main.cpp', files: [{ path: 'notes.txt', code: '' }] },
+    });
+
+    expect([userFiles(), driverArgs().slice(0, 2)]).toEqual([
+      ['/workspace/main.cpp'],
+      ['/workspace/main.cpp', '/workspace/__typedcode_stdout.cpp'],
+    ]);
   });
 });
 

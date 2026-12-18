@@ -20,6 +20,45 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { expectWebCliParity, proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
 import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
 
+/**
+ * 本番ビルド (vite build の出力) に対するスモーク。
+ *
+ * 他の spec はすべて vite dev サーバに対して走るため、**チャンク分割や
+ * バンドル変換に起因する退行を原理的に検出できない**。実際に #255 では
+ * `vite-plugin-top-level-await` が monaco の関数巻き上げを壊し、本番ビルドの
+ * エディタが一切起動しない状態で CI が緑のまま main に載った。
+ *
+ * この spec だけは `vite preview` (= dist の配信) を対象に、専用の
+ * `playwright.build.config.ts` で実行する (`npm run test:build -w @typedcode/e2e`)。
+ * 既定の `playwright.config.ts` は testIgnore でこのファイルを外している
+ * (dev サーバに対して走らせても目的の退行を検出できないため)。
+ *
+ * オラクルは「console / pageerror が出ない」「Monaco が実際にマウントされる」
+ * 「打鍵がエディタに入る」の 3 点、dev フック (`__tcTestInsertBlock` / `__tcTestSnapshot`) が dist に無いこと、verify の本番ビルド (別の origin の
+ * preview。#857) が proof を読んで状態契約の属性を出すこと、author の本番ビルド (別の origin の preview。#858) から配布物を作って
+ * editor で解き、verify-cli と verify が検証できること。重い round-trip と判定の中身 (Web↔CLI パリティ) は dev 側の
+ * spec (verify-web-*.spec.ts) が担うので、ここには増やさない (AGENTS.md「CI 時間を意識」)。
+ * dist には dev フックが無いので、dev 限定 API に依存しないこと。
+ *
+ * 対象は editor と、別 origin の verify と author (dist 専用スモーク)。
+ *
+ * author の分離 (#858): editor の dist に `author.html` / `author-assets/` が無く、`/author`・`/author.html`・`/author/…` が
+ * author の origin へ 302、author の生成した `_headers` どおりの CSP (Turnstile と API を許さない) と COOP / COEP、
+ * author の origin で `showDirectoryPicker` を OPFS に差し替えて実際のボタンから教材フォルダを開き、初期コードを試して
+ * `.tcclass` を書き出し、editor で解いた proof を verify-cli と verify で検証する round-trip。
+ *
+ * 本番の配信ヘッダ (#411 / #897): 生成した `_headers` の規則とパスごとの preview のヘッダの一致 (アプリ・runner のページ・
+ * Wasmer の worker で CSP がちょうど 1 つ)、アプリの CSP に `'unsafe-inline'` / `'unsafe-eval'` が無いこと、COEP / CORP が
+ * パスごとに決めた値であることと `/seb/casual` での JS の実行 (#1049)、JS / TS の実行が runner のページで動くこと、
+ * 全 spec で CSP の違反 0 件 (`afterEach`)。
+ *
+ * 配布物の作業スペースの深い URL (`/w/class/…`) で記録と TS の実行が動くこと (#646)、試験の作業スペースの URL
+ * (`/w/exam/…`) で解錠のゲートまで起動すること (#889)。
+ *
+ * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
+ * = #364) は PR ゲートの test:build から外し、毎晩だけ回す (#589)。
+ */
+
 /** `vite preview` が配る editor の dist */
 const EDITOR_DIST = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../editor/dist');
 /** verify の dist。deploy と同じく editor の dist に重ねず、verify の `vite preview` が別の origin で配る (#857) */
@@ -43,26 +82,6 @@ function jsFilesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.js'));
 }
 
-/**
- * 本番ビルド (vite build の出力) に対するスモーク。
- *
- * 他の spec はすべて vite dev サーバに対して走るため、**チャンク分割や
- * バンドル変換に起因する退行を原理的に検出できない**。実際に #255 では
- * `vite-plugin-top-level-await` が monaco の関数巻き上げを壊し、本番ビルドの
- * エディタが一切起動しない状態で CI が緑のまま main に載った。
- *
- * この spec だけは `vite preview` (= dist の配信) を対象に、専用の
- * `playwright.build.config.ts` で実行する (`npm run test:build -w @typedcode/e2e`)。
- * 既定の `playwright.config.ts` は testIgnore でこのファイルを外している
- * (dev サーバに対して走らせても目的の退行を検出できないため)。
- *
- * オラクルは「console / pageerror が出ない」「Monaco が実際にマウントされる」
- * 「打鍵がエディタに入る」の 3 点、dev フック (`__tcTestInsertBlock` / `__tcTestSnapshot`) が dist に無いこと、verify の本番ビルド (別の origin の
- * preview。#857) が proof を読んで状態契約の属性を出すこと、author の本番ビルド (別の origin の preview。#858) から配布物を作って
- * editor で解き、verify-cli と verify が検証できること。重い round-trip と判定の中身 (Web↔CLI パリティ) は dev 側の
- * spec (verify-web-*.spec.ts) が担うので、ここには増やさない (AGENTS.md「CI 時間を意識」)。
- * dist には dev フックが無いので、dev 限定 API に依存しないこと。
- */
 /**
  * CSP (#411 / #897) の違反を数える。本番の CSP は生成した `_headers` と `vite preview` のヘッダ (vite.config.ts の
  * `deliveryHeadersFile` が同じ規則をパスごとに当てる) で同じ値になる。違反はブラウザが違反した文書・Worker の console に

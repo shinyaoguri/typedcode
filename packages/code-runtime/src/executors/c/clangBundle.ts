@@ -1,5 +1,5 @@
 /**
- * clang の配信物 (bundle) の形式 (#573 / ADR-0066)。npm の `@yowasp/clang` の `gen/llvm.core.wasm` と
+ * clang の配信物 (bundle) の形式 (#573 / ADR-0067)。npm の `@yowasp/clang` の `gen/llvm.core.wasm` と
  * `gen/llvm-resources.tar` の中身を、1 つの ustar にまとめたもの。
  *
  * - 先頭のエントリは `llvm.wasm` (clang・wasm-ld などを 1 つにまとめた WASI preview1 のモジュール)

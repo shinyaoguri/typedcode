@@ -1,5 +1,5 @@
 /**
- * clang のドライバの代行の読み取り (#573 / ADR-0066)。`-###` の出力は、実物の clang 22 で採った fixture を使う。
+ * clang のドライバの代行の読み取り (#573 / ADR-0067)。`-###` の出力は、実物の clang 22 で採った fixture を使う。
  */
 
 import { describe, expect, it } from 'vitest';

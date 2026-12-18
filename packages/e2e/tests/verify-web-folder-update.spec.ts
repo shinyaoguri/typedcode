@@ -27,6 +27,10 @@ import {
  *
  * `screenshots/` の画像を書き換えたときは、同じフォルダの proof のスクショ検証が取り直される (#703)。
  * フォルダの中の ZIP を書き換えたときは、その ZIP から開いたタブが新しい ZIP の内容で取り込み直される (#785)。
+ *
+ * 書き換えは `overwriteFolderFile` で、改ざん → 正常と正常 → 改ざんの 2 本。本文は `previewContent` で読む。画像の書き換えは
+ * 同じフォルダの proof の `data-component="screenshots"` の error で見る (#703)。`openFolder` / `overwriteFolderFile` は
+ * `{ path, from }` でフォルダ内の相対パスに置ける。監視の開始より前に書いた上書きは拾われないので、拾われるまで書き直す。
  */
 
 const FOLDER = 'watched';

@@ -1,5 +1,5 @@
 /**
- * clang の配信物 (bundle) の形式 (#573 / ADR-0066)。ustar の読み書きの往復と決定性、長い名前の prefix への分割、
+ * clang の配信物 (bundle) の形式 (#573 / ADR-0067)。ustar の読み書きの往復と決定性、長い名前の prefix への分割、
  * 壊れた tar と形の違う bundle を断ること、`@yowasp/clang` の 2 つのファイルからの組み立てと読み取りの往復を見る。
  */
 

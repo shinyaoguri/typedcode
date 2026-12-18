@@ -3,6 +3,8 @@ import { EditorApp, extractProofJson } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
+ * 敵対的パック (proof-forgery / tamper-detection / ai-bulk-insert / synthetic-keystroke) の一員。
+ *
  * シナリオ10 (負のオラクル): export した本物の proof を 1 箇所だけ書き換えると
  * verify-cli が改ざんを検出して exit 1 になること。これがないと「何でも pass する
  * 壊れた検証器」を取りこぼす。改ざん前は pass する positive control も併せて確認。

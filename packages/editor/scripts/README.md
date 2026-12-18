@@ -1,13 +1,13 @@
 # C / C++ コンパイラの更新
 
-editor と作問画面の C / C++ の実行系は、npm の [`@yowasp/clang`](https://www.npmjs.com/package/@yowasp/clang) (YoWASP。ISC) から作る clang の bundle を Cloudflare R2 の `typedcode-assets` から取得する。bundle は tarball の `gen/llvm.core.wasm` を `llvm.wasm`、`gen/llvm-resources.tar` の中身 (sysroot) を `usr/…` に置いた 1 つの tar で、中身は npm の公開物のバイト列そのまま (ビルドはしない)。形式は [clangBundle.ts](../../code-runtime/src/executors/c/clangBundle.ts)、選んだ理由は [ADR-0066](../../../docs/adr/0066-yowasp-clang-for-c-and-cpp.md)。初回取得の実測は [#717](https://github.com/shinyaoguri/typedcode/issues/717#issuecomment-7778703105)、圧縮と更新手順は [#1062](https://github.com/shinyaoguri/typedcode/issues/1062)。
+editor と作問画面の C / C++ の実行系は、npm の [`@yowasp/clang`](https://www.npmjs.com/package/@yowasp/clang) (YoWASP。ISC) から作る clang の bundle を Cloudflare R2 の `typedcode-assets` から取得する。bundle は tarball の `gen/llvm.core.wasm` を `llvm.wasm`、`gen/llvm-resources.tar` の中身 (sysroot) を `usr/…` に置いた 1 つの tar で、中身は npm の公開物のバイト列そのまま (ビルドはしない)。形式は [clangBundle.ts](../../code-runtime/src/executors/c/clangBundle.ts)、選んだ理由は [ADR-0067](../../../docs/adr/0066-yowasp-clang-for-c-and-cpp.md)。初回取得の実測は [#717](https://github.com/shinyaoguri/typedcode/issues/717#issuecomment-7778703105)、圧縮と更新手順は [#1062](https://github.com/shinyaoguri/typedcode/issues/1062)。
 
 ## 下見と公開
 
 リポジトリのルートで Node.js 24 以降と `npm ci` 済みの環境を使う。公開時は対象バケットに書ける Wrangler の認証が要る。
 
 1. `packages/editor/scripts/update-clang.sh` は `npm view @yowasp/clang version` で最新版を照会し、`origins.ts` の `CLANG_VERSION` と違えば `npm pack` で tarball を一時フォルダに取る (npm が integrity を照合する。install scripts は動かない)。既定では bundle の組み立てと圧縮の下見まで。同じ版では終了する。
-2. tarball と bundle の SHA-256、版、圧縮前後の大きさ、生成する URL を確認する。スクリプトは tarball の `package.json` の名前と版、bundle の構造 (先頭の `llvm.wasm` が wasm のモジュールであること、`/usr/include/c++/v1/__config` と `/usr/lib/wasm32-wasip1/libc++.a` があること) を検査する。新しい版の標準ライブラリやフラグの互換性も確認する (`llvm.core.wasm` を素の WASI のモジュールとして使うのは YoWASP の公開 API ではないので、中身の形が変わっていないかを見る。ADR-0066)。公開する場合だけ `packages/editor/scripts/update-clang.sh --publish` を実行する。
+2. tarball と bundle の SHA-256、版、圧縮前後の大きさ、生成する URL を確認する。スクリプトは tarball の `package.json` の名前と版、bundle の構造 (先頭の `llvm.wasm` が wasm のモジュールであること、`/usr/include/c++/v1/__config` と `/usr/lib/wasm32-wasip1/libc++.a` があること) を検査する。新しい版の標準ライブラリやフラグの互換性も確認する (`llvm.core.wasm` を素の WASI のモジュールとして使うのは YoWASP の公開 API ではないので、中身の形が変わっていないかを見る。ADR-0067)。公開する場合だけ `packages/editor/scripts/update-clang.sh --publish` を実行する。
 3. 同じ版を再圧縮する場合や、入手済みの tarball をそのまま使う場合は、代わりに次を使う。例のファイルは `npm pack @yowasp/clang@22.0.0-git20695-13` が作る tarball。
 
 ```sh

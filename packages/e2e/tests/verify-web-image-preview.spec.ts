@@ -14,6 +14,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * 外部更新 (#696) は OPFS のファイルの上書きで起こし、3 秒間隔のフォルダ監視に拾わせる。
  * 表示されたかは `naturalWidth` (PNG ごとに幅を変えてある) で、解放されたかは `URL.revokeObjectURL` の
  * 呼び出しの記録で見る。
+ *
+ * 初期表示・外部更新・別画像への切替のそれぞれで、pageerror が 0 件、`naturalWidth` が各 PNG の幅になり、表示した URL が
+ * それぞれ 1 回だけ解放される (`URL.revokeObjectURL` は init script で記録する)。
  */
 
 const FOLDER = 'pictures';
