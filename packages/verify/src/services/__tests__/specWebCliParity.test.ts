@@ -24,7 +24,14 @@ import {
   type SpecVerificationResult,
   type TypingProofV1Detail,
 } from '@typedcode/shared';
-import { officialTrustSnapshot, verifyProof as verifyWithSdk } from '@typedcode/verifier';
+import {
+  officialTrustSnapshot,
+  verifyProof as verifyWithSdk,
+  type AcceptancePolicy,
+  type AcceptanceViolationCode,
+  type ProofReason,
+  type ProofResult,
+} from '@typedcode/verifier';
 import { projectSpecResult as projectCliSpecResult } from '../../../../verify-cli/src/specResult.js';
 import { verifyProof } from '../../../../verify-cli/src/verify.js';
 import { projectSpecResult as projectWebSpecResult } from '../specResult.js';
@@ -72,6 +79,11 @@ interface Options {
   examPackageV1?: unknown;
   /** staging の鍵を時刻証拠に数えるか (#987)。web は staging ビルドの値、CLI は `--allow-staging-keys` */
   trustStagingKeys?: boolean;
+  /**
+   * 受理方針 (CLI の `--require-*` と SDK の `policy`)。Web の経路には受理方針を渡す口が無いので、`webConclusion` は読まない
+   * (使うケースは `cliConclusion` だけを呼ぶ)。`acceptedSpecs` は CLI に無いので除く
+   */
+  policy?: Omit<AcceptancePolicy, 'acceptedSpecs'>;
 }
 
 /** 両方の入口が比べられる値 (CLI の `CLIVerificationResult` と Web の `VerificationResultData` から同じ軸を取り出す) */
@@ -131,16 +143,16 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
 }
 
 /**
- * SDK (`@typedcode/verifier` の公開入口) の経路: 同じ入力・信頼・評価時刻・問題パッケージで `verifyProof` を呼び、
+ * SDK (`@typedcode/verifier` の公開入口) の経路: 同じ入力・信頼・受理方針・評価時刻・問題パッケージで `verifyProof` を呼び、
  * `decision === 'accepted'` が CLI の `valid` と一致することを確かめる (#1123 受け入れ条件 3)。信頼は CLI と同じく公式の
- * registry に、テスト鍵の注入口と同じ一覧を差し込む (`keys: false` なら公式の registry のまま)。
+ * registry に、テスト鍵の注入口と同じ一覧を差し込む (`keys: false` なら公式の registry のまま)。理由を確かめるケースのために結果を返す。
  */
 async function expectSdkAgreesWithCli(
   proof: ProofFile,
   mode: Mode,
   cliValid: boolean,
   options: Options & { examPackage?: unknown } = {}
-): Promise<void> {
+): Promise<ProofResult> {
   const official = officialTrustSnapshot({ allowStagingKeys: options.trustStagingKeys === true });
   const result = await verifyWithSdk(proof, {
     trust:
@@ -150,9 +162,11 @@ async function expectSdkAgreesWithCli(
     evaluationTime: EVALUATION_TIME,
     mode,
     examPackage: options.examPackageV1 ?? options.manifest ?? options.examPackage,
+    policy: options.policy,
   });
 
   expect(result.decision === 'accepted', JSON.stringify(result.reasons)).toBe(cliValid);
+  return result;
 }
 
 async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}): Promise<Conclusion> {
@@ -168,6 +182,10 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     ...(options.manifest ? { examPackage: options.manifest } : {}),
     allowStagingKeys: options.trustStagingKeys,
     ...(options.examPackageV1 !== undefined ? { examPackage: options.examPackageV1 } : {}),
+    requireRootAnchor: options.policy?.requireRootAnchor,
+    requireAnchorDensity: options.policy?.requireAnchorDensity,
+    requireSignedCheckpoints: options.policy?.requireSignedCheckpoints,
+    requireTerminalAnchor: options.policy?.requireTerminalAnchor,
   });
   await expectSdkAgreesWithCli(proof, mode, result.valid, options);
   return {
@@ -419,6 +437,44 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
     expect(web).toEqual(cli);
     expect(web.valid).toBe(false);
     expect(web.examBindingValid).toBe(false);
+  });
+});
+
+/**
+ * 受理方針 (#296 / ADR-0043) を立てた typing-proof@1 の proof で、SDK の `decision` が CLI の `valid` と一致する
+ * (#1123 受け入れ条件 3)。CLI の `valid` は shared の `projectSpecResult` の `policyClean` から、SDK の `decision` は
+ * `acceptance.violations` から決まるので、どちらかの写し方がずれたらここが赤になる (Web には受理方針を渡す口が無いので
+ * CLI と SDK だけを比べる)。理由の一覧まで確かめるのは、別の理由 (検査の失敗) で落ちたのを方針の違反と取り違えないため。
+ */
+describe('the acceptance policy on a typing-proof@1 proof (#1123)', () => {
+  type Policy = NonNullable<Options['policy']>;
+
+  async function underPolicy(name: FrozenName, policy: Policy): Promise<{ valid: boolean; reasons: ProofReason[] }> {
+    const { valid } = await cliConclusion(load(name), 'fast', { policy });
+    const { reasons } = await expectSdkAgreesWithCli(load(name), 'fast', valid, { policy });
+    return { valid, reasons };
+  }
+
+  it.each<[AcceptanceViolationCode, Policy]>([
+    ['root-anchor-missing', { requireRootAnchor: true }],
+    ['signed-checkpoints-missing', { requireSignedCheckpoints: true }],
+    ['terminal-anchor-missing', { requireTerminalAnchor: true }],
+  ])(
+    'rejects the casual proof (no session token, no signed checkpoint) for %s alone, as verify-cli does',
+    async (code, policy) => {
+      expect(await underPolicy('casual', policy)).toEqual({ valid: false, reasons: [{ source: 'acceptance', code }] });
+    }
+  );
+
+  it('accepts the session proof, whose token and signed checkpoints meet every requirement, as verify-cli does', async () => {
+    const policy: Policy = {
+      requireRootAnchor: true,
+      requireAnchorDensity: true,
+      requireSignedCheckpoints: true,
+      requireTerminalAnchor: true,
+    };
+
+    expect(await underPolicy('session', policy)).toEqual({ valid: true, reasons: [] });
   });
 });
 
