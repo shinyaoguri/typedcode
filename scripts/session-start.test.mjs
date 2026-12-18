@@ -9,17 +9,21 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   dependencyProblem,
+  engineRange,
+  findNodeCandidates,
   INSTALL_CHROMIUM,
   LOCALE_LINE,
   lockMismatch,
   NPM_CI,
+  nodeBinDirs,
+  satisfiesEngine,
   sessionStart,
 } from './session-start.mjs';
 
@@ -55,12 +59,16 @@ function installedOf(lock) {
 let seq = 0;
 /**
  * 一時ディレクトリに、package-lock.json と (指定があれば) node_modules とその隠しロックファイルを置く。
- * @param {{ nodeModules?: boolean, installed?: object | string | null }} [options]
+ * engines を与えると、`engines.node` を持つ package.json も置く (無ければ Node の版を比べない)。
+ * @param {{ nodeModules?: boolean, installed?: object | string | null, engines?: string }} [options]
  */
-function repo({ nodeModules = true, installed = installedOf(LOCK) } = {}) {
+function repo({ nodeModules = true, installed = installedOf(LOCK), engines } = {}) {
   const root = join(base, `repo-${seq++}`);
   mkdirSync(root);
   writeFileSync(join(root, 'package-lock.json'), JSON.stringify(LOCK));
+  if (engines !== undefined) {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'typedcode', engines: { node: engines } }));
+  }
   if (nodeModules) {
     mkdirSync(join(root, 'node_modules'));
     if (installed !== null) {
@@ -315,6 +323,244 @@ describe('sessionStart dependencies and chromium in the cloud', () => {
   });
 });
 
+/** 呼ばれたら失敗する nodeCandidates (今の Node で足りるときは探さない)。 */
+function noCandidates() {
+  throw new Error('nodeCandidates should not be called');
+}
+
+const NODE24 = { bin: '/opt/node24/bin', version: '24.3.0' };
+const PATH_LINE = `export PATH="${NODE24.bin}:$PATH"`;
+
+describe('sessionStart Node version in the cloud', () => {
+  it('does not compare versions when package.json has no engines', () => {
+    const { run, calls } = recorder();
+    const out = logger();
+    const code = sessionStart({
+      env: remoteEnv(),
+      root: repo({ nodeModules: false }),
+      run,
+      log: out.log,
+      nodeVersion: '1.0.0',
+      nodeCandidates: noCandidates,
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(commandsOf(calls), [NPM_CI_LINE, CHROMIUM_LINE]);
+    assert.doesNotMatch(out.text(), /Node/);
+  });
+
+  it('keeps the current Node when it satisfies engines', () => {
+    const file = envFile('');
+    const { run, calls } = recorder();
+    const out = logger();
+    const env = remoteEnv({ CLAUDE_ENV_FILE: file, PATH: '/usr/bin' });
+    sessionStart({
+      env,
+      root: repo({ engines: '>=24' }),
+      run,
+      log: out.log,
+      nodeVersion: '24.0.0',
+      nodeCandidates: noCandidates,
+    });
+    assert.deepEqual(commandsOf(calls), [CHROMIUM_LINE]);
+    assert.equal(calls[0].options.env.PATH, '/usr/bin');
+    assert.equal(readFileSync(file, 'utf8'), '');
+    assert.match(out.text(), /準備: ロケールは設定済み \/ Node 24\.0\.0 \/ 依存は package-lock\.json と一致/);
+  });
+
+  it('puts the newest Node that satisfies engines first on PATH for npm ci, chromium and later Bash commands', () => {
+    const file = envFile('');
+    const { run, calls } = recorder();
+    const out = logger();
+    const env = remoteEnv({ CLAUDE_ENV_FILE: file, PATH: '/opt/node22/bin:/usr/bin' });
+    const code = sessionStart({
+      env,
+      root: repo({ nodeModules: false, engines: '>=24' }),
+      run,
+      log: out.log,
+      nodeVersion: '22.23.5',
+      // 新しい順に渡る (findNodeCandidates が並べる)
+      nodeCandidates: () => [NODE24, { bin: '/opt/node22/bin', version: '22.23.5' }],
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(commandsOf(calls), [NPM_CI_LINE, CHROMIUM_LINE]);
+    for (const call of calls) {
+      assert.equal(call.options.env.PATH, `${NODE24.bin}${delimiter}/opt/node22/bin:/usr/bin`);
+    }
+    assert.equal(readFileSync(file, 'utf8'), `${PATH_LINE}\n`);
+    assert.equal(env.PATH, '/opt/node22/bin:/usr/bin', '呼び出し元の env は書き換えない');
+    assert.match(
+      out.text(),
+      /Node を 22\.23\.5 から \/opt\/node24\/bin の 24\.3\.0 に切り替えた \(CLAUDE_ENV_FILE に書いた。以後の Bash コマンドに効く\) \/ npm ci で入れ直した/
+    );
+  });
+
+  it('does not write the PATH line twice (resume runs the hook again)', () => {
+    const file = envFile(`${LOCALE_LINE}\n${PATH_LINE}\n`);
+    sessionStart({
+      env: remoteEnv({ CLAUDE_ENV_FILE: file }),
+      root: repo({ engines: '>=24' }),
+      run: recorder().run,
+      log: () => {},
+      nodeVersion: '22.23.5',
+      nodeCandidates: () => [NODE24],
+    });
+    assert.equal(readFileSync(file, 'utf8'), `${LOCALE_LINE}\n${PATH_LINE}\n`);
+  });
+
+  it('looks for candidates in NVM_DIR by default and asks them for their version', () => {
+    // 既定の候補探し (/opt/node*・NVM_DIR・/usr/local/bin) の配線を確かめる。v99 はこの nvm の偽物にしか無い
+    const nvm = join(base, `nvm-${seq++}`);
+    const bin = join(nvm, 'versions/node/v99.0.0/bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'node'), '#!/bin/sh\necho v99.0.0\n');
+    chmodSync(join(bin, 'node'), 0o755);
+    const file = envFile('');
+    const { run, calls } = recorder();
+    sessionStart({
+      env: remoteEnv({ CLAUDE_ENV_FILE: file, NVM_DIR: nvm, PATH: '/usr/bin' }),
+      root: repo({ engines: '>=99' }),
+      run,
+      log: () => {},
+      nodeVersion: '22.23.5',
+    });
+    assert.equal(calls[0].options.env.PATH, `${bin}${delimiter}/usr/bin`);
+    assert.equal(readFileSync(file, 'utf8'), `export PATH="${bin}:$PATH"\n`);
+  });
+
+  for (const [name, candidates] of [
+    ['no Node is found', []],
+    ['only older Nodes are found', [{ bin: '/opt/node20/bin', version: '20.19.0' }]],
+  ]) {
+    it(`skips npm ci and chromium and says that Node is too old when ${name}`, () => {
+      const file = envFile('');
+      const { run, calls } = recorder();
+      const out = logger();
+      const code = sessionStart({
+        env: remoteEnv({ CLAUDE_ENV_FILE: file }),
+        root: repo({ nodeModules: false, engines: '>=24' }),
+        run,
+        log: out.log,
+        nodeVersion: '22.23.5',
+        nodeCandidates: () => candidates,
+      });
+      assert.equal(code, 0);
+      assert.deepEqual(calls, [], 'engine-strict の npm ci は必ず止まるので実行しない');
+      assert.equal(readFileSync(file, 'utf8'), '');
+      const text = out.text();
+      assert.match(text, /Node 22\.23\.5 は package\.json の engines \(node >=24\) を満たさず/);
+      assert.ok(text.includes(`\`${NPM_CI_LINE}\``) && text.includes(`\`${CHROMIUM_LINE}\``), '後で打つコマンドを示す');
+      assert.doesNotMatch(text, /registry\.npmjs\.org/, 'ネットワークのせいにしない');
+      assert.match(
+        text,
+        /準備: ロケールは設定済み \/ Node 22\.23\.5 は engines の node >=24 を満たさない \/ 依存と chromium は未確認$/
+      );
+    });
+  }
+
+  for (const [name, file] of [
+    ['CLAUDE_ENV_FILE is not given', undefined],
+    ['CLAUDE_ENV_FILE cannot be written', join(base, 'missing-node', 'env.sh')],
+  ]) {
+    it(`switches Node inside the hook and prints the export to type when ${name}`, () => {
+      const { run, calls } = recorder();
+      const out = logger();
+      const code = sessionStart({
+        env: remoteEnv({ CLAUDE_ENV_FILE: file, PATH: '/usr/bin' }),
+        root: repo({ engines: '>=24' }),
+        run,
+        log: out.log,
+        nodeVersion: '22.23.5',
+        nodeCandidates: () => [NODE24],
+      });
+      assert.equal(code, 0);
+      assert.equal(calls[0].options.env.PATH, `${NODE24.bin}${delimiter}/usr/bin`);
+      assert.ok(out.text().includes(`以後の Bash コマンドの前に \`${PATH_LINE}\` を打つ`));
+      assert.match(out.text(), /24\.3\.0 に切り替えた \(このフックの中だけ\)/);
+    });
+  }
+});
+
+describe('satisfiesEngine', () => {
+  for (const [version, range, expected] of [
+    ['24.0.0', '>=24', true],
+    ['v24.1.0', '>=24', true],
+    ['22.23.5', '>=24', false],
+    ['25.0.0', '>=24.2', true],
+    ['24.1.9', '>=24.2', false],
+    ['24.2.0', '>= 24.2.0', true],
+    ['24.2.0', '>=24.2.1', false],
+    ['24.0.0', '^24', null],
+    ['24.0.0', '>=24 <26', null],
+    ['not a version', '>=24', null],
+  ]) {
+    it(`returns ${expected} for ${version} against "${range}"`, () => {
+      assert.equal(satisfiesEngine(version, range), expected);
+    });
+  }
+});
+
+describe('nodeBinDirs', () => {
+  it('lists the bin of every /opt/node* directory and every nvm version, then the extra bins, without duplicates', () => {
+    const dir = join(base, `places-${seq++}`);
+    const opt = join(dir, 'opt');
+    const nvm = join(dir, 'nvm');
+    // Web 版のコンテナで見えた並び (node-tools・node22・node22-stock・node24) と、node で始まらないもの
+    for (const name of ['node24', 'node22-stock', 'node22', 'node-tools', 'maven'])
+      mkdirSync(join(opt, name), { recursive: true });
+    writeFileSync(join(opt, 'node-readme'), ''); // ディレクトリでない
+    for (const version of ['v24.1.0', 'v20.19.0']) mkdirSync(join(nvm, 'versions/node', version), { recursive: true });
+    assert.deepEqual(nodeBinDirs({ opt, nvm, extra: ['/usr/local/bin', join(opt, 'node24/bin')] }), [
+      join(opt, 'node-tools/bin'),
+      join(opt, 'node22/bin'),
+      join(opt, 'node22-stock/bin'),
+      join(opt, 'node24/bin'),
+      join(nvm, 'versions/node/v20.19.0/bin'),
+      join(nvm, 'versions/node/v24.1.0/bin'),
+      '/usr/local/bin',
+    ]);
+  });
+
+  it('lists only the extra bins when /opt and nvm are missing', () => {
+    const missing = join(base, 'no-such-place');
+    assert.deepEqual(nodeBinDirs({ opt: missing, nvm: missing, extra: ['/usr/local/bin'] }), ['/usr/local/bin']);
+  });
+});
+
+describe('findNodeCandidates', () => {
+  /** dir/<name>/node に、script を中身にした実行できるファイルを置き、その bin を返す。 */
+  function fakeBin(dir, name, script) {
+    const bin = join(dir, name);
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'node'), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(bin, 'node'), 0o755);
+    return bin;
+  }
+
+  it('asks each node for its version and returns the ones that answer, newest first', () => {
+    const dir = join(base, `bins-${seq++}`);
+    const node22 = fakeBin(dir, 'node22', 'echo v22.23.5');
+    const node24 = fakeBin(dir, 'node24', 'echo v24.3.0');
+    const local = fakeBin(dir, 'local', 'echo v25.1.0');
+    const bins = [
+      node22,
+      fakeBin(dir, 'node20', 'echo v20.19.0; exit 1'), // 起動に失敗する
+      node24,
+      fakeBin(dir, 'node26', 'echo nightly'), // 版を答えない
+      join(dir, 'node-tools'), // node が無い
+      local,
+    ];
+    assert.deepEqual(findNodeCandidates(bins), [
+      { bin: local, version: '25.1.0' },
+      { bin: node24, version: '24.3.0' },
+      { bin: node22, version: '22.23.5' },
+    ]);
+  });
+
+  it('returns nothing when no bin has a node', () => {
+    assert.deepEqual(findNodeCandidates([join(base, 'no-such-bin')]), []);
+  });
+});
+
 describe('lockMismatch', () => {
   it('accepts an install that lacks only optional / devOptional entries', () => {
     assert.equal(lockMismatch(LOCK, installedOf(LOCK)), null);
@@ -363,6 +609,13 @@ describe('the real repository', () => {
     assert.deepEqual(hook.matcher.split('|').sort(), ['resume', 'startup']);
     // npm ci とブラウザの取得の上限の和より長く待つ (途中で切られて案内を出せなくならない)
     assert.ok(hook.timeout * 1000 > NPM_CI.timeoutMs + INSTALL_CHROMIUM.timeoutMs, `timeout ${hook.timeout} 秒が短い`);
+  });
+
+  // engines を読めない形に変えると、Node の版の確認が黙って効かなくなる
+  it('has an engines.node in package.json that the version check can read and that this Node satisfies', () => {
+    const range = engineRange(REPO_ROOT);
+    assert.ok(range, 'package.json に engines.node がある');
+    assert.equal(satisfiesEngine(process.versions.node, range), true, `engines の node ${range} を読めて、満たす`);
   });
 
   // 実際の npm の隠しロックファイルで、optional の扱いが合っていることを確かめる。CI は直前に npm ci するので

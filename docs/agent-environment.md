@@ -25,6 +25,7 @@ Claude Code のクラウドのセッション (claude.ai/code) では、[.claude
 | 整えるもの | 条件 | すること |
 |---|---|---|
 | ロケール | `LANG` と `LC_ALL` がどちらも無い (コンテナは POSIX ロケールで、日本語を含むパスを使う E2E が時間切れで落ちる。#1100) | `CLAUDE_ENV_FILE` に `export LANG=C.UTF-8` を書く。以後の Bash コマンドに効く |
+| Node | `node` が `package.json` の `engines` (`>=24`) を満たさない (クラウドの既定の node は 22 で、ほかの版は `/opt/node<版>` に入っている。[公式ドキュメント](https://code.claude.com/docs/en/cloud-environments)の Installed tools。22 のままだと `engine-strict` の `npm ci` が `EBADENGINE` で止まる) | `/opt/node*/bin`・nvm の `versions/node/*/bin`・`/usr/local/bin` の node を `--version` で確かめ、engines を満たすもののうち最も新しいものを PATH の先頭に置く。`CLAUDE_ENV_FILE` にも `export PATH="<その bin>:$PATH"` を書くので、以後の Bash コマンドにも効く。見つからなければ「Node が足りない」と出して、依存とブラウザを飛ばす |
 | 依存 | `node_modules` が無いか、npm の `node_modules/.package-lock.json` が `package-lock.json` と食い違う | `npm ci --include=optional` (CI と同じ) |
 | E2E のブラウザ | 毎回 (入っていれば Playwright が取得を飛ばし、1 秒かからない) | `npm run install-browsers -w @typedcode/e2e` (chromium) |
 
@@ -34,7 +35,7 @@ Claude Code のクラウドのセッション (claude.ai/code) では、[.claude
 
 - **ネットワーク**: 新しい環境は Limited に「Allow package managers」が付いた状態で始まる。`registry.npmjs.org` と GitHub (actionlint・shellcheck の取得) は既定の許可一覧に入っている。Playwright の配布元は入っていないので、chromium を取得するには環境の **Allowed domains** に `cdn.playwright.dev` と `playwright.download.prss.microsoft.com` を足す ([既定の許可一覧](https://code.claude.com/docs/en/cloud-environments#default-allowed-domains))。ネットワークが None なら、依存もブラウザも入らない
 - **`gh` の認証**: Issue・PR への書き込みに要る (上の棚卸しの表)
-- **フックが走らないセッション**: 複数のリポジトリを開いたセッションと、プロジェクトのスレッドでは、リポジトリの `.claude/settings.json` のフックが走らない。その場合は `npm ci --include=optional`・`npm run install-browsers -w @typedcode/e2e`・`export LANG=C.UTF-8` を手で打つ
+- **フックが走らないセッション**: 複数のリポジトリを開いたセッションと、プロジェクトのスレッドでは、リポジトリの `.claude/settings.json` のフックが走らない。その場合は、`node -v` が 24 未満なら 24 以上の node がある bin を PATH の先頭に置き (`export PATH="<bin>:$PATH"`)、`export LANG=C.UTF-8`・`npm ci --include=optional`・`npm run install-browsers -w @typedcode/e2e` を手で打つ
 - **個人の設定**: `~/.claude` (個人のプラグインやフック) はクラウドに届かない。プラグイン無しでの回し方は、この文書の他の節を参照
 
 ## プラグイン無しで視覚の証跡を載せる
