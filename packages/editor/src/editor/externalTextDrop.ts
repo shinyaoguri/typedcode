@@ -65,7 +65,7 @@ export function attachExternalTextDrop(editor: MonacoEditor): void {
     editor.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn });
     // 前後の打鍵と混ぜず、undo 1 回でドロップだけを戻せるようにする
     editor.pushUndoStop();
-    editor.executeEdits(EXTERNAL_DROP_EDIT_SOURCE, [{ range, text, forceMoveMarkers: true }]);
+    editor.executeEdits(EXTERNAL_DROP_EDIT_SOURCE, [{ range, text }]);
     editor.pushUndoStop();
   });
 }
