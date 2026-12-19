@@ -1,6 +1,6 @@
 # ADR-0066: C の複数ソースは、入口のタブが選んだタブの集合を 1 つのプログラムにする
 
-- **Status**: Accepted
+- **Status**: Accepted (実装は #713)
 - **Date**: 2026-12-18
 - **Deciders**: shinyaoguri (方針は #713 の 2026-12-10 の決定)
 - **PR / Commit**: (#713 を閉じる PR)

@@ -1,5 +1,7 @@
 # ADR-NNNN: タイトル (動詞で始める、現在形)
 
+<!-- NNNN は、この判断を扱う Issue の番号 (4 桁)。このコメントは消す -->
+
 - **Status**: Proposed | Accepted | Deprecated | Superseded by ADR-NNNN
 - **Date**: YYYY-MM-DD
 - **Deciders**: (PR 上の合意者 / レビュアー)
