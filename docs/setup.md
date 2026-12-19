@@ -520,7 +520,7 @@ npm run doctor -- --maintainer
 - 各 Worker の secrets (`TURNSTILE_SECRET_KEY`, `CHECKPOINT_SIGNING_KEY_ID`, `CHECKPOINT_SIGNING_KEY_JWK`)
 - Cloudflare Pages プロジェクトの存在
 
-`beta` の Environment・KV・Worker はまだ検査しません (#845)。`npx wrangler secret list --config wrangler.beta.toml` と、最初の beta 版の `publish-beta-*` の結果で確かめてください。
+`beta` の Environment・KV・Worker はまだ検査しません (#1168)。`npx wrangler secret list --config wrangler.beta.toml` と、最初の beta 版の `publish-beta-*` の結果で確かめてください。
 
 これですべて ok なら、CI 経由のデプロイがフローします。
 

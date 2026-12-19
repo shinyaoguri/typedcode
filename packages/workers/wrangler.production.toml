@@ -3,9 +3,9 @@
 # 使い方:
 #   wrangler deploy --config wrangler.production.toml
 #
-# CI からは main ブランチ push 時にデプロイされるが、
+# CI からは正式版と patch のタグ (v*) の ref の workflow_dispatch でデプロイされるが、
 # GitHub Environment "production" の Required reviewers により承認待ちになる
-# (.github/workflows/deploy.yml の deploy-production ジョブ)。
+# (.github/workflows/deploy.yml の publish-production-workers ジョブ)。
 #
 # KV namespace ID はシークレットではない (Cloudflare API token なしでは
 # アクセス不能) ため、直接 commit している。新しい production KV を

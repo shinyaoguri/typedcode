@@ -61,7 +61,7 @@ GitHub repo の Settings → Environments に **3 つの環境** を作成 (作�
   - `CLOUDFLARE_API_TOKEN` — **本番専用** (承認ゲート配下なので Approve を経ないと使われない)
   - `VITE_API_URL` — 本番 Workers の URL
   - `VITE_TURNSTILE_SITE_KEY` — 本番 Turnstile site key
-- **Protection rule**: Required reviewers に 1 名以上 (自分でもよい) → main push 時に Actions タブで手動承認が必要になる
+- **Protection rule**: Required reviewers に 1 名以上 (自分でもよい) → 正式版と patch のタグの ref の配信で、Actions タブでの手動承認が必要になる
 
 > deploy job は全て `environment:` を宣言済みなので、Environment secret は同名 repo secret を**自動上書き**する。ワークフロー変更は不要。
 
