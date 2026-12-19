@@ -94,9 +94,11 @@ interface QueuedEntry {
  * 提出時の署名待ち (`waitForFlush`) の結果の区分 (#1009)。
  * - `complete`: 送るべき cp はすべて署名が付いた (署名に送らない cp = 空の contentHash #571・切り詰めた記録 #900 は数えない)
  * - `timeout`: 期限が来た時点で、まだ署名の付いていない cp が待ち行列に残っている (応答待ちの送信を含む)
- * - `abandoned`: 待ち行列は空だが、このタブで署名を断念した cp がある (試行上限 / token の恒久拒否)。
+ * - `abandoned`: 待ち行列は空だが、このタブで署名を断念した cp がある (試行上限 / token の恒久拒否 / サーバの記録の
+ *   期限切れ #1010)。
  *   待ち行列が空でも全件署名ではない
- * - `unavailable`: 署名クレデンシャルが無い (または期限切れと返された token しか無い) ので進まず、期限を待たずに返した
+ * - `unavailable`: 署名クレデンシャルが無い (または期限切れと返された token しか無い) か、このタブの署名を
+ *   恒久的に止めたので進まず、期限を待たずに返した
  */
 export type SigningFlushOutcome = 'complete' | 'timeout' | 'abandoned' | 'unavailable';
 
@@ -131,6 +133,13 @@ const WAIT_FOR_FLUSH_POLL_MS = 100;
 
 const DEFAULT_BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000, 60000];
 const DEFAULT_MAX_ATTEMPTS = 10;
+
+/**
+ * サーバに record が無い (`SESSION_RECORD_MISSING`) とき、最後の署名からこれだけ経っていれば、伝播の遅れではなく
+ * 記録が消えたとみなす (ms。#1010)。KV の伝播は最大 60 秒ほどで、再送は合計 4 分ほど続くので、どちらより十分に長く取る。
+ * サーバの保存期間 (30 日) とは比べない: 後続の保存の失敗などで、record がそれより早く消えることもある。
+ */
+const RECORD_PROPAGATION_LIMIT_MS = 60 * 60 * 1000;
 
 /**
  * `attempts` 回目の失敗の後に再送まで待つ時間 (ms)。上限 `d` は `backoffSchedule` の `attempts` 番目 (尽きたら最後の値)
@@ -203,16 +212,18 @@ export class SignedCheckpointService {
    * バックオフ再送する (伝播後のリトライは正しい firstSeenAt で署名される)。
    */
   private knownFirstSeenAt: string | null = null;
+  /** 最後の署名の serverTimestamp。サーバの record が消えたかの判定に使う (#1010) */
+  private lastServerTimestamp: string | null = null;
   /** 添付できた署名の累計 (`waitForFlush` の `attached` は待機の前後の差。#1009) */
   private attachedCount = 0;
-  /** 署名を断念した cp の累計 (試行上限 / token の恒久拒否。#1009) */
+  /** 署名を断念した cp の累計 (試行上限 / token の恒久拒否 #1009 / サーバの記録の期限切れ #1010) */
   private abandonedCount = 0;
   /**
-   * サーバがこのセッションの token を恒久拒否した (TOKEN_INVALID / TOKEN_SESSION_MISMATCH)。
-   * リトライで回復しない失敗なので、以降の署名は諦めて queue を空にする
-   * (export の waitForFlush を timeout まで空回りさせないため)。
+   * このタブの署名を恒久的に止めた。サーバが token を恒久拒否した (TOKEN_INVALID / TOKEN_SESSION_MISMATCH) か、
+   * サーバの record が消えた (SESSION_RECORD_MISSING。#1010)。リトライで回復しない失敗なので、以降の署名は諦めて
+   * queue を空にする (export の waitForFlush を timeout まで空回りさせないため)。
    */
-  private tokenRejected = false;
+  private signingStopped = false;
   /**
    * サーバが TOKEN_EXPIRED (最大有効期間超過。#227) で拒否した token の署名。
    * 恒久失敗ではない: 同じセッションの別タブが新しい token を持てば署名は通る。
@@ -296,6 +307,7 @@ export class SignedCheckpointService {
       this.lastCheckpointIndex = last.payload.checkpointIndex;
       this.lastEventIndex = last.payload.eventIndex;
       this.knownFirstSeenAt = last.payload.firstSeenAt;
+      this.lastServerTimestamp = last.payload.serverTimestamp;
     }
 
     // 未署名 checkpoint を queue に再投入
@@ -341,7 +353,7 @@ export class SignedCheckpointService {
       if (left <= 0) break;
       // 署名クレデンシャルが無い / 恒久拒否された間は進展しないので timeout まで待たない
       // (ADR-0027 の劣化モード: 署名なしで export を続行する)。
-      if (this.tokenRejected || !this.resolveUsableToken()) {
+      if (this.signingStopped || !this.resolveUsableToken()) {
         unavailable = true;
         break;
       }
@@ -442,7 +454,7 @@ export class SignedCheckpointService {
         if (!this.isOnline()) return;
         // ADR-0027: sign は sessionStartToken 前提。token が無い間は送っても 401 なので
         // 待機する (次の handleNewCheckpoint / retryPendingSignatures で再開)。
-        if (this.tokenRejected || !this.resolveUsableToken()) return;
+        if (this.signingStopped || !this.resolveUsableToken()) return;
         // 連鎖整合を保つため eventIndex の昇順で処理
         let nextEventIndex: number | null = null;
         for (const k of this.queue.keys()) {
@@ -491,19 +503,21 @@ export class SignedCheckpointService {
         signal: AbortSignal.timeout(WORKERS_FETCH_TIMEOUT_MS),
       });
       if (!res.ok) {
-        const errBody = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+        const errBody = (await res.json().catch(() => ({}))) as {
+          code?: string;
+          error?: string;
+          serverTimestamp?: string;
+        };
         // token の恒久拒否はリトライで回復しない: 以降の署名を諦め queue を空にする。
         if (errBody.code === 'TOKEN_INVALID' || errBody.code === 'TOKEN_SESSION_MISMATCH') {
-          console.warn(
-            `[SignedCheckpointService] session token permanently rejected (${errBody.code}); disabling signing for this session`
+          return this.stopSigning(`session token permanently rejected (${errBody.code})`);
+        }
+        // サーバの record が消えた (#1010): 続きの署名は作れないので、このタブの署名を止める。最後の署名から
+        // 間もないなら KV の伝播の遅れ (#151) なので、下の通常の失敗と同じく再送する。
+        if (errBody.code === 'SESSION_RECORD_MISSING' && this.isRecordGone(errBody.serverTimestamp)) {
+          return this.stopSigning(
+            `the server no longer has the signing record (last signed ${this.lastServerTimestamp})`
           );
-          this.tokenRejected = true;
-          this.abandonedCount += this.queue.size;
-          for (const e of this.queue.values()) {
-            if (e.retryTimer) clearTimeout(e.retryTimer);
-          }
-          this.queue.clear();
-          return false;
         }
         // 最大有効期間超過 (#227) は恒久失敗ではない: queue を保ったまま、この token での送出だけ止める。
         // 試行回数も戻す (新しい token が届くまでの空打ちで maxAttempts を使い切らせない)。
@@ -549,6 +563,7 @@ export class SignedCheckpointService {
       this.previousSignedCheckpointHash = await this.linkHashOf(envelope);
       this.lastCheckpointIndex = envelope.payload.checkpointIndex;
       this.lastEventIndex = envelope.payload.eventIndex;
+      this.lastServerTimestamp = envelope.payload.serverTimestamp;
       if (this.knownFirstSeenAt === null) this.knownFirstSeenAt = envelope.payload.firstSeenAt;
       this.attachedCount++;
       this.queue.delete(eventIndex);
@@ -576,6 +591,24 @@ export class SignedCheckpointService {
     }
     const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
     return hashSignedCheckpointPayload(envelope.payload as SignedCheckpointEnvelope['payload']);
+  }
+
+  /** 署名を恒久的に止め、待ち行列を空にする (cp は未署名のまま proof に残る)。`signOne` の戻り値として false を返す */
+  private stopSigning(reason: string): false {
+    console.warn(`[SignedCheckpointService] tab ${this.tabId}: ${reason}; signing stopped for this tab`);
+    this.signingStopped = true;
+    this.abandonedCount += this.queue.size;
+    for (const entry of this.queue.values()) {
+      if (entry.retryTimer) clearTimeout(entry.retryTimer);
+    }
+    this.queue.clear();
+    return false;
+  }
+
+  /** 最後の署名からの経過が、KV の伝播の遅れでは説明できない長さか。どちらの時刻もサーバのもの (端末の時計は使わない) */
+  private isRecordGone(serverNow: string | undefined): boolean {
+    if (serverNow === undefined || this.lastServerTimestamp === null) return false;
+    return Date.parse(serverNow) - Date.parse(this.lastServerTimestamp) > RECORD_PROPAGATION_LIMIT_MS;
   }
 
   private handleFailure(eventIndex: number, entry: QueuedEntry, reason: string): boolean {

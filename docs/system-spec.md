@@ -277,6 +277,7 @@ interface CheckpointData {
 2a. **token の鍵の環境 (#321)**: token の鍵 (registry のエントリ) の `environment` が、この Worker の署名鍵 (`CHECKPOINT_SIGNING_KEY_ID` のエントリ) の `environment` と一致しなければ 401 `TOKEN_INVALID` (KV read より前。どちらかに環境が無ければ一致としない)。registry には production と staging の鍵が並ぶので、これが無いと本番の Worker が staging の Worker の発行した token で署名する。署名鍵が registry に無いときはここで判定せず、署名鍵のガード (500) が止める
 2b. **token の最大有効期間 (#227)**: `now - token.payload.issuedAt > SESSION_TOKEN_MAX_AGE_MS` (30 日) なら 401 `TOKEN_EXPIRED` (KV read より前)。この検査は sign 経路だけで行い、検証器 (`verifySessionStartToken`) は age を見ない (採点時に過去の proof が落ちないように)。未来の `issuedAt` は弾かない
 3. KV から `session:{sessionId}:{tabId}` を取得
+3a. **record が無いとき (#1010)**: `checkpointIndex > 0` なのに record が無ければ、署名も保存もせず 409 `SESSION_RECORD_MISSING` (body に `serverTimestamp` = 今の時刻)。期限切れか、別コロへの伝播の遅れで起こる。editor は最後の署名の `serverTimestamp` との差が 1 時間以内なら再送し、超えていればそのタブの署名を止める
 4. **firstSeenAt 確定**: 既存があればその値、なければ `now` で初回書込
 5. 新規タブなら per-session タブ台帳 (`tabs:{sessionId}`。record の `session:` 名前空間とは別。#297) の上限チェック (`MAX_TABS_PER_SESSION` = 64、best-effort。不正形の台帳は read 失敗と同扱いで判定スキップ)。`sessionId` / `tabId` は `^[A-Za-z0-9._-]+$` (≤200) で、不正形の session record は 503 `SESSION_STATE_UNAVAILABLE`
 6. checkpointIndex 単調性チェック (best-effort)
@@ -284,7 +285,7 @@ interface CheckpointData {
 8. **serverTimestamp の単調クランプ (#226)**: `serverTimestamp = max(now, record.lastServerTimestamp + 1ms)`。verifier は連続する署名 cp の `serverTimestamp` に厳密増加を要求する (§6.2) ため、クロックスキューで壁時計が前回署名より戻っても同一 KV record (= 同一 (sessionId, tabId)) に続けて署名する限り値は逆行しない。クランプした値で署名し、`lastServerTimestamp` にも保存する (前回値が無い初回は `now` のまま)。発動時は Workers Logs に warn (sessionId は出さない)。KV は結果整合なので、別コロで record が stale に見える窓までは塞げない (検証器側の許容は別件)。冪等再送は前回 envelope をそのまま返すのでクランプの対象外
 9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築 (legacy の token のとき。session-token@1 なら signed-checkpoint@1 の payload。§4.11)
 10. `signature = ECDSA-P256.sign(privateKey, deterministicStringify(payload))`
-11. KV 更新 (TTL **7 日**)
+11. KV 更新 (TTL **30 日**。署名のたびに延びる)
 12. envelope を返却
 
 **Envelope 形式**:
@@ -1337,7 +1338,8 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` | 100 | `CheckpointManager.ts` |
 | `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` | 10_000 | `CheckpointManager.ts` |
 | `SIGNED_CHECKPOINT_FORMAT_VERSION` | 1 | `version.ts` |
-| `SESSION_TTL_SECONDS` | 604800 (7日) | `workers/src/checkpoint.ts` |
+| `SESSION_TTL_SECONDS` | 2_592_000 (30日) | `workers/src/checkpoint.ts` (`SESSION_TOKEN_MAX_AGE_MS` から決まる) |
+| `RECORD_PROPAGATION_LIMIT_MS` | 3_600_000 (1時間) | `editor/src/services/SignedCheckpointService.ts` (`SESSION_RECORD_MISSING` を、伝播の遅れでなく記録の消失とみなす境目) |
 | `SESSION_TOKEN_MAX_AGE_MS` | 2_592_000_000 (30日) | `shared/src/sessionStartToken.ts` (sessionStartToken の最大有効期間。sign 経路 = `workers/src/checkpoint.ts` だけが検査し、超過は 401 `TOKEN_EXPIRED`。検証器は見ない。#227) |
 | `SESSION_MAX_CHECKPOINTS` | 50000 / (sessionId, tabId) 単位。名前は `SESSION_` だが per-tab。error code `SESSION_LIMIT_EXCEEDED` と合わせて互換のため据え置き | `workers/src/checkpoint.ts` |
 | `MAX_TABS_PER_SESSION` | 64 | `workers/src/checkpoint.ts` (ADR-0027) |
@@ -1469,3 +1471,4 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 2026-12-17 | SEB 用の入口 `/seb/…` (#1049、ADR-0064 の Decision 6) | §5.1 に、入口の接頭辞 `/seb` を外した URL と同じ名前空間を使うことを追記した。用語集の「入口」にも足した。違うのは文書の COEP (`require-corp`) だけで、proof の形式・記録するイベント・検証の規則は変えていない |
 | 2026-12-17 | 仕様別の検証の入口が中断とイベント数の上限を受け取る (#1060、#811 段階 D) | §6.5.6 を追加: `verifyProofBySpec` の `signal` は中断を `signal.reason` の reject で返し (結果にしない)、`limits.maxEvents` の超過は検証を始めずに `not-evaluated` と `notEvaluated.code: 'max-events-exceeded'` を返す。`SPEC_RESULT_SCHEMA` 4 (§6.5.3)。既定の上限は無く、どちらも渡さない公式の verify-cli・verify (Web)・editor の判定と出力は変わらない。検証の規則と proof の形式は不変 |
 | 2026-12-18 | C の複数ソースの実行の記録とヘッダの名前 (#713、ADR-0066) | §4.1 の `codeExecution` の start に任意の `sources` (複数のソースをまとめた実行で、sandbox に置いたファイルの全部。入口が先頭。各要素は名前 `path` とそのファイルのタブの proof のチェーンの根 `chainRoot`) を足した。記録は入口のタブの proof だけ。export の ZIP のソース名は、言語 `c` で名前が `.h` で終わるタブ (ヘッダ) だけ言語の拡張子を足さない (`add.h` のまま。`withLanguageExtension`・`createExportNamer`)。検証側の照合 (#293) も同じ規則を読む。以前の版で `.h` と名付けた C のタブの ZIP (ソースは `foo.h.c`) は照合で警告 (`missing-source` と孤立ソース) になる。**`PROOF_FORMAT_VERSION`・ハッシュの式・検証の結論は不変** |
+| 2026-12-19 | 署名の記録の保存期間と、記録が無いときの扱い (#1010) | KV の session record とタブ台帳の TTL を 7 日から 30 日 (`SESSION_TOKEN_MAX_AGE_MS` と同じ) にした。`/api/checkpoint/sign` は、`checkpointIndex > 0` なのに record が無いとき、新しい `firstSeenAt` で署名せず 409 `SESSION_RECORD_MISSING` を返す (§4.6)。署名 cp と proof の形式・検証の規則は変えていない |

@@ -8,8 +8,8 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 
 | Binding | キー | 内容 | TTL |
 |---|---|---|---|
-| `CHECKPOINT_SESSIONS` | `session:{sessionId}:{tabId}` | session record: `proofSpec` (署名した仕様。#915)、`firstSeenAt`, `lastCheckpointIndex`, `lastServerTimestamp`, `signedCount`, `lastEnvelope` (冪等用) | 7 日 |
-| `CHECKPOINT_SESSIONS` | `tabs:{sessionId}` | per-session タブ台帳 (`string[]`、ADR-0027 のタブ上限用) | 7 日 |
+| `CHECKPOINT_SESSIONS` | `session:{sessionId}:{tabId}` | session record: `proofSpec` (署名した仕様。#915)、`firstSeenAt`, `lastCheckpointIndex`, `lastServerTimestamp`, `signedCount`, `lastEnvelope` (冪等用) | 30 日 |
+| `CHECKPOINT_SESSIONS` | `tabs:{sessionId}` | per-session タブ台帳 (`string[]`、ADR-0027 のタブ上限用) | 30 日 |
 
 **キーの不変条件 (#297)**:
 
@@ -19,9 +19,24 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 - **record キーは変えない**: 変えると進行中セッションが新しい `firstSeenAt` で署名され、editor の #151 ガードで署名が止まる
 - **record の `proofSpec`** (#915): その record の cp を署名した仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1`)。**項目の無い record (#915 より前の Worker が書いたもの) は legacy とみなし、形検査 (`isSessionRecord`) でも受理し続ける**。値が発行できる仕様の外なら不正形 (503)。token の種類と食い違えば 409 `SPEC_MISMATCH` ([api.md](api.md)「`proofSpec`」)。1 つ前の Worker は項目を読まないので、戻しても record は読める
 
-**移行 (#297 の台帳キー変更)**: 旧台帳 `session:{sessionId}:tabs` は読まれなくなり、TTL 7 日で自然消滅する。デプロイ直後の進行中セッションは台帳が空から数え直しになるが、cap が一時的に甘くなる側にしか倒れないので特別な移行作業は不要。record キーは据え置きなので署名の継続性 (`firstSeenAt`・冪等再送) には影響しない。
+**移行 (#297 の台帳キー変更)**: 旧台帳 `session:{sessionId}:tabs` は読まれなくなり、TTL (当時 7 日) で自然消滅する。デプロイ直後の進行中セッションは台帳が空から数え直しになるが、cap が一時的に甘くなる側にしか倒れないので特別な移行作業は不要。record キーは据え置きなので署名の継続性 (`firstSeenAt`・冪等再送) には影響しない。
 
-**firstSeenAt の分裂 (#151)**: KV は結果整合で他コロへの伝播に最大 ~60 秒かかる。cp 周期 (~10s) 内にコロ切替 (モバイル網等) が起きると、切替先では `existing=null` と誤認して**別の `firstSeenAt`** で署名しうる。verifier は全 envelope の firstSeenAt 完全一致を要求するため、そのまま proof に載ると正直な提出が丸ごと fail する。**緩和はクライアント側** — editor の `SignedCheckpointService` が既知の firstSeenAt と食い違う envelope を破棄してバックオフ再送する (伝播後のリトライは正しい値で署名される)。恒久対策 (Durable Object での per-session 逐次化) は W5 の ADR 課題。
+**firstSeenAt の分裂 (#151)**: KV は結果整合で他コロへの伝播に最大 ~60 秒かかる。cp 周期 (~10s) 内にコロ切替 (モバイル網等) が起きると、切替先では `existing=null` に見える。ここで署名すると**別の `firstSeenAt`** になり、verifier は全 envelope の firstSeenAt 完全一致を要求するため、proof に載ると正直な提出が丸ごと fail する。**2 つ目以降の cp は Worker が断り** (下の「record が無いとき」)、editor の `SignedCheckpointService` がバックオフ再送する (伝播後のリトライは正しい値で署名される)。editor は、既知の firstSeenAt と食い違う envelope を破棄する検査も残す (1 つ前の Worker と組み合わさったとき)。恒久対策 (Durable Object での per-session 逐次化) は W5 の ADR 課題。
+
+### record が無いとき (#1010)
+
+`SESSION_TTL_SECONDS` は 30 日で、`SESSION_TOKEN_MAX_AGE_MS` から決まる。record の期限は署名のたびに延びるので、**最後の署名から 30 日までは、課題を再開しても同じ `firstSeenAt` で署名が続く**。
+
+`checkpointIndex > 0` なのに record が無いのは、期限切れか伝播の遅れ (#151) だけ (初回の保存に失敗したときは 503 で署名を返さない)。Worker は**署名も保存もせず** 409 `SESSION_RECORD_MISSING` を返す。署名して record を書いていた頃は、editor がその署名を破棄しても record が残り、次の cp が同じ index で 409 `CHECKPOINT_CONFLICT` になり続けた。伝播の遅れでも、正しい record を上書きして同じ結果になった。
+
+editor は、応答の `serverTimestamp` と最後の署名の `serverTimestamp` の差で見分ける (どちらもサーバの時刻。端末の時計は使わない)。
+
+| 差 | 扱い |
+|---|---|
+| 1 時間以内 (`RECORD_PROPAGATION_LIMIT_MS`) | 伝播の遅れとみなし、通常の失敗と同じく再送する |
+| 1 時間を超える | record が消えたとみなし、そのタブの署名を止める。以後の cp は未署名のまま proof に残り、書き出しのログに署名の不足が出る |
+
+30 日と比べないのは、後続の保存の失敗などで record がそれより早く消えることがあるため。record は戻らないので、止めたタブの署名は再開しない (新しいタブには付く)。
 
 ### KV の容量見積もりと枯渇時の挙動 (#330)
 
@@ -33,7 +48,7 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 |---|---|---|---|
 | 2 回目以降の署名 | 1 (session record) | 1 (session record) | 冒頭の `CHECKPOINT_SESSIONS.get(sessionKey)` と、署名後の `put(sessionKey)` |
 | タブの初回署名 (`isFirstCheckpoint`) | +1 (タブ台帳 `tabs:{sessionId}`) | +1 (台帳。そのタブが台帳に無いときだけ) | `get(tabsKey)` と `put(tabsKey)` |
-| 冪等再送 / `NON_MONOTONIC` / `CHECKPOINT_CONFLICT` / `SESSION_LIMIT_EXCEEDED` | 1 | 0 | 署名と `put` の前に return する |
+| 冪等再送 / `NON_MONOTONIC` / `CHECKPOINT_CONFLICT` / `SESSION_LIMIT_EXCEEDED` / `SESSION_RECORD_MISSING` | 1 | 0 | 署名と `put` の前に return する |
 | token の不備 (401) | 0 | 0 | token 検証は KV read より前 (不変条件 7) |
 
 **見積もりの式**: 1 人あたりの cp 数/分 `N = max(60 / MAX_CHECKPOINT_INTERVAL_S, イベント数/分 ÷ MAX_EVENTS_PER_CHECKPOINT)`。`MAX_*` は shared の `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` / `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` ([ADR-0001](../../../docs/adr/0001-hybrid-checkpoint-trigger.md)。`CheckpointManager.shouldCreateCheckpoint`)。何も操作していない間は cp が出ないので 0 になる。現行の既定値では間隔側が 6 件/分、打鍵が 600 イベント/分を超えるとイベント側が支配する。

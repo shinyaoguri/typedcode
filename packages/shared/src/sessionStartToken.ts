@@ -33,8 +33,8 @@ import {
  *
  * **`verifySessionStartToken` はこの値を見ない**。検証器も同じ関数を呼ぶ (proof 同梱 token の
  * root アンカー検証) ので、age を入れると「提出から 30 日後の採点」が全滅する。
- * 値が KV の `SESSION_TTL_SECONDS` (7 日) より長いのは、課題モードの連続利用を署名が途切れさせない
- * ため (editor の自動再取得が入るまでの余裕)。縮めるのはこの定数 1 行。
+ * KV の session record の TTL (workers の `SESSION_TTL_SECONDS`) もこの値から決まる (#1010)。縮めると、最後の署名から
+ * その期間を空けて再開した課題に、署名が付かなくなる。
  */
 export const SESSION_TOKEN_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 

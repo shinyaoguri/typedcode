@@ -131,9 +131,12 @@ function tabRegistryKey(sessionId: string): string {
   return `tabs:${sessionId}`;
 }
 
-/** session record の TTL (秒). 検証可能性とは無関係 — 漏洩 sessionId による
- *  「古いセッション後付け改竄」攻撃の窓を短く保つ目的。 */
-const SESSION_TTL_SECONDS = 7 * 24 * 3600;
+/**
+ * session record とタブ台帳の TTL (秒、30 日)。record の期限は署名のたびに延びるので、最後の署名から 30 日までは
+ * 課題を再開しても同じ firstSeenAt で署名を続けられる (#1010)。token の最大有効期間に揃える: これより短いと、
+ * token が生きているのに record だけが消えて、以後の署名が付かない。過ぎたら `SESSION_RECORD_MISSING` で断る。
+ */
+const SESSION_TTL_SECONDS = SESSION_TOKEN_MAX_AGE_MS / 1000;
 
 /**
  * 1 (sessionId, tabId) あたり許容する最大 checkpoint 数 (DoS 防御の最後の砦)。
@@ -156,6 +159,8 @@ interface CorsResponder {
 
 interface ErrorBody {
   error: string;
+  /** `SESSION_RECORD_MISSING` のときだけ: サーバーの今の時刻 (ISO)。最後の署名からの経過をクライアントが測る (#1010) */
+  serverTimestamp?: string;
   code:
     | 'SCHEMA_INVALID'
     | 'TOKEN_REQUIRED'
@@ -173,6 +178,7 @@ interface ErrorBody {
     | 'SIGNING_KEY_INVALID'
     | 'SIGNING_ERROR'
     | 'SESSION_PERSIST_FAILED'
+    | 'SESSION_RECORD_MISSING'
     | 'SESSION_STATE_UNAVAILABLE';
 }
 
@@ -411,7 +417,7 @@ export async function handleSignCheckpoint(
       responder.cors()
     );
   }
-  // #227: token の最大有効期間。無期限だと KV の TTL (7 日) ごとに signedCount とタブ台帳がリセットされ、
+  // #227: token の最大有効期間。無期限だと KV の TTL (30 日) ごとに signedCount とタブ台帳がリセットされ、
   // 漏洩した token が恒久的な bearer として残る。検査は**この sign 経路だけ**に置く
   // (検証器も verifySessionStartToken を呼ぶので、共有側に age を入れると過去の proof の採点が壊れる)。
   // 未来の issuedAt は弾かない: 作れるのは署名鍵を持つ者だけで、その者は sign API を経由しなくてよい。
@@ -492,6 +498,23 @@ export async function handleSignCheckpoint(
       {
         error: 'This session was signed under a different proof spec',
         code: 'SPEC_MISMATCH',
+      } satisfies ErrorBody,
+      409,
+      responder.cors()
+    );
+  }
+
+  // #1010: 2 つ目以降の cp なのに record が無い。初回の保存に失敗したときは署名を返さない (下の 503) ので、ここに
+  // 来るのは record の期限切れか、別コロへの伝播の遅れ (#151) だけ。署名すると別の firstSeenAt になって proof に
+  // 載せられず、record まで書くと、次の cp が同じ index で衝突し (期限切れ)、正しい record を上書きする (伝播の遅れ)。
+  // 署名も保存もせずに断る。どちらなのかは、最後の署名からの経過でクライアントが見分ける。
+  if (!existing && input.checkpointIndex > 0) {
+    console.warn('[checkpoint] session record missing for a non-first checkpoint (expired or not yet propagated)');
+    return jsonResponse(
+      {
+        error: 'No signing record for this tab; it has expired or has not propagated yet',
+        code: 'SESSION_RECORD_MISSING',
+        serverTimestamp: new Date().toISOString(),
       } satisfies ErrorBody,
       409,
       responder.cors()
