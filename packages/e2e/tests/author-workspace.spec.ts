@@ -311,15 +311,16 @@ test('/author: 同じ文書を左右で開くと、空にする・元に戻す�
   const preview = editorGroup(page, 1).locator('.author-preview');
   await expect(preview).toContainText('数列の最大値を出力する。');
 
-  // 左で全文を消すと、右も空になる
+  // 左で全文を消すと、右も空になる。Monaco が処理するキーなので Control で押す: `Desktop Chrome` は Windows の UA で、
+  // Monaco は mac の上でも Ctrl+A / Ctrl+Z を待つ (ControlOrMeta だと mac では Cmd になって何も起きない。#1131)
   await editorGroup(page, 0).locator('.view-lines').click();
-  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await documentState(page, 'p1.md'))?.text).toBe('');
   await expect.poll(() => preview.innerHTML()).toBe('');
 
   // 元に戻すと、右も元の本文に戻る
-  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('Control+z');
   await expect.poll(async () => (await documentState(page, 'p1.md'))?.dirty).toBe(false);
   await expect(preview).toContainText('数列の最大値を出力する。');
 
