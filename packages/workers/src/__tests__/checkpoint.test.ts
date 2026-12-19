@@ -259,12 +259,34 @@ describe('handleSignCheckpoint', () => {
   });
 
   it('rejects non-monotonic checkpointIndex with NON_MONOTONIC', async () => {
-    await sign(makeRequest(makeInput({ checkpointIndex: 5 })));
+    await sign(makeRequest(makeInput({ checkpointIndex: 0 })));
+    expect((await sign(makeRequest(makeInput({ checkpointIndex: 5 })))).status).toBe(200);
 
     const res = await sign(makeRequest(makeInput({ checkpointIndex: 3 })));
     expect(res.status).toBe(409);
     const body = (await res.json()) as ErrorResponseBody;
     expect(body.code).toBe('NON_MONOTONIC');
+  });
+
+  it('refuses a non-first checkpoint without a session record and writes nothing (SESSION_RECORD_MISSING, #1010)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const res = await sign(makeRequest(makeInput({ checkpointIndex: 1 })));
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        code: 'SESSION_RECORD_MISSING',
+        serverTimestamp: new Date(NOW_MS).toISOString(),
+      });
+      // 署名も保存もしない (別の firstSeenAt の record を作ると、次の cp が衝突し続ける)
+      expect(kv.putCount).toBe(0);
+      // ログに ID を出さない (docs/runbook.md)
+      const logText = warnSpy.mock.calls.flat().map(String).join('\n');
+      expect(logText).toContain('session record missing');
+      expect(logText).not.toContain('test-session');
+      expect(logText).not.toContain('tab-1');
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('signs the next checkpoint when index advances', async () => {

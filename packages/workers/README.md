@@ -207,6 +207,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
 | `TOKEN_EXPIRED` | 401 | トークンの `issuedAt` から 30 日 (`SESSION_TOKEN_MAX_AGE_MS`) を超えている |
 | `NON_MONOTONIC` | 409 | `checkpointIndex` が単調増加していない |
 | `CHECKPOINT_CONFLICT` | 409 | 同一 index で内容が不一致 (冪等性が成立しない) |
+| `SESSION_RECORD_MISSING` | 409 | 2 つ目以降のチェックポイントなのに、サーバーに署名の記録が無い (最後の署名から 30 日を過ぎた、または KV の伝播の遅れ)。応答の `serverTimestamp` はサーバーの現在時刻 |
 | `TAB_LIMIT_EXCEEDED` | 429 | 1 セッションあたりのタブ数上限 (64) を超過 |
 | `SESSION_LIMIT_EXCEEDED` | 429 | (sessionId, tabId) あたりの署名数上限 (50,000) を超過 |
 | `SIGNING_KEY_NOT_CONFIGURED` | 500 | `CHECKPOINT_SIGNING_KEY_*` 未設定 |
@@ -338,7 +339,7 @@ src/
 
 | Binding | 用途 | TTL |
 |---------|---------|-----|
-| `CHECKPOINT_SESSIONS` | per-session の `firstSeenAt`, `lastCheckpointIndex`, `lastServerTimestamp`, `signedCount`, 直前 envelope (best-effort のリプレイ防止と冪等処理用) | 7 日 |
+| `CHECKPOINT_SESSIONS` | per-session の `firstSeenAt`, `lastCheckpointIndex`, `lastServerTimestamp`, `signedCount`, 直前 envelope (best-effort のリプレイ防止と冪等処理用) | 30 日 (署名のたびに延びる) |
 
 ## 依存関係
 

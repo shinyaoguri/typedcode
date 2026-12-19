@@ -22,6 +22,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 |---|---|---|
 | `/api/checkpoint/sign` が 503 `SESSION_STATE_UNAVAILABLE` | KV の読み取り失敗、または record が不正形 | [3](#3-保存エラー-kv) |
 | `/api/checkpoint/sign` が 503 `SESSION_PERSIST_FAILED` | タブの初回署名で KV の書き込みに失敗 (#1005 はこれ) | [3](#3-保存エラー-kv) |
+| `/api/checkpoint/sign` が 409 `SESSION_RECORD_MISSING` | 最後の署名から 30 日を過ぎて再開したタブ、または KV の伝播の遅れ (こちらは再送で通る) | [kv.md「record が無いとき」](kv.md#record-が無いとき-1010) |
 | `/api/checkpoint/sign` が 200 なのに署名が足りない | 2 回目以降の書き込み失敗 (応答は正常と同じ)、または editor が再送を諦めた | [3](#3-保存エラー-kv)・[5](#5-提出物の署名不足) |
 | `/api/session/start` が 503 | Turnstile の siteverify に届かない (`[session/start] Turnstile verification unavailable:`) | [2](#2-http-ステータスとログを集める) |
 | 429 で、本文が JSON の `code` (`TAB_LIMIT_EXCEEDED` / `SESSION_LIMIT_EXCEEDED`) | Worker の per-session の上限 ([api.md](api.md) のエラーコード) | [4](#4-http-429) |
