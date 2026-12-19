@@ -10,18 +10,21 @@
  * リポジトリに置く。**見えるようにするだけで、重なっても止めない** (止めるのは #1120 のスコープ外)。
  *
  * **読むだけで、何も書き換えない**。`gh` には固定の引数しか渡さない (`--paths` の値は照合にだけ使う)。
- * 呼ぶのは次の 3 つだけ:
- *   - `gh pr list --state open --json …files` — open な PR とその変更ファイル
- *   - `gh issue list --state open --label "status: in progress"` — 着手中の Issue
- *   - `gh api --paginate repos/{owner}/{repo}/pulls/<N>/files` (GET) — 下の「100 件の上限」を超えた PR だけ
+ * 呼ぶのは REST の GET (`gh api repos/{owner}/{repo}/…`) だけで、次の 4 つ:
+ *   - `pulls?state=open` — open な PR
+ *   - `pulls/<N>` — その PR の変更ファイルの数 (`changed_files`。一覧の応答には無い)
+ *   - `pulls/<N>/files` — その PR の変更ファイル
+ *   - `issues?state=open&labels=status: in progress` — 着手中の Issue
  *
  * 罠:
- *   - `gh pr list --json files` は 1 PR あたり 100 件で切れる (gh 2.105.0 で、変更 168 件の #930 が 100 件しか
- *     返らないのを確かめた)。`changedFiles` が上回る PR だけ REST で全件を引き直す。REST も 3,000 件で
- *     切れるので、それでも欠ける PR は「全部は読めていない」と出し、`--paths` で当たらなくても
- *     「重なりなし」とは言わない
+ *   - **`gh pr` / `gh issue` / `gh api graphql` を使わない**。どれも GraphQL で、クラウドの Claude Code の
+ *     セッションでは 403 で断られる (#1134)
+ *   - ページは `page=N` で回す。`gh api --paginate` は 1 ページ目で黙って止まることがある (#1134)
+ *   - REST の変更ファイルは 1 PR あたり 3,000 件で切れる。`changed_files` に足りない PR は「全部は
+ *     読めていない」と出し、`--paths` で当たらなくても「重なりなし」とは言わない
+ *   - REST の Issue の一覧には PR が混ざる (`pull_request` を持つものを除く)
  *   - PR・Issue の件数が上限 (LIST_LIMIT) に届いたら、取りこぼしとして失敗にする (黙って欠けた一覧を出さない)
- *   - 変更ファイルは変更後のパスだけ (リネームの移動元は GraphQL の files に無い)
+ *   - 変更ファイルは変更後のパスだけ (リネームの移動元 `previous_filename` は見ない)
  *   - `--paths` の照合は**パスの区切りで**前方一致する。`packages/verify` は `packages/verify/…` に当たり、
  *     `packages/verify-cli/…` には当たらない (文字の前方一致だと名前の重なるパッケージを誤って拾う)
  *
@@ -43,8 +46,10 @@ import { CLAIM_LABEL } from './claim-stall.mjs';
 
 /** 1 回で引く PR・Issue の上限。届いたら取りこぼしとして失敗にする。 */
 export const LIST_LIMIT = 500;
-/** `gh pr list --json` で引く項目。 */
-const PR_FIELDS = 'number,title,headRefName,isDraft,changedFiles,files';
+/** 1 PR あたりの変更ファイルの上限。REST はこれより先を返さない。 */
+const FILE_LIMIT = 3000;
+/** 1 ページの件数 (REST の上限)。 */
+const PER_PAGE = 100;
 /** `gh` の出力の上限 (execFileSync の既定 1 MiB では、PR が多いと JSON が切れる)。 */
 const MAX_BUFFER = 64 * 1024 * 1024;
 
@@ -107,54 +112,48 @@ export function parseArgs(argv) {
 }
 
 /**
+ * REST の一覧を `page=N` で回して引く。`limit` 件に届いたらそこで止める。
+ *
+ * @param {(args: string[]) => string} gh
+ * @param {string} path `repos/{owner}/{repo}/` の後ろ (クエリは含めない)
+ * @param {Record<string, string>} query
+ * @param {number} limit
+ * @returns {any[]}
+ */
+function fetchList(gh, path, query, limit) {
+  const items = [];
+  for (let page = 1; items.length < limit; page += 1) {
+    const params = new URLSearchParams({ ...query, per_page: String(PER_PAGE), page: String(page) });
+    const batch = JSON.parse(gh(['api', `repos/{owner}/{repo}/${path}?${params}`]));
+    items.push(...batch);
+    if (batch.length < PER_PAGE) break;
+  }
+  return items;
+}
+
+/**
  * open な PR と着手中の Issue を `gh` で引く。
  *
  * @param {(args: string[]) => string} gh `gh` を引数で呼んで stdout を返す (失敗は例外)
  * @returns {{ prs: InflightPr[], issues: ClaimedIssue[] }}
  */
 export function collect(gh) {
-  const rawPrs = JSON.parse(gh(['pr', 'list', '--state', 'open', '--limit', String(LIST_LIMIT), '--json', PR_FIELDS]));
+  const rawPrs = fetchList(gh, 'pulls', { state: 'open' }, LIST_LIMIT);
   if (rawPrs.length >= LIST_LIMIT) throw new Error(`open な PR が上限 ${LIST_LIMIT} 件に届いた (取りこぼしうる)`);
-  const rawIssues = JSON.parse(
-    gh([
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--label',
-      CLAIM_LABEL,
-      '--limit',
-      String(LIST_LIMIT),
-      '--json',
-      'number,title',
-    ])
-  );
+  const rawIssues = fetchList(gh, 'issues', { state: 'open', labels: CLAIM_LABEL }, LIST_LIMIT);
   if (rawIssues.length >= LIST_LIMIT) {
     throw new Error(`${CLAIM_LABEL} の Issue が上限 ${LIST_LIMIT} 件に届いた (取りこぼしうる)`);
   }
 
   const prs = rawPrs
     .map((pr) => {
-      let files = (pr.files ?? []).map((file) => file.path);
-      const changedFiles = Number.isInteger(pr.changedFiles) ? pr.changedFiles : files.length;
-      if (changedFiles > files.length) {
-        // GraphQL の files は 100 件で切れる。REST (上限 3,000 件) で引き直す
-        const all = gh([
-          'api',
-          '--paginate',
-          `repos/{owner}/{repo}/pulls/${pr.number}/files?per_page=100`,
-          '--jq',
-          '.[].filename',
-        ])
-          .split('\n')
-          .filter(Boolean);
-        if (all.length > files.length) files = all;
-      }
+      const changedFiles = JSON.parse(gh(['api', `repos/{owner}/{repo}/pulls/${pr.number}`])).changed_files;
+      const files = fetchList(gh, `pulls/${pr.number}/files`, {}, FILE_LIMIT).map((file) => file.filename);
       return {
         number: pr.number,
         title: pr.title ?? '',
-        branch: pr.headRefName ?? '',
-        draft: Boolean(pr.isDraft),
+        branch: pr.head?.ref ?? '',
+        draft: Boolean(pr.draft),
         files,
         changedFiles,
         complete: files.length >= changedFiles,
@@ -162,6 +161,7 @@ export function collect(gh) {
     })
     .sort((a, b) => a.number - b.number);
   const issues = rawIssues
+    .filter((issue) => !issue.pull_request)
     .map((issue) => ({ number: issue.number, title: issue.title ?? '' }))
     .sort((a, b) => a.number - b.number);
   return { prs, issues };

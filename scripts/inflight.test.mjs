@@ -4,7 +4,8 @@
  * ルートに vitest の設定が無いので node:test で書く。実行: `node --test scripts/inflight.test.mjs`
  * (`npm run check:fast` の `node --test 'scripts/*.test.mjs'` に自動で乗る)。
  * CLI は PATH の先頭に置いた偽の `gh` (fixture を返し、呼ばれた引数を記録するだけ) に対して走らせる
- * (nightly-gate.test.mjs と同じ型)。`gh` が無いときは、PATH を空のディレクトリだけにする。
+ * (nightly-gate.test.mjs と同じ型)。偽の `gh` は、クラウドのセッションと同じく GraphQL を使う呼び出しを
+ * 403 で断る (#1134)。`gh` が無いときは、PATH を空のディレクトリだけにする。
  */
 
 import assert from 'node:assert/strict';
@@ -19,21 +20,52 @@ import { LIST_LIMIT, normalizePath, parseArgs, touches, UsageError } from './inf
 const SCRIPT = fileURLToPath(new URL('./inflight.mjs', import.meta.url));
 const CLAIM_LABEL = 'status: in progress';
 
-/** 偽の gh: 引数の前方一致で fixture の規則を選んで返し、呼ばれた引数を 1 行ずつ記録する。 */
+/**
+ * 偽の gh。呼ばれた引数を 1 行ずつ記録し、fixture を REST の応答の形で返す。実物に合わせてあるところ:
+ *   - `pr` / `issue` / `api graphql` は 403 (クラウドのセッションの振る舞い)
+ *   - 1 ページは per_page 件 (既定 30、上限 100) で、続きがあることは応答の本文からは分からない
+ *   - PR の一覧に `changed_files` は無い (PR 1 件の応答にだけある)
+ *   - 変更ファイルは 3,000 件で打ち切られる
+ *   - Issue の一覧には PR が混ざる (`pull_request` を持つ)
+ * `failures` は引数の前方一致で選び、fixture より先に当てる。
+ */
 const FAKE_GH = `#!/usr/bin/env node
 const { appendFileSync, readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(process.env.INFLIGHT_GH_LOG, JSON.stringify(args) + '\\n');
-const rules = JSON.parse(readFileSync(process.env.INFLIGHT_GH_FIXTURE, 'utf8'));
-const rule = rules.find((r) => r.match.every((m, i) => args[i] === m));
-if (!rule) {
-  process.stderr.write('fake gh: no rule for ' + args.join(' '));
-  process.exitCode = 99;
-} else {
-  if (rule.stderr) process.stderr.write(rule.stderr);
-  if (rule.stdout) process.stdout.write(rule.stdout);
-  process.exitCode = rule.status ?? 0;
+const { prs, issues, failures } = JSON.parse(readFileSync(process.env.INFLIGHT_GH_FIXTURE, 'utf8'));
+
+function fail(stderr, status) {
+  process.stderr.write(stderr);
+  process.exitCode = status;
 }
+function respond() {
+  const failure = failures.find((f) => f.match.every((m, i) => (args[i] ?? '').startsWith(m)));
+  if (failure) return fail(failure.stderr, failure.status);
+  if (args[0] !== 'api' || args[1] === 'graphql') {
+    return fail('HTTP 403: GitHub GraphQL is not available from Claude Code sessions', 1);
+  }
+  const [path, query] = args[1].split('?');
+  const params = new URLSearchParams(query);
+  const perPage = Math.min(Number(params.get('per_page') ?? 30), 100);
+  const page = Number(params.get('page') ?? 1);
+  const send = (body) => process.stdout.write(JSON.stringify(body));
+  const sendPage = (items) => send(items.slice((page - 1) * perPage, page * perPage));
+  const listed = ({ files, changed_files, ...rest }) => rest;
+
+  const root = 'repos/{owner}/{repo}/';
+  if (path === root + 'pulls' && params.get('state') === 'open') return sendPage(prs.map(listed));
+  if (path === root + 'issues' && params.get('state') === 'open') {
+    return sendPage(issues.filter((issue) => issue.labels.some((label) => label.name === params.get('labels'))));
+  }
+  const [, number, files] = path.match(/[/]pulls[/]([0-9]+)([/]files)?$/) ?? [];
+  const pr = prs.find((candidate) => candidate.number === Number(number));
+  if (!pr) return fail('fake gh: no response for ' + args.join(' '), 99);
+  if (files) return sendPage(pr.files.slice(0, 3000).map((filename) => ({ filename, status: 'modified' })));
+  const { files: _, ...detail } = pr;
+  return send(detail);
+}
+respond();
 `;
 
 let work;
@@ -48,17 +80,22 @@ before(() => {
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
-/** gh pr list の 1 件。files は変更後のパスの配列。 */
+/** open な PR の 1 件。files は変更後のパスの配列。 */
 function pr(number, files, extra = {}) {
   return {
     number,
     title: `title ${number}`,
-    headRefName: `feat/pr-${number}`,
-    isDraft: false,
-    changedFiles: files.length,
-    files: files.map((path) => ({ path, additions: 1, deletions: 0 })),
+    head: { ref: `feat/pr-${number}` },
+    draft: false,
+    changed_files: files.length,
+    files,
     ...extra,
   };
+}
+
+/** 着手印の付いた Issue の 1 件。 */
+function issue(number, title, extra = {}) {
+  return { number, title, labels: [{ name: CLAIM_LABEL }], ...extra };
 }
 
 /** `n` 個の連番のファイル (dir/f000.ts …)。 */
@@ -67,20 +104,12 @@ function manyFiles(dir, n) {
 }
 
 /**
- * fixture の規則を作る。
+ * 偽の gh の fixture を作る。
  *
- * @param {{ prs?: object[], issues?: object[], api?: Record<number, string[]>, rules?: object[] }} spec
+ * @param {{ prs?: object[], issues?: object[], failures?: { match: string[], stderr: string, status: number }[] }} spec
  */
-function rules({ prs = [], issues = [], api = {}, rules: extra = [] }) {
-  return [
-    ...extra,
-    { match: ['pr', 'list'], stdout: JSON.stringify(prs) },
-    { match: ['issue', 'list'], stdout: JSON.stringify(issues) },
-    ...Object.entries(api).map(([number, files]) => ({
-      match: ['api', '--paginate', `repos/{owner}/{repo}/pulls/${number}/files?per_page=100`],
-      stdout: `${files.join('\n')}\n`,
-    })),
-  ];
+function fixture({ prs = [], issues = [], failures = [] }) {
+  return { prs, issues, failures };
 }
 
 let runCount = 0;
@@ -88,18 +117,18 @@ let runCount = 0;
  * CLI を走らせる。
  *
  * @param {string[]} args
- * @param {object[] | null} fixture null なら gh を PATH に置かない
+ * @param {object | null} data fixture() の値。null なら gh を PATH に置かない
  */
-function run(args, fixture) {
+function run(args, data) {
   runCount += 1;
   const fixturePath = join(work, `fixture-${runCount}.json`);
   const logPath = join(work, `log-${runCount}.jsonl`);
-  writeFileSync(fixturePath, JSON.stringify(fixture ?? []));
+  writeFileSync(fixturePath, JSON.stringify(data ?? {}));
   writeFileSync(logPath, '');
   const result = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: 'utf8',
     env: {
-      PATH: fixture ? `${bin}${delimiter}${process.env.PATH}` : emptyBin,
+      PATH: data ? `${bin}${delimiter}${process.env.PATH}` : emptyBin,
       INFLIGHT_GH_FIXTURE: fixturePath,
       INFLIGHT_GH_LOG: logPath,
     },
@@ -111,33 +140,35 @@ function run(args, fixture) {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, calls };
 }
 
-/** 呼ばれた gh がすべて読み取り (pr list / issue list / GET の api) か。 */
+/** 呼ばれた gh がすべて REST の GET (`gh api <パス>` だけで、ほかの引数が無い) か。 */
 function assertReadOnly(calls) {
   assert.ok(calls.length > 0, 'gh が呼ばれていない');
   for (const call of calls) {
-    const [command, sub] = call;
-    if (command === 'api') {
-      const writes = call.filter((arg) => /^(-X|--method|-f|-F|--field|--raw-field|--input)$/.test(arg));
-      assert.deepEqual(writes, [], `書き込みうる api の呼び出し: ${call.join(' ')}`);
-    } else {
-      assert.ok(['pr', 'issue'].includes(command) && sub === 'list', `読み取りでない呼び出し: ${call.join(' ')}`);
-    }
+    assert.ok(
+      call.length === 2 && call[0] === 'api' && call[1].startsWith('repos/'),
+      `REST の GET でない呼び出し: ${call.join(' ')}`
+    );
   }
+}
+
+/** 呼ばれた api のうち、パス (`?` の前) が `suffix` で終わるものの `page`。 */
+function pagesOf(calls, suffix) {
+  return calls
+    .map((call) => call[1].split('?'))
+    .filter(([path]) => path === `repos/{owner}/{repo}/${suffix}`)
+    .map(([, query]) => Number(new URLSearchParams(query).get('page')));
 }
 
 const PRS = [
   pr(1111, ['packages/verify/src/charts/IntegratedChart.ts', 'packages/verify/src/ui/AppController.ts']),
-  pr(1102, ['packages/editor/src/main.ts'], { isDraft: true, headRefName: 'fix/editor-main' }),
+  pr(1102, ['packages/editor/src/main.ts'], { draft: true, head: { ref: 'fix/editor-main' } }),
   pr(1093, ['packages/verify-cli/src/index.ts']),
 ];
-const ISSUES = [
-  { number: 1120, title: 'inflight の一覧' },
-  { number: 1119, title: 'SessionStart フック' },
-];
+const ISSUES = [issue(1120, 'inflight の一覧'), issue(1119, 'SessionStart フック')];
 
 describe('node scripts/inflight.mjs (引数なし)', () => {
   it('open な PR の番号・ブランチ・変更ファイルと、着手中の Issue を出す', () => {
-    const result = run([], rules({ prs: PRS, issues: ISSUES }));
+    const result = run([], fixture({ prs: PRS, issues: ISSUES }));
     assert.equal(result.status, 0, result.stderr);
     const out = result.stdout;
     assert.match(out, /^open な PR: 3 件$/m);
@@ -152,13 +183,22 @@ describe('node scripts/inflight.mjs (引数なし)', () => {
     assert.match(out, /^#1119 SessionStart フック$/m);
     assert.match(out, /^#1120 inflight の一覧$/m);
     assertReadOnly(result.calls);
-    // 着手中の Issue はラベルで絞って引く
-    const issueCall = result.calls.find(([command]) => command === 'issue');
-    assert.equal(issueCall[issueCall.indexOf('--label') + 1], CLAIM_LABEL);
+  });
+
+  it('着手印の無い Issue と、着手印の付いた PR は、着手中の Issue に数えない', () => {
+    const issues = [
+      ...ISSUES,
+      issue(1001, '印の無い Issue', { labels: [{ name: 'bug' }] }),
+      issue(1002, '印の付いた PR', { pull_request: { url: 'https://api.github.com/…/pulls/1002' } }),
+    ];
+    const result = run([], fixture({ issues }));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^着手中の Issue \(status: in progress\): 2 件$/m);
+    assert.doesNotMatch(result.stdout, /#1001|#1002/);
   });
 
   it('PR も Issue も無ければ「なし」と出す', () => {
-    const result = run([], rules({}));
+    const result = run([], fixture({}));
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^open な PR: なし$/m);
     assert.match(result.stdout, /^着手中の Issue \(status: in progress\): なし$/m);
@@ -167,7 +207,7 @@ describe('node scripts/inflight.mjs (引数なし)', () => {
 
 describe('node scripts/inflight.mjs --paths', () => {
   it('そのパスに触っている open な PR と、触っているファイルだけを出す', () => {
-    const result = run(['--paths', 'packages/verify/src/charts'], rules({ prs: PRS, issues: ISSUES }));
+    const result = run(['--paths', 'packages/verify/src/charts'], fixture({ prs: PRS, issues: ISSUES }));
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^触っている open な PR: 1 件$/m);
     assert.match(result.stdout, /^#1111 feat\/pr-1111 title 1111$/m);
@@ -181,7 +221,7 @@ describe('node scripts/inflight.mjs --paths', () => {
   it('複数のパスを受け取り、どれかに触っている PR を出す (ファイルそのものも当たる)', () => {
     const result = run(
       ['--paths', 'packages/editor/src/main.ts', 'packages/verify/src/ui/'],
-      rules({ prs: PRS, issues: ISSUES })
+      fixture({ prs: PRS, issues: ISSUES })
     );
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^触っている open な PR: 2 件$/m);
@@ -191,14 +231,14 @@ describe('node scripts/inflight.mjs --paths', () => {
   });
 
   it('触っている PR が無ければ「重なりなし」と出して 0 で終わる', () => {
-    const result = run(['--paths', 'packages/workers'], rules({ prs: PRS, issues: ISSUES }));
+    const result = run(['--paths', 'packages/workers'], fixture({ prs: PRS, issues: ISSUES }));
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^重なりなし: 指定したパスに触っている open な PR は無い \(open な PR 3 件を見た\)$/m);
     assert.doesNotMatch(result.stdout, /#1111|#1102|#1093/);
   });
 
   it('パスの区切りで照合する (packages/verify は packages/verify-cli に当たらない)', () => {
-    const result = run(['--paths', './packages/verify/'], rules({ prs: PRS }));
+    const result = run(['--paths', './packages/verify/'], fixture({ prs: PRS }));
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^指定したパス: packages\/verify$/m);
     assert.match(result.stdout, /^#1111 /m);
@@ -206,41 +246,69 @@ describe('node scripts/inflight.mjs --paths', () => {
   });
 });
 
-describe('GraphQL の files が 100 件で切れる PR', () => {
-  const first100 = manyFiles('packages/shared/src', 100);
-  const all150 = [...first100, ...manyFiles('packages/author/src', 50)];
-  const big = pr(930, first100, { changedFiles: 150 });
-
-  it('changedFiles が上回る PR だけ REST で全件を引き直し、101 件目以降も照合する', () => {
-    const result = run(
-      ['--paths', 'packages/author/src/f0042.ts'],
-      rules({ prs: [big, PRS[0]], api: { 930: all150 } })
-    );
+describe('100 件を超える一覧', () => {
+  it('open な PR をページを回して全件引く', () => {
+    const prs = Array.from({ length: 101 }, (_, i) => pr(i + 1, [`src/f${i + 1}.ts`]));
+    const result = run(['--paths', 'src/f101.ts'], fixture({ prs }));
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^#930 /m);
-    assert.match(result.stdout, /^ {4}packages\/author\/src\/f0042\.ts$/m);
-    const apiCalls = result.calls.filter(([command]) => command === 'api');
-    assert.deepEqual(
-      apiCalls.map((call) => call[2]),
-      ['repos/{owner}/{repo}/pulls/930/files?per_page=100']
-    );
+    assert.match(result.stdout, /^#101 feat\/pr-101 title 101$/m);
+    assert.deepEqual(pagesOf(result.calls, 'pulls'), [1, 2]);
     assertReadOnly(result.calls);
   });
 
-  it('REST でも全部は読めない PR は、当たらなくても「重なりなし」と言わずに名指しする', () => {
-    const huge = pr(931, first100, { changedFiles: 3500 });
-    const result = run(['--paths', 'packages/workers'], rules({ prs: [huge], api: { 931: all150 } }));
+  it('着手中の Issue をページを回して全件引く', () => {
+    const issues = Array.from({ length: 201 }, (_, i) => issue(i + 1, `issue ${i + 1}`));
+    const result = run([], fixture({ issues }));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^着手中の Issue \(status: in progress\): 201 件$/m);
+    assert.match(result.stdout, /^#201 issue 201$/m);
+    assert.deepEqual(pagesOf(result.calls, 'issues'), [1, 2, 3]);
+  });
+
+  it('1 つの PR の変更ファイルをページを回して全件引き、101 件目以降も照合する', () => {
+    const files = [...manyFiles('packages/shared/src', 100), ...manyFiles('packages/author/src', 50)];
+    const result = run(['--paths', 'packages/author/src/f0042.ts'], fixture({ prs: [pr(930, files), PRS[0]] }));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^#930 feat\/pr-930 title 930$/m);
+    assert.match(result.stdout, /^ {4}packages\/author\/src\/f0042\.ts$/m);
+    assert.deepEqual(pagesOf(result.calls, 'pulls/930/files'), [1, 2]);
+    assert.deepEqual(pagesOf(result.calls, 'pulls/1111/files'), [1]);
+    assertReadOnly(result.calls);
+  });
+
+  it('ちょうど 100 件でも、取りこぼしも止まらなくなることも無い', () => {
+    const result = run([], fixture({ prs: [pr(930, manyFiles('src', 100))] }));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^ {4}src\/f0099\.ts$/m);
+    assert.doesNotMatch(result.stdout, /全部は読めなかった/);
+    assert.deepEqual(pagesOf(result.calls, 'pulls/930/files'), [1, 2]);
+  });
+});
+
+describe('変更ファイルを全部は読めない PR', () => {
+  // REST の files は 3,000 件で打ち切られる
+  const huge = pr(931, manyFiles('packages/shared/src', 3500));
+
+  it('当たらなくても「重なりなし」と言わずに名指しする', () => {
+    const result = run(['--paths', 'packages/workers'], fixture({ prs: [huge] }));
     assert.equal(result.status, 0, result.stderr);
     assert.doesNotMatch(result.stdout, /^重なりなし:/m);
     assert.match(result.stdout, /読めた範囲では重なりなし/);
     assert.match(result.stdout, /^変更ファイルを全部は読めなかった PR: #931 /m);
+    assert.equal(pagesOf(result.calls, 'pulls/931/files').length, 30, '打ち切られる件数より先のページは引かない');
   });
 
-  it('一覧でも、全部は読めなかった PR に読めた件数を添える', () => {
-    const huge = pr(931, first100, { changedFiles: 3500 });
-    const result = run([], rules({ prs: [huge], api: { 931: all150 } }));
+  it('一覧でも、読めた件数を添える', () => {
+    const result = run([], fixture({ prs: [huge] }));
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^#931 feat\/pr-931 title 931 \(変更 3500 件のうち 150 件だけ読めた\)$/m);
+    assert.match(result.stdout, /^#931 feat\/pr-931 title 931 \(変更 3500 件のうち 3000 件だけ読めた\)$/m);
+  });
+
+  it('ページが途中で途切れて件数が足りないときも名指しする', () => {
+    const short = pr(932, manyFiles('packages/shared/src', 100), { changed_files: 168 });
+    const result = run(['--paths', 'packages/workers'], fixture({ prs: [short] }));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^変更ファイルを全部は読めなかった PR: #932 /m);
   });
 });
 
@@ -255,10 +323,10 @@ describe('読めなかったときは非 0 で終わる', () => {
   it('gh が認証されていなければ (exit 4)、gh auth login を案内して 1 で終わる', () => {
     const result = run(
       ['--paths', 'packages/verify'],
-      rules({
-        rules: [
+      fixture({
+        failures: [
           {
-            match: ['pr', 'list'],
+            match: ['api'],
             stderr: 'To get started with GitHub CLI, please run:  gh auth login\n',
             status: 4,
           },
@@ -271,24 +339,35 @@ describe('読めなかったときは非 0 で終わる', () => {
   });
 
   it('gh のその他の失敗は stderr を添えて 1 で終わる', () => {
-    const result = run([], rules({ rules: [{ match: ['issue', 'list'], stderr: 'HTTP 502', status: 1 }] }));
+    const result = run(
+      [],
+      fixture({ failures: [{ match: ['api', 'repos/{owner}/{repo}/issues'], stderr: 'HTTP 502', status: 1 }] })
+    );
     assert.equal(result.status, 1);
     assert.match(result.stderr, /`gh` が失敗した: HTTP 502/);
   });
 
   it('PR が上限の件数に届いたら、取りこぼしとして 1 で終わる (黙って欠けた一覧を出さない)', () => {
     const prs = Array.from({ length: LIST_LIMIT }, (_, i) => pr(i + 1, []));
-    const result = run(['--paths', 'packages/verify'], rules({ prs }));
+    const result = run(['--paths', 'packages/verify'], fixture({ prs }));
     assert.equal(result.status, 1);
-    assert.match(result.stderr, new RegExp(`上限 ${LIST_LIMIT} 件に届いた`));
+    assert.match(result.stderr, new RegExp(`open な PR が上限 ${LIST_LIMIT} 件に届いた`));
     assert.doesNotMatch(result.stdout, /重なりなし/);
+  });
+
+  it('着手中の Issue が上限の件数に届いたときも、取りこぼしとして 1 で終わる', () => {
+    const issues = Array.from({ length: LIST_LIMIT }, (_, i) => issue(i + 1, ''));
+    const result = run([], fixture({ issues }));
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, new RegExp(`Issue が上限 ${LIST_LIMIT} 件に届いた`));
+    assert.equal(result.stdout, '');
   });
 });
 
 describe('引数の誤りは 2 で終わる', () => {
   for (const args of [['--paths'], ['packages/verify'], ['--paths', '/abs/path'], ['--paths', 'a', '--json']]) {
     it(`${JSON.stringify(args)}`, () => {
-      const result = run(args, rules({}));
+      const result = run(args, fixture({}));
       assert.equal(result.status, 2, result.stderr);
       assert.match(result.stderr, /使い方:/);
       assert.deepEqual(result.calls, [], 'gh を呼ぶ前に止まる');
@@ -296,7 +375,7 @@ describe('引数の誤りは 2 で終わる', () => {
   }
 
   it('--help は使い方を出して 0 で終わる', () => {
-    const result = run(['--help'], rules({}));
+    const result = run(['--help'], fixture({}));
     assert.equal(result.status, 0);
     assert.match(result.stdout, /使い方:/);
     assert.deepEqual(result.calls, []);

@@ -68,6 +68,6 @@ node scripts/inflight.mjs                                                       
 node scripts/inflight.mjs --paths <触るつもりのパス>...                            # そのパスに触っている open な PR (無ければ「重なりなし」)
 ```
 
-`gh pr list --json files` を手で引くと、既定で 30 件・1 PR あたり 100 ファイルで黙って切れます。[scripts/inflight.mjs](../scripts/inflight.mjs) は切れた分を引き直し、引けなかった PR はそう名指しします (#1120)。
+`gh pr list --json files` を手で引くと、既定で 30 件・1 PR あたり 100 ファイルで黙って切れます。[scripts/inflight.mjs](../scripts/inflight.mjs) は REST の `gh api` でページを回して全件を引き、引けなかった PR はそう名指しします (#1120)。GraphQL を断られるクラウドのセッションでも動きます (#1134)。
 
 他が持っている Issue、in-flight の PR と触るファイルが重なる Issue、同じ親の鎖で先行がまだマージされていない Issue は避けます。
