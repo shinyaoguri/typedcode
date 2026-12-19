@@ -39,7 +39,7 @@ jobs:
 
           # 許可 type は CONTRIBUTING.md / AGENTS.md の規約に合わせる。
           # 増減させるときは 3 箇所 (ここ / CONTRIBUTING.md / AGENTS.md) を揃えること。
-          types='feat|fix|docs|refactor|test|chore|ci'
+          types='feat|fix|docs|refactor|test|chore|ci|perf|build'
 
           # <type>(<scope>)!: <要約>
           #   - (<scope>) は省略可
@@ -57,7 +57,7 @@ jobs:
           escaped="${escaped//$'\r'/%0D}"
           escaped="${escaped//$'\n'/%0A}"
 
-          echo "::error title=PR title is not Conventional Commits::PR タイトルが Conventional Commits 形式ではありません。%0A%0A期待する形式: <type>(<scope>): <要約>%0A  - (<scope>) は省略可 (例: feat: ...)%0A  - 破壊的変更は ! を付ける (例: feat!: ... / feat(shared)!: ...)%0A  - 要約は空にできない%0A許可 type: feat, fix, docs, refactor, test, chore, ci%0A実際のタイトル: ${escaped}%0A%0A例: feat(editor): キーストローク記録を追加 / fix: PoSW の競合を解消 / feat!: 証明フォーマットを変更%0Asquash merge では PR タイトルがマージコミットのメッセージになります (CONTRIBUTING.md)。"
+          echo "::error title=PR title is not Conventional Commits::PR タイトルが Conventional Commits 形式ではありません。%0A%0A期待する形式: <type>(<scope>): <要約>%0A  - (<scope>) は省略可 (例: feat: ...)%0A  - 破壊的変更は ! を付ける (例: feat!: ... / feat(shared)!: ...)%0A  - 要約は空にできない%0A許可 type: feat, fix, docs, refactor, test, chore, ci, perf, build%0A実際のタイトル: ${escaped}%0A%0A例: feat(editor): キーストローク記録を追加 / fix: PoSW の競合を解消 / feat!: 証明フォーマットを変更%0Asquash merge では PR タイトルがマージコミットのメッセージになります (CONTRIBUTING.md)。"
 
           {
             echo "## PR タイトルが Conventional Commits 形式ではありません"
