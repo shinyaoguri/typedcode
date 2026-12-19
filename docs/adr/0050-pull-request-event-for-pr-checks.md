@@ -1,6 +1,6 @@
 # ADR-0050: PR の検査は pull_request で走らせ、pull_request_target は labeler だけに許可する
 
-- **Status**: Accepted
+- **Status**: Accepted (#685)
 - **Date**: 2026-11-10
 - **Deciders**: shinyaoguri (#685 のコメントで決定)
 - **PR / Commit**: #685 を閉じる PR
