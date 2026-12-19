@@ -238,6 +238,8 @@ const editor: MonacoEditor = monaco.editor.create(editorContainer, {
   scrollBeyondLastLine: false,
   wordWrap: 'on',
   wrappingIndent: 'indent',
+  // 外からの文字列のドロップは editor/externalTextDrop.ts が入れる (標準のドロップはコードを壊す。#1167)
+  dropIntoEditor: { enabled: false },
 });
 
 // E2E テスト専用フック (dev ビルドのみ。本番では import.meta.env.DEV=false で除去される)。
