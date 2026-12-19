@@ -20,7 +20,7 @@
 
 ## 権限設定 (`.claude/settings.json`) の保証範囲
 
-リポジトリが配る `.claude/settings.json` は、確認なしで通す読み取りコマンド (allow) と、常に拒否する操作 (deny) の一覧です (#688)。個人の設定 (`settings.local.json` や `~/.claude/`) は書き換えません。
+リポジトリが配る `.claude/settings.json` は、確認なしで通す読み取りコマンド (allow) と、常に拒否する操作 (deny) の一覧です (#688)。個人の設定 (`settings.local.json` や `~/.claude/`) は書き換えません。ほかに、クラウドのセッションでだけ依存・ブラウザ・ロケールを整える SessionStart フックを置いています (#1119。[docs/agent-environment.md](docs/agent-environment.md)「クラウドのセッションで自動で整うもの」)。
 
 - **allow に入れるのは、コマンド名だけで読み取りと分かるもの** (`gh pr view`・`gh issue list` など)。`gh api` は入れない。allow の規則はコマンド文字列の接頭辞に一致するので、`-X PATCH`・`-f`・GraphQL の mutation が後ろに付けば、同じ接頭辞のまま書き込みになる (接頭辞では GET に絞れない)。`gh api` の呼び出しと Issue / PR の更新は、そのつどの承認 (通常の許可経路) を通す
 - **deny が止めるのは Claude Code 自身のツール呼び出し**。deploy・鍵生成・破壊的な git 操作は、その文字列で始まる Bash コマンドを拒否する。`Read(.env)` などの deny は、Read ツールと、Bash のうち Claude Code がファイル操作と認識するもの (`cat`・リダイレクトなど) を止める。許可されたコマンドの子プロセス (`npm run dev` が起動する vite や wrangler など) が同じファイルを読むことは止めない
