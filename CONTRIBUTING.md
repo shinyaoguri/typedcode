@@ -59,14 +59,15 @@ git push -u origin feat/my-change
 gh pr create --fill
 
 # 4. CI 通過 + セルフレビュー後、Squash and Merge → 掃除
-#    (main が先へ進んでいたら、先に gh pr update-branch でブランチを更新して CI を待つ。下の箇条書き)
+#    (main が先へ進んでいても、衝突していなければ更新は要らない。下の箇条書き)
 gh pr merge --squash --delete-branch
 ```
 
 - **PR は小さく** (目安 ±400 行)。1 PR = 1 つの関心事。
 - **PR タイトルも Conventional Commits 形式にする**。Squash and Merge では PR タイトルがマージコミットのメッセージになります。
 - マージ前に lint / type check / test / build が緑であること (main は required status checks で強制)。手元では `npm run check` で同じ検査を回せる。
-- **必須チェックは、最新の main を取り込んだ状態で緑であること** (ruleset の strict。[ADR-0034](docs/adr/0034-replace-manual-verification-with-automated-tests.md) の決定 6)。自分の PR より後に別の PR が main へ入ると、緑だった PR も「ブランチが古い」としてマージできなくなる。`gh pr update-branch` (PR 番号を省くと今いるブランチの PR。GitHub 上で main を merge する) か、手元で `git fetch origin && git merge origin/main && git push` でブランチを更新し、CI が回り直すのを待ってからマージする。squash merge なので、PR のブランチに merge コミットが入っても main の履歴は直線のまま。並行して PR を出しているときは、マージする順を決めて 1 本ずつ更新すると、CI の回り直し (e2e は約 20 分) が少なくて済む。
+- **main が先へ進んでも、衝突していなければブランチを更新しなくてよい** ([ADR-1155](docs/adr/1155-recheck-open-prs-when-main-advances.md))。代わりに、main が進むたびに `merge-recheck.yml` が開いている PR を新しい main に重ねて `npm run check:fast` と同じ検査を回し直し、組み合わせで落ちる PR の auto-merge を外してコメントする。コメントが付いたら main を取り込んで直し、auto-merge を掛け直す。このワークフローが赤いのは「止めた PR がある」印で、main が壊れた印ではない。e2e は回し直さないので、e2e でしか分からない組み合わせの事故は main の CI で見つかる (staging への公開はそこで止まる)
+- **衝突したら main を merge で取り込む**。手元で `git fetch origin && git merge origin/main` して解き、push する。衝突が無いのに最新の main の上で確かめたいときは `gh pr update-branch` (PR 番号を省くと今いるブランチの PR。GitHub 上で main を merge する) でもよい。squash merge なので、PR のブランチに merge コミットが入っても main の履歴は直線のまま
   - **`--rebase` は付けない** (UI の「Update with rebase」も同じ)。GitHub がサーバー上で rebase したコミットは署名されず、押した人の名義で force push されるので、ruleset の `required_signatures` でマージできなくなる。merge 方式なら GitHub が merge コミットに署名するので通る (#923)
   - **Dependabot の PR は自分で更新しない**。`@dependabot rebase` をコメントすると、Dependabot が署名付きで作り直す。Dependabot 以外が push すると、Dependabot はその PR の rebase を引き受けなくなる (#919 で踏んだ。戻すには `@dependabot recreate`)
 - 「完了」の基準は下記「完了の定義」。**CI が緑なら手動の動作確認は不要**にすることが目標で、そのためにテストを足す。
@@ -380,7 +381,7 @@ Settings → General → Pull Requests:
 
 Rulesets:
 
-- `main` と `release/*`: 削除・force-push 禁止 + **PR 必須 + required status checks (test / check / e2e / pr-title / require-tests / require-visual-evidence / require-issue)**。`main` の必須チェックは最新の main の上で緑であることも求める (strict。上の「普段の開発フロー」)。`main` は ruleset `protect-key-branches`、`release/*` は別の ruleset `protect-release-branches` で守る (`release/*` には直線の履歴の規則を入れない。理由と作り方は [docs/setup.md](docs/setup.md) の「Rulesets」)
+- `main` と `release/*`: 削除・force-push 禁止 + **PR 必須 + required status checks (test / check / e2e / pr-title / require-tests / require-visual-evidence / require-issue)**。`main` の必須チェックは、最新の main の上で緑であることまでは求めない (strict ではない。上の「普段の開発フロー」)。`main` は ruleset `protect-key-branches`、`release/*` は別の ruleset `protect-release-branches` で守る (`release/*` には直線の履歴の規則を入れない。理由と作り方は [docs/setup.md](docs/setup.md) の「Rulesets」)
 - `v*` タグ: 削除・更新禁止
 
 コミットの規約は [Conventional Commits](https://www.conventionalcommits.org/) に従います。

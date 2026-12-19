@@ -1,0 +1,132 @@
+# main が進むたびに、開いている PR を新しい main と合わせて検査し直し、組み合わせで main を
+# 壊す PR の auto-merge を外してコメントする (#1155 / ADR-1155)。
+#
+# main の ruleset は、PR に main の最新化を求めない (strict = false)。PR の必須チェックは「分岐した
+# 時点の main + PR」で通ればマージされるので、互いを知らない 2 本の PR がそれぞれ緑でも、合わさった
+# main は誰も検査していない。merge queue は org のリポジトリでしか使えないので、それに代わる手当て。
+#
+# 回すのは check:fast (e2e を除いた検査) だけ。e2e は揺れで PR を止めないため回さない。
+# 必須チェックにはしない。組み合わせで落ちた PR の recheck ジョブは赤くなる (どの PR が落ちたかを
+# jobs API で act へ渡すため)。このワークフローが赤いのは「止めた PR がある」印で、main が壊れた印ではない。
+#
+# 権限の分け方: PR のコードを動かす recheck は contents: read だけで、書き込みのトークンを
+# 持たない。処置する act は PR のコードを checkout せず、recheck の出力も読まない (GitHub が
+# 記録したジョブとステップの結論と名前だけを読む)。fork の PR は対象にしない。
+name: Merge recheck
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 新しい main が来たら古い実行は取り消す。新しい実行が開いている PR をすべて検査し直す。
+concurrency:
+  group: merge-recheck
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      count: ${{ steps.select.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: 検査する PR を選ぶ
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          matrix=$(node scripts/merge-recheck.mjs targets "$GITHUB_REPOSITORY")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq '.include | length' <<<"$matrix")" >> "$GITHUB_OUTPUT"
+
+  recheck:
+    needs: targets
+    if: needs.targets.outputs.count != '0'
+    # act はこの名前から PR 番号と head SHA を読む (scripts/merge-recheck.mjs の JOB_NAME)
+    name: recheck (#${{ matrix.pr }} @ ${{ matrix.sha }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      # 同時実行の枠 (Free は 20) を PR の CI (e2e だけで 16 本) に残す
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          # PR の head を merge するので履歴が要る
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          # キャッシュは使わない。この実行は main のものなので、保存すると PR のコードが書いた中身を
+          # main の CI (公開の job を含む) が読むことになる
+          package-manager-cache: false
+
+      - name: PR の head を取る
+        env:
+          PR_SHA: ${{ matrix.sha }}
+        run: git fetch --no-tags origin "$PR_SHA"
+
+      # このステップの名前は scripts/merge-recheck.mjs の RECHECK_STEP と揃える。act は、
+      # このステップが落ちたときだけ PR のせいにする (手前で落ちたら判定できないとみなす)。
+      # スクリプトは merge で PR 側の版に書き換わらないよう、一時ディレクトリへ写して起動する。
+      - name: 新しい main と合わせて検査する
+        env:
+          MAIN_SHA: ${{ github.sha }}
+          PR_SHA: ${{ matrix.sha }}
+        run: |
+          cp scripts/recheck-merged.sh "$RUNNER_TEMP/recheck-merged.sh"
+          "$RUNNER_TEMP/recheck-merged.sh" "$MAIN_SHA" "$PR_SHA"
+
+  act:
+    needs: [targets, recheck]
+    # recheck が落ちても処置する。取り消されたとき (新しい main が来た) は何もしない
+    if: ${{ !cancelled() && needs.targets.result == 'success' && needs.targets.outputs.count != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # auto-merge を外す (disablePullRequestAutoMerge) には pull-requests: write に加えて
+      # contents: write が要る。read のままだと「Resource not accessible by integration」で
+      # 落ちる (p5stage で踏んだ)。このジョブは PR のコードを checkout も実行もしない
+      contents: write
+      # recheck ジョブの結論を読む
+      actions: read
+      # auto-merge を外す・コメントする
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: 組み合わせで落ちた PR の auto-merge を外してコメントする
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/merge-recheck.mjs act "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA"
