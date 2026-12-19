@@ -99,7 +99,7 @@ npm run check:fast  # 上から e2e と test:build を除いたもの (build・t
 
 ## 開発フロー
 
-- ブランチ運用は**タグ式 GitHub Flow** (main 1 本 + `v*` タグ。beta 版 `vYYYY.M.P-beta.N` は日次で自動、production へ出るのは beta を昇格した正式版 `vYYYY.M.P` (2 月・8 月のメンテナンス期間中は何回でも) と、期間外に `release/A.B` から出す patch `vA.B.P` だけ。`release/*` は期間外の緊急修正のときだけ、そのサイクルの最後の正式版のタグから切る)。手順は [CONTRIBUTING.md](CONTRIBUTING.md)、根拠は [ADR-0028](docs/adr/0028-tag-based-github-flow.md)・[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)
+- ブランチ運用は**タグ式 GitHub Flow** (main 1 本 + `v*` タグ。beta 版 `vYYYY.M.P-beta.N` は日次で自動で beta 環境へ出る。production へ出るのは beta を昇格した正式版 `vYYYY.M.P` (2 月・8 月のメンテナンス期間中は何回でも) と、期間外に `release/A.B` から出す patch `vA.B.P` だけ。`release/*` は期間外の緊急修正のときだけ、そのサイクルの最後の正式版のタグから切る)。手順は [CONTRIBUTING.md](CONTRIBUTING.md)、根拠は [ADR-0028](docs/adr/0028-tag-based-github-flow.md)・[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)
 - **利用者に見える変更は `changelog.d/` に断片を 1 つ足す** (リリースのノートの材料。書き方は [changelog.d/README.md](changelog.d/README.md))
 - **作業は git worktree で行う** (メインのチェックアウトのブランチを切り替えない)
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して** worktree とローカルブランチを掃除する (使用中・dirty な worktree は自動スキップ。[ADR-0029](docs/adr/0029-merge-cleanup-script.md))

@@ -43,7 +43,7 @@ Cloudflare の公開テストキー (Site Key `1x00000000000000000000AA` / Secre
 2. Worker (`/api/session/start` と `/api/verify-captcha`) は、siteverify の `metadata.result_with_testing_key` が true のとき:
    - `ENVIRONMENT === 'staging'` → hostname の照合を飛ばして通す
    - `ENVIRONMENT === 'development'` → 従来どおり (手元と E2E の dev サーバ。`ALLOWED_ORIGINS` が無いので照合しない)
-   - それ以外 (production・未設定・未知の値) → 拒否する (fail-closed)
+   - それ以外 (production・beta・未設定・未知の値) → 拒否する (fail-closed。beta 環境は本物の widget で動かす。#845)
 3. main push ごとに、deploy した staging の URL に対して round-trip E2E を走らせる (#655)
 
 production に当てない理由: production で通すには、本物の Turnstile の守りを A か B の形で production でも緩めることになる。一方で、staging と production の違いは secrets の値くらいで、それは #579 の `/health` と preflight が見る。
@@ -57,7 +57,7 @@ production に当てない理由: production で通すには、本物の Turnsti
 
 ### Negative / Trade-offs
 
-- 本物の Turnstile を通るのは production だけになる。production の site key・widget のドメイン登録・secret の取り違えは、リリース後に初めて分かる
+- 本物の Turnstile を通るのは production だけになる。production の site key・widget のドメイン登録・secret の取り違えは、リリース後に初めて分かる (2026-12-20 追補: beta 環境 (#845) も本物の widget で動く。widget・site key・secret は環境ごとに別なので、production の設定の取り違えがリリース後に分かる点は変わらない)
 - staging の session/start は事実上誰でも通せる。新しい sessionId を作るコストを Turnstile 1 回に寄せる設計 ([ADR-0027](0027-checkpoint-sign-requires-session-token.md)) は staging では効かない。staging の署名鍵は production と別で、Worker の Rate Limiting Rule は引き続き効く
 
 ### Follow-ups / 残課題
