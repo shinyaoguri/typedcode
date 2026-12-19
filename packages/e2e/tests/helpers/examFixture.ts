@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isFixtureComplete } from '../../scripts/setup-exam-fixture.mjs';
 
 /**
  * exam round-trip 用の fixture (#229)。`npm run setup -w @typedcode/e2e` が
@@ -47,11 +48,14 @@ export const EXAM_STRICT_FLAGS = [
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const FIXTURE_DIR = resolve(HERE, '../../fixtures/exam');
 
-/** fixture を読む。生成されていなければ null (呼び出し側が skip / fail を決める)。 */
-export function loadExamFixture(): ExamFixture | null {
-  const manifestPath = join(FIXTURE_DIR, 'fixture.json');
-  if (!existsSync(manifestPath)) return null;
-  const m = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+/**
+ * fixture を読む。生成されていない、または setup が作り直す古い形なら null (呼び出し側が skip / fail を決める)。
+ * 揃い具合は setup と同じ判定で見る (#1126)。`playwright test --list` は setup を通らずに spec を読み込むので、
+ * 手元に残った古い fixture をここで見分けないと、spec の読み込みが原因の分からない TypeError で落ちる。
+ */
+export function loadExamFixture(dir: string = FIXTURE_DIR): ExamFixture | null {
+  if (!isFixtureComplete(dir)) return null;
+  const m = JSON.parse(readFileSync(join(dir, 'fixture.json'), 'utf8')) as {
     code: string;
     package: string;
     otherPackage: string;
@@ -63,11 +67,11 @@ export function loadExamFixture(): ExamFixture | null {
   };
   return {
     code: m.code,
-    packagePath: join(FIXTURE_DIR, m.packageV1),
-    otherPackagePath: join(FIXTURE_DIR, m.otherPackageV1),
-    revisedPackagePath: join(FIXTURE_DIR, m.revisedPackageV1),
-    legacyPackagePath: join(FIXTURE_DIR, m.package),
-    legacyOtherPackagePath: join(FIXTURE_DIR, m.otherPackage),
+    packagePath: join(dir, m.packageV1),
+    otherPackagePath: join(dir, m.otherPackageV1),
+    revisedPackagePath: join(dir, m.revisedPackageV1),
+    legacyPackagePath: join(dir, m.package),
+    legacyOtherPackagePath: join(dir, m.otherPackage),
     keyId: m.keyId,
     starter: m.starter ?? '',
   };

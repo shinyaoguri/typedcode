@@ -26,7 +26,7 @@
  * 繰り返し実行して安全: fixture が揃っていれば何もしない。dev サーバが前回の鍵を読み込み済みでも、
  * 鍵とパッケージが入れ替わって食い違うことが無いようにするため、再生成は fixtures/ を消したときのほか、
  * fixture.json の `format` が今の `FIXTURE_FORMAT` と違う (印の無い古い legacy だけの fixture)・bundle が今の `BUNDLE` と
- * 違う (古い starter 空の fixture を使い続けない。#718) ときだけ。テストは setup-exam-fixture.test.mjs。
+ * 違う (古い starter 空の fixture を使い続けない。#718)・パッケージが足りない (#1126) ときだけ。テストは setup-exam-fixture.test.mjs。
  */
 import { webcrypto } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -54,6 +54,15 @@ const MAKE_PACKAGE_V1_SCRIPT = 'packages/e2e/scripts/make-exam-package-v1.mts';
  */
 export const FIXTURE_FORMAT = 2;
 
+/** 封印した問題パッケージのファイル名。キーは spec が読む `fixture.json` のキー。 */
+const PACKAGE_FILES = {
+  package: 'p1.tcexam',
+  otherPackage: 'other.tcexam',
+  packageV1: 'p1.v1.json',
+  otherPackageV1: 'other.v1.json',
+  revisedPackageV1: 'revised.v1.json',
+};
+
 /** 封印する平文: /author が出す v2 バンドル (tcexam-exam/1) の 1 問。 */
 export const BUNDLE = {
   schema: 'tcexam-exam/1',
@@ -72,21 +81,20 @@ export const BUNDLE = {
  * fixture が揃っていて、封印した平文が今の BUNDLE と同じか (中身が壊れていないかまでは見ない。
  * 壊れたら fixtures/ を消して setup し直す)。BUNDLE を変えたら古い fixture を作り直させるため、
  * fixture.json に封印した平文を残して突き合わせる (#718: starter を変えた後に古い package で走らない)。
+ *
+ * fixture.json がパッケージを全部指しているかも見る (#1126)。setup は fixture.json を最後に書くので、古い fixture の
+ * 作り直しが途中で止まると古い fixture.json が残るが、ここで揃っていないと判定され、次の setup が作り直す。
  */
 export function isFixtureComplete(dir) {
-  const files = [
-    'fixture.json',
-    'authority-keys.mjs',
-    'p1.tcexam',
-    'other.tcexam',
-    'p1.v1.json',
-    'other.v1.json',
-    'revised.v1.json',
-  ];
+  const files = ['fixture.json', 'authority-keys.mjs', ...Object.values(PACKAGE_FILES)];
   if (!files.every((f) => existsSync(join(dir, f)))) return false;
   try {
     const fixture = JSON.parse(readFileSync(join(dir, 'fixture.json'), 'utf8'));
-    return fixture.format === FIXTURE_FORMAT && JSON.stringify(fixture.bundle) === JSON.stringify(BUNDLE);
+    return (
+      fixture.format === FIXTURE_FORMAT &&
+      JSON.stringify(fixture.bundle) === JSON.stringify(BUNDLE) &&
+      Object.entries(PACKAGE_FILES).every(([key, file]) => fixture[key] === file)
+    );
   } catch {
     return false;
   }
@@ -178,8 +186,8 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
     const problemFile = join(work, 'bundle.json');
     writeFileSync(problemFile, JSON.stringify(BUNDLE));
     const targets = [
-      { out: join(dir, 'p1.tcexam'), examId: 'e2e-exam' },
-      { out: join(dir, 'other.tcexam'), examId: 'e2e-exam-other' },
+      { out: join(dir, PACKAGE_FILES.package), examId: 'e2e-exam' },
+      { out: join(dir, PACKAGE_FILES.otherPackage), examId: 'e2e-exam-other' },
     ];
     for (const target of targets) {
       const failure = makePackage({ root, problemFile, keyId, privateJwk, ...target });
@@ -191,10 +199,10 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
       }
     }
     const targetsV1 = [
-      { out: join(dir, 'p1.v1.json'), examId: 'e2e-exam' },
-      { out: join(dir, 'other.v1.json'), examId: 'e2e-exam-other' },
+      { out: join(dir, PACKAGE_FILES.packageV1), examId: 'e2e-exam' },
+      { out: join(dir, PACKAGE_FILES.otherPackageV1), examId: 'e2e-exam-other' },
       // 封印の塩が毎回違うので、同じ examId でも packageHash は p1.v1.json と違う
-      { out: join(dir, 'revised.v1.json'), examId: 'e2e-exam' },
+      { out: join(dir, PACKAGE_FILES.revisedPackageV1), examId: 'e2e-exam' },
     ];
     for (const target of targetsV1) {
       const failure = makePackageV1({ root, bundleFile: problemFile, keyId, privateJwk, ...target });
@@ -232,11 +240,7 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
       {
         format: FIXTURE_FORMAT,
         code: EXAM_FIXTURE_CODE,
-        package: 'p1.tcexam',
-        otherPackage: 'other.tcexam',
-        packageV1: 'p1.v1.json',
-        otherPackageV1: 'other.v1.json',
-        revisedPackageV1: 'revised.v1.json',
+        ...PACKAGE_FILES,
         keyId,
         problemId: 'p1',
         starter: BUNDLE.problems[0].starter.content,

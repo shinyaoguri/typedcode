@@ -188,7 +188,8 @@ async function typeChunked(app: EditorApp, text: string): Promise<{ keys: number
     if (!inEditor) {
       focusLost++;
       await app.focusEditor();
-      await app.page.keyboard.press('ControlOrMeta+End');
+      // Monaco が処理するキーなので Control (Desktop Chrome は Windows の UA。mac で Cmd にすると効かない。#1131)
+      await app.page.keyboard.press('Control+End');
     }
     const chunk = text.slice(i, i + 200);
     await app.page.keyboard.type(chunk);
