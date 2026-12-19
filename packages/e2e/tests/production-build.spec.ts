@@ -165,6 +165,7 @@ test('production build: エディタが console エラーなくマウントし�
       insertBlock: typeof w.__tcTestInsertBlock,
       snapshot: typeof w.__tcTestSnapshot,
       forgeTemplateInjection: typeof w.__tcTestForgeTemplateInjection,
+      editor: typeof w.__tcTestEditor,
       // export の容量の測定 (#628) 用の水増し。本番に残るとイベント列を書き換えられる
       capacity: typeof w.__tcTestCapacity,
     };
@@ -173,6 +174,7 @@ test('production build: エディタが console エラーなくマウントし�
     insertBlock: 'undefined',
     snapshot: 'undefined',
     forgeTemplateInjection: 'undefined',
+    editor: 'undefined',
     capacity: 'undefined',
   });
 });
