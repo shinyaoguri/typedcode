@@ -10,6 +10,7 @@
  * packages/e2e の読み手 (`tests/helpers/app.ts` の `EditorApp`) と同じ PR で変える。
  */
 
+import type { MonacoEditor } from '../editor/types.js';
 import type { ModeCapabilities } from './mode.js';
 import type { TabState } from '../ui/tabs/TabManager.js';
 import { tabFullFilename } from '../ui/tabs/TabUIController.js';
@@ -100,5 +101,7 @@ declare global {
     __tcTestInsertBlock?: (text: string) => void;
     /** E2E 専用 (dev ビルドのみ)。改造クライアントの再現: 任意内容の templateInjection を記録し、内容変更を記録せずにモデルを差し替える (#718) */
     __tcTestForgeTemplateInjection?: (content: string) => Promise<void>;
+    /** E2E 専用 (dev ビルドのみ)。Monaco の変更イベントを読む・画面から起こせない編集を起こすためのエディタ本体 (#1139) */
+    __tcTestEditor?: MonacoEditor;
   }
 }

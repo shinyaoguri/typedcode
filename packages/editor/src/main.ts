@@ -251,6 +251,9 @@ if (import.meta.env.DEV) {
     editor.focus();
     editor.executeEdits('e2e-bulk-insert', [{ range: selection, text, forceMoveMarkers: true }]);
   };
+
+  // Monaco が変更イベントに載せる編集の原因 (`detailedReasons`。公開の型に無い) を E2E が操作ごとに読むための参照 (#1139)。
+  window.__tcTestEditor = editor;
 }
 
 // アプリケーションコンテキストの初期化
