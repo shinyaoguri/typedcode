@@ -36,6 +36,10 @@ Claude Code のクラウドのセッション (claude.ai/code) では、[.claude
 - **ネットワーク**: 新しい環境は Limited に「Allow package managers」が付いた状態で始まる。`registry.npmjs.org` と GitHub (actionlint・shellcheck の取得) は既定の許可一覧に入っている。Playwright の配布元は入っていないので、chromium を取得するには環境の **Allowed domains** に `cdn.playwright.dev` と `playwright.download.prss.microsoft.com` を足す ([既定の許可一覧](https://code.claude.com/docs/en/cloud-environments#default-allowed-domains))。ネットワークが None なら、依存もブラウザも入らない
 - **`gh` の認証**: Issue・PR への書き込みに要る (上の棚卸しの表)
 - **フックが走らないセッション**: 複数のリポジトリを開いたセッションと、プロジェクトのスレッドでは、リポジトリの `.claude/settings.json` のフックが走らない。その場合は、`node -v` が 24 未満なら 24 以上の node がある bin を PATH の先頭に置き (`export PATH="<bin>:$PATH"`)、`export LANG=C.UTF-8`・`npm ci --include=optional`・`npm run install-browsers -w @typedcode/e2e` を手で打つ
+- **古いコミットで始まったセッション**: 環境のキャッシュに前のセッションの clone が残っていると、セッションが GitHub のブランチの先頭ではなく、キャッシュに残った同名のローカルブランチの古いコミットで始まることがある。開始時のフックも、その古い作業ツリーのスクリプトで走る (#1133。[#1125 の 3 回目の確認](https://github.com/shinyaoguri/typedcode/pull/1125#issuecomment-7849795977))
+  - 見分け方: 始めに `git log -1 --format=%H` と `git ls-remote origin refs/heads/<ブランチ>` を比べる。違っていて、`git reflog --date=iso` の古い時刻に同じブランチの checkout が残っていれば、キャッシュの clone で始まっている
+  - そのセッションで続けるなら: `git fetch origin <ブランチ> && git merge --ff-only FETCH_HEAD` でブランチを進めてから、`CLAUDE_CODE_REMOTE=true node scripts/session-start.mjs` でフックを手で実行する。手で実行したフックには `CLAUDE_ENV_FILE` が渡らないので、表示される `export LANG=…`・`export PATH=…` を打つ
+  - 次からのセッションのために: 環境の **Allowed domains** にホストを 1 つ足して保存し、すぐ外して保存する。許可するホストを変えるとキャッシュが作り直される ([公式ドキュメント](https://code.claude.com/docs/en/cloud-environments))。[#1125 の 4 回目の確認](https://github.com/shinyaoguri/typedcode/pull/1125#issuecomment-7857057711)は、これで最新のコミットから始まった
 - **個人の設定**: `~/.claude` (個人のプラグインやフック) はクラウドに届かない。プラグイン無しでの回し方は、この文書の他の節を参照
 
 ## プラグイン無しで視覚の証跡を載せる
