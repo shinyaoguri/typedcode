@@ -1,7 +1,7 @@
 /**
  * C / C++ の実行系の専用 Worker の中身 (#711)。Worker の global と executor を偽物にし、メインから送るメッセージを
  * テストが手で届ける。見るのは、executor の呼び出しと callbacks が run の番号付きのメッセージに写ること、
- * clang の webc の持ち越し、cross-origin isolation が無いときに初期化しないこと。
+ * clang の bundle の持ち越し、cross-origin isolation が無いときに初期化しないこと。
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -18,7 +18,7 @@ import { C_EXECUTOR_CONFIG } from '../LazyClangExecutor.js';
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function fakeExecutor() {
-  let webc: Uint8Array | null = null;
+  let bundle: Uint8Array | null = null;
   const stdin = { writeLine: vi.fn(), close: vi.fn() };
   const executor = {
     config: C_EXECUTOR_CONFIG,
@@ -26,7 +26,7 @@ function fakeExecutor() {
     isInitializing: false,
     initialize: vi.fn(async (onProgress?: (progress: InitializationProgress) => void) => {
       onProgress?.({ stage: 'compiler', message: 'Downloading C compiler...' });
-      webc ??= new Uint8Array([7]);
+      bundle ??= new Uint8Array([7]);
     }),
     run: vi.fn(async (_code: string, callbacks: ExecutionCallbacks): Promise<ExecutionResult> => {
       callbacks.onProgress?.('Compiling...');
@@ -40,11 +40,11 @@ function fakeExecutor() {
     parseErrors: vi.fn(() => []),
     isRuntimeCorrupted: vi.fn(() => false),
     dispose: vi.fn(),
-    get clangWebc() {
-      return webc;
+    get clangBundle() {
+      return bundle;
     },
-    useClangWebc: vi.fn((bytes: Uint8Array) => {
-      webc = bytes;
+    useClangBundle: vi.fn((bytes: Uint8Array) => {
+      bundle = bytes;
     }),
   } satisfies HostedClangExecutor;
   return { executor, stdin };
@@ -68,7 +68,7 @@ function setup(crossOriginIsolated = true) {
 }
 
 describe('clangWorkerHost (#711)', () => {
-  it('initializes the executor of the requested language and sends the downloaded clang webc back once', async () => {
+  it('initializes the executor of the requested language and sends the downloaded clang bundle back once', async () => {
     const { posted, send, create } = setup();
     send({ type: 'init', language: 'cpp' });
     await flush();
@@ -76,16 +76,16 @@ describe('clangWorkerHost (#711)', () => {
     expect(create).toHaveBeenCalledWith('cpp');
     expect(posted).toEqual([
       { type: 'init-progress', progress: { stage: 'compiler', message: 'Downloading C compiler...' } },
-      { type: 'init-done', clangWebc: new Uint8Array([7]) },
+      { type: 'init-done', clangBundle: new Uint8Array([7]) },
     ]);
   });
 
-  it('initializes from a handed-over clang webc and does not send it back', async () => {
+  it('initializes from a handed-over clang bundle and does not send it back', async () => {
     const { posted, send, executor } = setup();
-    send({ type: 'init', language: 'c', clangWebc: new Uint8Array([9]) });
+    send({ type: 'init', language: 'c', clangBundle: new Uint8Array([9]) });
     await flush();
 
-    expect(executor.useClangWebc).toHaveBeenCalledWith(new Uint8Array([9]));
+    expect(executor.useClangBundle).toHaveBeenCalledWith(new Uint8Array([9]));
     expect(posted.at(-1)).toEqual({ type: 'init-done' });
   });
 
@@ -123,13 +123,13 @@ describe('clangWorkerHost (#711)', () => {
 
   it('reports other initialization failures without a fetch failure (#1069)', async () => {
     const { posted, send, executor } = setup();
-    executor.initialize.mockRejectedValueOnce(new Error('Failed to initialize C compiler: invalid webc'));
+    executor.initialize.mockRejectedValueOnce(new Error('Failed to initialize C compiler: invalid bundle'));
     send({ type: 'init', language: 'c' });
     await flush();
 
     expect(posted.at(-1)).toEqual({
       type: 'init-error',
-      message: 'Failed to initialize C compiler: invalid webc',
+      message: 'Failed to initialize C compiler: invalid bundle',
       sdkCorrupted: false,
     });
   });

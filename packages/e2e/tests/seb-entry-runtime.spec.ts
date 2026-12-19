@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { CLANG_WEBC_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
+import { CLANG_BUNDLE_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
 import { TURNSTILE_ORIGIN } from '../../editor/src/config/deliveryHeaders.js';
 import { FONT_AWESOME_FONT, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
 import { EditorApp, readProofEvents } from './helpers/app.js';
@@ -131,7 +131,7 @@ test('@nightly SEB 用の入口で、本物の Turnstile・Font Awesome・clang�
     },
     {
       font: FONT_AWESOME_FONT,
-      clang: CLANG_WEBC_URL,
+      clang: CLANG_BUNDLE_URL,
       pyodide: `${PYODIDE_CDN_URL}pyodide.js`,
       pypiJson: `${pypi}/pypi/${PYPI_PROBE_PACKAGE}/json`,
     }

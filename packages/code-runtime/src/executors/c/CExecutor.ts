@@ -21,10 +21,12 @@ import {
   type WritableBytes,
 } from '@wasmer/sdk';
 
-import { CLANG_WEBC_SIZE, CLANG_WEBC_URL } from '../../origins.js';
+import { CLANG_BUNDLE_SIZE, CLANG_BUNDLE_URL } from '../../origins.js';
 import { BaseExecutor } from '../base/BaseExecutor.js';
 import { ClangFetchError, WasmerSdkCorruptedError } from './errors.js';
-import { fetchClangWebc } from './fetchClangWebc.js';
+import { fetchClangBundle } from './fetchClangBundle.js';
+import { parseClangBundle } from './clangBundle.js';
+import { parseDriverOutput, relocateTempPaths } from './clangDriver.js';
 import { collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
 import { checkProgramSources, isCSourcePath } from '../files/programSources.js';
@@ -32,6 +34,7 @@ import { parseClangErrors } from './clangDiagnostics.js';
 import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
 import {
   C_SOURCE_FILE,
+  CLANG_TEMP_DIR,
   OUTPUT_DIR,
   PROGRAM_WASM_FILE,
   stdoutSupportFileName,
@@ -51,20 +54,33 @@ import type {
 export type { ParsedError } from '../interfaces/ILanguageExecutor.js';
 
 /**
- * Error patterns that indicate runtime corruption requiring reset
- */
-/**
- * 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。
+ * `clock()` を使えるようにする引数 (C / C++ 共通。#714)。
  *
- * webc のドライバは `-D_WASI_EMULATED_PROCESS_CLOCKS` を自分で足して `<time.h>` に `clock()` を宣言させるが、
- * リンクには `-lc` しか渡さず、実体のある `libwasi-emulated-process-clocks.a` (sysroot にある) を足さない。
- * そのままでは `clock()` が `undefined symbol: clock` でリンクに落ちる (#714)。
+ * wasi-libc の `<time.h>` は `_WASI_EMULATED_PROCESS_CLOCKS` が無いと `clock()` を非推奨として宣言し
+ * (`-Wdeprecated-declarations` の警告になる)、実体はリンクに `libwasi-emulated-process-clocks.a` (sysroot にある) を
+ * 足さないと無い (`undefined symbol: clock`)。clang 22 のドライバはどちらも足さないので、マクロは target の直後
+ * (`EMULATED_CLOCKS_DEFINE`)、ライブラリはリンクの引数 (`LINK_ARGS`) で渡す。
  * このライブラリの `clock()` はプログラムの開始からの CLOCK_MONOTONIC の経過 (= 実時間) を返し、CPU 時間ではない
  */
+const EMULATED_CLOCKS_DEFINE = ['-D_WASI_EMULATED_PROCESS_CLOCKS'];
+
+/** 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。理由は `EMULATED_CLOCKS_DEFINE` */
 const LINK_ARGS = ['-lwasi-emulated-process-clocks'];
 
-/** 出力の target (C / C++ 共通)。WASI の wasm を作り、Wasmer の sandbox で動かす */
-const TARGET_ARGS = ['-target', 'wasm32-wasi'];
+/**
+ * 出力の target (C / C++ 共通)。WASI preview1 の wasm を作り、Wasmer の sandbox で動かす
+ * (clang 22 では旧名の `wasm32-wasi` が非推奨の警告になる)
+ */
+const TARGET_ARGS = ['-target', 'wasm32-wasip1'];
+
+/** clang のドライバ (C は `clang`、C++ は `clang++`)。bundle のパッケージのコマンド名でもある */
+export type ClangDriver = 'clang' | 'clang++';
+
+/**
+ * ドライバの子プロセスとして起こしてよいツール (bundle のパッケージのコマンド。どれも同じ LLVM のモジュールで、
+ * argv[0] でツールが切り替わる)。cc1 の行のツール名はドライバの名前 (`clang` / `clang++`)、リンクは `wasm-ld`
+ */
+const CLANG_TOOLS: ReadonlySet<string> = new Set(['clang', 'clang++', 'wasm-ld']);
 
 /**
  * C のコンパイルフラグ (#710)。授業に合わせて固定した値の正本で、学生は変えられない (設定の UI も配布物の欄も持たない)。
@@ -88,11 +104,12 @@ export const C_COMPILE_FLAGS: readonly string[] = [
 ];
 
 /**
- * clang に渡す引数の全体 (#710)。入力 (利用者のソースと stdout の支援コード) → 出力 → target → 言語ごとの
- * フラグ (`compileArgs`) → リンクの引数、の順に並べる。
+ * clang のドライバに渡す引数の全体 (#710)。入力 (利用者のソースと stdout の支援コード) → 出力 → target →
+ * `clock()` のマクロ (#714) → 言語ごとのフラグ (`compileArgs`) → リンクの引数、の順に並べる。
  *
  * 利用者のソースは、`/workspace/` の下の名前を 1 つか、複数のソースの run (#713) では翻訳単位 (`.c`) の名前を
- * 入口から順に渡す。支援コードは先頭の名前と同じ拡張子で 1 つだけ足す。名前を 1 つ渡せば従来と同じ配列になる
+ * 入口から順に渡す (ドライバは翻訳単位ごとに cc1 のジョブを 1 つ出す)。支援コードは先頭の名前と同じ拡張子で
+ * 1 つだけ足す。名前を 1 つ渡せば従来と同じ配列になる
  */
 export function buildClangArgs(sourceFiles: string | readonly string[], compileArgs: readonly string[]): string[] {
   const sources = typeof sourceFiles === 'string' ? [sourceFiles] : sourceFiles;
@@ -102,11 +119,13 @@ export function buildClangArgs(sourceFiles: string | readonly string[], compileA
     '-o',
     `${WORKSPACE_DIR}/${PROGRAM_WASM_FILE}`,
     ...TARGET_ARGS,
+    ...EMULATED_CLOCKS_DEFINE,
     ...compileArgs,
     ...LINK_ARGS,
   ];
 }
 
+/** Error patterns that indicate runtime corruption requiring reset */
 const RUNTIME_ERROR_PATTERNS = [
   'runtimeerror',
   'memory access out of bounds',
@@ -144,25 +163,44 @@ export { WasmerSdkCorruptedError };
  * 利用者のソースには何も前置しない: 前置すると `stdio.h` を書き忘れたコードが通り、利用者の翻訳単位に
  * `FILE` や `EOF` などの宣言が入る (#709)。行番号・`__LINE__`・`__FILE__` も利用者のソースのまま (#489)。
  * C++ では同じ内容を `.cpp` としてコンパイルする (C++ の実行の `-std=c++17` は C の入力に付けられない)。
- * C++ のとき libc++ の `<stdio.h>` が出す「Clang 17 以降」の警告は、CppExecutor が `-include` する guard
- * (`LIBCXX_VERSION_WARNING_GUARD`。#871) が、利用者のソースとこの翻訳単位の両方で黙らせる。ここに `#pragma` を
- * 重ねない (同じ原因 (#573) の手当てを 1 か所にまとめ、版の揃った webc に替えたときに一緒に外せるようにする)
+ *
+ * 同じ翻訳単位で、作業ディレクトリも `WORKSPACE_DIR` にする (#573 / #992)。wasi-libc (wasm32-wasip1) は作業ディレクトリを
+ * libc の中で持ち、ホスト (Wasmer) の作業ディレクトリを使わない: `command(…, { cwd })` を渡しても環境変数の `PWD` でも
+ * `getcwd()` は `/` のままで、相対パスの `fopen("input.txt")` や `fopen("output/a.txt", "w")` が ENOENT で落ちる。
+ * main より前に `chdir` すれば相対パスがすべて `WORKSPACE_DIR` から解決される。失敗しても黙って続ける (相対パスを
+ * 使わないプログラムには関係が無い)
  */
 export const STDOUT_SUPPORT_SOURCE = `/* TypedCode: unbuffered stdout for immediate output (#709) */
 #include <stdio.h>
+#include <unistd.h>
 __attribute__((constructor))
 static void __typedcode_init_stdout(void) {
     setvbuf(stdout, (char *)0, _IONBF, 0);
+}
+/* TypedCode: relative paths start at ${WORKSPACE_DIR} (wasip1 does not use the host working directory) */
+__attribute__((constructor))
+static void __typedcode_init_cwd(void) {
+    (void)chdir("${WORKSPACE_DIR}");
 }
 `;
 
 /** Options for compiling with different settings */
 export interface CompileOptions {
   sourceFile?: string;
+  /** clang のドライバ。C は `clang`、C++ は `clang++` (libc++ をリンクに足す)。省略は `clang` */
+  driver?: ClangDriver;
   /** target の後ろに付ける言語ごとのフラグ (規格・警告・最適化)。C は `C_COMPILE_FLAGS` */
   compileArgs?: readonly string[];
-  /** 利用者のソースと一緒に sandbox に置くファイル (ゲストの絶対パス → 内容)。`-include` で読ませるヘッダなど (#871) */
-  extraFiles?: Readonly<Record<string, string>>;
+}
+
+/** コンパイル (ドライバとその子プロセスの全部) の結果。停止された run では null */
+interface CompileOutcome {
+  /** 0 以外は失敗 (最初に失敗したプロセスの終了コード) */
+  exitCode: number;
+  /** 失敗したプロセスの stdout */
+  stdout: string;
+  /** ドライバの診断と、起こしたプロセスの stderr を順につないだもの (利用者に出す) */
+  stderr: string;
 }
 
 /**
@@ -223,10 +261,11 @@ export class CExecutor extends BaseExecutor {
   private activeRun: ActiveRun | null = null;
 
   /**
-   * Wasmer を起こし、clang の webc を取って読み込む。進み具合の段階は `sdk` (Wasmer の起動) → `compiler` (取得。取得
-   * するときだけで、`download` に展開後の量を載せる。#1069) → `runtime` (取得した・持ち越した webc の読み込み) → `ready`。
-   * 取得済みの webc を持っていれば `compiler` の段階は出さない (取得していない進み具合を出さない)。
-   * 取得の失敗は `ClangFetchError` のまま投げる (画面が再試行を選ばせる。#1069)
+   * Wasmer を起こし、clang の bundle を取ってパッケージにする。進み具合の段階は `sdk` (Wasmer の起動) → `compiler` (取得。取得
+   * するときだけで、`download` に展開後の量を載せる。#1069) → `runtime` (取得した・持ち越した bundle の展開とパッケージの作成)
+   * → `ready`。取得済みの bundle を持っていれば `compiler` の段階は出さない (取得していない進み具合を出さない)。
+   * 取得の失敗は `ClangFetchError` のまま投げる (画面が再試行を選ばせる。#1069)。bundle の形が壊れていたときは
+   * 初期化の失敗で、取得の失敗にはしない
    */
   protected async _doInitialize(onProgress?: (progress: InitializationProgress) => void): Promise<void> {
     try {
@@ -240,16 +279,24 @@ export class CExecutor extends BaseExecutor {
         // Load clang package from Cloudflare R2 to avoid:
         // 1. CORS issues with Wasmer CDN
         // 2. Cloudflare Pages 25MB file size limit
-        // Version in filename ensures cache busting when updated (CLANG_WEBC_URL in origins.ts)
+        // Version in filename ensures cache busting when updated (CLANG_BUNDLE_URL in origins.ts)
         // 途中で失敗したら途中までのデータは持たない (次の initialize が取り直す)
-        this.clangBinary = await fetchClangWebc(CLANG_WEBC_URL, {
-          expectedBytes: CLANG_WEBC_SIZE,
+        this.clangBinary = await fetchClangBundle(CLANG_BUNDLE_URL, {
+          expectedBytes: CLANG_BUNDLE_SIZE,
           onProgress: (download) => onProgress?.({ stage: 'compiler', message: 'Downloading C compiler...', download }),
         });
       }
 
       onProgress?.({ stage: 'runtime', message: 'Loading C compiler...' });
-      this.clangPkg = await this.wasmer.packages.load(this.clangBinary);
+      // bundle = LLVM のモジュール (clang・wasm-ld などを 1 つにまとめた WASI のモジュール) と `/usr/…` の sysroot
+      // (#573 / ADR-0067)。コマンドはどれも同じモジュールを指し、argv[0] (コマンド名) でツールが切り替わる
+      const { llvm, files } = parseClangBundle(this.clangBinary);
+      this.clangPkg = await this.wasmer.packages.create({
+        modules: { llvm },
+        commands: { clang: { module: 'llvm' }, 'clang++': { module: 'llvm' }, 'wasm-ld': { module: 'llvm' } },
+        entrypoint: 'clang',
+        files,
+      });
 
       onProgress?.({ stage: 'ready', message: 'C compiler ready!' });
     } catch (error) {
@@ -380,6 +427,7 @@ export class CExecutor extends BaseExecutor {
     }
 
     const sourceFile = options.sourceFile ?? C_SOURCE_FILE;
+    const driver = options.driver ?? 'clang';
     const extraArgs = options.compileArgs ?? [];
 
     const wasmer = this.wasmer;
@@ -413,7 +461,6 @@ export class CExecutor extends BaseExecutor {
           ...Object.fromEntries(
             (inputFiles ?? []).map(({ path, bytes }) => [`${WORKSPACE_DIR}/${normalizeInputPath(path)}`, bytes])
           ),
-          ...options.extraFiles,
           ...userFiles,
           [`${WORKSPACE_DIR}/${supportFile}`]: STDOUT_SUPPORT_SOURCE,
         },
@@ -425,28 +472,22 @@ export class CExecutor extends BaseExecutor {
         if (run.aborted) return abortedResult();
       }
 
-      // Compile the code (clang package used as selector = its entrypoint).
-      // run() ではなく spawn() で起こし、abort() がコンパイラを止められるよう Process を持つ (#711)
-      const compiler = await sandbox
-        .command(clangPkg, buildClangArgs(translationUnits, extraArgs))
-        .spawn({ stdin: 'closed', stdout: 'capture', stderr: 'capture' });
-      if (!this.holdProcess(run, compiler, false)) return abortedResult();
-      const compileResult = await compiler.wait({ check: false });
-      run.process = null;
+      // `-###` は入力ファイルの存在を確かめるので、利用者のファイル (ヘッダを含む) は上で sandbox に置いてから起こす
+      const compiled = await this.compile(run, sandbox, clangPkg, driver, buildClangArgs(translationUnits, extraArgs));
       // コンパイル中に停止された (SDK がコンパイラを殺せずに完了まで走った場合も含む)
-      if (run.aborted) return abortedResult();
+      if (!compiled) return abortedResult();
 
       // コンパイラの診断は成否を問わずここで 1 回だけ転送する (#708)。成功時の警告もターミナルと
       // マーカーに出し、実行結果 (success / exitCode) はプログラムの終わり方だけで決める
-      const stderr = compileResult.stderr.text();
+      const { stderr } = compiled;
       if (stderr) callbacks.onStderr(stderr);
 
-      if (compileResult.exitCode !== 0) {
+      if (compiled.exitCode !== 0) {
         // Compilation failed (診断は上で転送済み)
         return {
           success: false,
-          exitCode: compileResult.exitCode,
-          stdout: compileResult.stdout.text(),
+          exitCode: compiled.exitCode,
+          stdout: compiled.stdout,
           stderr: stderr,
           error: 'Compilation failed',
         };
@@ -461,7 +502,9 @@ export class CExecutor extends BaseExecutor {
       if (run.aborted) return abortedResult();
 
       // Start the program。引数 (#712) は argv[1] 以降にそのまま渡す (argv[0] は `main`。シェルの解釈はしない)。
-      // 作業ディレクトリは SDK の既定も `/workspace` だが、相対パスで開くファイルを渡す run では既定に頼らない (#992)
+      // 作業ディレクトリは SDK の既定も `/workspace` だが、相対パスで開くファイルを渡す run では既定に頼らない (#992)。
+      // ただし wasip1 のプログラムはホストの作業ディレクトリを使わないので、相対パスを効かせるのは支援コードの
+      // `chdir` (`STDOUT_SUPPORT_SOURCE`)。ここの `cwd` は SDK の側の指定として残す
       const programArgs = execution.args ?? [];
       const command = inputFiles
         ? sandbox.command(programPackage, programArgs, { cwd: WORKSPACE_DIR })
@@ -542,6 +585,69 @@ export class CExecutor extends BaseExecutor {
         sandbox.close().catch(() => {});
       }
     }
+  }
+
+  /**
+   * ドライバの代行でコンパイルする (#573 / ADR-0067)。WASI ではドライバが子プロセスを起こせないので、まず
+   * `<driver> -###` で子プロセスのコマンド列 (入力ごとの cc1 と wasm-ld) を読み取り、同じ sandbox で順に起こす。
+   * `/tmp/` を指す中間ファイルは `/workspace/<CLANG_TEMP_DIR>/` へ移す (プロセスごとの `/tmp` は共有されない)。
+   *
+   * どのプロセスも run() ではなく spawn() で起こし、abort() が止められるよう Process を持つ (#711)。各段で停止を見て、
+   * 停止されていれば null を返す (後続のプロセスは起こさない)。ドライバが失敗した (終了コードが 0 以外か、ジョブが
+   * 1 つも無い) ときと、ジョブが知らないツールを指すときは何も起こさずに失敗を返す。最初に失敗したジョブで止まり、
+   * その終了コードを返す (cc1 が失敗したらリンクへ進まない)
+   */
+  private async compile(
+    run: ActiveRun,
+    sandbox: Sandbox,
+    clangPkg: Package,
+    driver: ClangDriver,
+    args: readonly string[]
+  ): Promise<CompileOutcome | null> {
+    const driverProcess = await sandbox
+      .command(clangPkg.command(driver), ['-###', ...args])
+      .spawn({ stdin: 'closed', stdout: 'capture', stderr: 'capture' });
+    if (!this.holdProcess(run, driverProcess, false)) return null;
+    const driverResult = await driverProcess.wait({ check: false });
+    run.process = null;
+    if (run.aborted) return null;
+
+    // `-###` の出力は stderr に出る (stdout も合わせて読む)
+    const { jobs, diagnostics } = parseDriverOutput(driverResult.stderr.text() + driverResult.stdout.text());
+    if (driverResult.exitCode !== 0 || jobs.length === 0) {
+      return {
+        exitCode: driverResult.exitCode !== 0 ? driverResult.exitCode : 1,
+        stdout: '',
+        stderr: diagnostics || `${driver}: error: the driver produced no commands to run\n`,
+      };
+    }
+    const unknown = jobs.find((job) => !CLANG_TOOLS.has(job[0] ?? ''));
+    if (unknown) {
+      return {
+        exitCode: 1,
+        stdout: '',
+        stderr: `${diagnostics}${driver}: error: unsupported tool in the driver commands: ${JSON.stringify(unknown[0] ?? '')}\n`,
+      };
+    }
+
+    const tempDir = `${WORKSPACE_DIR}/${CLANG_TEMP_DIR}`;
+    await sandbox.fs.mkdir(tempDir);
+    if (run.aborted) return null;
+
+    let stderr = diagnostics;
+    for (const job of jobs) {
+      const [tool, ...toolArgs] = relocateTempPaths(job, tempDir) as [string, ...string[]];
+      const child = await sandbox
+        .command(clangPkg.command(tool), toolArgs)
+        .spawn({ stdin: 'closed', stdout: 'capture', stderr: 'capture' });
+      if (!this.holdProcess(run, child, false)) return null;
+      const result = await child.wait({ check: false });
+      run.process = null;
+      if (run.aborted) return null;
+      stderr += result.stderr.text();
+      if (result.exitCode !== 0) return { exitCode: result.exitCode, stdout: result.stdout.text(), stderr };
+    }
+    return { exitCode: 0, stdout: '', stderr };
   }
 
   protected _onAbort(): void {
@@ -665,15 +771,15 @@ export class CExecutor extends BaseExecutor {
   }
 
   /**
-   * 取得済みの clang の webc (#711)。この executor は専用の Worker の中で動き、停止のたびに Worker ごと捨てられるので、
-   * host (`clangWorkerHost.ts`) がこれをメイン側へ写し、次の Worker に `useClangWebc` で渡して取り直さない
+   * 取得済みの clang の bundle (#711)。この executor は専用の Worker の中で動き、停止のたびに Worker ごと捨てられるので、
+   * host (`clangWorkerHost.ts`) がこれをメイン側へ写し、次の Worker に `useClangBundle` で渡して取り直さない
    */
-  get clangWebc(): Uint8Array | null {
+  get clangBundle(): Uint8Array | null {
     return this.clangBinary;
   }
 
-  /** 前の Worker が取得した clang の webc を使う。持っていれば initialize は取得しない (#711) */
-  useClangWebc(bytes: Uint8Array): void {
+  /** 前の Worker が取得した clang の bundle を使う。持っていれば initialize は取得しない (#711) */
+  useClangBundle(bytes: Uint8Array): void {
     this.clangBinary = bytes;
   }
 

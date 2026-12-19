@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import {
   CLANG_ASSETS_ORIGIN,
-  CLANG_WEBC_URL,
+  CLANG_BUNDLE_URL,
   PYTHON_RUNNER_CSP,
   SANDBOX_RUNNER_CSP,
 } from '../../code-runtime/src/origins.js';
@@ -242,7 +242,7 @@ test('production build: / を開くと練習のエディタが直接開き、Mon
 
 /**
  * C / C++ の実行系 (#617) の取得。メイン側の代理 (`ClangWorkerExecutor`) と専用の Worker (`clangWorker`。CExecutor /
- * CppExecutor と Wasmer の SDK を含む。#711)、Wasmer の glue・worker・wasm、clang の webc。最初の C / C++ の実行まで、
+ * CppExecutor と Wasmer の SDK を含む。#711)、Wasmer の glue・worker・wasm、clang の bundle。最初の C / C++ の実行まで、
  * どれも取りに行かない
  */
 const C_RUNTIME_ASSETS = [/clangWorker/i, /CExecutor/, /CppExecutor/, /wasmer/i, /browser-worker/, /\/wasm-runtime\//];
@@ -962,9 +962,9 @@ test('production build: 別の origin の author で教材フォルダを開い�
  * @wasmer/sdk の worker と wasm-bindgen の glue は、本番ビルドでだけ壊れる (vite.config.ts の
  * `wasmerSdkBundledWorkers` が差し替えている。editor/AGENTS.md の #364 の項)。dev サーバの C の実行
  * (code-execution-c-python.spec.ts) では検出できないので、ここで本番ビルドの C の hello を実行する。
- * clang の webc を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
+ * clang の bundle を外部 (assets.typedcode.dev) から取るので PR ゲートには載せず `@nightly` にする
  * (playwright.build.config.ts の grepInvert。NIGHTLY=1 で含まれる)。
- * clang の webc は最初の実行まで取らず、2 回目の実行では取り直さないことも見る (#617。dynamic import にした
+ * clang の bundle は最初の実行まで取らず、2 回目の実行では取り直さないことも見る (#617。dynamic import にした
  * 代理のチャンクが起こす C / C++ の実行系の Worker (#711) の中から、Wasmer の worker が本番ビルドで起動できることの確認を兼ねる)。
  */
 test('production build: @nightly C の hello が Wasmer の clang でコンパイルされて実行され、success で終わる', async ({
@@ -1003,14 +1003,14 @@ test('production build: @nightly C の hello が Wasmer の clang でコンパ�
   await expect(terminal).toHaveAttribute('data-exec-run', '2');
   await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
-  expect(clangFetches).toEqual([CLANG_WEBC_URL]);
+  expect(clangFetches).toEqual([CLANG_BUNDLE_URL]);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
 /**
  * C++ も同じ実行系の Worker (と Wasmer の worker) で動く。`'unsafe-eval'` を足すのは Wasmer の worker のディレクトリだけ
- * なので (#897)、C と同じく本番の配信ヘッダの下でコンパイルと実行が通ることを見る。`<iostream>` はコンパイルが終わらない
- * (#573) ので、`printf` を宣言して使う。clang の webc を外部から取るので `@nightly`。
+ * なので (#897)、C と同じく本番の配信ヘッダの下でコンパイルと実行が通ることを見る。C++ の標準ライブラリ (`<iostream>`。
+ * #573) がリンクまで通ることも合わせて見る。clang の bundle を外部から取るので `@nightly`。
  */
 test('production build: @nightly C++ の hello が Wasmer の clang でコンパイルされて実行され、success で終わる (#897)', async ({
   page,
@@ -1025,9 +1025,11 @@ test('production build: @nightly C++ の hello が Wasmer の clang でコンパ
   await app.focusEditor();
   await page.keyboard.press('Control+A');
   await page.keyboard.press('Delete');
-  // dev フックは dist に無いので打鍵で入れる。自動インデントを通らないよう 1 行にし、C++ でしか通らない lambda で値を作る
+  // dev フックは dist に無いので打鍵で入れる。自動インデントを通らないよう本体は 1 行にし、C++ でしか通らない lambda で値を作る
+  await page.keyboard.type('#include <iostream>');
+  await page.keyboard.press('Enter');
   await page.keyboard.type(
-    'extern "C" int printf(const char *, ...);int main(){auto f=[](int a){return a*7;};printf("hello-cpp-%d\\n", f(6));return 0;}'
+    'int main(){auto f=[](int a){return a*7;};std::cout<<"hello-cpp-"<<f(6)<<std::endl;return 0;}'
   );
 
   const terminal = page.locator('#xterm-container');
@@ -1043,7 +1045,7 @@ test('production build: @nightly C++ の hello が Wasmer の clang でコンパ
  * コンパイラの警告 (#708) を本番ビルドで確かめる: 警告だけのコンパイルは success のまま実行まで進み、
  * 警告がターミナルに出て、その行に warning のマーカー (Monaco の squiggly) が付く。コンパイルの stderr は
  * `spawn({ stderr: 'capture' })` + `wait()` で取っており、その経路が本番の worker の差し替えの下でも動くことはここでしか見えない。
- * 行・列と fatal error・C++ の診断は dev の `code-execution-c-diagnostics.spec.ts` が見る。clang の webc を外部から取るので `@nightly`。
+ * 行・列と fatal error・C++ の診断は dev の `code-execution-c-diagnostics.spec.ts` が見る。clang の bundle を外部から取るので `@nightly`。
  */
 test('production build: @nightly C の警告だけのコンパイルは success のまま、警告がターミナルとその行のマーカーに出る', async ({
   page,
@@ -1084,7 +1086,7 @@ test('production build: @nightly C の警告だけのコンパイルは success 
  * C / C++ の停止 (#711) を本番ビルドで確かめる: 実行系は専用の Worker の中にあり、停止はその Worker の terminate。
  * 本番の CSP (worker-src)・COEP の下で、Worker の中から Wasmer の worker (nested worker) と blob を起こせること、
  * 無限ループを止めると exit 137 相当の aborted で終わって Worker と Wasmer の worker が閉じ、続く実行が新しい Worker で
- * 成功すること。dev の詳しい検査は `code-execution-c-abort.spec.ts`。clang の webc を外部から取るので `@nightly`。
+ * 成功すること。dev の詳しい検査は `code-execution-c-abort.spec.ts`。clang の bundle を外部から取るので `@nightly`。
  */
 test('production build: @nightly C の無限ループを止めると実行系の Worker ごと閉じ、続く実行が新しい Worker で成功する (#711)', async ({
   page,
@@ -1132,7 +1134,7 @@ test('production build: @nightly C の無限ループを止めると実行系の
  * C の端末入力 (#707) を本番ビルドで確かめる: Enter が LF で届き、バックスペースで編集した行を読み、
  * 書きかけの行の Ctrl+D は行の確定だけ、「入力終了」で EOF になってループが終わる。
  * 入力の行規律は dev と同じコードだが、本番の CSP・COEP の下で Wasmer の pipe に書けることはここでしか見えない。
- * clang の webc を外部から取るので `@nightly`。
+ * clang の bundle を外部から取るので `@nightly`。
  */
 test('production build: @nightly C の行入力と EOF (Ctrl+D・「入力終了」) が dev と同じに動く', async ({ page }) => {
   test.setTimeout(360_000);
@@ -1174,7 +1176,7 @@ test('production build: @nightly C の行入力と EOF (Ctrl+D・「入力終了
 
 /**
  * 実行で使うファイル (#705) は、ファイル選択 → 実行系の Worker → Blob のダウンロードと、本番の CSP と chunk を通る経路を
- * 足す。細かい検査は dev の `code-execution-c-run-files.spec.ts` が見る。clang の webc を外部から取るので `@nightly`。
+ * 足す。細かい検査は dev の `code-execution-c-run-files.spec.ts` が見る。clang の bundle を外部から取るので `@nightly`。
  */
 test('production build: @nightly 選んだ入力ファイルを C が読み、生成物をダウンロードできる (#705)', async ({
   page,

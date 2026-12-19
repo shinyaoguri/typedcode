@@ -38,8 +38,8 @@ export type ClangWorkerRequest =
   | {
       type: 'init';
       language: ClangLanguage;
-      /** 前の Worker が取得した clang の webc (あれば Worker は取得しない) */
-      clangWebc?: Uint8Array;
+      /** 前の Worker が取得した clang の bundle (あれば Worker は取得しない) */
+      clangBundle?: Uint8Array;
     }
   | { type: 'run'; runId: number; code: string; options: ExecutionOptions }
   | { type: 'stdin-line'; runId: number; line: string }
@@ -50,15 +50,15 @@ export type ClangWorkerEvent =
   | { type: 'init-progress'; progress: InitializationProgress }
   | {
       type: 'init-done';
-      /** この Worker が取得した clang の webc (メイン側で持ち越す)。受け取って使った場合は無い */
-      clangWebc?: Uint8Array;
+      /** この Worker が取得した clang の bundle (メイン側で持ち越す)。受け取って使った場合は無い */
+      clangBundle?: Uint8Array;
     }
   | {
       type: 'init-error';
       message: string;
       /** Wasmer の SDK が壊れていて、ページの再読み込みが要る (`WasmerSdkCorruptedError`) */
       sdkCorrupted: boolean;
-      /** clang の webc を取れなかった (`ClangFetchError`。#1069)。メイン側は同じ型で投げ直す */
+      /** clang の bundle を取れなかった (`ClangFetchError`。#1069)。メイン側は同じ型で投げ直す */
       fetchFailure?: ClangFetchFailure;
     }
   | { type: 'stdout'; runId: number; text: string }
@@ -165,7 +165,9 @@ export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
         ? (data as ClangWorkerEvent)
         : null;
     case 'init-done':
-      return data.clangWebc === undefined || data.clangWebc instanceof Uint8Array ? (data as ClangWorkerEvent) : null;
+      return data.clangBundle === undefined || data.clangBundle instanceof Uint8Array
+        ? (data as ClangWorkerEvent)
+        : null;
     case 'init-error':
       return typeof data.message === 'string' &&
         typeof data.sdkCorrupted === 'boolean' &&
@@ -203,7 +205,7 @@ export function parseClangWorkerRequest(data: unknown): ClangWorkerRequest | nul
   switch (data.type) {
     case 'init':
       return (data.language === 'c' || data.language === 'cpp') &&
-        (data.clangWebc === undefined || data.clangWebc instanceof Uint8Array)
+        (data.clangBundle === undefined || data.clangBundle instanceof Uint8Array)
         ? (data as ClangWorkerRequest)
         : null;
     case 'run':

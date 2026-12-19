@@ -2,9 +2,9 @@
  * C / C++ の実行系を、最初に使うときまで読み込まない入口 (#617)。
  *
  * 本物の executor (`CExecutor` / `CppExecutor`) は `@wasmer/sdk` を静的に import し、初期化で Wasmer の wasm と
- * clang の webc を取る。本物は専用の Worker の中で動き (#711)、メイン側では代理の `ClangWorkerExecutor` がそれを
+ * clang の bundle を取る。本物は専用の Worker の中で動き (#711)、メイン側では代理の `ClangWorkerExecutor` がそれを
  * 動かす。この入口は代理を `import()` で読み、代理は最初の初期化まで Worker を起こさないので、C / C++ を実行しない
- * 起動では、代理・Worker・SDK・glue・webc のどれも取らない (静的に import するのは型だけ。ここから代理や本物の
+ * 起動では、代理・Worker・SDK・glue・bundle のどれも取らない (静的に import するのは型だけ。ここから代理や本物の
  * モジュールを静的に import しないこと)。
  *
  * 初期化の契約:

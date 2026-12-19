@@ -1,0 +1,8 @@
+clang version 22.1.6 (https://codeberg.org/YoWASP/llvm-project a8982d303c49a9e9f0ec66fd2ab6de2180f58ccc)
+Target: wasm32-unknown-wasip1
+Thread model: posix
+InstalledDir: 
+Build config: +assertions
+clang: error: no such file or directory: '/workspace/main.c'
+clang: error: no such file or directory: '/workspace/__typedcode_stdout.c'
+ "wasm-ld" "-m" "wasm32" "-L/usr/lib/wasm32-unknown-wasip1" "-L/usr/lib/wasm32-wasip1" "/usr/lib/wasm32-wasip1/crt1-command.o" "-lwasi-emulated-process-clocks" "-lc" "/usr/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a" "-o" "/workspace/main.wasm"

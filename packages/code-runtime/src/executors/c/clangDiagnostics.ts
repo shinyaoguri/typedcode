@@ -7,7 +7,7 @@
  */
 
 import type { ParsedError } from '../interfaces/ILanguageExecutor.js';
-import { LIBCXX_VERSION_WARNING_GUARD_FILE, STDOUT_SUPPORT_BASENAME, WORKSPACE_DIR } from './workspaceLayout.js';
+import { STDOUT_SUPPORT_BASENAME, WORKSPACE_DIR } from './workspaceLayout.js';
 
 // 定義は workspaceLayout.ts (#713 で移した。ここから読んでいた側のために残す)
 export { STDOUT_SUPPORT_BASENAME };
@@ -25,9 +25,9 @@ const STDIN_NAME = '<stdin>';
 
 const WORKSPACE_PREFIX = `${WORKSPACE_DIR}/`;
 
-/** 実行系が置いた翻訳単位・ヘッダ (利用者のソースの行ではない) */
+/** 実行系が置いた翻訳単位 (利用者のソースの行ではない) */
 function isRuntimeFile(name: string): boolean {
-  return name.startsWith(`${STDOUT_SUPPORT_BASENAME}.`) || name === LIBCXX_VERSION_WARNING_GUARD_FILE;
+  return name.startsWith(`${STDOUT_SUPPORT_BASENAME}.`);
 }
 
 /**
@@ -36,7 +36,7 @@ function isRuntimeFile(name: string): boolean {
  * - `/workspace/` の下のファイル: その下の名前 (`/workspace/add.h` → `add.h`)
  * - ディレクトリの無い相対の名前 (`main.c`): そのまま
  * - `/workspace/` の外の絶対パス (システムのヘッダ)・ディレクトリの付いた相対の名前: 拾わない
- * - stdout の支援コード (#709)・C++ の guard (#871): 利用者のソースではないので拾わない
+ * - stdout の支援コード (#709): 利用者のソースではないので拾わない
  */
 function diagnosticFile(name: string): string | undefined | null {
   if (name === STDIN_NAME) return undefined;
@@ -55,7 +55,7 @@ function diagnosticFile(name: string): string | undefined | null {
 /**
  * clang の stderr から、利用者のソースの行・列の付いた診断を取り出す。
  * `fatal error` (例: 見つからない #include) は error にする (#708)。各診断には、それが指すファイルの名前 (`file`) を付ける
- * (#713。controller がマーカーを付けるタブを決める)。支援コード (別の翻訳単位。#709)・C++ の guard (#871)・
+ * (#713。controller がマーカーを付けるタブを決める)。支援コード (別の翻訳単位。#709)・
  * システムのヘッダの診断は利用者のソースの行ではないので、マーカーにしない
  */
 export function parseClangErrors(stderr: string): ParsedError[] {

@@ -162,7 +162,7 @@ describe('CodeExecutionController with a lazily initialized C runtime (#617)', (
     await flush();
     expect(overlayVisible()).toBe(true);
     expect(statuses).toEqual(['loading']);
-    real.pendingInits[0]!.reject(new Error('Failed to fetch clang.webc: 503 Service Unavailable'));
+    real.pendingInits[0]!.reject(new Error('Failed to fetch clang bundle: 503 Service Unavailable'));
     await run;
 
     expect(statuses).toEqual(['loading', 'not-ready']);
@@ -288,7 +288,7 @@ describe('CodeExecutionController with a failed compiler download (#1069)', () =
 
   it('does not report other initialization failures as a failed download', async () => {
     for (const error of [
-      new Error('Failed to initialize C compiler: invalid webc'),
+      new Error('Failed to initialize C compiler: invalid bundle'),
       new WasmerSdkCorruptedError('reload'),
     ]) {
       real.reset();
