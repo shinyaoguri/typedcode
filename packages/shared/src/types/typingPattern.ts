@@ -78,7 +78,7 @@ export interface TypingPatternRawStats {
   flightTimes: number[];
   /** 時系列タイピング速度 */
   typingSpeedOverTime: { timestamp: number; cps: number }[];
-  /** 休止時間 (ms) */
+  /** 休止時間 (ms)。`flightTimes` ではなく、打鍵のイベントの時刻の差から求める (#1163) */
   pauseLengths: number[];
   /** バースト長（連続タイピングの文字数） */
   burstLengths: number[];
