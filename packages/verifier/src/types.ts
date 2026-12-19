@@ -56,6 +56,8 @@ export interface TrustSnapshot {
 export interface OfficialTrustOptions {
   /** staging の Worker の鍵も時刻の証拠に数えるか。既定 false (production と development だけ) */
   allowStagingKeys?: boolean;
+  /** beta 環境の Worker の鍵も時刻の証拠に数えるか (#845)。既定 false。`allowStagingKeys` とは独立 */
+  allowBetaKeys?: boolean;
   /** 結果に写す snapshot の名前。既定は `typedcode-official` */
   label?: string;
 }

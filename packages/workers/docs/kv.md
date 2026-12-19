@@ -40,7 +40,7 @@ editor は、応答の `serverTimestamp` と最後の署名の `serverTimestamp`
 
 ### KV の容量見積もりと枯渇時の挙動 (#330)
 
-**授業・試験で使う環境 (staging / production とも) は Workers Paid が前提**。Free の KV write は 1 日 1,000 回で、40 人の授業なら開始から数分で尽きる。KV を使う API は `/api/checkpoint/sign` だけ (`/api/session/start` と `/api/verify-captcha` は KV に触れない)。
+**授業・試験で使う環境 (staging / beta / production とも) は Workers Paid が前提**。Free の KV write は 1 日 1,000 回で、40 人の授業なら開始から数分で尽きる。KV を使う API は `/api/checkpoint/sign` だけ (`/api/session/start` と `/api/verify-captcha` は KV に触れない)。
 
 **1 リクエストあたりの KV 操作** (`checkpoint.ts` の `handleSignCheckpoint`):
 

@@ -5,12 +5,15 @@
  *   「証拠が無い」(有効・時刻アンカーなし) になる。legacy 1.2.0 と typing-proof@1 で結論が同じ
  * - 検査に落ちた証拠 (未登録の鍵・壊れた署名・連鎖の切れ・期限切れの鍵) は、環境に依らず失敗のまま (負の対照)
  *
- * 凍結 proof (読むだけ) を使い、信頼に入れる鍵のエントリの環境だけを staging に替える (= staging の Worker と正直に
- * やり取りした proof と同じ状況。環境は registry の値で、署名には入らない)。
+ * - beta の鍵 (#845) も staging と同じ扱いで、staging の許可と beta の許可は互いに影響しない
+ *
+ * 凍結 proof (読むだけ) を使い、信頼に入れる鍵のエントリの環境だけを staging や beta に替える (= その環境の Worker と
+ * 正直にやり取りした proof と同じ状況。環境は registry の値で、署名には入らない)。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   projectSpecResult,
   trustedCheckpointKeyEnvironments,
   verifyProofBySpec,
@@ -66,8 +69,9 @@ const V1: SpecCase = {
   key: () => loadFrozenFixture<CheckpointPublicKey>('typing-proof-1/checkpoint-key.json'),
 };
 
-const WITHOUT_STAGING = trustedCheckpointKeyEnvironments({ allowStaging: false });
-const WITH_STAGING = trustedCheckpointKeyEnvironments({ allowStaging: true });
+const WITHOUT_STAGING = trustedCheckpointKeyEnvironments({ allowStaging: false, allowBeta: false });
+const WITH_STAGING = trustedCheckpointKeyEnvironments({ allowStaging: true, allowBeta: false });
+const WITH_BETA = trustedCheckpointKeyEnvironments({ allowStaging: false, allowBeta: true });
 
 const asStaging = (key: CheckpointPublicKey): CheckpointPublicKey => ({ ...key, environment: 'staging' });
 
@@ -159,6 +163,39 @@ describe.each([LEGACY, V1])('$spec: evidence signed by a staging key (#987)', (s
 
     expect(result.integrity).not.toBe('failed');
     expect(result.trust.keys.map((k) => k.untrustedEnvironment)).toEqual(['unlabeled', 'unlabeled']);
+  });
+});
+
+describe.each([LEGACY, V1])('$spec: evidence signed by a beta key (#845)', (specCase) => {
+  const betaKey = (): CheckpointPublicKey => ({ ...specCase.key(), environment: 'beta' });
+  const verifyBeta = (environments: readonly CheckpointKeyEnvironment[]) =>
+    verifyProofBySpec(specCase.load(), context([betaKey()], environments));
+  const anchors = (result: SpecVerificationResult) => [
+    result.checks.signedCheckpoints.status,
+    result.checks.sessionAnchor.status,
+  ];
+
+  it('is not counted as a time anchor by default, without failing the integrity', async () => {
+    const result = await verifyBeta(DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS);
+
+    expect(anchors(result)).toEqual(['not-applicable', 'not-applicable']);
+    expect(result.integrity).not.toBe('failed');
+    expect(result.trust.keys.map((k) => k.untrustedEnvironment)).toEqual(['beta', 'beta']);
+  });
+
+  it('is counted as time anchors by a verifier that trusts beta keys', async () => {
+    const result = await verifyBeta(WITH_BETA);
+
+    expect(anchors(result)).toEqual(['pass', 'pass']);
+    expect(result.trust.keys.map((k) => k.untrustedEnvironment)).toEqual([undefined, undefined]);
+  });
+
+  it('is not counted by a verifier that trusts staging keys only', async () => {
+    expect(anchors(await verifyBeta(WITH_STAGING))).toEqual(['not-applicable', 'not-applicable']);
+  });
+
+  it('does not make a verifier that trusts beta keys count staging-signed evidence', async () => {
+    expect(anchors(await verifyStaging(specCase, WITH_BETA))).toEqual(['not-applicable', 'not-applicable']);
   });
 });
 

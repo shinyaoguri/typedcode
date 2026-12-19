@@ -44,7 +44,7 @@ import type {
   VerificationMode,
   VerificationResultData,
 } from '../types.js';
-import { BUILD_TRUSTS_STAGING_KEYS } from './checkpointKeyTrust.js';
+import { BUILD_TRUSTS_BETA_KEYS, BUILD_TRUSTS_STAGING_KEYS } from './checkpointKeyTrust.js';
 import { projectSpecResult } from './specResult.js';
 
 /** 検証以前に弾く不備 (i18n キー)。Worker はこれを sendError で返す。 */
@@ -68,6 +68,11 @@ export interface RunProofVerificationOptions {
    * (`BUILD_TRUSTS_STAGING_KEYS`。staging と PR プレビューのビルドだけ true)。テストから両方を確かめるための口。
    */
   trustStagingKeys?: boolean;
+  /**
+   * beta の鍵で署名された token / 署名 cp を時刻証拠に数えるか (#845)。未指定ならビルド時の値
+   * (`BUILD_TRUSTS_BETA_KEYS`。beta のビルドだけ true)。
+   */
+  trustBetaKeys?: boolean;
   /** 出題者鍵レジストリ (テストから注入)。未指定なら shared の既定 registry (`EXAM_AUTHORITY_KEYS`) */
   examAuthorityRegistry?: readonly ExamAuthorityKey[];
   /**
@@ -286,12 +291,13 @@ function buildSpecSignedCheckpointReport(
 
 /**
  * 検証に渡す信頼。公式の registry と、このビルドが時刻証拠に数える環境の範囲は `@typedcode/verifier` の
- * `officialTrustSnapshot` が決める (鍵の一覧は絞らない。staging の鍵は staging のビルドだけ数える。verify-cli の `trustInput` と
- * 同じ。#987)。テスト鍵の注入口 (UI・URL・環境変数には出さない) が渡されたら、その一覧で置き換える。
+ * `officialTrustSnapshot` が決める (鍵の一覧は絞らない。staging の鍵は staging のビルド、beta の鍵は beta のビルドだけ数える。
+ * verify-cli の `trustInput` と同じ。#987)。テスト鍵の注入口 (UI・URL・環境変数には出さない) が渡されたら、その一覧で置き換える。
  */
 function trustInput(options: RunProofVerificationOptions): TrustSnapshot {
   const official = officialTrustSnapshot({
     allowStagingKeys: options.trustStagingKeys ?? BUILD_TRUSTS_STAGING_KEYS,
+    allowBetaKeys: options.trustBetaKeys ?? BUILD_TRUSTS_BETA_KEYS,
     label: 'verify',
   });
   return {

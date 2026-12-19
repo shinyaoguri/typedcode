@@ -26,7 +26,7 @@ npm run test:coverage -w @typedcode/author
 npm run build:author                         # packages/author/dist
 ```
 
-本番は `packages/author/dist` をそのまま author 用の Pages プロジェクトへ送り、自分の origin で配る (#858 / ADR-0052)。production は `https://author.typedcode.dev`、staging と PR の preview は `staging.<author のプロジェクト>.pages.dev` / `pr-<N>.<author のプロジェクト>.pages.dev` (プロジェクト名はリポジトリの variable `CLOUDFLARE_AUTHOR_PROJECT_NAME`。例: `typedcode-author`)。editor の origin の旧入口 `/author`・`/author.html` は author の `/` へ 302 で転送する。教材フォルダ・表示言語・テーマの記憶は origin ごとなので、editor の origin で開いていた教材フォルダは author の origin で開き直す。
+本番は `packages/author/dist` をそのまま author 用の Pages プロジェクトへ送り、自分の origin で配る (#858 / ADR-0052)。production は `https://author.typedcode.dev`、beta は `https://author-beta.typedcode.dev`、staging と PR の preview は `staging.<author のプロジェクト>.pages.dev` / `pr-<N>.<author のプロジェクト>.pages.dev` (プロジェクト名はリポジトリの variable `CLOUDFLARE_AUTHOR_PROJECT_NAME`。例: `typedcode-author`)。editor の origin の旧入口 `/author`・`/author.html` は author の `/` へ 302 で転送する。教材フォルダ・表示言語・テーマの記憶は origin ごとなので、editor の origin で開いていた教材フォルダは author の origin で開き直す。
 
 ## 依存関係
 

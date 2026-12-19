@@ -74,6 +74,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 - **エディタ**: [https://typedcode.dev](https://typedcode.dev)
 - **検証アプリ**: [https://verify.typedcode.dev](https://verify.typedcode.dev) (エディタとは別の origin。エディタの `https://typedcode.dev/verify` はここへ転送される。#857 を含む正式版より前の production では、`/verify` が検証アプリそのもの)
 - **作問画面**: [https://author.typedcode.dev](https://author.typedcode.dev) (エディタとも検証アプリとも別の origin。エディタの `https://typedcode.dev/author` と `/author.html` はここへ転送される。#858 を含む正式版より前の production では、`/author` が作問画面そのもの。origin が変わるので、教材フォルダは新しい origin で開き直す)
+- **beta 版**: [https://beta.typedcode.dev](https://beta.typedcode.dev) (次の正式版を先に試せる。毎日更新)。保存データは正式版と別になる。beta 版で作った証明は [beta の検証アプリ](https://verify-beta.typedcode.dev) で検証する (正式版の検証アプリは、beta 版の時刻署名を時刻の証拠に数えない)
 
 ## クイックスタート
 

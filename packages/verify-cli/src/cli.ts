@@ -107,6 +107,8 @@ async function main(): Promise<void> {
   // staging の鍵 (#321): 既定では staging の Worker が署名した token / 署名 cp を時刻証拠に数えない。
   // staging で作った proof を staging の鍵込みで確かめるとき (staging の E2E など) だけ明示する。
   const allowStagingKeys = args.includes('--allow-staging-keys');
+  // beta の鍵 (#845): 同じく既定では数えない。beta 環境で作った proof を確かめるときだけ明示する (staging とは独立)。
+  const allowBetaKeys = args.includes('--allow-beta-keys');
 
   // 分析レポートの JSON 出力 (ADR-0009): 評価ハーネス/集計スクリプトの機械可読な入口。
   // advisory であって判定ではない — exit code には一切影響しない。
@@ -368,6 +370,7 @@ async function main(): Promise<void> {
           requireScreenshots,
           requireScreenShare,
           allowStagingKeys,
+          allowBetaKeys,
           analyzers,
           screenshotSummary,
           monitoringScreenshots,

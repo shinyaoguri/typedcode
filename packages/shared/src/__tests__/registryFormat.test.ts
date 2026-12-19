@@ -87,9 +87,9 @@ describe.each(REGISTRIES)('registry format: $name', ({ entries }) => {
  * (JSON の registry と同じく) 信頼されなくなる。追加した鍵の書き忘れ・綴りの誤りをここで止める。
  */
 describe('registry format: checkpoint key environments (#321)', () => {
-  it('gives every registry.ts entry an environment of production or staging', () => {
+  it('gives every registry.ts entry an environment of production, staging or beta', () => {
     for (const entry of REGISTRY_CHECKPOINT_KEYS) {
-      expect(['production', 'staging'], `${entry.keyId}.environment`).toContain(entry.environment);
+      expect(['production', 'staging', 'beta'], `${entry.keyId}.environment`).toContain(entry.environment);
     }
   });
 

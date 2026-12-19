@@ -18,9 +18,11 @@ export type CheckpointPublicKeyStatus = 'active' | 'revoked';
  * - `production`: 本番の Worker (`typedcode-api`) の署名鍵
  * - `staging`: staging の Worker (`typedcode-api-staging`。PR プレビューもこの Worker を叩く) の署名鍵。
  *   main への push ごとに自動デプロイされ、鍵の管理水準も本番より低いので、本番の検証器は既定で信頼しない
+ * - `beta`: beta 環境の Worker (`typedcode-api-beta`) の署名鍵 (#845)。beta 版ごとに承認なしで自動デプロイされるので、
+ *   staging と同じく本番の検証器は既定で信頼しない。staging の鍵とも区別する (片方の許可でもう片方を信頼しない)
  * - `development`: 各開発者の `localKeys.ts` (gitignore 済み) の鍵。`index.ts` が付ける (registry.ts には書かない)
  */
-export type CheckpointKeyEnvironment = 'production' | 'staging' | 'development';
+export type CheckpointKeyEnvironment = 'production' | 'staging' | 'beta' | 'development';
 
 /** registry.ts に書いてよい環境 (development の鍵は localKeys.ts にだけ置く) */
 export type RegistryCheckpointKeyEnvironment = Exclude<CheckpointKeyEnvironment, 'development'>;
@@ -49,7 +51,7 @@ export interface CheckpointPublicKey extends LocalCheckpointPublicKey {
   environment: CheckpointKeyEnvironment;
 }
 
-/** registry.ts のエントリ。環境は production か staging のどちらかを必ず書く (#321) */
+/** registry.ts のエントリ。環境は production・staging・beta のどれかを必ず書く (#321 / #845) */
 export interface RegistryCheckpointPublicKey extends LocalCheckpointPublicKey {
   environment: RegistryCheckpointKeyEnvironment;
 }
@@ -57,10 +59,10 @@ export interface RegistryCheckpointPublicKey extends LocalCheckpointPublicKey {
 /**
  * 公開鍵レジストリ (append-only)
  *
- * **このファイルは運用される Worker (production / staging) の鍵だけを記述する。PR でレビューする想定。**
+ * **このファイルは運用される Worker (production / staging / beta) の鍵だけを記述する。PR でレビューする想定。**
  * 各エントリには `environment` を必ず書く (#321。`__tests__/registryFormat.test.ts` が強制する)。
- * 検証器は既定で production の鍵だけを時刻証拠に数え、staging の鍵は明示したとき
- * (verify-cli の `--allow-staging-keys`、verify の staging ビルド) だけ数える。
+ * 検証器は既定で production の鍵だけを時刻証拠に数え、staging と beta の鍵はそれぞれ明示したとき
+ * (verify-cli の `--allow-staging-keys` / `--allow-beta-keys`、verify の staging / beta のビルド) だけ数える。
  *
  * 各開発者の dev 鍵は `localKeys.ts` に書く (gitignore 済み。`.example` から作られる。#338)。
  * 鍵生成: `npm run gen-checkpoint-key -w @typedcode/workers`

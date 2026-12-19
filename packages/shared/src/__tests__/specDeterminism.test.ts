@@ -147,7 +147,7 @@ describe('verifyProofBySpec trust snapshot and evaluation time', () => {
         ...context,
         trust: {
           ...context.trust,
-          checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: true }),
+          checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: true, allowBeta: false }),
         },
       }
     );

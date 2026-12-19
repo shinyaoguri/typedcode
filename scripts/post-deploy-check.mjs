@@ -6,7 +6,7 @@
  * - editor: Pages の隔離ヘッダと CSP (SEB 用の入口の文書と runner のページだけ COEP が違う。#1049)、旧入口
  *   (`/verify`・`/author`・`/author.html`) の転送
  * - verify・author: Pages の隔離ヘッダと CSP (Turnstile の配信元を許さない)
- * - workers: Worker の署名の readiness と、実 Origin の CORS preflight
+ * - workers: Worker の署名の readiness と、実 Origin の CORS preflight (通る origin と、通ってはいけない origin)
  *
  * 入力 (環境変数)。`CHECK_APP` で選んだアプリに要るものだけを要求する:
  * - `CHECK_APP`: 検査するアプリ (`editor` / `verify` / `author` / `workers`)
@@ -15,6 +15,8 @@
  * - `AUTHOR_ORIGIN` (editor): `/author` の転送先として期待する author の正規の origin (ビルドに渡した `VITE_AUTHOR_URL`)
  * - `API_URL` (workers): Worker の URL
  * - `CHECK_ORIGINS` (workers): CORS を確かめる Origin (カンマ区切り)。editor の origin だけ (verify と author は API を呼ばない)
+ * - `CHECK_DENIED_ORIGINS` (workers。省略できる): CORS で許してはいけない Origin (カンマ区切り。#845)。beta の Worker の公開で、
+ *   staging と production の editor の origin を渡す (環境をまたいで使えると、記録と鍵が混ざる)
  *
  * 転送の query: Cloudflare の文書は `_redirects` が query を引き継ぐかを書いていない。転送先の origin は必須で見るが、
  * query は引き継がれていれば ok、落ちていれば warning を出すだけにして、どちらだったかをログに出す (staging で観測する)。
@@ -151,20 +153,21 @@ export const checkVerify = (config, fetchImpl = fetch) => checkPagesApp('verify'
 export const checkAuthor = (config, fetchImpl = fetch) => checkPagesApp('author', config, fetchImpl);
 
 /**
- * Worker: 署名の readiness と、editor の Origin ごとの CORS preflight。
- * @param {{ apiUrl: string, origins: string[] }} config
+ * Worker: 署名の readiness と、editor の Origin ごとの CORS preflight。`deniedOrigins` は許してはいけない Origin で、
+ * preflight が 2xx で返り、`Access-Control-Allow-Origin` がその Origin を許さないことを見る (失敗した要求は「拒否された」と
+ * 数えない)。
+ * @param {{ apiUrl: string, origins: string[], deniedOrigins?: string[] }} config
  * @param {typeof fetch} [fetchImpl]
  */
-export async function checkWorkers({ apiUrl, origins }, fetchImpl = fetch) {
+export async function checkWorkers({ apiUrl, origins, deniedOrigins = [] }, fetchImpl = fetch) {
   const api = httpUrl('API_URL', apiUrl);
   if (!origins?.length || origins.some((origin) => new URL(origin).origin !== origin)) {
     throw new Error('At least one exact Origin is required');
   }
+  for (const origin of deniedOrigins) exactOrigin('CHECK_DENIED_ORIGINS', origin);
   const { request } = requester(fetchImpl);
-  const health = await (await request(new URL('/health', api))).json();
-  if (health?.status !== 'ok' || health?.signing?.ok !== true) throw new Error('/health: signing is not ready');
-  for (const origin of origins) {
-    const res = await request(new URL('/api/checkpoint/sign', api), {
+  const preflight = (origin) =>
+    request(new URL('/api/checkpoint/sign', api), {
       method: 'OPTIONS',
       headers: {
         Origin: origin,
@@ -172,6 +175,10 @@ export async function checkWorkers({ apiUrl, origins }, fetchImpl = fetch) {
         'Access-Control-Request-Headers': 'Content-Type',
       },
     });
+  const health = await (await request(new URL('/health', api))).json();
+  if (health?.status !== 'ok' || health?.signing?.ok !== true) throw new Error('/health: signing is not ready');
+  for (const origin of origins) {
+    const res = await preflight(origin);
     if (res.headers.get('Access-Control-Allow-Origin') !== origin) throw new Error('CORS: Origin not allowed');
     const methods = (res.headers.get('Access-Control-Allow-Methods') ?? '')
       .split(',')
@@ -182,8 +189,19 @@ export async function checkWorkers({ apiUrl, origins }, fetchImpl = fetch) {
     if (!methods.includes('POST') || !headers.includes('content-type'))
       throw new Error('CORS: POST/Content-Type not allowed');
   }
+  for (const origin of deniedOrigins) {
+    const allowed = (await preflight(origin)).headers.get('Access-Control-Allow-Origin');
+    if (allowed === origin || allowed === '*') throw new Error(`CORS: ${origin} must not be allowed`);
+  }
   return { redirects: [], warnings: [] };
 }
+
+/** カンマ区切りの環境変数の値 (前後の空白と空の要素は除く) */
+const commaList = (value) =>
+  (value ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 /** 各アプリの検査と、終わったときにログに出す検査の範囲 */
 const CHECKS = {
@@ -208,10 +226,8 @@ const CHECKS = {
       checkWorkers(
         {
           apiUrl: env.API_URL,
-          origins: (env.CHECK_ORIGINS ?? '')
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
+          origins: commaList(env.CHECK_ORIGINS),
+          deniedOrigins: commaList(env.CHECK_DENIED_ORIGINS),
         },
         fetchImpl
       ),

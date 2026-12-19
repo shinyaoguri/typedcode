@@ -1,6 +1,6 @@
 /**
- * `officialTrustSnapshot` (#1123 受け入れ条件 4)。公式の registry を明示的な値として返し、staging の鍵は選んだときだけ時刻の
- * 証拠に数える。返した値を書き換えても registry は変わらない。検証も信頼の入力も通信しない。
+ * `officialTrustSnapshot` (#1123 受け入れ条件 4)。公式の registry を明示的な値として返し、staging と beta の鍵は、それぞれ
+ * 選んだときだけ時刻の証拠に数える。返した値を書き換えても registry は変わらない。検証も信頼の入力も通信しない。
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,8 +13,20 @@ describe('officialTrustSnapshot', () => {
     expect(officialTrustSnapshot().checkpointKeyEnvironments).toEqual(['production', 'development']);
   });
 
-  it('counts staging keys as time evidence only when allowStagingKeys is true', () => {
-    expect(officialTrustSnapshot({ allowStagingKeys: true }).checkpointKeyEnvironments).toContain('staging');
+  it('counts staging keys, but not beta keys, as time evidence when allowStagingKeys is true', () => {
+    expect(officialTrustSnapshot({ allowStagingKeys: true }).checkpointKeyEnvironments).toEqual([
+      'production',
+      'staging',
+      'development',
+    ]);
+  });
+
+  it('counts beta keys, but not staging keys, as time evidence when allowBetaKeys is true (#845)', () => {
+    expect(officialTrustSnapshot({ allowBetaKeys: true }).checkpointKeyEnvironments).toEqual([
+      'production',
+      'beta',
+      'development',
+    ]);
   });
 
   it('lists every key of the official registries, including those of untrusted environments', () => {

@@ -410,9 +410,9 @@ export const en: VerifyTranslationKeys = {
     },
     issueRootNotAnchored: 'Chain root is not server-anchored (start time unfixed; offline forgery possible)',
     issueRootUntrustedKeyEnvironment:
-      'The session start token is signed by the staging key ${keyId}, so it does not count as evidence of the start time (not content tampering; this verifier trusts production keys only)',
+      'The session start token is signed by the ${environment} key ${keyId}, so it does not count as evidence of the start time (not content tampering; this verifier does not trust ${environment} keys)',
     issueAnchoringUntrustedKeyEnvironment:
-      'The signed checkpoints are signed by the staging key ${keyId}, so they do not count as temporal anchors (not content tampering; this verifier trusts production keys only)',
+      'The signed checkpoints are signed by the ${environment} key ${keyId}, so they do not count as temporal anchors (not content tampering; this verifier does not trust ${environment} keys)',
     issueNotPureTyping: 'Not pure typing (paste / bulk insertion detected)',
     issueExamBindingFailed: 'Exam binding (signature / content hash) verification failed',
     issueExamUnverified: 'Problem package not loaded; authenticity unverified',

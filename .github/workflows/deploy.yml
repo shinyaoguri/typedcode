@@ -7,9 +7,10 @@ on:
     branches: [main, 'release/**']
   pull_request:
     branches: [main, 'release/**']
-  # production へ出る唯一の入口。release.yml の promote / patch がタグの ref を指定して起こす
-  # (`gh workflow run deploy.yml --ref <tag>`)。指定した ref にある定義で走るので、配信の定義はタグのコミットのもの
-  # になる (release/* は自分のコードに合う定義を持つ。#844)。タグの push では走らない。
+  # production と beta へ出る唯一の入口。release.yml の promote / patch (正式版と patch のタグ → production) と
+  # beta (beta 形のタグ → beta 環境。#845) が、タグの ref を指定して起こす (`gh workflow run deploy.yml --ref <tag>`)。
+  # 指定した ref にある定義で走るので、配信の定義はタグのコミットのものになる (release/* は自分のコードに合う定義を持つ。
+  # #844)。タグの push では走らない。
   # main の ref で起こすと staging へ出す。どちらも `apps` で公開するアプリを選べる (#1104。例:
   # `gh workflow run deploy.yml --ref main -f apps=author`)
   workflow_dispatch:
@@ -21,7 +22,7 @@ on:
         default: editor,verify,author,workers
 
 # デフォルトは read-only。デプロイ等が必要な job は各 job の permissions で個別に昇格する
-# (publish-staging-* / publish-production-*)。リポジトリ設定は既に default_workflow_permissions: read だが、
+# (publish-staging-* / publish-beta-* / publish-production-*)。リポジトリ設定は既に default_workflow_permissions: read だが、
 # 将来の設定変更に対する防御として明示する。
 permissions:
   contents: read
@@ -48,6 +49,8 @@ concurrency:
 #                            (<app> = workers・editor・verify・author。publish-app.yml を呼ぶ。Pages は --branch=staging)
 #   e2e-staging            — main の push で、publish-staging-{editor,verify,author} の Pages の URL をブラウザで round-trip する
 #                            (packages/e2e の test:deployed。secrets を持たない。production には無い。#655)
+#   publish-beta-<app>     — beta 形のタグ (`v*-beta.N`) の ref の workflow_dispatch で、選んだアプリを beta 環境へ公開する
+#                            (release.yml の beta が毎日のタグの後に起こす。承認なし。Pages は --branch=beta。#845)
 #   nightly-gate           — `-` を含まない v* タグ (正式版と patch) の ref の workflow_dispatch で、main の最新の
 #                            完了 nightly が success か確認 (#593)。beta 形のタグ (`-beta.N`) では走らない (ADR-0055)
 #   release-gate           — 同じ条件で、タグの位置を scripts/release.mjs verify-tag で検証する (環境を持たない)
@@ -64,15 +67,16 @@ concurrency:
 #   - editor: プロジェクト名は secret の CLOUDFLARE_PROJECT_NAME (ホストは公開値の typedcode.pages.dev と typedcode.dev)
 #   - verify: プロジェクト名はリポジトリの variable の CLOUDFLARE_VERIFY_PROJECT_NAME (公開 URL に出るので秘密にしない。
 #     secrets を持たない build-preview からも URL を組める)。正規の入口は production が https://verify.typedcode.dev、
-#     staging と PR の preview は <branch>.<verify のプロジェクト>.pages.dev
+#     beta が https://verify-beta.typedcode.dev、staging と PR の preview は <branch>.<verify のプロジェクト>.pages.dev
 #   - author: プロジェクト名は variable の CLOUDFLARE_AUTHOR_PROJECT_NAME (verify と同じ理由で variable)。正規の入口は
-#     production が https://author.typedcode.dev、staging と PR の preview は <branch>.<author のプロジェクト>.pages.dev
+#     production が https://author.typedcode.dev、beta が https://author-beta.typedcode.dev、staging と PR の preview は
+#     <branch>.<author のプロジェクト>.pages.dev
 #   - 互いの origin はビルド時の公開値で渡す (editor / author は VITE_VERIFY_URL、verify は VITE_EDITOR_URL、editor は
 #     VITE_AUTHOR_URL)。editor の dist の _redirects が、editor の origin の旧入口 /verify を VITE_VERIFY_URL へ、
 #     /author と /author.html を VITE_AUTHOR_URL へ 302 で転送する
 #
 # 設計判断:
-#   - 本番は手動承認ゲート前提。main = staging で動作確認 → beta タグ (日次) → 昇格 (正式版。2 月・8 月のメンテナンス
+#   - 本番は手動承認ゲート前提。main = staging で動作確認 → beta タグ (日次。beta 環境へ承認なしで配信) → 昇格 (正式版。2 月・8 月のメンテナンス
 #     期間中は何回でも) か release/A.B からの patch (期間外。release.yml がタグを打ち、タグの ref でこのワークフローを
 #     起こす) → 承認 → 本番。
 #   - タグの ref の workflow_dispatch でも test/check/e2e を再実行する (リリースゲート)。タグは CI 未通過の
@@ -80,7 +84,7 @@ concurrency:
 #   - タグの位置 (.0 は main の祖先、.0 の後の版は vA.B.0 の子孫で main か release/A.B の祖先) は release-gate が
 #     scripts/release.mjs verify-tag で検証する。環境を持たない job なので、production の承認待ちより前に止まる。
 #   - Pages の Cloudflare バンドルは VITE_API_URL・VITE_VERIFY_URL・VITE_EDITOR_URL・VITE_AUTHOR_URL が baked-in なので、
-#     ターゲットごとに build を回す (staging build と production build が別物)。
+#     ターゲットごとに build を回す (staging・beta・production の build は別物)。
 
 jobs:
   # --------------------------------------------------------------------
@@ -192,6 +196,9 @@ jobs:
 
       - name: Validate Worker config (staging dry-run)
         run: npm run deploy:staging -w @typedcode/workers -- --dry-run --outdir /tmp/wrangler-dryrun-staging
+
+      - name: Validate Worker config (beta dry-run)
+        run: npm run deploy:beta -w @typedcode/workers -- --dry-run --outdir /tmp/wrangler-dryrun-beta
 
       - name: Validate Worker config (production dry-run)
         run: npm run deploy:production -w @typedcode/workers -- --dry-run --outdir /tmp/wrangler-dryrun-production
@@ -675,8 +682,69 @@ jobs:
             packages/e2e/test-results/
           retention-days: 7
 
+  # --------------------------------------------------------------------
+  # beta 形のタグ (v*-beta.N) の ref の workflow_dispatch: 選んだアプリを beta 環境へ公開する (#845 / ADR-0055 の決定 4)
+  # 起こすのは release.yml の beta (日次。beta 版の Release を作った後)。承認ゲートなし。main の ref と正式版のタグでは走らない
+  # (どの ref でどの環境の job が走るかは scripts/release.test.mjs が固定する)。nightly-gate と release-gate は待たない:
+  # beta 版は、nightly が success で staging の配信と実 URL の E2E を通ったコミットにだけ打つ (release.yml)。
+  # 前の beta へ戻すときは、前の beta タグの ref で起こし直す (`gh workflow run deploy.yml --ref <前の beta タグ>`。
+  # CONTRIBUTING.md「beta 環境」)。
+  # --------------------------------------------------------------------
+  publish-beta-workers:
+    needs: [test, check, e2e, select-apps]
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-beta.') && contains(needs.select-apps.outputs.apps, ',workers,')
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/publish-app.yml
+    with:
+      app: workers
+      environment: beta
+    secrets: inherit
+
+  # editor は workers の後 (理由と skipped の扱いは publish-staging-editor と同じ)
+  publish-beta-editor:
+    needs: [test, check, e2e, select-apps, publish-beta-workers]
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-beta.')
+      && contains(needs.select-apps.outputs.apps, ',editor,')
+      && needs.test.result == 'success' && needs.check.result == 'success' && needs.e2e.result == 'success'
+      && (needs.publish-beta-workers.result == 'success' || needs.publish-beta-workers.result == 'skipped')
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/publish-app.yml
+    with:
+      app: editor
+      environment: beta
+    secrets: inherit
+
+  publish-beta-verify:
+    needs: [test, check, e2e, select-apps]
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-beta.') && contains(needs.select-apps.outputs.apps, ',verify,')
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/publish-app.yml
+    with:
+      app: verify
+      environment: beta
+    secrets: inherit
+
+  publish-beta-author:
+    needs: [test, check, e2e, select-apps]
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-beta.') && contains(needs.select-apps.outputs.apps, ',author,')
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/publish-app.yml
+    with:
+      app: author
+      environment: beta
+    secrets: inherit
+
   # 最新の完了 nightly を承認待ちより前に確認する (#593)。環境・デプロイ権限は持たせない。
-  # beta 形のタグ (`vYYYY.M.P-beta.N`。`-` を含む) は production へ出さないので走らせない
+  # beta 形のタグ (`vYYYY.M.P-beta.N`。`-` を含む) は production へ出さない (beta 環境へ出す publish-beta-*) ので走らせない
   # (ADR-0055 の決定 4。scripts/release.test.mjs がこの条件を固定する)。
   nightly-gate:
     if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')

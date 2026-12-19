@@ -421,7 +421,8 @@ export interface VerifyTranslationKeys {
     };
     issueRootNotAnchored: string;
     /**
-     * 信頼しない環境 (staging) の鍵の時刻証拠 (#321)。`${keyId}` (registry の keyId。複数はカンマ区切り) を受ける。
+     * 信頼しない環境 (staging / beta) の鍵の時刻証拠 (#321 / #845)。`${environment}` (鍵の環境) と `${keyId}`
+     * (registry の keyId) を受ける。どちらも複数はカンマ区切り。
      * root (session start token) と署名 cp で文言を分ける。
      */
     issueRootUntrustedKeyEnvironment: string;

@@ -200,7 +200,7 @@ const verify = (
     requireRootAnchor: options.requireRootAnchor,
   });
 
-const allowingStaging = () => trustedCheckpointKeyEnvironments({ allowStaging: true });
+const allowingStaging = () => trustedCheckpointKeyEnvironments({ allowStaging: true, allowBeta: false });
 
 describe('verifyProofFile: evidence signed by a staging key under the default trust (#321)', () => {
   it('does not derive temporal anchored from a staging-signed token and signed checkpoints', async () => {

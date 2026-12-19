@@ -364,6 +364,8 @@ interface ConclusionOptions {
   mode?: VerificationMode;
   /** staging の鍵を時刻証拠に数えるか (#321)。web は staging ビルドの値、CLI は `--allow-staging-keys` */
   trustStagingKeys?: boolean;
+  /** beta の鍵を時刻証拠に数えるか (#845)。web は beta ビルドの値、CLI は `--allow-beta-keys` */
+  trustBetaKeys?: boolean;
 }
 
 /** verify (web) の経路: Worker が使う合成 → UI (TabController / VerificationController) の総合判定と三層保証。 */
@@ -377,6 +379,7 @@ async function webConclusion(
     manifest: options.manifest,
     signedCheckpointKeyRegistry: registry,
     ...(options.trustStagingKeys !== undefined ? { trustStagingKeys: options.trustStagingKeys } : {}),
+    ...(options.trustBetaKeys !== undefined ? { trustBetaKeys: options.trustBetaKeys } : {}),
   });
   const screenshotsTampered = options.screenshots?.tampered;
   const trust = TrustCalculator.calculate(result, undefined);
@@ -412,9 +415,14 @@ async function expectSdkAgreesWithCli(
   proof: ProofFile,
   registry: readonly TestKey['registryEntry'][],
   cliValid: boolean,
-  options: Pick<ConclusionOptions, 'manifest' | 'mode' | 'trustStagingKeys'> & { policy?: AcceptancePolicy } = {}
+  options: Pick<ConclusionOptions, 'manifest' | 'mode' | 'trustStagingKeys' | 'trustBetaKeys'> & {
+    policy?: AcceptancePolicy;
+  } = {}
 ): Promise<void> {
-  const official = officialTrustSnapshot({ allowStagingKeys: options.trustStagingKeys === true });
+  const official = officialTrustSnapshot({
+    allowStagingKeys: options.trustStagingKeys === true,
+    allowBetaKeys: options.trustBetaKeys === true,
+  });
   const result = await verifyWithSdk(proof, {
     trust: { ...official, checkpointKeys: registry },
     evaluationTime: EVALUATION_TIME,
@@ -441,6 +449,7 @@ async function cliConclusion(
     examPackage: options.manifest,
     signedCheckpointKeyRegistry: registry,
     allowStagingKeys: options.trustStagingKeys,
+    allowBetaKeys: options.trustBetaKeys,
   };
   const result = await verifyProof(proof, { ...cliOptions, screenshotSummary: options.screenshots });
   const withoutScreenshots = options.screenshots === undefined ? result : await verifyProof(proof, cliOptions);
@@ -564,6 +573,54 @@ describe('web ↔ CLI parity (#216)', () => {
       expect(result.signedCheckpointAnchored).toBe(false);
       expect(result.rootAnchorUntrustedKey?.environment).toBe('staging');
       expect(result.signedCheckpointUntrustedKeys?.map((k) => k.environment)).toEqual(['staging']);
+    });
+  });
+
+  describe('a proof signed by a beta key (#845)', () => {
+    // 本番の registry と同じく production・staging・beta の鍵が並ぶ。beta 環境の Worker と正直にやり取りした proof
+    const betaProof = async () => {
+      const stagingKey = await createTestKey({ environment: 'staging' });
+      const betaKey = await createTestKey({ environment: 'beta' });
+      const proof = await buildAnchoredProof({
+        key: betaKey,
+        tokenSessionId: 'session-A',
+        checkpointSessionId: 'session-A',
+      });
+      return { proof, registry: [testKey.registryEntry, stagingKey.registryEntry, betaKey.registryEntry] };
+    };
+
+    it('agrees that the beta build and --allow-beta-keys anchor it', async () => {
+      const { proof, registry: mixed } = await betaProof();
+
+      const web = await webConclusion(proof, mixed, { trustBetaKeys: true });
+      const cli = await cliConclusion(proof, mixed, { trustBetaKeys: true });
+
+      expectSameConclusion(web, cli);
+      expect(cli.assurance.temporal).toBe('anchored');
+    });
+
+    it('agrees that the staging build and --allow-staging-keys keep it valid but do not anchor it', async () => {
+      const { proof, registry: mixed } = await betaProof();
+
+      const web = await webConclusion(proof, mixed, { trustStagingKeys: true });
+      const cli = await cliConclusion(proof, mixed, { trustStagingKeys: true });
+
+      expectSameConclusion(web, cli);
+      expect(cli.valid).toBe(true);
+      expect(cli.assurance.temporal).toBe('unanchored');
+    });
+
+    it('does not trust beta keys in a build without the beta define (the production build), like the default CLI', async () => {
+      // vitest には define が無い = TYPEDCODE_TRUST_BETA_KEYS を渡さない production のビルドと同じ
+      const { proof, registry: mixed } = await betaProof();
+
+      const web = await webConclusion(proof, mixed);
+      const cli = await cliConclusion(proof, mixed);
+
+      expectSameConclusion(web, cli);
+      expect(cli.valid).toBe(true);
+      expect(cli.assurance.integrity).toBe('partial');
+      expect(cli.assurance.temporal).toBe('unanchored');
     });
   });
 

@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
+import { wranglerVar } from './wranglerConfig.js';
 
 type TestEnv = Parameters<typeof worker.fetch>[1];
 
@@ -119,6 +120,39 @@ describe('CORS allowed-origin policy', () => {
   });
 });
 
+// ---- beta の実設定 (#845)。値は wrangler.beta.toml から読む ----
+describe('CORS with the vars of wrangler.beta.toml (#845)', () => {
+  const allowOrigin = async (origin: string) => {
+    const env = baseEnv({
+      ENVIRONMENT: wranglerVar('beta', 'ENVIRONMENT'),
+      ALLOWED_ORIGINS: wranglerVar('beta', 'ALLOWED_ORIGINS'),
+    });
+    return (await worker.fetch(preflight(origin), env)).headers.get('Access-Control-Allow-Origin');
+  };
+
+  it('lets the beta editor preflight /api/checkpoint/sign', async () => {
+    expect(await allowOrigin('https://beta.typedcode.dev')).toBe('https://beta.typedcode.dev');
+  });
+
+  it.each([
+    ['the staging editor', 'https://staging.typedcode.pages.dev'],
+    ['a PR preview of the editor', 'https://feature-x.typedcode.pages.dev'],
+    ...wranglerVar('production', 'ALLOWED_ORIGINS')
+      .split(',')
+      .map((origin) => ['the production editor', origin]),
+    ['a local dev server', 'http://localhost:5173'],
+  ])('does not let %s (%s) use the beta Worker', async (_label, origin) => {
+    expect(await allowOrigin(origin!)).toBeNull();
+  });
+
+  it('is not allowed by the production Worker', async () => {
+    const env = baseEnv({ ALLOWED_ORIGINS: wranglerVar('production', 'ALLOWED_ORIGINS') });
+    const res = await worker.fetch(preflight(wranglerVar('beta', 'ALLOWED_ORIGINS')), env);
+
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+});
+
 // ---- セキュリティヘッダ (#285 w4) ----
 describe('security headers', () => {
   const env = () => baseEnv({ ALLOWED_ORIGINS: 'https://app.example.com' });
@@ -183,7 +217,7 @@ describe('GET /api/checkpoint/public-keys environments (#321)', () => {
 
     expect(body.keys.length).toBeGreaterThan(0);
     for (const key of body.keys) {
-      expect(['production', 'staging', 'development'], `${key.keyId}.environment`).toContain(key.environment);
+      expect(['production', 'staging', 'beta', 'development'], `${key.keyId}.environment`).toContain(key.environment);
     }
     expect(body.keys.find((k) => k.keyId === 'tcp-202606-0e46c9')?.environment).toBe('staging');
   });

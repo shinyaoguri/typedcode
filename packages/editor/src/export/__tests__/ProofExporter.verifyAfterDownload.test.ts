@@ -213,7 +213,7 @@ async function verdictsOfZip(blob: Blob): Promise<boolean[]> {
         trust: {
           label: 'verify-cli',
           checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
-          checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false }),
+          checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false, allowBeta: false }),
           examAuthorityKeys: EXAM_AUTHORITY_KEYS,
         },
       });

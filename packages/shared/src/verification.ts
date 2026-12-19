@@ -150,9 +150,9 @@ export interface VerifyProofFileOptions extends AcceptancePolicy {
   signedCheckpointKeyRegistry?: readonly CheckpointPublicKey[];
   /**
    * 時刻証拠 (sessionStartToken・署名 cp) に数える鍵の環境 (#321)。既定は
-   * `DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS` (production と development)。staging を足すのは
-   * verify-cli の `--allow-staging-keys` と staging 用にビルドした verify だけ
-   * (`trustedCheckpointKeyEnvironments({ allowStaging })`)。範囲の外の鍵の証拠は「無い」ものとして扱い、
+   * `DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS` (production と development)。staging と beta を足すのは
+   * verify-cli の `--allow-staging-keys` / `--allow-beta-keys` と、staging 用 / beta 用にビルドした verify だけ
+   * (`trustedCheckpointKeyEnvironments({ allowStaging, allowBeta })`)。範囲の外の鍵の証拠は「無い」ものとして扱い、
    * 整合性と `valid` は落とさない。
    */
   trustedKeyEnvironments?: readonly CheckpointKeyEnvironment[];

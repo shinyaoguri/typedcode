@@ -75,6 +75,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--require-screenshots` | その proof のチェーンが記録した撮影の画像が ZIP にそろわない・ハッシュが合わない・撮影が 0 件・JSON 単体 (検査できない) の proof を exit 1 にする (#722。[監視証拠の要件](#監視証拠の要件---require-screenshots----require-screen-share)) |
 | `--require-screen-share` | その proof のチェーンに画面共有の開始が 1 件も無い (拒否・未選択・共有なしを選択) proof を exit 1 にする (#722)。共有の空白は報告だけ |
 | `--allow-staging-keys` | staging の鍵で署名された token / 署名 cp も時刻証拠に数える (#321)。staging で作った proof を確かめるときだけ使う ([staging の鍵](#staging-の鍵---allow-staging-keys)) |
+| `--allow-beta-keys` | beta の鍵で署名された token / 署名 cp も時刻証拠に数える (#845)。beta 版 (https://beta.typedcode.dev) で作った proof を確かめるときだけ使う ([beta の鍵](#beta-の鍵---allow-beta-keys)) |
 | `--analyzer <module>` | 外部 Analyzer モジュールを読み込む (反復可、ADR-0023) |
 | `--no-default-analyzers` | 同梱の分析器を外し、`--analyzer` で指定したものだけを使う |
 | `--analysis-json <out.json>` | 分析レポートを JSON でファイル出力 |
@@ -161,12 +162,19 @@ Anchoring:   VERIFIED (12 signed checkpoints, 100.0% coverage)
 
 ### staging の鍵 (`--allow-staging-keys`)
 
-同梱の鍵 registry には、本番 (production) の Worker の鍵と staging の Worker の鍵が並んでいます (#321)。staging は main への push ごとに自動デプロイされ、鍵の管理水準も本番より低いので、既定では **production の鍵 (と手元の開発用の鍵) だけ**を時刻証拠に数えます。
+同梱の鍵 registry には、本番 (production) の Worker の鍵と、staging や beta の Worker の鍵が並んでいます (#321)。staging は main への push ごとに自動デプロイされ、鍵の管理水準も本番より低いので、既定では **production の鍵 (と手元の開発用の鍵) だけ**を時刻証拠に数えます。
 
 - staging の鍵で署名された proof は、改ざんではないので合否 (exit code) と整合性 (`Integrity`) は変わりません。時刻の証拠が無い proof と同じ扱いになり、`Root anchor: unanchored (session start token is signed by a staging key (<keyId>) — …)` と `Anchoring:   unavailable (signed checkpoints are signed by a staging key (<keyId>) — …)` が出て、`Timeline` は `ANCHORED` になりません
 - `--require-root-anchor` / `--require-signed-checkpoints` などの受理ポリシーは、staging の証拠を「無い」ものとして評価します
 - `--allow-staging-keys` を付けると staging の鍵も数えます。staging (https://staging.typedcode.pages.dev や PR プレビュー) で作った proof を確かめるときだけ使ってください
 - 署名そのものは staging の鍵でも検証します。署名が壊れていれば、フラグの有無によらず失敗します
+
+### beta の鍵 (`--allow-beta-keys`)
+
+beta 版のエディタ (https://beta.typedcode.dev) の署名鍵も、staging の鍵と同じ扱いです (#845)。既定では時刻証拠に数えず、合否と整合性は変わりません。出力には `… signed by a beta key (<keyId>) … pass --allow-beta-keys to count beta keys` と出ます。
+
+- beta 版で作った proof を確かめるときは `--allow-beta-keys` を付けるか、beta の検証アプリ (https://verify-beta.typedcode.dev) で検証してください
+- `--allow-staging-keys` と `--allow-beta-keys` は独立しています。片方を付けても、もう片方の環境の鍵は数えません (両方を付けることはできます)
 
 ### 受理ポリシー (`--require-*`)
 
@@ -303,7 +311,7 @@ graded/
 **新仕様 `typing-proof@1` の proof** (#933): `kind: "typing-proof"` と `specVersion: 1` を持つ proof (`version` は持たない) も、legacy 1.2.0 の proof と同じ出力 (三層保証・`--result-json`・exit code) で検証します。proof ごとに仕様を見分けるので、2 つの形式の proof を同じ ZIP・同じ実行で混ぜて検証できます。
 
 - **出力**: `--- Details ---` に `Spec:` と、チェーンに記録された言語の切り替えの履歴 (`Language history:` の下に `event #N: <言語>`) を出します。`--result-json` には `spec` と `languageHistory` が付きます
-- **新仕様の検査**: PoSW の反復数は仕様の 1,000 回で、legacy の 10,000 回の proof を新仕様として名乗らせても落ちます (`failedCheck: "chain"`)。申告の `language` はチェーンの言語の履歴の最後と一致が要り、書き換えると落ちます (`failedCheck: "metadata"`)。署名 cp の鍵・token の鍵・出題者鍵は、同梱の registry にある鍵だけを信頼します (任意の鍵を信頼させる口はありません)。staging の鍵は `--allow-staging-keys` を付けたときだけ数えます (付けなければ、legacy と同じく時刻の証拠に数えないだけで、失敗にはしません)
+- **新仕様の検査**: PoSW の反復数は仕様の 1,000 回で、legacy の 10,000 回の proof を新仕様として名乗らせても落ちます (`failedCheck: "chain"`)。申告の `language` はチェーンの言語の履歴の最後と一致が要り、書き換えると落ちます (`failedCheck: "metadata"`)。署名 cp の鍵・token の鍵・出題者鍵は、同梱の registry にある鍵だけを信頼します (任意の鍵を信頼させる口はありません)。staging の鍵は `--allow-staging-keys`、beta の鍵は `--allow-beta-keys` を付けたときだけ数えます (付けなければ、legacy と同じく時刻の証拠に数えないだけで、失敗にはしません)
 - **試験**: `--exam-package` に `exam-package@1` を渡すと、署名・packageHash・識別子・問題の hash・starter・許可言語までの束縛を 1 つの検査として検証します (`--- Exam binding ---` に `Binding: PASS / FAIL`)。別のパッケージや改ざんしたパッケージ、legacy の `.tcexam` では失敗します
 - **時刻アンカー**: 新仕様の署名 cp も、事後の一括署名 (post-hoc) を legacy と同じ規則で照合します (#939)。正直な proof の Timeline は legacy と同じ条件で `ANCHORED` になり、疑いがあれば `PARTIAL` に下がって `Post-hoc batch signing suspected` の行が出ます (整合性と exit code は変わりません)。照合の結果が無い場合だけは、照合していないものを「事後ではない」と読ませないよう `PARTIAL` で止め、出力に理由を 1 行出します (試験の `EXAM-T0` は影響しません)
 

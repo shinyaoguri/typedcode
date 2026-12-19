@@ -403,9 +403,9 @@ export const ja: VerifyTranslationKeys = {
     },
     issueRootNotAnchored: 'チェーン根がサーバアンカーされていません（開始時刻が未固定・オフライン捏造の余地）',
     issueRootUntrustedKeyEnvironment:
-      'セッション開始トークンは staging 環境の鍵 ${keyId} で署名されているため、開始時刻の根拠に数えていません（内容の改ざんではありません。この検証器は本番の鍵だけを信頼します）',
+      'セッション開始トークンは ${environment} 環境の鍵 ${keyId} で署名されているため、開始時刻の根拠に数えていません（内容の改ざんではありません。この検証器は ${environment} 環境の鍵を信頼しません）',
     issueAnchoringUntrustedKeyEnvironment:
-      '署名チェックポイントは staging 環境の鍵 ${keyId} で署名されているため、時刻アンカーに数えていません（内容の改ざんではありません。この検証器は本番の鍵だけを信頼します）',
+      '署名チェックポイントは ${environment} 環境の鍵 ${keyId} で署名されているため、時刻アンカーに数えていません（内容の改ざんではありません。この検証器は ${environment} 環境の鍵を信頼しません）',
     issueNotPureTyping: 'ピュアタイピングではありません（ペースト/バルク挿入あり）',
     issueExamBindingFailed: '問題束縛（署名/内容ハッシュ）の検証に失敗しました',
     issueExamUnverified: '問題パッケージ未読込のため真正性は未確認です',

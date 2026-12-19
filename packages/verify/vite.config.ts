@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { applyAppOrigin } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
-import { resolveTrustStagingKeys } from '../../scripts/checkpoint-key-trust.mjs';
+import { resolveTrustBetaKeys, resolveTrustStagingKeys } from '../../scripts/checkpoint-key-trust.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 import { deliveryHeaderRules } from './src/config/deliveryHeaders.js';
 
@@ -101,5 +101,8 @@ export default defineConfig({
     // staging の checkpoint 鍵を時刻証拠に数えるビルドか (#321)。deploy.yml が staging と PR プレビューの
     // ビルドにだけ TYPEDCODE_TRUST_STAGING_KEYS=true を渡す。未指定 (production・CI の検査・手元) は false
     __TYPEDCODE_TRUST_STAGING_KEYS__: JSON.stringify(resolveTrustStagingKeys(process.env.TYPEDCODE_TRUST_STAGING_KEYS)),
+    // beta の checkpoint 鍵を時刻証拠に数えるビルドか (#845)。publish-app.yml が beta のビルドにだけ
+    // TYPEDCODE_TRUST_BETA_KEYS=true を渡す。未指定 (production・staging・CI の検査・手元) は false
+    __TYPEDCODE_TRUST_BETA_KEYS__: JSON.stringify(resolveTrustBetaKeys(process.env.TYPEDCODE_TRUST_BETA_KEYS)),
   },
 });

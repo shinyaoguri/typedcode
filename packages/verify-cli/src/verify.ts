@@ -241,6 +241,8 @@ export interface VerifyProofOptions {
    * `trustedCheckpointKeyEnvironments` (verify の staging ビルドと同じ関数)。
    */
   allowStagingKeys?: boolean;
+  /** beta の鍵で署名された token / 署名 cp を時刻証拠に数えるか (#845。`--allow-beta-keys`)。`allowStagingKeys` とは独立 */
+  allowBetaKeys?: boolean;
   /**
    * 出題者鍵の registry (問題束縛用)。未指定なら shared の `EXAM_AUTHORITY_KEYS` (本番運用)。
    * テスト鍵を注入するための口で、**CLI のフラグには出さない**。任意の鍵を信頼させる口を本番の CLI に作らない。
@@ -278,11 +280,15 @@ export function declaresNewFormat(json: unknown): boolean {
 
 /**
  * 検証に渡す信頼。公式の registry と時刻証拠に数える環境の範囲は `@typedcode/verifier` の `officialTrustSnapshot` が決める
- * (鍵の一覧は絞らず、staging の鍵は `--allow-staging-keys` のときだけ数える。#987)。テスト鍵の注入口 (CLI のフラグには
- * 出さない) が渡されたら、その一覧で置き換える。
+ * (鍵の一覧は絞らず、staging の鍵は `--allow-staging-keys`、beta の鍵は `--allow-beta-keys` のときだけ数える。#987 / #845)。
+ * テスト鍵の注入口 (CLI のフラグには出さない) が渡されたら、その一覧で置き換える。
  */
 function trustInput(options: VerifyProofOptions): TrustSnapshot {
-  const official = officialTrustSnapshot({ allowStagingKeys: options.allowStagingKeys === true, label: 'verify-cli' });
+  const official = officialTrustSnapshot({
+    allowStagingKeys: options.allowStagingKeys === true,
+    allowBetaKeys: options.allowBetaKeys === true,
+    label: 'verify-cli',
+  });
   return {
     ...official,
     checkpointKeys: options.signedCheckpointKeyRegistry ?? official.checkpointKeys,

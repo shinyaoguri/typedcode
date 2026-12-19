@@ -30,6 +30,7 @@ TypedCode のエクスポートファイルを検証する Web アプリ。VSCod
 | 環境 | URL |
 |---|---|
 | production | https://verify.typedcode.dev |
+| beta | https://verify-beta.typedcode.dev (beta のエディタ https://beta.typedcode.dev で作った proof はここで検証する) |
 | staging | `https://staging.<verify のプロジェクト>.pages.dev` |
 | PR の preview | `https://pr-<PR 番号>.<verify のプロジェクト>.pages.dev` (PR のコメントに載る) |
 
@@ -47,7 +48,7 @@ npm run build    # dist/ に base `/` で出す。配信ヘッダ (COOP / COEP /
 npm run preview
 ```
 
-ビルドに `TYPEDCODE_TRUST_STAGING_KEYS=true` を渡すと、staging の Worker の鍵で署名された proof も時刻アンカーに数えるビルドになります (#321。deploy.yml が staging と PR プレビューのビルドにだけ渡す)。渡さないビルド (本番・手元) は本番の鍵 (と手元の開発用の鍵) だけを数え、staging の鍵の proof は整合性を落とさずに「アンカーなし」と理由を表示します。値は `true` / `false` のどちらかで、それ以外はビルドを止めます。
+ビルドに `TYPEDCODE_TRUST_STAGING_KEYS=true` を渡すと、staging の Worker の鍵で署名された proof も時刻アンカーに数えるビルドになります (#321。deploy.yml が staging と PR プレビューのビルドにだけ渡す)。渡さないビルド (本番・手元) は本番の鍵 (と手元の開発用の鍵) だけを数え、staging の鍵の proof は整合性を落とさずに「アンカーなし」と理由を表示します。beta も同じ形で、`TYPEDCODE_TRUST_BETA_KEYS=true` を渡したビルドだけが beta の Worker の鍵を数えます (#845。publish-app.yml が beta のビルドにだけ渡す)。2 つは独立していて、staging のビルドは beta の鍵を、beta のビルドは staging の鍵を数えません。どちらも値は `true` / `false` のどちらかで、それ以外はビルドを止めます。
 
 ## 主要な仕組み
 
@@ -224,4 +225,4 @@ const handle = await showDirectoryPicker();
 | 変数 | 意味 |
 |---|---|
 | `VITE_EDITOR_URL` | エディタの origin (末尾の `/` なし)。エディタへのリンクに埋め込む。未指定のビルドは production の `https://typedcode.dev`、dev は editor の dev サーバ。deploy.yml が環境ごとに渡す |
-| `TYPEDCODE_TRUST_STAGING_KEYS` | 上の「開発」を参照 |
+| `TYPEDCODE_TRUST_STAGING_KEYS` / `TYPEDCODE_TRUST_BETA_KEYS` | 上の「開発」を参照 |
