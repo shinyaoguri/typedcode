@@ -2,6 +2,25 @@
 
 このファイルは、本リポジトリで作業する AI エージェント (Claude Code・Codex など) と人間に共通する規約の正本です (#351)。詳細はサブシステムの `AGENTS.md` と `docs/` に委譲しています。Claude Code は `CLAUDE.md` の `@AGENTS.md` からこのファイルを読み込みます。特定のエージェントにしか効かない設定 (Claude Code のサブエージェントなど) は、そのエージェント用のファイル (`CLAUDE.md`・`.claude/`) に置きます。
 
+<!-- repo-core:begin sha256=db4c0334333a 生成物。直すのは shinyaoguri/claude-plugins の plugins/repo-standards/core/core.md -->
+## 共通の核
+
+shinyaoguri のリポジトリに共通する最低限の規約。**食い違うときは、この節の外に書いたリポ固有の規約が優先する。**
+
+1. 変更は Issue から始め、PR 本文の `Closes #N` で閉じる (コミット側に書くと squash で消える)。閉じる Issue が無い例外には `no-issue` ラベルを付ける。CI が紐づけを見ていないリポでは任意
+2. main へは PR と CI を通してだけ入れる。直接 push・force push・検査の迂回をしない
+3. ブランチは `<type>/<短い説明>`。PR タイトルとコミットは Conventional Commits (`<type>(<scope>): <要約>`。type は feat / fix / docs / refactor / test / chore / ci / perf / build)。squash merge なので、PR タイトルがそのまま履歴になる
+4. 1 PR は 1 つの説明で筋が通る範囲にする。途中で見つけた問題は、根本原因が同じなら同じ PR で直し、違えば起票する
+5. 着手したら Issue に `status: in progress` を付け、merge か中断で外す
+6. プラン・経過・決定は、会話や記憶ではなく Issue / PR に残す。PR 本文には目的・変更点・確認方法を書く
+7. 恒久的な設計判断は ADR に書く。置き場は既にある所 (無ければ `docs/decisions/`)、新しい番号はその決定を扱う Issue の番号にする
+8. バグ修正は、失敗する再現テストを先に書く
+9. 新しいゲート・フック・ラベル・ワークフローは、塞ぐ実害を Issue で示せるときだけ足す
+10. 秘密情報・個人情報・実データを、コミットにも投稿にも載せない
+11. エージェントの投稿と、新しく作る Issue / PR の本文には、末尾にエージェント名とモデルの署名を付ける
+12. PR 本文が揃い、必須チェックがあるリポでは、指示を待たず `gh pr merge --auto --squash` を掛けてよい。人の判断を待つ PR は Draft にして、理由を先頭に書く
+<!-- repo-core:end -->
+
 ## プロジェクト概要
 
 TypedCode はブラウザベースのコードエディタで、すべてのキーストロークを SHA-256 ハッシュチェーンと Proof of Sequential Work (PoSW) に記録し、改ざん耐性のあるタイピング証明を生成します。さらに Cloudflare Workers による ECDSA-P256 署名付きチェックポイントで時刻アンカリングを行います。版の正本は git の `v*` タグと [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) で、ここには写しません ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md))。ルートの `package.json` の `version` は `0.0.0` のままで、ビルドは読みません (About の版はビルドに渡したタグ名から決まる。#842)。
@@ -84,7 +103,7 @@ npm run check:fast  # 上から e2e と test:build を除いたもの (build・t
 - **利用者に見える変更は `changelog.d/` に断片を 1 つ足す** (リリースのノートの材料。書き方は [changelog.d/README.md](changelog.d/README.md))
 - **作業は git worktree で行う** (メインのチェックアウトのブランチを切り替えない)
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して** worktree とローカルブランチを掃除する (使用中・dirty な worktree は自動スキップ。[ADR-0029](docs/adr/0029-merge-cleanup-script.md))
-- PR タイトルは CI (`pr-title` job) が Conventional Commits を検査する。落ちたら型を `feat|fix|docs|refactor|test|chore|ci` から選び直す
+- PR タイトルは CI (`pr-title` job) が Conventional Commits を検査する。落ちたら型を `feat|fix|docs|refactor|test|chore|ci|perf|build` から選び直す
 - **editor / author / verify の見た目・動きを変える PR は、本文に before/after の画像を載せる**。動きはアニメーション WebP (GIF にしない)。画像はリポジトリにコミットせず Gyazo へ上げて URL を貼る (手順は [docs/agent-environment.md](docs/agent-environment.md)、手元で撮るのは `npm run shots -w @typedcode/e2e`。根拠は [ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
 - **新しい仕組みは実害を示せるときだけ足す**: 新しいゲート・検査・フック・ラベル・ワークフローは、塞ぐ実害を Issue 番号で示せるときだけ足す (消すときは要らない)。「あると良さそう」なら起票して待たせる
 
@@ -116,7 +135,7 @@ Issue の起票から PR の close までの規律はこの節で完結する。
 
 ### 作業中に踏んだ問題
 
-起票の時点で行き先まで決める。グローバルな個人規約の「本題以外は直さず起票」より、この表が優先する。
+起票の時点で行き先まで決める。「共通の核」の 4 を、このリポの行き先まで決めたもの。
 
 | 踏んだもの | 行き先 |
 |---|---|

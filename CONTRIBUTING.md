@@ -50,7 +50,7 @@ git fetch origin
 git worktree add .claude/worktrees/my-change -b feat/my-change origin/main
 cd .claude/worktrees/my-change && npm ci
 
-# 2. 作業してコミット (Conventional Commits: feat:/fix:/docs:/test:/refactor:/chore:/ci: ...)
+# 2. 作業してコミット (Conventional Commits: feat:/fix:/docs:/test:/refactor:/chore:/ci:/perf:/build:)
 git add -A
 git commit -m "feat(editor): add foo"
 
