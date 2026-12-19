@@ -1,6 +1,6 @@
 # ADR-0049: staging は Turnstile の公開テストキーで動かし、配信物をブラウザ E2E で通す
 
-- **Status**: Accepted
+- **Status**: Accepted (Worker = #660、E2E = #655)
 - **Date**: 2026-11-07
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#660 を閉じる PR。E2E 本体は #655)

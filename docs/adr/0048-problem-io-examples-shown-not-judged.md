@@ -1,6 +1,6 @@
 # ADR-0048: 問題に入出力例を持たせ、受講者には判定せず見せるだけにする (段階 1)
 
-- **Status**: Accepted
+- **Status**: Accepted (段階 1 = #648)
 - **Date**: 2026-11-07
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#648 を閉じる PR)
