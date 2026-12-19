@@ -1,0 +1,206 @@
+/**
+ * 新仕様 `typing-proof@2` の識別子・ドメイン分離タグ・キー集合・値の一覧 (#1140、ADR-0068 決定 4 / ADR-0069)。
+ *
+ * 式の正本は docs/system-spec.md §4.12。`@1` との違いは、PoSW を持たないこと、`contentChange` に編集の原因 `edit` が
+ * 付くこと、新しいイベントがあること、root が `exam-package@2` だけを受けること。ここに無い値 (hash・時刻・識別子の
+ * 文字種、`mode` の値、`metadata` の 9 項目、言語の記録など) は `@1` と同じで、`typingProofV1/constants.ts` のものをそのまま使う。
+ *
+ * **まだ凍結していない**: 固定ベクタを置くまでは、値を変えてよい。置いた後に変えるなら、新しい specVersion を割り当てる。
+ * 検証器 (`KIND_SPECS` への登録) は #1141、workers の発行は #1142、editor の記録は #1143 で、どれもまだ無い。
+ */
+
+/** proof の仕様識別子 */
+export const TYPING_PROOF_SPEC_V2 = 'typing-proof@2';
+/** 問題パッケージの仕様識別子 (署名の対象と検査は #1144。ここでは root の anchor が名乗る値としてだけ使う) */
+export const EXAM_PACKAGE_SPEC_V2 = 'exam-package@2';
+/** セッション開始トークンの仕様識別子 */
+export const SESSION_TOKEN_SPEC_V2 = 'session-token@2';
+/** 署名チェックポイントの仕様識別子 */
+export const SIGNED_CHECKPOINT_SPEC_V2 = 'signed-checkpoint@2';
+/** SEB の中で受験したことの署名付きの記録の仕様識別子 (ADR-0069 決定 5。最初の版) */
+export const SEB_ATTESTATION_SPEC_V1 = 'seb-attestation@1';
+
+/** `specVersion`。`kind` は `@1` と同じ値 (`typingProofV1/constants.ts` の `*_KIND`) を使う */
+export const SPEC_VERSION_V2 = 2;
+export const SEB_ATTESTATION_KIND = 'seb-attestation';
+export const SEB_ATTESTATION_SPEC_VERSION_V1 = 1;
+
+/**
+ * `typing-proof@2` と組める仕様 (§4.12「識別子と組み合わせ」)。この 4 つ以外 (`@1` の token・署名 cp・問題パッケージ、
+ * legacy のもの) とは組めない。
+ */
+export const TYPING_PROOF_V2_COMPANION_SPECS = [
+  EXAM_PACKAGE_SPEC_V2,
+  SESSION_TOKEN_SPEC_V2,
+  SIGNED_CHECKPOINT_SPEC_V2,
+  SEB_ATTESTATION_SPEC_V1,
+] as const;
+
+/** ドメイン分離タグ (`H(tag, body)` は `taggedHashV1`)。PoSW が無いので、種のタグも無い */
+export const SPEC_V2_TAGS = {
+  root: 'typedcode:typing-proof@2:root',
+  event: 'typedcode:typing-proof@2:event',
+  final: 'typedcode:typing-proof@2:final',
+  checkpointLink: 'typedcode:signed-checkpoint@2:link',
+  checkpointEnvelope: 'typedcode:signed-checkpoint@2:envelope',
+} as const;
+
+// ============================================================================
+// 編集の原因 `edit`
+// ============================================================================
+
+/** `edit` が付くイベント型。ほかの型では null */
+export const EDIT_EVENT_TYPE_V2 = 'contentChange';
+
+/** `edit` のキー (完全一致を要求する) */
+export const EDIT_KEYS_V2 = ['kind', 'group', 'replacementSource'] as const;
+
+/**
+ * `edit.kind` の値。**型 (`EditKindV2`) と検査はこの一覧だけから導く**ので、値の増減はここの 1 行で済む
+ * (仕様書の表とテストの一覧は、独立した写しとして別に直す)。
+ *
+ * 一覧は #1140 のコメントの案で、メンテナの判断を待っている。
+ */
+export const EDIT_KINDS_V2 = [
+  'type',
+  'composition',
+  'paste',
+  'cut',
+  'delete',
+  'drag',
+  'drop',
+  'replace',
+  'replaceAll',
+  'suggest',
+  'snippet',
+  'inlineCompletion',
+  'command',
+  'undo',
+  'redo',
+  'program',
+  'unknown',
+] as const;
+export type EditKindV2 = (typeof EDIT_KINDS_V2)[number];
+
+/** 検索・置換の窓からの編集。`edit.replacementSource` が値を持つのは、この 2 つだけ */
+export const REPLACE_EDIT_KINDS_V2 = ['replace', 'replaceAll'] as const satisfies readonly EditKindV2[];
+
+/** 検索語と置換の文字列の出どころ。決められないときは `unknown` */
+export const TEXT_SOURCES_V2 = ['typed', 'pasted', 'internal', 'mixed', 'unknown'] as const;
+export type TextSourceV2 = (typeof TEXT_SOURCES_V2)[number];
+
+// ============================================================================
+// 新しいイベント
+// ============================================================================
+
+/**
+ * `typing-proof@2` で足すイベント型。仕様が許す型の全体は `specs/eventTypes.ts` の `TYPING_PROOF_V2_EVENT_TYPES`。
+ * 書き手の型 (`EventType` の union) にはまだ入れない: 入れると、`@1` と legacy の書き手も受け付ける (#1143)。
+ */
+export const ADDED_EVENT_TYPES_V2 = [
+  'searchPerformed',
+  'replacePerformed',
+  'sebAttestation',
+  'sebAbsent',
+  'screenshotFailed',
+  'checkpointReceived',
+] as const;
+export type AddedEventTypeV2 = (typeof ADDED_EVENT_TYPES_V2)[number];
+
+/** 検索語・置換の文字列として残す長さの上限 (UTF-16 のコード単位)。超えた分は切り詰め、元の長さを添える */
+export const MAX_RECORDED_TEXT_LENGTH_V2 = 1000;
+/** 残す文字列 1 つのキー */
+export const RECORDED_TEXT_KEYS_V2 = ['text', 'length'] as const;
+
+/** `searchPerformed` の `data` のキー */
+export const SEARCH_PERFORMED_DATA_KEYS_V2 = ['query', 'querySource', 'regex', 'matchCase', 'wholeWord'] as const;
+/** `replacePerformed` の `data` のキー (検索の項目 + 置換の項目) */
+export const REPLACE_PERFORMED_DATA_KEYS_V2 = [
+  ...SEARCH_PERFORMED_DATA_KEYS_V2,
+  'replacement',
+  'replacementSource',
+  'preserveCase',
+  'group',
+  'matchCount',
+] as const;
+
+/** `screenshotFailed` の `data` のキー */
+export const SCREENSHOT_FAILED_DATA_KEYS_V2 = ['captureType', 'reason'] as const;
+/** 撮影できなかった理由 (閉じた一覧。例外の文面は入れない) */
+export const SCREENSHOT_FAILURE_REASONS_V2 = ['frame-unavailable', 'encode-failed', 'share-ended', 'other'] as const;
+export type ScreenshotFailureReasonV2 = (typeof SCREENSHOT_FAILURE_REASONS_V2)[number];
+
+/** `checkpointReceived` の `data` のキー */
+export const CHECKPOINT_RECEIVED_DATA_KEYS_V2 = ['checkpointIndex', 'envelopeHash'] as const;
+
+/** `environmentProbe` の `data` のキー (`@1` までの 3 項目 + `trigger`・`status`) */
+export const ENVIRONMENT_PROBE_DATA_KEYS_V2 = [
+  'webdriver',
+  'automationGlobals',
+  'editorAssist',
+  'trigger',
+  'status',
+] as const;
+/** 環境を確かめたきっかけ */
+export const PROBE_TRIGGERS_V2 = ['start', 'resume', 'visible', 'periodic'] as const;
+export type ProbeTriggerV2 = (typeof PROBE_TRIGGERS_V2)[number];
+/** 環境を確かめられたか */
+export const PROBE_STATUSES_V2 = ['ok', 'failed'] as const;
+export type ProbeStatusV2 = (typeof PROBE_STATUSES_V2)[number];
+
+// ============================================================================
+// 署名付きの payload と envelope
+// ============================================================================
+
+/** session-token@2 の payload のキー (`@1` から `poswIterations` を除いた。完全一致を要求する) */
+export const SESSION_TOKEN_PAYLOAD_KEYS_V2 = [
+  'kind',
+  'specVersion',
+  'proofSpec',
+  'sessionId',
+  'serverNonce',
+  'fingerprintHash',
+  'issuedAt',
+  'turnstileVerified',
+  'hostname',
+  'action',
+] as const;
+
+/** signed-checkpoint@2 の payload のキー (`@1` から `poswIterations` を除いた。完全一致を要求する) */
+export const SIGNED_CHECKPOINT_PAYLOAD_KEYS_V2 = [
+  'kind',
+  'specVersion',
+  'proofSpec',
+  'sessionId',
+  'tabId',
+  'checkpointIndex',
+  'eventIndex',
+  'initialEventChainHash',
+  'chainHash',
+  'contentHash',
+  'previousSignedCheckpointHash',
+  'totalEventsSincePrevious',
+  'clientTimestamp',
+  'serverTimestamp',
+  'firstSeenAt',
+] as const;
+
+/** seb-attestation@1 の payload のキー (完全一致を要求する) */
+export const SEB_ATTESTATION_PAYLOAD_KEYS_V1 = [
+  'kind',
+  'specVersion',
+  'proofSpec',
+  'sessionId',
+  'chainHash',
+  'url',
+  'nonce',
+  'configKeyHash',
+  'browserExamKeyHash',
+  'serverTimestamp',
+  'environment',
+] as const;
+/** seb-attestation@1 の `url` と `nonce` の長さの上限 (`nonce` は `url` のクエリに入る値。中身の形は #1052 が決める) */
+export const MAX_SEB_TEXT_LENGTH_V1 = 2048;
+
+/** チェーンに入れる envelope (`sebAttestation` の `data`・`envelopeHash` の入力) のキー (完全一致を要求する) */
+export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algorithm'] as const;
