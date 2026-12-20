@@ -416,31 +416,35 @@ export class ProofExporter {
    * 結果を通知する (#586。#779 で全タブ版へ移した)。検証器は仕様で分けず、どの proof も shared の
    * 仕様別の入口 `verifyProofBySpec` に通す (`selfVerify.ts`。#935 / #1034)。
    *
-   * 全部 valid なら成功、1 つでも invalid か検証の throw があれば `export.verifyFailed` を 1 回だけ出す
-   * (通知の欄は 1 つで、続けて出すと上書きされるため)。
+   * 通知は 1 回だけ出す (通知の欄は 1 つで、続けて出すと上書きされるため)。1 つでも invalid なら `export.verifyFailed`、
+   * invalid は無いが検証が throw したなら `export.verifyUnavailable` (ZIP は既に出ているので `export.zipFailed` にしない)。
    * ZIP と同じスナップショットを検証するので、検証中に次の export が同じ proof へ追記しても関係ない。
    * PoSW は再計算しない (fast)。受理ポリシー (`require*`) は立てない = verify-cli の既定と同じで、
-   * 通知の結論は同じ ZIP を verify-cli に通したときの結論と一致する。
+   * 証明 1 件ごとの結論は verify-cli の証明の検証と一致する。ZIP のソースや画像との照合はしないので、
+   * ZIP 全体の結論ではない (成功の文面がそう言う。#1184)。
    * export はダウンロードで終わっているので、これは export の区間 (isExporting) の外で行い、
    * その間に押された次の export を無視しない (#565)。
    */
   private async verifyAfterDownload(proofJsons: readonly string[]): Promise<void> {
-    try {
-      let allValid = true;
-      for (const proofJson of proofJsons) {
+    let anyInvalid = false;
+    let anyUnverified = false;
+    for (const proofJson of proofJsons) {
+      try {
         const verification = await verifyExportedProof(JSON.parse(proofJson), new Date().toISOString());
         // e2e (export-during-verify.spec.ts) はこのログの `valid` を読む。`spec` に仕様別の入口の結果がそのまま入る
         console.log('[TypedCode] Verification result:', verification);
-        if (!verification.valid) allValid = false;
+        if (!verification.valid) anyInvalid = true;
+      } catch (error) {
+        // 残りの証明は検証を続ける (ここで止めると、後ろにある不合格を知らせられない)
+        console.error('[TypedCode] Could not verify an exported proof:', error);
+        anyUnverified = true;
       }
-      this.callbacks.onNotification?.(
-        allValid ? t('export.zipSuccessVerified', { count: proofJsons.length }) : t('export.verifyFailed')
-      );
-    } catch (error) {
-      // ZIP は既に出ているので「export に失敗した」とは言わない。検証できなかったことだけを伝える。
-      console.error('[TypedCode] Verification after export failed:', error);
-      this.callbacks.onNotification?.(t('export.verifyFailed'));
     }
+
+    const { onNotification } = this.callbacks;
+    if (anyInvalid) onNotification?.(t('export.verifyFailed'));
+    else if (anyUnverified) onNotification?.(t('export.verifyUnavailable'));
+    else onNotification?.(t('export.zipSuccessVerified', { count: proofJsons.length }));
   }
 
   /**

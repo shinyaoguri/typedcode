@@ -399,8 +399,10 @@ export const ja: TranslationKeys = {
     preAuthFailed: 'エクスポート前の認証に失敗しました',
     cancelled: 'エクスポートがキャンセルされました',
     success: '証明データをエクスポートしました',
-    zipSuccessVerified: 'ZIPファイルをダウンロードしました（${count}ファイル、検証: OK）',
-    verifyFailed: '警告: ハッシュ鎖の検証に失敗しました',
+    zipSuccessVerified:
+      'ZIPをダウンロードしました。証明${count}件の検証はOKです（ソースや画像との照合は行っていません）',
+    verifyFailed: '警告: 証明の検証に通りませんでした（ZIPのダウンロードは済んでいます）',
+    verifyUnavailable: 'ZIPをダウンロードしました。エラーのため、証明の検証は行えませんでした',
     zipFailed: 'ZIPエクスポートに失敗しました',
     noTabs: 'ダウンロードするタブがありません',
     rescueSuccess: 'コードを救出しました（${count}タブ。証明ではありません）',

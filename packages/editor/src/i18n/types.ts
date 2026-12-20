@@ -417,10 +417,12 @@ export interface TranslationKeys {
     preAuthFailed: string;
     cancelled: string;
     success: string;
-    /** 書き出した全タブの proof.json が自己検証に通った (#586 / #779)。`${count}` = ファイル数 */
+    /** 書き出した全タブの proof.json が自己検証に通った (#586 / #779)。`${count}` = 証明の件数。検証の範囲 (証明だけ) も言う (#1184) */
     zipSuccessVerified: string;
-    /** 自己検証で 1 つでも invalid か throw があった (#586) */
+    /** 自己検証で 1 つでも invalid があった (#586)。ダウンロードは済んでいる */
     verifyFailed: string;
+    /** 自己検証が例外で終わり、合否が分からない (#1184)。ダウンロードは済んでいる */
+    verifyUnavailable: string;
     zipFailed: string;
     /** 書き出すタブが無い (#779) */
     noTabs: string;
