@@ -9,6 +9,9 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | `#assurance-strip` | `data-integrity` | `proven` / `partial` / `failed` / `not-evaluated` | 三層保証の整合性 (shared `IntegrityLevel`)。`partial` = fast モードで PoSW 未再計算 (#214)。`not-evaluated` = 対応していない版・構造不正で検査していない (#995。`failed` = 改ざんの検出とは別) |
 | `#assurance-strip` | `data-temporal` | `anchored` / `partial` / `unanchored` / `exam-t0` | 時刻アンカー (shared `TemporalLevel`) |
 | `#assurance-strip` | `data-pure-typing` | `true` / `false` | 著述性の `provenance.pureTyping` (advisory。判定ではない) |
+| `#assurance-strip` | `data-input-origin` | `pure-typing` / `external` / `unverified-internal-paste` / `mixed` / `not-evaluated` | Pure Typing を崩したものの内訳 (shared `inputOriginOf`。advisory)。`unverified-internal-paste` = 内部ペーストの記録はあるが、この proof だけでは出所を確認できない挿入だけ。`mixed` = それと外部入力の両方。`not-evaluated` = 検査していない (`data-integrity` と同じ条件) |
+| `#card-typing` | `data-input-origin` | `pure-typing` / `external` / `unverified-internal-paste` / `mixed` | 「タイピング」カードのバッジと「外部入力」の行の内訳。値は `#assurance-strip` と同じ。検査していない proof では**属性が無い** |
+| `#internal-paste-count` | `data-verified` | 0 以上の数 (10 進文字列) | 内部ペーストのうち、貼った文字列がこの proof の中にあった回数 (shared `ProcessSummary.verifiedInternalPasteCount`)。検査していない proof では**属性が無い** |
 | `#assurance-strip .assurance-chip` | `data-axis` | `integrity` / `temporal` / `provenance` / `mode` | どの軸のチップか |
 | 〃 (`integrity` / `temporal` のチップ) | `data-level` | 上の `data-integrity` / `data-temporal` と同じ値 | チップ単位の判定 |
 | 〃 (`provenance` のチップ) | `data-pure-typing` | `true` / `false` | **`data-level` は付けない** (著述性はレベルを持たない。ADR-0009 / ADR-0020) |

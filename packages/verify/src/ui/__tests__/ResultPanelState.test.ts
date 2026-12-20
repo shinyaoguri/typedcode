@@ -8,7 +8,15 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AssuranceResult, ExamBindingVerificationResult, IntegrityLevel, TemporalLevel } from '@typedcode/shared';
+import {
+  summarizeProcess,
+  type AssuranceResult,
+  type ExamBindingVerificationResult,
+  type InputOrigin,
+  type IntegrityLevel,
+  type ProcessSummary,
+  type TemporalLevel,
+} from '@typedcode/shared';
 import { ResultPanel, type ResultData } from '../ResultPanel.js';
 import { TabController, type TabControllerDependencies } from '../controllers/TabController.js';
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
@@ -128,6 +136,108 @@ describe('ResultPanel assurance state contract', () => {
     expect(strip().hasAttribute('data-integrity')).toBe(false);
     expect(strip().hasAttribute('data-temporal')).toBe(false);
     expect(strip().hasAttribute('data-pure-typing')).toBe(false);
+    expect(strip().hasAttribute('data-input-origin')).toBe(false);
+  });
+});
+
+describe('ResultPanel input origin (external input / internal paste of unverified origin)', () => {
+  const card = () => document.getElementById('card-typing')!;
+  const text = (id: string) => document.getElementById(id)!.textContent!;
+  const chipText = () => chip('provenance')!.querySelector('.assurance-chip-value')!.textContent!;
+
+  function renderOrigin(inputOrigin: InputOrigin, overrides: Partial<ProcessSummary> = {}, internalPasteCount = 0) {
+    const pureTyping = inputOrigin === 'pure-typing';
+    panel.render(
+      resultData({
+        result: { chainValid: true, pureTyping, internalPasteCount },
+        assurance: assurance({ provenance: { pureTyping, notableSignals: null, reviewPriority: null } }),
+        processSummary: { ...summarizeProcess([]), inputOrigin, ...overrides },
+      })
+    );
+  }
+
+  it.each<InputOrigin>(['pure-typing', 'external', 'unverified-internal-paste', 'mixed'])(
+    'exposes %s as the raw value on the strip and on the typing card',
+    (origin) => {
+      renderOrigin(origin);
+      expect([strip().dataset.inputOrigin, card().dataset.inputOrigin]).toEqual([origin, origin]);
+    }
+  );
+
+  it('never says external input when only an internal paste of unverified origin broke Pure Typing', () => {
+    renderOrigin('unverified-internal-paste');
+    expect(text('typing-badge')).toBe(t('result.typingUnverifiedInternalPaste'));
+    expect(text('external-input')).toBe(t('result.externalInputUnverified'));
+    expect(chipText()).toBe(t('assurance.unverifiedInternalPaste'));
+    expect([text('typing-badge'), text('external-input'), chipText()].join()).not.toContain(t('result.externalInput'));
+  });
+
+  it('names both when external input and an internal paste of unverified origin are recorded', () => {
+    renderOrigin('mixed');
+    expect(text('typing-badge')).toContain(t('result.typingExternal'));
+    expect(text('typing-badge')).toContain(t('result.typingUnverifiedInternalPaste'));
+    expect(text('external-input')).toBe(t('result.externalInputMixed'));
+    expect(chipText()).toContain(t('assurance.pureTypingNo'));
+    expect(chipText()).toContain(t('assurance.unverifiedInternalPaste'));
+  });
+
+  it('keeps the wording of external input, with or without a process summary', () => {
+    renderOrigin('external');
+    const withSummary = [text('typing-badge'), text('external-input'), chipText()];
+    panel.render(
+      resultData({
+        result: { chainValid: true, pureTyping: false },
+        assurance: assurance({ provenance: { pureTyping: false, notableSignals: null, reviewPriority: null } }),
+      })
+    );
+    expect(withSummary).toEqual([
+      t('result.typingExternal'),
+      t('result.externalInputYes'),
+      t('assurance.pureTypingNo'),
+    ]);
+    expect([text('typing-badge'), text('external-input'), chipText()]).toEqual(withSummary);
+  });
+
+  it('keeps the error colour of the typing card when the reason is an unverified internal paste', () => {
+    renderOrigin('external');
+    const external = document.getElementById('typing-badge')!.className;
+    renderOrigin('unverified-internal-paste');
+    expect(document.getElementById('typing-badge')!.className).toBe(external);
+  });
+
+  it('shows how many recorded internal pastes have their source text in the proof', () => {
+    renderOrigin('pure-typing', { verifiedInternalPasteCount: 1 }, 2);
+    expect(text('internal-paste-count')).toBe(t('result.internalPasteVerified', { count: 2, verified: 1 }));
+    expect(document.getElementById('internal-paste-count')!.dataset.verified).toBe('1');
+  });
+
+  it('does not let the record of an internal paste read as a confirmed one', () => {
+    renderOrigin('pure-typing', { verifiedInternalPasteCount: 0 }, 1);
+    expect(text('internal-paste-count')).toBe(t('result.internalPasteVerified', { count: 1, verified: 0 }));
+  });
+
+  it('leaves no origin behind while the next file is being verified', () => {
+    renderOrigin('external', {}, 1);
+    panel.startProgress('other_proof.json');
+    expect([strip(), card()].map((el) => el.hasAttribute('data-input-origin'))).toEqual([false, false]);
+    expect(document.getElementById('internal-paste-count')!.hasAttribute('data-verified')).toBe(false);
+  });
+
+  it('leaves no origin behind when the next proof was not evaluated', () => {
+    renderOrigin('unverified-internal-paste', { verifiedInternalPasteCount: 1 }, 1);
+    panel.render(
+      resultData({
+        evaluated: false,
+        result: { chainValid: false, pureTyping: false },
+        assurance: assurance({
+          integrity: 'not-evaluated',
+          provenance: { pureTyping: false, notableSignals: null, reviewPriority: null },
+        }),
+      })
+    );
+    expect(strip().dataset.inputOrigin).toBe('not-evaluated');
+    expect(card().hasAttribute('data-input-origin')).toBe(false);
+    expect(document.getElementById('internal-paste-count')!.hasAttribute('data-verified')).toBe(false);
   });
 });
 

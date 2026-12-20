@@ -26,6 +26,9 @@ const processSummary: ProcessSummary = {
   longestPauseMs: 18000,
   focusLossCount: 1,
   externalInputCount: 0,
+  unverifiedInternalPasteCount: 0,
+  verifiedInternalPasteCount: 0,
+  inputOrigin: 'pure-typing',
   reflectionNotes: ['セミコロン忘れに気づいた'],
   moments: [],
 };

@@ -48,7 +48,7 @@ export function safe(value: unknown): string {
   return truncated === raw ? truncated : `${truncated} (sanitized)`;
 }
 
-import { SHORT_ABSENCE_MS, displayedIssueIntervals, hasAcceptancePolicy } from '@typedcode/shared';
+import { SHORT_ABSENCE_MS, displayedIssueIntervals, hasAcceptancePolicy, inputOriginOf } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
   MonitoringEvidence,
@@ -67,6 +67,7 @@ import type {
   CharacterOriginCounts,
   CheckpointIssueInterval,
   CheckpointReceiptSummary,
+  InputOrigin,
   KeystrokeSampleStatus,
   ProcessSummary,
   RecordedOperations,
@@ -372,11 +373,21 @@ function passFail(ok: boolean): string {
 /** 検査を実施していない項目の値 (#995)。FAIL (検査が落ちた) とも PARTIAL (一部だけ実施した) とも区別する */
 const NOT_EVALUATED = 'NOT EVALUATED';
 
+const UNVERIFIED_INTERNAL_PASTE = 'internal paste recorded, origin cannot be verified from this proof alone';
+
+/** 入力の出どころの言い方。外部の入力の記録と、出所を確認できない内部貼り付けの記録を、別の言葉で出す */
+const INPUT_ORIGIN_LABELS: Record<InputOrigin, string> = {
+  'pure-typing': 'pure typing',
+  external: 'external input present',
+  'unverified-internal-paste': UNVERIFIED_INTERNAL_PASTE,
+  mixed: `external input present, ${UNVERIFIED_INTERNAL_PASTE}`,
+};
+
 /**
  * 三層保証語彙 (ADR-0020) の 1 行サマリ。
  * 整合性 / 時刻アンカーは決定的、著述性は常に advisory (判定ではない) として併記する。
  */
-function formatAssurance(a: AssuranceResult): string[] {
+function formatAssurance(a: AssuranceResult, processSummary: ProcessSummary | undefined): string[] {
   // #214: fast モードは PoSW を再計算していない = PROVEN ではない。PARTIAL は「改ざんの疑い」
   // ではなく「実施していない検査がある」の意なので、色も赤ではなく黄にする。
   const integrity =
@@ -410,9 +421,7 @@ function formatAssurance(a: AssuranceResult): string[] {
   const parts: string[] = [
     a.integrity === 'not-evaluated'
       ? 'input origin not evaluated'
-      : a.provenance.pureTyping
-        ? 'pure typing'
-        : 'external input present',
+      : INPUT_ORIGIN_LABELS[inputOriginOf(a.provenance.pureTyping, processSummary)],
   ];
   if (a.provenance.notableSignals !== null) {
     parts.push(`${a.provenance.notableSignals} signal(s)`);
@@ -591,9 +600,12 @@ function formatProcessSummary(p: ProcessSummary): string[] {
   const runs = p.hasRunResults
     ? `${p.executionCount} run(s) [${p.runSuccessCount} ok / ${p.runFailureCount} failed]`
     : `${p.executionCount} run(s)`;
-  lines.push(
-    `Activity:    ${runs}, ${p.pauseCount} long pause(s), ${p.focusLossCount} focus loss(es), ${p.externalInputCount} external input(s)`
-  );
+  // 出所を確認できない内部貼り付けは externalInputCount の内数なので、外部入力からは引いて別に出す
+  const unverified = p.unverifiedInternalPasteCount;
+  const inputs =
+    `${p.externalInputCount - unverified} external input(s)` +
+    (unverified > 0 ? `, ${unverified} internal paste(s) of unverified origin` : '');
+  lines.push(`Activity:    ${runs}, ${p.pauseCount} long pause(s), ${p.focusLossCount} focus loss(es), ${inputs}`);
   for (const note of p.reflectionNotes) {
     // 学習者が自由入力した文字列 = 未信頼 (#266)。改行は正当な入力なので ` / ` へ畳んでから
     // (捨てると文が繋がって読めなくなる)、残る制御文字を safe() で落とす。旧実装は \r と ESC を
@@ -611,7 +623,8 @@ function formatProcessSummary(p: ProcessSummary): string[] {
         : m.kind === 'longest-pause'
           ? ` (${formatDurationMs(m.value)})`
           : ` (${m.value.toLocaleString()} chars)`;
-    lines.push(c('dim', `  ${MOMENT_LABELS[m.kind]}${value} @ ${range}`));
+    const label = m.unverifiedInternalPaste ? 'Internal paste, origin unverified' : MOMENT_LABELS[m.kind];
+    lines.push(c('dim', `  ${label}${value} @ ${range}`));
   }
   return lines;
 }
@@ -939,7 +952,7 @@ export function formatResult(result: VerificationOutput): string {
 
   // 三層保証語彙 (ADR-0020): PASS/FAIL の直下で「何がどの強さで保証されているか」を先に示す。
   if (result.assurance) {
-    lines.push(...formatAssurance(result.assurance));
+    lines.push(...formatAssurance(result.assurance, result.processSummary));
     lines.push('');
   }
 
@@ -968,13 +981,19 @@ export function formatResult(result: VerificationOutput): string {
   } else if (result.isPureTyping) {
     lines.push(`Pure Typing: ${c('green', 'YES')} (no paste/drop detected)`);
   } else {
-    lines.push(`Pure Typing: ${c('yellow', 'NO')}`);
+    const origin = inputOriginOf(false, result.processSummary);
+    const reason = origin === 'external' ? '' : ` (${INPUT_ORIGIN_LABELS[origin]})`;
+    lines.push(`Pure Typing: ${c('yellow', 'NO')}${reason}`);
     if (result.pasteEvents > 0) {
       lines.push(`  - Paste events: ${result.pasteEvents}`);
     }
     if (result.dropEvents > 0) {
       lines.push(`  - Drop events: ${result.dropEvents}`);
     }
+  }
+  const verifiedPastes = result.processSummary?.verifiedInternalPasteCount ?? 0;
+  if (evaluated && verifiedPastes > 0) {
+    lines.push(`  - Internal pastes whose source text is in this proof: ${verifiedPastes}`);
   }
 
   if (evaluated && result.poswIterations) {

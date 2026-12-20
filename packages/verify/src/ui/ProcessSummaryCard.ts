@@ -6,7 +6,7 @@
  * `verify:seek-to-event` でシークバーの当該イベントへジャンプできる。
  */
 
-import { escapeHtml, type ProcessSummary, type ProcessKeyMoment, type ProcessMomentKind } from '@typedcode/shared';
+import { escapeHtml, type ProcessSummary, type ProcessKeyMoment } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 
 export class ProcessSummaryCard {
@@ -43,6 +43,8 @@ export class ProcessSummaryCard {
   private renderContent(summary: ProcessSummary): string {
     const ratio = summary.deletionRatio !== null ? `${(summary.deletionRatio * 100).toFixed(0)}%` : '—';
 
+    // 出所を確認できない内部ペーストは externalInputCount の内数なので、外部入力からは引いて別に出す
+    const unverified = summary.unverifiedInternalPasteCount;
     const stats = `
       <div class="process-stats">
         ${this.stat(t('process.duration'), formatDuration(summary.durationMs))}
@@ -57,7 +59,8 @@ export class ProcessSummaryCard {
         )}
         ${this.stat(t('process.pauses'), String(summary.pauseCount))}
         ${this.stat(t('process.focusLosses'), String(summary.focusLossCount))}
-        ${this.stat(t('process.externalInputs'), String(summary.externalInputCount))}
+        ${this.stat(t('process.externalInputs'), String(summary.externalInputCount - unverified))}
+        ${unverified > 0 ? this.stat(t('process.unverifiedInternalPastes'), String(unverified)) : ''}
       </div>
     `;
 
@@ -90,7 +93,7 @@ export class ProcessSummaryCard {
   private renderMoment(moment: ProcessKeyMoment): string {
     return `
       <li class="process-moment">
-        <span class="process-moment-kind">${this.kindLabel(moment.kind)}</span>
+        <span class="process-moment-kind">${this.kindLabel(moment)}</span>
         <span class="process-moment-value">${this.valueLabel(moment)}</span>
         <button type="button" class="process-moment-jump" data-event-index="${moment.fromEventIndex}">
           #${moment.fromEventIndex}${moment.toEventIndex !== undefined ? `–${moment.toEventIndex}` : ''}
@@ -105,8 +108,8 @@ export class ProcessSummaryCard {
     return `${moment.value.toLocaleString()} ${t('process.chars')}`;
   }
 
-  private kindLabel(kind: ProcessMomentKind): string {
-    switch (kind) {
+  private kindLabel(moment: ProcessKeyMoment): string {
+    switch (moment.kind) {
       case 'first-run':
         return t('process.kindFirstRun');
       case 'first-failed-run':
@@ -122,7 +125,9 @@ export class ProcessSummaryCard {
       case 'focus-return-burst':
         return t('process.kindFocusBurst');
       case 'external-input':
-        return t('process.kindExternalInput');
+        return moment.unverifiedInternalPaste
+          ? t('process.kindUnverifiedInternalPaste')
+          : t('process.kindExternalInput');
     }
   }
 

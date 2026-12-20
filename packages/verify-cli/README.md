@@ -120,6 +120,18 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 - `processSummary.moments` と signal の `evidence`: イベントの位置 (event index)
 - signal の `summary` / `summaryParams` / `evidence[].note` と `analyzerId`、`analysis.analyzerStatus` の `message`: 分析器が書く文字列。`--analyzer` の外部分析器は任意の文字列を入れられます
 
+Tier A の `processSummary` のうち、入力の出どころに関わる項目は次のとおりです。
+
+| 項目 | 意味 |
+|---|---|
+| `externalInputCount` | 外部入力の件数 (貼り付け・ドロップ・複数行の一括挿入など)。下の `unverifiedInternalPasteCount` も**含む** |
+| `unverifiedInternalPasteCount` | `externalInputCount` のうち、エディタ内のコピーを貼ったという記録はあるが、この proof だけでは出所を確認できない挿入の件数。別のタブで自分が書いたコードを貼るとこうなる |
+| `verifiedInternalPasteCount` | エディタ内のコピーを貼った回数のうち、貼った文字列がこの proof の中にあったもの |
+| `inputOrigin` | Pure Typing を崩したものの内訳。`pure-typing` (無い) / `external` / `unverified-internal-paste` / `mixed` (両方)。120 文字を超える 1 行で選択範囲を置き換えた挿入のように、上の 2 つの件数に入らないものも見て決める |
+| `moments[].unverifiedInternalPaste` | 種類が `external-input` の見どころのうち、`unverifiedInternalPasteCount` に数えた挿入にだけ `true` が付く |
+
+`externalInputCount` と `assurance.provenance.pureTyping` の意味と値は、ほかの 4 項目を足す前と同じです。`schema` も変わりません。分析の signal (`example-pure-typing`) も、`summaryParams` の `paste` / `drop` / `bulk` と `score` / `severity` は同じで、出所を確認できない内部貼り付けがあるときだけ `summaryParams.unverifiedInternalPaste` が増え、`summary` / `summaryKey` と `evidence[].note` の文字列が変わります。Tier S とコホート基準には、この内訳を出しません。
+
 **Tier S (`--aggregate-bundle`) が含むのは次の項目だけです** (allowlist で 1 項目ずつ書き出し、上の項目と、型に無い余分なフィールドは出しません):
 
 | 欄 | 項目 |
@@ -186,6 +198,13 @@ Anchoring:   VERIFIED (12 signed checkpoints, 100.0% coverage)
 ```
 
 複数 proof を含む ZIP では各 `*_proof.json` を順に検証し、末尾に `=== Summary: N/M proofs passed ===` を出します (1 件でも失敗すれば exit 1)。入力を複数渡したときも同様で、全入力の全 proof を検証して末尾に Summary を出します。存在しない・壊れている・未対応拡張子の入力は、他の入力の検証を止めずに失敗として数え (Summary では `✗`、エラーは stderr)、1 件でもあれば exit 1 です。複数入力のときの ZIP 内 proof は `<入力>:<エントリ名>` で表示し、`--analysis-json` / `--analysis-bundle` の `filename` も同じ名前になります (読み込めなかった入力は分析が無いので載りません)。`--mode fast` のときは PoSW 行が `SKIPPED (fast mode)`、署名 cp が無いときは `Anchoring: unavailable` になります。
+
+`Pure Typing` は参考情報で、合否に影響しません。`NO` のときは理由を書き分けます。
+
+- `NO` だけのときは、外部からの貼り付け・ドロップの記録か、記録の無い一括挿入があります
+- `NO (internal paste recorded, origin cannot be verified from this proof alone)` は、エディタ内のコピーを貼ったという記録はあるが、貼った文字列がこの proof の中に見つからないという意味です。proof は 1 つのタブの記録なので、別のタブで自分が書いたコードを貼るとこうなります。記録は書き出した側の申告なので、自分のコードだと確かめたことにはなりません
+- 両方あれば `NO (external input present, internal paste recorded, …)` と出します
+- `Internal pastes whose source text is in this proof: N` は、貼った文字列がこの proof の中にあった内部貼り付けの回数です
 
 `Anchoring` 行の下には**アンカー密度** (ADR-0016) の `Density: max gap … events / …s, first anchor @ event …` が出ます。署名 cp が主張セッションに対して疎な場合 (例: 末尾 1 個だけで長いチェーンをアンカー) は `! Anchoring is sparse …` の警告が付きます。既定は警告のみですが、`--require-anchor-density` を付けると疎な proof を **exit 1** にできます (採点向け opt-in)。
 

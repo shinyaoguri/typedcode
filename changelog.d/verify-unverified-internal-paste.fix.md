@@ -1,0 +1,1 @@
+検証アプリと検証 CLI で、別のタブで自分が書いた複数行のコードを貼った証明を「外部入力あり」と言い切らず、「内部ペーストの記録あり。このファイルだけでは出所を確認できません」と出すようになりました。外部からの貼り付けと、同じタブの中にコピー元がある貼り付けも、それぞれ別の言葉で出します。合否と、純粋なタイピングかどうかの判定は変わりません。検証 CLI の `--analysis-bundle` の `processSummary` には、内訳の項目 (`unverifiedInternalPasteCount` / `verifiedInternalPasteCount` / `inputOrigin`) が増えます。`externalInputCount` の意味と値は変わりません。

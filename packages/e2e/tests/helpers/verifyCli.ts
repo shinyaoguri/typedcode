@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { CheckpointReceiptSummary, RecordedOperations } from '@typedcode/shared';
+import type { CheckpointReceiptSummary, ProcessSummary, RecordedOperations } from '@typedcode/shared';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../../..');
@@ -231,7 +231,14 @@ export interface CliVerdictEntry {
   /** `--result-json` の `failedCheck` (valid なら null)。proof ごとに最初に落ちた層 */
   failedCheck: CliFailedCheck | null;
   /** `--analysis-bundle` の `processSummary` のうち E2E が数えるもの (Activity 行の元の値) */
-  processSummary: { externalInputCount: number; focusLossCount: number; [k: string]: unknown };
+  processSummary: Pick<
+    ProcessSummary,
+    | 'externalInputCount'
+    | 'unverifiedInternalPasteCount'
+    | 'verifiedInternalPasteCount'
+    | 'inputOrigin'
+    | 'focusLossCount'
+  > & { [k: string]: unknown };
   /** `--result-json` の `spec` (#933): 検証に使った仕様。選べなかった入力は null */
   spec: string | null;
   /** `--result-json` の `support` (#995): 検査を実施しなかった proof にだけ付く */

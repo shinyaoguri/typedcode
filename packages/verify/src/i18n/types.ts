@@ -108,9 +108,13 @@ export interface VerifyTranslationKeys {
     statusVerifying: string;
     typingPure: string;
     typingExternal: string;
+    typingUnverifiedInternalPaste: string;
     timesCount: string;
     externalInputYes: string;
     externalInputNo: string;
+    externalInputUnverified: string;
+    externalInputMixed: string;
+    internalPasteVerified: string;
     eventsUnit: string;
     screenshotsMissing: string;
     screenshotsMissingAndTampered: string;
@@ -473,6 +477,7 @@ export interface VerifyTranslationKeys {
     pauses: string;
     focusLosses: string;
     externalInputs: string;
+    unverifiedInternalPastes: string;
     moments: string;
     reflectionNotes: string;
     chars: string;
@@ -484,6 +489,7 @@ export interface VerifyTranslationKeys {
     kindLargestInsertion: string;
     kindFocusBurst: string;
     kindExternalInput: string;
+    kindUnverifiedInternalPaste: string;
   };
 
   // 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147)。「A の発行より後、B の発行より前」とだけ書き、理由は書かない
@@ -567,6 +573,7 @@ export interface VerifyTranslationKeys {
     temporalExamT0: string;
     pureTypingYes: string;
     pureTypingNo: string;
+    unverifiedInternalPaste: string;
     signals: string;
     modeLabel: string;
     modeSelfAsserted: string;
@@ -611,6 +618,8 @@ export interface VerifyTranslationKeys {
     dimensionFocusBurst: string;
     summary: {
       externalInput: string;
+      unverifiedInternalPaste: string;
+      externalInputAndUnverifiedInternalPaste: string;
       templateInjection: string;
     };
     /** #721: 分析の材料がどれだけあったか (所見でも判定でもない中立の節) */

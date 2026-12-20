@@ -16,6 +16,7 @@ import {
   isFlaggedBulkInsert,
   SessionProvenanceLedger,
 } from '../../typingProof/structuralEdit.js';
+import { InternalPasteTracker } from '../../typingProof/pasteRecords.js';
 import { isDivergentContentSnapshot } from '../../typingProof/replay.js';
 
 const ID = 'example-pure-typing';
@@ -31,17 +32,23 @@ export const pureTypingAnalyzer: Analyzer = {
     // - 外部から貼った文字列での検索・置換 (typing-proof@2 だけ。#1143。貼り付けに含める)
     // - AI/スニペットによる複数行の一括投入 (replaceContent/insertText は禁止型でないので明示的に拾う)
     // - replay 文書と乖離した contentSnapshot (#175: 挿入イベント無しの全文差し替え。bulk に含める)
+    // このうち、内部貼り付けの記録はあるがこの証明だけでは出所を確認できない挿入は、件数 (paste / bulk) にはそのまま
+    // 含め、外部の入力とは書かない。
     const evidence: EvidenceRef[] = [];
     let pasteCount = 0;
     let dropCount = 0;
     let bulkCount = 0;
+    let unverifiedInternalPasteCount = 0;
     const events = input.proof.proof?.events ?? [];
     const ledger = new SessionProvenanceLedger();
+    const internalPastes = new InternalPasteTracker();
     for (let i = 0; i < events.length; i++) {
       const event = events[i];
       if (!event) continue;
       const divergentSnapshot = isDivergentContentSnapshot(event, ledger.currentContent);
       const sessionDerived = ledger.checkAndApply(event);
+      const unverifiedPaste = internalPastes.advance(event, sessionDerived) === 'unverified';
+      const pasteNote = unverifiedPaste ? ':unverified-internal-paste' : '';
       const inputType = event.inputType;
       if (divergentSnapshot) {
         bulkCount++;
@@ -49,14 +56,16 @@ export const pureTypingAnalyzer: Analyzer = {
       } else if (isFlaggedBulkInsert(event, sessionDerived)) {
         // 複数行のコード一括投入 (Copilot/Cursor が Tab で全体投入する類)。最も注視すべき痕跡。
         bulkCount++;
-        evidence.push({ fromEventIndex: i, note: `multiline-bulk:${inputType ?? 'insert'}` });
+        evidence.push({ fromEventIndex: i, note: `multiline-bulk:${inputType ?? 'insert'}${pasteNote}` });
+        if (unverifiedPaste) unverifiedInternalPasteCount++;
       } else if (isExternalReplacement(event)) {
         pasteCount++;
         evidence.push({ fromEventIndex: i, note: 'external-replacement' });
       } else if (inputType && isProhibitedInputType(inputType) && !isBenignEditorInsert(event)) {
         if (inputType === 'insertFromDrop') dropCount++;
         else pasteCount++;
-        evidence.push({ fromEventIndex: i, note: inputType });
+        evidence.push({ fromEventIndex: i, note: `${inputType}${pasteNote}` });
+        if (unverifiedPaste) unverifiedInternalPasteCount++;
       }
     }
 
@@ -72,10 +81,34 @@ export const pureTypingAnalyzer: Analyzer = {
         confidence: 0.5,
         severity: 'notice',
         evidence,
-        summary: `External input present: ${pasteCount} paste, ${dropCount} drop, ${bulkCount} bulk insertion(s)`,
-        summaryKey: 'analysis.summary.externalInput',
-        summaryParams: { paste: pasteCount, drop: dropCount, bulk: bulkCount },
+        ...describe({ paste: pasteCount, drop: dropCount, bulk: bulkCount }, unverifiedInternalPasteCount),
       },
     ];
   },
 };
+
+type ExternalCounts = { paste: number; drop: number; bulk: number };
+
+/** 要約の文。`unverified` は `counts` の合計のうち、出所を確認できない内部貼り付けの件数 */
+function describe(
+  counts: ExternalCounts,
+  unverified: number
+): Pick<AnalysisSignal, 'summary' | 'summaryKey' | 'summaryParams'> {
+  const { paste, drop, bulk } = counts;
+  const external = `External input present: ${paste} paste, ${drop} drop, ${bulk} bulk insertion(s)`;
+  if (unverified === 0) {
+    return { summary: external, summaryKey: 'analysis.summary.externalInput', summaryParams: counts };
+  }
+  const summaryParams = { ...counts, unverifiedInternalPaste: unverified };
+  return unverified === paste + drop + bulk
+    ? {
+        summary: `Internal paste recorded, but its origin cannot be verified from this proof alone: ${unverified} insertion(s)`,
+        summaryKey: 'analysis.summary.unverifiedInternalPaste',
+        summaryParams,
+      }
+    : {
+        summary: `${external}, including ${unverified} recorded as internal paste whose origin cannot be verified from this proof alone`,
+        summaryKey: 'analysis.summary.externalInputAndUnverifiedInternalPaste',
+        summaryParams,
+      };
+}

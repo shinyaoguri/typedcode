@@ -1,11 +1,18 @@
+import { basename } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { EditorApp, readProofEvents } from './helpers/app.js';
+import { ClipboardEditor } from './helpers/clipboardEditor.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { VerifyWebApp, expectWebCliParity } from './helpers/verifyWeb.js';
 
 /**
  * 内部ペースト: エディタ内で自分が書いた内容をコピペすると、SessionContentRegistry の
  * 照合で insertFromInternalPaste (許可) に格下げされ、外部ペーストと違って Pure Typing を
  * 崩さない (ADR の不変条件 #4 = ピュアタイピング判定の入口の実地検証)。
+ *
+ * 証明は 1 つのタブの記録なので、別のタブから貼った文字列の出所は、貼った側の証明だけでは確かめられない。その貼り付けを、
+ * 外部入力とも確認済みとも言わずに分けて出すことを、検証 Web (`data-input-origin`) と verify-cli の両方で見る。
+ * 数え方の細かい場合分けは shared の `internalPasteOrigin.test.ts` が持つ。
  */
 test('内部コピペは insertFromInternalPaste として許可され Pure Typing: YES を保つ', async ({ page }) => {
   const app = new EditorApp(page);
@@ -28,3 +35,82 @@ test('内部コピペは insertFromInternalPaste として許可され Pure Typi
   expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(true);
   expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
 });
+
+for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
+  test(`${spec}: 複数行の貼り付けを、同じタブの写し・別のタブの写し・外部からの貼り付けで分けて出す`, async ({
+    page,
+  }) => {
+    const OWN = 'int a;\r\nint b;';
+    const OUTSIDE = 'int x;\r\nint y;';
+    const editor = await ClipboardEditor.open(page, spec);
+    const { app } = editor;
+
+    // 1 つ目のタブ: 2 行を打ち、同じタブの中でコピーして貼る
+    await app.typeCode('int a;\nint b;');
+    await editor.expectCode(OWN);
+    await editor.press('Mod+A');
+    expect(await editor.take('C')).toBe(OWN);
+    await editor.press('ArrowRight');
+    await editor.paste(OWN + OWN);
+
+    // 2 つ目: 1 つ目でコピーした 2 行だけを貼る
+    await app.addTab();
+    await app.focusEditor();
+    await editor.paste(OWN);
+
+    // 3 つ目: その 2 行と、エディタの外の 2 行を貼る
+    await app.addTab();
+    await app.focusEditor();
+    await editor.paste(OWN);
+    await app.pasteExternalText(OUTSIDE);
+    await editor.expectCode(OWN + OUTSIDE);
+
+    // 4 つ目: エディタの外の 2 行だけを貼る
+    await app.addTab();
+    await app.pasteExternalText(OUTSIDE);
+    await editor.expectCode(OUTSIDE);
+
+    const tabs = (await app.snapshot()).tabs;
+    expect(tabs.map((tab) => tab.proofSpec)).toEqual([spec, spec, spec, spec]);
+    const names = tabs.map(({ filename }) => `${filename.replace(/\.[^.]+$/, '')}_proof.json`);
+    await app.waitForSynced();
+    const zipPath = await app.exportAllTabs();
+
+    const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+    expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
+    expect(
+      names.map((name) => {
+        const { assurance, processSummary } = cli.verdicts.find(({ filename }) => basename(filename) === name)!;
+        return {
+          origin: processSummary.inputOrigin,
+          pureTyping: assurance.provenance.pureTyping,
+          external: processSummary.externalInputCount,
+          unverified: processSummary.unverifiedInternalPasteCount,
+          verified: processSummary.verifiedInternalPasteCount,
+        };
+      })
+    ).toEqual([
+      { origin: 'pure-typing', pureTyping: true, external: 0, unverified: 0, verified: 1 },
+      { origin: 'unverified-internal-paste', pureTyping: false, external: 1, unverified: 1, verified: 0 },
+      { origin: 'mixed', pureTyping: false, external: 3, unverified: 1, verified: 0 },
+      { origin: 'external', pureTyping: false, external: 2, unverified: 0, verified: 0 },
+    ]);
+
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([zipPath]);
+    const verdicts = [];
+    const cards = [];
+    for (const name of names) {
+      verdicts.push(await web.readVerdict(name));
+      cards.push(await web.typingCard());
+    }
+    expectWebCliParity(verdicts, cli);
+    expect(cards).toEqual([
+      { inputOrigin: 'pure-typing', verifiedInternalPastes: 1 },
+      { inputOrigin: 'unverified-internal-paste', verifiedInternalPastes: 0 },
+      { inputOrigin: 'mixed', verifiedInternalPastes: 0 },
+      { inputOrigin: 'external', verifiedInternalPastes: 0 },
+    ]);
+  });
+}

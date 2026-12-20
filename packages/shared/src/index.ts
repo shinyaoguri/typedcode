@@ -28,12 +28,13 @@ export { setSharedDebug, isSharedDebugEnabled } from './utils/debug.js';
 // プロセス要約 (Phase 8 W3) — 制作過程の見どころを決定的に抽出 (中立な記述、疑い指標ではない)
 export {
   summarizeProcess,
+  inputOriginOf,
   PROCESS_PAUSE_THRESHOLD_MS,
   PROCESS_FOCUS_BURST_WINDOW_MS,
   PROCESS_FOCUS_BURST_MIN_CHARS,
   PROCESS_MAX_EXTERNAL_INPUT_MOMENTS,
 } from './processSummary.js';
-export type { ProcessSummary, ProcessKeyMoment, ProcessMomentKind } from './processSummary.js';
+export type { InputOrigin, ProcessSummary, ProcessKeyMoment, ProcessMomentKind } from './processSummary.js';
 
 // typing-proof@2 で増えた記録の要約 (#1145) — 編集の原因・検索と置換・撮影の失敗・実行環境の確認。CLI と Web が同じ値を出す。
 // 検索語と置換の文字列を含むので、Tier A・S (ADR-0024) には渡さない
