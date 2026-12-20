@@ -6,6 +6,9 @@
  *   直前の記録と同じ条件なら記録しない。空の検索語も記録しない
  * - **置換**は、コードを変えたときだけ、その編集より前に記録する (`beforeReplaceEdit` を、編集を記録する直前に呼んで
  *   もらう)
+ * - **typing-proof@1 と legacy のタブ**には、検索も置換も記録しない。編集に文字列の出どころも残せないので、外から入れた
+ *   文字列での置換で、そのタブにまだ外部入力が残っていなければ、編集より前に `externalInput` を 1 回だけ記録する (#1195)。
+ *   貼った・落とした時点の記録 (`app/StaticEventListeners.ts`) は、そのとき表示していたタブにしか残らない
  * - 欄の文字列の出どころは `FindFieldSource` が欄ごとに追う。記録する仕様のタブかどうかによらず追い続ける (窓は全タブで
  *   共有していて、文字列を入れてからタブを切り替えられる)
  * - 欄の文字列を「セッションの中で書いた文字列」(`SessionContentRegistry`) に登録しない。登録すると、外から貼った文字列を
@@ -16,6 +19,8 @@
 
 import type * as monaco from 'monaco-editor';
 import { typingProofV2, type RecordEventInput } from '@typedcode/shared';
+import { recordsFindReplace, type TabProofSpec } from '../config/proofSpec.js';
+import { externalPasteEvent } from './externalPaste.js';
 import { FindFieldSource, type FieldInputOrigin, type TextSource } from './FindFieldSource.js';
 import {
   connectFindWidget,
@@ -30,10 +35,10 @@ export interface FindReplaceTrackerOptions {
   /** 貼った・落とした文字列が、このセッションの中のものか (`SessionContentRegistry`) */
   isInternalContent: (text: string) => boolean;
   /**
-   * 検索と置換を記録する先 (表示中のタブの証明)。記録しない仕様のタブ・タブが無いときは null。
-   * 「直前の記録と同じ条件」は、この object ごとに見る
+   * 記録する先 (表示中のタブの証明)。タブが無いときは null。「直前の記録と同じ条件」と「外部入力を記録済みか」は、
+   * この object ごとに見る
    */
-  getRecordingTarget: () => object | null;
+  getActiveProof: () => { readonly spec: TabProofSpec } | null;
   record: (event: RecordEventInput) => void;
 }
 
@@ -59,6 +64,8 @@ const escapeRegExp = (value: string): string => value.replace(/[\\{}*+?|^$.[\]()
 interface Transfer {
   text: string;
   origin: FieldInputOrigin;
+  /** 貼った・落とした時点で、外部入力として記録した証明 */
+  recordedIn: object | null;
 }
 
 export class FindReplaceTracker {
@@ -114,15 +121,18 @@ export class FindReplaceTracker {
   }
 
   /**
-   * 置換の編集を記録する直前に呼ぶ。検索と置換を記録し、その編集の `edit.replacementSource` を返す。
+   * 置換の編集を記録する直前に呼ぶ。検索と置換 (記録しない仕様のタブでは、まだ残っていない外部入力) を記録し、その編集の
+   * `edit.replacementSource` を返す。
    * @param group - その編集の `edit.group`
    */
   beforeReplaceEdit(kind: 'replace' | 'replaceAll', group: number): TextSource {
     const state = this.widget?.read() ?? null;
     if (!state) return 'unknown';
     const replacementSource = this.replacementSourceOf(state);
-    this.recordSearch();
-    if (this.options.getRecordingTarget()) {
+    const proof = this.options.getActiveProof();
+    if (!proof) return replacementSource;
+    if (recordsFindReplace(proof.spec)) {
+      this.recordSearch();
       const data: typingProofV2.ReplacePerformedDataV2 = {
         ...this.describeSearch(state),
         replacement: typingProofV2.truncateRecordedTextV2(state.replaceString),
@@ -132,8 +142,21 @@ export class FindReplaceTracker {
         matchCount: kind === 'replace' ? 1 : countOf(state),
       };
       this.options.record({ type: 'replacePerformed', data });
+    } else if (replacementSource === 'pasted' || replacementSource === 'mixed') {
+      this.recordExternalInput(proof, state.replaceString);
     }
     return replacementSource;
+  }
+
+  /**
+   * 置換欄の外からの文字列を、その証明にまだ記録していなければ、外部入力として記録する。呼ぶのは出どころが `pasted` か
+   * `mixed` のときだけ (typing-proof@2 の判定 = shared の `isExternalReplacement` と同じ範囲。`unknown` は数えない)
+   */
+  private recordExternalInput(proof: object, replacement: string): void {
+    const position = this.editor?.getPosition();
+    if (!position || this.replacement.isRecordedIn(proof)) return;
+    this.replacement.markRecordedIn(proof);
+    this.options.record(externalPasteEvent(replacement, position));
   }
 
   // ==========================================================================
@@ -152,8 +175,8 @@ export class FindReplaceTracker {
 
   private recordSearch(): void {
     const state = this.widget?.read();
-    const target = this.options.getRecordingTarget();
-    if (!state || !target || state.searchString === '') return;
+    const proof = this.options.getActiveProof();
+    if (!state || !proof || !recordsFindReplace(proof.spec) || state.searchString === '') return;
     const data = this.describeSearch(state);
     // 切った文字列ではなく全体で比べる (先頭の 1,000 文字だけが同じ検索語を、同じ条件にしない)
     const condition = JSON.stringify([
@@ -163,8 +186,8 @@ export class FindReplaceTracker {
       data.matchCase,
       data.wholeWord,
     ]);
-    if (this.lastSearch.get(target) === condition) return;
-    this.lastSearch.set(target, condition);
+    if (this.lastSearch.get(proof) === condition) return;
+    this.lastSearch.set(proof, condition);
     this.options.record({ type: 'searchPerformed', data });
   }
 
@@ -190,7 +213,12 @@ export class FindReplaceTracker {
   private handleTransfer(target: EventTarget | null, data: DataTransfer | null): void {
     if (!this.fieldAt(target)) return;
     const text = data?.getData('text') ?? '';
-    this.transfer = { text, origin: this.options.isInternalContent(text) ? 'internal' : 'pasted' };
+    const proof = this.options.getActiveProof();
+    this.transfer = {
+      text,
+      origin: this.options.isInternalContent(text) ? 'internal' : 'pasted',
+      recordedIn: proof && !recordsFindReplace(proof.spec) ? proof : null,
+    };
   }
 
   private handleInput(event: Event): void {
@@ -203,7 +231,7 @@ export class FindReplaceTracker {
     const { inputType = '', data = null } = event as Partial<InputEvent>;
     if (TRANSFER_INPUT_TYPES.has(inputType)) {
       // 文字列を読めなかった貼り付けは、外からのものとして扱う
-      field.insert(value, transfer?.origin ?? 'pasted', transfer?.text ?? null);
+      field.insert(value, transfer?.origin ?? 'pasted', transfer?.text ?? null, transfer?.recordedIn);
     } else if (TYPED_INPUT_TYPES.has(inputType)) {
       field.insert(value, 'typed', data);
     } else if (inputType.startsWith('delete')) {

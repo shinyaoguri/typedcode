@@ -1,5 +1,6 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { EditorApp, readProofEvents, type ProofEvent } from './helpers/app.js';
+import { FindWidget, PASTE_MODIFIER } from './helpers/findWidget.js';
 import { runVerifyCliWithAnalysis, runVerifyCliWithResult, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { VerifyWebApp, proofNames, recordedOperationsFromCli } from './helpers/verifyWeb.js';
 
@@ -9,7 +10,7 @@ import { VerifyWebApp, proofNames, recordedOperationsFromCli } from './helpers/v
  * - 置換は、コードを変えたときだけ `replacePerformed` に残り、その編集より前に、同じ `group` で並ぶ
  * - 置換の文字列の出どころは編集 (`edit.replacementSource`) にも残る。外部から貼った文字列で置換すると、入った文字数の分だけ
  *   外部入力になり、Pure Typing でなくなる。**貼っただけで実行しなければ外部入力にしない** (typing-proof@1 のタブは貼った
- *   時点で記録する。find-widget-paste.spec.ts)
+ *   時点で記録する。find-widget-paste.spec.ts。貼ったタブと置換したタブが違うときは replace-source-across-tabs.spec.ts)
  * - 検索は、検索語を使ったとき (次の一致へ移る・置換する・窓を閉じる) に `searchPerformed` として 1 回残る
  *
  * 検索の窓の状態は Monaco の公開 API ではない (`packages/editor/src/tracking/findController.ts`)。版を上げて読めなくなると
@@ -21,56 +22,11 @@ import { VerifyWebApp, proofNames, recordedOperationsFromCli } from './helpers/v
  */
 
 const EXTERNAL = 'xy';
-const PASTE_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 interface RecordedEdit {
   kind: string;
   group: number;
   replacementSource: string | null;
-}
-
-class FindWidget {
-  private readonly widget: Locator;
-  readonly search: Locator;
-  readonly replace: Locator;
-
-  constructor(private readonly app: EditorApp) {
-    this.widget = app.page.locator('.monaco-editor .find-widget');
-    this.search = this.widget.locator('.find-part textarea.input');
-    this.replace = this.widget.locator('.replace-part textarea.input');
-  }
-
-  async open(): Promise<void> {
-    await this.app.focusEditor();
-    await this.app.page.keyboard.press(`${await this.app.monacoModifier()}+F`);
-    await expect(this.search).toBeFocused();
-  }
-
-  async showReplace(): Promise<void> {
-    await this.widget.locator('.button.toggle').click();
-    await expect(this.replace).toBeVisible();
-  }
-
-  async replaceOne(): Promise<void> {
-    await this.widget.locator('.replace-part .codicon-find-replace').click();
-  }
-
-  async replaceAll(): Promise<void> {
-    await this.widget.locator('.replace-part .codicon-find-replace-all').click();
-  }
-
-  async close(): Promise<void> {
-    await this.app.page.keyboard.press('Escape');
-    await expect(this.widget).not.toHaveClass(/\bvisible\b/);
-  }
-
-  /** 外部由来の文字列をクリップボードに置き、欄に実ペーストする。貼れたことを値で確かめる */
-  async pasteInto(input: Locator, text: string): Promise<void> {
-    await this.app.page.evaluate((t) => navigator.clipboard.writeText(t), text);
-    await input.focus();
-    await this.app.page.keyboard.press(`${PASTE_MODIFIER}+V`);
-    await expect(input).toHaveValue(text);
-  }
 }
 
 /** typing-proof@2 のタブを開き、`a` を 2 か所に持つコードを打つ */
