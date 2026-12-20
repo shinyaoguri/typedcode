@@ -151,6 +151,16 @@ describe('collectFolderChainImageHashes', () => {
     expect(await collectFolderChainImageHashes(files)).toEqual(new Set([hashA, hashB]));
   });
 
+  it('collects screenshot hashes from the proof of a tab whose name starts with a dot, but not from other hidden JSON (#1182)', async () => {
+    const hashDraft = 'a'.repeat(64);
+    const files = [
+      fakeProofEntry('.draft_proof.json', proofJson(hashDraft)),
+      fakeProofEntry('.settings.json', proofJson('b'.repeat(64))),
+    ];
+
+    expect(await collectFolderChainImageHashes(files)).toEqual(new Set([hashDraft]));
+  });
+
   it('ignores files that are not proofs instead of failing the whole folder', async () => {
     const files = [
       fakeProofEntry('tsconfig.json', '{"compilerOptions":{}}'),

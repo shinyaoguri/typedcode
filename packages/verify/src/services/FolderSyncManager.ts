@@ -5,6 +5,7 @@
  * File System Observer API が広くサポートされるまでの代替実装。
  */
 
+import { submissionEntryFilter } from '@typedcode/shared';
 import type { FileSnapshot, FSAccessFileEntry, FSAccessFolderEntry, SyncManagerCallbacks } from '../types.js';
 
 /** 監視の基準にする、フォルダを開いたときに読み込んだ一覧 (`FileSystemAccessService.readDirectoryRecursive` の結果と同じ形) */
@@ -97,14 +98,26 @@ export class FolderSyncManager {
     this.folderPaths.clear();
     this.hasBaseline = false;
 
-    const files = new Map<string, FileSnapshot>();
-    const folders = new Set<string>();
     try {
-      await this.traverseForComparison(this.rootHandle, '', files, folders);
+      const { files, folders } = await this.scan(this.rootHandle);
+      this.setBaseline(files, folders);
     } catch {
       return;
     }
-    this.setBaseline(files, folders);
+  }
+
+  /**
+   * ディレクトリを走査する。ファイルは提出物として読むものだけ (`submissionEntryFilter`。#1182)。名前が先頭ドットの
+   * ソースは、同じフォルダの proof が足されると一覧に入り、消えると外れるので、差分が追加・削除として拾う
+   */
+  private async scan(
+    root: FileSystemDirectoryHandle
+  ): Promise<{ files: Map<string, FileSnapshot>; folders: Set<string> }> {
+    const all = new Map<string, FileSnapshot>();
+    const folders = new Set<string>();
+    await this.traverseForComparison(root, '', all, folders);
+    const isSubmissionEntry = submissionEntryFilter(all.keys());
+    return { files: new Map([...all].filter(([path]) => isSubmissionEntry(path))), folders };
   }
 
   private setBaseline(files: Map<string, FileSnapshot>, folders: Set<string>): void {
@@ -125,10 +138,7 @@ export class FolderSyncManager {
     if (!this.rootHandle || !this.isRunning) return;
 
     try {
-      const currentFiles = new Map<string, FileSnapshot>();
-      const currentFolders = new Set<string>();
-
-      await this.traverseForComparison(this.rootHandle, '', currentFiles, currentFolders);
+      const { files: currentFiles, folders: currentFolders } = await this.scan(this.rootHandle);
 
       // 基準を持たない (初回の走査が読めなかった) 間は、最初に完全に読めた回を通知なしで基準にする (#734)
       if (!this.hasBaseline) {

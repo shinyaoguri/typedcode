@@ -122,6 +122,58 @@ describe('ZIP submission check (#293)', () => {
     expect(res.stdout).toContain('=== Summary: 2/2 proofs passed ===');
   });
 
+  it('matches the source of a tab whose name starts with a dot (main.c + .draft.c)', async () => {
+    const zip = await writeZip({
+      'main_proof.json': proofFor('main.c', 'c'),
+      '.draft_proof.json': proofFor('.draft.c', 'c'),
+      'main.c': CONTENT,
+      '.draft.c': CONTENT,
+    });
+
+    const res = runSourceCli([zip, '--mode', 'full']);
+
+    expect(res.exitCode).toBe(0);
+    expect([...res.stdout.matchAll(/^Source:\s+(\S+)\s+(\S+)/gm)].map((m) => [m[1], m[2]])).toEqual([
+      ['.draft.c', 'MATCH'],
+      ['main.c', 'MATCH'],
+    ]);
+  });
+
+  it('exits 1 only for the tab whose name starts with a dot when its source was replaced', async () => {
+    const zip = await writeZip({
+      'main_proof.json': proofFor('main.c', 'c'),
+      '.draft_proof.json': proofFor('.draft.c', 'c'),
+      'main.c': CONTENT,
+      '.draft.c': 'FAKE',
+    });
+
+    const res = runSourceCli([zip, '--mode', 'full']);
+
+    expect(res.exitCode).toBe(1);
+    expect([...res.stdout.matchAll(/^Source:\s+(\S+)\s+(\S+)/gm)].map((m) => [m[1], m[2]])).toEqual([
+      ['.draft.c', 'MISMATCH'],
+      ['main.c', 'MATCH'],
+    ]);
+  });
+
+  it('exits 0 without extra answers for a submission that was unpacked and zipped again on macOS', async () => {
+    const appleDouble = new Uint8Array([0x00, 0x05, 0x16, 0x07, 0x00, 0x02]);
+    const zip = await writeZip({
+      'valid_proof.json': VALID,
+      'valid.js': CONTENT,
+      '.DS_Store': 'Bud1',
+      '._valid_proof.json': appleDouble,
+      '._valid.js': appleDouble,
+      '__MACOSX/._valid_proof.json': appleDouble,
+      '__MACOSX/._valid.js': appleDouble,
+    });
+
+    const res = runSourceCli([zip, '--mode', 'full']);
+
+    expect(res.exitCode, res.stdout + res.stderr).toBe(0);
+    expect(res.stdout).not.toContain('not matched to any proof');
+  });
+
   it('warns about a missing source without changing the exit code', async () => {
     const zip = await writeZip({ 'valid_proof.json': VALID });
 

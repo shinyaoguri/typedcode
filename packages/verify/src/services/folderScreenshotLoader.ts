@@ -12,7 +12,7 @@
  * 「ZIP で開くと改竄・フォルダで開くと緑」という提出物依存の結論のブレになる (#212)。
  */
 
-import { collectChainImageHashes, type StoredEvent } from '@typedcode/shared';
+import { collectChainImageHashes, type StoredEvent, submissionEntryFilter } from '@typedcode/shared';
 import type { FSAccessFileEntry, ProofFile, VerifyScreenshot } from '../types.js';
 import { isNotFound } from './fsaErrors.js';
 import { ScreenshotService } from './ScreenshotService.js';
@@ -52,10 +52,11 @@ export async function collectFolderChainImageHashes(
   options: { strict?: boolean } = {}
 ): Promise<Set<string>> {
   const eventsList: StoredEvent[][] = [];
+  // 読む proof を、取り込む経路 (フォルダの一覧) とそろえる
+  const isSubmissionEntry = submissionEntryFilter(files.map((entry) => entry.path));
 
   for (const entry of files) {
-    // 隠しファイルはフォルダを開く経路も読まない
-    if (entry.name.startsWith('.')) continue;
+    if (!isSubmissionEntry(entry.path)) continue;
     if (isZipInFolder(entry.name)) {
       eventsList.push(...(await zipProofEvents(entry, options)));
       continue;

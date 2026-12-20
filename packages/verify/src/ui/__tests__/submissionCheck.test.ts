@@ -193,6 +193,60 @@ describe('Web submission check (#293)', () => {
     expect(Object.values(statuses())).toEqual(['success', 'success', 'success', 'success']);
   });
 
+  it('lists and matches a tab whose name starts with a dot (main.c + .draft.c)', async () => {
+    const { load, statuses } = stack();
+
+    await load({
+      'main_proof.json': proofJson('main.c', 'c', CONTENT),
+      '.draft_proof.json': proofJson('.draft.c', 'c', 'int b;'),
+      'main.c': CONTENT,
+      '.draft.c': 'int b;',
+    });
+
+    expect(statuses()).toEqual({
+      'main_proof.json': 'success',
+      '.draft_proof.json': 'success',
+      'main.c': 'success',
+      '.draft.c': 'success',
+    });
+  });
+
+  it('marks only the tab whose name starts with a dot as error when its source was replaced', async () => {
+    const { load, statuses } = stack();
+
+    await load({
+      'main_proof.json': proofJson('main.c', 'c', CONTENT),
+      '.draft_proof.json': proofJson('.draft.c', 'c', 'int b;'),
+      'main.c': CONTENT,
+      '.draft.c': 'FAKE',
+    });
+
+    expect(statuses()).toEqual({
+      'main_proof.json': 'success',
+      '.draft_proof.json': 'error',
+      'main.c': 'success',
+      '.draft.c': 'error',
+    });
+  });
+
+  it('lists nothing for hidden files and for the files macOS adds when a submission is zipped again', async () => {
+    const { load, statuses } = stack();
+    const appleDouble = new Uint8Array([0x00, 0x05, 0x16, 0x07, 0x00, 0x02]);
+
+    await load({
+      'main_proof.json': proofJson('main.c', 'c', CONTENT),
+      'main.c': CONTENT,
+      '.DS_Store': 'Bud1',
+      '.other.c': 'int x;',
+      '._main_proof.json': appleDouble,
+      '._main.c': appleDouble,
+      '__MACOSX/._main_proof.json': appleDouble,
+      '__MACOSX/._main.c': appleDouble,
+    });
+
+    expect(statuses()).toEqual({ 'main_proof.json': 'success', 'main.c': 'success' });
+  });
+
   it('warns about a missing source and about an orphan source, neither as error', async () => {
     const { load, statuses } = stack();
 

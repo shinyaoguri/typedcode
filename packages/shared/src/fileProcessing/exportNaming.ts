@@ -103,6 +103,12 @@ export interface ProofNameKey {
   n: number;
 }
 
+/** proof の名前 (パスを含まない) を base と番号に分ける。proof の名前の形でなければ null */
+export function parseProofName(file: string): ProofNameKey | null {
+  const m = /^([^/]*)_proof(?:_(\d+))?\.json$/i.exec(file);
+  return m && { base: m[1]!, n: m[2] === undefined ? 0 : Number(m[2]) };
+}
+
 /**
  * proof の名前の順 (base の UTF-16 コード単位の昇順、同じ base の中では番号の順)。ソースの番号はこの順に付ける (#1180)。
  * 書く側 (`planExportFilenames`) と読む側 (`matchSubmissionSources`) が、どちらもこの関数で並べる。
@@ -116,6 +122,23 @@ export function compareProofNames(a: ProofNameKey, b: ProofNameKey): number {
 export function withSourceNumber(name: string, n: number): string {
   const extension = name.match(/\.[^.]+$/)?.[0] ?? '';
   return `${name.slice(0, name.length - extension.length)}_${n}${extension}`;
+}
+
+const SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([
+  ...Object.values(LANGUAGE_FILE_EXTENSIONS),
+  C_HEADER_SUFFIX.slice(1),
+]);
+
+/**
+ * ソースの名前 (パスを含まない) から、その対の proof の base になりうるものを挙げる (名前の付け方の逆)。
+ * ソースの名前の形 (言語の拡張子で終わる) でなければ空。1 つに決まらないのは、番号 (`a_1.c`) がタブ名にあったのか
+ * 付けたのかと、拡張子の前の `.py` (`a.py.c`) がタブ名の拡張子だったのかを、名前だけでは区別できないため。
+ */
+export function proofBaseCandidates(source: string): string[] {
+  const m = /^(.*)\.([^.]+)$/s.exec(source);
+  if (!m || !SOURCE_EXTENSIONS.has(m[2]!)) return [];
+  const stem = m[1]!;
+  return [stem, stem.replace(/_\d+$/, ''), proofBaseName(stem)];
 }
 
 /**

@@ -6,7 +6,8 @@
  * 手で選んだ例ではなく fast-check で作った名前と言語の組で縛る。
  *
  * - 生成器: 重なりやすい名前だけを並べた表から引く (`main.c` と `main_1.c`、拡張子を補うと同じになる
- *   `main.c` の Python と `main.c.py` など)。大文字小文字だけが違う名前と、先頭がドットの名前は含めない
+ *   `main.c` の Python と `main.c.py` など)。大文字小文字だけが違う名前は含めない
+ * - 先頭がドットの名前は別の表 (`dottedTabs`) から引き、読む側が管理ファイルと取り違えずに拾うことを見る (#1182)
  * - 内容はタブごとに違うので、対が 1 つでもずれれば `mismatch` になる
  * - 以前の付け方 (元の名前ごとに数えるだけ) は、旧い ZIP を作るためにここへ写してある
  */
@@ -19,7 +20,12 @@ import {
   proofBaseName,
   withLanguageExtension,
 } from '../fileProcessing/exportNaming.js';
-import { matchSubmissionSources, type SubmissionReport } from '../fileProcessing/submissionSources.js';
+import {
+  isSubmissionSourceEntry,
+  matchSubmissionSources,
+  submissionEntryFilter,
+  type SubmissionReport,
+} from '../fileProcessing/submissionSources.js';
 
 /** 失敗したら fast-check が出すシードと path で再現できる。値を変えると生成列が変わる */
 const FC_PARAMS = { seed: 1180, numRuns: 2000 } as const;
@@ -54,6 +60,12 @@ const anyTabs = tabsArb(
 
 /** 拡張子を補った名前が同じなら base も同じになる組。以前の付け方でも、番号はタブの順に決まる */
 const singleBaseTabs = tabsArb(['main', 'main.c', 'main_1.c', 'main_2.c', 'main_1_1.c', 'add.c', 'add_1'], ['c']);
+
+/** 先頭がドットの名前。拡張子だけ (`.c`)・拡張子なし (`.draft`)・ドットで終わる・macOS の付属ファイルに似た名前を含む */
+const dottedTabs = tabsArb(
+  ['.draft', '.draft.c', '.draft.h', '.draft_1.c', '.draft.c.py', '.draft.', '.c', '.h', '..', '._main.c', 'main.c'],
+  ['c', 'c', 'python', 'cobol']
+);
 
 /** 以前の付け方のソース名 (#1180 より前の editor)。拡張子を補った名前ごとに、渡された順に数えるだけ */
 function sourceNamesBefore1180(tabs: readonly ExportTabName[]): string[] {
@@ -113,6 +125,21 @@ describe('export names for any set of tabs (#1180)', () => {
           order
         );
         expect([statusSet(report), report.orphanSources]).toEqual([['match'], []]);
+      }),
+      FC_PARAMS
+    );
+  });
+
+  it('lets the verifier select every proof and source, even when tab names start with a dot (#1182)', () => {
+    fc.assert(
+      fc.property(dottedTabs, (tabs) => {
+        const names = planExportFilenames(tabs);
+        const sources = [...names.map((n) => n.source), ...sourceNamesBefore1180(tabs)];
+        const paths = [...names.map((n) => n.proof), ...sources].map((name) => `sub/${name}`);
+        const isSubmissionEntry = submissionEntryFilter([...paths, 'sub/.DS_Store']);
+        expect(paths.filter((path) => !isSubmissionEntry(path))).toEqual([]);
+        expect(sources.filter((name) => !isSubmissionSourceEntry(name))).toEqual([]);
+        expect(isSubmissionEntry('sub/.DS_Store')).toBe(false);
       }),
       FC_PARAMS
     );

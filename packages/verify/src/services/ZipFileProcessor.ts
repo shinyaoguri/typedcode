@@ -9,9 +9,11 @@ import {
   ZipExtractionBudget,
   assertZipWithinBudget,
   collectChainImageHashes,
+  isAppleDoubleFile,
   isSubmissionSourceEntry,
   readZipEntryBytes,
   readZipEntryText,
+  submissionEntryFilter,
 } from '@typedcode/shared';
 import type { VerifyScreenshot } from '../types.js';
 import type { ParsedFileData, FileProcessResult, FileProcessCallbacks } from './FileProcessor.js';
@@ -117,6 +119,7 @@ export class ZipFileProcessor {
   }> {
     const folderPathsSet = new Set<string>();
     const files: ParsedFileData[] = [];
+    const isSubmissionEntry = submissionEntryFilter(Object.keys(zip.files));
 
     for (const [path, zipEntry] of Object.entries(zip.files)) {
       if (zipEntry.dir) {
@@ -125,10 +128,9 @@ export class ZipFileProcessor {
         continue;
       }
 
-      const filename = path.split('/').pop() ?? path;
+      if (!isSubmissionEntry(path)) continue;
 
-      // 隠しファイル（.で始まるファイル）はスキップ
-      if (filename.startsWith('.')) continue;
+      const filename = path.split('/').pop() ?? path;
 
       // パスからフォルダ階層を抽出
       const parts = path.split('/');
@@ -160,20 +162,11 @@ export class ZipFileProcessor {
       // その他のバイナリファイルはスキップ（テキストファイルのみ処理）
       if (isBinaryFile(filename)) continue;
 
+      const bytes = await readZipEntryBytes(zipEntry, budget);
+      if (isAppleDoubleFile(path, bytes)) continue;
+      const parsed = this.parseTextFile(new TextDecoder('utf-8').decode(bytes), filename, path);
       // 提出物のソース候補 (#293) は生のバイト列も残す: 照合はバイト単位で、テキスト復号は BOM を落とす。
-      // 予算はエントリ単位で数えるので、バイトで読んで復号しても二重計上にならない。
-      if (isSubmissionSourceEntry(path)) {
-        const bytes = await readZipEntryBytes(zipEntry, budget);
-        files.push({
-          ...this.parseTextFile(new TextDecoder('utf-8').decode(bytes), filename, path),
-          rawBytes: bytes,
-        });
-        continue;
-      }
-
-      const content = await readZipEntryText(zipEntry, budget);
-      const parsed = this.parseTextFile(content, filename, path);
-      files.push(parsed);
+      files.push(isSubmissionSourceEntry(path) ? { ...parsed, rawBytes: bytes } : parsed);
     }
 
     return { files, folderPaths: Array.from(folderPathsSet) };

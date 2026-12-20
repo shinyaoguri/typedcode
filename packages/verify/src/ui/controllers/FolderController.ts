@@ -1,6 +1,7 @@
 /**
  * FolderController - フォルダ同期を担当するコントローラー
  */
+import { isAppleDoubleFile } from '@typedcode/shared';
 import { FileSystemAccessService } from '../../services/FileSystemAccessService';
 import { FolderSyncManager } from '../../services/FolderSyncManager';
 import type { ScreenshotService } from '../../services/ScreenshotService';
@@ -50,7 +51,7 @@ function affectsFolderScreenshots(path: string): boolean {
   if (path.startsWith('screenshots/')) return true;
   const name = path.split('/').pop() ?? path;
   // ZIP の proof も集合の材料 (#786)。ZIP と見なす規則は集合づくりと同じ isZipInFolder (#834)
-  return !name.startsWith('.') && (name.toLowerCase().endsWith('.json') || isZipInFolder(name));
+  return name.toLowerCase().endsWith('.json') || isZipInFolder(name);
 }
 
 /** スクショの判定 (読み直しで変わったか) の比較に使う値。画像の中身は判定 (verified / tampered) に表れる */
@@ -368,9 +369,6 @@ export class FolderController {
    * FileSystemFileHandle からファイルを処理
    */
   private async processFileFromHandle(fileEntry: FSAccessFileEntry, folderMap: Map<string, string>): Promise<void> {
-    // 隠しファイル（.で始まるファイル）はスキップ
-    if (fileEntry.name.startsWith('.')) return;
-
     const parentPath = fileEntry.path.split('/').slice(0, -1).join('/');
     // 親の行が無ければ監視中のルートの下に入れる (監視中に足したファイルと同じ)。行の下に無いファイルはサイドバーが
     // ディスク上のパスで引けない (#968)
@@ -416,6 +414,7 @@ export class FolderController {
     if (!isCurrent()) return;
 
     for (const fileData of result.files) {
+      if (isAppleDoubleFile(fileEntry.path, fileData.rawData)) continue;
       if (fileData.type === 'proof') {
         // フォルダはコンテナなので、スクショが無くても未検査 (undefined) ではなく 0 枚として渡す (不変条件 8。#703)。
         // スクショは読み込みを待った後のここで引く (待つ前に引くと、その間に終わった読み直しの結果を取り逃す)。

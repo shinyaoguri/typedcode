@@ -437,6 +437,8 @@ export {
   // 提出物 (ZIP) の対応規則と照合 (#293) と、export ZIP のファイル名の付け方
   extractSubmissionSourcesFromZip,
   matchSubmissionSources,
+  submissionEntryFilter,
+  isAppleDoubleFile,
   isSubmissionSourceEntry,
   submissionSeverity,
   LANGUAGE_FILE_EXTENSIONS,
