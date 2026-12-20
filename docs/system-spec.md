@@ -400,6 +400,34 @@ interface SignedCheckpointEnvelope {
 - **オーサリング**: `/author` は同じ問題から封印 (`.tcexam`) と未封印 (`.tcclass`) の両方を出せる (`buildClassPackage`、examId を classId に流用)。`.tcclass` は書き出しのパネルで「教室で実施」(= `/class` の能力値: 3 つとも `true`) か「持ち帰り」(= `/assignment` の能力値: 3 つとも `false`) を選んで方針を書く。選ばないと書き出さない (既定は当てない)。
 - **保証**: class proof の保証は低い (formative)。AI 写経は防げない (ADR-0011 の割り切り)。「上に偽れない (試験の保証は暗号束縛由来)・取り違えは Moodle が拾う」ので署名/封印は不要。
 
+#### 4.8.1. 教材ファイル入りの配布物 `tcclass/2` (ADR-0715)
+
+プログラムが読む入力ファイル (教材) を、問題ごとに配布物へ入れる形式。**形式と規則の決定で、実装はまだ無い** (書き手と読み手は #1256、editor での保存と実行は #1257、提出と照合は #1258)。
+
+```jsonc
+{
+  "schema": "tcclass/2",
+  "classId": "week-5", "allowed": { "languages": ["c"] }, "policy": { /* 任意 */ },
+  "bundle": { /* tcclass/1 と同じ ExamBundle */ },
+  "materials": [
+    { "problemId": "sum", "path": "input.txt", "base64": "MTAKMjAKMzAK", "sha256": "<中身の SHA-256。小文字の hex 64 桁>" }
+  ]
+}
+```
+
+- **版の使い分け**: 教材が 1 件以上あるときだけ `tcclass/2`、無ければ `tcclass/1` で書く (教材の無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前の editor は、`tcclass/2` を「未対応のファイル」として断る
+- **並び**: 書き手は、`bundle` の問題の順、同じ問題の中では `path` の UTF-16 コード単位の昇順に並べる。読み手は順を問わない
+- **検査** (作問画面と editor が、shared の同じ関数を通る)。1 つでも当たれば配布物全体を断り、一部だけを読み込まない
+  - `problemId` が `bundle` にある
+  - `path` は NFC で書かれ、実行系の入力ファイルの規則 (`checkInputFiles`) に合う。空・絶対パス・空の区切り・`.` / `..`・`\`・制御文字・対にならないサロゲート・予約名 (`main.c`・`main.cpp`・`main.wasm`・`__typedcode_stdout.c`・`__typedcode_stdout.cpp`・`.typedcode-clang`) ・`output` とその中を使えない。同じ問題の中の重複 (大文字と小文字だけの違いを含む) と、ファイルとフォルダの衝突も断る
+  - `base64` は標準のアルファベットで、`=` の詰めがあり、改行を含まない。復号して符号化し直すと同じ文字列になる。空のファイルは空文字列
+  - `sha256` が復号した中身と一致する
+  - 1 つの問題に 32 件まで、配布物全体の中身の合計は 5 MiB (5,242,880 バイト) まで。合計は復号する前に、文字数から求めて確かめる
+- **断る理由**は、新しい版 (`tcclass/3` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す
+- **言語**: 実行に渡せるのは C / C++ だけ。作問画面は、言語 (`starter.language`、無ければ許可言語の先頭) が C / C++ でない問題に教材があれば書き出さない
+- **試験は対象外**: `.tcexam` と `exam-package@1` / `@2` は教材を持たない。作問画面は、教材のある問題を含む試験を `.tcexam` に書き出さない
+- **保証**: 教材は `tcclass/1` と同じく署名されない。`sha256` は壊れていないことの確認で、配布元の証明ではない。教材のバイト列は、打鍵としても、イベントとしても記録しない
+
 ### 4.9. 問題の入出力例 (ADR-0048)
 
 `ExamBundle` (`tcexam-exam/1`) の各問題 (`ExamBundleProblem`) は、任意で入出力例を持てる。`.tcexam` (封印) と `.tcclass` (平文) の両方に載る。
@@ -442,6 +470,7 @@ starter: 最大値-初期.c     # 任意。初期コード
 hints: [最大値-ヒント.md]  # 任意。教員用 (配らない)
 solutions: [最大値-解答.c, 最大値-別解.c]  # 任意。解答例 (配らない)。1 ファイル = 1 解答
 cases: 最大値.cases.yaml   # 任意。テストケース
+materials: [入力.txt]      # 任意。プログラムが読む教材 (配る)。授業の C / C++ の問題だけ (#1256 で実装)
 ```
 
 **ケース** (`*.cases.yaml`):
@@ -497,6 +526,7 @@ problems:              # 採用する問題を出題順に並べる
 | `statement` の内容 | `statement` | |
 | `starter` の内容 | `starter` (`filename` = starter の basename、`language` = 拡張子から) | 試験内で `filename` が重複したら書き出さない (授業モードは filename で問題を引く) |
 | `public: true` のケース | `examples` (`{ name, stdin, stdout }`) | |
+| `materials` の内容 (#1256) | `tcclass/2` の `materials` (`path` = basename、中身はバイト列のまま) | `.tcexam` には書き出さない (§4.8.1) |
 | `title`・`hints`・`solutions`・非公開のケース・`match` | (配らない) | |
 
 採用問題の参照ファイルが 1 つでも見つからなければ、問題とパスを示して書き出さない (黙って除外しない)。配布物の形・正準化・ハッシュは §4.9 のままで、教材フォルダの導入で変わらない。
@@ -802,6 +832,10 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
 - **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
+- **授業・課題の教材 (ADR-0715。#1257 で実装)**: `tcclass/2` の教材 (§4.8.1) の中身は、セッション DB とは別の IndexedDB `typedcode-class-materials<接尾辞>` に、SHA-256 を主キーにして置く。問題と教材の対応 (`path`・大きさ・SHA-256) は問題キャッシュ (`typedcode-class-problems…`) に持つ。作業スペースへ移るときは、中身を先に移動先の IndexedDB へ書き、sessionStorage には対応だけを渡す (5 MiB の教材は Base64 で約 6.7 MiB になり、sessionStorage に入らない)。再読み込みで残り、設定メニューのリセットで消える。救出ファイルには入れない
+  - 実行には、そのタブの問題の教材の写しを毎回渡す。プログラムが書き換えても、次の実行は配布時の中身を読む。中身を読めない・SHA-256 が合わないときは実行しない
+  - 改訂版を読み込むと、読み込んだ問題の教材を差し替える。前の版の中身は、リセットまで DB に残る
+  - 生成物は、タブごとに最後に終わった実行のものだけをメモリに持つ。次の実行の開始・再読み込み・タブを閉じる・その問題の教材の差し替えで消える
 
 **名前空間 (ADR-0011 / ADR-0062 / ADR-0063)**: 上の名前には、開いた場所ごとの接尾辞が付く。共通なのは利用規約同意・テーマ・表示言語だけ。
 
@@ -888,6 +922,48 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 **結論の重さ**: `mismatch` / `ambiguous` は失敗 (verify-cli は exit 1、Web はタブを error)。`missing-source` と、どの proof の期待名にも当たらない孤立ソースは警告 (exit code に影響しない)。proof 自体は改ざんされていないので、三層保証の整合性 (integrity) は落とさない。proof に `filename` / `content` が無いとき (`uncheckable`) は、ZIP にソースがあれば失敗、無ければ警告。JSON 単体の入力は同梱ソースが無いので未検査 (`Submission: not checked`)。
 
 採点に使うのは、`match` したソースか `proof.content` のどちらかで、`mismatch` したソースは使わない。
+
+#### 5.2.2. 教材の一覧と生成物 (ADR-0715)
+
+教材のある問題 (§4.8.1) のタブが 1 つでもあるとき、授業・課題の ZIP に足すもの。**決定だけで、実装は #1258**。教材の無い ZIP の並びは変わらない。
+
+```
+├── attachments.json                // 教材の一覧と、生成物の一覧
+└── outputs/
+    └── sum.c/result.txt            // output/result.txt。フォルダの名前は、そのタブのソースの名前 (§5.2.1)
+```
+
+```jsonc
+{
+  "schema": "tcclass-attachments/1",
+  "tabs": [
+    {
+      "proof": "sum_proof.json", "source": "sum.c",
+      "classId": "week-5", "problemId": "sum",
+      "materials": [{ "path": "input.txt", "size": 9, "sha256": "…" }],
+      "outputs": { "status": "included", "sourceSha256": "…", "files": [{ "path": "result.txt", "size": 7 }] }
+    }
+  ]
+}
+```
+
+- 一覧に載るのは、教材のある問題のタブだけ。教材のバイト列は入れない (原本は教員の手元の `.tcclass`)
+- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
+- 生成物は ZIP 1 つで合計 5 MiB まで。タブの順に数え、入り切らないタブの分はまとめて入れずに `omitted` とし、画面にも出す。一覧や生成物の都合で書き出しを止めない
+- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を、孤立ソースではなく添付として示す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
+
+**照合**: 採点側が `.tcclass` の原本を渡すと、proof ごとに次のコードを 1 つ返す (shared の 1 つの関数。CLI は `--class-package <file>`、Web は `.tcclass` を渡す)。上から順に見て、最初に当たったものになる。
+
+| コード | 条件 |
+|---|---|
+| `unidentified` | 一覧にも、proof の雛形の記録 (`templateInjection` の `templateName`) にも、問題 ID が無い |
+| `problem-mismatch` | 一覧の `classId` / `problemId` が、雛形の記録と食い違う。または、その組が原本に無い |
+| `not-applicable` | 原本のその問題に教材が無く、一覧にも無い |
+| `unlisted` | 原本のその問題に教材があるのに、一覧にこの proof が無い (一覧が無い・読めないときを含む) |
+| `mismatch` | 教材の名前・大きさ・SHA-256 のどれかが原本と違う。足りないもの・余分なもの・中身の違うものを添える |
+| `match` | 教材がすべて原本と一致する |
+
+生成物の `sourceSha256` が proof の `content` の SHA-256 と違えば、「提出したソースとは別の版の生成物」と添える。どの結果も参考の表示で、`valid` も CLI の終了コードも変えない。`match` は、どの教材で実行したかの証明ではない。
 
 ### 5.3. `proof.json` (単一ファイル形式)
 
