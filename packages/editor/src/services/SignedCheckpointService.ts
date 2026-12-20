@@ -317,6 +317,9 @@ export class SignedCheckpointService {
    * - unsigned なものは queue に再 enqueue (ただし対応 event hash 等の context は外から
    *   流入する形ではなく checkpoint そのものから組み立てる)
    *
+   * 待ち行列に入れるのは、最後の署名から chain state を読み終えた後にする。読み終えるまでの間に
+   * `retryPendingSignatures` が来ても、古い chain state のまま署名しない (#1197)。
+   *
    * このメソッドは tab restore 時に 1 度だけ呼ぶ。
    */
   async restore(checkpoints: readonly CheckpointData[]): Promise<void> {
@@ -403,7 +406,8 @@ export class SignedCheckpointService {
   }
 
   /**
-   * 署名クレデンシャルが後から届いたときに pending を再送する (exam の best-effort 取得)。
+   * 署名クレデンシャルが後から使えるようになったときに pending を再送する (exam の best-effort 取得・復元したタブが
+   * 一覧に入ったとき = #1197)。
    */
   retryPendingSignatures(): void {
     void this.flush();
