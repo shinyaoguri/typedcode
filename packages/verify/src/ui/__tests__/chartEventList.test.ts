@@ -5,7 +5,7 @@
  * 一覧に無い型は、チャートに出す・隠すを切り替えられない。
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ChartEventSelector } from '../ChartEventSelector.js';
 import { EVENT_CATEGORIES, EVENT_CATEGORY_MAP } from '../../types/chartVisibility.js';
 import type { ChartEventVisibility } from '../../types/chartVisibility.js';
@@ -30,13 +30,13 @@ describe('EVENT_CATEGORIES と EVENT_CATEGORY_MAP の対応 (#1194)', () => {
 
 describe('ChartEventSelector の一覧 (#1194)', () => {
   let dropdown: HTMLElement;
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: Mock<(v: ChartEventVisibility) => void>;
 
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = '<button id="b"></button><div id="d"></div>';
     dropdown = document.getElementById('d') as HTMLElement;
-    onChange = vi.fn();
+    onChange = vi.fn<(v: ChartEventVisibility) => void>();
     new ChartEventSelector({
       button: document.getElementById('b') as HTMLElement,
       dropdown,
