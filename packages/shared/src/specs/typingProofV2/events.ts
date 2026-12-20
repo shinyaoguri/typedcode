@@ -108,6 +108,9 @@ export interface EventDataByTypeV2 {
   environmentProbe: EnvironmentProbeDataV2;
 }
 
+/** 上の型のどれかの `data` */
+export type AddedEventDataV2 = EventDataByTypeV2[keyof EventDataByTypeV2];
+
 // ============================================================================
 // 検査の部品
 // ============================================================================

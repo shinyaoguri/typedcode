@@ -99,7 +99,7 @@ export type TextSourceV2 = (typeof TEXT_SOURCES_V2)[number];
 
 /**
  * `typing-proof@2` で足すイベント型。仕様が許す型の全体は `specs/eventTypes.ts` の `TYPING_PROOF_V2_EVENT_TYPES`。
- * 書き手の型 (`EventType` の union) にはまだ入れない: 入れると、`@1` と legacy の書き手も受け付ける (#1143)。
+ * `@1` と legacy の書き手は、仕様ごとの一覧に無いので受け付けない (`typingProof/writerSpecs.ts`)。
  */
 export const ADDED_EVENT_TYPES_V2 = [
   'searchPerformed',

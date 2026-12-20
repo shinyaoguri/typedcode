@@ -37,7 +37,14 @@ export type EventType =
   | 'environmentProbe' // 環境/自動化プローブ（起動時ワンショット, ADR-0007）
   | 'fullscreenChange' // フルスクリーン状態変化（試験モード, ADR-0008）
   | 'examOpened' // 封印問題パッケージの開封（試験モード, ADR-0006。#1 として記録）
-  | 'languageSet'; // 言語の決定・変更 (typing-proof@1 だけ。#731。legacy 1.2.0 の proof には現れない)
+  | 'languageSet' // 言語の決定・変更 (typing-proof@1 以降。#731。legacy 1.2.0 の proof には現れない)
+  // ここから下は typing-proof@2 だけ (#1140)。ほかの仕様の書き手は受け付けない (specs/eventTypes.ts の仕様ごとの一覧)
+  | 'searchPerformed' // コードの検索で検索語を使った
+  | 'replacePerformed' // 検索・置換の窓の置換がコードを変えた (その編集より前に記録)
+  | 'screenshotFailed' // 画面共有中の撮影の失敗
+  | 'sebAttestation' // Workers が署名した SEB の記録
+  | 'sebAbsent' // SEB の指定があるのに SEB の外で開いた
+  | 'checkpointReceived'; // 署名チェックポイントの受領
 
 /** 入力タイプ */
 export type InputType =

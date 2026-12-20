@@ -53,13 +53,12 @@ export const TYPING_PROOF_V1_EVENT_TYPES = [
   LANGUAGE_SET_EVENT_TYPE_V1,
 ] as const satisfies readonly EventType[];
 
-/**
- * typing-proof@2 の proof に現れてよいイベント型 (typing-proof@1 の全型 + `ADDED_EVENT_TYPES_V2`)。足した 6 種は、書き手が
- * 記録できるようになる #1143 まで `EventType` の union に無い (入れると `@1` と legacy の書き手も受け付ける) ので、
- * `satisfies` は付けない。
- */
-export const TYPING_PROOF_V2_EVENT_TYPES = [...TYPING_PROOF_V1_EVENT_TYPES, ...ADDED_EVENT_TYPES_V2] as const;
+/** typing-proof@2 の proof に現れてよいイベント型 (typing-proof@1 の全型 + `ADDED_EVENT_TYPES_V2`) */
+export const TYPING_PROOF_V2_EVENT_TYPES = [
+  ...TYPING_PROOF_V1_EVENT_TYPES,
+  ...ADDED_EVENT_TYPES_V2,
+] as const satisfies readonly EventType[];
 
 /** `EventType` のどのメンバーもどれかの仕様の一覧に載っていること (載っていなければ tsc が落ちる) */
-type UncoveredEventType = Exclude<EventType, (typeof TYPING_PROOF_V1_EVENT_TYPES)[number]>;
+type UncoveredEventType = Exclude<EventType, (typeof TYPING_PROOF_V2_EVENT_TYPES)[number]>;
 export const ALL_EVENT_TYPES_COVERED: [UncoveredEventType] extends [never] ? true : never = true;
