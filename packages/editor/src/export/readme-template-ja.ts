@@ -252,7 +252,7 @@ ${hasPosw ? `| PoSW反復回数 | ${formatPoswIterationsCell(poswSpecs)} |\n` : 
 ## ライセンス
 
 この証明アーカイブはTypedCodeによって生成されました。
-詳細は以下をご覧ください: https://github.com/sny/typedcode
+詳細は以下をご覧ください: https://github.com/shinyaoguri/typedcode
 
 ---
 
