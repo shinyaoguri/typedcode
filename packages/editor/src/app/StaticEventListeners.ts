@@ -5,6 +5,7 @@
 
 import type { AppContext } from '../core/AppContext.js';
 import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode/shared';
+import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
 import { unknownEdit } from '../editor/unknownEdit.js';
 import { InputDetector } from '../tracking/InputDetector.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
@@ -308,6 +309,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   new InputDetector(editorArea instanceof HTMLElement ? editorArea : ctx.editor.getContainerDomNode(), onDetected, [
     'drop',
   ]);
+  // Monaco の中への文字列のドロップをコードに入れる。上の検出器が記録するドロップだけが入るように、一緒に付ける (#1167)
+  attachExternalTextDrop(ctx.editor);
 
   // リセット機能 (ダイアログの開閉・確定。a11y は resetDialog.ts)
   setupResetDialog(ctx);

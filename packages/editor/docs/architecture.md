@@ -11,7 +11,7 @@
 | `editor/` | `EditorController` (1 回の変更イベントにつき `edit` の番号を 1 つ取る。#1175), `unknownEdit.ts` (typing-proof@2 の `edit.kind` を決める唯一の場所。いまは常に `unknown` で、見分けは #1143), `CursorTracker`, `ThemeManager` |
 | `execution/` | `RuntimeManager` (言語の実行系の準備状態)、`codeExecutionRecording.ts` (実行の start / result を所有タブへ記録)、`compilerMarkers.ts` (コンパイラの診断を所有タブのモデルへ)、`RunFiles.ts` (C / C++ の実行に渡す入力ファイルと最後の実行の生成物。メモリだけ。#705)。実行コントローラ本体 (`CodeExecutionController`) は `@typedcode/code-runtime` |
 | (`executors/`) | 言語別の実行器は `packages/code-runtime/src/executors/` に移った (内訳は [code-runtime の README](../../code-runtime/README.md))。editor は `@typedcode/code-runtime/*` のサブパスから import する |
-| `ui/components/` | 通知 / ドロップダウン / パネル / カウントダウン・ロック画面 (`Modal.ts`)。`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS は `@typedcode/app-ui` |
+| `ui/components/` | 通知 / ドロップダウン / パネル / カウントダウン・ロック画面 (`Modal.ts`)。`showModal`・`dialogA11y`・markdown・`MonacoConfig`・`attachExternalTextDrop` (外からの文字列のドロップをコードに入れる。#1167)・共通 CSS は `@typedcode/app-ui` |
 | `config/` | 設定値。`proofSpec.ts` は新しいタブの記録の仕様 (legacy / typing-proof@1 / typing-proof@2) を決める唯一の場所 (#935。既定は #937 から typing-proof@1、dev ビルドだけ legacy か typing-proof@2 (#1175) に上書き可。exam は問題パッケージの形式が決める。`isLegacyWritingEnabled` は legacy で新しく書いてよいか = 新しいタブが legacy のときだけ真。#916 の決定 3) |
 | `export/` | `ProofExporter`, README テンプレート、救出 (`rescueBundle.ts` の純関数 `buildRescueBundle` と `RescueExporter`。証明ではない `RESCUE_TC<ts>.zip`。導線は設定メニューの `#rescue-download-btn` と問題パネルの `#problem-rescue-btn`。#544 / ADR-0042) |
 | `services/` | `TurnstileService`, `SessionStorageService`, `ScreenshotStorageService`, `SignedCheckpointService` |

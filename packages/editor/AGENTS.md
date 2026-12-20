@@ -95,6 +95,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 - `editor.inComposition` で確定の編集を判定しない (#720)
 - Monaco の `onDidChangeModelContent` イベントは ICustomEvent ではない
 - 記録の仕様ごとの分岐は `default` の無い `switch` で書き、`edit.kind` を決める場所は 1 つにする (#1175)
+- Monaco の標準のドロップ (`dropIntoEditor`) を有効に戻さない (#1167)
 - 配信ヘッダ (COOP / COEP / CSP) は `config/deliveryHeaders.ts` から作り、`public/_headers` に書かない (#411)
 - COEP / CORP を差し替える規則は、文書と部品で分ける (SEB 用の入口 `/seb/…` だけ `require-corp`。#1049)
 - ビルド時に注入される `__GIT_COMMIT__` 等

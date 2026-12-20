@@ -1,0 +1,4 @@
+/* 外から文字列を落とす先の表示 (src/externalTextDrop.ts)。形は Monaco の中のドラッグの表示 (.dnd-target) に揃える */
+.external-drop-target {
+  border-right: 2px dotted var(--text-primary);
+}
