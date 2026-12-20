@@ -22,8 +22,12 @@ import { EditorApp } from './helpers/app.js';
  *   できる proof は検証に通らない)
  * - 1 文字の打鍵は keyDown・keyUp・contentChange・cursorPositionChange・selectionChange の 5 件になる
  * - 既定の新しいタブ (typing-proof@1。#937) で測る。結果の `proofSpec` と `iterations` は、測ったタブの仕様とその反復数
- *   (typing-proof@1 = 1000、legacy 1.2.0 = 10000)。legacy のタブで測るときは `BENCH_PROOF_SPEC=legacy` を渡す
- *   (dev の上書き `typedcode.dev.proofSpec` を立ててから開く)
+ *   (typing-proof@1 = 1000、legacy 1.2.0 = 10000、PoSW を持たない typing-proof@2 は 0)。ほかの仕様のタブで測るときは
+ *   `BENCH_PROOF_SPEC=typing-proof@2` か `BENCH_PROOF_SPEC=legacy` を渡す (dev の上書き `typedcode.dev.proofSpec` を
+ *   立ててから開く)。仕様を比べるときは、同じ機械で続けて測る (#1150)
+ * - 掃ける速さ (`throughputEventsPerSec`) は、打ち終えた後に backlog が減る速さ。typing-proof@2 のように、打ち終えた時点で
+ *   backlog がほとんど残らないと測れないので null にする。仕様どうしを比べるのは、打ち始めから掃け終わるまでの
+ *   `endToEndEventsPerSec` (入力を送る時間を含むので、記録の速さの下限)
  */
 
 /** 低速 CPU の倍率。1 = 手元の CPU のまま。 */
@@ -41,7 +45,7 @@ const ITERATIONS = process.env.BENCH_ITERATIONS ? Number(process.env.BENCH_ITERA
 /** 測るタブの仕様の dev の上書き (省略なら既定 = typing-proof@1) */
 const PROOF_SPEC_OVERRIDE = process.env.BENCH_PROOF_SPEC;
 /** 仕様ごとの PoSW の反復数 (shared の `POSW_ITERATIONS_V1` / `POSW_ITERATIONS`。結果のラベルに使う) */
-const SPEC_ITERATIONS: Record<string, number> = { 'typing-proof@1': 1000, legacy: 10000 };
+const SPEC_ITERATIONS: Record<string, number> = { 'typing-proof@1': 1000, 'typing-proof@2': 0, legacy: 10000 };
 const OUT = fileURLToPath(new URL('../bench/', import.meta.url));
 
 interface Sample {
@@ -97,6 +101,7 @@ async function patchPoswWorker(page: Page, factor: number, iterations: number | 
 /** 遅延なしで打鍵して backlog を作り、掃ける速さを測る。 */
 async function saturation(page: Page) {
   const t0 = Date.now();
+  const start = await sample(page, t0);
   const burst = 'int main(void) { return 0; } // 0123456789';
   await page.keyboard.type(burst);
   const d = await drain(page, t0);
@@ -104,8 +109,13 @@ async function saturation(page: Page) {
   const last = d[d.length - 1] as Sample;
   return {
     chars: burst.length,
-    events: last.total - first.total + first.pending,
-    throughputEventsPerSec: round(((last.total - first.total) / Math.max(1, last.t - first.t)) * 1000),
+    events: last.total - start.total,
+    /** 打ち終えた時点の backlog */
+    pendingAfterTyping: first.pending,
+    /** 打ち終えた時点で backlog が残っていなければ null */
+    throughputEventsPerSec:
+      first.pending > 0 ? round(((last.total - first.total) / Math.max(1, last.t - first.t)) * 1000) : null,
+    endToEndEventsPerSec: round(((last.total - start.total) / Math.max(1, last.t - start.t)) * 1000),
   };
 }
 
@@ -183,7 +193,7 @@ for (const factor of FACTORS) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: factor });
     }
 
-    // 結果のラベル (#937): どの仕様のタブで測ったかと、その仕様の反復数 (typing-proof@1 = 1000、legacy 1.2.0 = 10000)。
+    // 結果のラベル (#937): どの仕様のタブで測ったかと、その仕様の反復数 (`SPEC_ITERATIONS`)。
     // `BENCH_ITERATIONS` で書き換えたときはその値 (仕様の値ではない)
     const snap = await app.snapshot();
     const proofSpec = snap.tabs.find((t) => t.id === snap.activeTabId)?.proofSpec ?? 'unknown';

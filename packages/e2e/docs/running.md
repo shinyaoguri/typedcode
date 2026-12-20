@@ -13,7 +13,7 @@ npm run setup -w @typedcode/e2e              # 単独で打つとき: テスト�
 npm run install-browsers -w @typedcode/e2e   # 単独で打つとき: Chromium の導入 (同上。OS の共有ライブラリは入れない)
 NIGHTLY=1 npm run test -w @typedcode/e2e -- --grep @nightly   # 毎晩の長い E2E だけ (model-based の長尺。FC_SEED / FC_RUNS / FC_STEPS で上書き) と C / Python の実行のスモーク
 NIGHTLY=1 npm run test:build -w @typedcode/e2e -- --grep @nightly   # 本番ビルドの @nightly だけ (C の hello。@wasmer/sdk を上げる PR では手元でも回す)
-npm run bench:posw -w @typedcode/e2e         # 記録側 PoSW のベンチ (@bench だけ。packages/e2e/bench/ に JSON。既定の新しいタブ = typing-proof@1 で測り、結果に `proofSpec` を出す。BENCH_PROOF_SPEC=legacy で legacy を、BENCH_ITERATIONS で反復数の見積もり。ADR-0045 / #937)
+npm run bench:posw -w @typedcode/e2e         # 記録側 PoSW のベンチ (@bench だけ。packages/e2e/bench/ に JSON。既定の新しいタブ = typing-proof@1 で測り、結果に `proofSpec` を出す。BENCH_PROOF_SPEC で typing-proof@2 か legacy を、BENCH_ITERATIONS で反復数の見積もり。ADR-0045 / #937 / #1150)
 npm run bench:export -w @typedcode/e2e       # export の容量のベンチ (`export-capacity.bench.spec.ts` だけ。`-- --grep "padded"` / `"real typing"` で絞る。重いので 1 本ずつ)
 npm run bench:signing -w @typedcode/e2e -- --sessions 1000 --scenario all   # 署名の負荷の測定 (ブラウザもサーバも使わない。`-- --help` で全オプション。手順・結果・読み方は packages/workers/docs/load.md。#1013)
 ```
