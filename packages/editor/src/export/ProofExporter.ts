@@ -65,7 +65,11 @@ function toPreExportAttestation(result: VerificationResult): HumanAttestationEve
  */
 interface ExportedTab extends ExportTabName {
   content: string;
-  proofJson: string;
+  /**
+   * JSON にする前の proof。`checkpoints` の要素は記録中の cp そのものなので、確定した後に届いた署名も JSON にするまでは
+   * ここに付く。それ以外は確定した時点の写しで、タブの記録が伸びても変わらない
+   */
+  proof: object;
   spec: ReadmeProofSpec;
   /** proof のイベント。ZIP に入れる画像の範囲を決める (#1181) */
   events: readonly StoredEvent[];
@@ -499,15 +503,12 @@ export class ProofExporter {
 
       const allTabs = this.tabManager.getAllTabs();
 
-      // マルチタブ: 各 tab.typingProof.exportProof() が最終 checkpoint を作って
-      // フックを起こす → その後に並列 flush。先に各 exportProof を走らせ proof を作り、
-      // 最後に全タブの signing flush を待ってからシリアライズする。
-
       // ZIPファイルを作成
       const zip = new JSZip();
       const timestamp = this.generateTimestamp();
 
-      // 各タブの proof を確定する (ZIP に入れるのは、全タブがそろって名前が決まってから)
+      // 各タブの proof を確定する (ZIP に入れるのは、全タブがそろって名前が決まってから)。このとき作る最後の checkpoint の
+      // 署名は裏で送り始めるだけで、ここでは待たない
       const exportedTabs: ExportedTab[] = [];
       let tabIndex = 0;
       for (const tab of allTabs) {
@@ -526,16 +527,6 @@ export class ProofExporter {
         }
         const content = tab.model.getValue();
         const proof = await exportBySpec(tab.typingProof, content);
-
-        // 最終 checkpoint が作成された直後で signing が pending な可能性がある。
-        // JSON シリアライズ前に最大 5 秒待機して envelope を反映させる。待機は送信の完了を待たず期限で返り (#1009)、
-        // 下のシリアライズまで await を挟まないので、後から届いた署名はこの ZIP の proof を変えない (次の export に載る)。
-        // 待ち行列が空でも断念した cp があれば署名不足なので、`flushed` ではなく結果の区分で警告する (export は止めない)
-        const flushResult = await tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS);
-        const signingShortfall = flushResult ? describeSigningShortfall(flushResult) : null;
-        if (signingShortfall) {
-          console.warn(`[ProofExporter] tab ${tab.id}: ${signingShortfall}`);
-        }
 
         // typing-proof@1 / @2 の `mode` と `language` は root とチェーン (`languageSet`) に束縛された値なので、
         // ここで上書きしない (上書きは検証器の `declarations` 検査で落ちる)。`content` も proof が持つ。
@@ -561,13 +552,34 @@ export class ProofExporter {
           filename,
           language,
           content,
-          proofJson: JSON.stringify(proofWithContent, null, 2),
+          proof: proofWithContent,
           spec,
           // typing-proof@2 のイベントは posw を持たないが、撮影の記録 (type と data) は同じ形
           events: proof.proof.events as StoredEvent[],
           statement: typeof statement === 'string' ? statement : null,
         });
         tabIndex++;
+      }
+
+      // 署名は全タブ分を同時に待ち、上限 1 回分を共有する (#1186)。待機は送信の完了を待たず期限で返る (#1009)。
+      // 排出待ちの残り件数を、待つ間の表示に残さない
+      this.exportProgressDialog.updateProgress({
+        phase: 'preparing',
+        current: allTabs.length,
+        total: allTabs.length,
+      });
+      const flushResults = await Promise.all(
+        allTabs.map((tab) => tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS))
+      );
+      // ZIP に入れる proof.json の文字列 (ダウンロード後の自己検証にも同じものをかける。#586)。待った後に await を挟まず
+      // 全タブ分を作るので、これより後に届いた署名はこの ZIP の proof を変えない (次の export に載る)
+      const proofJsons = exportedTabs.map((exported) => JSON.stringify(exported.proof, null, 2));
+      for (const [i, flushResult] of flushResults.entries()) {
+        // 待ち行列が空でも断念した cp があれば署名不足なので、`flushed` ではなく結果の区分で警告する (export は止めない)
+        const signingShortfall = flushResult ? describeSigningShortfall(flushResult) : null;
+        if (signingShortfall) {
+          console.warn(`[ProofExporter] tab ${allTabs[i]!.id}: ${signingShortfall}`);
+        }
       }
 
       // ファイル名 (ソース / proof / 問題文) は shared が正本。同名・拡張子違いのタブの番号付けまで含めて、
@@ -580,12 +592,10 @@ export class ProofExporter {
       const proofSpecs = exportedTabs.map((exported) => exported.spec);
       /** ZIP に入れた問題文 (#778。授業・課題で問題を読み込んだタブだけ) */
       const problemList: string[] = [];
-      /** ZIP に入れたとおりの proof.json の文字列 (ダウンロード後の自己検証にかける。#586) */
-      const proofJsons = exportedTabs.map((exported) => exported.proofJson);
-      for (const [i, { content, proofJson, statement }] of exportedTabs.entries()) {
+      for (const [i, { content, statement }] of exportedTabs.entries()) {
         const { source, proof, problem } = names[i]!;
         zip.file(source, content);
-        zip.file(proof, proofJson);
+        zip.file(proof, proofJsons[i]!);
         if (statement !== null) {
           zip.file(problem, statement);
           problemList.push(problem);

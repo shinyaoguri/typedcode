@@ -18,8 +18,9 @@ export const WORKERS_FETCH_TIMEOUT_MS = 10_000;
 export const PRE_EXPORT_VERIFICATION_BUDGET_MS = 15_000;
 
 /**
- * export でタブごとに署名 cp の到着を待つ上限 (`SignedCheckpointService.waitForFlush`)。応答待ちの送信が残っていても
- * この時間で書き出しに戻る (#1009)。署名は時刻の証拠で、届かなくても export は続ける (ADR-0027 の劣化モード)。
+ * export で署名 cp の到着を待つ上限 (`SignedCheckpointService.waitForFlush`)。全タブを同時に待つので、タブの数に
+ * よらず 1 回の export でこの時間まで (#1186)。応答待ちの送信が残っていてもこの時間で書き出しに戻る (#1009)。
+ * 署名は時刻の証拠で、届かなくても export は続ける (ADR-0027 の劣化モード)。
  */
 export const SIGNING_FLUSH_TIMEOUT_MS = 5_000;
 
