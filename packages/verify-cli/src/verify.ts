@@ -8,6 +8,8 @@ import {
   deriveAssurance,
   summarizeAnalysisForAssurance,
   summarizeProcess,
+  summarizeCheckpointReceipts,
+  summarizeRecordedOperations,
   normalizeProofLanguage,
   type ExamAuthorityKey,
   type SpecId,
@@ -20,6 +22,8 @@ import {
   type AnalysisReport,
   type AssuranceResult,
   type ProcessSummary,
+  type CheckpointReceiptSummary,
+  type RecordedOperations,
   type ExamBindingVerificationResult,
   type ScreenshotVerificationSummary,
   type CheckpointPublicKey,
@@ -134,6 +138,16 @@ export interface CLIVerificationResult {
   assurance: AssuranceResult;
   /** プロセス要約 (Phase 8 W3)。制作過程の中立な記述。 */
   processSummary: ProcessSummary;
+  /**
+   * typing-proof@2 で増えた記録の要約 (#1145。shared の `summarizeRecordedOperations` の値そのもの)。検査を実施していない
+   * proof には付かない。**検索語と置換の文字列を含む**ので、Tier A・S のバンドル (ADR-0024) には渡さない。
+   */
+  recordedOperations?: RecordedOperations;
+  /**
+   * 署名 cp を受け取った記録から読める時刻の範囲 (#1147。shared の `summarizeCheckpointReceipts` の値そのもの)。判定にも
+   * exit code にも効かない。検査を実施していない proof には付かない。
+   */
+  checkpointReceipts?: CheckpointReceiptSummary;
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
   /**
@@ -369,6 +383,18 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
   // 流し込める (#248 / #266)。allowlist に落として渡す。
   const language = normalizeProofLanguage(proof.language);
   const processSummary = summarizeProcess(events);
+  const recordedOperations = summarizeRecordedOperations({
+    verification: specResult,
+    chainValid: result.chainValid,
+    events,
+    content: proof.content,
+  });
+  const checkpointReceipts = summarizeCheckpointReceipts({
+    verification: specResult,
+    chainValid: result.chainValid,
+    checkpoints: proof.checkpoints ?? [],
+    eventCount: events.length,
+  });
 
   // 判定に効く値 (exit code を決める valid、および三層保証の integrity / authenticity の入力) は
   // **ここまでですべて確定している**。分析層より後に読むのは `analysis` だけ、という並びを保つこと。
@@ -480,6 +506,8 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     analysis,
     assurance,
     processSummary,
+    ...(recordedOperations ? { recordedOperations } : {}),
+    ...(checkpointReceipts ? { checkpointReceipts } : {}),
     exam,
     support,
     screenshots: options.screenshotSummary,

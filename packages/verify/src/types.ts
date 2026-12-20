@@ -8,6 +8,8 @@ import type {
   ExamPackageManifest,
   ExamBindingVerificationResult,
   AnalysisReport,
+  CheckpointReceiptSummary,
+  RecordedOperations,
   RootAnchorFailure,
   SubmissionPairStatus,
   UntrustedEnvironmentKey,
@@ -183,6 +185,16 @@ export interface VerificationResultData {
    * null = 規則に合わず導けなかった。言語の文字は shared が許す文字種だけだが、表示は `textContent` で出す。
    */
   languageHistory?: LanguageHistoryEntry[] | null;
+  /**
+   * typing-proof@2 で増えた記録の要約 (shared の `summarizeRecordedOperations` の値そのもの。#1145)。検査を実施していない
+   * proof には付かない。検索語と置換の文字列 (利用者が入れた値) を含むので、表示は `escapeHtml` を通す。
+   */
+  recordedOperations?: RecordedOperations;
+  /**
+   * 署名 cp を受け取った記録から読める時刻の範囲 (shared の `summarizeCheckpointReceipts` の値そのもの。#1147)。検査を実施して
+   * いない proof には付かない。
+   */
+  checkpointReceipts?: CheckpointReceiptSummary;
   /**
    * 署名 cp は検査を通って時刻アンカー層が `anchored` になりうるが、新仕様の検証器の結果に post-hoc (#320) の照合
    * (`temporal`) が無いので `anchored` を名乗らせない (三層保証の temporal を `partial` で止める。verify-cli の

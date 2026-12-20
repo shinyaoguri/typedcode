@@ -65,7 +65,11 @@ import {
   type SignedCheckpointPayloadV1,
   type SignedEnvelopeV1,
 } from '../specs/typingProofV1/index.js';
-import { TYPING_PROOF_SPEC_V2, type SignedCheckpointPayloadV2 } from '../specs/typingProofV2/index.js';
+import {
+  TYPING_PROOF_SPEC_V2,
+  type CheckpointReceivedDataV2,
+  type SignedCheckpointPayloadV2,
+} from '../specs/typingProofV2/index.js';
 import {
   CONTEXT_FIELDS,
   WRITER_SPECS,
@@ -85,6 +89,9 @@ export type EventCommittedHook = (event: StoredEvent, index: number) => void;
 
 /** 内容を持つイベント (typing-proof@1 以降は、この前に `languageSet` が要る。@1 と @2 で同じ) */
 const CONTENT_EVENT_TYPE_SET: ReadonlySet<string> = new Set(CONTENT_EVENT_TYPES_V1);
+
+/** 署名 cp の受領の記録 (#1147)。このイベントは cp の契機にならない (`_recordEventInternal`) */
+const CHECKPOINT_RECEIVED_EVENT_TYPE = 'checkpointReceived';
 
 /** `initializeV1` の引数 (#914) */
 export interface InitializeV1Options {
@@ -551,6 +558,75 @@ export class TypingProof {
     });
   }
 
+  /** 署名 cp の受領をチェーンに記録する仕様か (#1147)。いまは typing-proof@2 だけ */
+  get recordsCheckpointReceipts(): boolean {
+    return Boolean(this.writer.tagged?.checkpointReceiptOf);
+  }
+
+  /**
+   * 署名 cp の envelope を受け取ったことを `checkpointReceived` として記録する (#1147、system-spec §4.12)。
+   * envelope の hash は発行されるまで作れないので、このイベントは `serverTimestamp` より後に記録されたことになる。
+   *
+   * 署名を cp に付けて、その状態の保存が済んでから呼ぶこと (先に記録すると、読み直した後に署名だけが失われ、取り直した
+   * 署名がこの記録と食い違う)。いつ記録してよいかは `canRecordCheckpointReceipt` が答える。この記録は cp の契機にならない。
+   *
+   * @returns 記録の結果。同じ `checkpointIndex` の受領が既にあれば、足さずに null
+   * @throws 受領を記録しない仕様で呼んだ、envelope が仕様の形でない
+   */
+  async recordCheckpointReceived(envelope: unknown): Promise<RecordEventResult | null> {
+    const data = this.checkpointReceiptOf(envelope);
+    if (this.findCheckpointReceipt(data.checkpointIndex)) return null;
+    return await this.recordEvent({
+      type: CHECKPOINT_RECEIVED_EVENT_TYPE,
+      data,
+      description: `Signed checkpoint received: #${data.checkpointIndex}`,
+    });
+  }
+
+  /**
+   * 受領をいま末尾に記録してよいか (#1147)。false なら、呼び出し側は次の cp を作った後まで待つ。false になるのは次のとき:
+   *
+   * - 最後の cp から時間の条件 (既定 10 秒) を過ぎた、または最後の cp が export のもの (`CheckpointManager.acceptsTrailingEvent`)
+   * - 記録待ちのイベントがある、または時計が最後のイベントの時刻を過ぎていない。同じ時計の値で続けて記録すると、後の
+   *   イベントの時刻は先へ繰り上がる (`ensureMonotonicTimestamp`)。受領が末尾を先へ進めた直後に export すると、
+   *   `totalTypingTime` が最後のイベントの時刻に届かず、正直な proof が `event-metadata-mismatch` で落ちる
+   */
+  canRecordCheckpointReceipt(): boolean {
+    const now = performance.now() - this.startTime;
+    const last = this.events[this.events.length - 1];
+    if (!last || this.pendingEvents.length > 0 || now <= last.timestamp) return false;
+    return this.checkpointManager.acceptsTrailingEvent(now);
+  }
+
+  /** `eventIndex` の cp が export の最後の cp か (#1147)。その署名の受領は記録しない */
+  isExportCheckpoint(eventIndex: number): boolean {
+    return this.checkpointManager.isExportCheckpoint(eventIndex);
+  }
+
+  /**
+   * チェーンにある受領の記録と食い違う envelope か (#1147)。食い違うものを cp に付けると、正直な proof が
+   * `checkpoint-receipt-mismatch` で落ちるので、呼び出し側は付けずに捨てる
+   */
+  contradictsCheckpointReceipt(envelope: { payload: { checkpointIndex: number } }): boolean {
+    const recorded = this.findCheckpointReceipt(envelope.payload.checkpointIndex);
+    return recorded !== undefined && recorded.envelopeHash !== this.checkpointReceiptOf(envelope).envelopeHash;
+  }
+
+  private checkpointReceiptOf(envelope: unknown): CheckpointReceivedDataV2 {
+    const receiptOf = this.writer.tagged?.checkpointReceiptOf;
+    if (!receiptOf) throw new Error(`${this.writer.spec} does not record checkpoint receipts`);
+    return receiptOf(envelope);
+  }
+
+  /** `checkpointIndex` の受領の記録 (確定したものと記録待ち) */
+  private findCheckpointReceipt(checkpointIndex: number): CheckpointReceivedDataV2 | undefined {
+    const matches = (event: { type: string; data?: unknown }): boolean =>
+      event.type === CHECKPOINT_RECEIVED_EVENT_TYPE &&
+      (event.data as CheckpointReceivedDataV2).checkpointIndex === checkpointIndex;
+    const found = this.events.find(matches) ?? this.pendingEvents.find(({ input }) => matches(input))?.input;
+    return found?.data as CheckpointReceivedDataV2 | undefined;
+  }
+
   /**
    * 初期ハッシュを生成（フィンガープリント + ランダム値）
    */
@@ -806,8 +882,9 @@ export class TypingProof {
     // 受け手の失敗でチェーンの記録を壊さない (イベントは既に載っている)
     this.notifyEventCommitted(storedEvent, eventIndex);
 
-    // 9. チェックポイントの自動作成
-    if (this.checkpointManager.shouldCreateCheckpoint(eventIndex)) {
+    // 9. チェックポイントの自動作成。署名 cp の受領 (#1147) は契機にしない: 受領が cp を作り、その cp の受領がまた cp を
+    // 作ると、操作していないのにイベントと cp が増え続ける。件数と時間の条件は、次のふつうのイベントが見る
+    if (event.type !== CHECKPOINT_RECEIVED_EVENT_TYPE && this.checkpointManager.shouldCreateCheckpoint(eventIndex)) {
       await this.checkpointManager.createCheckpoint(eventIndex, this.events);
     }
 
@@ -967,6 +1044,8 @@ export class TypingProof {
   private async finalizeCheckpointsForExport(events: StoredEvent[], lastEventIndex: number): Promise<CheckpointData[]> {
     // チェックポイントをクリーンアップして最終チェックポイントを作成
     if (lastEventIndex >= 0) {
+      // この cp の受領は記録しない (署名で覆われない末尾ができる。#1147)。既にあった cp が最後になるときも同じ
+      this.checkpointManager.markExportCheckpoint(lastEventIndex);
       // 正規のチェックポイント以外を削除
       this.checkpointManager.cleanupForExport();
 

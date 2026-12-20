@@ -18,6 +18,8 @@ import {
   identifyProofSpec,
   runAnalysis,
   summarizeAnalysisForAssurance,
+  summarizeCheckpointReceipts,
+  summarizeRecordedOperations,
 } from '@typedcode/shared';
 import type {
   AnalysisReport,
@@ -212,6 +214,21 @@ export async function runProofVerification(
     postHocUnchecked,
   } = projectSpecResult({ proof, events, spec: specResult, examPackage });
 
+  // typing-proof@2 で増えた記録 (#1145)。verify-cli と同じ関数・同じ引数で、表示側は数え直さない
+  const recordedOperations = summarizeRecordedOperations({
+    verification: specResult,
+    chainValid: result.chainValid,
+    events,
+    content: proof.content,
+  });
+  // 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。上と同じく、verify-cli と同じ関数・同じ引数
+  const checkpointReceipts = summarizeCheckpointReceipts({
+    verification: specResult,
+    chainValid: result.chainValid,
+    checkpoints: proof.checkpoints ?? [],
+    eventCount: totalEvents,
+  });
+
   const isKindSpec = spec !== null && spec !== 'legacy-typing-proof@1.2.0';
 
   const signedCheckpoints = result.signedCheckpoints ?? EMPTY_SIGNED_CHECKPOINTS;
@@ -274,6 +291,8 @@ export async function runProofVerification(
     // 仕様のカードは新仕様 (`kind` を名乗る typing-proof@N) のときだけ出す (legacy の表示は変えない)
     ...(isKindSpec ? { spec, languageHistory } : {}),
     ...(postHocUnchecked ? { postHocUnchecked } : {}),
+    ...(recordedOperations ? { recordedOperations } : {}),
+    ...(checkpointReceipts ? { checkpointReceipts } : {}),
   };
 }
 

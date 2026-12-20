@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const FROZEN_DIR = resolve(HERE, '../../../shared/src/__tests__/fixtures/frozen-proofs/typing-proof-1');
+const FROZEN_V2_DIR = resolve(FROZEN_DIR, '../typing-proof-2');
 
 /**
  * 凍結 proof のうち、署名 cp と token を持つもの (session)・持たないもの (casual)・試験 (exam)。
@@ -38,7 +39,24 @@ export function writeFrozenProof(
   outName: string,
   mutate?: (proof: FrozenProofJson) => void
 ): string {
-  const proof = JSON.parse(readFileSync(join(FROZEN_DIR, `${name}.proof.json`), 'utf-8')) as FrozenProofJson;
+  return writeProofCopy(join(FROZEN_DIR, `${name}.proof.json`), outDir, outName, mutate);
+}
+
+/**
+ * typing-proof@2 の凍結 proof (casual。検索・置換・すべて置換・取り消しを持つ) を書き出す (#1145)。署名 cp も token も無いので、
+ * 検証に鍵の差し替えは要らない。
+ */
+export function writeFrozenProofV2(outDir: string, outName: string, mutate?: (proof: FrozenProofJson) => void): string {
+  return writeProofCopy(join(FROZEN_V2_DIR, 'casual.proof.json'), outDir, outName, mutate);
+}
+
+function writeProofCopy(
+  source: string,
+  outDir: string,
+  outName: string,
+  mutate?: (proof: FrozenProofJson) => void
+): string {
+  const proof = JSON.parse(readFileSync(source, 'utf-8')) as FrozenProofJson;
   mutate?.(proof);
   mkdirSync(outDir, { recursive: true });
   const path = join(outDir, outName);

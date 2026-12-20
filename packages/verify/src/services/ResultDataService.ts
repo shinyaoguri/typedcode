@@ -126,6 +126,10 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
     typingSpeed,
     // プロセス要約 (Phase 8 W3): 制作過程の中立な記述 (疑い指標ではない)。
     processSummary: events.length > 0 ? summarizeProcess(events) : undefined,
+    // typing-proof@2 で増えた記録 (#1145): worker が検証の結果と一緒に作った値をそのまま渡す。
+    recordedOperations: verificationResult.recordedOperations,
+    // 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。これも worker の値のまま
+    checkpointReceipts: verificationResult.checkpointReceipts,
     // 分析層 (ADR-0009): worker が runAnalysis で生成した advisory レポート (判定ではない)。
     analysis: verificationResult.analysis,
     verificationMode: verificationResult.verificationMode,

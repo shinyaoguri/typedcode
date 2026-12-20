@@ -48,7 +48,7 @@ export function safe(value: unknown): string {
   return truncated === raw ? truncated : `${truncated} (sanitized)`;
 }
 
-import { SHORT_ABSENCE_MS, hasAcceptancePolicy } from '@typedcode/shared';
+import { SHORT_ABSENCE_MS, displayedIssueIntervals, hasAcceptancePolicy } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
   MonitoringEvidence,
@@ -61,8 +61,18 @@ import type {
   AnalysisCoverage,
   AnalysisReport,
   AssuranceResult,
+  AvailableRecordedOperations,
+  CharacterCount,
+  CharacterOrigin,
+  CharacterOriginCounts,
+  CheckpointIssueInterval,
+  CheckpointReceiptSummary,
   KeystrokeSampleStatus,
   ProcessSummary,
+  RecordedOperations,
+  RecordedReplacement,
+  RecordedSearch,
+  RecordedText,
   ProcessKeyMoment,
   ScreenshotVerificationSummary,
   ProofExtractionFailureReason,
@@ -117,6 +127,10 @@ export interface VerificationOutput {
   assurance?: AssuranceResult;
   /** プロセス要約 (Phase 8 W3)。 */
   processSummary?: ProcessSummary;
+  /** typing-proof@2 で増えた記録の要約 (#1145)。検査を実施していない proof には無い */
+  recordedOperations?: RecordedOperations;
+  /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していない proof には無い */
+  checkpointReceipts?: CheckpointReceiptSummary;
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
   /** 仕様への対応の判定 (#995)。`supported` 以外は検査を実施していないので、各検査を FAIL でなく NOT EVALUATED と出す。 */
@@ -602,6 +616,230 @@ function formatProcessSummary(p: ProcessSummary): string[] {
   return lines;
 }
 
+/** 答案の文字の由来の読み方 (#1146) */
+const CHARACTER_ORIGIN_LABELS: Record<CharacterOrigin, string> = {
+  type: 'Typing',
+  composition: 'Input method (IME)',
+  completion: 'Completion and snippets',
+  internalCopy: "Copied from this session's own text",
+  external: 'From outside (paste, drop)',
+  template: 'Template',
+  unknown: 'Unknown',
+};
+
+/** 編集の原因の読み方 (#1145)。`unknown` は「記録した上で、決められなかった」で、記録が無いのとは違う */
+const EDIT_CAUSE_LABELS: Record<AvailableRecordedOperations['editCauses'][number]['kind'], string> = {
+  type: 'Typing',
+  composition: 'Input method (IME)',
+  paste: 'Paste',
+  cut: 'Cut',
+  delete: 'Delete',
+  drag: 'Drag within the editor',
+  drop: 'Drop from outside the editor',
+  replace: 'Replace',
+  replaceAll: 'Replace all',
+  suggest: 'Completion',
+  snippet: 'Snippet',
+  inlineCompletion: 'Inline completion',
+  codeAction: 'Quick fix',
+  command: 'Editing command (indent, move line, format, ...)',
+  undo: 'Undo',
+  redo: 'Redo',
+  program: 'Programmatic change',
+  unknown: 'Unknown',
+};
+
+const TEXT_SOURCE_LABELS: Record<RecordedSearch['querySource'], string> = {
+  typed: 'typed',
+  pasted: 'pasted or dropped from outside',
+  internal: "copied from this session's own text",
+  mixed: 'partly from outside',
+  unknown: 'origin unknown',
+};
+
+const SCREENSHOT_FAILURE_LABELS: Record<
+  AvailableRecordedOperations['screenshotFailures']['reasons'][number]['reason'],
+  string
+> = {
+  'frame-unavailable': 'no picture from the shared screen',
+  'encode-failed': 'the picture could not be converted',
+  'share-ended': 'screen sharing had ended',
+  other: 'other',
+};
+
+type EnvironmentProbe = NonNullable<AvailableRecordedOperations['lastEnvironmentProbe']>;
+
+const PROBE_TRIGGER_LABELS: Record<EnvironmentProbe['trigger'], string> = {
+  start: 'when recording started',
+  resume: 'when recording resumed',
+  visible: 'when the page was shown again',
+  periodic: 'periodic check',
+};
+
+const PROBE_STATUS_LABELS: Record<EnvironmentProbe['status'], string> = {
+  ok: 'completed',
+  failed: 'could not be completed',
+};
+
+/**
+ * 検索語・置換の文字列 (利用者が入れた値) を、引用符つきの 1 行で出す。改行・タブ・ESC などは JSON の書き方 (`\n`・
+ * `\u001b`) で見せる: 落とすと別の文字列に読める。残る制御文字 (DEL・C1) と長さの上限は `safe()`。proof が先頭しか
+ * 持たないとき (`truncated`) は元の長さを添える。`safe()` が表示のために切った `(sanitized)` とは別のこと。
+ */
+function quoteRecordedText({ text, length, truncated }: RecordedText): string {
+  const quoted = safe(JSON.stringify(text));
+  return truncated
+    ? `${quoted} [only the first ${text.length.toLocaleString()} of ${length.toLocaleString()} chars are recorded]`
+    : quoted;
+}
+
+function formatFindReplace(entry: RecordedSearch | RecordedReplacement): string {
+  const options = [
+    entry.regex && 'regex',
+    entry.matchCase && 'match case',
+    entry.wholeWord && 'whole word',
+    entry.action === 'replace' && entry.preserveCase && 'preserve case',
+  ].filter(Boolean);
+  const suffix = `${options.length > 0 ? ` [${options.join(', ')}]` : ''} @ event ${entry.eventIndex}`;
+  const query = `${quoteRecordedText(entry.query)} (${TEXT_SOURCE_LABELS[entry.querySource]})`;
+  if (entry.action === 'search') return `  Find ${query}${suffix}`;
+  const replacement = `${quoteRecordedText(entry.replacement)} (${TEXT_SOURCE_LABELS[entry.replacementSource]})`;
+  const matches = entry.matchCount === null ? 'number of matches unknown' : `${entry.matchCount} match(es)`;
+  return `  Replace ${query} with ${replacement}, ${matches}${suffix}`;
+}
+
+/** 答案に入れた文字の累計と残った文字 (#1146)。数えられなかったとき (null) は、0 文字と読めない言葉にする */
+function formatCharacterOrigins(counts: CharacterOriginCounts | null): string[] {
+  if (!counts) {
+    return [
+      'Characters by origin: could not be counted, because the characters left do not add up to the length of the answer (this does not mean zero)',
+    ];
+  }
+  const { total, origins, internalCopySources } = counts;
+  if (origins.length === 0) return ['Characters by origin: no record'];
+  const counted = ({ inserted, remaining }: CharacterCount): string =>
+    `${inserted.toLocaleString()} inserted, ${remaining.toLocaleString()} left in the answer`;
+  const lines = ['Characters by origin:', `  Total: ${counted(total)}`];
+  for (const entry of origins) {
+    lines.push(`  ${CHARACTER_ORIGIN_LABELS[entry.origin]}: ${counted(entry)}`);
+    if (entry.origin !== 'internalCopy') continue;
+    const { external, unknown } = internalCopySources;
+    lines.push(`    originally from outside: ${counted(external)}`);
+    if (unknown.inserted > 0) lines.push(`    original unknown: ${counted(unknown)}`);
+  }
+  return lines;
+}
+
+/** 区間のイベントが、どの署名 cp の発行より後で、どの発行より前に記録されたか。時刻は proof 由来 */
+function formatIssueInterval({
+  fromEventIndex,
+  toEventIndex,
+  issuedAfter,
+  issuedBefore,
+}: CheckpointIssueInterval): string {
+  const events =
+    fromEventIndex === toEventIndex ? `Event #${fromEventIndex}` : `Events #${fromEventIndex}-#${toEventIndex}`;
+  const bounds = [
+    issuedAfter &&
+      `after signed checkpoint #${issuedAfter.checkpointIndex} was issued (${safe(issuedAfter.serverTimestamp)})`,
+    issuedBefore &&
+      `before signed checkpoint #${issuedBefore.checkpointIndex} was issued (${safe(issuedBefore.serverTimestamp)})`,
+  ].filter((bound) => bound !== null);
+  return bounds.length > 0
+    ? `  ${events}: recorded ${bounds.join(' and ')}`
+    : `  ${events}: not known to be before or after any signed checkpoint was issued`;
+}
+
+/**
+ * 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。値は shared の `summarizeCheckpointReceipts` のものだけで、ここで
+ * 数え直さない。書くのは「A の発行より後、B の発行より前」だけで、その間に何をしていたか・なぜ空いたかは書かない (分からない)。
+ * 判定にも exit code にも影響しない。「この版では記録しない」「記録が無い」「検査を通らなかった」を別の言葉で出す。
+ */
+function formatCheckpointReceipts(receipts: CheckpointReceiptSummary): string[] {
+  const label = 'Checkpoint receipts:';
+  if (receipts.status === 'not-recorded-by-spec') {
+    return [`${label} not recorded by this proof version (this does not mean zero)`];
+  }
+  if (receipts.status === 'check-failed') {
+    return [`${label} not shown (the proof did not pass the hash chain check or the signed checkpoint check)`];
+  }
+  if (receipts.status === 'no-record') return [`${label} no record`];
+
+  const { count, intervals, missingCheckpointEventIndexes, untrustedEnvironmentEventIndexes } = receipts;
+  const shown = displayedIssueIntervals(intervals);
+  const lines = [`${label} ${count}`, ...shown.map(formatIssueInterval)];
+  if (shown.length < intervals.length) {
+    lines.push(
+      `  (only the ${shown.length} ranges with the longest time between two issues, out of ${intervals.length}; --result-json has all of them)`
+    );
+  }
+  if (missingCheckpointEventIndexes.length > 0) {
+    lines.push(
+      `  ${missingCheckpointEventIndexes.length} receipt(s) not counted as a lower bound: their signed checkpoint is not in the proof`
+    );
+  }
+  if (untrustedEnvironmentEventIndexes.length > 0) {
+    lines.push(
+      `  ${untrustedEnvironmentEventIndexes.length} receipt(s) not counted as a lower bound: their signed checkpoint is signed by a key of an environment that this verifier does not trust`
+    );
+  }
+  return lines;
+}
+
+/**
+ * typing-proof@2 で増えた記録のセクション (#1145)。値は shared の `summarizeRecordedOperations` のものだけで、ここで数え直さない。
+ * 中立な記述で、判定にも exit code にも影響しない。「この版では記録しない」「記録が無い」「不明」「検査を通らなかった」を
+ * 別の言葉で出す (ADR-0068 の決定 3: 足りない記録を、不正の証拠に見せない)。
+ */
+function formatRecordedOperations(operations: RecordedOperations): string[] {
+  const lines = ['', c('cyan', '--- Recorded operations ---')];
+  if (operations.status === 'not-recorded-by-spec') {
+    lines.push(
+      'Not recorded by this proof version: character origins, edit causes, find and replace, failed screenshots, environment re-checks (this does not mean zero)'
+    );
+    return lines;
+  }
+  if (operations.status === 'chain-check-failed') {
+    lines.push('Not shown: the proof did not pass the hash chain check.');
+    return lines;
+  }
+
+  const counted = ({ edits, insertedChars }: { edits: number; insertedChars: number }): string =>
+    `${edits.toLocaleString()} edit(s), +${insertedChars.toLocaleString()} chars`;
+  lines.push(...formatCharacterOrigins(operations.characterOrigins));
+  lines.push(operations.editCauses.length > 0 ? 'Edits by cause:' : 'Edits by cause: no record');
+  for (const cause of operations.editCauses) lines.push(`  ${EDIT_CAUSE_LABELS[cause.kind]}: ${counted(cause)}`);
+  if (operations.replacementSources.length > 0) {
+    lines.push('Text put in by replacing:');
+    for (const entry of operations.replacementSources) {
+      lines.push(`  ${TEXT_SOURCE_LABELS[entry.source]}: ${counted(entry)}`);
+    }
+  }
+
+  const { findReplace, unrecordedReplacements, screenshotFailures, lastEnvironmentProbe } = operations;
+  const hasFindReplace = findReplace.length > 0 || unrecordedReplacements.length > 0;
+  lines.push(hasFindReplace ? 'Find and replace:' : 'Find and replace: no record');
+  for (const entry of findReplace) lines.push(formatFindReplace(entry));
+  for (const { eventIndexes } of unrecordedReplacements) {
+    lines.push(
+      `  Replace: no record of what was replaced with what (${eventIndexes.length} edit(s)) @ event ${eventIndexes[0]}`
+    );
+  }
+
+  const reasons = screenshotFailures.reasons.map((r) => `${SCREENSHOT_FAILURE_LABELS[r.reason]} ${r.count}`);
+  lines.push(
+    `Failed screenshots: ${screenshotFailures.count > 0 ? `${screenshotFailures.count} (${reasons.join(', ')})` : 'no record'}`
+  );
+  lines.push(
+    `Last environment check: ${
+      lastEnvironmentProbe
+        ? `${formatDurationMs(lastEnvironmentProbe.elapsedMs)} after the start, ${PROBE_TRIGGER_LABELS[lastEnvironmentProbe.trigger]}, ${PROBE_STATUS_LABELS[lastEnvironmentProbe.status]} @ event ${lastEnvironmentProbe.eventIndex}`
+        : 'no record'
+    }`
+  );
+  return lines;
+}
+
 const ALLOW_STAGING_HINT = 'pass --allow-staging-keys to count staging keys';
 const ALLOW_BETA_HINT = 'pass --allow-beta-keys to count beta keys';
 
@@ -834,6 +1072,9 @@ export function formatResult(result: VerificationOutput): string {
     }
   }
 
+  // #1147: 署名 cp を受け取った記録から読める時刻の範囲。署名 cp の節の続きに、判定とは別に出す。
+  if (result.checkpointReceipts) lines.push(...formatCheckpointReceipts(result.checkpointReceipts));
+
   // #933 / #939: 新仕様 (typing-proof@N) の結果に post-hoc (事後の一括署名) の照合が無いときだけ (安全網)、時刻アンカーは partial 止まり
   if (result.temporalCapped) {
     lines.push(c('yellow', '  ! post-hoc batch-signing check result is not available — timeline is capped at partial'));
@@ -883,6 +1124,9 @@ export function formatResult(result: VerificationOutput): string {
   // プロセス要約 (Phase 8 W3): 制作過程の中立な記述。採点者が 30 秒で掴むための要約。
   if (result.processSummary) {
     lines.push(...formatProcessSummary(result.processSummary));
+  }
+  if (result.recordedOperations) {
+    lines.push(...formatRecordedOperations(result.recordedOperations));
   }
 
   // 分析層 (ADR-0009): 検証とは別軸の advisory。判定ではないことを明示する。
@@ -1097,7 +1341,14 @@ ${c('cyan', 'Options:')}
                    layer that failed (null when valid; 'unreadable' for inputs that could
                    not be verified, which are included). A proof whose version or spec this
                    verifier does not support fails with failedCheck 'version' and gets a
-                   support field { status, code, declared }. Advisory — never affects the exit code.
+                   support field { status, code, declared }. recordedOperations carries what a
+                   typing-proof@2 proof recorded about edits (the origins of the characters,
+                   causes, find and replace, failed screenshots, the last environment check).
+                   It contains the search terms and replacement texts the author entered, so
+                   do not share the file outside the course. checkpointReceipts carries between
+                   which two signed checkpoints each range of events was recorded (all ranges;
+                   the text output lists only the longest ones). Advisory — never affects the
+                   exit code.
   --analysis-bundle
                    Write the Tier A analysis bundle (ADR-0024) for every proof:
                    content-free { processSummary, analysis, assurance } with NO

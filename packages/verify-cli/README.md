@@ -79,7 +79,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--analyzer <module>` | 外部 Analyzer モジュールを読み込む (反復可、ADR-0023) |
 | `--no-default-analyzers` | 同梱の分析器を外し、`--analyzer` で指定したものだけを使う |
 | `--analysis-json <out.json>` | 分析レポートを JSON でファイル出力 |
-| `--result-json <out.json>` | 検証の結論を JSON でファイル出力 (`failedCheck` = 落ちた理由の代表 1 つ。複数落ちたときは診断の優先順位で選ぶので、実行順で最初に落ちた検査や `errorMessage` の文言と一致するとは限らない。[書き出し](#分析結果の書き出し)) |
+| `--result-json <out.json>` | 検証の結論を JSON でファイル出力 (`typing-proof@2` では検索語と置換の文字列を含む。`failedCheck` = 落ちた理由の代表 1 つ。複数落ちたときは診断の優先順位で選ぶので、実行順で最初に落ちた検査や `errorMessage` の文言と一致するとは限らない。[書き出し](#分析結果の書き出し)) |
 | `--analysis-bundle <out.json>` | 授業内レビュー用の派生バンドルを出力 (ADR-0024 Tier A。[書き出し](#分析結果の書き出し)) |
 | `--aggregate-bundle <out.json>` | 集計・研究用の派生バンドルを出力 (ADR-0024 Tier S。[書き出し](#分析結果の書き出し)) |
 | `--extract-sources <dir>` | ZIP の proof ごとに、同梱ソースと `proof.content` を `<dir>` へ書き出す ([書き出し](#ソースの書き出し---extract-sources)) |
@@ -107,11 +107,11 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 | フラグ | 対象読者 | 出力内容 |
 |---|---|---|
 | `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis}`。分析器の評価ハーネスの入口 |
-| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1` / `typing-proof@2`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
+| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1` / `typing-proof@2`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。`recordedOperations` は `typing-proof@2` で増えた記録の要約で、**検索語と置換の文字列をそのまま含みます** ([操作の記録](#操作の記録))。`checkpointReceipts` は署名チェックポイントの受領から読める時刻の範囲で、区間は全件入ります ([署名チェックポイントの受領](#署名チェックポイントの受領))。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
 | `--analysis-bundle <out.json>` (Tier A) | **その授業の採点者** (授業内レビュー) | proof ごとの `{filename, schema, notice, integrityValid, processSummary, analysis, assurance}` |
 | `--aggregate-bundle <out.json>` (Tier S) | 集計・研究 (授業の外を含む) | proof ごとの `{schema, notice, integrityValid, processSummary, analysis, assurance}` を数値とカテゴリだけに絞ったもの |
 
-どれも advisory で exit code には影響しません。入力の proof / ZIP は読むだけで書き換えません。`--analysis-bundle` と `--aggregate-bundle` はどちらも検証済みの proof から作った**派生ビューで、単独では整合性を検証できません** (各要素の `notice` に固定文言で書いてあります)。整合性は full proof (Tier F) で確かめます。どちらもソース・打鍵・fingerprint は含みません。
+どれも advisory で exit code には影響しません。`--result-json` の `recordedOperations` には検索語と置換の文字列が入るので、Tier A と同じく学外へ共有しないでください。入力の proof / ZIP は読むだけで書き換えません。`--analysis-bundle` と `--aggregate-bundle` はどちらも検証済みの proof から作った**派生ビューで、単独では整合性を検証できません** (各要素の `notice` に固定文言で書いてあります)。整合性は full proof (Tier F) で確かめます。どちらもソース・打鍵・fingerprint は含みません。
 
 **Tier A (`--analysis-bundle`) は学外へ共有しないでください。** ソースは含みませんが、次のものを含みます:
 
@@ -130,6 +130,35 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 | `assurance` | `integrity`・`temporal`・`provenance` の `pureTyping` / `notableSignals` / `reviewPriority` |
 
 `dimension` などの列挙値が既知の値でなければ `other` になります (外部分析器の独自の次元も `other` にまとまります)。配列の順序は入力の順序のままです。Tier S もコホート基準 (ADR-0025) の入力になり、既知の次元だけなら Tier A から計算したものと同じ結果になります。
+
+### 操作の記録
+
+`typing-proof@2` の proof には、編集の原因 (打鍵・貼り付け・すべて置換など)・検索と置換・撮影の失敗・実行環境の確認が記録されます。プロセス要約の後の `--- Recorded operations ---` に、検証 Web の「操作の記録」カードと同じ値を出します (`--result-json` では `recordedOperations`)。中立な記述で、判定にも終了コードにも影響しません。
+
+```
+--- Recorded operations ---
+Characters by origin:
+  Total: 11 inserted, 9 left in the answer
+  Typing: 7 inserted, 5 left in the answer
+  From outside (paste, drop): 4 inserted, 4 left in the answer
+Edits by cause:
+  Typing: 7 edit(s), +7 chars
+  Replace all: 2 edit(s), +4 chars
+Text put in by replacing:
+  pasted or dropped from outside: 2 edit(s), +4 chars
+Find and replace:
+  Replace "a" (typed) with "xy" (pasted or dropped from outside), 2 match(es) @ event 10
+Failed screenshots: no record
+Last environment check: 0s after the start, when recording started, completed @ event 1
+```
+
+- `Characters by origin`: 答案に入れた文字の累計 (`inserted`) と、最後の答案に残った文字 (`left in the answer`) を、由来ごとに数えたもの。残りの合計は答案の長さと同じです。元に戻す・やり直しで戻った文字と、動かしただけの文字は累計に足しません。記録の中からのコピーには、写した元が外部だった数 (`originally from outside`) を添えます。エディタの中で切り取って貼り戻した文字は、外部に入ります (内部と確かめられないため)。置換の文字列の一部だけが外部のときは、入った文字すべてを外部に数えます (上限)。合計が答案の長さと合わなければ、値を出さずに `could not be counted` と出します
+- `Not recorded by this proof version`: `typing-proof@1` とそれより前の proof。記録が 0 件だったという意味ではありません
+- `no record`: 記録する版で、記録がありません。何を何に置き換えたかの記録が無い置換は `Replace: no record of what was replaced with what` と、その編集の位置で出します。どちらも不正を意味しません
+- `Unknown` / `origin unknown` / `number of matches unknown`: 記録したときに決められなかったもの
+- `Not shown: the proof did not pass the hash chain check.`: ハッシュチェーンの検査を通らなかったので、中身を出しません
+
+検索語と置換の文字列は、改行や制御文字を `\n`・`\u001b` のように書き表して 1 行で出します。proof が先頭しか記録していない長い文字列には、元の長さを添えます。
 
 ### 試験モード (ADR-0006)
 
@@ -159,6 +188,24 @@ Anchoring:   VERIFIED (12 signed checkpoints, 100.0% coverage)
 複数 proof を含む ZIP では各 `*_proof.json` を順に検証し、末尾に `=== Summary: N/M proofs passed ===` を出します (1 件でも失敗すれば exit 1)。入力を複数渡したときも同様で、全入力の全 proof を検証して末尾に Summary を出します。存在しない・壊れている・未対応拡張子の入力は、他の入力の検証を止めずに失敗として数え (Summary では `✗`、エラーは stderr)、1 件でもあれば exit 1 です。複数入力のときの ZIP 内 proof は `<入力>:<エントリ名>` で表示し、`--analysis-json` / `--analysis-bundle` の `filename` も同じ名前になります (読み込めなかった入力は分析が無いので載りません)。`--mode fast` のときは PoSW 行が `SKIPPED (fast mode)`、署名 cp が無いときは `Anchoring: unavailable` になります。
 
 `Anchoring` 行の下には**アンカー密度** (ADR-0016) の `Density: max gap … events / …s, first anchor @ event …` が出ます。署名 cp が主張セッションに対して疎な場合 (例: 末尾 1 個だけで長いチェーンをアンカー) は `! Anchoring is sparse …` の警告が付きます。既定は警告のみですが、`--require-anchor-density` を付けると疎な proof を **exit 1** にできます (採点向け opt-in)。
+
+### 署名チェックポイントの受領
+
+`typing-proof@2` の proof には、サーバの署名チェックポイントを受け取ったことが記録されます。受け取ったという記録は、その署名の発行より後にしか書けないので、イベントを「どの発行より後で、どの発行より前か」の区間に分けられます。`Anchoring` の行の続きに、検証 Web の「時刻アンカー」カードと同じ値を出します (`--result-json` では `checkpointReceipts`)。判定にも終了コードにも影響しません。
+
+```
+Checkpoint receipts: 3
+  Event #0: recorded before signed checkpoint #0 was issued (2026-12-20T00:00:00.900Z)
+  Events #1-#9: recorded before signed checkpoint #1 was issued (2026-12-20T00:00:03.000Z)
+  Events #10-#22: recorded after signed checkpoint #0 was issued (2026-12-20T00:00:00.900Z) and before signed checkpoint #1 was issued (2026-12-20T00:00:03.000Z)
+  Events #23-#43: recorded after signed checkpoint #1 was issued (2026-12-20T00:00:03.000Z) and before signed checkpoint #2 was issued (2026-12-20T00:00:26.700Z)
+  Events #44-#47: recorded after signed checkpoint #2 was issued (2026-12-20T00:00:26.700Z) and before signed checkpoint #3 was issued (2026-12-20T00:00:46.700Z)
+```
+
+- 言えるのは発行の前後だけです。その間に何をしていたか、なぜ間が空いたかは、この記録からは分かりません
+- 区間が多いときは、2 つの発行の間が長い 5 件だけを並べ、全件数を書きます。`--result-json` には全件が入ります
+- 対応する署名チェックポイントが proof に無い受領と、信頼しない環境の鍵の受領は、`not counted as a lower bound` として件数を出します。不正を意味しません
+- `typing-proof@1` とそれより前の proof では `not recorded by this proof version` (0 件という意味ではありません)、記録する版で受領が無ければ `no record`、ハッシュチェーンか署名チェックポイントの検査を通らなければ `not shown` と出します
 
 ### staging の鍵 (`--allow-staging-keys`)
 

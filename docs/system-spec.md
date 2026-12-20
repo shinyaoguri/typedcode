@@ -90,7 +90,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 内容 | 台本を人の速さに似せて、正規の editor に流す。署名は正しく取れる | 履歴を短い時間でまとめて作り、長い時間がかかったように時刻を書く |
 | 正しい結果 | 整合性は `proven`、時刻は `anchored` になってよい。所見が出るかは手口による | 署名の時刻と申告のずれ、疎な署名、`unanchored` のどれかが出る |
 | 検出できない条件 | ブラウザの外からの入力で、間隔にも揺らぎがある | 実時間をかけて署名を取った (S1 と同じになる) |
-| 効く手段 | SEB・監督・入力の由来の記録 | 署名チェックポイント (§4.6)・受領の記録 (未実装。ADR-0069 の決定 9) |
+| 効く手段 | SEB・監督・入力の由来の記録 | 署名チェックポイント (§4.6)・受領の記録 (`typing-proof@2` だけ。§4.12) |
 
 合成したデータやユニットテストの成功を、実際の AI 利用の検出率として書かない。検出率を言うには、条件と件数を書いた実測が要る ([analysis-eval-protocol.md](analysis-eval-protocol.md))。
 
@@ -270,7 +270,7 @@ intermediateHash = hash
 
 `typing-proof@2` では、これに加えて**最初のイベント** (index 0) にも作る (#1175)。記録の始めに署名を取り、最初の署名より前の幅 (§4.12。#1164) を縮めるためで、以後の条件は変わらない。`typing-proof@1` と legacy は作らない。
 
-時間トリガは `recordEvent` の呼び出し時にのみ評価されるため、無入力中は新しい cp は作られない。最終 cp は `exportProof` 時に強制発火する。
+時間トリガは `recordEvent` の呼び出し時にのみ評価されるため、無入力中は新しい cp は作られない。署名 cp の受領の記録 (`checkpointReceived`。§4.12) は件数に数えるが、それ自身は cp の契機にならない。最終 cp は `exportProof` 時に強制発火する。
 
 ```typescript
 interface CheckpointData {
@@ -608,7 +608,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。署名 cp の受領の記録 (#1147)・`seb-attestation@1` の発行 (#1052)・画面と CLI の表示 (#1145) はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。`seb-attestation@1` の発行 (#1052) はまだ無い。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
@@ -735,7 +735,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - cp の `contentHash` は §4.11 と同じ式。署名 cp は `attachSignedCheckpointV2`、書き出しは `exportProofV2(content)` (§5.3)
 - 状態の保存は `spec: "typing-proof@2"` と `typingProofV2` (mode と anchor の元)。別の仕様の文脈 (`typingProofV1`) を持つ状態は復元しない
 
-**editor の記録** (#1175・#1143)。ここに書いた記録は `@2` のタブだけで、`typing-proof@1` と legacy のタブの記録は変わらない。
+**editor の記録** (#1175・#1143・#1147)。ここに書いた記録は `@2` のタブだけで、`typing-proof@1` と legacy のタブの記録は変わらない。
 
 - **編集の原因**: Monaco の 1 回の変更イベントにつき 1 つの番号を取り、その変更の `contentChange` すべてに同じ `group` を付ける。`kind` は、Monaco が変更イベントに載せる原因 (`detailedReasons`。公開の型に無い) と、undo / redo の印・composition への帰属から決める (`tracking/editReason.ts`)。Monaco の変更イベントを通らない内部の貼り付けの通知 (`insertFromInternalPaste`) は `unknown`
 - **検索**: 検索語を使ったとき (次・前の一致へ移る、置換を実行する、欄を離れる、窓を閉じる) に `searchPerformed` を記録する。直前の記録と同じ条件なら、繰り返しても 1 件。空の検索語は記録しない
@@ -745,6 +745,13 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **撮影の失敗**: 共有中の撮影が失敗したら `screenshotFailed` を記録し、次の撮影は続ける。撮影中に来た要求が次の 1 回に合流するのは、失敗に数えない。撮れた画像を保存できなかったときは `other`
 - **環境**: `environmentProbe` を、記録の開始 (`start`)・前の記録の再開 (`resume`)・タブへの復帰 (`visible`) で、そのつど確かめて記録する。後から作ったタブにも、起動のときの値を写さず、確かめ直した値を `start` で記録する。確かめる処理が失敗したら `status: "failed"` にし、取れなかった値だけを空 (null か空の配列) にする。定期の確認 (`periodic`) はまだ無い (#1025)
 - 最初のイベントの cp は、タブが一覧に入ったところで署名に出す (§4.5)。取れなければ今までの再送に乗り、記録も画面も止めない。
+- **署名 cp の受領** (#1147): 受け取った署名を cp に付け、その状態の保存が済んだら `checkpointReceived` を記録する。受領は無くても検証は落ちず、時刻の下界が 1 つ減るだけなので、正直な記録が落ちたり時刻の証拠が弱まったりする時は記録しない:
+  - 同じ `checkpointIndex` の記録は 1 件だけ (応答が失われた再送・再読み込みの後も)。受領は cp の契機にならない (§4.5)
+  - 応答が届いた時点で署名の待ち行列に続きがあれば記録しない。通信が戻ってまとめて署名されたときは、最後の 1 件だけになる
+  - export が作った最後の cp の受領は記録しない (提出した後に、署名で覆われない末尾ができる)
+  - 保存できなければ記録しない。先に記録すると、読み直した後に受領だけが残り、取り直した署名と食い違いうる。復元の後に受け取った envelope が記録と食い違えば、cp に付けずに捨てて再送する
+  - 最後の cp から 10 秒を過ぎて届いた受領は、最新の 1 件だけをメモリに持ち、次の cp を作った直後に記録する。長い無操作の後の受領だけが末尾に付くと、署名で挟まれていない区間の上限 (§6.2 Layer 6) を超えるため。次の cp が export のものか、次の cp の前に記録が終わったら記録しない
+  - 記録待ちのイベントがあるか、時計が最後のイベントの時刻を過ぎていなければ、同じく次の cp まで待つ。受領が末尾の時刻を先へ繰り上げた直後に export すると、`totalTypingTime` がそれに届かなくなるため
 
 #### 問題パッケージ (exam-package@2)
 
@@ -778,7 +785,8 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **受領は順序を hash より先に見る**: envelope は自分の指すイベントの hash に依存するので、順序が逆の記録は hash も合わず、先に hash を見ると理由が分からない
 - **署名 cp の検査が落ちた proof では、受領を突き合わせない** (比べる相手を信用できない。`detail.checkpointReceipts` は null)。失敗は `signedCheckpoints` の検査が伝える
 - **SEB の鍵は署名 cp と同じ registry で引く**: 鍵 → 署名 → 有効期間 → `environment` → `chainHash` の順に見て、すべて通った後で環境を見る (署名 cp と同じ順序。#987)。環境の無い registry のエントリとは `environment` を比べず、信頼しない環境として数えない。`trust.keys` の役割は `seb-attestation`
-- **受領が示すのは時刻の下界**: 記録より前に、その署名の `serverTimestamp` が来ている。数えた受領は `detail.checkpointReceipts.lowerBounds` に `{eventIndex, checkpointIndex, serverTimestamp}` で並べる (表示は #1145)
+- **受領が示すのは時刻の下界**: 記録より前に、その署名の `serverTimestamp` が来ている。数えた受領は `detail.checkpointReceipts.lowerBounds` に `{eventIndex, checkpointIndex, serverTimestamp}` で並べる
+- **下界と上界を合わせた区間** (#1147): 署名 cp が指すイベントまでは、その署名の発行より前に記録されている (上界)。shared の純関数 `checkpointIssueIntervals` は、イベント全体を「どの発行より後で、どの発行より前か」の区間に分ける。上界に使うのは、受領のある署名 cp と最後の署名 cp だけ (通信が戻ったときにまとめて署名された途中の cp は、数秒の間に並んだ発行を指すだけなので使わない)。オフラインで書いた区間は「A の発行より後、B の発行より前」の 1 区間になる。空白が通信の途絶か無操作かの区別は、ここからは出ない。表示は §6.5.5
 - `sebAttestation` の `sessionId` と token・署名 cp の sessionId の突き合わせ、問題パッケージの `seb` の指定と記録の照合 (#1053) はしない
 
 **最初の署名より前の幅 (#1164)**: `typing-proof@2` では、署名で挟まれていないイベントの時刻の幅 (`maxUnanchoredEventSpanMs`。§6.2 Layer 6) に、最初の署名 cp より前のイベントの幅 (最初のイベントから測る) も入れる。上限は同じ `MAX_UNANCHORED_EVENT_SPAN_MS` で、超えれば `sparse`、時刻は `partial` になる。長い履歴を作り置いて最後だけに署名したものが `anchored` にならないようにするため。正直な側でも、始めの 50 秒を超えて署名を取れなければ `sparse` になる (途中の通信断と同じ扱いで、整合性は落とさない)。`typing-proof@1` と legacy 1.2.0 の判定は変えない。
@@ -1353,7 +1361,38 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - **結果の写し方**: legacy 1.2.0 の結果は `detail.legacyProof` (`verifyProofFile` の結果そのもの) を使う。新仕様は共通の結果を、既存の出力 (三層保証・`--result-json`・exit code) が読む `FullVerificationResult` と同じ形に写して、後半は legacy と同じコードを通す。**legacy より甘くしない**: 自由文を読まず `checks` の `status` / `code` だけから写し、問題束縛を除く `fail` が 1 つでもあれば整合性は落ち (`申告の language` の書き換えは `metadata`、`posw.iterations` の書き換えは `chain` に出る)、`valid` は整合性・問題束縛・受理ポリシーのすべてが通ったときだけ true。共通の結果に無い値 (`errorAt`・署名 cp の個別の結果) は作らない。post-hoc の照合 (`detail.signedCheckpoints.temporal`、§4.11) はそのまま写し、三層保証の Timeline は legacy と同じく `postHocSuspected` で決まる (#939)。署名 cp が検査を通ったのに `temporal` が無い結果だけは、照合していないものを「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` で止める (安全網。試験の `exam-t0` は束縛の検証済みが条件なので影響しない)。verify (Web) も同じ規則で写す (#934)
 - **問題パッケージ**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様のパッケージで、`specVersion: 2` なら `exam-package@2`、それ以外は `exam-package@1` として読む。無ければ legacy の `.tcexam`。読めなくても別の版で読み直さない)。新仕様の proof の束縛は `problemBinding` の 1 つの検査で、段ごとの合否は出さない。パッケージを渡したのに束縛しない組み合わせ (exam ブロックの無い proof・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ) は失敗にする
 - **出力**: `--- Details ---` に仕様と言語の切り替えの履歴 (チェーンの `languageSet` から導いた `[{sequence, language}]`)。`--result-json` の各要素に `spec` と `languageHistory` を足す (既存の項目は変えない。legacy の履歴は null)
-- **typing-proof@2 (#1141)**: 仕様の識別子・言語の履歴・三層保証・exit code は `@1` と同じ経路で出る。PoSW の検査が `not-applicable` なので、`fast` でも「PoSW を再計算していない」とは出さない。`detail` に足した 3 項目の表示はまだ無い (#1145)
+- **typing-proof@2 (#1141)**: 仕様の識別子・言語の履歴・三層保証・exit code は `@1` と同じ経路で出る。PoSW の検査が `not-applicable` なので、`fast` でも「PoSW を再計算していない」とは出さない。`detail` に足した 3 項目のうち、表示するのは `replacements.unrecorded` と `checkpointReceipts` (次の 2 項目)
+- **操作の記録 (#1145)**: `typing-proof@2` で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) を、shared の純関数 `summarizeRecordedOperations` が要約し、Web はカード、CLI は `--- Recorded operations ---` と `--result-json` の `recordedOperations` に同じ値を出す。数えるのはこの関数だけで、判定には効かない。編集の件数と挿入した文字数は、原因ごとの値の合計がプロセス要約の値と一致する (内部コピーの監査イベントを数えない)。記録の有無は 4 つに分ける (ADR-0068 の決定 3)
+  - この版では記録しない (`not-recorded-by-spec`): legacy 1.2.0 と `typing-proof@1`。0 件と出さない
+  - 検査を通らなかった (`chain-check-failed`): ハッシュチェーンの結果 (`chainValid`) が不合格。記録の中身を信用できないので、通らなかったことだけを出す
+  - 記録が無い: 空の一覧・null。何を何に置き換えたかの記録が無い置換 (`detail.replacements.unrecorded`) は、記録の欠けとして編集の位置と一緒に出す (不正の証拠として扱わない。ADR-0069 の決定 3)
+  - 不明: 記録した値が `unknown` (一致の数は null)
+  - 検査を実施していない proof (対応していない版・構造の不正・上限で始めなかった検証) には要約を付けない
+- **答案の文字の由来 (#1146、ADR-0069 の決定 4)**: 操作の記録の要約の 1 項目 (`characterOrigins`) として、答案に入れた文字の**累計**と、最後に**残った**文字を、由来ごとに数える (shared の `countCharacterOrigins`)。`edit` と内容の再生だけで決め、文字列の形からは推定しない。文字数は UTF-16 のコード単位で、累計には IME の変換の途中で入れ替わった文字も入る
+
+  | 区分 | 入れる編集 |
+  |---|---|
+  | 打鍵 | `type`・置換の文字列が `typed` |
+  | IME | `composition` |
+  | 補完 | `suggest`・`snippet`・`inlineCompletion` |
+  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger`。`isPureTyping` と同じ範囲)・置換の文字列が `internal` |
+  | 外部 | ほかの `paste`・`drop`・置換の文字列が `pasted` か `mixed` (どの文字が外部かは分からないので、すべてを数えた上限) |
+  | 雛形 | `templateInjection` |
+  | 不明 | `command`・`codeAction`・`program`・`unknown`・置換の文字列が `unknown`・再生と食い違う `contentSnapshot`・下の規則でたどれなかったもの |
+
+  - **移動**: 1 回の操作 (同じ `edit.group`) の中で消えた文字列がそのまま入り直した `drag`・`command` は、由来を引き継ぎ、累計を増やさない。行の移動は、Monaco が行と改行の順を入れ替えて書くので、改行の位置だけが違う同じ行も含める
+  - **undo / redo**: 操作の編集をすべて当てた後の内容と同じ内容の、過去の状態を探し、その状態の由来を丸ごと戻す (undo は今の位置から前へ、redo は後ろへ。ほかの編集をしたら、位置より後ろを捨てる)。見つかれば累計を増やさない。見つからなければ不明として、累計にも残りにも数える
+  - **内部コピーの元**: 写した元の文字が外部だった数 (`internalCopySources.external`) を、累計と残りの両方で添える。写しの写しは最初の由来を指す。元の候補どうしで由来が違う文字は、元を不明にする (`internalCopySources.unknown`)
+  - **切り取って貼り戻した文字は外部に入る**: 切り取った文字列は本文から消え、切り取りの中身は記録されないので、貼り付けたときに内部と確かめられない (`isPureTyping` も同じ)。本文に残っている文字列のコピーは内部コピーに入る
+  - 残った文字の合計は、答案の長さと一致する。一致しなければ値を出さず (`characterOrigins: null`)、「数えられなかった」と表示する (0 文字と出さない)
+  - 過去の状態と写した元を探す量には上限がある (`characterOrigins.ts` の `LIMITS`)。超えた分は不明になる。大きな証明や手製の証明で検証を止めないため
+- **検索語と置換の文字列は利用者が入れた値**: Web は HTML として解釈させず、CLI は制御文字を書き表して 1 行に収める。`--result-json` には入るが、Tier A・S のバンドル (ADR-0024) と `--analysis-json` には入れない (`ProcessSummary` に足さない。Tier A が丸ごと束ねるため)
+
+- **署名 cp の受領 (#1147)**: 受領から読める時刻の範囲 (§4.12 の区間) を、shared の純関数 `summarizeCheckpointReceipts` が要約し、Web は「時刻アンカー」カードの中、CLI は `Anchoring` の続きの `Checkpoint receipts` と `--result-json` の `checkpointReceipts` に同じ値を出す。数えるのも、並べる区間を選ぶのも shared だけで、判定・三層保証・exit code・`ProcessSummary`・Tier A・S (ADR-0024) には入れない
+  - 書くのは「A の発行より後、B の発行より前」だけ。その間に何をしていたか・なぜ空いたかは書かない (記録からは分からない)
+  - 画面とテキスト出力に並べるのは、2 つの発行の間が長い 5 件まで (`displayedIssueIntervals`)。絞ったときは全件数を添える。`--result-json` には全件を入れる
+  - 下界に数えない受領は、件数と理由を出す: 対応する署名 cp が proof に無い (`missingCheckpointEventIndexes`)・署名 cp の鍵の環境を信頼しない (`untrustedEnvironmentEventIndexes`)。どちらも不正の証拠として扱わない
+  - 記録の有無を分ける: この版では記録しない (`not-recorded-by-spec`。legacy 1.2.0 と `typing-proof@1`。0 件と出さない)・記録が無い (`no-record`)・検査を通らなかった (`check-failed`。ハッシュチェーンか署名 cp の検査が不合格で、中身を出さない)。検査を実施していない proof には要約を付けない
 
 #### 6.5.6. 中断とイベント数の上限 (#1060)
 
@@ -1549,7 +1588,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **chain hash** | event.hash。previousHash + eventData の SHA-256 |
 | **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、反復数は仕様で決まる (typing-proof@1 = 1000、legacy 1.2.0 = 10000。§4.4) |
 | **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる新仕様で、editor の新しいタブの既定 (#937 から)。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
-| **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式・検証器・書き手・workers の発行・editor の記録がある (#1140〜#1143・#1175) が、新しいタブの既定はまだ typing-proof@1 (#1138) |
+| **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式・検証器・書き手・workers の発行・editor の記録がある (#1140〜#1143・#1147・#1175) が、新しいタブの既定はまだ typing-proof@1 (#1138) |
 | **exam-package@1 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@1 (§4.11) は作問画面の既定の出力 (#937 から) で、typing-proof@1 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3) |
 | **languageSet** | typing-proof@1 のイベント。言語の決定と変更を記録し、検証器が言語の履歴を導く (§4.11 の「言語の記録」。#731) |
 | **checkpoint** | 直前 cp から 100 event か 10 秒のいずれかが先に到達した時点で作られる「中間スナップショット」 |

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { displayedIssueIntervals, type CheckpointReceiptSummary, type RecordedOperations } from '@typedcode/shared';
 import { listProofEntries, type EditorApp } from './app.js';
 import type { CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
 
@@ -56,6 +57,116 @@ export interface VerifySpecInfo {
   languageHistory: Array<{ sequence: number; language: string }>;
   /** `unavailable` = 規則に合わず導けなかった / `empty` = 記録が 0 件 / null = 通常 */
   historyState: string | null;
+}
+
+/**
+ * 結果パネルの「操作の記録」カードの状態契約 (`#card-recorded-operations[data-state]` と中の `data-*`。#1145・#1146)。
+ * `state` が `available` 以外 (この版では記録しない・検査を通らなかった) では中身が無い。
+ */
+export interface VerifyRecordedOperations {
+  state: string | null;
+  /** 答案の文字の由来。`state` は `counted` / `not-counted` (数えられなかった。0 文字ではない) / null (節が無い) */
+  characterOrigins: {
+    state: string | null;
+    /** `total` と、区分ごとの累計と残り */
+    counts: Record<string, { inserted: number; remaining: number }>;
+    /** 内部コピーのうち、写した元が外部のもの。内部コピーが無ければ null */
+    copiedFromOutside: { inserted: number; remaining: number } | null;
+  };
+  editCauses: Array<{ kind: string; edits: number; insertedChars: number }>;
+  replacementSources: Array<{ source: string; edits: number; insertedChars: number }>;
+  /** 検索と置換 (記録の順)。`texts` は検索語・置換の文字列として出した文字 (空の文字列は出さない) */
+  findReplace: Array<{
+    action: string;
+    eventIndex: number;
+    texts: string[];
+    querySource: string;
+    replacementSource: string | null;
+    matchCount: string | null;
+  }>;
+  /** 何を何に置き換えたかの記録が無い置換 */
+  unrecorded: Array<{ eventIndex: number; edits: number }>;
+  screenshotFailures: number | null;
+  lastProbe: { eventIndex: number; trigger: string; status: string } | null;
+}
+
+/**
+ * 「時刻アンカー」カードの中の、署名 cp を受け取った記録の節の状態契約 (`#checkpoint-receipts[data-state]` と中の `data-*`。#1147)。
+ * `state` が `available` 以外 (この版では記録しない・記録なし・検査を通らなかった) では、件数も区間も無い。
+ */
+export interface VerifyCheckpointReceipts {
+  state: string | null;
+  /** 受領の数 (下界に数えないものを含む)。中身が無ければ null */
+  count: number | null;
+  /** 区間の総数。並べるのは 2 つの発行の間が長い数件だけなので、`intervals` より多いことがある */
+  totalIntervals: number;
+  /** 並べた区間 (記録の順)。`after` / `before` は発行の cp の番号 (無い側は `none`)、`times` は文言に出した発行の時刻 */
+  intervals: Array<{ from: number; to: number; after: string; before: string; times: string[] }>;
+  /** 対応する署名 cp が proof に無く、下界に数えない受領の数 */
+  missingCheckpoint: number;
+  /** 署名 cp の鍵の環境を信頼しないので、下界に数えない受領の数 */
+  untrustedEnvironment: number;
+}
+
+/** verify-cli の `--result-json` の `checkpointReceipts` (区間は全件) を、カードに並ぶ分の状態契約の形に直す。 */
+export function checkpointReceiptsFromCli(receipts: CheckpointReceiptSummary | undefined): VerifyCheckpointReceipts {
+  const available = receipts?.status === 'available' ? receipts : null;
+  const intervals = available?.intervals ?? [];
+  return {
+    state: receipts?.status ?? null,
+    count: available?.count ?? null,
+    totalIntervals: intervals.length,
+    intervals: displayedIssueIntervals(intervals).map(
+      ({ fromEventIndex, toEventIndex, issuedAfter, issuedBefore }) => ({
+        from: fromEventIndex,
+        to: toEventIndex,
+        after: String(issuedAfter?.checkpointIndex ?? 'none'),
+        before: String(issuedBefore?.checkpointIndex ?? 'none'),
+        times: [issuedAfter, issuedBefore].flatMap((issue) => (issue ? [issue.serverTimestamp] : [])),
+      })
+    ),
+    missingCheckpoint: available?.missingCheckpointEventIndexes.length ?? 0,
+    untrustedEnvironment: available?.untrustedEnvironmentEventIndexes.length ?? 0,
+  };
+}
+
+/** verify-cli の `--result-json` の `recordedOperations` を、カードの状態契約の形に直す (`expect` で比べるため)。 */
+export function recordedOperationsFromCli(operations: RecordedOperations | undefined): VerifyRecordedOperations {
+  const available = operations?.status === 'available' ? operations : null;
+  const probe = available?.lastEnvironmentProbe;
+  const origins = available?.characterOrigins;
+  const counted = origins && origins.origins.length > 0 ? origins : null;
+  return {
+    state: operations?.status ?? null,
+    characterOrigins: {
+      state: available ? (origins ? 'counted' : 'not-counted') : null,
+      counts: counted
+        ? Object.fromEntries([
+            ['total', counted.total],
+            ...counted.origins.map(({ origin, ...count }) => [origin, count] as const),
+          ])
+        : {},
+      copiedFromOutside: counted?.origins.some((entry) => entry.origin === 'internalCopy')
+        ? counted.internalCopySources.external
+        : null,
+    },
+    editCauses: available?.editCauses ?? [],
+    replacementSources: available?.replacementSources ?? [],
+    findReplace: (available?.findReplace ?? []).map((entry) => ({
+      action: entry.action,
+      eventIndex: entry.eventIndex,
+      texts: [entry.query.text, ...(entry.action === 'replace' ? [entry.replacement.text] : [])].filter(Boolean),
+      querySource: entry.querySource,
+      replacementSource: entry.action === 'replace' ? entry.replacementSource : null,
+      matchCount: entry.action === 'replace' ? String(entry.matchCount ?? 'unknown') : null,
+    })),
+    unrecorded: (available?.unrecordedReplacements ?? []).map(({ eventIndexes }) => ({
+      eventIndex: eventIndexes[0]!,
+      edits: eventIndexes.length,
+    })),
+    screenshotFailures: available?.screenshotFailures.count ?? null,
+    lastProbe: probe ? { eventIndex: probe.eventIndex, trigger: probe.trigger, status: probe.status } : null,
+  };
 }
 
 /**
@@ -450,6 +561,85 @@ export class VerifyWebApp {
       ),
       historyState: await history.getAttribute('data-state'),
     };
+  }
+
+  /**
+   * いま開いている結果の「操作の記録」カード (`#card-recorded-operations`。#1145)。検査を実施しなかった proof ではカードごと
+   * 隠れて `state` は null。`readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async recordedOperations(): Promise<VerifyRecordedOperations> {
+    return this.page.locator('#card-recorded-operations').evaluate((card) => {
+      const all = (selector: string) => [...card.querySelectorAll<HTMLElement>(selector)];
+      const counts = (el: HTMLElement) => ({
+        edits: Number(el.dataset.edits),
+        insertedChars: Number(el.dataset.chars),
+      });
+      const characters = (el: HTMLElement) => ({
+        inserted: Number(el.dataset.inserted),
+        remaining: Number(el.dataset.remaining),
+      });
+      const copied = card.querySelector<HTMLElement>('[data-copy-source="external"]');
+      const probe = card.querySelector<HTMLElement>('#recorded-last-probe:not([data-status="none"])');
+      const failures = card.querySelector<HTMLElement>('#recorded-screenshot-failures');
+      return {
+        state: card.getAttribute('data-state'),
+        characterOrigins: {
+          state: card.querySelector<HTMLElement>('#recorded-character-origins')?.dataset.state ?? null,
+          counts: Object.fromEntries(all('[data-origin]').map((el) => [el.dataset.origin!, characters(el)])),
+          copiedFromOutside: copied ? characters(copied) : null,
+        },
+        editCauses: all('[data-edit-kind]').map((el) => ({ kind: el.dataset.editKind!, ...counts(el) })),
+        replacementSources: all('.process-stat[data-replacement-source]').map((el) => ({
+          source: el.dataset.replacementSource!,
+          ...counts(el),
+        })),
+        findReplace: all('[data-action]:not([data-action="unrecorded"])').map((el) => ({
+          action: el.dataset.action!,
+          eventIndex: Number(el.dataset.eventIndex),
+          texts: [...el.querySelectorAll('.recorded-text')].map((found) => found.textContent),
+          querySource: el.dataset.querySource!,
+          replacementSource: el.dataset.replacementSource ?? null,
+          matchCount: el.dataset.matchCount ?? null,
+        })),
+        unrecorded: all('[data-action="unrecorded"]').map((el) => ({
+          eventIndex: Number(el.dataset.eventIndex),
+          edits: Number(el.dataset.edits),
+        })),
+        screenshotFailures: failures ? Number(failures.dataset.count) : null,
+        lastProbe: probe
+          ? {
+              eventIndex: Number(probe.dataset.eventIndex),
+              trigger: probe.dataset.trigger!,
+              status: probe.dataset.status!,
+            }
+          : null,
+      };
+    });
+  }
+
+  /**
+   * いま開いている結果の、署名 cp を受け取った記録の節 (`#checkpoint-receipts`。#1147)。検査を実施しなかった proof では節ごと隠れて
+   * `state` は null。`readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async checkpointReceipts(): Promise<VerifyCheckpointReceipts> {
+    return this.page.locator('#card-anchoring #checkpoint-receipts').evaluate((section) => {
+      const one = (selector: string) => section.querySelector<HTMLElement>(selector)?.dataset;
+      const count = one('[data-count]')?.count;
+      return {
+        state: section.getAttribute('data-state'),
+        count: count === undefined ? null : Number(count),
+        totalIntervals: Number(one('[data-total]')?.total ?? 0),
+        intervals: [...section.querySelectorAll<HTMLElement>('.issue-interval')].map((el) => ({
+          from: Number(el.dataset.from),
+          to: Number(el.dataset.to),
+          after: el.dataset.after!,
+          before: el.dataset.before!,
+          times: el.textContent.match(/\d{4}-\d\d-\d\dT[\d:.]+Z/g) ?? [],
+        })),
+        missingCheckpoint: Number(one('[data-missing-checkpoint]')?.missingCheckpoint ?? 0),
+        untrustedEnvironment: Number(one('[data-untrusted-environment]')?.untrustedEnvironment ?? 0),
+      };
+    });
   }
 
   /**

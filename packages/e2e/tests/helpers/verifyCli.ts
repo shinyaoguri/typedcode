@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { CheckpointReceiptSummary, RecordedOperations } from '@typedcode/shared';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../../..');
@@ -106,6 +107,16 @@ export interface CliResultEntry {
   support?: { status: string; code?: string; declared?: Record<string, unknown> };
   /** typing-proof@1 の言語の切り替えの履歴 (#933)。legacy と、導けなかった proof は null。読めなかった入力には付かない */
   languageHistory?: Array<{ sequence: number; language: string }> | null;
+  /**
+   * typing-proof@2 で増えた記録の要約 (#1145。shared の `RecordedOperations`)。検査を実施しなかった proof と、読めなかった入力には
+   * 付かない。検証 Web の「操作の記録」カード (`VerifyWebApp.recordedOperations`) と同じ値になる
+   */
+  recordedOperations?: RecordedOperations;
+  /**
+   * 署名 cp を受け取った記録から読める時刻の範囲 (#1147。shared の `CheckpointReceiptSummary`)。付く条件は `recordedOperations` と
+   * 同じ。検証 Web の時刻アンカーのカードの節 (`VerifyWebApp.checkpointReceipts`) と同じ値になる
+   */
+  checkpointReceipts?: CheckpointReceiptSummary;
   /** 監視の要件 (`--require-screenshots` / `--require-screen-share`) を立てたときだけ付く。E2E が読むのは離脱と撮影の数値 (#724) */
   monitoring?: { observation: MonitoringObservationValues };
 }

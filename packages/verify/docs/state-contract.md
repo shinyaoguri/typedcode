@@ -21,6 +21,21 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | `#card-spec` | `data-spec` | 仕様の識別子 (shared `SpecId`。いまは `typing-proof@1` / `typing-proof@2`) | 結果パネルの「仕様と言語の履歴」カード (#934)。**新仕様の proof のときだけ出し、legacy では隠して属性も付けない** |
 | `#spec-language-history .language-history-item` | `data-sequence` / `data-language` | イベントの sequence (整数の 10 進文字列) / 言語 (shared が許す文字種) | 言語の切り替えの履歴の 1 件 (チェーンの順。verify-cli の `--result-json` の `languageHistory` と同じ値) |
 | `#spec-language-history` | `data-state` | `unavailable` (規則に合わず履歴を導けなかった) / `empty` (記録 0 件) | 通常 (履歴がある) は属性なし |
+| `#card-recorded-operations` | `data-state` | `available` / `not-recorded-by-spec` / `chain-check-failed` (shared `RecordedOperations.status`) | 結果パネルの「操作の記録」カード (#1145)。検査を実施していない proof では隠して属性も付けない。`available` 以外では下の要素を出さない (0 件と見せない)。verify-cli の `--result-json` の `recordedOperations` と同じ値 |
+| `#recorded-character-origins` | `data-state` | `counted` / `not-counted` (残った文字の合計が答案の長さと合わなかった。0 文字ではない) | 答案の文字の由来の節 (#1146) |
+| `#recorded-character-origins [data-origin]` | `data-origin` / `data-inserted` / `data-remaining` | `total` と `type` / `composition` / `completion` / `internalCopy` / `external` / `template` / `unknown`、入れた文字の累計、残った文字 | 由来ごとの文字数 (累計が 1 文字以上の区分だけ。1 つも無ければ `total` も出さず「記録なし」)。`not-counted` では出さない |
+| `#recorded-character-origins [data-copy-source]` | `data-copy-source` / `data-inserted` / `data-remaining` | `external` / `unknown` と、その累計と残り | 内部コピーのうち、写した元が外部のもの (内部コピーがあれば 0 でも出す) と、元が決まらないもの (1 文字以上のときだけ) |
+| `#recorded-operations-content [data-edit-kind]` | `data-edit-kind` / `data-edits` / `data-chars` | `typing-proof@2` の `edit.kind` / 件数 / 挿入した文字数 | 編集の原因ごとの内訳 (1 件以上のものだけ) |
+| `#recorded-operations-content .process-stat[data-replacement-source]` | `data-replacement-source` / `data-edits` / `data-chars` | `typed` / `pasted` / `internal` / `mixed` / `unknown` と、その件数・文字数 | 検索・置換の窓の置換で入れた文字を、置換の文字列の出どころごとに分けたもの |
+| `.recorded-operation` | `data-action` / `data-event-index` | `search` / `replace` / `unrecorded` (何を何に置き換えたかの記録が無い置換) とイベントの番号 | 検索と置換の 1 件 (記録の順。`unrecorded` は最後にまとめる)。`search` / `replace` には `data-query-source` と `data-truncated` (`true` = 記録が文字列の先頭だけ)、`replace` には `data-replacement-source` と `data-match-count` (数か `unknown`)、`unrecorded` には `data-edits` も付く。検索語と置換の文字列は属性に入れず `.recorded-text` の文字として出す |
+| `#recorded-screenshot-failures` | `data-count` | 0 以上の整数 (10 進文字列) | 撮影の失敗の件数 |
+| `#recorded-last-probe` | `data-status` (`data-trigger` / `data-event-index`) | `ok` / `failed` / `none` (記録が無い。このとき他の 2 つは付かない) | 実行環境を最後に確かめた記録 |
+| `#checkpoint-receipts` | `data-state` | `available` / `not-recorded-by-spec` / `no-record` / `check-failed` (shared `CheckpointReceiptSummary.status`) | 「時刻アンカー」カードの中の、署名 cp を受け取った記録の節 (#1147)。検査を実施していない proof では隠して属性も付けない。`available` 以外では下の要素を出さない (0 件と見せない)。値は verify-cli の `--result-json` の `checkpointReceipts` と同じ |
+| `#checkpoint-receipts [data-count]` | `data-count` | 1 以上の整数 (10 進文字列) | 受領の記録の数 (下界に数えないものを含む) |
+| `#checkpoint-receipts .issue-intervals` | `data-total` | 1 以上の整数 (10 進文字列) | 区間の総数。並べるのは 2 つの発行の間が長い数件だけなので、`.issue-interval` の数より多いことがある。下界に数えた受領が無ければ要素ごと無い |
+| `.issue-interval` | `data-from` / `data-to` / `data-after` / `data-before` | 区間の最初と最後のイベントの番号 / 発行が前と後にある署名 cp の番号 (無い側は `none`) | 「A の発行より後、B の発行より前」の 1 区間 (記録の順)。発行の時刻は属性に入れず文字として出す |
+| `#checkpoint-receipts [data-missing-checkpoint]` | `data-missing-checkpoint` | 1 以上の整数 (10 進文字列) | 対応する署名 cp が proof に無く、下界に数えない受領の数。無ければ要素ごと無い |
+| `#checkpoint-receipts [data-untrusted-environment]` | `data-untrusted-environment` | 1 以上の整数 (10 進文字列) | 署名 cp の鍵の環境を信頼しないので、下界に数えない受領の数。無ければ要素ごと無い |
 | `#result-status-icon` | `data-level` | `verified` / `partial` / `failed` | 総合判定 (`TrustCalculator` の `TrustLevel`) |
 | `#trust-issues-list .trust-issue-item` | `data-component` / `data-severity` | `TrustIssueComponent` (`metadata` / `version` / `chain` / `posw` / `screenshots` / `source` / `anchoring` / `exam` / `typing`) / `error` / `warning` | 信頼バッジの issue 1 件。リストは issue が 0 件なら無い。`version` は対応していない版・仕様、または版が読めない proof (#223 / #995) で、常に error。このとき proof の検査ごとの issue は並ばない。**`VerificationController` の status と同じ軸** |
 | `#file-list .file-item` | `data-status` | `pending` / `verifying` / `success` / `warning` / `error` / `cancelled` | ファイルの検証状態。`cancelled` = 利用者が検証をキャンセルした (未検証。判定ではないので `error` と区別し、色も中立色にする。#331) |

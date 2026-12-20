@@ -1,3 +1,10 @@
+import type {
+  AvailableRecordedOperations,
+  CharacterOrigin,
+  RecordedEnvironmentProbe,
+  RecordedSearch,
+} from '@typedcode/shared';
+
 /**
  * Translation keys for Verify application
  */
@@ -477,6 +484,73 @@ export interface VerifyTranslationKeys {
     kindLargestInsertion: string;
     kindFocusBurst: string;
     kindExternalInput: string;
+  };
+
+  // 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147)。「A の発行より後、B の発行より前」とだけ書き、理由は書かない
+  receipts: {
+    title: string;
+    valueNotRecorded: string;
+    valueNotShown: string;
+    valueNoRecord: string;
+    notRecordedBySpec: string;
+    checkFailed: string;
+    noRecord: string;
+    count: string;
+    events: string;
+    after: string;
+    before: string;
+    unbounded: string;
+    longestOnly: string;
+    missingCheckpoint: string;
+    untrustedEnvironment: string;
+  };
+
+  // 操作の記録 (typing-proof@2 で増えた記録。#1145)。内部の名前 (`edit.kind` など) は画面に出さず、この表の言葉で出す
+  operations: {
+    title: string;
+    characterOrigins: string;
+    /** 累計と残りの数え方 */
+    originsNote: string;
+    /** 残った文字の合計が答案の長さと合わなかった (0 文字ではない) */
+    originsNotCounted: string;
+    originCount: string;
+    origins: Record<CharacterOrigin | 'total', string>;
+    /** 内部コピーの内訳 (写した元の由来) */
+    copySources: { external: string; unknown: string };
+    editCauses: string;
+    replacementSources: string;
+    findReplace: string;
+    others: string;
+    screenshotFailures: string;
+    lastProbe: string;
+    /** この版では記録しない (0 件ではない) */
+    notRecordedBySpec: string;
+    /** 検査を通らなかったので中身を出さない */
+    chainCheckFailed: string;
+    /** 記録する版だが、記録が無い */
+    noRecord: string;
+    badgeNotRecorded: string;
+    badgeNotShown: string;
+    badgeGaps: string;
+    edits: string;
+    insertedChars: string;
+    times: string;
+    matchCount: string;
+    matchCountUnknown: string;
+    unrecorded: string;
+    truncated: string;
+    empty: string;
+    sinceStart: string;
+    optionRegex: string;
+    optionMatchCase: string;
+    optionWholeWord: string;
+    optionPreserveCase: string;
+    action: { search: string; replace: string };
+    kinds: Record<AvailableRecordedOperations['editCauses'][number]['kind'], string>;
+    sources: Record<RecordedSearch['querySource'], string>;
+    failureReasons: Record<AvailableRecordedOperations['screenshotFailures']['reasons'][number]['reason'], string>;
+    probeTriggers: Record<RecordedEnvironmentProbe['trigger'], string>;
+    probeStatuses: Record<RecordedEnvironmentProbe['status'], string>;
   };
 
   // 三層保証語彙 (ADR-0020)
