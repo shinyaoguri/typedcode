@@ -163,8 +163,9 @@ describe.each(SPECS)('the origin of a multi-line paste in a %s proof', (spec) =>
 
 // 改行の無い複数文字の挿入を、editor は禁止された種類 (insertReplacementText) で残す
 describe.each(SPECS)('the origin of a pasted line over the completion limit in a %s proof', (spec) => {
-  const pasteLongLine = (tab: Tab, inputType: InputType = 'insertReplacementText') =>
-    tab.internalPasteRecord(LONG_LINE).insert(LONG_LINE, 'paste', inputType);
+  const insertLongLine = (tab: Tab) => tab.insert(LONG_LINE, 'paste', 'insertReplacementText');
+  const pasteLongLine = (tab: Tab) => insertLongLine(tab.internalPasteRecord(LONG_LINE));
+  const pasteFromOutside = (tab: Tab) => insertLongLine(tab.externalPasteRecord(LONG_LINE));
   const typedAndCopied = () => new Tab(spec).type(LONG_LINE).copy(LONG_LINE);
 
   it('is not counted as external input when the line was copied in the same tab', () => {
@@ -205,6 +206,20 @@ describe.each(SPECS)('the origin of a pasted line over the completion limit in a
   it('keeps the record of an external paste counted even though the proof holds the line', () => {
     const tab = typedAndCopied().externalPasteRecord(LONG_LINE);
     expect(tab.summary()).toMatchObject({ pureTyping: false, external: 1, origin: 'external' });
+  });
+
+  it('is counted in full for each of two external pastes of the same line', () => {
+    const tab = pasteFromOutside(pasteFromOutside(new Tab(spec)));
+    expect(tab.summary().external).toBe(4);
+  });
+
+  it('is counted in full for an external paste of a line that was also typed here', () => {
+    expect(pasteFromOutside(new Tab(spec).type(LONG_LINE)).summary().external).toBe(2);
+  });
+
+  it('is counted at every cursor of an external paste', () => {
+    const tab = insertLongLine(pasteFromOutside(new Tab(spec)));
+    expect(tab.summary().external).toBe(3);
   });
 
   it('stays in the recomputed bulkInsertEvents of a proof that holds the line', () => {
@@ -347,13 +362,13 @@ describe('inputOriginOf', () => {
   });
 });
 
-describe('the analysis signal for an unverified internal paste', () => {
-  const signalOf = async (tab: Tab) => {
-    const input = { proof: { proof: { events: tab.events } }, verification: { isPureTyping: false } };
-    const { signals } = await runAnalysis(input as unknown as AnalysisInput, [pureTypingAnalyzer]);
-    return signals[0]!;
-  };
+const signalOf = async (tab: Tab) => {
+  const input = { proof: { proof: { events: tab.events } }, verification: { isPureTyping: false } };
+  const { signals } = await runAnalysis(input as unknown as AnalysisInput, [pureTypingAnalyzer]);
+  return signals[0]!;
+};
 
+describe('the analysis signal for an unverified internal paste', () => {
   it('describes it without calling it external input', async () => {
     const signal = await signalOf(new Tab().pasteFromAnotherTab(TWO_LINES));
     expect(signal).toMatchObject({
@@ -392,5 +407,39 @@ describe('the analysis signal for an unverified internal paste', () => {
     ]);
     const rating = ({ score, confidence, severity }: typeof unverified) => ({ score, confidence, severity });
     expect(rating(unverified)).toEqual(rating(unrecorded));
+  });
+});
+
+describe('the analysis signal next to a paste of the own long line', () => {
+  const insertLongLine = (tab: Tab) => tab.insert(LONG_LINE, 'paste', 'insertReplacementText');
+  const ownLongLine = () => insertLongLine(new Tab().type(LONG_LINE).copy(LONG_LINE).internalPasteRecord(LONG_LINE));
+  const countsOf = async (tab: Tab) => {
+    const { paste, drop, bulk } = (await signalOf(tab)).summaryParams as Record<string, number>;
+    return { signal: paste! + drop! + bulk!, summary: tab.summary().external };
+  };
+
+  it.each<[string, Tab, number]>([
+    ['two lines from outside', ownLongLine().pasteFromOutside(TWO_LINES), 2],
+    ['the same line from outside', insertLongLine(ownLongLine().externalPasteRecord(LONG_LINE)), 2],
+    ['two lines from another tab', ownLongLine().pasteFromAnotherTab(TWO_LINES), 1],
+  ])('counts as many insertions as the process summary after %s', async (_name, tab, count) => {
+    expect(await countsOf(tab)).toEqual({ signal: count, summary: count });
+  });
+
+  it('gives no evidence for the own line', async () => {
+    const tab = ownLongLine();
+    const own = tab.events.length - 1;
+    const { evidence } = await signalOf(tab.pasteFromOutside(TWO_LINES));
+    expect(evidence.map(({ fromEventIndex }) => fromEventIndex)).toEqual([own + 1, own + 2]);
+  });
+
+  it('leaves the signal of a long line from outside as it was', async () => {
+    expect(await signalOf(insertLongLine(new Tab().externalPasteRecord(LONG_LINE)))).toMatchObject({
+      summaryParams: { paste: 2, drop: 0, bulk: 0 },
+      evidence: [
+        { fromEventIndex: 0, note: 'insertFromPaste' },
+        { fromEventIndex: 1, note: 'insertReplacementText' },
+      ],
+    });
   });
 });

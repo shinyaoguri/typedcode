@@ -53,8 +53,7 @@ const EDITOR_INTERNAL_INSERT: ReadonlySet<string> = new Set([
   'insertParagraph',
 ]);
 
-/** エディタの中の挿入か。`insertFromPaste` / `insertFromDrop` など、外部入力の種類は false */
-export function isEditorInternalInsert(event: StoredEvent): boolean {
+function isEditorInternalInsert(event: StoredEvent): boolean {
   return (
     event.type === 'contentChange' && typeof event.inputType === 'string' && EDITOR_INTERNAL_INSERT.has(event.inputType)
   );

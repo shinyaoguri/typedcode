@@ -124,13 +124,19 @@ Tier A の `processSummary` のうち、入力の出どころに関わる項目�
 
 | 項目 | 意味 |
 |---|---|
-| `externalInputCount` | 外部入力の件数 (貼り付け・ドロップ・複数行の一括挿入など)。下の `unverifiedInternalPasteCount` も**含む**。エディタ内のコピーを貼ったもののうち、貼った文字列がこの proof の中にあるものは、行数や長さによらず含まない |
+| `externalInputCount` | 外部入力の件数 (貼り付け・ドロップ・複数行の一括挿入など)。下の `unverifiedInternalPasteCount` も**含む**。エディタ内のコピーを貼ったという記録があり、その文字列がこの proof の中にある貼り付けは含まない |
 | `unverifiedInternalPasteCount` | `externalInputCount` のうち、エディタ内のコピーを貼ったという記録はあるが、この proof だけでは出所を確認できない挿入の件数。別のタブで自分が書いたコードを貼るとこうなる |
 | `verifiedInternalPasteCount` | エディタ内のコピーを貼った回数のうち、貼った文字列がこの proof の中にあったもの |
 | `inputOrigin` | Pure Typing を崩したものの内訳。`pure-typing` (無い) / `external` / `unverified-internal-paste` / `mixed` (両方)。120 文字を超える 1 行で選択範囲を置き換えた挿入のように、上の 2 つの件数に入らないものも見て決める |
 | `moments[].unverifiedInternalPaste` | 種類が `external-input` の見どころのうち、`unverifiedInternalPasteCount` に数えた挿入にだけ `true` が付く |
 
-`externalInputCount` と `assurance.provenance.pureTyping` の意味は、ほかの 4 項目を足す前と同じです。値も、次の 1 つの場合の `externalInputCount` を除いて同じです。以前は、120 文字を超える 1 行の挿入を、同じ文字列がその時点の proof の中にあっても (同じタブでコピーして貼ったときなど) 外部入力に数え、`pureTyping` が `true` のまま `externalInputCount` だけが 1 増えて、`moments` にも `external-input` が載っていました。今は、複数行の挿入と同じく、どちらにも出ません (`--analysis-bundle` の `externalInputCount` と `moments`、`--aggregate-bundle` の `externalInputCount`)。この場合を含む以前のバンドルで作ったコホート基準とは、値がずれることがあります。`schema` も変わりません。分析の signal (`example-pure-typing`) も、`summaryParams` の `paste` / `drop` / `bulk` と `score` / `severity` は同じで、出所を確認できない内部貼り付けがあるときだけ `summaryParams.unverifiedInternalPaste` が増え、`summary` / `summaryKey` と `evidence[].note` の文字列が変わります。Tier S とコホート基準には、この内訳を出しません。
+`externalInputCount` と `assurance.provenance.pureTyping` の意味は、ほかの 4 項目を足す前と同じです。`schema` も変わりません。値は、次の場合だけ変わりました。120 文字を超える 1 行の貼り付けで、エディタ内のコピーを貼ったという記録があり、その文字列がこの proof の中にあるものは、以前は外部入力に 1 件と数えていましたが、今は複数行の貼り付けと同じく数えません。
+
+- `externalInputCount` (`--analysis-bundle` と `--aggregate-bundle`) と、`moments` の `external-input` から外れます
+- 分析の signal (`example-pure-typing`。`--analysis-json` と `--analysis-bundle`) の `summaryParams.paste` と `evidence` からも外れます。ほかに数えるものが無ければ、この signal は出ません
+- この場合を含む以前のバンドルで作ったコホート基準とは、値がずれることがあります
+
+signal の `summaryParams` の `paste` / `drop` / `bulk` と `score` / `severity` は、この場合を除いて、4 項目を足す前と同じです。出所を確認できない内部貼り付けがあるときだけ `summaryParams.unverifiedInternalPaste` が増え、`summary` / `summaryKey` と `evidence[].note` の文字列が変わります。Tier S とコホート基準には、この内訳を出しません。
 
 **Tier S (`--aggregate-bundle`) が含むのは次の項目だけです** (allowlist で 1 項目ずつ書き出し、上の項目と、型に無い余分なフィールドは出しません):
 
