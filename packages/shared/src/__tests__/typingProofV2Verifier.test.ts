@@ -511,6 +511,12 @@ describe('problem binding to exam-package@2', () => {
     expect(failuresOf(result)).toEqual({ problemBinding: 'exam-binding-invalid' });
   });
 
+  it('fails when the package is the bound one but its signature is not the signature of the authority', async () => {
+    const signature = (file.signature.startsWith('a') ? 'b' : 'a') + file.signature.slice(1);
+    const result = await verify(proof, { examPackage: { ...file, signature } });
+    expect(failuresOf(result)).toEqual({ problemBinding: 'exam-binding-invalid' });
+  });
+
   it('fails when the package is a correctly signed package of another exam', async () => {
     const other = await examFixtureV2(keys);
     expect(failuresOf(await verify(proof, { examPackage: other.file }))).toEqual({
