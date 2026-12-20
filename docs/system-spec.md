@@ -79,7 +79,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 9 | editor を改造する、記録を偽る | **検出できるとは限らない** (署名の時刻だけは偽れない) | **検出できるとは限らない** | 環境・フォーカス・撮影の記録が本物であること |
 | 10 | SEB の指定があるのに、SEB の外で受ける | — | 残る (外で開いた記録。SEB の記録が無い。下の注) | 9 行目と組み合わせた場合。Config Key は `.seb` から計算できるので、`.seb` を持つ人は SEB の外でも正しいハッシュを作れる |
 
-**注 (まだ実装していないもの)**: 5 行目のうち、置換の欄への貼り付けは、今の仕様 (legacy 1.2.0・typing-proof@1) では貼った時点で外部入力として残る (置換を実行しなくても残る)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録も、今の仕様には無い。どちらも次の仕様 typing-proof@2 で足す ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。
+**注 (まだ既定の仕様に無いもの)**: 5 行目のうち、置換の欄への貼り付けは、今の仕様 (legacy 1.2.0・typing-proof@1) では貼った時点で外部入力として残る (置換を実行しなくても残る)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。次の仕様 typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録も、今の仕様には無く、typing-proof@2 で足す ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。
 
 ### 評価シナリオ
 
@@ -148,7 +148,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - **ウィンドウ**: `focusChange`, `visibilityChange`, `windowResize`, `fullscreenChange` (試験モードのフルスクリーン状態。ADR-0008)
 - **システム**: `editorInitialized`, `networkStatusChange`
 - **試験**: `examOpened` (試験モードで封印問題を開封した瞬間 = T0 を記録。`#1` として記録される可読な監査印。権威ある束縛は root + `proof.exam`。ADR-0006)
-- **環境/自動化**: `environmentProbe` (起動時ワンショット。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が消費。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
+- **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が消費。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
 - **認証**: `humanAttestation`, `preExportAttestation`, `termsAccepted`
 - **振り返り**: `reflectionNote` (提出前セルフレビューで学生が任意に書く振り返り。チェーンに焼かれ改ざん検出つき。空文字は記録しない。ADR-0022)
 - **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの全部 `sources` (入口が先頭) を持つ。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot` (= その proof の `typingProofData.initialEventChainHash`。得られないときは省く) で、ZIP の中で根が一致する proof と対になるソース (#293 の照合) を引けば、export が重名に `_1` を付けても 1 つのプログラムだったファイルが決まる。加算的な欄で、単一ファイルの実行には無い), `terminalInput`
@@ -735,7 +735,16 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - cp の `contentHash` は §4.11 と同じ式。署名 cp は `attachSignedCheckpointV2`、書き出しは `exportProofV2(content)` (§5.3)
 - 状態の保存は `spec: "typing-proof@2"` と `typingProofV2` (mode と anchor の元)。別の仕様の文脈 (`typingProofV1`) を持つ状態は復元しない
 
-**editor の記録** (#1175): Monaco の 1 回の変更イベントにつき 1 つの番号を取り、その変更の `contentChange` すべてに同じ `edit` を付ける。原因はまだ見分けず、`kind` は常に `unknown` (見分けは #1143)。起動のときの `environmentProbe` は、`@2` のタブにだけ `trigger: "start"` と `status: "ok"` を足して記録する。最初のイベントの cp は、タブが一覧に入ったところで署名に出す (§4.5)。取れなければ今までの再送に乗り、記録も画面も止めない。
+**editor の記録** (#1175・#1143)。ここに書いた記録は `@2` のタブだけで、`typing-proof@1` と legacy のタブの記録は変わらない。
+
+- **編集の原因**: Monaco の 1 回の変更イベントにつき 1 つの番号を取り、その変更の `contentChange` すべてに同じ `group` を付ける。`kind` は、Monaco が変更イベントに載せる原因 (`detailedReasons`。公開の型に無い) と、undo / redo の印・composition への帰属から決める (`tracking/editReason.ts`)。Monaco の変更イベントを通らない内部の貼り付けの通知 (`insertFromInternalPaste`) は `unknown`
+- **検索**: 検索語を使ったとき (次・前の一致へ移る、置換を実行する、欄を離れる、窓を閉じる) に `searchPerformed` を記録する。直前の記録と同じ条件なら、繰り返しても 1 件。空の検索語は記録しない
+- **置換**: 置換がコードを変えたときだけ、その編集より前に、同じ `group` で `replacePerformed` を記録する。`matchCount` は、1 件の置換なら 1、「すべて置換」なら窓が数えた一致の数で、Monaco が数える上限 (19,999 件) に届いていれば null
+- **文字列の出どころ**: 欄ごとに、打鍵・貼り付け・ドロップ・コードの選択からの自動入力を追う。貼ったもの・落としたものは、セッションの中の文字列なら `internal`、そうでなければ `pasted`。外部の文字列が混ざれば `mixed`、追った操作で説明できない値は `unknown`。欄の文字列を、セッションの中で書いた文字列としては扱わない
+- **置換の欄への貼り付け**: 貼った時点では外部入力にしない (実行した置換の `edit.replacementSource` が外部入力になる)。検索の窓を読めないときは、今までどおり貼った時点で `externalInput` を記録する
+- **撮影の失敗**: 共有中の撮影が失敗したら `screenshotFailed` を記録し、次の撮影は続ける。撮影中に来た要求が次の 1 回に合流するのは、失敗に数えない。撮れた画像を保存できなかったときは `other`
+- **環境**: `environmentProbe` を、記録の開始 (`start`)・前の記録の再開 (`resume`)・タブへの復帰 (`visible`) で、そのつど確かめて記録する。後から作ったタブにも、起動のときの値を写さず、確かめ直した値を `start` で記録する。確かめる処理が失敗したら `status: "failed"` にし、取れなかった値だけを空 (null か空の配列) にする。定期の確認 (`periodic`) はまだ無い (#1025)
+- 最初のイベントの cp は、タブが一覧に入ったところで署名に出す (§4.5)。取れなければ今までの再送に乗り、記録も画面も止めない。
 
 #### 問題パッケージ (exam-package@2)
 
