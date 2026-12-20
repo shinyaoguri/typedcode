@@ -92,6 +92,7 @@ import { ProcessingDialog } from './ui/components/ProcessingDialog.js';
 import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 import { ProofStatusDisplay } from './ui/components/ProofStatusDisplay.js';
 import { CursorTracker } from './editor/CursorTracker.js';
+import { FindReplaceTracker } from './tracking/FindReplaceTracker.js';
 import { EditorController } from './editor/EditorController.js';
 import { SettingsDropdown } from './ui/components/SettingsDropdown.js';
 import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
@@ -163,7 +164,7 @@ import { showBootFailure } from './app/bootFailure.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import { isLegacyWritingEnabled, resolveExamTokenSpec } from './config/proofSpec.js';
+import { isLegacyWritingEnabled, resolveExamTokenSpec, TYPING_PROOF_V2_SPEC } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import { startNewSession } from './app/sessionStart.js';
 
@@ -244,6 +245,8 @@ const editor: MonacoEditor = monaco.editor.create(editorContainer, {
   scrollBeyondLastLine: false,
   wordWrap: 'on',
   wrappingIndent: 'indent',
+  // 外からの文字列のドロップは app-ui の attachExternalTextDrop が入れる (標準のドロップはコードを壊す。#1167)
+  dropIntoEditor: { enabled: false },
 });
 
 // E2E テスト専用フック (dev ビルドのみ。本番では import.meta.env.DEV=false で除去される)。
@@ -292,6 +295,15 @@ const ctx: AppContext = {
       },
     }),
     operation: new OperationDetector(),
+    // 検索と置換は typing-proof@2 のタブにだけ記録する (#1143)
+    findReplace: new FindReplaceTracker({
+      isInternalContent: (text) => ctx.contentRegistry.isInternalContent(text),
+      getRecordingTarget: () => {
+        const proof = ctx.tabManager?.getActiveProof();
+        return proof?.spec === TYPING_PROOF_V2_SPEC ? proof : null;
+      },
+      record: (event) => ctx.eventRecorder?.record(event),
+    }),
     screenshot: null, // 許可取得後に初期化
   },
   editorController: new EditorController({
@@ -626,6 +638,7 @@ function initializeEventRecorder(): void {
     onStatusUpdate: () => updateProofStatus(ctx),
     onError: (msg) => showNotification(msg),
     getTermsAcceptedEvent: buildTermsAcceptedEvent,
+    probeEnvironment: () => ctx.trackers.environment.probe('start'),
   });
   ctx.eventRecorder.setInitialized(true);
 
@@ -1902,12 +1915,18 @@ async function initializeApp(): Promise<void> {
   // あれば生成できるので、ここまで前倒しして問題ない (logViewer は lazy getter)。
   initializeEventRecorder();
 
+  // 前の記録を再開した起動か。リロード検出は Phase 1.5 で取得済みの isReload (sessionActiveKey 由来、beforeunload で
+  // 'true' を立てる) を使う。タブデータが sessionStorage に残っていればリロードによる再開
+  const wasReloaded = () => isReload && sessionStorage.getItem(tabsKey()) !== null;
+
   // Phase 5: トラッカーの初期化
   initializeTrackers({
     ctx,
     editorContainer: editorContainer!,
     recordEvent: (event) => ctx.eventRecorder?.record(event),
     recordEventToAllTabs: (event) => ctx.eventRecorder?.recordToAllTabs(event) ?? Promise.resolve(),
+    recordEventToV2Tabs: (event) => ctx.eventRecorder?.recordToV2Tabs(event) ?? Promise.resolve(),
+    isResumed: sessionRecovered || wasReloaded(),
     onProofStatusUpdate: () => updateProofStatus(ctx),
     onStorageSave: () => ctx.tabManager?.saveToStorage(),
     onFocusRegained: () => {
@@ -1950,11 +1969,8 @@ async function initializeApp(): Promise<void> {
   initializeCodeExecution();
 
   // Phase 8: セッション再開イベントの記録（リロード時またはIndexedDBからの復旧時）
-  // リロード検出は Phase 1.5 で取得済みの isReload (sessionActiveKey 由来、beforeunload で
-  // 'true' を立てる) を使う。タブデータが sessionStorage に残っていればリロードによる再開。
   // (旧実装は未 set の screenshot-session フラグを見ていて常に false だった — ADR-0011 後の修正)
-  const wasReloaded = isReload && sessionStorage.getItem(tabsKey()) !== null;
-  if (wasReloaded || sessionRecovered) {
+  if (wasReloaded() || sessionRecovered) {
     // セッション再開イベントを全タブに記録
     ctx.eventRecorder?.recordToAllTabs({
       type: 'sessionResumed',

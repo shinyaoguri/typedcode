@@ -133,7 +133,7 @@ export type {
 } from './specs/index.js';
 // 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。名前空間に閉じる (書き手と検証器の登録は #914。公開名は #811)
 export * as typingProofV1 from './specs/typingProofV1/index.js';
-// 新仕様 typing-proof@2 の式 (#1140)。editor の記録 (#1175) が使う
+// 新仕様 typing-proof@2 の式と、イベントの `data`・`edit` の形 (#1140)。editor の記録 (#1175・#1143) が使う
 export * as typingProofV2 from './specs/typingProofV2/index.js';
 // 仕様ごとに許すイベント型 (#914)
 export {

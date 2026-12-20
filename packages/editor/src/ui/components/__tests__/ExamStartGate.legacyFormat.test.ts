@@ -51,13 +51,18 @@ beforeAll(async () => {
 
 const byId = (id: string): HTMLElement => document.getElementById(id)!;
 
-/** ファイルを選んで読み込む (FileReader の完了まで待つ) */
+/** ファイルを選び、結果が出るまで待つ */
 async function chooseFile(json: unknown): Promise<void> {
   const input = byId('exam-gate-file') as HTMLInputElement;
   const picked = new File([JSON.stringify(json)], 'p1.tcexam', { type: 'application/json' });
   Object.defineProperty(input, 'files', { value: [picked], configurable: true });
   input.dispatchEvent(new Event('change'));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  // 取り込んだか拒否したかが画面に出るまで待つ (#1176。固定の時間では、負荷が高いと読み取りが終わらない)
+  await vi.waitFor(
+    () =>
+      expect(byId('exam-gate-dropzone').classList.contains('has-file') || !byId('exam-gate-error').hidden).toBe(true),
+    { timeout: 4_000 }
+  );
 }
 
 describe('ExamStartGate with a legacy .tcexam (#937)', () => {

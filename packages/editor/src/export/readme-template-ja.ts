@@ -145,7 +145,7 @@ ${formatPoswDependency(specs)}
 |--------------|------|
 | \`languageSet\` | 言語の決定と変更（${specs.includes('typing-proof@2') ? 'typing-proof@1 と typing-proof@2' : 'typing-proof@1'} の proof だけ。検証器はここから言語の履歴を導く） |
 
----
+${specs.includes('typing-proof@2') ? typingProofV2EventsBlock() : ''}---
 
 ## スクリーンショット検証
 
@@ -320,6 +320,18 @@ function proofStructureBlock(spec: ReadmeProofSpec): string {
     case 'legacy':
       return legacyBlock();
   }
+}
+
+/** typing-proof@2 の proof にだけ記録するイベント (#1143) */
+function typingProofV2EventsBlock(): string {
+  return `### typing-proof@2 の proof だけのイベント
+| イベントタイプ | 説明 |
+|--------------|------|
+| \`searchPerformed\` | コードの検索（検索語とその出どころ、検索の条件） |
+| \`replacePerformed\` | コードの置換（検索語と置換の文字列、それぞれの出どころ、一致した数） |
+| \`screenshotFailed\` | 撮影できなかったことと、その理由 |
+
+`;
 }
 
 function typingProofV2Block(): string {

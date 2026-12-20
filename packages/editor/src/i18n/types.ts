@@ -182,6 +182,7 @@ export interface TranslationKeys {
     operationLogMouse: string;
     operationLogContent: string;
     operationLogClipboard: string;
+    operationLogSearch: string;
     operationLogWindow: string;
     operationLogNote: string;
 
@@ -533,6 +534,7 @@ export interface TranslationKeys {
     screenShareStop: string;
     screenShareResumed: string;
     screenShareOptOut: string;
+    screenshotFailed: string;
     sessionResumed: string;
     examOpened: string;
   };

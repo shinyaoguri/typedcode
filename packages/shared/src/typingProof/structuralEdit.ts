@@ -21,6 +21,8 @@
  * advisory な `isPureTyping` / 外部入力カウント / 分析シグナルの精度を上げるだけ。
  */
 
+import { REPLACE_EDIT_KINDS_V2 } from '../specs/typingProofV2/constants.js';
+import type { EditV2 } from '../specs/typingProofV2/events.js';
 import type { StoredEvent, EditorAssistDeclaration } from '../types.js';
 import { runToEnd } from '../utils/abortGate.js';
 import { applyReplayEventTolerant, isDivergentContentSnapshot } from './replay.js';
@@ -226,6 +228,34 @@ export function isNonBenignBulkInsert(event: StoredEvent, sessionDerived: boolea
   );
 }
 
+/**
+ * イベントの編集の原因 `edit` (typing-proof@2。system-spec §4.12)。**hash の対象に入っているときだけ**返す (#1143)。
+ *
+ * `edit` が hash の対象に入るのは PoSW を持たない仕様だけ。legacy 1.2.0 と typing-proof@1 のイベントは必ず `posw` を持ち、
+ * `edit` を書き足しても hash が変わらないので、`posw` のあるイベントの `edit` は読まない (不変条件 12 と同じ理由。
+ * 他人の proof に書き足して Pure Typing を崩せてしまう)。typing-proof@2 のイベントが `posw` を持てば hash の検査が落ちる。
+ */
+export function hashedEditOf(event: StoredEvent): EditV2 | null {
+  const { posw, edit } = event as Omit<StoredEvent, 'posw'> & { posw?: unknown; edit?: EditV2 | null };
+  return posw === undefined ? (edit ?? null) : null;
+}
+
+const REPLACE_EDIT_KINDS: ReadonlySet<string> = new Set(REPLACE_EDIT_KINDS_V2);
+
+/**
+ * 検索・置換の窓からの編集で、置換の文字列に外部から貼った・落としたものが入っているか (#1143、ADR-0069 決定 3)。
+ * **外部からの貼り付けと同じに扱う**。コードに入った時点の編集だけで決め、`replacePerformed` の有無は見ない
+ * (欠けていても、外部の文字列がコードに入ったことは変わらない)。出どころの分からない `unknown` は数えない。
+ */
+export function isExternalReplacement(event: StoredEvent): boolean {
+  const edit = hashedEditOf(event);
+  return (
+    edit !== null &&
+    REPLACE_EDIT_KINDS.has(edit.kind) &&
+    (edit.replacementSource === 'pasted' || edit.replacementSource === 'mixed')
+  );
+}
+
 /** `evaluatePureTyping` の結果。isPureTyping の内訳を呼び出し側へ返す。 */
 export interface PureTypingEvaluation {
   /** advisory な「打鍵だけで書かれたか」。決定ロジックは `evaluatePureTyping` だけが持つ。 */
@@ -246,8 +276,9 @@ export interface PureTypingEvaluation {
  * (既定 on) で `(` を 1 つ打つだけで自己申告が false に落ち、採点側 (`verifyProofMetadata`)
  * の true と食い違う値が proof に焼かれていた。判定はこの関数だけが持つ。
  *
- * isPureTyping を崩すのは 4 つ:
+ * isPureTyping を崩すのは 5 つ:
  *  - 外部ペースト / ドロップ (禁止入力そのもの)
+ *  - 外部から貼った文字列での検索・置換 (`isExternalReplacement`。typing-proof@2 だけ。#1143)
  *  - 「正規でない bulk 挿入」= (a) 従来の suspicious bulk (insertReplacementText /
  *    replaceContent / insertText>1 / 大きな内部ペースト) のうち benign (括弧自動閉じ・
  *    上限内の単一行補完) と検証済み内部ペースト (#138) を除いたもの、(b) 複数行の実コード
@@ -268,6 +299,7 @@ export function evaluatePureTyping(events: readonly StoredEvent[]): PureTypingEv
 export function* pureTypingSteps(events: readonly StoredEvent[]): Generator<number, PureTypingEvaluation> {
   let pasteEvents = 0;
   let dropEvents = 0;
+  let externalReplacements = 0;
   let nonBenignBulkInsertCount = 0;
   const suspiciousBulkInsertEventIndexes: number[] = [];
   const divergentContentSnapshotEventIndexes: number[] = [];
@@ -280,6 +312,7 @@ export function* pureTypingSteps(events: readonly StoredEvent[]): Generator<numb
 
     if (event.inputType === 'insertFromPaste') pasteEvents++;
     if (event.inputType === 'insertFromDrop') dropEvents++;
+    if (isExternalReplacement(event)) externalReplacements++;
 
     // 乖離判定は台帳へ適用する**前**の文書に対して行う (適用後だと必ず一致してしまう)。
     if (isDivergentContentSnapshot(event, ledger.currentContent)) {
@@ -295,6 +328,7 @@ export function* pureTypingSteps(events: readonly StoredEvent[]): Generator<numb
     isPureTyping:
       pasteEvents === 0 &&
       dropEvents === 0 &&
+      externalReplacements === 0 &&
       nonBenignBulkInsertCount === 0 &&
       divergentContentSnapshotEventIndexes.length === 0,
     nonBenignBulkInsertCount,

@@ -24,6 +24,7 @@ import type { MouseTracker } from '../tracking/MouseTracker.js';
 import type { NetworkTracker } from '../tracking/NetworkTracker.js';
 import type { EnvironmentTracker } from '../tracking/EnvironmentTracker.js';
 import type { CursorTracker } from '../editor/CursorTracker.js';
+import type { FindReplaceTracker } from '../tracking/FindReplaceTracker.js';
 import type { OperationDetector } from '../tracking/OperationDetector.js';
 import type { EditorController } from '../editor/EditorController.js';
 import type { ScreenshotTracker } from '../tracking/ScreenshotTracker.js';
@@ -61,6 +62,7 @@ export interface Trackers {
   environment: EnvironmentTracker;
   cursor: CursorTracker;
   operation: OperationDetector;
+  findReplace: FindReplaceTracker;
   screenshot: ScreenshotTracker | null; // 許可が得られない場合はnull
 }
 
