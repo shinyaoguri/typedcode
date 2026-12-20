@@ -161,7 +161,8 @@ export const ja: TranslationKeys = {
     hashChainDetailHeading: '証明の仕組み：',
     hashChainSha256:
       'SHA-256ハッシュ：各操作イベントは直前のイベントのハッシュを含めてハッシュ化され、連鎖的につながります',
-    hashChainCheckpoint: 'チェックポイント：一定間隔でチェックポイントを作成し、証明の区切りを設けます',
+    hashChainCheckpoint:
+      'チェックポイント：一定間隔でチェックポイントを作成し、証明の区切りを設けます。サーバーの署名を受け取ると、受け取ったことも記録します',
     hashChainPosw:
       'Proof of Sequential Work (PoSW)：チェックポイントごとに計算量証明を生成し、時間の経過を証明します。この計算はWeb Workerでバックグラウンド実行されます',
     hashChainFingerprint:

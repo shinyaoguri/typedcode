@@ -486,6 +486,25 @@ export interface VerifyTranslationKeys {
     kindExternalInput: string;
   };
 
+  // 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147)。「A の発行より後、B の発行より前」とだけ書き、理由は書かない
+  receipts: {
+    title: string;
+    valueNotRecorded: string;
+    valueNotShown: string;
+    valueNoRecord: string;
+    notRecordedBySpec: string;
+    checkFailed: string;
+    noRecord: string;
+    count: string;
+    events: string;
+    after: string;
+    before: string;
+    unbounded: string;
+    longestOnly: string;
+    missingCheckpoint: string;
+    untrustedEnvironment: string;
+  };
+
   // 操作の記録 (typing-proof@2 で増えた記録。#1145)。内部の名前 (`edit.kind` など) は画面に出さず、この表の言葉で出す
   operations: {
     title: string;

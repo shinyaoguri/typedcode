@@ -18,6 +18,7 @@ import {
   identifyProofSpec,
   runAnalysis,
   summarizeAnalysisForAssurance,
+  summarizeCheckpointReceipts,
   summarizeRecordedOperations,
 } from '@typedcode/shared';
 import type {
@@ -220,6 +221,13 @@ export async function runProofVerification(
     events,
     content: proof.content,
   });
+  // 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。上と同じく、verify-cli と同じ関数・同じ引数
+  const checkpointReceipts = summarizeCheckpointReceipts({
+    verification: specResult,
+    chainValid: result.chainValid,
+    checkpoints: proof.checkpoints ?? [],
+    eventCount: totalEvents,
+  });
 
   const isKindSpec = spec !== null && spec !== 'legacy-typing-proof@1.2.0';
 
@@ -284,6 +292,7 @@ export async function runProofVerification(
     ...(isKindSpec ? { spec, languageHistory } : {}),
     ...(postHocUnchecked ? { postHocUnchecked } : {}),
     ...(recordedOperations ? { recordedOperations } : {}),
+    ...(checkpointReceipts ? { checkpointReceipts } : {}),
   };
 }
 

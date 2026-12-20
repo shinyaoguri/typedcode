@@ -28,12 +28,14 @@ import {
   SHORT_ABSENCE_MS,
   type AnalysisReport,
   type AssuranceResult,
+  type CheckpointReceiptSummary,
   type ProcessSummary,
   type RecordedOperations,
 } from '@typedcode/shared';
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
 import type { ProofMode } from '../services/proofMode.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
+import { CheckpointReceiptsSection } from './CheckpointReceiptsSection.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
 import { RecordedOperationsCard } from './RecordedOperationsCard.js';
 import type { ChartPanelName, ChartPanelView } from '../charts/DeferredChartPanels.js';
@@ -66,6 +68,8 @@ export interface ResultData {
   processSummary?: ProcessSummary;
   /** typing-proof@2 で増えた記録の要約 (#1145)。検査を実施していない proof には無い (カードを出さない)。 */
   recordedOperations?: RecordedOperations;
+  /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していない proof には無い (節を出さない)。 */
+  checkpointReceipts?: CheckpointReceiptSummary;
   /**
    * proof の自己申告モード (ADR-0011)。参考表示のみで保証導出には使わない。
    * proof.json 由来なので `normalizeProofMode` を通した値だけを入れること (#210)。
@@ -233,6 +237,7 @@ export class ResultPanel implements ChartPanelView {
   private analysisReportCard: AnalysisReportCard;
   private processSummaryCard: ProcessSummaryCard;
   private recordedOperationsCard: RecordedOperationsCard;
+  private checkpointReceiptsSection: CheckpointReceiptsSection;
 
   // Chart tabs
   private tabIntegrated: HTMLElement;
@@ -397,6 +402,9 @@ export class ResultPanel implements ChartPanelView {
 
     // typing-proof@2 で増えた記録 (#1145)
     this.recordedOperationsCard = new RecordedOperationsCard();
+
+    // 署名 cp を受け取った記録から読める時刻の範囲 (#1147。時刻アンカーのカードの中)
+    this.checkpointReceiptsSection = new CheckpointReceiptsSection();
 
     // Chart tabs
     this.tabIntegrated = document.getElementById('tab-integrated')!;
@@ -753,6 +761,11 @@ export class ResultPanel implements ChartPanelView {
 
     // Anchoring card (signed checkpoints)
     this.renderAnchoringCard(data.signedCheckpoint);
+    if (data.checkpointReceipts) {
+      this.checkpointReceiptsSection.render(data.checkpointReceipts);
+    } else {
+      this.checkpointReceiptsSection.hide();
+    }
 
     if (!data.evaluated) this.markCheckCardsNotEvaluated();
 

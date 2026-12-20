@@ -330,6 +330,7 @@ function typingProofV2EventsBlock(): string {
 | \`searchPerformed\` | Search in the code (search text and where it came from, search options) |
 | \`replacePerformed\` | Replacement in the code (search text and replacement text, where each came from, number of matches) |
 | \`screenshotFailed\` | A screenshot that could not be taken, with the reason |
+| \`checkpointReceived\` | Receipt of a server signature (which checkpoint it signs, hash of the received signature) |
 
 `;
 }

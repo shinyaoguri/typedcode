@@ -215,6 +215,47 @@ describe('where the characters of an answer came from (#1146)', () => {
     expect(count(editor)).toEqual({ composition: [2, 2], external: [3, 3] });
   });
 
+  it('gives the same counts when receipts of signed checkpoints are recorded anywhere, even between the edits of one operation', () => {
+    // どれも、操作の編集がそろわないと由来をたどれない
+    const editor = new EditorLike()
+      .type('a\na\na')
+      .edit('replaceAll', threeLines('EXT', 1), 'pasted')
+      .edit('undo', threeLines('a', 3))
+      .edit('drag', [
+        [5, 0, 'a\n'],
+        [0, 2, ''],
+      ]);
+    expect(count(editor)).toEqual({ type: [5, 5], external: [9, 0] });
+    const events = editor.recorder.events as unknown as StoredEvent[];
+    const recorder = new V2Recorder();
+    recorder.receiveRaw(0, 'a'.repeat(64));
+    const receipt = recorder.events[0] as unknown as StoredEvent;
+    expect(receipt.type).toBe('checkpointReceived');
+
+    expect(
+      countCharacterOrigins(
+        events.flatMap((event) => [receipt, event, receipt]),
+        editor.content
+      )
+    ).toEqual(editor.counts());
+  });
+
+  it('counts one operation that holds more edits than a function call can take arguments', () => {
+    // 手製の証明は、1 回の操作に何件でも編集を書ける。文字を入れて消すのを繰り返し、本文は短いままにする
+    const EDITS = 300_000;
+    const edit = { kind: 'type', group: 0, replacementSource: null };
+    const events = Array.from({ length: EDITS }, (_, sequence) => ({
+      type: 'contentChange',
+      sequence,
+      data: sequence % 2 === 0 ? 'x' : '',
+      rangeOffset: 0,
+      rangeLength: sequence % 2,
+      edit,
+    })) as unknown as StoredEvent[];
+    const undo = { ...events[0]!, data: '', rangeLength: 0, edit: { ...edit, kind: 'undo', group: 1 } } as StoredEvent;
+    expect(countCharacterOrigins([...events, undo], '')!.total).toEqual({ inserted: EDITS / 2, remaining: 0 });
+  });
+
   it('gives no counts when the replayed text is not the answer', () => {
     const events = new EditorLike().type('abc').recorder.events as unknown as StoredEvent[];
     expect(countCharacterOrigins(events, 'abd')).toBeNull();

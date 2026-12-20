@@ -48,7 +48,7 @@ const { TabManager } = await import('../TabManager.js');
 const { EventChainConflictError } = await import('../../../services/SessionStorageService.js');
 
 interface TabManagerInternals {
-  saveToIndexedDB: () => Promise<void>;
+  saveToIndexedDB: () => Promise<ReadonlySet<string>>;
   tabs: Map<string, unknown>;
 }
 
@@ -108,12 +108,13 @@ describe('TabManager.saveToIndexedDB when the storage layer rejects a conflictin
     expect(savedTabIds()).not.toContain('tab-conflict');
   });
 
-  it('still saves the other tabs and does not fail the whole save', async () => {
+  it('still saves the other tabs, and reports only them as saved', async () => {
     const internals = setup();
 
-    await expect(internals.saveToIndexedDB()).resolves.toBeUndefined();
+    const saved = await internals.saveToIndexedDB();
 
     expect(savedTabIds()).toEqual(['tab-ok']);
+    expect([...saved]).toEqual(['tab-ok']);
   });
 
   it('propagates storage failures other than a chain conflict', async () => {
