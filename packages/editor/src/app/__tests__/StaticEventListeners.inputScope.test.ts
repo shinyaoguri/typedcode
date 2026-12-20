@@ -58,7 +58,7 @@ beforeAll(() => {
     editor: {
       getPosition: () => ({ lineNumber: 1, column: 1 }),
       getContainerDomNode: () => editorContainer,
-      // ドロップをコードに入れる側 (editor/externalTextDrop.ts) の分。ここでは記録だけを見るので、何も入れない
+      // ドロップをコードに入れる側 (app-ui の externalTextDrop.ts) の分。ここでは記録だけを見るので、何も入れない
       createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
       getRawOptions: () => ({}),
       getTargetAtClientPoint: () => null,

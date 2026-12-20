@@ -5,9 +5,9 @@
 
 import type { AppContext } from '../core/AppContext.js';
 import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode/shared';
+import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
 import { InputDetector } from '../tracking/InputDetector.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
-import { attachExternalTextDrop } from '../editor/externalTextDrop.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
 import { t } from '../i18n/index.js';
 import { showNotification } from './AppHelpers.js';

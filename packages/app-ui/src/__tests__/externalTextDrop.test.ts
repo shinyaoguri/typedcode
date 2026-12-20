@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 /**
  * 外からの文字列のドロップのうち、コードに入れずブラウザに任せるものと、入れたときに止めるブラウザの動作のテスト (#1167)。
- * 入る文字列・位置・undo・読み取り専用は、実物の Monaco を動かす e2e の external-text-drop.spec.ts が見る。
+ * 入る文字列・位置・undo・読み取り専用は、実物の Monaco を動かす e2e の
+ * external-text-drop.spec.ts (editor) と author-text-drop.spec.ts (/author) が見る。
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MonacoEditor } from '../types.js';
 import { attachExternalTextDrop, EXTERNAL_DROP_EDIT_SOURCE } from '../externalTextDrop.js';
 
 const executeEdits = vi.fn();
@@ -29,7 +29,7 @@ beforeEach(() => {
     setPosition: () => {},
     pushUndoStop: () => true,
     executeEdits,
-  } as unknown as MonacoEditor);
+  } as unknown as Parameters<typeof attachExternalTextDrop>[0]);
 });
 
 /** happy-dom の DragEvent は dataTransfer を持たないので、ブラウザと同じ形に足す */

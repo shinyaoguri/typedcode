@@ -1,5 +1,6 @@
 import { test, expect, type JSHandle, type Page } from '@playwright/test';
 import { EditorApp, readProofEvents } from './helpers/app.js';
+import { DROP_TARGET, externalTextDrag, type Point } from './helpers/externalTextDrag.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -10,16 +11,8 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * ドロップは CDP (`Input.dispatchDragEvent`) で起こす。OS のアプリからの実機のドラッグと Safari では確かめていない。
  * エディタの中のドラッグでの移動・複製と、ドロップの編集の原因は monaco-edit-reasons.spec.ts、ファイルのドロップは
- * scenarios/template.spec.ts が見る。
+ * scenarios/template.spec.ts、/author の Monaco は author-text-drop.spec.ts が見る。
  */
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-/** 落とす先の表示 (editor/externalTextDrop.ts)。Monaco の decoration には data-* を付けられないので、class で見る */
-const DROP_TARGET = '.monaco-editor .external-drop-target';
 
 /** dev フック `__tcTestEditor` (Monaco のエディタ本体) のうち、この spec が使うもの */
 interface EditorHandle {
@@ -46,15 +39,6 @@ async function afterFirstCharacter(page: Page): Promise<Point> {
     const origin = editor.getDomNode().getBoundingClientRect();
     return { x: origin.left + position.left, y: origin.top + position.top + position.height / 2 };
   });
-}
-
-/** 外からの文字列のドラッグを、段階と位置を指定して起こす関数を作る。 */
-async function externalTextDrag(page: Page, text: string) {
-  const cdp = await page.context().newCDPSession(page);
-  const data = { items: [{ mimeType: 'text/plain', data: text }], dragOperationsMask: 1 };
-  return async (at: Point, ...phases: ('dragEnter' | 'dragOver' | 'drop')[]) => {
-    for (const type of phases) await cdp.send('Input.dispatchDragEvent', { type, ...at, data });
-  };
 }
 
 /** アクティブなタブの内容。改行は LF に揃える (`Desktop Chrome` は Windows の UA なので CRLF になる)。 */

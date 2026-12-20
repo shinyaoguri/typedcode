@@ -1,16 +1,17 @@
 /**
- * エディタの外からコードへの文字列のドロップ (#1167)。落とした位置に、落とした文字列をそのまま入れる。
+ * エディタの外から Monaco への文字列のドロップ (#1167)。落とした位置に、落とした文字列をそのまま入れる。
  *
- * Monaco の標準のドロップ (`dropIntoEditor`) は main.ts で切ってある。標準のドロップは文字列をスニペットとして
- * 組み立て (`$`・`}`・`\` の前に `\` を足し、末尾に `$0` を付ける)、単体で使うときの編集サービスがそれを解かずに
- * 入れるので、コードが壊れる (monaco-editor 0.57 で確認)。標準のドロップが出していた落とす先の表示も、ここで出す。
+ * Monaco の標準のドロップ (`dropIntoEditor`) は、エディタを作る側 (editor の main.ts と /author の EditorArea.ts) が
+ * 切っておく。標準のドロップは文字列をスニペットとして組み立て (`$`・`}`・`\` の前に `\` を足し、末尾に `$0` を付ける)、
+ * 単体で使うときの編集サービスがそれを解かずに入れるので、コードが壊れる (monaco-editor 0.57 で確認)。標準の
+ * ドロップが出していた落とす先の表示も、ここで出す。
  *
- * 外部入力 (`externalInput` / `insertFromDrop`) の記録は `InputDetector` が持つ。ドロップゾーン (`.workbench`) の
- * capture で聞くので、ここ (コンテナの bubble) の編集より必ず先に記録される。エディタの中のドラッグでの移動・複製は
- * Monaco がマウスのイベントで行い (`dragAndDrop`)、ここを通らない。
+ * ここは証明に何も記録しない。editor では、外部入力 (`externalInput` / `insertFromDrop`) の記録を `InputDetector` が
+ * ドロップゾーン (`.workbench`) の capture で行うので、ここ (コンテナの bubble) の編集より必ず先になる。エディタの中の
+ * ドラッグでの移動・複製は Monaco がマウスのイベントで行い (`dragAndDrop`)、ここを通らない。
  */
 
-import type { MonacoEditor } from './types.js';
+import type * as monaco from 'monaco-editor';
 
 /**
  * ドロップの編集に付ける名前。Monaco の変更イベントの `detailedReasons` に `{ source: 'unknown', name }` として出るので、
@@ -18,11 +19,11 @@ import type { MonacoEditor } from './types.js';
  */
 export const EXTERNAL_DROP_EDIT_SOURCE = 'typedcode.externalDrop';
 
-/** 落とす先の表示の class (styles/layout/_workbench.css) */
+/** 落とす先の表示の class (styles/components/_external-text-drop.css) */
 const DROP_TARGET_CLASS = 'external-drop-target';
 
 /** コンテナへの文字列のドロップを受け付ける。`dropIntoEditor` を切ったエディタに 1 回だけ付ける */
-export function attachExternalTextDrop(editor: MonacoEditor): void {
+export function attachExternalTextDrop(editor: monaco.editor.IStandaloneCodeEditor): void {
   const container = editor.getContainerDomNode();
   const dropTarget = editor.createDecorationsCollection();
 
@@ -54,7 +55,7 @@ export function attachExternalTextDrop(editor: MonacoEditor): void {
 
   container.addEventListener('drop', (event) => {
     dropTarget.clear();
-    // InputDetector が記録するのと同じ文字列。ファイルだけのドロップでは空
+    // editor の InputDetector が記録するのと同じ文字列。ファイルだけのドロップでは空
     const text = event.dataTransfer?.getData('text');
     const range = text ? rangeAt(event) : null;
     if (!text || !range) return;

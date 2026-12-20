@@ -238,7 +238,7 @@ const editor: MonacoEditor = monaco.editor.create(editorContainer, {
   scrollBeyondLastLine: false,
   wordWrap: 'on',
   wrappingIndent: 'indent',
-  // 外からの文字列のドロップは editor/externalTextDrop.ts が入れる (標準のドロップはコードを壊す。#1167)
+  // 外からの文字列のドロップは app-ui の attachExternalTextDrop が入れる (標準のドロップはコードを壊す。#1167)
   dropIntoEditor: { enabled: false },
 });
 

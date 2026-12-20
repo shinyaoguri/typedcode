@@ -396,7 +396,7 @@ test('貼り付けは paste、切り取りは cut、ドラッグでの移動は�
       await cdp.send('Input.dispatchDragEvent', { type, ...at, data });
     }
   };
-  // Monaco の標準のドロップではなく、editor が自分の名前を付けて入れる (editor/externalTextDrop.ts。#1167)
+  // Monaco の標準のドロップではなく、editor が自分の名前を付けて入れる (app-ui の externalTextDrop.ts。#1167)
   expect
     .soft(await ed.observe(dropText, 'aDROPPEDbc'), '外からのドロップ')
     .toEqual([edit(unknown('typedcode.externalDrop'))]);
