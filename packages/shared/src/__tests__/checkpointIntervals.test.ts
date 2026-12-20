@@ -140,6 +140,25 @@ describe('the bounds of each event', () => {
     }
   });
 
+  it('can be found however many signed checkpoints the proof has', () => {
+    // cp の数に上限は無い。配列を引数に展開すると、この長さで呼び出しのスタックが溢れる
+    const count = 300_000;
+    const serverTimestamp = '2026-12-01T00:00:00.000Z';
+    const intervals = checkpointIssueIntervals({
+      signedCheckpoints: Array.from({ length: count }, (_, i) => ({
+        checkpointIndex: i,
+        eventIndex: i,
+        serverTimestamp,
+      })),
+      lowerBounds: [{ eventIndex: 1, checkpointIndex: 0, serverTimestamp }],
+      eventCount: count,
+    });
+    expect(intervals.map(({ fromEventIndex, toEventIndex }) => [fromEventIndex, toEventIndex])).toEqual([
+      [0, 0],
+      [1, count - 1],
+    ]);
+  });
+
   it('are empty for a chain without events', () => {
     expect(checkpointIssueIntervals({ signedCheckpoints: [], lowerBounds: [], eventCount: 0 })).toEqual([]);
   });

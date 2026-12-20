@@ -48,7 +48,7 @@ const issueOf = ({ checkpointIndex, serverTimestamp }: CheckpointIssue): Checkpo
 export function checkpointIssueIntervals(input: CheckpointIssueIntervalsInput): CheckpointIssueInterval[] {
   const { lowerBounds, signedCheckpoints, eventCount } = input;
   const received = new Set(lowerBounds.map((bound) => bound.checkpointIndex));
-  const last = Math.max(...signedCheckpoints.map((checkpoint) => checkpoint.checkpointIndex));
+  const last = signedCheckpoints.reduce((max, { checkpointIndex }) => Math.max(max, checkpointIndex), -1);
   const uppers = signedCheckpoints
     .filter(({ checkpointIndex }) => received.has(checkpointIndex) || checkpointIndex === last)
     .sort((a, b) => a.eventIndex - b.eventIndex);
