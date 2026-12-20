@@ -62,12 +62,13 @@ export class KeystrokeTracker extends ElementTracker<KeystrokeEvent, KeystrokeEv
     const currentTime = performance.now();
     const code = e.code;
 
-    // Skip if key is already pressed (key repeat)
-    if (this.keyDownTimes.has(code)) {
+    // Skip key repeats of a key already recorded. 覚えているかどうかだけで見分けない: macOS は Cmd を押している間に
+    // 離したキーの keyup を届けないので、次の本当の打鍵 (repeat=false) まで捨ててしまう (#1171)
+    if (e.repeat && this.keyDownTimes.has(code)) {
       return;
     }
 
-    // Record keyDown time
+    // Record keyDown time (keyup が届かなかったキーは、新しい打鍵の時刻で上書きする)
     this.keyDownTimes.set(code, currentTime);
 
     // Calculate flight time (time since last keyUp)
