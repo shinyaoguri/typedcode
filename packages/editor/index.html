@@ -99,10 +99,11 @@
       <button id="enter-fullscreen-btn" class="fullscreen-warning-btn" data-i18n="exam.enterFullscreen">Enter fullscreen</button>
     </section>
 
-    <!-- Block Notification -->
-    <div id="block-notification" class="hidden">
+    <!-- Block Notification。隠れている間はアクセシビリティツリーから外れるので、読み上げは、いつもツリーにある #notification-announce が担う (#1232) -->
+    <div id="block-notification" class="hidden" aria-hidden="true">
       <span id="block-message"></span>
     </div>
+    <p class="clang-announce" id="notification-announce" role="status" aria-live="polite"></p>
 
     <!-- Main Layout: Activity Bar + Workbench -->
     <div class="main-layout">

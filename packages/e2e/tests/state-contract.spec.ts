@@ -250,3 +250,46 @@ test('casual: 通知が出ている間も、その下にあるタブを押すと
   // 押したのは通知が消えた後ではない
   await expect(notification).toBeVisible();
 });
+
+/**
+ * 目に見える通知は隠れている間アクセシビリティツリーから外れるので、読み上げは、いつもツリーにある別の領域が担う (#1232)。
+ * `getByRole` は Playwright がページの中で計算するので使わず、Chromium が支援技術に渡すツリーを CDP で読む。
+ */
+test('casual: 通知の文が、いつもアクセシビリティツリーにある status の領域に 1 回だけ現れる (#1232)', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  const cdp = await page.context().newCDPSession(page);
+  const region = page.locator('#notification-announce');
+  /** ツリーにある、通知の領域の数と、`text` を読み上げる要素の数 */
+  const inAccessibilityTree = async (text: string) => {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const { node } = await cdp.send('DOM.describeNode', {
+      objectId: (await cdp.send('Runtime.evaluate', { expression: "document.getElementById('notification-announce')" }))
+        .result.objectId!,
+    });
+    const exposed = nodes.filter((each) => !each.ignored);
+    return {
+      region: exposed.filter((each) => each.role?.value === 'status' && each.backendDOMNodeId === node.backendNodeId)
+        .length,
+      text: exposed.filter((each) => each.role?.value === 'StaticText' && each.name?.value === text).length,
+    };
+  };
+
+  // タブを作った通知が消えて、何も出ていない間
+  await expect(page.locator('#block-notification')).toHaveClass(/hidden/);
+  await expect(region).toBeEmpty();
+  expect((await inAccessibilityTree('')).region).toBe(1);
+
+  // 新しく選べない言語を断る通知 (3 秒ほど出る)
+  await page.locator('#language-selector').evaluate((el: HTMLSelectElement) => {
+    el.value = 'html';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('#block-notification')).toHaveAttribute('data-notice', 'language-not-allowed');
+  const message = (await page.locator('#block-message').textContent())!;
+
+  await expect(region).toHaveText(message);
+  expect(await inAccessibilityTree(message)).toEqual({ region: 1, text: 1 });
+});
