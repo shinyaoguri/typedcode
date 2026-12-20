@@ -11,7 +11,7 @@ import {
   tamperFirstContentChange,
   writeZipVariant,
 } from './helpers/app.js';
-import { writeFrozenExamPackage, writeFrozenProof } from './helpers/frozenProofs.js';
+import { writeFrozenExamPackage, writeFrozenProof, writeFrozenProofV2 } from './helpers/frozenProofs.js';
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
@@ -324,6 +324,15 @@ const SHOTS = [
     file: '47-program-sources-dialog.png',
     caption:
       'エディタ (自由利用): 一緒にコンパイルするファイルのダイアログ。候補はほかの C のタブで、選んだ集合は入口のタブごとに保存する (#713)',
+  },
+  {
+    file: '48-verify-recorded-operations.png',
+    caption:
+      '検証 Web: typing-proof@2 の凍結 proof の「操作の記録」カード (編集の原因・検索と置換・撮影の失敗・実行環境の確認。#1145)',
+  },
+  {
+    file: '49-verify-recorded-operations-v1.png',
+    caption: '検証 Web: typing-proof@1 の proof の「操作の記録」カード (この版では記録しない。0 件とは出さない。#1145)',
   },
 ] as const;
 
@@ -1033,6 +1042,27 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.setViewportSize({ width: 1280, height: 1800 });
     await page.screenshot({ path: out('34-verify-spec-v1.png'), animations: 'disabled' });
     await card.screenshot({ path: out('35-verify-spec-v1-card.png'), animations: 'disabled' });
+  });
+
+  // 48〜49 (#1145): typing-proof@2 で増えた記録のカード。記録を持つ @2 と、この版では記録しない @1 の凍結 proof を入れ、開いて撮る
+  test('検証 Web の操作の記録カードを撮る @shots', async ({ page }) => {
+    const dir = join(OUT, 'frozen-recorded-operations');
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([writeFrozenProofV2(dir, 'v2_proof.json'), writeFrozenProof('casual', dir, 'v1_proof.json')]);
+    await page.setViewportSize({ width: 1280, height: 1800 });
+    const card = page.locator('#card-recorded-operations');
+    for (const [name, file] of [
+      ['v2_proof.json', '48-verify-recorded-operations.png'],
+      ['v1_proof.json', '49-verify-recorded-operations-v1.png'],
+    ] as const) {
+      await web.readVerdict(name);
+      await card.waitFor({ state: 'visible' });
+      if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
+        await card.locator('.result-card-header').click();
+      }
+      await card.screenshot({ path: out(file), animations: 'disabled' });
+    }
   });
 
   // 36〜37 (#941 / #916 D2b): 新仕様 typing-proof@1 の試験 proof に exam-package@1 を読み込む前後の試験束縛カード。

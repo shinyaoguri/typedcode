@@ -99,3 +99,13 @@ describe('buildResultData — the spec card', () => {
     expect(buildResultData(tabState('casual'))?.spec).toBeUndefined();
   });
 });
+
+describe('buildResultData — the recorded operations (#1145)', () => {
+  it('hands over the summary made by the worker as it is, and nothing when the proof was not checked', () => {
+    const state = tabState('casual');
+    const summary = { status: 'chain-check-failed' as const };
+    expect(buildResultData(state)?.recordedOperations).toBeUndefined();
+    state.verificationResult!.recordedOperations = summary;
+    expect(buildResultData(state)?.recordedOperations).toBe(summary);
+  });
+});

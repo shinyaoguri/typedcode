@@ -1,4 +1,4 @@
-# packages/verify — 結果画面 (分析カード・三層保証バッジ・プロセス要約・レイアウト)
+# packages/verify — 結果画面 (分析カード・三層保証バッジ・プロセス要約・操作の記録・レイアウト)
 
 結果パネルのカード・バッジ・シークバー・チャートの配置を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節。
 
@@ -25,6 +25,15 @@
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す
 - **再生の描き直しを省く判定は、描いてあるものと比べる (#1081)**: 実時間再生は次のイベントを待つ間も `PLAY_TICK_MS` ごとに tick する (仮想時刻を進め、`onSeek` も毎 tick 呼ぶ)。コードプレビューは「描いた本文と、そのとき作った先頭・末尾の子ノード」と比べて同じなら `innerHTML` を置き換えず、統合グラフのマーカーは `IntegratedChart.updateMarker` が「いま描いている位置」と比べて同じなら Chart.js を update しない。**前に描いた添字だけを覚えて省かない**: 結果パネル (`ResultPanel.render` / `reset`) が同じ `#code-preview code` に書く、ライトボックスの画像送りが `ChartController` 経由でマーカーを画像の時刻へ動かす、同じ件数の別答案に切り替える、のどれでも古い表示が残る。`initialize` は本文の再構成の覚え (`lastBuiltContent`) を捨て、前の答案のマーカーを外す (`draw` は前の答案のマーカーを引き継いで注釈を組むため)。テストは `charts/__tests__/SeekbarPlayback.test.ts` と E2E の `verify-web-seekbar.spec.ts`
+
+## 操作の記録カード (#1145)
+
+- typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) を、プロセス要約カードの次の `#card-recorded-operations` に出す (`RecordedOperationsCard`)。値は `proofVerification` が shared の `summarizeRecordedOperations` で作った `VerificationResultData.recordedOperations` だけで、**表示側で数え直さない** (verify-cli と同じ値になる。`specWebCliParity.test.ts` が固定)
+- **中立な記述で、判定ではない**: `valid`・`TrustCalculator`・タブの status に効かせない。不正を示す言葉を使わず、`edit.kind` などの内部の名前も画面に出さない (`RecordedOperationsCard.test.ts` が ja / en の全部の値で固定)
+- **記録の有無を 4 つに分ける** (ADR-0068 の決定 3): この版では記録しない (legacy・`@1`。件数を出さない) / 記録なし / 不明 (`unknown`) / 検査を通らなかった (チェーンが不合格の proof。中身を出さず、通らなかったことだけ)。検査を実施していない proof ではカードごと隠す
+- 何を何に置き換えたかの記録が無い置換 (`detail.replacements.unrecorded`) は、一覧とバッジに記録の欠けとして出す
+- 検索語と置換の文字列は利用者が入れた値: `escapeHtml` を通し、属性に入れない。改行と空白はそのまま見せ、文字の向きの指定 (RTL) は `unicode-bidi: isolate` で周りへ広げない。先頭しか記録していない文字列は、元の長さを添える
+- 一覧の番号は `verify:seek-to-event` で当該イベントへジャンプ (プロセス要約と同じ経路)
 
 ## 監視の記録の行 (#722 / ADR-0061)
 

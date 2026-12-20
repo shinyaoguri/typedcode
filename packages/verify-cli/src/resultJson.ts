@@ -10,6 +10,7 @@ import {
   unsupportedLayer,
   type AcceptancePolicyViolationCode,
   type MonitoringEvidence,
+  type RecordedOperations,
   type SpecId,
   type SignedCheckpointsVerificationResult,
   type SpecSupport,
@@ -143,6 +144,12 @@ export interface ResultJsonEntry {
    */
   languageHistory?: LanguageHistoryEntry[] | null;
   /**
+   * typing-proof@2 で増えた記録の要約 (#1145): 編集の原因・検索と置換・撮影の失敗・実行環境の確認。記録しない仕様の proof は
+   * `{status: 'not-recorded-by-spec'}`、チェーンの検査を通らなかった proof は `{status: 'chain-check-failed'}` だけ。検査を
+   * 実施しなかった proof と、読めなかった入力には付かない。**検索語と置換の文字列 (利用者が入れた値) をそのまま含む**。
+   */
+  recordedOperations?: RecordedOperations;
+  /**
    * 監視証拠の要約 (#722 / ADR-0061)。`--require-screenshots` / `--require-screen-share` を立て、整合性が通った proof の
    * ときだけ付く (要件を立てなければ要素の形を変えない)。
    */
@@ -189,6 +196,7 @@ export function buildResultEntry(filename: string, valid: boolean, result: CLIVe
     spec: result.spec ?? null,
     ...(result.support.status !== 'supported' ? { support: result.support } : {}),
     languageHistory: result.languageHistory ?? null,
+    ...(result.recordedOperations ? { recordedOperations: result.recordedOperations } : {}),
     ...(result.monitoring ? { monitoring: result.monitoring } : {}),
   };
 }
