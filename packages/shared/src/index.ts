@@ -452,6 +452,7 @@ export {
   isCHeaderFilename,
   withLanguageExtension,
   proofBaseName,
+  exportTabName,
   planExportFilenames,
   // ZIP 展開予算 (#234): エントリの読み出しは必ずこの経路を通す
   ZipExtractionBudget,
