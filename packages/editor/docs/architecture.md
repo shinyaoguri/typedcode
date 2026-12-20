@@ -43,8 +43,8 @@ ProofExporter.exportAllTabsAsZip() (#download-btn / 問題パネルの #download
   → performSelfReview() (ADR-0022。capabilities.selfReview、exam は off。1 回だけ・任意の reflectionNote をアクティブなタブのチェーンへ)
   → performPreExportVerificationForAllTabs() (Turnstile。全タブに記録。exam / class は best-effort。assignment は casual と同じくブロックし、`.tcclass` の方針が上書きする)
   → タブごとに drainQueueOrAbort() → exportProof() (typing-proof@1 のタブは exportProofV1、typing-proof@2 のタブは exportProofV2。どちらも `mode` / `language` / `content` は proof の値のまま上書きしない = #935 / #1175)
-  → getProofData() → ScreenshotTracker.getAllScreenshots()
   → (授業・課題で問題を読み込んだタブだけ) 問題文を <base>_problem(_N).md として同梱 (#778。証明の対象外)
+  → addScreenshotsToZip(): 書き出した全 proof のイベントから collectChainImageHashes() で撮影のハッシュを集め、ScreenshotTracker.getScreenshotsForExport() が返す一致する画像と明細だけを入れる (#1181。1 件も無ければ screenshots/ を作らない)
   → JSZip → ダウンロード (タブ 1 つなら <proofBaseName>_TC<ts>.zip、2 つ以上なら ALL_TC<ts>.zip)
   ── ここで export の区間 (isExporting) を閉じる ──
   → ZIP に入れた全タブの proof.json に verifyExportedProof (`export/selfVerify.ts`。仕様で分けず、どの proof も verifyProofBySpec (fast)) をかけて自己検証 → 結果の通知 (全部 valid なら export.zipSuccessVerified、1 つでも invalid / throw なら export.verifyFailed)

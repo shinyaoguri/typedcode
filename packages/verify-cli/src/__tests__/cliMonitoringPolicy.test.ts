@@ -86,6 +86,7 @@ let monitoredJson: string; // 共有あり・撮影ありの proof JSON 単体
 let multiProofZip: string; // 2 つの proof。片方の画像だけ欠ける
 let partialZip: string; // manifest はあるが画像ファイルが 1 つ欠ける
 let tamperedZip: string; // 画像のバイト列を差し替え
+let foreignZip: string; // 記録した画像はそろい、どの proof も記録していない画像が 1 枚混ざる (#1181)
 let stoppedZip: string; // 途中で共有が止まり、再開しない
 let noShareZip: string;
 let roundTripZip: string; // 短い往復に離脱の直後・復帰時 (知らない契機) の撮影が付く (#724)
@@ -121,6 +122,10 @@ beforeAll(async () => {
       { filename: 'one.jpg', image: IMAGE_1 },
       { filename: 'two.jpg', image: IMAGE_2, bytes: enc.encode('swapped') },
     ],
+  });
+  foreignZip = await writeZip({
+    proofs: [{ name: 'monitored', proof: monitored }],
+    screenshots: [...bothImages, { filename: 'three.jpg', image: IMAGE_3 }],
   });
 
   const other = await buildProof('other', [
@@ -271,6 +276,20 @@ describe('with monitoring requirements (#722)', () => {
     expect(entries[0]?.policyViolations).toEqual(['screenshots-tampered']);
     expect(stdout).toContain('Screenshots: ');
     expect(stdout).toContain('FAILED');
+  });
+
+  it('rejects an image no proof recorded, without counting it as a mismatch or a loss of a recorded image (#1181)', () => {
+    const { exitCode, entries } = runWithResultJson([foreignZip, '--require-screenshots']);
+
+    expect(exitCode).toBe(1);
+    expect(entries[0]).toMatchObject({ valid: false, failedCheck: 'other', policyViolations: [] });
+    expect(entries[0]?.monitoring?.screenshots).toMatchObject({
+      chainRecorded: 2,
+      verified: 2,
+      missingFromManifest: 0,
+      missingImages: 0,
+      tampered: 0,
+    });
   });
 
   it('attributes screenshots per proof in a ZIP with several proofs', () => {

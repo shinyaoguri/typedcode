@@ -8,6 +8,23 @@
 import type { StoredScreenshot } from '@typedcode/shared';
 import type { SessionStorageService } from './SessionStorageService.js';
 
+/** ZIP の `screenshots/manifest.json` の 1 件 */
+export interface ScreenshotManifestEntry
+  extends Pick<
+    StoredScreenshot,
+    'imageHash' | 'captureType' | 'eventSequence' | 'timestamp' | 'createdAt' | 'displayInfo'
+  > {
+  index: number;
+  filename: string;
+  fileSizeBytes: number;
+}
+
+/** ZIP に入れる撮影 1 枚。画像と明細を組で持つ */
+export interface ScreenshotForExport {
+  entry: ScreenshotManifestEntry;
+  imageBlob: Blob;
+}
+
 export class ScreenshotStorageService {
   private sessionService: SessionStorageService;
   private sessionId: string | null = null;
@@ -136,43 +153,32 @@ export class ScreenshotStorageService {
   }
 
   /**
-   * 全スクリーンショットをBlobとして取得（ZIPエクスポート用）
-   * @returns ファイル名とBlobのマップ
+   * 書き出す ZIP に入れる撮影を、画像と明細の組で取得する (#1181)。
+   *
+   * 返すのは `imageHashes` (書き出した証明が記録した画像のハッシュ) に一致する撮影だけ。端末には閉じたタブだけが記録した
+   * 画像も残っているので、全部を渡すと裏付けの無い画像が ZIP に入る。画像と明細を別々に読むと、その間に保存された撮影で
+   * 食い違うので、1 回の読み取りから両方を作る。端末の画像は消さない。
    */
-  async getAllForExport(): Promise<Map<string, Blob>> {
-    const screenshots = await this.getAll();
-    const result = new Map<string, Blob>();
-
-    for (const screenshot of screenshots) {
-      // ファイル名: screenshot_SEQUENCE_TIMESTAMP.jpg
-      const timestamp = new Date(screenshot.createdAt).toISOString().replace(/[:.]/g, '-');
-      const filename = `screenshot_${screenshot.eventSequence.toString().padStart(6, '0')}_${timestamp}.jpg`;
-      result.set(filename, screenshot.imageBlob);
-    }
-
-    return result;
-  }
-
-  /**
-   * エクスポート用のマニフェストを生成
-   */
-  async generateManifest(): Promise<object[]> {
-    const screenshots = await this.getAll();
+  async getForExport(imageHashes: ReadonlySet<string>): Promise<ScreenshotForExport[]> {
+    if (imageHashes.size === 0) return [];
+    const screenshots = (await this.getAll()).filter((screenshot) => imageHashes.has(screenshot.imageHash));
 
     return screenshots.map((screenshot, index) => {
+      // ファイル名: screenshot_SEQUENCE_TIMESTAMP.jpg
       const timestamp = new Date(screenshot.createdAt).toISOString().replace(/[:.]/g, '-');
-      const filename = `screenshot_${screenshot.eventSequence.toString().padStart(6, '0')}_${timestamp}.jpg`;
-
       return {
-        index,
-        filename,
-        imageHash: screenshot.imageHash,
-        captureType: screenshot.captureType,
-        eventSequence: screenshot.eventSequence,
-        timestamp: screenshot.timestamp,
-        createdAt: screenshot.createdAt,
-        displayInfo: screenshot.displayInfo,
-        fileSizeBytes: screenshot.imageBlob.size,
+        imageBlob: screenshot.imageBlob,
+        entry: {
+          index,
+          filename: `screenshot_${screenshot.eventSequence.toString().padStart(6, '0')}_${timestamp}.jpg`,
+          imageHash: screenshot.imageHash,
+          captureType: screenshot.captureType,
+          eventSequence: screenshot.eventSequence,
+          timestamp: screenshot.timestamp,
+          createdAt: screenshot.createdAt,
+          displayInfo: screenshot.displayInfo,
+          fileSizeBytes: screenshot.imageBlob.size,
+        },
       };
     });
   }
