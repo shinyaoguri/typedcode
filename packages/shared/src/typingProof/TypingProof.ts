@@ -588,8 +588,8 @@ export class TypingProof {
    *
    * - 最後の cp から時間の条件 (既定 10 秒) を過ぎた、または最後の cp が export のもの (`CheckpointManager.acceptsTrailingEvent`)
    * - 記録待ちのイベントがある、または時計が最後のイベントの時刻を過ぎていない。同じ時計の値で続けて記録すると、後の
-   *   イベントの時刻は先へ繰り上がる (`ensureMonotonicTimestamp`)。受領が末尾を先へ進めた直後に export すると、
-   *   `totalTypingTime` が最後のイベントの時刻に届かず、正直な proof が `event-metadata-mismatch` で落ちる
+   *   イベントの時刻は先へ繰り上がる (`ensureMonotonicTimestamp`) ので、受領を末尾に足すと、記録の時刻が時計からさらに
+   *   離れる
    */
   canRecordCheckpointReceipt(): boolean {
     const now = performance.now() - this.startTime;

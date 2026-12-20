@@ -173,8 +173,7 @@ async function buildSession(ops: readonly Op[]): Promise<ProofFile> {
     await recorder.recordEvent(input);
     content = next;
   }
-  // export は最後の打鍵より後。記録側は同じ時刻の打鍵を 0.001ms ずつ進めるので、時計を止めたまま
-  // export すると申告の totalTypingTime (export 時の経過) が最後の timestamp を下回って invalid になる
+  // export は最後の打鍵より後
   clockMs += EXPORT_DELAY_MS;
   const exported = await recorder.exportProof(content);
   recorder.dispose();
