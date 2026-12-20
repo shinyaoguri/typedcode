@@ -18,6 +18,7 @@ import { isProhibitedInputType } from './typingProof/InputTypeValidator.js';
 import {
   insertedCharCount,
   isBenignEditorInsert,
+  isExternalReplacement,
   isFlaggedBulkInsert,
   SessionProvenanceLedger,
 } from './typingProof/structuralEdit.js';
@@ -40,7 +41,7 @@ export type ProcessMomentKind =
   | 'largest-deletion' // 最大の削除 (書き直し)
   | 'largest-insertion' // 最大の一括挿入
   | 'focus-return-burst' // 離脱から戻った直後の大量入力
-  | 'external-input'; // 外部入力 (paste/drop 等、ADR-0005 の禁止 InputType)
+  | 'external-input'; // 外部入力 (paste/drop 等の ADR-0005 の禁止 InputType と、外部から貼った文字列での置換)
 
 /** 制作過程の見どころ 1 件。イベント index で現場 (シークバー) に飛べる。 */
 export interface ProcessKeyMoment {
@@ -283,10 +284,12 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
     // 外部入力 = ペースト/ドロップ等の禁止 InputType (正規な editor 補完は除く)、または
     // AI/スニペットによる複数行の一括投入 (replaceContent/insertText は禁止型ではないので
     // 明示的に拾う)。後者は「コード全体を Tab で一気に入れる」類を記録・検出するため。
-    // replay と乖離した contentSnapshot (#175: 挿入イベント無しの全文差し替え) も同扱い。
+    // replay と乖離した contentSnapshot (#175: 挿入イベント無しの全文差し替え) と、外部から貼った文字列での
+    // 置換 (#1143。編集 1 件ごとに、コードに入った文字数を数える) も同扱い。
     if (
       (event.inputType && isProhibitedInputType(event.inputType) && !isBenignEditorInsert(event)) ||
       isFlaggedBulkInsert(event, sessionDerived) ||
+      isExternalReplacement(event) ||
       divergentSnapshot
     ) {
       externalInputCount++;
