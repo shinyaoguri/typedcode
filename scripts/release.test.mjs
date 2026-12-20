@@ -7,7 +7,8 @@
  * 使い捨ての git リポジトリを組み立てて CLI を実際に打って確かめる。beta が読む Deploy の run は
  * RELEASE_DEPLOY_RUNS_FILE で差し替える。正式版の昇格・patch・タグの位置の検証 (#844) は純関数で決め、
  * promote / patch / verify-tag の CLI も同じ足場で打つ。2 月・8 月のメンテナンス期間中に main から何回も出す形
- * (#1106) は、期間の中と外の日付で同じ CLI を打ち分けて確かめる。末尾で deploy.yml と release.yml の条件も固定する。
+ * (#1106) は、期間の中と外の日付で同じ CLI を打ち分けて確かめる。末尾で deploy.yml・publish-app.yml・release.yml の条件も
+ * 固定する (どの ref でどの環境の job が走るか・環境ごとの値が別の環境の値に落ちないかは、GitHub の式を評価して見る。#845)。
  */
 
 import assert from 'node:assert/strict';
@@ -1203,7 +1204,84 @@ function jobSteps(workflowText, job) {
 const triggerLines = (workflowText, trigger) =>
   section(section(workflowText.split('\n'), /^on:\s*$/, 0), new RegExp(`^ {2}${trigger}:`), 2);
 
-describe('deploy.yml publishes each app, and sends only release and patch tags to production, by workflow_dispatch on the tag ref', () => {
+/**
+ * GitHub Actions の式 (`if:` の値か `${{ }}` の中身) を評価する。ワークフローが使っている分だけを持つ:
+ * 文字列・`!`・`==`・`!=`・`&&`・`||` と、contains・startsWith・format・cancelled。`&&` と `||` は GitHub と同じく
+ * 値そのものを返し、無いコンテキストは空文字になる。知らない関数は throw する (黙って真偽を決めない)。
+ * 文字列の比較は GitHub と同じく大文字と小文字を区別しない。
+ */
+function evaluateExpression(expression, context) {
+  const tokens = expression.match(/'(?:[^']|'')*'|&&|\|\||==|!=|[!(),]|[\w.-]+/g) ?? [];
+  let at = 0;
+  const peek = () => tokens[at];
+  const expect = (token) => {
+    if (tokens[at++] !== token) throw new Error(`式を読めない (${token} が無い): ${expression}`);
+  };
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const functions = {
+    contains: (text, part) => String(text).toLowerCase().includes(String(part).toLowerCase()),
+    startsWith: (text, prefix) => String(text).toLowerCase().startsWith(String(prefix).toLowerCase()),
+    format: (template, ...args) => template.replace(/\{(\d+)\}/g, (_, index) => String(args[index])),
+    cancelled: () => false,
+  };
+  const primary = () => {
+    const token = tokens[at++];
+    if (token === undefined) throw new Error(`式が途中で終わっている: ${expression}`);
+    if (token === '!') return !primary();
+    if (token === '(') {
+      const value = or();
+      expect(')');
+      return value;
+    }
+    if (token.startsWith("'")) return token.slice(1, -1).replaceAll("''", "'");
+    if (peek() === '(') {
+      at += 1;
+      const args = [];
+      while (peek() !== ')') {
+        args.push(or());
+        if (peek() === ',') at += 1;
+      }
+      expect(')');
+      if (!Object.hasOwn(functions, token)) throw new Error(`知らない関数 ${token}: ${expression}`);
+      return functions[token](...args);
+    }
+    if (/^\d+$/.test(token)) return Number(token);
+    return token.split('.').reduce((value, key) => value?.[key], context) ?? '';
+  };
+  const comparison = () => {
+    const left = primary();
+    if (peek() !== '==' && peek() !== '!=') return left;
+    const equal = tokens[at++] === '==';
+    return same(left, primary()) === equal;
+  };
+  const and = () => {
+    let value = comparison();
+    while (peek() === '&&') {
+      at += 1;
+      const right = comparison();
+      value = value ? right : value;
+    }
+    return value;
+  };
+  const or = () => {
+    let value = and();
+    while (peek() === '||') {
+      at += 1;
+      const right = and();
+      value = value || right;
+    }
+    return value;
+  };
+  const value = or();
+  if (at !== tokens.length) throw new Error(`式の残りを読めない (${tokens.slice(at).join(' ')}): ${expression}`);
+  return value;
+}
+
+/** 文字列の中の `${{ 式 }}` を評価した値に置き換える */
+const expandExpressions = (text, context) =>
+  text.replace(/\$\{\{\s*(.+?)\s*\}\}/g, (_, expression) => String(evaluateExpression(expression, context)));
+
+describe('deploy.yml publishes each app to the one environment that the ref names, by workflow_dispatch on the tag ref for beta and production', () => {
   const deploy = readWorkflow('deploy.yml');
 
   it('does not trigger on tag pushes', () => {
@@ -1231,6 +1309,7 @@ describe('deploy.yml publishes each app, and sends only release and patch tags t
     .map((job) => ({ job, ...jobWith(deploy, job) }));
   const productionJobs = publishJobs.filter((p) => p.environment === 'production');
   const stagingJobs = publishJobs.filter((p) => p.environment === 'staging');
+  const betaJobs = publishJobs.filter((p) => p.environment === 'beta');
 
   it('publishes each of editor, verify, author and workers to production in its own publish-app.yml job', () => {
     assert.deepEqual(productionJobs.map((p) => [p.job, p.app]).sort(), [
@@ -1239,7 +1318,88 @@ describe('deploy.yml publishes each app, and sends only release and patch tags t
       ['publish-production-verify', 'verify'],
       ['publish-production-workers', 'workers'],
     ]);
-    assert.equal(publishJobs.length, productionJobs.length + stagingJobs.length, JSON.stringify(publishJobs));
+    assert.equal(
+      publishJobs.length,
+      productionJobs.length + stagingJobs.length + betaJobs.length,
+      JSON.stringify(publishJobs)
+    );
+  });
+
+  /**
+   * そのイベントと ref で、前段 (test・check・e2e・各 gate) がすべて成功し、すべてのアプリを選んだときに走る公開の job。
+   * gate が走らなかったときの needs は skipped になるが、それは `needs` の見張りの役目なので、ここでは `if:` だけを見る
+   * (= gate が無くても ref だけで止まることを確かめる)。
+   */
+  const publishedEnvironments = (eventName, ref) => {
+    const gates = ['test', 'check', 'e2e', 'nightly-gate', 'release-gate', ...publishJobs.map((p) => p.job)];
+    const context = {
+      github: { event_name: eventName, ref, ref_name: ref.replace(/^refs\/(heads|tags)\//, '') },
+      needs: {
+        ...Object.fromEntries(gates.map((job) => [job, { result: 'success' }])),
+        'select-apps': { result: 'success', outputs: { apps: ',editor,verify,author,workers,' } },
+      },
+    };
+    return publishJobs.filter(({ job }) => evaluateExpression(jobIf(deploy, job), context)).map(({ job }) => job);
+  };
+  const allAppsOf = (environment) =>
+    ['author', 'editor', 'verify', 'workers'].map((app) => `publish-${environment}-${app}`);
+
+  for (const { eventName, ref, environment } of [
+    { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.0-beta.3', environment: 'beta' },
+    { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.1-beta.12', environment: 'beta' },
+    { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.0', environment: 'production' },
+    { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.3', environment: 'production' },
+    { eventName: 'workflow_dispatch', ref: 'refs/heads/main', environment: 'staging' },
+    { eventName: 'push', ref: 'refs/heads/main', environment: 'staging' },
+  ]) {
+    it(`publishes every app to ${environment} and to no other environment for ${eventName} on ${ref}`, () => {
+      assert.deepEqual(publishedEnvironments(eventName, ref).sort(), allAppsOf(environment));
+    });
+  }
+
+  for (const { eventName, ref } of [
+    { eventName: 'push', ref: 'refs/tags/v2027.2.0-beta.3' },
+    { eventName: 'push', ref: 'refs/tags/v2027.2.0' },
+    { eventName: 'workflow_dispatch', ref: 'refs/tags/v2027.2.0-rc.1' },
+    { eventName: 'workflow_dispatch', ref: 'refs/heads/v2027.2.0-beta.3' },
+    { eventName: 'workflow_dispatch', ref: 'refs/heads/release/2027.2' },
+    { eventName: 'push', ref: 'refs/heads/release/2027.2' },
+    { eventName: 'pull_request', ref: 'refs/pull/1/merge' },
+  ]) {
+    it(`publishes nothing for ${eventName} on ${ref}`, () => {
+      assert.deepEqual(publishedEnvironments(eventName, ref), []);
+    });
+  }
+
+  it('publishes each of editor, verify, author and workers to beta in its own publish-app.yml job', () => {
+    assert.deepEqual(betaJobs.map((p) => [p.job, p.app]).sort(), [
+      ['publish-beta-author', 'author'],
+      ['publish-beta-editor', 'editor'],
+      ['publish-beta-verify', 'verify'],
+      ['publish-beta-workers', 'workers'],
+    ]);
+  });
+
+  for (const app of ['workers', 'editor', 'verify', 'author']) {
+    it(`makes publish-beta-${app} wait for test, check and e2e to succeed`, () => {
+      const job = `publish-beta-${app}`;
+      const condition = jobIf(deploy, job);
+      for (const gate of ['test', 'check', 'e2e', 'select-apps']) {
+        assert.ok(jobNeeds(deploy, job).includes(gate), `${job} の needs に ${gate} が無い`);
+      }
+      if (condition.includes('!cancelled()')) {
+        for (const gate of ['test', 'check', 'e2e']) {
+          assert.ok(condition.includes(`needs.${gate}.result == 'success'`), `${job}: ${gate} の成功を要求していない`);
+        }
+      }
+    });
+  }
+
+  it('validates the Worker config of every environment with a dry run before any publish', () => {
+    const dryRuns = jobSteps(deploy, 'check')
+      .map((step) => /npm run (deploy:\w+) -w @typedcode\/workers -- --dry-run/.exec(step.text)?.[1])
+      .filter(Boolean);
+    assert.deepEqual(dryRuns.sort(), ['deploy:beta', 'deploy:production', 'deploy:staging']);
   });
 
   for (const job of ['nightly-gate', 'release-gate', ...productionJobs.map((p) => p.job)]) {
@@ -1277,7 +1437,7 @@ describe('deploy.yml publishes each app, and sends only release and patch tags t
     });
   }
 
-  for (const environment of ['staging', 'production']) {
+  for (const environment of ['staging', 'beta', 'production']) {
     it(`publishes the editor to ${environment} after the workers, also when the workers are not selected`, () => {
       const job = `publish-${environment}-editor`;
       assert.ok(jobNeeds(deploy, job).includes(`publish-${environment}-workers`), job);
@@ -1301,6 +1461,111 @@ describe('deploy.yml publishes each app, and sends only release and patch tags t
       environment.some((line) => /^ {6}name: \$\{\{ inputs\.environment \}\}\s*$/.test(line)),
       environment.join('\n')
     );
+  });
+});
+
+describe('publish-app.yml gives every environment its own values', () => {
+  const publishApp = readWorkflow('publish-app.yml');
+  const publishSteps = jobSteps(publishApp, 'publish');
+  const STAGING_PAGES = {
+    verify: 'https://staging.verify-project.pages.dev',
+    author: 'https://staging.author-project.pages.dev',
+  };
+  const EXPECTED = {
+    staging: {
+      url: 'https://staging.typedcode.pages.dev',
+      branch: 'staging',
+      VERIFY_ORIGIN: STAGING_PAGES.verify,
+      AUTHOR_ORIGIN: STAGING_PAGES.author,
+      CHECK_ORIGINS: 'https://staging.typedcode.pages.dev',
+      CHECK_DENIED_ORIGINS: '',
+      build: 'Build (staging API)',
+      retention: '30',
+    },
+    beta: {
+      url: 'https://beta.typedcode.dev',
+      branch: 'beta',
+      VERIFY_ORIGIN: 'https://verify-beta.typedcode.dev',
+      AUTHOR_ORIGIN: 'https://author-beta.typedcode.dev',
+      CHECK_ORIGINS: 'https://beta.typedcode.dev',
+      CHECK_DENIED_ORIGINS: 'https://staging.typedcode.pages.dev,https://typedcode.dev,https://typedcode.pages.dev',
+      build: 'Build (beta API)',
+      retention: '30',
+    },
+    production: {
+      url: 'https://typedcode.dev',
+      branch: 'main',
+      VERIFY_ORIGIN: 'https://verify.typedcode.dev',
+      AUTHOR_ORIGIN: 'https://author.typedcode.dev',
+      CHECK_ORIGINS: 'https://typedcode.dev,https://typedcode.pages.dev',
+      CHECK_DENIED_ORIGINS: '',
+      build: 'Build (production API)',
+      retention: '90',
+    },
+  };
+  const contextFor = (environment, app) => ({
+    inputs: { app, environment },
+    vars: { CLOUDFLARE_VERIFY_PROJECT_NAME: 'verify-project', CLOUDFLARE_AUTHOR_PROJECT_NAME: 'author-project' },
+    secrets: { CLOUDFLARE_PROJECT_NAME: 'editor-project' },
+  });
+  /** `<key>: <値>` の行の値を、その環境とアプリで評価したもの (同じキーの行はすべて) */
+  const values = (key, environment, app = 'editor') =>
+    publishApp
+      .split('\n')
+      .map((line) => new RegExp(`^ +${key}: (.*)$`).exec(line)?.[1])
+      .filter((value) => value !== undefined)
+      .map((value) => expandExpressions(value, contextFor(environment, app)));
+
+  for (const [environment, expected] of Object.entries(EXPECTED)) {
+    it(`uses the ${environment} URL, Pages branch, check origins and retention for ${environment}`, () => {
+      const pages = values('command', environment).find((command) => command.startsWith('pages deploy'));
+      assert.deepEqual(
+        {
+          url: values('url', environment),
+          branch: /--branch=(\S+)/.exec(pages)?.[1],
+          VERIFY_ORIGIN: values('VERIFY_ORIGIN', environment),
+          AUTHOR_ORIGIN: values('AUTHOR_ORIGIN', environment),
+          CHECK_ORIGINS: values('CHECK_ORIGINS', environment, 'workers'),
+          CHECK_DENIED_ORIGINS: values('CHECK_DENIED_ORIGINS', environment, 'workers'),
+          retention: [...new Set(values('retention-days', environment))],
+        },
+        {
+          url: [expected.url],
+          branch: expected.branch,
+          VERIFY_ORIGIN: [expected.VERIFY_ORIGIN],
+          AUTHOR_ORIGIN: [expected.AUTHOR_ORIGIN],
+          CHECK_ORIGINS: [expected.CHECK_ORIGINS],
+          CHECK_DENIED_ORIGINS: [expected.CHECK_DENIED_ORIGINS],
+          retention: [expected.retention],
+        }
+      );
+    });
+
+    it(`builds for ${environment} in the ${expected.build} step only`, () => {
+      const builds = publishSteps
+        .filter((step) => /^ {6}- name: Build \(/.test(step.text))
+        .filter((step) => evaluateExpression(step.if, contextFor(environment, 'editor')))
+        .map((step) => /- name: (.+)/.exec(step.text)[1]);
+      assert.deepEqual(builds, [expected.build]);
+    });
+
+    it(`accepts ${environment} as an environment`, () => {
+      const guard = publishSteps.find((step) => step.text.includes('case "$TARGET_ENV" in'));
+      const accepted = /case "\$TARGET_ENV" in\s+([\w|]+)\)/.exec(guard.text)[1].split('|');
+      assert.ok(accepted.includes(environment), accepted.join(', '));
+    });
+  }
+
+  it('points the beta build at the beta origins and names the beta tag as its version', () => {
+    const { text } = publishSteps.find((step) => step.text.includes('- name: Build (beta API)'));
+    for (const line of [
+      'VITE_VERIFY_URL: https://verify-beta.typedcode.dev',
+      'VITE_EDITOR_URL: https://beta.typedcode.dev',
+      'VITE_AUTHOR_URL: https://author-beta.typedcode.dev',
+      'TYPEDCODE_VERSION: ${{ github.ref_name }}',
+    ]) {
+      assert.ok(text.includes(line), `${line} が無い:\n${text}`);
+    }
   });
 });
 
@@ -1329,7 +1594,7 @@ describe('release.yml creates beta prereleases, promotes and patches, one run at
     assert.doesNotMatch(creates[0].text, /--prerelease/);
   });
 
-  for (const job of ['promote', 'patch']) {
+  for (const job of ['beta', 'promote', 'patch']) {
     for (const command of ['gh release create', 'gh workflow run deploy.yml']) {
       it(`skips "${command}" in the ${job} job on a dry run`, () => {
         const steps = jobSteps(release, job).filter((step) => step.text.includes(command));
@@ -1337,6 +1602,25 @@ describe('release.yml creates beta prereleases, promotes and patches, one run at
         for (const step of steps) assert.ok(step.if?.includes('!inputs.dry_run'), step.text);
       });
     }
+  }
+
+  it('starts the beta deploy on the ref of the tag after creating the prerelease, and only when a tag was created', () => {
+    const steps = jobSteps(release, 'beta');
+    const create = steps.findIndex((step) => step.text.includes('gh release create'));
+    const start = steps.findIndex((step) => step.text.includes('gh workflow run deploy.yml --ref "$TAG"'));
+
+    assert.ok(create >= 0 && start > create, `create=${create} start=${start}`);
+    assert.equal(steps[start].if, steps[create].if);
+  });
+
+  for (const job of ['beta', 'promote', 'patch']) {
+    it(`lets the ${job} job start another workflow with the default token`, () => {
+      const permissions = section(jobLines(release, job), /^ {4}permissions:\s*$/, 4);
+      assert.ok(
+        permissions.some((line) => /^ {6}actions: write\s*$/.test(line)),
+        permissions.join('\n')
+      );
+    });
   }
 
   it('has a top-level concurrency group', () => {

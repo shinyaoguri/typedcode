@@ -23,6 +23,13 @@ const result = await verifyProof(JSON.parse(proofJson), {
 if (result.decision !== 'accepted') console.log(result.reasons);
 ```
 
+`officialTrustSnapshot()` は、既定では本番の Worker の鍵 (と手元の開発用の鍵) だけを時刻の証拠に数えます。他の環境の鍵は、次の項目で 1 つずつ足します。どちらも既定は `false` で、互いに独立です (片方を足しても、もう片方の環境の鍵は数えません)。足さない環境の鍵で署名された証拠は「無い」扱いになり、失敗にはなりません。
+
+| 項目 | 足す鍵 |
+|---|---|
+| `allowStagingKeys` | staging の Worker の鍵 (#321) |
+| `allowBetaKeys` | beta 環境 (https://beta.typedcode.dev) の Worker の鍵 (#845) |
+
 `decision` は次の 4 つです。
 
 | 値 | 意味 |

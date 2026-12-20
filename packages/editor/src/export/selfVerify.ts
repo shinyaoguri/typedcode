@@ -31,7 +31,7 @@ export function isSpecResultConsistent(result: SpecVerificationResult): boolean 
 }
 
 /**
- * proof を検証する。信頼する鍵は registry の全体で、環境も区別しない (staging を含む): これは利用者自身の proof の
+ * proof を検証する。信頼する鍵は registry の全体で、環境も区別しない (staging と beta を含む): これは利用者自身の proof の
  * 整合の自己点検で、受理の判断ではない (時刻の証拠に数える環境を決めるのは検証器 = verify / verify-cli の役目)。
  * `evaluationTime` は呼び出し側が渡す (隠れた時計に頼らない)。
  */

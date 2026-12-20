@@ -55,11 +55,15 @@ function sessionTokenUntrustedMessage(failure: RootAnchorFailure): string {
 }
 
 /**
- * 信頼しない環境の鍵の keyId をカンマ区切りで並べる (#321)。registry の値だが、issue の message は
- * ResultPanel が `escapeHtml` を通して描画する。
+ * 信頼しない環境の鍵の、環境の名前と keyId (#321 / #845)。複数はカンマ区切りで並べる。registry の値だが、issue の
+ * message は ResultPanel が `escapeHtml` を通して描画する。環境の無いエントリ (型を通らない JSON の registry) は
+ * verify-cli と同じく `unlabeled`。
  */
-function untrustedKeyIds(keys: readonly UntrustedEnvironmentKey[]): string {
-  return keys.map((k) => k.keyId).join(', ');
+function untrustedKeyParams(keys: readonly UntrustedEnvironmentKey[]): { environment: string; keyId: string } {
+  return {
+    environment: [...new Set(keys.map((k) => k.environment ?? 'unlabeled'))].join(', '),
+    keyId: keys.map((k) => k.keyId).join(', '),
+  };
 }
 
 /**
@@ -198,14 +202,15 @@ export class TrustCalculator {
           message: t('trust.issueAnchoringInvalid'),
         });
       } else if (verificationResult.signedCheckpointUntrustedKeys?.length) {
-        // #321: 署名 cp は検査を通ったが、このビルドが信頼しない環境 (staging) の鍵。証拠が無いのと同じ扱いの
+        // #321: 署名 cp は検査を通ったが、このビルドが信頼しない環境 (staging / beta) の鍵。証拠が無いのと同じ扱いの
         // warning (改ざんではない)。「署名 cp が無い」と読める文言は出さない。
         issues.push({
           component: 'anchoring',
           severity: 'warning',
-          message: t('trust.issueAnchoringUntrustedKeyEnvironment', {
-            keyId: untrustedKeyIds(verificationResult.signedCheckpointUntrustedKeys),
-          }),
+          message: t(
+            'trust.issueAnchoringUntrustedKeyEnvironment',
+            untrustedKeyParams(verificationResult.signedCheckpointUntrustedKeys)
+          ),
         });
       } else if (!verificationResult.signedCheckpointAnchored) {
         issues.push({
@@ -261,15 +266,13 @@ export class TrustCalculator {
       !verificationResult.rootAnchored &&
       !verificationResult.exam?.present
     ) {
-      // #321: token は正しく署名されているが、このビルドが信頼しない環境 (staging) の鍵。root 未アンカーの
+      // #321: token は正しく署名されているが、このビルドが信頼しない環境 (staging / beta) の鍵。root 未アンカーの
       // warning と同じ重さで、「token が無い」と読める文言の代わりに理由を出す。
       issues.push({
         component: 'anchoring',
         severity: 'warning',
         message: verificationResult.rootAnchorUntrustedKey
-          ? t('trust.issueRootUntrustedKeyEnvironment', {
-              keyId: untrustedKeyIds([verificationResult.rootAnchorUntrustedKey]),
-            })
+          ? t('trust.issueRootUntrustedKeyEnvironment', untrustedKeyParams([verificationResult.rootAnchorUntrustedKey]))
           : t('trust.issueRootNotAnchored'),
       });
     }

@@ -25,6 +25,7 @@ vi.mock('@typedcode/shared/checkpoint', async (importOriginal) => {
 });
 
 import worker from '../index.js';
+import { wranglerVar } from './wranglerConfig.js';
 
 type TestEnv = Parameters<typeof worker.fetch>[1];
 
@@ -243,6 +244,7 @@ describe('handleSessionStart with a Turnstile testing-key result (#660)', () => 
   // ALLOWED_ORIGINS が無い行は hostname 照合が飛ぶので、testing key の拒否だけが 403 の理由になる。
   it.each([
     ['production', 'production', PRODUCTION_ALLOWED_ORIGINS],
+    ['the one of wrangler.beta.toml', wranglerVar('beta', 'ENVIRONMENT'), undefined],
     ['unset', undefined, undefined],
     ['an unknown value', 'preview', undefined],
   ])(

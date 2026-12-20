@@ -207,15 +207,43 @@ describe('TrustCalculator.calculate — level determination', () => {
     it('names the staging key as the reason the root is unanchored instead of a missing token', () => {
       const messages = calc(stagingSigned()).issues.map((i) => i.message);
 
-      expect(messages).toContain(t('trust.issueRootUntrustedKeyEnvironment', { keyId: 'tcp-202606-0e46c9' }));
+      expect(messages).toContain(
+        t('trust.issueRootUntrustedKeyEnvironment', { environment: 'staging', keyId: 'tcp-202606-0e46c9' })
+      );
       expect(messages).not.toContain(t('trust.issueRootNotAnchored'));
     });
 
     it('names the staging key as the reason the checkpoints do not anchor instead of missing checkpoints', () => {
       const messages = calc(stagingSigned()).issues.map((i) => i.message);
 
-      expect(messages).toContain(t('trust.issueAnchoringUntrustedKeyEnvironment', { keyId: 'tcp-202606-0e46c9' }));
+      expect(messages).toContain(
+        t('trust.issueAnchoringUntrustedKeyEnvironment', { environment: 'staging', keyId: 'tcp-202606-0e46c9' })
+      );
       expect(messages).not.toContain(t('trust.issueAnchoringMissing'));
+    });
+  });
+
+  describe('evidence signed by a beta key in a build that does not trust beta (#845)', () => {
+    /** beta 環境の Worker と正直にやり取りした proof を、本番のビルドで見た結果 */
+    const betaSigned = () =>
+      ({
+        ...healthyResult(),
+        rootAnchored: false,
+        rootAnchorUntrustedKey: { keyId: 'tcp-202612-beta01', environment: 'beta' },
+        signedCheckpointAnchored: false,
+        signedCheckpointValid: undefined,
+        signedCheckpointUntrustedKeys: [{ keyId: 'tcp-202612-beta01', environment: 'beta' }],
+      }) as VerificationResultData;
+
+    it('names beta, not staging, as the environment of the key in both warnings', () => {
+      const anchoring = calc(betaSigned()).issues.filter((i) => i.component === 'anchoring');
+
+      expect(anchoring.map((i) => i.severity)).toEqual(['warning', 'warning']);
+      for (const { message } of anchoring) {
+        expect(message).toContain('beta');
+        expect(message).toContain('tcp-202612-beta01');
+        expect(message).not.toContain('staging');
+      }
     });
   });
 

@@ -66,7 +66,7 @@ workspace のライブラリはアプリのビルドに取り込む。SDK の外
 
 - タグの付け方 (beta 版・正式版・patch) と、production へ出る契機が正式版への昇格と `release/A.B` の patch だけであることは、ADR-0055 のまま変えない。この ADR が決めるのは公開の単位 (アプリ + 環境) である。
 - 分割後の構成へ production を切り替えるのは、分割を含む最初の正式版のときにする。`release/A.B` はそのブランチが持つ `deploy.yml` で配信されるので、旧構成の正式版が現役の間は、旧構成の Pages プロジェクトと Environment `production` の secrets を残す。
-- beta 環境 (#845) は、アプリ別の origin と Pages (#808) の後に足す。
+- beta 環境 (#845) は、アプリ別の origin と Pages (#808) の後に足す。公開の単位は staging・production と同じアプリ + 環境で、Pages は同じプロジェクトの `beta` の alias を使う (形は ADR-0055 の決定 7)。
 - アプリを指定する公開を、昇格・patch の手順とどう組み合わせるかは [#859](https://github.com/shinyaoguri/typedcode/issues/859) の着手時に決める。
 
 ### 3. URL と origin の移行

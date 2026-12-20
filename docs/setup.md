@@ -279,7 +279,7 @@ CI が `wrangler` を使ってデプロイするので、適切な権限の API 
 | `CLOUDFLARE_ACCOUNT_ID` | account ID |
 | `CLOUDFLARE_PROJECT_NAME` | Cloudflare Pages のプロジェクト名 (**M3 で作成**したもの) |
 
-> **`CLOUDFLARE_API_TOKEN` は repo level に置かない**。preview / staging / production で同一 token を共用すると、PR プレビュー (= fork や任意ブランチから走り得る) でも本番デプロイ権限を持つ token が露出する。**Environment secret として環境ごとに分け**、production token は production Environment (承認ゲート配下) に置く。
+> **`CLOUDFLARE_API_TOKEN` は repo level に置かない**。preview / staging / beta / production で同一 token を共用すると、PR プレビュー (= fork や任意ブランチから走り得る) でも本番デプロイ権限を持つ token が露出する。**Environment secret として環境ごとに分け**、production token は production Environment (承認ゲート配下) に置く。
 >
 > PR のコードを走らせる job (`deploy.yml` の `build-preview`) にはトークンを渡さない (#582)。`build-preview` は secrets を持たない `preview` 環境で build して artifact に上げるだけで、staging のトークンで `pages deploy` するのは PR のコードを checkout しない `deploy-preview.yml` (workflow_run) の方。
 >
@@ -333,6 +333,28 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
 
 - **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-staging-*` (publish-app.yml) と `restore.yml` (保存済みの成果物への復旧。#1105)、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: staging` 経由でトークンを取り出せる (#582)
 
+#### Environment `beta` (承認不要、beta 形のタグ `v*-beta.N` の ref の `workflow_dispatch` でのみ動作。#845)
+- Secrets:
+
+  | Secret | 値 |
+  |---|---|
+  | `CLOUDFLARE_API_TOKEN` | **beta 専用 token**。Pages:Edit + 対象 beta Worker への権限に絞る (本番 Worker 編集権限は付けない) |
+  | `VITE_API_URL` | beta Worker の URL (`https://typedcode-api-beta.<your-subdomain>.workers.dev`) |
+  | `VITE_TURNSTILE_SITE_KEY` | beta 用の Turnstile widget (M3) の Site Key。公開テストキーは使わない (beta の Worker はテストキーの結果を拒否する) |
+
+- **Deployment branches and tags** → **Selected branches and tags** で、**tag rule `v*-beta.*` だけ**を許す。使うのは beta タグの ref の `publish-beta-*` (publish-app.yml) だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: beta` 経由でトークンを取り出せる
+- Pages:Edit はアカウント単位でしか絞れないので、このトークンは本番の Pages のプロジェクトにも書ける (staging のトークンと同じ。#582)。承認の無い環境に置くトークンなので、上の tag rule を必ず入れる
+
+```bash
+gh api -X PUT repos/<owner>/<repo>/environments/beta --input - <<'JSON'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+gh api -X POST repos/<owner>/<repo>/environments/beta/deployment-branch-policies -f name='v*-beta.*' -f type=tag
+gh secret set CLOUDFLARE_API_TOKEN --env beta       # 値は対話で貼る (コマンドに書かない)
+gh secret set VITE_API_URL --env beta
+gh secret set VITE_TURNSTILE_SITE_KEY --env beta
+```
+
 #### Environment `production` (承認ゲート付き、`v*` タグの ref の `workflow_dispatch` (公開) と main の ref の `restore.yml` (復旧。#1105) でのみ動作)
 - Secrets:
 
@@ -379,6 +401,7 @@ npx wrangler pages project create <author のプロジェクト名> --production
 | 環境 | editor | verify | author |
 |---|---|---|---|
 | production | `https://typedcode.dev` (カスタムドメイン) | `https://verify.typedcode.dev` (カスタムドメイン) | `https://author.typedcode.dev` (カスタムドメイン) |
+| beta | `https://beta.typedcode.dev` (カスタムドメイン) | `https://verify-beta.typedcode.dev` (カスタムドメイン) | `https://author-beta.typedcode.dev` (カスタムドメイン) |
 | staging | `https://staging.<editor のプロジェクト>.pages.dev` | `https://staging.<verify のプロジェクト>.pages.dev` | `https://staging.<author のプロジェクト>.pages.dev` |
 | PR の preview | `https://pr-<PR 番号>.<editor のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<verify のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<author のプロジェクト>.pages.dev` |
 
@@ -392,23 +415,41 @@ npx wrangler pages project create <author のプロジェクト名> --production
 npx wrangler pages project list
 ```
 
+### beta のカスタムドメイン (初回のみ。#845)
+
+beta は新しいプロジェクトを作らず、editor・verify・author の既存のプロジェクトへ `--branch=beta` で送る。`https://beta.<プロジェクト>.pages.dev` という alias になるので、そこへカスタムドメインを付ける ([Cloudflare の手順](https://developers.cloudflare.com/pages/how-to/custom-branch-aliases/))。3 つとも、次を行う。
+
+| プロジェクト | カスタムドメイン | CNAME の向き先 |
+|---|---|---|
+| editor | `beta.typedcode.dev` | `beta.<editor のプロジェクト>.pages.dev` |
+| verify | `verify-beta.typedcode.dev` | `beta.<verify のプロジェクト>.pages.dev` |
+| author | `author-beta.typedcode.dev` | `beta.<author のプロジェクト>.pages.dev` |
+
+1. 先に `beta` の branch への配信を 1 回成功させる (最初の beta 版の `publish-beta-*` が緑になればよい。配信後の検査は、その deploy の URL で見るので、カスタムドメインが無くても通る)
+2. ダッシュボードの Workers & Pages → プロジェクト → **Custom domains** → **Set up a custom domain** で、上の表のドメインを足して有効にする
+3. `typedcode.dev` のゾーンの DNS で、足したドメインの CNAME の向き先を `<プロジェクト>.pages.dev` から `beta.<プロジェクト>.pages.dev` へ変える。**プロキシ (オレンジの雲) は有効のままにする**。無効にすると、beta ではなく本番の branch が表示される
+4. 開いて About の版が `vYYYY.M.P-beta.N` になっていることを見る。正式版の番号が出たら、3 が効いていない
+
+2 から 3 までの間は、beta の URL が本番の配信物を返す。利用者に案内するのは 4 の後にする。beta の Worker が許す origin は `https://beta.typedcode.dev` だけなので、`https://beta.<editor のプロジェクト>.pages.dev` を直接開いても署名は受けられない。
+
 ### 環境ごとの KV ネームスペース作成
 
 ```bash
 cd packages/workers
 npx wrangler kv namespace create CHECKPOINT_SESSIONS_STAGING
+npx wrangler kv namespace create CHECKPOINT_SESSIONS_BETA
 npx wrangler kv namespace create CHECKPOINT_SESSIONS_PRODUCTION
 ```
 
-出力された 2 つの ID を [packages/workers/wrangler.staging.toml](../packages/workers/wrangler.staging.toml) / [packages/workers/wrangler.production.toml](../packages/workers/wrangler.production.toml) の `id = "..."` に貼り付け commit する (KV ID は秘密情報ではない)。
+出力された 3 つの ID を [packages/workers/wrangler.staging.toml](../packages/workers/wrangler.staging.toml) / [packages/workers/wrangler.beta.toml](../packages/workers/wrangler.beta.toml) / [packages/workers/wrangler.production.toml](../packages/workers/wrangler.production.toml) の `id = "..."` に貼り付け commit する (KV ID は秘密情報ではない)。
 
 > **授業・試験で使う環境は Cloudflare の Workers Paid が前提です。** `/api/checkpoint/sign` は 1 回の署名ごとに KV の read と write を 1 回ずつ使い、Free の KV write は 1 日 1,000 回までです (40 人の授業なら開始から数分で尽きます)。操作回数の式・上限表・枯渇時の挙動は [packages/workers/docs/kv.md の「KV の容量見積もりと枯渇時の挙動」](../packages/workers/docs/kv.md) を参照してください。個人で動作を試すだけなら Free でも動きます。
 
-### Turnstile widget (production のみ作成。staging と PR プレビューは公開テストキー)
+### Turnstile widget (production と beta に作成。staging と PR プレビューは公開テストキー)
 
-[Turnstile dashboard](https://dash.cloudflare.com/?to=/:account/turnstile) で **production widget** を作り、Domain に本番ドメインを許可する。**Site Key** を GitHub Environment `production` の Secret (M2 で投入)、**Secret Key** を後で wrangler secret で投入する。
+[Turnstile dashboard](https://dash.cloudflare.com/?to=/:account/turnstile) で **production widget** を作り、Domain に本番ドメインを許可する。**Site Key** を GitHub Environment `production` の Secret (M2 で投入)、**Secret Key** を後で wrangler secret で投入する。beta にも別の widget を作り (Domain は `beta.typedcode.dev`)、Site Key を Environment `beta` の Secret に、Secret Key を beta の Worker に入れる (利用者が使う環境なので、テストキーにしない)。
 
-staging と PR プレビューには widget を作らず、Cloudflare の公開テストキー (常に通る) を使う。Site Key `1x00000000000000000000AA` を Environment `staging` の Secret と `preview` の Variable に、Secret Key `1x0000000000000000000000000000000AA` を staging Worker の `TURNSTILE_SECRET_KEY` に入れる。headless のブラウザでは本物の Turnstile を安定して通せないので、main push ごとに staging の実 URL を E2E で通すためにこうしている。テストキーの siteverify は `hostname: "example.com"` を返すが、Worker は `ENVIRONMENT = "staging"` のときだけそれを通し、production では拒否する。代わりに、本物の Turnstile を通すのは production だけになる。根拠と代わりに失うものは [ADR-0049](adr/0049-staging-turnstile-testing-keys.md)。
+staging と PR プレビューには widget を作らず、Cloudflare の公開テストキー (常に通る) を使う。Site Key `1x00000000000000000000AA` を Environment `staging` の Secret と `preview` の Variable に、Secret Key `1x0000000000000000000000000000000AA` を staging Worker の `TURNSTILE_SECRET_KEY` に入れる。headless のブラウザでは本物の Turnstile を安定して通せないので、main push ごとに staging の実 URL を E2E で通すためにこうしている。テストキーの siteverify は `hostname: "example.com"` を返すが、Worker は `ENVIRONMENT = "staging"` のときだけそれを通し、beta と production では拒否する。代わりに、staging では本物の Turnstile を確かめられない (通すのは beta と production)。根拠と代わりに失うものは [ADR-0049](adr/0049-staging-turnstile-testing-keys.md)。
 
 ### Worker 個別シークレット投入
 
@@ -422,6 +463,11 @@ npx wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.staging.toml
 npx wrangler secret put CHECKPOINT_SIGNING_KEY_ID --config wrangler.staging.toml   # M4 で生成
 npx wrangler secret put CHECKPOINT_SIGNING_KEY_JWK --config wrangler.staging.toml  # M4 で生成
 
+# beta Worker (同じ 3 件、値は別物にする。Worker がまだ無いと、作ってよいか聞かれる)
+npx wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.beta.toml
+npx wrangler secret put CHECKPOINT_SIGNING_KEY_ID --config wrangler.beta.toml
+npx wrangler secret put CHECKPOINT_SIGNING_KEY_JWK --config wrangler.beta.toml
+
 # production Worker (同じ 3 件、値は別物にする)
 npx wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.production.toml
 npx wrangler secret put CHECKPOINT_SIGNING_KEY_ID --config wrangler.production.toml
@@ -430,12 +476,16 @@ npx wrangler secret put CHECKPOINT_SIGNING_KEY_JWK --config wrangler.production.
 
 ## M4. 環境ごとの署名鍵を登録
 
-staging と production で別の ECDSA-P256 鍵対を使うのが安全 (片方が漏れても他方が無事)。
+staging・beta・production で別の ECDSA-P256 鍵対を使う (1 つが漏れても他が無事。検証器も鍵の環境で信頼を分ける)。
 
 ```bash
 # staging 鍵
 npm run gen-checkpoint-key -w @typedcode/workers
 # → 出力された keyId / publicKey entry / privateKey JWK を控える
+
+# beta 鍵
+npm run gen-checkpoint-key -w @typedcode/workers
+# → 同上
 
 # production 鍵
 npm run gen-checkpoint-key -w @typedcode/workers
@@ -444,7 +494,7 @@ npm run gen-checkpoint-key -w @typedcode/workers
 
 それぞれ:
 
-1. **公開鍵 entry** を [packages/shared/src/checkpointKeys/registry.ts](../packages/shared/src/checkpointKeys/registry.ts) の `CHECKPOINT_PUBLIC_KEYS` 配列に **append** (既存エントリは削除しない、`status: 'active'` で追加)
+1. **公開鍵 entry** を [packages/shared/src/checkpointKeys/registry.ts](../packages/shared/src/checkpointKeys/registry.ts) の `CHECKPOINT_PUBLIC_KEYS` 配列に **append** (既存エントリは削除しない、`status: 'active'` で追加)。`environment` に、その鍵を使う環境 (`'staging'` / `'beta'` / `'production'`) を書く
 2. **keyId** と **privateKey JWK** を M3 の `npx wrangler secret put` で対応 Worker に投入
 3. commit & push (registry.ts 変更)
 
@@ -470,6 +520,8 @@ npm run doctor -- --maintainer
 - 各 Worker の secrets (`TURNSTILE_SECRET_KEY`, `CHECKPOINT_SIGNING_KEY_ID`, `CHECKPOINT_SIGNING_KEY_JWK`)
 - Cloudflare Pages プロジェクトの存在
 
+`beta` の Environment・KV・Worker はまだ検査しません (#1168)。`npx wrangler secret list --config wrangler.beta.toml` と、最初の beta 版の `publish-beta-*` の結果で確かめてください。
+
 これですべて ok なら、CI 経由のデプロイがフローします。
 
 ### スモークテスト
@@ -487,9 +539,11 @@ GitHub Actions タブで:
 - ✓ `select-apps` と `publish-staging-workers` / `publish-staging-editor` / `publish-staging-verify` / `publish-staging-author` (Workers staging + editor・verify・author の Pages の staging エイリアス。アプリごとの job)
 - ✓ `e2e-staging`
 - ⊘ `build-preview` (skipped, push event のため。`Deploy Preview` workflow も PR の run ではないので skipped)
-- ⊘ `nightly-gate` / `release-gate` / `publish-production-*` (skipped, タグの ref の `workflow_dispatch` ではないため)
+- ⊘ `publish-beta-*` / `nightly-gate` / `release-gate` / `publish-production-*` (skipped, タグの ref の `workflow_dispatch` ではないため)
 
 すべて green なら、本番リリースは正式版の昇格 (`gh workflow run release.yml -f action=promote -f beta_tag=<beta タグ>`) か patch (`-f action=patch -f branch=release/A.B`) で、タグの ref の Deploy の run が承認待ちになります (手順は [CONTRIBUTING.md](../CONTRIBUTING.md)「リリース」「本番緊急修正」)。
+
+beta は、次の beta 版 (`gh workflow run release.yml`。既定の `action` が `beta`) が起こす Deploy の run で確かめます。`publish-beta-workers` / `publish-beta-editor` / `publish-beta-verify` / `publish-beta-author` が緑になり、`publish-staging-*` と `publish-production-*` が skipped なら設定できています。
 
 ## トラブルシューティング (CI)
 
@@ -520,6 +574,13 @@ PR の preview は、editor・verify・author をそれぞれのプロジェク�
 - タグのコミットの `deploy.yml` が `workflow_dispatch` を持つか。`workflow_dispatch` が入る前 (#844 より前) のコミットに打ったタグでは起こせない
 - タグの位置 (`release-gate` の `node scripts/release.mjs verify-tag` で拒否される): 正式版 `vA.B.0` は main の祖先、`.0` の後の版 `vA.B.P` は `vA.B.0` の子孫で、かつ main (メンテナンス期間中の昇格) か `release/A.B` (期間外の patch) の祖先であること
 - `production` Environment の Deployment branches/tags 制限に tag rule `v*` が含まれているか (branch のみに絞るとタグデプロイが拒否される)。
+
+### beta 版は出たのに beta 環境へ配信されない
+
+- `release.yml` の beta の run の summary に「beta 環境の配信を起こした」が出ているか。出ていなければ `gh workflow run deploy.yml --ref <beta タグ>` で起こす
+- `publish-beta-workers` が KV の ID で落ちるなら、`wrangler.beta.toml` の `id` が、配信先のアカウントの KV の ID になっているか (M3)
+- `environment` の保護規則で拒否されるなら、`beta` Environment の tag rule が `v*-beta.*` になっているか (M2)
+- 配信は緑なのに https://beta.typedcode.dev が正式版を返すなら、DNS の CNAME の向き先かプロキシの設定 (M3 の「beta のカスタムドメイン」)
 
 ### 本番デプロイが Pages の preview 扱いになる
 

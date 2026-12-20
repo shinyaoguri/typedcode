@@ -311,7 +311,7 @@ interface CheckpointData {
 **Workers 側処理** (`/api/checkpoint/sign`):
 1. スキーマ検証
 2. **sessionStartToken 検証 (ADR-0027)**: 同送された token の ECDSA 署名を registry で検証し、`token.payload.sessionId === input.sessionId` を要求 (KV read より前。無認証リクエストに KV コストを払わない)
-2a. **token の鍵の環境 (#321)**: token の鍵 (registry のエントリ) の `environment` が、この Worker の署名鍵 (`CHECKPOINT_SIGNING_KEY_ID` のエントリ) の `environment` と一致しなければ 401 `TOKEN_INVALID` (KV read より前。どちらかに環境が無ければ一致としない)。registry には production と staging の鍵が並ぶので、これが無いと本番の Worker が staging の Worker の発行した token で署名する。署名鍵が registry に無いときはここで判定せず、署名鍵のガード (500) が止める
+2a. **token の鍵の環境 (#321)**: token の鍵 (registry のエントリ) の `environment` が、この Worker の署名鍵 (`CHECKPOINT_SIGNING_KEY_ID` のエントリ) の `environment` と一致しなければ 401 `TOKEN_INVALID` (KV read より前。どちらかに環境が無ければ一致としない)。registry には production・staging・beta の鍵が並ぶので、これが無いと本番の Worker が staging や beta の Worker の発行した token で署名する。署名鍵が registry に無いときはここで判定せず、署名鍵のガード (500) が止める
 2b. **token の最大有効期間 (#227)**: `now - token.payload.issuedAt > SESSION_TOKEN_MAX_AGE_MS` (30 日) なら 401 `TOKEN_EXPIRED` (KV read より前)。この検査は sign 経路だけで行い、検証器 (`verifySessionStartToken`) は age を見ない (採点時に過去の proof が落ちないように)。未来の `issuedAt` は弾かない
 3. KV から `session:{sessionId}:{tabId}` を取得
 3a. **record が無いとき (#1010)**: `checkpointIndex > 0` なのに record が無ければ、署名も保存もせず 409 `SESSION_RECORD_MISSING` (body に `serverTimestamp` = 今の時刻)。期限切れか、別コロへの伝播の遅れで起こる。editor は最後の署名の `serverTimestamp` との差が 1 時間以内なら再送し、超えていればそのタブの署名を止める
@@ -1349,7 +1349,7 @@ typing-proof@2 の検証器 (#1141) は、同じ検査を同じ順に行う。�
 
 verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `verifyProofBySpec` に渡す (`@typedcode/verifier` 経由。#1123)。`unsupported` / `malformed` は検査を実施していない結果として拒否する (CLI は exit 1。§6.3 の「版の扱い」)。
 
-- **信頼**: 鍵は registry (`CHECKPOINT_PUBLIC_KEYS`) を絞らずに渡し、時刻証拠に数える環境の範囲を `trustedCheckpointKeyEnvironments` で渡す (staging は `--allow-staging-keys` のときだけ入る。範囲の外の鍵の証拠は legacy と同じく「無い」扱いで、合否を落とさない。#987)。出題者鍵は `EXAM_AUTHORITY_KEYS`。評価時刻は実行時の時刻 (結果に写すだけ)。任意の鍵を信頼させるフラグ・環境変数は無い
+- **信頼**: 鍵は registry (`CHECKPOINT_PUBLIC_KEYS`) を絞らずに渡し、時刻証拠に数える環境の範囲を `trustedCheckpointKeyEnvironments` で渡す (staging は `--allow-staging-keys`、beta は `--allow-beta-keys` のときだけ入る。範囲の外の鍵の証拠は legacy と同じく「無い」扱いで、合否を落とさない。#987)。出題者鍵は `EXAM_AUTHORITY_KEYS`。評価時刻は実行時の時刻 (結果に写すだけ)。任意の鍵を信頼させるフラグ・環境変数は無い
 - **結果の写し方**: legacy 1.2.0 の結果は `detail.legacyProof` (`verifyProofFile` の結果そのもの) を使う。新仕様は共通の結果を、既存の出力 (三層保証・`--result-json`・exit code) が読む `FullVerificationResult` と同じ形に写して、後半は legacy と同じコードを通す。**legacy より甘くしない**: 自由文を読まず `checks` の `status` / `code` だけから写し、問題束縛を除く `fail` が 1 つでもあれば整合性は落ち (`申告の language` の書き換えは `metadata`、`posw.iterations` の書き換えは `chain` に出る)、`valid` は整合性・問題束縛・受理ポリシーのすべてが通ったときだけ true。共通の結果に無い値 (`errorAt`・署名 cp の個別の結果) は作らない。post-hoc の照合 (`detail.signedCheckpoints.temporal`、§4.11) はそのまま写し、三層保証の Timeline は legacy と同じく `postHocSuspected` で決まる (#939)。署名 cp が検査を通ったのに `temporal` が無い結果だけは、照合していないものを「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` で止める (安全網。試験の `exam-t0` は束縛の検証済みが条件なので影響しない)。verify (Web) も同じ規則で写す (#934)
 - **問題パッケージ**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様のパッケージで、`specVersion: 2` なら `exam-package@2`、それ以外は `exam-package@1` として読む。無ければ legacy の `.tcexam`。読めなくても別の版で読み直さない)。新仕様の proof の束縛は `problemBinding` の 1 つの検査で、段ごとの合否は出さない。パッケージを渡したのに束縛しない組み合わせ (exam ブロックの無い proof・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ) は失敗にする
 - **出力**: `--- Details ---` に仕様と言語の切り替えの履歴 (チェーンの `languageSet` から導いた `[{sequence, language}]`)。`--result-json` の各要素に `spec` と `languageHistory` を足す (既存の項目は変えない。legacy の履歴は null)
@@ -1470,7 +1470,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - 漏洩発覚時の対処: `revokedAt` を設定して registry に残す。`serverTimestamp < revokedAt` の envelope は warning 付きで trust、`>=` は fail。配布済みの verify / verify-cli は再リリースまで旧 registry のまま
 - registry の日時は手書きなので **parse 不能な entry は信頼しない** (fail-closed)。typo は `__tests__/registryFormat.test.ts` が CI で止める (厳密 ISO-8601 UTC・実在する日時・`revoked` なら `revokedAt` 必須)
 - 鍵ローテーション: 新旧並走運用 (新鍵 validFrom = 旧鍵 validUntil)
-- **鍵の環境 (#321)**: registry (`checkpointKeys/registry.ts`) の各エントリは `environment: 'production' | 'staging'` を必ず持つ (`registryFormat.test.ts` が強制)。localKeys.ts (gitignore 済み) の鍵は `checkpointKeys/index.ts` が `development` にする。staging の Worker は main への push ごとに自動デプロイされ、鍵の管理水準も本番より低いので、検証器は既定で `production` と `development` の鍵だけを時刻証拠 (token による root のアンカー・署名 cp) に数える。staging の鍵を数えるのは verify-cli の `--allow-staging-keys` と、`TYPEDCODE_TRUST_STAGING_KEYS=true` でビルドした verify (deploy.yml の staging と PR プレビューのビルド) だけ。範囲は shared の `trustedCheckpointKeyEnvironments` が決める。数えない証拠は「無い」扱いで、整合性・総合の `valid` は落とさない (§6.2 Layer 1 / Layer 6)。署名は全鍵で検証するので、署名の壊れた staging の証拠は従来どおり失敗。仕様別の入口 (`verifyProofBySpec`) は範囲を `trust.checkpointKeyEnvironments` で必ず受け取り、どの仕様の proof でも同じ扱いにする (§6.5.3。#987)。Worker は自分の署名鍵と同じ環境の鍵の token だけを受け付ける (§4.6 手順 2a)。`/api/checkpoint/public-keys` は各鍵の `environment` も返す
+- **鍵の環境 (#321 / #845)**: registry (`checkpointKeys/registry.ts`) の各エントリは `environment: 'production' | 'staging' | 'beta'` を必ず持つ (`registryFormat.test.ts` が強制)。localKeys.ts (gitignore 済み) の鍵は `checkpointKeys/index.ts` が `development` にする。staging の Worker は main への push ごとに、beta の Worker は beta 版ごとに、承認なしで自動デプロイされ、鍵の管理水準も本番より低いので、検証器は既定で `production` と `development` の鍵だけを時刻証拠 (token による root のアンカー・署名 cp) に数える。staging の鍵を数えるのは verify-cli の `--allow-staging-keys` と、`TYPEDCODE_TRUST_STAGING_KEYS=true` でビルドした verify (staging と PR プレビューのビルド) だけ。beta の鍵を数えるのは verify-cli の `--allow-beta-keys` と、`TYPEDCODE_TRUST_BETA_KEYS=true` でビルドした verify (beta のビルド) だけ。2 つの許可は独立で、staging の許可は beta の鍵を、beta の許可は staging の鍵を数えない。範囲は shared の `trustedCheckpointKeyEnvironments` が決める。数えない証拠は「無い」扱いで、整合性・総合の `valid` は落とさない (§6.2 Layer 1 / Layer 6)。署名は全鍵で検証するので、署名の壊れた staging や beta の証拠は従来どおり失敗。仕様別の入口 (`verifyProofBySpec`) は範囲を `trust.checkpointKeyEnvironments` で必ず受け取り、どの仕様の proof でも同じ扱いにする (§6.5.3。#987)。Worker は自分の署名鍵と同じ環境の鍵の token だけを受け付ける (§4.6 手順 2a)。`/api/checkpoint/public-keys` は各鍵の `environment` も返す
 
 ---
 
@@ -1485,10 +1485,10 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
    ```
    出力 ID を `packages/workers/wrangler.toml` の対応箇所に投入
 2. **本番鍵生成**: `npm run gen-checkpoint-key -w @typedcode/workers`
-   - 出力された公開鍵 entry を `packages/shared/src/checkpointKeys/registry.ts` に append し、`environment` (`production` か `staging`) を書いて PR レビュー (§8.4)
+   - 出力された公開鍵 entry を `packages/shared/src/checkpointKeys/registry.ts` に append し、`environment` (`production` か `staging` か `beta`) を書いて PR レビュー (§8.4)
    - 秘密鍵 JWK を `wrangler secret put CHECKPOINT_SIGNING_KEY_JWK`
    - keyId を `wrangler secret put CHECKPOINT_SIGNING_KEY_ID`
-3. **デプロイ**: `npm run deploy:production -w @typedcode/workers` (staging は `deploy:staging`。通常は CI 経由。`deploy` 単体は誤実行防止でエラー終了する)
+3. **デプロイ**: `npm run deploy:production -w @typedcode/workers` (staging は `deploy:staging`、beta は `deploy:beta`。通常は CI 経由。`deploy` 単体は誤実行防止でエラー終了する)
 
 ### 9.2. ローカル開発セットアップ (各開発者)
 

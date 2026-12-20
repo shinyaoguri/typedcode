@@ -204,7 +204,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
 |---|---|---|
 | `SCHEMA_INVALID` | 400 | リクエスト body のスキーマ違反 |
 | `TOKEN_REQUIRED` | 401 | `sessionStartToken` が無い |
-| `TOKEN_INVALID` | 401 | トークンの署名 / 鍵レジストリ / 形式が不正、またはトークンの鍵の環境がこの Worker の署名鍵の環境と違う (staging の token を本番の Worker に送った、など。#321) |
+| `TOKEN_INVALID` | 401 | トークンの署名 / 鍵レジストリ / 形式が不正、またはトークンの鍵の環境がこの Worker の署名鍵の環境と違う (staging や beta の token を本番の Worker に送った、など。#321) |
 | `TOKEN_SESSION_MISMATCH` | 401 | トークンの `sessionId` がリクエストの `sessionId` と不一致 |
 | `TOKEN_EXPIRED` | 401 | トークンの `issuedAt` から 30 日 (`SESSION_TOKEN_MAX_AGE_MS`) を超えている |
 | `NON_MONOTONIC` | 409 | `checkpointIndex` が単調増加していない |
@@ -242,7 +242,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
 }
 ```
 
-`environment` は鍵を運用する環境 (`production` / `staging`。手元の開発用の鍵は `development`) です (#321)。registry には本番と staging の鍵が並び、検証器は既定で本番の鍵だけを時刻証拠に数えます。
+`environment` は鍵を運用する環境 (`production` / `staging` / `beta`。手元の開発用の鍵は `development`) です (#321 / #845)。registry には運用する環境の鍵が並び、検証器は既定で本番の鍵だけを時刻証拠に数えます。
 
 注: キャッシュは HTTP の `Cache-Control: public, max-age=3600` に一本化している (body に TTL のフィールドは無い)。verify / verify-cli / editor はこの endpoint を使わず、registry をビルド時に shared へ同梱する (鍵の追加・revoke の反映は再ビルド・再リリース)。
 
@@ -279,6 +279,7 @@ npm run dev       # ローカルサーバ起動
 
 ```bash
 npm run deploy:staging     # staging Worker にデプロイ (wrangler.staging.toml)
+npm run deploy:beta        # beta Worker にデプロイ (wrangler.beta.toml。通常は CI 経由)
 npm run deploy:production  # 本番 Worker にデプロイ (wrangler.production.toml。通常は CI 経由・承認ゲートあり)
 # `npm run deploy` 単体は dev config で本番名を上書きしないよう誤実行防止でエラー終了する
 ```
@@ -295,7 +296,7 @@ wrangler secret put CHECKPOINT_SIGNING_KEY_JWK
 
 ### wrangler.toml
 
-環境ごとに**設定ファイルを分けます** (`wrangler.toml` = ローカル dev / `wrangler.staging.toml` / `wrangler.production.toml`)。`[env.*]` ブロック方式は廃止済みです。ローカルの `wrangler.toml` は開発者ごとの KV ID を持つため skip-worktree で管理します。
+環境ごとに**設定ファイルを分けます** (`wrangler.toml` = ローカル dev / `wrangler.staging.toml` / `wrangler.beta.toml` / `wrangler.production.toml`)。`[env.*]` ブロック方式は廃止済みです。ローカルの `wrangler.toml` は開発者ごとの KV ID を持つため skip-worktree で管理します。
 
 ```toml
 name = "typedcode-api-dev"   # ローカル dev。本番と同名にしない

@@ -85,6 +85,8 @@ interface Options {
   examPackageV1?: unknown;
   /** staging の鍵を時刻証拠に数えるか (#987)。web は staging ビルドの値、CLI は `--allow-staging-keys` */
   trustStagingKeys?: boolean;
+  /** beta の鍵を時刻証拠に数えるか (#845)。web は beta ビルドの値、CLI は `--allow-beta-keys` */
+  trustBetaKeys?: boolean;
   /**
    * 受理方針 (CLI の `--require-*` と SDK の `policy`)。Web の経路には受理方針を渡す口が無いので、`webConclusion` は読まない
    * (使うケースは `cliConclusion` だけを呼ぶ)。`acceptedSpecs` は CLI に無いので除く
@@ -127,6 +129,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
         }),
     ...(options.manifest ? { manifest: options.manifest } : {}),
     ...(options.trustStagingKeys !== undefined ? { trustStagingKeys: options.trustStagingKeys } : {}),
+    ...(options.trustBetaKeys !== undefined ? { trustBetaKeys: options.trustBetaKeys } : {}),
     ...(options.examPackageV1 !== undefined ? { examPackageV1: options.examPackageV1 } : {}),
   });
   const assurance = deriveAssuranceForResult(result);
@@ -162,7 +165,10 @@ async function expectSdkAgreesWithCli(
   cliValid: boolean,
   options: Options & { examPackage?: unknown } = {}
 ): Promise<ProofResult> {
-  const official = officialTrustSnapshot({ allowStagingKeys: options.trustStagingKeys === true });
+  const official = officialTrustSnapshot({
+    allowStagingKeys: options.trustStagingKeys === true,
+    allowBetaKeys: options.trustBetaKeys === true,
+  });
   const result = await verifyWithSdk(proof, {
     trust:
       options.keys === false
@@ -194,6 +200,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
         }),
     ...(options.manifest ? { examPackage: options.manifest } : {}),
     allowStagingKeys: options.trustStagingKeys,
+    allowBetaKeys: options.trustBetaKeys,
     ...(options.examPackageV1 !== undefined ? { examPackage: options.examPackageV1 } : {}),
     requireRootAnchor: options.policy?.requireRootAnchor,
     requireAnchorDensity: options.policy?.requireAnchorDensity,
@@ -375,11 +382,10 @@ describe('a new-spec proof signed by a staging key (#987)', () => {
   it('raises the same anchoring warnings as a legacy proof signed by a staging key', async () => {
     const result = await inProduction();
     const anchoring = TrustCalculator.calculate(result, undefined).issues.filter((i) => i.component === 'anchoring');
-    const { keyId } = untrusted();
 
     expect(anchoring.map((i) => [i.severity, i.message])).toEqual([
-      ['warning', t('trust.issueAnchoringUntrustedKeyEnvironment', { keyId })],
-      ['warning', t('trust.issueRootUntrustedKeyEnvironment', { keyId })],
+      ['warning', t('trust.issueAnchoringUntrustedKeyEnvironment', untrusted())],
+      ['warning', t('trust.issueRootUntrustedKeyEnvironment', untrusted())],
     ]);
   });
 
@@ -388,6 +394,35 @@ describe('a new-spec proof signed by a staging key (#987)', () => {
 
     expect(report.signedCount).toBeGreaterThan(0);
     expect(report.validCount).toBe(report.signedCount);
+  });
+});
+
+describe('a new-spec proof signed by a beta key (#845)', () => {
+  const betaKeys = (): CheckpointPublicKey[] => CHECKPOINT_KEYS.map((key) => ({ ...key, environment: 'beta' }));
+  const untrusted = () => ({ keyId: CHECKPOINT_KEYS[0]!.keyId, environment: 'beta' });
+
+  it.each([
+    { build: 'the production build and the default verify-cli', trust: {} },
+    { build: 'the staging build and --allow-staging-keys', trust: { trustStagingKeys: true } },
+  ])('stays valid without a time anchor in $build', async ({ trust }) => {
+    const { web, cli } = await bothConclusions(load('session'), 'fast', { checkpointKeys: betaKeys(), ...trust });
+
+    expect(web).toEqual(cli);
+    expect({ valid: web.valid, temporal: web.temporal, untrustedKeys: web.untrustedKeys }).toEqual({
+      valid: true,
+      temporal: 'unanchored',
+      untrustedKeys: [untrusted(), [untrusted()]],
+    });
+  });
+
+  it('is anchored in the beta build, exactly like verify-cli --allow-beta-keys', async () => {
+    const { web, cli } = await bothConclusions(load('session'), 'fast', {
+      checkpointKeys: betaKeys(),
+      trustBetaKeys: true,
+    });
+
+    expect(web).toEqual(cli);
+    expect({ valid: web.valid, temporal: web.temporal }).toEqual({ valid: true, temporal: 'anchored' });
   });
 });
 

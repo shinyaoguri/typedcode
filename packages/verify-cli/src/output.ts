@@ -602,8 +602,17 @@ function formatProcessSummary(p: ProcessSummary): string[] {
   return lines;
 }
 
-/** 信頼しない環境の鍵の証拠を数えるためのフラグの案内 (#321) */
 const ALLOW_STAGING_HINT = 'pass --allow-staging-keys to count staging keys';
+const ALLOW_BETA_HINT = 'pass --allow-beta-keys to count beta keys';
+
+/**
+ * 信頼しない環境の鍵の証拠を数えるためのフラグの案内 (#321 / #845)。beta の鍵は `--allow-beta-keys`、それ以外は
+ * `--allow-staging-keys`。両方が混じるときは両方を出す (片方のフラグではもう片方の鍵は数えない)。
+ */
+function allowKeysHint(keys: readonly UntrustedEnvironmentKey[]): string {
+  const hints = keys.map((k) => (k.environment === 'beta' ? ALLOW_BETA_HINT : ALLOW_STAGING_HINT));
+  return [...new Set(hints)].join('; ');
+}
 
 /**
  * 信頼しない環境の鍵の書き出し (#321)。例: `a staging key (tcp-202606-0e46c9)`。keyId と環境は registry の値だが、
@@ -755,9 +764,9 @@ export function formatResult(result: VerificationOutput): string {
       // #329: token はあるが検証できない。「token が無い」と出すと事実に反する。keyId は proof 由来。
       lines.push(`Root anchor: ${c('red', 'UNTRUSTED')} (${describeRootAnchorFailure(result.rootAnchorFailure)})`);
     } else if (result.rootAnchorUntrustedKey) {
-      // #321: token は正しく署名されているが、信頼しない環境 (staging) の鍵。改ざんでも失敗でもない。
+      // #321: token は正しく署名されているが、信頼しない環境 (staging / beta) の鍵。改ざんでも失敗でもない。
       lines.push(
-        `Root anchor: ${c('yellow', 'unanchored')} (session start token is signed by ${describeUntrustedKeys([result.rootAnchorUntrustedKey])} — not counted as a time anchor; ${ALLOW_STAGING_HINT})`
+        `Root anchor: ${c('yellow', 'unanchored')} (session start token is signed by ${describeUntrustedKeys([result.rootAnchorUntrustedKey])} — not counted as a time anchor; ${allowKeysHint([result.rootAnchorUntrustedKey])})`
       );
     } else {
       lines.push(`Root anchor: ${c('yellow', 'unanchored')} (no session start token — offline fabrication possible)`);
@@ -767,9 +776,9 @@ export function formatResult(result: VerificationOutput): string {
   const sc = evaluated ? result.signedCheckpoints : undefined;
   if (sc) {
     if (!sc.anchored && sc.untrustedKeys && sc.untrustedKeys.length > 0) {
-      // #321: 署名 cp は検査を通ったが、信頼しない環境 (staging) の鍵。時刻証拠に数えない (失敗ではない)。
+      // #321: 署名 cp は検査を通ったが、信頼しない環境 (staging / beta) の鍵。時刻証拠に数えない (失敗ではない)。
       lines.push(
-        `Anchoring:   ${c('yellow', 'unavailable')} (signed checkpoints are signed by ${describeUntrustedKeys(sc.untrustedKeys)} — not counted as time anchors; ${ALLOW_STAGING_HINT})`
+        `Anchoring:   ${c('yellow', 'unavailable')} (signed checkpoints are signed by ${describeUntrustedKeys(sc.untrustedKeys)} — not counted as time anchors; ${allowKeysHint(sc.untrustedKeys)})`
       );
     } else if (!sc.anchored) {
       lines.push(`Anchoring:   ${c('yellow', 'unavailable')} (no signed checkpoints)`);
@@ -1010,7 +1019,7 @@ ${c('cyan', 'Usage:')}
                    [--exam-package <file.tcexam>] [--submitted-at <ISO>]
                    [--require-anchor-density] [--require-root-anchor]
                    [--require-signed-checkpoints] [--require-final-anchor]
-                   [--allow-staging-keys]
+                   [--allow-staging-keys] [--allow-beta-keys]
                    [--analysis-json <out.json>] [--result-json <out.json>]
                    [--analysis-bundle <out.json>]
                    [--aggregate-bundle <out.json>]
@@ -1049,6 +1058,10 @@ ${c('cyan', 'Options:')}
                    local development keys) anchor the timeline, and staging-signed
                    evidence is reported as "unanchored" without failing the proof. Use it
                    only for proofs made against the staging deployment.
+  --allow-beta-keys
+                   The same for beta keys (#845): use it only for proofs made with the
+                   beta release (https://beta.typedcode.dev). The two flags are
+                   independent; neither one counts the other environment's keys.
   --require-signed-checkpoints
                    Fail (exit 1) when the proof has no signed checkpoint at all (#296).
                    Off by default (no signed checkpoint is only "Anchoring: unavailable").

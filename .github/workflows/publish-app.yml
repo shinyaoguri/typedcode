@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       environment:
-        description: 公開先の環境 (staging / production)。同じ名前の GitHub Environment の secrets と承認を使う
+        description: 公開先の環境 (staging / beta / production)。同じ名前の GitHub Environment の secrets と承認を使う
         required: true
         type: string
     outputs:
@@ -54,7 +54,7 @@ jobs:
     # ログの伏せ字 (***) が混ざり URL が壊れ得る。
     environment:
       name: ${{ inputs.environment }}
-      url: ${{ inputs.app == 'editor' && (inputs.environment == 'production' && 'https://typedcode.dev' || 'https://staging.typedcode.pages.dev') || '' }}
+      url: ${{ inputs.app == 'editor' && (inputs.environment == 'production' && 'https://typedcode.dev' || inputs.environment == 'beta' && 'https://beta.typedcode.dev' || 'https://staging.typedcode.pages.dev') || '' }}
       deployment: ${{ inputs.app == 'editor' }}
     concurrency:
       group: publish-${{ inputs.app }}-${{ inputs.environment }}
@@ -84,8 +84,8 @@ jobs:
             *) echo "::error::app は editor / verify / author / workers のどれか (受け取った値: $APP)"; exit 1 ;;
           esac
           case "$TARGET_ENV" in
-            staging|production) ;;
-            *) echo "::error::environment は staging / production のどちらか (受け取った値: $TARGET_ENV)"; exit 1 ;;
+            staging|beta|production) ;;
+            *) echo "::error::environment は staging / beta / production のどれか (受け取った値: $TARGET_ENV)"; exit 1 ;;
           esac
 
       # verify と author の URL を組むのに使い、verify と author はその名前のプロジェクトへ送る
@@ -133,9 +133,9 @@ jobs:
         run: npm ci --include=optional
 
       # Pages の Cloudflare バンドルは VITE_API_URL・VITE_VERIFY_URL・VITE_EDITOR_URL・VITE_AUTHOR_URL が baked-in なので、
-      # 環境ごとに build する (staging build と production build が別物)。staging と production で step を分け、
-      # 環境ごとに渡す値を step の本文に固定する (scripts/checkpoint-key-trust.test.mjs が production の step に
-      # TYPEDCODE_TRUST_STAGING_KEYS が無いことを読む)。
+      # 環境ごとに build する (staging・beta・production の build は別物)。環境ごとに step を分け、渡す値を step の本文に
+      # 固定する (scripts/checkpoint-key-trust.test.mjs が、production の step に TYPEDCODE_TRUST_STAGING_KEYS と
+      # TYPEDCODE_TRUST_BETA_KEYS が無く、staging と beta の step には自分の環境の分だけがあることを読む)。
       - name: Build (staging API)
         if: inputs.app != 'workers' && inputs.environment == 'staging'
         run: npm run build -w "@typedcode/$APP"
@@ -150,6 +150,23 @@ jobs:
           # staging の Worker が署名した proof を、このビルドの verify では時刻証拠に数える (#321)。
           # production のビルドには渡さない (本番の verify は staging の鍵を信頼しない)
           TYPEDCODE_TRUST_STAGING_KEYS: 'true'
+
+      - name: Build (beta API)
+        if: inputs.app != 'workers' && inputs.environment == 'beta'
+        run: npm run build -w "@typedcode/$APP"
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          # 互いの origin は beta のカスタムドメイン (Pages の beta の alias に付ける。docs/setup.md の M3)
+          VITE_VERIFY_URL: https://verify-beta.typedcode.dev
+          VITE_EDITOR_URL: https://beta.typedcode.dev
+          VITE_AUTHOR_URL: https://author-beta.typedcode.dev
+          # beta のタグ名 (vYYYY.M.P-beta.N) が About の版になる (#845)
+          TYPEDCODE_VERSION: ${{ github.ref_name }}
+          # beta の Worker が署名した proof を、このビルドの verify では時刻証拠に数える (#845)。staging の鍵は数えず、
+          # production のビルドには渡さない (本番の verify は beta の鍵を信頼しない)
+          TYPEDCODE_TRUST_BETA_KEYS: 'true'
 
       - name: Build (production API)
         if: inputs.app != 'workers' && inputs.environment == 'production'
@@ -185,7 +202,8 @@ jobs:
           echo "$APP の dist: $(wc -l < "$manifest") ファイル、digest $digest"
 
       # dist と一覧をまとめて上げる (共通の親 packages/<app>/ からの相対で `dist/...` と `manifest.sha256` になる)。
-      # 保存期間は production を長く取る (次の正式版まで戻せるように)
+      # 保存期間は production を長く取る (次の正式版まで戻せるように)。beta は staging と同じ 30 日 (毎日出るので、戻すのは
+      # 前の beta タグの ref で deploy.yml を起こす。CONTRIBUTING.md「beta 環境」)
       - name: Upload the published build
         if: inputs.app != 'workers'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -211,6 +229,8 @@ jobs:
 
       # staging は --branch=staging で staging.<project>.pages.dev という stable URL になる (--branch=main は Pages
       # プロジェクトの production branch と衝突して production デプロイ扱いになるため使わない)。
+      # beta も同じく --branch=beta で beta.<project>.pages.dev という alias になり、利用者の入口のカスタムドメイン
+      # (https://beta.typedcode.dev など) はこの alias に付ける (docs/setup.md の M3)。
       # production は --branch=main (= Pages プロジェクトの production branch) を明示する。タグ checkout は detached HEAD に
       # なり branch 推定が効かないため、省略すると preview デプロイ扱いになって本番 URL が更新されない。
       # プロジェクト名: editor は secret の CLOUDFLARE_PROJECT_NAME、verify と author は最初の step で形を検査した variable
@@ -224,7 +244,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy packages/${{ inputs.app }}/dist --project-name=${{ inputs.app == 'editor' && secrets.CLOUDFLARE_PROJECT_NAME || inputs.app == 'verify' && vars.CLOUDFLARE_VERIFY_PROJECT_NAME || vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }} --branch=${{ inputs.environment == 'production' && 'main' || 'staging' }} --commit-hash=${{ github.sha }} --commit-message="${{ github.sha }}"
+          command: pages deploy packages/${{ inputs.app }}/dist --project-name=${{ inputs.app == 'editor' && secrets.CLOUDFLARE_PROJECT_NAME || inputs.app == 'verify' && vars.CLOUDFLARE_VERIFY_PROJECT_NAME || vars.CLOUDFLARE_AUTHOR_PROJECT_NAME }} --branch=${{ inputs.environment == 'production' && 'main' || inputs.environment == 'beta' && 'beta' || 'staging' }} --commit-hash=${{ github.sha }} --commit-message="${{ github.sha }}"
 
       # 配信 ID と、Pages の deployment の label を取り出す。wrangler-action の deployment-url はこの deploy の不変 URL
       # (`https://<label>.<project>.pages.dev`)。staging. の alias と違い、後続の push で別の deploy を指すようにならないので、
@@ -261,16 +281,18 @@ jobs:
       # editor の /verify と /author の転送先 (VERIFY_ORIGIN / AUTHOR_ORIGIN) は、ビルドに渡した VITE_VERIFY_URL / VITE_AUTHOR_URL
       # と同じ値。workers の CORS の Origin は利用者が開く editor の alias・custom domain のまま (Worker の ALLOWED_ORIGINS の
       # 検査なので、Pages の版に依らない。verify と author は Worker を呼ばないので ALLOWED_ORIGINS に足さない = ADR-0052 §3)。
+      # beta の Worker では、staging と production の editor の origin が通らないこと (CHECK_DENIED_ORIGINS) も見る (#845)。
       - name: Check the deployed app
         id: check
         run: node scripts/post-deploy-check.mjs
         env:
           CHECK_APP: ${{ inputs.app }}
           PAGES_URL: ${{ steps.pages-deploy.outputs.deployment-url }}
-          VERIFY_ORIGIN: ${{ inputs.environment == 'production' && 'https://verify.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_VERIFY_PROJECT_NAME) }}
-          AUTHOR_ORIGIN: ${{ inputs.environment == 'production' && 'https://author.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_AUTHOR_PROJECT_NAME) }}
+          VERIFY_ORIGIN: ${{ inputs.environment == 'production' && 'https://verify.typedcode.dev' || inputs.environment == 'beta' && 'https://verify-beta.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_VERIFY_PROJECT_NAME) }}
+          AUTHOR_ORIGIN: ${{ inputs.environment == 'production' && 'https://author.typedcode.dev' || inputs.environment == 'beta' && 'https://author-beta.typedcode.dev' || format('https://staging.{0}.pages.dev', vars.CLOUDFLARE_AUTHOR_PROJECT_NAME) }}
           API_URL: ${{ secrets.VITE_API_URL }}
-          CHECK_ORIGINS: ${{ inputs.environment == 'production' && 'https://typedcode.dev,https://typedcode.pages.dev' || 'https://staging.typedcode.pages.dev' }}
+          CHECK_ORIGINS: ${{ inputs.environment == 'production' && 'https://typedcode.dev,https://typedcode.pages.dev' || inputs.environment == 'beta' && 'https://beta.typedcode.dev' || 'https://staging.typedcode.pages.dev' }}
+          CHECK_DENIED_ORIGINS: ${{ inputs.environment == 'beta' && 'https://staging.typedcode.pages.dev,https://typedcode.dev,https://typedcode.pages.dev' || '' }}
 
       # 配信が済んだら、配信後検査が落ちても記録を残す (戻す先を探す手掛かりになる)。検査の結果も記録に入れる
       - name: Record the publish

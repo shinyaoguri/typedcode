@@ -39,7 +39,7 @@ const result = await verifyProofBySpec(
     mode: 'fast',
     trust: {
       checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
-      checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false }),
+      checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false, allowBeta: false }),
       examAuthorityKeys: EXAM_AUTHORITY_KEYS,
     },
     evaluationTime: new Date().toISOString(),
@@ -133,7 +133,7 @@ const result = await verifyProofBySpec(JSON.parse(proofJson), {
   mode: 'full',
   trust: {
     checkpointKeys: CHECKPOINT_PUBLIC_KEYS,
-    checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false }),
+    checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging: false, allowBeta: false }),
     examAuthorityKeys: EXAM_AUTHORITY_KEYS,
   },
   evaluationTime: '2026-11-20T00:00:00.000Z',

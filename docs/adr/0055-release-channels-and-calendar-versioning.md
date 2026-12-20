@@ -1,6 +1,6 @@
 # ADR-0055: リリースを main → beta → 正式版 (年 2 回) の 3 チャンネルにし、版を暦の形でタグから自動採番する
 
-- **Status**: Accepted (#842・#843・#844 で実装済み。残りは beta 環境の #845。[ADR-0028](0028-tag-based-github-flow.md) のうち「`v*` タグならどれでも production」「緊急修正は main へ fix → 即パッチタグ」「`release/*` の廃止」を置換。決定 2・5・6 は #844 の実装時に修正した (2026-11-20)。決定 1・2・5・6 のリリース月の扱い (正式版を 1 回だけ出す・`.0` の後は patch だけ) は [ADR-0065](0065-maintenance-month-releases.md) が改めた: 2 月・8 月のメンテナンス期間中は main の beta を何回でも昇格する (#1106))
+- **Status**: Accepted (#842〜#845 で実装済み。#845 で beta 環境の形を決定 7 に足した。[ADR-0028](0028-tag-based-github-flow.md) のうち「`v*` タグならどれでも production」「緊急修正は main へ fix → 即パッチタグ」「`release/*` の廃止」を置換。決定 2・5・6 は #844 の実装時に修正した (2026-11-20)。決定 1・2・5・6 のリリース月の扱い (正式版を 1 回だけ出す・`.0` の後は patch だけ) は [ADR-0065](0065-maintenance-month-releases.md) が改めた: 2 月・8 月のメンテナンス期間中は main の beta を何回でも昇格する (#1106))
 - **Date**: 2026-11-20
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#841 を閉じる PR)
@@ -148,6 +148,15 @@ main 1 本・PR は squash・main push で staging、という ADR-0028 の形�
 - beta で作った proof を採点で受け入れるかは、ここでは決めない (受理ポリシーは採点者のもの。[ADR-0043](0043-acceptance-policy-separated-from-integrity.md))。
 - 足すのは #808 (アプリ別の origin と Pages) の後にする。先に足すと、#808 で beta の配信先を分け直すことになる。
 
+実装の形 (2026-12-20 追補, [#845](https://github.com/shinyaoguri/typedcode/issues/845)):
+
+- **配信の契機**: `release.yml` の beta が、Release を作った後に beta タグの ref で `deploy.yml` を起こす。正式版の昇格と同じ形で、配信の定義はタグのコミットのものになる。test / check / e2e を通ってから、`publish-beta-<app>` が承認なしで出す。
+- **Pages**: プロジェクトは増やさず、editor・verify・author の既存のプロジェクトへ `--branch=beta` で送り、その alias にカスタムドメインを付ける。専用のプロジェクトを 3 つ足す案は、プロジェクトの名前・設定・トークンの権限がもう一組要り、分かれる中身 (origin と配信物) は同じなので採らない。代わりに、ブランチ名 `beta` は staging と同じく予約になる。
+- **ホスト名**: `beta.typedcode.dev` (editor)・`verify-beta.typedcode.dev`・`author-beta.typedcode.dev`。`verify.beta.typedcode.dev` のような 2 段のサブドメインは、Cloudflare の標準の証明書が覆わない。
+- **Worker**: `typedcode-api-beta`。許す origin は `https://beta.typedcode.dev` だけにする。Pages の alias (`*.typedcode.pages.dev`) は staging の Worker の許可に当たるので、beta では許さない。
+- **鍵の信頼**: registry の環境に `beta` を足し、許可を staging と独立にする ([ADR-0002](0002-signed-checkpoints-with-ecdsa-p256.md) の「beta の鍵」)。
+- **戻し方**: 前の beta タグの ref で `deploy.yml` を起こし直す。毎日出る環境なので、保存した成果物からの復旧 (`restore.yml`) は beta に広げない。
+
 ### 8. やめるもの
 
 - 版の bump の PR と、`CHANGELOG.md` の `[Unreleased]` を切る手順。
@@ -184,7 +193,7 @@ main 1 本・PR は squash・main push で staging、という ADR-0028 の形�
 - #842 (実装済み): 版をタグから導出し、変更履歴を断片にする。
 - #843 (実装済み): beta 版を日次で自動採番する。7 日の規則と停滞の検知を撤去する。
 - #844 (実装済み): 正式版の昇格と、patch の経路。`CONTRIBUTING.md`「リリース」「本番緊急修正」を書き換えた。merge の後にメンテナが `v1.5.0` と `v1.5.1` で通し稽古をする (決定 6)。
-- #845 (残り): beta 環境を足す (#808 の後)。
+- #845 (実装済み): beta 環境を足す (#808 の後)。使い始めるまでの Cloudflare・GitHub の設定は `docs/setup.md`、使い方は `CONTRIBUTING.md`「beta 環境」。
 - #840: 全体の完了条件。
 - 上の実装時に、`CONTRIBUTING.md`・`AGENTS.md`・`docs/setup.md`・`packages/workers/AGENTS.md` の現在の手順を更新する。この ADR の PR は、将来の構成を実装済みと書き換えない。
 - SDK の版は SemVer で、アプリのリリースと分ける (#813)。この ADR は扱わない。

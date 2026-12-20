@@ -97,7 +97,7 @@ export interface VerificationResultData {
    */
   rootAnchorFailure?: RootAnchorFailure;
   /**
-   * token の署名は検証できたが、鍵の環境 (このビルドが信頼しない staging) を信頼しなかったので root を
+   * token の署名は検証できたが、鍵の環境 (このビルドが信頼しない staging / beta) を信頼しなかったので root を
    * アンカーに数えなかった (#321。shared の `FullVerificationResult.rootAnchorUntrustedKey`)。`valid` は落ちない。
    */
   rootAnchorUntrustedKey?: UntrustedEnvironmentKey;
@@ -145,7 +145,7 @@ export interface VerificationResultData {
   signedCheckpointReason?: string;
   signedCheckpointAnchored?: boolean;
   /**
-   * 署名 cp は検査を通ったが、鍵の環境 (このビルドが信頼しない staging) を信頼しなかった (#321。shared の
+   * 署名 cp は検査を通ったが、鍵の環境 (このビルドが信頼しない staging / beta) を信頼しなかった (#321。shared の
    * `SignedCheckpointsVerificationResult.untrustedKeys`)。このとき `signedCheckpointAnchored` は false。
    */
   signedCheckpointUntrustedKeys?: UntrustedEnvironmentKey[];

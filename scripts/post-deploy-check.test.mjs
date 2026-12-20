@@ -458,6 +458,53 @@ describe('post-deploy checks of the Worker', () => {
       );
     });
   }
+  describe('with origins that the Worker must not allow (#845)', () => {
+    const DENIED = 'https://other-environment.test';
+    const config = { ...workersConfig, deniedOrigins: [DENIED] };
+    const toDenied = (_url, init) => init.headers?.Origin === DENIED;
+
+    it('passes when the preflight of a denied Origin carries no Access-Control-Allow-Origin', async () => {
+      const denied = [];
+      const result = await checkWorkers(
+        config,
+        fetchWith(toDenied, (res, url, init) => {
+          denied.push([url.pathname, init.method]);
+          res.headers.delete('Access-Control-Allow-Origin');
+        })
+      );
+
+      assert.deepEqual(result, { redirects: [], warnings: [] });
+      assert.deepEqual(denied, [['/api/checkpoint/sign', 'OPTIONS']]);
+    });
+
+    for (const allowed of [DENIED, '*']) {
+      it(`rejects a Worker that answers a denied Origin with Access-Control-Allow-Origin: ${allowed}`, async () => {
+        await assert.rejects(
+          checkWorkers(
+            config,
+            fetchWith(toDenied, (res) => {
+              res.headers.set('Access-Control-Allow-Origin', allowed);
+            })
+          ),
+          /CORS: https:\/\/other-environment\.test must not be allowed/
+        );
+      });
+    }
+
+    it('does not take a failed request for a denied Origin as proof that it is denied', async () => {
+      await assert.rejects(
+        checkWorkers(
+          config,
+          fetchWith(toDenied, () => new Response(null, { status: 503 }))
+        ),
+        /HTTP 503/
+      );
+    });
+
+    it('rejects an inexact denied Origin, which would look denied only because no browser sends it', async () => {
+      await assert.rejects(checkWorkers({ ...config, deniedOrigins: [`${DENIED}/`] }), /exact Origin/);
+    });
+  });
   it('rejects malformed health JSON, a missing API_URL and an empty or inexact Origin list', async () => {
     await assert.rejects(
       checkWorkers(
@@ -496,6 +543,28 @@ describe('checkApp selects the checks by CHECK_APP', () => {
       await assert.rejects(checkApp({ ...APP_ENV.editor, CHECK_APP: app }, fetchImpl), /CHECK_APP must be one of/);
       assert.deepEqual(calls, []);
     }
+  });
+
+  it('checks the Origins of CHECK_DENIED_ORIGINS as denied ones', async () => {
+    const env = { ...APP_ENV.workers, CHECK_DENIED_ORIGINS: 'https://staging.test, https://production.test' };
+    const denied = ['https://staging.test', 'https://production.test'];
+    const rejecting = fetchWith(
+      (_url, init) => denied.includes(init.headers?.Origin),
+      (res) => res.headers.delete('Access-Control-Allow-Origin')
+    );
+
+    await assert.doesNotReject(checkApp(env, rejecting));
+    // 既定の応答はどの Origin も許すので、渡した Origin を見ていれば落ちる
+    await assert.rejects(checkApp(env, recordingFetch().fetchImpl), /https:\/\/staging\.test must not be allowed/);
+  });
+
+  it('sends no extra preflight when CHECK_DENIED_ORIGINS is empty, as for staging and production', async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    await checkApp({ ...APP_ENV.workers, CHECK_DENIED_ORIGINS: '' }, fetchImpl);
+    assert.deepEqual(
+      calls.slice(1).map(([, init]) => init.headers.Origin),
+      workersConfig.origins
+    );
   });
 
   it('requires the variables of the selected app', async () => {

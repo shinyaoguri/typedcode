@@ -431,7 +431,7 @@ describe('evidence signed by a key of an untrusted environment (#987)', () => {
   const contextWith = (key: CheckpointPublicKey, allowStaging: boolean): Overrides => ({
     trust: {
       checkpointKeys: [key],
-      checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging }),
+      checkpointKeyEnvironments: trustedCheckpointKeyEnvironments({ allowStaging, allowBeta: false }),
       examAuthorityKeys: [],
     },
   });

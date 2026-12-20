@@ -12,7 +12,7 @@ Issue・チャット・運用メモに、次のものを書き写さない。
 - **セッションを特定できる値**: `sessionId` / `tabId`、KV のキー (`session:…` / `tabs:…`)、開始トークン、利用者名を含みうる提出ファイル名
 - **認証情報**: Turnstile の secret、署名鍵の JWK、Cloudflare / GitHub のトークン、試験の監督コード
 
-書き残してよいのは、日時 (分の単位)、環境 (staging / production)、エンドポイント、HTTP ステータスとエラーコード、ログの行の固定部分 (`[checkpoint] … failed:` と、続く例外のメッセージ)、件数、verify-cli の下に挙げる行 (`Root anchor:` / `Anchoring:` / `Timeline:` / `Total Events:` と、未署名の末尾の警告。どれも ID を含まない)。
+書き残してよいのは、日時 (分の単位)、環境 (staging / beta / production)、エンドポイント、HTTP ステータスとエラーコード、ログの行の固定部分 (`[checkpoint] … failed:` と、続く例外のメッセージ)、件数、verify-cli の下に挙げる行 (`Root anchor:` / `Anchoring:` / `Timeline:` / `Total Events:` と、未署名の末尾の警告。どれも ID を含まない)。
 
 KV の失敗のログ (`KV read failed` / `initial session record write failed` / `session record write failed (best-effort)`) は `sessionId` / `tabId` を出さない (`checkpoint.test.ts` の「keeps the sessionId and tabId out of the KV failure logs」が固定する)。不正形の record を読んだときの `[checkpoint] KV read failed: Error: malformed session record` も KV のキーを載せない (「rejects a malformed session record with 503 instead of throwing」が固定する)。
 
@@ -33,7 +33,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 ## 2. HTTP ステータスとログを集める
 
 - **ブラウザ** (再現できる利用者・自分のテスト用セッション): 開発者ツールの Network で `/api/session/start` と `/api/checkpoint/sign` のステータスと応答の本文 (`code`) を見る。editor は失敗した署名を backoff で再送し (1・2・4・8・16・30・60 秒…)、10 回で諦めて Console に `[SignedCheckpointService] giving up on checkpoint event=<N> after 10 attempts: HTTP <status> …` を出す。諦めた cp は未署名のまま proof に残る
-- **Worker のログ**: Cloudflare のダッシュボード → Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`) → Logs。staging / production は `[observability]` で全リクエストを記録している ([operations.md](operations.md))。メンテナの手元からは `npx wrangler tail --config wrangler.staging.toml` (production は `wrangler.production.toml`) でも読める
+- **Worker のログ**: Cloudflare のダッシュボード → Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`、beta は `typedcode-api-beta`) → Logs。どの環境も `[observability]` で全リクエストを記録している ([operations.md](operations.md))。メンテナの手元からは `npx wrangler tail --config wrangler.staging.toml` (beta は `wrangler.beta.toml`、production は `wrangler.production.toml`) でも読める
 - **429 の出どころ**: 応答に Worker の JSON (`{ "error", "code" }`) があれば Worker、無ければ Worker の手前で止まっている ([4](#4-http-429))
 
 ## 3. 保存エラー (KV)
@@ -60,7 +60,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 
 ## 5. 提出物の署名不足
 
-提出物 (export した ZIP) は verify-cli で見る。ビルド済みなら `node packages/verify-cli/dist/cli.js`、リポジトリからは `npx tsx packages/verify-cli/src/cli.ts`。staging で作った proof には `--allow-staging-keys` を付ける (付けないと staging の鍵の署名は時刻証拠に数えず、`unanchored` / `unavailable` と出る)。
+提出物 (export した ZIP) は verify-cli で見る。ビルド済みなら `node packages/verify-cli/dist/cli.js`、リポジトリからは `npx tsx packages/verify-cli/src/cli.ts`。staging で作った proof には `--allow-staging-keys`、beta で作った proof には `--allow-beta-keys` を付ける (付けないと、その環境の鍵の署名は時刻証拠に数えず、`unanchored` / `unavailable` と出る)。
 
 ```bash
 npx tsx packages/verify-cli/src/cli.ts <提出物.zip> --mode fast                       # 人が読む

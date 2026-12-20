@@ -1,0 +1,41 @@
+# beta 環境用 Wrangler 設定 (#845)。
+#
+# 使い方:
+#   wrangler deploy --config wrangler.beta.toml
+#
+# CI からは beta 版のタグ (v*-beta.N) の ref で起きた deploy.yml の publish-beta-workers ジョブが配信する
+# (release.yml が beta 版を作った後に起こす。承認は無い)。
+#
+# KV namespace ID はシークレットではない (Cloudflare API token なしではアクセス不能) ため、直接 commit する。
+# staging・production と必ず別の namespace を使う (同じ ID を書くと、署名セッションの記録が環境をまたいで混ざる)。
+#
+# Worker のシークレット (TURNSTILE_SECRET_KEY, CHECKPOINT_SIGNING_KEY_*) は
+# `wrangler secret put --config wrangler.beta.toml` で beta Worker に直接投入する。手順は docs/setup.md。
+
+name = "typedcode-api-beta"
+main = "src/index.ts"
+compatibility_date = "2025-12-26"
+
+# Workers Logs を有効化 (運用時の観測性)。head_sampling_rate=1 で全リクエスト記録。
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[vars]
+ENVIRONMENT = "beta"
+# CORS 許可オリジン (Turnstile の hostname の照合にも使う)。beta の editor のカスタムドメインだけを許可する。Pages の alias
+# (beta.<project>.pages.dev) は入れない: 利用者に案内するのはカスタムドメインで、alias は staging の wildcard
+# (https://*.typedcode.pages.dev) に当たるため、どちらの Worker の利用者かが origin で決まらなくなる。
+ALLOWED_ORIGINS = "https://beta.typedcode.dev"
+
+# 必須シークレット宣言 (wrangler secret put で投入)。未設定だと deploy 時にエラー。
+[secrets]
+required = [
+  "TURNSTILE_SECRET_KEY",
+  "CHECKPOINT_SIGNING_KEY_ID",
+  "CHECKPOINT_SIGNING_KEY_JWK",
+]
+
+[[kv_namespaces]]
+binding = "CHECKPOINT_SESSIONS"
+id = "b8f0fd0a3cd14a1c8cd37839e29e509b"

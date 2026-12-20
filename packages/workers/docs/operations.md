@@ -23,21 +23,22 @@ wrangler の設定、シークレットの宣言、ローカルの立ち上げ�
 
 詳細は [packages/workers/README.md](../README.md) を参照。
 
-## デプロイ環境 (3 系統)
+## デプロイ環境 (4 系統)
 
 | 環境 | wrangler 設定 | トリガ | Worker 名 |
 |---|---|---|---|
 | dev (ローカル) | `wrangler.toml` (skip-worktree) | `npm run dev` | (local) |
 | staging | `wrangler.staging.toml` | **main push → CI 自動** | `typedcode-api-staging` |
+| beta | `wrangler.beta.toml` | **beta 版のタグ (日次) → タグの ref の workflow_dispatch → CI 自動** (#845) | `typedcode-api-beta` |
 | production | `wrangler.production.toml` | **正式版の昇格・patch → タグの ref の workflow_dispatch → CI 承認待ち** | `typedcode-api` |
 
-- staging / production の wrangler config は KV ID も含めて HEAD に直接 commit されている (KV namespace ID は CF API token なしではアクセス不能なので実質的にシークレットではない)
+- staging / beta / production の wrangler config は KV ID も含めて HEAD に直接 commit されている (KV namespace ID は CF API token なしではアクセス不能なので実質的にシークレットではない)
 - ローカル `wrangler.toml` は各開発者の dev KV ID を保持 (skip-worktree のため commit されない)
-- staging Worker は別名 (`typedcode-api-staging`) として登録され、production と完全独立
+- staging と beta の Worker は別名 (`typedcode-api-staging` / `typedcode-api-beta`) として登録され、production と完全独立。KV・署名鍵・secret も環境ごとに別
 
 ### CI デプロイの前提 (GitHub Environments + Secrets)
 
-GitHub repo の Settings → Environments に **2 つの環境** を作成:
+GitHub repo の Settings → Environments に **3 つの環境** を作成 (作り方の全文は [docs/setup.md](../../../docs/setup.md) の M2):
 
 **Repo level (Settings → Secrets and variables → Actions)**
 - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PROJECT_NAME` (環境共通)
@@ -49,20 +50,26 @@ GitHub repo の Settings → Environments に **2 つの環境** を作成:
   - `VITE_API_URL` — staging Workers の URL (ビルド時に bundle に baked-in)
   - `VITE_TURNSTILE_SITE_KEY` — Cloudflare の公開テスト用 site key `1x00000000000000000000AA` (ADR-0049)
 
+**Environment `beta`** (承認なし、beta 形のタグの ref だけ。**Deployment branches and tags** を tag rule `v*-beta.*` に絞る)
+- Secrets:
+  - `CLOUDFLARE_API_TOKEN` — **beta 専用** (Pages:Edit + beta Worker のみ。本番 Worker 権限なし)
+  - `VITE_API_URL` — beta Workers の URL
+  - `VITE_TURNSTILE_SITE_KEY` — beta 用の widget の site key (テストキーは使わない。beta の Worker は拒否する)
+
 **Environment `production`** (Required reviewers 設定推奨 = 承認待ち)
 - Secrets:
   - `CLOUDFLARE_API_TOKEN` — **本番専用** (承認ゲート配下なので Approve を経ないと使われない)
   - `VITE_API_URL` — 本番 Workers の URL
   - `VITE_TURNSTILE_SITE_KEY` — 本番 Turnstile site key
-- **Protection rule**: Required reviewers に 1 名以上 (自分でもよい) → main push 時に Actions タブで手動承認が必要になる
+- **Protection rule**: Required reviewers に 1 名以上 (自分でもよい) → 正式版と patch のタグの ref の配信で、Actions タブでの手動承認が必要になる
 
 > deploy job は全て `environment:` を宣言済みなので、Environment secret は同名 repo secret を**自動上書き**する。ワークフロー変更は不要。
 
-(KV namespace ID は wrangler.{staging,production}.toml に直接 commit するので環境 secret には入れない)
+(KV namespace ID は wrangler.{staging,beta,production}.toml に直接 commit するので環境 secret には入れない)
 
 ### Workers 個別 secrets (Wrangler 経由)
 
-`wrangler secret put` は Worker 名ごとに別管理。staging と production で別々に投入:
+`wrangler secret put` は Worker 名ごとに別管理。staging・beta・production で別々に投入:
 
 ```bash
 # staging Worker (typedcode-api-staging)
@@ -70,6 +77,10 @@ cd packages/workers
 wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.staging.toml
 wrangler secret put CHECKPOINT_SIGNING_KEY_ID --config wrangler.staging.toml
 wrangler secret put CHECKPOINT_SIGNING_KEY_JWK --config wrangler.staging.toml
+
+# beta Worker (typedcode-api-beta)
+wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.beta.toml
+# ... 同様
 
 # production Worker (typedcode-api)
 wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.production.toml
@@ -79,13 +90,15 @@ wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.production.toml
 ### 初回セットアップ手順
 
 ```bash
-# 1. KV ネームスペース作成 (staging + production)
+# 1. KV ネームスペース作成 (staging + beta + production)
 wrangler kv namespace create CHECKPOINT_SESSIONS_STAGING
+wrangler kv namespace create CHECKPOINT_SESSIONS_BETA
 wrangler kv namespace create CHECKPOINT_SESSIONS_PRODUCTION
-# → 出力された 2 つの ID を GitHub Environment Secrets に投入
+# → 出力された 3 つの ID を wrangler.{staging,beta,production}.toml の id に書いて commit
 
 # 2. 署名鍵生成 (環境ごとに別鍵を推奨)
 npm run gen-checkpoint-key -w @typedcode/workers   # staging 用
+npm run gen-checkpoint-key -w @typedcode/workers   # beta 用
 npm run gen-checkpoint-key -w @typedcode/workers   # production 用
 # → 各 keyId を packages/shared/src/checkpointKeys/registry.ts に append (永続)
 # → JWK は対応 Worker に wrangler secret put
@@ -105,6 +118,8 @@ main ブランチ push
 [CI] test → publish-staging-* (auto。アプリごと、editor は workers の後)
    ↓
 post-deploy 検査 (ヘッダ・署名鍵・CORS) → staging のブラウザ E2E
+   ↓ release.yml の beta (日次)。beta タグを打ち、タグの ref で deploy.yml を起こす
+[CI] test → publish-beta-* (auto。beta 環境。戻すのは前の beta タグの ref で deploy.yml を起こし直す)
    ↓ release.yml の promote (beta → 正式版) か patch (release/A.B)。タグを打ち、タグの ref で deploy.yml を起こす
 [CI] test → release-gate (タグの位置の検証) → publish-production-* (承認待ち)
    ↓ Actions タブで Approve

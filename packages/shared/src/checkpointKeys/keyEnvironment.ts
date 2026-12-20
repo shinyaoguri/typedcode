@@ -1,12 +1,12 @@
 /**
  * checkpoint 鍵の環境をどこまで信頼するか (#321)。
  *
- * registry には production と staging の鍵が並ぶ (`registry.ts`)。検証器は registry の全鍵で署名を検証し、
+ * registry には production・staging・beta の鍵が並ぶ (`registry.ts`)。検証器は registry の全鍵で署名を検証し、
  * そのあとで鍵の環境を信頼するかを決める。信頼しない環境の鍵の証拠 (sessionStartToken・署名 cp) は
  * 「無い」ものとして扱い、時刻アンカーに数えない。整合性と総合の `valid` は落とさない (改ざんではない)。
  *
- * 信頼する環境の決め方はここ 1 か所に置き、verify-cli (`--allow-staging-keys`) と verify (staging ビルド) が
- * 同じ関数を呼ぶ (結論を食い違わせない)。
+ * 信頼する環境の決め方はここ 1 か所に置き、verify-cli (`--allow-staging-keys` / `--allow-beta-keys`) と
+ * verify (staging / beta のビルド) が同じ関数を呼ぶ (結論を食い違わせない)。
  */
 
 import type { CheckpointKeyEnvironment } from './registry.js';
@@ -24,17 +24,30 @@ export const DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS: readonly CheckpointKey
 export const ALL_CHECKPOINT_KEY_ENVIRONMENTS: readonly CheckpointKeyEnvironment[] = Object.freeze([
   'production',
   'staging',
+  'beta',
   'development',
 ]);
 
 /**
- * 検証器が信頼する環境を返す。`allowStaging` のときだけ staging を足す
- * (verify-cli の `--allow-staging-keys` と、staging 用にビルドした verify)。
+ * 検証器が信頼する環境を返す。staging と beta は、それぞれ明示したときだけ足す (#321 / #845)。
+ *
+ * - `allowStaging`: verify-cli の `--allow-staging-keys` と、staging 用にビルドした verify
+ * - `allowBeta`: verify-cli の `--allow-beta-keys` と、beta 用にビルドした verify
+ *
+ * 2 つは独立していて、片方の許可でもう片方を信頼しない (「すべての環境」を返す近道を作らない。環境を足したときに、
+ * 既存の許可がその環境まで信頼してしまう)。並びは `ALL_CHECKPOINT_KEY_ENVIRONMENTS` の順 (結果の
+ * `trust.snapshot.digest` の入力になる)。
  */
 export function trustedCheckpointKeyEnvironments(options: {
   allowStaging: boolean;
+  allowBeta: boolean;
 }): readonly CheckpointKeyEnvironment[] {
-  return options.allowStaging ? ALL_CHECKPOINT_KEY_ENVIRONMENTS : DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS;
+  const allowed: CheckpointKeyEnvironment[] = [];
+  if (options.allowStaging) allowed.push('staging');
+  if (options.allowBeta) allowed.push('beta');
+  if (allowed.length === 0) return DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS;
+  const trusted = [...DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS, ...allowed];
+  return Object.freeze(ALL_CHECKPOINT_KEY_ENVIRONMENTS.filter((environment) => trusted.includes(environment)));
 }
 
 /**

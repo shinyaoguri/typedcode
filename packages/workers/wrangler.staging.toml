@@ -4,7 +4,7 @@
 #   wrangler deploy --config wrangler.staging.toml
 #
 # CI からは main ブランチ push 時に自動デプロイされる
-# (.github/workflows/deploy.yml の deploy-staging ジョブ)。
+# (.github/workflows/deploy.yml の publish-staging-workers ジョブ)。
 #
 # KV namespace ID はシークレットではない (Cloudflare API token なしでは
 # アクセス不能) ため、直接 commit している。新しい staging KV を切り直す
