@@ -150,10 +150,10 @@ export interface CLIVerificationResult {
   screenshots?: ScreenshotVerificationSummary;
   /**
    * 検証に使った仕様 (shared の `identifyProofSpec`。#933)。legacy 1.2.0 は `legacy-typing-proof@1.2.0`、
-   * 新仕様は `typing-proof@1`、仕様の検証器を選べなかった入力は null。
+   * 新仕様は `typing-proof@1`・`typing-proof@2`、仕様の検証器を選べなかった入力は null。
    */
   spec?: SpecId | null;
-  /** typing-proof@1 の言語の履歴 (チェーンの `languageSet` から導いた値)。legacy と、導けない入力は null */
+  /** 新仕様 (typing-proof@N) の言語の履歴 (チェーンの `languageSet` から導いた値)。legacy と、導けない入力は null */
   languageHistory?: LanguageHistoryEntry[] | null;
   /**
    * 時刻アンカー層を `anchored` に上げなかった (typing-proof@1 の署名 cp は検査を通ったが、shared の結果に post-hoc の

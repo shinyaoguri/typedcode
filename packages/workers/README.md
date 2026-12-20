@@ -86,6 +86,8 @@ Turnstile を検証し、成功したらサーバ生成の `serverNonce` を焼�
 
 このエンドポイントは **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ねます。KV は使いません (ステートレス)。
 
+どの仕様の証明に使うトークンかは、body の任意項目 `proofSpec` (`typing-proof@1` / `typing-proof@2`。省略は従来の形式) で選びます。`/api/checkpoint/sign` は、トークンと同じ仕様のチェックポイントに署名します。下の例は省略したときの形です。値の一覧と、食い違ったときの応答は [docs/api.md](docs/api.md) の「`proofSpec`」にあります。
+
 **Request:**
 ```json
 {

@@ -9,7 +9,12 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
-import { importVerifyKeyV1, verifySessionTokenV1 } from '@typedcode/shared/checkpoint';
+import {
+  importVerifyKeyV1,
+  verifySessionTokenV1,
+  verifySessionTokenV2,
+  verifySignedCheckpointV2,
+} from '@typedcode/shared/checkpoint';
 import type { CheckpointPublicKey } from '@typedcode/shared/checkpoint';
 
 const hoisted = vi.hoisted(() => ({ registry: [] as unknown[] }));
@@ -294,6 +299,51 @@ describe('handleSessionStart with a requested proofSpec (#915)', () => {
     expect(await verifySessionTokenV1(token, publicKey)).toMatchObject({ valid: true });
   });
 
+  it('issues a session-token@2 without poswIterations when proofSpec is typing-proof@2 (#1142)', async () => {
+    const { payload } = await issuedToken({ ...validBody, proofSpec: 'typing-proof@2' });
+
+    expect({
+      kind: payload.kind,
+      specVersion: payload.specVersion,
+      proofSpec: payload.proofSpec,
+      hasPoswIterations: 'poswIterations' in payload,
+    }).toEqual({ kind: 'session-token', specVersion: 2, proofSpec: 'typing-proof@2', hasPoswIterations: false });
+  });
+
+  it('issues a session-token@2 that the shared session-token@2 verifier accepts', async () => {
+    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@2' });
+    const publicKey = await importVerifyKeyV1(registryEntry.publicKeyJwk);
+
+    expect(await verifySessionTokenV2(token, publicKey)).toMatchObject({ valid: true });
+  });
+
+  it('issues a session-token@2 that /api/checkpoint/sign accepts and answers with a signed-checkpoint@2', async () => {
+    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@2' });
+    const kv = { get: async () => null, put: async () => {} };
+    const signRequest = new Request('https://workers.test/api/checkpoint/sign', {
+      method: 'POST',
+      body: JSON.stringify({
+        sessionId: validBody.sessionId,
+        tabId: 'tab-1',
+        checkpointIndex: 0,
+        eventIndex: 9,
+        initialEventChainHash: 'a'.repeat(64),
+        chainHash: 'b'.repeat(64),
+        contentHash: 'c'.repeat(64),
+        previousSignedCheckpointHash: null,
+        totalEventsSincePrevious: 10,
+        clientTimestamp: new Date().toISOString(),
+        sessionStartToken: token,
+      }),
+    });
+
+    const res = await worker.fetch(signRequest, { ...makeEnv(), CHECKPOINT_SESSIONS: kv } as unknown as TestEnv);
+
+    const { envelope } = (await res.json()) as { envelope: unknown };
+    const publicKey = await importVerifyKeyV1(registryEntry.publicKeyJwk);
+    expect(await verifySignedCheckpointV2(envelope, publicKey)).toMatchObject({ valid: true });
+  });
+
   it('issues a legacy version 1 token with 10,000 PoSW iterations when proofSpec names the legacy spec', async () => {
     const token = await issuedToken({ ...validBody, proofSpec: 'legacy-typing-proof@1.2.0' });
 
@@ -309,7 +359,7 @@ describe('handleSessionStart with a requested proofSpec (#915)', () => {
     expect({ version: token.payload.version, kind: token.payload.kind }).toEqual({ version: 1, kind: undefined });
   });
 
-  it.each([['typing-proof@2'], [null], [1], [['typing-proof@1']]])(
+  it.each([['typing-proof@3'], [null], [1], [['typing-proof@1']]])(
     'returns 400 for proofSpec %j without calling Turnstile',
     async (proofSpec) => {
       let turnstileCalls = 0;

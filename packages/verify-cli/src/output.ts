@@ -125,7 +125,7 @@ export interface VerificationOutput {
   screenshots?: ScreenshotVerificationSummary;
   /** 検証に使った仕様 (#933)。legacy 1.2.0 のときは出力に出さない (legacy の出力は変えない) */
   spec?: SpecId | null;
-  /** typing-proof@1 の言語の履歴 (#933)。導けなければ null */
+  /** 新仕様 (typing-proof@N) の言語の履歴 (#933)。導けなければ null */
   languageHistory?: LanguageHistoryEntry[] | null;
   /** 時刻アンカー層を `anchored` に上げなかった (#933)。理由を 1 行出す */
   temporalCapped?: boolean;
@@ -490,7 +490,7 @@ function formatExamSection(exam: CLIExamResult, lines: string[]): void {
   }
 
   if (exam.bindingSummary) {
-    // 段ごとの合否が無い束縛 (typing-proof@1 の exam-package@1。legacy の proof に渡した場合も)。作らずに 1 行で出す (#933)
+    // 段ごとの合否が無い束縛 (typing-proof@N の exam-package@N。legacy の proof に渡した場合も)。作らずに 1 行で出す (#933)
     lines.push(
       `Binding:      ${passFail(exam.bindingSummary.valid)}  ${c('dim', '(signature / package hash / identifiers / problem hash / languages)')}`
     );
@@ -531,7 +531,7 @@ function formatExamSection(exam: CLIExamResult, lines: string[]): void {
 }
 
 /**
- * typing-proof@1 の言語の履歴 (チェーンの `languageSet` から導いた値。#933)。言語は shared が文字種を縛った値だが、
+ * 新仕様 (typing-proof@N) の言語の履歴 (チェーンの `languageSet` から導いた値。#933)。言語は shared が文字種を縛った値だが、
  * proof 由来なので `safe()` を通す。導けなければ (規則違反) その旨を出す。
  */
 function formatLanguageHistory(history: LanguageHistoryEntry[] | null): string[] {
@@ -709,8 +709,8 @@ export function formatResult(result: VerificationOutput): string {
   if (result.language) {
     lines.push(`Language:        ${result.language}`);
   }
-  // 新仕様 (typing-proof@1。#933): 仕様と、チェーンに記録された言語の切り替えの履歴。legacy の出力は変えない
-  if (result.spec === 'typing-proof@1') {
+  // 新仕様 (typing-proof@N。#933): 仕様と、チェーンに記録された言語の切り替えの履歴。legacy の出力は変えない
+  if (result.spec && result.spec !== 'legacy-typing-proof@1.2.0') {
     lines.push(`Spec:            ${result.spec}`);
     lines.push(...formatLanguageHistory(result.languageHistory ?? null));
   }
@@ -834,7 +834,7 @@ export function formatResult(result: VerificationOutput): string {
     }
   }
 
-  // #933 / #939: typing-proof@1 の結果に post-hoc (事後の一括署名) の照合が無いときだけ (安全網)、時刻アンカーは partial 止まり
+  // #933 / #939: 新仕様 (typing-proof@N) の結果に post-hoc (事後の一括署名) の照合が無いときだけ (安全網)、時刻アンカーは partial 止まり
   if (result.temporalCapped) {
     lines.push(c('yellow', '  ! post-hoc batch-signing check result is not available — timeline is capped at partial'));
   }

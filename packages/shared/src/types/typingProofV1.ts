@@ -16,7 +16,7 @@ import type { FingerprintComponents } from './fingerprint.js';
 import type { CheckpointData, StoredEvent } from './proof.js';
 
 /** TypingProof が記録する仕様 (`spec` フィールド)。既定は legacy 1.2.0 */
-export type ProofWriterSpec = 'legacy' | 'typing-proof@1';
+export type ProofWriterSpec = 'legacy' | 'typing-proof@1' | 'typing-proof@2';
 
 /**
  * typing-proof@1 の root の anchor の元 (`initializeV1` に渡す)。

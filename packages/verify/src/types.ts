@@ -174,12 +174,12 @@ export interface VerificationResultData {
     binding?: ExamBindingVerificationResult;
   };
   /**
-   * 検証に使った仕様 (shared の `identifyProofSpec`。#934)。`typing-proof@1` のときだけ載せる
+   * 検証に使った仕様 (shared の `identifyProofSpec`。#934)。新仕様 (typing-proof@N) のときだけ載せる
    * (legacy の proof の結果は変えない = undefined)。固定の識別子で、proof 由来の文字列ではない。
    */
   spec?: SpecId;
   /**
-   * チェーンから導いた言語の切り替えの履歴 (`typing-proof@1` のときだけ。undefined = 履歴の概念が無い仕様)。
+   * チェーンから導いた言語の切り替えの履歴 (新仕様 typing-proof@N のときだけ。undefined = 履歴の概念が無い仕様)。
    * null = 規則に合わず導けなかった。言語の文字は shared が許す文字種だけだが、表示は `textContent` で出す。
    */
   languageHistory?: LanguageHistoryEntry[] | null;

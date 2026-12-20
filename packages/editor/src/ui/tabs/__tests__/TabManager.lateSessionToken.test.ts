@@ -83,6 +83,7 @@ const components: FingerprintComponents = {
 const lateToken = {
   keyId: 'k1',
   payload: {
+    version: 1,
     sessionId: 'session-1',
     issuedAt: '2026-11-01T00:00:15.000Z',
     serverNonce: 'n'.repeat(64),

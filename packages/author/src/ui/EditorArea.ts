@@ -14,6 +14,7 @@
  */
 
 import * as monaco from 'monaco-editor';
+import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
 import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { AuthorWorkspace, WorkspaceChange } from '../workspace/authorWorkspace.js';
@@ -387,7 +388,10 @@ export class EditorArea {
         minimap: { enabled: false },
         automaticLayout: true,
         fontSize: 13,
+        // 外からの文字列のドロップは下の attachExternalTextDrop が入れる (標準のドロップはコードを壊す。#1167)
+        dropIntoEditor: { enabled: false },
       });
+      attachExternalTextDrop(slot.editor);
     }
     if (slot.editor && slot.editor.getModel() !== (model ?? null)) slot.editor.setModel(model ?? null);
     slot.editor?.updateOptions({ wordWrap: markdown ? 'on' : 'off' });

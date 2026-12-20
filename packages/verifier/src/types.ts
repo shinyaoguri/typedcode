@@ -25,7 +25,7 @@ export type { CheckpointKeyEnvironment, CheckpointPublicKey, ExamAuthorityKey };
 export const VERIFIER_RESULT_SCHEMA = 1 as const;
 
 /** 登録済みの仕様の識別子 (ADR-0053 §2) */
-export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@1';
+export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@1' | 'typing-proof@2';
 
 /** 登録済みの仕様の一覧 (shared の registry の写し)。`policy.acceptedSpecs` の省略は、これをすべて受理する */
 export const REGISTERED_SPECS: readonly SpecId[] = Object.freeze([...REGISTERED_SPEC_IDS]);
@@ -93,11 +93,15 @@ export interface VerifyOptions {
   trust: TrustSnapshot;
   /** 評価時刻 (ISO 8601。必須)。結果の `evaluation.time` に写す。いまの規則は判定に使わない */
   evaluationTime: string;
-  /** 既定は `full`。`fast` は PoSW を再計算しない (`integrity` は `proven` にならない) */
+  /**
+   * 既定は `full`。`fast` は PoSW を再計算しない (`integrity` は `proven` にならない)。PoSW の無い typing-proof@2 では、
+   * どちらでも同じ検査をする
+   */
   mode?: 'full' | 'fast';
   policy?: AcceptancePolicy;
   /**
-   * 試験の問題パッケージを JSON.parse した値 (legacy の proof には `.tcexam`、typing-proof@1 には exam-package@1)。
+   * 試験の問題パッケージを JSON.parse した値 (legacy の proof には `.tcexam`、typing-proof@1 には
+   * exam-package@1、typing-proof@2 には exam-package@2)。
    * 署名・復号・束縛はこのパッケージが検証する。「束縛は検証済み」と申告する口は無い (ADR-0054 §1)
    */
   examPackage?: unknown;
@@ -189,7 +193,19 @@ export type CheckCode =
   | 'mode-mismatch'
   | 'language-mismatch'
   | 'language-history-invalid'
-  | 'exam-language-not-allowed';
+  | 'exam-language-not-allowed'
+  /** 署名 cp の受領の記録が、その cp の指すイベントより前にある (`chain`。以下はどれも typing-proof@2 だけ) */
+  | 'checkpoint-receipt-order'
+  /** 署名 cp の受領の記録が、proof の署名 cp と合わない (`chain`) */
+  | 'checkpoint-receipt-mismatch'
+  /** SEB の記録の鍵を信頼できない (`chain`) */
+  | 'seb-attestation-key-untrusted'
+  /** SEB の記録の署名が合わない (`chain`) */
+  | 'seb-attestation-invalid'
+  /** SEB の記録の申告の環境が、署名した鍵の環境と違う (`chain`) */
+  | 'seb-attestation-environment-mismatch'
+  /** SEB の記録が、この proof のチェーンの、記録より前の時点のものでない (`chain`) */
+  | 'seb-attestation-chain-mismatch';
 
 export interface Check {
   status: CheckStatus;
@@ -203,9 +219,9 @@ export interface Checks {
   metadata: Check;
   /** チェーンの root の再計算 */
   root: Check;
-  /** イベントの連結 */
+  /** イベントの連結と、チェーンの中の記録 (typing-proof@2 の署名 cp の受領・SEB の記録) の突き合わせ */
   chain: Check;
-  /** PoSW の再計算 */
+  /** PoSW の再計算 (PoSW の無い typing-proof@2 では常に `not-applicable`) */
   posw: Check;
   finalHash: Check;
   /** 内容の再生と `content` の一致 */
@@ -218,7 +234,7 @@ export interface Checks {
   sessionAnchor: Check;
   /** 試験の問題パッケージへの束縛 */
   problemBinding: Check;
-  /** 申告 (`mode`・`language`) が証拠と合うか (typing-proof@1 だけ。legacy 1.2.0 は `not-applicable`) */
+  /** 申告 (`mode`・`language`) が証拠と合うか (legacy 1.2.0 は `not-applicable`) */
   declarations: Check;
 }
 
@@ -234,7 +250,7 @@ export type LimitationCode =
   /** 出題者鍵の有効期間を出題者の自己申告 (`releaseTime`) で判定している */
   | 'exam-key-anchor-self-declared';
 
-export type KeyRole = 'checkpoint' | 'session-token' | 'exam-authority';
+export type KeyRole = 'checkpoint' | 'session-token' | 'exam-authority' | 'seb-attestation';
 
 /** 鍵の登録と有効期間の状態 (環境を信頼するかは含まない) */
 export type KeyTrustStatus =

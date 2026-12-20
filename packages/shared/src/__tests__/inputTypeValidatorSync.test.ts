@@ -50,6 +50,12 @@ const ALL_EVENT_TYPES: Record<EventType, true> = {
   fullscreenChange: true,
   examOpened: true,
   languageSet: true,
+  searchPerformed: true,
+  replacePerformed: true,
+  screenshotFailed: true,
+  sebAttestation: true,
+  sebAbsent: true,
+  checkpointReceived: true,
 };
 
 const ALL_INPUT_TYPES: Record<InputType, true> = {

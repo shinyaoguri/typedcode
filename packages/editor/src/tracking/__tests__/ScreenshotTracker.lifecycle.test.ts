@@ -8,7 +8,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DisplayInfo, ScreenshotCaptureType } from '@typedcode/shared';
+import type { DisplayInfo, ScreenshotCaptureType, typingProofV2 } from '@typedcode/shared';
 
 type CaptureCallback = (blob: Blob, hash: string, type: ScreenshotCaptureType, info: DisplayInfo) => void;
 
@@ -24,6 +24,7 @@ interface FakeCapture {
   dispose: ReturnType<typeof vi.fn>;
   captureCallback: CaptureCallback | null;
   streamEnded: (() => void) | null;
+  onFailure: (type: ScreenshotCaptureType, reason: typingProofV2.ScreenshotFailureReasonV2) => void;
 }
 
 const fakes: FakeCapture[] = [];
@@ -49,7 +50,9 @@ vi.mock('../../services/ScreenCaptureService.js', () => ({
     dispose = vi.fn();
     captureCallback: CaptureCallback | null = null;
     streamEnded: (() => void) | null = null;
-    constructor() {
+    onFailure: unknown;
+    constructor(options: { onFailure: unknown }) {
+      this.onFailure = options.onFailure;
       fakes.push(this as unknown as FakeCapture);
     }
     setCallback(cb: CaptureCallback): void {
@@ -79,7 +82,7 @@ vi.mock('../../i18n/index.js', () => ({
   t: (): string | undefined => undefined,
 }));
 
-import { ScreenshotTracker, type ScreenshotTrackerEvent } from '../ScreenshotTracker.js';
+import { ScreenshotTracker, type ScreenshotFailedEvent, type ScreenshotTrackerEvent } from '../ScreenshotTracker.js';
 import type { SessionStorageService } from '../../services/SessionStorageService.js';
 
 const displayInfo: DisplayInfo = { width: 800, height: 600, devicePixelRatio: 2 };
@@ -381,5 +384,59 @@ describe('ScreenshotTracker opt-out, focus and teardown', () => {
     expect(storage.close).toHaveBeenCalledTimes(1);
     expect(storage.save).not.toHaveBeenCalled();
     expect(events).toEqual([]);
+  });
+});
+
+describe('ScreenshotTracker capture failures (#1143)', () => {
+  async function attachedWithFailures() {
+    const { tracker, capture, events } = setup();
+    const failures: ScreenshotFailedEvent['data'][] = [];
+    tracker.setFailureCallback((event) => failures.push(event.data));
+    capture.requestPermission.mockResolvedValue({ granted: true, displaySurface: 'monitor' });
+    await tracker.requestPermissionAndAttach();
+    events.length = 0;
+    return { tracker, capture, events, failures };
+  }
+
+  it('hands a failed capture over with its trigger and reason, apart from the events for every tab', async () => {
+    const { capture, events, failures } = await attachedWithFailures();
+
+    capture.onFailure('periodic', 'frame-unavailable');
+
+    expect(failures).toEqual([{ captureType: 'periodic', reason: 'frame-unavailable' }]);
+    expect(events).toEqual([]);
+  });
+
+  it('hands over a screenshot that could not be saved as a failure with the reason other', async () => {
+    const { capture, failures } = await attachedWithFailures();
+    storage.save.mockRejectedValue(new Error('quota'));
+
+    await shoot(capture, 'focusLost');
+
+    await vi.waitFor(() => expect(failures).toEqual([{ captureType: 'focusLost', reason: 'other' }]));
+  });
+
+  it('hands over no failure while capturing is disabled', async () => {
+    const { tracker, capture, failures } = await attachedWithFailures();
+    tracker.setCaptureEnabled(false);
+
+    capture.onFailure('periodic', 'encode-failed');
+
+    expect(failures).toEqual([]);
+  });
+
+  it('hands over no failure when the tracker was disposed while saving', async () => {
+    const { tracker, capture, failures } = await attachedWithFailures();
+    let failSave: (error: Error) => void = () => undefined;
+    storage.save.mockReturnValue(new Promise((_resolve, reject) => (failSave = reject)));
+    capture.captureCallback?.(new Blob(['img']), 'e'.repeat(64), 'periodic', displayInfo);
+    const later: ScreenshotFailedEvent['data'][] = [];
+
+    tracker.dispose();
+    tracker.setFailureCallback((event) => later.push(event.data));
+    failSave(new Error('closed'));
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+
+    expect([...failures, ...later]).toEqual([]);
   });
 });

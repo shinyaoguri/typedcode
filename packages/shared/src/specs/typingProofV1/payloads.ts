@@ -92,12 +92,30 @@ export type EnvelopeVerificationV1<P> =
   | { valid: true; payload: P }
   | { valid: false; code: EnvelopeVerificationCodeV1 };
 
-/** kind・specVersion・proofSpec の順に照合し、その後でキー集合と poswIterations を見る */
-function requireIdentity(payload: Record<string, unknown>, kind: string, keys: readonly string[]): void {
-  if (payload.kind !== kind) throw new SpecV1Error('kind-mismatch', 'payload.kind');
-  if (payload.specVersion !== SPEC_VERSION_V1) throw new SpecV1Error('spec-version-mismatch', 'payload.specVersion');
-  if (payload.proofSpec !== TYPING_PROOF_SPEC_V1) throw new SpecV1Error('proof-spec-mismatch', 'payload.proofSpec');
+/** 署名付きの payload が名乗る識別子 (種類・版・組む proof の仕様) */
+export interface PayloadIdentity {
+  kind: string;
+  specVersion: number;
+  proofSpec: string;
+}
+
+/** kind・specVersion・proofSpec の順に照合し、その後でキー集合を見る (仕様の版によらない手順。typing-proof@2 と共有) */
+export function requirePayloadIdentity(
+  payload: Record<string, unknown>,
+  identity: PayloadIdentity,
+  keys: readonly string[]
+): void {
+  if (payload.kind !== identity.kind) throw new SpecV1Error('kind-mismatch', 'payload.kind');
+  if (payload.specVersion !== identity.specVersion) {
+    throw new SpecV1Error('spec-version-mismatch', 'payload.specVersion');
+  }
+  if (payload.proofSpec !== identity.proofSpec) throw new SpecV1Error('proof-spec-mismatch', 'payload.proofSpec');
   requireExactKeys(payload, keys, 'payload');
+}
+
+/** typing-proof@1 の識別子とキー集合を照合し、その後で poswIterations を見る */
+function requireIdentity(payload: Record<string, unknown>, kind: string, keys: readonly string[]): void {
+  requirePayloadIdentity(payload, { kind, specVersion: SPEC_VERSION_V1, proofSpec: TYPING_PROOF_SPEC_V1 }, keys);
   if (payload.poswIterations !== POSW_ITERATIONS_V1) {
     throw new SpecV1Error('posw-iterations-mismatch', 'payload.poswIterations');
   }
@@ -107,10 +125,8 @@ function requireNullableString(value: unknown, path: string): void {
   if (value !== null && typeof value !== 'string') throw new SpecV1Error('field-invalid', path);
 }
 
-/** session-token@1 の payload を検査する (キー集合の完全一致・識別子・各項目の形) */
-export function validateSessionTokenPayloadV1(raw: unknown): SessionTokenPayloadV1 {
-  const payload = requirePlainObject(raw, 'payload');
-  requireIdentity(payload, SESSION_TOKEN_KIND, SESSION_TOKEN_PAYLOAD_KEYS_V1);
+/** token の payload のうち、識別子以外の項目の形を検査する (session-token@1 と @2 で共通) */
+export function requireSessionTokenFields(payload: Record<string, unknown>): void {
   requirePattern(payload.sessionId, ID_PATTERN_V1, 'payload.sessionId');
   requirePattern(payload.serverNonce, SHA256_HEX_V1, 'payload.serverNonce');
   requirePattern(payload.fingerprintHash, SHA256_HEX_V1, 'payload.fingerprintHash');
@@ -121,13 +137,18 @@ export function validateSessionTokenPayloadV1(raw: unknown): SessionTokenPayload
   requireNullableString(payload.action, 'payload.action');
   // 型を超える値 (lone surrogate など) もここで落とす
   canonicalizeV1(payload);
+}
+
+/** session-token@1 の payload を検査する (キー集合の完全一致・識別子・各項目の形) */
+export function validateSessionTokenPayloadV1(raw: unknown): SessionTokenPayloadV1 {
+  const payload = requirePlainObject(raw, 'payload');
+  requireIdentity(payload, SESSION_TOKEN_KIND, SESSION_TOKEN_PAYLOAD_KEYS_V1);
+  requireSessionTokenFields(payload);
   return payload as unknown as SessionTokenPayloadV1;
 }
 
-/** signed-checkpoint@1 の payload を検査する (キー集合の完全一致・識別子・各項目の形) */
-export function validateSignedCheckpointPayloadV1(raw: unknown): SignedCheckpointPayloadV1 {
-  const payload = requirePlainObject(raw, 'payload');
-  requireIdentity(payload, SIGNED_CHECKPOINT_KIND, SIGNED_CHECKPOINT_PAYLOAD_KEYS_V1);
+/** 署名 cp の payload のうち、識別子以外の項目の形を検査する (signed-checkpoint@1 と @2 で共通) */
+export function requireSignedCheckpointFields(payload: Record<string, unknown>): void {
   requirePattern(payload.sessionId, ID_PATTERN_V1, 'payload.sessionId');
   requirePattern(payload.tabId, ID_PATTERN_V1, 'payload.tabId');
   for (const key of ['checkpointIndex', 'eventIndex', 'totalEventsSincePrevious']) {
@@ -142,6 +163,13 @@ export function validateSignedCheckpointPayloadV1(raw: unknown): SignedCheckpoin
   for (const key of ['clientTimestamp', 'serverTimestamp', 'firstSeenAt']) {
     requireTimestamp(payload[key], MAX_TIMESTAMP_LENGTH_V1, `payload.${key}`);
   }
+}
+
+/** signed-checkpoint@1 の payload を検査する (キー集合の完全一致・識別子・各項目の形) */
+export function validateSignedCheckpointPayloadV1(raw: unknown): SignedCheckpointPayloadV1 {
+  const payload = requirePlainObject(raw, 'payload');
+  requireIdentity(payload, SIGNED_CHECKPOINT_KIND, SIGNED_CHECKPOINT_PAYLOAD_KEYS_V1);
+  requireSignedCheckpointFields(payload);
   return payload as unknown as SignedCheckpointPayloadV1;
 }
 
@@ -153,7 +181,8 @@ export function computeCheckpointLinkHashV1(payload: SignedCheckpointPayloadV1):
   return taggedHashV1(SPEC_V1_TAGS.checkpointLink, validateSignedCheckpointPayloadV1(payload));
 }
 
-async function createEnvelope<P>(
+/** payload を検査してから署名し、envelope にする (検査 `validate` が仕様の版を決める。typing-proof@2 と共有) */
+export async function createEnvelope<P>(
   payload: P,
   validate: (raw: unknown) => P,
   signer: EnvelopeSignerV1
@@ -181,7 +210,8 @@ export function createSignedCheckpointV1(
   return createEnvelope(payload, validateSignedCheckpointPayloadV1, signer);
 }
 
-async function verifyEnvelope<P>(
+/** envelope と payload を検査し、署名を公開鍵で検証する (検査 `validate` が仕様の版を決める。typing-proof@2 と共有) */
+export async function verifyEnvelope<P>(
   raw: unknown,
   validate: (raw: unknown) => P,
   publicKey: CryptoKey

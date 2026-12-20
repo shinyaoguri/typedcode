@@ -11,6 +11,8 @@ import type { TabManager, TabState } from '../ui/tabs/TabManager.js';
 import type { LogViewer } from '../ui/components/LogViewer.js';
 import { t } from '../i18n/index.js';
 import { EventPersistence } from './EventPersistence.js';
+import { eventForSpec } from './eventForSpec.js';
+import { LEGACY_PROOF_SPEC, TYPING_PROOF_V2_SPEC } from '../config/proofSpec.js';
 
 /**
  * セッション全体のスナップショット型 (#405)。recordToAllTabs に来た最新の 1 件を型ごとに保持し、
@@ -39,6 +41,11 @@ export interface EventRecorderOptions {
    * recordSessionSnapshotTo が、そのタブにまだ無いときだけ先頭に記録する (#405)。
    */
   getTermsAcceptedEvent?: () => RecordEventInput | null;
+  /**
+   * いまの環境を確かめて `environmentProbe` を作る (#1143)。後から作った typing-proof@2 のタブには、起動時に確かめた
+   * 値を流し直さず、これで確かめ直した値を記録する。無ければ起動時の値を流し直す
+   */
+  probeEnvironment?: () => RecordEventInput;
 }
 
 export class EventRecorder {
@@ -47,6 +54,7 @@ export class EventRecorder {
   private onStatusUpdate: (() => void) | null;
   private onError: ((message: string) => void) | null;
   private getTermsAcceptedEvent: (() => RecordEventInput | null) | null;
+  private probeEnvironment: (() => RecordEventInput) | null;
   private enabled = true;
   private initialized = false;
   private persistence: EventPersistence;
@@ -65,6 +73,7 @@ export class EventRecorder {
     this.onStatusUpdate = options.onStatusUpdate ?? null;
     this.onError = options.onError ?? null;
     this.getTermsAcceptedEvent = options.getTermsAcceptedEvent ?? null;
+    this.probeEnvironment = options.probeEnvironment ?? null;
     this.persistence = new EventPersistence();
   }
 
@@ -150,7 +159,7 @@ export class EventRecorder {
   }
 
   /**
-   * タブの言語の変更を `languageSet` として記録する (#935。typing-proof@1 のタブだけ。legacy のタブでは何もしない)。
+   * タブの言語の変更を `languageSet` として記録する (#935。legacy のタブでは何もしない = legacy に `languageSet` は無い)。
    * 呼び出し側 (言語セレクタ) は、許可言語の guard (`TabManager.setTabLanguage`) を通って言語が変わった後に呼ぶ。
    * 打鍵と同じ `EventRecorder` を通す: 打鍵と同じ recordQueue に積まれ、直後の打鍵より先にチェーンへ載る
    * (IndexedDB へは確定の通知で確定順に append される = 不変条件 5)。
@@ -158,7 +167,7 @@ export class EventRecorder {
    */
   recordLanguageSet(tabId: string, language: string): void {
     const tab = this.tabManager.getTab(tabId);
-    if (tab?.typingProof.spec !== 'typing-proof@1') return;
+    if (!tab || tab.typingProof.spec === LEGACY_PROOF_SPEC) return;
     this.recordToTabId(tabId, { type: 'languageSet', data: { language } });
   }
 
@@ -293,6 +302,19 @@ export class EventRecorder {
   }
 
   /**
+   * typing-proof@2 のタブだけに記録する (#1143)。typing-proof@2 で足したイベント (撮影の失敗) と、起動の後の環境の
+   * 確認に使う。どちらもほかの仕様のタブには記録しない (@1 と legacy の記録を変えない)。後から作ったタブへ流し直さない
+   */
+  recordToV2Tabs(event: RecordEventInput): Promise<void> {
+    if (!this.enabled || !this.initialized) return Promise.resolve();
+    const targets = this.tabManager.getAllTabs().filter((tab) => tab.typingProof.spec === TYPING_PROOF_V2_SPEC);
+    if (targets.length === 0) return Promise.resolve();
+    return Promise.all(targets.map((tab) => this.recordToTab(tab, event))).then(() => {
+      this.persistence.saveTabsToSessionStorage(this.tabManager);
+    });
+  }
+
+  /**
    * セッションのスナップショットを、後から作ったタブ 1 つにだけ記録する (#405)。
    * 起動時ワンショット (termsAccepted・初期 windowResize / networkStatusChange・environmentProbe・
    * screenShareOptOut) は記録した時点にあるタブにしか載らないため、class / assignment
@@ -312,9 +334,11 @@ export class EventRecorder {
     if (termsEvent && !tab.typingProof.events.some((e) => e.type === 'termsAccepted')) {
       events.push(termsEvent);
     }
+    const remeasure = tab.typingProof.spec === TYPING_PROOF_V2_SPEC ? this.probeEnvironment : null;
     for (const type of SESSION_SNAPSHOT_EVENT_TYPES) {
       const snapshot = this.sessionSnapshot.get(type);
-      if (snapshot) events.push(snapshot);
+      if (type === 'environmentProbe' && remeasure) events.push(remeasure());
+      else if (snapshot) events.push(snapshot);
     }
     if (events.length === 0) {
       return Promise.resolve();
@@ -360,7 +384,7 @@ export class EventRecorder {
    * アクティブタブの場合のみ LogViewer に反映し、失敗はログに出して resolve する。
    */
   private recordToTab(tab: TabState, event: RecordEventInput): Promise<void> {
-    const recordPromise = tab.typingProof.recordEvent(event);
+    const recordPromise = tab.typingProof.recordEvent(eventForSpec(event, tab.typingProof.spec));
 
     // 記録開始時にステータスを更新
     this.onStatusUpdate?.();

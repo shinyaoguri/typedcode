@@ -332,7 +332,7 @@ describe('TrustCalculator.calculate — level determination', () => {
       ['a malformed version', { status: 'malformed', code: 'version-malformed' }, 'version'],
       [
         'an unregistered spec version',
-        { status: 'unsupported', declared: { kind: 'typing-proof', specVersion: 2 }, code: 'kind-not-registered' },
+        { status: 'unsupported', declared: { kind: 'typing-proof', specVersion: 3 }, code: 'kind-not-registered' },
         'version',
       ],
       [

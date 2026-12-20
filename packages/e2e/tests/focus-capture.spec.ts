@@ -23,6 +23,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * - 離脱と撮影の数値が verify-cli と検証 Web で一致する
  * - 共有の停止・フレームの未更新・ページの凍結・撮影の失敗 (`toBlob` を失敗させる) があっても、対が崩れず、編集と export が続く
  *   (離脱中に共有を止めると、その後の撮影は無い)
+ * - typing-proof@2 のタブでは、失敗した撮影が理由つきで残り、次の撮影は続く (#1143)
  *
  * headless では本物の blur / focus が出ないので window に投げる (idle.spec.ts と同じ)。
  */
@@ -41,10 +42,11 @@ async function roundTrip(page: Page, awayMs: number): Promise<void> {
   await comeBack(page);
 }
 
-async function shareAndType(page: Page): Promise<EditorApp> {
+async function shareAndType(page: Page, entry = '/casual'): Promise<EditorApp> {
   await captureDisplayStreams(page);
   const app = new EditorApp(page);
-  await app.openCasualFresh();
+  await page.goto(entry);
+  await app.waitReady();
   await app.enableScreenShare();
   await expect.poll(() => displayStreamCount(page)).toBe(1);
   await app.typeCode('int f = 1;\n');
@@ -189,5 +191,32 @@ test('撮影に失敗しても画像だけ・記録だけを残さず、編集�
   const zipPath = await app.exportAllTabs();
   const types = (await expectPairedCaptures(zipPath)).map((e) => e.data.captureType);
   expect(new Set(types), 'only the captures taken before the encoder broke').toEqual(new Set(['periodic']));
+  expectAcceptedWith(zipPath, ['--require-screenshots', '--require-screen-share']);
+});
+
+test('typing-proof@2 のタブでは、失敗した撮影が理由つきで残り、次の撮影は続いて画像と対になる', async ({ page }) => {
+  const app = await shareAndType(page, '/casual?tcProofSpec=typing-proof@2');
+  // 離脱の撮影だけ、フレームの描画を失敗させる
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = () => {
+      throw new Error('E2E: no frame');
+    };
+    window.addEventListener('focus', () => {
+      CanvasRenderingContext2D.prototype.drawImage = draw;
+    });
+  });
+
+  await roundTrip(page, 500);
+  await page.waitForTimeout(3_000);
+  await app.typeCode('int m = 5;\n');
+  await app.waitForSynced();
+
+  const zipPath = await app.exportAllTabs();
+  const failed = (await readProofEvents(zipPath)).filter((e) => e.type === 'screenshotFailed').map((e) => e.data);
+  expect(failed).toContainEqual({ captureType: 'focusLost', reason: 'frame-unavailable' });
+  const types = (await expectPairedCaptures(zipPath)).map((e) => e.data.captureType);
+  expect(types, 'the capture after the failed one').toContain('focusRegained');
+  expect(types).not.toContain('focusLost');
   expectAcceptedWith(zipPath, ['--require-screenshots', '--require-screen-share']);
 });

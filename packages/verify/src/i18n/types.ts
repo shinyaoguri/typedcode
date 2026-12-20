@@ -390,6 +390,12 @@ export interface VerifyTranslationKeys {
       fullscreenChange: string;
       environmentProbe: string;
       examOpened: string;
+      searchPerformed: string;
+      replacePerformed: string;
+      screenshotFailed: string;
+      checkpointReceived: string;
+      sebAttestation: string;
+      sebAbsent: string;
     };
   };
 

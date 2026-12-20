@@ -55,8 +55,8 @@ export interface RunProofVerificationOptions {
   /** 試験モード (ADR-0006): 問題パッケージ `.tcexam`。検証せずに入口へ渡し、束縛は入口が検証する (#995)。 */
   manifest?: ExamPackageManifest;
   /**
-   * 試験モード: 問題パッケージ `exam-package@1` (JSON.parse した値。形は読み込み側が確かめ済み。#941)。`manifest` とは同時に渡さない。
-   * proof の仕様に合わない形式 (legacy の proof に `exam-package@1`、typing-proof@1 の proof に `.tcexam`) は束縛の失敗になる。
+   * 試験モード: 問題パッケージ `exam-package@N` (JSON.parse した値。形は読み込み側が確かめ済み。#941)。`manifest` とは同時に渡さない。
+   * proof の仕様に合わない形式 (legacy の proof に `exam-package@1`、typing-proof@2 の proof に `exam-package@1` など) は束縛の失敗になる。
    */
   examPackageV1?: unknown;
   /** チェーン検証の進捗 (current, total)。shared の `VerificationProgressCallback` と同形。 */
@@ -91,7 +91,7 @@ export interface RunProofVerificationOptions {
 
 /**
  * 新形式の識別子 (`kind` / `specVersion`) を名乗る入力か (shared の識別と同じ分け方)。
- * proof だけでなく問題パッケージにも使う (`exam-package@1` か従来の `.tcexam` かを中身で分ける。verify-cli の `declaresNewFormat` と同じ。#941)。
+ * proof だけでなく問題パッケージにも使う (`exam-package@N` か従来の `.tcexam` かを中身で分ける。verify-cli の `declaresNewFormat` と同じ。#941)。
  */
 export function declaresNewFormat(proof: unknown): boolean {
   return typeof proof === 'object' && proof !== null && ('kind' in proof || 'specVersion' in proof);
@@ -212,6 +212,8 @@ export async function runProofVerification(
     postHocUnchecked,
   } = projectSpecResult({ proof, events, spec: specResult, examPackage });
 
+  const isKindSpec = spec !== null && spec !== 'legacy-typing-proof@1.2.0';
+
   const signedCheckpoints = result.signedCheckpoints ?? EMPTY_SIGNED_CHECKPOINTS;
 
   // 分析層 (ADR-0009): 検証と直交する post-hoc 分析。advisory であって判定ではない
@@ -249,7 +251,8 @@ export async function runProofVerification(
     totalEvents,
     poswStats: evaluated ? calculatePoSWStats(events) : undefined,
     verificationMode: mode,
-    poswMode: poswModeFor(mode),
+    // PoSW の無い仕様 (typing-proof@2。ADR-0068) は fast でも計算を省いていないので、モードを出さない
+    poswMode: specResult.checks.posw.status === 'not-applicable' ? undefined : poswModeFor(mode),
     signedCheckpointValid: signedCheckpoints.anchored ? signedCheckpoints.valid : undefined,
     signedCheckpointAnchored: signedCheckpoints.anchored,
     signedCheckpointCoverage: signedCheckpoints.coverage,
@@ -259,7 +262,7 @@ export async function runProofVerification(
     signedCheckpointUntrustedKeys: signedCheckpoints.untrustedKeys,
     signedCheckpointReport: !evaluated
       ? undefined
-      : spec === 'typing-proof@1'
+      : isKindSpec
         ? buildSpecSignedCheckpointReport(
             proof.checkpoints ?? [],
             signedCheckpoints,
@@ -268,14 +271,14 @@ export async function runProofVerification(
         : buildSignedCheckpointReport(proof.checkpoints ?? [], signedCheckpoints, options.signedCheckpointKeyRegistry),
     analysis,
     exam: examResult,
-    // 仕様のカードは typing-proof@1 のときだけ出す (legacy の表示は変えない)
-    ...(spec === 'typing-proof@1' ? { spec, languageHistory } : {}),
+    // 仕様のカードは新仕様 (`kind` を名乗る typing-proof@N) のときだけ出す (legacy の表示は変えない)
+    ...(isKindSpec ? { spec, languageHistory } : {}),
     ...(postHocUnchecked ? { postHocUnchecked } : {}),
   };
 }
 
 /**
- * 仕様の入口 (typing-proof@1) の署名 cp のカード用の詳細。個別の cp の結果 (`details`) は shared が返さず、署名 cp の検査は
+ * 新仕様 (typing-proof@N) の署名 cp のカード用の詳細。個別の cp の結果 (`details`) は shared が返さず、署名 cp の検査は
  * 全体で 1 つ (`pass` なら全部通った) なので、`validCount` は検査が通ったときだけ署名数にする (通らなければ 0)。
  * 信頼しない環境の鍵 (`untrustedKeys`) は、検査を全部通ったうえで数えなかったものなので、legacy と同じく署名数にする (#987)。
  */
@@ -362,7 +365,7 @@ export function buildAssuranceInput(
     isPureTyping: result.isPureTyping,
     analysis: result.analysis ? summarizeAnalysisForAssurance(result.analysis) : undefined,
     // #214: fast モードは PoSW を再計算していないので integrity を proven に上げない。
-    // CLI は shared の `poswSkipped` を直接渡す — こちらの `poswMode` はその写像 (`poswModeFor`)。
+    // CLI は shared の `poswSkipped` を直接渡す — こちらの `poswMode` はその写像 (`poswModeFor`。PoSW の無い仕様は undefined)。
     poswSkipped: result.poswMode === 'skipped',
   };
 }
@@ -370,7 +373,7 @@ export function buildAssuranceInput(
 /**
  * 三層保証を導出する (`deriveAssurance(buildAssuranceInput(...))` + 新仕様の時刻層の安全網)。
  *
- * 新仕様 (typing-proof@1) の post-hoc (#320) は、shared が返す照合 (`temporal`) を `specResult.ts` が写し、
+ * 新仕様 (typing-proof@N) の post-hoc (#320) は、shared が返す照合 (`temporal`) を `specResult.ts` が写し、
  * `buildAssuranceInput` の `postHocSuspected` が legacy と同じく時刻アンカー層を決める (#939)。署名 cp が検査を通ったのに
  * 照合が無い結果 (`postHocUnchecked`) だけは、「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` で
  * 止める (verify-cli の `temporalCapped` と同じ。legacy より甘くしない)。表示側 (TabController) はこちらを呼ぶ。

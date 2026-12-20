@@ -26,7 +26,12 @@ import type { StoredEvent } from '../types/proof.js';
 import { DEFAULT_TYPING_PATTERN_ANALYZER_CONFIG } from '../types/typingPattern.js';
 import { dwellTimeSample, MIN_DWELL_SAMPLES } from '../typingPattern/dwellSamples.js';
 import { isProhibitedInputType } from '../typingProof/InputTypeValidator.js';
-import { insertedCharCount, isNonBenignBulkInsert, SessionProvenanceLedger } from '../typingProof/structuralEdit.js';
+import {
+  insertedCharCount,
+  isExternalReplacement,
+  isNonBenignBulkInsert,
+  SessionProvenanceLedger,
+} from '../typingProof/structuralEdit.js';
 import { isInternalPasteAuditEvent } from '../typingProof/replay.js';
 import type { AnalysisCoverage, EditEvidenceCoverage, KeystrokeSampleCoverage } from './types.js';
 
@@ -256,7 +261,9 @@ function classifyInsert(
     (inputType === 'insertFromInternalPaste' && sessionDerived) ||
     // `insertReplacementText` も禁止の一覧にあるが、補完・括弧の補助もこの型で残るので、下の条件で分ける
     (event.inputType && inputType !== 'insertReplacementText' && isProhibitedInputType(event.inputType)) ||
-    isNonBenignBulkInsert(event, sessionDerived)
+    isNonBenignBulkInsert(event, sessionDerived) ||
+    // 外部から貼った文字列での置換 (#1143)。1 件ずつは短くても、Pure Typing が外部入力として扱う
+    isExternalReplacement(event)
   ) {
     return 'recordedSeparately';
   }

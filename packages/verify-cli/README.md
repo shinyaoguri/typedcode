@@ -66,7 +66,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | オプション | 説明 |
 |---|---|
 | `--mode <full\|fast\|audit>` | 検証モード (既定 `full`)。`fast` は PoSW 反復をスキップ、`audit` は現状 `full` と同等 |
-| `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@1` (`kind` を持つ JSON) の両方を渡せる。新仕様の proof には `exam-package@1` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
+| `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@1` / `exam-package@2` (`kind` を持つ JSON) を渡せる。`typing-proof@1` の proof には `exam-package@1` を、`typing-proof@2` の proof には `exam-package@2` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
 | `--submitted-at <ISO>` | 提出時刻。time-box (提出期間内か) を判定 |
 | `--require-anchor-density` | アンカー密度が疎な proof を exit 1 にする (ADR-0016) |
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
@@ -107,7 +107,7 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 | フラグ | 対象読者 | 出力内容 |
 |---|---|---|
 | `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis}`。分析器の評価ハーネスの入口 |
-| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
+| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1` / `typing-proof@2`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
 | `--analysis-bundle <out.json>` (Tier A) | **その授業の採点者** (授業内レビュー) | proof ごとの `{filename, schema, notice, integrityValid, processSummary, analysis, assurance}` |
 | `--aggregate-bundle <out.json>` (Tier S) | 集計・研究 (授業の外を含む) | proof ごとの `{schema, notice, integrityValid, processSummary, analysis, assurance}` を数値とカテゴリだけに絞ったもの |
 
@@ -315,9 +315,16 @@ graded/
 - **試験**: `--exam-package` に `exam-package@1` を渡すと、署名・packageHash・識別子・問題の hash・starter・許可言語までの束縛を 1 つの検査として検証します (`--- Exam binding ---` に `Binding: PASS / FAIL`)。別のパッケージや改ざんしたパッケージ、legacy の `.tcexam` では失敗します
 - **時刻アンカー**: 新仕様の署名 cp も、事後の一括署名 (post-hoc) を legacy と同じ規則で照合します (#939)。正直な proof の Timeline は legacy と同じ条件で `ANCHORED` になり、疑いがあれば `PARTIAL` に下がって `Post-hoc batch signing suspected` の行が出ます (整合性と exit code は変わりません)。照合の結果が無い場合だけは、照合していないものを「事後ではない」と読ませないよう `PARTIAL` で止め、出力に理由を 1 行出します (試験の `EXAM-T0` は影響しません)
 
+**次の仕様 `typing-proof@2` の proof** (#1141): `specVersion: 2` を持つ proof も、上の `typing-proof@1` と同じ出力で検証します。違うのは次の 2 点です。
+
+- **PoSW がありません**: 仕様に PoSW が無いので、`--mode fast` にしても省く検査が無く、`Integrity` は `PROVEN` になりえます (「PoSW を再計算していない」の注意も出ません)
+- **最初の署名より前も時刻の幅を見ます**: 長い履歴を作り置いて最後だけに署名した proof は、`Density:` が疎 (sparse) になり、Timeline は `PARTIAL` に下がります。開始から 50 秒を超えて署名を取れなかった正直な proof でも同じになります (整合性と exit code は変わりません。`--require-anchor-density` を付けたときは不受理になります)
+
+編集の原因・検索と置換・SEB の記録の表示は、まだありません。
+
 ### 対応する版
 
-検証できるのは、検証規則を持つ legacy の `1.2.0` と新仕様 `typing-proof@1` だけです (#995)。それ以外の版 (`1.0.0`・`1.1.0`・この検証器が知らない新しい版) と、版が無い・読めない proof は、検査を 1 つも実施せずに **exit 1** にします。
+検証できるのは、検証規則を持つ legacy の `1.2.0` と新仕様 `typing-proof@1`・`typing-proof@2` だけです (#995)。それ以外の版 (`1.0.0`・`1.1.0`・この検証器が知らない新しい版) と、版が無い・読めない proof は、検査を 1 つも実施せずに **exit 1** にします。
 
 - `Error:` に対応していない版である旨を出し、`Integrity` と各検査の行は `NOT EVALUATED` になります。**改ざんが見つかったという意味ではありません**。検査していないので、正しいとも正しくないとも言えない状態です
 - `--result-json` は `failedCheck: "version"` になり、`support` が付きます (例: `{"status": "unsupported", "declared": {"version": "2.0.0"}, "code": "version-not-registered"}`)。対応している proof には `support` は付きません

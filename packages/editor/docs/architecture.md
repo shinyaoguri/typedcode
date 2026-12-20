@@ -6,13 +6,13 @@
 
 | ディレクトリ | 役割 |
 |---|---|
-| `core/` | `AppContext`, `EventRecorder` (中央イベント記録), `CommittedEventAppender` (確定したイベントを確定順に IndexedDB へ append する唯一の起点。#877), `mode.ts` / `workspace.ts` / `storageKeys.ts` (URL から mode・配布物の作業スペース・保存領域の名前空間を決める。#646 / #889), `entryPrefix.ts` (SEB 用の入口の接頭辞 `/seb` を分ける。#1049) |
-| `tracking/` | イベント検出器: `InputDetector`, `OperationDetector` (composition 系の inputType は `CompositionTracker` (Monaco アダプタ) + `compositionCorrelation.ts` (純関数) が実際の composition に範囲で対応付けた編集にだけ付ける。文字種では推定しない = #720。`EditorController` が change ごとに記録と同じ順で `attribute` を呼び、帰属を `detectOperationType` の第 3 引数で渡す), `KeystrokeTracker` (keyDown/keyUp。**合成打鍵は `data.isTrusted=false` を載せる** = ADR-0018。信頼打鍵は省略し hash 不変)、`MouseTracker`, `WindowTracker`, `VisibilityTracker`, `NetworkTracker`, `ScreenshotTracker`, `EnvironmentTracker` (起動時ワンショット `environmentProbe`。**editor-assist 宣言** = Monaco 解決済み支援オプションを `editorAssist` に焼く = ADR-0019。provider は main.ts が `recordInitial` 前に注入、正規化は `editorAssist.ts` の純関数) |
-| `editor/` | `EditorController`, `CursorTracker`, `ThemeManager` |
+| `core/` | `AppContext`, `EventRecorder` (中央イベント記録), `CommittedEventAppender` (確定したイベントを確定順に IndexedDB へ append する唯一の起点。#877), `mode.ts` / `workspace.ts` / `storageKeys.ts` (URL から mode・配布物の作業スペース・保存領域の名前空間を決める。#646 / #889), `entryPrefix.ts` (SEB 用の入口の接頭辞 `/seb` を分ける。#1049), `eventForSpec.ts` (全タブに同じ形で配るイベントを、タブの記録の仕様の形にする。#1175) |
+| `tracking/` | イベント検出器: `InputDetector`, `OperationDetector` (composition 系の inputType は `CompositionTracker` (Monaco アダプタ) + `compositionCorrelation.ts` (純関数) が実際の composition に範囲で対応付けた編集にだけ付ける。文字種では推定しない = #720。`EditorController` が change ごとに記録と同じ順で `attribute` を呼び、帰属を `detectOperationType` の第 3 引数で渡す), `KeystrokeTracker` (keyDown/keyUp。**合成打鍵は `data.isTrusted=false` を載せる** = ADR-0018。信頼打鍵は省略し hash 不変)、`MouseTracker`, `WindowTracker`, `VisibilityTracker`, `NetworkTracker`, `ScreenshotTracker`, `editReason.ts` (変更イベントの `detailedReasons` から typing-proof@2 の `edit.kind` を決める純関数。#1143。対応は実ブラウザの観察の一覧 `__tests__/fixtures/monacoEditReasons.ts` に書く), `FindReplaceTracker` (typing-proof@2 のタブの検索と置換。#1143。窓の読み取りは `findController.ts`、欄の文字列の出どころは純粋な `FindFieldSource.ts`), `EnvironmentTracker` (`environmentProbe`。起動時と、typing-proof@2 のタブでは再開・復帰・タブの作成でも確かめる = #1143。**editor-assist 宣言** = Monaco 解決済み支援オプションを `editorAssist` に焼く = ADR-0019。provider は main.ts が `recordInitial` 前に注入、正規化は `editorAssist.ts` の純関数) |
+| `editor/` | `EditorController` (1 回の変更イベントにつき `edit` の番号を 1 つ取る。#1175), `unknownEdit.ts` (Monaco の変更イベントを通らない記録 = 内部の貼り付けの通知の `edit`。変更イベントを通る編集の原因は `tracking/editReason.ts` が決める), `CursorTracker`, `ThemeManager` |
 | `execution/` | `RuntimeManager` (言語の実行系の準備状態)、`codeExecutionRecording.ts` (実行の start / result を所有タブへ記録)、`compilerMarkers.ts` (コンパイラの診断を所有タブのモデルへ)、`RunFiles.ts` (C / C++ の実行に渡す入力ファイルと最後の実行の生成物。メモリだけ。#705)。実行コントローラ本体 (`CodeExecutionController`) は `@typedcode/code-runtime` |
 | (`executors/`) | 言語別の実行器は `packages/code-runtime/src/executors/` に移った (内訳は [code-runtime の README](../../code-runtime/README.md))。editor は `@typedcode/code-runtime/*` のサブパスから import する |
-| `ui/components/` | 通知 / ドロップダウン / パネル / カウントダウン・ロック画面 (`Modal.ts`)。`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS は `@typedcode/app-ui` |
-| `config/` | 設定値。`proofSpec.ts` は新しいタブの記録の仕様 (legacy / typing-proof@1) を決める唯一の場所 (#935。既定は #937 から typing-proof@1、dev ビルドだけ legacy に上書き可。exam は問題パッケージの形式が決める。`isLegacyWritingEnabled` は legacy で新しく書いてよいか = 新しいタブが legacy のときだけ真。#916 の決定 3) |
+| `ui/components/` | 通知 / ドロップダウン / パネル / カウントダウン・ロック画面 (`Modal.ts`)。`showModal`・`dialogA11y`・markdown・`MonacoConfig`・`attachExternalTextDrop` (外からの文字列のドロップをコードに入れる。#1167)・共通 CSS は `@typedcode/app-ui` |
+| `config/` | 設定値。`proofSpec.ts` は新しいタブの記録の仕様 (legacy / typing-proof@1 / typing-proof@2) を決める唯一の場所 (#935。既定は #937 から typing-proof@1、dev ビルドだけ legacy か typing-proof@2 (#1175) に上書き可。exam は問題パッケージの形式が決める。`isLegacyWritingEnabled` は legacy で新しく書いてよいか = 新しいタブが legacy のときだけ真。#916 の決定 3) |
 | `export/` | `ProofExporter`, README テンプレート、救出 (`rescueBundle.ts` の純関数 `buildRescueBundle` と `RescueExporter`。証明ではない `RESCUE_TC<ts>.zip`。導線は設定メニューの `#rescue-download-btn` と問題パネルの `#problem-rescue-btn`。#544 / ADR-0042) |
 | `services/` | `TurnstileService`, `SessionStorageService`, `ScreenshotStorageService`, `SignedCheckpointService` |
 | (`terminal/`) | `CTerminal` (xterm.js) も `@typedcode/code-runtime/terminal` |
@@ -41,7 +41,7 @@ User Action
 ProofExporter.exportAllTabsAsZip() (#download-btn / 問題パネルの #download-log-btn。タブ 0 なら export.noTabs を通知して戻る)
   → performSelfReview() (ADR-0022。capabilities.selfReview、exam は off。1 回だけ・任意の reflectionNote をアクティブなタブのチェーンへ)
   → performPreExportVerificationForAllTabs() (Turnstile。全タブに記録。exam / class は best-effort。assignment は casual と同じくブロックし、`.tcclass` の方針が上書きする)
-  → タブごとに drainQueueOrAbort() → exportProof() (typing-proof@1 のタブは exportProofV1。`mode` / `language` / `content` は proof の値のまま上書きしない = #935)
+  → タブごとに drainQueueOrAbort() → exportProof() (typing-proof@1 のタブは exportProofV1、typing-proof@2 のタブは exportProofV2。どちらも `mode` / `language` / `content` は proof の値のまま上書きしない = #935 / #1175)
   → getProofData() → ScreenshotTracker.getAllScreenshots()
   → (授業・課題で問題を読み込んだタブだけ) 問題文を <base>_problem(_N).md として同梱 (#778。証明の対象外)
   → JSZip → ダウンロード (タブ 1 つなら <proofBaseName>_TC<ts>.zip、2 つ以上なら ALL_TC<ts>.zip)

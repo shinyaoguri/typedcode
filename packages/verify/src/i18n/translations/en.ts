@@ -373,6 +373,12 @@ export const en: VerifyTranslationKeys = {
       fullscreenChange: 'Fullscreen Change',
       environmentProbe: 'Environment Probe',
       examOpened: 'Exam Opened',
+      searchPerformed: 'Search',
+      replacePerformed: 'Replace',
+      screenshotFailed: 'Screenshot Failed',
+      checkpointReceived: 'Checkpoint Received',
+      sebAttestation: 'SEB Attestation',
+      sebAbsent: 'Opened Outside SEB',
     },
   },
 

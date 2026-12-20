@@ -36,7 +36,7 @@ npm run build:author                         # packages/author/dist
 |---------|---------|
 | @typedcode/shared | 配布物の形式・署名・検証と型定義 |
 | @typedcode/code-runtime | コード実行 (実行器・ターミナル。内部ライブラリ) |
-| @typedcode/app-ui | 共有 UI (モーダル・ダイアログの a11y・markdown・Monaco の設定・共通 CSS。内部ライブラリ) |
+| @typedcode/app-ui | 共有 UI (モーダル・ダイアログの a11y・markdown・Monaco の設定・外からの文字列のドロップ・共通 CSS。内部ライブラリ) |
 | monaco-editor | 本文・コードのエディタ |
 | @xterm/xterm | ターミナルの CSS (xterm.css。ターミナル本体は code-runtime) |
 | yaml | 問題・試験・ケース定義 (YAML) の解析と書き戻し |

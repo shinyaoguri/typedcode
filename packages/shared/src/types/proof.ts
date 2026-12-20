@@ -34,6 +34,7 @@ import type {
 import type { HumanAttestationEventData, TermsAcceptedData } from './attestation.js';
 import type { FingerprintComponents } from './fingerprint.js';
 import type { TemplateInjectionEventData } from './template.js';
+import type { AddedEventDataV2, EditV2 } from '../specs/typingProofV2/events.js';
 
 // ============================================================================
 // PoSW関連
@@ -79,6 +80,7 @@ export interface RecordEventInput {
     | LanguageSetEventData
     | CodeExecutionEventData
     | ReflectionNoteData
+    | AddedEventDataV2
     | null;
   rangeOffset?: number | null;
   rangeLength?: number | null;
@@ -91,6 +93,11 @@ export interface RecordEventInput {
   deleteDirection?: DeleteDirection | null;
   selectedText?: string | null;
   isSnapshot?: boolean;
+  /**
+   * 編集の原因 (#1175。system-spec §4.12)。typing-proof@2 の `contentChange` では必須で、ほかのイベントでは渡さない。
+   * legacy と typing-proof@1 の記録では、渡しても記録の入口で落とす (保存と書き出しの形は変わらない)
+   */
+  edit?: EditV2 | null;
 }
 
 /** ハッシュ計算に使用するイベントデータ */
@@ -123,6 +130,7 @@ export interface EventHashData {
     | LanguageSetEventData
     | CodeExecutionEventData
     | ReflectionNoteData
+    | AddedEventDataV2
     | null;
   rangeOffset: number | null;
   rangeLength: number | null;
@@ -141,6 +149,11 @@ export interface StoredEvent extends EventHashData {
   insertLength: number | null;
   deleteDirection: DeleteDirection | null;
   selectedText: string | null;
+  /**
+   * 編集の原因。typing-proof@2 の記録だけが持つ。その記録は `posw` のキーを持たないので、書き出した proof では
+   * `StoredEventV2` として読む (この型の `posw` は legacy と typing-proof@1 のもの)
+   */
+  edit?: EditV2 | null;
 }
 
 /** イベント記録結果 */

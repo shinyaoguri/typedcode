@@ -155,7 +155,7 @@ describe('issuable spec ids', () => {
     expect(ISSUABLE_SPEC_IDS.every((id) => REGISTERED_SPEC_IDS.includes(id))).toBe(true);
   });
 
-  it.each([['typing-proof@2'], [null], [1]])('rejects %s as an issuable spec id', (value) => {
+  it.each([['typing-proof@3'], [null], [1]])('rejects %s as an issuable spec id', (value) => {
     expect(isIssuableSpecId(value)).toBe(false);
   });
 });

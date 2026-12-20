@@ -8,12 +8,12 @@
  *
  * legacy 1.2.0 (#995) は写さない: 入口が `detail.legacyProof` に返す `verifyProofFile` の結果そのものを射影にする。
  * 共通の `checks` から組み直すと、`errorMessage`・`errorAt`・署名 cp の `details` など、legacy の出力が出している値が失われる。
- * 下の規則は typing-proof@1 と、仕様の検証器に渡せなかった入力に当てはまる。
+ * 下の規則は新仕様 (typing-proof@1・typing-proof@2) と、仕様の検証器に渡せなかった入力に当てはまる。
  *
  * 純関数だけを置く。写し方の規則 (不変条件 15「legacy より甘くしない」と同じ考え方):
  * - **自由文を読まない**。写す元は `checks` の `status` / `code`・`limitations`・`acceptance`・`detail` だけ
  * - **`pass` にできるのは `pass` だけ**。`not-checked` / `not-applicable` を成功に数えるのは、legacy も数える所
- *   (fast の PoSW・cp が無い・token が無い) だけ。`chainValid` / `metadataValid` は対応する検査がすべて `pass` のときだけ true
+ *   (fast の PoSW・cp が無い・token が無い) と、仕様に無い検査 (typing-proof@2 の PoSW) だけ。`chainValid` / `metadataValid` は対応する検査がすべて `pass` のときだけ true
  * - **`fail` は 1 つでも落とす**。`integrityValid` は問題束縛を除く検査に `fail` が無く、構造・メタデータ・root・チェーンが
  *   `pass` のときだけ true (legacy の `FullVerificationResult.integrityValid` が問題束縛を含まないのと同じ)。`valid` はそれに
  *   問題束縛と受理ポリシーを足す
@@ -29,13 +29,9 @@
 import type { AcceptancePolicyResult } from '../acceptancePolicy.js';
 import type { UntrustedEnvironmentKey } from '../checkpointKeys/keyEnvironment.js';
 import { parseExamPackageManifest, type ExamBindingVerificationResult } from '../exam/examPackage.js';
-import type { ProofData, SignedCheckpointsVerificationResult, StoredEvent } from '../types.js';
-import {
-  verifyProofMetadata,
-  type FullVerificationResult,
-  type RootAnchorFailure,
-  type RootAnchorFailureCode,
-} from '../verification.js';
+import type { SignedCheckpointsVerificationResult, StoredEvent } from '../types.js';
+import { evaluatePureTyping } from '../typingProof/structuralEdit.js';
+import type { FullVerificationResult, RootAnchorFailure, RootAnchorFailureCode } from '../verification.js';
 import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
 import type {
   SpecCheck,
@@ -116,12 +112,26 @@ const CODE_TEXT: Readonly<Record<string, string>> = {
   'posw-iterations-mismatch': 'an event declares a PoSW iteration count other than the spec value',
   'posw-mismatch': 'a PoSW intermediate hash does not match',
   'hash-mismatch': 'an event hash does not match',
+  'checkpoint-receipt-order': 'a signed checkpoint is recorded as received before the event it signs',
+  'checkpoint-receipt-mismatch': 'a recorded checkpoint receipt does not match the signed checkpoint in the proof',
+  'seb-attestation-key-untrusted': 'a SEB attestation is signed by a key this verifier does not trust',
+  'seb-attestation-invalid': 'the signature of a SEB attestation does not match',
+  'seb-attestation-environment-mismatch': 'a SEB attestation declares another environment than the key that signed it',
+  'seb-attestation-chain-mismatch': 'a SEB attestation was issued for another chain or for a later point of this chain',
 };
 
-/** 検査の `code` を 1 文にする。知らない code は code をそのまま出す (固定の語彙なので無害) */
-export function describeCheckCode(code: SpecCheckCode | undefined): string {
+/** 仕様ごとに違う文 (ほかは `CODE_TEXT`) */
+const SPEC_CODE_TEXT: Readonly<Partial<Record<SpecId, Readonly<Record<string, string>>>>> = {
+  'typing-proof@2': { 'exam-package-malformed': 'the exam package is not a valid exam-package@2 file' },
+};
+
+/**
+ * 検査の `code` を 1 文にする。知らない code は code をそのまま出す (固定の語彙なので無害)。`spec` は、仕様の名前が入る文を
+ * その仕様のものにするために渡す (省略は typing-proof@1 の文)
+ */
+export function describeCheckCode(code: SpecCheckCode | undefined, spec?: SpecId): string {
   if (code === undefined) return 'verification failed';
-  return CODE_TEXT[code] ?? code;
+  return (spec && SPEC_CODE_TEXT[spec]?.[code]) ?? CODE_TEXT[code] ?? code;
 }
 
 /**
@@ -360,7 +370,7 @@ export function projectSpecResult(
   let errorMessage: string | undefined;
   if (notEvaluated) errorMessage = NOT_EVALUATED_TEXT[notEvaluated.code];
   else if (!evaluated) errorMessage = describeSupport(spec.support, options.verifierName ?? 'verifier');
-  else if (failure) errorMessage = describeCheckCode(failure.code);
+  else if (failure) errorMessage = describeCheckCode(failure.code, spec.support.spec);
   else if (!policyClean) errorMessage = spec.acceptance.violations[0]?.message;
 
   const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail : undefined;
@@ -380,7 +390,8 @@ export function projectSpecResult(
     finalHashValid: evaluated && checks.finalHash.status !== 'fail',
     contentValid: evaluated && checks.content.status !== 'fail',
     checkpointValid: evaluated && checks.checkpoints.status !== 'fail',
-    isPureTyping: evaluated ? isPureTyping(input.proof, events) : false,
+    // legacy と同じ判定。`events` の構造は仕様の検証器が確かめ済み
+    isPureTyping: evaluated && evaluatePureTyping(events as unknown as StoredEvent[]).isPureTyping,
     poswSkipped: spec.limitations.includes('posw-not-recomputed'),
     signedCheckpoints,
     rootAnchored: sessionAnchored,
@@ -439,7 +450,7 @@ export interface ExamBindingProjection {
   binding: ExamBindingVerificationResult;
   /**
    * 段ごとの合否 (署名・packageHash・root・問題の hash・識別子) が実際の検査の結果か。false なら、束縛は 1 つの検査で
-   * (typing-proof@1)、または束縛の検査に進めなかった。アプリは段ごとの項目を出さず、合否だけを出す
+   * (新仕様)、または束縛の検査に進めなかった。アプリは段ごとの項目を出さず、合否だけを出す
    */
   stepwise: boolean;
 }
@@ -449,7 +460,7 @@ export interface ExamBindingProjection {
  *
  * - 問題パッケージを渡していない・仕様の検証器に渡せなかった入力・検証を始めなかった proof (#1060) → undefined (束縛を語らない)
  * - 渡したのに束縛できない組み合わせは失敗にする: exam ブロックの無い proof (#218)、legacy の proof に exam-package@1 (#933)、
- *   typing-proof@1 の proof に `.tcexam`。渡したパッケージを黙って無視しない
+ *   新仕様の proof に、その仕様が組めない版のパッケージ (`.tcexam` を含む)。渡したパッケージを黙って無視しない
  */
 export function projectExamBinding(input: ExamBindingProjectionInput): ExamBindingProjection | undefined {
   const { spec, examPackage } = input;
@@ -472,7 +483,10 @@ export function projectExamBinding(input: ExamBindingProjectionInput): ExamBindi
   const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail.examBinding : undefined;
   const extras = { timeBox: detail?.timeBox ?? null, ...(detail?.starter ? { starter: detail.starter } : {}) };
   if (!passed(check)) {
-    return { binding: { ...rejectedBinding(describeCheckCode(check.code)), ...extras }, stepwise: false };
+    return {
+      binding: { ...rejectedBinding(describeCheckCode(check.code, spec.support.spec)), ...extras },
+      stepwise: false,
+    };
   }
   return {
     binding: {
@@ -498,10 +512,4 @@ function isChainFailureCode(code: string): code is NonNullable<FullVerificationR
     code === 'posw-mismatch' ||
     code === 'hash-mismatch'
   );
-}
-
-/** legacy と同じ再カウント (`verifyProofMetadata`) の `isPureTyping`。構造は仕様の検証器が確かめ済み */
-function isPureTyping(proof: unknown, events: Events): boolean {
-  const data = (proof as { typingProofData?: unknown }).typingProofData;
-  return verifyProofMetadata(data as ProofData, events as unknown as StoredEvent[]).isPureTyping;
 }
