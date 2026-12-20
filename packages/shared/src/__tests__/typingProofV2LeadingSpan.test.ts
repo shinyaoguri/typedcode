@@ -36,6 +36,8 @@ const MINUTE = 60 * SECOND;
 /** 60 分ぶんを、30 秒に 1 回の打鍵で書く */
 const KEYSTROKES = 'abcdefghij'.repeat(12);
 const KEYSTROKE_INTERVAL_MS = (60 * MINUTE) / KEYSTROKES.length;
+/** typing-proof@1 はイベントごとに PoSW を計算するので、同じ 60 分を 5 分に 1 回の打鍵で書く (CI で 5 秒を超えた。#1198) */
+const V1_KEYSTROKES = KEYSTROKES.slice(0, 12);
 
 let keys: V1TestKeys;
 
@@ -85,7 +87,7 @@ describe('an hour of history whose only signature is at the end', () => {
   });
 
   it('stays anchored in typing-proof@1, whose rules do not change', async () => {
-    const content = KEYSTROKES;
+    const content = V1_KEYSTROKES;
     const recorded = await recordV1Proof(
       'class',
       await sessionAnchorV1(keys),
@@ -95,7 +97,7 @@ describe('an hour of history whose only signature is at the end', () => {
       },
       content
     );
-    const hour = spreadEventsApartV1(recorded, KEYSTROKE_INTERVAL_MS);
+    const hour = spreadEventsApartV1(recorded, (60 * MINUTE) / content.length);
     const last = hour.proof.events.at(-1)!;
     const signed = await signCheckpointsV1(hour, keys.checkpoint, {
       eventIndexes: [last.sequence],
