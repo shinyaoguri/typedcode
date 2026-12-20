@@ -9,6 +9,7 @@
     "./modal": "./src/modal.ts",
     "./monaco-config": "./src/monacoConfig.ts",
     "./external-text-drop": "./src/externalTextDrop.ts",
+    "./find-widget": "./src/findWidget.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {

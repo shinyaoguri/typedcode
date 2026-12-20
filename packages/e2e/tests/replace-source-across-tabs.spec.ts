@@ -11,9 +11,11 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  *   `externalInput` / `insertFromPaste` が 1 回だけ残り、Pure Typing でなくなる。貼った時点で残したタブでは重ねない
  * - 打った文字列と、コードからコピーした文字列での置換は、タブをまたいでも Pure Typing のまま
  *
+ * 外から落とした文字列でも同じこと (#1217) は 1 組で見る。
+ *
  * 判定は、書き出した証明を verify-cli (fast) にかけた結果で見る。1 つのタブの中での貼り付けと置換は
- * find-widget-paste.spec.ts (typing-proof@1) と find-replace-recording.spec.ts (typing-proof@2)、記録する条件の細かい
- * 場合分けは `FindReplaceTracker.test.ts` が持つ。
+ * find-widget-paste.spec.ts (typing-proof@1) と find-replace-recording.spec.ts (typing-proof@2)、ドロップと置換は
+ * find-widget-drop.spec.ts、記録する条件の細かい場合分けは `FindReplaceTracker.test.ts` が持つ。
  */
 
 type ProofSpec = EditorSnapshotTab['proofSpec'];
@@ -148,6 +150,31 @@ for (const { pastedIn, replacedIn, leftInPastedTab } of PASTED_ELSEWHERE) {
     expect({ pureTyping: pasted!.pureTyping, externalInputs: pasted!.externalInputs }).toEqual(leftInPastedTab);
   });
 }
+
+test('typing-proof@2 のタブの置換欄に落とした外部の文字列で、別の typing-proof@1 のタブを置換しても、置換したタブに外部入力が 1 回だけ残る', async ({
+  page,
+}) => {
+  const { app, tabs } = await openTabs(page, ['typing-proof@2', 'typing-proof@1']);
+  const [source, target] = tabs as [OpenTab, OpenTab];
+  const find = new FindWidget(app);
+  await app.switchToTab(source.id);
+  await find.open();
+  await find.showReplace();
+  await find.dropInto(find.replace, EXTERNAL);
+  await app.switchToTab(target.id);
+  await replaceAll(app, find, 'a', 'xy = b;');
+  await find.close();
+
+  const [dropped, replaced] = await exportAndVerify(app, tabs);
+  expect({ pureTyping: dropped!.pureTyping, externalInputs: dropped!.externalInputs }).toEqual({
+    pureTyping: true,
+    externalInputs: [],
+  });
+  // 記録の形は、別のタブで貼ったときと同じ (どう入れたかではなく、外部の文字列がコードに入ることを残す)
+  expect(replaced!.externalInputs).toEqual([['insertFromPaste', EXTERNAL]]);
+  expect(replaced!.externalInputCount).toBe(1);
+  expect(replaced!.pureTyping).toBe(false);
+});
 
 test('typing-proof@1 のタブで置換欄に貼り、同じタブで置換しても、外部入力は貼った時点の 1 回だけ', async ({ page }) => {
   const { app, tabs } = await openTabs(page, ['typing-proof@1']);

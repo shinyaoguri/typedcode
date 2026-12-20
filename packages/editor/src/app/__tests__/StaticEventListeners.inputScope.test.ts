@@ -273,6 +273,48 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
     expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromDrop' });
   });
 
+  // #1217: 検索・置換の窓の欄に落とした文字列はコードではなく欄に入るので、欄への貼り付けと同じ規則で記録する
+  it.each(['typing-proof@1', 'typing-proof@2'])(
+    'records no code event when text is dropped on the find input of a %s tab',
+    (spec) => {
+      proofSpec = spec;
+
+      dropInto(el('.find-part textarea'), 'DROPPED_SEARCH_TERM');
+
+      expect(record).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['typing-proof@1', 'legacy'])(
+    'records a drop on the replace input of a %s tab once as externalInput / insertFromDrop',
+    (spec) => {
+      proofSpec = spec;
+
+      dropInto(el('.replace-part textarea'), 'DROPPED_REPLACEMENT');
+
+      expect(record.mock.calls.map(([event]) => event)).toEqual([
+        expect.objectContaining({ type: 'externalInput', inputType: 'insertFromDrop', data: 'DROPPED_REPLACEMENT' }),
+      ]);
+    }
+  );
+
+  it('records no code event when text is dropped on the replace input of a typing-proof@2 tab', () => {
+    proofSpec = 'typing-proof@2';
+
+    dropInto(el('.replace-part textarea'), 'DROPPED_REPLACEMENT');
+
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('still records a drop on the replace input of a typing-proof@2 tab when the find widget cannot be read', () => {
+    proofSpec = 'typing-proof@2';
+    findWidgetReadable = false;
+
+    dropInto(el('.replace-part textarea'), 'DROPPED_REPLACEMENT');
+
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromDrop' });
+  });
+
   it('records no code event for a drop outside the editor area', () => {
     dropInto(el('#self-review-note'), 'DROPPED_ON_FORM');
 

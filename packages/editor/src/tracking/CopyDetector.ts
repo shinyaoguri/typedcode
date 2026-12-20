@@ -13,8 +13,8 @@
  */
 
 import type * as monaco from 'monaco-editor';
+import { isInFindWidget } from '@typedcode/app-ui/find-widget';
 import type { CursorPosition } from '@typedcode/shared';
-import { isInFindWidget } from './findWidgetInput.js';
 
 export interface CopiedText {
   text: string;

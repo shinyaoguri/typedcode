@@ -9,9 +9,12 @@
  * ここは証明に何も記録しない。editor では、外部入力 (`externalInput` / `insertFromDrop`) の記録を `InputDetector` が
  * ドロップゾーン (`.workbench`) の capture で行うので、ここ (コンテナの bubble) の編集より必ず先になる。エディタの中の
  * ドラッグでの移動・複製は Monaco がマウスのイベントで行い (`dragAndDrop`)、ここを通らない。
+ *
+ * 検索・置換の窓の上では、欄の標準の動作 (落とした文字列が欄に入る) に任せ、欄でない所 (ボタンや余白) では断る (#1217)。
  */
 
 import type * as monaco from 'monaco-editor';
+import { isInFindWidget } from './findWidget.js';
 
 /**
  * ドロップの編集に付ける名前。Monaco の変更イベントの `detailedReasons` に `{ source: 'unknown', name }` として出るので、
@@ -22,19 +25,41 @@ export const EXTERNAL_DROP_EDIT_SOURCE = 'typedcode.externalDrop';
 /** 落とす先の表示の class (styles/components/_external-text-drop.css) */
 const DROP_TARGET_CLASS = 'external-drop-target';
 
+const isTextField = (target: EventTarget | null): boolean =>
+  target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
+
 /** コンテナへの文字列のドロップを受け付ける。`dropIntoEditor` を切ったエディタに 1 回だけ付ける */
 export function attachExternalTextDrop(editor: monaco.editor.IStandaloneCodeEditor): void {
   const container = editor.getContainerDomNode();
   const dropTarget = editor.createDecorationsCollection();
 
-  /** 落とす先の空の範囲。読み取り専用 (記録の停止中など) と、コードの外 (検索欄など) では null */
+  /** 落とす先の空の範囲。読み取り専用 (記録の停止中など) と、コードの外では null */
   const rangeAt = (event: DragEvent) => {
-    if (editor.getRawOptions().readOnly) return null;
+    // Monaco は、窓のために先頭に空けた余白 (view zone) の位置として、窓の上でも 1 行目の先頭を返す
+    if (editor.getRawOptions().readOnly || isInFindWidget(event.target)) return null;
     const position = editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position;
     if (!position) return null;
     const { lineNumber, column } = position;
     return { startLineNumber: lineNumber, startColumn: column, endLineNumber: lineNumber, endColumn: column };
   };
+
+  // Monaco は、コンテナの中のどこの上の dragover も bubble で preventDefault し、欄の標準のドロップを効かなくする。窓の上では
+  // その前に止める。ファイル (一緒に文字列を渡すものもある) は、エディタ領域のテンプレートの取込に任せる
+  container.addEventListener(
+    'dragover',
+    (event) => {
+      const { dataTransfer, target } = event;
+      if (!dataTransfer?.types.includes('text/plain') || dataTransfer.types.includes('Files')) return;
+      if (!isInFindWidget(target)) return;
+      event.stopPropagation();
+      dropTarget.clear();
+      if (isTextField(target)) return;
+      // 受け付けないだけだと、リンクのドロップで、ブラウザがそのページを開く
+      event.preventDefault();
+      dataTransfer.dropEffect = 'none';
+    },
+    true
+  );
 
   // dragover を受け付けること (preventDefault) は、dropIntoEditor を切っても Monaco が行う
   container.addEventListener('dragover', (event) => {
