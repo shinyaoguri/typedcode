@@ -1,0 +1,47 @@
+{
+  "tag": "typedcode:typing-proof@2:root",
+  "cases": [
+    {
+      "name": "casual without anchor",
+      "input": {
+        "mode": "casual",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "85f6c77f386f89a9b7164b570e601b83918fced2fcceadde741133085ff4601e",
+        "anchor": {
+          "type": "none"
+        }
+      },
+      "root": "9b1afd555c10baae32a93fb01e35f1091bbb3e8706335b21369e1d504966bc92"
+    },
+    {
+      "name": "class anchored by a session token",
+      "input": {
+        "mode": "class",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "f2ed8815b15438210c4fe443cb3ad74e8bc043187eb718ac489e8fc466cd2041",
+        "anchor": {
+          "type": "session",
+          "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab"
+        }
+      },
+      "root": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028"
+    },
+    {
+      "name": "exam bound to exam-package@2",
+      "input": {
+        "mode": "exam",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "10d452153b54910429e796eff7fddd558d5208e0424dcc75a8e3ac26a519f078",
+        "anchor": {
+          "type": "exam",
+          "packageSpec": "exam-package@2",
+          "packageHash": "388abef14df17b606358ffcae92eb57dfbc2d0cfeb317529228e39e9090b56d3",
+          "startToken": "K7M2Q9XR",
+          "problemId": "p1",
+          "problemContentHash": "728fef8d9f78ad4fc7fabe9ce8cc2c7aee719b1d1cc0106c5f4d4a31bde0e582"
+        }
+      },
+      "root": "7091c2f0a89b78d0d85d11de99ba544611cd5d5201279984a10eca8bc35c57f9"
+    }
+  ]
+}
