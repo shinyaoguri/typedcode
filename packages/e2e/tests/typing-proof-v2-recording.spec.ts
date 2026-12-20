@@ -76,7 +76,7 @@ test('typing-proof@2 のタブ: 打鍵・内部ペースト・言語の切り替
   await app.waitForSynced();
 
   const zipPath = await app.exportAllTabs();
-  const { passed, stdout, stderr, verdicts } = runVerifyCliWithVerdicts(zipPath);
+  const { passed, stdout, stderr, verdicts } = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
 
   expect(recordingErrors, 'no event was dropped while recording').toEqual([]);
   expect(passed, stdout + stderr).toBe(true);
