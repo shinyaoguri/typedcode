@@ -14,6 +14,7 @@ import type {
   AnalyzerStatus,
 } from './types.js';
 import type { ExportedProof, StoredEvent } from '../types/proof.js';
+import { hashedEditOf } from '../typingProof/structuralEdit.js';
 import { pickHashedEventFields } from '../verification.js';
 import { defaultAnalyzers } from './analyzers/index.js';
 import { summarizeAnalysisCoverage } from './coverage.js';
@@ -168,23 +169,28 @@ function collectOutcome(
  * チェーン検証が通ってしまう。分析器がそれを読むと、検証済みでも攻撃者が結果を左右できるので、
  * 入口で落として **分析器が署名対象の事実だけを見る** ことを構造で保証する。非ハッシュ対象の
  * フィールドは `null` にし (型は `StoredEvent` のまま)、`hash` はチェーン検証の出力としてそのまま残す。
+ * `edit` は、hash の対象に入っている仕様 (typing-proof@2) のイベントのときだけ残す (`hashedEditOf`。#1143)。
  * 元の proof は変更しない。
  */
 function projectProofToHashedEvents(proof: ExportedProof): ExportedProof {
   const events = proof.proof?.events;
   if (!Array.isArray(events)) return proof;
-  const projected: StoredEvent[] = events.map((event) => ({
-    ...pickHashedEventFields(event),
-    posw: event.posw,
-    hash: event.hash,
-    description: null,
-    isMultiLine: null,
-    deletedLength: null,
-    insertedText: null,
-    insertLength: null,
-    deleteDirection: null,
-    selectedText: null,
-  }));
+  const projected: StoredEvent[] = events.map((event) => {
+    const edit = hashedEditOf(event);
+    return {
+      ...pickHashedEventFields(event),
+      ...(edit && { edit }),
+      posw: event.posw,
+      hash: event.hash,
+      description: null,
+      isMultiLine: null,
+      deletedLength: null,
+      insertedText: null,
+      insertLength: null,
+      deleteDirection: null,
+      selectedText: null,
+    };
+  });
   return { ...proof, proof: { ...proof.proof, events: projected } };
 }
 

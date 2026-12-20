@@ -27,6 +27,10 @@ export interface TrackersInitializerOptions {
   recordEvent: RecordEventCallback;
   /** 全タブにイベントを記録するコールバック（スクリーンショット等セッション共通イベント用） */
   recordEventToAllTabs: RecordEventToAllTabsCallback;
+  /** typing-proof@2 の全タブにイベントを記録するコールバック (#1143) */
+  recordEventToV2Tabs: RecordEventToAllTabsCallback;
+  /** 前の記録を再開した起動か (環境の確認の `trigger` に使う) */
+  isResumed: boolean;
   onProofStatusUpdate: () => void;
   onStorageSave: () => void;
   /** フォーカス復帰のイベントを記録し終えたときのコールバック（LogViewer更新等） */
@@ -44,6 +48,8 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
     editorContainer,
     recordEvent,
     recordEventToAllTabs,
+    recordEventToV2Tabs,
+    isResumed,
     onProofStatusUpdate,
     onStorageSave,
     onFocusRegained,
@@ -75,16 +81,17 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
   trackers.network.recordInitial();
 
   // EnvironmentTracker - 環境/自動化プローブ (ADR-0007 Tier 0)
-  // 起動時ワンショット。環境シグナルはセッション全体に関わるため全タブに記録
-  trackers.environment.setCallback((event) => {
-    recordEventToAllTabs({
+  // 環境シグナルはセッション全体に関わるため全タブに記録。起動の後の確かめ直しは typing-proof@2 のタブだけ (#1143)
+  trackers.environment.setCallback((event, isInitial) => {
+    const record = isInitial ? recordEventToAllTabs : recordEventToV2Tabs;
+    record({
       type: event.type,
       data: event.data,
       description: event.description,
     });
   });
   trackers.environment.attach();
-  trackers.environment.recordInitial();
+  trackers.environment.recordInitial(isResumed ? 'resume' : 'start');
 
   // VisibilityTracker - ページの表示/非表示の追跡
   // タブの可視性やフォーカス状態はセッション全体に影響するため、全タブに記録
@@ -94,6 +101,9 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
       data: event.data,
       description: event.description,
     });
+    if (event.type === 'visibilityChange' && 'visible' in event.data && event.data.visible) {
+      trackers.environment.recordVisible();
+    }
   });
 
   // ScreenshotTrackerおよびIdleTimeoutManagerとの連携
@@ -157,6 +167,9 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
   // EditorController - エディタコンテンツ変更の追跡
   // 編集の番号は、記録先 (recordEvent がいま書くタブ) の proof から取る (#1175)
   editorController.setEditGroupSource(() => ctx.tabManager?.getActiveProof()?.nextEditGroup());
+  // 検索と置換 (#1143)。置換は、その編集を記録する直前に記録する
+  trackers.findReplace.attach(editor);
+  editorController.setBeforeReplaceCallback((kind, group) => trackers.findReplace.beforeReplaceEdit(kind, group));
   editorController.setContentChangeCallback((event) => {
     recordEvent({
       type: event.type,
@@ -199,5 +212,6 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
         description: event.description,
       });
     });
+    trackers.screenshot.setFailureCallback((event) => void recordEventToV2Tabs(event));
   }
 }

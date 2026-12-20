@@ -6,12 +6,11 @@
  * ここはそれを組み合わせた proof の形と、書き手 (`TypingProof.initializeV2`。#1175) が受け取って保存する値の形だけ。
  */
 
-import type { EXAM_PACKAGE_SPEC_V2, AddedEventTypeV2 } from '../specs/typingProofV2/constants.js';
-import type { EditV2, EventDataByTypeV2 } from '../specs/typingProofV2/events.js';
+import type { EXAM_PACKAGE_SPEC_V2 } from '../specs/typingProofV2/constants.js';
+import type { EditV2 } from '../specs/typingProofV2/events.js';
 import type { SessionTokenPayloadV2, SignedCheckpointPayloadV2 } from '../specs/typingProofV2/payloads.js';
 import type { ProofModeV1 } from '../specs/typingProofV1/constants.js';
 import type { SignedEnvelopeV1 } from '../specs/typingProofV1/payloads.js';
-import type { EventType } from './events.js';
 import type { CheckpointData, StoredEvent } from './proof.js';
 import type { ExamProofBlockV1, ExportedProofV1, ProofBodyV1, TypingProofV1AnchorSource } from './typingProofV1.js';
 
@@ -36,9 +35,7 @@ export interface TypingProofV2Context {
 }
 
 /** typing-proof@2 のイベント。PoSW は無い (`posw` のキーを持つイベントは hash を計算できず、チェーンの失敗になる) */
-export interface StoredEventV2 extends Omit<StoredEvent, 'type' | 'data' | 'posw'> {
-  type: EventType | AddedEventTypeV2;
-  data: StoredEvent['data'] | EventDataByTypeV2[keyof EventDataByTypeV2];
+export interface StoredEventV2 extends Omit<StoredEvent, 'posw'> {
   /** 編集の原因。`contentChange` だけが持ち、ほかの型では null */
   edit: EditV2 | null;
 }

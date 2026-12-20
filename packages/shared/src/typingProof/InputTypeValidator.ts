@@ -44,6 +44,12 @@ const EVENT_TYPE_MEMBERS: Record<EventType, true> = {
   fullscreenChange: true,
   examOpened: true,
   languageSet: true,
+  searchPerformed: true,
+  replacePerformed: true,
+  screenshotFailed: true,
+  sebAttestation: true,
+  sebAbsent: true,
+  checkpointReceived: true,
 };
 
 export const VALID_EVENT_TYPES: ReadonlySet<EventType> = new Set(Object.keys(EVENT_TYPE_MEMBERS) as EventType[]);

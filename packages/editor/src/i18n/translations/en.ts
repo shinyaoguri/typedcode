@@ -150,6 +150,8 @@ export const en: TranslationKeys = {
     operationLogMouse: 'Mouse operations: Mouse cursor coordinates (sampled every 100ms)',
     operationLogContent: 'Content changes: Character insertion/deletion, change position, change content',
     operationLogClipboard: 'External input: Paste operations, drag & drop, number of characters input',
+    operationLogSearch:
+      'Search and replace: The search text and replacement text you used, search options, number of matches',
     operationLogWindow: 'Window state: Window size, focus state, tab active state, network connection state',
     operationLogNote:
       'These operations are recorded with timestamps and linked via SHA-256 hash chain. Each event includes the hash of the previous event, enabling tamper detection.',
@@ -226,7 +228,8 @@ export const en: TranslationKeys = {
     privacyDetailHeading: 'About collected information:',
     privacyBrowserInfo:
       'Only commonly available browser environment information (the items listed under "Browser fingerprint" in "Hash Chain and Proof") is used. No personal information such as names or email addresses is collected',
-    privacyTypedContent: 'However, all code content entered in the editor is recorded',
+    privacyTypedContent:
+      'However, all code content entered in the editor is recorded. The search text and replacement text used to search and replace in the code are also recorded',
     privacyScreenshots:
       'During screen sharing, the entire screen is saved as screenshots, so content from other applications or windows displayed on screen may also be recorded',
     privacyLocalOnly:
@@ -506,6 +509,7 @@ export const en: TranslationKeys = {
     screenShareStop: 'Screen sharing stopped',
     screenShareResumed: 'Screen sharing resumed',
     screenShareOptOut: 'Screen sharing opt-out selected',
+    screenshotFailed: 'A screenshot could not be taken',
     sessionResumed: 'Session resumed (after reload)',
     examOpened: 'Sealed problem opened (exam started)',
   },

@@ -34,7 +34,7 @@ import type {
 import type { HumanAttestationEventData, TermsAcceptedData } from './attestation.js';
 import type { FingerprintComponents } from './fingerprint.js';
 import type { TemplateInjectionEventData } from './template.js';
-import type { EditV2 } from '../specs/typingProofV2/events.js';
+import type { AddedEventDataV2, EditV2 } from '../specs/typingProofV2/events.js';
 
 // ============================================================================
 // PoSW関連
@@ -80,6 +80,7 @@ export interface RecordEventInput {
     | LanguageSetEventData
     | CodeExecutionEventData
     | ReflectionNoteData
+    | AddedEventDataV2
     | null;
   rangeOffset?: number | null;
   rangeLength?: number | null;
@@ -129,6 +130,7 @@ export interface EventHashData {
     | LanguageSetEventData
     | CodeExecutionEventData
     | ReflectionNoteData
+    | AddedEventDataV2
     | null;
   rangeOffset: number | null;
   rangeLength: number | null;

@@ -33,7 +33,7 @@ import type { StoredEvent, CheckpointData } from './proof.js';
 import type { TemplateInjectionEventData } from './template.js';
 import type { ExamSessionContext } from './exam.js';
 import type { SessionStartToken } from './sessionStartToken.js';
-import type { EditV2 } from '../specs/typingProofV2/events.js';
+import type { AddedEventDataV2, EditV2 } from '../specs/typingProofV2/events.js';
 import type { ProofWriterSpec, TypingProofV1Context } from './typingProofV1.js';
 import type { TypingProofV2Context } from './typingProofV2.js';
 import type { FingerprintComponents } from './fingerprint.js';
@@ -63,6 +63,7 @@ export type PendingEventDataType =
   | LanguageSetEventData
   | CodeExecutionEventData
   | ReflectionNoteData
+  | AddedEventDataV2
   | null;
 
 // ============================================================================

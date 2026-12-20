@@ -7,7 +7,7 @@
  *
  * **固定ベクタ (`__tests__/fixtures/spec-vectors/typing-proof-2/`) で凍結した値なので変えない。** 変えるなら、新しい
  * specVersion を割り当てる (`edit.kind` などの一覧に値を足すのも同じ。受け入れる範囲が変わる)。
- * 使う所: 検証器 (`KIND_SPECS` に登録済み。#1141)・workers の発行 (`issuance.ts`。#1142)・記録 (#1175。編集の原因の見分けと新しいイベントは #1143)。
+ * 使う所: 検証器 (`KIND_SPECS` に登録済み。#1141) と workers の発行 (`issuance.ts`。#1142)、記録 (書き手は #1175、編集の原因の見分けと新しいイベントは #1143)。
  */
 
 /** proof の仕様識別子 */
@@ -99,7 +99,7 @@ export type TextSourceV2 = (typeof TEXT_SOURCES_V2)[number];
 
 /**
  * `typing-proof@2` で足すイベント型。仕様が許す型の全体は `specs/eventTypes.ts` の `TYPING_PROOF_V2_EVENT_TYPES`。
- * 書き手の型 (`EventType` の union) にはまだ入れない: 入れると、`@1` と legacy の書き手も受け付ける (#1143)。
+ * `@1` と legacy の書き手は、仕様ごとの一覧に無いので受け付けない (`typingProof/writerSpecs.ts`)。
  */
 export const ADDED_EVENT_TYPES_V2 = [
   'searchPerformed',
