@@ -1,5 +1,6 @@
 import { test, expect, devices, type Page } from '@playwright/test';
 import { EditorApp, readProofEvents, readProofJson } from './helpers/app.js';
+import { ClipboardEditor } from './helpers/clipboardEditor.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 
 /**
@@ -97,6 +98,27 @@ test('SEB の中の WebKit で切り取って貼り戻しても、内部の貼�
   expect(result.passed, result.stdout + result.stderr).toBe(true);
   expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(true);
   expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
+});
+
+// メニューからの貼り付けは、読んだ文字列の `paste` イベントを自分で起こす (#1219)。WebKit の Monaco は textarea で受けるので、
+// こちらの受け口でも記録と編集が入ることを見る (Chromium は menu-paste-recording.spec.ts)。
+test('SEB の中の WebKit でメニューから外部の 1 行を貼ると、外部入力が 1 件残る', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  const editor = await ClipboardEditor.of(app);
+  await app.typeCode('int a;');
+  // WebKit は、スクリプトからの読み取りに利用者の確認 (「ペースト」の吹き出し) を求め、Playwright からは応えられないので代用する
+  await page.evaluate(() => {
+    navigator.clipboard.readText = async () => 'OUTSIDE';
+  });
+  await editor.press('Shift+F10');
+  await editor.chooseFromContextMenu('Paste');
+  await editor.expectCode('int a;OUTSIDE');
+
+  const proof = await editor.export();
+  expect(proof.pastes).toEqual([['insertFromPaste', 'OUTSIDE']]);
+  expect(proof.externalInputCount).toBe(1);
+  expect(proof.pureTyping).toBe(false);
 });
 
 // 負の対照: 通すのは UA の `SEB/<版>` だけで、`window.SafeExamBrowser` があっても WebKit は止まる。

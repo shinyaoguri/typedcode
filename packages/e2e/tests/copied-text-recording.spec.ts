@@ -1,7 +1,8 @@
-import { test, expect, type Page } from '@playwright/test';
-import { EditorApp, readProofEvents, type ProofEvent } from './helpers/app.js';
+import { test, expect } from '@playwright/test';
+import { EditorApp } from './helpers/app.js';
+import { ClipboardEditor, CLIPBOARD_MODIFIER } from './helpers/clipboardEditor.js';
 import { classPackageFile, loadClassPackage, sampleClassPackage, waitDialogOpen } from './helpers/scenario.js';
-import { runVerifyCliWithResult, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 import { recordedOperationsFromCli } from './helpers/verifyWeb.js';
 
 /**
@@ -14,84 +15,6 @@ import { recordedOperationsFromCli } from './helpers/verifyWeb.js';
  */
 
 const SPECS = ['typing-proof@1', 'typing-proof@2'] as const;
-
-/** コピー・切り取り・貼り付けの修飾キー (ブラウザが処理するので OS で決まる) */
-const CLIPBOARD_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control';
-
-class ClipboardEditor {
-  private constructor(
-    readonly app: EditorApp,
-    private readonly monaco: 'Meta' | 'Control'
-  ) {}
-
-  static async open(page: Page, spec: (typeof SPECS)[number]): Promise<ClipboardEditor> {
-    const app = new EditorApp(page);
-    await page.goto(`/casual?tcProofSpec=${spec}`);
-    await app.waitReady();
-    expect((await app.snapshot()).tabs.map((tab) => tab.proofSpec)).toEqual([spec]);
-    return ClipboardEditor.of(app);
-  }
-
-  static async of(app: EditorApp): Promise<ClipboardEditor> {
-    return new ClipboardEditor(app, await app.monacoModifier());
-  }
-
-  /** 表示中のタブの本文 (改行はモデルのまま) */
-  async code(): Promise<string> {
-    const { tabs, activeTabId } = await this.app.snapshot();
-    return tabs.find((tab) => tab.id === activeTabId)!.content;
-  }
-
-  async expectCode(code: string): Promise<void> {
-    await expect.poll(() => this.code()).toBe(code);
-  }
-
-  /** Monaco が処理するキー */
-  async press(...keys: string[]): Promise<void> {
-    for (const key of keys) await this.app.page.keyboard.press(key.replace('Mod', this.monaco));
-  }
-
-  /** コピーか切り取りのキーを押し、クリップボードに入った文字列を返す */
-  async take(key: 'C' | 'X'): Promise<string> {
-    const { page } = this.app;
-    const before = 'nothing was copied';
-    await page.evaluate((text) => navigator.clipboard.writeText(text), before);
-    await page.keyboard.press(`${CLIPBOARD_MODIFIER}+${key}`);
-    await expect.poll(() => this.clipboard()).not.toBe(before);
-    return this.clipboard();
-  }
-
-  clipboard(): Promise<string> {
-    return this.app.page.evaluate(() => navigator.clipboard.readText());
-  }
-
-  /** 貼り付けて、本文が `code` になるまで待つ (入る前に次のキーを打つと、Monaco が貼り付けを取り消す) */
-  async paste(code: string): Promise<void> {
-    await this.app.page.keyboard.press(`${CLIPBOARD_MODIFIER}+V`);
-    await this.expectCode(code);
-  }
-
-  async export() {
-    await this.app.waitForSynced();
-    const zipPath = await this.app.exportAllTabs();
-    const events = await readProofEvents(zipPath);
-    const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
-    expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
-    const { assurance, processSummary } = cli.verdicts[0]!;
-    return {
-      zipPath,
-      events,
-      copies: events.filter((event) => event.type === 'copyOperation').map((event) => event.data),
-      pastes: events.filter(isPasteNotice).map((event) => [event.inputType, event.data]),
-      pureTyping: assurance.provenance.pureTyping,
-      externalInputCount: processSummary.externalInputCount,
-    };
-  }
-}
-
-/** 貼り付けたことの記録 (内部は監査のマーカー、外部は externalInput)。入った文字は別の contentChange に残る */
-const isPasteNotice = (event: ProofEvent): boolean =>
-  event.inputType === 'insertFromInternalPaste' || event.inputType === 'insertFromPaste';
 
 /** 答案の文字の由来 (typing-proof@2 だけが持つ) */
 function characterOriginsOf(zipPath: string) {
@@ -227,17 +150,8 @@ test('右クリックのメニューからの切り取りも 1 件だけ残り�
   const editor = await ClipboardEditor.open(page, 'typing-proof@2');
   await editor.app.typeCode('int a;');
   await editor.press('Mod+A');
-  await page
-    .locator('.monaco-editor .view-lines')
-    .first()
-    .click({ button: 'right', position: { x: 20, y: 8 } });
-  // 開いた直後のクリックは Monaco が無視するので、メニューが閉じるまで押す
-  const cut = page.locator('.monaco-menu [aria-label="Cut"]');
-  await cut.waitFor();
-  await expect(async () => {
-    if (await cut.isVisible()) await cut.click({ timeout: 1_000 });
-    await expect(cut).toBeHidden({ timeout: 500 });
-  }).toPass();
+  await editor.openContextMenu();
+  await editor.chooseFromContextMenu('Cut');
   await editor.expectCode('');
   await editor.paste('int a;');
 

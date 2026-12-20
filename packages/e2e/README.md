@@ -170,6 +170,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | # | ファイル | 検証内容 |
 |---|---|---|
 | 2 | external-paste.spec.ts | 外部クリップボードを実ペースト → insertFromPaste 記録・Pure Typing: NO |
+| - | menu-paste-recording.spec.ts | 右クリックのメニューとコマンドパレットからの貼り付けが、キーで貼ったときと同じに記録される (#1219) |
 | 3 | internal-paste.spec.ts | 自分のコードを内部コピペ → insertFromInternalPaste (許可)・Pure Typing: YES |
 | 4 | tab-switch.spec.ts | フォーカス喪失→復帰 → focusChange 記録・focus loss 計上 |
 | 7 | synthetic-keystroke.spec.ts | 合成打鍵に isTrusted=false が付く (ADR-0018)・信頼打鍵には付かない |
