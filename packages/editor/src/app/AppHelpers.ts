@@ -5,9 +5,13 @@
 import type { AppContext } from '../core/AppContext.js';
 import { LogViewer } from '../ui/components/LogViewer.js';
 import { t } from '../i18n/index.js';
+import { notificationDurationMs } from './notificationDuration.js';
+
+/** いま出ている通知を隠すタイマー */
+let hideNotificationTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * 通知メッセージを表示
+ * 通知メッセージを表示する。出しておく時間は文の長さで決まる。次の通知を出すと置き換わり、時間は数え直す (#1229)
  *
  * `notice` を渡すと `#block-notification[data-notice]` にその id を書く (状態契約。E2E が翻訳文ではなく
  * どの通知かで読むため。#626)。渡さなければ空文字にする (前の通知の id を残さない)。
@@ -18,9 +22,10 @@ export function showNotification(message: string, notice?: string): void {
   if (blockMessageEl) blockMessageEl.textContent = message;
   blockNotificationEl?.setAttribute('data-notice', notice ?? '');
   blockNotificationEl?.classList.remove('hidden');
-  setTimeout(() => {
+  clearTimeout(hideNotificationTimer);
+  hideNotificationTimer = setTimeout(() => {
     blockNotificationEl?.classList.add('hidden');
-  }, 2000);
+  }, notificationDurationMs(message));
 }
 
 /**

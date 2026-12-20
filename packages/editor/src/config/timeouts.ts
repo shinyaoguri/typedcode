@@ -1,5 +1,5 @@
 /**
- * Workers (Cloudflare) 呼び出しのタイムアウト定数 (#324)。
+ * Workers (Cloudflare) 呼び出しのタイムアウト定数 (#324)。末尾に通知の表示時間も置く。
  *
  * 教室の不安定網や Workers の応答遅延で fetch が無応答のまま張り付くと、署名キューの
  * `flushing` が解除されず、session/start を待つタブ作成や best-effort のはずの export 前
@@ -50,3 +50,11 @@ export const SIGNING_TOKEN_RETRY_MAX_MS = 5 * 60_000;
  * Turnstile + session/start をこの幅に一様に散らす (100 台で 1 秒あたり 7 本ほど)。
  */
 export const SIGNING_TOKEN_ONLINE_JITTER_MS = 15_000;
+
+/**
+ * 通知 (`showNotification`) を出しておく時間 (#1229)。文の長さ ÷ 読む速さ (全角の文字 / 秒) で決め、下限と上限で
+ * 挟む。計算は `app/notificationDuration.ts`。
+ */
+export const NOTIFICATION_CHARS_PER_SECOND = 8;
+export const NOTIFICATION_MIN_MS = 2_000;
+export const NOTIFICATION_MAX_MS = 8_000;
