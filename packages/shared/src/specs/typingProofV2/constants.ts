@@ -43,6 +43,7 @@ export const SPEC_V2_TAGS = {
   final: 'typedcode:typing-proof@2:final',
   checkpointLink: 'typedcode:signed-checkpoint@2:link',
   checkpointEnvelope: 'typedcode:signed-checkpoint@2:envelope',
+  examPackageCore: 'typedcode:exam-package@2:core',
 } as const;
 
 // ============================================================================
@@ -211,3 +212,29 @@ export const SEB_ENVIRONMENT_PATTERN_V1 = /^[a-z][a-z0-9-]{0,63}$/;
 
 /** チェーンに入れる envelope (`sebAttestation` の `data`・`envelopeHash` の入力) のキー (完全一致を要求する) */
 export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algorithm'] as const;
+
+// ============================================================================
+// 問題パッケージ exam-package@2 (検査と packageHash は examPackage.ts。#1172)
+// ============================================================================
+
+/** exam-package@2 の署名 core のキー (`@1` に `seb` を足した。完全一致を要求する) */
+export const EXAM_PACKAGE_CORE_KEYS_V2 = [
+  'kind',
+  'specVersion',
+  'examId',
+  'problemId',
+  'variant',
+  'kdf',
+  'cipher',
+  'releaseTime',
+  'deadline',
+  'allowed',
+  'seb',
+  'keyId',
+  'algorithm',
+] as const;
+
+/** 署名 core の `seb` が null でないときのキー (完全一致を要求する) */
+export const EXAM_PACKAGE_SEB_KEYS_V2 = ['configKeys'] as const;
+/** `seb.configKeys` の件数の上限 (下限は 1。SEB を求めないことは null で表す) */
+export const MAX_SEB_CONFIG_KEYS_V2 = 8;
