@@ -396,8 +396,10 @@ test('貼り付けは paste、切り取りは cut、ドラッグでの移動は�
       await cdp.send('Input.dispatchDragEvent', { type, ...at, data });
     }
   };
-  // 入った文字列の全体は固定しない (Monaco の標準の構成では、末尾に余計な `$0` が付く)
-  expect.soft(await ed.observe(dropText, /DROPPED/), '外からのドロップ').toEqual([edit(unknown('pushEditOperation'))]);
+  // Monaco の標準のドロップではなく、editor が自分の名前を付けて入れる (app-ui の externalTextDrop.ts。#1167)
+  expect
+    .soft(await ed.observe(dropText, 'aDROPPEDbc'), '外からのドロップ')
+    .toEqual([edit(unknown('typedcode.externalDrop'))]);
 });
 
 test('置換は replace、すべて置換は正規表現の有無によらず replaceAll の 1 件で、変更の数は一致の数と限らない', async ({
