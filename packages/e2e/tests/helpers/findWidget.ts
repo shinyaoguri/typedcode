@@ -4,7 +4,7 @@ import { centerOf, externalTextDrag } from './externalTextDrag.js';
 
 /**
  * Monaco の検索・置換の窓を実キー・クリック・ドロップで動かす操作 (find-replace-recording.spec.ts・find-widget-drop.spec.ts・
- * replace-source-across-tabs.spec.ts が使う)。窓は全タブで 1 つを共有し、タブを切り替えても開いたまま残る。
+ * editor-overlay-drop.spec.ts・replace-source-across-tabs.spec.ts が使う)。窓は全タブで 1 つを共有し、タブを切り替えても開いたまま残る。
  */
 
 /** 貼り付け・コピーの修飾キー。ブラウザが処理するので、動かしている OS で決まる (mac=Meta, それ以外=Control) */
@@ -15,12 +15,14 @@ export class FindWidget {
   readonly search: Locator;
   readonly replace: Locator;
   readonly closeButton: Locator;
+  readonly replaceAllButton: Locator;
 
   constructor(private readonly app: EditorApp) {
     this.widget = app.page.locator('.monaco-editor .find-widget');
     this.search = this.widget.locator('.find-part textarea.input');
     this.replace = this.widget.locator('.replace-part textarea.input');
     this.closeButton = this.widget.locator('.codicon-widget-close');
+    this.replaceAllButton = this.widget.locator('.replace-part .codicon-find-replace-all');
   }
 
   async open(): Promise<void> {
@@ -39,7 +41,7 @@ export class FindWidget {
   }
 
   async replaceAll(): Promise<void> {
-    await this.widget.locator('.replace-part .codicon-find-replace-all').click();
+    await this.replaceAllButton.click();
   }
 
   async close(): Promise<void> {

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 /**
  * 外からの文字列のドロップのうち、コードに入れずブラウザに任せるものと、入れたときに止めるブラウザの動作のテスト (#1167)。
- * 落とす先の表示を出す・消す条件と、読み取り専用の間・検索と置換の窓の上で何もしないことも見る。入る文字列・位置・undo は、
- * 実物の Monaco を動かす e2e の external-text-drop.spec.ts (editor) と author-text-drop.spec.ts (/author)、窓の欄に
- * 入ることは find-widget-drop.spec.ts が見る。
+ * 落とす先の表示を出す・消す条件と、読み取り専用の間・コードに重なって出る部品の上で何もしないことも見る。入る文字列・位置・
+ * undo は、実物の Monaco を動かす e2e の external-text-drop.spec.ts (editor) と author-text-drop.spec.ts (/author)、部品の欄に
+ * 入ることは find-widget-drop.spec.ts と editor-overlay-drop.spec.ts が見る。
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,8 @@ import { attachExternalTextDrop, EXTERNAL_DROP_EDIT_SOURCE } from '../externalTe
 
 const FIND_INPUT = '.find-part textarea';
 const FIND_BUTTON = '.find-widget .button';
+const PALETTE_INPUT = '.quick-input-widget input';
+const TOOLTIP = '.workbench-hover';
 
 const executeEdits = vi.fn();
 const setDropTarget = vi.fn();
@@ -26,9 +28,17 @@ beforeEach(() => {
   position = { lineNumber: 1, column: 2 };
   readOnly = false;
   container = document.createElement('div');
-  container.innerHTML = `<div class="view-lines"></div><div class="find-widget">
-    <div class="find-part"><textarea></textarea></div><div class="button"></div>
-  </div>`;
+  container.innerHTML = `<div class="monaco-editor">
+    <div class="overflow-guard">
+      <div class="view-lines"></div>
+      <div class="overlayWidgets">
+        <div class="find-widget"><div class="find-part"><textarea></textarea></div><div class="button"></div></div>
+        <div class="quick-input-widget"><input type="text"><div class="quick-input-list"></div></div>
+      </div>
+    </div>
+    <div class="overflowingContentWidgets"><div class="rename-box"><input type="text"></div></div>
+  </div>
+  <div class="context-view"><div class="workbench-hover"></div></div>`;
   // Monaco は、エディタを作るときにこれを付ける (コンテナの中のどこの上でも止める)
   container.addEventListener('dragover', (event) => event.preventDefault());
   attachExternalTextDrop({
@@ -116,21 +126,32 @@ describe('attachExternalTextDrop', () => {
   });
 
   // Monaco は窓の欄の上でもコードの位置を返す。欄に入れるのはブラウザの標準の動作なので、どちらのイベントも止めない
-  it('leaves a text drag and drop on an input of the find widget to the browser', () => {
-    const over = drag('dragover', ['text/plain'], '', FIND_INPUT);
-    const drop = drag('drop', ['text/plain'], 'term', FIND_INPUT);
+  it.each([
+    ['the find widget', FIND_INPUT],
+    ['the command palette', PALETTE_INPUT],
+  ])('leaves a text drag and drop on an input of %s to the browser', (_label, on) => {
+    const over = drag('dragover', ['text/plain'], '', on);
+    const drop = drag('drop', ['text/plain'], 'term', on);
 
     expect([over.defaultPrevented, drop.defaultPrevented]).toEqual([false, false]);
     expect(setDropTarget).not.toHaveBeenCalled();
     expect(executeEdits).not.toHaveBeenCalled();
   });
 
-  it('refuses a text drag over the find widget outside its inputs', () => {
-    const over = drag('dragover', ['text/plain'], '', FIND_BUTTON);
+  // 名前の変更の欄に入れた文字列は、決定するとコードに入る。落としたことはどこにも残らないので、欄でも断る
+  it.each([
+    ['the find widget outside its inputs', FIND_BUTTON],
+    ['the list of the command palette', '.quick-input-list'],
+    ['a tooltip', TOOLTIP],
+    ['the input that renames a symbol in the code', '.rename-box input'],
+  ])('refuses a text drag over %s and inserts nothing', (_label, on) => {
+    const over = drag('dragover', ['text/plain'], '', on);
+    drag('drop', ['text/plain'], 'term', on);
 
     expect(over.defaultPrevented).toBe(true);
     expect(over.dataTransfer?.dropEffect).toBe('none');
     expect(setDropTarget).not.toHaveBeenCalled();
+    expect(executeEdits).not.toHaveBeenCalled();
   });
 
   it('clears the drop target when the drag moves from the code to the find widget', () => {
@@ -144,9 +165,11 @@ describe('attachExternalTextDrop', () => {
 
   // Linux のファイルマネージャは、ファイルと一緒に text/plain も渡す
   it.each([
-    ['input', FIND_INPUT],
-    ['button', FIND_BUTTON],
-  ])('keeps accepting a file drag over the find widget %s for the template import', (_label, on) => {
+    ['an input of the find widget', FIND_INPUT],
+    ['a button of the find widget', FIND_BUTTON],
+    ['the input of the command palette', PALETTE_INPUT],
+    ['a tooltip', TOOLTIP],
+  ])('keeps accepting a file drag over %s for the template import', (_label, on) => {
     const over = drag('dragover', ['text/plain', 'Files'], '', on);
     drag('drop', ['text/plain', 'Files'], '/tmp/template.yaml', on);
 

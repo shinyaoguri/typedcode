@@ -4,7 +4,7 @@
 
 ## 責務と境界
 
-- **持つ**: `showModal` (`src/modal.ts`)、ダイアログの a11y (`src/dialogA11y.ts` = `attachDialogA11y` / `showStaticDialog`)、問題文の markdown 描画 (`src/markdown.ts` = marked + DOMPurify)、Monaco の worker 設定 (`src/monacoConfig.ts`)、外から Monaco への文字列のドロップ (`src/externalTextDrop.ts` = `attachExternalTextDrop`。付ける側は `dropIntoEditor` を切る。#1167)、Monaco の検索・置換の窓の DOM の見分け (`src/findWidget.ts`。editor の記録の範囲と共有する。#1217)、editor と `/author` が同じクロムを使うための CSS 部品 (`styles/`。`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`)
+- **持つ**: `showModal` (`src/modal.ts`)、ダイアログの a11y (`src/dialogA11y.ts` = `attachDialogA11y` / `showStaticDialog`)、問題文の markdown 描画 (`src/markdown.ts` = marked + DOMPurify)、Monaco の worker 設定 (`src/monacoConfig.ts`)、外から Monaco への文字列のドロップ (`src/externalTextDrop.ts` = `attachExternalTextDrop`。付ける側は `dropIntoEditor` を切る。#1167)、Monaco の検索・置換の窓と、コードに重なって出る部品の DOM の見分け (`src/findWidget.ts`。editor の記録の範囲と共有する。#1217 / #1244)、editor と `/author` が同じクロムを使うための CSS 部品 (`styles/`。`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`)
 - **持たない**: カウントダウン・ロック画面 (editor の `ui/components/Modal.ts`)、翻訳 (呼び出し側が文言を渡す)、アプリ固有の画面と状態。`@typedcode/editor` / `@typedcode/author` は import しない
 
 ## 入口 (package.json の `exports`)

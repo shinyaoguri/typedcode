@@ -1,5 +1,6 @@
 /**
- * Monaco の検索・置換ウィジェットの入力欄への外部入力の、記録の範囲 (#732)。欄の見分けは `@typedcode/app-ui/find-widget`。
+ * Monaco の検索・置換ウィジェットの入力欄への外部入力 (#732) と、コードに重なって出るほかの部品へのドロップ (#1244) の、
+ * 記録の範囲。欄と部品の見分けは `@typedcode/app-ui/find-widget`。
  *
  * - paste / drop: 検索欄はコードを変えないので、そこへの貼り付けとドロップはコードへの外部入力として記録しない。置換欄は
  *   「すべて置換」で、貼った・落とした文字列がコードに入る。置換の文字列の出どころを編集に残せる typing-proof@2 のタブでは、
@@ -16,7 +17,12 @@
  *   持ち込める (洗浄の経路)
  */
 
-import { isInFindWidgetReplaceInput, isInFindWidgetSearchInput } from '@typedcode/app-ui/find-widget';
+import {
+  isInEditorOverlay,
+  isInFindWidget,
+  isInFindWidgetReplaceInput,
+  isInFindWidgetSearchInput,
+} from '@typedcode/app-ui/find-widget';
 import type { InputDetectorEventType } from './InputDetector.js';
 
 /**
@@ -33,4 +39,17 @@ export function ignoreFindWidgetInput(
     case 'drop':
       return isInFindWidgetSearchInput(target) || (recordsReplacementSource && isInFindWidgetReplaceInput(target));
   }
+}
+
+/**
+ * 検索・置換ウィジェットのほかの、コードに重なって出る部品 (コマンドパレットなど) への文字列のドロップか。欄に入るか断られるかで、
+ * コードには入らないので拾わない。ファイルのドロップは、部品の上でもテンプレートの取込が受けるので拾う
+ * @param container - Monaco に渡したコンテナ
+ */
+export function isTextDropOnOverlay(
+  target: EventTarget | null,
+  data: DataTransfer | null,
+  container: HTMLElement
+): boolean {
+  return !data?.types.includes('Files') && !isInFindWidget(target) && isInEditorOverlay(target, container);
 }

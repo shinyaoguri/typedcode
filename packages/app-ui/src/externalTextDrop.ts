@@ -10,11 +10,12 @@
  * ドロップゾーン (`.workbench`) の capture で行うので、ここ (コンテナの bubble) の編集より必ず先になる。エディタの中の
  * ドラッグでの移動・複製は Monaco がマウスのイベントで行い (`dragAndDrop`)、ここを通らない。
  *
- * 検索・置換の窓の上では、欄の標準の動作 (落とした文字列が欄に入る) に任せ、欄でない所 (ボタンや余白) では断る (#1217)。
+ * コードに重なって出る部品の上では、コードに入れない。検索・置換の窓の欄 (#1217) とコマンドパレットの入力欄 (#1244) では、
+ * 欄の標準の動作 (落とした文字列が欄に入る) に任せ、それ以外の所 (ボタン・一覧・ツールチップなど) では断る。
  */
 
 import type * as monaco from 'monaco-editor';
-import { isInFindWidget } from './findWidget.js';
+import { isInEditorOverlay, isInFindWidget, isInQuickInput } from './findWidget.js';
 
 /**
  * ドロップの編集に付ける名前。Monaco の変更イベントの `detailedReasons` に `{ source: 'unknown', name }` として出るので、
@@ -25,8 +26,13 @@ export const EXTERNAL_DROP_EDIT_SOURCE = 'typedcode.externalDrop';
 /** 落とす先の表示の class (styles/components/_external-text-drop.css) */
 const DROP_TARGET_CLASS = 'external-drop-target';
 
-const isTextField = (target: EventTarget | null): boolean =>
-  target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
+/**
+ * 落とした文字列を、ブラウザの標準の動作で入れてよい欄か。ほかの部品の欄は、名前の変更のように、入れた文字列が、落とした記録の
+ * 無いままコードに入りうるので断る
+ */
+const takesDroppedText = (target: EventTarget | null): boolean =>
+  (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) &&
+  (isInFindWidget(target) || isInQuickInput(target));
 
 /** コンテナへの文字列のドロップを受け付ける。`dropIntoEditor` を切ったエディタに 1 回だけ付ける */
 export function attachExternalTextDrop(editor: monaco.editor.IStandaloneCodeEditor): void {
@@ -35,25 +41,25 @@ export function attachExternalTextDrop(editor: monaco.editor.IStandaloneCodeEdit
 
   /** 落とす先の空の範囲。読み取り専用 (記録の停止中など) と、コードの外では null */
   const rangeAt = (event: DragEvent) => {
-    // Monaco は、窓のために先頭に空けた余白 (view zone) の位置として、窓の上でも 1 行目の先頭を返す
-    if (editor.getRawOptions().readOnly || isInFindWidget(event.target)) return null;
+    // Monaco は、検索の窓のために先頭に空けた余白 (view zone) の位置として、窓やツールチップの上でも 1 行目の先頭を返す
+    if (editor.getRawOptions().readOnly || isInEditorOverlay(event.target, container)) return null;
     const position = editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position;
     if (!position) return null;
     const { lineNumber, column } = position;
     return { startLineNumber: lineNumber, startColumn: column, endLineNumber: lineNumber, endColumn: column };
   };
 
-  // Monaco は、コンテナの中のどこの上の dragover も bubble で preventDefault し、欄の標準のドロップを効かなくする。窓の上では
+  // Monaco は、コンテナの中のどこの上の dragover も bubble で preventDefault し、欄の標準のドロップを効かなくする。部品の上では
   // その前に止める。ファイル (一緒に文字列を渡すものもある) は、エディタ領域のテンプレートの取込に任せる
   container.addEventListener(
     'dragover',
     (event) => {
       const { dataTransfer, target } = event;
       if (!dataTransfer?.types.includes('text/plain') || dataTransfer.types.includes('Files')) return;
-      if (!isInFindWidget(target)) return;
+      if (!isInEditorOverlay(target, container)) return;
       event.stopPropagation();
       dropTarget.clear();
-      if (isTextField(target)) return;
+      if (takesDroppedText(target)) return;
       // 受け付けないだけだと、リンクのドロップで、ブラウザがそのページを開く
       event.preventDefault();
       dataTransfer.dropEffect = 'none';

@@ -8,9 +8,9 @@ import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode
 import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
 import { unknownEdit } from '../editor/unknownEdit.js';
 import { CopyDetector, type CopiedText } from '../tracking/CopyDetector.js';
-import { InputDetector, type InputDetectorOptions } from '../tracking/InputDetector.js';
+import { InputDetector, type IgnoreTarget } from '../tracking/InputDetector.js';
 import { externalPasteEvent } from '../tracking/externalPaste.js';
-import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
+import { ignoreFindWidgetInput, isTextDropOnOverlay } from '../tracking/findWidgetInput.js';
 import { routePasteCommandThroughPasteEvent } from '../tracking/pasteCommand.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
 import { recordsFindReplace } from '../config/proofSpec.js';
@@ -295,7 +295,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     const proof = ctx.tabManager?.getActiveProof();
     return !!proof && recordsFindReplace(proof.spec) && ctx.trackers.findReplace.isTracking;
   };
-  const ignoreTarget: InputDetectorOptions['ignoreTarget'] = (eventType, target) =>
+  const ignoreTarget: IgnoreTarget = (eventType, target) =>
     ignoreFindWidgetInput(eventType, target, recordsReplacementSource());
 
   // paste は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
@@ -313,9 +313,14 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   // drop はファイルのドロップを受け付けている領域 (editorArea = .workbench。テンプレートの取込とオーバーレイの
   // 範囲) で拾う。検出漏れは証明の信頼性を下げるので、Monaco の外への drop も外部入力として残す。
   // 1 つの検出器だけが drop を聞くので、Monaco の中への drop も 1 回だけ記録される。検索・置換ウィジェットの欄への
-  // drop はコードではなく欄に入るので、paste と同じ規則で拾う (#1217)
-  const dropZone = editorArea instanceof HTMLElement ? editorArea : ctx.editor.getContainerDomNode();
-  new InputDetector(dropZone, onDetected, ['drop'], { ignoreTarget });
+  // drop はコードではなく欄に入るので、paste と同じ規則で拾う (#1217)。コードに重なって出るほかの部品への文字列の drop は、
+  // コードに入らないので拾わない (#1244)
+  const editorContainer = ctx.editor.getContainerDomNode();
+  const dropZone = editorArea instanceof HTMLElement ? editorArea : editorContainer;
+  new InputDetector(dropZone, onDetected, ['drop'], {
+    ignoreTarget: (eventType, target, data) =>
+      ignoreTarget(eventType, target, data) || isTextDropOnOverlay(target, data, editorContainer),
+  });
   // Monaco の中への文字列のドロップをコードに入れる。上の検出器が記録するドロップだけが入るように、一緒に付ける (#1167)
   attachExternalTextDrop(ctx.editor);
 
