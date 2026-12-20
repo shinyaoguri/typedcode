@@ -39,6 +39,14 @@ export class ClipboardEditor {
     for (const key of keys) await this.app.page.keyboard.press(key.replace('Mod', this.monaco));
   }
 
+  /**
+   * コピーのキーを押す。入った文字列は貼って確かめる。WebKit でも走る spec は、`take` ではなくこれを使う
+   * (WebKit はページからのクリップボードの読み取りを許さない)
+   */
+  async copy(): Promise<void> {
+    await this.app.page.keyboard.press(`${CLIPBOARD_MODIFIER}+C`);
+  }
+
   /** コピーか切り取りのキーを押し、クリップボードに入った文字列を返す */
   async take(key: 'C' | 'X'): Promise<string> {
     const { page } = this.app;

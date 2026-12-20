@@ -225,6 +225,11 @@ export class EditorApp {
     return (await this.page.evaluate(() => navigator.userAgent.includes('Macintosh'))) ? 'Meta' : 'Control';
   }
 
+  /** 新しいタブの本文の改行。修飾キーと同じく Monaco が UA で決める (Windows だけ CRLF) */
+  async monacoNewline(): Promise<'\r\n' | '\n'> {
+    return (await this.page.evaluate(() => navigator.userAgent.includes('Windows'))) ? '\r\n' : '\n';
+  }
+
   /**
    * 外部由来テキストをクリップボードに置き、エディタに実ペースト (Cmd/Ctrl+V) する。
    * Monaco/InputDetector は DOM の paste イベントで検出するので insertFromPaste として記録される。
