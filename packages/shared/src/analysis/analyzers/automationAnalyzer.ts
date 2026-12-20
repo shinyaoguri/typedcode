@@ -2,8 +2,8 @@
  * automation 分析器 (ADR-0009 の最初の本物の分析器)。
  *
  * 合成入力 / 自動化ブラウザの「環境レベルの tell」を見る:
- * - `environmentProbe` イベント (起動時ワンショット, ADR-0007): `navigator.webdriver` /
- *   自動化由来のグローバル痕跡
+ * - `environmentProbe` イベント (ADR-0007。typing-proof@2 では再開・タブへの復帰でも記録するので全件見る):
+ *   `navigator.webdriver` / 自動化由来のグローバル痕跡
  * - fingerprint の WebGL renderer: ヘッドレス GPU (SwiftShader 等) の tell
  *
  * 注意 (誠実な限界): これは「自動化ブラウザか」を見るだけで、実ブラウザ + 手動転写
@@ -26,37 +26,43 @@ export const automationAnalyzer: Analyzer = {
     const signals: AnalysisSignal[] = [];
     const events = input.proof.proof.events;
 
-    // 1) environmentProbe イベント: webdriver / 自動化グローバル
-    const probeIndex = events.findIndex((e) => e.type === 'environmentProbe');
-    if (probeIndex >= 0) {
+    // 1) environmentProbe イベント: webdriver / 自動化グローバル。確認が何件あっても所見はそれぞれ 1 つにし、
+    // 根拠は最初に検出した確認を指す。
+    let webdriverIndex = -1;
+    let globalsIndex = -1;
+    const globalNames = new Set<string>();
+    for (let i = 0; i < events.length; i++) {
+      if (events[i]!.type !== 'environmentProbe') continue;
       // type === 'environmentProbe' のとき data は EnvironmentProbeData。StoredEvent.data は
       // 大きな union で type と紐づかないため絞り込めない → ここで cast する。
-      const data = events[probeIndex]!.data as EnvironmentProbeData | null;
-      if (data) {
-        if (data.webdriver === true) {
-          signals.push({
-            analyzerId: ID,
-            dimension: 'automation',
-            score: 0.9,
-            confidence: 0.9,
-            severity: 'review',
-            evidence: [{ fromEventIndex: probeIndex, note: 'navigator.webdriver = true' }],
-            summary: 'Automation flag present: navigator.webdriver = true',
-          });
-        }
-        if (data.automationGlobals.length > 0) {
-          const names = data.automationGlobals.join(', ');
-          signals.push({
-            analyzerId: ID,
-            dimension: 'automation',
-            score: 0.85,
-            confidence: 0.8,
-            severity: 'review',
-            evidence: [{ fromEventIndex: probeIndex, note: names }],
-            summary: `Automation globals detected: ${names}`,
-          });
-        }
-      }
+      const data = events[i]!.data as EnvironmentProbeData | null;
+      if (!data) continue;
+      if (data.webdriver === true && webdriverIndex < 0) webdriverIndex = i;
+      if (data.automationGlobals.length > 0 && globalsIndex < 0) globalsIndex = i;
+      for (const name of data.automationGlobals) globalNames.add(name);
+    }
+    if (webdriverIndex >= 0) {
+      signals.push({
+        analyzerId: ID,
+        dimension: 'automation',
+        score: 0.9,
+        confidence: 0.9,
+        severity: 'review',
+        evidence: [{ fromEventIndex: webdriverIndex, note: 'navigator.webdriver = true' }],
+        summary: 'Automation flag present: navigator.webdriver = true',
+      });
+    }
+    if (globalsIndex >= 0) {
+      const names = [...globalNames].join(', ');
+      signals.push({
+        analyzerId: ID,
+        dimension: 'automation',
+        score: 0.85,
+        confidence: 0.8,
+        severity: 'review',
+        evidence: [{ fromEventIndex: globalsIndex, note: names }],
+        summary: `Automation globals detected: ${names}`,
+      });
     }
 
     // 1.5) untrusted な合成打鍵 (ADR-0018)。keyDown/keyUp の data.isTrusted === false を数える。

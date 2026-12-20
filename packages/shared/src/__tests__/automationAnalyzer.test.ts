@@ -32,6 +32,24 @@ function inputWith(opts: {
   };
 }
 
+interface Probe {
+  webdriver: boolean | null;
+  automationGlobals: string[];
+}
+
+const CLEAN: Probe = { webdriver: false, automationGlobals: [] };
+
+/** 環境の確認 (typing-proof@2 は複数回) の間に打鍵を挟んだ入力。n 件目の確認の event index は `n * 2`。 */
+function inputWithProbes(...probes: Probe[]): AnalysisInput {
+  const input = inputWith({});
+  const events = input.proof.proof.events as unknown[];
+  for (const data of probes) {
+    events.push({ sequence: events.length, timestamp: events.length, type: 'environmentProbe', data });
+    events.push({ sequence: events.length, timestamp: events.length, type: 'keyDown', data: { key: 'a' } });
+  }
+  return input;
+}
+
 describe('automationAnalyzer', () => {
   it('raises a review signal when navigator.webdriver is true', async () => {
     const signals = await automationAnalyzer.analyze(inputWith({ probe: { webdriver: true, automationGlobals: [] } }));
@@ -71,6 +89,78 @@ describe('automationAnalyzer', () => {
   it('stays silent when no environment probe was captured', async () => {
     const signals = await automationAnalyzer.analyze(inputWith({ renderer: 'Apple M1 Pro' }));
     expect(signals).toHaveLength(0);
+  });
+
+  // #1193: 再開・タブへの復帰で確かめ直した環境 (typing-proof@2) も見る
+  it('raises the webdriver signal from a later probe and points at that probe', async () => {
+    const signals = await automationAnalyzer.analyze(
+      inputWithProbes(CLEAN, { webdriver: true, automationGlobals: [] }, { webdriver: true, automationGlobals: [] })
+    );
+    expect(signals.map((s) => [s.summary, s.evidence])).toEqual([
+      [
+        'Automation flag present: navigator.webdriver = true',
+        [{ fromEventIndex: 2, note: 'navigator.webdriver = true' }],
+      ],
+    ]);
+  });
+
+  it('raises the automation-globals signal from a later probe and points at that probe', async () => {
+    const signals = await automationAnalyzer.analyze(
+      inputWithProbes(CLEAN, { webdriver: false, automationGlobals: ['cdc_x'] }, CLEAN)
+    );
+    expect(signals.map((s) => [s.summary, s.evidence])).toEqual([
+      ['Automation globals detected: cdc_x', [{ fromEventIndex: 2, note: 'cdc_x' }]],
+    ]);
+  });
+
+  it('raises one signal per kind no matter how many probes report the same environment', async () => {
+    const automated: Probe = { webdriver: true, automationGlobals: ['__playwright'] };
+    const signals = await automationAnalyzer.analyze(inputWithProbes(automated, automated, automated));
+    expect(signals.map((s) => [s.summary, s.evidence[0]?.fromEventIndex])).toEqual([
+      ['Automation flag present: navigator.webdriver = true', 0],
+      ['Automation globals detected: __playwright', 0],
+    ]);
+  });
+
+  it('lists the automation globals of all probes once each, in the order they first appeared', async () => {
+    const signals = await automationAnalyzer.analyze(
+      inputWithProbes(
+        { webdriver: false, automationGlobals: ['phantom', 'cdc_x'] },
+        { webdriver: false, automationGlobals: ['__playwright', 'cdc_x'] }
+      )
+    );
+    expect(signals.map((s) => [s.summary, s.evidence])).toEqual([
+      [
+        'Automation globals detected: phantom, cdc_x, __playwright',
+        [{ fromEventIndex: 0, note: 'phantom, cdc_x, __playwright' }],
+      ],
+    ]);
+  });
+
+  it('keeps the exact signals of a proof with a single probe', async () => {
+    const signals = await automationAnalyzer.analyze(
+      inputWithProbes({ webdriver: true, automationGlobals: ['__playwright', 'cdc_x'] })
+    );
+    expect(signals).toEqual([
+      {
+        analyzerId: 'automation',
+        dimension: 'automation',
+        score: 0.9,
+        confidence: 0.9,
+        severity: 'review',
+        evidence: [{ fromEventIndex: 0, note: 'navigator.webdriver = true' }],
+        summary: 'Automation flag present: navigator.webdriver = true',
+      },
+      {
+        analyzerId: 'automation',
+        dimension: 'automation',
+        score: 0.85,
+        confidence: 0.8,
+        severity: 'review',
+        evidence: [{ fromEventIndex: 0, note: '__playwright, cdc_x' }],
+        summary: 'Automation globals detected: __playwright, cdc_x',
+      },
+    ]);
   });
 
   // ADR-0018: untrusted (合成) 打鍵の検出

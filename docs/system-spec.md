@@ -148,7 +148,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - **ウィンドウ**: `focusChange`, `visibilityChange`, `windowResize`, `fullscreenChange` (試験モードのフルスクリーン状態。ADR-0008)
 - **システム**: `editorInitialized`, `networkStatusChange`
 - **試験**: `examOpened` (試験モードで封印問題を開封した瞬間 = T0 を記録。`#1` として記録される可読な監査印。権威ある束縛は root + `proof.exam`。ADR-0006)
-- **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が消費。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
+- **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が全件を見る。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
 - **認証**: `humanAttestation`, `preExportAttestation`, `termsAccepted`
 - **振り返り**: `reflectionNote` (提出前セルフレビューで学生が任意に書く振り返り。チェーンに焼かれ改ざん検出つき。空文字は記録しない。ADR-0022)
 - **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの全部 `sources` (入口が先頭) を持つ。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot` (= その proof の `typingProofData.initialEventChainHash`。得られないときは省く) で、ZIP の中で根が一致する proof と対になるソース (#293 の照合) を引けば、export が重名に `_1` を付けても 1 つのプログラムだったファイルが決まる。加算的な欄で、単一ファイルの実行には無い), `terminalInput`
