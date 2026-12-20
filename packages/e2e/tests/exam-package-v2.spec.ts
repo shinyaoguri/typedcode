@@ -61,6 +61,7 @@ test('exam-package@2 で受験した typing-proof@2 の proof は、リロード
   // リロードしても監督コードは要らず、同じ仕様のタブと問題文に戻り、続きを書ける
   const before = await app.eventCount();
   await page.reload();
+  await app.answerScreenShareChoice('share');
   await app.waitReady();
   expect(await tabs()).toEqual([['p1.c', 'typing-proof@2']]);
   expect(await app.eventCount()).toBeGreaterThanOrEqual(before);
@@ -91,5 +92,7 @@ test('exam-package@2 で受験した typing-proof@2 の proof は、リロード
 
   const different = verifyAgainst(other.path);
   expect(different.exitCode, different.stdout + different.stderr).toBe(1);
-  expect(different.stdout).not.toMatch(/Binding:\s+PASS/);
+  // 落ちた理由は問題との照合だけ (proof 自身の root は合っている)
+  expect(different.stdout).toMatch(/Root binding:\s+PASS/);
+  expect(different.stdout).toMatch(/Binding:\s+FAIL/);
 });
