@@ -69,12 +69,23 @@ function userInput(field: FieldName, value: string, inputType: string, data: str
 function typeInto(field: FieldName, text: string): void {
   for (const char of text) userInput(field, fields[field].value + char, 'insertText', char);
 }
-function transferInto(field: FieldName, text: string, via: 'paste' | 'drop' = 'paste'): void {
+/** 貼り付け・ドロップのイベントだけを起こす (欄に入ったことを知らせる `input` は、この後に届く) */
+function announceTransfer(field: FieldName, text: string, via: 'paste' | 'drop'): void {
   const event = new Event(via, { bubbles: true });
   const key = via === 'paste' ? 'clipboardData' : 'dataTransfer';
   Object.defineProperty(event, key, { value: { getData: () => text } });
   fields[field].dispatchEvent(event);
+}
+function transferInto(field: FieldName, text: string, via: 'paste' | 'drop' = 'paste'): void {
+  announceTransfer(field, text, via);
   userInput(field, fields[field].value + text, via === 'paste' ? 'insertFromPaste' : 'insertFromDrop');
+}
+/** 検索欄の文字列を全部、置換欄へ引いた。ブラウザは、元の欄から消した `input` を、落とした欄の `input` より先に出す */
+function dragSearchTextToReplacement(): void {
+  const text = fields.searchString.value;
+  announceTransfer('replaceString', text, 'drop');
+  userInput('searchString', '', 'deleteByDrag');
+  userInput('replaceString', text, 'insertFromDrop');
 }
 /** Monaco が欄を書き換えた (履歴・選択からの自動入力)。`input` は届かない */
 function programInput(field: FieldName, value: string): void {
@@ -212,6 +223,12 @@ describe('where the text of the fields came from', () => {
   it.each(['paste', 'drop'] as const)('is internal for text of the session brought by %s', (via) => {
     transferInto('searchString', 'counter', via);
     expect(sourceOfSearch()).toBe('internal');
+  });
+
+  it('is internal for text of the session dragged from the search field to the replacement field', () => {
+    typeInto('searchString', 'counter');
+    dragSearchTextToReplacement();
+    expect(tracker.beforeReplaceEdit('replace', 0)).toBe('internal');
   });
 
   it('is pasted when a paste arrives without readable text', () => {
@@ -375,6 +392,14 @@ describe('the external input of a replacement in a tab that cannot keep the sour
   it.each(['paste', 'drop'] as const)('is not repeated in the tab that already recorded the %s itself', (via) => {
     showTab('typing-proof@1');
     transferInto('replaceString', 'xy', via);
+    replaceAll();
+    expect(externalInputs()).toEqual([]);
+  });
+
+  it('is not repeated in the tab that already recorded the drop of text dragged from the search field', () => {
+    showTab('typing-proof@1');
+    typeInto('searchString', 'xy');
+    dragSearchTextToReplacement();
     replaceAll();
     expect(externalInputs()).toEqual([]);
   });

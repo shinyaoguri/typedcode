@@ -226,9 +226,10 @@ export class FindReplaceTracker {
     if (!field || !isTextField(event.target)) return;
     const { value } = event.target;
     const { transfer } = this;
-    this.transfer = null;
-
     const { inputType = '', data = null } = event as Partial<InputEvent>;
+    // 欄から欄へ引くと、ドロップのイベントの後、元の欄から消した `input` が、落とした欄の `input` より先に届く
+    if (inputType !== 'deleteByDrag') this.transfer = null;
+
     if (TRANSFER_INPUT_TYPES.has(inputType)) {
       // 文字列を読めなかった貼り付けは、外からのものとして扱う
       field.insert(value, transfer?.origin ?? 'pasted', transfer?.text ?? null, transfer?.recordedIn);

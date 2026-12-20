@@ -11,6 +11,7 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * - 検索欄へのドロップは外部入力として記録しない
  * - 置換欄に落とした文字列で置換すると、外部入力は 1 件。typing-proof@1 のタブは落とした時点、typing-proof@2 のタブは
  *   置換した編集が持ち、置換しなければ残らない
+ * - 検索欄の文字列を置換欄へ引いたときも同じで、二重に数えない
  *
  * コードの上へのドロップは external-text-drop.spec.ts、落としたタブと置換したタブが違うときは
  * replace-source-across-tabs.spec.ts が見る。ドロップは CDP で起こす (OS のアプリからの実機のドラッグでは確かめていない)。
@@ -97,6 +98,34 @@ for (const { spec, externalInputs, replacementSource } of REPLACED) {
     expect(proof.externalInputCount).toBe(1);
   });
 }
+
+test('typing-proof@1: 検索欄の文字列をマウスで置換欄へ引いて置換しても、外部入力は落とした時点の 1 件だけ', async ({
+  page,
+}) => {
+  const moved = 'abcdefgh';
+  const { app, find } = await openWithFindWidget(page, 'typing-proof@1');
+  await find.search.pressSequentially(moved);
+  await find.search.press('ControlOrMeta+A');
+  const from = (await find.search.boundingBox())!;
+  await page.mouse.move(from.x + 25, from.y + from.height / 2);
+  await page.mouse.down();
+  // mac の Chromium は、選んだ文字列の上で少し押し続けてから動かさないと、ドラッグにせず選び直す
+  await page.waitForTimeout(400);
+  const to = await centerOf(find.replace);
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(find.replace).toHaveValue(moved);
+  await expect(find.search).toHaveValue('');
+  await find.search.pressSequentially('a');
+  await find.replaceAll();
+  await expect.poll(() => app.editorValue()).toBe(`${moved} = b;`);
+  await find.close();
+
+  const proof = await exportAndVerify(app);
+  expect(proof.externalInputs).toEqual([['insertFromDrop', moved]]);
+  expect(proof.externalInputCount).toBe(1);
+  expect(proof.pureTyping).toBe(false);
+});
 
 test('typing-proof@2: 置換欄に文字列を落としても、置換しなければ外部入力は残らず Pure Typing のまま', async ({
   page,
