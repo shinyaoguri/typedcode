@@ -200,3 +200,47 @@ test('casual: タブの切替と改名の後で、document.title がアクティ
   await app.switchToTab(first!.id);
   await expectTitleOf(first!.id, 'Untitled-1.c');
 });
+
+/**
+ * 通知はタブの並びに重なり、長い文なら数秒出る。出ている間も、その下のタブを押して切り替えられる (#1229)。
+ * 重なりは画面の上の位置で確かめ、通知の真ん中を座標で押す (要素を指定した click は、通知が消えるまで待ってしまう)。
+ */
+test('casual: 通知が出ている間も、その下にあるタブを押すと切り替わる (#1229)', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  const notification = page.locator('#block-notification');
+  /** 通知の真ん中の下にあるタブの id。無ければ null */
+  const tabUnderNotification = () =>
+    page.evaluate(() => {
+      const box = document.getElementById('block-notification')!.getBoundingClientRect();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      const tab = document
+        .elementsFromPoint(x, y)
+        .map((el) => el.closest<HTMLElement>('#editor-tabs .editor-tab'))
+        .find((el) => el !== null);
+      return tab ? { id: tab.dataset.tabId!, x, y } : null;
+    });
+
+  // 通知は画面の横の真ん中に出るので、タブの並びがそこを越えるまで足す
+  for (let i = 0; i < 5; i++) await app.addTab();
+  // 新しく選べない言語を断る通知 (3 秒ほど出る)
+  await page.locator('#language-selector').evaluate((el: HTMLSelectElement) => {
+    el.value = 'html';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(notification).toHaveAttribute('data-notice', 'language-not-allowed');
+  await expect(notification).toBeVisible();
+  const target = await tabUnderNotification();
+  expect(target, 'a tab lies under the notification').not.toBeNull();
+  const activeBefore = (await app.tabs()).find((tab) => tab.active)!.id;
+  expect(target!.id).not.toBe(activeBefore);
+
+  await page.mouse.click(target!.x, target!.y);
+
+  await expect(page.locator(`#editor-tabs .editor-tab[data-tab-id="${target!.id}"]`)).toHaveAttribute(
+    'data-active',
+    'true'
+  );
+  // 押したのは通知が消えた後ではない
+  await expect(notification).toBeVisible();
+});

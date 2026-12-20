@@ -13,6 +13,8 @@
   font-size: 13px;
   font-weight: 500;
   z-index: 10000;
+  /* タブの並びに重なる。出ている間も下のタブを押せるようにする (#1229) */
+  pointer-events: none;
   animation: notificationSlideIn 0.3s ease-out;
 }
 
