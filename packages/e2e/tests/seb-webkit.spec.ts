@@ -107,7 +107,10 @@ test('SEB の中の WebKit でメニューから外部の 1 行を貼ると、�
   await app.openCasualFresh();
   const editor = await ClipboardEditor.of(app);
   await app.typeCode('int a;');
-  await page.evaluate(() => navigator.clipboard.writeText('OUTSIDE'));
+  // WebKit は、スクリプトからの読み取りに利用者の確認 (「ペースト」の吹き出し) を求め、Playwright からは応えられないので代用する
+  await page.evaluate(() => {
+    navigator.clipboard.readText = async () => 'OUTSIDE';
+  });
   await editor.press('Shift+F10');
   await editor.chooseFromContextMenu('Paste');
   await editor.expectCode('int a;OUTSIDE');
