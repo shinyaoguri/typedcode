@@ -3,7 +3,7 @@
  *
  * 授業・課題では、問題を読み込んだタブの問題文 (配布ファイルの `statement`) を `<base>_problem.md` として
  * proof の隣に入れる。入れるかどうかは main が注入する resolver で決まり (casual / exam は注入しない)、
- * 名前の番号は proof と揃える (shared の `createExportNamer`)。問題文は証明の対象外の平文で、
+ * 名前の番号は proof と揃える (shared の `planExportFilenames`)。問題文は証明の対象外の平文で、
  * proof JSON とハッシュチェーンには入れない (ADR-0014 の「証明に項目を足さない」)。
  */
 

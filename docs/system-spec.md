@@ -837,7 +837,7 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 
 ```
 <base>_TC<ts>.zip            // タブが 1 つのとき。2 つ以上なら ALL_TC<ts>.zip (export は全タブの 1 系統。#779)
-├── <source>.{c,py,...}      // ソースコード本体 (フラット。同名は <name>_N.<ext>)
+├── <source>.{c,py,...}      // ソースコード本体 (フラット。同名は <name>_N.<ext>。番号の付け方は §5.2.1)
 ├── <base>_proof.json        // タブごとの proof (下記 §5.3。同名は <base>_proof_N.json)
 ├── <base>_problem.md        // 授業・課題で問題を読み込んだタブだけ。問題文 (チェーン外の平文。番号は proof と同じ <base>_problem_N.md)
 ├── README.md                // 人間可読の説明 (en)
@@ -852,7 +852,7 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 - export は常に開いている全タブを書き出す (editor の左のダウンロードボタンと、問題パネルの「ログをダウンロード」はどちらも同じ全タブの ZIP。#779)。タブが N 個なら `*_proof.json` も N 個になる。各タブは独立した proof で、**タブ間をつなぐハッシュ鎖は無い**
 - `tab-switches.json` はチェーン外の平文サイドファイルで、ハッシュに入らず、どの検証器 (verify / verify-cli) も読まない (監査用の人間向け情報)
 - `tab-switches.json` は今のセッションの切替の履歴で、追記順に並ぶ (#401)。IndexedDB の `tabSwitches` は sessionId で引き、リロード (sessionStorage の控え) でもブラウザのタブを閉じて再開 (IndexedDB) でも同じ履歴に戻る。控えが別のセッションのもの (最後のタブを閉じてからリロードすると、開いたタブが無いので新しいセッションになる) なら持ち越さない。同じセッションの中の操作 (タブを閉じる・テンプレートの取り込み) では履歴を空にしないので、閉じたタブへの切替も残る (#891)
-- `<base>_problem.md` (#778) は、授業・課題 (`/class` / `/assignment`) で `.tcclass` から問題を読み込んだタブだけに入る。中身は配布ファイルのその問題の `statement` をそのまま UTF-8 で書いたもの。名前は proof と同じ base・同じ番号 (`<base>_proof_N.json` なら `<base>_problem_N.md`。shared の `createExportNamer`)。問題文は editor の `ClassProblemStore` (filename キー) から引くので、読み込んだ後に改名したタブには入らない。`tab-switches.json` と同じくチェーン外の平文で、proof JSON にもハッシュにも入らず、どの検証器も読まない (ソースの候補からも外す。§5.2.1)。試験 (`/exam`) と練習には入れない。ZIP の README の一覧には「証明の対象外」として載る
+- `<base>_problem.md` (#778) は、授業・課題 (`/class` / `/assignment`) で `.tcclass` から問題を読み込んだタブだけに入る。中身は配布ファイルのその問題の `statement` をそのまま UTF-8 で書いたもの。名前は proof と同じ base・同じ番号 (`<base>_proof_N.json` なら `<base>_problem_N.md`。shared の `planExportFilenames`)。問題文は editor の `ClassProblemStore` (filename キー) から引くので、読み込んだ後に改名したタブには入らない。`tab-switches.json` と同じくチェーン外の平文で、proof JSON にもハッシュにも入らず、どの検証器も読まない (ソースの候補からも外す。§5.2.1)。試験 (`/exam`) と練習には入れない。ZIP の README の一覧には「証明の対象外」として載る
 - `screenshots/` は撮影があった場合のみ含まれる
 
 #### 5.2.1. 提出物の対応規則と比較 (#293)
@@ -864,10 +864,14 @@ proof を検証しても、同梱ソースが `proof.content` と同じである
 **対応規則**: proof 1 件につき、期待されるソース名を 1 つだけ作る。名前の推測 (ベース名の一致など) は使わない。
 
 1. proof の自己申告 `filename` と `language` から、editor の export と同じ手順 (`exportNaming.ts`) でソース名を作る。`filename` が `.<ext>` で終わっていなければ `.<ext>` を足す。`<ext>` は言語から決まる表 (`LANGUAGE_FILE_EXTENSIONS`。未知の言語は `txt`) で、editor もこの表を使う。例外は C のヘッダで、言語 `c` の `filename` が `.h` で終わる (拡張子の前に 1 文字以上ある) ときは何も足さない (`add.h` のまま。`isCHeaderFilename`。#713 / ADR-0066)
-2. 同じ名前のタブが複数あるときは、proof ファイル名の `_proof` / `_proof_1` / `_proof_2`… の順 (= タブの順) に、ソース名へ `_1` / `_2`… を割り当てる。数え方はソースと proof で違う (ソースは拡張子込み、proof は拡張子なし) ので、`main.c` + `main.py` は、ソースが `main.c` / `main.py`、proof が `main_proof.json` / `main_proof_1.json` になる
+2. 拡張子を補った名前が同じタブが複数あるときは、2 つ目以降の拡張子の前に番号 (`_1` / `_2`…) を付ける。全タブの拡張子を補った名前を先に予約し、予約済みでも使用済みでもない最小の番号を使う (`main.c` が 2 つと `main_1.c` なら、ソースは `main.c` / `main_2.c` / `main_1.c`。#1180)
+   - 番号を付ける順は、タブの順ではなく proof の名前の順 (base の UTF-16 コード単位の昇順、同じ base の中では `_proof` / `_proof_1` / `_proof_2`…)。検証側はタブの順を知らず、元の名前が違っても拡張子を補うと同じになる組 (`main.c` の Python と `main.c.py` など) でも、書く側と同じ番号を付けられるようにするため
+   - proof の番号は、拡張子を除いた名前 (base) ごとに、タブの順に数える。数え方がソースと違うので、`main.c` + `main.py` は、ソースが `main.c` / `main.py`、proof が `main_proof.json` / `main_proof_1.json` になる
 3. 期待名のソースが無ければ `missing-source`、あれば `proof.content` と比較する
 
-`proof.filename` は自己申告だが、照合は「その名前のソースが `proof.content` と一致するか」なので、名前を偽っても検証済みでない内容を通せない。内容が一致する別名のソースを探して割り当てることはしない (本物を `valid_1.js`、偽物を期待名 `valid.js` に置かれると、本物と対にして偽物を孤立ソース扱いにしてしまうため)。読めない proof (欠番)・番号が飛ぶ proof・期待名が他の proof と衝突する proof は、期待名を一意に決められないので `ambiguous` にする。
+`proof.filename` は自己申告だが、照合は「その名前のソースが `proof.content` と一致するか」なので、名前を偽っても検証済みでない内容を通せない。内容が一致する別名のソースを探して割り当てることはしない (本物を `valid_1.js`、偽物を期待名 `valid.js` に置かれると、本物と対にして偽物を孤立ソース扱いにしてしまうため)。読めない proof (欠番)・番号が飛ぶ proof は、期待名を一意に決められないので `ambiguous` にする。
+
+**#1180 より前の editor が書いた ZIP**: 以前は、拡張子を補った名前ごとに数えるだけで番号を付けたので、番号が別のタブの実名と重なると (`main.c` が 2 つと `main_1.c`)、ZIP の中で片方のソースがもう片方を上書きした。番号が重なる組は、上の規則の名前のソースが ZIP に全部そろっているときだけ上の規則で読み、1 つでも無ければ以前の付け方の名前で読む。以前の付け方で同じ名前になる proof は、どちらのソースが残ったのか分からないので、どれも `ambiguous` にする (失われた内容は推測しない)。番号が重ならない組では、どちらの付け方でも同じ名前になる。
 
 **比較**: `proof.content` を UTF-8 に符号化したバイト列と、ZIP から取り出した**生のバイト列**の厳密一致。改行 (CRLF / LF)・BOM・末尾の空白・Unicode 正規化は**正規化しない**。正規化すると「検証した内容」と「採点する内容」の差が隠れる。editor は同じ `content` から両方を書くので、正直な ZIP が食い違うことはない。
 
