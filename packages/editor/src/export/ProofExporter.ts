@@ -24,11 +24,13 @@ import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
 import type { ReadmeProofSpec } from './readmeProofSpec.js';
 import {
+  collectChainImageHashes,
   planExportFilenames,
   proofBaseName,
   summarizeProcess,
   type ExportTabName,
   type HumanAttestationEventData,
+  type StoredEvent,
   type TypingProof,
 } from '@typedcode/shared';
 import { verifyExportedProof } from './selfVerify.js';
@@ -65,6 +67,8 @@ interface ExportedTab extends ExportTabName {
   content: string;
   proofJson: string;
   spec: ReadmeProofSpec;
+  /** proof のイベント。ZIP に入れる画像の範囲を決める (#1181) */
+  events: readonly StoredEvent[];
   /** 問題文 (#778)。入れないタブは null */
   statement: string | null;
 }
@@ -559,6 +563,8 @@ export class ProofExporter {
           content,
           proofJson: JSON.stringify(proofWithContent, null, 2),
           spec,
+          // typing-proof@2 のイベントは posw を持たないが、撮影の記録 (type と data) は同じ形
+          events: proof.proof.events as StoredEvent[],
           statement: typeof statement === 'string' ? statement : null,
         });
         tabIndex++;
@@ -588,7 +594,10 @@ export class ProofExporter {
 
       // スクリーンショットを追加
       this.exportProgressDialog.updatePhase('screenshots');
-      const screenshotCount = await this.addScreenshotsToZip(zip);
+      const screenshotCount = await this.addScreenshotsToZip(
+        zip,
+        exportedTabs.map((exported) => exported.events)
+      );
 
       // READMEファイルを追加
       const readmeParams = {
@@ -679,9 +688,13 @@ export class ProofExporter {
 
   /**
    * スクリーンショットをZIPに追加
+   *
+   * 入れるのは、書き出した proof のどれかが撮影を記録した画像と、その明細だけ (#1181)。集合は検証側と同じ
+   * `collectChainImageHashes` で集める。記録が無ければ `screenshots/` を作らない。
+   * @param exportedEvents ZIP に入れた各 proof のイベント
    * @returns 追加されたスクリーンショット数
    */
-  private async addScreenshotsToZip(zip: JSZip): Promise<number> {
+  private async addScreenshotsToZip(zip: JSZip, exportedEvents: readonly (readonly StoredEvent[])[]): Promise<number> {
     console.log('[Export] addScreenshotsToZip called, screenshotTracker:', !!this.screenshotTracker);
 
     if (!this.screenshotTracker) {
@@ -691,10 +704,10 @@ export class ProofExporter {
 
     try {
       console.log('[Export] Getting screenshots for export...');
-      const screenshots = await this.screenshotTracker.getScreenshotsForExport();
-      console.log('[Export] Got screenshots:', screenshots.size);
+      const screenshots = await this.screenshotTracker.getScreenshotsForExport(collectChainImageHashes(exportedEvents));
+      console.log('[Export] Got screenshots:', screenshots.length);
 
-      if (screenshots.size === 0) {
+      if (screenshots.length === 0) {
         console.log('[Export] No screenshots to export');
         return 0;
       }
@@ -706,22 +719,21 @@ export class ProofExporter {
       }
 
       // 画像ファイルを追加
-      for (const [filename, blob] of screenshots) {
-        screenshotsFolder.file(filename, blob);
+      for (const { entry, imageBlob } of screenshots) {
+        screenshotsFolder.file(entry.filename, imageBlob);
       }
 
       // マニフェストファイルを追加（ScreenshotManifest形式でラップ）
-      const screenshotEntries = await this.screenshotTracker.getManifestForExport();
       const manifest = {
         version: '1.0',
         exportedAt: new Date().toISOString(),
-        totalScreenshots: screenshots.size,
-        screenshots: screenshotEntries,
+        totalScreenshots: screenshots.length,
+        screenshots: screenshots.map(({ entry }) => entry),
       };
       screenshotsFolder.file('manifest.json', JSON.stringify(manifest, null, 2));
 
-      console.log(`[Export] Added ${screenshots.size} screenshots to ZIP`);
-      return screenshots.size;
+      console.log(`[Export] Added ${screenshots.length} screenshots to ZIP`);
+      return screenshots.length;
     } catch (error) {
       console.error('[Export] Failed to add screenshots:', error);
       return 0;
