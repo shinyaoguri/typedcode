@@ -27,8 +27,8 @@ export const pureTypingAnalyzer: Analyzer = {
   analyze(input: AnalysisInput): AnalysisSignal[] {
     if (input.verification.isPureTyping) return [];
 
-    // 外部入力の event index を証拠として集める。
-    // - paste/drop 等の禁止 InputType (正規な editor 補完は除く)
+    // 外部入力の event index を証拠として集める。数える条件はプロセス要約の externalInputCount と同じにする。
+    // - paste/drop 等の禁止 InputType (正規な editor 補完と、出所を確かめられた内部ペーストの挿入は除く)
     // - 外部から貼った文字列での検索・置換 (typing-proof@2 だけ。#1143。貼り付けに含める)
     // - AI/スニペットによる複数行の一括投入 (replaceContent/insertText は禁止型でないので明示的に拾う)
     // - replay 文書と乖離した contentSnapshot (#175: 挿入イベント無しの全文差し替え。bulk に含める)
@@ -47,7 +47,8 @@ export const pureTypingAnalyzer: Analyzer = {
       if (!event) continue;
       const divergentSnapshot = isDivergentContentSnapshot(event, ledger.currentContent);
       const sessionDerived = ledger.checkAndApply(event);
-      const unverifiedPaste = internalPastes.advance(event, sessionDerived) === 'unverified';
+      const internalPaste = internalPastes.advance(event, sessionDerived);
+      const unverifiedPaste = internalPaste === 'unverified';
       const pasteNote = unverifiedPaste ? ':unverified-internal-paste' : '';
       const inputType = event.inputType;
       if (divergentSnapshot) {
@@ -61,7 +62,12 @@ export const pureTypingAnalyzer: Analyzer = {
       } else if (isExternalReplacement(event)) {
         pasteCount++;
         evidence.push({ fromEventIndex: i, note: 'external-replacement' });
-      } else if (inputType && isProhibitedInputType(inputType) && !isBenignEditorInsert(event)) {
+      } else if (
+        inputType &&
+        isProhibitedInputType(inputType) &&
+        !isBenignEditorInsert(event) &&
+        internalPaste !== 'verified'
+      ) {
         if (inputType === 'insertFromDrop') dropCount++;
         else pasteCount++;
         evidence.push({ fromEventIndex: i, note: `${inputType}${pasteNote}` });

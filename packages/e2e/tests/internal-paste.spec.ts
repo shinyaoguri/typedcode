@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { test, expect } from '@playwright/test';
-import { EditorApp, readProofEvents } from './helpers/app.js';
+import { EditorApp, readAllProofEvents, readProofEvents } from './helpers/app.js';
 import { ClipboardEditor } from './helpers/clipboardEditor.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { VerifyWebApp, expectWebCliParity } from './helpers/verifyWeb.js';
@@ -113,6 +113,59 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
       { inputOrigin: 'unverified-internal-paste', verifiedInternalPastes: 0 },
       { inputOrigin: 'mixed', verifiedInternalPastes: 0 },
       { inputOrigin: 'external', verifiedInternalPastes: 0 },
+    ]);
+  });
+
+  test(`${spec}: 120 文字を超える 1 行の貼り付けも、同じタブの写しなら外部入力に数えない`, async ({ page }) => {
+    const LONG_LINE = `int z = ${'1 + '.repeat(40)}1;`;
+    const editor = await ClipboardEditor.open(page, spec);
+    const { app } = editor;
+
+    // 1 つ目のタブ: 長い 1 行を打ち、同じタブの中でコピーして貼る
+    await app.typeCode(LONG_LINE);
+    await editor.expectCode(LONG_LINE);
+    await editor.press('Mod+A');
+    expect(await editor.take('C')).toBe(LONG_LINE);
+    await editor.press('ArrowRight');
+    await editor.paste(LONG_LINE + LONG_LINE);
+
+    // 2 つ目: 同じ 1 行を貼る。このタブの証明には元の文字列が無い (負の対照)
+    await app.addTab();
+    await app.focusEditor();
+    await editor.paste(LONG_LINE);
+
+    const names = (await app.snapshot()).tabs.map(({ filename }) => `${filename.replace(/\.[^.]+$/, '')}_proof.json`);
+    await app.waitForSynced();
+    const zipPath = await app.exportAllTabs();
+
+    // 貼った文字列は、打鍵の無い 1 件の挿入 (禁止された種類) として入る
+    const proofs = [...(await readAllProofEvents(zipPath))];
+    const [, events] = proofs.find(([entryName]) => basename(entryName) === names[0])!;
+    expect(
+      events
+        .filter(({ data }) => data === LONG_LINE)
+        .map(({ type, inputType, rangeOffset }) => [type, inputType, rangeOffset])
+    ).toEqual([
+      ['copyOperation', null, null],
+      ['contentChange', 'insertFromInternalPaste', null],
+      ['contentChange', 'insertReplacementText', LONG_LINE.length],
+    ]);
+
+    const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+    expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
+    expect(
+      names.map((name) => {
+        const { assurance, processSummary } = cli.verdicts.find(({ filename }) => basename(filename) === name)!;
+        return {
+          origin: processSummary.inputOrigin,
+          pureTyping: assurance.provenance.pureTyping,
+          external: processSummary.externalInputCount,
+          externalMoments: processSummary.moments.filter(({ kind }) => kind === 'external-input').length,
+        };
+      })
+    ).toEqual([
+      { origin: 'pure-typing', pureTyping: true, external: 0, externalMoments: 0 },
+      { origin: 'unverified-internal-paste', pureTyping: false, external: 1, externalMoments: 1 },
     ]);
   });
 }
