@@ -66,6 +66,39 @@ test('SEB の中の WebKit で JavaScript を打鍵して export した証明が
   expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
 });
 
+// WebKit の Monaco は textarea で入力を受け、`cut` イベントが終わってから本文を消す。Chromium (EditContext) はイベントの中で消す
+// ので、切り取りの記録が本文から消す編集より前に並ぶことを、こちらの順でも見る (#1210。Chromium は copied-text-recording.spec.ts)。
+test('SEB の中の WebKit で切り取って貼り戻しても、内部の貼り付けになり、Pure Typing のまま', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  const code = 'int a;';
+  await app.typeCode(code);
+  const content = async () => (await app.snapshot()).tabs[0]!.content;
+  await page.keyboard.press(`${await app.monacoModifier()}+A`);
+  // 切り取りと貼り付けはブラウザが処理するので、動かしている OS のキー
+  const clipboard = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await page.keyboard.press(`${clipboard}+X`);
+  await expect.poll(content).toBe('');
+  await page.keyboard.press(`${clipboard}+V`);
+  await expect.poll(content).toBe(code);
+  await app.waitForSynced();
+
+  const zipPath = await app.exportAllTabs();
+  const recorded = (await readProofEvents(zipPath))
+    .filter(
+      (e) => e.type === 'copyOperation' || e.inputType === 'insertFromInternalPaste' || e.type === 'externalInput'
+    )
+    .map((e) => [e.type, e.data]);
+  expect(recorded).toEqual([
+    ['copyOperation', code],
+    ['contentChange', code],
+  ]);
+  const result = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+  expect(result.passed, result.stdout + result.stderr).toBe(true);
+  expect(result.verdicts[0]!.assurance.provenance.pureTyping).toBe(true);
+  expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
+});
+
 // 負の対照: 通すのは UA の `SEB/<版>` だけで、`window.SafeExamBrowser` があっても WebKit は止まる。
 test.describe('SEB を名乗らない WebKit', () => {
   test.use({ userAgent: devices['Desktop Safari'].userAgent });

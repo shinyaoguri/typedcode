@@ -526,7 +526,6 @@ export interface TranslationKeys {
     paste: string;
     internalPaste: string;
     drop: string;
-    copy: string;
     selectionClear: string;
     selectionCount: string;
     terminalInput: string;

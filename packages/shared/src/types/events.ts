@@ -345,7 +345,7 @@ export interface KeystrokeDynamicsData {
 // ============================================================================
 
 /** 検出されたイベントタイプ */
-export type DetectedEventType = 'paste' | 'drop' | 'copy';
+export type DetectedEventType = 'paste' | 'drop';
 
 /** 検出されたイベントデータ */
 export interface DetectedEventData {

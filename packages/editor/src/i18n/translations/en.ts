@@ -502,7 +502,6 @@ export const en: TranslationKeys = {
     paste: 'External Paste: ${length} chars',
     internalPaste: 'Internal Paste: ${length} chars',
     drop: 'Drop: ${length} chars',
-    copy: 'Copy: ${length} chars',
     selectionClear: 'Selection cleared',
     selectionCount: '${count} chars selected',
     terminalInput: 'Terminal input',

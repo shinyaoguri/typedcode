@@ -7,6 +7,7 @@ import type { AppContext } from '../core/AppContext.js';
 import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode/shared';
 import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
 import { unknownEdit } from '../editor/unknownEdit.js';
+import { CopyDetector, type CopiedText } from '../tracking/CopyDetector.js';
 import { InputDetector } from '../tracking/InputDetector.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
@@ -18,6 +19,14 @@ import { setupResetDialog } from './resetDialog.js';
 import { handleTemplateDrop, isTemplateFile } from './TemplateHandler.js';
 import { showLanguageDescriptionInTerminal } from './TerminalHandler.js';
 import { isLanguageSelectable } from '../config/SupportedLanguages.js';
+
+/**
+ * クリップボードの文字列の改行を、本文の改行にそろえる (#1210)。Monaco は、本文が LF でも Windows ではクリップボードへ CRLF で
+ * 書き、貼り付けでは本文の改行に直して入れる。検証側は、コピーした文字列をその時点の本文・貼った文字列と 1 文字ずつ比べる
+ */
+function withModelEol(text: string, model: { getEOL(): string } | null): string {
+  return model ? text.replace(/\r\n|\r|\n/g, model.getEOL()) : text;
+}
 
 /**
  * 静的イベントリスナーを設定
@@ -269,29 +278,28 @@ export function setupStaticEventListeners(ctx: AppContext): void {
 
         ctx.eventRecorder?.record(event);
       }
-    } else if (detectedEvent.type === 'copy') {
-      // コピーされたコンテンツをレジストリに登録（内部ペースト判定用）
-      ctx.contentRegistry.registerCopiedContent(detectedEvent.data.text);
-
-      // コピーイベントを記録（監査用）
-      const position: CursorPosition | null = ctx.editor.getPosition();
-      if (position) {
-        const event: RecordEventInput = {
-          type: 'copyOperation',
-          data: detectedEvent.data.text,
-          rangeLength: detectedEvent.data.length,
-          range: {
-            startLineNumber: position.lineNumber,
-            startColumn: position.column,
-            endLineNumber: position.lineNumber,
-            endColumn: position.column,
-          },
-          description: t('notifications.copyDetected', { length: detectedEvent.data.length }),
-        };
-
-        ctx.eventRecorder?.record(event);
-      }
     }
+  };
+
+  // コードのコピーと切り取り (#1210)。どちらも `copyOperation` に残す (どちらだったかは、続く編集の原因に出る)
+  const onCopied = ({ text, position }: CopiedText) => {
+    // 内部の貼り付けの判定に使う
+    ctx.contentRegistry.registerCopiedContent(text);
+    if (!position) return;
+
+    const data = withModelEol(text, ctx.editor.getModel());
+    ctx.eventRecorder?.record({
+      type: 'copyOperation',
+      data,
+      rangeLength: data.length,
+      range: {
+        startLineNumber: position.lineNumber,
+        startColumn: position.column,
+        endLineNumber: position.lineNumber,
+        endColumn: position.column,
+      },
+      description: t('notifications.copyDetected', { length: data.length }),
+    });
   };
 
   // 置換の編集に、置換の文字列の出どころを残せるか (#1143)。残せるタブでは、置換欄へ貼った時点では記録しない。検索の
@@ -299,16 +307,18 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   const recordsReplacementSource = (): boolean =>
     ctx.tabManager?.getActiveProof()?.spec === TYPING_PROOF_V2_SPEC && ctx.trackers.findReplace.isTracking;
 
-  // paste / copy は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
+  // paste は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
   // 入力要素 (EditContext の div か textarea) でコンテナの子孫になる。document.body で拾うと、ターミナル
   // (xterm の textarea) やエディタ外のフォームへの貼り付けまでコードへの外部入力としてカーソル位置に
   // 記録してしまう (stdin は terminalInput の経路で別に記録される)。
   // コンテナの中でも、検索・置換ウィジェットの検索欄への paste はコードを変えないので拾わない。置換欄への
-  // paste は「すべて置換」でコードに入りうるので拾う。ウィジェットの入力欄からの copy は内部の
-  // コピーとして登録しない (検索欄に貼った外部の文字列を内部ペーストへすり替えられる)。詳細は findWidgetInput.ts (#732)
-  new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste', 'copy'], {
+  // paste は「すべて置換」でコードに入りうるので拾う。詳細は findWidgetInput.ts (#732)
+  new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], {
     ignoreTarget: (eventType, target) => ignoreFindWidgetInput(eventType, target, recordsReplacementSource()),
   });
+  // コピーと切り取りは、コードの入力欄からのものだけを拾う。切り取りの記録は、本文から消す編集より前に並べる
+  const copyDetector = new CopyDetector(ctx.editor, onCopied);
+  ctx.editorController.setRecordPendingCutCallback(() => copyDetector.reportPendingCut());
   // drop はファイルのドロップを受け付けている領域 (editorArea = .workbench。テンプレートの取込とオーバーレイの
   // 範囲) で拾う。検出漏れは証明の信頼性を下げるので、Monaco の外への drop も外部入力として残す。
   // 1 つの検出器だけが drop を聞くので、Monaco の中への drop も 1 回だけ記録される

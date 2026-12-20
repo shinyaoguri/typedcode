@@ -6,7 +6,8 @@
  *   実行した置換が外部入力になる (`FindReplaceTracker`。#1143) ので、貼った時点では記録しない。残せないタブ
  *   (typing-proof@1 と legacy) では、置換の編集が `replaceContent` で貼り付けとしては残らないので、貼った時点で
  *   外部ペーストとして記録する
- * - copy: ウィジェットの入力欄 (検索欄・置換欄) からの copy は、内部のコピーとして登録も記録もしない。
+ * - copy / cut: ウィジェットの入力欄 (検索欄・置換欄) からの copy と cut は、内部のコピーとして登録も記録もしない
+ *   (`CopyDetector`)。
  *   コードをコピーしたのではないうえ、検索欄への貼り付けは記録しないので、検索欄で copy した外部の文字列を
  *   登録すると、コードへの貼り付けが `insertFromInternalPaste` になり外部の文字列を Pure Typing のまま
  *   持ち込める (洗浄の経路)
@@ -53,8 +54,6 @@ export function ignoreFindWidgetInput(
   switch (eventType) {
     case 'paste':
       return isInFindWidgetSearchInput(target) || (recordsReplacementSource && isInFindWidgetReplaceInput(target));
-    case 'copy':
-      return isInFindWidget(target);
     default:
       return false;
   }

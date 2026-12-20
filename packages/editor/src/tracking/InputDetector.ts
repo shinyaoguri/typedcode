@@ -1,15 +1,15 @@
 /**
  * InputDetector - コピペやドラッグ&ドロップなどの外部入力を検出
- * ブロックはせず、検出して通知・記録する
+ * ブロックはせず、検出して通知・記録する。コピーと切り取りは CopyDetector.ts
  */
 
 import type { DetectedEvent, DetectedEventType, DetectedEventData, OnDetectedCallback } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 
 /** 検出するイベントの種類 (既定は全部) */
-export type InputDetectorEventType = 'paste' | 'drop' | 'copy';
+export type InputDetectorEventType = 'paste' | 'drop';
 
-const ALL_EVENT_TYPES: readonly InputDetectorEventType[] = ['paste', 'drop', 'copy'];
+const ALL_EVENT_TYPES: readonly InputDetectorEventType[] = ['paste', 'drop'];
 
 export interface InputDetectorOptions {
   /**
@@ -78,24 +78,6 @@ export class InputDetector {
           this.notifyDetected('drop', t('events.drop', { length: String(droppedText.length) }), {
             text: droppedText,
             length: droppedText.length,
-          });
-        },
-        true
-      );
-    }
-
-    // copy イベント（監査用に記録）
-    if (this.eventTypes.includes('copy')) {
-      this.element.addEventListener(
-        'copy',
-        (e: ClipboardEvent) => {
-          if (this.ignoreTarget('copy', e.target)) return;
-          const selection = window.getSelection();
-          const copiedText = selection?.toString() ?? '';
-
-          this.notifyDetected('copy', t('events.copy', { length: String(copiedText.length) }), {
-            text: copiedText,
-            length: copiedText.length,
           });
         },
         true
