@@ -171,11 +171,11 @@ describe('searchPerformed', () => {
   });
 
   it('is recorded again when two long search texts differ only after the kept part', () => {
-    transferInto('searchString', 'q'.repeat(1500));
-    controller.moveToNextMatch();
-    typeInto('searchString', 'r');
-    userInput('searchString', `${'q'.repeat(1499)}r`, 'deleteContentBackward');
-    controller.moveToNextMatch();
+    for (const lastChar of ['1', '2']) {
+      userInput('searchString', '', 'deleteContentBackward');
+      transferInto('searchString', `${'q'.repeat(1499)}${lastChar}`);
+      controller.moveToNextMatch();
+    }
     expect(searches()).toHaveLength(2);
   });
 });
@@ -191,8 +191,8 @@ describe('where the text of the fields came from', () => {
     expect(sourceOfSearch()).toBe('pasted');
   });
 
-  it('is internal for pasted text that exists in the session', () => {
-    transferInto('searchString', 'counter');
+  it.each(['paste', 'drop'] as const)('is internal for text of the session brought by %s', (via) => {
+    transferInto('searchString', 'counter', via);
     expect(sourceOfSearch()).toBe('internal');
   });
 
