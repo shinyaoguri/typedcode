@@ -387,6 +387,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     verification: specResult,
     chainValid: result.chainValid,
     events,
+    content: proof.content,
   });
   const checkpointReceipts = summarizeCheckpointReceipts({
     verification: specResult,

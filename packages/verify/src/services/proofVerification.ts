@@ -219,6 +219,7 @@ export async function runProofVerification(
     verification: specResult,
     chainValid: result.chainValid,
     events,
+    content: proof.content,
   });
   // 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。上と同じく、verify-cli と同じ関数・同じ引数
   const checkpointReceipts = summarizeCheckpointReceipts({

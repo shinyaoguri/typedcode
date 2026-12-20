@@ -60,11 +60,19 @@ export interface VerifySpecInfo {
 }
 
 /**
- * 結果パネルの「操作の記録」カードの状態契約 (`#card-recorded-operations[data-state]` と中の `data-*`。#1145)。
+ * 結果パネルの「操作の記録」カードの状態契約 (`#card-recorded-operations[data-state]` と中の `data-*`。#1145・#1146)。
  * `state` が `available` 以外 (この版では記録しない・検査を通らなかった) では中身が無い。
  */
 export interface VerifyRecordedOperations {
   state: string | null;
+  /** 答案の文字の由来。`state` は `counted` / `not-counted` (数えられなかった。0 文字ではない) / null (節が無い) */
+  characterOrigins: {
+    state: string | null;
+    /** `total` と、区分ごとの累計と残り */
+    counts: Record<string, { inserted: number; remaining: number }>;
+    /** 内部コピーのうち、写した元が外部のもの。内部コピーが無ければ null */
+    copiedFromOutside: { inserted: number; remaining: number } | null;
+  };
   editCauses: Array<{ kind: string; edits: number; insertedChars: number }>;
   replacementSources: Array<{ source: string; edits: number; insertedChars: number }>;
   /** 検索と置換 (記録の順)。`texts` は検索語・置換の文字列として出した文字 (空の文字列は出さない) */
@@ -126,8 +134,22 @@ export function checkpointReceiptsFromCli(receipts: CheckpointReceiptSummary | u
 export function recordedOperationsFromCli(operations: RecordedOperations | undefined): VerifyRecordedOperations {
   const available = operations?.status === 'available' ? operations : null;
   const probe = available?.lastEnvironmentProbe;
+  const origins = available?.characterOrigins;
+  const counted = origins && origins.origins.length > 0 ? origins : null;
   return {
     state: operations?.status ?? null,
+    characterOrigins: {
+      state: available ? (origins ? 'counted' : 'not-counted') : null,
+      counts: counted
+        ? Object.fromEntries([
+            ['total', counted.total],
+            ...counted.origins.map(({ origin, ...count }) => [origin, count] as const),
+          ])
+        : {},
+      copiedFromOutside: counted?.origins.some((entry) => entry.origin === 'internalCopy')
+        ? counted.internalCopySources.external
+        : null,
+    },
     editCauses: available?.editCauses ?? [],
     replacementSources: available?.replacementSources ?? [],
     findReplace: (available?.findReplace ?? []).map((entry) => ({
@@ -552,10 +574,20 @@ export class VerifyWebApp {
         edits: Number(el.dataset.edits),
         insertedChars: Number(el.dataset.chars),
       });
+      const characters = (el: HTMLElement) => ({
+        inserted: Number(el.dataset.inserted),
+        remaining: Number(el.dataset.remaining),
+      });
+      const copied = card.querySelector<HTMLElement>('[data-copy-source="external"]');
       const probe = card.querySelector<HTMLElement>('#recorded-last-probe:not([data-status="none"])');
       const failures = card.querySelector<HTMLElement>('#recorded-screenshot-failures');
       return {
         state: card.getAttribute('data-state'),
+        characterOrigins: {
+          state: card.querySelector<HTMLElement>('#recorded-character-origins')?.dataset.state ?? null,
+          counts: Object.fromEntries(all('[data-origin]').map((el) => [el.dataset.origin!, characters(el)])),
+          copiedFromOutside: copied ? characters(copied) : null,
+        },
         editCauses: all('[data-edit-kind]').map((el) => ({ kind: el.dataset.editKind!, ...counts(el) })),
         replacementSources: all('.process-stat[data-replacement-source]').map((el) => ({
           source: el.dataset.replacementSource!,

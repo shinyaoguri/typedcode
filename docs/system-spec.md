@@ -608,7 +608,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認は、公式の Web と CLI が表示する (#1145。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。`seb-attestation@1` の発行 (#1052) はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。`seb-attestation@1` の発行 (#1052) はまだ無い。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
@@ -1368,6 +1368,24 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   - 記録が無い: 空の一覧・null。何を何に置き換えたかの記録が無い置換 (`detail.replacements.unrecorded`) は、記録の欠けとして編集の位置と一緒に出す (不正の証拠として扱わない。ADR-0069 の決定 3)
   - 不明: 記録した値が `unknown` (一致の数は null)
   - 検査を実施していない proof (対応していない版・構造の不正・上限で始めなかった検証) には要約を付けない
+- **答案の文字の由来 (#1146、ADR-0069 の決定 4)**: 操作の記録の要約の 1 項目 (`characterOrigins`) として、答案に入れた文字の**累計**と、最後に**残った**文字を、由来ごとに数える (shared の `countCharacterOrigins`)。`edit` と内容の再生だけで決め、文字列の形からは推定しない。文字数は UTF-16 のコード単位で、累計には IME の変換の途中で入れ替わった文字も入る
+
+  | 区分 | 入れる編集 |
+  |---|---|
+  | 打鍵 | `type`・置換の文字列が `typed` |
+  | IME | `composition` |
+  | 補完 | `suggest`・`snippet`・`inlineCompletion` |
+  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger`。`isPureTyping` と同じ範囲)・置換の文字列が `internal` |
+  | 外部 | ほかの `paste`・`drop`・置換の文字列が `pasted` か `mixed` (どの文字が外部かは分からないので、すべてを数えた上限) |
+  | 雛形 | `templateInjection` |
+  | 不明 | `command`・`codeAction`・`program`・`unknown`・置換の文字列が `unknown`・再生と食い違う `contentSnapshot`・下の規則でたどれなかったもの |
+
+  - **移動**: 1 回の操作 (同じ `edit.group`) の中で消えた文字列がそのまま入り直した `drag`・`command` は、由来を引き継ぎ、累計を増やさない。行の移動は、Monaco が行と改行の順を入れ替えて書くので、改行の位置だけが違う同じ行も含める
+  - **undo / redo**: 操作の編集をすべて当てた後の内容と同じ内容の、過去の状態を探し、その状態の由来を丸ごと戻す (undo は今の位置から前へ、redo は後ろへ。ほかの編集をしたら、位置より後ろを捨てる)。見つかれば累計を増やさない。見つからなければ不明として、累計にも残りにも数える
+  - **内部コピーの元**: 写した元の文字が外部だった数 (`internalCopySources.external`) を、累計と残りの両方で添える。写しの写しは最初の由来を指す。元の候補どうしで由来が違う文字は、元を不明にする (`internalCopySources.unknown`)
+  - **切り取って貼り戻した文字は外部に入る**: 切り取った文字列は本文から消え、切り取りの中身は記録されないので、貼り付けたときに内部と確かめられない (`isPureTyping` も同じ)。本文に残っている文字列のコピーは内部コピーに入る
+  - 残った文字の合計は、答案の長さと一致する。一致しなければ値を出さず (`characterOrigins: null`)、「数えられなかった」と表示する (0 文字と出さない)
+  - 過去の状態と写した元を探す量には上限がある (`characterOrigins.ts` の `LIMITS`)。超えた分は不明になる。大きな証明や手製の証明で検証を止めないため
 - **検索語と置換の文字列は利用者が入れた値**: Web は HTML として解釈させず、CLI は制御文字を書き表して 1 行に収める。`--result-json` には入るが、Tier A・S のバンドル (ADR-0024) と `--analysis-json` には入れない (`ProcessSummary` に足さない。Tier A が丸ごと束ねるため)
 
 - **署名 cp の受領 (#1147)**: 受領から読める時刻の範囲 (§4.12 の区間) を、shared の純関数 `summarizeCheckpointReceipts` が要約し、Web は「時刻アンカー」カードの中、CLI は `Anchoring` の続きの `Checkpoint receipts` と `--result-json` の `checkpointReceipts` に同じ値を出す。数えるのも、並べる区間を選ぶのも shared だけで、判定・三層保証・exit code・`ProcessSummary`・Tier A・S (ADR-0024) には入れない

@@ -48,6 +48,9 @@ export type {
   RecordedReplacement,
   RecordedEnvironmentProbe,
 } from './recordedOperations.js';
+// 答案の文字の由来 (#1146)。数えるのは summarizeRecordedOperations の中だけで、ここから出すのは結果の型と区分の一覧
+export { CHARACTER_ORIGINS } from './characterOrigins.js';
+export type { CharacterOrigin, CharacterCount, CharacterOriginCounts } from './characterOrigins.js';
 
 // 署名 cp を受け取った記録から読める時刻の範囲の要約 (#1147) — 「A の発行より後、B の発行より前」。CLI と Web が同じ値を出す。
 // 判定には効かず、Tier A・S (ADR-0024) には渡さない

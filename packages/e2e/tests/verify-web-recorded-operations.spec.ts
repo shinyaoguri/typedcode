@@ -4,13 +4,14 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 import { VerifyWebApp, recordedOperationsFromCli } from './helpers/verifyWeb.js';
 
 /**
- * typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) の「操作の記録」カード (#1145)。
+ * typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) と、答案の文字の由来の「操作の記録」カード
+ * (#1145・#1146)。
  *
  * 凍結 proof を検証 Web と verify-cli に入れ、カードの状態契約 (`#card-recorded-operations[data-state]` と中の `data-*`) が
  * verify-cli の `--result-json` の `recordedOperations` と同じ値になることを、3 つの状態で見る:
  * 中身がある (`@2`) / この版では記録しない (`@1`。0 件と出さない) / 検査を通らなかった (チェーンの切れた `@2`。中身を出さない)。
  *
- * editor で操作したものが出ることは find-replace-recording.spec.ts、文言と無害化は verify の `RecordedOperationsCard.test.ts` が見る。
+ * editor で操作したものが出ることは find-replace-recording.spec.ts と character-origins.spec.ts、文言と無害化は verify の `RecordedOperationsCard.test.ts` が見る。
  */
 
 test('操作の記録カードが、中身・この版では記録しない・検査を通らなかったを分け、verify-cli と同じ値を出す (#1145)', async ({
@@ -38,9 +39,11 @@ test('操作の記録カードが、中身・この版では記録しない・�
     const shown = await web.recordedOperations();
     expect(shown, name).toEqual(recordedOperationsFromCli(cli.results[0]!.recordedOperations));
     states[name] = shown.state;
-    // 中身を出さない状態で、件数・一覧を 0 件として出さない
-    if (shown.state !== 'available')
+    // 中身を出さない状態で、件数・一覧・文字数を 0 として出さない
+    if (shown.state !== 'available') {
       expect([shown.editCauses, shown.findReplace, shown.screenshotFailures]).toEqual([[], [], null]);
+      expect(shown.characterOrigins).toEqual({ state: null, counts: {}, copiedFromOutside: null });
+    }
   }
   expect(states).toEqual({
     'v2_proof.json': 'available',

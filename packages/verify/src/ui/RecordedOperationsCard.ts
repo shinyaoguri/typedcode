@@ -1,5 +1,6 @@
 /**
- * RecordedOperationsCard - typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) の表示カード (#1145)
+ * RecordedOperationsCard - typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) と、答案の文字の
+ * 由来 (入れた文字の累計と、残った文字) の表示カード (#1145・#1146)
  *
  * 値は shared の `summarizeRecordedOperations` のものだけで、ここで数え直さない (verify-cli と同じ値になる)。中立な記述で、
  * 総合判定には効かない。「この版では記録しない」「記録が無い」「不明」「検査を通らなかった」を別の言葉で出す
@@ -12,6 +13,8 @@
 import {
   escapeHtml,
   type AvailableRecordedOperations,
+  type CharacterCount,
+  type CharacterOriginCounts,
   type RecordedEditCount,
   type RecordedOperations,
   type RecordedReplacement,
@@ -78,6 +81,8 @@ export class RecordedOperationsCard {
     );
     const items = [...findReplace.map(findReplaceItem), ...unrecordedReplacements.map(unrecordedItem)];
     return [
+      title('operations.characterOrigins'),
+      characterOrigins(operations.characterOrigins),
       title('operations.editCauses'),
       causes.length > 0 ? `<div class="process-stats">${causes.join('')}</div>` : noRecord(),
       sources.length > 0
@@ -104,7 +109,9 @@ function badgeOf(operations: RecordedOperations): [BadgeStatus, string] {
 
 const title = (key: string): string => `<div class="process-moments-title">${escapeHtml(t(key))}</div>`;
 
-const noRecord = (): string => `<p class="recorded-operations-note">${escapeHtml(t('operations.noRecord'))}</p>`;
+const note = (key: string): string => `<p class="recorded-operations-note">${escapeHtml(t(key))}</p>`;
+
+const noRecord = (): string => note('operations.noRecord');
 
 const editsText = (edits: number): string => t('operations.edits', { count: edits.toLocaleString() });
 
@@ -118,6 +125,41 @@ function stat(label: string, { edits, insertedChars }: RecordedEditCount, attrib
         `${editsText(edits)} / ${t('operations.insertedChars', { count: insertedChars.toLocaleString() })}`
       )}</span>
     </div>`;
+}
+
+const originCount = ({ inserted, remaining }: CharacterCount): string =>
+  t('operations.originCount', { inserted: inserted.toLocaleString(), remaining: remaining.toLocaleString() });
+
+const originData = ({ inserted, remaining }: CharacterCount): string =>
+  `data-inserted="${inserted}" data-remaining="${remaining}"`;
+
+/** 答案の文字の由来。数えられなかったとき (null) は、0 文字と読めないように理由を出す */
+function characterOrigins(counts: CharacterOriginCounts | null): string {
+  if (!counts)
+    return `<div id="recorded-character-origins" data-state="not-counted">${note('operations.originsNotCounted')}</div>`;
+  const { total, origins, internalCopySources } = counts;
+  const copySources = (['external', 'unknown'] as const)
+    .filter((source) => source === 'external' || internalCopySources.unknown.inserted > 0)
+    .map((source) => {
+      const label = t(`operations.copySources.${source}`);
+      return `<span class="character-origin-source" data-copy-source="${source}" ${originData(internalCopySources[source])}>${escapeHtml(
+        `${label} ${originCount(internalCopySources[source])}`
+      )}</span>`;
+    })
+    .join('');
+  const stats = [{ origin: 'total' as const, ...total }, ...origins].map(
+    (entry) => `
+    <div class="process-stat" data-origin="${entry.origin}" ${originData(entry)}>
+      <span class="process-stat-label">${escapeHtml(t(`operations.origins.${entry.origin}`))}</span>
+      <span class="process-stat-value">${escapeHtml(originCount(entry))}</span>
+      ${entry.origin === 'internalCopy' ? copySources : ''}
+    </div>`
+  );
+  return `<div id="recorded-character-origins" data-state="counted">${
+    origins.length > 0
+      ? `<div class="process-stats character-origins">${stats.join('')}</div>${note('operations.originsNote')}`
+      : noRecord()
+  }</div>`;
 }
 
 /** 検索語・置換の文字列と出どころ。空文字列と、先頭しか記録していない文字列は、そうと分かるように出す */

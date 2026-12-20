@@ -1,9 +1,11 @@
 /**
- * typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) の要約 (#1145、ADR-0069)。
+ * typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) と、答案の文字の由来の要約
+ * (#1145・#1146、ADR-0069)。
  *
  * 検証 Web と verify-cli が同じ値を出すための純関数で、**集計するのはここだけ** (表示側で数え直さない)。値を並べるだけで、
  * 判定も評価もしない (`valid`・受理ポリシー・分析のどれにも効かない)。
  *
+ * - 文字の由来は記録そのものではなく、編集の原因と内容の再生から数える (`characterOrigins.ts`)
  * - **記録の有無を 4 つに分ける** (ADR-0068 の決定 3): その仕様が記録しない (`not-recorded-by-spec`)・チェーンの検査を
  *   通らなかった (`chain-check-failed`。中身を返さない)・記録が無い (空の配列・null)・決められなかった (値が `unknown`)。
  *   記録しない仕様の proof に 0 件を返さない
@@ -11,6 +13,7 @@
  *   (`buildAnalysisBundle` は `ProcessSummary` を丸ごと束ねる)
  */
 
+import { countCharacterOrigins, type CharacterOriginCounts } from './characterOrigins.js';
 import type { SpecId, SpecVerificationResult } from './specs/types.js';
 import {
   EDIT_KINDS_V2,
@@ -77,6 +80,8 @@ export interface RecordedEnvironmentProbe {
 /** 記録の中身。チェーンの検査を通った proof だけが持つ */
 export interface AvailableRecordedOperations {
   status: 'available';
+  /** 答案に入れた文字の累計と残った文字を、由来ごとに分けたもの。数えられなければ null (0 文字ではない) */
+  characterOrigins: CharacterOriginCounts | null;
   /** 編集の原因ごと (1 件以上のものだけ。`EDIT_KINDS_V2` の順)。合計は `ProcessSummary` の編集の件数・挿入文字数と同じ */
   editCauses: Array<RecordedEditCount & { kind: EditKindV2 }>;
   /** 検索・置換の窓の置換で入れた文字を、置換の文字列の出どころごとに分けたもの (1 件以上のものだけ) */
@@ -106,6 +111,8 @@ export interface RecordedOperationsInput {
   chainValid: boolean;
   /** 検証した proof のイベント */
   events: readonly StoredEvent[];
+  /** 検証した proof の答案 (`proof.content`) */
+  content: string;
 }
 
 /** 仕様がこれらを記録するか。仕様を足して書き忘れると tsc が落ちる */
@@ -137,7 +144,9 @@ function addEdit<K>(counts: Map<K, RecordedEditCount>, key: K, insertedChars: nu
  * イベントの列を数える。`events` はチェーンの検査を通ったもの: `edit` と `data` の形は event の hash の入口で確かめてある
  * (system-spec §4.12) ので、ここでは確かめ直さない
  */
-function collectRecords(events: readonly StoredEvent[]): Omit<AvailableRecordedOperations, 'unrecordedReplacements'> {
+function collectRecords(
+  events: readonly StoredEvent[]
+): Omit<AvailableRecordedOperations, 'status' | 'characterOrigins' | 'unrecordedReplacements'> {
   const byKind = new Map<EditKindV2, RecordedEditCount>();
   const bySource = new Map<TextSourceV2, RecordedEditCount>();
   const findReplace: AvailableRecordedOperations['findReplace'] = [];
@@ -188,7 +197,6 @@ function collectRecords(events: readonly StoredEvent[]): Omit<AvailableRecordedO
   }
 
   return {
-    status: 'available',
     editCauses: EDIT_KINDS_V2.flatMap((kind) => {
       const count = byKind.get(kind);
       return count ? [{ kind, ...count }] : [];
@@ -214,7 +222,7 @@ function collectRecords(events: readonly StoredEvent[]): Omit<AvailableRecordedO
  * 始めなかった検証) は null: 何を記録する仕様かも、中身が正しいかも言えない。
  */
 export function summarizeRecordedOperations(input: RecordedOperationsInput): RecordedOperations | null {
-  const { verification, chainValid, events } = input;
+  const { verification, chainValid, events, content } = input;
   const { support, detail } = verification;
   if (support.status !== 'supported' || support.spec === undefined || verification.notEvaluated) return null;
   if (!SPEC_RECORDS_OPERATIONS[support.spec]) return { status: 'not-recorded-by-spec' };
@@ -222,6 +230,8 @@ export function summarizeRecordedOperations(input: RecordedOperationsInput): Rec
   const replacements = detail && 'replacements' in detail ? detail.replacements : null;
   if (!chainValid || replacements === null) return { status: 'chain-check-failed' };
   return {
+    status: 'available',
+    characterOrigins: countCharacterOrigins(events, content),
     ...collectRecords(events),
     unrecordedReplacements: replacements.unrecorded.map(({ eventIndexes }) => ({ eventIndexes })),
   };

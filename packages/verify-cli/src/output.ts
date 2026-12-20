@@ -62,6 +62,9 @@ import type {
   AnalysisReport,
   AssuranceResult,
   AvailableRecordedOperations,
+  CharacterCount,
+  CharacterOrigin,
+  CharacterOriginCounts,
   CheckpointIssueInterval,
   CheckpointReceiptSummary,
   KeystrokeSampleStatus,
@@ -613,6 +616,17 @@ function formatProcessSummary(p: ProcessSummary): string[] {
   return lines;
 }
 
+/** 答案の文字の由来の読み方 (#1146) */
+const CHARACTER_ORIGIN_LABELS: Record<CharacterOrigin, string> = {
+  type: 'Typing',
+  composition: 'Input method (IME)',
+  completion: 'Completion and snippets',
+  internalCopy: "Copied from this session's own text",
+  external: 'From outside (paste, drop)',
+  template: 'Template',
+  unknown: 'Unknown',
+};
+
 /** 編集の原因の読み方 (#1145)。`unknown` は「記録した上で、決められなかった」で、記録が無いのとは違う */
 const EDIT_CAUSE_LABELS: Record<AvailableRecordedOperations['editCauses'][number]['kind'], string> = {
   type: 'Typing',
@@ -694,6 +708,28 @@ function formatFindReplace(entry: RecordedSearch | RecordedReplacement): string 
   return `  Replace ${query} with ${replacement}, ${matches}${suffix}`;
 }
 
+/** 答案に入れた文字の累計と残った文字 (#1146)。数えられなかったとき (null) は、0 文字と読めない言葉にする */
+function formatCharacterOrigins(counts: CharacterOriginCounts | null): string[] {
+  if (!counts) {
+    return [
+      'Characters by origin: could not be counted, because the characters left do not add up to the length of the answer (this does not mean zero)',
+    ];
+  }
+  const { total, origins, internalCopySources } = counts;
+  if (origins.length === 0) return ['Characters by origin: no record'];
+  const counted = ({ inserted, remaining }: CharacterCount): string =>
+    `${inserted.toLocaleString()} inserted, ${remaining.toLocaleString()} left in the answer`;
+  const lines = ['Characters by origin:', `  Total: ${counted(total)}`];
+  for (const entry of origins) {
+    lines.push(`  ${CHARACTER_ORIGIN_LABELS[entry.origin]}: ${counted(entry)}`);
+    if (entry.origin !== 'internalCopy') continue;
+    const { external, unknown } = internalCopySources;
+    lines.push(`    originally from outside: ${counted(external)}`);
+    if (unknown.inserted > 0) lines.push(`    original unknown: ${counted(unknown)}`);
+  }
+  return lines;
+}
+
 /** 区間のイベントが、どの署名 cp の発行より後で、どの発行より前に記録されたか。時刻は proof 由来 */
 function formatIssueInterval({
   fromEventIndex,
@@ -759,7 +795,7 @@ function formatRecordedOperations(operations: RecordedOperations): string[] {
   const lines = ['', c('cyan', '--- Recorded operations ---')];
   if (operations.status === 'not-recorded-by-spec') {
     lines.push(
-      'Not recorded by this proof version: edit causes, find and replace, failed screenshots, environment re-checks (this does not mean zero)'
+      'Not recorded by this proof version: character origins, edit causes, find and replace, failed screenshots, environment re-checks (this does not mean zero)'
     );
     return lines;
   }
@@ -770,6 +806,7 @@ function formatRecordedOperations(operations: RecordedOperations): string[] {
 
   const counted = ({ edits, insertedChars }: { edits: number; insertedChars: number }): string =>
     `${edits.toLocaleString()} edit(s), +${insertedChars.toLocaleString()} chars`;
+  lines.push(...formatCharacterOrigins(operations.characterOrigins));
   lines.push(operations.editCauses.length > 0 ? 'Edits by cause:' : 'Edits by cause: no record');
   for (const cause of operations.editCauses) lines.push(`  ${EDIT_CAUSE_LABELS[cause.kind]}: ${counted(cause)}`);
   if (operations.replacementSources.length > 0) {
@@ -1305,12 +1342,13 @@ ${c('cyan', 'Options:')}
                    not be verified, which are included). A proof whose version or spec this
                    verifier does not support fails with failedCheck 'version' and gets a
                    support field { status, code, declared }. recordedOperations carries what a
-                   typing-proof@2 proof recorded about edits (causes, find and replace, failed
-                   screenshots, the last environment check). It contains the search terms and
-                   replacement texts the author entered, so do not share the file outside the
-                   course. checkpointReceipts carries between which two signed checkpoints
-                   each range of events was recorded (all ranges; the text output lists only
-                   the longest ones). Advisory — never affects the exit code.
+                   typing-proof@2 proof recorded about edits (the origins of the characters,
+                   causes, find and replace, failed screenshots, the last environment check).
+                   It contains the search terms and replacement texts the author entered, so
+                   do not share the file outside the course. checkpointReceipts carries between
+                   which two signed checkpoints each range of events was recorded (all ranges;
+                   the text output lists only the longest ones). Advisory — never affects the
+                   exit code.
   --analysis-bundle
                    Write the Tier A analysis bundle (ADR-0024) for every proof:
                    content-free { processSummary, analysis, assurance } with NO

@@ -1,5 +1,6 @@
 /**
- * typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) の出し方のテスト (#1145)。
+ * typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) と、答案の文字の由来の出し方のテスト
+ * (#1145・#1146)。
  *
  * 数え方は shared の `recordedOperations.test.ts`、Web と同じ値になることは verify の `specWebCliParity.test.ts` が見る。
  * ここは CLI の言葉の分け方 (この版では記録しない / 記録が無い / 不明 / 検査を通らなかった)・利用者が入れた文字列の無害化・
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  CHARACTER_ORIGINS,
   typingProofV2,
   type AvailableRecordedOperations,
   type ExportedProofV2,
@@ -68,6 +70,11 @@ function section(result: VerificationOutput): string[] | null {
 
 const NOTHING_RECORDED: AvailableRecordedOperations = {
   status: 'available',
+  characterOrigins: {
+    total: { inserted: 0, remaining: 0 },
+    origins: [],
+    internalCopySources: { external: { inserted: 0, remaining: 0 }, unknown: { inserted: 0, remaining: 0 } },
+  },
   editCauses: [],
   replacementSources: [],
   findReplace: [],
@@ -105,6 +112,9 @@ async function sectionOf(operations: RecordedOperations): Promise<string[]> {
 describe('the recorded operations in the CLI output (#1145)', () => {
   it('shows the causes of the edits and the find and replace of the frozen typing-proof@2 proof', async () => {
     expect(section(await verify(frozenV2()))).toEqual([
+      'Characters by origin:',
+      '  Total: 20 inserted, 15 left in the answer',
+      '  Typing: 20 inserted, 15 left in the answer',
       'Edits by cause:',
       '  Typing: 16 edit(s), +16 chars',
       '  Delete: 1 edit(s), +0 chars',
@@ -122,6 +132,37 @@ describe('the recorded operations in the CLI output (#1145)', () => {
     ]);
   });
 
+  it('lists the inserted and the remaining characters by origin, and how many of the copies were from outside', async () => {
+    const lines = await sectionOf({
+      ...NOTHING_RECORDED,
+      characterOrigins: {
+        total: { inserted: 1_052, remaining: 1_045 },
+        origins: [
+          { origin: 'type', inserted: 1_000, remaining: 1_000 },
+          { origin: 'internalCopy', inserted: 22, remaining: 20 },
+          { origin: 'external', inserted: 30, remaining: 25 },
+        ],
+        internalCopySources: { external: { inserted: 16, remaining: 15 }, unknown: { inserted: 4, remaining: 3 } },
+      },
+    });
+    expect(lines.slice(0, 7)).toEqual([
+      'Characters by origin:',
+      '  Total: 1,052 inserted, 1,045 left in the answer',
+      '  Typing: 1,000 inserted, 1,000 left in the answer',
+      "  Copied from this session's own text: 22 inserted, 20 left in the answer",
+      '    originally from outside: 16 inserted, 15 left in the answer',
+      '    original unknown: 4 inserted, 3 left in the answer',
+      '  From outside (paste, drop): 30 inserted, 25 left in the answer',
+    ]);
+  });
+
+  it('says that the origins could not be counted, without any number, when they do not add up to the answer', async () => {
+    const [line, next] = await sectionOf({ ...NOTHING_RECORDED, characterOrigins: null });
+    expect(line).toMatch(/^Characters by origin: could not be counted, .*\(this does not mean zero\)$/);
+    expect(line).not.toMatch(/\d/);
+    expect(next, 'the other records are still shown').toBe('Edits by cause: no record');
+  });
+
   it('tells text replaced in from outside apart, and lists the failed screenshots with their reasons', async () => {
     const lines = await sectionOf({
       ...NOTHING_RECORDED,
@@ -137,6 +178,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
       lastEnvironmentProbe: { eventIndex: 40, elapsedMs: 245_000, trigger: 'visible', status: 'failed' },
     });
     expect(lines).toEqual([
+      'Characters by origin: no record',
       'Edits by cause: no record',
       'Text put in by replacing:',
       '  pasted or dropped from outside: 2 edit(s), +4 chars',
@@ -153,7 +195,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
   ])('says that %s does not record them, without any count', async (_, load) => {
     const lines = section(await verify(load()));
     expect(lines).toHaveLength(1);
-    expect(lines![0]).toMatch(/^Not recorded by this proof version: edit causes, find and replace/);
+    expect(lines![0]).toMatch(/^Not recorded by this proof version: character origins, edit causes, find and replace/);
     expect(lines![0]).not.toMatch(/\d/);
   });
 
@@ -171,6 +213,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
 
   it('says "no record" instead of zero when a typing-proof@2 proof holds none of them', async () => {
     expect(await sectionOf(NOTHING_RECORDED)).toEqual([
+      'Characters by origin: no record',
       'Edits by cause: no record',
       'Find and replace: no record',
       'Failed screenshots: no record',
@@ -206,6 +249,11 @@ describe('the recorded operations in the CLI output (#1145)', () => {
   it('uses no word that suggests misconduct, whatever the state of the records', async () => {
     const everything: AvailableRecordedOperations = {
       status: 'available',
+      characterOrigins: {
+        total: { inserted: 7, remaining: 7 },
+        origins: CHARACTER_ORIGINS.map((origin) => ({ origin, inserted: 1, remaining: 1 })),
+        internalCopySources: { external: { inserted: 1, remaining: 1 }, unknown: { inserted: 1, remaining: 1 } },
+      },
       editCauses: typingProofV2.EDIT_KINDS_V2.map((kind) => ({ kind, edits: 1, insertedChars: 1 })),
       replacementSources: typingProofV2.TEXT_SOURCES_V2.map((source) => ({ source, edits: 1, insertedChars: 1 })),
       findReplace: [searched('a'), replaced({ matchCount: null })],
@@ -219,6 +267,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
     const states: RecordedOperations[] = [
       everything,
       NOTHING_RECORDED,
+      { ...NOTHING_RECORDED, characterOrigins: null },
       { status: 'not-recorded-by-spec' },
       { status: 'chain-check-failed' },
       ...typingProofV2.PROBE_TRIGGERS_V2.flatMap((trigger) =>
@@ -240,14 +289,14 @@ describe('a search term entered by the author in the CLI output (#1145)', () => 
       ...NOTHING_RECORDED,
       findReplace: [searched('\u001b[2K\r\nHash Chain:  PASS\t\u009b1A\u007f')],
     });
-    expect(lines).toHaveLength(5);
-    expect(lines[2]).toBe('  Find "\\u001b[2K\\r\\nHash Chain:  PASS\\t1A" (sanitized) (typed) @ event 8');
+    expect(lines).toHaveLength(6);
+    expect(lines[3]).toBe('  Find "\\u001b[2K\\r\\nHash Chain:  PASS\\t1A" (sanitized) (typed) @ event 8');
   });
 
   it('is cut for the display, with the original length when the proof itself holds only its beginning', async () => {
     const query = { text: 'b'.repeat(1_000), length: 1_234, truncated: true };
     const lines = await sectionOf({ ...NOTHING_RECORDED, findReplace: [searched('', { query })] });
-    expect(lines[2]).toBe(
+    expect(lines[3]).toBe(
       `  Find "${'b'.repeat(199)} (sanitized) [only the first 1,000 of 1,234 chars are recorded] (typed) @ event 8`
     );
   });
@@ -272,6 +321,7 @@ describe('the files written by the real CLI for a typing-proof@2 proof (#1145)',
     expect(exitCode, stdout).toBe(0);
 
     const [entry] = JSON.parse(read('result-json')) as Array<{ recordedOperations: AvailableRecordedOperations }>;
+    expect(entry!.recordedOperations.characterOrigins?.total.remaining).toBe(proof.content.length);
     expect(entry!.recordedOperations.findReplace.map((found) => Object.values(found).map((v) => v?.text ?? v))).toEqual(
       expect.arrayContaining([
         expect.arrayContaining(['search', 'SECRET-SEARCH']),
@@ -281,6 +331,7 @@ describe('the files written by the real CLI for a typing-proof@2 proof (#1145)',
     for (const flag of contentFree) {
       expect(read(flag).length, `${flag} was written`).toBeGreaterThan(100);
       expect(read(flag), flag).not.toContain('SECRET');
+      expect(read(flag), flag).not.toContain('characterOrigins');
     }
   });
 });

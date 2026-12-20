@@ -137,6 +137,10 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 
 ```
 --- Recorded operations ---
+Characters by origin:
+  Total: 11 inserted, 9 left in the answer
+  Typing: 7 inserted, 5 left in the answer
+  From outside (paste, drop): 4 inserted, 4 left in the answer
 Edits by cause:
   Typing: 7 edit(s), +7 chars
   Replace all: 2 edit(s), +4 chars
@@ -148,6 +152,7 @@ Failed screenshots: no record
 Last environment check: 0s after the start, when recording started, completed @ event 1
 ```
 
+- `Characters by origin`: 答案に入れた文字の累計 (`inserted`) と、最後の答案に残った文字 (`left in the answer`) を、由来ごとに数えたもの。残りの合計は答案の長さと同じです。元に戻す・やり直しで戻った文字と、動かしただけの文字は累計に足しません。記録の中からのコピーには、写した元が外部だった数 (`originally from outside`) を添えます。エディタの中で切り取って貼り戻した文字は、外部に入ります (内部と確かめられないため)。置換の文字列の一部だけが外部のときは、入った文字すべてを外部に数えます (上限)。合計が答案の長さと合わなければ、値を出さずに `could not be counted` と出します
 - `Not recorded by this proof version`: `typing-proof@1` とそれより前の proof。記録が 0 件だったという意味ではありません
 - `no record`: 記録する版で、記録がありません。何を何に置き換えたかの記録が無い置換は `Replace: no record of what was replaced with what` と、その編集の位置で出します。どちらも不正を意味しません
 - `Unknown` / `origin unknown` / `number of matches unknown`: 記録したときに決められなかったもの
