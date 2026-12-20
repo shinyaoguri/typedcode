@@ -1,12 +1,12 @@
 /**
- * exam-package@1 (typing-proof@1) の試験のタブの #0 humanAttestation (#937。legacy の試験は #236 / TabManager.examAttestation.test.ts)。
+ * 新仕様 (exam-package@1 → typing-proof@1、exam-package@2 → typing-proof@2) の試験のタブの作成と #0 humanAttestation (#937 / #1144。legacy の試験は #236 / TabManager.examAttestation.test.ts)。
  *
  * - 解錠の瞬間に Turnstile + session/start (`create_tab`) を始めない (ADR-0006: サーバを試験開始の critical path に置かない)
  * - #0 は試験開始ゲート中の先行取得の結果で作る: token があれば verified の印、未決着なら合成 best-effort の印。action は `exam_start`
  * - #0 の後に言語の決定 (`languageSet`) が続く (root は exam anchor に束縛され、legacy の examOpened は無い)
  *
  * Monaco / Turnstile / IndexedDB / 署名サービスは node 環境に無いので境界だけスタブし、TypingProof は本物を使う。
- * proofSpec は差し替えない (既定 = typing-proof@1 の editor)。
+ * proofSpec は差し替えない (既定 = typing-proof@1 の editor。試験のタブの仕様は、既定ではなく問題パッケージの形式が決める)。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -164,5 +164,17 @@ describe('TabManager exam-package@1 tab #0 attestation (#937)', () => {
     expect(ui.performVerificationWithUI).not.toHaveBeenCalled();
     const attestation = tab?.typingProof.events[0]?.data as HumanAttestationEventData;
     expect(attestation).toMatchObject({ verified: false, action: 'exam_start', signature: 'unsigned' });
+  });
+
+  it('records an exam-package@2 exam as typing-proof@2, bound to the package and not to the gate token (#1144)', async () => {
+    const tabManager = await setup();
+    const examVerification: VerificationResult = { success: true, score: 1, sessionToken: gateToken };
+
+    const tab = await tabManager.createTab('p1.c', 'c', '', { examV2: examV1, examVerification });
+
+    expect(ui.performVerificationWithUI).not.toHaveBeenCalled();
+    expect(tab?.typingProof.spec).toBe('typing-proof@2');
+    expect(tab?.typingProof.getTypingProofV2Context()).toEqual({ mode: 'exam', anchor: { type: 'exam', ...examV1 } });
+    expect(tab?.typingProof.events.map((e) => e.type)).toEqual(['humanAttestation', 'languageSet']);
   });
 });

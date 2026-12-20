@@ -608,7 +608,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143)。** editor が `typing-proof@2` で記録するのは dev の上書き (`tcProofSpec=typing-proof@2`) で作ったタブだけで、新しいタブの既定は `typing-proof@1` のまま (#1138)。署名 cp の受領の記録 (#1147)・/author の書き出しと editor の取込 (#1144)・`seb-attestation@1` の発行 (#1052)・画面と CLI の表示 (#1145) はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。署名 cp の受領の記録 (#1147)・`seb-attestation@1` の発行 (#1052)・画面と CLI の表示 (#1145) はまだ無い。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
@@ -755,7 +755,8 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、署名の検証が落ちる
 - ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
 - **`seb` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、`seb` を使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
-- **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る (使うのは #1144)
+- **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
+- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出す。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は新しいタブの仕様が `typing-proof@2` のときだけ開く。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも、SEB の中かを確かめる処理 (#1051・#1052) が入るまでは同じ案内で開かない
 
 #### チェーンの中の記録と外の証拠の突き合わせ (#1141)
 

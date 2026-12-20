@@ -15,11 +15,28 @@ function tcexam(content: unknown): { name: string; mimeType: string; buffer: Buf
   return { name: 'problem.tcexam', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(content)) };
 }
 
+/** JSON として読めないファイル (途中で切れた exam-package) */
+const truncated = { ...tcexam(null), buffer: Buffer.from('{"kind":"exam-package","specVersion":99') };
+
 const REJECTIONS = [
   { label: '新しい形式', file: tcexam({ formatVersion: 2 }), reason: 'newer-format' },
   { label: '古い形式', file: tcexam({ formatVersion: 0 }), reason: 'unsupported-format' },
   // formatVersion が読めても必須フィールドが無ければ「不正」(新旧の話ではない)
   { label: '壊れたファイル', file: tcexam({ formatVersion: 1 }), reason: 'invalid-file' },
+  // 新仕様の exam-package は specVersion で版を名乗る (#1144)。既定の editor が開くのは 1 だけ (2 はまだ凍結していない)
+  {
+    label: '知らない版の exam-package',
+    file: tcexam({ kind: 'exam-package', specVersion: 99 }),
+    reason: 'newer-format',
+  },
+  { label: 'exam-package@2', file: tcexam({ kind: 'exam-package', specVersion: 2 }), reason: 'newer-format' },
+  { label: '壊れた exam-package@1', file: tcexam({ kind: 'exam-package', specVersion: 1 }), reason: 'invalid-file' },
+  {
+    label: '版の形でない exam-package',
+    file: tcexam({ kind: 'exam-package', specVersion: '99' }),
+    reason: 'invalid-file',
+  },
+  { label: '途中で切れた JSON', file: truncated, reason: 'invalid-file' },
   { label: '授業・課題の .tcclass', file: classPackageFile(), reason: 'invalid-file' },
 ] as const;
 

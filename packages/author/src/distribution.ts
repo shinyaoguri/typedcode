@@ -3,20 +3,28 @@
  *
  * 種類 (`kind`) で生成器を選ぶだけで、生成器 (`createExamBundlePackage` / `buildClassPackage`) は変えない。
  * - `exam`: 署名鍵と監督コードで封印・署名した `.tcexam`。鍵と監督コードは呼び出し側 (書き出しのパネルの入力欄) から
- *   受け取り、ここでもどこにも保存しない (ADR-0051 D7)。`format` が `exam-package@1` なら、同じ入力から新仕様の
- *   パッケージを書く (#936。既定は legacy。公開鍵は同梱しない)
+ *   受け取り、ここでもどこにも保存しない (ADR-0051 D7)。どの形式で書くかは `format` が決める (`CREATE_EXAM_PACKAGE`。
+ *   省略は legacy。新仕様 = `exam-package@1` (#936) と `exam-package@2` (#1144) は公開鍵を同梱しない)
  * - `class`: 封印も署名もしない `.tcclass` (examId を classId に使う)。方針 (#645) は書き出しのパネルで選んだプリセット
  *   (「教室で実施」/「持ち帰り」) を `CLASS_POLICY_PRESETS` の値で書く。選んでいなければ書き出さない (黙って既定を当てない)
  */
 
-import { CLASS_POLICY_PRESETS, type ClassPolicyPreset, type ExamBundleProblem } from '@typedcode/shared';
+import {
+  CLASS_POLICY_PRESETS,
+  type ClassPolicyPreset,
+  type ExamBundleProblem,
+  type ExamPackageSigner,
+} from '@typedcode/shared';
 import { buildClassPackage } from './classPackageAuthoring.js';
-import { EXAM_PACKAGE_V1_FORMAT, type ExamPackageFormat } from './config/packageSpec.js';
+import { CAN_EMBED_PUBLIC_KEY, LEGACY_PACKAGE_FORMAT, type ExamPackageFormat } from './config/packageSpec.js';
 import {
   type CreatedExamPackage,
   type CreatedExamPackageV1,
+  type CreatedExamPackageV2,
+  type CreateExamBundleParams,
   createExamBundlePackage,
   createExamBundlePackageV1,
+  createExamBundlePackageV2,
   importAuthoritySigner,
 } from './examPackageAuthoring.js';
 import type { ExamDefinition } from './workspace/definitions.js';
@@ -32,17 +40,28 @@ export interface ExamSecrets {
   readonly keyId: string;
   /** 出題者の私的 JWK (JSON 文字列) */
   readonly jwk: string;
-  /** legacy の `.tcexam` だけに効く。`exam-package@1` は公開鍵を同梱しない (#916 決定 6) ので無視する */
+  /** legacy の `.tcexam` だけに効く。新仕様は公開鍵を同梱しない (`CAN_EMBED_PUBLIC_KEY`) ので無視する */
   readonly embedPublicKey: boolean;
   readonly proctorToken: string;
 }
+
+type CreatedPackage = CreatedExamPackage | CreatedExamPackageV1 | CreatedExamPackageV2;
+
+/** 形式ごとの生成器 (形式を足して書き忘れると型検査で落ちる) */
+const CREATE_EXAM_PACKAGE: Readonly<
+  Record<ExamPackageFormat, (params: CreateExamBundleParams, signer: ExamPackageSigner) => Promise<CreatedPackage>>
+> = {
+  legacy: createExamBundlePackage,
+  'exam-package@1': createExamBundlePackageV1,
+  'exam-package@2': createExamBundlePackageV2,
+};
 
 export type Distribution =
   | {
       readonly kind: 'exam';
       readonly filename: string;
       readonly content: string;
-      readonly created: CreatedExamPackage | CreatedExamPackageV1;
+      readonly created: CreatedPackage;
     }
   | { readonly kind: 'class'; readonly filename: string; readonly content: string };
 
@@ -64,9 +83,9 @@ export async function createDistribution(
   }
   const secrets = options.secrets;
   if (!secrets) throw new Error('A signing key and a proctor code are required for an exam package');
-  const v1 = options.format === EXAM_PACKAGE_V1_FORMAT;
+  const format = options.format ?? LEGACY_PACKAGE_FORMAT;
   const signer = await importAuthoritySigner(secrets.jwk, secrets.keyId, {
-    embedPublicKey: v1 ? false : secrets.embedPublicKey,
+    embedPublicKey: CAN_EMBED_PUBLIC_KEY[format] && secrets.embedPublicKey,
   });
   const params = {
     examId: exam.examId,
@@ -76,7 +95,7 @@ export async function createDistribution(
     deadline: OPEN_DEADLINE,
     proctorToken: secrets.proctorToken,
   };
-  const created = v1 ? await createExamBundlePackageV1(params, signer) : await createExamBundlePackage(params, signer);
+  const created = await CREATE_EXAM_PACKAGE[format](params, signer);
   return {
     kind: 'exam',
     filename: `${exam.examId}.tcexam`,

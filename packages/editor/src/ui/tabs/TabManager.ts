@@ -47,6 +47,7 @@ import {
   TYPING_PROOF_V1_SPEC,
   TYPING_PROOF_V2_SPEC,
   resolveNewTabProofSpec,
+  type ExamPackageFormat,
   type TabProofSpec,
 } from '../../config/proofSpec.js';
 import {
@@ -173,7 +174,7 @@ export interface CreateTabOptions {
   examContext?: ExamSessionContext;
   /**
    * 試験開始ゲート中に先行取得した Turnstile + session/start の結果 (#236。`startExamPreAttestation`)。
-   * examContext か examV1 と併用する。token があれば #0 を verified の印にし、`null` (解錠の瞬間に未決着) や
+   * examContext か examV1 / examV2 と併用する。token があれば #0 を verified の印にし、`null` (解錠の瞬間に未決着) や
    * 失敗なら合成 best-effort の印にする。ここでは Turnstile を待たない (ADR-0006)。
    */
   examVerification?: VerificationResult | null;
@@ -189,14 +190,23 @@ export interface CreateTabOptions {
    * 試験のタブの仕様は問題パッケージの形式が決める
    */
   examV1?: ExamBindingV1;
+  /** exam-package@2 (typing-proof@2 の試験) の束縛 (#1144)。値の形は `examV1` と同じで、`packageHash` だけが @2 の式の値 */
+  examV2?: ExamBindingV1;
 }
 
-/** exam-package@1 の試験のタブを root に束縛する値 (`TypingProofV1AnchorSource` の exam から `type` を除いたもの) */
+/** 試験の束縛が付いていれば、その問題パッケージの形式 (3 つの束縛は排他)。付いていなければ undefined */
+function examPackageFormatOf(options?: CreateTabOptions): ExamPackageFormat | undefined {
+  if (options?.examV2) return 'exam-package@2';
+  if (options?.examV1) return 'exam-package@1';
+  return options?.examContext ? 'legacy' : undefined;
+}
+
+/** 新仕様の試験のタブを root に束縛する値 (`TypingProofV1AnchorSource` の exam から `type` を除いたもの) */
 export interface ExamBindingV1 {
   examId: string;
   problemId: string;
   variant: string | null;
-  /** exam-package@1 の packageHash */
+  /** その版の式の packageHash */
   packageHash: string;
   /** 監督コード (正準形) */
   startToken: string;
@@ -347,7 +357,7 @@ export class TabManager {
   private readonly signingTokenRetries: Readonly<Record<TabProofSpec, SigningTokenRetry>>;
   /**
    * このエディタの入口のモード (`/casual` 等。#935)。typing-proof@1 のタブは `mode` が root に束縛されるので、
-   * 作成時にこの値を使う (main.ts が起動時に `setProofMode` で渡す)。試験の束縛 (`examV1`) があるタブだけが `exam` になる
+   * 作成時にこの値を使う (main.ts が起動時に `setProofMode` で渡す)。試験の束縛 (`examV1` / `examV2`) があるタブだけが `exam` になる
    */
   private proofMode: EditorMode = 'casual';
   private editor: monaco.editor.IStandaloneCodeEditor;
@@ -662,7 +672,7 @@ export class TabManager {
     const typingProof = new TypingProof();
 
     // タブの記録の仕様は作成時に決め、変えない (#935)。試験は問題パッケージの形式 (examContext = legacy の
-    // `.tcexam`、examV1 = exam-package@1) が決め、それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1)
+    // `.tcexam`、examV1 / examV2 = exam-package@1 / @2) が決め、それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1)
     const spec = this.decideTabSpec(options);
     const poswWorker = createPoswWorkerFor(spec);
 
@@ -678,9 +688,9 @@ export class TabManager {
     // #375: 認証全体を TAB_CREATE_VERIFICATION_BUDGET_MS で打ち切り、超過したら非アンカーで編集を始める
     // (#0 には failureReason 'timeout' の失敗 attestation)。予算の後に届いた token は root にも proof にも
     // 入れず、署名専用 token に回す (root は initialize で確定済みなので後から焼けない)。
-    // 試験のタブ (legacy の examContext・exam-package@1 の examV1) は解錠の瞬間に Turnstile を待たない (ADR-0006 / #236)。
+    // 試験のタブ (束縛の付いたタブ) は解錠の瞬間に Turnstile を待たない (ADR-0006 / #236)。
     // #0 はゲート中の先行取得の結果で作る (下の分岐)
-    const isExamTab = Boolean(options?.examContext || options?.examV1);
+    const isExamTab = examPackageFormatOf(options) !== undefined;
     let interactiveAuth: Awaited<ReturnType<typeof performVerificationWithUI>> | null = null;
     if (!isExamTab && !options?.sharedAttestation && !options?.skipAttestation && isTurnstileConfigured()) {
       debugLog('[TabManager] Performing Turnstile + session/start for new tab...');
@@ -1067,13 +1077,13 @@ export class TabManager {
   }
 
   /**
-   * 新しいタブの記録の仕様 (#935)。決めた値は作成後に変えない。試験の束縛が付いていればその形式 (exam-package@1 =
-   * 新仕様、legacy の `.tcexam` = legacy)。それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1。dev の上書きだけが legacy・typing-proof@2 にする)。
+   * 新しいタブの記録の仕様 (#935)。決めた値は作成後に変えない。試験の束縛が付いていれば問題パッケージの形式が
+   * 決める。それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1。dev の上書きだけが legacy・typing-proof@2 にする)。
    * 試験のモードのエディタは、束縛の無いタブを新仕様にしない (mode と anchor の組が合わない)
    */
   private decideTabSpec(options?: CreateTabOptions): TabProofSpec {
-    if (options?.examV1) return resolveNewTabProofSpec('exam-package@1');
-    if (options?.examContext) return resolveNewTabProofSpec('legacy');
+    const examFormat = examPackageFormatOf(options);
+    if (examFormat) return resolveNewTabProofSpec(examFormat);
     if (this.proofMode === 'exam') return LEGACY_PROOF_SPEC;
     return resolveNewTabProofSpec();
   }
@@ -1091,11 +1101,10 @@ export class TabManager {
   ): Promise<void> {
     switch (spec) {
       case 'typing-proof@2':
-        // 試験のタブはここに来ない (exam-package@2 での受験は #1144。`decideTabSpec`)
         return typingProof.initializeV2({
-          mode: this.proofMode,
+          mode: options?.examV2 ? 'exam' : this.proofMode,
           fingerprintComponents: this.fingerprintComponents!,
-          anchor: this.anchorSourceV2(token),
+          anchor: this.anchorSourceV2(options?.examV2, token),
         });
       case 'typing-proof@1':
         return typingProof.initializeV1({
@@ -1135,8 +1144,9 @@ export class TabManager {
     return { type: 'none' };
   }
 
-  /** typing-proof@2 の root の anchor の元。session-token@2 > なし */
-  private anchorSourceV2(token: AnySessionToken | null): TypingProofV2AnchorSource {
+  /** typing-proof@2 の root の anchor の元。試験の束縛 > session-token@2 > なし */
+  private anchorSourceV2(examV2: ExamBindingV1 | undefined, token: AnySessionToken | null): TypingProofV2AnchorSource {
+    if (examV2) return { type: 'exam', ...examV2 };
     if (isSessionTokenV2(token)) {
       return { type: 'session', serverNonce: token.payload.serverNonce, sessionStartToken: token };
     }
@@ -1163,8 +1173,8 @@ export class TabManager {
       onStateChange: (state: 'pending' | 'verified' | 'failed') => void;
     },
     /**
-     * 先取りする token の仕様 (#935)。ゲートを描いた時点では問題パッケージの形式がまだ分からず、legacy の token は
-     * 取らない (#963) ので、呼び出し側は typing-proof@1 を渡す。legacy を渡すと null (先行取得しない)
+     * 先取りする token の仕様 (#935)。呼び出し側は `resolveExamTokenSpec` で決める。legacy の token は取らない
+     * (#963) ので、legacy を渡すと null (先行取得しない)
      */
     spec: TabProofSpec
   ): { takeResult(): VerificationResult | null } | null {

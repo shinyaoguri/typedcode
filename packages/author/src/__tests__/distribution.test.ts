@@ -10,11 +10,16 @@ import {
   decodeExamPlaintext,
   decryptExamPackage,
   decryptExamPackageV1,
+  decryptExamPackageV2,
+  examPackageCoreOfV2,
   parseClassPackage,
   parseExamPackageV1,
+  parseExamPackageV2,
+  verifyExamPackageFileV2WithRegistry,
   verifyExamPackageFileSignatureV1,
   examPackageCoreOfV1,
   typingProofV1,
+  typingProofV2,
   type ClassPolicyPreset,
 } from '@typedcode/shared';
 import type { ExamPackageFormat } from '../config/packageSpec.js';
@@ -219,8 +224,8 @@ describe('exporting an exam definition', () => {
     await expect(exportExam(workspace, 'e.exam.yaml')).rejects.toThrow();
   });
 
-  // #936: 新仕様 (exam-package@1) の書き出し。既定 (format 無し) は legacy のまま変えない
-  describe('with the exam-package@1 format', () => {
+  // #936 / #1144: 新仕様 (exam-package@1・@2) の書き出し。既定 (format 無し) は legacy のまま変えない
+  describe('with a signed exam-package format', () => {
     const exam =
       'format: tc-exam/1\nexamId: e\nkind: exam\nlanguages: [c]\nproblems: [最大値.problem.yaml, 合計.problem.yaml]\n';
 
@@ -241,16 +246,46 @@ describe('exporting an exam definition', () => {
       ]).toEqual(['exam-package', true, ['最大値', '合計'], [], true]);
     });
 
-    it('never embeds the public key even when the secrets ask for it', async () => {
+    it.each(['exam-package@1', 'exam-package@2'] as const)(
+      'never embeds the public key in an %s even when the secrets ask for it',
+      async (format) => {
+        const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+        const distribution = await exportExam(
+          workspace,
+          'e.exam.yaml',
+          { ...secrets, embedPublicKey: true },
+          null,
+          format
+        );
+        expect(JSON.parse(distribution.content)).not.toHaveProperty('publicKeyJwk');
+      }
+    );
+
+    // #1144: 検証と復号は shared の @2 の読み手が通すこと (= editor が開けること) で見る
+    it('writes a signed exam-package@2 that asks for no SEB when that format is chosen', async () => {
       const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
-      const distribution = await exportExam(
-        workspace,
-        'e.exam.yaml',
-        { ...secrets, embedPublicKey: true },
-        null,
-        'exam-package@1'
-      );
-      expect(JSON.parse(distribution.content)).not.toHaveProperty('publicKeyJwk');
+      const distribution = await exportExam(workspace, 'e.exam.yaml', secrets, null, 'exam-package@2');
+      if (distribution.kind !== 'exam') throw new Error('expected an exam package');
+      const parsed = parseExamPackageV2(JSON.parse(distribution.content));
+      if (!parsed.ok) throw new Error(`not an exam-package@2: ${parsed.code}`);
+      const signature = await verifyExamPackageFileV2WithRegistry(parsed.file, [
+        {
+          keyId: secrets.keyId,
+          algorithm: 'ECDSA-P256',
+          publicKeyJwk: await crypto.subtle.exportKey('jwk', publicKey),
+          status: 'active',
+          validFrom: '2026-01-01T00:00:00.000Z',
+        },
+      ]);
+      const decrypted = await decryptExamPackageV2(parsed.file, secrets.proctorToken);
+      if (!decrypted.ok) throw new Error('cannot decrypt');
+      expect([
+        parsed.file.seb,
+        signature.valid,
+        decrypted.bundle.problems.map((p) => p.problemId),
+        SECRETS.filter((s) => decrypted.plaintext.includes(s) || distribution.content.includes(s)),
+        distribution.created.packageHash === typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(parsed.file)),
+      ]).toEqual([null, true, ['最大値', '合計'], [], true]);
     });
 
     it('writes a legacy .tcexam (no kind, a formatVersion) when no format is given', async () => {

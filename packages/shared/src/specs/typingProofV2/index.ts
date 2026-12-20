@@ -34,3 +34,5 @@ export {
   verifySignedCheckpointV2,
 } from './payloads.js';
 export type { SebAttestationPayloadV1, SessionTokenPayloadV2, SignedCheckpointPayloadV2 } from './payloads.js';
+// exam-package@2 (#1172) はまだ凍結していない。書き出しと取込 (#1144) が要る packageHash だけを出す
+export { computeExamPackageHashV2 } from './examPackage.js';
