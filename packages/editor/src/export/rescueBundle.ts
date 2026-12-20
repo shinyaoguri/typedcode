@@ -13,7 +13,7 @@
  * throw しても他のタブは出る。内容が読めたタブは、イベントの読み出しだけが失敗しても `src/` を出す。
  */
 
-import { createExportNamer } from '@typedcode/shared';
+import { planExportFilenames } from '@typedcode/shared';
 import type { PersistOutcome } from '../ui/tabs/syncStatus.js';
 
 /** manifest の schema。形を変えたら番号を上げる */
@@ -133,12 +133,12 @@ function describeError(error: unknown): string {
 export function buildRescueBundle({ sources, mode, createdAt, lastSave }: BuildRescueBundleInput): RescueBundle {
   // 名前は通常の export と同じ規則 (同名・拡張子違いのタブの番号付けまで含めて)。救出したソースを
   // 後から通常の export と突き合わせるときに、同じタブが同じ名前になる
-  const nameOf = createExportNamer();
+  const names = planExportFilenames(sources);
   const files: RescueFile[] = [];
   const tabs: RescueManifestTab[] = [];
 
-  for (const source of sources) {
-    const name = nameOf({ filename: source.filename, language: source.language }).source;
+  for (const [i, source] of sources.entries()) {
+    const name = names[i]!.source;
     const tab: RescueManifestTab = {
       id: source.id,
       filename: source.filename,
@@ -176,8 +176,8 @@ export function buildRescueBundle({ sources, mode, createdAt, lastSave }: BuildR
     try {
       const unproven = source.readUnprovenContents?.() ?? [];
       const listed: RescueManifestUnprovenContent[] = [];
-      unproven.forEach((record, i) => {
-        const path = `unproven/${i + 1}/${name}`;
+      unproven.forEach((record, nth) => {
+        const path = `unproven/${nth + 1}/${name}`;
         files.push({ path, content: record.content });
         listed.push({ path, originalLength: record.content.length, chainContentLength: record.chainContentLength });
       });

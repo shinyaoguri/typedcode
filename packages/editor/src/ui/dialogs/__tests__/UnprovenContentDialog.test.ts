@@ -119,6 +119,16 @@ describe('showUnprovenContentDialog (#413)', () => {
     expect(await downloads[0]!.blob.text()).toBe('int x;PENDING');
   });
 
+  it('gives every tab its own download name when an automatic number would hit another tab name (#1180)', () => {
+    const { deps, downloads } = fakeDeps();
+    const tabs = ['main.c', 'main.c', 'main_1.c'].map((filename, i) => ({ ...appended, tabId: `tab-${i}`, filename }));
+    void showUnprovenContentDialog(tabs, deps);
+
+    for (const { tabId } of tabs) click(tabId, 'download');
+
+    expect(downloads.map((d) => d.filename)).toEqual(['UNPROVEN_main.c', 'UNPROVEN_main_2.c', 'UNPROVEN_main_1.c']);
+  });
+
   it('disposes the open diff when the dialog is closed', async () => {
     const { deps, diffs } = fakeDeps();
     const closed = showUnprovenContentDialog([appended], deps);

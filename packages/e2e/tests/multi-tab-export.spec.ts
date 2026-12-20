@@ -1,7 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { compareProofVerdicts } from '../scripts/proof-verdicts.mjs';
-import { EditorApp, listProofEntries, tamperFirstContentChange, writeZipVariant } from './helpers/app.js';
-import { runVerifyCliWithResult } from './helpers/verifyCli.js';
+import {
+  EditorApp,
+  listProofEntries,
+  listZipEntries,
+  readZipEntryText,
+  tamperFirstContentChange,
+  writeZipVariant,
+} from './helpers/app.js';
+import { runVerifyCliWithResult, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { VerifyWebApp, expectWebCliParity } from './helpers/verifyWeb.js';
 
 /**
  * シナリオ9: 複数タブで打鍵 → 全タブ ZIP export → verify-cli が ZIP 内の
@@ -28,7 +36,7 @@ test('casual: 複数タブを ZIP export → CLI が全 proof を検証', async 
 });
 
 /**
- * 同名のタブ 2 つ (#1091): 2 つ目の proof は番号付きの `<name>_proof_1.json` になる (shared の `createExportNamer`)。
+ * 同名のタブ 2 つ (#1091): 2 つ目の proof は番号付きの `<name>_proof_1.json` になる (shared の `planExportFilenames`)。
  * `listProofEntries` がそれも proof として数え、CLI が 2 つとも 1 つずつ判定したことを照合する。名前が
  * `_proof.json` で終わるエントリだけを数えていたころは、番号付きの proof が照合から外れ、CLI がその判定を
  * 落としても気づけなかった。
@@ -77,6 +85,72 @@ test('casual: 同名の 2 タブの ZIP を writeZipVariant で改名・改ざ�
     ['renamed_proof_1.json', 'metadata'],
   ]);
 });
+
+/**
+ * 自動で付ける番号が別のタブの実名と重なる 3 タブ (#1180): `main.c` が 2 つと `main_1.c`。以前は 2 つ目の `main.c` も
+ * `main_1.c` という名前で書かれ、どちらかのソースが ZIP から消えて、CLI と検証 Web は 2 件を照合できなかった。
+ * 3 タブのソースが内容ごと残り、CLI も Web も 3 件とも自分のソースと照合できることを、`main_1.c` の位置を変えた 2 順序で見る。
+ */
+const COLLIDING_TABS = [
+  {
+    order: 'main_1.c が最後',
+    names: ['main', 'main', 'main_1'],
+    sources: { 'main.c': 'a', 'main_2.c': 'b', 'main_1.c': 'c' },
+  },
+  {
+    order: 'main_1.c が先頭',
+    names: ['main_1', 'main', 'main'],
+    sources: { 'main_1.c': 'a', 'main.c': 'b', 'main_2.c': 'c' },
+  },
+] as const;
+
+for (const { order, names, sources } of COLLIDING_TABS) {
+  test(`casual: 番号が別のタブの名前と重なる 3 タブ (${order}) でも、全ソースが ZIP に残り CLI と検証 Web が照合できる`, async ({
+    page,
+  }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await app.typeCode('a');
+    for (const content of ['b', 'c']) {
+      await app.addTab();
+      await app.typeCode(content);
+    }
+    for (const [i, tab] of (await app.tabs()).entries()) await app.renameTab(tab.id, names[i]!);
+    expect((await app.tabs()).map((t) => t.filename)).toEqual(names.map((name) => `${name}.c`));
+
+    const zipPath = await app.exportAllTabs();
+
+    const sourceNames = (await listZipEntries(zipPath)).filter((name) => name.endsWith('.c'));
+    const contents = await Promise.all(
+      sourceNames.map(async (name) => [name, await readZipEntryText(zipPath, name)] as const)
+    );
+    expect(Object.fromEntries(contents)).toEqual(sources);
+    const proofs = await listProofEntries(zipPath);
+    expect([...proofs].sort()).toEqual(['main_1_proof.json', 'main_proof.json', 'main_proof_1.json']);
+
+    const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+    expect(cli.exitCode, cli.stdout + cli.stderr).toBe(0);
+    // stdout のまま残す理由: 同梱ソースとの照合の結果は、人向け出力の `Source:` 行にしか無い (verify-web-submission.spec.ts と同じ)。
+    const matched = [...cli.stdout.matchAll(/^Source:\s+(\S+)\s+MATCH/gm)].map((m) => m[1]);
+    expect(matched.sort(), cli.stdout).toEqual(Object.keys(sources).sort());
+
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    const states = await web.load([zipPath]);
+    // ソースの行は、照合できなければ error (不一致) か warning (どの proof の対でもない) になる。
+    expect(
+      Object.fromEntries(states.filter((s) => s.filename in sources).map((s) => [s.filename, s.status])),
+      JSON.stringify(states)
+    ).toEqual(Object.fromEntries(Object.keys(sources).map((name) => [name, 'success'])));
+    const verdicts = [];
+    for (const proof of proofs) {
+      verdicts.push(...(await web.readVerdicts([proof])));
+      // 提出物の照合が通らなかった proof には `source` の issue が付く。
+      expect((await web.trustIssues()).filter((issue) => issue.component === 'source')).toEqual([]);
+    }
+    expectWebCliParity(verdicts, cli);
+  });
+}
 
 /** casual で 2 タブに打鍵し、両方を `main` (`main.c`) に改名して全タブ ZIP を export する。保存パスを返す。 */
 async function exportSameNameTabs(app: EditorApp): Promise<string> {

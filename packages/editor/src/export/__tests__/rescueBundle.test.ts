@@ -4,15 +4,19 @@
  * 救出ファイルは証明ではない: `*_proof.json` を作らず、manifest に `notAProof: true` を書く。
  * 1 タブの読み出しが throw しても、他のタブのソースは出る。
  * 復元時に証明と食い違って保全した元のコードは、`src/` とは別の `unproven/` に入れ、manifest に文字数を載せる。
+ * どのタブの中身も、ZIP にした後で manifest のパスから取り出せる (#1180)。
  */
 
+import JSZip from 'jszip';
 import { describe, it, expect } from 'vitest';
 import { planExportFilenames } from '@typedcode/shared';
+import { buildRescueZip } from '../RescueExporter.js';
 import {
   buildRescueBundle,
   RESCUE_MANIFEST_PATH,
   RESCUE_SCHEMA,
   rescueBundleEntries,
+  type RescueManifest,
   type RescueTabSource,
 } from '../rescueBundle.js';
 
@@ -152,6 +156,48 @@ describe('buildRescueBundle (#544)', () => {
       planExportFilenames(tabs).map((names) => `src/${names.source}`)
     );
   });
+
+  it.each([
+    ['after', ['main.c', 'main.c', 'main_1.c']],
+    ['before', ['main_1.c', 'main.c', 'main.c']],
+  ])(
+    'keeps the source, log and preserved original of every tab behind its manifest path when main_1.c is listed %s two main.c tabs (#1180)',
+    async (_label, filenames) => {
+      const bundle = build(
+        filenames.map((filename, i) =>
+          source({
+            id: `tab-${i}`,
+            filename,
+            readContent: () => `source ${i}`,
+            readEvents: () => [{ tab: i }],
+            readUnprovenContents: () => [{ content: `original ${i}`, chainContentLength: i }],
+          })
+        )
+      );
+
+      const blob = await buildRescueZip(rescueBundleEntries(bundle));
+      const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+      const read = async (path: string | null | undefined) => zip.file(path ?? '')?.async('string');
+      const manifest = JSON.parse((await read(RESCUE_MANIFEST_PATH))!) as RescueManifest;
+      const recovered = await Promise.all(
+        manifest.tabs.map(async (tab) => ({
+          id: tab.id,
+          source: await read(tab.source),
+          events: JSON.parse((await read(tab.eventsLog))!),
+          unproven: await Promise.all(tab.unprovenContents!.map((u) => read(u.path))),
+        }))
+      );
+
+      expect(recovered).toEqual(
+        filenames.map((_, i) => ({
+          id: `tab-${i}`,
+          source: `source ${i}`,
+          events: [{ tab: i }],
+          unproven: [`original ${i}`],
+        }))
+      );
+    }
+  );
 
   it('records the last save outcome with its error as a string', () => {
     const { manifest } = buildRescueBundle({

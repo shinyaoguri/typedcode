@@ -24,9 +24,10 @@ import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
 import type { ReadmeProofSpec } from './readmeProofSpec.js';
 import {
-  createExportNamer,
+  planExportFilenames,
   proofBaseName,
   summarizeProcess,
+  type ExportTabName,
   type HumanAttestationEventData,
   type TypingProof,
 } from '@typedcode/shared';
@@ -54,6 +55,18 @@ function toPreExportAttestation(result: VerificationResult): HumanAttestationEve
     hostname: attestation?.hostname ?? window.location.hostname,
     signature: 'unsigned',
   };
+}
+
+/**
+ * proof が確定したタブ 1 つ分の、ZIP に入れる中身。`filename` / `language` は proof.json に入れた値そのもの
+ * (検証側はそこからソース名を作り直すので、後からタブの名前や言語が変わっても proof とソース名がずれない。#1180)
+ */
+interface ExportedTab extends ExportTabName {
+  content: string;
+  proofJson: string;
+  spec: ReadmeProofSpec;
+  /** 問題文 (#778)。入れないタブは null */
+  statement: string | null;
 }
 
 /** タブの記録の仕様の書き出しの入口で proof を作る (#935)。ほかの仕様の入口は、その仕様でない記録を拒否する */
@@ -490,20 +503,8 @@ export class ProofExporter {
       const zip = new JSZip();
       const timestamp = this.generateTimestamp();
 
-      // ファイル名 (ソース / proof) は shared が正本。同名・拡張子違いのタブの番号付けまで含めて、
-      // 検証側 (`matchSubmissionSources`) が同じ手順で再現できるようにここで 1 か所から作る (#293)。
-      const exportNames = createExportNamer();
-
-      // 各タブをエクスポート
-      const fileList: string[] = [];
-      const logList: string[] = [];
-      /** 各 proof の仕様 (#937。`logList` と同じ順)。README を仕様ごとに書き分ける */
-      const proofSpecs: ReadmeProofSpec[] = [];
-      /** ZIP に入れた問題文 (#778。授業・課題で問題を読み込んだタブだけ) */
-      const problemList: string[] = [];
-      /** ZIP に入れたとおりの proof.json の文字列 (ダウンロード後の自己検証にかける。#586) */
-      const proofJsons: string[] = [];
-
+      // 各タブの proof を確定する (ZIP に入れるのは、全タブがそろって名前が決まってから)
+      const exportedTabs: ExportedTab[] = [];
       let tabIndex = 0;
       for (const tab of allTabs) {
         // 進行状況を更新
@@ -532,48 +533,57 @@ export class ProofExporter {
           console.warn(`[ProofExporter] tab ${tab.id}: ${signingShortfall}`);
         }
 
-        const {
-          source: uniqueSourceFilename,
-          proof: logFilename,
-          problem: problemFilename,
-        } = exportNames({
-          filename: tab.filename,
-          language: tab.language,
-        });
-
-        // ソースコードを追加（フラット）
-        zip.file(uniqueSourceFilename, content);
-        fileList.push(uniqueSourceFilename);
-
-        // 証明JSONを追加（フラット）
         // typing-proof@1 / @2 の `mode` と `language` は root とチェーン (`languageSet`) に束縛された値なので、
         // ここで上書きしない (上書きは検証器の `declarations` 検査で落ちる)。`content` も proof が持つ。
         // legacy は従来どおり、export 時のモード・言語で上書きする
         const { spec } = tab.typingProof;
+        const { filename } = tab;
+        const language = 'language' in proof ? proof.language : tab.language;
         const proofWithContent =
           spec === LEGACY_PROOF_SPEC
             ? {
                 ...proof,
                 mode: this.mode,
-                filename: tab.filename,
+                filename,
                 content,
-                language: tab.language,
+                language,
               }
-            : { ...proof, filename: tab.filename };
-        const proofJson = JSON.stringify(proofWithContent, null, 2);
-        zip.file(logFilename, proofJson);
-        logList.push(logFilename);
-        proofSpecs.push(spec);
-        proofJsons.push(proofJson);
+            : { ...proof, filename };
 
         // 問題文 (#778): 配布ファイルの statement をそのまま (UTF-8) 入れる。証明の対象外で、proof には触れない。
         // 保存先 (localStorage) は壊れうるので、文字列のときだけ入れる。
         const statement = this.problemStatementResolver?.(tab) ?? null;
-        if (typeof statement === 'string') {
-          zip.file(problemFilename, statement);
-          problemList.push(problemFilename);
-        }
+        exportedTabs.push({
+          filename,
+          language,
+          content,
+          proofJson: JSON.stringify(proofWithContent, null, 2),
+          spec,
+          statement: typeof statement === 'string' ? statement : null,
+        });
         tabIndex++;
+      }
+
+      // ファイル名 (ソース / proof / 問題文) は shared が正本。同名・拡張子違いのタブの番号付けまで含めて、
+      // 検証側 (`matchSubmissionSources`) が同じ手順で再現できるようにここで 1 か所から作る (#293)。
+      // 番号は全タブの名前を避けて付けるので、全タブがそろってから決める (#1180)。
+      const names = planExportFilenames(exportedTabs);
+      const fileList = names.map((name) => name.source);
+      const logList = names.map((name) => name.proof);
+      /** 各 proof の仕様 (#937。`logList` と同じ順)。README を仕様ごとに書き分ける */
+      const proofSpecs = exportedTabs.map((exported) => exported.spec);
+      /** ZIP に入れた問題文 (#778。授業・課題で問題を読み込んだタブだけ) */
+      const problemList: string[] = [];
+      /** ZIP に入れたとおりの proof.json の文字列 (ダウンロード後の自己検証にかける。#586) */
+      const proofJsons = exportedTabs.map((exported) => exported.proofJson);
+      for (const [i, { content, proofJson, statement }] of exportedTabs.entries()) {
+        const { source, proof, problem } = names[i]!;
+        zip.file(source, content);
+        zip.file(proof, proofJson);
+        if (statement !== null) {
+          zip.file(problem, statement);
+          problemList.push(problem);
+        }
       }
 
       // スクリーンショットを追加
