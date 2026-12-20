@@ -114,11 +114,10 @@ export class TypingPatternAnalyzer {
     // タイピング速度の時系列データを計算
     const typingSpeedOverTime = this.calculateTypingSpeedOverTime(events);
 
-    // 休止時間を計算
-    const pauseLengths = this.extractPauseLengths(flightTimes);
-
-    // バースト長を計算
-    const burstLengths = this.calculateBurstLengths(flightTimes);
+    // 休止時間とバースト長を計算 (flightTime の記録には長い間隔が残らないので、イベントの時刻から求める)
+    const keyIntervals = this.extractKeyIntervals(events);
+    const pauseLengths = this.extractPauseLengths(keyIntervals);
+    const burstLengths = this.calculateBurstLengths(keyIntervals);
 
     // 総タイピング時間
     const firstEvent = events[0];
@@ -178,16 +177,41 @@ export class TypingPatternAnalyzer {
     return data;
   }
 
-  private extractPauseLengths(flightTimes: number[]): number[] {
-    return flightTimes.filter((t) => t >= this.config.pauseThreshold);
+  /**
+   * 打鍵の間隔 (ms) を、keyDown ごとに 1 つ、イベントの時刻の差から求める (#1163)。
+   *
+   * 記録された `flightTime` は使わない。editor は 2,000 ms を超える間隔に `flightTime` を付けない
+   * (`KeystrokeTracker` の `maxFlightTime`) ので、それで数えると休止がほとんど残らない。
+   *
+   * - 起点は直前の keyUp。離す前に次を押した打鍵 (重なり打ち・Shift+文字) と、keyUp が届かなかった打鍵
+   *   (Cmd+Tab での離脱など) の次は、直前の keyDown から測る。最後の keyUp から測ると、休止の後に重ねて押した
+   *   打鍵が同じ休止をもう一度数える
+   * - 打鍵以外のイベント (貼り付け・実行・離脱) では区切らず、長さの上限も設けない (`processSummary` の停止と同じ)
+   * - 最初の打鍵には間隔が無い。時刻が戻るイベント (チェーンの検証で不正になる) からは休止を作らない
+   */
+  private extractKeyIntervals(events: StoredEvent[]): number[] {
+    const intervals: number[] = [];
+    let lastKeyEventAt: number | null = null;
+
+    for (const { type, timestamp } of events) {
+      if (type !== 'keyDown' && type !== 'keyUp') continue;
+      if (type === 'keyDown' && lastKeyEventAt !== null) intervals.push(timestamp - lastKeyEventAt);
+      lastKeyEventAt = Math.max(lastKeyEventAt ?? timestamp, timestamp);
+    }
+
+    return intervals;
   }
 
-  private calculateBurstLengths(flightTimes: number[]): number[] {
+  private extractPauseLengths(keyIntervals: number[]): number[] {
+    return keyIntervals.filter((t) => t >= this.config.pauseThreshold);
+  }
+
+  private calculateBurstLengths(keyIntervals: number[]): number[] {
     const bursts: number[] = [];
     let currentBurstLength = 1;
 
-    for (const flightTime of flightTimes) {
-      if (flightTime < this.config.pauseThreshold) {
+    for (const interval of keyIntervals) {
+      if (interval < this.config.pauseThreshold) {
         currentBurstLength++;
       } else {
         if (currentBurstLength >= this.config.burstMinLength) {
