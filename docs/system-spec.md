@@ -161,7 +161,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 interface EventHashData {
   sequence: number;        // 連続インデックス (0, 1, 2, ...)
   timestamp: number;       // performance.now() ベースの相対 ms
-  type: EventType;         // 上記 29 種類
+  type: EventType;         // 上記 30 種類
   inputType: InputType | null;  // contentChange 系の詳細 (insertText, deleteContentBackward など 26 種)
   data: string | object | null; // type 別の本体
   rangeOffset: number | null;
@@ -1461,7 +1461,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 用語 | 意味 |
 |------|------|
 | **proof** | ExportedProof。エクスポートされた検証可能な記録 (複数タブは `<name>_proof.json` を N 個 ZIP に同梱する。§5.2) |
-| **event** | エディタ操作 1 つを表す最小単位。29 種類 |
+| **event** | エディタ操作 1 つを表す最小単位。30 種類 (legacy 1.2.0 の proof に現れるのは `languageSet` を除く 29 種類。§4.1) |
 | **chain hash** | event.hash。previousHash + eventData の SHA-256 |
 | **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、反復数は仕様で決まる (typing-proof@1 = 1000、legacy 1.2.0 = 10000。§4.4) |
 | **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる新仕様で、editor の新しいタブの既定 (#937 から)。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
