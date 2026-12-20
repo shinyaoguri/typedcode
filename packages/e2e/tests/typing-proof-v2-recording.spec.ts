@@ -93,7 +93,7 @@ test('typing-proof@2 のタブ: 打鍵・内部ペースト・言語の切り替
   const changes = events.filter((event) => event.type === 'contentChange');
   expect(changes.map((event) => event.inputType)).toContain('insertFromInternalPaste');
   expect(
-    changes.filter((event) => event.edit?.kind !== 'unknown').map((event) => event.sequence),
+    changes.filter((event) => !event.edit).map((event) => event.sequence),
     'contentChange without an edit'
   ).toEqual([]);
 
