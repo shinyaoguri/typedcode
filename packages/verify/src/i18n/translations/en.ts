@@ -466,6 +466,28 @@ export const en: VerifyTranslationKeys = {
     kindExternalInput: 'External input',
   },
 
+  receipts: {
+    title: 'Receipts of signed checkpoints',
+    valueNotRecorded: 'Not recorded in this version',
+    valueNotShown: 'Not shown',
+    valueNoRecord: 'No record',
+    notRecordedBySpec:
+      'This version of the proof does not record that a signed checkpoint was received (this does not mean zero).',
+    checkFailed:
+      'The receipts are not shown because the proof did not pass the hash chain check or the signed checkpoint check.',
+    noRecord: 'This proof holds no record that a signed checkpoint was received.',
+    count: '${count}',
+    events: '${count} event(s)',
+    after: 'After signed checkpoint #${index} was issued (${time})',
+    before: 'Before signed checkpoint #${index} was issued (${time})',
+    unbounded: 'The record does not tell whether they come before or after any signed checkpoint was issued',
+    longestOnly: 'Only the ${shown} ranges with the longest time between two issues are listed (${total} in total).',
+    missingCheckpoint:
+      '${count} receipt(s) are not counted as a lower bound of the time, because their signed checkpoint is not in this proof.',
+    untrustedEnvironment:
+      '${count} receipt(s) are not counted as a lower bound of the time, because this verifier does not trust the environment of the key that signed the checkpoint.',
+  },
+
   operations: {
     title: 'Recorded operations',
     editCauses: 'Edits by cause',

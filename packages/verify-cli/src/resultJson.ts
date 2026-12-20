@@ -10,6 +10,7 @@ import {
   unsupportedLayer,
   type AcceptancePolicyViolationCode,
   type MonitoringEvidence,
+  type CheckpointReceiptSummary,
   type RecordedOperations,
   type SpecId,
   type SignedCheckpointsVerificationResult,
@@ -150,6 +151,12 @@ export interface ResultJsonEntry {
    */
   recordedOperations?: RecordedOperations;
   /**
+   * 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。`intervals` は全件 (テキスト出力は、発行の間が長い数件だけ)。記録しない
+   * 仕様の proof は `{status: 'not-recorded-by-spec'}`、受領が無い proof は `{status: 'no-record'}`、チェーンか署名 cp の検査を
+   * 通らなかった proof は `{status: 'check-failed'}` だけ。検査を実施しなかった proof と、読めなかった入力には付かない。
+   */
+  checkpointReceipts?: CheckpointReceiptSummary;
+  /**
    * 監視証拠の要約 (#722 / ADR-0061)。`--require-screenshots` / `--require-screen-share` を立て、整合性が通った proof の
    * ときだけ付く (要件を立てなければ要素の形を変えない)。
    */
@@ -197,6 +204,7 @@ export function buildResultEntry(filename: string, valid: boolean, result: CLIVe
     ...(result.support.status !== 'supported' ? { support: result.support } : {}),
     languageHistory: result.languageHistory ?? null,
     ...(result.recordedOperations ? { recordedOperations: result.recordedOperations } : {}),
+    ...(result.checkpointReceipts ? { checkpointReceipts: result.checkpointReceipts } : {}),
     ...(result.monitoring ? { monitoring: result.monitoring } : {}),
   };
 }

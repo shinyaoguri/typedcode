@@ -8,7 +8,7 @@ export {
   verifyDeclaredEventArrayStructure,
 } from './identify.js';
 export { REGISTERED_SPEC_IDS, SPEC_RESULT_SCHEMA } from './types.js';
-// 署名 cp の受領の記録から、イベントの区間を発行の前後に分ける (#1147。画面と CLI への表示はまだ無い)
+// 署名 cp の受領の記録から、イベントの区間を発行の前後に分ける (#1147。画面と CLI は `checkpointReceiptSummary.ts` の要約を通して使う)
 export { checkpointIssueIntervals } from './checkpointIntervals.js';
 export type {
   CheckpointIssue,

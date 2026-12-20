@@ -48,7 +48,7 @@ export function safe(value: unknown): string {
   return truncated === raw ? truncated : `${truncated} (sanitized)`;
 }
 
-import { SHORT_ABSENCE_MS, hasAcceptancePolicy } from '@typedcode/shared';
+import { SHORT_ABSENCE_MS, displayedIssueIntervals, hasAcceptancePolicy } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
   MonitoringEvidence,
@@ -62,6 +62,8 @@ import type {
   AnalysisReport,
   AssuranceResult,
   AvailableRecordedOperations,
+  CheckpointIssueInterval,
+  CheckpointReceiptSummary,
   KeystrokeSampleStatus,
   ProcessSummary,
   RecordedOperations,
@@ -124,6 +126,8 @@ export interface VerificationOutput {
   processSummary?: ProcessSummary;
   /** typing-proof@2 で増えた記録の要約 (#1145)。検査を実施していない proof には無い */
   recordedOperations?: RecordedOperations;
+  /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していない proof には無い */
+  checkpointReceipts?: CheckpointReceiptSummary;
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
   /** 仕様への対応の判定 (#995)。`supported` 以外は検査を実施していないので、各検査を FAIL でなく NOT EVALUATED と出す。 */
@@ -690,6 +694,62 @@ function formatFindReplace(entry: RecordedSearch | RecordedReplacement): string 
   return `  Replace ${query} with ${replacement}, ${matches}${suffix}`;
 }
 
+/** 区間のイベントが、どの署名 cp の発行より後で、どの発行より前に記録されたか。時刻は proof 由来 */
+function formatIssueInterval({
+  fromEventIndex,
+  toEventIndex,
+  issuedAfter,
+  issuedBefore,
+}: CheckpointIssueInterval): string {
+  const events =
+    fromEventIndex === toEventIndex ? `Event #${fromEventIndex}` : `Events #${fromEventIndex}-#${toEventIndex}`;
+  const bounds = [
+    issuedAfter &&
+      `after signed checkpoint #${issuedAfter.checkpointIndex} was issued (${safe(issuedAfter.serverTimestamp)})`,
+    issuedBefore &&
+      `before signed checkpoint #${issuedBefore.checkpointIndex} was issued (${safe(issuedBefore.serverTimestamp)})`,
+  ].filter((bound) => bound !== null);
+  return bounds.length > 0
+    ? `  ${events}: recorded ${bounds.join(' and ')}`
+    : `  ${events}: not known to be before or after any signed checkpoint was issued`;
+}
+
+/**
+ * 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。値は shared の `summarizeCheckpointReceipts` のものだけで、ここで
+ * 数え直さない。書くのは「A の発行より後、B の発行より前」だけで、その間に何をしていたか・なぜ空いたかは書かない (分からない)。
+ * 判定にも exit code にも影響しない。「この版では記録しない」「記録が無い」「検査を通らなかった」を別の言葉で出す。
+ */
+function formatCheckpointReceipts(receipts: CheckpointReceiptSummary): string[] {
+  const label = 'Checkpoint receipts:';
+  if (receipts.status === 'not-recorded-by-spec') {
+    return [`${label} not recorded by this proof version (this does not mean zero)`];
+  }
+  if (receipts.status === 'check-failed') {
+    return [`${label} not shown (the proof did not pass the hash chain check or the signed checkpoint check)`];
+  }
+  if (receipts.status === 'no-record') return [`${label} no record`];
+
+  const { count, intervals, missingCheckpointEventIndexes, untrustedEnvironmentEventIndexes } = receipts;
+  const shown = displayedIssueIntervals(intervals);
+  const lines = [`${label} ${count}`, ...shown.map(formatIssueInterval)];
+  if (shown.length < intervals.length) {
+    lines.push(
+      `  (only the ${shown.length} ranges with the longest time between two issues, out of ${intervals.length}; --result-json has all of them)`
+    );
+  }
+  if (missingCheckpointEventIndexes.length > 0) {
+    lines.push(
+      `  ${missingCheckpointEventIndexes.length} receipt(s) not counted as a lower bound: their signed checkpoint is not in the proof`
+    );
+  }
+  if (untrustedEnvironmentEventIndexes.length > 0) {
+    lines.push(
+      `  ${untrustedEnvironmentEventIndexes.length} receipt(s) not counted as a lower bound: their signed checkpoint is signed by a key of an environment that this verifier does not trust`
+    );
+  }
+  return lines;
+}
+
 /**
  * typing-proof@2 で増えた記録のセクション (#1145)。値は shared の `summarizeRecordedOperations` のものだけで、ここで数え直さない。
  * 中立な記述で、判定にも exit code にも影響しない。「この版では記録しない」「記録が無い」「不明」「検査を通らなかった」を
@@ -975,6 +1035,9 @@ export function formatResult(result: VerificationOutput): string {
     }
   }
 
+  // #1147: 署名 cp を受け取った記録から読める時刻の範囲。署名 cp の節の続きに、判定とは別に出す。
+  if (result.checkpointReceipts) lines.push(...formatCheckpointReceipts(result.checkpointReceipts));
+
   // #933 / #939: 新仕様 (typing-proof@N) の結果に post-hoc (事後の一括署名) の照合が無いときだけ (安全網)、時刻アンカーは partial 止まり
   if (result.temporalCapped) {
     lines.push(c('yellow', '  ! post-hoc batch-signing check result is not available — timeline is capped at partial'));
@@ -1245,7 +1308,9 @@ ${c('cyan', 'Options:')}
                    typing-proof@2 proof recorded about edits (causes, find and replace, failed
                    screenshots, the last environment check). It contains the search terms and
                    replacement texts the author entered, so do not share the file outside the
-                   course. Advisory — never affects the exit code.
+                   course. checkpointReceipts carries between which two signed checkpoints
+                   each range of events was recorded (all ranges; the text output lists only
+                   the longest ones). Advisory — never affects the exit code.
   --analysis-bundle
                    Write the Tier A analysis bundle (ADR-0024) for every proof:
                    content-free { processSummary, analysis, assurance } with NO

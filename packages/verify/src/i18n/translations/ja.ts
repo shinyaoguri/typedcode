@@ -459,6 +459,27 @@ export const ja: VerifyTranslationKeys = {
     kindExternalInput: '外部入力',
   },
 
+  receipts: {
+    title: '署名チェックポイントの受領',
+    valueNotRecorded: 'この版では記録しない',
+    valueNotShown: '表示しない',
+    valueNoRecord: '記録なし',
+    notRecordedBySpec:
+      'この証明の版では、署名チェックポイントを受け取ったことを記録しません (0 件という意味ではありません)。',
+    checkFailed: 'ハッシュチェーンか署名チェックポイントの検査を通らなかったため、受領の記録は表示しません。',
+    noRecord: '署名チェックポイントを受け取った記録が、この証明にはありません。',
+    count: '${count} 件',
+    events: 'イベント ${count} 件',
+    after: '署名チェックポイント #${index} (${time}) の発行より後',
+    before: '署名チェックポイント #${index} (${time}) の発行より前',
+    unbounded: 'どの署名チェックポイントの発行より前か後かは、記録からは分かりません',
+    longestOnly: '2 つの発行の間が長い ${shown} 件だけを並べています (全 ${total} 件)。',
+    missingCheckpoint:
+      '受領 ${count} 件は、対応する署名チェックポイントがこの証明に無いため、時刻の下界に数えていません。',
+    untrustedEnvironment:
+      '受領 ${count} 件は、署名チェックポイントの鍵の環境をこの検証器が信頼しないため、時刻の下界に数えていません。',
+  },
+
   operations: {
     title: '操作の記録',
     editCauses: '編集の原因',

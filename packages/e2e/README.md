@@ -203,6 +203,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
 | verify-web-recorded-operations.spec.ts | 操作の記録カードが、中身がある (`typing-proof@2`)・この版では記録しない (`@1`)・検査を通らなかった (チェーンの切れた `@2`) を分け、verify-cli の `--result-json` と同じ値を出す (#1145)。editor で外部の文字列にすべて置換したものは find-replace-recording.spec.ts が見る |
+| verify-web-checkpoint-receipts.spec.ts | 署名 cp を受け取った記録が無い理由 (この版では記録しない (`@1`)・記録なし・検査を通らなかった) を、検証 Web の時刻アンカーのカードと verify-cli の `--result-json` が同じ値で分ける (#1147)。editor が記録した受領の区間と、下界に数えない受領は checkpoint-receipt-recording.spec.ts が見る |
 | production-build.spec.ts | 本番ビルドの verify (別 origin の vite preview の `/`。#857) が proof を読んで状態契約の属性を出す |
 
 > Web↔CLI で比べられるのは合否 (`data-status` error ⇔ CLI の `valid=false`、総合判定 failed も同じ軸) と
