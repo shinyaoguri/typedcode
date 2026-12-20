@@ -7,7 +7,7 @@
  *
  * **固定ベクタ (`__tests__/fixtures/spec-vectors/typing-proof-2/`) で凍結した値なので変えない。** 変えるなら、新しい
  * specVersion を割り当てる (`edit.kind` などの一覧に値を足すのも同じ。受け入れる範囲が変わる)。
- * 検証器 (`KIND_SPECS` への登録) は #1141、workers の発行は #1142、editor の記録は #1143 で、どれもまだ無い。
+ * 使う所: 検証器 (`KIND_SPECS` に登録済み。#1141) と workers の発行 (`issuance.ts`。#1142)。記録は #1175 と #1143。
  */
 
 /** proof の仕様識別子 */
