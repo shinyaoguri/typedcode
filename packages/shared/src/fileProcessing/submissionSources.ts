@@ -18,6 +18,7 @@
  *
  * #1180 より前の editor は、番号が別のタブの実名と重なるとソースを上書きした。その ZIP は以前の付け方で読み、
  * 上書きが起きた proof を `ambiguous` にする (`expectedSourceNames`)。失われた内容は推測しない。
+ * #1220 より前の editor は、タブ名の `/`・`\`・先頭の `..` を直さずに名前にした。その ZIP も以前の付け方で読む。
  *
  * `proof.filename` は自己申告 (改ざんされうる) だが、照合は「その名前のソースが `proof.content` と一致するか」
  * なので、名前を偽っても、検証済みでない内容を `match` にはできない。**内容が一致する別名のソースを探して
@@ -41,9 +42,11 @@ import { isBinaryFile } from './languageDetection.js';
 import {
   compareProofNames,
   type ExportTabName,
+  exportTabName,
+  numberExportFilenames,
   parseProofName,
-  planExportFilenames,
   proofBaseCandidates,
+  proofBaseName,
   type ProofNameKey,
   withLanguageExtension,
   withSourceNumber,
@@ -135,6 +138,8 @@ interface ProofSlot extends ProofNameKey {
 interface NamedProof extends ExportTabName {
   /** 入力 `proofs` での位置 */
   index: number;
+  /** ZIP 内の proof の名前の base */
+  base: string;
 }
 
 /** `dir/` と `file` に分ける。 */
@@ -229,6 +234,24 @@ export function isSubmissionSourceEntry(path: string): boolean {
 }
 
 /**
+ * タブ名を直さずに (`exportTabName`) 名前を付けた、#1220 より前の ZIP の proof か。直すと変わる名前のタブの proof だけで
+ * 分かる。proof の名前で見分け、どちらの付け方でも同じ名前のとき (`main.a\b` はどちらも `main_proof.json`) と、
+ * 付け替えられた名前のときは、以前の付け方の名前のソースがあるかで決める。
+ */
+function isNamedBefore1220(proof: NamedProof, hasSource: (name: string) => boolean): boolean {
+  const now = exportTabName(proof.filename);
+  if (now === proof.filename) return false;
+  const baseNow = proofBaseName(now);
+  // 以前の名前に `/` があると、ZIP を読んだときにフォルダに分かれる (`../` は読む側で落ちる)
+  const baseBefore = splitPath(proofBaseName(proof.filename)).file;
+  if (baseNow !== baseBefore) {
+    if (proof.base === baseNow) return false;
+    if (proof.base === baseBefore) return true;
+  }
+  return hasSource(withLanguageExtension(proof.filename, proof.language));
+}
+
+/**
  * 1 つのフォルダ (= 1 回の export) の proof の期待ソース名を決める (入力 `proofs` での位置 → 名前)。
  *
  * `named` は名前の分かる proof の全部 (proof の名前の順)。そのうち `isPairable` でないもの (欠番の後など、対を
@@ -239,13 +262,19 @@ export function isSubmissionSourceEntry(path: string): boolean {
  * 拡張子込みの名前が同じ proof の組ごと、以前の付け方の名前で読む (名前がぶつかった proof は呼び出し側が `ambiguous`
  * にする)。上書きされた ZIP はソースの数が足りないので、組の全部に、いまの付け方の名前が偶然そろうことは無い。
  * 以前の付け方で名前がぶつからない組では、どちらの付け方でも同じ名前になる。
+ *
+ * **#1220 より前の ZIP**: 以前の editor はタブ名を直さなかったので、`a\main` のソースは `a\main.c` のまま入っている。
+ * そう書いた proof が 1 つでもあれば、フォルダの全部をタブ名のままで読む (1 回の export の中で付け方は混ざらない)。
  */
 function expectedSourceNames(
-  named: readonly NamedProof[],
+  proofs: readonly NamedProof[],
   isPairable: (index: number) => boolean,
   hasSource: (name: string) => boolean
 ): Map<number, string> {
-  const planned = planExportFilenames(named);
+  const named = proofs.some((proof) => isNamedBefore1220(proof, hasSource))
+    ? proofs
+    : proofs.map((proof) => ({ ...proof, filename: exportTabName(proof.filename) }));
+  const planned = numberExportFilenames(named);
   const counts = new Map<string, number>();
   const candidates = named.flatMap((proof, i) => {
     if (!isPairable(proof.index)) return [];
@@ -302,7 +331,7 @@ export function matchSubmissionSources(input: MatchSubmissionSourcesInput): Subm
       // language が文字列でなければ未知の言語 (拡張子 txt) 扱い。
       const language = typeof proof.language === 'string' ? proof.language : '';
       const named = namedByDir.get(slot.dir) ?? [];
-      named.push({ index: slot.index, filename: proof.filename, language });
+      named.push({ index: slot.index, filename: proof.filename, language, base: slot.base });
       namedByDir.set(slot.dir, named);
     }
     if (typeof proof.filename !== 'string' || typeof proof.content !== 'string') {

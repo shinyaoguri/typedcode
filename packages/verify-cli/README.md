@@ -337,7 +337,7 @@ Source:      valid.js  MISMATCH (differs from proof.content)
 | `MISSING` | 期待名のソースが ZIP に無い (警告) | 影響なし |
 | `! Source file not matched to any proof` | どの proof の期待名にも当たらないソース (警告。`--- Submission (ZIP) ---` 節) | 影響なし |
 
-- **対応規則**: 期待名は proof の `filename` と `language` から、editor の export と同じ手順で作ります (同名のタブは `_proof` / `_proof_1`… の順に `main.c` / `main_1.c`…。別のタブが `main_1.c` という名前なら、その番号を飛ばして `main_2.c`)。名前の推測や、内容が一致する別名のソースの探索はしません。詳細は [system-spec §5.2.1](../../docs/system-spec.md)
+- **対応規則**: 期待名は proof の `filename` と `language` から、editor の export と同じ手順で作ります (同名のタブは `_proof` / `_proof_1`… の順に `main.c` / `main_1.c`…。別のタブが `main_1.c` という名前なら、その番号を飛ばして `main_2.c`。タブ名の `/` と `\` は `_` に置き換わり、`../main` は `__main.c`)。名前の推測や、内容が一致する別名のソースの探索はしません。詳細は [system-spec §5.2.1](../../docs/system-spec.md)
 - **比較は厳密一致**: 改行 (CRLF / LF)・BOM・末尾の空白・Unicode 正規化は**正規化しません**
 - `Integrity: PROVEN` は変わりません。proof 自体は改ざんされていないので、提出物の不整合は整合性の判定ではなく、総合の合否 (exit 1) と `Submission failed:` の行に出ます
 - JSON 単体の入力は同梱ソースが無いので `Submission: not checked` と出ます
