@@ -40,6 +40,7 @@ fixture を作り直すと、その変化が新しい fixture に焼き込まれ
 | `exam-authority-key.json` | 2 つの `.tcexam` を署名したテスト出題者鍵の公開鍵 (`ExamAuthorityKey`)。テストが registry に注入する |
 | `generate.mts` | 生成に使ったスクリプト (記録として残す。作り直しには使わない) |
 | `typing-proof-1/` | 新仕様 `typing-proof@1` の凍結 proof (casual・session・exam)、テスト鍵、exam-package@1、期待値 `expected.json` (#914)。中身と生成時の情報は [typing-proof-1/README.md](typing-proof-1/README.md)。`../../specFrozenProofsV1.test.ts` が検証する |
+| `typing-proof-2/` | 次の仕様 `typing-proof@2` の凍結 proof (casual・session)、テスト鍵、期待値 `expected.json` (#1141)。試験の答案が無い理由と生成時の情報は [typing-proof-2/README.md](typing-proof-2/README.md)。`../../specFrozenProofsV2.test.ts` が検証する |
 
 - 秘密鍵は生成時に捨てており、どこにも残っていない。これらの公開鍵を本番の registry に足さないこと
 - `.tcexam` の Argon2id は極小パラメータ (256 KiB / 1 iter) で封印している (テストの復号を速くするため。
