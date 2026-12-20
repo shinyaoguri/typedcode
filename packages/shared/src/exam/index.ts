@@ -45,7 +45,7 @@ export type {
 } from './examPackageV1.js';
 
 // exam-package@2 のファイル (#1172)。式は specs/typingProofV2/examPackage.ts。まだ凍結していないので、書き出しと取込は
-// dev の上書きのときだけ通る (#1144)
+// dev の上書きのときだけ通る (#1144。検証側の読み手は #1141)
 export {
   buildExamPackageV2,
   parseExamPackageV2,
@@ -54,7 +54,6 @@ export {
   examPackageCoreOfV2,
 } from './examPackageV2.js';
 export type { ExamPackageFileV2, ExamPackageParseResultV2 } from './examPackageV2.js';
-export { computeExamPackageHashV2 } from '../specs/typingProofV2/examPackage.js';
 
 export { matchExamStarter } from './examStarter.js';
 export { examAllowedLanguages, isExamLanguageAllowed, checkExamLanguage } from './examLanguage.js';

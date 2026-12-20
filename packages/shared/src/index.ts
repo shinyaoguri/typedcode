@@ -7,7 +7,7 @@ export * from './types.js';
 
 // タイピング証明
 export { TypingProof } from './typingProof.js';
-export type { InitializeV1Options, EventCommittedHook } from './typingProof/index.js';
+export type { InitializeV1Options, InitializeV2Options, EventCommittedHook } from './typingProof/index.js';
 // PoSW Worker の故障の観測 (#701)。editor が Worker の生成と同じ同期区間で呼ぶ
 export { observePoswWorkerFailure } from './typingProof/PoswManager.js';
 
@@ -82,6 +82,8 @@ export {
   identifyProofSpec,
   isLegacyTypingProofStructure,
   isTypingProofV1Structure,
+  isTypingProofV2Structure,
+  verifyDeclaredEventArrayStructure,
   REGISTERED_SPEC_IDS,
   SPEC_NOT_ACCEPTED_MESSAGE,
   SPEC_RESULT_SCHEMA,
@@ -117,6 +119,10 @@ export type {
   LegacyTypingProofDetail,
   TypingProofV1Detail,
   TypingProofV1ExamBindingDetail,
+  TypingProofV2Detail,
+  ReplacementRecordsDetail,
+  CheckpointReceiptsDetail,
+  SebAttestationsDetail,
   SpecVerificationDetail,
   SpecAcceptancePolicy,
   SpecAppliedAcceptancePolicy,
@@ -127,8 +133,14 @@ export type {
 } from './specs/index.js';
 // 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。名前空間に閉じる (書き手と検証器の登録は #914。公開名は #811)
 export * as typingProofV1 from './specs/typingProofV1/index.js';
+// 新仕様 typing-proof@2 の式 (#1140)。editor の記録 (#1175) が使う
+export * as typingProofV2 from './specs/typingProofV2/index.js';
 // 仕様ごとに許すイベント型 (#914)
-export { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V1_EVENT_TYPES } from './specs/eventTypes.js';
+export {
+  LEGACY_1_2_0_EVENT_TYPES,
+  TYPING_PROOF_V1_EVENT_TYPES,
+  TYPING_PROOF_V2_EVENT_TYPES,
+} from './specs/eventTypes.js';
 
 // 受理ポリシー (#296 / ADR-0043) — 整合性とは別に、採点者が opt-in で足す受理要件の評価
 export {
@@ -279,7 +291,6 @@ export {
   decryptExamPackageV2,
   verifyExamPackageFileV2WithRegistry,
   examPackageCoreOfV2,
-  computeExamPackageHashV2,
 } from './exam/index.js';
 
 export type {

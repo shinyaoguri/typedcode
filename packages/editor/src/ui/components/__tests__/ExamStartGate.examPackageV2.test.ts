@@ -9,11 +9,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildExamPackageV2,
-  computeExamPackageHashV2,
   encodeExamBundle,
   EXAM_BUNDLE_SCHEMA,
   examPackageCoreOfV2,
   type ExamPackageFileV2,
+  typingProofV2,
 } from '@typedcode/shared';
 import { examWorkspaceFor } from '../../../core/workspace.js';
 
@@ -105,7 +105,7 @@ describe('an editor whose new tabs are typing-proof@2', () => {
         format: 'exam-package@2',
         manifest: file,
         plaintext: encodeExamBundle(BUNDLE),
-        packageHash: computeExamPackageHashV2(examPackageCoreOfV2(file)),
+        packageHash: typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(file)),
         startToken: CODE,
       });
     },

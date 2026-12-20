@@ -82,7 +82,11 @@ describe('acceptedSpecs that exclude typing-proof@1', () => {
 describe('acceptedSpecs defaults and the integrity gate', () => {
   it('accepts every registered spec when acceptedSpecs is omitted', async () => {
     const result = await verifyProofBySpec(v1Proof, v1Context(keys, { mode: 'fast' }));
-    expect(result.acceptance.applied.acceptedSpecs).toEqual(['legacy-typing-proof@1.2.0', 'typing-proof@1']);
+    expect(result.acceptance.applied.acceptedSpecs).toEqual([
+      'legacy-typing-proof@1.2.0',
+      'typing-proof@1',
+      'typing-proof@2',
+    ]);
   });
 
   it('adds no violation to a proof whose integrity failed', async () => {
@@ -112,12 +116,12 @@ describe('acceptedSpecs defaults and the integrity gate', () => {
   });
 
   it('rejects acceptedSpecs that mix a registered id with an unregistered one', async () => {
-    const policy = { acceptedSpecs: ['typing-proof@1', 'typing-proof@2'] } as never;
+    const policy = { acceptedSpecs: ['typing-proof@1', 'typing-proof@3'] } as never;
     await expect(verifyProofBySpec(v1Proof, v1Context(keys, { policy }))).rejects.toThrow(TypeError);
   });
 
   it('rejects an acceptedSpecs entry that is not a registered spec id', async () => {
-    const policy = { acceptedSpecs: ['typing-proof@2'] } as never;
+    const policy = { acceptedSpecs: ['typing-proof@3'] } as never;
     await expect(verifyProofBySpec(v1Proof, v1Context(keys, { policy }))).rejects.toThrow(TypeError);
   });
 });

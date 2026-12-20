@@ -4,8 +4,7 @@
  * - token・署名 cp・問題パッケージは、もう片方の版のものを受けない (署名が正しくても)
  * - `kind` か `specVersion` だけを書き換えた証拠は、どちらの版の検査・式にも合わない
  *
- * `typing-proof@2` の検証器はまだ無い (#1141)。ここで proof 全体を読ませる検査は、読まない (どの検証器も呼ばない)
- * ことを確かめる。
+ * proof 全体を `typing-proof@2` の検証器に読ませた結果は `typingProofV2Verifier.test.ts` が持つ。
  */
 
 import { readFileSync } from 'node:fs';
@@ -198,12 +197,11 @@ describe('a typing-proof@2 proof renamed to another spec', () => {
     expect(computeFinalHashV1(proof.typingProofData)).not.toBe(proof.typingProofHash);
   });
 
-  // 検証器を登録する #1141 で、この検査は「supported」に変わる
-  it('stays unsupported under its own name until a typing-proof@2 verifier is registered', async () => {
-    expect((await verify({})).support).toEqual({
-      status: 'unsupported',
-      declared: { kind: 'typing-proof', specVersion: 2 },
-      code: 'kind-not-registered',
+  it('is verified by the typing-proof@2 rules under its own name (positive control, independently hashed)', async () => {
+    const result = await verify({});
+    expect({ support: result.support, integrity: result.integrity }).toEqual({
+      support: { status: 'supported', spec: 'typing-proof@2', declared: { kind: 'typing-proof', specVersion: 2 } },
+      integrity: 'proven',
     });
   });
 });

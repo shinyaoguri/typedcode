@@ -12,7 +12,7 @@ export type CheckpointCreatedHook = (checkpoint: CheckpointData) => void | Promi
 /**
  * cp を打った event から `contentHash` を求める関数。仕様ごとに違う (#914):
  * legacy は下の `createCheckpoint` の既定 (文字列は `SHA-256(data)`、object は素の `JSON.stringify`、
- * data が無ければ空文字列)、typing-proof@1 は `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex)。
+ * data が無ければ空文字列)、typing-proof@1 以降は `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex)。
  */
 export type CheckpointContentHasher = (event: StoredEvent) => Promise<string>;
 
@@ -44,6 +44,7 @@ export class CheckpointManager {
   private hashChainManager: HashChainManager;
   private onCheckpointCreated: CheckpointCreatedHook | null = null;
   private contentHasher: CheckpointContentHasher | null = null;
+  private checkpointFirstEvent = false;
 
   private readonly maxEventsPerCheckpoint: number;
   private readonly maxIntervalMs: number;
@@ -68,10 +69,18 @@ export class CheckpointManager {
   }
 
   /**
-   * `contentHash` の求め方を差し替える (typing-proof@1 で使う。#914)。null で legacy の既定に戻す。
+   * `contentHash` の求め方を差し替える (typing-proof@1 以降で使う。#914)。null で legacy の既定に戻す。
    */
   setContentHasher(hasher: CheckpointContentHasher | null): void {
     this.contentHasher = hasher;
+  }
+
+  /**
+   * 最初のイベント (index 0) に cp を作るか (typing-proof@2 で使う。#1175)。開始の時刻は署名の時刻から
+   * 逆算するしかないので、開始直後に 1 つ署名を取ると、開始の時刻の幅が縮む。以後の条件は変えない。
+   */
+  setCheckpointFirstEvent(enabled: boolean): void {
+    this.checkpointFirstEvent = enabled;
   }
 
   /**
@@ -179,8 +188,10 @@ export class CheckpointManager {
    * ハイブリッドトリガ: 最終 cp から N イベント以上経過、または
    * 最終 cp から T ms 以上経過のいずれかで true。
    * 時間トリガは最初の cp 作成後にのみ評価する。
+   * `setCheckpointFirstEvent(true)` のときは、最初のイベント (index 0) でも true。
    */
   shouldCreateCheckpoint(eventIndex: number): boolean {
+    if (this.checkpointFirstEvent && eventIndex === 0) return true;
     const eventsSinceLast =
       this.lastCheckpointEventIndex < 0 ? eventIndex + 1 : eventIndex - this.lastCheckpointEventIndex;
     if (eventsSinceLast >= this.maxEventsPerCheckpoint) return true;

@@ -7,7 +7,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CLASS_POLICY_PRESETS,
-  computeExamPackageHashV2,
   decodeExamPlaintext,
   decryptExamPackage,
   decryptExamPackageV1,
@@ -20,6 +19,7 @@ import {
   verifyExamPackageFileSignatureV1,
   examPackageCoreOfV1,
   typingProofV1,
+  typingProofV2,
   type ClassPolicyPreset,
 } from '@typedcode/shared';
 import type { ExamPackageFormat } from '../config/packageSpec.js';
@@ -284,7 +284,7 @@ describe('exporting an exam definition', () => {
         signature.valid,
         decrypted.bundle.problems.map((p) => p.problemId),
         SECRETS.filter((s) => decrypted.plaintext.includes(s) || distribution.content.includes(s)),
-        distribution.created.packageHash === computeExamPackageHashV2(examPackageCoreOfV2(parsed.file)),
+        distribution.created.packageHash === typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(parsed.file)),
       ]).toEqual([null, true, ['最大値', '合計'], [], true]);
     });
 

@@ -50,18 +50,32 @@ function ranNoVerifier(result: SpecVerificationResult): boolean {
 }
 
 describe('renaming the spec identifier does not fall back to another verifier', () => {
-  it('reports a typing-proof@1 proof renamed to specVersion 2 as unsupported', async () => {
-    const result = await verifyProofBySpec({ ...cloneV1(session), specVersion: 2 }, v1Context(keys));
+  it('reports a typing-proof@1 proof renamed to an unregistered specVersion as unsupported', async () => {
+    const result = await verifyProofBySpec({ ...cloneV1(session), specVersion: 3 }, v1Context(keys));
     expect(result.support).toEqual({
       status: 'unsupported',
-      declared: { kind: 'typing-proof', specVersion: 2 },
+      declared: { kind: 'typing-proof', specVersion: 3 },
       code: 'kind-not-registered',
     });
   });
 
-  it('runs no verifier on a typing-proof@1 proof renamed to specVersion 2', async () => {
-    const result = await verifyProofBySpec({ ...cloneV1(session), specVersion: 2 }, v1Context(keys));
+  it('runs no verifier on a typing-proof@1 proof renamed to an unregistered specVersion', async () => {
+    const result = await verifyProofBySpec({ ...cloneV1(session), specVersion: 3 }, v1Context(keys));
     expect(ranNoVerifier(result)).toBe(true);
+  });
+
+  it('fails every binding check of a typing-proof@1 proof renamed to specVersion 2, without trying the @1 rules', async () => {
+    const result = await verifyProofBySpec({ ...cloneV1(session), specVersion: 2 }, v1Context(keys));
+    const { root, chain, metadata, signedCheckpoints, sessionAnchor, posw } = result.checks;
+    expect({ spec: result.support.spec, root, chain, metadata, signedCheckpoints, sessionAnchor, posw }).toEqual({
+      spec: 'typing-proof@2',
+      root: { status: 'fail', code: 'root-mismatch' },
+      chain: { status: 'fail', code: 'hash-mismatch' },
+      metadata: { status: 'fail', code: 'typing-proof-hash-mismatch' },
+      signedCheckpoints: { status: 'fail', code: 'signed-checkpoint-invalid' },
+      sessionAnchor: { status: 'fail', code: 'token-invalid' },
+      posw: { status: 'not-applicable' },
+    });
   });
 
   it('reports a typing-proof@1 proof that also carries a legacy version as malformed', async () => {

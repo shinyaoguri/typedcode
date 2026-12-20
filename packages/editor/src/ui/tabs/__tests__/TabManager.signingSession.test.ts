@@ -68,7 +68,7 @@ interface Internals {
 
 function token(sessionId: string, issuedAt = '2026-11-01T00:00:00.000Z'): SessionStartToken {
   return {
-    payload: { sessionId, issuedAt },
+    payload: { version: 1, sessionId, issuedAt },
     signature: `sig-${sessionId}-${issuedAt}`,
   } as unknown as SessionStartToken;
 }

@@ -5,6 +5,7 @@
  * - legacy 1.2.0 だけの ZIP は 10,000 と書く
  * - 両方が混ざった ZIP (切り替えより前のタブを復元して続けた場合) は両方を、どの proof がどちらかと一緒に書く
  * - 仕様を渡さない呼び出しは両方を書く
+ * - typing-proof@2 だけの ZIP は PoSW に触れない (#1175)。PoSW を持つ proof と混ざれば、その proof の分だけを書く
  */
 
 import { describe, it, expect } from 'vitest';
@@ -55,6 +56,25 @@ describe.each(generators)('README (%s) per proof spec', (_locale, generate, posw
     expect(readme).toContain('- `b_proof.json` (typing-proof@1)');
     expect(readme).toContain('"kind": "typing-proof"');
     expect(readme).toContain('"version": "1.2.0"');
+  });
+
+  it('never mentions PoSW for an archive of typing-proof@2 proofs only (#1175)', () => {
+    const readme = generate({ ...base, proofSpecs: ['typing-proof@2', 'typing-proof@2'] });
+
+    expect(readme).not.toMatch(/posw|iterations/i);
+    expect(readme).toContain('Hash[1] = SHA-256(Event[1] + Hash[0])');
+    expect(readme).toContain('"specVersion": 2,');
+    expect(readme).toContain('"edit": {');
+    expect(readme).toContain('- `a_proof.json` (typing-proof@2)');
+  });
+
+  it('gives the PoSW iterations of the other proofs when typing-proof@2 is mixed with them (#1175)', () => {
+    const readme = generate({ ...base, proofSpecs: ['typing-proof@1', 'typing-proof@2'] });
+
+    expect(readme).toContain(`| ${poswLabel} | 1,000 (typing-proof@1) |`);
+    expect(readme).toContain('"specVersion": 1,');
+    expect(readme).toContain('"specVersion": 2,');
+    expect(readme).toContain('- `b_proof.json` (typing-proof@2)');
   });
 
   it('describes both specs when the caller does not say which specs the archive holds', () => {

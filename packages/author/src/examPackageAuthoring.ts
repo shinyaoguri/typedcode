@@ -18,8 +18,8 @@ import {
   buildExamPackageV1,
   buildExamPackageV2,
   computeExamPackageHash,
-  computeExamPackageHashV2,
   typingProofV1,
+  typingProofV2,
   type ExamPackageBuildInputV1,
   type ExamPackageFileV1,
   type ExamPackageFileV2,
@@ -369,7 +369,7 @@ export async function createExamBundlePackageV2(
 ): Promise<CreatedExamPackageV2> {
   const { input, bundle, proctorToken } = prepareBundleSeal(params);
   const manifest = await buildExamPackageV2({ ...input, seb: null }, bundle, proctorToken, { keyId, privateKey });
-  const packageHash = computeExamPackageHashV2(examPackageCoreOfV2(manifest));
+  const packageHash = typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(manifest));
   return { manifest, packageHash, proctorToken };
 }
 

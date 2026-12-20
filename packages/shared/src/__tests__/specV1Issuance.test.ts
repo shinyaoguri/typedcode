@@ -151,11 +151,15 @@ describe('sessionTokenSpecOf', () => {
 });
 
 describe('issuable spec ids', () => {
-  it('are registered spec ids that the verifier can read', () => {
-    expect(ISSUABLE_SPEC_IDS.every((id) => REGISTERED_SPEC_IDS.includes(id))).toBe(true);
+  // 期限付きの例外 (#1142): typing-proof@2 は発行が検証器 (#1141) より先にある。main に入れるのは #1141 の後で、
+  // #1141 を取り込むとこのテストは落ちる。そのとき、この例外のコミットを戻して元のテストにする:
+  // 発行できる仕様は、すべて検証器が読める (`ISSUABLE_SPEC_IDS` の全部が `REGISTERED_SPEC_IDS` にある)
+  it('are registered spec ids that the verifier can read, except typing-proof@2 until #1141', () => {
+    const registered: readonly string[] = REGISTERED_SPEC_IDS;
+    expect(ISSUABLE_SPEC_IDS.filter((id) => !registered.includes(id))).toEqual(['typing-proof@2']);
   });
 
-  it.each([['typing-proof@2'], [null], [1]])('rejects %s as an issuable spec id', (value) => {
+  it.each([['typing-proof@3'], [null], [1]])('rejects %s as an issuable spec id', (value) => {
     expect(isIssuableSpecId(value)).toBe(false);
   });
 });

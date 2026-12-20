@@ -7,7 +7,6 @@
  */
 
 import {
-  computeExamPackageHashV2,
   decryptExamPackageV1,
   decryptExamPackageV2,
   examPackageCoreOfV1,
@@ -15,6 +14,7 @@ import {
   parseExamPackageV1,
   parseExamPackageV2,
   typingProofV1,
+  typingProofV2,
   verifyExamPackageFileV1WithRegistry,
   verifyExamPackageFileV2WithRegistry,
   type ExamAuthorityKey,
@@ -67,6 +67,6 @@ export function sealedExamPackageHash(file: SealedExamPackage): string {
     case 1:
       return typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(file));
     case 2:
-      return computeExamPackageHashV2(examPackageCoreOfV2(file));
+      return typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(file));
   }
 }

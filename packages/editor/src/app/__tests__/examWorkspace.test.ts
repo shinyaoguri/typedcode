@@ -8,11 +8,11 @@
 import {
   buildExamPackageV1,
   buildExamPackageV2,
-  computeExamPackageHashV2,
   EXAM_BUNDLE_SCHEMA,
   examPackageCoreOfV1,
   examPackageCoreOfV2,
   typingProofV1,
+  typingProofV2,
   type ExamAuthorityKey,
   type ExamPackageFileV1,
   type ExamPackageFileV2,
@@ -183,7 +183,7 @@ describe('isBoundToAnotherPackage', () => {
   });
 
   it('compares an exam-package@2 by its own packageHash (#1144)', () => {
-    const proof = boundTo(computeExamPackageHashV2(examPackageCoreOfV2(midtermV2.file)));
+    const proof = boundTo(typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(midtermV2.file)));
     expect(isBoundToAnotherPackage(proof, midtermV2)).toBe(false);
     expect(isBoundToAnotherPackage(proof, midterm)).toBe(true);
   });

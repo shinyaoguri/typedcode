@@ -52,7 +52,16 @@ function legacyToken(issuedAt: string): Token {
   return { payload: { sessionId: 'session-1', issuedAt, version: 1 }, signature: `legacy-${issuedAt}` };
 }
 function v1Token(issuedAt: string): Token {
-  return { payload: { sessionId: 'session-1', issuedAt, kind: 'session-token' }, signature: `v1-${issuedAt}` };
+  return {
+    payload: {
+      sessionId: 'session-1',
+      issuedAt,
+      kind: 'session-token',
+      specVersion: 1,
+      proofSpec: 'typing-proof@1',
+    },
+    signature: `v1-${issuedAt}`,
+  };
 }
 function legacyTab(token: Token): unknown {
   return { typingProof: { sessionStartToken: token } };
