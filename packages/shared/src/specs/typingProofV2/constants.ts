@@ -12,7 +12,7 @@
 
 /** proof の仕様識別子 */
 export const TYPING_PROOF_SPEC_V2 = 'typing-proof@2';
-/** 問題パッケージの仕様識別子 (署名の対象と検査は #1144。ここでは root の anchor が名乗る値としてだけ使う) */
+/** 問題パッケージの仕様識別子 (署名の対象と検査は examPackage.ts)。root の exam の anchor もこの値を名乗る */
 export const EXAM_PACKAGE_SPEC_V2 = 'exam-package@2';
 /** セッション開始トークンの仕様識別子 */
 export const SESSION_TOKEN_SPEC_V2 = 'session-token@2';
