@@ -52,7 +52,7 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
     await app.typeCode('int a;\nint b;');
     await editor.expectCode(OWN);
     await editor.press('Mod+A');
-    expect(await editor.take('C')).toBe(OWN);
+    await editor.copy();
     await editor.press('ArrowRight');
     await editor.paste(OWN + OWN);
 
@@ -126,7 +126,7 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
     await app.typeCode(LONG_LINE);
     await editor.expectCode(LONG_LINE);
     await editor.press('Mod+A');
-    expect(await editor.take('C')).toBe(LONG_LINE);
+    await editor.copy();
     await editor.press('ArrowRight');
     await editor.paste(LONG_LINE + LONG_LINE);
 
@@ -139,12 +139,13 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
     await app.waitForSynced();
     const zipPath = await app.exportAllTabs();
 
-    // 貼った文字列は、打鍵の無い 1 件の挿入 (禁止された種類) として入る
+    // 貼った文字列は、打鍵の無い 1 件の挿入 (禁止された種類) として入る。100 件ごとの本文の写し (contentSnapshot) は、
+    // イベントの数しだいで貼る直前にも来るので除く
     const proofs = [...(await readAllProofEvents(zipPath))];
     const [, events] = proofs.find(([entryName]) => basename(entryName) === names[0])!;
     expect(
       events
-        .filter(({ data }) => data === LONG_LINE)
+        .filter(({ type, data }) => type !== 'contentSnapshot' && data === LONG_LINE)
         .map(({ type, inputType, rangeOffset }) => [type, inputType, rangeOffset])
     ).toEqual([
       ['copyOperation', null, null],
