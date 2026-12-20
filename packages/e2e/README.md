@@ -111,12 +111,16 @@ npm run shots -w @typedcode/e2e   # packages/e2e/shots/ に PNG・アニメー�
 
 ```bash
 npm run bench:posw -w @typedcode/e2e                          # 1 倍と CPU 4 倍相当。packages/e2e/bench/ に JSON を出す
+BENCH_PROOF_SPEC=typing-proof@2 npm run bench:posw -w @typedcode/e2e   # PoSW の無い仕様で測る (省略なら typing-proof@1)
 BENCH_ITERATIONS=1000 npm run bench:posw -w @typedcode/e2e    # 反復数を変えたときの見積もり (できる proof は検証に通らない)
 ```
 
 - 4 倍相当は、メインスレッドに CDP の `Emulation.setCPUThrottlingRate`、PoSW の Worker には処理時間を 4 倍に
   引き延ばす busy-wait を差し込んで模擬する (CDP のスロットルは dedicated Worker に効かない)
 - 読み方: `paced[].pendingEvery2s` が単調に伸びていれば、処理が入力に追いついていない。目安は ADR-0045 の「目安」
+- 掃ける速さ (`saturation.throughputEventsPerSec`) は、打ち終えた時点で処理待ちが残らなければ測れず null になる
+  (`typing-proof@2`)。仕様を比べるのは、打ち始めから掃け終わるまでの `saturation.endToEndEventsPerSec` で、
+  ほかの作業を止めて同じ機械で続けて測る (#1150)
 - 1 回あたり 2 本 × 約 2〜5 分。`bench/` は gitignore 済み
 
 ## CI / 環境の用意
