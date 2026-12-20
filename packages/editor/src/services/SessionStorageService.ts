@@ -1217,6 +1217,14 @@ export class SessionStorageService {
   }
 
   /**
+   * 指定した ID のスクリーンショットを、どのセッションのものでも取得する。無い ID は結果に入らない
+   */
+  async getScreenshotsByIds(ids: readonly string[]): Promise<StoredScreenshotData[]> {
+    const db = await this.getDb();
+    return IndexedDBHelper.getMany<StoredScreenshotData>(db, STORE_SCREENSHOTS, ids);
+  }
+
+  /**
    * セッションの全スクリーンショットを取得
    */
   async getScreenshotsBySession(sessionId: string): Promise<StoredScreenshotData[]> {

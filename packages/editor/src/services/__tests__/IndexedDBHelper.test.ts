@@ -46,6 +46,27 @@ describe('IndexedDBHelper writes settle on commit (#543)', () => {
     db.close();
   });
 
+  it('getMany returns the stored records of the given keys and skips the missing ones', async () => {
+    for (const id of ['a', 'b', 'c']) await IndexedDBHelper.add<Item>(db, STORE, { id, group: 'g' });
+
+    const items = await IndexedDBHelper.getMany<Item>(db, STORE, ['c', 'missing', 'a']);
+
+    expect(items.map((item) => item.id)).toEqual(['c', 'a']);
+  });
+
+  it('getMany rejects when its transaction aborts', async () => {
+    const open = db.transaction.bind(db);
+    db.transaction = ((...args: Parameters<IDBDatabase['transaction']>) => {
+      const transaction = open(...args);
+      queueMicrotask(() => transaction.abort());
+      return transaction;
+    }) as IDBDatabase['transaction'];
+
+    await expect(settleWithin(IndexedDBHelper.getMany<Item>(db, STORE, ['a']))).rejects.toThrow(
+      /Failed to getMany from items/
+    );
+  });
+
   it('add resolves with the key once the transaction commits', async () => {
     await expect(IndexedDBHelper.add<Item>(db, STORE, { id: 'a', group: 'g' })).resolves.toBe('a');
   });

@@ -18,7 +18,11 @@ import {
   type CaptureFailureReason,
   type ScreenCaptureOptions,
 } from '../services/ScreenCaptureService.js';
-import { ScreenshotStorageService, type ScreenshotForExport } from '../services/ScreenshotStorageService.js';
+import {
+  type RecordedCapture,
+  ScreenshotStorageService,
+  type ScreenshotForExport,
+} from '../services/ScreenshotStorageService.js';
 import type { SessionStorageService } from '../services/SessionStorageService.js';
 import { ScreenShareGuide } from '../ui/components/ScreenShareGuide.js';
 import { t } from '../i18n/index.js';
@@ -392,10 +396,10 @@ export class ScreenshotTracker {
   // ========================================
 
   /**
-   * 書き出す ZIP に入れる撮影 (`imageHashes` に一致するもの) を、画像と明細の組で取得
+   * 書き出す ZIP に入れる撮影 (`captures` に当たるもの) を、画像と明細の組で取得
    */
-  async getScreenshotsForExport(imageHashes: ReadonlySet<string>): Promise<ScreenshotForExport[]> {
-    return this.storageService.getForExport(imageHashes);
+  async getScreenshotsForExport(captures: readonly RecordedCapture[]): Promise<ScreenshotForExport[]> {
+    return this.storageService.getForExport(captures);
   }
 
   /**

@@ -69,6 +69,25 @@ export class IndexedDBHelper {
   }
 
   /**
+   * 複数のキーのレコードを 1 つの transaction で取得する。無いキーは結果に入らない
+   */
+  static getMany<T>(db: IDBDatabase, storeName: string, keys: readonly IDBValidKey[]): Promise<T[]> {
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction([storeName], 'readonly');
+      const store = transaction.objectStore(storeName);
+      const requests = keys.map((key) => store.get(key));
+
+      transaction.oncomplete = () => {
+        resolve(requests.flatMap(({ result }) => (result === undefined ? [] : [result as T])));
+      };
+      // request の失敗も transaction を abort させるので、ここで受ける
+      transaction.onabort = () => {
+        reject(new Error(`Failed to getMany from ${storeName}: ${transaction.error?.message}`));
+      };
+    });
+  }
+
+  /**
    * レコードを追加（キーが存在する場合はエラー）
    */
   static add<T>(db: IDBDatabase, storeName: string, value: T): Promise<IDBValidKey> {
