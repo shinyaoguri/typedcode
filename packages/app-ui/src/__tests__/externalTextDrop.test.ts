@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
  * 外からの文字列のドロップのうち、コードに入れずブラウザに任せるものと、入れたときに止めるブラウザの動作のテスト (#1167)。
- * 入る文字列・位置・undo・読み取り専用は、実物の Monaco を動かす e2e の
- * external-text-drop.spec.ts (editor) と author-text-drop.spec.ts (/author) が見る。
+ * 落とす先の表示を出す・消す条件と、読み取り専用の間に何もしないことも見る。入る文字列・位置・undo は、実物の Monaco を
+ * 動かす e2e の external-text-drop.spec.ts (editor) と author-text-drop.spec.ts (/author) が見る。
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,19 +10,22 @@ import { attachExternalTextDrop, EXTERNAL_DROP_EDIT_SOURCE } from '../externalTe
 
 const executeEdits = vi.fn();
 const setDropTarget = vi.fn();
+const clearDropTarget = vi.fn();
 /** 落とした所のコードの位置。null はコードの外 (検索・置換ウィジェットの入力欄など) */
 let position: { lineNumber: number; column: number } | null;
+let readOnly: boolean;
 let container: HTMLElement;
 
 beforeEach(() => {
   executeEdits.mockClear();
   setDropTarget.mockClear();
   position = { lineNumber: 1, column: 2 };
+  readOnly = false;
   container = document.createElement('div');
   attachExternalTextDrop({
     getContainerDomNode: () => container,
-    createDecorationsCollection: () => ({ set: setDropTarget, clear: () => {} }),
-    getRawOptions: () => ({}),
+    createDecorationsCollection: () => ({ set: setDropTarget, clear: clearDropTarget }),
+    getRawOptions: () => ({ readOnly }),
     getTargetAtClientPoint: () => ({ position }),
     revealPosition: () => {},
     focus: () => {},
@@ -38,6 +41,13 @@ function drag(type: 'dragover' | 'drop', types: string[], text = ''): DragEvent 
   Object.defineProperty(event, 'dataTransfer', { value: { types, getData: () => text } });
   container.dispatchEvent(event);
   return event;
+}
+
+/** `to` (次に入る要素) へ移る dragleave */
+function leaveTo(to: Element | null): void {
+  const event = new DragEvent('dragleave', { bubbles: true });
+  Object.defineProperty(event, 'relatedTarget', { value: to });
+  container.dispatchEvent(event);
 }
 
 describe('attachExternalTextDrop', () => {
@@ -72,5 +82,27 @@ describe('attachExternalTextDrop', () => {
 
     drag('dragover', ['text/plain']);
     expect(setDropTarget).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the drop target while the drag moves between elements of the editor and clears it on leaving', () => {
+    const line = container.appendChild(document.createElement('div'));
+    drag('dragover', ['text/plain']);
+    clearDropTarget.mockClear();
+
+    leaveTo(line);
+    expect(clearDropTarget).not.toHaveBeenCalled();
+
+    leaveTo(document.createElement('div'));
+    expect(clearDropTarget).toHaveBeenCalledTimes(1);
+  });
+
+  it('neither shows a drop target nor inserts text while the editor is read-only', () => {
+    readOnly = true;
+
+    drag('dragover', ['text/plain']);
+    drag('drop', ['text/plain'], 'DROPPED');
+
+    expect(setDropTarget).not.toHaveBeenCalled();
+    expect(executeEdits).not.toHaveBeenCalled();
   });
 });
