@@ -7,7 +7,7 @@
  */
 
 import type { SpecAcceptancePolicy, SpecVerificationContext } from '@typedcode/shared';
-import type { AcceptancePolicy, VerifyOptions } from './types.js';
+import type { AcceptancePolicy, SubmissionLimits, VerifyOptions } from './types.js';
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -15,12 +15,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 /**
  * options の必須の値と形を確かめる。欠けていれば throw する (呼び出し側の誤り)。
- * `limits` と `policy.acceptedSpecs` の中身は shared の入口が確かめる。
+ * `limits` と `policy.acceptedSpecs` の中身は shared の入口が確かめる。`caller` はエラー文に出す関数名。
  */
-export function assertVerifyOptions(options: VerifyOptions): void {
+export function assertVerifyOptions(options: VerifyOptions, caller = 'verifyProof'): void {
   const value: unknown = options;
   if (!isObject(value)) {
-    throw new TypeError('verifyProof: options with trust and evaluationTime are required');
+    throw new TypeError(`${caller}: options with trust and evaluationTime are required`);
   }
   const trust = value.trust;
   if (
@@ -30,18 +30,34 @@ export function assertVerifyOptions(options: VerifyOptions): void {
     !Array.isArray(trust.examAuthorityKeys)
   ) {
     throw new TypeError(
-      'verifyProof: options.trust.checkpointKeys, checkpointKeyEnvironments and examAuthorityKeys are required'
+      `${caller}: options.trust.checkpointKeys, checkpointKeyEnvironments and examAuthorityKeys are required`
     );
   }
   const evaluationTime = value.evaluationTime;
   if (typeof evaluationTime !== 'string' || !Number.isFinite(Date.parse(evaluationTime))) {
-    throw new TypeError('verifyProof: options.evaluationTime must be an ISO 8601 date string');
+    throw new TypeError(`${caller}: options.evaluationTime must be an ISO 8601 date string`);
   }
   if (value.mode !== undefined && value.mode !== 'full' && value.mode !== 'fast') {
-    throw new TypeError("verifyProof: options.mode must be 'full' or 'fast'");
+    throw new TypeError(`${caller}: options.mode must be 'full' or 'fast'`);
   }
   if (value.policy !== undefined && (!isObject(value.policy) || Array.isArray(value.policy))) {
-    throw new TypeError('verifyProof: options.policy must be an object');
+    throw new TypeError(`${caller}: options.policy must be an object`);
+  }
+}
+
+/**
+ * 上限の形を確かめる。数でない値は比較が常に偽になって上限が黙って外れるので、0 以上の整数でなければ throw する
+ * (呼び出し側の誤り)
+ */
+export function assertLimits(limits: SubmissionLimits | undefined, caller: string): void {
+  const value: unknown = limits;
+  if (value === undefined) return;
+  if (!isObject(value)) throw new TypeError(`${caller}: options.limits must be an object`);
+  for (const name of ['maxEntries', 'maxTotalBytes', 'maxEvents']) {
+    const limit = value[name];
+    if (limit !== undefined && (!Number.isInteger(limit) || (limit as number) < 0)) {
+      throw new TypeError(`${caller}: options.limits.${name} must be a non-negative integer`);
+    }
   }
 }
 

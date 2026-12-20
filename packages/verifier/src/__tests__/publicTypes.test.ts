@@ -9,7 +9,9 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type {
   MonitoringViolationCode,
+  ProofExtractionFailureReason,
   RegistryKeyTrustStatus,
+  ScreenshotVerificationSummary,
   SpecAcceptancePolicy,
   SpecAcceptanceViolation,
   SpecAppliedAcceptancePolicy,
@@ -28,6 +30,9 @@ import type {
   SpecTrustedKey,
   SpecVerificationContext,
   SpecVerificationResult,
+  SubmissionPairStatus,
+  SubmissionSeverity,
+  ZipLimits,
 } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
@@ -43,11 +48,16 @@ import type {
   LimitationCode,
   NotEvaluated,
   ProofResult,
+  ScreenshotSummary,
+  SourceMatchSeverity,
+  SourceMatchStatus,
   SpecId,
+  SubmissionReadLimits,
   SupportCode,
   SupportStatus,
   TrustSnapshot,
   TrustedKey,
+  UnreadableFileCode,
   VerifyOptions,
 } from '../index.js';
 
@@ -91,6 +101,26 @@ describe('the public types match the shared result', () => {
     expectTypeOf<keyof ProofResult>().toEqualTypeOf<
       Exclude<keyof SpecVerificationResult, 'detail'> | 'decision' | 'reasons'
     >();
+  });
+});
+
+describe('the public types of a submission match the shared result', () => {
+  it('uses the same source match statuses and severities', () => {
+    expectTypeOf<SourceMatchStatus>().toEqualTypeOf<SubmissionPairStatus>();
+    expectTypeOf<SourceMatchSeverity>().toEqualTypeOf<SubmissionSeverity>();
+  });
+
+  it('uses the same codes for a proof file that cannot be read', () => {
+    expectTypeOf<UnreadableFileCode>().toEqualTypeOf<ProofExtractionFailureReason>();
+  });
+
+  it('carries every count of the shared screenshot summary', () => {
+    type Checked = Extract<ScreenshotSummary, { status: 'checked' }>;
+    expectTypeOf<Omit<Checked, 'status'>>().toEqualTypeOf<ScreenshotVerificationSummary>();
+  });
+
+  it('takes the same read limits', () => {
+    expectTypeOf<SubmissionReadLimits>().toEqualTypeOf<ZipLimits>();
   });
 });
 

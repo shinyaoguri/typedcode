@@ -1,16 +1,16 @@
 # packages/verifier — AGENTS.md
 
-`@typedcode/verifier` は **proof 1 件を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E / ADR-0054)。公式の Web (`packages/verify`) と CLI (`packages/verify-cli`) は proof の検証をここ経由で行う。
+`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の Web (`packages/verify`) と CLI (`packages/verify-cli`) は proof の検証をここ経由で行う。提出物の単位の検証 (`verifySubmission`) への切り替えはまだで、アプリは ZIP の読み込みと照合を自分で組み立てている (#811 段階 F・G)。
 
 ## 責務と境界
 
-- **持つ**: options の検査、shared の仕様別の入口 (`verifyProofBySpec`) の呼び出し、結果の公開型への写し (`src/project.ts`)、総合判定 `decision` と `reasons` (`src/decision.ts`)、公式の信頼の値 (`officialTrustSnapshot`。`src/trust.ts`)
-- **持たない**: 検証のロジック (版・仕様の識別、各検査、問題パッケージの束縛の検証は shared)、スクリーンショット・同梱ソース・監視の判定 (アプリに残る)、表示、分析
+- **持つ**: options の検査、shared の仕様別の入口 (`verifyProofBySpec`) の呼び出し、結果の公開型への写し (`src/project.ts`)、総合判定 `decision` と `reasons` (`src/decision.ts`)、公式の信頼の値 (`officialTrustSnapshot`。`src/trust.ts`)、提出物を 1 回だけ読むこと (`src/readSubmission.ts`)、ファイルごとの結論への合流 (`src/submission.ts`)
+- **持たない**: 検証のロジック (版・仕様の識別、各検査、問題パッケージの束縛の検証は shared)、proof・同梱ソース・画像の選び方と照合 (shared の `readSubmissionProofs` / `matchSubmissionSources` / `checkScreenshotArtifacts` など)、監視とスクリーンショットの受理要件 (アプリが合流させる)、表示、分析
 
 ## 入口 (package.json の `exports`)
 
-- `.` (`src/index.ts`): 公開の入口。値は `verifyProof`・`officialTrustSnapshot`・`VERIFIER_RESULT_SCHEMA`・`REGISTERED_SPECS` だけ (`publicSurface.test.ts` が一覧を固定)
-- `./legacy-view` (`src/legacyView.ts`): 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための移行期間用。`verifyProof` と同じ経路 (`runVerification`) を通る
+- `.` (`src/index.ts`): 公開の入口。値は `verifyProof`・`readSubmission`・`verifySubmission`・`SubmissionReadError`・`officialTrustSnapshot`・`VERIFIER_RESULT_SCHEMA`・`REGISTERED_SPECS` だけ (`publicSurface.test.ts` が一覧を固定)。`SubmissionContainer` は型だけ出す
+- `./legacy-view` (`src/legacyView.ts`): 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための移行期間用。`verifyProofWithDetail` は `verifyProof` と、`verifySubmissionWithDetail` は `verifySubmission` と同じ経路 (`runVerification` / `runSubmission`) を通る
 
 ## 重要な不変条件
 
@@ -20,13 +20,18 @@
 4. **`decision` は公式アプリの総合判定と同じ結論にする**: `accepted` ⇔ verify-cli の `valid` (スクリーンショット・同梱ソース・監視の要件を除く) ⇔ Web の `isOverallValid`。規則は `src/decision.ts` の `decide` の注記。一致は verify の `src/services/__tests__/webCliParity.test.ts`・`specWebCliParity.test.ts` が固定する
 5. **`legacy-view` は公開の契約ではない**: #813 の配布物に入れない。段階 F・G でアプリを提出物の単位の検証へ切り替えたら縮める。公式の Web・CLI は proof の検証をこのパッケージ経由で行い、shared の `verifyProofBySpec` を直接呼ばない
 6. **shared の記録側・UI・分析を公開入口から export しない** (`TypingProof`・`Fingerprint`・`runAnalysis` など。`publicSurface.test.ts`)
+7. **1 つの提出物につき、ZIP の読み込みも展開の予算も 1 回だけ** (#1254): proof・同梱ソース・画像は、同じ `SubmissionEntries` から読む。shared の `extract*FromZip` を並べて呼ばない (予算が別々になり、合計では上限を超える ZIP が通る。`readSubmission.test.ts`)
+8. **`SubmissionContainer` は `readSubmission` だけが作る**: 同じ形の object は受けない。読めなかった証明を除いた中身を「読んだ提出物」として渡せると、不変条件 2 の申告の口になる (`verifySubmission.test.ts`)
+9. **ファイルの結論には同梱ソースの照合だけを合流させる**: `submissionSeverity` が `failure` なら `rejected` にするが、`proof` の結果 (`integrity`) は変えない。画像の集計は報告だけで、結論に入れない。結論が verify-cli のファイルごとの `valid` と一致することは verify-cli の `submissionParity.test.ts` が固定する (画像の改ざんを除く)
 
 ## よくある罠
 
 - **shared に検査・コード・欄が増えたら公開型も足す**: 足さないと `publicTypes.test.ts` で typecheck が落ちる。`decision.ts` の `FAILURE_ORDER` も `satisfies Record<CheckName, true>` で全検査を列挙させてある (検査が増えたのに `fail` を見落とす事故を防ぐ)
 - **`officialTrustSnapshot` は呼ぶたびに複製を返す**: 返した値を書き換えても shared の registry は変わらない。アプリがテスト鍵を差し込むときは、返した値の一覧を置き換える (registry を書き換えない)
+- **画像の一覧 (manifest) の読み込みは失敗を握りつぶす**: shared の `readScreenshotArtifacts` は、一覧が読めないことを「壊れた一覧」に倒す。予算の超過と中断も例外に見えるので、`readSubmission` が読み終わりに予算と `signal` を確かめている。この確認を外さない
+- **照合していないことを合格と書かない**: JSON 単体の `source`・`screenshots` と、画像の無い提出物の `screenshots` は `not-checked`。全ゼロの集計を返さない
 - **mode は `full` / `fast` だけ**: アプリの `audit` は shared の中でも `full` と同じなので、アプリ側で `full` に写して渡す
 
 ## テスト
 
-ユニットテストは `src/__tests__/` (vitest、node 環境)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。fixture は shared の凍結 proof を読むだけで作り直さない (`src/__tests__/fixtures.ts`)。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。
+ユニットテストは `src/__tests__/` (vitest、node 環境)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。fixture は shared の凍結 proof を読むだけで作り直さない (`src/__tests__/fixtures.ts`)。提出物の ZIP とフォルダは `src/__tests__/submissions.ts` がその場で組む。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。

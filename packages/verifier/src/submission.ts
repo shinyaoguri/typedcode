@@ -1,0 +1,226 @@
+/**
+ * 提出物を丸ごと検証し、ファイル単位の結果を返す (#1254 / ADR-0054 §1・§2)。
+ *
+ * 読み込み (`readSubmission.ts`) → 同梱ソースの照合 (shared の `matchSubmissionSources`) → 画像の照合 (shared の
+ * `checkScreenshotArtifacts`) → proof ごとの検証 (`verify.ts` の `runVerification`。proof 1 件の入口と同じ 1 本の経路) を
+ * 組み立てるだけで、照合も検証もここに書き起こさない。公開入口の `verifySubmission` と、公式アプリの表示用の `legacy-view` の
+ * `verifySubmissionWithDetail` は、どちらもここの `runSubmission` を呼ぶ。
+ */
+
+import {
+  checkScreenshotArtifacts,
+  collectChainImageHashes,
+  matchSubmissionSources,
+  submissionSeverity,
+  summarizeScreenshotChecks,
+  type ScreenshotEntryCheck,
+  type ScreenshotVerificationSummary,
+  type StoredEvent,
+  type SubmissionPair,
+  type SubmissionReport,
+} from '@typedcode/shared';
+import { assertLimits, assertVerifyOptions } from './context.js';
+import { SubmissionContainer, SubmissionReadError, readSubmission, type SubmissionProof } from './readSubmission.js';
+import {
+  VERIFIER_RESULT_SCHEMA,
+  type ProofDecision,
+  type ReadableFileResult,
+  type ReadableSubmissionResult,
+  type ScreenshotSummary,
+  type SourceCheck,
+  type SubmissionFileResult,
+  type SubmissionInput,
+  type SubmissionResult,
+  type SubmissionVerifyOptions,
+  type UnreadableSubmissionResult,
+} from './types.js';
+import { runVerification, type VerifiedProof } from './verify.js';
+
+/** 検証した proof 1 件の内訳 (公開しない。`legacy-view` だけが返す) */
+export interface CheckedProof extends VerifiedProof, SubmissionProof {
+  /** 同梱ソースとの対 (期待した名前と理由を含む)。JSON 単体には付かない */
+  pair?: SubmissionPair;
+}
+
+/** 画像の照合の内訳。JSON 単体には付かない */
+export interface CheckedScreenshots {
+  checks: ScreenshotEntryCheck[];
+  summary: ScreenshotVerificationSummary;
+}
+
+export type SubmissionRun =
+  | { status: 'unreadable'; result: UnreadableSubmissionResult; error: SubmissionReadError }
+  | {
+      status: 'readable';
+      result: ReadableSubmissionResult;
+      container: SubmissionContainer;
+      /** 証明として読めたファイルごとの内訳 (`container.proofs` と同じ順) */
+      proofs: CheckedProof[];
+      report?: SubmissionReport;
+      screenshots?: CheckedScreenshots;
+    };
+
+/** proof の `proof.events`。JSON 単体は `proof` が object とは限らず、配列でなければ空として扱う */
+function declaredEvents(proof: unknown): StoredEvent[] {
+  const events = (proof as { proof: { events?: unknown } }).proof.events;
+  return Array.isArray(events) ? (events as StoredEvent[]) : [];
+}
+
+/** 同梱ソースの照合。JSON 単体には比べるソースが無い */
+function matchSources(container: SubmissionContainer): SubmissionReport | undefined {
+  if (container.kind === 'json') return undefined;
+  return matchSubmissionSources({
+    // 自己申告の欄は検証前の値なので、型を確かめずに渡す (shared が確かめる)
+    proofs: container.proofs.map(({ path, proof }) => {
+      const claim = proof as { filename?: unknown; language?: unknown; content?: unknown };
+      return { path: path!, filename: claim.filename, language: claim.language, content: claim.content };
+    }),
+    unreadableProofPaths: container.unreadable.map((file) => file.path),
+    sources: container.sources,
+  });
+}
+
+/** 画像の照合。真正な記録は、提出物の全 proof のチェーンにある撮影のハッシュ */
+async function checkScreenshots(container: SubmissionContainer): Promise<CheckedScreenshots | undefined> {
+  if (container.kind === 'json') return undefined;
+  const artifacts = SubmissionContainer.screenshotsOf(container);
+  const chainImageHashes = collectChainImageHashes(container.proofs.map(({ proof }) => declaredEvents(proof)));
+  const checks = await checkScreenshotArtifacts({
+    entries: artifacts?.entries ?? [],
+    getImageBytes: async (filename) => artifacts?.images.get(filename) ?? null,
+    chainImageHashes,
+  });
+  return { checks, summary: summarizeScreenshotChecks(checks, chainImageHashes) };
+}
+
+function screenshotSummary(screenshots: CheckedScreenshots | undefined): ScreenshotSummary {
+  if (!screenshots) return { status: 'not-checked', reason: 'single-proof' };
+  const { total, verified, missing, tampered, chainOnly } = screenshots.summary;
+  if (total === 0 && chainOnly === 0) return { status: 'not-checked', reason: 'no-screenshots' };
+  return { status: 'checked', total, verified, missing, tampered, chainOnly };
+}
+
+function sourceCheck(report: SubmissionReport | undefined, pair: SubmissionPair | undefined): SourceCheck {
+  if (!report || !pair) return { status: 'not-checked' };
+  const check = { status: pair.status, severity: submissionSeverity(report, pair) };
+  // 期待した名前は proof の自己申告から作るので、提出物に実在するとき (= 対にできたとき) だけ出す
+  return pair.status === 'match' || pair.status === 'mismatch' ? { ...check, path: pair.expectedSource! } : check;
+}
+
+/** ファイルの結論。同梱ソースの不一致は proof の改ざんではないので、`proof` の結果 (integrity) は変えない (#293) */
+function fileDecision(proof: ProofDecision, source: SourceCheck): ProofDecision {
+  const sourceFailed = source.status !== 'not-checked' && source.severity === 'failure';
+  return proof === 'accepted' && sourceFailed ? 'rejected' : proof;
+}
+
+/** proof 1 件を検証する。options は名前を挙げた値だけを写す (`context.ts`) */
+async function checkProof(
+  container: SubmissionContainer,
+  index: number,
+  options: SubmissionVerifyOptions
+): Promise<VerifiedProof> {
+  const { onProgress, onFileProgress, limits } = options;
+  const { path, proof } = container.proofs[index]!;
+  const file = { index, count: container.proofs.length, ...(path === undefined ? {} : { path }) };
+  onFileProgress?.({ ...file, current: 0, total: declaredEvents(proof).length });
+  return runVerification(proof, {
+    trust: options.trust,
+    evaluationTime: options.evaluationTime,
+    mode: options.mode,
+    policy: options.policy,
+    examPackage: options.examPackage,
+    submissionTimeMs: options.submissionTimeMs,
+    signal: options.signal,
+    limits: limits?.maxEvents === undefined ? undefined : { maxEvents: limits.maxEvents },
+    onProgress: (current, total) => {
+      onProgress?.(current, total);
+      onFileProgress?.({ ...file, current, total });
+    },
+  });
+}
+
+function byPath(a: SubmissionFileResult, b: SubmissionFileResult): number {
+  return a.path! < b.path! ? -1 : 1;
+}
+
+async function checkSubmission(
+  container: SubmissionContainer,
+  options: SubmissionVerifyOptions
+): Promise<SubmissionRun & { status: 'readable' }> {
+  const report = matchSources(container);
+  const screenshots = await checkScreenshots(container);
+
+  const proofs: CheckedProof[] = [];
+  const files: SubmissionFileResult[] = [];
+  for (const [index, entry] of container.proofs.entries()) {
+    const verified = await checkProof(container, index, options);
+    const pair = report?.pairs[index];
+    const source = sourceCheck(report, pair);
+    const file: ReadableFileResult = {
+      status: 'readable',
+      ...(entry.path === undefined ? {} : { path: entry.path }),
+      decision: fileDecision(verified.result.decision, source),
+      proof: verified.result,
+      source,
+    };
+    files.push(file);
+    proofs.push({ ...entry, ...verified, ...(pair ? { pair } : {}) });
+  }
+  for (const { path, code } of container.unreadable) {
+    files.push({ status: 'unreadable', path, decision: 'unreadable', code });
+  }
+  options.signal?.throwIfAborted();
+
+  return {
+    status: 'readable',
+    result: {
+      resultSchema: VERIFIER_RESULT_SCHEMA,
+      status: 'readable',
+      decision: files.length > 0 && files.every((file) => file.decision === 'accepted') ? 'accepted' : 'not-accepted',
+      files: files.sort(byPath),
+      orphanSources: report?.orphanSources ?? [],
+      screenshots: screenshotSummary(screenshots),
+    },
+    container,
+    proofs,
+    ...(report ? { report } : {}),
+    ...(screenshots ? { screenshots } : {}),
+  };
+}
+
+/** 提出物の検証の経路そのもの。`verifySubmission` と `verifySubmissionWithDetail` が共有する */
+export async function runSubmission(
+  input: SubmissionInput | SubmissionContainer,
+  options: SubmissionVerifyOptions
+): Promise<SubmissionRun> {
+  assertVerifyOptions(options, 'verifySubmission');
+  assertLimits(options.limits, 'verifySubmission');
+  if (SubmissionContainer.is(input)) return checkSubmission(input, options);
+  let container: SubmissionContainer;
+  try {
+    container = await readSubmission(input, { limits: options.limits, signal: options.signal });
+  } catch (error) {
+    if (!(error instanceof SubmissionReadError)) throw error;
+    const result: UnreadableSubmissionResult = {
+      resultSchema: VERIFIER_RESULT_SCHEMA,
+      status: 'unreadable',
+      decision: 'not-accepted',
+      code: error.code,
+    };
+    return { status: 'unreadable', result, error };
+  }
+  return checkSubmission(container, options);
+}
+
+/**
+ * 提出物を 1 回だけ読み、proof のファイルごとに検証する。
+ *
+ * `input` は `readSubmission` と同じものか、`readSubmission` の返した `SubmissionContainer`。`options` は全 proof に共通。
+ * 読めない提出物は reject せず、`status: 'unreadable'` とコードを返す。中断されたら `signal.reason` で reject する。
+ */
+export async function verifySubmission(
+  input: SubmissionInput | SubmissionContainer,
+  options: SubmissionVerifyOptions
+): Promise<SubmissionResult> {
+  return (await runSubmission(input, options)).result;
+}

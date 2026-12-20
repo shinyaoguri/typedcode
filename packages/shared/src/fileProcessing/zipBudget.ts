@@ -22,12 +22,31 @@ export const MAX_ZIP_TOTAL_UNCOMPRESSED = 256 * 1024 * 1024; // 256 MB
 /** エントリ数上限。 */
 export const MAX_ZIP_ENTRIES = 5000;
 
-/** 展開中の実バイト数が予算を超えたときに投げる。呼び出し側が他のエラーと区別できるよう `name` 固定。 */
+/**
+ * 展開後のバイト数 (申告値の合計か、展開中の実バイト数) が上限を超えたときに投げる。
+ * 呼び出し側が他のエラーと区別できるよう `name` 固定。
+ */
 export class ZipBudgetExceededError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ZipBudgetExceededError';
   }
+}
+
+/** エントリの数が上限を超えたときに投げる。バイト数の超過・壊れた ZIP と区別できるよう `name` 固定。 */
+export class ZipEntryLimitExceededError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ZipEntryLimitExceededError';
+  }
+}
+
+/** 提出物 1 つの上限。渡さない項目は既定 (`MAX_ZIP_ENTRIES` / `MAX_ZIP_TOTAL_UNCOMPRESSED`) */
+export interface ZipLimits {
+  /** エントリの数 */
+  maxEntries?: number;
+  /** 全エントリの展開後の合計 (bytes)。読まないエントリも数える */
+  maxTotalBytes?: number;
 }
 
 /**
@@ -113,11 +132,17 @@ function isJszipEmptyEntry(f: JszipEntryInternals | undefined): boolean {
  * 申告値が取れない非ディレクトリエントリは **fail-closed** で throw する。JSZip の内部構造
  * (`_data.uncompressedSize`) が変わったら round-trip テストが赤くなり、黙って無検査になるのを防ぐ。
  * 例外は JSZip が 0 バイトのエントリに作る形 (`isJszipEmptyEntry`) だけで、これは 0 として数える (#447)。
+ *
+ * @throws {ZipEntryLimitExceededError} エントリの数が上限を超えたとき
+ * @throws {ZipBudgetExceededError} 申告値の合計が上限を超えたとき
  */
-export function assertZipWithinBudget(zip: JSZip): void {
+export function assertZipWithinBudget(
+  zip: JSZip,
+  { maxEntries = MAX_ZIP_ENTRIES, maxTotalBytes = MAX_ZIP_TOTAL_UNCOMPRESSED }: ZipLimits = {}
+): void {
   const names = Object.keys(zip.files);
-  if (names.length > MAX_ZIP_ENTRIES) {
-    throw new Error(`ZIP has too many entries (${names.length} > ${MAX_ZIP_ENTRIES})`);
+  if (names.length > maxEntries) {
+    throw new ZipEntryLimitExceededError(`ZIP has too many entries (${names.length} > ${maxEntries})`);
   }
   let total = 0;
   for (const name of names) {
@@ -129,8 +154,8 @@ export function assertZipWithinBudget(zip: JSZip): void {
       throw new Error(`ZIP entry has no readable declared size: ${name}`);
     }
     total += declared;
-    if (total > MAX_ZIP_TOTAL_UNCOMPRESSED) {
-      throw new Error(`ZIP uncompressed size exceeds limit (${MAX_ZIP_TOTAL_UNCOMPRESSED} bytes)`);
+    if (total > maxTotalBytes) {
+      throw new ZipBudgetExceededError(`ZIP uncompressed size exceeds limit (${maxTotalBytes} bytes)`);
     }
   }
 }
