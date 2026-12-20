@@ -48,6 +48,7 @@ export interface CliAnalysisEntry {
       editEvidence: {
         insertedChars: number;
         keystrokeChars: number;
+        recordedSeparatelyChars: number;
         unattributedChars: number;
         unattributedEdits: number;
       };
