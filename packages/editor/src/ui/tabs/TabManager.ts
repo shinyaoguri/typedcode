@@ -63,7 +63,12 @@ import type { EditorMode } from '../../core/mode.js';
 import { performVerificationWithUI } from './TabVerificationUI.js';
 import { resolveRestoreOrder } from './restoreOrder.js';
 import { reconcileRestoredContent } from './restoredContent.js';
-import { isTrimmedRecord, type RestoredSequenceGap, trimRestoredChain } from './restoredChain.js';
+import {
+  isTrimmedRecord,
+  type RestoredSequenceGap,
+  type TrimmedRestoredChain,
+  trimRestoredChain,
+} from './restoredChain.js';
 import { shouldRecordTabSwitch } from './tabSwitchPolicy.js';
 import { type SyncStatus, type PersistOutcome, resolveSyncStatus, isPersistFailure } from './syncStatus.js';
 import { t } from '../../i18n/index.js';
@@ -258,6 +263,19 @@ function specFieldsOf(state: {
     case 'typing-proof@2':
       return { spec: state.spec, typingProofV2: state.typingProofV2 ?? null };
   }
+}
+
+/** 飛びの手前で切り詰めた後のイベント列とチェックポイント (`trimRestoredEvents`) */
+type RestoredChain = Pick<TrimmedRestoredChain, 'events' | 'checkpoints' | 'gap'>;
+
+/** 保存先から読み取った 1 タブ (`TabManager.assembleRestoredTab` の入力。#1187) */
+interface RestoredTabSource
+  extends Pick<TabState, 'id' | 'filename' | 'language' | 'createdAt' | 'verificationState' | 'verificationDetails'> {
+  /** 保存されていた content (証明に載っていない編集を含みうる) */
+  content: string;
+  /** 保存されていた証明の状態。イベントとチェックポイントは `chain` のものを使う */
+  savedProof: Omit<SerializedProofState, 'events' | 'pendingEvents' | 'checkpoints'>;
+  chain: RestoredChain;
 }
 
 /** PoSW の Worker を、PoSW を計算する仕様のタブにだけ作る (#1175。typing-proof@2 は PoSW を持たない) */
@@ -2249,7 +2267,7 @@ export class TabManager {
     tabId: string,
     events: StoredEvent[],
     checkpoints: CheckpointData[] | undefined
-  ): { events: StoredEvent[]; checkpoints: CheckpointData[] | undefined; gap: RestoredSequenceGap | null } {
+  ): RestoredChain {
     if (events.length > 0 && events[0]!.sequence !== 0) {
       console.error(
         `[TabManager] Event chain broken for tab ${tabId}: first event has sequence ${events[0]!.sequence}, expected 0`
@@ -2269,6 +2287,71 @@ export class TabManager {
       );
     }
     return trimmed;
+  }
+
+  /**
+   * 保存先から読み取った 1 タブを、実行時のタブに組み直す (sessionStorage V2 と IndexedDB からの復元と、閉じたタブの
+   * 開き直しで共通。#1187)。保存先ごとの読み出しは呼び出し側が行う。
+   * 処理待ち (`pendingEvents`) は復元しない。チェーンの続きは `TypingProof.restoreState` が events 末尾の hash から
+   * 決める (#322。`savedProof.currentHash` は events が空のときの初期ハッシュとしてだけ使われる)
+   *
+   * `register` は `this.tabs` への登録で、署名の接続と同じ同期区間で呼ぶ。署名の再開は token を `this.tabs` から
+   * 探すので、間に await を挟むと未署名の cp の再送が token を見つけられず、次に送る機会まで待つ。渡さない経路
+   * (IndexedDB) では、呼び出し側が組み直しの後に登録する
+   */
+  private async assembleRestoredTab(source: RestoredTabSource, register?: (tab: TabState) => void): Promise<TabState> {
+    const { id, savedProof, chain } = source;
+    const proofState: SerializedProofState = {
+      events: chain.events,
+      currentHash: savedProof.currentHash,
+      initialHashNonce: savedProof.initialHashNonce,
+      startTime: savedProof.startTime,
+      checkpoints: chain.checkpoints,
+      examContext: savedProof.examContext,
+      // sessionStartToken (ADR-0017) を必ず引き継ぐ。落とすと casual/class の
+      // サーバアンカーが失われ、復元後の proof が root 不一致で検証不能になる。
+      sessionStartToken: savedProof.sessionStartToken ?? null,
+      // 作成時の fingerprint (#944)。落とすと復元時の fingerprint で復元され、構成が変わっていれば root と食い違う
+      ...fingerprintFieldOf(savedProof),
+      // タブの記録の仕様 (#935)。落とすと新仕様のタブが legacy として復元されて失敗する。
+      // 項目の無い旧い保存は legacy のまま (新仕様へ上げない)
+      ...specFieldsOf(savedProof),
+    };
+    const typingProof = await TypingProof.fromSerializedState(
+      proofState,
+      this.restoreFingerprintHash(proofState),
+      this.fingerprintComponents!,
+      createPoswWorkerFor(proofState.spec ?? LEGACY_PROOF_SPEC)
+    );
+
+    // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
+    this.watchProofChanges(id, typingProof);
+
+    // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
+    const restored = await this.restoreContent(source, source.content, chain.events, chain.gap);
+    // 切り詰めたかは保全した行まで見て決めるので、restoreContent の後に attach する (#900)
+    const signedCheckpointService = this.attachSignedCheckpointService(
+      id,
+      typingProof,
+      typingProof.checkpoints,
+      isTrimmedRecord(chain.gap, restored.unprovenContents)
+    );
+    const model = monaco.editor.createModel(restored.content, source.language);
+
+    const tab: TabState = {
+      id,
+      filename: source.filename,
+      language: source.language,
+      typingProof,
+      model,
+      createdAt: source.createdAt,
+      verificationState: source.verificationState,
+      verificationDetails: source.verificationDetails,
+      signedCheckpointService,
+      unprovenContents: restored.unprovenContents,
+    };
+    register?.(tab);
+    return tab;
   }
 
   /**
@@ -2437,68 +2520,24 @@ export class TabManager {
         // 一部イベントが未保存の可能性があるが、IndexedDBのデータを正とする
       }
 
-      // 3. SerializedProofStateを構築（pendingEventsは復元しない）
-      // sessionStartToken (ADR-0017) を必ず引き継ぐ。落とすと casual/class の
-      // サーバアンカーが失われ、リロード後の proof が root 不一致で検証不能になる。
-      const proofState: SerializedProofState = {
-        events,
-        currentHash: lightweightTab.proofState.currentHash,
-        initialHashNonce: lightweightTab.proofState.initialHashNonce,
-        startTime: lightweightTab.proofState.startTime,
-        checkpoints: trimmed.checkpoints,
-        examContext: lightweightTab.proofState.examContext,
-        sessionStartToken: lightweightTab.proofState.sessionStartToken ?? null,
-        // 作成時の fingerprint (#944)。落とすと復元時の fingerprint で復元され、構成が変わっていれば root と食い違う
-        ...fingerprintFieldOf(lightweightTab.proofState),
-        // タブの記録の仕様 (#935)。落とすと新仕様のタブが legacy として復元されて失敗する。
-        // 項目の無い旧い保存は legacy のまま (新仕様へ上げない)
-        ...specFieldsOf(lightweightTab.proofState),
-      };
-
-      // 4. TypingProofを復元
-      const typingProof = await TypingProof.fromSerializedState(
-        proofState,
-        this.restoreFingerprintHash(proofState),
-        this.fingerprintComponents!,
-        createPoswWorkerFor(proofState.spec ?? LEGACY_PROOF_SPEC)
+      // 3. 読み取った内容からタブを組み直す（contentはsessionStorageから）
+      await this.assembleRestoredTab(
+        {
+          id,
+          filename: lightweightTab.filename,
+          language: lightweightTab.language,
+          createdAt: lightweightTab.createdAt,
+          content: lightweightTab.content,
+          verificationState: lightweightTab.verificationState ?? 'skipped',
+          verificationDetails: lightweightTab.verificationDetails,
+          savedProof: lightweightTab.proofState,
+          chain: trimmed,
+        },
+        (tab) => {
+          this.tabs.set(id, tab);
+          this.tabOrder.push(id);
+        }
       );
-
-      // 5. コールバック設定 (Pending Event の増減を保存 (即時) と表示の追従へつなぐ)
-      this.watchProofChanges(id, typingProof);
-
-      // 6. Monacoモデル作成（contentはsessionStorageから）
-      // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
-      const restored = await this.restoreContent(
-        { id, filename: lightweightTab.filename, language: lightweightTab.language },
-        lightweightTab.content,
-        events,
-        trimmed.gap
-      );
-      // 切り詰めたかは保全した行まで見て決めるので、restoreContent の後に attach する (#900)
-      const signedCheckpointService = this.attachSignedCheckpointService(
-        id,
-        typingProof,
-        typingProof.checkpoints,
-        isTrimmedRecord(trimmed.gap, restored.unprovenContents)
-      );
-      const model = monaco.editor.createModel(restored.content, lightweightTab.language);
-
-      // 7. タブ作成
-      const tab: TabState = {
-        id,
-        filename: lightweightTab.filename,
-        language: lightweightTab.language,
-        typingProof,
-        model,
-        createdAt: lightweightTab.createdAt,
-        verificationState: lightweightTab.verificationState ?? 'skipped',
-        verificationDetails: lightweightTab.verificationDetails,
-        signedCheckpointService,
-        unprovenContents: restored.unprovenContents,
-      };
-
-      this.tabs.set(id, tab);
-      this.tabOrder.push(id);
     }
 
     // タブ切り替え履歴を復元 (別のセッションの控えなら持ち越さない。#891)
@@ -2626,7 +2665,7 @@ export class TabManager {
 
   /**
    * IndexedDB の tabs 行と events から、タブの実行時状態を組み立てる (IndexedDB からの再開と、閉じたタブを
-   * 開き直す経路で共通。#317)。this.tabs には入れない。チェーンの続きは events 末尾の hash を正とする (#322)
+   * 開き直す経路で共通。#317)。this.tabs には入れない
    */
   private async restoreTabFromIndexedDB(storedTab: StoredTabData): Promise<TabState> {
     // イベントを読み込み、飛びがあれば手前で切り詰める (#878)
@@ -2635,60 +2674,19 @@ export class TabManager {
       await this.sessionService.getEvents(storedTab.id),
       storedTab.checkpoints
     );
-    const events = trimmed.events;
-    debugLog(`[TabManager] Tab ${storedTab.id}: ${events.length} events loaded`);
+    debugLog(`[TabManager] Tab ${storedTab.id}: ${trimmed.events.length} events loaded`);
 
-    // TypingProofを復元
-    const proofState: SerializedProofState = {
-      events,
-      currentHash: storedTab.currentHash,
-      initialHashNonce: storedTab.initialHashNonce,
-      startTime: storedTab.startTime,
-      pendingEvents: [], // IndexedDB復元時はpendingEventsなし
-      checkpoints: trimmed.checkpoints,
-      examContext: storedTab.examContext,
-      // sessionStartToken (ADR-0017) を必ず引き継ぐ。落とすと casual/class の
-      // サーバアンカーが失われ、復旧後の proof が root 不一致で検証不能になる。
-      sessionStartToken: storedTab.sessionStartToken ?? null,
-      // 作成時の fingerprint (#944)。項目の無い旧い行は復元時の fingerprint で復元する
-      ...fingerprintFieldOf(storedTab),
-      // タブの記録の仕様 (#935)。行に項目が無ければ legacy として復元する (新仕様へ上げない)
-      ...specFieldsOf(storedTab),
-    };
-    const typingProof = await TypingProof.fromSerializedState(
-      proofState,
-      this.restoreFingerprintHash(proofState),
-      this.fingerprintComponents!,
-      createPoswWorkerFor(proofState.spec ?? LEGACY_PROOF_SPEC)
-    );
-
-    // Pending Event の増減を保存 (即時) と表示の追従へつなぐ
-    this.watchProofChanges(storedTab.id, typingProof);
-
-    // Monacoモデルを作成
-    // #142 / #413: content がチェーンより先行していたら replay 結果へ整合させ、元の content は保全する
-    const restored = await this.restoreContent(storedTab, storedTab.content, events, trimmed.gap);
-    // 切り詰めたかは保全した行まで見て決めるので、restoreContent の後に attach する (#900)
-    const signedCheckpointService = this.attachSignedCheckpointService(
-      storedTab.id,
-      typingProof,
-      typingProof.checkpoints,
-      isTrimmedRecord(trimmed.gap, restored.unprovenContents)
-    );
-    const model = monaco.editor.createModel(restored.content, storedTab.language);
-
-    return {
+    return this.assembleRestoredTab({
       id: storedTab.id,
       filename: storedTab.filename,
       language: storedTab.language,
-      typingProof,
-      model,
       createdAt: storedTab.createdAt,
+      content: storedTab.content,
       verificationState: storedTab.verificationState,
       verificationDetails: storedTab.verificationDetails,
-      signedCheckpointService,
-      unprovenContents: restored.unprovenContents,
-    };
+      savedProof: storedTab,
+      chain: trimmed,
+    });
   }
 
   /**
