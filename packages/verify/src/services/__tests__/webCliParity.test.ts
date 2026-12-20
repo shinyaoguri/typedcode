@@ -36,6 +36,7 @@ import {
   type ExamPackageManifest,
   type ExamSessionContext,
   type FingerprintComponents,
+  type PoswCheckSummary,
   type ScreenshotCaptureData,
   type ScreenshotVerificationSummary,
   type SessionStartToken,
@@ -350,6 +351,8 @@ interface ParityConclusion {
    */
   support: SpecSupport;
   blamed: string | null;
+  /** PoSW の検査の区分と、仕様が定める反復数 (#1185)。検査を実施しなかった proof では undefined */
+  poswCheck: PoswCheckSummary | undefined;
 }
 
 interface ConclusionOptions {
@@ -401,6 +404,7 @@ async function webConclusion(
             .filter((i) => i.severity === 'error')
             .map((i) => i.component)
             .join(','),
+    poswCheck: result.poswCheck,
   };
 }
 
@@ -466,6 +470,7 @@ async function cliConclusion(
       : null,
     support: result.support,
     blamed: result.support.status === 'supported' ? null : buildResultEntry('p', result.valid, result).failedCheck,
+    poswCheck: result.poswCheck,
   };
 }
 
@@ -480,6 +485,7 @@ function expectSameConclusion(web: ParityConclusion, cli: ParityConclusion): voi
   expect(web.exam).toEqual(cli.exam);
   expect(web.support).toEqual(cli.support);
   expect(web.blamed).toBe(cli.blamed);
+  expect(web.poswCheck).toEqual(cli.poswCheck);
 }
 
 let testKey: TestKey;
@@ -1035,12 +1041,14 @@ describe('web ↔ CLI parity (#216)', () => {
     // fast は「速い改ざん検出」として正当。valid は落とさないが、整合性は proven を名乗らない。
     expect(fastCli.valid).toBe(true);
     expect(fastCli.assurance.integrity).toBe('partial');
+    expect(fastCli.poswCheck).toEqual({ status: 'skipped', specIterations: 10_000 });
 
     const fullWeb = await webConclusion(proof, registry, { mode: 'full' });
     const fullCli = await cliConclusion(proof, registry, { mode: 'full' });
     expectSameConclusion(fullWeb, fullCli);
     expect(fullCli.valid).toBe(true);
     expect(fullCli.assurance.integrity).toBe('proven');
+    expect(fullCli.poswCheck).toEqual({ status: 'pass', specIterations: 10_000 });
   }, 60_000);
 
   /**

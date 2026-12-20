@@ -92,14 +92,12 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
     pureTyping: verificationResult.isPureTyping,
     pasteCount,
     internalPasteCount,
-    verificationMethod: 'full',
     chainErrorDetails,
   };
 
   // Convert PoSW stats (from shared PoswStats to UI PoswStatsDisplay)
   const poswStats: PoswStatsDisplay | undefined = verificationResult.poswStats
     ? {
-        totalIterations: verificationResult.poswStats.iterations,
         totalTime: verificationResult.poswStats.totalTimeMs,
         avgTime: verificationResult.poswStats.avgTimeMs,
       }
@@ -133,7 +131,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
     // 分析層 (ADR-0009): worker が runAnalysis で生成した advisory レポート (判定ではない)。
     analysis: verificationResult.analysis,
     verificationMode: verificationResult.verificationMode,
-    poswMode: verificationResult.poswMode,
+    poswCheck: verificationResult.poswCheck,
     signedCheckpoint:
       verificationResult.signedCheckpointAnchored !== undefined
         ? {

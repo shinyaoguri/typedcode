@@ -197,7 +197,18 @@ Mode:        casual
 Anchoring:   VERIFIED (12 signed checkpoints, 100.0% coverage)
 ```
 
-複数 proof を含む ZIP では各 `*_proof.json` を順に検証し、末尾に `=== Summary: N/M proofs passed ===` を出します (1 件でも失敗すれば exit 1)。入力を複数渡したときも同様で、全入力の全 proof を検証して末尾に Summary を出します。存在しない・壊れている・未対応拡張子の入力は、他の入力の検証を止めずに失敗として数え (Summary では `✗`、エラーは stderr)、1 件でもあれば exit 1 です。複数入力のときの ZIP 内 proof は `<入力>:<エントリ名>` で表示し、`--analysis-json` / `--analysis-bundle` の `filename` も同じ名前になります (読み込めなかった入力は分析が無いので載りません)。`--mode fast` のときは PoSW 行が `SKIPPED (fast mode)`、署名 cp が無いときは `Anchoring: unavailable` になります。
+複数 proof を含む ZIP では各 `*_proof.json` を順に検証し、末尾に `=== Summary: N/M proofs passed ===` を出します (1 件でも失敗すれば exit 1)。入力を複数渡したときも同様で、全入力の全 proof を検証して末尾に Summary を出します。存在しない・壊れている・未対応拡張子の入力は、他の入力の検証を止めずに失敗として数え (Summary では `✗`、エラーは stderr)、1 件でもあれば exit 1 です。複数入力のときの ZIP 内 proof は `<入力>:<エントリ名>` で表示し、`--analysis-json` / `--analysis-bundle` の `filename` も同じ名前になります (読み込めなかった入力は分析が無いので載りません)。署名 cp が無いときは `Anchoring: unavailable` になります。
+
+`PoSW:` の行の回数は、その proof の仕様が定める 1 イベントあたりの反復回数で、proof に書かれた値ではありません。結果は次のどれかです。
+
+| 表示 | 意味 |
+|---|---|
+| `VERIFIED` | 全イベントの PoSW を再計算して一致した |
+| `FAILED` | 再計算した PoSW が一致しなかった |
+| `SKIPPED (fast mode)` | `--mode fast` なので再計算していない |
+| `NOT CHECKED (an earlier check failed)` | それより前の検査で止まり、再計算を終えていない |
+
+PoSW の無い仕様 (`typing-proof@2`) の proof と、検査を実施していない proof では、行を出しません。
 
 `Pure Typing` は参考情報で、合否に影響しません。`NO` のときは理由を書き分けます。
 
@@ -368,7 +379,7 @@ graded/
 
 1. **ファイル解析**: JSON / ZIP を読み込み (ZIP は構造判定 `isProofFile` で全 proof を抽出)
 2. **チェーン検証**: シーケンス連続性 / タイムスタンプ単調性 / previousHash 整合 / ハッシュ再計算
-3. **PoSW 検証**: `POSW_ITERATIONS` 反復で検証 (`--mode fast` ではスキップ。iterations の整合性は確認)
+3. **PoSW 検証**: 仕様が定める反復回数 (legacy 1.2.0 は 10,000 回、`typing-proof@1` は 1,000 回) で再計算して検証 (`--mode fast` ではスキップ。iterations の整合性は確認)
 4. **メタデータ再計算**: paste/drop/bulk insert を再カウントし `isPureTyping` を再判定
 5. **content replay**: `contentChange` 等を再生して最終コードと照合
 6. **署名済みチェックポイント検証**: 任意。サーバ署名・連結ハッシュ・時刻整合を検証

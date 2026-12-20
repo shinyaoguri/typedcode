@@ -149,9 +149,10 @@ export interface VerifyTranslationKeys {
     screenshotsNotChecked: string;
     screenshotsCount: string;
     posw: string;
-    poswMode: string;
     poswSkipped: string;
     poswFull: string;
+    poswFailed: string;
+    poswNotReached: string;
     poswNone: string;
     iterations: string;
     totalTime: string;
@@ -262,18 +263,6 @@ export interface VerifyTranslationKeys {
         unknown: string;
       };
     };
-  };
-
-  // PoSW panel
-  posw: {
-    verified: string;
-    failed: string;
-    none: string;
-    allEventsVerified: string;
-    chainFailedPoswInvalid: string;
-    noPoswMessage: string;
-    iterationsPerEvent: string;
-    seconds: string;
   };
 
   // Metadata panel

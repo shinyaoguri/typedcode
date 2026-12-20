@@ -9,6 +9,7 @@ import type {
   ExamBindingVerificationResult,
   AnalysisReport,
   CheckpointReceiptSummary,
+  PoswCheckSummary,
   RecordedOperations,
   RootAnchorFailure,
   SubmissionPairStatus,
@@ -133,8 +134,9 @@ export interface VerificationResultData {
     count: number;
     avgTimeMs: number;
     totalTimeMs: number;
-    iterations: number;
   };
+  /** PoSW の検査の区分と、仕様が定める反復数 (shared の `summarizePoswCheck` の値。#1185)。検査していない proof には付かない */
+  poswCheck?: PoswCheckSummary;
   // 検証モード (Phase 2 で worker から設定される)
   verificationMode?: VerificationMode;
   poswMode?: PoswMode;
@@ -365,14 +367,12 @@ export interface VerificationResult {
   pureTyping: boolean;
   pasteCount?: number;
   internalPasteCount?: number;
-  verificationMethod?: string;
   errorMessage?: string;
   chainErrorDetails?: ChainErrorDetails; // チェーン検証エラーの詳細
 }
 
 /** PoSW統計（UIコンポーネント用・表示形式） */
 export interface PoswStatsDisplay {
-  totalIterations: number;
   totalTime: number;
   avgTime: number;
 }

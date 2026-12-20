@@ -12,7 +12,6 @@ import type {
   DiffResult,
   ChainErrorDetails,
   VerificationMode,
-  PoswMode,
   ScreenshotVerificationSummary,
   LanguageHistoryEntry,
 } from '../types';
@@ -31,6 +30,8 @@ import {
   type AssuranceResult,
   type CheckpointReceiptSummary,
   type InputOrigin,
+  type PoswCheckStatus,
+  type PoswCheckSummary,
   type ProcessSummary,
   type RecordedOperations,
 } from '@typedcode/shared';
@@ -45,6 +46,15 @@ import { t } from '../i18n/index.js';
 
 /** 結果カードのアイコン・バッジの状態 (CSS クラス名と一致)。 */
 type CardStatus = 'success' | 'warning' | 'error' | 'pending';
+
+/** PoSW の検査の区分ごとの色とバッジの文言。成功の色は、全イベントを再計算して一致したときだけ。 */
+const POSW_CHECK_VIEW: Record<PoswCheckStatus, readonly [CardStatus, string]> = {
+  pass: ['success', 'result.poswFull'],
+  fail: ['error', 'result.poswFailed'],
+  skipped: ['warning', 'result.poswSkipped'],
+  'not-reached': ['pending', 'result.poswNotReached'],
+  'not-applicable': ['pending', 'result.poswNone'],
+};
 
 export interface ResultData {
   filename: string;
@@ -79,8 +89,8 @@ export interface ResultData {
   mode?: ProofMode;
   /** 検証モード (Phase 5) */
   verificationMode?: VerificationMode;
-  /** PoSW の実行モード (skipped / full) */
-  poswMode?: PoswMode;
+  /** PoSW の検査の区分と、仕様が定める反復数 (#1185)。検査を実施していない proof には無い (「未評価」で出す)。 */
+  poswCheck?: PoswCheckSummary;
   /** 時刻アンカー (signed checkpoint) の検証結果 */
   signedCheckpoint?: {
     anchored: boolean;
@@ -187,8 +197,7 @@ export class ResultPanel implements ChartPanelView {
   private poswBadge: HTMLElement;
   private poswIterations: HTMLElement;
   private poswTotalTime: HTMLElement;
-  private poswMode: HTMLElement;
-  private poswModeRow: HTMLElement;
+  private poswCard: HTMLElement;
 
   // Anchoring card (signed checkpoints)
   private anchoringIcon: HTMLElement;
@@ -349,8 +358,7 @@ export class ResultPanel implements ChartPanelView {
     this.poswBadge = document.getElementById('posw-badge')!;
     this.poswIterations = document.getElementById('posw-iterations')!;
     this.poswTotalTime = document.getElementById('posw-total-time')!;
-    this.poswMode = document.getElementById('posw-mode')!;
-    this.poswModeRow = document.getElementById('posw-mode-row')!;
+    this.poswCard = document.getElementById('card-posw')!;
 
     // Anchoring card
     this.anchoringIcon = document.getElementById('anchoring-icon')!;
@@ -704,7 +712,7 @@ export class ResultPanel implements ChartPanelView {
   }
 
   render(data: ResultData): void {
-    const { filename, content, language, result, poswStats, eventCount, typingTime, typingSpeed, trustResult } = data;
+    const { filename, content, language, result, eventCount, typingTime, typingSpeed, trustResult } = data;
 
     // Overall status
     this.renderTrustBadge(trustResult);
@@ -739,7 +747,7 @@ export class ResultPanel implements ChartPanelView {
       result.chainValid,
       result.chainValid ? t('chain.valid') : t('chain.invalid')
     );
-    this.chainMethod.textContent = result.verificationMethod || 'standard';
+    this.chainMethod.textContent = (data.evaluated && data.verificationMode) || '-';
     this.chainEvents.textContent = t('result.eventsUnit', {
       count: eventCount.toLocaleString(),
     });
@@ -747,25 +755,8 @@ export class ResultPanel implements ChartPanelView {
     // Chain error details (show only when verification fails)
     this.renderChainErrorDetails(result.chainErrorDetails);
 
-    // PoSW card with mode awareness
-    const hasPoSW = poswStats && poswStats.totalIterations > 0;
-    const poswMode = data.poswMode ?? 'full';
-    const poswBadgeText = !hasPoSW
-      ? t('result.poswNone')
-      : poswMode === 'skipped'
-        ? t('result.poswSkipped')
-        : t('result.poswFull');
-    // skipped 時は警告色で表示
-    const poswStatus: CardStatus = !hasPoSW ? 'pending' : poswMode === 'skipped' ? 'warning' : 'success';
-    this.renderCardStatus(this.poswIcon, this.poswBadge, poswStatus, poswBadgeText);
-    this.poswIterations.textContent = hasPoSW ? poswStats.totalIterations.toLocaleString() : '-';
-    this.poswTotalTime.textContent = hasPoSW ? `${Math.round(poswStats.totalTime)}ms` : '-';
-    if (data.poswMode) {
-      this.poswModeRow.style.display = 'flex';
-      this.poswMode.textContent = poswMode;
-    } else {
-      this.poswModeRow.style.display = 'none';
-    }
+    // PoSW card
+    this.renderPoswCard(data.poswCheck, data.poswStats);
 
     // Anchoring card (signed checkpoints)
     this.renderAnchoringCard(data.signedCheckpoint);
@@ -895,6 +886,7 @@ export class ResultPanel implements ChartPanelView {
   private clearVerdictState(): void {
     clearAssuranceState(this.assuranceStrip);
     this.clearTypingCardState();
+    delete this.poswCard.dataset.poswCheck;
     delete this.statusIcon.dataset.level;
     delete this.statusCard.dataset.filename;
   }
@@ -908,12 +900,25 @@ export class ResultPanel implements ChartPanelView {
     this.renderCardStatus(iconEl, badgeEl, isValid === null ? 'pending' : isValid ? 'success' : 'error', badgeText);
   }
 
+  /** PoSW カード。色と言葉は shared が返した区分だけで決める (実行モードや記録された PoSW の有無から推し量らない)。 */
+  private renderPoswCard(check: PoswCheckSummary | undefined, stats: PoswStatsDisplay | undefined): void {
+    if (check) {
+      const [status, label] = POSW_CHECK_VIEW[check.status];
+      this.renderCardStatus(this.poswIcon, this.poswBadge, status, t(label));
+      this.poswCard.dataset.poswCheck = check.status;
+    } else {
+      this.renderCardStatus(this.poswIcon, this.poswBadge, 'pending', t('assurance.notEvaluated'));
+      delete this.poswCard.dataset.poswCheck;
+    }
+    this.poswIterations.textContent = check?.specIterations?.toLocaleString() ?? '-';
+    this.poswTotalTime.textContent = check?.specIterations && stats ? `${Math.round(stats.totalTime)}ms` : '-';
+  }
+
   /** 検査を実施していない proof (#995): 検査のカードを「無効」「外部入力あり」などと読ませず、未評価で出す。 */
   private markCheckCardsNotEvaluated(): void {
     const label = t('assurance.notEvaluated');
     this.renderCardStatus(this.typingIcon, this.typingBadge, 'pending', label);
     this.renderCardStatus(this.chainIcon, this.chainBadge, 'pending', label);
-    this.renderCardStatus(this.poswIcon, this.poswBadge, 'pending', label);
     this.renderCardStatus(this.anchoringIcon, this.anchoringBadge, 'pending', label);
     this.clearTypingCardState();
     this.pasteCount.textContent = '-';

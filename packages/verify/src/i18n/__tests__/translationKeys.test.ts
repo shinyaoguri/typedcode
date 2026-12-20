@@ -39,4 +39,11 @@ describe('verify translations', () => {
       .map(([k]) => k);
     expect(bad).toEqual([]);
   });
+
+  // 反復回数は仕様ごとに違うので、文に書くと別の仕様の proof で嘘になる (#1185)
+  it.each(Object.entries(locales))('no %s text about PoSW states an iteration count', (_locale, tree) => {
+    const posw = flatten(tree).filter(([, v]) => typeof v === 'string' && v.includes('PoSW'));
+    expect(posw.length).toBeGreaterThan(0);
+    expect(posw.filter(([, v]) => /\d[\d,]*\s*(回|iterations)/.test(v as string)).map(([k]) => k)).toEqual([]);
+  });
 });

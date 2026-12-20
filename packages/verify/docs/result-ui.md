@@ -19,6 +19,13 @@
 - **外部の入力の記録・出所を確認できない内部ペースト・この証明の中で裏付けた内部ペーストを、別の言葉で出す**: 内部ペーストの記録は editor の申告で、証明は 1 つのタブの記録なので、別のタブから貼った自分のコードと偽の申告は、その証明だけでは見分けられない。Pure Typing を崩したのがその挿入だけなら「外部入力あり」と書かず、記録があるだけで「確認済み」とも書かない。内訳は shared の `inputOriginOf` だけが決め、著述性チップと「タイピング」カード (バッジ・「外部入力」の行) が同じ値を使う。色は Pure Typing かどうかだけで決まり、内訳では変えない
 - 既存の TrustCalculator (issue リスト) とタブ status は詳細表示として併存。三層バッジは語彙、issue は根拠の列挙という役割分担
 
+## PoSW カード (#1185)
+
+- 色・バッジ・反復回数は、`proofVerification` が shared の `summarizePoswCheck` で作った `VerificationResultData.poswCheck` だけで決める。**実行モードや、proof に `posw` があるかどうかから推し量らない**: full でも前段の検査で止まれば再計算は終わっていない。成功の色は `pass` だけ、失敗は `fail` だけで、前段で止まったもの (`not-reached`) と PoSW の無い仕様 (`not-applicable`) は中立色にする
+- 反復回数は仕様が定める値で、イベントが申告した値は出さない (申告が仕様と違う proof で「その回数を検証した」と読まれる)。説明の文にも回数を書かない (仕様ごとに違う。`translationKeys.test.ts` が見る)
+- `poswMode` (fast で省いたか) は、`TrustCalculator`・タブの status・三層保証の `partial` を決める材料で、カードの表示には使わない
+- ハッシュチェーンのカードの「検証方式」は、その結果を検証したモード (`verificationMode`)
+
 ## プロセス要約カード (Phase 8 W3)
 
 - shared の `summarizeProcess` (純関数) を `buildResultData` で実行し、カード列の先頭 `#card-process-summary` に表示。**中立な記述であって疑い表示ではない** (疑いは AnalysisReportCard)

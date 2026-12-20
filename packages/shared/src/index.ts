@@ -66,6 +66,10 @@ export type {
   CheckpointReceiptSummaryInput,
 } from './checkpointReceiptSummary.js';
 
+// PoSW の検査の結果を表示する区分に分ける (#1185)。CLI と Web が同じ区分と反復数を出す。判定には効かない
+export { summarizePoswCheck } from './poswCheckSummary.js';
+export type { PoswCheckStatus, PoswCheckSummary } from './poswCheckSummary.js';
+
 // 三層保証語彙 (ADR-0020) — 実証拠から integrity / temporal / provenance を機械導出
 export { deriveAssurance, summarizeAnalysisForAssurance } from './assurance.js';
 export type {
