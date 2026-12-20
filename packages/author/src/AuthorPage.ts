@@ -35,7 +35,7 @@ import { t, getI18n } from './i18n/index.js';
 import { formatProctorTokenForDisplay, generateProctorToken, type ExamResultSummary } from './examPackageAuthoring.js';
 import { generateAuthorityKey } from './authorityKey.js';
 import { createDistribution, type ExamSecrets } from './distribution.js';
-import { resolvePackageFormat, EXAM_PACKAGE_V1_FORMAT } from './config/packageSpec.js';
+import { CAN_EMBED_PUBLIC_KEY, resolvePackageFormat } from './config/packageSpec.js';
 import { buildProctorMemo } from './proctorMemo.js';
 import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace } from './workspace/authorWorkspace.js';
 import {
@@ -1070,10 +1070,10 @@ export class AuthorPage {
     } else {
       delete button.dataset.kind;
     }
-    // 書き出す試験パッケージの形式 (#936)。新仕様 (`exam-package@1`) は公開鍵を同梱しないので、同梱の選択肢を出さない
+    // 書き出す試験パッケージの形式 (#936)。公開鍵を同梱しない形式 (新仕様) では、同梱の選択肢を出さない
     const format = resolvePackageFormat();
     button.dataset.packageFormat = format;
-    this.el('author-embed-pubkey-field').hidden = format === EXAM_PACKAGE_V1_FORMAT;
+    this.el('author-embed-pubkey-field').hidden = !CAN_EMBED_PUBLIC_KEY[format];
     const kind = ok?.kind ?? null;
     this.el('author-export-secrets').hidden = kind !== 'exam';
     this.el('author-export-class-hint').hidden = kind !== 'class';

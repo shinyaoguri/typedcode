@@ -274,6 +274,12 @@ export {
   verifyExamPackageFileSignatureV1,
   verifyExamPackageFileV1WithRegistry,
   examPackageCoreOfV1,
+  buildExamPackageV2,
+  parseExamPackageV2,
+  decryptExamPackageV2,
+  verifyExamPackageFileV2WithRegistry,
+  examPackageCoreOfV2,
+  computeExamPackageHashV2,
 } from './exam/index.js';
 
 export type {
@@ -298,6 +304,8 @@ export type {
   ExamPackageSignerV1,
   ExamPackageParseResultV1,
   ExamPackageDecryptResultV1,
+  ExamPackageFileV2,
+  ExamPackageParseResultV2,
 } from './exam/index.js';
 
 // バージョン定数

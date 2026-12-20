@@ -16,10 +16,15 @@
 import {
   buildExamPackage,
   buildExamPackageV1,
+  buildExamPackageV2,
   computeExamPackageHash,
+  computeExamPackageHashV2,
   typingProofV1,
+  type ExamPackageBuildInputV1,
   type ExamPackageFileV1,
+  type ExamPackageFileV2,
   examPackageCoreOfV1,
+  examPackageCoreOfV2,
   canonicalizeStartToken,
   arrayBufferToHex,
   encodeExamBundle,
@@ -206,7 +211,7 @@ export async function createExamPackage(
 }
 
 /**
- * バンドルの問題を検査して整える (legacy と `exam-package@1` で共通)。
+ * バンドルの問題を検査して整える (どの形式でも共通)。
  * @throws 問題が空 / problemId 重複・空 / statement 空 / starter 不備
  */
 function cleanBundleProblems(input: ExamBundleProblem[]): ExamBundleProblem[] {
@@ -281,26 +286,29 @@ export async function createExamBundlePackage(
   );
 }
 
-/** `createExamBundlePackageV1` の結果。`manifest` は署名済みのファイル全体 (画面と控えの呼び出し側を legacy と揃える名前) */
-export interface CreatedExamPackageV1 {
-  manifest: ExamPackageFileV1;
+/** 新仕様の書き出しの結果。`manifest` は署名済みのファイル全体 (画面と控えの呼び出し側を legacy と揃える名前) */
+interface CreatedSignedPackage<File> {
+  manifest: File;
   /** SHA-256(canonical core)。proof の root anchor (`anchor.packageHash`) と突合する確認値。 */
   packageHash: string;
   /** KDF/復号に実際に使われた正準形の監督コード */
   proctorToken: string;
 }
 
+/** `createExamBundlePackageV1` の結果 */
+export type CreatedExamPackageV1 = CreatedSignedPackage<ExamPackageFileV1>;
+/** `createExamBundlePackageV2` の結果 */
+export type CreatedExamPackageV2 = CreatedSignedPackage<ExamPackageFileV2>;
+
 /**
- * N 問バンドルを封印して署名済みの `exam-package@1` を作る (#936、親 #916)。封印・署名・packageHash は shared の
- * `buildExamPackageV1` / `typingProofV1.computeExamPackageHashV1` に委譲する。**公開鍵は同梱しない** (決定 6。
- * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。
- *
- * @throws 問題の不備 (`cleanBundleProblems`)・言語なし・時刻不正・release ≥ deadline・空の監督コード、および shared の core の検査
+ * 新仕様の封印の入力を検査して整える (仕様の版によらない手順。salt は毎回ランダム)。
+ * @throws 問題の不備 (`cleanBundleProblems`)・examId なし・言語なし・時刻不正・release ≥ deadline・空の監督コード
  */
-export async function createExamBundlePackageV1(
-  params: CreateExamBundleParams,
-  signer: ExamPackageSigner
-): Promise<CreatedExamPackageV1> {
+function prepareBundleSeal(params: CreateExamBundleParams): {
+  input: ExamPackageBuildInputV1;
+  bundle: ExamBundle;
+  proctorToken: string;
+} {
   const problems = cleanBundleProblems(params.problems);
   if (!params.examId) throw new Error('examId is required');
   const languages = params.languages.map((l) => l.trim()).filter((l) => l.length > 0);
@@ -317,8 +325,8 @@ export async function createExamBundlePackageV1(
 
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
-  const file = await buildExamPackageV1(
-    {
+  return {
+    input: {
       examId: params.examId,
       problemId: 'bundle',
       variant: null,
@@ -327,15 +335,45 @@ export async function createExamBundlePackageV1(
       deadline: params.deadline,
       allowed: { languages },
     },
-    { schema: EXAM_BUNDLE_SCHEMA, problems },
+    bundle: { schema: EXAM_BUNDLE_SCHEMA, problems },
     proctorToken,
-    { keyId: signer.keyId, privateKey: signer.privateKey }
-  );
-  const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(file));
-  return { manifest: file, packageHash, proctorToken };
+  };
 }
 
-/** 結果の画面と控えが読む最小の形 (legacy の `CreatedExamPackage` と `CreatedExamPackageV1` の共通部分) */
+/**
+ * N 問バンドルを封印して署名済みの `exam-package@1` を作る (#936、親 #916)。封印・署名・packageHash は shared の
+ * `buildExamPackageV1` / `typingProofV1.computeExamPackageHashV1` に委譲する。**公開鍵は同梱しない** (決定 6。
+ * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。
+ *
+ * @throws 入力の不備 (`prepareBundleSeal`)、および shared の core の検査
+ */
+export async function createExamBundlePackageV1(
+  params: CreateExamBundleParams,
+  { keyId, privateKey }: ExamPackageSigner
+): Promise<CreatedExamPackageV1> {
+  const { input, bundle, proctorToken } = prepareBundleSeal(params);
+  const manifest = await buildExamPackageV1(input, bundle, proctorToken, { keyId, privateKey });
+  const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(manifest));
+  return { manifest, packageHash, proctorToken };
+}
+
+/**
+ * 同じ入力から署名済みの `exam-package@2` を作る (#1144。公開鍵を同梱しないのも `@1` と同じ)。SEB の指定を選ぶ画面が
+ * まだ無い (#1051) ので、`seb` は常に null (SEB を求めない) で書く。
+ *
+ * @throws `createExamBundlePackageV1` と同じ
+ */
+export async function createExamBundlePackageV2(
+  params: CreateExamBundleParams,
+  { keyId, privateKey }: ExamPackageSigner
+): Promise<CreatedExamPackageV2> {
+  const { input, bundle, proctorToken } = prepareBundleSeal(params);
+  const manifest = await buildExamPackageV2({ ...input, seb: null }, bundle, proctorToken, { keyId, privateKey });
+  const packageHash = computeExamPackageHashV2(examPackageCoreOfV2(manifest));
+  return { manifest, packageHash, proctorToken };
+}
+
+/** 結果の画面と控えが読む最小の形 (どの形式の結果にも共通する部分) */
 export interface ExamResultSummary {
   manifest: { examId: string; keyId: string };
   packageHash: string;
