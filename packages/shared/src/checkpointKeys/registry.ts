@@ -101,6 +101,19 @@ export const CHECKPOINT_PUBLIC_KEYS: readonly RegistryCheckpointPublicKey[] = [
     validFrom: '2026-06-04T16:09:16.485Z',
     environment: 'staging',
   },
+  {
+    keyId: 'tcp-202612-77e6cd',
+    algorithm: 'ECDSA-P256',
+    publicKeyJwk: {
+      kty: 'EC',
+      crv: 'P-256',
+      x: 'SSjmxZs5tZKOOrTbLwlsxBgKneM_nBk1zRjEOEd4ZhY',
+      y: 'GI216hlhF23DDnd4DS_xopcvuF5KgkfBwIA8yJTO9OQ',
+    },
+    status: 'active',
+    validFrom: '2026-12-20T06:58:42.025Z',
+    environment: 'beta',
+  },
 ] as const;
 
 /**
