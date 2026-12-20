@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordEventInput, typingProofV2 } from '@typedcode/shared';
+import type { TabProofSpec } from '../../config/proofSpec.js';
 import { SessionContentRegistry } from '../../core/SessionContentRegistry.js';
 import { MATCH_COUNT_LIMIT } from '../findController.js';
 import { FindReplaceTracker } from '../FindReplaceTracker.js';
@@ -21,7 +22,8 @@ let controller: FakeFindController;
 let registry: SessionContentRegistry;
 let tracker: FindReplaceTracker;
 let recorded: RecordEventInput[];
-let target: object | null;
+/** 表示中のタブの証明。タブごとに別の object にする */
+let activeProof: { spec: TabProofSpec } | null;
 let selection: { text: string; word: string | null };
 let fields: Record<FieldName, HTMLTextAreaElement>;
 
@@ -37,6 +39,7 @@ function setUp(contribution: unknown = controller): void {
   const editor = {
     getContribution: () => contribution,
     getContainerDomNode: () => document.getElementById('editor')!,
+    getPosition: () => ({ lineNumber: 3, column: 5 }),
     getSelection: () => ({
       isEmpty: () => selection.text === '',
       getStartPosition: () => ({ lineNumber: 1, column: 1 }),
@@ -51,7 +54,7 @@ function setUp(contribution: unknown = controller): void {
   recorded = [];
   tracker = new FindReplaceTracker({
     isInternalContent: (text) => registry.isInternalContent(text),
-    getRecordingTarget: () => target,
+    getActiveProof: () => activeProof,
     record: (event) => recorded.push(event),
   });
   tracker.attach(editor as never);
@@ -79,13 +82,24 @@ function programInput(field: FieldName, value: string): void {
   controller.state.change({ [field]: value });
 }
 
+/** その仕様の、別のタブを表示する */
+function showTab(spec: TabProofSpec): { spec: TabProofSpec } {
+  activeProof = { spec };
+  return activeProof;
+}
+/** 置換の編集を記録する直前の呼び出しと、その編集の記録 (`EditorController` がする) */
+function replaceAll(group = 0): void {
+  const replacementSource = tracker.beforeReplaceEdit('replaceAll', group);
+  recorded.push({ type: 'contentChange', edit: { kind: 'replaceAll', group, replacementSource } });
+}
+
 const searches = () => recorded.filter((e) => e.type === 'searchPerformed').map((e) => e.data);
 const replaces = () =>
   recorded.filter((e) => e.type === 'replacePerformed').map((e) => e.data as typingProofV2.ReplacePerformedDataV2);
 
 beforeEach(() => {
   controller = new FakeFindController();
-  target = {};
+  showTab('typing-proof@2');
   selection = { text: '', word: null };
   setUp();
   controller.state.change({ isRevealed: true });
@@ -146,7 +160,7 @@ describe('searchPerformed', () => {
   it('is recorded again for the same condition in another tab', () => {
     typeInto('searchString', 'abc');
     controller.moveToNextMatch();
-    target = {};
+    showTab('typing-proof@2');
     controller.moveToNextMatch();
     expect(searches()).toHaveLength(2);
   });
@@ -157,8 +171,12 @@ describe('searchPerformed', () => {
     expect(recorded).toEqual([]);
   });
 
-  it('is not recorded for a tab whose spec has no such event', () => {
-    target = null;
+  it.each([
+    ['of typing-proof@1', { spec: 'typing-proof@1' }],
+    ['of legacy', { spec: 'legacy' }],
+    ['that does not exist', null],
+  ] as const)('is not recorded for a tab %s', (_label, proof) => {
+    activeProof = proof;
     typeInto('searchString', 'abc');
     controller.moveToNextMatch();
     expect(recorded).toEqual([]);
@@ -238,9 +256,9 @@ describe('where the text of the fields came from', () => {
   });
 
   it('follows a tab that does not record, so that switching tabs does not hide the source', () => {
-    target = null;
+    showTab('typing-proof@1');
     transferInto('searchString', 'external()');
-    target = {};
+    showTab('typing-proof@2');
     expect(sourceOfSearch()).toBe('pasted');
   });
 
@@ -309,11 +327,146 @@ describe('replacePerformed', () => {
     expect(replaces()).toMatchObject([{ matchCount }]);
   });
 
-  it('is not recorded for a tab whose spec has no such event', () => {
+  it.each([
+    ['of typing-proof@1', { spec: 'typing-proof@1' }],
+    ['of legacy', { spec: 'legacy' }],
+    ['that does not exist', null],
+  ] as const)('is not recorded for a tab %s', (_label, proof) => {
     typeInto('searchString', 'a');
-    target = null;
+    activeProof = proof;
     tracker.beforeReplaceEdit('replace', 0);
     expect(recorded).toEqual([]);
+  });
+});
+
+// #1195: 窓は全タブで共有なので、貼ったタブと置換したタブが違うことがある。編集に出どころを残せない仕様のタブでは、
+// 外部の文字列での置換の編集より前に externalInput を残す
+describe('the external input of a replacement in a tab that cannot keep the source in the edit', () => {
+  const externalInputs = () => recorded.filter((e) => e.type === 'externalInput').map((e) => e.data);
+
+  it.each(['typing-proof@1', 'legacy'] as const)(
+    'is recorded as an external paste before the edit when the text was pasted in another tab (%s)',
+    (spec) => {
+      transferInto('replaceString', 'xy');
+      showTab(spec);
+      replaceAll();
+      expect(recorded).toEqual([
+        {
+          type: 'externalInput',
+          inputType: 'insertFromPaste',
+          data: 'xy',
+          rangeLength: 2,
+          range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 5 },
+          description: expect.any(String),
+        },
+        expect.objectContaining({ type: 'contentChange' }),
+      ]);
+    }
+  );
+
+  it('is recorded for a tab of the same spec as the one the text was pasted in', () => {
+    showTab('typing-proof@1');
+    transferInto('replaceString', 'xy');
+    showTab('typing-proof@1');
+    replaceAll();
+    expect(externalInputs()).toEqual(['xy']);
+  });
+
+  it.each(['paste', 'drop'] as const)('is not repeated in the tab that already recorded the %s itself', (via) => {
+    showTab('typing-proof@1');
+    transferInto('replaceString', 'xy', via);
+    replaceAll();
+    expect(externalInputs()).toEqual([]);
+  });
+
+  it('is recorded once however often the text is used for replacements, in each tab', () => {
+    transferInto('replaceString', 'xy');
+    const first = showTab('typing-proof@1');
+    replaceAll();
+    replaceAll();
+    showTab('legacy');
+    replaceAll();
+    activeProof = first;
+    replaceAll();
+    expect(externalInputs()).toEqual(['xy', 'xy']);
+  });
+
+  it('is recorded again when other external text has been pasted since', () => {
+    const pasteIn = { spec: 'typing-proof@2' } as const;
+    const replaceIn = { spec: 'typing-proof@1' } as const;
+    for (const text of ['xy', 'zw']) {
+      activeProof = pasteIn;
+      userInput('replaceString', '', 'deleteContentBackward');
+      transferInto('replaceString', text);
+      activeProof = replaceIn;
+      replaceAll();
+    }
+    expect(externalInputs()).toEqual(['xy', 'zw']);
+  });
+
+  it('carries the whole replacement text when typed characters were added to the pasted text', () => {
+    transferInto('replaceString', 'xy');
+    typeInto('replaceString', '1');
+    showTab('typing-proof@1');
+    replaceAll();
+    expect(externalInputs()).toEqual(['xy1']);
+  });
+
+  it('is recorded when only a part of the external text was pasted in this tab', () => {
+    transferInto('replaceString', 'xy');
+    showTab('typing-proof@1');
+    transferInto('replaceString', 'zw');
+    replaceAll();
+    expect(externalInputs()).toEqual(['xyzw']);
+  });
+
+  it('is recorded when a paste arrived without the event that records it', () => {
+    showTab('typing-proof@1');
+    userInput('replaceString', 'xy', 'insertFromPaste');
+    replaceAll();
+    expect(externalInputs()).toEqual(['xy']);
+  });
+
+  it('is recorded when text pasted in another tab comes back from the history of the field', () => {
+    transferInto('replaceString', 'xy');
+    userInput('replaceString', '', 'deleteContentBackward');
+    showTab('typing-proof@1');
+    transferInto('replaceString', 'zw');
+    userInput('replaceString', 'xy', 'historyUndo');
+    replaceAll();
+    expect(externalInputs()).toEqual(['xy']);
+  });
+
+  it.each<[string, () => void]>([
+    ['typed', () => typeInto('replaceString', 'xy')],
+    ['copied from the code', () => transferInto('replaceString', 'counter')],
+    ['of an unknown source', () => programInput('replaceString', 'xy')],
+    [
+      'not the one that the field was seen to hold',
+      () => {
+        transferInto('replaceString', 'xy');
+        controller.state.replaceString = 'zw';
+      },
+    ],
+    [
+      'empty after a paste',
+      () => {
+        transferInto('replaceString', 'xy');
+        userInput('replaceString', '', 'deleteByCut');
+      },
+    ],
+  ])('is not recorded when the replacement text is %s', (_label, fill) => {
+    fill();
+    showTab('typing-proof@1');
+    replaceAll();
+    expect(externalInputs()).toEqual([]);
+  });
+
+  it('is not recorded in a typing-proof@2 tab, whose edit carries the source', () => {
+    transferInto('replaceString', 'xy');
+    replaceAll();
+    expect(recorded.map((e) => e.type)).toEqual(['replacePerformed', 'contentChange']);
+    expect(recorded.at(-1)!.edit).toMatchObject({ replacementSource: 'pasted' });
   });
 });
 

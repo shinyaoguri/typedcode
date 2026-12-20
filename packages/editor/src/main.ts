@@ -165,7 +165,7 @@ import { preventBrowserSave } from './app/browserSaveShortcut.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import { isLegacyWritingEnabled, resolveExamTokenSpec, TYPING_PROOF_V2_SPEC } from './config/proofSpec.js';
+import { isLegacyWritingEnabled, resolveExamTokenSpec } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import { startNewSession } from './app/sessionStart.js';
 
@@ -296,13 +296,9 @@ const ctx: AppContext = {
       },
     }),
     operation: new OperationDetector(),
-    // 検索と置換は typing-proof@2 のタブにだけ記録する (#1143)
     findReplace: new FindReplaceTracker({
       isInternalContent: (text) => ctx.contentRegistry.isInternalContent(text),
-      getRecordingTarget: () => {
-        const proof = ctx.tabManager?.getActiveProof();
-        return proof?.spec === TYPING_PROOF_V2_SPEC ? proof : null;
-      },
+      getActiveProof: () => ctx.tabManager?.getActiveProof() ?? null,
       record: (event) => ctx.eventRecorder?.record(event),
     }),
     screenshot: null, // 許可取得後に初期化

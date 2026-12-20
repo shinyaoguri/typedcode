@@ -9,9 +9,10 @@ import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
 import { unknownEdit } from '../editor/unknownEdit.js';
 import { CopyDetector, type CopiedText } from '../tracking/CopyDetector.js';
 import { InputDetector } from '../tracking/InputDetector.js';
+import { externalPasteEvent } from '../tracking/externalPaste.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
-import { TYPING_PROOF_V2_SPEC } from '../config/proofSpec.js';
+import { recordsFindReplace } from '../config/proofSpec.js';
 import { t } from '../i18n/index.js';
 import { showNotification } from './AppHelpers.js';
 import { handleBeforeUnload } from './beforeUnloadGuard.js';
@@ -238,23 +239,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
         // 外部ペースト - 禁止される
         showNotification(detectedEvent.message);
 
-        if (position) {
-          const event: RecordEventInput = {
-            type: 'externalInput',
-            inputType: 'insertFromPaste',
-            data: pastedText,
-            rangeLength: detectedEvent.data.length,
-            range: {
-              startLineNumber: position.lineNumber,
-              startColumn: position.column,
-              endLineNumber: position.lineNumber,
-              endColumn: position.column,
-            },
-            description: t('notifications.pasteDetected', { length: detectedEvent.data.length }),
-          };
-
-          ctx.eventRecorder?.record(event);
-        }
+        if (position) ctx.eventRecorder?.record(externalPasteEvent(pastedText, position));
       }
     } else if (detectedEvent.type === 'drop') {
       // ドロップは常に外部入力として扱う
@@ -303,9 +288,12 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   };
 
   // 置換の編集に、置換の文字列の出どころを残せるか (#1143)。残せるタブでは、置換欄へ貼った時点では記録しない。検索の
-  // 窓を読めないときは出どころが `unknown` になるので、今までどおり貼った時点で記録する (どこにも残らないのを避ける)
-  const recordsReplacementSource = (): boolean =>
-    ctx.tabManager?.getActiveProof()?.spec === TYPING_PROOF_V2_SPEC && ctx.trackers.findReplace.isTracking;
+  // 窓を読めないときは出どころが `unknown` になるので、今までどおり貼った時点で記録する (どこにも残らないのを避ける)。
+  // 貼ったタブと違うタブで置換したときの記録は `FindReplaceTracker` がする (#1195)
+  const recordsReplacementSource = (): boolean => {
+    const proof = ctx.tabManager?.getActiveProof();
+    return !!proof && recordsFindReplace(proof.spec) && ctx.trackers.findReplace.isTracking;
+  };
 
   // paste は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
   // 入力要素 (EditContext の div か textarea) でコンテナの子孫になる。document.body で拾うと、ターミナル

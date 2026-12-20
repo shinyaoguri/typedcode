@@ -33,6 +33,23 @@ export const LEGACY_PROOF_SPEC = 'legacy' satisfies TabProofSpec;
 export const TYPING_PROOF_V1_SPEC = 'typing-proof@1' satisfies TabProofSpec;
 export const TYPING_PROOF_V2_SPEC = 'typing-proof@2' satisfies TabProofSpec;
 
+/**
+ * 検索・置換の操作と、置換の編集の文字列の出どころ (`edit.replacementSource`) を記録する仕様か (#1143)。
+ *
+ * 偽の仕様では編集だけから外部の文字列を見分けられないので、外部入力 (`externalInput`) として残す: 貼った時点
+ * (`app/StaticEventListeners.ts`) と、別のタブで貼った文字列で置換したとき (`tracking/FindReplaceTracker.ts`。#1195)。
+ * 判定はここだけに置く (2 か所で食い違うと、どちらにも残らない組み合わせができる)
+ */
+export function recordsFindReplace(spec: TabProofSpec): boolean {
+  switch (spec) {
+    case 'legacy':
+    case 'typing-proof@1':
+      return false;
+    case 'typing-proof@2':
+      return true;
+  }
+}
+
 /** 新しいタブの既定の仕様 (#937 で legacy から切り替えた。戻すときもこの 1 行) */
 export const DEFAULT_TAB_PROOF_SPEC: TabProofSpec = TYPING_PROOF_V1_SPEC;
 

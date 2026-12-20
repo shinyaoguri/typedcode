@@ -11,9 +11,14 @@
  * - ソース: `filename` が `.<ext>` で終わっていなければ `.<ext>` を足す (`<ext>` は言語から決まる。未知の言語は `txt`)。
  *   ただし言語が `c` で名前が `.h` で終わるタブはヘッダで、名前をそのまま使う (`add.h` のまま。`add.h.c` にしない。#713。
  *   判定は `isCHeaderFilename`)。`cpp` など他の言語は変えない (`add.h` + cpp → `add.h.cpp`)。
- *   同じ**拡張子込みの名前**が 2 つ目以降なら、拡張子の前に `_1`, `_2`… を挟む (`main.c` → `main_1.c`)
+ *   同じ**拡張子込みの名前**が 2 つ目以降なら、拡張子の前に `_1`, `_2`… を挟む (`main.c` → `main_1.c`)。
+ *   番号は、全タブの拡張子込みの名前を先に予約し、予約済みでも使用済みでもない最小のものを使う (#1180)。
+ *   `main.c` が 2 つと `main_1.c` なら `main.c` / `main_2.c` / `main_1.c` で、別のタブのソースを上書きしない。
+ *   番号を付ける順はタブの順ではなく **proof の名前の順** (`compareProofNames`)。検証側はタブの順を知らず、
+ *   `main.c` の Python と `main.c.py` のように、元の名前が違っても拡張子込みで同じになる組があるため
  * - proof: `filename` から最後の拡張子を除いた base に `_proof.json`。同じ **base** が 2 つ目以降なら
  *   `_proof_1.json`, `_proof_2.json`…
+ *   (`_proof` が必ず挟まるので、proof どうしの名前は番号を付けても重ならない)
  * - 2 つの数え方は**キーが違う**: ソースは拡張子込み、proof は base。だから `main.c` + `main.py` は
  *   ソースが `main.c` / `main.py` (番号なし)、proof が `main_proof.json` / `main_proof_1.json` になる
  * - 問題文 (#778): proof と同じ base・同じ番号で `<base>_problem.md` / `<base>_problem_<N>.md`。
@@ -92,38 +97,67 @@ export interface ExportFilenames {
   problem: string;
 }
 
-/**
- * タブを**出力する順に** 1 つずつ渡して、重複を解決した ZIP 内ファイル名を返す関数を作る。
- * 状態 (重複の数え) を持つので、1 回の export (または 1 つの突き合わせ) につき 1 つ作ること。
- */
-export function createExportNamer(): (tab: ExportTabName) => ExportFilenames {
-  const usedSources = new Map<string, number>();
-  const usedProofBases = new Map<string, number>();
-
-  return (tab) => {
-    const sourceName = withLanguageExtension(tab.filename, tab.language);
-    const sourceCount = usedSources.get(sourceName) ?? 0;
-    usedSources.set(sourceName, sourceCount + 1);
-    let source = sourceName;
-    if (sourceCount > 0) {
-      const base = sourceName.replace(/\.[^.]+$/, '');
-      const extension = sourceName.match(/\.[^.]+$/)?.[0] ?? '';
-      source = `${base}_${sourceCount}${extension}`;
-    }
-
-    const base = proofBaseName(tab.filename);
-    const proofCount = usedProofBases.get(base) ?? 0;
-    usedProofBases.set(base, proofCount + 1);
-    const suffix = proofCount > 0 ? `_${proofCount}` : '';
-    const proof = `${base}_proof${suffix}.json`;
-    const problem = `${base}_problem${suffix}.md`;
-
-    return { source, proof, problem };
-  };
+/** proof の名前 (`<base>_proof.json` / `<base>_proof_<n>.json`) のうち、並べる順を決める部分。番号なしは `n` = 0 */
+export interface ProofNameKey {
+  base: string;
+  n: number;
 }
 
-/** `createExportNamer` を全タブに順に当てた結果。複数タブ export が使う。 */
+/**
+ * proof の名前の順 (base の UTF-16 コード単位の昇順、同じ base の中では番号の順)。ソースの番号はこの順に付ける (#1180)。
+ * 書く側 (`planExportFilenames`) と読む側 (`matchSubmissionSources`) が、どちらもこの関数で並べる。
+ */
+export function compareProofNames(a: ProofNameKey, b: ProofNameKey): number {
+  if (a.base !== b.base) return a.base < b.base ? -1 : 1;
+  return a.n - b.n;
+}
+
+/** 拡張子の前に番号を挟む (`main.c` → `main_1.c`)。 */
+export function withSourceNumber(name: string, n: number): string {
+  const extension = name.match(/\.[^.]+$/)?.[0] ?? '';
+  return `${name.slice(0, name.length - extension.length)}_${n}${extension}`;
+}
+
+/**
+ * 全タブの ZIP 内ファイル名を、重複を解決して決める (`tabs` の順に返す)。
+ *
+ * `tabs` は**出力する順**に、**全部**渡すこと。proof の番号はこの順に数え、ソースの番号は全タブの名前を避けて付ける
+ * ので、1 タブずつ渡したり一部を省いたりすると、番号が別のタブの実名と重なる (#1180)。
+ */
 export function planExportFilenames(tabs: readonly ExportTabName[]): ExportFilenames[] {
-  const next = createExportNamer();
-  return tabs.map(next);
+  const proofCounts = new Map<string, number>();
+  const proofKeys = tabs.map((tab): ProofNameKey => {
+    const base = proofBaseName(tab.filename);
+    const n = proofCounts.get(base) ?? 0;
+    proofCounts.set(base, n + 1);
+    return { base, n };
+  });
+
+  const unnumbered = tabs.map((tab) => withLanguageExtension(tab.filename, tab.language));
+  const sources = [...unnumbered];
+  const taken = new Set(unnumbered);
+  /** 拡張子込みの名前 → 次に試す番号。番号は減らないので、飛ばした番号を何度も試し直さない */
+  const nextNumber = new Map<string, number>();
+  const inProofNameOrder = tabs.map((_, i) => i).sort((a, b) => compareProofNames(proofKeys[a]!, proofKeys[b]!));
+  for (const i of inProofNameOrder) {
+    const name = unnumbered[i]!;
+    let n = nextNumber.get(name);
+    if (n === undefined) {
+      nextNumber.set(name, 1); // 最初の 1 つは番号なし
+      continue;
+    }
+    while (taken.has(withSourceNumber(name, n))) n++;
+    sources[i] = withSourceNumber(name, n);
+    taken.add(sources[i]!);
+    nextNumber.set(name, n + 1);
+  }
+
+  return proofKeys.map(({ base, n }, i) => {
+    const suffix = n > 0 ? `_${n}` : '';
+    return {
+      source: sources[i]!,
+      proof: `${base}_proof${suffix}.json`,
+      problem: `${base}_problem${suffix}.md`,
+    };
+  });
 }

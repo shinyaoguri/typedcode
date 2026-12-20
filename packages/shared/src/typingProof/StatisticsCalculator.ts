@@ -54,7 +54,9 @@ export class StatisticsCalculator {
       if (event.type === 'templateInjection') templateEvents++;
     }
 
-    const duration = performance.now() - startTime;
+    // 時計が進まないうちに続けて記録したイベントの時刻は、時計より先へ繰り上がる (`ensureMonotonicTimestamp`)。検証器は
+    // 申告が最後のイベントの時刻より短い proof を落とすので、時計が追いつく前に書き出しても短く申告しない (#1208)
+    const duration = Math.max(performance.now() - startTime, events.at(-1)?.timestamp ?? 0);
     const averageWPM = insertEvents / (duration / 60000);
 
     return {
