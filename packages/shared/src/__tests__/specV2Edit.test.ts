@@ -29,6 +29,7 @@ const OTHER_KINDS = [
   'suggest',
   'snippet',
   'inlineCompletion',
+  'codeAction',
   'command',
   'undo',
   'redo',
@@ -50,7 +51,7 @@ describe('edit.kind', () => {
   });
 
   it.each([
-    ['codeAction (dropped from the ADR-0069 draft)', 'codeAction'],
+    ['a Monaco source name that is not a kind', 'inlineCompletionAccept'],
     ['a kind in another case', 'Type'],
     ['an empty string', ''],
     ['null', null],

@@ -59,7 +59,8 @@ export const EDIT_KEYS_V2 = ['kind', 'group', 'replacementSource'] as const;
  * `edit.kind` の値。**型 (`EditKindV2`) と検査はこの一覧だけから導く**ので、値の増減はここの 1 行で済む
  * (仕様書の表とテストの一覧は、独立した写しとして別に直す)。
  *
- * 一覧は #1140 のコメントの案で、メンテナの判断を待っている。
+ * `codeAction` (クイックフィックス) は、今の Monaco では名前の変更などと見分けられないので editor は記録しない
+ * (`unknown` になる)。見分けられるようになったとき、版を上げずに使えるように残す (ADR-0069 決定 2)。
  */
 export const EDIT_KINDS_V2 = [
   'type',
@@ -74,6 +75,7 @@ export const EDIT_KINDS_V2 = [
   'suggest',
   'snippet',
   'inlineCompletion',
+  'codeAction',
   'command',
   'undo',
   'redo',
@@ -199,8 +201,13 @@ export const SEB_ATTESTATION_PAYLOAD_KEYS_V1 = [
   'serverTimestamp',
   'environment',
 ] as const;
-/** seb-attestation@1 の `url` と `nonce` の長さの上限 (`nonce` は `url` のクエリに入る値。中身の形は #1052 が決める) */
+/** seb-attestation@1 の `url` と `nonce` の長さの上限 (`nonce` は `url` のクエリに入る値。中身の形は発行側の #1052 が決める) */
 export const MAX_SEB_TEXT_LENGTH_V1 = 2048;
+/**
+ * seb-attestation@1 の `environment` の文字種。**値の一覧では見ない**: 鍵の環境 (`CheckpointKeyEnvironment`) は後から
+ * 増えるので、一覧に縛ると凍結した仕様の受け入れ範囲が変わる。署名した鍵の環境と一致することは検証器が見る (#1141)
+ */
+export const SEB_ENVIRONMENT_PATTERN_V1 = /^[a-z][a-z0-9-]{0,63}$/;
 
 /** チェーンに入れる envelope (`sebAttestation` の `data`・`envelopeHash` の入力) のキー (完全一致を要求する) */
 export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algorithm'] as const;

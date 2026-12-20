@@ -303,10 +303,21 @@ describe('sebAttestation data', () => {
     ['a null configKeyHash', { configKeyHash: null }, fieldInvalid('payload.configKeyHash')],
     ['a short browserExamKeyHash', { browserExamKeyHash: 'ab' }, fieldInvalid('payload.browserExamKeyHash')],
     ['an unparsable serverTimestamp', { serverTimestamp: 'now' }, fieldInvalid('payload.serverTimestamp')],
-    ['an unknown environment', { environment: 'preview' }, fieldInvalid('payload.environment')],
+    ['an empty environment', { environment: '' }, fieldInvalid('payload.environment')],
+    ['an uppercase environment', { environment: 'Production' }, fieldInvalid('payload.environment')],
+    ['an environment starting with a digit', { environment: '1beta' }, fieldInvalid('payload.environment')],
+    ['a 65-character environment', { environment: 'e'.repeat(65) }, fieldInvalid('payload.environment')],
+    ['a null environment', { environment: null }, fieldInvalid('payload.environment')],
   ])('rejects a payload with %s', (_name, changes, expected) => {
     expect(rejection('sebAttestation', withPayload(changes))).toEqual(expected);
   });
+
+  it.each(['production', 'staging', 'development', 'beta', 'e'.repeat(64)])(
+    'accepts the environment %s without knowing the list of key environments',
+    (environment) => {
+      expect(rejection('sebAttestation', withPayload({ environment }))).toBe('accepted');
+    }
+  );
 
   it('rejects an envelope whose payload is not an object', () => {
     expect(rejection('sebAttestation', envelopeOf('payload'))).toEqual({ code: 'not-an-object', path: 'payload' });

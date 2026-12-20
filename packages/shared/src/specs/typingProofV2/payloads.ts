@@ -9,8 +9,6 @@
  * 検査の部品と共通の例外。`code` で分岐する) を投げる。
  */
 
-import { ALL_CHECKPOINT_KEY_ENVIRONMENTS } from '../../checkpointKeys/keyEnvironment.js';
-import type { CheckpointKeyEnvironment } from '../../checkpointKeys/registry.js';
 import {
   ECDSA_P256_SIGNATURE_HEX_V1,
   ID_PATTERN_V1,
@@ -47,6 +45,7 @@ import {
   SEB_ATTESTATION_KIND,
   SEB_ATTESTATION_PAYLOAD_KEYS_V1,
   SEB_ATTESTATION_SPEC_VERSION_V1,
+  SEB_ENVIRONMENT_PATTERN_V1,
   SESSION_TOKEN_PAYLOAD_KEYS_V2,
   SIGNED_CHECKPOINT_PAYLOAD_KEYS_V2,
   SIGNED_ENVELOPE_KEYS_V2,
@@ -80,7 +79,8 @@ export interface SebAttestationPayloadV1 {
   /** SEB の JS API の `browserExamKey`。無ければ null */
   browserExamKeyHash: string | null;
   serverTimestamp: string;
-  environment: CheckpointKeyEnvironment;
+  /** 署名した鍵の環境。ここでは文字種だけを見る。registry の鍵の環境と一致するかは検証器が見る (#1141) */
+  environment: string;
 }
 
 /** session-token@2 の payload を検査する (識別子・キー集合の完全一致・各項目の形) */
@@ -119,9 +119,7 @@ export function validateSebAttestationPayloadV1(raw: unknown): SebAttestationPay
     requirePattern(payload.browserExamKeyHash, SHA256_HEX_V1, 'payload.browserExamKeyHash');
   }
   requireTimestamp(payload.serverTimestamp, MAX_TIMESTAMP_LENGTH_V1, 'payload.serverTimestamp');
-  if (!(ALL_CHECKPOINT_KEY_ENVIRONMENTS as readonly unknown[]).includes(payload.environment)) {
-    throw new SpecV1Error('field-invalid', 'payload.environment');
-  }
+  requirePattern(payload.environment, SEB_ENVIRONMENT_PATTERN_V1, 'payload.environment');
   return payload as unknown as SebAttestationPayloadV1;
 }
 

@@ -679,10 +679,11 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 | `drop` | エディタの外からのドロップ |
 | `replace` / `replaceAll` | 検索・置換の窓の「置換」/「すべて置換」 |
 | `suggest` / `snippet` / `inlineCompletion` | 補完 / スニペット / インライン補完の確定 |
+| `codeAction` | クイックフィックスの適用。今の Monaco では名前の変更などと見分けられないので、editor は記録しない (クイックフィックスは `unknown` になる)。見分けられるようになったとき、版を上げずに使えるように値だけを置く |
 | `command` | そのほかの編集コマンド (Tab・行の移動・コメント・整形など) |
 | `undo` / `redo` | 取り消し / やり直し (元の操作の種類より先に見る) |
 | `program` | プログラムからの編集 (`setValue`・`applyEdits`・改行コードの変更) |
-| `unknown` | 上のどれとも決められない編集 (クイックフィックスと名前の変更を含む) |
+| `unknown` | 上のどれとも決められない編集 (名前の変更と、今はクイックフィックスを含む) |
 
 決められないときは `unknown` にし、文字列の形から推定した値を入れない。`edit` は editor の申告で、改造した editor は偽れる (ADR-0068 の表の 9 行目)。
 
@@ -711,7 +712,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 - `session-token@2`: `{kind:"session-token", specVersion:2, proofSpec:"typing-proof@2", sessionId, serverNonce, fingerprintHash, issuedAt, turnstileVerified, hostname, action}` (`@1` から `poswIterations` を除いた)
 - `signed-checkpoint@2`: `{kind:"signed-checkpoint", specVersion:2, proofSpec:"typing-proof@2", sessionId, tabId, checkpointIndex, eventIndex, initialEventChainHash, chainHash, contentHash, previousSignedCheckpointHash, totalEventsSincePrevious, clientTimestamp, serverTimestamp, firstSeenAt}` (同上)
-- `seb-attestation@1`: `{kind:"seb-attestation", specVersion:1, proofSpec:"typing-proof@2", sessionId, chainHash, url, nonce, configKeyHash, browserExamKeyHash, serverTimestamp, environment}`。`chainHash` は nonce を求めた時点のチェーンの先頭の hash (イベントの hash か root)。`chainHash`・`configKeyHash` は 64 桁の小文字 hex、`browserExamKeyHash` も同じで無ければ null、`url`・`nonce` は 1〜2,048 文字、`environment` は `production` / `staging` / `development`
+- `seb-attestation@1`: `{kind:"seb-attestation", specVersion:1, proofSpec:"typing-proof@2", sessionId, chainHash, url, nonce, configKeyHash, browserExamKeyHash, serverTimestamp, environment}`。`chainHash` は nonce を求めた時点のチェーンの先頭の hash (イベントの hash か root)。`chainHash`・`configKeyHash` は 64 桁の小文字 hex、`browserExamKeyHash` も同じで無ければ null、`url`・`nonce` は 1〜2,048 文字、`environment` は署名した鍵の環境の名前で、`^[a-z][a-z0-9-]{0,63}$` であることだけを見る (鍵の環境は後から増えるので、値の一覧には縛らない)
 - どれもキー集合の完全一致を要求する。照合の順は kind → specVersion → proofSpec → キー集合 → 各項目の形で、項目の形は §4.11 と同じ
 - 署名の対象は `@1` と同じく `UTF-8(C(payload))` (ECDSA-P256 / SHA-256)。`specVersion` と `proofSpec` が署名の対象に入るので、`@1` の payload の識別子だけを `@2` に書き換えると、項目の検査か署名で落ちる
 - 署名 cp の連鎖: `previousSignedCheckpointHash` は、前の cp の payload の `linkHash` (最初の cp は null)
@@ -725,6 +726,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 | `checkpointReceived` の `envelopeHash` が、同じ `checkpointIndex` の署名 cp の `envelopeHash` と違う | 整合性の失敗 |
 | `checkpointReceived` が、その署名 cp の指すイベントより前にある | 整合性の失敗 |
 | `sebAttestation` の署名が壊れている、`chainHash` がこの proof の、記録より前のイベントの hash でも root でもない | 整合性の失敗 |
+| `sebAttestation` の payload の `environment` が、署名した鍵 (`keyId` で引いた registry の鍵) の `environment` と違う | 整合性の失敗 |
 | 置換の編集 (`kind` が `replace` / `replaceAll`) に、同じ `group` の `replacePerformed` が無い | 失敗にせず、欠けを結果に出す |
 | `checkpointReceived` の指す署名 cp が proof に無い | 失敗にせず、時刻の下界に数えないことを結果に出す |
 
