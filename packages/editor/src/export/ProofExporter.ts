@@ -24,7 +24,6 @@ import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
 import type { ReadmeProofSpec } from './readmeProofSpec.js';
 import {
-  collectChainImageHashes,
   planExportFilenames,
   proofBaseName,
   summarizeProcess,
@@ -33,6 +32,7 @@ import {
   type StoredEvent,
   type TypingProof,
 } from '@typedcode/shared';
+import { collectRecordedCaptures } from './recordedCaptures.js';
 import { verifyExportedProof } from './selfVerify.js';
 import { SelfReviewDialog } from '../ui/components/SelfReviewDialog.js';
 
@@ -703,8 +703,8 @@ export class ProofExporter {
   /**
    * スクリーンショットをZIPに追加
    *
-   * 入れるのは、書き出した proof のどれかが撮影を記録した画像と、その明細だけ (#1181)。集合は検証側と同じ
-   * `collectChainImageHashes` で集める。記録が無ければ `screenshots/` を作らない。
+   * 入れるのは、書き出した proof のどれかが撮影を記録した画像と、その明細だけ (#1181)。記録が無ければ
+   * `screenshots/` を作らない。
    * @param exportedEvents ZIP に入れた各 proof のイベント
    * @returns 追加されたスクリーンショット数
    */
@@ -718,7 +718,7 @@ export class ProofExporter {
 
     try {
       console.log('[Export] Getting screenshots for export...');
-      const screenshots = await this.screenshotTracker.getScreenshotsForExport(collectChainImageHashes(exportedEvents));
+      const screenshots = await this.screenshotTracker.getScreenshotsForExport(collectRecordedCaptures(exportedEvents));
       console.log('[Export] Got screenshots:', screenshots.length);
 
       if (screenshots.length === 0) {
