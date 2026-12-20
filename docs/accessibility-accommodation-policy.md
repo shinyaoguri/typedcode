@@ -31,7 +31,7 @@ TypedCode の捕捉・分析・コホート基準が、**IME (各言語の入力
 - 帰結: `isPureTyping=false` / 「外部入力」signal を**単独でクロと解釈してはならない**。過程リプレイ (ProcessSummary の見どころ) と本人の振り返り (reflectionNote)、そして事前の配慮申請を併せて人間が判断する。
 
 ### スイッチ/スキャン入力・視線入力・オンスクリーンキーボード — 分析層で要注意
-- 入力が非常に遅い・長い停止が入る → `pauseCount` / `longestPauseMs` が大きくなる。まとまって入力されると focus-burst を踏みうる。いずれも **advisory** で valid 不反映。
+- 入力が非常に遅い・長い停止が入る → `pauseCount` / `longestPauseMs` が大きくなる。2 秒以上の間隔が 1 分に 15 回を超えると、打鍵動態の「休止が多すぎる」(info) が出る (#1163)。まとまって入力されると focus-burst を踏みうる。いずれも **advisory** で valid 不反映。
 
 ---
 
@@ -42,7 +42,7 @@ TypedCode の捕捉・分析・コホート基準が、**IME (各言語の入力
 | IME 変換 | バースト挿入 (focus-burst)・離散打鍵が少ない | 正当な入力方式。`isPureTyping` は true のまま |
 | ディクテーション/音声入力 | `isPureTyping=false` (`insertReplacementText`)・「外部入力」signal | 不正とは限らない。配慮申請+過程で判断 |
 | 自動修正/単語予測 | `isPureTyping=false`・まとまった置換 | 同上 |
-| スイッチ/視線/低速入力 | 長い停止 (`pauseCount`)・バースト | 正当。速度の多様性であって異常ではない |
+| スイッチ/視線/低速入力 | 長い停止 (`pauseCount`)・「休止が多すぎる」signal・バースト | 正当。速度の多様性であって異常ではない |
 | スクリーンリーダー併用 | focus/blur の増加 (`focusLossCount`) | 支援ソフト操作由来。離脱=不正ではない |
 
 **コホート基準 (ADR-0025) との関係**: 上記はいずれもコホート分布の正当な外れ値になりうる。AT/IME 利用者を「外れているから精査対象」と扱うのは差別。基準は記述的に用い、配慮事項と併読する。
