@@ -63,6 +63,7 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
         given.resumedFrom = checkpoints;
       },
       handleNewCheckpoint: () => {},
+      retryPendingSignatures: () => {},
       dispose: () => {},
     };
   },
