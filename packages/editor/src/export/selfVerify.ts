@@ -1,7 +1,7 @@
 /**
  * export 直後の自己検証 (#586 / #935)。ZIP に入れたのと同じ proof.json を、shared の仕様別の入口
  * `verifyProofBySpec` にかけて「整合しているか」だけを返す (受理ポリシー・時刻アンカーの強さは見ない。
- * verify-cli の既定と同じ結論)。
+ * 結論は verify-cli の既定が証明 1 件に出すものと同じ)。ZIP に一緒に入れたソースや画像とは照合しない。
  *
  * 仕様 (legacy 1.2.0 / typing-proof@1) で分岐しない: 版の識別と検証器の選択は入口の registry が行う
  * (#1034。公式の verify / verify-cli と同じ入口を通す)。

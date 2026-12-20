@@ -400,8 +400,10 @@ export const en: TranslationKeys = {
     preAuthFailed: 'Pre-export verification failed',
     cancelled: 'Export cancelled',
     success: 'Proof data exported',
-    zipSuccessVerified: 'ZIP file downloaded (${count} files, Verified: OK)',
-    verifyFailed: 'Warning: Hash chain verification failed',
+    zipSuccessVerified:
+      'ZIP downloaded. Proofs verified: ${count}, all OK (not compared with the source files or images)',
+    verifyFailed: 'Warning: a proof did not pass verification (the ZIP was downloaded)',
+    verifyUnavailable: 'ZIP downloaded, but the proofs could not be verified because of an error',
     zipFailed: 'ZIP export failed',
     noTabs: 'There are no tabs to download',
     rescueSuccess: 'Code rescued (${count} tabs; this is not a proof)',

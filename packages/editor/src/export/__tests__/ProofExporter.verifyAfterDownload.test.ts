@@ -2,8 +2,9 @@
  * 全タブの export (書き出しの唯一の経路。#779) の、ダウンロード後の自己検証のテスト (#565 / #586)。
  *
  * 自己検証は、ZIP に入れたのと同じ proof.json の文字列 (全タブ分) を shared の仕様別の入口 `verifyProofBySpec` に
- * `mode: 'fast'` でかけ、全部 valid なら「検証: OK」、1 つでも invalid なら「警告」を出す (#586 / #1034)。
- * verify-cli の結論も `verifyProof` (packages/verify-cli/src/verify.ts) が同じ `verifyProofBySpec` の結果を
+ * `mode: 'fast'` でかけ、全部 valid なら成功、1 つでも invalid なら「警告」、検証が例外になれば「検証を行えなかった」を
+ * 出す (#586 / #1034)。見るのは証明だけで、ソースや画像との照合はしないので、成功の文面はその範囲を言う (#1184)。
+ * verify-cli の proof 1 件ごとの結論も `verifyProof` (packages/verify-cli/src/verify.ts) が同じ `verifyProofBySpec` の結果を
  * `projectSpecResult` で写した `valid` なので、ここでは downloadBlob が受けた ZIP を開き、その proof.json に
  * verify-cli と同じ形で `verifyProofBySpec(fast)` (モックしない実体) → `projectSpecResult` をかけた `valid` を
  * verify-cli の結論の代わりにして、自己検証の通知と突き合わせる。
@@ -20,11 +21,13 @@ import {
   EXAM_AUTHORITY_KEYS,
   TypingProof,
   computeHash,
+  isSubmissionSourceEntry,
+  matchSubmissionSources,
   projectSpecResult,
   trustedCheckpointKeyEnvironments,
   verifyProofBySpec,
 } from '@typedcode/shared';
-import type { FingerprintComponents, ProofFile, SpecVerificationResult } from '@typedcode/shared';
+import type { FingerprintComponents, ProofFile, SpecVerificationResult, SupportedLocale } from '@typedcode/shared';
 import type { PersistOutcome, TabManager, TabState } from '../../ui/tabs/TabManager.js';
 
 // 自己検証の呼び出しを保留・失敗させられるよう、verifyProofBySpec だけを差し替え可能にする (既定は実体)。
@@ -52,12 +55,22 @@ vi.mock('../../ui/components/ExportProgressDialog.js', () => ({
   },
 }));
 
-// 件数を通知に載せるキーは `key(count)` で返し、件数まで突き合わせられるようにする
-vi.mock('../../i18n/index.js', () => ({
-  t: (key: string, params?: { count?: number }) => (params?.count === undefined ? key : `${key}(${params.count})`),
-}));
+// 既定はキーを返す (beforeEach の `keyOf`)。文面まで見るテストだけ、実物の翻訳に差し替える
+vi.mock('../../i18n/index.js', () => ({ t: vi.fn() }));
 
 const { ProofExporter } = await import('../ProofExporter.js');
+const { t } = await import('../../i18n/index.js');
+const tMock = vi.mocked(t);
+const { getI18n } = await vi.importActual<typeof import('../../i18n/index.js')>('../../i18n/index.js');
+
+/** 件数を通知に載せるキーは `key(count)` で返し、件数まで突き合わせられるようにする */
+const keyOf: typeof t = (key, params) => (params?.count === undefined ? key : `${key}(${params.count})`);
+
+/** 通知を `locale` の実物の翻訳で出させる */
+function useRealTranslations(locale: SupportedLocale): void {
+  getI18n().setLocale(locale);
+  tMock.mockImplementation((key, params) => getI18n().t(key, params));
+}
 /** 突き合わせの相手 (verify-cli の結論の代わり)。モックを通さない実体 */
 const { verifyProofBySpec: realVerifyProofBySpec } =
   await vi.importActual<typeof import('@typedcode/shared')>('@typedcode/shared');
@@ -183,11 +196,14 @@ function createExporter(tabs: TabState[]) {
   };
 }
 
+/** proof の名前 (同じ base の 2 つ目からは番号が付く) */
+const PROOF_NAME = /_proof(_\d+)?\.json$/;
+
 /** ダウンロードされた ZIP から `*_proof.json` を名前順にすべて取り出す (ZIP に入ったとおりの文字列を parse する)。 */
 async function proofsInZip(blob: Blob): Promise<ProofFile[]> {
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const names = Object.keys(zip.files)
-    .filter((name) => name.endsWith('_proof.json'))
+    .filter((name) => PROOF_NAME.test(name))
     .sort();
   return Promise.all(names.map(async (name) => JSON.parse(await zip.file(name)!.async('string')) as ProofFile));
 }
@@ -234,6 +250,8 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  tMock.mockReset();
+  tMock.mockImplementation(keyOf);
   verifyProofBySpecMock.mockReset();
   verifyProofBySpecMock.mockImplementation(realVerifyProofBySpec);
   vi.stubGlobal('Worker', MockPoswWorker);
@@ -285,7 +303,21 @@ describe('ProofExporter.exportAllTabsAsZip verification after download (#565 / #
     await first;
   });
 
-  it('reports a verification that throws after the download as a verification failure, not as a failed export', async () => {
+  it('starts verifying only after the ZIP has been handed to the download', async () => {
+    const { exporter, whenDownloaded } = createExporter([await makeTab('abc')]);
+    const order: string[] = [];
+    whenDownloaded(() => order.push('download'));
+    verifyProofBySpecMock.mockImplementation((...args) => {
+      order.push('verify');
+      return realVerifyProofBySpec(...args);
+    });
+
+    await exporter.exportAllTabsAsZip();
+
+    expect(order).toEqual(['download', 'verify']);
+  });
+
+  it('reports a verification that throws after the download as not verified, neither as a failed proof nor as a failed export', async () => {
     const tab = await makeTab('abc');
     verifyProofBySpecMock.mockRejectedValue(new Error('verifier crashed'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -294,8 +326,43 @@ describe('ProofExporter.exportAllTabsAsZip verification after download (#565 / #
     await exporter.exportAllTabsAsZip();
 
     expect(downloads).toHaveLength(1);
-    expect(notifications).toEqual(['export.verifyFailed']);
+    expect(notifications).toEqual(['export.verifyUnavailable']);
   });
+
+  it('exports and verifies again after the verification of the previous export threw', async () => {
+    const tab = await makeTab('abc');
+    verifyProofBySpecMock.mockRejectedValueOnce(new Error('verifier crashed'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { exporter, notifications, downloads } = createExporter([tab]);
+
+    await exporter.exportAllTabsAsZip();
+    await exporter.exportAllTabsAsZip();
+
+    expect(downloads).toHaveLength(2);
+    expect(notifications).toEqual(['export.verifyUnavailable', 'export.zipSuccessVerified(1)']);
+  });
+
+  it.each([
+    ['before', 0],
+    ['after', 1],
+  ])(
+    'notifies verifyFailed when the verifier throws for another proof %s the invalid one',
+    async (_order, throwingIndex) => {
+      const tabs = [await makeTab('abc', 'tab-1'), await makeTab('xyz', 'tab-2')];
+      breakRootNonce(tabs[1 - throwingIndex]!);
+      let calls = 0;
+      verifyProofBySpecMock.mockImplementation(async (...args) => {
+        if (calls++ === throwingIndex) throw new Error('verifier crashed');
+        return realVerifyProofBySpec(...args);
+      });
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { exporter, notifications } = createExporter(tabs);
+
+      await exporter.exportAllTabsAsZip();
+
+      expect(notifications).toEqual(['export.verifyFailed']);
+    }
+  );
 
   it('verifies the proof.json snapshot in the ZIP even when the same proof is appended to at the download', async () => {
     const tab = await makeTab('abcdefghij');
@@ -369,6 +436,75 @@ describe('ProofExporter.exportAllTabsAsZip verification after download (#565 / #
     expect(await verdictsOfZip(downloads[0]!.blob)).toEqual([true, false]);
     expect(notifications).toEqual(['export.verifyFailed']);
   });
+});
+
+/**
+ * 証明は 3 件とも正常で、ソースは 2 件の対応が決まらない提出物を、書き出しを通さずに組み立てる (#1184)。
+ * 2 つ目の main.c のソースを main_1.c が上書きした形 (#1180 より前の ZIP) で、いまの書き出しからは作れない。
+ */
+async function submissionWithAmbiguousSources(): Promise<{ blob: Blob; proofJsons: string[] }> {
+  const zip = new JSZip();
+  const proofJsons: string[] = [];
+  for (const [proofName, filename, content] of [
+    ['main_proof.json', 'main.c', 'a'],
+    ['main_proof_1.json', 'main.c', 'b'],
+    ['main_1_proof.json', 'main_1.c', 'c'],
+  ] as const) {
+    const proof = await (await makeTab(content)).typingProof.exportProof(content);
+    const proofJson = JSON.stringify({ ...proof, filename, content, language: 'c' });
+    zip.file(proofName, proofJson);
+    proofJsons.push(proofJson);
+  }
+  zip.file('main.c', 'a');
+  zip.file('main_1.c', 'c');
+  return { blob: await zip.generateAsync({ type: 'blob' }), proofJsons };
+}
+
+/** ZIP の同梱ソースを、検証側と同じ関数で照合した状態 (proof の名前 → 状態) */
+async function sourceStatusesOfZip(blob: Blob): Promise<Record<string, string>> {
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  const names = Object.keys(zip.files);
+  const report = matchSubmissionSources({
+    proofs: await Promise.all(
+      names
+        .filter((name) => PROOF_NAME.test(name))
+        .map(async (path) => ({ path, ...JSON.parse(await zip.file(path)!.async('string')) }))
+    ),
+    sources: await Promise.all(
+      names
+        .filter(isSubmissionSourceEntry)
+        .map(async (path) => ({ path, bytes: await zip.file(path)!.async('uint8array') }))
+    ),
+  });
+  return Object.fromEntries(report.pairs.map((pair) => [pair.proofPath, pair.status]));
+}
+
+describe('ProofExporter notification scope after verification (#1184)', () => {
+  it.each([
+    ['ja', '証明3件の検証はOK', 'ソースや画像との照合は行っていません'],
+    ['en', 'Proofs verified: 3', 'not compared with the source files or images'],
+  ] as const)(
+    'says in %s that only the proofs were verified when the proofs are valid but two sources cannot be paired',
+    async (locale, verified, notCompared) => {
+      const { blob, proofJsons } = await submissionWithAmbiguousSources();
+      expect(await verdictsOfZip(blob)).toEqual([true, true, true]);
+      expect(await sourceStatusesOfZip(blob)).toEqual({
+        'main_proof.json': 'match',
+        'main_proof_1.json': 'ambiguous',
+        'main_1_proof.json': 'ambiguous',
+      });
+      useRealTranslations(locale);
+      const { exporter, notifications } = createExporter([]);
+
+      await (
+        exporter as unknown as { verifyAfterDownload: (proofJsons: readonly string[]) => Promise<void> }
+      ).verifyAfterDownload(proofJsons);
+
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0]).toContain(verified);
+      expect(notifications[0]).toContain(notCompared);
+    }
+  );
 });
 
 describe('ProofExporter.exportAllTabsAsZip ZIP name and empty session (#779)', () => {
