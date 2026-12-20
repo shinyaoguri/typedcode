@@ -106,6 +106,20 @@ describe('buildTestSnapshot', () => {
     });
   });
 
+  it.each(['legacy', 'typing-proof@1', 'typing-proof@2'])('reports the proof spec of a %s tab as it is', (spec) => {
+    const tab = {
+      id: 'a',
+      filename: 'f',
+      language: 'c',
+      content: '',
+      totalEvents: 0,
+      pendingCount: 0,
+      currentHash: null,
+    };
+
+    expect(buildTestSnapshot(source([{ ...tab, spec }], 'a'), 'ready').tabs[0]?.proofSpec).toBe(spec);
+  });
+
   it('reports no active tab and no tabs before the tab manager exists', () => {
     expect(buildTestSnapshot(null, 'initializing')).toEqual({ appState: 'initializing', activeTabId: null, tabs: [] });
   });

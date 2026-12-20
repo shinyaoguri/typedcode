@@ -31,6 +31,7 @@ const { setupStaticEventListeners } = await import('../StaticEventListeners.js')
 const { SessionContentRegistry } = await import('../../core/SessionContentRegistry.js');
 
 const record = vi.fn<(event: RecordEventInput) => void>();
+const nextEditGroup = vi.fn<() => number>();
 let contentRegistry: InstanceType<typeof SessionContentRegistry>;
 
 beforeAll(() => {
@@ -61,6 +62,7 @@ beforeAll(() => {
     },
     contentRegistry,
     eventRecorder: { record },
+    tabManager: { getActiveProof: () => ({ nextEditGroup }) },
     capabilities: {},
   };
   // 実物の配線を通す (ctx は使う部分だけの stub)
@@ -157,6 +159,16 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
       inputType: 'insertFromInternalPaste',
       data: 'int internal = 1;',
     });
+  });
+
+  // typing-proof@2 の contentChange は edit が必須 (#1175)。この記録は Monaco の変更イベントを通らない
+  it('stamps an internal paste with an edit numbered by the active proof', () => {
+    nextEditGroup.mockReturnValueOnce(7);
+    contentRegistry.registerCopiedContent('int numbered = 1;');
+
+    pasteInto(el('.native-edit-context'), 'int numbered = 1;');
+
+    expect(record.mock.calls[0]![0].edit).toEqual({ kind: 'unknown', group: 7, replacementSource: null });
   });
 
   // #732: 検索欄への貼り付けはコードを変えないので記録しない。置換欄は「すべて置換」で外部の文字列を

@@ -2,7 +2,7 @@
  * README Template (Japanese)
  * Template for the README.ja.md file included in exported ZIP archives
  *
- * proof の仕様 (typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937)。値の材料は `readmeProofSpec.ts`
+ * proof の仕様 (typing-proof@2 / typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
  */
 
 import {
@@ -10,6 +10,7 @@ import {
   formatIterations,
   formatPoswIterationsCell,
   formatProofFileLine,
+  poswProofSpecs,
   README_POSW_ITERATIONS,
   type ReadmeProofSpec,
 } from './readmeProofSpec.js';
@@ -22,7 +23,7 @@ export interface ReadmeTemplateParams {
   proofFiles: string[];
   /** 同梱した問題文 (#778。授業・課題で問題を読み込んだタブだけ)。空・省略なら節を出さない */
   problemFiles?: string[];
-  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら両方の仕様を説明する */
+  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら typing-proof@1 と legacy を説明する */
   proofSpecs?: ReadmeProofSpec[];
 }
 
@@ -33,6 +34,10 @@ export function generateReadmeJa(params: ReadmeTemplateParams): string {
   const proofFilesList = proofFiles.map((f, i) => formatProofFileLine(f, params.proofSpecs?.[i])).join('\n');
   const problemSection = formatProblemSection(params.problemFiles ?? []);
   const specs = describedProofSpecs(params.proofSpecs);
+  // PoSW を持つ仕様の proof が無い ZIP (typing-proof@2 だけ) では、PoSW の説明と反復数を出さない (#1175)
+  const poswSpecs = poswProofSpecs(specs);
+  const hasPosw = poswSpecs.length > 0;
+  const plusPosw = (index: string): string => (hasPosw ? ` + PoSW[${index}]` : '');
 
   return `# TypedCode 証明アーカイブ
 
@@ -68,30 +73,29 @@ TypedCodeは、記録されたイベントの整合性を保証するために�
 
 \`\`\`
 Event[0] ─┐
-          ├─► Hash[0] = SHA-256(Event[0] + PoSW[0])
+          ├─► Hash[0] = SHA-256(Event[0]${plusPosw('0')})
           │
-Event[1] ─┼─► Hash[1] = SHA-256(Event[1] + Hash[0] + PoSW[1])
+Event[1] ─┼─► Hash[1] = SHA-256(Event[1] + Hash[0]${plusPosw('1')})
           │
-Event[2] ─┼─► Hash[2] = SHA-256(Event[2] + Hash[1] + PoSW[2])
+Event[2] ─┼─► Hash[2] = SHA-256(Event[2] + Hash[1]${plusPosw('2')})
           │
    ...    │
           │
-Event[N] ─┴─► Hash[N] = SHA-256(Event[N] + Hash[N-1] + PoSW[N])
+Event[N] ─┴─► Hash[N] = SHA-256(Event[N] + Hash[N-1]${plusPosw('N')})
 \`\`\`
 
 各イベントのハッシュは以下に依存します：
 1. **イベントデータ** - 実際の操作（キーストローク、カーソル移動など）
 2. **前のハッシュ** - 直前のイベントのハッシュ
-3. **Proof of Sequential Work (PoSW)** - 各イベントに課す逐次のハッシュ計算 (作業時間や打鍵時刻の証明ではない)
-
+${formatPoswDependency(specs)}
 ### なぜ改竄が困難なのか
 
 | 攻撃シナリオ | 失敗する理由 |
 |-------------|-------------|
 | 単一イベントの改竄 | そのイベントのハッシュが変わり、以降すべてのハッシュが無効化 |
 | イベントの挿入/削除 | チェーンの連続性が破壊される |
-| チェーン全体の再計算 | 全イベント分の PoSW を順に計算し直す必要がある。それだけで防げるわけではないが、署名済みチェックポイントがあれば、作り直したチェーンはサーバーが署名したハッシュと一致しない |
-| タイムスタンプの偽造 | 隣接イベントとの順序と、署名済みチェックポイントのサーバー時刻で照合される (PoSW は時刻の根拠にならない) |
+| チェーン全体の再計算 | ${hasPosw ? '全イベント分の PoSW を順に計算し直す必要がある。それだけで防げるわけではないが、' : '計算し直すこと自体は防げないが、'}署名済みチェックポイントがあれば、作り直したチェーンはサーバーが署名したハッシュと一致しない |
+| タイムスタンプの偽造 | 隣接イベントとの順序と、署名済みチェックポイントのサーバー時刻で照合される${hasPosw ? ' (PoSW は時刻の根拠にならない)' : ''} |
 
 ---
 
@@ -139,7 +143,7 @@ Event[N] ─┴─► Hash[N] = SHA-256(Event[N] + Hash[N-1] + PoSW[N])
 ### 言語イベント
 | イベントタイプ | 説明 |
 |--------------|------|
-| \`languageSet\` | 言語の決定と変更（typing-proof@1 の proof だけ。検証器はここから言語の履歴を導く） |
+| \`languageSet\` | 言語の決定と変更（${specs.includes('typing-proof@2') ? 'typing-proof@1 と typing-proof@2' : 'typing-proof@1'} の proof だけ。検証器はここから言語の履歴を導く） |
 
 ---
 
@@ -206,7 +210,7 @@ ${formatProofStructureSection(specs)}
 
 1. **ハッシュチェーンの整合性**
    - イベント#0から開始
-   - 各イベントについて計算: \`SHA-256(event_data + previous_hash + posw)\`
+   - 各イベントについて計算: \`SHA-256(event_data + previous_hash${hasPosw ? ' + posw' : ''})\`
    - 保存されている\`hash\`値と比較
 
 2. **スクリーンショット検証**
@@ -227,7 +231,7 @@ TypedCodeの検証ページにアクセスし、証明JSONファイルをアッ�
 ## セキュリティに関する考慮事項
 
 ### 証明できること
-- 改ざん耐性: エクスポート後に、記録イベントのハッシュ対象の値 (種別・時刻・入力内容・位置など) を書き換えると SHA-256 ハッシュチェーン / PoSW の検証が失敗する (表示用の説明文など、ハッシュ対象外のフィールドの書き換えは検出しない)
+- 改ざん耐性: エクスポート後に、記録イベントのハッシュ対象の値 (種別・時刻・入力内容・位置など) を書き換えると SHA-256 ハッシュチェーン${hasPosw ? ' / PoSW ' : ''}の検証が失敗する (表示用の説明文など、ハッシュ対象外のフィールドの書き換えは検出しない)
 - エクスポートされた最終コードが記録された編集列と一致する（content replay）
 - 時刻アンカリング（署名チェックポイントがある場合のみ）: チェーンがサーバ署名時刻に存在していたこと
 
@@ -253,8 +257,7 @@ TypedCodeの検証ページにアクセスし、証明JSONファイルをアッ�
 | 項目 | 仕様 |
 |-----|-----|
 | ハッシュアルゴリズム | SHA-256 |
-| PoSW反復回数 | ${formatPoswIterationsCell(specs)} |
-| スクリーンショット形式 | JPEG（画質を落としたもの） |
+${hasPosw ? `| PoSW反復回数 | ${formatPoswIterationsCell(poswSpecs)} |\n` : ''}| スクリーンショット形式 | JPEG（画質を落としたもの） |
 | スクリーンショット間隔 | 30秒 |
 | 離脱中の撮影間隔 | 5秒 |
 | ストレージ | IndexedDB（ローカル） |
@@ -285,17 +288,85 @@ ${list}
 `;
 }
 
+/** 「各イベントのハッシュは以下に依存します」の PoSW の行 (#1175)。PoSW を持つ仕様の proof が無ければ出さない */
+function formatPoswDependency(specs: readonly ReadmeProofSpec[]): string {
+  if (poswProofSpecs(specs).length === 0) return '';
+  const exception = specs.includes('typing-proof@2') ? '。typing-proof@2 の proof には無い' : '';
+  return `3. **Proof of Sequential Work (PoSW)** - 各イベントに課す逐次のハッシュ計算 (作業時間や打鍵時刻の証明ではない${exception})\n`;
+}
+
 /**
  * 証明ファイルの構造の節 (#937)。入っている仕様ごとに例を書く。仕様は proof ごとに決まり、ファイルの
- * `kind` (typing-proof@1) / `version` (legacy 1.2.0) で見分ける。
+ * `kind` と `specVersion` (typing-proof@1 / @2) か、`version` (legacy 1.2.0) で見分ける。
  */
 function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string {
-  const intro =
-    specs.length > 1
-      ? '各`*_proof.json`の形式は proof ごとに決まり、次のどちらかです。typing-proof@1 は `kind: "typing-proof"` を、legacy 1.2.0 は `version: "1.2.0"` を持ちます。検証器は proof ごとに形式を見分けて検証します。\n'
-      : '各`*_proof.json`には以下が含まれます：\n';
-  const blocks = specs.map((spec) => (spec === 'typing-proof@1' ? typingProofV1Block() : legacyBlock()));
-  return [intro, ...blocks].join('\n');
+  return [formatProofStructureIntro(specs), ...specs.map(proofStructureBlock)].join('\n');
+}
+
+function formatProofStructureIntro(specs: readonly ReadmeProofSpec[]): string {
+  if (specs.length === 1) return '各`*_proof.json`には以下が含まれます：\n';
+  if (specs.includes('typing-proof@2')) {
+    return '各`*_proof.json`の形式は proof ごとに決まり、次のどれかです。typing-proof@1 と typing-proof@2 は `kind: "typing-proof"` と、版を表す `specVersion` を、legacy 1.2.0 は `version: "1.2.0"` を持ちます。検証器は proof ごとに形式を見分けて検証します。\n';
+  }
+  return '各`*_proof.json`の形式は proof ごとに決まり、次のどちらかです。typing-proof@1 は `kind: "typing-proof"` を、legacy 1.2.0 は `version: "1.2.0"` を持ちます。検証器は proof ごとに形式を見分けて検証します。\n';
+}
+
+function proofStructureBlock(spec: ReadmeProofSpec): string {
+  switch (spec) {
+    case 'typing-proof@2':
+      return typingProofV2Block();
+    case 'typing-proof@1':
+      return typingProofV1Block();
+    case 'legacy':
+      return legacyBlock();
+  }
+}
+
+function typingProofV2Block(): string {
+  return `### typing-proof@2
+
+言語の決定と変更（\`languageSet\`）と、編集の原因の申告（\`contentChange\` の \`edit\`）をハッシュチェーンに記録し、形式の識別子（\`kind\`・\`specVersion\`）を最初と最後のハッシュに結び付けます。
+
+\`\`\`json
+{
+  "kind": "typing-proof",
+  "specVersion": 2,
+  "mode": "casual",
+  "language": "c",
+  "typingProofHash": "最終証明ハッシュ...",
+  "typingProofData": {
+    "initialEventChainHash": "チェーンの起点...",
+    "finalEventChainHash": "チェーンハッシュ...",
+    "finalContentHash": "コンテンツハッシュ...",
+    "fingerprintHash": "デバイスフィンガープリント...",
+    "nonce": "ランダムノンス...",
+    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
+  },
+  "proof": {
+    "totalEvents": 1234,
+    "finalHash": "最終イベントハッシュ...",
+    "startTime": 1705312200000,
+    "endTime": 1705315800000,
+    "events": [
+      {
+        "sequence": 0,
+        "type": "humanAttestation",
+        "hash": "イベント0のハッシュ...",
+        "previousHash": "チェーンの起点...",
+        "data": { ... }
+      },
+      { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
+      { "sequence": 2, "type": "contentChange", "edit": { "kind": "...", "group": 1, "replacementSource": null }, ... },
+      ...
+    ]
+  },
+  "fingerprint": { "hash": "デバイスハッシュ...", "components": { ... } },
+  "checkpoints": [ ... ],
+  "filename": "example.c",
+  "content": "// ソースコード..."
+}
+\`\`\`
+`;
 }
 
 function typingProofV1Block(): string {
