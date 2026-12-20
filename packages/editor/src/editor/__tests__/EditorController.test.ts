@@ -147,6 +147,24 @@ describe('EditorController before-change callback (#908)', () => {
   });
 });
 
+describe('EditorController pending cut (#1210)', () => {
+  it('records a pending cut after the before-change callback and before any change in the event', () => {
+    const fake = fakeEditor();
+    const calls: string[] = [];
+    const controller = new EditorController({
+      operationDetector: new OperationDetector(),
+      onContentChange: (event) => calls.push(`record:${event.data}`),
+    });
+    controller.setRecordPendingCutCallback(() => calls.push('cut'));
+    controller.setBeforeChangeCallback(() => calls.push('before'));
+    controller.attach(fake.editor);
+
+    fake.emit([change(0, 0, 'a'), change(5, 0, 'b')]);
+
+    expect(calls).toEqual(['before', 'cut', 'record:a', 'record:b']);
+  });
+});
+
 describe('EditorController edit groups (#1175)', () => {
   /** 番号を 1 から順に返す供給元と、記録された edit を集める controller */
   function controllerWith(source: (() => number | undefined) | null) {

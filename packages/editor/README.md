@@ -71,7 +71,7 @@ npm run preview
 ```
 User Action
     ↓
-InputDetector (paste/drop 検出)
+InputDetector (paste/drop 検出) / CopyDetector (コピー・切り取りの検出)
     ↓
 OperationDetector (Monaco 変更イベント → 操作種別。IME の composition 系は CompositionTracker が composition に対応付けた編集にだけ付ける)
     ↓
@@ -105,12 +105,12 @@ UI をブロックせずにイベントを記録します。
 
 外部からの貼り付け (Ctrl+V) と、同一セッション内の自己コピーを区別します。
 
-1. タイプされたコンテンツは `SessionContentRegistry` に登録
-2. ペースト発生時、貼り付けテキストを登録済みコンテンツと照合
+1. エディタの中でコピー・切り取りした文字列 (クリップボードに入ったものと同じ) を `SessionContentRegistry` に登録し、`copyOperation` として証明に記録。切り取りは、本文から消す編集より前に記録
+2. ペースト発生時、貼り付けテキストを、登録済みの文字列と、開いている全タブの今の本文に照合 (改行コードの違いは無視)
 3. 一致 → `insertFromInternalPaste` (許可、ピュアタイピングを破らない)
 4. 不一致 → `insertFromPaste` (禁止、外部入力としてマーク)
 
-これにより、自身がタイプしたコードのコピー＆ペーストはペナルティなしで許容されます。
+これにより、自身がタイプしたコードのコピー＆ペーストは、元を消した後や切り取った後でも、ペナルティなしで許容されます。検索・置換の窓の入力欄、定義を覗く窓、エディタの外 (ターミナル・問題パネルなど) でのコピーは登録も記録もしません。
 
 ### 署名付きチェックポイント (時刻アンカリング)
 

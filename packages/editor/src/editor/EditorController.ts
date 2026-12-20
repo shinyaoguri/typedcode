@@ -58,12 +58,16 @@ export interface EditorControllerOptions {
 /** 内容変更を記録する直前に呼ぶコールバック (#908) */
 export type BeforeChangeCallback = () => void;
 
+/** まだ記録していない切り取りを記録する (#1210) */
+export type RecordPendingCutCallback = () => void;
+
 export class EditorController {
   private operationDetector: OperationDetector;
   private compositionTracker: CompositionTracker | null;
   private onContentChange: ContentChangeCallback | null;
   private onAfterChange: (() => void) | null;
   private onBeforeChange: BeforeChangeCallback | null = null;
+  private recordPendingCut: RecordPendingCutCallback | null = null;
   private nextEditGroup: EditGroupSource | null = null;
   private beforeReplace: BeforeReplaceCallback | null = null;
   private debug: boolean;
@@ -100,6 +104,14 @@ export class EditorController {
    */
   setBeforeChangeCallback(callback: BeforeChangeCallback | null): void {
     this.onBeforeChange = callback;
+  }
+
+  /**
+   * 切り取りを記録するコールバックを設定 (#1210)。内容変更 1 回につき、`setBeforeChangeCallback` のものの後、どの change を
+   * `onContentChange` に渡すよりも先に、同期で 1 回呼ぶ。切り取った文字列の記録は、それを本文から消す編集より前に並べる
+   */
+  setRecordPendingCutCallback(callback: RecordPendingCutCallback): void {
+    this.recordPendingCut = callback;
   }
 
   /**
@@ -153,6 +165,7 @@ export class EditorController {
    */
   private handleContentChange(e: monaco.editor.IModelContentChangedEvent): void {
     this.onBeforeChange?.();
+    this.recordPendingCut?.();
     const group = this.nextEditGroup?.();
     const kind = editKindOf(e);
     const replacementSource =
@@ -204,6 +217,7 @@ export class EditorController {
     this.onContentChange = null;
     this.onAfterChange = null;
     this.onBeforeChange = null;
+    this.recordPendingCut = null;
     this.nextEditGroup = null;
     this.beforeReplace = null;
   }

@@ -500,7 +500,6 @@ export const ja: TranslationKeys = {
     paste: '外部ペースト: ${length}文字',
     internalPaste: '内部ペースト: ${length}文字',
     drop: 'ドロップ: ${length}文字',
-    copy: 'コピー: ${length}文字',
     selectionClear: '選択解除',
     selectionCount: '${count}文字選択',
     terminalInput: 'ターミナル入力',

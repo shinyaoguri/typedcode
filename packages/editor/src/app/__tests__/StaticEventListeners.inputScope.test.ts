@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 外部入力 (paste / drop / copy) の検出範囲のテスト (#697)。
+ * 外部入力 (paste / drop) とコピー (copy / cut) の検出範囲のテスト (#697 / #1210)。
  *
  * コードの外部入力判定に渡すのは、コード編集領域 (Monaco に渡したコンテナ) が target のイベントだけ。
  * ターミナル (xterm の textarea) やエディタ外のフォームへの貼り付けから externalInput / contentChange を
@@ -36,6 +36,10 @@ const nextEditGroup = vi.fn<() => number>();
 let proofSpec: string;
 let findWidgetReadable: boolean;
 let contentRegistry: InstanceType<typeof SessionContentRegistry>;
+/** 記録先のタブの本文の改行 */
+let eol: string;
+/** EditorController が、編集を記録する直前に呼ぶもの */
+let recordPendingCut: () => void;
 
 beforeAll(() => {
   // index.html と同じ包含関係: エディタ領域 (.workbench) の中に Monaco のコンテナ (#editor。中に入力要素の
@@ -62,6 +66,8 @@ beforeAll(() => {
     editor: {
       getPosition: () => ({ lineNumber: 1, column: 1 }),
       getContainerDomNode: () => editorContainer,
+      getDomNode: () => editorContainer.firstElementChild,
+      getModel: () => ({ getEOL: () => eol }),
       // ドロップをコードに入れる側 (app-ui の externalTextDrop.ts) の分。ここでは記録だけを見るので、何も入れない
       createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
       getRawOptions: () => ({}),
@@ -69,6 +75,11 @@ beforeAll(() => {
     },
     contentRegistry,
     eventRecorder: { record },
+    editorController: {
+      setRecordPendingCutCallback: (callback: () => void) => {
+        recordPendingCut = callback;
+      },
+    },
     tabManager: { getActiveProof: () => ({ nextEditGroup, spec: proofSpec }) },
     trackers: {
       findReplace: {
@@ -88,6 +99,7 @@ beforeEach(() => {
   handleTemplateDrop.mockClear();
   proofSpec = 'typing-proof@1';
   findWidgetReadable = true;
+  eol = '\n';
 });
 
 function el(selector: string): HTMLElement {
@@ -116,31 +128,14 @@ function dropInto(target: HTMLElement, text: string, file?: File): void {
   target.dispatchEvent(event);
 }
 
-/** target の中の文字列を選択してから copy を発火する (InputDetector は window.getSelection で読む) */
-function copyFrom(target: HTMLElement, text: string): void {
-  target.textContent = text;
-  const range = document.createRange();
-  range.selectNodeContents(target);
-  const selection = window.getSelection()!;
-  selection.removeAllRanges();
-  selection.addRange(range);
-  target.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true }));
-  selection.removeAllRanges();
-}
-
 /**
- * textarea の中の文字列を選択して copy を発火する。Chromium の window.getSelection() は focus 中の
- * textarea の選択を文字列で返す (e2e の find-widget-paste.spec.ts で確かめる) ので、ここでもそれに寄せる
+ * target が `text` をクリップボードへ書く copy / cut を発火する。ブラウザの既定のコピー (検索欄・ターミナルの外など) では
+ * イベントの中のデータは空だが、書いてあっても範囲の外なら拾わないことを見る
  */
-function copyFromInput(input: HTMLTextAreaElement, text = input.value): void {
-  input.value = text;
-  const original = window.getSelection;
-  window.getSelection = () => ({ toString: () => text }) as Selection;
-  try {
-    input.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true }));
-  } finally {
-    window.getSelection = original;
-  }
+function copyFrom(target: HTMLElement, text: string, type: 'copy' | 'cut' = 'copy'): void {
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', text);
+  target.dispatchEvent(new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true }));
 }
 
 describe('setupStaticEventListeners: external input scope (#697)', () => {
@@ -246,22 +241,18 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
   it.each([
     ['find', '.find-part textarea'],
     ['replace', '.replace-part textarea'],
-  ])('does not launder external text copied from the %s input into an internal paste', (_label, selector) => {
+  ])('does not launder external text copied or cut from the %s input into an internal paste', (_label, selector) => {
     pasteInto(el(selector), 'LAUNDERED_VIA_WIDGET');
-    copyFromInput(el(selector) as HTMLTextAreaElement, 'LAUNDERED_VIA_WIDGET');
     record.mockClear();
+    copyFrom(el(selector), 'LAUNDERED_VIA_WIDGET');
+    copyFrom(el(selector), 'LAUNDERED_VIA_WIDGET', 'cut');
+    expect(record).not.toHaveBeenCalled();
 
     pasteInto(el('.native-edit-context'), 'LAUNDERED_VIA_WIDGET');
 
     expect(contentRegistry.isInternalContent('LAUNDERED_VIA_WIDGET')).toBe(false);
     expect(record).toHaveBeenCalledTimes(1);
     expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
-  });
-
-  it('records no copyOperation for a copy made in the find widget inputs', () => {
-    copyFromInput(el('.find-part textarea') as HTMLTextAreaElement, 'SEARCH_TERM_COPY');
-
-    expect(record).not.toHaveBeenCalled();
   });
 
   it('records a drop on the editor area outside Monaco once as externalInput / insertFromDrop', () => {
@@ -298,18 +289,45 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
   });
 
   it('does not treat text copied outside the editor as internal content for a later paste into the editor', () => {
-    copyFrom(el('.xterm-rows'), 'TERMINAL_OUTPUT');
+    copyFrom(el('.xterm-helper-textarea'), 'TERMINAL_OUTPUT');
     expect(record).not.toHaveBeenCalled();
 
     pasteInto(el('.native-edit-context'), 'TERMINAL_OUTPUT');
     expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
   });
 
-  it('registers and records a copy made inside the Monaco container', () => {
-    copyFrom(el('.view-lines'), 'COPIED_IN_EDITOR');
+  it.each(['copy', 'cut'] as const)('records a %s in the code as a copyOperation whose text is internal', (type) => {
+    copyFrom(el('.native-edit-context'), `INSIDE_${type}`, type);
 
     expect(record).toHaveBeenCalledTimes(1);
-    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'copyOperation', data: 'COPIED_IN_EDITOR' });
-    expect(contentRegistry.isInternalContent('COPIED_IN_EDITOR')).toBe(true);
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'copyOperation', data: `INSIDE_${type}` });
+    expect(contentRegistry.isInternalContent(`INSIDE_${type}`)).toBe(true);
+  });
+
+  it('records a cut when the edit that removes it is about to be recorded inside the cut event', () => {
+    let recordedBeforeEdit = 0;
+    const input = el('.native-edit-context');
+    const removeText = () => {
+      recordPendingCut();
+      recordedBeforeEdit = record.mock.calls.length;
+    };
+    input.addEventListener('cut', removeText, { once: true });
+
+    copyFrom(input, 'CUT_IN_EDITOR', 'cut');
+
+    expect(recordedBeforeEdit).toBe(1);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  // Monaco は本文が LF でも、Windows ではクリップボードへ CRLF で書く。検証側は本文の部分文字列かを見る (#1210)
+  it.each([
+    ['\n', 'int a;\nint b;\n'],
+    ['\r\n', 'int a;\r\nint b;\r\n'],
+  ])('records a copy with the line breaks of the code (%j), not of the clipboard', (modelEol, data) => {
+    eol = modelEol;
+
+    copyFrom(el('.native-edit-context'), 'int a;\r\nint b;\r\n');
+
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'copyOperation', data, rangeLength: data.length });
   });
 });

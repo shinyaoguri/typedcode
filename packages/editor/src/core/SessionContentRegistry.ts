@@ -11,6 +11,12 @@
  */
 export type GetAllContentsCallback = () => string[];
 
+/**
+ * 改行の違いを除いて比べるための形 (#1210)。本文が LF でも、Windows のクリップボードでは CRLF になる (Monaco が書くときと、
+ * ブラウザが OS へ渡すとき)
+ */
+const withoutEolDifference = (text: string): string => text.replace(/\r\n?/g, '\n');
+
 export class SessionContentRegistry {
   private copiedContent: Set<string> = new Set();
   private getAllContents: GetAllContentsCallback | null = null;
@@ -31,7 +37,7 @@ export class SessionContentRegistry {
    */
   registerCopiedContent(content: string): void {
     if (!content) return;
-    this.copiedContent.add(content);
+    this.copiedContent.add(withoutEolDifference(content));
 
     // エントリ数制限
     if (this.copiedContent.size > this.MAX_COPIED_ENTRIES) {
@@ -49,9 +55,10 @@ export class SessionContentRegistry {
    */
   isInternalContent(content: string): boolean {
     if (!content) return false;
+    const searched = withoutEolDifference(content);
 
     // コピーされたコンテンツと完全一致するかチェック（高速パス）
-    if (this.copiedContent.has(content)) {
+    if (this.copiedContent.has(searched)) {
       return true;
     }
 
@@ -59,7 +66,7 @@ export class SessionContentRegistry {
     if (this.getAllContents) {
       const allContents = this.getAllContents();
       for (const tabContent of allContents) {
-        if (tabContent?.includes(content)) {
+        if (tabContent && withoutEolDifference(tabContent).includes(searched)) {
           return true;
         }
       }
