@@ -397,6 +397,8 @@ export interface VerifyTranslationKeys {
       fullscreenChange: string;
       environmentProbe: string;
       examOpened: string;
+      languageSet: string;
+      reflectionNote: string;
       searchPerformed: string;
       replacePerformed: string;
       screenshotFailed: string;
