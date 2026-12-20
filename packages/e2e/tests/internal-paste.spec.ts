@@ -42,6 +42,8 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
   }) => {
     const OWN = 'int a;\r\nint b;';
     const OUTSIDE = 'int x;\r\nint y;';
+    // 開いているどれかのタブに同じ文字列があると、外部から貼っても内部の貼り付けと記録されるので、タブごとに変える
+    const OUTSIDE_ELSEWHERE = 'int p;\r\nint q;';
     const editor = await ClipboardEditor.open(page, spec);
     const { app } = editor;
 
@@ -67,8 +69,8 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
 
     // 4 つ目: エディタの外の 2 行だけを貼る
     await app.addTab();
-    await app.pasteExternalText(OUTSIDE);
-    await editor.expectCode(OUTSIDE);
+    await app.pasteExternalText(OUTSIDE_ELSEWHERE);
+    await editor.expectCode(OUTSIDE_ELSEWHERE);
 
     const tabs = (await app.snapshot()).tabs;
     expect(tabs.map((tab) => tab.proofSpec)).toEqual([spec, spec, spec, spec]);

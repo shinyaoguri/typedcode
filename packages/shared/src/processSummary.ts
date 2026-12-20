@@ -66,7 +66,8 @@ export interface ProcessKeyMoment {
  * - `pure-typing`: 崩したものが無い
  * - `external`: 外部からの入力の記録か、内部貼り付けの記録の無い一括挿入
  * - `unverified-internal-paste`: 崩したのはどれも、内部貼り付けの記録はあるが、この証明だけでは出所を確認できない挿入。
- *   別のタブの自分のコードのことも、申告が偽のこともある。外部の入力とも、確認済みとも書かない
+ *   別のタブの自分のコードのことも、別のタブに外部から貼ってあったもののことも、申告が偽のこともある。外部の入力とも、
+ *   確認済みとも書かない
  * - `mixed`: 上の 2 つの両方
  */
 export type InputOrigin = 'pure-typing' | 'external' | 'unverified-internal-paste' | 'mixed';

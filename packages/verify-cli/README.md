@@ -202,7 +202,7 @@ Anchoring:   VERIFIED (12 signed checkpoints, 100.0% coverage)
 `Pure Typing` は参考情報で、合否に影響しません。`NO` のときは理由を書き分けます。
 
 - `NO` だけのときは、外部からの貼り付け・ドロップの記録か、記録の無い一括挿入があります
-- `NO (internal paste recorded, origin cannot be verified from this proof alone)` は、エディタ内のコピーを貼ったという記録はあるが、貼った文字列がこの proof の中に見つからないという意味です。proof は 1 つのタブの記録なので、別のタブで自分が書いたコードを貼るとこうなります。記録は書き出した側の申告なので、自分のコードだと確かめたことにはなりません
+- `NO (internal paste recorded, origin cannot be verified from this proof alone)` は、エディタ内のコピーを貼ったという記録はあるが、貼った文字列がこの proof の中に見つからないという意味です。proof は 1 つのタブの記録なので、別のタブで自分が書いたコードを貼るとこうなります。別のタブに外部から貼ってあったコードを、もう一度貼ったときも同じです。記録は書き出した側の申告でもあるので、自分のコードだと確かめたことにはなりません
 - 両方あれば `NO (external input present, internal paste recorded, …)` と出します
 - `Internal pastes whose source text is in this proof: N` は、貼った文字列がこの proof の中にあった内部貼り付けの回数です
 
