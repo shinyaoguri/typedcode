@@ -15,9 +15,15 @@ describe('EVENT_CATEGORIES と EVENT_CATEGORY_MAP の対応 (#1194)', () => {
   it('EVENT_CATEGORY_MAP の全イベント型が、同じ分類にちょうど 1 回ずつ出る', () => {
     for (const [type, category] of Object.entries(EVENT_CATEGORY_MAP)) {
       const holders = EVENT_CATEGORIES.filter((c) => (c.events as string[]).includes(type));
-      expect(holders.map((c) => c.id), type).toEqual([category]);
+      expect(
+        holders.map((c) => c.id),
+        type
+      ).toEqual([category]);
       const info = EVENT_CATEGORIES.find((c) => c.id === category);
-      expect((info?.events as string[]).filter((e) => e === type), type).toHaveLength(1);
+      expect(
+        ((info?.events ?? []) as string[]).filter((e) => e === type),
+        type
+      ).toHaveLength(1);
     }
   });
 
@@ -46,7 +52,7 @@ describe('ChartEventSelector の一覧 (#1194)', () => {
 
   function item(category: string, label: string): HTMLInputElement {
     const el = [...dropdown.querySelectorAll(`[data-category="${category}"] .event-item`)].find(
-      (i) => i.querySelector('.event-item-label')?.textContent === label,
+      (i) => i.querySelector('.event-item-label')?.textContent === label
     );
     expect(el, `${category}/${label}`).toBeTruthy();
     return el!.querySelector('input') as HTMLInputElement;
