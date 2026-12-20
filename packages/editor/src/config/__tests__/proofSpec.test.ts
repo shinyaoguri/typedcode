@@ -22,6 +22,12 @@ describe('decideNewTabProofSpec', () => {
     );
   });
 
+  it('keeps an exam-package@1 tab on typing-proof@1 when the dev override says typing-proof@2', () => {
+    expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@1', devOverride: 'typing-proof@2' })).toBe(
+      'typing-proof@1'
+    );
+  });
+
   it('lets a legacy package force legacy even when the dev override says typing-proof@1', () => {
     expect(decideNewTabProofSpec({ examPackageFormat: 'legacy', devOverride: 'typing-proof@1' })).toBe('legacy');
   });
@@ -32,7 +38,9 @@ describe('parseProofSpecOverride', () => {
     expect(parseProofSpecOverride('typing-proof@1')).toBe('typing-proof@1');
     expect(parseProofSpecOverride('v1')).toBe('typing-proof@1');
     expect(parseProofSpecOverride('legacy')).toBe('legacy');
-    expect(parseProofSpecOverride('typing-proof@2')).toBeNull();
+    expect(parseProofSpecOverride('typing-proof@2')).toBe('typing-proof@2');
+    expect(parseProofSpecOverride('v2')).toBe('typing-proof@2');
+    expect(parseProofSpecOverride('typing-proof@3')).toBeNull();
     expect(parseProofSpecOverride(null)).toBeNull();
   });
 });
@@ -52,6 +60,14 @@ describe('resolveNewTabProofSpec (dev build)', () => {
     window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
     window.history.replaceState(null, '', '/?tcProofSpec=typing-proof@1');
     expect(resolveNewTabProofSpec()).toBe('typing-proof@1');
+  });
+
+  it('creates typing-proof@2 tabs only while the URL asks for them (#1175)', () => {
+    window.history.replaceState(null, '', '/casual?tcProofSpec=typing-proof@2');
+    const overridden = resolveNewTabProofSpec();
+    window.history.replaceState(null, '', '/casual');
+
+    expect([overridden, resolveNewTabProofSpec()]).toEqual(['typing-proof@2', 'typing-proof@1']);
   });
 
   it('falls back to typing-proof@1 with no override', () => {

@@ -6,6 +6,7 @@
 import type { AppContext } from '../core/AppContext.js';
 import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode/shared';
 import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
+import { unknownEdit } from '../editor/unknownEdit.js';
 import { InputDetector } from '../tracking/InputDetector.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
@@ -156,7 +157,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
         showNotification(message, 'language-not-allowed');
         return;
       }
-      // typing-proof@1 のタブは言語の変更を languageSet として記録する (#935。guard を通った後。legacy は何もしない)
+      // typing-proof@1 / @2 のタブは言語の変更を languageSet として記録する (#935。guard を通った後。legacy は何もしない)
       if (requested !== previousLanguage) ctx.eventRecorder?.recordLanguageSet(activeTab.id, requested);
       ctx.tabUIController?.updateUI();
       showLanguageDescriptionInTerminal(ctx, target.value);
@@ -204,6 +205,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
         showNotification(t('notifications.internalPasteDetected', { length: detectedEvent.data.length }));
 
         if (position) {
+          // Monaco の変更イベントを通らない編集なので、ここで番号を取る (#1175)
+          const group = ctx.tabManager?.getActiveProof()?.nextEditGroup();
           const event: RecordEventInput = {
             type: 'contentChange',
             inputType: 'insertFromInternalPaste',
@@ -216,6 +219,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
               endColumn: position.column,
             },
             description: t('notifications.internalPasteDetected', { length: detectedEvent.data.length }),
+            ...(group !== undefined && { edit: unknownEdit(group) }),
           };
 
           ctx.eventRecorder?.record(event);

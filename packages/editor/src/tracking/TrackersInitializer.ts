@@ -155,6 +155,8 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
   trackers.cursor.attach(editor);
 
   // EditorController - エディタコンテンツ変更の追跡
+  // 編集の番号は、記録先 (recordEvent がいま書くタブ) の proof から取る (#1175)
+  editorController.setEditGroupSource(() => ctx.tabManager?.getActiveProof()?.nextEditGroup());
   editorController.setContentChangeCallback((event) => {
     recordEvent({
       type: event.type,
@@ -169,6 +171,7 @@ export function initializeTrackers(options: TrackersInitializerOptions): void {
       ...(event.insertedText && { insertedText: event.insertedText }),
       ...(event.insertLength && { insertLength: event.insertLength }),
       ...(event.deleteDirection && { deleteDirection: event.deleteDirection }),
+      ...(event.edit && { edit: event.edit }),
     });
   });
   editorController.setAfterChangeCallback(() => {

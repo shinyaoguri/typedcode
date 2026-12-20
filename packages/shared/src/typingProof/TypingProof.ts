@@ -9,7 +9,6 @@
 import type {
   RecordEventInput,
   RecordEventResult,
-  EventHashData,
   StoredEvent,
   SignatureData,
   ExportedProof,
@@ -36,8 +35,9 @@ import type {
   TypingProofV1AnchorSource,
   TypingProofV1Context,
   ExportedProofV1,
-  ExamProofBlockV1,
-  CheckpointDataV1,
+  TypingProofV2AnchorSource,
+  TypingProofV2Context,
+  ExportedProofV2,
 } from '../types.js';
 import { PROOF_FORMAT_VERSION } from '../version.js';
 import { buildExamProofBlock } from '../exam/examPackage.js';
@@ -51,33 +51,31 @@ import { isAllowedInputType, isProhibitedInputType } from './InputTypeValidator.
 import { evaluatePureTyping } from './structuralEdit.js';
 import { waitForQueueDrain, type QueueDrainOptions, type QueueDrainResult } from './queueDrain.js';
 import { sharedDebugLog } from '../utils/debug.js';
-import { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V1_EVENT_TYPES } from '../specs/eventTypes.js';
 import {
   CONTENT_EVENT_TYPES_V1,
-  EXAM_PACKAGE_SPEC_V1,
   LANGUAGE_PATTERN_V1,
   LANGUAGE_SET_EVENT_TYPE_V1,
-  MAX_IDENTIFIER_LENGTH_V1,
-  POSW_ITERATIONS_V1,
-  SIGNATURE_ALGORITHM_V1,
   TYPING_PROOF_SPEC_V1,
-  canonicalizeV1,
   computeContentHashV1,
-  computeEventHashV1,
-  computeFinalHashV1,
   computeFingerprintHashV1,
-  computePoswSeedInputV1,
-  computeRootV1,
   deriveLanguageHistoryV1,
   isPlainObjectV1,
-  validateSessionTokenPayloadV1,
-  validateSignedCheckpointPayloadV1,
   type FinalHashInputV1,
   type ProofModeV1,
-  type RootAnchorV1,
   type SignedCheckpointPayloadV1,
   type SignedEnvelopeV1,
 } from '../specs/typingProofV1/index.js';
+import { TYPING_PROOF_SPEC_V2, type SignedCheckpointPayloadV2 } from '../specs/typingProofV2/index.js';
+import {
+  CONTEXT_FIELDS,
+  WRITER_SPECS,
+  randomHex,
+  writerSpecOfState,
+  type TaggedProofContext,
+  type TaggedWriterSpec,
+  type UnsealedEvent,
+  type WriterSpec,
+} from './writerSpecs.js';
 
 /**
  * イベントがチェーンに確定した (events に push された) ときの通知 (#877)。
@@ -85,9 +83,8 @@ import {
  */
 export type EventCommittedHook = (event: StoredEvent, index: number) => void;
 
-const LEGACY_EVENT_TYPE_SET: ReadonlySet<string> = new Set(LEGACY_1_2_0_EVENT_TYPES);
-const V1_EVENT_TYPE_SET: ReadonlySet<string> = new Set(TYPING_PROOF_V1_EVENT_TYPES);
-const V1_CONTENT_EVENT_TYPE_SET: ReadonlySet<string> = new Set(CONTENT_EVENT_TYPES_V1);
+/** 内容を持つイベント (typing-proof@1 以降は、この前に `languageSet` が要る。@1 と @2 で同じ) */
+const CONTENT_EVENT_TYPE_SET: ReadonlySet<string> = new Set(CONTENT_EVENT_TYPES_V1);
 
 /** `initializeV1` の引数 (#914) */
 export interface InitializeV1Options {
@@ -101,6 +98,12 @@ export interface InitializeV1Options {
   anchor: TypingProofV1AnchorSource;
   /** 外部から提供された PoSW Worker (symlinked パッケージ対応) */
   externalWorker?: Worker;
+}
+
+/** `initializeV2` の引数 (#1175)。typing-proof@2 は PoSW を持たないので Worker を受け取らない */
+export interface InitializeV2Options extends Pick<InitializeV1Options, 'mode' | 'fingerprintComponents'> {
+  /** root の anchor の元。`mode === 'exam'` ⇔ `anchor.type === 'exam'` */
+  anchor: TypingProofV2AnchorSource;
 }
 
 /**
@@ -119,103 +122,22 @@ function savedFingerprintOf(state: SerializedProofState): SerializedFingerprint 
 }
 
 /**
- * typing-proof@1 の proof に書き出す components (JSON を通した値)。fingerprintHash はこの値から求めるので、
+ * typing-proof@1 以降の proof に書き出す components (JSON を通した値)。fingerprintHash はこの値から求めるので、
  * 書き出した `fingerprint.components` から検証器が同じ hash を再計算できる (`undefined` の項目は書き出されない)
  */
-function writtenComponentsV1(components: FingerprintComponents): FingerprintComponents {
+function writtenComponents(components: FingerprintComponents): FingerprintComponents {
   return JSON.parse(JSON.stringify(components)) as FingerprintComponents;
 }
 
 /**
- * typing-proof@1 のイベントの `data` を、書き出される形 (JSON を通した値) にする (#935)。
+ * typing-proof@1 以降のイベントの `data` を、書き出される形 (JSON を通した値) にする (#935)。
  * editor の記録元は `flightTime: undefined` のように未設定の項目を持つ data を渡す。legacy の直列化は
- * `undefined` の項目を読み飛ばすが、typing-proof@1 の正準化は `undefined` を拒否する (曖昧さを残さない)。
+ * `undefined` の項目を読み飛ばすが、typing-proof@1 以降の正準化は `undefined` を拒否する (曖昧さを残さない)。
  * ハッシュに入れる値と、export・保存に残る値 (どちらも JSON) を同じにするため、記録の入口で `undefined` の項目を落とす。
  * `data` が無いイベント (`undefined`) はそのまま
  */
-function writtenEventDataV1(data: unknown): unknown {
+function writtenEventData(data: unknown): unknown {
   return data === undefined ? undefined : JSON.parse(JSON.stringify(data));
-}
-
-/** typing-proof@1 の未署名 cp の `contentHash`: `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex) */
-async function checkpointContentHashV1(event: StoredEvent): Promise<string> {
-  return computeContentHashV1(canonicalizeV1(event.data ?? null));
-}
-
-/** anchor の元から root の anchor (`RootAnchorV1`) を作る */
-function rootAnchorOfV1(anchor: TypingProofV1AnchorSource): RootAnchorV1 {
-  switch (anchor.type) {
-    case 'none':
-      return { type: 'none' };
-    case 'session':
-      return { type: 'session', serverNonce: anchor.serverNonce };
-    case 'exam':
-      return {
-        type: 'exam',
-        packageSpec: EXAM_PACKAGE_SPEC_V1,
-        packageHash: anchor.packageHash,
-        startToken: anchor.startToken,
-        problemId: anchor.problemId,
-        problemContentHash: anchor.problemContentHash,
-      };
-  }
-}
-
-/**
- * anchor の元のうち root に入らない項目を検査する (root に入る項目は `computeRootV1` が検査する)。
- * session は envelope の payload が session-token@1 の形で、その serverNonce が root に焼く値と同じこと。
- */
-function validateAnchorSourceV1(anchor: TypingProofV1AnchorSource): void {
-  if (anchor.type === 'session') {
-    const token = anchor.sessionStartToken;
-    if (!isPlainObjectV1(token)) throw new Error('typing-proof@1: sessionStartToken must be an envelope');
-    const payload = validateSessionTokenPayloadV1(token.payload);
-    if (token.algorithm !== SIGNATURE_ALGORITHM_V1 || typeof token.signature !== 'string') {
-      throw new Error('typing-proof@1: sessionStartToken envelope is malformed');
-    }
-    if (payload.serverNonce !== anchor.serverNonce) {
-      throw new Error('typing-proof@1: serverNonce does not match the session token payload');
-    }
-  } else if (anchor.type === 'exam') {
-    const isId = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && v.length <= MAX_IDENTIFIER_LENGTH_V1;
-    if (!isId(anchor.examId)) throw new Error('typing-proof@1: exam.examId is invalid');
-    if (anchor.variant !== null && !isId(anchor.variant)) throw new Error('typing-proof@1: exam.variant is invalid');
-  }
-}
-
-/** proof に載せる anchor の値 (session の token・exam の識別子)。none は何も載せない */
-function anchorProofFieldsV1(anchor: TypingProofV1AnchorSource): Pick<ExportedProofV1, 'sessionStartToken' | 'exam'> {
-  if (anchor.type === 'session') return { sessionStartToken: anchor.sessionStartToken };
-  if (anchor.type === 'exam') {
-    const exam: ExamProofBlockV1 = {
-      packageSpec: EXAM_PACKAGE_SPEC_V1,
-      examId: anchor.examId,
-      problemId: anchor.problemId,
-      variant: anchor.variant,
-      packageHash: anchor.packageHash,
-      problemContentHash: anchor.problemContentHash,
-      startToken: anchor.startToken,
-    };
-    return { exam };
-  }
-  return {};
-}
-
-/** `languageSet` の形 (data は `{language}` だけ、inputType と range 系は null) を満たすか */
-function isWellFormedLanguageSet(event: RecordEventInput): boolean {
-  const nullish = (v: unknown): boolean => v === undefined || v === null;
-  if (
-    !nullish(event.inputType) ||
-    !nullish(event.rangeOffset) ||
-    !nullish(event.rangeLength) ||
-    !nullish(event.range)
-  ) {
-    return false;
-  }
-  const data = event.data;
-  if (!isPlainObjectV1(data) || Object.keys(data).length !== 1) return false;
-  const language = data.language;
-  return typeof language === 'string' && LANGUAGE_PATTERN_V1.test(language);
 }
 
 export class TypingProof {
@@ -240,12 +162,14 @@ export class TypingProof {
   sessionStartToken: SessionStartToken | null = null;
 
   /**
-   * 記録の仕様 (#914)。既定は legacy 1.2.0 で、`initializeV1` か typing-proof@1 の状態の復元でだけ
-   * typing-proof@1 になる。1 つのインスタンスで仕様は混ぜない。
+   * 記録の仕様 (#914 / #1175)。既定は legacy 1.2.0 で、`initializeV1` / `initializeV2` か、その仕様の状態の復元でだけ
+   * 変わる。1 つのインスタンスで仕様は混ぜない。仕様ごとの違いは `writerSpecs.ts` の定義が持つ
    */
-  private writerSpec: ProofWriterSpec = 'legacy';
-  /** typing-proof@1 の mode と anchor の元。legacy では null */
-  private v1Context: TypingProofV1Context | null = null;
+  private writer: WriterSpec = WRITER_SPECS.legacy;
+  /** typing-proof@1 以降の mode と anchor の元 (`writer` の仕様のもの)。legacy では null */
+  private taggedContext: TaggedProofContext | null = null;
+  /** `nextEditGroup` が最後に返した番号と、記録・復元したイベントの `edit.group` の大きい方。まだ無ければ -1 */
+  private lastEditGroup = -1;
 
   private recordQueue: Promise<RecordEventResult> = Promise.resolve({ hash: '', index: -1, recorded: false });
   private queuedEventCount: number = 0;
@@ -300,10 +224,11 @@ export class TypingProof {
   }
 
   /**
-   * Web Workerを初期化
+   * Web Workerを初期化。PoSW を持たない仕様 (typing-proof@2) では何もしない (Worker を起動しない)
    * @param externalWorker - 外部から提供されたWorker（symlinkedパッケージ対応）
    */
   initWorker(externalWorker?: Worker): void {
+    if (this.writer.poswIterations === null) return;
     this.poswManager.initWorker(externalWorker);
   }
 
@@ -413,71 +338,114 @@ export class TypingProof {
    * @throws 既に初期化済み (仕様を混ぜない)、mode と anchor の組が合わない、anchor の値が仕様に合わない
    */
   async initializeV1(options: InitializeV1Options): Promise<void> {
+    this.initializeTagged(TYPING_PROOF_SPEC_V1, options, { mode: options.mode, anchor: options.anchor });
+    this.initWorker(options.externalWorker);
+    this.initialized = true;
+  }
+
+  /**
+   * 新仕様 typing-proof@2 で初期化する (#1175、system-spec §4.12)。`initializeV1` との違い:
+   *
+   * - root の anchor は session-token@2 か exam-package@2 だけ
+   * - PoSW を計算せず、Worker も起動しない。記録したイベントは `posw` のキーを持たない
+   * - `contentChange` は `edit` (編集の原因) が必須。`group` は `nextEditGroup` から取る
+   * - 最初のイベントにチェックポイントを作る
+   *
+   * @throws `initializeV1` と同じ
+   */
+  async initializeV2(options: InitializeV2Options): Promise<void> {
+    this.initializeTagged(TYPING_PROOF_SPEC_V2, options, { mode: options.mode, anchor: options.anchor });
+    this.initialized = true;
+  }
+
+  /** typing-proof@1 以降の root を確定し、以後の記録・export の仕様を決める */
+  private initializeTagged(
+    spec: Exclude<ProofWriterSpec, 'legacy'>,
+    options: Pick<InitializeV1Options, 'fingerprintComponents'>,
+    context: TaggedProofContext
+  ): void {
     if (this.initialized) {
-      throw new Error('TypingProof is already initialized (typing-proof@1 must start from a fresh instance)');
+      throw new Error(`TypingProof is already initialized (${spec} must start from a fresh instance)`);
     }
-    const context: TypingProofV1Context = { mode: options.mode, anchor: options.anchor };
-    validateAnchorSourceV1(context.anchor);
-    const components = writtenComponentsV1(options.fingerprintComponents);
+    const writer = WRITER_SPECS[spec];
+    const tagged = writer.tagged!;
+    tagged.validateAnchorSource(context.anchor);
+    const components = writtenComponents(options.fingerprintComponents);
     const fingerprintHash = computeFingerprintHashV1(components);
-    const nonce = this.randomHex(32);
-    const root = computeRootV1({
-      mode: context.mode,
-      fingerprintHash,
-      nonce,
-      anchor: rootAnchorOfV1(context.anchor),
-    });
+    const nonce = randomHex(this.hashChainManager, 32);
+    const root = tagged.computeRoot({ ...context, fingerprintHash, nonce });
 
     this.fingerprint = fingerprintHash;
     this.fingerprintComponents = components;
     this.initialHashNonce = nonce;
     this.hashChainManager.setCurrentHash(root);
-    this.applySpec(TYPING_PROOF_SPEC_V1, context);
+    this.applySpec(writer, context);
 
-    this.poswManager.initWorker(options.externalWorker);
-
-    sharedDebugLog(`[TypingProof] Initialized as typing-proof@1 (mode=${context.mode}, anchor=${context.anchor.type})`);
-
-    this.initialized = true;
+    sharedDebugLog(`[TypingProof] Initialized as ${spec} (mode=${context.mode}, anchor=${context.anchor.type})`);
   }
 
   /** 記録の仕様 (既定は legacy 1.2.0) */
   get spec(): ProofWriterSpec {
-    return this.writerSpec;
+    return this.writer.spec;
   }
 
-  /** typing-proof@1 の mode と anchor の元。legacy では null */
+  /** typing-proof@1 の mode と anchor の元。ほかの仕様では null */
   getTypingProofV1Context(): TypingProofV1Context | null {
-    return this.v1Context;
+    return this.writer.spec === TYPING_PROOF_SPEC_V1 ? (this.taggedContext as TypingProofV1Context | null) : null;
   }
 
-  /** 仕様を確定する。typing-proof@1 では未署名 cp の contentHash も仕様の式にする */
-  private applySpec(spec: ProofWriterSpec, context: TypingProofV1Context | null): void {
-    this.writerSpec = spec;
-    this.v1Context = context;
-    this.checkpointManager.setContentHasher(spec === TYPING_PROOF_SPEC_V1 ? checkpointContentHashV1 : null);
+  /** typing-proof@2 の mode と anchor の元 (#1175)。ほかの仕様では null */
+  getTypingProofV2Context(): TypingProofV2Context | null {
+    return this.writer.spec === TYPING_PROOF_SPEC_V2 ? (this.taggedContext as TypingProofV2Context | null) : null;
   }
 
-  /** typing-proof@1 でなければ throw し、その文脈を返す */
-  private requireV1(operation: string): TypingProofV1Context {
-    if (this.writerSpec !== TYPING_PROOF_SPEC_V1 || !this.v1Context) {
-      throw new Error(`${operation} is only available for typing-proof@1 (call initializeV1 first)`);
+  /** 仕様を確定する。チェックポイントの打ち方と、未署名 cp の contentHash の式も仕様で決まる */
+  private applySpec(writer: WriterSpec, context: TaggedProofContext | null): void {
+    this.writer = writer;
+    this.taggedContext = context;
+    this.checkpointManager.setContentHasher(writer.checkpointContentHasher);
+    this.checkpointManager.setCheckpointFirstEvent(writer.checkpointsFirstEvent);
+  }
+
+  /** typing-proof@1 以降でなければ throw し、その式と文脈を返す。`spec` を渡すと、その仕様だけを受ける */
+  private requireTagged(
+    operation: string,
+    spec?: Exclude<ProofWriterSpec, 'legacy'>
+  ): { tagged: TaggedWriterSpec; context: TaggedProofContext } {
+    const { tagged } = this.writer;
+    if (!tagged || !this.taggedContext || (spec !== undefined && this.writer.spec !== spec)) {
+      const initializer = spec === TYPING_PROOF_SPEC_V2 ? 'initializeV2' : 'initializeV1';
+      throw new Error(
+        spec === undefined
+          ? `${operation} is only available for typing-proof@1 and later (this proof records ${this.writer.spec})`
+          : `${operation} is only available for ${spec} (call ${initializer} first)`
+      );
     }
-    return this.v1Context;
+    return { tagged, context: this.taggedContext };
   }
 
-  /** legacy でなければ throw する (legacy の式で typing-proof@1 の状態を書き出さない) */
+  /** legacy でなければ throw する (legacy の式で typing-proof@1 以降の状態を書き出さない) */
   private requireLegacy(operation: string): void {
-    if (this.writerSpec !== 'legacy') {
-      throw new Error(`${operation} is only available for legacy 1.2.0 proofs (this proof records typing-proof@1)`);
+    if (this.writer.tagged) {
+      throw new Error(
+        `${operation} is only available for legacy 1.2.0 proofs (this proof records ${this.writer.spec})`
+      );
     }
   }
 
-  /** n byte の乱数の小文字 hex */
-  private randomHex(bytes: number): string {
-    const data = new Uint8Array(bytes);
-    crypto.getRandomValues(data);
-    return this.hashChainManager.arrayBufferToHex(data);
+  /**
+   * 編集の番号 (`edit.group`) の次の値。呼ぶたびに 1 ずつ増える。1 回の変更イベントにつき 1 回呼び、その変更イベントの
+   * 編集すべてに同じ番号を付ける (system-spec §4.12)。復元した記録では、残っているイベントと記録待ちの最大の番号の次から続く。
+   * `edit` を記録しない仕様でも呼んでよい (番号は記録に残らない)。`reset` でも戻さない (記録待ちの番号と重ねない)
+   */
+  nextEditGroup(): number {
+    this.lastEditGroup += 1;
+    return this.lastEditGroup;
+  }
+
+  /** 使われた `edit.group` を覚える (`nextEditGroup` がこれより後の番号を返す) */
+  private noteEditGroup(edit: RecordEventInput['edit']): void {
+    if (edit && edit.group > this.lastEditGroup) this.lastEditGroup = edit.group;
   }
 
   /**
@@ -565,14 +533,14 @@ export class TypingProof {
   }
 
   /**
-   * 言語の決定・変更を `languageSet` として記録する (typing-proof@1 だけ。#731、system-spec §4.11)。
+   * 言語の決定・変更を `languageSet` として記録する (typing-proof@1 以降だけ。#731、system-spec §4.11)。
    * 内容を持つ最初のイベントより前に 1 件以上要り、言語を変えるたびに 1 件足す。
    *
    * @throws legacy で呼んだ (legacy 1.2.0 の proof は `languageSet` を持たない)、`language` が
    *   `LANGUAGE_PATTERN_V1` に合わない
    */
   async recordLanguageSet(language: string): Promise<RecordEventResult> {
-    this.requireV1('recordLanguageSet');
+    this.requireTagged('recordLanguageSet');
     if (typeof language !== 'string' || !LANGUAGE_PATTERN_V1.test(language)) {
       throw new Error(`Invalid language for languageSet: ${JSON.stringify(language)}`);
     }
@@ -612,10 +580,10 @@ export class TypingProof {
   }
 
   /**
-   * PoSW反復回数を取得（固定値）
+   * PoSW反復回数を取得（仕様ごとの固定値）。PoSW を持たない仕様 (typing-proof@2) は null
    */
-  getPoSWIterations(): number {
-    return this.writerSpec === TYPING_PROOF_SPEC_V1 ? POSW_ITERATIONS_V1 : this.poswManager.getPoSWIterations();
+  getPoSWIterations(): number | null {
+    return this.writer.poswIterations;
   }
 
   /**
@@ -624,7 +592,7 @@ export class TypingProof {
    *
    * 2段階記録方式:
    * 1. イベントをpendingEventsに追加（即時、同期的）→ コールバックでsessionStorage保存
-   * 2. PoSW計算後にevents配列に追加、pendingEventsから削除
+   * 2. PoSW計算後 (PoSW を持たない仕様ではハッシュの計算後) にevents配列に追加、pendingEventsから削除
    *
    * @param event イベント入力データ
    * @param tabId タブID（Pending Event保存用、省略時は空文字）
@@ -639,10 +607,11 @@ export class TypingProof {
 
     // 仕様が許さないイベントは記録しない (fail-closed。#914)
     this.assertEventAllowedBySpec(event);
-    // typing-proof@1 は書き出される形の data をハッシュする (#935)。legacy の入力は変えない
-    if (this.writerSpec === TYPING_PROOF_SPEC_V1 && event.data !== undefined) {
-      event = { ...event, data: writtenEventDataV1(event.data) as RecordEventInput['data'] };
+    // typing-proof@1 以降は書き出される形の data をハッシュする (#935)。legacy の入力は変えない
+    if (this.writer.tagged && event.data !== undefined) {
+      event = { ...event, data: writtenEventData(event.data) as RecordEventInput['data'] };
     }
+    this.noteEditGroup(this.writer.recordsEdit ? event.edit : null);
 
     // キュー待ち数を増加
     this.queuedEventCount++;
@@ -665,6 +634,8 @@ export class TypingProof {
         insertLength: event.insertLength,
         deleteDirection: event.deleteDirection,
         selectedText: event.selectedText,
+        // edit を記録しない仕様では、渡されてもここで落とす (保存の形を変えない。#1175)
+        ...(this.writer.recordsEdit ? { edit: event.edit ?? null } : {}),
       },
       timestamp,
       sequence,
@@ -726,55 +697,27 @@ export class TypingProof {
   /**
    * 記録の仕様がこのイベントを許すか (#914)。許さなければ throw する (recordEvent は reject する)。
    *
-   * - legacy 1.2.0: 型が `LEGACY_1_2_0_EVENT_TYPES` にあること (`languageSet` は持たない)
-   * - typing-proof@1: 型が `TYPING_PROOF_V1_EVENT_TYPES` にあること、`languageSet` の形が正しいこと、
-   *   内容を持つイベントより前に `languageSet` が記録済みか記録待ちであること
+   * 1 件だけで決まる検査 (型の一覧・`languageSet` の形・typing-proof@2 の `edit` と `data`) は仕様の定義が持つ
+   * (`writerSpecs.ts` の `assertEvent`)。ここで足すのは、チェーンを見ないと決まらない検査: typing-proof@1 以降は、
+   * 内容を持つイベントより前に `languageSet` が記録済みか記録待ちであること
    */
   private assertEventAllowedBySpec(event: RecordEventInput): void {
-    if (this.writerSpec !== TYPING_PROOF_SPEC_V1) {
-      if (!LEGACY_EVENT_TYPE_SET.has(event.type)) {
-        throw new Error(`Event type ${String(event.type)} is not part of legacy 1.2.0 proofs`);
-      }
-      return;
-    }
-    if (!V1_EVENT_TYPE_SET.has(event.type)) {
-      throw new Error(`Event type ${String(event.type)} is not part of typing-proof@1`);
-    }
-    if (event.type === LANGUAGE_SET_EVENT_TYPE_V1) {
-      if (!isWellFormedLanguageSet(event))
-        throw new Error('languageSet must carry only {language} (see recordLanguageSet)');
-      return;
-    }
+    this.writer.assertEvent(event);
     if (
-      V1_CONTENT_EVENT_TYPE_SET.has(event.type) &&
+      this.writer.tagged &&
+      CONTENT_EVENT_TYPE_SET.has(event.type) &&
       !this.hasCommittedLanguageSet() &&
       !this.pendingEvents.some((pending) => pending.input.type === LANGUAGE_SET_EVENT_TYPE_V1)
     ) {
-      throw new Error(`typing-proof@1 requires a languageSet before the first ${event.type} (call recordLanguageSet)`);
+      throw new Error(
+        `${this.writer.spec} requires a languageSet before the first ${event.type} (call recordLanguageSet)`
+      );
     }
   }
 
   /** チェーンに載った `languageSet` があるか */
   private hasCommittedLanguageSet(): boolean {
     return this.events.some((stored) => stored.type === LANGUAGE_SET_EVENT_TYPE_V1);
-  }
-
-  /**
-   * typing-proof@1 の event の PoSW と hash (system-spec §4.11)。PoSW の nonce と種の正準文字列は
-   * 主スレッドで作り、反復だけを Worker (落ちていればメインスレッド) に任せる。
-   *
-   * 記録待ちだった `languageSet` が捨てられた場合に備え、内容を持つイベントはチェーンに `languageSet` が
-   * 載っていなければここでも拒否する (直列化された記録の中なので、前のイベントは確定している)。
-   */
-  private async computeEventV1(fields: Omit<EventHashData, 'posw'>): Promise<{ posw: PoSWData; hash: string }> {
-    if (V1_CONTENT_EVENT_TYPE_SET.has(fields.type) && !this.hasCommittedLanguageSet()) {
-      throw new Error(`typing-proof@1 requires a languageSet before the first ${fields.type}`);
-    }
-    const nonce = this.randomHex(16);
-    const seedInput = computePoswSeedInputV1({ ...fields }, nonce);
-    const posw = await this.poswManager.computePoSWV1(seedInput, nonce);
-    const hash = computeEventHashV1({ ...fields, posw });
-    return { posw, hash };
   }
 
   /**
@@ -806,8 +749,14 @@ export class TypingProof {
       pendingEvent.previousHash = previousHash;
     }
 
+    // 記録待ちだった `languageSet` が捨てられた場合に備え、内容を持つイベントはここでも `languageSet` を確かめる
+    // (直列化された記録の中なので、前のイベントは確定している)
+    if (this.writer.tagged && CONTENT_EVENT_TYPE_SET.has(event.type) && !this.hasCommittedLanguageSet()) {
+      throw new Error(`${this.writer.spec} requires a languageSet before the first ${event.type}`);
+    }
+
     // 4. イベントデータの構築（PoSW計算前）
-    const eventDataWithoutPoSW = {
+    const unsealed: UnsealedEvent = {
       sequence,
       timestamp,
       type: event.type,
@@ -817,26 +766,13 @@ export class TypingProof {
       rangeLength: event.rangeLength ?? null,
       range: event.range ?? null,
       previousHash,
+      ...(this.writer.recordsEdit ? { edit: event.edit ?? null } : {}),
     };
 
-    let eventData: EventHashData;
-    let newHash: string;
-    if (this.writerSpec === TYPING_PROOF_SPEC_V1) {
-      // 5-6. typing-proof@1 の PoSW とハッシュ (#914)
-      const computed = await this.computeEventV1(eventDataWithoutPoSW);
-      eventData = { ...eventDataWithoutPoSW, posw: computed.posw };
-      newHash = computed.hash;
-    } else {
-      // 5. PoSW計算
-      const eventDataString = this.hashChainManager.deterministicStringify(eventDataWithoutPoSW);
-      const posw = await this.poswManager.computePoSW(this.currentHash ?? '', eventDataString);
-
-      // 6. ハッシュ計算
-      eventData = { ...eventDataWithoutPoSW, posw };
-      const eventString = this.hashChainManager.deterministicStringify(eventData);
-      newHash = await this.hashChainManager.computeHash(this.currentHash + eventString);
-    }
-    const posw = eventData.posw;
+    // 5-6. PoSW (持つ仕様だけ) とハッシュの計算。式は仕様ごと
+    const sealed = await this.writer.seal(unsealed, { hashChain: this.hashChainManager, posw: this.poswManager });
+    const { posw } = sealed.fields;
+    const newHash = sealed.hash;
     this.hashChainManager.setCurrentHash(newHash);
 
     // 7. デバッグログ（最初の10イベントのみ）
@@ -845,16 +781,16 @@ export class TypingProof {
         type: event.type,
         sequence,
         timestamp: timestamp.toFixed(2),
-        poswIterations: posw.iterations,
-        poswTimeMs: posw.computeTimeMs.toFixed(2),
+        ...(posw ? { poswIterations: posw.iterations, poswTimeMs: posw.computeTimeMs.toFixed(2) } : {}),
         hash: newHash,
       });
     }
 
-    // 8. イベントの保存
+    // 8. イベントの保存。PoSW を持たない仕様のイベントは `posw` のキーごと無いので、型を 1 か所ここで合わせる
+    // (`StoredEvent.posw` を読むのは、PoSW を持つ仕様の検証器だけ)
     const eventIndex = this.events.length;
-    const storedEvent: StoredEvent = {
-      ...eventData,
+    const storedEvent = {
+      ...sealed.fields,
       hash: newHash,
       description: event.description ?? null,
       isMultiLine: event.isMultiLine ?? null,
@@ -863,7 +799,7 @@ export class TypingProof {
       insertLength: event.insertLength ?? null,
       deleteDirection: event.deleteDirection ?? null,
       selectedText: event.selectedText ?? null,
-    };
+    } as StoredEvent;
     this.events.push(storedEvent);
 
     // 確定の通知 (#877)。push と同じ同期区間で、checkpoint の作成より前に呼ぶ。
@@ -940,7 +876,9 @@ export class TypingProof {
       rangeLength: event.rangeLength,
       range: event.range,
       previousHash: event.previousHash,
-      posw: event.posw,
+      // 仕様ごとに片方だけ: PoSW を持つ仕様は `posw`、`edit` を記録する仕様は `edit` (ハッシュ対象なので null でも書く)
+      ...(this.writer.poswIterations === null ? {} : { posw: event.posw }),
+      ...(this.writer.recordsEdit ? { edit: event.edit ?? null } : {}),
       hash: event.hash,
     };
 
@@ -973,7 +911,7 @@ export class TypingProof {
    * 呼び出し側は `waitForQueueDrain` で排出を確認してから content を確定すること。
    */
   async exportProof(finalContent: string): Promise<ExportedProof> {
-    // typing-proof@1 の記録は generateTypingProofHash が拒否する (legacy の形で書き出さない。exportProofV1 を使う。#914)
+    // typing-proof@1 以降の記録は generateTypingProofHash が拒否する (legacy の形で書き出さない。exportProofV1 / V2 を使う。#914)
     const events = this.events.slice();
     const lastEventIndex = events.length - 1;
     const finalHash = lastEventIndex >= 0 ? events[lastEventIndex]!.hash : this.currentHash;
@@ -1023,7 +961,7 @@ export class TypingProof {
   }
 
   /**
-   * export のスナップショットに対する checkpoint を確定する (legacy と typing-proof@1 で共通)。
+   * export のスナップショットに対する checkpoint を確定する (どの仕様でも共通)。
    * 重複を除いて最終イベントに cp を作り (まだ無ければ)、スナップショット外を指す cp は同梱しない。
    */
   private async finalizeCheckpointsForExport(events: StoredEvent[], lastEventIndex: number): Promise<CheckpointData[]> {
@@ -1054,7 +992,25 @@ export class TypingProof {
    * @throws legacy で呼んだ、言語の履歴が規則に合わない・空 (`recordLanguageSet` を呼んでいない)
    */
   async exportProofV1(finalContent: string): Promise<ExportedProofV1> {
-    const context = this.requireV1('exportProofV1');
+    const spec = this.requireTagged('exportProofV1', TYPING_PROOF_SPEC_V1);
+    return (await this.exportTaggedProof(finalContent, spec)) as ExportedProofV1;
+  }
+
+  /**
+   * typing-proof@2 の proof を書き出す (#1175、system-spec §4.12)。約束は `exportProofV1` と同じで、式と `specVersion`、
+   * イベントの形 (`posw` が無く `edit` がある) と、token・署名 cp・問題パッケージの版だけが違う
+   */
+  async exportProofV2(finalContent: string): Promise<ExportedProofV2> {
+    const spec = this.requireTagged('exportProofV2', TYPING_PROOF_SPEC_V2);
+    return (await this.exportTaggedProof(finalContent, spec)) as ExportedProofV2;
+  }
+
+  /** typing-proof@1 以降の proof の書き出し。手順と最上位のキーは版によらない */
+  private async exportTaggedProof(
+    finalContent: string,
+    { tagged, context }: { tagged: TaggedWriterSpec; context: TaggedProofContext }
+  ): Promise<unknown> {
+    const { spec } = this.writer;
     const events = this.events.slice();
     const lastEventIndex = events.length - 1;
     const finalHash = lastEventIndex >= 0 ? events[lastEventIndex]!.hash : this.currentHash;
@@ -1066,16 +1022,16 @@ export class TypingProof {
       this.fingerprintComponents === null ||
       this.initialHashNonce === null
     ) {
-      throw new Error('typing-proof@1 proof cannot be exported before initialization');
+      throw new Error(`${spec} proof cannot be exported before initialization`);
     }
 
     const history = deriveLanguageHistoryV1(events);
     if (!history.ok) {
-      throw new Error(`typing-proof@1 language history is invalid: ${history.code} at event #${history.sequence}`);
+      throw new Error(`${spec} language history is invalid: ${history.code} at event #${history.sequence}`);
     }
     const lastLanguage = history.history[history.history.length - 1];
     if (!lastLanguage) {
-      throw new Error('typing-proof@1 proof needs at least one languageSet event (call recordLanguageSet)');
+      throw new Error(`${spec} proof needs at least one languageSet event (call recordLanguageSet)`);
     }
 
     const typingProofData: FinalHashInputV1 = {
@@ -1086,13 +1042,13 @@ export class TypingProof {
       nonce: this.initialHashNonce,
       metadata: this.buildProofMetadata(events),
     };
-    const typingProofHash = computeFinalHashV1(typingProofData);
+    const typingProofHash = tagged.computeFinalHash(typingProofData);
 
-    const checkpoints = (await this.finalizeCheckpointsForExport(events, lastEventIndex)) as CheckpointDataV1[];
+    const checkpoints = await this.finalizeCheckpointsForExport(events, lastEventIndex);
 
     return {
       kind: 'typing-proof',
-      specVersion: 1,
+      specVersion: tagged.specVersion,
       mode: context.mode,
       language: lastLanguage.language,
       typingProofHash,
@@ -1114,7 +1070,7 @@ export class TypingProof {
         isPureTyping: evaluatePureTyping(events).isPureTyping,
       },
       checkpoints,
-      ...anchorProofFieldsV1(context.anchor),
+      ...tagged.anchorProofFields(context.anchor),
       content: finalContent,
     };
   }
@@ -1189,15 +1145,10 @@ export class TypingProof {
   async reset(): Promise<void> {
     this.events = [];
     this.checkpointManager.clearCheckpoints();
-    if (this.writerSpec === TYPING_PROOF_SPEC_V1 && this.v1Context && this.fingerprint) {
-      // typing-proof@1: 同じ仕様・同じ mode・同じ anchor で root を作り直す (nonce だけ新しくする。#914)
-      const nonce = this.randomHex(32);
-      const root = computeRootV1({
-        mode: this.v1Context.mode,
-        fingerprintHash: this.fingerprint,
-        nonce,
-        anchor: rootAnchorOfV1(this.v1Context.anchor),
-      });
+    if (this.writer.tagged && this.taggedContext && this.fingerprint) {
+      // typing-proof@1 以降: 同じ仕様・同じ mode・同じ anchor で root を作り直す (nonce だけ新しくする。#914)
+      const nonce = randomHex(this.hashChainManager, 32);
+      const root = this.writer.tagged.computeRoot({ ...this.taggedContext, fingerprintHash: this.fingerprint, nonce });
       this.initialHashNonce = nonce;
       this.hashChainManager.setCurrentHash(root);
     } else if (this.fingerprint) {
@@ -1240,7 +1191,7 @@ export class TypingProof {
     events: readonly StoredEvent[] = this.events,
     finalHash: string | null = this.currentHash
   ): Promise<TypingProofHashResult> {
-    // legacy の式 (素の JSON.stringify) で typing-proof@1 の記録を hash しない (#914)
+    // legacy の式 (素の JSON.stringify) で typing-proof@1 以降の記録を hash しない (#914)
     this.requireLegacy('generateTypingProofHash');
     const finalContentHash = await this.hashChainManager.computeHash(finalContent);
     const stats = this.statisticsCalculator.getTypingStatistics(events as StoredEvent[], this.startTime);
@@ -1277,7 +1228,7 @@ export class TypingProof {
   }
 
   /**
-   * 最終 hash に入れるメタデータ (legacy と typing-proof@1 で同じ 9 項目・同じキー順)。
+   * 最終 hash に入れるメタデータ (どの仕様でも同じ 9 項目・同じキー順)。
    * #143: exportProof はスナップショットを渡す。this.events を直接見ると export 中の
    * 追記でメタデータの再カウントが同梱 events と食い違い、verifyProofMetadata で fail する。
    */
@@ -1296,14 +1247,14 @@ export class TypingProof {
     };
   }
 
-  /** 状態の保存に載せる仕様の印。typing-proof@1 のときだけ書く (legacy の状態の形は変えない) */
-  private serializeSpecFields(): Pick<SerializedProofState, 'spec' | 'typingProofV1'> {
-    if (this.writerSpec !== TYPING_PROOF_SPEC_V1) return {};
-    return { spec: this.writerSpec, typingProofV1: this.v1Context };
+  /** 状態の保存に載せる仕様の印と、その仕様の文脈。legacy では何も書かない (legacy の状態の形は変えない) */
+  private serializeSpecFields(): Pick<SerializedProofState, 'spec' | 'typingProofV1' | 'typingProofV2'> {
+    if (!this.writer.tagged) return {};
+    return { spec: this.writer.spec, [this.writer.tagged.contextField]: this.taggedContext };
   }
 
   /**
-   * 状態の保存に載せる、初期化したときの fingerprint (#944)。legacy でも typing-proof@1 でも書く。
+   * 状態の保存に載せる、初期化したときの fingerprint (#944)。どの仕様でも書く。
    * root はこの hash に束縛されるので、復元 (`fromSerializedState`) は復元時の fingerprint ではなくこれを使う
    */
   private serializeFingerprintField(): Pick<SerializedProofState, 'fingerprint'> {
@@ -1355,8 +1306,8 @@ export class TypingProof {
    */
   restoreState(state: SerializedProofState): void {
     // 仕様の違う状態を混ぜない (#914)。検査が通ってから状態を書き換える
-    const stateSpec = state.spec ?? 'legacy';
-    this.assertRestorableState(state, stateSpec);
+    const writer = writerSpecOfState(state);
+    this.assertRestorableState(state, writer);
 
     this.events = state.events;
     // チェーンの続きは events 末尾の hash を正とする (#322)。state.currentHash は tabs レコード
@@ -1399,57 +1350,56 @@ export class TypingProof {
       this.checkpointManager.setCheckpoints([...state.checkpoints]);
     }
 
-    this.applySpec(stateSpec, stateSpec === TYPING_PROOF_SPEC_V1 ? (state.typingProofV1 ?? null) : null);
+    this.applySpec(writer, writer.tagged ? (state[writer.tagged.contextField] ?? null) : null);
+
+    // 編集の番号は、残っているイベントと記録待ちの最大の番号の次から続ける (#1175)。記録待ちは復元しないが、
+    // 同じ番号を別の編集に付け直さない
+    if (writer.recordsEdit) {
+      for (const event of this.events) this.noteEditGroup(event.edit);
+      for (const pending of state.pendingEvents ?? []) this.noteEditGroup(pending.input.edit);
+    }
   }
 
   /**
    * 復元してよい状態か (#914)。仕様の違う状態を混ぜない:
    * - 既に初期化済み・記録ありのインスタンスに、別の仕様の状態を復元しない
-   * - typing-proof@1 の状態は mode と anchor の元を持ち、legacy の束縛 (examContext / sessionStartToken) を
-   *   持たず、events はどれも typing-proof@1 の型と反復数、署名 cp は signed-checkpoint@1
-   * - legacy の状態は typing-proof@1 の文脈も `languageSet` も持たない
+   * - どの状態も、ほかの仕様の文脈 (`typingProofV1` / `typingProofV2`) を持たない
+   * - typing-proof@1 以降の状態は mode と anchor の元を持ち、legacy の束縛 (examContext / sessionStartToken) を
+   *   持たず、events はどれもその仕様で記録したもの、署名 cp も同じ版の signed-checkpoint
+   * - legacy の状態は `languageSet` などの legacy に無いイベントを持たない
    */
-  private assertRestorableState(state: SerializedProofState, stateSpec: ProofWriterSpec): void {
-    if (stateSpec !== 'legacy' && stateSpec !== TYPING_PROOF_SPEC_V1) {
-      throw new Error(`Unknown proof spec in serialized state: ${String(stateSpec)}`);
+  private assertRestorableState(state: SerializedProofState, writer: WriterSpec): void {
+    const { spec, tagged } = writer;
+    if ((this.initialized || this.events.length > 0) && this.writer.spec !== spec) {
+      throw new Error(`Cannot restore a ${spec} state into a ${this.writer.spec} TypingProof`);
     }
-    if ((this.initialized || this.events.length > 0) && this.writerSpec !== stateSpec) {
-      throw new Error(`Cannot restore a ${stateSpec} state into a ${this.writerSpec} TypingProof`);
+    for (const field of CONTEXT_FIELDS) {
+      if (field !== tagged?.contextField && state[field]) {
+        throw new Error(`${spec} state must not carry the context of another spec (${field})`);
+      }
     }
-    if (stateSpec === 'legacy') {
-      if (state.typingProofV1) throw new Error('legacy state must not carry a typing-proof@1 context');
-      if (state.events.some((event) => !LEGACY_EVENT_TYPE_SET.has(event.type))) {
+    if (!tagged) {
+      if (state.events.some((event) => !writer.allowsEventType(event.type))) {
         throw new Error('legacy state contains an event type outside legacy 1.2.0');
       }
       return;
     }
-    const context = state.typingProofV1;
+    const context = state[tagged.contextField];
     if (!context || !isPlainObjectV1(context) || !isPlainObjectV1(context.anchor)) {
-      throw new Error('typing-proof@1 state must carry its mode and anchor');
+      throw new Error(`${spec} state must carry its mode and anchor`);
     }
     if (state.examContext || state.sessionStartToken) {
-      throw new Error('typing-proof@1 state must not carry legacy exam / session bindings');
+      throw new Error(`${spec} state must not carry legacy exam / session bindings`);
     }
     for (const event of state.events) {
-      if (!V1_EVENT_TYPE_SET.has(event.type) || event.posw?.iterations !== POSW_ITERATIONS_V1) {
-        throw new Error(`typing-proof@1 state contains a non typing-proof@1 event at #${event.sequence}`);
+      if (!tagged.isStoredEvent(event)) {
+        throw new Error(`${spec} state contains a non ${spec} event at #${event.sequence}`);
       }
     }
     for (const checkpoint of state.checkpoints ?? []) {
-      if (checkpoint.signature !== undefined)
-        this.assertSignedCheckpointV1(checkpoint.eventIndex, checkpoint.signature);
-    }
-  }
-
-  /** signed-checkpoint@1 の envelope の形 (payload の検査・方式・eventIndex の一致) */
-  private assertSignedCheckpointV1(eventIndex: number, envelope: unknown): void {
-    if (!isPlainObjectV1(envelope)) throw new Error('signed-checkpoint@1 envelope must be an object');
-    const payload: SignedCheckpointPayloadV1 = validateSignedCheckpointPayloadV1(envelope.payload);
-    if (envelope.algorithm !== SIGNATURE_ALGORITHM_V1 || typeof envelope.signature !== 'string') {
-      throw new Error('signed-checkpoint@1 envelope is malformed');
-    }
-    if (payload.eventIndex !== eventIndex) {
-      throw new Error(`signed-checkpoint@1 eventIndex ${payload.eventIndex} does not match checkpoint ${eventIndex}`);
+      if (checkpoint.signature !== undefined) {
+        tagged.assertSignedCheckpoint(checkpoint.eventIndex, checkpoint.signature);
+      }
     }
   }
 
@@ -1500,7 +1450,7 @@ export class TypingProof {
    * 該当が無ければ false (例: checkpoint が cleanup 済み)。
    */
   attachSignedCheckpoint(eventIndex: number, envelope: SignedCheckpointEnvelope): boolean {
-    // legacy (version: 1) の署名 cp を typing-proof@1 の proof に混ぜない (#914)
+    // legacy (version: 1) の署名 cp を typing-proof@1 以降の proof に混ぜない (#914)
     this.requireLegacy('attachSignedCheckpoint');
     return this.checkpointManager.updateSignature(eventIndex, envelope);
   }
@@ -1510,10 +1460,20 @@ export class TypingProof {
    * 該当が無ければ false。payload が signed-checkpoint@1 の形でない・eventIndex が違えば throw する。
    */
   attachSignedCheckpointV1(eventIndex: number, envelope: SignedEnvelopeV1<SignedCheckpointPayloadV1>): boolean {
-    this.requireV1('attachSignedCheckpointV1');
-    this.assertSignedCheckpointV1(eventIndex, envelope);
-    // CheckpointManager は envelope を不透明な値として持つ。書き出しは CheckpointDataV1 として読む
-    return this.checkpointManager.updateSignature(eventIndex, envelope as unknown as SignedCheckpointEnvelope);
+    const { tagged } = this.requireTagged('attachSignedCheckpointV1', TYPING_PROOF_SPEC_V1);
+    return this.attachTaggedSignedCheckpoint(tagged, eventIndex, envelope);
+  }
+
+  /** typing-proof@2 の署名 envelope (signed-checkpoint@2) を書き戻す (#1175)。約束は `attachSignedCheckpointV1` と同じ */
+  attachSignedCheckpointV2(eventIndex: number, envelope: SignedEnvelopeV1<SignedCheckpointPayloadV2>): boolean {
+    const { tagged } = this.requireTagged('attachSignedCheckpointV2', TYPING_PROOF_SPEC_V2);
+    return this.attachTaggedSignedCheckpoint(tagged, eventIndex, envelope);
+  }
+
+  private attachTaggedSignedCheckpoint(tagged: TaggedWriterSpec, eventIndex: number, envelope: unknown): boolean {
+    tagged.assertSignedCheckpoint(eventIndex, envelope);
+    // CheckpointManager は envelope を不透明な値として持つ。書き出しは CheckpointDataV1 / CheckpointDataV2 として読む
+    return this.checkpointManager.updateSignature(eventIndex, envelope as SignedCheckpointEnvelope);
   }
 
   /**
@@ -1536,7 +1496,8 @@ export class TypingProof {
    * @param state - シリアライズされた状態
    * @param fingerprintHash - 状態に fingerprint が無いときに使うフィンガープリントハッシュ (復元時の値)
    * @param fingerprintComponents - 状態に fingerprint が無いときに使うフィンガープリント構成要素 (復元時の値)
-   * @param externalWorker - 外部から提供されたWorker（symlinkedパッケージ対応）
+   * @param externalWorker - 外部から提供されたWorker（symlinkedパッケージ対応）。PoSW を持たない仕様 (typing-proof@2) の
+   *   状態では使わないので、呼び出し側は作らない
    */
   static async fromSerializedState(
     state: SerializedProofState,
@@ -1547,11 +1508,12 @@ export class TypingProof {
     const saved = savedFingerprintOf(state);
     const hash = saved?.hash ?? fingerprintHash;
     const savedOrPassed = saved?.components ?? fingerprintComponents;
-    // typing-proof@1 の状態では fingerprintHash は components から導いた値でなければならない (#914)。
+    // typing-proof@1 以降の状態では fingerprintHash は components から導いた値でなければならない (#914)。
     // 保存してあった値にも同じ検査を掛ける (#944)
-    const components = state.spec === TYPING_PROOF_SPEC_V1 ? writtenComponentsV1(savedOrPassed) : savedOrPassed;
-    if (state.spec === TYPING_PROOF_SPEC_V1 && computeFingerprintHashV1(components) !== hash) {
-      throw new Error('typing-proof@1 fingerprintHash must be computeFingerprintHashV1 of the fingerprint components');
+    const { spec, tagged } = writerSpecOfState(state);
+    const components = tagged ? writtenComponents(savedOrPassed) : savedOrPassed;
+    if (tagged && computeFingerprintHashV1(components) !== hash) {
+      throw new Error(`${spec} fingerprintHash must be computeFingerprintHashV1 of the fingerprint components`);
     }
     const proof = new TypingProof();
     proof.fingerprint = hash;
