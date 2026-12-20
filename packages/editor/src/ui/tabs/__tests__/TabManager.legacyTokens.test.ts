@@ -119,7 +119,13 @@ function legacyToken(label: string): SessionStartToken {
 function v1Token(label: string): AnySessionToken {
   return {
     keyId: 'k1',
-    payload: { kind: 'session-token', sessionId: 'session-1', issuedAt: '2026-10-01T00:00:00.000Z' },
+    payload: {
+      kind: 'session-token',
+      specVersion: 1,
+      proofSpec: 'typing-proof@1',
+      sessionId: 'session-1',
+      issuedAt: '2026-10-01T00:00:00.000Z',
+    },
     signature: `sig-v1-${label}`,
   } as unknown as AnySessionToken;
 }
