@@ -3,7 +3,8 @@
  *
  * - 期待値は node:crypto の SHA-256 と、ここの `jcs` (キーを並べた `JSON.stringify`) で計算する。`specs/` の正準化 C・
  *   ドメイン分離 hash・タグの定数は使わない (使うと、実装の誤りが期待値にも入る)
- * - 固定ベクタではない。固定ベクタは、`edit.kind` の一覧などが決まってから `fixtures/spec-vectors/typing-proof-2/` に置く
+ * - ここの値は固定ベクタではない。固定ベクタは `fixtures/spec-vectors/typing-proof-2/` (作り直さない) にあり、
+ *   `specV2Vectors.test.ts` が突き合わせる
  */
 
 import { createHash } from 'node:crypto';

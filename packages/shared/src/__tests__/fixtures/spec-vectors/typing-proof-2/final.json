@@ -1,0 +1,23 @@
+{
+  "tag": "typedcode:typing-proof@2:final",
+  "content": "// C\n  printf(\"a\"); \nyy😀",
+  "input": {
+    "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+    "finalEventChainHash": "f17aba93ca6822e62cca7465241bad1545a7240d0e75bbfca4da0806021bf460",
+    "finalContentHash": "2713685e34dfc4310e49288341d1a6515d9648c2c516462f5e951d5ef26e8442",
+    "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+    "nonce": "f2ed8815b15438210c4fe443cb3ad74e8bc043187eb718ac489e8fc466cd2041",
+    "metadata": {
+      "totalEvents": 34,
+      "pasteEvents": 1,
+      "internalPasteEvents": 2,
+      "dropEvents": 3,
+      "insertEvents": 4,
+      "deleteEvents": 5,
+      "bulkInsertEvents": 6,
+      "totalTypingTime": 3303.2999999999997,
+      "averageTypingSpeed": 0.30000000000000004
+    }
+  },
+  "finalHash": "42ccb37c449c3728e504d767022c285a1858dd0dfae61e7045005e0bf85b3df6"
+}

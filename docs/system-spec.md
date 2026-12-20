@@ -605,9 +605,11 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数) だけ。** 検証器 (#1141)・workers の発行 (#1142)・editor の記録 (#1143、受領の記録は #1147)・`exam-package@2` の署名の対象 (#1144) はまだ無く、この式を呼ぶ経路も無い。`typing-proof@2` を名乗る proof は `unsupported` (`kind-not-registered`) になる (§6.5.1)。**固定ベクタもまだ凍結していない**: `edit.kind` の一覧・`group` の数え方・`matchCount` はメンテナの判断待ちで (#1140)、凍結するまで値は変わりうる。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数) だけ。** 検証器 (#1141)・workers の発行 (#1142)・editor の記録 (#1143、受領の記録は #1147)・`exam-package@2` の署名の対象 (#1144) はまだ無く、この式を呼ぶ経路も無い。`typing-proof@2` を名乗る proof は `unsupported` (`kind-not-registered`) になる (§6.5.1)。
 
-下に書いていないものは `@1` と同じで、実装も §4.11 のものをそのまま使う: 正準化 C、ドメイン分離 hash `H(tag, body)`、`finalContentHash`・`fingerprintHash` の式、`mode` の値と anchor の形、`metadata` の 9 項目、言語の記録 (`languageSet`)、署名の方式と envelope の形、保証の限界。
+**式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。
+
+下に書いていないものは `@1` と同じで、実装も §4.11 のものをそのまま使う: 正準化 C、ドメイン分離 hash `H(tag, body)`、`finalContentHash`・`fingerprintHash` の式、`mode` の値と anchor の形、`metadata` の 9 項目、言語の記録 (`languageSet`)、署名の方式と envelope の形、cp の `contentHash`、保証の限界。
 
 #### 識別子と組み合わせ
 

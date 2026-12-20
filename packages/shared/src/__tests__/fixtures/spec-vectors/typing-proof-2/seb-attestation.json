@@ -1,0 +1,79 @@
+{
+  "keyId": "spec-vector-checkpoint-0002",
+  "publicKeyJwk": {
+    "key_ops": ["verify"],
+    "ext": true,
+    "kty": "EC",
+    "x": "Cs-MMlKQpbyYdALIIJz7UWpP1V9KErpvw6MdgjFZX3I",
+    "y": "XznBeTlNQL-TvdI-SptY3rTWhIvNJkgCUTYCgRcI2tE",
+    "crv": "P-256"
+  },
+  "attestations": [
+    {
+      "signingInput": "{\"browserExamKeyHash\":null,\"chainHash\":\"49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105\",\"configKeyHash\":\"342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44\",\"environment\":\"production\",\"kind\":\"seb-attestation\",\"nonce\":\"950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8\",\"proofSpec\":\"typing-proof@2\",\"serverTimestamp\":\"2026-12-01T00:00:01.500Z\",\"sessionId\":\"spec-vector-session-0002\",\"specVersion\":1,\"url\":\"https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8\"}",
+      "event": {
+        "sequence": 34,
+        "timestamp": 3403.3999999999996,
+        "type": "sebAttestation",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "payload": {
+            "kind": "seb-attestation",
+            "specVersion": 1,
+            "proofSpec": "typing-proof@2",
+            "sessionId": "spec-vector-session-0002",
+            "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+            "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+            "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+            "serverTimestamp": "2026-12-01T00:00:01.500Z",
+            "environment": "production",
+            "chainHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105",
+            "browserExamKeyHash": null
+          },
+          "signature": "dee58050eff7eff5484363bc2585445a31314920db71209a9b301b48729aa67749c7d6ddada512d265cf3236a0030095d7be0bfd4ec36206f6f25956cd1a3871",
+          "keyId": "spec-vector-checkpoint-0002",
+          "algorithm": "ECDSA-P256"
+        },
+        "previousHash": "f17aba93ca6822e62cca7465241bad1545a7240d0e75bbfca4da0806021bf460"
+      },
+      "hash": "eee5b7fdb455b19feea875abe4d0b06f2a9d5465b9758e121c83749ec1679998"
+    },
+    {
+      "signingInput": "{\"browserExamKeyHash\":\"cf9fc401f12591c145ccd151fe8a7de7fece5c8dacc695b072bd20dbf5de1928\",\"chainHash\":\"6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028\",\"configKeyHash\":\"342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44\",\"environment\":\"production\",\"kind\":\"seb-attestation\",\"nonce\":\"950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8\",\"proofSpec\":\"typing-proof@2\",\"serverTimestamp\":\"2026-12-01T00:00:01.500Z\",\"sessionId\":\"spec-vector-session-0002\",\"specVersion\":1,\"url\":\"https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8\"}",
+      "event": {
+        "sequence": 34,
+        "timestamp": 3403.3999999999996,
+        "type": "sebAttestation",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "payload": {
+            "kind": "seb-attestation",
+            "specVersion": 1,
+            "proofSpec": "typing-proof@2",
+            "sessionId": "spec-vector-session-0002",
+            "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+            "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+            "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+            "serverTimestamp": "2026-12-01T00:00:01.500Z",
+            "environment": "production",
+            "chainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+            "browserExamKeyHash": "cf9fc401f12591c145ccd151fe8a7de7fece5c8dacc695b072bd20dbf5de1928"
+          },
+          "signature": "f789e51eded2bc785b4ec79b9e73b79b387fcb215a6bccf5f612c8c540cae2f839891f00f1ceeea4c9c94a7acb950872dc8c45121a75f79cd703a5f241952f16",
+          "keyId": "spec-vector-checkpoint-0002",
+          "algorithm": "ECDSA-P256"
+        },
+        "previousHash": "f17aba93ca6822e62cca7465241bad1545a7240d0e75bbfca4da0806021bf460"
+      },
+      "hash": "8b69bba67993c4db21d09537f523e6452c2f8fe90c45e7743e32bc8efeeced47"
+    }
+  ]
+}
