@@ -63,4 +63,5 @@
 - **`shared` の `main` は `src/index.ts` (raw TypeScript)**: Vite と esbuild はそのまま読める。verify-cli は esbuild で shared ごと単一 ESM に bundle しているので `dist/cli.js` は素の node で動く (#298)。**tsc の emit を verify-cli の配布物にしないこと** (`.js` 拡張子 import が未生成の `.js` を指して ERR_MODULE_NOT_FOUND になる)
 - **`SignedCheckpointService` (editor 側) は単一フライト**: shared 側で並列 `flush` を許す形に変えると、サーバ側の冪等判定とともに二重署名問題が再発しうる
 - **PoSW の記録側と検証側は実装が違う** (#267): 記録側 (`PoswManager` / `poswWorker.ts`) は `await crypto.subtle.digest` の反復、検証側 (`verifyPoSW`) は同期の `iterateSha256HexSync`。各反復の入力は**前回ハッシュの小文字 16 進文字列の UTF-8 (= ASCII)** で、生バイトではない。どちらかの手順を変えると既存 proof の PoSW がすべて fail する。記録側の反復を await で回すか同期で回すかは、出力が同じなら形式にも安全性にも影響しない ([ADR-0045](../../docs/adr/0045-lower-posw-iterations-for-recording-throughput.md)。偽造の下限を決めるのは反復数と攻撃者側の最速の実装)。同期化するなら Worker の中だけにし、`PoswManager.computePoSWMainThread` (メインスレッドへのフォールバック) は同期にしない (UI が止まる)
+- **記録の仕様ごとの書き手の違いは `typingProof/writerSpecs.ts` の表に置く** (#1175): `TypingProof` に仕様の名前の分岐を足さない
 - **`registry.ts` は append-only**: 鍵を消すと過去の proof が検証不能になる。失効するときは `status: 'revoked'` で残す
