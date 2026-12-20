@@ -11,6 +11,7 @@ import { CopyDetector, type CopiedText } from '../tracking/CopyDetector.js';
 import { InputDetector } from '../tracking/InputDetector.js';
 import { externalPasteEvent } from '../tracking/externalPaste.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
+import { routePasteCommandThroughPasteEvent } from '../tracking/pasteCommand.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
 import { recordsFindReplace } from '../config/proofSpec.js';
 import { t } from '../i18n/index.js';
@@ -304,6 +305,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], {
     ignoreTarget: (eventType, target) => ignoreFindWidgetInput(eventType, target, recordsReplacementSource()),
   });
+  // メニューとコマンドパレットからの貼り付けは、そのままだと paste イベントを起こさず、上の検出器に届かない (#1219)
+  routePasteCommandThroughPasteEvent();
   // コピーと切り取りは、コードの入力欄からのものだけを拾う。切り取りの記録は、本文から消す編集より前に並べる
   const copyDetector = new CopyDetector(ctx.editor, onCopied);
   ctx.editorController.setRecordPendingCutCallback(() => copyDetector.reportPendingCut());
