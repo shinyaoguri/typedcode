@@ -93,3 +93,14 @@ export function resolveNewTabProofSpec(examPackageFormat?: ExamPackageFormat): T
 export function isLegacyWritingEnabled(): boolean {
   return resolveNewTabProofSpec() === LEGACY_PROOF_SPEC;
 }
+
+/**
+ * `exam-package@2` の問題パッケージを開いてよいか (#1144)。新しいタブの仕様が typing-proof@2 のときだけ真。形式がまだ
+ * 凍結していない (入力条件 #1017 の扱いが決まるまで) ので、凍結前の答案を本番に残さない。偽の editor は「このエディタが
+ * 対応するより新しい形式」と案内する。
+ */
+export function isExamPackageV2Enabled(): boolean {
+  // typing-proof@2 のタブを作る経路 (#1175) が入るまで `TabProofSpec` にこの値は無いので、文字列として比べる
+  const spec: string = resolveNewTabProofSpec();
+  return spec === 'typing-proof@2';
+}

@@ -1195,6 +1195,8 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
     );
     return;
   }
+  // typing-proof@2 のタブを作る経路は #1175 の後につなぐ。それまでゲートは exam-package@2 を開かない (isExamPackageV2Enabled)
+  if (unlockedPackage.format === 'exam-package@2') throw new Error('exam-package@2 needs a typing-proof@2 tab');
   const manifest = unlockedPackage.manifest;
   if (decoded.kind === 'bundle') {
     await openBundleTabs(appCtx, manifest, packageHash, startToken, decoded.bundle.problems, examVerification);
