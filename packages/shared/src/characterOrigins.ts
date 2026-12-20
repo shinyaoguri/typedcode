@@ -228,32 +228,38 @@ const charsOf = (changes: readonly Change[]): number =>
  * (上へ動かすときは逆) ので、行と改行の順だけが違う文字列も、同じ行が入り直したとみなす
  */
 class MovedText {
-  private readonly removed = new Map<string, string[]>();
+  /** 消えた文字列ごとの印 (消えた順) と、次に渡す位置。配列の先頭から抜くと、件数の 2 乗の時間が掛かる */
+  private readonly removed = new Map<string, { marks: string[]; next: number }>();
 
   constructor(changes: readonly Change[]) {
     for (const { removed } of changes) {
-      const marks = this.removed.get(removed.text);
-      if (marks) marks.push(removed.marks);
-      else this.removed.set(removed.text, [removed.marks]);
+      const found = this.removed.get(removed.text);
+      if (found) found.marks.push(removed.marks);
+      else this.removed.set(removed.text, { marks: [removed.marks], next: 0 });
     }
   }
 
   /** 入った文字列に対応する、消えた文字列の印 (1 度だけ渡す)。無ければ undefined */
   take(text: string): string | undefined {
-    const same = this.removed.get(text)?.shift();
+    const same = this.takeSame(text);
     if (same !== undefined) return same;
     for (const eol of ['\r\n', '\n']) {
       const length = eol.length;
       if (text.endsWith(eol)) {
-        const marks = this.removed.get(eol + text.slice(0, -length))?.shift();
+        const marks = this.takeSame(eol + text.slice(0, -length));
         if (marks !== undefined) return marks.slice(length) + marks.slice(0, length);
       }
       if (text.startsWith(eol)) {
-        const marks = this.removed.get(text.slice(length) + eol)?.shift();
+        const marks = this.takeSame(text.slice(length) + eol);
         if (marks !== undefined) return marks.slice(-length) + marks.slice(0, -length);
       }
     }
     return undefined;
+  }
+
+  private takeSame(text: string): string | undefined {
+    const found = this.removed.get(text);
+    return found?.marks[found.next++];
   }
 }
 

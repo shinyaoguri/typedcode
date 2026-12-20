@@ -469,6 +469,15 @@ describe('characters that were only moved (#1146)', () => {
     expect(count(editor)).toEqual({ external: [2, 2], unknown: [2, 2] });
   });
 
+  it('do not make the count slow when one operation moves the same text a great many times', () => {
+    // 手製の証明の例。消えた文字列を探す時間が件数の 2 乗で増えると、この件数で時間切れになる
+    const edit = { group: 1, replacementSource: null };
+    const typed = { type: 'contentChange', data: 'a', rangeOffset: 0, rangeLength: 0, edit: { ...edit, kind: 'type' } };
+    const moved = { ...typed, rangeLength: 1, edit: { ...edit, kind: 'command', group: 2 } };
+    const events = [typed, ...Array.from({ length: 400_000 }, () => moved)] as unknown as StoredEvent[];
+    expect(countCharacterOrigins(events, 'a')!.total).toEqual({ inserted: 1, remaining: 1 });
+  }, 5_000);
+
   it('are counted as inserted again by an edit that is not a move', () => {
     const editor = new EditorLike().pasteFromOutside('ab').edit('program', [
       [0, 2, ''],
