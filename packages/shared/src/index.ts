@@ -49,6 +49,19 @@ export type {
   RecordedEnvironmentProbe,
 } from './recordedOperations.js';
 
+// 署名 cp を受け取った記録から読める時刻の範囲の要約 (#1147) — 「A の発行より後、B の発行より前」。CLI と Web が同じ値を出す。
+// 判定には効かず、Tier A・S (ADR-0024) には渡さない
+export {
+  summarizeCheckpointReceipts,
+  displayedIssueIntervals,
+  DISPLAYED_ISSUE_INTERVALS,
+} from './checkpointReceiptSummary.js';
+export type {
+  CheckpointReceiptSummary,
+  AvailableCheckpointReceipts,
+  CheckpointReceiptSummaryInput,
+} from './checkpointReceiptSummary.js';
+
 // 三層保証語彙 (ADR-0020) — 実証拠から integrity / temporal / provenance を機械導出
 export { deriveAssurance, summarizeAnalysisForAssurance } from './assurance.js';
 export type {
@@ -105,8 +118,12 @@ export {
   projectExamBinding,
   unsupportedLayer,
   describeCheckCode,
+  checkpointIssueIntervals,
 } from './specs/index.js';
 export type {
+  CheckpointIssue,
+  CheckpointIssueInterval,
+  CheckpointIssueIntervalsInput,
   SpecResultProjection,
   SpecResultProjectionInput,
   SpecResultProjectionOptions,

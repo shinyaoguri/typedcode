@@ -35,6 +35,14 @@
 - 検索語と置換の文字列は利用者が入れた値: `escapeHtml` を通し、属性に入れない。改行と空白はそのまま見せ、文字の向きの指定 (RTL) は `unicode-bidi: isolate` で周りへ広げない。先頭しか記録していない文字列は、元の長さを添える
 - 一覧の番号は `verify:seek-to-event` で当該イベントへジャンプ (プロセス要約と同じ経路)
 
+## 署名チェックポイントの受領の節 (#1147)
+
+- typing-proof@2 が残す「署名 cp を受け取った」記録から読める時刻の範囲を、「時刻アンカー」カードの中の `#checkpoint-receipts` に出す (`CheckpointReceiptsSection`)。値は `proofVerification` が shared の `summarizeCheckpointReceipts` で作った `VerificationResultData.checkpointReceipts` だけで、**表示側で数え直さない**。並べる区間も shared の `displayedIssueIntervals` が選ぶ (verify-cli と同じ値になる。`specWebCliParity.test.ts` が固定)
+- **書くのは「A の発行より後、B の発行より前」だけ**。その間に何をしていたか・なぜ空いたかを推測する言葉 (オフライン・無操作など) と、不正を示す言葉を使わない (`CheckpointReceiptsSection.test.ts` が ja / en の全部の状態で固定)
+- 区間は、2 つの発行の間が長い数件だけを並べ、絞ったときは全件数を添える。下界に数えない受領 (署名 cp が証明に無い・鍵の環境を信頼しない) は、落とさずに件数と理由を出す
+- **記録の有無を分ける** (ADR-0068 の決定 3): この版では記録しない (legacy・`@1`。件数を出さない) / 記録なし / 検査を通らなかった (チェーンか署名 cp が不合格の proof。中身を出さない)。検査を実施していない proof では節ごと隠す
+- カードのバッジ・`valid`・`TrustCalculator`・タブの status に効かせない
+
 ## 監視の記録の行 (#722 / ADR-0061)
 
 - ハッシュチェーンのカードの「スクリーンショット」の下の行 (`#monitoring-evidence-row`)。値は shared の `summarizeMonitoringEvidence` (verify-cli の `--- Monitoring ---` と同じ要約) を `services/screenshotSummary.ts` の `summarizeTabMonitoring` で作る。CLI との一致は `services/__tests__/monitoringParity.test.ts` が固定する

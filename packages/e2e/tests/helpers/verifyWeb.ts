@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import type { RecordedOperations } from '@typedcode/shared';
+import { displayedIssueIntervals, type CheckpointReceiptSummary, type RecordedOperations } from '@typedcode/shared';
 import { listProofEntries, type EditorApp } from './app.js';
 import type { CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
 
@@ -80,6 +80,46 @@ export interface VerifyRecordedOperations {
   unrecorded: Array<{ eventIndex: number; edits: number }>;
   screenshotFailures: number | null;
   lastProbe: { eventIndex: number; trigger: string; status: string } | null;
+}
+
+/**
+ * 「時刻アンカー」カードの中の、署名 cp を受け取った記録の節の状態契約 (`#checkpoint-receipts[data-state]` と中の `data-*`。#1147)。
+ * `state` が `available` 以外 (この版では記録しない・記録なし・検査を通らなかった) では、件数も区間も無い。
+ */
+export interface VerifyCheckpointReceipts {
+  state: string | null;
+  /** 受領の数 (下界に数えないものを含む)。中身が無ければ null */
+  count: number | null;
+  /** 区間の総数。並べるのは 2 つの発行の間が長い数件だけなので、`intervals` より多いことがある */
+  totalIntervals: number;
+  /** 並べた区間 (記録の順)。`after` / `before` は発行の cp の番号 (無い側は `none`)、`times` は文言に出した発行の時刻 */
+  intervals: Array<{ from: number; to: number; after: string; before: string; times: string[] }>;
+  /** 対応する署名 cp が proof に無く、下界に数えない受領の数 */
+  missingCheckpoint: number;
+  /** 署名 cp の鍵の環境を信頼しないので、下界に数えない受領の数 */
+  untrustedEnvironment: number;
+}
+
+/** verify-cli の `--result-json` の `checkpointReceipts` (区間は全件) を、カードに並ぶ分の状態契約の形に直す。 */
+export function checkpointReceiptsFromCli(receipts: CheckpointReceiptSummary | undefined): VerifyCheckpointReceipts {
+  const available = receipts?.status === 'available' ? receipts : null;
+  const intervals = available?.intervals ?? [];
+  return {
+    state: receipts?.status ?? null,
+    count: available?.count ?? null,
+    totalIntervals: intervals.length,
+    intervals: displayedIssueIntervals(intervals).map(
+      ({ fromEventIndex, toEventIndex, issuedAfter, issuedBefore }) => ({
+        from: fromEventIndex,
+        to: toEventIndex,
+        after: String(issuedAfter?.checkpointIndex ?? 'none'),
+        before: String(issuedBefore?.checkpointIndex ?? 'none'),
+        times: [issuedAfter, issuedBefore].flatMap((issue) => (issue ? [issue.serverTimestamp] : [])),
+      })
+    ),
+    missingCheckpoint: available?.missingCheckpointEventIndexes.length ?? 0,
+    untrustedEnvironment: available?.untrustedEnvironmentEventIndexes.length ?? 0,
+  };
 }
 
 /** verify-cli の `--result-json` の `recordedOperations` を、カードの状態契約の形に直す (`expect` で比べるため)。 */
@@ -541,6 +581,31 @@ export class VerifyWebApp {
               status: probe.dataset.status!,
             }
           : null,
+      };
+    });
+  }
+
+  /**
+   * いま開いている結果の、署名 cp を受け取った記録の節 (`#checkpoint-receipts`。#1147)。検査を実施しなかった proof では節ごと隠れて
+   * `state` は null。`readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async checkpointReceipts(): Promise<VerifyCheckpointReceipts> {
+    return this.page.locator('#card-anchoring #checkpoint-receipts').evaluate((section) => {
+      const one = (selector: string) => section.querySelector<HTMLElement>(selector)?.dataset;
+      const count = one('[data-count]')?.count;
+      return {
+        state: section.getAttribute('data-state'),
+        count: count === undefined ? null : Number(count),
+        totalIntervals: Number(one('[data-total]')?.total ?? 0),
+        intervals: [...section.querySelectorAll<HTMLElement>('.issue-interval')].map((el) => ({
+          from: Number(el.dataset.from),
+          to: Number(el.dataset.to),
+          after: el.dataset.after!,
+          before: el.dataset.before!,
+          times: el.textContent.match(/\d{4}-\d\d-\d\dT[\d:.]+Z/g) ?? [],
+        })),
+        missingCheckpoint: Number(one('[data-missing-checkpoint]')?.missingCheckpoint ?? 0),
+        untrustedEnvironment: Number(one('[data-untrusted-environment]')?.untrustedEnvironment ?? 0),
       };
     });
   }

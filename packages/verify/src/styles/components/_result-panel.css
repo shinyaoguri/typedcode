@@ -774,6 +774,46 @@
    Anchoring (signed checkpoints) details — 「検証の根拠」展開セクション
    ========================================================================= */
 
+/* 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147) */
+.checkpoint-receipts-note {
+  margin: 4px 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.issue-intervals {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.issue-interval {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.issue-interval-events {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.issue-interval-events .process-moment-jump {
+  margin-left: 0;
+}
+
+.issue-interval-bounds > span {
+  display: block;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .anchoring-details {
   margin-top: 10px;
   border-top: 1px solid var(--border-color);

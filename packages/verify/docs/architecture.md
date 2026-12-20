@@ -6,7 +6,7 @@
 
 | ディレクトリ | 役割 |
 |---|---|
-| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録。#1145), `ChartEventSelector` |
+| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録。#1145), `CheckpointReceiptsSection` (署名 cp の受領から読める時刻の範囲。時刻アンカーのカードの中。#1147), `ChartEventSelector` |
 | `ui/controllers/` | `VerificationController`, `TabController`, `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (表示しているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |

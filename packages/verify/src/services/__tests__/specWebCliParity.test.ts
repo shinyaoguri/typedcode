@@ -19,6 +19,7 @@ import {
   DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   verifyProofBySpec,
   type CheckpointPublicKey,
+  type CheckpointReceiptSummary,
   type ExamAuthorityKey,
   type ExamPackageManifest,
   type RecordedOperations,
@@ -118,6 +119,8 @@ interface Conclusion {
   languageHistory: unknown;
   /** typing-proof@2 で増えた記録の要約 (#1145)。検査を実施していなければ undefined */
   recordedOperations: RecordedOperations | undefined;
+  /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していなければ undefined */
+  checkpointReceipts: CheckpointReceiptSummary | undefined;
 }
 
 async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}): Promise<Conclusion> {
@@ -155,6 +158,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     spec: result.spec ?? null,
     languageHistory: result.languageHistory ?? null,
     recordedOperations: result.recordedOperations,
+    checkpointReceipts: result.checkpointReceipts,
   };
 }
 
@@ -231,6 +235,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     spec: result.spec,
     languageHistory: result.languageHistory,
     recordedOperations: result.recordedOperations,
+    checkpointReceipts: result.checkpointReceipts,
   };
 }
 
@@ -685,6 +690,76 @@ describe('the operations recorded in a proof (#1145)', () => {
       { status: 'not-recorded-by-spec' },
       { status: 'not-recorded-by-spec' },
     ]);
+  });
+});
+
+describe('the receipts of signed checkpoints in a proof (#1147)', () => {
+  /** 凍結した typing-proof@2 の session proof (署名 cp 4・受領 3) */
+  const sessionV2 = (): ProofFile => loadFrozen<ProofFile>('../typing-proof-2/session.proof.json');
+  const trusted: Options = { checkpointKeys: V2_CHECKPOINT_KEYS };
+
+  it('give the same ranges in verify (web) and verify-cli, next to the same verdict', async () => {
+    const { web, cli } = await bothConclusions(sessionV2(), 'fast', trusted);
+
+    expect(web).toEqual(cli);
+    expect(web.valid).toBe(true);
+    expect(web.checkpointReceipts).toMatchObject({
+      status: 'available',
+      count: 3,
+      intervals: [
+        { fromEventIndex: 0, toEventIndex: 0, issuedAfter: null, issuedBefore: { checkpointIndex: 0 } },
+        { fromEventIndex: 1, toEventIndex: 9, issuedAfter: null, issuedBefore: { checkpointIndex: 1 } },
+        {
+          fromEventIndex: 10,
+          toEventIndex: 22,
+          issuedAfter: { checkpointIndex: 0, serverTimestamp: '2026-12-20T00:00:00.900Z' },
+          issuedBefore: { checkpointIndex: 1, serverTimestamp: '2026-12-20T00:00:03.000Z' },
+        },
+        {
+          fromEventIndex: 23,
+          toEventIndex: 43,
+          issuedAfter: { checkpointIndex: 1 },
+          issuedBefore: { checkpointIndex: 2 },
+        },
+        {
+          fromEventIndex: 44,
+          toEventIndex: 47,
+          issuedAfter: { checkpointIndex: 2 },
+          issuedBefore: { checkpointIndex: 3 },
+        },
+      ],
+    });
+  });
+
+  it('are kept by both as not counted, with the same verdict, when their signed checkpoint is not in the proof', async () => {
+    const proof = sessionV2();
+    proof.checkpoints = proof.checkpoints!.slice(0, 2);
+    const { web, cli } = await bothConclusions(proof, 'fast', trusted);
+
+    expect(web).toEqual(cli);
+    expect(web.valid).toBe(true);
+    expect(web.checkpointReceipts).toMatchObject({ count: 3, missingCheckpointEventIndexes: [44] });
+  });
+
+  it('are withheld by both when only a signed checkpoint does not pass the check', async () => {
+    const proof = sessionV2();
+    proof.checkpoints!.at(-1)!.signature!.payload.serverTimestamp = '2030-01-01T00:00:00.000Z';
+    const { web, cli } = await bothConclusions(proof, 'fast', trusted);
+
+    expect(web).toEqual(cli);
+    expect(web.chainValid, 'the chain itself passes').toBe(true);
+    expect(web.checkpointReceipts).toEqual({ status: 'check-failed' });
+  });
+
+  it.each([
+    ['not recorded by the version for a typing-proof@1 proof', 'casual.proof.json', 'not-recorded-by-spec'],
+    ['not recorded by the version for a legacy proof', '../casual-anchored.proof.json', 'not-recorded-by-spec'],
+    ['without a record for a typing-proof@2 proof that holds none', '../typing-proof-2/casual.proof.json', 'no-record'],
+  ])('are reported by both as %s', async (_, name, status) => {
+    const { web, cli } = await bothConclusions(loadFrozen<ProofFile>(name), 'fast');
+
+    // 全体では比べない: Web は legacy の proof に `spec` を載せない (`VerificationResultData.spec`)
+    expect([web.checkpointReceipts, cli.checkpointReceipts]).toEqual([{ status }, { status }]);
   });
 });
 

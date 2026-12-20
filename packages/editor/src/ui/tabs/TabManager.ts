@@ -80,6 +80,7 @@ import {
   type SignedCheckpointService,
   createSignedCheckpointServiceIfEnabled,
 } from '../../services/SignedCheckpointService.js';
+import { CheckpointReceiptRecorder } from '../../services/CheckpointReceiptRecorder.js';
 import { isStorageFullError } from '../../services/StorageCapacityProbe.js';
 import { SigningTokenRetry } from '../../services/SigningTokenRetry.js';
 import { debugLog } from '../../utils/logger.js';
@@ -400,6 +401,8 @@ export class TabManager {
    * 同期状態の確定の条件も変わる)。閉じたタブの削除はこちらも待つ
    */
   private flushPersists = new Set<Promise<PersistOutcome>>();
+  /** タブの保存の完了を待っている人 (`whenTabSaved`。#1147)。次に始まる `persistAll` が、状態を読む前に取り出す */
+  private saveWaiters: Array<{ tabId: string; settle: (saved: boolean) => void }> = [];
   /** 次の保存が必要かどうか */
   private needsSave: boolean = false;
   /** デバウンス用タイマー */
@@ -865,6 +868,10 @@ export class TabManager {
         if (attached) this.saveToStorage();
         return attached;
       },
+      // 受け取った署名をチェーンに記録する (#1147)。署名を付けた状態の保存が済むまで待ってから記録する
+      receipts: typingProof.recordsCheckpointReceipts
+        ? new CheckpointReceiptRecorder({ typingProof, whenSaved: () => this.whenTabSaved(tabId) })
+        : undefined,
     });
     if (!service) return null;
 
@@ -1237,6 +1244,7 @@ export class TabManager {
     tab.model.dispose();
     // 署名サービスのリスナを解除
     tab.signedCheckpointService?.dispose();
+    this.settleSaveWaiters((id) => id === tabId, false);
 
     // タブを削除
     this.tabs.delete(tabId);
@@ -1424,6 +1432,7 @@ export class TabManager {
       tab.model.dispose();
       tab.signedCheckpointService?.dispose();
     }
+    this.settleSaveWaiters(() => true, false);
 
     // 状態をクリア
     this.tabs.clear();
@@ -1699,6 +1708,34 @@ export class TabManager {
     }
     this.cancelSaveRetry();
     this.needsSave = false;
+    this.settleSaveWaiters(() => true, false);
+  }
+
+  /**
+   * タブのいまの状態の保存を頼み、その保存が済むまで待つ (#1147)。`saveToStorage` は完了を返さないので、保存が済んで
+   * いることを条件にする処理 (署名 cp の受領の記録) はここで待つ。
+   *
+   * `true` は、この呼び出しより後に始まった保存が、タブの行を IndexedDB と sessionStorage の両方に書けたとき。どちらかに
+   * 書けない・このタブの行だけ書けなかった (二重インスタンスの拒否)・IndexedDB を使えない・保存を止めた・タブを閉じた
+   * ときは `false`。reject しない。作成の途中でまだ一覧に無いタブは、一覧に入った後の保存まで待つ。
+   */
+  private whenTabSaved(tabId: string): Promise<boolean> {
+    if (this.persistenceSuspended) return Promise.resolve(false);
+    return new Promise((settle) => {
+      this.saveWaiters.push({ tabId, settle });
+      this.saveToStorage();
+    });
+  }
+
+  /** 条件に合うタブを待っている人を一覧から外して、渡す */
+  private takeSaveWaiters(matches: (tabId: string) => boolean): typeof this.saveWaiters {
+    const taken = this.saveWaiters.filter(({ tabId }) => matches(tabId));
+    this.saveWaiters = this.saveWaiters.filter(({ tabId }) => !matches(tabId));
+    return taken;
+  }
+
+  private settleSaveWaiters(matches: (tabId: string) => boolean, saved: boolean): void {
+    for (const { settle } of this.takeSaveWaiters(matches)) settle(saved);
   }
 
   /**
@@ -1805,10 +1842,12 @@ export class TabManager {
    * 失敗しても sessionStorage には保存する (リロードで復元できる最後の砦)。
    */
   private async persistAll(): Promise<PersistOutcome> {
+    const waiters = this.takeSaveWaiters((tabId) => this.tabs.has(tabId));
+    let savedTabs: ReadonlySet<string> = new Set();
     let idbOk = true;
     let error: unknown;
     try {
-      await this.saveToIndexedDB();
+      savedTabs = await this.saveToIndexedDB();
     } catch (e) {
       idbOk = false;
       error = e;
@@ -1826,6 +1865,8 @@ export class TabManager {
 
     const outcome: PersistOutcome = idbOk ? { idbOk, sessionStorageOk } : { idbOk, sessionStorageOk, error };
     this.lastPersistOutcome = outcome;
+    const durable = idbOk && sessionStorageOk && !this.persistenceSuspended;
+    for (const { tabId, settle } of waiters) settle(durable && savedTabs.has(tabId));
     return outcome;
   }
 
@@ -1940,12 +1981,14 @@ export class TabManager {
 
   /**
    * IndexedDBに保存（永続化用）
+   * @returns 行を書けたタブの id (二重インスタンスに拒否されて飛ばしたタブと、使えないときは含まない)
    */
-  private async saveToIndexedDB(): Promise<void> {
-    if (!this.sessionService.isInitialized()) return;
+  private async saveToIndexedDB(): Promise<ReadonlySet<string>> {
+    const savedTabs = new Set<string>();
+    if (!this.sessionService.isInitialized()) return savedTabs;
 
     const sessionId = this.sessionService.getCurrentSessionId();
-    if (!sessionId) return;
+    if (!sessionId) return savedTabs;
 
     // タブデータを保存
     for (const [id, tab] of this.tabs) {
@@ -2008,6 +2051,7 @@ export class TabManager {
 
       const tabData = this.buildStoredTabData(id, tab, sessionId, tab.model.getValue(), proofState);
       await this.sessionService.saveTab(tabData);
+      savedTabs.add(id);
     }
 
     // アクティブタブとタブ順序を更新
@@ -2015,6 +2059,7 @@ export class TabManager {
       await this.sessionService.updateActiveTabId(this.activeTabId);
     }
     await this.sessionService.updateTabOrder(this.tabOrder);
+    return savedTabs;
   }
 
   /**
@@ -2702,6 +2747,7 @@ export class TabManager {
   private discardTab(tab: TabState): void {
     tab.model.dispose();
     tab.signedCheckpointService?.dispose();
+    this.settleSaveWaiters((id) => id === tab.id, false);
     tab.typingProof.dispose();
   }
 

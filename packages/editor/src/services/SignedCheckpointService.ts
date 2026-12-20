@@ -5,6 +5,7 @@
  * - CheckpointManager の onCheckpointCreated フックを購読し、新規 checkpoint を
  *   Workers に送って ECDSA-P256 署名を取得する。
  * - 取得した envelope を TypingProof.attachSignedCheckpoint で書き戻す。
+ * - 書き戻したことを、受領の記録器 (`receipts`。typing-proof@2 のタブだけ) へ知らせる (#1147)。
  * - オフライン/失敗時は指数バックオフで再送。再送は予約した時刻まで送らない (#1008)。
  * - 1 tab につき 1 インスタンス。`tabId` は constructor で固定。
  *
@@ -18,6 +19,7 @@ import { typingProofV1, typingProofV2 } from '@typedcode/shared';
 import type { CheckpointData, SignedCheckpointEnvelope, SignedCheckpointInput } from '@typedcode/shared';
 import { WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
 import { LEGACY_PROOF_SPEC, type TabProofSpec } from '../config/proofSpec.js';
+import type { CheckpointReceiptRecorder } from './CheckpointReceiptRecorder.js';
 import type { AnySessionToken } from './sessionToken.js';
 
 /** typing-proof@1 の署名 cp (signed-checkpoint@1) */
@@ -71,6 +73,8 @@ export interface SignedCheckpointServiceOptions {
   onTokenExpired?(token: AnySessionToken): void;
   /** 署名取得後、checkpoint に envelope を反映する callback */
   attachSignature(eventIndex: number, envelope: AnySignedCheckpointEnvelope): boolean;
+  /** 受け取った署名をチェーンに記録する相手 (#1147)。受領を記録しない仕様のタブは渡さない。`dispose` も連動する */
+  receipts?: Pick<CheckpointReceiptRecorder, 'contradicts' | 'onSigned' | 'onCheckpointCreated' | 'dispose'>;
   /** デフォルト: navigator.onLine 連動 */
   isOnline?: () => boolean;
   /** デフォルト: window.fetch */
@@ -202,6 +206,7 @@ export class SignedCheckpointService {
   private readonly getSessionStartToken: () => AnySessionToken | null;
   private readonly onTokenExpired: ((token: AnySessionToken) => void) | null;
   private readonly attachSignature: (eventIndex: number, envelope: AnySignedCheckpointEnvelope) => boolean;
+  private readonly receipts: SignedCheckpointServiceOptions['receipts'];
   private readonly isOnline: () => boolean;
   private readonly fetchImpl: typeof fetch;
   private readonly backoffSchedule: number[];
@@ -276,6 +281,7 @@ export class SignedCheckpointService {
     this.getSessionStartToken = options.getSessionStartToken;
     this.onTokenExpired = options.onTokenExpired ?? null;
     this.attachSignature = options.attachSignature;
+    this.receipts = options.receipts;
     this.isOnline = options.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine));
     // fetch は this===window バインディングを要求するので、参照を渡しただけだと
     // Illegal invocation になる。明示的に bind しておく。
@@ -347,6 +353,7 @@ export class SignedCheckpointService {
   handleNewCheckpoint(checkpoint: CheckpointData): void {
     this.enqueueFromCheckpoint(checkpoint);
     void this.flush();
+    this.receipts?.onCheckpointCreated();
   }
 
   /**
@@ -407,6 +414,7 @@ export class SignedCheckpointService {
    */
   dispose(): void {
     this.disposed = true;
+    this.receipts?.dispose();
     for (const entry of this.queue.values()) {
       if (entry.retryTimer) clearTimeout(entry.retryTimer);
     }
@@ -567,6 +575,15 @@ export class SignedCheckpointService {
           `firstSeenAt mismatch (expected ${this.knownFirstSeenAt}, got ${envelope.payload.firstSeenAt}) — KV propagation lag suspected (#151), discarding envelope`
         );
       }
+      // #1147: チェーンには、この checkpointIndex の別の envelope を受け取ったことが残っている (復元の後に、サーバが
+      // 署名し直した envelope が届いた)。付けると受領の記録と食い違って proof が落ちるので、同じく捨てて再送に回す。
+      if (this.receipts?.contradicts(envelope)) {
+        return this.handleFailure(
+          eventIndex,
+          entry,
+          `envelope of checkpoint #${envelope.payload.checkpointIndex} contradicts its recorded receipt (#1147), discarding envelope`
+        );
+      }
       const attached = this.attachSignature(eventIndex, envelope);
       if (!attached) {
         // checkpoint が cleanup 済み等で見つからない場合は queue から外すだけ
@@ -581,6 +598,7 @@ export class SignedCheckpointService {
       if (this.knownFirstSeenAt === null) this.knownFirstSeenAt = envelope.payload.firstSeenAt;
       this.attachedCount++;
       this.queue.delete(eventIndex);
+      this.receipts?.onSigned(envelope, this.queue.size);
       return true;
     } catch (err) {
       return this.handleFailure(eventIndex, entry, err instanceof Error ? err.message : String(err));
