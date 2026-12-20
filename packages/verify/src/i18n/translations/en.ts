@@ -135,7 +135,7 @@ export const en: VerifyTranslationKeys = {
     poswSkipped: 'Skipped (fast)',
     poswFull: 'Verified (full)',
     poswFailed: 'Failed',
-    poswNotReached: 'Not checked (an earlier check failed)',
+    poswNotReached: 'Not checked (stopped early)',
     poswNone: 'None',
     iterations: 'Iterations (set by the spec)',
     totalTime: 'Total Time',
