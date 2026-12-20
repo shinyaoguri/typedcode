@@ -441,7 +441,7 @@ npx wrangler kv namespace create CHECKPOINT_SESSIONS_BETA
 npx wrangler kv namespace create CHECKPOINT_SESSIONS_PRODUCTION
 ```
 
-出力された 3 つの ID を [packages/workers/wrangler.staging.toml](../packages/workers/wrangler.staging.toml) / [packages/workers/wrangler.beta.toml](../packages/workers/wrangler.beta.toml) (仮の値 `REPLACE_WITH_BETA_ID` を置き換える) / [packages/workers/wrangler.production.toml](../packages/workers/wrangler.production.toml) の `id = "..."` に貼り付け commit する (KV ID は秘密情報ではない)。
+出力された 3 つの ID を [packages/workers/wrangler.staging.toml](../packages/workers/wrangler.staging.toml) / [packages/workers/wrangler.beta.toml](../packages/workers/wrangler.beta.toml) / [packages/workers/wrangler.production.toml](../packages/workers/wrangler.production.toml) の `id = "..."` に貼り付け commit する (KV ID は秘密情報ではない)。
 
 > **授業・試験で使う環境は Cloudflare の Workers Paid が前提です。** `/api/checkpoint/sign` は 1 回の署名ごとに KV の read と write を 1 回ずつ使い、Free の KV write は 1 日 1,000 回までです (40 人の授業なら開始から数分で尽きます)。操作回数の式・上限表・枯渇時の挙動は [packages/workers/docs/kv.md の「KV の容量見積もりと枯渇時の挙動」](../packages/workers/docs/kv.md) を参照してください。個人で動作を試すだけなら Free でも動きます。
 
@@ -578,7 +578,7 @@ PR の preview は、editor・verify・author をそれぞれのプロジェク�
 ### beta 版は出たのに beta 環境へ配信されない
 
 - `release.yml` の beta の run の summary に「beta 環境の配信を起こした」が出ているか。出ていなければ `gh workflow run deploy.yml --ref <beta タグ>` で起こす
-- `publish-beta-workers` が KV の ID で落ちるなら、`wrangler.beta.toml` の `REPLACE_WITH_BETA_ID` が残っている (M3)
+- `publish-beta-workers` が KV の ID で落ちるなら、`wrangler.beta.toml` の `id` が、配信先のアカウントの KV の ID になっているか (M3)
 - `environment` の保護規則で拒否されるなら、`beta` Environment の tag rule が `v*-beta.*` になっているか (M2)
 - 配信は緑なのに https://beta.typedcode.dev が正式版を返すなら、DNS の CNAME の向き先かプロキシの設定 (M3 の「beta のカスタムドメイン」)
 

@@ -36,8 +36,6 @@ required = [
   "CHECKPOINT_SIGNING_KEY_JWK",
 ]
 
-# TODO(メンテナ): 下の id は仮の値。`npx wrangler kv namespace create CHECKPOINT_SESSIONS_BETA` の出力の ID に
-# 置き換えてから main へ入れる (仮の値のままだと、beta の配信は Cloudflare が拒否して落ちる。docs/setup.md の M3)。
 [[kv_namespaces]]
 binding = "CHECKPOINT_SESSIONS"
-id = "REPLACE_WITH_BETA_ID"
+id = "b8f0fd0a3cd14a1c8cd37839e29e509b"
