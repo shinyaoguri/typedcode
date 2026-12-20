@@ -125,7 +125,8 @@ export interface ResultJsonEntry {
   temporal: TemporalLevel | null;
   policyViolations: AcceptancePolicyViolationCode[];
   /**
-   * 検証に使った仕様 (#933。shared の `identifyProofSpec`): `legacy-typing-proof@1.2.0` / `typing-proof@1`。
+   * 検証に使った仕様 (#933。shared の `identifyProofSpec`): `legacy-typing-proof@1.2.0` / `typing-proof@1` /
+   * `typing-proof@2`。
    * 仕様の検証器を選べなかった入力 (未対応の版・形式不正) は null。読めなかった入力 (`unreadable`) には付かない。
    */
   spec?: SpecId | null;
@@ -137,7 +138,7 @@ export interface ResultJsonEntry {
    */
   support?: SpecSupport;
   /**
-   * typing-proof@1 の言語の履歴 (#933。チェーンの `languageSet` から導いた切り替えの履歴)。legacy と、履歴を導けなかった
+   * 新仕様 (typing-proof@N) の言語の履歴 (#933。チェーンの `languageSet` から導いた切り替えの履歴)。legacy と、履歴を導けなかった
    * proof は null。読めなかった入力には付かない。
    */
   languageHistory?: LanguageHistoryEntry[] | null;
