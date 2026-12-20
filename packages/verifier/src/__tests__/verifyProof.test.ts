@@ -25,7 +25,7 @@ const CASES: SpecCase[] = [
   {
     label: 'typing-proof@1',
     honest: () => loadV1Proof('session'),
-    unregistered: () => ({ ...loadV1Proof('session'), specVersion: 2 }),
+    unregistered: () => ({ ...loadV1Proof('session'), specVersion: 3 }),
     unregisteredCode: 'kind-not-registered',
   },
 ];

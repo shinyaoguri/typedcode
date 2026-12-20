@@ -1,0 +1,16 @@
+{
+  "keyId": "frozen-v2-checkpoint-0001",
+  "algorithm": "ECDSA-P256",
+  "publicKeyJwk": {
+    "key_ops": ["verify"],
+    "ext": true,
+    "kty": "EC",
+    "x": "sk0q8TCgb3xA_4rNpIsj1KP6FVaJd1B4GJY39OpmQEQ",
+    "y": "8L0-h2eYn756rPVncWa_RiBMOb5rxSITKl1x-9NlokU",
+    "crv": "P-256"
+  },
+  "status": "active",
+  "validFrom": "2026-01-01T00:00:00.000Z",
+  "description": "Test key for frozen typing-proof@2 fixtures (#1141). Private key discarded; never add to the production registry.",
+  "environment": "production"
+}

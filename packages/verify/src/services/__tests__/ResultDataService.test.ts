@@ -76,3 +76,26 @@ describe('buildResultData — self-asserted language', () => {
     expect(buildResultData(languageTabState(undefined))?.language).toBe('unknown');
   });
 });
+
+describe('buildResultData — the spec card', () => {
+  /** 検証の結果に仕様と言語の履歴を足したタブ (legacy の proof では、どちらも検証の結果に無い) */
+  function specTabState(spec: string): VerifyTabState {
+    const base = tabState('casual');
+    const languageHistory = [{ sequence: 1, language: 'c' }];
+    return {
+      ...base,
+      verificationResult: { ...base.verificationResult, spec, languageHistory },
+    } as unknown as VerifyTabState;
+  }
+
+  it.each(['typing-proof@1', 'typing-proof@2'])('names the spec a %s proof was verified with', (spec) => {
+    expect(buildResultData(specTabState(spec))?.spec).toEqual({
+      id: spec,
+      languageHistory: [{ sequence: 1, language: 'c' }],
+    });
+  });
+
+  it('is left out for a legacy proof', () => {
+    expect(buildResultData(tabState('casual'))?.spec).toBeUndefined();
+  });
+});
