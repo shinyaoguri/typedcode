@@ -152,6 +152,9 @@ for (const { order, names, sources } of COLLIDING_TABS) {
   });
 }
 
+/** ZIP に答案と一緒に入る付属ファイル (検証 Web は平文の行として出す) */
+const BUNDLED = /^(README(\.ja)?\.md|tab-switches\.json)$/;
+
 /**
  * 名前が先頭ドットのタブ (#1182)。以前は、検証 Web が `.draft.c` の答案を隠しファイルとして一覧に出さず、CLI は ZIP に
  * あるソースを欠落と言った。書き出したままの ZIP と、`.draft.c` だけを差し替えて管理ファイルを足した ZIP の両方で、
@@ -197,7 +200,7 @@ test('casual: main.c と .draft.c の 2 タブを、CLI も検証 Web も 2 件�
     await web.open('fast');
     const states = await web.load([zip]);
     expect(
-      Object.fromEntries(states.filter((s) => !s.filename.startsWith('README')).map((s) => [s.filename, s.status])),
+      Object.fromEntries(states.filter((s) => !BUNDLED.test(s.filename)).map((s) => [s.filename, s.status])),
       JSON.stringify(states)
     ).toEqual({
       '.draft_proof.json': draft.status === 'error' ? 'error' : expect.stringMatching(/^(success|warning)$/),
