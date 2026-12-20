@@ -40,12 +40,13 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
   test(`${spec}: 複数行の貼り付けを、同じタブの写し・別のタブの写し・外部からの貼り付けで分けて出す`, async ({
     page,
   }) => {
-    const OWN = 'int a;\r\nint b;';
-    const OUTSIDE = 'int x;\r\nint y;';
-    // 開いているどれかのタブに同じ文字列があると、外部から貼っても内部の貼り付けと記録されるので、タブごとに変える
-    const OUTSIDE_ELSEWHERE = 'int p;\r\nint q;';
     const editor = await ClipboardEditor.open(page, spec);
     const { app } = editor;
+    const newline = await app.monacoNewline();
+    const OWN = `int a;${newline}int b;`;
+    const OUTSIDE = `int x;${newline}int y;`;
+    // 開いているどれかのタブに同じ文字列があると、外部から貼っても内部の貼り付けと記録されるので、タブごとに変える
+    const OUTSIDE_ELSEWHERE = `int p;${newline}int q;`;
 
     // 1 つ目のタブ: 2 行を打ち、同じタブの中でコピーして貼る
     await app.typeCode('int a;\nint b;');
