@@ -522,11 +522,18 @@ export class FolderController {
     }
     if (!load.isCurrent()) return;
     this.changeLoads.delete(file.path);
-    if (this.changeLoadFailing && this.failedChanges.size === 0) {
-      // やり直しが済んだ。ステータスバーは知らせ (notify) が通常の表示に戻している。知らせが無ければここで戻す (#1238)
-      this.changeLoadFailing = false;
-      if (!notified) this.deps.onStatusBarUpdate?.();
-    }
+    this.settleFailedChanges(notified);
+  }
+
+  /**
+   * 読み込みに失敗した変更が無くなっていたら、失敗の状態を解く (次の失敗がまた表示される)。失敗の表示は、知らせを
+   * 出したとき (`notified`) はそれが置き換えている。出していなければここで通常の表示に戻す (#1238 / #1240)。
+   * スクショの読み直しがまだ失敗しているときは、表示をそちらの復旧に任せる
+   */
+  private settleFailedChanges(notified: boolean): void {
+    if (!this.changeLoadFailing || this.failedChanges.size > 0) return;
+    this.changeLoadFailing = false;
+    if (!notified && !this.screenshotResyncFailing) this.deps.onStatusBarUpdate?.();
   }
 
   /** 読み込みに失敗した変更をやり直す (監視の走査が成功したとき)。 */
@@ -591,15 +598,14 @@ export class FolderController {
     if (affectsFolderScreenshots(path)) this.scheduleScreenshotResync(path);
     const filename = path.split('/').pop() ?? path;
     // ZIP から開いたタブとフォルダ行は ZIP のパスでは引けない (#785)
-    if (this.removeZipContents(path)) {
-      this.notify(`${t('messages.fileDeleted')}: ${filename}`);
-      return;
-    }
-    const fileId = this.watchedFileId(path);
+    let removed = this.removeZipContents(path);
+    const fileId = removed ? undefined : this.watchedFileId(path);
     if (fileId) {
       this.deps.onFileRemove?.(fileId);
-      this.notify(`${t('messages.fileDeleted')}: ${filename}`);
+      removed = true;
     }
+    if (removed) this.notify(`${t('messages.fileDeleted')}: ${filename}`);
+    this.settleFailedChanges(removed);
   }
 
   /**
