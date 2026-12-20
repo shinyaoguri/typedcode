@@ -93,6 +93,11 @@ class Tab {
     return this.externalPasteRecord(text).bulk(text);
   }
 
+  externalMomentIndexes(): number[] {
+    const external = summarizeProcess(this.events).moments.filter(({ kind }) => kind === 'external-input');
+    return external.map(({ fromEventIndex }) => fromEventIndex);
+  }
+
   summary() {
     const { externalInputCount, unverifiedInternalPasteCount, verifiedInternalPasteCount, inputOrigin } =
       summarizeProcess(this.events);
@@ -153,6 +158,58 @@ describe.each(SPECS)('the origin of a multi-line paste in a %s proof', (spec) =>
       unverified: 0,
       origin: 'external',
     });
+  });
+});
+
+// 改行の無い複数文字の挿入を、editor は禁止された種類 (insertReplacementText) で残す
+describe.each(SPECS)('the origin of a pasted line over the completion limit in a %s proof', (spec) => {
+  const pasteLongLine = (tab: Tab, inputType: InputType = 'insertReplacementText') =>
+    tab.internalPasteRecord(LONG_LINE).insert(LONG_LINE, 'paste', inputType);
+  const typedAndCopied = () => new Tab(spec).type(LONG_LINE).copy(LONG_LINE);
+
+  it('is not counted as external input when the line was copied in the same tab', () => {
+    expect(pasteLongLine(typedAndCopied()).summary()).toEqual({
+      pureTyping: true,
+      external: 0,
+      unverified: 0,
+      verified: 1,
+      origin: 'pure-typing',
+    });
+  });
+
+  it('is not listed among the external-input moments when the line was copied in the same tab', () => {
+    expect(pasteLongLine(typedAndCopied()).externalMomentIndexes()).toEqual([]);
+  });
+
+  it('is counted once and listed as a moment when the proof does not hold the line', () => {
+    const tab = pasteLongLine(new Tab(spec));
+    expect(tab.summary()).toMatchObject({ pureTyping: false, external: 1, unverified: 1 });
+    expect(tab.externalMomentIndexes()).toEqual([1]);
+  });
+
+  it('is counted when only a copy record without the text in the document vouches for it', () => {
+    expect(pasteLongLine(new Tab(spec).copy(LONG_LINE)).summary()).toMatchObject({ pureTyping: false, external: 1 });
+  });
+
+  it.each<InputType>(['insertFromPaste', 'insertFromDrop', 'insertFromYank', 'insertFromPasteAsQuotation'])(
+    'is counted for %s even though the proof holds the line',
+    (inputType) => {
+      const tab = typedAndCopied();
+      const index = tab.events.length;
+      tab.insert(LONG_LINE, 'paste', inputType);
+      expect(tab.summary().external).toBe(1);
+      expect(tab.externalMomentIndexes()).toEqual([index]);
+    }
+  );
+
+  it('keeps the record of an external paste counted even though the proof holds the line', () => {
+    const tab = typedAndCopied().externalPasteRecord(LONG_LINE);
+    expect(tab.summary()).toMatchObject({ pureTyping: false, external: 1, origin: 'external' });
+  });
+
+  it('stays in the recomputed bulkInsertEvents of a proof that holds the line', () => {
+    const tab = pasteLongLine(typedAndCopied());
+    expect(evaluatePureTyping(tab.events).suspiciousBulkInsertEventIndexes).toEqual([tab.events.length - 1]);
   });
 });
 

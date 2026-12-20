@@ -20,6 +20,7 @@ import {
   breaksPureTyping,
   insertedCharCount,
   isBenignEditorInsert,
+  isEditorInternalInsert,
   isExternalReplacement,
   isFlaggedBulkInsert,
   SessionProvenanceLedger,
@@ -317,13 +318,17 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
         break;
     }
 
-    // 外部入力 = ペースト/ドロップ等の禁止 InputType (正規な editor 補完は除く)、または
+    // 外部入力 = ペースト/ドロップ等の禁止 InputType (正規な editor 補完と、エディタの中の挿入で元の文字列が
+    // この証明の中にあるものは除く。長い 1 行の内部ペーストは insertReplacementText = 禁止型で残る)、または
     // AI/スニペットによる複数行の一括投入 (replaceContent/insertText は禁止型ではないので
     // 明示的に拾う)。後者は「コード全体を Tab で一気に入れる」類を記録・検出するため。
     // replay と乖離した contentSnapshot (#175: 挿入イベント無しの全文差し替え) と、外部から貼った文字列での
     // 置換 (#1143。編集 1 件ごとに、コードに入った文字数を数える) も同扱い。
     if (
-      (event.inputType && isProhibitedInputType(event.inputType) && !isBenignEditorInsert(event)) ||
+      (event.inputType &&
+        isProhibitedInputType(event.inputType) &&
+        !isBenignEditorInsert(event) &&
+        !(sessionDerived && isEditorInternalInsert(event))) ||
       isFlaggedBulkInsert(event, sessionDerived) ||
       isExternalReplacement(event) ||
       divergentSnapshot
