@@ -56,8 +56,9 @@ beforeAll(() => {
               <div class="replace-part"><div class="monaco-findInput"><textarea class="input" aria-label="Replace"></textarea></div></div>
             </div>
             <div class="quick-input-widget"><input class="input" type="text"></div>
-          </div>
-        </div></div></div>
+          </div></div>
+          <div class="overflowingContentWidgets"><div class="rename-box"><input class="rename-input" type="text"></div></div>
+        </div></div>
       </div>
       <div id="terminal-panel">
         <div id="xterm-container"><div class="xterm"><div class="xterm-rows"></div><textarea class="xterm-helper-textarea"></textarea></div></div>
@@ -70,7 +71,6 @@ beforeAll(() => {
     editor: {
       getPosition: () => ({ lineNumber: 1, column: 1 }),
       getContainerDomNode: () => editorContainer,
-      getDomNode: () => editorContainer.firstElementChild,
       getModel: () => ({ getEOL: () => eol }),
       // ドロップをコードに入れる側 (app-ui の externalTextDrop.ts) の分。ここでは記録だけを見るので、何も入れない
       createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
@@ -217,6 +217,27 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
     });
   });
 
+  // #1244: コマンドパレットの入力欄に入れた文字列は、コードに入らない
+  it.each(['typing-proof@1', 'typing-proof@2'])(
+    'records no code event when external text is pasted into the command palette input of a %s tab',
+    (spec) => {
+      proofSpec = spec;
+
+      pasteInto(el('.quick-input-widget input'), 'EXTERNAL_COMMAND');
+
+      expect(record).not.toHaveBeenCalled();
+    }
+  );
+
+  // 名前の変更は、決定すると欄の文字列がコードに入る
+  it('records a paste into the input that renames a symbol as externalInput / insertFromPaste', () => {
+    pasteInto(el('.rename-input'), 'EXTERNAL_NAME');
+
+    expect(record.mock.calls.map(([event]) => event)).toEqual([
+      expect.objectContaining({ type: 'externalInput', inputType: 'insertFromPaste', data: 'EXTERNAL_NAME' }),
+    ]);
+  });
+
   // #1143: typing-proof@2 のタブでは、実行した置換が出どころを持つので、貼っただけの文字列は外部入力にしない
   it('records no code event when external text is pasted into the replace input of a typing-proof@2 tab', () => {
     proofSpec = 'typing-proof@2';
@@ -249,6 +270,7 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
   it.each([
     ['find', '.find-part textarea'],
     ['replace', '.replace-part textarea'],
+    ['command palette', '.quick-input-widget input'],
   ])('does not launder external text copied or cut from the %s input into an internal paste', (_label, selector) => {
     pasteInto(el(selector), 'LAUNDERED_VIA_WIDGET');
     record.mockClear();

@@ -10,7 +10,7 @@ import { unknownEdit } from '../editor/unknownEdit.js';
 import { CopyDetector, type CopiedText } from '../tracking/CopyDetector.js';
 import { InputDetector, type IgnoreTarget } from '../tracking/InputDetector.js';
 import { externalPasteEvent } from '../tracking/externalPaste.js';
-import { ignoreFindWidgetInput, isTextDropOnOverlay } from '../tracking/findWidgetInput.js';
+import { ignoreWidgetInput, isTextDropOnOverlay } from '../tracking/findWidgetInput.js';
 import { routePasteCommandThroughPasteEvent } from '../tracking/pasteCommand.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
 import { recordsFindReplace } from '../config/proofSpec.js';
@@ -296,13 +296,13 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     return !!proof && recordsFindReplace(proof.spec) && ctx.trackers.findReplace.isTracking;
   };
   const ignoreTarget: IgnoreTarget = (eventType, target) =>
-    ignoreFindWidgetInput(eventType, target, recordsReplacementSource());
+    ignoreWidgetInput(eventType, target, recordsReplacementSource());
 
   // paste は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
   // 入力要素 (EditContext の div か textarea) でコンテナの子孫になる。document.body で拾うと、ターミナル
   // (xterm の textarea) やエディタ外のフォームへの貼り付けまでコードへの外部入力としてカーソル位置に
   // 記録してしまう (stdin は terminalInput の経路で別に記録される)。
-  // コンテナの中でも、検索・置換ウィジェットの検索欄への paste はコードを変えないので拾わない。置換欄への
+  // コンテナの中でも、検索・置換ウィジェットの検索欄とコマンドパレットへの paste はコードを変えないので拾わない。置換欄への
   // paste は「すべて置換」でコードに入りうるので拾う。詳細は findWidgetInput.ts (#732)
   new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], { ignoreTarget });
   // メニューとコマンドパレットからの貼り付けは、そのままだと paste イベントを起こさず、上の検出器に届かない (#1219)
