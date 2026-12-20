@@ -607,7 +607,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 **いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数) と、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」) だけ。** 検証器 (#1141)・editor の記録 (#1143、受領の記録は #1147)・/author の書き出しと editor の取込 (#1144)・`seb-attestation@1` の発行 (#1052) はまだ無く、`@2` の発行を求めるクライアントも無い。`typing-proof@2` を名乗る proof は `unsupported` (`kind-not-registered`) になる (§6.5.1)。
 
-**式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。
+**式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
 下に書いていないものは `@1` と同じで、実装も §4.11 のものをそのまま使う: 正準化 C、ドメイン分離 hash `H(tag, body)`、`finalContentHash`・`fingerprintHash` の式、`mode` の値と anchor の形、`metadata` の 9 項目、言語の記録 (`languageSet`)、署名の方式と envelope の形、cp の `contentHash`、保証の限界。
 

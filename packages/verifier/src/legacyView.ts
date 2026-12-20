@@ -8,7 +8,7 @@
  * 検証の経路は公開入口の `verifyProof` と同じ 1 本 (`verify.ts` の `runVerification`)。
  */
 
-import { verifyEventArrayStructure, type SpecVerificationResult, type StoredEvent } from '@typedcode/shared';
+import { verifyDeclaredEventArrayStructure, type SpecVerificationResult, type StoredEvent } from '@typedcode/shared';
 import type { ProofResult, VerifyOptions } from './types.js';
 import { runVerification } from './verify.js';
 
@@ -26,10 +26,11 @@ export interface ProofWithDetail {
  *
  * 対応していない版の proof も結果を出す (理由を出すため) ので、events が配列であることや要素の形を仮定できない。
  * 形だけを見て、内容の正しさは見ない。仕様の検証器に渡せた proof は構造の検査で同じ形を確かめているので、events がそのまま返る。
+ * **typing-proof@2 のイベントは `posw` を持たない** (型は `StoredEvent` のまま返す)。`posw` を読む側は、あるかを確かめること。
  */
 export function readableEvents(input: unknown): StoredEvent[] {
-  const events: unknown = (input as { proof?: { events?: unknown } } | null | undefined)?.proof?.events;
-  return verifyEventArrayStructure(events).valid ? (events as StoredEvent[]) : [];
+  if (!verifyDeclaredEventArrayStructure(input).valid) return [];
+  return (input as { proof: { events: StoredEvent[] } }).proof.events;
 }
 
 /** `verifyProof` と同じ検証をして、公開の結果に shared の結果と表示用の events を添えて返す */

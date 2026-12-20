@@ -82,6 +82,8 @@ export {
   identifyProofSpec,
   isLegacyTypingProofStructure,
   isTypingProofV1Structure,
+  isTypingProofV2Structure,
+  verifyDeclaredEventArrayStructure,
   REGISTERED_SPEC_IDS,
   SPEC_NOT_ACCEPTED_MESSAGE,
   SPEC_RESULT_SCHEMA,
@@ -117,6 +119,10 @@ export type {
   LegacyTypingProofDetail,
   TypingProofV1Detail,
   TypingProofV1ExamBindingDetail,
+  TypingProofV2Detail,
+  ReplacementRecordsDetail,
+  CheckpointReceiptsDetail,
+  SebAttestationsDetail,
   SpecVerificationDetail,
   SpecAcceptancePolicy,
   SpecAppliedAcceptancePolicy,
@@ -280,6 +286,7 @@ export {
   verifyExamPackageFileSignatureV1,
   verifyExamPackageFileV1WithRegistry,
   examPackageCoreOfV1,
+  parseExamPackageV2,
 } from './exam/index.js';
 
 export type {

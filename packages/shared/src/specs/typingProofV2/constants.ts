@@ -12,7 +12,7 @@
 
 /** proof の仕様識別子 */
 export const TYPING_PROOF_SPEC_V2 = 'typing-proof@2';
-/** 問題パッケージの仕様識別子 (署名の対象と検査は #1144。ここでは root の anchor が名乗る値としてだけ使う) */
+/** 問題パッケージの仕様識別子 (署名の対象と検査は examPackage.ts)。root の exam の anchor もこの値を名乗る */
 export const EXAM_PACKAGE_SPEC_V2 = 'exam-package@2';
 /** セッション開始トークンの仕様識別子 */
 export const SESSION_TOKEN_SPEC_V2 = 'session-token@2';
@@ -217,6 +217,9 @@ export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algori
 // ============================================================================
 // 問題パッケージ exam-package@2 (検査と packageHash は examPackage.ts。#1172)
 // ============================================================================
+//
+// **ここだけは、上の凍結に入っていない** (タグ `examPackageCore` も): 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで
+// 決まらないので、固定ベクタを置いていない。凍結は新しいタブの既定を切り替えるとき (#1138) に行う
 
 /** exam-package@2 の署名 core のキー (`@1` に `seb` を足した。完全一致を要求する) */
 export const EXAM_PACKAGE_CORE_KEYS_V2 = [
