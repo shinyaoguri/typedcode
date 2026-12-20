@@ -8,6 +8,9 @@
  * 別々に書き起こすとドリフトして、正常な提出が「ソース欠落」になる。
  *
  * 規則 (editor の複数タブ export と同じ):
+ * - 名前を決める前に、タブ名をパスにならない名前に直す (`exportTabName`)。`/` と `\` は `_` に置き換え、`..` で始まれば
+ *   先頭に続くドットを 1 つの `_` に置き換える (`a/main` → `a_main`、`../main` → `__main`。#1220)。下の拡張子・base・番号は、
+ *   どれも直した後の名前で数える (`a/main` と `a_main` は同じ名前のタブとして番号が付く)
  * - ソース: `filename` が `.<ext>` で終わっていなければ `.<ext>` を足す (`<ext>` は言語から決まる。未知の言語は `txt`)。
  *   ただし言語が `c` で名前が `.h` で終わるタブはヘッダで、名前をそのまま使う (`add.h` のまま。`add.h.c` にしない。#713。
  *   判定は `isCHeaderFilename`)。`cpp` など他の言語は変えない (`add.h` + cpp → `add.h.cpp`)。
@@ -55,6 +58,14 @@ export function fileExtensionForLanguage(language: string): string {
   return Object.hasOwn(LANGUAGE_FILE_EXTENSIONS, language)
     ? LANGUAGE_FILE_EXTENSIONS[language as keyof typeof LANGUAGE_FILE_EXTENSIONS]
     : FALLBACK_FILE_EXTENSION;
+}
+
+/**
+ * タブ名を、ZIP の中のフォルダや親フォルダを指さない名前に直す (#1220)。区切り文字が無く、`..` で始まらない名前は
+ * そのまま返す。書く側と読む側の両方がこれを通してから名前を決める。
+ */
+export function exportTabName(filename: string): string {
+  return filename.replace(/[/\\]/g, '_').replace(/^\.{2,}/, '_');
 }
 
 /** C のヘッダの拡張子 (#713) */
@@ -148,6 +159,11 @@ export function proofBaseCandidates(source: string): string[] {
  * ので、1 タブずつ渡したり一部を省いたりすると、番号が別のタブの実名と重なる (#1180)。
  */
 export function planExportFilenames(tabs: readonly ExportTabName[]): ExportFilenames[] {
+  return numberExportFilenames(tabs.map((tab) => ({ ...tab, filename: exportTabName(tab.filename) })));
+}
+
+/** `planExportFilenames` から `exportTabName` を除いたもの。#1220 より前の ZIP は、タブ名を直さずにこれで名前を決めている */
+export function numberExportFilenames(tabs: readonly ExportTabName[]): ExportFilenames[] {
   const proofCounts = new Map<string, number>();
   const proofKeys = tabs.map((tab): ProofNameKey => {
     const base = proofBaseName(tab.filename);

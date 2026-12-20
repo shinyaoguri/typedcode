@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { compareProofVerdicts } from '../scripts/proof-verdicts.mjs';
 import {
   EditorApp,
@@ -108,49 +108,25 @@ for (const { order, names, sources } of COLLIDING_TABS) {
   test(`casual: 番号が別のタブの名前と重なる 3 タブ (${order}) でも、全ソースが ZIP に残り CLI と検証 Web が照合できる`, async ({
     page,
   }) => {
-    const app = new EditorApp(page);
-    await app.openCasualFresh();
-    await app.typeCode('a');
-    for (const content of ['b', 'c']) {
-      await app.addTab();
-      await app.typeCode(content);
-    }
-    for (const [i, tab] of (await app.tabs()).entries()) await app.renameTab(tab.id, names[i]!);
-    expect((await app.tabs()).map((t) => t.filename)).toEqual(names.map((name) => `${name}.c`));
-
-    const zipPath = await app.exportAllTabs();
-
-    const sourceNames = (await listZipEntries(zipPath)).filter((name) => name.endsWith('.c'));
-    const contents = await Promise.all(
-      sourceNames.map(async (name) => [name, await readZipEntryText(zipPath, name)] as const)
-    );
-    expect(Object.fromEntries(contents)).toEqual(sources);
-    const proofs = await listProofEntries(zipPath);
-    expect([...proofs].sort()).toEqual(['main_1_proof.json', 'main_proof.json', 'main_proof_1.json']);
-
-    const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
-    expect(cli.exitCode, cli.stdout + cli.stderr).toBe(0);
-    // stdout のまま残す理由: 同梱ソースとの照合の結果は、人向け出力の `Source:` 行にしか無い (verify-web-submission.spec.ts と同じ)。
-    const matched = [...cli.stdout.matchAll(/^Source:\s+(\S+)\s+MATCH/gm)].map((m) => m[1]);
-    expect(matched.sort(), cli.stdout).toEqual(Object.keys(sources).sort());
-
-    const web = new VerifyWebApp(page);
-    await web.open('fast');
-    const states = await web.load([zipPath]);
-    // ソースの行は、照合できなければ error (不一致) か warning (どの proof の対でもない) になる。
-    expect(
-      Object.fromEntries(states.filter((s) => s.filename in sources).map((s) => [s.filename, s.status])),
-      JSON.stringify(states)
-    ).toEqual(Object.fromEntries(Object.keys(sources).map((name) => [name, 'success'])));
-    const verdicts = [];
-    for (const proof of proofs) {
-      verdicts.push(...(await web.readVerdicts([proof])));
-      // 提出物の照合が通らなかった proof には `source` の issue が付く。
-      expect((await web.trustIssues()).filter((issue) => issue.component === 'source')).toEqual([]);
-    }
-    expectWebCliParity(verdicts, cli);
+    await expectEverySourcePaired(page, names, sources, ['main_1_proof.json', 'main_proof.json', 'main_proof_1.json']);
   });
 }
+
+/**
+ * 区切り文字を含む名前・`..` で始まる名前の 4 タブ (#1220)。以前は `a/main.c` や `../main.c` という項目名で書かれ、CLI と
+ * 検証 Web は「ソースが無い」「どの証明にも対応しないソースがある」と言った。`a/main`・`a\\main`・`a_main` は
+ * 直した後の名前が重なるので、番号が付いて全部残ることも同じ ZIP で見る。
+ */
+test('casual: a/main・../main・a\\main・a_main の 4 タブを、パスにならない名前で ZIP に残し CLI と検証 Web が照合できる', async ({
+  page,
+}) => {
+  await expectEverySourcePaired(
+    page,
+    ['a/main', '../main', 'a\\main', 'a_main'],
+    { 'a_main.c': 'a', '__main.c': 'b', 'a_main_1.c': 'c', 'a_main_2.c': 'd' },
+    ['__main_proof.json', 'a_main_proof.json', 'a_main_proof_1.json', 'a_main_proof_2.json']
+  );
+});
 
 /** ZIP に答案と一緒に入る付属ファイル (検証 Web は平文の行として出す) */
 const BUNDLED = /^(README(\.ja)?\.md|tab-switches\.json)$/;
@@ -211,6 +187,58 @@ test('casual: main.c と .draft.c の 2 タブを、CLI も検証 Web も 2 件�
     expectWebCliParity(await web.readVerdicts(proofs), cli);
   }
 });
+
+/**
+ * casual で `names` の名前のタブに 1 文字ずつ (`a` から順に) 打って書き出し、ZIP のソース (`sources`。名前 → 内容) と proof
+ * (`proofs`。昇順) がちょうどその名前で入り、CLI と検証 Web が全部を自分の proof と照合できることを確かめる。
+ */
+async function expectEverySourcePaired(
+  page: Page,
+  names: readonly string[],
+  sources: Readonly<Record<string, string>>,
+  proofs: readonly string[]
+): Promise<void> {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  for (const i of names.keys()) {
+    if (i > 0) await app.addTab();
+    await app.typeCode('abcdef'[i]!);
+  }
+  for (const [i, tab] of (await app.tabs()).entries()) await app.renameTab(tab.id, names[i]!);
+  expect((await app.tabs()).map((t) => t.filename)).toEqual(names.map((name) => `${name}.c`));
+
+  const zipPath = await app.exportAllTabs();
+
+  const sourceNames = (await listZipEntries(zipPath)).filter((name) => name.endsWith('.c'));
+  const contents = await Promise.all(
+    sourceNames.map(async (name) => [name, await readZipEntryText(zipPath, name)] as const)
+  );
+  expect(Object.fromEntries(contents)).toEqual(sources);
+  expect([...(await listProofEntries(zipPath))].sort()).toEqual(proofs);
+
+  const cli = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
+  expect(cli.exitCode, cli.stdout + cli.stderr).toBe(0);
+  // stdout のまま残す理由: 同梱ソースとの照合の結果は、人向け出力の `Source:` 行にしか無い (verify-web-submission.spec.ts と同じ)。
+  const matched = [...cli.stdout.matchAll(/^Source:\s+(\S+)\s+MATCH/gm)].map((m) => m[1]);
+  expect(matched.sort(), cli.stdout).toEqual(Object.keys(sources).sort());
+  expect(cli.stdout).not.toContain('not matched to any proof');
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  const states = await web.load([zipPath]);
+  // ソースの行は、照合できなければ error (不一致) か warning (どの proof の対でもない) になる。
+  expect(
+    Object.fromEntries(states.filter((s) => s.filename in sources).map((s) => [s.filename, s.status])),
+    JSON.stringify(states)
+  ).toEqual(Object.fromEntries(Object.keys(sources).map((name) => [name, 'success'])));
+  const verdicts = [];
+  for (const proof of proofs) {
+    verdicts.push(...(await web.readVerdicts([proof])));
+    // 提出物の照合が通らなかった proof には `source` の issue が付く。
+    expect((await web.trustIssues()).filter((issue) => issue.component === 'source')).toEqual([]);
+  }
+  expectWebCliParity(verdicts, cli);
+}
 
 /** casual で 2 タブに打鍵し、両方を `main` (`main.c`) に改名して全タブ ZIP を export する。保存パスを返す。 */
 async function exportSameNameTabs(app: EditorApp): Promise<string> {

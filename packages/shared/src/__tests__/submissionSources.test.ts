@@ -118,6 +118,36 @@ describe('planExportFilenames (editor export naming)', () => {
     ]);
   });
 
+  it.each([
+    ['a/main', 'a_main.c', 'a_main_proof.json'],
+    ['a\\main.c', 'a_main.c', 'a_main_proof.json'],
+    ['../main', '__main.c', '__main_proof.json'],
+    ['..\\main.c', '__main.c', '__main_proof.json'],
+    ['/main', '_main.c', '_main_proof.json'],
+    ['..main', '_main.c', '_main_proof.json'],
+    ['..', '_.c', '__proof.json'],
+  ])('names the files of the tab %s without a path: %s and %s (#1220)', (filename, source, proof) => {
+    expect(planExportFilenames([{ filename, language: 'c' }])).toEqual([
+      { source, proof, problem: proof.replace('_proof.json', '_problem.md') },
+    ]);
+  });
+
+  it('numbers tabs whose names become equal once the separators are replaced (a/main + a_main + a\\main) (#1220)', () => {
+    const names = planExportFilenames(['a/main', 'a_main', 'a\\main'].map((filename) => ({ filename, language: 'c' })));
+    expect(names.map((n) => [n.source, n.proof])).toEqual([
+      ['a_main.c', 'a_main_proof.json'],
+      ['a_main_1.c', 'a_main_proof_1.json'],
+      ['a_main_2.c', 'a_main_proof_2.json'],
+    ]);
+  });
+
+  it.each(['.draft.c', '.', '.c', '._main', 'a..b', 'main..', 'a b:c*?'])(
+    'keeps a tab name without separators and without a leading ".." as it is (%s) (#1220)',
+    (filename) => {
+      expect(planExportFilenames([{ filename, language: 'python' }])[0]?.source).toBe(`${filename}.py`);
+    }
+  );
+
   it('appends the language extension when the tab name lacks it', () => {
     expect(planExportFilenames([{ filename: 'Untitled-1', language: 'typescript' }])[0]?.source).toBe('Untitled-1.ts');
   });
@@ -347,6 +377,62 @@ describe('matchSubmissionSources', () => {
       'main_proof_1.json': 'match',
       'main_1_proof_1.json': 'ambiguous',
     });
+  });
+
+  it('pairs the source of a tab whose name had a separator, and does not accept the genuine source under the old name (#1220)', () => {
+    const proofs = [proof('a_main_proof.json', 'a\\main', 'c', 'a')];
+    expect(statuses(matchSubmissionSources({ proofs, sources: [source('a_main.c', 'a')] }))).toEqual({
+      'a_main_proof.json': 'match',
+    });
+    // proof の名前がいまの付け方なので、以前の付け方の名前 (a\main.c) に本物を置いても、期待名の偽物から目を逸らせない
+    const report = matchSubmissionSources({ proofs, sources: [source('a_main.c', 'FAKE'), source('a\\main.c', 'a')] });
+    expect(statuses(report)).toEqual({ 'a_main_proof.json': 'mismatch' });
+  });
+
+  it.each([
+    [
+      'two names that now become equal (a\\main + a_main)',
+      [
+        ['a\\main_proof.json', 'a\\main', 'a\\main.c'],
+        ['a_main_proof.json', 'a_main', 'a_main.c'],
+      ],
+    ],
+    [
+      'a name that now equals the automatic number of another tab (x x 2 + x\\1)',
+      [
+        ['x_proof.json', 'x', 'x.c'],
+        ['x_proof_1.json', 'x', 'x_1.c'],
+        ['x\\1_proof.json', 'x\\1', 'x\\1.c'],
+      ],
+    ],
+    ['a separator that only the source name shows (main.a\\b)', [['main_proof.json', 'main.a\\b', 'main.a\\b.c']]],
+    ['a separator that only the source name shows (main.a/b)', [['main_proof.json', 'main.a/b', 'main.a/b.c']]],
+    ['a proof that was renamed by hand', [['answer.json', 'a\\main', 'a\\main.c']]],
+    ['a name starting with ".." (..draft.c)', [['..draft_proof.json', '..draft.c', '..draft.c']]],
+  ])('still matches every source of an older ZIP with separators in its names: %s (#1220)', (_label, files) => {
+    const report = matchSubmissionSources({
+      proofs: files.map(([path, filename, src]) => proof(path!, filename!, 'c', `content of ${src}`)),
+      sources: files.map(([, , src]) => source(src!, `content of ${src}`)),
+    });
+    expect([report.pairs.map((p) => [p.status, p.expectedSource]), report.orphanSources]).toEqual([
+      files.map(([, , src]) => ['match', src]),
+      [],
+    ]);
+  });
+
+  it('judges an older ZIP whose tab names were paths as before, even if a new name would exist in it (#1220)', () => {
+    // いまの付け方で読むと、a/main は a/a_main のソースを、../main.c は __main.c のソースを自分のものとして比べてしまう。
+    // ../ は ZIP を読むときに落ちている
+    const report = matchSubmissionSources({
+      proofs: [
+        proof('a/main_proof.json', 'a/main', 'c', 'a'),
+        proof('a/a_main_proof.json', 'a/a_main', 'c', 'b'),
+        proof('main_proof.json', '../main.c', 'c', 'c'),
+        proof('__main_proof.json', '__main.c', 'c', 'd'),
+      ],
+      sources: [source('a/main.c', 'a'), source('a/a_main.c', 'b'), source('main.c', 'c'), source('__main.c', 'd')],
+    });
+    expect(report.pairs.map((p) => p.status)).toEqual(['missing-source', 'missing-source', 'missing-source', 'match']);
   });
 
   it('marks later proofs ambiguous when an earlier proof of the same name group is unreadable', () => {

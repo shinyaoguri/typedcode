@@ -9,13 +9,16 @@
  *   `main.c` の Python と `main.c.py` など)。大文字小文字だけが違う名前は含めない
  * - 先頭がドットの名前は別の表 (`dottedTabs`) から引き、読む側が管理ファイルと取り違えずに拾うことを見る (#1182)
  * - 内容はタブごとに違うので、対が 1 つでもずれれば `mismatch` になる
+ * - 区切り文字を含む名前と `..` で始まる名前も別の表 (`separatorTabs`) から引き、名前がパスにならないことを見る (#1220)
  * - 以前の付け方 (元の名前ごとに数えるだけ) は、旧い ZIP を作るためにここへ写してある
  */
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  type ExportFilenames,
   type ExportTabName,
+  numberExportFilenames,
   planExportFilenames,
   proofBaseName,
   withLanguageExtension,
@@ -67,6 +70,39 @@ const dottedTabs = tabsArb(
   ['c', 'c', 'python', 'cobol']
 );
 
+/**
+ * 区切り文字を含む名前・`..` で始まる名前と、直した後の名前がそれと重なる名前 (#1220)。`main.a\\b` は proof の名前が
+ * 変わらず、`x` の 2 つ目の番号は `x\\1` を直した名前と重なる
+ */
+const BACKSLASH_NAMES = [
+  'a\\main',
+  'a_main',
+  'a_main_1.c',
+  'main.a\\b',
+  'main.a_b.c',
+  'x',
+  'x\\1',
+  '..x',
+  '_x',
+  '..',
+] as const;
+const separatorTabs = tabsArb(
+  [
+    ...BACKSLASH_NAMES,
+    'a/main',
+    '../main',
+    '..\\main',
+    '__main',
+    '/main',
+    '_main.c',
+    './main',
+    '._main',
+    'a/b.c/x',
+    '..c',
+  ],
+  ['c', 'c', 'python', 'cobol']
+);
+
 /** 以前の付け方のソース名 (#1180 より前の editor)。拡張子を補った名前ごとに、渡された順に数えるだけ */
 function sourceNamesBefore1180(tabs: readonly ExportTabName[]): string[] {
   const used = new Map<string, number>();
@@ -88,10 +124,13 @@ const shuffled = (length: number): fc.Arbitrary<number[]> =>
 const withProofOrder = (tabs: fc.Arbitrary<ExportTabName[]>): fc.Arbitrary<[ExportTabName[], number[]]> =>
   tabs.chain((list) => fc.tuple(fc.constant(list), shuffled(list.length)));
 
-/** `sourceNames` の名前で書いた ZIP (同じ名前は後から書いた方が残る) を、proof を `order` の順に渡して照合する */
-function readZip(tabs: readonly ExportTabName[], sourceNames: readonly string[], order: readonly number[]) {
-  const zip = new Map(sourceNames.map((name, i) => [name, `content of tab ${i}`]));
-  const names = planExportFilenames(tabs);
+/** `names` の名前で書いた ZIP (同じ名前は後から書いた方が残る) を、proof を `order` の順に渡して照合する */
+function readZip(
+  tabs: readonly ExportTabName[],
+  names: ReadonlyArray<Pick<ExportFilenames, 'source' | 'proof'>>,
+  order: readonly number[]
+) {
+  const zip = new Map(names.map((name, i) => [name.source, `content of tab ${i}`]));
   return matchSubmissionSources({
     proofs: order.map((i) => ({
       path: names[i]!.proof,
@@ -101,6 +140,12 @@ function readZip(tabs: readonly ExportTabName[], sourceNames: readonly string[],
     })),
     sources: [...zip].map(([path, text]) => ({ path, bytes: ENCODER.encode(text) })),
   });
+}
+
+/** #1180 より前の editor が書いた名前 (proof の番号の付け方は変わっていない) */
+function namesBefore1180(tabs: readonly ExportTabName[]) {
+  const sources = sourceNamesBefore1180(tabs);
+  return numberExportFilenames(tabs).map(({ proof }, i) => ({ source: sources[i]!, proof }));
 }
 
 const statusSet = (report: SubmissionReport): string[] => [...new Set(report.pairs.map((p) => p.status))];
@@ -119,11 +164,7 @@ describe('export names for any set of tabs (#1180)', () => {
   it('lets the verifier pair every proof with its own source, whatever order the proofs are listed in', () => {
     fc.assert(
       fc.property(withProofOrder(anyTabs), ([tabs, order]) => {
-        const report = readZip(
-          tabs,
-          planExportFilenames(tabs).map((n) => n.source),
-          order
-        );
+        const report = readZip(tabs, planExportFilenames(tabs), order);
         expect([statusSet(report), report.orphanSources]).toEqual([['match'], []]);
       }),
       FC_PARAMS
@@ -133,13 +174,13 @@ describe('export names for any set of tabs (#1180)', () => {
   it('lets the verifier select every proof and source, even when tab names start with a dot (#1182)', () => {
     fc.assert(
       fc.property(dottedTabs, (tabs) => {
-        const names = planExportFilenames(tabs);
-        const sources = [...names.map((n) => n.source), ...sourceNamesBefore1180(tabs)];
-        const paths = [...names.map((n) => n.proof), ...sources].map((name) => `sub/${name}`);
-        const isSubmissionEntry = submissionEntryFilter([...paths, 'sub/.DS_Store']);
-        expect(paths.filter((path) => !isSubmissionEntry(path))).toEqual([]);
-        expect(sources.filter((name) => !isSubmissionSourceEntry(name))).toEqual([]);
-        expect(isSubmissionEntry('sub/.DS_Store')).toBe(false);
+        for (const names of [planExportFilenames(tabs), namesBefore1180(tabs)]) {
+          const paths = names.flatMap((n) => [`sub/${n.proof}`, `sub/${n.source}`]);
+          const isSubmissionEntry = submissionEntryFilter([...paths, 'sub/.DS_Store']);
+          expect(paths.filter((path) => !isSubmissionEntry(path))).toEqual([]);
+          expect(names.filter((n) => !isSubmissionSourceEntry(n.source))).toEqual([]);
+          expect(isSubmissionEntry('sub/.DS_Store')).toBe(false);
+        }
       }),
       FC_PARAMS
     );
@@ -160,7 +201,7 @@ describe('export names for any set of tabs (#1180)', () => {
     fc.assert(
       fc.property(withProofOrder(singleBaseTabs), ([tabs, order]) => {
         const before = sourceNamesBefore1180(tabs);
-        const report = readZip(tabs, before, order);
+        const report = readZip(tabs, namesBefore1180(tabs), order);
         const overlapped = order.map((i) => before.filter((name) => name === before[i]).length > 1);
         expect(report.pairs.map((p) => p.status)).toEqual(overlapped.map((o) => (o ? 'ambiguous' : 'match')));
       }),
@@ -177,6 +218,47 @@ describe('export names for any set of tabs (#1180)', () => {
           return `${base}_proof${n === 0 ? '' : `_${n}`}.json`;
         });
         expect(planExportFilenames(tabs).map((n) => n.proof)).toEqual(expected);
+      }),
+      FC_PARAMS
+    );
+  });
+
+  it('writes flat file names that the verifier pairs, whatever separators the tab names have (#1220)', () => {
+    fc.assert(
+      fc.property(withProofOrder(separatorTabs), ([tabs, order]) => {
+        const names = planExportFilenames(tabs);
+        const files = names.flatMap((n) => [n.source, n.proof, n.problem]);
+        expect(files.filter((name) => /[/\\]|^\.\./.test(name))).toEqual([]);
+        expect(new Set(files).size).toBe(files.length);
+        const isSubmissionEntry = submissionEntryFilter(files);
+        expect(names.filter((n) => !isSubmissionEntry(n.proof) || !isSubmissionEntry(n.source))).toEqual([]);
+        const report = readZip(tabs, names, order);
+        expect([statusSet(report), report.orphanSources]).toEqual([['match'], []]);
+      }),
+      FC_PARAMS
+    );
+  });
+
+  it('changes no file name of a tab without separators and without a leading ".." (#1220)', () => {
+    const plainTabs = fc.array(
+      fc.record({
+        filename: fc.string({ minLength: 1 }).filter((name) => !/[/\\]|^\.\./.test(name)),
+        language: fc.constantFrom('c', 'python', 'cobol'),
+      })
+    );
+    fc.assert(
+      fc.property(fc.oneof(plainTabs, anyTabs), (tabs) => {
+        expect(planExportFilenames(tabs)).toEqual(numberExportFilenames(tabs));
+      }),
+      FC_PARAMS
+    );
+  });
+
+  it('still pairs every source of a ZIP whose names kept their backslashes and leading ".." (#1220)', () => {
+    fc.assert(
+      fc.property(withProofOrder(tabsArb(BACKSLASH_NAMES, ['c', 'c', 'python'])), ([tabs, order]) => {
+        const report = readZip(tabs, numberExportFilenames(tabs), order);
+        expect([statusSet(report), report.orphanSources]).toEqual([['match'], []]);
       }),
       FC_PARAMS
     );

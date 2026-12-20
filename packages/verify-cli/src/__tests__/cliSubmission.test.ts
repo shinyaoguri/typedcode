@@ -174,6 +174,21 @@ describe('ZIP submission check (#293)', () => {
     expect(res.stdout).not.toContain('not matched to any proof');
   });
 
+  it.each([
+    ['written now', 'a_main.c', 'a_main_proof.json'],
+    ['written by an older editor', 'a\\main.c', 'a\\main_proof.json'],
+  ])('matches the source of a tab named a\\main in a ZIP %s (#1220)', async (_label, source, proof) => {
+    const zip = await writeZip({ [proof]: proofFor('a\\main', 'c'), [source]: CONTENT });
+
+    const res = runSourceCli([zip, '--mode', 'full']);
+
+    expect(res.exitCode, res.stdout + res.stderr).toBe(0);
+    expect([...res.stdout.matchAll(/^Source:\s+(\S+)\s+(\S+)/gm)].map((m) => [m[1], m[2]])).toEqual([
+      [source, 'MATCH'],
+    ]);
+    expect(res.stdout).not.toContain('not matched to any proof');
+  });
+
   it('warns about a missing source without changing the exit code', async () => {
     const zip = await writeZip({ 'valid_proof.json': VALID });
 

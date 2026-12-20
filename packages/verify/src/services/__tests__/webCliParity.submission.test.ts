@@ -168,6 +168,16 @@ describe('web and CLI reach the same conclusion on the same ZIP (#293)', () => {
       },
       'pass',
     ],
+    [
+      'a replaced source of a tab whose name is a path (a/main) (#1220)',
+      { 'a_main_proof.json': proofFor('a/main', 'c'), 'a_main.c': 'FAKE' },
+      'fail',
+    ],
+    [
+      'a replaced source of an older ZIP that kept the backslash of the tab name (#1220)',
+      { 'a\\main_proof.json': proofFor('a\\main', 'c'), 'a\\main.c': 'FAKE' },
+      'fail',
+    ],
     ['a missing source (warning only)', { 'valid_proof.json': VALID }, 'pass'],
     ['an orphan source (warning only)', { 'valid_proof.json': VALID, 'valid.js': CONTENT, 'extra.py': 'x' }, 'pass'],
   ];
