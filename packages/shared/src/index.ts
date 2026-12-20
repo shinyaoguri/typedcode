@@ -35,6 +35,20 @@ export {
 } from './processSummary.js';
 export type { ProcessSummary, ProcessKeyMoment, ProcessMomentKind } from './processSummary.js';
 
+// typing-proof@2 で増えた記録の要約 (#1145) — 編集の原因・検索と置換・撮影の失敗・実行環境の確認。CLI と Web が同じ値を出す。
+// 検索語と置換の文字列を含むので、Tier A・S (ADR-0024) には渡さない
+export { summarizeRecordedOperations } from './recordedOperations.js';
+export type {
+  RecordedOperations,
+  AvailableRecordedOperations,
+  RecordedOperationsInput,
+  RecordedEditCount,
+  RecordedText,
+  RecordedSearch,
+  RecordedReplacement,
+  RecordedEnvironmentProbe,
+} from './recordedOperations.js';
+
 // 三層保証語彙 (ADR-0020) — 実証拠から integrity / temporal / provenance を機械導出
 export { deriveAssurance, summarizeAnalysisForAssurance } from './assurance.js';
 export type {

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import type { RecordedOperations } from '@typedcode/shared';
 import { listProofEntries, type EditorApp } from './app.js';
 import type { CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
 
@@ -56,6 +57,54 @@ export interface VerifySpecInfo {
   languageHistory: Array<{ sequence: number; language: string }>;
   /** `unavailable` = 規則に合わず導けなかった / `empty` = 記録が 0 件 / null = 通常 */
   historyState: string | null;
+}
+
+/**
+ * 結果パネルの「操作の記録」カードの状態契約 (`#card-recorded-operations[data-state]` と中の `data-*`。#1145)。
+ * `state` が `available` 以外 (この版では記録しない・検査を通らなかった) では中身が無い。
+ */
+export interface VerifyRecordedOperations {
+  state: string | null;
+  editCauses: Array<{ kind: string; edits: number; insertedChars: number }>;
+  replacementSources: Array<{ source: string; edits: number; insertedChars: number }>;
+  /** 検索と置換 (記録の順)。`texts` は検索語・置換の文字列として出した文字 (空の文字列は出さない) */
+  findReplace: Array<{
+    action: string;
+    eventIndex: number;
+    texts: string[];
+    querySource: string;
+    replacementSource: string | null;
+    matchCount: string | null;
+  }>;
+  /** 何を何に置き換えたかの記録が無い置換 */
+  unrecorded: Array<{ eventIndex: number; edits: number }>;
+  screenshotFailures: number | null;
+  lastProbe: { eventIndex: number; trigger: string; status: string } | null;
+}
+
+/** verify-cli の `--result-json` の `recordedOperations` を、カードの状態契約の形に直す (`expect` で比べるため)。 */
+export function recordedOperationsFromCli(operations: RecordedOperations | undefined): VerifyRecordedOperations {
+  const available = operations?.status === 'available' ? operations : null;
+  const probe = available?.lastEnvironmentProbe;
+  return {
+    state: operations?.status ?? null,
+    editCauses: available?.editCauses ?? [],
+    replacementSources: available?.replacementSources ?? [],
+    findReplace: (available?.findReplace ?? []).map((entry) => ({
+      action: entry.action,
+      eventIndex: entry.eventIndex,
+      texts: [entry.query.text, ...(entry.action === 'replace' ? [entry.replacement.text] : [])].filter(Boolean),
+      querySource: entry.querySource,
+      replacementSource: entry.action === 'replace' ? entry.replacementSource : null,
+      matchCount: entry.action === 'replace' ? String(entry.matchCount ?? 'unknown') : null,
+    })),
+    unrecorded: (available?.unrecordedReplacements ?? []).map(({ eventIndexes }) => ({
+      eventIndex: eventIndexes[0]!,
+      edits: eventIndexes.length,
+    })),
+    screenshotFailures: available?.screenshotFailures.count ?? null,
+    lastProbe: probe ? { eventIndex: probe.eventIndex, trigger: probe.trigger, status: probe.status } : null,
+  };
 }
 
 /**
@@ -450,6 +499,50 @@ export class VerifyWebApp {
       ),
       historyState: await history.getAttribute('data-state'),
     };
+  }
+
+  /**
+   * いま開いている結果の「操作の記録」カード (`#card-recorded-operations`。#1145)。検査を実施しなかった proof ではカードごと
+   * 隠れて `state` は null。`readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async recordedOperations(): Promise<VerifyRecordedOperations> {
+    return this.page.locator('#card-recorded-operations').evaluate((card) => {
+      const all = (selector: string) => [...card.querySelectorAll<HTMLElement>(selector)];
+      const counts = (el: HTMLElement) => ({
+        edits: Number(el.dataset.edits),
+        insertedChars: Number(el.dataset.chars),
+      });
+      const probe = card.querySelector<HTMLElement>('#recorded-last-probe:not([data-status="none"])');
+      const failures = card.querySelector<HTMLElement>('#recorded-screenshot-failures');
+      return {
+        state: card.getAttribute('data-state'),
+        editCauses: all('[data-edit-kind]').map((el) => ({ kind: el.dataset.editKind!, ...counts(el) })),
+        replacementSources: all('.process-stat[data-replacement-source]').map((el) => ({
+          source: el.dataset.replacementSource!,
+          ...counts(el),
+        })),
+        findReplace: all('[data-action]:not([data-action="unrecorded"])').map((el) => ({
+          action: el.dataset.action!,
+          eventIndex: Number(el.dataset.eventIndex),
+          texts: [...el.querySelectorAll('.recorded-text')].map((found) => found.textContent),
+          querySource: el.dataset.querySource!,
+          replacementSource: el.dataset.replacementSource ?? null,
+          matchCount: el.dataset.matchCount ?? null,
+        })),
+        unrecorded: all('[data-action="unrecorded"]').map((el) => ({
+          eventIndex: Number(el.dataset.eventIndex),
+          edits: Number(el.dataset.edits),
+        })),
+        screenshotFailures: failures ? Number(failures.dataset.count) : null,
+        lastProbe: probe
+          ? {
+              eventIndex: Number(probe.dataset.eventIndex),
+              trigger: probe.dataset.trigger!,
+              status: probe.dataset.status!,
+            }
+          : null,
+      };
+    });
   }
 
   /**

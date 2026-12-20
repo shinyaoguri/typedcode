@@ -29,11 +29,13 @@ import {
   type AnalysisReport,
   type AssuranceResult,
   type ProcessSummary,
+  type RecordedOperations,
 } from '@typedcode/shared';
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
 import type { ProofMode } from '../services/proofMode.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
+import { RecordedOperationsCard } from './RecordedOperationsCard.js';
 import type { ChartPanelName, ChartPanelView } from '../charts/DeferredChartPanels.js';
 import { t } from '../i18n/index.js';
 
@@ -62,6 +64,8 @@ export interface ResultData {
   assurance?: AssuranceResult;
   /** プロセス要約 (Phase 8 W3)。制作過程の中立な記述 (疑い指標ではない)。 */
   processSummary?: ProcessSummary;
+  /** typing-proof@2 で増えた記録の要約 (#1145)。検査を実施していない proof には無い (カードを出さない)。 */
+  recordedOperations?: RecordedOperations;
   /**
    * proof の自己申告モード (ADR-0011)。参考表示のみで保証導出には使わない。
    * proof.json 由来なので `normalizeProofMode` を通した値だけを入れること (#210)。
@@ -228,6 +232,7 @@ export class ResultPanel implements ChartPanelView {
   // Analysis cards
   private analysisReportCard: AnalysisReportCard;
   private processSummaryCard: ProcessSummaryCard;
+  private recordedOperationsCard: RecordedOperationsCard;
 
   // Chart tabs
   private tabIntegrated: HTMLElement;
@@ -389,6 +394,9 @@ export class ResultPanel implements ChartPanelView {
 
     // Process summary card (Phase 8 W3)
     this.processSummaryCard = new ProcessSummaryCard();
+
+    // typing-proof@2 で増えた記録 (#1145)
+    this.recordedOperationsCard = new RecordedOperationsCard();
 
     // Chart tabs
     this.tabIntegrated = document.getElementById('tab-integrated')!;
@@ -767,6 +775,13 @@ export class ResultPanel implements ChartPanelView {
       this.processSummaryCard.render(data.processSummary);
     } else {
       this.processSummaryCard.hide();
+    }
+
+    // 操作の記録 (#1145) - 編集の原因・検索と置換・撮影の失敗・実行環境の確認。
+    if (data.recordedOperations) {
+      this.recordedOperationsCard.render(data.recordedOperations);
+    } else {
+      this.recordedOperationsCard.hide();
     }
 
     // Stats

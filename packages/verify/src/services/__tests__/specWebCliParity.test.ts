@@ -21,6 +21,7 @@ import {
   type CheckpointPublicKey,
   type ExamAuthorityKey,
   type ExamPackageManifest,
+  type RecordedOperations,
   type SpecVerificationResult,
   type TypingProofV1Detail,
 } from '@typedcode/shared';
@@ -115,6 +116,8 @@ interface Conclusion {
   examBindingValid: boolean | undefined;
   spec: string | null | undefined;
   languageHistory: unknown;
+  /** typing-proof@2 で増えた記録の要約 (#1145)。検査を実施していなければ undefined */
+  recordedOperations: RecordedOperations | undefined;
 }
 
 async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}): Promise<Conclusion> {
@@ -151,6 +154,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     examBindingValid: result.exam?.binding?.valid,
     spec: result.spec ?? null,
     languageHistory: result.languageHistory ?? null,
+    recordedOperations: result.recordedOperations,
   };
 }
 
@@ -226,6 +230,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     examBindingValid: result.exam?.binding?.valid,
     spec: result.spec,
     languageHistory: result.languageHistory,
+    recordedOperations: result.recordedOperations,
   };
 }
 
@@ -623,6 +628,63 @@ describe('a typing-proof@2 proof (#1141)', () => {
 
     expect(web).toEqual(cli);
     expect([web.valid, web.examBindingValid, web.integrity, web.temporal]).toEqual([true, true, 'proven', 'exam-t0']);
+  });
+});
+
+describe('the operations recorded in a proof (#1145)', () => {
+  /** `a = a;` を打ってから、`a` を外部の文字列 `xy` へすべて置換した typing-proof@2 の proof */
+  function replacedFromOutside(): ProofFile {
+    const recorder = new V2Recorder();
+    recorder.language('c');
+    recorder.type('a = a;\n').advance(500).replaceAll('a', 'xy', { source: 'pasted' });
+    return recorder.exportProof() as unknown as ProofFile;
+  }
+
+  it('are the same in verify (web) and verify-cli after replacing everything with text from outside', async () => {
+    const { web, cli } = await bothConclusions(replacedFromOutside(), 'fast');
+
+    expect(web).toEqual(cli);
+    expect(web.valid).toBe(true);
+    expect(web.recordedOperations).toMatchObject({
+      status: 'available',
+      editCauses: [
+        { kind: 'type', edits: 7, insertedChars: 7 },
+        { kind: 'replaceAll', edits: 2, insertedChars: 4 },
+      ],
+      replacementSources: [{ source: 'pasted', edits: 2, insertedChars: 4 }],
+      findReplace: [
+        {
+          action: 'replace',
+          query: { text: 'a', length: 1, truncated: false },
+          querySource: 'typed',
+          replacement: { text: 'xy', length: 2, truncated: false },
+          replacementSource: 'pasted',
+          matchCount: 2,
+        },
+      ],
+    });
+  });
+
+  it('are withheld by both when the chain of the typing-proof@2 proof is broken', async () => {
+    const proof = replacedFromOutside();
+    (proof.proof.events[2] as unknown as { edit: { kind: string } }).edit.kind = 'suggest';
+    const { web, cli } = await bothConclusions(proof, 'fast');
+
+    expect(web).toEqual(cli);
+    expect(web.recordedOperations).toEqual({ status: 'chain-check-failed' });
+  });
+
+  it.each([
+    ['typing-proof@1', 'casual.proof.json'],
+    ['legacy 1.2.0', '../casual-anchored.proof.json'],
+  ])('are reported by both as not recorded by the version for a %s proof', async (_, name) => {
+    const { web, cli } = await bothConclusions(loadFrozen<ProofFile>(name), 'fast');
+
+    // 全体では比べない: Web は legacy の proof に `spec` を載せない (`VerificationResultData.spec`)
+    expect([web.recordedOperations, cli.recordedOperations]).toEqual([
+      { status: 'not-recorded-by-spec' },
+      { status: 'not-recorded-by-spec' },
+    ]);
   });
 });
 

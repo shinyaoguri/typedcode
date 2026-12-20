@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { EditorApp, readProofEvents, type ProofEvent } from './helpers/app.js';
-import { runVerifyCliWithAnalysis, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { runVerifyCliWithAnalysis, runVerifyCliWithResult, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { VerifyWebApp, proofNames, recordedOperationsFromCli } from './helpers/verifyWeb.js';
 
 /**
  * typing-proof@2 のタブに、検索と置換が記録される (#1143、ADR-0069 の決定 3)。
@@ -14,6 +15,9 @@ import { runVerifyCliWithAnalysis, runVerifyCliWithVerdicts } from './helpers/ve
  * 検索の窓の状態は Monaco の公開 API ではない (`packages/editor/src/tracking/findController.ts`)。版を上げて読めなくなると
  * 検索が記録されず、置換の出どころが `unknown` になるので、ここが落ちる。いつ記録するかの細かい場合分けは
  * `FindReplaceTracker.test.ts` が持つ。書き出した証明は verify-cli (fast) でも検証する。
+ *
+ * 記録したものは、検証 Web の「操作の記録」カードと verify-cli の `--result-json` に同じ値で出る (#1145)。凍結 proof で見る
+ * ほかの状態 (この版では記録しない・検査を通らなかった) は verify-web-recorded-operations.spec.ts。
  */
 
 const EXTERNAL = 'xy';
@@ -144,6 +148,46 @@ test('置換欄に外部の xy を貼って a 2 か所をすべて置換する�
   expect(proof.pureTyping).toBe(false);
   expect(proof.externalInputCount).toBe(2);
   expect(proof.externalChars).toBe(4);
+});
+
+test('外部の文字列ですべて置換した記録が、検証 Web の操作の記録カードと verify-cli に同じ値で出る (#1145)', async ({
+  page,
+}) => {
+  const { app, find } = await openWithCode(page);
+  await find.open();
+  await find.search.pressSequentially('a');
+  await find.showReplace();
+  await find.pasteInto(find.replace, EXTERNAL);
+  await find.replaceAll();
+  await expect.poll(() => app.editorValue()).toContain('xy = xy;');
+  await find.close();
+  await app.waitForSynced();
+  const zipPath = await app.exportAllTabs();
+
+  const cli = runVerifyCliWithResult(zipPath, ['--mode', 'fast']);
+  expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([zipPath]);
+  const [name] = await proofNames(zipPath);
+  await web.readVerdict(name!);
+  const shown = await web.recordedOperations();
+
+  expect(shown).toEqual(recordedOperationsFromCli(cli.results[0]!.recordedOperations));
+  // 一致するだけでなく、値そのものも操作したとおり (両方が同じ向きに壊れても緑にしない)
+  expect(shown.state).toBe('available');
+  expect(shown.editCauses).toContainEqual({ kind: 'replaceAll', edits: 2, insertedChars: 4 });
+  expect(shown.replacementSources).toEqual([{ source: 'pasted', edits: 2, insertedChars: 4 }]);
+  expect(shown.findReplace.filter((entry) => entry.action === 'replace')).toEqual([
+    expect.objectContaining({
+      texts: ['a', EXTERNAL],
+      querySource: 'typed',
+      replacementSource: 'pasted',
+      matchCount: '2',
+    }),
+  ]);
+  expect(shown.unrecorded).toEqual([]);
+  expect(shown.lastProbe, 'the environment is checked at least once, when the recording starts').not.toBeNull();
 });
 
 test('置換欄に外部の文字列を貼っても、置換を実行しなければ Pure Typing のまま', async ({ page }) => {

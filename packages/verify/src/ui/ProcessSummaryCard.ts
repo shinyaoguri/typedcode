@@ -138,7 +138,7 @@ export class ProcessSummaryCard {
 }
 
 /** ms を「1h 23m」「4m 05s」「12s」形式へ。 */
-function formatDuration(ms: number): string {
+export function formatDuration(ms: number): string {
   const totalSeconds = Math.round(ms / 1000);
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
