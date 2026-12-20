@@ -68,6 +68,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 - `.tcclass` の方針 (`policy`) は入口の能力より優先する (#645)
 - 配布物は classId と方針の組ごとの作業スペースで開く (#646 / ADR-0062)
 - 試験は examId と variant の組ごとの作業スペースで開き、封印はそのゲートで解く (#889 / ADR-0063)
+- 新仕様の問題パッケージは版で読み手を 1 つ選び、開かない版を「壊れたファイル」と言わない (#1144)
 - 入場時の初期状態 (ADR-0015)
 
 作問画面 (`/author`) の罠は `packages/author` に移った ([AGENTS.md](../author/AGENTS.md)。#807)。
