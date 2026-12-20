@@ -130,11 +130,12 @@ export const ja: VerifyTranslationKeys = {
     screenshotsNotChecked: '未検査（エクスポート ZIP を読み込むと検証されます）',
     screenshotsCount: '${count}枚',
     posw: 'PoSW',
-    poswMode: 'モード',
     poswSkipped: 'スキップ (fast)',
     poswFull: '完全検証 (full)',
+    poswFailed: '検証失敗',
+    poswNotReached: '未実施 (前段の検査で停止)',
     poswNone: 'なし',
-    iterations: '反復回数',
+    iterations: '反復回数 (仕様の値)',
     totalTime: '合計時間',
     typingPattern: 'タイピングパターン',
     analysis: 'プロセス分析',
@@ -244,17 +245,6 @@ export const ja: VerifyTranslationKeys = {
         unknown: '不明なエラー',
       },
     },
-  },
-
-  posw: {
-    verified: '検証済み',
-    failed: '検証失敗',
-    none: 'なし',
-    allEventsVerified: '全${count}イベントのPoSWが検証されました',
-    chainFailedPoswInvalid: 'ハッシュ鎖検証に失敗したためPoSWも無効',
-    noPoswMessage: 'この証明ファイルにはPoSWが含まれていません',
-    iterationsPerEvent: '回/イベント',
-    seconds: '秒',
   },
 
   metadata: {
@@ -595,7 +585,7 @@ export const ja: VerifyTranslationKeys = {
     modeSelfAsserted: '自己申告ラベルです。保証の判定には使われません',
     integrityHint: '記録が事後改変されていないか — 暗号検証 (決定的)',
     integrityPartialHint:
-      'fast モードで検証しました。改ざんは検出されていませんが、PoSW の反復再計算はスキップしています（申告 PoSW 値が proof 全体と一貫していることまでは確認済み。実際に 10,000 回反復したかは未検証）。full モードで再検証してください',
+      'fast モードで検証しました。改ざんは検出されていませんが、PoSW の反復再計算はスキップしています（申告 PoSW 値が proof 全体と一貫していることまでは確認済み。仕様が定める回数を実際に反復したかは未検証）。full モードで再検証してください',
     notEvaluated: '未評価',
     notEvaluatedHint:
       '対応していない版か、版の形に合わない proof のため、検査を 1 つも実施していません。正しいかどうかは判定していません',

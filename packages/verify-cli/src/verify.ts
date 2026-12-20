@@ -9,6 +9,7 @@ import {
   summarizeAnalysisForAssurance,
   summarizeProcess,
   summarizeCheckpointReceipts,
+  summarizePoswCheck,
   summarizeRecordedOperations,
   normalizeProofLanguage,
   type ExamAuthorityKey,
@@ -23,6 +24,7 @@ import {
   type AssuranceResult,
   type ProcessSummary,
   type CheckpointReceiptSummary,
+  type PoswCheckSummary,
   type RecordedOperations,
   type ExamBindingVerificationResult,
   type ScreenshotVerificationSummary,
@@ -101,12 +103,13 @@ export interface CLIVerificationResult {
   duration: number;
   pasteEvents: number;
   dropEvents: number;
-  poswIterations?: number;
   errorAt?: number;
   errorMessage?: string;
   language: string;
   mode: VerificationMode;
   poswSkipped: boolean;
+  /** PoSW の検査の区分と、仕様が定める反復数 (#1185。`PoSW:` の行)。検査していない proof では無い */
+  poswCheck?: PoswCheckSummary;
   signedCheckpoints: FullVerificationResult['signedCheckpoints'];
   /** root がサーバアンカーされているか (ADR-0017) */
   rootAnchored: boolean;
@@ -369,9 +372,6 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
   const pasteEvents = events.filter((e) => e.inputType === 'insertFromPaste').length;
   const dropEvents = events.filter((e) => e.inputType === 'insertFromDrop').length;
 
-  const firstPoswEvent = events.find((e) => e.posw);
-  const poswIterations = firstPoswEvent?.posw?.iterations;
-
   // package が渡されたとき、束縛失敗は全体を fail にする (proof 自己整合とは別軸の真正性)。
   const examValid = exam?.binding ? exam.binding.valid : true;
 
@@ -395,6 +395,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     checkpoints: proof.checkpoints ?? [],
     eventCount: events.length,
   });
+  const poswCheck = summarizePoswCheck(specResult);
 
   // 判定に効く値 (exit code を決める valid、および三層保証の integrity / authenticity の入力) は
   // **ここまでですべて確定している**。分析層より後に読むのは `analysis` だけ、という並びを保つこと。
@@ -491,7 +492,6 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     duration,
     pasteEvents,
     dropEvents,
-    poswIterations,
     errorAt: result.errorAt,
     errorMessage,
     language,
@@ -508,6 +508,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     processSummary,
     ...(recordedOperations ? { recordedOperations } : {}),
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
+    ...(poswCheck ? { poswCheck } : {}),
     exam,
     support,
     screenshots: options.screenshotSummary,

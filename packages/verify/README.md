@@ -70,7 +70,7 @@ VerificationQueue (Web Worker)
     ├─ タイムスタンプ連続性チェック
     ├─ previousHash 検証
     ├─ ハッシュ再計算
-    ├─ PoSW 検証 (POSW_ITERATIONS 反復)
+    ├─ PoSW 検証 (仕様が定める反復回数)
     ├─ 署名済みチェックポイントの検証
     └─ runAnalysis (ADR-0009。advisory のみで valid に不反映)
     ↓
@@ -86,6 +86,8 @@ UI 表示 (三層保証バッジ, ResultPanel の各カード, charts)
 | **full** (既定) | チェーン整合 + content replay + metadata 再計算 + 全 PoSW 再計算 | O(n)、PoSW 込みで最も遅い |
 | **fast** | full から PoSW の反復再計算のみ省略 (iterations の整合性は確認) | O(n)、PoSW 抜き |
 | **audit** | 現状 full と同等 (将来: 決定的サンプリング余地) | O(n) |
+
+PoSW カードは、検証できた・失敗した・fast で省いた・前段の検査で止まって実施していない・仕様に PoSW が無い、を分けて出します。表示する反復回数は、その proof の仕様が定める値です。
 
 署名済みチェックポイントは別レイヤの**時刻アンカリング**として連結検証する (チェーン検証の代替ではない)。詳細は [system-spec §6](../../docs/system-spec.md)。
 

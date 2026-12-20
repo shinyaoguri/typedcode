@@ -41,6 +41,7 @@ function resultData(overrides: Partial<ResultData> = {}, level: TrustLevel = 've
     language: 'c',
     evaluated: true,
     result: { chainValid: true, pureTyping: true },
+    poswCheck: { status: 'pass', specIterations: 1000 },
     eventCount: 10,
     typingTime: '1s',
     typingSpeed: '1',
@@ -249,6 +250,7 @@ describe('ResultPanel for a proof that was not evaluated (#995)', () => {
       {
         evaluated: false,
         result: { chainValid: false, pureTyping: false },
+        poswCheck: undefined,
         assurance: assurance({
           integrity: 'not-evaluated',
           temporal: 'unanchored',

@@ -86,6 +86,46 @@ describe('typing-proof@1 through the real CLI', () => {
     expect(entries[0]).toMatchObject({ valid: false, failedCheck: 'chain' });
   });
 
+  describe('the PoSW line (#1185)', () => {
+    type Posw = { iterations: number; intermediateHash: string };
+    const poswLine = (stdout: string): string => stdout.split('\n').find((line) => line.startsWith('PoSW:')) ?? '';
+
+    /** 最初のイベントの PoSW だけを書き換えた casual のコピー */
+    function withFirstPosw(overrides: Partial<Posw>): string {
+      const proof = loadFrozen<{ proof: { events: Array<{ posw: Posw }> } }>('casual.proof.json');
+      Object.assign(proof.proof.events[0]!.posw, overrides);
+      return writeJson(tempDir(), 'tampered_proof.json', proof);
+    }
+
+    it('says VERIFIED only after every PoSW was recomputed and matched', () => {
+      const { exitCode, stdout } = run([CASUAL, '--mode', 'full']);
+
+      expect(exitCode).toBe(0);
+      expect(poswLine(stdout)).toBe('PoSW:        1,000 iterations/event — VERIFIED');
+    });
+
+    it('says NOT CHECKED with the spec iteration count when verification stopped before the recomputation', () => {
+      const { exitCode, stdout } = run([withFirstPosw({ iterations: 999 }), '--mode', 'full']);
+
+      expect(exitCode).toBe(1);
+      expect(poswLine(stdout)).toBe('PoSW:        1,000 iterations/event — NOT CHECKED (an earlier check failed)');
+    });
+
+    it('says FAILED when a recomputed PoSW does not match', () => {
+      const { exitCode, stdout } = run([withFirstPosw({ intermediateHash: '0'.repeat(64) }), '--mode', 'full']);
+
+      expect(exitCode).toBe(1);
+      expect(poswLine(stdout)).toBe('PoSW:        1,000 iterations/event — FAILED');
+    });
+
+    it('says SKIPPED in fast mode even when the chain is rejected', () => {
+      const { exitCode, stdout } = run([withFirstPosw({ iterations: 999 }), '--mode', 'fast']);
+
+      expect(exitCode).toBe(1);
+      expect(poswLine(stdout)).toBe('PoSW:        1,000 iterations/event — SKIPPED (fast mode)');
+    });
+  });
+
   it('exits non-zero for a proof signed by keys the real registry does not contain (no way to inject a key)', () => {
     const { exitCode, entries } = run([frozenPath('session.proof.json'), '--mode', 'fast']);
 

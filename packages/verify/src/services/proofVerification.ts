@@ -19,6 +19,7 @@ import {
   runAnalysis,
   summarizeAnalysisForAssurance,
   summarizeCheckpointReceipts,
+  summarizePoswCheck,
   summarizeRecordedOperations,
 } from '@typedcode/shared';
 import type {
@@ -141,14 +142,10 @@ function calculatePoSWStats(events: StoredEvent[]): VerificationResultData['posw
   }
 
   let totalComputeTime = 0;
-  let iterations = 0;
 
   for (const event of eventsWithPoSW) {
-    const posw = event.posw as { iterations: number; computeTimeMs: number };
+    const posw = event.posw as { computeTimeMs: number };
     totalComputeTime += posw.computeTimeMs;
-    if (iterations === 0) {
-      iterations = posw.iterations;
-    }
   }
 
   const avgTimeMs = eventsWithPoSW.length > 0 ? totalComputeTime / eventsWithPoSW.length : 0;
@@ -157,7 +154,6 @@ function calculatePoSWStats(events: StoredEvent[]): VerificationResultData['posw
     count: eventsWithPoSW.length,
     avgTimeMs,
     totalTimeMs: totalComputeTime,
-    iterations,
   };
 }
 
@@ -228,6 +224,7 @@ export async function runProofVerification(
     checkpoints: proof.checkpoints ?? [],
     eventCount: totalEvents,
   });
+  const poswCheck = summarizePoswCheck(specResult);
 
   const isKindSpec = spec !== null && spec !== 'legacy-typing-proof@1.2.0';
 
@@ -268,7 +265,7 @@ export async function runProofVerification(
     totalEvents,
     poswStats: evaluated ? calculatePoSWStats(events) : undefined,
     verificationMode: mode,
-    // PoSW の無い仕様 (typing-proof@2。ADR-0068) は fast でも計算を省いていないので、モードを出さない
+    // PoSW の無い仕様 (typing-proof@2。ADR-0068) は fast でも計算を省いていないので、付けない
     poswMode: specResult.checks.posw.status === 'not-applicable' ? undefined : poswModeFor(mode),
     signedCheckpointValid: signedCheckpoints.anchored ? signedCheckpoints.valid : undefined,
     signedCheckpointAnchored: signedCheckpoints.anchored,
@@ -293,6 +290,7 @@ export async function runProofVerification(
     ...(postHocUnchecked ? { postHocUnchecked } : {}),
     ...(recordedOperations ? { recordedOperations } : {}),
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
+    ...(poswCheck ? { poswCheck } : {}),
   };
 }
 

@@ -69,6 +69,7 @@ import type {
   CheckpointReceiptSummary,
   InputOrigin,
   KeystrokeSampleStatus,
+  PoswCheckSummary,
   ProcessSummary,
   RecordedOperations,
   RecordedReplacement,
@@ -96,12 +97,13 @@ export interface VerificationOutput {
   duration: number;
   pasteEvents: number;
   dropEvents: number;
-  poswIterations?: number;
   errorAt?: number;
   errorMessage?: string;
   language?: string;
   mode?: VerificationMode;
   poswSkipped?: boolean;
+  /** PoSW の検査の区分と、仕様が定める反復数 (#1185)。検査していない proof では無い */
+  poswCheck?: PoswCheckSummary;
   signedCheckpoints?: SignedCheckpointsVerificationResult;
   /** root がサーバアンカーされているか (ADR-0017) */
   rootAnchored?: boolean;
@@ -891,6 +893,18 @@ function describeRootAnchorFailure(failure: RootAnchorFailure): string {
   }
 }
 
+/** `PoSW:` の行。PoSW の無い仕様では、成功とも失敗とも読ませないよう行ごと出さない。 */
+function formatPoswCheck({ status, specIterations }: PoswCheckSummary): string | null {
+  if (status === 'not-applicable' || specIterations === null) return null;
+  const label = {
+    pass: c('green', 'VERIFIED'),
+    fail: c('red', 'FAILED'),
+    skipped: c('yellow', 'SKIPPED (fast mode)'),
+    'not-reached': c('yellow', 'NOT CHECKED (an earlier check failed)'),
+  }[status];
+  return `PoSW:        ${specIterations.toLocaleString()} iterations/event — ${label}`;
+}
+
 export function formatResult(result: VerificationOutput): string {
   const lines: string[] = [];
 
@@ -996,15 +1010,8 @@ export function formatResult(result: VerificationOutput): string {
     lines.push(`  - Internal pastes whose source text is in this proof: ${verifiedPastes}`);
   }
 
-  if (evaluated && result.poswIterations) {
-    const poswStatus = result.poswSkipped ? c('yellow', 'SKIPPED (fast mode)') : c('green', 'VERIFIED');
-    // 型は number だが値は proof の自己申告なので、非数値が来たら整形せず safe() で出す (#266)。
-    const iterations =
-      typeof result.poswIterations === 'number' && Number.isFinite(result.poswIterations)
-        ? result.poswIterations.toLocaleString()
-        : safe(result.poswIterations);
-    lines.push(`PoSW:        ${iterations} iterations/event — ${poswStatus}`);
-  }
+  const poswLine = result.poswCheck && formatPoswCheck(result.poswCheck);
+  if (poswLine) lines.push(poswLine);
 
   if (result.mode) {
     lines.push(`Mode:        ${result.mode}`);

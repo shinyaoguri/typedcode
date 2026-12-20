@@ -537,6 +537,14 @@ export class VerifyWebApp {
   }
 
   /**
+   * いま開いている結果の PoSW カード (`#card-posw[data-posw-check]`。shared の `PoswCheckStatus` の値)。検査を実施しなかった
+   * proof では null。`readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async poswCheck(): Promise<string | null> {
+    return this.page.locator('#card-posw').getAttribute('data-posw-check');
+  }
+
+  /**
    * いま開いている結果の信頼バッジの issue (`#trust-issues-list .trust-issue-item` の
    * `data-component` / `data-severity`)。`readVerdict(filename)` などでそのファイルを選んだ後に読む。
    * issue が無ければ空配列 (リストごと無い)。

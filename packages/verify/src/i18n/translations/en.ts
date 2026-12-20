@@ -132,11 +132,12 @@ export const en: VerifyTranslationKeys = {
     screenshotsNotChecked: 'Not checked (provide the export ZIP to verify screenshots)',
     screenshotsCount: '${count} screenshots',
     posw: 'PoSW',
-    poswMode: 'Mode',
     poswSkipped: 'Skipped (fast)',
     poswFull: 'Verified (full)',
+    poswFailed: 'Failed',
+    poswNotReached: 'Not checked (an earlier check failed)',
     poswNone: 'None',
-    iterations: 'Iterations',
+    iterations: 'Iterations (set by the spec)',
     totalTime: 'Total Time',
     typingPattern: 'Typing Pattern',
     analysis: 'Process Analysis',
@@ -247,17 +248,6 @@ export const en: VerifyTranslationKeys = {
         unknown: 'Unknown Error',
       },
     },
-  },
-
-  posw: {
-    verified: 'Verified',
-    failed: 'Failed',
-    none: 'None',
-    allEventsVerified: 'PoSW verified for all ${count} events',
-    chainFailedPoswInvalid: 'PoSW invalid due to hash chain failure',
-    noPoswMessage: 'This proof file does not contain PoSW',
-    iterationsPerEvent: 'iter/event',
-    seconds: 's',
   },
 
   metadata: {
@@ -603,7 +593,7 @@ export const en: VerifyTranslationKeys = {
     modeSelfAsserted: 'Self-asserted label — never used for assurance derivation',
     integrityHint: 'Has the record been tampered with — cryptographic verification (deterministic)',
     integrityPartialHint:
-      'Verified in fast mode: no tampering was found, but the PoSW recompute was skipped (the declared PoSW values are consistent with the proof; whether 10,000 iterations were actually performed is unverified). Re-verify in full mode',
+      'Verified in fast mode: no tampering was found, but the PoSW recompute was skipped (the declared PoSW values are consistent with the proof; whether the number of iterations set by the spec was actually performed is unverified). Re-verify in full mode',
     notEvaluated: 'Not evaluated',
     notEvaluatedHint:
       'No check was run because this verifier does not support the proof version, or the proof does not have the structure of that version. Whether the proof is correct is undetermined',

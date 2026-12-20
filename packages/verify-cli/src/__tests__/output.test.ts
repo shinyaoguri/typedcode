@@ -16,6 +16,8 @@ import {
   type AssuranceResult,
   type KeystrokeSampleStatus,
   type MonitoringEvidence,
+  type PoswCheckStatus,
+  type PoswCheckSummary,
   type ProcessSummary,
   type ScreenshotVerificationSummary,
   type SignedCheckpointsVerificationResult,
@@ -59,9 +61,9 @@ function output(overrides: Partial<VerificationOutput> = {}): VerificationOutput
     duration: 0.1,
     pasteEvents: 0,
     dropEvents: 0,
-    poswIterations: 10000,
     mode: 'full',
     poswSkipped: false,
+    poswCheck: { status: 'pass', specIterations: 10000 },
     assurance: assurance(),
     ...overrides,
   };
@@ -325,6 +327,26 @@ describe('formatResult — PoSW が再計算されなかったとき (fast モ�
 
     expect(text).toMatch(/Integrity: +FAILED/);
     expect(text).toContain('Verification FAILED');
+  });
+});
+
+describe('formatResult — the PoSW line (#1185)', () => {
+  const poswLines = (poswCheck: PoswCheckSummary): string[] =>
+    plain(formatResult(output({ poswCheck })))
+      .split('\n')
+      .filter((line) => /PoSW/.test(line));
+
+  it.each<[PoswCheckStatus, string]>([
+    ['pass', 'VERIFIED'],
+    ['fail', 'FAILED'],
+    ['skipped', 'SKIPPED (fast mode)'],
+    ['not-reached', 'NOT CHECKED (an earlier check failed)'],
+  ])('says for "%s" only what the verifier found', (status, label) => {
+    expect(poswLines({ status, specIterations: 10000 })).toEqual([`PoSW:        10,000 iterations/event — ${label}`]);
+  });
+
+  it('prints no line for a spec without PoSW, so that nothing reads as a success or a failure', () => {
+    expect(poswLines({ status: 'not-applicable', specIterations: null })).toEqual([]);
   });
 });
 
@@ -598,6 +620,7 @@ describe('formatResult — a proof that was not evaluated (#223 / #995)', () => 
           chainValid: false,
           isPureTyping: false,
           rootAnchored: false,
+          poswCheck: undefined,
           errorMessage: VERSION_ERROR,
           assurance: assurance({
             integrity: 'not-evaluated',

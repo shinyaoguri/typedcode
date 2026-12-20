@@ -22,6 +22,8 @@ import {
   type CheckpointReceiptSummary,
   type ExamAuthorityKey,
   type ExamPackageManifest,
+  type PoswCheckStatus,
+  type PoswCheckSummary,
   type RecordedOperations,
   type SpecVerificationResult,
   type TypingProofV1Detail,
@@ -121,6 +123,8 @@ interface Conclusion {
   recordedOperations: RecordedOperations | undefined;
   /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していなければ undefined */
   checkpointReceipts: CheckpointReceiptSummary | undefined;
+  /** PoSW の検査の区分と、仕様が定める反復数 (#1185)。検査を実施していなければ undefined */
+  poswCheck: PoswCheckSummary | undefined;
 }
 
 async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}): Promise<Conclusion> {
@@ -159,6 +163,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     languageHistory: result.languageHistory ?? null,
     recordedOperations: result.recordedOperations,
     checkpointReceipts: result.checkpointReceipts,
+    poswCheck: result.poswCheck,
   };
 }
 
@@ -236,6 +241,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     languageHistory: result.languageHistory,
     recordedOperations: result.recordedOperations,
     checkpointReceipts: result.checkpointReceipts,
+    poswCheck: result.poswCheck,
   };
 }
 
@@ -266,6 +272,31 @@ describe.each<[FrozenName, Mode]>([
     expect(web.spec).toBe('typing-proof@1');
     expect(web.integrity).toBe(mode === 'full' ? 'proven' : 'partial');
   }, 60_000);
+});
+
+describe('the PoSW check of a typing proof (#1185)', () => {
+  const withFirstPosw = (overrides: Partial<{ iterations: number; intermediateHash: string }>): ProofFile => {
+    const proof = load('casual');
+    Object.assign(proof.proof.events[0]!.posw as object, overrides);
+    return proof;
+  };
+
+  it.each<[string, Mode, PoswCheckStatus, () => ProofFile]>([
+    ['an untouched proof', 'full', 'pass', () => load('casual')],
+    ['an untouched proof', 'fast', 'skipped', () => load('casual')],
+    ['a declared count other than the spec value', 'full', 'not-reached', () => withFirstPosw({ iterations: 999 })],
+    ['a declared count other than the spec value', 'fast', 'skipped', () => withFirstPosw({ iterations: 999 })],
+    ['a PoSW that does not match', 'full', 'fail', () => withFirstPosw({ intermediateHash: '0'.repeat(64) })],
+  ])(
+    'is reported alike by verify (web) and verify-cli for %s in %s mode: %s',
+    async (_label, mode, status, proof) => {
+      const { web, cli } = await bothConclusions(proof(), mode);
+
+      expect(web).toEqual(cli);
+      expect(web.poswCheck).toEqual({ status, specIterations: 1000 });
+    },
+    60_000
+  );
 });
 
 describe('the language history of a frozen proof', () => {
