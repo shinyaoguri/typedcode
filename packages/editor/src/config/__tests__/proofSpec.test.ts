@@ -5,6 +5,7 @@ import {
   isExamPackageV2Enabled,
   isLegacyWritingEnabled,
   parseProofSpecOverride,
+  recordsFindReplace,
   resolveExamTokenSpec,
   resolveNewTabProofSpec,
 } from '../proofSpec.js';
@@ -38,6 +39,14 @@ describe('decideNewTabProofSpec', () => {
 
   it('lets a legacy package force legacy even when the dev override says typing-proof@1', () => {
     expect(decideNewTabProofSpec({ examPackageFormat: 'legacy', devOverride: 'typing-proof@1' })).toBe('legacy');
+  });
+});
+
+describe('recordsFindReplace', () => {
+  it('is true only for the spec whose edits carry the source of the replacement text', () => {
+    expect((['legacy', 'typing-proof@1', 'typing-proof@2'] as const).filter(recordsFindReplace)).toEqual([
+      'typing-proof@2',
+    ]);
   });
 });
 

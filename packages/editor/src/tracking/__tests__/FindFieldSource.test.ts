@@ -99,6 +99,37 @@ describe('FindFieldSource', () => {
     expect(field.source).toBe('pasted');
   });
 
+  // どの証明に外部入力として記録したか (#1195)。1 回の貼り付けごとに覚える
+  it('is recorded in a proof only when every external text in it is', () => {
+    const field = new FindFieldSource();
+    const [pastedHere, elsewhere] = [{}, {}];
+    field.insert('xy', 'pasted', 'xy', pastedHere);
+    expect([field.isRecordedIn(pastedHere), field.isRecordedIn(elsewhere)]).toEqual([true, false]);
+    field.insert('xyzw', 'pasted', 'zw', elsewhere);
+    expect([field.isRecordedIn(pastedHere), field.isRecordedIn(elsewhere)]).toEqual([false, false]);
+    field.markRecordedIn(pastedHere);
+    expect([field.isRecordedIn(pastedHere), field.isRecordedIn(elsewhere)]).toEqual([true, false]);
+  });
+
+  it('remembers where the external text was recorded while the rest of the field is edited and restored', () => {
+    const field = new FindFieldSource();
+    const proof = {};
+    field.insert('xy', 'pasted', 'xy', proof);
+    type(field, 'ab');
+    field.remove('');
+    field.restore('xy');
+    expect(field.isRecordedIn(proof)).toBe(true);
+  });
+
+  it('forgets where it was recorded when the same text is pasted again', () => {
+    const field = new FindFieldSource();
+    const proof = {};
+    field.insert('xy', 'pasted', 'xy', proof);
+    paste(field, 'xy');
+    field.insert('xy', 'pasted', 'xy');
+    expect(field.isRecordedIn(proof)).toBe(false);
+  });
+
   it('reports an empty field as typed because nothing external is in it', () => {
     const field = new FindFieldSource();
     expect(field.source).toBe('typed');
