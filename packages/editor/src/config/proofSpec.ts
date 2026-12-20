@@ -4,7 +4,7 @@
  * - **タブの仕様は作成時に決め、変えない**。決めた値は `StoredTabData.spec` / 状態の保存に載り、復元はそれに従う
  *   (項目の無い旧い行は legacy)。ここで決めるのは「これから作るタブ」の仕様だけ
  * - 既定は typing-proof@1 (`DEFAULT_TAB_PROOF_SPEC`。#916 の D5 = #937 で legacy から切り替えた)
- * - **本番で切り替えられるフラグは作らない**。仕様の上書き (legacy の e2e に使う) は dev ビルドでだけ効かせる
+ * - **本番で切り替えられるフラグは作らない**。仕様の上書き (legacy と typing-proof@2 の e2e に使う) は dev ビルドでだけ効かせる
  *   (`import.meta.env.DEV` のガードの中でだけ読む。本番ビルドでは URL も localStorage も読まず、
  *   上書きの名前ごと dist から消える。`production-build.spec` が見る)
  * - 試験のタブは問題パッケージの形式に従う (`exam-package@1` なら新仕様、legacy の `.tcexam` なら legacy)。
@@ -17,6 +17,8 @@
  *   上書きで作った legacy のタブは root 未アンカー・署名 cp 無しで記録する (#938 で workers が legacy の token の
  *   発行をやめた後の、本番の legacy のタブと同じ状態)
  *
+ * - **typing-proof@2 は dev の上書きでだけ作れる** (#1175)。既定は #1138 で切り替える。exam-package@2 の試験のタブは #1144
+ *
  * 純関数 (`decideNewTabProofSpec` / `parseProofSpecOverride`) と、環境を読む薄い入口 (`resolveNewTabProofSpec`) に分ける。
  */
 
@@ -25,13 +27,15 @@ import type { ProofWriterSpec } from '@typedcode/shared';
 /** タブの記録の仕様 (shared の `ProofWriterSpec` と同じ) */
 export type TabProofSpec = ProofWriterSpec;
 
-export const LEGACY_PROOF_SPEC: TabProofSpec = 'legacy';
-export const TYPING_PROOF_V1_SPEC: TabProofSpec = 'typing-proof@1';
+// 値ごとの型にする (3 つの仕様を `default` の無い `switch` で分け、足りない分岐を型検査で落とすため。#1175)
+export const LEGACY_PROOF_SPEC = 'legacy' satisfies TabProofSpec;
+export const TYPING_PROOF_V1_SPEC = 'typing-proof@1' satisfies TabProofSpec;
+export const TYPING_PROOF_V2_SPEC = 'typing-proof@2' satisfies TabProofSpec;
 
 /** 新しいタブの既定の仕様 (#937 で legacy から切り替えた。戻すときもこの 1 行) */
 export const DEFAULT_TAB_PROOF_SPEC: TabProofSpec = TYPING_PROOF_V1_SPEC;
 
-/** dev ビルドの上書き (URL のクエリ)。例: `/casual?tcProofSpec=legacy` */
+/** dev ビルドの上書き (URL のクエリ)。例: `/casual?tcProofSpec=typing-proof@2` */
 export const DEV_PROOF_SPEC_QUERY = 'tcProofSpec';
 /** dev ビルドの上書き (localStorage のキー。モード別の名前空間には入れない) */
 export const DEV_PROOF_SPEC_STORAGE_KEY = 'typedcode.dev.proofSpec';
@@ -42,6 +46,7 @@ export type ExamPackageFormat = 'legacy' | 'exam-package@1';
 /** 上書きの値を仕様にする。解釈できない値は null (上書きしない) */
 export function parseProofSpecOverride(value: string | null | undefined): TabProofSpec | null {
   if (value === 'typing-proof@1' || value === 'v1') return TYPING_PROOF_V1_SPEC;
+  if (value === 'typing-proof@2' || value === 'v2') return TYPING_PROOF_V2_SPEC;
   if (value === 'legacy') return LEGACY_PROOF_SPEC;
   return null;
 }

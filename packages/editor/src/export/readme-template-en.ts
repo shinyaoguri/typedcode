@@ -2,7 +2,7 @@
  * README Template (English)
  * Template for the README.md file included in exported ZIP archives
  *
- * proof の仕様 (typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937)。値の材料は `readmeProofSpec.ts`
+ * proof の仕様 (typing-proof@2 / typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
  */
 
 import {
@@ -10,6 +10,7 @@ import {
   formatIterations,
   formatPoswIterationsCell,
   formatProofFileLine,
+  poswProofSpecs,
   README_POSW_ITERATIONS,
   type ReadmeProofSpec,
 } from './readmeProofSpec.js';
@@ -22,7 +23,7 @@ export interface ReadmeTemplateParams {
   proofFiles: string[];
   /** 同梱した問題文 (#778。授業・課題で問題を読み込んだタブだけ)。空・省略なら節を出さない */
   problemFiles?: string[];
-  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら両方の仕様を説明する */
+  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら typing-proof@1 と legacy を説明する */
   proofSpecs?: ReadmeProofSpec[];
 }
 
@@ -33,6 +34,10 @@ export function generateReadmeEn(params: ReadmeTemplateParams): string {
   const proofFilesList = proofFiles.map((f, i) => formatProofFileLine(f, params.proofSpecs?.[i])).join('\n');
   const problemSection = formatProblemSection(params.problemFiles ?? []);
   const specs = describedProofSpecs(params.proofSpecs);
+  // PoSW を持つ仕様の proof が無い ZIP (typing-proof@2 だけ) では、PoSW の説明と反復数を出さない (#1175)
+  const poswSpecs = poswProofSpecs(specs);
+  const hasPosw = poswSpecs.length > 0;
+  const plusPosw = (index: string): string => (hasPosw ? ` + PoSW[${index}]` : '');
 
   return `# TypedCode Proof Archive
 
@@ -68,30 +73,29 @@ TypedCode uses a cryptographic hash chain (similar to blockchain) to ensure the 
 
 \`\`\`
 Event[0] ─┐
-          ├─► Hash[0] = SHA-256(Event[0] + PoSW[0])
+          ├─► Hash[0] = SHA-256(Event[0]${plusPosw('0')})
           │
-Event[1] ─┼─► Hash[1] = SHA-256(Event[1] + Hash[0] + PoSW[1])
+Event[1] ─┼─► Hash[1] = SHA-256(Event[1] + Hash[0]${plusPosw('1')})
           │
-Event[2] ─┼─► Hash[2] = SHA-256(Event[2] + Hash[1] + PoSW[2])
+Event[2] ─┼─► Hash[2] = SHA-256(Event[2] + Hash[1]${plusPosw('2')})
           │
    ...    │
           │
-Event[N] ─┴─► Hash[N] = SHA-256(Event[N] + Hash[N-1] + PoSW[N])
+Event[N] ─┴─► Hash[N] = SHA-256(Event[N] + Hash[N-1]${plusPosw('N')})
 \`\`\`
 
 Each event's hash depends on:
 1. **Event Data** - The actual operation (keystroke, cursor move, etc.)
 2. **Previous Hash** - The hash of the preceding event
-3. **Proof of Sequential Work (PoSW)** - Sequential hash computation imposed on each event (not a proof of working time or keystroke timing)
-
+${formatPoswDependency(specs)}
 ### Why Tampering Is Difficult
 
 | Attack Scenario | Why It Fails |
 |-----------------|--------------|
 | Modify a single event | Changes that event's hash, invalidating all subsequent hashes |
 | Insert/delete events | Breaks the chain continuity |
-| Recompute entire chain | Requires redoing every event's PoSW in sequence. That alone does not prevent it, but with signed checkpoints a rebuilt chain no longer matches the hashes the server signed |
-| Forge timestamps | Checked against the order of adjacent events and the server time in signed checkpoints (PoSW is not evidence of time) |
+| Recompute entire chain | ${hasPosw ? "Requires redoing every event's PoSW in sequence. That alone does not prevent it, but with" : 'Nothing prevents the recomputation itself, but with'} signed checkpoints a rebuilt chain no longer matches the hashes the server signed |
+| Forge timestamps | Checked against the order of adjacent events and the server time in signed checkpoints${hasPosw ? ' (PoSW is not evidence of time)' : ''} |
 
 ---
 
@@ -139,7 +143,7 @@ The following events are recorded in the hash chain:
 ### Language Events
 | Event Type | Description |
 |------------|-------------|
-| \`languageSet\` | Language chosen or changed (typing-proof@1 proofs only; the verifier derives the language history from these) |
+| \`languageSet\` | Language chosen or changed (${specs.includes('typing-proof@2') ? 'typing-proof@1 and typing-proof@2' : 'typing-proof@1'} proofs only; the verifier derives the language history from these) |
 
 ---
 
@@ -206,7 +210,7 @@ ${formatProofStructureSection(specs)}
 
 1. **Hash Chain Integrity**
    - Start from event #0
-   - For each event, compute: \`SHA-256(event_data + previous_hash + posw)\`
+   - For each event, compute: \`SHA-256(event_data + previous_hash${hasPosw ? ' + posw' : ''})\`
    - Compare with stored \`hash\` value
 
 2. **Screenshot Verification**
@@ -227,7 +231,7 @@ Visit the TypedCode verification page and upload the proof JSON file for automat
 ## Security Considerations
 
 ### What This Proves
-- Tamper-evidence: changing any hashed value of a recorded event (its type, timestamp, input data or position) after export makes the SHA-256 hash chain / PoSW verification fail (fields outside the hash, such as the display description, are not covered)
+- Tamper-evidence: changing any hashed value of a recorded event (its type, timestamp, input data or position) after export makes the SHA-256 hash chain${hasPosw ? ' / PoSW' : ''} verification fail (fields outside the hash, such as the display description, are not covered)
 - The exported final code matches the recorded edit sequence (content replay)
 - Time anchoring (only when signed checkpoints are present): the chain existed at the server-attested timestamps
 
@@ -253,8 +257,7 @@ Visit the TypedCode verification page and upload the proof JSON file for automat
 | Component | Specification |
 |-----------|---------------|
 | Hash Algorithm | SHA-256 |
-| PoSW Iterations | ${formatPoswIterationsCell(specs)} |
-| Screenshot Format | JPEG (reduced quality) |
+${hasPosw ? `| PoSW Iterations | ${formatPoswIterationsCell(poswSpecs)} |\n` : ''}| Screenshot Format | JPEG (reduced quality) |
 | Screenshot Interval | 30 seconds |
 | Capture Interval While Unfocused | 5 seconds |
 | Storage | IndexedDB (local) |
@@ -285,17 +288,85 @@ ${list}
 `;
 }
 
+/** The PoSW item of "Each event's hash depends on" (#1175). Empty when no proof in the archive has PoSW */
+function formatPoswDependency(specs: readonly ReadmeProofSpec[]): string {
+  if (poswProofSpecs(specs).length === 0) return '';
+  const exception = specs.includes('typing-proof@2') ? '; typing-proof@2 proofs have none' : '';
+  return `3. **Proof of Sequential Work (PoSW)** - Sequential hash computation imposed on each event (not a proof of working time or keystroke timing${exception})\n`;
+}
+
 /**
  * The proof file structure section (#937). One example per proof format in the archive. The format is decided per
- * proof and identified by `kind` (typing-proof@1) / `version` (legacy 1.2.0).
+ * proof and identified by `kind` and `specVersion` (typing-proof@1 / @2) or `version` (legacy 1.2.0).
  */
 function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string {
-  const intro =
-    specs.length > 1
-      ? 'The format of each `*_proof.json` is decided per proof and is one of the following. A typing-proof@1 proof has `kind: "typing-proof"`; a legacy 1.2.0 proof has `version: "1.2.0"`. The verifier tells them apart per proof.\n'
-      : 'Each `*_proof.json` file contains:\n';
-  const blocks = specs.map((spec) => (spec === 'typing-proof@1' ? typingProofV1Block() : legacyBlock()));
-  return [intro, ...blocks].join('\n');
+  return [formatProofStructureIntro(specs), ...specs.map(proofStructureBlock)].join('\n');
+}
+
+function formatProofStructureIntro(specs: readonly ReadmeProofSpec[]): string {
+  if (specs.length === 1) return 'Each `*_proof.json` file contains:\n';
+  if (specs.includes('typing-proof@2')) {
+    return 'The format of each `*_proof.json` is decided per proof and is one of the following. typing-proof@1 and typing-proof@2 proofs have `kind: "typing-proof"` and a `specVersion`; a legacy 1.2.0 proof has `version: "1.2.0"`. The verifier tells them apart per proof.\n';
+  }
+  return 'The format of each `*_proof.json` is decided per proof and is one of the following. A typing-proof@1 proof has `kind: "typing-proof"`; a legacy 1.2.0 proof has `version: "1.2.0"`. The verifier tells them apart per proof.\n';
+}
+
+function proofStructureBlock(spec: ReadmeProofSpec): string {
+  switch (spec) {
+    case 'typing-proof@2':
+      return typingProofV2Block();
+    case 'typing-proof@1':
+      return typingProofV1Block();
+    case 'legacy':
+      return legacyBlock();
+  }
+}
+
+function typingProofV2Block(): string {
+  return `### typing-proof@2
+
+Language choices and changes (\`languageSet\`) and the declared cause of each edit (\`edit\` of \`contentChange\`) are recorded in the hash chain, and the format identifiers (\`kind\`, \`specVersion\`) are bound into the first and the final hash.
+
+\`\`\`json
+{
+  "kind": "typing-proof",
+  "specVersion": 2,
+  "mode": "casual",
+  "language": "c",
+  "typingProofHash": "final_proof_hash...",
+  "typingProofData": {
+    "initialEventChainHash": "chain_root...",
+    "finalEventChainHash": "chain_hash...",
+    "finalContentHash": "content_hash...",
+    "fingerprintHash": "device_fingerprint...",
+    "nonce": "random_nonce...",
+    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
+  },
+  "proof": {
+    "totalEvents": 1234,
+    "finalHash": "last_event_hash...",
+    "startTime": 1705312200000,
+    "endTime": 1705315800000,
+    "events": [
+      {
+        "sequence": 0,
+        "type": "humanAttestation",
+        "hash": "event_0_hash...",
+        "previousHash": "chain_root...",
+        "data": { ... }
+      },
+      { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
+      { "sequence": 2, "type": "contentChange", "edit": { "kind": "...", "group": 1, "replacementSource": null }, ... },
+      ...
+    ]
+  },
+  "fingerprint": { "hash": "device_hash...", "components": { ... } },
+  "checkpoints": [ ... ],
+  "filename": "example.c",
+  "content": "// Source code..."
+}
+\`\`\`
+`;
 }
 
 function typingProofV1Block(): string {

@@ -145,3 +145,43 @@ describe('EditorController before-change callback (#908)', () => {
     expect(before).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('EditorController edit groups (#1175)', () => {
+  /** 番号を 1 から順に返す供給元と、記録された edit を集める controller */
+  function controllerWith(source: (() => number | undefined) | null) {
+    const fake = fakeEditor();
+    const events: Array<{ data: string; edit?: unknown }> = [];
+    const controller = new EditorController({
+      operationDetector: new OperationDetector(),
+      onContentChange: (event) => events.push(event),
+    });
+    if (source) controller.setEditGroupSource(source);
+    controller.attach(fake.editor);
+    return { fake, events };
+  }
+
+  it('takes one number per content change event and stamps it on every change of that event', () => {
+    let last = 0;
+    const { fake, events } = controllerWith(() => ++last);
+
+    fake.emit([change(0, 0, 'a'), change(5, 0, 'b')]);
+    fake.emit([change(1, 0, 'c')]);
+
+    expect(events.map((event) => [event.data, event.edit])).toEqual([
+      ['a', { kind: 'unknown', group: 1, replacementSource: null }],
+      ['b', { kind: 'unknown', group: 1, replacementSource: null }],
+      ['c', { kind: 'unknown', group: 2, replacementSource: null }],
+    ]);
+  });
+
+  it.each([
+    ['no source is set', null],
+    ['the source has no tab to number for', () => undefined],
+  ])('adds no edit key when %s', (_label, source) => {
+    const { fake, events } = controllerWith(source);
+
+    fake.emit([change(0, 0, 'a')]);
+
+    expect(events.map((event) => 'edit' in event)).toEqual([false]);
+  });
+});

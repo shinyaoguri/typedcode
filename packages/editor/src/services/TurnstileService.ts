@@ -5,6 +5,7 @@
 
 import { t } from '../i18n/index.js';
 import type { AnySessionToken } from './sessionToken.js';
+import type { TabProofSpec } from '../config/proofSpec.js';
 import { TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
 import { WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
 
@@ -629,14 +630,14 @@ export interface TurnstileVerificationOptions {
 }
 
 /**
- * `/api/session/start` に送る入力 (#935)。body には常に `proofSpec: 'typing-proof@1'` を載せる (#963。editor は
+ * `/api/session/start` に送る入力 (#935)。body には常に `proofSpec` (そのタブの仕様) を載せる (#963。editor は
  * legacy の token を取らず、workers は `proofSpec` を省略した要求を受けない = #938)。`fingerprintHash` は
  * 呼び出し側が `computeFingerprintHashV1` で求めた値を渡す (検証器が token の fingerprintHash と proof の値の一致を要求する)。
  */
 export interface SessionStartRequest {
   sessionId: string;
   fingerprintHash: string;
-  proofSpec: 'typing-proof@1';
+  proofSpec: Exclude<TabProofSpec, 'legacy'>;
 }
 
 /**

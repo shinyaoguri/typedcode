@@ -51,7 +51,7 @@ interface TabManagerInternals {
 
 function token(issuedAt: string, sessionId = SESSION): SessionStartToken {
   return {
-    payload: { sessionId, issuedAt },
+    payload: { version: 1, sessionId, issuedAt },
     signature: `sig-${issuedAt}-${sessionId}`,
   } as unknown as SessionStartToken;
 }
