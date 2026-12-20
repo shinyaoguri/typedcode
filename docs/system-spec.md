@@ -317,7 +317,7 @@ interface CheckpointData {
 6. checkpointIndex 単調性チェック (best-effort)
 7. signedCount 上限チェック (50,000 / (sessionId, tabId) 単位。超過は 429 `SESSION_LIMIT_EXCEEDED`)。セッション全体の理論上限は `MAX_TABS_PER_SESSION` × `SESSION_MAX_CHECKPOINTS`
 8. **serverTimestamp の単調クランプ (#226)**: `serverTimestamp = max(now, record.lastServerTimestamp + 1ms)`。verifier は連続する署名 cp の `serverTimestamp` に厳密増加を要求する (§6.2) ため、クロックスキューで壁時計が前回署名より戻っても同一 KV record (= 同一 (sessionId, tabId)) に続けて署名する限り値は逆行しない。クランプした値で署名し、`lastServerTimestamp` にも保存する (前回値が無い初回は `now` のまま)。発動時は Workers Logs に warn (sessionId は出さない)。KV は結果整合なので、別コロで record が stale に見える窓までは塞げない (検証器側の許容は別件)。冪等再送は前回 envelope をそのまま返すのでクランプの対象外
-9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築 (legacy の token のとき。session-token@1 なら signed-checkpoint@1 の payload。§4.11)
+9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築 (legacy の token のとき。session-token@1 なら signed-checkpoint@1 の payload (§4.11)、session-token@2 なら `poswIterations` の無い signed-checkpoint@2 の payload (§4.12))
 10. `signature = ECDSA-P256.sign(privateKey, deterministicStringify(payload))`
 11. KV 更新 (TTL **30 日**。署名のたびに延びる)
 12. envelope を返却
@@ -570,7 +570,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 - 署名 cp の連鎖: `previousSignedCheckpointHash = H("typedcode:signed-checkpoint@1:link", 前の cp の payload)` (最初の cp は null)
 - 署名 cp の時刻の照合 (post-hoc、#939): 検証器は legacy と同じ規則 (§6.2 Layer 6、#320) で、検査をすべて通った署名 cp の `serverTimestamp` とそれが指すイベントの `event.timestamp` を任意の 2 点で照合する (許容差 `max(60s, 1%)`)。token が検証済み (`sessionAnchor` が `pass`。root も検証済み) のときだけ、その `issuedAt` と最初のイベントの時刻を基点に含める。照合は legacy と同じ関数 (`computeTemporal`) で、結果は共通の結果の `detail.signedCheckpoints.temporal` (legacy の `SignedCheckpointsVerificationResult.temporal` と同じ形。署名 cp が無ければ null)。整合性と `valid` には混ぜず、三層保証の時刻アンカー層 (`postHocSuspected` なら `partial`) だけが読む
 
-**workers の発行経路** (#915): `/api/session/start` は body の任意項目 `proofSpec` が `typing-proof@1` のとき `session-token@1` を発行する (shared の `issueSessionTokenV1`。legacy の `createSessionStartToken` と同じ入力から payload を組み、kind・specVersion・proofSpec・poswIterations は仕様の定数)。省略・`legacy-typing-proof@1.2.0` は legacy の `version: 1`、それ以外は 400。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` → typing-proof@1、`version:1` → legacy) で検証器 (`verifySessionTokenV1WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV1`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は legacy と同じに掛ける。legacy の発行は、editor を切り替えた (#937) 後も、それを含む正式版の後に #938 (#916 D6) で撤去するまで併存する (切り替えより前の editor・復元した legacy のタブ・Pages だけを戻した場面が legacy の token を使う。詳細は packages/workers/docs/api.md)。
+**workers の発行経路** (#915): `/api/session/start` は body の任意項目 `proofSpec` が `typing-proof@1` のとき `session-token@1` を発行する (shared の `issueSessionTokenV1`。legacy の `createSessionStartToken` と同じ入力から payload を組み、kind・specVersion・proofSpec・poswIterations は仕様の定数)。省略・`legacy-typing-proof@1.2.0` は legacy の `version: 1`、`typing-proof@2` は `session-token@2` (§4.12)、それ以外は 400。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` なら `specVersion` と `proofSpec` の組が `1`・`typing-proof@1` か `2`・`typing-proof@2`、`kind` が違って `version:1` なら legacy、どれでもなければ 401) で検証器 (`verifySessionTokenV1WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV1`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は legacy と同じに掛ける。legacy の発行は、editor を切り替えた (#937) 後も、それを含む正式版の後に #938 (#916 D6) で撤去するまで併存する (切り替えより前の editor・復元した legacy のタブ・Pages だけを戻した場面が legacy の token を使う。詳細は packages/workers/docs/api.md)。
 
 #### 問題パッケージ (exam-package@1)
 
@@ -605,7 +605,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数) だけ。** 検証器 (#1141)・workers の発行 (#1142)・editor の記録 (#1143、受領の記録は #1147)・`exam-package@2` の署名の対象 (#1144) はまだ無く、この式を呼ぶ経路も無い。`typing-proof@2` を名乗る proof は `unsupported` (`kind-not-registered`) になる (§6.5.1)。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数) と、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」) だけ。** 検証器 (#1141)・editor の記録 (#1143、受領の記録は #1147)・`exam-package@2` の署名の対象 (#1144)・`seb-attestation@1` の発行 (#1052) はまだ無く、`@2` の発行を求めるクライアントも無い。`typing-proof@2` を名乗る proof は `unsupported` (`kind-not-registered`) になる (§6.5.1)。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。
 
@@ -718,6 +718,8 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - どれもキー集合の完全一致を要求する。照合の順は kind → specVersion → proofSpec → キー集合 → 各項目の形で、項目の形は §4.11 と同じ
 - 署名の対象は `@1` と同じく `UTF-8(C(payload))` (ECDSA-P256 / SHA-256)。`specVersion` と `proofSpec` が署名の対象に入るので、`@1` の payload の識別子だけを `@2` に書き換えると、項目の検査か署名で落ちる
 - 署名 cp の連鎖: `previousSignedCheckpointHash` は、前の cp の payload の `linkHash` (最初の cp は null)
+
+**workers の発行経路** (#1142): §4.11 の「workers の発行経路」と同じで、legacy・`@1` の発行と併存する。`/api/session/start` は `proofSpec` が `typing-proof@2` のとき `session-token@2` を発行し (shared の `issueSessionTokenV2`)、`/api/checkpoint/sign` は `session-token@2` を検証して (`verifySessionTokenV2WithRegistry`) `signed-checkpoint@2` に署名する (`signCheckpointV2`)。入力・照合の順・環境と sessionId と 30 日の期限の判定・`SPEC_MISMATCH` の番号・冪等の再送は版によらない。`seb-attestation@1` は発行しない (#1052)。
 
 #### 検証器 (#1141) に渡す規則
 
@@ -1469,7 +1471,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **chain hash** | event.hash。previousHash + eventData の SHA-256 |
 | **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、反復数は仕様で決まる (typing-proof@1 = 1000、legacy 1.2.0 = 10000。§4.4) |
 | **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる新仕様で、editor の新しいタブの既定 (#937 から)。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
-| **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式と検査だけがあり、書き手も検証器もまだ無い |
+| **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式と検査、workers の token と署名 cp の発行があり、書き手も検証器もまだ無い |
 | **exam-package@1 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@1 (§4.11) は作問画面の既定の出力 (#937 から) で、typing-proof@1 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3) |
 | **languageSet** | typing-proof@1 のイベント。言語の決定と変更を記録し、検証器が言語の履歴を導く (§4.11 の「言語の記録」。#731) |
 | **checkpoint** | 直前 cp から 100 event か 10 秒のいずれかが先に到達した時点で作られる「中間スナップショット」 |
