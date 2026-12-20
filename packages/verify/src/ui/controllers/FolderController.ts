@@ -357,6 +357,16 @@ export class FolderController {
   }
 
   /**
+   * 読み取りの失敗の表示を消して、通常の表示に戻す。監視の走査・スクショの読み直し・変わったファイルの読み込みは
+   * 1 つの表示を共有し、失敗に入った回だけ出すので、どれかが失敗したままなら消さない (消すと二度と見えない。#1241)。
+   * 失敗の状態を解いた側が、自分のフラグを下ろしてから呼ぶ
+   */
+  private clearReadFailure(): void {
+    if (this.syncFailing || this.screenshotResyncFailing || this.changeLoadFailing) return;
+    this.deps.onStatusBarUpdate?.();
+  }
+
+  /**
    * proof に渡すフォルダのスクショ (#703)。フォルダはコンテナなので、スクショが無くても未検査 (undefined) ではなく
    * 0 枚として渡す (不変条件 8)。開いたときに読めなかった間だけ未検査 (#773)
    */
@@ -385,36 +395,39 @@ export class FolderController {
   /**
    * 新しいファイル (開いたときのファイル・監視中に足されたファイル) を読み込んでタブにする。読み取りに失敗したら
    * 投げる (呼び出し側がやり直しに回す。#773)。読み方は開いたときも監視中も同じ。`isCurrent` は監視の読み込みの
-   * 世代 (#787): 読み終えたときに false なら、同じパスの新しい読み込みに譲って何も足さない
+   * 世代 (#787): 読み終えたときに false なら、同じパスの新しい読み込みに譲って何も足さない。
+   * 一覧に足したものがあれば true を返す (中身を見て除くファイルがある。#1238)
    */
   private async loadNewFile(
     fileEntry: FSAccessFileEntry,
     folderId: string | undefined,
     isCurrent: () => boolean = () => true
-  ): Promise<void> {
+  ): Promise<boolean> {
     // screenshots フォルダ内の画像は、ファイル一覧に画像として追加する (クリックでプレビュー表示)。
     // manifest.json やその他のテキストファイルは通常処理 (FileProcessor に回すと平文で読まれる)
     if (isScreenshotImage(fileEntry.path)) {
       const image = await readScreenshotImage(fileEntry);
-      if (isCurrent()) this.deps.addImageFile(image, folderId);
-      return;
+      if (!isCurrent()) return false;
+      this.deps.addImageFile(image, folderId);
+      return true;
     }
 
     // ZIPファイルを階層的に処理 (チェーン側の imageHash 集合も同じ規則で ZIP を読む。#786)
     if (isZipInFolder(fileEntry.name)) {
       const parentPath = fileEntry.path.split('/').slice(0, -1).join('/');
-      await this.processZipWithinFolder(fileEntry, parentPath, folderId, isCurrent);
-      return;
+      return this.processZipWithinFolder(fileEntry, parentPath, folderId, isCurrent);
     }
 
     const result = await this.deps.fileProcessor.processFromHandle(fileEntry.handle, fileEntry.path);
     // JSON・平文の success: false は読み取りの失敗 (壊れた JSON は error の proof として success で返る。#702)
     if (!result.success) throw new Error(result.error ?? `cannot read ${fileEntry.path}`);
     // 読んでいる間に同じパスの新しい読み込みが始まった (#787。失敗は呼び出し側が世代を見て捨てる)
-    if (!isCurrent()) return;
+    if (!isCurrent()) return false;
 
+    let listed = false;
     for (const fileData of result.files) {
       if (isAppleDoubleFile(fileEntry.path, fileData.rawData)) continue;
+      listed = true;
       if (fileData.type === 'proof') {
         // フォルダはコンテナなので、スクショが無くても未検査 (undefined) ではなく 0 枚として渡す (不変条件 8。#703)。
         // スクショは読み込みを待った後のここで引く (待つ前に引くと、その間に終わった読み直しの結果を取り逃す)。
@@ -436,6 +449,7 @@ export class FolderController {
         this.deps.addPlaintextFile(fileData, folderId);
       }
     }
+    return listed;
   }
 
   /**
@@ -452,7 +466,7 @@ export class FolderController {
     this.deps.statusBar.setError(`${t('errors.folderSyncFailed')}: ${error.message}`);
   }
 
-  /** 走査が最後まで読めた時の処理。失敗の表示を出していたら通常の表示に戻す (#699) */
+  /** 走査が最後まで読めた時の処理。失敗していたら、その状態を解く (#699) */
   private handleSyncComplete(): void {
     // 読み取りに失敗して済んでいないスクショの読み直しは、走査が成功したこの周期でやり直す (#703)
     this.retryScreenshotResync();
@@ -460,7 +474,7 @@ export class FolderController {
     this.retryFailedChanges();
     if (!this.syncFailing) return;
     this.syncFailing = false;
-    this.deps.onStatusBarUpdate?.();
+    this.clearReadFailure();
   }
 
   /**
@@ -473,17 +487,20 @@ export class FolderController {
     await this.loadChange(file, 'added');
   }
 
-  /** 監視で足されたファイルを読み込む。読み取りに失敗したら投げる */
-  private async loadAddedFile(file: FSAccessFileEntry, isCurrent: () => boolean): Promise<void> {
+  /** 監視で足されたファイルを読み込む。読み取りに失敗したら投げる。知らせを出したら true を返す */
+  private async loadAddedFile(file: FSAccessFileEntry, isCurrent: () => boolean): Promise<boolean> {
     const parentPath = file.path.split('/').slice(0, -1).join('/');
     const root = this.watchedRootFolderId;
     const folderId = this.deps.sidebar.getFolderIdByPath(root, parentPath) ?? root ?? undefined;
     const isZip = isZipInFolder(file.name);
-    await this.loadNewFile(file, folderId, isCurrent);
-    // ZIP は processZipWithinFolder が照合と知らせを済ませる。新しい読み込みに譲ったら、そちらが済ませる
-    if (isZip || !isCurrent()) return;
+    const listed = await this.loadNewFile(file, folderId, isCurrent);
+    // ZIP は importZipWithinFolder が照合と知らせを済ませる
+    if (isZip) return listed;
+    // 一覧に何も足さなかったファイルは知らせない (#1238)。新しい読み込みに譲ったら、そちらが済ませる
+    if (!listed || !isCurrent()) return false;
     if (!isScreenshotImage(file.path)) this.deps.settleSubmission();
     this.notify(`${t('messages.fileAdded')}: ${file.name}`);
+    return true;
   }
 
   /**
@@ -495,9 +512,12 @@ export class FolderController {
     // 失敗しても何も確定しない (失敗として覚えない・失敗の表示を解かない)。新しい世代が正
     const load: ChangeLoad = { kind, isCurrent: () => this.changeLoads.get(file.path) === load };
     this.changeLoads.set(file.path, load);
+    let notified: boolean;
     try {
-      if (kind === 'added') await this.loadAddedFile(file, load.isCurrent);
-      else await this.loadModifiedFile(file, load.isCurrent);
+      notified =
+        kind === 'added'
+          ? await this.loadAddedFile(file, load.isCurrent)
+          : await this.loadModifiedFile(file, load.isCurrent);
     } catch (error) {
       console.error(`Error processing ${kind} file:`, file.path, error);
       // 同じパスの新しい読み込みに譲った・削除された・別のフォルダを開いた
@@ -512,10 +532,17 @@ export class FolderController {
     }
     if (!load.isCurrent()) return;
     this.changeLoads.delete(file.path);
-    if (this.changeLoadFailing && this.failedChanges.size === 0) {
-      // やり直しが済んだ。ステータスバーは知らせ (notify) が通常の表示に戻している
-      this.changeLoadFailing = false;
-    }
+    this.settleFailedChanges(notified);
+  }
+
+  /**
+   * 読み込みに失敗した変更が無くなっていたら、失敗の状態を解く (次の失敗がまた表示される)。失敗の表示は、知らせを
+   * 出したとき (`notified`) はそれが置き換えている。出していなければここで消す (#1238 / #1240)
+   */
+  private settleFailedChanges(notified: boolean): void {
+    if (!this.changeLoadFailing || this.failedChanges.size > 0) return;
+    this.changeLoadFailing = false;
+    if (!notified) this.clearReadFailure();
   }
 
   /** 読み込みに失敗した変更をやり直す (監視の走査が成功したとき)。 */
@@ -543,14 +570,11 @@ export class FolderController {
     await this.loadChange(file, kind);
   }
 
-  /** 監視で変わったファイルを読み込んで取り込み直す。読み取りに失敗したら投げる */
-  private async loadModifiedFile(file: FSAccessFileEntry, isCurrent: () => boolean): Promise<void> {
+  /** 監視で変わったファイルを読み込んで取り込み直す。読み取りに失敗したら投げる。知らせを出したら true を返す */
+  private async loadModifiedFile(file: FSAccessFileEntry, isCurrent: () => boolean): Promise<boolean> {
     // ZIP は開いたときと同じ読み方で取り込み直す (古い配下は processZipWithinFolder が読み終えてから外す。#785)
-    if (isZipInFolder(file.name)) {
-      await this.loadAddedFile(file, isCurrent);
-      return;
-    }
-    if (!this.watchedFileId(file.path)) return;
+    if (isZipInFolder(file.name)) return this.loadAddedFile(file, isCurrent);
+    if (!this.watchedFileId(file.path)) return false;
 
     // 読み方は初回取り込み (loadNewFile) と同じ: screenshots/ の画像は Blob、それ以外は FileProcessor
     let fileData: ParsedFileData | undefined;
@@ -563,10 +587,11 @@ export class FolderController {
     }
     // 読んでいる間に同じパスの新しい読み込みが始まった・ファイルが消えた (#787)
     const existingFileId = this.watchedFileId(file.path);
-    if (!fileData || !existingFileId || !isCurrent()) return;
+    if (!fileData || !existingFileId || !isCurrent()) return false;
 
     this.deps.replaceFile(existingFileId, fileData);
     this.notify(`${t('messages.fileUpdated')}: ${file.name}`);
+    return true;
   }
 
   /**
@@ -582,15 +607,14 @@ export class FolderController {
     if (affectsFolderScreenshots(path)) this.scheduleScreenshotResync(path);
     const filename = path.split('/').pop() ?? path;
     // ZIP から開いたタブとフォルダ行は ZIP のパスでは引けない (#785)
-    if (this.removeZipContents(path)) {
-      this.notify(`${t('messages.fileDeleted')}: ${filename}`);
-      return;
-    }
-    const fileId = this.watchedFileId(path);
+    let removed = this.removeZipContents(path);
+    const fileId = removed ? undefined : this.watchedFileId(path);
     if (fileId) {
       this.deps.onFileRemove?.(fileId);
-      this.notify(`${t('messages.fileDeleted')}: ${filename}`);
+      removed = true;
     }
+    if (removed) this.notify(`${t('messages.fileDeleted')}: ${filename}`);
+    this.settleFailedChanges(removed);
   }
 
   /**
@@ -717,7 +741,7 @@ export class FolderController {
       if (this.screenshotResyncDemand === demand) this.screenshotResyncDemand = null;
       if (this.screenshotResyncFailing) {
         this.screenshotResyncFailing = false;
-        this.deps.onStatusBarUpdate?.();
+        this.clearReadFailure();
       }
     } catch (error) {
       // 何も確定しない。求めは残し (取り込み直しを省かないよう force にする)、次の成功した走査でやり直す
@@ -821,42 +845,43 @@ export class FolderController {
   }
 
   /**
-   * フォルダ内のZIPファイルを階層的に処理
+   * フォルダ内のZIPファイルを階層的に処理。一覧に足したら true (壊れた ZIP・新しい読み込みに譲ったときは false)
    */
   private async processZipWithinFolder(
     fileEntry: FSAccessFileEntry,
     parentPath: string,
     parentFolderId: string | undefined,
     isCurrent: () => boolean = () => true
-  ): Promise<void> {
+  ): Promise<boolean> {
     // ZIP の読み取りの失敗は投げる (呼び出し側がやり直しに回す。#773)。中身が壊れた ZIP (下の success: false) は
     // 読み直しても変わらないので、やり直さない
     const file = await fileEntry.handle.getFile();
     const bytes = await file.arrayBuffer();
     const result = await this.deps.fileProcessor.process(new File([bytes], file.name, { type: file.type }));
     // 読んでいる間に同じ ZIP の新しい読み込みが始まった (#787)。ここから先は await を挟まずに一覧を書き換える
-    if (!isCurrent()) return;
+    if (!isCurrent()) return false;
 
     // 行・ファイルを 1 件ずつ足すたびに一覧全体を描き直さない (#1079)。フォルダを開くときは openFolder の一括の入れ子
-    this.deps.sidebar.batch(() => this.importZipWithinFolder(fileEntry, parentPath, parentFolderId, result));
+    return this.deps.sidebar.batch(() => this.importZipWithinFolder(fileEntry, parentPath, parentFolderId, result));
   }
 
   /**
-   * 読み終えたフォルダ内の ZIP の中身を、ZIP の行の下に足す (同じ ZIP から前に開いたものは外す)。await を挟まない
+   * 読み終えたフォルダ内の ZIP の中身を、ZIP の行の下に足して知らせる (同じ ZIP から前に開いたものは外す)。await を
+   * 挟まない。壊れた ZIP は何も足さずに false を返す
    */
   private importZipWithinFolder(
     fileEntry: FSAccessFileEntry,
     parentPath: string,
     parentFolderId: string | undefined,
     result: FileProcessResult
-  ): void {
+  ): boolean {
     // 同じ ZIP から前に開いたもの (監視で ZIP が変わった) は外してから取り込み直す (#785)。新しい ZIP が壊れていても
     // 古い提出物のタブは残さない
     this.removeZipContents(fileEntry.path);
 
     if (!result.success) {
       console.error('[FolderController] Failed to process ZIP:', result.error);
-      return;
+      return false;
     }
 
     // ZIPファイル名から拡張子を除去してフォルダ名を作成
@@ -957,6 +982,7 @@ export class FolderController {
 
     this.deps.settleSubmission();
     this.notify(`${t('messages.folderOpened')}: ${zipFolderName}`);
+    return true;
   }
 
   /** 最後に予約したスクショの読み直し (#703) が終わるのを待つ */

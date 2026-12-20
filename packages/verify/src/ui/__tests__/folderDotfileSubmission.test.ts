@@ -12,6 +12,7 @@
 import { sha256HexOfBytes } from '@typedcode/shared';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../../i18n/index.js';
 import { FakeFolder } from './fakeFolder.js';
 import { folderStack, stopAllWatching, VALID } from './folderStack.js';
 import { mountVerifyIndexHtml } from './verifyDom.js';
@@ -128,5 +129,86 @@ describe('submissions whose names start with a dot in a folder (#1182)', () => {
     const { s } = await open({ 'sub.zip': await zip.generateAsync({ type: 'uint8array' }) });
 
     expect(listed(s)).toEqual(['.draft.c', '.draft_proof.json']);
+  });
+});
+
+describe('notices about files in a watched folder (#1238)', () => {
+  const notice = (key: 'fileAdded' | 'fileUpdated' | 'fileDeleted', names: readonly string[]) =>
+    names.map((name) => `${t(`messages.${key}`)}: ${name}`);
+
+  /** 監視を 1 回回し、その回の知らせに `last` が出るまで待って、その回の知らせ (名前の順) を返す */
+  async function noticesOfSync(s: Stack, last: string): Promise<string[]> {
+    s.notices.length = 0;
+    await s.sync();
+    await vi.waitFor(() => expect(s.notices).toContain(last));
+    return [...s.notices].sort();
+  }
+
+  it.each([
+    [
+      'macOS companion files, which are not listed',
+      { '._main_proof.json': APPLE_DOUBLE, '._main.c': APPLE_DOUBLE },
+      [],
+    ],
+    [
+      'a proof, a source and a tab whose name starts with a dot',
+      { ...MAIN, ...DRAFT },
+      [...Object.keys(DRAFT), ...Object.keys(MAIN)],
+    ],
+  ])('announces only listed files when they are added, changed and deleted: %s', async (_label, files, announced) => {
+    const { s, fake } = await open({});
+    // `z.c` は同じ回で最後に読まれる。これが知らされてから、ほかの知らせを見る
+    const writeAll = () => {
+      for (const [path, content] of Object.entries(files)) fake.write(path, content);
+      fake.write('z.c', CONTENT);
+    };
+    const names = [...announced, 'z.c'].sort();
+
+    writeAll();
+    expect(await noticesOfSync(s, notice('fileAdded', ['z.c'])[0]!)).toEqual(notice('fileAdded', names));
+    writeAll();
+    expect(await noticesOfSync(s, notice('fileUpdated', ['z.c'])[0]!)).toEqual(notice('fileUpdated', names));
+    for (const path of [...Object.keys(files), 'z.c']) fake.remove(path);
+    expect(await noticesOfSync(s, notice('fileDeleted', ['z.c'])[0]!)).toEqual(notice('fileDeleted', names));
+  });
+
+  const status = () => document.getElementById('queue-status')!.textContent!.trim();
+
+  /** 監視中のフォルダに `path` を足し、1 回目の取り込みだけ読めなくして、失敗の表示を出す */
+  async function failToRead(path: string, content: string | Uint8Array): Promise<Stack> {
+    const { s, fake } = await open({});
+    fake.write(path, content);
+    // 監視の走査 (1) の後の、取り込み (2) だけを失敗させる
+    fake.beforeGetFile = (_path, call) => {
+      if (call === 2) throw new DOMException('busy', 'NotReadableError');
+    };
+    await s.sync();
+    expect(status()).toContain(t('errors.folderSyncFailed'));
+    return s;
+  }
+
+  it.each([
+    ['a macOS companion file', '._main_proof.json', APPLE_DOUBLE],
+    ['a broken ZIP', 'sub.zip', 'not a ZIP'],
+  ])(
+    'clears the read failure once %s, which adds nothing to the list, could be read',
+    async (_label, path, content) => {
+      const s = await failToRead(path, content);
+
+      await s.sync();
+
+      await vi.waitFor(() => expect(status()).toBe(t('statusBar.ready')));
+      expect(listed(s)).toEqual([]);
+    }
+  );
+
+  it('replaces the read failure with the notice of a listed file once that file could be read', async () => {
+    const s = await failToRead('a.c', CONTENT);
+
+    await s.sync();
+    await vi.waitFor(() => expect(listed(s)).toEqual(['a.c']));
+    await s.sync();
+
+    expect(status()).toBe(notice('fileAdded', ['a.c'])[0]);
   });
 });

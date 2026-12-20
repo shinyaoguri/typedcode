@@ -94,6 +94,8 @@ export function folderStack() {
     onSubmissionChange: (id: string) => verification.recomputeStatus(id),
   } as unknown as ConstructorParameters<typeof FileController>[0]);
 
+  /** 操作の知らせの文 (追加・変更・削除など)。検証中・集約の間は、出してもステータスバーの表示にはならない */
+  const notices: string[] = [];
   const folder = new FolderController({
     fileProcessor: new FileProcessor(),
     sidebar,
@@ -104,7 +106,10 @@ export function folderStack() {
     addImageFile: (fileData, folderId) => files.addImageFile(fileData, folderId),
     replaceFile: (id, fileData, container) => files.replaceFile(id, fileData, container),
     settleSubmission: () => files.settleSubmission(),
-    onStatusBarUpdate: (message) => render(message),
+    onStatusBarUpdate: (message) => {
+      if (message !== undefined) notices.push(message);
+      render(message);
+    },
     // AppController.handleFileRemove と同じ外し方 (検証キュー・tabManager・サイドバー・照合の材料から)
     onFileRemove: (id) => {
       queue.remove(id);
@@ -182,6 +187,7 @@ export function folderStack() {
     verification,
     waiting,
     enqueued,
+    notices,
     drain,
     sync,
     fileIdAt,
