@@ -357,6 +357,16 @@ export class FolderController {
   }
 
   /**
+   * 読み取りの失敗の表示を消して、通常の表示に戻す。監視の走査・スクショの読み直し・変わったファイルの読み込みは
+   * 1 つの表示を共有し、失敗に入った回だけ出すので、どれかが失敗したままなら消さない (消すと二度と見えない。#1241)。
+   * 失敗の状態を解いた側が、自分のフラグを下ろしてから呼ぶ
+   */
+  private clearReadFailure(): void {
+    if (this.syncFailing || this.screenshotResyncFailing || this.changeLoadFailing) return;
+    this.deps.onStatusBarUpdate?.();
+  }
+
+  /**
    * proof に渡すフォルダのスクショ (#703)。フォルダはコンテナなので、スクショが無くても未検査 (undefined) ではなく
    * 0 枚として渡す (不変条件 8)。開いたときに読めなかった間だけ未検査 (#773)
    */
@@ -456,7 +466,7 @@ export class FolderController {
     this.deps.statusBar.setError(`${t('errors.folderSyncFailed')}: ${error.message}`);
   }
 
-  /** 走査が最後まで読めた時の処理。失敗の表示を出していたら通常の表示に戻す (#699) */
+  /** 走査が最後まで読めた時の処理。失敗していたら、その状態を解く (#699) */
   private handleSyncComplete(): void {
     // 読み取りに失敗して済んでいないスクショの読み直しは、走査が成功したこの周期でやり直す (#703)
     this.retryScreenshotResync();
@@ -464,7 +474,7 @@ export class FolderController {
     this.retryFailedChanges();
     if (!this.syncFailing) return;
     this.syncFailing = false;
-    this.deps.onStatusBarUpdate?.();
+    this.clearReadFailure();
   }
 
   /**
@@ -527,13 +537,12 @@ export class FolderController {
 
   /**
    * 読み込みに失敗した変更が無くなっていたら、失敗の状態を解く (次の失敗がまた表示される)。失敗の表示は、知らせを
-   * 出したとき (`notified`) はそれが置き換えている。出していなければここで通常の表示に戻す (#1238 / #1240)。
-   * スクショの読み直しがまだ失敗しているときは、表示をそちらの復旧に任せる
+   * 出したとき (`notified`) はそれが置き換えている。出していなければここで消す (#1238 / #1240)
    */
   private settleFailedChanges(notified: boolean): void {
     if (!this.changeLoadFailing || this.failedChanges.size > 0) return;
     this.changeLoadFailing = false;
-    if (!notified && !this.screenshotResyncFailing) this.deps.onStatusBarUpdate?.();
+    if (!notified) this.clearReadFailure();
   }
 
   /** 読み込みに失敗した変更をやり直す (監視の走査が成功したとき)。 */
@@ -732,7 +741,7 @@ export class FolderController {
       if (this.screenshotResyncDemand === demand) this.screenshotResyncDemand = null;
       if (this.screenshotResyncFailing) {
         this.screenshotResyncFailing = false;
-        this.deps.onStatusBarUpdate?.();
+        this.clearReadFailure();
       }
     } catch (error) {
       // 何も確定しない。求めは残し (取り込み直しを省かないよう force にする)、次の成功した走査でやり直す
