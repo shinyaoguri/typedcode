@@ -250,7 +250,7 @@
   display: none;
 }
 
-/* 段階が変わったときだけ読み上げる live region (見た目には出さない) */
+/* 読み上げるためだけの live region (見た目には出さない)。editor の通知 (#notification-announce) も使う */
 .clang-announce {
   position: absolute;
   width: 1px;

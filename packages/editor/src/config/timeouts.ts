@@ -58,3 +58,6 @@ export const SIGNING_TOKEN_ONLINE_JITTER_MS = 15_000;
 export const NOTIFICATION_CHARS_PER_SECOND = 8;
 export const NOTIFICATION_MIN_MS = 2_000;
 export const NOTIFICATION_MAX_MS = 8_000;
+
+/** 通知の読み上げの領域を空にしてから文を入れるまでの間 (#1232)。間を置かないと、同じ文の 2 回目が変化として伝わらない */
+export const NOTIFICATION_ANNOUNCE_DELAY_MS = 100;

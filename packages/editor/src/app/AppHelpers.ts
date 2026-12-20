@@ -5,10 +5,26 @@
 import type { AppContext } from '../core/AppContext.js';
 import { LogViewer } from '../ui/components/LogViewer.js';
 import { t } from '../i18n/index.js';
+import { NOTIFICATION_ANNOUNCE_DELAY_MS } from '../config/timeouts.js';
 import { notificationDurationMs } from './notificationDuration.js';
 
 /** いま出ている通知を隠すタイマー */
 let hideNotificationTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** 読み上げの領域に文を入れるタイマー */
+let announceTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** 読み上げソフトに伝える領域の文を入れ替える (#1232)。`message` が空なら、空にするだけ */
+function announceNotification(message: string): void {
+  const announceEl = document.getElementById('notification-announce');
+  clearTimeout(announceTimer);
+  if (!announceEl) return;
+  announceEl.textContent = '';
+  if (!message) return;
+  announceTimer = setTimeout(() => {
+    announceEl.textContent = message;
+  }, NOTIFICATION_ANNOUNCE_DELAY_MS);
+}
 
 /**
  * 通知メッセージを表示する。出しておく時間は文の長さで決まる。次の通知を出すと置き換わり、時間は数え直す (#1229)
@@ -22,9 +38,11 @@ export function showNotification(message: string, notice?: string): void {
   if (blockMessageEl) blockMessageEl.textContent = message;
   blockNotificationEl?.setAttribute('data-notice', notice ?? '');
   blockNotificationEl?.classList.remove('hidden');
+  announceNotification(message);
   clearTimeout(hideNotificationTimer);
   hideNotificationTimer = setTimeout(() => {
     blockNotificationEl?.classList.add('hidden');
+    announceNotification('');
   }, notificationDurationMs(message));
 }
 
