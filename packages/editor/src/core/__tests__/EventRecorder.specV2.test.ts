@@ -112,13 +112,16 @@ describe('EventRecorder with typing-proof@2 tabs (#1175)', () => {
     expect(late.map((tab) => dataOf(tab.typingProof))).toEqual([[PROBE], [measured]]);
   });
 
-  it('records a capture failure into typing-proof@2 tabs only', async () => {
+  it('records a capture failure and a later environment probe into typing-proof@2 tabs only', async () => {
     const { recorder, tabs } = await setup(['legacy', 'typing-proof@1', 'typing-proof@2']);
-    const data = { captureType: 'periodic', reason: 'frame-unavailable' } as const;
+    const failure = { captureType: 'periodic', reason: 'frame-unavailable' } as const;
+    const probe = { ...PROBE, trigger: 'visible', status: 'ok' } as const;
 
-    await recorder.recordToV2Tabs({ type: 'screenshotFailed', data });
+    await recorder.recordToV2Tabs({ type: 'screenshotFailed', data: failure });
+    // ほかの仕様の記録の入口も受け付けるイベント。配る先の絞り込みが無ければ、ほかのタブにも残る
+    await recorder.recordToV2Tabs({ type: 'environmentProbe', data: probe });
 
-    expect(tabs.map((tab) => dataOf(tab.typingProof))).toEqual([[], [], [data]]);
+    expect(tabs.map((tab) => dataOf(tab.typingProof))).toEqual([[], [], [failure, probe]]);
   });
 
   it('does not replay a later environment probe into a tab created afterwards', async () => {
