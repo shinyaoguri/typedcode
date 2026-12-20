@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isSessionTokenV1, tokenProofSpec } from '../sessionToken.js';
 
 const legacyToken = {
-  version: 1,
-  payload: { sessionId: 's', fingerprintHash: 'f', issuedAt: 1, expiresAt: 2 },
+  payload: { version: 1, sessionId: 's', fingerprintHash: 'f', issuedAt: 1, expiresAt: 2 },
   signature: 'sig',
   keyId: 'k',
 };
