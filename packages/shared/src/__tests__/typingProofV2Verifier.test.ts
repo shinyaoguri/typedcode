@@ -217,8 +217,11 @@ describe('a typing-proof@2 proof altered after it was recorded', () => {
     const altered = withEvent(session, eventIndexOf(session, 'contentChange'), (event) => {
       event.edit.kind = 'paste';
     });
-    const { replacements, checkpointReceipts, sebAttestations } = detailOf(await verify(altered));
+    const result = await verify(altered);
+    const { replacements, checkpointReceipts, sebAttestations } = detailOf(result);
     expect([replacements, checkpointReceipts, sebAttestations]).toEqual([null, null, null]);
+    // 鍵に残るのは token と署名 cp のものだけ
+    expect(result.trust.keys.map((key) => key.role)).toEqual(['session-token', 'checkpoint']);
   });
 
   it('is malformed when an event type is not part of the spec', () => {
@@ -323,6 +326,13 @@ describe('receipts of signed checkpoints', () => {
     recorder.receiveRaw(0, 'f'.repeat(64));
     recorder.type('a');
     await recorder.sign(keys.checkpoint);
+    expect(failuresOf(await verify(recorder.exportProof()))).toEqual({ chain: 'checkpoint-receipt-order' });
+  });
+
+  it('fails the chain when a receipt is itself the event its checkpoint signs', async () => {
+    const recorder = await sessionRecorder();
+    const eventIndex = recorder.receiveRaw(0, 'f'.repeat(64));
+    await recorder.sign(keys.checkpoint, { eventIndex });
     expect(failuresOf(await verify(recorder.exportProof()))).toEqual({ chain: 'checkpoint-receipt-order' });
   });
 
@@ -486,6 +496,14 @@ describe('problem binding to exam-package@2', () => {
   it('is proven when the proof is bound to the package it was given', async () => {
     const result = await verify(proof, { examPackage: file });
     expect([result.integrity, result.checks.problemBinding]).toEqual(['proven', { status: 'pass' }]);
+  });
+
+  it('reports the identifiers and the time window of the package it is bound to', async () => {
+    const result = await verify(proof, { examPackage: file });
+    expect(detailOf(result).examBinding).toMatchObject({
+      verifiedIds: { examId: file.examId, problemId: exam.problemId, variant: file.variant },
+      timeBox: { releaseTime: file.releaseTime, deadline: file.deadline },
+    });
   });
 
   it('stays unchecked and below proven when no package is given', async () => {
