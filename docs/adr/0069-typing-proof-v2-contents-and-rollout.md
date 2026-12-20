@@ -1,6 +1,6 @@
 # ADR-0069: typing-proof@2 に編集の原因と SEB の記録を入れ、exam-package@2 と同時に切り替える
 
-- **Status**: Accepted (実装は Follow-ups の sub-issue)
+- **Status**: Accepted (実装は Follow-ups の sub-issue。2026-12-20 に決定 2・3 の `edit.kind`・`group`・置換の件数を、#1139 の観察に合わせて改めた)
 - **Date**: 2026-12-19
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#964 を閉じる PR)
@@ -30,7 +30,15 @@ editor はいま、編集の種別を範囲と文字列の形から推定して�
 | 補完・スニペット・インライン補完・クイックフィックス | `suggest` / `snippet` / `inlineCompletionAccept` / `codeAction` |
 | プログラムからの編集 | `setValue` / `applyEdits` / `unknown` |
 
-ただし、**公開の型 (`monaco.d.ts`) には `detailedReasons` が無い**。版を上げると黙って変わりうる。上の表は実装を読んだ結果で、実ブラウザでの観察はまだしていない。
+ただし、**公開の型 (`monaco.d.ts`) には `detailedReasons` が無い**。版を上げると黙って変わりうる。上の表は実装を読んだ結果で、書いた時点では実ブラウザで観察していなかった。
+
+**追補 (2026-12-20)**: [#1139](https://github.com/shinyaoguri/typedcode/issues/1139#issuecomment-7870986825) で観察すると、次の点が上の表と違った。値は `packages/e2e/tests/monaco-edit-reasons.spec.ts` が固定する。
+
+- クイックフィックスは `codeAction` ではなく、名前の変更と同じ `unknown` で届く
+- IME の変換の 1 文字目は、打鍵と同じ `type` で届く
+- Backspace・Delete・Tab・エディタの中のドラッグは `cursor` の `executeCommand(s)` で、`detailedSource` の名前で見分ける。行の削除や整形など一部のコマンドは、名前の付いた `unknown` になる
+- undo / redo の値は `applyEdits` で、イベントの `isUndoing` / `isRedoing` でしか分からない
+- 「すべて置換」は、隣り合う一致をまとめる。1,000 か所以上では、全体が 1 件の編集になる
 
 ## Considered Options
 
@@ -78,10 +86,10 @@ editor はいま、編集の種別を範囲と文字列の形から推定して�
 
 ```ts
 edit: {
-  kind: 'type' | 'composition' | 'paste' | 'cut' | 'replace' | 'replaceAll'
-      | 'suggest' | 'snippet' | 'inlineCompletion' | 'codeAction'
+  kind: 'type' | 'composition' | 'paste' | 'cut' | 'delete' | 'drag' | 'drop'
+      | 'replace' | 'replaceAll' | 'suggest' | 'snippet' | 'inlineCompletion' | 'codeAction'
       | 'command' | 'undo' | 'redo' | 'program' | 'unknown';
-  group: number;   // 1 回の操作で起きた編集に同じ番号を振る (複数カーソル・すべて置換)
+  group: number;   // 1 回の変更イベントの編集に同じ番号を振る (複数カーソル・すべて置換)
   replacementSource: 'typed' | 'pasted' | 'internal' | 'mixed' | 'unknown' | null;
 }
 ```
@@ -89,6 +97,8 @@ edit: {
 - `replacementSource` は、置換の文字列の出どころ。`replace` と `replaceAll` では null にせず、それ以外では null にする
 - **決められないときは `unknown`** にし、形から推定した値を入れない。`detailedReasons` が無い・知らない値のときも `unknown` にする
 - `kind` の一覧は、実装の最初に実ブラウザで観察してから固定する。Monaco の版を上げる PR で一覧が変わったら落ちるテストを置く
+- **2026-12-20 のメンテナの決定** (#1140): 観察に合わせて `delete`・`drag`・`drop` を足す。分けないと、`command` の大半が Backspace になり、外から落とした文字列が `unknown` に混ざって、貼り付けと同じに扱えない。`codeAction` は、今の Monaco では見分けられないので editor は記録しないが、見分けられるようになったとき版を上げずに使えるように残す
+- `group` は 1 回の変更イベントに 1 つ。IME の変換の途中のように、1 回の操作が複数の変更イベントに分かれるときは、別の番号になる
 - これは editor の申告で、改造した editor は偽れる (ADR-0068 の 9 行目)
 
 ### 3. 検索と置換の記録と判定 (#964)
@@ -98,9 +108,9 @@ edit: {
 | イベント | いつ | `data` |
 |---|---|---|
 | `searchPerformed` | 検索語を使ったとき (次・前の一致へ移る、置換を実行する、欄を離れる、ウィジェットを閉じる)。1 文字打つたびには記録しない。直前の記録と同じ条件なら記録しない。空の検索語も記録しない | 検索語・その出どころ・`regex`・`matchCase`・`wholeWord` |
-| `replacePerformed` | 置換がコードを変えたとき。その編集より前に記録する | 検索語・置換の文字列・それぞれの出どころ・`regex`・`matchCase`・`wholeWord`・`preserveCase`・`group` |
+| `replacePerformed` | 置換がコードを変えたとき。その編集より前に記録する | 検索語・置換の文字列・それぞれの出どころ・`regex`・`matchCase`・`wholeWord`・`preserveCase`・`group`・`matchCount` |
 
-- `replacePerformed` と編集は、同じ `group` で結ぶ。件数は、その `group` の編集の数で分かる。一致が 0 件の置換はコードを変えないので、検索としてだけ残る
+- `replacePerformed` と編集は、同じ `group` で結ぶ。件数は `matchCount` (一致の数。1 以上の整数で、数えられなければ null) に残す。編集の数は、隣り合う一致がまとまるので件数にならない (2026-12-20 に改めた)。一致が 0 件の置換はコードを変えないので、検索としてだけ残る
 - 出どころの値は `replacementSource` と同じ 5 つ。検索語は、選んだ文字列から Monaco が自動で入れることがあるので、そのときは `internal` にする
 - 文字列は先頭の 1,000 文字までとし、元の長さを添える。大きな文字列を検索欄に貼っても、証明が膨らまないようにするため
 - ウィジェットを開いただけでは記録しない。実行しなかった置換の文字列も記録しない

@@ -71,24 +71,28 @@ export function computeContentHashV1(content: string): string {
 // root
 // ============================================================================
 
-export type RootAnchorV1 =
+/** root の anchor。版で違うのは、exam の anchor が名乗る問題パッケージの仕様 (`PackageSpec`) だけ (typing-proof@2 と共有) */
+export type RootAnchorOf<PackageSpec extends string> =
   | { type: 'none' }
   | { type: 'session'; serverNonce: string }
   | {
       type: 'exam';
-      packageSpec: typeof EXAM_PACKAGE_SPEC_V1;
+      packageSpec: PackageSpec;
       packageHash: string;
       startToken: string;
       problemId: string;
       problemContentHash: string;
     };
 
-export interface RootInputV1 {
+export interface RootInputOf<PackageSpec extends string> {
   mode: ProofModeV1;
   fingerprintHash: string;
   nonce: string;
-  anchor: RootAnchorV1;
+  anchor: RootAnchorOf<PackageSpec>;
 }
+
+export type RootAnchorV1 = RootAnchorOf<typeof EXAM_PACKAGE_SPEC_V1>;
+export type RootInputV1 = RootInputOf<typeof EXAM_PACKAGE_SPEC_V1>;
 
 const ROOT_INPUT_KEYS = ['mode', 'fingerprintHash', 'nonce', 'anchor'] as const;
 const ANCHOR_KEYS: Readonly<Record<RootAnchorV1['type'], readonly string[]>> = {
@@ -97,7 +101,7 @@ const ANCHOR_KEYS: Readonly<Record<RootAnchorV1['type'], readonly string[]>> = {
   exam: ['type', 'packageSpec', 'packageHash', 'startToken', 'problemId', 'problemContentHash'],
 };
 
-function validateAnchor(raw: unknown): RootAnchorV1 {
+function validateAnchor<PackageSpec extends string>(raw: unknown, packageSpec: PackageSpec): RootAnchorOf<PackageSpec> {
   const anchor = requirePlainObject(raw, 'anchor');
   const type = anchor.type;
   if (type !== 'none' && type !== 'session' && type !== 'exam') throw new SpecV1Error('anchor-invalid', 'anchor.type');
@@ -105,25 +109,36 @@ function validateAnchor(raw: unknown): RootAnchorV1 {
   if (type === 'session') {
     requirePattern(anchor.serverNonce, SHA256_HEX_V1, 'anchor.serverNonce');
   } else if (type === 'exam') {
-    if (anchor.packageSpec !== EXAM_PACKAGE_SPEC_V1) throw new SpecV1Error('anchor-invalid', 'anchor.packageSpec');
+    if (anchor.packageSpec !== packageSpec) throw new SpecV1Error('anchor-invalid', 'anchor.packageSpec');
     requirePattern(anchor.packageHash, SHA256_HEX_V1, 'anchor.packageHash');
     requirePattern(anchor.startToken, START_TOKEN_V1, 'anchor.startToken');
     requireBoundedString(anchor.problemId, MAX_IDENTIFIER_LENGTH_V1, 'anchor.problemId');
     requirePattern(anchor.problemContentHash, SHA256_HEX_V1, 'anchor.problemContentHash');
   }
-  return anchor as unknown as RootAnchorV1;
+  return anchor as unknown as RootAnchorOf<PackageSpec>;
 }
 
-/** root の入力を検査する。`mode === 'exam'` ⇔ `anchor.type === 'exam'`、キー集合は完全一致 */
-export function validateRootInputV1(raw: unknown): RootInputV1 {
+/**
+ * root の入力を検査する。`mode === 'exam'` ⇔ `anchor.type === 'exam'`、キー集合は完全一致、exam の anchor は
+ * `packageSpec` の問題パッケージだけを受ける (版ごとの入口は `validateRootInputV1` と typing-proof@2 の `validateRootInputV2`)
+ */
+export function validateRootInputOf<PackageSpec extends string>(
+  raw: unknown,
+  packageSpec: PackageSpec
+): RootInputOf<PackageSpec> {
   const input = requirePlainObject(raw, 'root');
   requireExactKeys(input, ROOT_INPUT_KEYS, 'root');
   if (!(PROOF_MODES_V1 as readonly unknown[]).includes(input.mode)) throw new SpecV1Error('mode-invalid', 'mode');
   requirePattern(input.fingerprintHash, SHA256_HEX_V1, 'fingerprintHash');
   requirePattern(input.nonce, SHA256_HEX_V1, 'nonce');
-  const anchor = validateAnchor(input.anchor);
+  const anchor = validateAnchor(input.anchor, packageSpec);
   if ((input.mode === 'exam') !== (anchor.type === 'exam')) throw new SpecV1Error('mode-anchor-mismatch', 'mode');
-  return input as unknown as RootInputV1;
+  return input as unknown as RootInputOf<PackageSpec>;
+}
+
+/** typing-proof@1 の root の入力を検査する (exam の anchor は exam-package@1 だけ) */
+export function validateRootInputV1(raw: unknown): RootInputV1 {
+  return validateRootInputOf(raw, EXAM_PACKAGE_SPEC_V1);
 }
 
 /** `root = H("typedcode:typing-proof@1:root", {mode, fingerprintHash, nonce, anchor})` */
