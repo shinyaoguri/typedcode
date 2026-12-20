@@ -77,6 +77,17 @@ describe.each(generators)('README (%s) per proof spec', (_locale, generate, posw
     expect(readme).toContain('- `b_proof.json` (typing-proof@2)');
   });
 
+  it.each([
+    ['lists', ['typing-proof@1', 'typing-proof@2'], true],
+    ['does not list', ['legacy', 'typing-proof@1'], false],
+  ] as const)('%s the search, replace and failed-capture events for an archive of %j', (_label, specs, listed) => {
+    const readme = generate({ ...base, proofSpecs: [...specs] });
+
+    for (const type of ['searchPerformed', 'replacePerformed', 'screenshotFailed']) {
+      expect(readme.includes(`| \`${type}\` |`), type).toBe(listed);
+    }
+  });
+
   it('describes both specs when the caller does not say which specs the archive holds', () => {
     const readme = generate(base);
 

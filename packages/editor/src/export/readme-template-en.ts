@@ -145,7 +145,7 @@ The following events are recorded in the hash chain:
 |------------|-------------|
 | \`languageSet\` | Language chosen or changed (${specs.includes('typing-proof@2') ? 'typing-proof@1 and typing-proof@2' : 'typing-proof@1'} proofs only; the verifier derives the language history from these) |
 
----
+${specs.includes('typing-proof@2') ? typingProofV2EventsBlock() : ''}---
 
 ## Screenshot Verification
 
@@ -320,6 +320,18 @@ function proofStructureBlock(spec: ReadmeProofSpec): string {
     case 'legacy':
       return legacyBlock();
   }
+}
+
+/** typing-proof@2 の proof にだけ記録するイベント (#1143) */
+function typingProofV2EventsBlock(): string {
+  return `### Events of typing-proof@2 proofs only
+| Event Type | Description |
+|------------|-------------|
+| \`searchPerformed\` | Search in the code (search text and where it came from, search options) |
+| \`replacePerformed\` | Replacement in the code (search text and replacement text, where each came from, number of matches) |
+| \`screenshotFailed\` | A screenshot that could not be taken, with the reason |
+
+`;
 }
 
 function typingProofV2Block(): string {

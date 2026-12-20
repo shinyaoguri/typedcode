@@ -182,6 +182,7 @@ export interface TranslationKeys {
     operationLogMouse: string;
     operationLogContent: string;
     operationLogClipboard: string;
+    operationLogSearch: string;
     operationLogWindow: string;
     operationLogNote: string;
 

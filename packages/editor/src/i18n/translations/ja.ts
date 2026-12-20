@@ -150,6 +150,7 @@ export const ja: TranslationKeys = {
     operationLogMouse: 'マウス操作：マウスカーソルの座標（100ミリ秒ごとにサンプリング）',
     operationLogContent: 'コンテンツ変更：文字の挿入・削除、変更位置、変更内容',
     operationLogClipboard: '外部入力：ペースト操作、ドラッグ＆ドロップ、入力された文字数',
+    operationLogSearch: '検索と置換：検索と置換に使った検索語と置換の文字列、検索の条件、一致した数',
     operationLogWindow: 'ウィンドウ状態：ウィンドウサイズ、フォーカス状態、タブのアクティブ状態、ネットワーク接続状態',
     operationLogNote:
       'これらの操作はタイムスタンプとともに記録され、SHA-256ハッシュチェーンで連結されます。各イベントは前のイベントのハッシュを含むため、改ざんを検知できる構造になっています。',
@@ -224,7 +225,8 @@ export const ja: TranslationKeys = {
     privacyDetailHeading: '取得する情報について：',
     privacyBrowserInfo:
       'ブラウザから一般的に取得可能な環境情報（「ハッシュチェーンと証明」の「ブラウザフィンガープリント」に挙げた項目）のみを使用しており、氏名やメールアドレスなどの個人情報は収集しません',
-    privacyTypedContent: 'ただし、エディタに入力したコードの内容はすべて記録されます',
+    privacyTypedContent:
+      'ただし、エディタに入力したコードの内容はすべて記録されます。コードの検索と置換に使った検索語と置換の文字列も記録されます',
     privacyScreenshots:
       '画面共有中は画面全体がスクリーンショットとして保存されるため、画面に表示されている他のアプリケーションやウィンドウの内容も記録される可能性があります',
     privacyLocalOnly:

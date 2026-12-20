@@ -325,6 +325,13 @@ describe('when the find widget is not readable', () => {
     expect(tracker.beforeReplaceEdit('replace', 0)).toBe('unknown');
     expect(recorded).toEqual([]);
   });
+
+  it('says that it is not tracking the fields, and says so only then', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(tracker.isTracking).toBe(true);
+    setUp(null);
+    expect(tracker.isTracking).toBe(false);
+  });
 });
 
 describe('dispose', () => {
