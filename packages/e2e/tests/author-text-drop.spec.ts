@@ -8,7 +8,7 @@ import {
   readFolderFile,
   tab,
 } from './helpers/author.js';
-import { DROP_TARGET, externalTextDrag, type Point } from './helpers/externalTextDrag.js';
+import { DROP_TARGET, STANDARD_DROP_TARGET, externalTextDrag, type Point } from './helpers/externalTextDrag.js';
 
 /**
  * `/author` の Monaco へ、外から文字列をドロップしたときに入る文字列 (#1167)。落とした位置に**そのままの文字列**が入り
@@ -85,7 +85,9 @@ test('/author: 分割した右の群でも、落とす先が表示されてそ�
   const drag = await externalTextDrag(page, 'if (x) { y; }');
   await drag(at, 'dragEnter', 'dragOver');
   await expect(targets(1)).toHaveCount(1);
+  await expect(targets(1), 'the shared CSS is loaded').toHaveCSS('border-right-style', 'dotted');
   await expect(targets(0)).toHaveCount(0);
+  await expect(page.locator(STANDARD_DROP_TARGET), 'the standard drop of Monaco is off').toHaveCount(0);
   // 落とさずにエディタの外 (タブの並び) へ出る
   const tabBox = (await tab(page, SOLUTION, 1).boundingBox())!;
   await drag({ x: tabBox.x + 5, y: tabBox.y + 5 }, 'dragOver');

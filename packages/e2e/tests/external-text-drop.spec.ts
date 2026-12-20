@@ -1,6 +1,6 @@
 import { test, expect, type JSHandle, type Page } from '@playwright/test';
 import { EditorApp, readProofEvents } from './helpers/app.js';
-import { DROP_TARGET, externalTextDrag, type Point } from './helpers/externalTextDrag.js';
+import { DROP_TARGET, STANDARD_DROP_TARGET, externalTextDrag, type Point } from './helpers/externalTextDrag.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -103,6 +103,8 @@ test('落とす先の表示は、落とさずにエディタの外へ出ると�
   const drag = await externalTextDrag(page, 'DROPPED');
   await drag(await afterFirstCharacter(page), 'dragEnter', 'dragOver');
   await expect(page.locator(DROP_TARGET)).toHaveCount(1);
+  await expect(page.locator(DROP_TARGET), 'the shared CSS is loaded').toHaveCSS('border-right-style', 'dotted');
+  await expect(page.locator(STANDARD_DROP_TARGET), 'the standard drop of Monaco is off').toHaveCount(0);
   const tabs = (await page.locator('#editor-tabs').boundingBox())!;
   await drag({ x: tabs.x + 5, y: tabs.y + 5 }, 'dragOver');
   await expect(page.locator(DROP_TARGET)).toHaveCount(0);
