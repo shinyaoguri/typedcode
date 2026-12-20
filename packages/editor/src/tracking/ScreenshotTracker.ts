@@ -372,16 +372,8 @@ export class ScreenshotTracker {
   }
 
   // ========================================
-  // イベントシーケンス管理
+  // 記録の開始時刻
   // ========================================
-
-  /**
-   * 現在のイベントシーケンスを設定
-   * キャプチャ時に対応するハッシュチェーンイベントと紐付けるため
-   */
-  setLastEventSequence(sequence: number): void {
-    this.state.lastEventSequence = sequence;
-  }
 
   /**
    * TypingProofの開始時刻を設定
@@ -452,7 +444,9 @@ export class ScreenshotTracker {
         timestamp,
         createdAt,
         displayInfo,
-        eventSequence: this.state.lastEventSequence,
+        // 使わない項目。1 枚の画像は開いているタブごとに別の番号で記録されるので、1 つの番号では対応を表せない
+        // (対応は imageHash で引く)。ZIP の明細の形を変えないために 0 を入れる
+        eventSequence: 0,
       });
 
       // 保存している間に破棄された・記録が止まった (アイドル停止、タブが無くなった) ときは、チェーンに載らないので

@@ -5,6 +5,7 @@
  * proof の仕様 (typing-proof@2 / typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
  */
 
+import { README_MANIFEST_EXAMPLE } from './readmeManifestExample.js';
 import {
   describedProofSpecs,
   formatIterations,
@@ -160,32 +161,17 @@ ${specs.includes('typing-proof@2') ? typingProofV2EventsBlock() : ''}---
 ### 保存形式
 - **形式**: JPEG（容量を抑えるため画質を落としています）
 - **場所**: ZIPファイル内の\`screenshots/\`フォルダ
-- **命名規則**: \`screenshot_SEQUENCE_TIMESTAMP.jpg\`
+- **命名規則**: \`screenshot_000000_TIMESTAMP.jpg\`。TIMESTAMP は撮影の時刻（UTC）です。番号はいつも 000000 です。同じ時刻の撮影が重なると、2つ目から末尾に\`_2\`、\`_3\`…が付きます
 
 ### マニフェストファイル（\`screenshots/manifest.json\`）
 
-マニフェストは、スクリーンショットファイルをハッシュチェーンのイベントに紐付けます：
+マニフェストはスクリーンショットファイルの一覧です。証明ファイルのイベントとは\`imageHash\`で対応します：
 
 \`\`\`json
-[
-  {
-    "index": 0,
-    "filename": "screenshot_000042_2025-01-15T10-30-00-000Z.jpg",
-    "imageHash": "5f2a8c3d...",
-    "captureType": "periodic",
-    "eventSequence": 42,
-    "timestamp": 123456.789,
-    "createdAt": 1705312200000,
-    "displayInfo": {
-      "width": 1920,
-      "height": 1080,
-      "devicePixelRatio": 2,
-      "displaySurface": "monitor"
-    },
-    "fileSizeBytes": 45678
-  }
-]
+${README_MANIFEST_EXAMPLE}
 \`\`\`
+
+\`eventSequence\`はいつも 0 で、使いません。1枚の画像は、開いていたタブそれぞれの証明に記録され、イベントの番号は証明ごとに違うので、1つの番号では対応を表せません。
 
 ### 検証プロセス
 
@@ -194,8 +180,7 @@ ${specs.includes('typing-proof@2') ? typingProofV2EventsBlock() : ''}---
    - \`filename\`で画像ファイルを特定
    - 画像のSHA-256ハッシュを計算
    - マニフェストの\`imageHash\`と比較
-   - \`eventSequence\`で証明ログ内の対応するイベントを検索
-   - イベントの\`data.imageHash\`が一致するか検証
+   - 証明ファイルから、\`screenshotCapture\`のイベントのうち\`data.imageHash\`がエントリの\`imageHash\`と同じものを探す。少なくとも1つの証明に見つかります
 
 ---
 

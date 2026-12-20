@@ -29,6 +29,7 @@ import {
   summarizeProcess,
   type ExportTabName,
   type HumanAttestationEventData,
+  type ScreenshotManifest,
   type StoredEvent,
   type TypingProof,
 } from '@typedcode/shared';
@@ -737,8 +738,8 @@ export class ProofExporter {
         screenshotsFolder.file(entry.filename, imageBlob);
       }
 
-      // マニフェストファイルを追加（ScreenshotManifest形式でラップ）
-      const manifest = {
+      // マニフェストファイルを追加
+      const manifest: ScreenshotManifest = {
         version: '1.0',
         exportedAt: new Date().toISOString(),
         totalScreenshots: screenshots.length,

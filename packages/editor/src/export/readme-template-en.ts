@@ -5,6 +5,7 @@
  * proof の仕様 (typing-proof@2 / typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
  */
 
+import { README_MANIFEST_EXAMPLE } from './readmeManifestExample.js';
 import {
   describedProofSpecs,
   formatIterations,
@@ -160,32 +161,17 @@ Screenshots are captured periodically and their hashes are recorded in the chain
 ### Storage Format
 - **Format**: JPEG (reduced quality, to keep the file small)
 - **Location**: \`screenshots/\` folder in ZIP
-- **Naming**: \`screenshot_SEQUENCE_TIMESTAMP.jpg\`
+- **Naming**: \`screenshot_000000_TIMESTAMP.jpg\`. TIMESTAMP is the capture time (UTC). The number is always 000000. If two captures have the same time, \`_2\`, \`_3\`, ... is added from the second one
 
 ### Manifest File (\`screenshots/manifest.json\`)
 
-The manifest links screenshot files to hash chain events:
+The manifest lists the screenshot files. \`imageHash\` links each of them to the events in the proof files:
 
 \`\`\`json
-[
-  {
-    "index": 0,
-    "filename": "screenshot_000042_2025-01-15T10-30-00-000Z.jpg",
-    "imageHash": "5f2a8c3d...",
-    "captureType": "periodic",
-    "eventSequence": 42,
-    "timestamp": 123456.789,
-    "createdAt": 1705312200000,
-    "displayInfo": {
-      "width": 1920,
-      "height": 1080,
-      "devicePixelRatio": 2,
-      "displaySurface": "monitor"
-    },
-    "fileSizeBytes": 45678
-  }
-]
+${README_MANIFEST_EXAMPLE}
 \`\`\`
+
+\`eventSequence\` is always 0 and is not used. One image is recorded in the proof of every tab that was open, and each proof numbers its own events, so no single number can point to it.
 
 ### Verification Process
 
@@ -194,8 +180,7 @@ The manifest links screenshot files to hash chain events:
    - Locate the image file by \`filename\`
    - Compute SHA-256 hash of the image
    - Compare with \`imageHash\` in manifest
-   - Find the corresponding event in the proof log by \`eventSequence\`
-   - Verify the event's \`data.imageHash\` matches
+   - In the proof files, find the \`screenshotCapture\` event whose \`data.imageHash\` equals the entry's \`imageHash\`. At least one proof has it
 
 ---
 

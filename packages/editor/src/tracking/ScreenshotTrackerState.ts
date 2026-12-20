@@ -19,9 +19,6 @@ export class ScreenshotTrackerState {
   /** 画面共有をオプトアウトしたか */
   optedOut = false;
 
-  /** 最後に記録されたイベントのシーケンス番号 */
-  lastEventSequence = 0;
-
   /** TypingProofの開始時刻（相対時間計算用） */
   proofStartTime = 0;
 
@@ -61,7 +58,6 @@ export class ScreenshotTrackerState {
     this.initialized = false;
     this.captureEnabled = true;
     this.optedOut = false;
-    this.lastEventSequence = 0;
     this.proofStartTime = 0;
     this.shareStartTimestamp = null;
     this.currentDisplayInfo = null;

@@ -174,7 +174,7 @@ export class ScreenshotStorageService {
 
     const sameName = new Map<string, number>();
     return screenshots.map((screenshot, index) => {
-      // ファイル名: screenshot_SEQUENCE_TIMESTAMP.jpg
+      // ファイル名: screenshot_000000_TIMESTAMP.jpg (eventSequence はいつも 0)
       const timestamp = new Date(screenshot.createdAt).toISOString().replace(/[:.]/g, '-');
       const base = `screenshot_${screenshot.eventSequence.toString().padStart(6, '0')}_${timestamp}`;
       // 時計が戻ると別のセッションの撮影と同じ時刻になりうる。ZIP の中で上書きすると、明細と画像が食い違う
