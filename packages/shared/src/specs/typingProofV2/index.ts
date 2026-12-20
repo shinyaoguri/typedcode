@@ -1,5 +1,5 @@
 // 新仕様 typing-proof@2 の式・payload・入力の検査 (#1140、ADR-0068 決定 4 / ADR-0069)。式の正本は system-spec §4.12。
-// 使う所: 書き手 (`TypingProof.initializeV2`。#1175) と editor、workers の発行 (`issuance.ts`。#1142)。検証器は #1141。
+// 使う所: 書き手 (`TypingProof.initializeV2`。#1175) と editor、検証器 (#1141)、workers の発行 (`issuance.ts`。#1142)。
 // 版の情報を持たない部品 (正準化 C・署名・fingerprintHash・contentHash・言語の履歴) は typingProofV1/ のものを使う
 export * from './constants.js';
 export { truncateRecordedTextV2, validateEventDataV2, validateEventEditV2 } from './events.js';

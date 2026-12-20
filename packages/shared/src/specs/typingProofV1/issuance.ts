@@ -45,14 +45,13 @@ export const LEGACY_TYPING_PROOF_SPEC_ID = 'legacy-typing-proof@1.2.0' satisfies
  * workers が token と署名 cp を発行できる仕様。`/api/session/start` と `/api/checkpoint/sign` の
  * `proofSpec` の値域。legacy は #938 (#916 D6) で発行を撤去するまで残す。
  *
- * 検証器の登録 (`SpecId` / `REGISTERED_SPEC_IDS`) とは別の一覧: `typing-proof@2` は発行だけが先にあり (#1142)、
- * 検証器は #1141 で登録する。
+ * 検証器の登録 (`SpecId` / `REGISTERED_SPEC_IDS`) とは別の一覧だが、発行できる仕様はすべて検証器が読める (型とテストで縛る)。
  */
 export const ISSUABLE_SPEC_IDS = [
   LEGACY_TYPING_PROOF_SPEC_ID,
   TYPING_PROOF_SPEC_V1,
   TYPING_PROOF_SPEC_V2,
-] as const satisfies readonly (SpecId | typeof TYPING_PROOF_SPEC_V2)[];
+] as const satisfies readonly SpecId[];
 export type IssuableSpecId = (typeof ISSUABLE_SPEC_IDS)[number];
 
 export function isIssuableSpecId(value: unknown): value is IssuableSpecId {
@@ -65,7 +64,7 @@ export function isIssuableSpecId(value: unknown): value is IssuableSpecId {
  * `typing-proof@2` に分け、`kind` が違って `version: 1` なら legacy。どれにも当たらなければ null (`specVersion` と
  * `proofSpec` が食い違う token を、どちらかの版に寄せない)。
  */
-export function sessionTokenSpecOf(token: unknown): SpecId | IssuableSpecId | null {
+export function sessionTokenSpecOf(token: unknown): SpecId | null {
   if (!isPlainObjectV1(token) || !isPlainObjectV1(token.payload)) return null;
   const { kind, specVersion, proofSpec, version } = token.payload;
   if (kind === SESSION_TOKEN_KIND) {

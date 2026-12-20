@@ -230,6 +230,7 @@ event.hash = SHA256(previousHash + eventString)
 | 仕様 | 反復数 | 定数 | 書き手 |
 |---|---|---|---|
 | `typing-proof@1` (§4.11) | **1,000** (種の SHA-256 を 1 回目に数える) | `POSW_ITERATIONS_V1` | editor の新しいタブの既定 (#937 から) |
+| `typing-proof@2` (§4.12) | 計算しない | なし | dev で `typing-proof@2` に上書きした editor (#1175) |
 | legacy 1.2.0 | **10,000** | `POSW_ITERATIONS` | #937 より前の editor のタブ (復元したタブは legacy のまま記録を続ける) と、dev で legacy に上書きした editor |
 
 下の計算と保存の形は legacy 1.2.0 のもの。typing-proof@1 は種をドメイン分離した式で作る (§4.11 の「式」)。
@@ -267,6 +268,8 @@ intermediateHash = hash
 - 直前 cp から **100 イベント** が経過 (`DEFAULT_MAX_EVENTS_PER_CHECKPOINT`)
 - 直前 cp から **10 秒** が経過 (`DEFAULT_MAX_CHECKPOINT_INTERVAL_MS`)
 
+`typing-proof@2` では、これに加えて**最初のイベント** (index 0) にも作る (#1175)。記録の始めに署名を取り、最初の署名より前の幅 (§4.12。#1164) を縮めるためで、以後の条件は変わらない。`typing-proof@1` と legacy は作らない。
+
 時間トリガは `recordEvent` の呼び出し時にのみ評価されるため、無入力中は新しい cp は作られない。最終 cp は `exportProof` 時に強制発火する。
 
 ```typescript
@@ -288,7 +291,7 @@ interface CheckpointData {
 
 ### 4.6. 署名済みチェックポイント (Signed Checkpoint)
 
-各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@1。#937) のタブは sign に `proofSpec: "typing-proof@1"` を同送し、`session-token@1` の token で `signed-checkpoint@1` (§4.11。`poswIterations: 1000`) を受ける。cp の種類は token の種類で決まる。
+各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@1。#937) のタブは sign に `proofSpec: "typing-proof@1"` を同送し、`session-token@1` の token で `signed-checkpoint@1` (§4.11。`poswIterations: 1000`) を受ける。cp の種類は token の種類で決まる。`typing-proof@2` のタブも同じ形で、`proofSpec: "typing-proof@2"` と `session-token@2` で `signed-checkpoint@2` (§4.12) を受ける (#1175)。
 
 **Editor 側ペイロード** (`SignedCheckpointInput`):
 ```typescript
@@ -722,6 +725,18 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 **workers の発行経路** (#1142): §4.11 の「workers の発行経路」と同じで、legacy・`@1` の発行と併存する。`/api/session/start` は `proofSpec` が `typing-proof@2` のとき `session-token@2` を発行し (shared の `issueSessionTokenV2`)、`/api/checkpoint/sign` は `session-token@2` を検証して (`verifySessionTokenV2WithRegistry`) `signed-checkpoint@2` に署名する (`signCheckpointV2`)。入力・照合の順・環境と sessionId と 30 日の期限の判定・`SPEC_MISMATCH` の番号・冪等の再送は版によらない。`seb-attestation@1` は発行しない (#1052)。
 
+#### 書き手 (shared の TypingProof。#1175)
+
+`TypingProof.initializeV2({mode, fingerprintComponents, anchor})` で初期化すると、以後の記録と書き出しはこの仕様の式を使う。下に書いていないことは §4.11 の「書き手」と同じ (fingerprintHash の導き方・`nonce`・`languageSet` より前の内容の拒否・状態に保存する作成時の fingerprint)。仕様ごとの違いは `typingProof/writerSpecs.ts` の 1 か所にまとめてある。
+
+- **PoSW を計算しない**: Worker を受け取らず、起動もしない。イベントは `posw` のキーを持たない
+- **`contentChange` は `edit` が要る**: `RecordEventInput.edit` が無い・形が合わない・`contentChange` でないイベントに付いている、のどれでも記録を拒み、チェーンも処理待ちも変えない。`edit` 以外に形を決めたイベント (`environmentProbe` など) の `data` も同じ入口で検査する。`typing-proof@1` と legacy の記録に `edit` を渡しても入口で落とすので、記録・保存・書き出しの形は変わらない
+- **`nextEditGroup()`** が `edit.group` の番号を配る。呼ぶたびに次の番号を返し、0 から始める。復元した記録では、残っているイベントと記録待ちの最大の番号の次から続ける
+- cp の `contentHash` は §4.11 と同じ式。署名 cp は `attachSignedCheckpointV2`、書き出しは `exportProofV2(content)` (§5.3)
+- 状態の保存は `spec: "typing-proof@2"` と `typingProofV2` (mode と anchor の元)。別の仕様の文脈 (`typingProofV1`) を持つ状態は復元しない
+
+**editor の記録** (#1175): Monaco の 1 回の変更イベントにつき 1 つの番号を取り、その変更の `contentChange` すべてに同じ `edit` を付ける。原因はまだ見分けず、`kind` は常に `unknown` (見分けは #1143)。起動のときの `environmentProbe` は、`@2` のタブにだけ `trigger: "start"` と `status: "ok"` を足して記録する。最初のイベントの cp は、タブが一覧に入ったところで署名に出す (§4.5)。取れなければ今までの再送に乗り、記録も画面も止めない。
+
 #### 問題パッケージ (exam-package@2)
 
 `exam-package@1` (§4.11) に、SEB の指定 `seb` を足したもの (ADR-0069 決定 7)。**まだ凍結していない**: 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで決まらないので、固定ベクタを置かない。凍結は新しいタブの既定を切り替えるとき (#1138) に行い、それまで core の形は変わりうる。
@@ -929,7 +944,7 @@ interface ExportedProofV1 {
 - 構造の検査 (`isTypingProofV1Structure`) は、最上位・`typingProofData`・`proof`・`exam` のキー集合を完全一致で見る (未知のキーを許さない。任意は `filename`・`metadata`・`checkpoints`・`sessionStartToken`・`exam` だけで、`fingerprint` は必須)。`exam` と `sessionStartToken` の同居は構造不正 (legacy のように token を黙って無視しない)。イベント型は `TYPING_PROOF_V1_EVENT_TYPES` に限る
 - hash は正準化 C で求めるので、legacy と違って整形・キー順の入れ替えでは壊れない (値を変えれば壊れる)
 
-**typing-proof@2 の `proof.json`** (#1141、§4.12。型は `ExportedProofV2`。書き手は #1143): 最上位のキーも、書き手が決める値の規則も `@1` と同じで、違うのは次だけ。
+**typing-proof@2 の `proof.json`** (#1141、§4.12。型は `ExportedProofV2`。書き手は `TypingProof.exportProofV2` = #1175): 最上位のキーも、書き手が決める値の規則も `@1` と同じで、違うのは次だけ。
 
 - `specVersion` は 2、`exam.packageSpec` は `exam-package@2`、`sessionStartToken` は `session-token@2`、`checkpoints[].signature` は `signed-checkpoint@2` の envelope
 - `proof.events` の各イベントは `posw` を持たず、`edit` を持つ (`contentChange` は `{kind, group, replacementSource}`、ほかの型は null)。`posw` のキーがあるイベントは hash を計算できないので、`chain` の `hash-mismatch` で落ちる
