@@ -41,7 +41,9 @@ import { isBinaryFile } from './languageDetection.js';
 import {
   compareProofNames,
   type ExportTabName,
+  parseProofName,
   planExportFilenames,
+  proofBaseCandidates,
   type ProofNameKey,
   withLanguageExtension,
   withSourceNumber,
@@ -144,9 +146,7 @@ function splitPath(path: string): { dir: string; file: string } {
 /** `<base>_proof(_N)?.json` を分解する。当たらない名前 (構造だけで proof と判定された JSON) は N=0 の単独扱い。 */
 function parseProofPath(path: string): Pick<ProofSlot, 'dir' | 'base' | 'n'> {
   const { dir, file } = splitPath(path);
-  const m = /^(.*)_proof(?:_(\d+))?\.json$/i.exec(file);
-  if (m) return { dir, base: m[1] ?? '', n: m[2] === undefined ? 0 : Number(m[2]) };
-  return { dir, base: file.replace(/\.json$/i, ''), n: 0 };
+  return { dir, ...(parseProofName(file) ?? { base: file.replace(/\.json$/i, ''), n: 0 }) };
 }
 
 function compareSlots(a: ProofSlot, b: ProofSlot): number {
@@ -169,11 +169,49 @@ function firstDifference(a: Uint8Array, b: Uint8Array): number {
 }
 
 /**
- * ZIP のエントリ名が、ソースの候補か (= proof でも付属物でもないか)。
+ * 提出物 (ZIP・フォルダ) のファイルのうち、読むものを名前で決める判定を作る (#1182)。`paths` は全ファイルのパス。
+ * verify-cli と検証 Web (ZIP・フォルダ) がどれもこれを通す。
+ *
+ * 先頭がドットでない名前はすべて読む。先頭がドットの名前は、エディタのタブ (`.draft.c`) でも、OS や道具の管理ファイル
+ * (`.DS_Store`) でもありうるので、proof の名前と、同じフォルダの proof の対になりうるソースの名前だけを読む。
+ * `__MACOSX/` の中の `._*` は macOS が ZIP に足すもので、どれも読まない。
+ *
+ * macOS の `._main_proof.json` (`main_proof.json` の付属ファイル) は、名前だけではタブ `._main.c` の proof と区別
+ * できないので、この判定は通る。中身を読んだら `isAppleDoubleFile` で除く。
+ */
+export function submissionEntryFilter(paths: Iterable<string>): (path: string) => boolean {
+  /** proof のあるフォルダ + base */
+  const proofBases = new Set<string>();
+  for (const path of paths) {
+    const { dir, file } = splitPath(path);
+    const proof = parseProofName(file);
+    if (proof) proofBases.add(dir + proof.base);
+  }
+  return (path) => {
+    const { dir, file } = splitPath(path);
+    if (!file.startsWith('.')) return true;
+    if (path.startsWith('screenshots/') || `/${dir}`.includes('/__MACOSX/')) return false;
+    return parseProofName(file) !== null || proofBaseCandidates(file).some((base) => proofBases.has(dir + base));
+  };
+}
+
+/** AppleDouble の先頭の 4 バイト (どれも ASCII の範囲なので、UTF-8 で復号しても同じ並び) */
+const APPLE_DOUBLE_MAGIC = '\u0000\u0005\u0016\u0007';
+
+/** macOS が `<名前>` の隣に作る `._<名前>` (AppleDouble) か。`content` は中身のバイト列か、UTF-8 で復号した文字列 */
+export function isAppleDoubleFile(path: string, content: Uint8Array | string): boolean {
+  if (!splitPath(path).file.startsWith('._')) return false;
+  const head = content.slice(0, APPLE_DOUBLE_MAGIC.length);
+  return (typeof head === 'string' ? head : String.fromCharCode(...head)) === APPLE_DOUBLE_MAGIC;
+}
+
+/**
+ * ZIP のエントリ名が、ソースの候補か (= proof でも付属物でもないか)。`submissionEntryFilter` を通したものに使う。
  *
  * 除くもの: ディレクトリ、`screenshots/` 配下、`.json` (proof・`tab-switches.json` など)、README
  * (`README.md` / `README.ja.md`。editor が同梱する)、問題文 (`<base>_problem.md` / `<base>_problem_<N>.md`。
- * 授業・課題で editor が同梱する証明の対象外の写し。#778。名前の規則は `exportNaming.ts`)、隠しファイル、バイナリ。
+ * 授業・課題で editor が同梱する証明の対象外の写し。#778。名前の規則は `exportNaming.ts`)、バイナリ、先頭がドットで
+ * ソースの名前の形 (言語の拡張子で終わる) でないもの。
  * 問題文の形に当たらない `.md` (`notes.md` など) はソースの候補のまま (editor のソースは `.md` で終わらないので、
  * 期待名に当たらず孤立ソースの警告になる)。
  */
@@ -181,7 +219,8 @@ export function isSubmissionSourceEntry(path: string): boolean {
   if (path.endsWith('/')) return false;
   if (path.startsWith('screenshots/') || path.includes('/screenshots/')) return false;
   const file = splitPath(path).file;
-  if (file === '' || file.startsWith('.')) return false;
+  if (file === '') return false;
+  if (file.startsWith('.') && proofBaseCandidates(file).length === 0) return false;
   if (/\.json$/i.test(file)) return false;
   if (/^README(?:\.[A-Za-z-]+)?\.md$/i.test(file)) return false;
   if (/_problem(?:_\d+)?\.md$/i.test(file)) return false;

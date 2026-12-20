@@ -859,7 +859,14 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 
 proof を検証しても、同梱ソースが `proof.content` と同じである保証にはならない。ZIP からソースを取り出して採点する運用で「検証したもの」と「採点するもの」がずれないよう、検証器 (verify-cli / verify Web) は同梱ソースを `proof.content` と照合する。実装は shared の `matchSubmissionSources` (`fileProcessing/submissionSources.ts`) の 1 つで、CLI と Web が同じ結論を出す。
 
-**ソースの候補**: ZIP のエントリのうち、ディレクトリ・`screenshots/` 配下・`.json` (proof・`tab-switches.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・隠しファイル・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子 (C のヘッダは `.h`) で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
+**読むファイル (#1182)**: verify-cli と verify Web (ZIP・フォルダ・フォルダ内の ZIP) は、同じ判定で選ぶ (shared の `submissionEntryFilter` / `isAppleDoubleFile`)。名前の先頭がドットでないファイルは、これまでどおり読む。先頭がドットの名前は、editor のタブ (`.draft.c`) と、OS や道具の管理ファイル (`.DS_Store`) の両方がありうるので、次の 2 つだけを読む。それ以外は、答案にも失敗にも数えない。
+
+- proof の名前 (`<base>_proof.json` / `<base>_proof_N.json`)
+- 同じフォルダにある proof の対になりうるソースの名前 (`.draft_proof.json` があるときの `.draft.c`・`.draft_1.c`・`.draft.h` など、base から下の対応規則で作れる名前)
+
+macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がドットの名前と、`._` で始まり中身が AppleDouble (先頭の 4 バイトが `00 05 16 07`) のファイルがそれに当たる。`._main_proof.json` のような名前は editor のタブ `._main.c` からも作られるので、名前だけでは除かず、中身を見て決める。
+
+**ソースの候補**: 読むファイルのうち、ディレクトリ・`screenshots/` 配下・`.json` (proof・`tab-switches.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子 (C のヘッダは `.h`) で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
 
 **対応規則**: proof 1 件につき、期待されるソース名を 1 つだけ作る。名前の推測 (ベース名の一致など) は使わない。
 

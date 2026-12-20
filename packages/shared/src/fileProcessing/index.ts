@@ -63,7 +63,13 @@ export {
 export type { ExportTabName, ExportFilenames } from './exportNaming.js';
 
 // 提出物 (ZIP) の対応規則と照合 (#293)
-export { matchSubmissionSources, isSubmissionSourceEntry, submissionSeverity } from './submissionSources.js';
+export {
+  matchSubmissionSources,
+  submissionEntryFilter,
+  isAppleDoubleFile,
+  isSubmissionSourceEntry,
+  submissionSeverity,
+} from './submissionSources.js';
 export type {
   SubmissionProofInput,
   SubmissionSourceInput,

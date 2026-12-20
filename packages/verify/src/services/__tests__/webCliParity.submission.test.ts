@@ -148,6 +148,26 @@ describe('web and CLI reach the same conclusion on the same ZIP (#293)', () => {
       },
       'pass',
     ],
+    [
+      'a replaced source of a tab whose name starts with a dot (#1182)',
+      {
+        'valid_proof.json': VALID,
+        'valid.js': CONTENT,
+        '.draft_proof.json': proofFor('.draft.c', 'c'),
+        '.draft.c': 'FAKE',
+      },
+      'fail',
+    ],
+    [
+      'a submission zipped again on macOS (#1182)',
+      {
+        'valid_proof.json': VALID,
+        'valid.js': CONTENT,
+        '._valid_proof.json': new Uint8Array([0x00, 0x05, 0x16, 0x07]),
+        '__MACOSX/._valid_proof.json': new Uint8Array([0x00, 0x05, 0x16, 0x07]),
+      },
+      'pass',
+    ],
     ['a missing source (warning only)', { 'valid_proof.json': VALID }, 'pass'],
     ['an orphan source (warning only)', { 'valid_proof.json': VALID, 'valid.js': CONTENT, 'extra.py': 'x' }, 'pass'],
   ];

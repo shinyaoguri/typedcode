@@ -124,3 +124,42 @@ describe('extractAllProofsFromZip failures (#292)', () => {
     ).rejects.toThrow();
   });
 });
+
+/** macOS が `<名前>` の隣に置く `._<名前>` (AppleDouble) の中身。先頭の 4 バイトは固定 */
+const APPLE_DOUBLE = '\u0000\u0005\u0016\u0007\u0000\u0002\u0000\u0000Mac OS X        ';
+
+describe('names starting with a dot (#1182)', () => {
+  it('counts neither the files macOS adds to a ZIP nor other hidden files as proofs or failures', async () => {
+    const result = await extractAllProofsFromZip(
+      await zipOf({
+        'main_proof.json': VALID,
+        '._main_proof.json': APPLE_DOUBLE,
+        '__MACOSX/._main_proof.json': APPLE_DOUBLE,
+        'sub/__MACOSX/._main_proof.json': APPLE_DOUBLE,
+        '.DS_Store': '\u0000\u0000\u0000\u0001Bud1',
+        '.settings.json': VALID,
+      })
+    );
+
+    expect([result.proofs.map((p) => p.filename), result.failures]).toEqual([['main_proof.json'], []]);
+  });
+
+  it('extracts the proof of a tab whose name starts with a dot, even when it looks like a macOS companion file', async () => {
+    const { proofs } = await extractAllProofsFromZip(
+      await zipOf({ '.draft_proof.json': VALID, '._x_proof.json': VALID, 'sub/.draft_proof_1.json': VALID })
+    );
+
+    expect(proofs.map((p) => p.filename)).toEqual(['._x_proof.json', '.draft_proof.json', 'sub/.draft_proof_1.json']);
+  });
+
+  it('reports a broken proof of a tab whose name starts with a dot as a failure', async () => {
+    const { failures } = await extractAllProofsFromZip(
+      await zipOf({ '.draft_proof.json': '{', '._x_proof.json': '{"hello":1}' })
+    );
+
+    expect(failures).toEqual([
+      { filename: '._x_proof.json', reason: 'not-a-proof' },
+      { filename: '.draft_proof.json', reason: 'invalid-json' },
+    ]);
+  });
+});

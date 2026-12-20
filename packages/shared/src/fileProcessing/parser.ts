@@ -16,7 +16,13 @@ import type {
 import { getLanguageFromExtension, isBinaryFile } from './languageDetection.js';
 // zip 爆弾ガードと展開予算の実体は `zipBudget.ts` (#149 / #234)
 import { ZipExtractionBudget, assertZipWithinBudget, readZipEntryBytes, readZipEntryText } from './zipBudget.js';
-import { isSubmissionSourceEntry, type SubmissionSourceInput } from './submissionSources.js';
+import { parseProofName } from './exportNaming.js';
+import {
+  isAppleDoubleFile,
+  isSubmissionSourceEntry,
+  submissionEntryFilter,
+  type SubmissionSourceInput,
+} from './submissionSources.js';
 
 // ============================================================================
 // Type guards
@@ -327,11 +333,13 @@ export async function extractSubmissionSourcesFromZip(
 ): Promise<SubmissionSourceInput[]> {
   const zip = await JSZip.loadAsync(buffer);
   assertZipWithinBudget(zip);
+  const isSubmissionEntry = submissionEntryFilter(Object.keys(zip.files));
   const sources: SubmissionSourceInput[] = [];
   for (const name of Object.keys(zip.files).sort()) {
     const file = zip.files[name];
-    if (!file || file.dir || !isSubmissionSourceEntry(name)) continue;
-    sources.push({ path: name, bytes: await readZipEntryBytes(file, budget) });
+    if (!file || file.dir || !isSubmissionEntry(name) || !isSubmissionSourceEntry(name)) continue;
+    const bytes = await readZipEntryBytes(file, budget);
+    if (!isAppleDoubleFile(name, bytes)) sources.push({ path: name, bytes });
   }
   return sources;
 }
@@ -390,7 +398,7 @@ export async function extractFirstProofFromZip(
  * パス区切りより前は見ない (`sub/main_proof.json` も対象)。
  */
 export function isProofExportFilename(path: string): boolean {
-  return /(?:^|\/)[^/]*_proof(?:_\d+)?\.json$/i.test(path);
+  return parseProofName(path.slice(path.lastIndexOf('/') + 1)) !== null;
 }
 
 /** proof として読めなかった理由。 */
@@ -423,7 +431,8 @@ export interface ProofExtractionResult {
  * - **ただし proof の命名 (`isProofExportFilename`) に当たるのに proof として読めないファイルは
  *   黙って捨てず `failures` に集める** (#292)。壊れた `*_proof.json` を無視すると、そのタブが
  *   未検証のまま全体が PASS になる。命名に当たらない JSON (設定・manifest など) は従来どおり無視する。
- * - `screenshots/` 配下は除外する。
+ * - `screenshots/` 配下と、先頭がドットで提出物でないもの (`submissionEntryFilter` / `isAppleDoubleFile`。#1182) は
+ *   除外する。
  * - ファイル名昇順で決定的に返す (`failures` も同じ順)。
  * - 展開は必ず予算経由。予算超過は従来どおり throw する (全体エラー)。
  */
@@ -433,8 +442,10 @@ export async function extractAllProofsFromZip(
 ): Promise<ProofExtractionResult> {
   const zip = await JSZip.loadAsync(buffer);
   assertZipWithinBudget(zip);
+  const isSubmissionEntry = submissionEntryFilter(Object.keys(zip.files));
   const jsonNames = Object.keys(zip.files)
     .filter((name) => name.endsWith('.json') && !zip.files[name]?.dir && !name.startsWith('screenshots/'))
+    .filter(isSubmissionEntry)
     .sort();
 
   const proofs: ProofExtractionResult['proofs'] = [];
@@ -443,6 +454,7 @@ export async function extractAllProofsFromZip(
     const file = zip.files[name];
     if (!file) continue;
     const content = await readZipEntryText(file, budget);
+    if (isAppleDoubleFile(name, content)) continue;
     const expectedProof = isProofExportFilename(name);
     let parsed: unknown;
     try {

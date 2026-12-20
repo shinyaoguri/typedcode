@@ -152,6 +152,63 @@ for (const { order, names, sources } of COLLIDING_TABS) {
   });
 }
 
+/**
+ * 名前が先頭ドットのタブ (#1182)。以前は、検証 Web が `.draft.c` の答案を隠しファイルとして一覧に出さず、CLI は ZIP に
+ * あるソースを欠落と言った。書き出したままの ZIP と、`.draft.c` だけを差し替えて管理ファイルを足した ZIP の両方で、
+ * Web と CLI が同じ 2 件を挙げ、同じ照合の結果を出すことを見る。
+ */
+test('casual: main.c と .draft.c の 2 タブを、CLI も検証 Web も 2 件とも挙げて自分のソースと照合する', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.typeCode('int a;');
+  await app.addTab();
+  await app.typeCode('int b;');
+  for (const [i, tab] of (await app.tabs()).entries()) await app.renameTab(tab.id, ['main.c', '.draft.c'][i]!);
+
+  const zipPath = await app.exportAllTabs();
+  const proofs = ['.draft_proof.json', 'main_proof.json'];
+  expect([...(await listProofEntries(zipPath))].sort()).toEqual(proofs);
+  expect(await readZipEntryText(zipPath, '.draft.c')).toBe('int b;');
+  const replaced = await writeZipVariant(zipPath, {
+    extraEntries: {
+      '.draft.c': 'int x;',
+      '.DS_Store': 'Bud1',
+      '__MACOSX/._main_proof.json': '\u0000\u0005\u0016\u0007',
+    },
+    outName: 'replaced.zip',
+  });
+
+  const web = new VerifyWebApp(page);
+  for (const { zip, exitCode, draft } of [
+    { zip: zipPath, exitCode: 0, draft: { source: 'MATCH', status: 'success' } },
+    { zip: replaced, exitCode: 1, draft: { source: 'MISMATCH', status: 'error' } },
+  ]) {
+    const cli = runVerifyCliWithVerdicts(zip, ['--mode', 'fast']);
+    expect(cli.exitCode, cli.stdout + cli.stderr).toBe(exitCode);
+    expect(cli.verdicts.map((v) => v.filename).sort()).toEqual(proofs);
+    // stdout のまま残す理由: 同梱ソースとの照合の結果は、人向け出力の `Source:` 行にしか無い (上の #1180 と同じ)。
+    expect([...cli.stdout.matchAll(/^Source:\s+(\S+)\s+(\S+)/gm)].map((m) => `${m[1]} ${m[2]}`).sort()).toEqual([
+      `.draft.c ${draft.source}`,
+      'main.c MATCH',
+    ]);
+
+    await web.open('fast');
+    const states = await web.load([zip]);
+    expect(
+      Object.fromEntries(states.filter((s) => !s.filename.startsWith('README')).map((s) => [s.filename, s.status])),
+      JSON.stringify(states)
+    ).toEqual({
+      '.draft_proof.json': draft.status === 'error' ? 'error' : expect.stringMatching(/^(success|warning)$/),
+      '.draft.c': draft.status,
+      'main_proof.json': expect.stringMatching(/^(success|warning)$/),
+      'main.c': 'success',
+    });
+    expectWebCliParity(await web.readVerdicts(proofs), cli);
+  }
+});
+
 /** casual で 2 タブに打鍵し、両方を `main` (`main.c`) に改名して全タブ ZIP を export する。保存パスを返す。 */
 async function exportSameNameTabs(app: EditorApp): Promise<string> {
   await app.openCasualFresh();

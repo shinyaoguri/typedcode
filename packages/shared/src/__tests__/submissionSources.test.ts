@@ -16,8 +16,10 @@ import {
 } from '../fileProcessing/exportNaming.js';
 import { extractSubmissionSourcesFromZip } from '../fileProcessing/parser.js';
 import {
+  isAppleDoubleFile,
   isSubmissionSourceEntry,
   matchSubmissionSources,
+  submissionEntryFilter,
   submissionSeverity,
   type SubmissionProofInput,
   type SubmissionSourceInput,
@@ -407,6 +409,76 @@ describe('matchSubmissionSources', () => {
   });
 });
 
+describe('submissionEntryFilter (#1182)', () => {
+  /** `paths` のうち、提出物として読むもの */
+  const selected = (paths: readonly string[]): string[] => paths.filter(submissionEntryFilter(paths));
+
+  it('keeps every name that does not start with a dot, wherever it is', () => {
+    const paths = [
+      'main.c',
+      'notes.md',
+      'x.json',
+      'logo.png',
+      'screenshots/manifest.json',
+      '__MACOSX/a.c',
+      '.git/HEAD',
+    ];
+    expect(selected(paths)).toEqual(paths);
+  });
+
+  it('keeps a name starting with a dot only for a proof and for a source that a proof in the same folder can name', () => {
+    expect(
+      selected([
+        '.draft_proof.json',
+        '.draft_proof_1.json',
+        '.draft.c',
+        '.draft_1.c',
+        '.draft.h',
+        '.draft.tar.py',
+        // 対の proof が無い名前・ソースでも proof でもない名前
+        '.other.c',
+        '.drafts.c',
+        '.draft.tar.gz.py',
+        'sub/.draft.c',
+        '.draft.json',
+        '.draft.zip',
+        '.DS_Store',
+        '.gitignore',
+      ])
+    ).toEqual(['.draft_proof.json', '.draft_proof_1.json', '.draft.c', '.draft_1.c', '.draft.h', '.draft.tar.py']);
+  });
+
+  it('drops names starting with a dot under __MACOSX/ and screenshots/ even when they look like a proof and its source', () => {
+    expect(
+      selected([
+        '__MACOSX/._a_proof.json',
+        '__MACOSX/._a.c',
+        'sub/__MACOSX/._a_proof.json',
+        'screenshots/.a_proof.json',
+      ])
+    ).toEqual([]);
+  });
+});
+
+describe('isAppleDoubleFile (#1182)', () => {
+  const MAGIC = [0x00, 0x05, 0x16, 0x07];
+
+  it.each([
+    ['bytes', new Uint8Array([...MAGIC, 0x00, 0x02])],
+    ['decoded text', new TextDecoder().decode(new Uint8Array([...MAGIC, 0x00, 0x02]))],
+  ])('recognizes a macOS companion file from its %s', (_label, content) => {
+    expect(isAppleDoubleFile('sub/._main_proof.json', content)).toBe(true);
+  });
+
+  it.each([
+    ['a proof whose tab name starts with ._', '._x_proof.json', '{"proof":{}}'],
+    ['an empty ._ file', '._x_proof.json', new Uint8Array()],
+    ['the same bytes under a name without ._', '.x_proof.json', new Uint8Array(MAGIC)],
+  ])('does not recognize %s', (_label, path, content) => {
+    expect(isAppleDoubleFile(path, content)).toBe(false);
+  });
+});
+
 describe('isSubmissionSourceEntry', () => {
   it.each([
     'main.c',
@@ -417,6 +489,8 @@ describe('isSubmissionSourceEntry', () => {
     'problem.md',
     'main_problem.txt',
     'main_problem_x.md',
+    '.draft.c',
+    'sub/.draft_1.h',
   ])('treats %s as a source candidate', (name) => {
     expect(isSubmissionSourceEntry(name)).toBe(true);
   });
@@ -435,6 +509,8 @@ describe('isSubmissionSourceEntry', () => {
     'sub/screenshots/a.png',
     'folder/',
     '.DS_Store',
+    '.gitignore',
+    '.draft_problem.md',
     'logo.png',
   ])('does not treat %s as a source candidate', (name) => {
     expect(isSubmissionSourceEntry(name)).toBe(false);
@@ -535,5 +611,21 @@ describe('extractSubmissionSourcesFromZip', () => {
 
     expect(sources.map((s) => s.path)).toEqual(['a.c']);
     expect(Array.from(sources[0]!.bytes)).toEqual([0xef, 0xbb, 0xbf, 0x78]);
+  });
+
+  it('returns a source whose name starts with a dot only when a proof in the same folder can name it, and never a macOS companion file (#1182)', async () => {
+    const appleDouble = new Uint8Array([0x00, 0x05, 0x16, 0x07, 0x00, 0x02]);
+    const zip = new JSZip();
+    for (const name of ['main', '.draft', '._x', 'sub/.draft']) zip.file(`${name}_proof.json`, '{}');
+    for (const name of ['main.c', '.draft.c', '.draft_1.c', '._x.c', 'sub/.draft.py']) zip.file(name, 'x');
+    // 対の proof が無い・ソースの名前ではない
+    for (const name of ['.other.c', 'other/.draft.c', '.DS_Store', '.draft', '.draft.md']) zip.file(name, 'x');
+    // macOS の付属ファイル。`._main.c` は `._main_proof.json` が並ぶと、名前だけではタブ `._main.c` のソースに見える
+    for (const name of ['._main_proof.json', '._main.c', '._.draft.c', '__MACOSX/._main.c'])
+      zip.file(name, appleDouble);
+
+    const sources = await extractSubmissionSourcesFromZip(await zip.generateAsync({ type: 'arraybuffer' }));
+
+    expect(sources.map((s) => s.path)).toEqual(['._x.c', '.draft.c', '.draft_1.c', 'main.c', 'sub/.draft.py']);
   });
 });

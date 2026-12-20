@@ -5,6 +5,7 @@
  * Chrome/Edge でのみ利用可能。
  */
 
+import { submissionEntryFilter } from '@typedcode/shared';
 import type { FSAccessFileEntry, FSAccessFolderEntry, ReadDirectoryResult, FSAccessCallbacks } from '../types.js';
 
 /**
@@ -58,7 +59,7 @@ export class FileSystemAccessService {
   }
 
   /**
-   * ディレクトリを再帰的に読み取り
+   * ディレクトリを再帰的に読み取り。一覧に入れるのは提出物として読むファイルだけ (`submissionEntryFilter`。#1182)
    *
    * `strict` を付けると、個々のファイルの読み取りの失敗も飛ばさず失敗 (`success: false`) にする。一時的に
    * 読めなかったファイルを「無い」と見て判定を確定させないため (フォルダのスクショの読み直し。#703)
@@ -73,11 +74,12 @@ export class FileSystemAccessService {
 
     try {
       await this.traverseDirectory(handle, basePath, files, folders, options.strict ?? false);
+      const isSubmissionEntry = submissionEntryFilter(files.map((file) => file.path));
 
       return {
         success: true,
         rootName: handle.name,
-        files,
+        files: files.filter((file) => isSubmissionEntry(file.path)),
         folders,
       };
     } catch (error) {
