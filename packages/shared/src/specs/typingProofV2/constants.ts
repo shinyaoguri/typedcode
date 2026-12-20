@@ -5,7 +5,8 @@
  * 付くこと、新しいイベントがあること、root が `exam-package@2` だけを受けること。ここに無い値 (hash・時刻・識別子の
  * 文字種、`mode` の値、`metadata` の 9 項目、言語の記録など) は `@1` と同じで、`typingProofV1/constants.ts` のものをそのまま使う。
  *
- * **まだ凍結していない**: 固定ベクタを置くまでは、値を変えてよい。置いた後に変えるなら、新しい specVersion を割り当てる。
+ * **固定ベクタ (`__tests__/fixtures/spec-vectors/typing-proof-2/`) で凍結した値なので変えない。** 変えるなら、新しい
+ * specVersion を割り当てる (`edit.kind` などの一覧に値を足すのも同じ。受け入れる範囲が変わる)。
  * 検証器 (`KIND_SPECS` への登録) は #1141、workers の発行は #1142、editor の記録は #1143 で、どれもまだ無い。
  */
 
