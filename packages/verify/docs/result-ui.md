@@ -16,12 +16,14 @@
 - 結果画面最上部の `#assurance-strip` に **整合性 / 時刻アンカー / 著述性** の 3 チップ (+ 自己申告 mode の参考チップ) を出す。導出は shared の `deriveAssurance` (**verify 側で再実装しない** — CLI と食い違うため)
 - 導出は `TabController.renderResult` で行う (スクショ改竄数を持つのがこの層だけのため)。入力は実証拠のみで **自己申告 `proof.mode` は使わない**。`AssuranceInput` への写像は `proofVerification.buildAssuranceInput` に切り出してあり、verify-cli の同じ写像との一致をパリティテストが固定する (#216)
 - **著述性チップは常に advisory**: 判定色 (緑/赤) を使わず破線・中立色。pureTyping + シグナル数の事実併記のみ。ここを判定に見せる変更は ADR-0009/0020 違反
+- **外部の入力の記録・出所を確認できない内部ペースト・この証明の中で裏付けた内部ペーストを、別の言葉で出す**: 内部ペーストの記録は editor の申告で、証明は 1 つのタブの記録なので、別のタブから貼った自分のコードと偽の申告は、その証明だけでは見分けられない。Pure Typing を崩したのがその挿入だけなら「外部入力あり」と書かず、記録があるだけで「確認済み」とも書かない。内訳は shared の `inputOriginOf` だけが決め、著述性チップと「タイピング」カード (バッジ・「外部入力」の行) が同じ値を使う。色は Pure Typing かどうかだけで決まり、内訳では変えない
 - 既存の TrustCalculator (issue リスト) とタブ status は詳細表示として併存。三層バッジは語彙、issue は根拠の列挙という役割分担
 
 ## プロセス要約カード (Phase 8 W3)
 
 - shared の `summarizeProcess` (純関数) を `buildResultData` で実行し、カード列の先頭 `#card-process-summary` に表示。**中立な記述であって疑い表示ではない** (疑いは AnalysisReportCard)
 - 見どころ (初回実行 / 最長停止 / 最大書き直し / 復帰直後バースト / 外部入力) は `verify:seek-to-event` で当該イベントへジャンプ (分析カードと同じ経路)
+- 出所を確認できない内部ペースト (`unverifiedInternalPasteCount`) は `externalInputCount` の内数なので、外部入力の件数から引いて別の欄に出す。見どころも別の名前で出す (`unverifiedInternalPaste`)
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す
 - **再生の描き直しを省く判定は、描いてあるものと比べる (#1081)**: 実時間再生は次のイベントを待つ間も `PLAY_TICK_MS` ごとに tick する (仮想時刻を進め、`onSeek` も毎 tick 呼ぶ)。コードプレビューは「描いた本文と、そのとき作った先頭・末尾の子ノード」と比べて同じなら `innerHTML` を置き換えず、統合グラフのマーカーは `IntegratedChart.updateMarker` が「いま描いている位置」と比べて同じなら Chart.js を update しない。**前に描いた添字だけを覚えて省かない**: 結果パネル (`ResultPanel.render` / `reset`) が同じ `#code-preview code` に書く、ライトボックスの画像送りが `ChartController` 経由でマーカーを画像の時刻へ動かす、同じ件数の別答案に切り替える、のどれでも古い表示が残る。`initialize` は本文の再構成の覚え (`lastBuiltContent`) を捨て、前の答案のマーカーを外す (`draw` は前の答案のマーカーを引き継いで注釈を組むため)。テストは `charts/__tests__/SeekbarPlayback.test.ts` と E2E の `verify-web-seekbar.spec.ts`

@@ -15,7 +15,9 @@
 import type { StoredEvent } from './types/proof.js';
 import type { CodeExecutionEventData, FocusChangeData, ReflectionNoteData } from './types/events.js';
 import { isProhibitedInputType } from './typingProof/InputTypeValidator.js';
+import { InternalPasteTracker } from './typingProof/pasteRecords.js';
 import {
+  breaksPureTyping,
   insertedCharCount,
   isBenignEditorInsert,
   isExternalReplacement,
@@ -52,7 +54,23 @@ export interface ProcessKeyMoment {
   timestamp: number;
   /** kind 固有の量: pause は ms、挿入/削除/バーストは文字数。first-run は無し。 */
   value?: number;
+  /**
+   * `external-input` のうち、内部貼り付けの記録はあるが、この証明だけでは出所を確認できない挿入
+   * (`unverifiedInternalPasteCount` に数えたもの)。外部の入力とは書かない。ほかの見どころには付かない。
+   */
+  unverifiedInternalPaste?: true;
 }
+
+/**
+ * 入力の出どころのまとめ。Pure Typing を崩したものを、記録で分ける。
+ * - `pure-typing`: 崩したものが無い
+ * - `external`: 外部からの入力の記録か、内部貼り付けの記録の無い一括挿入
+ * - `unverified-internal-paste`: 崩したのはどれも、内部貼り付けの記録はあるが、この証明だけでは出所を確認できない挿入。
+ *   別のタブの自分のコードのことも、別のタブに外部から貼ってあったもののことも、申告が偽のこともある。外部の入力とも、
+ *   確認済みとも書かない
+ * - `mixed`: 上の 2 つの両方
+ */
+export type InputOrigin = 'pure-typing' | 'external' | 'unverified-internal-paste' | 'mixed';
 
 export interface ProcessSummary {
   totalEvents: number;
@@ -76,7 +94,13 @@ export interface ProcessSummary {
   pauseCount: number;
   longestPauseMs: number | null;
   focusLossCount: number;
+  /** 外部入力の件数。出所を確認できない内部貼り付け (下) も含む */
   externalInputCount: number;
+  /** `externalInputCount` のうち、内部貼り付けの記録はあるが、この証明だけでは出所を確認できない挿入の件数 */
+  unverifiedInternalPasteCount: number;
+  /** 内部貼り付けのうち、貼った文字列がこの証明の中 (貼る直前の本文か、検証済みのコピー) にあった回数 */
+  verifiedInternalPasteCount: number;
+  inputOrigin: InputOrigin;
   /** 提出前セルフレビューの振り返りノート (ADR-0022)。チェーン由来で改ざん耐性あり。 */
   reflectionNotes: string[];
   moments: ProcessKeyMoment[];
@@ -89,6 +113,7 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
   const moments: ProcessKeyMoment[] = [];
   // 内部ペースト (自分のコード) の実挿入を AI 一括投入と取り違えないための逐次台帳 (#138)。
   const ledger = new SessionProvenanceLedger();
+  const internalPastes = new InternalPasteTracker();
 
   let contentChangeCount = 0;
   let insertedChars = 0;
@@ -100,6 +125,11 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
   let pauseCount = 0;
   let focusLossCount = 0;
   let externalInputCount = 0;
+  let unverifiedInternalPasteCount = 0;
+  let verifiedInternalPasteCount = 0;
+  // Pure Typing を崩したもの。件数 (externalInputCount) に入らない形もあるので、件数からは決めない
+  let brokenByExternal = false;
+  let brokenByUnverifiedPaste = false;
   const reflectionNotes: string[] = [];
 
   let firstRun: ProcessKeyMoment | null = null;
@@ -155,6 +185,12 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
     // 逐次判定 (イベント適用前の状態に対して)。全イベントを記録順に通す必要がある。
     const divergentSnapshot = isDivergentContentSnapshot(event, ledger.currentContent);
     const sessionDerived = ledger.checkAndApply(event);
+    const internalPaste = internalPastes.advance(event, sessionDerived);
+    if (internalPaste === 'verified') verifiedInternalPasteCount++;
+    if (breaksPureTyping(event, sessionDerived, divergentSnapshot)) {
+      if (internalPaste === 'unverified') brokenByUnverifiedPaste = true;
+      else brokenByExternal = true;
+    }
 
     switch (event.type) {
       case 'contentChange': {
@@ -293,12 +329,15 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
       divergentSnapshot
     ) {
       externalInputCount++;
+      const unverifiedInternalPaste = internalPaste === 'unverified';
+      if (unverifiedInternalPaste) unverifiedInternalPasteCount++;
       if (externalMoments.length < PROCESS_MAX_EXTERNAL_INPUT_MOMENTS) {
         externalMoments.push({
           kind: 'external-input',
           fromEventIndex: i,
           timestamp: event.timestamp,
           value: typeof event.data === 'string' ? event.data.length : undefined,
+          ...(unverifiedInternalPaste && { unverifiedInternalPaste }),
         });
       }
     }
@@ -337,7 +376,28 @@ export function summarizeProcess(events: readonly StoredEvent[]): ProcessSummary
     longestPauseMs: longestPause?.value ?? null,
     focusLossCount,
     externalInputCount,
+    unverifiedInternalPasteCount,
+    verifiedInternalPasteCount,
+    inputOrigin: brokenByUnverifiedPaste
+      ? brokenByExternal
+        ? 'mixed'
+        : 'unverified-internal-paste'
+      : brokenByExternal
+        ? 'external'
+        : 'pure-typing',
     reflectionNotes,
     moments,
   };
+}
+
+/**
+ * 表示に使う入力の出どころ (検証 Web と verify-cli が同じ区分を出す)。Pure Typing かどうかは検証の結果が決め、要約は崩した
+ * 理由を分けるだけ。要約が無ければ、理由を内部貼り付けに寄せずに `external` とする。
+ */
+export function inputOriginOf(
+  isPureTyping: boolean,
+  summary: Pick<ProcessSummary, 'inputOrigin'> | undefined
+): InputOrigin {
+  if (isPureTyping) return 'pure-typing';
+  return summary && summary.inputOrigin !== 'pure-typing' ? summary.inputOrigin : 'external';
 }

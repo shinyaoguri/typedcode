@@ -499,6 +499,16 @@ describe('SeekbarController display stays current after skipping redraws (#1081)
     expect(m.marker()).toBe(3050);
   });
 
+  it('names the marker of an unverified internal paste apart from that of an external input', () => {
+    const m = mount(contractEvents(), 'abcd');
+    m.seekbar.setKeyMoments([
+      { kind: 'external-input', fromEventIndex: 1, timestamp: 500, unverifiedInternalPaste: true },
+      { kind: 'external-input', fromEventIndex: 2, timestamp: 1000 },
+    ]);
+    const markers = [...document.querySelectorAll<HTMLElement>('#seekbar-markers .seek-marker')];
+    expect(markers.map((marker) => marker.title)).toEqual(['unverified-internal-paste @ #1', 'external-input @ #2']);
+  });
+
   it('jumps to a key moment and to an analysis evidence with the document of that position', () => {
     const events = contractEvents();
     const m = mount(events, 'abcd');

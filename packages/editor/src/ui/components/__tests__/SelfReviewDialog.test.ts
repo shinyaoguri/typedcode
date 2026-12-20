@@ -18,6 +18,9 @@ const summary: ProcessSummary = {
   longestPauseMs: 4000,
   focusLossCount: 0,
   externalInputCount: 0,
+  unverifiedInternalPasteCount: 0,
+  verifiedInternalPasteCount: 0,
+  inputOrigin: 'pure-typing',
   reflectionNotes: [],
   moments: [],
 };

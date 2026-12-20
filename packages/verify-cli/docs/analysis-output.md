@@ -19,10 +19,11 @@
 
 - ヘッダ直下に `--- Assurance ---` (Integrity / Timeline / Authorship) を出す。対応していない版などで検査していない proof は `Integrity:  NOT EVALUATED` (`FAILED` でも `PARTIAL` でもない。#995)。導出は shared の `deriveAssurance` に委譲 (CLI 側で再実装しない)
 - Authorship は常に `ADVISORY` 表記 — 判定に見せない (ADR-0009/0020)。exit code にも不干渉
+- **入力の出どころは shared の `inputOriginOf` の 4 つの値で書き分ける**: Pure Typing を崩したのが「内部貼り付けの記録はあるが、この proof だけでは出所を確認できない挿入」だけなら、`Authorship` と `Pure Typing: NO` に `external input present` と書かず `internal paste recorded, origin cannot be verified from this proof alone` と書く。両方あれば両方を書く。`Internal pastes whose source text is in this proof: N` は、貼った文字列が proof の中にあった回数だけで、記録があるだけのものは数えない (検証 Web の「タイピング」カードと同じ値)
 
 ## プロセス要約 (Phase 8 W3)
 
-- `--- Process summary ---` に作業時間・挿入/削除・実行/停止/離脱/外部入力と見どころ (event index 付き) を出す。中立な記述で判定に影響しない
+- `--- Process summary ---` に作業時間・挿入/削除・実行/停止/離脱/外部入力と見どころ (event index 付き) を出す。中立な記述で判定に影響しない。出所を確認できない内部貼り付けは `externalInputCount` の内数なので、外部入力の件数から引いて `N internal paste(s) of unverified origin` と並べる
 - 抽出は shared の `summarizeProcess` に委譲 (CLI 側で再実装しない)
 
 ## 操作の記録 (#1145・#1146)

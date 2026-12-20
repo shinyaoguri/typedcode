@@ -85,9 +85,13 @@ export const en: VerifyTranslationKeys = {
     statusVerifying: 'Verifying...',
     typingPure: 'Pure',
     typingExternal: 'External input',
+    typingUnverifiedInternalPaste: 'Internal paste of unverified origin',
     timesCount: '${count}',
     externalInputYes: 'Detected',
     externalInputNo: 'None',
+    externalInputUnverified: 'Internal paste recorded; its origin cannot be verified from this file alone',
+    externalInputMixed: 'Detected. Also an internal paste whose origin cannot be verified from this file alone',
+    internalPasteVerified: '${count} (source text found in this proof: ${verified})',
     eventsUnit: '${count}',
     screenshotsMissing: '✗ ${missing}/${total} missing',
     screenshotsMissingAndTampered: '✗ ${missing} missing, ${tampered} possibly tampered',
@@ -455,6 +459,7 @@ export const en: VerifyTranslationKeys = {
     pauses: 'Long pauses',
     focusLosses: 'Focus losses',
     externalInputs: 'External input',
+    unverifiedInternalPastes: 'Internal paste (origin unverified)',
     moments: 'Key moments',
     reflectionNotes: "Author's reflection (recorded at submission)",
     chars: 'chars',
@@ -466,6 +471,7 @@ export const en: VerifyTranslationKeys = {
     kindLargestInsertion: 'Largest bulk insert',
     kindFocusBurst: 'Burst after refocus',
     kindExternalInput: 'External input',
+    kindUnverifiedInternalPaste: 'Internal paste (origin unverified)',
   },
 
   receipts: {
@@ -591,6 +597,7 @@ export const en: VerifyTranslationKeys = {
     temporalExamT0: 'T0-bound (exam)',
     pureTypingYes: 'Pure typing',
     pureTypingNo: 'External input present',
+    unverifiedInternalPaste: 'Internal paste of unverified origin',
     signals: 'signals',
     modeLabel: 'Mode',
     modeSelfAsserted: 'Self-asserted label — never used for assurance derivation',
@@ -636,6 +643,10 @@ export const en: VerifyTranslationKeys = {
     dimensionFocusBurst: 'Focus-loss / burst correlation',
     summary: {
       externalInput: 'External input present: ${paste} paste, ${drop} drop, ${bulk} bulk insertion(s)',
+      unverifiedInternalPaste:
+        'Internal paste recorded, but its origin cannot be verified from this file alone: ${unverifiedInternalPaste} insertion(s)',
+      externalInputAndUnverifiedInternalPaste:
+        'External input present: ${paste} paste, ${drop} drop, ${bulk} bulk insertion(s), including ${unverifiedInternalPaste} recorded as internal paste whose origin cannot be verified from this file alone',
       templateInjection: 'Template-injected content: ${template} chars from templates, ${typed} chars typed',
     },
     coverage: {

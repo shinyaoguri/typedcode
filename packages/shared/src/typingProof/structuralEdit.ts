@@ -260,6 +260,20 @@ export function isExternalReplacement(event: StoredEvent): boolean {
   );
 }
 
+/**
+ * このイベントが Pure Typing を崩すか。`evaluatePureTyping` の条件そのもので、プロセス要約が「何が崩したか」を同じ条件で
+ * 分けるために関数にしてある。`sessionDerived` と `divergentSnapshot` は、イベントを当てる前の文書に対する判定。
+ */
+export function breaksPureTyping(event: StoredEvent, sessionDerived: boolean, divergentSnapshot: boolean): boolean {
+  return (
+    event.inputType === 'insertFromPaste' ||
+    event.inputType === 'insertFromDrop' ||
+    isExternalReplacement(event) ||
+    divergentSnapshot ||
+    isNonBenignBulkInsert(event, sessionDerived)
+  );
+}
+
 /** `evaluatePureTyping` の結果。isPureTyping の内訳を呼び出し側へ返す。 */
 export interface PureTypingEvaluation {
   /** advisory な「打鍵だけで書かれたか」。決定ロジックは `evaluatePureTyping` だけが持つ。 */
@@ -301,9 +315,7 @@ export function evaluatePureTyping(events: readonly StoredEvent[]): PureTypingEv
 
 /** `evaluatePureTyping` の本体。1 件ごとに仕事量を `yield` する (中断できる検証が `runSteps` で進める。#1060) */
 export function* pureTypingSteps(events: readonly StoredEvent[]): Generator<number, PureTypingEvaluation> {
-  let pasteEvents = 0;
-  let dropEvents = 0;
-  let externalReplacements = 0;
+  let isPureTyping = true;
   let nonBenignBulkInsertCount = 0;
   const suspiciousBulkInsertEventIndexes: number[] = [];
   const divergentContentSnapshotEventIndexes: number[] = [];
@@ -314,27 +326,18 @@ export function* pureTypingSteps(events: readonly StoredEvent[]): Generator<numb
     const event = events[i];
     if (!event) continue;
 
-    if (event.inputType === 'insertFromPaste') pasteEvents++;
-    if (event.inputType === 'insertFromDrop') dropEvents++;
-    if (isExternalReplacement(event)) externalReplacements++;
-
     // 乖離判定は台帳へ適用する**前**の文書に対して行う (適用後だと必ず一致してしまう)。
-    if (isDivergentContentSnapshot(event, ledger.currentContent)) {
-      divergentContentSnapshotEventIndexes.push(i);
-    }
+    const divergentSnapshot = isDivergentContentSnapshot(event, ledger.currentContent);
+    if (divergentSnapshot) divergentContentSnapshotEventIndexes.push(i);
     const sessionDerived = ledger.checkAndApply(event);
+    if (breaksPureTyping(event, sessionDerived, divergentSnapshot)) isPureTyping = false;
     if (isSuspiciousBulkInsert(event)) suspiciousBulkInsertEventIndexes.push(i);
     if (isNonBenignBulkInsert(event, sessionDerived)) nonBenignBulkInsertCount++;
     yield 1;
   }
 
   return {
-    isPureTyping:
-      pasteEvents === 0 &&
-      dropEvents === 0 &&
-      externalReplacements === 0 &&
-      nonBenignBulkInsertCount === 0 &&
-      divergentContentSnapshotEventIndexes.length === 0,
+    isPureTyping,
     nonBenignBulkInsertCount,
     suspiciousBulkInsertEventIndexes,
     divergentContentSnapshotEventIndexes,

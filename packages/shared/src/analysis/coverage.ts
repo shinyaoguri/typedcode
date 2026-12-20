@@ -32,7 +32,7 @@ import {
   isNonBenignBulkInsert,
   SessionProvenanceLedger,
 } from '../typingProof/structuralEdit.js';
-import { isInternalPasteAuditEvent } from '../typingProof/replay.js';
+import { normalizeEol, pasteRecordOf, type PasteRecord } from '../typingProof/pasteRecords.js';
 import type { AnalysisCoverage, EditEvidenceCoverage, KeystrokeSampleCoverage } from './types.js';
 
 /**
@@ -84,9 +84,7 @@ interface KeyPress {
 }
 
 /** 貼り付け・ドロップの監査イベント。実際の挿入は、この後に別の contentChange として記録される。 */
-interface PasteMarker {
-  text: string;
-  internal: boolean;
+interface PasteMarker extends PasteRecord {
   /** この貼り付けの挿入とみなした編集。1 回の貼り付けは 1 回の編集しか説明しない。 */
   batch: number | null;
 }
@@ -154,9 +152,9 @@ function countEditEvidence(events: readonly StoredEvent[]): EditEvidenceCoverage
     }
     if (keyPress?.held && releasesKey(event, keyPress)) keyPress.held = false;
 
-    const marker = pasteMarkerOf(event);
-    if (marker) {
-      pasteMarker = marker;
+    const record = pasteRecordOf(event);
+    if (record) {
+      pasteMarker = { ...record, batch: null };
       // 貼り付けのキー (Ctrl+V) が起こすのは貼り付けなので、その後の挿入を補完の確定とは読まない
       if (keyPress) keyPress.spent = true;
       continue;
@@ -222,16 +220,6 @@ function releasesKey(event: StoredEvent, keyPress: KeyPress): boolean {
 }
 
 /**
- * 貼り付け・ドロップの監査イベントなら、その文字列。外部入力は `externalInput`、内部ペーストは範囲 (`rangeOffset`)
- * の無い contentChange で残り、どちらも文書は変えない (`typingProof/replay.ts`)。文書に入らないので挿入量にも数えない。
- */
-function pasteMarkerOf(event: StoredEvent): PasteMarker | null {
-  const internal = isInternalPasteAuditEvent(event);
-  if (!internal && event.type !== 'externalInput') return null;
-  return { text: normalizeEol(typeof event.data === 'string' ? event.data : ''), internal, batch: null };
-}
-
-/**
  * 監査イベントの貼り付けが実際に入れた挿入か。内部ペーストの監査イベントは自己申告なので、文書かコピーの記録に
  * 実在した文字列のときだけ認める (#138)。複数カーソルへの貼り付けは、同じ編集の中で同じ文字列が並ぶ。
  */
@@ -239,11 +227,6 @@ function isPastedInsert(event: StoredEvent, sessionDerived: boolean, marker: Pas
   if (marker.batch !== null && marker.batch !== batch) return false;
   if (marker.internal && !sessionDerived) return false;
   return normalizeEol(event.data as string) === marker.text;
-}
-
-/** 監査イベントはクリップボードの改行、実際の挿入は文書の改行で残るので、比べる前に LF に揃える。 */
-function normalizeEol(text: string): string {
-  return text.replace(/\r\n?/g, '\n');
 }
 
 function classifyInsert(

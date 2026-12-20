@@ -2,7 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { displayedIssueIntervals, type CheckpointReceiptSummary, type RecordedOperations } from '@typedcode/shared';
+import {
+  displayedIssueIntervals,
+  inputOriginOf,
+  type CheckpointReceiptSummary,
+  type RecordedOperations,
+} from '@typedcode/shared';
 import { listProofEntries, type EditorApp } from './app.js';
 import type { CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
 
@@ -43,6 +48,8 @@ export interface VerifyVerdict extends VerifyFileState {
   temporal: string | null;
   /** `#assurance-strip[data-pure-typing]`: 'true' / 'false' (advisory) */
   pureTyping: string | null;
+  /** `#assurance-strip[data-input-origin]`: pure-typing / external / unverified-internal-paste / mixed / not-evaluated (advisory) */
+  inputOrigin: string | null;
   /** `#result-status-icon[data-level]`: verified / partial / failed (TrustCalculator) */
   level: string | null;
   /** `#tabbar .tab[data-filename]` の `data-status` (サイドバーと同じ値のはず)。タブが無ければ null。 */
@@ -249,6 +256,7 @@ export async function typeAndExport(app: EditorApp, opts: { legacy?: boolean } =
  * - 合否: Web の `data-status === 'error'` ⇔ CLI の proof ごとの `valid === false` (どちらも
  *   `isOverallValid` と同じ合成)。総合判定 `data-level === 'failed'` も同じ軸
  * - 三層保証: `data-integrity` / `data-temporal` / `data-pure-typing` ⇔ `--analysis-bundle` の assurance
+ * - 入力の出どころ: `data-input-origin` ⇔ `--analysis-bundle` の processSummary
  * - exit code: 全 proof が valid のときだけ 0
  *
  * 比べられないもの: success と warning の区別、verified と partial の区別。どちらも Web だけの
@@ -275,6 +283,11 @@ export function expectWebCliParity(web: VerifyVerdict[], cli: CliResultWithVerdi
     expect(w.integrity, `integrity (${ctx})`).toBe(c.assurance.integrity);
     expect(w.temporal, `temporal (${ctx})`).toBe(c.assurance.temporal);
     expect(w.pureTyping, `pure typing (${ctx})`).toBe(String(c.assurance.provenance.pureTyping));
+    expect(w.inputOrigin, `input origin (${ctx})`).toBe(
+      c.assurance.integrity === 'not-evaluated'
+        ? 'not-evaluated'
+        : inputOriginOf(c.assurance.provenance.pureTyping, c.processSummary)
+    );
     expect(w.level === 'failed', `総合判定 failed ⇔ CLI invalid (${ctx})`).toBe(!c.valid);
   }
 }
@@ -505,8 +518,21 @@ export class VerifyWebApp {
       integrity: await strip.getAttribute('data-integrity'),
       temporal: await strip.getAttribute('data-temporal'),
       pureTyping: await strip.getAttribute('data-pure-typing'),
+      inputOrigin: await strip.getAttribute('data-input-origin'),
       level: await this.page.locator('#result-status-icon').getAttribute('data-level'),
       tabStatus: (await tab.getAttribute('data-status')) as VerifyFileStatus | null,
+    };
+  }
+
+  /**
+   * いま開いている結果の「タイピング」カード (`#card-typing[data-input-origin]` と `#internal-paste-count[data-verified]`)。
+   * 検査を実施しなかった proof ではどちらも null。`readVerdict` などでそのファイルを選んだ後に読む。
+   */
+  async typingCard(): Promise<{ inputOrigin: string | null; verifiedInternalPastes: number | null }> {
+    const verified = await this.page.locator('#internal-paste-count').getAttribute('data-verified');
+    return {
+      inputOrigin: await this.page.locator('#card-typing').getAttribute('data-input-origin'),
+      verifiedInternalPastes: verified === null ? null : Number(verified),
     };
   }
 

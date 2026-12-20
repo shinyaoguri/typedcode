@@ -25,10 +25,12 @@ import type {
 import type { SignedCheckpointReport } from '../types';
 import {
   escapeHtml,
+  inputOriginOf,
   SHORT_ABSENCE_MS,
   type AnalysisReport,
   type AssuranceResult,
   type CheckpointReceiptSummary,
+  type InputOrigin,
   type ProcessSummary,
   type RecordedOperations,
 } from '@typedcode/shared';
@@ -154,6 +156,7 @@ export class ResultPanel implements ChartPanelView {
   // Verification cards
   private typingIcon: HTMLElement;
   private typingBadge: HTMLElement;
+  private typingCard: HTMLElement;
   private pasteCount: HTMLElement;
   private internalPasteCount: HTMLElement;
   private externalInput: HTMLElement;
@@ -313,6 +316,7 @@ export class ResultPanel implements ChartPanelView {
     // Typing card
     this.typingIcon = document.getElementById('typing-icon')!;
     this.typingBadge = document.getElementById('typing-badge')!;
+    this.typingCard = document.getElementById('card-typing')!;
     this.pasteCount = document.getElementById('paste-count')!;
     this.internalPasteCount = document.getElementById('internal-paste-count')!;
     this.externalInput = document.getElementById('external-input')!;
@@ -712,17 +716,21 @@ export class ResultPanel implements ChartPanelView {
     this.renderSpecCard(data.spec);
 
     // Typing card
+    const inputOrigin = inputOriginOf(result.pureTyping, data.processSummary);
     this.renderCard(
       this.typingIcon,
       this.typingBadge,
       result.pureTyping,
-      result.pureTyping ? t('result.typingPure') : t('result.typingExternal')
+      inputOriginLabel(inputOrigin, {
+        pure: t('result.typingPure'),
+        external: t('result.typingExternal'),
+        unverified: t('result.typingUnverifiedInternalPaste'),
+      })
     );
+    this.typingCard.dataset.inputOrigin = inputOrigin;
     this.pasteCount.textContent = t('result.timesCount', { count: result.pasteCount || 0 });
-    this.internalPasteCount.textContent = t('result.timesCount', {
-      count: result.internalPasteCount || 0,
-    });
-    this.externalInput.textContent = result.pureTyping ? t('result.externalInputNo') : t('result.externalInputYes');
+    this.renderInternalPasteCount(result.internalPasteCount || 0, data.processSummary);
+    this.externalInput.textContent = t(EXTERNAL_INPUT_TEXT[inputOrigin]);
 
     // Chain card
     this.renderCard(
@@ -781,7 +789,7 @@ export class ResultPanel implements ChartPanelView {
     }
 
     // 三層保証語彙 (ADR-0020) - 結果画面最上部に整合性/時刻アンカー/著述性を併記。
-    this.renderAssurance(data.assurance, data.mode);
+    this.renderAssurance(data.assurance, data.mode, data.processSummary);
 
     // プロセス要約 (Phase 8 W3) - 制作過程の中立な記述。見どころ→シークバージャンプ。
     if (data.processSummary) {
@@ -864,26 +872,36 @@ export class ResultPanel implements ChartPanelView {
    * - 著述性 = 常に advisory (判定に見えない中立色で出す)
    * - mode は自己申告ラベルなので「(自己申告)」を明記して参考表示のみ
    */
-  private renderAssurance(assurance: AssuranceResult | undefined, mode?: ResultData['mode']): void {
+  private renderAssurance(
+    assurance: AssuranceResult | undefined,
+    mode?: ResultData['mode'],
+    processSummary?: ProcessSummary
+  ): void {
     if (!assurance) {
       this.assuranceStrip.style.display = 'none';
       clearAssuranceState(this.assuranceStrip);
       return;
     }
     this.assuranceStrip.style.display = '';
-    this.assuranceStrip.innerHTML = buildAssuranceStripHtml(assurance, mode);
-    applyAssuranceState(this.assuranceStrip, assurance);
+    this.assuranceStrip.innerHTML = buildAssuranceStripHtml(assurance, mode, processSummary);
+    applyAssuranceState(this.assuranceStrip, assurance, processSummary);
   }
 
   /**
-   * 判定の状態契約 (`#assurance-strip` / `#result-status-icon` の data-*) を外す。
+   * 判定の状態契約 (`#assurance-strip` / `#card-typing` / `#result-status-icon` の data-*) を外す。
    * 判定を表示していない間 (検証中・プレーンテキスト表示・リセット) に前のタブの判定が
    * 残っていると、E2E が別ファイルの判定を読んで通ってしまうため。
    */
   private clearVerdictState(): void {
     clearAssuranceState(this.assuranceStrip);
+    this.clearTypingCardState();
     delete this.statusIcon.dataset.level;
     delete this.statusCard.dataset.filename;
+  }
+
+  private clearTypingCardState(): void {
+    delete this.typingCard.dataset.inputOrigin;
+    delete this.internalPasteCount.dataset.verified;
   }
 
   private renderCard(iconEl: HTMLElement, badgeEl: HTMLElement, isValid: boolean | null, badgeText: string): void {
@@ -897,10 +915,19 @@ export class ResultPanel implements ChartPanelView {
     this.renderCardStatus(this.chainIcon, this.chainBadge, 'pending', label);
     this.renderCardStatus(this.poswIcon, this.poswBadge, 'pending', label);
     this.renderCardStatus(this.anchoringIcon, this.anchoringBadge, 'pending', label);
+    this.clearTypingCardState();
     this.pasteCount.textContent = '-';
     this.internalPasteCount.textContent = '-';
     this.externalInput.textContent = '-';
     this.anchoringStatus.textContent = label;
+  }
+
+  /** 内部ペーストの回数。記録は申告なので、元の文字列をこの証明の中で確かめられた回数を並べて出す。 */
+  private renderInternalPasteCount(count: number, summary: ProcessSummary | undefined): void {
+    const verified = summary?.verifiedInternalPasteCount ?? 0;
+    this.internalPasteCount.dataset.verified = String(verified);
+    this.internalPasteCount.textContent =
+      count > 0 && summary ? t('result.internalPasteVerified', { count, verified }) : t('result.timesCount', { count });
   }
 
   /** カードのアイコン・バッジを 4 状態 (success / warning / error / pending) で描画する。 */
@@ -1877,13 +1904,39 @@ export function examBindingCardStatus(eb: NonNullable<ResultData['examBinding']>
   return eb.binding.valid ? 'success' : 'error';
 }
 
+/** 「外部入力」の行の文。外部の入力の記録と、出所を確認できない内部ペーストの記録を、別の言葉で出す。 */
+const EXTERNAL_INPUT_TEXT: Record<InputOrigin, string> = {
+  'pure-typing': 'result.externalInputNo',
+  external: 'result.externalInputYes',
+  'unverified-internal-paste': 'result.externalInputUnverified',
+  mixed: 'result.externalInputMixed',
+};
+
+/** 入力の出どころの短い言い方。外部と出所不明の両方があれば、両方を並べる。 */
+function inputOriginLabel(origin: InputOrigin, labels: { pure: string; external: string; unverified: string }): string {
+  switch (origin) {
+    case 'pure-typing':
+      return labels.pure;
+    case 'external':
+      return labels.external;
+    case 'unverified-internal-paste':
+      return labels.unverified;
+    case 'mixed':
+      return `${labels.external} · ${labels.unverified}`;
+  }
+}
+
 /**
  * 三層保証バッジ列 (ADR-0020) の内側 HTML を組み立てる。`renderAssurance` の純粋部分。
  *
  * DOM に触れないので単体テストできる。**戻り値はそのまま innerHTML に入る** ため、
  * 埋め込む値は例外なく `escapeHtml` を通すこと (#210)。
  */
-export function buildAssuranceStripHtml(assurance: AssuranceResult, mode?: ResultData['mode']): string {
+export function buildAssuranceStripHtml(
+  assurance: AssuranceResult,
+  mode?: ResultData['mode'],
+  processSummary?: ProcessSummary
+): string {
   // #214: fast モード (PoSW 未再計算) は proven ではない。「改ざんの疑い」ではないので赤 (error)
   // にもせず、時刻アンカーの partial と同じ warning 色で「一部未検証」であることを出す。
   let integrityClass: string;
@@ -1936,9 +1989,11 @@ export function buildAssuranceStripHtml(assurance: AssuranceResult, mode?: Resul
   const provenanceParts: string[] = [
     assurance.integrity === 'not-evaluated'
       ? t('assurance.notEvaluated')
-      : p.pureTyping
-        ? t('assurance.pureTypingYes')
-        : t('assurance.pureTypingNo'),
+      : inputOriginLabel(inputOriginOf(p.pureTyping, processSummary), {
+          pure: t('assurance.pureTypingYes'),
+          external: t('assurance.pureTypingNo'),
+          unverified: t('assurance.unverifiedInternalPaste'),
+        }),
   ];
   if (p.notableSignals !== null) {
     provenanceParts.push(`${t('assurance.signals')} ${p.notableSignals}`);
@@ -1977,10 +2032,18 @@ export function buildAssuranceStripHtml(assurance: AssuranceResult, mode?: Resul
  * `#assurance-strip` に三層保証の状態契約 (verify/AGENTS.md「状態契約」) を書く。
  * 値は shared の `deriveAssurance` が返す生の enum で、翻訳テキストや色クラスに依存しない。
  */
-export function applyAssuranceState(el: HTMLElement, assurance: AssuranceResult): void {
+export function applyAssuranceState(
+  el: HTMLElement,
+  assurance: AssuranceResult,
+  processSummary?: ProcessSummary
+): void {
   el.dataset.integrity = assurance.integrity;
   el.dataset.temporal = assurance.temporal;
   el.dataset.pureTyping = assurance.provenance.pureTyping ? 'true' : 'false';
+  el.dataset.inputOrigin =
+    assurance.integrity === 'not-evaluated'
+      ? 'not-evaluated'
+      : inputOriginOf(assurance.provenance.pureTyping, processSummary);
 }
 
 /** 判定を表示していない状態 = 属性が無い、を表す (値 `none` などは使わない)。 */
@@ -1988,6 +2051,7 @@ export function clearAssuranceState(el: HTMLElement): void {
   delete el.dataset.integrity;
   delete el.dataset.temporal;
   delete el.dataset.pureTyping;
+  delete el.dataset.inputOrigin;
 }
 
 /**

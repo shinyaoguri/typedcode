@@ -85,9 +85,13 @@ export const ja: VerifyTranslationKeys = {
     statusVerifying: '検証中...',
     typingPure: '純粋',
     typingExternal: '外部入力あり',
+    typingUnverifiedInternalPaste: '出所を確認できない内部ペーストあり',
     timesCount: '${count}回',
     externalInputYes: 'あり',
     externalInputNo: 'なし',
+    externalInputUnverified: '内部ペーストの記録あり。このファイルだけでは出所を確認できません',
+    externalInputMixed: 'あり。ほかに、このファイルだけでは出所を確認できない内部ペーストの記録があります',
+    internalPasteVerified: '${count}回 (うち、この証明の中に元の文字列があるもの ${verified}回)',
     eventsUnit: '${count}件',
     screenshotsMissing: '✗ ${missing}/${total}枚が欠損',
     screenshotsMissingAndTampered: '✗ ${missing}枚欠損, ${tampered}枚改ざんの可能性',
@@ -448,6 +452,7 @@ export const ja: VerifyTranslationKeys = {
     pauses: '長い停止',
     focusLosses: '離脱',
     externalInputs: '外部入力',
+    unverifiedInternalPastes: '内部ペースト (出所を確認できない)',
     moments: '見どころ',
     reflectionNotes: '本人の振り返り (提出時に記録)',
     chars: '文字',
@@ -459,6 +464,7 @@ export const ja: VerifyTranslationKeys = {
     kindLargestInsertion: '最大の一括挿入',
     kindFocusBurst: '復帰直後の大量入力',
     kindExternalInput: '外部入力',
+    kindUnverifiedInternalPaste: '内部ペースト (出所を確認できない)',
   },
 
   receipts: {
@@ -583,6 +589,7 @@ export const ja: VerifyTranslationKeys = {
     temporalExamT0: 'T0 束縛 (試験)',
     pureTypingYes: 'ピュアタイピング',
     pureTypingNo: '外部入力あり',
+    unverifiedInternalPaste: '出所を確認できない内部ペーストあり',
     signals: 'シグナル',
     modeLabel: 'モード',
     modeSelfAsserted: '自己申告ラベルです。保証の判定には使われません',
@@ -628,6 +635,10 @@ export const ja: VerifyTranslationKeys = {
     dimensionFocusBurst: '離脱とバーストの相関',
     summary: {
       externalInput: '外部入力あり: ペースト ${paste} 件 / ドロップ ${drop} 件 / 複数行一括投入 ${bulk} 件',
+      unverifiedInternalPaste:
+        '内部ペーストの記録はあるが、このファイルだけでは出所を確認できない挿入: ${unverifiedInternalPaste} 件',
+      externalInputAndUnverifiedInternalPaste:
+        '外部入力あり: ペースト ${paste} 件 / ドロップ ${drop} 件 / 複数行一括投入 ${bulk} 件 (うち ${unverifiedInternalPaste} 件は、内部ペーストの記録はあるが、このファイルだけでは出所を確認できない)',
       templateInjection: 'テンプレートで入った文字数 ${template} / 打った文字数 ${typed}',
     },
     coverage: {

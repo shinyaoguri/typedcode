@@ -9,12 +9,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   runAnalysis,
+  summarizeProcess,
   type AcceptancePolicyResult,
   type AnalysisCoverage,
   type AnalysisReport,
   type AssuranceResult,
   type KeystrokeSampleStatus,
   type MonitoringEvidence,
+  type ProcessSummary,
   type ScreenshotVerificationSummary,
   type SignedCheckpointsVerificationResult,
   type SubmissionPair,
@@ -443,6 +445,9 @@ describe('formatResult — proof 由来の文字列による偽セクション�
             longestPauseMs: null,
             focusLossCount: 0,
             externalInputCount: 0,
+            unverifiedInternalPasteCount: 0,
+            verifiedInternalPasteCount: 0,
+            inputOrigin: 'pure-typing',
             reflectionNotes: [`first${ESC}[31m\nsecond`],
             moments: [],
           },
@@ -456,6 +461,65 @@ describe('formatResult — proof 由来の文字列による偽セクション�
     expect(reflection[0]).toContain(' / second');
     expect(reflection[0]).not.toContain(ESC);
     expect(reflection[0]).toContain('(sanitized)');
+  });
+});
+
+describe('formatResult — the origin of the input', () => {
+  const UNVERIFIED = 'internal paste recorded, origin cannot be verified from this proof alone';
+
+  function lines(isPureTyping: boolean, summary: Partial<ProcessSummary>, overrides: Partial<VerificationOutput> = {}) {
+    const text = plain(
+      formatResult(
+        output({
+          isPureTyping,
+          assurance: assurance({
+            provenance: { pureTyping: isPureTyping, notableSignals: null, reviewPriority: null },
+          }),
+          processSummary: { ...summarizeProcess([]), ...summary },
+          ...overrides,
+        })
+      )
+    );
+    const line = (prefix: string) => text.split('\n').find((l) => l.startsWith(prefix));
+    return { text, pure: line('Pure Typing:'), authorship: line('Authorship:'), activity: line('Activity:') };
+  }
+
+  it('does not call an unverified internal paste external input', () => {
+    const { text, pure, authorship, activity } = lines(false, {
+      inputOrigin: 'unverified-internal-paste',
+      externalInputCount: 1,
+      unverifiedInternalPasteCount: 1,
+      moments: [{ kind: 'external-input', fromEventIndex: 1, timestamp: 0, value: 13, unverifiedInternalPaste: true }],
+    });
+    expect(pure).toBe(`Pure Typing: NO (${UNVERIFIED})`);
+    expect(authorship).toContain(`(${UNVERIFIED} —`);
+    expect(activity).toContain('0 external input(s), 1 internal paste(s) of unverified origin');
+    expect(text).toContain('  Internal paste, origin unverified (13 chars) @ event 1');
+    expect(text).not.toContain('external input present');
+  });
+
+  it('names both when external input is recorded too', () => {
+    const { pure, authorship, activity } = lines(
+      false,
+      { inputOrigin: 'mixed', externalInputCount: 3, unverifiedInternalPasteCount: 1 },
+      { pasteEvents: 1 }
+    );
+    expect(pure).toBe(`Pure Typing: NO (external input present, ${UNVERIFIED})`);
+    expect(authorship).toContain(`external input present, ${UNVERIFIED}`);
+    expect(activity).toContain('2 external input(s), 1 internal paste(s) of unverified origin');
+  });
+
+  it('keeps the lines for external input as they were', () => {
+    const { pure, authorship, activity } = lines(false, { inputOrigin: 'external', externalInputCount: 2 });
+    expect(pure).toBe('Pure Typing: NO');
+    expect(authorship).toContain('(external input present —');
+    expect(activity).toMatch(/, 2 external input\(s\)$/);
+  });
+
+  it('reports internal pastes as verified only when their source text is in the proof', () => {
+    const verified = 'Internal pastes whose source text is in this proof';
+    expect(lines(true, { verifiedInternalPasteCount: 2 }).text).toContain(`  - ${verified}: 2`);
+    expect(lines(true, { verifiedInternalPasteCount: 0 }).text).not.toContain(verified);
   });
 });
 

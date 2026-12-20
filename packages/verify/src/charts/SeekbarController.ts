@@ -412,7 +412,8 @@ export class SeekbarController {
       marker.className = `seek-marker seek-marker-${moment.kind}`;
       const position = ((moment.fromEventIndex + 1) / this.events.length) * 100;
       marker.style.left = `${Math.min(100, position)}%`;
-      marker.title = `${moment.kind} @ #${moment.fromEventIndex}`;
+      const name = moment.unverifiedInternalPaste ? 'unverified-internal-paste' : moment.kind;
+      marker.title = `${name} @ #${moment.fromEventIndex}`;
       marker.addEventListener('click', () => this.seekTo(moment.fromEventIndex + 1));
       container.appendChild(marker);
     }
