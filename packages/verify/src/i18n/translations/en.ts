@@ -373,6 +373,8 @@ export const en: VerifyTranslationKeys = {
       fullscreenChange: 'Fullscreen Change',
       environmentProbe: 'Environment Probe',
       examOpened: 'Exam Opened',
+      languageSet: 'Language Set',
+      reflectionNote: 'Reflection Note',
       searchPerformed: 'Search',
       replacePerformed: 'Replace',
       screenshotFailed: 'Screenshot Failed',

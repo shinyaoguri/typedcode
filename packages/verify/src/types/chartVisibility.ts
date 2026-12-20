@@ -111,6 +111,7 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
       'sessionResumed',
       'environmentProbe',
       'examOpened',
+      'languageSet',
       'checkpointReceived',
       'sebAttestation',
       'sebAbsent',
@@ -120,7 +121,7 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
     id: 'auth',
     labelKey: 'charts.categories.auth',
     icon: 'fa-user-check',
-    events: ['humanAttestation', 'preExportAttestation', 'termsAccepted'],
+    events: ['reflectionNote', 'humanAttestation', 'preExportAttestation', 'termsAccepted'],
   },
   {
     id: 'execution',
