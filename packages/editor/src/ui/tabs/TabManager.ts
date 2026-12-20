@@ -1491,8 +1491,6 @@ export class TabManager {
 
     this.tabs.set(id, tab);
     this.tabOrder.push(id);
-    // 最初のイベントで作った cp を送る (typing-proof@2。#1175。createTab と同じ)
-    if (typingProof.checkpoints.length > 0) signedCheckpointService?.retryPendingSignatures();
     // 起動時ワンショットの流し直し (#405)。登録と同じ同期区間で呼ぶ理由は createTab を参照
     this.onTabCreatedCallback?.(tab);
 
