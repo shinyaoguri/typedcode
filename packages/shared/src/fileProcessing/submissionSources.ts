@@ -11,10 +11,13 @@
  * proof 1 件につき「期待されるソースの名前」を**1 つだけ**作る。名前の推測 (ベース名の一致など) は使わない。
  *
  * 1. proof の自己申告 `filename` と `language` から、editor と同じ手順 (`exportNaming.ts`) でソース名を作る
- * 2. 同じ名前のタブが複数あるときは、proof ファイル名の `_proof` / `_proof_1` / `_proof_2`… の順
- *    (= タブの順) に、ソース名へ `_1`, `_2`… を割り当てる。ソースと proof で重複の数え方が違う
- *    (ソースは拡張子込み、proof は拡張子なし) ことも `exportNaming.ts` がそのまま再現する
+ * 2. 同じ名前のタブが複数あるときは、proof の名前の順 (`compareProofNames`。同じ base の中では `_proof` / `_proof_1` /
+ *    `_proof_2`… = タブの順) に、ソース名へ空いている番号を割り当てる。別のタブの実名と重なる番号を飛ばすこと (#1180) も、
+ *    ソースと proof で重複の数え方が違う (ソースは拡張子込み、proof は拡張子なし) ことも、`exportNaming.ts` がそのまま再現する
  * 3. 期待名のソースが ZIP に無ければ `missing-source`。あれば `proof.content` とバイト単位で照合する
+ *
+ * #1180 より前の editor は、番号が別のタブの実名と重なるとソースを上書きした。その ZIP は以前の付け方で読み、
+ * 上書きが起きた proof を `ambiguous` にする (`expectedSourceNames`)。失われた内容は推測しない。
  *
  * `proof.filename` は自己申告 (改ざんされうる) だが、照合は「その名前のソースが `proof.content` と一致するか」
  * なので、名前を偽っても、検証済みでない内容を `match` にはできない。**内容が一致する別名のソースを探して
@@ -35,7 +38,14 @@
  */
 
 import { isBinaryFile } from './languageDetection.js';
-import { createExportNamer } from './exportNaming.js';
+import {
+  compareProofNames,
+  type ExportTabName,
+  planExportFilenames,
+  type ProofNameKey,
+  withLanguageExtension,
+  withSourceNumber,
+} from './exportNaming.js';
 
 /** 照合の入力に使う proof 1 件。自己申告の欄は未検証なので `unknown` で受ける。 */
 export interface SubmissionProofInput {
@@ -112,13 +122,17 @@ export type SubmissionSeverity = 'ok' | 'warning' | 'failure';
 
 const ENCODER = new TextEncoder();
 
-interface ProofSlot {
+interface ProofSlot extends ProofNameKey {
   /** 入力 `proofs` での位置。読めない proof は -1 */
   index: number;
   path: string;
   dir: string;
-  base: string;
-  n: number;
+}
+
+/** タブの名前が分かっている proof。 */
+interface NamedProof extends ExportTabName {
+  /** 入力 `proofs` での位置 */
+  index: number;
 }
 
 /** `dir/` と `file` に分ける。 */
@@ -137,8 +151,8 @@ function parseProofPath(path: string): Pick<ProofSlot, 'dir' | 'base' | 'n'> {
 
 function compareSlots(a: ProofSlot, b: ProofSlot): number {
   if (a.dir !== b.dir) return a.dir < b.dir ? -1 : 1;
-  if (a.base !== b.base) return a.base < b.base ? -1 : 1;
-  if (a.n !== b.n) return a.n - b.n;
+  const byName = compareProofNames(a, b);
+  if (byName !== 0) return byName;
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
@@ -176,13 +190,46 @@ export function isSubmissionSourceEntry(path: string): boolean {
 }
 
 /**
+ * 1 つのフォルダ (= 1 回の export) の proof の期待ソース名を決める (入力 `proofs` での位置 → 名前)。
+ *
+ * `named` は名前の分かる proof の全部 (proof の名前の順)。そのうち `isPairable` でないもの (欠番の後など、対を
+ * 決められない proof) の名前は返さず、使われている名前として番号を飛ばすのにだけ使う。
+ *
+ * **#1180 より前の ZIP**: 以前の editor は、拡張子込みの名前ごとに数えるだけで番号を付け、別のタブの実名と重なると
+ * ソースを上書きした。いまの付け方の名前のソースが ZIP に無い proof と、以前の付け方でそれと同じ名前になる proof は、
+ * 拡張子込みの名前が同じ proof の組ごと、以前の付け方の名前で読む (名前がぶつかった proof は呼び出し側が `ambiguous`
+ * にする)。上書きされた ZIP はソースの数が足りないので、組の全部に、いまの付け方の名前が偶然そろうことは無い。
+ * 以前の付け方で名前がぶつからない組では、どちらの付け方でも同じ名前になる。
+ */
+function expectedSourceNames(
+  named: readonly NamedProof[],
+  isPairable: (index: number) => boolean,
+  hasSource: (name: string) => boolean
+): Map<number, string> {
+  const planned = planExportFilenames(named);
+  const counts = new Map<string, number>();
+  const candidates = named.flatMap((proof, i) => {
+    if (!isPairable(proof.index)) return [];
+    const unnumbered = withLanguageExtension(proof.filename, proof.language);
+    const n = counts.get(unnumbered) ?? 0;
+    counts.set(unnumbered, n + 1);
+    const before1180 = n === 0 ? unnumbered : withSourceNumber(unnumbered, n);
+    return [{ index: proof.index, unnumbered, current: planned[i]!.source, before1180 }];
+  });
+
+  const missing = new Set(candidates.filter((c) => !hasSource(c.current)).map((c) => c.before1180));
+  const readAsBefore = new Set(candidates.filter((c) => missing.has(c.before1180)).map((c) => c.unnumbered));
+  return new Map(candidates.map((c) => [c.index, readAsBefore.has(c.unnumbered) ? c.before1180 : c.current]));
+}
+
+/**
  * proof 群と同梱ソース群を対応規則 (ファイル先頭のコメント参照) で対にして照合する。純関数。
  */
 export function matchSubmissionSources(input: MatchSubmissionSourcesInput): SubmissionReport {
   const sourceByPath = new Map<string, Uint8Array>();
   for (const s of input.sources) sourceByPath.set(s.path, s.bytes);
 
-  // タブの順 (= proof ファイル名の N の順) に並べる。読めない proof も欠番として混ぜる。
+  // proof の名前の順 (同じ base の中ではタブの順) に並べる。読めない proof も欠番として混ぜる。
   const slots: ProofSlot[] = [
     ...input.proofs.map((p, index) => ({ index, path: p.path, ...parseProofPath(p.path) })),
     ...(input.unreadableProofPaths ?? []).map((path) => ({ index: -1, path, ...parseProofPath(path) })),
@@ -190,7 +237,7 @@ export function matchSubmissionSources(input: MatchSubmissionSourcesInput): Subm
 
   const pairs: Array<SubmissionPair | undefined> = new Array(input.proofs.length).fill(undefined);
   const expectedOf: Array<string | undefined> = new Array(input.proofs.length).fill(undefined);
-  const namerByDir = new Map<string, ReturnType<typeof createExportNamer>>();
+  const namedByDir = new Map<string, NamedProof[]>();
 
   // グループ (dir + base) ごとに、番号の連続性と「名前を知れないタブが先にあるか」を追う。
   let groupKey = '';
@@ -212,6 +259,13 @@ export function matchSubmissionSources(input: MatchSubmissionSourcesInput): Subm
     }
 
     const proof = input.proofs[slot.index]!;
+    if (typeof proof.filename === 'string') {
+      // language が文字列でなければ未知の言語 (拡張子 txt) 扱い。
+      const language = typeof proof.language === 'string' ? proof.language : '';
+      const named = namedByDir.get(slot.dir) ?? [];
+      named.push({ index: slot.index, filename: proof.filename, language });
+      namedByDir.set(slot.dir, named);
+    }
     if (typeof proof.filename !== 'string' || typeof proof.content !== 'string') {
       pairs[slot.index] = {
         proofPath: proof.path,
@@ -228,17 +282,16 @@ export function matchSubmissionSources(input: MatchSubmissionSourcesInput): Subm
         reason:
           'an earlier proof in the same name group is unreadable or missing, so the source name cannot be determined',
       };
-      continue;
     }
+  }
 
-    let namer = namerByDir.get(slot.dir);
-    if (!namer) {
-      namer = createExportNamer();
-      namerByDir.set(slot.dir, namer);
-    }
-    // language が文字列でなければ未知の言語 (拡張子 txt) 扱い。
-    const language = typeof proof.language === 'string' ? proof.language : '';
-    expectedOf[slot.index] = `${slot.dir}${namer({ filename: proof.filename, language }).source}`;
+  for (const [dir, named] of namedByDir) {
+    const names = expectedSourceNames(
+      named,
+      (index) => pairs[index] === undefined,
+      (name) => sourceByPath.has(`${dir}${name}`)
+    );
+    for (const [index, name] of names) expectedOf[index] = `${dir}${name}`;
   }
 
   // 期待名が複数の proof に衝突していたら、どれがどのソースの対か決められない。

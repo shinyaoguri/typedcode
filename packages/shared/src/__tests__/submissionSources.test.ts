@@ -9,7 +9,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import {
-  createExportNamer,
   fileExtensionForLanguage,
   isCHeaderFilename,
   planExportFilenames,
@@ -39,6 +38,13 @@ function statuses(report: ReturnType<typeof matchSubmissionSources>): Record<str
   return Object.fromEntries(report.pairs.map((p) => [p.proofPath, p.status]));
 }
 
+/** `main.c` の 2 タブと `main_1.c` のタブ (#1180)。内容は順に a・b・c */
+const COLLIDING_PROOFS: readonly SubmissionProofInput[] = [
+  proof('main_proof.json', 'main.c', 'c', 'a'),
+  proof('main_proof_1.json', 'main.c', 'c', 'b'),
+  proof('main_1_proof.json', 'main_1.c', 'c', 'c'),
+];
+
 describe('planExportFilenames (editor export naming)', () => {
   it('numbers same-name tabs for both the source and the proof (main.c x 2)', () => {
     const names = planExportFilenames([
@@ -63,8 +69,7 @@ describe('planExportFilenames (editor export naming)', () => {
   });
 
   it('names the problem statement <base>_problem.md without a number for the first tab of a base (#778)', () => {
-    const next = createExportNamer();
-    expect(next({ filename: 'p1.c', language: 'c' }).problem).toBe('p1_problem.md');
+    expect(planExportFilenames([{ filename: 'p1.c', language: 'c' }])[0]?.problem).toBe('p1_problem.md');
   });
 
   it('gives the problem statement the same number as the proof in a mixed order (main.c / main.py / main.c)', () => {
@@ -80,9 +85,39 @@ describe('planExportFilenames (editor export naming)', () => {
     ]);
   });
 
+  it.each([
+    ['after', ['main.c', 'main.c', 'main_1.c'], ['main.c', 'main_2.c', 'main_1.c']],
+    ['before', ['main_1.c', 'main.c', 'main.c'], ['main_1.c', 'main.c', 'main_2.c']],
+    ['twice after', ['main.c', 'main.c', 'main_1.c', 'main_2.c'], ['main.c', 'main_3.c', 'main_1.c', 'main_2.c']],
+  ])(
+    'skips a number that another tab already uses as its real name, listed %s the duplicates (#1180)',
+    (_label, tabs, expected) => {
+      const names = planExportFilenames(tabs.map((filename) => ({ filename, language: 'c' })));
+      expect(names.map((n) => n.source)).toEqual(expected);
+    }
+  );
+
+  it('does not skip proof numbers when a source number is skipped (#1180)', () => {
+    const names = planExportFilenames(
+      ['main.c', 'main.c', 'main_1.c'].map((filename) => ({ filename, language: 'c' }))
+    );
+    expect(names.map((n) => n.proof)).toEqual(['main_proof.json', 'main_proof_1.json', 'main_1_proof.json']);
+  });
+
+  it('numbers equal source names of different proof bases in proof-name order, not in tab order (#1180)', () => {
+    // 元の名前は違うが、拡張子を補うとどちらも main.c.py。検証側はタブの順を知らず、proof の名前の順しか使えない
+    const names = planExportFilenames([
+      { filename: 'main.c.py', language: 'python' },
+      { filename: 'main.c', language: 'python' },
+    ]);
+    expect(names.map((n) => [n.proof, n.source])).toEqual([
+      ['main.c_proof.json', 'main.c_1.py'],
+      ['main_proof.json', 'main.c.py'],
+    ]);
+  });
+
   it('appends the language extension when the tab name lacks it', () => {
-    const next = createExportNamer();
-    expect(next({ filename: 'Untitled-1', language: 'typescript' }).source).toBe('Untitled-1.ts');
+    expect(planExportFilenames([{ filename: 'Untitled-1', language: 'typescript' }])[0]?.source).toBe('Untitled-1.ts');
   });
 
   it('falls back to txt for a language that is not in the table, including prototype keys', () => {
@@ -200,20 +235,115 @@ describe('matchSubmissionSources', () => {
     expect(report.pairs[0]?.mismatch).toEqual({ proofContentBytes: 3, sourceBytes: 6, firstDifferenceOffset: 3 });
   });
 
-  it('marks both proofs ambiguous when two proofs expect the same source file (main.c x 2 plus a tab named main_1.c)', () => {
-    // editor 自身も main_1.c を 2 つ書いて片方を上書きする形。どちらの proof の対か決められないので推測しない。
+  it('keeps both proofs ambiguous in an older ZIP where one source overwrote the other (main.c x 2 plus a tab named main_1.c)', () => {
+    // #1180 より前の editor は main_1.c を 2 つ書いて片方を上書きした。どちらの proof の対か決められないので推測しない。
     const report = matchSubmissionSources({
       proofs: [
         proof('main_proof.json', 'main.c', 'c', 'a'),
         proof('main_proof_1.json', 'main.c', 'c', 'b'),
-        proof('main_1_proof.json', 'main_1.c', 'c', 'b'),
+        proof('main_1_proof.json', 'main_1.c', 'c', 'c'),
       ],
-      sources: [source('main.c', 'a'), source('main_1.c', 'b')],
+      sources: [source('main.c', 'a'), source('main_1.c', 'c')],
     });
     expect(statuses(report)).toEqual({
       'main_proof.json': 'match',
       'main_proof_1.json': 'ambiguous',
       'main_1_proof.json': 'ambiguous',
+    });
+  });
+
+  it('judges the rest of an older overwritten ZIP by the names it was written with (main.c x 3 plus main_1.c) (#1180)', () => {
+    // 旧い ZIP の main_2.c は 3 つ目の main.c。新しい付け方の 2 つ目の名前と偶然同じでも、2 つ目の対として比べない
+    const report = matchSubmissionSources({
+      proofs: [
+        proof('main_proof.json', 'main.c', 'c', 'a'),
+        proof('main_proof_1.json', 'main.c', 'c', 'b'),
+        proof('main_proof_2.json', 'main.c', 'c', 'c'),
+        proof('main_1_proof.json', 'main_1.c', 'c', 'd'),
+      ],
+      sources: [source('main.c', 'a'), source('main_1.c', 'd'), source('main_2.c', 'c')],
+    });
+    expect(statuses(report)).toEqual({
+      'main_proof.json': 'match',
+      'main_proof_1.json': 'ambiguous',
+      'main_proof_2.json': 'match',
+      'main_1_proof.json': 'ambiguous',
+    });
+  });
+
+  it.each([
+    ['main_2.c', [source('main.c', 'a'), source('main_1.c', 'c')]],
+    ['main_1.c', [source('main.c', 'a'), source('main_2.c', 'b')]],
+  ])('marks the colliding proofs ambiguous when %s of the renumbered names is missing (#1180)', (_missing, sources) => {
+    const report = matchSubmissionSources({ proofs: COLLIDING_PROOFS, sources });
+    expect(statuses(report)).toEqual({
+      'main_proof.json': 'match',
+      'main_proof_1.json': 'ambiguous',
+      'main_1_proof.json': 'ambiguous',
+    });
+  });
+
+  it('does not let one overwritten name group make another complete group ambiguous (#1180)', () => {
+    const report = matchSubmissionSources({
+      proofs: [
+        ...COLLIDING_PROOFS,
+        proof('x_proof.json', 'x.c', 'c', 'x0'),
+        proof('x_proof_1.json', 'x.c', 'c', 'x1'),
+        proof('x_1_proof.json', 'x_1.c', 'c', 'x2'),
+      ],
+      sources: [
+        source('main.c', 'a'),
+        source('main_1.c', 'c'),
+        source('x.c', 'x0'),
+        source('x_2.c', 'x1'),
+        source('x_1.c', 'x2'),
+      ],
+    });
+    expect(report.pairs.filter((p) => p.proofPath.startsWith('x')).map((p) => p.status)).toEqual([
+      'match',
+      'match',
+      'match',
+    ]);
+  });
+
+  it('matches every tab whose automatic number would have hit another tab name, whatever the proof order (#1180)', () => {
+    const [first, second, named] = COLLIDING_PROOFS as [
+      SubmissionProofInput,
+      SubmissionProofInput,
+      SubmissionProofInput,
+    ];
+    const orders = [
+      [first, second, named],
+      [named, first, second],
+      [second, named, first],
+    ];
+    const reports = orders.map((proofs) =>
+      matchSubmissionSources({
+        proofs,
+        sources: [source('main.c', 'a'), source('main_2.c', 'b'), source('main_1.c', 'c')],
+      })
+    );
+    expect(reports.map((r) => [r.pairs.map((p) => p.status), r.orphanSources])).toEqual(
+      orders.map(() => [['match', 'match', 'match'], []])
+    );
+  });
+
+  it('still skips a number used by a tab whose own pairing is undecidable (#1180)', () => {
+    // main_1 の 1 つ目の proof が読めないので 2 つ目 (main_1.c) は ambiguous。それでも main_1.c という名前が
+    // 使われていることは分かるので、2 つ目の main.c の期待名は main_2.c になる
+    const report = matchSubmissionSources({
+      proofs: [
+        proof('main_proof.json', 'main.c', 'c', 'a'),
+        proof('main_proof_1.json', 'main.c', 'c', 'b'),
+        proof('main_1_proof_1.json', 'main_1.c', 'c', 'c'),
+      ],
+      unreadableProofPaths: ['main_1_proof.json'],
+      sources: [source('main.c', 'a'), source('main_2.c', 'b'), source('main_1.h', 'h'), source('main_1.c', 'c')],
+    });
+    expect(statuses(report)).toEqual({
+      'main_proof.json': 'match',
+      'main_proof_1.json': 'match',
+      'main_1_proof_1.json': 'ambiguous',
     });
   });
 

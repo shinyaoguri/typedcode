@@ -18,7 +18,7 @@
  * 表示中の差分のタブ id (表示していなければ空文字)。
  */
 
-import { createExportNamer, escapeHtml, type UnprovenContentReason } from '@typedcode/shared';
+import { escapeHtml, planExportFilenames, type UnprovenContentReason } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import { showModal } from '../components/Modal.js';
 import type { RestoreDivergence } from '../tabs/TabManager.js';
@@ -55,10 +55,10 @@ export async function showUnprovenContentDialog(
   if (divergences.length === 0) return;
 
   // ダウンロード名は通常の export と同じ規則 (同名タブの番号付けまで含めて)
-  const nameOf = createExportNamer();
-  const items = divergences.map((divergence) => ({
+  const names = planExportFilenames(divergences);
+  const items = divergences.map((divergence, i) => ({
     divergence,
-    downloadName: `${UNPROVEN_DOWNLOAD_PREFIX}${nameOf({ filename: divergence.filename, language: divergence.language }).source}`,
+    downloadName: `${UNPROVEN_DOWNLOAD_PREFIX}${names[i]!.source}`,
   }));
 
   const listHtml = items
