@@ -58,6 +58,7 @@ export {
   isCHeaderFilename,
   withLanguageExtension,
   proofBaseName,
+  exportTabName,
   planExportFilenames,
 } from './exportNaming.js';
 export type { ExportTabName, ExportFilenames } from './exportNaming.js';

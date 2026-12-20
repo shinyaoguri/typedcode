@@ -25,6 +25,7 @@ import { generateReadmeJa } from './readme-template-ja.js';
 import type { ReadmeProofSpec } from './readmeProofSpec.js';
 import {
   collectChainImageHashes,
+  exportTabName,
   planExportFilenames,
   proofBaseName,
   summarizeProcess,
@@ -669,12 +670,12 @@ export class ProofExporter {
   }
 
   /**
-   * ZIP 名の接頭辞。タブ 1 つならそのファイルの名前 (`proofBaseName`)、2 つ以上なら `ALL`。
+   * ZIP 名の接頭辞。タブ 1 つなら中の proof と同じ名前 (`exportTabName` と `proofBaseName`)、2 つ以上なら `ALL`。
    * 練習で 1 ファイルだけ書く人の ZIP 名を、単一タブ版を取り除く前 (#779) と変えないため。
    */
   private zipBaseName(tabs: readonly TabState[]): string {
     const [only] = tabs;
-    return tabs.length === 1 && only ? proofBaseName(only.filename) : 'ALL';
+    return tabs.length === 1 && only ? proofBaseName(exportTabName(only.filename)) : 'ALL';
   }
 
   /**

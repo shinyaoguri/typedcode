@@ -516,6 +516,14 @@ describe('ProofExporter.exportAllTabsAsZip ZIP name and empty session (#779)', (
     expect(downloads.map((d) => d.filename)).toEqual([expect.stringMatching(/^solution_TC\d{10}\.zip$/)]);
   });
 
+  it('names the ZIP of a single tab whose name is a path after the name its files get (#1220)', async () => {
+    const { exporter, downloads } = createExporter([await makeTab('abc', '../main')]);
+
+    await exporter.exportAllTabsAsZip();
+
+    expect(downloads.map((d) => d.filename)).toEqual([expect.stringMatching(/^__main_TC\d{10}\.zip$/)]);
+  });
+
   it('names the ZIP of two or more tabs ALL_TC<timestamp>.zip', async () => {
     const { exporter, downloads } = createExporter([await makeTab('abc', 'tab-1'), await makeTab('xyz', 'tab-2')]);
 
