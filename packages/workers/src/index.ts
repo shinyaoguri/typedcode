@@ -6,12 +6,24 @@
 import { handleSignCheckpoint, handlePublicKeys, getSigningKey, type CheckpointEnv } from './checkpoint.js';
 import {
   LEGACY_TYPING_PROOF_SPEC_ID,
+  TYPING_PROOF_SPEC_V1,
+  TYPING_PROOF_SPEC_V2,
   createSessionStartToken,
   issueSessionTokenV1,
+  issueSessionTokenV2,
   validateSessionStartInput,
   arrayBufferToHex,
 } from '@typedcode/shared/checkpoint';
-import type { SessionStartToken, SessionTokenPayloadV1, SignedEnvelopeV1 } from '@typedcode/shared/checkpoint';
+import type {
+  IssuableSpecId,
+  SessionStartInput,
+  SessionStartServerContext,
+  SessionStartSigner,
+  SessionStartToken,
+  SessionTokenPayloadV1,
+  SessionTokenPayloadV2,
+  SignedEnvelopeV1,
+} from '@typedcode/shared/checkpoint';
 import { readRequestedProofSpec } from './proofSpec.js';
 import { checkSigningHealth } from './health.js';
 import { MAX_TURNSTILE_TOKEN_LENGTH, bodyErrorMessage, readJsonBodyLimited } from './body.js';
@@ -333,6 +345,32 @@ async function handleVerifyCaptcha(request: Request, env: Env): Promise<Response
   }
 }
 
+/** 発行する token。応答の形 `{ success, token }` は種類によらず同じ (不変条件 10) で、種類は token の payload が名乗る */
+type IssuedSessionToken =
+  | SessionStartToken
+  | SignedEnvelopeV1<SessionTokenPayloadV1>
+  | SignedEnvelopeV1<SessionTokenPayloadV2>;
+
+/**
+ * 要求された仕様の token を発行する (#915)。`default` を置かない: 発行できる仕様を足して分岐を忘れると、
+ * 別の仕様に寄らずに型検査が落ちる。
+ */
+function issueTokenBySpec(
+  spec: IssuableSpecId,
+  input: SessionStartInput,
+  serverContext: SessionStartServerContext,
+  signer: SessionStartSigner
+): Promise<IssuedSessionToken> {
+  switch (spec) {
+    case LEGACY_TYPING_PROOF_SPEC_ID:
+      return createSessionStartToken(input, serverContext, signer);
+    case TYPING_PROOF_SPEC_V1:
+      return issueSessionTokenV1(input, serverContext, signer);
+    case TYPING_PROOF_SPEC_V2:
+      return issueSessionTokenV2(input, serverContext, signer);
+  }
+}
+
 /**
  * セッション開始エンドポイント (ADR-0017)。
  *
@@ -418,13 +456,9 @@ async function handleSessionStart(request: Request, env: Env): Promise<Response>
   };
   const tokenSigner = { keyId: signer.keyId, privateKey: signer.key };
 
-  // 応答の形 `{ success, token }` は種類によらず同じ (不変条件 10)。種類は token の payload が名乗る
-  let token: SessionStartToken | SignedEnvelopeV1<SessionTokenPayloadV1>;
+  let token: IssuedSessionToken;
   try {
-    token =
-      proofSpec === LEGACY_TYPING_PROOF_SPEC_ID
-        ? await createSessionStartToken(input, serverContext, tokenSigner)
-        : await issueSessionTokenV1(input, serverContext, tokenSigner);
+    token = await issueTokenBySpec(proofSpec, input, serverContext, tokenSigner);
   } catch (err) {
     console.error('[session/start] token signing failed:', err);
     return json({ success: false, message: 'Failed to issue session token' }, 500);

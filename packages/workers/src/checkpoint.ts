@@ -16,6 +16,8 @@ import {
   CHECKPOINT_PUBLIC_KEYS,
   LEGACY_TYPING_PROOF_SPEC_ID,
   SESSION_TOKEN_MAX_AGE_MS,
+  TYPING_PROOF_SPEC_V1,
+  TYPING_PROOF_SPEC_V2,
   checkRegistryKeyValidityAt,
   createSignedCheckpointEnvelope,
   findCheckpointPublicKey,
@@ -23,9 +25,11 @@ import {
   isIssuableSpecId,
   sessionTokenSpecOf,
   signCheckpointV1,
+  signCheckpointV2,
   validateSignedCheckpointInput,
   verifySessionStartToken,
   verifySessionTokenV1WithRegistry,
+  verifySessionTokenV2WithRegistry,
 } from '@typedcode/shared/checkpoint';
 import type {
   CheckpointPublicKey,
@@ -33,7 +37,11 @@ import type {
   SessionStartToken,
   SessionStartTokenVerificationResult,
   SignedCheckpointEnvelope,
+  SignedCheckpointInput,
   SignedCheckpointPayloadV1,
+  SignedCheckpointPayloadV2,
+  SignedCheckpointServerContext,
+  SignedCheckpointSigner,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
 import { MAX_JSON_BODY_BYTES, readJsonBodyLimited } from './body.js';
@@ -48,7 +56,10 @@ export interface CheckpointEnv {
 }
 
 /** 署名 cp の envelope。種類は検証した token の種類で決まる (#915) */
-type IssuedCheckpointEnvelope = SignedCheckpointEnvelope | SignedEnvelopeV1<SignedCheckpointPayloadV1>;
+type IssuedCheckpointEnvelope =
+  | SignedCheckpointEnvelope
+  | SignedEnvelopeV1<SignedCheckpointPayloadV1>
+  | SignedEnvelopeV1<SignedCheckpointPayloadV2>;
 
 interface SessionRecord {
   /**
@@ -303,17 +314,40 @@ function extractSessionStartToken(parsed: unknown): ExtractedSessionToken | null
 }
 
 /**
- * token をその種類の検証器で検証する (#915)。どちらも registry-only で、戻りの形は同じ (`environment` を含む)。
+ * token をその種類の検証器で検証する (#915)。どれも registry-only で、戻りの形は同じ (`environment` を含む)。
  * 種類 (`sessionTokenSpecOf`) は payload の名乗りで、名乗りと中身の食い違いは検証器が落とす。
+ * `default` を置かない: 発行できる仕様を足して分岐を忘れると、別の仕様に寄らずに型検査が落ちる。
  */
 function verifyTokenBySpec(
   token: ExtractedSessionToken,
   spec: IssuableSpecId,
   registry: readonly CheckpointPublicKey[]
 ): Promise<SessionStartTokenVerificationResult> {
-  return spec === LEGACY_TYPING_PROOF_SPEC_ID
-    ? verifySessionStartToken(token as unknown as SessionStartToken, registry)
-    : verifySessionTokenV1WithRegistry(token, registry);
+  switch (spec) {
+    case LEGACY_TYPING_PROOF_SPEC_ID:
+      return verifySessionStartToken(token as unknown as SessionStartToken, registry);
+    case TYPING_PROOF_SPEC_V1:
+      return verifySessionTokenV1WithRegistry(token, registry);
+    case TYPING_PROOF_SPEC_V2:
+      return verifySessionTokenV2WithRegistry(token, registry);
+  }
+}
+
+/** cp に token の種類と同じ仕様で署名する (#915。`default` を置かない理由は `verifyTokenBySpec` と同じ) */
+function signCheckpointBySpec(
+  spec: IssuableSpecId,
+  input: SignedCheckpointInput,
+  serverContext: SignedCheckpointServerContext,
+  signer: SignedCheckpointSigner
+): Promise<IssuedCheckpointEnvelope> {
+  switch (spec) {
+    case LEGACY_TYPING_PROOF_SPEC_ID:
+      return createSignedCheckpointEnvelope(input, serverContext, signer);
+    case TYPING_PROOF_SPEC_V1:
+      return signCheckpointV1(input, serverContext, signer);
+    case TYPING_PROOF_SPEC_V2:
+      return signCheckpointV2(input, serverContext, signer);
+  }
 }
 
 export async function handleSignCheckpoint(
@@ -367,7 +401,7 @@ export async function handleSignCheckpoint(
       responder.cors()
     );
   }
-  // #915: cp の種類は token の種類で決まる (クライアントに選ばせない)。どちらでもない token は署名を見ずに
+  // #915: cp の種類は token の種類で決まる (クライアントに選ばせない)。どの種類でもない token は署名を見ずに
   // TOKEN_INVALID (下の検証失敗と同じ扱い)。
   const claimedSpec = sessionTokenSpecOf(sessionStartToken);
   const tokenSpec = isIssuableSpecId(claimedSpec) ? claimedSpec : null;
@@ -422,7 +456,7 @@ export async function handleSignCheckpoint(
   // (検証器も verifySessionStartToken を呼ぶので、共有側に age を入れると過去の proof の採点が壊れる)。
   // 未来の issuedAt は弾かない: 作れるのは署名鍵を持つ者だけで、その者は sign API を経由しなくてよい。
   // 判定は KV read より前なので、期限切れの token には KV コストを払わない。
-  // issuedAt が Date.parse で読める文字列であることは、どちらの種類の検証器も確かめ済み
+  // issuedAt が Date.parse で読める文字列であることは、どの種類の検証器も確かめ済み
   const tokenIssuedAtMs = Date.parse(sessionStartToken.payload.issuedAt as string);
   if (Date.now() - tokenIssuedAtMs > SESSION_TOKEN_MAX_AGE_MS) {
     return jsonResponse(
@@ -434,7 +468,7 @@ export async function handleSignCheckpoint(
       responder.cors()
     );
   }
-  // #915: 要求した cp の種類が token の種類と違えば拒否する (v1 token + 新仕様の cp、新仕様の token + v1 の cp)。
+  // #915: 要求した cp の種類が token の種類と違えば拒否する (legacy の token + `@1` の cp、`@1` の token + `@2` の cp など)。
   // 省略は token の種類に従う。token の検証の後・KV read より前。
   if (requested.spec !== undefined && requested.spec !== tokenSpec) {
     return jsonResponse(
@@ -490,7 +524,7 @@ export async function handleSignCheckpoint(
     );
   }
 
-  // #915: 既存の record と token の種類が違えば署名しない。同じ sessionId で両方の種類の token を取ったとき、
+  // #915: 既存の record と token の種類が違えば署名しない。同じ sessionId で複数の種類の token を取ったとき、
   // cp の連鎖 (previousSignedCheckpointHash) と冪等の返却 (lastEnvelope) が種類をまたがないようにする。
   // 項目の無い record は legacy (#915 より前に書かれたもの)。
   if (existing && (existing.proofSpec ?? LEGACY_TYPING_PROOF_SPEC_ID) !== tokenSpec) {
@@ -612,10 +646,7 @@ export async function handleSignCheckpoint(
   try {
     const serverContext = { serverTimestamp, firstSeenAt };
     const checkpointSigner = { keyId: signer.keyId, privateKey: signer.key };
-    envelope =
-      tokenSpec === LEGACY_TYPING_PROOF_SPEC_ID
-        ? await createSignedCheckpointEnvelope(input, serverContext, checkpointSigner)
-        : await signCheckpointV1(input, serverContext, checkpointSigner);
+    envelope = await signCheckpointBySpec(tokenSpec, input, serverContext, checkpointSigner);
   } catch (err) {
     // 内部例外メッセージはクライアントに返さず固定文言にする。詳細はサーバログのみ。
     console.error('[checkpoint] signing failed:', err);
