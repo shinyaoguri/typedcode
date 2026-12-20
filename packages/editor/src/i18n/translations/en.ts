@@ -506,6 +506,7 @@ export const en: TranslationKeys = {
     screenShareStop: 'Screen sharing stopped',
     screenShareResumed: 'Screen sharing resumed',
     screenShareOptOut: 'Screen sharing opt-out selected',
+    screenshotFailed: 'A screenshot could not be taken',
     sessionResumed: 'Session resumed (after reload)',
     examOpened: 'Sealed problem opened (exam started)',
   },

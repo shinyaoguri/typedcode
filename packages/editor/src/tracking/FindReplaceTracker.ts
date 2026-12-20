@@ -101,6 +101,11 @@ export class FindReplaceTracker {
     container.addEventListener('focusout', (e) => this.handleFocusOut(e.target), options);
   }
 
+  /** 欄の文字列の出どころを追えているか。窓を読めなければ、置換の出どころはどれも `unknown` になる */
+  get isTracking(): boolean {
+    return (this.widget?.read() ?? null) !== null;
+  }
+
   dispose(): void {
     this.listeners.abort();
     this.widget?.dispose();

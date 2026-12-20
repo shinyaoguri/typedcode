@@ -505,6 +505,7 @@ export const ja: TranslationKeys = {
     screenShareStop: '画面共有が停止されました',
     screenShareResumed: '画面共有を再開しました',
     screenShareOptOut: '画面共有なしモードを選択しました',
+    screenshotFailed: 'スクリーンショットを撮れませんでした',
     sessionResumed: 'セッションを再開しました（リロード後）',
     examOpened: '封印問題を開封しました（試験開始）',
   },

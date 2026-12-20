@@ -533,6 +533,7 @@ export interface TranslationKeys {
     screenShareStop: string;
     screenShareResumed: string;
     screenShareOptOut: string;
+    screenshotFailed: string;
     sessionResumed: string;
     examOpened: string;
   };

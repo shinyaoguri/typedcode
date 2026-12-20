@@ -11,8 +11,13 @@ import type {
   ScreenShareStartData,
   ScreenShareStopData,
   ScreenShareOptOutData,
+  typingProofV2,
 } from '@typedcode/shared';
-import { ScreenCaptureService, type ScreenCaptureOptions } from '../services/ScreenCaptureService.js';
+import {
+  ScreenCaptureService,
+  type CaptureFailureReason,
+  type ScreenCaptureOptions,
+} from '../services/ScreenCaptureService.js';
 import { ScreenshotStorageService } from '../services/ScreenshotStorageService.js';
 import type { SessionStorageService } from '../services/SessionStorageService.js';
 import { ScreenShareGuide } from '../ui/components/ScreenShareGuide.js';
@@ -54,6 +59,16 @@ export type ScreenshotTrackerEvent =
   | ScreenShareStopEvent
   | ScreenShareOptOutEvent;
 
+/** 共有中の撮影の失敗 (typing-proof@2 だけ。#1143) */
+export interface ScreenshotFailedEvent {
+  type: 'screenshotFailed';
+  data: typingProofV2.ScreenshotFailedDataV2;
+  description: string;
+}
+
+/** 撮影の失敗のコールバック。記録できる仕様のタブが限られるので、ほかのイベントと分けて渡す */
+export type ScreenshotFailureCallback = (event: ScreenshotFailedEvent) => void;
+
 /** スクリーンショットトラッカーコールバック */
 export type ScreenshotTrackerCallback = (event: ScreenshotTrackerEvent) => void;
 
@@ -75,6 +90,7 @@ export class ScreenshotTracker {
   private storageService: ScreenshotStorageService;
   private screenShareGuide: ScreenShareGuide;
   private callback: ScreenshotTrackerCallback | null = null;
+  private failureCallback: ScreenshotFailureCallback | null = null;
   private streamStoppedCallback: StreamStoppedCallback | null = null;
   private state: ScreenshotTrackerState;
   /** callback を付ける前に共有が始まり、開始のイベントをまだ記録していない (#978) */
@@ -87,6 +103,7 @@ export class ScreenshotTracker {
       periodicIntervalMs: options?.periodicIntervalMs,
       focusLostDelayMs: options?.focusLostDelayMs,
       jpegQuality: options?.jpegQuality,
+      onFailure: (captureType, reason) => this.emitFailure(captureType, reason),
     };
 
     this.captureService = new ScreenCaptureService(captureOptions);
@@ -129,6 +146,13 @@ export class ScreenshotTracker {
    */
   setCallback(callback: ScreenshotTrackerCallback): void {
     this.callback = callback;
+  }
+
+  /**
+   * 撮影の失敗のコールバックを設定 (#1143)
+   */
+  setFailureCallback(callback: ScreenshotFailureCallback): void {
+    this.failureCallback = callback;
   }
 
   /**
@@ -465,7 +489,22 @@ export class ScreenshotTracker {
       console.log(`[ScreenshotTracker] Screenshot recorded: ${captureType}`);
     } catch (error) {
       console.error('[ScreenshotTracker] Failed to save screenshot:', error);
+      // 撮れたが残せなかった。画像もチェーンのイベントも無いので、撮れなかったのと同じ
+      if (disposals === this.disposals) this.emitFailure(captureType, 'other');
     }
+  }
+
+  /**
+   * 撮影の失敗を知らせる (#1143)。例外の文面は渡さない。記録が止まっている間 (タブが無い・アイドル停止) は、
+   * 撮れても残さないので、失敗も残さない
+   */
+  private emitFailure(captureType: ScreenshotCaptureType, reason: CaptureFailureReason): void {
+    if (!this.state.captureEnabled) return;
+    this.failureCallback?.({
+      type: 'screenshotFailed',
+      data: { captureType, reason },
+      description: t('events.screenshotFailed'),
+    });
   }
 
   /**
@@ -588,6 +627,7 @@ export class ScreenshotTracker {
     this.storageService.close();
     this.screenShareGuide.hide();
     this.callback = null;
+    this.failureCallback = null;
     this.state.reset();
     console.log('[ScreenshotTracker] Disposed');
   }

@@ -3,8 +3,19 @@
  * 画面キャプチャの取得、権限管理、ストリーム管理を担当
  */
 
-import type { ScreenshotCaptureType, DisplayInfo, ScreenCapturePermissionState } from '@typedcode/shared';
+import type {
+  ScreenshotCaptureType,
+  DisplayInfo,
+  ScreenCapturePermissionState,
+  typingProofV2,
+} from '@typedcode/shared';
 import { DEFAULT_FOCUS_CAPTURE_LIMITS, FocusCaptureLimiter, type FocusCaptureLimits } from './FocusCaptureLimiter.js';
+
+/** 撮影できなかった理由 */
+export type CaptureFailureReason = typingProofV2.ScreenshotFailureReasonV2;
+
+/** 共有中の撮影の失敗を受け取るコールバック (#1143)。撮影の重なりは次の 1 回に合流するので、失敗に数えない */
+export type CaptureFailureCallback = (captureType: ScreenshotCaptureType, reason: CaptureFailureReason) => void;
 
 /** Screen Captureオプション */
 export interface ScreenCaptureOptions {
@@ -18,6 +29,8 @@ export interface ScreenCaptureOptions {
   focusLostIntervalMs?: number;
   /** 離脱の直後・復帰時の撮影の上限 (#724)。デフォルト: 最小間隔 2 秒・1 分 12 枚 */
   focusCaptureLimits?: FocusCaptureLimits;
+  /** 共有中の撮影が失敗したときに呼ぶ */
+  onFailure?: CaptureFailureCallback;
 }
 
 /** キャプチャ結果 */
@@ -40,8 +53,10 @@ export type ScreenCaptureCallback = (
 /** ストリーム停止コールバック */
 export type StreamEndedCallback = () => void;
 
+type CaptureSettings = Required<Omit<ScreenCaptureOptions, 'onFailure'>>;
+
 /** デフォルト設定 */
-const DEFAULT_OPTIONS: Required<ScreenCaptureOptions> = {
+const DEFAULT_OPTIONS: CaptureSettings = {
   jpegQuality: 0.1, // 容量削減のため圧縮率を高める
   periodicIntervalMs: 30000, // 30秒
   focusLostDelayMs: 5000, // 5秒後から繰り返しの撮影を開始
@@ -65,8 +80,9 @@ export class ScreenCaptureService {
   private periodicTimer: number | null = null;
   private focusLostTimer: number | null = null;
 
-  private options: Required<ScreenCaptureOptions>;
+  private options: CaptureSettings;
   private callback: ScreenCaptureCallback | null = null;
+  private onFailure: CaptureFailureCallback | null;
   private streamEndedCallback: StreamEndedCallback | null = null;
   private isCapturing = false;
   /**
@@ -94,6 +110,7 @@ export class ScreenCaptureService {
       focusLostIntervalMs: options?.focusLostIntervalMs ?? DEFAULT_OPTIONS.focusLostIntervalMs,
       focusCaptureLimits: options?.focusCaptureLimits ?? DEFAULT_OPTIONS.focusCaptureLimits,
     };
+    this.onFailure = options?.onFailure ?? null;
     this.focusCaptureLimiter = new FocusCaptureLimiter(this.options.focusCaptureLimits);
     console.log('[ScreenCapture] Initialized with options:', this.options);
   }
@@ -349,18 +366,32 @@ export class ScreenCaptureService {
 
     this.isCapturing = true;
     const generation = this.generation;
+    // どの段で失敗したか。共有が途中で終わったときは、どの段で失敗していても共有の終了が理由
+    let failedStage: CaptureFailureReason = 'frame-unavailable';
+    const reportFailure = (): void => {
+      this.onFailure?.(captureType, generation === this.generation ? failedStage : 'share-ended');
+    };
 
     try {
-      const frameResult = await this.captureFrame();
-      if (!frameResult) {
+      const displayInfo = this.drawFrame();
+      if (!displayInfo) {
+        reportFailure();
         return { success: false, error: 'Failed to capture frame' };
       }
 
-      const { blob, displayInfo } = frameResult;
+      failedStage = 'encode-failed';
+      const blob = await this.encodeFrame();
+      if (!blob) {
+        reportFailure();
+        return { success: false, error: 'Failed to encode frame' };
+      }
+
+      failedStage = 'other';
       const imageHash = await this.computeImageHash(blob);
 
       if (generation !== this.generation) {
         console.log(`[ScreenCapture] Discarded (${captureType}): the share ended while capturing`);
+        reportFailure();
         return { success: false, error: 'Screen share ended while capturing' };
       }
 
@@ -380,6 +411,7 @@ export class ScreenCaptureService {
     } catch (error) {
       const err = error as Error;
       console.error('[ScreenCapture] Capture failed:', err.message);
+      reportFailure();
       return { success: false, error: err.message };
     } finally {
       // 世代が進んでいれば、撮影中の印は次の共有のもの。前の共有の撮影が終わっても触らない
@@ -442,12 +474,9 @@ export class ScreenCaptureService {
   }
 
   /**
-   * MediaStreamからフレームをキャプチャしてJPEGに変換
+   * MediaStreamの現在のフレームをキャンバスに描画。フレームを取れなければ null
    */
-  private async captureFrame(): Promise<{
-    blob: Blob;
-    displayInfo: DisplayInfo;
-  } | null> {
+  private drawFrame(): DisplayInfo | null {
     if (!this.mediaStream || !this.videoElement || !this.canvas || !this.ctx) {
       return null;
     }
@@ -471,21 +500,21 @@ export class ScreenCaptureService {
     // 現在のフレームをキャンバスに描画
     this.ctx.drawImage(this.videoElement, 0, 0, width, height);
 
-    // JPEGに変換
-    const blob = await new Promise<Blob | null>((resolve) => {
-      this.canvas!.toBlob((b) => resolve(b), 'image/jpeg', this.options.jpegQuality);
-    });
-
-    if (!blob) return null;
-
-    const displayInfo: DisplayInfo = {
+    return {
       width,
       height,
       devicePixelRatio: window.devicePixelRatio,
       displaySurface: settings.displaySurface as string | undefined,
     };
+  }
 
-    return { blob, displayInfo };
+  /**
+   * キャンバスに描画したフレームをJPEGに変換。変換できなければ null
+   */
+  private encodeFrame(): Promise<Blob | null> {
+    return new Promise((resolve) => {
+      this.canvas!.toBlob((blob) => resolve(blob), 'image/jpeg', this.options.jpegQuality);
+    });
   }
 
   /**
@@ -547,6 +576,7 @@ export class ScreenCaptureService {
     this.stopPeriodicCapture();
     this.cleanup();
     this.callback = null;
+    this.onFailure = null;
     this.permissionState = 'prompt';
 
     console.log('[ScreenCapture] Service disposed');
