@@ -17,24 +17,35 @@ let detector: CopyDetector;
 
 beforeEach(() => {
   document.body.innerHTML = `
-    <div id="editor"><div class="monaco-editor" id="code">
-      <div class="native-edit-context"></div>
-      <div class="find-widget"><div class="find-part"><textarea></textarea></div><div class="replace-part"><textarea></textarea></div></div>
-      <div class="peekview-widget"><div class="monaco-editor"><div class="native-edit-context"></div></div></div>
+    <div id="editor"><div class="monaco-editor">
+      <div class="overflow-guard" id="code">
+        <div class="native-edit-context"></div>
+        <textarea class="inputarea"></textarea>
+        <div class="overlayWidgets">
+          <div class="find-widget"><div class="find-part"><textarea></textarea></div><div class="replace-part"><textarea></textarea></div></div>
+          <div class="quick-input-widget"><input type="text"></div>
+          <div class="peekview-widget"><div class="monaco-editor"><div class="overflow-guard"><div class="native-edit-context"></div></div></div></div>
+        </div>
+      </div>
+      <div class="overflowingContentWidgets">
+        <div class="monaco-hover"><div class="monaco-tokenized-source"></div></div>
+        <div class="rename-box"><input type="text"></div>
+      </div>
     </div></div>`;
   calls = [];
   position = { lineNumber: 2, column: 7 };
   detector = new CopyDetector(
     {
       getContainerDomNode: () => el('#editor'),
-      getDomNode: () => el('#code'),
       getPosition: () => ({ ...position }) as never,
     },
     (copied) => calls.push(copied)
   );
 });
 
+/** コードの入力要素 (EditContext の div と、それが無いブラウザの textarea) */
 const CODE = '#code > .native-edit-context';
+const CODE_TEXTAREA = '#code > .inputarea';
 
 function el(selector: string): HTMLElement {
   return document.querySelector<HTMLElement>(selector)!;
@@ -61,8 +72,11 @@ function dispatch(type: 'copy' | 'cut', target: HTMLElement, text: string, then?
 }
 
 describe('CopyDetector', () => {
-  it('reports the text that the editor put on the clipboard for a copy', () => {
-    dispatch('copy', el(CODE), 'int a;\n');
+  it.each([
+    ['the EditContext', CODE],
+    ['the textarea', CODE_TEXTAREA],
+  ])('reports the text that the editor put on the clipboard for a copy in %s of the code', (_label, selector) => {
+    dispatch('copy', el(selector), 'int a;\n');
 
     expect(calls).toEqual([{ text: 'int a;\n', position: { lineNumber: 2, column: 7 } }]);
   });
@@ -93,9 +107,13 @@ describe('CopyDetector', () => {
     expect(calls).toEqual(['edit']);
   });
 
+  // 欄の既定のコピーでは、イベントの中のデータは空で、元々知らせない。書いてあっても知らせないことを見る
   it.each([
     ['the find input', '.find-part textarea'],
     ['the replace input', '.replace-part textarea'],
+    ['the input of the command palette', '.quick-input-widget input'],
+    ['the input that renames a symbol', '.rename-box input'],
+    ['the text of a hover', '.monaco-tokenized-source'],
     ['an editor opened inside the editor', '.peekview-widget .native-edit-context'],
   ])('reports neither a copy nor a cut made in %s', (_label, selector) => {
     dispatch('copy', el(selector), 'OUTSIDE');

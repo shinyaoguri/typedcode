@@ -43,16 +43,21 @@ let recordPendingCut: () => void;
 
 beforeAll(() => {
   // index.html と同じ包含関係: エディタ領域 (.workbench) の中に Monaco のコンテナ (#editor。中に入力要素の
-  // EditContext の div / textarea と、検索・置換ウィジェット) とターミナルがある。フォームはエディタ領域の外。
+  // EditContext の div / textarea と、検索・置換ウィジェットとコマンドパレット) とターミナルがある。フォームはエディタ領域の外。
   // 検索・置換ウィジェットの形は monaco-editor 0.57 の findWidget.js (.find-part / .replace-part の中に textarea.input)
   document.body.innerHTML = `
     <main class="workbench">
       <div class="editor-container">
-        <div id="editor"><div class="monaco-editor"><div class="view-lines"></div><div class="native-edit-context" tabindex="0"></div>
-          <div class="editor-widget find-widget visible">
-            <div class="find-part"><div class="monaco-findInput"><textarea class="input" aria-label="Find"></textarea></div></div>
-            <div class="replace-part"><div class="monaco-findInput"><textarea class="input" aria-label="Replace"></textarea></div></div>
-          </div>
+        <div id="editor"><div class="monaco-editor"><div class="overflow-guard">
+          <div class="native-edit-context" tabindex="0"></div><div class="view-lines"></div>
+          <div class="overlayWidgets">
+            <div class="editor-widget find-widget visible">
+              <div class="find-part"><div class="monaco-findInput"><textarea class="input" aria-label="Find"></textarea></div></div>
+              <div class="replace-part"><div class="monaco-findInput"><textarea class="input" aria-label="Replace"></textarea></div></div>
+            </div>
+            <div class="quick-input-widget"><input class="input" type="text"></div>
+          </div></div>
+          <div class="overflowingContentWidgets"><div class="rename-box"><input class="rename-input" type="text"></div></div>
         </div></div>
       </div>
       <div id="terminal-panel">
@@ -66,7 +71,6 @@ beforeAll(() => {
     editor: {
       getPosition: () => ({ lineNumber: 1, column: 1 }),
       getContainerDomNode: () => editorContainer,
-      getDomNode: () => editorContainer.firstElementChild,
       getModel: () => ({ getEOL: () => eol }),
       // ドロップをコードに入れる側 (app-ui の externalTextDrop.ts) の分。ここでは記録だけを見るので、何も入れない
       createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
@@ -123,7 +127,11 @@ function pasteInto(target: HTMLElement, text: string): void {
 function dropInto(target: HTMLElement, text: string, file?: File): void {
   // happy-dom の DragEvent は素の Event で dataTransfer を持たないので、ブラウザと同じ形に足す
   const event = new DragEvent('drop', { bubbles: true, cancelable: true });
-  const dataTransfer = { getData: (format: string) => (format === 'text' ? text : ''), files: file ? [file] : [] };
+  const dataTransfer = {
+    getData: (format: string) => (format === 'text' ? text : ''),
+    files: file ? [file] : [],
+    types: file ? ['Files'] : ['text/plain'],
+  };
   Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
   target.dispatchEvent(event);
 }
@@ -209,6 +217,27 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
     });
   });
 
+  // #1244: コマンドパレットの入力欄に入れた文字列は、コードに入らない
+  it.each(['typing-proof@1', 'typing-proof@2'])(
+    'records no code event when external text is pasted into the command palette input of a %s tab',
+    (spec) => {
+      proofSpec = spec;
+
+      pasteInto(el('.quick-input-widget input'), 'EXTERNAL_COMMAND');
+
+      expect(record).not.toHaveBeenCalled();
+    }
+  );
+
+  // 名前の変更は、決定すると欄の文字列がコードに入る
+  it('records a paste into the input that renames a symbol as externalInput / insertFromPaste', () => {
+    pasteInto(el('.rename-input'), 'EXTERNAL_NAME');
+
+    expect(record.mock.calls.map(([event]) => event)).toEqual([
+      expect.objectContaining({ type: 'externalInput', inputType: 'insertFromPaste', data: 'EXTERNAL_NAME' }),
+    ]);
+  });
+
   // #1143: typing-proof@2 のタブでは、実行した置換が出どころを持つので、貼っただけの文字列は外部入力にしない
   it('records no code event when external text is pasted into the replace input of a typing-proof@2 tab', () => {
     proofSpec = 'typing-proof@2';
@@ -241,6 +270,7 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
   it.each([
     ['find', '.find-part textarea'],
     ['replace', '.replace-part textarea'],
+    ['command palette', '.quick-input-widget input'],
   ])('does not launder external text copied or cut from the %s input into an internal paste', (_label, selector) => {
     pasteInto(el(selector), 'LAUNDERED_VIA_WIDGET');
     record.mockClear();
@@ -313,6 +343,27 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
     dropInto(el('.replace-part textarea'), 'DROPPED_REPLACEMENT');
 
     expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromDrop' });
+  });
+
+  // #1244: コマンドパレットの入力欄に落とした文字列は、コードではなく欄に入る
+  it.each(['typing-proof@1', 'typing-proof@2'])(
+    'records no code event when text is dropped on the command palette input of a %s tab',
+    (spec) => {
+      proofSpec = spec;
+
+      dropInto(el('.quick-input-widget input'), 'DROPPED_COMMAND');
+
+      expect(record).not.toHaveBeenCalled();
+    }
+  );
+
+  it('records a template file drop on the command palette like one on the code', () => {
+    const file = new File(['name: t'], 'template.yaml', { type: 'application/x-yaml' });
+
+    dropInto(el('.quick-input-widget input'), '', file);
+
+    expect(handleTemplateDrop).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(1);
   });
 
   it('records no code event for a drop outside the editor area', () => {

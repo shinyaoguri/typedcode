@@ -8,12 +8,19 @@ import {
   readFolderFile,
   tab,
 } from './helpers/author.js';
-import { DROP_TARGET, STANDARD_DROP_TARGET, externalTextDrag, type Point } from './helpers/externalTextDrag.js';
+import {
+  DROP_TARGET,
+  STANDARD_DROP_TARGET,
+  centerOf,
+  externalTextDrag,
+  type Point,
+} from './helpers/externalTextDrag.js';
 
 /**
  * `/author` の Monaco へ、外から文字列をドロップしたときに入る文字列 (#1167)。落とした位置に**そのままの文字列**が入り
  * (Monaco の標準のドロップは末尾に `$0` を付け、`$`・`}`・`\` の前に `\` を足す)、保存したファイルも同じ内容になる。
- * undo 1 回で戻ること、分割した右の群でも同じこと、落とす先の表示が出て消えることも見る。
+ * undo 1 回で戻ること、分割した右の群でも同じこと、落とす先の表示が出て消えること、コマンドパレットの入力欄に落とすと
+ * 文書ではなく欄に入ること (#1244) も見る。
  *
  * 入れる処理は editor と同じ部品 (packages/app-ui/src/externalTextDrop.ts)。記録との順番と読み取り専用の間の扱いは
  * editor だけの話なので external-text-drop.spec.ts が見る。ドロップは CDP で起こす (OS のアプリからの実機のドラッグと
@@ -97,4 +104,19 @@ test('/author: 分割した右の群でも、落とす先が表示されてそ�
   await drag(at, 'dragOver', 'drop');
   await expect.poll(() => text(page)).toBe('aif (x) { y; }bc\n');
   await expect(targets(1)).toHaveCount(0);
+});
+
+test('/author: コマンドパレットの入力欄に落とした文字列は欄に入り、文書は変わらない', async ({ page }) => {
+  await openAuthorFolder(page, FOLDER, FILES);
+  await openFromExplorer(page, SOLUTION, 'solution');
+  await editorGroup(page, 0).locator('.view-line').first().click();
+  await page.keyboard.press('F1');
+  const input = editorGroup(page, 0).locator('.quick-input-widget input[type="text"]');
+  await expect(input).toHaveValue('>');
+
+  const drag = await externalTextDrag(page, 'DROPPED');
+  await drag(await centerOf(input), 'dragEnter', 'dragOver', 'drop');
+  await expect(input).toHaveValue('>DROPPED');
+  expect(await text(page)).toBe('abc\n');
+  await expect(tab(page, SOLUTION)).toHaveAttribute('data-dirty', 'false');
 });

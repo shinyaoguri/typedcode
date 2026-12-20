@@ -13,7 +13,7 @@
  */
 
 import type * as monaco from 'monaco-editor';
-import { isInFindWidget } from '@typedcode/app-ui/find-widget';
+import { isInEditorOverlay } from '@typedcode/app-ui/find-widget';
 import type { CursorPosition } from '@typedcode/shared';
 
 export interface CopiedText {
@@ -22,7 +22,7 @@ export interface CopiedText {
   position: CursorPosition | null;
 }
 
-type CopySource = Pick<monaco.editor.ICodeEditor, 'getContainerDomNode' | 'getDomNode' | 'getPosition'>;
+type CopySource = Pick<monaco.editor.ICodeEditor, 'getContainerDomNode' | 'getPosition'>;
 
 interface PendingCut {
   event: ClipboardEvent;
@@ -60,17 +60,12 @@ export class CopyDetector {
   }
 
   /**
-   * コードの入力欄から起きたか。コンテナの中でも、次の 2 つは外部の文字列を持ちうるので拾わない。拾うと、それを内部の
-   * 貼り付けに見せられる (#732 と同じ洗浄の経路)
-   * - 検索・置換の窓の入力欄
-   * - 定義を覗く窓など、中に開いた別のエディタ (ライブラリの型定義を表示する)
+   * コードの入力欄から起きたか。コンテナの中でも、コードに重なって出る部品 (検索・置換の窓やコマンドパレットの欄・ホバーの
+   * 説明・定義を覗く窓の中のエディタなど) は、外部の文字列を持ちうるので拾わない。拾うと、それを内部の貼り付けに見せられる
+   * (#732 と同じ洗浄の経路)
    */
   private isFromCode(target: EventTarget | null): boolean {
-    return (
-      target instanceof Element &&
-      target.closest('.monaco-editor') === this.editor.getDomNode() &&
-      !isInFindWidget(target)
-    );
+    return !isInEditorOverlay(target, this.editor.getContainerDomNode());
   }
 
   private report({ event, position }: PendingCut): void {

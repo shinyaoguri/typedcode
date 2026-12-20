@@ -7,7 +7,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * エディタの外から文字列をコードへドロップしたときの、入る文字列と記録 (#1167)。落とした位置に**そのままの文字列**が
  * 入り (Monaco の標準のドロップは末尾に `$0` を付け、`$`・`}`・`\` の前に `\` を足す)、これまでどおり
  * `externalInput` / `insertFromDrop` の 1 件がコードの編集より先に記録され、export した証明が verify-cli を通る。
- * undo 1 回で戻ること、落とす先の表示、読み取り専用の間は入らないことも見る。
+ * undo 1 回で戻ること、行番号の余白と最終行より下に落としたときの位置、落とす先の表示、読み取り専用の間は入らないことも見る。
  *
  * ドロップは CDP (`Input.dispatchDragEvent`) で起こす。OS のアプリからの実機のドラッグと Safari では確かめていない。
  * エディタの中のドラッグでの移動・複製と、ドロップの編集の原因は monaco-edit-reasons.spec.ts、ファイルのドロップは
@@ -93,6 +93,20 @@ test('記号・改行・タブを含むコードも落としたとおりに入�
     await page.keyboard.press(undo);
     await expect.poll(() => content(app), { message: 'undo the drop at once' }).toBe('abc');
   }
+});
+
+test('行番号の余白に落とすとその行の先頭に、最終行より下の空白に落とすと最終行の末尾に入る', async ({ page }) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.typeCode('abc\ndef');
+
+  const { x, y } = await afterFirstCharacter(page);
+  const editor = (await page.locator('#editor').boundingBox())!;
+  const drag = await externalTextDrag(page, 'DROPPED');
+  await drag({ x: editor.x + 15, y }, 'dragEnter', 'dragOver', 'drop');
+  await expect.poll(() => content(app)).toBe('DROPPEDabc\ndef');
+  await drag({ x, y: editor.y + editor.height - 40 }, 'dragEnter', 'dragOver', 'drop');
+  await expect.poll(() => content(app)).toBe('DROPPEDabc\ndefDROPPED');
 });
 
 test('落とす先の表示は、落とさずにエディタの外へ出ると消え、コードは変わらない', async ({ page }) => {
