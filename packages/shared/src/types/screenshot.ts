@@ -44,7 +44,7 @@ export interface StoredScreenshot {
   timestamp: number; // キャプチャ時刻
   createdAt: number; // Date.now()
   displayInfo: DisplayInfo;
-  eventSequence: number; // 対応するハッシュチェーンイベントのsequence
+  eventSequence: number; // 使わない。いつも 0 (イベントとの対応は imageHash で引く)
 }
 
 /** SessionStorageService用スクリーンショットレコード（sessionId付き） */

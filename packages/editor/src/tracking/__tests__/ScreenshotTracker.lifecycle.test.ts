@@ -3,7 +3,7 @@
  * ScreenshotTracker の画面共有ライフサイクルのテスト (#931)。
  *
  * 画面共有の開始・再開・停止・オプトアウトと撮影は、どれもハッシュチェーンのイベントとして記録される。
- * 共有を始められなかったときにイベントを出さないこと、出すイベントの種類・理由・紐づけ (eventSequence) が
+ * 共有を始められなかったときにイベントを出さないこと、出すイベントの種類・理由・画像との対応 (imageHash) が
  * 正しいことを確かめる。撮影 (getDisplayMedia)・ストレージ・ガイド UI は本題でないので差し替える。
  */
 
@@ -256,14 +256,13 @@ describe('ScreenshotTracker capture recording', () => {
     return ctx;
   }
 
-  it('links the saved screenshot to the last recorded event sequence and reports its storage key', async () => {
-    const { tracker, capture, events } = await attached();
-    tracker.setLastEventSequence(41);
+  it('records the same image hash in the saved screenshot and in the event, with its storage key', async () => {
+    const { capture, events } = await attached();
 
     await shoot(capture, 'periodic');
 
     expect(storage.save).toHaveBeenCalledWith(
-      expect.objectContaining({ imageHash: 'b'.repeat(64), captureType: 'periodic', eventSequence: 41 })
+      expect.objectContaining({ imageHash: 'b'.repeat(64), captureType: 'periodic', eventSequence: 0 })
     );
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({

@@ -844,7 +844,7 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 ├── README.ja.md             // 同 (ja)
 ├── tab-switches.json        // 切替が 1 件以上あるときのみ
 └── screenshots/             // ZIP の proof のどれかが撮影を記録している場合のみ
-    ├── screenshot_<seq6>_<ts>.jpg
+    ├── screenshot_000000_<ts>.jpg
     ├── ...
     └── manifest.json
 ```
@@ -854,6 +854,7 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 - `tab-switches.json` は今のセッションの切替の履歴で、追記順に並ぶ (#401)。IndexedDB の `tabSwitches` は sessionId で引き、リロード (sessionStorage の控え) でもブラウザのタブを閉じて再開 (IndexedDB) でも同じ履歴に戻る。控えが別のセッションのもの (最後のタブを閉じてからリロードすると、開いたタブが無いので新しいセッションになる) なら持ち越さない。同じセッションの中の操作 (タブを閉じる・テンプレートの取り込み) では履歴を空にしないので、閉じたタブへの切替も残る (#891)
 - `<base>_problem.md` (#778) は、授業・課題 (`/class` / `/assignment`) で `.tcclass` から問題を読み込んだタブだけに入る。中身は配布ファイルのその問題の `statement` をそのまま UTF-8 で書いたもの。名前は proof と同じ base・同じ番号 (`<base>_proof_N.json` なら `<base>_problem_N.md`。shared の `planExportFilenames`)。問題文は editor の `ClassProblemStore` (filename キー) から引くので、読み込んだ後に改名したタブには入らない。`tab-switches.json` と同じくチェーン外の平文で、proof JSON にもハッシュにも入らず、どの検証器も読まない (ソースの候補からも外す。§5.2.1)。試験 (`/exam`) と練習には入れない。ZIP の README の一覧には「証明の対象外」として載る
 - `screenshots/` に入るのは、その ZIP の proof のどれかが `screenshotCapture` に記録した `imageHash` を持つ画像だけで、`manifest.json` の entry も同じ範囲 (#1181)。どの proof にも撮影の記録が無ければ、画像も `manifest.json` も入らない。撮影はそのとき開いている全タブに記録され、画像はセッションで 1 つの置き場 (IndexedDB) に入るので、閉じたタブだけが記録した画像は入れない (入れると裏付けの無い画像になり、検証器が tampered にする)。端末に残した画像は消さず、タブを開き直せば次の export から入る。画像は撮影の記録の `storageKey` (端末の画像の主キー) で引き、`imageHash` が記録と一致するものだけを入れるので、前のセッションで閉じて開き直したタブの以前の画像も入る (#1215)。画像と `manifest.json` は 1 回の読み取りから作り、撮影の時刻 (`createdAt`) の順に並べる。画面が変わらず同じハッシュの撮影が複数あれば、proof が記録した撮影は全部入る。ファイル名が重なるときは 2 つ目から末尾に `_2`, `_3`, … を付ける
+- 画像と proof のイベントの対応は `imageHash` だけで引く (entry の `imageHash` と、`screenshotCapture` の `data.imageHash`)。1 枚の画像は開いているタブそれぞれの proof に別の番号のイベントとして記録されるので、entry の `eventSequence` は対応を表せない。この項目とファイル名の番号はいつも 0 で、どの検証器も使わない (#1236)
 
 #### 5.2.1. 提出物の対応規則と比較 (#293)
 
