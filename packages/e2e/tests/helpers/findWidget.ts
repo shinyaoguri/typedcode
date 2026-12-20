@@ -1,8 +1,9 @@
 import { expect, type Locator } from '@playwright/test';
 import type { EditorApp } from './app.js';
+import { centerOf, externalTextDrag } from './externalTextDrag.js';
 
 /**
- * Monaco の検索・置換の窓を実キーとクリックで動かす操作 (find-replace-recording.spec.ts と
+ * Monaco の検索・置換の窓を実キー・クリック・ドロップで動かす操作 (find-replace-recording.spec.ts・find-widget-drop.spec.ts・
  * replace-source-across-tabs.spec.ts が使う)。窓は全タブで 1 つを共有し、タブを切り替えても開いたまま残る。
  */
 
@@ -13,11 +14,13 @@ export class FindWidget {
   private readonly widget: Locator;
   readonly search: Locator;
   readonly replace: Locator;
+  readonly closeButton: Locator;
 
   constructor(private readonly app: EditorApp) {
     this.widget = app.page.locator('.monaco-editor .find-widget');
     this.search = this.widget.locator('.find-part textarea.input');
     this.replace = this.widget.locator('.replace-part textarea.input');
+    this.closeButton = this.widget.locator('.codicon-widget-close');
   }
 
   async open(): Promise<void> {
@@ -48,6 +51,13 @@ export class FindWidget {
   async pasteInto(input: Locator, text: string): Promise<void> {
     await this.app.page.evaluate((t) => navigator.clipboard.writeText(t), text);
     await this.pasteClipboardInto(input, text);
+  }
+
+  /** 外部由来の文字列を欄の中央に落とす。入ったことを値で確かめる */
+  async dropInto(input: Locator, text: string): Promise<void> {
+    const drag = await externalTextDrag(this.app.page, text);
+    await drag(await centerOf(input), 'dragEnter', 'dragOver', 'drop');
+    await expect(input).toHaveValue(text);
   }
 
   /** いまのクリップボードの中身 (`expected`) を欄に実ペーストする。貼れたことを値で確かめる */

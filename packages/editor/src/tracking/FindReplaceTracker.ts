@@ -18,6 +18,7 @@
  */
 
 import type * as monaco from 'monaco-editor';
+import { isInFindWidgetReplaceInput, isInFindWidgetSearchInput } from '@typedcode/app-ui/find-widget';
 import { typingProofV2, type RecordEventInput } from '@typedcode/shared';
 import { recordsFindReplace, type TabProofSpec } from '../config/proofSpec.js';
 import { externalPasteEvent } from './externalPaste.js';
@@ -29,7 +30,6 @@ import {
   type FindWidgetPort,
   type FindWidgetState,
 } from './findController.js';
-import { isInFindWidgetReplaceInput, isInFindWidgetSearchInput } from './findWidgetInput.js';
 
 export interface FindReplaceTrackerOptions {
   /** 貼った・落とした文字列が、このセッションの中のものか (`SessionContentRegistry`) */
@@ -226,9 +226,10 @@ export class FindReplaceTracker {
     if (!field || !isTextField(event.target)) return;
     const { value } = event.target;
     const { transfer } = this;
-    this.transfer = null;
-
     const { inputType = '', data = null } = event as Partial<InputEvent>;
+    // 欄から欄へ引くと、ドロップのイベントの後、元の欄から消した `input` が、落とした欄の `input` より先に届く
+    if (inputType !== 'deleteByDrag') this.transfer = null;
+
     if (TRANSFER_INPUT_TYPES.has(inputType)) {
       // 文字列を読めなかった貼り付けは、外からのものとして扱う
       field.insert(value, transfer?.origin ?? 'pasted', transfer?.text ?? null, transfer?.recordedIn);

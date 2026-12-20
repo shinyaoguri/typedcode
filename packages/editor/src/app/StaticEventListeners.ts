@@ -8,7 +8,7 @@ import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode
 import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
 import { unknownEdit } from '../editor/unknownEdit.js';
 import { CopyDetector, type CopiedText } from '../tracking/CopyDetector.js';
-import { InputDetector } from '../tracking/InputDetector.js';
+import { InputDetector, type InputDetectorOptions } from '../tracking/InputDetector.js';
 import { externalPasteEvent } from '../tracking/externalPaste.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
 import { routePasteCommandThroughPasteEvent } from '../tracking/pasteCommand.js';
@@ -288,13 +288,15 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     });
   };
 
-  // 置換の編集に、置換の文字列の出どころを残せるか (#1143)。残せるタブでは、置換欄へ貼った時点では記録しない。検索の
-  // 窓を読めないときは出どころが `unknown` になるので、今までどおり貼った時点で記録する (どこにも残らないのを避ける)。
-  // 貼ったタブと違うタブで置換したときの記録は `FindReplaceTracker` がする (#1195)
+  // 置換の編集に、置換の文字列の出どころを残せるか (#1143)。残せるタブでは、置換欄へ貼った・落とした時点では記録しない。
+  // 検索の窓を読めないときは出どころが `unknown` になるので、その時点で記録する (どこにも残らないのを避ける)。
+  // 貼った・落としたタブと違うタブで置換したときの記録は `FindReplaceTracker` がする (#1195)
   const recordsReplacementSource = (): boolean => {
     const proof = ctx.tabManager?.getActiveProof();
     return !!proof && recordsFindReplace(proof.spec) && ctx.trackers.findReplace.isTracking;
   };
+  const ignoreTarget: InputDetectorOptions['ignoreTarget'] = (eventType, target) =>
+    ignoreFindWidgetInput(eventType, target, recordsReplacementSource());
 
   // paste は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
   // 入力要素 (EditContext の div か textarea) でコンテナの子孫になる。document.body で拾うと、ターミナル
@@ -302,9 +304,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   // 記録してしまう (stdin は terminalInput の経路で別に記録される)。
   // コンテナの中でも、検索・置換ウィジェットの検索欄への paste はコードを変えないので拾わない。置換欄への
   // paste は「すべて置換」でコードに入りうるので拾う。詳細は findWidgetInput.ts (#732)
-  new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], {
-    ignoreTarget: (eventType, target) => ignoreFindWidgetInput(eventType, target, recordsReplacementSource()),
-  });
+  new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], { ignoreTarget });
   // メニューとコマンドパレットからの貼り付けは、そのままだと paste イベントを起こさず、上の検出器に届かない (#1219)
   routePasteCommandThroughPasteEvent();
   // コピーと切り取りは、コードの入力欄からのものだけを拾う。切り取りの記録は、本文から消す編集より前に並べる
@@ -312,10 +312,10 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   ctx.editorController.setRecordPendingCutCallback(() => copyDetector.reportPendingCut());
   // drop はファイルのドロップを受け付けている領域 (editorArea = .workbench。テンプレートの取込とオーバーレイの
   // 範囲) で拾う。検出漏れは証明の信頼性を下げるので、Monaco の外への drop も外部入力として残す。
-  // 1 つの検出器だけが drop を聞くので、Monaco の中への drop も 1 回だけ記録される
-  new InputDetector(editorArea instanceof HTMLElement ? editorArea : ctx.editor.getContainerDomNode(), onDetected, [
-    'drop',
-  ]);
+  // 1 つの検出器だけが drop を聞くので、Monaco の中への drop も 1 回だけ記録される。検索・置換ウィジェットの欄への
+  // drop はコードではなく欄に入るので、paste と同じ規則で拾う (#1217)
+  const dropZone = editorArea instanceof HTMLElement ? editorArea : ctx.editor.getContainerDomNode();
+  new InputDetector(dropZone, onDetected, ['drop'], { ignoreTarget });
   // Monaco の中への文字列のドロップをコードに入れる。上の検出器が記録するドロップだけが入るように、一緒に付ける (#1167)
   attachExternalTextDrop(ctx.editor);
 
