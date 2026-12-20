@@ -5,8 +5,9 @@
  * 封印・読み取り・鍵の判定・復号は `examPackageV1.ts` の版によらない手順を使う。core の形・packageHash・署名の式は
  * `specs/typingProofV2/examPackage.ts` が正本。
  *
- * 使うのは typing-proof@2 の検証器の問題束縛と、公式の Web・CLI の読み込み (#1141)。shared の入口からは読み取りだけを出す。/author の書き出しと editor の取込は #1144。
- * **形はまだ凍結していない** (理由は `specs/typingProofV2/examPackage.ts`) ので、配布するファイルを作らないこと。
+ * 使うのは、検証器の問題束縛と公式の Web・CLI の読み込み (#1141) と、/author の書き出し・editor の取込 (#1144)。
+ * **形はまだ凍結していない** (理由は `specs/typingProofV2/examPackage.ts`) ので、書き出しと取込は dev の上書きのときだけ
+ * 通し、配布するファイルを作らないこと。
  */
 
 import { EXAM_AUTHORITY_KEYS, type ExamAuthorityKey } from '../examAuthorityKeys/index.js';

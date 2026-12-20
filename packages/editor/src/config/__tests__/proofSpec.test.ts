@@ -2,8 +2,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   decideNewTabProofSpec,
+  isExamPackageV2Enabled,
   isLegacyWritingEnabled,
   parseProofSpecOverride,
+  resolveExamTokenSpec,
   resolveNewTabProofSpec,
 } from '../proofSpec.js';
 
@@ -25,6 +27,12 @@ describe('decideNewTabProofSpec', () => {
   it('keeps an exam-package@1 tab on typing-proof@1 when the dev override says typing-proof@2', () => {
     expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@1', devOverride: 'typing-proof@2' })).toBe(
       'typing-proof@1'
+    );
+  });
+
+  it('records an exam-package@2 exam as typing-proof@2 whatever the dev override says (#1144)', () => {
+    expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@2', devOverride: 'typing-proof@1' })).toBe(
+      'typing-proof@2'
     );
   });
 
@@ -88,5 +96,44 @@ describe('isLegacyWritingEnabled (#937 / #916 decision 3)', () => {
   it('is on only when the dev override makes new tabs legacy', () => {
     window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
     expect(isLegacyWritingEnabled()).toBe(true);
+  });
+});
+
+describe('isExamPackageV2Enabled (#1144)', () => {
+  afterEach(() => window.localStorage.removeItem('typedcode.dev.proofSpec'));
+
+  it('is off unless new tabs are typing-proof@2, so production never opens the unfrozen format', () => {
+    expect(isExamPackageV2Enabled()).toBe(false);
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
+    expect(isExamPackageV2Enabled()).toBe(false);
+  });
+
+  it('is on while the dev override makes new tabs typing-proof@2', () => {
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2');
+    expect(isExamPackageV2Enabled()).toBe(true);
+  });
+});
+
+describe('resolveExamTokenSpec (#1144)', () => {
+  afterEach(() => window.localStorage.removeItem('typedcode.dev.proofSpec'));
+
+  it.each([null, 1, 2] as const)(
+    'asks for a session-token@1 where exam-package@2 cannot be opened, even when new tabs are legacy (package version: %s)',
+    (version) => {
+      const byDefault = resolveExamTokenSpec(version);
+      window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
+
+      expect([byDefault, resolveExamTokenSpec(version)]).toEqual(['typing-proof@1', 'typing-proof@1']);
+    }
+  );
+
+  it('follows the version of the chosen package where both can be opened, and expects @2 before one is chosen', () => {
+    window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2');
+
+    expect([resolveExamTokenSpec(1), resolveExamTokenSpec(2), resolveExamTokenSpec(null)]).toEqual([
+      'typing-proof@1',
+      'typing-proof@2',
+      'typing-proof@2',
+    ]);
   });
 });

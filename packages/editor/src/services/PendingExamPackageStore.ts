@@ -9,14 +9,14 @@
  * 保存領域は書き換えられるので、解錠のときにもう一度確かめる (`ExamStartGate`)。
  */
 
-import { parseExamPackageV1, type ExamPackageFileV1 } from '@typedcode/shared';
 import { pendingExamPackageKey } from '../core/storageKeys.js';
 import type { StorageNamespace } from '../core/workspace.js';
+import { parseSealedExamPackage, type SealedExamPackage } from './sealedExamPackage.js';
 
 /** 選んだ問題パッケージ (封印されたまま) と、画面に出すファイル名 */
 export interface PickedExamPackage {
   filename: string;
-  file: ExamPackageFileV1;
+  file: SealedExamPackage;
 }
 
 export const PendingExamPackageStore = {
@@ -40,7 +40,7 @@ export const PendingExamPackageStore = {
       const raw = sessionStorage.getItem(pendingExamPackageKey());
       if (!raw) return null;
       const { filename, file } = JSON.parse(raw) as { filename?: unknown; file?: unknown };
-      const parsed = parseExamPackageV1(file);
+      const parsed = parseSealedExamPackage(file);
       return parsed.ok ? { filename: String(filename ?? ''), file: parsed.file } : null;
     } catch {
       return null;

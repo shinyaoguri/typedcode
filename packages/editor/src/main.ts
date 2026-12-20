@@ -34,7 +34,6 @@ import {
   type ExamSessionContext,
   type ExamBundleProblem,
   type ExamPackageManifest,
-  type ExamPackageFileV1,
   type HumanAttestationEventData,
   type ClassPackage,
   type RecordEventInput,
@@ -58,7 +57,13 @@ import { MouseTracker } from './tracking/MouseTracker.js';
 import { initializeTrackers } from './tracking/TrackersInitializer.js';
 import { removeLegacyDeviceId } from './utils/legacyStorage.js';
 import { ThemeManager } from './editor/ThemeManager.js';
-import { TabManager, type SyncStatus, type TabState } from './ui/tabs/TabManager.js';
+import {
+  TabManager,
+  type CreateTabOptions,
+  type ExamBindingV1,
+  type SyncStatus,
+  type TabState,
+} from './ui/tabs/TabManager.js';
 import type { MonacoEditor } from './editor/types.js';
 import {
   isTurnstileConfigured,
@@ -117,6 +122,7 @@ import { ClassProblemStore } from './services/ClassProblemStore.js';
 import { ClassPolicyStore } from './services/ClassPolicyStore.js';
 import { PendingClassPackageStore } from './services/PendingClassPackageStore.js';
 import { PendingExamPackageStore, type PickedExamPackage } from './services/PendingExamPackageStore.js';
+import type { SealedExamPackage } from './services/sealedExamPackage.js';
 import { moveToClassWorkspace, openClassProblems } from './app/classWorkspace.js';
 import {
   hasExamLeftAtEntry,
@@ -158,7 +164,7 @@ import { showBootFailure } from './app/bootFailure.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import { isLegacyWritingEnabled, TYPING_PROOF_V1_SPEC, TYPING_PROOF_V2_SPEC } from './config/proofSpec.js';
+import { isLegacyWritingEnabled, resolveExamTokenSpec, TYPING_PROOF_V2_SPEC } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import { startNewSession } from './app/sessionStart.js';
 
@@ -1174,17 +1180,13 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
   // #236: ゲートの表示中に Turnstile + session/start を並行して先行取得する (widget はゲートの中)。
   // 得た token は #0 の verified の印と署名専用 token (ADR-0027) に使う。解錠はこれを待たない (ADR-0006)。
   const slot = gate.attestationSlot();
-  // 先取りする token の仕様は typing-proof@1 に固定する (#935 / #963)。ゲートを描いた時点ではファイルの形式が分からず、
-  // editor は legacy の token を取らないので、取れるのはこの仕様だけ。新しいタブの既定 (`resolveNewTabProofSpec()`) に
-  // 合わせると、dev の上書き (legacy) の下では先行取得が走らず、exam-package@1 の試験の #0 が verified にならない。
-  // #0 の verified の印は Turnstile の結果で決まり、token の仕様には依らない (legacy の `.tcexam` でも同じ)
   const preAttestation = slot
     ? (appCtx.tabManager?.startExamPreAttestation(
         {
           ...slot,
           onStateChange: (state) => gate.setAttestationState(state),
         },
-        TYPING_PROOF_V1_SPEC
+        resolveExamTokenSpec(received?.file.specVersion ?? null)
       ) ?? null)
     : null;
 
@@ -1195,10 +1197,10 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
   const examVerification = preAttestation?.takeResult() ?? null;
 
   const decoded = decodeExamPlaintext(plaintext);
-  if (unlockedPackage.format === 'exam-package@1') {
-    // exam-package@1 の平文はバンドルだけ (ゲートの復号が保証する)。開いたタブは typing-proof@1 で記録する (#935)
-    if (decoded.kind !== 'bundle') throw new Error('exam-package@1 plaintext is not a bundle');
-    await openBundleTabsV1(
+  if (unlockedPackage.format === 'exam-package@1' || unlockedPackage.format === 'exam-package@2') {
+    // 新仕様の平文はバンドルだけ (ゲートの復号が保証する)
+    if (decoded.kind !== 'bundle') throw new Error(`${unlockedPackage.format} plaintext is not a bundle`);
+    await openSealedBundleTabs(
       appCtx,
       unlockedPackage.manifest,
       packageHash,
@@ -1319,14 +1321,28 @@ async function openBundleTabs(
   if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
+/** 試験のタブの束縛を、問題パッケージの版に合うオプションで渡す (タブの仕様はそこから決まる) */
+function sealedExamTabOptions(
+  file: SealedExamPackage,
+  binding: ExamBindingV1
+): Pick<CreateTabOptions, 'examV1' | 'examV2'> {
+  switch (file.specVersion) {
+    case 1:
+      return { examV1: binding };
+    case 2:
+      return { examV2: binding };
+  }
+}
+
 /**
- * exam-package@1 (typing-proof@1。#935): 各問を 1 タブで開く。構造は `openBundleTabs` と同じ (先頭タブの #0 を共有、
+ * 新仕様の問題パッケージ (exam-package@1 → typing-proof@1 = #935、exam-package@2 → typing-proof@2 = #1144): 各問を
+ * 1 タブで開く。構造は `openBundleTabs` と同じ (先頭タブの #0 を共有、
  * starter は templateInjection)。束縛は root の exam anchor (`packageHash` + 監督コード + その問題の hash) で、
  * 言語の決定 (`languageSet`) は TabManager がタブ作成時に #0 の後へ記録する (starter の注入はその後)。
  */
-async function openBundleTabsV1(
+async function openSealedBundleTabs(
   appCtx: AppContext,
-  file: ExamPackageFileV1,
+  file: SealedExamPackage,
   packageHash: string,
   startToken: string,
   problems: ExamBundleProblem[],
@@ -1350,14 +1366,14 @@ async function openBundleTabsV1(
 
     const tab: TabState | null =
       (await appCtx.tabManager?.createTab(filename, language, starterContent, {
-        examV1: {
+        ...sealedExamTabOptions(file, {
           examId: file.examId,
           problemId: problem.problemId,
           variant: file.variant,
           packageHash,
           startToken,
           problemContentHash,
-        },
+        }),
         ...(i > 0 && sharedAttestation ? { sharedAttestation } : { examVerification }),
       })) ?? null;
 

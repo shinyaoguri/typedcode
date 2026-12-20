@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { buildExamPackageV1, EXAM_BUNDLE_SCHEMA } from '@typedcode/shared';
+import { buildExamPackageV1, buildExamPackageV2, EXAM_BUNDLE_SCHEMA } from '@typedcode/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingExamPackageKey, setStorageNamespace } from '../../core/storageKeys.js';
 import { workspaceNamespace } from '../../core/workspace.js';
@@ -10,27 +10,29 @@ const MIDTERM_B = workspaceNamespace('exam', 'midterm', 'B');
 const CODE = 'ABCD2345';
 const STATEMENT = '# SECRET-STATEMENT';
 let picked: PickedExamPackage;
+let pickedV2: PickedExamPackage;
 
 beforeAll(async () => {
   const { privateKey } = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
     'sign',
     'verify',
   ])) as CryptoKeyPair;
-  const file = await buildExamPackageV1(
-    {
-      examId: 'midterm',
-      problemId: 'bundle',
-      variant: null,
-      kdf: { salt: '00112233445566778899aabbccddeeff', params: { memKiB: 256, iterations: 1, parallelism: 1 } },
-      releaseTime: '2026-12-01T00:00:00.000Z',
-      deadline: '2026-12-01T02:00:00.000Z',
-      allowed: { languages: ['c'] },
-    },
-    { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'p1', statement: STATEMENT }] },
-    CODE,
-    { keyId: 'author-test-1', privateKey }
-  );
-  picked = { filename: 'midterm.tcexam', file };
+  const input = {
+    examId: 'midterm',
+    problemId: 'bundle',
+    variant: null,
+    kdf: { salt: '00112233445566778899aabbccddeeff', params: { memKiB: 256, iterations: 1, parallelism: 1 } },
+    releaseTime: '2026-12-01T00:00:00.000Z',
+    deadline: '2026-12-01T02:00:00.000Z',
+    allowed: { languages: ['c'] },
+  };
+  const bundle = { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'p1', statement: STATEMENT }] };
+  const signer = { keyId: 'author-test-1', privateKey };
+  picked = { filename: 'midterm.tcexam', file: await buildExamPackageV1(input, bundle, CODE, signer) };
+  pickedV2 = {
+    filename: 'midterm.tcexam',
+    file: await buildExamPackageV2({ ...input, seb: null }, bundle, CODE, signer),
+  };
 });
 
 describe('PendingExamPackageStore', () => {
@@ -47,6 +49,12 @@ describe('PendingExamPackageStore', () => {
     expect(PendingExamPackageStore.get()).toBeNull();
     setStorageNamespace(MIDTERM);
     expect(PendingExamPackageStore.get()).toEqual(picked);
+  });
+
+  it('hands over an exam-package@2 file unchanged (#1144)', () => {
+    PendingExamPackageStore.put(MIDTERM, pickedV2);
+    setStorageNamespace(MIDTERM);
+    expect(PendingExamPackageStore.get()).toEqual(pickedV2);
   });
 
   it('keeps only the sealed file: neither the proctor code nor the problem text is readable', () => {
