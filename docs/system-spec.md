@@ -79,7 +79,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 9 | editor を改造する、記録を偽る | **検出できるとは限らない** (署名の時刻だけは偽れない) | **検出できるとは限らない** | 環境・フォーカス・撮影の記録が本物であること |
 | 10 | SEB の指定があるのに、SEB の外で受ける | — | 残る (外で開いた記録。SEB の記録が無い。下の注) | 9 行目と組み合わせた場合。Config Key は `.seb` から計算できるので、`.seb` を持つ人は SEB の外でも正しいハッシュを作れる |
 
-**注 (まだ既定の仕様に無いもの)**: 5 行目のうち、置換の欄への貼り付けは、今の仕様 (legacy 1.2.0・typing-proof@1) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。次の仕様 typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録も、今の仕様には無く、typing-proof@2 で足す ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。
+**注 (まだ既定の仕様に無いもの)**: 5 行目のうち、置換の欄への貼り付けは、今の仕様 (legacy 1.2.0・typing-proof@1) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。次の仕様 typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録も、今の仕様には無く、typing-proof@2 で足す ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4) が、記録を作る側 (#1052・#1054) はまだ無い。
 
 ### 評価シナリオ
 
@@ -608,7 +608,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。`seb-attestation@1` の発行 (#1052) はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。`seb-attestation@1` の発行と記録 (#1052)、SEB の外で開いた記録 (#1054) を作る側はまだ無い。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
@@ -701,8 +701,8 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 |---|---|
 | `searchPerformed` | `query`・`querySource`・`regex`・`matchCase`・`wholeWord` |
 | `replacePerformed` | `searchPerformed` の 5 つと、`replacement`・`replacementSource`・`preserveCase`・`group`・`matchCount` |
-| `sebAttestation` | `seb-attestation@1` の envelope (`payload`・`signature`・`keyId`・`algorithm`) |
-| `sebAbsent` | 空の object |
+| `sebAttestation` | `seb-attestation@1` の envelope (`payload`・`signature`・`keyId`・`algorithm`)。SEB の中で受けた記録で、Config Key との照合は §6.4 |
+| `sebAbsent` | 空の object。SEB の指定がある問題を、SEB の外で開いた記録 |
 | `screenshotFailed` | `captureType`・`reason` |
 | `checkpointReceived` | `checkpointIndex`・`envelopeHash` |
 | `environmentProbe` | `webdriver`・`automationGlobals`・`editorAssist`・`trigger`・`status` |
@@ -787,7 +787,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **SEB の鍵は署名 cp と同じ registry で引く**: 鍵 → 署名 → 有効期間 → `environment` → `chainHash` の順に見て、すべて通った後で環境を見る (署名 cp と同じ順序。#987)。環境の無い registry のエントリとは `environment` を比べず、信頼しない環境として数えない。`trust.keys` の役割は `seb-attestation`
 - **受領が示すのは時刻の下界**: 記録より前に、その署名の `serverTimestamp` が来ている。数えた受領は `detail.checkpointReceipts.lowerBounds` に `{eventIndex, checkpointIndex, serverTimestamp}` で並べる
 - **下界と上界を合わせた区間** (#1147): 署名 cp が指すイベントまでは、その署名の発行より前に記録されている (上界)。shared の純関数 `checkpointIssueIntervals` は、イベント全体を「どの発行より後で、どの発行より前か」の区間に分ける。上界に使うのは、受領のある署名 cp と最後の署名 cp だけ (通信が戻ったときにまとめて署名された途中の cp は、数秒の間に並んだ発行を指すだけなので使わない)。オフラインで書いた区間は「A の発行より後、B の発行より前」の 1 区間になる。空白が通信の途絶か無操作かの区別は、ここからは出ない。表示は §6.5.5
-- `sebAttestation` の `sessionId` と token・署名 cp の sessionId の突き合わせ、問題パッケージの `seb` の指定と記録の照合 (#1053) はしない
+- `sebAttestation` の `sessionId` と token・署名 cp の sessionId の突き合わせはしない。問題パッケージの `seb` の指定と記録の照合は、検査の合否に入れず、結果から別に求める (#1053。§6.4 の「SEB の記録の照合」)
 
 **最初の署名より前の幅 (#1164)**: `typing-proof@2` では、署名で挟まれていないイベントの時刻の幅 (`maxUnanchoredEventSpanMs`。§6.2 Layer 6) に、最初の署名 cp より前のイベントの幅 (最初のイベントから測る) も入れる。上限は同じ `MAX_UNANCHORED_EVENT_SPAN_MS` で、超えれば `sparse`、時刻は `partial` になる。長い履歴を作り置いて最後だけに署名したものが `anchored` にならないようにするため。正直な側でも、始めの 50 秒を超えて署名を取れなければ `sparse` になる (途中の通信断と同じ扱いで、整合性は落とさない)。`typing-proof@1` と legacy 1.2.0 の判定は変えない。
 
@@ -1229,6 +1229,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 - `valid = integrityValid && violations.length === 0`。`errorMessage` は整合性の理由を優先し、整合性が通っていれば最初の違反の文言 (並びは `anchor-density-sparse` → `root-anchor-missing` → `signed-checkpoints-missing` → `terminal-anchor-missing`)
 - verify (Web) はポリシーを適用しない (署名 cp の有無・最終署名・未署名の末尾を表示するだけ)。CLI の違反は同じ shared の `coverage` から来る (`webCliParity.test.ts` が固定)
 - 提出期間 (time-box) と LMS の受領時刻は入れない (ADR-0013 の advisory のまま)
+- **検証器の外で合流する要件**: 監視証拠の `--require-screenshots` / `--require-screen-share` (ADR-0061) と、SEB の `--require-seb` (#1053。§6.4) は、`AcceptancePolicy` に入れず、verify-cli が上の結果の `policy.violations` に足す。SDK (`@typedcode/verifier`) の `policy` では指定できない。評価しない条件 (整合性が落ちたとき) は同じ
 
 ### 6.4. 試験束縛検証 (grader, ADR-0006)
 
@@ -1268,7 +1269,39 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 
 **typing-proof@1 の問題束縛** (#914、`specs/typingProofProblemBinding.ts`): 問題パッケージは exam-package@1 のファイル (§4.11) で、手順は上の v2 と同じ順 (パッケージを読む → 出題者鍵を `releaseTime` で判定 → 署名 → `computeExamPackageHashV1` = `exam.packageHash` → `examId` / `variant` の照合 → 監督コードで復号 → `exam.problemId` でバンドルを引いて `computeBundleProblemHash` = `exam.problemContentHash` → starter の照合 (5b) → 許可言語 (5c、履歴の全体))。root の照合 (手順 3) は検証器の `root` の検査が受け持つ (root に packageHash・startToken・problemId・problemContentHash が入る)。版のゲート (手順 0) は無く、パッケージの識別子 (`kind`・`specVersion`) は署名 core の検査で縛る。time-box は advisory のまま (結論に合流させない)。
 
-**typing-proof@2 の問題束縛** (#1141): 手順と `code` は `@1` と同じで (`specs/typingProofProblemBinding.ts` を共有する)、パッケージの読み方・署名・`packageHash`・復号だけが `exam-package@2` (§4.12) のものになる。`exam-package@1` や `.tcexam` を渡せば `exam-package-malformed` で落ちる。`seb` の指定は署名と `packageHash` に入るので書き換えれば落ちるが、SEB の記録 (`sebAttestation`) との照合はしない (#1053)。
+**typing-proof@2 の問題束縛** (#1141): 手順と `code` は `@1` と同じで (`specs/typingProofProblemBinding.ts` を共有する)、パッケージの読み方・署名・`packageHash`・復号だけが `exam-package@2` (§4.12) のものになる。`exam-package@1` や `.tcexam` を渡せば `exam-package-malformed` で落ちる。`seb` の指定は署名と `packageHash` に入るので書き換えれば落ちる。SEB の記録との照合は、この束縛の合否には入れない (次の段落)。
+
+**SEB の記録の照合** (#1053、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 3 の 5): `typing-proof@2` の proof に残った SEB の記録 (`sebAttestation` / `sebAbsent`。§4.12) を、問題パッケージの `seb.configKeys` と照合する。shared の純関数 `summarizeSebEvidence` (`sebEvidence.ts`) 1 か所で、verify-cli と verify (Web) が同じものを使う。材料は検証を通った値だけで、記録は署名・鍵・`chainHash` の検査を通って数えたもの (`detail.sebAttestations.verifiedEventIndexes`)、Config Key は束縛の検査をすべて通ったパッケージのもの (`detail.examBinding.seb`)。信頼しない環境の鍵の記録は数えない (#987)。
+
+式は SEB の `SafeExamBrowser.security.configKey` と同じ (実機で確かめた。ADR-0064)。`configKeys` のどれか 1 つで等しければ、その記録は合う:
+
+```
+configKeyHash == lowercase_hex(SHA-256(UTF-8(url から #fragment を除いたもの + configKey)))
+```
+
+照合した結果の code は次の 4 つで、上から順に当てはまったもの 1 つになる。
+
+| code | 条件 |
+|---|---|
+| `seb-opened-outside` | SEB の外で開いた記録 (`sebAbsent`) が 1 件でもある |
+| `seb-config-key-mismatch` | 数えた `sebAttestation` のうち 1 件でも、どの Config Key とも合わない |
+| `seb-not-recorded` | 数えた `sebAttestation` が 1 件も無い |
+| `seb-match` | 数えた `sebAttestation` がすべて合う |
+
+照合の対象にならないときは、記録について何も言わず、理由の code だけを返す。これも上から順に見る。
+
+| code | 条件 |
+|---|---|
+| `seb-unsupported-spec` | proof の仕様が SEB を記録しない (`typing-proof@2` でない) |
+| `seb-package-not-provided` | 問題パッケージを渡されていない |
+| `seb-binding-not-verified` | 渡されたパッケージへの束縛を確かめられていない (検査に落ちた、proof に `exam` が無い) |
+| `seb-not-specified` | パッケージが SEB を指定していない (`seb: null`) |
+
+- **整合性が通らなかった proof と、検査していない proof では照合しない** (結果そのものが無い)。記録の中身を信用できないため
+- **受理要件 `requireSeb`** (verify-cli の `--require-seb`): 既定は off で、付けなければ出力も終了コードも変わらない。付けたら、`seb-match` 以外は対象外も含めてすべて違反になり、上の code がそのまま違反 code になる。`valid` だけを落とし、`integrityValid` は落とさない (ADR-0043)。パッケージを渡して束縛に落ちた proof は、問題束縛の失敗で exit 1 になる (受理ポリシーは評価しないので `violations` は空。理由は `--result-json` の `seb.code` に残る)
+- **verify (Web)** は、照合したときだけ試験束縛のカードに結果を 1 行出す。受理の判定は持たず、`valid`・タブの状態・信頼の表示にも効かない。対象外のときは何も出さない
+- **結果に入れるのは code とイベントの番号だけ**。記録の `url` とハッシュは受験者が書ける値なので返さない
+- **`seb-match` は、SEB で受けたことの証明ではない**。Config Key は .seb ファイルから計算できるので、.seb を持つ人は SEB の外でも合うハッシュを作れる (§2 の 10 行目)。反対に `seb-config-key-mismatch`・`seb-not-recorded`・`seb-opened-outside` も、不正の認定ではない (前の SEB を終えずに別の .seb を開いた、サーバに届かなかった、でも起きる)
 
 ### 6.5. 仕様別の検証と共通の結果 (#809, ADR-0053)
 
@@ -1337,7 +1370,7 @@ typing-proof@2 の検証器 (#1141) は、同じ検査を同じ順に行う。�
 | `trust` | 鍵の信頼。`snapshot` は呼び出し側が渡した信頼の入力の識別 (`label` と、`{ checkpointKeys, checkpointKeyEnvironments, examAuthorityKeys }` を `deterministicStringify` した SHA-256 の `digest`)。`keys` は証拠に現れた鍵ごとの `role` (`checkpoint` / `session-token` / `exam-authority` / `seb-attestation`。最後は typing-proof@2 だけ)・`keyId`・`status`・`anchor` (ISO 8601 に正規化した証拠側の時刻)。鍵の環境が信頼の範囲の外なら `untrustedEnvironment` (その環境。エントリに環境が無ければ `unlabeled`) が付く (#987) |
 | `acceptance` | 受理ポリシー (§6.3.1) の評価結果。`applied` に受理する仕様 `acceptedSpecs` (省略なら登録済みのすべて) が加わり、含まれない仕様の proof には違反 `spec-not-accepted` を先頭に足す (整合性は変えない。#914 / ADR-0053 §3) |
 | `evaluation` | 評価時刻とモード (入力の写し) |
-| `detail` | 仕様ごとの内訳。legacy は元の結果 (`FullVerificationResult` と `ExamBindingVerificationResult`)、typing-proof@1 は言語の履歴・署名 cp の被覆と密度・問題束縛の内訳 (`verifiedIds`・`starter`・`timeBox`)、typing-proof@2 はそれに `replacements`・`checkpointReceipts`・`sebAttestations` (下の「typing-proof@2 の `detail`」) を足したもの。どの形かは `support.spec` で決まる。**共通契約ではない** |
+| `detail` | 仕様ごとの内訳。legacy は元の結果 (`FullVerificationResult` と `ExamBindingVerificationResult`)、typing-proof@1 は言語の履歴・署名 cp の被覆と密度・問題束縛の内訳 (`verifiedIds`・`starter`・`timeBox`)、typing-proof@2 はそれに `replacements`・`checkpointReceipts`・`sebAttestations` と、問題束縛の内訳の `seb` (下の「typing-proof@2 の `detail`」) を足したもの。どの形かは `support.spec` で決まる。**共通契約ではない** |
 
 写像の規則:
 
@@ -1360,6 +1393,7 @@ typing-proof@2 の検証器 (#1141) は、同じ検査を同じ順に行う。�
 | `replacements` | `editCount` (置換の編集の数)・`recordCount` (`replacePerformed` の数)・`unrecorded` (記録の無い置換。`{group, eventIndexes}` の一覧) |
 | `checkpointReceipts` | `count` (受領の記録の数)・`lowerBounds` (数えた受領。`{eventIndex, checkpointIndex, serverTimestamp}`)・`missingCheckpointEventIndexes` (指す署名 cp が無いもの)・`untrustedEnvironmentEventIndexes`。食い違いが見つかったときと、署名 cp の検査が落ちたときは null |
 | `sebAttestations` | `count`・`verifiedEventIndexes` (検証を通って数えたもの)・`untrustedEnvironmentEventIndexes`。検証に落ちたものがあれば null |
+| `examBinding.seb` | 束縛した問題パッケージの SEB の指定 (`null` か `{configKeys}`。#1053)。**束縛の検査をすべて通ったときだけ付く** (落ちたパッケージの値を使わせないため)。照合は §6.4 |
 
 隠れた入力を持たない: 入口は時計 (`Date.now()`・`performance.now()`) もネットワーク (`fetch`) も使わず、`trust` (鍵の一覧と、信頼する環境の範囲 `checkpointKeyEnvironments`) と `evaluationTime` は必須 (欠ければ既定の registry や既定の範囲に落とさず throw)。同じ入力・信頼・方針・評価時刻なら同じ結果を返す。
 
@@ -1613,7 +1647,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **anchored** | proof に signed checkpoint が 1 つ以上含まれている状態 |
 | **post-hoc batch signing** | proof 完成後に複数 envelope を短時間で一括取得する攻撃。イベント時刻 (`event.timestamp`) の進みがサーバ時刻の進みを `max(60s, 1%)` より超える 2 点があれば疑う (累積照合・検証済み token の `issuedAt` を基点に含む。#320) |
 | **anchor density / sparse (ADR-0016)** | 署名 cp が主張イベント数/時間に対し十分密かを見る指標。`maxGapEvents>500` / `maxUnexplainedGapServerMs>50s` / `maxUnanchoredEventSpanMs>50s` で `sparse` (#320 で生のサーバ時刻ギャップから置き換え)。末尾 1 点アンカー (coverageRatio=1.0 でも疎) を検出。既定 warning、`requireAnchorDensity` で受理ポリシーの違反 `anchor-density-sparse` (§6.3.1) |
-| **受理ポリシー / acceptance policy (ADR-0043)** | 整合性とは別に採点者が opt-in で足す受理要件 (`requireRootAnchor` / `requireAnchorDensity` / `requireSignedCheckpoints` / `requireTerminalAnchor`)。違反は `policy.violations` に code つきで出て `valid` だけを落とし、`integrityValid` は落とさない。整合性が落ちた proof では評価しない (`evaluated: false`)。§6.3.1 |
+| **受理ポリシー / acceptance policy (ADR-0043)** | 整合性とは別に採点者が opt-in で足す受理要件 (`requireRootAnchor` / `requireAnchorDensity` / `requireSignedCheckpoints` / `requireTerminalAnchor`)。違反は `policy.violations` に code つきで出て `valid` だけを落とし、`integrityValid` は落とさない。整合性が落ちた proof では評価しない (`evaluated: false`)。§6.3.1。監視証拠 (ADR-0061) と SEB (`requireSeb`。§6.4) の要件は、同じ `policy.violations` に verify-cli が足す |
 | **session start token / serverNonce (ADR-0017)** | session/start が Turnstile 後に発行する ECDSA 署名トークン。`serverNonce` を root (`SHA256(fp ‖ localNonce ‖ serverNonce)`) に焼き、開始時刻をサーバアンカーする。完全オフライン捏造を封じる。Turnstile ゲート + root アンカー + 人間ゲートを兼ね、HMAC attestation の作成経路を置換 |
 | **rootAnchored (ADR-0017)** | proof の root が serverNonce トークンでアンカーされているか。`sessionStartToken` 同梱で true。false (旧 proof / オフライン劣化) は warning、`requireRootAnchor` で受理ポリシーの違反 `root-anchor-missing`。exam の免除は束縛検証合格 (`examBindingVerified`) が条件 (#131) |
 | **isTrusted / 合成打鍵 (ADR-0018)** | keyDown/keyUp の `data.isTrusted===false` = JS dispatch (拡張/ページスクリプト) の合成打鍵。keystroke data 経由で hash chain に焼かれ改ざん耐性あり。`automationAnalyzer` が数えて advisory signal。**限界**: CDP/ハード注入は isTrusted=true で捕捉不可 (部分的) |

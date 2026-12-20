@@ -26,7 +26,7 @@
  *   来る。legacy と同じ `rootAnchorUntrustedKey` / `untrustedKeys` に写し、アプリが「証拠が無い」理由を同じ文言で出す
  */
 
-import type { AcceptancePolicyResult } from '../acceptancePolicy.js';
+import type { ProofPolicyResult } from '../acceptancePolicy.js';
 import type { UntrustedEnvironmentKey } from '../checkpointKeys/keyEnvironment.js';
 import { parseExamPackageManifest, type ExamBindingVerificationResult } from '../exam/examPackage.js';
 import type { SignedCheckpointsVerificationResult, StoredEvent } from '../types.js';
@@ -284,7 +284,7 @@ function notEvaluatedSignedCheckpoints(eventCount: number): SignedCheckpointsVer
   };
 }
 
-function projectPolicy(spec: SpecVerificationResult): AcceptancePolicyResult {
+function projectPolicy(spec: SpecVerificationResult): ProofPolicyResult {
   const { acceptedSpecs: _accepted, ...applied } = spec.acceptance.applied;
   return {
     applied,
@@ -293,7 +293,7 @@ function projectPolicy(spec: SpecVerificationResult): AcceptancePolicyResult {
     // ので落とさず型だけ合わせる
     violations: spec.acceptance.violations.filter(
       (v) => v.code !== 'spec-not-accepted'
-    ) as AcceptancePolicyResult['violations'],
+    ) as ProofPolicyResult['violations'],
   };
 }
 

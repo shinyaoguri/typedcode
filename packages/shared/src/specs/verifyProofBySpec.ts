@@ -23,7 +23,7 @@
  * index から公開しない。
  */
 
-import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';
+import { normalizeAcceptancePolicy, type ProofPolicyResult } from '../acceptancePolicy.js';
 import type { ExportedProofV1 } from '../types/typingProofV1.js';
 import type { ExportedProofV2 } from '../types/typingProofV2.js';
 import { AbortGate } from '../utils/abortGate.js';
@@ -73,7 +73,7 @@ interface SpecOutcome {
   checks: SpecChecks;
   limitations: SpecLimitationCode[];
   keys: SpecTrustedKey[];
-  acceptance: AcceptancePolicyResult;
+  acceptance: ProofPolicyResult;
   detail: SpecVerificationDetail;
 }
 
@@ -121,7 +121,7 @@ function exceedsMaxEvents(input: unknown, limits: SpecVerificationContext['limit
  * 違反 `spec-not-accepted` を先頭に足す (整合性は変えない)。評価していなければ違反は足さない。
  */
 function applyAcceptedSpecs(
-  acceptance: AcceptancePolicyResult,
+  acceptance: ProofPolicyResult,
   spec: SpecId | undefined,
   context: SpecVerificationContext
 ): SpecAcceptanceResult {

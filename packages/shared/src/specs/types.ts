@@ -13,7 +13,7 @@
  * - `evaluation`: 評価時刻とモード (入力の写し)
  */
 
-import type { AcceptancePolicy, AcceptancePolicyViolation } from '../acceptancePolicy.js';
+import type { AcceptancePolicy, AcceptancePolicyViolation, ProofPolicyViolationCode } from '../acceptancePolicy.js';
 import type { IntegrityLevel } from '../assurance.js';
 import type { CheckpointKeyEnvironment, CheckpointPublicKey } from '../checkpointKeys/index.js';
 import type { RegistryKeyTrustStatus } from '../checkpointKeys/keyValidity.js';
@@ -29,6 +29,7 @@ import type {
   VerificationProgressCallback,
 } from '../verification.js';
 import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
+import type { ExamPackageSebV2 } from './typingProofV2/examPackage.js';
 
 /**
  * 共通の結果の形の版。結果の形を変えたら上げる (仕様の版とも、アプリの版とも別。ADR-0053 §1)。
@@ -67,7 +68,8 @@ export interface SpecNotAcceptedViolation {
   message: string;
 }
 
-export type SpecAcceptanceViolation = AcceptancePolicyViolation | SpecNotAcceptedViolation;
+/** 仕様別の入口が返す違反。監視証拠と SEB の要件は、検証の後で呼び出し側が評価するのでここには出ない */
+export type SpecAcceptanceViolation = AcceptancePolicyViolation<ProofPolicyViolationCode> | SpecNotAcceptedViolation;
 
 /**
  * 受理方針の評価の結果 (`AcceptancePolicyResult` に `acceptedSpecs` を足した形)。
@@ -347,6 +349,15 @@ export interface TypingProofV1ExamBindingDetail {
   timeBox?: ExamTimeBox;
 }
 
+/** typing-proof@2 の問題束縛の内訳。exam-package@2 だけが持つ項目を足したもの */
+export interface TypingProofV2ExamBindingDetail extends TypingProofV1ExamBindingDetail {
+  /**
+   * 問題パッケージの SEB の指定 (null は「SEB を求めない」)。`verifiedIds` と同じく、束縛の検査をすべて通ったときだけ付く。
+   * 付いていなければ、渡されただけのパッケージの値なので SEB の記録との照合に使えない (#1053)
+   */
+  seb?: ExamPackageSebV2 | null;
+}
+
 /**
  * typing-proof@1 の内訳。**共通契約ではない** (#811 の公開型には入れない)。表示の移行期間に、
  * 結果の軸に載らない値 (言語の履歴・署名 cp の被覆と密度・問題束縛の内訳) を取り出すために置く。
@@ -410,6 +421,7 @@ export interface TypingProofV2Detail extends TypingProofV1Detail {
   checkpointReceipts: CheckpointReceiptsDetail | null;
   /** SEB の記録のどれかが検査を通らなければ null */
   sebAttestations: SebAttestationsDetail | null;
+  examBinding?: TypingProofV2ExamBindingDetail;
 }
 
 /** 仕様ごとの内訳。どの形かは `support.spec` で決まる */

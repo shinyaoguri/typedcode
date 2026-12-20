@@ -8,18 +8,22 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  normalizeAcceptancePolicy,
   runAnalysis,
   summarizeProcess,
   type AcceptancePolicyResult,
   type AnalysisCoverage,
   type AnalysisReport,
   type AssuranceResult,
+  type EvaluatedSebEvidence,
   type KeystrokeSampleStatus,
   type MonitoringEvidence,
   type PoswCheckStatus,
   type PoswCheckSummary,
   type ProcessSummary,
   type ScreenshotVerificationSummary,
+  type SebEvidence,
+  type SebMatchCode,
   type SignedCheckpointsVerificationResult,
   type SubmissionPair,
 } from '@typedcode/shared';
@@ -1447,5 +1451,65 @@ describe('formatResult — 許可言語の照合 (#727)', () => {
   it('does not claim the whole execution history in the PASS wording', () => {
     const text = plain(formatResult(output({ exam: examWithLanguage({ status: 'allowed' }) })));
     expect(languagesLine(text)).toContain('self-reported');
+  });
+});
+
+describe('formatResult — the SEB section (#1053)', () => {
+  const evaluated = (code: SebMatchCode, overrides: Partial<EvaluatedSebEvidence> = {}): SebEvidence => ({
+    status: 'evaluated',
+    code,
+    matchedEventIndexes: [1, 5],
+    mismatchedEventIndexes: [9],
+    absentEventIndexes: [],
+    untrustedEnvironmentEventIndexes: [],
+    ...overrides,
+  });
+
+  /** `--require-seb` を立てた結果。違反は shared と同じ形で付ける */
+  function required(seb: SebEvidence): string {
+    const violations = seb.code === 'seb-match' ? [] : [{ code: seb.code, message: 'reason of the violation' }];
+    const policy = {
+      applied: normalizeAcceptancePolicy({}),
+      evaluated: true,
+      violations,
+      sebApplied: { requireSeb: true },
+    };
+    return plain(formatResult(output({ valid: violations.length === 0, policy, seb })));
+  }
+
+  it('is left out, with no mention of SEB, when the requirement is not set', () => {
+    expect(plain(formatResult(output()))).not.toContain('SEB');
+  });
+
+  it('shows the code and how many records matched', () => {
+    const text = required(evaluated('seb-config-key-mismatch', { absentEventIndexes: [2, 3, 4] }));
+    expect(text).toContain('Config Key:  seb-config-key-mismatch:');
+    expect(text).toContain('Records:     2 match, 1 do not match, 3 opened outside SEB');
+  });
+
+  it('says how many records were not counted because of their key', () => {
+    const text = required(evaluated('seb-not-recorded', { untrustedEnvironmentEventIndexes: [7] }));
+    expect(text).toContain('1 record(s) not counted');
+  });
+
+  it('says that a match is not proof that SEB was used', () => {
+    expect(required(evaluated('seb-match'))).toContain('a match does not prove that SEB was used');
+  });
+
+  it.each(['seb-opened-outside', 'seb-config-key-mismatch', 'seb-not-recorded'] as const)(
+    'says that %s is not by itself a finding of misconduct',
+    (code) => {
+      expect(required(evaluated(code))).toContain('not by itself a finding of misconduct');
+    }
+  );
+
+  it('does not present a case with nothing to compare as a result about the student', () => {
+    const text = required({ status: 'not-applicable', code: 'seb-package-not-provided' });
+    expect(text).toContain('Config Key:  not compared (seb-package-not-provided):');
+    expect(text).not.toMatch(/Records: {5}|finding of misconduct/);
+  });
+
+  it('lists the requirement among the applied ones', () => {
+    expect(required(evaluated('seb-match'))).toContain('Applied:     --require-seb');
   });
 });

@@ -61,6 +61,14 @@
 - **離脱と撮影の行 (`#monitoring-observation-row`、#724)**: 同じ要約の `observation` (共有中の離脱の回数・`SHORT_ABSENCE_MS` 未満の離脱の回数と合計・撮影の記録が付いていない離脱の数・撮影の間隔の最大) を、成功・警告の色を付けずに出す。数え方の定義は shared の `MonitoringObservation`。画面共有の記録が無い proof (`longestCaptureIntervalMs` が null) では行を隠す — 共有していないのを「撮れなかった」と見せない。表示だけで、判定・信頼の issue・分析の優先度には効かせない
 - **撮影の契機の名前は `charts/screenshotDatasets.ts` だけで決める (#724)**: 統合チャートの点・ツールチップ・プレビュー・拡大表示が同じ `captureTypeLabel` を使う。`focusRegained` は「編集画面に戻ったときの画面」で、離脱中の画面の証拠に見せない。`captureType` は manifest (未署名) の値なので、知らない値は「その他の撮影」に入れて点を落とさない。契機を足すときはここの表と i18n に足す
 
+## SEB の記録の行 (#1053 / ADR-0064)
+
+- 試験束縛カードの `#exam-seb-row`。値は shared の `summarizeSebEvidence` (verify-cli の `--require-seb` と同じ照合) を `services/proofVerification.ts` が `sebEvidence` に載せたもの。CLI との一致は `services/__tests__/specWebCliParity.test.ts` が固定する
+- **表示だけ**: 束縛の合否・タブの status・`TrustCalculator`・`valid` には効かせない (受理の判定は verify-cli の `--require-seb`)
+- **照合したときだけ出す**。対象外 (`status: 'not-applicable'`) では行を隠す。理由を出さないのは、SEB を使わない試験の採点者に関係の無い行を見せないため
+- **一致でも緑にしない**: Config Key は .seb ファイルから計算できるので、一致は SEB で受けた証明ではない。一致以外は警告の色で、どの文にも「不正の認定ではない」を添える
+- 記録の URL とハッシュは受験者が書ける値で、shared が結果に入れない。画面に足さない
+
 ## チャートの描画 (#1073 / #1077)
 
 - **パネル固有のグラフ (統合グラフ / タイムライン / マウス軌跡) は、表示しているパネルだけを描く**。非選択の `.chart-panel` は `display: none` で寸法が 0×0 なので、そこで canvas を初期化すると描画バッファが 0×0 のまま残り、タブを選んでも何も出なかった (#1073)。見ていないパネルの集計と描画は、長い答案で結果の表示を遅らせていた (#1077)

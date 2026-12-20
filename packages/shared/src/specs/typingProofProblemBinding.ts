@@ -2,8 +2,8 @@
  * typing-proof@1 と @2 の問題束縛 (exam-package@1 / @2。#914 / #1141、system-spec §6.4)。
  *
  * 手順は版によらず同じで、違うのは受けるパッケージの版と、その読み取り・署名・packageHash の式だけ (`ExamPackageRules`)。
- * どの規則を使うかは proof の仕様が決め、読めなければ別の版の規則で読み直さない。SEB の指定 (exam-package@2 の `seb`) と
- * SEB の記録の照合は、ここではしない (受理要件 #1053)。
+ * どの規則を使うかは proof の仕様が決め、読めなければ別の版の規則で読み直さない。SEB の指定 (exam-package@2 の `seb`) は、
+ * 束縛できたファイル (`boundPackage`) から呼び出し側が取り出すだけで、SEB の記録との照合はここではしない (`sebEvidence.ts`。#1053)。
  *
  * legacy の `verifyExamBinding` (v2 = N 問バンドル) と同じ手順を新仕様の式で行う:
  * パッケージを読む → 出題者鍵 (`trust.examAuthorityKeys`、`releaseTime` で判定) → 署名 → packageHash →
@@ -49,12 +49,14 @@ export interface ExamPackageRules<File extends ExamPackageFields> {
   decrypt: (file: File, startToken: string) => Promise<ExamPackageDecryptResultV1>;
 }
 
-export interface ProblemBindingOutcome {
+export interface ProblemBindingOutcome<File extends ExamPackageFields> {
   check: SpecCheck;
   limitations: SpecLimitationCode[];
   keys: SpecTrustedKey[];
   /** パッケージを読めたときだけ */
   detail?: TypingProofV1ExamBindingDetail;
+  /** 束縛の検査をすべて通ったパッケージ。通らなければ付かない (渡されただけの値を、呼び出し側に使わせない) */
+  boundPackage?: File;
 }
 
 /** 時間窓 (advisory。legacy の `verifyExamBinding` の 6. と同じ計算) */
@@ -107,7 +109,7 @@ export async function verifyProblemBinding<File extends ExamPackageFields>(
   rules: ExamPackageRules<File>,
   history: readonly LanguageHistoryEntryV1[] | null,
   context: SpecVerificationContext
-): Promise<ProblemBindingOutcome> {
+): Promise<ProblemBindingOutcome<File>> {
   const exam = proof.exam;
   if (!exam) return { check: NOT_APPLICABLE, limitations: [], keys: [] };
   if (context.examPackage === undefined) {
@@ -119,7 +121,7 @@ export async function verifyProblemBinding<File extends ExamPackageFields>(
   const detail: TypingProofV1ExamBindingDetail = { timeBox: timeBoxOf(file, context.submissionTimeMs) };
   // 出題者鍵の判定に進んだら、その anchor が自己申告の releaseTime であることを示す
   const limitations: SpecLimitationCode[] = ['exam-key-anchor-self-declared'];
-  const invalid = (keys: SpecTrustedKey[]): ProblemBindingOutcome => ({
+  const invalid = (keys: SpecTrustedKey[]): ProblemBindingOutcome<File> => ({
     check: fail('exam-binding-invalid'),
     limitations,
     keys,
@@ -164,5 +166,5 @@ export async function verifyProblemBinding<File extends ExamPackageFields>(
   }
 
   detail.verifiedIds = { examId: file.examId, problemId: exam.problemId, variant: file.variant };
-  return { check: PASS, limitations, keys, detail };
+  return { check: PASS, limitations, keys, detail, boundPackage: file };
 }

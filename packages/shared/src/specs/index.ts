@@ -47,6 +47,7 @@ export type {
   TypingProofV1Detail,
   TypingProofV1ExamBindingDetail,
   TypingProofV2Detail,
+  TypingProofV2ExamBindingDetail,
   ReplacementRecordsDetail,
   CheckpointReceiptsDetail,
   SebAttestationsDetail,

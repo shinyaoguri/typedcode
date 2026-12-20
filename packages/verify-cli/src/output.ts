@@ -77,6 +77,7 @@ import type {
   RecordedText,
   ProcessKeyMoment,
   ScreenshotVerificationSummary,
+  SebEvidence,
   ProofExtractionFailureReason,
   RootAnchorFailure,
   UntrustedEnvironmentKey,
@@ -124,6 +125,11 @@ export interface VerificationOutput {
    * proof のときだけ付き、`--- Monitoring ---` 節を出す。
    */
   monitoring?: MonitoringEvidence;
+  /**
+   * SEB の記録と問題パッケージの Config Key の照合 (#1053 / ADR-0064)。`--require-seb` を立て、整合性が通った proof のときだけ付き、
+   * `--- SEB ---` 節を出す。
+   */
+  seb?: SebEvidence;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない。 */
   analysis?: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。 */
@@ -244,6 +250,13 @@ const MONITORING_CODES: ReadonlySet<string> = new Set([
   'screen-share-opted-out',
 ]);
 
+/** SEB の記録を照合して落ちた違反の code (#1053)。照合の対象外 (パッケージの渡し忘れなど) は受験者の記録の話ではないので含めない。 */
+const SEB_RECORD_CODES: ReadonlySet<string> = new Set([
+  'seb-opened-outside',
+  'seb-config-key-mismatch',
+  'seb-not-recorded',
+]);
+
 /** 違反の行の末尾に添える件数 (shared が数えた数値。出力の契約をそろえるため `safe()` を通す)。 */
 function violationTail(v: AcceptancePolicyResult['violations'][number]): string {
   if (v.unsignedTailEvents !== undefined) return ` (${safe(v.unsignedTailEvents)} unsigned trailing events)`;
@@ -262,10 +275,12 @@ function formatAcceptancePolicy(policy: AcceptancePolicyResult | undefined): str
   if (!policy) return [];
   const monitoring = policy.monitoringApplied;
   const anyMonitoring = !!monitoring && (monitoring.requireScreenshots || monitoring.requireScreenShare);
-  if (!hasAcceptancePolicy(policy.applied) && !anyMonitoring) return [];
+  const requireSeb = policy.sebApplied?.requireSeb === true;
+  if (!hasAcceptancePolicy(policy.applied) && !anyMonitoring && !requireSeb) return [];
   const applied = [
     ...POLICY_FLAGS.filter(([key]) => policy.applied[key]).map(([, flag]) => flag),
     ...MONITORING_FLAGS.filter(([key]) => monitoring?.[key]).map(([, flag]) => flag),
+    ...(requireSeb ? ['--require-seb'] : []),
   ];
   const lines = ['', c('cyan', '--- Acceptance policy ---'), `Applied:     ${applied.join(', ')}`];
   if (!policy.evaluated) {
@@ -286,6 +301,14 @@ function formatAcceptancePolicy(policy: AcceptancePolicyResult | undefined): str
       c(
         'dim',
         '  Note: missing monitoring evidence is not by itself a finding of misconduct. The submission was still saved and verified; review it with the student (capture or network failures can cause this).'
+      )
+    );
+  }
+  if (policy.violations.some((v) => SEB_RECORD_CODES.has(v.code))) {
+    lines.push(
+      c(
+        'dim',
+        '  Note: this is not by itself a finding of misconduct. Opening another .seb file without quitting SEB first, or a network failure, can cause it; review it with the student.'
       )
     );
   }
@@ -350,6 +373,48 @@ function formatMonitoring(monitoring: MonitoringEvidence | undefined): string[] 
     }
   }
   lines.push(...formatObservation(monitoring.observation));
+  return lines;
+}
+
+/** 照合の結果の説明。固定の英文で、proof の値は入れない。 */
+const SEB_EVIDENCE_TEXT: Readonly<Record<SebEvidence['code'], string>> = {
+  'seb-match': 'every SEB record that counts matches a Config Key of the exam package',
+  'seb-opened-outside': 'the proof records that the exam was opened outside SEB',
+  'seb-config-key-mismatch': 'a SEB record does not match any Config Key of the exam package',
+  'seb-not-recorded': 'the proof has no SEB record that counts',
+  'seb-unsupported-spec': 'the spec of this proof does not record SEB',
+  'seb-package-not-provided': 'no exam package was provided (--exam-package)',
+  'seb-binding-not-verified': 'the proof is not verified to be bound to the exam package',
+  'seb-not-specified': 'the exam package does not specify SEB',
+};
+
+/**
+ * `--- SEB ---` 節 (#1053)。`--require-seb` を立て、整合性が通った proof のときだけ出す。記録の URL とハッシュは shared が
+ * 返さない (受験者が書ける値を端末に出さない) ので、code・件数・固定の文だけを出す。
+ */
+function formatSeb(seb: SebEvidence | undefined): string[] {
+  if (!seb) return [];
+  const color = seb.code === 'seb-match' ? 'green' : seb.status === 'evaluated' ? 'red' : 'yellow';
+  const result = seb.status === 'evaluated' ? safe(seb.code) : `not compared (${safe(seb.code)})`;
+  const lines = ['', c('cyan', '--- SEB ---'), `Config Key:  ${c(color, result)}: ${SEB_EVIDENCE_TEXT[seb.code]}`];
+  if (seb.status !== 'evaluated') return lines;
+  lines.push(
+    `Records:     ${safe(seb.matchedEventIndexes.length)} match, ${safe(seb.mismatchedEventIndexes.length)} do not match, ${safe(seb.absentEventIndexes.length)} opened outside SEB`
+  );
+  const uncounted = seb.untrustedEnvironmentEventIndexes.length;
+  if (uncounted > 0) {
+    lines.push(
+      c('yellow', `  ! ${safe(uncounted)} record(s) not counted (signed by a key of an untrusted environment)`)
+    );
+  }
+  if (seb.code === 'seb-match') {
+    lines.push(
+      c(
+        'dim',
+        '  Note: a match does not prove that SEB was used. Anyone who has the .seb file can compute its Config Key.'
+      )
+    );
+  }
   return lines;
 }
 
@@ -1141,6 +1206,7 @@ export function formatResult(result: VerificationOutput): string {
   // 受理ポリシー (#296): 整合性の Checks とは分けて、立てた要件と違反を出す。
   lines.push(...formatAcceptancePolicy(result.policy));
   lines.push(...formatMonitoring(result.monitoring));
+  lines.push(...formatSeb(result.seb));
 
   // 試験モード (ADR-0006): exam ブロックがあれば束縛検証セクションを出す。
   if (result.exam) {
@@ -1355,6 +1421,15 @@ ${c('cyan', 'Options:')}
                    but do not fail the proof yet. Off by default. Missing monitoring
                    evidence is not a finding of misconduct; for students who need an
                    accommodation, do not use these two options.
+  --require-seb    Fail (exit 1) unless the proof's SEB (Safe Exam Browser) records match a
+                   Config Key of the exam package given with --exam-package (#1053).
+                   Every result other than a match fails, each with its own code: no
+                   record, a mismatching record, an exam opened outside SEB, and the cases
+                   with nothing to compare (no exam package, a proof not bound to it, a
+                   package that does not specify SEB, a spec other than typing-proof@2).
+                   Off by default. A match is not proof that SEB was used: the Config Key
+                   can be computed from the .seb file. A violation is not a finding of
+                   misconduct either.
                    The --require-* options form the acceptance policy: violations are
                    listed under "--- Acceptance policy ---", apart from tampering, and
                    are not evaluated for a proof that already failed verification.

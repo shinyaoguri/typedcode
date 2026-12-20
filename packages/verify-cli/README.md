@@ -74,6 +74,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--require-final-anchor` | 最終イベントが署名 cp に覆われていない (未署名の末尾がある) proof を exit 1 にする (#296)。長いセッションでは使わない ([受理ポリシー](#受理ポリシー---require-)) |
 | `--require-screenshots` | その proof のチェーンが記録した撮影の画像が ZIP にそろわない・ハッシュが合わない・撮影が 0 件・JSON 単体 (検査できない) の proof を exit 1 にする (#722。[監視証拠の要件](#監視証拠の要件---require-screenshots----require-screen-share)) |
 | `--require-screen-share` | その proof のチェーンに画面共有の開始が 1 件も無い (拒否・未選択・共有なしを選択) proof を exit 1 にする (#722)。共有の空白は報告だけ |
+| `--require-seb` | SEB (Safe Exam Browser) の記録が、`--exam-package` の Config Key に合わない proof を exit 1 にする (#1053)。記録が無い・照合できない proof も受理しない ([SEB の要件](#seb-の要件---require-seb)) |
 | `--allow-staging-keys` | staging の鍵で署名された token / 署名 cp も時刻証拠に数える (#321)。staging で作った proof を確かめるときだけ使う ([staging の鍵](#staging-の鍵---allow-staging-keys)) |
 | `--allow-beta-keys` | beta の鍵で署名された token / 署名 cp も時刻証拠に数える (#845)。beta 版 (https://beta.typedcode.dev) で作った proof を確かめるときだけ使う ([beta の鍵](#beta-の鍵---allow-beta-keys)) |
 | `--analyzer <module>` | 外部 Analyzer モジュールを読み込む (反復可、ADR-0023) |
@@ -295,6 +296,35 @@ beta 版のエディタ (https://beta.typedcode.dev) の署名鍵も、staging �
 - **要件未達は不正の認定ではありません。** 撮影や通信の障害でも起きます。提出物は保存・救出・検証されているので、採点者が学生と確かめてください (出力にも 1 行添えます)。配慮が要る受験者 (画面共有ができない事情がある等) には、この 2 つの要件を使わないでください
 - Web の検証画面は同じ要約を「監視の記録」の行に表示するだけで、受理の判定はしません
 
+### SEB の要件 (`--require-seb`)
+
+SEB (Safe Exam Browser) の中で受けた記録が、問題パッケージ (`--exam-package`) の指定した SEB の設定 (Config Key) に合うことを、受理の条件にする opt-in の要件です (#1053 / ADR-0064)。既定は off で、立てなければ結論も出力も exit code も変わりません。違反は受理ポリシーと同じく `--- Acceptance policy ---` に `FAIL <code>` で並び、exit 1 になります。`Metadata` / `Hash Chain` / `Integrity` は落ちません (改ざんとは区別できます)。
+
+```bash
+typedcode-verify submission.zip --exam-package exam.tcexam --require-seb
+```
+
+**一致 (`seb-match`) 以外は、どれも受理しません。** code は、記録を照合した結果と、照合できなかった理由に分かれます。
+
+| code | 意味 |
+|---|---|
+| `seb-match` | SEB の記録がすべて、問題パッケージの Config Key のどれかに合う (受理) |
+| `seb-opened-outside` | SEB の外で開いた記録がある |
+| `seb-config-key-mismatch` | Config Key と合わない記録がある |
+| `seb-not-recorded` | 数えられる記録が 1 件も無い |
+| `seb-unsupported-spec` | 照合できない: proof の仕様が SEB を記録しない (`typing-proof@2` でない) |
+| `seb-package-not-provided` | 照合できない: `--exam-package` を渡していない |
+| `seb-binding-not-verified` | 照合できない: proof が問題パッケージに束縛されていない |
+| `seb-not-specified` | 照合できない: 問題パッケージが SEB を指定していない |
+
+- 要件を立てると、整合性が通った proof に `--- SEB ---` 節が出ます。code と、合った・合わない・外で開いた記録の件数を並べます。`--result-json` の要素にも `seb` が入ります。記録の URL とハッシュは受験者が書ける値なので出しません
+- 別の問題パッケージを渡したときは、試験束縛の失敗で exit 1 になります (`failedCheck: "other"`)。受理ポリシーは評価しないので `policyViolations` は空で、`seb.code` に `seb-binding-not-verified` が残ります
+- staging / beta の鍵で署名された記録は、既定では数えません (件数だけ出します)。数えるには `--allow-staging-keys` / `--allow-beta-keys` を付けます
+- **一致は、SEB で受けたことの証明ではありません。** Config Key は .seb ファイルから計算できるので、.seb ファイルを持つ人は SEB の外でも合う記録を作れます。監督や席の確認と合わせて使ってください
+- **違反は不正の認定ではありません。** SEB を終えずに別の .seb ファイルを開いた、通信が切れていた、でも起きます。採点者が学生と確かめてください (出力にも 1 行添えます)
+- SEB の記録を残す機能 (エディタとサーバ) はまだありません (#1052・#1054)。いまの提出物に付けると、どれも受理されません
+- Web の検証画面は、同じ code の結果を試験束縛のカードに表示するだけで、受理の判定はしません
+
 ## 終了コード
 
 | Code | 説明 |
@@ -403,7 +433,7 @@ graded/
 - **PoSW がありません**: 仕様に PoSW が無いので、`--mode fast` にしても省く検査が無く、`Integrity` は `PROVEN` になりえます (「PoSW を再計算していない」の注意も出ません)
 - **最初の署名より前も時刻の幅を見ます**: 長い履歴を作り置いて最後だけに署名した proof は、`Density:` が疎 (sparse) になり、Timeline は `PARTIAL` に下がります。開始から 50 秒を超えて署名を取れなかった正直な proof でも同じになります (整合性と exit code は変わりません。`--require-anchor-density` を付けたときは不受理になります)
 
-編集の原因・検索と置換・SEB の記録の表示は、まだありません。
+編集の原因・検索と置換などの記録の表示は[操作の記録](#操作の記録)、SEB の記録の照合は [SEB の要件](#seb-の要件---require-seb)を見てください。
 
 ### 対応する版
 

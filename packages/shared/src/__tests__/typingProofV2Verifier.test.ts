@@ -506,6 +506,18 @@ describe('problem binding to exam-package@2', () => {
     });
   });
 
+  it('reports the SEB requirement of the package it is bound to', async () => {
+    const result = await verify(proof, { examPackage: file });
+    expect(detailOf(result).examBinding).toMatchObject({ seb: { configKeys: ['a'.repeat(64)] } });
+  });
+
+  it('does not report the SEB requirement of a package it is not bound to', async () => {
+    const other = await examFixtureV2(keys, { seb: { configKeys: ['b'.repeat(64)] } });
+    const result = await verify(proof, { examPackage: other.file });
+    expect(result.checks.problemBinding.status).toBe('fail');
+    expect(detailOf(result).examBinding).not.toHaveProperty('seb');
+  });
+
   it('stays unchecked and below proven when no package is given', async () => {
     const result = await verify(proof);
     expect([result.integrity, result.checks.problemBinding, result.limitations]).toEqual([

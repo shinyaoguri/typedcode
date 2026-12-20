@@ -18,11 +18,7 @@
  * 中断を見ながら進める。`gate` は検査の `try` / `catch` の中から呼ばない (中断が検査の失敗に化ける)。
  */
 
-import {
-  evaluateAcceptancePolicy,
-  normalizeAcceptancePolicy,
-  type AcceptancePolicyResult,
-} from '../acceptancePolicy.js';
+import { evaluateAcceptancePolicy, normalizeAcceptancePolicy, type ProofPolicyResult } from '../acceptancePolicy.js';
 import { findCheckpointPublicKey } from '../checkpointKeys/index.js';
 import { checkRegistryKeyValidityAt, registryKeyTrustStatus } from '../checkpointKeys/keyValidity.js';
 import {
@@ -74,7 +70,7 @@ export interface TypingProofOutcome<Detail> {
   checks: SpecChecks;
   limitations: SpecLimitationCode[];
   keys: SpecTrustedKey[];
-  acceptance: AcceptancePolicyResult;
+  acceptance: ProofPolicyResult;
   detail: Detail;
 }
 
@@ -597,7 +593,7 @@ export function evaluateAcceptance(
   integrity: SpecIntegrity,
   signedCheckpoints: SignedCheckpointsEvidence | null,
   context: SpecVerificationContext
-): AcceptancePolicyResult {
+): ProofPolicyResult {
   const applied = normalizeAcceptancePolicy(context.policy ?? {});
   if (integrity === 'failed' || signedCheckpoints === null) return { applied, evaluated: false, violations: [] };
   return {

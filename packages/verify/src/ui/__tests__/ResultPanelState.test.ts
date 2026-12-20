@@ -15,6 +15,7 @@ import {
   type InputOrigin,
   type IntegrityLevel,
   type ProcessSummary,
+  type SebEvidence,
   type TemporalLevel,
 } from '@typedcode/shared';
 import { ResultPanel, type ResultData } from '../ResultPanel.js';
@@ -470,6 +471,70 @@ describe('ResultPanel exam binding card — allowed language row (#727)', () => 
     const notEvaluatedText = document.getElementById('exam-language')!.textContent;
     expect(failText).toBe('FAIL');
     expect(notEvaluatedText).not.toMatch(/PASS|FAIL/);
+  });
+});
+
+describe('ResultPanel exam binding card — SEB row (#1053)', () => {
+  function evaluated(code: 'seb-match' | 'seb-opened-outside' | 'seb-config-key-mismatch' | 'seb-not-recorded') {
+    return {
+      status: 'evaluated',
+      code,
+      matchedEventIndexes: [],
+      mismatchedEventIndexes: [],
+      absentEventIndexes: [],
+      untrustedEnvironmentEventIndexes: [],
+    } satisfies SebEvidence;
+  }
+
+  function renderWith(seb: SebEvidence | undefined): void {
+    panel.render(
+      resultData({
+        examBinding: { examId: 'exam-1', problemId: 'p1', variant: null, rootValid: true, packageProvided: true, seb },
+      })
+    );
+  }
+
+  const sebRow = (): HTMLElement => document.getElementById('exam-seb-row')!;
+  const sebText = (): string => document.getElementById('exam-seb')!.textContent;
+
+  it.each(['seb-match', 'seb-opened-outside', 'seb-config-key-mismatch', 'seb-not-recorded'] as const)(
+    'exposes the raw code %s on data-seb and shows the row',
+    (code) => {
+      renderWith(evaluated(code));
+      expect(sebRow().style.display).toBe('flex');
+      expect(sebRow().dataset.seb).toBe(code);
+    }
+  );
+
+  it('describes each code with its own translated text', () => {
+    const texts = (['seb-match', 'seb-opened-outside', 'seb-config-key-mismatch', 'seb-not-recorded'] as const).map(
+      (code) => {
+        renderWith(evaluated(code));
+        return sebText();
+      }
+    );
+    expect(texts).toEqual([
+      t('result.examSebMatch'),
+      t('result.examSebOpenedOutside'),
+      t('result.examSebMismatch'),
+      t('result.examSebNotRecorded'),
+    ]);
+  });
+
+  it.each<[string, SebEvidence | undefined]>([
+    ['the exam package does not specify SEB', { status: 'not-applicable', code: 'seb-not-specified' }],
+    ['the proof was not evaluated', undefined],
+  ])('hides the row and drops the previous code when %s', (_label, seb) => {
+    renderWith(evaluated('seb-match'));
+    renderWith(seb);
+    expect(sebRow().style.display).toBe('none');
+    expect(sebRow().hasAttribute('data-seb')).toBe(false);
+  });
+
+  it('drops the previous code when the next proof has no exam binding', () => {
+    renderWith(evaluated('seb-match'));
+    panel.render(resultData());
+    expect(sebRow().hasAttribute('data-seb')).toBe(false);
   });
 });
 

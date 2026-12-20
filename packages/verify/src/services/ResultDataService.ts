@@ -166,6 +166,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
             rootValid: verificationResult.exam.rootValid,
             packageProvided: verificationResult.exam.packageProvided,
             binding: verificationResult.exam.binding,
+            seb: verificationResult.sebEvidence,
           }
         : undefined,
   };
