@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * 操作の記録のカード (`#card-recorded-operations`。typing-proof@2 で増えた記録。#1145) の状態契約・言葉の分け方・無害化。
+ * 操作の記録のカード (`#card-recorded-operations`。typing-proof@2 で増えた記録と、答案の文字の由来。#1145・#1146) の状態契約・
+ * 言葉の分け方・無害化。
  *
  * 数え方は shared の `recordedOperations.test.ts`、verify-cli と同じ値になることは `specWebCliParity.test.ts` が見る。
  * ここは要約の値を渡して、記録の有無の 4 つの状態が別の言葉になること・利用者が入れた文字列が HTML にならないことを見る。
@@ -8,8 +9,10 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  CHARACTER_ORIGINS,
   typingProofV2,
   type AvailableRecordedOperations,
+  type CharacterOriginCounts,
   type RecordedOperations,
   type RecordedReplacement,
   type RecordedSearch,
@@ -25,12 +28,28 @@ const ACCUSING =
 
 const NOTHING_RECORDED: AvailableRecordedOperations = {
   status: 'available',
+  characterOrigins: {
+    total: { inserted: 0, remaining: 0 },
+    origins: [],
+    internalCopySources: { external: { inserted: 0, remaining: 0 }, unknown: { inserted: 0, remaining: 0 } },
+  },
   editCauses: [],
   replacementSources: [],
   findReplace: [],
   unrecordedReplacements: [],
   screenshotFailures: { count: 0, reasons: [] },
   lastEnvironmentProbe: null,
+};
+
+/** 外部から 30 文字を貼って 5 文字を消し、その 20 文字を内部で写した。写しのうち 4 文字は元が決まらない */
+const ORIGINS: CharacterOriginCounts = {
+  total: { inserted: 1_052, remaining: 1_045 },
+  origins: [
+    { origin: 'type', inserted: 1_000, remaining: 1_000 },
+    { origin: 'internalCopy', inserted: 22, remaining: 20 },
+    { origin: 'external', inserted: 30, remaining: 25 },
+  ],
+  internalCopySources: { external: { inserted: 16, remaining: 15 }, unknown: { inserted: 4, remaining: 3 } },
 };
 
 const searched = (text: string, overrides: Partial<RecordedSearch> = {}): RecordedSearch => ({
@@ -71,6 +90,46 @@ beforeEach(() => {
 
 afterEach(() => {
   getI18n().setLocale('ja');
+});
+
+describe('where the characters came from in the recorded operations card (#1146)', () => {
+  const originStats = (): HTMLElement[] => [...content().querySelectorAll<HTMLElement>('[data-origin]')];
+
+  it('comes first, with the inserted and the remaining characters of every origin', () => {
+    render({ characterOrigins: ORIGINS, editCauses: [{ kind: 'type', edits: 1, insertedChars: 1 }] });
+
+    expect(text(content())).toMatch(/^答案の文字の由来 合計/);
+    expect(document.getElementById('recorded-character-origins')!.dataset.state).toBe('counted');
+    expect(originStats().map((el) => [el.dataset.origin, el.dataset.inserted, el.dataset.remaining])).toEqual([
+      ['total', '1052', '1045'],
+      ['type', '1000', '1000'],
+      ['internalCopy', '22', '20'],
+      ['external', '30', '25'],
+    ]);
+    expect(originStats().map(text)).toEqual([
+      '合計 累計 1,052 / 残り 1,045',
+      '打鍵 累計 1,000 / 残り 1,000',
+      'この記録の中からのコピー 累計 22 / 残り 20 うち元が外部 累計 16 / 残り 15うち元が不明 累計 4 / 残り 3',
+      '外部 (貼り付け・ドロップ) 累計 30 / 残り 25',
+    ]);
+  });
+
+  it('names the copies whose original is from outside even when there is none, and an unknown original only when there is one', () => {
+    const none = { inserted: 0, remaining: 0 };
+    render({ characterOrigins: { ...ORIGINS, internalCopySources: { external: none, unknown: none } } });
+    const copySources = [...content().querySelectorAll<HTMLElement>('[data-copy-source]')];
+    expect(copySources.map((el) => [el.dataset.copySource, el.dataset.inserted, el.dataset.remaining])).toEqual([
+      ['external', '0', '0'],
+    ]);
+  });
+
+  it('says that they could not be counted, without any origin or count, when they do not add up to the answer', () => {
+    render({ characterOrigins: null });
+    const section = document.getElementById('recorded-character-origins')!;
+    expect(section.dataset.state).toBe('not-counted');
+    expect(text(section)).toBe(t('operations.originsNotCounted'));
+    expect(originStats()).toHaveLength(0);
+  });
 });
 
 describe('the recorded operations card (#1145)', () => {
@@ -157,7 +216,7 @@ describe('the recorded operations card (#1145)', () => {
   it('says "no record" for each part that a typing-proof@2 proof does not hold', () => {
     render({});
     expect(badge()).toBe('記録なし');
-    expect(text(content()).match(/記録なし/g)).toHaveLength(4);
+    expect(text(content()).match(/記録なし/g)).toHaveLength(5);
     expect(text(content())).not.toMatch(/\d/);
   });
 
@@ -204,8 +263,13 @@ describe('the recorded operations card (#1145)', () => {
         { status: 'not-recorded-by-spec' },
         { status: 'chain-check-failed' },
         NOTHING_RECORDED,
+        { ...NOTHING_RECORDED, characterOrigins: null },
         {
           ...NOTHING_RECORDED,
+          characterOrigins: {
+            ...ORIGINS,
+            origins: CHARACTER_ORIGINS.map((origin) => ({ origin, inserted: 1, remaining: 1 })),
+          },
           editCauses: EDIT_KINDS_V2.map((kind) => ({ kind, edits: 1, insertedChars: 1 })),
           replacementSources: TEXT_SOURCES_V2.map((source) => ({ source, edits: 1, insertedChars: 1 })),
           findReplace: [

@@ -144,7 +144,8 @@ export interface ResultJsonEntry {
    */
   languageHistory?: LanguageHistoryEntry[] | null;
   /**
-   * typing-proof@2 で増えた記録の要約 (#1145): 編集の原因・検索と置換・撮影の失敗・実行環境の確認。記録しない仕様の proof は
+   * typing-proof@2 で増えた記録の要約 (#1145・#1146): 答案の文字の由来 (数えられなければ `characterOrigins: null`)・
+   * 編集の原因・検索と置換・撮影の失敗・実行環境の確認。記録しない仕様の proof は
    * `{status: 'not-recorded-by-spec'}`、チェーンの検査を通らなかった proof は `{status: 'chain-check-failed'}` だけ。検査を
    * 実施しなかった proof と、読めなかった入力には付かない。**検索語と置換の文字列 (利用者が入れた値) をそのまま含む**。
    */

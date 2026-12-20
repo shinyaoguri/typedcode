@@ -48,6 +48,9 @@ export type {
   RecordedReplacement,
   RecordedEnvironmentProbe,
 } from './recordedOperations.js';
+// 答案の文字の由来 (#1146)。数えるのは summarizeRecordedOperations の中だけで、ここから出すのは結果の型と区分の一覧
+export { CHARACTER_ORIGINS } from './characterOrigins.js';
+export type { CharacterOrigin, CharacterCount, CharacterOriginCounts } from './characterOrigins.js';
 
 // 三層保証語彙 (ADR-0020) — 実証拠から integrity / temporal / provenance を機械導出
 export { deriveAssurance, summarizeAnalysisForAssurance } from './assurance.js';

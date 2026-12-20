@@ -178,14 +178,18 @@ export class SessionProvenanceLedger {
     return this.content;
   }
 
+  /** この文字列がセッション由来か (いまの replay 文書か、検証済みのコピーに対する判定)。台帳は進めない */
+  isSessionDerived(text: string): boolean {
+    return text.length > 0 && (this.verifiedCopies.has(text) || this.content.includes(text));
+  }
+
   /**
    * イベントを 1 つ進める。返り値は「このイベントの data がセッション由来か」
    * (適用前の文書 or 検証済みコピーに対する判定)。events の記録順に全イベントを通すこと。
    */
   checkAndApply(event: StoredEvent): boolean {
     const data = typeof event.data === 'string' ? event.data : null;
-    const sessionDerived =
-      data !== null && data.length > 0 && (this.verifiedCopies.has(data) || this.content.includes(data));
+    const sessionDerived = data !== null && this.isSessionDerived(data);
 
     if (event.type === 'copyOperation') {
       // コピー内容が当時の文書に実在したときだけ「セッション由来」と認める。

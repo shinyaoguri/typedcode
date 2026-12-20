@@ -380,6 +380,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     verification: specResult,
     chainValid: result.chainValid,
     events,
+    content: proof.content,
   });
 
   // 判定に効く値 (exit code を決める valid、および三層保証の integrity / authenticity の入力) は

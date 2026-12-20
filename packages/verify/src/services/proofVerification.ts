@@ -218,6 +218,7 @@ export async function runProofVerification(
     verification: specResult,
     chainValid: result.chainValid,
     events,
+    content: proof.content,
   });
 
   const isKindSpec = spec !== null && spec !== 'legacy-typing-proof@1.2.0';

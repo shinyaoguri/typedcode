@@ -1,4 +1,9 @@
-import type { AvailableRecordedOperations, RecordedEnvironmentProbe, RecordedSearch } from '@typedcode/shared';
+import type {
+  AvailableRecordedOperations,
+  CharacterOrigin,
+  RecordedEnvironmentProbe,
+  RecordedSearch,
+} from '@typedcode/shared';
 
 /**
  * Translation keys for Verify application
@@ -484,6 +489,15 @@ export interface VerifyTranslationKeys {
   // 操作の記録 (typing-proof@2 で増えた記録。#1145)。内部の名前 (`edit.kind` など) は画面に出さず、この表の言葉で出す
   operations: {
     title: string;
+    characterOrigins: string;
+    /** 累計と残りの数え方 */
+    originsNote: string;
+    /** 残った文字の合計が答案の長さと合わなかった (0 文字ではない) */
+    originsNotCounted: string;
+    originCount: string;
+    origins: Record<CharacterOrigin | 'total', string>;
+    /** 内部コピーの内訳 (写した元の由来) */
+    copySources: { external: string; unknown: string };
     editCauses: string;
     replacementSources: string;
     findReplace: string;

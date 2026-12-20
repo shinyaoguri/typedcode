@@ -665,6 +665,31 @@ describe('the operations recorded in a proof (#1145)', () => {
     });
   });
 
+  it('give the same character origins in both for a paste from outside, its undo and a copy of it (#1146)', async () => {
+    const recorder = new V2Recorder();
+    recorder.language('c');
+    const edit = (kind: 'paste' | 'delete' | 'undo') => ({ kind, group: recorder.group(), replacementSource: null });
+    recorder.type('x');
+    recorder.change(1, 0, 'abc', 'insertText', edit('paste'));
+    recorder.change(2, 1, '', 'deleteContentBackward', edit('delete'));
+    recorder.change(2, 0, 'b', 'historyUndo', edit('undo'));
+    recorder.change(4, 0, 'abc', 'insertText', edit('paste'));
+    const { web, cli } = await bothConclusions(recorder.exportProof() as unknown as ProofFile, 'fast');
+
+    expect(web).toEqual(cli);
+    expect(web.recordedOperations).toMatchObject({
+      characterOrigins: {
+        total: { inserted: 7, remaining: 7 },
+        origins: [
+          { origin: 'type', inserted: 1, remaining: 1 },
+          { origin: 'internalCopy', inserted: 3, remaining: 3 },
+          { origin: 'external', inserted: 3, remaining: 3 },
+        ],
+        internalCopySources: { external: { inserted: 3, remaining: 3 }, unknown: { inserted: 0, remaining: 0 } },
+      },
+    });
+  });
+
   it('are withheld by both when the chain of the typing-proof@2 proof is broken', async () => {
     const proof = replacedFromOutside();
     (proof.proof.events[2] as unknown as { edit: { kind: string } }).edit.kind = 'suggest';

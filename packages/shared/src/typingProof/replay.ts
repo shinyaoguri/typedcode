@@ -66,34 +66,44 @@ export function offsetFromRange(content: string, event: StoredEvent): number | n
   return offset;
 }
 
+/** 1 イベントが replay 文書のどこを何に置き換えるか (`offset` から `rangeLength` 文字を `text` に) */
+export interface ReplayEdit {
+  offset: number;
+  rangeLength: number;
+  text: string;
+}
+
 /**
- * 1 イベントを replay 文書へ **best-effort** で適用する (分類用途)。
- * 適用できないイベント (範囲外・型不正) は黙って無視して元の content を返す —
- * 厳密な整合性は `verifyContentReplay` が別途 fail させるので、ここでは落とさない。
- * `insertFromInternalPaste` の監査マーカー (rangeOffset==null) は文書に触れない。
+ * 1 イベントを replay 文書へ **best-effort** で当てるときの置き換え (分類用途)。文書に触れないイベントと、適用できない
+ * イベント (範囲外・型不正) は null — 厳密な整合性は `verifyContentReplay` が別途 fail させるので、ここでは落とさない。
+ * `insertFromInternalPaste` の監査マーカー (rangeOffset==null) も文書に触れない。
  */
-export function applyReplayEventTolerant(content: string, event: StoredEvent): string {
+export function replayEditOf(content: string, event: StoredEvent): ReplayEdit | null {
+  const whole = (text: string): ReplayEdit => ({ offset: 0, rangeLength: content.length, text });
   if (event.type === 'templateInjection') {
-    return isTemplateInjectionData(event.data) ? event.data.content : content;
+    return isTemplateInjectionData(event.data) ? whole(event.data.content) : null;
   }
 
   if (event.type === 'contentSnapshot') {
-    return typeof event.data === 'string' ? event.data : content;
+    return typeof event.data === 'string' ? whole(event.data) : null;
   }
 
-  if (event.type !== 'contentChange') return content;
-
-  if (isInternalPasteAuditEvent(event)) {
-    return content;
-  }
-
-  if (typeof event.data !== 'string') return content;
+  if (event.type !== 'contentChange' || isInternalPasteAuditEvent(event) || typeof event.data !== 'string') return null;
 
   const offset = offsetFromRange(content, event);
   const rangeLength = event.rangeLength ?? 0;
-  if (offset === null || rangeLength < 0 || offset < 0 || offset + rangeLength > content.length) {
-    return content;
-  }
+  if (offset === null || rangeLength < 0 || offset < 0 || offset + rangeLength > content.length) return null;
 
-  return content.slice(0, offset) + event.data + content.slice(offset + rangeLength);
+  return { offset, rangeLength, text: event.data };
+}
+
+/** 文字列の `offset` から `rangeLength` 文字を `text` に置き換える */
+export function spliceText(content: string, { offset, rangeLength, text }: ReplayEdit): string {
+  return content.slice(0, offset) + text + content.slice(offset + rangeLength);
+}
+
+/** 1 イベントを replay 文書へ適用する。文書を変えないイベントでは元の content を返す (`replayEditOf`) */
+export function applyReplayEventTolerant(content: string, event: StoredEvent): string {
+  const edit = replayEditOf(content, event);
+  return edit ? spliceText(content, edit) : content;
 }

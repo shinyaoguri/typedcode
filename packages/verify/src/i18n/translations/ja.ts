@@ -461,6 +461,23 @@ export const ja: VerifyTranslationKeys = {
 
   operations: {
     title: '操作の記録',
+    characterOrigins: '答案の文字の由来',
+    originsNote:
+      '累計は入れた文字、残りは最後の答案にある文字です。元に戻す・やり直しで戻った文字と、動かしただけの文字は、累計に足しません。',
+    originsNotCounted:
+      '残った文字の合計が答案の長さと合わなかったため、文字の由来は数えられませんでした (0 文字という意味ではありません)。',
+    originCount: '累計 ${inserted} / 残り ${remaining}',
+    origins: {
+      total: '合計',
+      type: '打鍵',
+      composition: '入力の変換 (IME)',
+      completion: '補完 (入力候補・スニペット)',
+      internalCopy: 'この記録の中からのコピー',
+      external: '外部 (貼り付け・ドロップ)',
+      template: 'テンプレート',
+      unknown: '不明',
+    },
+    copySources: { external: 'うち元が外部', unknown: 'うち元が不明' },
     editCauses: '編集の原因',
     replacementSources: '置換で入れた文字の出どころ',
     findReplace: '検索と置換',
@@ -468,7 +485,7 @@ export const ja: VerifyTranslationKeys = {
     screenshotFailures: '撮影の失敗',
     lastProbe: '実行環境の最後の確認',
     notRecordedBySpec:
-      'この証明の版では、編集の原因・検索と置換・撮影の失敗・実行環境の再確認を記録しません (0 件という意味ではありません)。',
+      'この証明の版では、文字の由来・編集の原因・検索と置換・撮影の失敗・実行環境の再確認を記録しません (0 件という意味ではありません)。',
     chainCheckFailed: 'ハッシュチェーンの検査を通らなかったため、操作の記録は表示しません。',
     noRecord: '記録なし',
     badgeNotRecorded: 'この版では記録しない',

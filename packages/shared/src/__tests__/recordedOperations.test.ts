@@ -39,6 +39,7 @@ beforeAll(async () => {
 
 /** proof のイベント (検証した後なので形を信じる) */
 const eventsOf = (proof: unknown): StoredEvent[] => (proof as { proof: { events: StoredEvent[] } }).proof.events;
+const contentOf = (proof: unknown): string => (proof as { content: string }).content;
 
 async function verify(proof: unknown, overrides: Partial<SpecVerificationContext> = {}) {
   const verification = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast', ...overrides }));
@@ -52,7 +53,7 @@ async function summarize(
 ): Promise<RecordedOperations | null> {
   const { verification, chainValid } = await verify(proof, overrides);
   const declared = verification.support.status === 'supported' ? eventsOf(proof) : [];
-  return summarizeRecordedOperations({ verification, chainValid, events: declared });
+  return summarizeRecordedOperations({ verification, chainValid, events: declared, content: contentOf(proof) });
 }
 
 /** 中身のある要約を取り出す (無ければテストを落とす) */
@@ -81,6 +82,14 @@ describe('what a typing-proof@2 proof recorded (#1145)', () => {
 
     expect(await available(recorder)).toEqual({
       status: 'available',
+      characterOrigins: {
+        total: { inserted: 11, remaining: 9 },
+        origins: [
+          { origin: 'type', inserted: 7, remaining: 5 },
+          { origin: 'external', inserted: 4, remaining: 4 },
+        ],
+        internalCopySources: { external: { inserted: 0, remaining: 0 }, unknown: { inserted: 0, remaining: 0 } },
+      },
       editCauses: [
         { kind: 'type', edits: 7, insertedChars: 7 },
         { kind: 'replaceAll', edits: 2, insertedChars: 4 },
@@ -225,6 +234,11 @@ describe('what a typing-proof@2 proof recorded (#1145)', () => {
   it('returns empty lists for a proof in which nothing was recorded', async () => {
     expect(await available(started())).toEqual({
       status: 'available',
+      characterOrigins: {
+        total: { inserted: 0, remaining: 0 },
+        origins: [],
+        internalCopySources: { external: { inserted: 0, remaining: 0 }, unknown: { inserted: 0, remaining: 0 } },
+      },
       editCauses: [],
       replacementSources: [],
       findReplace: [],
@@ -236,6 +250,18 @@ describe('what a typing-proof@2 proof recorded (#1145)', () => {
 });
 
 describe('a proof whose recorded operations cannot be shown (#1145)', () => {
+  it('leaves only the character origins out, not as zero, when they do not add up to the answer', async () => {
+    const proof = withCode().exportProof();
+    const { verification, chainValid } = await verify(proof);
+    const summary = summarizeRecordedOperations({
+      verification,
+      chainValid,
+      events: eventsOf(proof),
+      content: `${proof.content}x`,
+    });
+    expect(summary).toMatchObject({ characterOrigins: null, editCauses: [{ kind: 'type', edits: 7 }] });
+  });
+
   it.each(['typing-proof-1/casual.proof.json', 'casual-anchored.proof.json'])(
     'says that the version of %s does not record them, instead of reporting zero',
     async (name) => {
@@ -268,12 +294,12 @@ describe('a proof whose recorded operations cannot be shown (#1145)', () => {
       v1Context(keys, { limits: { maxEvents: 1 } })
     );
     expect(verification.notEvaluated, 'the limit applies').toBeDefined();
-    expect(summarizeRecordedOperations({ verification, chainValid: false, events: [] })).toBeNull();
+    expect(summarizeRecordedOperations({ verification, chainValid: false, events: [], content: '' })).toBeNull();
   });
 });
 
-describe('the outputs shared outside the course (ADR-0024, #1145)', () => {
-  it('hold neither the search terms nor the replacement texts of a typing-proof@2 proof', async () => {
+describe('the outputs shared outside the course (ADR-0024, #1145, #1146)', () => {
+  it('hold neither the search terms, the replacement texts nor the character origins of a typing-proof@2 proof', async () => {
     const recorder = withCode();
     recorder.record({
       type: 'searchPerformed',
@@ -290,9 +316,12 @@ describe('the outputs shared outside the course (ADR-0024, #1145)', () => {
     const { verification, chainValid } = await verify(proof);
     const { result } = projectSpecResult({ proof, events: eventsOf(proof), spec: verification });
     // 要約そのものには入っている (無いことを確かめる相手がある)
-    const own = JSON.stringify(summarizeRecordedOperations({ verification, chainValid, events: eventsOf(proof) }));
+    const own = JSON.stringify(
+      summarizeRecordedOperations({ verification, chainValid, events: eventsOf(proof), content: proof.content })
+    );
     expect(own).toContain('SECRET-SEARCH');
     expect(own).toContain('SECRET-REPLACEMENT');
+    expect(own).toContain('characterOrigins');
 
     const tierA = buildAnalysisBundle({
       integrityValid: true,
@@ -309,7 +338,8 @@ describe('the outputs shared outside the course (ADR-0024, #1145)', () => {
       }),
     });
     expect(tierA.processSummary.externalInputCount, 'the replacement did reach the bundle as a number').toBe(2);
-    expect(JSON.stringify(tierA)).not.toContain('SECRET');
-    expect(JSON.stringify(toAggregateBundle(tierA))).not.toContain('SECRET');
+    for (const shared of [tierA, toAggregateBundle(tierA)]) {
+      expect(JSON.stringify(shared)).not.toMatch(/SECRET|characterOrigins|internalCopy|remaining/i);
+    }
   });
 });

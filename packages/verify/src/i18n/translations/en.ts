@@ -468,6 +468,23 @@ export const en: VerifyTranslationKeys = {
 
   operations: {
     title: 'Recorded operations',
+    characterOrigins: 'Where the characters of the answer came from',
+    originsNote:
+      'Inserted counts every character put in; left counts those in the final answer. Characters brought back by undo or redo, and characters that were only moved, are not counted as inserted again.',
+    originsNotCounted:
+      'The origins of the characters could not be counted, because the characters left do not add up to the length of the answer (this does not mean zero).',
+    originCount: '${inserted} inserted / ${remaining} left',
+    origins: {
+      total: 'Total',
+      type: 'Typing',
+      composition: 'Input method (IME)',
+      completion: 'Completion and snippets',
+      internalCopy: "Copied from this session's own text",
+      external: 'From outside (paste, drop)',
+      template: 'Template',
+      unknown: 'Unknown',
+    },
+    copySources: { external: 'originally from outside:', unknown: 'original unknown:' },
     editCauses: 'Edits by cause',
     replacementSources: 'Origin of the text put in by replacing',
     findReplace: 'Find and replace',
@@ -475,7 +492,7 @@ export const en: VerifyTranslationKeys = {
     screenshotFailures: 'Failed screenshots',
     lastProbe: 'Last environment check',
     notRecordedBySpec:
-      'This proof version does not record edit causes, find and replace, failed screenshots or environment re-checks (this does not mean zero).',
+      'This proof version does not record character origins, edit causes, find and replace, failed screenshots or environment re-checks (this does not mean zero).',
     chainCheckFailed: 'The recorded operations are not shown because the proof did not pass the hash chain check.',
     noRecord: 'No record',
     badgeNotRecorded: 'Not recorded by this version',
