@@ -25,6 +25,8 @@ export const EVENT_CATEGORY_MAP: Record<EventType, EventCategory> = {
   contentChange: 'content',
   contentSnapshot: 'content',
   externalInput: 'content',
+  searchPerformed: 'content',
+  replacePerformed: 'content',
   // Cursor
   cursorPositionChange: 'cursor',
   selectionChange: 'cursor',
@@ -44,6 +46,9 @@ export const EVENT_CATEGORY_MAP: Record<EventType, EventCategory> = {
   environmentProbe: 'system',
   examOpened: 'system',
   languageSet: 'system',
+  checkpointReceived: 'system',
+  sebAttestation: 'system',
+  sebAbsent: 'system',
   // Auth
   reflectionNote: 'auth',
   humanAttestation: 'auth',
@@ -54,6 +59,7 @@ export const EVENT_CATEGORY_MAP: Record<EventType, EventCategory> = {
   terminalInput: 'execution',
   // Capture
   screenshotCapture: 'capture',
+  screenshotFailed: 'capture',
   screenShareStart: 'capture',
   screenShareStop: 'capture',
   screenShareOptOut: 'capture',
@@ -68,7 +74,14 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
     id: 'content',
     labelKey: 'charts.categories.content',
     icon: 'fa-file-lines',
-    events: ['contentChange', 'contentSnapshot', 'externalInput', 'copyOperation'],
+    events: [
+      'contentChange',
+      'contentSnapshot',
+      'externalInput',
+      'copyOperation',
+      'searchPerformed',
+      'replacePerformed',
+    ],
   },
   {
     id: 'cursor',
@@ -92,7 +105,16 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
     id: 'system',
     labelKey: 'charts.categories.system',
     icon: 'fa-cog',
-    events: ['editorInitialized', 'networkStatusChange', 'sessionResumed', 'environmentProbe', 'examOpened'],
+    events: [
+      'editorInitialized',
+      'networkStatusChange',
+      'sessionResumed',
+      'environmentProbe',
+      'examOpened',
+      'checkpointReceived',
+      'sebAttestation',
+      'sebAbsent',
+    ],
   },
   {
     id: 'auth',
@@ -110,7 +132,14 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
     id: 'capture',
     labelKey: 'charts.categories.capture',
     icon: 'fa-camera',
-    events: ['screenshotCapture', 'screenShareStart', 'screenShareStop', 'screenShareOptOut', 'templateInjection'],
+    events: [
+      'screenshotCapture',
+      'screenshotFailed',
+      'screenShareStart',
+      'screenShareStop',
+      'screenShareOptOut',
+      'templateInjection',
+    ],
   },
 ];
 

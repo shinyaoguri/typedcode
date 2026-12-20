@@ -12,6 +12,7 @@
 
 import type { MonacoEditor } from '../editor/types.js';
 import type { ModeCapabilities } from './mode.js';
+import type { TabProofSpec } from '../config/proofSpec.js';
 import type { TabState } from '../ui/tabs/TabManager.js';
 import { tabFullFilename } from '../ui/tabs/TabUIController.js';
 
@@ -57,8 +58,8 @@ export interface TestSnapshotTab {
   totalEvents: number;
   pendingCount: number;
   currentHash: string | null;
-  /** タブの記録の仕様 (#937。作成時に決まり変わらない。typing-proof@1 でなければ legacy) */
-  proofSpec: 'legacy' | 'typing-proof@1';
+  /** タブの記録の仕様 (#937。作成時に決まり変わらない) */
+  proofSpec: TabProofSpec;
 }
 
 export interface TestSnapshot {
@@ -87,7 +88,7 @@ export function buildTestSnapshot(source: SnapshotSource | null, appState: AppSt
       totalEvents: stats.totalEvents,
       pendingCount: stats.pendingCount,
       currentHash: stats.currentHash,
-      proofSpec: tab.typingProof.spec === 'typing-proof@1' ? 'typing-proof@1' : 'legacy',
+      proofSpec: tab.typingProof.spec,
     };
   });
   return { appState, activeTabId: source?.getActiveTab()?.id ?? null, tabs };

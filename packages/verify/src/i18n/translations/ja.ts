@@ -370,6 +370,12 @@ export const ja: VerifyTranslationKeys = {
       fullscreenChange: 'フルスクリーン変更',
       environmentProbe: '環境プローブ',
       examOpened: '試験問題の開封',
+      searchPerformed: '検索',
+      replacePerformed: '置換',
+      screenshotFailed: '撮影の失敗',
+      checkpointReceived: '署名チェックポイントの受領',
+      sebAttestation: 'SEB の記録',
+      sebAbsent: 'SEB の外で開いた',
     },
   },
 

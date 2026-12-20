@@ -22,21 +22,28 @@ import {
   decryptExamPackage,
   canonicalizeStartToken,
   computeExamPackageHash,
-  verifyExamPackageFileV1WithRegistry,
-  decryptExamPackageV1,
-  examPackageCoreOfV1,
-  typingProofV1,
   escapeHtml,
   type ExamPackageManifest,
   type ExamPackageFileV1,
+  type ExamPackageFileV2,
 } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
-import { readExamPackage, type ExamPackageRejection, type LoadedExamPackage } from './examPackageIntake.js';
-import { isLegacyWritingEnabled } from '../../config/proofSpec.js';
+import {
+  readExamPackage,
+  readSealedExamPackage,
+  type ExamPackageRejection,
+  type LoadedExamPackage,
+} from './examPackageIntake.js';
+import { isExamPackageV2Enabled, isLegacyWritingEnabled } from '../../config/proofSpec.js';
 import type { ExamWorkspace } from '../../core/workspace.js';
 import type { PickedExamPackage } from '../../services/PendingExamPackageStore.js';
+import {
+  decryptSealedExamPackage,
+  sealedExamPackageHash,
+  verifySealedExamPackage,
+} from '../../services/sealedExamPackage.js';
 import type { ExamMoveResult } from '../../app/examWorkspace.js';
 
 /**
@@ -59,7 +66,7 @@ export interface ExamGateAttestationSlot {
  * (問題=タブの分解 / examContext の組み立て) は呼び出し側 (runExamUnlock) に委ねる。
  * 平文は単一 markdown (v1) か N問バンドル (v2) で、呼び出し側が decodeExamPlaintext で分岐する。
  */
-export type ExamUnlockResult = LegacyExamUnlockResult | ExamPackageV1UnlockResult;
+export type ExamUnlockResult = LegacyExamUnlockResult | ExamPackageV1UnlockResult | ExamPackageV2UnlockResult;
 
 interface ExamUnlockBase {
   plaintext: string;
@@ -84,7 +91,13 @@ export interface ExamPackageV1UnlockResult extends ExamUnlockBase {
   manifest: ExamPackageFileV1;
 }
 
-/** ゲートを出す場所と、exam-package@1 のファイルを選んだときの行き先 (#889) */
+/** exam-package@2 (#1144)。これを開いたタブは typing-proof@2 で記録する。平文は `@1` と同じく問題バンドルだけ */
+export interface ExamPackageV2UnlockResult extends ExamUnlockBase {
+  format: 'exam-package@2';
+  manifest: ExamPackageFileV2;
+}
+
+/** ゲートを出す場所と、新仕様のファイルを選んだときの行き先 (#889) */
 export interface ExamGatePlace {
   /** いま開いている試験の作業スペース。`/exam` の入口では null */
   workspace: ExamWorkspace | null;
@@ -174,13 +187,11 @@ export class ExamStartGate {
       const refreshStartEnabled = (): void => {
         startBtn.disabled = !this.manifest || codeInput.value.trim().length === 0;
       };
-      const { load, showError, clearError } = this.wireFileIntake(overlay, refreshStartEnabled);
+      const { load, reject, showError, clearError } = this.wireFileIntake(overlay, refreshStartEnabled);
       if (received && this.place.workspace) {
-        load(received.filename, {
-          format: 'exam-package@1',
-          manifest: received.file,
-          workspace: this.place.workspace,
-        });
+        const read = readSealedExamPackage(received.file, { acceptsV2: isExamPackageV2Enabled() });
+        if ('rejected' in read) reject(read.rejected);
+        else load(received.filename, read);
       }
 
       codeInput.addEventListener('input', () => {
@@ -262,7 +273,10 @@ export class ExamStartGate {
       const { workspace } = this.place;
       // 既定の editor は legacy の `.tcexam` を開かない (#937 / #916 の決定 3)。新しく legacy で記録させず、作問画面で
       // exam-package@1 として書き出し直させる (dev で legacy に上書きした editor だけが、`/exam` でその場で開く)
-      const read = readExamPackage(text, { acceptsLegacy: workspace === null && isLegacyWritingEnabled() });
+      const read = readExamPackage(text, {
+        acceptsLegacy: workspace === null && isLegacyWritingEnabled(),
+        acceptsV2: isExamPackageV2Enabled(),
+      });
       if ('rejected' in read) return reject(read.rejected);
       if (read.format === 'legacy') return load(filename, read);
 
@@ -320,7 +334,7 @@ export class ExamStartGate {
       if (file) handleFile(file);
     });
 
-    return { load, showError, clearError };
+    return { load, reject, showError, clearError };
   }
 
   /** 署名検証 → 復号 → examContext 構築。失敗時はゲートに留まりエラー表示する。 */
@@ -349,26 +363,25 @@ export class ExamStartGate {
     startBtn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(t('exam.gate.unlocking'))}`;
 
     try {
-      if (loaded.format === 'exam-package@1') {
-        // exam-package@1 (#935): 出題者鍵 registry で署名検証 → 監督コードで復号 → packageHash
+      if (loaded.format !== 'legacy') {
+        // 新仕様 (#935): 出題者鍵 registry で署名検証 → 監督コードで復号 → packageHash。手順は版が決める
         const file = loaded.manifest;
-        const sig = await verifyExamPackageFileV1WithRegistry(file);
+        const sig = await verifySealedExamPackage(file);
         if (!sig.valid) {
           showError(t('exam.gate.errorUntrusted'));
           return;
         }
-        const dec = await decryptExamPackageV1(file, token);
+        const dec = await decryptSealedExamPackage(file, token);
         if (!dec.ok) {
           // 誤コードと、平文がバンドルでない (= 仕様に合わない問題) を分ける。後者は作り直しが要る形式不正
           showError(dec.code === 'decrypt-failed' ? t('exam.gate.errorWrongCode') : t('exam.gate.errorInvalidFile'));
           return;
         }
-        const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(file));
+        const { workspace: _workspace, ...opened } = loaded;
         onSuccess({
-          format: 'exam-package@1',
-          manifest: file,
+          ...opened,
           plaintext: dec.plaintext,
-          packageHash,
+          packageHash: sealedExamPackageHash(file),
           startToken: token,
         });
         return;

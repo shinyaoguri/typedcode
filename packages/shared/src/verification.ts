@@ -545,6 +545,18 @@ export interface EventArrayStructureResult {
  * これらを常に持つため、既存 proof の検証性は変わらない。
  */
 export function verifyEventArrayStructure(events: unknown): EventArrayStructureResult {
+  return checkEventArrayStructure(events, true);
+}
+
+/**
+ * PoSW を持たない仕様 (typing-proof@2。system-spec §4.12) のイベント配列の構造検査。`posw` を見ないこと以外は
+ * `verifyEventArrayStructure` と同じ。`posw` を持つイベントは、ここではなく event の hash の計算が拒否する。
+ */
+export function verifyEventArrayStructureWithoutPosw(events: unknown): EventArrayStructureResult {
+  return checkEventArrayStructure(events, false);
+}
+
+function checkEventArrayStructure(events: unknown, requirePosw: boolean): EventArrayStructureResult {
   if (!Array.isArray(events)) {
     return { valid: false, reason: 'Proof events is not an array' };
   }
@@ -598,7 +610,7 @@ export function verifyEventArrayStructure(events: unknown): EventArrayStructureR
     }
 
     const posw = candidate.posw;
-    if (typeof posw !== 'object' || posw === null || Array.isArray(posw)) {
+    if (requirePosw && (typeof posw !== 'object' || posw === null || Array.isArray(posw))) {
       return { valid: false, reason: `Invalid event structure at event ${i}: posw must be an object`, errorAt: i };
     }
 
@@ -711,12 +723,16 @@ export function verifyProofMetadata(proofData: ProofData, events: StoredEvent[])
   return runToEnd(proofMetadataSteps(proofData, events));
 }
 
-/** `verifyProofMetadata` の本体。1 件ごとに仕事量を `yield` する (中断できる検証が `runSteps` で進める。#1060) */
+/**
+ * `verifyProofMetadata` の本体。1 件ごとに仕事量を `yield` する (中断できる検証が `runSteps` で進める。#1060)。
+ * `checkStructure` は、再カウントの前に通す events の構造検査 (PoSW を持たない仕様だけが差し替える)。
+ */
 export function* proofMetadataSteps(
   proofData: ProofData,
-  events: StoredEvent[]
+  events: StoredEvent[],
+  checkStructure: (events: unknown) => EventArrayStructureResult = verifyEventArrayStructure
 ): Generator<number, ProofMetadataVerificationResult> {
-  const structure = verifyEventArrayStructure(events);
+  const structure = checkStructure(events);
   if (!structure.valid) {
     return {
       valid: false,

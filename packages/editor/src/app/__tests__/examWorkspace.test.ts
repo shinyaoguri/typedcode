@@ -7,11 +7,15 @@
 
 import {
   buildExamPackageV1,
+  buildExamPackageV2,
   EXAM_BUNDLE_SCHEMA,
   examPackageCoreOfV1,
+  examPackageCoreOfV2,
   typingProofV1,
+  typingProofV2,
   type ExamAuthorityKey,
   type ExamPackageFileV1,
+  type ExamPackageFileV2,
 } from '@typedcode/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStorageNamespace, tabsKey } from '../../core/storageKeys.js';
@@ -27,24 +31,29 @@ import {
 const MIDTERM = examWorkspaceFor('midterm', null)!;
 let signer: { keyId: string; privateKey: CryptoKey };
 let registry: ExamAuthorityKey[];
-let midterm: PickedExamPackage;
+let midterm: PickedExamPackage & { file: ExamPackageFileV1 };
 let revised: PickedExamPackage;
+let midtermV2: PickedExamPackage & { file: ExamPackageFileV2 };
 
-async function sealed(variant: string | null, statement: string): Promise<PickedExamPackage> {
-  const file: ExamPackageFileV1 = await buildExamPackageV1(
-    {
-      examId: 'midterm',
-      problemId: 'bundle',
-      variant,
-      kdf: { salt: '00112233445566778899aabbccddeeff', params: { memKiB: 256, iterations: 1, parallelism: 1 } },
-      releaseTime: '2026-12-01T00:00:00.000Z',
-      deadline: '2026-12-01T02:00:00.000Z',
-      allowed: { languages: ['c'] },
-    },
-    { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'p1', statement }] },
-    'ABCD2345',
-    signer
-  );
+const inputOf = (variant: string | null) => ({
+  examId: 'midterm',
+  problemId: 'bundle',
+  variant,
+  kdf: { salt: '00112233445566778899aabbccddeeff', params: { memKiB: 256, iterations: 1, parallelism: 1 } },
+  releaseTime: '2026-12-01T00:00:00.000Z',
+  deadline: '2026-12-01T02:00:00.000Z',
+  allowed: { languages: ['c'] },
+});
+const bundleOf = (statement: string) => ({
+  schema: EXAM_BUNDLE_SCHEMA,
+  problems: [{ problemId: 'p1', statement }],
+});
+
+async function sealed(
+  variant: string | null,
+  statement: string
+): Promise<PickedExamPackage & { file: ExamPackageFileV1 }> {
+  const file = await buildExamPackageV1(inputOf(variant), bundleOf(statement), 'ABCD2345', signer);
   return { filename: 'midterm.tcexam', file };
 }
 
@@ -65,6 +74,10 @@ beforeAll(async () => {
   ];
   midterm = await sealed(null, '# P1');
   revised = await sealed(null, '# P1 (revised)');
+  midtermV2 = {
+    filename: 'midterm.tcexam',
+    file: await buildExamPackageV2({ ...inputOf(null), seb: null }, bundleOf('# P1'), 'ABCD2345', signer),
+  };
 });
 
 beforeEach(() => {
@@ -112,6 +125,17 @@ describe('moveToExamWorkspace', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it('delivers a signed exam-package@2, and nothing once its SEB setting was rewritten (#1144)', async () => {
+    const { ctx, navigate } = setup();
+    const deps = { navigate, entryPrefix: '', registry } as const;
+    const rewritten = { ...midtermV2, file: { ...midtermV2.file, seb: { configKeys: ['a'.repeat(64)] } } };
+
+    expect(await moveToExamWorkspace(ctx, rewritten, MIDTERM, deps)).toBe('untrusted');
+    expect(receivedExamPackage(MIDTERM)).toBeNull();
+    expect(await moveToExamWorkspace(ctx, midtermV2, MIDTERM, deps)).toBe('moved');
+    expect(receivedExamPackage(MIDTERM)).toEqual(midtermV2);
+  });
+
   it('trusts only the author keys of the app when no registry is given', async () => {
     expect(await moveToExamWorkspace(setup().ctx, midterm, MIDTERM, { navigate: vi.fn(), entryPrefix: '' })).toBe(
       'untrusted'
@@ -156,6 +180,12 @@ describe('isBoundToAnotherPackage', () => {
     const proof = boundTo(typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(midterm.file)));
     expect(isBoundToAnotherPackage(proof, midterm)).toBe(false);
     expect(isBoundToAnotherPackage(proof, revised)).toBe(true);
+  });
+
+  it('compares an exam-package@2 by its own packageHash (#1144)', () => {
+    const proof = boundTo(typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(midtermV2.file)));
+    expect(isBoundToAnotherPackage(proof, midtermV2)).toBe(false);
+    expect(isBoundToAnotherPackage(proof, midterm)).toBe(true);
   });
 
   it('claims no difference when the recording has no exam binding to compare', () => {

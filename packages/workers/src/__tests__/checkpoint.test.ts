@@ -1165,7 +1165,7 @@ describe('handleSignCheckpoint with the proof spec of the session token (#915)',
     expect(await errorCode(res)).toEqual({ status: 400, code: 'SPEC_MISMATCH' });
   });
 
-  it.each([['typing-proof@2'], [null], [1]])('rejects proofSpec %s with SCHEMA_INVALID', async (proofSpec) => {
+  it.each([['typing-proof@3'], [null], [1]])('rejects proofSpec %s with SCHEMA_INVALID', async (proofSpec) => {
     const res = await sign(specRequest(makeInput(), v1Token, proofSpec));
 
     expect(await errorCode(res)).toEqual({ status: 400, code: 'SCHEMA_INVALID' });
@@ -1220,7 +1220,7 @@ describe('handleSignCheckpoint with the proof spec of the session token (#915)',
 
   it('rejects a session record with an unknown proofSpec as unreadable (503)', async () => {
     await sign(specRequest(makeInput({ checkpointIndex: 0 }), v1Token));
-    kv.store.set('session:test-session:tab-1', JSON.stringify({ ...storedRecord(), proofSpec: 'typing-proof@2' }));
+    kv.store.set('session:test-session:tab-1', JSON.stringify({ ...storedRecord(), proofSpec: 'typing-proof@3' }));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const res = await sign(specRequest(makeInput({ checkpointIndex: 1 }), v1Token));

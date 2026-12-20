@@ -1,9 +1,9 @@
-import { webcrypto } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { test, expect } from '@playwright/test';
 import { EditorApp, readProofEvents, readProofJson } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
 import { authorUrl, openAuthorFolder } from './helpers/author.js';
+import { exportFromAuthor, openExportPanel, trustFreshAuthorityKey } from './helpers/examAuthoring.js';
 import { EXAM_STRICT_FLAGS, loadExamFixture } from './helpers/examFixture.js';
 import { runVerifyCli, runVerifyCliWithResult } from './helpers/verifyCli.js';
 
@@ -94,56 +94,6 @@ const MATERIAL: Record<string, string> = {
   '期末.exam.yaml': 'format: tc-exam/1\nexamId: final-936\nkind: exam\nlanguages: [c]\nproblems: [p1.problem.yaml]\n',
 };
 
-/** 書き出しのパネルを開く */
-async function openExportPanel(page: Page): Promise<void> {
-  if (await page.locator('#author-settings-panel').isHidden()) await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-settings-panel')).toBeVisible();
-}
-
-/** このテストだけの出題者鍵を作り、editor のゲートと verify-cli がその公開鍵を信頼するようにする */
-async function trustFreshAuthorityKey(page: Page, keyId: string) {
-  const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const privateJwk = await webcrypto.subtle.exportKey('jwk', pair.privateKey);
-  const publicJwk = await webcrypto.subtle.exportKey('jwk', pair.publicKey);
-  const entry = {
-    keyId,
-    algorithm: 'ECDSA-P256',
-    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
-    status: 'active',
-    validFrom: '2026-01-01T00:00:00.000Z',
-  };
-  let trusted = false;
-  await page.route('**/fixtures/exam/authority-keys.mjs*', async (route) => {
-    const response = await route.fetch();
-    const body = await response.text();
-    const marker = 'LOCAL_EXAM_AUTHORITY_KEYS = [';
-    if (!body.includes(marker)) throw new Error(`unexpected authority keys module: ${body.slice(0, 200)}`);
-    trusted = true;
-    await route.fulfill({ response, body: body.replace(marker, `${marker}${JSON.stringify(entry)},`) });
-  });
-  const keysModule = test.info().outputPath('authority-keys.mjs');
-  writeFileSync(keysModule, `export const LOCAL_EXAM_AUTHORITY_KEYS = [${JSON.stringify(entry)}];\n`);
-  return { privateJwk, keysModule, wasTrusted: () => trusted };
-}
-
-/** 作問画面から試験を書き出してダウンロードし、そのパスと監督コードを返す */
-async function exportFromAuthor(
-  page: Page,
-  keyId: string,
-  privateJwk: JsonWebKey
-): Promise<{ path: string; code: string; filename: string }> {
-  await openAuthorFolder(page, FOLDER, MATERIAL);
-  await openExportPanel(page);
-  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
-  await page.locator('#author-keyid').fill(keyId);
-  await page.locator('#author-jwk').fill(JSON.stringify(privateJwk));
-  const code = await page.locator('#author-token').inputValue();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
-  const path = test.info().outputPath(download.suggestedFilename());
-  await download.saveAs(path);
-  return { path, code, filename: download.suggestedFilename() };
-}
-
 /** EXAM_STRICT_FLAGS の受理ポリシーのまま、PoSW を再計算する full で流す (#810 の条件 1) */
 const EXAM_STRICT_FULL_FLAGS = [
   '--mode',
@@ -164,7 +114,7 @@ test('既定の作問画面が書き出した exam-package@1 を既定の editor
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-package-format', 'exam-package@1');
   await expect(page.locator('#author-embed-pubkey-field')).toBeHidden();
 
-  const exported = await exportFromAuthor(page, keyId, keys.privateJwk);
+  const exported = await exportFromAuthor(page, { folder: FOLDER, files: MATERIAL }, keyId, keys.privateJwk);
   expect(exported.filename).toBe('final-936.tcexam');
   const file = JSON.parse(readFileSync(exported.path, 'utf8')) as Record<string, unknown>;
   expect([file.kind, file.specVersion]).toEqual(['exam-package', 1]);
@@ -236,7 +186,12 @@ test('dev で作問画面を legacy に戻すと legacy の .tcexam を書き (�
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-package-format', 'legacy');
   await expect(page.locator('#author-embed-pubkey-field')).toBeVisible();
 
-  const exported = await exportFromAuthor(page, 'exam-e2e-author-936-legacy', keys.privateJwk);
+  const exported = await exportFromAuthor(
+    page,
+    { folder: FOLDER, files: MATERIAL },
+    'exam-e2e-author-936-legacy',
+    keys.privateJwk
+  );
   const file = JSON.parse(readFileSync(exported.path, 'utf8')) as Record<string, unknown>;
   expect([file.kind, file.formatVersion]).toEqual([undefined, 1]);
 

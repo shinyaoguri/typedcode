@@ -26,7 +26,7 @@
 3. **dev フック `__tcTestAuthorWorkspace` は `main.ts` の `import.meta.env.DEV` ガードの中だけで読み込む**: 本番ビルドに残さない (`production-build.spec.ts` が見る)
 4. **翻訳は editor から写した author の分だけを `i18n/` に持つ**: キーを足したら `translations/{ja,en}.ts` と `types.ts` を同時に直す。ja / en のキーの一致と、コードが読むキーの存在は `i18n/__tests__/translationKeys.test.ts` が見張る
 5. **`workspace/settleOnCommit.ts` は editor の `services/IndexedDBHelper.ts` の複製**: author は editor を import しないので写した。どちらかを直したら両方直す
-6. **試験パッケージの形式 (`legacy` の `.tcexam` / `exam-package@1`) の既定は `exam-package@1` (#937 で legacy から切り替えた)。legacy への上書きは `config/packageSpec.ts` の `import.meta.env.DEV` ガードの中だけ** (editor の `?tcProofSpec=` / localStorage `typedcode.dev.proofSpec` と同じ名前。本番ビルドに残さない。`production-build.spec.ts` が見る。#936)。既定の editor は legacy の `.tcexam` を開かない (#916 の決定 3) ので、本番で legacy を書く経路を作らない。新仕様は公開鍵を同梱しないので `embedPublicKey` の選択肢を出さず、legacy の経路と出力 (dev の上書きでだけ通る) は変えない
+6. **試験パッケージの形式 (`legacy` の `.tcexam` / `exam-package@1` / `exam-package@2`) の既定は `exam-package@1` (#937 で legacy から切り替えた)。legacy と `exam-package@2` への上書きは `config/packageSpec.ts` の `import.meta.env.DEV` ガードの中だけ** (editor の `?tcProofSpec=` / localStorage `typedcode.dev.proofSpec` と同じ名前。本番ビルドに残さない。`production-build.spec.ts` が見る。#936)。既定の editor は legacy の `.tcexam` を開かない (#916 の決定 3) ので、本番で legacy を書く経路を作らない。`exam-package@2` はまだ凍結していないので、配布するファイルを本番で書かない (#1144)。新仕様は公開鍵を同梱しないので `embedPublicKey` の選択肢を出さず、legacy の経路と出力 (dev の上書きでだけ通る) は変えない
 
 ## 状態契約 (data-* 属性)
 
@@ -43,6 +43,7 @@ E2E (`packages/e2e`) は `/author` の状態を、翻訳テキストや CSS ク�
 - 問題のコピーは保存済みの内容から作り、コピー先を覚えない (#800 / ADR-0051)
 - ケースファイルのフォームは、利用者が触った欄だけを文書に書く (#798)
 - 本番は自分の Pages プロジェクト・自分の origin で配り、配信ヘッダは `config/deliveryHeaders.ts` から作る (#858)
+- Monaco の標準のドロップ (`dropIntoEditor`) を有効に戻さない (#1167)
 
 ## 開発・配信
 

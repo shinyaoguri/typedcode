@@ -14,7 +14,7 @@
 - ロジックは全て shared (束縛は `verifyProofBySpec`、取込の形の確認は `parseExamPackageManifestResult`) に委譲。CLI は薄いラッパに留める。`.tcexam` の取込は理由つきの `parseExamPackageManifestResult` を使い、未知の `formatVersion` (新旧) と形式不正を出し分ける (null を返す旧 `parseExamPackageManifest` は使わない。#223)
 - **対応していない版 (#223 / #995)**: 判定 (`support`) は shared の `verifyProofBySpec` が持つ。`supported` 以外は exit 1 で、`errorMessage` を `Error:` に出し、各検査の行は `FAIL` ではなく `NOT EVALUATED` にする (検査していないので改ざんとは言えない)。`failedCheck` は版・識別子の問題なら `version`、版は合うのに構造が合わない 1.2.0 なら `metadata` (shared の `unsupportedLayer`)。**自己申告の `proof.version` は生で stdout にも JSON にも出さず**、shared が正規化した `support.declared` だけを使う (shared AGENTS.md 不変条件 11)
 
-- **新仕様 (typing-proof@1 / exam-package@1。#933)**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば exam-package@1。`parseExamPackageV1` で形だけ確かめ、不正なら全体を exit 1)。束縛は typing-proof@1 の proof ごとに shared の `verifyProofBySpec` が 1 つの検査 (`problemBinding`) として行い、出力は `Binding: PASS / FAIL` の 1 行 (段ごとの合否は作らない)。出題者鍵は shared の `EXAM_AUTHORITY_KEYS`。**パッケージを渡したのに束縛しない組み合わせは失敗にする**: exam ブロックの無い proof (#218 と同じ)・legacy の proof に exam-package@1・新仕様の proof に `.tcexam` (`exam-package-malformed`)
+- **新仕様 (typing-proof@1 / exam-package@1。#933、typing-proof@2 / exam-package@2。#1141)**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様で、`specVersion: 2` は `parseExamPackageV2`、それ以外は `parseExamPackageV1` で形だけ確かめ、不正なら全体を exit 1。読めなくても別の版で読み直さない)。束縛は新仕様の proof ごとに shared の `verifyProofBySpec` が 1 つの検査 (`problemBinding`) として行い、出力は `Binding: PASS / FAIL` の 1 行 (段ごとの合否は作らない)。出題者鍵は shared の `EXAM_AUTHORITY_KEYS`。**パッケージを渡したのに束縛しない組み合わせは失敗にする**: exam ブロックの無い proof (#218 と同じ)・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ (`exam-package-malformed`)
 
 ## スクリーンショット検証 (#147)
 

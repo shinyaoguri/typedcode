@@ -48,18 +48,31 @@ const rejection = (): string | undefined => {
 const loadedName = (): string | null =>
   byId('exam-gate-dropzone')!.classList.contains('has-file') ? byId('exam-gate-filename')!.textContent : null;
 
+/** ゲートが選んだファイルを取り込んだ回数と、別の作業スペースへ渡し終えた回数の合計 (渡した後は画面が変わらない) */
+let taken = 0;
+
+/**
+ * ファイルを選び、その結果 (取り込んだ・別の作業スペースへ渡した・拒否した) が出るまで待つ (#1176)。前の拒否の理由は
+ * 選んだ時点でゲートが消すので、理由が出ていれば今選んだファイルのもの。
+ */
 async function choose(json: unknown, name = 'picked.tcexam'): Promise<void> {
+  const before = taken;
   const input = byId('exam-gate-file') as HTMLInputElement;
   Object.defineProperty(input, 'files', { value: [new File([JSON.stringify(json)], name)], configurable: true });
   input.dispatchEvent(new Event('change'));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await vi.waitFor(() => expect(taken > before || rejection() !== undefined).toBe(true), { timeout: 4_000 });
 }
 
 function gateAt(workspace: ExamWorkspace | null, result: ExamMoveResult = 'moved') {
   const place = {
     workspace,
-    keep: vi.fn<(picked: PickedExamPackage) => void>(),
-    moveTo: vi.fn(async (_picked: PickedExamPackage, _workspace: ExamWorkspace) => result),
+    keep: vi.fn((_picked: PickedExamPackage): void => {
+      taken += 1;
+    }),
+    moveTo: vi.fn(async (_picked: PickedExamPackage, _workspace: ExamWorkspace) => {
+      if (result === 'moved') taken += 1;
+      return result;
+    }),
   };
   return { gate: new ExamStartGate(place), place };
 }

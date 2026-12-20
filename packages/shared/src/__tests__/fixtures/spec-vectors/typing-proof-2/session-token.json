@@ -1,0 +1,29 @@
+{
+  "keyId": "spec-vector-checkpoint-0002",
+  "publicKeyJwk": {
+    "key_ops": ["verify"],
+    "ext": true,
+    "kty": "EC",
+    "x": "Cs-MMlKQpbyYdALIIJz7UWpP1V9KErpvw6MdgjFZX3I",
+    "y": "XznBeTlNQL-TvdI-SptY3rTWhIvNJkgCUTYCgRcI2tE",
+    "crv": "P-256"
+  },
+  "signingInput": "{\"action\":\"create_tab\",\"fingerprintHash\":\"543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896\",\"hostname\":\"typedcode.dev\",\"issuedAt\":\"2026-12-01T00:00:00.000Z\",\"kind\":\"session-token\",\"proofSpec\":\"typing-proof@2\",\"serverNonce\":\"a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab\",\"sessionId\":\"spec-vector-session-0002\",\"specVersion\":2,\"turnstileVerified\":true}",
+  "envelope": {
+    "payload": {
+      "kind": "session-token",
+      "specVersion": 2,
+      "proofSpec": "typing-proof@2",
+      "sessionId": "spec-vector-session-0002",
+      "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+      "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+      "issuedAt": "2026-12-01T00:00:00.000Z",
+      "turnstileVerified": true,
+      "hostname": "typedcode.dev",
+      "action": "create_tab"
+    },
+    "signature": "3afe84e05e6382d6c8d7b0ddf06e6baa68b4b7f893023b7ea3f6e359e1b813bffa4994c98ae454944b660d6d02cdf34aaeac996f6320d646b1378409af4d3d0d",
+    "keyId": "spec-vector-checkpoint-0002",
+    "algorithm": "ECDSA-P256"
+  }
+}

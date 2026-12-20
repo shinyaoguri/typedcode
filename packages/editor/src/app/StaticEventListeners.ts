@@ -5,9 +5,12 @@
 
 import type { AppContext } from '../core/AppContext.js';
 import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode/shared';
+import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
+import { unknownEdit } from '../editor/unknownEdit.js';
 import { InputDetector } from '../tracking/InputDetector.js';
 import { ignoreFindWidgetInput } from '../tracking/findWidgetInput.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
+import { TYPING_PROOF_V2_SPEC } from '../config/proofSpec.js';
 import { t } from '../i18n/index.js';
 import { showNotification } from './AppHelpers.js';
 import { handleBeforeUnload } from './beforeUnloadGuard.js';
@@ -155,7 +158,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
         showNotification(message, 'language-not-allowed');
         return;
       }
-      // typing-proof@1 のタブは言語の変更を languageSet として記録する (#935。guard を通った後。legacy は何もしない)
+      // typing-proof@1 / @2 のタブは言語の変更を languageSet として記録する (#935。guard を通った後。legacy は何もしない)
       if (requested !== previousLanguage) ctx.eventRecorder?.recordLanguageSet(activeTab.id, requested);
       ctx.tabUIController?.updateUI();
       showLanguageDescriptionInTerminal(ctx, target.value);
@@ -203,6 +206,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
         showNotification(t('notifications.internalPasteDetected', { length: detectedEvent.data.length }));
 
         if (position) {
+          // Monaco の変更イベントを通らない編集なので、ここで番号を取る (#1175)
+          const group = ctx.tabManager?.getActiveProof()?.nextEditGroup();
           const event: RecordEventInput = {
             type: 'contentChange',
             inputType: 'insertFromInternalPaste',
@@ -215,6 +220,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
               endColumn: position.column,
             },
             description: t('notifications.internalPasteDetected', { length: detectedEvent.data.length }),
+            ...(group !== undefined && { edit: unknownEdit(group) }),
           };
 
           ctx.eventRecorder?.record(event);
@@ -288,15 +294,20 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     }
   };
 
+  // 置換の編集に、置換の文字列の出どころを残せるか (#1143)。残せるタブでは、置換欄へ貼った時点では記録しない。検索の
+  // 窓を読めないときは出どころが `unknown` になるので、今までどおり貼った時点で記録する (どこにも残らないのを避ける)
+  const recordsReplacementSource = (): boolean =>
+    ctx.tabManager?.getActiveProof()?.spec === TYPING_PROOF_V2_SPEC && ctx.trackers.findReplace.isTracking;
+
   // paste / copy は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
   // 入力要素 (EditContext の div か textarea) でコンテナの子孫になる。document.body で拾うと、ターミナル
   // (xterm の textarea) やエディタ外のフォームへの貼り付けまでコードへの外部入力としてカーソル位置に
   // 記録してしまう (stdin は terminalInput の経路で別に記録される)。
   // コンテナの中でも、検索・置換ウィジェットの検索欄への paste はコードを変えないので拾わない。置換欄への
-  // paste は「すべて置換」でコードに入りうるので今までどおり拾う。ウィジェットの入力欄からの copy は内部の
+  // paste は「すべて置換」でコードに入りうるので拾う。ウィジェットの入力欄からの copy は内部の
   // コピーとして登録しない (検索欄に貼った外部の文字列を内部ペーストへすり替えられる)。詳細は findWidgetInput.ts (#732)
   new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste', 'copy'], {
-    ignoreTarget: ignoreFindWidgetInput,
+    ignoreTarget: (eventType, target) => ignoreFindWidgetInput(eventType, target, recordsReplacementSource()),
   });
   // drop はファイルのドロップを受け付けている領域 (editorArea = .workbench。テンプレートの取込とオーバーレイの
   // 範囲) で拾う。検出漏れは証明の信頼性を下げるので、Monaco の外への drop も外部入力として残す。
@@ -304,6 +315,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   new InputDetector(editorArea instanceof HTMLElement ? editorArea : ctx.editor.getContainerDomNode(), onDetected, [
     'drop',
   ]);
+  // Monaco の中への文字列のドロップをコードに入れる。上の検出器が記録するドロップだけが入るように、一緒に付ける (#1167)
+  attachExternalTextDrop(ctx.editor);
 
   // リセット機能 (ダイアログの開閉・確定。a11y は resetDialog.ts)
   setupResetDialog(ctx);

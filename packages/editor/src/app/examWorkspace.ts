@@ -8,17 +8,13 @@
  * **封印解除・監督コードの入力・root の束縛はどれも作業スペースのゲートで行う**。ここを通るのは封印されたファイルだけ。
  */
 
-import {
-  examPackageCoreOfV1,
-  typingProofV1,
-  verifyExamPackageFileV1WithRegistry,
-  type ExamAuthorityKey,
-} from '@typedcode/shared';
+import type { ExamAuthorityKey } from '@typedcode/shared';
 import type { AppContext } from '../core/AppContext.js';
 import type { EntryPrefix } from '../core/entryPrefix.js';
 import { tabsKey } from '../core/storageKeys.js';
 import { examWorkspaceFor, examWorkspacePath, type ExamWorkspace } from '../core/workspace.js';
 import { PendingExamPackageStore, type PickedExamPackage } from '../services/PendingExamPackageStore.js';
+import { sealedExamPackageHash, verifySealedExamPackage } from '../services/sealedExamPackage.js';
 import type { SessionStorageService } from '../services/SessionStorageService.js';
 import { examPackageHashOf, type ExamBoundProof } from './examBinding.js';
 
@@ -43,7 +39,7 @@ export async function moveToExamWorkspace(
   workspace: ExamWorkspace,
   { navigate, entryPrefix, registry }: MoveToExamWorkspaceDeps
 ): Promise<ExamMoveResult> {
-  const signature = await verifyExamPackageFileV1WithRegistry(picked.file, registry);
+  const signature = await verifySealedExamPackage(picked.file, registry);
   if (!signature.valid) return 'untrusted';
   if (!PendingExamPackageStore.put(workspace.namespace, picked)) return 'move-failed';
   ctx.skipUnloadConfirm = true;
@@ -62,7 +58,7 @@ export function receivedExamPackage(workspace: ExamWorkspace | null): PickedExam
 /** 記録中の試験が、`picked` とは違う内容の問題パッケージに束縛されているか (束縛を読めなければ false) */
 export function isBoundToAnotherPackage(proof: ExamBoundProof | null | undefined, picked: PickedExamPackage): boolean {
   const bound = examPackageHashOf(proof);
-  return bound !== undefined && bound !== typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(picked.file));
+  return bound !== undefined && bound !== sealedExamPackageHash(picked.file);
 }
 
 /**

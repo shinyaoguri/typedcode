@@ -12,6 +12,7 @@ import type { AnalysisInput, AnalysisSignal, Analyzer, EvidenceRef } from '../ty
 import { isProhibitedInputType } from '../../typingProof/InputTypeValidator.js';
 import {
   isBenignEditorInsert,
+  isExternalReplacement,
   isFlaggedBulkInsert,
   SessionProvenanceLedger,
 } from '../../typingProof/structuralEdit.js';
@@ -27,6 +28,7 @@ export const pureTypingAnalyzer: Analyzer = {
 
     // 外部入力の event index を証拠として集める。
     // - paste/drop 等の禁止 InputType (正規な editor 補完は除く)
+    // - 外部から貼った文字列での検索・置換 (typing-proof@2 だけ。#1143。貼り付けに含める)
     // - AI/スニペットによる複数行の一括投入 (replaceContent/insertText は禁止型でないので明示的に拾う)
     // - replay 文書と乖離した contentSnapshot (#175: 挿入イベント無しの全文差し替え。bulk に含める)
     const evidence: EvidenceRef[] = [];
@@ -48,6 +50,9 @@ export const pureTypingAnalyzer: Analyzer = {
         // 複数行のコード一括投入 (Copilot/Cursor が Tab で全体投入する類)。最も注視すべき痕跡。
         bulkCount++;
         evidence.push({ fromEventIndex: i, note: `multiline-bulk:${inputType ?? 'insert'}` });
+      } else if (isExternalReplacement(event)) {
+        pasteCount++;
+        evidence.push({ fromEventIndex: i, note: 'external-replacement' });
       } else if (inputType && isProhibitedInputType(inputType) && !isBenignEditorInsert(event)) {
         if (inputType === 'insertFromDrop') dropCount++;
         else pasteCount++;

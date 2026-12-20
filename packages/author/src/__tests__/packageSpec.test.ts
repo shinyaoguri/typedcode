@@ -17,10 +17,12 @@ describe('parsePackageFormatOverride', () => {
     expect([
       parsePackageFormatOverride('typing-proof@1'),
       parsePackageFormatOverride('v1'),
+      parsePackageFormatOverride('typing-proof@2'),
+      parsePackageFormatOverride('v2'),
       parsePackageFormatOverride('legacy'),
       parsePackageFormatOverride('nonsense'),
       parsePackageFormatOverride(null),
-    ]).toEqual(['exam-package@1', 'exam-package@1', 'legacy', null, null]);
+    ]).toEqual(['exam-package@1', 'exam-package@1', 'exam-package@2', 'exam-package@2', 'legacy', null, null]);
   });
 });
 

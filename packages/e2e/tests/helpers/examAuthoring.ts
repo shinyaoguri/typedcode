@@ -1,0 +1,59 @@
+import { webcrypto } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { openAuthorFolder } from './author.js';
+
+/**
+ * 作問画面で試験を書き出して受験につなぐ e2e の手順 (#936 / #1144)。鍵はテストごとの使い捨てで、秘密鍵はディスクに置かない。
+ */
+
+/** 書き出しのパネルを開く */
+export async function openExportPanel(page: Page): Promise<void> {
+  if (await page.locator('#author-settings-panel').isHidden()) await page.locator('#author-settings-toggle').click();
+  await expect(page.locator('#author-settings-panel')).toBeVisible();
+}
+
+/** このテストだけの出題者鍵を作り、editor のゲートと verify-cli がその公開鍵を信頼するようにする */
+export async function trustFreshAuthorityKey(page: Page, keyId: string) {
+  const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const privateJwk = await webcrypto.subtle.exportKey('jwk', pair.privateKey);
+  const publicJwk = await webcrypto.subtle.exportKey('jwk', pair.publicKey);
+  const entry = {
+    keyId,
+    algorithm: 'ECDSA-P256',
+    publicKeyJwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y },
+    status: 'active',
+    validFrom: '2026-01-01T00:00:00.000Z',
+  };
+  let trusted = false;
+  await page.route('**/fixtures/exam/authority-keys.mjs*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const marker = 'LOCAL_EXAM_AUTHORITY_KEYS = [';
+    if (!body.includes(marker)) throw new Error(`unexpected authority keys module: ${body.slice(0, 200)}`);
+    trusted = true;
+    await route.fulfill({ response, body: body.replace(marker, `${marker}${JSON.stringify(entry)},`) });
+  });
+  const keysModule = test.info().outputPath('authority-keys.mjs');
+  writeFileSync(keysModule, `export const LOCAL_EXAM_AUTHORITY_KEYS = [${JSON.stringify(entry)}];\n`);
+  return { privateJwk, keysModule, wasTrusted: () => trusted };
+}
+
+/** 作問画面から試験を書き出してダウンロードし、そのパスと監督コードを返す */
+export async function exportFromAuthor(
+  page: Page,
+  material: { folder: string; files: Record<string, string> },
+  keyId: string,
+  privateJwk: JsonWebKey
+): Promise<{ path: string; code: string; filename: string }> {
+  await openAuthorFolder(page, material.folder, material.files);
+  await openExportPanel(page);
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
+  await page.locator('#author-keyid').fill(keyId);
+  await page.locator('#author-jwk').fill(JSON.stringify(privateJwk));
+  const code = await page.locator('#author-token').inputValue();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
+  const path = test.info().outputPath(`${material.folder}-${download.suggestedFilename()}`);
+  await download.saveAs(path);
+  return { path, code, filename: download.suggestedFilename() };
+}

@@ -31,6 +31,10 @@ const { setupStaticEventListeners } = await import('../StaticEventListeners.js')
 const { SessionContentRegistry } = await import('../../core/SessionContentRegistry.js');
 
 const record = vi.fn<(event: RecordEventInput) => void>();
+const nextEditGroup = vi.fn<() => number>();
+/** 記録先のタブの仕様と、検索の窓を読めているか (置換の出どころを編集に残せるかが決まる) */
+let proofSpec: string;
+let findWidgetReadable: boolean;
 let contentRegistry: InstanceType<typeof SessionContentRegistry>;
 
 beforeAll(() => {
@@ -58,9 +62,21 @@ beforeAll(() => {
     editor: {
       getPosition: () => ({ lineNumber: 1, column: 1 }),
       getContainerDomNode: () => editorContainer,
+      // ドロップをコードに入れる側 (app-ui の externalTextDrop.ts) の分。ここでは記録だけを見るので、何も入れない
+      createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
+      getRawOptions: () => ({}),
+      getTargetAtClientPoint: () => null,
     },
     contentRegistry,
     eventRecorder: { record },
+    tabManager: { getActiveProof: () => ({ nextEditGroup, spec: proofSpec }) },
+    trackers: {
+      findReplace: {
+        get isTracking() {
+          return findWidgetReadable;
+        },
+      },
+    },
     capabilities: {},
   };
   // 実物の配線を通す (ctx は使う部分だけの stub)
@@ -70,6 +86,8 @@ beforeAll(() => {
 beforeEach(() => {
   record.mockClear();
   handleTemplateDrop.mockClear();
+  proofSpec = 'typing-proof@1';
+  findWidgetReadable = true;
 });
 
 function el(selector: string): HTMLElement {
@@ -159,6 +177,16 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
     });
   });
 
+  // typing-proof@2 の contentChange は edit が必須 (#1175)。この記録は Monaco の変更イベントを通らない
+  it('stamps an internal paste with an edit numbered by the active proof', () => {
+    nextEditGroup.mockReturnValueOnce(7);
+    contentRegistry.registerCopiedContent('int numbered = 1;');
+
+    pasteInto(el('.native-edit-context'), 'int numbered = 1;');
+
+    expect(record.mock.calls[0]![0].edit).toEqual({ kind: 'unknown', group: 7, replacementSource: null });
+  });
+
   // #732: 検索欄への貼り付けはコードを変えないので記録しない。置換欄は「すべて置換」で外部の文字列を
   // コードへ入れられる (置換の編集は replaceContent で、貼り付けとしては残らない) ので今までどおり記録する
   it('records no code event when external text is pasted into the find input of the find widget', () => {
@@ -184,6 +212,32 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
       inputType: 'insertFromPaste',
       data: 'EXTERNAL_REPLACEMENT_VALUE',
     });
+  });
+
+  // #1143: typing-proof@2 のタブでは、実行した置換が出どころを持つので、貼っただけの文字列は外部入力にしない
+  it('records no code event when external text is pasted into the replace input of a typing-proof@2 tab', () => {
+    proofSpec = 'typing-proof@2';
+
+    pasteInto(el('.replace-part textarea'), 'EXTERNAL_REPLACEMENT_VALUE');
+
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('still records a paste into the replace input of a typing-proof@2 tab when the find widget cannot be read', () => {
+    proofSpec = 'typing-proof@2';
+    findWidgetReadable = false;
+
+    pasteInto(el('.replace-part textarea'), 'EXTERNAL_REPLACEMENT_VALUE');
+
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
+  });
+
+  it('records an external paste into the code of a typing-proof@2 tab', () => {
+    proofSpec = 'typing-proof@2';
+
+    pasteInto(el('.native-edit-context'), 'PASTED_EXTERNAL_CODE');
+
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
   });
 
   // #732 の洗浄の経路: 検索欄への貼り付けは記録しないので、検索欄で copy した文字列を内部のコピーとして

@@ -1,0 +1,1263 @@
+{
+  "description": "負の対照。各 payload / 入力 / event は記載の code で拒否されるか、hash が正のベクタと一致しないこと。@1 の固定ベクタ (../typing-proof-1/) の envelope・root・event を @2 として読む対照は、テストがそのファイルを使う",
+  "sessionTokenPayloads": [
+    {
+      "name": "the payload of @1",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0002",
+        "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 1000
+      },
+      "code": "spec-version-mismatch"
+    },
+    {
+      "name": "the payload of @1 with only specVersion rewritten to 2",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0002",
+        "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 1000
+      },
+      "code": "proof-spec-mismatch"
+    },
+    {
+      "name": "the payload of @1 with specVersion and proofSpec rewritten",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab",
+        "poswIterations": 1000
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "kind rewritten",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab"
+      },
+      "code": "kind-mismatch"
+    },
+    {
+      "name": "specVersion rewritten to 1",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab"
+      },
+      "code": "spec-version-mismatch"
+    },
+    {
+      "name": "proofSpec rewritten to typing-proof@1",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0002",
+        "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab"
+      },
+      "code": "proof-spec-mismatch"
+    },
+    {
+      "name": "sessionId missing",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "issuedAt": "2026-12-01T00:00:00.000Z",
+        "turnstileVerified": true,
+        "hostname": "typedcode.dev",
+        "action": "create_tab"
+      },
+      "code": "key-set-mismatch"
+    }
+  ],
+  "signedCheckpointPayloads": [
+    {
+      "name": "the payload of @1",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z",
+        "poswIterations": 1000
+      },
+      "code": "spec-version-mismatch"
+    },
+    {
+      "name": "the payload of @1 with only specVersion rewritten to 2",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z",
+        "poswIterations": 1000
+      },
+      "code": "proof-spec-mismatch"
+    },
+    {
+      "name": "the payload of @1 with specVersion and proofSpec rewritten",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z",
+        "poswIterations": 1000
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "kind rewritten",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "code": "kind-mismatch"
+    },
+    {
+      "name": "specVersion rewritten to 1",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "code": "spec-version-mismatch"
+    },
+    {
+      "name": "proofSpec rewritten to typing-proof@1",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "code": "proof-spec-mismatch"
+    },
+    {
+      "name": "sessionId missing",
+      "payload": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "code": "key-set-mismatch"
+    }
+  ],
+  "sebAttestationPayloads": [
+    {
+      "name": "kind rewritten",
+      "payload": {
+        "kind": "session-token",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+        "serverTimestamp": "2026-12-01T00:00:01.500Z",
+        "environment": "production",
+        "chainHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105",
+        "browserExamKeyHash": null
+      },
+      "code": "kind-mismatch"
+    },
+    {
+      "name": "specVersion rewritten to 2",
+      "payload": {
+        "kind": "seb-attestation",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+        "serverTimestamp": "2026-12-01T00:00:01.500Z",
+        "environment": "production",
+        "chainHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105",
+        "browserExamKeyHash": null
+      },
+      "code": "spec-version-mismatch"
+    },
+    {
+      "name": "proofSpec rewritten to typing-proof@1",
+      "payload": {
+        "kind": "seb-attestation",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@1",
+        "sessionId": "spec-vector-session-0002",
+        "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+        "serverTimestamp": "2026-12-01T00:00:01.500Z",
+        "environment": "production",
+        "chainHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105",
+        "browserExamKeyHash": null
+      },
+      "code": "proof-spec-mismatch"
+    },
+    {
+      "name": "an extra key",
+      "payload": {
+        "kind": "seb-attestation",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+        "serverTimestamp": "2026-12-01T00:00:01.500Z",
+        "environment": "production",
+        "chainHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105",
+        "browserExamKeyHash": null,
+        "expectedConfigKey": null
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "an uppercase environment",
+      "payload": {
+        "kind": "seb-attestation",
+        "specVersion": 1,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+        "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+        "serverTimestamp": "2026-12-01T00:00:01.500Z",
+        "environment": "Production",
+        "chainHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105",
+        "browserExamKeyHash": null
+      },
+      "code": "field-invalid"
+    }
+  ],
+  "rootInputs": [
+    {
+      "name": "exam anchor names exam-package@1",
+      "input": {
+        "mode": "exam",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "10d452153b54910429e796eff7fddd558d5208e0424dcc75a8e3ac26a519f078",
+        "anchor": {
+          "type": "exam",
+          "packageSpec": "exam-package@1",
+          "packageHash": "388abef14df17b606358ffcae92eb57dfbc2d0cfeb317529228e39e9090b56d3",
+          "startToken": "K7M2Q9XR",
+          "problemId": "p1",
+          "problemContentHash": "728fef8d9f78ad4fc7fabe9ce8cc2c7aee719b1d1cc0106c5f4d4a31bde0e582"
+        }
+      },
+      "code": "anchor-invalid"
+    },
+    {
+      "name": "exam mode with a session anchor",
+      "input": {
+        "mode": "exam",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "f2ed8815b15438210c4fe443cb3ad74e8bc043187eb718ac489e8fc466cd2041",
+        "anchor": {
+          "type": "session",
+          "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab"
+        }
+      },
+      "code": "mode-anchor-mismatch"
+    },
+    {
+      "name": "class mode with an exam anchor",
+      "input": {
+        "mode": "class",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "10d452153b54910429e796eff7fddd558d5208e0424dcc75a8e3ac26a519f078",
+        "anchor": {
+          "type": "exam",
+          "packageSpec": "exam-package@2",
+          "packageHash": "388abef14df17b606358ffcae92eb57dfbc2d0cfeb317529228e39e9090b56d3",
+          "startToken": "K7M2Q9XR",
+          "problemId": "p1",
+          "problemContentHash": "728fef8d9f78ad4fc7fabe9ce8cc2c7aee719b1d1cc0106c5f4d4a31bde0e582"
+        }
+      },
+      "code": "mode-anchor-mismatch"
+    }
+  ],
+  "events": [
+    {
+      "name": "posw of typing-proof@1",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1",
+        "posw": {
+          "iterations": 1000,
+          "nonce": "8dc3528ae0fb622bacce6c4eb8432ba8",
+          "intermediateHash": "8dc3528ae0fb622bacce6c4eb8432ba8342e20e5cc31147ded7ac18212f02802",
+          "computeTimeMs": 1
+        }
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "posw null",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1",
+        "posw": null
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "posw empty object",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1",
+        "posw": {}
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "posw on an event that is not a contentChange",
+      "event": {
+        "sequence": 3,
+        "timestamp": 300.29999999999995,
+        "type": "languageSet",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "language": "c"
+        },
+        "previousHash": "eb44effa7a3bc77c794721bb5de0872b978258a2cf2d7dc6046617adec18cb31",
+        "posw": null
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "contentChange without edit",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1"
+      },
+      "code": "not-an-object"
+    },
+    {
+      "name": "contentChange with edit null",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": null,
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1"
+      },
+      "code": "not-an-object"
+    },
+    {
+      "name": "edit without group",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "replacementSource": null
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "edit with an extra key",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null,
+          "source": "x"
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "edit with an unknown kind",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "rename",
+          "group": 0,
+          "replacementSource": null
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "edit with a negative group",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": -1,
+          "replacementSource": null
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "type with a replacementSource",
+      "event": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": "typed"
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "replace without a replacementSource",
+      "event": {
+        "sequence": 16,
+        "timestamp": 1601.6,
+        "type": "contentChange",
+        "inputType": "replaceContent",
+        "data": "x",
+        "rangeOffset": 0,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "edit": {
+          "kind": "replace",
+          "group": 7,
+          "replacementSource": null
+        },
+        "previousHash": "1d8a0f71f1bddfa2bb27ea97ee698899d8b09baa74f706e2861e36f5534b1cef"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "edit on languageSet",
+      "event": {
+        "sequence": 3,
+        "timestamp": 300.29999999999995,
+        "type": "languageSet",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        },
+        "data": {
+          "language": "c"
+        },
+        "previousHash": "eb44effa7a3bc77c794721bb5de0872b978258a2cf2d7dc6046617adec18cb31"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "edit on replacePerformed",
+      "event": {
+        "sequence": 15,
+        "timestamp": 1501.5,
+        "type": "replacePerformed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        },
+        "data": {
+          "query": {
+            "text": "a",
+            "length": 1
+          },
+          "querySource": "internal",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false,
+          "replacement": {
+            "text": "x",
+            "length": 1
+          },
+          "replacementSource": "typed",
+          "preserveCase": false,
+          "group": 7,
+          "matchCount": 1
+        },
+        "previousHash": "7110d409117ecc70b178464bd68b979aaf91902265dfe7ba00191e0e8083867d"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "searchPerformed with an extra data key",
+      "event": {
+        "sequence": 14,
+        "timestamp": 1401.3999999999999,
+        "type": "searchPerformed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "query": {
+            "text": "a",
+            "length": 1
+          },
+          "querySource": "typed",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false,
+          "note": "x"
+        },
+        "previousHash": "d9f29ec5bc5c7919ca3342ba89f60961c117187f942b12a57ffe0c658fb62149"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "replacePerformed with an extra data key",
+      "event": {
+        "sequence": 15,
+        "timestamp": 1501.5,
+        "type": "replacePerformed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "query": {
+            "text": "a",
+            "length": 1
+          },
+          "querySource": "internal",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false,
+          "replacement": {
+            "text": "x",
+            "length": 1
+          },
+          "replacementSource": "typed",
+          "preserveCase": false,
+          "group": 7,
+          "matchCount": 1,
+          "note": "x"
+        },
+        "previousHash": "7110d409117ecc70b178464bd68b979aaf91902265dfe7ba00191e0e8083867d"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "sebAbsent with an extra data key",
+      "event": {
+        "sequence": 2,
+        "timestamp": 200.2,
+        "type": "sebAbsent",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "note": "x"
+        },
+        "previousHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "screenshotFailed with an extra data key",
+      "event": {
+        "sequence": 29,
+        "timestamp": 2902.8999999999996,
+        "type": "screenshotFailed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "captureType": "periodic",
+          "reason": "frame-unavailable",
+          "note": "x"
+        },
+        "previousHash": "1d5b8d080ee3e548491877107c5e6590f74915c21b0ec20f1f64f56923c17f4f"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "environmentProbe with an extra data key",
+      "event": {
+        "sequence": 1,
+        "timestamp": 100.1,
+        "type": "environmentProbe",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "webdriver": false,
+          "automationGlobals": [],
+          "editorAssist": {
+            "schema": "editor-assist/1",
+            "quickSuggestions": true,
+            "snippetSuggestions": null
+          },
+          "trigger": "start",
+          "status": "ok",
+          "note": "x"
+        },
+        "previousHash": "9775fcc2182b30e29145ed51ee9fa45d2e7b4f6a74a7ac22fd136bca60d8648c"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "sebAttestation without a signature",
+      "event": {
+        "sequence": 34,
+        "timestamp": 3403.3999999999996,
+        "type": "sebAttestation",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "payload": {
+            "kind": "seb-attestation",
+            "specVersion": 1,
+            "proofSpec": "typing-proof@2",
+            "sessionId": "spec-vector-session-0002",
+            "url": "https://typedcode.dev/seb/exam?sebNonce=950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+            "nonce": "950a3db008722372944f276206817793c8a180050ddea8d121b6a778323c84e8",
+            "configKeyHash": "342bda2057c55c04d59f4ecaeb92d6e825b33ec8c78018e0f0f05ca2946c9c44",
+            "serverTimestamp": "2026-12-01T00:00:01.500Z",
+            "environment": "production",
+            "chainHash": "49ea275b687fa018de08a0110b7b1a65912e336c96f06095189aa343cf2c2105",
+            "browserExamKeyHash": null
+          },
+          "keyId": "spec-vector-checkpoint-0002",
+          "algorithm": "ECDSA-P256"
+        },
+        "previousHash": "f17aba93ca6822e62cca7465241bad1545a7240d0e75bbfca4da0806021bf460"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "checkpointReceived with an extra data key",
+      "event": {
+        "sequence": 34,
+        "timestamp": 3403.3999999999996,
+        "type": "checkpointReceived",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "checkpointIndex": 0,
+          "envelopeHash": "c473571ffa8c4c7c6e81f59bcc013452a771f648575d1f418c66d9602ae6e01d",
+          "note": "x"
+        },
+        "previousHash": "f17aba93ca6822e62cca7465241bad1545a7240d0e75bbfca4da0806021bf460"
+      },
+      "code": "key-set-mismatch"
+    },
+    {
+      "name": "searchPerformed with a rangeOffset",
+      "event": {
+        "sequence": 14,
+        "timestamp": 1401.3999999999999,
+        "type": "searchPerformed",
+        "inputType": null,
+        "rangeOffset": 0,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "query": {
+            "text": "a",
+            "length": 1
+          },
+          "querySource": "typed",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false
+        },
+        "previousHash": "d9f29ec5bc5c7919ca3342ba89f60961c117187f942b12a57ffe0c658fb62149"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "searchPerformed with 1,001 code units of text",
+      "event": {
+        "sequence": 14,
+        "timestamp": 1401.3999999999999,
+        "type": "searchPerformed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "query": {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "length": 1001
+          },
+          "querySource": "typed",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false
+        },
+        "previousHash": "d9f29ec5bc5c7919ca3342ba89f60961c117187f942b12a57ffe0c658fb62149"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "searchPerformed whose length disagrees with a short text",
+      "event": {
+        "sequence": 14,
+        "timestamp": 1401.3999999999999,
+        "type": "searchPerformed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "query": {
+            "text": "a",
+            "length": 2
+          },
+          "querySource": "typed",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false
+        },
+        "previousHash": "d9f29ec5bc5c7919ca3342ba89f60961c117187f942b12a57ffe0c658fb62149"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "replacePerformed with matchCount 0",
+      "event": {
+        "sequence": 15,
+        "timestamp": 1501.5,
+        "type": "replacePerformed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "query": {
+            "text": "a",
+            "length": 1
+          },
+          "querySource": "internal",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false,
+          "replacement": {
+            "text": "x",
+            "length": 1
+          },
+          "replacementSource": "typed",
+          "preserveCase": false,
+          "group": 7,
+          "matchCount": 0
+        },
+        "previousHash": "7110d409117ecc70b178464bd68b979aaf91902265dfe7ba00191e0e8083867d"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "screenshotFailed with a free-form reason",
+      "event": {
+        "sequence": 29,
+        "timestamp": 2902.8999999999996,
+        "type": "screenshotFailed",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "captureType": "periodic",
+          "reason": "NotAllowedError"
+        },
+        "previousHash": "1d5b8d080ee3e548491877107c5e6590f74915c21b0ec20f1f64f56923c17f4f"
+      },
+      "code": "field-invalid"
+    },
+    {
+      "name": "environmentProbe with an unknown trigger",
+      "event": {
+        "sequence": 1,
+        "timestamp": 100.1,
+        "type": "environmentProbe",
+        "inputType": null,
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "data": {
+          "webdriver": false,
+          "automationGlobals": [],
+          "editorAssist": {
+            "schema": "editor-assist/1",
+            "quickSuggestions": true,
+            "snippetSuggestions": null
+          },
+          "trigger": "focus",
+          "status": "ok"
+        },
+        "previousHash": "9775fcc2182b30e29145ed51ee9fa45d2e7b4f6a74a7ac22fd136bca60d8648c"
+      },
+      "code": "field-invalid"
+    }
+  ],
+  "tagRewrites": [
+    {
+      "of": "root",
+      "tag": "typedcode:typing-proof@1:root",
+      "body": {
+        "mode": "class",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "f2ed8815b15438210c4fe443cb3ad74e8bc043187eb718ac489e8fc466cd2041",
+        "anchor": {
+          "type": "session",
+          "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab"
+        }
+      },
+      "hash": "e615ec7d33f67ba83aca020fe4bd6165da65b02bb9b767d045c39f3e9985e7ca"
+    },
+    {
+      "of": "root",
+      "tag": "typedcode:exam-package@2:root",
+      "body": {
+        "mode": "class",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "f2ed8815b15438210c4fe443cb3ad74e8bc043187eb718ac489e8fc466cd2041",
+        "anchor": {
+          "type": "session",
+          "serverNonce": "a3f728e7c52b20039194860db3ce169fd5ade1e8af00b3b95dd7e08e43db62ab"
+        }
+      },
+      "hash": "e13d9348728523ca51d328ba4d33c6856efe2045472fee06dfbee51616f75cac"
+    },
+    {
+      "of": "event",
+      "tag": "typedcode:typing-proof@1:event",
+      "body": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1",
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        }
+      },
+      "hash": "dee5b2aa57ef8e3c3155c27c997f3ebb30d43f803c1122429ffc1d64748d45eb"
+    },
+    {
+      "of": "event",
+      "tag": "typedcode:typing-proof@2:final",
+      "body": {
+        "sequence": 5,
+        "timestamp": 500.5,
+        "type": "contentChange",
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "previousHash": "2445a4614e5ac90f1c30c5e51c25b5b1f26719a6fc231490ef43709c8373efd1",
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        }
+      },
+      "hash": "5ebee2004d1667df3b959bb9224274da76896a550f7db569816138c6da49762f"
+    },
+    {
+      "of": "final",
+      "tag": "typedcode:typing-proof@1:final",
+      "body": {
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "finalEventChainHash": "f17aba93ca6822e62cca7465241bad1545a7240d0e75bbfca4da0806021bf460",
+        "finalContentHash": "2713685e34dfc4310e49288341d1a6515d9648c2c516462f5e951d5ef26e8442",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "f2ed8815b15438210c4fe443cb3ad74e8bc043187eb718ac489e8fc466cd2041",
+        "metadata": {
+          "totalEvents": 34,
+          "pasteEvents": 1,
+          "internalPasteEvents": 2,
+          "dropEvents": 3,
+          "insertEvents": 4,
+          "deleteEvents": 5,
+          "bulkInsertEvents": 6,
+          "totalTypingTime": 3303.2999999999997,
+          "averageTypingSpeed": 0.30000000000000004
+        }
+      },
+      "hash": "33e8a9a331cd0e8ff111ee0f4d3d6f032a7aee234208a804bd284a3d757f3d4e"
+    },
+    {
+      "of": "final",
+      "tag": "typedcode:typing-proof@2:root",
+      "body": {
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "finalEventChainHash": "f17aba93ca6822e62cca7465241bad1545a7240d0e75bbfca4da0806021bf460",
+        "finalContentHash": "2713685e34dfc4310e49288341d1a6515d9648c2c516462f5e951d5ef26e8442",
+        "fingerprintHash": "543c94e8d3576a921415f0a36024d97c49ba7c3746bca2775ac37a28ae9b0896",
+        "nonce": "f2ed8815b15438210c4fe443cb3ad74e8bc043187eb718ac489e8fc466cd2041",
+        "metadata": {
+          "totalEvents": 34,
+          "pasteEvents": 1,
+          "internalPasteEvents": 2,
+          "dropEvents": 3,
+          "insertEvents": 4,
+          "deleteEvents": 5,
+          "bulkInsertEvents": 6,
+          "totalTypingTime": 3303.2999999999997,
+          "averageTypingSpeed": 0.30000000000000004
+        }
+      },
+      "hash": "a722a8c4366df96ac2c5b6abbae9bf913dc6b6e091faf0437630e23881b63c10"
+    },
+    {
+      "of": "checkpointLink",
+      "tag": "typedcode:signed-checkpoint@1:link",
+      "body": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "hash": "d17acb5ad4d6f33ac499e1268ab167e524aef3ee53135de6172a9f0535eaf0ec"
+    },
+    {
+      "of": "checkpointLink",
+      "tag": "typedcode:signed-checkpoint@2:envelope",
+      "body": {
+        "kind": "signed-checkpoint",
+        "specVersion": 2,
+        "proofSpec": "typing-proof@2",
+        "sessionId": "spec-vector-session-0002",
+        "tabId": "spec-vector-tab-0002",
+        "initialEventChainHash": "6e1fe81acd9b3fc9a70e9640aeed2324b76ab5a01a0c685cdeae84fab28c4028",
+        "firstSeenAt": "2026-12-01T00:00:01.000Z",
+        "checkpointIndex": 0,
+        "eventIndex": 9,
+        "chainHash": "05460b01a15e9f68b1662ca14ae7e81f2c64be873a607d6d1abcea97ddc16f71",
+        "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "previousSignedCheckpointHash": null,
+        "totalEventsSincePrevious": 10,
+        "clientTimestamp": "2026-12-01T00:00:00.900Z",
+        "serverTimestamp": "2026-12-01T00:00:01.000Z"
+      },
+      "hash": "dff07c0db0d6bce74425d69e529b4752988cf3788943a9459e29990d94bb120d"
+    }
+  ]
+}

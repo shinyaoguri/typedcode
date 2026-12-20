@@ -14,23 +14,43 @@
  * - 公開鍵の API フェッチ。本番運用時にも registry が source of truth。
  */
 
-import { typingProofV1 } from '@typedcode/shared';
+import { typingProofV1, typingProofV2 } from '@typedcode/shared';
 import type { CheckpointData, SignedCheckpointEnvelope, SignedCheckpointInput } from '@typedcode/shared';
 import { WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
-import { TYPING_PROOF_V1_SPEC, type TabProofSpec } from '../config/proofSpec.js';
+import { LEGACY_PROOF_SPEC, type TabProofSpec } from '../config/proofSpec.js';
 import type { AnySessionToken } from './sessionToken.js';
 
 /** typing-proof@1 の署名 cp (signed-checkpoint@1) */
 export type SignedCheckpointEnvelopeV1 = typingProofV1.SignedEnvelopeV1<typingProofV1.SignedCheckpointPayloadV1>;
 
-/** どちらかの仕様の署名 cp。payload の `sessionId` / `tabId` / `checkpointIndex` / `eventIndex` / `firstSeenAt` は共通 */
-export type AnySignedCheckpointEnvelope = SignedCheckpointEnvelope | SignedCheckpointEnvelopeV1;
+/** typing-proof@2 の署名 cp (signed-checkpoint@2。#1175) */
+export type SignedCheckpointEnvelopeV2 = typingProofV1.SignedEnvelopeV1<typingProofV2.SignedCheckpointPayloadV2>;
+
+/** どれかの仕様の署名 cp。payload の `sessionId` / `tabId` / `checkpointIndex` / `eventIndex` / `firstSeenAt` は共通 */
+export type AnySignedCheckpointEnvelope =
+  | SignedCheckpointEnvelope
+  | SignedCheckpointEnvelopeV1
+  | SignedCheckpointEnvelopeV2;
+
+/**
+ * sign の body に足す仕様の申告。cp の仕様は token の種類が決め、この申告は食い違いを早く落とすためのもの
+ * (Worker が `SPEC_MISMATCH` で返す)。legacy の body は変えない
+ */
+function declaredProofSpecOf(spec: TabProofSpec): { proofSpec?: Exclude<TabProofSpec, 'legacy'> } {
+  switch (spec) {
+    case 'legacy':
+      return {};
+    case 'typing-proof@1':
+    case 'typing-proof@2':
+      return { proofSpec: spec };
+  }
+}
 
 export interface SignedCheckpointServiceOptions {
   apiUrl: string;
   /**
-   * このタブの記録の仕様 (#935)。省略は legacy。typing-proof@1 のタブは、cp の連鎖の hash を
-   * `computeCheckpointLinkHashV1` で取り、sign の body に `proofSpec` を同送する。仕様は作成後に変わらない
+   * このタブの記録の仕様 (#935)。省略は legacy。typing-proof@1 / @2 のタブは、cp の連鎖の hash を
+   * その仕様の式で取り、sign の body に `proofSpec` を同送する。仕様は作成後に変わらない
    * (署名の連鎖と Worker の KV の record が、仕様をまたがない)
    */
   spec?: TabProofSpec;
@@ -249,7 +269,7 @@ export class SignedCheckpointService {
 
   constructor(options: SignedCheckpointServiceOptions) {
     this.apiUrl = options.apiUrl.replace(/\/$/, '');
-    this.spec = options.spec ?? 'legacy';
+    this.spec = options.spec ?? LEGACY_PROOF_SPEC;
     this.sessionId = options.sessionId;
     this.tabId = options.tabId;
     this.getInitialEventChainHash = options.getInitialEventChainHash;
@@ -491,13 +511,7 @@ export class SignedCheckpointService {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // ADR-0027: token は署名 payload には含まれない認証情報なので body に同送する。
-        // typing-proof@1 のときだけ `proofSpec` を足す (legacy の body は変えない)。cp の仕様は token の種類が決め、
-        // この申告は食い違いを早く落とすためのもの (Worker が `SPEC_MISMATCH` で返す)
-        body: JSON.stringify({
-          ...input,
-          sessionStartToken,
-          ...(this.spec === TYPING_PROOF_V1_SPEC ? { proofSpec: TYPING_PROOF_V1_SPEC } : {}),
-        }),
+        body: JSON.stringify({ ...input, sessionStartToken, ...declaredProofSpecOf(this.spec) }),
         // 無応答だと flushing が解除されず署名が詰まる。タイムアウトは catch → handleFailure で
         // 通常の失敗と同じ backoff 再試行になる (clientTimestamp は entry 固定なので ADR-0003 の冪等再送に乗る) (#324)
         signal: AbortSignal.timeout(WORKERS_FETCH_TIMEOUT_MS),
@@ -586,11 +600,16 @@ export class SignedCheckpointService {
 
   /** 次の cp の `previousSignedCheckpointHash` になる、この cp の連鎖 hash (仕様ごとの式) */
   private async linkHashOf(envelope: AnySignedCheckpointEnvelope): Promise<string> {
-    if (this.spec === TYPING_PROOF_V1_SPEC) {
-      return typingProofV1.computeCheckpointLinkHashV1(envelope.payload as typingProofV1.SignedCheckpointPayloadV1);
+    switch (this.spec) {
+      case 'typing-proof@2':
+        return typingProofV2.computeCheckpointLinkHashV2(envelope.payload as typingProofV2.SignedCheckpointPayloadV2);
+      case 'typing-proof@1':
+        return typingProofV1.computeCheckpointLinkHashV1(envelope.payload as typingProofV1.SignedCheckpointPayloadV1);
+      case 'legacy': {
+        const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
+        return hashSignedCheckpointPayload(envelope.payload as SignedCheckpointEnvelope['payload']);
+      }
     }
-    const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
-    return hashSignedCheckpointPayload(envelope.payload as SignedCheckpointEnvelope['payload']);
   }
 
   /** 署名を恒久的に止め、待ち行列を空にする (cp は未署名のまま proof に残る)。`signOne` の戻り値として false を返す */

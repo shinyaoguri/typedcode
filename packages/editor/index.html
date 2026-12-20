@@ -550,6 +550,7 @@
                 <li data-i18n="terms.operationLogMouse">マウス操作：マウスカーソルの座標（200ミリ秒ごとにサンプリング）</li>
                 <li data-i18n="terms.operationLogContent">コンテンツ変更：文字の挿入・削除、変更位置、変更内容</li>
                 <li data-i18n="terms.operationLogClipboard">外部入力：ペースト操作、ドラッグ＆ドロップ、入力された文字数</li>
+                <li data-i18n="terms.operationLogSearch">検索と置換：検索と置換に使った検索語と置換の文字列、検索の条件、一致した数</li>
                 <li data-i18n="terms.operationLogWindow">ウィンドウ状態：ウィンドウサイズ、フォーカス状態、タブのアクティブ状態、ネットワーク接続状態</li>
               </ul>
               <p class="terms-detail-note" data-i18n="terms.operationLogNote">これらの操作はタイムスタンプとともに記録され、SHA-256ハッシュチェーンで連結されます。各イベントは前のイベントのハッシュを含むため、改ざんを検知できる構造になっています。</p>
@@ -668,7 +669,7 @@
               <p class="terms-detail-heading" data-i18n="terms.privacyDetailHeading">取得する情報について：</p>
               <ul class="terms-detail-list">
                 <li data-i18n="terms.privacyBrowserInfo">ブラウザから一般的に取得可能な環境情報（「ハッシュチェーンと証明」の「ブラウザフィンガープリント」に挙げた項目）のみを使用しており、氏名やメールアドレスなどの個人情報は収集しません</li>
-                <li data-i18n="terms.privacyTypedContent">ただし、エディタに入力したコードの内容はすべて記録されます</li>
+                <li data-i18n="terms.privacyTypedContent">ただし、エディタに入力したコードの内容はすべて記録されます。コードの検索と置換に使った検索語と置換の文字列も記録されます</li>
                 <li data-i18n="terms.privacyScreenshots">画面共有中は画面全体がスクリーンショットとして保存されるため、画面に表示されている他のアプリケーションやウィンドウの内容も記録される可能性があります</li>
                 <li data-i18n-html="terms.privacyLocalOnly"><strong>これらのデータはすべてお使いのブラウザ内にのみ保存され、外部サーバーには送信されません</strong></li>
                 <li data-i18n="terms.privacyExportWarning">証明データをエクスポートして第三者に提出する場合は、ご自身の責任において行ってください。提出先でのデータの取り扱いについては、提出先の規約やプライバシーポリシーをご確認ください</li>

@@ -4,9 +4,11 @@
  */
 
 import type * as monaco from 'monaco-editor';
-import type { InputType } from '@typedcode/shared';
+import type { InputType, typingProofV2 } from '@typedcode/shared';
 import type { OperationDetector } from '../tracking/OperationDetector.js';
 import type { CompositionTracker } from '../tracking/CompositionTracker.js';
+import { editKindOf, withComposition } from '../tracking/editReason.js';
+import type { TextSource } from '../tracking/FindFieldSource.js';
 
 export interface ContentChangeEvent {
   type: 'contentChange';
@@ -26,7 +28,18 @@ export interface ContentChangeEvent {
   insertedText?: string;
   insertLength?: number;
   deleteDirection?: 'forward' | 'backward';
+  /** 編集の原因 (#1175)。番号の供給元 (`setEditGroupSource`) が無い・記録先のタブが無いときは付かない */
+  edit?: typingProofV2.EditV2;
 }
+
+/** 記録先のタブの、次の `edit.group` を取る (#1175)。記録先が無ければ undefined */
+export type EditGroupSource = () => number | undefined;
+
+/**
+ * 検索・置換の窓からの編集を記録する直前に呼ぶ (#1143)。置換の文字列の出どころ (`edit.replacementSource`) を返す。
+ * この中で記録したものは、その編集より前に並ぶ
+ */
+export type BeforeReplaceCallback = (kind: 'replace' | 'replaceAll', group: number) => TextSource;
 
 export type ContentChangeCallback = (event: ContentChangeEvent) => void;
 
@@ -51,6 +64,8 @@ export class EditorController {
   private onContentChange: ContentChangeCallback | null;
   private onAfterChange: (() => void) | null;
   private onBeforeChange: BeforeChangeCallback | null = null;
+  private nextEditGroup: EditGroupSource | null = null;
+  private beforeReplace: BeforeReplaceCallback | null = null;
   private debug: boolean;
   private disposables: monaco.IDisposable[] = [];
   private attached = false;
@@ -85,6 +100,21 @@ export class EditorController {
    */
   setBeforeChangeCallback(callback: BeforeChangeCallback | null): void {
     this.onBeforeChange = callback;
+  }
+
+  /**
+   * `edit.group` の供給元を設定 (#1175)。内容変更 1 回 (`onDidChangeModelContent` 1 回) につき 1 回だけ呼び、
+   * その回のすべての change に同じ番号を付ける (複数カーソル・すべて置換を 1 つの操作として読めるように)。
+   */
+  setEditGroupSource(source: EditGroupSource): void {
+    this.nextEditGroup = source;
+  }
+
+  /**
+   * 置換の編集を記録する直前に呼ぶコールバックを設定 (#1143)。設定しなければ、置換の文字列の出どころは `unknown` になる
+   */
+  setBeforeReplaceCallback(callback: BeforeReplaceCallback): void {
+    this.beforeReplace = callback;
   }
 
   /**
@@ -123,6 +153,12 @@ export class EditorController {
    */
   private handleContentChange(e: monaco.editor.IModelContentChangedEvent): void {
     this.onBeforeChange?.();
+    const group = this.nextEditGroup?.();
+    const kind = editKindOf(e);
+    const replacementSource =
+      group !== undefined && (kind === 'replace' || kind === 'replaceAll')
+        ? (this.beforeReplace?.(kind, group) ?? 'unknown')
+        : null;
     for (const change of e.changes) {
       // 記録と同じ順に 1 件ずつ同期で帰属を決める (前の change が composition の領域を動かす)
       const attribution = this.compositionTracker?.attribute(change, e) ?? 'none';
@@ -142,6 +178,7 @@ export class EditorController {
         ...(operation.insertedText && { insertedText: operation.insertedText }),
         ...(operation.insertLength && { insertLength: operation.insertLength }),
         ...(operation.deleteDirection && { deleteDirection: operation.deleteDirection }),
+        ...(group !== undefined && { edit: { kind: withComposition(kind, attribution), group, replacementSource } }),
       };
 
       this.onContentChange?.(event);
@@ -167,5 +204,7 @@ export class EditorController {
     this.onContentChange = null;
     this.onAfterChange = null;
     this.onBeforeChange = null;
+    this.nextEditGroup = null;
+    this.beforeReplace = null;
   }
 }

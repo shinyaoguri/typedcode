@@ -16,13 +16,20 @@ import {
   loadTurnstileScript,
   type VerificationResult,
 } from '../services/TurnstileService.js';
+import { LEGACY_PROOF_SPEC } from '../config/proofSpec.js';
 import { PRE_EXPORT_VERIFICATION_BUDGET_MS, SIGNING_FLUSH_TIMEOUT_MS } from '../config/timeouts.js';
 import { describeSigningShortfall } from '../services/SignedCheckpointService.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
 import type { ReadmeProofSpec } from './readmeProofSpec.js';
-import { createExportNamer, proofBaseName, summarizeProcess, type HumanAttestationEventData } from '@typedcode/shared';
+import {
+  createExportNamer,
+  proofBaseName,
+  summarizeProcess,
+  type HumanAttestationEventData,
+  type TypingProof,
+} from '@typedcode/shared';
 import { verifyExportedProof } from './selfVerify.js';
 import { SelfReviewDialog } from '../ui/components/SelfReviewDialog.js';
 
@@ -47,6 +54,18 @@ function toPreExportAttestation(result: VerificationResult): HumanAttestationEve
     hostname: attestation?.hostname ?? window.location.hostname,
     signature: 'unsigned',
   };
+}
+
+/** タブの記録の仕様の書き出しの入口で proof を作る (#935)。ほかの仕様の入口は、その仕様でない記録を拒否する */
+function exportBySpec(typingProof: TypingProof, content: string) {
+  switch (typingProof.spec) {
+    case 'legacy':
+      return typingProof.exportProof(content);
+    case 'typing-proof@1':
+      return typingProof.exportProofV1(content);
+    case 'typing-proof@2':
+      return typingProof.exportProofV2(content);
+  }
 }
 
 export interface ExportCallbacks {
@@ -501,9 +520,7 @@ export class ProofExporter {
           return;
         }
         const content = tab.model.getValue();
-        // typing-proof@1 のタブは `exportProofV1` で出す (#935)。legacy の `exportProof` は新仕様の記録を拒否する
-        const isV1 = tab.typingProof.spec === 'typing-proof@1';
-        const proof = isV1 ? await tab.typingProof.exportProofV1(content) : await tab.typingProof.exportProof(content);
+        const proof = await exportBySpec(tab.typingProof, content);
 
         // 最終 checkpoint が作成された直後で signing が pending な可能性がある。
         // JSON シリアライズ前に最大 5 秒待機して envelope を反映させる。待機は送信の完了を待たず期限で返り (#1009)、
@@ -529,22 +546,24 @@ export class ProofExporter {
         fileList.push(uniqueSourceFilename);
 
         // 証明JSONを追加（フラット）
-        // typing-proof@1 の `mode` と `language` は root とチェーン (`languageSet`) に束縛された値なので、
+        // typing-proof@1 / @2 の `mode` と `language` は root とチェーン (`languageSet`) に束縛された値なので、
         // ここで上書きしない (上書きは検証器の `declarations` 検査で落ちる)。`content` も proof が持つ。
         // legacy は従来どおり、export 時のモード・言語で上書きする
-        const proofWithContent = isV1
-          ? { ...proof, filename: tab.filename }
-          : {
-              ...proof,
-              mode: this.mode,
-              filename: tab.filename,
-              content,
-              language: tab.language,
-            };
+        const { spec } = tab.typingProof;
+        const proofWithContent =
+          spec === LEGACY_PROOF_SPEC
+            ? {
+                ...proof,
+                mode: this.mode,
+                filename: tab.filename,
+                content,
+                language: tab.language,
+              }
+            : { ...proof, filename: tab.filename };
         const proofJson = JSON.stringify(proofWithContent, null, 2);
         zip.file(logFilename, proofJson);
         logList.push(logFilename);
-        proofSpecs.push(isV1 ? 'typing-proof@1' : 'legacy');
+        proofSpecs.push(spec);
         proofJsons.push(proofJson);
 
         // 問題文 (#778): 配布ファイルの statement をそのまま (UTF-8) 入れる。証明の対象外で、proof には触れない。
