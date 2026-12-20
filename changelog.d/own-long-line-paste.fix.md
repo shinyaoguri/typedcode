@@ -1,0 +1,1 @@
+自分で打った 120 文字を超える 1 行を、同じタブの中でコピーして貼っても、プロセス要約の「外部入力」に数えなくなりました。分析の「外部入力」の所見も同じ数え方にそろえました。検証 CLI の出力では、`--analysis-bundle` / `--aggregate-bundle` の `externalInputCount` と、`--analysis-json` / `--analysis-bundle` の signal `example-pure-typing` の件数と根拠が、この場合だけ変わります。合否と、純粋なタイピングかどうかの判定は変わりません。

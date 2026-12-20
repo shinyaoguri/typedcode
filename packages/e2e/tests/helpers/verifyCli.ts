@@ -238,6 +238,7 @@ export interface CliVerdictEntry {
     | 'verifiedInternalPasteCount'
     | 'inputOrigin'
     | 'focusLossCount'
+    | 'moments'
   > & { [k: string]: unknown };
   /** `--result-json` の `spec` (#933): 検証に使った仕様。選べなかった入力は null */
   spec: string | null;
