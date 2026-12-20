@@ -190,6 +190,14 @@ export type {
   ProofBodyV1,
   ExportedProofV1,
 } from './typingProofV1.js';
+// 新仕様 typing-proof@2 の proof の形 (#1141。書き手は #1143)
+export type {
+  StoredEventV2,
+  ExamProofBlockV2,
+  CheckpointDataV2,
+  ProofBodyV2,
+  ExportedProofV2,
+} from './typingProofV2.js';
 
 // 共通
 export type { Theme } from './common.js';
