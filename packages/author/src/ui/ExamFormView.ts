@@ -26,6 +26,9 @@ import {
   parseLanguageList,
 } from '../workspace/examForm.js';
 
+/** 行のドラッグに載せるデータの種類。この画面だけのもの */
+const ROW_DRAG_TYPE = 'application/x-typedcode-exam-row';
+
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -182,7 +185,9 @@ export function mountExamForm(context: ViewContext): ViewInstance {
     const row = (e.target as HTMLElement).closest<HTMLElement>('li[data-index]');
     if (!row) return;
     dragFrom = Number(row.dataset.index);
-    e.dataTransfer?.setData('text/plain', row.dataset.index!);
+    // 並べ替えは dragFrom で動き、この値は読まない。データの無いドラッグを始めないブラウザがあるので入れる。
+    // text/plain にすると、隣のエディタや入力欄へ落としたときに文書に入る
+    e.dataTransfer?.setData(ROW_DRAG_TYPE, row.dataset.index!);
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
     row.classList.add('dragging');
   });

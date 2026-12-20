@@ -1,14 +1,17 @@
 import { webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
 import {
   adoptedProblems,
   deleteFolderFileExternally,
   dialog,
+  documentState,
   editorGroup,
   examForm,
+  explorerItem,
   openAuthorFolder,
+  openFromExplorer,
   readFolderFile,
   tab,
 } from './helpers/author.js';
@@ -36,6 +39,8 @@ import {
  * 学生プレビューの順 (`[data-preview-problem]`)。採用しなかった問題のファイルが OPFS に残る。採用問題の初期コードを
  * 消して書き出すと `#author-build-error[data-reason="invalid"]` の `[data-issues]` に問題とパスが出て、ダウンロードが
  * 起きない。書き出した `.tcexam` を `/exam` のゲートで開くと、初期コードの入ったタブと公開ケースの入出力例が見える。
+ * 採用した行をドラッグすると並べ替わり、隣のエディタへ落としても文書は変わらない (#1178)。ドラッグは Playwright の
+ * マウスで起こす (Chromium の本物のドラッグ。画面が `setData` で入れた値がそのまま落とす先へ届く)。
  */
 
 const FOLDER = 'e2e-material-797';
@@ -68,6 +73,21 @@ const THREE_PROBLEMS: Record<string, string> = {
 async function openExportPanel(page: Page): Promise<void> {
   if (await page.locator('#author-settings-panel').isHidden()) await page.locator('#author-settings-toggle').click();
   await expect(page.locator('#author-settings-panel')).toBeVisible();
+}
+
+/** 採用した行をマウスで掴み、`target` の中央で離す */
+async function dragAdoptedRow(page: Page, problem: string, target: Locator): Promise<void> {
+  const center = async (locator: Locator) => {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error('drag source or target is not visible');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const from = await center(examForm(page).locator(`[data-exam-problem="${problem}"] .author-exam-label`));
+  const to = await center(target);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
 }
 
 test('/author: 試験を作り、3 問から 2 問を採用して並べ替えて保存すると、学生プレビューがその 2 問をその順で出し、採用しなかった問題はフォルダに残る', async ({
@@ -123,6 +143,56 @@ test('/author: 試験を作り、3 問から 2 問を採用して並べ替えて
   // 採用しなかった問題のファイルは教材フォルダに残っている
   expect(await readFolderFile(page, FOLDER, 'p2.problem.yaml')).toBe(THREE_PROBLEMS['p2.problem.yaml']);
   expect(await readFolderFile(page, FOLDER, 'p2.md')).toBe(THREE_PROBLEMS['p2.md']);
+});
+
+const TWO_ADOPTED =
+  'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - p1.problem.yaml\n  - p3.problem.yaml\n';
+
+test('/author: 採用した問題の行を別の行へドラッグすると、出題順が入れ替わる', async ({ page }) => {
+  await openAuthorFolder(page, FOLDER, { ...THREE_PROBLEMS, '中間.exam.yaml': TWO_ADOPTED });
+  await explorerItem(page, '中間.exam.yaml', 'exam').click();
+  await expect(examForm(page)).toHaveAttribute('data-state', 'ok');
+  expect(await adoptedProblems(page)).toEqual(['p1.problem.yaml', 'p3.problem.yaml']);
+
+  await dragAdoptedRow(page, 'p1.problem.yaml', examForm(page).locator('[data-exam-problem="p3.problem.yaml"]'));
+
+  await expect.poll(() => adoptedProblems(page)).toEqual(['p3.problem.yaml', 'p1.problem.yaml']);
+});
+
+test('/author: 採用した問題の行を隣の解答例のエディタへ落としても、解答例も出題順も変わらない (#1178)', async ({
+  page,
+}) => {
+  const SOLUTION = 'p1-解答.c';
+  const CODE = 'int main(void) { return 0; }\n';
+  await openAuthorFolder(page, FOLDER, {
+    ...THREE_PROBLEMS,
+    'p1.problem.yaml': `${THREE_PROBLEMS['p1.problem.yaml']}solutions: [${SOLUTION}]\n`,
+    [SOLUTION]: CODE,
+    '中間.exam.yaml': TWO_ADOPTED,
+  });
+  // 右に解答例、左に試験のフォーム
+  await openFromExplorer(page, SOLUTION, 'solution');
+  await page.locator('#author-split-btn').click();
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', SOLUTION);
+  await editorGroup(page, 0).locator('.view-lines').click();
+  await explorerItem(page, '中間.exam.yaml', 'exam').click();
+  await expect(examForm(page)).toHaveAttribute('data-state', 'ok');
+  await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', SOLUTION);
+
+  // 行が本当にエディタの上で離されたことを、届いた drop で確かめる (届かなければ、変わらないのは当たり前になる)
+  await editorGroup(page, 1)
+    .locator('.monaco-editor')
+    .first()
+    .evaluate((editor) => {
+      editor.addEventListener('drop', () => editor.setAttribute('data-e2e-dropped', 'true'), { capture: true });
+    });
+  const line = editorGroup(page, 1).locator('.view-line').first();
+  await dragAdoptedRow(page, 'p3.problem.yaml', line);
+  await expect(editorGroup(page, 1).locator('[data-e2e-dropped="true"]')).toHaveCount(1);
+
+  expect((await documentState(page, SOLUTION))?.text).toBe(CODE);
+  await expect(tab(page, SOLUTION, 1)).toHaveAttribute('data-dirty', 'false');
+  expect(await adoptedProblems(page)).toEqual(['p1.problem.yaml', 'p3.problem.yaml']);
 });
 
 test('/author: 採用問題の初期コードのファイルを消してから書き出すと、問題とパスを一覧で出し、ダウンロードしない', async ({
