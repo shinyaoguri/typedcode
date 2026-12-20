@@ -4,23 +4,27 @@
  *
  * 短い往復が遅延タイマーの取り消しだけで観測対象から外れないこと、撮影中・上限・共有の停止をまたいだ要求が
  * 溜まらず・別の共有の記録へ混ざらないことを、fake timer で確かめる。getDisplayMedia・video・canvas は
- * ブラウザの部品なので差し替え、JPEG への変換 (toBlob) にかかる時間だけをテストが決める。
+ * ブラウザの部品なので差し替え、JPEG への変換 (toBlob) にかかる時間だけをテストが決める。撮影の失敗の理由 (#1143) も
+ * 同じ差し替えで確かめる。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScreenshotCaptureType } from '@typedcode/shared';
-import { ScreenCaptureService } from '../ScreenCaptureService.js';
+import { ScreenCaptureService, type CaptureFailureReason } from '../ScreenCaptureService.js';
 
 /** toBlob にかかる時間 (ミリ秒) */
 let encodeMs = 0;
 /** toBlob が返すもの。null は変換の失敗 */
 let encode: () => Blob | null = () => new Blob(['img']);
 let endStream: () => void = () => undefined;
+/** 共有中の画面の大きさ。0 はフレームがまだ無い */
+let frameSize = { width: 1280, height: 720 };
+let drawImage: () => void = () => undefined;
 
 function fakeStream(): MediaStream {
   const listeners: Array<() => void> = [];
   const track = {
-    getSettings: () => ({ displaySurface: 'monitor', width: 1280, height: 720 }),
+    getSettings: () => ({ displaySurface: 'monitor', ...frameSize }),
     addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
     stop: () => undefined,
   };
@@ -48,7 +52,7 @@ function installBrowserFakes(): void {
     }
     if (tag === 'canvas') {
       return {
-        getContext: () => ({ drawImage: () => undefined }),
+        getContext: () => ({ drawImage: () => drawImage() }),
         toBlob: (callback: (blob: Blob | null) => void) => {
           const blob = encode();
           if (encodeMs === 0) callback(blob);
@@ -83,6 +87,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   encodeMs = 0;
   encode = () => new Blob(['img']);
+  frameSize = { width: 1280, height: 720 };
+  drawImage = () => undefined;
   installBrowserFakes();
   for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {});
 });
@@ -350,5 +356,93 @@ describe('ScreenCaptureService focus-triggered captures (#724)', () => {
     await advance(10);
 
     expect(types(shots)).toEqual(['focusRegained']);
+  });
+});
+
+describe('ScreenCaptureService capture failures (#1143)', () => {
+  type Failure = [ScreenshotCaptureType, CaptureFailureReason];
+
+  async function shareReportingFailures() {
+    const failures: Failure[] = [];
+    const service = new ScreenCaptureService({ onFailure: (type, reason) => failures.push([type, reason]) });
+    const { shots } = await share(service);
+    return { service, shots, failures };
+  }
+  const breakDigest = (): void => {
+    vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(new Error('digest failed'));
+  };
+
+  it.each<[string, CaptureFailureReason, () => void]>([
+    ['the shared screen has no frame yet', 'frame-unavailable', () => (frameSize = { width: 0, height: 0 })],
+    [
+      'drawing the frame throws',
+      'frame-unavailable',
+      () => {
+        drawImage = () => {
+          throw new Error('frame lost');
+        };
+      },
+    ],
+    ['the encoder returns nothing', 'encode-failed', () => (encode = () => null)],
+    [
+      'the encoder throws',
+      'encode-failed',
+      () => {
+        encode = () => {
+          throw new Error('canvas lost');
+        };
+      },
+    ],
+    ['hashing the image fails', 'other', breakDigest],
+  ])('reports one failure when %s, with the reason %s, and takes the next capture', async (_label, reason, fail) => {
+    const { service, shots, failures } = await shareReportingFailures();
+    fail();
+    await service.captureNow('periodic');
+    expect(failures).toEqual([['periodic', reason]]);
+
+    frameSize = { width: 1280, height: 720 };
+    drawImage = () => undefined;
+    encode = () => new Blob(['img']);
+    await service.captureNow('manual');
+
+    expect(types(shots)).toEqual(['manual']);
+    expect(failures).toHaveLength(1);
+  });
+
+  it.each<[string, () => Blob | null]>([
+    ['would have succeeded', () => new Blob(['img'])],
+    ['fails to encode', () => null],
+  ])('reports share-ended when the share ends during a capture that %s', async (_label, result) => {
+    encodeMs = 1_000;
+    encode = result;
+    const { service, failures } = await shareReportingFailures();
+
+    void service.captureNow('focusLost');
+    await advance(100);
+    endStream();
+    await advance(5_000);
+
+    expect(failures).toEqual([['focusLost', 'share-ended']]);
+  });
+
+  it('reports no failure for a request merged into the capture that follows the running one', async () => {
+    encodeMs = 1_000;
+    const { service, shots, failures } = await shareReportingFailures();
+
+    void service.captureNow('periodic');
+    await service.captureNow('manual');
+    await advance(5_000);
+
+    expect(types(shots)).toEqual(['periodic', 'manual']);
+    expect(failures).toEqual([]);
+  });
+
+  it('reports no failure for a request made while nothing is shared', async () => {
+    const { service, failures } = await shareReportingFailures();
+    endStream();
+
+    await service.captureNow('manual');
+
+    expect(failures).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * EnvironmentTracker (ADR-0007 Tier0 / ADR-0019) の recordInitial テスト。
+ * EnvironmentTracker (ADR-0007 Tier0 / ADR-0019) のテスト: 起動時の記録と、確かめ直し (#1143)。
  *
  * #132: 起動時ワンショットの environmentProbe が EventRecorder 未生成のタイミングで
  * 発火して無音ドロップし、全 proof から欠落していた。main.ts 側の順序修正 (Phase 4.9)
@@ -86,5 +86,88 @@ describe('EnvironmentTracker.recordInitial', () => {
     tracker.recordInitial();
 
     expect(events[0]!.data.editorAssist).toBeNull();
+  });
+});
+
+describe('EnvironmentTracker probes with a trigger and a status (#1143)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', { __playwright: {} });
+    vi.stubGlobal('navigator', { webdriver: true });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function tracked() {
+    const tracker = new EnvironmentTracker();
+    const calls: Array<{ trigger: string; isInitial: boolean }> = [];
+    tracker.setCallback((event, isInitial) => calls.push({ trigger: event.data.trigger, isInitial }));
+    return { tracker, calls };
+  }
+
+  it('marks a fresh start, a resumed start and a return to the tab with their own triggers', () => {
+    const { tracker, calls } = tracked();
+
+    tracker.recordInitial();
+    tracker.recordInitial('resume');
+    tracker.recordVisible();
+
+    expect(calls).toEqual([
+      { trigger: 'start', isInitial: true },
+      { trigger: 'resume', isInitial: true },
+      { trigger: 'visible', isInitial: false },
+    ]);
+  });
+
+  it('measures again on each probe instead of repeating the first values', () => {
+    const { tracker } = tracked();
+    const first = tracker.probe('start').data;
+    vi.stubGlobal('navigator', { webdriver: false });
+
+    const second = tracker.probe('visible').data;
+
+    expect([first.webdriver, second.webdriver]).toEqual([true, false]);
+  });
+
+  it('reports ok when every check finished', () => {
+    expect(tracked().tracker.probe('start').data).toEqual({
+      webdriver: true,
+      automationGlobals: ['__playwright'],
+      editorAssist: null,
+      trigger: 'start',
+      status: 'ok',
+    });
+  });
+
+  it('reports failed and keeps the values it could read when one check throws', () => {
+    const { tracker } = tracked();
+    tracker.setAssistDeclarationProvider(() => {
+      throw new Error('resolution failed');
+    });
+
+    expect(tracker.probe('visible').data).toEqual({
+      webdriver: true,
+      automationGlobals: ['__playwright'],
+      editorAssist: null,
+      trigger: 'visible',
+      status: 'failed',
+    });
+  });
+
+  it('reports failed with an unknown webdriver when the flag itself cannot be read', () => {
+    vi.stubGlobal('navigator', {
+      get webdriver() {
+        throw new Error('blocked');
+      },
+    });
+
+    expect(tracked().tracker.probe('start').data).toMatchObject({
+      webdriver: null,
+      automationGlobals: ['__playwright'],
+      status: 'failed',
+    });
   });
 });

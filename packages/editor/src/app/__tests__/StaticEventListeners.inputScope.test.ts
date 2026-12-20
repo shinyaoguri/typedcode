@@ -32,6 +32,9 @@ const { SessionContentRegistry } = await import('../../core/SessionContentRegist
 
 const record = vi.fn<(event: RecordEventInput) => void>();
 const nextEditGroup = vi.fn<() => number>();
+/** 記録先のタブの仕様と、検索の窓を読めているか (置換の出どころを編集に残せるかが決まる) */
+let proofSpec: string;
+let findWidgetReadable: boolean;
 let contentRegistry: InstanceType<typeof SessionContentRegistry>;
 
 beforeAll(() => {
@@ -66,7 +69,14 @@ beforeAll(() => {
     },
     contentRegistry,
     eventRecorder: { record },
-    tabManager: { getActiveProof: () => ({ nextEditGroup }) },
+    tabManager: { getActiveProof: () => ({ nextEditGroup, spec: proofSpec }) },
+    trackers: {
+      findReplace: {
+        get isTracking() {
+          return findWidgetReadable;
+        },
+      },
+    },
     capabilities: {},
   };
   // 実物の配線を通す (ctx は使う部分だけの stub)
@@ -76,6 +86,8 @@ beforeAll(() => {
 beforeEach(() => {
   record.mockClear();
   handleTemplateDrop.mockClear();
+  proofSpec = 'typing-proof@1';
+  findWidgetReadable = true;
 });
 
 function el(selector: string): HTMLElement {
@@ -200,6 +212,32 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
       inputType: 'insertFromPaste',
       data: 'EXTERNAL_REPLACEMENT_VALUE',
     });
+  });
+
+  // #1143: typing-proof@2 のタブでは、実行した置換が出どころを持つので、貼っただけの文字列は外部入力にしない
+  it('records no code event when external text is pasted into the replace input of a typing-proof@2 tab', () => {
+    proofSpec = 'typing-proof@2';
+
+    pasteInto(el('.replace-part textarea'), 'EXTERNAL_REPLACEMENT_VALUE');
+
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('still records a paste into the replace input of a typing-proof@2 tab when the find widget cannot be read', () => {
+    proofSpec = 'typing-proof@2';
+    findWidgetReadable = false;
+
+    pasteInto(el('.replace-part textarea'), 'EXTERNAL_REPLACEMENT_VALUE');
+
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
+  });
+
+  it('records an external paste into the code of a typing-proof@2 tab', () => {
+    proofSpec = 'typing-proof@2';
+
+    pasteInto(el('.native-edit-context'), 'PASTED_EXTERNAL_CODE');
+
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', inputType: 'insertFromPaste' });
   });
 
   // #732 の洗浄の経路: 検索欄への貼り付けは記録しないので、検索欄で copy した文字列を内部のコピーとして

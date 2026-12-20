@@ -50,14 +50,14 @@ async function proofOf(spec: ProofWriterSpec): Promise<TypingProof> {
   return proof;
 }
 
-async function setup(specs: ProofWriterSpec[]) {
+async function setup(specs: ProofWriterSpec[], probeEnvironment?: () => RecordEventInput) {
   const tabs = await Promise.all(specs.map(async (spec) => ({ id: spec, typingProof: await proofOf(spec) })));
   const tabManager = {
     getActiveTab: () => tabs[0],
     getTab: (id: string) => tabs.find((tab) => tab.id === id),
     getAllTabs: () => tabs,
   } as unknown as TabManager;
-  const recorder = new EventRecorder({ tabManager, getLogViewer: () => null });
+  const recorder = new EventRecorder({ tabManager, getLogViewer: () => null, probeEnvironment });
   recorder.setInitialized(true);
   return {
     recorder,
@@ -85,6 +85,49 @@ describe('EventRecorder with typing-proof@2 tabs (#1175)', () => {
   it('replays the startup environment probe into a typing-proof@2 tab created later', async () => {
     const { recorder, addTab } = await setup(['typing-proof@1']);
     await recorder.recordToAllTabs(probeEvent());
+
+    const late = await addTab('typing-proof@2');
+    await recorder.recordSessionSnapshotTo(late as never);
+
+    expect(dataOf(late.typingProof)).toEqual([{ ...PROBE, trigger: 'start', status: 'ok' }]);
+  });
+
+  it('keeps the trigger and status that the probe carries for typing-proof@2, and drops them for the other tabs', async () => {
+    const { recorder, tabs } = await setup(['legacy', 'typing-proof@1', 'typing-proof@2']);
+    const measured = { ...PROBE, trigger: 'resume', status: 'failed' } as const;
+
+    await recorder.recordToAllTabs({ type: 'environmentProbe', data: measured });
+
+    expect(tabs.map((tab) => dataOf(tab.typingProof))).toEqual([[PROBE], [PROBE], [measured]]);
+  });
+
+  it('measures the environment again for a typing-proof@2 tab created later, but not for a typing-proof@1 tab', async () => {
+    const measured = { ...PROBE, webdriver: true, trigger: 'start', status: 'ok' } as const;
+    const { recorder, addTab } = await setup(['typing-proof@1'], () => ({ type: 'environmentProbe', data: measured }));
+    await recorder.recordToAllTabs({ ...probeEvent(), data: { ...PROBE, trigger: 'resume', status: 'ok' } as never });
+
+    const late = [await addTab('typing-proof@1'), await addTab('typing-proof@2')];
+    for (const tab of late) await recorder.recordSessionSnapshotTo(tab as never);
+
+    expect(late.map((tab) => dataOf(tab.typingProof))).toEqual([[PROBE], [measured]]);
+  });
+
+  it('records a capture failure into typing-proof@2 tabs only', async () => {
+    const { recorder, tabs } = await setup(['legacy', 'typing-proof@1', 'typing-proof@2']);
+    const data = { captureType: 'periodic', reason: 'frame-unavailable' } as const;
+
+    await recorder.recordToV2Tabs({ type: 'screenshotFailed', data });
+
+    expect(tabs.map((tab) => dataOf(tab.typingProof))).toEqual([[], [], [data]]);
+  });
+
+  it('does not replay a later environment probe into a tab created afterwards', async () => {
+    const { recorder, addTab } = await setup(['typing-proof@2']);
+    await recorder.recordToAllTabs(probeEvent());
+    await recorder.recordToV2Tabs({
+      type: 'environmentProbe',
+      data: { ...PROBE, trigger: 'visible', status: 'ok' } as never,
+    });
 
     const late = await addTab('typing-proof@2');
     await recorder.recordSessionSnapshotTo(late as never);
