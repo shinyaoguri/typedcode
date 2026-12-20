@@ -44,6 +44,9 @@ export type {
   ExamPackageDecryptResultV1,
 } from './examPackageV1.js';
 
+// exam-package@2 のファイル (#1172)。検証側が使う読み手だけを出す。書き出しと取込の分は、使う側 (#1144) が足す
+export { parseExamPackageV2 } from './examPackageV2.js';
+
 export { matchExamStarter } from './examStarter.js';
 export { examAllowedLanguages, isExamLanguageAllowed, checkExamLanguage } from './examLanguage.js';
 export type { ExamLanguageCheck } from './examLanguage.js';

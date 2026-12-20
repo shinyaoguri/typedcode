@@ -12,7 +12,7 @@
 
 /** proof の仕様識別子 */
 export const TYPING_PROOF_SPEC_V2 = 'typing-proof@2';
-/** 問題パッケージの仕様識別子 (署名の対象と検査は #1144。ここでは root の anchor が名乗る値としてだけ使う) */
+/** 問題パッケージの仕様識別子 (署名の対象と検査は examPackage.ts)。root の exam の anchor もこの値を名乗る */
 export const EXAM_PACKAGE_SPEC_V2 = 'exam-package@2';
 /** セッション開始トークンの仕様識別子 */
 export const SESSION_TOKEN_SPEC_V2 = 'session-token@2';
@@ -44,6 +44,7 @@ export const SPEC_V2_TAGS = {
   final: 'typedcode:typing-proof@2:final',
   checkpointLink: 'typedcode:signed-checkpoint@2:link',
   checkpointEnvelope: 'typedcode:signed-checkpoint@2:envelope',
+  examPackageCore: 'typedcode:exam-package@2:core',
 } as const;
 
 // ============================================================================
@@ -212,3 +213,32 @@ export const SEB_ENVIRONMENT_PATTERN_V1 = /^[a-z][a-z0-9-]{0,63}$/;
 
 /** チェーンに入れる envelope (`sebAttestation` の `data`・`envelopeHash` の入力) のキー (完全一致を要求する) */
 export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algorithm'] as const;
+
+// ============================================================================
+// 問題パッケージ exam-package@2 (検査と packageHash は examPackage.ts。#1172)
+// ============================================================================
+//
+// **ここだけは、上の凍結に入っていない** (タグ `examPackageCore` も): 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで
+// 決まらないので、固定ベクタを置いていない。凍結は新しいタブの既定を切り替えるとき (#1138) に行う
+
+/** exam-package@2 の署名 core のキー (`@1` に `seb` を足した。完全一致を要求する) */
+export const EXAM_PACKAGE_CORE_KEYS_V2 = [
+  'kind',
+  'specVersion',
+  'examId',
+  'problemId',
+  'variant',
+  'kdf',
+  'cipher',
+  'releaseTime',
+  'deadline',
+  'allowed',
+  'seb',
+  'keyId',
+  'algorithm',
+] as const;
+
+/** 署名 core の `seb` が null でないときのキー (完全一致を要求する) */
+export const EXAM_PACKAGE_SEB_KEYS_V2 = ['configKeys'] as const;
+/** `seb.configKeys` の件数の上限 (下限は 1。SEB を求めないことは null で表す) */
+export const MAX_SEB_CONFIG_KEYS_V2 = 8;

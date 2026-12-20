@@ -605,9 +605,9 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数) だけ。** 検証器 (#1141)・workers の発行 (#1142)・editor の記録 (#1143、受領の記録は #1147)・`exam-package@2` の署名の対象 (#1144) はまだ無く、この式を呼ぶ経路も無い。`typing-proof@2` を名乗る proof は `unsupported` (`kind-not-registered`) になる (§6.5.1)。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数) と、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172) だけ。** 検証器 (#1141)・workers の発行 (#1142)・editor の記録 (#1143、受領の記録は #1147)・/author の書き出しと editor の取込 (#1144) はまだ無く、これらを呼ぶ経路も無い。`typing-proof@2` を名乗る proof は `unsupported` (`kind-not-registered`) になる (§6.5.1)。
 
-**式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。
+**式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
 下に書いていないものは `@1` と同じで、実装も §4.11 のものをそのまま使う: 正準化 C、ドメイン分離 hash `H(tag, body)`、`finalContentHash`・`fingerprintHash` の式、`mode` の値と anchor の形、`metadata` の 9 項目、言語の記録 (`languageSet`)、署名の方式と envelope の形、cp の `contentHash`、保証の限界。
 
@@ -616,7 +616,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 | 仕様 | `kind` | `specVersion` | 対象 |
 |---|---|---|---|
 | `typing-proof@2` | `typing-proof` | 2 | proof (root・イベントチェーン・最終 hash) |
-| `exam-package@2` | `exam-package` | 2 | 問題パッケージ。署名の対象に `seb` を足す (#1144) |
+| `exam-package@2` | `exam-package` | 2 | 問題パッケージ。署名の対象に `seb` を足す |
 | `session-token@2` | `session-token` | 2 | セッション開始トークン |
 | `signed-checkpoint@2` | `signed-checkpoint` | 2 | 署名チェックポイント |
 | `seb-attestation@1` | `seb-attestation` | 1 | SEB の中で受験したことの署名付きの記録 (発行は #1052) |
@@ -638,6 +638,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 | 最終 hash | `typedcode:typing-proof@2:final` |
 | 署名 cp の連鎖 | `typedcode:signed-checkpoint@2:link` |
 | 受け取った署名 cp の hash | `typedcode:signed-checkpoint@2:envelope` |
+| 問題パッケージの packageHash | `typedcode:exam-package@2:core` |
 
 PoSW が無いので、種のタグは無い。
 
@@ -718,6 +719,17 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - どれもキー集合の完全一致を要求する。照合の順は kind → specVersion → proofSpec → キー集合 → 各項目の形で、項目の形は §4.11 と同じ
 - 署名の対象は `@1` と同じく `UTF-8(C(payload))` (ECDSA-P256 / SHA-256)。`specVersion` と `proofSpec` が署名の対象に入るので、`@1` の payload の識別子だけを `@2` に書き換えると、項目の検査か署名で落ちる
 - 署名 cp の連鎖: `previousSignedCheckpointHash` は、前の cp の payload の `linkHash` (最初の cp は null)
+
+#### 問題パッケージ (exam-package@2)
+
+`exam-package@1` (§4.11) に、SEB の指定 `seb` を足したもの (ADR-0069 決定 7)。**まだ凍結していない**: 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで決まらないので、固定ベクタを置かない。凍結は新しいタブの既定を切り替えるとき (#1138) に行い、それまで core の形は変わりうる。
+
+- 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, keyId, algorithm}`。キー集合は完全一致で、`seb` 以外の項目の形は `@1` と同じ
+- `seb` は null (SEB を求めない) か `{configKeys: string[]}`。キー集合は完全一致。`configKeys` は受験に使ってよい SEB の設定の Config Key の一覧で、1〜8 個、どれも 64 桁の小文字 hex。空の一覧と、同じ値の重複は拒否する
+- `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、署名の検証が落ちる
+- ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
+- **`seb` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、`seb` を使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
+- **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る (使うのは #1144)
 
 #### 検証器 (#1141) に渡す規則
 

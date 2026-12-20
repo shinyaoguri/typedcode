@@ -1,0 +1,309 @@
+{
+  "evaluationTime": "2026-12-31T00:00:00.000Z",
+  "casual": {
+    "full": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@2",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 2
+        }
+      },
+      "integrity": "proven",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "not-applicable"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "not-applicable"
+        },
+        "sessionAnchor": {
+          "status": "not-applicable"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": [],
+      "keys": [],
+      "records": {
+        "replacements": {
+          "edits": 4,
+          "records": 2,
+          "unrecorded": 0
+        },
+        "receipts": {
+          "count": 0,
+          "lowerBounds": 0
+        },
+        "sebAttestations": {
+          "count": 0,
+          "verified": 0
+        }
+      }
+    },
+    "fast": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@2",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 2
+        }
+      },
+      "integrity": "proven",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "not-applicable"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "not-applicable"
+        },
+        "sessionAnchor": {
+          "status": "not-applicable"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": [],
+      "keys": [],
+      "records": {
+        "replacements": {
+          "edits": 4,
+          "records": 2,
+          "unrecorded": 0
+        },
+        "receipts": {
+          "count": 0,
+          "lowerBounds": 0
+        },
+        "sebAttestations": {
+          "count": 0,
+          "verified": 0
+        }
+      }
+    }
+  },
+  "session": {
+    "full": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@2",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 2
+        }
+      },
+      "integrity": "proven",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "not-applicable"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "pass"
+        },
+        "sessionAnchor": {
+          "status": "pass"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": [],
+      "keys": [
+        {
+          "role": "session-token",
+          "keyId": "frozen-v2-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-20T00:00:00.000Z"
+        },
+        {
+          "role": "checkpoint",
+          "keyId": "frozen-v2-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-20T00:00:46.700Z"
+        },
+        {
+          "role": "seb-attestation",
+          "keyId": "frozen-v2-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-20T00:00:00.400Z"
+        }
+      ],
+      "records": {
+        "replacements": {
+          "edits": 3,
+          "records": 1,
+          "unrecorded": 0
+        },
+        "receipts": {
+          "count": 3,
+          "lowerBounds": 3
+        },
+        "sebAttestations": {
+          "count": 1,
+          "verified": 1
+        }
+      }
+    },
+    "fast": {
+      "support": {
+        "status": "supported",
+        "spec": "typing-proof@2",
+        "declared": {
+          "kind": "typing-proof",
+          "specVersion": 2
+        }
+      },
+      "integrity": "proven",
+      "checks": {
+        "structure": {
+          "status": "pass"
+        },
+        "metadata": {
+          "status": "pass"
+        },
+        "root": {
+          "status": "pass"
+        },
+        "chain": {
+          "status": "pass"
+        },
+        "posw": {
+          "status": "not-applicable"
+        },
+        "finalHash": {
+          "status": "pass"
+        },
+        "content": {
+          "status": "pass"
+        },
+        "checkpoints": {
+          "status": "pass"
+        },
+        "signedCheckpoints": {
+          "status": "pass"
+        },
+        "sessionAnchor": {
+          "status": "pass"
+        },
+        "problemBinding": {
+          "status": "not-applicable"
+        },
+        "declarations": {
+          "status": "pass"
+        }
+      },
+      "limitations": [],
+      "keys": [
+        {
+          "role": "session-token",
+          "keyId": "frozen-v2-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-20T00:00:00.000Z"
+        },
+        {
+          "role": "checkpoint",
+          "keyId": "frozen-v2-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-20T00:00:46.700Z"
+        },
+        {
+          "role": "seb-attestation",
+          "keyId": "frozen-v2-checkpoint-0001",
+          "status": "trusted",
+          "anchor": "2026-12-20T00:00:00.400Z"
+        }
+      ],
+      "records": {
+        "replacements": {
+          "edits": 3,
+          "records": 1,
+          "unrecorded": 0
+        },
+        "receipts": {
+          "count": 3,
+          "lowerBounds": 3
+        },
+        "sebAttestations": {
+          "count": 1,
+          "verified": 1
+        }
+      }
+    }
+  }
+}

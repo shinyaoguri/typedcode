@@ -6,6 +6,7 @@
  * 暗号は AES-256-GCM に固定で、ファイルが方式を選ぶことはない。params は値域 (`EXAM_KDF_PARAM_RANGES_V1`) で縛る。
  *
  * 封印・復号は `exam/examPackageV1.ts` の `buildExamPackageV1` / `decryptExamPackageV1` (#916)、author の書き手は #947。
+ * `exam-package@2` (`typingProofV2/examPackage.ts`。#1172) は、版によらない検査 (`requireExamPackageCore`) を共有する。
  */
 
 import {
@@ -71,12 +72,19 @@ export function validateExamKdfParamsV1(raw: unknown): ExamKdfParamsV1 {
   return params as unknown as ExamKdfParamsV1;
 }
 
-/** exam-package@1 の署名 core を検査する */
-export function validateExamPackageCoreV1(raw: unknown): ExamPackageCoreV1 {
+/**
+ * 署名 core を検査する: kind・specVersion の順に照合し、キー集合の完全一致と、exam-package@1 と @2 で共通の項目の形を見る
+ * (仕様の版によらない手順。版が足した項目は、呼び出し側が続けて検査する)
+ */
+export function requireExamPackageCore(
+  raw: unknown,
+  specVersion: number,
+  keys: readonly string[]
+): Record<string, unknown> {
   const core = requirePlainObject(raw, 'core');
   if (core.kind !== EXAM_PACKAGE_KIND) throw new SpecV1Error('kind-mismatch', 'core.kind');
-  if (core.specVersion !== SPEC_VERSION_V1) throw new SpecV1Error('spec-version-mismatch', 'core.specVersion');
-  requireExactKeys(core, EXAM_PACKAGE_CORE_KEYS_V1, 'core');
+  if (core.specVersion !== specVersion) throw new SpecV1Error('spec-version-mismatch', 'core.specVersion');
+  requireExactKeys(core, keys, 'core');
   requireBoundedString(core.examId, MAX_IDENTIFIER_LENGTH_V1, 'core.examId');
   requireBoundedString(core.problemId, MAX_IDENTIFIER_LENGTH_V1, 'core.problemId');
   if (core.variant !== null) requireBoundedString(core.variant, MAX_IDENTIFIER_LENGTH_V1, 'core.variant');
@@ -108,7 +116,12 @@ export function validateExamPackageCoreV1(raw: unknown): ExamPackageCoreV1 {
 
   requireBoundedString(core.keyId, MAX_IDENTIFIER_LENGTH_V1, 'core.keyId');
   if (core.algorithm !== SIGNATURE_ALGORITHM_V1) throw new SpecV1Error('field-invalid', 'core.algorithm');
-  return core as unknown as ExamPackageCoreV1;
+  return core;
+}
+
+/** exam-package@1 の署名 core を検査する */
+export function validateExamPackageCoreV1(raw: unknown): ExamPackageCoreV1 {
+  return requireExamPackageCore(raw, SPEC_VERSION_V1, EXAM_PACKAGE_CORE_KEYS_V1) as unknown as ExamPackageCoreV1;
 }
 
 /** `packageHash = H("typedcode:exam-package@1:core", core)` */

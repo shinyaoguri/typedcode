@@ -830,6 +830,14 @@ export function computeCoverage(
   return { signedCount, lastSignedEventIndex, coverageRatio, unsignedTailEvents, terminalAnchored };
 }
 
+export interface ComputeDensityOptions {
+  /**
+   * 最初の署名 cp より前のイベント時刻の幅も、署名の間の幅と同じ上限 (`MAX_UNANCHORED_EVENT_SPAN_MS`) で見るか (#1164)。
+   * 省略は見ない (legacy と typing-proof@1)。見ると、長い履歴の最後だけに署名したものが疎になる。
+   */
+  includeLeadingSpan?: boolean;
+}
+
 /**
  * anchoring 密度 (ADR-0016) を計量する。
  *
@@ -845,6 +853,8 @@ export function computeCoverage(
  *   末尾は最終 event のサーバ時刻が無いため評価しない (event ギャップと terminalAnchored でカバーする)。
  * - 未アンカーのイベント時刻の幅 (B, #320): 連続アンカー k, k+1 の間のイベント x の e_x − e_k。
  *   最初のアンカーより前 (時間トリガは最初の cp の後にしか効かない) と最後のアンカーより後は対象外。
+ *   ただし `includeLeadingSpan` を渡すと、最初のアンカーより前のイベント x の e_x − e_0 も同じ上限で見る (#1164。
+ *   typing-proof@2 だけ。legacy と typing-proof@1 の判定は変えない)。
  * - 生のサーバ時刻のギャップ (`maxGapServerMs`) は表示用に残し、判定には使わない。
  *
  * イベント時刻が有限の数でないイベントは計量では飛ばし、判定は sparse に倒す (fail-closed)。
@@ -857,7 +867,8 @@ export function computeCoverage(
  */
 export function computeDensity(
   events: StoredEvent[],
-  signedCheckpoints: Array<CheckpointData & { signature: SignedCheckpointEnvelope }>
+  signedCheckpoints: Array<CheckpointData & { signature: SignedCheckpointEnvelope }>,
+  options: ComputeDensityOptions = {}
 ): SignedCheckpointsVerificationResult['density'] {
   if (signedCheckpoints.length === 0) return null;
 
@@ -905,6 +916,18 @@ export function computeDensity(
   let maxUnanchoredEventSpanMs = 0;
   // イベント時刻が有限の数でないイベントに当たったら判定を sparse に倒す (計量からは外す)。
   let eventTimeUnusable = false;
+  // (B) `from` から `to` の手前までのイベントが、基準の時刻からどれだけ進んだか。
+  const measureUnanchoredSpan = (from: number, to: number, baseMs: number): void => {
+    for (let x = from; x < Math.min(to, n); x++) {
+      const eventMs = eventTimeMs(events[x]);
+      if (Number.isFinite(eventMs) && Number.isFinite(baseMs)) {
+        maxUnanchoredEventSpanMs = Math.max(maxUnanchoredEventSpanMs, eventMs - baseMs);
+      } else {
+        eventTimeUnusable = true;
+      }
+    }
+  };
+  if (options.includeLeadingSpan) measureUnanchoredSpan(0, firstAnchorEventIndex, eventTimeMs(events[0]));
   for (let i = 1; i < anchors.length; i++) {
     const prev = anchors[i - 1]!;
     const cur = anchors[i]!;
@@ -919,15 +942,7 @@ export function computeDensity(
       }
     }
     // (B) 連続アンカーの間にあるイベントが、直前のアンカーからイベント時刻でどれだけ進んだか。
-    const end = Math.min(cur.eventIndex, n);
-    for (let x = prev.eventIndex + 1; x < end; x++) {
-      const eventMs = eventTimeMs(events[x]);
-      if (Number.isFinite(eventMs) && Number.isFinite(prev.eventMs)) {
-        maxUnanchoredEventSpanMs = Math.max(maxUnanchoredEventSpanMs, eventMs - prev.eventMs);
-      } else {
-        eventTimeUnusable = true;
-      }
-    }
+    measureUnanchoredSpan(prev.eventIndex + 1, cur.eventIndex, prev.eventMs);
   }
 
   const sparse =

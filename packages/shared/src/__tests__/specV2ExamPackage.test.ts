@@ -1,0 +1,222 @@
+/**
+ * `exam-package@2` の署名 core の検査・packageHash・署名 (#1172、ADR-0069 決定 7、system-spec §4.12)。
+ *
+ * packageHash の期待値は、実装と独立に組んだ計算 (`specV2Samples.ts` の `expectedHash`) で求める。形はまだ凍結していない
+ * (#1017 を同じ版に入れるかが決まっていない) ので、固定ベクタは置かない。
+ */
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import { signExamPackageCoreV1 } from '../specs/typingProofV1/examPackage.js';
+import { EXAM_PACKAGE_CORE_KEYS_V2, MAX_SEB_CONFIG_KEYS_V2 } from '../specs/typingProofV2/constants.js';
+import {
+  computeExamPackageHashV2,
+  signExamPackageCoreV2,
+  validateExamPackageCoreV2,
+  verifyExamPackageCoreSignatureV2,
+  type ExamPackageCoreV2,
+} from '../specs/typingProofV2/examPackage.js';
+import {
+  HEX_A,
+  HEX_B,
+  expectedHash,
+  rejectionOf,
+  sha256Hex,
+  withField,
+  withoutKey,
+  type Json,
+} from './specV2Samples.js';
+
+const NO_SEB_CORE: ExamPackageCoreV2 = {
+  kind: 'exam-package',
+  specVersion: 2,
+  examId: 'spec-v2-exam',
+  problemId: 'bundle',
+  variant: null,
+  kdf: {
+    algorithm: 'argon2id',
+    salt: '00112233445566778899aabbccddeeff',
+    params: { memKiB: 256, iterations: 1, parallelism: 1 },
+  },
+  cipher: { algorithm: 'AES-256-GCM', iv: 'a'.repeat(24), ciphertext: 'c3BlYyB2MiBzYW1wbGU=' },
+  releaseTime: '2026-12-01T00:00:00.000Z',
+  deadline: '2026-12-01T02:00:00.000Z',
+  allowed: { languages: ['c', 'python'] },
+  seb: null,
+  keyId: 'spec-v2-exam-key',
+  algorithm: 'ECDSA-P256',
+};
+const SEB_CORE: ExamPackageCoreV2 = { ...NO_SEB_CORE, seb: { configKeys: [HEX_A] } };
+
+/** n 個の互いに違う Config Key */
+function configKeys(n: number): string[] {
+  return Array.from({ length: n }, (_, i) => sha256Hex(`spec v2 sample: config key ${i}`));
+}
+
+/** 書き換えても core として正しい形のままの変更。識別子 (kind・specVersion) と方式は別に見る */
+const FIELD_CHANGES: [string, unknown][] = [
+  ['examId', 'other-exam'],
+  ['problemId', 'p2'],
+  ['variant', 'a'],
+  ['kdf.salt', 'b'.repeat(32)],
+  ['kdf.params.memKiB', 257],
+  ['kdf.params.iterations', 2],
+  ['kdf.params.parallelism', 2],
+  ['cipher.iv', 'b'.repeat(24)],
+  ['cipher.ciphertext', 'AAAA'],
+  ['releaseTime', '2026-12-01T00:00:00.001Z'],
+  ['deadline', '2026-12-01T02:00:00.001Z'],
+  ['allowed.languages', ['c']],
+  ['seb.configKeys', [`${'a'.repeat(63)}b`]],
+  ['keyId', 'other-key'],
+];
+/** 1 つの値しか取れない項目 (書き換えは署名より前の検査で落ちる) */
+const FIXED_FIELDS: [string, unknown, string][] = [
+  ['kind', 'typing-proof', 'kind-mismatch'],
+  ['specVersion', 1, 'spec-version-mismatch'],
+  ['algorithm', 'ECDSA-P384', 'field-invalid'],
+];
+
+describe('the rewriting checks', () => {
+  it('cover every field of the exam-package@2 core', () => {
+    const covered = [...FIELD_CHANGES, ...FIXED_FIELDS].map(([path]) => path.split('.')[0]!);
+    expect([...new Set(covered)].sort()).toEqual([...EXAM_PACKAGE_CORE_KEYS_V2].sort());
+  });
+});
+
+describe('computeExamPackageHashV2', () => {
+  it.each([
+    ['without a SEB requirement', NO_SEB_CORE],
+    ['with a Config Key', SEB_CORE],
+  ])('hashes the whole core %s under the exam-package@2 tag', (_name, core) => {
+    expect(computeExamPackageHashV2(core)).toBe(expectedHash('typedcode:exam-package@2:core', core));
+  });
+
+  it.each(FIELD_CHANGES)('changes when %s changes', (path, replacement) => {
+    expect(computeExamPackageHashV2(withField(SEB_CORE, path, replacement))).not.toBe(
+      computeExamPackageHashV2(SEB_CORE)
+    );
+  });
+});
+
+describe('the author signature over an exam-package@2 core', () => {
+  let keys: CryptoKeyPair;
+  let noSebSignature: string;
+  let sebSignature: string;
+  beforeAll(async () => {
+    keys = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+      'sign',
+      'verify',
+    ])) as CryptoKeyPair;
+    noSebSignature = await signExamPackageCoreV2(NO_SEB_CORE, keys.privateKey);
+    sebSignature = await signExamPackageCoreV2(SEB_CORE, keys.privateKey);
+  });
+
+  it.each([
+    ['without a SEB requirement', NO_SEB_CORE, () => noSebSignature],
+    ['with a Config Key', SEB_CORE, () => sebSignature],
+  ])('verifies a core %s (positive control)', async (_name, core, signature) => {
+    expect(await verifyExamPackageCoreSignatureV2(core, signature(), keys.publicKey)).toBe(true);
+  });
+
+  it.each(FIELD_CHANGES)('fails after %s is rewritten', async (path, replacement) => {
+    const tampered = withField(SEB_CORE, path, replacement);
+    expect(await verifyExamPackageCoreSignatureV2(tampered, sebSignature, keys.publicKey)).toBe(false);
+  });
+
+  it('fails after the SEB requirement is added to a package that had none', async () => {
+    expect(await verifyExamPackageCoreSignatureV2(SEB_CORE, noSebSignature, keys.publicKey)).toBe(false);
+  });
+
+  it('fails after the SEB requirement is removed', async () => {
+    expect(await verifyExamPackageCoreSignatureV2(NO_SEB_CORE, sebSignature, keys.publicKey)).toBe(false);
+  });
+
+  it('fails after one of several Config Keys is dropped', async () => {
+    const [first, second] = configKeys(2) as [string, string];
+    const two = { ...NO_SEB_CORE, seb: { configKeys: [first, second] } };
+    const signature = await signExamPackageCoreV2(two, keys.privateKey);
+    const one = { ...NO_SEB_CORE, seb: { configKeys: [first] } };
+    expect(await verifyExamPackageCoreSignatureV2(one, signature, keys.publicKey)).toBe(false);
+  });
+
+  it('does not carry over from an exam-package@1 core with the same contents', async () => {
+    const { seb: _seb, ...shared } = NO_SEB_CORE;
+    const v1Signature = await signExamPackageCoreV1({ ...shared, specVersion: 1 }, keys.privateKey);
+    expect(await verifyExamPackageCoreSignatureV2(NO_SEB_CORE, v1Signature, keys.publicKey)).toBe(false);
+  });
+});
+
+describe('validateExamPackageCoreV2', () => {
+  const seb = (value: unknown): Json => ({ ...NO_SEB_CORE, seb: value });
+
+  it.each([
+    ['no SEB requirement', null],
+    ['one Config Key', { configKeys: configKeys(1) }],
+    ['eight Config Keys', { configKeys: configKeys(8) }],
+  ])('accepts %s', (_name, value) => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(seb(value)))).toBe('accepted');
+  });
+
+  it('limits the Config Keys to eight', () => {
+    expect(MAX_SEB_CONFIG_KEYS_V2).toBe(8);
+  });
+
+  it.each([
+    ['an empty list', [], 'core.seb.configKeys'],
+    ['nine Config Keys', configKeys(9), 'core.seb.configKeys'],
+    ['a string instead of a list', HEX_A, 'core.seb.configKeys'],
+    ['a 63-digit Config Key', ['a'.repeat(63)], 'core.seb.configKeys[0]'],
+    ['a 65-digit Config Key', ['a'.repeat(65)], 'core.seb.configKeys[0]'],
+    ['an uppercase Config Key', ['A'.repeat(64)], 'core.seb.configKeys[0]'],
+    ['a Config Key that is not hexadecimal', ['g'.repeat(64)], 'core.seb.configKeys[0]'],
+    ['a Config Key that is not a string', [64], 'core.seb.configKeys[0]'],
+    ['a malformed Config Key after a valid one', [HEX_A, ''], 'core.seb.configKeys[1]'],
+    ['a hole in the list', Object.assign(new Array(2), { 0: HEX_A }), 'core.seb.configKeys[1]'],
+    ['the same Config Key twice', [HEX_A, HEX_B, HEX_A], 'core.seb.configKeys[2]'],
+  ])('rejects %s', (_name, value, path) => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(seb({ configKeys: value })))).toEqual({
+      code: 'field-invalid',
+      path,
+    });
+  });
+
+  it.each([
+    ['a SEB requirement without configKeys', {}, 'key-set-mismatch'],
+    ['an extra key in the SEB requirement', { configKeys: [HEX_A], url: 'sebs://x' }, 'key-set-mismatch'],
+    ['a bare list of Config Keys', [HEX_A], 'not-an-object'],
+    ['false instead of null', false, 'not-an-object'],
+  ])('rejects %s', (_name, value, code) => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(seb(value)))).toEqual({ code, path: 'core.seb' });
+  });
+
+  it.each([...EXAM_PACKAGE_CORE_KEYS_V2].filter((key) => key !== 'kind' && key !== 'specVersion'))(
+    'rejects a core without %s',
+    (key) => {
+      expect(rejectionOf(() => validateExamPackageCoreV2(withoutKey(SEB_CORE, key)))).toEqual({
+        code: 'key-set-mismatch',
+        path: 'core',
+      });
+    }
+  );
+
+  it('rejects an extra core key', () => {
+    expect(rejectionOf(() => validateExamPackageCoreV2({ ...SEB_CORE, inputPolicy: null }))).toEqual({
+      code: 'key-set-mismatch',
+      path: 'core',
+    });
+  });
+
+  it.each(FIXED_FIELDS)('rejects another %s', (path, replacement, code) => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(withField(SEB_CORE, path, replacement)))).toEqual({
+      code,
+      path: `core.${path}`,
+    });
+  });
+
+  it('checks the fields shared with exam-package@1', () => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(withField(SEB_CORE, 'kdf.params.memKiB', 255)))).toEqual({
+      code: 'field-invalid',
+      path: 'kdf.params.memKiB',
+    });
+  });
+});

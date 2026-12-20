@@ -114,11 +114,11 @@ describe('verifyProofBySpec: malformed identifiers', () => {
 
 describe('verifyProofBySpec: new-format identifiers (kind / specVersion)', () => {
   it('reports a well-formed but unregistered kind and specVersion as unsupported', async () => {
-    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 2 };
+    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 3 };
     const result = await verifyProofBySpec(input, frozenContext({ mode: 'fast' }));
     expect(result.support).toEqual({
       status: 'unsupported',
-      declared: { kind: 'typing-proof', specVersion: 2 },
+      declared: { kind: 'typing-proof', specVersion: 3 },
       code: 'kind-not-registered',
     });
   });
