@@ -161,6 +161,7 @@ import {
 import { showSessionRecoveryDialog } from './ui/dialogs/SessionRecoveryDialog.js';
 import { showUnprovenContentDialog } from './ui/dialogs/UnprovenContentDialog.js';
 import { showBootFailure } from './app/bootFailure.js';
+import { preventBrowserSave } from './app/browserSaveShortcut.js';
 import { detectUnsupportedBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
@@ -2081,6 +2082,8 @@ function notifyRestoreDivergences(): void {
 
 // ブート (ランディングは entry.ts が描くので、ここに来るのはエディタのときだけ。#302)
 function boot(): void {
+  // 開始画面が出ている間も効くように、初期化を待たずに取り付ける (#1203)
+  preventBrowserSave();
   // 静的イベントリスナーを設定（DOM準備後）
   setupStaticEventListeners(ctx);
   // 起動のどこで reject しても、スピナーのまま止めずにエラー画面を出す (#325)
