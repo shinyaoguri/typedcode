@@ -230,7 +230,7 @@ __BUILD_DATE__       // ビルド時刻
 |---------|---------|
 | @typedcode/shared | 証明エンジンと型定義 |
 | @typedcode/code-runtime | コード実行 (実行器・ターミナル・実行コントローラ。内部ライブラリ) |
-| @typedcode/app-ui | 共有 UI (モーダル・ダイアログの a11y・markdown・Monaco の設定・共通 CSS。内部ライブラリ) |
+| @typedcode/app-ui | 共有 UI (モーダル・ダイアログの a11y・markdown・Monaco の設定・外からの文字列のドロップ・共通 CSS。内部ライブラリ) |
 | monaco-editor | コードエディタ本体 |
 | @xterm/xterm | ターミナルの CSS (xterm.css。ターミナル本体は code-runtime) |
 | jszip | ZIP エクスポート |
