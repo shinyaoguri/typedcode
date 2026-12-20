@@ -8,6 +8,13 @@ export {
   verifyDeclaredEventArrayStructure,
 } from './identify.js';
 export { REGISTERED_SPEC_IDS, SPEC_RESULT_SCHEMA } from './types.js';
+// 署名 cp の受領の記録から、イベントの区間を発行の前後に分ける (#1147。画面と CLI への表示はまだ無い)
+export { checkpointIssueIntervals } from './checkpointIntervals.js';
+export type {
+  CheckpointIssue,
+  CheckpointIssueInterval,
+  CheckpointIssueIntervalsInput,
+} from './checkpointIntervals.js';
 // 仕様別の結果を legacy の `FullVerificationResult` の形へ写す (#942 / #995。verify-cli と verify が同じ関数を呼ぶ)
 export { projectSpecResult, projectExamBinding, unsupportedLayer, describeCheckCode } from './projectSpecResult.js';
 export type {

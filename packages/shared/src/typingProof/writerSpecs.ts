@@ -45,12 +45,14 @@ import {
   validateSignedCheckpointPayloadV1,
   type FinalHashInputV1,
   type ProofModeV1,
+  type SignedEnvelopeV1,
 } from '../specs/typingProofV1/index.js';
 import type { RootAnchorOf, RootInputOf } from '../specs/typingProofV1/formulas.js';
 import {
   EXAM_PACKAGE_SPEC_V2,
   SPEC_VERSION_V2,
   TYPING_PROOF_SPEC_V2,
+  computeCheckpointEnvelopeHashV2,
   computeEventHashV2,
   computeFinalHashV2,
   computeRootV2,
@@ -58,6 +60,8 @@ import {
   validateEventEditV2,
   validateSessionTokenPayloadV2,
   validateSignedCheckpointPayloadV2,
+  type CheckpointReceivedDataV2,
+  type SignedCheckpointPayloadV2,
 } from '../specs/typingProofV2/index.js';
 import type { CheckpointContentHasher } from './CheckpointManager.js';
 import type { HashChainManager } from './HashChainManager.js';
@@ -93,6 +97,8 @@ export interface TaggedWriterSpec {
   anchorProofFields(anchor: AnchorSource): Pick<ExportedProofV1 | ExportedProofV2, 'sessionStartToken' | 'exam'>;
   /** 署名 cp の envelope の形 (payload の検査・方式・eventIndex の一致) */
   assertSignedCheckpoint(eventIndex: number, envelope: unknown): void;
+  /** 署名 cp の受領の記録 (`checkpointReceived`) の `data` を envelope から作る (#1147)。null は、受領を記録しない仕様 */
+  readonly checkpointReceiptOf: ((envelope: unknown) => CheckpointReceivedDataV2) | null;
   /** 保存してあったイベントが、この仕様で記録したものか */
   isStoredEvent(event: StoredEvent): boolean;
   /** 状態の保存のうち、mode と anchor の元を持つ項目 */
@@ -224,6 +230,7 @@ interface TaggedSpecParts<PackageSpec extends string> {
   computeFinalHash(input: FinalHashInputV1): string;
   validateSessionTokenPayload(raw: unknown): { serverNonce: string };
   validateSignedCheckpointPayload(raw: unknown): { eventIndex: number };
+  checkpointReceiptOf: TaggedWriterSpec['checkpointReceiptOf'];
   isStoredEvent(event: StoredEvent): boolean;
 }
 
@@ -235,6 +242,7 @@ function taggedWriterSpec<PackageSpec extends string>(parts: TaggedSpecParts<Pac
     contextField: parts.contextField,
     computeFinalHash: parts.computeFinalHash,
     isStoredEvent: parts.isStoredEvent,
+    checkpointReceiptOf: parts.checkpointReceiptOf,
     computeRoot: ({ mode, fingerprintHash, nonce, anchor }) =>
       parts.computeRoot({ mode, fingerprintHash, nonce, anchor: rootAnchorOf(anchor, packageSpec) }),
     validateAnchorSource(anchor) {
@@ -316,6 +324,7 @@ const TYPING_PROOF_V1_WRITER_SPEC: WriterSpec = {
     computeFinalHash: computeFinalHashV1,
     validateSessionTokenPayload: validateSessionTokenPayloadV1,
     validateSignedCheckpointPayload: validateSignedCheckpointPayloadV1,
+    checkpointReceiptOf: null,
     isStoredEvent: (event) => V1_EVENT_TYPES.has(event.type) && event.posw?.iterations === POSW_ITERATIONS_V1,
   }),
 };
@@ -363,6 +372,12 @@ const TYPING_PROOF_V2_WRITER_SPEC: WriterSpec = {
     computeFinalHash: computeFinalHashV2,
     validateSessionTokenPayload: validateSessionTokenPayloadV2,
     validateSignedCheckpointPayload: validateSignedCheckpointPayloadV2,
+    checkpointReceiptOf(raw) {
+      const envelope = raw as SignedEnvelopeV1<SignedCheckpointPayloadV2>;
+      // hash の式が envelope の形 (4 つのキー・署名の hex・payload) を検査してから hash を取る
+      const envelopeHash = computeCheckpointEnvelopeHashV2(envelope);
+      return { checkpointIndex: envelope.payload.checkpointIndex, envelopeHash };
+    },
     isStoredEvent: (event) => V2_EVENT_TYPES.has(event.type) && !Object.hasOwn(event, 'posw') && hasValidEdit(event),
   }),
 };

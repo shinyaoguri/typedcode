@@ -91,8 +91,12 @@ export {
   projectExamBinding,
   unsupportedLayer,
   describeCheckCode,
+  checkpointIssueIntervals,
 } from './specs/index.js';
 export type {
+  CheckpointIssue,
+  CheckpointIssueInterval,
+  CheckpointIssueIntervalsInput,
   SpecResultProjection,
   SpecResultProjectionInput,
   SpecResultProjectionOptions,

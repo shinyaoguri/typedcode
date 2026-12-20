@@ -51,6 +51,8 @@ export class CheckpointManager {
   private readonly now: () => number;
   private lastCheckpointEventIndex = -1;
   private lastCheckpointAt: number | null = null;
+  /** export の最後の cp の eventIndex (#1147)。メモリだけに持ち、保存にも proof にも載せない */
+  private readonly exportCheckpointIndexes = new Set<number>();
 
   constructor(hashChainManager: HashChainManager, options: CheckpointManagerOptions = {}) {
     this.hashChainManager = hashChainManager;
@@ -134,6 +136,7 @@ export class CheckpointManager {
     this.checkpoints = [];
     this.lastCheckpointEventIndex = -1;
     this.lastCheckpointAt = null;
+    this.exportCheckpointIndexes.clear();
   }
 
   /**
@@ -200,6 +203,31 @@ export class CheckpointManager {
       if (elapsed >= this.maxIntervalMs) return true;
     }
     return false;
+  }
+
+  /**
+   * export のスナップショットの最後のイベントに付く cp に印を付ける (#1147)。cp を作る前に呼ぶ: 作成のフックと、
+   * 作成を待つ間に届いた署名の応答が、印を見て受領を記録しないと決めるため。
+   */
+  markExportCheckpoint(eventIndex: number): void {
+    this.exportCheckpointIndexes.add(eventIndex);
+  }
+
+  isExportCheckpoint(eventIndex: number): boolean {
+    return this.exportCheckpointIndexes.has(eventIndex);
+  }
+
+  /**
+   * cp の契機にならないイベント (署名 cp の受領。#1147) を、時刻 `eventTime` (イベントの時計) で末尾に足してよいか。
+   * 最後の cp のイベントから T ms 以内で、その cp が export の最後の cp でないとき true。
+   *
+   * 末尾に足したイベントは、次の cp ができるまで署名で覆われない。長い無操作の後に足すと、直前の cp からの幅が
+   * 検証側の上限 (`MAX_UNANCHORED_EVENT_SPAN_MS`) を超えて、正直な記録の間隔が粗いことになる。
+   */
+  acceptsTrailingEvent(eventTime: number): boolean {
+    const last = this.getLastCheckpoint();
+    if (!last || this.isExportCheckpoint(last.eventIndex)) return false;
+    return eventTime - last.timestamp <= this.maxIntervalMs;
   }
 
   /**

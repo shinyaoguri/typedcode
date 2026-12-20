@@ -163,7 +163,8 @@ export const en: TranslationKeys = {
     hashChainDetailHeading: 'How proof works:',
     hashChainSha256:
       "SHA-256 Hash: Each operation event is hashed together with the previous event's hash, creating a chain",
-    hashChainCheckpoint: 'Checkpoints: Checkpoints are created at regular intervals to mark proof segments',
+    hashChainCheckpoint:
+      'Checkpoints: Checkpoints are created at regular intervals to mark proof segments. When a server signature is received, its receipt is recorded as well',
     hashChainPosw:
       'Proof of Sequential Work (PoSW): Computational proof is generated at each checkpoint to prove passage of time. This computation runs in a Web Worker in the background',
     hashChainFingerprint:
