@@ -1,4 +1,8 @@
 import { test, expect, type CDPSession, type JSHandle, type Locator, type Page } from '@playwright/test';
+import {
+  MONACO_EDIT_REASONS as REASON,
+  type MonacoEditMetadata,
+} from '../../editor/src/tracking/__tests__/fixtures/monacoEditReasons.js';
 import { EditorApp, readProofEvents } from './helpers/app.js';
 import { clickMainMenuItem, templateFile, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
@@ -8,8 +12,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * `detailedReasons` は公開の型 (`monaco.d.ts`) に無く、版を上げると黙って変わりうる。`typing-proof@2` の `edit.kind` は
  * この値から決めるので、実エディタを本物の操作で動かして、1 回の操作で出るイベントの数・イベントごとの変更の数・
- * 原因の生の値 (`metadata`) を期待値と突き合わせる。**Monaco の版を上げてここが落ちたら、期待値を直すだけで済ませず、
- * 値から `edit.kind` を決めている側も同じ PR で合わせる。**
+ * 原因の生の値 (`metadata`) を期待値と突き合わせる。**原因の期待値は editor の `fixtures/monacoEditReasons.ts` にあり、
+ * 値から `edit.kind` を決める関数のテスト (`editReason.test.ts`) も同じ一覧を使う。** Monaco の版を上げてここが落ちたら、
+ * 一覧の値を直し、続けて落ちる `editReason.ts` も同じ PR で合わせる。
  *
  * 期待値は ADR や Monaco の実装からの推定ではなく、monaco-editor 0.57.0 と Chromium で観察した値。ADR-0069 の表と違う所:
  * - IME の変換の 1 文字目 (一度に出た preedit なら全文字) は `type` で、打鍵と区別できない
@@ -19,8 +24,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * - undo / redo の原因は `applyEdits` で、`isUndoing` / `isRedoing` でしか分からない
  * - 「すべて置換」の変更の数は、一致の数と同じとは限らない (隣り合う一致と、1,000 件以上はまとまる)
  *
- * 読み口は dev フック `__tcTestEditor` (packages/editor/docs/state-contract.md)。証明には記録しない値なので (記録は
- * #1143)、proof を見るのは、今の `inputType` では操作を区別できないことを示す最後の 1 本だけ。
+ * 読み口は dev フック `__tcTestEditor` (packages/editor/docs/state-contract.md)。生の値は証明に残さない (残すのは
+ * typing-proof@2 の `edit.kind`。edit-reason-recording.spec.ts) ので、proof を見るのは、`inputType` だけでは操作を
+ * 区別できないことを示す最後の 1 本だけ。
  * composition は CDP の合成で、OS の IME では確かめていない (ime-provenance.spec.ts の先頭と同じ限界)。
  */
 
@@ -29,11 +35,9 @@ const MOD = 'Control';
 /** コピー・切り取り・貼り付けの修飾キー (ブラウザが処理するので OS で決まる) */
 const CLIPBOARD_MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-type Reason = Record<string, unknown>;
-
 /** `onDidChangeModelContent` の 1 回分。`reasons` は `detailedReasons` が無ければ null */
 interface ObservedEdit {
-  reasons: Reason[] | null;
+  reasons: MonacoEditMetadata[] | null;
   changes: number;
   history: 'undo' | 'redo' | null;
 }
@@ -60,6 +64,7 @@ interface EditorHandle {
   setValue(value: string): void;
   setSelections(selections: object[]): void;
   executeEdits(source: string, edits: TextEdit[]): void;
+  trigger(source: string, handlerId: string, payload: null): void;
   getContribution(id: string): { insert(template: string): void };
   getScrolledVisiblePosition(position: object): { left: number; top: number; height: number };
   getDomNode(): HTMLElement;
@@ -74,27 +79,16 @@ interface EditorHandle {
       changes: unknown[];
       isUndoing: boolean;
       isRedoing: boolean;
-      detailedReasons?: { metadata: Reason }[];
+      detailedReasons?: { metadata: MonacoEditMetadata }[];
     }) => void
   ): void;
 }
 
-function edit(reason: Reason, changes = 1): ObservedEdit {
-  return { reasons: [reason], changes, history: null };
+function edit({ metadata }: { metadata: MonacoEditMetadata }, changes = 1): ObservedEdit {
+  return { reasons: [metadata], changes, history: null };
 }
-const cursor = (kind: string, detailedSource = 'keyboard'): Reason => ({ source: 'cursor', kind, detailedSource });
-/** `editor.executeEdits(名前, …)` と、原因を渡さないモデルの編集 */
-const unknown = (name: string): Reason => ({ source: 'unknown', name });
-const command = (id: string): Reason => cursor('executeCommands', id);
-
-const TYPE = cursor('type');
-const COMPOSITION = cursor('compositionType');
-const PASTE = cursor('paste');
-const REPLACE = cursor('executeCommand', 'replace');
-const REPLACE_ALL = cursor('executeCommand', 'replaceAll');
-const SUGGEST: Reason = { source: 'suggest' };
-const undo = (changes = 1): ObservedEdit => ({ ...edit({ source: 'applyEdits' }, changes), history: 'undo' });
-const redo = (changes = 1): ObservedEdit => ({ ...edit({ source: 'applyEdits' }, changes), history: 'redo' });
+const undo = (changes = 1): ObservedEdit => ({ ...edit(REASON.applyEdits, changes), history: 'undo' });
+const redo = (changes = 1): ObservedEdit => ({ ...edit(REASON.applyEdits, changes), history: 'redo' });
 
 /** 実エディタを動かし、操作ごとに変更イベントを切り出す */
 class EditObserver {
@@ -119,7 +113,7 @@ class EditObserver {
         edits.push({
           // undefined の項目 (`detailedSource` など) は JSON の往復で落とす
           reasons: event.detailedReasons
-            ? event.detailedReasons.map((reason) => JSON.parse(JSON.stringify(reason.metadata)) as Reason)
+            ? event.detailedReasons.map((reason) => JSON.parse(JSON.stringify(reason.metadata)) as MonacoEditMetadata)
             : null,
           changes: event.changes.length,
           history: event.isUndoing ? 'undo' : event.isRedoing ? 'redo' : null,
@@ -235,33 +229,58 @@ test('打鍵・改行・自動インデント・括弧の自動閉じと上書�
   const ed = await EditObserver.open(page);
 
   await ed.prepare('', [1, 1]);
-  expect.soft(await ed.type('a', 'a'), '1 文字').toEqual([edit(TYPE)]);
-  expect.soft(await ed.type('1;', 'a1;'), '2 文字は 2 件').toEqual([edit(TYPE), edit(TYPE)]);
-  expect.soft(await ed.press('Enter', 'a1;\n'), '改行').toEqual([edit(TYPE)]);
+  expect.soft(await ed.type('a', 'a'), '1 文字').toEqual([edit(REASON.type)]);
+  expect.soft(await ed.type('1;', 'a1;'), '2 文字は 2 件').toEqual([edit(REASON.type), edit(REASON.type)]);
+  expect.soft(await ed.press('Enter', 'a1;\n'), '改行').toEqual([edit(REASON.type)]);
 
   await ed.prepare('{', [1, 2]);
-  expect.soft(await ed.press('Enter', '{\n    '), '自動インデント付きの改行').toEqual([edit(TYPE)]);
+  expect.soft(await ed.press('Enter', '{\n    '), '自動インデント付きの改行').toEqual([edit(REASON.type)]);
   expect
     .soft(await ed.press('Enter', '{\n\n    '), 'もう 1 回の改行は、前の行の自動の空白も同じイベントで消す')
-    .toEqual([edit(TYPE, 2)]);
+    .toEqual([edit(REASON.type, 2)]);
   // 字下げを戻すかは Monaco の字句解析の進み具合で変わる (戻すときは行頭の空白ごと置き換える)。どちらでも 1 件
-  expect.soft(await ed.observe(() => page.keyboard.type('}'), /^\{\n\n {0,4}\}$/), '閉じ括弧').toEqual([edit(TYPE)]);
+  expect
+    .soft(await ed.observe(() => page.keyboard.type('}'), /^\{\n\n {0,4}\}$/), '閉じ括弧')
+    .toEqual([edit(REASON.type)]);
 
   await ed.prepare('', [1, 1]);
-  expect.soft(await ed.type('(', '()'), '括弧の自動閉じ').toEqual([edit(TYPE)]);
-  expect.soft(await ed.type(')', '()'), '閉じ括弧の上書き').toEqual([edit(TYPE)]);
+  expect.soft(await ed.type('(', '()'), '括弧の自動閉じ').toEqual([edit(REASON.type)]);
+  expect.soft(await ed.type(')', '()'), '閉じ括弧の上書き').toEqual([edit(REASON.type)]);
   await ed.prepare('foo', [1, 1, 1, 4]);
-  expect.soft(await ed.type('(', '(foo)'), '選択を括弧で囲む').toEqual([edit(TYPE, 2)]);
+  expect.soft(await ed.type('(', '(foo)'), '選択を括弧で囲む').toEqual([edit(REASON.type, 2)]);
   await ed.prepare('foo', [1, 1, 1, 4]);
-  expect.soft(await ed.type('x', 'x'), '選択の上書き').toEqual([edit(TYPE)]);
+  expect.soft(await ed.type('x', 'x'), '選択の上書き').toEqual([edit(REASON.type)]);
 
   await ed.prepare('', [1, 1]);
-  expect.soft(await ed.press('Tab', '    '), 'Tab').toEqual([edit(command('tab'))]);
-  expect.soft(await ed.press('Shift+Tab', ''), 'Shift+Tab').toEqual([edit(command('outdent'))]);
+  expect.soft(await ed.press('Tab', '    '), 'Tab').toEqual([edit(REASON.tab)]);
+  expect.soft(await ed.press('Shift+Tab', ''), 'Shift+Tab').toEqual([edit(REASON.outdent)]);
   await ed.prepare('foo bar baz', [1, 6]);
-  expect.soft(await ed.press('Backspace', 'foo ar baz'), 'Backspace').toEqual([edit(command('deleteLeft'))]);
-  expect.soft(await ed.press('Delete', 'foo r baz'), 'Delete').toEqual([edit(command('deleteRight'))]);
-  expect.soft(await ed.press(`${MOD}+Backspace`, 'r baz'), '単語の削除').toEqual([edit(command('deleteWordLeft'))]);
+  expect.soft(await ed.press('Backspace', 'foo ar baz'), 'Backspace').toEqual([edit(REASON.deleteLeft)]);
+  expect.soft(await ed.press('Delete', 'foo r baz'), 'Delete').toEqual([edit(REASON.deleteRight)]);
+  expect.soft(await ed.press(`${MOD}+Backspace`, 'r baz'), '単語の削除').toEqual([edit(REASON.deleteWordLeft)]);
+});
+
+test('単語と行の端までの削除は、どれも自分の名前のコマンドか、名前の付いた unknown になる', async ({ page }) => {
+  const ed = await EditObserver.open(page);
+  // 既定のキーが無いもの・Mac だけのものがあるので、キーではなくコマンドを起こす (原因に載るのはコマンドの名前)。
+  // どこまで消えるかは Monaco の単語の区切り方の話なので見ない
+  const commands = [
+    'deleteWordRight',
+    'deleteWordStartLeft',
+    'deleteWordStartRight',
+    'deleteWordEndLeft',
+    'deleteWordEndRight',
+    'deleteWordPartLeft',
+    'deleteWordPartRight',
+    'deleteInsideWord',
+    'deleteAllLeft',
+    'deleteAllRight',
+  ] as const;
+  for (const id of commands) {
+    await ed.prepare('one two threeFour;', [1, 6]);
+    const run = () => ed.editor.evaluate((e, command) => e.trigger('keyboard', command, null), id);
+    expect.soft(await ed.observe(run, /^(?!one two threeFour;$)/), id).toEqual([edit(REASON[id])]);
+  }
 });
 
 test('IME の変換は、1 文字目が打鍵と同じ type で、その後の更新・確定・取り消しが compositionType になる', async ({
@@ -274,16 +293,16 @@ test('IME の変換は、1 文字目が打鍵と同じ type で、その後の�
   const commit = (text: string) => cdp.send('Input.insertText', { text });
 
   await ed.prepare('', [1, 1]);
-  expect.soft(await ed.observe(() => preedit('に'), 'に'), '変換の 1 文字目').toEqual([edit(TYPE)]);
-  expect.soft(await ed.observe(() => preedit('にほ'), 'にほ'), '変換中の更新').toEqual([edit(COMPOSITION)]);
-  expect.soft(await ed.observe(() => commit('二歩'), '二歩'), '確定').toEqual([edit(COMPOSITION)]);
+  expect.soft(await ed.observe(() => preedit('に'), 'に'), '変換の 1 文字目').toEqual([edit(REASON.type)]);
+  expect.soft(await ed.observe(() => preedit('にほ'), 'にほ'), '変換中の更新').toEqual([edit(REASON.compositionType)]);
+  expect.soft(await ed.observe(() => commit('二歩'), '二歩'), '確定').toEqual([edit(REASON.compositionType)]);
 
   await ed.prepare('', [1, 1]);
   expect
     .soft(await ed.observe(() => preedit('にほ'), 'にほ'), '一度に出た preedit は 1 文字ずつの type')
-    .toEqual([edit(TYPE), edit(TYPE)]);
+    .toEqual([edit(REASON.type), edit(REASON.type)]);
   // 取り消しは空の preedit で起こす (Input.insertText('') では composition が閉じない。docs/pitfalls.md の IME の項目)
-  expect.soft(await ed.observe(() => preedit(''), ''), '取り消し').toEqual([edit(COMPOSITION)]);
+  expect.soft(await ed.observe(() => preedit(''), ''), '取り消し').toEqual([edit(REASON.compositionType)]);
 
   await ed.prepare('', [1, 1]);
   expect
@@ -294,7 +313,7 @@ test('IME の変換は、1 文字目が打鍵と同じ type で、その後の�
       }, '()'),
       'IME で確定した開き括弧の自動閉じだけが compositionEnd'
     )
-    .toEqual([edit(TYPE), edit(COMPOSITION), edit(cursor('compositionEnd'))]);
+    .toEqual([edit(REASON.type), edit(REASON.compositionType), edit(REASON.compositionEnd)]);
 });
 
 test('補完の確定は、キーでもマウスでも suggest で、スニペットの入力位置で確定したときだけ unknown になる', async ({
@@ -305,33 +324,37 @@ test('補完の確定は、キーでもマウスでも suggest で、スニペ�
   for (const key of ['Enter', 'Tab']) {
     await ed.prepare('alphabet\nal', [2, 3]);
     await ed.openSuggestions('alphabet');
-    expect.soft(await ed.press(key, 'alphabet\nalphabet'), `${key} で確定`).toEqual([edit(SUGGEST)]);
+    expect.soft(await ed.press(key, 'alphabet\nalphabet'), `${key} で確定`).toEqual([edit(REASON.suggest)]);
   }
   await ed.prepare('alphabet\nal', [2, 3]);
   const row = await ed.openSuggestions('alphabet');
-  expect.soft(await ed.observe(() => row.click(), 'alphabet\nalphabet'), 'マウスで確定').toEqual([edit(SUGGEST)]);
+  expect
+    .soft(await ed.observe(() => row.click(), 'alphabet\nalphabet'), 'マウスで確定')
+    .toEqual([edit(REASON.suggest)]);
   await ed.prepare('alphabet\nal\nal', [2, 3], [3, 3]);
   await ed.openSuggestions('alphabet');
   expect
     .soft(await ed.press('Enter', 'alphabet\nalphabet\nalphabet'), '2 つのカーソルで確定')
-    .toEqual([edit(SUGGEST, 2)]);
+    .toEqual([edit(REASON.suggest, 2)]);
 
   // スニペットの候補 (`color: $0;`) が出るのは CSS / HTML のタブで、言語の選択肢には無い (#953)。テンプレートで作る
   await importTemplate(ed, [{ filename: 'a.css', language: 'css', content: 'a {\n  colo\n}\n' }]);
   await ed.prepare('a {\n  colo\n}', [2, 7]);
   await ed.openSuggestions('color');
-  expect.soft(await ed.press('Enter', 'a {\n  color: ;\n}'), 'スニペットの候補').toEqual([edit(SUGGEST)]);
+  expect.soft(await ed.press('Enter', 'a {\n  color: ;\n}'), 'スニペットの候補').toEqual([edit(REASON.suggest)]);
 
   // 入力位置のあるスニペット (`rgb($red, $green, $blue)`) の途中で確定した補完だけは suggest にならない
   await ed.prepare('.vermilion {}\na {\n  color: rg\n}', [3, 12]);
   await ed.openSuggestions('rgb');
   const inSnippet = (red: string) => `.vermilion {}\na {\n  color: rgb(${red}, green, blue)\n}`;
-  expect.soft(await ed.press('Enter', inSnippet('red')), '入力位置のあるスニペットの候補').toEqual([edit(SUGGEST)]);
-  expect.soft(await ed.type('verm', inSnippet('verm')), '入力位置への打鍵').toEqual(Array(4).fill(edit(TYPE)));
+  expect
+    .soft(await ed.press('Enter', inSnippet('red')), '入力位置のあるスニペットの候補')
+    .toEqual([edit(REASON.suggest)]);
+  expect.soft(await ed.type('verm', inSnippet('verm')), '入力位置への打鍵').toEqual(Array(4).fill(edit(REASON.type)));
   await ed.openSuggestions('.vermilion');
   expect
     .soft(await ed.press('Enter', inSnippet('.vermilion')), 'スニペットの途中で確定した補完')
-    .toEqual([edit(unknown('snippet'))]);
+    .toEqual([edit(REASON.snippetInSnippet)]);
 });
 
 test('スニペットの直接の挿入は snippet で、連動する入力位置への 1 打鍵は 1 件になる', async ({ page }) => {
@@ -343,8 +366,10 @@ test('スニペットの直接の挿入は snippet で、連動する入力位�
   await ed.prepare('', [1, 1]);
   expect
     .soft(await ed.observe(() => insertSnippet('f(${1:x}, ${1:x}, ${2:y})'), 'f(x, x, y)'), 'スニペット')
-    .toEqual([edit({ source: 'snippet' })]);
-  expect.soft(await ed.type('a', 'f(a, a, y)'), '連動する入力位置への打鍵は、1 件で 2 か所').toEqual([edit(TYPE, 2)]);
+    .toEqual([edit(REASON.snippet)]);
+  expect
+    .soft(await ed.type('a', 'f(a, a, y)'), '連動する入力位置への打鍵は、1 件で 2 か所')
+    .toEqual([edit(REASON.type, 2)]);
   expect.soft(await ed.press('Tab', 'f(a, a, y)'), '次の入力位置への移動').toEqual([]);
 });
 
@@ -355,20 +380,22 @@ test('貼り付けは paste、切り取りは cut、ドラッグでの移動は�
 
   await ed.prepare('', [1, 1]);
   await ed.setClipboard('hello');
-  expect.soft(await ed.press(`${CLIPBOARD_MOD}+V`, 'hello'), '貼り付け').toEqual([edit(PASTE)]);
+  expect.soft(await ed.press(`${CLIPBOARD_MOD}+V`, 'hello'), '貼り付け').toEqual([edit(REASON.paste)]);
   await ed.prepare('{\n    \n}', [2, 5]);
   await ed.setClipboard('a;\nb;');
   expect
     .soft(await ed.press(`${CLIPBOARD_MOD}+V`, '{\n    a;\nb;\n}'), '複数行の貼り付けも 1 件で、字下げは直さない')
-    .toEqual([edit(PASTE)]);
+    .toEqual([edit(REASON.paste)]);
   await ed.prepare('a\nb', [1, 2], [2, 2]);
   await ed.setClipboard('X\nY');
-  expect.soft(await ed.press(`${CLIPBOARD_MOD}+V`, 'aX\nbY'), '2 行を 2 つのカーソルへ').toEqual([edit(PASTE, 2)]);
+  expect
+    .soft(await ed.press(`${CLIPBOARD_MOD}+V`, 'aX\nbY'), '2 行を 2 つのカーソルへ')
+    .toEqual([edit(REASON.paste, 2)]);
 
   await ed.prepare('int foo;\nbar', [1, 5, 1, 8]);
-  expect.soft(await ed.press(`${CLIPBOARD_MOD}+X`, 'int ;\nbar'), '選択の切り取り').toEqual([edit(cursor('cut'))]);
+  expect.soft(await ed.press(`${CLIPBOARD_MOD}+X`, 'int ;\nbar'), '選択の切り取り').toEqual([edit(REASON.cut)]);
   await ed.prepare('int foo;\nbar', [1, 1]);
-  expect.soft(await ed.press(`${CLIPBOARD_MOD}+X`, 'bar'), '選択なしは行の切り取り').toEqual([edit(cursor('cut'))]);
+  expect.soft(await ed.press(`${CLIPBOARD_MOD}+X`, 'bar'), '選択なしは行の切り取り').toEqual([edit(REASON.cut)]);
 
   const drag = async (copy: boolean) => {
     const from = await ed.pointAt(1, 2);
@@ -381,11 +408,14 @@ test('貼り付けは paste、切り取りは cut、ドラッグでの移動は�
     await page.mouse.up();
     if (copy) await page.keyboard.up(MOD);
   };
-  const dragAndDrop = cursor('executeCommand', 'editor.contrib.dragAndDrop');
   await ed.prepare('foo bar baz;', [1, 1, 1, 4]);
-  expect.soft(await ed.observe(() => drag(false), ' bar bazfoo;'), 'ドラッグでの移動').toEqual([edit(dragAndDrop, 2)]);
+  expect
+    .soft(await ed.observe(() => drag(false), ' bar bazfoo;'), 'ドラッグでの移動')
+    .toEqual([edit(REASON.dragAndDrop, 2)]);
   await ed.prepare('foo bar baz;', [1, 1, 1, 4]);
-  expect.soft(await ed.observe(() => drag(true), 'foo bar bazfoo;'), 'ドラッグでの複製').toEqual([edit(dragAndDrop)]);
+  expect
+    .soft(await ed.observe(() => drag(true), 'foo bar bazfoo;'), 'ドラッグでの複製')
+    .toEqual([edit(REASON.dragAndDrop)]);
 
   await ed.prepare('abc', [1, 1]);
   const at = await ed.pointAt(1, 2);
@@ -397,9 +427,7 @@ test('貼り付けは paste、切り取りは cut、ドラッグでの移動は�
     }
   };
   // Monaco の標準のドロップではなく、editor が自分の名前を付けて入れる (app-ui の externalTextDrop.ts。#1167)
-  expect
-    .soft(await ed.observe(dropText, 'aDROPPEDbc'), '外からのドロップ')
-    .toEqual([edit(unknown('typedcode.externalDrop'))]);
+  expect.soft(await ed.observe(dropText, 'aDROPPEDbc'), '外からのドロップ').toEqual([edit(REASON.externalDrop)]);
 });
 
 test('置換は replace、すべて置換は正規表現の有無によらず replaceAll の 1 件で、変更の数は一致の数と限らない', async ({
@@ -410,26 +438,28 @@ test('置換は replace、すべて置換は正規表現の有無によらず re
 
   await ed.prepare('foo = foo + foo;', [1, 1]);
   await ed.openReplace('foo', 'bar');
-  expect.soft(await replaceAll('bar = bar + bar;'), 'すべて置換 (3 か所)').toEqual([edit(REPLACE_ALL, 3)]);
+  expect.soft(await replaceAll('bar = bar + bar;'), 'すべて置換 (3 か所)').toEqual([edit(REASON.replaceAll, 3)]);
   await ed.prepare('foo = foo + foo;', [1, 7, 1, 10]);
   expect
     .soft(await ed.observe(() => ed.clickReplace(), 'foo = bar + foo;'), '選ばれている一致の置換')
-    .toEqual([edit(REPLACE)]);
+    .toEqual([edit(REASON.replace)]);
 
   await ed.openReplace('([a-z])(\\d)', '$2$1', { regex: true });
   await ed.prepare('a1 b2 c3', [1, 1]);
-  expect.soft(await replaceAll('1a 2b 3c'), '正規表現 (グループの参照あり)').toEqual([edit(REPLACE_ALL, 3)]);
+  expect.soft(await replaceAll('1a 2b 3c'), '正規表現 (グループの参照あり)').toEqual([edit(REASON.replaceAll, 3)]);
   await ed.openReplace('[0-9]', 'N', { regex: true });
   await ed.prepare('a1 b2 c3', [1, 1]);
-  expect.soft(await replaceAll('aN bN cN'), '正規表現 (参照なし)').toEqual([edit(REPLACE_ALL, 3)]);
+  expect.soft(await replaceAll('aN bN cN'), '正規表現 (参照なし)').toEqual([edit(REASON.replaceAll, 3)]);
 
   await ed.openReplace('a', 'x');
   await ed.prepare('aaaa b a', [1, 1]);
-  expect.soft(await replaceAll('xxxx b x'), '5 か所のうち、隣り合う 4 つは 1 つになる').toEqual([edit(REPLACE_ALL, 2)]);
+  expect
+    .soft(await replaceAll('xxxx b x'), '5 か所のうち、隣り合う 4 つは 1 つになる')
+    .toEqual([edit(REASON.replaceAll, 2)]);
   await ed.prepare('a;'.repeat(999), [1, 1]);
-  expect.soft(await replaceAll('x;'.repeat(999)), '999 か所').toEqual([edit(REPLACE_ALL, 999)]);
+  expect.soft(await replaceAll('x;'.repeat(999)), '999 か所').toEqual([edit(REASON.replaceAll, 999)]);
   await ed.prepare('a;'.repeat(1000), [1, 1]);
-  expect.soft(await replaceAll('x;'.repeat(1000)), '1,000 か所は 1 つになる').toEqual([edit(REPLACE_ALL, 1)]);
+  expect.soft(await replaceAll('x;'.repeat(1000)), '1,000 か所は 1 つになる').toEqual([edit(REASON.replaceAll, 1)]);
 });
 
 test('複数カーソルの 1 打鍵は 1 件で、undo / redo は isUndoing / isRedoing でだけ分かる', async ({ page }) => {
@@ -441,11 +471,9 @@ test('複数カーソルの 1 打鍵は 1 件で、undo / redo は isUndoing / i
     await page.keyboard.press(`${MOD}+D`);
     await page.keyboard.type('x');
   };
-  expect.soft(await ed.observe(typeOverOccurrences, 'x x x'), '3 つの選択へ 1 打鍵').toEqual([edit(TYPE, 3)]);
-  expect.soft(await ed.type('y', 'xy xy xy'), '3 つのカーソルへ 1 打鍵').toEqual([edit(TYPE, 3)]);
-  expect
-    .soft(await ed.press('Backspace', 'x x x'), '3 つのカーソルで Backspace')
-    .toEqual([edit(command('deleteLeft'), 3)]);
+  expect.soft(await ed.observe(typeOverOccurrences, 'x x x'), '3 つの選択へ 1 打鍵').toEqual([edit(REASON.type, 3)]);
+  expect.soft(await ed.type('y', 'xy xy xy'), '3 つのカーソルへ 1 打鍵').toEqual([edit(REASON.type, 3)]);
+  expect.soft(await ed.press('Backspace', 'x x x'), '3 つのカーソルで Backspace').toEqual([edit(REASON.deleteLeft, 3)]);
 
   await ed.prepare('', [1, 1]);
   await ed.type('int a', 'int a');
@@ -462,21 +490,15 @@ test('編集のコマンドは、executeCommands と名前の付いた unknown �
   const ed = await EditObserver.open(page);
 
   await ed.prepare('b;\na;', [1, 1]);
-  expect
-    .soft(await ed.press('Alt+ArrowDown', 'a;\nb;'), '行の移動')
-    .toEqual([edit(command('editor.action.moveLinesDownAction'), 2)]);
-  expect
-    .soft(await ed.press('Shift+Alt+ArrowDown', 'a;\nb;\nb;'), '行の複製')
-    .toEqual([edit(command('editor.action.copyLinesDownAction'))]);
-  expect
-    .soft(await ed.press(`${MOD}+/`, 'a;\nb;\n// b;'), 'コメントの切り替え')
-    .toEqual([edit(command('editor.action.commentLine'))]);
+  expect.soft(await ed.press('Alt+ArrowDown', 'a;\nb;'), '行の移動').toEqual([edit(REASON.moveLinesDown, 2)]);
+  expect.soft(await ed.press('Shift+Alt+ArrowDown', 'a;\nb;\nb;'), '行の複製').toEqual([edit(REASON.copyLinesDown)]);
+  expect.soft(await ed.press(`${MOD}+/`, 'a;\nb;\n// b;'), 'コメントの切り替え').toEqual([edit(REASON.commentLine)]);
   expect
     .soft(await ed.press(`${MOD}+Enter`, 'a;\nb;\n// b;\n'), '下に行を足す')
-    .toEqual([edit(command('editor.action.insertLineAfter'))]);
+    .toEqual([edit(REASON.insertLineAfter)]);
 
   await ed.prepare('b;\na;', [1, 1]);
-  expect.soft(await ed.press(`${MOD}+Shift+K`, 'a;'), '行の削除').toEqual([edit(unknown('editor.action.deleteLines'))]);
+  expect.soft(await ed.press(`${MOD}+Shift+K`, 'a;'), '行の削除').toEqual([edit(REASON.deleteLines)]);
   await ed.prepare('abc def', [1, 1, 1, 4]);
   const upperCase = async () => {
     await page.keyboard.press('F1');
@@ -486,7 +508,7 @@ test('編集のコマンドは、executeCommands と名前の付いた unknown �
   };
   expect
     .soft(await ed.observe(upperCase, 'ABC def'), 'コマンドパレットから大文字に変換')
-    .toEqual([edit(unknown('editor.action.transformToUppercase'))]);
+    .toEqual([edit(REASON.upperCase)]);
 });
 
 test('TypeScript のクイックフィックス・名前の変更・整形は、どれも unknown で、codeAction や rename にならない', async ({
@@ -504,7 +526,7 @@ test('TypeScript のクイックフィックス・名前の変更・整形は、
   };
   expect
     .soft(await ed.observe(quickFix, 'const apple = 1;\nconsole.log(apple);'), 'クイックフィックス')
-    .toEqual([edit(unknown('pushEditOperation'))]);
+    .toEqual([edit(REASON.pushEditOperation)]);
 
   await ed.prepare('const apple = 1;\nconsole.log(apple);', [1, 8]);
   const rename = async () => {
@@ -516,10 +538,10 @@ test('TypeScript のクイックフィックス・名前の変更・整形は、
   };
   expect
     .soft(await ed.observe(rename, 'const pear = 1;\nconsole.log(pear);'), '名前の変更 (2 か所)')
-    .toEqual([edit(unknown('pushEditOperation'), 2)]);
+    .toEqual([edit(REASON.pushEditOperation, 2)]);
 
   await ed.prepare('f( 1 );', [1, 1]);
-  expect.soft(await ed.press('Shift+Alt+F', 'f(1);'), '文書の整形').toEqual([edit(unknown('formatEditsCommand'), 2)]);
+  expect.soft(await ed.press('Shift+Alt+F', 'f(1);'), '文書の整形').toEqual([edit(REASON.format, 2)]);
 });
 
 test('プログラムからの編集は setValue / applyEdits / 呼び出し側の名前になり、1 件のイベントの原因は常に 1 つ', async ({
@@ -531,16 +553,16 @@ test('プログラムからの編集は setValue / applyEdits / 呼び出し側�
 
   expect
     .soft(await ed.observe(() => ed.editor.evaluate((e) => e.setValue('c')), 'c'), 'setValue')
-    .toEqual([edit({ source: 'setValue' })]);
+    .toEqual([edit(REASON.setValue)]);
   expect
     .soft(
       await ed.observe(() => ed.editor.evaluate((e, t) => e.getModel().applyEdits(t), insert('b')), 'bc'),
       'applyEdits'
     )
-    .toEqual([edit({ source: 'applyEdits' })]);
+    .toEqual([edit(REASON.applyEdits)]);
   expect
     .soft(await ed.observe(() => ed.app.injectCodeBlock('a'), /a/), 'executeEdits は呼び出し側の名前')
-    .toEqual([edit(unknown('e2e-bulk-insert'))]);
+    .toEqual([edit(REASON.bulkInsert)]);
 
   // 1 回の undo が内容と改行コードの両方を戻すと、モデルのイベントでは 2 つの原因が 1 件にまとまる。editor が購読する
   // エディタのイベントは 2 件に分かれ、原因が 2 つになることは無い。画面から改行コードを変える操作は無い
@@ -552,10 +574,10 @@ test('プログラムからの編集は setValue / applyEdits / 呼び出し側�
     }, edits);
   expect
     .soft(await ed.observe(() => editAndEol(insert('p')), 'pa\nb'), '編集と改行コードの変更')
-    .toEqual([edit(unknown('pushEditOperation')), edit({ source: 'eolChange' })]);
+    .toEqual([edit(REASON.pushEditOperation), edit(REASON.eolChange)]);
   expect
     .soft(await ed.observe(() => ed.editor.evaluate((e) => e.getModel().undo()), 'a\nb'), 'その undo')
-    .toEqual([undo(), edit({ source: 'eolChange' })]);
+    .toEqual([undo(), edit(REASON.eolChange)]);
 });
 
 test('言語の変更・タブの追加と切り替え・テンプレートの取り込みは、変更イベントを起こさない', async ({ page }) => {
@@ -576,7 +598,7 @@ test('言語の変更・タブの追加と切り替え・テンプレートの�
 
   // 取り込んだ後も同じエディタのイベントを見ていること (0 件が、見ていないからではないこと)
   await ed.app.focusEditor();
-  expect.soft(await ed.observe(() => page.keyboard.type('x'), /x/), '取り込んだ後の打鍵').toEqual([edit(TYPE)]);
+  expect.soft(await ed.observe(() => page.keyboard.type('x'), /x/), '取り込んだ後の打鍵').toEqual([edit(REASON.type)]);
 });
 
 test('すべて置換と補完の確定は、原因では区別でき、今の inputType ではほかの操作と同じになる', async ({ page }) => {
@@ -629,16 +651,16 @@ test('すべて置換と補完の確定は、原因では区別でき、今の i
     }))
   ).toEqual([
     // replaceContent: すべて置換・1 件の置換・選択の上書き・閉じ括弧の上書き・途中まで打った補完が同じ
-    { operation: 'すべて置換', reason: [REPLACE_ALL], inputTypes: ['replaceContent', 'replaceContent'] },
-    { operation: '1 件の置換', reason: [REPLACE], inputTypes: ['replaceContent'] },
-    { operation: '選択の上書き', reason: [TYPE], inputTypes: ['replaceContent'] },
-    { operation: '括弧の自動閉じ', reason: [TYPE], inputTypes: ['insertReplacementText'] },
-    { operation: '閉じ括弧の上書き', reason: [TYPE], inputTypes: ['replaceContent'] },
+    { operation: 'すべて置換', reason: [REASON.replaceAll.metadata], inputTypes: ['replaceContent', 'replaceContent'] },
+    { operation: '1 件の置換', reason: [REASON.replace.metadata], inputTypes: ['replaceContent'] },
+    { operation: '選択の上書き', reason: [REASON.type.metadata], inputTypes: ['replaceContent'] },
+    { operation: '括弧の自動閉じ', reason: [REASON.type.metadata], inputTypes: ['insertReplacementText'] },
+    { operation: '閉じ括弧の上書き', reason: [REASON.type.metadata], inputTypes: ['replaceContent'] },
     // insertReplacementText: 補完・括弧の自動閉じ・Tab・貼り付けの内容変更が同じ
-    { operation: '補完 (入力の途中でない)', reason: [SUGGEST], inputTypes: ['insertReplacementText'] },
-    { operation: '補完 (al まで打った後)', reason: [SUGGEST], inputTypes: ['replaceContent'] },
-    { operation: 'Tab', reason: [command('tab')], inputTypes: ['insertReplacementText'] },
-    { operation: '貼り付け', reason: [PASTE], inputTypes: ['insertReplacementText'] },
+    { operation: '補完 (入力の途中でない)', reason: [REASON.suggest.metadata], inputTypes: ['insertReplacementText'] },
+    { operation: '補完 (al まで打った後)', reason: [REASON.suggest.metadata], inputTypes: ['replaceContent'] },
+    { operation: 'Tab', reason: [REASON.tab.metadata], inputTypes: ['insertReplacementText'] },
+    { operation: '貼り付け', reason: [REASON.paste.metadata], inputTypes: ['insertReplacementText'] },
   ]);
 });
 
