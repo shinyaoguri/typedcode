@@ -7,7 +7,7 @@
  *   イベントより前に効くことを full と fast の両方で見る
  * - `signal` を渡さなければ譲らず、渡しても中断しなければ結果は同じ
  *
- * 凍結 proof は読むだけで作り直さない。legacy 1.2.0 と typing-proof@1 の両方を通す。
+ * 凍結 proof は読むだけで作り直さない。登録済みの仕様 (legacy 1.2.0・typing-proof@1・typing-proof@2) をすべて通す。
  */
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -23,7 +23,8 @@ import {
 import { verifyLegacyTypingProof } from '../specs/legacyTypingProof.js';
 import { computeEventHashV1 } from '../specs/typingProofV1/index.js';
 import { verifyTypingProofV1 } from '../specs/typingProofV1Verifier.js';
-import type { ExportedProofV1 } from '../types.js';
+import { verifyTypingProofV2 } from '../specs/typingProofV2Verifier.js';
+import type { ExportedProofV1, ExportedProofV2 } from '../types.js';
 import { AbortGate } from '../utils/abortGate.js';
 import { deterministicStringify, iterateSha256HexSync } from '../utils/hashUtils.js';
 import { pickHashedEventFields } from '../verification.js';
@@ -34,11 +35,12 @@ import {
   loadFrozenProof,
 } from './fixtures/frozenProofFixtures.js';
 import { createV1TestKeys, insertAt, recordV1Proof, v1Context } from './fixtures/typingProofV1Fixtures.js';
+import { V2Recorder } from './fixtures/typingProofV2Fixtures.js';
 
-type Spec = 'legacy-typing-proof@1.2.0' | 'typing-proof@1';
+type Spec = 'legacy-typing-proof@1.2.0' | 'typing-proof@1' | 'typing-proof@2';
 type Mode = 'full' | 'fast';
 
-const SPECS: Spec[] = ['legacy-typing-proof@1.2.0', 'typing-proof@1'];
+const SPECS: Spec[] = ['legacy-typing-proof@1.2.0', 'typing-proof@1', 'typing-proof@2'];
 const MATRIX: Array<[Spec, Mode]> = SPECS.flatMap(
   (spec): Array<[Spec, Mode]> => [
     [spec, 'full'],
@@ -48,18 +50,23 @@ const MATRIX: Array<[Spec, Mode]> = SPECS.flatMap(
 
 const REASON = new Error('cancelled by the caller');
 
-/** token と署名 cp 3 個を持つ凍結 proof (どの検査も走る) */
+/** 新形式の凍結 proof の置き場 (session の proof と、その署名の鍵) */
+const FROZEN_DIRS = { 'typing-proof@1': 'typing-proof-1', 'typing-proof@2': 'typing-proof-2' } as const;
+
+/** token と署名 cp 3 個を持つ凍結 proof (どの検査も走る)。typing-proof@2 は受領の記録も持つ */
 function frozenProof(spec: Spec): ProofFile {
-  return spec === 'typing-proof@1'
-    ? loadFrozenFixture<ProofFile>('typing-proof-1/session.proof.json')
-    : loadFrozenProof('casual-anchored');
+  return spec === 'legacy-typing-proof@1.2.0'
+    ? loadFrozenProof('casual-anchored')
+    : loadFrozenFixture<ProofFile>(`${FROZEN_DIRS[spec]}/session.proof.json`);
 }
 
 function contextFor(spec: Spec, overrides: Partial<SpecVerificationContext> = {}): SpecVerificationContext {
   const context = frozenContext(overrides);
-  if (spec !== 'typing-proof@1') return context;
+  if (spec === 'legacy-typing-proof@1.2.0') return context;
   const checkpointKeys = [
-    loadFrozenFixture<SpecVerificationContext['trust']['checkpointKeys'][number]>('typing-proof-1/checkpoint-key.json'),
+    loadFrozenFixture<SpecVerificationContext['trust']['checkpointKeys'][number]>(
+      `${FROZEN_DIRS[spec]}/checkpoint-key.json`
+    ),
   ];
   return { ...context, trust: { ...context.trust, checkpointKeys } };
 }
@@ -165,7 +172,8 @@ describe.each(MATRIX)('verifyProofBySpec aborted midway on a %s proof in %s mode
         integrity: result.integrity,
         yields: immediates.mock.calls.length + channels.mock.calls.length,
       }).toEqual({
-        integrity: mode === 'full' ? 'proven' : 'partial',
+        // typing-proof@2 は PoSW を持たないので、fast でも省く検査が無い
+        integrity: mode === 'full' || spec === 'typing-proof@2' ? 'proven' : 'partial',
         yields: 0,
       });
     },
@@ -262,6 +270,17 @@ describe('verifyProofBySpec yielding where setImmediate does not exist (browsers
   );
 });
 
+/** 中断を見た回数を数えるだけの gate */
+function countingGate(): { gate: AbortGate; step: ReturnType<typeof vi.fn> } {
+  const step = vi.fn();
+  class CountingGate extends AbortGate {
+    override async step(): Promise<void> {
+      step();
+    }
+  }
+  return { gate: new CountingGate(new AbortController().signal), step };
+}
+
 describe.each(SPECS)('every abort check inside the %s verifier', (spec) => {
   /** 中断を見る箇所の `k` 回目で中断する signal。`k` が無ければ数えるだけ */
   function abortAtCheck(k?: number): { signal: AbortSignal; checks: () => number } {
@@ -297,21 +316,34 @@ describe.each(SPECS)('every abort check inside the %s verifier', (spec) => {
     },
     FULL_VERIFY_TIMEOUT_MS
   );
+});
 
-  it('looks for an abort once per event in each of three passes and once per checkpoint in each of two', async () => {
-    const proof = frozenProof(spec);
-    const step = vi.fn();
-    class CountingGate extends AbortGate {
-      override async step(): Promise<void> {
-        step();
-      }
-    }
-    const gate = new CountingGate(new AbortController().signal);
-    const context = contextFor(spec, { mode: 'fast' });
-    if (spec === 'typing-proof@1') await verifyTypingProofV1(proof as unknown as ExportedProofV1, context, gate);
-    else await verifyLegacyTypingProof(proof, context, gate);
-    // イベントごと: メタデータの再カウント・チェーン・内容の再生。cp ごと: 未署名 cp の照合値・署名 cp (どの cp も署名付き)
-    expect(step).toHaveBeenCalledTimes(proof.proof.events.length * 3 + proof.checkpoints!.length * 2);
+describe.each(['legacy-typing-proof@1.2.0', 'typing-proof@1'] as const)(
+  'the abort checks of the %s verifier',
+  (spec) => {
+    it('look once per event in each of three passes and once per checkpoint in each of two', async () => {
+      const proof = frozenProof(spec);
+      const { gate, step } = countingGate();
+      const context = contextFor(spec, { mode: 'fast' });
+      if (spec === 'typing-proof@1') await verifyTypingProofV1(proof as unknown as ExportedProofV1, context, gate);
+      else await verifyLegacyTypingProof(proof, context, gate);
+      // イベントごと: メタデータの再カウント・チェーン・内容の再生。cp ごと: 未署名 cp の照合値・署名 cp (どの cp も署名付き)
+      expect(step).toHaveBeenCalledTimes(proof.proof.events.length * 3 + proof.checkpoints!.length * 2);
+    });
+  }
+);
+
+describe('the abort checks of the records in a typing-proof@2 proof', () => {
+  it('look once more per event, and once per receipt and SEB attestation, than the checks shared with the other specs', async () => {
+    const proof = loadFrozenFixture<ExportedProofV2>('typing-proof-2/session.proof.json');
+    const { gate, step } = countingGate();
+    await verifyTypingProofV2(proof, contextFor('typing-proof@2', { mode: 'fast' }), gate);
+    const { events } = proof.proof;
+    const records = events.filter(({ type }) => type === 'checkpointReceived' || type === 'sebAttestation').length;
+    expect({ records: records > 0, steps: step.mock.calls.length }).toEqual({
+      records: true,
+      steps: events.length * 4 + proof.checkpoints!.length * 2 + records,
+    });
   });
 });
 
@@ -364,9 +396,18 @@ describe('verifyProofBySpec aborted from another task of the event loop', () => 
     proofs.set('legacy-typing-proof@1.2.0 fast', await extendChain(legacy, legacyHash, 1500));
     proofs.set('typing-proof@1 full', v1);
     proofs.set('typing-proof@1 fast', await extendChain(v1 as never, v1Hash, 1500));
+
+    // PoSW が無いので full も fast も軽く、どちらも長いチェーンで見る
+    const v2 = new V2Recorder();
+    v2.language('c');
+    v2.type('x'.repeat(1500));
+    proofs.set('typing-proof@2 full', v2.exportProof());
+    proofs.set('typing-proof@2 fast', v2.exportProof());
+    const newSpecContext = v1Context(await createV1TestKeys());
     contexts = {
       'legacy-typing-proof@1.2.0': frozenContext(),
-      'typing-proof@1': v1Context(await createV1TestKeys()),
+      'typing-proof@1': newSpecContext,
+      'typing-proof@2': newSpecContext,
     };
   }, FULL_VERIFY_TIMEOUT_MS);
 
