@@ -28,6 +28,7 @@ import { Spinner } from './progress.js';
 import {
   parseExamPackageManifestResult,
   parseExamPackageV1,
+  parseExamPackageV2,
   defaultAnalyzers,
   buildAnalysisBundle,
   toAggregateBundle,
@@ -176,9 +177,10 @@ async function main(): Promise<void> {
     }
   }
 
-  // 問題パッケージ (.tcexam / exam-package@1) の読込・パース (任意)。全入力に共通で適用するので一度だけ読む。
+  // 問題パッケージ (.tcexam / exam-package@1 / exam-package@2) の読込・パース (任意)。全入力に共通で適用するので一度だけ読む。
   // 読めない・不正なら、どの入力も検証できないので全体を失敗にする。
-  // 形式は中身で分ける (#933): `kind` / `specVersion` を持てば新形式 exam-package@1、無ければ legacy の `.tcexam`。
+  // 形式は中身で分ける (#933): `kind` / `specVersion` を持てば新形式 (exam-package@1 か @2)、無ければ
+  // legacy の `.tcexam`。
   // ここでは形だけを確かめ、束縛の検証は proof ごとに shared の `verifyProofBySpec` が行う (#995)。
   let examPackage: unknown;
   if (examPackagePath !== undefined) {
@@ -186,11 +188,13 @@ async function main(): Promise<void> {
       const raw = await readFile(resolve(examPackagePath), 'utf-8');
       const json: unknown = JSON.parse(raw);
       if (declaresNewFormat(json)) {
-        const parsed = parseExamPackageV1(json);
+        // 読み手は名乗った版との完全一致で選ぶ (ADR-0053)。知らない版は @1 の読み手が「対応していない版」と言う
+        const declaresV2 = (json as { specVersion?: unknown }).specVersion === 2;
+        const parsed = declaresV2 ? parseExamPackageV2(json) : parseExamPackageV1(json);
         if (!parsed.ok) {
           // code と path は shared の固定の語彙 (パッケージ由来の値を含まない)
           printError(
-            `Invalid exam package (exam-package@1): ${parsed.code}${'path' in parsed && parsed.path ? ` at ${parsed.path}` : ''}. (${examPackagePath})`
+            `Invalid exam package (exam-package@${declaresV2 ? 2 : 1}): ${parsed.code}${'path' in parsed && parsed.path ? ` at ${parsed.path}` : ''}. (${examPackagePath})`
           );
           process.exitCode = 1;
           return;

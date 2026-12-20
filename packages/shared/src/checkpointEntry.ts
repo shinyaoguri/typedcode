@@ -50,6 +50,7 @@ export type {
 export {
   ISSUABLE_SPEC_IDS,
   LEGACY_TYPING_PROOF_SPEC_ID,
+  TYPING_PROOF_SPEC_V1,
   computeCheckpointLinkHashV1,
   importVerifyKeyV1,
   isIssuableSpecId,
@@ -67,6 +68,21 @@ export type {
   SignedCheckpointPayloadV1,
   SignedEnvelopeV1,
 } from './specs/typingProofV1/index.js';
+
+// 新仕様 typing-proof@2 の token と署名 cp (#1142)。@1 の発行と併存する。使うファイルだけを直接引き、
+// typingProofV2/index.js (式やイベントの検査まで引く) は通さない。検証の関数を出す理由は @1 と同じ
+export { TYPING_PROOF_SPEC_V2 } from './specs/typingProofV2/constants.js';
+export {
+  issueSessionTokenV2,
+  signCheckpointV2,
+  verifySessionTokenV2WithRegistry,
+} from './specs/typingProofV2/issuance.js';
+export {
+  computeCheckpointLinkHashV2,
+  verifySessionTokenV2,
+  verifySignedCheckpointV2,
+} from './specs/typingProofV2/payloads.js';
+export type { SessionTokenPayloadV2, SignedCheckpointPayloadV2 } from './specs/typingProofV2/payloads.js';
 
 export type { SpecId } from './specs/types.js';
 

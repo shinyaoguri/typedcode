@@ -190,8 +190,10 @@ export type {
   ProofBodyV1,
   ExportedProofV1,
 } from './typingProofV1.js';
-// 新仕様 typing-proof@2 の proof の形 (#1141。書き手は #1143)
+// 新仕様 typing-proof@2 の proof の形 (#1141) と記録側 (#1175)
 export type {
+  TypingProofV2AnchorSource,
+  TypingProofV2Context,
   StoredEventV2,
   ExamProofBlockV2,
   CheckpointDataV2,
