@@ -12,6 +12,13 @@
  * 返す (結論は三層保証の時刻アンカー層が読む。#939)。
  */
 
+import {
+  decryptExamPackageV1,
+  examPackageCoreOfV1,
+  parseExamPackageV1,
+  verifyExamPackageFileSignatureV1,
+  type ExamPackageFileV1,
+} from '../exam/examPackageV1.js';
 import type { ExportedProofV1 } from '../types/typingProofV1.js';
 import type { StoredEvent } from '../types/proof.js';
 import { poswCost, runSteps, type AbortGate } from '../utils/abortGate.js';
@@ -36,8 +43,9 @@ import {
   type SignedCheckpointRules,
   type TypingProofOutcome,
 } from './typingProofChecks.js';
-import { verifyProblemBindingV1 } from './typingProofV1ProblemBinding.js';
+import { verifyProblemBinding, type ExamPackageRules } from './typingProofProblemBinding.js';
 import { EXAM_PACKAGE_SPEC_V1, POSW_ITERATIONS_V1 } from './typingProofV1/constants.js';
+import { computeExamPackageHashV1 } from './typingProofV1/examPackage.js';
 import { computeEventHashV1, computeFinalHashV1, computeRootV1, verifyPoswV1 } from './typingProofV1/formulas.js';
 import {
   computeCheckpointLinkHashV1,
@@ -68,6 +76,13 @@ const SIGNED_CHECKPOINT_RULES: SignedCheckpointRules<SignedCheckpointPayloadV1> 
 const METADATA_RULES: MetadataRules = {
   computeFinalHash: computeFinalHashV1,
   checkStructure: verifyEventArrayStructure,
+};
+
+const EXAM_PACKAGE_RULES: ExamPackageRules<ExamPackageFileV1> = {
+  parse: parseExamPackageV1,
+  computePackageHash: (file) => computeExamPackageHashV1(examPackageCoreOfV1(file)),
+  verifySignature: verifyExamPackageFileSignatureV1,
+  decrypt: decryptExamPackageV1,
 };
 
 /**
@@ -115,7 +130,7 @@ export async function verifyTypingProofV1(
   const sessionAnchor = await checkSessionAnchor(proof, root.check, verifySessionTokenV1, context);
   const signedCheckpointsEvidence = withTemporal(proof, signedCheckpoints, sessionAnchor);
   const declarations = checkDeclarations(proof, root);
-  const problem = await verifyProblemBindingV1(proof, declarations.history, context);
+  const problem = await verifyProblemBinding(proof, EXAM_PACKAGE_RULES, declarations.history, context);
 
   const checks: SpecChecks = {
     structure: PASS,

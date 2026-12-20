@@ -110,7 +110,7 @@ describe('tampered typing-proof@1 proofs', () => {
 
   it('fails when a proof names a spec version this verifier does not register', async () => {
     const proof = loadFrozenProof('casual') as unknown as Record<string, unknown>;
-    proof.specVersion = 2;
+    proof.specVersion = 3;
 
     const result = await verifyProof(proof as unknown as ProofFile, frozenKeyOptions());
     const entry = buildResultEntry('x', result.valid, result);

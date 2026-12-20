@@ -416,7 +416,7 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
 
   it('fails an unregistered specVersion as unsupported, instead of falling back to the legacy rules', async () => {
     const proof = load('casual') as ProofFile & { specVersion: number };
-    proof.specVersion = 2;
+    proof.specVersion = 3;
     const web = await runProofVerification(proof, { mode: 'fast', evaluationTime: EVALUATION_TIME });
     const cli = await verifyProof(proof, { mode: 'fast', evaluationTime: EVALUATION_TIME });
 

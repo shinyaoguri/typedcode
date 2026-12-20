@@ -2,7 +2,7 @@
  * 仕様別の検証の入口 (#809 / ADR-0053)。
  *
  * 1. 入力を識別し、静的な registry から検証器を 1 つだけ選ぶ (`identify.ts`)
- * 2. `supported` なら `support.spec` の検証器 (legacy 1.2.0 か typing-proof@1) を原本に適用する。
+ * 2. `supported` なら `support.spec` の検証器 (legacy 1.2.0・typing-proof@1・typing-proof@2) を原本に適用する。
  *    `unsupported` / `malformed` なら**どの検証器も呼ばない** (未知の版を 1.2.0 の規則で読まない。
  *    検証に失敗しても別の版で試し直さない)
  * 3. 結果を共通の結果 (`types.ts`) に写し、信頼の識別と評価時刻を残す
@@ -25,12 +25,14 @@
 
 import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';
 import type { ExportedProofV1 } from '../types/typingProofV1.js';
+import type { ExportedProofV2 } from '../types/typingProofV2.js';
 import { AbortGate } from '../utils/abortGate.js';
 import { computeHash, deterministicStringify } from '../utils/hashUtils.js';
 import type { ProofFile } from '../verification.js';
 import { identifyProofSpec } from './identify.js';
 import { verifyLegacyTypingProof } from './legacyTypingProof.js';
 import { verifyTypingProofV1 } from './typingProofV1Verifier.js';
+import { verifyTypingProofV2 } from './typingProofV2Verifier.js';
 import {
   REGISTERED_SPEC_IDS,
   SPEC_RESULT_SCHEMA,
@@ -135,21 +137,22 @@ function applyAcceptedSpecs(
   return result;
 }
 
-/** `support.spec` の検証器を 1 つだけ呼ぶ (失敗しても別の版で試し直さない) */
-async function verifyWithSpec(
-  spec: SpecId,
-  input: unknown,
-  context: SpecVerificationContext,
-  gate: AbortGate | undefined
-): Promise<SpecOutcome> {
-  if (spec === 'typing-proof@1') {
-    return verifyTypingProofV1(input as ExportedProofV1, context, gate);
-  }
-  const outcome = await verifyLegacyTypingProof(input as ProofFile, context, gate);
-  const detail: LegacyTypingProofDetail = { legacyProof: outcome.legacyProof };
-  if (outcome.examBinding) detail.examBinding = outcome.examBinding;
-  return { ...outcome, detail };
-}
+/** 仕様の検証器。登録した仕様には必ず 1 つある (仕様を足して書き忘れると tsc が落ちる) */
+const VERIFIERS: Readonly<
+  Record<
+    SpecId,
+    (input: unknown, context: SpecVerificationContext, gate: AbortGate | undefined) => Promise<SpecOutcome>
+  >
+> = {
+  'legacy-typing-proof@1.2.0': async (input, context, gate) => {
+    const outcome = await verifyLegacyTypingProof(input as ProofFile, context, gate);
+    const detail: LegacyTypingProofDetail = { legacyProof: outcome.legacyProof };
+    if (outcome.examBinding) detail.examBinding = outcome.examBinding;
+    return { ...outcome, detail };
+  },
+  'typing-proof@1': (input, context, gate) => verifyTypingProofV1(input as ExportedProofV1, context, gate),
+  'typing-proof@2': (input, context, gate) => verifyTypingProofV2(input as ExportedProofV2, context, gate),
+};
 
 /** 信頼の入力の識別。鍵一覧や信頼する環境の範囲が 1 つでも違えば digest も変わる */
 async function trustSnapshot(context: SpecVerificationContext): Promise<SpecTrustResult['snapshot']> {
@@ -166,8 +169,8 @@ async function trustSnapshot(context: SpecVerificationContext): Promise<SpecTrus
 /**
  * proof を、その版の仕様の検証器で検証する。
  *
- * `context.trust` と `context.evaluationTime` は必須。`evaluationTime` は結果に写すだけで、legacy 1.2.0 と
- * typing-proof@1 の規則は評価時刻を判定に使わない (鍵の有効期間は証拠側の時刻で判定する。system-spec §6.5)。
+ * `context.trust` と `context.evaluationTime` は必須。`evaluationTime` は結果に写すだけで、いまのどの仕様の規則も
+ * 評価時刻を判定に使わない (鍵の有効期間は証拠側の時刻で判定する。system-spec §6.5)。
  * `context.policy.acceptedSpecs` は登録済みの仕様の id だけを受ける (それ以外は throw)。
  */
 export async function verifyProofBySpec(
@@ -220,7 +223,8 @@ async function verifyIdentified(
 
   // 信頼の識別を計算する間に中断されていれば、検証器 (問題パッケージの復号を含む) を始めない
   gate?.throwIfAborted();
-  const outcome = await verifyWithSpec(support.spec, input, { ...context, mode }, gate);
+  // 検証器は 1 つだけ呼ぶ (失敗しても別の版で試し直さない)
+  const outcome = await VERIFIERS[support.spec](input, { ...context, mode }, gate);
   return {
     resultSchema: SPEC_RESULT_SCHEMA,
     support,

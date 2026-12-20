@@ -35,17 +35,18 @@ import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js'
  * 2 (#914): 軸 `declarations`、受理方針の `acceptedSpecs` と違反 `spec-not-accepted`、`detail` の仕様ごとの union
  * 3 (#987): `trust.keys` の `untrustedEnvironment`。`trust.snapshot.digest` の入力に `checkpointKeyEnvironments` が入る
  * 4 (#1060): `notEvaluated`。`support` が `supported` でも `integrity` が `not-evaluated` (`detail` 無し) になりうる
+ * 5 (#1141): `typing-proof@2` の `detail` (`TypingProofV2Detail`)、`chain` の受領と SEB の記録のコード、鍵の role `seb-attestation`
  */
-export const SPEC_RESULT_SCHEMA = 4 as const;
+export const SPEC_RESULT_SCHEMA = 5 as const;
 
 /**
  * 登録済みの仕様の識別子 (ADR-0053 §2)。legacy の typing proof 1.2.0 (2026-11-20 メンテナ決定) と、
- * 新仕様 typing-proof@1 (#914。system-spec §4.11)
+ * 新仕様 typing-proof@1 (#914。system-spec §4.11)・typing-proof@2 (#1141。§4.12)
  */
-export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@1';
+export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@1' | 'typing-proof@2';
 
 /** 登録済みの仕様の一覧 (`acceptedSpecs` の省略は、これをすべて受理する) */
-export const REGISTERED_SPEC_IDS: readonly SpecId[] = ['legacy-typing-proof@1.2.0', 'typing-proof@1'];
+export const REGISTERED_SPEC_IDS: readonly SpecId[] = ['legacy-typing-proof@1.2.0', 'typing-proof@1', 'typing-proof@2'];
 
 /**
  * 仕様別の入口の受理方針。ADR-0043 の要件に、受理する仕様の選択 (ADR-0053 §3) を足したもの。
@@ -116,13 +117,14 @@ export interface SpecVerificationContext {
   policy?: SpecAcceptancePolicy;
   /**
    * 評価時刻 (ISO 8601)。必須。結果の `evaluation.time` にそのまま写す。
-   * legacy 1.2.0 と typing-proof@1 の規則は評価時刻を判定に使わない (鍵の有効期間は証拠側の `serverTimestamp`・
+   * いまのどの仕様の規則も評価時刻を判定に使わない (鍵の有効期間は証拠側の `serverTimestamp`・
    * `issuedAt`・`releaseTime` で判定する) ので、いまは記録だけ。隠れた時計 (`Date.now()`) に頼らないために入力で受ける。
    */
   evaluationTime: string;
   /**
    * 試験の問題パッケージを JSON.parse した値。legacy 1.2.0 は `.tcexam` (`parseExamPackageManifest` と
-   * `verifyExamBinding`)、typing-proof@1 は exam-package@1 (`parseExamPackageV1`) として入口が自分で読む。
+   * `verifyExamBinding`)、typing-proof@1 は exam-package@1 (`parseExamPackageV1`)、typing-proof@2 は exam-package@2
+   * (`parseExamPackageV2`) として入口が自分で読む。
    * 呼び出し側が「束縛は検証済み」と申告する口は無い (ADR-0054 §1)。
    */
   examPackage?: unknown;
@@ -153,7 +155,7 @@ export type SpecSupportCode =
   | 'version-not-registered'
   /** 新形式の識別子 (`kind` / `specVersion`) の形が不正、または片方しか無い */
   | 'kind-malformed'
-  /** 新形式の識別子は正しい形だが登録が無い (登録済みは `typing-proof@1` だけ。#914) */
+  /** 新形式の識別子は正しい形だが登録が無い (登録済みは `typing-proof@1` と `typing-proof@2`) */
   | 'kind-not-registered'
   /** 版は登録済みだが、その仕様の検証器に渡せる構造をしていない */
   | 'structure-invalid';
@@ -181,7 +183,7 @@ export type SpecCheckStatus = 'pass' | 'fail' | 'not-checked' | 'not-applicable'
 export type SpecCheckCode =
   | 'typing-proof-hash-mismatch'
   /**
-   * typing-proof@1: `fingerprint.hash` か、`fingerprint.components` から再計算した hash
+   * 新仕様: `fingerprint.hash` か、`fingerprint.components` から再計算した hash
    * (`SHA-256(UTF-8(C(components)))`) が root に入った `typingProofData.fingerprintHash` と合わない (#914)
    */
   | 'fingerprint-mismatch'
@@ -207,14 +209,26 @@ export type SpecCheckCode =
   | 'exam-authority-key-untrusted'
   /** 問題束縛の検査のどれかが合わない (legacy の内訳は `detail.examBinding`) */
   | 'exam-binding-invalid'
-  /** typing-proof@1: 申告の `mode` が anchor と合わない (`mode === 'exam'` ⇔ exam の anchor。#914) */
+  /** 新仕様: 申告の `mode` が anchor と合わない (`mode === 'exam'` ⇔ exam の anchor。#914) */
   | 'mode-mismatch'
-  /** typing-proof@1: 申告の `language` がチェーンの言語の履歴の最後と合わない (#731) */
+  /** 新仕様: 申告の `language` がチェーンの言語の履歴の最後と合わない (#731) */
   | 'language-mismatch'
-  /** typing-proof@1: 言語の履歴が規則に合わない (`languageSet` の形、内容を持つイベントより前の記録。#731) */
+  /** 新仕様: 言語の履歴が規則に合わない (`languageSet` の形、内容を持つイベントより前の記録。#731) */
   | 'language-history-invalid'
-  /** typing-proof@1: 言語の履歴のどれかが試験の許可言語に入らない (#731) */
-  | 'exam-language-not-allowed';
+  /** 新仕様: 言語の履歴のどれかが試験の許可言語に入らない (#731) */
+  | 'exam-language-not-allowed'
+  /** typing-proof@2 (`chain`): 署名 cp の受領の記録が、その cp の指すイベントより前にある (#1141) */
+  | 'checkpoint-receipt-order'
+  /** typing-proof@2 (`chain`): 署名 cp の受領の記録の `envelopeHash` が、同じ `checkpointIndex` の署名 cp と合わない */
+  | 'checkpoint-receipt-mismatch'
+  /** typing-proof@2 (`chain`): SEB の記録の鍵を信頼できない (未登録・失効・期間外)。`trust.keys` に状態がある */
+  | 'seb-attestation-key-untrusted'
+  /** typing-proof@2 (`chain`): SEB の記録の署名が合わない */
+  | 'seb-attestation-invalid'
+  /** typing-proof@2 (`chain`): SEB の記録の `environment` が、署名した鍵の環境と違う */
+  | 'seb-attestation-environment-mismatch'
+  /** typing-proof@2 (`chain`): SEB の記録の `chainHash` が、この proof の root でも、記録より前のイベントの hash でもない */
+  | 'seb-attestation-chain-mismatch';
 
 export interface SpecCheck {
   status: SpecCheckStatus;
@@ -228,9 +242,12 @@ export interface SpecChecks {
   metadata: SpecCheck;
   /** チェーンの root の再計算 (アンカー無し / sessionStartToken / exam v1 / exam v2) */
   root: SpecCheck;
-  /** イベントの連結 (sequence・時刻・previousHash・反復数・hash) */
+  /**
+   * イベントの連結 (sequence・時刻・previousHash・反復数・hash)。typing-proof@2 では、連結が通った後で、チェーンの中の記録
+   * (署名 cp の受領・SEB の記録) と外の証拠の食い違いもここに載る (#1141)
+   */
   chain: SpecCheck;
-  /** PoSW の `intermediateHash` の再計算 */
+  /** PoSW の `intermediateHash` の再計算。PoSW の無い typing-proof@2 では、どのモードでも `not-applicable` */
   posw: SpecCheck;
   finalHash: SpecCheck;
   /** 内容の再生と `content` の一致 */
@@ -247,23 +264,24 @@ export interface SpecChecks {
   /** 試験の問題パッケージへの束縛 (ADR-0006) */
   problemBinding: SpecCheck;
   /**
-   * 申告 (`mode`・`language`) が証拠と合うか (#914)。typing-proof@1 だけが持ち、legacy 1.2.0 は
+   * 申告 (`mode`・`language`) が証拠と合うか (#914)。新仕様だけが持ち、legacy 1.2.0 は
    * 申告を束縛しないので常に `not-applicable` (system-spec §8.1)
    */
   declarations: SpecCheck;
 }
 
 export type SpecLimitationCode =
-  /** legacy 1.2.0 の `version` は `typingProofHash` の入力ではなく、証拠に束縛されていない (typing-proof@1 には付かない) */
+  /** legacy 1.2.0 の `version` は `typingProofHash` の入力ではなく、証拠に束縛されていない (新仕様には付かない) */
   | 'legacy-spec-version-unbound'
-  /** fast モードで PoSW を再計算していない (ADR-0031) */
+  /** fast モードで PoSW を再計算していない (ADR-0031)。PoSW の無い typing-proof@2 には付かない */
   | 'posw-not-recomputed'
   /** exam の proof だが問題パッケージを渡されず、問題束縛を確かめていない */
   | 'problem-package-not-provided'
   /** 出題者鍵の有効期間を出題者の自己申告 (`releaseTime`) で判定している (system-spec §6.4 手順 1) */
   | 'exam-key-anchor-self-declared';
 
-export type SpecKeyRole = 'checkpoint' | 'session-token' | 'exam-authority';
+/** `seb-attestation` は typing-proof@2 の SEB の記録の鍵 (registry は署名 cp と同じ。#1141) */
+export type SpecKeyRole = 'checkpoint' | 'session-token' | 'exam-authority' | 'seb-attestation';
 
 export interface SpecTrustedKey {
   role: SpecKeyRole;
@@ -278,7 +296,7 @@ export interface SpecTrustedKey {
    */
   untrustedEnvironment?: CheckpointKeyEnvironment | 'unlabeled';
   /**
-   * 判定に使った証拠側の時刻 (ISO 8601 に正規化。署名 cp は `serverTimestamp`、token は `issuedAt`、
+   * 判定に使った証拠側の時刻 (ISO 8601 に正規化。署名 cp と SEB の記録は `serverTimestamp`、token は `issuedAt`、
    * 出題者鍵は `releaseTime`)。同じ鍵・同じ状態の署名 cp が複数あるときは最後のもの
    */
   anchor?: string;
@@ -319,7 +337,7 @@ export interface LegacyTypingProofDetail {
   examBinding?: ExamBindingVerificationResult;
 }
 
-/** typing-proof@1 の問題束縛の内訳 (共通契約ではない)。束縛の検査をすべて通ったときだけ `verifiedIds` が付く */
+/** typing-proof@1 と @2 の問題束縛の内訳 (共通契約ではない)。束縛の検査をすべて通ったときだけ `verifiedIds` が付く */
 export interface TypingProofV1ExamBindingDetail {
   /** 署名済みの core の値 (examId・variant) と、bundle の検索と問題の hash が守る problemId */
   verifiedIds?: ExamVerifiedIdentifiers;
@@ -346,8 +364,56 @@ export interface TypingProofV1Detail {
   examBinding?: TypingProofV1ExamBindingDetail;
 }
 
-/** 仕様ごとの内訳。どちらの形かは `support.spec` で決まる */
-export type SpecVerificationDetail = LegacyTypingProofDetail | TypingProofV1Detail;
+/** 検索・置換の窓からの編集と、その記録 (`replacePerformed`) の対応 */
+export interface ReplacementRecordsDetail {
+  /** 置換の編集 (`edit.kind` が `replace` / `replaceAll`) の件数 */
+  editCount: number;
+  /** `replacePerformed` の件数 */
+  recordCount: number;
+  /**
+   * 同じ番号 (`group`) の `replacePerformed` が無い置換の編集。**記録の欠けで、不正の証拠ではない** (検査は落とさない)。
+   * `eventIndexes` はその編集のイベントの番号
+   */
+  unrecorded: Array<{ group: number; eventIndexes: number[] }>;
+}
+
+/** 署名 cp の受領の記録 (`checkpointReceived`) */
+export interface CheckpointReceiptsDetail {
+  count: number;
+  /**
+   * 署名 cp と突き合わせて合った受領。受領のイベントは、その cp の `serverTimestamp` より後に記録された (時刻の下界)。
+   * `eventIndex` は受領のイベントの番号
+   */
+  lowerBounds: Array<{ eventIndex: number; checkpointIndex: number; serverTimestamp: string }>;
+  /** 指す署名 cp が proof に無い受領のイベントの番号。失敗にせず、時刻の下界に数えない */
+  missingCheckpointEventIndexes: number[];
+  /** 署名 cp が信頼しない環境の鍵のもの (#987) なので、時刻の下界に数えない受領のイベントの番号 */
+  untrustedEnvironmentEventIndexes: number[];
+}
+
+/** SEB の中で受験したことの署名付きの記録 (`sebAttestation`) */
+export interface SebAttestationsDetail {
+  count: number;
+  /** 検査をすべて通り、信頼する環境の鍵で署名された記録のイベントの番号 */
+  verifiedEventIndexes: number[];
+  /** 検査は通ったが、信頼しない環境の鍵 (#987) なので数えない記録のイベントの番号 */
+  untrustedEnvironmentEventIndexes: number[];
+}
+
+/**
+ * typing-proof@2 の内訳。**共通契約ではない** (`TypingProofV1Detail` と同じ扱い)。typing-proof@1 の項目に、チェーンの中の
+ * 記録の突き合わせ (system-spec §4.12) を足したもの。足した 3 つは、イベントの連結を確かめられなければ null
+ */
+export interface TypingProofV2Detail extends TypingProofV1Detail {
+  replacements: ReplacementRecordsDetail | null;
+  /** 署名 cp の検査を通らないか、受領の記録が署名 cp と食い違えば null */
+  checkpointReceipts: CheckpointReceiptsDetail | null;
+  /** SEB の記録のどれかが検査を通らなければ null */
+  sebAttestations: SebAttestationsDetail | null;
+}
+
+/** 仕様ごとの内訳。どの形かは `support.spec` で決まる */
+export type SpecVerificationDetail = LegacyTypingProofDetail | TypingProofV1Detail | TypingProofV2Detail;
 
 export interface SpecVerificationResult {
   resultSchema: typeof SPEC_RESULT_SCHEMA;
