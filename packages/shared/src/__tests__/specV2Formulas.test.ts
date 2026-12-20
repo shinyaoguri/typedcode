@@ -74,13 +74,14 @@ describe('typing-proof@2 identifiers', () => {
     ]);
   });
 
-  it('separates the domains with five tags that name @2', () => {
+  it('separates the domains with six tags that name @2', () => {
     expect(SPEC_V2_TAGS).toEqual({
       root: ROOT_TAG,
       event: EVENT_TAG,
       final: FINAL_TAG,
       checkpointLink: 'typedcode:signed-checkpoint@2:link',
       checkpointEnvelope: 'typedcode:signed-checkpoint@2:envelope',
+      examPackageCore: 'typedcode:exam-package@2:core',
     });
   });
 

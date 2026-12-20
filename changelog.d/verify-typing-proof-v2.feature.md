@@ -1,0 +1,1 @@
+検証 Web と検証 CLI (`typedcode-verify`) が、次の仕様 `typing-proof@2` の proof と、問題パッケージ `exam-package@2` を検証できるようになりました。新しい仕様には PoSW (時間のかかる連続計算) が無いので、検証モードが `fast` でも `full` でも同じ検査をして同じ結果になります。また、長い履歴の最後だけに署名した proof は、時刻の保証が「部分的」(`PARTIAL`) に下がります。従来の proof と `typing-proof@1` の proof の検証結果と表示は変わりません。エディタはまだこの仕様で記録しません。

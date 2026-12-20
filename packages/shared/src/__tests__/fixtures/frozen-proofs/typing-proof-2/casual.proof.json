@@ -1,0 +1,765 @@
+{
+  "kind": "typing-proof",
+  "specVersion": 2,
+  "mode": "casual",
+  "language": "python",
+  "typingProofHash": "4ca7c2195110ea8f7cdc9793b1cee92788f1aab4ec7771aa845c4c11480b6b44",
+  "typingProofData": {
+    "initialEventChainHash": "65d817b12f63d5145ccd0f22f9056ea52cd29f3b12aebea45fc7e8857b190d24",
+    "finalEventChainHash": "3ccb24654ee6d7d54571f26a906cf7b768a15451df6f074bdd44f5c48375a212",
+    "finalContentHash": "8ee7d3337fbaf7f86d65c38fc717e94e84932ab06f6a8f5d9765772bb425c0fb",
+    "fingerprintHash": "3a2fa0b7d9d50e1f5c27adcc5cfc14a3fe5de8fdf71c3205d7c48594fec54429",
+    "nonce": "6311608b56724b0888345a59f9eba7b6fac91f28bba9a61b4764c0296ae36844",
+    "metadata": {
+      "totalEvents": 31,
+      "pasteEvents": 0,
+      "internalPasteEvents": 0,
+      "dropEvents": 0,
+      "insertEvents": 23,
+      "deleteEvents": 1,
+      "bulkInsertEvents": 4,
+      "totalTypingTime": 8200,
+      "averageTypingSpeed": 168.3
+    }
+  },
+  "proof": {
+    "totalEvents": 31,
+    "finalHash": "3ccb24654ee6d7d54571f26a906cf7b768a15451df6f074bdd44f5c48375a212",
+    "startTime": 0,
+    "endTime": 8200,
+    "events": [
+      {
+        "inputType": null,
+        "data": {
+          "verified": false,
+          "score": 0,
+          "action": "create_tab",
+          "timestamp": "2026-12-20T00:00:00.000Z",
+          "hostname": "typedcode.dev",
+          "signature": "unsigned",
+          "success": false
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "type": "humanAttestation",
+        "sequence": 0,
+        "timestamp": 0,
+        "previousHash": "65d817b12f63d5145ccd0f22f9056ea52cd29f3b12aebea45fc7e8857b190d24",
+        "hash": "d4f40a11149cfe4f1d84b00a7b286ceabec2413c567c6fd628db4ddc197b2bbf"
+      },
+      {
+        "inputType": null,
+        "data": {
+          "webdriver": false,
+          "automationGlobals": [],
+          "editorAssist": null,
+          "trigger": "start",
+          "status": "ok"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "type": "environmentProbe",
+        "sequence": 1,
+        "timestamp": 0,
+        "previousHash": "d4f40a11149cfe4f1d84b00a7b286ceabec2413c567c6fd628db4ddc197b2bbf",
+        "hash": "003aa1fda098b90a3927f965179f7c7e8fa196a244e4362580635987317e4f3f"
+      },
+      {
+        "inputType": null,
+        "data": {
+          "language": "python"
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "type": "languageSet",
+        "sequence": 2,
+        "timestamp": 0,
+        "previousHash": "003aa1fda098b90a3927f965179f7c7e8fa196a244e4362580635987317e4f3f",
+        "hash": "08e066cddd7e549175762d2e61823f9c82b3bf8fbfe4c251833a7dcf6e74d9b3"
+      },
+      {
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": 0,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 3,
+        "timestamp": 100,
+        "previousHash": "08e066cddd7e549175762d2e61823f9c82b3bf8fbfe4c251833a7dcf6e74d9b3",
+        "hash": "1f7f8db6e0080948656f217d1d420d052265d45ea02105c9c69fbba1db81fc69"
+      },
+      {
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 1,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 2,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "edit": {
+          "kind": "type",
+          "group": 1,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 4,
+        "timestamp": 200,
+        "previousHash": "1f7f8db6e0080948656f217d1d420d052265d45ea02105c9c69fbba1db81fc69",
+        "hash": "75b431541774be14049d0f894808ebbe717f5651111490a222a869d1426aef2a"
+      },
+      {
+        "inputType": "insertText",
+        "data": "=",
+        "rangeOffset": 2,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 3,
+          "endLineNumber": 1,
+          "endColumn": 3
+        },
+        "edit": {
+          "kind": "type",
+          "group": 2,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 5,
+        "timestamp": 300,
+        "previousHash": "75b431541774be14049d0f894808ebbe717f5651111490a222a869d1426aef2a",
+        "hash": "2fdd9103c61ca999bf06761cf379c6e182b96b0412d352b1d19e794c0408a1fe"
+      },
+      {
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 3,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 4,
+          "endLineNumber": 1,
+          "endColumn": 4
+        },
+        "edit": {
+          "kind": "type",
+          "group": 3,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 6,
+        "timestamp": 400,
+        "previousHash": "2fdd9103c61ca999bf06761cf379c6e182b96b0412d352b1d19e794c0408a1fe",
+        "hash": "9263419395970fab1eff9871faa7a1825b5df488bb66d1db974b91557302c42b"
+      },
+      {
+        "inputType": "insertText",
+        "data": "1",
+        "rangeOffset": 4,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 1,
+          "endColumn": 5
+        },
+        "edit": {
+          "kind": "type",
+          "group": 4,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 7,
+        "timestamp": 500,
+        "previousHash": "9263419395970fab1eff9871faa7a1825b5df488bb66d1db974b91557302c42b",
+        "hash": "392471fd58852c39f91c793e11f95c585d1a1da8e5abc22a2322c6db45fafc5b"
+      },
+      {
+        "inputType": "insertLineBreak",
+        "data": "\n",
+        "rangeOffset": 5,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 6,
+          "endLineNumber": 1,
+          "endColumn": 6
+        },
+        "edit": {
+          "kind": "type",
+          "group": 5,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 8,
+        "timestamp": 600,
+        "previousHash": "392471fd58852c39f91c793e11f95c585d1a1da8e5abc22a2322c6db45fafc5b",
+        "hash": "9eb7c9683f580f79ce2688de0b4987ced7fa82e8fd107b0731ea912748925b8b"
+      },
+      {
+        "inputType": "insertText",
+        "data": "b",
+        "rangeOffset": 6,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 1,
+          "endLineNumber": 2,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "type",
+          "group": 6,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 9,
+        "timestamp": 700,
+        "previousHash": "9eb7c9683f580f79ce2688de0b4987ced7fa82e8fd107b0731ea912748925b8b",
+        "hash": "77fa56da8dc76343fe435e54babfe907a6cc4c81bb762f72550d19af5bdf68e5"
+      },
+      {
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 7,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 2,
+          "endLineNumber": 2,
+          "endColumn": 2
+        },
+        "edit": {
+          "kind": "type",
+          "group": 7,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 10,
+        "timestamp": 800,
+        "previousHash": "77fa56da8dc76343fe435e54babfe907a6cc4c81bb762f72550d19af5bdf68e5",
+        "hash": "44457828c3b93452c3d545c5fb0525c25ee42ab77a4148b325ac269c11bd399c"
+      },
+      {
+        "inputType": "insertText",
+        "data": "=",
+        "rangeOffset": 8,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 3,
+          "endLineNumber": 2,
+          "endColumn": 3
+        },
+        "edit": {
+          "kind": "type",
+          "group": 8,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 11,
+        "timestamp": 900,
+        "previousHash": "44457828c3b93452c3d545c5fb0525c25ee42ab77a4148b325ac269c11bd399c",
+        "hash": "ed9d37c37cb43d131457f1cdb3f62770bf904a7e72d7533e26720156de097d92"
+      },
+      {
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 9,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 4,
+          "endLineNumber": 2,
+          "endColumn": 4
+        },
+        "edit": {
+          "kind": "type",
+          "group": 9,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 12,
+        "timestamp": 1000,
+        "previousHash": "ed9d37c37cb43d131457f1cdb3f62770bf904a7e72d7533e26720156de097d92",
+        "hash": "cf52322384b2c4843fdda642db76c0748330c235ca4c4653bd444a92edf653aa"
+      },
+      {
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 10,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 5,
+          "endLineNumber": 2,
+          "endColumn": 5
+        },
+        "edit": {
+          "kind": "type",
+          "group": 10,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 13,
+        "timestamp": 1100,
+        "previousHash": "cf52322384b2c4843fdda642db76c0748330c235ca4c4653bd444a92edf653aa",
+        "hash": "6acb685d8c18b2ba0df2ce1eea8f9ff23b1cda72636638a27ddaa20206fe7adf"
+      },
+      {
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 11,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 6,
+          "endLineNumber": 2,
+          "endColumn": 6
+        },
+        "edit": {
+          "kind": "type",
+          "group": 11,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 14,
+        "timestamp": 1200,
+        "previousHash": "6acb685d8c18b2ba0df2ce1eea8f9ff23b1cda72636638a27ddaa20206fe7adf",
+        "hash": "c30e3a64f58bcc9b5cc020f8e4afd06ce5b949eb5637747880e1bb0aed610911"
+      },
+      {
+        "inputType": "insertText",
+        "data": "+",
+        "rangeOffset": 12,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 7,
+          "endLineNumber": 2,
+          "endColumn": 7
+        },
+        "edit": {
+          "kind": "type",
+          "group": 12,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 15,
+        "timestamp": 1300,
+        "previousHash": "c30e3a64f58bcc9b5cc020f8e4afd06ce5b949eb5637747880e1bb0aed610911",
+        "hash": "1edbea0271cf6d1bceba6293cb451ca2e1c75f5c45757568ecba455b7204bcc7"
+      },
+      {
+        "inputType": "insertText",
+        "data": " ",
+        "rangeOffset": 13,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 8,
+          "endLineNumber": 2,
+          "endColumn": 8
+        },
+        "edit": {
+          "kind": "type",
+          "group": 13,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 16,
+        "timestamp": 1400,
+        "previousHash": "1edbea0271cf6d1bceba6293cb451ca2e1c75f5c45757568ecba455b7204bcc7",
+        "hash": "c7cc2a081c9e0bef10a908d1a7a1fcea8cbf9979f0a06e7d3324c4ac2430f8c8"
+      },
+      {
+        "inputType": "insertText",
+        "data": "a",
+        "rangeOffset": 14,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 9,
+          "endLineNumber": 2,
+          "endColumn": 9
+        },
+        "edit": {
+          "kind": "type",
+          "group": 14,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 17,
+        "timestamp": 1500,
+        "previousHash": "c7cc2a081c9e0bef10a908d1a7a1fcea8cbf9979f0a06e7d3324c4ac2430f8c8",
+        "hash": "a8a6d1a233808d206ff08be3581de0bf6dd16a16e5a98191ba1e72d8480983ab"
+      },
+      {
+        "inputType": "insertLineBreak",
+        "data": "\n",
+        "rangeOffset": 15,
+        "rangeLength": 0,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 10,
+          "endLineNumber": 2,
+          "endColumn": 10
+        },
+        "edit": {
+          "kind": "type",
+          "group": 15,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 18,
+        "timestamp": 1600,
+        "previousHash": "a8a6d1a233808d206ff08be3581de0bf6dd16a16e5a98191ba1e72d8480983ab",
+        "hash": "a7f6aa19e50e290984667cf9e44a82848382fecd4db907063f60090de2dbd559"
+      },
+      {
+        "inputType": "deleteContentBackward",
+        "data": "",
+        "rangeOffset": 15,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 10,
+          "endLineNumber": 3,
+          "endColumn": 1
+        },
+        "edit": {
+          "kind": "delete",
+          "group": 16,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 19,
+        "timestamp": 1800,
+        "previousHash": "a7f6aa19e50e290984667cf9e44a82848382fecd4db907063f60090de2dbd559",
+        "hash": "73c7502bd5072a396fa8564c9d4db65910183182f678ec54765624837b25f2f4"
+      },
+      {
+        "inputType": null,
+        "data": {
+          "query": {
+            "text": "1",
+            "length": 1
+          },
+          "querySource": "typed",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "type": "searchPerformed",
+        "sequence": 20,
+        "timestamp": 3300,
+        "previousHash": "73c7502bd5072a396fa8564c9d4db65910183182f678ec54765624837b25f2f4",
+        "hash": "ef9e7d8c89d3ac653f8414b3c2950600fce613d0c1fa3c4260e1d497f9eac1d7"
+      },
+      {
+        "inputType": null,
+        "data": {
+          "query": {
+            "text": "1",
+            "length": 1
+          },
+          "querySource": "typed",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false,
+          "replacement": {
+            "text": "2",
+            "length": 1
+          },
+          "replacementSource": "typed",
+          "preserveCase": false,
+          "group": 17,
+          "matchCount": 1
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "type": "replacePerformed",
+        "sequence": 21,
+        "timestamp": 4100,
+        "previousHash": "ef9e7d8c89d3ac653f8414b3c2950600fce613d0c1fa3c4260e1d497f9eac1d7",
+        "hash": "0923c6dc8b8a30d7f51550797b638e48ded2b629e75785a22ab9191082dde723"
+      },
+      {
+        "inputType": "replaceContent",
+        "data": "2",
+        "rangeOffset": 4,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 5,
+          "endLineNumber": 1,
+          "endColumn": 6
+        },
+        "edit": {
+          "kind": "replace",
+          "group": 17,
+          "replacementSource": "typed"
+        },
+        "type": "contentChange",
+        "sequence": 22,
+        "timestamp": 4100,
+        "previousHash": "0923c6dc8b8a30d7f51550797b638e48ded2b629e75785a22ab9191082dde723",
+        "hash": "6220f43db62fcbbbd16157909c5906137f4513b4cd100feef5a662feeebad625"
+      },
+      {
+        "inputType": null,
+        "data": {
+          "query": {
+            "text": "a",
+            "length": 1
+          },
+          "querySource": "typed",
+          "regex": false,
+          "matchCase": true,
+          "wholeWord": false,
+          "replacement": {
+            "text": "x",
+            "length": 1
+          },
+          "replacementSource": "typed",
+          "preserveCase": false,
+          "group": 18,
+          "matchCount": 3
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "type": "replacePerformed",
+        "sequence": 23,
+        "timestamp": 6100,
+        "previousHash": "6220f43db62fcbbbd16157909c5906137f4513b4cd100feef5a662feeebad625",
+        "hash": "2977045f294e1638b74173ae3786e59d607b5cd01d3ca6f76a4ca5884561221e"
+      },
+      {
+        "inputType": "replaceContent",
+        "data": "x",
+        "rangeOffset": 14,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 9,
+          "endLineNumber": 2,
+          "endColumn": 10
+        },
+        "edit": {
+          "kind": "replaceAll",
+          "group": 18,
+          "replacementSource": "typed"
+        },
+        "type": "contentChange",
+        "sequence": 24,
+        "timestamp": 6100,
+        "previousHash": "2977045f294e1638b74173ae3786e59d607b5cd01d3ca6f76a4ca5884561221e",
+        "hash": "6ade088b4488f648350163d5aeac1f09963e0d04837b753268a22206ebd9f9ac"
+      },
+      {
+        "inputType": "replaceContent",
+        "data": "x",
+        "rangeOffset": 10,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 5,
+          "endLineNumber": 2,
+          "endColumn": 6
+        },
+        "edit": {
+          "kind": "replaceAll",
+          "group": 18,
+          "replacementSource": "typed"
+        },
+        "type": "contentChange",
+        "sequence": 25,
+        "timestamp": 6100,
+        "previousHash": "6ade088b4488f648350163d5aeac1f09963e0d04837b753268a22206ebd9f9ac",
+        "hash": "8f3ade3c195cd23a0f1707fba1adcff79ae33df6a1d9035d2a6f99fff967a81f"
+      },
+      {
+        "inputType": "replaceContent",
+        "data": "x",
+        "rangeOffset": 0,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "edit": {
+          "kind": "replaceAll",
+          "group": 18,
+          "replacementSource": "typed"
+        },
+        "type": "contentChange",
+        "sequence": 26,
+        "timestamp": 6100,
+        "previousHash": "8f3ade3c195cd23a0f1707fba1adcff79ae33df6a1d9035d2a6f99fff967a81f",
+        "hash": "47beb7159818c466794718ada6054065ac75f1195e6b6acbe3434221f7d25467"
+      },
+      {
+        "inputType": "historyUndo",
+        "data": "a",
+        "rangeOffset": 14,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 9,
+          "endLineNumber": 2,
+          "endColumn": 10
+        },
+        "edit": {
+          "kind": "undo",
+          "group": 19,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 27,
+        "timestamp": 7000,
+        "previousHash": "47beb7159818c466794718ada6054065ac75f1195e6b6acbe3434221f7d25467",
+        "hash": "bb0462f50188f252176a2df6060116d5dc9e697c788e5fbba2fb1604445d929f"
+      },
+      {
+        "inputType": "historyUndo",
+        "data": "a",
+        "rangeOffset": 10,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 2,
+          "startColumn": 5,
+          "endLineNumber": 2,
+          "endColumn": 6
+        },
+        "edit": {
+          "kind": "undo",
+          "group": 19,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 28,
+        "timestamp": 7000,
+        "previousHash": "bb0462f50188f252176a2df6060116d5dc9e697c788e5fbba2fb1604445d929f",
+        "hash": "f5b93be6e400b93f3592a3dfc2842a14a9a9cfe087ff5cb97655538e96315a8f"
+      },
+      {
+        "inputType": "historyUndo",
+        "data": "a",
+        "rangeOffset": 0,
+        "rangeLength": 1,
+        "range": {
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "edit": {
+          "kind": "undo",
+          "group": 19,
+          "replacementSource": null
+        },
+        "type": "contentChange",
+        "sequence": 29,
+        "timestamp": 7000,
+        "previousHash": "f5b93be6e400b93f3592a3dfc2842a14a9a9cfe087ff5cb97655538e96315a8f",
+        "hash": "9fe4a30c8e5b09e9b1db9529492ee6cbef7fafc1c0b85d22f565c2d3c5b7e7c3"
+      },
+      {
+        "inputType": null,
+        "data": {
+          "verified": false,
+          "score": 0,
+          "action": "export_proof",
+          "timestamp": "2026-12-20T00:00:00.000Z",
+          "hostname": "typedcode.dev",
+          "signature": "unsigned",
+          "success": false
+        },
+        "rangeOffset": null,
+        "rangeLength": null,
+        "range": null,
+        "edit": null,
+        "type": "preExportAttestation",
+        "sequence": 30,
+        "timestamp": 8200,
+        "previousHash": "9fe4a30c8e5b09e9b1db9529492ee6cbef7fafc1c0b85d22f565c2d3c5b7e7c3",
+        "hash": "3ccb24654ee6d7d54571f26a906cf7b768a15451df6f074bdd44f5c48375a212"
+      }
+    ]
+  },
+  "fingerprint": {
+    "hash": "3a2fa0b7d9d50e1f5c27adcc5cfc14a3fe5de8fdf71c3205d7c48594fec54429",
+    "components": {
+      "userAgent": "TypedCode frozen typing-proof@2 fixture",
+      "language": "ja",
+      "languages": ["ja", "en"],
+      "platform": "FixtureOS",
+      "hardwareConcurrency": 8,
+      "deviceMemory": 8,
+      "screen": {
+        "width": 1440,
+        "height": 900,
+        "availWidth": 1440,
+        "availHeight": 860,
+        "colorDepth": 24,
+        "pixelDepth": 24,
+        "devicePixelRatio": 2
+      },
+      "timezone": "Asia/Tokyo",
+      "timezoneOffset": -540,
+      "canvas": "frozen-fixture",
+      "webgl": {
+        "vendor": "frozen-fixture",
+        "renderer": "frozen-fixture"
+      },
+      "fonts": ["Arial"],
+      "cookieEnabled": true,
+      "doNotTrack": "unspecified",
+      "maxTouchPoints": 0
+    }
+  },
+  "metadata": {
+    "userAgent": "TypedCode typing-proof@2 fixture",
+    "timestamp": "2026-12-01T00:00:00.000Z",
+    "isPureTyping": true
+  },
+  "checkpoints": [
+    {
+      "eventIndex": 30,
+      "hash": "3ccb24654ee6d7d54571f26a906cf7b768a15451df6f074bdd44f5c48375a212",
+      "timestamp": 8200,
+      "contentHash": "515406db6515ecaf6659bac72aa81203887be0be74c6d1307c9fc2ccd3f975fb"
+    }
+  ],
+  "content": "a = 2\nb = a + a",
+  "filename": "main.py"
+}

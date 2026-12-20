@@ -1,5 +1,5 @@
 /**
- * typing-proof@1 の proof を verify (web) の検証経路が、verify-cli と同じ判定で検証する (#934 / #916 D2)。
+ * typing-proof@1 と typing-proof@2 の proof を verify (web) の検証経路が、verify-cli と同じ判定で検証する (#934 / #916 D2 / #1141)。
  *
  * shared の凍結 proof (読むだけ。作り直さない) を「verify (web) の `runProofVerification`」と「verify-cli の `verifyProof`」に通し、
  * 総合判定・各検査・三層保証 (時刻の層と post-hoc の照合を含む。#939)・束縛・仕様と言語の履歴が一致することを固定する。exam 以外の写しは
@@ -36,6 +36,8 @@ import { projectSpecResult as projectCliSpecResult } from '../../../../verify-cl
 import { verifyProof } from '../../../../verify-cli/src/verify.js';
 import { projectSpecResult as projectWebSpecResult } from '../specResult.js';
 import { buildSamplePackage, makeExamAuthority } from '../../../../shared/src/__tests__/fixtures/examFixtures.js';
+import { createV1TestKeys } from '../../../../shared/src/__tests__/fixtures/typingProofV1Fixtures.js';
+import { V2Recorder, examFixtureV2 } from '../../../../shared/src/__tests__/fixtures/typingProofV2Fixtures.js';
 import {
   buildPostHocV1Fixture,
   type PostHocV1Fixture,
@@ -65,6 +67,8 @@ const load = (name: FrozenName): ProofFile => loadFrozen<ProofFile>(`${name}.pro
 const EVALUATION_TIME = loadFrozen<{ evaluationTime: string }>('expected.json').evaluationTime;
 const CHECKPOINT_KEYS = [loadFrozen<CheckpointPublicKey>('checkpoint-key.json')];
 const EXAM_KEYS = [loadFrozen<ExamAuthorityKey>('exam-authority-key.json')];
+/** typing-proof@2 の凍結 proof (#1141) の鍵 */
+const V2_CHECKPOINT_KEYS = [loadFrozen<CheckpointPublicKey>('../typing-proof-2/checkpoint-key.json')];
 
 type Mode = 'full' | 'fast';
 
@@ -73,9 +77,11 @@ interface Options {
   keys?: boolean;
   /** 署名 cp と token の鍵を凍結 proof の鍵の代わりに使う (post-hoc の fixture のテスト鍵) */
   checkpointKeys?: CheckpointPublicKey[];
+  /** 問題パッケージの鍵を凍結 proof の鍵の代わりに使う */
+  examKeys?: ExamAuthorityKey[];
   /** legacy の `.tcexam` の manifest (新仕様の proof には束縛できない) */
   manifest?: ExamPackageManifest;
-  /** `exam-package@1` のファイルを JSON.parse した値 (verify-cli の `--exam-package` に渡るものと同じ) */
+  /** `exam-package@1` (か `@2`) のファイルを JSON.parse した値 (verify-cli の `--exam-package` に渡るものと同じ) */
   examPackageV1?: unknown;
   /** staging の鍵を時刻証拠に数えるか (#987)。web は staging ビルドの値、CLI は `--allow-staging-keys` */
   trustStagingKeys?: boolean;
@@ -115,7 +121,10 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     evaluationTime: EVALUATION_TIME,
     ...(options.keys === false
       ? {}
-      : { signedCheckpointKeyRegistry: options.checkpointKeys ?? CHECKPOINT_KEYS, examAuthorityRegistry: EXAM_KEYS }),
+      : {
+          signedCheckpointKeyRegistry: options.checkpointKeys ?? CHECKPOINT_KEYS,
+          examAuthorityRegistry: options.examKeys ?? EXAM_KEYS,
+        }),
     ...(options.manifest ? { manifest: options.manifest } : {}),
     ...(options.trustStagingKeys !== undefined ? { trustStagingKeys: options.trustStagingKeys } : {}),
     ...(options.examPackageV1 !== undefined ? { examPackageV1: options.examPackageV1 } : {}),
@@ -158,7 +167,11 @@ async function expectSdkAgreesWithCli(
     trust:
       options.keys === false
         ? official
-        : { ...official, checkpointKeys: options.checkpointKeys ?? CHECKPOINT_KEYS, examAuthorityKeys: EXAM_KEYS },
+        : {
+            ...official,
+            checkpointKeys: options.checkpointKeys ?? CHECKPOINT_KEYS,
+            examAuthorityKeys: options.examKeys ?? EXAM_KEYS,
+          },
     evaluationTime: EVALUATION_TIME,
     mode,
     examPackage: options.examPackageV1 ?? options.manifest ?? options.examPackage,
@@ -177,7 +190,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
       ? {}
       : {
           signedCheckpointKeyRegistry: options.checkpointKeys ?? CHECKPOINT_KEYS,
-          examAuthorityKeyRegistry: EXAM_KEYS,
+          examAuthorityKeyRegistry: options.examKeys ?? EXAM_KEYS,
         }),
     ...(options.manifest ? { examPackage: options.manifest } : {}),
     allowStagingKeys: options.trustStagingKeys,
@@ -416,7 +429,7 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
 
   it('fails an unregistered specVersion as unsupported, instead of falling back to the legacy rules', async () => {
     const proof = load('casual') as ProofFile & { specVersion: number };
-    proof.specVersion = 2;
+    proof.specVersion = 3;
     const web = await runProofVerification(proof, { mode: 'fast', evaluationTime: EVALUATION_TIME });
     const cli = await verifyProof(proof, { mode: 'fast', evaluationTime: EVALUATION_TIME });
 
@@ -523,6 +536,58 @@ describe('the exam-package@1 file given for an exam proof (#941)', () => {
     expect(web.exam?.packageProvided).toBe(true);
     expect(web.exam?.binding?.valid).toBe(false);
     expect(cli.exam?.binding?.valid).toBe(false);
+  });
+});
+
+describe('a typing-proof@2 proof (#1141)', () => {
+  const loadV2 = (name: 'casual' | 'session') => loadFrozen<ProofFile>(`../typing-proof-2/${name}.proof.json`);
+
+  it.each<['casual' | 'session', Mode, string]>([
+    ['casual', 'fast', 'unanchored'],
+    ['casual', 'full', 'unanchored'],
+    ['session', 'fast', 'anchored'],
+    ['session', 'full', 'anchored'],
+  ])('is proven for the frozen %s proof in %s mode, exactly like verify-cli', async (name, mode, temporal) => {
+    const { web, cli } = await bothConclusions(loadV2(name), mode, { checkpointKeys: V2_CHECKPOINT_KEYS });
+
+    expect(web).toEqual(cli);
+    expect([web.valid, web.spec, web.integrity, web.temporal]).toEqual([true, 'typing-proof@2', 'proven', temporal]);
+  });
+
+  it('raises no warning about skipped PoSW in fast mode, unlike a typing-proof@1 proof (control)', async () => {
+    const poswIssues = async (proof: ProofFile) => {
+      const result = await runProofVerification(proof, { mode: 'fast', evaluationTime: EVALUATION_TIME });
+      return TrustCalculator.calculate(result, undefined).issues.filter((issue) => issue.component === 'posw').length;
+    };
+
+    expect([await poswIssues(loadV2('casual')), await poswIssues(load('casual'))]).toEqual([0, 1]);
+  });
+
+  it('is rejected when the kind of one edit is rewritten, exactly like verify-cli', async () => {
+    const proof = loadV2('session');
+    const edited = proof.proof.events.find((event) => event.type === 'contentChange') as unknown as {
+      edit: { kind: string };
+    };
+    edited.edit.kind = 'paste';
+    const { web, cli } = await bothConclusions(proof, 'fast', { checkpointKeys: V2_CHECKPOINT_KEYS });
+
+    expect(web).toEqual(cli);
+    expect([web.valid, web.chainValid]).toEqual([false, false]);
+  });
+
+  it('is bound to its exam-package@2, exactly like verify-cli', async () => {
+    const keys = await createV1TestKeys();
+    const { file, exam } = await examFixtureV2(keys);
+    const recorder = new V2Recorder({ exam });
+    recorder.language('c');
+    const proof = recorder.type('int x;\n').exportProof() as unknown as ProofFile;
+    const { web, cli } = await bothConclusions(proof, 'fast', {
+      examPackageV1: file,
+      examKeys: [keys.examAuthorityEntry],
+    });
+
+    expect(web).toEqual(cli);
+    expect([web.valid, web.examBindingValid, web.integrity, web.temporal]).toEqual([true, true, 'proven', 'exam-t0']);
   });
 });
 
