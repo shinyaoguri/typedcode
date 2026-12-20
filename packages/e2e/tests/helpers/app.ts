@@ -538,8 +538,8 @@ export interface EditorSnapshotTab {
   totalEvents: number;
   pendingCount: number;
   currentHash: string | null;
-  /** タブの記録の仕様 (#937。既定は typing-proof@1、dev の上書きか切り替えより前のタブだけが legacy) */
-  proofSpec: 'legacy' | 'typing-proof@1';
+  /** タブの記録の仕様 (#937。既定は typing-proof@1、legacy と typing-proof@2 は dev の上書きか、その形式の試験) */
+  proofSpec: 'legacy' | 'typing-proof@1' | 'typing-proof@2';
 }
 
 /** `__tcTestSnapshot` の戻り値 (editor の `core/stateContract.ts` の `TestSnapshot`)。 */
