@@ -87,3 +87,45 @@
   background: var(--bg-tertiary, rgba(255, 255, 255, 0.03));
   white-space: pre-wrap;
 }
+
+/* RecordedOperationsCard (#1145) — typing-proof@2 で増えた記録。数の枠・一覧・ジャンプはプロセス要約のものを使う */
+
+.recorded-operations-note {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-secondary, #9da5b4);
+}
+
+.recorded-operation {
+  align-items: flex-start;
+}
+
+.recorded-operation .process-moment-kind {
+  flex-shrink: 0;
+}
+
+.recorded-operation .process-moment-jump {
+  flex-shrink: 0;
+}
+
+.recorded-operation-body {
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* 利用者が入れた文字列。改行と空白をそのまま見せ、文字の向きの指定 (RTL) を周りの文へ広げない */
+.recorded-text {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-tertiary, rgba(255, 255, 255, 0.06));
+  font-family: var(--font-mono, monospace);
+  white-space: pre-wrap;
+  unicode-bidi: isolate;
+}
+
+/* 1 行に収まらない値 (理由の内訳など) は、値の側で折り返す */
+#card-recorded-operations .result-row-value {
+  text-align: right;
+  overflow-wrap: anywhere;
+}

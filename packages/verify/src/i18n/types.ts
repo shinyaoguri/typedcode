@@ -1,3 +1,5 @@
+import type { AvailableRecordedOperations, RecordedEnvironmentProbe, RecordedSearch } from '@typedcode/shared';
+
 /**
  * Translation keys for Verify application
  */
@@ -477,6 +479,45 @@ export interface VerifyTranslationKeys {
     kindLargestInsertion: string;
     kindFocusBurst: string;
     kindExternalInput: string;
+  };
+
+  // 操作の記録 (typing-proof@2 で増えた記録。#1145)。内部の名前 (`edit.kind` など) は画面に出さず、この表の言葉で出す
+  operations: {
+    title: string;
+    editCauses: string;
+    replacementSources: string;
+    findReplace: string;
+    others: string;
+    screenshotFailures: string;
+    lastProbe: string;
+    /** この版では記録しない (0 件ではない) */
+    notRecordedBySpec: string;
+    /** 検査を通らなかったので中身を出さない */
+    chainCheckFailed: string;
+    /** 記録する版だが、記録が無い */
+    noRecord: string;
+    badgeNotRecorded: string;
+    badgeNotShown: string;
+    badgeGaps: string;
+    edits: string;
+    insertedChars: string;
+    times: string;
+    matchCount: string;
+    matchCountUnknown: string;
+    unrecorded: string;
+    truncated: string;
+    empty: string;
+    sinceStart: string;
+    optionRegex: string;
+    optionMatchCase: string;
+    optionWholeWord: string;
+    optionPreserveCase: string;
+    action: { search: string; replace: string };
+    kinds: Record<AvailableRecordedOperations['editCauses'][number]['kind'], string>;
+    sources: Record<RecordedSearch['querySource'], string>;
+    failureReasons: Record<AvailableRecordedOperations['screenshotFailures']['reasons'][number]['reason'], string>;
+    probeTriggers: Record<RecordedEnvironmentProbe['trigger'], string>;
+    probeStatuses: Record<RecordedEnvironmentProbe['status'], string>;
   };
 
   // 三層保証語彙 (ADR-0020)

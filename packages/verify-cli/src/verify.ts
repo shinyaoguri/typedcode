@@ -8,6 +8,7 @@ import {
   deriveAssurance,
   summarizeAnalysisForAssurance,
   summarizeProcess,
+  summarizeRecordedOperations,
   normalizeProofLanguage,
   type ExamAuthorityKey,
   type SpecId,
@@ -20,6 +21,7 @@ import {
   type AnalysisReport,
   type AssuranceResult,
   type ProcessSummary,
+  type RecordedOperations,
   type ExamBindingVerificationResult,
   type ScreenshotVerificationSummary,
   type CheckpointPublicKey,
@@ -134,6 +136,11 @@ export interface CLIVerificationResult {
   assurance: AssuranceResult;
   /** プロセス要約 (Phase 8 W3)。制作過程の中立な記述。 */
   processSummary: ProcessSummary;
+  /**
+   * typing-proof@2 で増えた記録の要約 (#1145。shared の `summarizeRecordedOperations` の値そのもの)。検査を実施していない
+   * proof には付かない。**検索語と置換の文字列を含む**ので、Tier A・S のバンドル (ADR-0024) には渡さない。
+   */
+  recordedOperations?: RecordedOperations;
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
   /**
@@ -369,6 +376,11 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
   // 流し込める (#248 / #266)。allowlist に落として渡す。
   const language = normalizeProofLanguage(proof.language);
   const processSummary = summarizeProcess(events);
+  const recordedOperations = summarizeRecordedOperations({
+    verification: specResult,
+    chainValid: result.chainValid,
+    events,
+  });
 
   // 判定に効く値 (exit code を決める valid、および三層保証の integrity / authenticity の入力) は
   // **ここまでですべて確定している**。分析層より後に読むのは `analysis` だけ、という並びを保つこと。
@@ -480,6 +492,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     analysis,
     assurance,
     processSummary,
+    ...(recordedOperations ? { recordedOperations } : {}),
     exam,
     support,
     screenshots: options.screenshotSummary,
