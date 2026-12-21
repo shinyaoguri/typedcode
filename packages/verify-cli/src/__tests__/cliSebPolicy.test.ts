@@ -2,7 +2,7 @@
  * SEB の要件 `--require-seb` (#1053 / ADR-0064) を実プロセスの終了コードと出力で固定する。
  *
  * 実プロセスには鍵を注入する口が無いので、鍵の要らない proof だけで見る。鍵が要る結果 (一致・Config Key が合わない・
- * 束縛を確かめた問題パッケージ) は `sebPolicy.test.ts` (同一プロセス) と e2e の `seb-evidence.spec.ts` (tsx で鍵を差し替える) が見る。
+ * 束縛を確かめた問題パッケージ) は verify の `cliSebRequirement.test.ts` (同一プロセス) と e2e の `seb-evidence.spec.ts` (tsx で鍵を差し替える) が見る。
  */
 
 import { mkdtempSync, readFileSync } from 'node:fs';

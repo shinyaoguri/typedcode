@@ -1,7 +1,10 @@
 /**
- * SEB の要件 `--require-seb` (#1053 / ADR-0064) を `verifyProof` の戻り値で固定する (同一プロセス)。
+ * verify-cli の SEB の要件 `--require-seb` (#1053 / ADR-0064) を、verify-cli の `verifyProof` の戻り値で固定する (同一プロセス)。
  *
- * 実プロセスの終了コードと出力は `cliSebPolicy.test.ts`、照合の規則は shared の `sebEvidence.test.ts`。ここは合流の規則を見る:
+ * verify-cli のテストだが、ここに置く: SEB の記録を持つ提出物は shared のテスト用の記録器 (`typingProofV2Fixtures.ts`) で作り、
+ * それは verify-cli の `rootDir` の外で import できない (`examLanguageParity.test.ts` と同じ事情)。
+ *
+ * 実プロセスの終了コードと出力は verify-cli の `cliSebPolicy.test.ts`、照合の規則は shared の `sebEvidence.test.ts`。ここは合流の規則を見る:
  * - 要件を立てなければ `policy` も結果の形も変えない
  * - 一致以外は `policy.violations` に足され、`valid` だけを落とす (`integrityValid` と Integrity は落とさない)
  * - 問題束縛に落ちた proof は受理ポリシーを評価しない。照合できなかった理由は `seb` に残る
@@ -10,9 +13,9 @@
 
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createV1TestKeys } from '../../../shared/src/__tests__/fixtures/typingProofV1Fixtures.js';
-import { V2Recorder, examFixtureV2 } from '../../../shared/src/__tests__/fixtures/typingProofV2Fixtures.js';
-import { verifyProof, type ProofFile, type VerifyProofOptions } from '../verify.js';
+import { createV1TestKeys } from '../../../../shared/src/__tests__/fixtures/typingProofV1Fixtures.js';
+import { V2Recorder, examFixtureV2 } from '../../../../shared/src/__tests__/fixtures/typingProofV2Fixtures.js';
+import { verifyProof, type ProofFile, type VerifyProofOptions } from '../../../../verify-cli/src/verify.js';
 
 const SEB_URL = 'https://typedcode.dev/seb/w/exam/v2-exam?sebNonce=cli';
 const CONFIG_KEY = 'a'.repeat(64);
