@@ -12,7 +12,7 @@ export const en: TranslationKeys = {
 
   beta: {
     badge: 'BETA',
-    message: 'Trial version. Use the stable version for coursework you submit.',
+    message: 'Trial version. Make the problems you hand out for classes and exams in the stable version.',
     openStable: 'Open the stable version',
   },
 

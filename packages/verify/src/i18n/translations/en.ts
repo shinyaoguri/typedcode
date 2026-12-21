@@ -23,7 +23,7 @@ export const en: VerifyTranslationKeys = {
 
   beta: {
     badge: 'BETA',
-    message: 'Trial version. Use the stable version for coursework you submit.',
+    message: 'Trial version. Use the stable version for official grading.',
     openStable: 'Open the stable version',
   },
 
