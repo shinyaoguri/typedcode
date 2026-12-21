@@ -341,9 +341,16 @@ export class TabManager {
    * 既定は消さない側
    */
   private closedTabPolicy: ClosedTabPolicy = 'archive';
-  /** 復元中フラグ。復元時に switchTab が発火する合成スイッチイベントを
-   *  IndexedDB に二重永続化しないために使う。 */
+  /**
+   * 保存先からの復元中 (sessionStorage の V1・V2 と IndexedDB。`whileRestoring`)。タブを一覧に入れ始めてから、タブ切り替えの
+   * 履歴と開いていたタブを戻し終えるまで true。この間は次の 2 つをする:
+   * - 復元の最後の `switchTab` (開いていたタブに合わせる合成の切り替え) を履歴に足さない (#284 e5。足すとリロードのたびに溜まる)
+   * - 保存の要求を書かずに覚えておく (`saveRequestedWhileRestoring`。#1263)。一覧が途中までの間に保存すると、sessionStorage と
+   *   IndexedDB に途中までのタブの並びが残り、その後の再読み込みで残りのタブが出なくなる
+   */
   private isRestoring = false;
+  /** 復元中に保存を求められたか (#1263)。復元が終わったら (例外で抜けても) 1 回だけ保存する */
+  private saveRequestedWhileRestoring = false;
   private fingerprint: string | null = null;
   private fingerprintComponents: FingerprintComponents | null = null;
   /**
@@ -1778,6 +1785,13 @@ export class TabManager {
   saveToStorageSync(): void {
     debugLog('[TabManager] saveToStorageSync called');
 
+    // 復元の途中に離れるときは書かない (#1263)。書くと、途中までのタブの並びで次の復元が始まる。sessionStorage には
+    // 復元を始める前の状態が残っている。離脱をやめたときのために、要求は覚えておく
+    if (this.isRestoring) {
+      this.saveRequestedWhileRestoring = true;
+      return;
+    }
+
     // デバウンスタイマーがあればキャンセル
     if (this.saveDebounceTimer) {
       clearTimeout(this.saveDebounceTimer);
@@ -1805,6 +1819,11 @@ export class TabManager {
    */
   saveToStorage(): void {
     if (this.persistenceSuspended) return;
+    // 復元の途中は書かずに覚えておく (#1263)。全タブを一覧に入れ終えたら `whileRestoring` が 1 回だけ頼み直す
+    if (this.isRestoring) {
+      this.saveRequestedWhileRestoring = true;
+      return;
+    }
 
     // 次の保存が必要であることをマーク
     this.needsSave = true;
@@ -2373,6 +2392,24 @@ export class TabManager {
   }
 
   /**
+   * 保存先からタブを戻す処理を、復元中 (`isRestoring`) として走らせる (#1263)。その間に求められた保存は、終わってから
+   * 1 回だけ頼む (デバウンスの保存なので、最後の `switchTab` の分とも 1 回にまとまる)。
+   * 例外で抜けても頼む: 署名の付与や cp の作成が求めた保存を捨てると、署名の前の状態で復元されうる (#654)
+   */
+  private async whileRestoring<T>(restore: () => Promise<T>): Promise<T> {
+    this.isRestoring = true;
+    try {
+      return await restore();
+    } finally {
+      this.isRestoring = false;
+      if (this.saveRequestedWhileRestoring) {
+        this.saveRequestedWhileRestoring = false;
+        this.saveToStorage();
+      }
+    }
+  }
+
+  /**
    * sessionStorageから読み込み
    * V1フォーマット: eventsあり（従来形式）
    * V2フォーマット: eventsなし（軽量版）→ IndexedDBからevents取得
@@ -2397,11 +2434,11 @@ export class TabManager {
       if (rawStorage.version === 1) {
         // V1: 従来形式（eventsあり）→ そのまま読み込み、次回保存でV2に移行
         debugLog('[TabManager] Loading V1 format (will migrate to V2 on next save)');
-        return await this.loadFromStorageV1(rawStorage);
+        return await this.whileRestoring(() => this.loadFromStorageV1(rawStorage));
       } else if (rawStorage.version === 2) {
         // V2: 軽量形式（eventsなし）→ IndexedDBからevents取得
         debugLog('[TabManager] Loading V2 format (lightweight)');
-        return await this.loadFromStorageV2(rawStorage);
+        return await this.whileRestoring(() => this.loadFromStorageV2(rawStorage));
       } else {
         console.warn(`[TabManager] Unknown storage version: ${rawStorage.version}`);
         sessionStorage.removeItem(tabsKey());
@@ -2415,7 +2452,7 @@ export class TabManager {
 
   /**
    * V1フォーマット（従来形式）からの読み込み
-   * eventsがsessionStorageに含まれている
+   * eventsがsessionStorageに含まれている。復元中 (`whileRestoring`) として呼ぶ
    * @private
    */
   private async loadFromStorageV1(rawStorage: MultiTabStorage): Promise<boolean> {
@@ -2479,17 +2516,12 @@ export class TabManager {
     // タブ切り替え履歴を復元 (V1 の控えは sessionId を持たないので、今のセッションの履歴を IndexedDB から読む。#891)
     this.tabSwitches = await this.tabSwitchesForCurrentSession(undefined, rawStorage.tabSwitches);
 
-    // アクティブタブを復元 (復元中フラグ: 合成スイッチを IndexedDB に再保存しない)
-    this.isRestoring = true;
-    try {
-      if (rawStorage.activeTabId && this.tabs.has(rawStorage.activeTabId)) {
-        await this.switchTab(rawStorage.activeTabId);
-      } else if (this.tabs.size > 0) {
-        const firstTabId = Array.from(this.tabs.keys())[0]!;
-        await this.switchTab(firstTabId);
-      }
-    } finally {
-      this.isRestoring = false;
+    // アクティブタブを復元 (復元中なので、合成スイッチを履歴に足さない)
+    if (rawStorage.activeTabId && this.tabs.has(rawStorage.activeTabId)) {
+      await this.switchTab(rawStorage.activeTabId);
+    } else if (this.tabs.size > 0) {
+      const firstTabId = Array.from(this.tabs.keys())[0]!;
+      await this.switchTab(firstTabId);
     }
 
     debugLog('[TabManager] V1 format loaded, will migrate to V2 on next save');
@@ -2498,7 +2530,7 @@ export class TabManager {
 
   /**
    * V2フォーマット（軽量版）からの読み込み
-   * eventsはIndexedDBから取得
+   * eventsはIndexedDBから取得。復元中 (`whileRestoring`) として呼ぶ
    * @private
    */
   private async loadFromStorageV2(storage: LightweightMultiTabStorage): Promise<boolean> {
@@ -2550,17 +2582,12 @@ export class TabManager {
     // タブ切り替え履歴を復元 (別のセッションの控えなら持ち越さない。#891)
     this.tabSwitches = await this.tabSwitchesForCurrentSession(storage.sessionId, storage.tabSwitches);
 
-    // アクティブタブを復元 (復元中フラグ: 合成スイッチを IndexedDB に再保存しない)
-    this.isRestoring = true;
-    try {
-      if (storage.activeTabId && this.tabs.has(storage.activeTabId)) {
-        await this.switchTab(storage.activeTabId);
-      } else if (this.tabs.size > 0) {
-        const firstTabId = Array.from(this.tabs.keys())[0]!;
-        await this.switchTab(firstTabId);
-      }
-    } finally {
-      this.isRestoring = false;
+    // アクティブタブを復元 (復元中なので、合成スイッチを履歴に足さない)
+    if (storage.activeTabId && this.tabs.has(storage.activeTabId)) {
+      await this.switchTab(storage.activeTabId);
+    } else if (this.tabs.size > 0) {
+      const firstTabId = Array.from(this.tabs.keys())[0]!;
+      await this.switchTab(firstTabId);
     }
 
     return true;
@@ -2592,9 +2619,19 @@ export class TabManager {
 
   /**
    * IndexedDBからセッションを復旧
-   * ブラウザタブを閉じた後の復旧に使用
+   * ブラウザタブを閉じた後の復旧に使用。復元中 (`whileRestoring`) として走る
    */
   async loadFromIndexedDB(
+    sessionId: string,
+    fingerprintHash?: string,
+    fingerprintComponents?: FingerprintComponents
+  ): Promise<boolean> {
+    return this.whileRestoring(() =>
+      this.restoreSessionFromIndexedDB(sessionId, fingerprintHash, fingerprintComponents)
+    );
+  }
+
+  private async restoreSessionFromIndexedDB(
     sessionId: string,
     fingerprintHash?: string,
     fingerprintComponents?: FingerprintComponents
@@ -2650,17 +2687,12 @@ export class TabManager {
       // タブ切り替え履歴を復元
       this.tabSwitches = await this.sessionService.getTabSwitches(sessionId);
 
-      // アクティブタブを復元 (復元中フラグ: 合成スイッチを IndexedDB に再保存しない)
-      this.isRestoring = true;
-      try {
-        if (activeTabId && this.tabs.has(activeTabId)) {
-          await this.switchTab(activeTabId);
-        } else if (this.tabs.size > 0) {
-          const firstTabId = Array.from(this.tabs.keys())[0]!;
-          await this.switchTab(firstTabId);
-        }
-      } finally {
-        this.isRestoring = false;
+      // アクティブタブを復元 (復元中なので、合成スイッチを履歴に足さない)
+      if (activeTabId && this.tabs.has(activeTabId)) {
+        await this.switchTab(activeTabId);
+      } else if (this.tabs.size > 0) {
+        const firstTabId = Array.from(this.tabs.keys())[0]!;
+        await this.switchTab(firstTabId);
       }
 
       debugLog('[TabManager] Session restored from IndexedDB, tabs:', this.tabs.size);
