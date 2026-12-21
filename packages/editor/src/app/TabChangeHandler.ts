@@ -39,6 +39,8 @@ export function handleTabChange(ctx: AppContext, tab: TabInfo): void {
   ctx.runtime.updateIndicator(tab.language);
   ctx.runArgsButton?.refresh();
   ctx.programSourcesButton?.refresh();
+  // 授業の教材と生成物 (ADR-0715) はアクティブなタブの問題のものを見せる
+  ctx.classRunFiles?.refresh();
 
   if (ctx.logViewer && ctx.tabManager) {
     const activeTab = ctx.tabManager.getActiveTab();

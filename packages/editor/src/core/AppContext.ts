@@ -36,6 +36,7 @@ import type { ProofStatusDisplay } from '../ui/components/ProofStatusDisplay.js'
 import type { SettingsDropdown } from '../ui/components/SettingsDropdown.js';
 import type { MainMenuDropdown } from '../ui/components/MainMenuDropdown.js';
 import type { TerminalPanel } from '../ui/components/TerminalPanel.js';
+import type { ClassRunFiles } from '../execution/ClassRunFiles.js';
 import type { ProgramSourcesButton } from '../ui/components/ProgramSourcesButton.js';
 import type { RunArgsButton } from '../ui/components/RunArgsButton.js';
 import type { ProblemPanel } from '../ui/components/ProblemPanel.js';
@@ -107,6 +108,11 @@ export interface AppContext {
    * タブの切替・タブの更新の通知 (改名・言語の変更・閉じる・並べ替え)・言語の選択・全タブを閉じたときに refresh する
    */
   programSourcesButton?: ProgramSourcesButton;
+  /**
+   * 授業・課題の教材を実行に渡し、生成物をタブごとに持つもの (ADR-0715 / #1257)。配布物の作業スペースでだけ置く。
+   * タブの切替・タブの更新の通知・全タブを閉じたとき・問題を開いた後に refresh する
+   */
+  classRunFiles?: ClassRunFiles;
   /** 試験モードの問題表示パネル (ADR-0006: 復号した問題本文の表示 + ログ DL を担う) */
   problemPanel: ProblemPanel;
   /** 試験モードのフルスクリーン追跡・警告バナー (ADR-0008) */

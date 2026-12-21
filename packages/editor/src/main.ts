@@ -35,7 +35,6 @@ import {
   type ExamBundleProblem,
   type ExamPackageManifest,
   type HumanAttestationEventData,
-  type ClassPackage,
   type RecordEventInput,
 } from '@typedcode/shared';
 import {
@@ -114,6 +113,10 @@ import { ClangLoadingOverlay } from './ui/components/ClangLoadingOverlay.js';
 import { RunArgsStore } from './services/RunArgsStore.js';
 import { RunFilesButton } from './ui/components/RunFilesButton.js';
 import { RunFiles, runOutputMessage } from './execution/RunFiles.js';
+import { ClassRunFiles, prepareClassRun } from './execution/ClassRunFiles.js';
+import { classMaterialsUnavailableMessage } from './execution/classMaterialsMessage.js';
+import { ClassMaterialStore } from './services/ClassMaterialStore.js';
+import type { ClassProblems } from './services/classMaterials.js';
 import { ProgramSourcesButton } from './ui/components/ProgramSourcesButton.js';
 import { ProgramSourcesStore } from './services/ProgramSourcesStore.js';
 import { resolveProgramSources } from './execution/programSources.js';
@@ -135,7 +138,12 @@ import { ClassPolicyStore } from './services/ClassPolicyStore.js';
 import { PendingClassPackageStore } from './services/PendingClassPackageStore.js';
 import { PendingExamPackageStore, type PickedExamPackage } from './services/PendingExamPackageStore.js';
 import { sealedExamPackageRequiresSeb, type SealedExamPackage } from './services/sealedExamPackage.js';
-import { moveToClassWorkspace, openClassProblems } from './app/classWorkspace.js';
+import {
+  ClassMaterialIndexError,
+  moveToClassWorkspace,
+  openClassProblems,
+  storeClassMaterialsHere,
+} from './app/classWorkspace.js';
 import {
   examRequiresSeb,
   hasExamLeftAtEntry,
@@ -630,6 +638,8 @@ async function initializeTabManager(
     }
     // 一緒にコンパイルするタブ (#713) の数と押せるかは、ほかのタブの改名・言語の変更・閉じるでも変わる
     ctx.programSourcesButton?.refresh();
+    // 閉じたタブの授業の生成物を捨てる (ADR-0715)
+    ctx.classRunFiles?.refresh();
   });
 
   ctx.tabManager.setOnVerification(() => {
@@ -907,6 +917,20 @@ function initializeTerminal(): void {
   }
 }
 
+/**
+ * 授業・課題の教材を実行に渡すもの (ADR-0715 / #1257)。タブの ID から問題を引き (結び付けの無い前からのタブは
+ * ファイル名から)、その問題の教材の中身をこの作業スペースの IndexedDB から読む
+ */
+function createClassRunFiles(): ClassRunFiles {
+  const tabOf = (tab: TabState | null) => (tab ? { id: tab.id, filename: tab.filename, language: tab.language } : null);
+  return new ClassRunFiles({
+    materialsOfTab: (tab) => ClassProblemStore.materialsOfTab(tab),
+    readMaterial: (sha256) => ClassMaterialStore.get(sha256),
+    getTab: (tabId) => tabOf(ctx.tabManager?.getTab(tabId) ?? null),
+    getActiveTab: () => tabOf(ctx.tabManager?.getActiveTab() ?? null),
+  });
+}
+
 function initializeCodeExecution(): void {
   const runCodeBtn = document.getElementById('run-code-btn');
   const stopCodeBtn = document.getElementById('stop-code-btn');
@@ -949,6 +973,18 @@ function initializeCodeExecution(): void {
     });
   }
 
+  // 授業・課題の教材 (ADR-0715 / #1257)。配布物の作業スペースだけ (教材は作業スペースの IndexedDB にしか無い)。
+  // アクティブなタブの問題に教材があるときだけボタンを出し、教材の無い問題の実行は従来のまま
+  const classRunFiles = editorLocation.classWorkspace ? createClassRunFiles() : null;
+  ctx.classRunFiles = classRunFiles ?? undefined;
+  if (classRunFiles && runFilesBtn) {
+    new RunFilesButton(runFilesBtn, {
+      files: classRunFiles,
+      getActiveLanguage: () => ctx.tabManager?.getActiveTab()?.language ?? null,
+      download: downloadBlobAsFile,
+    });
+  }
+
   // 一緒にコンパイルするファイル (#713)。自由利用だけで、それ以外ではボタンを出さず、実行は単一ファイルのまま
   const programSourcesBtn = document.getElementById('program-sources-btn') as HTMLButtonElement | null;
   if (ctx.capabilities.programSources && programSourcesBtn) {
@@ -965,11 +1001,13 @@ function initializeCodeExecution(): void {
     return activeTab ? languagePolicyFor(ctx).isAllowed(activeTab, language) : false;
   });
   ctx.codeExecution.setCallbacks({
-    onRunStart: () => {
+    onRunStart: (ownerTabId) => {
       runCodeBtn?.classList.add('running');
       stopCodeBtn?.classList.remove('hidden');
       ctx.terminalPanel.show();
       runFiles?.beginRun();
+      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)
+      classRunFiles?.beginRun(ownerTabId);
     },
     onRunEnd: () => {
       runCodeBtn?.classList.remove('running');
@@ -1007,6 +1045,7 @@ function initializeCodeExecution(): void {
     onOutputFiles: (output, ownerTabId) => {
       const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
       runFiles?.receiveOutput(output, { tabId: ownerTabId, tabName: owner ? tabFullFilename(owner) : null });
+      classRunFiles?.receiveOutput(output, { tabId: ownerTabId, tabName: owner ? tabFullFilename(owner) : null });
       const message = runOutputMessage(output);
       if (message) ctx.terminal?.writeInfo(`${message}\n`);
     },
@@ -1015,7 +1054,16 @@ function initializeCodeExecution(): void {
   // 「実行」・Ctrl+Enter・取得の失敗の再試行 (#1069) はどれもここを通る (同じタブなら同じ集合 = #713 で走る)。
   // run を始める前に断ったときだけ false
   const runTab = async (tab: TabState): Promise<boolean> => {
-    const inputFiles = runFiles?.inputFilesFor(tab.language);
+    let inputFiles = runFiles?.inputFilesFor(tab.language);
+    // 授業の教材 (ADR-0715)。実行のたびに IndexedDB から読み、SHA-256 を確かめる。読めない・合わない教材があれば
+    // 実行せずに理由を知らせる (教材なしで走らせて、プログラムの失敗に見せない)。何も記録しない
+    if (classRunFiles) {
+      const prepared = await prepareClassRun(classRunFiles, tab, (issues) =>
+        showNotification(classMaterialsUnavailableMessage(issues), 'class-materials-unavailable')
+      );
+      if (!prepared) return false;
+      inputFiles = prepared.inputFiles;
+    }
     // 一緒にコンパイルするファイル (#713)。自由利用だけ。開始時に今あるタブを引き直して名前と内容を写す
     // (controller がさらに複製して固定する)。名前の検査に引っかかったら run を始めずに通知し、何も記録しない
     let program: ExecutionProgram | undefined;
@@ -1477,7 +1525,9 @@ async function runClassLoad(appCtx: AppContext): Promise<void> {
   const workspace = classWorkspaceFor(pkg.classId, policyForPackage(pkg.policy, editorLocation));
   if (!workspace) throw new Error('No workspace for this classId (ClassProblemLoader rejects such packages)');
   if (workspace.namespace === editorLocation.namespace) {
-    await showClassProblems(appCtx, pkg);
+    // 改訂版: 教材の中身を先にこの作業スペースの IndexedDB へ書く。書けなければ開かない (ADR-0715)
+    const problems = await storeClassMaterialsHere(pkg, workspace.namespace, { notify: showNotification });
+    if (problems) await showClassProblemsOrNotify(appCtx, problems);
     return;
   }
   await moveToClassWorkspace(appCtx, pkg, workspace, {
@@ -1488,9 +1538,29 @@ async function runClassLoad(appCtx: AppContext): Promise<void> {
 }
 
 /** 作業スペースの中で問題のタブを開き、エディタの表示をタブのある状態にする (ウェルカム画面からの取込を含む)。 */
-async function showClassProblems(appCtx: AppContext, pkg: ClassPackage): Promise<void> {
+/**
+ * 問題を開く。教材の対応 (ADR-0715) を書けなかったら、問題を開かずに知らせる (教材なしで実行させない。配布物を読み込み
+ * 直せば戻る)。起動時の受け取りで投げて起動の失敗にしないように、ここで受け止める
+ */
+async function showClassProblemsOrNotify(appCtx: AppContext, problems: ClassProblems): Promise<void> {
+  try {
+    await showClassProblems(appCtx, problems);
+  } catch (error) {
+    if (!(error instanceof ClassMaterialIndexError)) throw error;
+    console.error('[TypedCode] Failed to save the class materials index:', error);
+    showNotification(t('notifications.classMaterialsSaveFailed'), 'class-materials-save-failed');
+    if ((appCtx.tabManager?.getAllTabs().length ?? 0) === 0) showWelcomeScreen(appCtx);
+  }
+}
+
+async function showClassProblems(appCtx: AppContext, problems: ClassProblems): Promise<void> {
   hideWelcomeScreen(appCtx);
-  await openClassProblems(appCtx, pkg);
+  try {
+    await openClassProblems(appCtx, problems);
+  } finally {
+    // 教材が変わった問題のタブの生成物を捨て、「ファイル」のボタンを出し直す (ADR-0715)
+    appCtx.classRunFiles?.refresh();
+  }
   if (!appCtx.tabManager?.hasAnyTabs()) {
     // 1 つも開けなかった: 新規タブの認証失敗と同じくウェルカム画面に戻す
     showWelcomeScreen(appCtx);
@@ -1949,6 +2019,7 @@ async function initializeApp(): Promise<void> {
     // 引数のボタンをタブなしの状態 (数 0・押せない) にする (#712。タブの切替の handleTabChange はここを通らない)
     ctx.runArgsButton?.refresh();
     ctx.programSourcesButton?.refresh();
+    ctx.classRunFiles?.refresh();
     // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
     ctx.trackers.screenshot?.setCaptureEnabled(false);
     // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。
@@ -2053,7 +2124,7 @@ async function initializeApp(): Promise<void> {
   // 開き終えてから消すので、途中でリロードしても足りないタブから続く。失敗したら起動失敗の画面を出し、次は持ち越さない
   if (pendingClassPackage) {
     try {
-      await showClassProblems(ctx, pendingClassPackage);
+      await showClassProblemsOrNotify(ctx, pendingClassPackage);
     } finally {
       PendingClassPackageStore.clear();
     }

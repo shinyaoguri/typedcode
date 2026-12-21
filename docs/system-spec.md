@@ -402,7 +402,7 @@ interface SignedCheckpointEnvelope {
 
 #### 4.8.1. 教材ファイル入りの配布物 `tcclass/2` (ADR-0715)
 
-プログラムが読む入力ファイル (教材) を、問題ごとに配布物へ入れる形式。書き手 (`encodeClassPackage`)・読み手 (`readClassPackage`)・検査 (`checkClassMaterials`) は shared の `exam/classPackage.ts`、作問画面からの書き出しは #1256 で実装した。editor での保存と実行は #1257、提出と照合は #1258 (どちらも未実装)。それまでの editor は `parseClassPackage` (`tcclass/1` だけを返す) を通るので、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)。
+プログラムが読む入力ファイル (教材) を、問題ごとに配布物へ入れる形式。書き手 (`encodeClassPackage`)・読み手 (`readClassPackage`)・検査 (`checkClassMaterials`) は shared の `exam/classPackage.ts`、作問画面からの書き出しは #1256、editor での保存と実行は #1257 で実装した (§5.1)。提出と照合は #1258 (未実装)。
 
 ```jsonc
 {
@@ -415,7 +415,7 @@ interface SignedCheckpointEnvelope {
 }
 ```
 
-- **版の使い分け**: 教材が 1 件以上あるときだけ `tcclass/2`、無ければ `tcclass/1` で書く (教材の無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前の editor は、`tcclass/2` を「未対応のファイル」として断る
+- **版の使い分け**: 教材が 1 件以上あるときだけ `tcclass/2`、無ければ `tcclass/1` で書く (教材の無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前 (#1257 より前) の editor は、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)
 - **並び**: 書き手は、`bundle` の問題の順、同じ問題の中では `path` の UTF-16 コード単位の昇順に並べる。読み手は順を問わない
 - **検査** (作問画面と editor が、shared の同じ関数を通る)。1 つでも当たれば配布物全体を断り、一部だけを読み込まない
   - `problemId` が `bundle` にある
@@ -423,7 +423,7 @@ interface SignedCheckpointEnvelope {
   - `base64` は標準のアルファベットで、`=` の詰めがあり、改行を含まない。復号して符号化し直すと同じ文字列になる。空のファイルは空文字列
   - `sha256` が復号した中身と一致する
   - 1 つの問題に 32 件まで、配布物全体の中身の合計は 5 MiB (5,242,880 バイト) まで。合計は復号する前に、文字数から求めて確かめる
-- **断る理由**は、新しい版 (`tcclass/3` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
+- **断る理由**は、新しい版 (`tcclass/3` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。editor の問題ローダは `#class-loader-error[data-reason]` と、教材の誤りの `li[data-code][data-problem][data-path]` に出す。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
 - **言語**: 実行に渡せるのは C / C++ だけ。作問画面は、言語 (`starter.language`、無ければ許可言語の先頭。中身が空の初期コードは配らないので、そのときも許可言語の先頭) が C / C++ でない問題に教材があれば書き出さない
 - **作問画面** (#1256): 問題定義の `materials` (§4.10) の参照先をバイト列のまま読み、`path` は参照先の basename (NFC)。書き出しと同じ規則で、一括検証とターミナルの実行にも入力ファイルとして渡す (規則に合わない・欠けているときは走らせない)。問題のコピーは教材もバイト列のまま写す
 - **試験は対象外**: `.tcexam` と `exam-package@1` / `@2` は教材を持たない。作問画面は、教材のある問題を含む試験を `.tcexam` に書き出さない
@@ -837,10 +837,11 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 ### 5.1. ローカルストレージ (実行中)
 - **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
-- **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
+- **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]` / 教材の対応 `typedcode-class-problem-materials[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
 - **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
-- **授業・課題の教材 (ADR-0715。#1257 で実装)**: `tcclass/2` の教材 (§4.8.1) の中身は、セッション DB とは別の IndexedDB `typedcode-class-materials<接尾辞>` に、SHA-256 を主キーにして置く。問題と教材の対応 (`path`・大きさ・SHA-256) は問題キャッシュ (`typedcode-class-problems…`) に持つ。作業スペースへ移るときは、中身を先に移動先の IndexedDB へ書き、sessionStorage には対応だけを渡す (5 MiB の教材は Base64 で約 6.7 MiB になり、sessionStorage に入らない)。再読み込みで残り、設定メニューのリセットで消える。救出ファイルには入れない
-  - 実行には、そのタブの問題の教材の写しを毎回渡す。プログラムが書き換えても、次の実行は配布時の中身を読む。中身を読めない・SHA-256 が合わないときは実行しない
+- **授業・課題の教材 (ADR-0715。#1257 で実装)**: `tcclass/2` の教材 (§4.8.1) の中身は、セッション DB とは別の IndexedDB `typedcode-class-materials<接尾辞>` に、SHA-256 を主キーにして置く。問題と教材の対応 (`path`・大きさ・SHA-256) は、問題キャッシュのうち問題 ID で引くキー `typedcode-class-problem-materials<接尾辞>` (localStorage) に持つ。問題文のキャッシュ (`typedcode-class-problems…`) はタブのファイル名で引くが、教材はタブを改名しても同じ問題のものを渡すので、タブは ID で問題に結び付け、同じキーに持つ。教材の保存に失敗したら、作業スペースへ移らずにいまのページに残る (同じ作業スペースでの改訂版は、問題を開かない)。作業スペースへ移るときは、中身を先に移動先の IndexedDB へ書き、sessionStorage には対応だけを渡す (5 MiB の教材は Base64 で約 6.7 MiB になり、sessionStorage に入らない)。再読み込みで残り、設定メニューのリセットで消える。救出ファイルには入れない
+  - 実行には、そのタブの問題の教材の写しを毎回渡す (C / C++ だけ。教材の無い問題と、ほかの言語には、入力も `output/` も渡さない)。プログラムが書き換えても、次の実行は配布時の中身を読む。中身を読めない・SHA-256 が合わないときは実行せず、理由と配布物の読み込み直しを知らせる (run を始めないので、実行のイベントも残らない)
+  - 「ファイル」(`#run-files-btn`) には、アクティブなタブの問題の教材 (読み取り専用。ダウンロードは SHA-256 を確かめてから) と生成物を出す。教材も生成物も無いタブでは、ボタンを出さない
   - 改訂版を読み込むと、読み込んだ問題の教材を差し替える。前の版の中身は、リセットまで DB に残る
   - 生成物は、タブごとに最後に終わった実行のものだけをメモリに持つ。次の実行の開始・再読み込み・タブを閉じる・その問題の教材の差し替えで消える
 

@@ -4,16 +4,23 @@
  *
  * - 移動: 保存できたときだけ離れ、できなければいまのページに残す (書いたものを失わせない)
  * - 改訂版: 既にあるファイル名のタブは作り直さず、問題文だけ差し替える
+ * - 教材 (ADR-0715 / #1257): 中身を移動先の IndexedDB へ書き終えてから移る。改訂版は教材だけ差し替え、記録しない
  */
 
-import { CLASS_POLICY_PRESETS, type ClassPackage, type ExamBundleProblem } from '@typedcode/shared';
+import {
+  CLASS_POLICY_PRESETS,
+  type ClassPackage,
+  type ClassPackageWithMaterials,
+  type ExamBundleProblem,
+} from '@typedcode/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntryPrefix } from '../../core/entryPrefix.js';
 import { setStorageNamespace } from '../../core/storageKeys.js';
 import { classWorkspaceFor } from '../../core/workspace.js';
+import type { ClassMaterialRef, ClassProblems } from '../../services/classMaterials.js';
 import { ClassProblemStore } from '../../services/ClassProblemStore.js';
 import { PendingClassPackageStore } from '../../services/PendingClassPackageStore.js';
-import { moveToClassWorkspace, openClassProblems } from '../classWorkspace.js';
+import { ClassMaterialIndexError, moveToClassWorkspace, openClassProblems } from '../classWorkspace.js';
 import { typeCountingProof } from '../../core/__tests__/fixtures/typeCountingProof.js';
 
 const takeHome = CLASS_POLICY_PRESETS['take-home'];
@@ -27,6 +34,20 @@ function packageOf(...problems: ExamBundleProblem[]): ClassPackage {
     allowed: { languages: ['c'] },
     bundle: { schema: 'tcexam-exam/1', problems },
   };
+}
+
+/** 教材入りの配布物 (`tcclass/2` を読んだもの)。中身と SHA-256 の一致は読み手 (shared) が確かめ済みとして扱う */
+function withMaterials(pkg: ClassPackage, ...materials: [problemId: string, path: string, text: string][]) {
+  return {
+    ...pkg,
+    schema: 'tcclass/2',
+    materials: materials.map(([problemId, path, text]) => ({
+      problemId,
+      path,
+      bytes: new TextEncoder().encode(text),
+      sha256: text.charCodeAt(0).toString(16).padStart(2, '0').repeat(32),
+    })),
+  } satisfies ClassPackageWithMaterials;
 }
 
 beforeEach(() => {
@@ -43,7 +64,14 @@ describe('moveToClassWorkspace', () => {
   const saved = { idbOk: true, sessionStorageOk: true };
 
   function setup(
-    options: { outcome?: object; recorded?: boolean; pending?: number[]; entryPrefix?: EntryPrefix } = {}
+    options: {
+      outcome?: object;
+      recorded?: boolean;
+      pending?: number[];
+      entryPrefix?: EntryPrefix;
+      pkg?: ClassPackage | ClassPackageWithMaterials;
+      storeFails?: boolean;
+    } = {}
   ) {
     const calls: string[] = [];
     const ctx = {
@@ -69,10 +97,19 @@ describe('moveToClassWorkspace', () => {
       navigate: vi.fn((path: string) => void calls.push(`navigate:${path}:${ctx.skipUnloadConfirm}`)),
       entryPrefix: options.entryPrefix ?? '',
       notify: vi.fn(),
+      storeMaterials: vi.fn(async (namespace: string, contents: readonly { sha256: string }[]) => {
+        calls.push(`store:${namespace}:${contents.map(({ sha256 }) => sha256.slice(0, 2)).join(',')}`);
+        if (options.storeFails) throw new DOMException('full', 'QuotaExceededError');
+      }),
     };
     const move = () =>
-      moveToClassWorkspace(ctx as never, packageOf({ problemId: 'q1', statement: '# Q1' }), WORKSPACE, deps);
-    const delivered = (): ClassPackage | null => {
+      moveToClassWorkspace(
+        ctx as never,
+        options.pkg ?? packageOf({ problemId: 'q1', statement: '# Q1' }),
+        WORKSPACE,
+        deps
+      );
+    const delivered = (): ClassProblems | null => {
       setStorageNamespace(WORKSPACE.namespace);
       return PendingClassPackageStore.get();
     };
@@ -94,7 +131,7 @@ describe('moveToClassWorkspace', () => {
   it('delivers the package with the policy that was decided where it was loaded', async () => {
     const { move, delivered } = setup();
     await move();
-    expect(delivered()?.policy).toEqual(takeHome);
+    expect(delivered()?.package.policy).toEqual(takeHome);
   });
 
   it.each([
@@ -123,6 +160,42 @@ describe('moveToClassWorkspace', () => {
     expect(await move()).toBe(false);
     expect(deps.navigate).not.toHaveBeenCalled();
     expect(deps.notify).toHaveBeenCalledWith(expect.any(String), 'workspace-move-failed');
+  });
+
+  it('writes the materials to the workspace before it leaves, and hands over only which material belongs to which problem', async () => {
+    const pkg = withMaterials(packageOf({ problemId: 'q1', statement: '# Q1' }), ['q1', 'input.txt', '10\n']);
+    const { calls, move, delivered } = setup({ pkg });
+
+    expect(await move()).toBe(true);
+
+    expect(calls).toEqual([
+      `store:${WORKSPACE.namespace}:31`,
+      'wait:0',
+      'flush',
+      'navigate:/w/class/week-1/take-home:true',
+    ]);
+    expect(delivered()).toEqual({
+      package: { ...packageOf({ problemId: 'q1', statement: '# Q1' }), policy: takeHome },
+      materials: [{ problemId: 'q1', path: 'input.txt', size: 3, sha256: '31'.repeat(32) }],
+    });
+  });
+
+  it('stays on the page with the reason when the materials cannot be written to the workspace', async () => {
+    const pkg = withMaterials(packageOf({ problemId: 'q1', statement: '# Q1' }), ['q1', 'input.txt', '10\n']);
+    const { ctx, deps, move, delivered } = setup({ pkg, storeFails: true });
+
+    expect(await move()).toBe(false);
+
+    expect(ctx.tabManager.flushToIndexedDB).not.toHaveBeenCalled();
+    expect(deps.navigate).not.toHaveBeenCalled();
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'class-materials-save-failed');
+    expect(delivered()).toBeNull();
+  });
+
+  it('writes nothing to the materials database for a package without materials', async () => {
+    const { deps, move } = setup();
+    await move();
+    expect(deps.storeMaterials).not.toHaveBeenCalled();
   });
 
   // 待機のダイアログは待ちの件数を 100ms ごとに読むので、全タブの件数は events を走査しない
@@ -185,7 +258,8 @@ describe('openClassProblems', () => {
       createTab,
     };
     const problemPanel = { isVisible: false, setProblem: vi.fn(), show: vi.fn() };
-    const open = (pkg: ClassPackage) => openClassProblems({ tabManager, problemPanel } as never, pkg);
+    const open = (pkg: ClassPackage, materials: ClassMaterialRef[] = []) =>
+      openClassProblems({ tabManager, problemPanel } as never, { package: pkg, materials });
     return { tabs, createTab, problemPanel, open, activeFilename: () => activeId };
   }
 
@@ -232,5 +306,83 @@ describe('openClassProblems', () => {
     const { open, activeFilename } = setup(['memo.txt']);
     await open(packageOf({ problemId: 'q1', statement: '# Q1' }));
     expect(activeFilename()).toBe('q1.c');
+  });
+
+  describe('with materials (ADR-0715)', () => {
+    const ref = (problemId: string, path: string, sha: string): ClassMaterialRef => ({
+      problemId,
+      path,
+      size: 3,
+      sha256: sha.repeat(64),
+    });
+
+    it('binds each opened tab to its problem by the tab id', async () => {
+      const { tabs, open } = setup();
+      await open(packageOf({ problemId: 'q1', statement: '# Q1' }, { problemId: 'q2', statement: '# Q2' }), [
+        ref('q1', 'input.txt', 'a'),
+      ]);
+      expect(tabs.map((tab) => [tab.id, ClassProblemStore.problemIdOfTab(tab.id)])).toEqual([
+        ['q1.c', 'q1'],
+        ['q2.c', 'q2'],
+      ]);
+      expect(ClassProblemStore.materialsOf('q1')).toEqual([{ path: 'input.txt', size: 3, sha256: 'a'.repeat(64) }]);
+      expect(ClassProblemStore.materialsOf('q2')).toEqual([]);
+    });
+
+    it('replaces the materials of a revision without creating a tab or recording anything', async () => {
+      const { tabs, createTab, open } = setup();
+      const starter = { language: 'c', filename: 'q1.c', content: 'int main(void) {}\n' };
+      await open(packageOf({ problemId: 'q1', statement: '# Q1', starter }), [ref('q1', 'input.txt', 'a')]);
+      const injection = tabs[0]!.typingProof.recordTemplateInjection;
+      expect(injection).toHaveBeenCalledOnce();
+
+      await open(packageOf({ problemId: 'q1', statement: '# Q1 v2', starter }), [
+        ref('q1', 'input.txt', 'b'),
+        ref('q1', 'data/extra.txt', 'c'),
+      ]);
+
+      expect(createTab).toHaveBeenCalledOnce();
+      expect(injection).toHaveBeenCalledOnce();
+      expect(ClassProblemStore.materialsOf('q1').map(({ path, sha256 }) => [path, sha256[0]])).toEqual([
+        ['input.txt', 'b'],
+        ['data/extra.txt', 'c'],
+      ]);
+    });
+
+    it('drops the materials of a problem whose revision has none', async () => {
+      const { open } = setup();
+      await open(packageOf({ problemId: 'q1', statement: '# Q1' }), [ref('q1', 'input.txt', 'a')]);
+      await open(packageOf({ problemId: 'q1', statement: '# Q1 v2' }));
+      expect(ClassProblemStore.materialsOf('q1')).toEqual([]);
+    });
+
+    it('records the same starter injection with or without materials', async () => {
+      const starter = { language: 'c', filename: 'q1.c', content: 'int main(void) {}\n' };
+      const pkg = packageOf({ problemId: 'q1', statement: '# Q1', starter });
+      const plain = setup();
+      await plain.open(pkg);
+      localStorage.clear();
+      const withMaterial = setup();
+      await withMaterial.open(pkg, [ref('q1', 'input.txt', 'a')]);
+
+      expect(withMaterial.tabs[0]!.typingProof.recordTemplateInjection.mock.calls).toEqual(
+        plain.tabs[0]!.typingProof.recordTemplateInjection.mock.calls
+      );
+    });
+
+    it('opens no tab when it cannot write which materials belong to which problem', async () => {
+      const { createTab, open } = setup();
+      vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+      try {
+        await expect(
+          open(packageOf({ problemId: 'q1', statement: '# Q1' }), [ref('q1', 'input.txt', 'a')])
+        ).rejects.toBeInstanceOf(ClassMaterialIndexError);
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(createTab).not.toHaveBeenCalled();
+    });
   });
 });

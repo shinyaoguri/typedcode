@@ -1,4 +1,5 @@
 import type { InputFileIssueCode, OutputFileIssueCode } from '@typedcode/code-runtime/files';
+import type { ClassMaterialIssueCode } from '@typedcode/shared';
 import type { ProgramSourceIssueCode } from '@typedcode/code-runtime/program-sources';
 
 /**
@@ -387,6 +388,19 @@ export interface TranslationKeys {
     languageNotSelectable: string;
     /** いまの作業を保存できず、問題の作業スペースへ移らなかった (#646) */
     workspaceMoveFailed: string;
+    /** 授業の教材を保存できず、問題を開かなかった (作業スペースへ移らなかった。ADR-0715) */
+    classMaterialsSaveFailed: string;
+    /** 授業の教材を渡せないので実行しなかった (ADR-0715) */
+    classMaterialsUnavailable: {
+      /** 教材を読めない ({name}) */
+      unreadable: string;
+      /** 教材の中身が配布時と違う ({name}) */
+      'sha256-mismatch': string;
+      /** ほかにも渡せない教材がある ({count}) */
+      others: string;
+      /** 配布ファイルを読み込み直す案内 */
+      reload: string;
+    };
     /** 前の記録を再開したが、選んだ問題パッケージの内容はその記録の試験と違う (#889) */
     examPackageChanged: string;
     runtimeNotFound: string;
@@ -834,6 +848,22 @@ export interface TranslationKeys {
     inputIssues: Record<InputFileIssueCode | 'read-failed', string>;
     /** 回収できなかった理由 */
     outputIssues: Record<OutputFileIssueCode, string>;
+    /** 授業・課題の作業スペースで、入力の代わりに出す配られた教材 (ADR-0715。読み取り専用) */
+    materials: {
+      inputsHeading: string;
+      /** 読み方・実行のたびに配布時の中身を渡すこと */
+      inputsDescription: string;
+      inputsEmpty: string;
+      /** 教材を読めなかったときの見出し (下に理由の一覧) */
+      notRead: string;
+      /** 教材と生成物がどこに置かれ、いつ消え、何に入らないか */
+      storage: string;
+      /** 教材を読めなかった理由 */
+      issues: {
+        unreadable: string;
+        'sha256-mismatch': string;
+      };
+    };
   };
 
   // 一緒にコンパイルするファイル (#713 / ADR-0066)。ターミナルの見出しのボタンとダイアログ、実行を断ったときの通知。
@@ -886,6 +916,12 @@ export interface TranslationKeys {
       skipButton: string;
       loading: string;
       errorInvalidFile: string;
+      /** このエディタより新しい版の配布物 (ADR-0715) */
+      errorNewerVersion: string;
+      /** 教材が規則に合わない (下に一覧。ADR-0715) */
+      errorInvalidMaterials: string;
+      /** 教材の誤りの理由 (shared の `ClassMaterialIssueCode`) */
+      materialIssues: Record<ClassMaterialIssueCode, string>;
     };
   };
 }

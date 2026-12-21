@@ -32,6 +32,8 @@ export interface RunOutput extends ExecutionOutput {
 }
 
 export class RunFiles {
+  /** 「ファイル」のダイアログの入力は、利用者が足して外せるもの (授業の教材は `ClassRunFiles`) */
+  readonly inputKind = 'editable' as const;
   private currentInputs: readonly ExecutionFile[] = [];
   private currentOutput: RunOutput | null = null;
   private readonly listeners = new Set<() => void>();

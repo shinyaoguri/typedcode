@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { OUTPUT_FILE_ISSUE_CODES } from '@typedcode/code-runtime/files';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sha256HexOfBytes } from '@typedcode/shared';
+import { ClassRunFiles, type ClassRunTab } from '../../../execution/ClassRunFiles.js';
 import { RunFiles } from '../../../execution/RunFiles.js';
+import type { StoredClassMaterial } from '../../../services/ClassProblemStore.js';
 import { RunFilesButton } from '../RunFilesButton.js';
 import { formatBytes, visibleFileName } from '../RunFilesDialog.js';
 
@@ -204,6 +207,83 @@ describe('RunFilesDialog (#705)', () => {
 
     expect(closedInputs.querySelectorAll('li')).toHaveLength(0);
     expect(document.querySelector('[data-dialog="run-files"]')).toBeNull();
+  });
+});
+
+/** 授業の作業スペースの「ファイル」(ADR-0715)。教材は SHA-256 で引く表から読む (IndexedDB の代役) */
+async function setupMaterials(materials: Record<string, string>, stored: Record<string, string> = materials) {
+  document.body.innerHTML = `<button id="run-files-btn" hidden>
+    <span data-role="input-count" hidden><span data-role="number">0</span></span>
+    <span data-role="output-count" hidden><span data-role="number">0</span></span>
+  </button>`;
+  const button = document.getElementById('run-files-btn') as HTMLButtonElement;
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const refs: StoredClassMaterial[] = [];
+  const contents = new Map<string, Uint8Array>();
+  for (const [path, text] of Object.entries(materials)) {
+    const sha256 = await sha256HexOfBytes(encode(text));
+    refs.push({ path, size: encode(text).length, sha256 });
+    contents.set(sha256, encode(stored[path] ?? ''));
+  }
+  const tab: ClassRunTab = { id: 't1', filename: 'q1.c', language: 'c' };
+  const files = new ClassRunFiles({
+    materialsOfTab: () => refs,
+    readMaterial: async (sha256) => contents.get(sha256) ?? null,
+    getTab: (id) => (id === tab.id ? tab : null),
+    getActiveTab: () => tab,
+  });
+  const download = vi.fn<(blob: Blob, filename: string) => void>();
+  const control = new RunFilesButton(button, { files, getActiveLanguage: () => 'c', download });
+  return { button, files, download, control };
+}
+
+describe('RunFilesDialog with distributed materials (ADR-0715)', () => {
+  it('lists the materials of the active problem without a way to add or remove files', async () => {
+    const { control } = await setupMaterials({ 'input.txt': '10\n20\n30\n', 'data/b.csv': 'x' });
+    void control.open();
+
+    expect(overlay().dataset.runFilesInputs).toBe('materials');
+    expect(paths('inputs')).toEqual(['input.txt', 'data/b.csv']);
+    expect([...region('inputs').querySelectorAll('li')].map((li) => li.dataset.size)).toEqual(['9', '1']);
+    expect([buttons('add'), buttons('remove'), overlay().querySelector('[data-role="picker"]')]).toEqual([
+      [],
+      [],
+      null,
+    ]);
+  });
+
+  it('downloads a material with the bytes that were distributed', async () => {
+    const { control, download } = await setupMaterials({ 'data/input.txt': '10\n' });
+    void control.open();
+
+    buttons('download')[0]?.click();
+    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+
+    const [blob, name] = download.mock.calls[0]!;
+    expect([name, await blob.text()]).toEqual(['input.txt', '10\n']);
+  });
+
+  it('refuses to download a material whose content differs from the distributed one, and says why', async () => {
+    const { control, download } = await setupMaterials({ 'input.txt': '10\n' }, { 'input.txt': '99\n' });
+    void control.open();
+
+    buttons('download')[0]?.click();
+    await vi.waitFor(() => expect(region('error').hidden).toBe(false));
+
+    expect(reasons('error')).toEqual(['sha256-mismatch']);
+    expect(download).not.toHaveBeenCalled();
+  });
+});
+
+describe('RunFilesButton with distributed materials (ADR-0715)', () => {
+  it('stays hidden for a problem without materials and generated files', async () => {
+    const { button } = await setupMaterials({});
+    expect(button.hidden).toBe(true);
+  });
+
+  it('shows the number of materials of the active problem', async () => {
+    const { button } = await setupMaterials({ 'input.txt': '1', 'b.txt': '2' });
+    expect([button.hidden, button.dataset.runFilesInputCount]).toEqual([false, '2']);
   });
 });
 

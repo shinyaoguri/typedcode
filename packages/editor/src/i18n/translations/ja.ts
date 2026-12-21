@@ -370,6 +370,15 @@ export const ja: TranslationKeys = {
     languageNotSelectable: '${language} は新しく選べない言語です (既存のファイルは開けます)',
     workspaceMoveFailed:
       'いまの作業を保存できなかったため、問題を開きませんでした。作業はこのページに残っています。ブラウザの空き容量を確かめて、もう一度読み込んでください。',
+    classMaterialsSaveFailed:
+      '配布された教材を保存できなかったため、問題を開きませんでした。作業はこのページに残っています。ブラウザの空き容量を確かめて、もう一度読み込んでください。',
+    classMaterialsUnavailable: {
+      unreadable: '教材 ${name} をこのブラウザから読めないため、実行しませんでした。',
+      'sha256-mismatch': '教材 ${name} の中身が配られたときと違うため、実行しませんでした。',
+      others: 'ほかに ${count} 個の教材も渡せません。',
+      reload:
+        '配られた問題ファイル (.tcclass) を「問題を読み込む」から読み込み直してください。コードと記録は変わりません。',
+    },
     examPackageChanged:
       '前の記録を再開しました。選んだ問題パッケージは、この記録の試験とは内容が違います。記録は元の問題のまま続きます。',
     runtimeNotFound: '${language} の実行環境が見つかりません',
@@ -802,6 +811,21 @@ export const ja: TranslationKeys = {
       'too-many-entries': 'ファイルとフォルダが ${maxEntries} 個を超えました。残りは取り出していません。',
       'too-deep': 'フォルダが ${maxDepth} 段より深いので、中は取り出していません。',
     },
+    materials: {
+      inputsHeading: '配られた教材',
+      inputsDescription:
+        'この問題に配られたファイルです。プログラムからは fopen("名前", "r") で読めます。実行のたびに配られたときの中身を渡すので、プログラムが書き換えても次の実行には残りません。',
+      inputsEmpty: 'この問題に配られた教材はありません。',
+      notRead: '次の教材を読めませんでした。',
+      storage:
+        '教材はこのブラウザに保存してあり、再読み込みしても残ります。生成されたファイルはこのページの中だけに置き、次の実行や再読み込みで消えます。どちらも証明には入りません。必要なものはダウンロードしてください。',
+      issues: {
+        unreadable:
+          'このブラウザから読めません。配られた問題ファイル (.tcclass) を「問題を読み込む」から読み込み直してください。',
+        'sha256-mismatch':
+          '中身が配られたときと違います。配られた問題ファイル (.tcclass) を「問題を読み込む」から読み込み直してください。',
+      },
+    },
   },
 
   programSources: {
@@ -856,6 +880,29 @@ export const ja: TranslationKeys = {
       skipButton: 'スキップ',
       loading: '読み込み中…',
       errorInvalidFile: '問題ファイルの形式が不正です（.tcclass を選択してください）。',
+      errorNewerVersion:
+        'この問題ファイルは、いまの TypedCode より新しい版で作られています。配布した人に、使う TypedCode の版を確かめてください。',
+      errorInvalidMaterials: '問題ファイルの教材に誤りがあるため、読み込みませんでした。配布した人に知らせてください。',
+      materialIssues: {
+        'empty-path': '名前が空です。',
+        'absolute-path': '/ で始まる名前は使えません。',
+        'empty-segment': '/ が続く名前や / で終わる名前は使えません。',
+        'dot-segment': '. や .. は名前に使えません。',
+        backslash: '\\ を含む名前は使えません。',
+        'invalid-character': '制御文字など、使えない文字が名前に含まれています。',
+        'duplicate-path': '同じ問題に同じ名前の教材があります (大文字と小文字は区別しません)。',
+        'path-conflict': '同じ名前のフォルダがあります。',
+        'reserved-name': '実行環境が使う名前です。',
+        'output-conflict': 'output は生成物を置くフォルダの名前なので使えません。',
+        'too-many-files': '1 つの問題の教材は ${maxFiles} 個までです。',
+        'file-too-large': '1 つの教材は ${maxFile} までです。',
+        'total-too-large': '1 つの問題の教材の合計は ${maxTotal} までです。',
+        'unknown-problem': '問題ファイルに無い問題の教材です。',
+        'path-not-normalized': '名前が NFC で書かれていません。',
+        'materials-too-large': '教材の合計が ${maxMaterials} を超えています。',
+        'invalid-base64': '中身の符号化 (Base64) が正しくありません。',
+        'sha256-mismatch': '中身が SHA-256 の値と一致しません (壊れています)。',
+      },
     },
   },
 };

@@ -190,7 +190,11 @@ export interface ExecutionOutput {
 export type RuntimeState = 'not-ready' | 'loading' | 'ready';
 
 export interface CodeExecutionCallbacks {
-  onRunStart?: () => void;
+  /**
+   * run を始めた (断らずに走り出した)。`ownerTabId` は onRecordEvent と同じ run の所有タブ (授業の教材の生成物を
+   * タブごとに持つ editor が、そのタブの前の生成物を捨てるのに使う。ADR-0715)
+   */
+  onRunStart?: (ownerTabId: string | undefined) => void;
   onRunEnd?: () => void;
   /** `notice` は `#block-notification[data-notice]` に出す通知の id (無ければ空) */
   onNotification?: (message: string, notice?: string) => void;
@@ -423,7 +427,7 @@ export class CodeExecutionController {
     const sources = programPassed && programSources(programPassed);
     this.currentExecutor = executor;
     this.isRunning = true;
-    this.callbacks.onRunStart?.();
+    this.callbacks.onRunStart?.(ownerTabId);
     this.callbacks.onClearErrors?.(ownerTabId);
     // 選んだファイルのタブのマーカーも、この run の開始時に消す (所有タブは上で消した)
     for (const tabId of programFileTabs(programPassed, ownerTabId)) this.callbacks.onClearErrors?.(tabId);
