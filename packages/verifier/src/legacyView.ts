@@ -6,19 +6,29 @@
  * それを返す。段階 F・G でアプリを `verifySubmission` に切り替えたら縮める。
  *
  * 検証の経路は公開入口の `verifyProof`・`verifySubmission` と同じ 1 本 (`verify.ts` の `runVerification` と、提出物は
- * `submission.ts` の `runSubmission`)。
+ * `submission.ts` の `runSubmission`。proof 1 件ずつに分けるときも、そのファイルごとの手順 `checkFile` を通る)。読み込みも
+ * `readSubmission` と同じ 1 回 (`readSubmission.ts` の `readSubmissionDetail`) で、表示だけのファイルも同じ予算で読む。
  */
 
 import {
   verifyDeclaredEventArrayStructure,
+  type ScreenshotArtifacts,
   type SpecVerificationResult,
   type StoredEvent,
   type SubmissionPair,
   type SubmissionReport,
 } from '@typedcode/shared';
-import type { SubmissionContainer, SubmissionReadError } from './readSubmission.js';
+import { assertLimits, assertVerifyOptions } from './context.js';
 import {
+  SubmissionContainer,
+  readSubmissionDetail,
+  type SubmissionReadDetail,
+  type SubmissionReadError,
+} from './readSubmission.js';
+import {
+  checkFile,
   runSubmission,
+  submissionChecks,
   type CheckedProof,
   type CheckedScreenshots,
   type ProofFailure,
@@ -27,14 +37,18 @@ import {
 } from './submission.js';
 import type {
   ProofResult,
+  ReadableFileResult,
   ReadableSubmissionResult,
   SubmissionFileResult,
   SubmissionInput,
+  SubmissionReadOptions,
   SubmissionVerifyOptions,
   UnreadableSubmissionResult,
   VerifyOptions,
 } from './types.js';
 import { runVerification } from './verify.js';
+
+export type { SubmissionChecks, SubmissionReadDetail };
 
 export interface ProofWithDetail {
   /** 公開の結果 (`verifyProof` の値と同じ) */
@@ -115,6 +129,88 @@ export interface SubmissionWithDetailOptions extends SubmissionVerifyOptions {
 
 function withEvents(entry: CheckedProof): SubmissionProofWithDetail {
   return { ...entry, events: readableEvents(entry.proof) };
+}
+
+export interface SubmissionReadWithDetailOptions extends SubmissionReadOptions {
+  /**
+   * 提出物として読むファイル (shared の `submissionEntryFilter` を通ったもの) のうち、表示のために本体も返すものを選ぶ。
+   * proof・同梱ソース・画像と同じ ZIP の読み込み・同じ予算で読む (verifier の不変条件 7)。選び方は呼び出し側 (表示) が持つ
+   */
+  include: (path: string) => boolean;
+}
+
+/**
+ * `readSubmission` と同じく提出物を 1 回だけ読み、表示だけのために要るファイル (`include` が選んだもの) も同じ予算で返す
+ * (公式の Web の一覧・タブ用。#1264)。
+ *
+ * 読めなければ reject せず `status: 'unreadable'` とエラーを返す (証明が 1 件も無い ZIP も、表示するファイルは返す)。中断されたら
+ * `signal.reason` で、呼び出し側の誤りは `TypeError` で reject する。返した `container` は `readSubmission` の値と同じに扱える
+ */
+export async function readSubmissionWithDetail(
+  input: SubmissionInput,
+  options: SubmissionReadWithDetailOptions
+): Promise<SubmissionReadDetail> {
+  if (typeof options?.include !== 'function') {
+    throw new TypeError('readSubmissionWithDetail: options.include must be a function');
+  }
+  return readSubmissionDetail(input, options, options.include, 'readSubmissionWithDetail');
+}
+
+function assertContainer(container: SubmissionContainer, caller: string): void {
+  if (!SubmissionContainer.is(container)) {
+    throw new TypeError(`${caller}: the container must be the one readSubmission returned`);
+  }
+}
+
+/**
+ * 提出物の画像の一覧 (verifier が照合に使う entry。`checkSubmissionWithDetail` の `screenshots.checks` と同じ順) と画像の本体。
+ * 一覧が無ければ null。画像の本体は表示のために返す (書き換えない。照合は読み込みの時の値で済んでいる)
+ */
+export function screenshotArtifactsOf(container: SubmissionContainer): ScreenshotArtifacts | null {
+  assertContainer(container, 'screenshotArtifactsOf');
+  return SubmissionContainer.screenshotsOf(container);
+}
+
+/** 提出物ごとの照合 (読んだ container は書き換えられないので、1 度だけ照合する) */
+const checksOfContainer = new WeakMap<SubmissionContainer, Promise<SubmissionChecks>>();
+
+/**
+ * 提出物の単位の照合 (同梱ソースの照合の全体と、画像ごとの判定と集計)。`verifySubmission` がファイルの結論に合流させるものと
+ * 同じ値で、同じ container には同じ値を返す。JSON 単体には付かない
+ */
+export async function checkSubmissionWithDetail(container: SubmissionContainer): Promise<SubmissionChecks> {
+  assertContainer(container, 'checkSubmissionWithDetail');
+  let checks = checksOfContainer.get(container);
+  if (!checks) {
+    checks = submissionChecks(container);
+    checksOfContainer.set(container, checks);
+  }
+  return checks;
+}
+
+export type SubmissionFileWithDetailOptions = Omit<SubmissionVerifyOptions, 'onFileResult'>;
+
+/**
+ * 提出物の proof 1 件 (`container.proofs[index]`) だけを、`verifySubmission` のファイルごとの手順 (proof の検証と、同梱ソースの照合・
+ * 画像の改ざんの合流) で検証する。返す `file` は、同じ container の `verifySubmission` の結果のそのファイルと同じ。
+ *
+ * 公式の Web が proof ごとに分けて検証する (軽い proof を先に回す・1 件ずつ中断できる) ための口 (#1264)。
+ * proof の検証が投げたら、そのまま reject する
+ */
+export async function verifySubmissionFileWithDetail(
+  container: SubmissionContainer,
+  index: number,
+  options: SubmissionFileWithDetailOptions
+): Promise<{ file: ReadableFileResult; detail: SubmissionFileDetail }> {
+  assertContainer(container, 'verifySubmissionFileWithDetail');
+  assertVerifyOptions(options, 'verifySubmissionFileWithDetail');
+  assertLimits(options.limits, 'verifySubmissionFileWithDetail');
+  if (!Number.isInteger(index) || index < 0 || index >= container.proofs.length) {
+    throw new RangeError('verifySubmissionFileWithDetail: index must point at a proof of the container');
+  }
+  const checks = await checkSubmissionWithDetail(container);
+  const { file, checked } = await checkFile(container, index, options, checks);
+  return { file, detail: { index, proof: withEvents(checked), ...checks } };
 }
 
 /** `verifySubmission` と同じ検証をして、公開の結果に、proof ごとの shared の結果・表示用の events・照合の内訳を添えて返す */
