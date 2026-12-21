@@ -1022,11 +1022,11 @@ export class ResultPanel implements ChartPanelView {
   }
 
   /**
-   * 封印 starter の照合行 (#718)。束縛の前段で落ちた proof には starter が無いので行ごと隠す。
+   * 封印 starter の照合行 (#718)。束縛の前段で落ちた proof には starter が無いので行ごと隠す。照合していない
+   * (問題パッケージ未提供)・試験束縛の無い proof でも、行を隠して前の proof の属性を外す (#1268)。
    * 状態契約として生の status を `data-starter` に出す (matched / mismatch / not-evaluated)。
    */
-  private renderExamStarterRow(b: ExamBindingVerificationResult): void {
-    const starter = b.starter;
+  private renderExamStarterRow(starter: ExamBindingVerificationResult['starter']): void {
     if (!starter) {
       this.examStarterRow.style.display = 'none';
       this.examStarterRow.removeAttribute('data-starter');
@@ -1044,13 +1044,13 @@ export class ResultPanel implements ChartPanelView {
 
   /** PASS/FAIL の行値を色付きで設定する。 */
   /**
-   * 許可言語の照合行 (#727)。starter と同じく、束縛の前段で落ちた proof には language が無いので行ごと隠す。
+   * 許可言語の照合行 (#727)。starter と同じく、束縛の前段で落ちた proof には language が無いので行ごと隠し、
+   * 照合していない・試験束縛の無い proof でも前の proof の属性を外す (#1268)。
    * 状態契約として生の status を `data-language-check` に出す (allowed / not-allowed / not-evaluated)。
    * proof.language は提出時の言語の自己申告で、PASS でも試験中に実行した言語の全履歴は保証しない。
    * ラベルで照合が申告値への照合だと示す (#911)。新仕様で言語を束縛したらラベルを出し分ける (#731)。
    */
-  private renderExamLanguageRow(b: ExamBindingVerificationResult): void {
-    const language = b.language;
+  private renderExamLanguageRow(language: ExamBindingVerificationResult['language']): void {
     if (!language) {
       this.examLanguageRow.style.display = 'none';
       this.examLanguageRow.removeAttribute('data-language-check');
@@ -1096,9 +1096,14 @@ export class ResultPanel implements ChartPanelView {
    * - root 束縛は常時表示 (proof 自己完結・package 不要)。
    * - 問題パッケージ未提供なら「読み込む」を促し、署名/内容行は隠す。
    * - パッケージ提供時は署名/packageHash/内容/time-box を表示。
+   *
+   * data-* を持つ行 (SEB・starter・許可言語) は分岐の前に描き、照合していない・試験束縛の無い proof でも
+   * 前の proof の属性を残さない (状態契約「判定を表示していない間は付けない」。#1268)。
    */
   private renderExamBindingCard(eb?: ResultData['examBinding']): void {
     this.renderExamSebRow(eb?.seb);
+    this.renderExamStarterRow(eb?.binding?.starter);
+    this.renderExamLanguageRow(eb?.binding?.language);
     if (!eb) {
       this.cardExamBinding.style.display = 'none';
       return;
@@ -1108,14 +1113,7 @@ export class ResultPanel implements ChartPanelView {
     this.setExamPassFail(this.examRoot, eb.rootValid);
 
     const b = eb.binding;
-    const pkgRows = [
-      this.examSignatureRow,
-      this.examPackageHashRow,
-      this.examContentRow,
-      this.examStarterRow,
-      this.examLanguageRow,
-      this.examTimeboxRow,
-    ];
+    const pkgRows = [this.examSignatureRow, this.examPackageHashRow, this.examContentRow, this.examTimeboxRow];
     if (!b) {
       // 問題パッケージ未提供: root 束縛のみ。署名/内容はスキップ。
       for (const r of pkgRows) r.style.display = 'none';
@@ -1141,8 +1139,6 @@ export class ResultPanel implements ChartPanelView {
     this.setExamPassFail(this.examSignature, b.packageSignatureValid);
     this.setExamPassFail(this.examPackageHash, b.packageHashMatches);
     this.setExamPassFail(this.examContentHash, b.problemContentHashMatches);
-    this.renderExamStarterRow(b);
-    this.renderExamLanguageRow(b);
     if (b.timeBox) {
       this.examTimeboxRow.style.display = 'flex';
       this.examTimebox.textContent = `${b.timeBox.releaseTime} … ${b.timeBox.deadline}`;
