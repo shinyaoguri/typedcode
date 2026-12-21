@@ -4,7 +4,7 @@
  * 閾値 (既定 3 日) を超えて無い open Issue を名乗る。.github/workflows/claim-stall.yml が毎日呼び、
  * 検出があればジョブを赤くする (scheduled workflow の失敗通知でメンテナに届く)。
  *
- * 背景: 着手印を外す合図は「merge か中断」だけで (AGENTS.md「Issue と着手」)、Issue を閉じない
+ * 背景: 着手印を外す合図は「merge か中断」だけで (docs/issue-workflow.md)、Issue を閉じない
  * PR のマージや追跡 Issue に付けた印では外す契機が無い。2026-11-03 に #346 (追跡 Issue) と #344 が、
  * 作業者のいないまま印を残していた。close 時に外す仕組み (#380) は見送り済みで、open のまま残る
  * 今回の型には効かない。判定は mokume の stale-claim (mokume#3366。ready-queue.sh の dropped) に倣う。
@@ -47,7 +47,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** 着手印のラベル名。AGENTS.md「ラベル」と揃える。 */
+/** 着手印のラベル名。docs/issue-workflow.md「ラベル」と揃える。 */
 export const CLAIM_LABEL = 'status: in progress';
 /** 放置とみなす日数 (これを超えたら)。#469 の既定。 */
 export const CLAIM_STALL_THRESHOLD_DAYS = 3;

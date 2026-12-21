@@ -2,7 +2,7 @@
 /**
  * 並行作業の重なりの一覧 (#1120) — open な PR が触っているファイルと、`status: in progress` の付いた
  * open な Issue を出す。着手する Issue を選ぶ前に打ち、触るファイルが in-flight の PR と重なる Issue を
- * 後回しにする (AGENTS.md「Issue と着手」の「進め方」)。
+ * 後回しにする (docs/issue-workflow.md の「進め方」)。
  *
  * 背景: 2026-12-17 の並行 PR で、同じファイルを複数の PR が触り、後から入る PR が衝突を手で解いた (#1117)。
  * 「in-flight の PR が触っているファイルを避けて選ぶ」手順はメンテナの個人プラグインにしか無く、
