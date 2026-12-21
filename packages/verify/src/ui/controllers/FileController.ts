@@ -266,6 +266,7 @@ export class FileController {
    * フォルダごとの提出物照合の材料 (folderId -> 材料)。ファイルを足すたびに登録するだけで、
    * 照合 (`settleSubmission`) は全ファイルが揃ってから行う (途中で判定すると、まだ読んでいないソースが
    * 「欠落」に見える)。対応規則と比較は shared の `matchSubmissionSources` が持つ (verify-cli と同一実装)。
+   * 登録するのはフォルダ (FSA) から読んだファイルだけ。Worker が読んだ ZIP・JSON 単体は verifier の照合を付ける (#1264)
    */
   private submissionFolders: Map<string, SubmissionFolder> = new Map();
 
