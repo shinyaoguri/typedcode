@@ -48,6 +48,7 @@ import {
 import { classWorkspaceFor, policyForPackage } from './core/workspace.js';
 import { setAppState, getAppState, buildTestSnapshot, setCapabilityContract } from './core/stateContract.js';
 import { renderModeBadge } from './ui/components/ModeBadge.js';
+import { renderBetaNotice } from './ui/components/BetaNotice.js';
 import { showTermsNotice } from './ui/components/TermsNotice.js';
 import { setStorageNamespace, tabsKey, sessionActiveKey } from './core/storageKeys.js';
 import { OperationDetector } from './tracking/OperationDetector.js';
@@ -195,6 +196,8 @@ initDOMi18n();
 
 // 今のモードの表示 (#644): titlebar に現在モードの名前とアイコンを出すだけ (別モードへの切替メニューは持たない)。
 renderModeBadge(mode);
+// beta のビルドなら、その印と安定版へのリンクを titlebar に出す (#1103)
+renderBetaNotice(editorLocation.entryPrefix);
 
 // Monaco Editor の Worker 設定
 configureMonacoWorkers();

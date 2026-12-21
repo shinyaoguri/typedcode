@@ -84,6 +84,8 @@ export interface BuildInfo {
   gitCommitDate: string;
   /** ビルド日時 */
   buildDate: string;
+  /** このアプリの安定版 (production) の URL。beta の画面の「安定版を開く」のリンクに使う (#1103)。注入されなければ空文字 */
+  stableAppUrl: string;
 }
 
 /** グローバル定義の型宣言 */
@@ -91,6 +93,7 @@ declare const __APP_VERSION__: string;
 declare const __GIT_COMMIT__: string;
 declare const __GIT_COMMIT_DATE__: string;
 declare const __BUILD_DATE__: string;
+declare const __STABLE_APP_URL__: string;
 
 /** ビルド情報を取得 */
 export function getBuildInfo(): BuildInfo {
@@ -99,7 +102,19 @@ export function getBuildInfo(): BuildInfo {
     gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'unknown',
     gitCommitDate: typeof __GIT_COMMIT_DATE__ !== 'undefined' ? __GIT_COMMIT_DATE__ : '',
     buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : new Date().toISOString(),
+    stableAppUrl: typeof __STABLE_APP_URL__ !== 'undefined' ? __STABLE_APP_URL__ : '',
   };
+}
+
+/** beta 版の形 `YYYY.M.P-beta.N` (ADR-0055 / ADR-0065)。タグ名の先頭の `v` は有っても無くてもよい */
+const BETA_VERSION_RE = /^v?\d{4}\.\d{1,2}\.\d+-beta\.\d+$/;
+
+/**
+ * beta 版のビルドか (#1103)。配信のチャンネルは版の文字列だけから決める (そのための環境変数は持たない)。
+ * 正式版 (`2027.2.0`)・タグでないビルド (`dev+abc1234`・`dev`)・形の崩れた版は beta にしない。
+ */
+export function isBetaVersion(appVersion: string): boolean {
+  return BETA_VERSION_RE.test(appVersion);
 }
 
 /**

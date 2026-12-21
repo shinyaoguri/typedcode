@@ -10,6 +10,7 @@
     "./monaco-config": "./src/monacoConfig.ts",
     "./external-text-drop": "./src/externalTextDrop.ts",
     "./find-widget": "./src/findWidget.ts",
+    "./beta-notice": "./src/betaNotice.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {

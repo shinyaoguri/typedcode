@@ -267,7 +267,7 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.P-beta.N
 
 ### beta 環境
 
-beta 版は、利用者が次の正式版を先に試せる環境へ毎日配信する (#845)。editor は https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev で、About には `vYYYY.M.P-beta.N` が出る。
+beta 版は、利用者が次の正式版を先に試せる環境へ毎日配信する (#845)。editor は https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev で、About には `vYYYY.M.P-beta.N` が出る。3 つのアプリとも、画面の上に「BETA」の印・注意書き・安定版へのリンクがいつも出る (#1103。出すかは版の文字列だけで決まり、そのための環境変数は無い = shared の `isBetaVersion`。安定版と beta の URL の置き場は `scripts/app-origins.mjs`)。
 
 - **配信**: `release.yml` の beta が Release を作った後に `gh workflow run deploy.yml --ref <beta タグ>` を打つ。タグの ref の run で test / check / e2e を通ってから、`publish-beta-<app>` が承認なしで出す (main の ref では staging だけ、正式版と patch のタグでは production だけが走る)。`dry_run` では起こさない。配信に失敗したら、原因を直して同じコマンドを打ち直す (タグは打ち直さない)
 - **分かれているもの**: Worker (`typedcode-api-beta`)・KV・署名鍵・Turnstile の widget は、staging とも production とも別。利用者のブラウザの保存データ (書きかけの作業・教材フォルダの記憶・設定) も origin ごとなので、beta と production で別になる

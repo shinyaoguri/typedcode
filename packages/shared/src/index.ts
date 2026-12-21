@@ -372,6 +372,7 @@ export {
   parseVersionStrict,
   getBuildInfo,
   formatAppVersion,
+  isBetaVersion,
   GITHUB_REPO,
   GITHUB_URL,
   AUTHOR_GITHUB,

@@ -222,6 +222,7 @@ __APP_VERSION__      // ビルドに渡した版 (TYPEDCODE_VERSION。タグ名�
 __GIT_COMMIT__       // Git commit hash
 __GIT_COMMIT_DATE__  // Git commit の日付
 __BUILD_DATE__       // ビルド時刻
+__STABLE_APP_URL__   // このアプリの安定版の URL (scripts/app-origins.mjs の production)。beta のビルドの画面が出すリンクの先
 ```
 
 ## 依存関係

@@ -8,6 +8,8 @@
 
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
+| `/author` の `.titlebar > .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンク (#1103。`ui/betaNotice.ts`)。beta でないビルドでは要素が無い |
+| 〃 のリンク (`a`) | `data-action` | `open-stable` | 安定版の作問画面を新しいタブで開く |
 | `/author` の `#author-root` | `data-workspace-state` | `welcome` / `opening` / `open` | 作問画面の段階 (#796)。`welcome` = 起動画面、`opening` = フォルダを読み込み中 (ページを開いた直後の前回のフォルダの再開確認を含む)、`open` = 作業画面 |
 | 〃 | `data-folder-name` | フォルダ名 | 開いている教材フォルダ。最初に開くまでは属性なし |
 | 〃 | `data-dirty-count` | 整数 | 未保存の文書の数。作業画面の部品が最初に状態を出すまでは属性なし |

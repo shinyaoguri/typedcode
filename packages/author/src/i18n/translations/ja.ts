@@ -10,6 +10,12 @@ export const ja: TranslationKeys = {
     author: '出題',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: '試用版です。授業や試験で配る問題は、安定版で作ってください。',
+    openStable: '安定版を開く',
+  },
+
   settings: {
     verifyProof: '証明を検証',
     toggleTheme: 'テーマを切り替え',

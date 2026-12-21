@@ -18,6 +18,13 @@ export interface TranslationKeys {
     author: string;
   };
 
+  // beta のビルドの印・注意書き・安定版へのリンク (#1103)
+  beta: {
+    badge: string;
+    message: string;
+    openStable: string;
+  };
+
   settings: {
     verifyProof: string;
     toggleTheme: string;

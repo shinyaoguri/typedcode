@@ -30,6 +30,12 @@ export const en: TranslationKeys = {
     exam: 'Exam',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: 'Trial version. Use the stable version for coursework you submit.',
+    openStable: 'Open the stable version',
+  },
+
   notFound: {
     title: 'This page does not exist',
     body: 'Check that the URL is correct. For a class, assignment, or exam, open the link your instructor gave you.',

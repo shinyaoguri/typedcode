@@ -21,6 +21,12 @@ export const ja: VerifyTranslationKeys = {
     verify: '検証',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: '試用版です。正式な採点には、安定版を使ってください。',
+    openStable: '安定版を開く',
+  },
+
   settings: {
     language: '言語',
     about: 'バージョン情報',

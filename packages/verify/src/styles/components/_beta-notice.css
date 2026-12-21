@@ -1,0 +1,37 @@
+/* beta のビルドの印・注意書き・安定版へのリンク (#1103)。画面の最上部の帯で、要素は beta のビルドにしか無い
+   (ui/BetaNotice.ts)。印の見た目は editor・/author の titlebar のもの (app-ui の _beta-notice.css) と同じ。 */
+.beta-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 4px; /* 上端の 3px は機能色のストリップ (body::before) が重なる */
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+/* 色はどちらのテーマでも同じ (文字 11:1)。丸いピルの機能バッジと見分けられるように、角のある形と枠にする */
+.beta-notice-badge {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid #9a6700;
+  border-radius: 3px;
+  background: #ffd33d;
+  color: #1f1f1f;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.beta-notice-message {
+  min-width: 0;
+}
+
+/* 色だけに頼らず下線でリンクと分かるようにし、文字の色は帯の文字と同じにする */
+.beta-notice-link {
+  flex: none;
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}

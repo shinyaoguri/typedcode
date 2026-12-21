@@ -21,6 +21,12 @@ export const en: VerifyTranslationKeys = {
     verify: 'Verify',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: 'Trial version. Use the stable version for official grading.',
+    openStable: 'Open the stable version',
+  },
+
   settings: {
     language: 'Language',
     about: 'About',

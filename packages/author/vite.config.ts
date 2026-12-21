@@ -1,7 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { applyAppOrigin } from '../../scripts/app-origins.mjs';
+import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
+import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
@@ -23,6 +25,18 @@ const EDITOR_PUBLIC_DIR = resolve(__dirname, '../editor/public');
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、既定 (5175) にフォールバックする。
 // editor の dev サーバは `/author` をこのポートへ 302 で返す (scripts/dev-redirect.mjs。editor の vite.config.ts)
 const authorPort = Number(process.env.AUTHOR_PORT) || 5175;
+
+// 版はビルドに渡したタグ名 (TYPEDCODE_VERSION) から、editor・verify と同じ規則で決める (#1103)。渡されなければ dev+<コミット>、
+// 形に合わない値ならビルドを止める。作問画面に About は無く、beta のビルドかの判定 (shared の isBetaVersion) にだけ使う
+function getAppVersion(): string {
+  let commit = 'unknown';
+  try {
+    commit = execSync('git rev-parse --short HEAD', { encoding: 'utf-8' }).trim();
+  } catch {
+    // Git not available
+  }
+  return resolveAppVersion({ version: process.env.TYPEDCODE_VERSION, commit });
+}
 
 // verify の origin (#857)。verify は別の Pages プロジェクト・別の origin で配るので、「証明を検証」のリンク
 // (`import.meta.env.VITE_VERIFY_URL`。AuthorPage.ts) をビルドごとに決める。editor と同じ規則 (scripts/app-origins.mjs):
@@ -110,6 +124,11 @@ export default defineConfig(({ command }) => ({
         },
       },
     },
+  },
+  define: {
+    __APP_VERSION__: JSON.stringify(getAppVersion()),
+    // beta のビルドの画面が出す、安定版へのリンクの先 (#1103)
+    __STABLE_APP_URL__: JSON.stringify(stableAppUrl('author')),
   },
   esbuild: {
     // 本番ビルド時のみconsole.logを削除
