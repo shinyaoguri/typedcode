@@ -13,8 +13,8 @@ AGENTS.md の手順を、個人のプラグインを入れていないエージ�
 | 視覚の証跡 (UI を変える PR) | CI の [visual-evidence.yml](../.github/workflows/visual-evidence.yml) が付ける before/after のコメントを本文へ写す / `npm run shots -w @typedcode/e2e` で手元に撮る / ラベル `no-visual-change` | repo-standards の gyazo-capture (画面を撮って上げる MCP と、トークンの読み出し) | 手で上げるなら自分の Gyazo のアクセストークン。動きを WebP に束ねるなら `img2webp` (libwebp)。Gyazo が落ちていれば GitHub にサインイン済みのブラウザ |
 | 検査 (完了の定義) | `npm run check` / `npm run check:fast` | なし | e2e が初回に Chromium を取得する (`npm run install-browsers -w @typedcode/e2e`)。`lint:workflows` は actionlint と shellcheck を取得する。どちらもネットワークが要る |
 | 開発環境 | `npm run doctor` が足りないものを案内する | なし | Cloudflare (Turnstile・署名鍵) は [docs/setup.md](setup.md)。無くても editor の記録とローカル検証は動く |
-| Issue の着手・プラン・PR | AGENTS.md「Issue と着手」と [Issue テンプレート](../.github/ISSUE_TEMPLATE/)・[PR テンプレート](../.github/pull_request_template.md) で完結する | next-task (着手できる Issue と並行作業の収集。無ければ下の「着手の前に見るもの」を手で引く) | `gh` の認証。ラベル・コメント・PR の作成に書き込み権限が要る |
-| 引き継ぎ | Issue / PR のコメント (AGENTS.md「コメントの置き場」) | なし | `gh` の認証 |
+| Issue の着手・プラン・PR | [docs/issue-workflow.md](issue-workflow.md) と [Issue テンプレート](../.github/ISSUE_TEMPLATE/)・[PR テンプレート](../.github/pull_request_template.md) で完結する | next-task (着手できる Issue と並行作業の収集。無ければ下の「着手の前に見るもの」を手で引く) | `gh` の認証。ラベル・コメント・PR の作成に書き込み権限が要る |
+| 引き継ぎ | Issue / PR のコメント ([docs/issue-workflow.md](issue-workflow.md#コメントの置き場)「コメントの置き場」) | なし | `gh` の認証 |
 | マージ後の掃除 | [scripts/sweep.sh](../scripts/sweep.sh) | なし | 初回だけ `git config alias.sweep '!bash scripts/sweep.sh'` (CONTRIBUTING.md「マージ後の掃除」) |
 | 実装の委譲 | なし | なし | `.claude/agents/` のサブエージェントは Claude Code 専用。他のエージェントは自分で実装する |
 
