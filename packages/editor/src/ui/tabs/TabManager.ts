@@ -975,10 +975,22 @@ export class TabManager {
       return false;
     }
     debugLog(`[TabManager] Signing-only session token adopted (${source})`);
+    this.retryAllPendingSignatures();
+    return true;
+  }
+
+  /**
+   * 署名を待っている cp を、一覧にある全タブで送り直す。送信中・再送の予約時刻の前・使える token が無いタブでは
+   * 何も起きない (`SignedCheckpointService` の単一フライト)。
+   *
+   * 復元では、全タブを一覧に入れた後で呼ぶ (#1197)。復元したタブの署名サービスは、タブが一覧に入る前に送り始めようとして
+   * token を見つけられず、待ちに入っている。タブごとでなく最後にまとめて呼ぶのは、token を持たないタブ (テンプレートの
+   * タブなど) が、後から復元されるタブの token で署名することがあるため
+   */
+  private retryAllPendingSignatures(): void {
     for (const tab of this.tabs.values()) {
       tab.signedCheckpointService?.retryPendingSignatures();
     }
-    return true;
   }
 
   /** 仕様ごとの署名専用 token の取り直し (#935) */
@@ -2295,11 +2307,10 @@ export class TabManager {
    * 処理待ち (`pendingEvents`) は復元しない。チェーンの続きは `TypingProof.restoreState` が events 末尾の hash から
    * 決める (#322。`savedProof.currentHash` は events が空のときの初期ハッシュとしてだけ使われる)
    *
-   * `register` は `this.tabs` への登録で、署名の接続と同じ同期区間で呼ぶ。署名の再開は token を `this.tabs` から
-   * 探すので、間に await を挟むと未署名の cp の再送が token を見つけられず、次に送る機会まで待つ。渡さない経路
-   * (IndexedDB) では、呼び出し側が組み直しの後に登録する
+   * `this.tabs` には入れない。呼び出し側は、登録した後で未署名の cp の再送を頼む (#1197。署名の token は
+   * `this.tabs` から探すので、ここで接続した署名サービスは token を見つけられずに待っている)
    */
-  private async assembleRestoredTab(source: RestoredTabSource, register?: (tab: TabState) => void): Promise<TabState> {
+  private async assembleRestoredTab(source: RestoredTabSource): Promise<TabState> {
     const { id, savedProof, chain } = source;
     const proofState: SerializedProofState = {
       events: chain.events,
@@ -2338,7 +2349,7 @@ export class TabManager {
     );
     const model = monaco.editor.createModel(restored.content, source.language);
 
-    const tab: TabState = {
+    return {
       id,
       filename: source.filename,
       language: source.language,
@@ -2350,8 +2361,6 @@ export class TabManager {
       signedCheckpointService,
       unprovenContents: restored.unprovenContents,
     };
-    register?.(tab);
-    return tab;
   }
 
   /**
@@ -2465,6 +2474,7 @@ export class TabManager {
       this.tabs.set(id, tab);
       this.tabOrder.push(id);
     }
+    this.retryAllPendingSignatures();
 
     // タブ切り替え履歴を復元 (V1 の控えは sessionId を持たないので、今のセッションの履歴を IndexedDB から読む。#891)
     this.tabSwitches = await this.tabSwitchesForCurrentSession(undefined, rawStorage.tabSwitches);
@@ -2521,24 +2531,21 @@ export class TabManager {
       }
 
       // 3. 読み取った内容からタブを組み直す（contentはsessionStorageから）
-      await this.assembleRestoredTab(
-        {
-          id,
-          filename: lightweightTab.filename,
-          language: lightweightTab.language,
-          createdAt: lightweightTab.createdAt,
-          content: lightweightTab.content,
-          verificationState: lightweightTab.verificationState ?? 'skipped',
-          verificationDetails: lightweightTab.verificationDetails,
-          savedProof: lightweightTab.proofState,
-          chain: trimmed,
-        },
-        (tab) => {
-          this.tabs.set(id, tab);
-          this.tabOrder.push(id);
-        }
-      );
+      const tab = await this.assembleRestoredTab({
+        id,
+        filename: lightweightTab.filename,
+        language: lightweightTab.language,
+        createdAt: lightweightTab.createdAt,
+        content: lightweightTab.content,
+        verificationState: lightweightTab.verificationState ?? 'skipped',
+        verificationDetails: lightweightTab.verificationDetails,
+        savedProof: lightweightTab.proofState,
+        chain: trimmed,
+      });
+      this.tabs.set(id, tab);
+      this.tabOrder.push(id);
     }
+    this.retryAllPendingSignatures();
 
     // タブ切り替え履歴を復元 (別のセッションの控えなら持ち越さない。#891)
     this.tabSwitches = await this.tabSwitchesForCurrentSession(storage.sessionId, storage.tabSwitches);
@@ -2638,6 +2645,7 @@ export class TabManager {
         this.tabs.set(storedTab.id, tab);
         this.tabOrder.push(storedTab.id);
       }
+      this.retryAllPendingSignatures();
 
       // タブ切り替え履歴を復元
       this.tabSwitches = await this.sessionService.getTabSwitches(sessionId);
@@ -2733,6 +2741,8 @@ export class TabManager {
 
       this.tabs.set(tabId, tab);
       this.tabOrder.push(tabId);
+      // 閉じる前に残った未署名の cp を送る (#1197)。root の token は、一覧に入ったここから見つかる
+      tab.signedCheckpointService?.retryPendingSignatures();
       await this.switchTab(tabId);
       this.saveToStorage();
       return tab;
