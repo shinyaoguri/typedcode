@@ -961,7 +961,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
 - 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
 - タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
-- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
+- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。これを通るのは verify-cli で、検証 Web の ZIP の読み込みはまだ `outputs/` の中の JSON を proof として読む (#1258 の続き)。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
 
 **照合**: 採点側が `.tcclass` の原本を渡すと、proof ごとに次のコードを 1 つ返す (shared の 1 つの関数。CLI は `--class-package <file>`、Web は `.tcclass` を渡す)。上から順に見て、最初に当たったものになる。
 

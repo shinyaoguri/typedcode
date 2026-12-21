@@ -479,14 +479,15 @@ export interface ProofExtractionResult {
  * - **ただし proof の命名 (`isProofExportFilename`) に当たるのに proof として読めないファイルは
  *   黙って捨てず `failures` に集める** (#292)。壊れた `*_proof.json` を無視すると、そのタブが
  *   未検証のまま全体が PASS になる。命名に当たらない JSON (設定・manifest など) は従来どおり無視する。
- * - `screenshots/` 配下と、先頭がドットで提出物でないもの (`submissionEntryFilter` / `isAppleDoubleFile`。#1182) は
- *   除外する。
+ * - 添付のフォルダ (`screenshots/` と授業の生成物 `outputs/`。どの深さでも。`isInAttachmentFolder`) の中と、先頭がドットで
+ *   提出物でないもの (`submissionEntryFilter` / `isAppleDoubleFile`。#1182) は除外する。生成物はプログラムが書いた
+ *   ファイルで、proof の写しや `*_proof.json` という名前のファイルもありうる (#1258。proof にも読めない proof にも数えない)。
  * - ファイル名昇順で決定的に返す (`failures` も同じ順)。
  * - 展開は必ず予算経由。予算超過は従来どおり throw する (全体エラー)。
  */
 export async function readSubmissionProofs(submission: SubmissionEntries): Promise<ProofExtractionResult> {
   const jsonNames = [...submission.paths]
-    .filter((name) => name.endsWith('.json') && !name.startsWith('screenshots/'))
+    .filter((name) => name.endsWith('.json') && !isInAttachmentFolder(name))
     .filter(submissionEntryFilter(submission.paths))
     .sort();
 

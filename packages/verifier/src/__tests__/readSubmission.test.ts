@@ -274,6 +274,20 @@ describe('the class attachments of a submission (#1258)', () => {
     expect(zip.sources.map((source) => source.path)).toEqual(['main.js']);
   });
 
+  it('do not add a proof or an unreadable file when the outputs hold a copy of a proof or a broken proof name', async () => {
+    const withOutputs: Entries = {
+      ...honestTab('main'),
+      'outputs/main.js/x_proof.json': proofJson(honestProof('main')),
+      'outputs/main.js/broken_proof.json': '{',
+    };
+
+    for (const input of [await zipOf(withOutputs), filesOf(withOutputs)]) {
+      const container = await readSubmission(input);
+      expect(container.proofs.map((proof) => proof.path)).toEqual(['main_proof.json']);
+      expect(container.unreadable).toEqual([]);
+    }
+  });
+
   it('are absent from a single JSON proof', async () => {
     expect((await readSubmission(bytesOf(JSON.stringify(honestProof('main'))))).classAttachments).toEqual([]);
   });
