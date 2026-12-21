@@ -248,6 +248,37 @@ describe('proofs whose records cannot be trusted', () => {
     expect(await summarize(proof)).toBeNull();
   });
 
+  it.each<[string, () => Promise<unknown>, Partial<SpecVerificationContext>]>([
+    [
+      'the version is not supported',
+      async () => ({ ...(await examProof((r) => attest(r, KEY_A))), specVersion: 99 }),
+      {},
+    ],
+    [
+      'the chain is broken, so the records were not checked',
+      async () => {
+        const proof = await examProof((r) => attest(r, KEY_A));
+        proof.proof.events.at(-1)!.data = 'b';
+        return proof;
+      },
+      {},
+    ],
+    [
+      'the verification stopped at the event limit',
+      () => examProof((r) => attest(r, KEY_A)),
+      { limits: { maxEvents: 1 } },
+    ],
+  ])('says nothing even if the caller claims integrity, when %s', async (_label, proof, overrides) => {
+    // 呼び出し側が integrityValid を取り違えても、検査していない記録を照合しない (fail-closed)
+    const given = await proof();
+    const verification = await verifyProofBySpec(
+      given,
+      v1Context(keys, { mode: 'fast', examPackage: file, ...overrides })
+    );
+    const events = (given as { proof: { events: StoredEvent[] } }).proof.events;
+    expect(summarizeSebEvidence({ verification, integrityValid: true, examPackageProvided: true, events })).toBeNull();
+  });
+
   it('says nothing when the verification did not start because of the event limit', async () => {
     const proof = await examProof((r) => attest(r, KEY_A));
     expect(await summarize(proof, { examPackage: NO_PACKAGE, limits: { maxEvents: 1 } })).toBeNull();
@@ -297,8 +328,10 @@ describe('the SEB requirement', () => {
     expect(result.violations).toEqual([{ code, message: SEB_VIOLATION_MESSAGES[code] }]);
   });
 
-  it('gives every code a message of its own', () => {
-    expect(new Set(Object.values(SEB_VIOLATION_MESSAGES)).size).toBe(Object.keys(VIOLATIONS).length);
+  it('gives every code a readable message of its own', () => {
+    const messages = Object.values(SEB_VIOLATION_MESSAGES);
+    expect(new Set(messages).size).toBe(Object.keys(VIOLATIONS).length);
+    for (const message of messages) expect(message).toMatch(/^SEB is required but \S/);
   });
 
   it('keeps the violations of the other requirements in front', () => {
