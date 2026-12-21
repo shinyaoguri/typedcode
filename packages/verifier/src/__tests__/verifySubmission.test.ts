@@ -473,3 +473,90 @@ describe('aborting while a submission is verified', () => {
     expect(await rejectionOf(pending)).toBe(reason);
   });
 });
+
+describe('the result of each file as soon as it is decided (#1260)', () => {
+  const entries: Entries = {
+    ...honestTab('b'),
+    ...honestTab('a'),
+    'c_proof.json': '{',
+    'a2_proof.json': '{"hello":1}',
+  };
+
+  it('gives every file of the result once: the proofs in the order they are verified, then the unreadable files', async () => {
+    const seen: SubmissionFileResult[] = [];
+
+    const result = await verifyReadable(await zipOf(entries), fast({ onFileResult: (file) => void seen.push(file) }));
+
+    expect(seen.map((file) => file.path)).toEqual(['a_proof.json', 'b_proof.json', 'a2_proof.json', 'c_proof.json']);
+    expect([...seen].sort((x, y) => (x.path! < y.path! ? -1 : 1))).toEqual(result.files);
+  });
+
+  it('gives the public result alone, with nothing about the detail of the proof', async () => {
+    const argumentCounts: number[] = [];
+
+    await verifySubmission(
+      await zipOf(honestTab('a')),
+      fast({ onFileResult: (...args: unknown[]) => void argumentCounts.push(args.length) })
+    );
+
+    expect(argumentCounts).toEqual([1]);
+  });
+
+  it('does not start the next proof until a returned promise settles', async () => {
+    const order: string[] = [];
+    const onFileResult = async (file: SubmissionFileResult) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      order.push(`result ${file.path}`);
+    };
+    const onFileProgress = (progress: SubmissionFileProgress) => {
+      if (progress.current === 0) order.push(`start ${progress.path}`);
+    };
+
+    await verifySubmission(
+      await zipOf({ ...honestTab('a'), ...honestTab('b') }),
+      fast({ onFileResult, onFileProgress })
+    );
+
+    expect(order).toEqual(['start a_proof.json', 'result a_proof.json', 'start b_proof.json', 'result b_proof.json']);
+  });
+
+  it('rejects with the error of onFileResult without verifying the remaining proofs', async () => {
+    const failure = new Error('cannot show the result');
+    const started: Array<string | undefined> = [];
+
+    const error = await rejectionOf(
+      verifySubmission(
+        await zipOf({ ...honestTab('a'), ...honestTab('b') }),
+        fast({
+          onFileProgress: (progress) => void (progress.current === 0 && started.push(progress.path)),
+          onFileResult: () => {
+            throw failure;
+          },
+        })
+      )
+    );
+
+    expect([error, started]).toEqual([failure, ['a_proof.json']]);
+  });
+});
+
+describe('a proof whose verification throws (#1260)', () => {
+  const failure = new Error('the verification of a broke');
+  /** a の検証を始めたところで例外を投げる */
+  const throwingOnA = (progress: SubmissionFileProgress) => {
+    if (progress.path === 'a_proof.json' && progress.current === 0) throw failure;
+  };
+
+  it('rejects the submission at once, without verifying the remaining proofs', async () => {
+    const results: Array<string | undefined> = [];
+
+    const error = await rejectionOf(
+      verifySubmission(
+        await zipOf({ ...honestTab('a'), ...honestTab('b') }),
+        fast({ onFileProgress: throwingOnA, onFileResult: (file) => void results.push(file.path) })
+      )
+    );
+
+    expect([error, results]).toEqual([failure, []]);
+  });
+});

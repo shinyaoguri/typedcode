@@ -48,6 +48,44 @@ export interface CheckedScreenshots {
   summary: ScreenshotVerificationSummary;
 }
 
+/** 提出物の単位の照合。どのファイルの知らせにも同じ値を添える */
+export interface SubmissionChecks {
+  /** 同梱ソースの照合の全体。JSON 単体には付かない */
+  report?: SubmissionReport;
+  /** 画像の照合。JSON 単体には付かない */
+  screenshots?: CheckedScreenshots;
+}
+
+/** 検証が終わった proof 1 件の内訳 (`onFileResult` の 2 つ目の引数。公開しない) */
+export interface CheckedFile extends SubmissionChecks {
+  /** `container.proofs` の何件目か */
+  index: number;
+  proof: CheckedProof;
+}
+
+/** 検証が例外で止まった proof 1 件 (公開しない) */
+export interface ProofFailure extends SubmissionChecks, SubmissionProof {
+  /** `container.proofs` の何件目か */
+  index: number;
+  /** 同梱ソースとの対。JSON 単体には付かない */
+  pair?: SubmissionPair;
+  error: unknown;
+}
+
+/**
+ * 提出物の検証の途中の知らせ (#1260)。options から読まず、公開入口と `legacy-view` がそれぞれ名前を挙げて組む (公開の知らせに
+ * 内訳を渡さないため。不変条件 3)
+ */
+export interface SubmissionHooks {
+  /** ファイル 1 件の結果が決まるたび。証明として読めたファイルには内訳を添える */
+  onFileResult?: (file: SubmissionFileResult, checked?: CheckedFile) => void | Promise<void>;
+  /**
+   * proof 1 件の検証が例外で止まったとき (中断は除く)。渡すと、そのファイルを飛ばして次の proof へ進み、全ファイルの後で
+   * 最初の例外で reject する (結果は返さない)。渡さなければ、その例外ですぐ reject する
+   */
+  onProofError?: (failure: ProofFailure) => void | Promise<void>;
+}
+
 export type SubmissionRun =
   | { status: 'unreadable'; result: UnreadableSubmissionResult; error: SubmissionReadError }
   | {
@@ -156,17 +194,29 @@ function byPath(a: SubmissionFileResult, b: SubmissionFileResult): number {
 
 async function checkSubmission(
   container: SubmissionContainer,
-  options: SubmissionVerifyOptions
+  options: SubmissionVerifyOptions,
+  hooks: SubmissionHooks
 ): Promise<SubmissionRun & { status: 'readable' }> {
   const report = matchSources(container);
   const screenshots = await checkScreenshots(container);
   const screenshotsTampered = hasTamperedScreenshots(screenshots);
+  const checks: SubmissionChecks = { ...(report ? { report } : {}), ...(screenshots ? { screenshots } : {}) };
 
   const proofs: CheckedProof[] = [];
   const files: SubmissionFileResult[] = [];
+  let failure: { error: unknown } | undefined;
   for (const [index, entry] of container.proofs.entries()) {
-    const verified = await checkProof(container, index, options);
     const pair = report?.pairs[index];
+    let verified: VerifiedProof;
+    try {
+      verified = await checkProof(container, index, options);
+    } catch (error) {
+      // 中断は proof の失敗ではない。知らせを受ける呼び出し側にだけ、残りの proof へ進ませる
+      if (!hooks.onProofError || options.signal?.aborted) throw error;
+      failure ??= { error };
+      await hooks.onProofError({ index, ...entry, ...(pair ? { pair } : {}), ...checks, error });
+      continue;
+    }
     const source = sourceCheck(report, pair);
     const file: ReadableFileResult = {
       status: 'readable',
@@ -175,13 +225,19 @@ async function checkSubmission(
       proof: verified.result,
       source,
     };
+    const checked: CheckedProof = { ...entry, ...verified, ...(pair ? { pair } : {}) };
     files.push(file);
-    proofs.push({ ...entry, ...verified, ...(pair ? { pair } : {}) });
+    proofs.push(checked);
+    await hooks.onFileResult?.(file, { index, proof: checked, ...checks });
   }
   for (const { path, code } of container.unreadable) {
-    files.push({ status: 'unreadable', path, decision: 'unreadable', code });
+    const file: SubmissionFileResult = { status: 'unreadable', path, decision: 'unreadable', code };
+    files.push(file);
+    await hooks.onFileResult?.(file);
   }
   options.signal?.throwIfAborted();
+  // 例外で止まった proof には結果が無いので、提出物の結果も返さない
+  if (failure) throw failure.error;
 
   return {
     status: 'readable',
@@ -203,11 +259,12 @@ async function checkSubmission(
 /** 提出物の検証の経路そのもの。`verifySubmission` と `verifySubmissionWithDetail` が共有する */
 export async function runSubmission(
   input: SubmissionInput | SubmissionContainer,
-  options: SubmissionVerifyOptions
+  options: SubmissionVerifyOptions,
+  hooks: SubmissionHooks = {}
 ): Promise<SubmissionRun> {
   assertVerifyOptions(options, 'verifySubmission');
   assertLimits(options.limits, 'verifySubmission');
-  if (SubmissionContainer.is(input)) return checkSubmission(input, options);
+  if (SubmissionContainer.is(input)) return checkSubmission(input, options, hooks);
   let container: SubmissionContainer;
   try {
     container = await readSubmission(input, { limits: options.limits, signal: options.signal });
@@ -221,7 +278,7 @@ export async function runSubmission(
     };
     return { status: 'unreadable', result, error };
   }
-  return checkSubmission(container, options);
+  return checkSubmission(container, options, hooks);
 }
 
 /**
@@ -234,5 +291,8 @@ export async function verifySubmission(
   input: SubmissionInput | SubmissionContainer,
   options: SubmissionVerifyOptions
 ): Promise<SubmissionResult> {
-  return (await runSubmission(input, options)).result;
+  const { onFileResult } = options;
+  // 公開の知らせには公開の結果だけを渡す (内訳を 2 つ目の引数で漏らさない)
+  const hooks: SubmissionHooks = onFileResult ? { onFileResult: (file) => onFileResult(file) } : {};
+  return (await runSubmission(input, options, hooks)).result;
 }

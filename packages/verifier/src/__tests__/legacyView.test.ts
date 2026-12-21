@@ -5,10 +5,16 @@
 
 import { describe, expect, it } from 'vitest';
 import { ZipEntryLimitExceededError } from '@typedcode/shared';
-import { readableEvents, verifyProofWithDetail, verifySubmissionWithDetail } from '../legacyView.js';
-import { verifyProof, verifySubmission, type SubmissionInput } from '../index.js';
+import {
+  readableEvents,
+  verifyProofWithDetail,
+  verifySubmissionWithDetail,
+  type SubmissionFileDetail,
+  type SubmissionProofFailure,
+} from '../legacyView.js';
+import { verifyProof, verifySubmission, type SubmissionFileProgress, type SubmissionInput } from '../index.js';
 import { frozenOptions, loadLegacyProof, loadV1Proof } from './fixtures.js';
-import { HONEST_CONTENT, bytesOf, honestProof, honestTab, proofJson, zipOf } from './submissions.js';
+import { HONEST_CONTENT, bytesOf, honestProof, honestTab, proofJson, rejectionOf, zipOf } from './submissions.js';
 
 describe('verifyProofWithDetail', () => {
   it('returns the same public result as verifyProof', async () => {
@@ -137,5 +143,90 @@ describe('verifySubmissionWithDetail', () => {
 
     expect(run).toMatchObject({ status: 'unreadable', error: { code: 'max-entries-exceeded' } });
     expect((run as { error: Error }).error.cause).toBeInstanceOf(ZipEntryLimitExceededError);
+  });
+});
+
+describe('the detail of each file as soon as it is decided (#1260)', () => {
+  const options = frozenOptions({ mode: 'fast' });
+  const manifest = JSON.stringify([{ filename: 'a.webp', imageHash: 'a'.repeat(64) }]);
+  const entries = {
+    ...honestTab('a'),
+    ...honestTab('b'),
+    'c_proof.json': '{',
+    'screenshots/manifest.json': manifest,
+    'screenshots/a.webp': 'x',
+  };
+
+  it('gives each verified proof the detail the run returns, with the checks of the whole submission', async () => {
+    const seen: Array<[string | undefined, SubmissionFileDetail | undefined]> = [];
+
+    const run = await verifySubmissionWithDetail(await zipOf(entries), {
+      ...options,
+      onFileResult: (file, detail) => void seen.push([file.path, detail]),
+    });
+    if (run.status !== 'readable') throw new Error('unexpected unreadable submission');
+
+    expect(seen).toEqual([
+      ['a_proof.json', { index: 0, proof: run.proofs[0], report: run.report, screenshots: run.screenshots }],
+      ['b_proof.json', { index: 1, proof: run.proofs[1], report: run.report, screenshots: run.screenshots }],
+      ['c_proof.json', undefined],
+    ]);
+  });
+
+  describe('with onProofError', () => {
+    const failure = new Error('the verification of a broke');
+    /** a の検証を始めたところで例外を投げる (verifier の中で proof 1 件の検証が投げたときと同じ経路) */
+    const throwingOnA = (progress: SubmissionFileProgress) => {
+      if (progress.path === 'a_proof.json' && progress.current === 0) throw failure;
+    };
+
+    it('reports the proof that threw, verifies the remaining files, and then rejects with that error', async () => {
+      const failures: SubmissionProofFailure[] = [];
+      const results: Array<string | undefined> = [];
+
+      const error = await rejectionOf(
+        verifySubmissionWithDetail(await zipOf(entries), {
+          ...options,
+          onFileProgress: throwingOnA,
+          onFileResult: (file) => void results.push(file.path),
+          onProofError: (reported) => void failures.push(reported),
+        })
+      );
+
+      expect(error).toBe(failure);
+      expect(results).toEqual(['b_proof.json', 'c_proof.json']);
+      expect(failures).toMatchObject([
+        {
+          index: 0,
+          path: 'a_proof.json',
+          proof: honestProof('a'),
+          pair: { proofPath: 'a_proof.json', status: 'match' },
+          report: { orphanSources: [] },
+          screenshots: { summary: { tampered: 1 } },
+          error: failure,
+        },
+      ]);
+    });
+
+    it('does not report an abort as a proof that threw, and verifies nothing more', async () => {
+      const reason = new Error('stop verifying');
+      const controller = new AbortController();
+      const failures: SubmissionProofFailure[] = [];
+      const started: Array<string | undefined> = [];
+
+      const error = await rejectionOf(
+        verifySubmissionWithDetail(await zipOf(entries), {
+          ...options,
+          signal: controller.signal,
+          onFileProgress: (progress) => {
+            if (progress.current === 0) started.push(progress.path);
+            if (progress.current === 1) controller.abort(reason);
+          },
+          onProofError: (reported) => void failures.push(reported),
+        })
+      );
+
+      expect([error, failures, started]).toEqual([reason, [], ['a_proof.json']]);
+    });
   });
 });

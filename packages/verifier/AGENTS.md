@@ -1,6 +1,6 @@
 # packages/verifier — AGENTS.md
 
-`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の Web (`packages/verify`) と CLI (`packages/verify-cli`) が通るのは proof 1 件の入口 (`verifyProof` の経路) だけで、提出物の入口 (`verifySubmission`) への切り替えはまだ (CLI は #1260、Web は #811 段階 G)。それまでアプリは、ZIP の読み込みと照合を自分で組み立てている。
+`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の CLI (`packages/verify-cli`) は提出物の入口 (`readSubmission` と `legacy-view` の `verifySubmissionWithDetail`) を通る (#1260)。公式の Web (`packages/verify`) が通るのは proof 1 件の入口 (`verifyProof` の経路) だけで、提出物の入口への切り替えはまだ (#811 段階 G)。それまで Web は、ZIP の読み込みと照合を自分で組み立てている。
 
 ## 責務と境界
 
@@ -10,7 +10,7 @@
 ## 入口 (package.json の `exports`)
 
 - `.` (`src/index.ts`): 公開の入口。値は `verifyProof`・`readSubmission`・`verifySubmission`・`SubmissionReadError`・`officialTrustSnapshot`・`VERIFIER_RESULT_SCHEMA`・`REGISTERED_SPECS` だけ (`publicSurface.test.ts` が一覧を固定)。`SubmissionContainer` は型だけ出す
-- `./legacy-view` (`src/legacyView.ts`): 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための移行期間用。`verifyProofWithDetail` は `verifyProof` と、`verifySubmissionWithDetail` は `verifySubmission` と同じ経路 (`runVerification` / `runSubmission`) を通る
+- `./legacy-view` (`src/legacyView.ts`): 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための移行期間用。`verifyProofWithDetail` は `verifyProof` と、`verifySubmissionWithDetail` は `verifySubmission` と同じ経路 (`runVerification` / `runSubmission`) を通る。`verifySubmissionWithDetail` だけが持つ口は 2 つ: `onFileResult` の 2 つ目の引数 (その proof の `detail` と、提出物の単位の照合) と、`onProofError` (proof 1 件の検証が投げても残りを続け、最後にその例外で reject する。CLI の #294 の振る舞いを保つため。#1260)
 
 ## 重要な不変条件
 

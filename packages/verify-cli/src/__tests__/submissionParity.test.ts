@@ -1,10 +1,10 @@
 /**
- * 提出物の検証 SDK (`@typedcode/verifier` の `verifySubmission`) と、CLI のいまの経路が、同じ ZIP のファイルごとに同じ結論を
- * 出す (#1254 受け入れ条件 5)。
+ * 提出物の検証 SDK (`@typedcode/verifier` の `verifySubmission`) と、CLI の経路が、同じ ZIP のファイルごとに同じ結論を出す
+ * (#1254 受け入れ条件 5・#1260 受け入れ条件 4)。
  *
- * CLI の経路は `cli.ts` と同じ組み立て: ZIP を読み (`zip.ts`)、shared の `matchSubmissionSources` で対にし、画像を
- * `checkScreenshotArtifacts` で照合して集計を `verifyProof` に渡し、その `valid` に `submissionSeverity` を合流させ、読めなかった
- * 証明を失敗に数える。`cli.ts` は import しただけで process を操作するので、最後の合流だけをここに写す。
+ * CLI の経路は `cli.ts` が入力ごとに呼ぶ `verifyInput.ts` そのもの (`cli.ts` は import しただけで process を操作するので、ここを
+ * 呼ぶ)。CLI は読み込みと照合を verifier の 1 本に任せ、proof ごとの CLI の結論 (受理の要件・画像の改ざん・問題束縛) に同梱ソースの
+ * 照合を合流させるので、その合流が verifier のファイルの結論とずれれば、ここで割れる。受理の要件 (`--require-*`) は比べない。
  */
 
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -12,17 +12,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  checkScreenshotArtifacts,
-  collectChainImageHashes,
-  matchSubmissionSources,
-  sha256HexOfBytes,
-  submissionSeverity,
-  summarizeScreenshotChecks,
-} from '@typedcode/shared';
+import { sha256HexOfBytes } from '@typedcode/shared';
 import { officialTrustSnapshot, verifySubmission } from '@typedcode/verifier';
-import { verifyProof } from '../verify.js';
-import { extractAllProofs, extractScreenshotArtifacts, extractSubmissionSources } from '../zip.js';
+import { createDirNamer } from '../extractSources.js';
+import { createInputRecords, verifyInput } from '../verifyInput.js';
 import { frozenKeyOptions, loadFrozenProof } from './helpers/frozenV1.js';
 import { buildMonitoringProof } from './helpers/monitoringProof.js';
 import { fixture } from './helpers/runCli.js';
@@ -35,7 +28,20 @@ const SESSION = loadFrozenProof('session');
 const valid = (filename: string, overrides: Record<string, unknown> = {}) =>
   JSON.stringify({ ...VALID, filename, ...overrides });
 
+/** 最初のイベントの PoSW だけを書き換えた有効 proof のコピー (#1185) */
+function withFirstPosw(filename: string, posw: Record<string, unknown>): string {
+  const proof = JSON.parse(valid(filename)) as { proof: { events: Array<{ posw: Record<string, unknown> }> } };
+  Object.assign(proof.proof.events[0]!.posw, posw);
+  return JSON.stringify(proof);
+}
+
+/** macOS が ZIP に足す AppleDouble のファイルの先頭 (#1182) */
+const APPLE_DOUBLE = new Uint8Array([0x00, 0x05, 0x16, 0x07]);
+
 type Entries = Record<string, string | Uint8Array>;
+
+/** 正直なタブ 1 つ (proof と、それに合う同梱ソース) */
+const HONEST_TAB: Entries = { 'honest_proof.json': valid('honest'), 'honest.js': 'ok' };
 
 const ENTRIES: Entries = {
   'honest_proof.json': valid('honest'),
@@ -71,31 +77,21 @@ async function writeZip(entries: Entries): Promise<string> {
   return path;
 }
 
-/** CLI のいまの経路でのファイルごとの `valid` */
+/** CLI の経路でのファイルごとの `valid` (終了コードと `=== Summary ===` の元) */
 async function verdictsOfCli(zipPath: string): Promise<Verdicts> {
-  const { proofs, failures } = await extractAllProofs(zipPath);
-  const report = matchSubmissionSources({
-    proofs: proofs.map(({ filename: path, proof }) => {
-      const claim = proof as unknown as { filename?: unknown; language?: unknown; content?: unknown };
-      return { path, filename: claim.filename, language: claim.language, content: claim.content };
-    }),
-    unreadableProofPaths: failures.map((failure) => failure.filename),
-    sources: await extractSubmissionSources(zipPath),
-  });
-  const chainImageHashes = collectChainImageHashes(proofs.map(({ proof }) => proof.proof.events));
-  const artifacts = await extractScreenshotArtifacts(zipPath);
-  const checks = await checkScreenshotArtifacts({
-    entries: artifacts?.entries ?? [],
-    getImageBytes: async (filename) => artifacts?.images.get(filename) ?? null,
-    chainImageHashes,
-  });
-  const screenshotSummary = summarizeScreenshotChecks(checks, chainImageHashes);
-  const verdicts: Verdicts = Object.fromEntries(failures.map((failure) => [failure.filename, false]));
-  for (const [index, { filename, proof }] of proofs.entries()) {
-    const result = await verifyProof(proof, { mode: 'full', ...frozenKeyOptions(), screenshotSummary });
-    verdicts[filename] = result.valid && submissionSeverity(report, report.pairs[index]!) !== 'failure';
-  }
-  return verdicts;
+  const records = createInputRecords();
+  await verifyInput(
+    zipPath,
+    {
+      multiInput: false,
+      verify: { mode: 'full', ...frozenKeyOptions() },
+      dirNamer: createDirNamer(),
+      analysisBundle: false,
+      aggregateBundle: false,
+    },
+    records
+  );
+  return Object.fromEntries(records.summary.map((entry) => [entry.filename, entry.valid]));
 }
 
 /** 検証 SDK でのファイルごとの「受理できる」 */
@@ -155,14 +151,75 @@ describe('verifySubmission and the per-file verdict of verify-cli', () => {
   });
 });
 
+describe('verifySubmission and verify-cli on the comparison examples of #1180, #1182 and #1185', () => {
+  /** `main.c` の 2 タブと `main_1.c` のタブ。2 つ目の `main.c` のソースは、別のタブの実名を飛ばして `main_2.c` になる (#1180) */
+  const colliding: Entries = {
+    'main_proof.json': valid('main.c', { language: 'c' }),
+    'main_proof_1.json': valid('main.c', { language: 'c' }),
+    'main_1_proof.json': valid('main_1.c', { language: 'c' }),
+    'main.c': 'ok',
+    'main_1.c': 'ok',
+  };
+
+  it.each<[string, Entries, Verdicts]>([
+    [
+      'tabs whose automatic number skips another tab name (#1180)',
+      { ...colliding, 'main_2.c': 'ok' },
+      { 'main_proof.json': true, 'main_proof_1.json': true, 'main_1_proof.json': true },
+    ],
+    [
+      'a replaced source under the number that skipped another tab name (#1180)',
+      { ...colliding, 'main_2.c': 'FAKE' },
+      { 'main_proof.json': true, 'main_proof_1.json': false, 'main_1_proof.json': true },
+    ],
+    [
+      'an older ZIP whose sources overwrote each other (#1180)',
+      colliding,
+      { 'main_proof.json': true, 'main_proof_1.json': false, 'main_1_proof.json': false },
+    ],
+    [
+      'a replaced source of a tab whose name starts with a dot (#1182)',
+      { ...HONEST_TAB, '.draft_proof.json': valid('.draft.c', { language: 'c' }), '.draft.c': 'FAKE' },
+      { 'honest_proof.json': true, '.draft_proof.json': false },
+    ],
+    [
+      'a submission zipped again on macOS (#1182)',
+      { ...HONEST_TAB, '._honest_proof.json': APPLE_DOUBLE, '__MACOSX/._honest_proof.json': APPLE_DOUBLE },
+      { 'honest_proof.json': true },
+    ],
+    [
+      'a proof whose PoSW iteration count was changed (#1185)',
+      { ...HONEST_TAB, 'posw_proof.json': withFirstPosw('posw', { iterations: 9_999 }), 'posw.js': 'ok' },
+      { 'honest_proof.json': true, 'posw_proof.json': false },
+    ],
+    [
+      'a proof whose recomputed PoSW does not match (#1185)',
+      {
+        ...HONEST_TAB,
+        'posw_proof.json': withFirstPosw('posw', { intermediateHash: '0'.repeat(64) }),
+        'posw.js': 'ok',
+      },
+      { 'honest_proof.json': true, 'posw_proof.json': false },
+    ],
+  ])(
+    'agree on %s',
+    async (_label, entries, expected) => {
+      const { cli, sdk } = await verdictsOf(entries);
+
+      expect({ cli, sdk }).toEqual({ cli: expected, sdk: expected });
+    },
+    30_000
+  );
+});
+
 describe('verifySubmission and verify-cli on the screenshots of a submission', () => {
   const IMAGE = new Uint8Array([1, 2, 3, 4]);
   const OTHER = new Uint8Array([9, 9, 9, 9]);
   /** 撮影を 1 枚チェーンに焼いた proof と、撮影の無い proof の 2 タブ */
   let tabs: Entries;
 
-  const manifest = (imageHash: string): Entries => ({
-    'screenshots/manifest.json': JSON.stringify([{ filename: 'a.webp', imageHash }]),
+  const manifest = (...entries: Array<[filename: string, imageHash: string]>): Entries => ({
+    'screenshots/manifest.json': JSON.stringify(entries.map(([filename, imageHash]) => ({ filename, imageHash }))),
   });
 
   beforeAll(async () => {
@@ -180,18 +237,31 @@ describe('verifySubmission and verify-cli on the screenshots of a submission', (
   }, 60_000);
 
   it.each<[string, (hashOf: (bytes: Uint8Array) => Promise<string>) => Promise<Entries>, boolean]>([
-    ['the recorded image', async (hashOf) => ({ ...manifest(await hashOf(IMAGE)), 'screenshots/a.webp': IMAGE }), true],
+    [
+      'the recorded image',
+      async (hashOf) => ({ ...manifest(['a.webp', await hashOf(IMAGE)]), 'screenshots/a.webp': IMAGE }),
+      true,
+    ],
     [
       'an image whose bytes were replaced',
-      async (hashOf) => ({ ...manifest(await hashOf(IMAGE)), 'screenshots/a.webp': OTHER }),
+      async (hashOf) => ({ ...manifest(['a.webp', await hashOf(IMAGE)]), 'screenshots/a.webp': OTHER }),
       false,
     ],
     [
       'an image replaced together with its manifest entry',
-      async (hashOf) => ({ ...manifest(await hashOf(OTHER)), 'screenshots/a.webp': OTHER }),
+      async (hashOf) => ({ ...manifest(['a.webp', await hashOf(OTHER)]), 'screenshots/a.webp': OTHER }),
       false,
     ],
-    ['a missing image', async (hashOf) => manifest(await hashOf(IMAGE)), true],
+    [
+      'an image no proof recorded next to the recorded one (#1181)',
+      async (hashOf) => ({
+        ...manifest(['a.webp', await hashOf(IMAGE)], ['b.webp', await hashOf(OTHER)]),
+        'screenshots/a.webp': IMAGE,
+        'screenshots/b.webp': OTHER,
+      }),
+      false,
+    ],
+    ['a missing image', async (hashOf) => manifest(['a.webp', await hashOf(IMAGE)]), true],
     ['a capture that is only in the chain', async () => ({}), true],
   ])(
     'agree on every file of a submission with %s',
