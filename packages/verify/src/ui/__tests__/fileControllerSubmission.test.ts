@@ -44,9 +44,10 @@ function stack(options: { generateId?: () => string } = {}) {
   const calls: Array<{ enqueue: QueueItem } | { endSubmission: string }> = [];
   const setError = vi.fn();
   let n = 0;
+  const tabManager = new VerifyTabManager();
   const files = new FileController({
     fileProcessor: new FileProcessor(),
-    tabManager: new VerifyTabManager(),
+    tabManager,
     uiState: new UIStateManager(),
     verificationQueue: {
       enqueue: (item: QueueItem) => calls.push({ enqueue: item }),
@@ -63,7 +64,9 @@ function stack(options: { generateId?: () => string } = {}) {
     calls.map((call) =>
       'enqueue' in call ? { filename: call.enqueue.filename, submission: call.enqueue.submission } : call
     );
-  return { files, handed, setError };
+  const tabs = () =>
+    tabManager.getAllTabs().map(({ filename, status, isPlaintext }) => ({ filename, status, isPlaintext }));
+  return { files, handed, setError, tabs };
 }
 
 beforeEach(() => {
@@ -94,6 +97,20 @@ describe('handing the proofs of a submission read by the worker to the queue (#1
       { filename: 'main_proof.json', submission: { id: 's1', index: 0 } },
       { endSubmission: 's1' },
     ]);
+  });
+
+  it.each([
+    ['a proof without its typingProofHash', { proof: { events: [] } }],
+    ['a proof field that is not an object', { proof: true }],
+  ])('lists a JSON file with %s as a proof that cannot be read', async (_label, json) => {
+    const { files, handed, tabs } = stack();
+
+    await files.processFile(new File([JSON.stringify(json)], 'answer.json'));
+
+    expect({ handed: handed(), tabs: tabs() }).toEqual({
+      handed: [{ endSubmission: 's1' }],
+      tabs: [{ filename: 'answer.json', status: 'error', isPlaintext: undefined }],
+    });
   });
 
   it('ends the submission even when importing it fails midway', async () => {

@@ -96,7 +96,7 @@ else for (const file of result.files) console.log(file.path, file.decision);
 | 入口 | 中身 |
 |---|---|
 | `@typedcode/verifier` | 公開の入口。`verifyProof`・`verifySubmission`・`readSubmission`・`SubmissionReadError`・`officialTrustSnapshot`・`VERIFIER_RESULT_SCHEMA`・`REGISTERED_SPECS` と公開の型 |
-| `@typedcode/verifier/legacy-view` | 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための、移行期間用の入口。**公開の契約ではない** (#813 の配布物に入れない) |
+| `@typedcode/verifier/legacy-view` | 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための、移行期間用の入口。検証 Web が提出物を proof 1 件ずつ検証する口 (`readSubmissionWithDetail`・`verifySubmissionFileWithDetail` など) もここに置く。**公開の契約ではない** (#813 の配布物に入れない) |
 
 ## 開発
 

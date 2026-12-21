@@ -71,6 +71,15 @@ function readProof(filename: string, rawData: string): ProofReading {
   return { ok: true, proofData: parsed as unknown as ProofFile };
 }
 
+/** `proof` の欄を持つ JSON か (切り替え前の JSON の見分け方。証明として読めるかは問わない) */
+function claimsProof(text: string): boolean {
+  try {
+    return Boolean((JSON.parse(text) as { proof?: unknown } | null)?.proof);
+  } catch {
+    return false;
+  }
+}
+
 /** verifier が証明として読めたファイルの proof (表示の材料。読めなければ undefined)。エラーは出さない */
 function readProofQuietly(rawData: string): ProofFile | undefined {
   try {
@@ -355,7 +364,10 @@ export class FileController {
     }
   }
 
-  /** JSON 単体。証明として読めなければ、証明の名前なら error の行 (#292・#702)、そうでなければ通常の JSON の平文タブ */
+  /**
+   * JSON 単体。証明として読めなければ、証明の名前か、`proof` の欄を持てば error の行 (#292・#702。verifier は JSON 単体に
+   * `typingProofHash` も求めるので、切り替え前は検証して失敗にしていた JSON も error に残す)。そうでなければ通常の JSON の平文タブ
+   */
   private importJsonReading(
     file: File,
     bytes: Uint8Array,
@@ -372,7 +384,7 @@ export class FileController {
       this.deps.statusBar.setError(t('errors.fileLoadFailed', { message: reading.message }));
       return;
     }
-    if (isProofExportFilename(file.name)) {
+    if (isProofExportFilename(file.name) || claimsProof(text)) {
       this.addProof({ filename: file.name }, text, undefined, {
         register: false,
         reading: unreadableProof(file.name, reading.code),
