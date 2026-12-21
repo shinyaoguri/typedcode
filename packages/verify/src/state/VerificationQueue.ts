@@ -12,11 +12,16 @@
  * - Worker から遅れて届いたメッセージ (作り直す前の Worker のもの・処理中でない id のもの) は捨てる
  * - Worker 自体の障害 (`onerror`・構築の失敗) では、その個体を terminate して捨て、処理中の項目を
  *   エラーにし、次の項目は新しい Worker で処理する。障害が続けば待ち項目をエラーで終える (#700)
+ * - 提出物 (ZIP・JSON 単体) は Worker が読む (`readSubmission`。#1264)。読めた提出物は Worker が持ち、その proof の項目
+ *   (`QueueItem.submission`) は proof を送らずに提出物の位置で指す。Worker を作り直したら新しい Worker は提出物を持たないので、
+ *   proof を送って proof 1 件の入口で検証させる。読み込みの途中で Worker を作り直したら、新しい Worker に読ませ直す。
+ *   提出物の項目がすべて済んだら (`endSubmission` の後)、Worker に提出物を手放させる
  */
 
 import type {
   QueueItem,
   ProofFile,
+  SubmissionRef,
   VerificationResultData,
   VerificationMode,
   WorkerRequestMessage,
@@ -24,6 +29,8 @@ import type {
   ProgressDetails,
 } from '../types.js';
 import type { ExamPackageManifest } from '@typedcode/shared';
+import type { SubmissionFormat, SubmissionReading } from '../services/submissionReading.js';
+import type { WorkerRequest, WorkerResponse } from '../workers/verificationWorkerCore.js';
 
 export interface ProgressCallbackParams {
   id: string;
@@ -42,6 +49,14 @@ interface QueueEntry {
   filename: string;
   /** 並べ替えの重み = proof のイベント数。 */
   weight: number;
+}
+
+/** Worker に読ませている途中の提出物。Worker を作り直したら同じバイト列を読ませ直す */
+interface PendingRead {
+  bytes: Uint8Array;
+  format: SubmissionFormat;
+  resolve: (read: { id: string; reading: SubmissionReading }) => void;
+  reject: (error: Error) => void;
 }
 
 /** 並べ替えの重み。イベント数 (proof の形が壊れていれば 0 = 先に回して早く error を返す)。 */
@@ -83,6 +98,21 @@ export class VerificationQueue {
   private examPackageV1Map: Map<string, unknown> = new Map();
 
   /**
+   * 項目 ID -> Worker が読んだ提出物の位置 (#1264)。完了しても残す (並べ直し・再検証も、Worker がまだ持っていればその提出物で
+   * 検証する)。`remove` で消す
+   */
+  private submissionMap: Map<string, SubmissionRef> = new Map();
+  /** いまの Worker が持っている提出物 (読み込みの ID)。Worker を捨てたら空にする */
+  private heldSubmissions: Set<string> = new Set();
+  /** 提出物ごとの、まだ済んでいない項目 (読み込みの ID -> 項目 ID)。読めた提出物ごとに作り、手放したら消す */
+  private pendingBySubmission: Map<string, Set<string>> = new Map();
+  /** 項目をすべて渡し終えた提出物 (`endSubmission`)。済んでいない項目が無くなったら手放す */
+  private endedSubmissions: Set<string> = new Set();
+  /** Worker に読ませている途中の提出物 (読み込みの ID -> 読み込み) */
+  private pendingReads: Map<string, PendingRead> = new Map();
+  private readCount = 0;
+
+  /**
    * Workerを初期化
    */
   initialize(): void {
@@ -91,9 +121,11 @@ export class VerificationQueue {
     const worker = new Worker(new URL('../workers/verificationWorker.ts', import.meta.url), { type: 'module' });
 
     // 作り直す前の Worker から遅れて届いたものは捨てる (cancel / remove 直後のメッセージ対策)。
-    worker.onmessage = (event: MessageEvent<WorkerResponseMessage>) => {
+    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       if (worker !== this.worker) return;
-      this.handleWorkerMessage(event.data);
+      const msg = event.data;
+      if (msg.type === 'read-result' || msg.type === 'read-error') this.handleReadMessage(msg);
+      else this.handleWorkerMessage(msg);
     };
 
     // Worker 自体の障害。読み込みに失敗した Worker は後続の要求にも応答しないので、使い回さない。
@@ -127,7 +159,32 @@ export class VerificationQueue {
       return;
     }
     this.modeMap.set(item.id, modeOverride ?? this.mode);
+    if (item.submission) this.submissionMap.set(item.id, item.submission);
+    else this.submissionMap.delete(item.id);
     this.schedule(item.id, item.filename, proofData);
+  }
+
+  /**
+   * 提出物のバイト列を Worker に読ませる (#1264)。読めた提出物は Worker が持ち、返す `id` を `QueueItem.submission` で指す。
+   * 読めなかった提出物も resolve する (`reading.status: 'unreadable'`)。reject するのは、Worker が読み込みの途中で例外を
+   * 返したときと、Worker の障害が続いて読ませる Worker が無くなったときだけ
+   */
+  readSubmission(bytes: Uint8Array, format: SubmissionFormat): Promise<{ id: string; reading: SubmissionReading }> {
+    const id = `submission-${++this.readCount}`;
+    return new Promise((resolve, reject) => {
+      this.pendingReads.set(id, { bytes, format, resolve, reject });
+      if (this.ensureWorker()) this.postRead(id);
+    });
+  }
+
+  /**
+   * Worker が読んだ提出物の proof を、すべて `enqueue` し終えた (#1264)。その項目がすべて済んだら Worker に提出物を手放させる
+   * (済んでいなければ、最後の項目が済んだとき)
+   */
+  endSubmission(id: string): void {
+    if (!this.pendingBySubmission.has(id)) return;
+    this.endedSubmissions.add(id);
+    this.releaseSubmissionIfDone(id);
   }
 
   /**
@@ -176,11 +233,14 @@ export class VerificationQueue {
     this.modeMap.delete(id);
     this.manifestMap.delete(id);
     this.examPackageV1Map.delete(id);
+    this.submissionMap.delete(id);
   }
 
   /** proof を parsedDataMap に置き、イベント数の少ない順の位置に挿入する。処理中でなければ始める。 */
   private schedule(id: string, filename: string, proofData: ProofFile): void {
     this.parsedDataMap.set(id, proofData);
+    const submission = this.submissionMap.get(id);
+    if (submission) this.pendingBySubmission.get(submission.id)?.add(id);
     // 同じ id が待ち行列に残っていれば置き換える (同じ proof を 2 回検証しない)
     this.queue = this.queue.filter((entry) => entry.id !== id);
     const entry: QueueEntry = { id, filename, weight: eventCount(proofData) };
@@ -206,16 +266,92 @@ export class VerificationQueue {
     if (wasProcessing) {
       this.discardWorker();
       this.finishProcessing();
+      this.resumeReads();
     } else if (wasWaiting) {
       this.parsedDataMap.delete(id);
+      this.settleSubmissionItem(id);
     }
     return wasWaiting || wasProcessing;
   }
 
-  /** いまの Worker を terminate して参照を捨てる。次の項目は `processNext` が新しい Worker で処理する。 */
+  /**
+   * いまの Worker を terminate して参照を捨てる。次の項目は `processNext` が新しい Worker で処理する。新しい Worker は提出物を
+   * 持たないので、その項目は proof を送って検証させる
+   */
   private discardWorker(): void {
     this.worker?.terminate();
     this.worker = null;
+    this.heldSubmissions.clear();
+  }
+
+  /** Worker が無ければ作る。作れなければ Worker の障害として扱い、false を返す */
+  private ensureWorker(): boolean {
+    if (this.worker) return true;
+    try {
+      this.initialize();
+      return true;
+    } catch (error) {
+      console.error('[VerificationQueue] Failed to create worker:', error);
+      this.handleWorkerFailure(`Worker error: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
+  /** 読み込みを Worker に送る。バイト列は移さず写す (Worker を作り直したら読ませ直すので、手元に残す) */
+  private postRead(id: string): void {
+    const read = this.pendingReads.get(id);
+    if (!read || !this.worker) return;
+    const request: WorkerRequest = { type: 'read', id, bytes: read.bytes, format: read.format };
+    this.worker.postMessage(request);
+  }
+
+  /** 読み込みの途中で Worker を作り直したら、途中の読み込みを新しい Worker に読ませ直す */
+  private resumeReads(): void {
+    if (this.pendingReads.size === 0 || !this.ensureWorker()) return;
+    for (const id of this.pendingReads.keys()) this.postRead(id);
+  }
+
+  /** 途中の読み込みをすべて reject する (Worker の障害が続いたとき・キューを終えたとき) */
+  private rejectReads(reason: string): void {
+    const reads = [...this.pendingReads.values()];
+    this.pendingReads.clear();
+    for (const read of reads) read.reject(new Error(reason));
+  }
+
+  /** Worker からの読み込みの結果。読めた提出物は、いまの Worker が持つ */
+  private handleReadMessage(msg: Extract<WorkerResponse, { type: 'read-result' | 'read-error' }>): void {
+    const read = this.pendingReads.get(msg.id);
+    if (!read) return;
+    this.pendingReads.delete(msg.id);
+    // 応答を返せた Worker は動いている。連続障害の数え直し。
+    this.consecutiveWorkerFailures = 0;
+    if (msg.type === 'read-error') {
+      read.reject(new Error(msg.error));
+      return;
+    }
+    if (msg.reading.status === 'readable') {
+      this.heldSubmissions.add(msg.id);
+      this.pendingBySubmission.set(msg.id, new Set());
+    }
+    read.resolve({ id: msg.id, reading: msg.reading });
+  }
+
+  /** 項目が済んだ (結果・エラー・キャンセル・削除)。その提出物の項目がすべて済んでいれば、Worker に提出物を手放させる */
+  private settleSubmissionItem(id: string): void {
+    const submission = this.submissionMap.get(id);
+    if (!submission) return;
+    this.pendingBySubmission.get(submission.id)?.delete(id);
+    this.releaseSubmissionIfDone(submission.id);
+  }
+
+  private releaseSubmissionIfDone(id: string): void {
+    if (!this.endedSubmissions.has(id) || (this.pendingBySubmission.get(id)?.size ?? 0) > 0) return;
+    this.endedSubmissions.delete(id);
+    this.pendingBySubmission.delete(id);
+    if (this.heldSubmissions.delete(id)) {
+      const request: WorkerRequest = { type: 'forget', id };
+      this.worker?.postMessage(request);
+    }
   }
 
   /**
@@ -228,6 +364,7 @@ export class VerificationQueue {
 
     if (this.consecutiveWorkerFailures >= MAX_CONSECUTIVE_WORKER_FAILURES) {
       this.failAll(reason);
+      this.rejectReads(reason);
       return;
     }
     if (this.processing) {
@@ -235,6 +372,7 @@ export class VerificationQueue {
       this.finishProcessing();
       this.onErrorCallback?.(id, reason);
     }
+    this.resumeReads();
   }
 
   /** 処理中と待ち行列の項目をすべてエラーで終える (Worker 障害が続いたとき)。 */
@@ -243,7 +381,10 @@ export class VerificationQueue {
     this.queue = [];
     this.processing = null;
     this.isProcessing = false;
-    for (const { id } of entries) this.parsedDataMap.delete(id);
+    for (const { id } of entries) {
+      this.parsedDataMap.delete(id);
+      this.settleSubmissionItem(id);
+    }
     for (const [index, { id }] of entries.entries()) {
       this.onErrorCallback?.(
         id,
@@ -263,6 +404,7 @@ export class VerificationQueue {
   private release(id: string): void {
     if (this.queue.some((entry) => entry.id === id)) return;
     this.parsedDataMap.delete(id);
+    this.settleSubmissionItem(id);
   }
 
   /**
@@ -287,20 +429,15 @@ export class VerificationQueue {
       return;
     }
 
-    if (!this.worker) {
-      try {
-        this.initialize();
-      } catch (error) {
-        console.error('[VerificationQueue] Failed to create worker:', error);
-        this.handleWorkerFailure(`Worker error: ${error instanceof Error ? error.message : String(error)}`);
-        return;
-      }
-    }
+    if (!this.ensureWorker()) return;
 
+    // Worker が提出物を持っていれば、proof を送らずにその位置で指す (#1264)
+    const submission = this.submissionMap.get(next.id);
+    const held = submission !== undefined && this.heldSubmissions.has(submission.id);
     const message: WorkerRequestMessage = {
       type: 'verify',
       id: next.id,
-      proofData,
+      ...(held ? { submission } : { proofData }),
       mode: this.modeMap.get(next.id) ?? this.mode,
       manifest: this.manifestMap.get(next.id),
       examPackageV1: this.examPackageV1Map.get(next.id),
@@ -413,7 +550,9 @@ export class VerificationQueue {
    * キューをクリア
    */
   clear(): void {
+    const waiting = this.queue;
     this.queue = [];
+    for (const { id } of waiting) this.settleSubmissionItem(id);
     this.parsedDataMap.clear();
     this.modeMap.clear();
     this.manifestMap.clear();
@@ -425,15 +564,16 @@ export class VerificationQueue {
    * Workerを終了
    */
   terminate(): void {
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
+    this.discardWorker();
     this.queue = [];
     this.parsedDataMap.clear();
     this.modeMap.clear();
     this.manifestMap.clear();
     this.examPackageV1Map.clear();
+    this.submissionMap.clear();
+    this.pendingBySubmission.clear();
+    this.endedSubmissions.clear();
+    this.rejectReads('Verification queue terminated');
     this.processing = null;
     this.isProcessing = false;
   }

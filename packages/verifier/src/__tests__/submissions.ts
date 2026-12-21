@@ -54,6 +54,29 @@ export function forgeDeclaredSize(zip: Uint8Array, name: string, declared: numbe
 }
 
 /**
+ * `name` のエントリの圧縮データを 0xff で塗りつぶす。ZIP の読み込み (中央ディレクトリ) は通り、そのエントリを展開したときに
+ * だけ失敗する (DEFLATE の予約のブロック型)。`zipOf` の ZIP (DEFLATE・コメント無し) にだけ使う
+ */
+export function corruptEntry(zip: Uint8Array, name: string): Uint8Array {
+  const bytes = zip.slice();
+  const view = new DataView(bytes.buffer);
+  const end = bytes.length - 22;
+  if (view.getUint32(end, true) !== 0x06054b50) throw new Error('end of central directory not found');
+  let record = view.getUint32(end + 16, true);
+  while (view.getUint32(record, true) === 0x02014b50) {
+    const nameLength = view.getUint16(record + 28, true);
+    if (new TextDecoder().decode(bytes.subarray(record + 46, record + 46 + nameLength)) === name) {
+      const local = view.getUint32(record + 42, true);
+      const data = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      bytes.fill(0xff, data, data + view.getUint32(record + 20, true));
+      return bytes;
+    }
+    record += 46 + nameLength + view.getUint16(record + 30, true) + view.getUint16(record + 32, true);
+  }
+  throw new Error(`entry not found: ${name}`);
+}
+
+/**
  * タブ名 `filename` の正直な proof (legacy 1.2.0 の凍結 proof。`filename` はチェーンの外の自己申告なので、替えても有効なまま)。
  * 同梱ソースの期待名は `<filename>.js`、本文は `HONEST_CONTENT`。
  */

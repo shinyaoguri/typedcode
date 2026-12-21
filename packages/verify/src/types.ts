@@ -19,6 +19,7 @@ import type {
   SpecSupport,
   TypingProofV1Detail,
 } from '@typedcode/shared';
+import type { SubmissionFormat, SubmissionReading } from './services/submissionReading.js';
 
 /** 言語の切り替えの履歴の 1 件 (shared の `LanguageHistoryEntryV1`。`typing-proof@1` のチェーンから導いた値) */
 export type LanguageHistoryEntry = NonNullable<TypingProofV1Detail['languageHistory']>[number];
@@ -316,18 +317,35 @@ export interface VerifyTabState {
   examPackageV1?: unknown;
 }
 
+/**
+ * Worker が読んだ提出物 (ZIP・JSON 単体) の中の proof 1 件 (#1264)。`id` は読み込みごとの ID (`VerificationQueue.readSubmission` が
+ * 振る)、`index` は verifier の `container.proofs` の何件目か。Worker がその提出物を持っている間は、proof を送らずにこれで指す
+ */
+export interface SubmissionRef {
+  id: string;
+  index: number;
+}
+
 /** キューアイテム */
 export interface QueueItem {
   id: string;
   filename: string;
   rawData: string;
+  /**
+   * Worker が読んだ提出物の proof なら、その位置 (#1264)。Worker がその提出物を持っていればそれで検証し、持っていなければ
+   * (Worker を作り直した後など) `rawData` の proof を proof 1 件の入口で検証する
+   */
+  submission?: SubmissionRef;
 }
 
-/** Worker メッセージ: メインスレッド→Worker */
+/** Worker メッセージ: メインスレッド→Worker (proof 1 件の検証) */
 export interface WorkerRequestMessage {
   type: 'verify';
   id: string;
-  proofData: ProofFile;
+  /** 検証する proof。`submission` で Worker の持つ提出物を指すときは送らない */
+  proofData?: ProofFile;
+  /** Worker が持つ提出物の proof (#1264)。`proofData` とは同時に送らない */
+  submission?: SubmissionRef;
   /** 検証モード。省略時はサーバ側のデフォルト ('full') を使う */
   mode?: VerificationMode;
   /** 試験モード (ADR-0006): 問題パッケージ (.tcexam)。あれば exam 束縛を完全検証する。 */
@@ -350,6 +368,20 @@ export interface WorkerResponseMessage {
   // error
   error?: string;
 }
+
+/**
+ * Worker メッセージ: メインスレッド→Worker (提出物の読み込みと手放し。#1264)。`read` は提出物を verifier で 1 回だけ読み、
+ * 読めたら Worker が container を `id` で持つ (`verify` の `submission` が指す)。`forget` でその container を手放す
+ */
+export type WorkerSubmissionRequest =
+  | { type: 'read'; id: string; bytes: Uint8Array; format: SubmissionFormat }
+  | { type: 'forget'; id: string };
+
+/** Worker メッセージ: Worker→メインスレッド (提出物の読み込みの結果。#1264) */
+export type WorkerSubmissionResponse =
+  | { type: 'read-result'; id: string; reading: SubmissionReading }
+  /** 読み込みそのものが例外で止まった (読めない提出物は `read-result` の `status: 'unreadable'`) */
+  | { type: 'read-error'; id: string; error: string };
 
 // ============================================================================
 // UI コンポーネント用の型定義

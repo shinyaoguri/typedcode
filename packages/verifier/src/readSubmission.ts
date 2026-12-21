@@ -18,6 +18,7 @@ import {
   readScreenshotArtifacts,
   readSubmissionProofs,
   readSubmissionSources,
+  submissionEntryFilter,
   zipSubmissionEntries,
   type ScreenshotArtifacts,
   type SubmissionEntries,
@@ -152,6 +153,114 @@ function toReadError(cause: unknown): SubmissionReadError {
 }
 
 /**
+ * 表示だけのために読むファイルを、提出物と同じ予算で読む (`legacy-view` の `readSubmissionWithDetail`。#1264)。
+ * 予算の超過と中断は提出物ごと読めない扱いにする。それ以外の読み取りの失敗 (壊れたエントリ) はそのファイルだけを飛ばす:
+ * 表示だけのファイルは `readSubmission` が読まないので、読めなくても提出物の結論 (`verifySubmission`) は変わらない
+ */
+async function readShownFiles(
+  entries: SubmissionEntries,
+  paths: readonly string[],
+  include: (path: string) => boolean,
+  signal: AbortSignal | undefined
+): Promise<SubmissionFile[]> {
+  const shown: SubmissionFile[] = [];
+  for (const path of paths) {
+    if (!include(path)) continue;
+    try {
+      shown.push({ path, bytes: await entries.read(path) });
+    } catch (error) {
+      if (error instanceof ZipBudgetExceededError || signal?.aborted) throw error;
+    }
+  }
+  return shown;
+}
+
+/** 提出物の読み込みの結果 (`readSubmissionDetail`)。表示だけのファイルを読まないときは、`paths` と `files` は空 */
+export type SubmissionReadDetail = {
+  /**
+   * 提出物として読むファイル (shared の `submissionEntryFilter` を通ったもの) のパス。ZIP はエントリの並び (中央ディレクトリの順)、
+   * フォルダは入力の順。JSON 単体と、ファイルの並びまで読めなかった入力は空
+   */
+  paths: string[];
+  /** `include` が選んだファイル (`paths` の順)。本体は復号していない生のバイト列 */
+  files: SubmissionFile[];
+} & (
+  | { status: 'readable'; container: SubmissionContainer }
+  /** 読めなかった。証明が 1 件も無い (`no-proof`) ZIP・フォルダでも、`paths` と `files` は読む */
+  | { status: 'unreadable'; error: SubmissionReadError }
+);
+
+/**
+ * 提出物を読む (`readSubmission` の本体)。読めなければ `status: 'unreadable'` を返し、中断と呼び出し側の誤りだけで reject する。
+ *
+ * `include` を渡すと、proof・同梱ソース・画像を読んだ後で、同じファイルの列 (= 同じ ZIP の読み込みと同じ予算) から、`include` が
+ * 選んだファイルも読む (`legacy-view` の `readSubmissionWithDetail`)。渡さなければ `readSubmission` と同じものしか読まない。
+ */
+export async function readSubmissionDetail(
+  input: SubmissionInput,
+  options: SubmissionReadOptions = {},
+  include?: (path: string) => boolean,
+  caller = 'readSubmission'
+): Promise<SubmissionReadDetail> {
+  const { limits, signal } = options;
+  assertLimits(limits, caller);
+  const isFiles = Array.isArray(input);
+  if (!isFiles && !(input instanceof Uint8Array)) {
+    throw new TypeError(`${caller}: the input must be a Uint8Array or an array of files`);
+  }
+  const files = isFiles ? indexFiles(input) : undefined;
+  signal?.throwIfAborted();
+
+  const maxEntries = limits?.maxEntries ?? MAX_ZIP_ENTRIES;
+  const maxTotalBytes = limits?.maxTotalBytes ?? MAX_ZIP_TOTAL_UNCOMPRESSED;
+  const bytes = input as Uint8Array;
+  if (!files && !startsLikeZip(bytes)) {
+    // 同期で読み切るので、中断は上で見た 1 回だけ (読んでいる間に変わらない)
+    if (bytes.length > maxTotalBytes) {
+      return { status: 'unreadable', error: new SubmissionReadError('max-total-bytes-exceeded'), paths: [], files: [] };
+    }
+    try {
+      return { status: 'readable', container: readSingleProof(bytes), paths: [], files: [] };
+    } catch (error) {
+      return { status: 'unreadable', error: error as SubmissionReadError, paths: [], files: [] };
+    }
+  }
+
+  const budget = new ZipExtractionBudget(maxTotalBytes);
+  try {
+    const entries = files
+      ? fileSubmissionEntries(files, budget, { maxEntries, maxTotalBytes })
+      : zipSubmissionEntries(await loadZipWithinLimits(bytes, { maxEntries, maxTotalBytes }), budget);
+    const submission: SubmissionEntries = {
+      paths: entries.paths,
+      read: async (path) => {
+        signal?.throwIfAborted();
+        return entries.read(path);
+      },
+    };
+    let read: { container: SubmissionContainer } | { error: SubmissionReadError };
+    try {
+      read = { container: await readEntries(files ? 'files' : 'zip', submission) };
+    } catch (error) {
+      // 証明の無い提出物も、表示だけのファイルは読む (同梱ソースを開けるように)
+      if (!(include && error instanceof SubmissionReadError)) throw error;
+      read = { error };
+    }
+    const paths = include ? [...submission.paths].filter(submissionEntryFilter(submission.paths)) : [];
+    const shown = include ? await readShownFiles(submission, paths, include, signal) : [];
+    // 画像の一覧を読むときの失敗は「壊れた一覧」に倒れる (`readScreenshotArtifacts`)。超過と中断はここで拾う
+    if (budget.used > budget.limit) throw new SubmissionReadError('max-total-bytes-exceeded');
+    signal?.throwIfAborted();
+    return 'container' in read
+      ? { status: 'readable', container: read.container, paths, files: shown }
+      : { status: 'unreadable', error: read.error, paths, files: shown };
+  } catch (error) {
+    signal?.throwIfAborted();
+    return { status: 'unreadable', error: toReadError(error), paths: [], files: [] };
+  }
+}
+
+/**
  * 提出物を読む。ZIP か JSON かは、拡張子ではなく中身の先頭で見分ける。
  *
  * 読めなければ `SubmissionReadError`、中断されたら `signal.reason` で reject する。ZIP は 1 ファイルごとに中断を見る
@@ -162,43 +271,7 @@ export async function readSubmission(
   input: SubmissionInput,
   options: SubmissionReadOptions = {}
 ): Promise<SubmissionContainer> {
-  const { limits, signal } = options;
-  assertLimits(limits, 'readSubmission');
-  const isFiles = Array.isArray(input);
-  if (!isFiles && !(input instanceof Uint8Array)) {
-    throw new TypeError('readSubmission: the input must be a Uint8Array or an array of files');
-  }
-  const files = isFiles ? indexFiles(input) : undefined;
-  signal?.throwIfAborted();
-
-  const maxEntries = limits?.maxEntries ?? MAX_ZIP_ENTRIES;
-  const maxTotalBytes = limits?.maxTotalBytes ?? MAX_ZIP_TOTAL_UNCOMPRESSED;
-  const bytes = input as Uint8Array;
-  if (!files && !startsLikeZip(bytes)) {
-    if (bytes.length > maxTotalBytes) throw new SubmissionReadError('max-total-bytes-exceeded');
-    const container = readSingleProof(bytes);
-    signal?.throwIfAborted();
-    return container;
-  }
-
-  const budget = new ZipExtractionBudget(maxTotalBytes);
-  try {
-    const entries = files
-      ? fileSubmissionEntries(files, budget, { maxEntries, maxTotalBytes })
-      : zipSubmissionEntries(await loadZipWithinLimits(bytes, { maxEntries, maxTotalBytes }), budget);
-    const container = await readEntries(files ? 'files' : 'zip', {
-      paths: entries.paths,
-      read: async (path) => {
-        signal?.throwIfAborted();
-        return entries.read(path);
-      },
-    });
-    // 画像の一覧を読むときの失敗は「壊れた一覧」に倒れる (`readScreenshotArtifacts`)。超過と中断はここで拾う
-    if (budget.used > budget.limit) throw new SubmissionReadError('max-total-bytes-exceeded');
-    signal?.throwIfAborted();
-    return container;
-  } catch (error) {
-    signal?.throwIfAborted();
-    throw toReadError(error);
-  }
+  const read = await readSubmissionDetail(input, options);
+  if (read.status === 'unreadable') throw read.error;
+  return read.container;
 }

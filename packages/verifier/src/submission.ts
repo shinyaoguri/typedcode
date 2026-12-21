@@ -192,40 +192,67 @@ function byPath(a: SubmissionFileResult, b: SubmissionFileResult): number {
   return a.path! < b.path! ? -1 : 1;
 }
 
+/** `index` 件目の proof の照合の組 (JSON 単体には無い)。結果に載せる形 (無ければキーごと出さない) で返す */
+function pairOf(report: SubmissionReport | undefined, index: number): { pair?: SubmissionPair } {
+  const pair = report?.pairs[index];
+  return pair ? { pair } : {};
+}
+
+/** 提出物の単位の照合 (同梱ソースと画像)。proof の検証とは独立で、どの proof の結論にも同じ値を合流させる */
+export async function submissionChecks(container: SubmissionContainer): Promise<SubmissionChecks> {
+  const report = matchSources(container);
+  const screenshots = await checkScreenshots(container);
+  return { ...(report ? { report } : {}), ...(screenshots ? { screenshots } : {}) };
+}
+
+/**
+ * 証明として読めたファイル 1 件 (`container.proofs[index]`) を検証し、提出物の照合 (`checks`) を合流させてファイルの結論を出す。
+ * `runSubmission` のファイルごとの手順そのもので、`legacy-view` の `verifySubmissionFileWithDetail` も同じこれを通る。
+ * proof の検証が投げたら、そのまま投げる
+ */
+export async function checkFile(
+  container: SubmissionContainer,
+  index: number,
+  options: SubmissionVerifyOptions,
+  checks: SubmissionChecks
+): Promise<{ file: ReadableFileResult; checked: CheckedProof }> {
+  const entry = container.proofs[index]!;
+  const pair = pairOf(checks.report, index);
+  const verified = await checkProof(container, index, options);
+  const source = sourceCheck(checks.report, pair.pair);
+  const file: ReadableFileResult = {
+    status: 'readable',
+    ...(entry.path === undefined ? {} : { path: entry.path }),
+    decision: fileDecision(verified.result.decision, source, hasTamperedScreenshots(checks.screenshots)),
+    proof: verified.result,
+    source,
+  };
+  return { file, checked: { ...entry, ...verified, ...pair } };
+}
+
 async function checkSubmission(
   container: SubmissionContainer,
   options: SubmissionVerifyOptions,
   hooks: SubmissionHooks
 ): Promise<SubmissionRun & { status: 'readable' }> {
-  const report = matchSources(container);
-  const screenshots = await checkScreenshots(container);
-  const screenshotsTampered = hasTamperedScreenshots(screenshots);
-  const checks: SubmissionChecks = { ...(report ? { report } : {}), ...(screenshots ? { screenshots } : {}) };
+  const checks = await submissionChecks(container);
+  const { report, screenshots } = checks;
 
   const proofs: CheckedProof[] = [];
   const files: SubmissionFileResult[] = [];
   let failure: { error: unknown } | undefined;
   for (const [index, entry] of container.proofs.entries()) {
-    const pair = report?.pairs[index];
-    let verified: VerifiedProof;
+    let checkedFile: { file: ReadableFileResult; checked: CheckedProof };
     try {
-      verified = await checkProof(container, index, options);
+      checkedFile = await checkFile(container, index, options, checks);
     } catch (error) {
       // 中断は proof の失敗ではない。知らせを受ける呼び出し側にだけ、残りの proof へ進ませる
       if (!hooks.onProofError || options.signal?.aborted) throw error;
       failure ??= { error };
-      await hooks.onProofError({ index, ...entry, ...(pair ? { pair } : {}), ...checks, error });
+      await hooks.onProofError({ index, ...entry, ...pairOf(report, index), ...checks, error });
       continue;
     }
-    const source = sourceCheck(report, pair);
-    const file: ReadableFileResult = {
-      status: 'readable',
-      ...(entry.path === undefined ? {} : { path: entry.path }),
-      decision: fileDecision(verified.result.decision, source, screenshotsTampered),
-      proof: verified.result,
-      source,
-    };
-    const checked: CheckedProof = { ...entry, ...verified, ...(pair ? { pair } : {}) };
+    const { file, checked } = checkedFile;
     files.push(file);
     proofs.push(checked);
     await hooks.onFileResult?.(file, { index, proof: checked, ...checks });
