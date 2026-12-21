@@ -2,7 +2,7 @@
 
 `verify.ts` が shared の入口を呼ぶところ・`specResult.ts`・鍵の渡し方・`--exam-package` の形式の分け方を触るときに読む。[AGENTS.md](../AGENTS.md) 不変条件 9 の全文 (#933 / #916 D1 / #995)。shared の従来の版のゲートは #1034 で撤去した。SDK 化は #811 に残している。
 
-すべての proof を `@typedcode/verifier` (`legacy-view` の `verifyProofWithDetail`。中身は shared の `verifyProofBySpec`) に渡す (#995 / #1123)。仕様の識別と検証器の選択は入口が行い、CLI は版・仕様で分岐しない。legacy 1.2.0 の判定・出力・exit code は、`verifyProofFile` を直接呼んでいたときと同じ (shared の `specLegacyProjection.test.ts` が 2 つの経路を突き合わせる)。
+すべての proof を `@typedcode/verifier` (入力は `readSubmission` で読み、`legacy-view` の `verifySubmissionWithDetail` に渡す。中身は shared の `verifyProofBySpec`) に渡す (#995 / #1123 / #1260)。仕様の識別と検証器の選択は入口が行い、CLI は版・仕様で分岐しない。legacy 1.2.0 の判定・出力・exit code は、`verifyProofFile` を直接呼んでいたときと同じ (shared の `specLegacyProjection.test.ts` が 2 つの経路を突き合わせる)。
 
 **対応していない入力 (`support.status` が `unsupported` / `malformed`)**: 検査を 1 つも実施していない。exit 1・`assurance.integrity: 'not-evaluated'` にし、各検査の行は `NOT EVALUATED` と出す (`FAIL` や改ざんを示す言葉を使わない)。`--result-json` には `support` (`status`・`code`・正規化した `declared`) を足し、対応している proof の要素には付けない。`failedCheck` は shared の `unsupportedLayer` で決め、版・識別子の問題は `version`、版は合うのに構造が合わない 1.2.0 は `metadata`。Tier A / S の `integrityValid` は false (`toBundleIntegrityValid` は通してよい値を列挙する。`!== 'failed'` と書かない)。プロセス要約と分析は、events が読める形のときだけそこから作る (判定には使わない)。`versionGate.test.ts` が固定する。
 

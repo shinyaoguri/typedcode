@@ -427,6 +427,13 @@ export interface SubmissionVerifyOptions extends VerifyOptions {
   limits?: SubmissionLimits;
   /** proof の検証を始めるとき (`current: 0`) と、チェーンの検査が進むたびに呼ぶ */
   onFileProgress?: (progress: SubmissionFileProgress) => void;
+  /**
+   * ファイル 1 件の結果が決まるたびに呼ぶ (#1260)。証明として読めたファイルは検証が終わるたびに検証の順 (パスの昇順) で、
+   * 読めなかったファイルはその後にパスの昇順で渡す (結果の `files` は両方を合わせたパスの昇順なので、順が違う)。
+   * Promise を返したら、解決するまで次のファイルへ進まない (結果を検証の順に出すため)。throw・reject したら検証をやめ、
+   * そのエラーで reject する
+   */
+  onFileResult?: (file: SubmissionFileResult) => void | Promise<void>;
 }
 
 /** 同梱ソースと proof の `content` の照合 */

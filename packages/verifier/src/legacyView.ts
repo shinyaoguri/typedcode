@@ -17,10 +17,18 @@ import {
   type SubmissionReport,
 } from '@typedcode/shared';
 import type { SubmissionContainer, SubmissionReadError } from './readSubmission.js';
-import { runSubmission, type CheckedScreenshots } from './submission.js';
+import {
+  runSubmission,
+  type CheckedProof,
+  type CheckedScreenshots,
+  type ProofFailure,
+  type SubmissionChecks,
+  type SubmissionHooks,
+} from './submission.js';
 import type {
   ProofResult,
   ReadableSubmissionResult,
+  SubmissionFileResult,
   SubmissionInput,
   SubmissionVerifyOptions,
   UnreadableSubmissionResult,
@@ -84,12 +92,47 @@ export type SubmissionWithDetail =
       screenshots?: CheckedScreenshots;
     };
 
+/** 検証が終わった proof 1 件の内訳 (`onFileResult` の 2 つ目の引数) */
+export interface SubmissionFileDetail extends SubmissionChecks {
+  /** `container.proofs` の何件目か */
+  index: number;
+  proof: SubmissionProofWithDetail;
+}
+
+/** 検証が例外で止まった proof 1 件 (`onProofError` の引数)。`report`・`screenshots` は提出物の単位の照合 */
+export type SubmissionProofFailure = ProofFailure;
+
+export interface SubmissionWithDetailOptions extends SubmissionVerifyOptions {
+  /** `verifySubmission` の `onFileResult` と同じ時に呼び、証明として読めたファイルには内訳を添える */
+  onFileResult?: (file: SubmissionFileResult, detail?: SubmissionFileDetail) => void | Promise<void>;
+  /**
+   * proof 1 件の検証が例外で止まったとき (中断は除く) に呼ぶ。渡すと、そのファイルを飛ばして次の proof へ進み、全ファイルの後で
+   * 最初の例外で reject する (結果は返さない)。渡さなければ、`verifySubmission` と同じくその例外ですぐ reject する。
+   * verify-cli が「1 件の検証中の例外で残りの proof を未検証のまま落とさない」(#294) を保つための口 (#1260)
+   */
+  onProofError?: (failure: SubmissionProofFailure) => void | Promise<void>;
+}
+
+function withEvents(entry: CheckedProof): SubmissionProofWithDetail {
+  return { ...entry, events: readableEvents(entry.proof) };
+}
+
 /** `verifySubmission` と同じ検証をして、公開の結果に、proof ごとの shared の結果・表示用の events・照合の内訳を添えて返す */
 export async function verifySubmissionWithDetail(
   input: SubmissionInput | SubmissionContainer,
-  options: SubmissionVerifyOptions
+  options: SubmissionWithDetailOptions
 ): Promise<SubmissionWithDetail> {
-  const run = await runSubmission(input, options);
+  const { onFileResult, onProofError } = options;
+  const hooks: SubmissionHooks = {
+    ...(onFileResult
+      ? {
+          onFileResult: (file, checked) =>
+            onFileResult(file, checked && { ...checked, proof: withEvents(checked.proof) }),
+        }
+      : {}),
+    ...(onProofError ? { onProofError } : {}),
+  };
+  const run = await runSubmission(input, options, hooks);
   if (run.status === 'unreadable') return run;
-  return { ...run, proofs: run.proofs.map((entry) => ({ ...entry, events: readableEvents(entry.proof) })) };
+  return { ...run, proofs: run.proofs.map(withEvents) };
 }

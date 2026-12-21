@@ -50,12 +50,14 @@ const result = await verifySubmission(await readFile('export.zip'), {
   trust: officialTrustSnapshot(),
   evaluationTime: new Date().toISOString(),
   mode: 'full',
-  // 任意: verifyProof と同じもの・onFileProgress・limits (maxEntries / maxTotalBytes / maxEvents)
+  // 任意: verifyProof と同じもの・onFileProgress・onFileResult・limits (maxEntries / maxTotalBytes / maxEvents)
 });
 
 if (result.status === 'unreadable') console.log(result.code);
 else for (const file of result.files) console.log(file.path, file.decision);
 ```
+
+`onFileResult` を渡すと、ファイル 1 件の結果が決まるたびに受け取れます。証明として読めたファイルは検証が終わるたびに検証の順 (パスの昇順) で、読めなかったファイルはその後に届きます。Promise を返すと、解決するまで次のファイルの検証へ進みません。
 
 入力は次のどれかです。ZIP か JSON かは、拡張子ではなく中身で見分けます。
 

@@ -42,8 +42,8 @@ import {
   applySebPolicy,
   hasSebPolicy,
 } from '@typedcode/shared';
-import { officialTrustSnapshot, type TrustSnapshot } from '@typedcode/verifier';
-import { verifyProofWithDetail } from '@typedcode/verifier/legacy-view';
+import { officialTrustSnapshot, type TrustSnapshot, type VerifyOptions } from '@typedcode/verifier';
+import { verifyProofWithDetail, type ProofWithDetail } from '@typedcode/verifier/legacy-view';
 import { ProgressBar } from './progress.js';
 import { projectSpecResult, type LanguageHistoryEntry } from './specResult.js';
 
@@ -327,27 +327,18 @@ function trustInput(options: VerifyProofOptions): TrustSnapshot {
   };
 }
 
-export async function verifyProof(proof: ProofFile, options: VerifyProofOptions = {}): Promise<CLIVerificationResult> {
-  const mode: VerificationMode = options.mode ?? 'full';
-  const startTime = performance.now();
-  const rawEvents: unknown = proof.proof?.events;
-
-  // Setup progress bar
-  console.log('');
-  const progressBar = new ProgressBar(Array.isArray(rawEvents) ? rawEvents.length : 0, 'Verifying');
-
-  const onProgress: VerificationProgressCallback = (current) => {
-    progressBar.update(current);
-  };
-
-  // すべての proof を `@typedcode/verifier` に渡す (中身は shared の仕様別の入口 `verifyProofBySpec`。#995 / #1123)。
-  // 版・仕様の識別と検証器の選択、問題パッケージの束縛の検証は入口が行う。
-  // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
-  // (`projectSpecResult` が失敗にする)。
-  // verifier の mode は `full` / `fast` だけ。`audit` は shared の中でも `full` と同じ (PoSW を飛ばすのは `fast` だけ) なので
-  // `full` で渡す。出力の mode は CLI の値のまま
-  const { spec: specResult, events } = await verifyProofWithDetail(proof, {
-    mode: mode === 'fast' ? 'fast' : 'full',
+/**
+ * `@typedcode/verifier` に渡す options (proof 1 件の `verifyProofWithDetail` と、提出物の `verifySubmissionWithDetail` で同じ値)。
+ *
+ * すべての proof を verifier に渡す (中身は shared の仕様別の入口 `verifyProofBySpec`。#995 / #1123)。版・仕様の識別と検証器の
+ * 選択、問題パッケージの束縛の検証は入口が行う。#218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に
+ * 渡したときも黙って無視しない (`projectSpecResult` が失敗にする)。
+ * verifier の mode は `full` / `fast` だけ。`audit` は shared の中でも `full` と同じ (PoSW を飛ばすのは `fast` だけ) なので
+ * `full` で渡す。出力の mode は CLI の値のまま
+ */
+export function verifierOptions(options: VerifyProofOptions): VerifyOptions {
+  return {
+    mode: options.mode === 'fast' ? 'fast' : 'full',
     trust: trustInput(options),
     policy: {
       requireAnchorDensity: options.requireAnchorDensity,
@@ -358,8 +349,47 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     evaluationTime: options.evaluationTime ?? new Date().toISOString(),
     examPackage: options.examPackage,
     submissionTimeMs: options.submittedAtMs,
-    onProgress,
-  });
+  };
+}
+
+/** proof 1 件の検証の表示 (空行と進捗)。`total` はその proof のイベントの数 (配列でなければ 0) */
+export function startProofProgress(total: number): ProgressBar {
+  console.log('');
+  return new ProgressBar(total, 'Verifying');
+}
+
+/** verifier の proof 1 件の結果 (`legacy-view` の内訳) と、その表示の進捗・開始時刻 */
+export interface VerifiedProofDetail {
+  detail: Pick<ProofWithDetail, 'spec' | 'events'>;
+  progressBar: ProgressBar;
+  /** 検証を始めた時刻 (`performance.now()`)。`duration` の起点 */
+  startTime: number;
+}
+
+export async function verifyProof(proof: ProofFile, options: VerifyProofOptions = {}): Promise<CLIVerificationResult> {
+  const startTime = performance.now();
+  const rawEvents: unknown = proof.proof?.events;
+  const progressBar = startProofProgress(Array.isArray(rawEvents) ? rawEvents.length : 0);
+
+  const onProgress: VerificationProgressCallback = (current) => {
+    progressBar.update(current);
+  };
+
+  const detail = await verifyProofWithDetail(proof, { ...verifierOptions(options), onProgress });
+  return interpretVerifiedProof(proof, { detail, progressBar, startTime }, options);
+}
+
+/**
+ * verifier が検証した proof 1 件の結果を、CLI の結論 (受理の要件・スクリーンショット・分析・三層保証) へ写す。
+ * proof 1 件の `verifyProof` と、提出物の 1 件ずつ (`verifyInput.ts`) が同じこれを通る。
+ */
+export async function interpretVerifiedProof(
+  proof: ProofFile,
+  { detail, progressBar, startTime }: VerifiedProofDetail,
+  options: VerifyProofOptions = {}
+): Promise<CLIVerificationResult> {
+  const mode: VerificationMode = options.mode ?? 'full';
+  const { spec: specResult, events } = detail;
   const evaluated = specResult.support.status === 'supported';
   // 検査していない入力で進捗を 100% にしない
   if (evaluated) progressBar.complete();
