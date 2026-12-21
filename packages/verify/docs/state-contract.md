@@ -6,6 +6,8 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
+| `#app > .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンクの帯 (#1103。`ui/BetaNotice.ts`)。beta でないビルドでは要素が無い |
+| 〃 のリンク (`a`) | `data-action` | `open-stable` | 安定版の検証 Web を新しいタブで開く |
 | `#assurance-strip` | `data-integrity` | `proven` / `partial` / `failed` / `not-evaluated` | 三層保証の整合性 (shared `IntegrityLevel`)。`partial` = fast モードで PoSW 未再計算 (#214)。`not-evaluated` = 対応していない版・構造不正で検査していない (#995。`failed` = 改ざんの検出とは別) |
 | `#assurance-strip` | `data-temporal` | `anchored` / `partial` / `unanchored` / `exam-t0` | 時刻アンカー (shared `TemporalLevel`) |
 | `#assurance-strip` | `data-pure-typing` | `true` / `false` | 著述性の `provenance.pureTyping` (advisory。判定ではない) |

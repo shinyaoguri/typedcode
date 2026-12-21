@@ -10,6 +10,12 @@ export const en: TranslationKeys = {
     author: 'Author',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: 'Trial version. Use the stable version for coursework you submit.',
+    openStable: 'Open the stable version',
+  },
+
   settings: {
     verifyProof: 'Verify Proof',
     toggleTheme: 'Toggle Theme',

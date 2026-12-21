@@ -61,7 +61,7 @@ describe('author translations', () => {
     const referenced = files(SRC).flatMap((file) =>
       [
         ...readFileSync(file, 'utf8').matchAll(
-          /'((?:author|common|feature|settings|notifications|problemExamples)\.[A-Za-z0-9_.]+)'/g
+          /'((?:author|beta|common|feature|settings|notifications|problemExamples)\.[A-Za-z0-9_.]+)'/g
         ),
       ].map((m) => m[1] as string)
     );

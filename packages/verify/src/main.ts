@@ -3,6 +3,7 @@
  */
 
 import { AppController } from './ui/AppController';
+import { renderBetaNotice } from './ui/BetaNotice';
 import { initDOMi18n, t } from './i18n/index';
 
 // 機能別アクセント (要望: ぱっと見で機能を判別)。検証アプリ = 緑。
@@ -18,6 +19,9 @@ document.addEventListener('DOMContentLoaded', () => {
   badge.className = 'feature-badge';
   badge.innerHTML = `<i class="fas fa-circle-check"></i> ${t('feature.verify')}`;
   document.querySelector('.sidebar-header')?.prepend(badge);
+
+  // beta のビルドなら、その印と安定版へのリンクを画面の最上部に出す (#1103)
+  renderBetaNotice();
 
   new AppController();
 });

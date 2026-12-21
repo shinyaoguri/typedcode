@@ -128,6 +128,26 @@ describe('buildReleaseNotes', () => {
     });
     assert.equal(notes, '## 修正\n\n- Tab names fixed.\n');
   });
+
+  // #1103: beta の prerelease だけが、試す先の URL を先頭に載せる
+  it('starts the notes with the three beta URLs when the channel is beta, followed by the usual notes', () => {
+    const input = { fragments: [{ name: 'a.fix.md', body: 'fix item' }], commits: [] };
+    const [first, ...rest] = buildReleaseNotes({ ...input, channel: 'beta' }).split(/\n\n(?=## 修正)/);
+    assert.deepEqual(
+      [...first.matchAll(/^- (.+): (https:\S+)$/gm)].map(([, name, url]) => [name, url]),
+      [
+        ['エディタ', 'https://beta.typedcode.dev'],
+        ['検証アプリ', 'https://verify-beta.typedcode.dev'],
+        ['作問画面', 'https://author-beta.typedcode.dev'],
+      ]
+    );
+    assert.equal(rest.join(''), buildReleaseNotes(input));
+  });
+
+  it('keeps the beta URLs at the top when nothing visible changed', () => {
+    const notes = buildReleaseNotes({ fragments: [], commits: [], channel: 'beta' });
+    assert.ok(notes.indexOf('https://beta.typedcode.dev') < notes.indexOf(EMPTY_NOTES), notes);
+  });
 });
 
 describe('isReleaseSubject', () => {
@@ -267,6 +287,29 @@ describe('release.mjs notes (CLI on a throwaway git repository)', () => {
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /v\* タグが無い/);
+  });
+
+  // #1103: 付けたときだけ beta 環境の URL が先頭に出る。付けない呼び出し (正式版と patch) の出力は変わらない
+  it('puts the beta URLs before the notes with --channel beta, and not without it', () => {
+    const plain = notes();
+    const beta = notes('--channel', 'beta');
+    assert.equal(beta.status, 0, beta.stderr);
+    assert.ok(beta.stdout.endsWith(`\n\n${plain.stdout}`), beta.stdout);
+    for (const url of [
+      'https://beta.typedcode.dev',
+      'https://verify-beta.typedcode.dev',
+      'https://author-beta.typedcode.dev',
+    ]) {
+      assert.ok(beta.stdout.slice(0, -plain.stdout.length).includes(url), url);
+      assert.ok(!plain.stdout.includes(url), url);
+    }
+  });
+
+  it('rejects a channel other than beta', () => {
+    const result = notes('--channel', 'stable');
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /--channel/);
   });
 });
 
@@ -1620,6 +1663,19 @@ describe('release.yml creates beta prereleases, promotes and patches, one run at
         permissions.some((line) => /^ {6}actions: write\s*$/.test(line)),
         permissions.join('\n')
       );
+    });
+  }
+
+  // #1103: 正式版と patch のノートに beta 環境の URL を出さない
+  for (const [job, expected] of [
+    ['beta', true],
+    ['promote', false],
+    ['patch', false],
+  ]) {
+    it(`${expected ? 'asks' : 'does not ask'} for the beta URLs in the notes of the ${job} job`, () => {
+      const commands = jobLines(release, job).filter((line) => line.includes('release.mjs notes'));
+      assert.equal(commands.length, 1, commands.join('\n'));
+      assert.equal(commands[0].includes('--channel beta'), expected, commands[0]);
     });
   }
 

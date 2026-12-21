@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { appRedirectLocation } from '../../scripts/dev-redirect.mjs';
-import { applyAppOrigin } from '../../scripts/app-origins.mjs';
+import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { legacyRedirectTarget, renderPagesRedirects } from '../../scripts/pages-redirects.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
@@ -232,6 +232,8 @@ export default defineConfig({
     __GIT_COMMIT__: JSON.stringify(buildInfo.gitCommit),
     __GIT_COMMIT_DATE__: JSON.stringify(buildInfo.gitCommitDate),
     __BUILD_DATE__: JSON.stringify(buildInfo.buildDate),
+    // beta のビルドの画面が出す、安定版へのリンクの先 (#1103)
+    __STABLE_APP_URL__: JSON.stringify(stableAppUrl('editor')),
   },
   esbuild: {
     // 本番ビルド時のみconsole.logを削除

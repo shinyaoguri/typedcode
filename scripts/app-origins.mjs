@@ -15,11 +15,14 @@
  *   割り当てたポートに追従し、個別起動は既定の 5174 / 5173 / 5175)、build と preview は production の正規の origin
  *
  * 実行時に hostname から相手を推さない: e2e-staging は deployment ごとのハッシュ付きの URL を開くので、推した URL が当たらない。
+ *
+ * 配信のチャンネルごとの URL もここに置く (#1103)。`production` は、beta の画面が出す安定版へのリンクにも使う (`stableAppUrl`。
+ * beta のビルドの `VITE_*_URL` は beta 自身を指すので使えない)。`beta` は、beta 版の Release ノートが載せる (scripts/release.mjs)。
  */
 
 /**
  * @typedef {'verify' | 'editor' | 'author'} AppName
- * @typedef {{ envVar: string, portVar: string, defaultPort: number, production: string }} AppOriginSpec
+ * @typedef {{ envVar: string, portVar: string, defaultPort: number, production: string, beta: string }} AppOriginSpec
  */
 
 /** @type {Readonly<Record<AppName, AppOriginSpec>>} */
@@ -29,15 +32,34 @@ export const APP_ORIGINS = Object.freeze({
     portVar: 'VERIFY_PORT',
     defaultPort: 5174,
     production: 'https://verify.typedcode.dev',
+    beta: 'https://verify-beta.typedcode.dev',
   },
-  editor: { envVar: 'VITE_EDITOR_URL', portVar: 'EDITOR_PORT', defaultPort: 5173, production: 'https://typedcode.dev' },
+  editor: {
+    envVar: 'VITE_EDITOR_URL',
+    portVar: 'EDITOR_PORT',
+    defaultPort: 5173,
+    production: 'https://typedcode.dev',
+    beta: 'https://beta.typedcode.dev',
+  },
   author: {
     envVar: 'VITE_AUTHOR_URL',
     portVar: 'AUTHOR_PORT',
     defaultPort: 5175,
     production: 'https://author.typedcode.dev',
+    beta: 'https://author-beta.typedcode.dev',
   },
 });
+
+/**
+ * アプリの安定版 (production) の入口の URL。どのビルドでも同じ値で、環境変数では変わらない。vite.config.ts が
+ * `__STABLE_APP_URL__` として埋め込む (読むのは shared の `getBuildInfo`)。
+ *
+ * @param {AppName} app
+ * @returns {string} 末尾に `/` を付けた URL
+ */
+export function stableAppUrl(app) {
+  return `${APP_ORIGINS[app].production}/`;
+}
 
 /**
  * 値を origin に正規化する。URL として読めない値・http(s) でない値は投げる。

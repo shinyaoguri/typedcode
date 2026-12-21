@@ -60,6 +60,7 @@ import {
   promptName,
   showCopyResult,
 } from './ui/authorDialogs.js';
+import { renderBetaNotice } from './ui/betaNotice.js';
 import { describeCopyResult } from './ui/copyResult.js';
 import { EditorArea } from './ui/EditorArea.js';
 import type { GroupIndex } from './ui/editorLayout.js';
@@ -152,6 +153,7 @@ export class AuthorPage {
 
   mount(): void {
     this.root.innerHTML = this.render();
+    renderBetaNotice(this.root);
     this.welcome = new WelcomeView({
       onOpen: () => void this.handleOpenFolder(),
       onCreate: () => void this.handleCreateFolder(),

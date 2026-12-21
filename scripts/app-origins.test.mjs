@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyAppOrigin, resolveAppOrigin } from './app-origins.mjs';
+import { applyAppOrigin, resolveAppOrigin, stableAppUrl } from './app-origins.mjs';
 
 describe('resolveAppOrigin', () => {
   it('uses the given URL normalized to its origin, dropping the path and the trailing slash', () => {
@@ -74,5 +74,21 @@ describe('applyAppOrigin', () => {
     const empty = {};
     applyAppOrigin('editor', { env: empty, dev: false });
     assert.deepEqual(empty, { VITE_EDITOR_URL: 'https://typedcode.dev' });
+  });
+});
+
+describe('stableAppUrl', () => {
+  // beta のビルドは VITE_*_URL に beta 自身の URL を受け取る (publish-app.yml)。それを安定版として出さない (#1103)
+  it('names the production entry of each app, whatever the build passes as VITE_*_URL', () => {
+    const before = process.env.VITE_EDITOR_URL;
+    process.env.VITE_EDITOR_URL = 'https://beta.typedcode.dev';
+    try {
+      assert.equal(stableAppUrl('editor'), 'https://typedcode.dev/');
+      assert.equal(stableAppUrl('verify'), 'https://verify.typedcode.dev/');
+      assert.equal(stableAppUrl('author'), 'https://author.typedcode.dev/');
+    } finally {
+      if (before === undefined) delete process.env.VITE_EDITOR_URL;
+      else process.env.VITE_EDITOR_URL = before;
+    }
   });
 });

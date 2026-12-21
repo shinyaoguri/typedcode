@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { applyAppOrigin } from '../../scripts/app-origins.mjs';
+import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
 import { resolveTrustBetaKeys, resolveTrustStagingKeys } from '../../scripts/checkpoint-key-trust.mjs';
@@ -98,6 +98,8 @@ export default defineConfig({
     __GIT_COMMIT__: JSON.stringify(buildInfo.gitCommit),
     __GIT_COMMIT_DATE__: JSON.stringify(buildInfo.gitCommitDate),
     __BUILD_DATE__: JSON.stringify(buildInfo.buildDate),
+    // beta のビルドの画面が出す、安定版へのリンクの先 (#1103)
+    __STABLE_APP_URL__: JSON.stringify(stableAppUrl('verify')),
     // staging の checkpoint 鍵を時刻証拠に数えるビルドか (#321)。deploy.yml が staging と PR プレビューの
     // ビルドにだけ TYPEDCODE_TRUST_STAGING_KEYS=true を渡す。未指定 (production・CI の検査・手元) は false
     __TYPEDCODE_TRUST_STAGING_KEYS__: JSON.stringify(resolveTrustStagingKeys(process.env.TYPEDCODE_TRUST_STAGING_KEYS)),
