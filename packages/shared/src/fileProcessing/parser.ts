@@ -17,6 +17,7 @@ import { getLanguageFromExtension, isBinaryFile } from './languageDetection.js';
 // zip 爆弾ガードと展開予算の実体は `zipBudget.ts` (#149 / #234)
 import { ZipExtractionBudget, assertZipWithinBudget, readZipEntryBytes, readZipEntryText } from './zipBudget.js';
 import { parseProofName } from './exportNaming.js';
+import { loadZipWithinLimits, zipSubmissionEntries, type SubmissionEntries } from './submissionEntries.js';
 import {
   isAppleDoubleFile,
   isSubmissionSourceEntry,
@@ -77,6 +78,11 @@ export function parseJsonString(content: string, filename: string): ParsedFileDa
 // ============================================================================
 // ZIP parsing
 // ============================================================================
+
+/** UTF-8 のテキストに復号する (先頭の BOM は落とす。`readZipEntryText` と同じ) */
+function decodeUtf8(bytes: Uint8Array): string {
+  return new TextDecoder('utf-8').decode(bytes);
+}
 
 /**
  * Parse ZIP buffer
@@ -270,31 +276,32 @@ async function loadScreenshotsFromZip(
   }
 }
 
+/** `readScreenshotArtifacts` の結果 */
+export interface ScreenshotArtifacts {
+  entries: Array<{ filename: string; imageHash: string }>;
+  images: Map<string, ArrayBuffer>;
+}
+
+const SCREENSHOT_MANIFEST = 'screenshots/manifest.json';
+
 /**
- * ZIP から `screenshots/manifest.json` の entry 群と画像バイト列を取り出す (#147)。
+ * 提出物から `screenshots/manifest.json` の entry 群と画像バイト列を取り出す (#147)。
  *
  * ここでは**検証しない** — 判定 (ハッシュ突合・チェーン裏付け) は
  * `screenshotVerification.ts` の `summarizeScreenshotArtifacts` に委譲する。
  * - manifest 自体が無い → null (スクショ無しセッション / 旧 export / JSON 単体)
  * - manifest が壊れている / 形式不正 → `entries: []` (チェーンに記録があれば
  *   chainOnly として浮くように、「無かった」と同一視しない)
+ *
+ * **manifest を読むときの失敗は、予算の超過も中断も `entries: []` になる。** 予算を他の読み取りと共有する呼び出し側は、
+ * 読み終わった後に `budget.used > budget.limit` と中断を自分で確かめること。
  */
-export async function extractScreenshotArtifactsFromZip(
-  buffer: ArrayBuffer,
-  budget: ZipExtractionBudget = new ZipExtractionBudget()
-): Promise<{
-  entries: Array<{ filename: string; imageHash: string }>;
-  images: Map<string, ArrayBuffer>;
-} | null> {
-  const zip = await JSZip.loadAsync(buffer);
-  assertZipWithinBudget(zip);
-
-  const manifestFile = zip.file('screenshots/manifest.json');
-  if (!manifestFile) return null;
+export async function readScreenshotArtifacts(submission: SubmissionEntries): Promise<ScreenshotArtifacts | null> {
+  if (!submission.paths.has(SCREENSHOT_MANIFEST)) return null;
 
   let rawEntries: unknown = [];
   try {
-    const parsed: unknown = JSON.parse(await readZipEntryText(manifestFile, budget));
+    const parsed: unknown = JSON.parse(decodeUtf8(await submission.read(SCREENSHOT_MANIFEST)));
     rawEntries = Array.isArray(parsed) ? parsed : ((parsed as { screenshots?: unknown } | null)?.screenshots ?? []);
   } catch {
     rawEntries = [];
@@ -313,35 +320,45 @@ export async function extractScreenshotArtifactsFromZip(
 
   const images = new Map<string, ArrayBuffer>();
   for (const entry of entries) {
-    const file = zip.file(`screenshots/${entry.filename}`);
-    if (!file) continue;
-    images.set(entry.filename, (await readZipEntryBytes(file, budget)).buffer);
+    const path = `screenshots/${entry.filename}`;
+    if (!submission.paths.has(path)) continue;
+    images.set(entry.filename, (await submission.read(path)).buffer);
   }
 
   return { entries, images };
 }
 
+/** ZIP 1 つを読み込んで `readScreenshotArtifacts` に渡す (ZIP も予算も、この呼び出しのために新しく作る) */
+export async function extractScreenshotArtifactsFromZip(
+  buffer: ArrayBuffer,
+  budget: ZipExtractionBudget = new ZipExtractionBudget()
+): Promise<ScreenshotArtifacts | null> {
+  return readScreenshotArtifacts(zipSubmissionEntries(await loadZipWithinLimits(buffer), budget));
+}
+
 /**
- * ZIP から、提出物のソース候補 (`isSubmissionSourceEntry`) を**生のバイト列**で取り出す (#293)。
+ * 提出物のソース候補 (`isSubmissionSourceEntry`) を**生のバイト列**で取り出す (#293)。
  *
  * 照合 (`matchSubmissionSources`) はバイト単位なので、テキストへ復号して返さない
- * (`readZipEntryText` の復号は BOM を落とす)。展開は必ず予算経由。パス昇順で決定的に返す。
+ * (UTF-8 の復号は BOM を落とす)。展開は必ず予算経由。パス昇順で決定的に返す。
  */
+export async function readSubmissionSources(submission: SubmissionEntries): Promise<SubmissionSourceInput[]> {
+  const isSubmissionEntry = submissionEntryFilter(submission.paths);
+  const paths = [...submission.paths].filter((path) => isSubmissionEntry(path) && isSubmissionSourceEntry(path));
+  const sources: SubmissionSourceInput[] = [];
+  for (const path of paths.sort()) {
+    const bytes = await submission.read(path);
+    if (!isAppleDoubleFile(path, bytes)) sources.push({ path, bytes });
+  }
+  return sources;
+}
+
+/** ZIP 1 つを読み込んで `readSubmissionSources` に渡す (ZIP も予算も、この呼び出しのために新しく作る) */
 export async function extractSubmissionSourcesFromZip(
   buffer: ArrayBuffer,
   budget: ZipExtractionBudget = new ZipExtractionBudget()
 ): Promise<SubmissionSourceInput[]> {
-  const zip = await JSZip.loadAsync(buffer);
-  assertZipWithinBudget(zip);
-  const isSubmissionEntry = submissionEntryFilter(Object.keys(zip.files));
-  const sources: SubmissionSourceInput[] = [];
-  for (const name of Object.keys(zip.files).sort()) {
-    const file = zip.files[name];
-    if (!file || file.dir || !isSubmissionEntry(name) || !isSubmissionSourceEntry(name)) continue;
-    const bytes = await readZipEntryBytes(file, budget);
-    if (!isAppleDoubleFile(name, bytes)) sources.push({ path: name, bytes });
-  }
-  return sources;
+  return readSubmissionSources(zipSubmissionEntries(await loadZipWithinLimits(buffer), budget));
 }
 
 /**
@@ -420,7 +437,7 @@ export interface ProofExtractionResult {
 }
 
 /**
- * ZIP 内の **すべて** の proof JSON を構造で選別して返す (verify-cli の offline grader 用)。
+ * 提出物の **すべて** の proof JSON を構造で選別して返す (verify-cli の offline grader 用)。
  *
  * exam/class モードはタブ毎に独立した `<name>_proof.json` を N 個出力するため、grader は
  * 全件を検証しなければならない。最初の 1 件だけ見る `extractFirstProofFromZip` では、
@@ -436,24 +453,16 @@ export interface ProofExtractionResult {
  * - ファイル名昇順で決定的に返す (`failures` も同じ順)。
  * - 展開は必ず予算経由。予算超過は従来どおり throw する (全体エラー)。
  */
-export async function extractAllProofsFromZip(
-  buffer: ArrayBuffer,
-  budget: ZipExtractionBudget = new ZipExtractionBudget()
-): Promise<ProofExtractionResult> {
-  const zip = await JSZip.loadAsync(buffer);
-  assertZipWithinBudget(zip);
-  const isSubmissionEntry = submissionEntryFilter(Object.keys(zip.files));
-  const jsonNames = Object.keys(zip.files)
-    .filter((name) => name.endsWith('.json') && !zip.files[name]?.dir && !name.startsWith('screenshots/'))
-    .filter(isSubmissionEntry)
+export async function readSubmissionProofs(submission: SubmissionEntries): Promise<ProofExtractionResult> {
+  const jsonNames = [...submission.paths]
+    .filter((name) => name.endsWith('.json') && !name.startsWith('screenshots/'))
+    .filter(submissionEntryFilter(submission.paths))
     .sort();
 
   const proofs: ProofExtractionResult['proofs'] = [];
   const failures: ProofExtractionFailure[] = [];
   for (const name of jsonNames) {
-    const file = zip.files[name];
-    if (!file) continue;
-    const content = await readZipEntryText(file, budget);
+    const content = decodeUtf8(await submission.read(name));
     if (isAppleDoubleFile(name, content)) continue;
     const expectedProof = isProofExportFilename(name);
     let parsed: unknown;
@@ -471,4 +480,12 @@ export async function extractAllProofsFromZip(
     }
   }
   return { proofs, failures };
+}
+
+/** ZIP 1 つを読み込んで `readSubmissionProofs` に渡す (ZIP も予算も、この呼び出しのために新しく作る) */
+export async function extractAllProofsFromZip(
+  buffer: ArrayBuffer,
+  budget: ZipExtractionBudget = new ZipExtractionBudget()
+): Promise<ProofExtractionResult> {
+  return readSubmissionProofs(zipSubmissionEntries(await loadZipWithinLimits(buffer), budget));
 }

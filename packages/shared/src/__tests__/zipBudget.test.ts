@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import JSZip from 'jszip';
 import {
   ZipBudgetExceededError,
+  ZipEntryLimitExceededError,
   ZipExtractionBudget,
   assertZipWithinBudget,
   readZipEntryBytes,
@@ -117,6 +118,37 @@ describe('assertZipWithinBudget', () => {
     } as unknown as JSZip;
 
     expect(() => assertZipWithinBudget(fake)).toThrow(/uncompressed size exceeds/);
+  });
+
+  it('tells an entry-count overrun from a byte overrun by the error type (#1254)', () => {
+    // 検証 SDK は、数の超過・バイト数の超過・壊れた ZIP を別のコードで返す。文言ではなく型で見分ける
+    const tooMany = Object.fromEntries(
+      Array.from({ length: 5001 }, (_, i) => [`f${i}`, { _data: { uncompressedSize: 1 } }])
+    );
+    const tooBig = { 'a.bin': { _data: { uncompressedSize: 257 * MIB } } };
+
+    expect(() => assertZipWithinBudget({ files: tooMany } as unknown as JSZip)).toThrow(ZipEntryLimitExceededError);
+    expect(() => assertZipWithinBudget({ files: tooBig } as unknown as JSZip)).toThrow(ZipBudgetExceededError);
+  });
+
+  it.each([
+    ['exactly at maxEntries', { maxEntries: 2 }, null],
+    ['one over maxEntries', { maxEntries: 1 }, 'ZIP has too many entries (2 > 1)'],
+    ['exactly at maxTotalBytes', { maxTotalBytes: 30 }, null],
+    ['one byte over maxTotalBytes', { maxTotalBytes: 29 }, 'ZIP uncompressed size exceeds limit (29 bytes)'],
+  ])('applies the limits of the caller to a zip %s (#1254)', (_label, limits, message) => {
+    const files = { 'a.bin': { _data: { uncompressedSize: 10 } }, 'b.bin': { _data: { uncompressedSize: 20 } } };
+    const check = () => assertZipWithinBudget({ files } as unknown as JSZip, limits);
+
+    if (message === null) expect(check).not.toThrow();
+    else expect(check).toThrow(message);
+  });
+
+  it('names the two errors, so that a caller can tell them apart without importing the classes', () => {
+    expect([new ZipEntryLimitExceededError('x').name, new ZipBudgetExceededError('x').name]).toEqual([
+      'ZipEntryLimitExceededError',
+      'ZipBudgetExceededError',
+    ]);
   });
 
   it('rejects a file entry whose declared uncompressed size is unreadable', () => {
