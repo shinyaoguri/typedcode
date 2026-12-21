@@ -19,7 +19,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | 〃 (`integrity` / `temporal` のチップ) | `data-level` | 上の `data-integrity` / `data-temporal` と同じ値 | チップ単位の判定 |
 | 〃 (`provenance` のチップ) | `data-pure-typing` | `true` / `false` | **`data-level` は付けない** (著述性はレベルを持たない。ADR-0009 / ADR-0020) |
 | 〃 (`mode` のチップ) | `data-mode` | proof の自己申告 `mode` (`normalizeProofMode` 済み) | 参考表示。保証の導出には使っていない |
-| `#exam-starter-row` | `data-starter` | `matched` / `mismatch` / `not-evaluated` | 試験束縛の starter 照合 (shared `ExamStarterCheck.status`。#718)。package 未提供・束縛の前段で失敗したときは行を隠す (照合済みと出さない) |
+| `#exam-starter-row` | `data-starter` | `matched` / `mismatch` / `not-evaluated` | 試験束縛の starter 照合 (shared `ExamStarterCheck.status`。#718)。package 未提供・束縛の前段で失敗したとき・試験束縛の無い proof では行を隠して**属性も付けない** (照合済みと出さない。前の proof の値を残さない。#1268) |
 | `#exam-language-row` | `data-language-check` | `allowed` / `not-allowed` / `not-evaluated` | 試験束縛の許可言語の照合 (shared `ExamLanguageCheck.status`。#727)。隠す条件は starter の行と同じ。proof.language は提出時の言語の申告 |
 | `#exam-seb-row` | `data-seb` | `seb-match` / `seb-opened-outside` / `seb-config-key-mismatch` / `seb-not-recorded` | SEB の記録と問題パッケージの Config Key の照合 (shared `SebMatchCode`。#1053)。verify-cli の `--result-json` の `seb.code` と一致する。照合の対象外 (package 未提供・束縛に失敗・SEB を指定していない package・記録しない仕様) と、整合性が通っていない proof では行を隠して**属性も付けない**。判定ではない |
 | `#analysis-content .analysis-coverage` | `data-keystroke-samples` / `data-dwell-samples` / `data-inserted-chars` / `data-unattributed-edits` | 順に `not-evaluated` / `insufficient` / `sufficient`、dwell の試料数、挿入した文字数、対応が取れない編集の件数 (shared の `AnalysisCoverage`) | 分析カードの「分析の材料」の節 (#721)。所見でも判定でもない。`coverage` の無いレポートでは節ごと出さない |
