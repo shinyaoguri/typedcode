@@ -7,46 +7,19 @@
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { resolve, extname } from 'node:path';
-import { declaresNewFormat, verifyProof, toBundleIntegrityValid, type ProofFile } from './verify.js';
-import { extractAllProofs, extractScreenshotArtifacts, extractSubmissionSources } from './zip.js';
+import { resolve } from 'node:path';
+import { declaresNewFormat } from './verify.js';
 import { loadExternalAnalyzers } from './analyzers.js';
-import { buildResultEntry, unreadableResultEntry, type ResultJsonEntry } from './resultJson.js';
-import { createDirNamer, extractProofSources, type ExtractVerification } from './extractSources.js';
-import {
-  formatExtractedSources,
-  formatMultiSummary,
-  formatOrphanSources,
-  formatProofHeader,
-  formatResult,
-  formatUnreadableProof,
-  printError,
-  printUsage,
-  safe,
-} from './output.js';
-import { Spinner } from './progress.js';
+import { createDirNamer } from './extractSources.js';
+import { formatMultiSummary, printError, printUsage } from './output.js';
+import { createInputRecords, verifyInput } from './verifyInput.js';
 import {
   parseExamPackageManifestResult,
   parseExamPackageV1,
   parseExamPackageV2,
   defaultAnalyzers,
-  buildAnalysisBundle,
-  toAggregateBundle,
-  collectChainImageHashes,
-  checkScreenshotArtifacts,
-  summarizeScreenshotChecks,
-  toMonitoringScreenshotInput,
-  type MonitoringScreenshotInput,
-  matchSubmissionSources,
-  submissionSeverity,
-  type SubmissionReport,
-  type SubmissionSourceInput,
   type VerificationMode,
   type Analyzer,
-  type AnalysisBundle,
-  type AggregateBundle,
-  type ScreenshotVerificationSummary,
-  type ProofExtractionFailure,
 } from '@typedcode/shared';
 
 import { findFlagError, flagValue, flagValues, nonFlagArgs } from './args.js';
@@ -133,7 +106,6 @@ async function main(): Promise<void> {
   // 検証の判定には触れない (書き出しの失敗だけ exit 1 に倒す)。元のソースと既存のファイルは上書きしない。
   const extractSourcesDir = flagValue(args, '--extract-sources');
   const dirNamer = createDirNamer();
-  let extractFailures = 0;
 
   // 外部アナライザ (ADR-0009 / プラットフォーム方針): 採点者/研究者が自前の Analyzer を
   // フォークせず差し込む口。`--analyzer <path>` 反復可、`--no-default-analyzers` で既定を外す。
@@ -229,244 +201,60 @@ async function main(): Promise<void> {
 
   // 位置引数はすべて検証する (#294)。入力ごとの読込・パース・拡張子の失敗は全体を落とさず、
   // summary に失敗として積んで残りの入力へ進む。1 件でも失敗なら最後に exit 1。
-  const multiInput = positional.length > 1;
-  const summary: Array<{ filename: string; valid: boolean; reason?: string }> = [];
-  const analysisDump: Array<{ filename: string; valid: boolean; policy: unknown; analysis: unknown }> = [];
-  const resultDump: ResultJsonEntry[] = [];
-  const bundleDump: Array<{ filename: string } & AnalysisBundle> = [];
-  // filename を持たない (ファイル名に学籍番号や氏名が入る運用がありうる。#304)。順序は入力順。
-  const aggregateDump: AggregateBundle[] = [];
-
+  // 入力 1 つの読み込み・検証・表示は verifyInput.ts (#1260。読み込みと照合は @typedcode/verifier の 1 本を通す)。
+  const records = createInputRecords();
+  const inputOptions = {
+    multiInput: positional.length > 1,
+    verify: {
+      mode,
+      examPackage,
+      submittedAtMs,
+      requireAnchorDensity,
+      requireRootAnchor,
+      requireSignedCheckpoints,
+      requireTerminalAnchor,
+      requireScreenshots,
+      requireScreenShare,
+      requireSeb,
+      allowStagingKeys,
+      allowBetaKeys,
+      analyzers,
+    },
+    extractSourcesDir,
+    dirNamer,
+    analysisBundle: analysisBundlePath !== undefined,
+    aggregateBundle: aggregateBundlePath !== undefined,
+  };
   for (const input of positional) {
-    const spinner = new Spinner('Loading proof file...');
-    spinner.start();
-
-    // 検証対象の proof 群 (ZIP は全タブ分、JSON は 1 件)
-    let proofs: Array<{ filename: string; proof: ProofFile }>;
-    // ZIP 内の `*_proof.json` のうち proof として読めなかったもの (#292)。1 件でも失敗として数える。
-    let unreadable: ProofExtractionFailure[] = [];
-    let screenshotSummary: ScreenshotVerificationSummary | undefined;
-    // 画像ごとの判定 (#722)。proof ごとの帰属は shared の監視証拠の要約が決める。undefined = 検査できない (JSON 単体)。
-    let monitoringScreenshots: MonitoringScreenshotInput | undefined;
-    // 提出物の照合 (#293)。undefined = 未検査 (JSON 単体入力は同梱ソースが無い)。
-    let submissionReport: SubmissionReport | undefined;
-    // ZIP の同梱ソース候補 (生バイト)。`--extract-sources` が対のソースの本体を引く。
-    let submissionSources: SubmissionSourceInput[] = [];
-    // 表示名 (複数入力のときは入力名つき) → proof の ZIP 内パス。照合は ZIP 内のパスで行う。
-    const entryPathOf = new Map<string, string>();
-    try {
-      const filePath = resolve(input);
-      const ext = extname(filePath).toLowerCase();
-
-      if (ext === '.zip') {
-        const { proofs: extracted, failures } = await extractAllProofs(filePath);
-        // 壊れた proof しか無い ZIP は「proof が無い」ではなく破損として報告する (下の failures 出力)。
-        if (extracted.length === 0 && failures.length === 0) {
-          throw new Error('No proof file found in ZIP');
-        }
-        unreadable = multiInput ? failures.map((f) => ({ ...f, filename: `${input}:${f.filename}` })) : failures;
-        // 提出物の照合 (#293): 同梱ソースと proof.content を対応規則 (shared) で対にして照合する。
-        // 壊れた proof も欠番として渡す (後続タブのソース名を確定できなくなるため)。
-        submissionSources = await extractSubmissionSources(filePath);
-        submissionReport = matchSubmissionSources({
-          // 自己申告の欄は未検証なので unknown のまま渡す (型の確認は shared が行う)。
-          proofs: extracted.map((p) => {
-            const claim = p.proof as unknown as { filename?: unknown; language?: unknown; content?: unknown };
-            return { path: p.filename, filename: claim.filename, language: claim.language, content: claim.content };
-          }),
-          unreadableProofPaths: failures.map((f) => f.filename),
-          sources: submissionSources,
-        });
-        // 入力が複数のとき、別々の ZIP に同名の entry (`tab1_proof.json` など) があっても
-        // summary / --analysis-* の filename が衝突しないよう入力名を前置する。
-        proofs = multiInput
-          ? extracted.map((p) => ({ filename: `${input}:${p.filename}`, proof: p.proof }))
-          : extracted;
-        for (const [i, p] of extracted.entries()) entryPathOf.set(proofs[i]!.filename, p.filename);
-
-        // スクリーンショット検証 (#147): ZIP 入力ごとに一度だけ計算して、その ZIP の全 proof に渡す
-        // (スクショはセッション単位で proof 横断)。真正記録は各チェーンの screenshotCapture.imageHash。
-        // JSON 単体入力は画像が無いので未検査 (undefined) — 出力で明示する (overclaim 防止)。
-        const chainImageHashes = collectChainImageHashes(proofs.map((p) => p.proof.proof.events));
-        const artifacts = await extractScreenshotArtifacts(filePath);
-        // スクショ無しセッション (manifest もチェーン記録も無し) は全ゼロの summary になり
-        // 出力上は沈黙する。undefined は「検査できない」(JSON 単体入力) の意味に限定する。
-        const screenshotChecks = await checkScreenshotArtifacts({
-          entries: artifacts?.entries ?? [],
-          getImageBytes: async (filename) => artifacts?.images.get(filename) ?? null,
-          chainImageHashes,
-        });
-        screenshotSummary = summarizeScreenshotChecks(screenshotChecks, chainImageHashes);
-        monitoringScreenshots = toMonitoringScreenshotInput(screenshotChecks);
-      } else if (ext === '.json') {
-        const content = await readFile(filePath, 'utf-8');
-        const proof = JSON.parse(content) as ProofFile;
-        if (!proof.proof || !proof.typingProofHash) {
-          throw new Error('Invalid proof file structure');
-        }
-        proofs = [{ filename: input, proof }];
-        if (extractSourcesDir !== undefined) {
-          console.warn(
-            `Warning: --extract-sources only applies to ZIP inputs; nothing was extracted from ${safe(input)}.`
-          );
-        }
-      } else {
-        throw new Error(`Unsupported file type: ${ext}. Use .json or .zip`);
-      }
-    } catch (error) {
-      spinner.stop();
-      const reason = error instanceof Error ? error.message : String(error);
-      // 複数入力のときは、どの入力の失敗か分かるよう入力名を前置する。
-      printError(multiInput ? `${input}: ${reason}` : reason);
-      summary.push({ filename: input, valid: false, reason });
-      resultDump.push(unreadableResultEntry(input, reason));
-      continue;
-    }
-
-    spinner.stop();
-
-    // 全 proof を検証。1 件でも fail なら exit 1 (CI が部分合格を成功と誤読しないように)。
-    const multi = multiInput || proofs.length + unreadable.length > 1;
-    for (const { filename, proof } of proofs) {
-      if (multi) console.log(formatProofHeader(filename));
-      const entryPath = entryPathOf.get(filename);
-      const pair =
-        submissionReport && entryPath !== undefined
-          ? submissionReport.pairs.find((p) => p.proofPath === entryPath)
-          : undefined;
-
-      // 提出物の書き出し (#409)。検証の成否にかかわらず (検証が例外で止まっても) 書く。
-      // 失敗は検証の判定とは独立に数え、最後に exit 1 へ倒す。
-      const extract = async (verification: ExtractVerification): Promise<void> => {
-        if (extractSourcesDir === undefined || entryPath === undefined) return;
-        const claim = proof as unknown as { filename?: unknown; language?: unknown; content?: unknown };
-        try {
-          const written = await extractProofSources({
-            outDir: extractSourcesDir,
-            namer: dirNamer,
-            input,
-            proofEntry: entryPath,
-            proofFilename: claim.filename,
-            language: claim.language,
-            content: claim.content,
-            pair,
-            sourceBytes:
-              pair?.expectedSource !== undefined
-                ? submissionSources.find((s) => s.path === pair.expectedSource)?.bytes
-                : undefined,
-            verification,
-          });
-          console.log(formatExtractedSources(written.dir, written.files));
-        } catch (error) {
-          extractFailures++;
-          printError(`${filename}: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      };
-
-      let result: Awaited<ReturnType<typeof verifyProof>>;
-      try {
-        result = await verifyProof(proof, {
-          mode,
-          examPackage,
-          submittedAtMs,
-          requireAnchorDensity,
-          requireRootAnchor,
-          requireSignedCheckpoints,
-          requireTerminalAnchor,
-          requireScreenshots,
-          requireScreenShare,
-          requireSeb,
-          allowStagingKeys,
-          allowBetaKeys,
-          analyzers,
-          screenshotSummary,
-          monitoringScreenshots,
-        });
-      } catch (error) {
-        // 1 件の検証中の例外で残りの入力を未検証のまま落とさない。失敗として数えて続ける。
-        const reason = error instanceof Error ? error.message : String(error);
-        printError(`${filename}: ${reason}`);
-        summary.push({ filename, valid: false, reason });
-        resultDump.push(unreadableResultEntry(filename, reason));
-        await extract({ kind: 'error', reason });
-        continue;
-      }
-      // 提出物の不整合は proof 自体の改ざんではないので integrity (assurance) は落とさず、総合 valid だけを落とす (#293)。
-      const submission =
-        submissionReport && pair ? { pair, severity: submissionSeverity(submissionReport, pair) } : undefined;
-      const valid = result.valid && submission?.severity !== 'failure';
-      console.log(formatResult({ ...result, valid, submission }));
-      await extract({
-        kind: 'completed',
-        valid,
-        chainValid: result.chainValid,
-        metadataValid: result.metadataValid,
-        integrity: result.assurance.integrity,
-        ...(result.errorMessage !== undefined ? { errorMessage: result.errorMessage } : {}),
-      });
-      summary.push({
-        filename,
-        valid,
-        ...(result.valid && !valid ? { reason: 'Submission: bundled source does not match the verified proof' } : {}),
-      });
-      resultDump.push(buildResultEntry(filename, valid, result));
-      // policy (#296) は追加のみ。--analysis-bundle (ADR-0024 の content-free 派生物) には載せない。
-      analysisDump.push({ filename, valid, policy: result.policy, analysis: result.analysis });
-      // Tier A バンドル (ADR-0024): content-free な派生ビュー。--analysis-bundle / --aggregate-bundle
-      // 指定時のみ組む。Tier S は Tier A から shared の allowlist (toAggregateBundle) で作る。
-      if (analysisBundlePath !== undefined || aggregateBundlePath !== undefined) {
-        const bundle = buildAnalysisBundle({
-          // #219: gate 込みの result.valid ではなく整合性そのものを渡す (理由は関数の doc)。
-          integrityValid: toBundleIntegrityValid(result.assurance),
-          processSummary: result.processSummary,
-          analysis: result.analysis,
-          assurance: result.assurance,
-        });
-        if (analysisBundlePath !== undefined) bundleDump.push({ filename, ...bundle });
-        if (aggregateBundlePath !== undefined) aggregateDump.push(toAggregateBundle(bundle));
-      }
-    }
-
-    // 孤立ソース (どの proof の期待名にも当たらない同梱ファイル) は警告だけ。exit code には影響しない (#293)。
-    if (submissionReport && submissionReport.orphanSources.length > 0) {
-      console.log(formatOrphanSources(submissionReport.orphanSources));
-    }
-
-    // 読めなかった proof も他の proof の検証を止めず、失敗として summary に積む (#292)。
-    // 単独でもファイル名が出るよう、ヘッダは multi に関係なく出す。
-    for (const { filename, reason } of unreadable) {
-      console.log(formatProofHeader(filename));
-      console.log(formatUnreadableProof(reason));
-      summary.push({ filename, valid: false, reason });
-      resultDump.push(unreadableResultEntry(filename, reason));
-    }
+    await verifyInput(input, inputOptions, records);
   }
+  const { summary, extractFailures } = records;
 
   try {
     // --analysis-json: AnalysisReport を機械可読でファイルへ (advisory、exit code 非干渉)。
     // 読めなかった入力は分析が無いので載らない (失敗は summary と exit code に出る)。
     if (analysisJsonPath !== undefined) {
-      await writeFile(resolve(analysisJsonPath), JSON.stringify(analysisDump, null, 2), 'utf-8');
+      await writeFile(resolve(analysisJsonPath), JSON.stringify(records.analyses, null, 2), 'utf-8');
       console.log(`\nAnalysis report written to ${analysisJsonPath}`);
     }
 
     // --result-json: 検証の結論 (failedCheck まで) を機械可読でファイルへ (#588)。
     // analysis-json と違い読めなかった入力も `failedCheck: 'unreadable'` で載る。advisory・exit code 非干渉。
     if (resultJsonPath !== undefined) {
-      await writeFile(resolve(resultJsonPath), JSON.stringify(resultDump, null, 2), 'utf-8');
+      await writeFile(resolve(resultJsonPath), JSON.stringify(records.results, null, 2), 'utf-8');
       console.log(`\nVerification result written to ${resultJsonPath}`);
     }
 
     // --analysis-bundle: Tier A バンドル群 (ProcessSummary + Analysis + Assurance、content-free)
     // を機械可読でファイルへ。コホート基準 (ADR-0025) の入力。advisory・exit code 非干渉。
     if (analysisBundlePath !== undefined) {
-      await writeFile(resolve(analysisBundlePath), JSON.stringify(bundleDump, null, 2), 'utf-8');
+      await writeFile(resolve(analysisBundlePath), JSON.stringify(records.bundles, null, 2), 'utf-8');
       console.log(`\nAnalysis bundle (Tier A) written to ${analysisBundlePath}`);
     }
 
     // --aggregate-bundle: Tier S 集計バンドル群 (数値とカテゴリだけ。filename なし)。advisory・exit code 非干渉。
     if (aggregateBundlePath !== undefined) {
-      await writeFile(resolve(aggregateBundlePath), JSON.stringify(aggregateDump, null, 2), 'utf-8');
+      await writeFile(resolve(aggregateBundlePath), JSON.stringify(records.aggregates, null, 2), 'utf-8');
       console.log(`\nAggregate bundle (Tier S) written to ${aggregateBundlePath}`);
     }
 
