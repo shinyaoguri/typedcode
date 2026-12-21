@@ -29,3 +29,15 @@ export function detectUnsupportedBrowser(userAgent: string): UnsupportedBrowserR
   if (/AppleWebKit\//.test(userAgent)) return SEB_TOKEN.test(userAgent) ? null : 'webkit';
   return 'other';
 }
+
+/**
+ * SEB の中で開いているか (#1054 / ADR-0064 の Decision 4)。UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`。
+ * modern WebView だけにある) の両方を求める。作問画面が .seb に求める modern WebView (Decision 2) なら両方ある。
+ *
+ * どちらも偽装できるので、SEB の中で受験したことの保証にはしない (それは ADR-0064 の Decision 3 の署名付きの記録が受け持つ = #1052)。
+ * ここで決めるのは、SEB を指定した試験で撮影・画面共有・フルスクリーンを省くかと、外へ移る導線を出すかだけ。
+ * エンジンは見ない (止めるかどうかは上の `detectUnsupportedBrowser` が決める)。
+ */
+export function isInsideSafeExamBrowser(userAgent: string, sebApi: unknown): boolean {
+  return SEB_TOKEN.test(userAgent) && typeof sebApi === 'object' && sebApi !== null;
+}

@@ -79,7 +79,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 9 | editor を改造する、記録を偽る | **検出できるとは限らない** (署名の時刻だけは偽れない) | **検出できるとは限らない** | 環境・フォーカス・撮影の記録が本物であること |
 | 10 | SEB の指定があるのに、SEB の外で受ける | — | 残る (外で開いた記録。SEB の記録が無い。下の注) | 9 行目と組み合わせた場合。Config Key は `.seb` から計算できるので、`.seb` を持つ人は SEB の外でも正しいハッシュを作れる |
 
-**注 (まだ既定の仕様に無いもの)**: 5 行目のうち、置換の欄への貼り付けは、今の仕様 (legacy 1.2.0・typing-proof@1) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。次の仕様 typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録も、今の仕様には無く、typing-proof@2 で足す ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4) が、記録を作る側 (#1052・#1054) はまだ無い。
+**注 (まだ既定の仕様に無いもの)**: 5 行目のうち、置換の欄への貼り付けは、今の仕様 (legacy 1.2.0・typing-proof@1) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。次の仕様 typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録も、今の仕様には無く、typing-proof@2 で足す ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4)。SEB の外で開いた記録 (`sebAbsent`) は editor が作る (#1054。§4.12 の「editor の SEB モード」) が、SEB の中で受けた記録 (`sebAttestation`) を作る側 (#1052) はまだ無い。
 
 ### 評価シナリオ
 
@@ -639,7 +639,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。`seb-attestation@1` の発行と記録 (#1052)、SEB の外で開いた記録 (#1054) を作る側はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。`seb-attestation@1` の発行と記録 (#1052) はまだ無い。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
@@ -733,7 +733,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 | `searchPerformed` | `query`・`querySource`・`regex`・`matchCase`・`wholeWord` |
 | `replacePerformed` | `searchPerformed` の 5 つと、`replacement`・`replacementSource`・`preserveCase`・`group`・`matchCount` |
 | `sebAttestation` | `seb-attestation@1` の envelope (`payload`・`signature`・`keyId`・`algorithm`)。SEB の中で受けた記録で、Config Key との照合は §6.4 |
-| `sebAbsent` | 空の object。SEB の指定がある問題を、SEB の外で開いた記録 |
+| `sebAbsent` | 空の object。SEB の指定がある問題を、SEB の外で開いた記録 (editor は開くたびに記録する。下の「editor の SEB モード」) |
 | `screenshotFailed` | `captureType`・`reason` |
 | `checkpointReceived` | `checkpointIndex`・`envelopeHash` |
 | `environmentProbe` | `webdriver`・`automationGlobals`・`editorAssist`・`trigger`・`status` |
@@ -794,7 +794,13 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
 - **`seb` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、`seb` を使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出す。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は新しいタブの仕様が `typing-proof@2` のときだけ開く。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも、SEB の中かを確かめる処理 (#1051・#1052) が入るまでは同じ案内で開かない
+- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出す。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は新しいタブの仕様が `typing-proof@2` のときだけ開く。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
+  - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
+  - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
+  - **SEB の中 (SEB モード)**: 撮影・画面共有・フルスクリーンを求めず、記録もしない (能力で落とす。フォーカスと可視性の記録は残る)。別のページへ移る導線 (検証アプリ・GitHub・作者へのリンク、文の中のリンク) を出さない (SEB には戻るボタンが無い。SEB 用の入口 `/seb/…` でも同じ)
+  - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は `seb` が null のときと同じ。`sebAbsent` を、試験のタブを開き終えた起動のたび (初めて開いたときと、再開するたび) に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
+  - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy と `typing-proof@1` のタブが SEB を指定した試験を開くことは無い
 
 #### チェーンの中の記録と外の証拠の突き合わせ (#1141)
 

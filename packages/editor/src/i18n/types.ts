@@ -543,6 +543,8 @@ export interface TranslationKeys {
     screenShareResumed: string;
     screenShareOptOut: string;
     screenshotFailed: string;
+    /** SEB で受ける指定の試験を SEB の外で開いた (#1054) */
+    sebAbsent: string;
     sessionResumed: string;
     examOpened: string;
   };
@@ -723,6 +725,8 @@ export interface TranslationKeys {
     title: string;
     problemPlaceholder: string;
     fullscreenWarning: string;
+    /** SEB で受ける指定の試験を SEB の外で開いたときの常時の警告 (#1054) */
+    sebOutsideWarning: string;
     enterFullscreen: string;
     fsEntered: string;
     fsExited: string;

@@ -24,7 +24,8 @@ type LoadedSealedExamPackage =
 export type LoadedExamPackage = { format: 'legacy'; manifest: ExamPackageManifest } | LoadedSealedExamPackage;
 
 /**
- * 取込を断る理由。`newer-format` は、この editor が開かない新しい形式 (`exam-package@2` を含む)。`legacy-format` は
+ * 取込を断る理由。`newer-format` は、この editor が開かない新しい形式 (新しいタブが typing-proof@2 でない editor での
+ * `exam-package@2` を含む)。`legacy-format` は
  * 正しい legacy の `.tcexam` だが、ここでは開かない (#937 / #916 の決定 3)。`unusable-id` は形式は正しいが、examId か
  * variant を作業スペースの URL にできない (`.` など。#889)
  */
@@ -60,8 +61,8 @@ export function readSealedExamPackage(
   const parsed = parseSealedExamPackage(json);
   if (!parsed.ok) return { rejected: parsed.unsupportedVersion === undefined ? 'invalid-file' : 'newer-format' };
   const { file } = parsed;
-  // SEB の中かどうかを確かめる処理 (#1051 / #1052) がまだ無いので、SEB の指定を黙って無視して受験させない
-  if (file.specVersion === 2 && file.seb !== null) return { rejected: 'newer-format' };
+  // SEB の指定 (`seb`) は開いてから効く (#1054): SEB の中なら撮影・画面共有・フルスクリーンを省き、外なら警告して記録する。
+  // 指定を読むのは `app/examWorkspace.ts` の `examRequiresSeb` だけで、ここでは断らない
   const workspace = examWorkspaceFor(file.examId, file.variant);
   if (!workspace) return { rejected: 'unusable-id' };
   switch (file.specVersion) {

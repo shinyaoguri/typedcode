@@ -20,8 +20,10 @@ import {
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setStorageNamespace, tabsKey } from '../../core/storageKeys.js';
 import { examWorkspaceFor } from '../../core/workspace.js';
+import { ExamPackageStore } from '../../services/ExamPackageStore.js';
 import { PendingExamPackageStore, type PickedExamPackage } from '../../services/PendingExamPackageStore.js';
 import {
+  examRequiresSeb,
   hasExamLeftAtEntry,
   isBoundToAnotherPackage,
   moveToExamWorkspace,
@@ -34,6 +36,7 @@ let registry: ExamAuthorityKey[];
 let midterm: PickedExamPackage & { file: ExamPackageFileV1 };
 let revised: PickedExamPackage;
 let midtermV2: PickedExamPackage & { file: ExamPackageFileV2 };
+let midtermV2Seb: PickedExamPackage & { file: ExamPackageFileV2 };
 
 const inputOf = (variant: string | null) => ({
   examId: 'midterm',
@@ -77,6 +80,15 @@ beforeAll(async () => {
   midtermV2 = {
     filename: 'midterm.tcexam',
     file: await buildExamPackageV2({ ...inputOf(null), seb: null }, bundleOf('# P1'), 'ABCD2345', signer),
+  };
+  midtermV2Seb = {
+    filename: 'midterm.tcexam',
+    file: await buildExamPackageV2(
+      { ...inputOf(null), seb: { configKeys: ['a'.repeat(64)] } },
+      bundleOf('# P1'),
+      'ABCD2345',
+      signer
+    ),
   };
 });
 
@@ -168,6 +180,47 @@ describe('receivedExamPackage', () => {
   it('receives nothing at the /exam entry', () => {
     PendingExamPackageStore.put(MIDTERM.namespace, midterm);
     expect(receivedExamPackage(null)).toBeNull();
+  });
+});
+
+describe('examRequiresSeb (#1054)', () => {
+  const V2 = { acceptsV2: true };
+  const store = (picked: PickedExamPackage) =>
+    ExamPackageStore.save('p1', { manifest: picked.file, plaintext: '# P1' });
+
+  it('reads the SEB request of the package that arrived from the entry, before it is unlocked', () => {
+    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2Seb);
+    expect(examRequiresSeb(MIDTERM, V2)).toBe(true);
+  });
+
+  it('reads the SEB request of the package opened before when nothing arrived, as on a reload after unlocking', () => {
+    store(midtermV2Seb);
+    expect(examRequiresSeb(MIDTERM, V2)).toBe(true);
+  });
+
+  it('prefers the package that arrived from the entry to the one opened before', () => {
+    store(midtermV2Seb);
+    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2);
+    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+  });
+
+  it('asks for no SEB for a package without the request, an exam-package@1, or no package at all', () => {
+    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2);
+    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    PendingExamPackageStore.put(MIDTERM.namespace, midterm);
+    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    PendingExamPackageStore.clear();
+    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+  });
+
+  it('asks for no SEB where the gate would not open the package, so the editor never acts on a file it refuses', () => {
+    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2Seb);
+    expect(examRequiresSeb(MIDTERM, { acceptsV2: false })).toBe(false);
+  });
+
+  it('asks for no SEB at the /exam entry, where no exam is opened', () => {
+    store(midtermV2Seb);
+    expect(examRequiresSeb(null, V2)).toBe(false);
   });
 });
 

@@ -2,6 +2,9 @@
  * About Dialog Component
  *
  * Shows version information and project details.
+ *
+ * 作者と GitHub へのリンクは別のページへ移るだけの項目なので `data-page-exit` を付け、SEB の中では CSS が隠す (#1054。
+ * `app/pageExits.ts`)。コミットのリンクは値なので文字として残る。
  */
 
 import {
@@ -70,7 +73,7 @@ export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions 
         </div>
       </div>
 
-      <div class="about-author">
+      <div class="about-author" data-page-exit>
         <a href="https://github.com/${AUTHOR_GITHUB}" target="_blank" rel="noopener noreferrer">
           <i class="fab fa-github"></i> @${AUTHOR_GITHUB}
         </a>
@@ -107,7 +110,7 @@ export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions 
         </div>
       </div>
 
-      <div class="about-links">
+      <div class="about-links" data-page-exit>
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer" class="about-github-link">
           <i class="fab fa-github"></i> ${i18n.t('about.viewOnGithub')}
         </a>

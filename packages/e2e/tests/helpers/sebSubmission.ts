@@ -8,7 +8,8 @@ import { V2Recorder, examFixtureV2 } from '../../../shared/src/__tests__/fixture
 /**
  * SEB (Safe Exam Browser) の記録を持つ typing-proof@2 の提出物と、SEB を指定した exam-package@2 を作る (#1053)。
  *
- * 記録を作る側 (Workers と editor。#1052・#1054) がまだ無いので、editor からは作れない。shared のテスト用の記録器
+ * SEB の中で受けた記録 (`sebAttestation`) を作る側 (Workers と editor。#1052) がまだ無いので、editor からは作れない
+ * (SEB の外で開いた記録は editor が作る = #1054。editor の実物の round-trip は seb-mode.spec.ts)。shared のテスト用の記録器
  * (`V2Recorder`) で、使い捨ての鍵で署名して作る。検証 Web と verify-cli には、その公開鍵だけを信頼させる
  * (どちらも配布物には無い、E2E の dev サーバと tsx の差し替えだけの口)。
  */

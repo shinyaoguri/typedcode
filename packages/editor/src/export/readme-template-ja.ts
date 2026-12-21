@@ -316,6 +316,7 @@ function typingProofV2EventsBlock(): string {
 | \`replacePerformed\` | コードの置換（検索語と置換の文字列、それぞれの出どころ、一致した数） |
 | \`screenshotFailed\` | 撮影できなかったことと、その理由 |
 | \`checkpointReceived\` | サーバーの署名を受け取ったこと（どのチェックポイントの署名か、受け取った署名のハッシュ） |
+| \`sebAbsent\` | Safe Exam Browser で受ける指定の試験を、Safe Exam Browser の外で開いたこと（開くたびに記録） |
 
 `;
 }

@@ -13,9 +13,17 @@ import type { AppContext } from '../core/AppContext.js';
 import type { EntryPrefix } from '../core/entryPrefix.js';
 import { tabsKey } from '../core/storageKeys.js';
 import { examWorkspaceFor, examWorkspacePath, type ExamWorkspace } from '../core/workspace.js';
+import { ExamPackageStore } from '../services/ExamPackageStore.js';
 import { PendingExamPackageStore, type PickedExamPackage } from '../services/PendingExamPackageStore.js';
-import { sealedExamPackageHash, verifySealedExamPackage } from '../services/sealedExamPackage.js';
+import {
+  parseSealedExamPackage,
+  sealedExamPackageHash,
+  sealedExamPackageRequiresSeb,
+  verifySealedExamPackage,
+  type SealedExamPackage,
+} from '../services/sealedExamPackage.js';
 import type { SessionStorageService } from '../services/SessionStorageService.js';
+import { readSealedExamPackage, type ExamPackageAcceptance } from '../ui/components/examPackageIntake.js';
 import { examPackageHashOf, type ExamBoundProof } from './examBinding.js';
 
 /** 移った (`moved`)。移らなかった理由は、出題者の署名を確かめられない (`untrusted`)・渡せない (`move-failed`) */
@@ -53,6 +61,35 @@ export function receivedExamPackage(workspace: ExamWorkspace | null): PickedExam
   if (!picked) return null;
   const { examId, variant } = picked.file;
   return examWorkspaceFor(examId, variant)?.namespace === workspace.namespace ? picked : null;
+}
+
+/**
+ * この試験の作業スペースで開く問題パッケージが、SEB の中での受験を求めるか (#1054)。起動時に 1 回だけ呼び、SEB モードの
+ * 能力・警告・`sebAbsent` の記録はこの値から決める (`core/mode.ts` の `decideSebMode`)。
+ *
+ * 見るのは、入口から届いたファイル (解錠の前。ゲートが開くもの)、無ければ前に開いたファイル (`ExamPackageStore`。再開)。
+ * どちらもゲートと同じ判定 (`readSealedExamPackage`) で開けるものだけを数える。ゲートでこれと指定の違うファイルを選んだら、
+ * 呼び出し側がページを読み込み直して決め直す (起動後に能力を切り替えない)。
+ */
+export function examRequiresSeb(
+  workspace: ExamWorkspace | null,
+  accepts: Pick<ExamPackageAcceptance, 'acceptsV2'>
+): boolean {
+  if (!workspace) return false;
+  const file = receivedExamPackage(workspace)?.file ?? storedExamPackage();
+  if (!file) return false;
+  const read = readSealedExamPackage(file, accepts);
+  return (
+    !('rejected' in read) && read.workspace.namespace === workspace.namespace && sealedExamPackageRequiresSeb(file)
+  );
+}
+
+/** 前に開いた新仕様の問題パッケージ (同じ作業スペースの問題はどれも同じファイルを持つ)。無い・読めないときは null */
+function storedExamPackage(): SealedExamPackage | null {
+  const stored = ExamPackageStore.getAny();
+  if (!stored) return null;
+  const parsed = parseSealedExamPackage(stored.manifest);
+  return parsed.ok ? parsed.file : null;
 }
 
 /** 記録中の試験が、`picked` とは違う内容の問題パッケージに束縛されているか (束縛を読めなければ false) */

@@ -11,7 +11,8 @@ import { VerifyWebApp, type VerifyVerdict } from './helpers/verifyWeb.js';
  *   合否の表示は変えない (受理の判定は CLI だけが持つ)
  * - `--require-seb` を付けた CLI は一致だけを受理し、付けなければどれも受理する
  *
- * editor と Workers はまだ記録を作れないので、提出物は shared のテスト用の記録器で作る (helpers/sebSubmission.ts)。
+ * editor と Workers はまだ SEB の中で受けた記録を作れないので、4 つを揃えるために、提出物は shared のテスト用の記録器で作る
+ * (helpers/sebSubmission.ts。editor が SEB の外で開いて記録した提出物は seb-mode.spec.ts が通す)。
  * 照合の規則そのものは shared の `sebEvidence.test.ts` が見る。
  */
 

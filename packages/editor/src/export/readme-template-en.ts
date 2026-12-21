@@ -316,6 +316,7 @@ function typingProofV2EventsBlock(): string {
 | \`replacePerformed\` | Replacement in the code (search text and replacement text, where each came from, number of matches) |
 | \`screenshotFailed\` | A screenshot that could not be taken, with the reason |
 | \`checkpointReceived\` | Receipt of a server signature (which checkpoint it signs, hash of the received signature) |
+| \`sebAbsent\` | An exam meant for Safe Exam Browser was opened outside Safe Exam Browser (recorded each time it is opened) |
 
 `;
 }
