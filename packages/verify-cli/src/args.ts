@@ -28,6 +28,7 @@ export const BOOLEAN_FLAGS = new Set([
   '--require-final-anchor',
   '--require-screenshots',
   '--require-screen-share',
+  '--require-seb',
   '--allow-staging-keys',
   '--allow-beta-keys',
   '--no-default-analyzers',

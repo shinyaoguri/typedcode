@@ -19,6 +19,8 @@ import type {
   SignedCheckpointsVerificationResult,
   ExamBindingVerificationResult,
   MonitoringEvidence,
+  SebEvidence,
+  SebMatchCode,
   SpecId,
 } from '@typedcode/shared';
 import type { SignedCheckpointReport } from '../types';
@@ -122,6 +124,8 @@ export interface ResultData {
     packageProvided: boolean;
     /** package 提供時のみ。署名→packageHash→root→内容ハッシュ→time-box */
     binding?: ExamBindingVerificationResult;
+    /** SEB の記録と問題パッケージの Config Key の照合 (#1053)。照合の対象外でも付く (そのときは行を出さない) */
+    seb?: SebEvidence;
   };
 }
 
@@ -228,6 +232,8 @@ export class ResultPanel implements ChartPanelView {
   private examStarter: HTMLElement;
   private examLanguageRow: HTMLElement;
   private examLanguage: HTMLElement;
+  private examSebRow: HTMLElement;
+  private examSeb: HTMLElement;
   private examTimeboxRow: HTMLElement;
   private examTimebox: HTMLElement;
   private examReasonRow: HTMLElement;
@@ -390,6 +396,8 @@ export class ResultPanel implements ChartPanelView {
     this.examStarter = document.getElementById('exam-starter')!;
     this.examLanguageRow = document.getElementById('exam-language-row')!;
     this.examLanguage = document.getElementById('exam-language')!;
+    this.examSebRow = document.getElementById('exam-seb-row')!;
+    this.examSeb = document.getElementById('exam-seb')!;
     this.examTimeboxRow = document.getElementById('exam-timebox-row')!;
     this.examTimebox = document.getElementById('exam-timebox')!;
     this.examReasonRow = document.getElementById('exam-reason-row')!;
@@ -1058,6 +1066,25 @@ export class ResultPanel implements ChartPanelView {
     }
   }
 
+  /**
+   * SEB の記録の照合の行 (#1053)。照合したときだけ出し、照合の対象外 (SEB を指定していない・束縛を確かめていない・記録しない仕様)
+   * では行ごと隠す。状態契約として生の code を `data-seb` に出す。
+   *
+   * 表示だけで、合否にもタブの状態にも効かない (受理に使うのは verify-cli の `--require-seb` だけ。ADR-0061 と同じ)。Config Key は
+   * .seb ファイルから計算できるので、一致でも緑にせず、SEB で受けた証明ではないと文で添える。記録の URL とハッシュは shared が返さない。
+   */
+  private renderExamSebRow(seb: SebEvidence | undefined): void {
+    if (seb?.status !== 'evaluated') {
+      this.examSebRow.style.display = 'none';
+      this.examSebRow.removeAttribute('data-seb');
+      return;
+    }
+    this.examSebRow.style.display = 'flex';
+    this.examSebRow.dataset.seb = seb.code;
+    this.examSeb.textContent = t(SEB_RESULT_TEXT[seb.code]);
+    this.examSeb.className = `result-row-value${seb.code === 'seb-match' ? '' : ' text-warning'}`;
+  }
+
   private setExamPassFail(el: HTMLElement, ok: boolean): void {
     el.textContent = ok ? t('result.examPass') : t('result.examFail');
     el.className = `result-row-value ${ok ? 'text-success' : 'text-danger'}`;
@@ -1071,6 +1098,7 @@ export class ResultPanel implements ChartPanelView {
    * - パッケージ提供時は署名/packageHash/内容/time-box を表示。
    */
   private renderExamBindingCard(eb?: ResultData['examBinding']): void {
+    this.renderExamSebRow(eb?.seb);
     if (!eb) {
       this.cardExamBinding.style.display = 'none';
       return;
@@ -1908,6 +1936,14 @@ export function examBindingCardStatus(eb: NonNullable<ResultData['examBinding']>
   if (!eb.binding) return eb.rootValid ? 'warning' : 'error';
   return eb.binding.valid ? 'success' : 'error';
 }
+
+/** 試験束縛カードの SEB の行の文 (#1053) */
+const SEB_RESULT_TEXT: Record<SebMatchCode, string> = {
+  'seb-match': 'result.examSebMatch',
+  'seb-opened-outside': 'result.examSebOpenedOutside',
+  'seb-config-key-mismatch': 'result.examSebMismatch',
+  'seb-not-recorded': 'result.examSebNotRecorded',
+};
 
 /** 「外部入力」の行の文。外部の入力の記録と、出所を確認できない内部ペーストの記録を、別の言葉で出す。 */
 const EXTERNAL_INPUT_TEXT: Record<InputOrigin, string> = {

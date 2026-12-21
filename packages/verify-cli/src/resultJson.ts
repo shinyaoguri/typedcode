@@ -10,6 +10,7 @@ import {
   unsupportedLayer,
   type AcceptancePolicyViolationCode,
   type MonitoringEvidence,
+  type SebEvidence,
   type CheckpointReceiptSummary,
   type RecordedOperations,
   type SpecId,
@@ -162,6 +163,12 @@ export interface ResultJsonEntry {
    * ときだけ付く (要件を立てなければ要素の形を変えない)。
    */
   monitoring?: MonitoringEvidence;
+  /**
+   * SEB の記録と問題パッケージの Config Key の照合 (#1053 / ADR-0064)。`--require-seb` を立て、整合性が通った proof のときだけ付く
+   * (要件を立てなければ要素の形を変えない)。問題束縛に落ちた proof は受理ポリシーを評価しないので `policyViolations` は空のままで、
+   * 照合できなかった理由はここの `code` に出る。
+   */
+  seb?: SebEvidence;
 }
 
 /** CLI の gate (exam 束縛・スクリーンショット・提出物) を足した総合 valid と、検証の結果から 1 要素を組む */
@@ -207,6 +214,7 @@ export function buildResultEntry(filename: string, valid: boolean, result: CLIVe
     ...(result.recordedOperations ? { recordedOperations: result.recordedOperations } : {}),
     ...(result.checkpointReceipts ? { checkpointReceipts: result.checkpointReceipts } : {}),
     ...(result.monitoring ? { monitoring: result.monitoring } : {}),
+    ...(result.seb ? { seb: result.seb } : {}),
   };
 }
 

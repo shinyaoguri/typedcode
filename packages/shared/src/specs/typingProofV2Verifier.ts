@@ -149,6 +149,7 @@ export async function verifyTypingProofV2(
     ...records.detail,
   };
   if (problem.detail) detail.examBinding = problem.detail;
+  if (problem.boundPackage) detail.examBinding = { ...problem.detail, seb: problem.boundPackage.seb };
 
   return {
     integrity,

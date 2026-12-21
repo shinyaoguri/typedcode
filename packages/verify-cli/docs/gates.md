@@ -34,6 +34,16 @@
 - 離脱と撮影の間隔 (`monitoring.observation`、#724) も報告だけ。shared が数えた値をそのまま並べ、警告の色・違反・exit に結びつけない。画面共有の記録が無い proof では行を出さない (共有していないのを「撮れなかった」と見せない)
 - 監視の違反があるときは、不正の認定ではない旨の 1 行を添える (文言を消さない。#300)
 
+## SEB の要件 (#1053 / ADR-0064)
+
+- `--require-seb` (任意・boolean)。形は監視証拠の要件と同じ: 照合と判定は shared の `summarizeSebEvidence` / `applySebPolicy` (`sebEvidence.ts`。規則と code は [system-spec §6.4](../../../docs/system-spec.md#64-試験束縛検証-grader-adr-0006)) に委譲し、CLI は検証の結果・イベント・パッケージを渡したかどうかを渡すだけ。**CLI に照合の式を書かない**
+- **一致以外はすべて違反**。照合の対象外 (仕様が記録しない・`--exam-package` が無い・束縛を確かめていない・パッケージが SEB を指定していない) も受理しない。渡し忘れや取り違えを「SEB で受けた」と読ませないため
+- 違反は `policy.violations` に合流させる (監視証拠の違反の後)。整合性が落ちた proof では照合も評価もしない (`seb` は付かない)
+- **問題束縛に落ちた proof** は、shared が受理ポリシーを評価しない (`policy.evaluated: false`) ので違反は空のまま。exit 1 は束縛の失敗が立て、`failedCheck` は `other` になる。照合できなかった理由は `seb.code` (`seb-binding-not-verified`) に残る。`exam` の無い proof にパッケージを渡したときは受理ポリシーを評価するので、同じ code が違反にも入る
+- 要件を立てなければ出力・`--result-json` の形を変えない。立てたときは `Applied:` に `--require-seb` が並び、`--- SEB ---` 節 (code・件数) と `--result-json` の `seb` が出る
+- **言いすぎない文言を消さない**: 一致には「SEB で受けた証明ではない」、記録の違反には「不正の認定ではない」の 1 行を添える。対象外の code には後者を付けない (受験者の記録の話ではない)
+- 記録の URL とハッシュは受験者が書ける値で、shared が結果に入れない。出力に足さない
+
 ## 受理ポリシー (ADR-0043)
 
 - 4 つの opt-in 要件を受理ポリシーとして評価する: `--require-root-anchor` (`root-anchor-missing`) / `--require-anchor-density` (`anchor-density-sparse`) / `--require-signed-checkpoints` (`signed-checkpoints-missing`) / `--require-final-anchor` (`terminal-anchor-missing`。未署名の末尾の件数つき)。判定は shared の `evaluateAcceptancePolicy` (shared の仕様ごとの検証器が呼ぶ) に委譲し、CLI はフラグを通すだけ。**CLI に判定式を書かない**

@@ -104,6 +104,8 @@ async function main(): Promise<void> {
   // 既定は従来どおり warning だけ。違反は受理ポリシーの違反 (整合性とは別) として出し、exit 1 にする。
   const requireScreenshots = args.includes('--require-screenshots');
   const requireScreenShare = args.includes('--require-screen-share');
+  // SEB の要件 (#1053 / ADR-0064): SEB の記録が、--exam-package の Config Key にすべて合うこと。形は監視証拠の要件と同じ。
+  const requireSeb = args.includes('--require-seb');
 
   // staging の鍵 (#321): 既定では staging の Worker が署名した token / 署名 cp を時刻証拠に数えない。
   // staging で作った proof を staging の鍵込みで確かめるとき (staging の E2E など) だけ明示する。
@@ -373,6 +375,7 @@ async function main(): Promise<void> {
           requireTerminalAnchor,
           requireScreenshots,
           requireScreenShare,
+          requireSeb,
           allowStagingKeys,
           allowBetaKeys,
           analyzers,

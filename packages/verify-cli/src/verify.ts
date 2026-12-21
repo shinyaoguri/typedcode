@@ -37,6 +37,10 @@ import {
   summarizeMonitoringEvidence,
   applyMonitoringPolicy,
   hasMonitoringPolicy,
+  type SebEvidence,
+  summarizeSebEvidence,
+  applySebPolicy,
+  hasSebPolicy,
 } from '@typedcode/shared';
 import { officialTrustSnapshot, type TrustSnapshot } from '@typedcode/verifier';
 import { verifyProofWithDetail } from '@typedcode/verifier/legacy-view';
@@ -135,6 +139,11 @@ export interface CLIVerificationResult {
    * proof のときだけ付く (要件を立てなければ結果の形を変えない。改ざん proof の値で監視を語らない)。
    */
   monitoring?: MonitoringEvidence;
+  /**
+   * SEB の記録と問題パッケージの Config Key の照合 (#1053。shared の `summarizeSebEvidence` の値そのもの)。`--require-seb` を
+   * 立て、整合性が通った proof のときだけ付く (要件を立てなければ結果の形を変えない)。
+   */
+  seb?: SebEvidence;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない。 */
   analysis: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。実証拠から機械導出した表示用語彙 (valid の置換ではない)。 */
@@ -225,6 +234,11 @@ export interface VerifyProofOptions {
    * 共有の空白は報告だけで、違反にしない (閾値は #724 の後)。
    */
   requireScreenShare?: boolean;
+  /**
+   * SEB の要件 (#1053 / ADR-0064。`--require-seb`)。`examPackage` が SEB を指定し、proof の SEB の記録がすべてその Config Key に
+   * 合い、SEB の外で開いた記録が無いこと。照合の対象外 (パッケージが無い・束縛を確かめていない・記録しない仕様など) も違反になる。
+   */
+  requireSeb?: boolean;
   /**
    * 分析に使う Analyzer 群 (ADR-0009 / プラットフォーム方針)。未指定なら shared の
    * `defaultAnalyzers`。採点者/研究者の外部アナライザを CLI が読み込んで差し込むための口。
@@ -412,13 +426,27 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     hasMonitoringPolicy(monitoringRequirements) && result.integrityValid && result.policy.evaluated
       ? summarizeMonitoringEvidence({ events, screenshots: options.monitoringScreenshots })
       : undefined;
-  const policy = applyMonitoringPolicy(result.policy, monitoring, monitoringRequirements);
-  const monitoringViolations = policy.violations.slice(result.policy.violations.length);
-  // 監視の違反だけで落ちたときは、その理由を Error 行に出す (チェーンの成功の文言を出さない)
-  const errorMessage =
-    result.valid && monitoringViolations.length > 0 ? monitoringViolations[0]!.message : result.errorMessage;
+  // SEB の要件 (#1053 / ADR-0064): 監視証拠と同じく立てたときだけ。照合と判定は shared (`sebEvidence.ts`)。問題束縛に落ちた proof は
+  // 受理ポリシーを評価しないので違反は足さないが、照合できなかった理由は `seb` に残る
+  const sebRequirements = { requireSeb: options.requireSeb };
+  const seb = hasSebPolicy(sebRequirements)
+    ? summarizeSebEvidence({
+        verification: specResult,
+        integrityValid: result.integrityValid,
+        examPackageProvided: options.examPackage !== undefined,
+        events,
+      })
+    : null;
+  const policy = applySebPolicy(
+    applyMonitoringPolicy(result.policy, monitoring, monitoringRequirements),
+    seb,
+    sebRequirements
+  );
+  const addedViolations = policy.violations.slice(result.policy.violations.length);
+  // ここで足した違反だけで落ちたときは、その理由を Error 行に出す (チェーンの成功の文言を出さない)
+  const errorMessage = result.valid && addedViolations.length > 0 ? addedViolations[0]!.message : result.errorMessage;
 
-  const valid = result.valid && examValid && screenshotsValid && monitoringViolations.length === 0;
+  const valid = result.valid && examValid && screenshotsValid && addedViolations.length === 0;
 
   // 分析層 (ADR-0009): 検証と直交する post-hoc 分析。既定の分析器は方向性を示す
   // プレースホルダのみ。advisory であって判定ではない (検証の valid とは別軸)。
@@ -503,6 +531,7 @@ export async function verifyProof(proof: ProofFile, options: VerifyProofOptions 
     rootAnchorUntrustedKey: result.rootAnchorUntrustedKey,
     policy,
     ...(monitoring ? { monitoring } : {}),
+    ...(seb ? { seb } : {}),
     analysis,
     assurance,
     processSummary,

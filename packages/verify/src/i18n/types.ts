@@ -233,6 +233,11 @@ export interface VerifyTranslationKeys {
     examStarterNotEvaluated: string;
     examLanguage: string;
     examLanguageNotEvaluated: string;
+    examSeb: string;
+    examSebMatch: string;
+    examSebOpenedOutside: string;
+    examSebMismatch: string;
+    examSebNotRecorded: string;
     examPackageNote: string;
     examLoadPackage: string;
     examPass: string;

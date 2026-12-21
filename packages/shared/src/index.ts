@@ -159,6 +159,7 @@ export type {
   TypingProofV1Detail,
   TypingProofV1ExamBindingDetail,
   TypingProofV2Detail,
+  TypingProofV2ExamBindingDetail,
   ReplacementRecordsDetail,
   CheckpointReceiptsDetail,
   SebAttestationsDetail,
@@ -200,6 +201,10 @@ export type {
   AcceptancePolicyViolationCode,
   MonitoringPolicy,
   MonitoringViolationCode,
+  ProofPolicyResult,
+  ProofPolicyViolationCode,
+  SebPolicy,
+  SebViolationCode,
 } from './acceptancePolicy.js';
 
 // 監視証拠の要約と opt-in の要件 (#722 / ADR-0061) — 画像の帰属と画面共有の空白。CLI と Web が同じ要約を出す
@@ -227,6 +232,22 @@ export type {
   MonitoringStopReason,
   MonitoringScreenshotInput,
 } from './monitoringEvidence.js';
+
+// SEB の記録と問題パッケージの Config Key の照合と、その opt-in の要件 (#1053 / ADR-0064)。CLI と Web が同じ結果を出す
+export {
+  summarizeSebEvidence,
+  evaluateSebPolicy,
+  applySebPolicy,
+  hasSebPolicy,
+  SEB_VIOLATION_MESSAGES,
+} from './sebEvidence.js';
+export type {
+  SebEvidence,
+  EvaluatedSebEvidence,
+  SebEvidenceInput,
+  SebMatchCode,
+  SebNotApplicableCode,
+} from './sebEvidence.js';
 
 // Signed checkpoints (long-term verifiability)
 export {

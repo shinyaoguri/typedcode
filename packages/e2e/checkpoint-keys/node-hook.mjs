@@ -7,10 +7,16 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isCheckpointLocalKeysImport, LOCAL_KEYS_WITH_FROZEN_MODULE } from './vite-plugin.mjs';
 
+/**
+ * 差し替え先の上書き。環境変数 `E2E_CHECKPOINT_KEYS_MODULE` があれば、そのファイルの鍵だけを信頼させる (テストが作った使い捨ての鍵。
+ * #1053。helpers/verifyCli.ts の `checkpointKeysModule`)。exam-keys/node-hook.mjs の `E2E_EXAM_AUTHORITY_KEYS_MODULE` と同じ形。
+ */
+const KEYS_MODULE = process.env.E2E_CHECKPOINT_KEYS_MODULE || LOCAL_KEYS_WITH_FROZEN_MODULE;
+
 export async function resolve(specifier, context, nextResolve) {
   const importer = context.parentURL?.startsWith('file:') ? fileURLToPath(context.parentURL) : undefined;
   if (isCheckpointLocalKeysImport(specifier, importer)) {
-    return { url: pathToFileURL(LOCAL_KEYS_WITH_FROZEN_MODULE).href, shortCircuit: true };
+    return { url: pathToFileURL(KEYS_MODULE).href, shortCircuit: true };
   }
   return nextResolve(specifier, context);
 }

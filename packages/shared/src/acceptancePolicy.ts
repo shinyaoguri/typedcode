@@ -38,12 +38,14 @@ export interface AcceptancePolicy {
   requireTerminalAnchor?: boolean;
 }
 
-export type AcceptancePolicyViolationCode =
+/** proof の検証 (`verifyProofFile` / `verifyProofBySpec`) が自分で評価する要件の違反。`evaluateAcceptancePolicy` が返すのはこれだけ */
+export type ProofPolicyViolationCode =
   | 'root-anchor-missing'
   | 'anchor-density-sparse'
   | 'signed-checkpoints-missing'
-  | 'terminal-anchor-missing'
-  | MonitoringViolationCode;
+  | 'terminal-anchor-missing';
+
+export type AcceptancePolicyViolationCode = ProofPolicyViolationCode | MonitoringViolationCode | SebViolationCode;
 
 /**
  * 監視証拠の要件 (#722 / ADR-0061) の違反。評価は `monitoringEvidence.ts` の `evaluateMonitoringPolicy` が持つ
@@ -69,8 +71,30 @@ export interface MonitoringPolicy {
   requireScreenShare?: boolean;
 }
 
-export interface AcceptancePolicyViolation {
-  code: AcceptancePolicyViolationCode;
+/**
+ * SEB の要件 (#1053 / ADR-0064) の違反。照合と評価は `sebEvidence.ts` が持つ。
+ * 前の 3 つは照合した結果、後の 4 つは照合の対象にならなかった理由。
+ */
+export type SebViolationCode =
+  | 'seb-config-key-mismatch'
+  | 'seb-not-recorded'
+  | 'seb-opened-outside'
+  | 'seb-unsupported-spec'
+  | 'seb-package-not-provided'
+  | 'seb-binding-not-verified'
+  | 'seb-not-specified';
+
+/**
+ * 採点者が opt-in で足す SEB の要件 (#1053 / ADR-0064。verify-cli の `--require-seb`)。`MonitoringPolicy` と同じく、
+ * proof の検証には渡せない型にする (検証の結果が出た後に、問題パッケージの SEB の指定と突き合わせて評価する)。
+ */
+export interface SebPolicy {
+  /** 問題パッケージが SEB を指定し、SEB の記録がすべてその Config Key に合い、SEB の外で開いた記録が無いこと。 */
+  requireSeb?: boolean;
+}
+
+export interface AcceptancePolicyViolation<Code extends AcceptancePolicyViolationCode = AcceptancePolicyViolationCode> {
+  code: Code;
   /** 固定の英文 (proof 由来の値を含まない)。verify-cli は `Error:` 行と Policy 節に出す。 */
   message: string;
   /** `terminal-anchor-missing` のときだけ: 最後の署名 cp より後のイベント数 (未署名の末尾)。 */
@@ -83,7 +107,7 @@ export interface AcceptancePolicyViolation {
   tamperedImages?: number;
 }
 
-export interface AcceptancePolicyResult {
+export interface AcceptancePolicyResult<Code extends AcceptancePolicyViolationCode = AcceptancePolicyViolationCode> {
   /** 適用した要件。立てなかったものも false で残す (何を求めたかを結果だけから読めるように)。 */
   applied: Required<AcceptancePolicy>;
   /**
@@ -91,13 +115,18 @@ export interface AcceptancePolicyResult {
    * そのとき `violations` は空。「違反なし」と「評価していない」をこのフラグで分ける。
    */
   evaluated: boolean;
-  violations: AcceptancePolicyViolation[];
+  violations: AcceptancePolicyViolation<Code>[];
   /**
    * 監視証拠の要件 (#722)。verify-cli が `applyMonitoringPolicy` で 1 つ以上立てたときだけ付く
    * (立てなければ結果の形を変えない)。
    */
   monitoringApplied?: Required<MonitoringPolicy>;
+  /** SEB の要件 (#1053)。verify-cli が `applySebPolicy` で立てたときだけ付く (立てなければ結果の形を変えない)。 */
+  sebApplied?: Required<SebPolicy>;
 }
+
+/** proof の検証が返す受理ポリシーの結果。監視証拠と SEB の違反は、検証の後で呼び出し側が足す */
+export type ProofPolicyResult = AcceptancePolicyResult<ProofPolicyViolationCode>;
 
 /** ポリシーの評価に使う、検証済みの値だけを集めた入力。 */
 export interface AcceptancePolicyEvidence {
@@ -150,8 +179,8 @@ export function hasAcceptancePolicy(applied: Required<AcceptancePolicy>): boolea
 export function evaluateAcceptancePolicy(
   evidence: AcceptancePolicyEvidence,
   policy: AcceptancePolicy
-): AcceptancePolicyViolation[] {
-  const violations: AcceptancePolicyViolation[] = [];
+): AcceptancePolicyViolation<ProofPolicyViolationCode>[] {
+  const violations: AcceptancePolicyViolation<ProofPolicyViolationCode>[] = [];
   const { coverage, density } = evidence.signedCheckpoints;
 
   // 署名 cp が 0 件なら density は null で、密度要件の対象外 (ADR-0016)。

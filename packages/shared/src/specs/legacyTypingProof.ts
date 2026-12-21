@@ -11,7 +11,7 @@
  * ブロックの有無で分かれる (`verifyInitialHashRoot`)。これは 1.2.0 の仕様の一部 (system-spec §6.5)。
  */
 
-import { normalizeAcceptancePolicy, type AcceptancePolicyResult } from '../acceptancePolicy.js';
+import { normalizeAcceptancePolicy, type ProofPolicyResult } from '../acceptancePolicy.js';
 import {
   parseExamPackageManifest,
   verifyExamBinding,
@@ -46,7 +46,7 @@ export interface LegacyTypingProofOutcome {
   checks: SpecChecks;
   limitations: SpecLimitationCode[];
   keys: SpecTrustedKey[];
-  acceptance: AcceptancePolicyResult;
+  acceptance: ProofPolicyResult;
   legacyProof: FullVerificationResult;
   examBinding?: ExamBindingVerificationResult;
 }
@@ -252,7 +252,7 @@ export async function verifyLegacyTypingProof(
   const integrity = deriveIntegrity(checks);
   // 受理ポリシーは整合性が落ちたら評価しない (ADR-0043)。legacy の評価結果は legacy の integrityValid
   // (token・署名 cp の失敗も含む) が通ったときだけ evaluated なので、それをそのまま使う
-  const acceptance: AcceptancePolicyResult =
+  const acceptance: ProofPolicyResult =
     integrity === 'failed'
       ? { applied: legacyProof.policy.applied, evaluated: false, violations: [] }
       : legacyProof.policy;

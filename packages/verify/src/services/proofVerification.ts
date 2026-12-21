@@ -21,6 +21,7 @@ import {
   summarizeCheckpointReceipts,
   summarizePoswCheck,
   summarizeRecordedOperations,
+  summarizeSebEvidence,
 } from '@typedcode/shared';
 import type {
   AnalysisReport,
@@ -224,6 +225,13 @@ export async function runProofVerification(
     checkpoints: proof.checkpoints ?? [],
     eventCount: totalEvents,
   });
+  // SEB の記録と問題パッケージの Config Key の照合 (#1053)。verify-cli の `--require-seb` と同じ関数。Web は表示だけで、合否に入れない
+  const sebEvidence = summarizeSebEvidence({
+    verification: specResult,
+    integrityValid: result.integrityValid,
+    examPackageProvided: examPackage !== undefined,
+    events,
+  });
   const poswCheck = summarizePoswCheck(specResult);
 
   const isKindSpec = spec !== null && spec !== 'legacy-typing-proof@1.2.0';
@@ -290,6 +298,7 @@ export async function runProofVerification(
     ...(postHocUnchecked ? { postHocUnchecked } : {}),
     ...(recordedOperations ? { recordedOperations } : {}),
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
+    ...(sebEvidence ? { sebEvidence } : {}),
     ...(poswCheck ? { poswCheck } : {}),
   };
 }
