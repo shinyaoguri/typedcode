@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { detectUnsupportedBrowser } from '../browserSupport.js';
+import { detectUnsupportedBrowser, isInsideSafeExamBrowser } from '../browserSupport.js';
 
 const UA = {
   chromeWindows:
@@ -101,5 +101,29 @@ describe('detectUnsupportedBrowser', () => {
 
   it('keeps blocking a user agent that claims Safe Exam Browser but names no engine', () => {
     expect(detectUnsupportedBrowser('SEB/3.7.2')).toBe('other');
+  });
+});
+
+describe('isInsideSafeExamBrowser (#1054)', () => {
+  /** SEB の modern WebView が置く JS API の形 (中身は見ない) */
+  const sebApi = { version: '3.7.2', security: { configKey: 'ab'.repeat(32) } };
+
+  it('takes the page as inside Safe Exam Browser when it has both the SEB token and the SEB JavaScript API', () => {
+    expect(isInsideSafeExamBrowser(UA.sebMac, sebApi)).toBe(true);
+  });
+
+  it('does not take the page as inside Safe Exam Browser from the user agent alone', () => {
+    expect(isInsideSafeExamBrowser(UA.sebMac, undefined)).toBe(false);
+    expect(isInsideSafeExamBrowser(UA.sebMac, null)).toBe(false);
+    expect(isInsideSafeExamBrowser(UA.sebMac, 'SafeExamBrowser')).toBe(false);
+  });
+
+  it('does not take the page as inside Safe Exam Browser from the JavaScript API alone', () => {
+    expect(isInsideSafeExamBrowser(UA.chromeMac, sebApi)).toBe(false);
+    expect(isInsideSafeExamBrowser(`${UA.safariMac} SEB/`, sebApi)).toBe(false);
+  });
+
+  it('does not look at the engine, so a Chromium page with both signs counts as inside', () => {
+    expect(isInsideSafeExamBrowser(`${UA.chromeMac} SEB/3.7.2`, sebApi)).toBe(true);
   });
 });

@@ -50,6 +50,22 @@ export function recordsFindReplace(spec: TabProofSpec): boolean {
   }
 }
 
+/**
+ * SEB の記録 (`sebAbsent`。#1054、後で `sebAttestation` = #1052) を残す仕様か (system-spec §4.12)。
+ *
+ * SEB の指定を持てるのは `exam-package@2` だけで、それを開いたタブは typing-proof@2 で記録する (`EXAM_TAB_PROOF_SPEC`)。
+ * legacy と typing-proof@1 にはイベントの型が無い (記録すると検証器の構造の検査で落ちる) ので、記録しない
+ */
+export function recordsSebEvidence(spec: TabProofSpec): boolean {
+  switch (spec) {
+    case 'legacy':
+    case 'typing-proof@1':
+      return false;
+    case 'typing-proof@2':
+      return true;
+  }
+}
+
 /** 新しいタブの既定の仕様 (#937 で legacy から切り替えた。戻すときもこの 1 行) */
 export const DEFAULT_TAB_PROOF_SPEC: TabProofSpec = TYPING_PROOF_V1_SPEC;
 

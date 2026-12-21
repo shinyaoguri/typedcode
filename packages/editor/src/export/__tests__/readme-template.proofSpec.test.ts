@@ -81,11 +81,17 @@ describe.each(generators)('README (%s) per proof spec', (_locale, generate, posw
     ['lists', ['typing-proof@1', 'typing-proof@2'], true],
     ['does not list', ['legacy', 'typing-proof@1'], false],
   ] as const)(
-    '%s the search, replace, failed-capture and signature-receipt events for an archive of %j',
+    '%s the search, replace, failed-capture, signature-receipt and outside-SEB events for an archive of %j',
     (_label, specs, listed) => {
       const readme = generate({ ...base, proofSpecs: [...specs] });
 
-      for (const type of ['searchPerformed', 'replacePerformed', 'screenshotFailed', 'checkpointReceived']) {
+      for (const type of [
+        'searchPerformed',
+        'replacePerformed',
+        'screenshotFailed',
+        'checkpointReceived',
+        'sebAbsent',
+      ]) {
         expect(readme.includes(`| \`${type}\` |`), type).toBe(listed);
       }
     }

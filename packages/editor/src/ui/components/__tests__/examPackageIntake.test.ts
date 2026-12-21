@@ -2,8 +2,8 @@
  * 問題パッケージの版の読み分け (#1144)。
  *
  * 読み手はファイルの `specVersion` だけで 1 つ選ぶ。「この editor が開かない版」(`newer-format`) と「壊れたファイル」
- * (`invalid-file`) を分け、`exam-package@2` は呼び出し側が許したとき (新しいタブが typing-proof@2) だけ、SEB の指定が
- * 無いものを開く。
+ * (`invalid-file`) を分け、`exam-package@2` は呼び出し側が許したとき (新しいタブが typing-proof@2) だけ開く。SEB の指定の
+ * 有無では断らない (#1054。指定は開いた後の SEB モードが受け持つ)。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -97,8 +97,8 @@ describe('telling an unsupported version from a broken file', () => {
 });
 
 describe('what an accepted exam-package@2 file still cannot do', () => {
-  it('is not opened when it asks for SEB, because the editor cannot check for SEB yet', () => {
-    expect(read(v2WithSeb, true)).toBe('newer-format');
+  it('is opened when it asks for SEB, because the SEB mode after opening handles that request (#1054)', () => {
+    expect([read(v2WithSeb, true), read(v2WithSeb, false)]).toEqual(['exam-package@2', 'newer-format']);
   });
 
   it('is refused when its examId cannot become a workspace URL', () => {
@@ -108,7 +108,7 @@ describe('what an accepted exam-package@2 file still cannot do', () => {
   it('is judged the same when it arrives as an already parsed file', () => {
     expect([v2, v2WithSeb].map((file) => verdict(readSealedExamPackage(file, { acceptsV2: true })))).toEqual([
       'exam-package@2',
-      'newer-format',
+      'exam-package@2',
     ]);
     expect(verdict(readSealedExamPackage(v2, { acceptsV2: false }))).toBe('newer-format');
   });

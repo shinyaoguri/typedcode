@@ -518,6 +518,7 @@ export const en: TranslationKeys = {
     screenShareResumed: 'Screen sharing resumed',
     screenShareOptOut: 'Screen sharing opt-out selected',
     screenshotFailed: 'A screenshot could not be taken',
+    sebAbsent: 'The exam was opened outside Safe Exam Browser',
     sessionResumed: 'Session resumed (after reload)',
     examOpened: 'Sealed problem opened (exam started)',
   },
@@ -691,6 +692,8 @@ export const en: TranslationKeys = {
     problemPlaceholder: 'Exam mode. The problem will appear in this panel (problem distribution coming later).',
     fullscreenWarning:
       '⚠ You are outside fullscreen. Recording continues, but this state is logged in your exam record.',
+    sebOutsideWarning:
+      'This exam is meant to be taken in Safe Exam Browser, but it is open outside Safe Exam Browser. You can take the exam and recording continues, but your exam record will show that it was opened outside Safe Exam Browser.',
     enterFullscreen: 'Enter fullscreen',
     fsEntered: 'Entered fullscreen',
     fsExited: 'Exited fullscreen',
