@@ -35,6 +35,13 @@ export interface VerifyTranslationKeys {
     verify: string;
   };
 
+  // beta のビルドの印・注意書き・安定版へのリンク (#1103)
+  beta: {
+    badge: string;
+    message: string;
+    openStable: string;
+  };
+
   // Settings
   settings: {
     language: string;
@@ -226,6 +233,11 @@ export interface VerifyTranslationKeys {
     examStarterNotEvaluated: string;
     examLanguage: string;
     examLanguageNotEvaluated: string;
+    examSeb: string;
+    examSebMatch: string;
+    examSebOpenedOutside: string;
+    examSebMismatch: string;
+    examSebNotRecorded: string;
     examPackageNote: string;
     examLoadPackage: string;
     examPass: string;

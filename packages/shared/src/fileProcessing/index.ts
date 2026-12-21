@@ -30,12 +30,18 @@ export { normalizeProofLanguage, UNKNOWN_LANGUAGE } from './proofLanguage.js';
 export {
   ZipExtractionBudget,
   ZipBudgetExceededError,
+  ZipEntryLimitExceededError,
   readZipEntryBytes,
   readZipEntryText,
   assertZipWithinBudget,
   MAX_ZIP_TOTAL_UNCOMPRESSED,
   MAX_ZIP_ENTRIES,
 } from './zipBudget.js';
+export type { ZipLimits } from './zipBudget.js';
+
+// 提出物のファイルの列 (ZIP とフォルダで選び方を共有する。#1254)
+export { loadZipWithinLimits, zipSubmissionEntries, fileSubmissionEntries } from './submissionEntries.js';
+export type { SubmissionEntries } from './submissionEntries.js';
 
 // Parser
 export {
@@ -47,8 +53,16 @@ export {
   isProofExportFilename,
   extractScreenshotArtifactsFromZip,
   extractSubmissionSourcesFromZip,
+  readSubmissionProofs,
+  readSubmissionSources,
+  readScreenshotArtifacts,
 } from './parser.js';
-export type { ProofExtractionFailure, ProofExtractionFailureReason, ProofExtractionResult } from './parser.js';
+export type {
+  ProofExtractionFailure,
+  ProofExtractionFailureReason,
+  ProofExtractionResult,
+  ScreenshotArtifacts,
+} from './parser.js';
 
 // export ZIP のファイル名の付け方 (editor と提出物検証の共有仕様, #293)
 export {

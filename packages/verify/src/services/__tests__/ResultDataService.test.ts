@@ -119,3 +119,14 @@ describe('buildResultData — the receipts of signed checkpoints (#1147)', () =>
     expect(buildResultData(state)?.checkpointReceipts).toBe(summary);
   });
 });
+
+describe('buildResultData — the SEB records (#1053)', () => {
+  it('hands over the comparison made by the worker as it is inside the exam binding', () => {
+    const state = tabState('exam');
+    const seb = { status: 'not-applicable' as const, code: 'seb-not-specified' as const };
+    Object.assign(state.proofData!, { exam: { examId: 'exam-1', problemId: 'p1', variant: null } });
+    state.verificationResult!.exam = { present: true, rootValid: true, packageProvided: true };
+    state.verificationResult!.sebEvidence = seb;
+    expect(buildResultData(state)?.examBinding?.seb).toBe(seb);
+  });
+});

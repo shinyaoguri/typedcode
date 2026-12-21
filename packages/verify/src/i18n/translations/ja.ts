@@ -21,6 +21,12 @@ export const ja: VerifyTranslationKeys = {
     verify: '検証',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: '試用版です。正式な採点には、安定版を使ってください。',
+    openStable: '安定版を開く',
+  },
+
   settings: {
     language: '言語',
     about: 'バージョン情報',
@@ -208,6 +214,11 @@ export const ja: VerifyTranslationKeys = {
     examStarterNotEvaluated: '未評価',
     examLanguage: '許可言語 (提出時の申告値)',
     examLanguageNotEvaluated: '未評価',
+    examSeb: 'SEB の記録 (Config Key との照合)',
+    examSebMatch: '一致 (SEB で受けたことの証明ではありません)',
+    examSebOpenedOutside: 'SEB の外で開いた記録があります (不正の認定ではありません)',
+    examSebMismatch: 'Config Key と合わない記録があります (不正の認定ではありません)',
+    examSebNotRecorded: '数えられる記録がありません (不正の認定ではありません)',
     examPackageNote:
       '問題パッケージ未提供 — 署名・内容の検証はスキップされています。完全検証には問題パッケージ (.tcexam / exam-package@1) を読み込んでください。',
     examLoadPackage: '問題パッケージ (.tcexam / exam-package@1) を読み込む',

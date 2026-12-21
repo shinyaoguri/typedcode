@@ -35,7 +35,7 @@ import {
   evaluateAcceptancePolicy,
   normalizeAcceptancePolicy,
   type AcceptancePolicy,
-  type AcceptancePolicyResult,
+  type ProofPolicyResult,
 } from './acceptancePolicy.js';
 import { verifySessionStartToken, computeAnchoredChainRoot } from './sessionStartToken.js';
 import {
@@ -76,7 +76,7 @@ export interface FullVerificationResult {
    * 受理ポリシー (#296 / ADR-0043) の評価結果。`integrityValid` が false なら評価せず
    * (`evaluated: false`、`violations` は空)、違反は整合性の失敗と混ざらない。
    */
-  policy: AcceptancePolicyResult;
+  policy: ProofPolicyResult;
   metadataValid: boolean;
   /**
    * `metadataValid` の内訳 (#809)。`typingProofHash` と `content` の照合 (`finalContentHash` を含む) が合ったか。

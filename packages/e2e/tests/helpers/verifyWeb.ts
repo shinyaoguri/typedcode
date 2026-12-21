@@ -545,6 +545,14 @@ export class VerifyWebApp {
   }
 
   /**
+   * いま開いている結果の、SEB の記録の照合 (`#exam-seb-row[data-seb]`。shared の `SebMatchCode` の値。#1053)。照合の対象外
+   * (問題パッケージを渡していない・SEB を指定していないなど) では null。
+   */
+  async sebCheck(): Promise<string | null> {
+    return this.page.locator('#exam-seb-row').getAttribute('data-seb');
+  }
+
+  /**
    * いま開いている結果の信頼バッジの issue (`#trust-issues-list .trust-issue-item` の
    * `data-component` / `data-severity`)。`readVerdict(filename)` などでそのファイルを選んだ後に読む。
    * issue が無ければ空配列 (リストごと無い)。

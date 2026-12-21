@@ -4,10 +4,12 @@
  * (#842 / ADR-0055 の決定 3)。書き方は changelog.d/README.md。
  *
  * サブコマンド:
- *   node scripts/release.mjs notes [--since <tag>] [--to <ref>]
+ *   node scripts/release.mjs notes [--since <tag>] [--to <ref>] [--channel beta]
  *     前回のタグ (既定: `<to>` から辿れる最も近い `v*` タグ。版の大小では決めない) から `<to>` (既定 HEAD)
  *     までに**追加された**断片と、断片の無い fix / feat のコミット件名から、ノートの Markdown を stdout に出す。
- *     タグが辿れず `--since` も無ければ exit 1 (全履歴とタグが要る。CI では fetch-depth: 0 と git fetch --tags)
+ *     タグが辿れず `--since` も無ければ exit 1 (全履歴とタグが要る。CI では fetch-depth: 0 と git fetch --tags)。
+ *     `--channel beta` を付けると、試す先として beta 環境の 3 つの URL を先頭に載せる (#1103。release.yml の beta だけが
+ *     付ける)。beta 以外の値は exit 2
  *   node scripts/release.mjs lint
  *     `changelog.d/` 直下のファイルの名前と本文を検査する。問題があれば stderr に出して exit 1
  *   node scripts/release.mjs beta [--today YYYY-MM-DD] [--ref <ref>]
@@ -48,6 +50,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { APP_ORIGINS } from './app-origins.mjs';
 
 /** 断片を置くディレクトリ (リポジトリのルートからの相対)。 */
 export const FRAGMENT_DIR = 'changelog.d';
@@ -72,6 +75,15 @@ export const SECTIONS = [
 
 /** 節が 1 つも無いときのノート。 */
 export const EMPTY_NOTES = '利用者に見える変更はありません。';
+
+/** beta のノートの先頭に載せる、試す先の案内 (#1103)。 */
+export const BETA_NOTES_HEADER = `## beta 版を試す
+
+最新の beta 版を、次の場所で試せます。試用版なので、授業や試験の提出物は安定版 (${APP_ORIGINS.editor.production}) で作ってください。
+
+- エディタ: ${APP_ORIGINS.editor.beta}
+- 検証アプリ: ${APP_ORIGINS.verify.beta}
+- 作問画面: ${APP_ORIGINS.author.beta}`;
 
 /** 断片のファイル名から category を返す。形に合わなければ null。 */
 export function fragmentCategory(name) {
@@ -117,11 +129,12 @@ function bulletItem(text) {
  * @param {{
  *   fragments: { name: string, body: string }[],
  *   commits: { subject: string, addedFragments: string[] }[],
+ *   channel?: 'beta',
  * }} input fragments = 範囲内に追加された断片 (ファイル名と本文)。commits = 範囲内のコミット (古い順) と、
- *   そのコミットが追加した断片のパス
+ *   そのコミットが追加した断片のパス。channel = beta なら先頭に試す先の URL を載せる (正式版と patch では渡さない)
  * @returns {string} 末尾に改行を 1 つ持つ Markdown
  */
-export function buildReleaseNotes({ fragments, commits }) {
+export function buildReleaseNotes({ fragments, commits, channel }) {
   const items = new Map(SECTIONS.map(({ category }) => [category, []]));
 
   for (const fragment of [...fragments].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
@@ -140,7 +153,9 @@ export function buildReleaseNotes({ fragments, commits }) {
   const blocks = SECTIONS.filter(({ category }) => items.get(category).length > 0).map(
     ({ category, title }) => `## ${title}\n\n${items.get(category).join('\n')}`
   );
-  return `${blocks.length === 0 ? EMPTY_NOTES : blocks.join('\n\n')}\n`;
+  if (blocks.length === 0) blocks.push(EMPTY_NOTES);
+  if (channel === 'beta') blocks.unshift(BETA_NOTES_HEADER);
+  return `${blocks.join('\n\n')}\n`;
 }
 
 /**
@@ -453,6 +468,10 @@ function nearestTag(to) {
 }
 
 function notes(values) {
+  const { channel } = values;
+  if (channel !== undefined && channel !== 'beta') {
+    throw new Error(`--channel に渡せるのは beta だけ: ${JSON.stringify(channel)}`);
+  }
   const to = values.to ?? 'HEAD';
   const since = values.since ?? nearestTag(to);
   if (!since) {
@@ -499,7 +518,7 @@ function notes(values) {
     return { subject, addedFragments: addedBy.get(sha) ?? [] };
   });
 
-  process.stdout.write(buildReleaseNotes({ fragments, commits }));
+  process.stdout.write(buildReleaseNotes({ fragments, commits, channel }));
   return 0;
 }
 
@@ -693,7 +712,7 @@ function main() {
     } else if (command === 'notes') {
       const { values } = parseArgs({
         args: rest,
-        options: { since: { type: 'string' }, to: { type: 'string' } },
+        options: { since: { type: 'string' }, to: { type: 'string' }, channel: { type: 'string' } },
       });
       process.exitCode = notes(values);
     } else if (command === 'lint') {
@@ -701,7 +720,7 @@ function main() {
       process.exitCode = lint();
     } else {
       console.error(
-        '使い方: node scripts/release.mjs notes [--since <tag>] [--to <ref>] | lint | beta [--today YYYY-MM-DD] [--ref <ref>]\n' +
+        '使い方: node scripts/release.mjs notes [--since <tag>] [--to <ref>] [--channel beta] | lint | beta [--today YYYY-MM-DD] [--ref <ref>]\n' +
           '  | promote --beta <beta タグ> [--today YYYY-MM-DD] | patch --branch release/A.B [--ref <ref>] | verify-tag <tag>\n' +
           '  beta: 環境変数 RELEASE_DEPLOY_RUNS_FILE に Deploy の run の一覧 (API の応答と同じ形の JSON) を渡すと gh を呼ばずにそれを読む'
       );

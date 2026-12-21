@@ -47,6 +47,8 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 | 練習の規約通知 (`#terms-notice-banner`) | `data-banner` | `terms` | 練習で規約に未同意のとき、`setAppState('ready')` の後に `#app` の先頭に出す受動的な通知 (#644。`ui/components/TermsNotice.ts`)。出ている = DOM にある、閉じると外れる。ボタンは `data-action="open-terms"` (既存の規約モーダルを開く。同意で閉じる) / `"ok"`。通知を押さずに最初の入力をしたときも同意として閉じる (#908。`EditorController.setBeforeChangeCallback` で、その入力の `contentChange` より先に記録する)。どの経路で閉じても同意フラグを書き、開いている全タブに `termsAccepted` を 1 件ずつ記録する (`EventRecorder.recordTermsAcceptedToAllTabs`)。`data-dialog` にしないのは、通知が出ていても `openDialogs()` が空の前提を崩さないため |
 | 範囲の注記 (`[data-banner="terms"]` 内と `[data-dialog="terms"]` 内) | `data-note` | `scope` | 「書き写しや外部の支援の有無は証明しない」注記 (#240 の D3。i18n `scopeNote.text`)。練習の規約通知では本文の後ろ、規約モーダルでは `terms.intro` の直後の要素。ADR-0015 のランディングにあった注記を #644 で入口のこの 2 か所に移した |
 | モード表示 (`.mode-badge`) | `data-mode` | `casual` / `class` / `assignment` / `exam` | titlebar の今のモード (#644。`ui/components/ModeBadge.ts`)。押しても何も起きない (切替メニューは無い) |
+| beta のビルドの印 (`.titlebar > .beta-notice`) | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンク (#1103。`ui/components/BetaNotice.ts`)。どのモード・作業スペースでも出る。beta でないビルドでは要素が無い |
+| 〃 のリンク (`a`) | `data-action` | `open-stable` | 安定版のエディタを新しいタブで開く。SEB 用の入口 (`/seb/…`) では要素が無い |
 | not-found 画面のリンク (`#not-found-page a`) | `data-action` | `open-editor` | 未知パスの画面にある唯一のリンク (`href="/"`)。#644 |
 | `#language-selector option` | `disabled` / `hidden` (標準属性) | — | 試験の許可言語に入らない選択肢 (#727) と、新しく選べない言語 (html / css。#953) の選択肢 (アクティブタブがその言語のときは付けない)。どちらも `app/examLanguageGuard.ts` の `applyLanguageOptions`。試験の許可言語は、試験以外とパッケージが許可言語を挙げないときは掛からない。`#block-notification[data-notice]` の `language-not-allowed` は、許可されない言語・新しく選べない言語への変更と、許可されない言語の実行を断ったときの通知 |
 

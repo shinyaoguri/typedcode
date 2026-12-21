@@ -11,6 +11,7 @@
  * `accepted` かどうかが CLI の `valid` と一致することも確かめる (#1123 受け入れ条件 3。`expectSdkAgreesWithCli`)。
  */
 
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,7 @@ import {
   type PoswCheckStatus,
   type PoswCheckSummary,
   type RecordedOperations,
+  type SebEvidence,
   type SpecVerificationResult,
   type TypingProofV1Detail,
 } from '@typedcode/shared';
@@ -816,6 +818,90 @@ describe('the receipts of signed checkpoints in a proof (#1147)', () => {
 
     // 全体では比べない: Web は legacy の proof に `spec` を載せない (`VerificationResultData.spec`)
     expect([web.checkpointReceipts, cli.checkpointReceipts]).toEqual([{ status }, { status }]);
+  });
+});
+
+describe('the SEB records compared with the Config Keys of the exam package (#1053)', () => {
+  const SEB_URL = 'https://typedcode.dev/seb/w/exam/v2-exam?sebNonce=parity';
+  const CONFIG_KEY = 'a'.repeat(64);
+  type SebRecord = 'match' | 'mismatch' | 'absent';
+
+  let keys: Awaited<ReturnType<typeof createV1TestKeys>>;
+  let sebExam: Awaited<ReturnType<typeof examFixtureV2>>;
+  let plainExam: Awaited<ReturnType<typeof examFixtureV2>>;
+  beforeAll(async () => {
+    keys = await createV1TestKeys();
+    sebExam = await examFixtureV2(keys, { seb: { configKeys: [CONFIG_KEY] } });
+    plainExam = await examFixtureV2(keys);
+  });
+
+  async function submission(exam: typeof sebExam.exam | undefined, ...records: SebRecord[]): Promise<ProofFile> {
+    const recorder = new V2Recorder(exam ? { exam } : {});
+    recorder.language('c');
+    for (const record of records) {
+      if (record === 'absent') {
+        recorder.record({ type: 'sebAbsent', data: {} });
+        continue;
+      }
+      const configKey = record === 'match' ? CONFIG_KEY : 'b'.repeat(64);
+      const configKeyHash = createHash('sha256')
+        .update(SEB_URL + configKey)
+        .digest('hex');
+      await recorder.attestSeb(keys.checkpoint, { url: SEB_URL, configKeyHash });
+    }
+    return recorder.type('int x;\n').exportProof() as unknown as ProofFile;
+  }
+
+  /** 同じ proof と問題パッケージを両方の経路に通す。CLI は `--require-seb` を付けた実行と付けない実行の両方 */
+  async function bothEvidences(proof: ProofFile, examPackage?: unknown) {
+    const trust = { signedCheckpointKeyRegistry: [keys.checkpointEntry] };
+    const web = await runProofVerification(proof, {
+      ...trust,
+      mode: 'fast',
+      examAuthorityRegistry: [keys.examAuthorityEntry],
+      examPackageV1: examPackage,
+    });
+    const cli = (requireSeb: boolean) =>
+      verifyProof(proof, {
+        ...trust,
+        mode: 'fast',
+        examAuthorityKeyRegistry: [keys.examAuthorityEntry],
+        examPackage,
+        requireSeb,
+      });
+    return { web, cli: await cli(true), cliWithoutFlag: await cli(false) };
+  }
+
+  it.each<[SebEvidence['code'], () => Promise<ProofFile>, () => unknown]>([
+    ['seb-match', () => submission(sebExam.exam, 'match'), () => sebExam.file],
+    ['seb-config-key-mismatch', () => submission(sebExam.exam, 'match', 'mismatch'), () => sebExam.file],
+    ['seb-not-recorded', () => submission(sebExam.exam), () => sebExam.file],
+    ['seb-opened-outside', () => submission(sebExam.exam, 'mismatch', 'absent'), () => sebExam.file],
+    ['seb-not-specified', () => submission(plainExam.exam, 'match'), () => plainExam.file],
+    ['seb-package-not-provided', () => submission(sebExam.exam, 'match'), () => undefined],
+    ['seb-binding-not-verified', () => submission(sebExam.exam, 'match'), () => plainExam.file],
+    ['seb-unsupported-spec', async () => load('casual'), () => undefined],
+  ])('are reported as %s by both verify (web) and verify-cli', async (code, proof, examPackage) => {
+    const { web, cli } = await bothEvidences(await proof(), examPackage());
+
+    expect(web.sebEvidence).toEqual(cli.seb);
+    expect(web.sebEvidence?.code).toBe(code);
+  });
+
+  it('never change the conclusion of verify (web), which stays the one of verify-cli without --require-seb', async () => {
+    const { web, cli, cliWithoutFlag } = await bothEvidences(await submission(sebExam.exam, 'absent'), sebExam.file);
+
+    expect([isOverallValid(web), cliWithoutFlag.valid, cli.valid]).toEqual([true, true, false]);
+    expect(cliWithoutFlag).not.toHaveProperty('seb');
+  });
+
+  it('are withheld by both for a proof whose content was replaced', async () => {
+    const proof = await submission(sebExam.exam, 'match');
+    proof.content += 'tampered';
+    const { web, cli } = await bothEvidences(proof, sebExam.file);
+
+    expect([web.contentValid, cli.contentValid]).toEqual([false, false]);
+    expect([web.sebEvidence, cli.seb]).toEqual([undefined, undefined]);
   });
 });
 

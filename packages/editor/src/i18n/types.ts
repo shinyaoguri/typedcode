@@ -45,6 +45,13 @@ export interface TranslationKeys {
     exam: string;
   };
 
+  // beta のビルドの印・注意書き・安定版へのリンク (#1103)
+  beta: {
+    badge: string;
+    message: string;
+    openStable: string;
+  };
+
   // 未知パスの「このページはありません」画面 (#644)
   notFound: {
     title: string;

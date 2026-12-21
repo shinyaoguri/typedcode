@@ -12,6 +12,7 @@ import type {
   PoswCheckSummary,
   RecordedOperations,
   RootAnchorFailure,
+  SebEvidence,
   SubmissionPairStatus,
   UntrustedEnvironmentKey,
   SpecId,
@@ -197,6 +198,11 @@ export interface VerificationResultData {
    * いない proof には付かない。
    */
   checkpointReceipts?: CheckpointReceiptSummary;
+  /**
+   * SEB の記録と問題パッケージの Config Key の照合 (shared の `summarizeSebEvidence` の値そのもの。#1053)。表示だけに使い、受理の
+   * 判定 (verify-cli の `--require-seb`) は持たない。検査を実施していない proof と、整合性が通らなかった proof には付かない。
+   */
+  sebEvidence?: SebEvidence;
   /**
    * 署名 cp は検査を通って時刻アンカー層が `anchored` になりうるが、新仕様の検証器の結果に post-hoc (#320) の照合
    * (`temporal`) が無いので `anchored` を名乗らせない (三層保証の temporal を `partial` で止める。verify-cli の

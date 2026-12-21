@@ -1,0 +1,66 @@
+/* beta のビルドの印・注意書き・安定版へのリンク (#1103)。要素は beta のビルドにしか無いので、下の :has の規則も
+   beta のときだけ効く。作るのは app-ui の betaNotice.ts。 */
+.beta-notice {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 auto 0 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* 丸いピルの機能 / モードのバッジと見分けられるように、角のある形と枠にする。色はどちらのテーマでも同じ (文字 11:1) */
+.beta-notice-badge {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid #9a6700;
+  border-radius: 3px;
+  background: #ffd33d;
+  color: #1f1f1f;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.beta-notice-message {
+  min-width: 0;
+}
+
+/* 色だけに頼らず下線でリンクと分かるようにし、文字の色は titlebar の文字と同じにする */
+.beta-notice-link {
+  flex: none;
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+/* 注意書きが折り返しても titlebar からはみ出さないように、高さを中身に合わせる */
+.titlebar:has(> .beta-notice) {
+  height: auto;
+  min-height: 30px;
+}
+
+/* 時計は画面の中央に重ねて置いてあり、注意書きとぶつかるので、並びに入れる */
+.titlebar:has(> .beta-notice) > .titlebar-clock {
+  position: static;
+  margin: 0 12px;
+  transform: none;
+}
+
+/* 1 行に入らない幅では、注意書きを titlebar の 2 行目に送る */
+@media (max-width: 1000px) {
+  .titlebar:has(> .beta-notice) {
+    flex-wrap: wrap;
+  }
+  .titlebar:has(> .beta-notice) > .titlebar-left {
+    min-height: 29px;
+  }
+  .titlebar > .beta-notice {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0;
+    padding: 0 0 5px;
+  }
+}

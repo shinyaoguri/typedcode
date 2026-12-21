@@ -73,10 +73,23 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 
 ## ライブデモ
 
-- **エディタ**: [https://typedcode.dev](https://typedcode.dev)
-- **検証アプリ**: [https://verify.typedcode.dev](https://verify.typedcode.dev) (エディタとは別の origin。エディタの `https://typedcode.dev/verify` はここへ転送される。#857 を含む正式版より前の production では、`/verify` が検証アプリそのもの)
-- **作問画面**: [https://author.typedcode.dev](https://author.typedcode.dev) (エディタとも検証アプリとも別の origin。エディタの `https://typedcode.dev/author` と `/author.html` はここへ転送される。#858 を含む正式版より前の production では、`/author` が作問画面そのもの。origin が変わるので、教材フォルダは新しい origin で開き直す)
-- **beta 版**: [https://beta.typedcode.dev](https://beta.typedcode.dev) (次の正式版を先に試せる。毎日更新)。保存データは正式版と別になる。beta 版で作った証明は [beta の検証アプリ](https://verify-beta.typedcode.dev) で検証する (正式版の検証アプリは、beta 版の時刻署名を時刻の証拠に数えない)
+安定版 (正式版) と beta 版の 2 つを公開しています。**授業や試験の提出物は、安定版で作ってください**。
+
+| | 安定版 | beta 版 |
+|---|---|---|
+| エディタ | [https://typedcode.dev](https://typedcode.dev) | [https://beta.typedcode.dev](https://beta.typedcode.dev) |
+| 検証アプリ | [https://verify.typedcode.dev](https://verify.typedcode.dev) | [https://verify-beta.typedcode.dev](https://verify-beta.typedcode.dev) |
+| 作問画面 | [https://author.typedcode.dev](https://author.typedcode.dev) | [https://author-beta.typedcode.dev](https://author-beta.typedcode.dev) |
+| 更新 | 2 月と 8 月。そのほかの月は、緊急の修正だけ | 毎日 (変更があったとき) |
+| 用途 | 授業・試験・提出物の検証 | 次の正式版を先に試す |
+
+beta 版を使うときの注意:
+
+- beta 版の画面の上には「BETA」の印と、安定版へのリンクがいつも出ている
+- **保存データは安定版と別**: 書きかけのコードも設定も、安定版と beta 版の間では引き継がれない
+- **beta 版で作った証明は、[beta 版の検証アプリ](https://verify-beta.typedcode.dev)で検証する**: 次の正式版が出るまで、安定版の検証アプリでは検証できない。正式版が出た後も、安定版の検証アプリは beta 版の時刻署名を時刻の証拠に数えない
+
+3 つのアプリはそれぞれ別の origin です。エディタの `/verify` と `/author` (`/author.html`) は、検証アプリと作問画面へ転送されます。転送を含む正式版 (#857 / #858) より前の安定版では、`https://typedcode.dev/verify` と `https://typedcode.dev/author` がそれぞれのアプリそのものです (作問画面は origin が変わるので、教材フォルダは新しい origin で開き直す)。
 
 ## クイックスタート
 

@@ -159,6 +159,7 @@ export type {
   TypingProofV1Detail,
   TypingProofV1ExamBindingDetail,
   TypingProofV2Detail,
+  TypingProofV2ExamBindingDetail,
   ReplacementRecordsDetail,
   CheckpointReceiptsDetail,
   SebAttestationsDetail,
@@ -200,6 +201,10 @@ export type {
   AcceptancePolicyViolationCode,
   MonitoringPolicy,
   MonitoringViolationCode,
+  ProofPolicyResult,
+  ProofPolicyViolationCode,
+  SebPolicy,
+  SebViolationCode,
 } from './acceptancePolicy.js';
 
 // 監視証拠の要約と opt-in の要件 (#722 / ADR-0061) — 画像の帰属と画面共有の空白。CLI と Web が同じ要約を出す
@@ -227,6 +232,22 @@ export type {
   MonitoringStopReason,
   MonitoringScreenshotInput,
 } from './monitoringEvidence.js';
+
+// SEB の記録と問題パッケージの Config Key の照合と、その opt-in の要件 (#1053 / ADR-0064)。CLI と Web が同じ結果を出す
+export {
+  summarizeSebEvidence,
+  evaluateSebPolicy,
+  applySebPolicy,
+  hasSebPolicy,
+  SEB_VIOLATION_MESSAGES,
+} from './sebEvidence.js';
+export type {
+  SebEvidence,
+  EvaluatedSebEvidence,
+  SebEvidenceInput,
+  SebMatchCode,
+  SebNotApplicableCode,
+} from './sebEvidence.js';
 
 // Signed checkpoints (long-term verifiability)
 export {
@@ -392,6 +413,7 @@ export {
   parseVersionStrict,
   getBuildInfo,
   formatAppVersion,
+  isBetaVersion,
   GITHUB_REPO,
   GITHUB_URL,
   AUTHOR_GITHUB,
@@ -432,6 +454,9 @@ export {
   type ProofExtractionFailure,
   type ProofExtractionFailureReason,
   type ProofExtractionResult,
+  type ScreenshotArtifacts,
+  type SubmissionEntries,
+  type ZipLimits,
   type ExportTabName,
   type ExportFilenames,
   type SubmissionProofInput,
@@ -466,6 +491,13 @@ export {
   isAppleDoubleFile,
   isSubmissionSourceEntry,
   submissionSeverity,
+  // 提出物 1 つを 1 回の読み込みと 1 つの予算で読む口 (#1254)。ZIP とフォルダで選び方を共有する
+  loadZipWithinLimits,
+  zipSubmissionEntries,
+  fileSubmissionEntries,
+  readSubmissionProofs,
+  readSubmissionSources,
+  readScreenshotArtifacts,
   LANGUAGE_FILE_EXTENSIONS,
   FALLBACK_FILE_EXTENSION,
   fileExtensionForLanguage,
@@ -477,6 +509,7 @@ export {
   // ZIP 展開予算 (#234): エントリの読み出しは必ずこの経路を通す
   ZipExtractionBudget,
   ZipBudgetExceededError,
+  ZipEntryLimitExceededError,
   readZipEntryBytes,
   readZipEntryText,
   assertZipWithinBudget,

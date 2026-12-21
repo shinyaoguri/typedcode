@@ -21,6 +21,12 @@ export const en: VerifyTranslationKeys = {
     verify: 'Verify',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: 'Trial version. Use the stable version for official grading.',
+    openStable: 'Open the stable version',
+  },
+
   settings: {
     language: 'Language',
     about: 'About',
@@ -211,6 +217,11 @@ export const en: VerifyTranslationKeys = {
     examStarterNotEvaluated: 'Not evaluated',
     examLanguage: 'Allowed language (self-reported)',
     examLanguageNotEvaluated: 'Not evaluated',
+    examSeb: 'SEB record (compared with the Config Key)',
+    examSebMatch: 'Match (not proof that SEB was used)',
+    examSebOpenedOutside: 'Recorded as opened outside SEB (not a finding of misconduct)',
+    examSebMismatch: 'A record does not match the Config Key (not a finding of misconduct)',
+    examSebNotRecorded: 'No record that counts (not a finding of misconduct)',
     examPackageNote:
       'Problem package not provided — signature/content checks skipped. Load the problem package (.tcexam / exam-package@1) to fully verify.',
     examLoadPackage: 'Load problem package (.tcexam / exam-package@1)',

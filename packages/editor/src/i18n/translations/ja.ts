@@ -30,6 +30,12 @@ export const ja: TranslationKeys = {
     exam: '試験',
   },
 
+  beta: {
+    badge: 'BETA',
+    message: '試用版です。授業の提出には安定版を使ってください。',
+    openStable: '安定版を開く',
+  },
+
   notFound: {
     title: 'このページはありません',
     body: 'URL が正しいか確かめてください。授業・課題・試験は、先生から配られたリンクから開いてください。',

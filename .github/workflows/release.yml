@@ -156,6 +156,7 @@ jobs:
               ;;
           esac
 
+      # 先頭に beta 環境の URL を載せる (--channel beta。#1103)。昇格と patch のノートには付けない
       - name: Build release notes
         if: steps.plan.outputs.skip == 'false'
         env:
@@ -164,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           notes="${RUNNER_TEMP}/notes.md"
-          node scripts/release.mjs notes --to "$SHA" > "$notes"
+          node scripts/release.mjs notes --channel beta --to "$SHA" > "$notes"
           {
             echo "## ${TAG} (\`${SHA}\`) のノート"
             echo

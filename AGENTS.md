@@ -33,7 +33,7 @@ TypedCode はブラウザベースのコードエディタで、すべてのキ�
 ```
 packages/
 ├── shared/     # コアライブラリ: TypingProof, Fingerprint, 検証, 型定義
-├── verifier/   # 内部ライブラリ: proof 1 件の検証の入口 (公開 API と公開型。公式 Web・CLI が通る)
+├── verifier/   # 内部ライブラリ: proof と提出物の検証の入口 (公開 API と公開型。公式 Web・CLI が通る)
 ├── editor/     # Monaco ベースのエディタ
 ├── author/     # /author 作問画面 (教材フォルダの編集・検証・配布物の書き出し)
 ├── code-runtime/ # 内部ライブラリ: コード実行 (実行器・ターミナル・実行コントローラ)
@@ -49,7 +49,7 @@ packages/
 | パッケージ | AGENTS.md | 主な責務 |
 |---|---|---|
 | shared | [packages/shared/AGENTS.md](packages/shared/AGENTS.md) | 暗号証明エンジン、型定義の単一ソース |
-| verifier | [packages/verifier/AGENTS.md](packages/verifier/AGENTS.md) | proof 1 件の検証の入口 (公開 API と公開型) |
+| verifier | [packages/verifier/AGENTS.md](packages/verifier/AGENTS.md) | proof 1 件と、提出物 (ZIP・JSON・ファイル群) の検証の入口 (公開 API と公開型) |
 | editor | [packages/editor/AGENTS.md](packages/editor/AGENTS.md) | キーストローク記録、エクスポート |
 | author | [packages/author/AGENTS.md](packages/author/AGENTS.md) | 作問画面 (`/author`)。教材フォルダの編集・一括検証・`.tcexam` / `.tcclass` の書き出し |
 | code-runtime | [packages/code-runtime/AGENTS.md](packages/code-runtime/AGENTS.md) | ブラウザ内のコード実行 (editor と /author が共有する内部ライブラリ) |

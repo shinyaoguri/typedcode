@@ -6,6 +6,8 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
+| `#app > .beta-notice` | `data-release-channel` | `beta` | beta のビルドの「BETA」の印・注意書き・安定版へのリンクの帯 (#1103。`ui/BetaNotice.ts`)。beta でないビルドでは要素が無い |
+| 〃 のリンク (`a`) | `data-action` | `open-stable` | 安定版の検証 Web を新しいタブで開く |
 | `#assurance-strip` | `data-integrity` | `proven` / `partial` / `failed` / `not-evaluated` | 三層保証の整合性 (shared `IntegrityLevel`)。`partial` = fast モードで PoSW 未再計算 (#214)。`not-evaluated` = 対応していない版・構造不正で検査していない (#995。`failed` = 改ざんの検出とは別) |
 | `#assurance-strip` | `data-temporal` | `anchored` / `partial` / `unanchored` / `exam-t0` | 時刻アンカー (shared `TemporalLevel`) |
 | `#assurance-strip` | `data-pure-typing` | `true` / `false` | 著述性の `provenance.pureTyping` (advisory。判定ではない) |
@@ -19,6 +21,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | 〃 (`mode` のチップ) | `data-mode` | proof の自己申告 `mode` (`normalizeProofMode` 済み) | 参考表示。保証の導出には使っていない |
 | `#exam-starter-row` | `data-starter` | `matched` / `mismatch` / `not-evaluated` | 試験束縛の starter 照合 (shared `ExamStarterCheck.status`。#718)。package 未提供・束縛の前段で失敗したときは行を隠す (照合済みと出さない) |
 | `#exam-language-row` | `data-language-check` | `allowed` / `not-allowed` / `not-evaluated` | 試験束縛の許可言語の照合 (shared `ExamLanguageCheck.status`。#727)。隠す条件は starter の行と同じ。proof.language は提出時の言語の申告 |
+| `#exam-seb-row` | `data-seb` | `seb-match` / `seb-opened-outside` / `seb-config-key-mismatch` / `seb-not-recorded` | SEB の記録と問題パッケージの Config Key の照合 (shared `SebMatchCode`。#1053)。verify-cli の `--result-json` の `seb.code` と一致する。照合の対象外 (package 未提供・束縛に失敗・SEB を指定していない package・記録しない仕様) と、整合性が通っていない proof では行を隠して**属性も付けない**。判定ではない |
 | `#analysis-content .analysis-coverage` | `data-keystroke-samples` / `data-dwell-samples` / `data-inserted-chars` / `data-unattributed-edits` | 順に `not-evaluated` / `insufficient` / `sufficient`、dwell の試料数、挿入した文字数、対応が取れない編集の件数 (shared の `AnalysisCoverage`) | 分析カードの「分析の材料」の節 (#721)。所見でも判定でもない。`coverage` の無いレポートでは節ごと出さない |
 | `.analysis-coverage [data-edit-evidence]` | `data-edit-evidence` / `data-chars` | `keystroke` / `editor-assist` / `ime` / `recorded-separately` / `unattributed` と、その文字数 | 挿入した文字数の根拠ごとの内訳 (#721)。合計は `data-inserted-chars` に一致する |
 | `#monitoring-observation` | `data-absences` / `data-short-absences` / `data-short-absence-total-ms` / `data-absences-without-capture` / `data-longest-capture-interval-ms` | 0 以上の数 (10 進文字列。5 つ同時に付く) | 離脱と撮影の間隔 (shared `MonitoringEvidence.observation` の値そのもの。#724)。verify-cli の `--result-json` の `monitoring.observation` と一致する。画面共有の記録が無い proof と、整合性が通っていない proof では行を隠して属性も付けない。判定ではない |

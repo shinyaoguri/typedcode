@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { CheckpointReceiptSummary, ProcessSummary, RecordedOperations } from '@typedcode/shared';
+import type { CheckpointReceiptSummary, ProcessSummary, RecordedOperations, SebEvidence } from '@typedcode/shared';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../../..');
@@ -119,6 +119,8 @@ export interface CliResultEntry {
   checkpointReceipts?: CheckpointReceiptSummary;
   /** 監視の要件 (`--require-screenshots` / `--require-screen-share`) を立てたときだけ付く。E2E が読むのは離脱と撮影の数値 (#724) */
   monitoring?: { observation: MonitoringObservationValues };
+  /** SEB の要件 (`--require-seb`) を立て、整合性が通った proof のときだけ付く (#1053。shared の `SebEvidence`) */
+  seb?: SebEvidence;
 }
 
 export interface CliResultWithResult extends CliResult {
@@ -143,19 +145,26 @@ export interface RunVerifyCliOptions {
    * 検証 Web の dev サーバ (vite.verify.config.mjs) が同じ鍵を信頼するので、Web と CLI を同じ前提でそろえるために付ける。
    */
   frozenCheckpointKey?: boolean;
+  /**
+   * 署名 cp・token・SEB の記録の公開鍵を、このモジュール (`LOCAL_CHECKPOINT_PUBLIC_KEYS` を export する .mjs) のものにして起動する (#1053)。
+   * テストが作った使い捨ての鍵で署名した proof を検証するときに渡す。`frozenCheckpointKey` の鍵は足さない。
+   */
+  checkpointKeysModule?: string;
 }
 
 export function runVerifyCli(file: string, extraArgs: string[] = [], options: RunVerifyCliOptions = {}): CliResult {
   const nodeArgs = [
     ...(options.examAuthorityKeys ? ['--import', EXAM_KEYS_REGISTER] : []),
-    ...(options.frozenCheckpointKey ? ['--import', CHECKPOINT_KEYS_REGISTER] : []),
+    ...(options.frozenCheckpointKey || options.checkpointKeysModule ? ['--import', CHECKPOINT_KEYS_REGISTER] : []),
   ];
   const res = spawnSync(process.execPath, [TSX_CLI, ...nodeArgs, CLI_ENTRY, file, ...extraArgs], {
     cwd: REPO_ROOT,
     encoding: 'utf-8',
-    ...(options.examAuthorityKeysModule
-      ? { env: { ...process.env, E2E_EXAM_AUTHORITY_KEYS_MODULE: options.examAuthorityKeysModule } }
-      : {}),
+    env: {
+      ...process.env,
+      ...(options.examAuthorityKeysModule ? { E2E_EXAM_AUTHORITY_KEYS_MODULE: options.examAuthorityKeysModule } : {}),
+      ...(options.checkpointKeysModule ? { E2E_CHECKPOINT_KEYS_MODULE: options.checkpointKeysModule } : {}),
+    },
     // full PoSW 再計算 (10,000 iter/event) は遅い CI ランナー (2 コア・他プロセスと競合) で
     // 数分かかりうる。ローカルの数倍を見込んで余裕を取る。
     timeout: 240_000,
