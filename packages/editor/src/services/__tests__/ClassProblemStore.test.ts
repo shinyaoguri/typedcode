@@ -51,6 +51,18 @@ describe('ClassProblemStore materials (ADR-0715)', () => {
     expect(ClassProblemStore.materialsOfTab({ id: 'tab-2', filename: 'other.c' })).toEqual([]);
   });
 
+  it('names the problem of a tab the way it finds its materials: by the tab id first, else by the filename (#1258)', () => {
+    ClassProblemStore.save('p1.c', { problemId: 'p1', statement: '# 1' });
+    ClassProblemStore.save('p2.c', { problemId: 'p2', statement: '# 2' });
+    ClassProblemStore.bindTab('tab-1', 'p1');
+
+    expect([
+      ClassProblemStore.problemOfTab({ id: 'tab-1', filename: 'p2.c' }),
+      ClassProblemStore.problemOfTab({ id: 'tab-2', filename: 'p2.c' }),
+      ClassProblemStore.problemOfTab({ id: 'tab-3', filename: 'free.c' }),
+    ]).toEqual(['p1', 'p2', null]);
+  });
+
   it('keeps the materials of each workspace apart', () => {
     ClassProblemStore.replaceMaterials(['p1'], [material('p1', 'a.txt', 'a')]);
     setStorageNamespace(workspaceNamespace('class', 'week-6', 'classroom'));

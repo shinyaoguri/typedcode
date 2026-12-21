@@ -75,9 +75,13 @@ function setup(tabs: ClassRunTab[]) {
   });
   const recorded: { tabId: string | undefined; data: unknown }[] = [];
   const notified: unknown[] = [];
+  /** タブの今のコード (main.ts のタブのモデルの中身)。既定は 'x' */
+  const sources = new Map<string, string>();
+  const sourceOf = (tabId: string | undefined) => (tabId ? (sources.get(tabId) ?? 'x') : 'x');
   const controller = new CodeExecutionController({ translate: (key) => key });
   controller.setCallbacks({
-    onRunStart: (ownerTabId) => files.beginRun(ownerTabId),
+    // main.ts と同じ: run を始めたタブの今の中身を、run のソースとして控える (#1258)
+    onRunStart: (ownerTabId) => files.beginRun(ownerTabId, sourceOf(ownerTabId)),
     onOutputFiles: (output, tabId) => files.receiveOutput(output, { tabId, tabName: tabId ? `${tabId}.c` : null }),
     onRecordEvent: (event, tabId) => recorded.push({ tabId, data: event.data }),
   });
@@ -89,7 +93,7 @@ function setup(tabs: ClassRunTab[]) {
     void controller.run({
       language: tab.language,
       filename: tab.filename,
-      code: 'x',
+      code: sourceOf(tab.id),
       ownerTabId: tab.id,
       inputFiles: prepared.inputFiles,
     });
@@ -118,7 +122,12 @@ function setup(tabs: ClassRunTab[]) {
   const passed = (index = fake.runs.length - 1) =>
     fake.runs[index]?.options?.inputFiles?.map(({ path, bytes }) => [path, decode(bytes)]);
   const shownOutput = () => files.output?.files.map(({ path, bytes }) => [path, decode(bytes)]) ?? null;
-  return { files, run, finish, activate, close, passed, shownOutput, recorded, notified, open };
+  const edit = (tabId: string, source: string) => void sources.set(tabId, source);
+  const exported = (tabId: string) => {
+    const kept = files.exportedRunOf(tabId);
+    return kept && { files: kept.files.map(({ path, bytes }) => [path, decode(bytes)]), source: kept.source };
+  };
+  return { files, run, finish, activate, close, passed, shownOutput, recorded, notified, open, edit, exported };
 }
 
 const tab = (id: string, problemId: string | null, language = 'c'): ClassRunTab => {
@@ -279,6 +288,41 @@ describe('the generated files of a class run (ADR-0715)', () => {
     close('t1');
 
     expect((files as unknown as { outputs: Map<string, unknown> }).outputs.size).toBe(0);
+  });
+});
+
+describe('the generated files of a class run for the export (#1258)', () => {
+  it('come with the source the run started with, even when the tab is edited after the run', async () => {
+    await distribute({ p1: { 'input.txt': '10\n' } });
+    const { run, finish, edit, exported } = setup([tab('t1', 'p1')]);
+    edit('t1', 'v1');
+    await run('t1');
+    edit('t1', 'v2');
+    await finish({ 'output/result.txt': 'sum=10\n' });
+
+    expect(exported('t1')).toEqual({ files: [['output/result.txt', 'sum=10\n']], source: 'v1' });
+  });
+
+  it('are kept for every tab, not only the active one', async () => {
+    await distribute({ p1: { 'input.txt': '10\n' }, p2: { 'input.txt': '1\n' } });
+    const { run, finish, activate, exported } = setup([tab('t1', 'p1'), tab('t2', 'p2')]);
+    await run('t1');
+    await finish({ 'output/a': 'a' });
+    activate('t2');
+
+    expect(exported('t1')?.files).toEqual([['output/a', 'a']]);
+    expect(exported('t2')).toBeNull();
+  });
+
+  it('are nothing to export once the next run of the tab starts', async () => {
+    await distribute({ p1: { 'input.txt': '10\n' } });
+    const { run, finish, exported } = setup([tab('t1', 'p1')]);
+    await run('t1');
+    await finish({ 'output/a': 'a' });
+
+    await run('t1');
+
+    expect(exported('t1')).toBeNull();
   });
 });
 

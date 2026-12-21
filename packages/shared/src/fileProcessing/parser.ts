@@ -20,10 +20,12 @@ import { parseProofName } from './exportNaming.js';
 import { loadZipWithinLimits, zipSubmissionEntries, type SubmissionEntries } from './submissionEntries.js';
 import {
   isAppleDoubleFile,
+  isInAttachmentFolder,
   isSubmissionSourceEntry,
   submissionEntryFilter,
   type SubmissionSourceInput,
 } from './submissionSources.js';
+import { CLASS_ATTACHMENTS_FILENAME, type ClassAttachmentsFileInput } from '../exam/classAttachments.js';
 
 // ============================================================================
 // Type guards
@@ -351,6 +353,35 @@ export async function readSubmissionSources(submission: SubmissionEntries): Prom
     if (!isAppleDoubleFile(path, bytes)) sources.push({ path, bytes });
   }
   return sources;
+}
+
+/**
+ * 提出物の中の授業の一覧 (`attachments.json`。ADR-0715 / #1258) を、どのフォルダのものも読む (パスの昇順)。
+ *
+ * JSON として読めないものは `manifest: null` にする (照合で「読めない一覧」になる)。形はここでは確かめない
+ * (`checkClassAttachments` が確かめる)。`screenshots/` と生成物 (`outputs/`) の中にある同じ名前のファイルは一覧ではない
+ * (プログラムが `output/attachments.json` を書きうる)。展開は必ず予算経由
+ */
+export async function readClassAttachmentFiles(submission: SubmissionEntries): Promise<ClassAttachmentsFileInput[]> {
+  const isSubmissionEntry = submissionEntryFilter(submission.paths);
+  const paths = [...submission.paths].filter(
+    (path) =>
+      (path === CLASS_ATTACHMENTS_FILENAME || path.endsWith(`/${CLASS_ATTACHMENTS_FILENAME}`)) &&
+      isSubmissionEntry(path) &&
+      !isInAttachmentFolder(path)
+  );
+  const files: ClassAttachmentsFileInput[] = [];
+  for (const path of paths.sort()) {
+    let manifest: unknown = null;
+    try {
+      manifest = JSON.parse(decodeUtf8(await submission.read(path)));
+    } catch (error) {
+      // 予算の超過は提出物の全体の失敗 (読み手が拾う)。JSON の誤りだけを「読めない一覧」にする
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+    files.push({ path, manifest });
+  }
+  return files;
 }
 
 /** ZIP 1 つを読み込んで `readSubmissionSources` に渡す (ZIP も予算も、この呼び出しのために新しく作る) */

@@ -63,6 +63,7 @@ import type {
   AssuranceResult,
   AvailableRecordedOperations,
   CharacterCount,
+  ClassAttachmentCheck,
   CharacterOrigin,
   CharacterOriginCounts,
   CheckpointIssueInterval,
@@ -416,6 +417,80 @@ function formatSeb(seb: SebEvidence | undefined): string[] {
     );
   }
   return lines;
+}
+
+/** 教材の照合のコードの表示 (#1258)。色と、固定の 1 文 */
+const CLASS_MATERIALS_TEXT: Readonly<
+  Record<ClassAttachmentCheck['code'], { label: string; color: keyof typeof COLORS; text: string }>
+> = {
+  match: { label: 'MATCH', color: 'green', text: 'the listed materials match the class package' },
+  mismatch: { label: 'MISMATCH', color: 'red', text: 'the listed materials differ from the class package' },
+  unlisted: {
+    label: 'UNLISTED',
+    color: 'yellow',
+    text: 'the problem has materials, but the submission does not list them for this proof',
+  },
+  'problem-mismatch': {
+    label: 'PROBLEM MISMATCH',
+    color: 'red',
+    text: 'the listed problem differs from the starter record, or is not in the class package',
+  },
+  'not-applicable': { label: 'NOT APPLICABLE', color: 'dim', text: 'the problem has no materials' },
+  unidentified: {
+    label: 'UNIDENTIFIED',
+    color: 'yellow',
+    text: 'neither the list nor the proof names a problem of a class package',
+  },
+};
+
+/** `unlisted` の理由 (一覧と proof の関係) */
+const CLASS_LISTING_TEXT: Readonly<Record<ClassAttachmentCheck['listing'], string>> = {
+  listed: 'listed',
+  'not-listed': 'attachments.json does not list this proof',
+  'no-list': 'no attachments.json next to this proof',
+  'invalid-list': 'attachments.json cannot be read',
+};
+
+/** 名前の列を 1 行に (提出物の自己申告なので `safe()`。多ければ先頭だけ) */
+function formatNames(names: readonly string[], limit = 10): string {
+  const shown = names.slice(0, limit).map(safe).join(', ');
+  return names.length > limit ? `${shown} (+${names.length - limit} more)` : shown;
+}
+
+/**
+ * `--- Class materials ---` 節 (ADR-0715 / #1258)。`--class-package` を渡したときだけ、proof の合否の後に出す。一覧は学生の
+ * エディタの自己申告で、照合は参考 (合否と終了コードに効かない)。問題の ID・教材と生成物の名前は未信頼なので `safe()` を通す
+ */
+export function formatClassMaterials(check: ClassAttachmentCheck): string {
+  const { label, color, text } = CLASS_MATERIALS_TEXT[check.code];
+  const lines = ['', c('cyan', '--- Class materials (advisory) ---')];
+  if (check.problemId !== undefined) {
+    lines.push(`Problem:     ${safe(check.classId ?? '')} / ${safe(check.problemId)}`);
+  }
+  const reason = check.code === 'unlisted' ? ` (${CLASS_LISTING_TEXT[check.listing]})` : '';
+  lines.push(`Materials:   ${c(color, label)}: ${text}${reason}`);
+  if (check.differences) {
+    const { missing, extra, changed } = check.differences;
+    if (missing.length > 0) lines.push(`  missing:   ${formatNames(missing)}`);
+    if (extra.length > 0) lines.push(`  extra:     ${formatNames(extra)}`);
+    if (changed.length > 0) lines.push(`  changed:   ${formatNames(changed)}`);
+  }
+  if (check.outputs) {
+    const { status, files, source } = check.outputs;
+    const bytes = files.reduce((sum, file) => sum + file.size, 0);
+    const count = `${safe(files.length)} file(s), ${safe(bytes)} bytes`;
+    if (status === 'none') lines.push('Outputs:     none');
+    else if (status === 'included')
+      lines.push(`Outputs:     included in the submission (${count}): ${formatNames(files.map((f) => f.path))}`);
+    else lines.push(`Outputs:     ${c('yellow', 'omitted')} (over the size limit of the submission; ${count})`);
+    if (source === 'other') {
+      lines.push(c('yellow', '  ! produced by a run of another version of the source than the submitted one'));
+    }
+  }
+  lines.push(
+    c('dim', '  Note: self-reported by the editor of the student, outside the proof. It does not change the verdict.')
+  );
+  return lines.join('\n');
 }
 
 /**
@@ -1353,6 +1428,7 @@ ${c('bold', 'typedcode-verify')} - Verify TypedCode proof files
 ${c('cyan', 'Usage:')}
   typedcode-verify <file.json|file.zip>... [--mode <fast|audit|full>]
                    [--exam-package <file.tcexam>] [--submitted-at <ISO>]
+                   [--class-package <file.tcclass>]
                    [--require-anchor-density] [--require-root-anchor]
                    [--require-signed-checkpoints] [--require-final-anchor]
                    [--allow-staging-keys] [--allow-beta-keys]
@@ -1378,6 +1454,14 @@ ${c('cyan', 'Options:')}
                    Without it, only the self-contained exam root binding is checked.
   --submitted-at   Exam mode: submission timestamp (ISO 8601, e.g. Moodle submit time)
                    to evaluate the [releaseTime, deadline] time-box.
+  --class-package  Class / assignment mode (ADR-0715, #1258): the original class package
+                   (.tcclass) handed out to the students. For every proof, compares the
+                   materials the export ZIP lists in attachments.json (names, sizes,
+                   SHA-256) with the package and prints "--- Class materials ---":
+                   match / mismatch / unlisted / problem-mismatch / not-applicable /
+                   unidentified, plus the run outputs in outputs/ and whether they came
+                   from the submitted source. The list is self-reported by the editor
+                   and not covered by the proof: advisory, never affects the exit code.
   --require-anchor-density
                    Fail (exit 1) when signed checkpoints are too sparse for the claimed
                    session (ADR-0016) — e.g. a single end checkpoint anchoring a long
@@ -1448,8 +1532,9 @@ ${c('cyan', 'Options:')}
                    It contains the search terms and replacement texts the author entered, so
                    do not share the file outside the course. checkpointReceipts carries between
                    which two signed checkpoints each range of events was recorded (all ranges;
-                   the text output lists only the longest ones). Advisory — never affects the
-                   exit code.
+                   the text output lists only the longest ones). With --class-package,
+                   classMaterials carries the comparison of the materials. Advisory — never
+                   affects the exit code.
   --analysis-bundle
                    Write the Tier A analysis bundle (ADR-0024) for every proof:
                    content-free { processSummary, analysis, assurance } with NO
@@ -1482,6 +1567,7 @@ ${c('cyan', 'Examples:')}
   typedcode-verify my-code.zip --mode fast
   typedcode-verify ALL_TC.zip --exam-package p1.tcexam
   typedcode-verify ALL_TC.zip --exam-package p1.tcexam --submitted-at 2026-06-06T01:00:00Z
+  typedcode-verify ALL_TC.zip --class-package week-5.tcclass
   typedcode-verify proof.json --analyzer ./my-analyzer.mjs --analysis-json out.json
 
 ${c('cyan', 'Exit codes:')}
