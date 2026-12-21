@@ -40,6 +40,7 @@ const ROLE_ICONS: Record<string, string> = {
   hint: 'fa-lightbulb',
   solution: 'fa-circle-check',
   cases: 'fa-list-check',
+  material: 'fa-file-import',
   exam: 'fa-file-signature',
   invalid: 'fa-triangle-exclamation',
 };

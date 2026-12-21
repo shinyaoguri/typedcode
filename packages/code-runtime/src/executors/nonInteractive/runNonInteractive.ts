@@ -11,8 +11,11 @@
  *   待たずに結果を確定する。C / C++ も Python も実行系の Worker の terminate で、次の run が作り直す
  *   (どちらも停止ボタンと同じ。C / C++ は #711)
  * - 対話の実行 (ターミナル) の上限は変えない (C / C++ には今も無い)
+ * - 入力ファイル (`inputFiles`。作問画面の教材。#1256) は渡したときだけ executor に渡す。渡さない実行の形は変えない。
+ *   入力ファイルを渡せない言語では、黙って落として走らせず `unsupported` を返す
  */
 
+import { type ExecutionFile, supportsInputFiles } from '../files/executionFiles.js';
 import type { ILanguageExecutor } from '../interfaces/ILanguageExecutor.js';
 // C / C++ は対話の実行と同じ入口を通す: 初期化を 1 つにまとめ、Wasmer は最初の実行まで読まない (#617)
 import { getLazyCExecutor, getLazyCppExecutor } from '../c/LazyClangExecutor.js';
@@ -30,6 +33,11 @@ export interface NonInteractiveRequest {
   code: string;
   /** プログラムに渡す stdin の全体 (渡し切ったら EOF) */
   stdin: string;
+  /**
+   * プログラムが読む入力ファイル (#1256。作問画面の教材)。渡したときだけ executor に渡し、生成物の回収も executor の
+   * 決まりどおりに働く。C / C++ 以外の言語に渡すと、走らせずに `unsupported` を返す
+   */
+  inputFiles?: readonly ExecutionFile[];
 }
 
 /**
@@ -111,6 +119,9 @@ export async function runNonInteractive(
   if (!NON_INTERACTIVE_LANGUAGES.includes(request.language)) {
     return { stdout: '', stderr: '', outcome: 'unsupported', exitCode: null };
   }
+  if (request.inputFiles && !supportsInputFiles(request.language)) {
+    return { stdout: '', stderr: '', outcome: 'unsupported', exitCode: null };
+  }
   const executor = resolveExecutor(request.language);
   if (!executor) return { stdout: '', stderr: '', outcome: 'unsupported', exitCode: null };
   if (signal?.aborted) return { stdout: '', stderr: '', outcome: 'aborted', exitCode: null };
@@ -176,7 +187,11 @@ export async function runNonInteractive(
               cancelTimer = schedule(() => stop('timeout'), timeoutMs);
             },
           },
-          { stdin: request.stdin, showLastValue: false }
+          {
+            stdin: request.stdin,
+            showLastValue: false,
+            ...(request.inputFiles ? { inputFiles: request.inputFiles } : {}),
+          }
         );
         if (settled) return;
         switch (result.outcome) {

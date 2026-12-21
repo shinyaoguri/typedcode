@@ -107,6 +107,10 @@ export type {
   DecodedExamPlaintext,
   ClassPackageSchema,
   ClassPackage,
+  ClassPackageWithMaterialsSchema,
+  ClassPackageWithMaterials,
+  ClassMaterialInput,
+  ClassMaterial,
   ClassPolicy,
   ClassPolicyPreset,
 } from './exam.js';

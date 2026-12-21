@@ -336,3 +336,38 @@ describe('exam definitions', () => {
     });
   });
 });
+
+// 教材ファイル (ADR-0715 / #1256)
+describe('problem definition materials', () => {
+  const BASE = 'format: tc-problem/1\nid: 合計\nstatement: 合計.md\n';
+
+  it('reads the materials list as references', () => {
+    const parsed = parseProblemDefinition(`${BASE}materials: [入力.txt, data/b.bin]\n`);
+    expect(parsed.ok && parsed.value.materials).toEqual(['入力.txt', 'data/b.bin']);
+  });
+
+  it('leaves materials out of a definition that has none or an empty list', () => {
+    const none = parseProblemDefinition(BASE);
+    const empty = parseProblemDefinition(`${BASE}materials: []\n`);
+    expect([none.ok && 'materials' in none.value, empty.ok && 'materials' in empty.value]).toEqual([false, false]);
+  });
+
+  it('rejects a materials value that is not a list of strings', () => {
+    const parsed = parseProblemDefinition(`${BASE}materials: input.txt\n`);
+    expect(!parsed.ok && parsed.issues).toEqual([{ kind: 'invalid-type', key: 'materials', expected: 'string-list' }]);
+  });
+
+  it('writes appended materials in flow style so that they read back', () => {
+    const text = textOf(updateProblemDefinitionText(BASE, { materials: ['入力.txt'] }));
+    const parsed = parseProblemDefinition(text);
+    expect([text.endsWith('materials: [入力.txt]\n'), parsed.ok && parsed.value.materials]).toEqual([
+      true,
+      ['入力.txt'],
+    ]);
+  });
+
+  it('removes the key when the materials become empty', () => {
+    const text = textOf(updateProblemDefinitionText(`${BASE}materials: [入力.txt]\n`, { materials: [] }));
+    expect(text).toBe(BASE);
+  });
+});

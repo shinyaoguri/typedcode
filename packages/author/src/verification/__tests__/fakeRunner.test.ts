@@ -54,3 +54,32 @@ describe('createFakeVerificationRunner', () => {
     ]);
   });
 });
+
+describe('createFakeVerificationRunner input files (#1256)', () => {
+  const input = { path: 'input.txt', bytes: new TextEncoder().encode('60\n') };
+
+  it('echoes the named input file as stdout when it is given', async () => {
+    const fake = createFakeVerificationRunner([{ filename: 'a.c', stdoutFromInputFile: 'input.txt' }]);
+    expect(await fake.run({ ...request('a.c', ''), inputFiles: [input] })).toEqual({
+      stdout: '60\n',
+      stderr: '',
+      outcome: 'success',
+      exitCode: 0,
+    });
+  });
+
+  it('fails like a program that cannot open the file when the named input file is not given', async () => {
+    const fake = createFakeVerificationRunner([{ filename: 'a.c', stdoutFromInputFile: 'input.txt' }]);
+    expect((await fake.run(request('a.c', ''))).outcome).toBe('runtime-error');
+  });
+
+  it('records the input file names only for calls that were given input files', async () => {
+    const fake = createFakeVerificationRunner([{ filename: 'a.c' }]);
+    await fake.run({ ...request('a.c', '1'), inputFiles: [input] });
+    await fake.run(request('a.c', '2'));
+    expect(fake.calls()).toEqual([
+      { filename: 'a.c', stdin: '1', inputFiles: ['input.txt'] },
+      { filename: 'a.c', stdin: '2' },
+    ]);
+  });
+});

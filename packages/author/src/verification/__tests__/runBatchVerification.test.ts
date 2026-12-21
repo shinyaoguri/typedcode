@@ -196,3 +196,27 @@ describe('runBatchVerification abort', () => {
     expect({ aborted: result.aborted, cells: result.cells.length, runs }).toEqual({ aborted: true, cells: 0, runs: 1 });
   });
 });
+
+describe('runBatchVerification input files (#1256)', () => {
+  const INPUT = { path: 'input.txt', bytes: new TextEncoder().encode('10\n') };
+
+  it('hands the given input files to every cell', async () => {
+    const requests: NonInteractiveRequest[] = [];
+    const run: NonInteractiveRunner = async (request) => {
+      requests.push(request);
+      return fakeProgram(request);
+    };
+    await runBatchVerification(solutions, cases, { run, inputFiles: [INPUT] });
+    expect(requests.map((request) => request.inputFiles)).toEqual([[INPUT], [INPUT], [INPUT], [INPUT]]);
+  });
+
+  it('hands no input files when none are given', async () => {
+    const requests: NonInteractiveRequest[] = [];
+    const run: NonInteractiveRunner = async (request) => {
+      requests.push(request);
+      return fakeProgram(request);
+    };
+    await runBatchVerification(solutions, cases, { run });
+    expect(requests.some((request) => 'inputFiles' in request)).toBe(false);
+  });
+});

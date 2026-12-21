@@ -538,6 +538,59 @@ describe('ResultPanel exam binding card — SEB row (#1053)', () => {
   });
 });
 
+describe('ResultPanel exam binding card — package check rows after switching proofs (#1268)', () => {
+  // 既定値と見分けられるよう、照合の結果は FAIL 側の値にしておく
+  const checkedBinding: ExamBindingVerificationResult = {
+    valid: false,
+    packageSignatureValid: true,
+    packageHashMatches: true,
+    rootMatches: true,
+    problemContentHashMatches: true,
+    identifiersMatch: true,
+    timeBox: null,
+    starter: { status: 'mismatch', reason: 'r' },
+    language: { status: 'not-allowed', reason: 'r' },
+    reason: 'r',
+  };
+
+  function examProof(binding?: ExamBindingVerificationResult): Partial<ResultData> {
+    return {
+      examBinding: {
+        examId: 'exam-1',
+        problemId: 'p1',
+        variant: null,
+        rootValid: true,
+        packageProvided: binding !== undefined,
+        ...(binding ? { binding } : {}),
+      },
+    };
+  }
+
+  function checkAttributes(): { starter: string | null; language: string | null } {
+    return {
+      starter: document.getElementById('exam-starter-row')!.getAttribute('data-starter'),
+      language: document.getElementById('exam-language-row')!.getAttribute('data-language-check'),
+    };
+  }
+
+  it.each<[string, Partial<ResultData>]>([
+    ['an exam proof not checked against a problem package', examProof()],
+    ['a proof without an exam binding', {}],
+  ])('drops the starter and language statuses of the previous proof when the next one is %s', (_label, next) => {
+    panel.render(resultData(examProof(checkedBinding)));
+    panel.render(resultData(next));
+    expect(checkAttributes()).toEqual({ starter: null, language: null });
+  });
+
+  it('restores the starter and language statuses when the checked proof is shown again', () => {
+    panel.render(resultData(examProof(checkedBinding)));
+    panel.render(resultData(examProof()));
+    panel.render(resultData());
+    panel.render(resultData(examProof(checkedBinding)));
+    expect(checkAttributes()).toEqual({ starter: 'mismatch', language: 'not-allowed' });
+  });
+});
+
 describe('ResultPanel verdict while no verdict is shown', () => {
   const transitions: Array<[string, (p: ResultPanel) => void]> = [
     ['another file starts verifying', (p) => p.startProgress('other_proof.json')],

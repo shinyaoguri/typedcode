@@ -204,3 +204,32 @@ describe('copyProblem', () => {
     expect(fs.readFile('最大値.problem.yaml')).toBeUndefined();
   });
 });
+
+// 教材ファイル (ADR-0715 / #1256)
+describe('copyProblem with materials', () => {
+  const BINARY = Uint8Array.from([0, 255, 0xc3, 0x28, 10]);
+
+  it('copies a binary material byte for byte to the same relative path', async () => {
+    const source = memoryReader({
+      '合計.problem.yaml': 'format: tc-problem/1\nid: 合計\nstatement: 合計.md\nmaterials: [教材/data.bin]\n',
+      '合計.md': '# 合計\n',
+      '教材/data.bin': BINARY,
+    });
+    const fs = new FakeFileSystem('コピー先');
+    const result = await copyProblem(source, '合計.problem.yaml', new MaterialFolder(fs.root()));
+    expect([result.status, fs.readBytes('教材/data.bin')]).toEqual(['copied', BINARY]);
+  });
+
+  it('reports a missing material and writes nothing', async () => {
+    const source = memoryReader({
+      '合計.problem.yaml': 'format: tc-problem/1\nid: 合計\nstatement: 合計.md\nmaterials: [無い.txt]\n',
+      '合計.md': '# 合計\n',
+    });
+    const fs = new FakeFileSystem('コピー先');
+    const result = await copyProblem(source, '合計.problem.yaml', new MaterialFolder(fs.root()));
+    expect([result, fs.snapshot()]).toEqual([
+      { status: 'source-invalid', issues: [{ kind: 'missing-file', problem: '合計.problem.yaml', path: '無い.txt' }] },
+      {},
+    ]);
+  });
+});

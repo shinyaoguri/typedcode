@@ -465,12 +465,12 @@ npm run test:dist  # build 済みの dist/cli.js を素の node で叩く smoke 
 ```
 src/
 ├── cli.ts         # CLI エントリポイント
+├── verifyInput.ts # 入力 1 つの読み込み・検証・表示
 ├── args.ts        # 引数・フラグの解析と検証 (純関数)
-├── verify.ts      # 検証ロジック (shared を呼ぶ薄いラッパ)
+├── verify.ts      # 検証ロジック (@typedcode/verifier を呼ぶ薄いラッパ)
 ├── analyzers.ts   # 外部 Analyzer の読み込みと契約バリデーション
 ├── output.ts      # 結果の整形
-├── progress.ts    # 進捗表示
-└── zip.ts         # ZIP ファイル処理
+└── progress.ts    # 進捗表示
 ```
 
 ## 動作要件

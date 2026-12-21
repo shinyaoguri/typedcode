@@ -31,11 +31,14 @@ const FILES: Record<string, string> = {
   'max.cases.yaml': CASES,
 };
 
-async function setup(files: Record<string, string> = FILES) {
+async function setup(files: Record<string, string | Uint8Array> = FILES) {
   const fs = new FakeFileSystem('教材', files);
   const workspace = new AuthorWorkspace(new MaterialFolder(fs.root()));
   await workspace.refresh();
-  const source: VerificationSource = { readText: (path) => workspace.readCurrentText(path) };
+  const source: VerificationSource = {
+    readText: (path) => workspace.readCurrentText(path),
+    readBytes: (path) => workspace.readCurrentBytes(path),
+  };
   return { fs, workspace, source };
 }
 
@@ -140,6 +143,7 @@ describe('collectVerificationTargets', () => {
         if (path === 'max.cases.yaml') throw new Error('locked');
         return 'x';
       },
+      readBytes: async () => new Uint8Array(),
     };
     const targets = await collectVerificationTargets(problemOf(workspace), failing);
     expect(!targets.ok && targets.reason.kind === 'read-failed' && targets.reason.path).toBe('max.cases.yaml');
@@ -149,5 +153,55 @@ describe('collectVerificationTargets', () => {
     const { workspace, source } = await setup({ ...FILES, '壊れた.problem.yaml': 'format: tc-problem/99\n' });
     const targets = await collectVerificationTargets(problemOf(workspace, '壊れた.problem.yaml'), source);
     expect(!targets.ok && targets.reason).toEqual({ kind: 'problem-invalid', path: '壊れた.problem.yaml' });
+  });
+});
+
+// 教材ファイル (ADR-0715 / #1256)
+describe('collectVerificationTargets with materials', () => {
+  const INPUT = new TextEncoder().encode('10\n20\n30\n');
+  const withMaterials = (materials: string, files: Record<string, string | Uint8Array> = {}) => ({
+    ...FILES,
+    'max.problem.yaml': FILES['max.problem.yaml']!.replace('cases:', `materials: ${materials}\ncases:`),
+    ...files,
+  });
+
+  it('hands the materials as input files named like in the package', async () => {
+    const { workspace, source } = await setup(withMaterials('[教材/input.txt]', { '教材/input.txt': INPUT }));
+    const targets = await collectVerificationTargets(problemOf(workspace), source);
+    expect(targets.ok && targets.inputFiles).toEqual([{ path: 'input.txt', bytes: INPUT }]);
+  });
+
+  it('hands no input files for a problem without materials', async () => {
+    const { workspace, source } = await setup();
+    const targets = await collectVerificationTargets(problemOf(workspace), source);
+    expect(targets.ok && 'inputFiles' in targets).toBe(false);
+  });
+
+  it('does not run when a material is missing', async () => {
+    const { workspace, source } = await setup(withMaterials('[無い.txt]'));
+    const targets = await collectVerificationTargets(problemOf(workspace), source);
+    expect(!targets.ok && targets.reason).toEqual({ kind: 'missing-file', path: '無い.txt' });
+  });
+
+  it('does not run when a material breaks the package rules, naming the file', async () => {
+    const { workspace, source } = await setup(withMaterials('[教材/main.c]', { '教材/main.c': INPUT }));
+    const targets = await collectVerificationTargets(problemOf(workspace), source);
+    expect(!targets.ok && targets.reason).toEqual({
+      kind: 'material-invalid',
+      reason: 'reserved-name',
+      path: '教材/main.c',
+    });
+  });
+
+  it('does not run when a material cannot be read', async () => {
+    const { workspace, source } = await setup(withMaterials('[教材/input.txt]', { '教材/input.txt': INPUT }));
+    const failing: VerificationSource = {
+      ...source,
+      readBytes: async () => {
+        throw new Error('locked');
+      },
+    };
+    const targets = await collectVerificationTargets(problemOf(workspace), failing);
+    expect(!targets.ok && targets.reason.kind === 'read-failed' && targets.reason.path).toBe('教材/input.txt');
   });
 });

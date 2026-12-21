@@ -15,8 +15,24 @@
  */
 
 interface FakeFile {
+  /** 中身のテキスト (バイト列で書いたものは UTF-8 として読んだもの) */
   text: string;
+  /** バイト列で書いたときの中身 (教材ファイル。#1256)。無ければ `text` の UTF-8 */
+  bytes?: Uint8Array;
   lastModified: number;
+}
+
+/** 書いた中身を表の形にする (テキストだけならテキストのまま) */
+function fakeFile(parts: readonly (string | Uint8Array)[], lastModified: number): FakeFile {
+  if (parts.every((part) => typeof part === 'string')) return { text: parts.join(''), lastModified };
+  const chunks = parts.map((part) => (typeof part === 'string' ? new TextEncoder().encode(part) : part));
+  const bytes = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { text: new TextDecoder().decode(bytes), bytes, lastModified };
 }
 
 export type WriteStage = 'createWritable' | 'write' | 'close';
@@ -51,16 +67,16 @@ export class FakeFileSystem {
 
   constructor(
     readonly rootName: string,
-    files: Record<string, string> = {}
+    files: Record<string, string | Uint8Array> = {}
   ) {
-    for (const [path, text] of Object.entries(files)) this.writeExternally(path, text);
+    for (const [path, content] of Object.entries(files)) this.writeExternally(path, content);
   }
 
-  /** 外部 (別のエディタ・同期ソフト) での書き込み。`lastModified` が進む */
-  writeExternally(path: string, text: string): void {
+  /** 外部 (別のエディタ・同期ソフト) での書き込み。`lastModified` が進む。中身はテキストかバイト列 */
+  writeExternally(path: string, content: string | Uint8Array): void {
     const parts = path.split('/');
     for (let i = 1; i < parts.length; i++) this.folders.add(parts.slice(0, i).join('/'));
-    this.files.set(path, { text, lastModified: ++this.clock });
+    this.files.set(path, fakeFile([content], ++this.clock));
   }
 
   /** 内容を変えずに `lastModified` だけ進める (外部での変更の代役) */
@@ -82,6 +98,13 @@ export class FakeFileSystem {
 
   readFile(path: string): string | undefined {
     return this.files.get(path)?.text;
+  }
+
+  /** 中身をバイト列で読む (テキストで書いたものは UTF-8)。無ければ undefined */
+  readBytes(path: string): Uint8Array | undefined {
+    const entry = this.files.get(path);
+    if (!entry) return undefined;
+    return entry.bytes ?? new TextEncoder().encode(entry.text);
   }
 
   lastModifiedOf(path: string): number | undefined {
@@ -186,7 +209,9 @@ export class FakeFileSystem {
         fs.access();
         const entry = fs.files.get(path);
         if (!entry) throw domError('NotFoundError', `${path} not found`);
-        return new File([entry.text], name, { lastModified: entry.lastModified });
+        return new File([entry.bytes ? new Uint8Array(entry.bytes) : entry.text], name, {
+          lastModified: entry.lastModified,
+        });
       },
       async createWritable() {
         fs.access();
@@ -195,24 +220,24 @@ export class FakeFileSystem {
           if (error) throw error;
         };
         fail('createWritable');
-        let buffer = '';
+        let buffer: (string | Uint8Array)[] = [];
         let open = true;
         return {
-          async write(data: string) {
+          async write(data: string | Uint8Array) {
             fs.access();
             fail('write');
-            buffer += data;
+            buffer.push(data);
           },
           async close() {
             fs.access();
             fail('close');
             if (!open) throw new TypeError('stream is closed');
             open = false;
-            fs.files.set(path, { text: buffer, lastModified: ++fs.clock });
+            fs.files.set(path, fakeFile(buffer, ++fs.clock));
           },
           async abort() {
             open = false;
-            buffer = '';
+            buffer = [];
           },
         };
       },

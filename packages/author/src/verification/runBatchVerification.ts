@@ -8,6 +8,7 @@
  * ケースの型は教材フォルダの読み込み (`workspace/`) とは独立に、ここで要る分だけ持つ。
  */
 
+import type { ExecutionFile } from '@typedcode/code-runtime/files';
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import { DEFAULT_OUTPUT_MATCH_MODE, type OutputMatchMode, outputsMatch } from './compareOutput.js';
 
@@ -68,6 +69,8 @@ export interface BatchVerificationOptions {
   signal?: AbortSignal;
   /** セルが 1 つ終わるたびに呼ぶ */
   onCell?: (cell: VerificationCell) => void;
+  /** プログラムが読む入力ファイル (問題の教材。#1256)。渡したときだけ、どのセルの実行にも渡す */
+  inputFiles?: readonly ExecutionFile[];
 }
 
 /** 解答例 × ケースを順に走らせ、セルごとの判定を返す */
@@ -76,7 +79,7 @@ export async function runBatchVerification(
   cases: readonly VerificationCase[],
   options: BatchVerificationOptions
 ): Promise<BatchVerificationResult> {
-  const { run, signal, onCell } = options;
+  const { run, signal, onCell, inputFiles } = options;
   const cells: VerificationCell[] = [];
 
   for (const [solutionIndex, solution] of solutions.entries()) {
@@ -84,7 +87,13 @@ export async function runBatchVerification(
       if (signal?.aborted) return { cells, aborted: true };
 
       const result = await run(
-        { language: solution.language, filename: solution.filename, code: solution.code, stdin: testCase.stdin },
+        {
+          language: solution.language,
+          filename: solution.filename,
+          code: solution.code,
+          stdin: testCase.stdin,
+          ...(inputFiles ? { inputFiles } : {}),
+        },
         signal ? { signal } : {}
       );
       // 実行中に中止された (または入口の外から止められた) ケースは結果に入れない

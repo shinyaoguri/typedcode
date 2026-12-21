@@ -3,7 +3,7 @@
  * 言語に応じたExecutorの選択、実行、中断を管理
  */
 
-import type { ExecutionFile, OutputFileIssue } from '../executors/files/executionFiles.js';
+import { type ExecutionFile, type OutputFileIssue, supportsInputFiles } from '../executors/files/executionFiles.js';
 import type {
   ExecutionCallbacks,
   ExecutionOptions,
@@ -61,13 +61,9 @@ export function supportsProgramArgs(language: string): boolean {
   return ARGS_LANGUAGES.includes(language);
 }
 
-/** 入力ファイル (#992) を渡せる言語。ほかの言語では渡さず、その旨をターミナルに出す */
-export const INPUT_FILES_LANGUAGES: readonly string[] = ['c', 'cpp'];
-
-/** 言語が入力ファイルを受け取り、生成物を返せるか (#992) */
-export function supportsInputFiles(language: string): boolean {
-  return INPUT_FILES_LANGUAGES.includes(language);
-}
+// 入力ファイル (#992) を渡せる言語。ほかの言語では渡さず、その旨をターミナルに出す。正本は `executionFiles.ts`
+// (非対話の実行も同じ言語に絞るため。#1256)
+export { INPUT_FILES_LANGUAGES, supportsInputFiles } from '../executors/files/executionFiles.js';
 
 /** 複数のソースをまとめてコンパイルできる言語 (#713。C だけ。C++ は対象外)。ほかの言語では渡さず、その旨をターミナルに出す */
 export const PROGRAM_SOURCES_LANGUAGES: readonly string[] = ['c'];

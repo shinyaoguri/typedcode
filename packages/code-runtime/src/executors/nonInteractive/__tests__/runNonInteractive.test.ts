@@ -197,6 +197,26 @@ describe('runNonInteractive', () => {
   });
 });
 
+describe('runNonInteractive input files (#1256)', () => {
+  const INPUT = { path: 'input.txt', bytes: new TextEncoder().encode('10\n20\n30\n') };
+
+  it('hands the given input files to the executor next to the stdin', async () => {
+    const { executor, run } = setup();
+
+    await run(request({ stdin: '3\n', inputFiles: [INPUT] }));
+
+    expect(executor.runs[0]?.options).toEqual({ stdin: '3\n', showLastValue: false, inputFiles: [INPUT] });
+  });
+
+  it('returns unsupported without running anything when input files are given for Python', async () => {
+    const { executor, run } = setup();
+
+    const result = await run(request({ language: 'python', filename: 'main.py', inputFiles: [INPUT] }));
+
+    expect({ outcome: result.outcome, runs: executor.runs.length }).toEqual({ outcome: 'unsupported', runs: 0 });
+  });
+});
+
 describe('runNonInteractive time limit', () => {
   it('stops a program that exceeds the time limit and reports a timeout with the output so far', async () => {
     const { executor, clock, run } = setup({ stdout: () => ['partial\n'], hang: true });

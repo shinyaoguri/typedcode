@@ -9,6 +9,7 @@
  * IndexedDB にも記録しない。
  */
 
+import type { ExecutionFile } from '@typedcode/code-runtime/files';
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import type { OutputMatchMode } from './compareOutput.js';
 import {
@@ -117,7 +118,13 @@ export async function runVerificationTable(
   table: VerificationTable,
   solutions: readonly VerificationSolution[],
   cases: readonly VerificationCase[],
-  options: { run: NonInteractiveRunner; signal?: AbortSignal; onChange: (table: VerificationTable) => void }
+  options: {
+    run: NonInteractiveRunner;
+    signal?: AbortSignal;
+    onChange: (table: VerificationTable) => void;
+    /** 問題の教材 (#1256)。渡したときだけ、どのセルの実行にも入力ファイルとして渡す */
+    inputFiles?: readonly ExecutionFile[];
+  }
 ): Promise<VerificationTable> {
   let current = startTable(table);
   options.onChange(current);
@@ -126,6 +133,7 @@ export async function runVerificationTable(
     const result = await runBatchVerification(solutions, cases, {
       run: options.run,
       ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.inputFiles ? { inputFiles: options.inputFiles } : {}),
       onCell: (cell) => {
         current = applyCellResult(current, cell);
         options.onChange(current);

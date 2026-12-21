@@ -7,6 +7,8 @@
 export interface WorkspaceReader {
   /** ファイルの内容をテキストで読む。無い・読めないときは reject する。 */
   readText(path: string): Promise<string>;
+  /** ファイルの中身をバイト列のまま読む (教材ファイル。#1256)。無い・読めないときは reject する。 */
+  readBytes(path: string): Promise<Uint8Array>;
   /** ファイルがあるか。 */
   exists(path: string): Promise<boolean>;
 }
