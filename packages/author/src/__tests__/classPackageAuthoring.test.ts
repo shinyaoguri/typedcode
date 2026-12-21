@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseClassPackage, type ExamBundleProblem } from '@typedcode/shared';
+import { ClassMaterialsError, parseClassPackage, readClassPackage, type ExamBundleProblem } from '@typedcode/shared';
 import { buildClassPackage } from '../classPackageAuthoring.js';
 
 function sampleProblems(): ExamBundleProblem[] {
@@ -81,5 +81,96 @@ describe('buildClassPackage', () => {
   it('writes no policy when none is given (a package that opens with the entry capabilities)', () => {
     const out = buildClassPackage({ classId: 'x', problems: sampleProblems(), languages: ['c'] });
     expect(JSON.parse(out)).not.toHaveProperty('policy');
+  });
+});
+
+// 教材ファイル (ADR-0715 / #1256)
+describe('buildClassPackage with materials', () => {
+  const INPUT = new TextEncoder().encode('10\n20\n30\n');
+
+  // 教材を足す前 (8f777c5) の buildClassPackage の出力。教材の無い配布物は 1 バイトも変えない (受け入れ条件 2)
+  const BEFORE_1256 = [
+    '{',
+    '  "schema": "tcclass/1",',
+    '  "classId": "c",',
+    '  "allowed": {',
+    '    "languages": [',
+    '      "c"',
+    '    ]',
+    '  },',
+    '  "policy": {',
+    '    "screenshots": true,',
+    '    "fullscreenTracking": true,',
+    '    "preExportBestEffort": true',
+    '  },',
+    '  "bundle": {',
+    '    "problems": [',
+    '      {',
+    '        "problemId": "合計",',
+    '        "statement": "# 合計\\n"',
+    '      }',
+    '    ],',
+    '    "schema": "tcexam-exam/1"',
+    '  }',
+    '}',
+  ].join('\n');
+  const POLICY = { screenshots: true, fullscreenTracking: true, preExportBestEffort: true };
+
+  it('writes exactly the bytes it wrote before materials existed when there are none', () => {
+    const problems = [{ problemId: '合計', statement: '# 合計\n' }];
+    expect([
+      buildClassPackage({ classId: 'c', problems, languages: ['c'], policy: POLICY }),
+      buildClassPackage({ classId: 'c', problems, languages: ['c'], policy: POLICY, materials: [] }),
+    ]).toEqual([BEFORE_1256, BEFORE_1256]);
+  });
+
+  it('writes a tcclass/2 whose materials read back to the same bytes', () => {
+    const out = buildClassPackage({
+      classId: 'x',
+      problems: sampleProblems(),
+      languages: ['c'],
+      materials: [{ problemId: 'p1', path: 'input.txt', bytes: INPUT }],
+    });
+    const read = readClassPackage(JSON.parse(out));
+    expect(read.ok && read.package.schema === 'tcclass/2' && read.package.materials.map((m) => m.bytes)).toEqual([
+      INPUT,
+    ]);
+  });
+
+  it('refuses materials on a problem whose language is not C or C++', () => {
+    const problems: ExamBundleProblem[] = [
+      { problemId: 'p1', statement: 'x', starter: { filename: 'p1.py', language: 'python', content: 'print()\n' } },
+    ];
+    expect(() =>
+      buildClassPackage({
+        classId: 'x',
+        problems,
+        languages: ['python'],
+        materials: [{ problemId: 'p1', path: 'input.txt', bytes: INPUT }],
+      })
+    ).toThrow(/language "python"/);
+  });
+
+  it('decides the language of a problem without starter code by the first allowed language', () => {
+    const write = (languages: string[]) =>
+      buildClassPackage({
+        classId: 'x',
+        problems: [{ problemId: 'p2', statement: 'x' }],
+        languages,
+        materials: [{ problemId: 'p2', path: 'input.txt', bytes: INPUT }],
+      });
+    expect(() => write(['python', 'c'])).toThrow();
+    expect(JSON.parse(write(['cpp'])).schema).toBe('tcclass/2');
+  });
+
+  it('refuses a material that breaks the package rules', () => {
+    expect(() =>
+      buildClassPackage({
+        classId: 'x',
+        problems: sampleProblems(),
+        languages: ['c'],
+        materials: [{ problemId: 'p1', path: 'output/x.txt', bytes: INPUT }],
+      })
+    ).toThrow(ClassMaterialsError);
   });
 });

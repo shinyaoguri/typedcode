@@ -62,11 +62,35 @@ export type { ExamStarterCheck, ExamStarterMatchResult, ExamStarterEventLike } f
 
 export {
   CLASS_PACKAGE_SCHEMA,
+  CLASS_PACKAGE_WITH_MATERIALS_SCHEMA,
+  MAX_CLASS_MATERIALS_TOTAL_BYTES,
   parseClassPackage,
+  readClassPackage,
+  checkClassMaterials,
+  ClassMaterialsError,
   parseClassPolicy,
   CLASS_POLICY_PRESETS,
   encodeClassPackage,
 } from './classPackage.js';
+export type {
+  ClassMaterialEntry,
+  ClassMaterialIssue,
+  ClassMaterialIssueCode,
+  ClassPackageInput,
+  ClassPackageReadResult,
+} from './classPackage.js';
+
+// プログラムに渡す入力ファイルの規則 (#992 / #1256)。code-runtime は `@typedcode/shared/input-files` から読む
+export {
+  checkInputFiles,
+  foldPath,
+  normalizeInputPath,
+  RESERVED_INPUT_NAMES,
+  RESERVED_OUTPUT_DIR,
+  INPUT_FILE_ISSUE_CODES,
+  MAX_INPUT_FILES,
+} from './inputFiles.js';
+export type { InputFileIssue, InputFileIssueCode, InputFileEntry } from './inputFiles.js';
 
 export type {
   ExamDecryptResult,

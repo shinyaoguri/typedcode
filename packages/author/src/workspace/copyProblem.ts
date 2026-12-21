@@ -1,10 +1,11 @@
 /**
  * 問題を参照ファイルごと別の教材フォルダへコピーする (#817 / ADR-0051 Decision 8、system-spec §4.10)。
  *
- * - コピーするのは問題定義と、それが参照するファイル (本文・初期コード・ヒント・解答例・ケース)。
+ * - コピーするのは問題定義と、それが参照するファイル (本文・初期コード・ヒント・解答例・ケース・教材)。
  *   **コピー元の根からの相対パスをそのままコピー先のパスに使う** (定義の中の参照を書き換えずに済む)。
  *   他の問題と共有しているファイルもコピーする。同じパスは 1 度だけ書く
- * - 中身は 1 文字も変えない (問題定義の `id`・コメント・未知のキーを保つ。ケースも parse した値ではなくテキストを写す)
+ * - 中身は 1 文字も変えない (問題定義の `id`・コメント・未知のキーを保つ。ケースも parse した値ではなくテキストを写す)。
+ *   教材 (#1256) はテキストとは限らないので、バイト列のまま写す (ほかの役割と同じファイルでも、バイト列を優先する)
  * - **調べてから書く**: コピー元の欠損・誤り (定義が読めない・参照が解決できない・参照先が無い) は全部集めて
  *   返し、何も書かない。コピー先に同じパスのファイルが 1 つでもあれば、衝突したパスを全部返して何も書かない
  * - 書き込みの途中で失敗したら (権限の取り消しなど) そこで止め、書けたパスと失敗した結果を返す。
@@ -24,8 +25,8 @@ import type { WorkspaceReader } from './reader.js';
 /** コピー先に要るもの。`MaterialFolder` が構造的に満たす。パスは根からの相対 POSIX パス */
 export interface CopyDestination {
   exists(path: string): Promise<boolean>;
-  /** 新しいファイルを作る。同じパスにファイルが在れば書かずに `conflict` を返す */
-  createFile(path: string, text: string): Promise<FolderWriteResult>;
+  /** 新しいファイルを作る。同じパスにファイルが在れば書かずに `conflict` を返す。教材はバイト列で渡す */
+  createFile(path: string, content: string | Uint8Array): Promise<FolderWriteResult>;
 }
 
 /** 書けなかった 1 件 (`createFile` が `saved` 以外を返した、またはコピー先を調べられなかった) */
@@ -58,18 +59,22 @@ export async function copyProblem(
   }
 
   const definition = parsed.value;
+  const materials = definition.materials ?? [];
   const references = [
     definition.statement,
     ...(definition.starter !== undefined ? [definition.starter] : []),
     ...definition.hints,
     ...definition.solutions,
     ...(definition.cases !== undefined ? [definition.cases] : []),
+    ...materials,
   ];
   const referencePaths = new Set<string>();
-  for (const reference of references) {
+  const bytePaths = new Set<string>();
+  for (const [index, reference] of references.entries()) {
     const resolved = resolveWorkspaceReference(problemPath, reference);
     if (resolved.ok) {
       if (resolved.path !== problemPath) referencePaths.add(resolved.path);
+      if (index >= references.length - materials.length) bytePaths.add(resolved.path);
       continue;
     }
     issues.push({
@@ -82,9 +87,11 @@ export async function copyProblem(
   }
 
   // 問題定義を最後に書く
-  const files: Array<{ path: string; text: string }> = [];
+  const files: Array<{ path: string; text: string | Uint8Array }> = [];
   for (const path of referencePaths) {
-    const text = await readSource(source, path, problemPath, issues);
+    const read = (p: string): Promise<string | Uint8Array> =>
+      bytePaths.has(p) ? source.readBytes(p) : source.readText(p);
+    const text = await readSource(source, path, problemPath, issues, read);
     if (text !== null) files.push({ path, text });
   }
   if (issues.length > 0) return { status: 'source-invalid', issues };
@@ -116,19 +123,23 @@ export async function copyProblem(
   return { status: 'copied', written };
 }
 
-/** コピー元のファイルを読む。無ければ missing-file、読めなければ unreadable-file を足して null。 */
-async function readSource(
+/**
+ * コピー元のファイルを読む (既定はテキスト、`read` を渡せばその読み方)。無ければ missing-file、読めなければ
+ * unreadable-file を足して null。
+ */
+async function readSource<T = string>(
   source: WorkspaceReader,
   path: string,
   problem: string,
-  issues: WorkspaceIssue[]
-): Promise<string | null> {
+  issues: WorkspaceIssue[],
+  read: (path: string) => Promise<T> = (p) => source.readText(p) as Promise<T>
+): Promise<T | null> {
   try {
     if (!(await source.exists(path))) {
       issues.push({ kind: 'missing-file', problem, path });
       return null;
     }
-    return await source.readText(path);
+    return await read(path);
   } catch (error) {
     issues.push({
       kind: 'unreadable-file',

@@ -21,7 +21,7 @@
  * その後の保存で外部の変更を競合として検出できなくなるため。
  */
 
-import type { ExamBundleProblem } from '@typedcode/shared';
+import type { ClassMaterialInput, ExamBundleProblem } from '@typedcode/shared';
 import {
   createCasesDefinitionText,
   createExamDefinitionText,
@@ -50,16 +50,16 @@ export interface WorkspaceFolder extends WorkspaceReader {
   readonly name: string;
   listFiles(): Promise<string[]>;
   writeText(path: string, text: string, options?: WriteTextOptions): Promise<FolderWriteResult>;
-  createFile(path: string, text?: string): Promise<FolderWriteResult>;
+  createFile(path: string, content?: string | Uint8Array): Promise<FolderWriteResult>;
 }
 
 export const PROBLEM_DEFINITION_SUFFIX = '.problem.yaml';
 export const EXAM_DEFINITION_SUFFIX = '.exam.yaml';
 
-/** 問題定義が参照するファイルの役割。 */
-export type ProblemPartRole = 'statement' | 'starter' | 'hint' | 'solution' | 'cases';
-/** 後から足せる役割 (本文は問題を作るときに決まる)。 */
-export type AddableRole = Exclude<ProblemPartRole, 'statement'>;
+/** 問題定義が参照するファイルの役割。`material` は教材ファイル (ADR-0715 / #1256) */
+export type ProblemPartRole = 'statement' | 'starter' | 'hint' | 'solution' | 'cases' | 'material';
+/** 後から足せる役割 (本文は問題を作るときに決まる。教材は定義に書いて足す: 画面から足す操作はまだ無い)。 */
+export type AddableRole = Exclude<ProblemPartRole, 'statement' | 'material'>;
 export const ADDABLE_ROLES: readonly AddableRole[] = ['starter', 'hint', 'solution', 'cases'];
 
 /** 問題定義の参照 1 つ。 */
@@ -79,7 +79,7 @@ export type IndexedProblem =
       readonly status: 'ok';
       readonly path: string;
       readonly definition: ProblemDefinition;
-      /** 本文・初期コード・ヒント・解答例・ケースの順 */
+      /** 本文・初期コード・ヒント・解答例・ケース・教材の順 */
       readonly parts: readonly ProblemPart[];
     }
   | { readonly status: 'invalid'; readonly path: string; readonly issues: readonly DefinitionIssue[] }
@@ -154,7 +154,13 @@ export type ExamExportResult =
   | { readonly status: 'empty' }
   /** 許可言語が 1 つも無い */
   | { readonly status: 'no-languages' }
-  | { readonly status: 'ok'; readonly exam: ExamDefinition; readonly problems: ExamBundleProblem[] };
+  | {
+      readonly status: 'ok';
+      readonly exam: ExamDefinition;
+      readonly problems: ExamBundleProblem[];
+      /** 教材 (授業の配布物だけ。#1256)。無ければ空 */
+      readonly materials: ClassMaterialInput[];
+    };
 
 export type WorkspaceChange =
   | { readonly kind: 'index' }
@@ -312,6 +318,7 @@ export class AuthorWorkspace {
     for (const hint of definition.hints) parts.push(part('hint', hint));
     for (const solution of definition.solutions) parts.push(part('solution', solution));
     if (definition.cases !== undefined) parts.push(part('cases', definition.cases));
+    for (const material of definition.materials ?? []) parts.push(part('material', material));
     return { status: 'ok', path, definition, parts };
   }
 
@@ -322,12 +329,24 @@ export class AuthorWorkspace {
     return this.folder.readText(path);
   }
 
-  /** 書き出しが読む口 (保存済みの内容だけ)。照合は NFC、在るかは索引で答える */
+  /**
+   * 書き出しが読む口 (保存済みの内容だけ)。照合は NFC、在るかは索引で答える。教材 (バイト列) はフォルダのファイルを
+   * そのまま読む (書き出しは未保存の文書があれば作らないので、保存済みの内容と同じ)
+   */
   reader(): WorkspaceReader {
     return {
       readText: (path) => this.readForIndex(this.actual(path)),
+      readBytes: (path) => this.folder.readBytes(this.actual(path)),
       exists: async (path) => this.listedPath(path) !== undefined,
     };
+  }
+
+  /**
+   * ファイルの今の中身をバイト列で (教材を実行・検証に渡す口。#1256)。未保存の編集がある文書は今のテキストを UTF-8 に
+   * したもの、それ以外はフォルダのファイルのバイト列 (テキストとして開いていても、保存済みなら手を加えない)
+   */
+  readCurrentBytes(path: string): Promise<Uint8Array> {
+    return this.previewReader().readBytes(path);
   }
 
   /**
@@ -348,6 +367,11 @@ export class AuthorWorkspace {
         const actual = this.actual(path);
         const doc = this.docs.get(actual);
         return doc ? doc.text : this.folder.readText(actual);
+      },
+      readBytes: async (path) => {
+        const actual = this.actual(path);
+        const doc = this.docs.get(actual);
+        return doc && doc.text !== doc.savedText ? new TextEncoder().encode(doc.text) : this.folder.readBytes(actual);
       },
       exists: async (path) => this.listedPath(path) !== undefined || this.docs.has(this.actual(path)),
     };
@@ -372,7 +396,7 @@ export class AuthorWorkspace {
     if (!result.ok) return { status: 'invalid', issues: result.issues };
     if (result.problems.length === 0) return { status: 'empty' };
     if (result.exam.languages.length === 0) return { status: 'no-languages' };
-    return { status: 'ok', exam: result.exam, problems: result.problems };
+    return { status: 'ok', exam: result.exam, problems: result.problems, materials: result.materials };
   }
 
   // ==========================================================================

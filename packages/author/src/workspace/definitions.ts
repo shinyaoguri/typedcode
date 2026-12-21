@@ -46,6 +46,11 @@ export interface ProblemDefinition {
   solutions: string[];
   /** テストケース (`*.cases.yaml`) */
   cases?: string;
+  /**
+   * プログラムが読む教材ファイル (配る。ADR-0715 / #1256)。授業の C / C++ の問題だけ。1 件以上のときだけ持つ
+   * (空の列は書かない)。配布物の `path` は参照先の basename
+   */
+  materials?: string[];
 }
 
 /** 教員用の一括検証の比べ方 (§4.10)。既定は `trim`。 */
@@ -132,11 +137,13 @@ export function parseProblemDefinition(text: string): ParseResult<ProblemDefinit
   const hints = fields.stringList('hints', false);
   const solutions = fields.stringList('solutions', false);
   const cases = fields.optionalString('cases', true);
+  const materials = fields.stringList('materials', false);
   if (fields.issues.length > 0) return { ok: false, issues: fields.issues };
   const value: ProblemDefinition = { id: id!, statement: statement!, hints: hints!, solutions: solutions! };
   if (title !== undefined) value.title = title;
   if (starter !== undefined) value.starter = starter;
   if (cases !== undefined) value.cases = cases;
+  if (materials && materials.length > 0) value.materials = materials;
   return { ok: true, value };
 }
 
@@ -226,7 +233,7 @@ export function createExamDefinitionText(definition: ExamDefinition): SerializeR
 // 書き戻し (変えたキーだけ)
 // ============================================================================
 
-/** 問題定義の差分。値が `undefined` のキーは消す (`hints` / `solutions` は空配列でも消す)。 */
+/** 問題定義の差分。値が `undefined` のキーは消す (`hints` / `solutions` / `materials` は空配列でも消す)。 */
 export type ProblemDefinitionPatch = Partial<ProblemDefinition>;
 /** 試験定義の差分。 */
 export type ExamDefinitionPatch = Partial<ExamDefinition>;
@@ -323,11 +330,11 @@ export function updateCasesDefinitionText(
 // 内部
 // ============================================================================
 
-const PROBLEM_KEYS = ['id', 'title', 'statement', 'starter', 'hints', 'solutions', 'cases'] as const;
+const PROBLEM_KEYS = ['id', 'title', 'statement', 'starter', 'hints', 'solutions', 'cases', 'materials'] as const;
 type ProblemKey = (typeof PROBLEM_KEYS)[number];
 const EXAM_KEYS = ['examId', 'kind', 'languages', 'problems'] as const;
 
-/** ファイルに書く値。空の `hints` / `solutions` は書かない (= undefined)。 */
+/** ファイルに書く値。空の `hints` / `solutions` / `materials` は書かない (= undefined)。 */
 function problemKeyValue(definition: ProblemDefinition, key: ProblemKey): unknown {
   const value = definition[key];
   if (Array.isArray(value) && value.length === 0) return undefined;
@@ -345,6 +352,7 @@ function problemExpectation(definition: ProblemDefinition): ProblemDefinition {
   if (definition.title !== undefined) out.title = definition.title;
   if (definition.starter !== undefined) out.starter = definition.starter;
   if (definition.cases !== undefined) out.cases = definition.cases;
+  if (definition.materials && definition.materials.length > 0) out.materials = [...definition.materials];
   return out;
 }
 
@@ -507,7 +515,7 @@ function setKey(doc: Document, map: YAMLMap, key: string, value: unknown): void 
   const pair = findPair(map, key);
   if (!pair) {
     const node = doc.createNode(value);
-    // 新しく書く文字列の列 (hints / solutions / languages) は仕様の例に合わせて flow で書く
+    // 新しく書く文字列の列 (hints / solutions / materials / languages) は仕様の例に合わせて flow で書く
     if (isSeq(node)) node.flow = true;
     map.set(key, node);
     return;

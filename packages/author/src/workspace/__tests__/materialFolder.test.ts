@@ -12,7 +12,9 @@ import { FakeFileSystem } from './fakeDirectoryHandle.js';
 const PROBLEM = '最大値.problem.yaml';
 const NESTED = '過去問/探索.problem.yaml';
 
-function setup(files: Record<string, string> = { [PROBLEM]: 'format: tc-problem/1\n', [NESTED]: 'id: 探索\n' }) {
+function setup(
+  files: Record<string, string | Uint8Array> = { [PROBLEM]: 'format: tc-problem/1\n', [NESTED]: 'id: 探索\n' }
+) {
   const fs = new FakeFileSystem('教材', files);
   return { fs, folder: new MaterialFolder(fs.root()) };
 }
@@ -169,5 +171,27 @@ describe('MaterialFolder write failures', () => {
   it('returns failed for an invalid path instead of throwing', async () => {
     const { folder } = setup();
     expect(await folder.writeText('../outside.md', 'x')).toMatchObject({ status: 'failed' });
+  });
+});
+
+// 教材ファイル (ADR-0715 / #1256)
+describe('MaterialFolder bytes', () => {
+  const BINARY = Uint8Array.from([0, 255, 0xc3, 0x28, 10]);
+
+  it('reads a file as its bytes, unchanged', async () => {
+    const { folder } = setup({ 'data.bin': BINARY });
+    expect(await folder.readBytes('data.bin')).toEqual(BINARY);
+  });
+
+  it('creates a file from bytes, unchanged', async () => {
+    const { fs, folder } = setup({});
+    const result = await folder.createFile('教材/data.bin', BINARY);
+    expect([result.status, fs.readBytes('教材/data.bin')]).toEqual(['saved', BINARY]);
+  });
+
+  it('does not treat a file read as bytes as read for saving (an overwrite still asks)', async () => {
+    const { folder } = setup({ 'data.txt': 'a' });
+    await folder.readBytes('data.txt');
+    expect((await folder.writeText('data.txt', 'b')).status).toBe('conflict');
   });
 });

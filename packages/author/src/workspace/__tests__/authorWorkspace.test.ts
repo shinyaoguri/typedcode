@@ -21,7 +21,7 @@ const TWO_PROBLEMS: Record<string, string> = {
   '中間.exam.yaml': 'format: tc-exam/1\nexamId: m\nkind: exam\nlanguages: [c]\nproblems: [最大値.problem.yaml]\n',
 };
 
-async function setup(files: Record<string, string> = TWO_PROBLEMS) {
+async function setup(files: Record<string, string | Uint8Array> = TWO_PROBLEMS) {
   const fs = new FakeFileSystem('教材', files);
   const folder = new MaterialFolder(fs.root());
   const workspace = new AuthorWorkspace(folder);
@@ -543,5 +543,52 @@ describe('AuthorWorkspace createExam', () => {
   it('rejects a name that cannot be a path', async () => {
     const { workspace } = await setup({});
     expect(await workspace.createExam('.隠し')).toEqual({ ok: false, error: { kind: 'invalid-name', name: '.隠し' } });
+  });
+});
+
+// 教材ファイル (ADR-0715 / #1256)
+describe('AuthorWorkspace materials', () => {
+  const BINARY = Uint8Array.from([0, 255, 10, 13, 128]);
+  const FILES: Record<string, string | Uint8Array> = {
+    '合計.problem.yaml':
+      'format: tc-problem/1\nid: 合計\nstatement: 合計.md\nsolutions: [合計-解答.c]\nmaterials: [教材/data.bin, 無い.txt]\n',
+    '合計.md': '# 合計\n',
+    '合計-解答.c': 'int main(void) { return 0; }\n',
+    '教材/data.bin': BINARY,
+  };
+
+  it('lists the materials as parts after the other references, marking a missing one', async () => {
+    const { workspace } = await setup(FILES);
+    const problem = workspace.problem('合計.problem.yaml');
+    expect(problem?.status === 'ok' && problem.parts.map((part) => [part.role, part.path, part.exists])).toEqual([
+      ['statement', '合計.md', true],
+      ['solution', '合計-解答.c', true],
+      ['material', '教材/data.bin', true],
+      ['material', '無い.txt', false],
+    ]);
+  });
+
+  it('reads a material as its bytes from the folder, unchanged', async () => {
+    const { workspace } = await setup(FILES);
+    expect(await workspace.readCurrentBytes('教材/data.bin')).toEqual(BINARY);
+  });
+
+  it('reads an open material with unsaved edits as the UTF-8 of its current text', async () => {
+    const { workspace } = await setup({ ...FILES, '教材/入力.txt': '1\n' });
+    await workspace.open('教材/入力.txt');
+    workspace.setText('教材/入力.txt', '2\n');
+    expect(new TextDecoder().decode(await workspace.readCurrentBytes('教材/入力.txt'))).toBe('2\n');
+  });
+
+  it('exports the bytes saved in the folder, not a text round trip of them', async () => {
+    const { workspace } = await setup({
+      ...FILES,
+      '合計.problem.yaml': 'format: tc-problem/1\nid: 合計\nstatement: 合計.md\nmaterials: [教材/data.bin]\n',
+      '授業.exam.yaml': 'format: tc-exam/1\nexamId: l\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n',
+    });
+    const bundle = await workspace.buildExamBundle('授業.exam.yaml');
+    expect(bundle.status === 'ok' && bundle.materials).toEqual([
+      { problemId: '合計', path: 'data.bin', bytes: BINARY },
+    ]);
   });
 });

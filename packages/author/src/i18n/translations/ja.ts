@@ -215,7 +215,14 @@ export const ja: TranslationKeys = {
       dirtyLabel: '保存していないファイル',
       failedLabel: '失敗したファイル',
     },
-    roles: { statement: '本文', starter: '初期コード', hint: 'ヒント', solution: '解答例', cases: 'ケース' },
+    roles: {
+      statement: '本文',
+      starter: '初期コード',
+      hint: 'ヒント',
+      solution: '解答例',
+      cases: 'ケース',
+      material: '教材',
+    },
     partWords: { starter: '初期', hint: 'ヒント', solution: '解答' },
     editor: {
       save: '保存',
@@ -226,6 +233,7 @@ export const ja: TranslationKeys = {
       empty: '左のエクスプローラーからファイルを開いてください。',
       unsaved: '未保存',
       runNoFile: '実行するコードのファイルを開いてください。',
+      runMaterialsBlocked: '教材を渡せないため、実行しません。${detail}',
     },
     dialogs: {
       ok: 'OK',
@@ -277,6 +285,19 @@ export const ja: TranslationKeys = {
       unreadableFile: '${problem}: 「${path}」を読み出せません',
       duplicateId: '問題 ID「${id}」が重なっています: ${problems}',
       duplicateFilename: '初期コードのファイル名「${filename}」が重なっています: ${problems}',
+      materialsInExam:
+        '${problem}: 教材（${references}）は試験の配布物（.tcexam）に入れられません。授業（kind: class）で配るか、問題定義から materials を外してください',
+      materialsLanguage:
+        '${problem}: 教材を付けられるのは C / C++ の問題だけです（この問題の言語: ${language}）。教材を外すか、初期コードか許可言語を C / C++ にしてください',
+      invalidMaterial: '${problem}: ${detail}',
+    },
+    materials: {
+      tooLarge:
+        '教材の合計が上限（${limit}）を超えています（いちばん大きいのは「${path}」）。小さくするか、減らしてください',
+      tooMany: '1 つの問題に付けられる教材は ${max} 件までです。減らしてください',
+      duplicate: '教材「${path}」と同じ名前の教材があります（大文字と小文字は区別しません）。名前を変えてください',
+      reserved: '教材「${path}」は実行に使う名前なので使えません。名前を変えてください',
+      invalidName: '教材「${path}」の名前は使えません（${reason}）。名前を変えてください',
     },
     verify: {
       explorerAction: '解答例をテストケースで検証',
@@ -307,6 +328,7 @@ export const ja: TranslationKeys = {
         casesInvalid: 'テストケースのファイル「${path}」を読めません。テキストで開いて直してください。',
         emptyCases: 'テストケースのファイル「${path}」にケースがありません。',
         terminalBusy: 'ターミナルで実行中のため、検証を始めません。実行が終わってからやり直してください。',
+        materialInvalid: '教材を渡せないため、検証できません。${detail}',
       },
       runBlocked: '検証の実行中は、ターミナルで実行できません。',
       detail: {

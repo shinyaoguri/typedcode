@@ -215,7 +215,7 @@ export interface TranslationKeys {
       failedLabel: string;
     };
     /** 問題定義が参照するファイルの役割 */
-    roles: { statement: string; starter: string; hint: string; solution: string; cases: string };
+    roles: { statement: string; starter: string; hint: string; solution: string; cases: string; material: string };
     /** 「追加」で作るファイルの既定の名前に入れる語 */
     partWords: { starter: string; hint: string; solution: string };
     /** タブと分割エディタ (#796) */
@@ -228,6 +228,7 @@ export interface TranslationKeys {
       empty: string;
       unsaved: string;
       runNoFile: string;
+      runMaterialsBlocked: string;
     };
     dialogs: {
       ok: string;
@@ -279,6 +280,17 @@ export interface TranslationKeys {
       unreadableFile: string;
       duplicateId: string;
       duplicateFilename: string;
+      materialsInExam: string;
+      materialsLanguage: string;
+      invalidMaterial: string;
+    };
+    /** 教材ファイル (#1256) が配布物の規則に合わない理由 (書き出し・検証・実行で共通) */
+    materials: {
+      tooLarge: string;
+      tooMany: string;
+      duplicate: string;
+      reserved: string;
+      invalidName: string;
     };
     /** 教員用の一括検証 (#799) */
     verify: {
@@ -310,6 +322,7 @@ export interface TranslationKeys {
         casesInvalid: string;
         emptyCases: string;
         terminalBusy: string;
+        materialInvalid: string;
       };
       runBlocked: string;
       detail: {
