@@ -200,12 +200,21 @@ export interface FakeVerificationEntry {
   stderr?: string;
   exitCode?: number | null;
   hang?: boolean;
+  /** 渡された入力ファイル (教材。#1256) のうち、この名前のものの中身を stdout にする。渡されていなければ runtime-error */
+  stdoutFromInputFile?: string;
+}
+
+/** 偽の入口が呼ばれた 1 回。`inputFiles` は入力ファイル (教材) を渡されたときだけ持つ (名前の並び) */
+export interface FakeVerificationCall {
+  filename: string;
+  stdin: string;
+  inputFiles?: string[];
 }
 
 interface VerifyHookWindow {
   __tcTestAuthorWorkspace?: {
     setFakeVerification(entries: FakeVerificationEntry[] | null): void;
-    fakeVerificationCalls(): { filename: string; stdin: string }[];
+    fakeVerificationCalls(): FakeVerificationCall[];
   };
 }
 
@@ -273,8 +282,8 @@ export async function setFakeVerification(page: Page, entries: FakeVerificationE
   }, entries);
 }
 
-/** 偽物の入口が呼ばれた順の (ファイル名, stdin) */
-export function fakeVerificationCalls(page: Page): Promise<{ filename: string; stdin: string }[]> {
+/** 偽物の入口が呼ばれた順の記録 */
+export function fakeVerificationCalls(page: Page): Promise<FakeVerificationCall[]> {
   return page.evaluate(
     () => (window as unknown as VerifyHookWindow).__tcTestAuthorWorkspace?.fakeVerificationCalls() ?? []
   );
