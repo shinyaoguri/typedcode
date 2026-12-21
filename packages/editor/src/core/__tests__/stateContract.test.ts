@@ -12,6 +12,7 @@ import {
   getAppState,
   setAppState,
   setCapabilityContract,
+  setSebContract,
   type SnapshotSource,
 } from '../stateContract.js';
 import { typeCountingProof } from './fixtures/typeCountingProof.js';
@@ -240,4 +241,20 @@ describe('capability attributes (#645)', () => {
       html.getAttribute('data-cap-pre-export-best-effort'),
     ]).toEqual(['false', 'true', 'false']);
   });
+});
+
+describe('SEB attributes (#1054)', () => {
+  it.each([
+    ['inside', false, 'hidden'],
+    ['outside', true, 'shown'],
+    ['off', true, 'shown'],
+  ] as const)(
+    'writes the SEB mode %s on html, and the page exits as shown only when allowed (%s)',
+    (sebMode, allowsPageExits, pageExits) => {
+      setSebContract(sebMode, allowsPageExits);
+
+      const html = document.documentElement;
+      expect([html.getAttribute('data-seb-mode'), html.getAttribute('data-page-exits')]).toEqual([sebMode, pageExits]);
+    }
+  );
 });

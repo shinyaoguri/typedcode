@@ -70,3 +70,16 @@ export function sealedExamPackageHash(file: SealedExamPackage): string {
       return typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(file));
   }
 }
+
+/**
+ * 受験を Safe Exam Browser (SEB) の中で求めるか (#1054 / ADR-0064)。SEB の指定 (`seb`) を持つのは `exam-package@2` だけで、
+ * `@1` は持てない (読み手が `seb` のキーを拒む)。`seb` は暗号化しない側にあり、出題者の署名で守られる (監督コードの前に読める)。
+ */
+export function sealedExamPackageRequiresSeb(file: SealedExamPackage): boolean {
+  switch (file.specVersion) {
+    case 1:
+      return false;
+    case 2:
+      return file.seb !== null;
+  }
+}

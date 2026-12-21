@@ -6,6 +6,7 @@ import {
   isLegacyWritingEnabled,
   parseProofSpecOverride,
   recordsFindReplace,
+  recordsSebEvidence,
   resolveExamTokenSpec,
   resolveNewTabProofSpec,
 } from '../proofSpec.js';
@@ -47,6 +48,17 @@ describe('recordsFindReplace', () => {
     expect((['legacy', 'typing-proof@1', 'typing-proof@2'] as const).filter(recordsFindReplace)).toEqual([
       'typing-proof@2',
     ]);
+  });
+});
+
+describe('recordsSebEvidence (#1054)', () => {
+  it('is true only for the spec that has the SEB events, which is also the spec of an exam-package@2 tab', () => {
+    expect((['legacy', 'typing-proof@1', 'typing-proof@2'] as const).filter(recordsSebEvidence)).toEqual([
+      'typing-proof@2',
+    ]);
+    expect(recordsSebEvidence(decideNewTabProofSpec({ examPackageFormat: 'exam-package@2', devOverride: null }))).toBe(
+      true
+    );
   });
 });
 

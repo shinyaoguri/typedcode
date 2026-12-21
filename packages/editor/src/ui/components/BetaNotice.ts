@@ -6,22 +6,21 @@
 
 import { createBetaNotice } from '@typedcode/app-ui/beta-notice';
 import { getBuildInfo, isBetaVersion } from '@typedcode/shared';
-import type { EntryPrefix } from '../../core/entryPrefix.js';
 import { t } from '../../i18n/index.js';
 
 /**
  * beta のビルドなら、titlebar の左端 (ロゴとモード表示) の次に印を足して返す。beta でなければ何も足さずに null を返す。
  *
- * @param entryPrefix いまの URL の接頭辞。Safe Exam Browser 用の入口 (`/seb/…`) の中には戻るボタンが無いので、安定版への
- *   リンクを出さない
+ * @param allowsPageExits 別のページへ移る導線を出してよいか (`core/mode.ts` の `allowsPageExits`)。Safe Exam Browser 用の入口
+ *   (`/seb/…`) と SEB モード (#1054) には戻るボタンが無いので、安定版へのリンクを出さない
  */
-export function renderBetaNotice(entryPrefix: EntryPrefix): HTMLElement | null {
+export function renderBetaNotice(allowsPageExits: boolean): HTMLElement | null {
   const { appVersion, stableAppUrl } = getBuildInfo();
   if (!isBetaVersion(appVersion)) return null;
   const notice = createBetaNotice({
     badge: t('beta.badge'),
     message: t('beta.message'),
-    stableLink: entryPrefix === '' ? { href: stableAppUrl, label: t('beta.openStable') } : null,
+    stableLink: allowsPageExits ? { href: stableAppUrl, label: t('beta.openStable') } : null,
   });
   document.querySelector('.titlebar-left')?.after(notice);
   return notice;

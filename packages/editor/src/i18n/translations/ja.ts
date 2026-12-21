@@ -525,6 +525,7 @@ export const ja: TranslationKeys = {
     screenShareResumed: '画面共有を再開しました',
     screenShareOptOut: '画面共有なしモードを選択しました',
     screenshotFailed: 'スクリーンショットを撮れませんでした',
+    sebAbsent: 'Safe Exam Browser の外で試験を開きました',
     sessionResumed: 'セッションを再開しました（リロード後）',
     examOpened: '封印問題を開封しました（試験開始）',
   },
@@ -698,6 +699,8 @@ export const ja: TranslationKeys = {
     title: '試験モード',
     problemPlaceholder: '試験モードです。問題はこの欄に表示されます（問題の配布は今後実装予定）。',
     fullscreenWarning: '⚠ フルスクリーン外で受験中です。記録は継続されますが、この状態は試験ログに残ります。',
+    sebOutsideWarning:
+      'この試験は Safe Exam Browser で受ける指定です。いまは Safe Exam Browser の外で開いています。受験と記録は続けられますが、Safe Exam Browser の外で開いたことが試験ログに残ります。',
     enterFullscreen: 'フルスクリーンで受験',
     fsEntered: 'フルスクリーン開始',
     fsExited: 'フルスクリーン解除',

@@ -159,17 +159,18 @@
               <i class="fas fa-gear"></i>
             </button>
             <div class="activitybar-dropdown" id="settings-dropdown">
-              <a class="dropdown-item" href="%VITE_VERIFY_URL%/" target="_blank" rel="noopener noreferrer">
+              <!-- data-page-exit: 別のページへ移るだけの項目。SEB の中では出さない (#1054。styles/components/_seb.css) -->
+              <a class="dropdown-item" href="%VITE_VERIFY_URL%/" target="_blank" rel="noopener noreferrer" data-page-exit>
                 <i class="fas fa-check-circle"></i>
                 <span data-i18n="settings.verifyProof">Verify Proof</span>
                 <i class="fas fa-external-link-alt dropdown-external-icon"></i>
               </a>
-              <a class="dropdown-item" href="https://github.com/shinyaoguri/typedcode" target="_blank" rel="noopener noreferrer">
+              <a class="dropdown-item" href="https://github.com/shinyaoguri/typedcode" target="_blank" rel="noopener noreferrer" data-page-exit>
                 <i class="fab fa-github"></i>
                 <span data-i18n="settings.github">GitHub</span>
                 <i class="fas fa-external-link-alt dropdown-external-icon"></i>
               </a>
-              <div class="dropdown-divider"></div>
+              <div class="dropdown-divider" data-page-exit></div>
               <button class="dropdown-item" id="language-toggle-btn">
                 <i class="fas fa-globe"></i>
                 <span data-i18n="settings.language">Language</span>

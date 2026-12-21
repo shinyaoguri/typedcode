@@ -23,20 +23,20 @@ afterEach(() => vi.unstubAllGlobals());
 describe('renderBetaNotice (editor)', () => {
   it('puts the notice in the titlebar right after the left end on a beta build', () => {
     stubBuild('2027.2.0-beta.1');
-    const notice = renderBetaNotice('');
+    const notice = renderBetaNotice(true);
     expect(notice?.dataset.releaseChannel).toBe('beta');
     expect(document.querySelector('.titlebar-left + [data-release-channel="beta"]')).toBe(notice);
   });
 
   it('links to the stable editor that the build names', () => {
     stubBuild('2027.2.0-beta.1');
-    renderBetaNotice('');
+    renderBetaNotice(true);
     expect(document.querySelector(`${NOTICE} a`)?.getAttribute('href')).toBe('https://stable.example.test/');
   });
 
-  it('shows the notice without the link below the Safe Exam Browser entry, which has no way back', () => {
+  it('shows the notice without the link where page exits are hidden, as in Safe Exam Browser, which has no way back', () => {
     stubBuild('2027.2.0-beta.1');
-    const notice = renderBetaNotice('/seb');
+    const notice = renderBetaNotice(false);
     expect(notice?.isConnected).toBe(true);
     expect(document.querySelector(`${NOTICE} a`)).toBeNull();
   });
@@ -44,7 +44,7 @@ describe('renderBetaNotice (editor)', () => {
   it.each(['2027.2.0', 'dev+abc1234', 'dev'])('puts nothing in the DOM on a %s build', (version) => {
     stubBuild(version);
     const before = document.body.innerHTML;
-    expect(renderBetaNotice('')).toBeNull();
+    expect(renderBetaNotice(true)).toBeNull();
     expect(document.body.innerHTML).toBe(before);
   });
 });

@@ -39,16 +39,27 @@ import {
 } from '@typedcode/shared';
 import {
   acceptsClassPolicy,
+  allowsPageExits,
   capabilitiesWithPolicy,
+  capabilitiesWithSeb,
+  decideSebMode,
   instanceGuardName,
   resolveEditorLocation,
   type EditorLocation,
+  type SebMode,
 } from './core/mode.js';
 import { classWorkspaceFor, policyForPackage } from './core/workspace.js';
-import { setAppState, getAppState, buildTestSnapshot, setCapabilityContract } from './core/stateContract.js';
+import {
+  setAppState,
+  getAppState,
+  buildTestSnapshot,
+  setCapabilityContract,
+  setSebContract,
+} from './core/stateContract.js';
 import { renderModeBadge } from './ui/components/ModeBadge.js';
 import { renderBetaNotice } from './ui/components/BetaNotice.js';
 import { showTermsNotice } from './ui/components/TermsNotice.js';
+import { showSebOutsideNotice } from './ui/components/SebOutsideNotice.js';
 import { setStorageNamespace, tabsKey, sessionActiveKey } from './core/storageKeys.js';
 import { OperationDetector } from './tracking/OperationDetector.js';
 import { CompositionTracker } from './tracking/CompositionTracker.js';
@@ -126,7 +137,7 @@ import { ClassProblemStore } from './services/ClassProblemStore.js';
 import { ClassPolicyStore } from './services/ClassPolicyStore.js';
 import { PendingClassPackageStore } from './services/PendingClassPackageStore.js';
 import { PendingExamPackageStore, type PickedExamPackage } from './services/PendingExamPackageStore.js';
-import type { SealedExamPackage } from './services/sealedExamPackage.js';
+import { sealedExamPackageRequiresSeb, type SealedExamPackage } from './services/sealedExamPackage.js';
 import {
   ClassMaterialIndexError,
   moveToClassWorkspace,
@@ -134,11 +145,13 @@ import {
   storeClassMaterialsHere,
 } from './app/classWorkspace.js';
 import {
+  examRequiresSeb,
   hasExamLeftAtEntry,
   isBoundToAnotherPackage,
   moveToExamWorkspace,
   receivedExamPackage,
 } from './app/examWorkspace.js';
+import { blockPageExits } from './app/pageExits.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
 import { FullscreenTracker } from './tracking/FullscreenTracker.js';
 import { EventRecorder, SessionContentRegistry } from './core/index.js';
@@ -171,10 +184,15 @@ import { showSessionRecoveryDialog } from './ui/dialogs/SessionRecoveryDialog.js
 import { showUnprovenContentDialog } from './ui/dialogs/UnprovenContentDialog.js';
 import { showBootFailure } from './app/bootFailure.js';
 import { preventBrowserSave } from './app/browserSaveShortcut.js';
-import { detectUnsupportedBrowser } from './app/browserSupport.js';
+import { detectUnsupportedBrowser, isInsideSafeExamBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import { isLegacyWritingEnabled, resolveExamTokenSpec } from './config/proofSpec.js';
+import {
+  isExamPackageV2Enabled,
+  isLegacyWritingEnabled,
+  recordsSebEvidence,
+  resolveExamTokenSpec,
+} from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import { startNewSession } from './app/sessionStart.js';
 
@@ -202,10 +220,24 @@ import type { WelcomeScreen } from './ui/components/WelcomeScreen.js';
 // i18n初期化（DOM翻訳を適用）
 initDOMi18n();
 
+// Safe Exam Browser (#1054 / ADR-0064 の Decision 4・5): 開く試験の問題パッケージが SEB を求めるかと、SEB の中かから
+// 起動時に 1 回だけ決める (方針と同じく起動後に変えない = #646。ゲートで指定の違うファイルを選んだら読み込み直す)。
+// SEB の中なら撮影・画面共有・フルスクリーンを省き (能力)、外なら警告して `sebAbsent` を記録する。
+const sebMode: SebMode = decideSebMode(
+  examRequiresSeb(editorLocation.examWorkspace, { acceptsV2: isExamPackageV2Enabled() }),
+  isInsideSafeExamBrowser(navigator.userAgent, (window as { SafeExamBrowser?: unknown }).SafeExamBrowser)
+);
+// 別のページへ移る導線は、SEB 用の入口 (`/seb/…`) と SEB モードでは出さない (SEB には戻るボタンが無い)
+const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
+setSebContract(sebMode, pageExitsAllowed);
+if (!pageExitsAllowed) blockPageExits();
+
 // 今のモードの表示 (#644): titlebar に現在モードの名前とアイコンを出すだけ (別モードへの切替メニューは持たない)。
 renderModeBadge(mode);
 // beta のビルドなら、その印と安定版へのリンクを titlebar に出す (#1103)
-renderBetaNotice(editorLocation.entryPrefix);
+renderBetaNotice(pageExitsAllowed);
+// SEB で受ける指定の試験を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
+if (sebMode === 'outside') showSebOutsideNotice();
 
 // Monaco Editor の Worker 設定
 configureMonacoWorkers();
@@ -345,10 +377,14 @@ const ctx: AppContext = {
   mode,
   classWorkspace: editorLocation.classWorkspace,
   examWorkspace: editorLocation.examWorkspace,
-  // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる
-  capabilities: capabilitiesWithPolicy(
-    mode,
-    editorLocation.classWorkspace?.policy ?? (acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null)
+  // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる。
+  // 試験は方針を持たない。SEB モードの能力 (#1054) をその上に重ねる
+  capabilities: capabilitiesWithSeb(
+    capabilitiesWithPolicy(
+      mode,
+      editorLocation.classWorkspace?.policy ?? (acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null)
+    ),
+    sebMode
   ),
 
   // Welcome Screen
@@ -1189,7 +1225,14 @@ function examGatePlace(appCtx: AppContext): ExamGatePlace {
   return {
     workspace,
     keep: (picked) => {
-      if (workspace) PendingExamPackageStore.put(workspace.namespace, picked);
+      if (!workspace) return;
+      PendingExamPackageStore.put(workspace.namespace, picked);
+      // SEB の指定が起動時の判定 (`sebMode`) と違うファイルを、この作業スペースの URL を直に開いたゲートで選んだ (#1054)。
+      // 能力は起動後に切り替えないので、残したファイルで起動し直して決め直す (解錠の前なので、記録はまだ始まっていない)
+      if (sealedExamPackageRequiresSeb(picked.file) !== (sebMode !== 'off')) {
+        appCtx.skipUnloadConfirm = true;
+        window.location.reload();
+      }
     },
     moveTo: (picked, target) =>
       moveToExamWorkspace(appCtx, picked, target, {
@@ -1450,6 +1493,17 @@ async function openSealedBundleTabs(
   if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
+/**
+ * SEB で受ける指定の試験を SEB の外で開いたことを、SEB の記録を持つ仕様のタブ (typing-proof@2) に記録する (#1054)。
+ * SEB の指定を持てる `exam-package@2` のタブは typing-proof@2 なので、ほかの仕様のタブはここに来ない (来ても記録しない)
+ */
+function recordSebAbsent(): void {
+  for (const tab of ctx.tabManager?.getAllTabs() ?? []) {
+    if (!recordsSebEvidence(tab.typingProof.spec)) continue;
+    ctx.eventRecorder?.recordToTabId(tab.id, { type: 'sebAbsent', data: {}, description: t('events.sebAbsent') });
+  }
+}
+
 /** リロード時: 復元タブの束縛 (examContext / exam anchor) に対応する問題本文を ExamPackageStore から再表示する。 */
 function restoreExamProblemDisplay(appCtx: AppContext): void {
   const problemId = examProblemIdOf(appCtx.tabManager?.getActiveTab()?.typingProof);
@@ -1698,8 +1752,8 @@ async function initializeApp(): Promise<void> {
     closeBtn?.addEventListener('click', () => {
       window.close();
       // window.close() が効かない場合（ユーザーが開いたタブの場合）は空白ページに
-      // リダイレクト
-      window.location.href = 'about:blank';
+      // リダイレクト。外へ移る導線を出さない所 (SEB。#1054) では、戻れない空白ページへは移らない
+      if (pageExitsAllowed) window.location.href = 'about:blank';
     });
 
     return; // 初期化を中止
@@ -2055,6 +2109,11 @@ async function initializeApp(): Promise<void> {
     console.log('[TypedCode] Session resumed', sessionRecovered ? 'from IndexedDB' : 'after reload');
   }
 
+  // Phase 8.5: SEB で受ける指定の試験を SEB の外で開いた記録 (#1054 / system-spec §4.12)。初めて開いたときも、再開した
+  // ときも (起動のたびに) 記録する。検証は 1 件でもあれば「SEB の外で開いた」と判定するので、重ねても判定は変わらない。
+  // 試験のタブはこの時点で開き終えている (解錠も復元も Phase 4.9 より前)
+  if (sebMode === 'outside') recordSebAbsent();
+
   // Phase 9: タイトルバー時計の開始
   ctx.titlebarClock.start();
 
@@ -2106,7 +2165,8 @@ async function initializeApp(): Promise<void> {
             onRescue: rescueCode,
             onClose: () => {
               window.close();
-              window.location.href = 'about:blank';
+              // 外へ移る導線を出さない所 (SEB。#1054) では、戻れない空白ページへは移らない
+              if (pageExitsAllowed) window.location.href = 'about:blank';
             },
           }),
       }),

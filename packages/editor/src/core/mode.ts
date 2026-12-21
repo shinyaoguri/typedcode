@@ -18,7 +18,7 @@
  */
 
 import type { ClassPolicy } from '@typedcode/shared';
-import { splitEntryPrefix, type EntryPrefix } from './entryPrefix.js';
+import { SEB_ENTRY_PREFIX, splitEntryPrefix, type EntryPrefix } from './entryPrefix.js';
 import {
   classWorkspaceFromPath,
   examWorkspaceFromPath,
@@ -266,4 +266,52 @@ export function capabilitiesWithPolicy(mode: EditorMode, policy: ClassPolicy | n
     fullscreenTracking: policy.fullscreenTracking,
     preExportBestEffort: policy.preExportBestEffort,
   };
+}
+
+// ========================================
+// Safe Exam Browser (SEB) モード (#1054 / ADR-0064 の Decision 4・5)
+// ========================================
+
+/**
+ * 開いた試験と SEB の関係。起動時に 1 回だけ決め、起動後に変えない (方針 #645 / #646 と同じ。違うファイルを選んだら
+ * ページを読み込み直して決め直す)。
+ * - `off`: 問題パッケージが SEB を求めない (または試験でない)
+ * - `inside`: SEB を求める試験を、SEB の中で開いた (SEB モード)
+ * - `outside`: SEB を求める試験を、SEB の外で開いた。警告して `sebAbsent` を記録する
+ */
+export type SebMode = 'off' | 'inside' | 'outside';
+
+/** 問題パッケージの SEB の指定と、SEB の中か (`app/browserSupport.ts` の `isInsideSafeExamBrowser`) から決める */
+export function decideSebMode(sebRequired: boolean, insideSeb: boolean): SebMode {
+  if (!sebRequired) return 'off';
+  return insideSeb ? 'inside' : 'outside';
+}
+
+/**
+ * SEB モードの能力。SEB の中では SEB が他のアプリと別タブを封じるので、撮影・画面共有・フルスクリーンを求めず、記録もしない
+ * (ADR-0064 の Decision 4。フォーカスと可視性の記録は能力に関係なく残る)。SEB の外では能力を変えない (Decision 5。証拠は
+ * SEB の指定が無いときより弱くならない)。入口と方針で決めた能力 (`capabilitiesWithPolicy`) の上に重ねる。
+ */
+export function capabilitiesWithSeb(caps: ModeCapabilities, sebMode: SebMode): ModeCapabilities {
+  switch (sebMode) {
+    case 'off':
+    case 'outside':
+      return caps;
+    case 'inside':
+      return {
+        ...caps,
+        screenshots: false,
+        promptScreenShareAtStart: false,
+        fullscreenTracking: false,
+        fullscreenBanner: false,
+      };
+  }
+}
+
+/**
+ * トップレベルで別のページへ移る導線 (外部リンク・別アプリへのリンク) を出すか。SEB には戻るボタンが無く、移ると受験に
+ * 戻れない (ADR-0064 の Decision 4)。SEB 用の入口 (`/seb/…`。beta の印の安定版へのリンクも出さない = #1103) と SEB モードでは出さない。
+ */
+export function allowsPageExits(entryPrefix: EntryPrefix, sebMode: SebMode): boolean {
+  return entryPrefix !== SEB_ENTRY_PREFIX && sebMode !== 'inside';
 }
