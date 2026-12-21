@@ -419,7 +419,7 @@ export const ja: TranslationKeys = {
     verifyFailed: '警告: 証明の検証に通りませんでした（ZIPのダウンロードは済んでいます）',
     verifyUnavailable: 'ZIPをダウンロードしました。エラーのため、証明の検証は行えませんでした',
     classOutputsOmitted:
-      '生成物が合計 5 MiB を超えるため、${files} の生成物は ZIP に入れていません（名前と大きさは attachments.json に残しています）',
+      '${message}。生成物が合計 5 MiB を超えるため、${files} の生成物は ZIP に入れていません（名前と大きさは attachments.json に残しています）',
     zipFailed: 'ZIPエクスポートに失敗しました',
     noTabs: 'ダウンロードするタブがありません',
     rescueSuccess: 'コードを救出しました（${count}タブ。証明ではありません）',

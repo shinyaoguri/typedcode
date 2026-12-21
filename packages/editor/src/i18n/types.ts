@@ -445,8 +445,9 @@ export interface TranslationKeys {
     /** 自己検証が例外で終わり、合否が分からない (#1184)。ダウンロードは済んでいる */
     verifyUnavailable: string;
     /**
-     * 授業の生成物が合計の上限 (5 MiB) を超え、入れなかったタブがある (#1258)。検証の結果の通知の後ろに足す。
-     * `${files}` = 入れなかったタブのソースの名前 (読点区切り)
+     * 授業の生成物が合計の上限 (5 MiB) を超え、入れなかったタブがある (#1258)。検証の結果の通知と 1 つの通知にする。
+     * `${message}` = 検証の結果の文 (`zipSuccessVerified` / `verifyFailed` / `verifyUnavailable`。句点で終わらない)。
+     * 文のつなぎ方 (en は ". "、ja は「。」) はこの文が持つ。`${files}` = 入れなかったタブのソースの名前 (", " 区切り)
      */
     classOutputsOmitted: string;
     zipFailed: string;

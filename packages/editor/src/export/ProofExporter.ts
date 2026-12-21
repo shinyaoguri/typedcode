@@ -494,8 +494,9 @@ export class ProofExporter {
       this.callbacks.onNotification?.(message);
       return;
     }
-    const omitted = t('export.classOutputsOmitted', { files: omittedOutputs.join(', ') });
-    this.callbacks.onNotification?.(`${message} ${omitted}`, 'class-outputs-omitted');
+    // 2 つの文のつなぎ方 (句点) はロケールの文が持つ
+    const joined = t('export.classOutputsOmitted', { message, files: omittedOutputs.join(', ') });
+    this.callbacks.onNotification?.(joined, 'class-outputs-omitted');
   }
 
   /**

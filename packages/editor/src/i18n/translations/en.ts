@@ -420,7 +420,7 @@ export const en: TranslationKeys = {
     verifyFailed: 'Warning: a proof did not pass verification (the ZIP was downloaded)',
     verifyUnavailable: 'ZIP downloaded, but the proofs could not be verified because of an error',
     classOutputsOmitted:
-      'The run outputs of ${files} are not in the ZIP: they go over 5 MiB in total (their names and sizes are in attachments.json)',
+      '${message}. The run outputs of ${files} are not in the ZIP: they go over 5 MiB in total (their names and sizes are in attachments.json)',
     zipFailed: 'ZIP export failed',
     noTabs: 'There are no tabs to download',
     rescueSuccess: 'Code rescued (${count} tabs; this is not a proof)',

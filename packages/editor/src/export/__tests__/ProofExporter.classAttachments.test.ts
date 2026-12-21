@@ -7,7 +7,7 @@
  * 作った実行のソースの SHA-256 を書き、提出したソースとは別の版の生成物を採点側が見分けられるようにする。
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import JSZip from 'jszip';
 import {
   MAX_CLASS_OUTPUTS_TOTAL_BYTES,
@@ -19,6 +19,8 @@ import {
 import type { FingerprintComponents } from '@typedcode/shared';
 import type { PersistOutcome, TabManager, TabState } from '../../ui/tabs/TabManager.js';
 import type { ClassAttachmentSource } from '../ProofExporter.js';
+import { getI18n } from '../../i18n/index.js';
+import type { SupportedLocale } from '../../i18n/types.js';
 
 vi.mock('../../services/TurnstileService.js', () => ({
   isTurnstileConfigured: () => false,
@@ -246,6 +248,24 @@ describe('ProofExporter class attachments in the ZIP (#1258)', () => {
     expect(entries(zip).filter((name) => name.startsWith('outputs/'))).toEqual(['outputs/p1.c/big.bin']);
     expect((await manifestOf(zip)).tabs.map((tab) => tab.outputs.status)).toEqual(['included', 'omitted']);
     expect(notifications).toEqual([{ message: expect.stringContaining('p2.c'), notice: 'class-outputs-omitted' }]);
+  });
+
+  it.each<[SupportedLocale, string]>([
+    ['ja', '（ソースや画像との照合は行っていません）。生成物が合計 5 MiB を超えるため、p2.c の生成物は'],
+    ['en', '(not compared with the source files or images). The run outputs of p2.c are not in the ZIP'],
+  ])('joins the omitted outputs to the verification result as the next sentence in %s', async (locale, joined) => {
+    const before = getI18n().getLocale();
+    onTestFinished(() => getI18n().setLocale(before));
+    getI18n().setLocale(locale);
+    const tabs = [await makeTab('p1.c', 'a'), await makeTab('p2.c', 'b')];
+    const big = new Uint8Array(MAX_CLASS_OUTPUTS_TOTAL_BYTES / 2 + 1);
+
+    const { notifications } = await exportZip(tabs, {
+      'tab-p1.c': source('p1', runOf('a', { 'output/big.bin': big })),
+      'tab-p2.c': source('p2', runOf('b', { 'output/big.bin': big })),
+    });
+
+    expect(notifications).toEqual([{ message: expect.stringContaining(joined), notice: 'class-outputs-omitted' }]);
   });
 
   it('lists the attachments in both READMEs', async () => {
