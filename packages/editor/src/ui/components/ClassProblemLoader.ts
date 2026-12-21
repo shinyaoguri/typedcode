@@ -4,25 +4,46 @@
  * エディタを覆うオーバーレイで、受講者に平文問題ファイル (.tcclass) の取込
  * (ピッカー / ドラッグ&ドロップ) を促す。exam の ExamStartGate と異なり:
  *   - **監督コードは無い** (封印しない tier ①、問題は公開前提)
- *   - **署名検証もしない** (自己申告。`parseClassPackage` で構造検証のみ)
+ *   - **署名検証もしない** (自己申告。`readClassPackage` で構造と教材の検査のみ)
  *   - **スキップ可能** (素のエディタで開始できる) → resolve(null)
+ *
+ * 教材入りの `tcclass/2` (ADR-0715) も読む。断るときは理由を分けて出す (`classPackageIntake.ts`。新しい版・壊れた
+ * 配布物・教材の誤り・URL にできない classId)。状態契約は `#class-loader-error` の `data-reason` と、教材の誤りの
+ * `li[data-code][data-problem][data-path]`。
  *
  * 視覚は exam-gate-* の CSS クラスを流用する (見た目を統一)。
  */
 
-import { CLASS_POLICY_PRESETS, parseClassPackage, escapeHtml, type ClassPackage } from '@typedcode/shared';
-import { classWorkspaceFor } from '../../core/workspace.js';
+import { MAX_EXECUTION_FILE_BYTES, MAX_EXECUTION_TOTAL_BYTES } from '@typedcode/code-runtime/files';
+import {
+  escapeHtml,
+  MAX_CLASS_MATERIALS_TOTAL_BYTES,
+  MAX_INPUT_FILES,
+  type ClassMaterialIssue,
+  type ClassPackage,
+  type ClassPackageWithMaterials,
+} from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
+import { type ClassPackageRejection, readClassPackageFile } from './classPackageIntake.js';
+import { formatBytes, visibleFileName } from './RunFilesDialog.js';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
+
+/** 断った理由の文言 */
+const REJECTION_MESSAGES: Record<ClassPackageRejection, string> = {
+  'invalid-structure': 'class.loader.errorInvalidFile',
+  'unusable-id': 'class.loader.errorInvalidFile',
+  'newer-version': 'class.loader.errorNewerVersion',
+  'invalid-materials': 'class.loader.errorInvalidMaterials',
+};
 
 export class ClassProblemLoader {
   private overlay: HTMLElement | null = null;
   private a11y: DialogA11yHandle | null = null;
-  private pkg: ClassPackage | null = null;
+  private pkg: ClassPackage | ClassPackageWithMaterials | null = null;
 
-  /** ローダを表示し、読み込んだ ClassPackage、またはスキップ時は null を resolve する。 */
-  prompt(): Promise<ClassPackage | null> {
+  /** ローダを表示し、読み込んだ配布物 (教材入りなら `tcclass/2`)、またはスキップ時は null を resolve する。 */
+  prompt(): Promise<ClassPackage | ClassPackageWithMaterials | null> {
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
       overlay.className = 'exam-gate-overlay';
@@ -40,12 +61,17 @@ export class ClassProblemLoader {
       const skipBtn = overlay.querySelector<HTMLButtonElement>('#class-loader-skip')!;
       const errorEl = overlay.querySelector<HTMLElement>('#class-loader-error')!;
 
-      const showError = (msg: string): void => {
-        errorEl.textContent = msg;
+      const showError = (reason: ClassPackageRejection | 'unreadable', issues: readonly ClassMaterialIssue[]): void => {
+        errorEl.dataset.reason = reason;
+        const message = document.createElement('span');
+        message.textContent = t(reason === 'unreadable' ? 'class.loader.errorInvalidFile' : REJECTION_MESSAGES[reason]);
+        errorEl.replaceChildren(message, ...(issues.length > 0 ? [materialIssueList(issues)] : []));
         errorEl.hidden = false;
       };
       const clearError = (): void => {
         errorEl.hidden = true;
+        delete errorEl.dataset.reason;
+        errorEl.replaceChildren();
       };
       const refreshLoadEnabled = (): void => {
         loadBtn.disabled = !this.pkg;
@@ -55,25 +81,20 @@ export class ClassProblemLoader {
         clearError();
         const reader = new FileReader();
         reader.onload = () => {
-          try {
-            const parsed = parseClassPackage(JSON.parse(String(reader.result)));
-            if (!parsed) throw new Error('not a class package');
-            // 作業スペースの URL にできない classId (`.` など) は、読み込んでも開けないので断る (#646)
-            if (!classWorkspaceFor(parsed.classId, parsed.policy ?? CLASS_POLICY_PRESETS.classroom)) {
-              throw new Error('classId cannot name a workspace');
-            }
-            this.pkg = parsed;
+          const intake = readClassPackageFile(String(reader.result));
+          if (intake.ok) {
+            this.pkg = intake.pkg;
             filenameEl.textContent = file.name;
             dropzone.classList.add('has-file');
-          } catch {
+          } else {
             this.pkg = null;
             dropzone.classList.remove('has-file');
             filenameEl.textContent = t('class.loader.dropHint');
-            showError(t('class.loader.errorInvalidFile'));
+            showError(intake.reason, intake.issues);
           }
           refreshLoadEnabled();
         };
-        reader.onerror = () => showError(t('class.loader.errorInvalidFile'));
+        reader.onerror = () => showError('unreadable', []);
         reader.readAsText(file);
       };
 
@@ -150,7 +171,7 @@ export class ClassProblemLoader {
           </div>
         </div>
 
-        <p class="exam-gate-error" id="class-loader-error" hidden></p>
+        <div class="exam-gate-error" id="class-loader-error" hidden></div>
 
         <div class="class-loader-actions">
           <button class="btn btn-primary exam-gate-start" id="class-loader-load" disabled>
@@ -163,4 +184,28 @@ export class ClassProblemLoader {
       </div>
     `;
   }
+}
+
+/** 教材の誤りの文言に入れる上限の値 */
+const MATERIAL_LIMITS = {
+  maxFiles: MAX_INPUT_FILES,
+  maxFile: formatBytes(MAX_EXECUTION_FILE_BYTES),
+  maxTotal: formatBytes(MAX_EXECUTION_TOTAL_BYTES),
+  maxMaterials: formatBytes(MAX_CLASS_MATERIALS_TOTAL_BYTES),
+};
+
+/** 教材の誤りの一覧。名前は配布物の文字列なので textContent で入れ、見えない文字は符号に直す */
+function materialIssueList(issues: readonly ClassMaterialIssue[]): HTMLElement {
+  const list = document.createElement('ul');
+  list.className = 'class-loader-issues';
+  for (const { code, problemId, path } of issues) {
+    const item = document.createElement('li');
+    item.dataset.code = code;
+    item.dataset.problem = problemId;
+    if (path !== undefined) item.dataset.path = path;
+    const target = path === undefined ? problemId : `${problemId} / ${visibleFileName(path)}`;
+    item.textContent = `${target}: ${t(`class.loader.materialIssues.${code}`, MATERIAL_LIMITS)}`;
+    list.append(item);
+  }
+  return list;
 }

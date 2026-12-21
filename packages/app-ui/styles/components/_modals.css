@@ -1208,6 +1208,15 @@
   flex: 1;
 }
 
+/* 教材の誤りの一覧 (ADR-0715): どの問題のどの教材の何か。長いときは枠の中で送る */
+.class-loader-issues {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 /* Screen Share Guide - Chrome共有ダイアログの非表示ボタンを押すよう促すガイド */
 .screen-share-guide {
   position: fixed;

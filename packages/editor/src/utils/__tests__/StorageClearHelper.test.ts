@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { modeNamespace } from '../../core/mode.js';
 import { setStorageNamespace } from '../../core/storageKeys.js';
+import { workspaceNamespace } from '../../core/workspace.js';
 import {
   SessionStorageService,
   getSessionStorageService,
@@ -149,6 +150,18 @@ describe('clearCurrentModeData', () => {
     await clearCurrentModeData();
 
     expect(await dbNames()).toEqual(['typedcode-session-assignment', 'typedcode-session-exam']);
+  });
+
+  it('deletes the class materials db of the current workspace and leaves those of the other workspaces (ADR-0715)', async () => {
+    const here = workspaceNamespace('class', 'week-5', 'classroom');
+    const other = workspaceNamespace('class', 'week-6', 'classroom');
+    await createDb(`typedcode-class-materials${here}`);
+    await createDb(`typedcode-class-materials${other}`);
+    setStorageNamespace(here);
+
+    await clearCurrentModeData();
+
+    expect(await dbNames()).toEqual([`typedcode-class-materials${other}`]);
   });
 
   it.each(['casual', 'class', 'assignment', 'exam'] as const)(

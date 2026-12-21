@@ -9,6 +9,7 @@ import {
   pendingExamPackageKey,
   sessionActiveKey,
   sessionDbName,
+  classMaterialsDbName,
   setStorageNamespace,
   tabsKey,
 } from '../storageKeys.js';
@@ -62,10 +63,15 @@ describe('storage namespace for a workspace (#646 / #889)', () => {
     ['exam', workspaceNamespace('exam', 'midterm', 'B')],
   ])('gives every key that the reset removes a name of its own in a %s workspace, shared with no entry', (_, ns) => {
     setStorageNamespace(ns);
-    const keys = [sessionDbName(), ...modeLocalStorageKeys(), ...modeSessionStorageKeys()];
+    const keys = [sessionDbName(), classMaterialsDbName(), ...modeLocalStorageKeys(), ...modeSessionStorageKeys()];
     for (const mode of ALL_EDITOR_MODES) {
       setStorageNamespace(modeNamespace(mode));
-      const entryKeys = [sessionDbName(), ...modeLocalStorageKeys(), ...modeSessionStorageKeys()];
+      const entryKeys = [
+        sessionDbName(),
+        classMaterialsDbName(),
+        ...modeLocalStorageKeys(),
+        ...modeSessionStorageKeys(),
+      ];
       expect(keys.filter((key) => entryKeys.includes(key))).toEqual([]);
     }
   });
@@ -86,6 +92,7 @@ describe('keys that the reset removes (modeLocalStorageKeys / modeSessionStorage
     expect(modeLocalStorageKeys()).toEqual([
       'typedcode-exam-packages',
       'typedcode-class-problems',
+      'typedcode-class-problem-materials',
       'typedcode-class-policy',
       'typedcode-run-args',
       'typedcode-program-sources',
@@ -103,6 +110,7 @@ describe('keys that the reset removes (modeLocalStorageKeys / modeSessionStorage
     expect(modeLocalStorageKeys()).toEqual([
       'typedcode-exam-packages-assignment',
       'typedcode-class-problems-assignment',
+      'typedcode-class-problem-materials-assignment',
       'typedcode-class-policy-assignment',
       'typedcode-run-args-assignment',
       'typedcode-program-sources-assignment',

@@ -10,7 +10,16 @@ import {
   verifyPanel,
   verifyVerdicts,
 } from './helpers/author.js';
-import { openClassLoader, waitDialogOpen } from './helpers/scenario.js';
+import {
+  closeRunFiles,
+  downloadRunFile,
+  expectRunFileCounts,
+  openRunFiles,
+  RUN_FILES_DIALOG,
+  runFilePaths,
+} from './helpers/runFiles.js';
+import { showTerminal } from './helpers/runArgs.js';
+import { loadClassPackage, openClassLoader, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 
 /**
  * `/author` の教材ファイル (ADR-0715 / #1256): 問題定義の `materials` を一括検証の実行に渡し、授業の配布物 (`tcclass/2`) に
@@ -20,8 +29,9 @@ import { openClassLoader, waitDialogOpen } from './helpers/scenario.js';
  * 渡された入力ファイルの中身を stdout にする (渡されていなければ runtime-error) ので、一致の判定が出たら教材が実行器まで
  * 届いている。実物の clang で教材を読む解答は `@nightly` で回す (外部の配信物を取るので PR ゲートに載せない)。
  *
- * 書き出した `tcclass/2` は、教材を扱う editor (#1257) より前の今の editor では「形式が不正」として断る (教材を黙って
- * 捨てて開かない)。
+ * 書き出した `tcclass/2` は editor (#1257) が読み込み、教材を作業スペースに置いて「ファイル」に出す (読み取り専用で
+ * ダウンロードできる)。教材の中身が SHA-256 と合わない配布物は、教材の誤りとして理由を分けて断る。教材を C の実行に
+ * 渡すところは実物の clang が要るので code-execution-c-class-materials.spec.ts (`@nightly`) が見る。
  */
 
 const FOLDER = 'e2e-material-1256';
@@ -83,7 +93,7 @@ test('/author: 教材の欠けた問題の「検証」は、実行せずに欠�
   expect(await fakeVerificationCalls(page)).toEqual([]);
 });
 
-test('/author: 教材のある授業を書き出すと tcclass/2 に教材が入り、教材を扱わない今の /class は読み込まずに断る', async ({
+test('/author: 教材のある授業を書き出すと tcclass/2 に教材が入り、/class は教材を「ファイル」に出す (#1257)', async ({
   page,
 }) => {
   await openAuthorFolder(page, FOLDER, { ...SUM_PROBLEM, '授業.exam.yaml': CLASS_EXAM });
@@ -102,18 +112,41 @@ test('/author: 教材のある授業を書き出すと tcclass/2 に教材が入
     'tcclass/2',
     [{ problemId: 'sum', path: 'input.txt', base64: Buffer.from('10\n20\n30\n').toString('base64') }],
   ]);
+  const packageFile = (json: object) => ({
+    name: 'week-5.tcclass',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(json)),
+  });
 
   const app = new EditorApp(page);
   await app.openModeFresh('class', { screenShare: 'share', waitReady: false });
   await waitDialogOpen(app, 'welcome');
+
+  // 中身が SHA-256 と合わない教材は、どの問題のどの教材かを添えて断る (壊れたファイルとは分ける)
   await openClassLoader(app);
-  await page.locator('#class-loader-file').setInputFiles({
-    name: 'week-5.tcclass',
-    mimeType: 'application/json',
-    buffer: readFileSync(packagePath),
-  });
-  await expect(page.locator('#class-loader-error')).toBeVisible();
+  const tampered = { ...pkg, materials: [{ ...pkg.materials[0]!, sha256: '0'.repeat(64) }] };
+  await page.locator('#class-loader-file').setInputFiles(packageFile(tampered));
+  await expect(page.locator('#class-loader-error')).toHaveAttribute('data-reason', 'invalid-materials');
+  await expect(page.locator('#class-loader-error li[data-code="sha256-mismatch"]')).toHaveAttribute(
+    'data-path',
+    'input.txt'
+  );
   await expect(page.locator('#class-loader-load')).toBeDisabled();
+  await page.locator('#class-loader-skip').click();
+  await waitDialogClosed(app, 'class-problem-loader');
+  // 閉じたローダは DOM から外れるまで同じ ID の要素を持つので、外れてから開き直す
+  await expect(page.locator('[data-dialog="class-problem-loader"]')).toHaveCount(0);
+
+  await loadClassPackage(app, packageFile(pkg));
+  await expectRunFileCounts(page, { inputs: 1, outputs: 0 });
+  await showTerminal(page);
+  await openRunFiles(page);
+  await expect(page.locator(RUN_FILES_DIALOG)).toHaveAttribute('data-run-files-inputs', 'materials');
+  expect(await runFilePaths(page, 'inputs')).toEqual(['input.txt']);
+  expect(await page.locator(`${RUN_FILES_DIALOG} [data-action="add"]`).count()).toBe(0);
+  const material = await downloadRunFile(page, 'input.txt');
+  expect([material.name, material.bytes.toString('utf8')]).toEqual(['input.txt', '10\n20\n30\n']);
+  await closeRunFiles(page);
 });
 
 test('/author: 教材のある問題を採用した試験は書き出さず、問題と理由を一覧に出す', async ({ page }) => {

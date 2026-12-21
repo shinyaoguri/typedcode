@@ -371,6 +371,15 @@ export const en: TranslationKeys = {
     languageNotSelectable: '${language} can no longer be selected (existing files still open)',
     workspaceMoveFailed:
       'The problems were not opened because your current work could not be saved. Your work is still on this page. Check the free storage space of your browser and load the file again.',
+    classMaterialsSaveFailed:
+      'The problems were not opened because the distributed materials could not be saved. Your work is still on this page. Check the free storage space of your browser and load the file again.',
+    classMaterialsUnavailable: {
+      unreadable: 'The program was not run because the material ${name} cannot be read from this browser.',
+      'sha256-mismatch': 'The program was not run because the material ${name} differs from the distributed one.',
+      others: ' ${count} more materials cannot be passed either.',
+      reload:
+        ' Load the distributed problem file (.tcclass) again with "Load problem". Your code and recording stay as they are.',
+    },
     examPackageChanged:
       'Your previous recording was resumed. The problem package you chose differs from the exam in this recording, which continues with its original problems.',
     runtimeNotFound: 'Runtime for ${language} not found',
@@ -803,6 +812,21 @@ export const en: TranslationKeys = {
       'too-many-entries': 'There are more than ${maxEntries} files and folders. The rest were not retrieved.',
       'too-deep': 'The folder is nested more than ${maxDepth} levels deep, so its contents were not retrieved.',
     },
+    materials: {
+      inputsHeading: 'Distributed materials',
+      inputsDescription:
+        'These files were distributed with this problem. Your program can read them with fopen("name", "r"). Every run gets them as they were distributed, so changes your program makes are gone in the next run.',
+      inputsEmpty: 'No materials were distributed with this problem.',
+      notRead: 'The following materials could not be read.',
+      storage:
+        'The materials are stored in this browser and stay after a reload. Generated files are kept only on this page and disappear with the next run or a reload. Neither goes into the proof. Download what you need.',
+      issues: {
+        unreadable:
+          'It cannot be read from this browser. Load the distributed problem file (.tcclass) again with "Load problem".',
+        'sha256-mismatch':
+          'It differs from the distributed one. Load the distributed problem file (.tcclass) again with "Load problem".',
+      },
+    },
   },
 
   programSources: {
@@ -856,6 +880,30 @@ export const en: TranslationKeys = {
       skipButton: 'Skip',
       loading: 'Loading…',
       errorInvalidFile: 'The problem file is malformed (please select a .tcclass file).',
+      errorNewerVersion:
+        'This problem file was made for a newer version of TypedCode. Ask the person who distributed it which version to use.',
+      errorInvalidMaterials:
+        'The problem file was not loaded because its materials are invalid. Tell the person who distributed it.',
+      materialIssues: {
+        'empty-path': 'The name is empty.',
+        'absolute-path': 'A name cannot start with /.',
+        'empty-segment': 'A name cannot contain // or end with /.',
+        'dot-segment': '. and .. cannot be used in a name.',
+        backslash: 'A name cannot contain \\.',
+        'invalid-character': 'The name contains a character that cannot be used, such as a control character.',
+        'duplicate-path': 'The problem has another material with the same name (case is ignored).',
+        'path-conflict': 'There is a folder with the same name.',
+        'reserved-name': 'The name is used by the runtime.',
+        'output-conflict': 'output is the folder for generated files and cannot be used.',
+        'too-many-files': 'A problem can have at most ${maxFiles} materials.',
+        'file-too-large': 'A material can be at most ${maxFile}.',
+        'total-too-large': 'The materials of a problem can be at most ${maxTotal} in total.',
+        'unknown-problem': 'The material belongs to a problem that is not in the file.',
+        'path-not-normalized': 'The name is not written in NFC.',
+        'materials-too-large': 'The materials exceed ${maxMaterials} in total.',
+        'invalid-base64': 'The content is not valid Base64.',
+        'sha256-mismatch': 'The content does not match its SHA-256 (it is corrupted).',
+      },
     },
   },
 };

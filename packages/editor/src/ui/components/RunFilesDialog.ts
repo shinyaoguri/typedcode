@@ -1,21 +1,25 @@
 /**
- * RunFilesDialog - 実行で使うファイル (#705) のダイアログ
+ * RunFilesDialog - 実行で使うファイル (#705 / ADR-0715) のダイアログ
  *
- * 上に入力ファイル (追加・一覧・削除)、下に最後の実行の生成物 (一覧・ダウンロード) を出す。開いている間に実行が
- * 始まる・終わると一覧も変わる (`RunFiles.subscribe`)。追加を断ったら一覧は変えず、理由を出す。
+ * 上に入力、下に最後の実行の生成物 (一覧・ダウンロード) を出す。開いている間に実行が始まる・終わると一覧も変わる
+ * (`subscribe`)。入力は 2 種類:
+ * - 自由利用 (`RunFiles`。`inputKind: 'editable'`): 利用者が足したファイル (追加・一覧・削除)。追加を断ったら一覧は
+ *   変えず、理由を出す
+ * - 授業・課題の作業スペース (`ClassRunFiles`。`inputKind: 'materials'`): アクティブなタブの問題に配られた教材
+ *   (読み取り専用・ダウンロードできる)。生成物もそのタブのもの。教材を読めない・中身が配布時と違うときは、理由を出す
  *
  * ファイル名は利用者かプログラムが決めた文字列なので、`textContent` と属性の API だけで入れ、HTML として組み立てない。
  * 見えない文字 (制御文字・双方向制御・ゼロ幅など) は `visibleFileName` で符号に直して見せる。
  *
- * 状態契約 (packages/editor/docs/state-contract.md): overlay に `data-dialog="run-files"` と `data-run-files-supported`。
- * 一覧は `[data-role="inputs"]` / `[data-role="outputs"]` の `li[data-path][data-size]`、断った・回収できなかった理由は
- * `[data-role="error"]` / `[data-role="output-issues"]` の `li[data-reason]` (対象があれば `data-path`)。ボタンは
+ * 状態契約 (packages/editor/docs/state-contract.md): overlay に `data-dialog="run-files"` と `data-run-files-supported` と
+ * `data-run-files-inputs` (`editable` / `materials`)。
+ * 一覧は `[data-role="inputs"]` / `[data-role="outputs"]` の `li[data-path][data-size]`、断った・回収できなかった・読めなかった
+ * 理由は `[data-role="error"]` / `[data-role="output-issues"]` の `li[data-reason]` (対象があれば `data-path`)。ボタンは
  * `data-action` = `add` / `remove` / `download` / `close`。
  */
 
 import { supportsInputFiles } from '@typedcode/code-runtime/execution';
 import {
-  type ExecutionFile,
   MAX_EXECUTION_FILE_BYTES,
   MAX_EXECUTION_TOTAL_BYTES,
   MAX_INPUT_FILES,
@@ -24,12 +28,13 @@ import {
   MAX_OUTPUT_FILES,
 } from '@typedcode/code-runtime/files';
 import { escapeHtml } from '@typedcode/shared';
+import type { ClassRunFiles } from '../../execution/ClassRunFiles.js';
 import type { RunFiles } from '../../execution/RunFiles.js';
 import { t } from '../../i18n/index.js';
 import { showModal } from './Modal.js';
 
 export interface RunFilesDialogDeps {
-  files: RunFiles;
+  files: RunFiles | ClassRunFiles;
   /** 開いた時点のアクティブなタブの言語 (タブが無ければ null) */
   language: string | null;
   download: (blob: Blob, filename: string) => void;
@@ -63,6 +68,10 @@ const html = (key: string): string => escapeHtml(text(key));
 
 /** ダイアログを出す。閉じると resolve する */
 export async function showRunFilesDialog({ files, language, download }: RunFilesDialogDeps): Promise<void> {
+  const editable = files.inputKind === 'editable';
+  // 入力の見出しと説明は、利用者が足すファイルか、配られた教材かで変える
+  const inputText = (key: 'inputsHeading' | 'inputsDescription' | 'inputsEmpty' | 'storage'): string =>
+    editable ? html(key) : html(`materials.${key}`);
   const closed = showModal({
     title: html('dialogTitle'),
     icon: 'fa-folder-open',
@@ -73,16 +82,20 @@ export async function showRunFilesDialog({ files, language, download }: RunFiles
     closeOnEscape: true,
     content: `
       <p class="run-files-notice" data-role="unsupported" hidden>${html('unsupported')}</p>
-      <h4 aria-level="3">${html('inputsHeading')}</h4>
-      <p>${html('inputsDescription')}</p>
+      <h4 aria-level="3">${inputText('inputsHeading')}</h4>
+      <p>${inputText('inputsDescription')}</p>
       <ul class="run-files-list" data-role="inputs"></ul>
-      <p data-role="inputs-empty">${html('inputsEmpty')}</p>
-      <input type="file" multiple hidden data-role="picker">
+      <p data-role="inputs-empty">${inputText('inputsEmpty')}</p>
+      ${
+        editable
+          ? `<input type="file" multiple hidden data-role="picker">
       <button type="button" class="modal-btn modal-btn-cancel" data-action="add">
         <i class="fas fa-plus" aria-hidden="true"></i> ${html('add')}
-      </button>
+      </button>`
+          : ''
+      }
       <div class="run-files-issues" data-role="error" role="alert" hidden>
-        <p>${html('notAdded')}</p>
+        <p>${editable ? html('notAdded') : html('materials.notRead')}</p>
         <ul></ul>
       </div>
       <h4 aria-level="3">${html('outputsHeading')}</h4>
@@ -94,7 +107,7 @@ export async function showRunFilesDialog({ files, language, download }: RunFiles
         <p>${html('notCollected')}</p>
         <ul></ul>
       </div>
-      <p class="run-files-notice">${html('storage')}</p>
+      <p class="run-files-notice">${inputText('storage')}</p>
     `,
     buttons: [{ text: escapeHtml(t('common.close')), type: 'primary', action: 'close' }],
   });
@@ -102,24 +115,39 @@ export async function showRunFilesDialog({ files, language, download }: RunFiles
   // showModal は overlay を同期で DOM に足す。最後に足された同名の overlay がこの呼び出しのもの
   const overlay = [...document.querySelectorAll<HTMLElement>('[data-dialog="run-files"]')].at(-1)!;
   const find = <T extends HTMLElement = HTMLElement>(selector: string): T => overlay.querySelector<T>(selector)!;
-  const addButton = find<HTMLButtonElement>('[data-action="add"]');
-  const picker = find<HTMLInputElement>('[data-role="picker"]');
 
   const supported = language !== null && supportsInputFiles(language);
   overlay.dataset.runFilesSupported = String(supported);
+  overlay.dataset.runFilesInputs = files.inputKind;
   find('[data-role="unsupported"]').hidden = supported;
+
+  const errorRegion = find('[data-role="error"]');
+  const inputRows = (): HTMLElement[] => {
+    if (files.inputKind === 'editable') {
+      return files.inputs.map(({ path, bytes }) =>
+        fileRow({ path, size: bytes.length }, 'remove', 'fa-times', () => {
+          showIssues(errorRegion, [], 'inputIssues');
+          files.removeInput(path);
+        })
+      );
+    }
+    // 教材は押したときに IndexedDB から読み、SHA-256 を確かめてから保存させる
+    return files.materials.map(({ path, size }) =>
+      fileRow({ path, size }, 'download', 'fa-download', () => {
+        showIssues(errorRegion, [], 'materials.issues');
+        void files.readActiveMaterial(path).then((read) => {
+          if ('bytes' in read) download(new Blob([read.bytes.slice()]), path.split('/').at(-1)!);
+          else showIssues(errorRegion, [{ code: read.reason, path }], 'materials.issues');
+        });
+      })
+    );
+  };
 
   const render = (): void => {
     const refocus = rememberFocusedAction(overlay);
-    const { inputs, output } = files;
-    find('[data-role="inputs"]').replaceChildren(
-      ...inputs.map((file) =>
-        fileRow(file, 'remove', 'fa-times', () => {
-          showIssues(find('[data-role="error"]'), [], 'inputIssues');
-          files.removeInput(file.path);
-        })
-      )
-    );
+    const { output } = files;
+    const inputs = inputRows();
+    find('[data-role="inputs"]').replaceChildren(...inputs);
     find('[data-role="inputs-empty"]').hidden = inputs.length > 0;
 
     const outputs = output?.files ?? [];
@@ -127,7 +155,7 @@ export async function showRunFilesDialog({ files, language, download }: RunFiles
     outputList.replaceChildren(
       ...outputs.map((file) =>
         // 中身は渡された範囲だけを写す (大きなバッファの一部でもよいように)
-        fileRow(file, 'download', 'fa-download', () =>
+        fileRow({ path: file.path, size: file.bytes.length }, 'download', 'fa-download', () =>
           download(new Blob([file.bytes.slice()]), file.path.split('/').at(-1)!)
         )
       )
@@ -147,15 +175,22 @@ export async function showRunFilesDialog({ files, language, download }: RunFiles
   const unsubscribe = files.subscribe(render);
   render();
 
-  addButton.addEventListener('click', () => picker.click());
-  picker.addEventListener('change', () => {
-    const selected = [...(picker.files ?? [])];
-    picker.value = ''; // 同じファイルを選び直しても change が来るように
-    showIssues(find('[data-role="error"]'), [], 'inputIssues');
-    void files.addInputs(selected).then((issues) => {
-      showIssues(find('[data-role="error"]'), issues, 'inputIssues');
+  if (files.inputKind === 'editable') {
+    const addButton = find<HTMLButtonElement>('[data-action="add"]');
+    const picker = find<HTMLInputElement>('[data-role="picker"]');
+    addButton.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const selected = [...(picker.files ?? [])];
+      picker.value = ''; // 同じファイルを選び直しても change が来るように
+      showIssues(errorRegion, [], 'inputIssues');
+      void files.addInputs(selected).then((issues) => {
+        showIssues(errorRegion, issues, 'inputIssues');
+      });
     });
-  });
+    addButton.focus();
+  } else {
+    (overlay.querySelector<HTMLElement>('[data-action="download"]') ?? find('[data-action="close"]')).focus();
+  }
   // 受け付けないドロップで、ブラウザがそのファイルを開いてページを離れないように (入力の一覧も消える)
   for (const type of ['dragover', 'drop'] as const) {
     overlay.addEventListener(type, (e) => {
@@ -163,21 +198,20 @@ export async function showRunFilesDialog({ files, language, download }: RunFiles
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
     });
   }
-  addButton.focus();
 
   await closed;
   unsubscribe();
 }
 
 function fileRow(
-  { path, bytes }: ExecutionFile,
+  { path, size: bytes }: { path: string; size: number },
   action: 'remove' | 'download',
   icon: string,
   onClick: () => void
 ): HTMLElement {
   const row = document.createElement('li');
   row.dataset.path = path;
-  row.dataset.size = String(bytes.length);
+  row.dataset.size = String(bytes);
 
   const name = document.createElement('span');
   name.className = 'run-files-name';
@@ -185,7 +219,7 @@ function fileRow(
 
   const size = document.createElement('span');
   size.className = 'run-files-size';
-  size.textContent = formatBytes(bytes.length);
+  size.textContent = formatBytes(bytes);
 
   const button = document.createElement('button');
   button.type = 'button';
@@ -204,7 +238,7 @@ function fileRow(
 function showIssues(
   region: HTMLElement,
   issues: readonly { code: string; path?: string }[],
-  messages: 'inputIssues' | 'outputIssues'
+  messages: 'inputIssues' | 'outputIssues' | 'materials.issues'
 ): void {
   region.querySelector('ul')!.replaceChildren(
     ...issues.map(({ code, path }) => {
@@ -236,6 +270,10 @@ function rememberFocusedAction(overlay: HTMLElement): () => void {
   return () => {
     if (focused.isConnected) return;
     const left = same();
-    (left[Math.min(index, left.length - 1)] ?? overlay.querySelector<HTMLElement>('[data-action="add"]'))?.focus();
+    (
+      left[Math.min(index, left.length - 1)] ??
+      overlay.querySelector<HTMLElement>('[data-action="add"]') ??
+      overlay.querySelector<HTMLElement>('[data-action="close"]')
+    )?.focus();
   };
 }

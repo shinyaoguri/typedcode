@@ -24,12 +24,12 @@ describe('PendingClassPackageStore', () => {
   });
 
   it('hands the package only to the workspace it was written for', () => {
-    expect(PendingClassPackageStore.put(WEEK_1, PKG)).toBe(true);
+    expect(PendingClassPackageStore.put(WEEK_1, { package: PKG, materials: [] })).toBe(true);
     expect(PendingClassPackageStore.get()).toBeNull();
     setStorageNamespace(WEEK_2);
     expect(PendingClassPackageStore.get()).toBeNull();
     setStorageNamespace(WEEK_1);
-    expect(PendingClassPackageStore.get()).toMatchObject({ classId: 'week-1' });
+    expect(PendingClassPackageStore.get()?.package).toMatchObject({ classId: 'week-1' });
   });
 
   it('reports that the package was not written when the storage is full', () => {
@@ -39,7 +39,21 @@ describe('PendingClassPackageStore', () => {
       },
       clear: () => undefined,
     });
-    expect(PendingClassPackageStore.put(WEEK_1, PKG)).toBe(false);
+    expect(PendingClassPackageStore.put(WEEK_1, { package: PKG, materials: [] })).toBe(false);
+  });
+
+  it('hands over which material belongs to which problem along with the package (ADR-0715)', () => {
+    const materials = [{ problemId: 'q1', path: 'input.txt', size: 3, sha256: 'a'.repeat(64) }];
+    PendingClassPackageStore.put(WEEK_1, { package: PKG, materials });
+    setStorageNamespace(WEEK_1);
+    expect(PendingClassPackageStore.get()).toEqual({ package: PKG, materials });
+  });
+
+  it('hands over nothing when the materials it carries do not follow the package rules (ADR-0715)', () => {
+    const materials = [{ problemId: 'q1', path: '../input.txt', size: 3, sha256: 'a'.repeat(64) }];
+    PendingClassPackageStore.put(WEEK_1, { package: PKG, materials });
+    setStorageNamespace(WEEK_1);
+    expect(PendingClassPackageStore.get()).toBeNull();
   });
 
   it('ignores a broken value instead of failing the boot', () => {

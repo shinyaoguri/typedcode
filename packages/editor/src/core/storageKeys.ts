@@ -50,6 +50,23 @@ export function classProblemsKey(namespace: StorageNamespace = ns): string {
 }
 
 /**
+ * 授業・課題の教材の対応 (localStorage) のキー (ADR-0715 / #1257)。`{ problems: { [problemId]: 教材[] }, tabs:
+ * { [タブ ID]: problemId } }` の JSON (`services/ClassProblemStore.ts`)。教材の中身は `classMaterialsDbName` の IndexedDB。
+ * 問題文のキャッシュ (`classProblemsKey`) はファイル名で引くが、教材はタブの名前によらず問題 ID で引くので分けている
+ */
+export function classProblemMaterialsKey(namespace: StorageNamespace = ns): string {
+  return `typedcode-class-problem-materials${namespace}`;
+}
+
+/**
+ * 授業・課題の教材の中身を置く IndexedDB の名前 (ADR-0715 / #1257)。セッション DB とも、起動時の容量の試験の DB とも
+ * 別の DB で、中身の SHA-256 を主キーにする (`services/ClassMaterialStore.ts`)
+ */
+export function classMaterialsDbName(namespace: StorageNamespace = ns): string {
+  return `typedcode-class-materials${namespace}`;
+}
+
+/**
  * 読み込んだ `.tcclass` の方針 (localStorage) のキー (#645)。#646 より前に `/class` `/assignment` で読み込んだ分を
  * 起動時に読むだけで、新しくは書かない (作業スペースの方針は URL が持つ)。
  */
@@ -93,7 +110,14 @@ export function pendingExamPackageKey(namespace: StorageNamespace = ns): string 
  * テーマ) は含めない。新しいキーを足したらここにも追加すること (#323)。
  */
 export function modeLocalStorageKeys(): readonly string[] {
-  return [examPackagesKey(), classProblemsKey(), classPolicyKey(), runArgsKey(), programSourcesKey()];
+  return [
+    examPackagesKey(),
+    classProblemsKey(),
+    classProblemMaterialsKey(),
+    classPolicyKey(),
+    runArgsKey(),
+    programSourcesKey(),
+  ];
 }
 
 /** 現在の名前空間が sessionStorage に持つキー (リセットの消去対象)。足したらここにも追加する (#323)。 */

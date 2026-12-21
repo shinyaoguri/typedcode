@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { isProofExportFilename } from '@typedcode/shared';
+import { encodeClassPackage, isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readZipEntryText } from './helpers/app.js';
 import {
   execState,
@@ -22,6 +22,7 @@ import {
   openRunFiles,
   type PickedFile,
   readRunOutputs,
+  RUN_FILES_BUTTON,
   RUN_FILES_DIALOG,
   runFileIssues,
   runFilePaths,
@@ -29,7 +30,7 @@ import {
   textFile,
 } from './helpers/runFiles.js';
 import { showTerminal } from './helpers/runArgs.js';
-import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
+import { classPackageFile, loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -42,7 +43,8 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * 確かめること: 選んだ `input.txt` から `output/result.txt` (`sum=60\n`) をダウンロードでき、export の ZIP には入らず
  * verify-cli (fast) を通る。上書き・追記・日本語名・空ファイル・無いファイル。1 MiB のバイナリの全 byte 一致と seek。
  * 0 以外の終了。再実行に前の生成物と入力の変更が残らない。実行中の一覧の変更は次の実行から。停止した後の続行。
- * 回収できなかった理由。授業モードでは `output/` を作らない。
+ * 回収できなかった理由。授業で教材の無い問題の実行には、入力も `output/` も用意しない (#1257。教材のある問題は
+ * code-execution-c-class-materials.spec.ts)。
  */
 
 test.describe.configure({ timeout: 360_000 });
@@ -285,19 +287,41 @@ int main(void) {
   expect((await execState(page)).outcome).toBe('success');
 });
 
-test('c: @nightly 授業モードの実行には output/ を用意せず、従来の実行のままにする (#705)', async ({ browser }) => {
+test('c: @nightly 授業で教材の無い問題の実行には、入力も output/ も用意せず、従来の実行のままにする (#705 / #1257)', async ({
+  browser,
+}) => {
+  // 問題 1 にだけ教材を配る (tcclass/2)。問題 2 のタブの実行には、問題 1 の教材も output/ も渡らない
+  const pkg = encodeClassPackage({
+    classId: 'e2e-no-materials-1257',
+    allowed: { languages: ['c'] },
+    bundle: {
+      schema: 'tcexam-exam/1',
+      problems: [
+        { problemId: 'p1', statement: '# 1' },
+        { problemId: 'p2', statement: '# 2' },
+      ],
+    },
+    materials: [{ problemId: 'p1', path: 'input.txt', bytes: new TextEncoder().encode('10\n') }],
+  });
   const context = await browser.newContext();
   const classPage = await context.newPage();
   const classApp = new EditorApp(classPage);
   await classApp.openModeFresh('class', { screenShare: 'share', waitReady: false });
   await waitDialogOpen(classApp, 'welcome');
-  await loadClassPackage(classApp);
+  await loadClassPackage(classApp, { ...classPackageFile(), buffer: Buffer.from(pkg) });
+  const p2 = (await classApp.tabs()).find(({ filename }) => filename === 'p2.c');
+  await classApp.switchToTab(p2!.id);
+  await expect(classPage.locator(RUN_FILES_BUTTON)).toBeHidden();
   await replaceCode(
     classApp,
-    main('FILE *f = fopen("output/x.txt", "w"); printf("%s\\n", f ? "collected" : "no-output-folder"); return 0;')
+    main(
+      'printf("%s\\n", fopen("input.txt", "r") ? "input" : "no-input"); FILE *f = fopen("output/x.txt", "w"); printf("%s\\n", f ? "collected" : "no-output-folder"); return 0;'
+    )
   );
 
   expect(await runAndWait(classPage), await terminalText(classPage)).toBe('success');
+  await expect.poll(() => terminalText(classPage)).toContain('no-input');
   await expect.poll(() => terminalText(classPage)).toContain('no-output-folder');
+  await expect(classPage.locator(RUN_FILES_BUTTON)).toBeHidden();
   await context.close();
 });
