@@ -6,11 +6,20 @@
  * - `title`・ヒント・解答例・非公開ケース・`match` は配らない。ヒントと解答例は中身を読みに行かないが、
  *   ファイルがあるかは確かめる (採用問題が参照するファイルが 1 つでも欠けたら書き出さない)
  * - 欠損・誤りは最初の 1 件で止めずに全部集め、1 件でもあれば問題列を返さない (黙って除外しない)
+ * - 教材 (`materials`。ADR-0715 / #1256) は授業 (`kind: class`) の C / C++ の問題だけが持てる。中身をバイト列のまま
+ *   読み、配布物の `path` は参照先の basename (NFC)。規則は配布物の読み手と同じ `checkClassMaterials` (shared) で
+ *   確かめる。試験 (`kind: exam`) の問題・言語が C / C++ でない問題に教材があれば、中身を読まずに理由を返す
  *
  * 配布物の生成器 (`createExamBundlePackage` / `buildClassPackage`) はこの結果をそのまま受ける。
  */
 
-import type { ExamBundleProblem, ProblemExample } from '@typedcode/shared';
+import {
+  type ClassMaterialInput,
+  type ClassMaterialIssueCode,
+  checkClassMaterials,
+  type ExamBundleProblem,
+  type ProblemExample,
+} from '@typedcode/shared';
 import { extensionToLanguage } from '../starterLanguage.js';
 import {
   type DefinitionIssue,
@@ -39,10 +48,22 @@ export type WorkspaceIssue =
   /** 試験内で問題の `id` が重なる (`problems` は重なった問題定義のパス、出題順) */
   | { kind: 'duplicate-problem-id'; id: string; problems: string[] }
   /** 試験内で配布ファイル名 (starter の basename) が重なる */
-  | { kind: 'duplicate-filename'; filename: string; problems: string[] };
+  | { kind: 'duplicate-filename'; filename: string; problems: string[] }
+  /** 試験 (`kind: exam`) に教材のある問題がある。`.tcexam` は教材を持たない。`references` は定義に書かれた参照 */
+  | { kind: 'materials-in-exam'; problem: string; references: string[] }
+  /** 教材のある問題の言語が C / C++ でない (教材を渡して実行できない) */
+  | { kind: 'materials-language'; problem: string; language: string }
+  /**
+   * 教材が配布物の規則に合わない (`reason` は shared の `ClassMaterialIssueCode`)。`path` は教材のファイル
+   * (問題ごとの件数の超過では無い。合計の超過では最も大きいもの)
+   */
+  | { kind: 'invalid-material'; problem: string; path?: string; reason: ClassMaterialIssueCode };
+
+/** 教材を実行に渡せる言語 (C / C++。code-runtime の `supportsInputFiles` と同じ) */
+export const MATERIAL_LANGUAGES: readonly string[] = ['c', 'cpp'];
 
 export type ExamBundleBuildResult =
-  | { ok: true; exam: ExamDefinition; problems: ExamBundleProblem[] }
+  | { ok: true; exam: ExamDefinition; problems: ExamBundleProblem[]; materials: ClassMaterialInput[] }
   | { ok: false; issues: WorkspaceIssue[] };
 
 /** 試験定義のパスから、採用問題を出題順に配布物の形へ変換する。 */
@@ -64,34 +85,72 @@ export async function buildExamBundleProblems(
     paths.push(resolved.path);
   }
 
-  const problems = await collectProblems(paths, reader, issues);
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, exam, problems };
+  const { problems, materials } = await collectProblems(paths, exam, reader, issues);
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, exam, problems, materials };
 }
 
-/** 問題を順に組み立て、重なりまで調べる。理由は `issues` に足す。 */
+/** 問題を順に組み立て、重なりと教材の規則まで調べる。理由は `issues` に足す。 */
 async function collectProblems(
   problemPaths: readonly string[],
+  exam: ExamDefinition,
   reader: WorkspaceReader,
   issues: WorkspaceIssue[]
-): Promise<ExamBundleProblem[]> {
+): Promise<{ problems: ExamBundleProblem[]; materials: ClassMaterialInput[] }> {
   const problems: ExamBundleProblem[] = [];
   const owners: Owner[] = [];
+  const materials: ProblemMaterial[] = [];
   for (const problemPath of problemPaths) {
-    const built = await buildProblem(reader, problemPath, issues);
+    const built = await buildProblem(reader, problemPath, exam, issues);
     if (!built) continue;
     problems.push(built.problem);
     owners.push({ problemPath, id: built.problem.problemId, filename: built.problem.starter?.filename });
+    materials.push(...built.materials);
   }
-  issues.push(...findDuplicates(owners));
-  return problems;
+  const duplicates = findDuplicates(owners);
+  issues.push(...duplicates);
+  // 同じ問題を 2 度採用した試験は上の重なりで断るので、教材の規則は問題のパスごとに 1 度だけ見る
+  if (duplicates.length === 0) issues.push(...checkMaterials(materials, owners));
+  return {
+    problems,
+    materials: materials.map(({ problemId, name, bytes }) => ({ problemId, path: name, bytes })),
+  };
+}
+
+/** 読み込んだ教材 1 つ。`name` は配布物の `path` (参照先の basename、NFC)、`path` は教材フォルダの中のパス */
+interface ProblemMaterial {
+  problemPath: string;
+  problemId: string;
+  path: string;
+  name: string;
+  bytes: Uint8Array;
+}
+
+/** 教材を配布物の規則 (shared の `checkClassMaterials`) で確かめ、理由を問題と教材のファイルに結び付けて返す */
+function checkMaterials(materials: readonly ProblemMaterial[], owners: readonly Owner[]): WorkspaceIssue[] {
+  if (materials.length === 0) return [];
+  // 問題の id ではなく問題定義のパスで束ねる (理由を問題定義に結び付けるため。id の重なりは別に断っている)
+  const found = checkClassMaterials(
+    materials.map(({ problemPath, name, bytes }) => ({ problemId: problemPath, path: name, size: bytes.byteLength })),
+    owners.map((owner) => owner.problemPath)
+  );
+  return found.map(({ code, problemId: problem, path: name }) => {
+    const source = materials.find((m) => m.problemPath === problem && m.name === name);
+    return {
+      kind: 'invalid-material',
+      problem,
+      reason: code,
+      ...(source ? { path: source.path } : name !== undefined ? { path: name } : {}),
+    };
+  });
 }
 
 /** 問題 1 つを組み立てる。理由は `issues` に足し、1 件でも足したら null。 */
 async function buildProblem(
   reader: WorkspaceReader,
   problemPath: string,
+  exam: ExamDefinition,
   issues: WorkspaceIssue[]
-): Promise<{ problem: ExamBundleProblem } | null> {
+): Promise<{ problem: ExamBundleProblem; materials: ProblemMaterial[] } | null> {
   const before = issues.length;
   const definition = await readDefinition(reader, problemPath, problemPath, parseProblemDefinition, issues);
   if (!definition) return null;
@@ -123,18 +182,73 @@ async function buildProblem(
   const starter = starterPath !== null ? await readFile(reader, starterPath, problemPath, issues) : null;
   const cases =
     casesPath !== null ? await readDefinition(reader, casesPath, problemPath, parseCasesDefinition, issues) : null;
+
+  const references = definition.materials ?? [];
+  const starterFilename = starterPath !== null ? workspaceBasename(starterPath) : null;
+  const materials: ProblemMaterial[] = [];
+  if (references.length > 0 && exam.kind === 'exam') {
+    issues.push({ kind: 'materials-in-exam', problem: problemPath, references: [...references] });
+  } else if (references.length > 0 && (starterPath === null || starter !== null)) {
+    // 初期コードが読めなかったときは言語を決められないので、教材は見ない (理由は上で足してある)
+    const language = materialLanguage(starter ?? '', starterFilename, exam);
+    if (MATERIAL_LANGUAGES.includes(language)) {
+      materials.push(...(await readMaterials(reader, problemPath, definition.id, references, resolve, issues)));
+    } else {
+      issues.push({ kind: 'materials-language', problem: problemPath, language });
+    }
+  }
   if (issues.length > before) return null;
 
   const problem: ExamBundleProblem = { problemId: definition.id, statement: statement! };
-  if (starterPath !== null) {
-    const filename = workspaceBasename(starterPath);
-    problem.starter = { filename, language: extensionToLanguage(filename), content: starter! };
+  if (starterFilename !== null) {
+    problem.starter = { filename: starterFilename, language: extensionToLanguage(starterFilename), content: starter! };
   }
   const examples: ProblemExample[] = (cases ?? [])
     .filter((c) => c.public)
     .map((c) => ({ name: c.name, stdin: c.stdin, stdout: c.stdout }));
   if (examples.length > 0) problem.examples = examples;
-  return { problem };
+  return { problem, materials };
+}
+
+/**
+ * 教材を渡して実行する言語。editor が配布物の問題を開く言語と同じ決め方: 配られる初期コード (中身が空なら配らない。
+ * `buildClassPackage`) の言語、無ければ許可言語の先頭
+ */
+function materialLanguage(starter: string, starterFilename: string | null, exam: ExamDefinition): string {
+  if (starterFilename !== null && starter.length > 0) return extensionToLanguage(starterFilename);
+  return exam.languages.map((language) => language.trim()).find((language) => language.length > 0) ?? '';
+}
+
+/** 教材の参照を解決して中身をバイト列で読む。無ければ missing-file、読めなければ unreadable-file を足す */
+async function readMaterials(
+  reader: WorkspaceReader,
+  problemPath: string,
+  problemId: string,
+  references: readonly string[],
+  resolve: (reference: string) => string | null,
+  issues: WorkspaceIssue[]
+): Promise<ProblemMaterial[]> {
+  const materials: ProblemMaterial[] = [];
+  for (const reference of references) {
+    const path = resolve(reference);
+    if (path === null) continue;
+    if (!(await reader.exists(path))) {
+      issues.push({ kind: 'missing-file', problem: problemPath, path });
+      continue;
+    }
+    try {
+      const bytes = await reader.readBytes(path);
+      materials.push({ problemPath, problemId, path, name: workspaceBasename(path).normalize('NFC'), bytes });
+    } catch (error) {
+      issues.push({
+        kind: 'unreadable-file',
+        problem: problemPath,
+        path,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return materials;
 }
 
 /** ファイルを読む。無ければ missing-file、読めなければ unreadable-file を足して null。 */

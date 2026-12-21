@@ -15,6 +15,7 @@ import {
   parseClassPackage,
   parseExamPackageV1,
   parseExamPackageV2,
+  readClassPackage,
   verifyExamPackageFileV2WithRegistry,
   verifyExamPackageFileSignatureV1,
   examPackageCoreOfV1,
@@ -74,7 +75,7 @@ function material(): Record<string, string> {
 const EMPTY_EXAM = (examId: string, kind: 'exam' | 'class') =>
   `format: tc-exam/1\nexamId: ${examId}\nkind: ${kind}\nlanguages: [c]\nproblems: []\n`;
 
-async function setup(files: Record<string, string>) {
+async function setup(files: Record<string, string | Uint8Array>) {
   const fs = new FakeFileSystem('教材', files);
   const workspace = new AuthorWorkspace(new MaterialFolder(fs.root()));
   await workspace.refresh();
@@ -104,8 +105,10 @@ async function exportExam(
 ) {
   const bundle = await workspace.buildExamBundle(path);
   if (bundle.status !== 'ok') throw new Error(`cannot export: ${JSON.stringify(bundle)}`);
+  // 画面 (AuthorPage の書き出し) と同じく、教材も渡す
   return createDistribution(bundle.exam, bundle.problems, {
     secrets,
+    materials: bundle.materials,
     ...(classPolicy ? { classPolicy } : {}),
     now: new Date('2026-06-10T01:00:00.000Z'),
     ...(format ? { format } : {}),
@@ -301,5 +304,74 @@ describe('exporting an exam definition', () => {
       const distribution = await exportExam(workspace, 'c.exam.yaml', undefined, 'classroom', 'exam-package@1');
       expect(parseClassPackage(JSON.parse(distribution.content))).not.toBeNull();
     });
+  });
+});
+
+// 教材ファイル (ADR-0715 / #1256): 教材フォルダ → buildExamBundle → createDistribution を通す
+describe('exporting problems with materials', () => {
+  const INPUT = new TextEncoder().encode('10\n20\n30\n');
+  const SUM: Record<string, string> = {
+    '合計.problem.yaml':
+      'format: tc-problem/1\nid: 合計\nstatement: 合計.md\nstarter: 合計.c\nmaterials: [教材/input.txt]\n',
+    '合計.md': '# 合計\n',
+    '合計.c': 'int main(void) { return 0; }\n',
+  };
+  const exam = (kind: 'class' | 'exam') =>
+    `format: tc-exam/1\nexamId: lesson\nkind: ${kind}\nlanguages: [c]\nproblems: [合計.problem.yaml]\n`;
+
+  it('writes a tcclass/2 for a C problem with input.txt and reads the same bytes back', async () => {
+    const { workspace } = await setup({ ...SUM, '教材/input.txt': INPUT, '授業.exam.yaml': exam('class') });
+    const distribution = await exportExam(workspace, '授業.exam.yaml');
+    const read = readClassPackage(JSON.parse(distribution.content));
+    if (!read.ok || read.package.schema !== 'tcclass/2') throw new Error(`not a tcclass/2: ${JSON.stringify(read)}`);
+    expect([
+      distribution.filename,
+      read.package.materials.map(({ problemId, path, bytes }) => [problemId, path, bytes]),
+    ]).toEqual(['lesson.tcclass', [['合計', 'input.txt', INPUT]]]);
+  });
+
+  it('refuses to export a problem with materials whose starter code is Python, naming the problem', async () => {
+    const files = {
+      ...SUM,
+      '合計.problem.yaml': SUM['合計.problem.yaml']!.replace('starter: 合計.c', 'starter: 合計.py'),
+      '合計.py': 'print()\n',
+      '教材/input.txt': INPUT,
+      '授業.exam.yaml': exam('class'),
+    };
+    const { workspace } = await setup(files);
+    const bundle = await workspace.buildExamBundle('授業.exam.yaml');
+    expect(bundle).toEqual({
+      status: 'invalid',
+      issues: [{ kind: 'materials-language', problem: '合計.problem.yaml', language: 'python' }],
+    });
+  });
+
+  it('refuses to export an exam that adopts a problem with materials, naming the problem', async () => {
+    const { workspace } = await setup({ ...SUM, '教材/input.txt': INPUT, '期末.exam.yaml': exam('exam') });
+    const bundle = await workspace.buildExamBundle('期末.exam.yaml');
+    expect(bundle).toEqual({
+      status: 'invalid',
+      issues: [{ kind: 'materials-in-exam', problem: '合計.problem.yaml', references: ['教材/input.txt'] }],
+    });
+  });
+
+  it('refuses to seal materials into an exam package even when asked directly', async () => {
+    const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam('exam') });
+    const bundle = await workspace.buildExamBundle('e.exam.yaml');
+    if (bundle.status !== 'ok') throw new Error(JSON.stringify(bundle));
+    await expect(
+      createDistribution(bundle.exam, bundle.problems, {
+        secrets,
+        now: new Date('2026-06-10T01:00:00.000Z'),
+        materials: [{ problemId: '合計', path: 'input.txt', bytes: INPUT }],
+      })
+    ).rejects.toThrow(/cannot carry materials/);
+  });
+
+  it('leaves the material folder unchanged by exporting materials', async () => {
+    const { fs, workspace } = await setup({ ...SUM, '教材/input.txt': INPUT, '授業.exam.yaml': exam('class') });
+    const before = fs.readBytes('教材/input.txt');
+    await exportExam(workspace, '授業.exam.yaml');
+    expect(fs.readBytes('教材/input.txt')).toEqual(before);
   });
 });

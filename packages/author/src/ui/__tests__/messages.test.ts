@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { getI18n } from '../../i18n/index.js';
 import type { WorkspaceOpError } from '../../workspace/authorWorkspace.js';
 import type { WorkspaceIssue } from '../../workspace/examBundle.js';
-import { describeOpError, describeVerificationBlock, describeWorkspaceIssue } from '../messages.js';
+import {
+  describeOpError,
+  describeRunMaterialsBlock,
+  describeVerificationBlock,
+  describeWorkspaceIssue,
+} from '../messages.js';
 
 /** 失敗の種類ごとに 1 つ。どれも文の中に名指しのパスか名前を持つ */
 const OP_ERRORS: Array<[WorkspaceOpError, string]> = [
@@ -47,6 +52,13 @@ const ISSUES: Array<[WorkspaceIssue, string]> = [
   [{ kind: 'unreadable-file', problem: null, path: 'b.md', message: 'denied' }, 'b.md'],
   [{ kind: 'duplicate-problem-id', id: 'p1', problems: ['a.problem.yaml', 'b.problem.yaml'] }, 'b.problem.yaml'],
   [{ kind: 'duplicate-filename', filename: 'main.c', problems: ['a.problem.yaml', 'b.problem.yaml'] }, 'main.c'],
+  [{ kind: 'materials-in-exam', problem: 'a.problem.yaml', references: ['input.txt'] }, 'input.txt'],
+  [{ kind: 'materials-language', problem: 'a.problem.yaml', language: 'python' }, 'python'],
+  [{ kind: 'invalid-material', problem: 'a.problem.yaml', reason: 'reserved-name', path: 'x/main.c' }, 'x/main.c'],
+  [{ kind: 'invalid-material', problem: 'a.problem.yaml', reason: 'duplicate-path', path: 'b/A.txt' }, 'b/A.txt'],
+  [{ kind: 'invalid-material', problem: 'a.problem.yaml', reason: 'materials-too-large', path: 'big.bin' }, '5 MiB'],
+  [{ kind: 'invalid-material', problem: 'a.problem.yaml', reason: 'too-many-files' }, '32'],
+  [{ kind: 'invalid-material', problem: 'a.problem.yaml', reason: 'invalid-character', path: 'a\u0007' }, 'a\u0007'],
 ];
 
 /** 検証を始めなかった理由ごとに 1 つ (#799)。パスを持つものは文の中に名指しする */
@@ -59,6 +71,14 @@ const VERIFY_BLOCKS: Array<[Parameters<typeof describeVerificationBlock>[0], str
   [{ kind: 'cases-invalid', path: 'a.cases.yaml', issues: [] }, 'a.cases.yaml'],
   [{ kind: 'empty-cases', path: 'a.cases.yaml' }, 'a.cases.yaml'],
   [{ kind: 'terminal-busy' }, ''],
+  [{ kind: 'material-invalid', reason: 'output-conflict', path: 'output' }, 'output'],
+];
+
+/** ターミナルの実行で教材を渡せなかった理由 (#1256) */
+const RUN_BLOCKS: Array<[Parameters<typeof describeRunMaterialsBlock>[0], string]> = [
+  [{ kind: 'missing-file', path: 'input.txt' }, 'input.txt'],
+  [{ kind: 'read-failed', path: 'input.txt', cause: new Error('locked') }, 'input.txt'],
+  [{ kind: 'material-invalid', reason: 'reserved-name', path: 'main.c' }, 'main.c'],
 ];
 
 afterEach(() => {
@@ -76,6 +96,12 @@ describe.each(['ja', 'en'] as const)('author messages (%s)', (locale) => {
     getI18n().setLocale(locale);
     const text = describeWorkspaceIssue(issue);
     expect([text.startsWith('author.'), text.includes(named)]).toEqual([false, true]);
+  });
+
+  it.each(RUN_BLOCKS)('describes the run block %j with a translated sentence naming it', (reason, named) => {
+    getI18n().setLocale(locale);
+    const text = describeRunMaterialsBlock(reason);
+    expect([text.startsWith('author.'), text.includes('author.'), text.includes(named)]).toEqual([false, false, true]);
   });
 
   it.each(VERIFY_BLOCKS)(

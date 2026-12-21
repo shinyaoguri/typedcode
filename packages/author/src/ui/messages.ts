@@ -3,6 +3,7 @@
  * 理由は状態の層が機械可読な形で返し、文言はここで i18n から作る。
  */
 
+import { type ClassMaterialIssueCode, MAX_CLASS_MATERIALS_TOTAL_BYTES, MAX_INPUT_FILES } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ProblemPartRole, WorkspaceOpError } from '../workspace/authorWorkspace.js';
 import type { WorkspaceIssue } from '../workspace/examBundle.js';
@@ -73,7 +74,51 @@ export function describeWorkspaceIssue(issue: WorkspaceIssue): string {
       return t('author.issues.duplicateId', { id: issue.id, problems: issue.problems.join(', ') });
     case 'duplicate-filename':
       return t('author.issues.duplicateFilename', { filename: issue.filename, problems: issue.problems.join(', ') });
+    case 'materials-in-exam':
+      return t('author.issues.materialsInExam', { problem: issue.problem, references: issue.references.join(', ') });
+    case 'materials-language':
+      return t('author.issues.materialsLanguage', { problem: issue.problem, language: issue.language || '-' });
+    case 'invalid-material':
+      return t('author.issues.invalidMaterial', {
+        problem: issue.problem,
+        detail: describeMaterialRule(issue.reason, issue.path),
+      });
   }
+}
+
+/** 教材 (#1256) が配布物の規則に合わない理由を文にする。`path` は教材のファイル (件数の超過では無い) */
+export function describeMaterialRule(reason: ClassMaterialIssueCode, path: string | undefined): string {
+  const named = path ?? '-';
+  switch (reason) {
+    case 'materials-too-large':
+      return t('author.materials.tooLarge', {
+        limit: `${MAX_CLASS_MATERIALS_TOTAL_BYTES / (1024 * 1024)} MiB`,
+        path: named,
+      });
+    case 'too-many-files':
+      return t('author.materials.tooMany', { max: String(MAX_INPUT_FILES) });
+    case 'duplicate-path':
+    case 'path-conflict':
+      return t('author.materials.duplicate', { path: named });
+    case 'reserved-name':
+    case 'output-conflict':
+      return t('author.materials.reserved', { path: named });
+    default:
+      return t('author.materials.invalidName', { path: named, reason });
+  }
+}
+
+/** ターミナルの実行で教材を渡せなかった理由を文にする (#1256)。理由は検証と同じ形 (`readProblemMaterials`) */
+export function describeRunMaterialsBlock(reason: VerificationBlockReason): string {
+  const detail =
+    reason.kind === 'missing-file'
+      ? t('author.notices.missingFile', { path: reason.path })
+      : reason.kind === 'read-failed'
+        ? t('author.notices.readFailed', { path: reason.path })
+        : reason.kind === 'material-invalid'
+          ? describeMaterialRule(reason.reason, reason.path)
+          : describeVerificationBlock(reason);
+  return t('author.editor.runMaterialsBlocked', { detail });
 }
 
 /** 検証を始めなかった理由を文にする (#799) */
@@ -95,5 +140,7 @@ export function describeVerificationBlock(reason: VerificationBlockReason | { ki
       return t('author.verify.reasons.emptyCases', { path: reason.path });
     case 'terminal-busy':
       return t('author.verify.reasons.terminalBusy');
+    case 'material-invalid':
+      return t('author.verify.reasons.materialInvalid', { detail: describeMaterialRule(reason.reason, reason.path) });
   }
 }

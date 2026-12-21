@@ -119,6 +119,16 @@ export class MaterialFolder {
     return text;
   }
 
+  /**
+   * ファイルの中身をバイト列のまま読む (教材ファイル。#1256)。文書として開くファイルではないので `lastModified` は
+   * 覚えない (覚えると、読んだだけで保存の競合の判定が変わる)。無ければ `NotFoundError` で reject
+   */
+  async readBytes(path: string): Promise<Uint8Array> {
+    const fileHandle = await this.fileHandle(splitFolderPath(path));
+    const file = await fileHandle.getFile();
+    return new Uint8Array(await file.arrayBuffer());
+  }
+
   /** ファイルが在るか (フォルダは false)。パスの形が不正なら `InvalidFolderPathError` で reject */
   async exists(path: string): Promise<boolean> {
     return (await this.stat(splitFolderPath(path))) !== null;
@@ -132,9 +142,12 @@ export class MaterialFolder {
     return this.write(path, text, options.overwrite === true ? 'overwrite' : 'checked');
   }
 
-  /** 新しいファイルを作る。同じパスにファイルが在れば (読んだことがあっても) 書かずに `conflict` (`exists`) */
-  async createFile(path: string, text = ''): Promise<FolderWriteResult> {
-    return this.write(path, text, 'create-only');
+  /**
+   * 新しいファイルを作る。同じパスにファイルが在れば (読んだことがあっても) 書かずに `conflict` (`exists`)。
+   * 中身はテキスト (UTF-8 で書く) か、バイト列 (教材ファイルのコピー。#1256) のまま
+   */
+  async createFile(path: string, content: string | Uint8Array = ''): Promise<FolderWriteResult> {
+    return this.write(path, content, 'create-only');
   }
 
   /** フォルダを作る (中間のフォルダも作る。既に在れば何もせず created)。失敗は `failed` で返す */
@@ -149,7 +162,7 @@ export class MaterialFolder {
 
   private async write(
     path: string,
-    text: string,
+    content: string | Uint8Array,
     mode: 'checked' | 'overwrite' | 'create-only'
   ): Promise<FolderWriteResult> {
     try {
@@ -181,7 +194,8 @@ export class MaterialFolder {
 
       const writable = await fileHandle.createWritable();
       try {
-        await writable.write(text);
+        // バイト列は ArrayBuffer に載せ直して渡す (SharedArrayBuffer の上の Uint8Array は書けない)
+        await writable.write(typeof content === 'string' ? content : new Uint8Array(content));
         await writable.close();
       } catch (error) {
         // 書きかけを捨てる (createWritable は一時ファイルに書くので、元のファイルは close まで変わらない)

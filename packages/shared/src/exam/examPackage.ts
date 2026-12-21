@@ -29,6 +29,7 @@ import type {
 } from '../types/exam.js';
 import type { ExportedProof } from '../types/proof.js';
 import { computeHash, deterministicStringify, arrayBufferToHex } from '../utils/hashUtils.js';
+import { base64ToBytes, bytesToBase64 } from '../utils/base64.js';
 import { EXAM_AUTHORITY_KEYS, findExamAuthorityKey, type ExamAuthorityKey } from '../examAuthorityKeys/index.js';
 import {
   checkRegistryKeyValidityAt,
@@ -59,19 +60,6 @@ function hexToBytes(hex: string): Uint8Array {
     if (Number.isNaN(byte)) throw new Error('Invalid hex string');
     out[i] = byte;
   }
-  return out;
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
-  return btoa(bin);
-}
-
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
 

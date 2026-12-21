@@ -6,7 +6,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./checkpoint": "./src/checkpointEntry.ts"
+    "./checkpoint": "./src/checkpointEntry.ts",
+    "./input-files": "./src/exam/inputFiles.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -6,11 +6,15 @@
  * - ケース: 問題定義の `cases` のケースファイルを `parseCasesDefinition` で読む (`match` を渡す)
  * - 内容は `source.readText` から読む。作問画面は「開いている文書の今のテキスト (未保存を含む)、開いていなければ
  *   フォルダ」を返す口 (`AuthorWorkspace.readCurrentText`) を渡す。直しながら回せるようにするため
+ * - 教材 (`materials`。#1256) は `source.readBytes` からバイト列で読み、配布物と同じ名前 (basename、NFC) で入力ファイル
+ *   として渡す。配布物の規則 (`checkClassMaterials`) に合わなければ走らせない (書き出せない教材で合格を出さない)
  *
  * 実行できない (解答例が無い・ケースが無い・参照先が欠けている・読めない) ときは、何も走らせずに理由を返す。
  * 結果は proof にも教材フォルダにも記録しない。
  */
 
+import { type ClassMaterialIssueCode, checkClassMaterials } from '@typedcode/shared';
+import type { ExecutionFile } from '@typedcode/code-runtime/files';
 import type { IndexedProblem, ProblemPart } from '../workspace/authorWorkspace.js';
 import { type DefinitionIssue, parseCasesDefinition } from '../workspace/definitions.js';
 import { workspaceBasename } from '../workspace/paths.js';
@@ -21,6 +25,8 @@ import type { VerificationCase, VerificationSolution } from './runBatchVerificat
 export interface VerificationSource {
   /** 根からの相対パスのファイルの今のテキスト */
   readText(path: string): Promise<string>;
+  /** 根からの相対パスのファイルの今の中身 (教材。#1256) */
+  readBytes(path: string): Promise<Uint8Array>;
 }
 
 /** 実行できない理由 */
@@ -38,7 +44,12 @@ export type VerificationBlockReason =
   /** ケースファイルを定義として読めない */
   | { readonly kind: 'cases-invalid'; readonly path: string; readonly issues: readonly DefinitionIssue[] }
   /** ケースファイルにケースが 1 つも無い */
-  | { readonly kind: 'empty-cases'; readonly path: string };
+  | { readonly kind: 'empty-cases'; readonly path: string }
+  /**
+   * 教材が配布物の規則に合わない (#1256。`reason` は shared の `ClassMaterialIssueCode`)。`path` は教材のファイル
+   * (問題ごとの件数の超過では無い)
+   */
+  | { readonly kind: 'material-invalid'; readonly path?: string; readonly reason: ClassMaterialIssueCode };
 
 export type VerificationTargets =
   | {
@@ -46,6 +57,8 @@ export type VerificationTargets =
       readonly problemPath: string;
       readonly solutions: VerificationSolution[];
       readonly cases: VerificationCase[];
+      /** 教材 (#1256)。問題に教材があるときだけ持つ (無い問題の実行は今までどおり入力ファイルを渡さない) */
+      readonly inputFiles?: ExecutionFile[];
     }
   | { readonly ok: false; readonly problemPath: string; readonly reason: VerificationBlockReason };
 
@@ -68,6 +81,7 @@ export async function collectVerificationTargets(
 
   const solutionParts = problem.parts.filter((part) => part.role === 'solution');
   const casesPart = problem.parts.find((part) => part.role === 'cases');
+  const materialParts = problem.parts.filter((part) => part.role === 'material');
   if (solutionParts.length === 0) return blocked(problemPath, { kind: 'no-solutions' });
   if (!casesPart) return blocked(problemPath, { kind: 'no-cases' });
   for (const part of [...solutionParts, casesPart]) {
@@ -104,5 +118,45 @@ export async function collectVerificationTargets(
     stdout: item.stdout,
     match: item.match,
   }));
-  return { ok: true, problemPath, solutions, cases };
+  if (materialParts.length === 0) return { ok: true, problemPath, solutions, cases };
+  const materials = await readProblemMaterials(problem, source);
+  if (!materials.ok) return blocked(problemPath, materials.reason);
+  return { ok: true, problemPath, solutions, cases, inputFiles: materials.files };
+}
+
+/** 教材を読んだ結果 */
+export type ProblemMaterialsResult =
+  | { readonly ok: true; readonly files: ExecutionFile[] }
+  | { readonly ok: false; readonly reason: VerificationBlockReason };
+
+/**
+ * 問題の教材 (#1256) を、配布物と同じ名前 (参照先の basename、NFC) の入力ファイルにする。教材の無い問題は空。
+ * 欠けている・読めない・配布物の規則 (`checkClassMaterials`) に合わないときは理由を返す (ターミナルの実行も使う)
+ */
+export async function readProblemMaterials(
+  problem: Extract<IndexedProblem, { status: 'ok' }>,
+  source: Pick<VerificationSource, 'readBytes'>
+): Promise<ProblemMaterialsResult> {
+  const materials: { path: string; file: ExecutionFile }[] = [];
+  for (const part of problem.parts) {
+    if (part.role !== 'material') continue;
+    const path = existingPath(part);
+    if (path === null) return { ok: false, reason: { kind: 'missing-file', path: part.path ?? part.reference } };
+    try {
+      const bytes = await source.readBytes(path);
+      materials.push({ path, file: { path: workspaceBasename(path).normalize('NFC'), bytes } });
+    } catch (cause) {
+      return { ok: false, reason: { kind: 'read-failed', path, cause } };
+    }
+  }
+  const [issue] = checkClassMaterials(
+    materials.map(({ file }) => ({ problemId: problem.path, path: file.path, size: file.bytes.byteLength })),
+    [problem.path]
+  );
+  if (!issue) return { ok: true, files: materials.map(({ file }) => file) };
+  const path = materials.find(({ file }) => file.path === issue.path)?.path ?? issue.path;
+  return {
+    ok: false,
+    reason: { kind: 'material-invalid', reason: issue.code, ...(path !== undefined ? { path } : {}) },
+  };
 }

@@ -217,7 +217,14 @@ export const en: TranslationKeys = {
       dirtyLabel: 'Unsaved files',
       failedLabel: 'Failed file',
     },
-    roles: { statement: 'Statement', starter: 'Starter code', hint: 'Hint', solution: 'Solution', cases: 'Cases' },
+    roles: {
+      statement: 'Statement',
+      starter: 'Starter code',
+      hint: 'Hint',
+      solution: 'Solution',
+      cases: 'Cases',
+      material: 'Material',
+    },
     partWords: { starter: 'starter', hint: 'hint', solution: 'solution' },
     editor: {
       save: 'Save',
@@ -228,6 +235,7 @@ export const en: TranslationKeys = {
       empty: 'Open a file from the explorer on the left.',
       unsaved: 'Unsaved',
       runNoFile: 'Open a code file to run.',
+      runMaterialsBlocked: 'Not running because the materials cannot be passed. ${detail}',
     },
     dialogs: {
       ok: 'OK',
@@ -279,6 +287,18 @@ export const en: TranslationKeys = {
       unreadableFile: '${problem}: "${path}" cannot be read',
       duplicateId: 'Problem ID "${id}" is used more than once: ${problems}',
       duplicateFilename: 'Starter file name "${filename}" is used more than once: ${problems}',
+      materialsInExam:
+        '${problem}: materials (${references}) cannot go into an exam package (.tcexam). Distribute it as a class (kind: class) or remove materials from the problem definition',
+      materialsLanguage:
+        '${problem}: only C / C++ problems can have materials (this problem is ${language}). Remove the materials, or make the starter code or the allowed language C / C++',
+      invalidMaterial: '${problem}: ${detail}',
+    },
+    materials: {
+      tooLarge: 'The materials add up to more than ${limit} (the largest is "${path}"). Make them smaller or use fewer',
+      tooMany: 'A problem can have at most ${max} materials. Use fewer',
+      duplicate: 'Another material has the same name as "${path}" (case is ignored). Rename one of them',
+      reserved: '"${path}" is a name the runtime uses, so a material cannot use it. Rename it',
+      invalidName: 'The material name "${path}" cannot be used (${reason}). Rename it',
     },
     verify: {
       explorerAction: 'Verify solutions with test cases',
@@ -310,6 +330,7 @@ export const en: TranslationKeys = {
         emptyCases: 'The test case file "${path}" has no cases.',
         terminalBusy:
           'A program is running in the terminal, so verification did not start. Try again when it finishes.',
+        materialInvalid: 'Cannot verify because the materials cannot be passed. ${detail}',
       },
       runBlocked: 'You cannot run in the terminal while verification is running.',
       detail: {

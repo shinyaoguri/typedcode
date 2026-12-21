@@ -156,6 +156,9 @@ export type DecodedExamPlaintext = { kind: 'bundle'; bundle: ExamBundle } | { ki
 /** class 配布パッケージ (`*.tcclass`) の schema 識別子 (ADR-0014)。 */
 export type ClassPackageSchema = 'tcclass/1';
 
+/** 教材ファイル入りの class 配布パッケージの schema 識別子 (ADR-0715)。教材が 1 件以上あるときだけ使う */
+export type ClassPackageWithMaterialsSchema = 'tcclass/2';
+
 /**
  * class モード (授業) の**平文・未封印**配布パッケージ (`*.tcclass`, JSON, ADR-0014)。
  *
@@ -190,6 +193,31 @@ export interface ClassPolicy {
   fullscreenTracking: boolean;
   /** export 前の人間確認 (Turnstile) を best-effort にするか (不達でも提出 ZIP を出す) */
   preExportBestEffort: boolean;
+}
+
+/**
+ * 配布物に入れる教材ファイル 1 つ (ADR-0715 / docs/system-spec.md §4.8.1)。プログラムが読む入力ファイルで、
+ * 問題 (`problemId`) ごとに持つ。`path` は作業ディレクトリからの相対パス (NFC)。中身はバイト列のまま
+ */
+export interface ClassMaterialInput {
+  problemId: string;
+  path: string;
+  bytes: Uint8Array;
+}
+
+/** 読み込んだ教材ファイル。`sha256` は中身の SHA-256 (小文字の hex 64 桁) で、配布物に書かれた値と一致を確かめ済み */
+export interface ClassMaterial extends ClassMaterialInput {
+  sha256: string;
+}
+
+/**
+ * 教材ファイル入りの class 配布パッケージ (`*.tcclass` の `tcclass/2`。ADR-0715)。`tcclass/1` と同じ形に、
+ * 1 件以上の `materials` を足したもの。`tcclass/1` と別の型にして、教材を扱わない読み手が黙って教材を落とせないようにする
+ */
+export interface ClassPackageWithMaterials extends Omit<ClassPackage, 'schema'> {
+  schema: ClassPackageWithMaterialsSchema;
+  /** 1 件以上。並びは bundle の問題の順、同じ問題の中では `path` の UTF-16 コード単位の昇順 */
+  materials: ClassMaterial[];
 }
 
 /** /author で選ぶ方針のプリセット。`classroom` = 教室で実施、`take-home` = 持ち帰り (#645)。値は `CLASS_POLICY_PRESETS` */

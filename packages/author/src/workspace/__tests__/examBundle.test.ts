@@ -203,3 +203,125 @@ describe('buildExamBundleProblems', () => {
     });
   });
 });
+
+// 教材ファイル (ADR-0715 / #1256)
+describe('buildExamBundleProblems with materials', () => {
+  const INPUT = new TextEncoder().encode('10\n20\n30\n');
+
+  /** 合計の問題 (C) に教材を付けた授業。`extra` で問題定義の行と教材フォルダのファイルを足す */
+  function lesson(
+    problemLines: string[],
+    files: Record<string, string | Uint8Array> = {},
+    kind: 'class' | 'exam' = 'class',
+    languages = '[c]'
+  ): Record<string, string | Uint8Array> {
+    return {
+      '合計.problem.yaml': ['format: tc-problem/1', 'id: 合計', 'statement: 合計.md', ...problemLines, ''].join('\n'),
+      '合計.md': '# 合計\n',
+      '合計.c': 'int main(void) { return 0; }\n',
+      '授業.exam.yaml': `format: tc-exam/1\nexamId: lesson\nkind: ${kind}\nlanguages: ${languages}\nproblems: [合計.problem.yaml]\n`,
+      ...files,
+    };
+  }
+
+  const build = (files: Record<string, string | Uint8Array>, unreadable: string[] = []) =>
+    buildExamBundleProblems('授業.exam.yaml', memoryReader(files, unreadable));
+
+  it('reads the materials of a C problem as bytes and names them by their file name', async () => {
+    const result = await build(
+      lesson(['starter: 合計.c', 'materials: [データ/input.txt]'], { 'データ/input.txt': INPUT })
+    );
+    expect(result.ok && result.materials).toEqual([{ problemId: '合計', path: 'input.txt', bytes: INPUT }]);
+  });
+
+  it('returns no materials for problems without them', async () => {
+    const result = await build(lesson(['starter: 合計.c']));
+    expect(result.ok && result.materials).toEqual([]);
+  });
+
+  it('composes a decomposed material file name into NFC', async () => {
+    const nfd = 'データ.txt'.normalize('NFD');
+    const result = await build(lesson(['starter: 合計.c', `materials: [${nfd}]`], { [nfd]: INPUT }));
+    expect(result.ok && result.materials.map((m) => m.path)).toEqual(['データ.txt'.normalize('NFC')]);
+  });
+
+  it('refuses materials in an exam without reading them', async () => {
+    const result = await build(lesson(['starter: 合計.c', 'materials: [input.txt]'], { 'input.txt': INPUT }, 'exam'), [
+      'input.txt',
+    ]);
+    expect(!result.ok && result.issues).toEqual([
+      { kind: 'materials-in-exam', problem: '合計.problem.yaml', references: ['input.txt'] },
+    ]);
+  });
+
+  it('refuses materials on a problem whose starter is Python', async () => {
+    const result = await build(
+      lesson(['starter: 合計.py', 'materials: [input.txt]'], { '合計.py': 'print()\n', 'input.txt': INPUT })
+    );
+    expect(!result.ok && result.issues).toEqual([
+      { kind: 'materials-language', problem: '合計.problem.yaml', language: 'python' },
+    ]);
+  });
+
+  it('decides the language of a problem without starter code by the first allowed language', async () => {
+    const files = { 'input.txt': INPUT };
+    const python = await build(lesson(['materials: [input.txt]'], files, 'class', '[python, c]'));
+    const c = await build(lesson(['materials: [input.txt]'], files, 'class', '[cpp, python]'));
+    expect([!python.ok && python.issues.map((i) => i.kind), c.ok]).toEqual([['materials-language'], true]);
+  });
+
+  it('decides the language by the allowed languages when the starter code is empty and therefore not distributed', async () => {
+    const result = await build(
+      lesson(['starter: 合計.c', 'materials: [input.txt]'], { '合計.c': '', 'input.txt': INPUT }, 'class', '[python]')
+    );
+    expect(!result.ok && result.issues.map((i) => i.kind)).toEqual(['materials-language']);
+  });
+
+  it('reports a missing or unreadable material with its problem and path', async () => {
+    const result = await build(
+      lesson(['starter: 合計.c', 'materials: [無い.txt, 読めない.txt]'], { '読めない.txt': INPUT }),
+      ['読めない.txt']
+    );
+    expect(!result.ok && result.issues.map((i) => [i.kind, 'path' in i && i.path])).toEqual([
+      ['missing-file', '無い.txt'],
+      ['unreadable-file', '読めない.txt'],
+    ]);
+  });
+
+  it('refuses a material reference that climbs out of the folder', async () => {
+    const result = await build(lesson(['starter: 合計.c', 'materials: [../input.txt]']));
+    expect(!result.ok && result.issues.map((i) => i.kind)).toEqual(['invalid-reference']);
+  });
+
+  it('refuses materials that break the package rules and names the file in the folder', async () => {
+    const result = await build(
+      lesson(['starter: 合計.c', 'materials: [a/input.txt, b/INPUT.txt, 素材/main.c, output]'], {
+        'a/input.txt': INPUT,
+        'b/INPUT.txt': INPUT,
+        '素材/main.c': INPUT,
+        output: INPUT,
+      })
+    );
+    expect(!result.ok && result.issues).toEqual([
+      { kind: 'invalid-material', problem: '合計.problem.yaml', reason: 'duplicate-path', path: 'b/INPUT.txt' },
+      { kind: 'invalid-material', problem: '合計.problem.yaml', reason: 'reserved-name', path: '素材/main.c' },
+      { kind: 'invalid-material', problem: '合計.problem.yaml', reason: 'output-conflict', path: 'output' },
+    ]);
+  });
+
+  it('accepts materials totalling exactly 5 MiB and refuses one byte more, naming the largest file', async () => {
+    const exact = await build(
+      lesson(['starter: 合計.c', 'materials: [big.bin]'], { 'big.bin': new Uint8Array(5 * 1024 * 1024) })
+    );
+    const over = await build(
+      lesson(['starter: 合計.c', 'materials: [big.bin, one.bin]'], {
+        'big.bin': new Uint8Array(5 * 1024 * 1024),
+        'one.bin': new Uint8Array(1),
+      })
+    );
+    expect([exact.ok, !over.ok && over.issues]).toEqual([
+      true,
+      [{ kind: 'invalid-material', problem: '合計.problem.yaml', reason: 'materials-too-large', path: 'big.bin' }],
+    ]);
+  });
+});

@@ -6,11 +6,15 @@
  *   受け取り、ここでもどこにも保存しない (ADR-0051 D7)。どの形式で書くかは `format` が決める (`CREATE_EXAM_PACKAGE`。
  *   省略は legacy。新仕様 = `exam-package@1` (#936) と `exam-package@2` (#1144) は公開鍵を同梱しない)
  * - `class`: 封印も署名もしない `.tcclass` (examId を classId に使う)。方針 (#645) は書き出しのパネルで選んだプリセット
- *   (「教室で実施」/「持ち帰り」) を `CLASS_POLICY_PRESETS` の値で書く。選んでいなければ書き出さない (黙って既定を当てない)
+ *   (「教室で実施」/「持ち帰り」) を `CLASS_POLICY_PRESETS` の値で書く。選んでいなければ書き出さない (黙って既定を当てない)。
+ *   教材 (#1256) があれば `tcclass/2`、無ければ今までどおりの `tcclass/1`
+ * - 教材は `exam` には入れない: 渡されたら書き出さずに throw する (黙って落とした `.tcexam` を作らない。画面は先に
+ *   `materials-in-exam` で止める)
  */
 
 import {
   CLASS_POLICY_PRESETS,
+  type ClassMaterialInput,
   type ClassPolicyPreset,
   type ExamBundleProblem,
   type ExamPackageSigner,
@@ -67,20 +71,35 @@ export type Distribution =
 
 /**
  * 配布物を作る。`exam` は `secrets` が、`class` は `classPolicy` が要る (無ければ throw)。`now` は releaseTime に使う。
- * @throws 鍵・方針が無い・鍵が読めない・生成器の検証に通らないとき (生成器の例外をそのまま投げる)
+ * @throws 鍵・方針が無い・鍵が読めない・`exam` に教材がある・生成器の検証に通らないとき (生成器の例外をそのまま投げる)
  */
 export async function createDistribution(
   exam: ExamDefinition,
   problems: ExamBundleProblem[],
-  options: { secrets?: ExamSecrets; classPolicy?: ClassPolicyPreset; now: Date; format?: ExamPackageFormat }
+  options: {
+    secrets?: ExamSecrets;
+    classPolicy?: ClassPolicyPreset;
+    now: Date;
+    format?: ExamPackageFormat;
+    /** 教材 (#1256)。授業の配布物にだけ入れる */
+    materials?: readonly ClassMaterialInput[];
+  }
 ): Promise<Distribution> {
+  const materials = options.materials ?? [];
   if (exam.kind === 'class') {
     const preset = options.classPolicy;
     if (!preset) throw new Error('A policy (classroom or take-home) is required for a class package');
     const policy = CLASS_POLICY_PRESETS[preset];
-    const content = buildClassPackage({ classId: exam.examId, problems, languages: exam.languages, policy });
+    const content = buildClassPackage({
+      classId: exam.examId,
+      problems,
+      languages: exam.languages,
+      policy,
+      ...(materials.length > 0 ? { materials } : {}),
+    });
     return { kind: 'class', filename: `${exam.examId}.tcclass`, content: `${content}\n` };
   }
+  if (materials.length > 0) throw new Error('An exam package (.tcexam) cannot carry materials');
   const secrets = options.secrets;
   if (!secrets) throw new Error('A signing key and a proctor code are required for an exam package');
   const format = options.format ?? LEGACY_PACKAGE_FORMAT;

@@ -67,12 +67,16 @@ import type { GroupIndex } from './ui/editorLayout.js';
 import { ExplorerView } from './ui/ExplorerView.js';
 import { runLanguageFor } from './ui/fileKinds.js';
 import { renderIssueList } from './ui/issueList.js';
-import { causeMessage, describeOpError, describeVerificationBlock } from './ui/messages.js';
+import { causeMessage, describeOpError, describeRunMaterialsBlock, describeVerificationBlock } from './ui/messages.js';
 import type { WorkspaceIssue } from './workspace/examBundle.js';
 import { defaultPartName } from './ui/partNames.js';
 import { VerificationPanel } from './ui/VerificationPanel.js';
 import { WelcomeView } from './ui/WelcomeView.js';
-import { collectVerificationTargets } from './verification/collectTargets.js';
+import {
+  collectVerificationTargets,
+  type ProblemMaterialsResult,
+  readProblemMaterials,
+} from './verification/collectTargets.js';
 import { createVerificationTable, ExecutionLock, runVerificationTable } from './verification/verificationTable.js';
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 // 実行系は重い (Wasmer/xterm) ので**初回実行時に動的 import** する (型のみ静的)。
@@ -674,6 +678,7 @@ export class AuthorPage {
     try {
       const targets = await collectVerificationTargets(problem, {
         readText: (path) => workspace.readCurrentText(path),
+        readBytes: (path) => workspace.readCurrentBytes(path),
       });
       if (this.workspace !== workspace) return;
       if (!targets.ok) {
@@ -690,6 +695,7 @@ export class AuthorPage {
       await runVerificationTable(table, targets.solutions, targets.cases, {
         run,
         signal: controller.signal,
+        ...(targets.inputFiles ? { inputFiles: targets.inputFiles } : {}),
         onChange: (next) => {
           if (this.workspace === workspace) this.verifyPanel.showTable(name, next);
         },
@@ -947,10 +953,42 @@ export class AuthorPage {
         return;
       }
       const filename = workspaceBasename(path);
-      await exec.run({ language: runLanguageFor(path), filename, code: doc.text });
+      // 教材のある問題の初期コード・解答例は、教材を入力ファイルにして走らせる (#1256。検証と同じ読み方)
+      const materials = await this.materialsForCode(path);
+      if (materials && !materials.ok) {
+        terminal.writeLine(describeRunMaterialsBlock(materials.reason));
+        return;
+      }
+      const inputFiles = materials?.ok && materials.files.length > 0 ? materials.files : undefined;
+      await exec.run({
+        language: runLanguageFor(path),
+        filename,
+        code: doc.text,
+        ...(inputFiles ? { inputFiles } : {}),
+      });
     } finally {
       release();
     }
+  }
+
+  /**
+   * 実行するファイルを初期コードか解答例に持つ問題の教材 (#1256)。教材の無い・問題に属さないファイルは undefined。
+   * 複数の問題が同じファイルを使うときは、教材を持つ最初の問題 (パス順)
+   */
+  private async materialsForCode(path: string): Promise<ProblemMaterialsResult | undefined> {
+    const workspace = this.workspace;
+    if (!workspace) return undefined;
+    const target = path.normalize('NFC');
+    const problem = workspace.index.problems.find(
+      (entry) =>
+        entry.status === 'ok' &&
+        entry.parts.some((part) => part.role === 'material') &&
+        entry.parts.some(
+          (part) => (part.role === 'starter' || part.role === 'solution') && part.path?.normalize('NFC') === target
+        )
+    );
+    if (problem?.status !== 'ok') return undefined;
+    return readProblemMaterials(problem, { readBytes: (file) => workspace.readCurrentBytes(file) });
   }
 
   /** ターミナルの実行を止める (学生側の停止と同じ `CodeExecutionController.abort`。#820) */
@@ -1155,6 +1193,7 @@ export class AuthorPage {
       const distribution = await createDistribution(result.exam, result.problems, {
         secrets,
         ...(classPolicy ? { classPolicy } : {}),
+        materials: result.materials,
         now: new Date(),
         format: resolvePackageFormat(),
       });

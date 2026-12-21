@@ -25,6 +25,7 @@ import type { MaterialFolder } from './materialFolder.js';
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import {
   createFakeVerificationRunner,
+  type FakeVerificationCall,
   type FakeVerificationEntry,
   type FakeVerificationRunner,
 } from '../verification/fakeRunner.js';
@@ -61,7 +62,7 @@ export interface TestAuthorWorkspace {
    */
   setFakeVerification(entries: FakeVerificationEntry[] | null): void;
   /** 偽物の入口が呼ばれた順の (ファイル名, stdin)。偽物でなければ空 */
-  fakeVerificationCalls(): { filename: string; stdin: string }[];
+  fakeVerificationCalls(): FakeVerificationCall[];
 }
 
 declare global {
