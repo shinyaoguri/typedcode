@@ -27,6 +27,16 @@ export class ScreenshotService {
   private screenshots: Map<string, VerifyScreenshot> = new Map();
 
   /**
+   * 照合済みのスクリーンショットの一覧から作る。Worker が読んだ提出物 (ZIP) の画像は verifier が照合するので
+   * (`services/submissionScreenshots.ts`)、ここでは照合せずに持つだけ (#1264)。一覧の要素をそのまま持つ (同じ値をタブも持つ)
+   */
+  static fromScreenshots(screenshots: readonly VerifyScreenshot[]): ScreenshotService {
+    const service = new ScreenshotService();
+    for (const screenshot of screenshots) service.screenshots.set(screenshot.id, screenshot);
+    return service;
+  }
+
+  /**
    * ZIPファイルからスクリーンショットを読み込む
    * 画像ファイルが欠損している場合も、マニフェストエントリを保持（verified=false, missing=true）
    */
