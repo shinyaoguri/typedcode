@@ -107,10 +107,21 @@ function sourceCheck(report: SubmissionReport | undefined, pair: SubmissionPair 
   return pair.status === 'match' || pair.status === 'mismatch' ? { ...check, path: pair.expectedSource! } : check;
 }
 
-/** ファイルの結論。同梱ソースの不一致は proof の改ざんではないので、`proof` の結果 (integrity) は変えない (#293) */
-function fileDecision(proof: ProofDecision, source: SourceCheck): ProofDecision {
+/**
+ * 改ざんされた画像があるか。画像は提出物の単位の記録なので、提出物の全 proof に効く (verify-cli の `screenshotsValid`・
+ * 検証 Web の error と同じ軸。#147)。欠けた画像 (`missing`) と記録だけの画像 (`chainOnly`) は警告で、結論に入れない
+ */
+function hasTamperedScreenshots(screenshots: CheckedScreenshots | undefined): boolean {
+  return (screenshots?.summary.tampered ?? 0) > 0;
+}
+
+/**
+ * ファイルの結論。同梱ソースの照合の失敗と、画像の改ざんを合流させる。どちらも proof の改ざんではないので、`proof` の結果
+ * (integrity) は変えない (#293 / #147)
+ */
+function fileDecision(proof: ProofDecision, source: SourceCheck, screenshotsTampered: boolean): ProofDecision {
   const sourceFailed = source.status !== 'not-checked' && source.severity === 'failure';
-  return proof === 'accepted' && sourceFailed ? 'rejected' : proof;
+  return proof === 'accepted' && (sourceFailed || screenshotsTampered) ? 'rejected' : proof;
 }
 
 /** proof 1 件を検証する。options は名前を挙げた値だけを写す (`context.ts`) */
@@ -149,6 +160,7 @@ async function checkSubmission(
 ): Promise<SubmissionRun & { status: 'readable' }> {
   const report = matchSources(container);
   const screenshots = await checkScreenshots(container);
+  const screenshotsTampered = hasTamperedScreenshots(screenshots);
 
   const proofs: CheckedProof[] = [];
   const files: SubmissionFileResult[] = [];
@@ -159,7 +171,7 @@ async function checkSubmission(
     const file: ReadableFileResult = {
       status: 'readable',
       ...(entry.path === undefined ? {} : { path: entry.path }),
-      decision: fileDecision(verified.result.decision, source),
+      decision: fileDecision(verified.result.decision, source, screenshotsTampered),
       proof: verified.result,
       source,
     };

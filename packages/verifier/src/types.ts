@@ -442,7 +442,7 @@ export type SourceMatchStatus =
   /** proof に、名前か比べる本文が無い */
   | 'uncheckable';
 
-/** 照合の結果の重さ。`failure` だけが、受理できる proof のファイルを `rejected` にする */
+/** 照合の結果の重さ。このうち `failure` だけが、受理できる proof のファイルを `rejected` にする */
 export type SourceMatchSeverity = 'ok' | 'warning' | 'failure';
 
 export type SourceCheck =
@@ -461,8 +461,9 @@ export interface ReadableFileResult {
   /** 提出物の中のパス (未信頼。表示の前に無害化すること)。JSON 単体には付かない */
   path?: string;
   /**
-   * ファイルの結論。`proof.decision` と同じだが、proof が `accepted` でも同梱ソースの照合が失敗 (`source.severity` が
-   * `failure`) なら `rejected`。このとき proof は改ざんされていないので、`proof.integrity` は落とさない
+   * ファイルの結論。`proof.decision` と同じだが、proof が `accepted` でも、同梱ソースの照合が失敗 (`source.severity` が
+   * `failure`) か、提出物に改ざんされた画像がある (`screenshots.tampered` が 1 以上) なら `rejected`。このとき proof は
+   * 改ざんされていないので、`proof.integrity` は落とさない
    */
   decision: ProofDecision;
   /** `verifyProof` の結果 */
@@ -482,8 +483,9 @@ export interface UnreadableFileResult {
 export type SubmissionFileResult = ReadableFileResult | UnreadableFileResult;
 
 /**
- * スクリーンショットの照合の集計。**結論 (`decision`) には入れない**: `tampered` や `missing` があっても提出物は
- * `accepted` になりうる。画像を受理の条件にするなら、呼び出し側がこの件数を見て決める。
+ * スクリーンショットの照合の集計。`tampered` が 1 以上なら、受理できる proof の全ファイルが `rejected` になる
+ * (verify-cli・検証 Web と同じ)。`missing` と `chainOnly` は警告で、結論に入れない。画像があることを受理の要件にする
+ * (verify-cli の `--require-screenshots` に当たる) 口は持たないので、要件にするなら呼び出し側がこの件数を見て決める。
  */
 export type ScreenshotSummary =
   /**

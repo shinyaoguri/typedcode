@@ -1,6 +1,6 @@
 # packages/verifier — AGENTS.md
 
-`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の Web (`packages/verify`) と CLI (`packages/verify-cli`) は proof の検証をここ経由で行う。提出物の単位の検証 (`verifySubmission`) への切り替えはまだで、アプリは ZIP の読み込みと照合を自分で組み立てている (#811 段階 F・G)。
+`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の Web (`packages/verify`) と CLI (`packages/verify-cli`) が通るのは proof 1 件の入口 (`verifyProof` の経路) だけで、提出物の入口 (`verifySubmission`) への切り替えはまだ (CLI は #1260、Web は #811 段階 G)。それまでアプリは、ZIP の読み込みと照合を自分で組み立てている。
 
 ## 責務と境界
 
@@ -22,7 +22,7 @@
 6. **shared の記録側・UI・分析を公開入口から export しない** (`TypingProof`・`Fingerprint`・`runAnalysis` など。`publicSurface.test.ts`)
 7. **1 つの提出物につき、ZIP の読み込みも展開の予算も 1 回だけ** (#1254): proof・同梱ソース・画像は、同じ `SubmissionEntries` から読む。shared の `extract*FromZip` を並べて呼ばない (予算が別々になり、合計では上限を超える ZIP が通る。`readSubmission.test.ts`)
 8. **`SubmissionContainer` は `readSubmission` だけが作る**: 同じ形の object は受けない。読めなかった証明を除いた中身を「読んだ提出物」として渡せると、不変条件 2 の申告の口になる (`verifySubmission.test.ts`)
-9. **ファイルの結論には同梱ソースの照合だけを合流させる**: `submissionSeverity` が `failure` なら `rejected` にするが、`proof` の結果 (`integrity`) は変えない。画像の集計は報告だけで、結論に入れない。結論が verify-cli のファイルごとの `valid` と一致することは verify-cli の `submissionParity.test.ts` が固定する (画像の改ざんを除く)
+9. **ファイルの結論には、同梱ソースの照合の失敗と画像の改ざんだけを合流させる**: `submissionSeverity` が `failure` のファイルと、改ざんされた画像 (`screenshots.tampered` が 1 以上) がある提出物の全ファイルは、受理できる proof でも `rejected` にする。どちらも `proof` の結果 (`integrity`) は変えない。欠けた画像 (`missing`)・記録だけの画像 (`chainOnly`) は警告で結論に入れず、受理の要件 (verify-cli の `--require-*`) も持たない。結論が verify-cli のファイルごとの `valid` と一致することは verify-cli の `submissionParity.test.ts` が固定する
 
 ## よくある罠
 

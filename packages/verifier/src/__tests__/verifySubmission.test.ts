@@ -276,13 +276,51 @@ describe('the screenshots of a submission', () => {
     });
   });
 
-  it('do not change the decision, which leaves the requirement to the caller', async () => {
-    const entries = { ...honestTab('main'), ...manifest([{ filename: 'a.webp', imageHash: 'a'.repeat(64) }]) };
-    const result = await verifyReadable(await zipOf({ ...entries, 'screenshots/a.webp': image }));
+  it('reject every acceptable file when one image is tampered, without lowering the integrity of the proofs', async () => {
+    const tabs = { ...honestTab('a'), ...honestTab('b') };
+    const honest = await verifyReadable(await zipOf(tabs));
+    const entries = { ...tabs, ...manifest([{ filename: 'x.webp', imageHash: 'a'.repeat(64) }]) };
+
+    const result = await verifyReadable(await zipOf({ ...entries, 'screenshots/x.webp': image }));
+
+    expect(result.screenshots).toMatchObject({ status: 'checked', tampered: 1 });
+    expect([result.decision, ...result.files.map((file) => file.decision)]).toEqual([
+      'not-accepted',
+      'rejected',
+      'rejected',
+    ]);
+    expect(result.files.map((file) => (file as ReadableFileResult).proof)).toEqual(
+      honest.files.map((file) => (file as ReadableFileResult).proof)
+    );
+  });
+
+  it('leave a file that is not acceptable for another reason as it is when an image is tampered', async () => {
+    const entries = {
+      'future_proof.json': proofJson({ ...honestProof('future'), version: '9.9.9' }),
+      ...manifest([{ filename: 'x.webp', imageHash: 'a'.repeat(64) }]),
+      'screenshots/x.webp': image,
+    };
+
+    expect((await verifyReadable(await zipOf(entries))).files[0]!.decision).toBe('unsupported');
+  });
+
+  it('do not change the decision when an image is missing', async () => {
+    const entries = { ...honestTab('main'), ...manifest([{ filename: 'gone.webp', imageHash: 'a'.repeat(64) }]) };
+    const result = await verifyReadable(await zipOf(entries));
 
     expect([result.decision, result.screenshots]).toEqual([
       'accepted',
-      expect.objectContaining({ status: 'checked', tampered: 1 }),
+      expect.objectContaining({ status: 'checked', missing: 1, tampered: 0 }),
+    ]);
+  });
+
+  it('do not change the decision of the other proofs when a capture is only in a chain', async () => {
+    const entries = { ...honestTab('a'), 'b_proof.json': proofJson(proofWithCapture('c'.repeat(64))) };
+    const result = await verifyReadable(await zipOf(entries));
+
+    expect([readableAt(result, 'a_proof.json').decision, result.screenshots]).toEqual([
+      'accepted',
+      expect.objectContaining({ status: 'checked', chainOnly: 1, tampered: 0 }),
     ]);
   });
 

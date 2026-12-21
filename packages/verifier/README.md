@@ -79,13 +79,13 @@ else for (const file of result.files) console.log(file.path, file.decision);
 
 読めた提出物の `files` には、`*_proof.json` のファイルごとに結果が 1 つずつ入ります (パスの昇順)。
 
-- **`decision`**: そのファイルの結論。`verifyProof` の 4 つの値に、証明として読めない `unreadable` を足したもの。proof が `accepted` でも、同梱ソースの照合が失敗なら `rejected` になる
-- **`proof`**: `verifyProof` の結果。同梱ソースの不一致は proof の改ざんではないので、ここは変わらない
+- **`decision`**: そのファイルの結論。`verifyProof` の 4 つの値に、証明として読めない `unreadable` を足したもの。proof が `accepted` でも、同梱ソースの照合が失敗か、提出物に改ざんされた画像があれば `rejected` になる
+- **`proof`**: `verifyProof` の結果。同梱ソースの不一致も画像の改ざんも proof の改ざんではないので、ここは変わらない
 - **`source`**: 同梱ソースの照合。`match` / `mismatch` / `missing-source` / `ambiguous` / `uncheckable` と、重さ (`severity`)。JSON 単体は `not-checked`
 
 全体の `decision` が `accepted` になるのは、全ファイルが `accepted` のときだけです。`orphanSources` は、どの proof とも対にならなかったファイルです。
 
-**スクリーンショットの集計 (`screenshots`) は、結論に入りません。** `tampered` (改ざん) や `chainOnly` (一覧から消された画像) があっても `decision` は `accepted` のままなので、画像を要件にする呼び出し側は自分で確かめてください。画像が無い提出物は `not-checked` です。
+**改ざんされたスクリーンショットが 1 枚でもあれば (`screenshots.tampered` が 1 以上)、受理できる proof も含めて、提出物の全ファイルが `rejected` になります** (verify-cli・検証 Web と同じ)。理由は `screenshots` の件数で読めます。欠けた画像 (`missing`) と、チェーンの記録だけが残る画像 (`chainOnly`。一覧から消された疑い) は警告で、結論に入りません。画像があることを受理の要件にする口 (verify-cli の `--require-screenshots` に当たる) も持たないので、要件にする呼び出し側は件数を見て決めてください。画像が無い提出物は `not-checked` です。
 
 結果に入る未信頼の文字列は、提出物の中のパスだけです。表示するときは無害化してください。
 
