@@ -48,11 +48,7 @@ import {
   buildPostHocV1Fixture,
   type PostHocV1Fixture,
 } from '../../../../verify-cli/src/__tests__/helpers/postHocV1.js';
-import {
-  deriveAssuranceForResult,
-  isOverallValid,
-  runProofVerification,
-} from '../proofVerification.js';
+import { deriveAssuranceForResult, isOverallValid, runProofVerification } from '../proofVerification.js';
 import { t } from '../../i18n/index.js';
 import type { ProofFile } from '../../types.js';
 import { TrustCalculator } from '../TrustCalculator.js';
