@@ -14,7 +14,7 @@
 | `mechanic` | `sonnet` | 機械的変更。rename / i18n キー追加 / typo / 定型修正 / lint 対応 |
 
 - モデルは frontmatter の `model:` にエイリアスで書き、実行時にその系列の最新版へ解決させる (版番号をここに書き写すと新モデルのたびに古くなるので書かない)
-- 完了報告の前に、どちらも [CONTRIBUTING.md の「完了の定義」](CONTRIBUTING.md) の検査を通す (エージェント定義にも同じ手順を書いてある)
+- 完了報告の前に、どちらも [CONTRIBUTING.md の「完了の定義」](CONTRIBUTING.md) の「手元で必ず回す範囲」を通す: 毎回 `npm run check:fast`、UI・振る舞いに触れたら関係する E2E の spec、配信・ビルドの設定に触れたら `npm run test:build -w @typedcode/e2e`。E2E の全件は CI に任せる。メインループは、サブエージェントが同じコミットで通した検査を回し直さず、報告の結果を使う
 - 目安: **2 ファイル以上 or 数十行超**の編集は委譲する (数行の単発修正は往復のオーバーヘッドが上回る)
 - 設計判断・コードレビュー・ADR / AGENTS.md / CLAUDE.md の更新はメインループが担う (委譲しない)
 
