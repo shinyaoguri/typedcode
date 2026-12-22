@@ -473,6 +473,32 @@ export const en: VerifyTranslationKeys = {
     kindFocusBurst: 'Burst after refocus',
     kindExternalInput: 'External input',
     kindUnverifiedInternalPaste: 'Internal paste (origin unverified)',
+    intervals: {
+      title: 'Places to look at in the replay',
+      split:
+        'The record was split at its signed checkpoints into ${total} intervals, and the insertions in each were matched with the recorded input.',
+      unsplit: 'There is no signed checkpoint to split at, so the whole record was counted as one interval.',
+      candidatesNote:
+        'Intervals with insertions that do not match the recorded input, the most characters first. Completions accepted with the mouse, replacements from the find widget, voice input and assistive technology end up here too, so this does not mean misconduct.',
+      noCandidates:
+        'No interval has insertions that do not match the recorded input. Having no candidate does not mean that nothing is wrong.',
+      noInput: 'No interval has any input.',
+      failed:
+        'The intervals could not be counted. This does not mean that there is no candidate. The verification result is not affected.',
+      rest: '${rest} more candidate interval(s) are not listed (verify-cli --analysis-json has every interval).',
+      noInputCount: 'Intervals without input (such as long pauses): ${count}',
+      lackingSamplesCount: 'Intervals with input but too few samples to look at the typing rhythm: ${count}',
+      unattributed: 'Unmatched insertions: ${chars} chars (${edits} edits)',
+      jump: 'View from #${index}',
+      events: 'Events #${from}–#${to}',
+      between: 'from ${start} to ${end}',
+      checkpoint: 'signed checkpoint #${index} (signed at ${time})',
+      recordStart: 'the start of the record',
+      recordEnd: 'the end of the record',
+      deviceDuration: "Length on the device's clock: ${time}",
+      otherEvidence: 'Other insertions in this interval (characters): ${list}',
+      lackingSamples: 'Too few samples to look at the typing rhythm (${count} of ${required} needed).',
+    },
   },
 
   classMaterials: {

@@ -589,6 +589,16 @@ export type {
   RunAnalysisOptions,
 } from './analysis/index.js';
 
+// 分析の材料の量を、署名チェックポイントで区切った区間ごとに出す (#1019)
+export { summarizeCoverageIntervals, replayCandidates, DISPLAYED_REPLAY_CANDIDATES } from './analysis/index.js';
+export type {
+  CoverageInterval,
+  CoverageIntervalCheckpoint,
+  CoverageIntervalSummary,
+  CoverageIntervalsInput,
+  ReplayCandidate,
+} from './analysis/index.js';
+
 // Tier A 分析バンドル (ADR-0024): content-free な派生ビュー (events/content/fingerprint なし)
 export { buildAnalysisBundle, ANALYSIS_BUNDLE_SCHEMA, DERIVED_VIEW_NOTICE } from './analysis/index.js';
 export type { AnalysisBundle } from './analysis/index.js';

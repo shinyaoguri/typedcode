@@ -23,7 +23,7 @@ import { VerifyWebApp } from './verifyWeb.js';
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
  * 共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
- * 検証 Web の初期 / 結果表示 / 授業の教材の照合。巡回は 5 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
+ * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 授業の教材の照合。巡回は 5 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
  * どの画面も export を伴わない (export 前の Turnstile 認証に入らない) ので、外部に届かない手元でも開ける。
@@ -49,6 +49,7 @@ export type ScreenId =
   | 'exam-ready'
   | 'verify-initial'
   | 'verify-result'
+  | 'verify-replay-candidates'
   | 'verify-class-materials';
 
 export type TourFlow = 'casual' | 'class' | 'assignment' | 'exam' | 'verify';
@@ -68,7 +69,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
   class: ['class-screen-share-choice', 'class-welcome', 'class-problem-loader', 'class-ready'],
   assignment: ['assignment-welcome', 'assignment-ready'],
   exam: ['exam-file-step', 'exam-gate', 'exam-ready'],
-  verify: ['verify-initial', 'verify-result', 'verify-class-materials'],
+  verify: ['verify-initial', 'verify-result', 'verify-replay-candidates', 'verify-class-materials'],
 };
 
 export type ScreenVisitor = (screen: ScreenId) => Promise<void>;
@@ -215,6 +216,13 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await web.load([VALID_PROOF]);
       await web.readVerdict(basename(VALID_PROOF));
       await at('verify-result');
+
+      // プロセス要約のカードを開いて、再生して見る場所の候補 (#1019) が見える状態で巡る
+      const summaryHeader = page.locator('#card-process-summary > .result-card-header');
+      await summaryHeader.click();
+      await page.locator('.replay-candidate').first().scrollIntoViewIfNeeded();
+      await at('verify-replay-candidates');
+      await summaryHeader.click();
 
       // 授業の教材の照合のカード (#1258)。別の版の生成物の知らせが出ている状態で巡る
       const { zipPath, packagePath } = await writeClassSubmission(test.info().outputPath('class-submission'));

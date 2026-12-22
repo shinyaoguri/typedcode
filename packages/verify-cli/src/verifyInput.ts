@@ -70,7 +70,13 @@ export interface InputRecords {
   /** `--result-json` の要素。読めなかった入力・proof も載る */
   results: ResultJsonEntry[];
   /** `--analysis-json` の要素。読めなかったものは分析が無いので載らない */
-  analyses: Array<{ filename: string; valid: boolean; policy: unknown; analysis: unknown }>;
+  analyses: Array<{
+    filename: string;
+    valid: boolean;
+    policy: unknown;
+    analysis: unknown;
+    coverageIntervals?: unknown;
+  }>;
   /** `--analysis-bundle` (Tier A) の要素 */
   bundles: Array<{ filename: string } & AnalysisBundle>;
   /** `--aggregate-bundle` (Tier S) の要素。filename を持たない (#304) */
@@ -338,8 +344,14 @@ export async function verifyInput(input: string, options: InputOptions, records:
       ...(result.valid && !valid ? { reason: 'Submission: bundled source does not match the verified proof' } : {}),
     });
     records.results.push(buildResultEntry(filename, valid, result, classCheck));
-    // policy (#296) は追加のみ。--analysis-bundle (ADR-0024 の content-free 派生物) には載せない。
-    records.analyses.push({ filename, valid, policy: result.policy, analysis: result.analysis });
+    // policy (#296) と区間ごとの集計 (#1019。サーバの時刻を含む) は追加のみ。--analysis-bundle (ADR-0024 の content-free 派生物) には載せない。
+    records.analyses.push({
+      filename,
+      valid,
+      policy: result.policy,
+      analysis: result.analysis,
+      ...(result.coverageIntervals ? { coverageIntervals: result.coverageIntervals } : {}),
+    });
     // Tier A バンドル (ADR-0024): content-free な派生ビュー。Tier S は Tier A から shared の allowlist (toAggregateBundle) で作る。
     if (options.analysisBundle || options.aggregateBundle) {
       const bundle = buildAnalysisBundle({

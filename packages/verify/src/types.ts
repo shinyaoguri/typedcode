@@ -11,6 +11,7 @@ import type {
   ExamBindingVerificationResult,
   AnalysisReport,
   CheckpointReceiptSummary,
+  CoverageIntervalSummary,
   PoswCheckSummary,
   RecordedOperations,
   RootAnchorFailure,
@@ -201,6 +202,11 @@ export interface VerificationResultData {
    * いない proof には付かない。
    */
   checkpointReceipts?: CheckpointReceiptSummary;
+  /**
+   * 分析の材料の量を、署名 cp で区切った区間ごとに数えたもの (shared の `summarizeCoverageIntervals` の値そのもの。#1019)。検査を
+   * 実施していない proof には付かない。
+   */
+  coverageIntervals?: CoverageIntervalSummary;
   /**
    * SEB の記録と問題パッケージの Config Key の照合 (shared の `summarizeSebEvidence` の値そのもの。#1053)。表示だけに使い、受理の
    * 判定 (verify-cli の `--require-seb`) は持たない。検査を実施していない proof と、整合性が通らなかった proof には付かない。

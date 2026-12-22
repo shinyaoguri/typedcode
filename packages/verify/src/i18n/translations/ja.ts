@@ -466,6 +466,30 @@ export const ja: VerifyTranslationKeys = {
     kindFocusBurst: '復帰直後の大量入力',
     kindExternalInput: '外部入力',
     kindUnverifiedInternalPaste: '内部ペースト (出所を確認できない)',
+    intervals: {
+      title: '再生して見る場所の候補',
+      split: '記録を署名チェックポイントで ${total} 区間に分けて、入力の記録との対応を数えました。',
+      unsplit: '区切りに使える署名チェックポイントが無いため、記録全体を 1 つの区間として数えました。',
+      candidatesNote:
+        '入力の記録と対応が取れない挿入がある区間を、文字数の多い順に並べています。マウスでの補完の確定・検索での置換・音声入力・支援技術でも出るので、不正を意味しません。',
+      noCandidates:
+        '入力の記録と対応が取れない挿入がある区間はありません。候補が無いことは「問題が無い」を意味しません。',
+      noInput: 'どの区間にも入力はありません。',
+      failed: '区間の集計に失敗しました。候補が無いという意味ではありません。検証結果には影響しません。',
+      rest: '候補の区間はほかに ${rest} 件あります (全区間は verify-cli の --analysis-json で見られます)。',
+      noInputCount: '入力が無い区間 (長い休止など): ${count} 件',
+      lackingSamplesCount: '入力はあるが、打鍵の規則性を見る材料が足りない区間: ${count} 件',
+      unattributed: '対応が取れない挿入 ${chars} 文字 (${edits} 件)',
+      jump: '#${index} から見る',
+      events: 'イベント #${from}–#${to}',
+      between: '${start}から${end}まで',
+      checkpoint: '署名チェックポイント #${index} (署名の時刻 ${time})',
+      recordStart: '記録の始まり',
+      recordEnd: '記録の終わり',
+      deviceDuration: '端末の時計での長さ: ${time}',
+      otherEvidence: '同じ区間のほかの挿入 (文字数): ${list}',
+      lackingSamples: '打鍵の規則性を見る材料が足りません (試料 ${count} 件 / 必要 ${required} 件)。',
+    },
   },
 
   classMaterials: {

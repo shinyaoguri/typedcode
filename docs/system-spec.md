@@ -1635,6 +1635,12 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   - **編集の根拠** (`editEvidence`): 挿入した文字数 (`insertedCharCount` の合計) を、記録の中で結び付けられた根拠ごとに分ける。`keystrokeChars` (直前の打鍵が出す文字・改行そのもの) / `editorAssistChars` (打鍵が起こした補完の確定・括弧の補助・字下げ) / `imeChars` (composition の inputType) / `recordedSeparatelyChars` (貼り付け・ドロップ・undo / redo・正規でない一括挿入など、別に記録や所見があるもの) / `unattributedChars` (どれにも対応が取れない。件数は `unattributedEdits`)。合計は `insertedChars` に一致する。打鍵は、keyDown から `KEYSTROKE_EDIT_WINDOW_MS` (1,000 ms) 以内の編集の根拠になり、1 回の打鍵が説明するのは、そのままの文字 1 回と、その前の補完・補助 1 回まで (押し続けたキーの繰り返しは認める)。合成打鍵 (`isTrusted === false`) は根拠にしない
   - **何が分かるか**: 120 文字以下の行と改行を別々の編集で流し込むと、1 件ずつは補完・Enter と同じ形なので `isPureTyping` は `true` のまま (`isBenignEditorInsert`)。打鍵の記録が無いので、流し込んだ量は `unattributedChars` に出る
   - **限界**: 打鍵と編集の対応は記録の順と時刻からの推定で、編集の出自の記録ではない。編集ごとに打鍵を挟む・遅延を入れて打鍵に合わせる投入や、OS が整合する打鍵を作る入力は、根拠がある側に入り、この数値では見分けられない。逆に、マウスでの補完の確定・検索置換のボタン・音声入力・支援技術は打鍵を伴わないので `unattributedChars` に入る (**不正を意味しない**)。補完・IME との正確な対応付けは次の版の記録 (#964) で扱う。値は実データで校正していない ([analysis-eval-protocol.md](analysis-eval-protocol.md))
+- **区間ごとの材料と、再生して見る場所の候補** (`summarizeCoverageIntervals`、#1019): 総量だけでは長い記録のどこを見ればよいか分からないので、上の `coverage` と同じ数え方を、検証を通った署名 cp で区切った区間ごとに出す。`coverage` と同じく所見でも判定でもなく、`valid`・`policy`・三層保証・`reviewPriority`・exit code のどれにも効かない
+  - **区切り**: 署名 cp が指すイベントまでを 1 区間とし、最後の署名 cp より後ろのイベントがあればそれも 1 区間にする。区切るのは、ハッシュチェーンと署名 cp の検査 (§6.2 / §6.5) がどちらも通った proof だけ。署名 cp が無い・通らなかった proof は、時刻の無い 1 区間にする。検査を実施していない proof には集計を付けない
+  - **数え方**: 記録全体を 1 回だけ読んで各挿入を属する区間へ足すので、区間の合計は `coverage` に一致する。打鍵と編集の対応は区切りをまたいで引き継ぐ
+  - **時刻**: `endCheckpoint.serverTimestamp` は、区間のイベントがそれより前に記録されたことを示す。`startCheckpoint.serverTimestamp` は**下界ではない** (署名は後から届くので、発行の前に記録されたイベントが次の区間に入りうる。下界を言えるのは受領の記録だけ)。`deviceDurationMs` は端末の時計での長さで、直前の休止を含む
+  - **候補** (`replayCandidates`): `unattributedChars` が 1 以上の区間を、その文字数の多い順 (同じなら先に起きた順) に並べる。飛ぶ先は区間の中の対応が取れない最初の挿入 (`firstUnattributedEventIndex`)。校正した値が無いので下限の閾値を置かない。検証 Web は先頭の `DISPLAYED_REPLAY_CANDIDATES` (5) 件と残りの件数を、verify-cli は `--analysis-json` の `coverageIntervals` に全区間を出す。サーバの時刻を含むので、`AnalysisReport` と Tier A・S の出力 (ADR-0024) には入れない
+  - **読み分け**: 候補が無い・入力が無い・打鍵の試料が足りない・集計に失敗した (`status: 'failed'`) を別の状態として出す。**候補が無いことは「問題が無い」を意味しない** (上の限界がそのまま当てはまる)
 
 ### 8.3. 守れない性質 (Out of Scope)
 
@@ -1793,6 +1799,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `ANALYZER_TIMEOUT_MS` | 10_000 | `analysis/orchestrator.ts` (分析器 1 つあたりの期限。超過は `analyzerStatus` に `timeout` として残し、後から解決しても結果は捨てる。同期の無限ループは止まらない。ADR-0009、#301) |
 | `MIN_DWELL_SAMPLES` | 30 | `typingPattern/dwellSamples.ts` (打鍵の規則性を語るのに要る dwell の試料数。`typing-pattern` 分析器はこれ未満で所見を出さず、`AnalysisReport.coverage` は不足を `insufficient` として出す。§8.2 / #721) |
 | `KEYSTROKE_EDIT_WINDOW_MS` | 1_000 | `analysis/coverage.ts` (keyDown から、その打鍵が起こした編集とみなす最大の間隔 (ms)。実ブラウザの記録は 5 ms 以内。判定には使わない。§8.2 / #721) |
+| `DISPLAYED_REPLAY_CANDIDATES` | 5 | `analysis/coverageIntervals.ts` (検証 Web に並べる「再生して見る場所の候補」の数の上限。判定には使わない。§8.2 / #1019) |
 | `STORAGE_FORMAT_VERSION` | 1 | `version.ts` |
 | `EXAM_PACKAGE_FORMAT_VERSION` | 1 | `version.ts` (`.tcexam` の formatVersion。`parseExamPackageManifest` は一致しない値を拒否する。§6.4。#223) |
 | `EXAM_PROOF_VERSION` | 1 | `version.ts` (`proof.exam.examProofVersion`。`verifyExamBinding` は一致しない値を束縛失敗にする。欠落は 1 とみなす。§6.4。#223) |
