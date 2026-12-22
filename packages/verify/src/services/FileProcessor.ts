@@ -6,7 +6,6 @@
  */
 
 import type { ProofFile, VerifyScreenshot } from '../types.js';
-import type { ScreenshotService } from './ScreenshotService.js';
 import { JsonFileProcessor } from './JsonFileProcessor.js';
 import { ZipFileProcessor } from './ZipFileProcessor.js';
 import { getLanguageFromExtension } from './fileUtils.js';
@@ -63,8 +62,6 @@ export interface FileProcessResult {
   folderPaths?: string[];
   /** スクリーンショット一覧（ZIPに含まれている場合） */
   screenshots?: VerifyScreenshot[];
-  /** スクリーンショットサービス（ZIPに含まれている場合） */
-  screenshotService?: ScreenshotService;
   /** 記録開始時刻（Unix timestamp ms）- チャートX軸表示用 */
   startTimestamp?: number;
 }

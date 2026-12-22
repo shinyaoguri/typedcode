@@ -2,7 +2,6 @@
  * FileController - ファイル処理を担当するコントローラー
  */
 import type { FileProcessor, FileProcessResult, ParsedFileData } from '../../services/FileProcessor';
-import { ScreenshotService } from '../../services/ScreenshotService';
 import type { VerifyTabManager } from '../../state/VerifyTabManager';
 import type { UIStateManager } from '../../state/UIStateManager';
 import type { VerificationQueue } from '../../state/VerificationQueue';
@@ -236,7 +235,6 @@ export interface FileControllerDependencies {
   sidebar: Sidebar;
   statusBar: StatusBarUI;
   generateId: () => string;
-  onScreenshotServiceUpdate?: (service: ScreenshotService) => void;
   onStatusBarUpdate?: () => void;
   /** 開いているタブの見た目を更新する (照合結果が後から付いたとき用。タブが開いていなければ何もしない) */
   tabBar?: { hasTab(id: string): boolean; updateTabStatus(id: string, status: TabStatus, progress?: number): void };
@@ -427,7 +425,6 @@ export class FileController {
 
     // スクリーンショットは verifier の照合を表示の形にしたもの。提出物の全 proof のタブに同じ一覧を渡す
     const screenshots = readable ? screenshotsOfReading(readable, textOf.get('screenshots/manifest.json')) : [];
-    if (screenshots.length > 0) this.deps.onScreenshotServiceUpdate?.(ScreenshotService.fromScreenshots(screenshots));
 
     // 記録開始時刻は ZIP の順で最初の proof から求める
     const firstProof = reading.paths.find((path) => proofIndex.has(path));

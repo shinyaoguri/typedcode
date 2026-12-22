@@ -46,6 +46,8 @@ export class TabController {
   private deps: TabControllerDependencies;
   /** チャートのパネルは表示しているものだけ描き、非表示のものは表示されたときに描く (#1073 / #1077) */
   private chartPanels: DeferredChartPanels;
+  /** 重ね表示とライトボックスに出してよい画像 = 表示中のタブの `screenshots` (#1284) */
+  private shownScreenshots: VerifyScreenshot[] | undefined;
 
   constructor(deps: TabControllerDependencies) {
     this.deps = deps;
@@ -189,6 +191,7 @@ export class TabController {
       // 開いているタブが無い: Sidebar / VerifyTabManager の active も外す (閉じたファイルを指したまま残さない)
       this.deps.sidebar.setActiveFile(null);
       this.deps.tabManager.clearActiveTab();
+      this.clearScreenshotViews(undefined);
       this.deps.resultPanel.hide();
       this.deps.welcomePanel.show();
       return;
@@ -209,6 +212,9 @@ export class TabController {
     // ステータスが変わった場合は再レンダリングが必要
     const previousStatus = this.deps.uiState.getCurrentDisplayedTabStatus();
     const statusChanged = isSameTab && previousStatus !== tabState.status;
+
+    // 表示中のタブ (またはその画像の一覧) が替わったら、前の画像の重ね表示・ライトボックスを残さない (#1284)
+    if (!isSameTab || tabState.screenshots !== this.shownScreenshots) this.clearScreenshotViews(tabState.screenshots);
 
     // プレーンテキストファイルの場合
     if (tabState.isPlaintext) {
@@ -273,6 +279,13 @@ export class TabController {
         this.deps.resultPanel.errorProgress('chain', tabState.error);
       }
     }
+  }
+
+  /** 画像の重ね表示とライトボックスを閉じ、以後に出してよい画像の一覧を `next` にする (#1284) */
+  private clearScreenshotViews(next: VerifyScreenshot[] | undefined): void {
+    this.shownScreenshots = next;
+    this.deps.getScreenshotOverlay?.()?.clear();
+    this.deps.getScreenshotLightbox?.()?.clear();
   }
 
   /**
@@ -448,9 +461,7 @@ export class TabController {
     // IntegratedChartが利用可能な場合はそれを使用
     if (integratedChart) {
       // スクリーンショット一覧をライトボックスに設定
-      if (screenshotLightbox && screenshots && screenshots.length > 0) {
-        screenshotLightbox.setScreenshots(screenshots);
-      }
+      screenshotLightbox?.setScreenshots(screenshots ?? []);
 
       // SeekbarControllerにIntegratedChartを連携し、イベントで初期化
       if (seekbarController) {

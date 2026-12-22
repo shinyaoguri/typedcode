@@ -7,7 +7,6 @@ import { IntegratedChart } from '../../charts/IntegratedChart';
 import { ScreenshotOverlay } from '../../charts/ScreenshotOverlay';
 import { SeekbarController } from '../../charts/SeekbarController';
 import { ScreenshotLightbox } from '../ScreenshotLightbox';
-import { ScreenshotService } from '../../services/ScreenshotService';
 import { ChartEventSelector } from '../ChartEventSelector';
 import { ChartPreferencesService } from '../../services/ChartPreferencesService';
 
@@ -18,7 +17,6 @@ export interface ChartControllerState {
   screenshotOverlay: ScreenshotOverlay | null;
   screenshotLightbox: ScreenshotLightbox | null;
   seekbarController: SeekbarController | null;
-  screenshotService: ScreenshotService | null;
   eventSelector: ChartEventSelector | null;
 }
 
@@ -29,7 +27,6 @@ export class ChartController {
   private screenshotOverlay: ScreenshotOverlay | null = null;
   private screenshotLightbox: ScreenshotLightbox | null = null;
   private seekbarController: SeekbarController | null = null;
-  private screenshotService: ScreenshotService | null = null;
   private eventSelector: ChartEventSelector | null = null;
 
   /**
@@ -51,15 +48,11 @@ export class ChartController {
 
     // IntegratedChart (Chart.js) を初期化
     if (integratedCanvas) {
-      // ScreenshotServiceを先に初期化
-      this.screenshotService = new ScreenshotService();
-
       // ScreenshotOverlay (ホバープレビュー)
-      this.screenshotOverlay = new ScreenshotOverlay(this.screenshotService);
+      this.screenshotOverlay = new ScreenshotOverlay();
 
       // ScreenshotLightbox
       this.screenshotLightbox = new ScreenshotLightbox({
-        screenshotService: this.screenshotService,
         onNavigate: (screenshot) => {
           // ライトボックスでナビゲート時、チャートマーカーを更新
           if (this.integratedChart) {
@@ -155,38 +148,6 @@ export class ChartController {
     }
   }
 
-  /**
-   * スクリーンショットサービスを更新し、関連コンポーネントに伝播
-   * ZIP/フォルダ両方の読み込みパスで一貫した動作を保証
-   */
-  updateScreenshotService(screenshotService: ScreenshotService): void {
-    // 古いサービスを破棄
-    if (this.screenshotService) {
-      this.screenshotService.dispose();
-    }
-
-    this.screenshotService = screenshotService;
-
-    // ScreenshotOverlay を再作成
-    if (this.screenshotOverlay) {
-      this.screenshotOverlay.destroy();
-    }
-    this.screenshotOverlay = new ScreenshotOverlay(this.screenshotService);
-
-    // ScreenshotLightbox を再作成
-    if (this.screenshotLightbox) {
-      this.screenshotLightbox.destroy();
-    }
-    this.screenshotLightbox = new ScreenshotLightbox({
-      screenshotService: this.screenshotService,
-      onNavigate: (screenshot) => {
-        if (this.integratedChart) {
-          this.integratedChart.updateMarker(screenshot.timestamp);
-        }
-      },
-    });
-  }
-
   // Getters
   getTimelineChart(): TimelineChart | null {
     return this.timelineChart;
@@ -210,10 +171,6 @@ export class ChartController {
 
   getSeekbarController(): SeekbarController | null {
     return this.seekbarController;
-  }
-
-  getScreenshotService(): ScreenshotService | null {
-    return this.screenshotService;
   }
 
   getEventSelector(): ChartEventSelector | null {

@@ -4,7 +4,7 @@
  *
  * 材料は verify-cli の `submissionParity.test.ts` が verifySubmission と CLI を比べている #1180・#1181・#1182・#1185 の比較の例。
  * Web 側は本番と同じ組み立て (FileController → VerificationQueue → Worker → VerificationController) で、Worker だけを同じスレッドで
- * 動かす (`createVerificationWorkerCore` を、構造化複製でメッセージを渡す偽の Worker に載せる)。Web の結論は proof の行の
+ * 動かす (`inProcessWorker.ts`)。Web の結論は proof の行の
  * `status` が error でないこと、verifier の結論は `decision === 'accepted'`。
  */
 
@@ -19,12 +19,7 @@ import { FileProcessor } from '../../services/FileProcessor.js';
 import { UIStateManager } from '../../state/UIStateManager.js';
 import { VerificationQueue } from '../../state/VerificationQueue.js';
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
-import {
-  createVerificationWorkerCore,
-  type WorkerDefaults,
-  type WorkerRequest,
-  type WorkerResponse,
-} from '../../workers/verificationWorkerCore.js';
+import type { WorkerDefaults } from '../../workers/verificationWorkerCore.js';
 import { FileController, type SubmissionReader } from '../controllers/FileController.js';
 import {
   VerificationController,
@@ -32,6 +27,7 @@ import {
 } from '../controllers/VerificationController.js';
 import { Sidebar, type SidebarFile } from '../Sidebar.js';
 import { TabBar } from '../TabBar.js';
+import { inProcessWorkerClass } from './inProcessWorker.js';
 import { mountVerifyIndexHtml } from './verifyDom.js';
 
 // happy-dom 環境では import.meta.url が file: にならないので、パッケージルート (= cwd) から引く
@@ -59,30 +55,6 @@ type Entries = Record<string, string | Uint8Array>;
 type Verdicts = Record<string, boolean>;
 
 const HONEST_TAB: Entries = { 'honest_proof.json': valid('honest'), 'honest.js': 'ok' };
-
-/** 検証 Worker の中身を同じスレッドで動かす偽の Worker。メッセージは本物と同じく構造化複製 (移すバッファは移す) で渡す */
-class InProcessWorker {
-  onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
-  onerror: ((error: { message: string }) => void) | null = null;
-  private terminated = false;
-  private readonly handle = createVerificationWorkerCore((message, transfer) => {
-    const data = structuredClone(message, { transfer: (transfer ?? []) as Transferable[] });
-    setTimeout(() => {
-      if (!this.terminated) this.onmessage?.({ data });
-    });
-  }, DEFAULTS);
-
-  postMessage(request: WorkerRequest): void {
-    const data = structuredClone(request);
-    setTimeout(() => {
-      if (!this.terminated) void this.handle(data);
-    });
-  }
-
-  terminate(): void {
-    this.terminated = true;
-  }
-}
 
 async function zipOf(entries: Entries): Promise<Uint8Array> {
   const zip = new JSZip();
@@ -163,7 +135,7 @@ async function verdictsOf(entries: Entries): Promise<{ web: Verdicts; sdk: Verdi
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.stubGlobal('Worker', InProcessWorker);
+  vi.stubGlobal('Worker', inProcessWorkerClass(DEFAULTS));
 });
 
 afterEach(() => {
