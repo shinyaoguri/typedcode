@@ -1,3 +1,21 @@
+/* 行の種別・件数・ハッシュの文字。行の地 (ポインタを載せた行・色の付いた行を含む) の上で 4.5:1 に届く色 (#1301) */
+:root[data-theme="dark"] {
+  --log-type-text: #31a6ff;
+  --log-hash-text: #af9b26;
+  --log-keyinput-text: #16c716;
+  --log-enter-text: #b197e5;
+  --log-delete-text: #f58080;
+  --log-mouseinput-text: #31a6ff;
+}
+:root[data-theme="light"] {
+  --log-type-text: var(--accent-primary);
+  --log-hash-text: #756719;
+  --log-keyinput-text: var(--accent-success);
+  --log-enter-text: #6d3dce;
+  --log-delete-text: #ae2929;
+  --log-mouseinput-text: #0059b3;
+}
+
 /* Log Viewer Panel */
 #log-viewer {
   position: relative;
@@ -154,19 +172,19 @@
 }
 
 .log-entry-index {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 10px;
   flex-shrink: 0;
 }
 
 .log-entry-time {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 10px;
   flex-shrink: 0;
 }
 
 .log-entry-type {
-  color: var(--accent-primary);
+  color: var(--log-type-text);
   font-weight: 600;
   font-size: 10px;
   display: inline;
@@ -180,7 +198,7 @@
 }
 
 .log-entry-details {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 10px;
   margin-top: 2px;
 }
@@ -194,11 +212,10 @@
 }
 
 .log-entry-hash {
-  color: var(--accent-warning);
+  color: var(--log-hash-text); /* #1301: opacity で薄めない (4.5:1 のため) */
   font-size: 9px;
   margin-top: 2px;
   word-break: break-all;
-  opacity: 0.6;
   display: none;
 }
 
@@ -238,6 +255,7 @@
 .log-entry-grouped.log-type-visibilityChange .log-entry-count,
 .log-entry-grouped.log-type-focusChange .log-entry-count {
   background: #778899;
+  color: #1a1e22; /* #1301: この地では白が 4.5:1 に届かない */
 }
 
 /* Key input group subcounts */
@@ -247,7 +265,7 @@
   gap: 4px;
   font-size: 9px;
   font-weight: 600;
-  color: var(--accent-success);
+  color: var(--log-keyinput-text);
   background: rgba(78, 192, 95, 0.15);
   padding: 1px 6px;
   border-radius: 8px;
@@ -265,7 +283,7 @@
 }
 
 .log-entry-enter .log-entry-subcounts {
-  color: #9370db;
+  color: var(--log-enter-text);
   background: rgba(147, 112, 219, 0.15);
 }
 
@@ -275,7 +293,7 @@
 }
 
 .log-entry-delete .log-entry-subcounts {
-  color: var(--accent-danger);
+  color: var(--log-delete-text);
   background: rgba(241, 76, 76, 0.15);
 }
 
@@ -284,7 +302,7 @@
 }
 
 .log-entry-mouseinput .log-entry-subcounts {
-  color: var(--accent-primary);
+  color: var(--log-mouseinput-text);
   background: rgba(0, 120, 212, 0.15);
 }
 
@@ -328,7 +346,7 @@
   font-size: 8px;
   flex-shrink: 0;
   margin-right: 4px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   transition: transform 0.2s ease;
 }
 
@@ -374,6 +392,6 @@
 .log-entry-screenshot-info {
   margin-top: 6px;
   font-size: 10px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   text-align: center;
 }

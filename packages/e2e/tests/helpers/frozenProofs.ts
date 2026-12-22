@@ -50,6 +50,18 @@ export function writeFrozenProofV2(outDir: string, outName: string, mutate?: (pr
   return writeProofCopy(join(FROZEN_V2_DIR, 'casual.proof.json'), outDir, outName, mutate);
 }
 
+/**
+ * legacy 1.2.0 の凍結 proof (`casual-anchored`。署名 cp を 3 個持つ) を書き出す (#1301)。署名の鍵は検証 Web の dev サーバも
+ * 知らないので、時刻アンカーは「登録の無い鍵」で失敗する。
+ */
+export function writeFrozenLegacyCasual(
+  outDir: string,
+  outName: string,
+  mutate?: (proof: FrozenProofJson) => void
+): string {
+  return writeProofCopy(resolve(FROZEN_DIR, '../casual-anchored.proof.json'), outDir, outName, mutate);
+}
+
 function writeProofCopy(
   source: string,
   outDir: string,

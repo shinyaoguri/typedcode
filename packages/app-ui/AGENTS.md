@@ -4,12 +4,12 @@
 
 ## 責務と境界
 
-- **持つ**: `showModal` (`src/modal.ts`)、ダイアログの a11y (`src/dialogA11y.ts` = `attachDialogA11y` / `showStaticDialog`)、問題文の markdown 描画 (`src/markdown.ts` = marked + DOMPurify)、Monaco の worker 設定 (`src/monacoConfig.ts`)、外から Monaco への文字列のドロップ (`src/externalTextDrop.ts` = `attachExternalTextDrop`。付ける側は `dropIntoEditor` を切る。#1167)、Monaco の検索・置換の窓と、コードに重なって出る部品の DOM の見分け (`src/findWidget.ts`。editor の記録の範囲と共有する。#1217 / #1244)、beta のビルドの印 (`src/betaNotice.ts`。beta かの判定と置き場所はアプリが持つ。#1103)、editor と `/author` が同じクロムを使うための CSS 部品 (`styles/`。`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`)
+- **持つ**: `showModal` (`src/modal.ts`)、ダイアログの a11y (`src/dialogA11y.ts` = `attachDialogA11y` / `showStaticDialog`)、問題文の markdown 描画 (`src/markdown.ts` = marked + DOMPurify)、Monaco の worker 設定 (`src/monacoConfig.ts`) と暗いテーマの配色 (`src/monacoThemes.ts`。#1301)、外から Monaco への文字列のドロップ (`src/externalTextDrop.ts` = `attachExternalTextDrop`。付ける側は `dropIntoEditor` を切る。#1167)、Monaco の検索・置換の窓と、コードに重なって出る部品の DOM の見分け (`src/findWidget.ts`。editor の記録の範囲と共有する。#1217 / #1244)、beta のビルドの印 (`src/betaNotice.ts`。beta かの判定と置き場所はアプリが持つ。#1103)、editor と `/author` が同じクロムを使うための CSS 部品 (`styles/`。`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`)
 - **持たない**: カウントダウン・ロック画面 (editor の `ui/components/Modal.ts`)、翻訳 (呼び出し側が文言を渡す)、アプリ固有の画面と状態。`@typedcode/editor` / `@typedcode/author` は import しない
 
 ## 入口 (package.json の `exports`)
 
-`./markdown`・`./dialog-a11y`・`./modal`・`./monaco-config`・`./external-text-drop`・`./find-widget`・`./beta-notice`・`./styles/*` (CSS はアプリの CSS から `@import "@typedcode/app-ui/styles/components/_tabs.css"` の形で読む。順序はアプリの CSS が決める)。
+`./markdown`・`./dialog-a11y`・`./modal`・`./monaco-config`・`./monaco-themes`・`./external-text-drop`・`./find-widget`・`./beta-notice`・`./styles/*` (CSS はアプリの CSS から `@import "@typedcode/app-ui/styles/components/_tabs.css"` の形で読む。順序はアプリの CSS が決める)。
 
 ## 重要な不変条件
 

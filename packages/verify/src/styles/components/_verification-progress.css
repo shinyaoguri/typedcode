@@ -15,6 +15,8 @@
   min-height: 400px;
 }
 
+/* #1301: 小さい文字は、地の色 (そのままの --accent-color など) では 4.5:1 に届かないので、結果カードと同じ文字用の色を使う */
+
 /* Header */
 .vp-header {
   display: flex;
@@ -156,7 +158,7 @@
 }
 
 .vp-overall-percent {
-  color: var(--accent-color);
+  color: var(--card-link-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -297,11 +299,11 @@
 }
 
 .vp-step[data-status="pending"] .vp-step-label {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .vp-step[data-status="running"] .vp-step-label {
-  color: var(--accent-color);
+  color: var(--card-link-text);
 }
 
 .vp-step-status {
@@ -313,17 +315,17 @@
 
 .vp-step[data-status="running"] .vp-step-status {
   background: rgba(var(--accent-rgb), 0.15);
-  color: var(--accent-color);
+  color: var(--card-link-text);
 }
 
 .vp-step[data-status="success"] .vp-step-status {
   background: rgba(var(--success-rgb), 0.15);
-  color: var(--success-color);
+  color: var(--badge-success-text);
 }
 
 .vp-step[data-status="error"] .vp-step-status {
   background: rgba(var(--error-rgb), 0.15);
-  color: var(--error-color);
+  color: var(--badge-error-text);
 }
 
 .vp-step-desc {

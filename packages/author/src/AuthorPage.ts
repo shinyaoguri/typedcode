@@ -30,6 +30,7 @@
  */
 
 import * as monaco from 'monaco-editor';
+import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { escapeHtml, type ClassPolicyPreset } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
 import { formatProctorTokenForDisplay, generateProctorToken, type ExamResultSummary } from './examPackageAuthoring.js';
@@ -152,7 +153,7 @@ export class AuthorPage {
   }
 
   private get monacoTheme(): string {
-    return document.documentElement.getAttribute('data-theme') === 'light' ? 'vs' : 'vs-dark';
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'vs' : DARK_MONACO_THEME;
   }
 
   mount(): void {
@@ -1004,7 +1005,7 @@ export class AuthorPage {
     } catch {
       /* ignore */
     }
-    monaco.editor.setTheme(next === 'light' ? 'vs' : 'vs-dark');
+    monaco.editor.setTheme(this.monacoTheme);
   }
 
   /**

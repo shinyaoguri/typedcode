@@ -187,3 +187,9 @@
 .analysis-analyzer.unavailable {
   color: #fbbf24;
 }
+
+/* #1301: 明るい地では、上の黄色の文字が 4.5:1 に届かない */
+:root[data-theme="light"] .analysis-severity.warning,
+:root[data-theme="light"] .analysis-analyzer.unavailable {
+  color: var(--badge-warning-text);
+}

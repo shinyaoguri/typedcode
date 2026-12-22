@@ -8,6 +8,7 @@
     "./dialog-a11y": "./src/dialogA11y.ts",
     "./modal": "./src/modal.ts",
     "./monaco-config": "./src/monacoConfig.ts",
+    "./monaco-themes": "./src/monacoThemes.ts",
     "./external-text-drop": "./src/externalTextDrop.ts",
     "./find-widget": "./src/findWidget.ts",
     "./beta-notice": "./src/betaNotice.ts",
