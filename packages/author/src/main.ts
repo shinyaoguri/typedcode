@@ -8,7 +8,9 @@
 
 import '@xterm/xterm/css/xterm.css';
 import './styles/author.css';
+import * as monaco from 'monaco-editor';
 import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
+import { defineMonacoThemes } from '@typedcode/app-ui/monaco-themes';
 import { initDOMi18n } from './i18n/index.js';
 import { AuthorPage } from './AuthorPage.js';
 
@@ -19,6 +21,7 @@ document.documentElement.setAttribute('data-theme', theme);
 document.documentElement.setAttribute('data-feature', 'author');
 
 configureMonacoWorkers();
+defineMonacoThemes(monaco.editor);
 initDOMi18n();
 
 const root = document.getElementById('author-root');

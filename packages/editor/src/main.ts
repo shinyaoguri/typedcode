@@ -93,7 +93,7 @@ import '@xterm/xterm/css/xterm.css';
 
 // モジュールのインポート
 import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
-import { DARK_MONACO_THEME, defineMonacoThemes } from './editor/monacoThemes.js';
+import { DARK_MONACO_THEME, defineMonacoThemes } from '@typedcode/app-ui/monaco-themes';
 import { WindowTracker } from './tracking/WindowTracker.js';
 import { VisibilityTracker } from './tracking/VisibilityTracker.js';
 import { NetworkTracker } from './tracking/NetworkTracker.js';

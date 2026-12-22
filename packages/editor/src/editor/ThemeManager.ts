@@ -3,8 +3,8 @@
  * Monaco Editor連携付きのテーママネージャー
  */
 
+import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { BaseThemeManager, type Theme, type ThemeManagerOptions } from '@typedcode/shared';
-import { DARK_MONACO_THEME } from './monacoThemes.js';
 import type { MonacoEditor } from './types.js';
 
 /** editor のテーマ設定。not-found (entry.ts) は Monaco を持たないので、これで `BaseThemeManager` を直に使う (#302)。 */
