@@ -48,7 +48,13 @@ export function safe(value: unknown): string {
   return truncated === raw ? truncated : `${truncated} (sanitized)`;
 }
 
-import { SHORT_ABSENCE_MS, displayedIssueIntervals, hasAcceptancePolicy, inputOriginOf } from '@typedcode/shared';
+import {
+  SHORT_ABSENCE_MS,
+  displayedIssueIntervals,
+  hasAcceptancePolicy,
+  inputOriginOf,
+  proofLanguageLabel,
+} from '@typedcode/shared';
 import type {
   AcceptancePolicy,
   MonitoringEvidence,
@@ -703,7 +709,7 @@ function formatLanguageHistory(history: LanguageHistoryEntry[] | null): string[]
   if (history === null) return ['Language history: unavailable (the chain does not record a valid language history)'];
   const lines = [`Language history: ${history.length} entr${history.length === 1 ? 'y' : 'ies'}`];
   for (const entry of history) {
-    lines.push(`  event #${safe(entry.sequence)}: ${safe(entry.language)}`);
+    lines.push(`  event #${safe(entry.sequence)}: ${safe(proofLanguageLabel(entry.language))}`);
   }
   return lines;
 }
@@ -1112,7 +1118,7 @@ export function formatResult(result: VerificationOutput): string {
 
   lines.push(c('cyan', '--- Details ---'));
   if (result.language) {
-    lines.push(`Language:        ${result.language}`);
+    lines.push(`Language:        ${proofLanguageLabel(result.language)}`);
   }
   // 新仕様 (typing-proof@N。#933): 仕様と、チェーンに記録された言語の切り替えの履歴。legacy の出力は変えない
   if (result.spec && result.spec !== 'legacy-typing-proof@1.2.0') {

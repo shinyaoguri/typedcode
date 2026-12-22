@@ -216,3 +216,17 @@ describe('SandboxRunner', () => {
     spy.mockRestore();
   });
 });
+
+describe('SandboxRunner without a time limit (p5.js, #1295)', () => {
+  it('keeps a run going past the limit until it is stopped, and still stops it at the output budget', async () => {
+    const host = new FakeHost();
+    const runner = new SandboxRunner({ host, limits: () => LIMITS, createRunId: () => 'run-1', timeLimit: false });
+    const run = runner.start('draw', { onStdout: () => {}, onStderr: () => {} });
+    host.fromFrame({ type: 'ready' });
+    host.advance(LIMITS.timeoutMs * 100);
+    expect(host.frames[0]?.removed).toBe(false);
+    host.fromFrame({ type: 'stdout', text: 'x'.repeat(LIMITS.outputBudgetChars + 1) });
+    expect((await run.result).outcome).toBe('error');
+    expect(host.frames[0]?.removed).toBe(true);
+  });
+});

@@ -11,6 +11,9 @@
  * 言語変更の境界をここで決める。こちらはモードを問わず効く。既にその言語のタブ (復元・テンプレート) は
  * そのまま開けて、選択肢もそのタブがアクティブなときだけ出す。
  *
+ * p5.js (#1295) は自由利用だけの言語なので、能力 (`ModeCapabilities.sketch`) が無ければ、試験の許可言語に書かれていても
+ * 許可しない。
+ *
  * - casual / class / assignment は制限しない (class の `allowed` は署名の無い tier ① の宣言)
  * - exam のタブは `examContext.problemId` で `ExamPackageStore` の manifest を引き、v2 はその問題の
  *   starter の言語も許可する (shared 側の規則)。パッケージが引けないタブは何も許可しない (fail-closed)
@@ -22,7 +25,8 @@
 import { examAllowedLanguages, isExamLanguageAllowed } from '@typedcode/shared';
 import { ExamPackageStore, type StoredExamPackage } from '../services/ExamPackageStore.js';
 import { examProblemIdOf, type ExamBoundProof } from './examBinding.js';
-import { isLanguageSelectable } from '../config/SupportedLanguages.js';
+import { isLanguageSelectable, SKETCH_LANGUAGE } from '../config/SupportedLanguages.js';
+import type { ModeCapabilities } from '../core/mode.js';
 
 /** 許可言語の判定に使うタブの最小形 */
 export interface LanguagePolicyTab {
@@ -32,6 +36,8 @@ export interface LanguagePolicyTab {
 export interface TabLanguagePolicyOptions {
   /** 試験モードか (`ctx.examMode`) */
   examMode: boolean;
+  /** p5.js のスケッチを使えるか (`ctx.capabilities.sketch`) */
+  sketch: boolean;
   /** problemId から保存済みの問題パッケージを引く (`ExamPackageStore.get`) */
   lookup: (problemId: string) => StoredExamPackage | null;
 }
@@ -55,7 +61,8 @@ export function createTabLanguagePolicy(options: TabLanguagePolicyOptions): TabL
   };
   return {
     allowedFor,
-    isAllowed: (tab, language) => isExamLanguageAllowed(allowedFor(tab), language),
+    isAllowed: (tab, language) =>
+      (options.sketch || language !== SKETCH_LANGUAGE) && isExamLanguageAllowed(allowedFor(tab), language),
   };
 }
 
@@ -74,26 +81,36 @@ export function canChangeTabLanguage(
 }
 
 /**
- * 言語セレクタの選択肢を許可集合に合わせる。許可されない選択肢は `disabled` + `hidden` にする
- * (状態の値として残すため DOM からは外さない)。`null` (制限なし) なら選べる言語を全て選べるように戻す。
+ * 言語セレクタの選択肢をタブで使える言語 (`isAllowed`) に合わせる。使えない選択肢は `disabled` + `hidden` にする
+ * (状態の値として残すため DOM からは外さない)。
  * 新しく選べない言語 (#953) の選択肢は、アクティブタブの言語 (`currentLanguage`) のときだけ出す。
  */
 export function applyLanguageOptions(
   selector: HTMLSelectElement,
-  allowed: readonly string[] | null,
+  isAllowed: (language: string) => boolean,
   currentLanguage: string
 ): void {
   for (const option of Array.from(selector.options)) {
     const notSelectable = option.value !== currentLanguage && !isLanguageSelectable(option.value);
-    const blocked = notSelectable || (allowed !== null && !allowed.includes(option.value));
+    const blocked = notSelectable || !isAllowed(option.value);
     option.disabled = blocked;
     option.hidden = blocked;
   }
 }
 
+/** 判定に使うアプリの文脈 */
+interface LanguagePolicyContext {
+  examMode: boolean;
+  capabilities: Pick<ModeCapabilities, 'sketch'>;
+}
+
 /** アプリの文脈 (モードと `ExamPackageStore`) からタブの許可言語の判定を作る */
-export function languagePolicyFor(ctx: { examMode: boolean }): TabLanguagePolicy {
-  return createTabLanguagePolicy({ examMode: ctx.examMode, lookup: (problemId) => ExamPackageStore.get(problemId) });
+export function languagePolicyFor(ctx: LanguagePolicyContext): TabLanguagePolicy {
+  return createTabLanguagePolicy({
+    examMode: ctx.examMode,
+    sketch: ctx.capabilities.sketch,
+    lookup: (problemId) => ExamPackageStore.get(problemId),
+  });
 }
 
 /**
@@ -101,9 +118,10 @@ export function languagePolicyFor(ctx: { examMode: boolean }): TabLanguagePolicy
  * タブの切替・復元・試験の開封のたびに呼ぶ。復元したタブの言語が許可されない場合も値はそのまま出す
  * (実行は実行開始の境界が止める)。
  */
-export function syncLanguageSelector(ctx: { examMode: boolean }, tab: LanguagePolicyTab & { language: string }): void {
+export function syncLanguageSelector(ctx: LanguagePolicyContext, tab: LanguagePolicyTab & { language: string }): void {
   const selector = document.getElementById('language-selector') as HTMLSelectElement | null;
   if (!selector) return;
-  applyLanguageOptions(selector, languagePolicyFor(ctx).allowedFor(tab), tab.language);
+  const policy = languagePolicyFor(ctx);
+  applyLanguageOptions(selector, (language) => policy.isAllowed(tab, language), tab.language);
   selector.value = tab.language;
 }

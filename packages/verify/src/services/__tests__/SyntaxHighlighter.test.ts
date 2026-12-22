@@ -38,3 +38,11 @@ describe('SyntaxHighlighter.getSupportedLanguages', () => {
     expect(SyntaxHighlighter.getSupportedLanguages()).toEqual(expect.arrayContaining(['javascript', 'python', 'c']));
   });
 });
+
+describe('SyntaxHighlighter with p5.js (#1295)', () => {
+  it('highlights a sketch as JavaScript', () => {
+    const code = 'function draw() {}';
+    expect(SyntaxHighlighter.highlight(code, 'p5js')).toBe(SyntaxHighlighter.highlight(code, 'javascript'));
+    expect(SyntaxHighlighter.highlight(code, 'p5js')).toContain('<span class="hljs-');
+  });
+});

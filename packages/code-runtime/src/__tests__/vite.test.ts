@@ -4,9 +4,11 @@
  * ヘッダ付きで返すこと、Wasmer の worker だけが決まったディレクトリに出ることを確かめる。
  */
 
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { runnerPagesMiddleware, runnerPagesPlugin, workerFileName } from '../../vite.js';
+import { readP5Library, runnerPagesMiddleware, runnerPagesPlugin, workerFileName } from '../../vite.js';
 import { WASM_RUNTIME_DIR } from '../deliveryPaths.js';
 import { buildRunnerPages, RUNNER_PAGE_CSP } from '../executors/runnerPages.js';
 import { CROSS_ORIGIN_ISOLATION_HEADERS } from '../origins.js';
@@ -47,13 +49,31 @@ describe('runnerPagesPlugin', () => {
         `runner/js/runner-${urls.js?.split('=')[1]}.js`,
         'runner/python/index.html',
         `runner/python/runner-${urls.python?.split('=')[1]}.js`,
+        'runner/p5/index.html',
+        `runner/p5/runner-${urls.p5?.split('=')[1]}.js`,
+        'runner/p5/p5-1.11.10.min.js',
+        'runner/p5/p5-license.txt',
+        'runner/p5/p5-notice.txt',
       ].sort()
     );
   });
 });
 
+describe('readP5Library', () => {
+  it('reads the pinned p5 1.11.10 and its LGPL-2.1 license from the npm package byte for byte (#1295)', () => {
+    const npm = (file: string) =>
+      readFileSync(fileURLToPath(new URL(`../../../../node_modules/p5/${file}`, import.meta.url)), 'utf-8');
+    const p5 = readP5Library();
+    expect(p5.version).toBe('1.11.10');
+    expect(p5.script).toBe(npm('lib/p5.min.js'));
+    expect(p5.script).toMatch(/^\/\*! p5\.js v1\.11\.10 /);
+    expect(p5.license).toBe(npm('license.txt'));
+    expect(p5.license).toMatch(/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/);
+  });
+});
+
 describe('runnerPagesMiddleware', () => {
-  const pages = buildRunnerPages(() => 'abc');
+  const pages = buildRunnerPages(() => 'abc', readP5Library());
   const middleware = runnerPagesMiddleware(pages);
 
   it('serves each runner page at its directory URL with the runner CSP and cross-origin isolation headers', () => {
@@ -61,6 +81,7 @@ describe('runnerPagesMiddleware', () => {
       ['/runner/js/?v=abc', 'js'],
       ['/runner/python/', 'python'],
       ['/runner/python/index.html', 'python'],
+      ['/runner/p5/', 'p5'],
     ] as const) {
       const r = request(middleware, path);
       expect(r.passed, path).toBe(false);

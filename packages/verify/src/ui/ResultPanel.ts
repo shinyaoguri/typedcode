@@ -27,6 +27,7 @@ import type { SignedCheckpointReport } from '../types';
 import {
   escapeHtml,
   inputOriginOf,
+  proofLanguageLabel,
   SHORT_ABSENCE_MS,
   type AnalysisReport,
   type AssuranceResult,
@@ -584,7 +585,7 @@ export class ResultPanel implements ChartPanelView {
    */
   renderPlaintext(data: PlaintextData): void {
     this.plaintextFilename.textContent = data.filename;
-    this.plaintextLanguage.textContent = data.language;
+    this.plaintextLanguage.textContent = proofLanguageLabel(data.language);
 
     // 既存の警告バナーをクリア
     this.clearDiffWarningBanner();
@@ -877,7 +878,7 @@ export class ResultPanel implements ChartPanelView {
       item.className = 'language-history-item';
       item.dataset.sequence = String(entry.sequence);
       item.dataset.language = entry.language;
-      item.textContent = `${t('result.specHistoryEvent', { sequence: entry.sequence })}: ${entry.language}`;
+      item.textContent = `${t('result.specHistoryEvent', { sequence: entry.sequence })}: ${proofLanguageLabel(entry.language)}`;
       this.specLanguageHistory.appendChild(item);
     }
     this.renderCardStatus(this.specIcon, this.specBadge, 'success', spec.id);

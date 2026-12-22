@@ -10,7 +10,11 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { CodeExecutionEventData } from '@typedcode/shared';
-import type { ExecutionCallbacks, ExecutionResult } from '../../executors/interfaces/ILanguageExecutor.js';
+import type {
+  ExecutionCallbacks,
+  ExecutionResult,
+  ILanguageExecutor,
+} from '../../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../../terminal/CTerminal.js';
 
 interface PendingRun {
@@ -272,5 +276,60 @@ describe('CodeExecutionController language gate (#727)', () => {
     await flush();
 
     expect([asked, fake.runs.length]).toEqual([['javascript'], 1]);
+  });
+});
+
+describe('CodeExecutionController p5.js sketches (#1295)', () => {
+  const sketch = { language: 'p5js', filename: 'sketch.js', code: 'function draw() {}', ownerTabId: 'tab-1' };
+
+  function sketchExecutor() {
+    const runs: ((r: ExecutionResult) => void)[] = [];
+    const executor = {
+      config: { id: 'p5js', name: 'p5.js' },
+      isInitialized: true,
+      run: () => new Promise<ExecutionResult>((resolve) => runs.push(resolve)),
+      parseErrors: () => [],
+      abort: vi.fn(),
+    };
+    return { executor: executor as unknown as ILanguageExecutor, runs };
+  }
+
+  it('records one start and one aborted result for a sketch that is stopped, and nothing while it draws', async () => {
+    const { controller } = setup();
+    const { executor, runs } = sketchExecutor();
+    const events: (string | undefined)[] = [];
+    controller.setCallbacks({
+      onRecordEvent: ({ data }) => events.push(data?.phase === 'result' ? data.outcome : data?.phase),
+    });
+    controller.setSketchExecutor(executor);
+    const run = controller.run(sketch);
+    await flush();
+    expect(events).toEqual(['start']);
+    controller.abort();
+    runs[0]?.({ ...ok, success: false, exitCode: 1, outcome: 'aborted' });
+    await run;
+    expect(events).toEqual(['start', 'aborted']);
+  });
+
+  it('tells the language and the owner tab of the current run, and null when nothing runs', async () => {
+    const { controller } = setup();
+    const { executor } = sketchExecutor();
+    controller.setSketchExecutor(executor);
+    const before = controller.runningTarget;
+    void controller.run(sketch);
+    await flush();
+    const during = controller.runningTarget;
+    controller.abort();
+    expect([before, during, controller.runningTarget]).toEqual([null, { language: 'p5js', ownerTabId: 'tab-1' }, null]);
+  });
+
+  it('refuses to start a sketch in an app that gives no place to draw', async () => {
+    const { controller, results } = setup();
+    const onRecordEvent = vi.fn();
+    const onNotification = vi.fn();
+    controller.setCallbacks({ onRecordEvent, onNotification });
+    await controller.run(sketch);
+    expect(onNotification).toHaveBeenCalledWith('notifications.runtimeNotFound');
+    expect([onRecordEvent.mock.calls, results, controller.running]).toEqual([[], [], false]);
   });
 });
