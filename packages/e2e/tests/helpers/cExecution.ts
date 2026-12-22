@@ -73,12 +73,15 @@ export async function terminalText(page: Page): Promise<string> {
  * ターミナルのパネルを上へ広げる (`#terminal-resize-handle` をドラッグ)。既定の高さは 10 行ほどで、コンパイラの診断と
  * 実行の出力を合わせると run の先頭が流れるので、出力を数える前に広げる。xterm は広がった分だけ scrollback から行を戻す。
  * 広げられる高さは画面の高さで決まるので、行数の多い run を数える spec は viewport も高くする。
- * ハンドルは run の後 (パネルが開いてから) にしか掴めない
+ * ハンドルは、パネルが開いてから (run の後か `showTerminal` の後) にしか掴めない
  */
 export async function enlargeTerminal(page: Page): Promise<void> {
   const rows = () => page.locator(`${TERMINAL} .xterm-rows`).evaluate((el) => el.children.length);
+  const handle = page.locator('#terminal-resize-handle');
+  // 開くときの高さのアニメーションが止まるまで待つ (途中の位置を掴むと空振りし、行数だけがアニメーションで増える)
+  await handle.hover();
   const before = await rows();
-  const box = await page.locator('#terminal-resize-handle').boundingBox();
+  const box = await handle.boundingBox();
   if (!box) throw new Error('#terminal-resize-handle is not visible (open the terminal by running first)');
   const x = box.x + box.width / 2;
   await page.mouse.move(x, box.y + box.height / 2);
