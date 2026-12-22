@@ -12,7 +12,7 @@ import type { ScreenId } from './uiTour.js';
  * - 作り直しの手順は packages/e2e/README.md の「a11y・i18n・レイアウトの検査」
  *
  * 基準は外部への通信を止めた状態 (helpers/uiTour.ts の walkTour) と表示言語 en で取ったもの。
- * a11y-axe.spec.ts も en に固定している。セレクタは title などの文言に依存させない (id か data-* で指す。#739)。
+ * a11y-axe.spec.ts も en に固定している。明暗のテーマは分けず、どちらで出てもよい違反だけを載せる (#971)。セレクタは title などの文言に依存させない (id か data-* で指す。#739)。
  */
 
 export interface KnownA11yViolation {
@@ -22,19 +22,9 @@ export interface KnownA11yViolation {
   issue: number | null;
 }
 
-// color-contrast (WCAG 1.4.3) は #737 で文字色を直し、既知違反は無い。
+// color-contrast (WCAG 1.4.3) は #737 と #971 (暗いテーマと、ターミナルを開いた画面) で文字色を直し、既知違反は無い。
 // #737 の決定では、ダイアログの背後で暗くなった要素を「操作できない UI 部品」として 1.4.3 の例外にし、ここへ理由付きで
 // 残すとしていた。直す前の測定でも、ダイアログを開いた画面 (class / assignment のウェルカムなど) のステータスバーは
 // axe が減光されていない地 (機能色そのもの) で測っており、文字色を直したら違反が出なくなったので、例外として残す行は無い。
 // ダイアログの背後の要素で color-contrast が新たに出たら、その例外 (減光は意図したもの) に当たるかを確かめてから足す。
-export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [
-  // ターミナルのパネルを開くと、ステータスバーの実行系の表示 (not-ready の `Clang`) が color-contrast に掛かる。
-  // パネルを閉じた起動直後の画面では出ない。巡回でパネルを開くのは引数のダイアログ (#712) が最初で、
-  // ダイアログを開く前 (パネルを開いただけ) の画面でも同じく出るので、ダイアログの違反ではない既存の不具合 (#971 の `.runtime-state-indicator.not-ready`)
-  {
-    rule: 'color-contrast',
-    target: '#runtime-state-indicator',
-    screens: ['casual-run-args', 'casual-run-files'],
-    issue: 971,
-  },
-];
+export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [];

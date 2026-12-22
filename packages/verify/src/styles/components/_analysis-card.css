@@ -77,7 +77,11 @@
   padding: 1px 6px;
   border-radius: 4px;
   background: rgba(157, 165, 180, 0.2);
-  color: var(--text-secondary, #9da5b4);
+  color: #5f5f5f; /* #971: 文字のコントラスト 4.5:1 のため */
+}
+
+:where(:root[data-theme="dark"]) .analysis-severity {
+  color: #b4b4b4;
 }
 
 .analysis-severity.warning {
@@ -121,7 +125,7 @@
   border-radius: 10px;
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
   background: transparent;
-  color: var(--accent-color, #4fc1ff);
+  color: var(--card-link-text);
   cursor: pointer;
 }
 
@@ -177,8 +181,7 @@
 .analysis-versions {
   margin-top: 10px;
   font-size: 10px;
-  color: var(--text-secondary, #9da5b4);
-  opacity: 0.7;
+  color: var(--text-secondary, #9da5b4); /* #971: opacity で薄めない (4.5:1 のため) */
 }
 
 .analysis-analyzer.unavailable {

@@ -117,22 +117,25 @@
   color: #6fdc6f;
 }
 
-.statusbar .sync-status.syncing {
-  color: #4fc3f7;
+/* #971: 同期中・保存待ちの文字も帯の文字色に従い、色はアイコンに残す。casual の青は、色相を保った明るい色では 4.5:1 に届かない */
+.statusbar .sync-status.syncing,
+.statusbar .sync-status.pending {
+  color: inherit;
 }
 
 .statusbar .sync-status.syncing i {
+  color: #4fc3f7;
   animation: sync-pulse 1s ease-in-out infinite;
 }
 
-.statusbar .sync-status.pending {
+.statusbar .sync-status.pending i {
   color: #ffd54f;
 }
 
 /* 保存の失敗 (#543)。青い statusbar の上で文字色だけでは目立たないので、背景で示す。
-   failed は白文字とのコントラストを取るため、濃い側の --accent-danger-hover を使う */
+   degraded の地は白でも 4.30:1 なので、同じ色相の濃い文字にする (#971)。failed は白文字とのコントラストを取るため、濃い側の --accent-danger-hover を使う */
 .statusbar .sync-status.degraded {
-  color: var(--statusbar-text);
+  color: #0b0a02;
   background: var(--accent-warning);
 }
 
@@ -246,26 +249,17 @@
   display: none;
 }
 
+/* 文字の色はモードの帯ごとに variables/_colors.css が決める (#971)。準備中を opacity の点滅で薄めると 4.5:1 を割るので、
+   準備中であることは文言 (Loading...) で示す */
 .runtime-state-indicator.loading {
-  color: #ffd54f;
-  animation: pulse-loading 1.5s ease-in-out infinite;
-}
-
-@keyframes pulse-loading {
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-  50% {
-    opacity: 1;
-  }
+  color: var(--runtime-loading-fg);
 }
 
 .runtime-state-indicator.ready {
   background: rgba(14, 125, 14, 0.3);
-  color: #6fdc6f;
+  color: var(--runtime-ready-fg);
 }
 
 .runtime-state-indicator.not-ready {
-  color: inherit; /* #737: 文字のコントラスト 4.5:1 のため */
+  color: var(--runtime-not-ready-fg);
 }

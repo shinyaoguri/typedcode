@@ -94,6 +94,13 @@
   --card-border: #3e3e3e;
   --card-header-bg: #2d2d2d;
 
+  /* 結果カードの文字。バッジは自前の淡い地の上、見出しの hover も含めて 4.5:1 に届く色 (#971) */
+  --badge-success-text: #84ca87;
+  --badge-warning-text: #ffc107;
+  --badge-error-text: #f99891;
+  --badge-pending-text: #bdbdbd;
+  --card-link-text: #ff8761;
+
   /* Scrollbar */
   --scrollbar-track: transparent;
   --scrollbar-thumb: rgba(121, 121, 121, 0.4);
@@ -179,6 +186,13 @@
   --card-bg: #ffffff;
   --card-border: #d4d4d4;
   --card-header-bg: #f3f3f3;
+
+  /* 結果カードの文字。バッジは自前の淡い地の上、見出しの hover も含めて 4.5:1 に届く色 (#971) */
+  --badge-success-text: #29672c;
+  --badge-warning-text: #875400;
+  --badge-error-text: #a62323;
+  --badge-pending-text: #5c5c5c;
+  --card-link-text: #b23913;
 
   /* Scrollbar */
   --scrollbar-track: transparent;
