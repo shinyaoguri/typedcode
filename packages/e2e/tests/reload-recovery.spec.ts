@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { BOOT_TIMEOUT_MS, EditorApp, readProofEvents, readZipEntryText } from './helpers/app.js';
+import { openClosedTabsUntilListed, reopenClosedTab } from './helpers/closedTabs.js';
 import { allPassed, runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -106,4 +107,54 @@ test('#891 最後のタブを閉じてからリロードすると、tab-switches
   await expect.poll(() => app2.eventCount(), { timeout: 30_000 }).toBeGreaterThan(0);
 
   expect(await tabSwitchPairs(await app2.exportAllTabs())).toEqual(expected);
+});
+
+/**
+ * 閉じたタブを開き直した直後にページが無くなると、IndexedDB の行は開いているのに、sessionStorage の控えの一覧にはそのタブが
+ * 無い (#1270)。以前はそのタブが、開いているタブにも閉じたタブの一覧にも出なかった。窓が短く狙って踏めないので、ページを
+ * 離れる最後 (`pagehide`。beforeunload の同期の保存より後) に、控えからそのタブを抜いて同じ保存内容を作る。
+ */
+test('#1270 開き直したタブが sessionStorage の控えに無くても、リロードで開いているタブの末尾に戻り、続きの記録が検証で pass する', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.typeCode('int a = 1;');
+  await app.waitForSynced();
+  const a = (await app.tabs())[0]!;
+  await app.addTab();
+  await app.waitForSynced();
+  const b = (await app.tabs())[1]!;
+  await app.requestCloseTab(a.id);
+  await app.answerCloseTab('confirm');
+  await openClosedTabsUntilListed(app, a.id);
+  await reopenClosedTab(app, a.id);
+  await app.waitForSynced();
+
+  await page.evaluate(
+    ({ reopened, active }) => {
+      window.addEventListener('pagehide', () => {
+        const saved = JSON.parse(sessionStorage.getItem('typedcode-tabs')!);
+        delete saved.tabs[reopened];
+        saved.tabOrder = saved.tabOrder.filter((id: string) => id !== reopened);
+        saved.activeTabId = active;
+        sessionStorage.setItem('typedcode-tabs', JSON.stringify(saved));
+      });
+    },
+    { reopened: a.id, active: b.id }
+  );
+  await app.reloadAndResume();
+
+  expect((await app.tabs()).map(({ id, active }) => ({ id, active }))).toEqual([
+    { id: b.id, active: true },
+    { id: a.id, active: false },
+  ]);
+
+  expect((await app.snapshot()).tabs.find((tab) => tab.id === a.id)?.content).toBe('int a = 1;');
+
+  await app.switchToTab(a.id);
+  await app.typeCode(' int more = 2;');
+  const result = runVerifyCliWithResult(await app.exportAllTabs(), ['--mode', 'fast']);
+  expect(result.passed, result.stdout + result.stderr).toBe(true);
+  expect(allPassed(result.results)).toBe(true);
 });
