@@ -207,6 +207,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 |---|---|
 | verify-web-parity.spec.ts | export ZIP を検証 Web に入れ、data-* の状態契約 (status / integrity / temporal / pure-typing / 総合判定) が同じ ZIP に対する verify-cli の判定と一致する。改ざん ZIP は Web も CLI も拒否。検証規則を持たない version (1.0.0・1.1.0・2.0.0 など) は、Web も CLI も「対応していない版」として拒否し、整合性は `not-evaluated` (#995) |
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
+| verify-web-offline.spec.ts | 配信元のほかへの通信をすべて拒否しても、検証 Web の判定が、通信のできるときと verify-cli と一致し、検証の間に外への要求を試みない (#1265) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
 | character-origins.spec.ts | `typing-proof@2` のタブで、外部から貼る・消す・元に戻す・内部でコピーして貼る・行を動かす・やり直すを行い、答案の文字の由来 (累計と残り) が検証 Web と verify-cli に同じ値で出る (#1146)。Monaco が undo と行の移動を書く形が変わると落ちる |
 | verify-web-recorded-operations.spec.ts | 操作の記録カードが、中身がある (`typing-proof@2`)・この版では記録しない (`@1`)・検査を通らなかった (チェーンの切れた `@2`) を分け、verify-cli の `--result-json` と同じ値を出す (#1145)。editor で外部の文字列にすべて置換したものは find-replace-recording.spec.ts が見る |

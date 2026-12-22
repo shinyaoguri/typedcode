@@ -1,11 +1,11 @@
 /**
- * 公開入口 `@typedcode/verifier` に出すもの (#1123 受け入れ条件 5・#1254 受け入れ条件 6)。
+ * 公開入口 `@typedcode/verifier` に出すものと、依存の向き (#1123 受け入れ条件 5・#1254 受け入れ条件 6・#1265 受け入れ条件 5)。
  *
  * export を足すと赤になる (足すなら公開の契約を増やす判断として、ここの一覧と README を同じ PR で直す)。shared の記録側・UI・
  * 分析と、公式アプリの表示用の `legacy-view` の関数は出さない。公開の結果に仕様ごとの内訳 (`detail`) を入れない。
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,9 @@ import * as verifier from '../index.js';
 import { frozenOptions, loadLegacyProof, loadV1Proof } from './fixtures.js';
 import { bytesOf, filesOf, honestProof, honestTab, proofJson, zipOf } from './submissions.js';
 
-const PACKAGE_JSON = join(dirname(fileURLToPath(import.meta.url)), '../../package.json');
+const VERIFIER = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const SHARED = join(VERIFIER, '../shared');
+const PACKAGE_JSON = join(VERIFIER, 'package.json');
 
 describe('the public entry of @typedcode/verifier', () => {
   it('exports exactly the decided values', () => {
@@ -26,6 +28,78 @@ describe('the public entry of @typedcode/verifier', () => {
       'readSubmission',
       'verifyProof',
       'verifySubmission',
+    ]);
+  });
+
+  it('exports exactly the decided types', () => {
+    // 型は実行時に残らないので、入口のソースの export 文を読む。`export *` は一覧に出ないので、あれば赤にする
+    const source = readFileSync(join(VERIFIER, 'src/index.ts'), 'utf-8').replace(/^ *\/\/.*$/gm, '');
+    const lists = [...source.matchAll(/^export type \{([^}]*)\} from/gm)].map(([, names]) => names!.split(','));
+
+    expect(source).not.toMatch(/^export (type )?\*/m);
+    expect(
+      lists
+        .flat()
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .sort()
+    ).toEqual([
+      'AcceptancePolicy',
+      'AcceptanceResult',
+      'AcceptanceViolation',
+      'AcceptanceViolationCode',
+      'AppliedAcceptancePolicy',
+      'Check',
+      'CheckCode',
+      'CheckName',
+      'CheckStatus',
+      'CheckpointKeyEnvironment',
+      'CheckpointPublicKey',
+      'Checks',
+      'DeclaredIdentifier',
+      'Evaluation',
+      'ExamAuthorityKey',
+      'IntegrityLevel',
+      'KeyRole',
+      'KeyTrustStatus',
+      'LimitationCode',
+      'NotEvaluated',
+      'OfficialTrustOptions',
+      'ProofDecision',
+      'ProofReason',
+      'ProofResult',
+      'ProofSupport',
+      'ReadableFileResult',
+      'ReadableSubmissionResult',
+      'ScreenshotSummary',
+      'SourceCheck',
+      'SourceMatchSeverity',
+      'SourceMatchStatus',
+      'SpecId',
+      'SubmissionClassAttachments',
+      'SubmissionContainer',
+      'SubmissionDecision',
+      'SubmissionFile',
+      'SubmissionFileProgress',
+      'SubmissionFileResult',
+      'SubmissionInput',
+      'SubmissionLimits',
+      'SubmissionProof',
+      'SubmissionReadErrorCode',
+      'SubmissionReadLimits',
+      'SubmissionReadOptions',
+      'SubmissionResult',
+      'SubmissionVerifyOptions',
+      'SupportCode',
+      'SupportStatus',
+      'TrustResult',
+      'TrustSnapshot',
+      'TrustedKey',
+      'UnreadableFileCode',
+      'UnreadableFileResult',
+      'UnreadableSubmissionResult',
+      'VerificationLimits',
+      'VerifyOptions',
     ]);
   });
 
@@ -51,6 +125,47 @@ describe('the public entry of @typedcode/verifier', () => {
     const pkg = JSON.parse(readFileSync(PACKAGE_JSON, 'utf-8')) as { exports: Record<string, string> };
 
     expect(Object.keys(pkg.exports)).toEqual(['.', './legacy-view']);
+  });
+});
+
+/** `packageDir` の実装 (テストを除く) が、その `src` の外から読み込むもの (パッケージの名前か、`src` を出る相対パス) */
+function importedFromOutside(packageDir: string): string[] {
+  const src = join(packageDir, 'src');
+  const files = readdirSync(src, { recursive: true, encoding: 'utf-8' }).filter(
+    (path) => path.endsWith('.ts') && !path.includes('__tests__')
+  );
+  const outside = files.flatMap((path) =>
+    [
+      ...readFileSync(join(src, path), 'utf-8').matchAll(
+        /^(?:import|export)\b[^'";]*?\bfrom '([^']+)'|^import '([^']+)'|\bimport\('([^']+)'\)/gm
+      ),
+    ]
+      .map((match) => (match[1] ?? match[2] ?? match[3])!)
+      .filter((specifier) => !specifier.startsWith('.') || join(dirname(path), specifier).startsWith('..'))
+  );
+  return [...new Set(outside)].sort();
+}
+
+describe('the dependencies of @typedcode/verifier', () => {
+  const dependenciesOf = (packageDir: string): string[] => {
+    const pkg = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf-8')) as Record<
+      'dependencies' | 'peerDependencies' | 'optionalDependencies',
+      Record<string, string> | undefined
+    >;
+    return Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies });
+  };
+
+  it('are only @typedcode/shared, so neither a UI nor a recording app is pulled in', () => {
+    expect({ declared: dependenciesOf(VERIFIER), imported: importedFromOutside(VERIFIER) }).toEqual({
+      declared: ['@typedcode/shared'],
+      imported: ['@typedcode/shared'],
+    });
+  });
+
+  it('do not lead back to it: shared, which generates proofs, depends on no workspace package', () => {
+    const outside = [...dependenciesOf(SHARED), ...importedFromOutside(SHARED)];
+
+    expect(outside.filter((name) => name.startsWith('.') || name.startsWith('@typedcode/'))).toEqual([]);
   });
 });
 
