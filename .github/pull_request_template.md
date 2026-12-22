@@ -14,7 +14,8 @@
 -->
 
 - [ ] `npm run check:fast` — typecheck / lint / カバレッジ付きユニットテスト (CI の test・check と同じ)
-- [ ] `npm run test -w @typedcode/e2e` — E2E (UI の振る舞いを変えた場合。CI の e2e と同じ)
+- [ ] `npm run test -w @typedcode/e2e -- <spec>` — 関係する E2E の spec (UI・振る舞いを変えた場合。全件は CI の e2e)
+- [ ] `npm run test:build -w @typedcode/e2e` — 本番ビルドの E2E (配信・ビルドの設定を変えた場合)
 - [ ] カバレッジの床 (`vitest.config.ts` の `coverage.thresholds`) を動かしていない (床を上げる専用の PR を除く。ADR-0039)
 
 <!--
