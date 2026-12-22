@@ -6,7 +6,8 @@
  *   Workers に送って ECDSA-P256 署名を取得する。
  * - 取得した envelope を TypingProof.attachSignedCheckpoint で書き戻す。
  * - 書き戻したことを、受領の記録器 (`receipts`。typing-proof@2 のタブだけ) へ知らせる (#1147)。
- * - オフライン/失敗時は指数バックオフで再送。再送は予約した時刻まで送らない (#1008)。
+ * - オフライン/失敗時は指数バックオフで再送。再送は予約した時刻まで送らない (#1008)。例外は、サーバの応答が
+ *   無かった cp を提出のときに 1 回だけ早く送ること (#1058)。
  * - 1 tab につき 1 インスタンス。`tabId` は constructor で固定。
  *
  * スコープ外 (将来):
@@ -17,7 +18,7 @@
 
 import { typingProofV1, typingProofV2 } from '@typedcode/shared';
 import type { CheckpointData, SignedCheckpointEnvelope, SignedCheckpointInput } from '@typedcode/shared';
-import { WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
+import { SIGNING_FLUSH_RESEND_JITTER_MS, WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
 import { LEGACY_PROOF_SPEC, type TabProofSpec } from '../config/proofSpec.js';
 import type { CheckpointReceiptRecorder } from './CheckpointReceiptRecorder.js';
 import type { AnySessionToken } from './sessionToken.js';
@@ -112,6 +113,13 @@ interface QueuedEntry {
    * 昇順で送るので、先頭の cp が待っている間は後続の cp も送らない。タイマーが発火したら外す
    */
   retryTimer?: ReturnType<typeof setTimeout>;
+  /** `retryTimer` の予約時刻 (`now()` の時計) */
+  retryAt?: number;
+  /**
+   * 直近の送信が、サーバの応答の無いまま失敗した (`fetch` の reject = 通信断・タイムアウト)。提出の待ちが再送を
+   * 繰り上げてよい印 (#1058)。HTTP の応答があった失敗 (503 など) と、応答を受け取った後の失敗には付けない
+   */
+  unanswered?: boolean;
 }
 
 /**
@@ -373,12 +381,24 @@ export class SignedCheckpointService {
    * 送信 (`flush`) の完了は待たない (#1009): 応答待ちの fetch や連続送信が残っていても、`timeoutMs` が過ぎたら
    * 返す。送信は裏で続き (単一フライトのまま)、後から届いた応答は live の checkpoint に添付されるだけで、
    * 同じ cp を送り直さず、返した結果も変えない。結果は全件署名・期限超過・試行断念・署名できないを区別する。
+   *
+   * 通信が戻った直後の提出 (#1058) のために、次の 2 つをする:
+   * - 先頭の cp がサーバの応答の無いまま再送を待っていれば、その再送を 1 回の待ちにつき 1 度だけ繰り上げる
+   * - 署名が付いたら、期限をそこから `timeoutMs` 後まで延ばす。待ちの始まりから `maxWaitMs` は超えない
+   *   (省略は延長なし)
    */
-  async waitForFlush(timeoutMs: number): Promise<SigningFlushResult> {
-    const deadline = this.now() + timeoutMs;
+  async waitForFlush(timeoutMs: number, maxWaitMs = timeoutMs): Promise<SigningFlushResult> {
+    const startedAt = this.now();
+    let deadline = startedAt + timeoutMs;
     const attachedBefore = this.attachedCount;
+    let attachedSeen = attachedBefore;
+    let expedited = false;
     let unavailable = false;
     while (this.queue.size > 0) {
+      if (this.attachedCount > attachedSeen) {
+        attachedSeen = this.attachedCount;
+        deadline = Math.max(deadline, Math.min(this.now() + timeoutMs, startedAt + maxWaitMs));
+      }
       const left = deadline - this.now();
       if (left <= 0) break;
       // 署名クレデンシャルが無い / 恒久拒否された間は進展しないので timeout まで待たない
@@ -389,7 +409,10 @@ export class SignedCheckpointService {
       }
       // online であれば送信を起こす (送信中なら単一フライトで何もしない。再送の予約時刻の前も送らない = #1008)。
       // 完了は待たず、待ち行列を見直す間隔か期限の早い方で起きる
-      if (this.isOnline()) void this.flush();
+      if (this.isOnline()) {
+        if (!expedited) expedited = this.expediteUnansweredRetry();
+        void this.flush();
+      }
       await new Promise((resolve) => setTimeout(resolve, Math.min(WAIT_FOR_FLUSH_POLL_MS, left)));
     }
     const remaining = this.queue.size;
@@ -473,6 +496,15 @@ export class SignedCheckpointService {
     };
   }
 
+  /** 次に送る cp。連鎖整合を保つため eventIndex の昇順で処理する */
+  private nextEntry(): QueuedEntry | null {
+    let next: QueuedEntry | null = null;
+    for (const entry of this.queue.values()) {
+      if (next === null || entry.base.eventIndex < next.base.eventIndex) next = entry;
+    }
+    return next;
+  }
+
   private async flush(): Promise<void> {
     if (this.disposed) return;
     // single-flight: 既に flush 中なら追加呼び出しは何もしない。
@@ -487,19 +519,14 @@ export class SignedCheckpointService {
         // ADR-0027: sign は sessionStartToken 前提。token が無い間は送っても 401 なので
         // 待機する (次の handleNewCheckpoint / retryPendingSignatures で再開)。
         if (this.signingStopped || !this.resolveUsableToken()) return;
-        // 連鎖整合を保つため eventIndex の昇順で処理
-        let nextEventIndex: number | null = null;
-        for (const k of this.queue.keys()) {
-          if (nextEventIndex === null || k < nextEventIndex) nextEventIndex = k;
-        }
-        if (nextEventIndex === null) return;
-        const entry = this.queue.get(nextEventIndex);
-        if (!entry) continue;
+        const entry = this.nextEntry();
+        if (!entry) return;
         // 再送の予約時刻の前 (#1008)。予約したタイマーが flush を起こすまで、この cp も後続も送らない
         if (entry.retryTimer !== undefined) return;
-        const ok = await this.signOne(nextEventIndex, entry);
+        const ok = await this.signOne(entry.base.eventIndex, entry);
         // 失敗時は予約した再送のタイマーに委ねる (online 復帰・次の handleNewCheckpoint・waitForFlush の flush は
-        // 予約時刻より前なら上の判定で何もしない = #1008)。token 待ちなどタイマーの無い待機は、それらの契機で再開する
+        // 予約時刻より前なら上の判定で何もしない = #1008。提出の待ちが予約を繰り上げるのは
+        // `expediteUnansweredRetry` だけ = #1058)。token 待ちなどタイマーの無い待機は、それらの契機で再開する
         if (!ok) return;
       }
     } finally {
@@ -518,6 +545,7 @@ export class SignedCheckpointService {
     const sessionStartToken = this.resolveUsableToken();
     if (!sessionStartToken) return false; // flush 側のガードと同じ待機 (token 到着で再開)
     entry.attempts++;
+    entry.unanswered = false;
     try {
       const res = await this.fetchImpl(`${this.apiUrl}/api/checkpoint/sign`, {
         method: 'POST',
@@ -527,6 +555,9 @@ export class SignedCheckpointService {
         // 無応答だと flushing が解除されず署名が詰まる。タイムアウトは catch → handleFailure で
         // 通常の失敗と同じ backoff 再試行になる (clientTimestamp は entry 固定なので ADR-0003 の冪等再送に乗る) (#324)
         signal: AbortSignal.timeout(WORKERS_FETCH_TIMEOUT_MS),
+      }).catch((err: unknown) => {
+        entry.unanswered = true;
+        throw err;
       });
       if (!res.ok) {
         const errBody = (await res.json().catch(() => ({}))) as {
@@ -663,12 +694,31 @@ export class SignedCheckpointService {
       this.queue.delete(eventIndex);
       return false;
     }
-    const delay = signedCheckpointRetryDelayMs(entry.attempts, this.backoffSchedule, this.random);
+    this.scheduleRetry(entry, signedCheckpointRetryDelayMs(entry.attempts, this.backoffSchedule, this.random));
+    return false;
+  }
+
+  /** `delay` ms 後の再送を予約する。前の予約があれば置き換える */
+  private scheduleRetry(entry: QueuedEntry, delay: number): void {
     if (entry.retryTimer) clearTimeout(entry.retryTimer);
+    entry.retryAt = this.now() + delay;
     entry.retryTimer = setTimeout(() => {
       entry.retryTimer = undefined;
       void this.flush();
     }, delay);
-    return false;
+  }
+
+  /**
+   * 先頭の cp が、サーバの応答の無いまま失敗して再送を待っていれば、その予約を短いばらつきの後へ繰り上げる (#1058)。
+   * 予約の方が早ければ、予約のまま待つ。サーバが応答した失敗 (503 など) の予約は動かさない (#1008)。
+   * 送るのは今までどおり予約のタイマーで、失敗すれば通常のバックオフの予約に戻る。
+   * @returns 繰り上げの対象があったか (呼び出し側は、1 回の待ちで 1 度しか使わない)
+   */
+  private expediteUnansweredRetry(): boolean {
+    const entry = this.nextEntry();
+    if (entry?.retryTimer === undefined || entry.retryAt === undefined || !entry.unanswered) return false;
+    const delay = this.random() * SIGNING_FLUSH_RESEND_JITTER_MS;
+    if (this.now() + delay < entry.retryAt) this.scheduleRetry(entry, delay);
+    return true;
   }
 }

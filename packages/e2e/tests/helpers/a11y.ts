@@ -35,6 +35,28 @@ export async function scanA11y(page: Page): Promise<ObservedA11yViolation[]> {
   );
 }
 
+export interface ContrastScan {
+  /** 4.5:1 (大きい文字は 3:1) に届かない要素。`<対象>: <文字色> on <地の色> = <比>` */
+  violations: string[];
+  /** axe が比を測れた要素の HTML。重なりなどで測れなかった要素 (axe の incomplete) は入らない */
+  measured: string[];
+}
+
+/** いまの画面に axe の color-contrast (WCAG 1.4.3) だけをかける。`include` を渡すと、その要素の中だけを見る (#971)。 */
+export async function scanContrast(page: Page, include?: string): Promise<ContrastScan> {
+  const builder = new AxeBuilder({ page }).withRules(['color-contrast']);
+  const result = await (include ? builder.include(include) : builder).analyze();
+  const violated = result.violations.flatMap((v) => v.nodes);
+  const passed = result.passes.flatMap((v) => v.nodes);
+  return {
+    violations: violated.map((n) => {
+      const data = n.any[0]?.data as { fgColor: string; bgColor: string; contrastRatio: number };
+      return `${targetKey(n.target)}: ${data.fgColor} on ${data.bgColor} = ${data.contrastRatio}`;
+    }),
+    measured: [...violated, ...passed].map((n) => n.html),
+  };
+}
+
 export interface A11yDiff {
   /** 基準に無い (新しい) 違反。 */
   unexpected: ObservedA11yViolation[];

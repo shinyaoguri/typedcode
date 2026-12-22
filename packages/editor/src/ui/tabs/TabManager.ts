@@ -347,7 +347,7 @@ export class TabManager {
    * 履歴と開いていたタブを戻し終えるまで true。この間は次の 2 つをする:
    * - 復元の最後の `switchTab` (開いていたタブに合わせる合成の切り替え) を履歴に足さない (#284 e5。足すとリロードのたびに溜まる)
    * - 保存の要求を書かずに覚えておく (`saveRequestedWhileRestoring`。#1263)。一覧が途中までの間に保存すると、sessionStorage と
-   *   IndexedDB に途中までのタブの並びが残り、その後の再読み込みで残りのタブが出なくなる
+   *   IndexedDB に途中までのタブの並びが残り、その後の再読み込みで残りのタブの並びと新しい中身が失われる
    */
   private isRestoring = false;
   /** 復元中に保存を求められたか (#1263)。復元が終わったら (例外で抜けても) 1 回だけ保存する */
@@ -1411,7 +1411,7 @@ export class TabManager {
    *
    * 書くのは `SessionStorageService.archiveTab` の 1 transaction: メモリ上の確定したチェーンのうち IndexedDB に
    * 無いイベント (EventRecorder を通らない記録など) を足し、tabs 行を `archived: true` で置き、位置を揃える。
-   * 失敗・中断しても行を消さない (閉じる前の行と events が残り、次の IndexedDB からの再開で開いたタブとして
+   * 失敗・中断しても行を消さない (閉じる前の行と events が残り、次の起動で開いたタブとして
    * 戻る = 削除には倒れない)。二重インスタンスの拒否 (`SessionOwnershipError` / `EventChainConflictError`) も
    * 同じく何も書かずに残す。
    */
@@ -2542,7 +2542,7 @@ export class TabManager {
 
   /**
    * V2フォーマット（軽量版）からの読み込み
-   * eventsはIndexedDBから取得。復元中 (`whileRestoring`) として呼ぶ
+   * eventsはIndexedDBから取得。控えに無い開いているタブも IndexedDB から足す (#1270)。復元中 (`whileRestoring`) として呼ぶ
    * @private
    */
   private async loadFromStorageV2(storage: LightweightMultiTabStorage): Promise<boolean> {
@@ -2589,6 +2589,7 @@ export class TabManager {
       this.tabs.set(id, tab);
       this.tabOrder.push(id);
     }
+    await this.restoreTabsMissingFromSnapshot(storage.sessionId);
     this.retryAllPendingSignatures();
 
     // タブ切り替え履歴を復元 (別のセッションの控えなら持ち越さない。#891)
@@ -2603,6 +2604,39 @@ export class TabManager {
     }
 
     return true;
+  }
+
+  /**
+   * 今のセッションの開いているタブのうち、控えに無いものを IndexedDB から戻して末尾に足す (#1270)。
+   * 開き直し・作成・閉じる操作は IndexedDB の行と控えを別の時に書くので、その間にページが無くなると、行は開いている
+   * (`archived` でない) のに控えに無いタブが残る。戻さないと、閉じたタブの一覧にも出ず、画面から開けない。
+   * 閉じ終えたタブは `loadTabs` が外す。閉じる途中だったタブは、開いているタブとして戻る (消さない側)。
+   *
+   * 控えが別のセッションのものなら足さない。行を読めない・組み立てられないときは、そのタブを足さずに続ける
+   * (行は残る。ほかのタブの復元を止めない)。
+   */
+  private async restoreTabsMissingFromSnapshot(snapshotSessionId: string): Promise<void> {
+    const sessionId = this.sessionService.getCurrentSessionId();
+    if (!sessionId || snapshotSessionId !== sessionId) return;
+
+    let missing: StoredTabData[];
+    try {
+      const openTabs = await this.sessionService.loadTabs(sessionId);
+      missing = openTabs.filter((row) => !this.tabs.has(row.id)).sort((a, b) => a.createdAt - b.createdAt);
+    } catch (e) {
+      console.error('[TabManager] Failed to look for open tabs missing from sessionStorage:', e);
+      return;
+    }
+
+    for (const row of missing) {
+      try {
+        const tab = await this.restoreTabFromIndexedDB(row);
+        this.tabs.set(row.id, tab);
+        this.tabOrder.push(row.id);
+      } catch (e) {
+        console.error(`[TabManager] Failed to restore tab ${row.id}, missing from sessionStorage:`, e);
+      }
+    }
   }
 
   /**

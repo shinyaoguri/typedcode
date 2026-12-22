@@ -3,7 +3,8 @@
  * 複数ファイルの検証状態を管理し、タブ切り替えを制御する
  */
 
-import type { VerifyTabState } from '../types.js';
+import { releaseScreenshotImageUrl } from '../services/screenshotImageUrl.js';
+import type { VerifyScreenshot, VerifyTabState } from '../types.js';
 
 export type TabChangeCallback = (tab: VerifyTabState, prevTab: VerifyTabState | null) => void;
 export type TabUpdateCallback = (tab: VerifyTabState) => void;
@@ -41,6 +42,7 @@ export class VerifyTabManager {
 
     const updated = { ...tab, ...updates };
     this.tabs.set(id, updated);
+    if (updated.screenshots !== tab.screenshots) this.releaseUnusedScreenshots(tab.screenshots);
 
     this.onUpdateCallback?.(updated);
 
@@ -58,6 +60,7 @@ export class VerifyTabManager {
     if (!tab) return false;
 
     this.tabs.delete(id);
+    this.releaseUnusedScreenshots(tab.screenshots);
     const orderIndex = this.tabOrder.indexOf(id);
     if (orderIndex >= 0) {
       this.tabOrder.splice(orderIndex, 1);
@@ -71,6 +74,17 @@ export class VerifyTabManager {
     }
 
     return true;
+  }
+
+  /**
+   * タブから外れたスクリーンショットのうち、どのタブも参照しなくなったものの画像の URL を解放する (#1284)。
+   * 同じ提出物のタブは同じ一覧を共有するので、1 つのタブが外れただけでは解放しない
+   */
+  private releaseUnusedScreenshots(screenshots: readonly VerifyScreenshot[] = []): void {
+    const candidates = screenshots.filter((screenshot) => screenshot.imageUrl);
+    if (candidates.length === 0) return;
+    const used = new Set([...this.tabs.values()].flatMap((tab) => tab.screenshots ?? []));
+    for (const screenshot of candidates) if (!used.has(screenshot)) releaseScreenshotImageUrl(screenshot);
   }
 
   /**
@@ -133,7 +147,9 @@ export class VerifyTabManager {
    * 全タブをクリア
    */
   clear(): void {
+    const removed = [...this.tabs.values()];
     this.tabs.clear();
+    for (const tab of removed) this.releaseUnusedScreenshots(tab.screenshots);
     this.tabOrder = [];
     this.activeTabId = null;
   }

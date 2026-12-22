@@ -93,6 +93,7 @@ import '@xterm/xterm/css/xterm.css';
 
 // モジュールのインポート
 import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
+import { DARK_MONACO_THEME, defineMonacoThemes } from './editor/monacoThemes.js';
 import { WindowTracker } from './tracking/WindowTracker.js';
 import { VisibilityTracker } from './tracking/VisibilityTracker.js';
 import { NetworkTracker } from './tracking/NetworkTracker.js';
@@ -249,6 +250,7 @@ if (sebMode === 'outside') showSebOutsideNotice();
 
 // Monaco Editor の Worker 設定
 configureMonacoWorkers();
+defineMonacoThemes(monaco.editor);
 
 /**
  * IndexedDB同期状態のUIを更新
@@ -289,7 +291,7 @@ if (!editorContainer) {
 const editor: MonacoEditor = monaco.editor.create(editorContainer, {
   value: '',
   language: 'c',
-  theme: 'vs-dark',
+  theme: DARK_MONACO_THEME,
   automaticLayout: true,
   minimap: { enabled: true },
   fontSize: 14,
@@ -993,6 +995,17 @@ function initializeCodeExecution(): void {
   // アクティブなタブの問題に教材があるときだけボタンを出し、教材の無い問題の実行は従来のまま
   const classRunFiles = editorLocation.classWorkspace ? createClassRunFiles() : null;
   ctx.classRunFiles = classRunFiles ?? undefined;
+  // 提出 ZIP の教材の一覧と生成物 (#1258)。教材と同じ引き方でタブの問題を決め、問題の教材と最後の実行の生成物を渡す。
+  // 教材のある問題のタブが無ければ export は何も足さない
+  if (classRunFiles && editorLocation.classWorkspace) {
+    const { classId } = editorLocation.classWorkspace;
+    ctx.proofExporter.setClassAttachmentResolver((tab) => {
+      const problemId = ClassProblemStore.problemOfTab(tab);
+      if (!problemId) return null;
+      const materials = ClassProblemStore.materialsOf(problemId);
+      return { classId, problemId, materials, run: classRunFiles.exportedRunOf(tab.id) };
+    });
+  }
   if (classRunFiles && runFilesBtn) {
     new RunFilesButton(runFilesBtn, {
       files: classRunFiles,
@@ -1031,8 +1044,10 @@ function initializeCodeExecution(): void {
       stopCodeBtn?.classList.remove('hidden');
       ctx.terminalPanel.show();
       runFiles?.beginRun();
-      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)
-      classRunFiles?.beginRun(ownerTabId);
+      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)。controller は run の開始の await より前に
+      // ここを呼ぶので、タブの今の中身が run に渡したコード。提出 ZIP の一覧が、生成物を出したソースの版を示すのに使う (#1258)
+      const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
+      classRunFiles?.beginRun(ownerTabId, owner?.model.getValue() ?? '');
     },
     onRunEnd: () => {
       runCodeBtn?.classList.remove('running');

@@ -475,6 +475,57 @@ export const en: VerifyTranslationKeys = {
     kindUnverifiedInternalPaste: 'Internal paste (origin unverified)',
   },
 
+  classMaterials: {
+    title: 'Class materials (advisory)',
+    load: 'Load the class package (.tcclass)',
+    howTo:
+      'Load the .tcclass you handed out to compare the materials listed in the submission (attachments.json) with the original. The result is shown for every proof of the same submission.',
+    unavailable:
+      'The materials cannot be compared here, because this way of opening does not read the list. Open the submission ZIP itself (this applies to proofs opened from a folder).',
+    badgeNotCompared: 'Not compared',
+    badgeUnavailable: 'Not available',
+    problem: 'Problem (self-reported)',
+    codes: {
+      match: 'Match',
+      mismatch: 'Mismatch',
+      unlisted: 'Not listed',
+      'problem-mismatch': 'Problem mismatch',
+      'not-applicable': 'Not applicable',
+      unidentified: 'Unidentified',
+    },
+    descriptions: {
+      match: 'All listed materials match the original.',
+      mismatch: 'The listed materials differ from the original.',
+      unlisted: 'The problem has materials in the original, but the submission does not list them for this proof.',
+      'problem-mismatch':
+        'The listed problem differs from the starter record in the proof, or is not in the class package you loaded.',
+      'not-applicable': 'This problem has no materials.',
+      unidentified: 'Neither the list nor the starter record in the proof names a problem of a class package.',
+    },
+    listings: {
+      'not-listed': 'attachments.json does not list this proof.',
+      'no-list': 'There is no attachments.json next to this proof.',
+      'invalid-list': 'attachments.json cannot be read.',
+    },
+    differences: {
+      missing: 'In the original, but not listed',
+      extra: 'Listed, but not in the original',
+      changed: 'Size or SHA-256 differs from the original',
+    },
+    outputs: 'Run outputs',
+    outputStatuses: {
+      none: 'None',
+      included: 'In the submission',
+      omitted: 'Not in the submission',
+    },
+    amount: '${count} file(s), ${bytes} bytes',
+    more: '${count} more',
+    omitted: 'The outputs were left out because they go over the size limit. Only their names and sizes are listed.',
+    otherSource: 'These outputs were produced by another version of the source than the submitted one.',
+    advisory:
+      'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
+  },
+
   receipts: {
     title: 'Receipts of signed checkpoints',
     valueNotRecorded: 'Not recorded in this version',
@@ -747,6 +798,9 @@ export const en: VerifyTranslationKeys = {
     folderSyncFailed: 'Cannot read the folder; changes are not applied (loaded results are kept)',
     browserNotSupported: 'File System Access API is only available in Chrome / Edge',
     browserNotSupportedDesc: 'Please use file selection or drag and drop instead',
+    classInvalidPackage: 'The class package (.tcclass) cannot be read: it is broken or not a class package',
+    classPackageNewerFormat:
+      'This class package (.tcclass) uses a newer format than this verifier supports. Use an up-to-date verifier.',
     examInvalidPackage: 'Invalid problem package (.tcexam / exam-package@1)',
     examPackageNewerFormat:
       'This problem package uses a newer format than this verifier supports. Use an up-to-date verifier.',

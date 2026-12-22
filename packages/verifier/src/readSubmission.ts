@@ -15,6 +15,7 @@ import {
   ZipExtractionBudget,
   fileSubmissionEntries,
   loadZipWithinLimits,
+  readClassAttachmentFiles,
   readScreenshotArtifacts,
   readSubmissionProofs,
   readSubmissionSources,
@@ -54,11 +55,20 @@ export interface SubmissionProof {
   readonly proof: unknown;
 }
 
+/** 提出物の中の授業の一覧 (`attachments.json`。ADR-0715 / #1258) 1 つ */
+export interface SubmissionClassAttachments {
+  /** 提出物の中のパス (未信頼) */
+  readonly path: string;
+  /** JSON.parse した一覧。検証前の値で、JSON として読めなければ null (形は shared の `checkClassAttachments` が確かめる) */
+  readonly manifest: unknown;
+}
+
 interface SubmissionContent {
   kind: 'zip' | 'files' | 'json';
   proofs: SubmissionProof[];
   unreadable: Array<{ path: string; code: UnreadableFileCode }>;
   sources: SubmissionFile[];
+  classAttachments: SubmissionClassAttachments[];
   screenshots: ScreenshotArtifacts | null;
 }
 
@@ -76,12 +86,18 @@ export class SubmissionContainer {
   readonly unreadable: ReadonlyArray<{ readonly path: string; readonly code: UnreadableFileCode }>;
   /** 同梱ソースの候補 (パスの昇順)。`bytes` は復号も正規化もしていない生のバイト列 */
   readonly sources: readonly Readonly<SubmissionFile>[];
+  /**
+   * 授業の一覧 (パスの昇順)。検証には使わない: `.tcclass` の原本との照合 (shared の `checkClassAttachments`) は参考の表示で、
+   * 結論を変えない。JSON 単体には無い
+   */
+  readonly classAttachments: readonly SubmissionClassAttachments[];
 
   constructor(content: SubmissionContent) {
     this.kind = content.kind;
     this.proofs = Object.freeze(content.proofs.map((proof) => Object.freeze(proof)));
     this.unreadable = Object.freeze(content.unreadable.map((file) => Object.freeze(file)));
     this.sources = Object.freeze(content.sources.map((file) => Object.freeze(file)));
+    this.classAttachments = Object.freeze(content.classAttachments.map((file) => Object.freeze(file)));
     this.#screenshots = content.screenshots;
     Object.freeze(this);
   }
@@ -128,7 +144,14 @@ function readSingleProof(bytes: Uint8Array): SubmissionContainer {
   }
   const claim = proof as { proof?: unknown; typingProofHash?: unknown } | null;
   if (!claim?.proof || !claim.typingProofHash) throw new SubmissionReadError('not-a-proof');
-  return new SubmissionContainer({ kind: 'json', proofs: [{ proof }], unreadable: [], sources: [], screenshots: null });
+  return new SubmissionContainer({
+    kind: 'json',
+    proofs: [{ proof }],
+    unreadable: [],
+    sources: [],
+    classAttachments: [],
+    screenshots: null,
+  });
 }
 
 /** ZIP・フォルダの proof・同梱ソース・画像を、同じファイルの列 (= 同じ予算) から読む */
@@ -140,6 +163,7 @@ async function readEntries(kind: 'zip' | 'files', entries: SubmissionEntries): P
     proofs: proofs.map(({ filename, proof }) => ({ path: filename, proof })),
     unreadable: failures.map(({ filename, reason }) => ({ path: filename, code: reason })),
     sources: await readSubmissionSources(entries),
+    classAttachments: await readClassAttachmentFiles(entries),
     screenshots: await readScreenshotArtifacts(entries),
   });
 }

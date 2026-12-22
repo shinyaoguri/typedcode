@@ -80,6 +80,36 @@ export type {
   ClassPackageReadResult,
 } from './classPackage.js';
 
+// 提出 ZIP の教材の一覧と生成物、原本との照合 (ADR-0715 / #1258)
+export {
+  CLASS_ATTACHMENTS_SCHEMA,
+  CLASS_ATTACHMENTS_FILENAME,
+  CLASS_OUTPUTS_DIR,
+  MAX_CLASS_OUTPUTS_TOTAL_BYTES,
+  classTemplateName,
+  sourceSha256,
+  planClassAttachments,
+  parseClassAttachments,
+  checkClassAttachments,
+} from './classAttachments.js';
+export type {
+  ClassAttachments,
+  ClassAttachmentTab,
+  ClassAttachmentMaterial,
+  ClassAttachmentOutputFile,
+  ClassAttachmentOutputs,
+  ClassAttachmentTabInput,
+  ClassAttachmentsPlan,
+  ClassAttachmentCode,
+  ClassAttachmentListing,
+  ClassAttachmentProofInput,
+  ClassAttachmentsFileInput,
+  ClassAttachmentsCheckInput,
+  ClassAttachmentDifferences,
+  ClassAttachmentOutputsCheck,
+  ClassAttachmentCheck,
+} from './classAttachments.js';
+
 // プログラムに渡す入力ファイルの規則 (#992 / #1256)。code-runtime は `@typedcode/shared/input-files` から読む
 export {
   checkInputFiles,

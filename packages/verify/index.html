@@ -676,7 +676,26 @@
                         <span class="result-row-value text-muted" data-i18n="result.examPackageNote">問題パッケージ未提供 — 署名/内容の検証はスキップされています。</span>
                       </div>
                       <div class="result-row">
-                        <button class="exam-load-btn" id="exam-load-btn" data-i18n="result.examLoadPackage">問題パッケージ (.tcexam / exam-package@1) を読み込む</button>
+                        <button class="package-load-btn" id="exam-load-btn" data-i18n="result.examLoadPackage">問題パッケージ (.tcexam / exam-package@1) を読み込む</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 授業の教材の照合 (ADR-0715 / #1258, advisory。中身は ClassMaterialsCard.ts) -->
+                  <div class="result-card" id="card-class-materials" style="display: none;">
+                    <div class="result-card-header">
+                      <div class="result-card-header-left">
+                        <div class="result-card-icon pending" id="class-materials-icon">
+                          <i class="fas fa-paperclip"></i>
+                        </div>
+                        <span class="result-card-title" data-i18n="classMaterials.title">授業の教材の照合 (参考)</span>
+                      </div>
+                      <span class="result-card-badge pending" id="class-materials-badge">-</span>
+                    </div>
+                    <div class="result-card-content" id="class-materials-content">
+                      <div id="class-materials-body"></div>
+                      <div class="result-row" id="class-materials-load-row">
+                        <button class="package-load-btn" id="class-materials-load-btn" data-i18n="classMaterials.load">配布物 (.tcclass) を読み込む</button>
                       </div>
                     </div>
                   </div>

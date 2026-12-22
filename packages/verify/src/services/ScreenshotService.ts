@@ -1,7 +1,8 @@
 /**
- * ScreenshotService - スクリーンショット管理サービス
+ * ScreenshotService - スクリーンショットの読み込みとハッシュ検証
  *
- * ZIPからスクリーンショットを読み込み、ハッシュ検証、Object URL管理を行う
+ * フォルダとフォルダの中の ZIP から読む。読んだ画像の持ち主はタブの `screenshots` で、ここには残さない
+ * (表示用の URL は `screenshotImageUrl.ts`。#1284)
  */
 
 import type JSZip from 'jszip';
@@ -21,21 +22,9 @@ class ScreenshotReadError extends Error {
 }
 
 /**
- * スクリーンショット管理サービス
+ * スクリーンショットの読み込み
  */
 export class ScreenshotService {
-  private screenshots: Map<string, VerifyScreenshot> = new Map();
-
-  /**
-   * 照合済みのスクリーンショットの一覧から作る。Worker が読んだ提出物 (ZIP) の画像は verifier が照合するので
-   * (`services/submissionScreenshots.ts`)、ここでは照合せずに持つだけ (#1264)。一覧の要素をそのまま持つ (同じ値をタブも持つ)
-   */
-  static fromScreenshots(screenshots: readonly VerifyScreenshot[]): ScreenshotService {
-    const service = new ScreenshotService();
-    for (const screenshot of screenshots) service.screenshots.set(screenshot.id, screenshot);
-    return service;
-  }
-
   /**
    * ZIPファイルからスクリーンショットを読み込む
    * 画像ファイルが欠損している場合も、マニフェストエントリを保持（verified=false, missing=true）
@@ -104,20 +93,17 @@ export class ScreenshotService {
             fileSizeBytes: entry.fileSizeBytes,
           };
 
-          this.screenshots.set(screenshot.id, screenshot);
           screenshots.push(screenshot);
         } catch (error) {
           // 画像読み込みエラー（破損など）の場合
           console.warn(`[ScreenshotService] Failed to load image ${entry.filename}:`, error);
           const screenshot = this.createMissingScreenshot(entry);
-          this.screenshots.set(screenshot.id, screenshot);
           screenshots.push(screenshot);
         }
       } else {
         // 画像ファイルが欠損している場合もエントリを作成
         console.warn(`[ScreenshotService] Image file missing: ${entry.filename}`);
         const screenshot = this.createMissingScreenshot(entry);
-        this.screenshots.set(screenshot.id, screenshot);
         screenshots.push(screenshot);
       }
     }
@@ -202,14 +188,12 @@ export class ScreenshotService {
           fileSizeBytes: entry.fileSizeBytes,
         };
 
-        this.screenshots.set(screenshot.id, screenshot);
         screenshots.push(screenshot);
       } catch (error) {
         if (error instanceof ScreenshotReadError) throw error.reason;
         // 画像ファイルが見つからない場合
         console.warn(`[ScreenshotService] Image file missing: ${entry.filename}`);
         const screenshot = this.createMissingScreenshot(entry);
-        this.screenshots.set(screenshot.id, screenshot);
         screenshots.push(screenshot);
       }
     }
@@ -221,144 +205,5 @@ export class ScreenshotService {
       screenshots.filter((s) => s.missing).length
     );
     return screenshots;
-  }
-
-  /**
-   * マニフェストエントリからスクリーンショット情報を作成（画像なし）
-   */
-  createFromManifestEntry(entry: ScreenshotManifestEntry): VerifyScreenshot {
-    const screenshot: VerifyScreenshot = {
-      id: `ss-${entry.index}`,
-      filename: entry.filename,
-      imageHash: entry.imageHash,
-      captureType: entry.captureType,
-      eventSequence: entry.eventSequence,
-      timestamp: entry.timestamp,
-      imageUrl: null,
-      imageBlob: null,
-      verified: false, // 画像がないので検証不可
-      missing: true, // 画像なしで作成
-      displayInfo: entry.displayInfo,
-      fileSizeBytes: entry.fileSizeBytes,
-    };
-
-    this.screenshots.set(screenshot.id, screenshot);
-    return screenshot;
-  }
-
-  /**
-   * スクリーンショット一覧を取得
-   */
-  getScreenshots(): VerifyScreenshot[] {
-    return Array.from(this.screenshots.values());
-  }
-
-  /**
-   * IDでスクリーンショットを取得
-   */
-  getScreenshot(id: string): VerifyScreenshot | undefined {
-    return this.screenshots.get(id);
-  }
-
-  /**
-   * 画像URLを取得（遅延読み込み）
-   */
-  getImageUrl(id: string): string | null {
-    const screenshot = this.screenshots.get(id);
-    if (!screenshot?.imageBlob) return null;
-
-    if (!screenshot.imageUrl) {
-      screenshot.imageUrl = URL.createObjectURL(screenshot.imageBlob);
-    }
-
-    return screenshot.imageUrl;
-  }
-
-  /**
-   * 全スクリーンショットの画像URLを生成
-   */
-  generateAllImageUrls(): void {
-    for (const screenshot of this.screenshots.values()) {
-      if (screenshot.imageBlob && !screenshot.imageUrl) {
-        screenshot.imageUrl = URL.createObjectURL(screenshot.imageBlob);
-      }
-    }
-  }
-
-  /**
-   * タイムスタンプで最も近いスクリーンショットを取得
-   */
-  findNearestScreenshot(timestamp: number): VerifyScreenshot | null {
-    let nearest: VerifyScreenshot | null = null;
-    let minDiff = Infinity;
-
-    for (const screenshot of this.screenshots.values()) {
-      const diff = Math.abs(screenshot.timestamp - timestamp);
-      if (diff < minDiff) {
-        minDiff = diff;
-        nearest = screenshot;
-      }
-    }
-
-    return nearest;
-  }
-
-  /**
-   * 指定時間範囲のスクリーンショットを取得
-   */
-  getScreenshotsInRange(startTime: number, endTime: number): VerifyScreenshot[] {
-    return Array.from(this.screenshots.values()).filter((s) => s.timestamp >= startTime && s.timestamp <= endTime);
-  }
-
-  /**
-   * スクリーンショット数を取得
-   */
-  get count(): number {
-    return this.screenshots.size;
-  }
-
-  /**
-   * 検証済みスクリーンショット数を取得
-   */
-  get verifiedCount(): number {
-    return Array.from(this.screenshots.values()).filter((s) => s.verified).length;
-  }
-
-  /**
-   * 欠損スクリーンショット数を取得
-   */
-  get missingCount(): number {
-    return Array.from(this.screenshots.values()).filter((s) => s.missing).length;
-  }
-
-  /**
-   * 改竄されたスクリーンショット数を取得
-   */
-  get tamperedCount(): number {
-    return Array.from(this.screenshots.values()).filter((s) => s.tampered).length;
-  }
-
-  /**
-   * クリーンアップ（Object URLを解放）
-   */
-  dispose(): void {
-    for (const screenshot of this.screenshots.values()) {
-      if (screenshot.imageUrl) {
-        URL.revokeObjectURL(screenshot.imageUrl);
-        screenshot.imageUrl = null;
-      }
-    }
-    this.screenshots.clear();
-  }
-
-  /**
-   * 単一のスクリーンショットをクリア
-   */
-  clearScreenshot(id: string): void {
-    const screenshot = this.screenshots.get(id);
-    if (screenshot?.imageUrl) {
-      URL.revokeObjectURL(screenshot.imageUrl);
-    }
-    this.screenshots.delete(id);
   }
 }

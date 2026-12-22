@@ -402,7 +402,7 @@ interface SignedCheckpointEnvelope {
 
 #### 4.8.1. 教材ファイル入りの配布物 `tcclass/2` (ADR-0715)
 
-プログラムが読む入力ファイル (教材) を、問題ごとに配布物へ入れる形式。書き手 (`encodeClassPackage`)・読み手 (`readClassPackage`)・検査 (`checkClassMaterials`) は shared の `exam/classPackage.ts`、作問画面からの書き出しは #1256、editor での保存と実行は #1257 で実装した (§5.1)。提出と照合は #1258 (未実装)。
+プログラムが読む入力ファイル (教材) を、問題ごとに配布物へ入れる形式。書き手 (`encodeClassPackage`)・読み手 (`readClassPackage`)・検査 (`checkClassMaterials`) は shared の `exam/classPackage.ts`、作問画面からの書き出しは #1256、editor での保存と実行は #1257、提出 ZIP の一覧と生成物・verify-cli と検証 Web での照合は #1258 で実装した (§5.1・§5.2.2)。
 
 ```jsonc
 {
@@ -835,7 +835,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 ## 5. 保存形式
 
 ### 5.1. ローカルストレージ (実行中)
-- **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)
+- **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)。ここに無い、今のセッションの開いているタブは、復元のときに IndexedDB の行から末尾に足す (#1270)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]` / 教材の対応 `typedcode-class-problem-materials[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
 - **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
@@ -866,7 +866,7 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 
 | 操作 | IndexedDB に起きること |
 |---|---|
-| タブを閉じる (最後の 1 本を含む) | tabs 行に `archived: true` と `archivedAt` (epoch ms) を付けて残す。events・位置 (`tabProgress`) も残す。書き込みは 1 つの transaction (メモリ上の確定したチェーンのうち未保存のイベントの add・tabs 行の put・位置の put)。失敗・中断なら何も変わらず、閉じる前の行と events が残る。スクリーンショットは消さない |
+| タブを閉じる (最後の 1 本を含む) | tabs 行に `archived: true` と `archivedAt` (epoch ms) を付けて残す。events・位置 (`tabProgress`) も残す。書き込みは 1 つの transaction (メモリ上の確定したチェーンのうち未保存のイベントの add・tabs 行の put・位置の put)。失敗・中断なら何も変わらず、閉じる前の行と events が残り、次の起動で開いているタブとして戻る (#1270)。スクリーンショットは消さない |
 | テンプレートを取り込む | 取り込む前の全タブを上と同じく閉じたタブにする |
 | 復旧ダイアログで「新規」→「前のファイルを残す」(既定) | 前のセッションの開いているタブを 1 つの transaction で閉じたタブにする。events・スクリーンショットは残す |
 | 復旧ダイアログで「新規」→「完全に削除する」 | 全ストアを消す (`clearSession`。従来の「新規」と同じ) |
@@ -885,6 +885,8 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 ├── README.md                // 人間可読の説明 (en)
 ├── README.ja.md             // 同 (ja)
 ├── tab-switches.json        // 切替が 1 件以上あるときのみ
+├── attachments.json         // 授業・課題で教材のある問題のタブがあるときのみ。教材と生成物の一覧 (§5.2.2)
+├── outputs/<source>/…       // 同上。そのタブの最後の実行の生成物 (§5.2.2)
 └── screenshots/             // ZIP の proof のどれかが撮影を記録している場合のみ
     ├── screenshot_000000_<ts>.jpg
     ├── ...
@@ -909,7 +911,7 @@ proof を検証しても、同梱ソースが `proof.content` と同じである
 
 macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がドットの名前と、`._` で始まり中身が AppleDouble (先頭の 4 バイトが `00 05 16 07`) のファイルがそれに当たる。`._main_proof.json` のような名前は editor のタブ `._main.c` からも作られるので、名前だけでは除かず、中身を見て決める。
 
-**ソースの候補**: 読むファイルのうち、ディレクトリ・`screenshots/` 配下・`.json` (proof・`tab-switches.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子 (C のヘッダは `.h`) で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
+**ソースの候補**: 読むファイルのうち、ディレクトリ・`screenshots/` と `outputs/` (授業の生成物。§5.2.2、#1258) の配下 (どの深さのフォルダでも)・`.json` (proof・`tab-switches.json`・`attachments.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子 (C のヘッダは `.h`) で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
 
 **対応規則**: proof 1 件につき、期待されるソース名を 1 つだけ作る。名前の推測 (ベース名の一致など) は使わない。
 
@@ -933,7 +935,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 
 #### 5.2.2. 教材の一覧と生成物 (ADR-0715)
 
-教材のある問題 (§4.8.1) のタブが 1 つでもあるとき、授業・課題の ZIP に足すもの。**決定だけで、実装は #1258**。教材の無い ZIP の並びは変わらない。
+教材のある問題 (§4.8.1) のタブが 1 つでもあるとき、授業・課題の ZIP に足すもの。書き手 (`planClassAttachments`)・読み手 (`parseClassAttachments`)・照合 (`checkClassAttachments`) は shared の `exam/classAttachments.ts` にあり、editor の書き出しと、verify-cli の `--class-package`・検証 Web の「配布物を読み込む」が通る (#1258)。教材の無い ZIP の並びは変わらない。
 
 ```
 ├── attachments.json                // 教材の一覧と、生成物の一覧
@@ -956,9 +958,10 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 ```
 
 - 一覧に載るのは、教材のある問題のタブだけ。教材のバイト列は入れない (原本は教員の手元の `.tcclass`)
-- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
-- 生成物は ZIP 1 つで合計 5 MiB まで。タブの順に数え、入り切らないタブの分はまとめて入れずに `omitted` とし、画面にも出す。一覧や生成物の都合で書き出しを止めない
-- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を、孤立ソースではなく添付として示す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
+- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
+- 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
+- タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
+- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と、検証 Web の ZIP の読み込みがこれを通る (検証 Web でフォルダを開く経路はまだ通らず、`outputs/` の中の JSON を proof として読む。#1281)。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
 
 **照合**: 採点側が `.tcclass` の原本を渡すと、proof ごとに次のコードを 1 つ返す (shared の 1 つの関数。CLI は `--class-package <file>`、Web は `.tcclass` を渡す)。上から順に見て、最初に当たったものになる。
 
@@ -972,6 +975,15 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 | `match` | 教材がすべて原本と一致する |
 
 生成物の `sourceSha256` が proof の `content` の SHA-256 と違えば、「提出したソースとは別の版の生成物」と添える。どの結果も参考の表示で、`valid` も CLI の終了コードも変えない。`match` は、どの教材で実行したかの証明ではない。
+
+照合の細部 (#1258 で決めた):
+
+- **一覧の引き方**: proof と同じフォルダの `attachments.json` を、proof の名前 (フォルダを除いたもの) で引く。`outputs/` と `screenshots/` の中の同じ名前のファイルは一覧ではない (プログラムが `output/attachments.json` を書きうる)。JSON 単体の入力には一覧が無い
+- **一覧の読み方**: 形の違うタブ・教材が 1 つでもあれば、その一覧全体を読めないものとする (一部のタブだけを信じない)。同じ proof を挙げるタブが 2 つ、同じタブに同じ名前の教材が 2 つある一覧も読めない。知らないキーは無視する
+- **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
+- 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
+- verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
+- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダから開いた proof では一覧を読まないので、照合できない旨を出す (#1281)。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 

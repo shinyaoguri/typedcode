@@ -64,7 +64,7 @@
   border-radius: 10px;
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
   background: transparent;
-  color: var(--accent-color, #4fc1ff);
+  color: var(--card-link-text);
   cursor: pointer;
 }
 

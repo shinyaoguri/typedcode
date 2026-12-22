@@ -21,8 +21,23 @@ export const PRE_EXPORT_VERIFICATION_BUDGET_MS = 15_000;
  * export で署名 cp の到着を待つ上限 (`SignedCheckpointService.waitForFlush`)。全タブを同時に待つので、タブの数に
  * よらず 1 回の export でこの時間まで (#1186)。応答待ちの送信が残っていてもこの時間で書き出しに戻る (#1009)。
  * 署名は時刻の証拠で、届かなくても export は続ける (ADR-0027 の劣化モード)。
+ * 待つ間に署名が付いたら、最後に付いてからこの時間まで延ばす。延ばしても `SIGNING_FLUSH_MAX_MS` は超えない (#1058)。
  */
 export const SIGNING_FLUSH_TIMEOUT_MS = 5_000;
+
+/**
+ * 署名が付き続ける間に延ばした待ちの、始まりからの上限 (#1058)。溜めた cp は 1 つずつ順に送るので、片付く時間は
+ * 「溜めた数 × 往復」になる。往復約 450 ms (`packages/workers/docs/load.md` の測定) なら、5 分の断で溜まる
+ * 30 個と最終 cp の 31 個で 13.95 秒、再送の繰り上げのばらつき (`SIGNING_FLUSH_RESEND_JITTER_MS`) を足して 14.45 秒で、
+ * ここに収まる。余裕は 1 個分しか無く、これより長い断や遅い往復では、残りが未署名のまま書き出しに進む。
+ */
+export const SIGNING_FLUSH_MAX_MS = 15_000;
+
+/**
+ * 提出の待ちが、応答の無かった cp の再送を繰り上げるときに散らす窓 (#1058)。教室の通信が戻って一斉に提出しても、
+ * 同じ瞬間に送らない (#1008)。待ちの上限に対して十分短く取る。
+ */
+export const SIGNING_FLUSH_RESEND_JITTER_MS = 500;
 
 /**
  * casual/class/assignment のタブ作成時の認証 (Turnstile スクリプト読込 + チャレンジ + session/start)

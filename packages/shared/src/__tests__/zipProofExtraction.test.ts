@@ -109,6 +109,33 @@ describe('extractAllProofsFromZip failures (#292)', () => {
     expect(failures).toEqual([]);
   });
 
+  it('does not count a proof copied into an attachment folder (screenshots/, class outputs/) at any depth as a proof (#1258)', async () => {
+    // 授業の生成物 (outputs/) はプログラムが書いたファイルで、proof の写しも書きうる。添付のフォルダはどの深さでも同じ扱い
+    const { proofs } = await extractAllProofsFromZip(
+      await zipOf({
+        'a_proof.json': VALID,
+        'outputs/a.c/x_proof.json': VALID,
+        'sub/outputs/b.c/y_proof.json': VALID,
+        'sub/screenshots/z_proof.json': VALID,
+      })
+    );
+
+    expect(proofs.map((p) => p.filename)).toEqual(['a_proof.json']);
+  });
+
+  it('does not report a broken proof name inside an attachment folder (screenshots/, class outputs/) at any depth as a failure (#1258)', async () => {
+    const { failures } = await extractAllProofsFromZip(
+      await zipOf({
+        'a_proof.json': VALID,
+        'outputs/a.c/broken_proof.json': '{',
+        'sub/outputs/b.c/c_proof.json': '{"hello":1}',
+        'sub/screenshots/d_proof.json': '{',
+      })
+    );
+
+    expect(failures).toEqual([]);
+  });
+
   it('still extracts a structurally valid proof whose name does not follow the convention', async () => {
     const { proofs, failures } = await extractAllProofsFromZip(await zipOf({ 'weird.json': VALID }));
 

@@ -2,7 +2,6 @@
  * FileController - ファイル処理を担当するコントローラー
  */
 import type { FileProcessor, FileProcessResult, ParsedFileData } from '../../services/FileProcessor';
-import { ScreenshotService } from '../../services/ScreenshotService';
 import type { VerifyTabManager } from '../../state/VerifyTabManager';
 import type { UIStateManager } from '../../state/UIStateManager';
 import type { VerificationQueue } from '../../state/VerificationQueue';
@@ -12,6 +11,7 @@ import type { ProofFile, VerifyScreenshot, ContentMismatchInfo, VerifyTabState, 
 import { t } from '../../i18n/index';
 import { DiffService } from '../../services/DiffService';
 import { readExamPackageText, type ExamPackageInput } from '../../services/examPackageInput';
+import { readClassPackageText } from '../../services/classMaterials';
 import { getLanguageFromExtension, isImageFile } from '../../services/fileUtils';
 import {
   readSubmissionInput,
@@ -21,6 +21,7 @@ import {
 } from '../../services/submissionReading';
 import { screenshotsOfReading } from '../../services/submissionScreenshots';
 import {
+  checkClassAttachments,
   isAppleDoubleFile,
   isProofExportFilename,
   isProofFile,
@@ -101,6 +102,8 @@ interface ImportInput {
   screenshots?: VerifyScreenshot[];
   /** コンテナが渡した記録開始時刻。無ければ proof から計算する */
   startTimestamp?: number;
+  /** 授業の教材の照合の材料 (#1258)。Worker が読んだ提出物 (ZIP・JSON 単体) だけが持つ */
+  classSubmission?: VerifyTabState['classSubmission'];
 }
 
 /**
@@ -122,6 +125,8 @@ function proofSnapshot(input: ImportInput, reading: ProofReading): Omit<VerifyTa
     examManifest: undefined,
     examPackageV1: undefined,
     associatedSourceMismatch: undefined,
+    classSubmission: input.classSubmission,
+    classMaterials: undefined,
   };
   if (!reading.ok) {
     return {
@@ -236,7 +241,6 @@ export interface FileControllerDependencies {
   sidebar: Sidebar;
   statusBar: StatusBarUI;
   generateId: () => string;
-  onScreenshotServiceUpdate?: (service: ScreenshotService) => void;
   onStatusBarUpdate?: () => void;
   /** 開いているタブの見た目を更新する (照合結果が後から付いたとき用。タブが開いていなければ何もしない) */
   tabBar?: { hasTab(id: string): boolean; updateTabStatus(id: string, status: TabStatus, progress?: number): void };
@@ -247,6 +251,8 @@ export interface FileControllerDependencies {
   onSubmissionChange?: (tabId: string) => void;
   /** 外部更新でタブを取り込み直したときの通知 (表示中なら描き直す。#695) */
   onFileReplaced?: (tabId: string) => void;
+  /** 授業の教材の照合の結果がタブに付いたときの通知 (表示中なら描き直す。#1258) */
+  onClassMaterialsChange?: (tabId: string) => void;
 }
 
 /**
@@ -314,6 +320,48 @@ export class FileController {
   }
 
   /**
+   * 授業の教材の照合 (ADR-0715 / #1258): 配布物の原本 (.tcclass) を読み込み、当該タブと同じ提出物の proof すべてを照合する
+   * (verify-cli の `--class-package` と同じ関数・同じ材料)。grader 用。
+   *
+   * 結果はタブに付けるだけで、再検証もせず、status も信頼度も変えない。原本が読めなければ、前の結果を残してエラーを出す
+   */
+  async loadClassPackageForTab(tabId: string): Promise<void> {
+    if (!this.deps.tabManager.getTab(tabId)?.classSubmission) return;
+
+    const file = await pickFile('.tcclass,application/json');
+    if (!file) return;
+
+    let input: ReturnType<typeof readClassPackageText>;
+    try {
+      input = readClassPackageText(await file.text());
+    } catch {
+      this.deps.statusBar.setError(t('errors.classInvalidPackage'));
+      return;
+    }
+    if (!input.ok) {
+      this.deps.statusBar.setError(t(input.errorKey));
+      return;
+    }
+
+    // 選んでいる間に一覧から外れていれば何もしない
+    const attachments = this.deps.tabManager.getTab(tabId)?.classSubmission?.attachments;
+    if (!attachments) return;
+    const tabs = this.deps.tabManager
+      .getAllTabs()
+      .filter((tab) => tab.proofData && tab.classSubmission?.attachments === attachments);
+    const checks = checkClassAttachments({
+      proofs: tabs.map((tab) => ({ path: tab.classSubmission?.path, proof: tab.proofData })),
+      attachments,
+      classPackage: input.classPackage,
+    });
+    checks.forEach((check, i) => {
+      const { id } = tabs[i]!;
+      this.deps.tabManager.updateTab(id, { classMaterials: check });
+      this.deps.onClassMaterialsChange?.(id);
+    });
+  }
+
+  /**
    * ファイルを処理
    */
   async processFile(file: File): Promise<void> {
@@ -378,7 +426,8 @@ export class FileController {
     const text = new TextDecoder('utf-8').decode(bytes);
     if (reading.status === 'readable') {
       const submission = submissionId === undefined ? undefined : { id: submissionId, index: 0 };
-      this.addProof({ filename: file.name }, text, undefined, { register: false, submission });
+      const classSubmission = { attachments: reading.classAttachments };
+      this.addProof({ filename: file.name, classSubmission }, text, undefined, { register: false, submission });
       return;
     }
     if (reading.code !== 'invalid-json' && reading.code !== 'not-a-proof') {
@@ -427,7 +476,6 @@ export class FileController {
 
     // スクリーンショットは verifier の照合を表示の形にしたもの。提出物の全 proof のタブに同じ一覧を渡す
     const screenshots = readable ? screenshotsOfReading(readable, textOf.get('screenshots/manifest.json')) : [];
-    if (screenshots.length > 0) this.deps.onScreenshotServiceUpdate?.(ScreenshotService.fromScreenshots(screenshots));
 
     // 記録開始時刻は ZIP の順で最初の proof から求める
     const firstProof = reading.paths.find((path) => proofIndex.has(path));
@@ -443,6 +491,8 @@ export class FileController {
       const filename = basenameOf(path);
       const rawData = textOf.get(path) ?? '';
       const input: ImportInput = { filename, folderId: folderOf(path), screenshots, startTimestamp };
+      // 授業の一覧 (#1258) は提出物で 1 つ。同じ配列を持つことが「同じ提出物の proof」の印になる
+      if (readable) input.classSubmission = { path, attachments: readable.classAttachments };
       const tabId = this.addProof(input, rawData, path, {
         register: false,
         ...(code === undefined ? {} : { reading: unreadableProof(filename, code) }),

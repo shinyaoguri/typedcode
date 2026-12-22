@@ -1,6 +1,6 @@
 # packages/verify-cli — 試験の束縛・スクリーンショット・受理ポリシー
 
-`--exam-package` / `--submitted-at`、スクリーンショットの検証、`--require-*` のフラグ (受理ポリシー) を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節で、終了コードなどの不変条件は AGENTS.md にある。
+`--exam-package` / `--submitted-at`、スクリーンショットの検証、`--require-*` のフラグ (受理ポリシー)、`--class-package` (授業の教材の照合) を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節で、終了コードなどの不変条件は AGENTS.md にある。
 
 ## 試験モード (ADR-0006) の検証
 
@@ -63,3 +63,11 @@
 
 - `--require-root-anchor` (任意・boolean): root がサーバアンカーされていない (`sessionStartToken` 無し = オフライン劣化 / 旧 proof) proof を **exit 1** にする (採点向け opt-in)。既定は warning のみで `Root anchor: unanchored` を出す。token はあるが検証できない proof (`rootAnchorFailure`、#329) は既定で exit 1 (整合性は落とさない) で、`Root anchor: UNTRUSTED (<理由>)` を出す (`no session start token` と出さない。keyId は `safe()` を通す)。gate を立てていても Error 行は token の失敗理由を優先する。**exam proof の免除は束縛が検証済み (`--exam-package` を渡し、束縛の検証に合格) のときのみ** (#131) — 自己申告の exam ブロックだけでは gate を回避できない
 - 判定は shared の `verifyProofBySpec` に委譲 (受理ポリシーの `root-anchor-missing`。ADR-0043)。束縛の検証も入口が行い、CLI は問題パッケージを渡すだけ (「検証済み」と申告する口は無い。#995)。`sessionStartToken` の無い 1.2.0 の proof は `rootAnchored:false` で受理する (要件を立てなければ)
+
+## 授業の教材の照合 (#1258 / ADR-0715)
+
+- `--class-package <file.tcclass>` (任意): 授業・課題の配布物の原本 (`readClassPackage` が読めるもの)。読めなければ全体を exit 1 にする (`--exam-package` と同じ)。照合は shared の `checkClassAttachments` に委譲し、CLI は提出物 (`readSubmission` の `classAttachments`) と原本を渡して表示するだけ
+- **照合は参考で、合否に入れない**: `valid`・`summary`・終了コードを変えない。一覧は学生のエディタの自己申告なので、`match` でも受理の条件にしない。照合の節は proof の合否の後に `--- Class materials (advisory) ---` として出し、`--result-json` の要素に `classMaterials` を足す
+- 渡さなければ出力・`--result-json` の形を変えない (照合もしない)
+- 一覧から来る文字列 (問題 ID・教材と生成物の名前) は未信頼なので `safe()` を通す (不変条件 4)
+- 検証の例外で止まった proof・読めなかった proof には照合を出さない (照合は proof の中の雛形の記録を読むため)

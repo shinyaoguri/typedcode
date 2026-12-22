@@ -21,17 +21,30 @@
   --feature-accent: #0078d4; /* 作成 (casual) = 青 */
   /* 明るい機能色 (class / assignment / verify) では白が 4.5:1 に届かないので、同じ色相の濃い文字にする (#737) */
   --feature-accent-fg: #ffffff;
+
+  /* ステータスバーの実行環境の表示 (.runtime-state-indicator) の文字。自前の地 (帯に重ねた白 10%・緑 30%) の上で
+     4.5:1 に届かせる (#971)。既定は casual の青。未準備・準備中の地では白でも 3.86:1 なので、暗い側へ寄せる */
+  --runtime-not-ready-fg: #00192d;
+  --runtime-loading-fg: #1e1700;
+  --runtime-ready-fg: #edfbed;
 }
 :root[data-mode="class"] {
   --feature-accent: #1f9d9d;
   --feature-accent-fg: #082a2a;
+  --runtime-not-ready-fg: var(--feature-accent-fg);
+  --runtime-ready-fg: #071b07;
 } /* 授業 = ティール */
 :root[data-mode="assignment"] {
   --feature-accent: #bf8700;
   --feature-accent-fg: #362600;
+  --runtime-not-ready-fg: var(--feature-accent-fg);
+  --runtime-ready-fg: #071b07;
 } /* 課題 = アンバー */
 :root[data-mode="exam"] {
   --feature-accent: #cf222e;
+  --runtime-not-ready-fg: var(--feature-accent-fg);
+  --runtime-loading-fg: #fffcf2;
+  --runtime-ready-fg: #90e490;
 } /* 試験 = 赤 */
 :root[data-feature="verify"] {
   --feature-accent: #2ea043;

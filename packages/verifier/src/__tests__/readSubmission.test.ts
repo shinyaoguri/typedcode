@@ -254,6 +254,45 @@ describe('a folder and a ZIP of the same files', () => {
   });
 });
 
+describe('the class attachments of a submission (#1258)', () => {
+  const entries: Entries = {
+    ...honestTab('main'),
+    'attachments.json': JSON.stringify({ schema: 'tcclass-attachments/1', tabs: [] }),
+    'outputs/main.js/result.txt': 'sum=60\n',
+    'sub/attachments.json': '{',
+  };
+
+  it('are read from a ZIP and a folder alike, and the outputs are not counted as sources', async () => {
+    const zip = await readSubmission(await zipOf(entries));
+    const folder = await readSubmission(filesOf(entries));
+
+    expect(zip.classAttachments).toEqual([
+      { path: 'attachments.json', manifest: { schema: 'tcclass-attachments/1', tabs: [] } },
+      { path: 'sub/attachments.json', manifest: null },
+    ]);
+    expect(folder.classAttachments).toEqual(zip.classAttachments);
+    expect(zip.sources.map((source) => source.path)).toEqual(['main.js']);
+  });
+
+  it('do not add a proof or an unreadable file when the outputs hold a copy of a proof or a broken proof name', async () => {
+    const withOutputs: Entries = {
+      ...honestTab('main'),
+      'outputs/main.js/x_proof.json': proofJson(honestProof('main')),
+      'outputs/main.js/broken_proof.json': '{',
+    };
+
+    for (const input of [await zipOf(withOutputs), filesOf(withOutputs)]) {
+      const container = await readSubmission(input);
+      expect(container.proofs.map((proof) => proof.path)).toEqual(['main_proof.json']);
+      expect(container.unreadable).toEqual([]);
+    }
+  });
+
+  it('are absent from a single JSON proof', async () => {
+    expect((await readSubmission(bytesOf(JSON.stringify(honestProof('main'))))).classAttachments).toEqual([]);
+  });
+});
+
 describe('aborting while a submission is read', () => {
   const reason = new Error('stop reading');
 

@@ -56,6 +56,7 @@ export {
   readSubmissionProofs,
   readSubmissionSources,
   readScreenshotArtifacts,
+  readClassAttachmentFiles,
 } from './parser.js';
 export type {
   ProofExtractionFailure,
@@ -83,6 +84,7 @@ export {
   submissionEntryFilter,
   isAppleDoubleFile,
   isSubmissionSourceEntry,
+  isInAttachmentFolder,
   submissionSeverity,
 } from './submissionSources.js';
 export type {

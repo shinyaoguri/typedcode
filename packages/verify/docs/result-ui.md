@@ -53,6 +53,15 @@
 - **記録の有無を分ける** (ADR-0068 の決定 3): この版では記録しない (legacy・`@1`。件数を出さない) / 記録なし / 検査を通らなかった (チェーンか署名 cp が不合格の proof。中身を出さない)。検査を実施していない proof では節ごと隠す
 - カードのバッジ・`valid`・`TrustCalculator`・タブの status に効かせない
 
+## 授業の教材の照合のカード (#1258 / ADR-0715)
+
+- 試験束縛のカードの次の `#card-class-materials` (`ClassMaterialsCard`)。採点者が「配布物 (.tcclass) を読み込む」で原本を渡すと、提出物の一覧 (`attachments.json`) と照合した結果を出す。値は shared の `checkClassAttachments` だけで、**表示側でコードを決めない** (verify-cli の `--class-package` と同じ値になる。`services/__tests__/classMaterialsParity.test.ts` が固定)
+- **表示だけ**: 再検証せず、`valid`・`TrustCalculator`・タブの status に効かせない。食い違いは警告の色までで、エラーの色にしない (一覧は学生のエディタの自己申告)
+- **1 回渡せば、同じ提出物の proof すべてに付ける** (`FileController.loadClassPackageForTab`)。同じ提出物かは、タブの `classSubmission.attachments` が同じ配列かで見る。取り込み直したタブでは結果を捨てる
+- **出すのは、`mode` が `class` / `assignment` の proof と、一覧のある提出物の proof だけ** (`services/classMaterials.ts` の `classMaterialsView`)。`mode` は自己申告なので、出すかどうかだけに使い、照合には渡さない
+- **フォルダ (とフォルダの中の ZIP) から開いた proof では照合できない**: この経路は一覧を読まない (#1281)。「一覧に無い」と見せず、`unavailable` として ZIP をそのまま開くよう案内し、読み込むボタンも出さない
+- 問題の ID と、教材・生成物の名前は未信頼。`escapeHtml` を通して文字として出し、属性に入れない。名前は先頭 10 件までを並べる
+
 ## 監視の記録の行 (#722 / ADR-0061)
 
 - ハッシュチェーンのカードの「スクリーンショット」の下の行 (`#monitoring-evidence-row`)。値は shared の `summarizeMonitoringEvidence` (verify-cli の `--- Monitoring ---` と同じ要約) を `services/screenshotSummary.ts` の `summarizeTabMonitoring` で作る。CLI との一致は `services/__tests__/monitoringParity.test.ts` が固定する
@@ -60,6 +69,7 @@
 - 整合性 (metadata と chain) が通っていない proof と、監視の記録 (撮影・共有の開始・共有なしの選択) が 1 件も無い proof では行を隠す
 - **離脱と撮影の行 (`#monitoring-observation-row`、#724)**: 同じ要約の `observation` (共有中の離脱の回数・`SHORT_ABSENCE_MS` 未満の離脱の回数と合計・撮影の記録が付いていない離脱の数・撮影の間隔の最大) を、成功・警告の色を付けずに出す。数え方の定義は shared の `MonitoringObservation`。画面共有の記録が無い proof (`longestCaptureIntervalMs` が null) では行を隠す — 共有していないのを「撮れなかった」と見せない。表示だけで、判定・信頼の issue・分析の優先度には効かせない
 - **撮影の契機の名前は `charts/screenshotDatasets.ts` だけで決める (#724)**: 統合チャートの点・ツールチップ・プレビュー・拡大表示が同じ `captureTypeLabel` を使う。`focusRegained` は「編集画面に戻ったときの画面」で、離脱中の画面の証拠に見せない。`captureType` は manifest (未署名) の値なので、知らない値は「その他の撮影」に入れて点を落とさない。契機を足すときはここの表と i18n に足す
+- **画像の持ち主はタブの `screenshots` だけ (#1284)**: 重ね表示 (`ScreenshotOverlay`) とライトボックス (`ScreenshotLightbox`) は、渡された `VerifyScreenshot` の画像を出す。画像の ID (`ss-<manifest の index>`) は提出物をまたいで重なるので、画面全体の表を ID で引かない (前に開いた提出物のタブに、最後に開いた提出物の画像が出る)。表示用の URL は `services/screenshotImageUrl.ts` が画像ごとに 1 つ作り、`VerifyTabManager` が、その画像を参照するタブが無くなったとき (タブを外した・フォルダの読み直しで一覧が差し替わった) に解放する。表示中のタブか画像の一覧が替わったら、`TabController` が重ね表示とライトボックスを閉じる。`ui/__tests__/screenshotsPerTab.test.ts` と E2E `verify-web-screenshots.spec.ts` が固定する
 
 ## SEB の記録の行 (#1053 / ADR-0064)
 

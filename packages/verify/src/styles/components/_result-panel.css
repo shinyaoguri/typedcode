@@ -249,22 +249,22 @@
 
 .result-card-badge.success {
   background-color: rgba(76, 175, 80, 0.15);
-  color: var(--accent-success);
+  color: var(--badge-success-text);
 }
 
 .result-card-badge.warning {
   background-color: rgba(255, 193, 7, 0.15);
-  color: var(--accent-warning);
+  color: var(--badge-warning-text);
 }
 
 .result-card-badge.error {
   background-color: rgba(244, 67, 54, 0.15);
-  color: var(--accent-danger);
+  color: var(--badge-error-text);
 }
 
 .result-card-badge.pending {
   background-color: rgba(158, 158, 158, 0.15);
-  color: var(--text-tertiary);
+  color: var(--badge-pending-text);
 }
 
 .result-card-toggle {
@@ -351,7 +351,7 @@
 
 .result-stat-label {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #971: 文字のコントラスト 4.5:1 のため */
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -999,17 +999,37 @@
   word-break: break-word;
 }
 
-/* 試験束縛カード (ADR-0006) の「問題パッケージを読み込む」ボタン */
-.exam-load-btn {
+/* 授業の教材の照合のカード (#1258。ClassMaterialsCard.ts) */
+.class-materials-note {
+  margin: 4px 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.class-materials-note.text-warning {
+  color: var(--badge-warning-text);
+}
+
+.class-materials-names ul {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 原本を渡すボタン: 試験束縛カード (ADR-0006) の問題パッケージと、授業の教材の照合のカードの配布物 */
+.package-load-btn {
   padding: 6px 12px;
   font-size: 0.8rem;
   border: 1px solid var(--accent-primary);
   border-radius: 4px;
   background-color: transparent;
-  color: var(--accent-primary);
+  color: var(--card-link-text);
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
-.exam-load-btn:hover {
+.package-load-btn:hover {
   background-color: var(--bg-hover);
 }

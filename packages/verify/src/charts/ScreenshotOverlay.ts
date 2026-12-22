@@ -6,7 +6,7 @@
  */
 
 import type { VerifyScreenshot } from '../types.js';
-import type { ScreenshotService } from '../services/ScreenshotService.js';
+import { screenshotImageUrl } from '../services/screenshotImageUrl.js';
 import { captureTypeLabel } from './screenshotDatasets.js';
 
 /**
@@ -17,12 +17,10 @@ export class ScreenshotOverlay {
   private previewImage: HTMLImageElement;
   private typeEl: HTMLElement;
   private timeEl: HTMLElement;
-  private screenshotService: ScreenshotService;
   private isVisible: boolean = false;
   private hideTimeout: number | null = null;
 
-  constructor(screenshotService: ScreenshotService) {
-    this.screenshotService = screenshotService;
+  constructor() {
     this.overlay = this.createDOM();
     this.previewImage = this.overlay.querySelector('.screenshot-preview-image')!;
     this.typeEl = this.overlay.querySelector('.screenshot-preview-type')!;
@@ -76,7 +74,7 @@ export class ScreenshotOverlay {
       this.hideTimeout = null;
     }
 
-    const imageUrl = this.screenshotService.getImageUrl(screenshot.id);
+    const imageUrl = screenshotImageUrl(screenshot);
     if (imageUrl) {
       this.previewImage.src = imageUrl;
       this.previewImage.style.display = 'block';
@@ -141,6 +139,14 @@ export class ScreenshotOverlay {
     }
     this.overlay.classList.remove('visible');
     this.isVisible = false;
+  }
+
+  /**
+   * 表示を閉じ、出していた画像を手放す (表示中のタブが替わったとき。#1284)
+   */
+  clear(): void {
+    this.hideImmediate();
+    this.previewImage.removeAttribute('src');
   }
 
   /**

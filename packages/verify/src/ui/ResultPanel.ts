@@ -39,9 +39,11 @@ import {
   type RecordedOperations,
 } from '@typedcode/shared';
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
+import type { ClassMaterialsView } from '../services/classMaterials.js';
 import type { ProofMode } from '../services/proofMode.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
 import { CheckpointReceiptsSection } from './CheckpointReceiptsSection.js';
+import { ClassMaterialsCard } from './ClassMaterialsCard.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
 import { RecordedOperationsCard } from './RecordedOperationsCard.js';
 import type { ChartPanelName, ChartPanelView } from '../charts/DeferredChartPanels.js';
@@ -128,6 +130,8 @@ export interface ResultData {
     /** SEB の記録と問題パッケージの Config Key の照合 (#1053)。照合の対象外でも付く (そのときは行を出さない) */
     seb?: SebEvidence;
   };
+  /** 授業の教材の照合 (ADR-0715 / #1258)。参考の表示。授業・課題の proof でも一覧のある提出物でもなければ無い (カードを出さない)。 */
+  classMaterials?: ClassMaterialsView;
 }
 
 export interface PlaintextData {
@@ -243,6 +247,8 @@ export class ResultPanel implements ChartPanelView {
   private examLoadBtn: HTMLElement;
   /** 試験束縛カードの「問題パッケージを読み込む」要求コールバック (AppController が配線) */
   onExamManifestRequested?: () => void;
+  /** 授業の教材の照合のカードの「配布物を読み込む」要求コールバック (AppController が配線。#1258) */
+  onClassPackageRequested?: () => void;
 
   // Stats
   private statEvents: HTMLElement;
@@ -257,6 +263,7 @@ export class ResultPanel implements ChartPanelView {
   private processSummaryCard: ProcessSummaryCard;
   private recordedOperationsCard: RecordedOperationsCard;
   private checkpointReceiptsSection: CheckpointReceiptsSection;
+  private classMaterialsCard: ClassMaterialsCard;
 
   // Chart tabs
   private tabIntegrated: HTMLElement;
@@ -426,6 +433,10 @@ export class ResultPanel implements ChartPanelView {
 
     // 署名 cp を受け取った記録から読める時刻の範囲 (#1147。時刻アンカーのカードの中)
     this.checkpointReceiptsSection = new CheckpointReceiptsSection();
+
+    // 授業の教材の照合 (ADR-0715 / #1258)
+    this.classMaterialsCard = new ClassMaterialsCard();
+    this.classMaterialsCard.onLoadRequested = () => this.onClassPackageRequested?.();
 
     // Chart tabs
     this.tabIntegrated = document.getElementById('tab-integrated')!;
@@ -780,6 +791,13 @@ export class ResultPanel implements ChartPanelView {
     // Exam binding card (ADR-0006)
     this.renderExamBindingCard(data.examBinding);
 
+    // 授業の教材の照合 (#1258) - 参考の表示。検証の valid とは独立軸。
+    if (data.classMaterials) {
+      this.classMaterialsCard.render(data.classMaterials);
+    } else {
+      this.classMaterialsCard.hide();
+    }
+
     // Analysis layer (ADR-0009) - advisory のみ。検証の valid とは独立軸。
     // 打鍵動態 (旧 TypingPatternCard) も typing-pattern アナライザ経由でここに統合済み。
     if (data.analysis) {
@@ -895,6 +913,7 @@ export class ResultPanel implements ChartPanelView {
   private clearVerdictState(): void {
     clearAssuranceState(this.assuranceStrip);
     this.clearTypingCardState();
+    this.classMaterialsCard.clearState();
     delete this.poswCard.dataset.poswCheck;
     delete this.statusIcon.dataset.level;
     delete this.statusCard.dataset.filename;
