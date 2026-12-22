@@ -36,8 +36,8 @@ import type {
   SignedCheckpointsVerificationResult,
   StoredEvent,
 } from '@typedcode/shared';
-import { officialTrustSnapshot, type TrustSnapshot } from '@typedcode/verifier';
-import { verifyProofWithDetail } from '@typedcode/verifier/legacy-view';
+import { officialTrustSnapshot, type TrustSnapshot, type VerifyOptions } from '@typedcode/verifier';
+import { verifyProofWithDetail, type ProofWithDetail } from '@typedcode/verifier/legacy-view';
 import type {
   AnchorEnvelopeIssue,
   AnchorKeyInfo,
@@ -186,19 +186,40 @@ export async function runProofVerification(
   proof: ProofFile,
   options: RunProofVerificationOptions = {}
 ): Promise<VerificationResultData> {
+  return resultDataOf(proof, await verifyProofWithDetail(proof, verifierOptions(options)), options);
+}
+
+/**
+ * verifier に渡す検証の options (`verifyProofWithDetail` と、提出物の proof 1 件の `verifySubmissionFileWithDetail` に共通)。
+ * Worker が提出物の proof を検証するときも、これで proof 1 件と同じ入力にする (#1264)
+ */
+export function verifierOptions(options: RunProofVerificationOptions): VerifyOptions {
   const mode: VerificationMode = options.mode ?? 'full';
-  const sharedProof = proof as unknown as SharedProofFile;
-  // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
-  // (`projectSpecResult` が失敗にする)。
-  const examPackage: unknown = options.examPackageV1 ?? options.manifest;
-  // verifier の mode は `full` / `fast` だけ (`audit` は shared の中でも `full` と同じ)。表示の `verificationMode` は Web の値のまま
-  const { spec: specResult, events } = await verifyProofWithDetail(proof, {
+  return {
+    // verifier の mode は `full` / `fast` だけ (`audit` は shared の中でも `full` と同じ)。表示の `verificationMode` は Web の値のまま
     mode: mode === 'fast' ? 'fast' : 'full',
     trust: trustInput(options),
     evaluationTime: options.evaluationTime ?? new Date().toISOString(),
-    examPackage,
+    // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
+    // (`projectSpecResult` が失敗にする)。
+    examPackage: options.examPackageV1 ?? options.manifest,
     onProgress: options.onChainProgress,
-  });
+  };
+}
+
+/**
+ * verifier の結果 (shared の結果と表示用の events) を UI 型の結果に写す。proof 1 件の検証 (`runProofVerification`) と
+ * 提出物の proof 1 件の検証 (Worker の `verifySubmissionFileWithDetail`。#1264) が同じこれを通る
+ */
+export async function resultDataOf(
+  proof: ProofFile,
+  detail: Pick<ProofWithDetail, 'spec' | 'events'>,
+  options: RunProofVerificationOptions = {}
+): Promise<VerificationResultData> {
+  const mode: VerificationMode = options.mode ?? 'full';
+  const sharedProof = proof as unknown as SharedProofFile;
+  const examPackage: unknown = options.examPackageV1 ?? options.manifest;
+  const { spec: specResult, events } = detail;
   // events は verifier が選ぶ (`readableEvents`)。仕様の検証器に渡せた入力は、入口が events の構造を確かめている
   const evaluated = specResult.support.status === 'supported';
   const totalEvents = events.length;

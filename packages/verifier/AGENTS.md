@@ -1,6 +1,6 @@
 # packages/verifier — AGENTS.md
 
-`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の CLI (`packages/verify-cli`) は提出物の入口 (`readSubmission` と `legacy-view` の `verifySubmissionWithDetail`) を通る (#1260)。公式の Web (`packages/verify`) が通るのは proof 1 件の入口 (`verifyProof` の経路) だけで、提出物の入口への切り替えはまだ (#811 段階 G)。それまで Web は、ZIP の読み込みと照合を自分で組み立てている。
+`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の CLI (`packages/verify-cli`) は提出物の入口 (`readSubmission` と `legacy-view` の `verifySubmissionWithDetail`) を通る (#1260)。公式の Web (`packages/verify`) は、ZIP・JSON 単体を検証 Worker が `legacy-view` の `readSubmissionWithDetail` で 1 回だけ読み、proof を 1 件ずつ `verifySubmissionFileWithDetail` で検証する (#1264)。Worker を作り直して container を失った proof だけ proof 1 件の入口 (`verifyProofWithDetail`) を通る。フォルダ (FSA) とフォルダの中の ZIP は、まだ Web が読み込みと照合を自分で組み立てている (#1281)。
 
 ## 責務と境界
 
@@ -10,7 +10,7 @@
 ## 入口 (package.json の `exports`)
 
 - `.` (`src/index.ts`): 公開の入口。値は `verifyProof`・`readSubmission`・`verifySubmission`・`SubmissionReadError`・`officialTrustSnapshot`・`VERIFIER_RESULT_SCHEMA`・`REGISTERED_SPECS` だけ (`publicSurface.test.ts` が一覧を固定)。`SubmissionContainer` は型だけ出す
-- `./legacy-view` (`src/legacyView.ts`): 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための移行期間用。`verifyProofWithDetail` は `verifyProof` と、`verifySubmissionWithDetail` は `verifySubmission` と同じ経路 (`runVerification` / `runSubmission`) を通る。`verifySubmissionWithDetail` だけが持つ口は 2 つ: `onFileResult` の 2 つ目の引数 (その proof の `detail` と、提出物の単位の照合) と、`onProofError` (proof 1 件の検証が投げても残りを続け、最後にその例外で reject する。CLI の #294 の振る舞いを保つため。#1260)
+- `./legacy-view` (`src/legacyView.ts`): 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための移行期間用。`verifyProofWithDetail` は `verifyProof` と、`verifySubmissionWithDetail` は `verifySubmission` と同じ経路 (`runVerification` / `runSubmission`) を通る。`verifySubmissionWithDetail` だけが持つ口は 2 つ: `onFileResult` の 2 つ目の引数 (その proof の `detail` と、提出物の単位の照合) と、`onProofError` (proof 1 件の検証が投げても残りを続け、最後にその例外で reject する。CLI の #294 の振る舞いを保つため。#1260)。Web が proof を 1 件ずつキューに載せるための口 (#1264): `readSubmissionWithDetail` (`readSubmission` と同じ 1 回の読み込み・1 つの予算で、`include` が選ぶ表示だけのファイルも読む。証明の無い ZIP もファイルを返す)・`checkSubmissionWithDetail` (提出物の単位の照合。container ごとに 1 回)・`verifySubmissionFileWithDetail` (container の proof 1 件を `verifySubmission` と同じ手順で検証する)・`screenshotArtifactsOf` (照合した画像の一覧と本体)
 
 ## 重要な不変条件
 
@@ -20,7 +20,7 @@
 4. **`decision` は公式アプリの総合判定と同じ結論にする**: `accepted` ⇔ verify-cli の `valid` (スクリーンショット・同梱ソース・監視の要件を除く) ⇔ Web の `isOverallValid`。規則は `src/decision.ts` の `decide` の注記。一致は verify の `src/services/__tests__/webCliParity.test.ts`・`specWebCliParity.test.ts` が固定する
 5. **`legacy-view` は公開の契約ではない**: #813 の配布物に入れない。段階 F・G でアプリを提出物の単位の検証へ切り替えたら縮める。公式の Web・CLI は proof の検証をこのパッケージ経由で行い、shared の `verifyProofBySpec` を直接呼ばない
 6. **shared の記録側・UI・分析を公開入口から export しない** (`TypingProof`・`Fingerprint`・`runAnalysis` など。`publicSurface.test.ts`)
-7. **1 つの提出物につき、ZIP の読み込みも展開の予算も 1 回だけ** (#1254): proof・同梱ソース・画像は、同じ `SubmissionEntries` から読む。shared の `extract*FromZip` を並べて呼ばない (予算が別々になり、合計では上限を超える ZIP が通る。`readSubmission.test.ts`)
+7. **1 つの提出物につき、ZIP の読み込みも展開の予算も 1 回だけ** (#1254): proof・同梱ソース・画像は、同じ `SubmissionEntries` から読む。表示だけのファイル (`readSubmissionWithDetail` の `include`) も同じ予算に載せる (#1264)。shared の `extract*FromZip` を並べて呼ばない (予算が別々になり、合計では上限を超える ZIP が通る。`readSubmission.test.ts`)
 8. **`SubmissionContainer` は `readSubmission` だけが作る**: 同じ形の object は受けない。読めなかった証明を除いた中身を「読んだ提出物」として渡せると、不変条件 2 の申告の口になる (`verifySubmission.test.ts`)
 9. **ファイルの結論には、同梱ソースの照合の失敗と画像の改ざんだけを合流させる**: `submissionSeverity` が `failure` のファイルと、改ざんされた画像 (`screenshots.tampered` が 1 以上) がある提出物の全ファイルは、受理できる proof でも `rejected` にする。どちらも `proof` の結果 (`integrity`) は変えない。欠けた画像 (`missing`)・記録だけの画像 (`chainOnly`) は警告で結論に入れず、受理の要件 (verify-cli の `--require-*`) も持たない。結論が verify-cli のファイルごとの `valid` と一致することは verify-cli の `submissionParity.test.ts` が固定する
 

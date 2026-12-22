@@ -2,22 +2,33 @@
  * FileController - ファイル処理を担当するコントローラー
  */
 import type { FileProcessor, FileProcessResult, ParsedFileData } from '../../services/FileProcessor';
-import type { ScreenshotService } from '../../services/ScreenshotService';
+import { ScreenshotService } from '../../services/ScreenshotService';
 import type { VerifyTabManager } from '../../state/VerifyTabManager';
 import type { UIStateManager } from '../../state/UIStateManager';
 import type { VerificationQueue } from '../../state/VerificationQueue';
 import type { Sidebar } from '../Sidebar';
 import type { StatusBarUI } from '../StatusBarUI';
-import type { ProofFile, VerifyScreenshot, ContentMismatchInfo, VerifyTabState } from '../../types';
+import type { ProofFile, VerifyScreenshot, ContentMismatchInfo, VerifyTabState, SubmissionRef } from '../../types';
 import { t } from '../../i18n/index';
 import { DiffService } from '../../services/DiffService';
 import { readExamPackageText, type ExamPackageInput } from '../../services/examPackageInput';
+import { getLanguageFromExtension, isImageFile } from '../../services/fileUtils';
 import {
+  readSubmissionInput,
+  type SubmissionFormat,
+  type SubmissionReading,
+  type SubmissionReadingFile,
+} from '../../services/submissionReading';
+import { screenshotsOfReading } from '../../services/submissionScreenshots';
+import {
+  isAppleDoubleFile,
+  isProofExportFilename,
   isProofFile,
   isSubmissionSourceEntry,
   matchSubmissionSources,
   normalizeProofLanguage,
   submissionSeverity,
+  type SubmissionReport,
 } from '@typedcode/shared';
 import type { FileStatus } from '../Sidebar';
 import type { TabStatus } from '../TabBar';
@@ -58,6 +69,25 @@ function readProof(filename: string, rawData: string): ProofReading {
   }
   if (!isProofFile(parsed)) return { ok: false, error: t('errors.proofNotAProof', { filename }) };
   return { ok: true, proofData: parsed as unknown as ProofFile };
+}
+
+/** `proof` の欄を持つ JSON か (切り替え前の JSON の見分け方。証明として読めるかは問わない) */
+function claimsProof(text: string): boolean {
+  try {
+    return Boolean((JSON.parse(text) as { proof?: unknown } | null)?.proof);
+  } catch {
+    return false;
+  }
+}
+
+/** verifier が証明として読めたファイルの proof (表示の材料。読めなければ undefined)。エラーは出さない */
+function readProofQuietly(rawData: string): ProofFile | undefined {
+  try {
+    const parsed: unknown = JSON.parse(rawData);
+    return isProofFile(parsed) ? (parsed as unknown as ProofFile) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -135,15 +165,74 @@ function computeStartTimestamp(proofData: ProofFile): number | undefined {
   return new Date(proofData.metadata.timestamp).getTime() - totalTime;
 }
 
+/**
+ * 提出物 (ZIP・JSON 単体) を読む関数 (#1264)。本番は Worker が読み (`VerificationQueue.readSubmission`)、読めた提出物を Worker が
+ * 持つ (`id` が `SubmissionRef.id` になる)。`id` が無ければ Worker は提出物を持たず、proof は `rawData` で検証する
+ */
+export type SubmissionReader = (
+  bytes: Uint8Array,
+  format: SubmissionFormat
+) => Promise<{ id?: string; reading: SubmissionReading }>;
+
+/** 既定の読み込み: メインスレッドで同じ関数 (`readSubmissionInput`) を呼ぶ。Worker の無い組み立て (テスト) 用 */
+const readInProcess: SubmissionReader = async (bytes, format) => ({
+  reading: (await readSubmissionInput(bytes, { format })).reading,
+});
+
+/** 提出物として読む形式 (拡張子で決める。切り替え前の Web と verify-cli と同じ)。どちらでもなければ null */
+function submissionFormatOf(filename: string): SubmissionFormat | null {
+  if (filename.endsWith('.zip')) return 'zip';
+  if (filename.endsWith('.json')) return 'json';
+  return null;
+}
+
+function basenameOf(path: string): string {
+  return path.split('/').pop() ?? path;
+}
+
+/** 読めなかった proof の行の文言。verifier の理由 (`invalid-json` / `not-a-proof`) で分ける (#292) */
+function unreadableProof(filename: string, code: 'invalid-json' | 'not-a-proof'): ProofReading {
+  return {
+    ok: false,
+    error: t(code === 'invalid-json' ? 'errors.jsonParseError' : 'errors.proofNotAProof', { filename }),
+  };
+}
+
+/** proof の行の取り込み方 */
+interface ProofImport {
+  /** フォルダ単位の照合の材料に登録するか。Worker が読んだ提出物は verifier の照合を使うので登録しない (#1264) */
+  register: boolean;
+  /** 読み方が決まっていれば (verifier が読めないと決めたファイル)。無ければ `rawData` を読む */
+  reading?: ProofReading;
+  submission?: SubmissionRef;
+}
+
+/** 同梱ソースの照合の結果をタブに付ける材料。`content` は proof の自己申告 (未検証) */
+interface ReportProof {
+  tabId: string;
+  path: string;
+  content: unknown;
+}
+interface ReportSource {
+  tabId: string;
+  path: string;
+  text: string;
+}
+
 export interface FileControllerDependencies {
   fileProcessor: FileProcessor;
   tabManager: VerifyTabManager;
   uiState: UIStateManager;
-  /** `remove` は外部更新で取り込み直すとき、旧 proof の検証を止めるのに使う (#695) */
+  /**
+   * `remove` は外部更新で取り込み直すとき、旧 proof の検証を止めるのに使う (#695)。`endSubmission` は Worker が読んだ提出物の
+   * proof をすべて渡し終えたときに呼ぶ (Worker が提出物を手放せるように。#1264)
+   */
   verificationQueue: Pick<
     VerificationQueue,
-    'enqueue' | 'remove' | 'reverifyWithManifest' | 'reverifyWithExamPackageV1'
+    'enqueue' | 'remove' | 'reverifyWithManifest' | 'reverifyWithExamPackageV1' | 'endSubmission'
   >;
+  /** 提出物 (ZIP・JSON 単体) を読む。既定はメインスレッドで読む (#1264) */
+  readSubmission?: SubmissionReader;
   sidebar: Sidebar;
   statusBar: StatusBarUI;
   generateId: () => string;
@@ -177,6 +266,7 @@ export class FileController {
    * フォルダごとの提出物照合の材料 (folderId -> 材料)。ファイルを足すたびに登録するだけで、
    * 照合 (`settleSubmission`) は全ファイルが揃ってから行う (途中で判定すると、まだ読んでいないソースが
    * 「欠落」に見える)。対応規則と比較は shared の `matchSubmissionSources` が持つ (verify-cli と同一実装)。
+   * 登録するのはフォルダ (FSA) から読んだファイルだけ。Worker が読んだ ZIP・JSON 単体は verifier の照合を付ける (#1264)
    */
   private submissionFolders: Map<string, SubmissionFolder> = new Map();
 
@@ -228,6 +318,17 @@ export class FileController {
    */
   async processFile(file: File): Promise<void> {
     try {
+      // ZIP と JSON 単体は verifier で 1 回だけ読み、その結果で一覧・タブ・検証を組む (#1264)
+      const format = submissionFormatOf(file.name);
+      if (format) {
+        // JSON 単体は切り替え前と同じくテキストとして読む (UTF-8 の復号で BOM を落とす)。verifier にはその符号化を渡す
+        const text = format === 'json' ? await file.text() : undefined;
+        const bytes = text === undefined ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(text);
+        const { id, reading } = await (this.deps.readSubmission ?? readInProcess)(bytes, format);
+        this.deps.sidebar.batch(() => this.importReading(file, format, bytes, reading, id));
+        return;
+      }
+
       const result = await this.deps.fileProcessor.process(file);
 
       if (!result.success) {
@@ -237,100 +338,223 @@ export class FileController {
 
       // 読み終えた中身を 1 件ずつ足すたびに一覧全体を描き直さない (#1079)。行・状態はその場で登録し、
       // 描画だけを照合の後の 1 回にまとめる
-      this.deps.sidebar.batch(() => this.importProcessed(file, result));
+      this.deps.sidebar.batch(() => this.importProcessed(result));
     } catch (error) {
       console.error('Error processing file:', error);
       this.deps.statusBar.setError(`${t('errors.fileReadError')}: ${file.name}`);
     }
   }
 
-  /** 読み終えたファイル (ZIP・単体) の中身を一覧・タブ・検証に登録し、同梱ソースを照合する */
-  private importProcessed(file: File, result: FileProcessResult): void {
-    // ZIPファイルの場合はフォルダ階層を作成
-    let rootFolderId: string | undefined;
-    const folderMap = new Map<string, string>(); // path -> folderId
+  /**
+   * Worker が読んだ提出物 (ZIP・JSON 単体) を一覧・タブ・検証に登録する (#1264)。proof の行と読めない proof の行は verifier の
+   * 読み方 (`reading.proofs` / `reading.unreadable`) で決め、同梱ソースの照合は verifier の結果 (`reading.report`) を付ける
+   */
+  private importReading(
+    file: File,
+    format: SubmissionFormat,
+    bytes: Uint8Array,
+    reading: SubmissionReading,
+    submissionId: string | undefined
+  ): void {
+    try {
+      if (format === 'json') this.importJsonReading(file, bytes, reading, submissionId);
+      else this.importZipReading(file, reading, submissionId);
+    } finally {
+      // Worker が持つ提出物の proof は、ここで全部キューに渡した (途中で投げても、渡した分が済めば手放させる)
+      if (submissionId !== undefined) this.deps.verificationQueue.endSubmission(submissionId);
+    }
+  }
 
-    if (file.name.endsWith('.zip') && result.folderPaths) {
-      rootFolderId = this.createFolderForZip(file.name);
-      folderMap.set('', rootFolderId);
+  /**
+   * JSON 単体。証明として読めなければ、証明の名前か、`proof` の欄を持てば error の行 (#292・#702。verifier は JSON 単体に
+   * `typingProofHash` も求めるので、切り替え前は検証して失敗にしていた JSON も error に残す)。そうでなければ通常の JSON の平文タブ
+   */
+  private importJsonReading(
+    file: File,
+    bytes: Uint8Array,
+    reading: SubmissionReading,
+    submissionId: string | undefined
+  ): void {
+    const text = new TextDecoder('utf-8').decode(bytes);
+    if (reading.status === 'readable') {
+      const submission = submissionId === undefined ? undefined : { id: submissionId, index: 0 };
+      this.addProof({ filename: file.name }, text, undefined, { register: false, submission });
+      return;
+    }
+    if (reading.code !== 'invalid-json' && reading.code !== 'not-a-proof') {
+      this.deps.statusBar.setError(t('errors.fileLoadFailed', { message: reading.message }));
+      return;
+    }
+    if (isProofExportFilename(file.name) || claimsProof(text)) {
+      this.addProof({ filename: file.name }, text, undefined, {
+        register: false,
+        reading: unreadableProof(file.name, reading.code),
+      });
+    } else {
+      this.addPlaintextFile({ filename: file.name, type: 'plaintext', language: 'json', rawData: text });
+    }
+  }
 
-      // フォルダパスをソート（親フォルダが先に処理されるように）
-      const sortedPaths = result.folderPaths.sort((a, b) => a.localeCompare(b));
-
-      for (const folderPath of sortedPaths) {
-        const folderId = this.deps.generateId();
-        const parts = folderPath.split('/');
-        const folderName = parts[parts.length - 1];
-        const parentPath = parts.slice(0, -1).join('/');
-        const parentId = folderMap.get(parentPath) ?? rootFolderId;
-        const depth = parts.length;
-
-        // screenshotsフォルダはデフォルトで閉じた状態
-        const isScreenshotsFolder = folderName === 'screenshots' || folderPath.startsWith('screenshots/');
-        const expanded = isScreenshotsFolder ? false : depth <= 1;
-
-        this.deps.sidebar.addHierarchicalFolder({
-          id: folderId,
-          name: folderName ?? '',
-          path: folderPath,
-          parentId,
-          expanded,
-          depth,
-        });
-        folderMap.set(folderPath, folderId);
-      }
-    } else if (file.name.endsWith('.zip')) {
-      rootFolderId = this.createFolderForZip(file.name);
-      folderMap.set('', rootFolderId);
+  /**
+   * ZIP。ルートのフォルダの下に、提出物のファイルのフォルダ階層・proof の行 (ZIP の順)・表示するファイルの行 (ZIP の順) を作る。
+   * 証明が 1 件も無い ZIP も、表示するファイル (同梱ソースなど) は平文タブとして開ける
+   */
+  private importZipReading(file: File, reading: SubmissionReading, submissionId: string | undefined): void {
+    if (reading.status === 'unreadable' && reading.code !== 'no-proof') {
+      this.deps.statusBar.setError(t('errors.zipLoadFailed', { message: reading.message }));
+      return;
+    }
+    // macOS が足す AppleDouble は平文として並べない (画像は名前で選ばれるので、中身では見ない。切り替え前と同じ)
+    const files = reading.files.filter((f) => isImageFile(basenameOf(f.path)) || !isAppleDoubleFile(f.path, f.bytes));
+    if (reading.status === 'unreadable' && files.length === 0) {
+      this.deps.statusBar.setError(t('errors.zipEmpty'));
+      return;
     }
 
-    // スクリーンショットサービスを保存（ZIPに含まれている場合）
-    if (result.screenshotService && this.deps.onScreenshotServiceUpdate) {
-      this.deps.onScreenshotServiceUpdate(result.screenshotService);
+    const { rootFolderId, folderMap } = this.createZipFolders(file.name, reading.paths);
+    const folderOf = (path: string): string => {
+      const parentPath = path.split('/').slice(0, -1).join('/');
+      return folderMap.get(parentPath) ?? rootFolderId;
+    };
+    const decoder = new TextDecoder('utf-8');
+    const textOf = new Map(
+      files.filter((f) => !isImageFile(basenameOf(f.path))).map((f) => [f.path, decoder.decode(f.bytes)])
+    );
+
+    const readable = reading.status === 'readable' ? reading : undefined;
+    const proofIndex = new Map((readable?.proofs ?? []).map((proof, index) => [proof.path!, index]));
+    const unreadableCode = new Map((readable?.unreadable ?? []).map((u) => [u.path, u.code]));
+
+    // スクリーンショットは verifier の照合を表示の形にしたもの。提出物の全 proof のタブに同じ一覧を渡す
+    const screenshots = readable ? screenshotsOfReading(readable, textOf.get('screenshots/manifest.json')) : [];
+    if (screenshots.length > 0) this.deps.onScreenshotServiceUpdate?.(ScreenshotService.fromScreenshots(screenshots));
+
+    // 記録開始時刻は ZIP の順で最初の proof から求める
+    const firstProof = reading.paths.find((path) => proofIndex.has(path));
+    const firstReading = firstProof === undefined ? undefined : readProofQuietly(textOf.get(firstProof) ?? '');
+    const startTimestamp = firstReading ? computeStartTimestamp(firstReading) : undefined;
+
+    // パス1: proof の行 (読めない proof も error の行として残す。#292)。キューに渡すのはここ
+    const proofTabs = new Map<string, { tabId: string; content: unknown }>();
+    for (const path of reading.paths) {
+      const index = proofIndex.get(path);
+      const code = unreadableCode.get(path);
+      if (index === undefined && code === undefined) continue;
+      const filename = basenameOf(path);
+      const rawData = textOf.get(path) ?? '';
+      const input: ImportInput = { filename, folderId: folderOf(path), screenshots, startTimestamp };
+      const tabId = this.addProof(input, rawData, path, {
+        register: false,
+        ...(code === undefined ? {} : { reading: unreadableProof(filename, code) }),
+        ...(index === undefined || submissionId === undefined ? {} : { submission: { id: submissionId, index } }),
+      });
+      if (index !== undefined) proofTabs.set(path, { tabId, content: readProofQuietly(rawData)?.content });
     }
 
-    // 2パスで処理: 1) proofファイル、2) plaintext/imageファイル
-    // これにより、plaintextファイル処理時にproofのcontentを参照できる
-    const proofFiles = result.files.filter((f) => f.type === 'proof');
-    const otherFiles = result.files.filter((f) => f.type !== 'proof');
-
-    // パス1: proofファイルを先に処理
-    for (const fileData of proofFiles) {
-      let folderId = rootFolderId;
-      if (fileData.relativePath) {
-        const parts = fileData.relativePath.split('/');
-        const parentPath = parts.slice(0, -1).join('/');
-        folderId = folderMap.get(parentPath) ?? rootFolderId;
+    // パス2: 表示するファイル (画像・平文)
+    const sources: ReportSource[] = [];
+    for (const shown of files) {
+      if (proofIndex.has(shown.path) || unreadableCode.has(shown.path)) continue;
+      const folderId = folderOf(shown.path);
+      const filename = basenameOf(shown.path);
+      if (isImageFile(filename)) {
+        this.addImageFile(this.imageFileOf(shown), folderId);
+        continue;
       }
-      this.addFileToVerification(
-        fileData.filename,
-        fileData.rawData,
-        folderId,
-        fileData.relativePath,
-        result.screenshots,
-        result.startTimestamp
-      );
+      const text = textOf.get(shown.path)!;
+      const tabId = this.addPlaintextTab(this.plaintextFileOf(shown, text), folderId, false);
+      if (isSubmissionSourceEntry(shown.path)) sources.push({ tabId, path: shown.path, text });
     }
 
-    // パス2: plaintext/imageファイルを処理
-    for (const fileData of otherFiles) {
-      // ファイルの親フォルダを特定
-      let folderId = rootFolderId;
-      if (fileData.relativePath) {
-        const parts = fileData.relativePath.split('/');
-        const parentPath = parts.slice(0, -1).join('/');
-        folderId = folderMap.get(parentPath) ?? rootFolderId;
-      }
-
-      if (fileData.type === 'image') {
-        this.addImageFile(fileData, folderId);
-      } else {
-        this.addPlaintextFile(fileData, folderId);
-      }
+    // 同梱ソースの照合 (verifier の結果) をタブに付ける
+    if (readable?.report) {
+      const proofs = readable.proofs.map(({ path }) => ({ path: path!, ...proofTabs.get(path!)! }));
+      this.applySubmissionReport(readable.report, proofs, sources);
     }
+  }
 
-    // 全ファイルが揃ったので、同梱ソースと proof.content を照合する (#293)
-    this.settleSubmission();
+  /** ZIP のルートのフォルダと、提出物のファイルの親のフォルダ階層 (パス -> フォルダ ID) を作る */
+  private createZipFolders(
+    zipFilename: string,
+    paths: readonly string[]
+  ): { rootFolderId: string; folderMap: Map<string, string> } {
+    const rootFolderId = this.createFolderForZip(zipFilename);
+    const folderMap = new Map<string, string>([['', rootFolderId]]);
+    const folderPaths = new Set<string>();
+    for (const path of paths) {
+      const parts = path.split('/');
+      for (let i = 1; i < parts.length; i++) folderPaths.add(parts.slice(0, i).join('/'));
+    }
+    // フォルダパスをソート（親フォルダが先に処理されるように）
+    for (const folderPath of [...folderPaths].sort((a, b) => a.localeCompare(b))) {
+      this.addZipFolder(folderMap, rootFolderId, folderPath);
+    }
+    return { rootFolderId, folderMap };
+  }
+
+  /** ZIP の中のフォルダの行を 1 つ作る。screenshots フォルダは閉じ、深さ 1 までを開く */
+  private addZipFolder(folderMap: Map<string, string>, rootFolderId: string, folderPath: string): void {
+    const folderId = this.deps.generateId();
+    const parts = folderPath.split('/');
+    const folderName = parts[parts.length - 1];
+    const parentPath = parts.slice(0, -1).join('/');
+    const parentId = folderMap.get(parentPath) ?? rootFolderId;
+    const depth = parts.length;
+
+    // screenshotsフォルダはデフォルトで閉じた状態
+    const isScreenshotsFolder = folderName === 'screenshots' || folderPath.startsWith('screenshots/');
+    const expanded = isScreenshotsFolder ? false : depth <= 1;
+
+    this.deps.sidebar.addHierarchicalFolder({
+      id: folderId,
+      name: folderName ?? '',
+      path: folderPath,
+      parentId,
+      expanded,
+      depth,
+    });
+    folderMap.set(folderPath, folderId);
+  }
+
+  /** 表示する画像のファイル */
+  private imageFileOf(shown: SubmissionReadingFile): ParsedFileData {
+    return {
+      filename: basenameOf(shown.path),
+      type: 'image',
+      language: 'image',
+      rawData: '',
+      relativePath: shown.path,
+      imageBlob: new Blob([shown.bytes as BlobPart]),
+    };
+  }
+
+  /**
+   * 表示する平文のファイル。JSON (manifest を含む) は通常の JSON (proof の行は verifier が決めた。ここに来るのは証明でないもの)。
+   * 同梱ソースの候補は生のバイト列も残す (照合はバイト単位で、テキスト復号は BOM を落とす。#293)
+   */
+  private plaintextFileOf(shown: SubmissionReadingFile, text: string): ParsedFileData {
+    const filename = basenameOf(shown.path);
+    const language = filename.endsWith('.json') ? 'json' : getLanguageFromExtension(filename);
+    return {
+      filename,
+      type: 'plaintext',
+      language,
+      rawData: text,
+      relativePath: shown.path,
+      ...(isSubmissionSourceEntry(shown.path) ? { rawBytes: shown.bytes } : {}),
+    };
+  }
+
+  /**
+   * 提出物として読まないファイル (ZIP・JSON 以外。平文) を一覧・タブに登録する。ZIP と JSON 単体は `importReading` が
+   * 登録する (#1264)。フォルダ (FSA) の中の ZIP は FolderController が `ZipFileProcessor` で読む (#1281 まで)
+   */
+  private importProcessed(result: FileProcessResult): void {
+    for (const fileData of result.files) {
+      if (fileData.type === 'proof') this.addFileToVerification(fileData.filename, fileData.rawData);
+      else if (fileData.type === 'image') this.addImageFile(fileData);
+      else this.addPlaintextFile(fileData);
+    }
   }
 
   /**
@@ -357,11 +581,19 @@ export class FileController {
    * 全ファイルが揃ってから行う (#293)。proof の有無・照合の結果によらず、ソースは常に平文タブとして開ける。
    */
   addPlaintextFile(fileData: ParsedFileData, folderId?: string): void {
+    this.addPlaintextTab(fileData, folderId, true);
+  }
+
+  /**
+   * 平文タブを足し、その ID を返す。`register` が false なら照合の材料に登録しない (Worker が読んだ提出物は verifier の照合を
+   * 付ける。#1264)
+   */
+  private addPlaintextTab(fileData: ParsedFileData, folderId: string | undefined, register: boolean): string {
     const id = this.deps.generateId();
     const displayName = this.deps.uiState.generateDisplayName(fileData.filename, folderId);
     this.importInputs.set(id, { filename: fileData.filename, folderId });
 
-    if (folderId && isSubmissionSourceEntry(fileData.filename)) {
+    if (register && folderId && isSubmissionSourceEntry(fileData.filename)) {
       this.submissionFolderOf(folderId).sources.push({
         tabId: id,
         path: fileData.filename,
@@ -394,6 +626,7 @@ export class FileController {
     });
 
     this.deps.onStatusBarUpdate?.();
+    return id;
   }
 
   /**
@@ -445,6 +678,12 @@ export class FileController {
     screenshots?: VerifyScreenshot[],
     startTimestamp?: number
   ): void {
+    this.addProof({ filename, folderId, screenshots, startTimestamp }, rawData, relativePath, { register: true });
+  }
+
+  /** proof の行とタブを足し、読めればキューに渡す。タブの ID を返す (`addFileToVerification` の本体) */
+  private addProof(input: ImportInput, rawData: string, relativePath: string | undefined, how: ProofImport): string {
+    const { filename, folderId, screenshots, startTimestamp } = input;
     console.log('[FileController] addFileToVerification:', {
       filename,
       screenshotsCount: screenshots?.length ?? 0,
@@ -454,11 +693,10 @@ export class FileController {
     const id = this.deps.generateId();
     // 表示名を生成（重複がある場合は番号を付ける）
     const displayName = this.deps.uiState.generateDisplayName(filename, folderId);
-    const input: ImportInput = { filename, folderId, screenshots, startTimestamp };
     this.importInputs.set(id, input);
 
-    const reading = readProof(filename, rawData);
-    this.registerProofMaterial(id, input, reading);
+    const reading = how.reading ?? readProof(filename, rawData);
+    if (how.register) this.registerProofMaterial(id, input, reading);
     const snapshot = proofSnapshot(input, reading);
 
     this.deps.tabManager.addTab({ id, filename: displayName, ...snapshot });
@@ -473,7 +711,12 @@ export class FileController {
 
     this.deps.uiState.incrementTotal();
     if (reading.ok) {
-      this.deps.verificationQueue.enqueue({ id, filename, rawData });
+      this.deps.verificationQueue.enqueue({
+        id,
+        filename,
+        rawData,
+        ...(how.submission ? { submission: how.submission } : {}),
+      });
     } else {
       // 読めない proof は総数と完了数の両方に数える (handleError と同じ。片方だけだと進捗表示が終わらない)。
       this.deps.uiState.incrementCompleted();
@@ -481,6 +724,7 @@ export class FileController {
     }
 
     this.deps.onStatusBarUpdate?.();
+    return id;
   }
 
   /**
@@ -642,10 +886,24 @@ export class FileController {
       unreadableProofPaths: folder.unreadable.map((u) => u.path),
       sources: folder.sources.map((s) => ({ path: s.path, bytes: s.bytes })),
     });
+    this.applySubmissionReport(report, folder.proofs, folder.sources);
+  }
 
+  /**
+   * 同梱ソースの照合の結果 (`report`。`proofs` と同じ順の pairs) をタブ / サイドバーに付ける。フォルダの照合 (`settleSubmissionFolder`)
+   * と、Worker が読んだ提出物の verifier の照合 (#1264) が同じこれを通る。何度呼んでも同じ結果になる (毎回、状態を付け直す)
+   *
+   * - 不一致 / 対応が曖昧: proof タブと同梱ソースのタブを error にする。整合性 (integrity) のバッジは変えない
+   * - ソース欠落 / 孤立ソース: warning
+   */
+  private applySubmissionReport(
+    report: SubmissionReport,
+    proofs: readonly ReportProof[],
+    sources: readonly ReportSource[]
+  ): void {
     // 付け直しなので、まず全ソースタブを既定 (success・不一致表示なし) に戻す。
     const sourceUpdates = new Map<string, Partial<VerifyTabState>>();
-    for (const source of folder.sources) {
+    for (const source of sources) {
       sourceUpdates.set(source.tabId, {
         status: 'success',
         hasContentMismatch: false,
@@ -653,10 +911,10 @@ export class FileController {
         associatedProofContent: undefined,
       });
     }
-    const sourceByPath = new Map(folder.sources.map((s) => [s.path, s]));
+    const sourceByPath = new Map(sources.map((s) => [s.path, s]));
 
     report.pairs.forEach((pair, i) => {
-      const proof = folder.proofs[i]!;
+      const proof = proofs[i]!;
       const severity = submissionSeverity(report, pair);
       let info: ContentMismatchInfo | undefined;
 
@@ -677,7 +935,8 @@ export class FileController {
           });
         }
         info = {
-          filename: pair.expectedSource ?? proof.path,
+          // 提出物のパスはフォルダを含む。表示はフォルダの中の名前 (タブ・行と同じ)
+          filename: basenameOf(pair.expectedSource ?? proof.path),
           additions,
           deletions,
           kind: pair.status,

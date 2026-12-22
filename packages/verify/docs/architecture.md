@@ -10,25 +10,36 @@
 | `ui/controllers/` | `VerificationController`, `TabController`, `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (表示しているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |
-| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像) |
-| `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ。検証は `services/proofVerification` へ) |
+| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `submissionScreenshots` (verifier の画像の照合を表示の形に写す) |
+| `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ)、`verificationWorkerCore.ts` (メッセージ 1 件ごとの処理: 提出物の読み込み・proof の検証・提出物を手放す。検証は `services/proofVerification` と verifier へ) |
 
 ## データフロー
 
 ```
 File Selection (drag&drop / FSA API)
-  → FileProcessor (JSON / ZIP)
-  → 形式判定 (single / multi: タブ毎に独立 proof)
-  → VerificationController → VerificationQueue
-  → workers/verificationWorker.ts (Web Worker。メッセージ入出力のみ)
-  → services/proofVerification.runProofVerification (不変条件 15)
-     ├─ @typedcode/verifier の verifyProofWithDetail (legacy-view。#1123) → shared の verifyProofBySpec (仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
-     │  署名済み cp / sessionStartToken 突合・問題パッケージの束縛の合成は**すべて shared**。対応していない版は検査しない。
-     │  問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@1 / exam-package@2 に分けて読み、検証せずに渡す)
+  ├─ ZIP・JSON 単体 (#1264)
+  │   → FileController.processFile → VerificationQueue.readSubmission (バイト列を Worker へ)
+  │   → workers/verificationWorkerCore (read) → services/submissionReading.readSubmissionInput
+  │      ├─ @typedcode/verifier/legacy-view の readSubmissionWithDetail (1 回の読み込み・1 つの展開の予算で、
+  │      │  proof・同梱ソース・画像・一覧に出すだけのファイルを読む。不変条件 9)
+  │      ├─ checkSubmissionWithDetail (同梱ソースと画像の照合。提出物の単位で 1 回。不変条件 12)
+  │      └─ container は Worker に残し、一覧の材料 (SubmissionReading) をメインスレッドへ返す
+  │   → FileController.importReading (行・タブ・照合の結果・スクリーンショットを付ける)
+  │   → proof を提出物の中の位置 (SubmissionRef) で VerificationQueue へ
+  └─ フォルダ (FSA)・フォルダの中の ZIP (#1281 まで)・それ以外のファイル
+      → FileProcessor / ZipFileProcessor → FileController (照合は settleSubmission) → VerificationQueue (proof を送る)
+  → VerificationQueue (イベント数の少ない順。Worker が持つ提出物の proof は位置で指し、持たなければ proof を送る)
+  → workers/verificationWorker.ts → verificationWorkerCore (verify)
+     ├─ 提出物を持つ: verifySubmissionFileWithDetail → services/proofVerification.resultDataOf
+     └─ 持たない (フォルダの proof・Worker を作り直した後): services/proofVerification.runProofVerification
+        (@typedcode/verifier の verifyProofWithDetail → resultDataOf)
+     どちらも中身は shared の verifyProofBySpec (不変条件 15。仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
+     署名済み cp / sessionStartToken 突合・問題パッケージの束縛の合成は**すべて shared**。対応していない版は検査しない。
+     問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@1 / exam-package@2 に分けて読み、検証せずに渡す)
      ├─ services/specResult (shared の projectSpecResult) で既存の結果の形に写す = verify-cli と同じ判定
      │  (#218: package を渡したのに exam ブロックが無い proof は、黙って無視せず束縛の失敗にする)
      └─ runAnalysis (ADR-0009。advisory のみ・valid に不反映・失敗しても検証結果を落とさない)
-  → VerificationController.handleComplete (タブ status を決める唯一の場所)
+  → VerificationController.handleComplete (タブ status を決める唯一の場所。同梱ソースと画像の照合をここで合流させる)
   → TabController.renderResult (TrustCalculator / deriveAssurance)
   → ResultPanel + charts (選択中のパネルだけを描き、非表示のパネルはタブを表示したときに描く = charts/DeferredChartPanels。#1073 / #1077)
 ```
@@ -40,7 +51,7 @@ File Selection (drag&drop / FSA API)
 署名 cp の失敗を畳み込んで整合性チップが誤って FAILED になっていた。web↔CLI の結論一致は
 `services/__tests__/webCliParity.test.ts` (#216) が CI で固定する — verify-cli の `verifyProof` を
 実際に呼んで `valid` / 三層保証 / exam 束縛 / スクショ集計 (tampered・chainOnly) を突き合わせるので、
-片側だけ直すと落ちる。スクショの**読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212) の担当。
+片側だけ直すと落ちる。スクショの**読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212。フォルダとフォルダの中の ZIP の読み込み) と `submissionScreenshots.test.ts` (ZIP をそのまま開く経路の verifier の照合と、フォルダの経路で、タブの状態を決める集計が同じ。#1264) の担当。
 
 ## サイドバーの描き直し (#1079 / #1089 / #1090)
 

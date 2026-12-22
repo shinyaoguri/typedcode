@@ -109,69 +109,19 @@ npm run check:fast  # 上から e2e と test:build を除いたもの (build・t
 
 ## Issue と着手
 
-Issue の起票から PR の close までの規律はこの節で完結する。判断の根拠は [ADR-0035](docs/adr/0035-triage-gate-for-issues.md)。
+Issue の起票から PR の close までの規律の全文 (トリアージ判定の区分と印・作業中に踏んだ問題の行き先・Issue 本文の型・コメントの置き場・ラベル) は [docs/issue-workflow.md](docs/issue-workflow.md) にある。起票・トリアージ・着手・PR の前に、当たる節を読む。根拠は [ADR-0035](docs/adr/0035-triage-gate-for-issues.md)・[ADR-0038](docs/adr/0038-every-pr-closes-an-issue.md)。毎回守る要点は次のとおり。
 
-### 進め方
-
-1. 変更は Issue の起票から始める。起票は雑でよい。未トリアージの Issue を調べて受け入れ条件を本文に書くところまでは、着手を待たずにしてよい (`verify: triaged` は付けない。判定の区分と印は下の「トリアージ判定」)
-2. **着手できるのは `verify: triaged` の付いた Issue だけ**。このラベルはメンテナが付ける。エージェントが付けてよいのは、自分で起票し受け入れ条件を書いた Issue だけ。triaged の中は `severity:critical` → `high` → `medium` → `low` の順に選ぶ (無印は最後)。選ぶ前に `node scripts/inflight.mjs` で open な PR が触っているファイルと着手中の Issue を出し、触るファイルが重なる Issue は後回しにする (`--paths <パス>...` で絞れる。#1120)。着手したら `status: in progress` を付け、merge か中断で外す
-3. 着手時に、Issue 本文と全コメントを読み、各受け入れ条件を現行コードと突き合わせて「まだ有効 / 既に満たされている / 差し替えが要る」をプランに書く。事実のずれ (行番号・綴り・数) は先に本文を直す。条件を緩める・絞る・差し替えるときは、本文は直さず根拠をコメントして人の判断を待つ
-4. プラン (変更点・確認方法) を Issue にコメントする。PR を出した後に変わったら、差分を PR にコメントする
-5. PR 本文の「Test plan」に、閉じる Issue ごとに受け入れ条件と確かめ方の対応表を置く (形は [PR テンプレート](.github/pull_request_template.md))。`Closes #N` は PR 本文に書く
-6. **PR は必ず Issue を閉じる**。閉じる Issue が無い PR は CI の `require-issue` が落とす。見るのは本文の文字列ではなく、GitHub が実際に作った紐づけ (`Closes #N` が効いているか) なので、コードスパン・引用の中に書いた `Closes` は数えない。段階に分けて進める作業は、親を `Refs` で開いたままにせず、段階ごとに sub-issue を切ってそれを閉じる。受け入れ条件を持たない PR (依存の手動更新など) だけ、ラベル `no-issue` を付けて通す ([ADR-0038](docs/adr/0038-every-pr-closes-an-issue.md))。`release/A.B` 宛ての backport の PR も、`Closes #N` が既定ブランチ宛ての PR にしか効かないので、本文に元の fix の PR を書いて `no-issue` で通す (Issue は元の PR が閉じる。手順は CONTRIBUTING.md「本番緊急修正」)
-
-移行: ゲートを入れた時点 (#377) で既に `status: in progress` の Issue は、印が無くても続けてよい。
-
-### トリアージ判定
-
-未トリアージの Issue を調べたら、コメントの先頭に `**トリアージ判定**: <区分>` を書き、区分ごとの印を付ける (#334)。メンテナは決めたら `status: needs decision` を外し、`verify: triaged` を付けるか閉じる。triaged の後で人の選択が要るようになった Issue (直し方の選択、満たせない条件の扱いなど) にも `status: needs decision` を付けて待つ。
-
-| 区分 | 意味 | 印 |
-|---|---|---|
-| 着手可 | 受け入れ条件が現行コードで有効 | なし (メンテナが `verify: triaged` を付ける) |
-| 方針の判断待ち | 受け入れ条件を確定するのに仕様や方針の選択が要る | `status: needs decision` |
-| 条件の差し替え待ち | 受け入れ条件の絞り込み・差し替えを提案した (本文は直さない) | `status: needs decision` |
-| close 候補 | 既に満たされている、または不要になった | `status: needs decision` |
-
-### 作業中に踏んだ問題
-
-起票の時点で行き先まで決める。「共通の核」の 4 を、このリポの行き先まで決めたもの。
-
-| 踏んだもの | 行き先 |
-|---|---|
-| その PR の説明で筋が通る (同じ根の兄弟は常にここ) | 起票して、その PR で閉じる (既定) |
-| 根が違い、受け入れ条件は書ける | 起票し、受け入れ条件を本文に書いて `verify: triaged` まで付ける |
-| 受け入れ条件を書けない (仕様や方針の選択が要る) | `status: needs decision` を付けて置き、メンテナの判断を待つ |
-
-### Issue 本文に書くこと
-
-[Issue テンプレート](.github/ISSUE_TEMPLATE/) がこの型を強制する。
-
-- **目的**: なぜやるのか。関連する ADR / [docs/system-spec.md](docs/system-spec.md) / 既存 Issue と対応付ける
-- **内容**: 何をつくるか。実装方針が決まっている場合はその理由も
-- **受け入れ条件**: いまのコードで確かめられる言い方で書く (「〜が改善されている」ではなく「〜を打つと〜になる」「〜という検査がある」)。入力・操作と、現在の結果・期待する結果の具体例を 1 つ以上置く。自動テストか手動確認かの別も書く
-- **関連情報**: 該当ファイル・docs・ADR・依存 Issue へのリンク。前提知識のポインタを惜しまない
-- **スコープ外**: やらないことを明示し、スコープの膨張を防ぐ
-
-### コメントの置き場
-
-- 置き場は、PR ができるまでは Issue、できてからは PR。受け入れ条件が動く話は Issue、恒久的な設計判断は ADR
-- close の根拠は閉じた PR の対応表なので、Issue に完了報告は書かない。受け入れ条件の一部だけを片付ける PR は、その部分を sub-issue に切り出して閉じる。残りは親の受け入れ条件として残す (親を `Refs` で開けたまま、残作業をコメントに散らさない)
-- **引き継ぎの真実は GitHub に置く**: 重要な決定・発見 (試して駄目だったアプローチ、既存コードの罠) はその場でコメントに記録する。中断時は「完了・残作業・注意点・次の一歩」の引き継ぎコメントを残す。セッションメモリ・チャット履歴は効率化のために使ってよいが、**そこにしかない情報を作らない**
-- **人が読み止められる本文にする**: エージェントが新しく書く Issue / PR の本文と長いコメント (目安 1,000 字超) は、先頭に 3 行以内の `**要約**:` と `**人が判断すること**:` (無ければ「なし」) を置き、詳細はその後に続けるか `<details>` に畳む (PR テンプレートの先頭と同じ形)
-
-### ラベル
-
-- **状態ラベル**: `status: in progress` (着手中。並行セッションの重複を避ける) / `verify: triaged` (受け入れ条件が固まり、着手してよい) / `status: needs decision` (調べたが人の選択が要る。付ける場面は「トリアージ判定」)。`status: in progress` が付いたまま、参照する open PR も人の手も 3 日を超えて無い open Issue は、毎日の [claim-stall.yml](.github/workflows/claim-stall.yml) が赤くして名乗る (印は外さない。#469)。名乗られたら、閉じる / 印を外して残作業をコメントする / プランを更新して人の手を残す、のどれかをする
-- **種類ラベル** (Issue / PR に一つ): `bug` / `enhancement` / `documentation` など。Issue テンプレートが自動で付けるものはそのまま使う。`security` は種類ラベルと併用する (例: `bug` + `security`)
-- **パッケージラベル** (`pkg:shared` / `pkg:editor` / `pkg:author` / `pkg:verify` / `pkg:workers` / `pkg:e2e` / `pkg:repo`): PR には変更ファイルから labeler が自動で付ける ([.github/labeler.yml](.github/labeler.yml))。Issue には着手対象が明らかな場合に手で付ける
-- `severity:*` はレビュー・トリアージ時の重要度の明示に使い、優先度もこれで表す (タイトルに `[P1]` などを書かない)
+- **着手できるのは `verify: triaged` の付いた Issue だけ**。印はメンテナが付ける (エージェントが付けてよいのは、自分で起票し受け入れ条件を書いた Issue だけ)。選ぶ前に `node scripts/inflight.mjs` で、触るファイルが重なる作業を避ける。着手したら `status: in progress` を付け、merge か中断で外す
+- 着手時に、受け入れ条件を現行コードと突き合わせたプラン (変更点・確認方法) を Issue にコメントする。事実のずれは先に本文を直す。条件を緩める・絞る・差し替えるときは、本文は直さず根拠をコメントして人の判断を待つ
+- **PR は必ず Issue を閉じる** (`Closes #N` を PR 本文に書く。CI の `require-issue` が見る)。「Test plan」に受け入れ条件と確かめ方の対応表を置く。段階に分ける作業は、段階ごとに sub-issue を切って閉じる
+- 決定・発見・中断時の引き継ぎは、その場で Issue / PR にコメントする。会話や記憶にしかない情報を作らない
+- エージェントが新しく書く Issue / PR の本文と長いコメントは、先頭に `**要約**:` と `**人が判断すること**:` を置く
 
 ## ドキュメント階層
 
 仕様は [docs/system-spec.md](docs/system-spec.md) (定数・アルゴリズム・用語集)、判断の根拠は [docs/adr/](docs/adr/)、開発の進め方は [CONTRIBUTING.md](CONTRIBUTING.md)、変更履歴は [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) (材料は [`changelog.d/`](changelog.d/README.md) の断片。[CHANGELOG.md](CHANGELOG.md) は 1.4.0 までの記録) が真実の在処です。コードの触り方は本ファイルと `packages/*/AGENTS.md`、利用者視点の使い方は `packages/*/README.md`、手順ごとに要る道具・認証と個人のプラグイン無しでの回し方は [docs/agent-environment.md](docs/agent-environment.md) にあります。
 
-**`AGENTS.md` は小さく保つ** (#687): Codex は root から起動ディレクトリまでの `AGENTS.md` を結合し、既定では合計 32 KiB で読み込みを止める。`packages/*/AGENTS.md` に置くのは、責務と境界・不変条件・罠の見出し・読む入口まで。理由・経緯・手順・表・一覧は `packages/*/docs/` に書き、`AGENTS.md` には見出しを 1 行だけ足す。このファイルにも、毎回は要らない詳細を足さない (置き場は `CONTRIBUTING.md` か `docs/`)。
+**`AGENTS.md` は小さく保つ** (#687): Codex は root から起動ディレクトリまでの `AGENTS.md` を結合し、既定では合計 32 KiB で読み込みを止める。`packages/*/AGENTS.md` に置くのは、責務と境界・不変条件・罠の見出し・読む入口まで。理由・経緯・手順・表・一覧は `packages/*/docs/` に書き、`AGENTS.md` には見出しを 1 行だけ足す。このファイルにも、毎回は要らない詳細を足さない (置き場は `CONTRIBUTING.md` か `docs/`)。root と各 `packages/*/AGENTS.md` の合計は、`npm run lint` (`scripts/check-agents-size.mjs`) が検査する (#1279)。
 
 ## 環境設定
 

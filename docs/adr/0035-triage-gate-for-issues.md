@@ -45,4 +45,4 @@ C を採る。着手できるのは `verify: triaged` の付いた Issue だけ�
 ### Follow-ups / 残課題
 - #378: 種類ラベルを `type:*` に置き換える (Issue Type の代替) — 2026-11 に not planned で close。`question` の行き先 (`status: needs decision` への改名) と `security` の併用の記述は #334 に統合した
 - #379: 未トリアージの Issue を調べて受け入れ条件を書くスキル (印は付けない) と、着手候補を出すスクリプトをリポジトリ内に置き、ゲートを機械側から支える — 2026-11 に not planned で close。トリアージ判定の区分の文書化は #334 に統合した
-- 規律の本文は [AGENTS.md の「Issue と着手」](../../AGENTS.md#issue-と着手) が正本
+- 規律の本文は [docs/issue-workflow.md](../issue-workflow.md) が正本 (2026-12 に AGENTS.md の「Issue と着手」から移した。#1279)

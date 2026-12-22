@@ -89,7 +89,7 @@ gh pr merge --squash --delete-branch
 - **カバレッジは下げない**: 各パッケージの `vitest.config.ts` の `coverage.thresholds` が実測値の床で、下回ると CI の test job が落ちる。**機能 PR では床を動かさない**。床は、main で週 1 回測る定期ジョブ ([coverage-ratchet.yml](.github/workflows/coverage-ratchet.yml)) が「上げられる値」を Issue で知らせるので、それを受けた専用の PR で、Issue の表の値 (CI と同じ環境の実測) を書いて上げる。手元の実測は CI を上回りうるので、手元の `npm run coverage:ratchet` の値をそのまま使わない ([ADR-0039](docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))
 - **テストが本当に不要なら理由を書く**: 実装 (`packages/*/src`、ページエントリの `packages/*/*.html`、配信の振る舞いを変える設定 `packages/*/vite.config.ts`・`packages/*/public/_headers`・`packages/workers/wrangler*.toml`) を変えてテストを変えていない PR は、CI の `require-tests` ([pr-checks.yml](.github/workflows/pr-checks.yml)) が落とす。挙動を変えないリファクタなどでテストが不要な場合は、PR にラベル `no-test-needed` を付け、PR 本文の `## テスト不要の理由` 見出しの下に理由を書く (ラベル・本文の編集で再判定される)。依存更新の PR は対象外。`docs` / `ci` / `chore` 型が対象外になるのは実装を変えていない PR だけで、型の名乗りだけでは免除しない (#591)
 - **見た目・動きを変えたら before/after を本文へ**: editor / verify の見た目・動きを変える PR は、PR 本文の「見た目の証跡」に before/after の画像 (動きはアニメーション WebP) を載せる。画像はコミットせず Gyazo へ上げて URL を貼る。素材は `npm run shots -w @typedcode/e2e` で撮れるほか、UI に触れた PR には CI ([visual-evidence.yml](.github/workflows/visual-evidence.yml)) が base と head で撮った before/after をコメントするので、それを本文の「見た目の証跡」へ写す (手で上げる手順と Gyazo が落ちたときの退避は [docs/agent-environment.md](docs/agent-environment.md))。見た目に効くパス (editor / verify の HTML・CSS・UI 部品) を変えて本文に画像が無い PR は、CI の `require-visual-evidence` ([pr-checks.yml](.github/workflows/pr-checks.yml)) が落とす。見た目が変わらない変更 (ロジック・data-* の追加など) なら、ラベル `no-visual-change` を付ける。`docs` / `ci` / `chore` 型でも、見た目に効くパスを変えていれば免除しない ([ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
-- **PR は必ず Issue を閉じる**: PR 本文の Test plan の `### Closes #N` で GitHub が Issue を紐づけていない PR は、CI の `require-issue` ([pr-checks.yml](.github/workflows/pr-checks.yml)) が落とす。型 (`docs` / `ci` / `chore`) では免除しない。受け入れ条件を持たない PR だけラベル `no-issue` で通す (本文の編集・ラベルの付け外しで再判定される。dependabot の PR は対象外)。段階に分けた作業の扱いは [AGENTS.md の「Issue と着手」](AGENTS.md#issue-と着手) ([ADR-0038](docs/adr/0038-every-pr-closes-an-issue.md))
+- **PR は必ず Issue を閉じる**: PR 本文の Test plan の `### Closes #N` で GitHub が Issue を紐づけていない PR は、CI の `require-issue` ([pr-checks.yml](.github/workflows/pr-checks.yml)) が落とす。型 (`docs` / `ci` / `chore`) では免除しない。受け入れ条件を持たない PR だけラベル `no-issue` で通す (本文の編集・ラベルの付け外しで再判定される。dependabot の PR は対象外)。段階に分けた作業の扱いは [docs/issue-workflow.md](docs/issue-workflow.md) ([ADR-0038](docs/adr/0038-every-pr-closes-an-issue.md))
 - **自動化できない確認は理由とともに残す**: 見た目の最終確認など、手で確かめたことは PR 本文の「自動化できず手動で確認したこと」に理由つきで書く
 - **手元では `npm run check`** (typecheck → lint (Biome + docs の `[[...]]` 参照の検査) → workflow の検査 (`lint:workflows` = actionlint + shellcheck) → README の依存表と package.json の名前の突合 (`node scripts/check-deps.mjs`。依存の版は package.json が唯一の正で、README は名前と用途だけ) → カバレッジ付きユニットテスト → `scripts/*.test.mjs` などの node:test → 全パッケージの build → verify-cli の配布物の smoke (`test:dist`) → Workers の staging / beta / production の `--dry-run` → E2E → 本番ビルドの E2E (`test:build`))。順序と引数は CI の check job / e2e job の step に合わせてある (CI の step を変えたら `package.json` の `check:fast` / `check` も合わせる)。E2E と `test:build` を除いた `npm run check:fast` もある (build を含むので数分かかる)
 
@@ -124,7 +124,7 @@ npm run mutate -w @typedcode/shared -- --mutate 'src/verification.ts:100-150,src
 
 ```bash
 # 検査の内訳 (どれも npm run check に含まれる)
-npm run lint:docs   # docs/ とルートの *.md に [[...]] 形式のローカル記憶参照が残っていないか (#343)
+npm run lint:docs   # docs/ とルートの *.md に [[...]] 形式のローカル記憶参照が残っていないか (#343)。root から各 AGENTS.md までの合計が 32 KiB 未満か (#1279)
 npm run lint:changelog  # changelog.d/ の断片の名前と本文を検査 (= node scripts/release.mjs lint。書き方は changelog.d/README.md)
 node scripts/check-deps.mjs  # packages/*/README.md の依存表 (名前と用途だけ。版は書かない) と package.json を名前で突合 (#269)
 
@@ -202,12 +202,12 @@ git config alias.sweep '!bash scripts/sweep.sh'
 Claude Code のセッションは作業ディレクトリ単位で管理されるため、worktree を削除すると、その中で動いていたセッションは後から再開・追加依頼ができなくなります (`No conversation found with session ID` エラー)。
 
 - **マージ後の追加依頼は、worktree の古いセッションに投げず、main から新しいセッション・新しい worktree で始める**
-- 引き継ぎの真実を GitHub に置く運用 ([AGENTS.md の「Issue と着手」](AGENTS.md#issue-と着手)) を守っていれば、セッションが消えても失われる情報はない
+- 引き継ぎの真実を GitHub に置く運用 ([docs/issue-workflow.md の「コメントの置き場」](docs/issue-workflow.md#コメントの置き場)) を守っていれば、セッションが消えても失われる情報はない
 - どうしても再開したい場合は、同じパスに worktree を作り直せば resume できる (会話ログ自体は `~/.claude/projects/` に残っている)
 
 ## Issue と着手
 
-Issue の起票・着手してよい条件 (`verify: triaged`)・着手時の確認・作業中に踏んだ問題の行き先・コメントの置き場・ラベルは、[AGENTS.md の「Issue と着手」](AGENTS.md#issue-と着手) にまとめてあります。人にもエージェントにも同じ規律が効くので、ここには写しを置きません (写しは必ず古くなるため)。
+Issue の起票・着手してよい条件 (`verify: triaged`)・着手時の確認・作業中に踏んだ問題の行き先・コメントの置き場・ラベルは、[docs/issue-workflow.md](docs/issue-workflow.md) にまとめてあります (毎回守る要点は [AGENTS.md の「Issue と着手」](AGENTS.md#issue-と着手))。人にもエージェントにも同じ規律が効くので、ここには写しを置きません (写しは必ず古くなるため)。
 
 ## リリース (正式版 = beta の昇格)
 

@@ -6,15 +6,37 @@
 import { describe, expect, it } from 'vitest';
 import { ZipEntryLimitExceededError } from '@typedcode/shared';
 import {
+  checkSubmissionWithDetail,
+  readSubmissionWithDetail,
   readableEvents,
+  screenshotArtifactsOf,
   verifyProofWithDetail,
+  verifySubmissionFileWithDetail,
   verifySubmissionWithDetail,
   type SubmissionFileDetail,
   type SubmissionProofFailure,
 } from '../legacyView.js';
-import { verifyProof, verifySubmission, type SubmissionFileProgress, type SubmissionInput } from '../index.js';
+import {
+  readSubmission,
+  verifyProof,
+  verifySubmission,
+  type SubmissionContainer,
+  type SubmissionFileProgress,
+  type SubmissionInput,
+} from '../index.js';
 import { frozenOptions, loadLegacyProof, loadV1Proof } from './fixtures.js';
-import { HONEST_CONTENT, bytesOf, honestProof, honestTab, proofJson, rejectionOf, zipOf } from './submissions.js';
+import {
+  HONEST_CONTENT,
+  bytesOf,
+  corruptEntry,
+  forgeDeclaredSize,
+  honestProof,
+  honestTab,
+  proofJson,
+  rejectionOf,
+  totalBytes,
+  zipOf,
+} from './submissions.js';
 
 describe('verifyProofWithDetail', () => {
   it('returns the same public result as verifyProof', async () => {
@@ -228,5 +250,208 @@ describe('the detail of each file as soon as it is decided (#1260)', () => {
 
       expect([error, failures, started]).toEqual([reason, [], ['a_proof.json']]);
     });
+  });
+});
+
+describe('readSubmissionWithDetail (#1264)', () => {
+  const showAll = { include: () => true };
+
+  it('reads the same container as readSubmission', async () => {
+    const zip = await zipOf({ ...honestTab('a'), 'b_proof.json': '{', 'screenshots/manifest.json': '[]' });
+
+    const read = await readSubmissionWithDetail(zip, showAll);
+
+    expect(read).toMatchObject({ status: 'readable', container: await readSubmission(zip) });
+  });
+
+  it('returns the paths the submission reads in the order of the ZIP, and the files to show among them', async () => {
+    const zip = await zipOf({ 'b/notes.txt': 'n', ...honestTab('a'), '.hidden': 'x', 'b/c.png': 'img' });
+
+    const read = await readSubmissionWithDetail(zip, { include: (path) => path.startsWith('b/') });
+
+    expect(read.paths).toEqual(['b/notes.txt', 'a_proof.json', 'a.js', 'b/c.png']);
+    expect(read.files).toEqual([
+      { path: 'b/notes.txt', bytes: bytesOf('n') },
+      { path: 'b/c.png', bytes: bytesOf('img') },
+    ]);
+  });
+
+  it('reads the files to show from the same extraction budget as the proofs, sources and screenshots', async () => {
+    const entries = { ...honestTab('a'), 'README.md': 'n'.repeat(100) };
+    const zip = forgeDeclaredSize(await zipOf(entries), 'README.md', 1);
+    const limits = { maxTotalBytes: totalBytes(entries) - 1 };
+
+    const read = await readSubmissionWithDetail(zip, { ...showAll, limits });
+
+    expect(read).toMatchObject({ status: 'unreadable', error: { code: 'max-total-bytes-exceeded' } });
+  });
+
+  it('returns the files to show of a submission without a proof, with the no-proof error', async () => {
+    const read = await readSubmissionWithDetail(await zipOf({ 'main.c': 'int main;' }), showAll);
+
+    expect(read).toMatchObject({ status: 'unreadable', error: { code: 'no-proof' } });
+    expect(read.files).toEqual([{ path: 'main.c', bytes: bytesOf('int main;') }]);
+  });
+
+  it('skips a file to show whose entry cannot be inflated, and still reads the submission', async () => {
+    const zip = corruptEntry(await zipOf({ ...honestTab('a'), 'README.md': 'n'.repeat(100) }), 'README.md');
+
+    const read = await readSubmissionWithDetail(zip, showAll);
+
+    expect(read.status).toBe('readable');
+    expect(read.files.map((file) => file.path)).toEqual(['a_proof.json', 'a.js']);
+  });
+
+  it('stops reading the files to show and rejects with the abort reason once aborted', async () => {
+    const reason = new Error('stop reading');
+    const controller = new AbortController();
+    const asked: string[] = [];
+    const include = (path: string) => {
+      asked.push(path);
+      controller.abort(reason);
+      return true;
+    };
+    const zip = await zipOf({ ...honestTab('a'), 'README.md': 'n' });
+
+    const error = await rejectionOf(readSubmissionWithDetail(zip, { include, signal: controller.signal }));
+
+    expect([error, asked]).toEqual([reason, ['a_proof.json']]);
+  });
+
+  it.each([
+    ['a broken JSON', async () => bytesOf('{'), 'invalid-json'],
+    ['a JSON larger than the limit', async () => bytesOf(proofJson(honestProof('a'))), 'max-total-bytes-exceeded'],
+    ['a ZIP larger than the limit', async () => zipOf({ ...honestTab('a'), 'b.txt': 'b' }), 'max-total-bytes-exceeded'],
+  ])('returns the read error of %s instead of rejecting', async (_name, input, code) => {
+    const read = await readSubmissionWithDetail(await input(), { ...showAll, limits: { maxTotalBytes: 10 } });
+
+    expect(read).toMatchObject({ status: 'unreadable', error: { code }, paths: [], files: [] });
+  });
+
+  it('returns neither paths nor files to show for a single JSON proof', async () => {
+    const read = await readSubmissionWithDetail(bytesOf(proofJson(honestProof('a'))), showAll);
+
+    expect(read).toMatchObject({ status: 'readable', paths: [], files: [] });
+  });
+
+  it('rejects with a TypeError when the files to show are not chosen', async () => {
+    const options = {} as Parameters<typeof readSubmissionWithDetail>[1];
+
+    expect(await rejectionOf(readSubmissionWithDetail(bytesOf('{}'), options))).toEqual(
+      new TypeError('readSubmissionWithDetail: options.include must be a function')
+    );
+  });
+});
+
+describe('screenshotArtifactsOf (#1264)', () => {
+  it('returns the manifest entries the verifier checks and the image bytes', async () => {
+    const manifest = JSON.stringify([{ filename: 'a.webp', imageHash: 'a'.repeat(64) }, { filename: 1 }]);
+    const container = await readSubmission(
+      await zipOf({ ...honestTab('a'), 'screenshots/manifest.json': manifest, 'screenshots/a.webp': 'x' })
+    );
+
+    expect(screenshotArtifactsOf(container)).toEqual({
+      entries: [{ filename: 'a.webp', imageHash: 'a'.repeat(64) }],
+      images: new Map([['a.webp', bytesOf('x').buffer]]),
+    });
+  });
+
+  it('returns null for a submission without a screenshot manifest', async () => {
+    expect(screenshotArtifactsOf(await readSubmission(await zipOf(honestTab('a'))))).toBeNull();
+  });
+
+  it('throws a TypeError for a value readSubmission did not return', () => {
+    expect(() => screenshotArtifactsOf({} as SubmissionContainer)).toThrow(
+      new TypeError('screenshotArtifactsOf: the container must be the one readSubmission returned')
+    );
+  });
+});
+
+describe('verifySubmissionFileWithDetail (#1264)', () => {
+  const options = frozenOptions({ mode: 'fast' });
+  const manifest = JSON.stringify([{ filename: 'a.webp', imageHash: 'a'.repeat(64) }]);
+
+  it.each([
+    ['a source that does not match', { ...honestTab('a'), ...honestTab('b'), 'b.js': 'FAKE' }],
+    ['a tampered screenshot', { ...honestTab('a'), 'screenshots/manifest.json': manifest, 'screenshots/a.webp': 'x' }],
+    ['a missing source', { 'a_proof.json': proofJson(honestProof('a')) }],
+  ])('returns, for each proof of a submission with %s, the file verifySubmission returns', async (_name, entries) => {
+    const container = await readSubmission(await zipOf(entries));
+    const whole = await verifySubmission(container, options);
+
+    const files = await Promise.all(
+      container.proofs.map(
+        async (_proof, index) => (await verifySubmissionFileWithDetail(container, index, options)).file
+      )
+    );
+
+    expect(whole.status === 'readable' && whole.files).toEqual(files);
+  });
+
+  it('returns the detail verifySubmissionWithDetail gives the same proof', async () => {
+    const entries = { ...honestTab('a'), ...honestTab('b'), 'screenshots/manifest.json': manifest };
+    const container = await readSubmission(await zipOf(entries));
+    const run = await verifySubmissionWithDetail(container, options);
+    if (run.status !== 'readable') throw new Error('unexpected unreadable submission');
+
+    const { detail } = await verifySubmissionFileWithDetail(container, 1, options);
+
+    expect(detail).toEqual({ index: 1, proof: run.proofs[1], report: run.report, screenshots: run.screenshots });
+  });
+
+  it('checks the sources and screenshots of a container once, and gives every proof the same checks', async () => {
+    const container = await readSubmission(await zipOf({ ...honestTab('a'), ...honestTab('b') }));
+
+    const first = await verifySubmissionFileWithDetail(container, 0, options);
+    const second = await verifySubmissionFileWithDetail(container, 1, options);
+
+    expect(second.detail.report).toBe(first.detail.report);
+    expect(await checkSubmissionWithDetail(container)).toEqual({
+      report: first.detail.report,
+      screenshots: first.detail.screenshots,
+    });
+  });
+
+  it('gives a single JSON proof neither a source report nor screenshot checks', async () => {
+    const container = await readSubmission(bytesOf(proofJson(honestProof('a'))));
+
+    expect((await verifySubmissionFileWithDetail(container, 0, options)).detail).toEqual({
+      index: 0,
+      proof: expect.objectContaining({ proof: container.proofs[0]!.proof }),
+    });
+  });
+
+  it.each([-1, 0.5, 1])('rejects with a RangeError for the index %s, which points at no proof', async (index) => {
+    const container = await readSubmission(await zipOf(honestTab('a')));
+
+    expect(await rejectionOf(verifySubmissionFileWithDetail(container, index, options))).toBeInstanceOf(RangeError);
+  });
+
+  it.each([
+    [
+      'verifySubmissionFileWithDetail',
+      (forged: SubmissionContainer) => verifySubmissionFileWithDetail(forged, 0, options),
+    ],
+    ['checkSubmissionWithDetail', (forged: SubmissionContainer) => checkSubmissionWithDetail(forged)],
+  ])('%s rejects with a TypeError for a container readSubmission did not return', async (caller, call) => {
+    const forged = {
+      kind: 'zip',
+      proofs: [{ proof: honestProof('a') }],
+      sources: [],
+    } as unknown as SubmissionContainer;
+
+    expect(await rejectionOf(call(forged))).toEqual(
+      new TypeError(`${caller}: the container must be the one readSubmission returned`)
+    );
+  });
+
+  it('rejects with a TypeError when the trust input is missing', async () => {
+    const container = await readSubmission(await zipOf(honestTab('a')));
+    const missing = {} as Parameters<typeof verifySubmissionFileWithDetail>[2];
+
+    const error = await rejectionOf(verifySubmissionFileWithDetail(container, 0, missing));
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as TypeError).message).toMatch(/^verifySubmissionFileWithDetail: /);
   });
 });

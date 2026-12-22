@@ -163,6 +163,8 @@ export class AppController {
       tabManager: this.tabManager,
       uiState: this.uiState,
       verificationQueue: this.verificationQueue,
+      // ZIP と JSON 単体は検証の Worker が verifier で 1 回だけ読み、読んだ提出物の proof をそのまま検証する (#1264)
+      readSubmission: (bytes, format) => this.verificationQueue.readSubmission(bytes, format),
       sidebar: this.sidebar,
       statusBar: this.statusBar,
       generateId: () => this.generateId(),
