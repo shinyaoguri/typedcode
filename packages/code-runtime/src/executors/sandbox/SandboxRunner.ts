@@ -22,6 +22,7 @@
 
 import type { CodeExecutionOutcome } from '@typedcode/shared';
 import { runnerPageUrl } from '../../deliveryPaths.js';
+import type { ExecutionFile } from '../files/executionFiles.js';
 import { type ExecutionLimits, getExecutionLimits } from './limits.js';
 import { parseSandboxMessage, type SandboxRunRequest } from './protocol.js';
 
@@ -145,8 +146,11 @@ export class SandboxRunner {
     this.timeLimit = options.timeLimit ?? true;
   }
 
-  /** code を新しい sandbox で実行する。呼ぶたびに独立した iframe と Worker を作る */
-  start(code: string, callbacks: SandboxCallbacks): SandboxRun {
+  /**
+   * code を新しい sandbox で実行する。呼ぶたびに独立した iframe と Worker を作る。`files` は runner に一緒に渡す入力
+   * ファイル (p5.js のスケッチだけが使う。#1296)
+   */
+  start(code: string, callbacks: SandboxCallbacks, files?: readonly ExecutionFile[]): SandboxRun {
     const host = this.host;
     const limits = this.limits();
     const runId = this.createRunId();
@@ -220,7 +224,13 @@ export class SandboxRunner {
           ready = true;
           if (readyTimer !== null) host.clearTimeout(readyTimer);
           readyTimer = null;
-          const request: SandboxRunRequest = { type: 'run', runId, code, outputBudgetChars: limits.outputBudgetChars };
+          const request: SandboxRunRequest = {
+            type: 'run',
+            runId,
+            code,
+            outputBudgetChars: limits.outputBudgetChars,
+            ...(files ? { files } : {}),
+          };
           target.postMessage(request, '*');
           return;
         }

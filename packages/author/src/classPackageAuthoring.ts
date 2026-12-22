@@ -38,7 +38,7 @@ export interface BuildClassPackageParams {
   materials?: readonly ClassMaterialInput[];
 }
 
-/** 教材を渡して実行できる言語 (code-runtime の `supportsInputFiles` と同じ) */
+/** 教材を渡して実行できる言語 (code-runtime の `supportsInputFiles` のうち、授業で使える C / C++) */
 const MATERIAL_LANGUAGES: readonly string[] = ['c', 'cpp'];
 
 /**

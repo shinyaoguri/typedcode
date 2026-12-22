@@ -48,6 +48,7 @@ function startRunner(opts: { origin?: string; topLevel?: boolean; loading?: bool
       constructor(public parts: string[]) {}
     },
     URL: FakeURL,
+    TextDecoder,
   });
   context.parent = parentWindow;
   vm.runInContext(`globalThis.window = globalThis;${opts.topLevel ? ' globalThis.parent = globalThis;' : ''}`, context);
@@ -64,7 +65,11 @@ function startRunner(opts: { origin?: string; topLevel?: boolean; loading?: bool
     });
   /** p5 本体の `<script>` を読み終える。`p5Started` は new p5() の回数 */
   const loadP5 = () => {
-    vm.runInContext('var p5Started = 0; function p5() { p5Started++; p5.instance = this; }', context);
+    vm.runInContext(
+      'var p5Started = 0; function p5() { p5Started++; p5.instance = this; }' +
+        ' var loaded = []; p5.prototype.loadJSON = function (url) { loaded.push(url); };',
+      context
+    );
     scripts[0]?.onload();
   };
   /** 学習者のコードの `<script>` を読み終える (本物のブラウザと同じく global で評価する) */
@@ -139,6 +144,29 @@ describe('p5.js runner script', () => {
     r.loadP5();
     expect(r.scripts).toHaveLength(2);
     expect(r.sources.get(r.scripts[1]?.src ?? '')).toBe('CODE');
+  });
+
+  it('starts the sketch once, with the files of the first run, however often and whenever the run is sent (#1296)', () => {
+    const r = startRunner();
+    const files = (text: string) => [{ path: 'a.json', bytes: new TextEncoder().encode(text) }];
+    r.run({ files: files('1') });
+    r.run({ files: files('2') });
+    expect(r.scripts, 'the sketch waits for p5').toHaveLength(1);
+    r.loadP5();
+    r.run({ files: files('3') });
+    r.loadSketch('function setup() {} new p5().loadJSON("a.json");');
+    r.run({ files: files('4') });
+    expect(r.scripts).toHaveLength(2);
+    expect(r.context.p5Started).toBe(1);
+    expect([...r.context.loaded].map((url: string) => r.sources.get(url))).toEqual(['49']); // "1" のバイト
+  });
+
+  it('ignores a run whose files are not a list of names and bytes (#1296)', () => {
+    const r = startRunner();
+    for (const files of [{}, [null], [{ path: 1, bytes: new Uint8Array() }], [{ path: 'a', bytes: 'text' }]]) {
+      r.run({ files });
+    }
+    expect(r.scripts).toEqual([]);
   });
 
   it('starts p5 once the sketch has defined setup or draw as global functions', () => {

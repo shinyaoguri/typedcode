@@ -452,7 +452,7 @@ export const ja: TranslationKeys = {
     pythonRuntime:
       'Python 実行環境 (Pyodide)\nWebAssembly上で動作するPythonインタプリタ。\nNumPy等の主要パッケージが利用可能。',
     p5Runtime:
-      'p5.js 実行環境\nターミナルの隣に描画します。停止するまで動き続けます。\n画像や音の読み込みと、外部との通信は使用できません。',
+      'p5.js 実行環境\nターミナルの隣に描画します。停止するまで動き続けます。\n「ファイル」ボタンで追加した画像と JSON を、loadImage と loadJSON で読めます。\n音の読み込みと、外部との通信は使用できません。',
     notAvailable: 'この言語のターミナルは利用できません。\n対応言語: C, C++, JavaScript, TypeScript, Python',
     supportedLanguages: 'C, C++, JavaScript, TypeScript, Python',
     runHint: 'Ctrl+Enter または Run ボタンでコードを実行',
@@ -771,17 +771,17 @@ export const ja: TranslationKeys = {
     buttonTitle: 'ファイル (入力 ${inputs} 個、生成物 ${outputs} 個)',
     dialogTitle: '実行で使うファイル',
     unsupported:
-      'いまのタブの言語では、ここのファイルは使われません。ファイルを読み書きできるのは C / C++ の実行だけです。',
+      'いまのタブの言語では、ここのファイルは使われません。ファイルを読めるのは C / C++ と p5.js の実行だけです。',
     inputsHeading: '入力ファイル',
     inputsDescription:
-      'プログラムからは fopen("名前", "r") で読めます。プログラムが書き換えても、PC 上の元のファイルとこの一覧は変わりません。最大 ${maxInputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
+      'C / C++ では fopen("名前", "r")、p5.js では loadImage("名前") と loadJSON("名前") で読めます。プログラムが書き換えても、PC 上の元のファイルとこの一覧は変わりません。最大 ${maxInputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
     inputsEmpty: '入力ファイルはありません。',
     add: 'ファイルを追加',
     remove: '${name} を一覧から外す',
     notAdded: '追加していません。',
     outputsHeading: '生成されたファイル',
     outputsDescription:
-      'プログラムが output フォルダに書いたファイルだけを取り出せます (例: fopen("output/result.txt", "w"))。フォルダは用意してあります。次に実行すると、この一覧は空になります。最大 ${maxOutputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
+      'C / C++ のプログラムが output フォルダに書いたファイルだけを取り出せます (例: fopen("output/result.txt", "w"))。フォルダは用意してあります。次に実行すると、この一覧は空になります。最大 ${maxOutputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
     outputsOwner: '${name} の実行で作られたファイル:',
     outputsEmpty: '取り出せるファイルはありません。',
     download: '${name} をダウンロード',

@@ -5,6 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SandboxRunner } from '../../sandbox/SandboxRunner.js';
 import { P5Executor, type SketchStage, sketchStageHost } from '../P5Executor.js';
 
 function stage() {
@@ -65,5 +66,28 @@ describe('P5Executor', () => {
     expect(firstResult.outcome).toBe('aborted');
     expect(secondFrame).not.toBe(firstFrame);
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
+  });
+
+  it('hands the input files to the runner with their names in the composed form (#1296)', async () => {
+    const s = stage();
+    const start = vi.spyOn(SandboxRunner.prototype, 'start');
+    const executor = new P5Executor(s.api);
+    await executor.initialize();
+    const bytes = new Uint8Array([1]);
+    const running = executor.run('CODE', callbacks, { inputFiles: [{ path: 'ガ.png'.normalize('NFD'), bytes }] });
+    executor.abort();
+    await running;
+    expect(start.mock.calls[0]?.[2]).toEqual([{ path: 'ガ.png'.normalize('NFC'), bytes }]);
+  });
+
+  it('refuses input files that break the shared rules without creating a frame (#1296)', async () => {
+    const s = stage();
+    const executor = new P5Executor(s.api);
+    await executor.initialize();
+    const result = await executor.run('CODE', callbacks, {
+      inputFiles: [{ path: '../secret', bytes: new Uint8Array() }],
+    });
+    expect(result).toMatchObject({ outcome: 'error', error: 'Input files were rejected (dot-segment)' });
+    expect(s.frames()).toEqual([]);
   });
 });

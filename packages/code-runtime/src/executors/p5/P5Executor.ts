@@ -1,20 +1,28 @@
 /**
  * p5.js のスケッチの実行器 (#1295 / ADR-0706)。
  *
- * JS / TS と同じ sandbox の親側 (`SandboxRunner`。送り元・run の ID・形・出力の量の検査) を使い、違うのは次の 3 つ:
+ * JS / TS と同じ sandbox の親側 (`SandboxRunner`。送り元・run の ID・形・出力の量の検査) を使い、違うのは次の 4 つ:
  * - runner のページは `/runner/p5/` (`p5RunnerDocument.ts`)
  * - iframe は隠さず、アプリが渡す描画の場所 (`SketchStage`) に置く
  * - 実行時間の上限を持たない (描画は終わらない)。終わるのは停止・未捕捉の例外・出力の上限・起動の失敗だけ
+ * - 入力ファイルを素材として渡す (#1296。`loadImage` と `loadJSON` で読める)。名前と大きさの検査は C / C++ と同じ
  */
 
 import { runnerPageUrl } from '../../deliveryPaths.js';
-import type { ExecutorConfig } from '../interfaces/ILanguageExecutor.js';
+import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
+import type {
+  ExecutionCallbacks,
+  ExecutionOptions,
+  ExecutionResult,
+  ExecutorConfig,
+} from '../interfaces/ILanguageExecutor.js';
 import { JavaScriptExecutor } from '../javascript/JavaScriptExecutor.js';
 import {
   browserSandboxHost,
   SANDBOX_FRAME_ATTRIBUTE,
   SANDBOX_IFRAME_TOKENS,
   type SandboxHost,
+  type SandboxRun,
   SandboxRunner,
 } from '../sandbox/SandboxRunner.js';
 
@@ -77,5 +85,25 @@ export class P5Executor extends JavaScriptExecutor {
 
   constructor(stage: SketchStage) {
     super(new SandboxRunner({ host: sketchStageHost(stage), pageUrl: runnerPageUrl('p5'), timeLimit: false }));
+  }
+
+  /** 使えない入力ファイルがあれば、iframe を作らずに `error` で終える (`CExecutor` と同じ扱い) */
+  override async run(
+    code: string,
+    callbacks: ExecutionCallbacks,
+    options?: ExecutionOptions
+  ): Promise<ExecutionResult> {
+    const inputIssues = checkInputFiles(
+      (options?.inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength }))
+    );
+    if (inputIssues.length === 0) return super.run(code, callbacks, options);
+    const codes = [...new Set(inputIssues.map((issue) => issue.code))].join(', ');
+    const error = `Input files were rejected (${codes})`;
+    return { success: false, exitCode: 1, stdout: '', stderr: '', error, outcome: 'error', inputIssues };
+  }
+
+  protected override startSandbox(code: string, callbacks: ExecutionCallbacks, options?: ExecutionOptions): SandboxRun {
+    const files = options?.inputFiles?.map(({ path, bytes }) => ({ path: normalizeInputPath(path), bytes }));
+    return this.runner.start(code, { onStdout: callbacks.onStdout, onStderr: callbacks.onStderr }, files);
   }
 }

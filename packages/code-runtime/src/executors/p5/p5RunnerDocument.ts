@@ -12,6 +12,9 @@
  * 終わった (`readyState` が complete の) 後に読むので、p5 自身の global mode の起動は setup / draw の無い時点で空振りし、
  * コードを読み終えた後に下の `startSketch` が同じ条件で 1 回だけ起動する。
  *
+ * 素材 (入力ファイル。#1296) は実行要求と同じメッセージで届くので、p5 を読み始める時点で全部そろっている。p5 を読み終えて
+ * から `loadImage` と `loadJSON` を差し替え (`p5AssetsSource.ts`)、その後でコードを読む。
+ *
  * 親へ送るのは JS / TS の runner と同じ形 (`../sandbox/protocol.ts`)。描画は終わらないので `done` は未捕捉の例外と Promise の
  * 拒否 (`failure`) のときだけ送る (フレームごとの成功は送らない)。学習者のコードは runner と同じ realm で動くので、run の ID と
  * ネイティブの関数は、コードを読む前に閉包の中へ取っておく (コードからは ID が見えず、結果を偽れない)。
@@ -19,6 +22,7 @@
 
 import { CONSOLE_SOURCE } from '../sandbox/consoleSource.js';
 import { scriptLiteral } from '../sandbox/runnerDocument.js';
+import { P5_ASSETS_SOURCE } from './p5AssetsSource.js';
 
 /** runner の本体。先頭で P5_FILE (p5 本体のファイル名) を定義してから使う */
 const P5_RUNNER_SCRIPT = [
@@ -51,6 +55,7 @@ const P5_RUNNER_SCRIPT = [
   }
 `,
   CONSOLE_SOURCE,
+  P5_ASSETS_SOURCE,
   String.raw`
   function fatal(message) {
     if (finished) return;
@@ -94,6 +99,7 @@ const P5_RUNNER_SCRIPT = [
   function runSketch(code) {
     var P5 = g.p5;
     if (typeof P5 !== 'function') return fatal('Failed to load p5.js');
+    installAssetLoaders(P5);
     installConsole();
     g.addEventListener('error', function (ev) {
       ev.preventDefault();
@@ -121,7 +127,9 @@ const P5_RUNNER_SCRIPT = [
     if (e.source !== host || e.origin !== PARENT_ORIGIN || runId !== null) return;
     var d = e.data;
     if (!d || d.type !== 'run' || typeof d.runId !== 'string' || d.runId === '' || typeof d.code !== 'string') return;
+    if (d.files !== undefined && !isAssetList(d.files)) return;
     runId = d.runId;
+    if (d.files) useAssets(d.files);
     if (typeof d.outputBudgetChars === 'number' && d.outputBudgetChars > 0) budget = d.outputBudgetChars;
     loadScript('./' + P5_FILE, function () { runSketch(d.code); }, 'Failed to load p5.js');
   });
