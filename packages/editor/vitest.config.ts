@@ -17,11 +17,11 @@ export default defineConfig({
       thresholds: {
         // 普段のテストで config が書き換わらないよう、ラチェット時 (COVERAGE_RATCHET=1) だけ有効にする
         autoUpdate: process.env.COVERAGE_RATCHET === '1' ? (value: number) => Math.floor(value) : false,
-        // #928 / #807 で一時的に下げた床を、テストを足して戻した値 (#931。手元の実測の切り捨て)
-        lines: 66,
-        functions: 67,
-        branches: 56,
-        statements: 65,
+        // #928 / #807 で一時的に下げた床は #931 で戻した。今の値は main の CI の実測の切り捨て (#910)
+        lines: 78,
+        functions: 77,
+        branches: 70,
+        statements: 76,
       },
     },
   },
