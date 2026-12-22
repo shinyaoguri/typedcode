@@ -17,7 +17,11 @@ import {
   type VerificationResult,
 } from '../services/TurnstileService.js';
 import { LEGACY_PROOF_SPEC } from '../config/proofSpec.js';
-import { PRE_EXPORT_VERIFICATION_BUDGET_MS, SIGNING_FLUSH_TIMEOUT_MS } from '../config/timeouts.js';
+import {
+  PRE_EXPORT_VERIFICATION_BUDGET_MS,
+  SIGNING_FLUSH_MAX_MS,
+  SIGNING_FLUSH_TIMEOUT_MS,
+} from '../config/timeouts.js';
 import { describeSigningShortfall } from '../services/SignedCheckpointService.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
@@ -568,6 +572,7 @@ export class ProofExporter {
       }
 
       // 署名は全タブ分を同時に待ち、上限 1 回分を共有する (#1186)。待機は送信の完了を待たず期限で返る (#1009)。
+      // 署名が付き続けるタブがあれば SIGNING_FLUSH_MAX_MS まで延びる (#1058)。
       // 排出待ちの残り件数を、待つ間の表示に残さない
       this.exportProgressDialog.updateProgress({
         phase: 'preparing',
@@ -575,7 +580,7 @@ export class ProofExporter {
         total: allTabs.length,
       });
       const flushResults = await Promise.all(
-        allTabs.map((tab) => tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS))
+        allTabs.map((tab) => tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS, SIGNING_FLUSH_MAX_MS))
       );
       // ZIP に入れる proof.json の文字列 (ダウンロード後の自己検証にも同じものをかける。#586)。待った後に await を挟まず
       // 全タブ分を作るので、これより後に届いた署名はこの ZIP の proof を変えない (次の export に載る)
