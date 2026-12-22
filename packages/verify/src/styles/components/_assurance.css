@@ -56,7 +56,7 @@
 }
 
 .assurance-chip.error .assurance-chip-value {
-  color: #ef4444;
+  color: #f15959; /* #971: 暗い地で 4.5:1 のため */
 }
 
 :root[data-theme="light"] .assurance-chip.error .assurance-chip-value {

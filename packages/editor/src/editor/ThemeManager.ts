@@ -4,6 +4,7 @@
  */
 
 import { BaseThemeManager, type Theme, type ThemeManagerOptions } from '@typedcode/shared';
+import { DARK_MONACO_THEME } from './monacoThemes.js';
 import type { MonacoEditor } from './types.js';
 
 /** editor のテーマ設定。not-found (entry.ts) は Monaco を持たないので、これで `BaseThemeManager` を直に使う (#302)。 */
@@ -36,7 +37,7 @@ export class ThemeManager extends BaseThemeManager {
    */
   private updateEditorTheme(theme: Theme): void {
     if (this.editor) {
-      const monacoTheme = theme === 'light' ? 'vs' : 'vs-dark';
+      const monacoTheme = theme === 'light' ? 'vs' : DARK_MONACO_THEME;
       this.editor.updateOptions({ theme: monacoTheme });
     }
   }
