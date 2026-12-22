@@ -6,11 +6,11 @@
 
 | ディレクトリ | 役割 |
 |---|---|
-| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録と、答案の文字の由来。#1145・#1146), `CheckpointReceiptsSection` (署名 cp の受領から読める時刻の範囲。時刻アンカーのカードの中。#1147), `ChartEventSelector` |
+| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録と、答案の文字の由来。#1145・#1146), `CheckpointReceiptsSection` (署名 cp の受領から読める時刻の範囲。時刻アンカーのカードの中。#1147), `ClassMaterialsCard` (授業の教材の照合。#1258), `ChartEventSelector` |
 | `ui/controllers/` | `VerificationController`, `TabController`, `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (表示しているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |
-| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `submissionScreenshots` (verifier の画像の照合を表示の形に写す) |
+| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `submissionScreenshots` (verifier の画像の照合を表示の形に写す), `classMaterials` (授業の配布物の原本 `.tcclass` の読み込みと、照合のカードを出すかの決め方。照合は shared の `checkClassAttachments`。#1258) |
 | `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ)、`verificationWorkerCore.ts` (メッセージ 1 件ごとの処理: 提出物の読み込み・proof の検証・提出物を手放す。検証は `services/proofVerification` と verifier へ) |
 
 ## データフロー
@@ -26,6 +26,8 @@ File Selection (drag&drop / FSA API)
   │      └─ container は Worker に残し、一覧の材料 (SubmissionReading) をメインスレッドへ返す
   │   → FileController.importReading (行・タブ・照合の結果・スクリーンショットを付ける)
   │   → proof を提出物の中の位置 (SubmissionRef) で VerificationQueue へ
+  │   (授業の一覧 attachments.json もここでタブに付く。採点者が .tcclass を渡すと、FileController.loadClassPackageForTab が
+  │    同じ提出物のタブをメインスレッドで照合する。再検証はしない。#1258)
   └─ フォルダ (FSA)・フォルダの中の ZIP (#1281 まで)・それ以外のファイル
       → FileProcessor / ZipFileProcessor → FileController (照合は settleSubmission) → VerificationQueue (proof を送る)
   → VerificationQueue (イベント数の少ない順。Worker が持つ提出物の proof は位置で指し、持たなければ proof を送る)

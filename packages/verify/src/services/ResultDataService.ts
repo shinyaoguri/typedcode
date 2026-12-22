@@ -9,6 +9,7 @@
 import type { PoswStatsDisplay, VerifyTabState, ChainErrorDetails, VerificationResult } from '../types';
 import type { ResultData } from '../ui/ResultPanel';
 import { readableEvents } from './proofEvents.js';
+import { classMaterialsView } from './classMaterials.js';
 import { normalizeProofMode } from './proofMode.js';
 
 // Re-export from shared for backward compatibility
@@ -169,5 +170,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
             seb: verificationResult.sebEvidence,
           }
         : undefined,
+    // 授業の教材の照合 (#1258): 参考の表示。検証の結果とは別の軸
+    classMaterials: classMaterialsView(tabState),
   };
 }

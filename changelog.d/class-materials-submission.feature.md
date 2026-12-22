@@ -2,4 +2,4 @@
 
 採点側は `typedcode-verify <ZIP> --class-package <配布した .tcclass>` で、学生の一覧が配布物の原本と合うかを proof ごとに照合できます (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出ます。一覧は学生のエディタの自己申告で、照合は参考の表示です。証明の合否も終了コードも変えません。検証は `outputs/` の中のファイルを「対応する証明の無いソース」と警告しなくなりました。
 
-<!-- 検証 Web で .tcclass を渡す照合は #1258 の続き -->
+検証 Web でも、結果の「授業の教材の照合」のカードで配布した .tcclass を読み込むと、同じ ZIP の証明すべてを同じ基準で照合できます。生成物が「提出したソースとは別の版のもの」であることと、入り切らずに省いたこともここに出ます。照合できるのは ZIP (と JSON) をそのまま開いたときで、フォルダから開いた証明では照合できません。

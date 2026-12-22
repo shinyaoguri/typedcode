@@ -37,4 +37,14 @@ export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [
     screens: ['casual-run-args', 'casual-run-files'],
     issue: 971,
   },
+  // 結果カードのバッジ (`.result-card-badge`) の文字色の、既存の不具合 (#971 の受け入れ条件にある)。カードの列までスクロールした
+  // 状態でだけ axe が測るので、原本を渡すボタンを押した後の画面 (#1258) で初めて巡回に掛かった
+  ...[
+    '#recorded-operations-badge',
+    '#typing-badge',
+    '#chain-badge',
+    '#posw-badge',
+    '#anchoring-badge',
+    '#class-materials-badge',
+  ].map((target) => ({ rule: 'color-contrast', target, screens: ['verify-class-materials'] as const, issue: 971 })),
 ];

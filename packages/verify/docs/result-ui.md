@@ -53,6 +53,15 @@
 - **記録の有無を分ける** (ADR-0068 の決定 3): この版では記録しない (legacy・`@1`。件数を出さない) / 記録なし / 検査を通らなかった (チェーンか署名 cp が不合格の proof。中身を出さない)。検査を実施していない proof では節ごと隠す
 - カードのバッジ・`valid`・`TrustCalculator`・タブの status に効かせない
 
+## 授業の教材の照合のカード (#1258 / ADR-0715)
+
+- 試験束縛のカードの次の `#card-class-materials` (`ClassMaterialsCard`)。採点者が「配布物 (.tcclass) を読み込む」で原本を渡すと、提出物の一覧 (`attachments.json`) と照合した結果を出す。値は shared の `checkClassAttachments` だけで、**表示側でコードを決めない** (verify-cli の `--class-package` と同じ値になる。`services/__tests__/classMaterialsParity.test.ts` が固定)
+- **表示だけ**: 再検証せず、`valid`・`TrustCalculator`・タブの status に効かせない。食い違いは警告の色までで、エラーの色にしない (一覧は学生のエディタの自己申告)
+- **1 回渡せば、同じ提出物の proof すべてに付ける** (`FileController.loadClassPackageForTab`)。同じ提出物かは、タブの `classSubmission.attachments` が同じ配列かで見る。取り込み直したタブでは結果を捨てる
+- **出すのは、`mode` が `class` / `assignment` の proof と、一覧のある提出物の proof だけ** (`services/classMaterials.ts` の `classMaterialsView`)。`mode` は自己申告なので、出すかどうかだけに使い、照合には渡さない
+- **フォルダ (とフォルダの中の ZIP) から開いた proof では照合できない**: この経路は一覧を読まない (#1281)。「一覧に無い」と見せず、`unavailable` として ZIP をそのまま開くよう案内し、読み込むボタンも出さない
+- 問題の ID と、教材・生成物の名前は未信頼。`escapeHtml` を通して文字として出し、属性に入れない。名前は先頭 10 件までを並べる
+
 ## 監視の記録の行 (#722 / ADR-0061)
 
 - ハッシュチェーンのカードの「スクリーンショット」の下の行 (`#monitoring-evidence-row`)。値は shared の `summarizeMonitoringEvidence` (verify-cli の `--- Monitoring ---` と同じ要約) を `services/screenshotSummary.ts` の `summarizeTabMonitoring` で作る。CLI との一致は `services/__tests__/monitoringParity.test.ts` が固定する

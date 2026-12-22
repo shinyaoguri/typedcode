@@ -230,7 +230,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 - **対象画面** (`tests/helpers/uiTour.ts` の `walkTour` が固定する): casual / class / assignment / exam の ready、About、
   セルフレビュー・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートのダイアログ、検証 Web の初期表示と結果表示
-  (verify-cli の fixture の `valid.json` を入れる)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
+  (verify-cli の fixture の `valid.json` を入れる)、授業の教材の照合のカード (同じ proof で組んだ授業の提出 ZIP と `.tcclass` を入れる)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
   Turnstile や Wasmer に届く CI と届かない手元とで画面を揃える
 - **axe の基準**: 違反は「rule id + 対象のセレクタ」と出てよい画面で記録し、直す Issue の番号を `issue` に書く。
   rule の無効化や impact の足切りで緑にしない。基準にあって出なくなった違反は落とさず、annotation `a11y-resolved` で知らせる

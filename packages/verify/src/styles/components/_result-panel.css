@@ -999,17 +999,43 @@
   word-break: break-word;
 }
 
-/* 試験束縛カード (ADR-0006) の「問題パッケージを読み込む」ボタン */
-.exam-load-btn {
+/* 授業の教材の照合のカード (#1258。ClassMaterialsCard.ts) */
+.class-materials-note {
+  margin: 4px 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.class-materials-note.text-warning {
+  color: var(--warning-color);
+}
+:root[data-theme="light"] .class-materials-note.text-warning {
+  color: #8f5a00; /* 文字のコントラスト 4.5:1 のため */
+}
+
+.class-materials-names ul {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 原本を渡すボタン: 試験束縛カード (ADR-0006) の問題パッケージと、授業の教材の照合のカードの配布物 */
+.package-load-btn {
   padding: 6px 12px;
   font-size: 0.8rem;
   border: 1px solid var(--accent-primary);
   border-radius: 4px;
   background-color: transparent;
-  color: var(--accent-primary);
+  color: #ff8a65; /* hover の地でも、文字のコントラスト 4.5:1 のため */
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
-.exam-load-btn:hover {
+:root[data-theme="light"] .package-load-btn {
+  color: #b0320b; /* 〃 */
+}
+.package-load-btn:hover {
   background-color: var(--bg-hover);
 }

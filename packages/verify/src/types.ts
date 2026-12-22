@@ -1,4 +1,6 @@
 import type {
+  ClassAttachmentCheck,
+  ClassAttachmentsFileInput,
   ExportedProof,
   StoredEvent,
   InputType,
@@ -315,6 +317,13 @@ export interface VerifyTabState {
    * `examManifest` とは同時に持たない (読み込むたびに片方だけにする)。
    */
   examPackageV1?: unknown;
+  /**
+   * 授業の教材の照合の材料 (ADR-0715 / #1258): 提出物の中の proof のパス (JSON 単体には無い) と、提出物の一覧
+   * (`attachments.json`)。同じ提出物の proof は同じ `attachments` の配列を持つ。一覧を読まない経路 (フォルダ) には無い
+   */
+  classSubmission?: { path?: string; attachments: readonly ClassAttachmentsFileInput[] };
+  /** 採点者が渡した `.tcclass` の原本との照合の結果 (参考の表示。status・信頼度には入れない)。渡していなければ無い */
+  classMaterials?: ClassAttachmentCheck;
 }
 
 /**

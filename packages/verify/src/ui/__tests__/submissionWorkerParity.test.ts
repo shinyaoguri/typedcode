@@ -3,8 +3,7 @@
  * ZIP をそのまま開いたときの検証 Web の一覧とファイルごとの結論が、verifier の `verifySubmission` と一致する (#1264 受け入れ条件 3)。
  *
  * 材料は verify-cli の `submissionParity.test.ts` が verifySubmission と CLI を比べている #1180・#1181・#1182・#1185 の比較の例。
- * Web 側は本番と同じ組み立て (FileController → VerificationQueue → Worker → VerificationController) で、Worker だけを同じスレッドで
- * 動かす (`createVerificationWorkerCore` を、構造化複製でメッセージを渡す偽の Worker に載せる)。Web の結論は proof の行の
+ * Web 側は本番と同じ組み立てで、Worker だけを同じスレッドで動かす (`submissionWorkerStack.ts`)。Web の結論は proof の行の
  * `status` が error でないこと、verifier の結論は `decision === 'accepted'`。
  */
 
@@ -15,24 +14,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { sha256HexOfBytes } from '@typedcode/shared';
 import { officialTrustSnapshot, verifySubmission } from '@typedcode/verifier';
 import { buildMonitoringProof } from '../../../../verify-cli/src/__tests__/helpers/monitoringProof.js';
-import { FileProcessor } from '../../services/FileProcessor.js';
-import { UIStateManager } from '../../state/UIStateManager.js';
-import { VerificationQueue } from '../../state/VerificationQueue.js';
-import { VerifyTabManager } from '../../state/VerifyTabManager.js';
-import {
-  createVerificationWorkerCore,
-  type WorkerDefaults,
-  type WorkerRequest,
-  type WorkerResponse,
-} from '../../workers/verificationWorkerCore.js';
-import { FileController, type SubmissionReader } from '../controllers/FileController.js';
-import {
-  VerificationController,
-  type VerificationControllerDependencies,
-} from '../controllers/VerificationController.js';
-import { Sidebar, type SidebarFile } from '../Sidebar.js';
-import { TabBar } from '../TabBar.js';
-import { mountVerifyIndexHtml } from './verifyDom.js';
+import type { WorkerDefaults } from '../../workers/verificationWorkerCore.js';
+import { closeSubmissions, openSubmission } from './submissionWorkerStack.js';
 
 // happy-dom 環境では import.meta.url が file: にならないので、パッケージルート (= cwd) から引く
 const FIXTURES = join(resolve(process.cwd(), '../verify-cli'), 'src/__tests__/fixtures/proofs');
@@ -60,89 +43,16 @@ type Verdicts = Record<string, boolean>;
 
 const HONEST_TAB: Entries = { 'honest_proof.json': valid('honest'), 'honest.js': 'ok' };
 
-/** 検証 Worker の中身を同じスレッドで動かす偽の Worker。メッセージは本物と同じく構造化複製 (移すバッファは移す) で渡す */
-class InProcessWorker {
-  onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
-  onerror: ((error: { message: string }) => void) | null = null;
-  private terminated = false;
-  private readonly handle = createVerificationWorkerCore((message, transfer) => {
-    const data = structuredClone(message, { transfer: (transfer ?? []) as Transferable[] });
-    setTimeout(() => {
-      if (!this.terminated) this.onmessage?.({ data });
-    });
-  }, DEFAULTS);
-
-  postMessage(request: WorkerRequest): void {
-    const data = structuredClone(request);
-    setTimeout(() => {
-      if (!this.terminated) void this.handle(data);
-    });
-  }
-
-  terminate(): void {
-    this.terminated = true;
-  }
-}
-
 async function zipOf(entries: Entries): Promise<Uint8Array> {
   const zip = new JSZip();
   for (const [name, content] of Object.entries(entries)) zip.file(name, content);
   return zip.generateAsync({ type: 'uint8array' });
 }
 
-const queues: VerificationQueue[] = [];
-
 /** ZIP を検証 Web で開き、検証がすべて終わったときの proof の行ごとの結論 (パス → error でないか) */
 async function webVerdicts(zip: Uint8Array): Promise<Verdicts> {
-  mountVerifyIndexHtml();
-  const tabManager = new VerifyTabManager();
-  const sidebar = new Sidebar({ onFileSelect: () => {}, onAddFile: () => {} });
-  const tabBar = new TabBar({ onTabSelect: () => {}, onTabClose: () => {} });
-  const uiState = new UIStateManager();
-  const verification = new VerificationController({
-    tabManager,
-    sidebar,
-    tabBar,
-    uiState,
-    statusBar: { setError: vi.fn() },
-    resultPanel: { finishProgress: vi.fn(), errorProgress: vi.fn() },
-    tabController: { showTabContent: vi.fn(), openTabForFile: vi.fn(), updateVerificationProgressUI: vi.fn() },
-  } as unknown as VerificationControllerDependencies);
-  const queue = new VerificationQueue();
-  queues.push(queue);
-  queue.setMode('full');
-  queue.setOnProgress(({ id, progress, details }) => verification.handleProgress(id, progress, details));
-  queue.setOnComplete((id, result) => verification.handleComplete(id, result));
-  queue.setOnError((id, error) => verification.handleError(id, error));
-  queue.setOnCancelled(vi.fn());
-  queue.initialize();
-  let n = 0;
-  const files = new FileController({
-    fileProcessor: new FileProcessor(),
-    tabManager,
-    uiState,
-    verificationQueue: queue,
-    readSubmission: ((bytes, format) => queue.readSubmission(bytes, format)) satisfies SubmissionReader,
-    sidebar,
-    statusBar: { setError: vi.fn() },
-    generateId: () => `t${++n}`,
-    tabBar,
-    onSubmissionChange: (id: string) => verification.recomputeStatus(id),
-  } as unknown as ConstructorParameters<typeof FileController>[0]);
-
-  await files.processFile(new File([zip as BlobPart], 'export.zip'));
-  const proofTabs = () => tabManager.getAllTabs().filter((tab) => !tab.isPlaintext && !tab.isImage);
-  await vi.waitFor(
-    () => {
-      if (proofTabs().some((tab) => tab.status === 'pending' || tab.status === 'verifying')) {
-        throw new Error('still verifying');
-      }
-    },
-    { timeout: 60_000, interval: 20 }
-  );
-
-  const rows = (sidebar as unknown as { files: Map<string, SidebarFile> }).files;
-  return Object.fromEntries(proofTabs().map((tab) => [rows.get(tab.id)!.relativePath!, tab.status !== 'error']));
+  const web = await openSubmission(new File([zip as BlobPart], 'export.zip'), DEFAULTS);
+  return Object.fromEntries(web.proofTabs().map((tab) => [web.pathOf(tab.id)!, tab.status !== 'error']));
 }
 
 /** verifier の提出物の検証でのファイルごとの「受理できる」 */
@@ -163,12 +73,10 @@ async function verdictsOf(entries: Entries): Promise<{ web: Verdicts; sdk: Verdi
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.stubGlobal('Worker', InProcessWorker);
 });
 
 afterEach(() => {
-  for (const queue of queues.splice(0)) queue.terminate();
-  vi.unstubAllGlobals();
+  closeSubmissions();
   vi.restoreAllMocks();
 });
 
@@ -206,6 +114,16 @@ describe('the verify web app and verifySubmission on the comparison examples of 
     [
       'a submission zipped again on macOS (#1182)',
       { ...HONEST_TAB, '._honest_proof.json': APPLE_DOUBLE, '__MACOSX/._honest_proof.json': APPLE_DOUBLE },
+      { 'honest_proof.json': true },
+    ],
+    [
+      'run outputs that look like proofs (#1258)',
+      {
+        ...HONEST_TAB,
+        'outputs/honest.js/copy_proof.json': valid('copy'),
+        'outputs/honest.js/broken_proof.json': '{',
+        'outputs/honest.js/result.txt': 'sum=60',
+      },
       { 'honest_proof.json': true },
     ],
     [
