@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { readableEvents } from '../proofEvents.js';
+import { readableContent, readableEvents } from '../proofEvents.js';
 import type { ProofFile } from '../../types.js';
 
 const withEvents = (events: unknown): ProofFile => ({ version: '2.0.0', proof: { events } }) as unknown as ProofFile;
@@ -32,5 +32,17 @@ describe('readableEvents', () => {
       posw: { iterations: 1, nonce: 'n', intermediateHash: 'c'.repeat(64), computeTimeMs: 1 },
     };
     expect(readableEvents(withEvents([event]))).toEqual([event]);
+  });
+});
+
+describe('readableContent (#1312)', () => {
+  it.each([
+    ['no proof', undefined, ''],
+    ['a proof without a content', {}, ''],
+    ['a content that is not text', { content: { length: 3 } }, ''],
+    ['an empty content', { content: '' }, ''],
+    ['a text', { content: 'int main' }, 'int main'],
+  ])('returns only text for %s', (_label, proof, content) => {
+    expect(readableContent(proof as unknown as ProofFile | undefined)).toBe(content);
   });
 });

@@ -6,6 +6,7 @@
  * 見ていないパネルの集計と描画は結果の表示を遅らせる (#1077)。TabController (答案の表示) と ResultPanel
  * (タブの選択) を AppController と同じ配線でつなぎ、どのチャートを、どの答案で、いつ描いたかを見る。
  * 描画バッファの寸法そのものはレイアウトの無い happy-dom では測れないので E2E (`verify-web-charts.spec.ts`) が見る。
+ * 必須の欄を欠く答案も結果画面を開くので、理由・本文・グラフ・再生を欄ごとに見る (#1312)。
  *
  * 読めるイベントの無い答案では、チャートの区画 (グラフ・共通統計・シークバー) ごと隠して前の答案のものを残さず、
  * 読める答案に戻ったら区画を出してから描く (#1098)。シークバーは実物 (index.html の要素) を使う。
@@ -24,6 +25,7 @@ import { VerifyTabManager } from '../../state/VerifyTabManager.js';
 import type { ProofFile } from '../../types.js';
 import { TabController, type TabControllerDependencies } from '../controllers/TabController.js';
 import { ResultPanel } from '../ResultPanel.js';
+import { REQUIRED_FIELDS, validProofWithout } from './submissionExamples.js';
 import { mountVerifyIndexHtml } from './verifyDom.js';
 
 /** `packages/` から見たパスで fixture の proof を読む */
@@ -66,6 +68,7 @@ let controller: TabController;
 let tabManager: VerifyTabManager;
 let seekbar: SeekbarController;
 let draws: DrawCall[];
+let activeTabId: string | null;
 
 function fakeChart(chart: ChartPanelName) {
   return {
@@ -79,6 +82,7 @@ function fakeChart(chart: ChartPanelName) {
     },
     // シークバーが初期化のときに統合グラフのマーカーを外す
     clearMarker: () => {},
+    updateMarker: () => {},
   };
 }
 
@@ -107,6 +111,7 @@ async function showAnswer(id: string, proof: ProofFile): Promise<void> {
     proofData: proof,
     verificationResult: await runProofVerification(proof, { mode: 'fast' }),
   });
+  activeTabId = id;
   controller.showTabContent(id);
 }
 
@@ -127,6 +132,7 @@ beforeEach(() => {
   mountVerifyIndexHtml();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   draws = [];
+  activeTabId = null;
   panel = new ResultPanel();
   tabManager = new VerifyTabManager();
   const charts = {
@@ -156,8 +162,8 @@ beforeEach(() => {
     tabManager,
     uiState: new UIStateManager(),
     resultPanel: panel,
-    // シークバーの初期化が本文を読むアクティブタブ。無ければ events から再構成する
-    tabBar: { getActiveTabId: () => null },
+    // シークバーの初期化が本文を読むアクティブタブ
+    tabBar: { getActiveTabId: () => activeTabId },
     getIntegratedChart: () => charts.integrated,
     getTimelineChart: () => charts.timeline,
     getMouseChart: () => charts.mouse,
@@ -256,5 +262,35 @@ describe('chart section for an answer without readable events (#1098)', () => {
     expect(chartSection().dataset.state).toBeUndefined();
     expect(chartStatsAttributes().keydownCount).toBeDefined();
     expect(sliderRange()).toEqual({ max: String(eventCountOf(LONG)), value: String(eventCountOf(LONG)) });
+  });
+});
+
+describe('an answer without a field its version requires (#1312)', () => {
+  it.each(REQUIRED_FIELDS)(
+    'shows why an answer without %s was not checked, and its charts and playback when its events can be read',
+    async (field) => {
+      const events = field === 'events' ? 0 : eventCountOf(SHORT);
+      await showAnswer('a', LONG);
+
+      await showAnswer('incomplete', JSON.parse(validProofWithout('incomplete', field)) as ProofFile);
+      for (const chart of ['timeline', 'mouse', 'integrated'] as const) clickChartTab(chart);
+      for (let index = 1; index <= events; index++) seekbar.seekTo(index);
+
+      const issues = [...document.querySelectorAll<HTMLElement>('#trust-issues-list .trust-issue-item')];
+      expect(issues.map(({ dataset }) => dataset.component)).toEqual([field === 'version' ? 'version' : 'metadata']);
+      expect(sliderRange()).toEqual({ max: String(events), value: String(events) });
+      // 行番号と本文。本文の欄が無くても、イベントから組み立てたものが出る
+      expect(document.querySelector('#code-preview code')!.textContent).toBe('1ok');
+      expect(new Set(Object.values(drawnEvents()))).toEqual(new Set(events > 0 ? [String(events)] : []));
+    }
+  );
+
+  it('shows the text rebuilt from the events of an answer whose content is not text', async () => {
+    await showAnswer('incomplete', { ...SHORT, content: 5 } as unknown as ProofFile);
+
+    expect(document.querySelector<HTMLElement>('#trust-issues-list .trust-issue-item')!.dataset.component).toBe(
+      'metadata'
+    );
+    expect(document.querySelector('#code-preview code')!.textContent).toBe('1ok');
   });
 });

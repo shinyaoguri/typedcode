@@ -16,7 +16,6 @@
 import type { SubmissionContainer } from '@typedcode/verifier';
 import { verifySubmissionFileWithDetail } from '@typedcode/verifier/legacy-view';
 import {
-  findUnsupportedProofReason,
   resultDataOf,
   runProofVerification,
   verifierOptions,
@@ -89,15 +88,6 @@ export function createVerificationWorkerCore(
         return;
       }
       const totalEvents = proofData.proof?.events?.length ?? 0;
-
-      // メタデータ / events を持たない proof はサポート対象外 (v3.0.0 以降が必要)。
-      // Worker 内ではユーザーのロケール設定 (localStorage) を参照できないため、翻訳キーを
-      // そのまま送り、メインスレッド側 (VerificationController) で t() 解決する。
-      const unsupported = findUnsupportedProofReason(proofData);
-      if (unsupported) {
-        post({ type: 'error', id, error: unsupported });
-        return;
-      }
 
       post({ type: 'progress', id, current: 1, total: 3, phase: 'metadata', totalEvents });
 

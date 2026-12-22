@@ -26,6 +26,7 @@ import {
   frozenProof,
   screenshotTabs,
   validProof,
+  validProofWithout,
   zipOf,
   type Entries,
   type Verdicts,
@@ -177,17 +178,41 @@ describe('the SDK, verify-cli and the verify web app on the same submission', ()
     TIMEOUT
   );
 
-  // 検証 Web だけは、legacy の形を欠く証明を verifier に渡す前に読めない扱いにする (`findUnsupportedProofReason`)。そのため
-  // 仕様の判定 (`malformed`) と検査の項目を持たず、ここで比べられるのはファイル一覧と、通らないことだけ
-  it('agree that a proof without the fields of its version is listed and not accepted', async () => {
-    const { sdk, cli, web } = viewsOf(
-      await run(await zipSubmission({ ...HONEST_TAB, 'shapeless_proof.json': SHAPELESS_PROOF }))
-    );
+  it.each<[label: string, proof: string, spec: string]>([
+    ['version and content', SHAPELESS_PROOF, 'malformed: version-missing'],
+    ['version', validProofWithout('shapeless', 'version'), 'malformed: version-missing'],
+    ['typingProofHash', validProofWithout('shapeless', 'typingProofHash'), 'malformed: structure-invalid'],
+    ['typingProofData', validProofWithout('shapeless', 'typingProofData'), 'malformed: structure-invalid'],
+    ['content', validProofWithout('shapeless', 'content'), 'malformed: structure-invalid'],
+  ])(
+    'agree on the reason why a proof without %s was not checked (#1312)',
+    async (_label, proof, spec) => {
+      const view = expectSameView(await run(await zipSubmission({ ...HONEST_TAB, 'shapeless_proof.json': proof })));
 
-    const verdicts = { 'honest_proof.json': true, 'shapeless_proof.json': false };
-    expect([sdk, cli, web].map(verdictsOf)).toEqual([verdicts, verdicts, verdicts]);
-    expect([sdk, cli, web].map(({ accepted }) => accepted)).toEqual([false, false, false]);
-  });
+      expect(view.conclusions).toEqual({ 'honest_proof.json': 'accepted', 'shapeless_proof.json': 'unsupported' });
+      expect(view.items['shapeless_proof.json']).toMatchObject({ spec, metadata: 'not-checked', chain: 'not-checked' });
+      expect(view.accepted).toBe(false);
+    },
+    TIMEOUT
+  );
+
+  // verify-cli だけは、`events` を回せない証明が 1 件でもあると入力ごと読めない扱いにする (意図した差。`verifyInput.ts`・#1260)
+  it(
+    'agree on a proof without events, except that verify-cli rejects the whole submission as unreadable',
+    async () => {
+      const { sdk, cli, web } = viewsOf(
+        await run(
+          await zipSubmission({ ...HONEST_TAB, 'shapeless_proof.json': validProofWithout('shapeless', 'events') })
+        )
+      );
+
+      expect(web).toEqual(sdk);
+      expect(web.conclusions).toEqual({ 'honest_proof.json': 'accepted', 'shapeless_proof.json': 'unsupported' });
+      expect(web.items['shapeless_proof.json']).toMatchObject({ spec: 'malformed: structure-invalid' });
+      expect([sdk, cli, web].map(({ accepted }) => accepted)).toEqual([false, false, false]);
+    },
+    TIMEOUT
+  );
 });
 
 describe('the SDK, verify-cli and the verify web app on the screenshots of a submission', () => {

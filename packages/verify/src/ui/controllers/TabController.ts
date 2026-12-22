@@ -18,7 +18,7 @@ import type { VerificationQueue } from '../../state/VerificationQueue';
 import type { VerifyTabState, ProgressDetails, VerifyScreenshot, VerificationStepType } from '../../types';
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
 import { TrustCalculator } from '../../services/TrustCalculator';
-import { readableEvents } from '../../services/proofEvents';
+import { readableContent, readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
@@ -269,7 +269,7 @@ export class TabController {
         this.renderResult(tabState);
       }
     } else if (tabState.status === 'error') {
-      // 検証自体が失敗したタブ (未対応形式・JSON 破損・Worker エラー)。結果が無いので、
+      // 検証自体が失敗したタブ (JSON 破損・proof 構造なし・Worker エラー)。結果が無いので、
       // handleError がアクティブタブに出すのと同じ「進捗 UI のエラー表示」を出す。
       // 何もしないと直前に開いていた別ファイルの判定 (と data-* の状態契約) が残り、
       // エラーのファイルを開いたのに前のファイルの判定が見える。
@@ -471,7 +471,7 @@ export class TabController {
         // content を初期化のガードにすると JSON 単体読込で再生/マーカーが死ぬ (回帰修正)。
         const activeTabId = this.deps.tabBar.getActiveTabId();
         const tabState = activeTabId ? this.deps.tabManager.getTab(activeTabId) : null;
-        seekbarController.initialize(events, tabState?.proofData?.content ?? '');
+        seekbarController.initialize(events, readableContent(tabState?.proofData));
         // 見どころマーカー (W3-C): プロセス要約の moments をトラックに重ねる。
         seekbarController.setKeyMoments(summarizeProcess(events).moments);
       }

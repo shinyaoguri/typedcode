@@ -825,8 +825,6 @@ export const ja: VerifyTranslationKeys = {
     fileLoadFailed: 'ファイル読み込みに失敗しました: ${message}',
     zipEmpty: 'ZIPにファイルがありません。',
     zipLoadFailed: 'ZIPファイルの読み込みに失敗しました: ${message}',
-    unsupportedFormat: 'サポートされていないフォーマット: メタデータがありません（v3.0.0以降が必要）',
-    noEvents: '証明データにイベントがありません',
   },
 
   messages: {

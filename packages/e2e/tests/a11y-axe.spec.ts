@@ -1,5 +1,4 @@
-import { basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { writeFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { diffA11y, expectNoNewA11yViolations, expectReadable, scanA11y, scanContrast } from './helpers/a11y.js';
 import { EditorApp } from './helpers/app.js';
@@ -29,15 +28,16 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * 巡回が通らない状態は、文字のコントラスト (color-contrast) だけを測る (#971): ステータスバーの保存と実行環境の状態
  * (帯の色が変わるモードごと。helpers/statusbarStates.ts) と、検証 Web の結果カード (バッジと、イベントへ移る番号のボタン)。
- * ほかに (#1301)、検証に失敗した proof の進捗画面と結果カードの理由・注意、操作ログ、規約の中のリンク、`/author` のコードのコメント。
+ * ほかに (#1301)、読めなかった proof の進捗画面と、検証に失敗した proof の結果カードの理由・注意、操作ログ、規約の中のリンク、`/author` のコードのコメント。
  * どれも、axe が測れずに (incomplete で) 緑になっていないことも確かめる。結果カードの見出しの順 (heading-order) は、カードをすべて
  * 開いた状態で見る。
  */
 
-/** 検証そのものが失敗し、結果ではなく進捗画面が残る proof (verify-cli の fixture) */
-const TAMPERED_PROOF = fileURLToPath(
-  new URL('../../verify-cli/src/__tests__/fixtures/proofs/tampered.json', import.meta.url)
-);
+/** JSON として読めず、結果ではなくエラーの付いた進捗画面が残る proof (読めた proof は、欄を欠いていても結果画面になる。#1312) */
+function writeUnreadableProof(path: string): string {
+  writeFileSync(path, '{"proof":');
+  return path;
+}
 
 /** ハッシュチェーンが途中で切れていて、署名の鍵の登録も無い proof。失敗の理由の表示が一度に出る */
 function writeFailedProof(outDir: string): string {
@@ -154,14 +154,18 @@ for (const theme of ['light', 'dark'] as const) {
         expect([...badgeStates].sort()).toEqual(['error', 'pending', 'success', 'warning']);
       });
 
-      test(`verify (${theme}): the progress screen of a proof that failed verification stays readable in every step state`, async ({
+      test(`verify (${theme}): the progress screen of a proof that could not be read stays readable in every step state`, async ({
         page,
       }) => {
         const web = new VerifyWebApp(page);
         await web.open('fast');
         await expectTheme(page);
-        expect((await web.load([TAMPERED_PROOF])).map((file) => file.status)).toEqual(['error']);
-        await web.selectFile(basename(TAMPERED_PROOF));
+        expect(
+          (await web.load([writeUnreadableProof(test.info().outputPath('unreadable_proof.json'))])).map(
+            (file) => file.status
+          )
+        ).toEqual(['error']);
+        await web.selectFile('unreadable_proof.json');
 
         const screen = '.verification-progress';
         await expectReadable(page, 'failed', screen, [
