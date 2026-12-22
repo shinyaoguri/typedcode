@@ -3,7 +3,7 @@
  * @typedcode/verify-cli - Typing proof file verifier
  *
  * Usage: typedcode-verify <file.json|file.zip>... [--mode <m>] [--exam-package <f>] [--submitted-at <ISO>]
- *                          [--analysis-json <f>] [--result-json <f>]
+ *                          [--class-package <f>] [--analysis-json <f>] [--result-json <f>]
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -18,6 +18,9 @@ import {
   parseExamPackageV1,
   parseExamPackageV2,
   defaultAnalyzers,
+  readClassPackage,
+  type ClassPackage,
+  type ClassPackageWithMaterials,
   type VerificationMode,
   type Analyzer,
 } from '@typedcode/shared';
@@ -199,6 +202,29 @@ async function main(): Promise<void> {
     }
   }
 
+  // 授業の配布物の原本 (.tcclass。ADR-0715 / #1258): 提出 ZIP の教材の一覧 (attachments.json) を proof ごとに照合する。
+  // 照合は参考の表示で、valid も exit code も変えない。読めない・不正なら、渡した照合ができないので全体を失敗にする
+  // (--exam-package と同じ)。
+  const classPackagePath = flagValue(args, '--class-package');
+  let classPackage: ClassPackage | ClassPackageWithMaterials | undefined;
+  if (classPackagePath !== undefined) {
+    try {
+      const read = readClassPackage(JSON.parse(await readFile(resolve(classPackagePath), 'utf-8')));
+      if (!read.ok) {
+        // reason は shared の固定の語彙。printError は 200 字で切り詰めるので、パスを最後に置く
+        const hint = read.reason === 'newer-version' ? ' Use an up-to-date verify-cli.' : '';
+        printError(`Invalid class package (.tcclass): ${read.reason}.${hint} (${classPackagePath})`);
+        process.exitCode = 1;
+        return;
+      }
+      classPackage = read.package;
+    } catch (error) {
+      printError(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   // 位置引数はすべて検証する (#294)。入力ごとの読込・パース・拡張子の失敗は全体を落とさず、
   // summary に失敗として積んで残りの入力へ進む。1 件でも失敗なら最後に exit 1。
   // 入力 1 つの読み込み・検証・表示は verifyInput.ts (#1260。読み込みと照合は @typedcode/verifier の 1 本を通す)。
@@ -222,6 +248,7 @@ async function main(): Promise<void> {
     },
     extractSourcesDir,
     dirNamer,
+    classPackage,
     analysisBundle: analysisBundlePath !== undefined,
     aggregateBundle: aggregateBundlePath !== undefined,
   };

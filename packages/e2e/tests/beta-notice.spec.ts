@@ -127,7 +127,7 @@ test.describe('a beta build', () => {
       screens.push(screen);
       await expectNotice(page, 'https://verify.typedcode.dev/');
     });
-    expect(screens).toEqual(['verify-initial', 'verify-result']);
+    expect(screens).toEqual(['verify-initial', 'verify-result', 'verify-class-materials']);
     await expectAccessibleInBothThemes(page);
   });
 

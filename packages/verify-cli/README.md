@@ -57,6 +57,9 @@ typedcode-verify ALL_TC.zip --result-json result.json     # {filename, valid, in
 typedcode-verify ALL_TC.zip --analysis-bundle bundle.json # 授業内レビュー用の派生バンドル (ADR-0024 Tier A。学外へ共有しない)
 typedcode-verify ALL_TC.zip --aggregate-bundle agg.json   # 集計・研究用の派生バンドル (ADR-0024 Tier S。数値とカテゴリだけ)
 
+# 授業・課題の教材の一覧を配布物の原本と照合する (#1258。参考の表示で、終了コードは変えない)
+typedcode-verify ALL_TC.zip --class-package week-5.tcclass
+
 # 採点に使うソースを取り出す (proof ごとに submitted / verified / report.json を書く)
 typedcode-verify ALL_TC.zip --extract-sources graded/
 ```
@@ -68,6 +71,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--mode <full\|fast\|audit>` | 検証モード (既定 `full`)。`fast` は PoSW 反復をスキップ、`audit` は現状 `full` と同等 |
 | `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@1` / `exam-package@2` (`kind` を持つ JSON) を渡せる。`typing-proof@1` の proof には `exam-package@1` を、`typing-proof@2` の proof には `exam-package@2` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
 | `--submitted-at <ISO>` | 提出時刻。time-box (提出期間内か) を判定 |
+| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。合否も終了コードも変えない。原本が読めなければ exit 1 |
 | `--require-anchor-density` | アンカー密度が疎な proof を exit 1 にする (ADR-0016) |
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
 | `--require-signed-checkpoints` | 署名 cp が 1 件も無い proof を exit 1 にする (#296) |

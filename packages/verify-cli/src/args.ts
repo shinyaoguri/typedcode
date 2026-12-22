@@ -11,6 +11,7 @@
 export const VALUE_FLAGS = new Set([
   '--mode',
   '--exam-package',
+  '--class-package',
   '--submitted-at',
   '--analysis-json',
   '--result-json',

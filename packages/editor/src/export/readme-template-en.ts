@@ -24,6 +24,8 @@ export interface ReadmeTemplateParams {
   proofFiles: string[];
   /** 同梱した問題文 (#778。授業・課題で問題を読み込んだタブだけ)。空・省略なら節を出さない */
   problemFiles?: string[];
+  /** 同梱した教材の一覧と生成物 (#1258。授業・課題で教材のある問題のタブがあるときだけ)。空・省略なら節を出さない */
+  attachmentFiles?: string[];
   /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら typing-proof@1 と legacy を説明する */
   proofSpecs?: ReadmeProofSpec[];
 }
@@ -34,6 +36,7 @@ export function generateReadmeEn(params: ReadmeTemplateParams): string {
   const sourceFilesList = sourceFiles.map((f) => `- \`${f}\``).join('\n');
   const proofFilesList = proofFiles.map((f, i) => formatProofFileLine(f, params.proofSpecs?.[i])).join('\n');
   const problemSection = formatProblemSection(params.problemFiles ?? []);
+  const attachmentSection = formatAttachmentSection(params.attachmentFiles ?? []);
   const specs = describedProofSpecs(params.proofSpecs);
   // PoSW を持つ仕様の proof が無い ZIP (typing-proof@2 だけ) では、PoSW の説明と反復数を出さない (#1175)
   const poswSpecs = poswProofSpecs(specs);
@@ -59,7 +62,7 @@ ${sourceFilesList}
 
 ### Proof Files
 ${proofFilesList}
-${problemSection}
+${problemSection}${attachmentSection}
 ### Screenshots
 - \`screenshots/\` - Periodic screen captures
 - \`screenshots/manifest.json\` - Screenshot metadata and hash mappings
@@ -269,6 +272,20 @@ function formatProblemSection(problemFiles: readonly string[]): string {
   return `
 ### Problem Statements (not covered by the proof)
 The statements of the problems loaded in class / assignment mode. They are copies of the statements in the distributed problem file, are not part of the hash chain or the proof files, and are not read by verification.
+${list}
+`;
+}
+
+/**
+ * The section of the class attachments (#1258). Says they are self-reported, not covered by the proof, and compared with the
+ * original class package by the grader. Empty when there are none.
+ */
+function formatAttachmentSection(attachmentFiles: readonly string[]): string {
+  if (attachmentFiles.length === 0) return '';
+  const list = attachmentFiles.map((f) => `- \`${f}\``).join('\n');
+  return `
+### Class Attachments (not covered by the proof)
+\`attachments.json\` lists, for every tab of a problem with materials, the name, size and SHA-256 of each material it received and the outputs of its last run. \`outputs/<source name>/\` holds those outputs (up to 5 MiB in total; outputs that did not fit are only listed). Both are self-reported by the editor and are not part of the hash chain or the proof files. The grader compares them with the original class package (.tcclass), and the result does not change whether a proof passes. \`sourceSha256\` in the list tells whether the outputs came from a run of another version of the source than the submitted one.
 ${list}
 `;
 }

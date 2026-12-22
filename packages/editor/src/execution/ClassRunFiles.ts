@@ -11,7 +11,8 @@
  *   呼び出し側は実行しない (教材なしで走らせて、プログラムの失敗に見せない)
  * - **教材の無い問題と C / C++ 以外の言語は `none`**: 入力も `output/` も渡さない (今までどおりの実行)
  * - **生成物はタブごとに、最後に終わった実行のものだけをメモリに持つ**: 次の実行の開始・再読み込み・タブを閉じる・
- *   その問題の教材の差し替えで消える。IndexedDB にも proof にも入れない
+ *   その問題の教材の差し替えで消える。IndexedDB にも proof にも入れない。export は残っている生成物を、その実行を始めた
+ *   ときのソースと一緒に提出 ZIP の `outputs/` と一覧に入れる (`exportedRunOf`。#1258)
  *
  * 「ファイル」のボタンとダイアログ (`RunFilesButton` / `RunFilesDialog`) には、アクティブなタブの教材と生成物を見せる。
  * 教材と生成物の追加・読み込みはハッシュチェーンに記録しない。
@@ -64,14 +65,30 @@ interface KeptOutput {
   output: RunOutput;
   /** その実行に渡した教材の組 (`materialsSignature`)。問題の教材が変われば捨てる */
   signature: string;
+  /** その実行を始めたときのソース。提出 ZIP の一覧が「提出したソースとは別の版の生成物」を示すのに使う (#1258) */
+  source: string;
+}
+
+/** 走っている実行の控え (開始時に取り、生成物に付ける) */
+interface RunStart {
+  signature: string;
+  source: string;
+}
+
+/** 提出 ZIP に入れる、あるタブの最後の実行の生成物 (#1258) */
+export interface ClassRunExport {
+  /** 生成物 (`path` は `output/` から始まる) */
+  files: readonly ExecutionFile[];
+  /** その実行を始めたときのソース */
+  source: string;
 }
 
 export class ClassRunFiles {
   /** 「ファイル」のダイアログの入力は、配られた教材 (読み取り専用) */
   readonly inputKind = 'materials' as const;
   private readonly outputs = new Map<string, KeptOutput>();
-  /** 走っている実行に渡した教材の組 (開始時に控え、生成物に付ける) */
-  private readonly runSignatures = new Map<string, string>();
+  /** 走っている実行に渡した教材の組とソース (開始時に控え、生成物に付ける) */
+  private readonly runStarts = new Map<string, RunStart>();
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly deps: ClassRunFilesDeps) {}
@@ -114,12 +131,15 @@ export class ClassRunFiles {
     return material ? this.read(material) : { path, reason: 'unreadable' };
   }
 
-  /** run が始まった。そのタブの前の生成物を捨てる */
-  beginRun(tabId: string | undefined): void {
+  /**
+   * run が始まった。そのタブの前の生成物を捨てる。`source` はその run に渡したコード (実行の開始と同じ時点のエディタの
+   * 中身)。生成物がどの版のソースから出たかを、提出 ZIP の一覧に残すために控える (#1258)
+   */
+  beginRun(tabId: string | undefined, source: string): void {
     if (!tabId) return;
     this.outputs.delete(tabId);
     const tab = this.deps.getTab(tabId);
-    if (tab) this.runSignatures.set(tabId, materialsSignature(this.deps.materialsOfTab(tab)));
+    if (tab) this.runStarts.set(tabId, { signature: materialsSignature(this.deps.materialsOfTab(tab)), source });
     this.notify();
   }
 
@@ -127,10 +147,23 @@ export class ClassRunFiles {
   receiveOutput(output: ExecutionOutput, owner: { tabId: string | undefined; tabName: string | null }): void {
     const { tabId } = owner;
     if (!tabId || !this.deps.getTab(tabId)) return;
-    const signature = this.runSignatures.get(tabId);
-    if (signature === undefined) return;
-    this.outputs.set(tabId, { output: { ...output, ownerTabId: tabId, ownerTabName: owner.tabName }, signature });
+    const start = this.runStarts.get(tabId);
+    if (start === undefined) return;
+    this.outputs.set(tabId, {
+      output: { ...output, ownerTabId: tabId, ownerTabName: owner.tabName },
+      signature: start.signature,
+      source: start.source,
+    });
     this.notify();
+  }
+
+  /**
+   * 提出 ZIP に入れる、そのタブの最後に終わった実行の生成物と、その実行のソース (#1258)。実行していない・消えた
+   * (次の実行の開始・再読み込み・教材の差し替え) なら null。生成物が 0 個の実行も、ファイルの無い控えとして返す
+   */
+  exportedRunOf(tabId: string): ClassRunExport | null {
+    const kept = this.outputs.get(tabId);
+    return kept ? { files: kept.output.files, source: kept.source } : null;
   }
 
   /**
@@ -142,8 +175,8 @@ export class ClassRunFiles {
       const tab = this.deps.getTab(tabId);
       if (!tab || materialsSignature(this.deps.materialsOfTab(tab)) !== kept.signature) this.outputs.delete(tabId);
     }
-    for (const tabId of this.runSignatures.keys()) {
-      if (!this.deps.getTab(tabId)) this.runSignatures.delete(tabId);
+    for (const tabId of this.runStarts.keys()) {
+      if (!this.deps.getTab(tabId)) this.runStarts.delete(tabId);
     }
     this.notify();
   }

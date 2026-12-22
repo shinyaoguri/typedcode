@@ -142,6 +142,7 @@ describe('screenshots of a submission read by the worker (#1264)', () => {
       unreadable: [],
       paths: [],
       files: [],
+      classAttachments: [],
     };
 
     expect(screenshotsOfReading(reading, undefined)).toEqual([]);
@@ -175,6 +176,7 @@ describe('screenshots of a submission read by the worker (#1264)', () => {
       unreadable: [],
       paths: ['main_proof.json'],
       files: [],
+      classAttachments: [],
       screenshots: { checks: [{ filename: 'a.webp', imageHash: 'h', status: 'tampered' }], images: [] },
     };
 

@@ -999,8 +999,28 @@
   word-break: break-word;
 }
 
-/* 試験束縛カード (ADR-0006) の「問題パッケージを読み込む」ボタン */
-.exam-load-btn {
+/* 授業の教材の照合のカード (#1258。ClassMaterialsCard.ts) */
+.class-materials-note {
+  margin: 4px 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.class-materials-note.text-warning {
+  color: var(--badge-warning-text);
+}
+
+.class-materials-names ul {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 原本を渡すボタン: 試験束縛カード (ADR-0006) の問題パッケージと、授業の教材の照合のカードの配布物 */
+.package-load-btn {
   padding: 6px 12px;
   font-size: 0.8rem;
   border: 1px solid var(--accent-primary);
@@ -1010,6 +1030,6 @@
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
-.exam-load-btn:hover {
+.package-load-btn:hover {
   background-color: var(--bg-hover);
 }
