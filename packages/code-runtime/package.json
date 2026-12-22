@@ -21,6 +21,7 @@
     "./javascript": "./src/executors/javascript/JavaScriptExecutor.ts",
     "./typescript": "./src/executors/typescript/TypeScriptExecutor.ts",
     "./python": "./src/executors/python/PythonExecutor.ts",
+    "./p5": "./src/executors/p5/P5Executor.ts",
     "./python/protocol": "./src/executors/python/pythonRunnerProtocol.ts",
     "./vite": "./vite.ts"
   },
@@ -35,6 +36,7 @@
     "@wasmer/sdk": "^0.19.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "p5": "1.11.10",
     "vite-plugin-wasm": "^3.6.0"
   },
   "peerDependencies": {

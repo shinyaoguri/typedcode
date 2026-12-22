@@ -6,16 +6,21 @@
 import { LANGUAGE_FILE_EXTENSIONS } from '@typedcode/shared';
 
 /** 言語ID */
-export type LanguageId = 'c' | 'cpp' | 'javascript' | 'typescript' | 'python' | 'html' | 'css' | 'plaintext';
+export type LanguageId = 'c' | 'cpp' | 'javascript' | 'typescript' | 'python' | 'p5js' | 'html' | 'css' | 'plaintext';
+
+/** p5.js のスケッチの言語 ID (#1295)。選べるのは自由利用だけ (`ModeCapabilities.sketch`) */
+export const SKETCH_LANGUAGE = 'p5js' satisfies LanguageId;
 
 /** 言語定義 */
 export interface LanguageDefinition {
-  /** 言語ID (Monaco/内部で使用) */
+  /** 言語ID (内部と証明で使用。Monaco の言語は `monacoLanguageOf`) */
   id: LanguageId;
   /** 表示名 */
   displayName: string;
   /** ファイル拡張子 (ドットなし) */
   fileExtension: string;
+  /** Monaco の言語 ID (省略すると `id` と同じ) */
+  monacoLanguage?: string;
   /** コード実行が可能か */
   executable: boolean;
   /** ランタイム表示名 (実行可能な言語のみ) */
@@ -80,6 +85,16 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
     selectable: true,
   },
   {
+    id: SKETCH_LANGUAGE,
+    displayName: 'p5.js',
+    fileExtension: LANGUAGE_FILE_EXTENSIONS.p5js,
+    monacoLanguage: 'javascript',
+    executable: true,
+    runtimeName: 'p5.js',
+    hasSvgIcon: true,
+    selectable: true,
+  },
+  {
     id: 'html',
     displayName: 'HTML',
     fileExtension: LANGUAGE_FILE_EXTENSIONS.html,
@@ -108,6 +123,11 @@ export const SUPPORTED_LANGUAGES: readonly LanguageDefinition[] = [
 /** 言語IDから定義を取得 */
 export function getLanguageDefinition(id: string): LanguageDefinition | undefined {
   return SUPPORTED_LANGUAGES.find((lang) => lang.id === id);
+}
+
+/** タブの言語に使う Monaco の言語 ID。定義に無い言語は ID のまま渡す (Monaco が平文として扱う) */
+export function monacoLanguageOf(id: string): string {
+  return getLanguageDefinition(id)?.monacoLanguage ?? id;
 }
 
 /** ファイル拡張子マッピング (後方互換性のため) */

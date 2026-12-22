@@ -304,6 +304,16 @@
           </div>
           <div class="terminal-content">
             <div id="xterm-container"></div>
+            <!-- p5.js の描画 (#1295)。描いている間だけ DrawingPanel が見せる。iframe は run ごとに作り直す -->
+            <section id="drawing-panel" data-drawing-state="idle" data-i18n-aria="terminal.drawing" aria-label="Drawing" hidden>
+              <div class="drawing-header">
+                <span data-i18n="terminal.drawing">Drawing</span>
+                <button type="button" class="terminal-control-btn" data-action="close" data-i18n-title="terminal.closeDrawing" title="Stop and close the drawing">
+                  <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="drawing-stage" data-role="stage"></div>
+            </section>
           </div>
         </div>
       </main>
@@ -343,6 +353,8 @@
             <option value="javascript">JavaScript</option>
             <option value="typescript">TypeScript</option>
             <option value="python">Python</option>
+            <!-- 自由利用のタブでだけ examLanguageGuard が選べるようにする (#1295)。タブの無い画面では出さない -->
+            <option value="p5js" disabled hidden>p5.js</option>
             <option value="html">HTML</option>
             <option value="css">CSS</option>
             <option value="plaintext">Plain Text</option>

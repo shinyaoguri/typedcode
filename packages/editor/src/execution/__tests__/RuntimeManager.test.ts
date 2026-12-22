@@ -54,3 +54,12 @@ describe('RuntimeManager (#617)', () => {
     expect(runtime.getStatus('c')).toBe('not-ready');
   });
 });
+
+describe('RuntimeManager with p5.js (#1295)', () => {
+  it('is ready without a download and describes its own runtime', () => {
+    const runtime = new RuntimeManager();
+    runtime.updateIndicator('p5js');
+    expect(indicator().getAttribute('data-runtime-state')).toBe('ready');
+    expect(runtime.getLanguageDescription('p5js')).toEqual(['terminal.p5Runtime']);
+  });
+});

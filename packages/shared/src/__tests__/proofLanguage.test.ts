@@ -7,14 +7,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { KNOWN_LANGUAGES } from '../fileProcessing/languageDetection.js';
-import { normalizeProofLanguage, UNKNOWN_LANGUAGE } from '../fileProcessing/proofLanguage.js';
+import { normalizeProofLanguage, proofLanguageLabel, UNKNOWN_LANGUAGE } from '../fileProcessing/proofLanguage.js';
 
 /**
  * エディタが実際に吐きうる言語 ID (`packages/editor/src/config/SupportedLanguages.ts` の
  * `LanguageId`)。allowlist がこれを取りこぼすと正当な proof の表示が壊れるので、
  * editor 側の集合を写して固定する。
  */
-const EDITOR_LANGUAGE_IDS = ['c', 'cpp', 'javascript', 'typescript', 'python', 'html', 'css', 'plaintext'];
+const EDITOR_LANGUAGE_IDS = ['c', 'cpp', 'javascript', 'typescript', 'python', 'p5js', 'html', 'css', 'plaintext'];
 
 describe('normalizeProofLanguage', () => {
   it('passes through a known language', () => {
@@ -65,5 +65,16 @@ describe('normalizeProofLanguage', () => {
   it('is idempotent so it can run at both the ingest point and the display boundary', () => {
     expect(normalizeProofLanguage(normalizeProofLanguage('ts hidden'))).toBe(UNKNOWN_LANGUAGE);
     expect(normalizeProofLanguage(UNKNOWN_LANGUAGE)).toBe(UNKNOWN_LANGUAGE);
+  });
+});
+
+describe('proofLanguageLabel', () => {
+  it('names p5js as p5.js and leaves every other language id as it is', () => {
+    expect(['p5js', 'c', 'javascript', UNKNOWN_LANGUAGE].map(proofLanguageLabel)).toEqual([
+      'p5.js',
+      'c',
+      'javascript',
+      'unknown',
+    ]);
   });
 });

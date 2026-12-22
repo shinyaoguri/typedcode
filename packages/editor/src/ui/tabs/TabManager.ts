@@ -89,6 +89,7 @@ import { CheckpointReceiptRecorder } from '../../services/CheckpointReceiptRecor
 import { isStorageFullError } from '../../services/StorageCapacityProbe.js';
 import { SigningTokenRetry } from '../../services/SigningTokenRetry.js';
 import { debugLog } from '../../utils/logger.js';
+import { monacoLanguageOf } from '../../config/SupportedLanguages.js';
 import { TAB_CREATE_VERIFICATION_BUDGET_MS } from '../../config/timeouts.js';
 import { EXAM_ATTESTATION_ACTION, buildExamHumanAttestation } from './humanAttestation.js';
 import { createPoswWorker } from '../../workers/createPoswWorker.js';
@@ -658,6 +659,15 @@ export class TabManager {
   }
 
   /**
+   * タブを閉じる直前に呼ぶコールバックを設定 (タブがまだあるうちに、そのタブの実行の結果を記録するため。#1295)
+   */
+  private onTabClosingCallback: ((tabId: string) => void) | null = null;
+
+  setOnTabClosing(callback: (tabId: string) => void): void {
+    this.onTabClosingCallback = callback;
+  }
+
+  /**
    * タブが存在するかどうか
    */
   hasAnyTabs(): boolean {
@@ -813,7 +823,7 @@ export class TabManager {
     }
 
     // Monacoモデルを作成
-    const model = monaco.editor.createModel(content, language);
+    const model = monaco.editor.createModel(content, monacoLanguageOf(language));
 
     const tab: TabState = {
       id,
@@ -1274,6 +1284,7 @@ export class TabManager {
     }
     const tab = this.tabs.get(tabId);
     if (!tab) return false;
+    this.onTabClosingCallback?.(tabId);
 
     // 閉じたタブとして残す内容は、モデルを破棄する前に読む (#317。閉じた後に編集は来ない)
     const content = tab.model.getValue();
@@ -1461,6 +1472,7 @@ export class TabManager {
    */
   async closeAllTabs(): Promise<void> {
     const closedTabs = Array.from(this.tabs.values());
+    for (const tab of closedTabs) this.onTabClosingCallback?.(tab.id);
     // 閉じたタブとして残す内容は、モデルを破棄する前に読む (#317)
     const contents = new Map(closedTabs.map((tab) => [tab.id, tab.model.getValue()] as const));
 
@@ -1529,7 +1541,7 @@ export class TabManager {
     }
 
     // モデルを作成
-    const model = monaco.editor.createModel(content, language);
+    const model = monaco.editor.createModel(content, monacoLanguageOf(language));
 
     const tab: TabState = {
       id,
@@ -1592,7 +1604,7 @@ export class TabManager {
     this.editor.setModel(tab.model);
 
     // 言語を設定（モデル作成時に設定されているが、念のため）
-    monaco.editor.setModelLanguage(tab.model, tab.language);
+    monaco.editor.setModelLanguage(tab.model, monacoLanguageOf(tab.language));
 
     // コールバックを呼び出し
     if (this.onTabChangeCallback) {
@@ -1637,7 +1649,7 @@ export class TabManager {
     if (this.languageGuard && !this.languageGuard(tab, language)) return false;
 
     tab.language = language;
-    monaco.editor.setModelLanguage(tab.model, language);
+    monaco.editor.setModelLanguage(tab.model, monacoLanguageOf(language));
 
     if (this.onTabUpdateCallback) {
       this.onTabUpdateCallback(tab);
@@ -2366,7 +2378,7 @@ export class TabManager {
       typingProof.checkpoints,
       isTrimmedRecord(chain.gap, restored.unprovenContents)
     );
-    const model = monaco.editor.createModel(restored.content, source.language);
+    const model = monaco.editor.createModel(restored.content, monacoLanguageOf(source.language));
 
     return {
       id,
@@ -2493,7 +2505,7 @@ export class TabManager {
         serializedTab.content,
         serializedTab.proofState?.events ?? []
       );
-      const model = monaco.editor.createModel(restored.content, serializedTab.language);
+      const model = monaco.editor.createModel(restored.content, monacoLanguageOf(serializedTab.language));
 
       const tab: TabState = {
         id,

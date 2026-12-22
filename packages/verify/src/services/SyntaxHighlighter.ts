@@ -52,6 +52,7 @@ hljs.registerLanguage('sql', sql);
 
 // 言語エイリアス（FileProcessor の言語名との対応）
 const languageAliases: Record<string, string> = {
+  p5js: 'javascript', // p5.js のスケッチ (#1295)
   csharp: 'cpp', // 近い構文
   kotlin: 'java', // 近い構文
   swift: 'typescript', // 近い構文

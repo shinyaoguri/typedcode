@@ -38,6 +38,7 @@ describe('capabilitiesWithSeb', () => {
         promptScreenShareAtStart: false,
         fullscreenTracking: false,
         fullscreenBanner: false,
+        sketch: false,
       };
       expect(capabilitiesWithSeb(caps, 'inside')).toEqual(expected);
     }
@@ -46,6 +47,11 @@ describe('capabilitiesWithSeb', () => {
   it.each(['off', 'outside'] as const)('keeps the capabilities as they are when the SEB mode is %s', (sebMode) => {
     const caps = capabilitiesFor('exam');
     expect(capabilitiesWithSeb(caps, sebMode)).toBe(caps);
+  });
+
+  it('drops only the p5.js sketches (#1295) when casual is opened inside SEB', () => {
+    const caps = capabilitiesFor('casual');
+    expect(capabilitiesWithSeb(caps, 'off', true)).toEqual({ ...caps, sketch: false });
   });
 });
 

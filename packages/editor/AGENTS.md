@@ -55,6 +55,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 
 - C の複数ソースの実行 (#713) の start / result は入口のタブにだけ記録し、集合はタブの ID で持つ
 - 授業の教材 (ADR-0715 / #1257) はタブの ID から問題を引き、実行のたびに IndexedDB から読んで SHA-256 を確かめる
+- p5.js のスケッチは自分では終わらないので、画面から消える操作のすべてで止める (#1295 / ADR-0706)
 
 実行器・コントローラ・ターミナルの罠は `@typedcode/code-runtime` にある ([AGENTS.md](../code-runtime/AGENTS.md) にある見出しの本文は [その罠](../code-runtime/docs/pitfalls/code-execution.md))。HTML プレビューの罠は #953 で撤去とともに外した。
 
@@ -80,6 +81,7 @@ E2E (`packages/e2e`) は editor の UI 状態を、翻訳テキストや CSS ク
 - beforeunload は「確認」と「状態保存」を別のフラグで分ける (#445)
 - 作業スペースへ移る前に、記録の計算を待ち、IndexedDB と sessionStorage の両方の保存を確かめる (#646 / ADR-0062)
 - 授業の教材は、作業スペースへ移る前に移動先の IndexedDB へ書き終え、sessionStorage には対応だけを渡す (#1257 / ADR-0715)
+- p5.js は自由利用だけの言語で、能力 `ModeCapabilities.sketch` で決める (#1295 / ADR-0706)
 - `SingleInstanceGuard` の判定は Web Locks で、時間に依存させない (#494)
 - `SingleInstanceGuard` はページを離れるとき (`pagehide`) にだけ破棄する (#483)
 - スクリーンショットは「チェーンに記録できるときだけ」保存し (#503)、ZIP には書き出した証明が記録した画像だけを入れる (#1181)
