@@ -835,7 +835,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 ## 5. 保存形式
 
 ### 5.1. ローカルストレージ (実行中)
-- **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)
+- **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)。ここに無い、今のセッションの開いているタブは、復元のときに IndexedDB の行から末尾に足す (#1270)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]` / 教材の対応 `typedcode-class-problem-materials[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
 - **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
@@ -866,7 +866,7 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 
 | 操作 | IndexedDB に起きること |
 |---|---|
-| タブを閉じる (最後の 1 本を含む) | tabs 行に `archived: true` と `archivedAt` (epoch ms) を付けて残す。events・位置 (`tabProgress`) も残す。書き込みは 1 つの transaction (メモリ上の確定したチェーンのうち未保存のイベントの add・tabs 行の put・位置の put)。失敗・中断なら何も変わらず、閉じる前の行と events が残る。スクリーンショットは消さない |
+| タブを閉じる (最後の 1 本を含む) | tabs 行に `archived: true` と `archivedAt` (epoch ms) を付けて残す。events・位置 (`tabProgress`) も残す。書き込みは 1 つの transaction (メモリ上の確定したチェーンのうち未保存のイベントの add・tabs 行の put・位置の put)。失敗・中断なら何も変わらず、閉じる前の行と events が残り、次の起動で開いているタブとして戻る (#1270)。スクリーンショットは消さない |
 | テンプレートを取り込む | 取り込む前の全タブを上と同じく閉じたタブにする |
 | 復旧ダイアログで「新規」→「前のファイルを残す」(既定) | 前のセッションの開いているタブを 1 つの transaction で閉じたタブにする。events・スクリーンショットは残す |
 | 復旧ダイアログで「新規」→「完全に削除する」 | 全ストアを消す (`clearSession`。従来の「新規」と同じ) |

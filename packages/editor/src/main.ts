@@ -93,6 +93,7 @@ import '@xterm/xterm/css/xterm.css';
 
 // モジュールのインポート
 import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
+import { DARK_MONACO_THEME, defineMonacoThemes } from './editor/monacoThemes.js';
 import { WindowTracker } from './tracking/WindowTracker.js';
 import { VisibilityTracker } from './tracking/VisibilityTracker.js';
 import { NetworkTracker } from './tracking/NetworkTracker.js';
@@ -241,6 +242,7 @@ if (sebMode === 'outside') showSebOutsideNotice();
 
 // Monaco Editor の Worker 設定
 configureMonacoWorkers();
+defineMonacoThemes(monaco.editor);
 
 /**
  * IndexedDB同期状態のUIを更新
@@ -281,7 +283,7 @@ if (!editorContainer) {
 const editor: MonacoEditor = monaco.editor.create(editorContainer, {
   value: '',
   language: 'c',
-  theme: 'vs-dark',
+  theme: DARK_MONACO_THEME,
   automaticLayout: true,
   minimap: { enabled: true },
   fontSize: 14,

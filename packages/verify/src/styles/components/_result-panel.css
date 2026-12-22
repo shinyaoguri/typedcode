@@ -249,22 +249,22 @@
 
 .result-card-badge.success {
   background-color: rgba(76, 175, 80, 0.15);
-  color: var(--accent-success);
+  color: var(--badge-success-text);
 }
 
 .result-card-badge.warning {
   background-color: rgba(255, 193, 7, 0.15);
-  color: var(--accent-warning);
+  color: var(--badge-warning-text);
 }
 
 .result-card-badge.error {
   background-color: rgba(244, 67, 54, 0.15);
-  color: var(--accent-danger);
+  color: var(--badge-error-text);
 }
 
 .result-card-badge.pending {
   background-color: rgba(158, 158, 158, 0.15);
-  color: var(--text-tertiary);
+  color: var(--badge-pending-text);
 }
 
 .result-card-toggle {
@@ -351,7 +351,7 @@
 
 .result-stat-label {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #971: 文字のコントラスト 4.5:1 のため */
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -1008,10 +1008,7 @@
 }
 
 .class-materials-note.text-warning {
-  color: var(--warning-color);
-}
-:root[data-theme="light"] .class-materials-note.text-warning {
-  color: #8f5a00; /* 文字のコントラスト 4.5:1 のため */
+  color: var(--badge-warning-text);
 }
 
 .class-materials-names ul {
@@ -1029,12 +1026,9 @@
   border: 1px solid var(--accent-primary);
   border-radius: 4px;
   background-color: transparent;
-  color: #ff8a65; /* hover の地でも、文字のコントラスト 4.5:1 のため */
+  color: var(--card-link-text);
   cursor: pointer;
   transition: background-color 0.15s ease;
-}
-:root[data-theme="light"] .package-load-btn {
-  color: #b0320b; /* 〃 */
 }
 .package-load-btn:hover {
   background-color: var(--bg-hover);

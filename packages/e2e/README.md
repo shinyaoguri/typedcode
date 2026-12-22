@@ -221,7 +221,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 | ファイル | 検証内容 |
 |---|---|
-| a11y-axe.spec.ts | 対象画面に axe をかけ、既知違反の基準 (`tests/helpers/a11yBaseline.ts`) に無い違反が出たら落ちる。負の対照: About の閉じるボタンの aria-label・ダイアログの role を外すと新しい違反として拾う |
+| a11y-axe.spec.ts | 明暗の両方のテーマで対象画面に axe をかけ、既知違反の基準 (`tests/helpers/a11yBaseline.ts`) に無い違反が出たら落ちる。負の対照: About の閉じるボタンの aria-label・ダイアログの role を外すと新しい違反として拾う。巡回が通らない状態 (モードごとのステータスバーの保存・実行環境の状態と、検証 Web の結果カード) は、文字のコントラストだけを測る (#971) |
 | i18n-leak.spec.ts | 対象画面を ja / en で巡り、翻訳キーの名前 (`statusBar.events` など) が表示テキスト・aria-label・title に出ていない、I18nService の「翻訳が無い」警告が出ていない。負の対照: キーの形の文字列を拾い、ファイル名・URL は拾わない |
 | layout-overflow.spec.ts | 768×1024 / 480×800 (viewport.spec.ts と同じ) で対象画面を巡り、文書の横スクロール・画面の左右で切られる要素・画面に収まらないダイアログが無い。負の対照: 画面より大きいダイアログと横長の要素を拾い、内部スクロールの箱の中身は拾わない |
 | beta-notice.spec.ts | beta の版では editor (練習・各作業スペース・`/seb/`)・検証 Web・`/author` に印と注意書きと安定版へのリンク (`/seb/` ではリンクなし) が見えていて、1280 / 768 / 480 の幅ではみ出さず隠れず、明暗の両テーマで axe の違反が無い (#1103)。正式版と版の指定の無いビルドでは要素が無い。版は `tests/helpers/buildVersion.ts` がページの中で差し替える (版ごとの本番ビルドは作らない) |
@@ -232,6 +232,9 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
   セルフレビュー・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートのダイアログ、検証 Web の初期表示と結果表示
   (verify-cli の fixture の `valid.json` を入れる)、授業の教材の照合のカード (同じ proof で組んだ授業の提出 ZIP と `.tcclass` を入れる)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
   Turnstile や Wasmer に届く CI と届かない手元とで画面を揃える
+- **テーマと、巡回が通らない状態** (#971): axe は明暗の両方のテーマで巡る (OS の配色の設定で選ぶ)。ステータスバーの保存・実行環境の状態
+  (`tests/helpers/statusbarStates.ts`。帯の色が変わるモードごと) と、検証 Web の結果カードは、文字のコントラスト (`scanContrast`) だけを別に測る。
+  axe は、ほかの要素と重なる・箱の外に隠れた文字を違反にせず測らない (incomplete) ので、測れたことも確かめる
 - **axe の基準**: 違反は「rule id + 対象のセレクタ」と出てよい画面で記録し、直す Issue の番号を `issue` に書く。
   rule の無効化や impact の足切りで緑にしない。基準にあって出なくなった違反は落とさず、annotation `a11y-resolved` で知らせる
   (行を消す合図)。基準を作り直すときは `A11Y_DUMP=<ファイル> npx playwright test tests/a11y-axe.spec.ts` で
