@@ -152,8 +152,16 @@ export const ClassProblemStore = {
    * (結び付けを書けなかったもの) だけ、問題文と同じくファイル名で引く
    */
   materialsOfTab(tab: { id: string; filename: string }): StoredClassMaterial[] {
-    const problemId = ClassProblemStore.problemIdOfTab(tab.id) ?? ClassProblemStore.get(tab.filename)?.problemId;
+    const problemId = ClassProblemStore.problemOfTab(tab);
     return problemId ? ClassProblemStore.materialsOf(problemId) : [];
+  },
+
+  /**
+   * タブの問題 ID (無ければ null)。教材と同じ引き方: 結び付けたタブは ID で、結び付けの無いタブだけファイル名で引く。
+   * 提出 ZIP の教材の一覧 (#1258) が、教材と同じ問題を名乗るために使う
+   */
+  problemOfTab(tab: { id: string; filename: string }): string | null {
+    return ClassProblemStore.problemIdOfTab(tab.id) ?? ClassProblemStore.get(tab.filename)?.problemId ?? null;
   },
 
   /** すべて消す (テスト/明示クリア用。通常の解除は設定メニューのリセットに委ねる) */

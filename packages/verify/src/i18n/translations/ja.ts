@@ -468,6 +468,56 @@ export const ja: VerifyTranslationKeys = {
     kindUnverifiedInternalPaste: '内部ペースト (出所を確認できない)',
   },
 
+  classMaterials: {
+    title: '授業の教材の照合 (参考)',
+    load: '配布物 (.tcclass) を読み込む',
+    howTo:
+      '配布した .tcclass を読み込むと、提出物の教材の一覧 (attachments.json) を原本と照合します。結果は、同じ提出物の証明すべてに付きます。',
+    unavailable:
+      'この開き方では、教材の一覧を読まないため照合できません。提出物の ZIP をそのまま開くと照合できます (フォルダから開いた証明が当たります)。',
+    badgeNotCompared: '未照合',
+    badgeUnavailable: '照合できません',
+    problem: '問題 (自己申告)',
+    codes: {
+      match: '一致',
+      mismatch: '不一致',
+      unlisted: '一覧に無い',
+      'problem-mismatch': '問題が合わない',
+      'not-applicable': '対象外',
+      unidentified: '問題が不明',
+    },
+    descriptions: {
+      match: '一覧の教材は、すべて原本と一致します。',
+      mismatch: '一覧の教材が、原本と違います。',
+      unlisted: '原本のこの問題には教材がありますが、提出物の一覧にこの証明の分がありません。',
+      'problem-mismatch': '一覧の問題が、証明の中の雛形の記録と違うか、読み込んだ配布物にありません。',
+      'not-applicable': 'この問題には教材がありません。',
+      unidentified: '一覧にも証明の中の雛形の記録にも、配布物の問題がありません。',
+    },
+    listings: {
+      'not-listed': 'attachments.json に、この証明が載っていません。',
+      'no-list': 'この証明と同じ場所に attachments.json がありません。',
+      'invalid-list': 'attachments.json を読めません。',
+    },
+    differences: {
+      missing: '原本にあって、一覧に無い教材',
+      extra: '一覧にあって、原本に無い教材',
+      changed: '大きさか SHA-256 が原本と違う教材',
+    },
+    outputs: '生成物',
+    outputStatuses: {
+      none: 'なし',
+      included: '提出物に入っています',
+      omitted: '提出物に入っていません',
+    },
+    amount: '${count} 個、${bytes} バイト',
+    more: '他 ${count} 個',
+    omitted: '生成物の合計が上限を超えたため、提出物に入れていません。一覧に名前と大きさだけが残っています。',
+    otherSource: 'この生成物は、提出したソースとは別の版のものです。',
+    advisory:
+      '一覧と生成物は学生のエディタの自己申告で、証明の対象外です。照合は参考の表示で、検証の結果を変えません。一致しても、その教材で実行した証明にはなりません。',
+  },
+
   receipts: {
     title: '署名チェックポイントの受領',
     valueNotRecorded: 'この版では記録しない',
@@ -739,6 +789,8 @@ export const ja: VerifyTranslationKeys = {
     folderSyncFailed: 'フォルダを読み取れないため変更を反映していません (読み込み済みの結果はそのまま)',
     browserNotSupported: 'File System Access API は Chrome / Edge でのみ利用可能です',
     browserNotSupportedDesc: '代わりにファイル選択またはドラッグ＆ドロップをご利用ください',
+    classInvalidPackage: '配布物 (.tcclass) を読めません。壊れているか、授業の配布物ではありません',
+    classPackageNewerFormat: 'この配布物 (.tcclass) は、この検証器より新しい形式です。新しい版の検証器を使ってください',
     examInvalidPackage: '問題パッケージ (.tcexam / exam-package@1) が不正です',
     examPackageNewerFormat:
       'この問題パッケージはこの検証器が対応するより新しい形式です。最新の検証器を使ってください。',

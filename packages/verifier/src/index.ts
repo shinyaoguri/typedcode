@@ -13,7 +13,7 @@ export { verifySubmission } from './submission.js';
 export { officialTrustSnapshot } from './trust.js';
 export { VERIFIER_RESULT_SCHEMA, REGISTERED_SPECS } from './types.js';
 // 読み終わった提出物は `readSubmission` だけが作る。class は型としてだけ出す
-export type { SubmissionContainer, SubmissionProof } from './readSubmission.js';
+export type { SubmissionClassAttachments, SubmissionContainer, SubmissionProof } from './readSubmission.js';
 export type {
   VerifyOptions,
   TrustSnapshot,

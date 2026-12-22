@@ -9,7 +9,7 @@ import {
   type RecordedOperations,
 } from '@typedcode/shared';
 import { listProofEntries, type EditorApp } from './app.js';
-import type { CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
+import type { CliResultEntry, CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
 
 /**
  * 検証 Web (`packages/verify`) を Playwright から駆動するページオブジェクト。
@@ -64,6 +64,41 @@ export interface VerifySpecInfo {
   languageHistory: Array<{ sequence: number; language: string }>;
   /** `unavailable` = 規則に合わず導けなかった / `empty` = 記録が 0 件 / null = 通常 */
   historyState: string | null;
+}
+
+/**
+ * 結果パネルの「授業の教材の照合」カードの状態契約 (`#card-class-materials` の `data-*`。#1258)。カードを出していなければ `state` は null。
+ * `compared` 以外では `code` から下が空
+ */
+export interface VerifyClassMaterials {
+  state: string | null;
+  code: string | null;
+  listing: string | null;
+  missing: string[];
+  extra: string[];
+  changed: string[];
+  /** 生成物。一覧にこの proof が載っていなければ null。`files` は画面に並べた名前 (多ければ先頭だけ) */
+  outputs: { status: string; source: string; files: string[] } | null;
+}
+
+/** verify-cli の `--result-json` の `classMaterials` を、カードの状態契約と同じ形にする (#1258) */
+export function classMaterialsFromCli(check: CliResultEntry['classMaterials']): VerifyClassMaterials {
+  if (!check) throw new Error('verify-cli returned no classMaterials (--class-package was not given?)');
+  const { missing = [], extra = [], changed = [] } = check.differences ?? {};
+  const outputs = check.outputs && {
+    status: check.outputs.status,
+    source: check.outputs.source,
+    files: check.outputs.files.map((file) => file.path),
+  };
+  return {
+    state: 'compared',
+    code: check.code,
+    listing: check.listing,
+    missing,
+    extra,
+    changed,
+    outputs: outputs ?? null,
+  };
 }
 
 /**
@@ -755,6 +790,38 @@ export class VerifyWebApp {
     const chooser = this.page.waitForEvent('filechooser');
     await this.page.locator('#exam-load-btn').click({ timeout: 10_000 });
     await (await chooser).setFiles(packagePath);
+  }
+
+  /**
+   * 表示中のタブの提出物に、授業の配布物の原本 (`.tcclass`) を渡す (#1258)。教材の照合のカードの `#class-materials-load-btn` を押す
+   * (カードは最初から開いている)。渡し方は `loadExamPackage` と同じ。再検証はしないので、結果は `classMaterials()` を poll して待つ。
+   */
+  async loadClassPackage(packagePath: string): Promise<void> {
+    const chooser = this.page.waitForEvent('filechooser');
+    await this.page.locator('#class-materials-load-btn').click({ timeout: 10_000 });
+    await (await chooser).setFiles(packagePath);
+  }
+
+  /** いま開いている結果の「授業の教材の照合」カード (`#card-class-materials`。#1258)。`readVerdict` などでファイルを選んだ後に読む。 */
+  async classMaterials(): Promise<VerifyClassMaterials> {
+    return this.page.locator('#card-class-materials').evaluate((card) => {
+      const names = (selector: string) =>
+        [...card.querySelectorAll(`${selector} code`)].map((name) => name.textContent ?? '');
+      const outputs = card.querySelector<HTMLElement>('#class-materials-outputs');
+      return {
+        state: card.getAttribute('data-state'),
+        code: card.getAttribute('data-code'),
+        listing: card.getAttribute('data-listing'),
+        missing: names('[data-difference="missing"]'),
+        extra: names('[data-difference="extra"]'),
+        changed: names('[data-difference="changed"]'),
+        outputs: outputs && {
+          status: outputs.dataset.outputs ?? '',
+          source: outputs.dataset.source ?? '',
+          files: names('#class-materials-outputs'),
+        },
+      };
+    });
   }
 
   /** ステータスバーの集約 (失敗を含むときだけ押せる) を押す。失敗した proof のタブが開く。 */

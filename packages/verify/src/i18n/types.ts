@@ -495,6 +495,55 @@ export interface VerifyTranslationKeys {
     kindUnverifiedInternalPaste: string;
   };
 
+  // 授業の教材の照合 (ADR-0715 / #1258)。値の名前は shared の `ClassAttachmentCheck` のコードそのもの
+  classMaterials: {
+    title: string;
+    load: string;
+    howTo: string;
+    unavailable: string;
+    badgeNotCompared: string;
+    badgeUnavailable: string;
+    problem: string;
+    codes: {
+      match: string;
+      mismatch: string;
+      unlisted: string;
+      'problem-mismatch': string;
+      'not-applicable': string;
+      unidentified: string;
+    };
+    descriptions: {
+      match: string;
+      mismatch: string;
+      unlisted: string;
+      'problem-mismatch': string;
+      'not-applicable': string;
+      unidentified: string;
+    };
+    /** `unlisted` の理由 */
+    listings: {
+      'not-listed': string;
+      'no-list': string;
+      'invalid-list': string;
+    };
+    differences: {
+      missing: string;
+      extra: string;
+      changed: string;
+    };
+    outputs: string;
+    outputStatuses: {
+      none: string;
+      included: string;
+      omitted: string;
+    };
+    amount: string;
+    more: string;
+    omitted: string;
+    otherSource: string;
+    advisory: string;
+  };
+
   // 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147)。「A の発行より後、B の発行より前」とだけ書き、理由は書かない
   receipts: {
     title: string;
@@ -723,6 +772,8 @@ export interface VerifyTranslationKeys {
     folderSyncFailed: string;
     browserNotSupported: string;
     browserNotSupportedDesc: string;
+    classInvalidPackage: string;
+    classPackageNewerFormat: string;
     examInvalidPackage: string;
     examPackageNewerFormat: string;
     examPackageUnsupportedFormat: string;

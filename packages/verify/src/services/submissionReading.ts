@@ -15,6 +15,7 @@
 import { MAX_ZIP_TOTAL_UNCOMPRESSED, loadZipWithinLimits } from '@typedcode/shared';
 import type { ScreenshotEntryCheck, SubmissionReport } from '@typedcode/shared';
 import type {
+  SubmissionClassAttachments,
   SubmissionContainer,
   SubmissionReadErrorCode,
   SubmissionReadLimits,
@@ -51,6 +52,8 @@ export interface ReadableSubmissionReading {
   files: SubmissionReadingFile[];
   /** 同梱ソースの照合 (verifier)。JSON 単体には無い */
   report?: SubmissionReport;
+  /** 授業の一覧 (`attachments.json`。verifier の `container.classAttachments`。#1258)。JSON 単体は空 */
+  classAttachments: SubmissionClassAttachments[];
   /**
    * 画像の照合 (verifier の画像ごとの判定。manifest の順) と、照合した画像の本体 (`filename` → バイト列)。JSON 単体には無い。
    * 画像の一覧 (manifest) が無ければ `checks` は空
@@ -197,6 +200,7 @@ export async function readSubmissionInput(
       unreadable: container.unreadable.map(({ path, code }) => ({ path, code })),
       paths: read.paths,
       files: read.files,
+      classAttachments: container.classAttachments.map(({ path, manifest }) => ({ path, manifest })),
       ...(report ? { report } : {}),
       ...(screenshots ? { screenshots: { checks: screenshots.checks, images } } : {}),
     },
