@@ -87,6 +87,16 @@ const VALID = JSON.parse(readFileSync(join(PROOFS, 'valid.json'), 'utf-8')) as R
 export const validProof = (filename: string, overrides: Record<string, unknown> = {}): string =>
   JSON.stringify({ ...VALID, filename, ...overrides });
 
+/** legacy 1.2.0 の証明が必ず持つ欄 (`events` は `proof` の中)。`version` を欠くと版を、ほかを欠くと構造を理由に、検査しない */
+export const REQUIRED_FIELDS = ['version', 'typingProofHash', 'typingProofData', 'content', 'events'] as const;
+
+/** 必須の欄を 1 つだけ欠く、ほかは有効な proof (#1312) */
+export function validProofWithout(filename: string, field: (typeof REQUIRED_FIELDS)[number]): string {
+  const proof = JSON.parse(validProof(filename)) as Record<string, unknown> & { proof: Record<string, unknown> };
+  delete (field === 'events' ? proof.proof : proof)[field];
+  return JSON.stringify(proof);
+}
+
 /** 最初のイベントの PoSW だけを書き換えた有効 proof のコピー (#1185) */
 function withFirstPosw(filename: string, posw: Record<string, unknown>): string {
   const proof = JSON.parse(validProof(filename)) as { proof: { events: Array<{ posw: Record<string, unknown> }> } };

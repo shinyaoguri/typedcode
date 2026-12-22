@@ -15,7 +15,6 @@ import {
   CHECKPOINT_PUBLIC_KEYS,
   deriveAssurance,
   findCheckpointPublicKey,
-  identifyProofSpec,
   runAnalysis,
   summarizeAnalysisForAssurance,
   summarizeCheckpointReceipts,
@@ -50,9 +49,6 @@ import type {
 } from '../types.js';
 import { BUILD_TRUSTS_BETA_KEYS, BUILD_TRUSTS_STAGING_KEYS } from './checkpointKeyTrust.js';
 import { projectSpecResult } from './specResult.js';
-
-/** 検証以前に弾く不備 (i18n キー)。Worker はこれを sendError で返す。 */
-export type UnsupportedProofReason = 'errors.unsupportedFormat' | 'errors.noEvents';
 
 export interface RunProofVerificationOptions {
   mode?: VerificationMode;
@@ -99,25 +95,6 @@ export interface RunProofVerificationOptions {
  */
 export function declaresNewFormat(proof: unknown): boolean {
   return typeof proof === 'object' && proof !== null && ('kind' in proof || 'specVersion' in proof);
-}
-
-/**
- * 検証に入る前の形式チェック。null なら検証可能。
- * metadata (v3.0.0 以降) と events が無い legacy の proof は検証対象外として UI にエラーを出す。
- */
-export function findUnsupportedProofReason(proof: ProofFile): UnsupportedProofReason | null {
-  // 新形式の識別子を持つ入力と、対応していない版の proof は、仕様の入口が理由つきの結果を返す。legacy の形を要求しない
-  // (版が違えば形も違いうるので、「メタデータが無い」ではなく「対応していない版」と出す。#995)
-  if (declaresNewFormat(proof) || identifyProofSpec(proof).status === 'unsupported') return null;
-  // content は空文字列を許可（初期化のみのファイル）
-  const hasContent = proof.content !== undefined && proof.content !== null;
-  if (!proof.typingProofHash || !proof.typingProofData || !hasContent) {
-    return 'errors.unsupportedFormat';
-  }
-  if (!proof.proof?.events) {
-    return 'errors.noEvents';
-  }
-  return null;
 }
 
 function poswModeFor(mode: VerificationMode): PoswMode {

@@ -811,8 +811,6 @@ export const en: VerifyTranslationKeys = {
     fileLoadFailed: 'Failed to read file: ${message}',
     zipEmpty: 'No files found in the ZIP.',
     zipLoadFailed: 'Failed to read ZIP file: ${message}',
-    unsupportedFormat: 'Unsupported format: metadata is missing (v3.0.0 or later required)',
-    noEvents: 'No events found in proof data',
   },
 
   messages: {

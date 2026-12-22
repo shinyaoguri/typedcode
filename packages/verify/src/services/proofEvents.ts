@@ -12,3 +12,11 @@ import type { ProofFile } from '../types.js';
 export function readableEvents(proof: ProofFile | null | undefined): StoredEvent[] {
   return verifierReadableEvents(proof);
 }
+
+/**
+ * 表示が読んでよい本文を返す (#1312)。文字列でなければ空 (本文の欄を欠く proof も結果画面を開く)。上と同じく、形だけを見る。
+ */
+export function readableContent(proof: ProofFile | null | undefined): string {
+  const content: unknown = proof?.content;
+  return typeof content === 'string' ? content : '';
+}

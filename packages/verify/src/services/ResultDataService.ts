@@ -8,7 +8,7 @@
 
 import type { PoswStatsDisplay, VerifyTabState, ChainErrorDetails, VerificationResult } from '../types';
 import type { ResultData } from '../ui/ResultPanel';
-import { readableEvents } from './proofEvents.js';
+import { readableContent, readableEvents } from './proofEvents.js';
 import { classMaterialsView } from './classMaterials.js';
 import { normalizeProofMode } from './proofMode.js';
 
@@ -56,12 +56,12 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
 
   const { proofData, verificationResult } = tabState;
   const events = readableEvents(proofData);
+  const content = readableContent(proofData);
 
   // Calculate stats
   const eventCount = events.length;
   const typingTime = formatTypingTime(events);
-  const contentLength = proofData.content?.length || 0;
-  const typingSpeed = calculateTypingSpeedShared(contentLength, events);
+  const typingSpeed = calculateTypingSpeedShared(content.length, events);
 
   // Convert result format
   // pasteCountはメタデータから取得（イベントからカウントするよりも正確）
@@ -109,7 +109,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
 
   return {
     filename: tabState.filename,
-    content: proofData.content || '',
+    content,
     // 自己申告言語。ResultPanel が `language-${...}` を className に組み立てるので、
     // 表示境界でも入力を信用しない (#248)。取り込み口 (FileController) でも同じ正規化を
     // 通しているが、normalizeProofLanguage は冪等なので二重適用に害はない。

@@ -50,7 +50,6 @@ import {
 } from '../../../../verify-cli/src/__tests__/helpers/postHocV1.js';
 import {
   deriveAssuranceForResult,
-  findUnsupportedProofReason,
   isOverallValid,
   runProofVerification,
 } from '../proofVerification.js';
@@ -906,16 +905,24 @@ describe('the SEB records compared with the Config Keys of the exam package (#10
 });
 
 describe('dispatch', () => {
-  it('lets an unsupported version through the shape gate, so it is answered with its version and not a shape error', () => {
-    const unsupported = { version: '2.0.0', somethingNew: true } as unknown as ProofFile;
-    expect(findUnsupportedProofReason(unsupported)).toBeNull();
-  });
+  const VALID_LEGACY = JSON.parse(
+    readFileSync(join(FROZEN_DIR, '../casual-anchored.proof.json'), 'utf-8')
+  ) as unknown as ProofFile;
 
-  it('does not apply the legacy shape gate to a new-format proof, but still does for a legacy one', () => {
-    const newFormat = { ...load('casual'), typingProofData: undefined } as unknown as ProofFile;
-    const legacy = { version: '1.2.0', proof: { events: [] } } as unknown as ProofFile;
+  // どの入力も形を見ずに検証器へ渡すので、理由は verify-cli と同じものになる (#995 / #1312)
+  it.each([
+    ['of an unsupported version', { version: '2.0.0', somethingNew: true }, 'version-not-registered'],
+    ['without a version', { proof: { events: [] }, typingProofHash: 'x', typingProofData: {} }, 'version-missing'],
+    ['of the legacy version with nothing else', { version: '1.2.0', proof: { events: [] } }, 'structure-invalid'],
+    ['of the legacy version without its hash', { ...VALID_LEGACY, typingProofHash: undefined }, 'structure-invalid'],
+    ['of a new format without its hash', { ...load('casual'), typingProofHash: undefined }, 'structure-invalid'],
+  ])('answers a proof %s with the reason of verify-cli', async (_label, input, code) => {
+    const proof = input as unknown as ProofFile;
 
-    expect(findUnsupportedProofReason(newFormat)).toBeNull();
-    expect(findUnsupportedProofReason(legacy)).toBe('errors.unsupportedFormat');
+    const web = await runProofVerification(proof, { mode: 'fast' });
+    const cli = await verifyProof(proof as never, { mode: 'fast' });
+
+    expect(web.support).toEqual(cli.support);
+    expect([web.support.code, web.valid, cli.valid]).toEqual([code, false, false]);
   });
 });
