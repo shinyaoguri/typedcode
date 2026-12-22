@@ -1,6 +1,6 @@
 # ADR-0069: typing-proof@2 に編集の原因と SEB の記録を入れ、exam-package@2 と同時に切り替える
 
-- **Status**: Accepted (実装は Follow-ups の sub-issue。2026-12-20 に決定 2・3 の `edit.kind`・`group`・置換の件数を、#1139 の観察に合わせて改めた
+- **Status**: Accepted (実装は Follow-ups の sub-issue。2026-12-20 に決定 2・3 の `edit.kind`・`group`・置換の件数を、#1139 の観察に合わせて改めた)
 - **Date**: 2026-12-19
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#964 を閉じる PR)
