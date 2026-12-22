@@ -705,7 +705,7 @@
   margin-bottom: 10px;
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(244, 67, 54, 0.2);
-  color: var(--accent-danger);
+  color: var(--badge-error-text); /* #1301: 文字のコントラスト 4.5:1 のため */
   font-size: 12px;
   font-weight: 600;
 }
@@ -743,7 +743,7 @@
 .chain-error-message {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--accent-danger);
+  color: var(--badge-error-text); /* #1301: 文字のコントラスト 4.5:1 のため */
   background-color: rgba(244, 67, 54, 0.1);
   padding: 4px 6px;
   border-radius: 3px;
@@ -772,6 +772,7 @@
 
 /* =========================================================================
    Anchoring (signed checkpoints) details — 「検証の根拠」展開セクション
+   状態の文字は、淡い地の上で 4.5:1 に届くバッジ用の色を使う (#1301)
    ========================================================================= */
 
 /* 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147) */
@@ -906,14 +907,14 @@
 .anchoring-detail-note {
   margin: 6px 0 0 0;
   font-size: 10px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   line-height: 1.5;
 }
 
 .anchoring-detail-success {
   margin: 0;
   font-size: 11px;
-  color: var(--success-color);
+  color: var(--badge-success-text);
 }
 
 .anchoring-verdict {
@@ -922,10 +923,10 @@
   font-weight: 600;
 }
 .anchoring-verdict.success {
-  color: var(--success-color);
+  color: var(--badge-success-text);
 }
 .anchoring-verdict.warning {
-  color: var(--warning-color);
+  color: var(--badge-warning-text);
 }
 
 /* 鍵カード (Section: 署名鍵) */
@@ -957,15 +958,15 @@
 }
 .anchoring-key-status.success {
   background-color: rgba(var(--success-rgb), 0.15);
-  color: var(--success-color);
+  color: var(--badge-success-text);
 }
 .anchoring-key-status.error {
   background-color: rgba(var(--error-rgb), 0.15);
-  color: var(--error-color);
+  color: var(--badge-error-text);
 }
 .anchoring-key-status.warning {
   background-color: rgba(var(--warning-rgb), 0.15);
-  color: var(--warning-color);
+  color: var(--badge-warning-text);
 }
 
 /* 失敗 / 警告リスト */
@@ -982,7 +983,7 @@
 
 .anchoring-failure-item {
   font-size: 11px;
-  color: var(--error-color);
+  color: var(--badge-error-text);
   font-family: var(--font-mono);
   padding: 4px 6px;
   background-color: rgba(var(--error-rgb), 0.08);
@@ -992,7 +993,7 @@
 
 .anchoring-warning-item {
   font-size: 11px;
-  color: var(--warning-color);
+  color: var(--badge-warning-text);
   padding: 4px 6px;
   background-color: rgba(var(--warning-rgb), 0.08);
   border-radius: 3px;

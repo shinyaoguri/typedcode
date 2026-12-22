@@ -436,6 +436,10 @@
   font-weight: 500;
 }
 
+:root[data-theme="dark"] .terms-accordion-content a {
+  color: #1399ff; /* #1301: 文字のコントラスト 4.5:1 のため */
+}
+
 .terms-accordion-content a:hover {
   color: var(--accent-hover, #1a8cff);
   text-decoration: none;

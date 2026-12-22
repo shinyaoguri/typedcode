@@ -829,6 +829,18 @@ export class VerifyWebApp {
     await this.page.locator('#queue-status').click({ timeout: 10_000 });
   }
 
+  /** いま表示している結果のカードを、時刻アンカーの「検証の根拠」も含めてすべて開く。 */
+  async openAllCards(): Promise<void> {
+    for (const closed of [
+      '.result-card:not(.expanded) > .result-card-header:visible',
+      '#anchoring-details:not([open]) > summary:visible',
+    ]) {
+      // 開くたびに一致する要素が減るので、先頭を押し続ける (`all()` の並びは押すたびにずれる)
+      const header = this.page.locator(closed);
+      while ((await header.count()) > 0) await header.first().click();
+    }
+  }
+
   /** サイドバーで `filename` の行を選ぶ (対応するタブが開く)。 */
   async selectFile(filename: string): Promise<void> {
     const item = this.page.locator(`#file-list .file-item[data-filename="${cssEscape(filename)}"]`);

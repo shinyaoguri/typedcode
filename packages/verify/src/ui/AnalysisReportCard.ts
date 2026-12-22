@@ -157,7 +157,7 @@ export class AnalysisReportCard {
 
     return `
       <section class="analysis-coverage" data-keystroke-samples="${escapeHtml(keystrokeSamples.status)}" data-dwell-samples="${keystrokeSamples.dwellSamples}" data-inserted-chars="${editEvidence.insertedChars}" data-unattributed-edits="${editEvidence.unattributedEdits}">
-        <h4 class="analysis-coverage-title">${t('analysis.coverage.title')}</h4>
+        <h2 class="analysis-coverage-title">${t('analysis.coverage.title')}</h2>
         <p>${t('analysis.coverage.keystrokeSamples', { count: keystrokeSamples.dwellSamples, required: keystrokeSamples.requiredDwellSamples })}</p>
         <p class="analysis-coverage-note">${this.sampleStatusNote(keystrokeSamples.status)}</p>
         <p>${t('analysis.coverage.editEvidence', { total: editEvidence.insertedChars })}</p>
