@@ -508,7 +508,7 @@ npm run gen-checkpoint-key -w @typedcode/workers
 npm run doctor -- --maintainer
 ```
 
-検査内容 (M1-M4 で設定した項目を全網羅):
+検査内容 (Environment の「Deployment branches and tags」と、verify / author の Pages プロジェクト名の variable は見ません。variable が無ければ deploy が名前を挙げて止まります):
 
 - repo 設定 (`delete_branch_on_merge=true`)
 - repo level secrets (`ACCOUNT_ID`, `PROJECT_NAME`。`CLOUDFLARE_API_TOKEN` が repo level にあると warn)
