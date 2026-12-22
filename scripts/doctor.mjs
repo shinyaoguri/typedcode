@@ -14,7 +14,7 @@
  *   npm run doctor                  # ローカル dev のみ (Node のみ必須)
  *   npm run doctor -- --strict      # warning も blocking 扱い
  *   npm run doctor -- --cf          # ローカル KV と CF の突合も
- *   npm run doctor -- --maintainer  # GitHub Actions / staging / production 側もチェック
+ *   npm run doctor -- --maintainer  # GitHub Actions / staging / beta / production 側もチェック
  *                                   # (CI 経由のデプロイ運用するメンテナ向け)
  */
 
@@ -429,11 +429,43 @@ function checkCloudflareResources() {
 // メンテナ専用セクション (--maintainer フラグ時のみ)
 // ============================================================================
 
-// CLOUDFLARE_API_TOKEN は repo level ではなく Environment secret (staging/production 別) に置く
+// CLOUDFLARE_API_TOKEN は repo level ではなく Environment secret (staging/beta/production 別) に置く
 // (docs/setup.md M2: preview/staging に本番デプロイ権限の token を露出させないため)。
 const REQUIRED_REPO_SECRETS = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_PROJECT_NAME'];
 const REQUIRED_ENV_SECRETS = ['CLOUDFLARE_API_TOKEN', 'VITE_API_URL', 'VITE_TURNSTILE_SITE_KEY'];
 const REQUIRED_WORKER_SECRETS = ['TURNSTILE_SECRET_KEY', 'CHECKPOINT_SIGNING_KEY_ID', 'CHECKPOINT_SIGNING_KEY_JWK'];
+
+/**
+ * CI が配信する環境。GitHub の Environment (Section 7) と Worker (Section 8 以降) の検査がこの表を順に回る。
+ *   - section: Worker の検査の見出しの番号
+ *   - delivery: Worker が未デプロイのときに出す「何をすれば配信されるか」(.github/workflows/deploy.yml)
+ *   - maintainerOnly: --maintainer なしのときは見出しも skip も出さない (ふだんの出力を環境の数で伸ばさない)
+ */
+const DEPLOY_ENVIRONMENTS = [
+  {
+    name: 'staging',
+    section: '8',
+    workerName: 'typedcode-api-staging',
+    configFile: 'wrangler.staging.toml',
+    delivery: 'main ブランチに push すると CI が自動デプロイ',
+  },
+  {
+    name: 'beta',
+    section: '8b',
+    workerName: 'typedcode-api-beta',
+    configFile: 'wrangler.beta.toml',
+    delivery:
+      '日次の beta 版 (release.yml) が beta 形のタグの ref で deploy.yml を起こすと CI が承認なしで自動デプロイ',
+    maintainerOnly: true,
+  },
+  {
+    name: 'production',
+    section: '9',
+    workerName: 'typedcode-api',
+    configFile: 'wrangler.production.toml',
+    delivery: '正式版の昇格か patch (release.yml) がタグの ref で deploy.yml を起こすと CI が承認待ちデプロイ',
+  },
+];
 
 let ghRepoSlug = ''; // owner/repo
 
@@ -508,7 +540,7 @@ function checkGitHubSetup() {
     report(
       'warn',
       'repo secret CLOUDFLARE_API_TOKEN が存在 (Environment secret への分離を推奨)',
-      `docs/setup.md M2 参照。staging/production 各 Environment に権限を絞った token を置き、repo level は削除:\n  gh secret delete CLOUDFLARE_API_TOKEN`
+      `docs/setup.md M2 参照。staging/beta/production 各 Environment に権限を絞った token を置き、repo level は削除:\n  gh secret delete CLOUDFLARE_API_TOKEN`
     );
   }
 
@@ -519,7 +551,7 @@ function checkGitHubSetup() {
     envList = JSON.parse(envListJson || '[]');
   } catch {}
 
-  for (const envName of ['staging', 'production']) {
+  for (const { name: envName } of DEPLOY_ENVIRONMENTS) {
     if (!envList.includes(envName)) {
       report(
         'fail',
@@ -570,11 +602,11 @@ function checkGitHubSetup() {
 }
 
 // ============================================================================
-// Section 8/9: Staging / Production Worker (--maintainer)
+// Section 8/8b/9: Staging / Beta / Production Worker (--maintainer)
 // ============================================================================
-function checkDeployedWorker(envName, configFile) {
-  const workerName = envName === 'staging' ? 'typedcode-api-staging' : 'typedcode-api';
-  section(`${envName === 'staging' ? '8' : '9'}. ${envName} Worker (--maintainer)`);
+function checkDeployedWorker({ name: envName, section: sectionNo, workerName, configFile, delivery, maintainerOnly }) {
+  if (maintainerOnly && !MAINTAINER) return;
+  section(`${sectionNo}. ${envName} Worker (--maintainer)`);
 
   if (!MAINTAINER) {
     report('skip', `--maintainer を付けると ${envName} Worker もチェック`);
@@ -619,14 +651,10 @@ function checkDeployedWorker(envName, configFile) {
     const latest = allCreated[allCreated.length - 1]?.[1] ?? '?';
     report('ok', `${workerName} デプロイ済 (最終: ${latest})`);
   } else {
-    report(
-      'warn',
-      `${workerName} がまだデプロイされていない`,
-      `${envName === 'staging' ? 'main ブランチに push すると CI が自動デプロイ' : '正式版の昇格か patch (release.yml) がタグの ref で deploy.yml を起こすと CI が承認待ちデプロイ'}`
-    );
+    report('warn', `${workerName} がまだデプロイされていない`, delivery);
   }
 
-  // Worker secrets 4 件
+  // Worker secrets
   const secrets = spawnSync('npx', ['--no-install', 'wrangler', 'secret', 'list', '--config', configFile], {
     encoding: 'utf-8',
     cwd: resolve(REPO_ROOT, 'packages/workers'),
@@ -697,7 +725,7 @@ function checkPagesProject() {
 // ============================================================================
 console.log(`${C.bold}TypedCode setup doctor${C.reset} ${C.dim}(${REPO_ROOT})${C.reset}`);
 if (STRICT) console.log(`${C.dim}strict mode: warnings も blocking 扱い${C.reset}`);
-if (MAINTAINER) console.log(`${C.dim}maintainer mode: GitHub + staging + production もチェック${C.reset}`);
+if (MAINTAINER) console.log(`${C.dim}maintainer mode: GitHub + staging + beta + production もチェック${C.reset}`);
 
 checkBasicTooling();
 checkWorkspace();
@@ -706,8 +734,7 @@ checkLocalConfig();
 checkSigningKey();
 checkCloudflareResources();
 checkGitHubSetup();
-checkDeployedWorker('staging', 'wrangler.staging.toml');
-checkDeployedWorker('production', 'wrangler.production.toml');
+for (const env of DEPLOY_ENVIRONMENTS) checkDeployedWorker(env);
 checkPagesProject();
 
 // ----- 結果サマリ -----
