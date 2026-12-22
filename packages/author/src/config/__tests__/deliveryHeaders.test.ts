@@ -103,7 +103,13 @@ describe('author deliveryHeaderRules', () => {
 
   it('puts the page headers under /* first and the code runtime rules under its own assets directory', () => {
     expect(AUTHOR_ASSETS_DIR).toBe('assets');
-    expect(rules.map((r) => r.path)).toEqual(['/*', '/runner/js/*', '/runner/python/*', '/assets/wasm-runtime/*']);
+    expect(rules.map((r) => r.path)).toEqual([
+      '/*',
+      '/runner/js/*',
+      '/runner/python/*',
+      '/runner/p5/*',
+      '/assets/wasm-runtime/*',
+    ]);
     expect(rules[0]).toEqual({ path: '/*', detach: [], headers: deliveryHeaders() });
   });
 

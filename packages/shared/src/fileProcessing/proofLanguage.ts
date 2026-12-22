@@ -21,7 +21,7 @@ import { KNOWN_LANGUAGES } from './languageDetection.js';
 /** 言語が判別できないときの表示値。表示層が従来から使ってきた既定値と同じ。 */
 export const UNKNOWN_LANGUAGE = 'unknown';
 
-/** 受理する言語 ID。`LANGUAGE_MAP` の値集合 (= エディタと出題ツールが吐きうる全て) + `'unknown'`。 */
+/** 受理する言語 ID。`KNOWN_LANGUAGES` (= エディタと出題ツールが吐きうる全て) + `'unknown'`。 */
 const ACCEPTED_LANGUAGES: ReadonlySet<string> = new Set([...KNOWN_LANGUAGES, UNKNOWN_LANGUAGE]);
 
 /**
@@ -32,4 +32,15 @@ const ACCEPTED_LANGUAGES: ReadonlySet<string> = new Set([...KNOWN_LANGUAGES, UNK
 export function normalizeProofLanguage(value: unknown): string {
   if (typeof value !== 'string') return UNKNOWN_LANGUAGE;
   return ACCEPTED_LANGUAGES.has(value) ? value : UNKNOWN_LANGUAGE;
+}
+
+/** 言語 ID がそのままでは製品名として読めない言語の表示名 (#1295) */
+const LANGUAGE_LABELS: ReadonlyMap<string, string> = new Map([['p5js', 'p5.js']]);
+
+/**
+ * 検証の画面と CLI の人が読む出力に出す言語の名前。表に無い言語は ID のまま (`c` / `python` …) 返す。
+ * 表示だけに使う (JSON の出力・`data-*`・照合には ID を使う)。
+ */
+export function proofLanguageLabel(language: string): string {
+  return LANGUAGE_LABELS.get(language) ?? language;
 }

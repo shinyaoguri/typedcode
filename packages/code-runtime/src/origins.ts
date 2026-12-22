@@ -69,3 +69,18 @@ export const PYTHON_RUNNER_CSP = [
   'worker-src blob:',
   `connect-src ${[PYODIDE_CDN_URL, ...PYPI_ORIGINS].join(' ')}`,
 ].join('; ');
+
+/**
+ * p5.js の runner のページの CSP (#1295 / ADR-0706。`executors/p5/p5RunnerDocument.ts`)。
+ *
+ * - `script-src`: runner のスクリプトと p5 本体 ('self')、学習者のコード (blob:)。`'unsafe-eval'` は要らない (実測)
+ * - `style-src 'unsafe-inline'`: p5 の DOM の部品とスケッチが付ける style 属性・`<style>`
+ * - `img-src` / `connect-src`: iframe の中で作った Blob と data URL だけ。外の URL は許さない
+ *
+ * WebRTC は `connect-src` の対象外で、CSP の `webrtc 'block'` は Chromium が解さない (実測。159)。runner のスクリプトが
+ * コードを読む前に入口 (`RTCPeerConnection` など) を消して止める。
+ * iframe 自身が外のページへ移ることは、この CSP ではなくアプリのページの `frame-src` が止める。ここに許可を足すときは
+ * ADR-0706 を更新する
+ */
+export const P5_RUNNER_CSP =
+  "default-src 'none'; script-src 'self' blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob:";

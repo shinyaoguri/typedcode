@@ -50,7 +50,7 @@ export class JavaScriptExecutor extends BaseExecutor {
     // 実行環境は run ごとに作るので、ここで用意するものは無い
     onProgress?.({
       stage: 'ready',
-      message: 'JavaScript engine ready!',
+      message: `${this.config.name} engine ready!`,
       percentage: 100,
     });
   }
@@ -61,7 +61,7 @@ export class JavaScriptExecutor extends BaseExecutor {
     }
 
     this.resetAbort();
-    callbacks.onProgress?.('Running JavaScript...');
+    callbacks.onProgress?.(`Running ${this.config.name}...`);
 
     const run = this.runner.start(code, { onStdout: callbacks.onStdout, onStderr: callbacks.onStderr });
     this.currentRun = run;

@@ -15,6 +15,11 @@
   height: 200px;
 }
 
+/* p5.js の描画 (#1295) を出している間は、キャンバスが見える高さにする (ドラッグで変えた高さが優先する) */
+#terminal-panel.visible:has(#drawing-panel:not([hidden])) {
+  height: min(460px, 55vh);
+}
+
 #terminal-panel.resizing {
   transition: none;
 }
@@ -441,7 +446,9 @@
 
 /* Terminal Content */
 .terminal-content {
+  display: flex;
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   padding: 0;
   background: var(--bg-primary);
@@ -449,7 +456,8 @@
 
 /* xterm.js container */
 #xterm-container {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 100%;
   padding: 4px 8px;
 }
@@ -460,6 +468,43 @@
 
 #xterm-container .xterm-viewport {
   overflow-y: auto !important;
+}
+
+/* p5.js の描画 (#1295)。iframe の中 (スケッチの紙面) はテーマに関係なく白い */
+#drawing-panel {
+  display: flex;
+  flex: 0 0 55%;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid var(--border-color);
+}
+
+#drawing-panel[hidden] {
+  display: none;
+}
+
+.drawing-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.drawing-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.drawing-stage iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+  color-scheme: light;
 }
 
 /* Legacy terminal styles (kept for fallback) */

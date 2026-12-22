@@ -7,8 +7,8 @@
  * author は editor の src を import できない (ADR-0052) ので、共有の置き場はこのパッケージになる。
  *
  * 規則 (`codeRuntimeHeaderRules`。アプリの `/*` の規則の後ろに並べる。Pages は合う規則を上から全部当てる):
- * - runner のページ (`/runner/js/*`・`/runner/python/*`): `/*` の CSP を外して (detach)、runner の CSP (`origins.ts` の
- *   `SANDBOX_RUNNER_CSP` / `PYTHON_RUNNER_CSP`) を付ける。runner は opaque origin の sandbox iframe に `src=` で読ませるので、
+ * - runner のページ (`/runner/js/*`・`/runner/python/*`・`/runner/p5/*`): `/*` の CSP を外して (detach)、runner の CSP (`origins.ts` の
+ *   `SANDBOX_RUNNER_CSP` / `PYTHON_RUNNER_CSP` / `P5_RUNNER_CSP`) を付ける。runner は opaque origin の sandbox iframe に `src=` で読ませるので、
  *   親の CSP ではなくこの応答の CSP を受ける。Pages は同じ名前のヘッダを重ねると両方を送り、2 つの CSP が両方効く
  *   (runner の `'unsafe-eval'` が親の CSP で塞がれる) ので、必ず外してから付ける
  * - Wasmer の worker (`/<assetsDir>/wasm-runtime/*`): `/*` の CSP を外して、アプリの CSP の script-src に `'unsafe-eval'`
@@ -21,7 +21,7 @@
  */
 
 import { RUNNER_PAGE_DIRS, WASM_RUNTIME_DIR } from '@typedcode/code-runtime/delivery-paths';
-import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
+import { P5_RUNNER_CSP, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
 import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../scripts/pages-headers.mjs';
 
 const CSP_HEADER = 'Content-Security-Policy';
@@ -62,6 +62,7 @@ export function codeRuntimeHeaderRules({ assetsDir, appCsp }: CodeRuntimeHeaderO
   return [
     replaceCsp(`/${RUNNER_PAGE_DIRS.js}/*`, SANDBOX_RUNNER_CSP),
     replaceCsp(`/${RUNNER_PAGE_DIRS.python}/*`, PYTHON_RUNNER_CSP),
+    replaceCsp(`/${RUNNER_PAGE_DIRS.p5}/*`, P5_RUNNER_CSP),
     replaceCsp(`/${assetsDir}/${WASM_RUNTIME_DIR}/*`, serializeCsp(wasmRuntimeCspDirectives(appCsp))),
   ];
 }

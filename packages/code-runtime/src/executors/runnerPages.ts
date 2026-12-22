@@ -1,11 +1,12 @@
 /**
- * runner のページ (JS / TS と Python の runner を opaque origin の sandbox iframe に `src=` で読ませる、同じ origin の
+ * runner のページ (JS / TS・Python・p5.js の runner を opaque origin の sandbox iframe に `src=` で読ませる、同じ origin の
  * 静的なページ) の中身を組み立てる (#897)。
  *
  * ビルドと dev サーバ (`vite.ts` の `runnerPagesPlugin`) だけが読む。ブラウザのコード (SandboxRunner / PythonRunner) は
  * `deliveryPaths.ts` の `runnerPageUrl` で URL だけを読み、Worker のソースの文字列をバンドルに持たない。
  *
- * 1 つのページは `<dir>/index.html` と `<dir>/runner-<hash>.js` (classic script 1 本) の 2 ファイル:
+ * 1 つのページは `<dir>/index.html` と `<dir>/runner-<hash>.js` (classic script 1 本) の 2 ファイル (p5.js は、改変しない
+ * p5 本体とそのライセンス文・ソースの在処を加えた 5 ファイル):
  * - HTML は CSP の `<meta>` を持ち、スクリプトを相対パスで 1 本だけ読む。inline script は持たない
  *   (ページの CSP の script-src は `'self'` で、`'unsafe-inline'` を許さない)
  * - スクリプトは Worker のソースの文字列定数 (`SANDBOX_WORKER_SOURCE` など) を埋め込んだ静的なもので、run ごとに
@@ -16,7 +17,8 @@
  */
 
 import { RUNNER_PAGE_DIRS, type RunnerPageKind } from '../deliveryPaths.js';
-import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../origins.js';
+import { P5_RUNNER_CSP, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../origins.js';
+import { buildP5RunnerScript } from './p5/p5RunnerDocument.js';
 import { buildPythonRunnerScript } from './python/pythonRunnerDocument.js';
 import { buildSandboxRunnerScript } from './sandbox/runnerDocument.js';
 
@@ -24,12 +26,47 @@ import { buildSandboxRunnerScript } from './sandbox/runnerDocument.js';
 export const RUNNER_PAGE_CSP: Readonly<Record<RunnerPageKind, string>> = Object.freeze({
   js: SANDBOX_RUNNER_CSP,
   python: PYTHON_RUNNER_CSP,
+  p5: P5_RUNNER_CSP,
 });
 
-const RUNNER_SCRIPT_BUILDERS: Readonly<Record<RunnerPageKind, () => string>> = Object.freeze({
-  js: () => buildSandboxRunnerScript(),
-  python: () => buildPythonRunnerScript(),
-});
+/** 配信物に置く p5 の配布物 (npm の `p5`。版は code-runtime の package.json で固定)。中身は変えない */
+export interface P5Library {
+  version: string;
+  /** `lib/p5.min.js` */
+  script: string;
+  /** `license.txt` (LGPL-2.1) */
+  license: string;
+}
+
+/** p5 本体のファイル名 (版を入れ、版を変えたときに古いキャッシュを読まない) */
+export function p5FileName(version: string): string {
+  return `p5-${version}.min.js`;
+}
+
+/** p5 の版・ライセンス・ソースの在処 (LGPL-2.1 の配布の条件) */
+function p5Notice(version: string): string {
+  return [
+    `p5.js ${version} (${p5FileName(version)})`,
+    'License: GNU Lesser General Public License v2.1 (p5-license.txt)',
+    `This file is an unmodified copy of lib/p5.min.js from the npm package p5@${version}.`,
+    `Source code: https://github.com/processing/p5.js/tree/v${version}`,
+    `npm package: https://www.npmjs.com/package/p5/v/${version}`,
+    '',
+  ].join('\n');
+}
+
+function p5LibraryFiles(dir: string, p5: P5Library): RunnerPageFile[] {
+  const text = 'text/plain; charset=utf-8';
+  return [
+    {
+      fileName: `${dir}/${p5FileName(p5.version)}`,
+      source: p5.script,
+      contentType: 'text/javascript; charset=utf-8',
+    },
+    { fileName: `${dir}/p5-license.txt`, source: p5.license, contentType: text },
+    { fileName: `${dir}/p5-notice.txt`, source: p5Notice(p5.version), contentType: text },
+  ];
+}
 
 /** 配信物に置く 1 ファイル */
 export interface RunnerPageFile {
@@ -53,19 +90,26 @@ export function buildRunnerPageHtml(kind: RunnerPageKind, scriptFileName: string
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${RUNNER_PAGE_CSP[kind]}">` +
+    // p5.js は描画をページの端から置く (ほかの runner は隠れたページで、見た目を持たない)
+    (kind === 'p5' ? '<style>html,body{margin:0}canvas{display:block}</style>' : '') +
     `</head><body><script src="./${scriptFileName}"></script></body></html>\n`
   );
 }
 
 /**
  * 全種類の runner のページを組み立てる。`hash` はスクリプトの中身から短い識別子を作る関数 (ビルドでは sha256)、
- * `base` はアプリの base (`/`)
+ * `p5` は配る p5 の配布物、`base` はアプリの base (`/`)
  */
-export function buildRunnerPages(hash: (text: string) => string, base = '/'): RunnerPage[] {
+export function buildRunnerPages(hash: (text: string) => string, p5: P5Library, base = '/'): RunnerPage[] {
   const root = base.endsWith('/') ? base : `${base}/`;
+  const scripts: Readonly<Record<RunnerPageKind, string>> = {
+    js: buildSandboxRunnerScript(),
+    python: buildPythonRunnerScript(),
+    p5: buildP5RunnerScript(p5FileName(p5.version)),
+  };
   return (Object.keys(RUNNER_PAGE_DIRS) as RunnerPageKind[]).map((kind) => {
     const dir = RUNNER_PAGE_DIRS[kind];
-    const script = RUNNER_SCRIPT_BUILDERS[kind]();
+    const script = scripts[kind];
     const version = hash(script);
     const scriptFileName = `runner-${version}.js`;
     return {
@@ -78,6 +122,7 @@ export function buildRunnerPages(hash: (text: string) => string, base = '/'): Ru
           contentType: 'text/html; charset=utf-8',
         },
         { fileName: `${dir}/${scriptFileName}`, source: script, contentType: 'text/javascript; charset=utf-8' },
+        ...(kind === 'p5' ? p5LibraryFiles(dir, p5) : []),
       ],
     };
   });
