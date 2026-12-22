@@ -36,15 +36,21 @@ export interface OpenedSubmission {
   classMaterialsChanged: string[];
   /** proof のタブ (平文・画像を除く) */
   proofTabs(): VerifyTabState[];
+  /** proof の検証がすべて終わる (取り消しを含む) まで待つ。開いた後で検証し直したときに使う */
+  settled(): Promise<void>;
   /** タブの、提出物の中のパス (JSON 単体は undefined) */
   pathOf(tabId: string): string | undefined;
 }
 
-/** 提出物を検証 Web で開き、proof の検証がすべて終わるまで待つ */
+/**
+ * 提出物を検証 Web で開き、proof の検証がすべて終わるまで待つ。`onChainProgress` は、proof のチェーンの検査が進むたびに
+ * タブのファイル名と、その検証を取り消す関数 (結果画面の「キャンセル」と同じ `VerificationQueue.cancel`) を受ける
+ */
 export async function openSubmission(
   file: File,
   defaults: WorkerDefaults,
-  mode: VerificationMode = 'full'
+  mode: VerificationMode = 'full',
+  onChainProgress: (filename: string, cancel: () => void) => void = () => {}
 ): Promise<OpenedSubmission> {
   vi.stubGlobal('Worker', inProcessWorkerClass(defaults));
   mountVerifyIndexHtml();
@@ -64,10 +70,13 @@ export async function openSubmission(
   const queue = new VerificationQueue();
   queues.push(queue);
   queue.setMode(mode);
-  queue.setOnProgress(({ id, progress, details }) => verification.handleProgress(id, progress, details));
+  queue.setOnProgress(({ id, progress, details }) => {
+    verification.handleProgress(id, progress, details);
+    if (details.phase === 'chain') onChainProgress(tabManager.getTab(id)!.filename, () => queue.cancel(id));
+  });
   queue.setOnComplete((id, result) => verification.handleComplete(id, result));
   queue.setOnError((id, error) => verification.handleError(id, error));
-  queue.setOnCancelled(vi.fn());
+  queue.setOnCancelled((id) => verification.handleCancelled(id));
   queue.initialize();
   let n = 0;
   const statusBar = { setError: vi.fn() };
@@ -88,14 +97,16 @@ export async function openSubmission(
 
   await files.processFile(file);
   const proofTabs = () => tabManager.getAllTabs().filter((tab) => !tab.isPlaintext && !tab.isImage);
-  await vi.waitFor(
-    () => {
-      if (proofTabs().some((tab) => tab.status === 'pending' || tab.status === 'verifying')) {
-        throw new Error('still verifying');
-      }
-    },
-    { timeout: 60_000, interval: 20 }
-  );
+  const settled = () =>
+    vi.waitFor(
+      () => {
+        if (proofTabs().some((tab) => tab.status === 'pending' || tab.status === 'verifying')) {
+          throw new Error('still verifying');
+        }
+      },
+      { timeout: 60_000, interval: 20 }
+    );
+  await settled();
 
   const rows = (sidebar as unknown as { files: Map<string, SidebarFile> }).files;
   return {
@@ -104,6 +115,7 @@ export async function openSubmission(
     statusBar,
     classMaterialsChanged,
     proofTabs,
+    settled,
     pathOf: (tabId) => rows.get(tabId)?.relativePath,
   };
 }
