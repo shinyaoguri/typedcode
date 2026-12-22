@@ -120,6 +120,11 @@ for (const theme of ['light', 'dark'] as const) {
           expect.soft(measuredWith('result-card-badge'), `${name}: every badge`).toHaveLength(await badges.count());
           expect.soft(measuredWith('process-moment-jump'), `${name}: every jump`).toHaveLength(await jumps.count());
           expect(await jumps.count(), `${name}: jump buttons are shown`).toBeGreaterThan(0);
+          // 再生して見る場所の候補 (#1019) の文字も測っている
+          await expect(
+            page.locator('.replay-candidate-details').first(),
+            `${name}: candidates are shown`
+          ).toBeVisible();
           for (const className of await badges.evaluateAll((els) => els.map((el) => el.className))) {
             badgeStates.add(className.replace('result-card-badge ', ''));
           }

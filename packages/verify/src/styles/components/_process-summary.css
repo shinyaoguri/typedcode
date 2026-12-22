@@ -88,6 +88,42 @@
   white-space: pre-wrap;
 }
 
+/* 再生して見る場所の候補 (#1019)。所見ではないので警告の色を使わない */
+
+.coverage-intervals {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+}
+
+.coverage-intervals-note {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary, #9da5b4);
+}
+
+.replay-candidates {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.replay-candidate .process-moment-jump {
+  flex-shrink: 0;
+}
+
+.replay-candidate-details > span {
+  display: block;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary, #9da5b4);
+  overflow-wrap: anywhere;
+}
+
 /* RecordedOperationsCard (#1145) — typing-proof@2 で増えた記録。数の枠・一覧・ジャンプはプロセス要約のものを使う */
 
 .recorded-operations-note {

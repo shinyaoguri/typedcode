@@ -4,10 +4,19 @@
  * 採点者が提出物 1 件の制作過程を 30 秒で掴むための要約。中立な記述であって
  * 疑いの表示ではない (疑いは AnalysisReportCard の責務)。各見どころは
  * `verify:seek-to-event` でシークバーの当該イベントへジャンプできる。
+ *
+ * 見どころの後に、入力の記録と対応の取れない挿入がある区間を「再生して見る場所の候補」として並べる (#1019。`coverageIntervals.ts`)。
  */
 
-import { escapeHtml, type ProcessSummary, type ProcessKeyMoment } from '@typedcode/shared';
+import {
+  escapeHtml,
+  type CoverageIntervalSummary,
+  type ProcessSummary,
+  type ProcessKeyMoment,
+} from '@typedcode/shared';
 import { t } from '../i18n/index.js';
+import { renderCoverageIntervals } from './coverageIntervals.js';
+import { formatDuration } from './formatDuration.js';
 
 export class ProcessSummaryCard {
   private cardElement: HTMLElement | null = null;
@@ -22,7 +31,8 @@ export class ProcessSummaryCard {
     if (this.cardElement) this.cardElement.style.display = 'none';
   }
 
-  render(summary: ProcessSummary): void {
+  /** `intervals` の無い proof (検査を実施していない) では、候補の節を出さない */
+  render(summary: ProcessSummary, intervals?: CoverageIntervalSummary): void {
     this.show();
     this.cardElement = document.getElementById('card-process-summary');
     if (!this.cardElement) return;
@@ -35,7 +45,7 @@ export class ProcessSummaryCard {
 
     const content = this.cardElement.querySelector('#process-summary-content');
     if (content) {
-      content.innerHTML = this.renderContent(summary);
+      content.innerHTML = this.renderContent(summary) + (intervals ? renderCoverageIntervals(intervals) : '');
       this.setupEventListeners(content);
     }
   }
@@ -140,15 +150,4 @@ export class ProcessSummaryCard {
       });
     }
   }
-}
-
-/** ms を「1h 23m」「4m 05s」「12s」形式へ。 */
-export function formatDuration(ms: number): string {
-  const totalSeconds = Math.round(ms / 1000);
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${String(s).padStart(2, '0')}s`;
-  return `${s}s`;
 }

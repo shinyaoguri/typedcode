@@ -13,6 +13,7 @@ import {
   summarizeProcess,
   type AcceptancePolicyResult,
   type AnalysisCoverage,
+  type CoverageIntervalSummary,
   type AnalysisReport,
   type AssuranceResult,
   type EvaluatedSebEvidence,
@@ -952,6 +953,14 @@ describe('formatResult — 分析の材料 (#721)', () => {
       'Inserted chars: 162 — keystrokes 80, completion/brackets 14, IME 6, paste/bulk/undo 0, not matched 62 (8 edits)'
     );
     expect(lines.some((l) => l.includes('Not matched is not misconduct'))).toBe(true);
+  });
+
+  it('says that a failed count by interval is not the same as nothing to look at (#1019)', () => {
+    const failed = 'Input by interval: could not be counted. This does not mean there is nothing to look at.';
+    const text = (coverageIntervals: CoverageIntervalSummary) =>
+      plain(formatResult(output({ analysis: analysisWith(), coverageIntervals })));
+    expect(text({ status: 'failed' })).toContain(failed);
+    expect(text({ status: 'available', intervals: [] })).not.toContain(failed);
   });
 
   it('leaves out the not-matched note when every edit has an observed basis', () => {

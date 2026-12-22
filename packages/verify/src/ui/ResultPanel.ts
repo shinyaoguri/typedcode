@@ -31,6 +31,7 @@ import {
   type AnalysisReport,
   type AssuranceResult,
   type CheckpointReceiptSummary,
+  type CoverageIntervalSummary,
   type InputOrigin,
   type PoswCheckStatus,
   type PoswCheckSummary,
@@ -86,6 +87,8 @@ export interface ResultData {
   recordedOperations?: RecordedOperations;
   /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していない proof には無い (節を出さない)。 */
   checkpointReceipts?: CheckpointReceiptSummary;
+  /** 区間ごとの分析の材料 (#1019)。検査を実施していない proof には無い (プロセス要約のカードに節を出さない)。 */
+  coverageIntervals?: CoverageIntervalSummary;
   /**
    * proof の自己申告モード (ADR-0011)。参考表示のみで保証導出には使わない。
    * proof.json 由来なので `normalizeProofMode` を通した値だけを入れること (#210)。
@@ -810,7 +813,7 @@ export class ResultPanel implements ChartPanelView {
 
     // プロセス要約 (Phase 8 W3) - 制作過程の中立な記述。見どころ→シークバージャンプ。
     if (data.processSummary) {
-      this.processSummaryCard.render(data.processSummary);
+      this.processSummaryCard.render(data.processSummary, data.coverageIntervals);
     } else {
       this.processSummaryCard.hide();
     }

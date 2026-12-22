@@ -493,6 +493,29 @@ export interface VerifyTranslationKeys {
     kindFocusBurst: string;
     kindExternalInput: string;
     kindUnverifiedInternalPaste: string;
+    // 再生して見る場所の候補 (#1019)。不正の判定に見える言い方をしない
+    intervals: {
+      title: string;
+      split: string;
+      unsplit: string;
+      candidatesNote: string;
+      noCandidates: string;
+      noInput: string;
+      failed: string;
+      rest: string;
+      noInputCount: string;
+      lackingSamplesCount: string;
+      unattributed: string;
+      jump: string;
+      events: string;
+      between: string;
+      checkpoint: string;
+      recordStart: string;
+      recordEnd: string;
+      deviceDuration: string;
+      otherEvidence: string;
+      lackingSamples: string;
+    };
   };
 
   // 授業の教材の照合 (ADR-0715 / #1258)。値の名前は shared の `ClassAttachmentCheck` のコードそのもの

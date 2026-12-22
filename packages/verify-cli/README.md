@@ -111,7 +111,7 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 
 | フラグ | 対象読者 | 出力内容 |
 |---|---|---|
-| `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis}`。分析器の評価ハーネスの入口 |
+| `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis, coverageIntervals}`。分析器の評価ハーネスの入口。`coverageIntervals` は分析の材料の量を、検証を通った署名チェックポイントで区切った区間ごとに数えたもの (全区間)。`firstUnattributedEventIndex` が、その区間で入力の記録と対応が取れない最初の挿入のイベントの番号で、検証 Web の「再生して見る場所の候補」と同じ位置を指す。集計に失敗すると `{status: "failed"}`、検査を実施していない proof には付かない。不正を意味する値ではない |
 | `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1` / `typing-proof@2`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。`recordedOperations` は `typing-proof@2` で増えた記録の要約で、**検索語と置換の文字列をそのまま含みます** ([操作の記録](#操作の記録))。`checkpointReceipts` は署名チェックポイントの受領から読める時刻の範囲で、区間は全件入ります ([署名チェックポイントの受領](#署名チェックポイントの受領))。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
 | `--analysis-bundle <out.json>` (Tier A) | **その授業の採点者** (授業内レビュー) | proof ごとの `{filename, schema, notice, integrityValid, processSummary, analysis, assurance}` |
 | `--aggregate-bundle <out.json>` (Tier S) | 集計・研究 (授業の外を含む) | proof ごとの `{schema, notice, integrityValid, processSummary, analysis, assurance}` を数値とカテゴリだけに絞ったもの |

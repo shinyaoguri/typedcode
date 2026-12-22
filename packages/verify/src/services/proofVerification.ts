@@ -19,6 +19,7 @@ import {
   runAnalysis,
   summarizeAnalysisForAssurance,
   summarizeCheckpointReceipts,
+  summarizeCoverageIntervals,
   summarizePoswCheck,
   summarizeRecordedOperations,
   summarizeSebEvidence,
@@ -253,6 +254,13 @@ export async function resultDataOf(
     examPackageProvided: examPackage !== undefined,
     events,
   });
+  // 分析の材料の量を、署名 cp で区切った区間ごとに数えたもの (#1019)。上と同じく、verify-cli と同じ関数・同じ引数
+  const coverageIntervals = summarizeCoverageIntervals({
+    verification: specResult,
+    chainValid: result.chainValid,
+    checkpoints: proof.checkpoints ?? [],
+    events,
+  });
   const poswCheck = summarizePoswCheck(specResult);
 
   const isKindSpec = spec !== null && spec !== 'legacy-typing-proof@1.2.0';
@@ -319,6 +327,7 @@ export async function resultDataOf(
     ...(postHocUnchecked ? { postHocUnchecked } : {}),
     ...(recordedOperations ? { recordedOperations } : {}),
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
+    ...(coverageIntervals ? { coverageIntervals } : {}),
     ...(sebEvidence ? { sebEvidence } : {}),
     ...(poswCheck ? { poswCheck } : {}),
   };
