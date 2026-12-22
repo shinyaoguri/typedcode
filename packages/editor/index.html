@@ -308,9 +308,15 @@
             <section id="drawing-panel" data-drawing-state="idle" data-i18n-aria="terminal.drawing" aria-label="Drawing" hidden>
               <div class="drawing-header">
                 <span data-i18n="terminal.drawing">Drawing</span>
-                <button type="button" class="terminal-control-btn" data-action="close" data-i18n-title="terminal.closeDrawing" title="Stop and close the drawing">
-                  <i class="fas fa-times" aria-hidden="true"></i>
-                </button>
+                <div class="terminal-controls">
+                  <button type="button" class="terminal-control-btn drawing-save-btn" data-action="save-image" data-save-state="idle" disabled>
+                    <i class="fas fa-download" aria-hidden="true"></i>
+                    <span data-i18n="drawing.saveImage">Save image</span>
+                  </button>
+                  <button type="button" class="terminal-control-btn" data-action="close" data-i18n-title="terminal.closeDrawing" title="Stop and close the drawing">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                  </button>
+                </div>
               </div>
               <div class="drawing-stage" data-role="stage"></div>
             </section>

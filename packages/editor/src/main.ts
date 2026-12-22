@@ -129,10 +129,11 @@ import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } fro
 import { ProofExporter } from './export/ProofExporter.js';
 import { createRescueExporter, downloadBlobAsFile, type RescueExporter } from './export/RescueExporter.js';
 import { RuntimeManager } from './execution/RuntimeManager.js';
+import { saveSketchImage } from './execution/saveSketchImage.js';
 import { stopSketch } from './execution/stopSketch.js';
 import { DrawingPanel } from './ui/components/DrawingPanel.js';
 import { monacoLanguageOf } from './config/SupportedLanguages.js';
-import { TabUIController, tabFullFilename } from './ui/tabs/TabUIController.js';
+import { TabUIController, tabDisplayParts, tabFullFilename } from './ui/tabs/TabUIController.js';
 import { LogViewerPanel } from './ui/components/LogViewerPanel.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
 import { ExamStartGate, type ExamGatePlace } from './ui/components/ExamStartGate.js';
@@ -1028,11 +1029,24 @@ function initializeCodeExecution(): void {
   const drawingPanel = ctx.capabilities.sketch
     ? DrawingPanel.fromDocument({
         onClose: () => stopSketch(ctx.codeExecution),
+        onSaveImage: async () => {
+          const ownerTabId = ctx.codeExecution.runningTarget?.ownerTabId;
+          const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
+          if (!sketch || !owner) return;
+          await saveSketchImage(tabDisplayParts(owner).name, {
+            requestImage: () => sketch.saveImage(),
+            download: downloadBlobAsFile,
+            notify: showNotification,
+          });
+        },
         // 再実行では隠して出すのが同じフレームに収まり、ターミナルの ResizeObserver が鳴らない
         onToggle: () => ctx.terminal?.fit(),
       })
     : null;
-  if (drawingPanel) ctx.codeExecution.setSketchExecutor(new P5Executor(drawingPanel));
+  // save() と saveCanvas() (#1297) は、保存の代わりにボタンの案内を出す
+  const sketch =
+    drawingPanel && new P5Executor(drawingPanel, () => ctx.terminal?.writeInfo(`${t('drawing.saveUnsupported')}\n`));
+  if (sketch) ctx.codeExecution.setSketchExecutor(sketch);
   // 試験の許可言語 (#727): 実行開始の境界。復元や直接の状態変更で非許可の言語になったタブも止める
   ctx.codeExecution.setLanguageGate((language) => {
     const activeTab = ctx.tabManager?.getActiveTab();

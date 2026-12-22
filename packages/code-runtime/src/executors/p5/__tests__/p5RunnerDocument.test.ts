@@ -23,6 +23,8 @@ function startRunner(opts: { origin?: string; topLevel?: boolean; loading?: bool
   const listeners = new Map<string, Listener[]>();
   const timers: (() => void)[] = [];
   const parentWindow = { postMessage: (message: Record<string, unknown>) => sent.push(message) };
+  /** ページに置かれた、instance mode の canvas */
+  const page: { canvas: unknown } = { canvas: null };
   class FakeURL extends URL {
     static override createObjectURL(blob: Blob | MediaSource): string {
       const url = `blob:null/${sources.size}`;
@@ -43,15 +45,27 @@ function startRunner(opts: { origin?: string; topLevel?: boolean; loading?: bool
       readyState: opts.loading ? 'loading' : 'complete',
       createElement: () => ({}),
       body: { appendChild: (script: FakeScript) => scripts.push(script) },
+      querySelector: (selector: string) => (selector === 'canvas.p5Canvas' ? page.canvas : null),
     },
     Blob: class {
       constructor(public parts: string[]) {}
+      arrayBuffer() {
+        return Promise.resolve(this.parts[0]);
+      }
     },
     URL: FakeURL,
     TextDecoder,
   });
   context.parent = parentWindow;
   vm.runInContext(`globalThis.window = globalThis;${opts.topLevel ? ' globalThis.parent = globalThis;' : ''}`, context);
+  // toBlob は、呼んだ後で canvas の印を中身にした Blob を渡す (印が無ければ null = 変換の失敗)
+  vm.runInContext(
+    'class HTMLCanvasElement { constructor(mark, width, height) { Object.assign(this, { mark, width, height, isConnected: true }); }' +
+      ' toBlob(done, type) { const blob = this.mark ? new Blob([this.mark + ":" + type]) : null;' +
+      ' Promise.resolve().then(() => done(blob)); } }' +
+      ' globalThis.HTMLCanvasElement = HTMLCanvasElement;',
+    context
+  );
   vm.runInContext(buildP5RunnerScript('p5-test.min.js'), context);
 
   const dispatch = (type: string, event: Record<string, unknown> = {}) => {
@@ -67,7 +81,8 @@ function startRunner(opts: { origin?: string; topLevel?: boolean; loading?: bool
   const loadP5 = () => {
     vm.runInContext(
       'var p5Started = 0; function p5() { p5Started++; p5.instance = this; }' +
-        ' var loaded = []; p5.prototype.loadJSON = function (url) { loaded.push(url); };',
+        ' var loaded = []; p5.prototype.loadJSON = function (url) { loaded.push(url); };' +
+        ' p5.prototype.save = p5.prototype.saveCanvas = function () { throw new Error("not replaced"); };',
       context
     );
     scripts[0]?.onload();
@@ -80,7 +95,13 @@ function startRunner(opts: { origin?: string; topLevel?: boolean; loading?: bool
   const flush = () => {
     for (const fn of timers.splice(0)) fn();
   };
-  return { sent, scripts, sources, context, dispatch, run, loadP5, loadSketch, flush };
+  const save = async (saveId: unknown = 1, from: { source?: unknown } = {}) => {
+    dispatch('message', { source: from.source ?? parentWindow, origin: APP, data: { type: 'save-image', saveId } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const canvas = (mark: string, width = 4, height = 2) =>
+    vm.runInContext(`new HTMLCanvasElement(${JSON.stringify(mark)}, ${width}, ${height})`, context);
+  return { sent, scripts, sources, context, page, dispatch, run, loadP5, loadSketch, flush, save, canvas };
 }
 
 /** コードを読み終えて描いている状態まで進める */
@@ -239,5 +260,72 @@ describe('p5.js runner script', () => {
     r.run();
     r.scripts[0]?.onerror();
     expect(r.sent.slice(1)).toEqual([{ type: 'fatal', runId: 'run-1', message: 'Failed to load p5.js' }]);
+  });
+});
+
+describe('p5.js runner: saving the canvas (#1297)', () => {
+  it('answers with the PNG and the pixel size of the canvas of the sketch, together with the run and save numbers', async () => {
+    const r = drawing();
+    r.context.p5.instance.canvas = r.canvas('global', 640, 400);
+    r.page.canvas = r.canvas('other');
+    await r.save(7);
+    expect(r.sent).toEqual([
+      { type: 'image', runId: 'run-1', saveId: 7, width: 640, height: 400, bytes: 'global:image/png' },
+    ]);
+  });
+
+  it('uses the canvas of an instance-mode sketch when the global one is missing or was removed', async () => {
+    const r = drawing('var x = 1;');
+    r.page.canvas = r.canvas('instance');
+    await r.save(1);
+    const removed = r.canvas('removed');
+    removed.isConnected = false;
+    r.context.p5.instance = { canvas: removed };
+    await r.save(2);
+    expect(r.sent.map((m) => m.bytes)).toEqual(['instance:image/png', 'instance:image/png']);
+  });
+
+  it('says that there is no canvas, and reports a failed conversion, without ending the sketch', async () => {
+    const r = drawing('var x = 1;');
+    await r.save(1);
+    r.page.canvas = r.canvas('');
+    await r.save(2);
+    r.page.canvas = r.canvas('late');
+    vm.runInContext('Object.defineProperty(p5, "instance", { get() { throw new Error("mine"); } })', r.context);
+    await r.save(3);
+    expect(r.sent).toEqual([
+      { type: 'image-failed', runId: 'run-1', saveId: 1, reason: 'no-canvas' },
+      { type: 'image-failed', runId: 'run-1', saveId: 2, reason: 'failed' },
+      { type: 'image-failed', runId: 'run-1', saveId: 3, reason: 'failed' },
+    ]);
+  });
+
+  it('converts with the functions of the browser, even when the sketch has replaced them', async () => {
+    const r = drawing(
+      'HTMLCanvasElement.prototype.toBlob = Blob.prototype.arrayBuffer = function () { throw new Error("mine"); };'
+    );
+    r.page.canvas = r.canvas('real');
+    await r.save();
+    expect(r.sent.map((m) => m.bytes)).toEqual(['real:image/png']);
+  });
+
+  it('answers only the parent window', async () => {
+    const r = drawing();
+    r.page.canvas = r.canvas('x');
+    await r.save(1, { source: {} });
+    await r.save('1');
+    expect(r.sent).toEqual([]);
+  });
+
+  it('turns save() and saveCanvas() into one notice per run, after the output written before it', () => {
+    const r = startRunner();
+    r.run();
+    r.loadP5();
+    r.sent.length = 0;
+    r.loadSketch(
+      'console.log("before"); var s = new p5(); s.saveCanvas("a.png"); s.save(); s.save({}, "b.json"); console.log("after");'
+    );
+    r.flush();
+    expect(r.sent.map((m) => m.text ?? m.notice)).toEqual(['before\n', 'save-unsupported', 'after\n']);
   });
 });

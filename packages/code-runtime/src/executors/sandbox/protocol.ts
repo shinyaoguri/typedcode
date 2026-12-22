@@ -14,9 +14,14 @@
  * - `{ type: 'stdout' | 'stderr', runId, text }`: 出力
  * - `{ type: 'done', runId, outcome: 'success' | 'failure', exitCode }`: Worker 内の実行が完了した
  * - `{ type: 'fatal', runId, message }`: Worker を作れない / Worker が error イベントで落ちた
+ * - p5.js だけ (#1297): `{ type: 'image', runId, saveId, width, height, bytes }` (頼まれた canvas の PNG。中身の検査は
+ *   `savedImage.ts`)、`{ type: 'image-failed', runId, saveId, reason }`、`{ type: 'notice', runId, notice }` (決まった種類の
+ *   知らせ。文はアプリの翻訳が持つ)
  *
  * 親 → runner: `{ type: 'run', runId, code, outputBudgetChars }`。p5.js のスケッチ (#1296) だけ、入力ファイルの写しを
- * `files` で足す (JS / TS には付けない)
+ * `files` で足す (JS / TS には付けない)。p5.js の canvas の画像を頼むとき (#1297) は `{ type: 'save-image', saveId }`。
+ * runId は付けない: p5.js のコードは runner と同じページで動き、`document.open()` で runner の listener を外して後からの
+ * メッセージを自分で受け取れるので、付けると run の結果を偽れるようになる (`run` はコードを読む前に届くので見えない)
  */
 
 import type { ExecutionFile } from '../files/executionFiles.js';
@@ -25,7 +30,13 @@ export type SandboxMessage =
   | { type: 'ready' }
   | { type: 'stdout' | 'stderr'; text: string }
   | { type: 'done'; outcome: 'success' | 'failure'; exitCode: number }
-  | { type: 'fatal'; message: string };
+  | { type: 'fatal'; message: string }
+  | { type: 'image'; saveId: number; width: number; height: number; bytes: ArrayBuffer }
+  | { type: 'image-failed'; saveId: number; reason: 'no-canvas' | 'failed' }
+  | { type: 'notice'; notice: SandboxNotice };
+
+/** runner からの知らせの種類。`save-unsupported` = `save()` か `saveCanvas()` が呼ばれた (保存はしていない。#1297) */
+export type SandboxNotice = 'save-unsupported';
 
 /** 親 → runner の実行要求 */
 export interface SandboxRunRequest {
@@ -34,6 +45,12 @@ export interface SandboxRunRequest {
   code: string;
   outputBudgetChars: number;
   files?: readonly ExecutionFile[];
+}
+
+/** 親 → runner の、canvas の画像の要求 (#1297) */
+export interface SandboxSaveImageRequest {
+  type: 'save-image';
+  saveId: number;
 }
 
 /**
@@ -57,6 +74,16 @@ export function parseSandboxMessage(data: unknown, runId: string): SandboxMessag
       return null;
     case 'fatal':
       return typeof d.message === 'string' ? { type: 'fatal', message: d.message } : null;
+    case 'image': {
+      const { saveId, width, height, bytes } = d;
+      if (typeof saveId !== 'number' || typeof width !== 'number' || typeof height !== 'number') return null;
+      return bytes instanceof ArrayBuffer ? { type: 'image', saveId, width, height, bytes } : null;
+    }
+    case 'image-failed':
+      if (typeof d.saveId !== 'number' || (d.reason !== 'no-canvas' && d.reason !== 'failed')) return null;
+      return { type: 'image-failed', saveId: d.saveId, reason: d.reason };
+    case 'notice':
+      return d.notice === 'save-unsupported' ? { type: 'notice', notice: d.notice } : null;
     default:
       return null;
   }

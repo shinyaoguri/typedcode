@@ -11,15 +11,19 @@ describe('resolveExecutionLimits', () => {
       timeoutMs: 30_000,
       outputBudgetChars: 1_000_000,
       readyTimeoutMs: 10_000,
+      imageTimeoutMs: 10_000,
     });
     expect(resolveExecutionLimits(null)).toEqual(DEFAULT_EXECUTION_LIMITS);
   });
 
   it('applies only positive finite overrides and keeps the defaults for the rest', () => {
-    expect(resolveExecutionLimits({ timeoutMs: 1500, outputBudgetChars: 2000.7, readyTimeoutMs: -1 })).toEqual({
+    expect(
+      resolveExecutionLimits({ timeoutMs: 1500, outputBudgetChars: 2000.7, readyTimeoutMs: -1, imageTimeoutMs: 700 })
+    ).toEqual({
       timeoutMs: 1500,
       outputBudgetChars: 2000,
       readyTimeoutMs: 10_000,
+      imageTimeoutMs: 700,
     });
     expect(resolveExecutionLimits({ timeoutMs: Number.POSITIVE_INFINITY, outputBudgetChars: '10' })).toEqual(
       DEFAULT_EXECUTION_LIMITS

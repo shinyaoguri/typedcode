@@ -17,12 +17,14 @@
  *
  * 親へ送るのは JS / TS の runner と同じ形 (`../sandbox/protocol.ts`)。描画は終わらないので `done` は未捕捉の例外と Promise の
  * 拒否 (`failure`) のときだけ送る (フレームごとの成功は送らない)。学習者のコードは runner と同じ realm で動くので、run の ID と
- * ネイティブの関数は、コードを読む前に閉包の中へ取っておく (コードからは ID が見えず、結果を偽れない)。
+ * ネイティブの関数は、コードを読む前に閉包の中へ取っておく (コードからは ID が見えず、結果を偽れない)。コードを読んだ後に届く
+ * 「画像を保存」の要求 (#1297。`p5SaveSource.ts`) は、コードが横取りできるので ID を持たない。
  */
 
 import { CONSOLE_SOURCE } from '../sandbox/consoleSource.js';
 import { scriptLiteral } from '../sandbox/runnerDocument.js';
 import { P5_ASSETS_SOURCE } from './p5AssetsSource.js';
+import { P5_SAVE_SOURCE } from './p5SaveSource.js';
 
 /** runner の本体。先頭で P5_FILE (p5 本体のファイル名) を定義してから使う */
 const P5_RUNNER_SCRIPT = [
@@ -49,13 +51,24 @@ const P5_RUNNER_SCRIPT = [
 
   function send(m) {
     host.postMessage(
-      { type: m.type, runId: runId, text: m.text, outcome: m.outcome, exitCode: m.exitCode, message: m.message },
+      {
+        type: m.type,
+        runId: runId,
+        text: m.text,
+        outcome: m.outcome,
+        exitCode: m.exitCode,
+        message: m.message,
+        saveId: m.saveId,
+        reason: m.reason,
+        notice: m.notice,
+      },
       '*'
     );
   }
 `,
   CONSOLE_SOURCE,
   P5_ASSETS_SOURCE,
+  P5_SAVE_SOURCE,
   String.raw`
   function fatal(message) {
     if (finished) return;
@@ -100,6 +113,7 @@ const P5_RUNNER_SCRIPT = [
     var P5 = g.p5;
     if (typeof P5 !== 'function') return fatal('Failed to load p5.js');
     installAssetLoaders(P5);
+    installSaveNotice(P5);
     installConsole();
     g.addEventListener('error', function (ev) {
       ev.preventDefault();
@@ -124,8 +138,12 @@ const P5_RUNNER_SCRIPT = [
   }
 
   g.addEventListener('message', function (e) {
-    if (e.source !== host || e.origin !== PARENT_ORIGIN || runId !== null) return;
+    if (e.source !== host || e.origin !== PARENT_ORIGIN) return;
     var d = e.data;
+    if (runId !== null) {
+      if (d && d.type === 'save-image' && typeof d.saveId === 'number') saveImage(d.saveId);
+      return;
+    }
     if (!d || d.type !== 'run' || typeof d.runId !== 'string' || d.runId === '' || typeof d.code !== 'string') return;
     if (d.files !== undefined && !isAssetList(d.files)) return;
     runId = d.runId;

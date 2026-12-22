@@ -1,11 +1,12 @@
 /**
  * p5.js のスケッチの実行器 (#1295 / ADR-0706)。
  *
- * JS / TS と同じ sandbox の親側 (`SandboxRunner`。送り元・run の ID・形・出力の量の検査) を使い、違うのは次の 4 つ:
+ * JS / TS と同じ sandbox の親側 (`SandboxRunner`。送り元・run の ID・形・出力の量の検査) を使い、違うのは次の 5 つ:
  * - runner のページは `/runner/p5/` (`p5RunnerDocument.ts`)
  * - iframe は隠さず、アプリが渡す描画の場所 (`SketchStage`) に置く
  * - 実行時間の上限を持たない (描画は終わらない)。終わるのは停止・未捕捉の例外・出力の上限・起動の失敗だけ
  * - 入力ファイルを素材として渡す (#1296。`loadImage` と `loadJSON` で読める)。名前と大きさの検査は C / C++ と同じ
+ * - 描いている canvas を PNG で取り出せる (#1297。`saveImage`)。保存するのはアプリで、証明には記録しない
  */
 
 import { runnerPageUrl } from '../../deliveryPaths.js';
@@ -25,6 +26,11 @@ import {
   type SandboxRun,
   SandboxRunner,
 } from '../sandbox/SandboxRunner.js';
+import type { SandboxNotice } from '../sandbox/protocol.js';
+import type { SavedImageResult } from '../sandbox/savedImage.js';
+
+export type { SandboxNotice } from '../sandbox/protocol.js';
+export type { SavedImageFailure, SavedImageResult } from '../sandbox/savedImage.js';
 
 /** 描画の iframe を置く場所。画面の組み立てはアプリが持つ (editor の `ui/components/DrawingPanel.ts`) */
 export interface SketchStage {
@@ -83,8 +89,17 @@ export class P5Executor extends JavaScriptExecutor {
     monacoLanguage: 'javascript',
   };
 
-  constructor(stage: SketchStage) {
+  /** `onNotice` は runner からの知らせを、利用者の言語の文にして出す (#1297) */
+  constructor(
+    stage: SketchStage,
+    private readonly onNotice?: (notice: SandboxNotice) => void
+  ) {
     super(new SandboxRunner({ host: sketchStageHost(stage), pageUrl: runnerPageUrl('p5'), timeLimit: false }));
+  }
+
+  /** 描いている canvas の PNG (#1297)。スケッチが動いていなければ `ended` */
+  saveImage(): Promise<SavedImageResult> {
+    return this.currentRun?.saveImage() ?? Promise.resolve({ ok: false, reason: 'ended' });
   }
 
   /** 使えない入力ファイルがあれば、iframe を作らずに `error` で終える (`CExecutor` と同じ扱い) */
@@ -104,6 +119,7 @@ export class P5Executor extends JavaScriptExecutor {
 
   protected override startSandbox(code: string, callbacks: ExecutionCallbacks, options?: ExecutionOptions): SandboxRun {
     const files = options?.inputFiles?.map(({ path, bytes }) => ({ path: normalizeInputPath(path), bytes }));
-    return this.runner.start(code, { onStdout: callbacks.onStdout, onStderr: callbacks.onStderr }, files);
+    const { onStdout, onStderr } = callbacks;
+    return this.runner.start(code, { onStdout, onStderr, onNotice: this.onNotice }, files);
   }
 }

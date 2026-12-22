@@ -493,6 +493,18 @@
   font-size: 12px;
 }
 
+/* 「画像を保存」(#1297)。保存が終わるまでは薄くする */
+.drawing-save-btn {
+  width: auto;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.drawing-save-btn[data-save-state="saving"] {
+  opacity: 0.45;
+  cursor: progress;
+}
+
 .drawing-stage {
   flex: 1;
   min-height: 0;
