@@ -89,7 +89,7 @@ npm run test:run -w @typedcode/shared       # 個別実行 (カバレッジ無�
 npm run test -w @typedcode/e2e
 # 注: CI は「ユニット (test job) + e2e (e2e job)」を全 deploy のゲートにしている
 
-# 手元で CI と同じ検査を 1 コマンドで (完了の定義 = CONTRIBUTING.md / ADR-0034)
+# 検査をまとめて回す。push の前に必ず回すのは check:fast と、変更に応じた E2E (範囲は CONTRIBUTING.md「完了の定義」/ ADR-1040。E2E の全件は CI)
 npm run check       # typecheck → lint → lint:workflows → check-deps → test:coverage → scripts/*.test.mjs (PR ゲートのテスト) → build → test:dist (verify-cli) → Workers の --dry-run → e2e → test:build (本番ビルドの e2e)
 npm run check:fast  # 上から e2e と test:build を除いたもの (build・test:dist・dry-run は含む)
 

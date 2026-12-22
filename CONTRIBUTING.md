@@ -66,7 +66,7 @@ gh pr merge --squash --delete-branch
 
 - **PR は小さく** (目安 ±400 行)。1 PR = 1 つの関心事。
 - **PR タイトルも Conventional Commits 形式にする**。Squash and Merge では PR タイトルがマージコミットのメッセージになります。
-- マージ前に lint / type check / test / build が緑であること (main は required status checks で強制)。手元では `npm run check` で同じ検査を回せる。
+- マージ前に lint / type check / test / build が緑であること (main は required status checks で強制)。push の前に手元で回す範囲は、下記「完了の定義」の「手元で必ず回す範囲」。
 - **main が先へ進んでも、衝突していなければブランチを更新しなくてよい** ([ADR-1155](docs/adr/1155-recheck-open-prs-when-main-advances.md))。代わりに、main が進むたびに `merge-recheck.yml` が開いている PR を新しい main に重ねて `npm run check:fast` と同じ検査を回し直し、組み合わせで落ちる PR の auto-merge を外してコメントする。コメントが付いたら main を取り込んで直し、auto-merge を掛け直す。このワークフローが赤いのは「止めた PR がある」印で、main が壊れた印ではない。e2e は回し直さないので、e2e でしか分からない組み合わせの事故は main の CI で見つかる (staging への公開はそこで止まる)
 - **衝突したら main を merge で取り込む**。手元で `git fetch origin && git merge origin/main` して解き、push する。衝突が無いのに最新の main の上で確かめたいときは `gh pr update-branch` (PR 番号を省くと今いるブランチの PR。GitHub 上で main を merge する) でもよい。squash merge なので、PR のブランチに merge コミットが入っても main の履歴は直線のまま
   - **`--rebase` は付けない** (UI の「Update with rebase」も同じ)。GitHub がサーバー上で rebase したコミットは署名されず、押した人の名義で force push されるので、ruleset の `required_signatures` でマージできなくなる。merge 方式なら GitHub が merge コミットに署名するので通る (#923)
@@ -91,7 +91,18 @@ gh pr merge --squash --delete-branch
 - **見た目・動きを変えたら before/after を本文へ**: editor / verify の見た目・動きを変える PR は、PR 本文の「見た目の証跡」に before/after の画像 (動きはアニメーション WebP) を載せる。画像はコミットせず Gyazo へ上げて URL を貼る。素材は `npm run shots -w @typedcode/e2e` で撮れるほか、UI に触れた PR には CI ([visual-evidence.yml](.github/workflows/visual-evidence.yml)) が base と head で撮った before/after をコメントするので、それを本文の「見た目の証跡」へ写す (手で上げる手順と Gyazo が落ちたときの退避は [docs/agent-environment.md](docs/agent-environment.md))。見た目に効くパス (editor / verify の HTML・CSS・UI 部品) を変えて本文に画像が無い PR は、CI の `require-visual-evidence` ([pr-checks.yml](.github/workflows/pr-checks.yml)) が落とす。見た目が変わらない変更 (ロジック・data-* の追加など) なら、ラベル `no-visual-change` を付ける。`docs` / `ci` / `chore` 型でも、見た目に効くパスを変えていれば免除しない ([ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
 - **PR は必ず Issue を閉じる**: PR 本文の Test plan の `### Closes #N` で GitHub が Issue を紐づけていない PR は、CI の `require-issue` ([pr-checks.yml](.github/workflows/pr-checks.yml)) が落とす。型 (`docs` / `ci` / `chore`) では免除しない。受け入れ条件を持たない PR だけラベル `no-issue` で通す (本文の編集・ラベルの付け外しで再判定される。dependabot の PR は対象外)。段階に分けた作業の扱いは [docs/issue-workflow.md](docs/issue-workflow.md) ([ADR-0038](docs/adr/0038-every-pr-closes-an-issue.md))
 - **自動化できない確認は理由とともに残す**: 見た目の最終確認など、手で確かめたことは PR 本文の「自動化できず手動で確認したこと」に理由つきで書く
-- **手元では `npm run check`** (typecheck → lint (Biome + docs の `[[...]]` 参照の検査) → workflow の検査 (`lint:workflows` = actionlint + shellcheck) → README の依存表と package.json の名前の突合 (`node scripts/check-deps.mjs`。依存の版は package.json が唯一の正で、README は名前と用途だけ) → カバレッジ付きユニットテスト → `scripts/*.test.mjs` などの node:test → 全パッケージの build → verify-cli の配布物の smoke (`test:dist`) → Workers の staging / beta / production の `--dry-run` → E2E → 本番ビルドの E2E (`test:build`))。順序と引数は CI の check job / e2e job の step に合わせてある (CI の step を変えたら `package.json` の `check:fast` / `check` も合わせる)。E2E と `test:build` を除いた `npm run check:fast` もある (build を含むので数分かかる)
+- **手元で必ず回す範囲**: 変更の種類ごとに次のとおり。目的は CI で赤になる往復を減らすことで、マージの安全は CI の必須チェックが守る ([ADR-1040](docs/adr/1040-limit-required-local-checks.md))
+
+  | 変えたもの | push の前に手元で回すもの |
+  |---|---|
+  | すべての変更 | `npm run check:fast` |
+  | UI・振る舞い | 上に加えて、関係する E2E の spec (`npm run test -w @typedcode/e2e -- <spec か --grep>`)。足した・直した E2E は、ここで赤と緑の両方を見る (ADR-0037) |
+  | 配信・ビルドの設定 (`packages/*/vite.config.ts`・配信ヘッダと転送の生成・code-runtime の配信の設定など) | 上に加えて `npm run test:build -w @typedcode/e2e` (dev の E2E では拾えない退行があるため。#255) |
+
+  - **E2E の全件は CI に任せる** (e2e job が必須チェックとして全件を回す)。手元で `npm run check` を丸ごと回すのは任意
+  - **一度通した検査を二度回さない**。サブエージェントに任せたときは、通した検査のコマンドと結果を報告させ、同じコミットならメインループはそれを使う。その後にコードを変えたら、変えた範囲の検査を回し直す
+  - 例: 作問画面の文言だけを直したなら `check:fast` と author の E2E の spec。`vite.config.ts` も変えたなら `test:build` を足す
+- **`npm run check` の中身** (typecheck → lint (Biome + docs の `[[...]]` 参照の検査) → workflow の検査 (`lint:workflows` = actionlint + shellcheck) → README の依存表と package.json の名前の突合 (`node scripts/check-deps.mjs`。依存の版は package.json が唯一の正で、README は名前と用途だけ) → カバレッジ付きユニットテスト → `scripts/*.test.mjs` などの node:test → 全パッケージの build → verify-cli の配布物の smoke (`test:dist`) → Workers の staging / beta / production の `--dry-run` → E2E → 本番ビルドの E2E (`test:build`))。順序と引数は CI の check job / e2e job の step に合わせてある (CI の step を変えたら `package.json` の `check:fast` / `check` も合わせる)。E2E と `test:build` を除いた `npm run check:fast` もある (build を含むので数分かかる)
 
 `scripts/` のテストのうち `*.test.mjs` (PR ゲートの `require-tests` / `require-visual-evidence` / `require-issue` など) と、e2e の環境準備とサーバ照合のテスト `packages/e2e/scripts/*.test.mjs` (`setup-env` / `server-identity`) は CI (check job) で `node --test 'scripts/*.test.mjs' 'packages/e2e/scripts/*.test.mjs'` として走る。`sweep.test.ts` は使い捨てのリポジトリを組み立てる統合テストなので CI 常設にはしておらず、スクリプトを変えたときに手元で回す (下記「マージ後の掃除」)。
 

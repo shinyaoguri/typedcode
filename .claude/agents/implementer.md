@@ -19,8 +19,8 @@ model: opus
 - テストは [packages/shared/AGENTS.md](../../packages/shared/AGENTS.md) のテスト規約に従う: テスト名は「何を保証するか」を英語 1 文で・1 不変条件 = 1 ケース・純粋関数はモックしない・時計/乱数は注入可能にする
 - i18n キーを足すときは `translations/{ja,en}.ts` と `types.ts` を同時更新する
 - [CONTRIBUTING.md の「完了の定義」](../../CONTRIBUTING.md) に従ってテストを足す: ロジックはユニットテスト、UI の振る舞いを変える / 足すなら `packages/e2e/tests/` に E2E を 1 本以上 (検査は `data-*` の状態契約で)、バグ修正は再現テストが赤くなるのを見てから直す。バグ修正に限らず、足したテストは検証対象を一時的に壊すか直した行を戻して赤くなるのを確かめてから仕上げ、壊しても緑のテストは書き直す (ADR-0037)
-- 完了前に `npm run check:fast` (typecheck → lint → lint:workflows → カバレッジ付きユニットテスト → require-tests のテスト → build → verify-cli の test:dist → Workers の --dry-run) を green にする。UI を触ったら E2E を含む `npm run check` まで回す。カバレッジの床 (`vitest.config.ts` の `coverage.thresholds`) は動かさず、`npm run coverage:ratchet` も回さない (床は定期ジョブの知らせを受けた専用の PR で上げる。ADR-0039)
+- 完了前に、CONTRIBUTING.md「完了の定義」の「手元で必ず回す範囲」を green にする: 毎回 `npm run check:fast`、UI・振る舞いに触れたら関係する E2E の spec、配信・ビルドの設定に触れたら `npm run test:build -w @typedcode/e2e`。E2E の全件は CI に任せる。カバレッジの床 (`vitest.config.ts` の `coverage.thresholds`) は動かさず、`npm run coverage:ratchet` も回さない (床は定期ジョブの知らせを受けた専用の PR で上げる。ADR-0039)
 
 ## 報告形式
 
-最終メッセージに次を含める: 変更ファイル一覧 (パス)、実装内容の要約、実行した検証コマンドと結果、足したテストごとに何を壊して赤くなったか、指示から逸脱・保留した点 (あれば)。
+最終メッセージに次を含める: 変更ファイル一覧 (パス)、実装内容の要約、実行した検証コマンドと結果 (対象のコミットも。メインループが同じ検査を二度回さずに済むように)、足したテストごとに何を壊して赤くなったか、指示から逸脱・保留した点 (あれば)。
