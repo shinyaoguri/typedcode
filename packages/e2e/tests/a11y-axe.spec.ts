@@ -16,6 +16,7 @@ import { FLOW_SCREENS, TOUR_FLOWS, blockExternalRequests, settle, walkTour } fro
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /** 検証そのものが失敗し、結果ではなく進捗画面が残る proof (verify-cli の fixture) */
+
 const TAMPERED_PROOF = fileURLToPath(
   new URL('../../verify-cli/src/__tests__/fixtures/proofs/tampered.json', import.meta.url)
 );
