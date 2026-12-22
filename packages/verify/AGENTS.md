@@ -42,7 +42,7 @@
 
 ## データフロー
 
-流れの図と各段の注記は [docs/architecture.md](docs/architecture.md)。**Worker 内で検証を再合成しないこと** (#211): 検証の合成は `@typedcode/verifier` 経由の shared の `verifyProofBySpec` (不変条件 15) に一本化してあり、web と CLI の結論の一致は `services/__tests__/webCliParity.test.ts` (#216) が固定している。ZIP・JSON 単体の読み込みと提出物の単位の照合も Worker の中で verifier が行い (#1264)、ZIP を開いたときの一覧とファイルごとの結論が `verifySubmission` と一致することは `ui/__tests__/submissionWorkerParity.test.ts` が固定する。
+流れの図と各段の注記は [docs/architecture.md](docs/architecture.md)。**Worker 内で検証を再合成しないこと** (#211): 検証の合成は `@typedcode/verifier` 経由の shared の `verifyProofBySpec` (不変条件 15) に一本化してあり、web と CLI の結論の一致は `services/__tests__/webCliParity.test.ts` (#216) が固定している。ZIP・JSON 単体の読み込みと提出物の単位の照合も Worker の中で verifier が行い (#1264)、ZIP を開いたときの一覧・結論・検査の項目が `verifySubmission` と verify-cli に一致することは `ui/__tests__/submissionWorkerParity.test.ts` が固定する。
 
 ## 状態契約 (data-* 属性)
 

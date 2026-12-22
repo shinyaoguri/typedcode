@@ -19,10 +19,10 @@
 3. **公開の結果に仕様ごとの内訳 (`detail`) を入れない**。公開型は `src/types.ts` で名前を付けて定義し、shared の `Spec*` の型名を公開しない。欄と union が shared と両方向で一致することは `publicTypes.test.ts` (型の検査。`npm run typecheck` で落ちる) が見る
 4. **`decision` は公式アプリの総合判定と同じ結論にする**: `accepted` ⇔ verify-cli の `valid` (スクリーンショット・同梱ソース・監視の要件を除く) ⇔ Web の `isOverallValid`。規則は `src/decision.ts` の `decide` の注記。一致は verify の `src/services/__tests__/webCliParity.test.ts`・`specWebCliParity.test.ts` が固定する
 5. **`legacy-view` は公開の契約ではない**: #813 の配布物に入れない。段階 F・G でアプリを提出物の単位の検証へ切り替えたら縮める。公式の Web・CLI は proof の検証をこのパッケージ経由で行い、shared の `verifyProofBySpec` を直接呼ばない
-6. **shared の記録側・UI・分析を公開入口から export しない** (`TypingProof`・`Fingerprint`・`runAnalysis` など。`publicSurface.test.ts`)
+6. **shared の記録側・UI・分析を公開入口から export しない** (`TypingProof`・`Fingerprint`・`runAnalysis` など)。依存は shared だけで、shared からは依存させない (値と型の一覧・依存の向きを `publicSurface.test.ts` が固定)
 7. **1 つの提出物につき、ZIP の読み込みも展開の予算も 1 回だけ** (#1254): proof・同梱ソース・画像は、同じ `SubmissionEntries` から読む。表示だけのファイル (`readSubmissionWithDetail` の `include`) も同じ予算に載せる (#1264)。shared の `extract*FromZip` を並べて呼ばない (予算が別々になり、合計では上限を超える ZIP が通る。`readSubmission.test.ts`)
 8. **`SubmissionContainer` は `readSubmission` だけが作る**: 同じ形の object は受けない。読めなかった証明を除いた中身を「読んだ提出物」として渡せると、不変条件 2 の申告の口になる (`verifySubmission.test.ts`)
-9. **ファイルの結論には、同梱ソースの照合の失敗と画像の改ざんだけを合流させる**: `submissionSeverity` が `failure` のファイルと、改ざんされた画像 (`screenshots.tampered` が 1 以上) がある提出物の全ファイルは、受理できる proof でも `rejected` にする。どちらも `proof` の結果 (`integrity`) は変えない。欠けた画像 (`missing`)・記録だけの画像 (`chainOnly`) は警告で結論に入れず、受理の要件 (verify-cli の `--require-*`) も持たない。結論が verify-cli のファイルごとの `valid` と一致することは verify-cli の `submissionParity.test.ts` が固定する
+9. **ファイルの結論には、同梱ソースの照合の失敗と画像の改ざんだけを合流させる**: `submissionSeverity` が `failure` のファイルと、改ざんされた画像 (`screenshots.tampered` が 1 以上) がある提出物の全ファイルは、受理できる proof でも `rejected` にする。どちらも `proof` の結果 (`integrity`) は変えない。欠けた画像 (`missing`)・記録だけの画像 (`chainOnly`) は警告で結論に入れず、受理の要件 (verify-cli の `--require-*`) も持たない。結論が verify-cli のファイルごとの `valid` と一致することは verify-cli の `submissionParity.test.ts` と、Web も含めて項目まで比べる verify の `src/ui/__tests__/submissionWorkerParity.test.ts` が固定する
 
 ## よくある罠
 
