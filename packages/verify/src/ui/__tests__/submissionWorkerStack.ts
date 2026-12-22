@@ -1,7 +1,7 @@
 /**
  * 提出物 (ZIP・JSON 単体) を検証 Web で開いて検証し終えるまでを、本番と同じ組み立て (FileController → VerificationQueue → Worker →
- * VerificationController) で動かすテスト用の一式。Worker だけを同じスレッドで動かす (`createVerificationWorkerCore` を、構造化複製で
- * メッセージを渡す偽の Worker に載せる)。使ったテストは `afterEach` で `closeSubmissions` を呼ぶ。
+ * VerificationController) で動かすテスト用の一式。Worker だけを同じスレッドで動かす (`inProcessWorker.ts`)。
+ * 使ったテストは `afterEach` で `closeSubmissions` を呼ぶ。
  */
 import { vi } from 'vitest';
 import { FileProcessor } from '../../services/FileProcessor.js';
@@ -9,12 +9,7 @@ import { UIStateManager } from '../../state/UIStateManager.js';
 import { VerificationQueue } from '../../state/VerificationQueue.js';
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
 import type { VerificationMode, VerifyTabState } from '../../types.js';
-import {
-  createVerificationWorkerCore,
-  type WorkerDefaults,
-  type WorkerRequest,
-  type WorkerResponse,
-} from '../../workers/verificationWorkerCore.js';
+import type { WorkerDefaults } from '../../workers/verificationWorkerCore.js';
 import { FileController, type SubmissionReader } from '../controllers/FileController.js';
 import {
   VerificationController,
@@ -22,33 +17,8 @@ import {
 } from '../controllers/VerificationController.js';
 import { Sidebar, type SidebarFile } from '../Sidebar.js';
 import { TabBar } from '../TabBar.js';
+import { inProcessWorkerClass } from './inProcessWorker.js';
 import { mountVerifyIndexHtml } from './verifyDom.js';
-
-/** 検証 Worker の中身を同じスレッドで動かす偽の Worker。メッセージは本物と同じく構造化複製 (移すバッファは移す) で渡す */
-function inProcessWorker(defaults: WorkerDefaults) {
-  return class {
-    onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
-    onerror: ((error: { message: string }) => void) | null = null;
-    private terminated = false;
-    private readonly handle = createVerificationWorkerCore((message, transfer) => {
-      const data = structuredClone(message, { transfer: (transfer ?? []) as Transferable[] });
-      setTimeout(() => {
-        if (!this.terminated) this.onmessage?.({ data });
-      });
-    }, defaults);
-
-    postMessage(request: WorkerRequest): void {
-      const data = structuredClone(request);
-      setTimeout(() => {
-        if (!this.terminated) void this.handle(data);
-      });
-    }
-
-    terminate(): void {
-      this.terminated = true;
-    }
-  };
-}
 
 const queues: VerificationQueue[] = [];
 
@@ -76,7 +46,7 @@ export async function openSubmission(
   defaults: WorkerDefaults,
   mode: VerificationMode = 'full'
 ): Promise<OpenedSubmission> {
-  vi.stubGlobal('Worker', inProcessWorker(defaults));
+  vi.stubGlobal('Worker', inProcessWorkerClass(defaults));
   mountVerifyIndexHtml();
   const tabManager = new VerifyTabManager();
   const sidebar = new Sidebar({ onFileSelect: () => {}, onAddFile: () => {} });

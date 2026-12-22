@@ -6,14 +6,12 @@
  */
 
 import type { VerifyScreenshot } from '../types.js';
-import type { ScreenshotService } from '../services/ScreenshotService.js';
+import { screenshotImageUrl } from '../services/screenshotImageUrl.js';
 import { captureTypeLabel } from '../charts/screenshotDatasets.js';
 import { t } from '../i18n/index.js';
 
 /** ライトボックス設定 */
 export interface LightboxOptions {
-  /** スクリーンショットサービス */
-  screenshotService: ScreenshotService;
   /** 閉じる時のコールバック */
   onClose?: () => void;
   /** ナビゲート時のコールバック */
@@ -193,7 +191,7 @@ export class ScreenshotLightbox {
    * ライトボックスを開く
    */
   open(screenshot: VerifyScreenshot): void {
-    const index = this.screenshots.findIndex((s) => s.id === screenshot.id);
+    const index = this.screenshots.indexOf(screenshot);
     if (index === -1) {
       console.warn('Screenshot not found in list:', screenshot.id);
       return;
@@ -222,6 +220,15 @@ export class ScreenshotLightbox {
     document.removeEventListener('keydown', this.boundKeyHandler);
 
     this.options.onClose?.();
+  }
+
+  /**
+   * 開いていれば閉じ、一覧と出していた画像を手放す (表示中のタブが替わったとき。#1284)
+   */
+  clear(): void {
+    if (this.isOpen) this.close();
+    this.screenshots = [];
+    this.imageEl.removeAttribute('src');
   }
 
   /**
@@ -286,7 +293,7 @@ export class ScreenshotLightbox {
     this.overlay.classList.add('loading');
 
     // 画像を読み込み
-    const imageUrl = this.options.screenshotService.getImageUrl(screenshot.id);
+    const imageUrl = screenshotImageUrl(screenshot);
     if (imageUrl) {
       this.imageEl.src = imageUrl;
       this.imageEl.style.display = 'block';

@@ -327,9 +327,9 @@ function recordWaits(services: SignedCheckpointService[]): Array<{ startedAt: nu
   const waits: Array<{ startedAt: number; endedAt: number }> = [];
   for (const service of services) {
     const waitForFlush = service.waitForFlush.bind(service);
-    service.waitForFlush = async (timeoutMs) => {
+    service.waitForFlush = async (...limits) => {
       const startedAt = Date.now();
-      const result = await waitForFlush(timeoutMs);
+      const result = await waitForFlush(...limits);
       waits.push({ startedAt, endedAt: Date.now() });
       return result;
     };
@@ -444,6 +444,42 @@ describe('ProofExporter when a sign request never returns (#1009)', () => {
   });
 });
 
+describe('ProofExporter while signatures keep arriving (#1058)', () => {
+  it('puts a tail signature that arrives after the base timeout into the ZIP when an earlier signature arrived before it', async () => {
+    let content = '';
+    let online = false;
+    const tab = await makeV1Tab(() => content);
+    const worker = await createSigningWorker();
+    const service = connectSigning(tab, worker.fetchImpl, () => online);
+    const { exporter, downloads } = createExporter([tab]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+    // オフラインの提出で、1 つ目の最終 cp が未署名のまま残る
+    const at = await typeText(tab.typingProof, 'int', 0);
+    content = 'int';
+    await drive(exporter.exportAllTabsAsZip());
+    await typeText(tab.typingProof, ' x;', at);
+    content = 'int x;';
+
+    // オンラインに戻ってから提出し直す。残っていた cp は 4 秒後、新しい最終 cp は 8 秒後に署名が届く
+    online = true;
+    worker.phase.hang = true;
+    const waitForFlush = service.waitForFlush.bind(service);
+    service.waitForFlush = (...limits) => {
+      setTimeout(() => worker.release(), 4000);
+      setTimeout(() => worker.release(), 8000);
+      return waitForFlush(...limits);
+    };
+    await drive(exporter.exportAllTabsAsZip());
+    vi.useRealTimers();
+
+    const { proofs } = await readZip(downloads[1]!);
+    expect(proofs['main.c']!.checkpoints.at(-1)?.signature).toBeDefined();
+    service.dispose();
+  });
+});
+
 /** 全タブの提出 (#1186)。1 文字ずつ打った `a.c` / `b.c` / `c.c` の、それぞれに署名 Worker をつなぐ */
 describe('ProofExporter sharing one signing deadline across tabs (#1186)', () => {
   interface SigningTab {
@@ -534,9 +570,9 @@ describe('ProofExporter sharing one signing deadline across tabs (#1186)', () =>
     a.worker.phase.hang = true;
     b.worker.phase.hang = true;
     const waitForFlush = a.service.waitForFlush.bind(a.service);
-    a.service.waitForFlush = (timeoutMs) => {
+    a.service.waitForFlush = (...limits) => {
       setTimeout(() => a.worker.release(), 3000);
-      return waitForFlush(timeoutMs);
+      return waitForFlush(...limits);
     };
     return exportTabs(signingTabs);
   }

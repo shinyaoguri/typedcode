@@ -502,25 +502,23 @@ npm run gen-checkpoint-key -w @typedcode/workers
 
 ### doctor で全項目チェック
 
-`--maintainer` を付けると **GitHub Actions / staging / production 側のすべて** を一括検査します:
+`--maintainer` を付けると **GitHub Actions / staging / beta / production 側のすべて** を一括検査します:
 
 ```bash
 npm run doctor -- --maintainer
 ```
 
-検査内容 (M1-M4 で設定した項目を全網羅):
+検査内容 (Environment の「Deployment branches and tags」と、verify / author の Pages プロジェクト名の variable は見ません。variable が無ければ deploy が名前を挙げて止まります):
 
 - repo 設定 (`delete_branch_on_merge=true`)
 - repo level secrets (`ACCOUNT_ID`, `PROJECT_NAME`。`CLOUDFLARE_API_TOKEN` が repo level にあると warn)
-- Environments (`staging`, `production`) の存在
+- Environments (`staging`, `beta`, `production`) の存在
 - production の Required reviewers
 - 各 environment の secrets (`CLOUDFLARE_API_TOKEN`, `VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`)
-- `wrangler.staging.toml` / `wrangler.production.toml` の KV ID
-- staging / production Worker のデプロイ状態
+- `wrangler.staging.toml` / `wrangler.beta.toml` / `wrangler.production.toml` の KV ID
+- staging / beta / production Worker のデプロイ状態
 - 各 Worker の secrets (`TURNSTILE_SECRET_KEY`, `CHECKPOINT_SIGNING_KEY_ID`, `CHECKPOINT_SIGNING_KEY_JWK`)
 - Cloudflare Pages プロジェクトの存在
-
-`beta` の Environment・KV・Worker はまだ検査しません (#1168)。`npx wrangler secret list --config wrangler.beta.toml` と、最初の beta 版の `publish-beta-*` の結果で確かめてください。
 
 これですべて ok なら、CI 経由のデプロイがフローします。
 

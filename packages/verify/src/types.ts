@@ -574,7 +574,7 @@ export interface VerifyScreenshot {
   captureType: ScreenshotCaptureType;
   eventSequence: number;
   timestamp: number;
-  imageUrl: string | null; // Object URL（遅延読み込み）
+  imageUrl: string | null; // Object URL（表示するときに作る。services/screenshotImageUrl.ts）
   imageBlob: Blob | null; // 画像データ
   verified: boolean; // ハッシュ検証結果
   missing?: boolean; // 画像ファイルが欠損しているか

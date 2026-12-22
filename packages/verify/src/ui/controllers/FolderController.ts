@@ -4,7 +4,6 @@
 import { isAppleDoubleFile } from '@typedcode/shared';
 import { FileSystemAccessService } from '../../services/FileSystemAccessService';
 import { FolderSyncManager } from '../../services/FolderSyncManager';
-import type { ScreenshotService } from '../../services/ScreenshotService';
 import {
   collectFolderChainImageHashes,
   isZipInFolder,
@@ -115,7 +114,6 @@ export interface FolderControllerDependencies {
   replaceFile: (tabId: string, fileData: ParsedFileData, container?: ContainerInput) => void;
   /** 読み込んだファイルが揃ったところで、同梱ソースと proof.content を照合する (#293) */
   settleSubmission: () => void;
-  onScreenshotServiceUpdate?: (service: ScreenshotService) => void;
   /**
    * ステータスバーを今の状態で出し直す。`message` は操作の知らせ (フォルダを開いた等) で、集約 (data-proof-*) を
    * 出せるときは集約が優先される (#683。メッセージで集約を消すと、出し直す契機が来ないことがある)
@@ -259,9 +257,6 @@ export class FolderController {
       const chainImageHashes = await collectFolderChainImageHashes(result.files, { strict: true });
       const loadResult = await loadFolderScreenshots(handle, chainImageHashes, { strict: true });
       console.log(`[FolderController] Loaded ${loadResult.screenshots.length} screenshots from folder`);
-      if (loadResult.screenshotService) {
-        this.deps.onScreenshotServiceUpdate?.(loadResult.screenshotService);
-      }
       this.folderScreenshots = {
         rootHandle: handle,
         screenshots: loadResult.screenshots,
@@ -722,7 +717,6 @@ export class FolderController {
         screenshots: loaded.screenshots,
         startTimestamp: loaded.startTimestamp,
       };
-      if (loaded.screenshotService) this.deps.onScreenshotServiceUpdate?.(loaded.screenshotService);
       const container = { screenshots: loaded.screenshots, startTimestamp: loaded.startTimestamp };
       for (const proof of reread.values()) {
         if (proof) this.deps.replaceFile(proof.tabId, proof.fileData, container);
@@ -947,9 +941,6 @@ export class FolderController {
     const container = usesFolderScreenshots
       ? this.folderContainer()
       : { screenshots: result.screenshots, startTimestamp: result.startTimestamp };
-    if (!usesFolderScreenshots && result.screenshotService) {
-      this.deps.onScreenshotServiceUpdate?.(result.screenshotService);
-    }
 
     // ZIPからファイルを処理
     for (const fileData of result.files) {

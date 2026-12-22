@@ -43,7 +43,7 @@ ProofExporter.exportAllTabsAsZip() (#download-btn / 問題パネルの #download
   → performSelfReview() (ADR-0022。capabilities.selfReview、exam は off。1 回だけ・任意の reflectionNote をアクティブなタブのチェーンへ)
   → performPreExportVerificationForAllTabs() (Turnstile。全タブに記録。exam / class は best-effort。assignment は casual と同じくブロックし、`.tcclass` の方針が上書きする)
   → タブごとに drainQueueOrAbort() → exportProof() (typing-proof@1 のタブは exportProofV1、typing-proof@2 のタブは exportProofV2。どちらも `mode` / `language` / `content` は proof の値のまま上書きしない = #935 / #1175)。最後の cp の署名は裏で送り始めるだけで、ここでは待たない
-  → 全タブの署名を同時に待つ (waitForFlush()。上限 SIGNING_FLUSH_TIMEOUT_MS の 1 回分を全タブで共有 = #1186)。続けて await を挟まず全タブの proof を JSON 文字列にする (期限までに届いた署名は入り、後から届いた署名は入らない。足りないタブはログに警告 = #1009)
+  → 全タブの署名を同時に待つ (waitForFlush()。上限 SIGNING_FLUSH_TIMEOUT_MS の 1 回分を全タブで共有 = #1186。署名が付き続ける間は SIGNING_FLUSH_MAX_MS まで延びる = #1058)。続けて await を挟まず全タブの proof を JSON 文字列にする (期限までに届いた署名は入り、後から届いた署名は入らない。足りないタブはログに警告 = #1009)
   → 全タブの proof がそろってから planExportFilenames() [shared] で ZIP 内の名前を決め、ソース・proof・問題文を入れる (名前は proof に入れた filename / language から作る。#1180。タブ名の `/`・`\`・先頭の `..` は `exportTabName` が直す。#1220)
   → (授業・課題で問題を読み込んだタブだけ) 問題文を <base>_problem(_N).md として同梱 (#778。証明の対象外)
   → addScreenshotsToZip(): 書き出した全 proof のイベントから collectRecordedCaptures() で撮影の記録 (imageHash と storageKey) を集め、ScreenshotTracker.getScreenshotsForExport() が返す、その記録に当たる画像と明細だけを入れる (#1181。1 件も無ければ screenshots/ を作らない)。前のセッションで撮った画像も storageKey で引く (#1215)
