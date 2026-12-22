@@ -1,7 +1,7 @@
 # ADR-1027: 試験中の逸脱には、編集を止めずに、案内・再確認・監督者への相談の 3 段階で応じる
 
-- **Status**: Proposed (承認されたら Accepted にする。実装は Follow-ups の sub-issue)
-- **Date**: 2026-12-22
+- **Status**: Accepted (実装は [#1326](https://github.com/shinyaoguri/typedcode/issues/1326))
+- **Date**: 2026-12-23
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#1027 を閉じる PR)
 
@@ -26,9 +26,10 @@
 | 段階 | いつ | 画面 | 記録 |
 |---|---|---|---|
 | **参考** | 自動操作の兆候、確かめられない項目 | 試験中は何も出さない。開始画面でだけ知らせる ([ADR-1024](1024-check-exam-environment-before-unlock.md)) | `environmentProbe` (既存) |
-| **案内** | 禁止した貼り付け・ドロップをした。フルスクリーンから出た | その場の短い通知か、既存の警告。数秒で消えるか、直ると消える | 拒んだ操作は残さない (#1017 の決定)。フルスクリーンは既存の記録 |
+| **案内** | 禁止した貼り付け・ドロップをした。フルスクリーンから出た | その場の短い通知か、既存の警告。数秒で消えるか、直ると消える | 拒んだ操作は残さない ([ADR-1017](1017-signed-exam-input-conditions.md) の決定 3)。フルスクリーンは既存の記録 |
 | **相談** | 条件に合わない状態が続く: SEB の外で受けている、禁止なのに外部の文字列が本文に入った、1 分に 3 回以上拒まれた | 画面の端に常時の警告。「もう一度確かめる」と「監督者に見せる内容」を置く | `sebAbsent`・`externalInput`・`edit.kind` (既存) |
 
+- 例外として、再開したときに保存した問題パッケージを読めず、入力条件そのものを確かめられない場合は、試験中も常時示す (ADR-1017 の決定 4)
 - どの段階でも、編集・実行・保存・提出・救出は使える。重なって入力をふさぐ画面は出さない
 - 「相談」の警告は、状態が直れば消える。直せないもの (本文に入った後の外部の文字列) は、受験者が閉じられるようにし、同じ理由では出し直さない
 - 1 分に 3 回は、うっかりの繰り返しと、使えないと気付いていない状態を分けるための目安で、不正の基準ではない。回数は端末の中だけで数え、記録も送信もしない
@@ -70,7 +71,7 @@
 
 ### 6. 誤検知と支援技術
 
-- 音声入力や単語予測は、禁止の対象にしない (#1017)。クリップボードを使う補助ソフトだけが拒まれるので、案内の文に相談先を入れる
+- 音声入力や単語予測は、禁止の対象にしない (ADR-1017 の決定 2・5)。クリップボードを使う補助ソフトだけが拒まれるので、案内の文に相談先を入れる
 - 支援技術を使っているかを、尋ねず、検出せず、記録しない ([配慮のポリシー](../accessibility-accommodation-policy.md))
 - 検証の画面では、「参考」と条件の違反を同じ欄に並べない
 
@@ -89,7 +90,7 @@
 
 ### Follow-ups / 残課題
 
-承認の後に sub-issue を切る。E2E の計画は次のとおり。どの場面でも、**前後のコードが一致することと、書き出した証明が検証を通ること**を確かめる。
+実装は [#1326](https://github.com/shinyaoguri/typedcode/issues/1326) で行う (受け入れ条件の正本はそちら)。E2E の計画は次のとおり。どの場面でも、**前後のコードが一致することと、書き出した証明が検証を通ること**を確かめる。
 
 | 確かめること | 方法 |
 |---|---|
@@ -102,5 +103,5 @@
 ## References
 
 - [#1027](https://github.com/shinyaoguri/typedcode/issues/1027)、[#1017](https://github.com/shinyaoguri/typedcode/issues/1017)、[#1024](https://github.com/shinyaoguri/typedcode/issues/1024)、[#1021](https://github.com/shinyaoguri/typedcode/issues/1021)
-- [ADR-0008](0008-exam-fullscreen-request-not-enforce.md)、[ADR-0011](0011-course-modes-and-path-routing.md)、[ADR-0013](0013-exam-schedule-advisory-keep-manifest-format.md)、[ADR-0042](0042-rescue-code-before-proof.md)、[ADR-0043](0043-acceptance-policy-separated-from-integrity.md)
+- [ADR-0008](0008-exam-fullscreen-request-not-enforce.md)、[ADR-0011](0011-course-modes-and-path-routing.md)、[ADR-0013](0013-exam-schedule-advisory-keep-manifest-format.md)、[ADR-0042](0042-rescue-code-before-proof.md)、[ADR-0043](0043-acceptance-policy-separated-from-integrity.md)、[ADR-1017](1017-signed-exam-input-conditions.md)、[ADR-1024](1024-check-exam-environment-before-unlock.md)
 - `packages/editor/src/ui/components/SebOutsideNotice.ts`、`packages/editor/src/export/RescueExporter.ts`、`packages/editor/src/ui/dialogs/SessionRecoveryDialog.ts`

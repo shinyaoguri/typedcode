@@ -1,7 +1,7 @@
 # ADR-1024: 解錠の前に入力環境を確かめ、合わなくても止めずに、直し方と再確認を示す
 
-- **Status**: Proposed (承認されたら Accepted にする。実装は Follow-ups の sub-issue)
-- **Date**: 2026-12-22
+- **Status**: Accepted (実装は [#1325](https://github.com/shinyaoguri/typedcode/issues/1325))
+- **Date**: 2026-12-23
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#1024 を閉じる PR)
 
@@ -13,7 +13,7 @@
 
 - 解錠を保留する手段は持たない ([ADR-0008](0008-exam-fullscreen-request-not-enforce.md)・[ADR-0064](0064-seb-mode-with-config-key-attestation.md) の「止めない」原則)。範囲は、警告・再検査の勧め・記録・監督者への案内にする
 - 試験用の Chrome 拡張は作らない (#1018)。確かめられるのは、editor が自分で読める値だけになる
-- 外部からの貼り付け・ドロップの禁止は、解錠の前の検査ではなく、editor が受け付けないことで行う ([ADR-1017](https://github.com/shinyaoguri/typedcode/issues/1017))
+- 外部からの貼り付け・ドロップの禁止と、補完・括弧の自動閉じ・自動インデントを切る指定は、解錠の前の検査ではなく、editor が自分で行う ([ADR-1017](1017-signed-exam-input-conditions.md))
 
 残っているのは、結果の分け方、確かめられないときの手順、支援技術への配慮、監督者の役割である。
 
@@ -31,13 +31,13 @@
 
 | 区分 | 当てはまるもの | 画面 |
 |---|---|---|
-| **条件どおり** | SEB の指定があり、SEB の中で開いた。または、条件の指定が無い | 何も出さない |
+| **条件どおり** | SEB の指定があり、SEB の中で開いた。または、SEB の指定が無い | 何も出さない |
 | **合わない** | SEB の指定があるのに、SEB の外で開いた | 警告と直し方、「もう一度確かめる」 |
 | **確かめられない** | 読み取りが失敗した、または 3 秒で終わらない | 「確かめられませんでした」と「もう一度確かめる」 |
 | **参考** | `navigator.webdriver` が true、自動操作の道具の痕跡がある | お知らせ。「合わない」とは書かない |
 
-- 補完の設定は editor が決めて宣言する値なので、受験者に直させるものが無い。区分に入れず、今までどおり記録だけにする
-- 外部からの貼り付けの禁止は、editor が受け付けないので「合わない」が起きない。条件の 1 行として開始画面に示す (ADR-1017 の決定 3)
+- 補完などの補助は、出題者の指定に従って editor が切り、実際の設定を宣言する。受験者に直させるものが無いので、区分に入れない
+- 外部からの貼り付けの禁止も、editor が受け付けないので「合わない」が起きない。貼り付けの条件と切ってある補助は、結果ではなく条件として開始画面に 1 行ずつ示す (ADR-1017 の決定 3)
 - 「参考」は、支援技術や、企業・学校が管理するブラウザでも出うる。単独で条件の違反とは扱わない
 
 ### 2. 画面の遷移
@@ -93,7 +93,7 @@
 
 ### Follow-ups / 残課題
 
-承認の後に sub-issue を切る。E2E の計画は次のとおり。
+実装は [#1325](https://github.com/shinyaoguri/typedcode/issues/1325) で行う (受け入れ条件の正本はそちら)。E2E の計画は次のとおり。
 
 | 確かめること | 方法 |
 |---|---|
@@ -106,5 +106,5 @@
 ## References
 
 - [#1024](https://github.com/shinyaoguri/typedcode/issues/1024)、[#1017](https://github.com/shinyaoguri/typedcode/issues/1017)、[#1027](https://github.com/shinyaoguri/typedcode/issues/1027)、[#1025](https://github.com/shinyaoguri/typedcode/issues/1025)
-- [ADR-0008](0008-exam-fullscreen-request-not-enforce.md)、[ADR-0063](0063-exam-workspace-unlocks-in-its-own-gate.md)、[ADR-0064](0064-seb-mode-with-config-key-attestation.md)、[配慮のポリシー](../accessibility-accommodation-policy.md)
+- [ADR-0008](0008-exam-fullscreen-request-not-enforce.md)、[ADR-0063](0063-exam-workspace-unlocks-in-its-own-gate.md)、[ADR-0064](0064-seb-mode-with-config-key-attestation.md)、[ADR-1017](1017-signed-exam-input-conditions.md)、[ADR-1027](1027-respond-to-exam-deviations-without-pausing.md)、[配慮のポリシー](../accessibility-accommodation-policy.md)
 - `packages/editor/src/ui/components/ExamStartGate.ts`、`packages/editor/src/tracking/EnvironmentTracker.ts`、`packages/editor/src/ui/components/SebOutsideNotice.ts`
