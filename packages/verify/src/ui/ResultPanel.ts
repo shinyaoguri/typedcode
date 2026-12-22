@@ -1185,6 +1185,7 @@ export class ResultPanel implements ChartPanelView {
    *
    * Pure な関数として書いており、外部の DOM state には依存しない。
    * 渡される値は worker 由来で機械生成だが、念のため escapeHtml を通している。
+   * 見出しはページ見出し (h1) のすぐ下の段にする (カードの題は見出しではない。#1301)。
    */
   private buildAnchorDetailsHtml(
     report: NonNullable<ResultData['signedCheckpoint']>['report'],
@@ -1198,7 +1199,7 @@ export class ResultPanel implements ChartPanelView {
       const keyItems = report.keys.map((k) => this.buildKeyRowHtml(k)).join('');
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionKeys'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionKeys'))}</h2>
           <div class="anchoring-key-list">${keyItems}</div>
         </div>`
       );
@@ -1225,7 +1226,7 @@ export class ResultPanel implements ChartPanelView {
     }
     sections.push(
       `<div class="anchoring-detail-section">
-        <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionRange'))}</h4>
+        <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionRange'))}</h2>
         ${rangeRows.join('')}
       </div>`
     );
@@ -1241,7 +1242,7 @@ export class ResultPanel implements ChartPanelView {
       const verdictClass = temporal.postHocSuspected ? 'anchoring-verdict warning' : 'anchoring-verdict success';
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionTemporal'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionTemporal'))}</h2>
           ${this.detailRow(t('result.anchoringServerSpan'), `${serverSec}s (${temporal.serverSpanMs}ms)`)}
           ${this.detailRow(t('result.anchoringEventSpan'), `${eventSec}s (${Math.round(temporal.eventSpanMs)}ms)`)}
           ${this.detailRow(t('result.anchoringEventLead'), `${leadSec}s (${Math.round(temporal.maxEventLeadMs)}ms)`)}
@@ -1257,7 +1258,7 @@ export class ResultPanel implements ChartPanelView {
     if (report.failedEnvelopes.length === 0 && report.warningEnvelopes.length === 0) {
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionChecks'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionChecks'))}</h2>
           <p class="anchoring-detail-success">✓ ${escapeHtml(t('result.anchoringNoFailures'))} (${report.validCount}/${report.signedCount})</p>
         </div>`
       );
@@ -1281,7 +1282,7 @@ export class ResultPanel implements ChartPanelView {
         .join('');
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionFailures'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionFailures'))}</h2>
           ${failures ? `<ul class="anchoring-failure-list">${failures}</ul>` : ''}
           ${warnings ? `<ul class="anchoring-warning-list">${warnings}</ul>` : ''}
         </div>`
