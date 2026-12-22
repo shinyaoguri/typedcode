@@ -71,7 +71,7 @@ export class ZipFileProcessor {
       const chainImageHashes = this.collectChainScreenshotHashes(files);
 
       // スクリーンショットを読み込み
-      const { screenshots, screenshotService } = await this.loadScreenshots(zip, chainImageHashes, budget);
+      const screenshots = await this.loadScreenshots(zip, chainImageHashes, budget);
 
       if (files.length === 0 && screenshots.length === 0) {
         return {
@@ -92,7 +92,6 @@ export class ZipFileProcessor {
         rootFolderName,
         folderPaths,
         screenshots,
-        screenshotService,
         startTimestamp,
       };
     } catch (error) {
@@ -232,15 +231,12 @@ export class ZipFileProcessor {
     zip: JSZip,
     chainImageHashes: ReadonlySet<string>,
     budget: ZipExtractionBudget
-  ): Promise<{
-    screenshots: VerifyScreenshot[];
-    screenshotService: ScreenshotService | undefined;
-  }> {
+  ): Promise<VerifyScreenshot[]> {
     console.log('[ZipFileProcessor] Looking for screenshots/manifest.json in ZIP...');
     const manifestFile = zip.file('screenshots/manifest.json');
     if (!manifestFile) {
       console.log('[ZipFileProcessor] No manifest.json found in screenshots folder');
-      return { screenshots: [], screenshotService: undefined };
+      return [];
     }
 
     try {
@@ -252,7 +248,7 @@ export class ZipFileProcessor {
 
       if (!manifest) {
         console.log('[ZipFileProcessor] manifest.json is not a screenshot manifest');
-        return { screenshots: [], screenshotService: undefined };
+        return [];
       }
 
       console.log('[ZipFileProcessor] Manifest loaded:', {
@@ -263,20 +259,18 @@ export class ZipFileProcessor {
 
       if (manifest.screenshots.length === 0) {
         console.log('[ZipFileProcessor] Manifest has no screenshots');
-        return { screenshots: [], screenshotService: undefined };
+        return [];
       }
 
-      // スクリーンショットサービスを作成して読み込み
-      const screenshotService = new ScreenshotService();
-      const screenshots = await screenshotService.loadFromZip(zip, manifest, chainImageHashes, budget);
+      const screenshots = await new ScreenshotService().loadFromZip(zip, manifest, chainImageHashes, budget);
       console.log('[ZipFileProcessor] Screenshots loaded:', screenshots.length);
 
-      this.callbacks.onScreenshotLoad?.(screenshotService.count, screenshotService.verifiedCount);
+      this.callbacks.onScreenshotLoad?.(screenshots.length, screenshots.filter((s) => s.verified).length);
 
-      return { screenshots, screenshotService };
+      return screenshots;
     } catch (error) {
       console.error('[ZipFileProcessor] Failed to load screenshots:', error);
-      return { screenshots: [], screenshotService: undefined };
+      return [];
     }
   }
 

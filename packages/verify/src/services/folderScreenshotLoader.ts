@@ -23,8 +23,6 @@ export interface FolderScreenshotLoadResult {
   /** manifest 由来のスクショ一覧。**空配列 = コンテナはあったが manifest entry 0** (未検査ではない)。 */
   screenshots: VerifyScreenshot[];
   startTimestamp?: number;
-  /** 画像を保持するサービス (manifest が無ければ undefined)。 */
-  screenshotService?: ScreenshotService;
 }
 
 /**
@@ -148,15 +146,16 @@ export async function loadFolderScreenshots(
       return { screenshots: [] };
     }
 
-    const screenshotService = new ScreenshotService();
-    const screenshots = await screenshotService.loadFromFolder(screenshotsFolderHandle, manifest, chainImageHashes, {
-      strict,
-    });
+    const screenshots = await new ScreenshotService().loadFromFolder(
+      screenshotsFolderHandle,
+      manifest,
+      chainImageHashes,
+      { strict }
+    );
 
     return {
       screenshots,
       startTimestamp: calculateStartTimestamp(screenshots, manifest.exportedAt),
-      screenshotService,
     };
   } catch (error) {
     if (strict) throw error;

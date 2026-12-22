@@ -168,7 +168,6 @@ export class AppController {
       sidebar: this.sidebar,
       statusBar: this.statusBar,
       generateId: () => this.generateId(),
-      onScreenshotServiceUpdate: (service) => this.chartController.updateScreenshotService(service),
       onStatusBarUpdate: () => this.updateStatusBar(),
       tabBar: this.tabBar,
       // 提出物の照合結果 (#293) が検証後に付いたタブの status を、出所 (VerificationController) で付け直す
@@ -215,7 +214,6 @@ export class AppController {
       addImageFile: (fileData, folderId) => this.fileController.addImageFile(fileData, folderId),
       replaceFile: (id, fileData, container) => this.fileController.replaceFile(id, fileData, container),
       settleSubmission: () => this.fileController.settleSubmission(),
-      onScreenshotServiceUpdate: (service) => this.chartController.updateScreenshotService(service),
       onStatusBarUpdate: (message) => this.updateStatusBar(message),
       onFileRemove: (id) => this.handleFileRemove(id),
     });
