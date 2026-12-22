@@ -122,11 +122,15 @@ import { ProgramSourcesStore } from './services/ProgramSourcesStore.js';
 import { resolveProgramSources } from './execution/programSources.js';
 import { programSourcesIssueMessage } from './execution/programSourcesMessage.js';
 import { CodeExecutionController, type ExecutionProgram } from '@typedcode/code-runtime/execution';
+import { P5Executor } from '@typedcode/code-runtime/p5';
 import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
 import { ProofExporter } from './export/ProofExporter.js';
 import { createRescueExporter, downloadBlobAsFile, type RescueExporter } from './export/RescueExporter.js';
 import { RuntimeManager } from './execution/RuntimeManager.js';
+import { stopSketch } from './execution/stopSketch.js';
+import { DrawingPanel } from './ui/components/DrawingPanel.js';
+import { monacoLanguageOf } from './config/SupportedLanguages.js';
 import { TabUIController, tabFullFilename } from './ui/tabs/TabUIController.js';
 import { LogViewerPanel } from './ui/components/LogViewerPanel.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
@@ -223,9 +227,13 @@ initDOMi18n();
 // Safe Exam Browser (#1054 / ADR-0064 の Decision 4・5): 開く試験の問題パッケージが SEB を求めるかと、SEB の中かから
 // 起動時に 1 回だけ決める (方針と同じく起動後に変えない = #646。ゲートで指定の違うファイルを選んだら読み込み直す)。
 // SEB の中なら撮影・画面共有・フルスクリーンを省き (能力)、外なら警告して `sebAbsent` を記録する。
+const insideSeb = isInsideSafeExamBrowser(
+  navigator.userAgent,
+  (window as { SafeExamBrowser?: unknown }).SafeExamBrowser
+);
 const sebMode: SebMode = decideSebMode(
   examRequiresSeb(editorLocation.examWorkspace, { acceptsV2: isExamPackageV2Enabled() }),
-  isInsideSafeExamBrowser(navigator.userAgent, (window as { SafeExamBrowser?: unknown }).SafeExamBrowser)
+  insideSeb
 );
 // 別のページへ移る導線は、SEB 用の入口 (`/seb/…`) と SEB モードでは出さない (SEB には戻るボタンが無い)
 const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
@@ -384,7 +392,8 @@ const ctx: AppContext = {
       mode,
       editorLocation.classWorkspace?.policy ?? (acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null)
     ),
-    sebMode
+    sebMode,
+    insideSeb
   ),
 
   // Welcome Screen
@@ -595,6 +604,9 @@ async function initializeTabManager(
       basePath: import.meta.env.BASE_URL,
     });
   }
+
+  // 閉じるタブで描いているスケッチ (#1295) は止める。タブがまだあるうちに止めて、aborted をそのタブに記録する
+  ctx.tabManager.setOnTabClosing((tabId) => stopSketch(ctx.codeExecution, tabId));
 
   // ProofExporterの初期化
   ctx.proofExporter.setTabManager(ctx.tabManager);
@@ -861,6 +873,10 @@ function initializeTerminal(): void {
     workbenchUpperSelector: '.workbench-upper',
     workbenchSelector: '.workbench',
     onFit: () => ctx.terminal?.fit(),
+    // 描画の場所はパネルの中にあるので、パネルを閉じたらスケッチも止める (見えないまま描き続けない。#1295)
+    onVisibilityChange: (visible) => {
+      if (!visible) stopSketch(ctx.codeExecution);
+    },
     onResetRuntime: async () => {
       const activeTab = ctx.tabManager?.getActiveTab();
       if (activeTab && (activeTab.language === 'c' || activeTab.language === 'cpp')) {
@@ -995,6 +1011,15 @@ function initializeCodeExecution(): void {
   }
 
   ctx.codeExecution.setTerminal(ctx.terminal!);
+  // p5.js の描画の場所 (#1295)。自由利用だけで、それ以外では渡さない (実行の経路ごと無い)
+  const drawingPanel = ctx.capabilities.sketch
+    ? DrawingPanel.fromDocument({
+        onClose: () => stopSketch(ctx.codeExecution),
+        // 再実行では隠して出すのが同じフレームに収まり、ターミナルの ResizeObserver が鳴らない
+        onToggle: () => ctx.terminal?.fit(),
+      })
+    : null;
+  if (drawingPanel) ctx.codeExecution.setSketchExecutor(new P5Executor(drawingPanel));
   // 試験の許可言語 (#727): 実行開始の境界。復元や直接の状態変更で非許可の言語になったタブも止める
   ctx.codeExecution.setLanguageGate((language) => {
     const activeTab = ctx.tabManager?.getActiveTab();
@@ -1080,6 +1105,8 @@ function initializeCodeExecution(): void {
       }
       if (resolution.kind === 'program') program = resolution.program;
     }
+    // 描き続けているスケッチ (#1295) は自分では終わらないので、断らずに止めてから次の run を始める
+    stopSketch(ctx.codeExecution);
     await ctx.codeExecution.run({
       language: tab.language,
       filename: tab.filename,
@@ -2185,8 +2212,8 @@ function notifyRestoreDivergences(): void {
   if (divergences.length === 0) return;
   void showUnprovenContentDialog(divergences, {
     createDiffView: (container, divergence) => {
-      const proofModel = monaco.editor.createModel(divergence.chainContent, divergence.language);
-      const originalModel = monaco.editor.createModel(divergence.original, divergence.language);
+      const proofModel = monaco.editor.createModel(divergence.chainContent, monacoLanguageOf(divergence.language));
+      const originalModel = monaco.editor.createModel(divergence.original, monacoLanguageOf(divergence.language));
       const diffEditor = monaco.editor.createDiffEditor(container, {
         readOnly: true,
         originalEditable: false,

@@ -451,6 +451,8 @@ export const en: TranslationKeys = {
       'TypeScript Runtime\nTranspiles TypeScript in real-time and executes.\nRuns in the browser JavaScript engine.',
     pythonRuntime:
       'Python Runtime (Pyodide)\nPython interpreter running on WebAssembly.\nMajor packages like NumPy are available.',
+    p5Runtime:
+      'p5.js Runtime\nDraws next to the terminal and keeps running until you stop it.\nLoading images or sounds and network access are not available.',
     notAvailable: 'Terminal is not available for this language.\nSupported: C, C++, JavaScript, TypeScript, Python',
     supportedLanguages: 'C, C++, JavaScript, TypeScript, Python',
     runHint: 'Press Ctrl+Enter or click Run to execute code',
@@ -462,6 +464,8 @@ export const en: TranslationKeys = {
     runtimeResetting: 'Resetting runtime...',
     endInput: 'End input',
     endInputTitle: 'End input (send EOF; same as Ctrl+D on an empty line)',
+    drawing: 'Drawing',
+    closeDrawing: 'Stop and close the drawing',
   },
 
   logViewer: {

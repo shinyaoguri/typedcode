@@ -477,6 +477,7 @@ export interface TranslationKeys {
     jsRuntime: string;
     tsRuntime: string;
     pythonRuntime: string;
+    p5Runtime: string;
     notAvailable: string;
     supportedLanguages: string;
     runHint: string;
@@ -490,6 +491,9 @@ export interface TranslationKeys {
     endInput: string;
     /** 「入力終了」ボタンの title (EOF の説明) */
     endInputTitle: string;
+    /** p5.js の描画の見出しと iframe の title (#1295) */
+    drawing: string;
+    closeDrawing: string;
   };
 
   // Log viewer

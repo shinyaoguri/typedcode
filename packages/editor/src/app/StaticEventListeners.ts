@@ -21,6 +21,7 @@ import { setupResetDialog } from './resetDialog.js';
 import { handleTemplateDrop, isTemplateFile } from './TemplateHandler.js';
 import { showLanguageDescriptionInTerminal } from './TerminalHandler.js';
 import { isLanguageSelectable } from '../config/SupportedLanguages.js';
+import { stopSketch } from '../execution/stopSketch.js';
 
 /**
  * クリップボードの文字列の改行を、本文の改行にそろえる (#1210)。Monaco は、本文が LF でも Windows ではクリップボードへ CRLF で
@@ -169,6 +170,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
         showNotification(message, 'language-not-allowed');
         return;
       }
+      // このタブで描いているスケッチ (#1295) を止める (結果は言語の変更より先に記録する)
+      if (requested !== previousLanguage) stopSketch(ctx.codeExecution, activeTab.id);
       // typing-proof@1 / @2 のタブは言語の変更を languageSet として記録する (#935。guard を通った後。legacy は何もしない)
       if (requested !== previousLanguage) ctx.eventRecorder?.recordLanguageSet(activeTab.id, requested);
       ctx.tabUIController?.updateUI();

@@ -1,6 +1,6 @@
 /**
  * code-runtime を取り込むアプリ (editor、author) の Vite 設定のうち、実行系 (Wasmer の C / C++ 実行系と、
- * JS / TS・Python の runner のページ) のためのもの。
+ * JS / TS・Python・p5.js の runner のページ) のためのもの。
  *
  * アプリの `vite.config.ts` は、この補助を **相対パスで** 読む (`../code-runtime/vite.ts`)。
  * ワークスペースのパッケージ名 (`@typedcode/code-runtime/vite`) で読むと、設定ファイルの読み込みの段階で
@@ -8,11 +8,13 @@
  */
 
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { Connect, Plugin } from 'vite';
 import wasm from 'vite-plugin-wasm';
 import { WASM_RUNTIME_CHUNK_NAMES, WASM_RUNTIME_DIR } from './src/deliveryPaths.js';
-import { buildRunnerPages, RUNNER_PAGE_CSP, type RunnerPage } from './src/executors/runnerPages.js';
+import { buildRunnerPages, type P5Library, RUNNER_PAGE_CSP, type RunnerPage } from './src/executors/runnerPages.js';
 import { CROSS_ORIGIN_ISOLATION_HEADERS } from './src/origins.js';
 
 // @wasmer/sdk (0.19 以降) は worker と、worker が動的 import する SDK 本体 (wasm-bindgen の glue) を
@@ -58,6 +60,15 @@ function contentHash(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);
 }
 
+/** node_modules の p5 (版は package.json で固定) を、配信物にそのまま置くために読む */
+export function readP5Library(): P5Library {
+  // p5 は `exports` を持たないので、パッケージの中のファイルをそのまま指せる
+  const require = createRequire(import.meta.url);
+  const read = (file: string): string => readFileSync(require.resolve(`p5/${file}`), 'utf-8');
+  const { version } = JSON.parse(read('package.json')) as { version: string };
+  return { version, script: read('lib/p5.min.js'), license: read('license.txt') };
+}
+
 /** dev サーバで runner のページのファイルを返す middleware (パスは `base` からの絶対パス) */
 export function runnerPagesMiddleware(pages: readonly RunnerPage[], base = '/'): Connect.NextHandleFunction {
   const root = base.endsWith('/') ? base : `${base}/`;
@@ -101,7 +112,7 @@ export function runnerPagesPlugin(): Plugin {
     name: 'typedcode-runner-pages',
     config(config) {
       base = config.base ?? '/';
-      pages = buildRunnerPages(contentHash, base);
+      pages = buildRunnerPages(contentHash, readP5Library(), base);
       const urls = Object.fromEntries(pages.map((page) => [page.kind, page.url]));
       return { define: { __TC_RUNNER_PAGES__: JSON.stringify(urls) } };
     },

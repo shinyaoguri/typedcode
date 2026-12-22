@@ -449,6 +449,8 @@ export const ja: TranslationKeys = {
       'TypeScript 実行環境\nTypeScriptをリアルタイムでトランスパイルして実行。\nブラウザのJavaScriptエンジンで動作。',
     pythonRuntime:
       'Python 実行環境 (Pyodide)\nWebAssembly上で動作するPythonインタプリタ。\nNumPy等の主要パッケージが利用可能。',
+    p5Runtime:
+      'p5.js 実行環境\nターミナルの隣に描画します。停止するまで動き続けます。\n画像や音の読み込みと、外部との通信は使用できません。',
     notAvailable: 'この言語のターミナルは利用できません。\n対応言語: C, C++, JavaScript, TypeScript, Python',
     supportedLanguages: 'C, C++, JavaScript, TypeScript, Python',
     runHint: 'Ctrl+Enter または Run ボタンでコードを実行',
@@ -460,6 +462,8 @@ export const ja: TranslationKeys = {
     runtimeResetting: 'ランタイムをリセット中...',
     endInput: '入力終了',
     endInputTitle: '入力を終える (EOF を送る。空の行で Ctrl+D と同じ)',
+    drawing: '描画',
+    closeDrawing: '停止して描画を閉じる',
   },
 
   logViewer: {

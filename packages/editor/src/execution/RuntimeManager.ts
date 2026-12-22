@@ -14,7 +14,7 @@ export type RuntimeState = 'not-ready' | 'loading' | 'ready';
 const EXECUTION_DISCLAIMER = '※ ブラウザ上の簡易実行環境です。ローカル環境と動作が異なる場合があります。';
 
 /** ブラウザ内蔵で常にreadyな言語 */
-const BROWSER_NATIVE_LANGUAGES: LanguageId[] = ['javascript', 'typescript'];
+const BROWSER_NATIVE_LANGUAGES: LanguageId[] = ['javascript', 'typescript', 'p5js'];
 
 export interface RuntimeManagerCallbacks {
   onStatusChange?: (language: string, state: RuntimeState) => void;
@@ -103,6 +103,8 @@ export class RuntimeManager {
         return t('terminal.tsRuntime').split('\n');
       case 'python':
         return t('terminal.pythonRuntime').split('\n');
+      case 'p5js':
+        return t('terminal.p5Runtime').split('\n');
       case 'html':
       case 'css':
       case 'plaintext':

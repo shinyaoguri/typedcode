@@ -1,7 +1,7 @@
 /**
  * 実行系がアプリの配信物の中に置くファイルの場所 (#897)。
  *
- * - runner のページ: JS / TS と Python の runner は、opaque origin の sandbox iframe に `src=` で読ませる
+ * - runner のページ: JS / TS と Python と p5.js の runner は、opaque origin の sandbox iframe に `src=` で読ませる
  *   同じ origin の静的なページ (`executors/runnerPages.ts` が中身を作り、`vite.ts` の `runnerPagesPlugin` が
  *   ビルドで出し、dev サーバでは配る)。言語ごとにディレクトリを分けるのは、`_headers` の規則で
  *   ページごとの CSP を掛けるため (editor の `config/deliveryHeaders.ts`)
@@ -14,12 +14,13 @@
  */
 
 /** runner のページの種類 */
-export type RunnerPageKind = 'js' | 'python';
+export type RunnerPageKind = 'js' | 'python' | 'p5';
 
 /** runner のページのディレクトリ (配信物の直下から。末尾の `/` なし)。iframe はこのディレクトリの URL を読む */
 export const RUNNER_PAGE_DIRS: Readonly<Record<RunnerPageKind, string>> = Object.freeze({
   js: 'runner/js',
   python: 'runner/python',
+  p5: 'runner/p5',
 });
 
 /** Wasmer の worker を置く、アプリの assetsDir の下のディレクトリ名 */

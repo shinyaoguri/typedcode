@@ -3,6 +3,8 @@
  * Platform-agnostic functions for file type detection
  */
 
+import { LANGUAGE_FILE_EXTENSIONS } from './exportNaming.js';
+
 // ============================================================================
 // Language detection map
 // ============================================================================
@@ -48,13 +50,16 @@ const LANGUAGE_MAP: Record<string, string> = {
 };
 
 /**
- * `LANGUAGE_MAP` が返しうる言語 ID の集合 (重複排除)。
+ * proof の `language` として受け入れる言語 ID の集合 (重複排除)。`LANGUAGE_MAP` が返しうる言語と、editor の対応言語
+ * (`LANGUAGE_FILE_EXTENSIONS`)。後者にしか無いのは、拡張子から引けない言語 (p5.js は `.js` = JavaScript と同じ。#1295)。
  *
  * proof 由来の自己申告 `language` を allowlist に落とす `normalizeProofLanguage`
- * (`proofLanguage.ts`) が参照する正本。集合を別に書き起こすと `LANGUAGE_MAP` とドリフトして
+ * (`proofLanguage.ts`) が参照する正本。集合を別に書き起こすと 2 つの表とドリフトして
  * 正当な言語が `'unknown'` に落ちるので、必ずここから導出すること。
  */
-export const KNOWN_LANGUAGES: readonly string[] = Object.freeze([...new Set(Object.values(LANGUAGE_MAP))]);
+export const KNOWN_LANGUAGES: readonly string[] = Object.freeze([
+  ...new Set([...Object.values(LANGUAGE_MAP), ...Object.keys(LANGUAGE_FILE_EXTENSIONS)]),
+]);
 
 /** Binary file extensions */
 const BINARY_EXTENSIONS = [
