@@ -15,20 +15,6 @@ import { statusbarStates } from './helpers/statusbarStates.js';
 import { FLOW_SCREENS, TOUR_FLOWS, blockExternalRequests, settle, walkTour } from './helpers/uiTour.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
-/** 検証そのものが失敗し、結果ではなく進捗画面が残る proof (verify-cli の fixture) */
-
-const TAMPERED_PROOF = fileURLToPath(
-  new URL('../../verify-cli/src/__tests__/fixtures/proofs/tampered.json', import.meta.url)
-);
-
-/** ハッシュチェーンが途中で切れていて、署名の鍵の登録も無い proof。失敗の理由の表示が一度に出る */
-function writeFailedProof(outDir: string): string {
-  return writeFrozenLegacyCasual(outDir, 'failed_proof.json', (proof) => {
-    const event = proof.proof.events[6] as unknown as { timestamp: number };
-    event.timestamp += 1;
-  });
-}
-
 /**
  * a11y の退行検査 (#728 / #346 PR 6)。対象画面 (helpers/uiTour.ts) を明暗の両方のテーマで巡り、各画面に axe をかけて、
  * 既知違反の基準 (helpers/a11yBaseline.ts) から増えていないことを見る。
@@ -47,6 +33,19 @@ function writeFailedProof(outDir: string): string {
  * どれも、axe が測れずに (incomplete で) 緑になっていないことも確かめる。結果カードの見出しの順 (heading-order) は、カードをすべて
  * 開いた状態で見る。
  */
+
+/** 検証そのものが失敗し、結果ではなく進捗画面が残る proof (verify-cli の fixture) */
+const TAMPERED_PROOF = fileURLToPath(
+  new URL('../../verify-cli/src/__tests__/fixtures/proofs/tampered.json', import.meta.url)
+);
+
+/** ハッシュチェーンが途中で切れていて、署名の鍵の登録も無い proof。失敗の理由の表示が一度に出る */
+function writeFailedProof(outDir: string): string {
+  return writeFrozenLegacyCasual(outDir, 'failed_proof.json', (proof) => {
+    const event = proof.proof.events[6] as unknown as { timestamp: number };
+    event.timestamp += 1;
+  });
+}
 
 test.use({ locale: 'en-US' });
 
