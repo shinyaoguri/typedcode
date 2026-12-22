@@ -43,3 +43,5 @@ barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C+
 ## テスト
 
 ユニットテストは `src/**/__tests__/` (vitest。既定は node 環境で、DOM が要るファイルは `// @vitest-environment happy-dom`)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。実ブラウザでの実行は `packages/e2e` (`code-execution*.spec.ts`・`python-isolation.spec.ts`・`production-build.spec.ts`) が担う。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。
+
+C の代表教材で動くことを確かめた関数と書式・確かめていない範囲は [docs/c-course-programs.md](docs/c-course-programs.md) (#1291)。

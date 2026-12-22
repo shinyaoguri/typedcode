@@ -13,6 +13,7 @@ import { renderPagesRedirects } from '../../../scripts/pages-redirects.mjs';
 import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
 import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
 import { authorRoot, createOpfsFolder, editorGroup, openFromExplorer, waitForOpenFolder } from './helpers/author.js';
+import { C_COURSE_PROGRAMS, expectCourseProgram, openCourseEditor } from './helpers/cCoursePrograms.js';
 import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { readRunOutputs, setRunFiles, textFile } from './helpers/runFiles.js';
@@ -55,7 +56,7 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * 配布物の作業スペースの深い URL (`/w/class/…`) で記録と TS の実行が動くこと (#646)、試験の作業スペースの URL
  * (`/w/exam/…`) で解錠のゲートまで起動すること (#889)。
  *
- * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
+ * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・C の代表教材 (#1291)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
  * = #364) は PR ゲートの test:build から外し、毎晩だけ回す (#589)。
  */
 
@@ -1199,6 +1200,38 @@ test('production build: @nightly 選んだ入力ファイルを C が読み、�
 
   expect(await readRunOutputs(page)).toEqual({ 'output/result.txt': 'sum=60\n' });
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * C の代表教材 (#1291) を本番ビルドでも動かす。教材と期待する表示の表・手順は dev の `code-execution-c-course-programs.spec.ts`
+ * と同じ (`helpers/cCoursePrograms.ts`)。clang の bundle を外部から取るので `@nightly`。取得と初期化を 1 回で済ませるため、
+ * 1 つのページで続けて実行する。
+ */
+test.describe('C の代表教材', () => {
+  test.describe.configure({ timeout: 360_000 });
+
+  let shared: Page;
+  let app: EditorApp;
+  let violations: string[] = [];
+  const pageErrors: string[] = [];
+
+  test.beforeAll(async ({ browser }) => {
+    ({ page: shared, app } = await openCourseEditor(browser));
+    violations = watchCspViolations(shared);
+    shared.on('pageerror', (err) => pageErrors.push(err.message));
+  });
+
+  test.afterAll(async () => {
+    await shared.close();
+  });
+
+  for (const program of C_COURSE_PROGRAMS) {
+    test(`production build: @nightly 代表教材「${program.name}」が dev と同じ表示で終わる (#1291)`, async () => {
+      await expectCourseProgram(app, program);
+      expect(violations, violations.join('\n')).toEqual([]);
+      expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+    });
+  }
 });
 
 /**
