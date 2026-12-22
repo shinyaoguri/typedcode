@@ -22,7 +22,7 @@ import {
   type RecordedText,
 } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
-import { formatDuration } from './ProcessSummaryCard.js';
+import { formatDuration } from './formatDuration.js';
 
 type TextSource = RecordedSearch['querySource'];
 type BadgeStatus = 'success' | 'warning' | 'error' | 'pending';

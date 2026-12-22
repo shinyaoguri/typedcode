@@ -30,6 +30,7 @@
 
 - shared の `summarizeProcess` (純関数) を `buildResultData` で実行し、カード列の先頭 `#card-process-summary` に表示。**中立な記述であって疑い表示ではない** (疑いは AnalysisReportCard)
 - 見どころ (初回実行 / 最長停止 / 最大書き直し / 復帰直後バースト / 外部入力) は `verify:seek-to-event` で当該イベントへジャンプ (分析カードと同じ経路)
+- **再生して見る場所の候補** (#1019): 見どころの後に `.coverage-intervals` を出す (`ui/coverageIntervals.ts`)。値は `proofVerification` が shared の `summarizeCoverageIntervals` で作った `VerificationResultData.coverageIntervals` だけで、候補を選んで並べるのも shared の `replayCandidates` (**表示側で数え直さない**。verify-cli と同じ値になることは `specWebCliParity.test.ts` が固定)。先頭の 5 件と残りの件数を出し、ボタンで対応が取れない最初の挿入へ飛ぶ。候補なし・入力なし・試料不足・集計の失敗を別の言葉にし、不正を示す言葉を使わない (`coverageIntervals.test.ts` が ja / en で固定)。カードのバッジ・`valid`・`TrustCalculator` に効かせない。検査を実施していない proof では節を出さない
 - 出所を確認できない内部ペースト (`unverifiedInternalPasteCount`) は `externalInputCount` の内数なので、外部入力の件数から引いて別の欄に出す。見どころも別の名前で出す (`unverifiedInternalPaste`)
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す

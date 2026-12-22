@@ -7,6 +7,7 @@ import {
   runAnalysis,
   deriveAssurance,
   summarizeAnalysisForAssurance,
+  summarizeCoverageIntervals,
   summarizeProcess,
   summarizeCheckpointReceipts,
   summarizePoswCheck,
@@ -24,6 +25,7 @@ import {
   type AssuranceResult,
   type ProcessSummary,
   type CheckpointReceiptSummary,
+  type CoverageIntervalSummary,
   type PoswCheckSummary,
   type RecordedOperations,
   type ExamBindingVerificationResult,
@@ -160,6 +162,11 @@ export interface CLIVerificationResult {
    * exit code にも効かない。検査を実施していない proof には付かない。
    */
   checkpointReceipts?: CheckpointReceiptSummary;
+  /**
+   * 分析の材料の量を、署名チェックポイントで区切った区間ごとに数えたもの (#1019)。検査を実施していない proof には付かない。
+   * サーバの時刻を含むので、`analysis` には入れず Tier A・S (ADR-0024) に出さない。
+   */
+  coverageIntervals?: CoverageIntervalSummary;
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
   /**
@@ -439,6 +446,12 @@ export async function interpretVerifiedProof(
     checkpoints: proof.checkpoints ?? [],
     eventCount: events.length,
   });
+  const coverageIntervals = summarizeCoverageIntervals({
+    verification: specResult,
+    chainValid: result.chainValid,
+    checkpoints: proof.checkpoints ?? [],
+    events,
+  });
   const poswCheck = summarizePoswCheck(specResult);
 
   // 判定に効く値 (exit code を決める valid、および三層保証の integrity / authenticity の入力) は
@@ -567,6 +580,7 @@ export async function interpretVerifiedProof(
     processSummary,
     ...(recordedOperations ? { recordedOperations } : {}),
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
+    ...(coverageIntervals ? { coverageIntervals } : {}),
     ...(poswCheck ? { poswCheck } : {}),
     exam,
     support,

@@ -74,6 +74,7 @@ import type {
   CharacterOriginCounts,
   CheckpointIssueInterval,
   CheckpointReceiptSummary,
+  CoverageIntervalSummary,
   InputOrigin,
   KeystrokeSampleStatus,
   PoswCheckSummary,
@@ -147,6 +148,8 @@ export interface VerificationOutput {
   recordedOperations?: RecordedOperations;
   /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していない proof には無い */
   checkpointReceipts?: CheckpointReceiptSummary;
+  /** 区間ごとの分析の材料 (#1019)。中身は `--analysis-json` に出し、ここには集計の失敗だけを書く */
+  coverageIntervals?: CoverageIntervalSummary;
   /** 試験モードの束縛検証 (ADR-0006)。exam proof でないときは undefined。 */
   exam?: CLIExamResult;
   /** 仕様への対応の判定 (#995)。`supported` 以外は検査を実施していないので、各検査を FAIL でなく NOT EVALUATED と出す。 */
@@ -1351,6 +1354,9 @@ export function formatResult(result: VerificationOutput): string {
       }
     }
     if (analysis.coverage) lines.push(...formatAnalysisCoverage(analysis.coverage));
+    if (result.coverageIntervals?.status === 'failed') {
+      lines.push('Input by interval: could not be counted. This does not mean there is nothing to look at.');
+    }
   }
 
   lines.push('');
@@ -1525,7 +1531,9 @@ ${c('cyan', 'Options:')}
                    are not evaluated for a proof that already failed verification.
   --analysis-json  Write the advisory analysis report (ADR-0009) for every verified
                    proof to the given file as JSON, for aggregation / evaluation
-                   tooling. Advisory only — never affects the exit code.
+                   tooling. coverageIntervals splits the insertions by the evidence they
+                   match, per interval between two signed checkpoints: places to look at
+                   in the replay, not findings. Advisory only — never affects the exit code.
   --result-json    Write the verification verdict for every input to the given file as
                    JSON: { filename, valid, integrityValid, failedCheck, errorMessage,
                    rootAnchored, temporal, policyViolations }. failedCheck names the first

@@ -3,9 +3,12 @@ import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import {
+  DISPLAYED_REPLAY_CANDIDATES,
   displayedIssueIntervals,
   inputOriginOf,
+  replayCandidates,
   type CheckpointReceiptSummary,
+  type CoverageIntervalSummary,
   type RecordedOperations,
 } from '@typedcode/shared';
 import { listProofEntries, type EditorApp } from './app.js';
@@ -339,6 +342,35 @@ export interface VerifyAnalysisCoverage {
   insertedChars: number;
   unattributedChars: number;
   unattributedEdits: number;
+}
+
+/** プロセス要約カードの「再生して見る場所の候補」の状態契約 (`VerifyWebApp.coverageIntervals`。#1019) */
+export interface VerifyCoverageIntervals {
+  /** `candidates` / `no-candidates` / `no-input` / `failed` */
+  state: string;
+  intervals: number;
+  /** 候補の総数。並べるのは先頭の数件だけなので、`shown` より多いことがある */
+  candidates: number;
+  /** 並べた候補 (対応の取れない文字数の多い順)。`eventIndex` は再生で飛ぶ先 */
+  shown: Array<{ from: number; to: number; unattributedChars: number; eventIndex: number }>;
+}
+
+/** verify-cli の `--analysis-json` の `coverageIntervals` (全区間) を、カードに並ぶ分の状態契約の形に直す */
+export function coverageIntervalsFromCli(summary: CoverageIntervalSummary | undefined): VerifyCoverageIntervals {
+  if (summary?.status !== 'available') throw new Error(`verify-cli has no intervals: ${JSON.stringify(summary)}`);
+  const candidates = replayCandidates(summary.intervals);
+  const empty = summary.intervals.every(({ editEvidence }) => editEvidence.insertedChars === 0);
+  return {
+    state: candidates.length > 0 ? 'candidates' : empty ? 'no-input' : 'no-candidates',
+    intervals: summary.intervals.length,
+    candidates: candidates.length,
+    shown: candidates.slice(0, DISPLAYED_REPLAY_CANDIDATES).map((candidate) => ({
+      from: candidate.fromEventIndex,
+      to: candidate.toEventIndex,
+      unattributedChars: candidate.editEvidence.unattributedChars,
+      eventIndex: candidate.firstUnattributedEventIndex,
+    })),
+  };
 }
 
 export class VerifyWebApp {
@@ -715,6 +747,25 @@ export class VerifyWebApp {
         })),
         missingCheckpoint: Number(one('[data-missing-checkpoint]')?.missingCheckpoint ?? 0),
         untrustedEnvironment: Number(one('[data-untrusted-environment]')?.untrustedEnvironment ?? 0),
+      };
+    });
+  }
+
+  /** プロセス要約カードの「再生して見る場所の候補」の節 (#1019)。節が無ければ null */
+  async coverageIntervals(): Promise<VerifyCoverageIntervals | null> {
+    return this.page.evaluate(() => {
+      const section = document.querySelector<HTMLElement>('#process-summary-content .coverage-intervals');
+      if (!section) return null;
+      return {
+        state: section.dataset.state ?? '',
+        intervals: Number(section.dataset.intervals),
+        candidates: Number(section.dataset.candidates),
+        shown: [...section.querySelectorAll<HTMLElement>('.replay-candidate')].map((row) => ({
+          from: Number(row.dataset.from),
+          to: Number(row.dataset.to),
+          unattributedChars: Number(row.dataset.unattributedChars),
+          eventIndex: Number(row.querySelector<HTMLElement>('[data-event-index]')?.dataset.eventIndex),
+        })),
       };
     });
   }

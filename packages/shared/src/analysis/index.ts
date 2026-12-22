@@ -23,6 +23,14 @@ export type {
 
 export { runAnalysis, ANALYZER_TIMEOUT_MS } from './orchestrator.js';
 export type { RunAnalysisOptions } from './orchestrator.js';
+export { summarizeCoverageIntervals, replayCandidates, DISPLAYED_REPLAY_CANDIDATES } from './coverageIntervals.js';
+export type {
+  CoverageInterval,
+  CoverageIntervalCheckpoint,
+  CoverageIntervalSummary,
+  CoverageIntervalsInput,
+  ReplayCandidate,
+} from './coverageIntervals.js';
 export {
   defaultAnalyzers,
   automationAnalyzer,

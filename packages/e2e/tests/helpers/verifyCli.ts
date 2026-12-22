@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type {
   CheckpointReceiptSummary,
   ClassAttachmentCheck,
+  CoverageIntervalSummary,
   ProcessSummary,
   RecordedOperations,
   SebEvidence,
@@ -62,6 +63,8 @@ export interface CliAnalysisEntry {
     };
     [k: string]: unknown;
   };
+  /** 署名 cp で区切った区間ごとの分析の材料 (#1019)。検査を実施していない proof には無い */
+  coverageIntervals?: CoverageIntervalSummary;
 }
 
 export interface CliResultWithAnalysis extends CliResult {

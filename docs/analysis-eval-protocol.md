@@ -123,7 +123,7 @@ typedcode-verify proof.json --analyzer ./my-analyzer.mjs --analysis-json out.jso
 
 ### 分析の材料の量 (`coverage`) を所見へ上げるとき (#721)
 
-`AnalysisReport.coverage` の「対応が取れない編集量」(`unattributedChars` / `unattributedEdits`) と打鍵の試料の状態は、**所見でも判定でもない中立の数値**で、`evaluateAnalysis` の指標にも入らない。`KEYSTROKE_EDIT_WINDOW_MS` (1,000 ms) と `MIN_DWELL_SAMPLES` (30) は手元の記録から決めた既定値で、実データで校正していない。
+`AnalysisReport.coverage` の「対応が取れない編集量」(`unattributedChars` / `unattributedEdits`) と打鍵の試料の状態は、**所見でも判定でもない中立の数値**で、`evaluateAnalysis` の指標にも入らない。`KEYSTROKE_EDIT_WINDOW_MS` (1,000 ms) と `MIN_DWELL_SAMPLES` (30) は手元の記録から決めた既定値で、実データで校正していない。区間ごとの集計 (`summarizeCoverageIntervals`、#1019) と「再生して見る場所の候補」も同じ数値で、候補に下限の閾値を置かないのはこのため。
 
 この量を signal にする・`review` に上げる場合も、上の手順をそのまま踏む。先に量の分布を genuine と automated で測り、閾値はその結果から決める。genuine には、マウスで補完を確定する人・音声入力・支援技術・IME の利用者を含める (打鍵を伴わない正規の入力が「対応が取れない」に入るため。この群だけ偽陽性が突出するなら上げない)。
 
