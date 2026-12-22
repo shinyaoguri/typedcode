@@ -15,8 +15,11 @@
  * - `{ type: 'done', runId, outcome: 'success' | 'failure', exitCode }`: Worker 内の実行が完了した
  * - `{ type: 'fatal', runId, message }`: Worker を作れない / Worker が error イベントで落ちた
  *
- * 親 → runner: `{ type: 'run', runId, code, outputBudgetChars }`
+ * 親 → runner: `{ type: 'run', runId, code, outputBudgetChars }`。p5.js のスケッチ (#1296) だけ、入力ファイルの写しを
+ * `files` で足す (JS / TS には付けない)
  */
+
+import type { ExecutionFile } from '../files/executionFiles.js';
 
 export type SandboxMessage =
   | { type: 'ready' }
@@ -30,6 +33,7 @@ export interface SandboxRunRequest {
   runId: string;
   code: string;
   outputBudgetChars: number;
+  files?: readonly ExecutionFile[];
 }
 
 /**

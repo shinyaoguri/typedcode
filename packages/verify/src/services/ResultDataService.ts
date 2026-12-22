@@ -8,7 +8,8 @@
 
 import type { PoswStatsDisplay, VerifyTabState, ChainErrorDetails, VerificationResult } from '../types';
 import type { ResultData } from '../ui/ResultPanel';
-import { readableEvents } from './proofEvents.js';
+import { readableContent, readableEvents } from './proofEvents.js';
+import { classMaterialsView } from './classMaterials.js';
 import { normalizeProofMode } from './proofMode.js';
 
 // Re-export from shared for backward compatibility
@@ -55,12 +56,12 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
 
   const { proofData, verificationResult } = tabState;
   const events = readableEvents(proofData);
+  const content = readableContent(proofData);
 
   // Calculate stats
   const eventCount = events.length;
   const typingTime = formatTypingTime(events);
-  const contentLength = proofData.content?.length || 0;
-  const typingSpeed = calculateTypingSpeedShared(contentLength, events);
+  const typingSpeed = calculateTypingSpeedShared(content.length, events);
 
   // Convert result format
   // pasteCountはメタデータから取得（イベントからカウントするよりも正確）
@@ -108,7 +109,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
 
   return {
     filename: tabState.filename,
-    content: proofData.content || '',
+    content,
     // 自己申告言語。ResultPanel が `language-${...}` を className に組み立てるので、
     // 表示境界でも入力を信用しない (#248)。取り込み口 (FileController) でも同じ正規化を
     // 通しているが、normalizeProofLanguage は冪等なので二重適用に害はない。
@@ -128,6 +129,8 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
     recordedOperations: verificationResult.recordedOperations,
     // 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。これも worker の値のまま
     checkpointReceipts: verificationResult.checkpointReceipts,
+    // 区間ごとの分析の材料 (#1019)。これも worker の値のまま
+    coverageIntervals: verificationResult.coverageIntervals,
     // 分析層 (ADR-0009): worker が runAnalysis で生成した advisory レポート (判定ではない)。
     analysis: verificationResult.analysis,
     verificationMode: verificationResult.verificationMode,
@@ -169,5 +172,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
             seb: verificationResult.sebEvidence,
           }
         : undefined,
+    // 授業の教材の照合 (#1258): 参考の表示。検証の結果とは別の軸
+    classMaterials: classMaterialsView(tabState),
   };
 }

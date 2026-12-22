@@ -14,12 +14,16 @@ import { extname, resolve } from 'node:path';
 import {
   MAX_ZIP_TOTAL_UNCOMPRESSED,
   buildAnalysisBundle,
+  checkClassAttachments,
   collectChainImageHashes,
   loadZipWithinLimits,
   toAggregateBundle,
   toMonitoringScreenshotInput,
   type AggregateBundle,
   type AnalysisBundle,
+  type ClassAttachmentCheck,
+  type ClassPackage,
+  type ClassPackageWithMaterials,
   type SubmissionPair,
   type SubmissionReport,
 } from '@typedcode/shared';
@@ -38,6 +42,7 @@ import {
 } from '@typedcode/verifier/legacy-view';
 import { extractProofSources, type ExtractVerification } from './extractSources.js';
 import {
+  formatClassMaterials,
   formatExtractedSources,
   formatOrphanSources,
   formatProofHeader,
@@ -65,7 +70,13 @@ export interface InputRecords {
   /** `--result-json` の要素。読めなかった入力・proof も載る */
   results: ResultJsonEntry[];
   /** `--analysis-json` の要素。読めなかったものは分析が無いので載らない */
-  analyses: Array<{ filename: string; valid: boolean; policy: unknown; analysis: unknown }>;
+  analyses: Array<{
+    filename: string;
+    valid: boolean;
+    policy: unknown;
+    analysis: unknown;
+    coverageIntervals?: unknown;
+  }>;
   /** `--analysis-bundle` (Tier A) の要素 */
   bundles: Array<{ filename: string } & AnalysisBundle>;
   /** `--aggregate-bundle` (Tier S) の要素。filename を持たない (#304) */
@@ -87,6 +98,11 @@ export interface InputOptions {
   extractSourcesDir?: string;
   /** `--extract-sources` のディレクトリ名 (1 回の実行で 1 つ) */
   dirNamer: (base: string) => string;
+  /**
+   * `--class-package` の原本 (ADR-0715 / #1258)。渡したときだけ、提出物の教材の一覧を proof ごとに照合して表示し、
+   * `--result-json` の `classMaterials` に載せる。照合は参考で、合否・終了コードには効かない
+   */
+  classPackage?: ClassPackage | ClassPackageWithMaterials;
   /** Tier A (`--analysis-bundle`) / Tier S (`--aggregate-bundle`) のバンドルを組むか */
   analysisBundle: boolean;
   aggregateBundle: boolean;
@@ -214,6 +230,17 @@ export async function verifyInput(input: string, options: InputOptions, records:
   // 全 proof を検証する。1 件でも fail なら exit 1 (CI が部分合格を成功と読まないように)
   const multi = multiInput || container.proofs.length + container.unreadable.length > 1;
 
+  // 授業の教材の一覧の照合 (#1258)。proof の検証とは独立の参考で、提出物の中のパスで引く (JSON 単体は proof 1 件でパスが無い)
+  const classMaterials = new Map<string | undefined, ClassAttachmentCheck>();
+  if (options.classPackage !== undefined) {
+    const checks = checkClassAttachments({
+      proofs: container.proofs,
+      attachments: container.classAttachments,
+      classPackage: options.classPackage,
+    });
+    for (const check of checks) classMaterials.set(check.proofPath, check);
+  }
+
   // 提出物の書き出し (#409)。検証の成否にかかわらず (検証が例外で止まっても) 書く。失敗は検証の判定とは独立に数える。
   const extract = async (
     filename: string,
@@ -300,6 +327,9 @@ export async function verifyInput(input: string, options: InputOptions, records:
         : undefined;
     const valid = result.valid && submission?.severity !== 'failure';
     console.log(formatResult({ ...result, valid, submission }));
+    // 教材の照合 (#1258) は合否の後に出し、valid には入れない
+    const classCheck = classMaterials.get(entry.path);
+    if (classCheck) console.log(formatClassMaterials(classCheck));
     await extract(filename, entry, {
       kind: 'completed',
       valid,
@@ -313,9 +343,15 @@ export async function verifyInput(input: string, options: InputOptions, records:
       valid,
       ...(result.valid && !valid ? { reason: 'Submission: bundled source does not match the verified proof' } : {}),
     });
-    records.results.push(buildResultEntry(filename, valid, result));
-    // policy (#296) は追加のみ。--analysis-bundle (ADR-0024 の content-free 派生物) には載せない。
-    records.analyses.push({ filename, valid, policy: result.policy, analysis: result.analysis });
+    records.results.push(buildResultEntry(filename, valid, result, classCheck));
+    // policy (#296) と区間ごとの集計 (#1019。サーバの時刻を含む) は追加のみ。--analysis-bundle (ADR-0024 の content-free 派生物) には載せない。
+    records.analyses.push({
+      filename,
+      valid,
+      policy: result.policy,
+      analysis: result.analysis,
+      ...(result.coverageIntervals ? { coverageIntervals: result.coverageIntervals } : {}),
+    });
     // Tier A バンドル (ADR-0024): content-free な派生ビュー。Tier S は Tier A から shared の allowlist (toAggregateBundle) で作る。
     if (options.analysisBundle || options.aggregateBundle) {
       const bundle = buildAnalysisBundle({

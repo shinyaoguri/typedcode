@@ -2,7 +2,7 @@ import { appendFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { KNOWN_A11Y_VIOLATIONS, type KnownA11yViolation } from './a11yBaseline.js';
-import type { ScreenId } from './uiTour.js';
+import { settle, type ScreenId } from './uiTour.js';
 
 /**
  * axe による a11y の退行検査 (#728)。
@@ -33,6 +33,63 @@ export async function scanA11y(page: Page): Promise<ObservedA11yViolation[]> {
   return result.violations.flatMap((v) =>
     v.nodes.map((n) => ({ rule: v.id, impact: v.impact ?? null, target: targetKey(n.target) }))
   );
+}
+
+export interface ContrastScan {
+  /** 4.5:1 (大きい文字は 3:1) に届かない要素。`<対象>: <文字色> on <地の色> = <比>` */
+  violations: string[];
+  /** axe が比を測れた要素の HTML。重なりなどで測れなかった要素 (axe の incomplete) は入らない */
+  measured: string[];
+  /** `measured` と同じ順の、要素を指す CSS セレクタ */
+  measuredTargets: string[];
+}
+
+/** いまの画面に axe の color-contrast (WCAG 1.4.3) だけをかける。`include` を渡すと、その要素の中だけを見る (#971)。 */
+export async function scanContrast(page: Page, include?: string): Promise<ContrastScan> {
+  const builder = new AxeBuilder({ page }).withRules(['color-contrast']);
+  const result = await (include ? builder.include(include) : builder).analyze();
+  const violated = result.violations.flatMap((v) => v.nodes);
+  const passed = result.passes.flatMap((v) => v.nodes);
+  return {
+    violations: violated.map((n) => {
+      const data = n.any[0]?.data as { fgColor: string; bgColor: string; contrastRatio: number };
+      return `${targetKey(n.target)}: ${data.fgColor} on ${data.bgColor} = ${data.contrastRatio}`;
+    }),
+    measured: [...violated, ...passed].map((n) => n.html),
+    measuredTargets: [...violated, ...passed].map((n) => targetKey(n.target)),
+  };
+}
+
+/**
+ * `include` の中の文字がどれも 4.5:1 に届くことを確かめる (#1301。soft)。`texts` の CSS セレクタは、それぞれ 1 つ以上が見えていて、
+ * 見えているものを axe がすべて測れたことも確かめる (測れなかった文字は違反に出ない)。
+ */
+export async function expectReadable(
+  page: Page,
+  state: string,
+  include: string,
+  texts: readonly string[]
+): Promise<void> {
+  await settle(page);
+  const { violations, measuredTargets } = await scanContrast(page, include);
+  expect.soft(violations, `${state}: too little contrast`).toEqual([]);
+  const unmeasured = await page.evaluate(
+    ({ include, texts, measuredTargets }) => {
+      const measured = new Set(measuredTargets.map((target) => document.querySelector(target)));
+      return texts.flatMap((text) => {
+        const shown = [...document.querySelectorAll(`:is(${include}) :is(${text})`)].filter(
+          (el) =>
+            el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+            // axe は、文字を直に持つ要素だけを測る
+            [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+        );
+        if (shown.length === 0) return [`${text}: not shown`];
+        return shown.filter((el) => !measured.has(el)).map((el) => `${text}: not measured: ${el.outerHTML}`);
+      });
+    },
+    { include, texts, measuredTargets }
+  );
+  expect.soft(unmeasured, `${state}: axe measured every text`).toEqual([]);
 }
 
 export interface A11yDiff {

@@ -3,13 +3,16 @@ import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import {
+  DISPLAYED_REPLAY_CANDIDATES,
   displayedIssueIntervals,
   inputOriginOf,
+  replayCandidates,
   type CheckpointReceiptSummary,
+  type CoverageIntervalSummary,
   type RecordedOperations,
 } from '@typedcode/shared';
 import { listProofEntries, type EditorApp } from './app.js';
-import type { CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
+import type { CliResultEntry, CliResultWithVerdicts, MonitoringObservationValues } from './verifyCli.js';
 
 /**
  * 検証 Web (`packages/verify`) を Playwright から駆動するページオブジェクト。
@@ -64,6 +67,41 @@ export interface VerifySpecInfo {
   languageHistory: Array<{ sequence: number; language: string }>;
   /** `unavailable` = 規則に合わず導けなかった / `empty` = 記録が 0 件 / null = 通常 */
   historyState: string | null;
+}
+
+/**
+ * 結果パネルの「授業の教材の照合」カードの状態契約 (`#card-class-materials` の `data-*`。#1258)。カードを出していなければ `state` は null。
+ * `compared` 以外では `code` から下が空
+ */
+export interface VerifyClassMaterials {
+  state: string | null;
+  code: string | null;
+  listing: string | null;
+  missing: string[];
+  extra: string[];
+  changed: string[];
+  /** 生成物。一覧にこの proof が載っていなければ null。`files` は画面に並べた名前 (多ければ先頭だけ) */
+  outputs: { status: string; source: string; files: string[] } | null;
+}
+
+/** verify-cli の `--result-json` の `classMaterials` を、カードの状態契約と同じ形にする (#1258) */
+export function classMaterialsFromCli(check: CliResultEntry['classMaterials']): VerifyClassMaterials {
+  if (!check) throw new Error('verify-cli returned no classMaterials (--class-package was not given?)');
+  const { missing = [], extra = [], changed = [] } = check.differences ?? {};
+  const outputs = check.outputs && {
+    status: check.outputs.status,
+    source: check.outputs.source,
+    files: check.outputs.files.map((file) => file.path),
+  };
+  return {
+    state: 'compared',
+    code: check.code,
+    listing: check.listing,
+    missing,
+    extra,
+    changed,
+    outputs: outputs ?? null,
+  };
 }
 
 /**
@@ -304,6 +342,35 @@ export interface VerifyAnalysisCoverage {
   insertedChars: number;
   unattributedChars: number;
   unattributedEdits: number;
+}
+
+/** プロセス要約カードの「再生して見る場所の候補」の状態契約 (`VerifyWebApp.coverageIntervals`。#1019) */
+export interface VerifyCoverageIntervals {
+  /** `candidates` / `no-candidates` / `no-input` / `failed` */
+  state: string;
+  intervals: number;
+  /** 候補の総数。並べるのは先頭の数件だけなので、`shown` より多いことがある */
+  candidates: number;
+  /** 並べた候補 (対応の取れない文字数の多い順)。`eventIndex` は再生で飛ぶ先 */
+  shown: Array<{ from: number; to: number; unattributedChars: number; eventIndex: number }>;
+}
+
+/** verify-cli の `--analysis-json` の `coverageIntervals` (全区間) を、カードに並ぶ分の状態契約の形に直す */
+export function coverageIntervalsFromCli(summary: CoverageIntervalSummary | undefined): VerifyCoverageIntervals {
+  if (summary?.status !== 'available') throw new Error(`verify-cli has no intervals: ${JSON.stringify(summary)}`);
+  const candidates = replayCandidates(summary.intervals);
+  const empty = summary.intervals.every(({ editEvidence }) => editEvidence.insertedChars === 0);
+  return {
+    state: candidates.length > 0 ? 'candidates' : empty ? 'no-input' : 'no-candidates',
+    intervals: summary.intervals.length,
+    candidates: candidates.length,
+    shown: candidates.slice(0, DISPLAYED_REPLAY_CANDIDATES).map((candidate) => ({
+      from: candidate.fromEventIndex,
+      to: candidate.toEventIndex,
+      unattributedChars: candidate.editEvidence.unattributedChars,
+      eventIndex: candidate.firstUnattributedEventIndex,
+    })),
+  };
 }
 
 export class VerifyWebApp {
@@ -684,6 +751,25 @@ export class VerifyWebApp {
     });
   }
 
+  /** プロセス要約カードの「再生して見る場所の候補」の節 (#1019)。節が無ければ null */
+  async coverageIntervals(): Promise<VerifyCoverageIntervals | null> {
+    return this.page.evaluate(() => {
+      const section = document.querySelector<HTMLElement>('#process-summary-content .coverage-intervals');
+      if (!section) return null;
+      return {
+        state: section.dataset.state ?? '',
+        intervals: Number(section.dataset.intervals),
+        candidates: Number(section.dataset.candidates),
+        shown: [...section.querySelectorAll<HTMLElement>('.replay-candidate')].map((row) => ({
+          from: Number(row.dataset.from),
+          to: Number(row.dataset.to),
+          unattributedChars: Number(row.dataset.unattributedChars),
+          eventIndex: Number(row.querySelector<HTMLElement>('[data-event-index]')?.dataset.eventIndex),
+        })),
+      };
+    });
+  }
+
   /**
    * いま開いている結果の分析カードの「分析の材料」(`.analysis-coverage` の data-*。#721)。`readVerdict` などで
    * そのファイルを選んだ後に読む。節が無ければ (coverage を持たないレポート) null。
@@ -757,9 +843,53 @@ export class VerifyWebApp {
     await (await chooser).setFiles(packagePath);
   }
 
+  /**
+   * 表示中のタブの提出物に、授業の配布物の原本 (`.tcclass`) を渡す (#1258)。教材の照合のカードの `#class-materials-load-btn` を押す
+   * (カードは最初から開いている)。渡し方は `loadExamPackage` と同じ。再検証はしないので、結果は `classMaterials()` を poll して待つ。
+   */
+  async loadClassPackage(packagePath: string): Promise<void> {
+    const chooser = this.page.waitForEvent('filechooser');
+    await this.page.locator('#class-materials-load-btn').click({ timeout: 10_000 });
+    await (await chooser).setFiles(packagePath);
+  }
+
+  /** いま開いている結果の「授業の教材の照合」カード (`#card-class-materials`。#1258)。`readVerdict` などでファイルを選んだ後に読む。 */
+  async classMaterials(): Promise<VerifyClassMaterials> {
+    return this.page.locator('#card-class-materials').evaluate((card) => {
+      const names = (selector: string) =>
+        [...card.querySelectorAll(`${selector} code`)].map((name) => name.textContent ?? '');
+      const outputs = card.querySelector<HTMLElement>('#class-materials-outputs');
+      return {
+        state: card.getAttribute('data-state'),
+        code: card.getAttribute('data-code'),
+        listing: card.getAttribute('data-listing'),
+        missing: names('[data-difference="missing"]'),
+        extra: names('[data-difference="extra"]'),
+        changed: names('[data-difference="changed"]'),
+        outputs: outputs && {
+          status: outputs.dataset.outputs ?? '',
+          source: outputs.dataset.source ?? '',
+          files: names('#class-materials-outputs'),
+        },
+      };
+    });
+  }
+
   /** ステータスバーの集約 (失敗を含むときだけ押せる) を押す。失敗した proof のタブが開く。 */
   async clickProofSummary(): Promise<void> {
     await this.page.locator('#queue-status').click({ timeout: 10_000 });
+  }
+
+  /** いま表示している結果のカードを、時刻アンカーの「検証の根拠」も含めてすべて開く。 */
+  async openAllCards(): Promise<void> {
+    for (const closed of [
+      '.result-card:not(.expanded) > .result-card-header:visible',
+      '#anchoring-details:not([open]) > summary:visible',
+    ]) {
+      // 開くたびに一致する要素が減るので、先頭を押し続ける (`all()` の並びは押すたびにずれる)
+      const header = this.page.locator(closed);
+      while ((await header.count()) > 0) await header.first().click();
+    }
   }
 
   /** サイドバーで `filename` の行を選ぶ (対応するタブが開く)。 */

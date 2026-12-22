@@ -50,6 +50,7 @@ const READABLE: SubmissionReading = {
   unreadable: [],
   paths: ['a_proof.json', 'b_proof.json'],
   files: [],
+  classAttachments: [],
 };
 const NO_PROOF: SubmissionReading = {
   status: 'unreadable',

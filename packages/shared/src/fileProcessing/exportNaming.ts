@@ -40,6 +40,8 @@ export const LANGUAGE_FILE_EXTENSIONS = {
   c: 'c',
   cpp: 'cpp',
   javascript: 'js',
+  // p5.js のスケッチ (#1295)。拡張子は JavaScript と同じなので、拡張子から言語を引く表 (`LANGUAGE_MAP`) には無い
+  p5js: 'js',
   typescript: 'ts',
   python: 'py',
   html: 'html',

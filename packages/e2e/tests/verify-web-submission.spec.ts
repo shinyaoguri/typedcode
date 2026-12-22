@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import JSZip from 'jszip';
 import { EditorApp, tamperFirstContentChange, writeZipVariant } from './helpers/app.js';
@@ -14,7 +15,7 @@ import { VerifyWebApp, expectWebCliParity, proofNames, typeAndExport } from './h
  * 検証はすべて fast (`?mode=fast` / `--mode fast`)。PoSW full は happy-path の 1 本だけ (不変条件 4)。
  * 同じ系統の兄弟: verify-web-parity / verify-web-submission / verify-web-ui (1 ファイルが CI で Slow Test の閾値 5 分を超えたため分割。共通の手順は helpers/verifyWeb.ts)。
  *
- * 複数ファイルの混在 (#215)・壊れた proof (#292)・同梱ソースの差し替え (#293)。
+ * 複数ファイルの混在 (#215)・壊れた proof (#292)・必須の欄を欠く proof (#1312)・同梱ソースの差し替え (#293)。
  * 3 ファイルに分けた理由は、1 ファイル 10 本が CI で Playwright の Slow Test の閾値 5 分を超えたため (#533)。
  */
 
@@ -92,6 +93,56 @@ test('#292: 壊れた *_proof.json を含む ZIP でも結果が出て、壊れ�
   // CLI も壊れた proof を失敗として数える。
   const cli = runVerifyCliWithVerdicts(brokenZip, ['--mode', 'fast']);
   expect(cli.exitCode, cli.stdout + cli.stderr).toBe(1);
+});
+
+// #1312: 必須の欄を欠く proof も検証器に渡し、SDK・verify-cli と同じ「検査していない」理由を結果画面に出す。欄が無いまま結果・本文・
+// グラフ・再生を開いても例外を出さない。(かつては検証の前に止め、欠けた欄によらず「メタデータがありません」と出していた。)
+test('#1312: 必須の欄を欠く proof の ZIP を開くと、欄ごとに検査していない理由が出て、本文・グラフ・再生も例外を出さない', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const fixtures = fileURLToPath(new URL('../../verify-cli/src/__tests__/fixtures/proofs/', import.meta.url));
+  const valid = await readFile(`${fixtures}valid.json`, 'utf-8');
+  const events = (JSON.parse(valid) as { proof: { events: unknown[] } }).proof.events.length;
+  // `issue` は理由の種類、`events` は読めるイベントの数
+  const incomplete: Array<{ file: string; json: string; issue: string; events: number }> = [
+    // Issue の再現 (版と本文が無く、イベントも空)
+    { file: 'shapeless', json: await readFile(`${fixtures}tampered.json`, 'utf-8'), issue: 'version', events: 0 },
+    ...['typingProofHash', 'typingProofData', 'content', 'events'].map((field) => {
+      const proof = JSON.parse(valid) as Record<string, unknown> & { proof: Record<string, unknown> };
+      delete (field === 'events' ? proof.proof : proof)[field];
+      return { file: field, json: JSON.stringify(proof), issue: 'metadata', events: field === 'events' ? 0 : events };
+    }),
+  ];
+  const zip = new JSZip();
+  for (const { file, json } of incomplete) zip.file(`${file}_proof.json`, json);
+  const zipPath = test.info().outputPath('incomplete.zip');
+  await writeFile(zipPath, await zip.generateAsync({ type: 'nodebuffer' }));
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  const states = await web.load([zipPath]);
+  expect(states.map(({ status }) => status)).toEqual(incomplete.map(() => 'error'));
+  await expect.poll(() => web.proofSummary()).toEqual({ total: 5, passed: 0, failed: 5 });
+
+  for (const { file, issue, events } of incomplete) {
+    const verdict = await web.readVerdict(`${file}_proof.json`);
+    expect.soft([verdict.integrity, verdict.level], file).toEqual(['not-evaluated', 'failed']);
+    expect.soft(await web.trustIssues(), file).toContainEqual({ component: issue, severity: 'error' });
+    expect.soft(await web.seekbarRange(), file).toEqual({ max: events, value: events });
+    expect.soft(await web.chartSectionState(), file).toBe(events > 0 ? null : 'no-readable-events');
+    if (events === 0) continue;
+    for (const chart of ['timeline', 'mouse', 'integrated'] as const) {
+      await web.clickChartTab(chart);
+      await expect.poll(() => web.chartDrawnEvents(chart), `${file}: ${chart}`).toBe(events);
+    }
+    await page.locator('#seekbar-start').click();
+    await page.locator('#seekbar-play').click();
+    await expect.poll(() => web.seekbarRange(), file).toEqual({ max: events, value: events });
+    expect.soft(await web.previewContent(), file).toBe('ok');
+  }
+  expect(errors).toEqual([]);
 });
 
 // #293: ZIP に同梱されたソースが proof.content と違うとき、CLI は exit 1、verify Web は proof とソースを error にする。

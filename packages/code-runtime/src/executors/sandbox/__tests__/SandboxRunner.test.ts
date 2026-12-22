@@ -119,6 +119,19 @@ describe('SandboxRunner', () => {
     expect(host.listeners.size).toBe(0);
   });
 
+  it('sends the input files together with the code, and no such field for a run without them (#1296)', () => {
+    const host = new FakeHost();
+    const runner = new SandboxRunner({ host, limits: () => LIMITS, createRunId: () => 'run-1' });
+    const files = [{ path: 'a.png', bytes: new Uint8Array([1]) }];
+    for (const passed of [files, undefined]) {
+      const run = runner.start('CODE', { onStdout: () => {}, onStderr: () => {} }, passed);
+      host.fromFrame({ type: 'ready' });
+      run.abort();
+    }
+    expect(host.frames.map(({ posted }) => (posted[0] as { files?: unknown }).files)).toEqual([files, undefined]);
+    expect(Object.keys(host.frames[1]?.posted[0] as object)).not.toContain('files');
+  });
+
   it('ignores messages from a window other than its own runner frame', async () => {
     const { host, run, out } = setup();
     host.fromFrame({ type: 'ready' });
@@ -214,5 +227,19 @@ describe('SandboxRunner', () => {
     host.fromFrame({ type: 'done', outcome: 'failure', exitCode: 1 });
     await expect(run.result).resolves.toMatchObject({ outcome: 'failure', exitCode: 1 });
     spy.mockRestore();
+  });
+});
+
+describe('SandboxRunner without a time limit (p5.js, #1295)', () => {
+  it('keeps a run going past the limit until it is stopped, and still stops it at the output budget', async () => {
+    const host = new FakeHost();
+    const runner = new SandboxRunner({ host, limits: () => LIMITS, createRunId: () => 'run-1', timeLimit: false });
+    const run = runner.start('draw', { onStdout: () => {}, onStderr: () => {} });
+    host.fromFrame({ type: 'ready' });
+    host.advance(LIMITS.timeoutMs * 100);
+    expect(host.frames[0]?.removed).toBe(false);
+    host.fromFrame({ type: 'stdout', text: 'x'.repeat(LIMITS.outputBudgetChars + 1) });
+    expect((await run.result).outcome).toBe('error');
+    expect(host.frames[0]?.removed).toBe(true);
   });
 });

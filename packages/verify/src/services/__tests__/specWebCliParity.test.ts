@@ -21,6 +21,7 @@ import {
   verifyProofBySpec,
   type CheckpointPublicKey,
   type CheckpointReceiptSummary,
+  type CoverageIntervalSummary,
   type ExamAuthorityKey,
   type ExamPackageManifest,
   type PoswCheckStatus,
@@ -48,12 +49,7 @@ import {
   buildPostHocV1Fixture,
   type PostHocV1Fixture,
 } from '../../../../verify-cli/src/__tests__/helpers/postHocV1.js';
-import {
-  deriveAssuranceForResult,
-  findUnsupportedProofReason,
-  isOverallValid,
-  runProofVerification,
-} from '../proofVerification.js';
+import { deriveAssuranceForResult, isOverallValid, runProofVerification } from '../proofVerification.js';
 import { t } from '../../i18n/index.js';
 import type { ProofFile } from '../../types.js';
 import { TrustCalculator } from '../TrustCalculator.js';
@@ -125,6 +121,8 @@ interface Conclusion {
   recordedOperations: RecordedOperations | undefined;
   /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していなければ undefined */
   checkpointReceipts: CheckpointReceiptSummary | undefined;
+  /** 署名 cp で区切った区間ごとの分析の材料 (#1019)。検査を実施していなければ undefined */
+  coverageIntervals: CoverageIntervalSummary | undefined;
   /** PoSW の検査の区分と、仕様が定める反復数 (#1185)。検査を実施していなければ undefined */
   poswCheck: PoswCheckSummary | undefined;
 }
@@ -165,6 +163,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     languageHistory: result.languageHistory ?? null,
     recordedOperations: result.recordedOperations,
     checkpointReceipts: result.checkpointReceipts,
+    coverageIntervals: result.coverageIntervals,
     poswCheck: result.poswCheck,
   };
 }
@@ -243,6 +242,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     languageHistory: result.languageHistory,
     recordedOperations: result.recordedOperations,
     checkpointReceipts: result.checkpointReceipts,
+    coverageIntervals: result.coverageIntervals,
     poswCheck: result.poswCheck,
   };
 }
@@ -821,6 +821,48 @@ describe('the receipts of signed checkpoints in a proof (#1147)', () => {
   });
 });
 
+describe('the input counted by interval between signed checkpoints (#1019)', () => {
+  const trusted: Options = { checkpointKeys: V2_CHECKPOINT_KEYS };
+
+  it('points at the same events in verify (web) and verify-cli, next to the same verdict', async () => {
+    const proof = loadFrozen<ProofFile>('../typing-proof-2/session.proof.json');
+    const { web, cli } = await bothConclusions(proof, 'fast', trusted);
+
+    expect(web).toEqual(cli);
+    expect(web.valid).toBe(true);
+    // 署名 cp はイベント 0・22・43・47 を指し、47 が最後のイベント
+    expect(web.coverageIntervals).toMatchObject({
+      status: 'available',
+      intervals: [
+        { fromEventIndex: 0, toEventIndex: 0, startCheckpoint: null, endCheckpoint: { checkpointIndex: 0 } },
+        { fromEventIndex: 1, toEventIndex: 22, startCheckpoint: { checkpointIndex: 0 } },
+        { fromEventIndex: 23, toEventIndex: 43, endCheckpoint: { serverTimestamp: '2026-12-20T00:00:26.700Z' } },
+        { fromEventIndex: 44, toEventIndex: 47, endCheckpoint: { checkpointIndex: 3 } },
+      ],
+    });
+  });
+
+  it.each([
+    ['typing-proof@1', 'session.proof.json'],
+    ['legacy', '../casual-anchored.proof.json'],
+  ])('is the same in both for a %s proof', async (_, name) => {
+    const { web, cli } = await bothConclusions(loadFrozen<ProofFile>(name), 'fast');
+    // 全体では比べない: Web は legacy の proof に `spec` を載せない (`VerificationResultData.spec`)
+    expect(web.coverageIntervals).toMatchObject({ status: 'available' });
+    expect(web.coverageIntervals).toEqual(cli.coverageIntervals);
+  });
+
+  it('is left out by both when the proof was not checked', async () => {
+    const proof = { ...loadFrozen<ProofFile>('casual.proof.json'), specVersion: 99 } as unknown as ProofFile;
+    const { web, cli } = await bothConclusions(proof, 'fast');
+    expect([web.integrity, web.coverageIntervals, cli.coverageIntervals]).toEqual([
+      'not-evaluated',
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
 describe('the SEB records compared with the Config Keys of the exam package (#1053)', () => {
   const SEB_URL = 'https://typedcode.dev/seb/w/exam/v2-exam?sebNonce=parity';
   const CONFIG_KEY = 'a'.repeat(64);
@@ -906,16 +948,24 @@ describe('the SEB records compared with the Config Keys of the exam package (#10
 });
 
 describe('dispatch', () => {
-  it('lets an unsupported version through the shape gate, so it is answered with its version and not a shape error', () => {
-    const unsupported = { version: '2.0.0', somethingNew: true } as unknown as ProofFile;
-    expect(findUnsupportedProofReason(unsupported)).toBeNull();
-  });
+  const VALID_LEGACY = JSON.parse(
+    readFileSync(join(FROZEN_DIR, '../casual-anchored.proof.json'), 'utf-8')
+  ) as unknown as ProofFile;
 
-  it('does not apply the legacy shape gate to a new-format proof, but still does for a legacy one', () => {
-    const newFormat = { ...load('casual'), typingProofData: undefined } as unknown as ProofFile;
-    const legacy = { version: '1.2.0', proof: { events: [] } } as unknown as ProofFile;
+  // どの入力も形を見ずに検証器へ渡すので、理由は verify-cli と同じものになる (#995 / #1312)
+  it.each([
+    ['of an unsupported version', { version: '2.0.0', somethingNew: true }, 'version-not-registered'],
+    ['without a version', { proof: { events: [] }, typingProofHash: 'x', typingProofData: {} }, 'version-missing'],
+    ['of the legacy version with nothing else', { version: '1.2.0', proof: { events: [] } }, 'structure-invalid'],
+    ['of the legacy version without its hash', { ...VALID_LEGACY, typingProofHash: undefined }, 'structure-invalid'],
+    ['of a new format without its hash', { ...load('casual'), typingProofHash: undefined }, 'structure-invalid'],
+  ])('answers a proof %s with the reason of verify-cli', async (_label, input, code) => {
+    const proof = input as unknown as ProofFile;
 
-    expect(findUnsupportedProofReason(newFormat)).toBeNull();
-    expect(findUnsupportedProofReason(legacy)).toBe('errors.unsupportedFormat');
+    const web = await runProofVerification(proof, { mode: 'fast' });
+    const cli = await verifyProof(proof as never, { mode: 'fast' });
+
+    expect(web.support).toEqual(cli.support);
+    expect([web.support.code, web.valid, cli.valid]).toEqual([code, false, false]);
   });
 });

@@ -3,6 +3,7 @@
  * Monaco Editor連携付きのテーママネージャー
  */
 
+import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { BaseThemeManager, type Theme, type ThemeManagerOptions } from '@typedcode/shared';
 import type { MonacoEditor } from './types.js';
 
@@ -36,7 +37,7 @@ export class ThemeManager extends BaseThemeManager {
    */
   private updateEditorTheme(theme: Theme): void {
     if (this.editor) {
-      const monacoTheme = theme === 'light' ? 'vs' : 'vs-dark';
+      const monacoTheme = theme === 'light' ? 'vs' : DARK_MONACO_THEME;
       this.editor.updateOptions({ theme: monacoTheme });
     }
   }

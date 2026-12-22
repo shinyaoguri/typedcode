@@ -1,4 +1,6 @@
 import type {
+  ClassAttachmentCheck,
+  ClassAttachmentsFileInput,
   ExportedProof,
   StoredEvent,
   InputType,
@@ -9,6 +11,7 @@ import type {
   ExamBindingVerificationResult,
   AnalysisReport,
   CheckpointReceiptSummary,
+  CoverageIntervalSummary,
   PoswCheckSummary,
   RecordedOperations,
   RootAnchorFailure,
@@ -200,6 +203,11 @@ export interface VerificationResultData {
    */
   checkpointReceipts?: CheckpointReceiptSummary;
   /**
+   * 分析の材料の量を、署名 cp で区切った区間ごとに数えたもの (shared の `summarizeCoverageIntervals` の値そのもの。#1019)。検査を
+   * 実施していない proof には付かない。
+   */
+  coverageIntervals?: CoverageIntervalSummary;
+  /**
    * SEB の記録と問題パッケージの Config Key の照合 (shared の `summarizeSebEvidence` の値そのもの。#1053)。表示だけに使い、受理の
    * 判定 (verify-cli の `--require-seb`) は持たない。検査を実施していない proof と、整合性が通らなかった proof には付かない。
    */
@@ -315,6 +323,13 @@ export interface VerifyTabState {
    * `examManifest` とは同時に持たない (読み込むたびに片方だけにする)。
    */
   examPackageV1?: unknown;
+  /**
+   * 授業の教材の照合の材料 (ADR-0715 / #1258): 提出物の中の proof のパス (JSON 単体には無い) と、提出物の一覧
+   * (`attachments.json`)。同じ提出物の proof は同じ `attachments` の配列を持つ。一覧を読まない経路 (フォルダ) には無い
+   */
+  classSubmission?: { path?: string; attachments: readonly ClassAttachmentsFileInput[] };
+  /** 採点者が渡した `.tcclass` の原本との照合の結果 (参考の表示。status・信頼度には入れない)。渡していなければ無い */
+  classMaterials?: ClassAttachmentCheck;
 }
 
 /**
@@ -565,7 +580,7 @@ export interface VerifyScreenshot {
   captureType: ScreenshotCaptureType;
   eventSequence: number;
   timestamp: number;
-  imageUrl: string | null; // Object URL（遅延読み込み）
+  imageUrl: string | null; // Object URL（表示するときに作る。services/screenshotImageUrl.ts）
   imageBlob: Blob | null; // 画像データ
   verified: boolean; // ハッシュ検証結果
   missing?: boolean; // 画像ファイルが欠損しているか

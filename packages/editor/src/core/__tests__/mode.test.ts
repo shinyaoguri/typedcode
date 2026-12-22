@@ -181,7 +181,13 @@ describe('capabilitiesFor', () => {
     expect(ALL_EDITOR_MODES.filter((m) => capabilitiesWithPolicy(m, policy).programSources)).toEqual(['casual']);
   });
 
-  it('keeps assignment like casual but with screenshots, run files and program sources off and a problem panel (ADR-0015)', () => {
+  it('gives the p5.js sketches (#1295) to casual only, also when a class package policy overrides the capabilities', () => {
+    const policy = { screenshots: true, fullscreenTracking: true, preExportBestEffort: true };
+    expect(ALL_EDITOR_MODES.filter((m) => capabilitiesFor(m).sketch)).toEqual(['casual']);
+    expect(ALL_EDITOR_MODES.filter((m) => capabilitiesWithPolicy(m, policy).sketch)).toEqual(['casual']);
+  });
+
+  it('keeps assignment like casual but with screenshots, run files, program sources and sketches off and a problem panel (ADR-0015)', () => {
     const casual = capabilitiesFor('casual');
     const assignment = capabilitiesFor('assignment');
     expect(assignment).toEqual({
@@ -190,6 +196,7 @@ describe('capabilitiesFor', () => {
       problemPanel: true,
       runFiles: false,
       programSources: false,
+      sketch: false,
     });
   });
 

@@ -10,6 +10,7 @@
  */
 
 import {
+  classTemplateName,
   computeHash,
   type ClassPackage,
   type ClassPackageWithMaterials,
@@ -196,7 +197,8 @@ export async function openClassProblems(
     if (starterContent.length > 0) {
       const contentHash = await computeHash(starterContent);
       await tab.typingProof.recordTemplateInjection({
-        templateName: `tcclass/${pkg.classId}/${problem.problemId}`,
+        // 提出 ZIP の教材の照合 (#1258) がこの名前から問題を引くので、shared の 1 か所で作る
+        templateName: classTemplateName(pkg.classId, problem.problemId),
         templateHash: contentHash,
         filename,
         content: starterContent,

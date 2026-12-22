@@ -98,4 +98,10 @@ describe('ResultPanel spec card', () => {
     expect(document.querySelector('#spec-language-history img')).toBeNull();
     expect(items()[0]!.textContent).toContain('<img src=x onerror=1>');
   });
+
+  it('shows p5js as p5.js and keeps the id in data-language (#1295)', () => {
+    panel.render(resultData({ spec: { id: 'typing-proof@1', languageHistory: [{ sequence: 1, language: 'p5js' }] } }));
+    expect(items()[0]?.dataset.language).toBe('p5js');
+    expect(items()[0]?.textContent).toMatch(/: p5\.js$/);
+  });
 });

@@ -9,6 +9,7 @@
 import {
   unsupportedLayer,
   type AcceptancePolicyViolationCode,
+  type ClassAttachmentCheck,
   type MonitoringEvidence,
   type SebEvidence,
   type CheckpointReceiptSummary,
@@ -169,10 +170,24 @@ export interface ResultJsonEntry {
    * 照合できなかった理由はここの `code` に出る。
    */
   seb?: SebEvidence;
+  /**
+   * 授業の教材の一覧と `.tcclass` の原本の照合 (ADR-0715 / #1258。shared の `checkClassAttachments`)。`--class-package` を
+   * 渡したときだけ付く (渡さなければ要素の形を変えない)。**参考で、`valid` にも終了コードにも効かない**。`classId`・
+   * `problemId`・教材と生成物の名前は提出物の自己申告 (未信頼) をそのまま含む。
+   */
+  classMaterials?: Omit<ClassAttachmentCheck, 'proofPath'>;
 }
 
-/** CLI の gate (exam 束縛・スクリーンショット・提出物) を足した総合 valid と、検証の結果から 1 要素を組む */
-export function buildResultEntry(filename: string, valid: boolean, result: CLIVerificationResult): ResultJsonEntry {
+/**
+ * CLI の gate (exam 束縛・スクリーンショット・提出物) を足した総合 valid と、検証の結果から 1 要素を組む。`classMaterials` は
+ * `--class-package` の照合 (合否には使わない)
+ */
+export function buildResultEntry(
+  filename: string,
+  valid: boolean,
+  result: CLIVerificationResult,
+  classMaterials?: ClassAttachmentCheck
+): ResultJsonEntry {
   const failedCheck = deriveFailedCheck({
     valid,
     support: result.support,
@@ -215,7 +230,16 @@ export function buildResultEntry(filename: string, valid: boolean, result: CLIVe
     ...(result.checkpointReceipts ? { checkpointReceipts: result.checkpointReceipts } : {}),
     ...(result.monitoring ? { monitoring: result.monitoring } : {}),
     ...(result.seb ? { seb: result.seb } : {}),
+    ...(classMaterials ? { classMaterials: withoutProofPath(classMaterials) } : {}),
   };
+}
+
+/** 照合の結果から、要素の `filename` と重なる提出物の中のパスを外す */
+function withoutProofPath({
+  proofPath: _path,
+  ...check
+}: ClassAttachmentCheck): Omit<ClassAttachmentCheck, 'proofPath'> {
+  return check;
 }
 
 /** 読めなかった入力 (ZIP 内の壊れた proof・拡張子違い・検証中の例外) */

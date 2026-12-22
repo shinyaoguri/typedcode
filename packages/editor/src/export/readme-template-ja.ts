@@ -24,6 +24,8 @@ export interface ReadmeTemplateParams {
   proofFiles: string[];
   /** 同梱した問題文 (#778。授業・課題で問題を読み込んだタブだけ)。空・省略なら節を出さない */
   problemFiles?: string[];
+  /** 同梱した教材の一覧と生成物 (#1258。授業・課題で教材のある問題のタブがあるときだけ)。空・省略なら節を出さない */
+  attachmentFiles?: string[];
   /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら typing-proof@1 と legacy を説明する */
   proofSpecs?: ReadmeProofSpec[];
 }
@@ -34,6 +36,7 @@ export function generateReadmeJa(params: ReadmeTemplateParams): string {
   const sourceFilesList = sourceFiles.map((f) => `- \`${f}\``).join('\n');
   const proofFilesList = proofFiles.map((f, i) => formatProofFileLine(f, params.proofSpecs?.[i])).join('\n');
   const problemSection = formatProblemSection(params.problemFiles ?? []);
+  const attachmentSection = formatAttachmentSection(params.attachmentFiles ?? []);
   const specs = describedProofSpecs(params.proofSpecs);
   // PoSW を持つ仕様の proof が無い ZIP (typing-proof@2 だけ) では、PoSW の説明と反復数を出さない (#1175)
   const poswSpecs = poswProofSpecs(specs);
@@ -59,7 +62,7 @@ ${sourceFilesList}
 
 ### 証明ファイル
 ${proofFilesList}
-${problemSection}
+${problemSection}${attachmentSection}
 ### スクリーンショット
 - \`screenshots/\` - 定期的な画面キャプチャ
 - \`screenshots/manifest.json\` - スクリーンショットのメタデータとハッシュマッピング
@@ -269,6 +272,19 @@ function formatProblemSection(problemFiles: readonly string[]): string {
   return `
 ### 問題文（証明の対象外）
 授業・課題で読み込んだ問題の問題文です。配布ファイルの問題文の写しで、ハッシュチェーンにも証明ファイルにも含まれず、検証では読みません。
+${list}
+`;
+}
+
+/**
+ * 教材の一覧と生成物の節 (#1258)。証明の対象外の自己申告で、採点側が配布物の原本と照合することを書く。無ければ空文字。
+ */
+function formatAttachmentSection(attachmentFiles: readonly string[]): string {
+  if (attachmentFiles.length === 0) return '';
+  const list = attachmentFiles.map((f) => `- \`${f}\``).join('\n');
+  return `
+### 授業の添付（証明の対象外）
+\`attachments.json\` は、教材のある問題のタブごとに、受け取った教材の名前・大きさ・SHA-256 と、最後の実行の生成物の一覧を書いたものです。\`outputs/<ソースの名前>/\` は、その実行の生成物です（合計 5 MiB まで。入り切らなかった分は一覧にだけ載ります）。どちらもエディタの自己申告で、ハッシュチェーンにも証明ファイルにも含まれません。採点側は配布物（.tcclass）の原本と照合しますが、その結果は証明の合否を変えません。生成物が、提出したソースとは別の版のソースの実行から出たものかどうかは、一覧の \`sourceSha256\` で分かります。
 ${list}
 `;
 }

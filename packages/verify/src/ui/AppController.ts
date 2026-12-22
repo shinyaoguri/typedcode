@@ -168,13 +168,16 @@ export class AppController {
       sidebar: this.sidebar,
       statusBar: this.statusBar,
       generateId: () => this.generateId(),
-      onScreenshotServiceUpdate: (service) => this.chartController.updateScreenshotService(service),
       onStatusBarUpdate: () => this.updateStatusBar(),
       tabBar: this.tabBar,
       // 提出物の照合結果 (#293) が検証後に付いたタブの status を、出所 (VerificationController) で付け直す
       onSubmissionChange: (id) => this.verificationController.recomputeStatus(id),
       // 外部更新で取り込み直したタブが表示中なら描き直す (#695。本文・結果を新しい内容に揃える)
       onFileReplaced: (id) => {
+        if (this.tabController.getActiveTabId() === id) this.tabController.showTabContent(id, true);
+      },
+      // 教材の照合の結果が付いたタブが表示中なら描き直す (#1258。status と信頼度は変わらない)
+      onClassMaterialsChange: (id) => {
         if (this.tabController.getActiveTabId() === id) this.tabController.showTabContent(id, true);
       },
     });
@@ -186,6 +189,12 @@ export class AppController {
       const activeId = this.tabController.getActiveTabId();
       const tab = activeId ? this.tabManager.getTab(activeId) : null;
       if (tab) void this.fileController.loadExamManifestForTab(tab.id);
+    };
+
+    // 授業の教材の照合 (#1258): 開いているタブの提出物に、配布物の原本 (.tcclass) を渡す。
+    this.resultPanel.onClassPackageRequested = () => {
+      const activeId = this.tabController.getActiveTabId();
+      if (activeId) void this.fileController.loadClassPackageForTab(activeId);
     };
 
     // 進捗表示のキャンセル / キャンセル後の再検証 (#331)。対象は開いているタブ (TabController) のもの。
@@ -215,7 +224,6 @@ export class AppController {
       addImageFile: (fileData, folderId) => this.fileController.addImageFile(fileData, folderId),
       replaceFile: (id, fileData, container) => this.fileController.replaceFile(id, fileData, container),
       settleSubmission: () => this.fileController.settleSubmission(),
-      onScreenshotServiceUpdate: (service) => this.chartController.updateScreenshotService(service),
       onStatusBarUpdate: (message) => this.updateStatusBar(message),
       onFileRemove: (id) => this.handleFileRemove(id),
     });

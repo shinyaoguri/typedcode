@@ -17,17 +17,24 @@ import {
   type VerificationResult,
 } from '../services/TurnstileService.js';
 import { LEGACY_PROOF_SPEC } from '../config/proofSpec.js';
-import { PRE_EXPORT_VERIFICATION_BUDGET_MS, SIGNING_FLUSH_TIMEOUT_MS } from '../config/timeouts.js';
+import {
+  PRE_EXPORT_VERIFICATION_BUDGET_MS,
+  SIGNING_FLUSH_MAX_MS,
+  SIGNING_FLUSH_TIMEOUT_MS,
+} from '../config/timeouts.js';
 import { describeSigningShortfall } from '../services/SignedCheckpointService.js';
 import { t } from '../i18n/index.js';
 import { generateReadmeEn } from './readme-template-en.js';
 import { generateReadmeJa } from './readme-template-ja.js';
 import type { ReadmeProofSpec } from './readmeProofSpec.js';
 import {
+  CLASS_ATTACHMENTS_FILENAME,
   exportTabName,
+  planClassAttachments,
   planExportFilenames,
   proofBaseName,
   summarizeProcess,
+  type ClassAttachmentMaterial,
   type ExportTabName,
   type HumanAttestationEventData,
   type ScreenshotManifest,
@@ -77,6 +84,21 @@ interface ExportedTab extends ExportTabName {
   events: readonly StoredEvent[];
   /** 問題文 (#778)。入れないタブは null */
   statement: string | null;
+  /** 授業の教材の一覧に載せる中身 (#1258)。授業の問題でないタブは null */
+  classAttachment: ClassAttachmentSource | null;
+}
+
+/**
+ * 提出 ZIP の教材の一覧 (`attachments.json`) と生成物 (`outputs/`) の、タブ 1 つ分の材料 (ADR-0715 / #1258)。
+ * 授業・課題の作業スペースでだけ main が注入する resolver が返す。教材の無い問題のタブは一覧に載らない
+ */
+export interface ClassAttachmentSource {
+  classId: string;
+  problemId: string;
+  /** タブの問題の教材 (無ければ空) */
+  materials: readonly ClassAttachmentMaterial[];
+  /** そのタブの最後に終わった実行の生成物 (`path` は `output/` から) と、その実行を始めたときのソース。無ければ null */
+  run: { files: readonly { path: string; bytes: Uint8Array }[]; source: string } | null;
 }
 
 /** タブの記録の仕様の書き出しの入口で proof を作る (#935)。ほかの仕様の入口は、その仕様でない記録を拒否する */
@@ -92,7 +114,8 @@ function exportBySpec(typingProof: TypingProof, content: string) {
 }
 
 export interface ExportCallbacks {
-  onNotification?: (message: string) => void;
+  /** `notice` は `#block-notification[data-notice]` に出す通知の id (無ければ空) */
+  onNotification?: (message: string, notice?: string) => void;
   /**
    * export の試行が終わった (成功・失敗・キャンセルを問わない) ときに呼ぶ。export は reflectionNote /
    * preExportAttestation を EventRecorder を通さず proof へ直接記録するので、ステータスバーの件数・ハッシュ
@@ -141,6 +164,11 @@ export class ProofExporter {
    * 文字列を返したタブだけ ZIP に `<base>_problem(_N).md` を入れる。未設定 (casual / exam) では入れない。
    */
   private problemStatementResolver: ((tab: TabState) => string | null) | null = null;
+  /**
+   * タブの教材と生成物を返す (#1258)。授業・課題の作業スペースでだけ main が注入する。教材のある問題のタブが 1 つでも
+   * あれば、ZIP に `attachments.json` と `outputs/<ソースの名前>/` を入れる。未設定なら ZIP の並びは変えない
+   */
+  private classAttachmentResolver: ((tab: TabState) => ClassAttachmentSource | null) | null = null;
 
   constructor() {
     this.exportProgressDialog = new ExportProgressDialog();
@@ -172,6 +200,14 @@ export class ProofExporter {
    */
   setProblemStatementResolver(resolver: (tab: TabState) => string | null): void {
     this.problemStatementResolver = resolver;
+  }
+
+  /**
+   * 教材の一覧と生成物の同梱 (ADR-0715 / #1258): タブの教材と、最後の実行の生成物を返す関数を設定する。一覧も生成物も
+   * 証明の対象外の自己申告で、proof JSON にもハッシュチェーンにも入れない (採点側が `.tcclass` の原本と照合する)
+   */
+  setClassAttachmentResolver(resolver: (tab: TabState) => ClassAttachmentSource | null): void {
+    this.classAttachmentResolver = resolver;
   }
 
   /**
@@ -424,6 +460,8 @@ export class ProofExporter {
    *
    * 通知は 1 回だけ出す (通知の欄は 1 つで、続けて出すと上書きされるため)。1 つでも invalid なら `export.verifyFailed`、
    * invalid は無いが検証が throw したなら `export.verifyUnavailable` (ZIP は既に出ているので `export.zipFailed` にしない)。
+   * 授業の生成物を上限で入れなかったタブ (`omittedOutputs`。#1258) があれば、同じ通知の後ろに `export.classOutputsOmitted`
+   * を足し、`data-notice="class-outputs-omitted"` を付ける。
    * ZIP と同じスナップショットを検証するので、検証中に次の export が同じ proof へ追記しても関係ない。
    * PoSW は再計算しない (fast)。受理ポリシー (`require*`) は立てない = verify-cli の既定と同じで、
    * 証明 1 件ごとの結論は verify-cli の証明の検証と一致する。ZIP のソースや画像との照合はしないので、
@@ -431,7 +469,10 @@ export class ProofExporter {
    * export はダウンロードで終わっているので、これは export の区間 (isExporting) の外で行い、
    * その間に押された次の export を無視しない (#565)。
    */
-  private async verifyAfterDownload(proofJsons: readonly string[]): Promise<void> {
+  private async verifyAfterDownload(
+    proofJsons: readonly string[],
+    omittedOutputs: readonly string[] = []
+  ): Promise<void> {
     let anyInvalid = false;
     let anyUnverified = false;
     for (const proofJson of proofJsons) {
@@ -447,10 +488,19 @@ export class ProofExporter {
       }
     }
 
-    const { onNotification } = this.callbacks;
-    if (anyInvalid) onNotification?.(t('export.verifyFailed'));
-    else if (anyUnverified) onNotification?.(t('export.verifyUnavailable'));
-    else onNotification?.(t('export.zipSuccessVerified', { count: proofJsons.length }));
+    const message = anyInvalid
+      ? t('export.verifyFailed')
+      : anyUnverified
+        ? t('export.verifyUnavailable')
+        : t('export.zipSuccessVerified', { count: proofJsons.length });
+    // 上限で入れなかった生成物 (#1258) は同じ通知に足す (通知の欄は 1 つ)。ZIP は出ていて、一覧には名前と大きさが残る
+    if (omittedOutputs.length === 0) {
+      this.callbacks.onNotification?.(message);
+      return;
+    }
+    // 2 つの文のつなぎ方 (句点) はロケールの文が持つ
+    const joined = t('export.classOutputsOmitted', { message, files: omittedOutputs.join(', ') });
+    this.callbacks.onNotification?.(joined, 'class-outputs-omitted');
   }
 
   /**
@@ -464,6 +514,8 @@ export class ProofExporter {
     this.isExporting = true;
     /** ダウンロードした ZIP に入れた proof.json (全タブ分)。ダウンロード後の自己検証は export の区間 (isExporting) の外で行う (#565) */
     let downloadedProofJsons: string[] | null = null;
+    /** 上限で ZIP に入れなかった生成物のタブ (ソースの名前。#1258)。ダウンロード後の通知で知らせる */
+    let omittedOutputs: string[] = [];
 
     try {
       if (!this.tabManager) return;
@@ -554,6 +606,8 @@ export class ProofExporter {
         // 問題文 (#778): 配布ファイルの statement をそのまま (UTF-8) 入れる。証明の対象外で、proof には触れない。
         // 保存先 (localStorage) は壊れうるので、文字列のときだけ入れる。
         const statement = this.problemStatementResolver?.(tab) ?? null;
+        // 教材と生成物 (#1258) も、ソースを確定したのと同じ時点で控える (この後の await の間に走った実行を混ぜない)
+        const classAttachment = this.classAttachmentResolver?.(tab) ?? null;
         exportedTabs.push({
           filename,
           language,
@@ -563,11 +617,13 @@ export class ProofExporter {
           // typing-proof@2 のイベントは posw を持たないが、撮影の記録 (type と data) は同じ形
           events: proof.proof.events as StoredEvent[],
           statement: typeof statement === 'string' ? statement : null,
+          classAttachment,
         });
         tabIndex++;
       }
 
       // 署名は全タブ分を同時に待ち、上限 1 回分を共有する (#1186)。待機は送信の完了を待たず期限で返る (#1009)。
+      // 署名が付き続けるタブがあれば SIGNING_FLUSH_MAX_MS まで延びる (#1058)。
       // 排出待ちの残り件数を、待つ間の表示に残さない
       this.exportProgressDialog.updateProgress({
         phase: 'preparing',
@@ -575,7 +631,7 @@ export class ProofExporter {
         total: allTabs.length,
       });
       const flushResults = await Promise.all(
-        allTabs.map((tab) => tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS))
+        allTabs.map((tab) => tab.signedCheckpointService?.waitForFlush(SIGNING_FLUSH_TIMEOUT_MS, SIGNING_FLUSH_MAX_MS))
       );
       // ZIP に入れる proof.json の文字列 (ダウンロード後の自己検証にも同じものをかける。#586)。待った後に await を挟まず
       // 全タブ分を作るので、これより後に届いた署名はこの ZIP の proof を変えない (次の export に載る)
@@ -608,6 +664,24 @@ export class ProofExporter {
         }
       }
 
+      // 教材の一覧と生成物 (ADR-0715 / #1258)。教材のある問題のタブが 1 つも無ければ何も足さない (ZIP の並びは今までと同じ)。
+      // 生成物は合計の上限までタブの順に入れ、入り切らないタブの分は入れずに一覧と通知に残す (書き出しは止めない)
+      const classPlan = planClassAttachments(
+        exportedTabs.flatMap(({ classAttachment }, i) =>
+          classAttachment ? [{ proof: names[i]!.proof, source: names[i]!.source, ...classAttachment }] : []
+        )
+      );
+      /** ZIP に入れた一覧と生成物 (README に載せる) */
+      const attachmentList: string[] = [];
+      if (classPlan) {
+        zip.file(CLASS_ATTACHMENTS_FILENAME, classPlan.json);
+        attachmentList.push(CLASS_ATTACHMENTS_FILENAME);
+        for (const { path, bytes } of classPlan.files) {
+          zip.file(path, bytes);
+          attachmentList.push(path);
+        }
+      }
+
       // スクリーンショットを追加
       this.exportProgressDialog.updatePhase('screenshots');
       const screenshotCount = await this.addScreenshotsToZip(
@@ -623,6 +697,7 @@ export class ProofExporter {
         sourceFiles: fileList,
         proofFiles: logList,
         problemFiles: problemList,
+        attachmentFiles: attachmentList,
         proofSpecs,
       };
       zip.file('README.md', generateReadmeEn(readmeParams));
@@ -656,6 +731,7 @@ export class ProofExporter {
       this.downloadBlob(blob, zipFilename);
       console.log('[Export] Download triggered:', zipFilename);
       downloadedProofJsons = proofJsons;
+      omittedOutputs = classPlan?.omitted ?? [];
     } catch (error) {
       console.error('[TypedCode] ZIP export failed:', error);
       this.exportProgressDialog.hide();
@@ -666,7 +742,7 @@ export class ProofExporter {
     }
 
     if (downloadedProofJsons !== null) {
-      await this.verifyAfterDownload(downloadedProofJsons);
+      await this.verifyAfterDownload(downloadedProofJsons, omittedOutputs);
     }
   }
 

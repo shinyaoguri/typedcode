@@ -2,7 +2,7 @@
  * CodeExecutionController が入力ファイルを executor へ渡し、生成物を受け取り手へ渡す経路 (#992)。
  *
  * - 入力は run() の開始時に中身ごと複製して固定する
- * - C / C++ だけに渡す。ほかの言語には渡さず、その旨をターミナルに 1 行出す
+ * - C / C++ と p5.js (#1296) だけに渡す。ほかの言語には渡さず、その旨をターミナルに 1 行出す
  * - 入力を渡さなければ、executor の呼び出しは従来と同じ
  * - 生成物は今の run のときだけ渡す (停止した run・古い run の分は捨てる)。proof の記録には載せない
  *
@@ -52,7 +52,9 @@ vi.mock('../../executors/python/PythonExecutor.js', () => ({
   getPythonExecutor: () => makeExecutor('python', 'Python'),
 }));
 
-const { CodeExecutionController, supportsInputFiles } = await import('../CodeExecutionController.js');
+const { CodeExecutionController, EXECUTABLE_LANGUAGES, supportsInputFiles } = await import(
+  '../CodeExecutionController.js'
+);
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const file = (path: string, text = 'x'): ExecutionFile => ({ path, bytes: new TextEncoder().encode(text) });
@@ -93,8 +95,8 @@ beforeEach(() => {
 });
 
 describe('input files (#992)', () => {
-  it('accepts input files only for C and C++', () => {
-    expect(['c', 'cpp', 'javascript', 'typescript', 'python'].filter(supportsInputFiles)).toEqual(['c', 'cpp']);
+  it('accepts input files only for C, C++ and p5.js sketches', () => {
+    expect(EXECUTABLE_LANGUAGES.filter(supportsInputFiles)).toEqual(['c', 'cpp', 'p5js']);
   });
 
   it('passes the list and the bytes as they were at the start of the run, even if both change while it initializes', async () => {

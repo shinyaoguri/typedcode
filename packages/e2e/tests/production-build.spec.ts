@@ -5,6 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   CLANG_ASSETS_ORIGIN,
   CLANG_BUNDLE_URL,
+  P5_RUNNER_CSP,
   PYTHON_RUNNER_CSP,
   SANDBOX_RUNNER_CSP,
 } from '../../code-runtime/src/origins.js';
@@ -13,6 +14,7 @@ import { renderPagesRedirects } from '../../../scripts/pages-redirects.mjs';
 import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
 import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
 import { authorRoot, createOpfsFolder, editorGroup, openFromExplorer, waitForOpenFolder } from './helpers/author.js';
+import { C_COURSE_PROGRAMS, expectCourseProgram, openCourseEditor } from './helpers/cCoursePrograms.js';
 import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { readRunOutputs, setRunFiles, textFile } from './helpers/runFiles.js';
@@ -55,7 +57,7 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * 配布物の作業スペースの深い URL (`/w/class/…`) で記録と TS の実行が動くこと (#646)、試験の作業スペースの URL
  * (`/w/exam/…`) で解錠のゲートまで起動すること (#889)。
  *
- * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
+ * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・C の代表教材 (#1291)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
  * = #364) は PR ゲートの test:build から外し、毎晩だけ回す (#589)。
  */
 
@@ -625,6 +627,52 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
 });
 
 /**
+ * p5.js のスケッチ (#1295 / ADR-0706)。本番の CSP・COEP の下で描画が動くこと (違反 0 件は afterEach が見る。`'unsafe-eval'` は
+ * 要らない) と、配信物の p5 が npm の配布物のままで、ライセンス文とソースの在処が隣にあること、スケッチが自分の iframe を外の
+ * ページへ移してデータを出せないこと (アプリのページの `frame-src`。dev サーバは送らないのでここで見る)。
+ */
+test('production build: p5.js のスケッチが描画でき、配信する p5 は未改変でライセンス文とソースの在処が付き、外のページへは移れない (#1295)', async ({
+  page,
+  request,
+}) => {
+  const npm = (file: string) =>
+    readFileSync(fileURLToPath(new URL(`../../../node_modules/p5/${file}`, import.meta.url)), 'utf8');
+  expect(await (await request.get('/runner/p5/p5-1.11.10.min.js')).text()).toBe(npm('lib/p5.min.js'));
+  expect(await (await request.get('/runner/p5/p5-license.txt')).text()).toBe(npm('license.txt'));
+  expect(await (await request.get('/runner/p5/p5-notice.txt')).text()).toContain(
+    'https://github.com/processing/p5.js/tree/v1.11.10'
+  );
+
+  const requested: string[] = [];
+  page.on('request', (req) => requested.push(req.url()));
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('p5js');
+  await app.focusEditor();
+  await page.keyboard.type(
+    'function setup() { createCanvas(100, 100); createSlider(0, 9, 1); } ' +
+      'function draw() { circle(9, 9, 9); if (frameCount === 9) console.log("p5-" + 6 * 7); }'
+  );
+  expect(requested.filter((url) => url.includes('/runner/p5/'))).toEqual([]);
+  await page.locator('#run-code-btn').click();
+  await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('p5-42');
+  await expect(page.frameLocator('#drawing-panel iframe').locator('canvas')).toHaveCount(1);
+  await page.locator('#stop-code-btn').click();
+  await expect(page.locator('#xterm-container')).toHaveAttribute('data-exec-outcome', 'aborted');
+  expect(cspViolations, cspViolations.join('\n')).toEqual([]);
+
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('location.href = "http://127.0.0.1:9/leak"');
+  await page.locator('#run-code-btn').click();
+  // 止めたのが frame-src であること (届かなかっただけ、ではないこと) を違反の記録で見る
+  await expect.poll(() => cspViolations.join('\n')).toMatch(/frame-src/);
+  expect(cspViolations.filter((text) => !/frame-src/.test(text))).toEqual([]);
+  cspViolations = [];
+});
+
+/**
  * SEB 用の入口 (#1049)。COEP `require-corp` の文書では、opaque origin の runner のページと、その script が CORP を返さないと
  * 読めない。本番の CSP と合わせて、cross-origin isolated のまま JS が動くことを見る (C と Python は dev の
  * seb-entry-runtime.spec.ts)
@@ -691,7 +739,7 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
   const COEP = 'Cross-Origin-Embedder-Policy';
   const rules = parseHeadersFile(readFileSync(join(EDITOR_DIST, '_headers'), 'utf8'));
   const coepPaths = ['/seb', '/seb/*', '/assets/*', '/runner/*'];
-  const cspPaths = ['/runner/js/*', '/runner/python/*', `/assets/${WASM_RUNTIME}/*`];
+  const cspPaths = ['/runner/js/*', '/runner/python/*', '/runner/p5/*', `/assets/${WASM_RUNTIME}/*`];
   expect(rules.map((r) => r.path)).toEqual(['/*', ...coepPaths, ...cspPaths]);
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
@@ -742,6 +790,7 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
     ['/runner/js/?v=0', SANDBOX_RUNNER_CSP, part],
     [runnerScript, SANDBOX_RUNNER_CSP, part],
     ['/runner/python/', PYTHON_RUNNER_CSP, part],
+    ['/runner/p5/', P5_RUNNER_CSP, part],
     [wasmerWorker, 'wasm', part],
     [clangWorker, 'wasm', part],
   ];
@@ -818,7 +867,13 @@ test('production build: author の生成した _headers の規則どおりの CS
 }) => {
   const CSP = 'Content-Security-Policy';
   const rules = parseHeadersFile(readFileSync(join(AUTHOR_DIST, '_headers'), 'utf8'));
-  expect(rules.map((r) => r.path)).toEqual(['/*', '/runner/js/*', '/runner/python/*', `/assets/${WASM_RUNTIME}/*`]);
+  expect(rules.map((r) => r.path)).toEqual([
+    '/*',
+    '/runner/js/*',
+    '/runner/python/*',
+    '/runner/p5/*',
+    `/assets/${WASM_RUNTIME}/*`,
+  ]);
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
   expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
@@ -856,6 +911,7 @@ test('production build: author の生成した _headers の規則どおりの CS
     ['/runner/js/?v=0', SANDBOX_RUNNER_CSP],
     [runnerScript, SANDBOX_RUNNER_CSP],
     ['/runner/python/', PYTHON_RUNNER_CSP],
+    ['/runner/p5/', P5_RUNNER_CSP],
     [wasmerWorker, 'wasm'],
     [clangWorker, 'wasm'],
   ];
@@ -1199,6 +1255,38 @@ test('production build: @nightly 選んだ入力ファイルを C が読み、�
 
   expect(await readRunOutputs(page)).toEqual({ 'output/result.txt': 'sum=60\n' });
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * C の代表教材 (#1291) を本番ビルドでも動かす。教材と期待する表示の表・手順は dev の `code-execution-c-course-programs.spec.ts`
+ * と同じ (`helpers/cCoursePrograms.ts`)。clang の bundle を外部から取るので `@nightly`。取得と初期化を 1 回で済ませるため、
+ * 1 つのページで続けて実行する。
+ */
+test.describe('C の代表教材', () => {
+  test.describe.configure({ timeout: 360_000 });
+
+  let shared: Page;
+  let app: EditorApp;
+  let violations: string[] = [];
+  const pageErrors: string[] = [];
+
+  test.beforeAll(async ({ browser }) => {
+    ({ page: shared, app } = await openCourseEditor(browser));
+    violations = watchCspViolations(shared);
+    shared.on('pageerror', (err) => pageErrors.push(err.message));
+  });
+
+  test.afterAll(async () => {
+    await shared.close();
+  });
+
+  for (const program of C_COURSE_PROGRAMS) {
+    test(`production build: @nightly 代表教材「${program.name}」が dev と同じ表示で終わる (#1291)`, async () => {
+      await expectCourseProgram(app, program);
+      expect(violations, violations.join('\n')).toEqual([]);
+      expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+    });
+  }
 });
 
 /**

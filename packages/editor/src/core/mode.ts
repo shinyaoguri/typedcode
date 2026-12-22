@@ -72,6 +72,11 @@ export interface ModeCapabilities {
    * casual だけ。授業・課題・試験では配布と提出の単位 (#646・#715 の後) が決まるまで出さず、実行は単一ファイルのまま。
    */
   programSources: boolean;
+  /**
+   * p5.js のスケッチ (描画の実行) を選んで動かせるか (#1295 / ADR-0706)。自由利用の casual だけ。授業・課題・試験は素材の配布と
+   * 提出が決まっていないので出さない。SEB の中でも出さない (`capabilitiesWithSeb`)
+   */
+  sketch: boolean;
 }
 
 /**
@@ -92,6 +97,7 @@ const CASUAL: ModeCapabilities = {
   selfReview: true,
   runFiles: true,
   programSources: true,
+  sketch: true,
 };
 
 const EXAM: ModeCapabilities = {
@@ -107,6 +113,7 @@ const EXAM: ModeCapabilities = {
   selfReview: false,
   runFiles: false,
   programSources: false,
+  sketch: false,
 };
 
 /**
@@ -129,6 +136,7 @@ const CLASS: ModeCapabilities = {
   selfReview: true,
   runFiles: false,
   programSources: false,
+  sketch: false,
 };
 
 /**
@@ -142,6 +150,7 @@ const ASSIGNMENT: ModeCapabilities = {
   problemPanel: true,
   runFiles: false,
   programSources: false,
+  sketch: false,
 };
 
 /**
@@ -291,8 +300,14 @@ export function decideSebMode(sebRequired: boolean, insideSeb: boolean): SebMode
  * SEB モードの能力。SEB の中では SEB が他のアプリと別タブを封じるので、撮影・画面共有・フルスクリーンを求めず、記録もしない
  * (ADR-0064 の Decision 4。フォーカスと可視性の記録は能力に関係なく残る)。SEB の外では能力を変えない (Decision 5。証拠は
  * SEB の指定が無いときより弱くならない)。入口と方針で決めた能力 (`capabilitiesWithPolicy`) の上に重ねる。
+ * p5.js のスケッチ (#1295) だけは、試験でなくても SEB で開いていれば (`insideSeb`) 出さない。
  */
-export function capabilitiesWithSeb(caps: ModeCapabilities, sebMode: SebMode): ModeCapabilities {
+export function capabilitiesWithSeb(
+  capabilities: ModeCapabilities,
+  sebMode: SebMode,
+  insideSeb = sebMode === 'inside'
+): ModeCapabilities {
+  const caps = insideSeb ? { ...capabilities, sketch: false } : capabilities;
   switch (sebMode) {
     case 'off':
     case 'outside':

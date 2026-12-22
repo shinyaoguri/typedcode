@@ -151,12 +151,13 @@ describe('adding and removing input files (#705)', () => {
 });
 
 describe('the input files of a run (#705)', () => {
-  it('are given only to C and C++', async () => {
+  it('are given only to C, C++ and p5.js sketches', async () => {
     const files = await withInputs('input.txt');
 
     expect(EXECUTABLE_LANGUAGES.filter((language) => files.inputFilesFor(language) !== undefined)).toEqual([
       'c',
       'cpp',
+      'p5js',
     ]);
   });
 

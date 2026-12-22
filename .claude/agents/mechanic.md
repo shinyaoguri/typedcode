@@ -18,8 +18,8 @@ model: sonnet
 
 - **少しでも設計判断が必要になったら手を止めて報告する** (勝手に決めない)。「機械的ではなかった」と分かった時点で、何が判断点かを書いて終了してよい
 - 変更は指示された範囲に限定する。ついでのリファクタをしない
-- 完了報告の前に `npm run check:fast` (typecheck → lint → lint:workflows → カバレッジ付きユニットテスト → require-tests のテスト → build → verify-cli の test:dist → Workers の --dry-run) が green なことを確認する
+- 完了報告の前に、CONTRIBUTING.md「完了の定義」の「手元で必ず回す範囲」が green なことを確認する: 毎回 `npm run check:fast`、UI・振る舞いに触れたら関係する E2E の spec、配信・ビルドの設定に触れたら `npm run test:build -w @typedcode/e2e`。E2E の全件は CI に任せる
 
 ## 報告形式
 
-最終メッセージに次を含める: 変更ファイル一覧 (パス)、実行した検証コマンドと結果。
+最終メッセージに次を含める: 変更ファイル一覧 (パス)、実行した検証コマンドと結果 (対象のコミットも。メインループが同じ検査を二度回さずに済むように)。

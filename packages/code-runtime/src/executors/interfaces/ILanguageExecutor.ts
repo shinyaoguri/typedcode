@@ -108,7 +108,8 @@ export interface ExecutionOptions {
    * 入力ファイル (#992)。`path` (作業ディレクトリからの相対パス) に置いてから走らせ、終わったら `output/` の下の
    * ファイルを `ExecutionResult.outputFiles` で返す。空の配列は「入力は無いが、生成物は回収する」。
    * 省略すると、フォルダを作らず回収もしない従来の実行になる。パスと容量の決まりは `checkInputFiles`
-   * (`executors/files/executionFiles.ts`)。対応するのは C / C++ だけで、ほかの executor は無視する
+   * (`executors/files/executionFiles.ts`)。対応するのは C / C++ と、読むだけの p5.js (#1296。生成物は返さない) で、
+   * ほかの executor は無視する
    */
   inputFiles?: readonly ExecutionFile[];
   /**

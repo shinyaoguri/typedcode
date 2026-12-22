@@ -18,6 +18,8 @@
  * - マウスでの補完の確定・検索置換のボタン・音声入力・支援技術は、打鍵を伴わないので「対応が取れない」に入る。
  *   不正を意味しない
  *
+ * 区間ごとの量 (#1019) は `coverageIntervals.ts` が、同じ 1 回の走査 (`tallyEvents`) を区切って数える。
+ *
  * 入力はハッシュ対象のフィールドだけに射影したイベント (shared の不変条件 12)。純関数・決定的。
  */
 
@@ -33,7 +35,7 @@ import {
   SessionProvenanceLedger,
 } from '../typingProof/structuralEdit.js';
 import { normalizeEol, pasteRecordOf, type PasteRecord } from '../typingProof/pasteRecords.js';
-import type { AnalysisCoverage, EditEvidenceCoverage, KeystrokeSampleCoverage } from './types.js';
+import type { AnalysisCoverage, KeystrokeSampleCoverage } from './types.js';
 
 /**
  * keyDown から、その打鍵が起こした編集までの最大の間隔 (ms)。
@@ -93,21 +95,50 @@ type EditEvidence = 'keystroke' | 'editorAssist' | 'ime' | 'recordedSeparately' 
 
 /** イベント列から材料の量を数える。`events` はハッシュ対象のフィールドだけに射影したもの。 */
 export function summarizeAnalysisCoverage(events: readonly StoredEvent[]): AnalysisCoverage {
-  return { keystrokeSamples: countKeystrokeSamples(events), editEvidence: countEditEvidence(events) };
+  const [total] = tallyEvents(events, []) as [CoverageTally];
+  return coverageOf(total, events.length);
 }
 
-function countKeystrokeSamples(events: readonly StoredEvent[]): KeystrokeSampleCoverage {
-  let dwellSamples = 0;
-  let hasKeyEvents = false;
-  for (const event of events) {
-    if (!event || (event.type !== 'keyDown' && event.type !== 'keyUp')) continue;
-    hasKeyEvents = true;
-    if (dwellTimeSample(event) !== undefined) dwellSamples++;
-  }
+/** 走査の途中で、1 区間ぶんを足し込む器 */
+export interface CoverageTally {
+  hasKeyEvents: boolean;
+  dwellSamples: number;
+  insertedChars: number;
+  chars: Record<EditEvidence, number>;
+  unattributedEdits: number;
+  /** 対応の付かない最初の挿入のイベントの番号 (配列の添字)。無ければ null */
+  firstUnattributedEventIndex: number | null;
+}
+
+function emptyTally(): CoverageTally {
   return {
-    status: keystrokeSampleStatus(hasKeyEvents, dwellSamples, events.length),
-    dwellSamples,
-    requiredDwellSamples: MIN_DWELL_SAMPLES,
+    hasKeyEvents: false,
+    dwellSamples: 0,
+    insertedChars: 0,
+    chars: { keystroke: 0, editorAssist: 0, ime: 0, recordedSeparately: 0, unattributed: 0 },
+    unattributedEdits: 0,
+    firstUnattributedEventIndex: null,
+  };
+}
+
+/** 数えた値を公開の形にする。`eventCount` は数えた範囲のイベントの数。 */
+export function coverageOf(tally: CoverageTally, eventCount: number): AnalysisCoverage {
+  const { chars } = tally;
+  return {
+    keystrokeSamples: {
+      status: keystrokeSampleStatus(tally.hasKeyEvents, tally.dwellSamples, eventCount),
+      dwellSamples: tally.dwellSamples,
+      requiredDwellSamples: MIN_DWELL_SAMPLES,
+    },
+    editEvidence: {
+      insertedChars: tally.insertedChars,
+      keystrokeChars: chars.keystroke,
+      editorAssistChars: chars.editorAssist,
+      imeChars: chars.ime,
+      recordedSeparatelyChars: chars.recordedSeparately,
+      unattributedChars: chars.unattributed,
+      unattributedEdits: tally.unattributedEdits,
+    },
   };
 }
 
@@ -122,16 +153,16 @@ function keystrokeSampleStatus(
   return totalEvents < DEFAULT_TYPING_PATTERN_ANALYZER_CONFIG.minEventsRequired ? 'not-evaluated' : 'sufficient';
 }
 
-function countEditEvidence(events: readonly StoredEvent[]): EditEvidenceCoverage {
-  const chars: Record<EditEvidence, number> = {
-    keystroke: 0,
-    editorAssist: 0,
-    ime: 0,
-    recordedSeparately: 0,
-    unattributed: 0,
-  };
-  let insertedChars = 0;
-  let unattributedEdits = 0;
+/**
+ * 記録全体を 1 回だけ読み、イベントごとに属する区間へ足す。`splitAfter` は区間を区切るイベントの番号 (昇順。そのイベントまでが
+ * 前の区間)。イベントの無い区間は返さない (最後のイベントで区切っても、その後の区間はできない)。
+ *
+ * 打鍵と編集の対応 (直前の打鍵・貼り付けの記録・文書に実在した文字列) は区切りをまたいで引き継ぐ。区間ごとに読み直すと、
+ * 区切りをまたいだ打鍵の文字が「対応が取れない」に変わり、区間の合計が全体と合わなくなるため。
+ */
+export function tallyEvents(events: readonly StoredEvent[], splitAfter: readonly number[]): CoverageTally[] {
+  let tally = emptyTally();
+  const tallies = [tally];
 
   const ledger = new SessionProvenanceLedger();
   let keyPress: KeyPress | null = null;
@@ -140,8 +171,17 @@ function countEditEvidence(events: readonly StoredEvent[]): EditEvidenceCoverage
   let batch = 0;
   let previousType: StoredEvent['type'] | null = null;
 
-  for (const event of events) {
+  for (const [index, event] of events.entries()) {
+    const splitAt = splitAfter[tallies.length - 1];
+    if (splitAt !== undefined && index > splitAt) {
+      tally = emptyTally();
+      tallies.push(tally);
+    }
     if (!event) continue;
+    if (event.type === 'keyDown' || event.type === 'keyUp') {
+      tally.hasKeyEvents = true;
+      if (dwellTimeSample(event) !== undefined) tally.dwellSamples++;
+    }
     const sessionDerived = ledger.checkAndApply(event);
     if (event.type === 'contentChange' && previousType !== 'contentChange') batch++;
     previousType = event.type;
@@ -171,20 +211,15 @@ function countEditEvidence(events: readonly StoredEvent[]): EditEvidenceCoverage
       : classifyInsert(event, sessionDerived, keyPress, batch);
     if (keyPress && (evidence === 'recordedSeparately' || evidence === 'ime')) keyPress.spent = true;
 
-    insertedChars += inserted;
-    chars[evidence] += inserted;
-    if (evidence === 'unattributed') unattributedEdits++;
+    tally.insertedChars += inserted;
+    tally.chars[evidence] += inserted;
+    if (evidence === 'unattributed') {
+      tally.unattributedEdits++;
+      tally.firstUnattributedEventIndex ??= index;
+    }
   }
 
-  return {
-    insertedChars,
-    keystrokeChars: chars.keystroke,
-    editorAssistChars: chars.editorAssist,
-    imeChars: chars.ime,
-    recordedSeparatelyChars: chars.recordedSeparately,
-    unattributedChars: chars.unattributed,
-    unattributedEdits,
-  };
+  return tallies;
 }
 
 /** keyDown 1 件を読んで、以降の挿入の根拠にする打鍵を返す (null = 根拠にできる打鍵が無い)。 */

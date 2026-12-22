@@ -57,6 +57,9 @@ typedcode-verify ALL_TC.zip --result-json result.json     # {filename, valid, in
 typedcode-verify ALL_TC.zip --analysis-bundle bundle.json # 授業内レビュー用の派生バンドル (ADR-0024 Tier A。学外へ共有しない)
 typedcode-verify ALL_TC.zip --aggregate-bundle agg.json   # 集計・研究用の派生バンドル (ADR-0024 Tier S。数値とカテゴリだけ)
 
+# 授業・課題の教材の一覧を配布物の原本と照合する (#1258。参考の表示で、終了コードは変えない)
+typedcode-verify ALL_TC.zip --class-package week-5.tcclass
+
 # 採点に使うソースを取り出す (proof ごとに submitted / verified / report.json を書く)
 typedcode-verify ALL_TC.zip --extract-sources graded/
 ```
@@ -68,6 +71,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--mode <full\|fast\|audit>` | 検証モード (既定 `full`)。`fast` は PoSW 反復をスキップ、`audit` は現状 `full` と同等 |
 | `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@1` / `exam-package@2` (`kind` を持つ JSON) を渡せる。`typing-proof@1` の proof には `exam-package@1` を、`typing-proof@2` の proof には `exam-package@2` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
 | `--submitted-at <ISO>` | 提出時刻。time-box (提出期間内か) を判定 |
+| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。合否も終了コードも変えない。原本が読めなければ exit 1 |
 | `--require-anchor-density` | アンカー密度が疎な proof を exit 1 にする (ADR-0016) |
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
 | `--require-signed-checkpoints` | 署名 cp が 1 件も無い proof を exit 1 にする (#296) |
@@ -107,7 +111,7 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 
 | フラグ | 対象読者 | 出力内容 |
 |---|---|---|
-| `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis}`。分析器の評価ハーネスの入口 |
+| `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis, coverageIntervals}`。分析器の評価ハーネスの入口。`coverageIntervals` は分析の材料の量を、検証を通った署名チェックポイントで区切った区間ごとに数えたもの (全区間)。`firstUnattributedEventIndex` が、その区間で入力の記録と対応が取れない最初の挿入のイベントの番号で、検証 Web の「再生して見る場所の候補」と同じ位置を指す。集計に失敗すると `{status: "failed"}`、検査を実施していない proof には付かない。不正を意味する値ではない |
 | `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1` / `typing-proof@2`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。`recordedOperations` は `typing-proof@2` で増えた記録の要約で、**検索語と置換の文字列をそのまま含みます** ([操作の記録](#操作の記録))。`checkpointReceipts` は署名チェックポイントの受領から読める時刻の範囲で、区間は全件入ります ([署名チェックポイントの受領](#署名チェックポイントの受領))。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
 | `--analysis-bundle <out.json>` (Tier A) | **その授業の採点者** (授業内レビュー) | proof ごとの `{filename, schema, notice, integrityValid, processSummary, analysis, assurance}` |
 | `--aggregate-bundle <out.json>` (Tier S) | 集計・研究 (授業の外を含む) | proof ごとの `{schema, notice, integrityValid, processSummary, analysis, assurance}` を数値とカテゴリだけに絞ったもの |

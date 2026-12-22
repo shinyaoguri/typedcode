@@ -15,6 +15,9 @@ import {
 } from '../exam/index.js';
 import type { ClassPackage, ClassPolicy } from '../types/exam.js';
 
+// 5 MiB の教材の Base64 化と SHA-256 は重く、カバレッジ付きで混んだマシンでは既定の 5 秒を超える (#1302)
+const BOUNDARY_TEST_TIMEOUT_MS = 30_000;
+
 function samplePackage(): ClassPackage {
   return {
     schema: CLASS_PACKAGE_SCHEMA,
@@ -325,16 +328,20 @@ describe('encodeClassPackage with materials (#1256)', () => {
     );
   });
 
-  it('accepts materials that total exactly 5 MiB and refuses to write one byte more', () => {
-    const exact = [
-      { problemId: 'p1', path: 'a.bin', bytes: new Uint8Array(MAX_CLASS_MATERIALS_TOTAL_BYTES - 1) },
-      { problemId: 'p2', path: 'b.bin', bytes: new Uint8Array(1) },
-    ];
-    const over = [...exact, { problemId: 'p2', path: 'c.bin', bytes: new Uint8Array(1) }];
-    const read = readClassPackage(JSON.parse(encodeClassPackage({ ...samplePackage(), materials: exact })));
-    expect([MAX_CLASS_MATERIALS_TOTAL_BYTES, read.ok]).toEqual([5_242_880, true]);
-    expect(() => encodeClassPackage({ ...samplePackage(), materials: over })).toThrow(ClassMaterialsError);
-  });
+  it(
+    'accepts materials that total exactly 5 MiB and refuses to write one byte more',
+    () => {
+      const exact = [
+        { problemId: 'p1', path: 'a.bin', bytes: new Uint8Array(MAX_CLASS_MATERIALS_TOTAL_BYTES - 1) },
+        { problemId: 'p2', path: 'b.bin', bytes: new Uint8Array(1) },
+      ];
+      const over = [...exact, { problemId: 'p2', path: 'c.bin', bytes: new Uint8Array(1) }];
+      const read = readClassPackage(JSON.parse(encodeClassPackage({ ...samplePackage(), materials: exact })));
+      expect([MAX_CLASS_MATERIALS_TOTAL_BYTES, read.ok]).toEqual([5_242_880, true]);
+      expect(() => encodeClassPackage({ ...samplePackage(), materials: over })).toThrow(ClassMaterialsError);
+    },
+    BOUNDARY_TEST_TIMEOUT_MS
+  );
 
   it('refuses to write a material that breaks the rules instead of dropping it', () => {
     const write = () =>
@@ -454,14 +461,18 @@ describe('readClassPackage (#1256)', () => {
     ).toEqual(['unknown-problem:p9:b', 'dot-segment:p1:../a', 'reserved-name:p2:main.cpp']);
   });
 
-  it('accepts materials totalling exactly 5 MiB and refuses one byte more', () => {
-    const exact = withMaterials([material('p1', 'a.bin', new Uint8Array(MAX_CLASS_MATERIALS_TOTAL_BYTES))]);
-    const over = withMaterials([
-      material('p1', 'a.bin', new Uint8Array(MAX_CLASS_MATERIALS_TOTAL_BYTES)),
-      material('p2', 'b.bin', new Uint8Array(1)),
-    ]);
-    expect([rejected(exact), rejected(over)]).toEqual(['accepted', ['materials-too-large:p1:a.bin']]);
-  });
+  it(
+    'accepts materials totalling exactly 5 MiB and refuses one byte more',
+    () => {
+      const exact = withMaterials([material('p1', 'a.bin', new Uint8Array(MAX_CLASS_MATERIALS_TOTAL_BYTES))]);
+      const over = withMaterials([
+        material('p1', 'a.bin', new Uint8Array(MAX_CLASS_MATERIALS_TOTAL_BYTES)),
+        material('p2', 'b.bin', new Uint8Array(1)),
+      ]);
+      expect([rejected(exact), rejected(over)]).toEqual(['accepted', ['materials-too-large:p1:a.bin']]);
+    },
+    BOUNDARY_TEST_TIMEOUT_MS
+  );
 
   it('checks the total size from the Base64 length before decoding anything', () => {
     // 文字数は 5 MiB + 3 バイト分で、中身は Base64 として読めない。復号していたら invalid-base64 になる

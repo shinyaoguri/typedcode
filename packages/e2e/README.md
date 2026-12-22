@@ -194,6 +194,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | ファイル | 検証内容 |
 |---|---|
 | ai-bulk-insert.spec.ts | Copilot/snippet 相当の単一編集での複数行コード投入 → Pure Typing: NO / 外部入力 / bulk として検出。打鍵は YES (区別)。行と改行を別々の編集で投入すると「対応が取れない編集量」と打鍵の試料不足が CLI と検証 Web に同じ値で出て、打鍵では 0 件 (#721) |
+| replay-candidates.spec.ts | 打鍵 → 1 行の投入 → 打鍵の答案で、verify-cli の `coverageIntervals` が投入のイベントの番号を指し、同じ ZIP の検証 Web で候補を押すと再生がその挿入の直後へ移る。日本語と英語の表示の両方で見る (#1019) |
 | proof-forgery.spec.ts | export 済み proof への 5 種の偽造 (nonce/fingerprint/複製/順序入替/切り詰め) を verify-cli が全て exit 1 で拒否 |
 
 > ai-bulk-insert は実装の **検出漏れ** (executeEdits の複数行投入が insertParagraph で記録され
@@ -207,6 +208,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 |---|---|
 | verify-web-parity.spec.ts | export ZIP を検証 Web に入れ、data-* の状態契約 (status / integrity / temporal / pure-typing / 総合判定) が同じ ZIP に対する verify-cli の判定と一致する。改ざん ZIP は Web も CLI も拒否。検証規則を持たない version (1.0.0・1.1.0・2.0.0 など) は、Web も CLI も「対応していない版」として拒否し、整合性は `not-evaluated` (#995) |
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
+| verify-web-offline.spec.ts | 配信元のほかへの通信をすべて拒否しても、検証 Web の判定が、通信のできるときと verify-cli と一致し、検証の間に外への要求を試みない (#1265) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
 | character-origins.spec.ts | `typing-proof@2` のタブで、外部から貼る・消す・元に戻す・内部でコピーして貼る・行を動かす・やり直すを行い、答案の文字の由来 (累計と残り) が検証 Web と verify-cli に同じ値で出る (#1146)。Monaco が undo と行の移動を書く形が変わると落ちる |
 | verify-web-recorded-operations.spec.ts | 操作の記録カードが、中身がある (`typing-proof@2`)・この版では記録しない (`@1`)・検査を通らなかった (チェーンの切れた `@2`) を分け、verify-cli の `--result-json` と同じ値を出す (#1145)。editor で外部の文字列にすべて置換したものは find-replace-recording.spec.ts が見る |
@@ -221,7 +223,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 | ファイル | 検証内容 |
 |---|---|
-| a11y-axe.spec.ts | 対象画面に axe をかけ、既知違反の基準 (`tests/helpers/a11yBaseline.ts`) に無い違反が出たら落ちる。負の対照: About の閉じるボタンの aria-label・ダイアログの role を外すと新しい違反として拾う |
+| a11y-axe.spec.ts | 明暗の両方のテーマで対象画面に axe をかけ、既知違反の基準 (`tests/helpers/a11yBaseline.ts`) に無い違反が出たら落ちる。負の対照: About の閉じるボタンの aria-label・ダイアログの role を外すと新しい違反として拾う。巡回が通らない状態 (モードごとのステータスバーの保存・実行環境の状態、検証 Web の結果カードと失敗した proof の進捗画面、操作ログ、規約の中のリンク、`/author` のコードのコメント) は、文字のコントラストだけを測る (#971 / #1301)。結果カードをすべて開いた状態の見出しの順 (heading-order) も見る |
 | i18n-leak.spec.ts | 対象画面を ja / en で巡り、翻訳キーの名前 (`statusBar.events` など) が表示テキスト・aria-label・title に出ていない、I18nService の「翻訳が無い」警告が出ていない。負の対照: キーの形の文字列を拾い、ファイル名・URL は拾わない |
 | layout-overflow.spec.ts | 768×1024 / 480×800 (viewport.spec.ts と同じ) で対象画面を巡り、文書の横スクロール・画面の左右で切られる要素・画面に収まらないダイアログが無い。負の対照: 画面より大きいダイアログと横長の要素を拾い、内部スクロールの箱の中身は拾わない |
 | beta-notice.spec.ts | beta の版では editor (練習・各作業スペース・`/seb/`)・検証 Web・`/author` に印と注意書きと安定版へのリンク (`/seb/` ではリンクなし) が見えていて、1280 / 768 / 480 の幅ではみ出さず隠れず、明暗の両テーマで axe の違反が無い (#1103)。正式版と版の指定の無いビルドでは要素が無い。版は `tests/helpers/buildVersion.ts` がページの中で差し替える (版ごとの本番ビルドは作らない) |
@@ -230,8 +232,11 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 - **対象画面** (`tests/helpers/uiTour.ts` の `walkTour` が固定する): casual / class / assignment / exam の ready、About、
   セルフレビュー・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートのダイアログ、検証 Web の初期表示と結果表示
-  (verify-cli の fixture の `valid.json` を入れる)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
+  (verify-cli の fixture の `valid.json` を入れる)、授業の教材の照合のカード (同じ proof で組んだ授業の提出 ZIP と `.tcclass` を入れる)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
   Turnstile や Wasmer に届く CI と届かない手元とで画面を揃える
+- **テーマと、巡回が通らない状態** (#971): axe は明暗の両方のテーマで巡る (OS の配色の設定で選ぶ)。ステータスバーの保存・実行環境の状態
+  (`tests/helpers/statusbarStates.ts`。帯の色が変わるモードごと)、検証 Web の結果カードと失敗した proof の進捗画面、操作ログ、規約の中のリンク、`/author` のコメントは、文字のコントラスト (`scanContrast` / `expectReadable`) だけを別に測る。
+  axe は、ほかの要素と重なる・箱の外に隠れた・1 文字だけの文字を違反にせず測らない (incomplete) ので、測れたことも確かめる (`expectReadable` は対象のセレクタを渡すと両方を見る)
 - **axe の基準**: 違反は「rule id + 対象のセレクタ」と出てよい画面で記録し、直す Issue の番号を `issue` に書く。
   rule の無効化や impact の足切りで緑にしない。基準にあって出なくなった違反は落とさず、annotation `a11y-resolved` で知らせる
   (行を消す合図)。基準を作り直すときは `A11Y_DUMP=<ファイル> npx playwright test tests/a11y-axe.spec.ts` で

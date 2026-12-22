@@ -436,6 +436,10 @@
   font-weight: 500;
 }
 
+:root[data-theme="dark"] .terms-accordion-content a {
+  color: #1399ff; /* #1301: 文字のコントラスト 4.5:1 のため */
+}
+
 .terms-accordion-content a:hover {
   color: var(--accent-hover, #1a8cff);
   text-decoration: none;
@@ -854,6 +858,10 @@
   text-decoration: none;
 }
 
+:root[data-theme="dark"] .about-info-value a {
+  color: #1399ff; /* #971: 文字のコントラスト 4.5:1 のため */
+}
+
 .about-info-value a:hover {
   text-decoration: underline;
 }
@@ -1091,6 +1099,11 @@
     border-color 0.15s,
     background 0.15s,
     color 0.15s;
+}
+
+/* :where で詳細度を上げず、下の :hover / .has-file の文字色を残す */
+:where(:root[data-theme="dark"]) .exam-gate-dropzone {
+  color: #a8a8a8; /* #971: 文字のコントラスト 4.5:1 のため */
 }
 
 .exam-gate-dropzone i {
@@ -2030,6 +2043,10 @@
 
 .screen-share-choice-dialog .choice-option-primary .choice-subtitle {
   color: var(--accent-primary);
+}
+
+:root[data-theme="dark"] .screen-share-choice-dialog .choice-option-primary .choice-subtitle {
+  color: #1399ff; /* #971: 文字のコントラスト 4.5:1 のため */
 }
 
 .screen-share-choice-dialog .choice-option-secondary .choice-subtitle {

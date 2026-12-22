@@ -345,6 +345,15 @@ export {
   parseClassPolicy,
   CLASS_POLICY_PRESETS,
   encodeClassPackage,
+  CLASS_ATTACHMENTS_SCHEMA,
+  CLASS_ATTACHMENTS_FILENAME,
+  CLASS_OUTPUTS_DIR,
+  MAX_CLASS_OUTPUTS_TOTAL_BYTES,
+  classTemplateName,
+  sourceSha256,
+  planClassAttachments,
+  parseClassAttachments,
+  checkClassAttachments,
   checkInputFiles,
   foldPath,
   normalizeInputPath,
@@ -394,6 +403,21 @@ export type {
   ClassMaterialIssueCode,
   ClassPackageInput,
   ClassPackageReadResult,
+  ClassAttachments,
+  ClassAttachmentTab,
+  ClassAttachmentMaterial,
+  ClassAttachmentOutputFile,
+  ClassAttachmentOutputs,
+  ClassAttachmentTabInput,
+  ClassAttachmentsPlan,
+  ClassAttachmentCode,
+  ClassAttachmentListing,
+  ClassAttachmentProofInput,
+  ClassAttachmentsFileInput,
+  ClassAttachmentsCheckInput,
+  ClassAttachmentDifferences,
+  ClassAttachmentOutputsCheck,
+  ClassAttachmentCheck,
   InputFileIssue,
   InputFileIssueCode,
   InputFileEntry,
@@ -475,6 +499,7 @@ export {
   KNOWN_LANGUAGES,
   // proof 由来の自己申告言語の入力検証 (#248)
   normalizeProofLanguage,
+  proofLanguageLabel,
   UNKNOWN_LANGUAGE,
   // Parser
   isProofFile,
@@ -490,6 +515,7 @@ export {
   submissionEntryFilter,
   isAppleDoubleFile,
   isSubmissionSourceEntry,
+  isInAttachmentFolder,
   submissionSeverity,
   // 提出物 1 つを 1 回の読み込みと 1 つの予算で読む口 (#1254)。ZIP とフォルダで選び方を共有する
   loadZipWithinLimits,
@@ -498,6 +524,7 @@ export {
   readSubmissionProofs,
   readSubmissionSources,
   readScreenshotArtifacts,
+  readClassAttachmentFiles,
   LANGUAGE_FILE_EXTENSIONS,
   FALLBACK_FILE_EXTENSION,
   fileExtensionForLanguage,
@@ -560,6 +587,16 @@ export type {
   KeystrokeSampleCoverage,
   KeystrokeSampleStatus,
   RunAnalysisOptions,
+} from './analysis/index.js';
+
+// 分析の材料の量を、署名チェックポイントで区切った区間ごとに出す (#1019)
+export { summarizeCoverageIntervals, replayCandidates, DISPLAYED_REPLAY_CANDIDATES } from './analysis/index.js';
+export type {
+  CoverageInterval,
+  CoverageIntervalCheckpoint,
+  CoverageIntervalSummary,
+  CoverageIntervalsInput,
+  ReplayCandidate,
 } from './analysis/index.js';
 
 // Tier A 分析バンドル (ADR-0024): content-free な派生ビュー (events/content/fingerprint なし)

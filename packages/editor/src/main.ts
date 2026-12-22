@@ -93,6 +93,7 @@ import '@xterm/xterm/css/xterm.css';
 
 // モジュールのインポート
 import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
+import { DARK_MONACO_THEME, defineMonacoThemes } from '@typedcode/app-ui/monaco-themes';
 import { WindowTracker } from './tracking/WindowTracker.js';
 import { VisibilityTracker } from './tracking/VisibilityTracker.js';
 import { NetworkTracker } from './tracking/NetworkTracker.js';
@@ -122,11 +123,15 @@ import { ProgramSourcesStore } from './services/ProgramSourcesStore.js';
 import { resolveProgramSources } from './execution/programSources.js';
 import { programSourcesIssueMessage } from './execution/programSourcesMessage.js';
 import { CodeExecutionController, type ExecutionProgram } from '@typedcode/code-runtime/execution';
+import { P5Executor } from '@typedcode/code-runtime/p5';
 import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
 import { ProofExporter } from './export/ProofExporter.js';
 import { createRescueExporter, downloadBlobAsFile, type RescueExporter } from './export/RescueExporter.js';
 import { RuntimeManager } from './execution/RuntimeManager.js';
+import { stopSketch } from './execution/stopSketch.js';
+import { DrawingPanel } from './ui/components/DrawingPanel.js';
+import { monacoLanguageOf } from './config/SupportedLanguages.js';
 import { TabUIController, tabFullFilename } from './ui/tabs/TabUIController.js';
 import { LogViewerPanel } from './ui/components/LogViewerPanel.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
@@ -223,9 +228,13 @@ initDOMi18n();
 // Safe Exam Browser (#1054 / ADR-0064 の Decision 4・5): 開く試験の問題パッケージが SEB を求めるかと、SEB の中かから
 // 起動時に 1 回だけ決める (方針と同じく起動後に変えない = #646。ゲートで指定の違うファイルを選んだら読み込み直す)。
 // SEB の中なら撮影・画面共有・フルスクリーンを省き (能力)、外なら警告して `sebAbsent` を記録する。
+const insideSeb = isInsideSafeExamBrowser(
+  navigator.userAgent,
+  (window as { SafeExamBrowser?: unknown }).SafeExamBrowser
+);
 const sebMode: SebMode = decideSebMode(
   examRequiresSeb(editorLocation.examWorkspace, { acceptsV2: isExamPackageV2Enabled() }),
-  isInsideSafeExamBrowser(navigator.userAgent, (window as { SafeExamBrowser?: unknown }).SafeExamBrowser)
+  insideSeb
 );
 // 別のページへ移る導線は、SEB 用の入口 (`/seb/…`) と SEB モードでは出さない (SEB には戻るボタンが無い)
 const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
@@ -241,6 +250,7 @@ if (sebMode === 'outside') showSebOutsideNotice();
 
 // Monaco Editor の Worker 設定
 configureMonacoWorkers();
+defineMonacoThemes(monaco.editor);
 
 /**
  * IndexedDB同期状態のUIを更新
@@ -281,7 +291,7 @@ if (!editorContainer) {
 const editor: MonacoEditor = monaco.editor.create(editorContainer, {
   value: '',
   language: 'c',
-  theme: 'vs-dark',
+  theme: DARK_MONACO_THEME,
   automaticLayout: true,
   minimap: { enabled: true },
   fontSize: 14,
@@ -384,7 +394,8 @@ const ctx: AppContext = {
       mode,
       editorLocation.classWorkspace?.policy ?? (acceptsClassPolicy(mode) ? ClassPolicyStore.get() : null)
     ),
-    sebMode
+    sebMode,
+    insideSeb
   ),
 
   // Welcome Screen
@@ -595,6 +606,9 @@ async function initializeTabManager(
       basePath: import.meta.env.BASE_URL,
     });
   }
+
+  // 閉じるタブで描いているスケッチ (#1295) は止める。タブがまだあるうちに止めて、aborted をそのタブに記録する
+  ctx.tabManager.setOnTabClosing((tabId) => stopSketch(ctx.codeExecution, tabId));
 
   // ProofExporterの初期化
   ctx.proofExporter.setTabManager(ctx.tabManager);
@@ -861,6 +875,10 @@ function initializeTerminal(): void {
     workbenchUpperSelector: '.workbench-upper',
     workbenchSelector: '.workbench',
     onFit: () => ctx.terminal?.fit(),
+    // 描画の場所はパネルの中にあるので、パネルを閉じたらスケッチも止める (見えないまま描き続けない。#1295)
+    onVisibilityChange: (visible) => {
+      if (!visible) stopSketch(ctx.codeExecution);
+    },
     onResetRuntime: async () => {
       const activeTab = ctx.tabManager?.getActiveTab();
       if (activeTab && (activeTab.language === 'c' || activeTab.language === 'cpp')) {
@@ -977,6 +995,17 @@ function initializeCodeExecution(): void {
   // アクティブなタブの問題に教材があるときだけボタンを出し、教材の無い問題の実行は従来のまま
   const classRunFiles = editorLocation.classWorkspace ? createClassRunFiles() : null;
   ctx.classRunFiles = classRunFiles ?? undefined;
+  // 提出 ZIP の教材の一覧と生成物 (#1258)。教材と同じ引き方でタブの問題を決め、問題の教材と最後の実行の生成物を渡す。
+  // 教材のある問題のタブが無ければ export は何も足さない
+  if (classRunFiles && editorLocation.classWorkspace) {
+    const { classId } = editorLocation.classWorkspace;
+    ctx.proofExporter.setClassAttachmentResolver((tab) => {
+      const problemId = ClassProblemStore.problemOfTab(tab);
+      if (!problemId) return null;
+      const materials = ClassProblemStore.materialsOf(problemId);
+      return { classId, problemId, materials, run: classRunFiles.exportedRunOf(tab.id) };
+    });
+  }
   if (classRunFiles && runFilesBtn) {
     new RunFilesButton(runFilesBtn, {
       files: classRunFiles,
@@ -995,6 +1024,15 @@ function initializeCodeExecution(): void {
   }
 
   ctx.codeExecution.setTerminal(ctx.terminal!);
+  // p5.js の描画の場所 (#1295)。自由利用だけで、それ以外では渡さない (実行の経路ごと無い)
+  const drawingPanel = ctx.capabilities.sketch
+    ? DrawingPanel.fromDocument({
+        onClose: () => stopSketch(ctx.codeExecution),
+        // 再実行では隠して出すのが同じフレームに収まり、ターミナルの ResizeObserver が鳴らない
+        onToggle: () => ctx.terminal?.fit(),
+      })
+    : null;
+  if (drawingPanel) ctx.codeExecution.setSketchExecutor(new P5Executor(drawingPanel));
   // 試験の許可言語 (#727): 実行開始の境界。復元や直接の状態変更で非許可の言語になったタブも止める
   ctx.codeExecution.setLanguageGate((language) => {
     const activeTab = ctx.tabManager?.getActiveTab();
@@ -1006,8 +1044,10 @@ function initializeCodeExecution(): void {
       stopCodeBtn?.classList.remove('hidden');
       ctx.terminalPanel.show();
       runFiles?.beginRun();
-      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)
-      classRunFiles?.beginRun(ownerTabId);
+      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)。controller は run の開始の await より前に
+      // ここを呼ぶので、タブの今の中身が run に渡したコード。提出 ZIP の一覧が、生成物を出したソースの版を示すのに使う (#1258)
+      const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
+      classRunFiles?.beginRun(ownerTabId, owner?.model.getValue() ?? '');
     },
     onRunEnd: () => {
       runCodeBtn?.classList.remove('running');
@@ -1080,6 +1120,8 @@ function initializeCodeExecution(): void {
       }
       if (resolution.kind === 'program') program = resolution.program;
     }
+    // 描き続けているスケッチ (#1295) は自分では終わらないので、断らずに止めてから次の run を始める
+    stopSketch(ctx.codeExecution);
     await ctx.codeExecution.run({
       language: tab.language,
       filename: tab.filename,
@@ -2185,8 +2227,8 @@ function notifyRestoreDivergences(): void {
   if (divergences.length === 0) return;
   void showUnprovenContentDialog(divergences, {
     createDiffView: (container, divergence) => {
-      const proofModel = monaco.editor.createModel(divergence.chainContent, divergence.language);
-      const originalModel = monaco.editor.createModel(divergence.original, divergence.language);
+      const proofModel = monaco.editor.createModel(divergence.chainContent, monacoLanguageOf(divergence.language));
+      const originalModel = monaco.editor.createModel(divergence.original, monacoLanguageOf(divergence.language));
       const diffEditor = monaco.editor.createDiffEditor(container, {
         readOnly: true,
         originalEditable: false,

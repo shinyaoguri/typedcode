@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { RUNNER_PAGE_DIRS } from '@typedcode/code-runtime/delivery-paths';
-import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
+import { P5_RUNNER_CSP, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
 import {
   apiOriginOf,
   CROSS_ORIGIN_ISOLATION_HEADERS,
@@ -158,6 +158,7 @@ describe('deliveryHeaderRules', () => {
       '/runner/*',
       '/runner/js/*',
       '/runner/python/*',
+      '/runner/p5/*',
       // author の assets (`/author-assets/`) は持たない: author は別の origin で自分の `_headers` を持つ (#858)
       '/assets/wasm-runtime/*',
     ]);
@@ -173,6 +174,11 @@ describe('deliveryHeaderRules', () => {
       path: '/runner/python/*',
       detach: [CSP],
       headers: { [CSP]: PYTHON_RUNNER_CSP },
+    });
+    expect(rule('/runner/p5/*')).toEqual({
+      path: '/runner/p5/*',
+      detach: [CSP],
+      headers: { [CSP]: P5_RUNNER_CSP },
     });
   });
 

@@ -1,300 +1,340 @@
 // @vitest-environment happy-dom
 /**
- * ZIP をそのまま開いたときの検証 Web の一覧とファイルごとの結論が、verifier の `verifySubmission` と一致する (#1264 受け入れ条件 3)。
+ * 同じ提出物を渡すと、検証 SDK (`verifySubmission`)・verify-cli・検証 Web が同じ結果を出す (#1265 受け入れ条件 1・2。#1264・#1254・#1260)。
  *
- * 材料は verify-cli の `submissionParity.test.ts` が verifySubmission と CLI を比べている #1180・#1181・#1182・#1185 の比較の例。
- * Web 側は本番と同じ組み立て (FileController → VerificationQueue → Worker → VerificationController) で、Worker だけを同じスレッドで
- * 動かす (`createVerificationWorkerCore` を、構造化複製でメッセージを渡す偽の Worker に載せる)。Web の結論は proof の行の
- * `status` が error でないこと、verifier の結論は `decision === 'accepted'`。
+ * 結果を「ファイル一覧・ファイルごとの結論・項目ごとの結果と未確認の理由・受理結果」の 4 つに写して比べる (写し方と、3 者をどこから
+ * 呼ぶかは `submissionParties.ts`、例は `submissionExamples.ts`)。写しが食い違いを見逃さないことは、1 者の出力だけを書き換えて確かめる。
+ *
+ * このファイルの検証は、外への通信を止めたまま動かす (`offline.ts`)。1 度でも呼べば、そのテストが落ちる。
+ * 大きさの上限と中断は `submissionLimitsAndAbort.test.ts`、proof 1 件の細かい項目は `services/__tests__/specWebCliParity.test.ts`。
  */
 
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { request } from 'node:https';
 import JSZip from 'jszip';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sha256HexOfBytes } from '@typedcode/shared';
-import { officialTrustSnapshot, verifySubmission } from '@typedcode/verifier';
-import { buildMonitoringProof } from '../../../../verify-cli/src/__tests__/helpers/monitoringProof.js';
-import { FileProcessor } from '../../services/FileProcessor.js';
-import { UIStateManager } from '../../state/UIStateManager.js';
-import { VerificationQueue } from '../../state/VerificationQueue.js';
-import { VerifyTabManager } from '../../state/VerifyTabManager.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReadableFileResult, ReadableSubmissionResult, SubmissionResult } from '@typedcode/verifier';
+import { blockNetwork, type BlockedNetwork } from './offline.js';
 import {
-  createVerificationWorkerCore,
-  type WorkerDefaults,
-  type WorkerRequest,
-  type WorkerResponse,
-} from '../../workers/verificationWorkerCore.js';
-import { FileController, type SubmissionReader } from '../controllers/FileController.js';
+  CONDITIONS,
+  EXAMPLES,
+  HONEST_TAB,
+  MIXED,
+  SCREENSHOT_EXAMPLES,
+  SHAPELESS_PROOF,
+  frozenEntries,
+  frozenExamPackage,
+  frozenProof,
+  screenshotTabs,
+  validProof,
+  validProofWithout,
+  zipOf,
+  type Entries,
+  type Verdicts,
+} from './submissionExamples.js';
 import {
-  VerificationController,
-  type VerificationControllerDependencies,
-} from '../controllers/VerificationController.js';
-import { Sidebar, type SidebarFile } from '../Sidebar.js';
-import { TabBar } from '../TabBar.js';
-import { mountVerifyIndexHtml } from './verifyDom.js';
+  cliView,
+  runCli,
+  runSdk,
+  runWeb,
+  sdkView,
+  webView,
+  type CliRun,
+  type Conditions,
+  type Submission,
+  type View,
+  type WebRun,
+} from './submissionParties.js';
+import { closeSubmissions } from './submissionWorkerStack.js';
 
-// happy-dom 環境では import.meta.url が file: にならないので、パッケージルート (= cwd) から引く
-const FIXTURES = join(resolve(process.cwd(), '../verify-cli'), 'src/__tests__/fixtures/proofs');
-/** 実 PoSW 付きの有効 proof (`content: ok`・`language: javascript`)。`filename` はチェーンの外の自己申告 */
-const VALID = JSON.parse(readFileSync(join(FIXTURES, 'valid.json'), 'utf-8')) as Record<string, unknown>;
-const EVALUATION_TIME = '2026-01-01T00:00:00.000Z';
-const DEFAULTS: WorkerDefaults = { evaluationTime: EVALUATION_TIME, trustStagingKeys: false, trustBetaKeys: false };
+const TIMEOUT = 60_000;
 
-const valid = (filename: string, overrides: Record<string, unknown> = {}) =>
-  JSON.stringify({ ...VALID, filename, ...overrides });
+const zipSubmission = async (entries: Entries): Promise<Submission> => ({
+  name: 'export.zip',
+  bytes: await zipOf(entries),
+});
 
-/** 最初のイベントの PoSW だけを書き換えた有効 proof のコピー (#1185) */
-function withFirstPosw(filename: string, posw: Record<string, unknown>): string {
-  const proof = JSON.parse(valid(filename)) as { proof: { events: Array<{ posw: Record<string, unknown> }> } };
-  Object.assign(proof.proof.events[0]!.posw, posw);
-  return JSON.stringify(proof);
+interface Runs {
+  sdk: SubmissionResult;
+  cli: CliRun;
+  web: WebRun;
 }
 
-/** macOS が ZIP に足す AppleDouble のファイルの先頭 (#1182) */
-const APPLE_DOUBLE = new Uint8Array([0x00, 0x05, 0x16, 0x07]);
-
-type Entries = Record<string, string | Uint8Array>;
-/** パス → そのファイルが通ったか */
-type Verdicts = Record<string, boolean>;
-
-const HONEST_TAB: Entries = { 'honest_proof.json': valid('honest'), 'honest.js': 'ok' };
-
-/** 検証 Worker の中身を同じスレッドで動かす偽の Worker。メッセージは本物と同じく構造化複製 (移すバッファは移す) で渡す */
-class InProcessWorker {
-  onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
-  onerror: ((error: { message: string }) => void) | null = null;
-  private terminated = false;
-  private readonly handle = createVerificationWorkerCore((message, transfer) => {
-    const data = structuredClone(message, { transfer: (transfer ?? []) as Transferable[] });
-    setTimeout(() => {
-      if (!this.terminated) this.onmessage?.({ data });
-    });
-  }, DEFAULTS);
-
-  postMessage(request: WorkerRequest): void {
-    const data = structuredClone(request);
-    setTimeout(() => {
-      if (!this.terminated) void this.handle(data);
-    });
-  }
-
-  terminate(): void {
-    this.terminated = true;
-  }
+async function run(submission: Submission, conditions: Conditions = CONDITIONS): Promise<Runs> {
+  return {
+    sdk: await runSdk(submission, conditions),
+    cli: await runCli(submission, conditions),
+    web: await runWeb(submission, conditions),
+  };
 }
 
-async function zipOf(entries: Entries): Promise<Uint8Array> {
-  const zip = new JSZip();
-  for (const [name, content] of Object.entries(entries)) zip.file(name, content);
-  return zip.generateAsync({ type: 'uint8array' });
+const viewsOf = ({ sdk, cli, web }: Runs) => ({ sdk: sdkView(sdk), cli: cliView(cli), web: webView(web) });
+
+/** 3 者の写しが同じことを確かめ、その 1 つを返す */
+function expectSameView(runs: Runs): View {
+  const { sdk, cli, web } = viewsOf(runs);
+  expect.soft(cli, 'verify-cli and the SDK').toEqual(sdk);
+  expect.soft(web, 'the verify web app and the SDK').toEqual(sdk);
+  return sdk;
 }
 
-const queues: VerificationQueue[] = [];
+const verdictsOf = (view: View): Verdicts =>
+  Object.fromEntries(Object.entries(view.conclusions).map(([path, conclusion]) => [path, conclusion === 'accepted']));
 
-/** ZIP を検証 Web で開き、検証がすべて終わったときの proof の行ごとの結論 (パス → error でないか) */
-async function webVerdicts(zip: Uint8Array): Promise<Verdicts> {
-  mountVerifyIndexHtml();
-  const tabManager = new VerifyTabManager();
-  const sidebar = new Sidebar({ onFileSelect: () => {}, onAddFile: () => {} });
-  const tabBar = new TabBar({ onTabSelect: () => {}, onTabClose: () => {} });
-  const uiState = new UIStateManager();
-  const verification = new VerificationController({
-    tabManager,
-    sidebar,
-    tabBar,
-    uiState,
-    statusBar: { setError: vi.fn() },
-    resultPanel: { finishProgress: vi.fn(), errorProgress: vi.fn() },
-    tabController: { showTabContent: vi.fn(), openTabForFile: vi.fn(), updateVerificationProgressUI: vi.fn() },
-  } as unknown as VerificationControllerDependencies);
-  const queue = new VerificationQueue();
-  queues.push(queue);
-  queue.setMode('full');
-  queue.setOnProgress(({ id, progress, details }) => verification.handleProgress(id, progress, details));
-  queue.setOnComplete((id, result) => verification.handleComplete(id, result));
-  queue.setOnError((id, error) => verification.handleError(id, error));
-  queue.setOnCancelled(vi.fn());
-  queue.initialize();
-  let n = 0;
-  const files = new FileController({
-    fileProcessor: new FileProcessor(),
-    tabManager,
-    uiState,
-    verificationQueue: queue,
-    readSubmission: ((bytes, format) => queue.readSubmission(bytes, format)) satisfies SubmissionReader,
-    sidebar,
-    statusBar: { setError: vi.fn() },
-    generateId: () => `t${++n}`,
-    tabBar,
-    onSubmissionChange: (id: string) => verification.recomputeStatus(id),
-  } as unknown as ConstructorParameters<typeof FileController>[0]);
+let network: BlockedNetwork;
 
-  await files.processFile(new File([zip as BlobPart], 'export.zip'));
-  const proofTabs = () => tabManager.getAllTabs().filter((tab) => !tab.isPlaintext && !tab.isImage);
-  await vi.waitFor(
-    () => {
-      if (proofTabs().some((tab) => tab.status === 'pending' || tab.status === 'verifying')) {
-        throw new Error('still verifying');
-      }
-    },
-    { timeout: 60_000, interval: 20 }
-  );
+beforeAll(() => {
+  network = blockNetwork();
+});
 
-  const rows = (sidebar as unknown as { files: Map<string, SidebarFile> }).files;
-  return Object.fromEntries(proofTabs().map((tab) => [rows.get(tab.id)!.relativePath!, tab.status !== 'error']));
-}
-
-/** verifier の提出物の検証でのファイルごとの「受理できる」 */
-async function sdkVerdicts(zip: Uint8Array): Promise<Verdicts> {
-  const result = await verifySubmission(zip, {
-    mode: 'full',
-    evaluationTime: EVALUATION_TIME,
-    trust: officialTrustSnapshot(),
-  });
-  if (result.status !== 'readable') throw new Error(`unexpected unreadable submission: ${result.code}`);
-  return Object.fromEntries(result.files.map((file) => [file.path!, file.decision === 'accepted']));
-}
-
-async function verdictsOf(entries: Entries): Promise<{ web: Verdicts; sdk: Verdicts }> {
-  const zip = await zipOf(entries);
-  return { web: await webVerdicts(zip), sdk: await sdkVerdicts(zip) };
-}
+afterAll(() => {
+  network.restore();
+});
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.stubGlobal('Worker', InProcessWorker);
 });
 
 afterEach(() => {
-  for (const queue of queues.splice(0)) queue.terminate();
-  vi.unstubAllGlobals();
+  closeSubmissions();
   vi.restoreAllMocks();
+  expect(network.takeAttempts()).toEqual([]);
 });
 
-describe('the verify web app and verifySubmission on the comparison examples of #1180, #1182 and #1185', () => {
-  /** `main.c` の 2 タブと `main_1.c` のタブ。2 つ目の `main.c` のソースは、別のタブの実名を飛ばして `main_2.c` になる (#1180) */
-  const colliding: Entries = {
-    'main_proof.json': valid('main.c', { language: 'c' }),
-    'main_proof_1.json': valid('main.c', { language: 'c' }),
-    'main_1_proof.json': valid('main_1.c', { language: 'c' }),
-    'main.c': 'ok',
-    'main_1.c': 'ok',
-  };
-
-  it.each<[string, Entries, Verdicts]>([
-    [
-      'tabs whose automatic number skips another tab name (#1180)',
-      { ...colliding, 'main_2.c': 'ok' },
-      { 'main_proof.json': true, 'main_proof_1.json': true, 'main_1_proof.json': true },
-    ],
-    [
-      'a replaced source under the number that skipped another tab name (#1180)',
-      { ...colliding, 'main_2.c': 'FAKE' },
-      { 'main_proof.json': true, 'main_proof_1.json': false, 'main_1_proof.json': true },
-    ],
-    [
-      'an older ZIP whose sources overwrote each other (#1180)',
-      colliding,
-      { 'main_proof.json': true, 'main_proof_1.json': false, 'main_1_proof.json': false },
-    ],
-    [
-      'a replaced source of a tab whose name starts with a dot (#1182)',
-      { ...HONEST_TAB, '.draft_proof.json': valid('.draft.c', { language: 'c' }), '.draft.c': 'FAKE' },
-      { 'honest_proof.json': true, '.draft_proof.json': false },
-    ],
-    [
-      'a submission zipped again on macOS (#1182)',
-      { ...HONEST_TAB, '._honest_proof.json': APPLE_DOUBLE, '__MACOSX/._honest_proof.json': APPLE_DOUBLE },
-      { 'honest_proof.json': true },
-    ],
-    [
-      'a proof whose PoSW iteration count was changed (#1185)',
-      { ...HONEST_TAB, 'posw_proof.json': withFirstPosw('posw', { iterations: 9_999 }), 'posw.js': 'ok' },
-      { 'honest_proof.json': true, 'posw_proof.json': false },
-    ],
-    [
-      'a proof whose recomputed PoSW does not match (#1185)',
-      {
-        ...HONEST_TAB,
-        'posw_proof.json': withFirstPosw('posw', { intermediateHash: '0'.repeat(64) }),
-        'posw.js': 'ok',
-      },
-      { 'honest_proof.json': true, 'posw_proof.json': false },
-    ],
-  ])(
-    'list the same proofs and reach the same conclusion on each for %s',
-    async (_label, entries, expected) => {
-      const { web, sdk } = await verdictsOf(entries);
-
-      expect({ web, sdk }).toEqual({ web: expected, sdk: expected });
-    },
-    60_000
-  );
-});
-
-describe('opening a ZIP in the verify web app (#1264)', () => {
-  it('loads the ZIP once through listing its files and verifying all of its proofs', async () => {
-    const zip = await zipOf({
-      ...HONEST_TAB,
-      'second_proof.json': valid('second'),
-      'second.js': 'ok',
-      'README.md': '#',
-    });
-    const load = vi.spyOn(JSZip, 'loadAsync');
-
-    const verdicts = await webVerdicts(zip);
-
-    expect({ loads: load.mock.calls.length, verified: Object.keys(verdicts).sort() }).toEqual({
-      loads: 1,
-      verified: ['honest_proof.json', 'second_proof.json'],
-    });
+describe('the blocked network', () => {
+  it('throws on fetch and on a request through node:https, and records both', () => {
+    expect(() => fetch('https://example.com/')).toThrow('network access is not allowed');
+    expect(() => request('https://example.com/')).toThrow('network access is not allowed');
+    expect(network.takeAttempts()).toEqual(['fetch', 'https.request']);
   });
 });
 
-describe('the verify web app and verifySubmission on the screenshots of a submission (#1181)', () => {
-  const IMAGE = new Uint8Array([1, 2, 3, 4]);
-  const OTHER = new Uint8Array([9, 9, 9, 9]);
+describe('the SDK, verify-cli and the verify web app on the same submission', () => {
+  it.each(EXAMPLES)(
+    'agree on the files, conclusions, checks and acceptance of %s',
+    async (_label, entries, expected) => {
+      const view = expectSameView(await run(await zipSubmission(entries)));
+
+      expect(verdictsOf(view)).toEqual(expected);
+      expect(view.accepted).toBe(Object.values(expected).every(Boolean));
+    },
+    TIMEOUT
+  );
+
+  it.each(['full', 'fast'] as const)(
+    'agree on the frozen proofs of every registered spec in %s mode, and accept them',
+    async (mode) => {
+      const view = expectSameView(await run(await zipSubmission(frozenEntries()), { ...CONDITIONS, mode }));
+
+      expect(view.accepted).toBe(true);
+      expect(new Set(Object.values(view.items).map(({ posw }) => posw))).toEqual(
+        new Set([mode === 'full' ? 'pass' : 'not-checked: skipped', 'not-applicable'])
+      );
+    },
+    TIMEOUT
+  );
+
+  it.each(['casual-anchored', 'typing-proof-1/session', 'typing-proof-2/session'] as const)(
+    'agree on the JSON of the frozen %s proof alone, without claiming that sources and images were checked',
+    async (name) => {
+      const bytes = new TextEncoder().encode(frozenProof(name));
+
+      const view = expectSameView(await run({ name: 'proof.json', bytes }));
+
+      expect(view.accepted).toBe(true);
+      expect(Object.values(view.items)).toMatchObject([{ source: 'not-checked', images: 'not-checked' }]);
+    },
+    TIMEOUT
+  );
+
+  it.each([
+    ['the package of the exam', 'exam-v2', 'exam-v2', 'pass'],
+    ['the package of the exam', 'typing-proof-1/exam', 'typing-proof-1/exam', 'pass'],
+    ['the package of another exam', 'exam-v2', 'typing-proof-1/exam', 'fail'],
+    ['the package of another exam', 'typing-proof-1/exam', 'exam-v2', 'fail'],
+  ] as const)(
+    'agree on the binding to %s for the frozen %s proof (package: %s)',
+    async (_label, proof, examPackage, binding) => {
+      const submission = await zipSubmission({ 'exam_proof.json': frozenProof(proof) });
+
+      const view = expectSameView(
+        await run(submission, { ...CONDITIONS, examPackage: frozenExamPackage(examPackage) })
+      );
+
+      expect(view.items['exam_proof.json']).toMatchObject({ problemBinding: binding });
+      expect(view.accepted).toBe(binding === 'pass');
+    },
+    TIMEOUT
+  );
+
+  it(
+    'agree that signatures by keys outside the official registry are not proven',
+    async () => {
+      const submission = await zipSubmission({ 'session_proof.json': frozenProof('typing-proof-1/session') });
+
+      const view = expectSameView(await run(submission, { ...CONDITIONS, keys: undefined }));
+
+      expect(view.items['session_proof.json']).toMatchObject({ signedCheckpoints: 'fail', sessionAnchor: 'fail' });
+    },
+    TIMEOUT
+  );
+
+  it.each<[label: string, proof: string, spec: string]>([
+    ['version and content', SHAPELESS_PROOF, 'malformed: version-missing'],
+    ['version', validProofWithout('shapeless', 'version'), 'malformed: version-missing'],
+    ['typingProofHash', validProofWithout('shapeless', 'typingProofHash'), 'malformed: structure-invalid'],
+    ['typingProofData', validProofWithout('shapeless', 'typingProofData'), 'malformed: structure-invalid'],
+    ['content', validProofWithout('shapeless', 'content'), 'malformed: structure-invalid'],
+  ])(
+    'agree on the reason why a proof without %s was not checked (#1312)',
+    async (_label, proof, spec) => {
+      const view = expectSameView(await run(await zipSubmission({ ...HONEST_TAB, 'shapeless_proof.json': proof })));
+
+      expect(view.conclusions).toEqual({ 'honest_proof.json': 'accepted', 'shapeless_proof.json': 'unsupported' });
+      expect(view.items['shapeless_proof.json']).toMatchObject({ spec, metadata: 'not-checked', chain: 'not-checked' });
+      expect(view.accepted).toBe(false);
+    },
+    TIMEOUT
+  );
+
+  // verify-cli だけは、`events` を回せない証明が 1 件でもあると入力ごと読めない扱いにする (意図した差。`verifyInput.ts`・#1260)
+  it(
+    'agree on a proof without events, except that verify-cli rejects the whole submission as unreadable',
+    async () => {
+      const { sdk, cli, web } = viewsOf(
+        await run(
+          await zipSubmission({ ...HONEST_TAB, 'shapeless_proof.json': validProofWithout('shapeless', 'events') })
+        )
+      );
+
+      expect(web).toEqual(sdk);
+      expect(web.conclusions).toEqual({ 'honest_proof.json': 'accepted', 'shapeless_proof.json': 'unsupported' });
+      expect(web.items['shapeless_proof.json']).toMatchObject({ spec: 'malformed: structure-invalid' });
+      expect([sdk, cli, web].map(({ accepted }) => accepted)).toEqual([false, false, false]);
+    },
+    TIMEOUT
+  );
+});
+
+describe('the SDK, verify-cli and the verify web app on the screenshots of a submission', () => {
   let tabs: Entries;
 
   beforeAll(async () => {
-    const shot = await buildMonitoringProof('shot', [
-      { kind: 'start' },
-      { kind: 'capture', image: IMAGE },
-      { kind: 'type', ch: 'x' },
-    ]);
-    tabs = { 'shot_proof.json': JSON.stringify(shot), 'shot.js': 'x', ...HONEST_TAB };
-  }, 60_000);
+    tabs = await screenshotTabs();
+  }, TIMEOUT);
 
-  it.each<[string, () => Promise<Entries>, boolean]>([
-    [
-      'the recorded image',
-      async () => ({
-        'screenshots/manifest.json': JSON.stringify([{ filename: 'a.webp', imageHash: await sha256HexOfBytes(IMAGE) }]),
-        'screenshots/a.webp': IMAGE,
-      }),
-      true,
-    ],
-    [
-      'an image no proof recorded next to the recorded one (#1181)',
-      async () => ({
-        'screenshots/manifest.json': JSON.stringify([
-          { filename: 'a.webp', imageHash: await sha256HexOfBytes(IMAGE) },
-          { filename: 'b.webp', imageHash: await sha256HexOfBytes(OTHER) },
-        ]),
-        'screenshots/a.webp': IMAGE,
-        'screenshots/b.webp': OTHER,
-      }),
-      false,
-    ],
-  ])(
-    'list the same proofs and reach the same conclusion on each for %s',
-    async (_label, screenshots, expected) => {
-      const { web, sdk } = await verdictsOf({ ...tabs, ...(await screenshots()) });
+  it.each(SCREENSHOT_EXAMPLES)(
+    'agree on every file of a submission with %s',
+    async (_label, images, accepted) => {
+      const view = expectSameView(await run(await zipSubmission({ ...tabs, ...(await images()) })));
 
-      const all = { 'honest_proof.json': expected, 'shot_proof.json': expected };
-      expect({ web, sdk }).toEqual({ web: all, sdk: all });
+      expect(verdictsOf(view)).toEqual({ 'honest_proof.json': accepted, 'shot_proof.json': accepted });
     },
-    60_000
+    TIMEOUT
+  );
+});
+
+describe('the acceptance requirements of a submission', () => {
+  // 検証 Web には要件を渡す口が無いので、SDK と verify-cli だけを比べる
+  it(
+    'reject the same files with the same violations in the SDK and verify-cli',
+    async () => {
+      const submission = await zipSubmission(frozenEntries());
+      const policy = { requireRootAnchor: true, requireSignedCheckpoints: true };
+
+      const sdk = await runSdk(submission, { ...CONDITIONS, mode: 'fast', policy });
+      const cli = await runCli(submission, { ...CONDITIONS, mode: 'fast', policy });
+
+      expect(cliView(cli)).toEqual(sdkView(sdk));
+      const violations = {
+        sdk: readable(sdk).files.map((file) => (file as ReadableFileResult).proof.acceptance.violations.map(codeOf)),
+        cli: cli.outputs.map((output) => output.policy?.violations.map(codeOf)),
+      };
+      expect(violations.cli).toEqual(violations.sdk);
+      expect(new Set(violations.sdk.flat()).size).toBe(2);
+    },
+    TIMEOUT
+  );
+});
+
+const codeOf = ({ code }: { code: string }): string => code;
+
+function readable(result: SubmissionResult): ReadableSubmissionResult {
+  if (result.status !== 'readable') throw new Error(`unreadable submission: ${result.code}`);
+  return result;
+}
+
+describe('the comparison', () => {
+  let runs: Runs;
+
+  beforeAll(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    runs = await run(await zipSubmission(MIXED[1]));
+  }, TIMEOUT);
+
+  const HONEST = 'honest_proof.json';
+  const FUTURE = 'future_proof.json';
+  const sdkFile = ({ sdk }: Runs, path: string) =>
+    readable(sdk).files.find((file) => file.path === path) as ReadableFileResult;
+  const cliEntry = ({ cli }: Runs, path: string) => cli.records.results.find(({ filename }) => filename === path)!;
+  const cliOutput = ({ cli }: Runs, path: string) =>
+    cli.outputs[
+      cli.records.results
+        .filter(({ failedCheck }) => failedCheck !== 'unreadable')
+        .indexOf(cliEntry({ cli } as Runs, path))
+    ]!;
+  const webTab = ({ web }: Runs, path: string) => web.rows.find((row) => row.path === path)!.tab;
+  const otherCode = { status: 'unsupported', declared: { version: '9.9.9' }, code: 'kind-not-registered' } as const;
+
+  type Party = keyof Runs;
+  it.each<[item: string, party: Party, alter: (runs: Runs) => unknown]>([
+    ['files', 'sdk', (r) => readable(r.sdk).files.pop()],
+    ['files', 'cli', (r) => r.cli.records.results.pop()],
+    ['files', 'web', (r) => r.web.rows.pop()],
+    ['conclusions', 'sdk', (r) => Object.assign(sdkFile(r, HONEST), { decision: 'rejected' })],
+    ['conclusions', 'cli', (r) => Object.assign(cliEntry(r, HONEST), { valid: false })],
+    ['conclusions', 'web', (r) => Object.assign(webTab(r, HONEST), { status: 'error' })],
+    ['items', 'sdk', (r) => Object.assign(sdkFile(r, HONEST).proof.checks.chain, { status: 'fail' })],
+    ['items', 'cli', (r) => Object.assign(cliOutput(r, HONEST), { chainValid: false })],
+    ['items', 'web', (r) => Object.assign(webTab(r, HONEST).verificationResult!, { chainValid: false })],
+    ['the reason in items', 'sdk', (r) => Object.assign(sdkFile(r, FUTURE).proof, { support: otherCode })],
+    ['the reason in items', 'cli', (r) => Object.assign(cliOutput(r, FUTURE), { support: otherCode })],
+    ['the reason in items', 'web', (r) => Object.assign(webTab(r, FUTURE).verificationResult!, { support: otherCode })],
+    ['accepted', 'sdk', (r) => Object.assign(readable(r.sdk), { decision: 'accepted' })],
+    ['accepted', 'cli', (r) => r.cli.records.summary.map((entry) => Object.assign(entry, { valid: true }))],
+    ['accepted', 'web', (r) => Object.assign(r.web.summary, { passed: r.web.summary.total })],
+  ])('goes red when only the %s of the %s output differ', (item, party, alter) => {
+    const altered = structuredClone(runs);
+    alter(altered);
+
+    const before = viewsOf(runs);
+    const after = viewsOf(altered);
+
+    expect(before[party]).toEqual(before[party === 'sdk' ? 'cli' : 'sdk']);
+    expect(after[party]).not.toEqual(before[party]);
+    const key = item.split(' ').pop() as keyof View;
+    expect(after[party][key]).not.toEqual(before[party][key]);
+  });
+});
+
+describe('opening a ZIP in the verify web app (#1264)', () => {
+  it(
+    'loads the ZIP once through listing its files and verifying all of its proofs',
+    async () => {
+      const submission = await zipSubmission({
+        ...HONEST_TAB,
+        'second_proof.json': validProof('second'),
+        'second.js': 'ok',
+        'README.md': '#',
+      });
+      const load = vi.spyOn(JSZip, 'loadAsync');
+
+      const web = await runWeb(submission, CONDITIONS);
+
+      expect({ loads: load.mock.calls.length, verdicts: verdictsOf(webView(web)) }).toEqual({
+        loads: 1,
+        verdicts: { 'honest_proof.json': true, 'second_proof.json': true },
+      });
+    },
+    TIMEOUT
   );
 });

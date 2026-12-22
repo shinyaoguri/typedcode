@@ -13,6 +13,7 @@ import {
   summarizeProcess,
   type AcceptancePolicyResult,
   type AnalysisCoverage,
+  type CoverageIntervalSummary,
   type AnalysisReport,
   type AssuranceResult,
   type EvaluatedSebEvidence,
@@ -954,6 +955,14 @@ describe('formatResult — 分析の材料 (#721)', () => {
     expect(lines.some((l) => l.includes('Not matched is not misconduct'))).toBe(true);
   });
 
+  it('says that a failed count by interval is not the same as nothing to look at (#1019)', () => {
+    const failed = 'Input by interval: could not be counted. This does not mean there is nothing to look at.';
+    const text = (coverageIntervals: CoverageIntervalSummary) =>
+      plain(formatResult(output({ analysis: analysisWith(), coverageIntervals })));
+    expect(text({ status: 'failed' })).toContain(failed);
+    expect(text({ status: 'available', intervals: [] })).not.toContain(failed);
+  });
+
   it('leaves out the not-matched note when every edit has an observed basis', () => {
     const lines = analysisLines(analysisWith(coverage('sufficient', 30)));
     expect(lines.some((l) => l.includes('Not matched is not misconduct'))).toBe(false);
@@ -1511,5 +1520,17 @@ describe('formatResult — the SEB section (#1053)', () => {
 
   it('lists the requirement among the applied ones', () => {
     expect(required(evaluated('seb-match'))).toContain('Applied:     --require-seb');
+  });
+});
+
+describe('p5.js in the human output (#1295)', () => {
+  it('names the language p5.js on the Language line and in the language history', () => {
+    const text = plain(
+      formatResult(
+        output({ language: 'p5js', spec: 'typing-proof@1', languageHistory: [{ sequence: 1, language: 'p5js' }] })
+      )
+    );
+    expect(text).toContain('Language:        p5.js\n');
+    expect(text).toContain('  event #1: p5.js\n');
   });
 });

@@ -151,7 +151,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が全件を見る。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
 - **認証**: `humanAttestation`, `preExportAttestation`, `termsAccepted`
 - **振り返り**: `reflectionNote` (提出前セルフレビューで学生が任意に書く振り返り。チェーンに焼かれ改ざん検出つき。空文字は記録しない。ADR-0022)
-- **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの全部 `sources` (入口が先頭) を持つ。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot` (= その proof の `typingProofData.initialEventChainHash`。得られないときは省く) で、ZIP の中で根が一致する proof と対になるソース (#293 の照合) を引けば、export が重名に `_1` を付けても 1 つのプログラムだったファイルが決まる。加算的な欄で、単一ファイルの実行には無い), `terminalInput`
+- **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの全部 `sources` (入口が先頭) を持つ。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot` (= その proof の `typingProofData.initialEventChainHash`。得られないときは省く) で、ZIP の中で根が一致する proof と対になるソース (#293 の照合) を引けば、export が重名に `_1` を付けても 1 つのプログラムだったファイルが決まる。加算的な欄で、単一ファイルの実行には無い。p5.js のスケッチ (#1295 / ADR-0706。`language` は `p5js`) は自分では終わらないので、`success` は無く、停止・再実行・閉じる・言語の変更は `aborted`、捕まえていない例外と Promise の拒否は `failure`、起動の失敗と出力の上限は `error`。フレームごとの記録は無く、動いている間にページを閉じると start だけが残る。形式は変わらない), `terminalInput`
 - **キャプチャ**: `screenshotCapture`, `screenShareStart`, `screenShareStop`, `screenShareOptOut`
 - **セッション**: `sessionResumed`, `copyOperation` (エディタの中のコピーと切り取り。`data` はクリップボードに入った文字列で、改行だけは本文のものにそろえる。選択が無いときの行のコピーは末尾の改行まで、複数カーソルは改行でつないだもの。切り取りは、本文から消す `contentChange` より前に記録する。検索・置換の窓の入力欄とエディタの外でのコピー、空のコピーは記録しない。#1210。それより前の editor が書いた proof では `data` が空で、切り取りの記録が無い)
 - **言語 (typing-proof@1 だけ)**: `languageSet` (言語の決定・変更。#731、§4.11。legacy 1.2.0 の proof には現れず、仕様別の入口は持つ 1.2.0 の proof を構造不正にする)
@@ -402,7 +402,7 @@ interface SignedCheckpointEnvelope {
 
 #### 4.8.1. 教材ファイル入りの配布物 `tcclass/2` (ADR-0715)
 
-プログラムが読む入力ファイル (教材) を、問題ごとに配布物へ入れる形式。書き手 (`encodeClassPackage`)・読み手 (`readClassPackage`)・検査 (`checkClassMaterials`) は shared の `exam/classPackage.ts`、作問画面からの書き出しは #1256、editor での保存と実行は #1257 で実装した (§5.1)。提出と照合は #1258 (未実装)。
+プログラムが読む入力ファイル (教材) を、問題ごとに配布物へ入れる形式。書き手 (`encodeClassPackage`)・読み手 (`readClassPackage`)・検査 (`checkClassMaterials`) は shared の `exam/classPackage.ts`、作問画面からの書き出しは #1256、editor での保存と実行は #1257、提出 ZIP の一覧と生成物・verify-cli と検証 Web での照合は #1258 で実装した (§5.1・§5.2.2)。
 
 ```jsonc
 {
@@ -835,7 +835,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 ## 5. 保存形式
 
 ### 5.1. ローカルストレージ (実行中)
-- **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)
+- **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)。ここに無い、今のセッションの開いているタブは、復元のときに IndexedDB の行から末尾に足す (#1270)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]` / 教材の対応 `typedcode-class-problem-materials[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
 - **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
@@ -866,7 +866,7 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 
 | 操作 | IndexedDB に起きること |
 |---|---|
-| タブを閉じる (最後の 1 本を含む) | tabs 行に `archived: true` と `archivedAt` (epoch ms) を付けて残す。events・位置 (`tabProgress`) も残す。書き込みは 1 つの transaction (メモリ上の確定したチェーンのうち未保存のイベントの add・tabs 行の put・位置の put)。失敗・中断なら何も変わらず、閉じる前の行と events が残る。スクリーンショットは消さない |
+| タブを閉じる (最後の 1 本を含む) | tabs 行に `archived: true` と `archivedAt` (epoch ms) を付けて残す。events・位置 (`tabProgress`) も残す。書き込みは 1 つの transaction (メモリ上の確定したチェーンのうち未保存のイベントの add・tabs 行の put・位置の put)。失敗・中断なら何も変わらず、閉じる前の行と events が残り、次の起動で開いているタブとして戻る (#1270)。スクリーンショットは消さない |
 | テンプレートを取り込む | 取り込む前の全タブを上と同じく閉じたタブにする |
 | 復旧ダイアログで「新規」→「前のファイルを残す」(既定) | 前のセッションの開いているタブを 1 つの transaction で閉じたタブにする。events・スクリーンショットは残す |
 | 復旧ダイアログで「新規」→「完全に削除する」 | 全ストアを消す (`clearSession`。従来の「新規」と同じ) |
@@ -885,6 +885,8 @@ SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外し
 ├── README.md                // 人間可読の説明 (en)
 ├── README.ja.md             // 同 (ja)
 ├── tab-switches.json        // 切替が 1 件以上あるときのみ
+├── attachments.json         // 授業・課題で教材のある問題のタブがあるときのみ。教材と生成物の一覧 (§5.2.2)
+├── outputs/<source>/…       // 同上。そのタブの最後の実行の生成物 (§5.2.2)
 └── screenshots/             // ZIP の proof のどれかが撮影を記録している場合のみ
     ├── screenshot_000000_<ts>.jpg
     ├── ...
@@ -909,7 +911,7 @@ proof を検証しても、同梱ソースが `proof.content` と同じである
 
 macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がドットの名前と、`._` で始まり中身が AppleDouble (先頭の 4 バイトが `00 05 16 07`) のファイルがそれに当たる。`._main_proof.json` のような名前は editor のタブ `._main.c` からも作られるので、名前だけでは除かず、中身を見て決める。
 
-**ソースの候補**: 読むファイルのうち、ディレクトリ・`screenshots/` 配下・`.json` (proof・`tab-switches.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子 (C のヘッダは `.h`) で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
+**ソースの候補**: 読むファイルのうち、ディレクトリ・`screenshots/` と `outputs/` (授業の生成物。§5.2.2、#1258) の配下 (どの深さのフォルダでも)・`.json` (proof・`tab-switches.json`・`attachments.json` など)・README (`README.md` / `README.ja.md`)・問題文 (`<base>_problem.md` / `<base>_problem_N.md`。§5.2、#778)・バイナリを除いたもの (`isSubmissionSourceEntry`)。editor のソースは常に言語の拡張子 (C のヘッダは `.h`) で終わり `.md` にならないので、問題文の名前とソースの名前は衝突しない。問題文の形に当たらない `.md` (`notes.md` など) は候補のままで、どの proof の期待名にも当たらなければ孤立ソースになる。
 
 **対応規則**: proof 1 件につき、期待されるソース名を 1 つだけ作る。名前の推測 (ベース名の一致など) は使わない。
 
@@ -933,7 +935,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 
 #### 5.2.2. 教材の一覧と生成物 (ADR-0715)
 
-教材のある問題 (§4.8.1) のタブが 1 つでもあるとき、授業・課題の ZIP に足すもの。**決定だけで、実装は #1258**。教材の無い ZIP の並びは変わらない。
+教材のある問題 (§4.8.1) のタブが 1 つでもあるとき、授業・課題の ZIP に足すもの。書き手 (`planClassAttachments`)・読み手 (`parseClassAttachments`)・照合 (`checkClassAttachments`) は shared の `exam/classAttachments.ts` にあり、editor の書き出しと、verify-cli の `--class-package`・検証 Web の「配布物を読み込む」が通る (#1258)。教材の無い ZIP の並びは変わらない。
 
 ```
 ├── attachments.json                // 教材の一覧と、生成物の一覧
@@ -956,9 +958,10 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 ```
 
 - 一覧に載るのは、教材のある問題のタブだけ。教材のバイト列は入れない (原本は教員の手元の `.tcclass`)
-- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
-- 生成物は ZIP 1 つで合計 5 MiB まで。タブの順に数え、入り切らないタブの分はまとめて入れずに `omitted` とし、画面にも出す。一覧や生成物の都合で書き出しを止めない
-- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を、孤立ソースではなく添付として示す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
+- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
+- 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
+- タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
+- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と、検証 Web の ZIP の読み込みがこれを通る (検証 Web でフォルダを開く経路はまだ通らず、`outputs/` の中の JSON を proof として読む。#1281)。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
 
 **照合**: 採点側が `.tcclass` の原本を渡すと、proof ごとに次のコードを 1 つ返す (shared の 1 つの関数。CLI は `--class-package <file>`、Web は `.tcclass` を渡す)。上から順に見て、最初に当たったものになる。
 
@@ -972,6 +975,15 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 | `match` | 教材がすべて原本と一致する |
 
 生成物の `sourceSha256` が proof の `content` の SHA-256 と違えば、「提出したソースとは別の版の生成物」と添える。どの結果も参考の表示で、`valid` も CLI の終了コードも変えない。`match` は、どの教材で実行したかの証明ではない。
+
+照合の細部 (#1258 で決めた):
+
+- **一覧の引き方**: proof と同じフォルダの `attachments.json` を、proof の名前 (フォルダを除いたもの) で引く。`outputs/` と `screenshots/` の中の同じ名前のファイルは一覧ではない (プログラムが `output/attachments.json` を書きうる)。JSON 単体の入力には一覧が無い
+- **一覧の読み方**: 形の違うタブ・教材が 1 つでもあれば、その一覧全体を読めないものとする (一部のタブだけを信じない)。同じ proof を挙げるタブが 2 つ、同じタブに同じ名前の教材が 2 つある一覧も読めない。知らないキーは無視する
+- **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
+- 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
+- verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
+- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダから開いた proof では一覧を読まないので、照合できない旨を出す (#1281)。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 
@@ -1623,6 +1635,12 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   - **編集の根拠** (`editEvidence`): 挿入した文字数 (`insertedCharCount` の合計) を、記録の中で結び付けられた根拠ごとに分ける。`keystrokeChars` (直前の打鍵が出す文字・改行そのもの) / `editorAssistChars` (打鍵が起こした補完の確定・括弧の補助・字下げ) / `imeChars` (composition の inputType) / `recordedSeparatelyChars` (貼り付け・ドロップ・undo / redo・正規でない一括挿入など、別に記録や所見があるもの) / `unattributedChars` (どれにも対応が取れない。件数は `unattributedEdits`)。合計は `insertedChars` に一致する。打鍵は、keyDown から `KEYSTROKE_EDIT_WINDOW_MS` (1,000 ms) 以内の編集の根拠になり、1 回の打鍵が説明するのは、そのままの文字 1 回と、その前の補完・補助 1 回まで (押し続けたキーの繰り返しは認める)。合成打鍵 (`isTrusted === false`) は根拠にしない
   - **何が分かるか**: 120 文字以下の行と改行を別々の編集で流し込むと、1 件ずつは補完・Enter と同じ形なので `isPureTyping` は `true` のまま (`isBenignEditorInsert`)。打鍵の記録が無いので、流し込んだ量は `unattributedChars` に出る
   - **限界**: 打鍵と編集の対応は記録の順と時刻からの推定で、編集の出自の記録ではない。編集ごとに打鍵を挟む・遅延を入れて打鍵に合わせる投入や、OS が整合する打鍵を作る入力は、根拠がある側に入り、この数値では見分けられない。逆に、マウスでの補完の確定・検索置換のボタン・音声入力・支援技術は打鍵を伴わないので `unattributedChars` に入る (**不正を意味しない**)。補完・IME との正確な対応付けは次の版の記録 (#964) で扱う。値は実データで校正していない ([analysis-eval-protocol.md](analysis-eval-protocol.md))
+- **区間ごとの材料と、再生して見る場所の候補** (`summarizeCoverageIntervals`、#1019): 総量だけでは長い記録のどこを見ればよいか分からないので、上の `coverage` と同じ数え方を、検証を通った署名 cp で区切った区間ごとに出す。`coverage` と同じく所見でも判定でもなく、`valid`・`policy`・三層保証・`reviewPriority`・exit code のどれにも効かない
+  - **区切り**: 署名 cp が指すイベントまでを 1 区間とし、最後の署名 cp より後ろのイベントがあればそれも 1 区間にする。区切るのは、ハッシュチェーンと署名 cp の検査 (§6.2 / §6.5) がどちらも通った proof だけ。署名 cp が無い・通らなかった proof は、時刻の無い 1 区間にする。検査を実施していない proof には集計を付けない
+  - **数え方**: 記録全体を 1 回だけ読んで各挿入を属する区間へ足すので、区間の合計は `coverage` に一致する。打鍵と編集の対応は区切りをまたいで引き継ぐ
+  - **時刻**: `endCheckpoint.serverTimestamp` は、区間のイベントがそれより前に記録されたことを示す。`startCheckpoint.serverTimestamp` は**下界ではない** (署名は後から届くので、発行の前に記録されたイベントが次の区間に入りうる。下界を言えるのは受領の記録だけ)。`deviceDurationMs` は端末の時計での長さで、直前の休止を含む
+  - **候補** (`replayCandidates`): `unattributedChars` が 1 以上の区間を、その文字数の多い順 (同じなら先に起きた順) に並べる。飛ぶ先は区間の中の対応が取れない最初の挿入 (`firstUnattributedEventIndex`)。校正した値が無いので下限の閾値を置かない。検証 Web は先頭の `DISPLAYED_REPLAY_CANDIDATES` (5) 件と残りの件数を、verify-cli は `--analysis-json` の `coverageIntervals` に全区間を出す。サーバの時刻を含むので、`AnalysisReport` と Tier A・S の出力 (ADR-0024) には入れない
+  - **読み分け**: 候補が無い・入力が無い・打鍵の試料が足りない・集計に失敗した (`status: 'failed'`) を別の状態として出す。**候補が無いことは「問題が無い」を意味しない** (上の限界がそのまま当てはまる)
 
 ### 8.3. 守れない性質 (Out of Scope)
 
@@ -1633,6 +1651,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   - タイピングパターン分析 (人間離れした規則性を warning 表示)
   - といった補助情報が proof に含まれるが、これらは proof valid 判定とは独立した「読み手の判断材料」である
 - **個人同定**: fingerprint は環境同定であってユーザ個人を識別するものではない
+- **履歴の選び直し**: 同じ人が何度か始めて、そのうちの 1 本を出しても、証明からは分からない。サーバも試行や分岐を数えない。中断・再開・分岐ごとに、記録・検証の結果・分からないことは [ADR-1151](adr/1151-receipt-transitions-without-server-state.md) の表にある
 - **コード品質保証**: タイピングしたという事実のみを証明する。書かれたコードが正しい/良いという保証は一切しない
 - **(試験モード) 窓内・同一マシンの忠実な転写**: T0 以降に正規エディタで AI 出力を手で書き写す等は proof として valid になる。封印は「T0 までの数分」を守るだけで永続金庫ではない (短コードゆえ「絶対割れない」とは喧伝しない)。本人性も TypedCode は担わない (Moodle)。これらの残差は **proctor (唯一の真の air gap) + 後段の挙動分析** (別 ADR、pluggable) が担う
 
@@ -1780,6 +1799,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `ANALYZER_TIMEOUT_MS` | 10_000 | `analysis/orchestrator.ts` (分析器 1 つあたりの期限。超過は `analyzerStatus` に `timeout` として残し、後から解決しても結果は捨てる。同期の無限ループは止まらない。ADR-0009、#301) |
 | `MIN_DWELL_SAMPLES` | 30 | `typingPattern/dwellSamples.ts` (打鍵の規則性を語るのに要る dwell の試料数。`typing-pattern` 分析器はこれ未満で所見を出さず、`AnalysisReport.coverage` は不足を `insufficient` として出す。§8.2 / #721) |
 | `KEYSTROKE_EDIT_WINDOW_MS` | 1_000 | `analysis/coverage.ts` (keyDown から、その打鍵が起こした編集とみなす最大の間隔 (ms)。実ブラウザの記録は 5 ms 以内。判定には使わない。§8.2 / #721) |
+| `DISPLAYED_REPLAY_CANDIDATES` | 5 | `analysis/coverageIntervals.ts` (検証 Web に並べる「再生して見る場所の候補」の数の上限。判定には使わない。§8.2 / #1019) |
 | `STORAGE_FORMAT_VERSION` | 1 | `version.ts` |
 | `EXAM_PACKAGE_FORMAT_VERSION` | 1 | `version.ts` (`.tcexam` の formatVersion。`parseExamPackageManifest` は一致しない値を拒否する。§6.4。#223) |
 | `EXAM_PROOF_VERSION` | 1 | `version.ts` (`proof.exam.examProofVersion`。`verifyExamBinding` は一致しない値を束縛失敗にする。欠落は 1 とみなす。§6.4。#223) |

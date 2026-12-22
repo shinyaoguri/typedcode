@@ -249,22 +249,22 @@
 
 .result-card-badge.success {
   background-color: rgba(76, 175, 80, 0.15);
-  color: var(--accent-success);
+  color: var(--badge-success-text);
 }
 
 .result-card-badge.warning {
   background-color: rgba(255, 193, 7, 0.15);
-  color: var(--accent-warning);
+  color: var(--badge-warning-text);
 }
 
 .result-card-badge.error {
   background-color: rgba(244, 67, 54, 0.15);
-  color: var(--accent-danger);
+  color: var(--badge-error-text);
 }
 
 .result-card-badge.pending {
   background-color: rgba(158, 158, 158, 0.15);
-  color: var(--text-tertiary);
+  color: var(--badge-pending-text);
 }
 
 .result-card-toggle {
@@ -351,7 +351,7 @@
 
 .result-stat-label {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #971: 文字のコントラスト 4.5:1 のため */
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -705,7 +705,7 @@
   margin-bottom: 10px;
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(244, 67, 54, 0.2);
-  color: var(--accent-danger);
+  color: var(--badge-error-text); /* #1301: 文字のコントラスト 4.5:1 のため */
   font-size: 12px;
   font-weight: 600;
 }
@@ -743,7 +743,7 @@
 .chain-error-message {
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--accent-danger);
+  color: var(--badge-error-text); /* #1301: 文字のコントラスト 4.5:1 のため */
   background-color: rgba(244, 67, 54, 0.1);
   padding: 4px 6px;
   border-radius: 3px;
@@ -772,6 +772,7 @@
 
 /* =========================================================================
    Anchoring (signed checkpoints) details — 「検証の根拠」展開セクション
+   状態の文字は、淡い地の上で 4.5:1 に届くバッジ用の色を使う (#1301)
    ========================================================================= */
 
 /* 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147) */
@@ -906,14 +907,14 @@
 .anchoring-detail-note {
   margin: 6px 0 0 0;
   font-size: 10px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   line-height: 1.5;
 }
 
 .anchoring-detail-success {
   margin: 0;
   font-size: 11px;
-  color: var(--success-color);
+  color: var(--badge-success-text);
 }
 
 .anchoring-verdict {
@@ -922,10 +923,10 @@
   font-weight: 600;
 }
 .anchoring-verdict.success {
-  color: var(--success-color);
+  color: var(--badge-success-text);
 }
 .anchoring-verdict.warning {
-  color: var(--warning-color);
+  color: var(--badge-warning-text);
 }
 
 /* 鍵カード (Section: 署名鍵) */
@@ -957,15 +958,15 @@
 }
 .anchoring-key-status.success {
   background-color: rgba(var(--success-rgb), 0.15);
-  color: var(--success-color);
+  color: var(--badge-success-text);
 }
 .anchoring-key-status.error {
   background-color: rgba(var(--error-rgb), 0.15);
-  color: var(--error-color);
+  color: var(--badge-error-text);
 }
 .anchoring-key-status.warning {
   background-color: rgba(var(--warning-rgb), 0.15);
-  color: var(--warning-color);
+  color: var(--badge-warning-text);
 }
 
 /* 失敗 / 警告リスト */
@@ -982,7 +983,7 @@
 
 .anchoring-failure-item {
   font-size: 11px;
-  color: var(--error-color);
+  color: var(--badge-error-text);
   font-family: var(--font-mono);
   padding: 4px 6px;
   background-color: rgba(var(--error-rgb), 0.08);
@@ -992,24 +993,44 @@
 
 .anchoring-warning-item {
   font-size: 11px;
-  color: var(--warning-color);
+  color: var(--badge-warning-text);
   padding: 4px 6px;
   background-color: rgba(var(--warning-rgb), 0.08);
   border-radius: 3px;
   word-break: break-word;
 }
 
-/* 試験束縛カード (ADR-0006) の「問題パッケージを読み込む」ボタン */
-.exam-load-btn {
+/* 授業の教材の照合のカード (#1258。ClassMaterialsCard.ts) */
+.class-materials-note {
+  margin: 4px 0 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.class-materials-note.text-warning {
+  color: var(--badge-warning-text);
+}
+
+.class-materials-names ul {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 原本を渡すボタン: 試験束縛カード (ADR-0006) の問題パッケージと、授業の教材の照合のカードの配布物 */
+.package-load-btn {
   padding: 6px 12px;
   font-size: 0.8rem;
   border: 1px solid var(--accent-primary);
   border-radius: 4px;
   background-color: transparent;
-  color: var(--accent-primary);
+  color: var(--card-link-text);
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
-.exam-load-btn:hover {
+.package-load-btn:hover {
   background-color: var(--bg-hover);
 }

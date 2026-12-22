@@ -18,7 +18,7 @@ import type { VerificationQueue } from '../../state/VerificationQueue';
 import type { VerifyTabState, ProgressDetails, VerifyScreenshot, VerificationStepType } from '../../types';
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
 import { TrustCalculator } from '../../services/TrustCalculator';
-import { readableEvents } from '../../services/proofEvents';
+import { readableContent, readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
@@ -46,6 +46,8 @@ export class TabController {
   private deps: TabControllerDependencies;
   /** チャートのパネルは表示しているものだけ描き、非表示のものは表示されたときに描く (#1073 / #1077) */
   private chartPanels: DeferredChartPanels;
+  /** 重ね表示とライトボックスに出してよい画像 = 表示中のタブの `screenshots` (#1284) */
+  private shownScreenshots: VerifyScreenshot[] | undefined;
 
   constructor(deps: TabControllerDependencies) {
     this.deps = deps;
@@ -189,6 +191,7 @@ export class TabController {
       // 開いているタブが無い: Sidebar / VerifyTabManager の active も外す (閉じたファイルを指したまま残さない)
       this.deps.sidebar.setActiveFile(null);
       this.deps.tabManager.clearActiveTab();
+      this.clearScreenshotViews(undefined);
       this.deps.resultPanel.hide();
       this.deps.welcomePanel.show();
       return;
@@ -209,6 +212,9 @@ export class TabController {
     // ステータスが変わった場合は再レンダリングが必要
     const previousStatus = this.deps.uiState.getCurrentDisplayedTabStatus();
     const statusChanged = isSameTab && previousStatus !== tabState.status;
+
+    // 表示中のタブ (またはその画像の一覧) が替わったら、前の画像の重ね表示・ライトボックスを残さない (#1284)
+    if (!isSameTab || tabState.screenshots !== this.shownScreenshots) this.clearScreenshotViews(tabState.screenshots);
 
     // プレーンテキストファイルの場合
     if (tabState.isPlaintext) {
@@ -263,7 +269,7 @@ export class TabController {
         this.renderResult(tabState);
       }
     } else if (tabState.status === 'error') {
-      // 検証自体が失敗したタブ (未対応形式・JSON 破損・Worker エラー)。結果が無いので、
+      // 検証自体が失敗したタブ (JSON 破損・proof 構造なし・Worker エラー)。結果が無いので、
       // handleError がアクティブタブに出すのと同じ「進捗 UI のエラー表示」を出す。
       // 何もしないと直前に開いていた別ファイルの判定 (と data-* の状態契約) が残り、
       // エラーのファイルを開いたのに前のファイルの判定が見える。
@@ -273,6 +279,13 @@ export class TabController {
         this.deps.resultPanel.errorProgress('chain', tabState.error);
       }
     }
+  }
+
+  /** 画像の重ね表示とライトボックスを閉じ、以後に出してよい画像の一覧を `next` にする (#1284) */
+  private clearScreenshotViews(next: VerifyScreenshot[] | undefined): void {
+    this.shownScreenshots = next;
+    this.deps.getScreenshotOverlay?.()?.clear();
+    this.deps.getScreenshotLightbox?.()?.clear();
   }
 
   /**
@@ -448,9 +461,7 @@ export class TabController {
     // IntegratedChartが利用可能な場合はそれを使用
     if (integratedChart) {
       // スクリーンショット一覧をライトボックスに設定
-      if (screenshotLightbox && screenshots && screenshots.length > 0) {
-        screenshotLightbox.setScreenshots(screenshots);
-      }
+      screenshotLightbox?.setScreenshots(screenshots ?? []);
 
       // SeekbarControllerにIntegratedChartを連携し、イベントで初期化
       if (seekbarController) {
@@ -460,7 +471,7 @@ export class TabController {
         // content を初期化のガードにすると JSON 単体読込で再生/マーカーが死ぬ (回帰修正)。
         const activeTabId = this.deps.tabBar.getActiveTabId();
         const tabState = activeTabId ? this.deps.tabManager.getTab(activeTabId) : null;
-        seekbarController.initialize(events, tabState?.proofData?.content ?? '');
+        seekbarController.initialize(events, readableContent(tabState?.proofData));
         // 見どころマーカー (W3-C): プロセス要約の moments をトラックに重ねる。
         seekbarController.setKeyMoments(summarizeProcess(events).moments);
       }

@@ -39,7 +39,10 @@ barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C+
 - 入力ファイルと生成物 (C / C++) は、渡さない実行の形を変えず、回収の失敗を終了コードに混ぜない (#992)
 - C の複数ソースの run (#713) は、渡さない run の形を変えず、入口と選んだファイルを自分の名前で置く
 - 非対話の実行 (一括検証の基盤) は対話の実行の挙動を変えない (#802 / ADR-0051)
+- p5.js のスケッチは専用の runner のページで動かし、止めるときは iframe を捨てたうえで固まったプロセスも手放す (#1295 / ADR-0706)
 
 ## テスト
 
 ユニットテストは `src/**/__tests__/` (vitest。既定は node 環境で、DOM が要るファイルは `// @vitest-environment happy-dom`)。書き方は [packages/shared/AGENTS.md](../shared/AGENTS.md) の「テスト規約」。実ブラウザでの実行は `packages/e2e` (`code-execution*.spec.ts`・`python-isolation.spec.ts`・`production-build.spec.ts`) が担う。カバレッジの床は `vitest.config.ts` の `coverage.thresholds` ([ADR-0039](../../docs/adr/0039-raise-coverage-floors-in-dedicated-prs.md))。
+
+C の代表教材で動くことを確かめた関数と書式・確かめていない範囲は [docs/c-course-programs.md](docs/c-course-programs.md) (#1291)。

@@ -20,10 +20,12 @@ import { parseProofName } from './exportNaming.js';
 import { loadZipWithinLimits, zipSubmissionEntries, type SubmissionEntries } from './submissionEntries.js';
 import {
   isAppleDoubleFile,
+  isInAttachmentFolder,
   isSubmissionSourceEntry,
   submissionEntryFilter,
   type SubmissionSourceInput,
 } from './submissionSources.js';
+import { CLASS_ATTACHMENTS_FILENAME, type ClassAttachmentsFileInput } from '../exam/classAttachments.js';
 
 // ============================================================================
 // Type guards
@@ -353,6 +355,35 @@ export async function readSubmissionSources(submission: SubmissionEntries): Prom
   return sources;
 }
 
+/**
+ * 提出物の中の授業の一覧 (`attachments.json`。ADR-0715 / #1258) を、どのフォルダのものも読む (パスの昇順)。
+ *
+ * JSON として読めないものは `manifest: null` にする (照合で「読めない一覧」になる)。形はここでは確かめない
+ * (`checkClassAttachments` が確かめる)。`screenshots/` と生成物 (`outputs/`) の中にある同じ名前のファイルは一覧ではない
+ * (プログラムが `output/attachments.json` を書きうる)。展開は必ず予算経由
+ */
+export async function readClassAttachmentFiles(submission: SubmissionEntries): Promise<ClassAttachmentsFileInput[]> {
+  const isSubmissionEntry = submissionEntryFilter(submission.paths);
+  const paths = [...submission.paths].filter(
+    (path) =>
+      (path === CLASS_ATTACHMENTS_FILENAME || path.endsWith(`/${CLASS_ATTACHMENTS_FILENAME}`)) &&
+      isSubmissionEntry(path) &&
+      !isInAttachmentFolder(path)
+  );
+  const files: ClassAttachmentsFileInput[] = [];
+  for (const path of paths.sort()) {
+    let manifest: unknown = null;
+    try {
+      manifest = JSON.parse(decodeUtf8(await submission.read(path)));
+    } catch (error) {
+      // 予算の超過は提出物の全体の失敗 (読み手が拾う)。JSON の誤りだけを「読めない一覧」にする
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+    files.push({ path, manifest });
+  }
+  return files;
+}
+
 /** ZIP 1 つを読み込んで `readSubmissionSources` に渡す (ZIP も予算も、この呼び出しのために新しく作る) */
 export async function extractSubmissionSourcesFromZip(
   buffer: ArrayBuffer,
@@ -448,14 +479,15 @@ export interface ProofExtractionResult {
  * - **ただし proof の命名 (`isProofExportFilename`) に当たるのに proof として読めないファイルは
  *   黙って捨てず `failures` に集める** (#292)。壊れた `*_proof.json` を無視すると、そのタブが
  *   未検証のまま全体が PASS になる。命名に当たらない JSON (設定・manifest など) は従来どおり無視する。
- * - `screenshots/` 配下と、先頭がドットで提出物でないもの (`submissionEntryFilter` / `isAppleDoubleFile`。#1182) は
- *   除外する。
+ * - 添付のフォルダ (`screenshots/` と授業の生成物 `outputs/`。どの深さでも。`isInAttachmentFolder`) の中と、先頭がドットで
+ *   提出物でないもの (`submissionEntryFilter` / `isAppleDoubleFile`。#1182) は除外する。生成物はプログラムが書いた
+ *   ファイルで、proof の写しや `*_proof.json` という名前のファイルもありうる (#1258。proof にも読めない proof にも数えない)。
  * - ファイル名昇順で決定的に返す (`failures` も同じ順)。
  * - 展開は必ず予算経由。予算超過は従来どおり throw する (全体エラー)。
  */
 export async function readSubmissionProofs(submission: SubmissionEntries): Promise<ProofExtractionResult> {
   const jsonNames = [...submission.paths]
-    .filter((name) => name.endsWith('.json') && !name.startsWith('screenshots/'))
+    .filter((name) => name.endsWith('.json') && !isInAttachmentFolder(name))
     .filter(submissionEntryFilter(submission.paths))
     .sort();
 

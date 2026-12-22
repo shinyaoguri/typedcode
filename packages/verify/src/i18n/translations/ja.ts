@@ -466,6 +466,80 @@ export const ja: VerifyTranslationKeys = {
     kindFocusBurst: '復帰直後の大量入力',
     kindExternalInput: '外部入力',
     kindUnverifiedInternalPaste: '内部ペースト (出所を確認できない)',
+    intervals: {
+      title: '再生して見る場所の候補',
+      split: '記録を署名チェックポイントで ${total} 区間に分けて、入力の記録との対応を数えました。',
+      unsplit: '区切りに使える署名チェックポイントが無いため、記録全体を 1 つの区間として数えました。',
+      candidatesNote:
+        '入力の記録と対応が取れない挿入がある区間を、文字数の多い順に並べています。マウスでの補完の確定・検索での置換・音声入力・支援技術でも出るので、不正を意味しません。',
+      noCandidates:
+        '入力の記録と対応が取れない挿入がある区間はありません。候補が無いことは「問題が無い」を意味しません。',
+      noInput: 'どの区間にも入力はありません。',
+      failed: '区間の集計に失敗しました。候補が無いという意味ではありません。検証結果には影響しません。',
+      rest: '候補の区間はほかに ${rest} 件あります (全区間は verify-cli の --analysis-json で見られます)。',
+      noInputCount: '入力が無い区間 (長い休止など): ${count} 件',
+      lackingSamplesCount: '入力はあるが、打鍵の規則性を見る材料が足りない区間: ${count} 件',
+      unattributed: '対応が取れない挿入 ${chars} 文字 (${edits} 件)',
+      jump: '#${index} から見る',
+      events: 'イベント #${from}–#${to}',
+      between: '${start}から${end}まで',
+      checkpoint: '署名チェックポイント #${index} (署名の時刻 ${time})',
+      recordStart: '記録の始まり',
+      recordEnd: '記録の終わり',
+      deviceDuration: '端末の時計での長さ: ${time}',
+      otherEvidence: '同じ区間のほかの挿入 (文字数): ${list}',
+      lackingSamples: '打鍵の規則性を見る材料が足りません (試料 ${count} 件 / 必要 ${required} 件)。',
+    },
+  },
+
+  classMaterials: {
+    title: '授業の教材の照合 (参考)',
+    load: '配布物 (.tcclass) を読み込む',
+    howTo:
+      '配布した .tcclass を読み込むと、提出物の教材の一覧 (attachments.json) を原本と照合します。結果は、同じ提出物の証明すべてに付きます。',
+    unavailable:
+      'この開き方では、教材の一覧を読まないため照合できません。提出物の ZIP をそのまま開くと照合できます (フォルダから開いた証明が当たります)。',
+    badgeNotCompared: '未照合',
+    badgeUnavailable: '照合できません',
+    problem: '問題 (自己申告)',
+    codes: {
+      match: '一致',
+      mismatch: '不一致',
+      unlisted: '一覧に無い',
+      'problem-mismatch': '問題が合わない',
+      'not-applicable': '対象外',
+      unidentified: '問題が不明',
+    },
+    descriptions: {
+      match: '一覧の教材は、すべて原本と一致します。',
+      mismatch: '一覧の教材が、原本と違います。',
+      unlisted: '原本のこの問題には教材がありますが、提出物の一覧にこの証明の分がありません。',
+      'problem-mismatch': '一覧の問題が、証明の中の雛形の記録と違うか、読み込んだ配布物にありません。',
+      'not-applicable': 'この問題には教材がありません。',
+      unidentified: '一覧にも証明の中の雛形の記録にも、配布物の問題がありません。',
+    },
+    listings: {
+      'not-listed': 'attachments.json に、この証明が載っていません。',
+      'no-list': 'この証明と同じ場所に attachments.json がありません。',
+      'invalid-list': 'attachments.json を読めません。',
+    },
+    differences: {
+      missing: '原本にあって、一覧に無い教材',
+      extra: '一覧にあって、原本に無い教材',
+      changed: '大きさか SHA-256 が原本と違う教材',
+    },
+    outputs: '生成物',
+    outputStatuses: {
+      none: 'なし',
+      included: '提出物に入っています',
+      omitted: '提出物に入っていません',
+    },
+    amount: '${count} 個、${bytes} バイト',
+    more: '他 ${count} 個',
+    omitted: '生成物の合計が上限を超えたため、提出物に入れていません。一覧に名前と大きさだけが残っています。',
+    otherSource: 'この生成物は、提出したソースとは別の版のものです。',
+    advisory:
+      '一覧と生成物は学生のエディタの自己申告で、証明の対象外です。照合は参考の表示で、検証の結果を変えません。一致しても、その教材で実行した証明にはなりません。',
   },
 
   receipts: {
@@ -739,6 +813,8 @@ export const ja: VerifyTranslationKeys = {
     folderSyncFailed: 'フォルダを読み取れないため変更を反映していません (読み込み済みの結果はそのまま)',
     browserNotSupported: 'File System Access API は Chrome / Edge でのみ利用可能です',
     browserNotSupportedDesc: '代わりにファイル選択またはドラッグ＆ドロップをご利用ください',
+    classInvalidPackage: '配布物 (.tcclass) を読めません。壊れているか、授業の配布物ではありません',
+    classPackageNewerFormat: 'この配布物 (.tcclass) は、この検証器より新しい形式です。新しい版の検証器を使ってください',
     examInvalidPackage: '問題パッケージ (.tcexam / exam-package@1) が不正です',
     examPackageNewerFormat:
       'この問題パッケージはこの検証器が対応するより新しい形式です。最新の検証器を使ってください。',
@@ -749,8 +825,6 @@ export const ja: VerifyTranslationKeys = {
     fileLoadFailed: 'ファイル読み込みに失敗しました: ${message}',
     zipEmpty: 'ZIPにファイルがありません。',
     zipLoadFailed: 'ZIPファイルの読み込みに失敗しました: ${message}',
-    unsupportedFormat: 'サポートされていないフォーマット: メタデータがありません（v3.0.0以降が必要）',
-    noEvents: '証明データにイベントがありません',
   },
 
   messages: {

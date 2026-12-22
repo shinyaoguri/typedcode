@@ -9,7 +9,7 @@
  * 結果 (outcome) の決まり方:
  * - `success` / `failure`: Worker 内の完了 (`done`)。完了の定義は Node と同じ (workerSource.ts)
  * - `aborted`: `abort()` (停止ボタン)
- * - `timeout`: `timeoutMs` を超えた
+ * - `timeout`: `timeoutMs` を超えた (`timeLimit: false` では起きない。終わりの無い p5.js の描画 #1295)
  * - `error`: 出力予算の超過 / runner の準備応答が来ない / iframe を作れない / Worker が落ちた
  *
  * 親子通信は postMessage。受け取るのは `e.source === iframe.contentWindow` で、かつ
@@ -22,6 +22,7 @@
 
 import type { CodeExecutionOutcome } from '@typedcode/shared';
 import { runnerPageUrl } from '../../deliveryPaths.js';
+import type { ExecutionFile } from '../files/executionFiles.js';
 import { type ExecutionLimits, getExecutionLimits } from './limits.js';
 import { parseSandboxMessage, type SandboxRunRequest } from './protocol.js';
 
@@ -126,6 +127,8 @@ export interface SandboxRunnerOptions {
   createRunId?: () => string;
   /** runner のページの URL (既定はビルドが決めたもの) */
   pageUrl?: string;
+  /** 実行時間の上限を掛けるか (既定は true) */
+  timeLimit?: boolean;
 }
 
 export class SandboxRunner {
@@ -133,16 +136,21 @@ export class SandboxRunner {
   private readonly limits: () => ExecutionLimits;
   private readonly createRunId: () => string;
   private readonly pageUrl: string | undefined;
+  private readonly timeLimit: boolean;
 
   constructor(options: SandboxRunnerOptions = {}) {
     this.host = options.host ?? browserSandboxHost;
     this.limits = options.limits ?? getExecutionLimits;
     this.createRunId = options.createRunId ?? defaultRunId;
     this.pageUrl = options.pageUrl;
+    this.timeLimit = options.timeLimit ?? true;
   }
 
-  /** code を新しい sandbox で実行する。呼ぶたびに独立した iframe と Worker を作る */
-  start(code: string, callbacks: SandboxCallbacks): SandboxRun {
+  /**
+   * code を新しい sandbox で実行する。呼ぶたびに独立した iframe と Worker を作る。`files` は runner に一緒に渡す入力
+   * ファイル (p5.js のスケッチだけが使う。#1296)
+   */
+  start(code: string, callbacks: SandboxCallbacks, files?: readonly ExecutionFile[]): SandboxRun {
     const host = this.host;
     const limits = this.limits();
     const runId = this.createRunId();
@@ -216,7 +224,13 @@ export class SandboxRunner {
           ready = true;
           if (readyTimer !== null) host.clearTimeout(readyTimer);
           readyTimer = null;
-          const request: SandboxRunRequest = { type: 'run', runId, code, outputBudgetChars: limits.outputBudgetChars };
+          const request: SandboxRunRequest = {
+            type: 'run',
+            runId,
+            code,
+            outputBudgetChars: limits.outputBudgetChars,
+            ...(files ? { files } : {}),
+          };
           target.postMessage(request, '*');
           return;
         }
@@ -234,7 +248,7 @@ export class SandboxRunner {
     };
 
     host.addMessageListener(onMessage);
-    timeoutTimer = host.setTimeout(() => finish('timeout', null), limits.timeoutMs);
+    if (this.timeLimit) timeoutTimer = host.setTimeout(() => finish('timeout', null), limits.timeoutMs);
     readyTimer = host.setTimeout(() => {
       if (!ready) fail('The code runner did not start.');
     }, limits.readyTimeoutMs);

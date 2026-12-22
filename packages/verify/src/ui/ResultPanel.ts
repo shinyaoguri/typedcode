@@ -27,10 +27,12 @@ import type { SignedCheckpointReport } from '../types';
 import {
   escapeHtml,
   inputOriginOf,
+  proofLanguageLabel,
   SHORT_ABSENCE_MS,
   type AnalysisReport,
   type AssuranceResult,
   type CheckpointReceiptSummary,
+  type CoverageIntervalSummary,
   type InputOrigin,
   type PoswCheckStatus,
   type PoswCheckSummary,
@@ -38,9 +40,11 @@ import {
   type RecordedOperations,
 } from '@typedcode/shared';
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
+import type { ClassMaterialsView } from '../services/classMaterials.js';
 import type { ProofMode } from '../services/proofMode.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
 import { CheckpointReceiptsSection } from './CheckpointReceiptsSection.js';
+import { ClassMaterialsCard } from './ClassMaterialsCard.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
 import { RecordedOperationsCard } from './RecordedOperationsCard.js';
 import type { ChartPanelName, ChartPanelView } from '../charts/DeferredChartPanels.js';
@@ -84,6 +88,8 @@ export interface ResultData {
   recordedOperations?: RecordedOperations;
   /** 署名 cp を受け取った記録から読める時刻の範囲 (#1147)。検査を実施していない proof には無い (節を出さない)。 */
   checkpointReceipts?: CheckpointReceiptSummary;
+  /** 区間ごとの分析の材料 (#1019)。検査を実施していない proof には無い (プロセス要約のカードに節を出さない)。 */
+  coverageIntervals?: CoverageIntervalSummary;
   /**
    * proof の自己申告モード (ADR-0011)。参考表示のみで保証導出には使わない。
    * proof.json 由来なので `normalizeProofMode` を通した値だけを入れること (#210)。
@@ -127,6 +133,8 @@ export interface ResultData {
     /** SEB の記録と問題パッケージの Config Key の照合 (#1053)。照合の対象外でも付く (そのときは行を出さない) */
     seb?: SebEvidence;
   };
+  /** 授業の教材の照合 (ADR-0715 / #1258)。参考の表示。授業・課題の proof でも一覧のある提出物でもなければ無い (カードを出さない)。 */
+  classMaterials?: ClassMaterialsView;
 }
 
 export interface PlaintextData {
@@ -242,6 +250,8 @@ export class ResultPanel implements ChartPanelView {
   private examLoadBtn: HTMLElement;
   /** 試験束縛カードの「問題パッケージを読み込む」要求コールバック (AppController が配線) */
   onExamManifestRequested?: () => void;
+  /** 授業の教材の照合のカードの「配布物を読み込む」要求コールバック (AppController が配線。#1258) */
+  onClassPackageRequested?: () => void;
 
   // Stats
   private statEvents: HTMLElement;
@@ -256,6 +266,7 @@ export class ResultPanel implements ChartPanelView {
   private processSummaryCard: ProcessSummaryCard;
   private recordedOperationsCard: RecordedOperationsCard;
   private checkpointReceiptsSection: CheckpointReceiptsSection;
+  private classMaterialsCard: ClassMaterialsCard;
 
   // Chart tabs
   private tabIntegrated: HTMLElement;
@@ -426,6 +437,10 @@ export class ResultPanel implements ChartPanelView {
     // 署名 cp を受け取った記録から読める時刻の範囲 (#1147。時刻アンカーのカードの中)
     this.checkpointReceiptsSection = new CheckpointReceiptsSection();
 
+    // 授業の教材の照合 (ADR-0715 / #1258)
+    this.classMaterialsCard = new ClassMaterialsCard();
+    this.classMaterialsCard.onLoadRequested = () => this.onClassPackageRequested?.();
+
     // Chart tabs
     this.tabIntegrated = document.getElementById('tab-integrated')!;
     this.tabTimeline = document.getElementById('tab-timeline')!;
@@ -573,7 +588,7 @@ export class ResultPanel implements ChartPanelView {
    */
   renderPlaintext(data: PlaintextData): void {
     this.plaintextFilename.textContent = data.filename;
-    this.plaintextLanguage.textContent = data.language;
+    this.plaintextLanguage.textContent = proofLanguageLabel(data.language);
 
     // 既存の警告バナーをクリア
     this.clearDiffWarningBanner();
@@ -779,6 +794,13 @@ export class ResultPanel implements ChartPanelView {
     // Exam binding card (ADR-0006)
     this.renderExamBindingCard(data.examBinding);
 
+    // 授業の教材の照合 (#1258) - 参考の表示。検証の valid とは独立軸。
+    if (data.classMaterials) {
+      this.classMaterialsCard.render(data.classMaterials);
+    } else {
+      this.classMaterialsCard.hide();
+    }
+
     // Analysis layer (ADR-0009) - advisory のみ。検証の valid とは独立軸。
     // 打鍵動態 (旧 TypingPatternCard) も typing-pattern アナライザ経由でここに統合済み。
     if (data.analysis) {
@@ -792,7 +814,7 @@ export class ResultPanel implements ChartPanelView {
 
     // プロセス要約 (Phase 8 W3) - 制作過程の中立な記述。見どころ→シークバージャンプ。
     if (data.processSummary) {
-      this.processSummaryCard.render(data.processSummary);
+      this.processSummaryCard.render(data.processSummary, data.coverageIntervals);
     } else {
       this.processSummaryCard.hide();
     }
@@ -859,7 +881,7 @@ export class ResultPanel implements ChartPanelView {
       item.className = 'language-history-item';
       item.dataset.sequence = String(entry.sequence);
       item.dataset.language = entry.language;
-      item.textContent = `${t('result.specHistoryEvent', { sequence: entry.sequence })}: ${entry.language}`;
+      item.textContent = `${t('result.specHistoryEvent', { sequence: entry.sequence })}: ${proofLanguageLabel(entry.language)}`;
       this.specLanguageHistory.appendChild(item);
     }
     this.renderCardStatus(this.specIcon, this.specBadge, 'success', spec.id);
@@ -894,6 +916,7 @@ export class ResultPanel implements ChartPanelView {
   private clearVerdictState(): void {
     clearAssuranceState(this.assuranceStrip);
     this.clearTypingCardState();
+    this.classMaterialsCard.clearState();
     delete this.poswCard.dataset.poswCheck;
     delete this.statusIcon.dataset.level;
     delete this.statusCard.dataset.filename;
@@ -1185,6 +1208,7 @@ export class ResultPanel implements ChartPanelView {
    *
    * Pure な関数として書いており、外部の DOM state には依存しない。
    * 渡される値は worker 由来で機械生成だが、念のため escapeHtml を通している。
+   * 見出しはページ見出し (h1) のすぐ下の段にする (カードの題は見出しではない。#1301)。
    */
   private buildAnchorDetailsHtml(
     report: NonNullable<ResultData['signedCheckpoint']>['report'],
@@ -1198,7 +1222,7 @@ export class ResultPanel implements ChartPanelView {
       const keyItems = report.keys.map((k) => this.buildKeyRowHtml(k)).join('');
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionKeys'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionKeys'))}</h2>
           <div class="anchoring-key-list">${keyItems}</div>
         </div>`
       );
@@ -1225,7 +1249,7 @@ export class ResultPanel implements ChartPanelView {
     }
     sections.push(
       `<div class="anchoring-detail-section">
-        <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionRange'))}</h4>
+        <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionRange'))}</h2>
         ${rangeRows.join('')}
       </div>`
     );
@@ -1241,7 +1265,7 @@ export class ResultPanel implements ChartPanelView {
       const verdictClass = temporal.postHocSuspected ? 'anchoring-verdict warning' : 'anchoring-verdict success';
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionTemporal'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionTemporal'))}</h2>
           ${this.detailRow(t('result.anchoringServerSpan'), `${serverSec}s (${temporal.serverSpanMs}ms)`)}
           ${this.detailRow(t('result.anchoringEventSpan'), `${eventSec}s (${Math.round(temporal.eventSpanMs)}ms)`)}
           ${this.detailRow(t('result.anchoringEventLead'), `${leadSec}s (${Math.round(temporal.maxEventLeadMs)}ms)`)}
@@ -1257,7 +1281,7 @@ export class ResultPanel implements ChartPanelView {
     if (report.failedEnvelopes.length === 0 && report.warningEnvelopes.length === 0) {
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionChecks'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionChecks'))}</h2>
           <p class="anchoring-detail-success">✓ ${escapeHtml(t('result.anchoringNoFailures'))} (${report.validCount}/${report.signedCount})</p>
         </div>`
       );
@@ -1281,7 +1305,7 @@ export class ResultPanel implements ChartPanelView {
         .join('');
       sections.push(
         `<div class="anchoring-detail-section">
-          <h4 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionFailures'))}</h4>
+          <h2 class="anchoring-detail-heading">${escapeHtml(t('result.anchoringSectionFailures'))}</h2>
           ${failures ? `<ul class="anchoring-failure-list">${failures}</ul>` : ''}
           ${warnings ? `<ul class="anchoring-warning-list">${warnings}</ul>` : ''}
         </div>`

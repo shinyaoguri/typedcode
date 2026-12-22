@@ -9,12 +9,24 @@
   color: var(--accent-success);
 }
 
+:root[data-theme="light"] .text-success {
+  color: #358538; /* #971: 文字のコントラスト 4.5:1 のため */
+}
+
 .text-warning {
   color: var(--accent-warning);
 }
 
+:root[data-theme="light"] .text-warning {
+  color: var(--badge-warning-text); /* #1301: 文字のコントラスト 4.5:1 のため */
+}
+
 .text-danger {
   color: var(--accent-danger);
+}
+
+:root[data-theme="dark"] .text-danger {
+  color: var(--badge-error-text); /* #1301: 文字のコントラスト 4.5:1 のため */
 }
 
 .text-primary {

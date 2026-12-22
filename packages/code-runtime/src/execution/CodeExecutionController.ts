@@ -48,7 +48,7 @@ export interface CodeExecutionControllerOptions {
 }
 
 /** 実行可能な言語 */
-export const EXECUTABLE_LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python'];
+export const EXECUTABLE_LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python', 'p5js'];
 
 /** コンパイル型言語 */
 const COMPILED_LANGUAGES = ['c', 'cpp'];
@@ -256,8 +256,8 @@ export interface ExecutionTarget {
    */
   args?: readonly string[];
   /**
-   * 入力ファイル (#992)。空の配列は「入力は無いが、生成物は回収する」で、省略すると従来の実行になる。C / C++ だけが
-   * 受け取る。run() の開始時に中身ごと複製して固定するので、実行中に一覧や中身を変えても、その run には効かない。
+   * 入力ファイル (#992)。空の配列は「入力は無いが、生成物は回収する」で、省略すると従来の実行になる。C / C++ と
+   * p5.js (#1296。読むだけ) が受け取る。run() の開始時に中身ごと複製して固定するので、実行中に一覧や中身を変えても、その run には効かない。
    * 実行の入力 (stdin・args と同じ扱い) で、proof には記録しない
    */
   inputFiles?: readonly ExecutionFile[];
@@ -304,6 +304,10 @@ export class CodeExecutionController {
   /** 今の run の番号。停止・終了で null。古い run はこれと比べて自分が今の run かを知る */
   private activeRunId: number | null = null;
   private callbacks: CodeExecutionCallbacks = {};
+  /** 今の run の言語と所有タブ */
+  private activeTarget: { language: string; ownerTabId: string | undefined } | null = null;
+  /** p5.js のスケッチの実行器 (#1295)。描画の場所を持つアプリだけが渡す */
+  private sketchExecutor: ILanguageExecutor | null = null;
   /** 実行を始めてよい言語かを判定する (#727。試験の許可言語)。null は制限なし */
   private languageGate: ((language: string) => boolean) | null = null;
   private readonly translate: ExecutionTranslate;
@@ -324,6 +328,14 @@ export class CodeExecutionController {
    */
   setLanguageGate(gate: ((language: string) => boolean) | null): void {
     this.languageGate = gate;
+  }
+
+  /**
+   * p5.js のスケッチの実行器 (`P5Executor`。アプリの描画の場所を持つ) を設定する (#1295)。
+   * 設定しないアプリ (`/author`) では p5.js を実行できない
+   */
+  setSketchExecutor(executor: ILanguageExecutor): void {
+    this.sketchExecutor = executor;
   }
 
   /**
@@ -348,6 +360,8 @@ export class CodeExecutionController {
         return getTypeScriptExecutor();
       case 'python':
         return getPythonExecutor();
+      case 'p5js':
+        return this.sketchExecutor;
       default:
         return null;
     }
@@ -372,6 +386,11 @@ export class CodeExecutionController {
    */
   get running(): boolean {
     return this.isRunning;
+  }
+
+  /** 実行中の run の言語と所有タブ (実行していなければ null) */
+  get runningTarget(): { readonly language: string; readonly ownerTabId: string | undefined } | null {
+    return this.isRunning ? this.activeTarget : null;
   }
 
   /**
@@ -426,6 +445,7 @@ export class CodeExecutionController {
     const programPassed = program && supportsProgramSources(target.language) ? program : undefined;
     const sources = programPassed && programSources(programPassed);
     this.currentExecutor = executor;
+    this.activeTarget = { language: target.language, ownerTabId };
     this.isRunning = true;
     this.callbacks.onRunStart?.(ownerTabId);
     this.callbacks.onClearErrors?.(ownerTabId);

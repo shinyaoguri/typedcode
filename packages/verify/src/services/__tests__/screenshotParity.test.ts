@@ -205,7 +205,6 @@ describe('loadFolderScreenshots', () => {
     const result = await loadFolderScreenshots(fakeRootHandle(null), new Set(['a'.repeat(64)]));
 
     expect(result.screenshots).toEqual([]);
-    expect(result.screenshotService).toBeUndefined();
   });
 
   it('survives a manifest without a screenshots field instead of silently dropping the folder', async () => {

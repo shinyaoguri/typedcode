@@ -138,7 +138,7 @@
 /* Event count */
 .seek-count {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary); /* #971: 文字のコントラスト 4.5:1 のため */
   min-width: 50px;
   text-align: center;
 }

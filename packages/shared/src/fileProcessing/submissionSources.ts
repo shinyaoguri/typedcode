@@ -38,6 +38,7 @@
  * - `uncheckable`: ZIP にソースがあるなら failure、無ければ warning
  */
 
+import { CLASS_OUTPUTS_DIR } from '../exam/classAttachments.js';
 import { isBinaryFile } from './languageDetection.js';
 import {
   compareProofNames,
@@ -210,10 +211,22 @@ export function isAppleDoubleFile(path: string, content: Uint8Array | string): b
   return (typeof head === 'string' ? head : String.fromCharCode(...head)) === APPLE_DOUBLE_MAGIC;
 }
 
+/** 証明の対象外の添付を入れるフォルダ。画像 (`screenshots/`) と、授業の生成物 (`outputs/`。ADR-0715 / #1258) */
+const ATTACHMENT_FOLDERS = ['screenshots', CLASS_OUTPUTS_DIR] as const;
+
+/**
+ * パスが添付のフォルダ (`screenshots/`・`outputs/`) の中か。フォルダはどの深さでもよい (提出物を 1 段のフォルダに入れ直して
+ * 圧縮した ZIP もある)。中のファイルはソースの候補にも、授業の一覧にもしない
+ */
+export function isInAttachmentFolder(path: string): boolean {
+  return ATTACHMENT_FOLDERS.some((folder) => path.startsWith(`${folder}/`) || path.includes(`/${folder}/`));
+}
+
 /**
  * ZIP のエントリ名が、ソースの候補か (= proof でも付属物でもないか)。`submissionEntryFilter` を通したものに使う。
  *
- * 除くもの: ディレクトリ、`screenshots/` 配下、`.json` (proof・`tab-switches.json` など)、README
+ * 除くもの: ディレクトリ、`screenshots/` と授業の生成物 `outputs/` (#1258) の配下 (`isInAttachmentFolder`)、`.json`
+ * (proof・`tab-switches.json`・授業の一覧 `attachments.json` など)、README
  * (`README.md` / `README.ja.md`。editor が同梱する)、問題文 (`<base>_problem.md` / `<base>_problem_<N>.md`。
  * 授業・課題で editor が同梱する証明の対象外の写し。#778。名前の規則は `exportNaming.ts`)、バイナリ、先頭がドットで
  * ソースの名前の形 (言語の拡張子で終わる) でないもの。
@@ -222,7 +235,7 @@ export function isAppleDoubleFile(path: string, content: Uint8Array | string): b
  */
 export function isSubmissionSourceEntry(path: string): boolean {
   if (path.endsWith('/')) return false;
-  if (path.startsWith('screenshots/') || path.includes('/screenshots/')) return false;
+  if (isInAttachmentFolder(path)) return false;
   const file = splitPath(path).file;
   if (file === '') return false;
   if (file.startsWith('.') && proofBaseCandidates(file).length === 0) return false;

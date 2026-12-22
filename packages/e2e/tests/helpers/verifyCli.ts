@@ -4,7 +4,14 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { CheckpointReceiptSummary, ProcessSummary, RecordedOperations, SebEvidence } from '@typedcode/shared';
+import type {
+  CheckpointReceiptSummary,
+  ClassAttachmentCheck,
+  CoverageIntervalSummary,
+  ProcessSummary,
+  RecordedOperations,
+  SebEvidence,
+} from '@typedcode/shared';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../../..');
@@ -56,6 +63,8 @@ export interface CliAnalysisEntry {
     };
     [k: string]: unknown;
   };
+  /** 署名 cp で区切った区間ごとの分析の材料 (#1019)。検査を実施していない proof には無い */
+  coverageIntervals?: CoverageIntervalSummary;
 }
 
 export interface CliResultWithAnalysis extends CliResult {
@@ -121,6 +130,8 @@ export interface CliResultEntry {
   monitoring?: { observation: MonitoringObservationValues };
   /** SEB の要件 (`--require-seb`) を立て、整合性が通った proof のときだけ付く (#1053。shared の `SebEvidence`) */
   seb?: SebEvidence;
+  /** `--class-package` を渡したときだけ付く、教材の一覧の照合 (#1258。shared の `checkClassAttachments`)。合否には効かない */
+  classMaterials?: Omit<ClassAttachmentCheck, 'proofPath'>;
 }
 
 export interface CliResultWithResult extends CliResult {

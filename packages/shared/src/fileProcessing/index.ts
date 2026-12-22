@@ -24,7 +24,7 @@ export {
 } from './languageDetection.js';
 
 // proof 由来の自己申告言語の入力検証 (#248)
-export { normalizeProofLanguage, UNKNOWN_LANGUAGE } from './proofLanguage.js';
+export { normalizeProofLanguage, proofLanguageLabel, UNKNOWN_LANGUAGE } from './proofLanguage.js';
 
 // ZIP 展開予算 (#234)
 export {
@@ -56,6 +56,7 @@ export {
   readSubmissionProofs,
   readSubmissionSources,
   readScreenshotArtifacts,
+  readClassAttachmentFiles,
 } from './parser.js';
 export type {
   ProofExtractionFailure,
@@ -83,6 +84,7 @@ export {
   submissionEntryFilter,
   isAppleDoubleFile,
   isSubmissionSourceEntry,
+  isInAttachmentFolder,
   submissionSeverity,
 } from './submissionSources.js';
 export type {

@@ -13,11 +13,10 @@ import type {
   Analyzer,
   AnalyzerStatus,
 } from './types.js';
-import type { ExportedProof, StoredEvent } from '../types/proof.js';
-import { hashedEditOf } from '../typingProof/structuralEdit.js';
-import { pickHashedEventFields } from '../verification.js';
+import type { ExportedProof } from '../types/proof.js';
 import { defaultAnalyzers } from './analyzers/index.js';
 import { summarizeAnalysisCoverage } from './coverage.js';
+import { projectHashedEvents } from './hashedEvents.js';
 
 /**
  * 分析器 1 つあたりの既定の期限 (ms, #301)。既定の分析器は 1 proof あたり ms オーダーで終わるので、
@@ -162,36 +161,11 @@ function collectOutcome(
   return { version, status: 'ok' };
 }
 
-/**
- * イベントを「ハッシュ対象フィールドだけ」に射影する (#328)。
- *
- * `description` / `insertLength` / `selectedText` などはハッシュに入らず、proof.json を書き換えても
- * チェーン検証が通ってしまう。分析器がそれを読むと、検証済みでも攻撃者が結果を左右できるので、
- * 入口で落として **分析器が署名対象の事実だけを見る** ことを構造で保証する。非ハッシュ対象の
- * フィールドは `null` にし (型は `StoredEvent` のまま)、`hash` はチェーン検証の出力としてそのまま残す。
- * `edit` は、hash の対象に入っている仕様 (typing-proof@2) のイベントのときだけ残す (`hashedEditOf`。#1143)。
- * 元の proof は変更しない。
- */
+/** proof のイベントを、ハッシュ対象のフィールドだけに射影したものに差し替える (#328)。元の proof は変更しない。 */
 function projectProofToHashedEvents(proof: ExportedProof): ExportedProof {
   const events = proof.proof?.events;
   if (!Array.isArray(events)) return proof;
-  const projected: StoredEvent[] = events.map((event) => {
-    const edit = hashedEditOf(event);
-    return {
-      ...pickHashedEventFields(event),
-      ...(edit && { edit }),
-      posw: event.posw,
-      hash: event.hash,
-      description: null,
-      isMultiLine: null,
-      deletedLength: null,
-      insertedText: null,
-      insertLength: null,
-      deleteDirection: null,
-      selectedText: null,
-    };
-  });
-  return { ...proof, proof: { ...proof.proof, events: projected } };
+  return { ...proof, proof: { ...proof.proof, events: projectHashedEvents(events) } };
 }
 
 /** `runAnalysis` の任意設定。 */

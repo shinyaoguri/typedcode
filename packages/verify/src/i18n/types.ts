@@ -493,6 +493,78 @@ export interface VerifyTranslationKeys {
     kindFocusBurst: string;
     kindExternalInput: string;
     kindUnverifiedInternalPaste: string;
+    // 再生して見る場所の候補 (#1019)。不正の判定に見える言い方をしない
+    intervals: {
+      title: string;
+      split: string;
+      unsplit: string;
+      candidatesNote: string;
+      noCandidates: string;
+      noInput: string;
+      failed: string;
+      rest: string;
+      noInputCount: string;
+      lackingSamplesCount: string;
+      unattributed: string;
+      jump: string;
+      events: string;
+      between: string;
+      checkpoint: string;
+      recordStart: string;
+      recordEnd: string;
+      deviceDuration: string;
+      otherEvidence: string;
+      lackingSamples: string;
+    };
+  };
+
+  // 授業の教材の照合 (ADR-0715 / #1258)。値の名前は shared の `ClassAttachmentCheck` のコードそのもの
+  classMaterials: {
+    title: string;
+    load: string;
+    howTo: string;
+    unavailable: string;
+    badgeNotCompared: string;
+    badgeUnavailable: string;
+    problem: string;
+    codes: {
+      match: string;
+      mismatch: string;
+      unlisted: string;
+      'problem-mismatch': string;
+      'not-applicable': string;
+      unidentified: string;
+    };
+    descriptions: {
+      match: string;
+      mismatch: string;
+      unlisted: string;
+      'problem-mismatch': string;
+      'not-applicable': string;
+      unidentified: string;
+    };
+    /** `unlisted` の理由 */
+    listings: {
+      'not-listed': string;
+      'no-list': string;
+      'invalid-list': string;
+    };
+    differences: {
+      missing: string;
+      extra: string;
+      changed: string;
+    };
+    outputs: string;
+    outputStatuses: {
+      none: string;
+      included: string;
+      omitted: string;
+    };
+    amount: string;
+    more: string;
+    omitted: string;
+    otherSource: string;
+    advisory: string;
   };
 
   // 署名チェックポイントを受け取った記録から読める時刻の範囲 (#1147)。「A の発行より後、B の発行より前」とだけ書き、理由は書かない
@@ -723,6 +795,8 @@ export interface VerifyTranslationKeys {
     folderSyncFailed: string;
     browserNotSupported: string;
     browserNotSupportedDesc: string;
+    classInvalidPackage: string;
+    classPackageNewerFormat: string;
     examInvalidPackage: string;
     examPackageNewerFormat: string;
     examPackageUnsupportedFormat: string;
@@ -731,8 +805,6 @@ export interface VerifyTranslationKeys {
     fileLoadFailed: string;
     zipEmpty: string;
     zipLoadFailed: string;
-    unsupportedFormat: string;
-    noEvents: string;
   };
 
   // Messages
