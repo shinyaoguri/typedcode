@@ -59,7 +59,7 @@ export type WorkspaceIssue =
    */
   | { kind: 'invalid-material'; problem: string; path?: string; reason: ClassMaterialIssueCode };
 
-/** 教材を実行に渡せる言語 (C / C++。code-runtime の `supportsInputFiles` と同じ) */
+/** 教材を実行に渡せる言語 (code-runtime の `supportsInputFiles` のうち、授業と試験で使える C / C++) */
 export const MATERIAL_LANGUAGES: readonly string[] = ['c', 'cpp'];
 
 export type ExamBundleBuildResult =

@@ -12,6 +12,7 @@ import { BaseExecutor } from '../base/BaseExecutor.js';
 import type {
   ExecutorConfig,
   ExecutionCallbacks,
+  ExecutionOptions,
   ExecutionResult,
   InitializationProgress,
   ParsedError,
@@ -42,7 +43,7 @@ export class JavaScriptExecutor extends BaseExecutor {
   /** 実行中の run (停止の対象)。run ごとに iframe と Worker が別なので、前の run と混ざらない */
   private currentRun: SandboxRun | null = null;
 
-  constructor(private readonly runner: SandboxRunner = new SandboxRunner()) {
+  constructor(protected readonly runner: SandboxRunner = new SandboxRunner()) {
     super();
   }
 
@@ -55,7 +56,7 @@ export class JavaScriptExecutor extends BaseExecutor {
     });
   }
 
-  async run(code: string, callbacks: ExecutionCallbacks): Promise<ExecutionResult> {
+  async run(code: string, callbacks: ExecutionCallbacks, options?: ExecutionOptions): Promise<ExecutionResult> {
     if (!this._initialized) {
       throw new Error('JavaScriptExecutor not initialized. Call initialize() first.');
     }
@@ -63,7 +64,7 @@ export class JavaScriptExecutor extends BaseExecutor {
     this.resetAbort();
     callbacks.onProgress?.(`Running ${this.config.name}...`);
 
-    const run = this.runner.start(code, { onStdout: callbacks.onStdout, onStderr: callbacks.onStderr });
+    const run = this.startSandbox(code, callbacks, options);
     this.currentRun = run;
     try {
       return toExecutionResult(await run.result);
@@ -71,6 +72,11 @@ export class JavaScriptExecutor extends BaseExecutor {
       // 停止 → 即再実行で、古い run の後始末が新しい run を消さないようにする
       if (this.currentRun === run) this.currentRun = null;
     }
+  }
+
+  /** run を 1 つ始める。JS / TS は指定 (`ExecutionOptions`) を受け取らない (p5.js の実行器が入力ファイルを渡す) */
+  protected startSandbox(code: string, callbacks: ExecutionCallbacks, _options?: ExecutionOptions): SandboxRun {
+    return this.runner.start(code, { onStdout: callbacks.onStdout, onStderr: callbacks.onStderr });
   }
 
   protected _onAbort(): void {

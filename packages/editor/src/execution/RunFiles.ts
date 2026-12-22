@@ -1,5 +1,5 @@
 /**
- * RunFiles - C / C++ の実行に渡す入力ファイルと、最後の実行が作った生成物 (#705)
+ * RunFiles - C / C++ と p5.js (#1296) の実行に渡す入力ファイルと、最後の実行が作った生成物 (#705)
  *
  * どちらもページの中のメモリにだけ持つ。IndexedDB・localStorage・sessionStorage・proof・export の ZIP・救出ファイルの
  * どれにも入れず、リロードで消える。入力は 1 組だけで、どのタブの実行にも同じものを渡す。生成物は最後の実行の
@@ -84,8 +84,8 @@ export class RunFiles {
   }
 
   /**
-   * この言語の実行に渡す入力。0 件でも空の配列を渡す (`output/` を用意して回収させるため)。C / C++ 以外では
-   * undefined (渡さない = 従来の実行)
+   * この言語の実行に渡す入力。0 件でも空の配列を渡す (`output/` を用意して回収させるため)。C / C++ と p5.js
+   * 以外では undefined (渡さない = 従来の実行)
    */
   inputFilesFor(language: string): readonly ExecutionFile[] | undefined {
     return supportsInputFiles(language) ? this.currentInputs : undefined;

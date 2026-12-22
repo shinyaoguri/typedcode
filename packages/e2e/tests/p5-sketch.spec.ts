@@ -1,8 +1,10 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, expect, type FrameLocator, type Page } from '@playwright/test';
-import { EditorApp, readAllProofEvents } from './helpers/app.js';
+import { EditorApp, listZipEntries, readAllProofEvents, readZipEntryText } from './helpers/app.js';
 import { loadExamFixture } from './helpers/examFixture.js';
+import { showTerminal } from './helpers/runArgs.js';
+import { type PickedFile, setRunFiles, textFile } from './helpers/runFiles.js';
 import { waitDialogOpen } from './helpers/scenario.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 import { proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
@@ -17,6 +19,8 @@ import { proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
  * - スケッチから親の DOM・保存領域・ネットワークに届かない
  * - 描画中の例外と Promise の拒否は `failure`、出力の上限は `error` で止まり、親の記録は続く
  * - p5 本体は p5.js を実行するまで取得しない
+ * - 自由利用の入力ファイル (#705) を、`loadImage` と `loadJSON` で名前から読める (#1296)。中身と名前は証明に入らない。
+ *   実行中に一覧を変えても効くのは次の実行からで、読めなければ名前と理由を出して `failure` で止まり、直せばまた動く
  *
  * 判定は状態契約 (`#drawing-panel[data-drawing-state]`・`#xterm-container[data-exec-*]`) と、スケッチ自身が出した
  * 英数字の行で行う。
@@ -395,6 +399,206 @@ test('描画中の例外・Promise の拒否・構文エラーは画面に出て
   expect(runs).toEqual([...cases.map((c) => c.outcome), 'error'].flatMap((outcome) => [STARTED, ended(outcome)]));
   const cli = runVerifyCli(zipPath, ['--mode', 'fast']);
   expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
+});
+
+const base64File = (name: string, content: string): PickedFile => ({
+  name,
+  bytes: new Uint8Array(Buffer.from(content, 'base64')),
+});
+/** 8×8 の 1 色の PNG */
+const ORANGE_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVQI12P8n8aAFTAxMAwlCQAcNAF1YIk3KQAAAABJRU5ErkJggg==';
+const GREEN_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFUlEQVQI12NkWOXCgA0wMeAAg1MCAL7YAP5cwlpMAAAAAElFTkSuQmCC';
+/** 4×4 の赤と青を 50 ms ごとに繰り返す GIF */
+const BLINKING_GIF =
+  'R0lGODlhBAAEAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABQAAACwAAAAABAAEAAACBISPCQUAIfkEAAUAAAAsAAAAAAQABACAAAD/AAAAAgSEjwkFADs=';
+
+/** ターミナルの幅で折り返した長い行も、空白を除いて比べる */
+async function expectMessage(page: Page, text: string): Promise<void> {
+  const packed = (value: string) => value.replace(/\s+/g, '');
+  await expect.poll(async () => packed(await terminalText(page)), { timeout: 30_000 }).toContain(packed(text));
+}
+
+function pixelAt(page: Page, x: number, y: number): Promise<number[]> {
+  return stage(page)
+    .locator('canvas')
+    .evaluate(
+      (canvas: HTMLCanvasElement, [x, y]) => [...canvas.getContext('2d')!.getImageData(x!, y!, 1, 1).data],
+      [x, y]
+    );
+}
+
+function canvasSize(page: Page): Promise<number[]> {
+  return stage(page)
+    .locator('canvas')
+    .evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]);
+}
+
+test('画像と JSON を名前で読んで 320×200 に描き、実行中に変えた一覧は次の実行から効き、素材は証明に入らない (#1296)', async ({
+  page,
+}) => {
+  // #706 の最小の動作確認例
+  const app = await openSketch(
+    page,
+    [
+      'let photo, settings;',
+      'function preload() {',
+      "  photo = loadImage('photo.png');",
+      "  settings = loadJSON('settings.json');",
+      '}',
+      'function setup() {',
+      '  pixelDensity(1);',
+      '  createCanvas(settings.width, settings.height);',
+      '}',
+      'function draw() {',
+      '  background(20, 100, 180);',
+      '  image(photo, 0, 0, 64, 64);',
+      '  circle(100 + frameCount % 180, 120, 24);',
+      '}',
+      '',
+    ].join('\n')
+  );
+  await showTerminal(page);
+  await setRunFiles(page, [
+    base64File('photo.png', ORANGE_PNG),
+    textFile('settings.json', '{"width":320,"height":200,"note":"marker-content"}'),
+    textFile('marker-name.json', '{}'),
+  ]);
+  await start(page, 1);
+  await expect.poll(() => pixelAt(page, 32, 32), { timeout: 30_000 }).toEqual([255, 102, 0, 255]);
+  expect(await canvasSize(page)).toEqual([320, 200]);
+  expect(await pixelAt(page, 310, 10)).toEqual([20, 100, 180, 255]);
+
+  await setRunFiles(page, [
+    base64File('photo.png', GREEN_PNG),
+    textFile('settings.json', '{"width":160,"height":120}'),
+  ]);
+  await page.waitForTimeout(500);
+  expect(await pixelAt(page, 32, 32), '動いている作品は変わらない').toEqual([255, 102, 0, 255]);
+  expect(await canvasSize(page)).toEqual([320, 200]);
+
+  await start(page, 2);
+  await expect.poll(() => pixelAt(page, 32, 32), { timeout: 30_000 }).toEqual([0, 170, 68, 255]);
+  expect(await canvasSize(page)).toEqual([160, 120]);
+  await page.locator('#stop-code-btn').click();
+  await expectOutcome(page, 2, 'aborted');
+
+  const { zipPath, runs } = await exportedRuns(app);
+  expect(runs).toEqual([STARTED, ended('aborted'), STARTED, ended('aborted')]);
+  const entries = await listZipEntries(zipPath);
+  const texts = await Promise.all(entries.map((name) => readZipEntryText(zipPath, name)));
+  const exported = [...entries, ...texts].join('\n');
+  expect(exported, 'ZIP を読めている').toContain("loadImage('photo.png')");
+  expect(exported).not.toMatch(/marker-(name|content)|iVBORw0KGgo/);
+  const events = [...(await readAllProofEvents(zipPath)).values()].flat();
+  const recorded = events.filter((e) => e.type === 'codeExecution').map((e) => Object.keys(e.data as object).sort());
+  expect(recorded.slice(0, 2)).toEqual([
+    ['filename', 'language', 'phase'],
+    ['elapsedMs', 'exitCode', 'filename', 'language', 'outcome', 'phase'],
+  ]);
+  const cli = runVerifyCli(zipPath, ['--mode', 'fast']);
+  expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
+});
+
+test('preload の外・コールバック・動く GIF・instance mode でも、素材を名前で読める (#1296)', async ({ page }) => {
+  await openSketch(
+    page,
+    [
+      'let blink, shades = new Set();',
+      'function setup() {',
+      '  pixelDensity(1);',
+      '  createCanvas(100, 100);',
+      '  console.log("SETUP");',
+      '  loadImage("photo.png", (img) => console.log("IMAGE" + img.width), () => console.log("WRONG"));',
+      '  loadJSON("settings.json", (data) => console.log("JSON" + data.n));',
+      '  blink = loadImage("blink.gif");',
+      '  loadImage("missing.png", () => console.log("WRONG"), (e) => console.log("HANDLED:" + e.message));',
+      '  new p5((p) => { let img; p.preload = () => { img = p.loadImage("photo.png"); }; p.setup = () => { p.noCanvas(); console.log("INSTANCE" + img.width); }; });',
+      '}',
+      'function draw() {',
+      '  image(blink, 0, 0);',
+      '  const [r, g, b] = get(1, 1);',
+      '  if (r === 255 || b === 255) shades.add(r + "-" + b);',
+      '  if (shades.size > 1 && blink) { console.log("BLINK" + [...shades].sort().join("/")); shades = new Set(); noLoop(); }',
+      '}',
+      '',
+    ].join('\n')
+  );
+  await showTerminal(page);
+  await setRunFiles(page, [
+    base64File('photo.png', ORANGE_PNG),
+    textFile('settings.json', '{"n":42}'),
+    base64File('blink.gif', BLINKING_GIF),
+  ]);
+  await start(page, 1);
+  for (const text of ['IMAGE8', 'JSON42', 'INSTANCE8', 'BLINK0-255/255-0']) await expectMessage(page, text);
+  await expectMessage(page, 'HANDLED:Cannot load "missing.png": there is no input file with this name');
+  const output = await terminalText(page);
+  expect(output.match(/SETUP/g)).toHaveLength(1);
+  expect(output).not.toContain('WRONG');
+  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-state', 'running');
+});
+
+test('無い素材・壊れた JSON・壊れた画像は名前と理由を出して failure、p5 の読込の失敗は error で止まり、直すとまた動く (#1296)', async ({
+  page,
+}) => {
+  const app = await openSketch(
+    page,
+    [
+      'let photo, settings;',
+      'function preload() {',
+      '  settings = loadJSON("settings.json");',
+      '  photo = loadImage("photo.img");',
+      '}',
+      'function setup() { console.log("SIZE" + photo.width + settings.n); }',
+      '',
+    ].join('\n')
+  );
+  await showTerminal(page);
+  const photo = base64File('photo.img', ORANGE_PNG);
+  const settings = textFile('settings.json', '{"n":7}');
+  const cases: { files: PickedFile[]; output: string }[] = [
+    {
+      files: [settings],
+      output: 'Error: Cannot load "photo.img": there is no input file with this name (at line 4, column 11)',
+    },
+    {
+      files: [photo, textFile('settings.json', '{"n":')],
+      output: 'Error: Cannot load "settings.json": it is not valid JSON (Unexpected end of JSON input) (at line 3',
+    },
+    {
+      files: [settings, textFile('photo.img', 'not an image')],
+      output: 'Error: Cannot load "photo.img": it is not an image that can be decoded (at line 4, column 11)',
+    },
+    {
+      // 展開は p5 が行う (名前の無い例外にしない)
+      files: [settings, textFile('photo.img', 'GIF89a broken')],
+      output: 'Error: Cannot load "photo.img": it is not an image that can be decoded (at line 4, column 11)',
+    },
+  ];
+  let run = 0;
+  for (const { files, output } of cases) {
+    await setRunFiles(page, files);
+    await start(page, ++run);
+    await expectOutcome(page, run, 'failure');
+    await expectMessage(page, output);
+    expect(await terminalText(page)).not.toContain('SIZE');
+  }
+
+  await setRunFiles(page, [settings, photo]);
+  await page.route('**/runner/p5/p5-*.min.js', (route) => route.abort());
+  await start(page, ++run);
+  await expectOutcome(page, run, 'error');
+  await expectMessage(page, 'Failed to load p5.js');
+  await page.unroute('**/runner/p5/p5-*.min.js');
+
+  await start(page, ++run);
+  await expectMessage(page, 'SIZE87');
+  await page.locator('#stop-code-btn').click();
+  await expectOutcome(page, run, 'aborted');
+  const { runs } = await exportedRuns(app);
+  expect(runs).toEqual([...cases.map(() => 'failure'), 'error', 'aborted'].flatMap((o) => [STARTED, ended(o)]));
 });
 
 test('復元した p5.js のタブを自由利用で実行できる', async ({ page }) => {

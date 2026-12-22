@@ -32,10 +32,13 @@ export interface ExecutionFile {
   bytes: Uint8Array;
 }
 
-/** 入力ファイル (#992) を渡せる言語 (C / C++)。ターミナルの実行も非対話の実行 (#1256) もこの言語に絞る */
-export const INPUT_FILES_LANGUAGES: readonly string[] = ['c', 'cpp'];
+/**
+ * 入力ファイル (#992) を渡せる言語。ターミナルの実行も非対話の実行 (#1256) もこの言語に絞る。C / C++ は作業ディレクトリの
+ * ファイルとして読み、生成物も返す。p5.js (#1296。自由利用だけ) は `loadImage` / `loadJSON` で読むだけで、生成物は無い
+ */
+export const INPUT_FILES_LANGUAGES: readonly string[] = ['c', 'cpp', 'p5js'];
 
-/** 言語が入力ファイルを受け取り、生成物を返せるか (#992) */
+/** 言語が入力ファイルを受け取れるか (#992) */
 export function supportsInputFiles(language: string): boolean {
   return INPUT_FILES_LANGUAGES.includes(language);
 }
