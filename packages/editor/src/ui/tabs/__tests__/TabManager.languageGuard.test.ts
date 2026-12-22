@@ -13,7 +13,7 @@ const monacoCalls = vi.hoisted(() => ({ setModelLanguage: [] as string[] }));
 
 vi.mock('monaco-editor', () => ({
   editor: {
-    createModel: (content: string) => ({ getValue: () => content }),
+    createModel: (content: string) => ({ getValue: () => content, dispose: () => {} }),
     setModelLanguage: (_model: unknown, language: string) => monacoCalls.setModelLanguage.push(language),
   },
 }));
@@ -134,7 +134,7 @@ describe('TabManager.setTabLanguage language guard (#727)', () => {
 
   it('refuses to change a C tab to html under the app guard outside an exam (#953)', async () => {
     const { tabManager, tab } = await setup();
-    const policy = createTabLanguagePolicy({ examMode: false, lookup: () => null });
+    const policy = createTabLanguagePolicy({ examMode: false, sketch: true, lookup: () => null });
     tabManager.setLanguageGuard((t, language) => canChangeTabLanguage(policy, t, language));
 
     const changed = tabManager.setTabLanguage(tab.id, 'html');
@@ -146,5 +146,40 @@ describe('TabManager.setTabLanguage language guard (#727)', () => {
     const { tabManager, tab } = await setup();
 
     expect(tabManager.setTabLanguage(tab.id, 'html')).toBe(true);
+  });
+});
+
+describe('TabManager with a p5.js tab (#1295)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('Worker', MockPoswWorker);
+    vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    vi.spyOn(TabManager.prototype, 'saveToStorage').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps p5js as the language of the tab and gives Monaco JavaScript', async () => {
+    const { tabManager, tab } = await setup();
+    tabManager.setTabLanguage(tab.id, 'p5js');
+    expect([tab.language, monacoCalls.setModelLanguage]).toEqual(['p5js', ['javascript']]);
+  });
+
+  it('reports a closing tab while the tab still exists, so that its run can be recorded', async () => {
+    const { tabManager, tab } = await setup();
+    const seen: [string, boolean][] = [];
+    tabManager.setOnTabClosing((id) => seen.push([id, tabManager.getTab(id) !== null]));
+    await tabManager.closeTab(tab.id);
+    expect(seen).toEqual([[tab.id, true]]);
+  });
+
+  it('reports every tab before closing all of them', async () => {
+    const { tabManager, tab } = await setup();
+    const seen: [string, boolean][] = [];
+    tabManager.setOnTabClosing((id) => seen.push([id, tabManager.getTab(id) !== null]));
+    await tabManager.closeAllTabs();
+    expect(seen).toEqual([[tab.id, true]]);
   });
 });

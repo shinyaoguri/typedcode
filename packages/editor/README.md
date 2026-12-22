@@ -5,7 +5,7 @@
 ## 機能
 
 - **マルチタブ編集**: タブごとに独立した証明チェーン、タブ切替も追跡
-- **対応言語**: C, C++, Python, JavaScript, TypeScript
+- **対応言語**: C, C++, Python, JavaScript, TypeScript, p5.js (自由利用だけ)
 - **テーマ**: ライト/ダークモード (システム設定の自動検出)
 - **イベント追跡**: キーストローク・カーソル・ペースト/ドロップ・ウィンドウ・フォーカス・可視性などを記録 (一覧は [`@typedcode/shared` の `events.ts`](../shared/src/types/events.ts))
 - **PoSW**: 反復シーケンシャルハッシュを Web Worker で計算 (反復数は `POSW_ITERATIONS` 固定)
@@ -36,6 +36,21 @@ Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記�
 | Python | Pyodide | CPython を WebAssembly にしたもの。jsdelivr から読み込む |
 | JavaScript | ネイティブ | ブラウザ eval + console キャプチャ |
 | TypeScript | Monaco 同梱の TypeScript worker (`getEmitOutput`。型チェックなし) | JS にトランスパイルしてから JavaScript と同じ sandbox で実行 |
+| p5.js | p5.js 1.11.10 | 自由利用だけ。ターミナルの隣に描画する (下の「p5.js のスケッチ」) |
+
+### p5.js のスケッチ (自由利用だけ)
+
+言語の一覧で「p5.js」を選び、`setup()` と `draw()` を書いて実行すると、ターミナルの隣に描画します (#1295)。`sketch.js` にあたるコードだけを書けばよく、HTML は要りません。授業・課題・試験と、Safe Exam Browser の中では選べません。
+
+- **止めるまで動き続けます**。時間の上限はありません。「停止」のほか、描画かターミナルのパネルを閉じる・言語を変える・タブを閉じると止まります。動いている間に実行すると、前の描画を止めて最初から始めます
+- **キー入力は、描画を 1 度クリックしてから**スケッチに届きます。クリックするとエディタからフォーカスが外れるので、記録にはフォーカスの移動が残ります
+- `console.log` の出力とエラーはターミナルに出ます。捕まえていない例外と Promise の拒否は、描画の途中でも行番号と一緒に出し、そこで止まります。出力の上限は JavaScript と同じです
+- **できないこと**: 画像・音・フォントなどの素材の読み込み (`loadImage` など)、`save()` / `saveCanvas()` での保存、外部との通信。WebGL と音は対象にしていません
+- **同期の無限ループ** (`for (;;) {}` など) の最中も、編集・保存・停止ができます。これはブラウザが描画を別のプロセスで動かすことに頼っていて、確かめてあるのはデスクトップの Chromium 系のブラウザです (Google Chrome 159・macOS。自動テストは Playwright の Chromium)。メモリの少ない端末などでブラウザがプロセスを分けないと、無限ループの間はエディタも止まります
+- ファイル名の拡張子は `.js` です。`.js` のファイルを読み込んだときの言語は、今までどおり JavaScript です
+- **証明 (proof) には、実行の開始と終わり方を 1 件ずつ記録します**。止めた・やり直した・閉じたは `aborted`、例外は `failure`、起動できなかったときと出力の上限は `error` です。描画の内容とフレームは記録しません
+
+**p5.js について**: 配信物には [p5.js](https://p5js.org/) 1.11.10 (npm の `p5`) を、変更を加えずに独立したファイルとして含めています。ライセンスは LGPL-2.1 で、全文 (`/runner/p5/p5-license.txt`) と、ソースの在処 (`/runner/p5/p5-notice.txt`。<https://github.com/processing/p5.js/tree/v1.11.10>) を一緒に配っています。
 
 ### プログラムの引数 (C / C++)
 

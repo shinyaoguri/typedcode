@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
+import { P5_RUNNER_CSP, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../../code-runtime/src/origins.js';
 import { parseCsp } from '../../editor/src/config/deliveryHeaders.js';
 import { CHECKPOINT_PUBLIC_KEYS } from '../../shared/src/checkpointKeys/registry.js';
 import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
@@ -204,6 +204,7 @@ test('deployed: runner のページと Wasmer の worker が、それぞれの C
     ['/runner/js/', SANDBOX_RUNNER_CSP],
     [`/runner/js/${runnerScript}`, SANDBOX_RUNNER_CSP],
     ['/runner/python/', PYTHON_RUNNER_CSP],
+    ['/runner/p5/', P5_RUNNER_CSP],
   ] as const) {
     expect(await cspValues(request, path), path).toEqual([expected]);
   }
@@ -231,6 +232,7 @@ test('deployed: SEB 用の入口の文書と共有の部品だけが COEP requir
     ['/seb/casual', 'require-corp', undefined],
     ['/runner/js/', 'require-corp', 'cross-origin'],
     ['/runner/python/', 'require-corp', 'cross-origin'],
+    ['/runner/p5/', 'require-corp', 'cross-origin'],
     [clangWorker, 'require-corp', 'cross-origin'],
   ] as const) {
     const response = await request.get(path);

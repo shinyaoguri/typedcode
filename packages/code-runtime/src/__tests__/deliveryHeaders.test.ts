@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { codeRuntimeHeaderRules, wasmRuntimeCspDirectives } from '../deliveryHeaders.js';
-import { PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../origins.js';
+import { P5_RUNNER_CSP, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../origins.js';
 
 const CSP = 'Content-Security-Policy';
 const APP_CSP = [
@@ -18,23 +18,29 @@ const APP_CSP = [
 describe('codeRuntimeHeaderRules', () => {
   it('detaches the app CSP before setting the runner CSP on each runner page directory', () => {
     const rules = codeRuntimeHeaderRules({ assetsDir: 'assets', appCsp: APP_CSP });
-    expect(rules.slice(0, 2)).toEqual([
+    expect(rules.slice(0, 3)).toEqual([
       { path: '/runner/js/*', detach: [CSP], headers: { [CSP]: SANDBOX_RUNNER_CSP } },
       { path: '/runner/python/*', detach: [CSP], headers: { [CSP]: PYTHON_RUNNER_CSP } },
+      { path: '/runner/p5/*', detach: [CSP], headers: { [CSP]: P5_RUNNER_CSP } },
     ]);
   });
 
   it("puts the Wasmer worker rule under the app's assetsDir with the app CSP plus 'unsafe-eval'", () => {
     const rules = codeRuntimeHeaderRules({ assetsDir: 'assets', appCsp: APP_CSP });
-    expect(rules.map((rule) => rule.path)).toEqual(['/runner/js/*', '/runner/python/*', '/assets/wasm-runtime/*']);
-    expect(rules[2]).toEqual({
+    expect(rules.map((rule) => rule.path)).toEqual([
+      '/runner/js/*',
+      '/runner/python/*',
+      '/runner/p5/*',
+      '/assets/wasm-runtime/*',
+    ]);
+    expect(rules[3]).toEqual({
       path: '/assets/wasm-runtime/*',
       detach: [CSP],
       headers: {
         [CSP]: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'unsafe-eval'; connect-src 'self'",
       },
     });
-    expect(codeRuntimeHeaderRules({ assetsDir: 'x/y', appCsp: APP_CSP })[2]?.path).toBe('/x/y/wasm-runtime/*');
+    expect(codeRuntimeHeaderRules({ assetsDir: 'x/y', appCsp: APP_CSP })[3]?.path).toBe('/x/y/wasm-runtime/*');
   });
 
   it('refuses an assetsDir that would not form a single path pattern', () => {
