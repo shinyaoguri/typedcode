@@ -34,6 +34,27 @@ describe('parseSandboxMessage', () => {
     expect(parseSandboxMessage({ type: 'stdout', text: 'late' }, RUN)).toBeNull();
   });
 
+  it('accepts the image messages and the known notice of the p5.js runner, and drops them in any other form (#1297)', () => {
+    const image = { type: 'image', saveId: 1, width: 2, height: 3, bytes: new ArrayBuffer(4) };
+    const failed = { type: 'image-failed', saveId: 1, reason: 'no-canvas' };
+    const notice = { type: 'notice', notice: 'save-unsupported' };
+    for (const message of [image, failed, notice]) {
+      expect(parseSandboxMessage({ ...message, runId: RUN }, RUN)).toEqual(message);
+      expect(parseSandboxMessage({ ...message, runId: 'run-0' }, RUN)).toBeNull();
+    }
+    for (const wrong of [
+      { ...image, saveId: '1' },
+      { ...image, width: '2' },
+      { ...image, height: undefined },
+      { ...image, bytes: 'data:image/png' },
+      { ...failed, saveId: undefined },
+      { ...failed, reason: 'other' },
+      { ...notice, notice: 'free text' },
+    ]) {
+      expect(parseSandboxMessage({ ...wrong, runId: RUN }, RUN), JSON.stringify(wrong)).toBeNull();
+    }
+  });
+
   it('drops messages whose fields have the wrong type', () => {
     expect(parseSandboxMessage({ type: 'stdout', runId: RUN, text: 42 }, RUN)).toBeNull();
     expect(parseSandboxMessage({ type: 'done', runId: RUN, outcome: 'aborted', exitCode: 0 }, RUN)).toBeNull();

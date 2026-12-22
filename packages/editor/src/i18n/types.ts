@@ -502,6 +502,16 @@ export interface TranslationKeys {
     closeDrawing: string;
   };
 
+  // p5.js の canvas の保存 (#1297)
+  drawing: {
+    saveImage: string;
+    noCanvas: string;
+    saveTimeout: string;
+    saveFailed: string;
+    /** `save()` か `saveCanvas()` を呼んだときに、ターミナルに 1 回だけ出す案内 */
+    saveUnsupported: string;
+  };
+
   // Log viewer
   logViewer: {
     title: string;

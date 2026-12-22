@@ -6,6 +6,7 @@ import { loadExamFixture } from './helpers/examFixture.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { type PickedFile, setRunFiles, textFile } from './helpers/runFiles.js';
 import { waitDialogOpen } from './helpers/scenario.js';
+import { ORANGE_PNG, SAVE_IMAGE_BUTTON, saveSketchImage } from './helpers/sketchImage.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 import { proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
 
@@ -21,6 +22,8 @@ import { proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
  * - p5 本体は p5.js を実行するまで取得しない
  * - 自由利用の入力ファイル (#705) を、`loadImage` と `loadJSON` で名前から読める (#1296)。中身と名前は証明に入らない。
  *   実行中に一覧を変えても効くのは次の実行からで、読めなければ名前と理由を出して `failure` で止まり、直せばまた動く
+ * - 「画像を保存」で canvas の PNG が取れ (寸法は実際の画素)、`saveCanvas()` と `save()` は案内を 1 回だけ出して続く。無限ループで
+ *   返事が来なければ期限で諦め、スケッチは止めない (#1297)
  *
  * 判定は状態契約 (`#drawing-panel[data-drawing-state]`・`#xterm-container[data-exec-*]`) と、スケッチ自身が出した
  * 英数字の行で行う。
@@ -262,11 +265,16 @@ test('停止・描画を閉じる・パネルを閉じる・言語の変更・�
   await expect.poll(async () => (await storedRuns(page, sketchTab.id)).slice(-2)).toEqual(['start', 'aborted']);
 });
 
-test('同期の無限ループの最中も編集・保存・停止ができ、止めた後にすぐ再実行できる', async ({ page }) => {
+test('同期の無限ループの最中も編集・保存・停止ができ、画像の保存は期限で諦め、止めた後にすぐ再実行できる', async ({
+  page,
+}) => {
   const app = await openSketch(
     page,
     'function setup() { createCanvas(100, 100); setTimeout(() => { for (;;) {} }, 500); }\nfunction draw() {}\n'
   );
+  await page.evaluate(() => {
+    (window as unknown as { __tcExecLimits?: unknown }).__tcExecLimits = { imageTimeoutMs: 1_500 };
+  });
   await start(page, 1);
   await expect(stage(page).locator('canvas')).toBeVisible();
   await page.waitForTimeout(1_500);
@@ -276,6 +284,12 @@ test('同期の無限ループの最中も編集・保存・停止ができ、�
   await withWatchdog('the edit is recorded and saved', 20_000, async () => {
     await expect.poll(() => app.eventCount(), { timeout: 10_000 }).toBeGreaterThan(before);
     await app.waitForSynced();
+  });
+  await withWatchdog('give up on the image', 10_000, async () => {
+    await page.locator(SAVE_IMAGE_BUTTON).click();
+    await expect(page.locator(SAVE_IMAGE_BUTTON)).toHaveAttribute('data-save-state', 'saving');
+    await expect(page.locator('#block-notification')).toHaveAttribute('data-notice', 'sketch-image-failed');
+    await expect(page.locator(SAVE_IMAGE_BUTTON)).toHaveAttribute('data-save-state', 'idle');
   });
   await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-state', 'running');
   await withWatchdog('stop the loop', 10_000, () => page.locator('#stop-code-btn').click());
@@ -405,9 +419,7 @@ const base64File = (name: string, content: string): PickedFile => ({
   name,
   bytes: new Uint8Array(Buffer.from(content, 'base64')),
 });
-/** 8×8 の 1 色の PNG */
-const ORANGE_PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVQI12P8n8aAFTAxMAwlCQAcNAF1YIk3KQAAAABJRU5ErkJggg==';
+/** 8×8 の緑の PNG (橙は `helpers/sketchImage.ts`) */
 const GREEN_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFUlEQVQI12NkWOXCgA0wMeAAg1MCAL7YAP5cwlpMAAAAAElFTkSuQmCC';
 /** 4×4 の赤と青を 50 ms ごとに繰り返す GIF */
@@ -599,6 +611,83 @@ test('無い素材・壊れた JSON・壊れた画像は名前と理由を出し
   await expectOutcome(page, run, 'aborted');
   const { runs } = await exportedRuns(app);
   expect(runs).toEqual([...cases.map(() => 'failure'), 'error', 'aborted'].flatMap((o) => [STARTED, ended(o)]));
+});
+
+test('「画像を保存」で canvas の PNG が実際の画素の寸法で取れ、saveCanvas() は案内を 1 回だけ出して描画が続き、画像は証明に入らない (#1297)', async ({
+  page,
+}) => {
+  const downloads: string[] = [];
+  page.on('download', (download) => downloads.push(download.suggestedFilename()));
+  const app = await openSketch(
+    page,
+    [
+      'let photo, settings;',
+      "function preload() { photo = loadImage('photo.png'); settings = loadJSON('settings.json'); }",
+      'function setup() { pixelDensity(1); createCanvas(settings.width, settings.height); }',
+      'function draw() {',
+      '  background(20, 100, 180);',
+      '  image(photo, 0, 0, 64, 64);',
+      '  if (frameCount % 5 === 0) { saveCanvas("mine", "png"); save("mine.png"); }',
+      '  if (frameCount === 30) console.log("FRAME30");',
+      '}',
+      '',
+    ].join('\n')
+  );
+  await expect(page.locator(SAVE_IMAGE_BUTTON)).toBeDisabled();
+  await showTerminal(page);
+  await setRunFiles(page, [
+    base64File('photo.png', ORANGE_PNG),
+    textFile('settings.json', '{"width":320,"height":200}'),
+  ]);
+  await start(page, 1);
+  await expectOutput(page, 'FRAME30');
+  expect((await terminalText(page)).match(/saveCanvas\(\)/g), '案内は 1 回だけ').toHaveLength(1);
+  expect(
+    await saveSketchImage(page, [
+      [32, 32],
+      [310, 10],
+    ])
+  ).toEqual({
+    name: 'Untitled-1.png',
+    size: [320, 200],
+    pixels: [
+      [255, 102, 0, 255],
+      [20, 100, 180, 255],
+    ],
+  });
+  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-state', 'running');
+
+  // instance mode の canvas。画素密度が 2 なら縦横が 2 倍になる
+  await replaceCode(
+    app,
+    'new p5((p) => { p.setup = () => { p.pixelDensity(2); p.createCanvas(50, 40); p.background(10, 20, 30); console.log("INSTANCE"); }; });\n'
+  );
+  await start(page, 2);
+  await expectOutput(page, 'INSTANCE');
+  expect(await saveSketchImage(page, [[99, 79]])).toEqual({
+    name: 'Untitled-1.png',
+    size: [100, 80],
+    pixels: [[10, 20, 30, 255]],
+  });
+
+  // canvas の無いコードでは、保存せずに知らせて続ける
+  await replaceCode(app, 'console.log("NOCANVAS");\n');
+  await start(page, 3);
+  await expectOutput(page, 'NOCANVAS');
+  await page.locator(SAVE_IMAGE_BUTTON).click();
+  await expect(page.locator('#block-notification')).toHaveAttribute('data-notice', 'sketch-image-failed');
+  await expect(page.locator(TERMINAL)).toHaveAttribute('data-exec-state', 'running');
+  await page.locator('#stop-code-btn').click();
+  await expectOutcome(page, 3, 'aborted');
+  expect(downloads, 'saveCanvas() は何も保存しない').toEqual(['Untitled-1.png', 'Untitled-1.png']);
+
+  const { zipPath, runs } = await exportedRuns(app);
+  expect(runs).toEqual([1, 2, 3].flatMap(() => [STARTED, ended('aborted')]));
+  const entries = await listZipEntries(zipPath);
+  const texts = await Promise.all(entries.map((name) => readZipEntryText(zipPath, name)));
+  expect([...entries, ...texts].join('\n')).not.toMatch(/Untitled-1\.png|iVBORw0KGgo|\x89PNG/);
+  const cli = runVerifyCli(zipPath, ['--mode', 'fast']);
+  expect(cli.passed, cli.stdout + cli.stderr).toBe(true);
 });
 
 test('復元した p5.js のタブを自由利用で実行できる', async ({ page }) => {

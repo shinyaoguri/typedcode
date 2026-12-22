@@ -468,6 +468,16 @@ export const ja: TranslationKeys = {
     closeDrawing: '停止して描画を閉じる',
   },
 
+  drawing: {
+    saveImage: '画像を保存',
+    noCanvas: '保存できる絵がまだありません。スケッチが描き始めてから「画像を保存」を押してください。',
+    saveTimeout:
+      '画像を保存できませんでした。スケッチが応答しません。終わらない繰り返しがないか確かめてください。スケッチは動いたままです。',
+    saveFailed: '画像を保存できませんでした。canvas が大きすぎないか確かめてください。スケッチは動いたままです。',
+    saveUnsupported:
+      '$ save() と saveCanvas() ではファイルを保存できません。描いた絵は、描画の上の「画像を保存」ボタンで保存できます。',
+  },
+
   logViewer: {
     title: 'TypedCode 操作ログ',
     typeLabel: 'タイプ',

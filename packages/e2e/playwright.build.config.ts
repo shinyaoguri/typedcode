@@ -13,7 +13,7 @@ import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIE
  * `E2E_VERIFY_PREVIEW_PORT` (既定 4174)、author は `E2E_AUTHOR_PREVIEW_PORT` (既定 4175)。互いの origin はビルドに渡す
  * (editor は `VITE_VERIFY_URL` と `VITE_AUTHOR_URL`、author は `VITE_VERIFY_URL`、verify は `VITE_EDITOR_URL`) ので、
  * editor の「証明を検証」のリンクと旧入口 `/verify`・`/author`・`/author.html` の 302 はそれぞれの preview を指す。
- * 走らせるのは `tests/production-build.spec.ts` だけ。
+ * 走らせるのは `tests/production-build.spec.ts` と、名前が `.production-build.spec.ts` で終わる spec だけ。
  *
  * 実行: npm run test:build -w @typedcode/e2e
  *

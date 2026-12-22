@@ -42,7 +42,7 @@ bench/                   # @bench の spec の出力 (JSON)。gitignore 済み
 - **タグ** (テストのタイトルに書く): `@nightly` は毎晩だけ (`NIGHTLY=1` のときだけ含める)、`@shots` は証跡の撮影だけ (`SHOTS=1`)、`@bench` は測定だけ (`BENCH=1`)。どれも通常の実行と CI のシャードからは `playwright.config.ts` / `playwright.build.config.ts` の grepInvert で外れる
 - **`*.shots.spec.ts`**: 撮影 spec (何も assert しない) を増やすときの名前。require-tests がテストに数えない命名で、タイトルに `@shots` を付ける (今あるのは `shots.spec.ts`)
 - **`*.bench.spec.ts`**: 測定の spec (assert なし)。タイトルに `@bench` を付け、`npm run bench:*` で 1 worker で走らせる
-- **別の config だけで走る spec**: `production-build.spec.ts` (本番ビルド) と `deployed.spec.ts` (デプロイ済みの staging) は、既定の config が testIgnore で外し、それぞれ `playwright.build.config.ts` と `playwright.deployed.config.ts` が走らせる。`seb-webkit.spec.ts` は project `webkit-seb` (`WEBKIT=1`) だけで走る
+- **別の config だけで走る spec**: `production-build.spec.ts` (本番ビルド。ブラウザを変えるなどで別ファイルにするものは `<名前>.production-build.spec.ts`) と `deployed.spec.ts` (デプロイ済みの staging) は、既定の config が testIgnore で外し、それぞれ `playwright.build.config.ts` と `playwright.deployed.config.ts` が走らせる。`seb-webkit.spec.ts` は project `webkit-seb` (`WEBKIT=1`) だけで走る
 
 ## 設定ファイル
 

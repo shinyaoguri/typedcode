@@ -470,6 +470,16 @@ export const en: TranslationKeys = {
     closeDrawing: 'Stop and close the drawing',
   },
 
+  drawing: {
+    saveImage: 'Save image',
+    noCanvas: 'There is no drawing to save yet. Press "Save image" after the sketch has started to draw.',
+    saveTimeout:
+      'The image could not be saved because the sketch did not respond. Check that it has no endless loop. The sketch is still running.',
+    saveFailed: 'The image could not be saved. Check that the canvas is not too large. The sketch is still running.',
+    saveUnsupported:
+      '$ save() and saveCanvas() cannot save files here. To save the drawing, use the "Save image" button above it.',
+  },
+
   logViewer: {
     title: 'TypedCode Operation Log',
     typeLabel: 'Type',

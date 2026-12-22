@@ -19,6 +19,7 @@ import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.
 import { showTerminal } from './helpers/runArgs.js';
 import { readRunOutputs, setRunFiles, textFile } from './helpers/runFiles.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
+import { ORANGE_PNG, saveSketchImage } from './helpers/sketchImage.js';
 import { expectWebCliParity, proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
 import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
 
@@ -670,6 +671,48 @@ test('production build: p5.js のスケッチが描画でき、配信する p5 �
   await expect.poll(() => cspViolations.join('\n')).toMatch(/frame-src/);
   expect(cspViolations.filter((text) => !/frame-src/.test(text))).toEqual([]);
   cspViolations = [];
+});
+
+/**
+ * p5.js の素材と画像の保存 (#1297)。本番の CSP・COEP の下で、画像と JSON の読込・描画・PNG の保存・停止が通ること (違反 0 件は
+ * afterEach が見る)。
+ */
+test('production build: p5.js のスケッチが画像と JSON を読んで描き、「画像を保存」で PNG が取れ、停止できる (#1297)', async ({
+  page,
+}) => {
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('p5js');
+  await app.focusEditor();
+  await page.keyboard.type(
+    'let photo, settings; ' +
+      'function preload() { photo = loadImage("photo.png"); settings = loadJSON("settings.json"); } ' +
+      'function setup() { pixelDensity(1); createCanvas(settings.width, settings.height); } ' +
+      'function draw() { background(20, 100, 180); image(photo, 0, 0, 64, 64); if (frameCount === 9) console.log("p5-" + 6 * 7); }'
+  );
+  await showTerminal(page);
+  await setRunFiles(page, [
+    { name: 'photo.png', bytes: new Uint8Array(Buffer.from(ORANGE_PNG, 'base64')) },
+    textFile('settings.json', '{"width":320,"height":200}'),
+  ]);
+  await page.locator('#run-code-btn').click();
+  await expect.poll(() => terminalText(page), { timeout: 30_000 }).toContain('p5-42');
+  expect(
+    await saveSketchImage(page, [
+      [32, 32],
+      [310, 10],
+    ])
+  ).toEqual({
+    name: 'Untitled-1.png',
+    size: [320, 200],
+    pixels: [
+      [255, 102, 0, 255],
+      [20, 100, 180, 255],
+    ],
+  });
+  await page.locator('#stop-code-btn').click();
+  await expect(page.locator('#xterm-container')).toHaveAttribute('data-exec-outcome', 'aborted');
+  await expect(page.locator('iframe[data-code-runner]')).toHaveCount(0);
 });
 
 /**

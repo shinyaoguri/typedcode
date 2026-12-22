@@ -41,7 +41,7 @@ export class JavaScriptExecutor extends BaseExecutor {
   };
 
   /** 実行中の run (停止の対象)。run ごとに iframe と Worker が別なので、前の run と混ざらない */
-  private currentRun: SandboxRun | null = null;
+  protected currentRun: SandboxRun | null = null;
 
   constructor(protected readonly runner: SandboxRunner = new SandboxRunner()) {
     super();

@@ -68,6 +68,21 @@ describe('P5Executor', () => {
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
   });
 
+  it('has an image to give only while a sketch runs (#1297)', async () => {
+    const s = stage();
+    const executor = new P5Executor(s.api);
+    await executor.initialize();
+    expect(await executor.saveImage()).toEqual({ ok: false, reason: 'ended' });
+    const running = executor.run('CODE', callbacks);
+    expect(await executor.saveImage(), 'the runner page has not loaded yet').toEqual({
+      ok: false,
+      reason: 'no-canvas',
+    });
+    executor.abort();
+    await running;
+    expect(await executor.saveImage()).toEqual({ ok: false, reason: 'ended' });
+  });
+
   it('hands the input files to the runner with their names in the composed form (#1296)', async () => {
     const s = stage();
     const start = vi.spyOn(SandboxRunner.prototype, 'start');

@@ -24,7 +24,13 @@ import type { CodeExecutionOutcome } from '@typedcode/shared';
 import { runnerPageUrl } from '../../deliveryPaths.js';
 import type { ExecutionFile } from '../files/executionFiles.js';
 import { type ExecutionLimits, getExecutionLimits } from './limits.js';
-import { parseSandboxMessage, type SandboxRunRequest } from './protocol.js';
+import {
+  parseSandboxMessage,
+  type SandboxNotice,
+  type SandboxRunRequest,
+  type SandboxSaveImageRequest,
+} from './protocol.js';
+import { isSavableImage, type SavedImageResult } from './savedImage.js';
 
 /** postMessage を受けられる相手 (iframe の contentWindow) */
 export interface SandboxTarget {
@@ -56,6 +62,8 @@ export interface SandboxHost {
 export interface SandboxCallbacks {
   onStdout: (text: string) => void;
   onStderr: (text: string) => void;
+  /** p5.js の runner からの知らせ (#1297) */
+  onNotice?: (notice: SandboxNotice) => void;
 }
 
 /** sandbox が返す結果の outcome (ADR-0021 の outcome そのもの) */
@@ -75,6 +83,11 @@ export interface SandboxRun {
   readonly result: Promise<SandboxResult>;
   /** 実行を止める (iframe を除去して `aborted` で確定する)。終わった run には何もしない */
   abort(): void;
+  /**
+   * 描いている canvas の PNG を runner に頼む (p5.js だけが答える。#1297)。reject しない。頼めるのは 1 つずつで、返事を待つ
+   * 間にもう一度呼ぶと同じ結果を返す。期限までに返らなければ諦め、run は止めない
+   */
+  saveImage(): Promise<SavedImageResult>;
 }
 
 /**
@@ -163,6 +176,8 @@ export class SandboxRunner {
     let stdout = '';
     let stderr = '';
     let received = 0;
+    let saveSeq = 0;
+    let pendingSave: { id: number; result: Promise<SavedImageResult>; settle(r: SavedImageResult): void } | null = null;
 
     let resolveResult!: (r: SandboxResult) => void;
     const result = new Promise<SandboxResult>((resolve) => {
@@ -186,6 +201,7 @@ export class SandboxRunner {
       host.removeMessageListener(onMessage);
       if (readyTimer !== null) host.clearTimeout(readyTimer);
       if (timeoutTimer !== null) host.clearTimeout(timeoutTimer);
+      pendingSave?.settle({ ok: false, reason: 'ended' });
       try {
         frame?.remove();
       } catch (removeError) {
@@ -210,6 +226,28 @@ export class SandboxRunner {
         write('stderr', outputLimitNotice(budget));
         finish('error', null, 'Output limit exceeded');
       }
+    };
+
+    const saveImage = (): Promise<SavedImageResult> => {
+      if (pendingSave) return pendingSave.result;
+      if (settled) return Promise.resolve({ ok: false, reason: 'ended' });
+      const target = frame?.contentWindow;
+      if (!ready || !target) return Promise.resolve({ ok: false, reason: 'no-canvas' });
+      const id = ++saveSeq;
+      let resolveSave!: (r: SavedImageResult) => void;
+      const saved = new Promise<SavedImageResult>((resolve) => {
+        resolveSave = resolve;
+      });
+      const settle = (r: SavedImageResult): void => {
+        pendingSave = null;
+        host.clearTimeout(timer);
+        resolveSave(r);
+      };
+      const timer = host.setTimeout(() => settle({ ok: false, reason: 'timeout' }), limits.imageTimeoutMs);
+      pendingSave = { id, result: saved, settle };
+      const request: SandboxSaveImageRequest = { type: 'save-image', saveId: id };
+      target.postMessage(request, '*');
+      return saved;
     };
 
     const onMessage = (e: SandboxMessageEventLike): void => {
@@ -244,6 +282,17 @@ export class SandboxRunner {
         case 'fatal':
           fail(msg.message);
           return;
+        case 'image':
+          // 待っていない画像 (期限で諦めた後のもの・頼んでいないもの) は捨てる
+          if (pendingSave?.id !== msg.saveId) return;
+          pendingSave.settle(isSavableImage(msg) ? { ok: true, bytes: msg.bytes } : { ok: false, reason: 'invalid' });
+          return;
+        case 'image-failed':
+          if (pendingSave?.id === msg.saveId) pendingSave.settle({ ok: false, reason: msg.reason });
+          return;
+        case 'notice':
+          callbacks.onNotice?.(msg.notice);
+          return;
       }
     };
 
@@ -261,6 +310,7 @@ export class SandboxRunner {
     return {
       result,
       abort: () => finish('aborted', null),
+      saveImage,
     };
   }
 }
