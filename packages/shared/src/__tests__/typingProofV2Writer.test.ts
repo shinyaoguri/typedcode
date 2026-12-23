@@ -348,12 +348,15 @@ describe('the automatic checkpoints', () => {
   it.each([
     { elapsed: 19_999, expected: [] },
     { elapsed: 20_000, expected: [1] },
-  ])('come at $expected in typing-proof@2 when $elapsed ms passed since the last one', async ({ elapsed, expected }) => {
-    const tp = await createV2();
-    await tp.recordEvent({ type: 'keyDown', data: null });
-    vi.advanceTimersByTime(elapsed);
-    expect(await checkpointedIndexes(tp, 1)).toEqual(expected);
-  });
+  ])(
+    'come at $expected in typing-proof@2 when $elapsed ms passed since the last one',
+    async ({ elapsed, expected }) => {
+      const tp = await createV2();
+      await tp.recordEvent({ type: 'keyDown', data: null });
+      vi.advanceTimersByTime(elapsed);
+      expect(await checkpointedIndexes(tp, 1)).toEqual(expected);
+    }
+  );
 
   it('keep the 200 events of typing-proof@2 after a restore, without repeating the first one', async () => {
     const tp = await createV2();
@@ -373,15 +376,22 @@ describe('the automatic checkpoints', () => {
   });
 
   it.each([
-    { name: 'legacy', create: createLegacy },
-    { name: 'typing-proof@1', create: createV1 },
-  ])('stay at every 100 events or 10 seconds in a $name recording', async ({ create }) => {
-    const tp = await create(instantWorker());
-    expect(await checkpointedIndexes(tp, 200)).toEqual([99, 199]);
-    vi.advanceTimersByTime(9_999);
-    expect(await checkpointedIndexes(tp, 1)).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(await checkpointedIndexes(tp, 1)).toEqual([201]);
+    { name: 'legacy', create: createLegacy, fingerprint: FP },
+    { name: 'typing-proof@1', create: createV1, fingerprint: FP_TAGGED },
+  ])('stay at every 100 events or 10 seconds in a $name recording, also after a restore', async (spec) => {
+    const created = await spec.create(instantWorker());
+    expect(await checkpointedIndexes(created, 200)).toEqual([99, 199]);
+    const state = throughJson(created.serializeState());
+    const restore = () => TypingProof.fromSerializedState(state, spec.fingerprint, COMPONENTS, instantWorker());
+    // 復元は、時間の条件を復元した時刻から数え直す。時計を共有するので、自分の番になってから復元する
+    for (const open of [async () => created, restore]) {
+      const tp = await open();
+      expect(await checkpointedIndexes(tp, 100)).toEqual([299]);
+      vi.advanceTimersByTime(9_999);
+      expect(await checkpointedIndexes(tp, 1)).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(await checkpointedIndexes(tp, 1)).toEqual([301]);
+    }
   });
 });
 
