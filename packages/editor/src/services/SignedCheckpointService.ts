@@ -238,7 +238,7 @@ export class SignedCheckpointService {
   private lastEventIndex = -1;
   /**
    * このセッション(タブ)で確定した firstSeenAt (#151)。
-   * KV は結果整合で他コロへの伝播に最大 ~60s かかるため、cp 周期 (~10s) 内のコロ切替で
+   * KV は結果整合で他コロへの伝播に最大 ~60s かかるため、cp 周期 (10〜20s) 内のコロ切替で
    * サーバが existing=null と誤認し**別の firstSeenAt** で署名して返すことがある。
    * verifier は全 envelope の firstSeenAt 完全一致を要求するので、不一致 envelope を
    * attach すると正直な proof が丸ごと fail する。既知値と食い違う envelope は破棄して

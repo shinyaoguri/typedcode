@@ -79,6 +79,8 @@ type Tab = NonNullable<Awaited<ReturnType<InstanceType<typeof TabManager>['creat
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+/** 最後の cp からこれだけ空けて打つと、その打鍵に次の cp ができる (typing-proof@2 の間隔は 20 秒。ADR-1330) */
+const NEXT_CHECKPOINT_MS = 22 * SECOND;
 const START = Date.parse('2026-12-20T00:00:00.000Z');
 const components = { userAgent: 'checkpoint receipts test', language: 'en' } as unknown as FingerprintComponents;
 const FINGERPRINT_HASH = typingProofV1.computeFingerprintHashV1(components);
@@ -392,7 +394,7 @@ afterEach(() => {
 describe('the receipts of an honest record', () => {
   it('cover every signed checkpoint except the last one of the export, and leave the proof anchored', async () => {
     await openTab();
-    for (const char of 'abcdef') await type(char, 6 * SECOND);
+    for (const char of 'abcdef') await type(char, 12 * SECOND);
     const proof = await exportProof();
 
     const { levels, receipts } = await verify(proof);
@@ -404,7 +406,7 @@ describe('the receipts of an honest record', () => {
 
   it('do not count as a lower bound, and do not fail the proof, when their checkpoint is not in the proof', async () => {
     await openTab();
-    for (const char of 'abcd') await type(char, 12 * SECOND);
+    for (const char of 'abcd') await type(char, NEXT_CHECKPOINT_MS);
     const proof = await exportProof();
     const last = receiptIndexes(tab.typingProof).at(-1)!;
     proof.checkpoints = proof.checkpoints!.filter((cp) => cp.signature!.payload.checkpointIndex < last);
@@ -458,7 +460,7 @@ describe('a rewritten record', () => {
   /** 受領が 3 件以上あり、最後の受領より後に打鍵がある proof */
   async function recordedProof(): Promise<ExportedProofV2> {
     await openTab();
-    for (const char of 'abcde') await type(char, 6 * SECOND);
+    for (const char of 'abcde') await type(char, 12 * SECOND);
     await type('f', SECOND);
     return exportProof();
   }
@@ -500,9 +502,9 @@ describe('a rewritten record', () => {
 describe('an unreliable network', () => {
   it('records a checkpoint once when its response is lost and it is sent again', async () => {
     await openTab();
-    await type('a', 5 * SECOND);
+    await type('a', 10 * SECOND);
     server.lostResponses = 2;
-    await type('b', 6 * SECOND);
+    await type('b', 12 * SECOND);
     await elapse(5 * SECOND);
 
     expect(server.requests.filter((checkpointIndex) => checkpointIndex === 1)).toHaveLength(3);
@@ -514,8 +516,8 @@ describe('an unreliable network', () => {
   it('records only the newer checkpoint when a response arrives after a newer checkpoint was made', async () => {
     await openTab();
     server.holding = true;
-    await type('a', 11 * SECOND);
-    await type('b', 11 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
+    await type('b', NEXT_CHECKPOINT_MS);
     expect(tab.typingProof.checkpoints).toHaveLength(3);
     server.releaseResponses();
     await elapse(SECOND);
@@ -530,23 +532,23 @@ describe('an unreliable network', () => {
     await elapse(SECOND);
     const receiptOfA = tab.typingProof.events.length - 1;
     server.online = false;
-    for (let i = 0; i < 90; i++) await type('a', 10 * SECOND);
+    for (let i = 0; i < 45; i++) await type('a', 20 * SECOND);
     expect(Date.now() - START).toBeGreaterThan(15 * MINUTE);
-    expect(tab.typingProof.checkpoints).toHaveLength(91);
+    expect(tab.typingProof.checkpoints).toHaveLength(46);
 
     const lastOffline = tab.typingProof.events.length - 1;
     server.latencyMs = 200;
     await reconnect();
-    while (signedCheckpoints(tab.typingProof).length < 91) await elapse(200);
+    while (signedCheckpoints(tab.typingProof).length < 46) await elapse(200);
     await type('b', SECOND);
     await elapse(100);
-    // 復旧して 1 件ずつ続けて届いた 90 件のうち、記録するのは最後の 1 件
-    expect(receiptIndexes(tab.typingProof)).toEqual([0, 90]);
+    // 復旧して 1 件ずつ続けて届いた 45 件のうち、記録するのは最後の 1 件
+    expect(receiptIndexes(tab.typingProof)).toEqual([0, 45]);
     const proof = await exportProof();
 
     const { levels, receipts } = await verify(proof);
     const signed = signedCheckpoints(tab.typingProof).map(({ payload }) => payload);
-    const [a, b] = [0, 90].map((checkpointIndex) => {
+    const [a, b] = [0, 45].map((checkpointIndex) => {
       const { serverTimestamp } = signed.find((payload) => payload.checkpointIndex === checkpointIndex)!;
       return { checkpointIndex, serverTimestamp };
     });
@@ -565,12 +567,12 @@ describe('an unreliable network', () => {
 describe('a person who stops typing', () => {
   it.each([
     ['at once', 0],
-    ['after 11 seconds', 11 * SECOND],
+    ['after 21 seconds', 21 * SECOND],
   ])('adds no event and no checkpoint for 10 minutes when every signature arrives %s', async (_label, latencyMs) => {
     await openTab();
     await elapse(SECOND);
     server.latencyMs = latencyMs;
-    await type('a', 12 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
     await elapse(latencyMs);
     await elapse(SECOND);
     const size = (): number[] => [tab.typingProof.events.length, tab.typingProof.checkpoints.length];
@@ -583,7 +585,7 @@ describe('a person who stops typing', () => {
   it('keeps a response that came after 5 idle minutes until the next checkpoint, so the proof stays anchored', async () => {
     await openTab();
     server.lostResponses = 1;
-    await type('a', 12 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
     await receiveAfterIdle(5 * MINUTE);
 
     server.holding = true; // 次の cp の応答は、作った直後の記録より後に届く
@@ -607,7 +609,7 @@ describe('a person who stops typing', () => {
   it('keeps the proof valid when it is exported the moment the late response could be recorded', async () => {
     await openTab();
     server.lostResponses = 1;
-    await type('a', 12 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
     await receiveAfterIdle(5 * MINUTE);
     await type('b', SECOND);
     expect((await verify(await exportProof())).levels).toEqual(HONEST);
@@ -616,7 +618,7 @@ describe('a person who stops typing', () => {
   it('never records a response that came after 40 idle seconds when the next checkpoint is that of the export', async () => {
     await openTab();
     server.lostResponses = 1;
-    await type('a', 12 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
     await type('b', 100);
     await receiveAfterIdle(40 * SECOND);
     const proof = await exportProof();
@@ -635,7 +637,7 @@ describe('an export', () => {
     await elapse(5 * SECOND);
     expect(tab.typingProof.events.length).toBe(first.proof.events.length);
 
-    await type('b', 12 * SECOND);
+    await type('b', NEXT_CHECKPOINT_MS);
     await elapse(SECOND);
     const exported = first.checkpoints!.at(-1)!.signature!.payload.checkpointIndex;
     expect(receiptIndexes(tab.typingProof)).toEqual([0, exported + 1]);
@@ -646,7 +648,7 @@ describe('an export', () => {
   it('stays anchored when the response of an earlier checkpoint arrives while it is running', async () => {
     await openTab();
     server.holding = true;
-    await type('a', 12 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
     await type('b', SECOND);
     const exporting = tab.typingProof.exportProofV2(tab.model.getValue());
     server.releaseResponses();
@@ -664,7 +666,7 @@ describe('closing and reloading', () => {
     await openTab();
     await elapse(SECOND);
     server.holding = true;
-    await type('a', 12 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
     await elapse(SECOND);
     server.releaseResponses();
     await settle();
@@ -720,7 +722,7 @@ describe('closing and reloading', () => {
   it('records no late response after the signing of the tab is disposed', async () => {
     await openTab();
     server.lostResponses = 1;
-    await type('a', 12 * SECOND);
+    await type('a', NEXT_CHECKPOINT_MS);
     await receiveAfterIdle(5 * MINUTE);
     tab.signedCheckpointService!.dispose();
     await type('b', SECOND);
@@ -758,7 +760,7 @@ describe('closing and reloading', () => {
     await elapse(5 * SECOND);
     expect(receiptIndexes(tab.typingProof)).toEqual([0]);
 
-    await type('b', 6 * SECOND);
+    await type('b', NEXT_CHECKPOINT_MS);
     await elapse(SECOND);
     expect(receiptIndexes(tab.typingProof)).toEqual([0, 2]);
     await type('c', SECOND);

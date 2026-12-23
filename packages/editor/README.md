@@ -134,7 +134,7 @@ UI をブロックせずにイベントを記録します。
 
 ### 署名付きチェックポイント (時刻アンカリング)
 
-直前のチェックポイントから **100 イベント** または **10 秒** のいずれかが先に成立した時点でチェックポイントを生成し、Workers の `/api/checkpoint/sign` で ECDSA-P256 署名と `serverTimestamp` を付与します。
+直前のチェックポイントから **100 イベント** または **10 秒** (`typing-proof@2` では **200 イベント** または **20 秒**) のいずれかが先に成立した時点でチェックポイントを生成し、Workers の `/api/checkpoint/sign` で ECDSA-P256 署名と `serverTimestamp` を付与します。
 
 - ネットワーク不安定下でも堅牢なよう、`SignedCheckpointService` はシングルフライトで順次フラッシュ
 - 同一内容の再送はサーバ側の冪等処理 (`isIdempotentSigningRetry`) で吸収

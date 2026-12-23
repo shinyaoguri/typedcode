@@ -54,10 +54,9 @@ export const POST_HOC_TOLERANCE_MS = 60 * 1000;
 export const POST_HOC_TOLERANCE_RATIO = 0.01;
 
 // --- ADR-0016: anchoring 密度の保守的閾値 ---
-// cadence は CheckpointManager のハイブリッドトリガ (100 events OR 10,000 ms) に同期させる。
-// 正規セッションでは時間トリガにより署名 cp が最大でも ~100 events / ~10s 間隔で打たれるはずなので、
-// その 5 倍を「疎」と判定する保守的下限に採る。5 倍未満のギャップは正規の signing 失敗 (ネットワーク瞬断)
-// と区別しにくいため罰さない。閾値はサンプルログが無い現状の安全側の置きで、実ログ収集後に要調整。
+// legacy と typing-proof@1 の cp の間隔 (100 events OR 10,000 ms。ADR-0001) の 5 倍を「疎」と判定する保守的下限に採る。
+// typing-proof@2 の間隔 (200 events OR 20,000 ms。ADR-1330) に対しては 2.5 倍で、閾値は仕様で変えない。
+// これ未満のギャップは正規の signing 失敗 (ネットワーク瞬断) と区別しにくいため罰さない。閾値はサンプルログが無い現状の安全側の置きで、実ログ収集後に要調整。
 // TODO(ADR-0016): tune MAX_ANCHOR_GAP_* with real session logs.
 export const MAX_ANCHOR_GAP_EVENTS = 5 * 100; // 500 events
 /**
@@ -68,8 +67,8 @@ export const MAX_ANCHOR_GAP_EVENTS = 5 * 100; // 500 events
 export const MAX_ANCHOR_GAP_SERVER_MS = 5 * 10_000; // 50s
 /**
  * 連続する署名 cp k, k+1 の間にある (cp を持たない) イベント x の e_x − e_k の上限 (#320)。正直な editor は
- * 最後の cp から 10s 経つと次のイベントで cp を作る (`CheckpointManager.shouldCreateCheckpoint`) ので、
- * 署名で挟まれていないイベントは直前の cp から ~10s 以内に収まる。その 5 倍。上の空白 (A) だけだと、
+ * 最後の cp から 10s (typing-proof@2 は 20s) 経つと次のイベントで cp を作る (`CheckpointManager.shouldCreateCheckpoint`)
+ * ので、署名で挟まれていないイベントは直前の cp からその時間に収まる。その 5 倍 (2.5 倍)。上の空白 (A) だけだと、
  * 実時間で待ってオフラインで合成したイベントを待った時間に散らし、末尾 1 個だけ署名させる形が通ってしまう。
  */
 export const MAX_UNANCHORED_EVENT_SPAN_MS = 5 * 10_000; // 50s
@@ -859,7 +858,7 @@ export interface ComputeDensityOptions {
  *
  * イベント時刻が有限の数でないイベントは計量では飛ばし、判定は sparse に倒す (fail-closed)。
  *
- * 誤検知回避: signedCount===0 は対象外 (null を返す)。閾値は cadence の 5 倍に置き、短い正規
+ * 誤検知回避: signedCount===0 は対象外 (null を返す)。閾値は cp の間隔の 5 倍 (typing-proof@2 は 2.5 倍) に置き、短い正規
  * セッション (例 50 events / 数分) は時間トリガで密に打たれるため sparse にならない。
  *
  * typing-proof@1 の検証器も使う (読むのは payload の `eventIndex`・`serverTimestamp`・`firstSeenAt` だけで、

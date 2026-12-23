@@ -22,11 +22,21 @@ export const DEFAULT_MAX_EVENTS_PER_CHECKPOINT = 100;
 /** Default T (ms): max elapsed time before a checkpoint */
 export const DEFAULT_MAX_CHECKPOINT_INTERVAL_MS = 10_000;
 
-export interface CheckpointManagerOptions {
+/** cp を作る間隔。直前の cp から、どちらかに先に達したら作る。仕様ごとの値は `writerSpecs.ts` の表が持つ */
+export interface CheckpointCadence {
   /** N: number of events that triggers a checkpoint */
-  maxEventsPerCheckpoint?: number;
+  readonly maxEventsPerCheckpoint: number;
   /** T (ms): max elapsed time before a checkpoint */
-  maxIntervalMs?: number;
+  readonly maxIntervalMs: number;
+}
+
+/** legacy と typing-proof@1 の間隔 (ADR-0001) */
+export const DEFAULT_CHECKPOINT_CADENCE: CheckpointCadence = {
+  maxEventsPerCheckpoint: DEFAULT_MAX_EVENTS_PER_CHECKPOINT,
+  maxIntervalMs: DEFAULT_MAX_CHECKPOINT_INTERVAL_MS,
+};
+
+export interface CheckpointManagerOptions extends Partial<CheckpointCadence> {
   /** clock source (overridable for tests) */
   now?: () => number;
 }
@@ -46,8 +56,7 @@ export class CheckpointManager {
   private contentHasher: CheckpointContentHasher | null = null;
   private checkpointFirstEvent = false;
 
-  private readonly maxEventsPerCheckpoint: number;
-  private readonly maxIntervalMs: number;
+  private cadence: CheckpointCadence;
   private readonly now: () => number;
   private lastCheckpointEventIndex = -1;
   private lastCheckpointAt: number | null = null;
@@ -56,8 +65,10 @@ export class CheckpointManager {
 
   constructor(hashChainManager: HashChainManager, options: CheckpointManagerOptions = {}) {
     this.hashChainManager = hashChainManager;
-    this.maxEventsPerCheckpoint = options.maxEventsPerCheckpoint ?? DEFAULT_MAX_EVENTS_PER_CHECKPOINT;
-    this.maxIntervalMs = options.maxIntervalMs ?? DEFAULT_MAX_CHECKPOINT_INTERVAL_MS;
+    this.cadence = {
+      maxEventsPerCheckpoint: options.maxEventsPerCheckpoint ?? DEFAULT_MAX_EVENTS_PER_CHECKPOINT,
+      maxIntervalMs: options.maxIntervalMs ?? DEFAULT_MAX_CHECKPOINT_INTERVAL_MS,
+    };
     this.now = options.now ?? Date.now;
   }
 
@@ -83,6 +94,11 @@ export class CheckpointManager {
    */
   setCheckpointFirstEvent(enabled: boolean): void {
     this.checkpointFirstEvent = enabled;
+  }
+
+  /** cp を作る間隔を差し替える (仕様ごとに違う。#1330)。直前の cp からの数え方は変えない */
+  setCadence(cadence: CheckpointCadence): void {
+    this.cadence = cadence;
   }
 
   /**
@@ -197,10 +213,10 @@ export class CheckpointManager {
     if (this.checkpointFirstEvent && eventIndex === 0) return true;
     const eventsSinceLast =
       this.lastCheckpointEventIndex < 0 ? eventIndex + 1 : eventIndex - this.lastCheckpointEventIndex;
-    if (eventsSinceLast >= this.maxEventsPerCheckpoint) return true;
+    if (eventsSinceLast >= this.cadence.maxEventsPerCheckpoint) return true;
     if (this.lastCheckpointAt !== null) {
       const elapsed = Math.max(0, this.now() - this.lastCheckpointAt);
-      if (elapsed >= this.maxIntervalMs) return true;
+      if (elapsed >= this.cadence.maxIntervalMs) return true;
     }
     return false;
   }
@@ -227,7 +243,7 @@ export class CheckpointManager {
   acceptsTrailingEvent(eventTime: number): boolean {
     const last = this.getLastCheckpoint();
     if (!last || this.isExportCheckpoint(last.eventIndex)) return false;
-    return eventTime - last.timestamp <= this.maxIntervalMs;
+    return eventTime - last.timestamp <= this.cadence.maxIntervalMs;
   }
 
   /**

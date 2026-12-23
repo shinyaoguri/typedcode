@@ -21,7 +21,7 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 
 **移行 (#297 の台帳キー変更)**: 旧台帳 `session:{sessionId}:tabs` は読まれなくなり、TTL (当時 7 日) で自然消滅する。デプロイ直後の進行中セッションは台帳が空から数え直しになるが、cap が一時的に甘くなる側にしか倒れないので特別な移行作業は不要。record キーは据え置きなので署名の継続性 (`firstSeenAt`・冪等再送) には影響しない。
 
-**firstSeenAt の分裂 (#151)**: KV は結果整合で他コロへの伝播に最大 ~60 秒かかる。cp 周期 (~10s) 内にコロ切替 (モバイル網等) が起きると、切替先では `existing=null` に見える。ここで署名すると**別の `firstSeenAt`** になり、verifier は全 envelope の firstSeenAt 完全一致を要求するため、proof に載ると正直な提出が丸ごと fail する。**2 つ目以降の cp は Worker が断り** (下の「record が無いとき」)、editor の `SignedCheckpointService` がバックオフ再送する (伝播後のリトライは正しい値で署名される)。editor は、既知の firstSeenAt と食い違う envelope を破棄する検査も残す (1 つ前の Worker と組み合わさったとき)。恒久対策 (Durable Object での per-session 逐次化) は W5 の ADR 課題。
+**firstSeenAt の分裂 (#151)**: KV は結果整合で他コロへの伝播に最大 ~60 秒かかる。cp 周期 (10〜20s) 内にコロ切替 (モバイル網等) が起きると、切替先では `existing=null` に見える。ここで署名すると**別の `firstSeenAt`** になり、verifier は全 envelope の firstSeenAt 完全一致を要求するため、proof に載ると正直な提出が丸ごと fail する。**2 つ目以降の cp は Worker が断り** (下の「record が無いとき」)、editor の `SignedCheckpointService` がバックオフ再送する (伝播後のリトライは正しい値で署名される)。editor は、既知の firstSeenAt と食い違う envelope を破棄する検査も残す (1 つ前の Worker と組み合わさったとき)。恒久対策 (Durable Object での per-session 逐次化) は W5 の ADR 課題。
 
 ### record が無いとき (#1010)
 
@@ -51,14 +51,14 @@ editor は、応答の `serverTimestamp` と最後の署名の `serverTimestamp`
 | 冪等再送 / `NON_MONOTONIC` / `CHECKPOINT_CONFLICT` / `SESSION_LIMIT_EXCEEDED` / `SESSION_RECORD_MISSING` | 1 | 0 | 署名と `put` の前に return する |
 | token の不備 (401) | 0 | 0 | token 検証は KV read より前 (不変条件 7) |
 
-**見積もりの式**: 1 人あたりの cp 数/分 `N = max(60 / MAX_CHECKPOINT_INTERVAL_S, イベント数/分 ÷ MAX_EVENTS_PER_CHECKPOINT)`。`MAX_*` は shared の `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` / `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` ([ADR-0001](../../../docs/adr/0001-hybrid-checkpoint-trigger.md)。`CheckpointManager.shouldCreateCheckpoint`)。何も操作していない間は cp が出ないので 0 になる。現行の既定値では間隔側が 6 件/分、打鍵が 600 イベント/分を超えるとイベント側が支配する。
+**見積もりの式**: 1 人あたりの cp 数/分 `N = max(60 / MAX_CHECKPOINT_INTERVAL_S, イベント数/分 ÷ MAX_EVENTS_PER_CHECKPOINT)`。`MAX_*` は記録の仕様で違う ([system-spec §4.5](../../../docs/system-spec.md)。`CheckpointManager.shouldCreateCheckpoint`): legacy と `typing-proof@1` は 10 秒・100 イベント ([ADR-0001](../../../docs/adr/0001-hybrid-checkpoint-trigger.md))、`typing-proof@2` は 20 秒・200 イベント ([ADR-1330](../../../docs/adr/1330-widen-v2-checkpoint-interval.md))。何も操作していない間は cp が出ないので 0 になる。間隔側は 6 件/分 (`typing-proof@2` は 3 件/分) で、どちらも 600 イベント/分を超えるとイベント側が支配する (1 打鍵は約 5 イベントなので、1 秒に 2 打鍵ほど)。
 
 ```
 KV write ≈ 人数 × 分 × N + タブ数 × 1    (台帳の write)
 KV read  ≈ 人数 × 分 × N + タブ数 × 1    (台帳の read) + 冪等再送・409 などの再送ぶん
 ```
 
-例: 40 人 × 90 分 × 6 件/分 = 約 21,600 write (read もほぼ同数)。Free の 1 日 1,000 write は約 4 分で尽き、1 人あたりでも約 2.8 時間ぶんにしかならない。Paid なら月に含まれる 100 万 write の約 2% で、超過課金になっても write 分で 1 コマ約 $0.11。数字は上の式からの**机上の見積もり**で、負荷試験で確かめたものではない。
+例 (既定の `typing-proof@1`): 40 人 × 90 分 × 6 件/分 = 約 21,600 write (read もほぼ同数。`typing-proof@2` なら半分)。Free の 1 日 1,000 write は約 4 分で尽き、1 人あたりでも約 2.8 時間ぶんにしかならない。Paid なら月に含まれる 100 万 write の約 2% で、超過課金になっても write 分で 1 コマ約 $0.11。数字は上の式からの**机上の見積もり**で、負荷試験で確かめたものではない。
 
 手元で模擬の KV を使って測った結果 (要求・再送・保存失敗の件数) と、実環境で測る計画は [load.md](load.md) (公開環境の人数の保証ではない。#1013)。
 

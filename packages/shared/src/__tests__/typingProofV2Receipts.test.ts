@@ -21,7 +21,6 @@ import {
   createSignedCheckpointV2,
   type SignedCheckpointPayloadV2,
 } from '../specs/typingProofV2/index.js';
-import { DEFAULT_MAX_CHECKPOINT_INTERVAL_MS } from '../typingProof/CheckpointManager.js';
 import { StatisticsCalculator } from '../typingProof/StatisticsCalculator.js';
 import { TypingProof } from '../typingProof/TypingProof.js';
 import type { StoredEvent } from '../types.js';
@@ -30,6 +29,8 @@ import { V2Recorder, V2_SESSION_ID, sessionTokenV2 } from './fixtures/typingProo
 
 type Envelope = SignedEnvelopeV1<SignedCheckpointPayloadV2>;
 const SECOND = 1000;
+/** typing-proof@2 が、最後の cp から次の cp を作るまでの時間 (#1330) */
+const CHECKPOINT_INTERVAL_MS = 20 * SECOND;
 
 let keys: V1TestKeys;
 beforeAll(async () => {
@@ -151,16 +152,16 @@ describe('a receipt and the checkpoints', () => {
   it('never makes a checkpoint, however late or however many events after the last one it comes', async () => {
     const tp = await createV2();
     const envelope = await signNext(tp);
-    for (let i = 0; i < 99; i++) await tp.recordEvent({ type: 'keyDown', data: null });
+    for (let i = 0; i < 199; i++) await tp.recordEvent({ type: 'keyDown', data: null });
     vi.advanceTimersByTime(10 * 60 * SECOND);
     await tp.recordCheckpointReceived(envelope);
-    expect([tp.events.length, tp.checkpoints.map((cp) => cp.eventIndex)]).toEqual([101, [0]]);
+    expect([tp.events.length, tp.checkpoints.map((cp) => cp.eventIndex)]).toEqual([201, [0]]);
   });
 
   it('leaves the due checkpoint to the next ordinary event', async () => {
     const tp = await createV2();
     const envelope = await signNext(tp);
-    vi.advanceTimersByTime(DEFAULT_MAX_CHECKPOINT_INTERVAL_MS);
+    vi.advanceTimersByTime(CHECKPOINT_INTERVAL_MS);
     await tp.recordCheckpointReceived(envelope);
     await tp.recordEvent({ type: 'keyDown', data: null });
     expect(tp.checkpoints.map((cp) => cp.eventIndex)).toEqual([0, 2]);
@@ -170,7 +171,7 @@ describe('a receipt and the checkpoints', () => {
 describe('whether a receipt may be appended now', () => {
   it('is yes until the checkpoint interval has passed since the last checkpoint', async () => {
     const tp = await createV2();
-    vi.advanceTimersByTime(DEFAULT_MAX_CHECKPOINT_INTERVAL_MS);
+    vi.advanceTimersByTime(CHECKPOINT_INTERVAL_MS);
     expect(tp.canRecordCheckpointReceipt()).toBe(true);
     vi.advanceTimersByTime(1);
     expect(tp.canRecordCheckpointReceipt()).toBe(false);
@@ -229,7 +230,7 @@ describe('whether a receipt may be appended now', () => {
     const tp = await createV2();
     vi.advanceTimersByTime(SECOND);
     await tp.exportProofV2('');
-    vi.advanceTimersByTime(DEFAULT_MAX_CHECKPOINT_INTERVAL_MS);
+    vi.advanceTimersByTime(CHECKPOINT_INTERVAL_MS);
     await tp.recordEvent({ type: 'keyDown', data: null });
     vi.advanceTimersByTime(1);
     expect(tp.canRecordCheckpointReceipt()).toBe(true);

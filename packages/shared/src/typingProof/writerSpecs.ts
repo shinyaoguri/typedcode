@@ -63,7 +63,11 @@ import {
   type CheckpointReceivedDataV2,
   type SignedCheckpointPayloadV2,
 } from '../specs/typingProofV2/index.js';
-import type { CheckpointContentHasher } from './CheckpointManager.js';
+import {
+  DEFAULT_CHECKPOINT_CADENCE,
+  type CheckpointCadence,
+  type CheckpointContentHasher,
+} from './CheckpointManager.js';
 import type { HashChainManager } from './HashChainManager.js';
 import type { PoswManager } from './PoswManager.js';
 
@@ -116,6 +120,8 @@ export interface WriterSpec {
   readonly recordsEdit: boolean;
   /** 最初のイベント (index 0) に cp を作るか (開始直後に署名を 1 つ取り、開始の時刻の幅を縮める) */
   readonly checkpointsFirstEvent: boolean;
+  /** cp を作る間隔 */
+  readonly checkpointCadence: CheckpointCadence;
   /** 未署名 cp の `contentHash` の求め方。null は legacy の既定 (`CheckpointManager.createCheckpoint`) */
   readonly checkpointContentHasher: CheckpointContentHasher | null;
   /** 仕様が許すイベント型か */
@@ -146,6 +152,7 @@ const LEGACY_WRITER_SPEC: WriterSpec = {
   poswIterations: POSW_ITERATIONS,
   recordsEdit: false,
   checkpointsFirstEvent: false,
+  checkpointCadence: DEFAULT_CHECKPOINT_CADENCE,
   checkpointContentHasher: null,
   allowsEventType: (type) => LEGACY_EVENT_TYPES.has(type),
   assertEvent(event) {
@@ -302,6 +309,7 @@ const TYPING_PROOF_V1_WRITER_SPEC: WriterSpec = {
   poswIterations: POSW_ITERATIONS_V1,
   recordsEdit: false,
   checkpointsFirstEvent: false,
+  checkpointCadence: DEFAULT_CHECKPOINT_CADENCE,
   checkpointContentHasher: taggedCheckpointContentHash,
   allowsEventType: (type) => V1_EVENT_TYPES.has(type),
   assertEvent: (event) => assertTaggedEvent(TYPING_PROOF_SPEC_V1, V1_EVENT_TYPES, event),
@@ -345,11 +353,18 @@ function hasValidEdit(event: StoredEvent): boolean {
   }
 }
 
+/**
+ * typing-proof@2 の cp の間隔 (ADR-1330)。PoSW を待たないので、署名の待ちが伸びて疎になる余裕を多く取らなくてよい。
+ * 検証側の密度の閾値 (500 イベント・50 秒。ADR-0016) の 1/2.5 で、休まず打つ間に署名を 1 つ取り損ねても疎にならない
+ */
+const V2_CHECKPOINT_CADENCE: CheckpointCadence = { maxEventsPerCheckpoint: 200, maxIntervalMs: 20_000 };
+
 const TYPING_PROOF_V2_WRITER_SPEC: WriterSpec = {
   spec: TYPING_PROOF_SPEC_V2,
   poswIterations: null,
   recordsEdit: true,
   checkpointsFirstEvent: true,
+  checkpointCadence: V2_CHECKPOINT_CADENCE,
   checkpointContentHasher: taggedCheckpointContentHash,
   allowsEventType: (type) => V2_EVENT_TYPES.has(type),
   /**
