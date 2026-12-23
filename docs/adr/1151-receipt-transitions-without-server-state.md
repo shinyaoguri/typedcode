@@ -1,6 +1,6 @@
 # ADR-1151: 時刻受領証の中断・再開・分岐をサーバで管理せず、記録から言えることと言えないことを表で定める
 
-- **Status**: Accepted (形式・検証器・Workers は変えない)
+- **Status**: Accepted (形式・検証器・Workers は変えない) (本文の「最後の cp から 10 秒」は、cp の間隔を広げた [ADR-1330](1330-widen-v2-checkpoint-interval.md) で 20 秒になった)
 - **Date**: 2026-12-22
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#1151 を閉じる PR)

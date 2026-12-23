@@ -1,6 +1,6 @@
 # ADR-0001: チェックポイントトリガをハイブリッド (events OR elapsed time) にする
 
-- **Status**: Accepted
+- **Status**: Accepted (`typing-proof@2` の N と T は [ADR-1330](1330-widen-v2-checkpoint-interval.md) で 200 イベント・20 秒に改めた。legacy と `typing-proof@1` はこのまま)
 - **Date**: 2026-05-30
 - **PR / Commit**: cdf47db
 

@@ -265,10 +265,14 @@ intermediateHash = hash
 
 以下のいずれかが先に成立した時点で自動作成される構造 (ハイブリッドトリガ)。
 
-- 直前 cp から **100 イベント** が経過 (`DEFAULT_MAX_EVENTS_PER_CHECKPOINT`)
-- 直前 cp から **10 秒** が経過 (`DEFAULT_MAX_CHECKPOINT_INTERVAL_MS`)
+| 仕様 | 直前 cp からのイベント数 | 直前 cp からの経過時間 | 定数 |
+|---|---|---|---|
+| legacy 1.2.0・`typing-proof@1` | **100 イベント** | **10 秒** | `DEFAULT_MAX_EVENTS_PER_CHECKPOINT`・`DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` ([ADR-0001](adr/0001-hybrid-checkpoint-trigger.md)) |
+| `typing-proof@2` | **200 イベント** | **20 秒** | `V2_CHECKPOINT_CADENCE` ([ADR-1330](adr/1330-widen-v2-checkpoint-interval.md)) |
 
-`typing-proof@2` では、これに加えて**最初のイベント** (index 0) にも作る (#1175)。記録の始めに署名を取り、最初の署名より前の幅 (§4.12。#1164) を縮めるためで、以後の条件は変わらない。`typing-proof@1` と legacy は作らない。
+間隔は書き手だけの値で、検証器は仮定しない ([ADR-0004](adr/0004-verifier-checkpoint-stance.md))。疎の判定の閾値 (§6.2 Layer 6) は仕様で変えない。
+
+`typing-proof@2` では、これに加えて**最初のイベント** (index 0) にも作る (#1175)。記録の始めに署名を取り、最初の署名より前の幅 (§4.12。#1164) を縮めるため。`typing-proof@1` と legacy は作らない。
 
 時間トリガは `recordEvent` の呼び出し時にのみ評価されるため、無入力中は新しい cp は作られない。署名 cp の受領の記録 (`checkpointReceived`。§4.12) は件数に数えるが、それ自身は cp の契機にならない。最終 cp は `exportProof` 時に強制発火する。
 
@@ -781,7 +785,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
   - 応答が届いた時点で署名の待ち行列に続きがあれば記録しない。通信が戻ってまとめて署名されたときは、最後の 1 件だけになる
   - export が作った最後の cp の受領は記録しない (提出した後に、署名で覆われない末尾ができる)
   - 保存できなければ記録しない。先に記録すると、読み直した後に受領だけが残り、取り直した署名と食い違いうる。復元の後に受け取った envelope が記録と食い違えば、cp に付けずに捨てて再送する
-  - 最後の cp から 10 秒を過ぎて届いた受領は、最新の 1 件だけをメモリに持ち、次の cp を作った直後に記録する。長い無操作の後の受領だけが末尾に付くと、署名で挟まれていない区間の上限 (§6.2 Layer 6) を超えるため。次の cp が export のものか、次の cp の前に記録が終わったら記録しない
+  - 最後の cp から 20 秒 (§4.5 の間隔) を過ぎて届いた受領は、最新の 1 件だけをメモリに持ち、次の cp を作った直後に記録する。長い無操作の後の受領だけが末尾に付くと、署名で挟まれていない区間の上限 (§6.2 Layer 6) を超えるため。次の cp が export のものか、次の cp の前に記録が終わったら記録しない
   - 記録待ちのイベントがあるか、時計が最後のイベントの時刻を過ぎていなければ、同じく次の cp まで待つ。受領が末尾の時刻を先へ繰り上げ、記録の時刻が時計からさらに離れるため
 
 #### 問題パッケージ (exam-package@2)
@@ -1267,12 +1271,12 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
   - `maxUnanchoredEventSpanMs` = 連続署名 cp k, k+1 の間にある (cp を持たない) イベント x の `e_x − e_k` の最大
     (= 署名で挟まれていないイベントの時刻の幅)。最初の署名 cp より前・最後の署名 cp より後は数えない (typing-proof@2 だけは
     最初の署名 cp より前も、最初のイベント e_0 からの幅 `e_x − e_0` で数える。#1164、§4.12)。正直な editor は
-    最後の cp から 10s で次のイベントに cp を作るので ~10s に収まる (#320)。
+    最後の cp から 10s (typing-proof@2 は 20s) で次のイベントに cp を作るので、その時間に収まる (#320)。
   - `firstAnchorLatencyEvents` = 最初の署名 cp までの未アンカー event 数。計測のみで判定には使わない (先頭ギャップとして
     `maxGapEvents` に必ず含まれるので、独立の条件にしても判定は変わらない。#603)。
   - `firstAnchorLatencyServerMs` = firstSeenAt → 初アンカーの ms。現アーキでは構造的に ~0 (session/start アンカー = ADR-0017 で意味化)。計測のみで gate には使わない。
   - **疎判定 `sparse`**: `maxGapEvents > 500` または `maxUnexplainedGapServerMs > 50s` または `maxUnanchoredEventSpanMs > 50s`
-    (= ハイブリッドトリガ 100 events / 10,000 ms の 5 倍。保守的な置きで実ログ調整待ち)。
+    (= legacy と typing-proof@1 の cp の間隔の 5 倍、typing-proof@2 の間隔の 2.5 倍 (§4.5)。保守的な置きで実ログ調整待ち)。
     署名 cp の間のイベント時刻が有限の数でなければ `sparse` に倒す (fail-closed)。
   - 署名 cp レイヤは密度を**計量するだけ**で、`sparse` でも `signedCheckpoints.valid` は true のまま。不受理にするのは
     受理ポリシーの `requireAnchorDensity` (違反 `anchor-density-sparse`。§6.3.1、#296) で、整合性 (`integrityValid`) は落とさない。
@@ -1772,8 +1776,9 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 |------|-----|------|
 | `POSW_ITERATIONS` | 10000 | `version.ts` (legacy 1.2.0 の PoSW 反復数) |
 | `POSW_ITERATIONS_V1` | 1000 | `specs/typingProofV1/constants.ts` (新仕様 `typing-proof@1` の PoSW 反復数。種の SHA-256 を 1 回目に数える。ファイルから読まない。§4.11。ADR-0045 / #611) |
-| `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` | 100 | `CheckpointManager.ts` |
-| `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` | 10_000 | `CheckpointManager.ts` |
+| `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` | 100 | `CheckpointManager.ts` (legacy と `typing-proof@1`) |
+| `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` | 10_000 | `CheckpointManager.ts` (legacy と `typing-proof@1`) |
+| `V2_CHECKPOINT_CADENCE` | 200 イベント・20_000 ms | `writerSpecs.ts` (`typing-proof@2`。ADR-1330) |
 | `SIGNED_CHECKPOINT_FORMAT_VERSION` | 1 | `version.ts` |
 | `SESSION_TTL_SECONDS` | 2_592_000 (30日) | `workers/src/checkpoint.ts` (`SESSION_TOKEN_MAX_AGE_MS` から決まる) |
 | `RECORD_PROPAGATION_LIMIT_MS` | 3_600_000 (1時間) | `editor/src/services/SignedCheckpointService.ts` (`SESSION_RECORD_MISSING` を、伝播の遅れでなく記録の消失とみなす境目) |

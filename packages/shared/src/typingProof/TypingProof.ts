@@ -412,6 +412,7 @@ export class TypingProof {
     this.taggedContext = context;
     this.checkpointManager.setContentHasher(writer.checkpointContentHasher);
     this.checkpointManager.setCheckpointFirstEvent(writer.checkpointsFirstEvent);
+    this.checkpointManager.setCadence(writer.checkpointCadence);
   }
 
   /** typing-proof@1 以降でなければ throw し、その式と文脈を返す。`spec` を渡すと、その仕様だけを受ける */
@@ -586,7 +587,7 @@ export class TypingProof {
   /**
    * 受領をいま末尾に記録してよいか (#1147)。false なら、呼び出し側は次の cp を作った後まで待つ。false になるのは次のとき:
    *
-   * - 最後の cp から時間の条件 (既定 10 秒) を過ぎた、または最後の cp が export のもの (`CheckpointManager.acceptsTrailingEvent`)
+   * - 最後の cp から時間の条件 (typing-proof@2 は 20 秒) を過ぎた、または最後の cp が export のもの (`CheckpointManager.acceptsTrailingEvent`)
    * - 記録待ちのイベントがある、または時計が最後のイベントの時刻を過ぎていない。同じ時計の値で続けて記録すると、後の
    *   イベントの時刻は先へ繰り上がる (`ensureMonotonicTimestamp`) ので、受領を末尾に足すと、記録の時刻が時計からさらに
    *   離れる

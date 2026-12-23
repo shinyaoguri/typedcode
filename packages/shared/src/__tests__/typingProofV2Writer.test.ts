@@ -318,7 +318,7 @@ describe('nextEditGroup', () => {
   });
 });
 
-describe('the first checkpoint', () => {
+describe('the automatic checkpoints', () => {
   /** `count` 件のイベントを記録し、チェックポイントが作られたイベントの index を返す */
   async function checkpointedIndexes(tp: TypingProof, count: number): Promise<number[]> {
     const indexes: number[] = [];
@@ -330,28 +330,58 @@ describe('the first checkpoint', () => {
   }
 
   beforeEach(() => {
-    // 経過時間 (10 秒) の契機を混ぜず、件数の契機だけを見る。時計を止めても記録は microtask で進む
+    // 経過時間の契機は、時計を進めたときだけ効く。時計を止めても記録は microtask で進む
     vi.useFakeTimers({ toFake: ['Date'] });
   });
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('is at the first event of a typing-proof@2 recording, and the next one 100 events later', async () => {
-    expect(await checkpointedIndexes(await createV2(), 101)).toEqual([0, 100]);
+  it('come at the first event of a typing-proof@2 recording, and not again for the next 199 events', async () => {
+    expect(await checkpointedIndexes(await createV2(), 200)).toEqual([0]);
   });
 
-  it('is not repeated when a restored typing-proof@2 recording continues', async () => {
+  it('come 200 events after the last one in a typing-proof@2 recording', async () => {
+    expect(await checkpointedIndexes(await createV2(), 201)).toEqual([0, 200]);
+  });
+
+  it.each([
+    { elapsed: 19_999, expected: [] },
+    { elapsed: 20_000, expected: [1] },
+  ])('come at $expected in typing-proof@2 when $elapsed ms passed since the last one', async ({ elapsed, expected }) => {
     const tp = await createV2();
     await tp.recordEvent({ type: 'keyDown', data: null });
-    expect(await checkpointedIndexes(await reload(tp), 99)).toEqual([]);
+    vi.advanceTimersByTime(elapsed);
+    expect(await checkpointedIndexes(tp, 1)).toEqual(expected);
+  });
+
+  it('keep the 200 events of typing-proof@2 after a restore, without repeating the first one', async () => {
+    const tp = await createV2();
+    await tp.recordEvent({ type: 'keyDown', data: null });
+    expect(await checkpointedIndexes(await reload(tp), 200)).toEqual([200]);
+  });
+
+  it.each([
+    { elapsed: 19_999, expected: [] },
+    { elapsed: 20_000, expected: [1] },
+  ])('come at $expected in a restored typing-proof@2 recording after $elapsed ms', async ({ elapsed, expected }) => {
+    const tp = await createV2();
+    await tp.recordEvent({ type: 'keyDown', data: null });
+    const restored = await reload(tp);
+    vi.advanceTimersByTime(elapsed);
+    expect(await checkpointedIndexes(restored, 1)).toEqual(expected);
   });
 
   it.each([
     { name: 'legacy', create: createLegacy },
     { name: 'typing-proof@1', create: createV1 },
-  ])('stays at the 100th event of a $name recording', async ({ create }) => {
-    expect(await checkpointedIndexes(await create(instantWorker()), 100)).toEqual([99]);
+  ])('stay at every 100 events or 10 seconds in a $name recording', async ({ create }) => {
+    const tp = await create(instantWorker());
+    expect(await checkpointedIndexes(tp, 200)).toEqual([99, 199]);
+    vi.advanceTimersByTime(9_999);
+    expect(await checkpointedIndexes(tp, 1)).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(await checkpointedIndexes(tp, 1)).toEqual([201]);
   });
 });
 

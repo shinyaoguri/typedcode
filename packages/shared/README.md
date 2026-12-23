@@ -210,11 +210,11 @@ h_i = SHA-256(h_{i-1} || JSON(event_i) || PoSW_i)
 
 ### チェックポイントシステム (ハイブリッドトリガ)
 
-直前 cp からの経過 **イベント数 (`DEFAULT_MAX_EVENTS_PER_CHECKPOINT`)** または **経過時間 (`DEFAULT_MAX_CHECKPOINT_INTERVAL_MS`)** のいずれかが先に成立した時点で cp を作成する。評価は `recordEvent` 呼び出し時のみで、無入力中は cp は作られない。エクスポート時には最終イベント位置に cp が強制生成される。
+直前 cp からの経過 **イベント数 (`DEFAULT_MAX_EVENTS_PER_CHECKPOINT`)** または **経過時間 (`DEFAULT_MAX_CHECKPOINT_INTERVAL_MS`)** のいずれかが先に成立した時点で cp を作成する。`typing-proof@2` の間隔はこれより広く、[`src/typingProof/writerSpecs.ts`](src/typingProof/writerSpecs.ts) の表が持つ。評価は `recordEvent` 呼び出し時のみで、無入力中は cp は作られない。エクスポート時には最終イベント位置に cp が強制生成される。
 
 サーバ署名 (ECDSA-P256) が付与された cp は時刻アンカリングの本体として機能し、後付けの改ざんを困難にする。
 
-設計判断の根拠は [docs/adr/0001-hybrid-checkpoint-trigger.md](../../docs/adr/0001-hybrid-checkpoint-trigger.md)、署名方式は [docs/adr/0002-signed-checkpoints-with-ecdsa-p256.md](../../docs/adr/0002-signed-checkpoints-with-ecdsa-p256.md) を参照。
+設計判断の根拠は [docs/adr/0001-hybrid-checkpoint-trigger.md](../../docs/adr/0001-hybrid-checkpoint-trigger.md) と [docs/adr/1330-widen-v2-checkpoint-interval.md](../../docs/adr/1330-widen-v2-checkpoint-interval.md)、署名方式は [docs/adr/0002-signed-checkpoints-with-ecdsa-p256.md](../../docs/adr/0002-signed-checkpoints-with-ecdsa-p256.md) を参照。
 
 ### 検証ステップ
 

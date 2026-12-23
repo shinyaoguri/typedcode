@@ -96,7 +96,7 @@ function issueSpanMs({ issuedAfter, issuedBefore }: CheckpointIssueInterval): nu
 }
 
 /**
- * 表示に並べる区間: 2 つの発行の間が長いものから `DISPLAYED_ISSUE_INTERVALS` 件を選び、記録の順に並べる。10 秒ごとに
+ * 表示に並べる区間: 2 つの発行の間が長いものから `DISPLAYED_ISSUE_INTERVALS` 件を選び、記録の順に並べる。20 秒ごとに
  * 署名を取る記録では区間が数百になり、短いものを全部並べても読めないため。
  */
 export function displayedIssueIntervals(intervals: readonly CheckpointIssueInterval[]): CheckpointIssueInterval[] {
