@@ -571,7 +571,8 @@ export async function handleSignCheckpoint(
       const stored = (await env.CHECKPOINT_SESSIONS.get<unknown>(tabsKey, 'json')) ?? [];
       if (!isTabRegistry(stored)) {
         // 不正形の台帳は read 失敗と同じ扱い (下の catch で cap 判定をスキップ)。
-        throw new Error(`malformed tab registry at ${tabsKey}`);
+        // ログに残るので KV のキー (sessionId を含む) は載せない (docs/runbook.md)
+        throw new Error('malformed tab registry');
       }
       knownTabs = stored;
     } catch (err) {

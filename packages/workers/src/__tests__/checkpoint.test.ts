@@ -788,8 +788,20 @@ describe('handleSignCheckpoint', () => {
   it('treats a malformed tab registry as unreadable instead of throwing', async () => {
     // 台帳は best-effort の防御線: 形が壊れていれば read 失敗と同じく cap 判定をスキップして署名を通す。
     kv.store.set(TAB_REGISTRY_KEY, JSON.stringify({ x: 1 }));
-    const res = await sign(makeRequest(makeInput({ tabId: 'tab-new' })));
-    expect(res.status).toBe(200);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await sign(makeRequest(makeInput({ tabId: 'tab-new' })));
+      expect(res.status).toBe(200);
+      // ログに KV のキー (sessionId を含む) を載せない (docs/runbook.md)
+      const logText = errorSpy.mock.calls
+        .map((args) => args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
+        .join('\n');
+      expect(logText).toContain('malformed tab registry');
+      expect(logText).not.toContain('test-session');
+      expect(logText).not.toContain('tab-new');
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('rejects a malformed session record with 503 instead of throwing', async () => {
