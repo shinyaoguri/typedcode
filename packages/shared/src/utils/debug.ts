@@ -7,7 +7,7 @@
  *
  * 開発時にトレースを見たいホスト (editor の dev サーバなど) が起動時に
  * `setSharedDebug(true)` で有効化する。警告・エラーは本番でも見たいので
- * `console.warn` / `console.error` を直接使うこと。
+ * `console.warn` / `console.error` を直接使うこと (本番の端末の console に残るので、答案の本文・開始トークン・鍵は渡さない。#1337)。
  */
 let enabled = false;
 

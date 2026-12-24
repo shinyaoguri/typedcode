@@ -7,8 +7,8 @@
  *   押しても画面は閉じない (何度でも押せる)
  * - `data-action="close"`: このタブを閉じる (`duplicate-instance` と同じ)
  *
- * 状態契約は `data-dialog="instance-conflict"` (packages/editor/AGENTS.md「状態契約」)。本番では console が
- * 消える (`esbuild.drop`) ので、競合はこの画面で知らせる。
+ * 状態契約は `data-dialog="instance-conflict"` (packages/editor/AGENTS.md「状態契約」)。利用者は console を
+ * 見ないので、競合はこの画面で知らせる。
  */
 
 import { t } from '../../i18n/index.js';
