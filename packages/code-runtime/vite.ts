@@ -139,7 +139,7 @@ export function workerFileName(assetsDir: string): (chunk: { name: string }) => 
       : `${assetsDir}/[name]-[hash].js`;
 }
 
-/** `build.rollupOptions.output.codeSplitting.groups` の 1 要素 */
+/** `build.rolldownOptions.output.codeSplitting.groups` の 1 要素 */
 export interface CodeSplittingGroup {
   name: string;
   test: RegExp;
@@ -155,7 +155,7 @@ export interface CodeSplittingGroup {
  *   resolve: runtime.resolve,
  *   worker: runtime.worker,
  *   optimizeDeps: runtime.optimizeDeps,
- *   build: { rollupOptions: { output: { codeSplitting: { groups: [...runtime.codeSplittingGroups] } } } },
+ *   build: { rolldownOptions: { output: { codeSplitting: { groups: [...runtime.codeSplittingGroups] } } } },
  * });
  * ```
  */

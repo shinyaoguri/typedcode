@@ -5,6 +5,7 @@ import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
 import { resolveTrustBetaKeys, resolveTrustStagingKeys } from '../../scripts/checkpoint-key-trust.mjs';
+import { PRODUCTION_TREESHAKE } from '../../scripts/production-treeshake.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 import { deliveryHeaderRules } from './src/config/deliveryHeaders.js';
 
@@ -82,19 +83,16 @@ export default defineConfig({
     // この dev サーバがどの作業ツリーのものかを名乗る。e2e の globalSetup が照合し、別の worktree の
     // サーバを再利用しないようにする (#552)。dev サーバだけで、本番の配信には付けない。
     headers: {
-      [WORKTREE_ID_HEADER]: worktreeIdOf(resolve(__dirname, '../..')),
+      [WORKTREE_ID_HEADER]: worktreeIdOf(resolve(import.meta.dirname, '../..')),
     },
   },
   build: {
     target: 'esnext',
-    minify: 'esbuild',
+    // minify は既定 (oxc)。console の扱いは scripts/production-treeshake.mjs
+    rolldownOptions: { treeshake: PRODUCTION_TREESHAKE },
   },
-  esbuild: {
-    // 本番ビルドでは、追跡用の console.log / info / debug と debugger だけを消す。console.warn / error は、授業や試験の端末で
-    // 起きた障害の手掛かりなので残す (#1337。`drop: ['console']` は warn / error まで消す)
-    drop: process.env.NODE_ENV === 'production' ? ['debugger'] : [],
-    pure: process.env.NODE_ENV === 'production' ? ['console.log', 'console.info', 'console.debug'] : [],
-  },
+  // 検証の Worker のバンドルには build.rolldownOptions が掛からない
+  worker: { rolldownOptions: { treeshake: PRODUCTION_TREESHAKE } },
   define: {
     __APP_VERSION__: JSON.stringify(buildInfo.appVersion),
     __GIT_COMMIT__: JSON.stringify(buildInfo.gitCommit),
