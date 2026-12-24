@@ -339,6 +339,26 @@ for (const { app, dist, kept } of [
   });
 }
 
+/**
+ * 検証 Web は app-ui の画面部品だけを使い、Monaco と markdown (marked・DOMPurify) を取り込まない (#1339)。
+ * 目印は、その部品を必ず含む author の dist でも探し、依存を上げて目印のほうが消えたことに気づけるようにする。
+ */
+test('production build: verify の dist に Monaco と markdown の描画が入らない (#1339)', () => {
+  const markers = {
+    Monaco: 'monaco-editor',
+    marked: 'https://github.com/markedjs/marked',
+    DOMPurify: 'ALLOWED_URI_REGEXP',
+  };
+  const found = (dist: string) => {
+    const texts = jsFilesUnder(dist).map((name) => readFileSync(join(dist, name), 'utf8'));
+    return Object.entries(markers).flatMap(([name, marker]) =>
+      texts.some((text) => text.includes(marker)) ? [name] : []
+    );
+  };
+  expect(found(AUTHOR_DIST), '目印が古い').toEqual(Object.keys(markers));
+  expect(found(VERIFY_DIST)).toEqual([]);
+});
+
 test('production build: author に教材フォルダの dev 限定フックが残っていない', async ({ page }) => {
   // dev フック `__tcTestAuthorWorkspace` (author の main.ts の `import.meta.env.DEV` ガード内の dynamic import。#795) は
   // 任意のハンドルを教材フォルダとして覚えさせられるので、本番に残してはいけない。author は自分の origin の `/` で開く (#858)。

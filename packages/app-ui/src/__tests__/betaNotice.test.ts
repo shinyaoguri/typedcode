@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * beta のビルドの印 (#1103) の中身。beta のビルドかの判定と titlebar への置き方は、editor と `/author` の側のテストが見る。
+ * beta のビルドの印 (#1103) の中身。beta のビルドかの判定と 置き方は、editor・`/author`・検証 Web の側のテストが見る。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -34,6 +34,11 @@ describe('createBetaNotice', () => {
     const notice = createBetaNotice({ ...CONTENT, stableLink: null });
     expect([...notice.children].map((el) => el.textContent)).toEqual(['BETA', 'Trial version.']);
     expect(notice.querySelector('a')).toBeNull();
+  });
+
+  it('is a plain div inside a title bar, and a header landmark only when asked', () => {
+    expect(createBetaNotice(CONTENT).tagName).toBe('DIV');
+    expect(createBetaNotice({ ...CONTENT, tagName: 'header' }).tagName).toBe('HEADER');
   });
 
   it('has no control to dismiss it', () => {

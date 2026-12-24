@@ -8,7 +8,7 @@
 
 - **持つ**: Monaco との統合、イベント検出 (paste/drop/keyboard/mouse/focus/visibility)、PoSW 用 Web Worker のホスト、IndexedDB 永続化、ZIP エクスポート、Turnstile クライアント、署名済み cp の発行依頼
 - **持たない**: 検証ロジック (verify 側) や暗号証明エンジン本体 (shared 側)。`TypingProof` のファサードを使うだけで、ハッシュ計算アルゴリズム自体には触らない
-- **内部ライブラリへ出したもの**: コード実行 (実行器・ターミナル・`CodeExecutionController`) は `@typedcode/code-runtime`、共有 UI (`showModal`・`dialogA11y`・markdown・`MonacoConfig`・共通 CSS) は `@typedcode/app-ui`。`/author` と editor 本体の共有部分。**作問画面 (`/author`) は `packages/author` (`@typedcode/author`) に移った** ([AGENTS.md](../author/AGENTS.md)。#807)。editor は author を import せず、author は editor の `src` を import しない (ADR-0052)
+- **内部ライブラリへ出したもの**: コード実行 (実行器・ターミナル・`CodeExecutionController`) は `@typedcode/code-runtime`、共有 UI (`showModal`・`dialogA11y`・markdown・`MonacoConfig`・About の骨組み・タブの並べ替え・共通 CSS) は `@typedcode/app-ui`。`/author` と editor 本体の共有部分。**作問画面 (`/author`) は `packages/author` (`@typedcode/author`) に移った** ([AGENTS.md](../author/AGENTS.md)。#807)。editor は author を import せず、author は editor の `src` を import しない (ADR-0052)
 
 ## 触る前に読む
 

@@ -69,7 +69,7 @@ TypedCode が暗号学的に保証するのは、記録された編集列が後�
 | [@typedcode/workers](packages/workers/) | Cloudflare Workers API (Turnstile 連携・チェックポイント署名) |
 | [@typedcode/e2e](packages/e2e/) | Playwright E2E テスト (実エディタで証明を生成し verify-cli で round-trip 検証) |
 | [@typedcode/code-runtime](packages/code-runtime/) | 内部ライブラリ: ブラウザ内のコード実行 (実行器・ターミナル。editor と author が共有) |
-| [@typedcode/app-ui](packages/app-ui/) | 内部ライブラリ: 共有 UI と共通 CSS (editor と author が共有) |
+| [@typedcode/app-ui](packages/app-ui/) | 内部ライブラリ: 共有 UI と共通 CSS (editor と author が共有。verify は画面部品だけを使う) |
 
 ## ライブデモ
 
