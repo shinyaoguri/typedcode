@@ -5,18 +5,15 @@
  *
  * 作者と GitHub へのリンクは別のページへ移るだけの項目なので `data-page-exit` を付け、SEB の中では CSS が隠す (#1054。
  * `app/pageExits.ts`)。コミットのリンクは値なので文字として残る。
+ *
+ * 「証明フォーマット」は新しいタブの既定の仕様 (`DEFAULT_TAB_PROOF_SPEC`) を出す。旧仕様の版 (`PROOF_FORMAT_VERSION`) は
+ * 既定を切り替えても変わらず、実際に作る証明とずれる (#1336)。
  */
 
-import {
-  getBuildInfo,
-  formatAppVersion,
-  PROOF_FORMAT_VERSION,
-  STORAGE_FORMAT_VERSION,
-  GITHUB_URL,
-  AUTHOR_GITHUB,
-} from '@typedcode/shared';
+import { getBuildInfo, formatAppVersion, STORAGE_FORMAT_VERSION, GITHUB_URL, AUTHOR_GITHUB } from '@typedcode/shared';
 import type { I18nInstance } from '@typedcode/shared';
 import { attachDialogA11y } from '@typedcode/app-ui/dialog-a11y';
+import { DEFAULT_TAB_PROOF_SPEC } from '../../config/proofSpec.js';
 
 /**
  * Format ISO date string to locale date string
@@ -86,7 +83,7 @@ export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions 
         </div>
         <div class="about-info-row">
           <span class="about-info-label">${i18n.t('about.proofVersion')}</span>
-          <span class="about-info-value">${PROOF_FORMAT_VERSION}</span>
+          <span class="about-info-value">${DEFAULT_TAB_PROOF_SPEC}</span>
         </div>
         <div class="about-info-row">
           <span class="about-info-label">${i18n.t('about.storageVersion')}</span>

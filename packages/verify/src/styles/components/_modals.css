@@ -238,6 +238,7 @@
 .about-info-value {
   color: var(--text-primary);
   font-family: var(--font-mono);
+  text-align: right; /* 証明フォーマットは仕様ごとに 1 行 (#1336) */
 }
 
 .about-info-value a {

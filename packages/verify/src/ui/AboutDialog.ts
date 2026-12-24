@@ -2,17 +2,19 @@
  * About Dialog for Verify App
  *
  * Shows version information and project details.
+ *
+ * 「証明フォーマット」は、検証できる仕様 (verifier の `REGISTERED_SPECS`) をすべて 1 行ずつ出す (#1336)。
  */
 
 import {
   getBuildInfo,
   formatAppVersion,
-  PROOF_FORMAT_VERSION,
   STORAGE_FORMAT_VERSION,
   GITHUB_URL,
   AUTHOR_GITHUB,
   type I18nInstance,
 } from '@typedcode/shared';
+import { REGISTERED_SPECS } from '@typedcode/verifier';
 
 /**
  * Format ISO date string to locale date string
@@ -74,7 +76,7 @@ export function showAboutDialog(i18n: I18nInstance): void {
         </div>
         <div class="about-info-row">
           <span class="about-info-label">${i18n.t('about.proofVersion')}</span>
-          <span class="about-info-value">${PROOF_FORMAT_VERSION}</span>
+          <span class="about-info-value">${REGISTERED_SPECS.join('<br>')}</span>
         </div>
         <div class="about-info-row">
           <span class="about-info-label">${i18n.t('about.storageVersion')}</span>
