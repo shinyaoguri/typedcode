@@ -22,7 +22,6 @@ import { readableContent, readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
-import { t } from '../../i18n/index';
 
 export interface TabControllerDependencies {
   tabManager: VerifyTabManager;
@@ -285,70 +284,7 @@ export class TabController {
    * 検証進捗UIを更新
    */
   updateVerificationProgressUI(details: ProgressDetails, overallProgress: number): void {
-    const { phase, current, total, totalEvents } = details;
-
-    // 全体進捗を更新
-    this.deps.resultPanel.updateOverallProgress(overallProgress);
-
-    // フェーズに応じてステップを更新
-    if (phase === 'metadata' || phase === 'init') {
-      // メタデータ検証中
-      this.deps.resultPanel.updateStepStatus('metadata', 'running');
-      this.deps.resultPanel.updateStepProgress('metadata', (current / total) * 100);
-    } else if (phase === 'chain' || phase === 'full' || phase === 'fallback') {
-      // 全件検証（チェックポイントなしでフォールバック）
-      this.deps.resultPanel.updateStepStatus('metadata', 'success');
-      this.deps.resultPanel.updateStepProgress('metadata', 100); // メタデータ完了
-      // フォールバック時のみchainステップを表示
-      this.deps.resultPanel.showFallbackStep();
-      this.deps.resultPanel.updateStepStatus('chain', 'running', t('progress.statusFallback'));
-      // サンプリングはスキップ（チェックポイントなしのため）
-      this.deps.resultPanel.updateStepStatus('sampling', 'skipped', t('progress.statusNoCheckpoints'));
-
-      const chainProgress = (current / total) * 100;
-      const detail = t('progress.chainDetail', {
-        current: current.toLocaleString(),
-        total: total.toLocaleString(),
-      });
-      this.deps.resultPanel.updateStepProgress('chain', chainProgress, detail);
-    } else if (phase === 'segment' || phase === 'checkpoint') {
-      // サンプリング検証（チェックポイントあり）
-      this.deps.resultPanel.updateStepStatus('metadata', 'success');
-      this.deps.resultPanel.updateStepProgress('metadata', 100); // メタデータ完了
-      // チェックポイントありの場合、chainステップは非表示のまま
-      this.deps.resultPanel.updateStepStatus('sampling', 'running');
-
-      const samplingProgress = (current / total) * 100;
-      // 検証済み / 対象イベント数 (全イベント数) の形式で表示
-      const detail = totalEvents
-        ? t('progress.samplingDetailWithTotal', {
-            current: current.toLocaleString(),
-            total: total.toLocaleString(),
-            totalEvents: totalEvents.toLocaleString(),
-          })
-        : t('progress.samplingDetail', {
-            current: current.toLocaleString(),
-            total: total.toLocaleString(),
-          });
-      this.deps.resultPanel.updateStepProgress('sampling', samplingProgress, detail);
-    } else if (phase === 'complete') {
-      // 全完了
-      this.deps.resultPanel.updateStepStatus('metadata', 'success');
-      this.deps.resultPanel.updateStepProgress('metadata', 100); // メタデータ完了
-      // チェーンとサンプリングの最終状態を確認して更新
-      const chainEl = document.getElementById('vp-step-chain');
-      const samplingEl = document.getElementById('vp-step-sampling');
-      // chainが表示されている（フォールバック）場合のみ成功に
-      if (chainEl && chainEl.style.display !== 'none') {
-        this.deps.resultPanel.updateStepStatus('chain', 'success');
-        this.deps.resultPanel.updateStepProgress('chain', 100);
-      }
-      if (samplingEl?.dataset.status !== 'skipped') {
-        this.deps.resultPanel.updateStepStatus('sampling', 'success');
-        this.deps.resultPanel.updateStepProgress('sampling', 100);
-      }
-      this.deps.resultPanel.finishProgress();
-    }
+    this.deps.resultPanel.reportProgress(details, overallProgress);
   }
 
   /**

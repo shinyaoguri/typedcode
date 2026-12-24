@@ -179,7 +179,7 @@ for (const theme of ['light', 'dark'] as const) {
         ]);
 
         // 失敗した段階 (chain) の行は、予備の検証に進んだときだけ見える。検証中・完了は止めておけない。
-        // どれも ResultPanel (`showFallbackStep` と `updateStepStatus`) が付けるのと同じ属性を付けて作る
+        // どれも VerificationProgressView が付けるのと同じ属性を付けて作る
         for (const status of ['running', 'success', 'error']) {
           await page.locator('#vp-step-chain').evaluate((step, status) => {
             (step as HTMLElement).style.display = '';
