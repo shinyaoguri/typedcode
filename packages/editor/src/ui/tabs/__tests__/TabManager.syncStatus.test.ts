@@ -62,7 +62,7 @@ type SyncStatus = import('../TabManager.js').SyncStatus;
 
 /** private の保存処理と tabs に触るための窓口 */
 interface TabManagerInternals {
-  saveToIndexedDB: () => Promise<void>;
+  persistence: { saveToIndexedDB: () => Promise<void>; savedEventCursor: Map<string, number> };
   tabs: Map<string, unknown>;
 }
 
@@ -146,7 +146,7 @@ describe('TabManager sync status after flushToIndexedDB (#456)', () => {
     const { tabManager, notified, internals } = setup();
     // flush の保存の await 中に、新しい記録で saveToStorage() が来る
     let requested = false;
-    vi.spyOn(internals, 'saveToIndexedDB').mockImplementation(async () => {
+    vi.spyOn(internals.persistence, 'saveToIndexedDB').mockImplementation(async () => {
       if (!requested) {
         requested = true;
         tabManager.saveToStorage();
@@ -410,7 +410,7 @@ describe('TabManager.getPersistenceReport (#544)', () => {
     const { tabManager, internals } = setup();
     internals.tabs.set('tab-1', tabWithPendingEvents());
     internals.tabs.set('tab-2', tabWithPendingEvents());
-    (internals as unknown as { savedEventCursor: Map<string, number> }).savedEventCursor.set('tab-2', 7);
+    internals.persistence.savedEventCursor.set('tab-2', 7);
 
     expect([...tabManager.getPersistenceReport().persistedEventCounts]).toEqual([
       ['tab-1', null],

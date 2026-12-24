@@ -132,7 +132,8 @@ function type(tab: Tab, data: string): Promise<unknown> {
 /** 頼まれた保存 (デバウンスの待ちと、その書き込み) が片付くまで待つ */
 const savesSettled = (page: Manager): Promise<void> =>
   vi.waitFor(() => {
-    const { saveDebounceTimer, currentSavePromise } = page as unknown as Record<string, unknown>;
+    const { saveDebounceTimer, currentSavePromise } = (page as unknown as { persistence: Record<string, unknown> })
+      .persistence;
     expect(saveDebounceTimer).toBeNull();
     expect(currentSavePromise).toBeNull();
   });
