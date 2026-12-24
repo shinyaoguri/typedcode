@@ -18,8 +18,8 @@ export interface LogViewerPanelOptions {
   resizeHandleId: string;
   /** ログビューアパネルID */
   panelId: string;
-  /** ステータスバーのイベントカウントセレクタ */
-  eventCountSelector?: string;
+  /** ステータスバーのイベント数の欄の ID。`title` は訳されるので、文言では探さない (#1334) */
+  eventCountItemId: string;
 }
 
 export class LogViewerPanel {
@@ -57,9 +57,7 @@ export class LogViewerPanel {
     this.setupResizeHandle();
 
     // ステータスバークリックでログ表示
-    if (options.eventCountSelector) {
-      this.setupEventCountClick(options.eventCountSelector);
-    }
+    this.setupEventCountClick(options.eventCountItemId);
   }
 
   /**
@@ -105,10 +103,10 @@ export class LogViewerPanel {
   /**
    * ステータスバーのイベントカウントクリックでログ表示
    */
-  private setupEventCountClick(selector: string): void {
-    const eventCountItem = document.querySelector(selector);
+  private setupEventCountClick(itemId: string): void {
+    const eventCountItem = document.getElementById(itemId);
     if (eventCountItem) {
-      (eventCountItem as HTMLElement).style.cursor = 'pointer';
+      eventCountItem.style.cursor = 'pointer';
       eventCountItem.addEventListener('click', () => {
         const logViewer = this.getLogViewer();
         if (!logViewer?.isVisible) {
