@@ -12,6 +12,8 @@
     "./external-text-drop": "./src/externalTextDrop.ts",
     "./find-widget": "./src/findWidget.ts",
     "./beta-notice": "./src/betaNotice.ts",
+    "./about-dialog": "./src/aboutDialog.ts",
+    "./tab-drag-reorder": "./src/tabDragReorder.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {
