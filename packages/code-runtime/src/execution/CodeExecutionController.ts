@@ -3,17 +3,18 @@
  * 言語に応じたExecutorの選択、実行、中断を管理
  */
 
-import { type ExecutionFile, type OutputFileIssue, supportsInputFiles } from '../executors/files/executionFiles.js';
+import type { ExecutionFile, OutputFileIssue } from '../executors/files/executionFiles.js';
 import type {
   ExecutionCallbacks,
   ExecutionOptions,
+  ExecutionResult,
   ILanguageExecutor,
   InitializationProgress,
   InteractiveStdin,
   ParsedError,
 } from '../executors/interfaces/ILanguageExecutor.js';
 import type { CTerminal } from '../terminal/CTerminal.js';
-import type { CodeExecutionEventData, CodeExecutionOutcome, CodeExecutionSource, EventType } from '@typedcode/shared';
+import type { CodeExecutionEventData, CodeExecutionOutcome, EventType } from '@typedcode/shared';
 // C / C++ は最初の実行まで Wasmer を読まない入口を通す (#617。CExecutor / CppExecutor を静的に import しない)
 import { getLazyCExecutor, getLazyCppExecutor } from '../executors/c/LazyClangExecutor.js';
 import { ClangFetchError, type ClangFetchFailure, WasmerSdkCorruptedError } from '../executors/c/errors.js';
@@ -23,6 +24,14 @@ import { getPythonExecutor } from '../executors/python/PythonExecutor.js';
 import { getExecutionLimits } from '../executors/sandbox/limits.js';
 // 名前の定数だけを読む (SDK を連れてこない。#617)
 import { C_SOURCE_FILE, CPP_SOURCE_FILE } from '../executors/c/workspaceLayout.js';
+import { RunRecord } from './RunRecord.js';
+import {
+  copyRunInputs,
+  type ExecutionProgram,
+  isCompiledLanguage,
+  type RunInputs,
+  selectRunInputs,
+} from './runInputs.js';
 
 /** コンパイラの取得の失敗 (#1069)。`onClangFetchFailed` の受け手 (editor の読み込みの表示) が読む */
 export type { ClangFetchFailure, ClangFetchFailureKind } from '../executors/c/errors.js';
@@ -50,79 +59,23 @@ export interface CodeExecutionControllerOptions {
 /** 実行可能な言語 */
 export const EXECUTABLE_LANGUAGES = ['c', 'cpp', 'javascript', 'typescript', 'python', 'p5js'];
 
-/** コンパイル型言語 */
-const COMPILED_LANGUAGES = ['c', 'cpp'];
-
-/** プログラムの引数 (#712) を渡せる言語。ほかの言語では引数を渡さず、その旨をターミナルに出す */
-export const ARGS_LANGUAGES: readonly string[] = ['c', 'cpp'];
-
-/** 言語がプログラムの引数 (#712) を受け取れるか */
-export function supportsProgramArgs(language: string): boolean {
-  return ARGS_LANGUAGES.includes(language);
-}
-
 // 入力ファイル (#992) を渡せる言語。ほかの言語では渡さず、その旨をターミナルに出す。正本は `executionFiles.ts`
 // (非対話の実行も同じ言語に絞るため。#1256)
 export { INPUT_FILES_LANGUAGES, supportsInputFiles } from '../executors/files/executionFiles.js';
-
-/** 複数のソースをまとめてコンパイルできる言語 (#713。C だけ。C++ は対象外)。ほかの言語では渡さず、その旨をターミナルに出す */
-export const PROGRAM_SOURCES_LANGUAGES: readonly string[] = ['c'];
-
-/** 言語が複数のソースからなるプログラム (#713) を受け取れるか */
-export function supportsProgramSources(language: string): boolean {
-  return PROGRAM_SOURCES_LANGUAGES.includes(language);
-}
+export {
+  ARGS_LANGUAGES,
+  type ExecutionProgram,
+  type ExecutionProgramFile,
+  PROGRAM_SOURCES_LANGUAGES,
+  supportsProgramArgs,
+  supportsProgramSources,
+} from './runInputs.js';
 
 /**
  * program を渡さない run の診断のうち、所有タブに付けてよいファイル (#713)。単一ファイルの run が置く利用者のソースの
  * 名前で、入力ファイル (#992) のヘッダなど、ほかのファイルの診断を所有タブの行に付けない (`file` の無い診断は付ける)
  */
 const SINGLE_SOURCE_FILES: ReadonlySet<string> = new Set([C_SOURCE_FILE, CPP_SOURCE_FILE]);
-
-/**
- * ターミナルに出す引数 (#712) や入力ファイルのパス (#992) の 1 つを JSON の文字列にする。`JSON.stringify` は C1 制御文字
- * (U+0080〜U+009F) をそのまま残し、xterm は U+009B を CSI として解釈するので、値で端末の表示を
- * 操作できてしまう。C1 も JSON と同じ形 (`\u` と小文字 16 進 4 桁) に逃がす
- */
-function quoteForTerminal(value: string): string {
-  return JSON.stringify(value).replace(
-    /[\u0080-\u009f]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
-  );
-}
-
-/**
- * チェーンの根 (#713) があるときだけ `{ chainRoot }`。省略・null はキーを置かない (記録の正準化 C は `undefined` の
- * 値を拒否する)
- */
-function withChainRoot(chainRoot: string | null | undefined): { chainRoot?: string } {
-  return typeof chainRoot === 'string' ? { chainRoot } : {};
-}
-
-/**
- * 複数のソース (#713) を要素ごとに写す (呼び出し側の配列・要素を後から変えても、写しは変わらない)。
- * タブとチェーンの根は、あるときだけキーを置く
- */
-function copyProgram(program: ExecutionProgram): ExecutionProgram {
-  return {
-    entryPath: program.entryPath,
-    ...(typeof program.entryChainRoot === 'string' ? { entryChainRoot: program.entryChainRoot } : {}),
-    files: program.files.map(({ path, code, tabId, chainRoot }) => ({
-      path,
-      code,
-      ...(tabId === undefined ? {} : { tabId }),
-      ...withChainRoot(chainRoot),
-    })),
-  };
-}
-
-/** start の記録に載せる、使ったファイルの全部 (#713。入口が先頭)。名前と、そのタブの proof のチェーンの根 */
-function programSources(program: ExecutionProgram): CodeExecutionSource[] {
-  return [
-    { path: program.entryPath, ...withChainRoot(program.entryChainRoot) },
-    ...program.files.map(({ path, chainRoot }) => ({ path, ...withChainRoot(chainRoot) })),
-  ];
-}
 
 /** 選んだファイルのタブ (#713)。所有タブ・重複・タブの無いファイルを除く */
 function programFileTabs(program: ExecutionProgram | undefined, ownerTabId: string | undefined): string[] {
@@ -269,28 +222,18 @@ export interface ExecutionTarget {
   program?: ExecutionProgram;
 }
 
-/** 複数のソースからなる C のプログラム (#713) の、ほかのファイル 1 つ */
-export interface ExecutionProgramFile {
-  /** `/workspace/` の直下に置く名前 (拡張子込み。`.c` / `.h`) */
-  path: string;
-  code: string;
-  /** そのファイルのタブ (診断のマーカーを付ける先)。無ければ、そのファイルの診断はマーカーにしない */
-  tabId?: string;
-  /**
-   * そのファイルのタブの proof のチェーンの根 (export した proof の `typingProofData.initialEventChainHash`)。
-   * start の `sources` に名前と組にして記録するだけの不透明な文字列で、実行系には渡さない。無ければ記録でも省く
-   */
-  chainRoot?: string;
-}
-
-/** 複数のソースからなる C のプログラム (#713) */
-export interface ExecutionProgram {
-  /** 入口のファイル名 (`.c`)。`ExecutionTarget.code` をこの名前で置く。診断は所有タブに付ける */
-  entryPath: string;
-  /** 入口のタブ (所有タブ) の proof のチェーンの根。`ExecutionProgramFile.chainRoot` と同じ扱い */
-  entryChainRoot?: string;
-  /** 入口以外のファイル */
-  files: readonly ExecutionProgramFile[];
+/** 始まった run 1 つ。`isCurrent` は、停止・終了・再実行の後の古い run では false になる */
+interface ActiveRun {
+  readonly language: string;
+  readonly ownerTabId: string | undefined;
+  readonly executor: ILanguageExecutor;
+  readonly langName: string;
+  readonly isCompiled: boolean;
+  /** executor に渡す入力 (無ければ undefined) */
+  readonly options: ExecutionOptions | undefined;
+  readonly markerTabOf: MarkerTabOf;
+  readonly record: RunRecord;
+  isCurrent(): boolean;
 }
 
 export class CodeExecutionController {
@@ -375,13 +318,6 @@ export class CodeExecutionController {
   }
 
   /**
-   * コンパイル型言語かチェック
-   */
-  private isCompiled(language: string): boolean {
-    return COMPILED_LANGUAGES.includes(language);
-  }
-
-  /**
    * 実行中かどうか
    */
   get running(): boolean {
@@ -402,59 +338,94 @@ export class CodeExecutionController {
    * 新しい run を停止できる)。実行系の例外はここで止め、editor・保存・export へ伝播させない。
    */
   async run(target: ExecutionTarget): Promise<void> {
-    // 引数は最初の await より前に複製して固定する (#712。実行中の編集・別タブの引数が混ざらない)
-    const args = target.args ? [...target.args] : [];
-    // 入力ファイルも同じ (#992)。`slice` は、呼び出し側が大きなバッファの一部を渡していても、その範囲だけを写す
-    const inputFiles = target.inputFiles?.map(({ path, bytes }) => ({ path, bytes: bytes.slice() }));
-    // 複数のソース (#713) も同じ。名前・内容・タブ・チェーンの根を要素ごとに写す (実行中の編集・改名・タブの削除が混ざらない)
-    const program = target.program && copyProgram(target.program);
+    // 入力は最初の await より前に複製して固定する (#712 / #992 / #713)
+    const inputs = copyRunInputs(target);
+    const executor = this.acquireExecutor(target.language);
+    if (!executor) return;
+
+    const run = this.startRun(target, executor, inputs);
+    // 今の run の取得の失敗を受け手に渡すか (#1069。渡すなら読み込みの表示は外さない)
+    let fetchFailure: ClangFetchFailure | null = null;
+    try {
+      // 初回は初期化 (C / C++ はここで初めて実行系を読み込む = #617。並行する初期化は executor が 1 つにまとめる)
+      if (!executor.isInitialized) {
+        if (run.isCompiled) this.callbacks.onShowClangLoading?.();
+        this.callbacks.onRuntimeStatusChange?.(target.language, 'loading');
+        try {
+          await executor.initialize(this.initializationReporter(run));
+        } catch (error) {
+          // 失敗した初期化は残らない (次の実行で取り直す)。表示を loading のまま残さない
+          this.callbacks.onRuntimeStatusChange?.(target.language, 'not-ready');
+          fetchFailure = this.fetchFailureToHandOver(run, error);
+          throw error;
+        } finally {
+          // 待ちが終われば、成否と停止を問わず読み込みの表示を外す (停止した run の待ちの後も残さない)。
+          // ただし今の run の取得の失敗は、受け手が表示を失敗の案内に切り替えるので外さない (#1069)
+          if (run.isCompiled && !fetchFailure) this.callbacks.onHideClangLoading?.();
+        }
+        this.callbacks.onRuntimeStatusChange?.(target.language, 'ready');
+      }
+
+      // 初期化を待つ間に停止された run は実行しない
+      if (!run.isCurrent()) return;
+
+      const callbacks = this.executionCallbacks(run);
+      const result = run.options
+        ? await executor.run(target.code, callbacks, run.options)
+        : await executor.run(target.code, callbacks);
+
+      // 停止済み (abort が aborted を記録済み) の run は、結果も表示も新しい run に任せる
+      if (result && run.isCurrent()) this.reportResult(run, result);
+    } catch (error) {
+      console.error('[CodeExecutionController] Execution error:', error);
+      if (run.isCurrent()) this.reportFailure(run, error, fetchFailure);
+    } finally {
+      // 今の run のときだけ状態を戻す (停止 → 再実行の後の古い run は何も書かない)
+      if (run.isCurrent()) this.finishRun(run);
+    }
+  }
+
+  /** 実行できるかを判定し、できれば実行器を返す。できなければ理由を通知して null (run は始まらず、記録もしない) */
+  private acquireExecutor(language: string): ILanguageExecutor | null {
     if (this.isRunning) {
       this.callbacks.onNotification?.(this.translate('alreadyRunning'));
-      return;
+      return null;
     }
 
     // 試験の許可言語 (#727)。保存状態の復元や直接の状態変更で非許可の言語になったタブも、ここで止める
-    if (this.languageGate && !this.languageGate(target.language)) {
-      this.callbacks.onNotification?.(
-        this.translate('languageNotAllowed', { language: target.language }),
-        'language-not-allowed'
-      );
-      return;
+    if (this.languageGate && !this.languageGate(language)) {
+      this.callbacks.onNotification?.(this.translate('languageNotAllowed', { language }), 'language-not-allowed');
+      return null;
     }
 
-    if (!this.isExecutable(target.language)) {
-      this.callbacks.onNotification?.(this.translate('languageNotExecutable', { language: target.language }));
-      return;
+    if (!this.isExecutable(language)) {
+      this.callbacks.onNotification?.(this.translate('languageNotExecutable', { language }));
+      return null;
     }
 
-    const executor = this.getExecutorForLanguage(target.language);
-    if (!executor) {
-      this.callbacks.onNotification?.(this.translate('runtimeNotFound', { language: target.language }));
-      return;
-    }
+    const executor = this.getExecutorForLanguage(language);
+    if (!executor) this.callbacks.onNotification?.(this.translate('runtimeNotFound', { language }));
+    return executor;
+  }
 
+  /** run を今の run にし、マーカーとターミナルを始まりの状態にして、start を記録する */
+  private startRun(target: ExecutionTarget, executor: ILanguageExecutor, inputs: RunInputs): ActiveRun {
+    const { language, ownerTabId } = target;
     const runId = ++this.runSeq;
     this.activeRunId = runId;
-    const isCurrent = (): boolean => this.activeRunId === runId;
 
     // Check if runtime needs recovery (for C/C++ after forced stop)
     const needsRecovery = executor.isRuntimeCorrupted?.() ?? false;
 
-    const ownerTabId = target.ownerTabId;
-    // 複数のソース (#713) は対応する言語 (C) のときだけ渡す。渡さなければ、ほかはすべて従来の単一ファイルの run と同じ
-    const programPassed = program && supportsProgramSources(target.language) ? program : undefined;
-    const sources = programPassed && programSources(programPassed);
+    const langName = executor.config.name;
+    const selected = selectRunInputs({ language, langName, filename: target.filename }, inputs);
     this.currentExecutor = executor;
-    this.activeTarget = { language: target.language, ownerTabId };
+    this.activeTarget = { language, ownerTabId };
     this.isRunning = true;
     this.callbacks.onRunStart?.(ownerTabId);
     this.callbacks.onClearErrors?.(ownerTabId);
     // 選んだファイルのタブのマーカーも、この run の開始時に消す (所有タブは上で消した)
-    for (const tabId of programFileTabs(programPassed, ownerTabId)) this.callbacks.onClearErrors?.(tabId);
-    const markerTabOf = markerTabResolver(programPassed, ownerTabId);
-
-    const isCompiled = this.isCompiled(target.language);
-    const langName = executor.config.name;
+    for (const tabId of programFileTabs(selected.program, ownerTabId)) this.callbacks.onClearErrors?.(tabId);
 
     this.terminal?.clear();
     this.terminal?.markRunStarted(runId);
@@ -462,221 +433,125 @@ export class CodeExecutionController {
     // Show recovery message if needed
     if (needsRecovery) {
       this.terminal?.writeInfo('$ Recovering from previous error...\n');
-      this.callbacks.onRuntimeStatusChange?.(target.language, 'loading');
+      this.callbacks.onRuntimeStatusChange?.(language, 'loading');
     }
-
-    if (isCompiled) {
-      this.terminal?.writeInfo(`$ Compiling ${langName} program (${target.filename})...\n`);
-    } else {
-      this.terminal?.writeInfo(`$ Running ${langName} (${target.filename})...\n`);
-    }
-
-    // 複数のソース (#713) も黙って捨てない: 使うならファイルの一覧を、渡せない言語ならその旨を 1 行出す
-    if (sources) {
-      const paths = sources.map(({ path }) => quoteForTerminal(path)).join(',');
-      this.terminal?.writeInfo(`$ Sources (${sources.length}): [${paths}]\n`);
-    } else if (program) {
-      this.terminal?.writeInfo(
-        `$ Program sources are not supported for ${langName}; running ${target.filename} alone\n`
-      );
-    }
-
-    // 引数 (#712) は黙って捨てない: 渡すならその値を、渡せない言語ならその旨を 1 行出す
-    const argsSupported = supportsProgramArgs(target.language);
-    if (args.length > 0) {
-      if (argsSupported) {
-        this.terminal?.writeInfo(`$ Arguments (${args.length}): [${args.map(quoteForTerminal).join(',')}]\n`);
-      } else {
-        this.terminal?.writeInfo(`$ Program arguments are not supported for ${langName}; running without them\n`);
-      }
-    }
-    // 入力ファイル (#992) も同じ
-    const filesSupported = supportsInputFiles(target.language);
-    if (inputFiles && inputFiles.length > 0) {
-      if (filesSupported) {
-        const paths = inputFiles.map(({ path }) => quoteForTerminal(path)).join(',');
-        this.terminal?.writeInfo(`$ Input files (${inputFiles.length}): [${paths}]\n`);
-      } else {
-        this.terminal?.writeInfo(`$ Input files are not supported for ${langName}; running without them\n`);
-      }
-    }
-    // どれも無ければ従来と同じ呼び出しにする (argc = 1 の挙動を変えない)。複数のソースのタブとチェーンの根は実行系に渡さない
-    const passed: ExecutionOptions = {
-      ...(argsSupported && args.length > 0 ? { args } : {}),
-      ...(filesSupported && inputFiles ? { inputFiles } : {}),
-      ...(programPassed
-        ? {
-            program: {
-              entryPath: programPassed.entryPath,
-              files: programPassed.files.map(({ path, code }) => ({ path, code })),
-            },
-          }
-        : {}),
-    };
-    const runOptions = Object.keys(passed).length > 0 ? passed : undefined;
+    for (const line of selected.terminalLines) this.terminal?.writeInfo(line);
 
     // コード実行イベントを記録 (ADR-0021: start / result の 2 イベント)
-    const executionStartedAt = performance.now();
-    this.callbacks.onRecordEvent?.(
-      {
-        type: 'codeExecution',
-        data: {
-          phase: 'start',
-          filename: target.filename,
-          language: target.language,
-          // 複数のソースの run (#713) だけ、置いたファイルの名前とチェーンの根 (入口が先頭)。result には載せない
-          ...(sources ? { sources } : {}),
-        },
-        description: this.translate('codeExecution', { filename: target.filename }),
-      },
-      ownerTabId
-    );
+    const record = new RunRecord(target, {
+      record: (event) => this.callbacks.onRecordEvent?.(event, ownerTabId),
+      onFinish: (outcome) => this.terminal?.markRunFinished(outcome),
+    });
+    record.start(this.translate('codeExecution', { filename: target.filename }), selected.sources);
+    this.recordAbortedResult = () => record.finish('aborted', null);
 
-    // 実行結果を記録する (ADR-0021)。catch/abort を含む全終端経路から 1 回だけ呼ぶ。
-    let resultRecorded = false;
-    const recordResult = (outcome: CodeExecutionOutcome, exitCode: number | null): void => {
-      if (resultRecorded) return;
-      resultRecorded = true;
-      this.terminal?.markRunFinished(outcome);
-      this.callbacks.onRecordEvent?.(
-        {
-          type: 'codeExecution',
-          data: {
-            phase: 'result',
-            filename: target.filename,
-            language: target.language,
-            outcome,
-            exitCode,
-            elapsedMs: Math.round(performance.now() - executionStartedAt),
-          },
-          description: `${target.filename}: ${outcome}${exitCode !== null ? ` (exit ${exitCode})` : ''}`,
-        },
-        ownerTabId
-      );
+    return {
+      language,
+      ownerTabId,
+      executor,
+      langName,
+      isCompiled: isCompiledLanguage(language),
+      options: selected.options,
+      markerTabOf: markerTabResolver(selected.program, ownerTabId),
+      record,
+      isCurrent: () => this.activeRunId === runId,
     };
-    this.recordAbortedResult = () => recordResult('aborted', null);
+  }
 
-    // 今の run の取得の失敗を受け手に渡したか (#1069。渡したら読み込みの表示は外さない)
-    let fetchFailure: ClangFetchFailure | null = null;
-    try {
-      // 初回は初期化 (C / C++ はここで初めて実行系を読み込む = #617。並行する初期化は executor が 1 つにまとめる)
-      if (!executor.isInitialized) {
-        if (isCompiled) {
-          this.callbacks.onShowClangLoading?.();
+  /** 初期化の進み具合の受け手。文言が変わったときだけターミナルに 1 行書く (取得の量の更新ごとに書かない。#1069) */
+  private initializationReporter(run: ActiveRun): (progress: InitializationProgress) => void {
+    let lastMessage: string | null = null;
+    return (progress) => {
+      if (!run.isCurrent()) return;
+      if (run.isCompiled) this.callbacks.onClangProgress?.(progress);
+      if (progress.message === lastMessage) return;
+      lastMessage = progress.message;
+      if (run.isCompiled) this.callbacks.onUpdateClangStatus?.(progress.message);
+      this.terminal?.writeInfo(progress.message + '\n');
+    };
+  }
+
+  /** 初期化の失敗が今の run のコンパイラの取得の失敗で、受け手 (`onClangFetchFailed`) がいるなら、その内容 (#1069) */
+  private fetchFailureToHandOver(run: ActiveRun, error: unknown): ClangFetchFailure | null {
+    const handOver =
+      run.isCompiled && run.isCurrent() && error instanceof ClangFetchError && this.callbacks.onClangFetchFailed;
+    return handOver ? error.failure : null;
+  }
+
+  /** executor に渡すコールバック。どれも今の run のときだけ働く */
+  private executionCallbacks(run: ActiveRun): ExecutionCallbacks {
+    return {
+      onStdout: (text: string) => {
+        if (run.isCurrent()) this.terminal?.write(text);
+      },
+      onStderr: (text: string) => {
+        if (!run.isCurrent()) return;
+        this.terminal?.writeError(text);
+        // マーカーを付けるタブごとに分けて、タブごとに 1 回渡す (#713。付け先の無い診断は捨てる)
+        for (const [tabId, errors] of groupByMarkerTab(run.executor.parseErrors(text) ?? [], run.markerTabOf)) {
+          this.callbacks.onShowErrors?.(errors, tabId);
         }
-        this.callbacks.onRuntimeStatusChange?.(target.language, 'loading');
-
-        // 文言が変わったときだけターミナルに 1 行書く (取得の量の更新ごとに書かない。#1069)
-        let lastMessage: string | null = null;
-        try {
-          await executor.initialize((progress) => {
-            if (!isCurrent()) return;
-            if (isCompiled) {
-              this.callbacks.onClangProgress?.(progress);
-            }
-            if (progress.message === lastMessage) return;
-            lastMessage = progress.message;
-            if (isCompiled) {
-              this.callbacks.onUpdateClangStatus?.(progress.message);
-            }
-            this.terminal?.writeInfo(progress.message + '\n');
+      },
+      onStdinReady: (stdin: InteractiveStdin) => {
+        // 選択の無い Ctrl+C は停止ボタンと同じ abort (#707)。古い run の Ctrl+C は新しい run を止めない
+        if (run.isCurrent()) {
+          this.terminal?.connectStdin(stdin, {
+            onInterrupt: () => {
+              if (run.isCurrent()) this.abort();
+            },
           });
-        } catch (error) {
-          // 失敗した初期化は残らない (次の実行で取り直す)。表示を loading のまま残さない
-          this.callbacks.onRuntimeStatusChange?.(target.language, 'not-ready');
-          if (isCompiled && isCurrent() && error instanceof ClangFetchError && this.callbacks.onClangFetchFailed) {
-            fetchFailure = error.failure;
-          }
-          throw error;
-        } finally {
-          // 待ちが終われば、成否と停止を問わず読み込みの表示を外す (停止した run の待ちの後も残さない)。
-          // ただし今の run の取得の失敗は、受け手が表示を失敗の案内に切り替えるので外さない (#1069)
-          if (isCompiled && !fetchFailure) {
-            this.callbacks.onHideClangLoading?.();
-          }
         }
+      },
+      onProgress: (msg: string) => {
+        if (run.isCurrent()) this.terminal?.writeInfo(msg + '\n');
+      },
+    };
+  }
 
-        this.callbacks.onRuntimeStatusChange?.(target.language, 'ready');
-      }
-
-      // 初期化を待つ間に停止された run は実行しない
-      if (!isCurrent()) return;
-
-      const callbacks: ExecutionCallbacks = {
-        onStdout: (text: string) => {
-          if (isCurrent()) this.terminal?.write(text);
-        },
-        onStderr: (text: string) => {
-          if (!isCurrent()) return;
-          this.terminal?.writeError(text);
-          // マーカーを付けるタブごとに分けて、タブごとに 1 回渡す (#713。付け先の無い診断は捨てる)
-          for (const [tabId, errors] of groupByMarkerTab(executor.parseErrors(text) ?? [], markerTabOf)) {
-            this.callbacks.onShowErrors?.(errors, tabId);
-          }
-        },
-        onStdinReady: (stdin: InteractiveStdin) => {
-          // 選択の無い Ctrl+C は停止ボタンと同じ abort (#707)。古い run の Ctrl+C は新しい run を止めない
-          if (isCurrent()) {
-            this.terminal?.connectStdin(stdin, {
-              onInterrupt: () => {
-                if (isCurrent()) this.abort();
-              },
-            });
-          }
-        },
-        onProgress: (msg: string) => {
-          if (isCurrent()) this.terminal?.writeInfo(msg + '\n');
-        },
-      };
-      const result = runOptions
-        ? await executor.run(target.code, callbacks, runOptions)
-        : await executor.run(target.code, callbacks);
-
-      // 停止済み (abort が aborted を記録済み) の run は、結果も表示も新しい run に任せる
-      if (result && isCurrent()) {
-        const outcome = result.outcome ?? (result.success ? 'success' : 'failure');
-        this.writeOutcome(langName, outcome, result.exitCode, result.error, result.timeoutMs);
-        const exitCode = outcome === 'success' || outcome === 'failure' ? (result.exitCode ?? null) : null;
-        recordResult(outcome, exitCode);
-        if (result.outputFiles) {
-          this.callbacks.onOutputFiles?.({ files: result.outputFiles, issues: result.outputIssues ?? [] }, ownerTabId);
-        }
-      }
-    } catch (error) {
-      console.error('[CodeExecutionController] Execution error:', error);
-      if (!isCurrent()) return;
-      if (!fetchFailure) this.callbacks.onHideClangLoading?.();
-
-      // Handle unrecoverable Wasmer SDK corruption
-      if (error instanceof WasmerSdkCorruptedError) {
-        this.terminal?.writeError(
-          '\n[System] The WebAssembly runtime is corrupted and cannot be recovered.\n' +
-            '[System] Please reload the page to continue using the C/C++ compiler.\n'
-        );
-        this.callbacks.onRuntimeStatusChange?.(target.language, 'not-ready');
-      } else {
-        this.terminal?.writeError('Execution error: ' + error + '\n');
-      }
-      if (fetchFailure) {
-        // 読み込みの表示が失敗と次の操作を案内するので、汎用の通知は重ねない (#1069)
-        this.callbacks.onClangFetchFailed?.({ ...fetchFailure }, ownerTabId);
-      } else {
-        this.callbacks.onNotification?.(this.translate('executionFailed'));
-      }
-      recordResult('error', null);
-    } finally {
-      // 今の run のときだけ状態を戻す (停止 → 再実行の後の古い run は何も書かない)
-      if (isCurrent()) {
-        // abort 経路 (recordAbortedResult) を含め、未記録なら記録漏れを塞ぐ。
-        recordResult('error', null);
-        this.recordAbortedResult = null;
-        this.isRunning = false;
-        this.currentExecutor = null;
-        this.activeRunId = null;
-        this.terminal?.disconnectStdin();
-        this.callbacks.onRunEnd?.();
-      }
+  /** 終わった run の結果を表示・記録し、生成物を渡す */
+  private reportResult(run: ActiveRun, result: ExecutionResult): void {
+    const outcome = result.outcome ?? (result.success ? 'success' : 'failure');
+    this.writeOutcome(run.langName, outcome, result.exitCode, result.error, result.timeoutMs);
+    const exitCode = outcome === 'success' || outcome === 'failure' ? (result.exitCode ?? null) : null;
+    run.record.finish(outcome, exitCode);
+    if (result.outputFiles) {
+      this.callbacks.onOutputFiles?.({ files: result.outputFiles, issues: result.outputIssues ?? [] }, run.ownerTabId);
     }
+  }
+
+  /** 初期化か実行が例外で終わった run の失敗を表示・通知・記録する */
+  private reportFailure(run: ActiveRun, error: unknown, fetchFailure: ClangFetchFailure | null): void {
+    if (!fetchFailure) this.callbacks.onHideClangLoading?.();
+
+    // Handle unrecoverable Wasmer SDK corruption
+    if (error instanceof WasmerSdkCorruptedError) {
+      this.terminal?.writeError(
+        '\n[System] The WebAssembly runtime is corrupted and cannot be recovered.\n' +
+          '[System] Please reload the page to continue using the C/C++ compiler.\n'
+      );
+      this.callbacks.onRuntimeStatusChange?.(run.language, 'not-ready');
+    } else {
+      this.terminal?.writeError('Execution error: ' + error + '\n');
+    }
+    if (fetchFailure) {
+      // 読み込みの表示が失敗と次の操作を案内するので、汎用の通知は重ねない (#1069)
+      this.callbacks.onClangFetchFailed?.({ ...fetchFailure }, run.ownerTabId);
+    } else {
+      this.callbacks.onNotification?.(this.translate('executionFailed'));
+    }
+    run.record.finish('error', null);
+  }
+
+  /** 今の run を終える */
+  private finishRun(run: ActiveRun): void {
+    // どの終端経路でも、未記録なら記録漏れを塞ぐ
+    run.record.finish('error', null);
+    this.recordAbortedResult = null;
+    this.isRunning = false;
+    this.currentExecutor = null;
+    this.activeRunId = null;
+    this.terminal?.disconnectStdin();
+    this.callbacks.onRunEnd?.();
   }
 
   /** 実行の終わり方をターミナルに 1 行で出す (英語固定。既存の `execution aborted` と同じ流儀) */
