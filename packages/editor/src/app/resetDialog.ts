@@ -86,7 +86,7 @@ export function setupResetDialog(
 
   // リセットボタン（設定メニュー内）をクリックしてダイアログを表示
   document.getElementById('reset-btn')?.addEventListener('click', () => {
-    // 設定ボタンの aria-expanded も一緒に戻すため、クラスを直に外さず SettingsDropdown を通す (#743)
+    // 設定ボタンの aria-expanded も一緒に戻すため、クラスを直に外さず DropdownMenu を通す (#743)
     ctx.settingsDropdown.close();
     // 消えるモード名とタブ数を差し込んでから開く (#323)
     prepareResetDialog(ctx);

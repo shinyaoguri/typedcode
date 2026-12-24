@@ -33,8 +33,7 @@ import type { IdleTimeoutManager } from '../tracking/IdleTimeoutManager.js';
 // UI Components
 import type { ProcessingDialog } from '../ui/components/ProcessingDialog.js';
 import type { ProofStatusDisplay } from '../ui/components/ProofStatusDisplay.js';
-import type { SettingsDropdown } from '../ui/components/SettingsDropdown.js';
-import type { MainMenuDropdown } from '../ui/components/MainMenuDropdown.js';
+import type { DropdownMenu } from '../ui/components/DropdownMenu.js';
 import type { TerminalPanel } from '../ui/components/TerminalPanel.js';
 import type { ClassRunFiles } from '../execution/ClassRunFiles.js';
 import type { ProgramSourcesButton } from '../ui/components/ProgramSourcesButton.js';
@@ -98,8 +97,8 @@ export interface AppContext {
   // UI Dialogs & Controls
   processingDialog: ProcessingDialog;
   proofStatusDisplay: ProofStatusDisplay;
-  settingsDropdown: SettingsDropdown;
-  mainMenuDropdown: MainMenuDropdown;
+  settingsDropdown: DropdownMenu;
+  mainMenuDropdown: DropdownMenu;
   terminalPanel: TerminalPanel;
   /** ターミナルの見出しの「引数」ボタン (#712)。ターミナルを組み立てた後に置く。タブの切替・言語の変更で refresh する */
   runArgsButton?: RunArgsButton;
