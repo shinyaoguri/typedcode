@@ -111,6 +111,7 @@ jobs:
       # `npm run coverage:ratchet`。e2e は `test` のみで `test:coverage` を持たないため誤って拾わない。
       # `--if-present` は test:coverage を持たない workspace を黙って飛ばすので、
       # test:run だけ持つ新パッケージがカバレッジ計測ごと CI から漏れないようここで落とす。
+      # 計測は hash の反復 (PoSW の検証) を約 9 倍遅くするので、各 vitest.config.ts が scripts/vitest-warm-hash.mjs で防ぐ (#1352)。
       - name: Require test:coverage alongside test:run
         run: |
           # shellcheck disable=SC2016 # JS のテンプレートリテラル (`...${x}`) をシェルに展開させないための意図した単一引用符
