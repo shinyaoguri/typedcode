@@ -9,7 +9,7 @@
  * - 読み上げ (`#clang-announce` の live region) は段階が変わったときだけ書き換える。取得の量の更新では読み上げない
  * - 失敗の選択はキーボードで選べる: 開くと「再試行」にフォーカスし、Tab はダイアログの中を巡り、Escape は「編集に戻る」
  *
- * 再試行は呼び出し側 (`main.ts`) が新しい run として始め、その run が `show()` を呼ぶので、前の試行の量や失敗は残らない。
+ * 再試行は呼び出し側 (`app/codeExecution.ts`) が新しい run として始め、その run が `show()` を呼ぶので、前の試行の量や失敗は残らない。
  * 状態の読み手は E2E (`packages/e2e/tests/c-runtime-progress.spec.ts`)。属性は docs/state-contract.md の表にある
  */
 

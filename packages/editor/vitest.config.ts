@@ -12,7 +12,8 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text-summary', 'json-summary'],
       include: ['src/**/*.ts'],
-      // main.ts は DOM を組み立てて起動するだけのエントリ (E2E が担う)
+      // main.ts は DOM を組み立て、起動の各段階の中身を渡すエントリ (E2E が担う)。
+      // 段階の順序と再開の判断は src/app/ にあり、カバレッジの対象
       exclude: ['src/**/__tests__/**', 'src/**/*.test.ts', 'src/**/*.d.ts', 'src/main.ts'],
       thresholds: {
         // 普段のテストで config が書き換わらないよう、ラチェット時 (COVERAGE_RATCHET=1) だけ有効にする

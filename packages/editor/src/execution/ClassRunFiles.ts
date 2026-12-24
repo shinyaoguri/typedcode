@@ -200,7 +200,7 @@ export class ClassRunFiles {
 }
 
 /**
- * 実行の前に、そのタブの実行に渡す教材を決める (main.ts の runTab が通る)。渡せない教材があれば理由を知らせて null を
+ * 実行の前に、そのタブの実行に渡す教材を決める (`app/codeExecution.ts` の runTab が通る)。渡せない教材があれば理由を知らせて null を
  * 返し、呼び出し側は実行しない (run を始めないので、start / result も記録しない)。教材の無い問題は `inputFiles` が
  * undefined (今までどおり入力も `output/` も渡さない)
  */

@@ -1,7 +1,7 @@
 /**
  * 実行の診断 (`ParsedError`) をエディタのマーカーにする先を、run の所有タブ (実行を始めたタブ) で決める (#741)。
  *
- * main.ts の onShowErrors / onClearErrors はこれだけを呼ぶ。表示中のタブ (`getActiveTab`) に付けると、
+ * `app/codeExecution.ts` の onShowErrors / onClearErrors はこれだけを呼ぶ。表示中のタブ (`getActiveTab`) に付けると、
  * 実行中にタブを切り替えたとき診断が別のタブに付き、元のタブには前の実行のマーカーが残る。
  * マーカーはそのタブの最後の実行結果に属し、そのタブを次に実行する開始時に消す (他のタブの実行では消さない)。
  * `ownerTabId` は記録先 (#698、`recordToOwnerTab`) と同じ `ExecutionTarget.ownerTabId`。
