@@ -119,13 +119,6 @@ export class PoswManager {
   }
 
   /**
-   * Workerが初期化されているか確認
-   */
-  isWorkerInitialized(): boolean {
-    return this.worker !== null;
-  }
-
-  /**
    * Workerにリクエストを送信して結果を待つ
    * @throws タイムアウトまたはワーカーエラー時にエラー
    */

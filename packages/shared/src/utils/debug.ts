@@ -15,10 +15,6 @@ export function setSharedDebug(on: boolean): void {
   enabled = on;
 }
 
-export function isSharedDebugEnabled(): boolean {
-  return enabled;
-}
-
 export function sharedDebugLog(...args: unknown[]): void {
   if (enabled) {
     // eslint-disable-next-line no-console

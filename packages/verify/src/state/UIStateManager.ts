@@ -17,12 +17,9 @@ export interface UIState {
   currentDisplayedTabStatus: string | null;
 }
 
-export type UIStateChangeCallback = (state: UIState) => void;
-
 export class UIStateManager {
   private completedCount = 0;
   private totalCount = 0;
-  private onChangeCallback: UIStateChangeCallback | null = null;
   private fileNameGenerator: FileNameGenerator;
 
   // 後方互換性のため維持（VerifyTabManager への移行を推奨）
@@ -31,13 +28,6 @@ export class UIStateManager {
 
   constructor() {
     this.fileNameGenerator = new FileNameGenerator();
-  }
-
-  /**
-   * Set callback for state changes
-   */
-  setOnChange(callback: UIStateChangeCallback): void {
-    this.onChangeCallback = callback;
   }
 
   /**
@@ -57,7 +47,6 @@ export class UIStateManager {
    */
   incrementCompleted(): void {
     this.completedCount++;
-    this.notifyChange();
   }
 
   /**
@@ -65,7 +54,6 @@ export class UIStateManager {
    */
   incrementTotal(): void {
     this.totalCount++;
-    this.notifyChange();
   }
 
   /**
@@ -105,30 +93,5 @@ export class UIStateManager {
    */
   generateFolderName(baseName: string): string {
     return this.fileNameGenerator.generateFolderName(baseName);
-  }
-
-  /**
-   * Check if verification is in progress
-   */
-  isVerifying(): boolean {
-    return this.completedCount < this.totalCount;
-  }
-
-  /**
-   * Reset all state
-   */
-  reset(): void {
-    this.completedCount = 0;
-    this.totalCount = 0;
-    this.currentDisplayedTabId = null;
-    this.currentDisplayedTabStatus = null;
-    this.fileNameGenerator.reset();
-    this.notifyChange();
-  }
-
-  private notifyChange(): void {
-    if (this.onChangeCallback) {
-      this.onChangeCallback(this.getState());
-    }
   }
 }

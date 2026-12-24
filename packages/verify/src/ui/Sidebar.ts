@@ -227,12 +227,6 @@ export class Sidebar {
     this.render();
   }
 
-  // 複数の階層フォルダを一括追加（レンダリングは最後に1回のみ）
-  addHierarchicalFolders(folders: HierarchicalFolder[]): void {
-    for (const folder of folders) this.registerFolder(toSidebarFolder(folder));
-    this.render();
-  }
-
   private registerFolder(folder: SidebarFolder): void {
     this.folders.set(folder.id, folder);
     if (folder.path) {
@@ -270,18 +264,6 @@ export class Sidebar {
     if (key === undefined) return;
     keys.delete(id);
     if (byPath.get(key) === id) byPath.delete(key);
-  }
-
-  // スコープ (監視中のフォルダのルートの行・フォルダ内の ZIP の行など) の中のパスからフォルダを検索
-  findFolderByPath(scopeId: string | null | undefined, path: string): SidebarFolder | undefined {
-    const folderId = this.getFolderIdByPath(scopeId, path);
-    return folderId ? this.folders.get(folderId) : undefined;
-  }
-
-  // スコープの中のパスからファイルを検索
-  findFileByPath(scopeId: string | null | undefined, path: string): SidebarFile | undefined {
-    const fileId = this.getFileIdByPath(scopeId, path);
-    return fileId ? this.files.get(fileId) : undefined;
   }
 
   /**
@@ -348,15 +330,6 @@ export class Sidebar {
     this.render();
   }
 
-  // 複数のファイルを一括追加（レンダリングは最後に1回のみ）
-  addFiles(files: SidebarFile[]): void {
-    for (const file of files) {
-      this.files.set(file.id, file);
-      this.indexFile(file);
-    }
-    this.render();
-  }
-
   removeFile(id: string): void {
     this.unindex(this.filesByPath, this.fileKeys, id);
     this.files.delete(id);
@@ -364,14 +337,6 @@ export class Sidebar {
       this.activeFileId = null;
     }
     this.render();
-  }
-
-  // スコープの中のパスでファイルを削除
-  removeFileByPath(scopeId: string | null | undefined, path: string): void {
-    const fileId = this.getFileIdByPath(scopeId, path);
-    if (fileId) {
-      this.removeFile(fileId);
-    }
   }
 
   /**
@@ -494,17 +459,6 @@ export class Sidebar {
       }
     });
     return fileIds;
-  }
-
-  clear(): void {
-    this.files.clear();
-    this.folders.clear();
-    this.foldersByPath.clear();
-    this.filesByPath.clear();
-    this.folderKeys.clear();
-    this.fileKeys.clear();
-    this.activeFileId = null;
-    this.render();
   }
 
   /** 一覧を描き直す。一括の読み込みの間は溜め、最後の一括が閉じたときに描く (#1079) */

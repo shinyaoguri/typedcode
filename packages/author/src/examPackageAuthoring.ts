@@ -47,9 +47,6 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /** 監督コードの既定長 (文字数)。8 字 Crockford = 40 bit のエントロピー。 */
 export const DEFAULT_PROCTOR_TOKEN_LENGTH = 8;
 
-/** release → deadline の既定ウィンドウ (3 時間)。deadline 未指定時に release から算出。 */
-export const DEFAULT_EXAM_WINDOW_MS = 3 * 60 * 60 * 1000;
-
 /**
  * 暗号学的乱数で Crockford Base32 の監督コードを生成する。
  * `256 % 32 === 0` なのでモジュロバイアスは無い。返り値は既に正準形 (大文字・区切り無し)。

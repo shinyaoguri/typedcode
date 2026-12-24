@@ -26,8 +26,6 @@ export type { QueueDrainOptions, QueueDrainResult, QueueDrainProbe, QueueDrainRe
 export {
   isAllowedInputType,
   isProhibitedInputType,
-  getAllowedInputTypes,
-  getProhibitedInputTypes,
   validateEventType,
   validateInputType,
 } from './InputTypeValidator.js';

@@ -39,7 +39,6 @@ export const ja: TranslationKeys = {
 
   author: {
     title: '試験問題の作成',
-    subtitle: '署名済みの封印問題（.tcexam）と監督コードを作成します。鍵・問題はこの端末から外部に送信されません。',
     copy: 'コピー',
     statusbar: { noExamId: '（試験ID 未設定）', problems: '問' },
     views: {
@@ -161,7 +160,6 @@ export const ja: TranslationKeys = {
         'その場で ECDSA-P256 鍵ペアを生成します。私的鍵は安全に保管し、公開鍵 entry は別途 registry へ登録（PR）してください。',
       generateButton: '鍵ペアを生成',
       generateFailed: '鍵の生成に失敗しました。',
-      settings: '鍵設定',
       privateWarning: '私的鍵は一度きりの表示です。安全に保管し、絶対に共有・コミットしないでください。',
       registryEntryLabel: '公開鍵 entry（registry へ追記）',
       registryHint:
@@ -353,7 +351,6 @@ export const ja: TranslationKeys = {
       },
     },
     token: {
-      heading: '監督コード',
       label: '監督コード（T0 に口頭・板書で解禁）',
       regenerate: '再生成',
       hint: '受験者がこのコードで問題を解錠します。コードは平文パッケージに含まれず、紛失すると復号不能です。',

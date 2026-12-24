@@ -83,14 +83,6 @@ export class MouseTracker extends ElementTracker<MouseEvent, MouseEventCallback>
     }
   }
 
-  /**
-   * Reset tracking state
-   */
-  override reset(): void {
-    this.lastPosition = null;
-    this.lastTime = 0;
-  }
-
   protected attachListeners(): void {
     if (!this.element) return;
     this.element.addEventListener('mousemove', this.boundHandleMouseMove);

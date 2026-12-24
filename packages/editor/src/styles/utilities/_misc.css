@@ -16,20 +16,3 @@
   opacity: 1;
   pointer-events: all;
 }
-
-/* reCAPTCHA Badge */
-.grecaptcha-badge {
-  z-index: 99999 !important;
-  bottom: 30px !important;
-}
-
-/* Common Animations */
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}

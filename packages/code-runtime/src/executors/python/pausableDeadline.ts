@@ -23,11 +23,6 @@ export class PausableDeadline {
     this.remainingMs = timeoutMs;
   }
 
-  /** 数えているか */
-  get running(): boolean {
-    return this.resumedAt !== null;
-  }
-
   /** 数え始める / 数えるのを再開する。数えている間・終わった後は何もしない */
   resume(): void {
     if (this.finished || this.resumedAt !== null) return;

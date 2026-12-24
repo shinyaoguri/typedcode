@@ -49,13 +49,6 @@ export class ScreenshotStorageService {
   }
 
   /**
-   * 現在のセッションIDを取得
-   */
-  getSessionId(): string | null {
-    return this.sessionId;
-  }
-
-  /**
    * 初期化（SessionStorageServiceは既に初期化済みのため何もしない）
    */
   async initialize(): Promise<void> {
@@ -101,18 +94,6 @@ export class ScreenshotStorageService {
   }
 
   /**
-   * 特定のイベントシーケンス以降のスクリーンショットを取得
-   */
-  async getByEventSequenceRange(startSequence: number, endSequence?: number): Promise<StoredScreenshot[]> {
-    const all = await this.getAll();
-    return all.filter((s) => {
-      if (s.eventSequence < startSequence) return false;
-      if (endSequence !== undefined && s.eventSequence > endSequence) return false;
-      return true;
-    });
-  }
-
-  /**
    * スクリーンショットを削除
    */
   async delete(id: string): Promise<void> {
@@ -127,29 +108,6 @@ export class ScreenshotStorageService {
       return;
     }
     await this.sessionService.clearScreenshotsBySession(this.sessionId);
-  }
-
-  /**
-   * 古いスクリーンショットを削除（容量管理）
-   * @param maxCount 保持する最大件数
-   * @returns 削除された件数
-   */
-  async pruneOld(maxCount: number): Promise<number> {
-    const all = await this.getAll();
-    if (all.length <= maxCount) {
-      return 0;
-    }
-
-    // タイムスタンプでソート（古い順）
-    const sorted = all.sort((a, b) => a.timestamp - b.timestamp);
-    const toDelete = sorted.slice(0, all.length - maxCount);
-
-    for (const screenshot of toDelete) {
-      await this.delete(screenshot.id);
-    }
-
-    console.log(`[ScreenshotStorage] Pruned ${toDelete.length} old screenshots`);
-    return toDelete.length;
   }
 
   /**

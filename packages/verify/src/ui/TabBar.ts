@@ -145,14 +145,6 @@ export class TabBar {
     this.container.style.display = 'none';
   }
 
-  clear(): void {
-    this.tabs.clear();
-    this.tabOrder = [];
-    this.activeTabId = null;
-    this.hide();
-    this.render();
-  }
-
   /**
    * タブの順序を変更
    */

@@ -111,13 +111,6 @@ export class HashChainManager {
   }
 
   /**
-   * 初期ハッシュを生成（後方互換API）
-   */
-  async initialHash(fingerprintHash: string): Promise<string> {
-    return (await this.generateInitialHash(fingerprintHash)).hash;
-  }
-
-  /**
    * オブジェクトをキーがソートされた決定的なJSON文字列に変換
    * ハッシュ計算時の一貫性を保証するため、キー順序を常にソート
    */

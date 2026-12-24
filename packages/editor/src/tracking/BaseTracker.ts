@@ -23,20 +23,6 @@ export abstract class BaseTracker<TEvent, TCallback = (event: TEvent) => void | 
   }
 
   /**
-   * 有効/無効を設定
-   */
-  setEnabled(enabled: boolean): void {
-    this.enabled = enabled;
-  }
-
-  /**
-   * 有効かどうか
-   */
-  isEnabled(): boolean {
-    return this.enabled;
-  }
-
-  /**
    * イベントリスナーをアタッチ
    */
   attach(): void {
@@ -60,13 +46,6 @@ export abstract class BaseTracker<TEvent, TCallback = (event: TEvent) => void | 
   dispose(): void {
     this.detach();
     this.callback = null;
-  }
-
-  /**
-   * アタッチされているかどうか
-   */
-  isAttached(): boolean {
-    return this.attached;
   }
 
   /**
@@ -115,12 +94,5 @@ export abstract class ElementTracker<TEvent, TCallback = (event: TEvent) => void
   override dispose(): void {
     super.dispose();
     this.element = null;
-  }
-
-  /**
-   * 状態をリセット（サブクラスでオーバーライド可能）
-   */
-  reset(): void {
-    // デフォルトは何もしない
   }
 }

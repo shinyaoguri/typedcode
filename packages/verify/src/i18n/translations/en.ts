@@ -5,16 +5,9 @@ export const en: VerifyTranslationKeys = {
     cancel: 'Cancel',
     close: 'Close',
     delete: 'Delete',
-    ready: 'Ready',
-    verifying: 'Verifying',
     files: 'files',
     file: 'file',
     reset: 'Reset',
-  },
-
-  app: {
-    title: 'TypedCode Verify',
-    subtitle: 'Verify typing proofs',
   },
 
   feature: {
@@ -136,7 +129,6 @@ export const en: VerifyTranslationKeys = {
     monitoringNote:
       'Display only. A shortfall is not a finding of misconduct; graders decide acceptance with the verify-cli requirements',
     screenshotsNotChecked: 'Not checked (provide the export ZIP to verify screenshots)',
-    screenshotsCount: '${count} screenshots',
     posw: 'PoSW',
     poswSkipped: 'Skipped (fast)',
     poswFull: 'Verified (full)',
@@ -145,7 +137,6 @@ export const en: VerifyTranslationKeys = {
     poswNone: 'None',
     iterations: 'Iterations (set by the spec)',
     totalTime: 'Total Time',
-    typingPattern: 'Typing Pattern',
     analysis: 'Process Analysis',
     anchoring: 'Temporal Anchoring',
     anchoringStatus: 'Status',
@@ -236,11 +227,6 @@ export const en: VerifyTranslationKeys = {
   chain: {
     valid: 'Valid',
     invalid: 'Invalid',
-    samplingUsed: 'Sampling verification used ${count} checkpoints',
-    fullVerification: 'Full event verification',
-    verifiedSuccessfully: '${count} events',
-    verificationFailed: 'Hash chain verification failed',
-    events: 'events',
     errorDetails: {
       header: 'Error Details',
       position: 'Error Position',
@@ -748,15 +734,6 @@ export const en: VerifyTranslationKeys = {
   },
 
   pattern: {
-    title: 'Typing Pattern',
-    score: 'Score',
-    confidence: 'Confidence',
-    detailedAnalysis: 'Detailed Analysis',
-    human: 'Human-like',
-    uncertain: 'Uncertain',
-    suspicious: 'Suspicious',
-    criticalIssues: 'Points to review',
-    warnings: 'Notes',
     summary: {
       human: 'Typing pattern shows human-like characteristics',
       suspicious: 'Possible automated or fraudulent input detected',
@@ -811,7 +788,6 @@ export const en: VerifyTranslationKeys = {
     start: 'Start',
     prev: 'Previous',
     play: 'Play',
-    pause: 'Pause',
     next: 'Next',
     end: 'End',
     position: 'Playback position',
@@ -858,7 +834,6 @@ export const en: VerifyTranslationKeys = {
   },
 
   about: {
-    title: 'About TypedCode Verify',
     appVersion: 'App Version',
     proofVersion: 'Proof Format',
     storageVersion: 'Storage Format',

@@ -19,7 +19,6 @@ import type {
   ProofData,
   FingerprintComponents,
   InputType,
-  PoSWData,
   SerializedProofState,
   SerializedFingerprint,
   LightweightProofState,
@@ -629,13 +628,6 @@ export class TypingProof {
   }
 
   /**
-   * 初期ハッシュを生成（フィンガープリント + ランダム値）
-   */
-  async initialHash(fingerprintHash: string): Promise<string> {
-    return await this.hashChainManager.initialHash(fingerprintHash);
-  }
-
-  /**
    * ArrayBufferを16進数文字列に変換
    */
   arrayBufferToHex(buffer: ArrayBuffer | Uint8Array): string {
@@ -647,13 +639,6 @@ export class TypingProof {
    */
   async computeHash(data: string): Promise<string> {
     return await this.hashChainManager.computeHash(data);
-  }
-
-  /**
-   * Proof of Sequential Work を計算（Worker使用）
-   */
-  async computePoSW(previousHash: string, eventDataString: string): Promise<PoSWData> {
-    return await this.poswManager.computePoSW(previousHash, eventDataString);
   }
 
   /**

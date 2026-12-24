@@ -61,37 +61,9 @@ export class ChartUtils {
   }
 
   /**
-   * 色を生成（HSL）
-   */
-  static hslColor(h: number, s: number = 70, l: number = 50, a: number = 1): string {
-    return `hsla(${h}, ${s}%, ${l}%, ${a})`;
-  }
-
-  /**
-   * 線形補間
-   */
-  static lerp(a: number, b: number, t: number): number {
-    return a + (b - a) * t;
-  }
-
-  /**
    * 値を範囲内にクランプ
    */
   static clamp(value: number, min: number, max: number): number {
     return Math.min(Math.max(value, min), max);
-  }
-
-  /**
-   * 座標を時間に変換
-   */
-  static xToTime(x: number, chartWidth: number, totalTime: number, paddingLeft: number): number {
-    return ((x - paddingLeft) / chartWidth) * totalTime;
-  }
-
-  /**
-   * 時間を座標に変換
-   */
-  static timeToX(time: number, chartWidth: number, totalTime: number, paddingLeft: number): number {
-    return paddingLeft + (time / totalTime) * chartWidth;
   }
 }

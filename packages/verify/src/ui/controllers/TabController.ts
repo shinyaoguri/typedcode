@@ -3,7 +3,7 @@
  */
 import type { VerifyTabManager } from '../../state/VerifyTabManager';
 import type { UIStateManager } from '../../state/UIStateManager';
-import type { TabBar, TabStatus } from '../TabBar';
+import type { TabBar } from '../TabBar';
 import type { Sidebar } from '../Sidebar';
 import type { ResultPanel } from '../ResultPanel';
 import type { WelcomePanel } from '../WelcomePanel';
@@ -15,7 +15,7 @@ import type { ScreenshotLightbox } from '../ScreenshotLightbox';
 import type { SeekbarController } from '../../charts/SeekbarController';
 import { DeferredChartPanels, type ChartPanelName } from '../../charts/DeferredChartPanels';
 import type { VerificationQueue } from '../../state/VerificationQueue';
-import type { VerifyTabState, ProgressDetails, VerifyScreenshot, VerificationStepType } from '../../types';
+import type { VerifyTabState, ProgressDetails, VerifyScreenshot } from '../../types';
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
 import { TrustCalculator } from '../../services/TrustCalculator';
 import { readableContent, readableEvents } from '../../services/proofEvents';
@@ -113,13 +113,6 @@ export class TabController {
     this.deps.sidebar.setActiveFile(id);
     // VerifyTabManagerのアクティブタブも更新
     this.deps.tabManager.switchTab(id);
-  }
-
-  /**
-   * タブ切り替え時のハンドラー（内部用）
-   */
-  handleTabSwitch(id: string): void {
-    this.showTabContent(id);
   }
 
   /**
@@ -483,36 +476,9 @@ export class TabController {
   }
 
   /**
-   * タブステータスを更新（タブが開いている場合のみ）
-   */
-  updateTabStatusIfOpen(id: string, status: TabStatus, progress?: number): void {
-    if (this.deps.tabBar.hasTab(id)) {
-      this.deps.tabBar.updateTabStatus(id, status, progress);
-    }
-  }
-
-  /**
    * アクティブなタブIDを取得
    */
   getActiveTabId(): string | null {
     return this.deps.tabBar.getActiveTabId();
-  }
-
-  /**
-   * 進捗を終了（アクティブタブの場合）
-   */
-  finishProgressIfActive(id: string): void {
-    if (this.deps.tabBar.getActiveTabId() === id) {
-      this.deps.resultPanel.finishProgress();
-    }
-  }
-
-  /**
-   * エラー進捗を表示（アクティブタブの場合）
-   */
-  errorProgressIfActive(id: string, step: VerificationStepType, error: string): void {
-    if (this.deps.tabBar.getActiveTabId() === id) {
-      this.deps.resultPanel.errorProgress(step, error);
-    }
   }
 }

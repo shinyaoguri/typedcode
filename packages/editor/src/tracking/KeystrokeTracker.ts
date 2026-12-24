@@ -164,14 +164,6 @@ export class KeystrokeTracker extends ElementTracker<KeystrokeEvent, KeystrokeEv
     }
   }
 
-  /**
-   * Reset tracking state
-   */
-  override reset(): void {
-    this.keyDownTimes.clear();
-    this.lastKeyUpTime = 0;
-  }
-
   protected attachListeners(): void {
     if (!this.element) return;
     this.element.addEventListener('keydown', this.boundHandleKeyDown, { capture: true });

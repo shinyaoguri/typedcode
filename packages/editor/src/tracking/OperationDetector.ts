@@ -13,8 +13,6 @@ import { t } from '../i18n/index.js';
 import type { CompositionAttribution } from './compositionCorrelation.js';
 
 export class OperationDetector {
-  private lastOperation: OperationResult | null = null;
-
   /**
    * Monaco Editorの変更イベントから操作種別を推定
    *
@@ -90,7 +88,7 @@ export class OperationDetector {
       endColumn: range.endColumn,
     };
 
-    const result: OperationResult = {
+    return {
       inputType,
       text: text ?? '',
       rangeOffset: change.rangeOffset,
@@ -99,9 +97,6 @@ export class OperationDetector {
       isMultiLine,
       ...operationDetail,
     };
-
-    this.lastOperation = result;
-    return result;
   }
 
   /**
@@ -206,21 +201,6 @@ export class OperationDetector {
   }
 
   /**
-   * フォーマット操作の検出（インデント調整など）
-   */
-  isFormattingOperation(changes: ModelContentChange[]): boolean {
-    if (changes.length > 5) {
-      return true;
-    }
-
-    const allIndentChanges = changes.every((change) => {
-      return /^[\s\t]*$/.test(change.text);
-    });
-
-    return allIndentChanges;
-  }
-
-  /**
    * 操作の詳細な説明を生成
    */
   getOperationDescription(operation: OperationResult): string {
@@ -254,12 +234,5 @@ export class OperationDetector {
     };
 
     return descriptions[operation.inputType] ?? operation.inputType;
-  }
-
-  /**
-   * 最後の操作を取得
-   */
-  getLastOperation(): OperationResult | null {
-    return this.lastOperation;
   }
 }

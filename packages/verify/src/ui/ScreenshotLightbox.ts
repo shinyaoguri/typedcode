@@ -232,13 +232,6 @@ export class ScreenshotLightbox {
   }
 
   /**
-   * 開いているかどうか
-   */
-  getIsOpen(): boolean {
-    return this.isOpen;
-  }
-
-  /**
    * 前/次に移動
    */
   private navigate(direction: -1 | 1): void {

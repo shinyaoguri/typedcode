@@ -3,11 +3,10 @@
  */
 
 import type { TypingProof } from '@typedcode/shared';
-import type { StoredEvent, LogStats, EventType, CodeExecutionEventData, ReflectionNoteData } from '@typedcode/shared';
+import type { StoredEvent, EventType, CodeExecutionEventData, ReflectionNoteData } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import type { ScreenshotStorageService } from '../../services/ScreenshotStorageService.js';
 import { createScreenshotEntry, disposeScreenshotPreviews } from './LogViewerScreenshots.js';
-import { exportAsJSON, exportAsText, getStats } from './LogViewerExporter.js';
 
 /** 同種イベントのグループ化（フォーカス変更など） */
 const SAME_TYPE_GROUPABLE: EventType[] = ['visibilityChange', 'focusChange'];
@@ -893,27 +892,6 @@ export class LogViewer {
     if (logContent) {
       logContent.scrollTop = logContent.scrollHeight;
     }
-  }
-
-  /**
-   * ログをJSON形式でエクスポート
-   */
-  exportAsJSON(): string {
-    return exportAsJSON(this.typingProof.events);
-  }
-
-  /**
-   * ログをテキスト形式でエクスポート
-   */
-  exportAsText(): string {
-    return exportAsText(this.typingProof.events);
-  }
-
-  /**
-   * 統計情報を取得
-   */
-  getStats(): LogStats {
-    return getStats(this.typingProof.events);
   }
 
   /**

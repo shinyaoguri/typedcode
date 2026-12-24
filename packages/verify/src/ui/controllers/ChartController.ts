@@ -10,16 +10,6 @@ import { ScreenshotLightbox } from '../ScreenshotLightbox';
 import { ChartEventSelector } from '../ChartEventSelector';
 import { ChartPreferencesService } from '../../services/ChartPreferencesService';
 
-export interface ChartControllerState {
-  timelineChart: TimelineChart | null;
-  mouseChart: MouseChart | null;
-  integratedChart: IntegratedChart | null;
-  screenshotOverlay: ScreenshotOverlay | null;
-  screenshotLightbox: ScreenshotLightbox | null;
-  seekbarController: SeekbarController | null;
-  eventSelector: ChartEventSelector | null;
-}
-
 export class ChartController {
   private timelineChart: TimelineChart | null = null;
   private mouseChart: MouseChart | null = null;
@@ -27,7 +17,6 @@ export class ChartController {
   private screenshotOverlay: ScreenshotOverlay | null = null;
   private screenshotLightbox: ScreenshotLightbox | null = null;
   private seekbarController: SeekbarController | null = null;
-  private eventSelector: ChartEventSelector | null = null;
 
   /**
    * チャートを初期化
@@ -136,7 +125,7 @@ export class ChartController {
         this.integratedChart.setEventVisibility(prefs.eventVisibility);
       }
 
-      this.eventSelector = new ChartEventSelector({
+      new ChartEventSelector({
         button: selectorButton,
         dropdown: selectorDropdown,
         onVisibilityChange: (visibility) => {
@@ -171,9 +160,5 @@ export class ChartController {
 
   getSeekbarController(): SeekbarController | null {
     return this.seekbarController;
-  }
-
-  getEventSelector(): ChartEventSelector | null {
-    return this.eventSelector;
   }
 }

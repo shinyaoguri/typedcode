@@ -17,17 +17,9 @@ export interface VerifyTranslationKeys {
     cancel: string;
     close: string;
     delete: string;
-    ready: string;
-    verifying: string;
     files: string;
     file: string;
     reset: string;
-  };
-
-  // App-level
-  app: {
-    title: string;
-    subtitle: string;
   };
 
   // 機能バッジ (ぱっと見で機能を判別)
@@ -154,7 +146,6 @@ export interface VerifyTranslationKeys {
     monitoringObservationNote: string;
     monitoringNote: string;
     screenshotsNotChecked: string;
-    screenshotsCount: string;
     posw: string;
     poswSkipped: string;
     poswFull: string;
@@ -163,7 +154,6 @@ export interface VerifyTranslationKeys {
     poswNone: string;
     iterations: string;
     totalTime: string;
-    typingPattern: string;
     analysis: string;
     anchoring: string;
     anchoringStatus: string;
@@ -252,11 +242,6 @@ export interface VerifyTranslationKeys {
   chain: {
     valid: string;
     invalid: string;
-    samplingUsed: string;
-    fullVerification: string;
-    verifiedSuccessfully: string;
-    verificationFailed: string;
-    events: string;
     errorDetails: {
       header: string;
       position: string;
@@ -716,15 +701,6 @@ export interface VerifyTranslationKeys {
   };
 
   pattern: {
-    title: string;
-    score: string;
-    confidence: string;
-    detailedAnalysis: string;
-    human: string;
-    uncertain: string;
-    suspicious: string;
-    criticalIssues: string;
-    warnings: string;
     summary: {
       human: string;
       suspicious: string;
@@ -780,7 +756,6 @@ export interface VerifyTranslationKeys {
     start: string;
     prev: string;
     play: string;
-    pause: string;
     next: string;
     end: string;
     /** 再生シークバー (`#seekbar-slider`) の名前 (aria-label。#736) */
@@ -830,7 +805,6 @@ export interface VerifyTranslationKeys {
 
   // About dialog
   about: {
-    title: string;
     appVersion: string;
     proofVersion: string;
     storageVersion: string;

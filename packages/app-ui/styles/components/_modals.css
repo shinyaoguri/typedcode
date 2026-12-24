@@ -445,48 +445,6 @@
   text-decoration: none;
 }
 
-/* Legacy section styles (kept for backwards compatibility) */
-.terms-section {
-  margin-bottom: 16px;
-  padding: 12px;
-  background: var(--bg-tertiary);
-  border-radius: 6px;
-}
-
-.terms-section h4 {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.terms-section h4 i {
-  color: var(--accent-primary);
-  font-size: 14px;
-}
-
-.terms-section p {
-  margin: 0;
-  font-size: 12px;
-}
-
-.terms-list {
-  margin: 8px 0 0 0;
-  padding-left: 20px;
-  font-size: 12px;
-  list-style-type: disc;
-}
-
-.terms-list li {
-  margin-bottom: 4px;
-  color: var(--text-secondary);
-  padding: 0;
-  border-bottom: none;
-}
-
 .terms-checkbox-container {
   margin-top: 20px;
   padding-top: 16px;
@@ -986,21 +944,6 @@
   color: var(--text-primary);
 }
 
-.screen-capture-lock-content-buttons,
-.instance-conflict-content-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 8px;
-  width: 100%;
-}
-
-.screen-capture-lock-content-buttons .btn,
-.instance-conflict-content-buttons .btn {
-  width: 100%;
-  justify-content: center;
-}
-
 /* Instance Conflict Overlay (#237): 別のタブに同じセッションを再開されて読み取り専用になったタブ。
    見た目は画面共有ロックと共有し、どの画面 (試験ゲート・アイドル停止を含む) よりも前面に出す */
 .instance-conflict-overlay {
@@ -1010,11 +953,6 @@
 .instance-conflict-content i.fa-window-restore {
   color: var(--accent-warning);
   margin-bottom: 8px;
-}
-
-.instance-conflict-content-hint {
-  font-size: 13px !important;
-  color: var(--text-tertiary) !important;
 }
 
 /* ============================================================================
@@ -1481,38 +1419,6 @@
 }
 
 /* ================================================
-   Idle Timeout Warning Dialog
-   ================================================ */
-
-.idle-warning-dialog {
-  max-width: 400px;
-}
-
-.idle-countdown {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin: 20px 0;
-  padding: 20px;
-  background: var(--bg-tertiary);
-  border-radius: 8px;
-}
-
-.idle-countdown-time {
-  font-size: 48px;
-  font-weight: 700;
-  font-family: var(--font-mono);
-  color: var(--accent-warning);
-  line-height: 1;
-}
-
-.idle-countdown-label {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-/* ================================================
    Idle Suspended Overlay
    ================================================ */
 
@@ -1561,11 +1467,6 @@
   color: var(--text-secondary);
   margin: 0;
   line-height: 1.6;
-}
-
-.idle-suspended-hint {
-  font-size: 13px !important;
-  color: var(--text-tertiary) !important;
 }
 
 .idle-suspended-content .btn {

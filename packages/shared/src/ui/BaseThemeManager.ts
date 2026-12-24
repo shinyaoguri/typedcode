@@ -89,23 +89,9 @@ export class BaseThemeManager {
   }
 
   /**
-   * 現在のテーマを取得
-   */
-  getTheme(): Theme {
-    return this.currentTheme;
-  }
-
-  /**
    * ライトテーマかどうか
    */
   isLight(): boolean {
     return this.currentTheme === 'light';
-  }
-
-  /**
-   * ダークテーマかどうか
-   */
-  isDark(): boolean {
-    return this.currentTheme === 'dark';
   }
 }

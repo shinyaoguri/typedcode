@@ -98,11 +98,6 @@ export class ClangLoadingOverlay {
     find('[data-action="back"]')?.addEventListener('click', () => this.back());
   }
 
-  /** 今の段階 (表示していなければ null) */
-  get currentPhase(): ClangLoadingPhase | null {
-    return this.phase;
-  }
-
   /** 読み込みを始める (開いていれば、前の試行の量と失敗を消して準備の段階に戻す) */
   show(): void {
     this.phase = null;

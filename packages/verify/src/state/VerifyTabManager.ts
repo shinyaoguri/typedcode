@@ -7,7 +7,6 @@ import { releaseScreenshotImageUrl } from '../services/screenshotImageUrl.js';
 import type { VerifyScreenshot, VerifyTabState } from '../types.js';
 
 export type TabChangeCallback = (tab: VerifyTabState, prevTab: VerifyTabState | null) => void;
-export type TabUpdateCallback = (tab: VerifyTabState) => void;
 
 export class VerifyTabManager {
   private tabs: Map<string, VerifyTabState> = new Map();
@@ -15,7 +14,6 @@ export class VerifyTabManager {
   private tabOrder: string[] = []; // タブの表示順序を保持
 
   private onChangeCallback: TabChangeCallback | null = null;
-  private onUpdateCallback: TabUpdateCallback | null = null;
 
   /**
    * タブを追加
@@ -29,8 +27,6 @@ export class VerifyTabManager {
       this.activeTabId = state.id;
       this.onChangeCallback?.(state, null);
     }
-
-    this.onUpdateCallback?.(state);
   }
 
   /**
@@ -43,8 +39,6 @@ export class VerifyTabManager {
     const updated = { ...tab, ...updates };
     this.tabs.set(id, updated);
     if (updated.screenshots !== tab.screenshots) this.releaseUnusedScreenshots(tab.screenshots);
-
-    this.onUpdateCallback?.(updated);
 
     // アクティブタブが更新された場合はonChangeも呼ぶ
     if (id === this.activeTabId) {
@@ -130,13 +124,6 @@ export class VerifyTabManager {
   }
 
   /**
-   * タブ数を取得
-   */
-  getTabCount(): number {
-    return this.tabs.size;
-  }
-
-  /**
    * タブが存在するかチェック
    */
   hasTab(id: string): boolean {
@@ -144,34 +131,9 @@ export class VerifyTabManager {
   }
 
   /**
-   * 全タブをクリア
-   */
-  clear(): void {
-    const removed = [...this.tabs.values()];
-    this.tabs.clear();
-    for (const tab of removed) this.releaseUnusedScreenshots(tab.screenshots);
-    this.tabOrder = [];
-    this.activeTabId = null;
-  }
-
-  /**
    * タブ切り替えコールバックを設定
    */
   setOnChange(callback: TabChangeCallback): void {
     this.onChangeCallback = callback;
-  }
-
-  /**
-   * タブ更新コールバックを設定
-   */
-  setOnUpdate(callback: TabUpdateCallback): void {
-    this.onUpdateCallback = callback;
-  }
-
-  /**
-   * アクティブタブIDを取得
-   */
-  getActiveTabId(): string | null {
-    return this.activeTabId;
   }
 }

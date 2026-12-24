@@ -519,52 +519,6 @@
   color-scheme: light;
 }
 
-/* Legacy terminal styles (kept for fallback) */
-.terminal-output {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
-  font-family: "Courier New", Consolas, "Monaco", monospace;
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.terminal-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.terminal-prompt {
-  color: var(--accent-success);
-  font-weight: 600;
-  user-select: none;
-}
-
-.terminal-text {
-  color: var(--text-secondary);
-}
-
-.terminal-cursor {
-  display: inline-block;
-  width: 8px;
-  height: 14px;
-  background: var(--text-primary);
-  animation: terminal-blink 1s step-end infinite;
-}
-
-@keyframes terminal-blink {
-  0%,
-  50% {
-    opacity: 1;
-  }
-  51%,
-  100% {
-    opacity: 0;
-  }
-}
-
 /* Terminal Scrollbar */
 .terminal-content::-webkit-scrollbar {
   width: 10px;

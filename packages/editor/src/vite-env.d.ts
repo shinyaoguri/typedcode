@@ -48,8 +48,6 @@ interface ImportMetaEnv {
   readonly PROD: boolean;
   readonly MODE: string;
   readonly BASE_URL: string;
-  // reCAPTCHA v3 configuration
-  readonly VITE_RECAPTCHA_SITE_KEY?: string;
   readonly VITE_API_URL?: string;
   /**
    * verify の origin (末尾の `/` なし。#857)。index.html の「証明を検証」のリンク (`%VITE_VERIFY_URL%`) と `/verify` の転送先。

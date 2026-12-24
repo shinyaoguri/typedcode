@@ -134,11 +134,9 @@ export type {
 // 統計関連
 export type {
   EventTypeCounts,
-  InputTypeCounts,
   RecordingStatus,
   TypingStats,
   TypingStatistics,
-  LogStats,
 } from './statistics.js';
 
 // タイピングパターン分析関連
@@ -164,7 +162,6 @@ export type {
   VerificationDetails,
   SerializedTabState,
   MultiTabStorage,
-  ContentCache,
   // IndexedDB セッション永続化関連
   SessionMetadata,
   StoredTabData,
@@ -204,9 +201,6 @@ export type {
   ProofBodyV2,
   ExportedProofV2,
 } from './typingProofV2.js';
-
-// 共通
-export type { Theme } from './common.js';
 
 // ============================================================================
 // グローバル拡張

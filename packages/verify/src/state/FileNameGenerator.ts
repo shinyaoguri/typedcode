@@ -46,11 +46,4 @@ export class FileNameGenerator {
     }
     return baseName;
   }
-
-  /**
-   * カウンターをリセット
-   */
-  reset(): void {
-    this.counter.clear();
-  }
 }

@@ -49,7 +49,6 @@ export interface TranslationKeys {
 
   author: {
     title: string;
-    subtitle: string;
     copy: string;
     statusbar: { noExamId: string; problems: string };
     /** 文書の表示の切り替え (#796 / #797) */
@@ -160,7 +159,6 @@ export interface TranslationKeys {
       generateIntro: string;
       generateButton: string;
       generateFailed: string;
-      settings: string;
       privateWarning: string;
       registryEntryLabel: string;
       registryHint: string;
@@ -348,7 +346,6 @@ export interface TranslationKeys {
       };
     };
     token: {
-      heading: string;
       label: string;
       regenerate: string;
       hint: string;

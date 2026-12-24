@@ -81,8 +81,4 @@ export class WelcomePanel {
   hide(): void {
     this.panel.style.display = 'none';
   }
-
-  isVisible(): boolean {
-    return this.panel.style.display !== 'none';
-  }
 }

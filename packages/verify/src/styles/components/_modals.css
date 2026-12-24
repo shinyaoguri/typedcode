@@ -125,55 +125,6 @@
   text-align: center;
 }
 
-/* Confirmation dialog */
-.confirm-dialog {
-  text-align: center;
-}
-
-.confirm-dialog-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 8px;
-}
-
-.confirm-dialog-message {
-  font-size: 14px;
-  color: var(--text-secondary);
-  margin-bottom: 24px;
-}
-
-.confirm-dialog-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.confirm-btn {
-  padding: 8px 20px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  transition: background-color 0.15s ease;
-}
-
-.confirm-btn-primary {
-  background-color: var(--accent-primary);
-  color: white;
-}
-
-.confirm-btn-primary:hover {
-  background-color: var(--accent-secondary);
-}
-
-.confirm-btn-secondary {
-  background-color: var(--bg-tertiary);
-  color: var(--text-primary);
-}
-
-.confirm-btn-secondary:hover {
-  background-color: var(--bg-hover);
-}
-
 /* About Dialog */
 .modal-about {
   max-width: 380px;

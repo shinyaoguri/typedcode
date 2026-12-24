@@ -158,44 +158,6 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
   }
 
   /**
-   * マーカーを更新
-   */
-  updateMarker(eventIndex: number, _events: StoredEvent[]): void {
-    if (!this.cache || !this.options.canvas) return;
-
-    // キャンバスを再初期化
-    const canvasInit = this.initCanvas();
-    if (!canvasInit) return;
-
-    const { ctx, width, height } = canvasInit;
-    const { positions, scale, padding, windowRects, minScreenX, minScreenY } = this.cache;
-
-    // 背景とウィンドウ枠を再描画
-    super.drawBackground(ctx, width, height);
-    this.drawWindowRects(ctx, windowRects, padding, scale, minScreenX, minScreenY);
-
-    // 軌跡を描画（現在位置までハイライト）
-    this.drawTrajectoryWithMarker(ctx, positions, padding, scale, eventIndex);
-  }
-
-  /**
-   * 現在位置のインデックスで再描画
-   */
-  redraw(eventIndex: number): void {
-    if (!this.cache || !this.options.canvas) return;
-
-    const canvasInit = this.initCanvas();
-    if (!canvasInit) return;
-
-    const { ctx, width, height } = canvasInit;
-    const { positions, scale, padding, windowRects, minScreenX, minScreenY } = this.cache;
-
-    super.drawBackground(ctx, width, height);
-    this.drawWindowRects(ctx, windowRects, padding, scale, minScreenX, minScreenY);
-    this.drawTrajectoryWithMarker(ctx, positions, padding, scale, eventIndex);
-  }
-
-  /**
    * ウィンドウ枠を描画
    */
   private drawWindowRects(
@@ -252,66 +214,5 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
     ctx.beginPath();
     ctx.arc(padding.left + lastPos.x * scale, padding.top + lastPos.y * scale, 6, 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  /**
-   * マーカー付き軌跡を描画
-   */
-  private drawTrajectoryWithMarker(
-    ctx: CanvasRenderingContext2D,
-    positions: { x: number; y: number; time: number; eventIndex: number }[],
-    padding: { left: number; top: number },
-    scale: number,
-    eventIndex: number
-  ): void {
-    if (positions.length === 0) return;
-
-    // 現在位置までの軌跡を探す
-    let currentPosIndex = positions.length - 1;
-    for (let i = 0; i < positions.length; i++) {
-      if (positions[i]!.eventIndex >= eventIndex) {
-        currentPosIndex = i;
-        break;
-      }
-    }
-
-    // 軌跡を描画
-    ctx.lineWidth = 2;
-    for (let i = 1; i <= currentPosIndex && i < positions.length; i++) {
-      const prev = positions[i - 1]!;
-      const curr = positions[i]!;
-      const progress = i / positions.length;
-
-      ctx.strokeStyle = `hsla(${260 - progress * 60}, 70%, 50%, ${0.3 + progress * 0.5})`;
-      ctx.beginPath();
-      ctx.moveTo(padding.left + prev.x * scale, padding.top + prev.y * scale);
-      ctx.lineTo(padding.left + curr.x * scale, padding.top + curr.y * scale);
-      ctx.stroke();
-    }
-
-    // 残りの軌跡（薄く）
-    ctx.strokeStyle = 'rgba(200, 200, 200, 0.3)';
-    for (let i = currentPosIndex + 1; i < positions.length; i++) {
-      const prev = positions[i - 1]!;
-      const curr = positions[i]!;
-      ctx.beginPath();
-      ctx.moveTo(padding.left + prev.x * scale, padding.top + prev.y * scale);
-      ctx.lineTo(padding.left + curr.x * scale, padding.top + curr.y * scale);
-      ctx.stroke();
-    }
-
-    // 現在位置マーカー
-    if (currentPosIndex < positions.length) {
-      const pos = positions[currentPosIndex]!;
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(padding.left + pos.x * scale, padding.top + pos.y * scale, 8, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 白い縁取り
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
   }
 }

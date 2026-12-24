@@ -26,13 +26,6 @@ export class FileSystemAccessService {
   }
 
   /**
-   * コールバックを設定
-   */
-  setCallbacks(callbacks: FSAccessCallbacks): void {
-    this.callbacks = { ...this.callbacks, ...callbacks };
-  }
-
-  /**
    * フォルダ選択ダイアログを表示
    */
   async showDirectoryPicker(): Promise<FileSystemDirectoryHandle | null> {
@@ -131,37 +124,5 @@ export class FileSystemAccessService {
         }
       }
     }
-  }
-
-  /**
-   * ファイル内容を読み取り
-   */
-  async readFile(handle: FileSystemFileHandle): Promise<string> {
-    const file = await handle.getFile();
-    return file.text();
-  }
-
-  /**
-   * ファイルオブジェクトを取得
-   */
-  async getFile(handle: FileSystemFileHandle): Promise<File> {
-    return handle.getFile();
-  }
-
-  /**
-   * 権限を確認
-   */
-  async verifyPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
-    const options = { mode: 'read' as const };
-
-    if ((await handle.queryPermission(options)) === 'granted') {
-      return true;
-    }
-
-    if ((await handle.requestPermission(options)) === 'granted') {
-      return true;
-    }
-
-    return false;
   }
 }

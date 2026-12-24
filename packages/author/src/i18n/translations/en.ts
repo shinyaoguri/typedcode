@@ -39,8 +39,6 @@ export const en: TranslationKeys = {
 
   author: {
     title: 'Create Exam Problem',
-    subtitle:
-      'Build a signed, sealed problem package (.tcexam) and its proctor code. Keys and problems never leave this device.',
     copy: 'Copy',
     statusbar: { noExamId: '(no exam ID)', problems: 'problems' },
     views: { edit: 'Edit', preview: 'Preview', form: 'Form', text: 'Text', studentPreview: 'Student preview' },
@@ -157,7 +155,6 @@ export const en: TranslationKeys = {
         'Generate an ECDSA-P256 key pair in your browser. Keep the private key safe and register the public entry into the registry (via PR).',
       generateButton: 'Generate key pair',
       generateFailed: 'Key generation failed.',
-      settings: 'Signing key',
       privateWarning: 'The private key is shown only once. Store it safely and never share or commit it.',
       registryEntryLabel: 'Public key entry (append to registry)',
       registryHint:
@@ -349,7 +346,6 @@ export const en: TranslationKeys = {
       },
     },
     token: {
-      heading: 'Proctor code',
       label: 'Proctor code (reveal verbally / on the board at T0)',
       regenerate: 'Regenerate',
       hint: 'Examinees unlock the problem with this code. It is not stored in the plaintext package and cannot be recovered if lost.',

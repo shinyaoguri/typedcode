@@ -14,10 +14,6 @@
   min-height: 0;
 }
 
-.workbench-upper.with-terminal {
-  flex: 1 1 70%;
-}
-
 .workbench-upper.resizing {
   transition: none;
 }

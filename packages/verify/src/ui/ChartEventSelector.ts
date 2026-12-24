@@ -307,15 +307,4 @@ export class ChartEventSelector {
 
   // ==========================================================================
   // 公開メソッド
-  // ==========================================================================
-
-  getVisibility(): ChartEventVisibility {
-    return this.visibility;
-  }
-
-  setVisibility(visibility: ChartEventVisibility): void {
-    this.visibility = visibility;
-    this.saveAndNotify();
-    this.render();
-  }
 }

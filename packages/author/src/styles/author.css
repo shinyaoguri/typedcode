@@ -923,12 +923,6 @@ body::before {
   font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   margin: 0 0 var(--spacing-sm);
 }
-.author-code-inline {
-  font-family: "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  background: var(--bg-tertiary);
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-}
 
 /* ===== statusbar の中身 ===== */
 .statusbar .status-item .author-mono {

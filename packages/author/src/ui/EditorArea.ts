@@ -149,11 +149,6 @@ export class EditorArea {
     this.workspace?.close(path);
   }
 
-  /** テーマを変えたとき (Monaco は全エディタ共通) */
-  applyTheme(): void {
-    monaco.editor.setTheme(this.theme());
-  }
-
   /** アクティブな群のエディタにフォーカスを戻す */
   focusActive(): void {
     this.slots[this.layout.activeGroup]?.editor?.focus();

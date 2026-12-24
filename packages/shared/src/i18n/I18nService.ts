@@ -118,21 +118,6 @@ export class I18nService<T extends TranslationRecord = TranslationRecord> {
   }
 
   /**
-   * Get translation that may contain HTML
-   * Same as t() but explicitly for HTML content
-   */
-  tHtml(key: string, params?: Record<string, string | number>): string {
-    return this.t(key, params);
-  }
-
-  /**
-   * Get all supported locales
-   */
-  getSupportedLocales(): SupportedLocale[] {
-    return ['ja', 'en'];
-  }
-
-  /**
    * Get display name for a locale
    */
   getLocaleDisplayName(locale: SupportedLocale): string {

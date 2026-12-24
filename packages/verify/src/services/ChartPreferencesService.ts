@@ -88,27 +88,4 @@ export class ChartPreferencesService {
       eventVisibility: visibility,
     });
   }
-
-  /**
-   * 設定をリセットする
-   */
-  static reset(): ChartPreferences {
-    const defaults: ChartPreferences = {
-      version: CURRENT_VERSION,
-      eventVisibility: { ...DEFAULT_CHART_EVENT_VISIBILITY },
-    };
-    this.save(defaults);
-    return defaults;
-  }
-
-  /**
-   * 設定をクリアする（localStorage から削除）
-   */
-  static clear(): void {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch (e) {
-      console.warn('[ChartPreferencesService] Failed to clear preferences:', e);
-    }
-  }
 }
