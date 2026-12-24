@@ -25,7 +25,6 @@ import type {
   SerializedProofState,
   SerializedFingerprint,
   MultiTabStorage,
-  LightweightTabState,
   LightweightMultiTabStorage,
   HumanAttestationEventData,
   VerificationState,
@@ -70,13 +69,18 @@ import {
   trimRestoredChain,
 } from './restoredChain.js';
 import { shouldRecordTabSwitch } from './tabSwitchPolicy.js';
-import { type SyncStatus, type PersistOutcome, resolveSyncStatus, isPersistFailure } from './syncStatus.js';
+import type { SyncStatus, PersistOutcome } from './syncStatus.js';
+import {
+  type OnSyncStatusChangeCallback,
+  type PersistableTab,
+  type PersistenceReport,
+  TabPersistence,
+} from './TabPersistence.js';
 import { t } from '../../i18n/index.js';
 import {
   type ArchivedTabSummary,
   type SessionStorageService,
   getSessionStorageService,
-  EventChainConflictError,
 } from '../../services/SessionStorageService.js';
 import {
   type AnySignedCheckpointEnvelope,
@@ -86,7 +90,6 @@ import {
   createSignedCheckpointServiceIfEnabled,
 } from '../../services/SignedCheckpointService.js';
 import { CheckpointReceiptRecorder } from '../../services/CheckpointReceiptRecorder.js';
-import { isStorageFullError } from '../../services/StorageCapacityProbe.js';
 import { SigningTokenRetry } from '../../services/SigningTokenRetry.js';
 import { debugLog } from '../../utils/logger.js';
 import { monacoLanguageOf } from '../../config/SupportedLanguages.js';
@@ -154,19 +157,8 @@ export type OnProofChangeCallback = () => void;
 /** 同期状態と保存の結果 (定義は syncStatus.ts。main.ts などはここから import する) */
 export type { SyncStatus, PersistOutcome };
 
-/** 永続化の現況 (救出ファイルの manifest に載せる。#544) */
-export interface PersistenceReport {
-  /**
-   * タブ id → IndexedDB への保存を TabManager が確かめたイベント数 (メモリ上の配列の先頭からの個数)。
-   * まだ一度も確かめていないタブ (起動・復元の直後で保存が走っていない) は `null`
-   */
-  persistedEventCounts: ReadonlyMap<string, number | null>;
-  /** 直近の永続化 (IndexedDB → sessionStorage) の結果。まだ一度も保存していなければ `null` */
-  lastSave: PersistOutcome | null;
-}
-
-/** 同期状態変更コールバック */
-export type OnSyncStatusChangeCallback = (status: SyncStatus) => void;
+/** 永続化の現況と同期状態の通知 (定義は TabPersistence.ts) */
+export type { OnSyncStatusChangeCallback, PersistenceReport };
 
 /** タブ作成オプション */
 export interface CreateTabOptions {
@@ -346,12 +338,10 @@ export class TabManager {
    * 保存先からの復元中 (sessionStorage の V1・V2 と IndexedDB。`whileRestoring`)。タブを一覧に入れ始めてから、タブ切り替えの
    * 履歴と開いていたタブを戻し終えるまで true。この間は次の 2 つをする:
    * - 復元の最後の `switchTab` (開いていたタブに合わせる合成の切り替え) を履歴に足さない (#284 e5。足すとリロードのたびに溜まる)
-   * - 保存の要求を書かずに覚えておく (`saveRequestedWhileRestoring`。#1263)。一覧が途中までの間に保存すると、sessionStorage と
+   * - 保存の要求を書かずに覚えておく (`TabPersistence`。#1263)。一覧が途中までの間に保存すると、sessionStorage と
    *   IndexedDB に途中までのタブの並びが残り、その後の再読み込みで残りのタブの並びと新しい中身が失われる
    */
   private isRestoring = false;
-  /** 復元中に保存を求められたか (#1263)。復元が終わったら (例外で抜けても) 1 回だけ保存する */
-  private saveRequestedWhileRestoring = false;
   private fingerprint: string | null = null;
   private fingerprintComponents: FingerprintComponents | null = null;
   /**
@@ -393,12 +383,8 @@ export class TabManager {
   /** 言語変更の可否 (#727。試験の許可言語)。null は制限なし */
   private languageGuard: ((tab: TabState, language: string) => boolean) | null = null;
   private onVerificationCallback: OnVerificationCallback | null = null;
-  private onSyncStatusChangeCallback: OnSyncStatusChangeCallback | null = null;
   private onTabCreatedCallback: OnTabCreatedCallback | null = null;
   private onProofChangeCallback: OnProofChangeCallback | null = null;
-  /** 保存が容量切れで失敗したときの通知 (#626)。セッション中 1 回だけ呼ぶ */
-  private onStorageFullCallback: (() => void) | null = null;
-  private storageFullNotified = false;
   /** proof の変化の通知を microtask に積んである間 true (同じ tick の変化を 1 回にまとめる。#521) */
   private proofChangeNotifyQueued = false;
   /**
@@ -418,51 +404,25 @@ export class TabManager {
   private reopeningTabs = new Set<string>();
   private startTime: number = performance.now();
   private sessionService: SessionStorageService;
+  /** 保存と再試行・同期の状態 (#1343)。保存の状態はすべてここが持ち、TabManager は頼むだけ */
+  private readonly persistence: TabPersistence;
 
-  /** 現在実行中の保存処理 */
-  private currentSavePromise: Promise<void> | null = null;
-  /**
-   * flushToIndexedDB が直接走らせている保存 (#833)。currentSavePromise には載せない (載せると
-   * デバウンス・再試行がそれを見て何もせずに戻り、flush 中に来た保存要求が走らなくなる。flush 末尾の
-   * 同期状態の確定の条件も変わる)。閉じたタブの削除はこちらも待つ
-   */
-  private flushPersists = new Set<Promise<PersistOutcome>>();
-  /** タブの保存の完了を待っている人 (`whenTabSaved`。#1147)。次に始まる `persistAll` が、状態を読む前に取り出す */
-  private saveWaiters: Array<{ tabId: string; settle: (saved: boolean) => void }> = [];
-  /** 次の保存が必要かどうか */
-  private needsSave: boolean = false;
-  /** デバウンス用タイマー */
-  private saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  /** リセット確定後 (#323)。true の間は sessionStorage への保存と新しい保存要求を受け付けない */
-  private persistenceSuspended = false;
-  /** デバウンス待ち時間（ミリ秒） */
-  private static readonly SAVE_DEBOUNCE_MS = 100;
-  /** 保存に失敗したときの再試行間隔の初期値 (#543)。失敗が続くと倍々に延ばす */
-  private static readonly SAVE_RETRY_INITIAL_MS = 2_000;
-  /** 保存の再試行間隔の上限 (#543) */
-  private static readonly SAVE_RETRY_MAX_MS = 60_000;
-  /** 保存の再試行タイマー (#543)。失敗した保存の後にだけ張る */
-  private saveRetryTimer: ReturnType<typeof setTimeout> | null = null;
-  /** 次に失敗したときの再試行間隔。成功で初期値に戻す */
-  private saveRetryDelayMs = TabManager.SAVE_RETRY_INITIAL_MS;
-  /** 直近の永続化の結果 (#544。救出ファイルの manifest が読む) */
-  private lastPersistOutcome: PersistOutcome | null = null;
-  /** 現在の同期状態 */
-  private currentSyncStatus: SyncStatus = 'synced';
-  /**
-   * IndexedDB へ保存済みのイベント数 (タブ毎、メモリ内配列先頭からの個数)。
-   * 保存のたびに全イベントを IDB から読み直して差分計算すると長セッションで保存が
-   * 線形に重くなる (#144) ため、初回だけ IDB と突合してカーソルを確定し、以降は
-   * カーソル以降のみを append する。重複は events store の unique index が弾くので
-   * カーソルが遅れていても二重保存にはならない。
-   */
-  private savedEventCursor: Map<string, number> = new Map();
   /** 今回の復元で元の content をバッファから外したタブ (#413。`takeRestoreDivergences` で受け取る) */
   private restoreDivergences: RestoreDivergence[] = [];
 
   constructor(editor: monaco.editor.IStandaloneCodeEditor) {
     this.editor = editor;
     this.sessionService = getSessionStorageService();
+    this.persistence = new TabPersistence({
+      session: this.sessionService,
+      tabs: () => this.tabs,
+      tabOrder: () => this.tabOrder,
+      activeTabId: () => this.activeTabId,
+      tabSwitches: () => this.tabSwitches,
+      isRestoring: () => this.isRestoring,
+      buildRow: (id, tab, sessionId, content, proofState) =>
+        this.buildStoredTabData(id, tab, sessionId, content, proofState),
+    });
     const retryOf = (spec: TabProofSpec): SigningTokenRetry =>
       new SigningTokenRetry({
         acquire: () => this.acquireSigningToken(spec),
@@ -483,7 +443,7 @@ export class TabManager {
 
   /**
    * TabManagerを初期化
-   * @returns 初期化成功時はtrue、reCAPTCHA失敗時はfalse
+   * @returns 常に true (認証はここでは行わない。タブが 1 つも無くても true)
    */
   async initialize(fingerprintHash: string, fingerprintComponents: FingerprintComponents): Promise<boolean> {
     this.fingerprint = fingerprintHash;
@@ -538,7 +498,7 @@ export class TabManager {
    * 同期状態変更コールバックを設定
    */
   setOnSyncStatusChange(callback: OnSyncStatusChangeCallback): void {
-    this.onSyncStatusChangeCallback = callback;
+    this.persistence.setOnSyncStatusChange(callback);
   }
 
   /**
@@ -569,7 +529,7 @@ export class TabManager {
    * (`syncStatus.ts`) とは独立で、表示は `degraded` / `failed` のまま変わらない。
    */
   setOnStorageFull(callback: (() => void) | null): void {
-    this.onStorageFullCallback = callback;
+    this.persistence.setOnStorageFull(callback);
   }
 
   /**
@@ -625,28 +585,14 @@ export class TabManager {
    * 永続化の現況を返す (#544)。読むだけで、保存も待機もしない (救出は保存の成功を前提にしない)。
    */
   getPersistenceReport(): PersistenceReport {
-    const persistedEventCounts = new Map<string, number | null>();
-    for (const id of this.tabs.keys()) {
-      persistedEventCounts.set(id, this.savedEventCursor.get(id) ?? null);
-    }
-    return { persistedEventCounts, lastSave: this.lastPersistOutcome };
+    return this.persistence.getReport();
   }
 
   /**
    * 現在の同期状態を取得
    */
   getSyncStatus(): SyncStatus {
-    return this.currentSyncStatus;
-  }
-
-  /**
-   * 同期状態を更新し、コールバックを呼び出す
-   */
-  private updateSyncStatus(status: SyncStatus): void {
-    if (this.currentSyncStatus !== status) {
-      this.currentSyncStatus = status;
-      this.onSyncStatusChangeCallback?.(status);
-    }
+    return this.persistence.getSyncStatus();
   }
 
   /**
@@ -674,11 +620,6 @@ export class TabManager {
     return this.tabs.size > 0;
   }
 
-  /**
-   * 新しいタブを作成
-   * Turnstileが設定されている場合、認証結果をevent #0として記録（成功・失敗問わず）
-   * @returns 常にTabState（認証失敗でもタブ作成は続行）
-   */
   /** このエディタの入口のモードを設定する (#935。typing-proof@1 のタブの root に束縛される `mode`) */
   setProofMode(mode: EditorMode): void {
     this.proofMode = mode;
@@ -694,6 +635,11 @@ export class TabManager {
     this.closedTabPolicy = policy;
   }
 
+  /**
+   * 新しいタブを作成
+   * Turnstileが設定されている場合、認証結果をevent #0として記録（成功・失敗問わず）
+   * @returns 作ったタブ（認証失敗でも作成は続行）。試験のタブロック中 (`setExamLock`) は作らず null
+   */
   async createTab(
     filename: string = 'untitled',
     language: string = 'c',
@@ -905,7 +851,7 @@ export class TabManager {
       },
       // 受け取った署名をチェーンに記録する (#1147)。署名を付けた状態の保存が済むまで待ってから記録する
       receipts: typingProof.recordsCheckpointReceipts
-        ? new CheckpointReceiptRecorder({ typingProof, whenSaved: () => this.whenTabSaved(tabId) })
+        ? new CheckpointReceiptRecorder({ typingProof, whenSaved: () => this.persistence.whenTabSaved(tabId) })
         : undefined,
     });
     if (!service) return null;
@@ -1292,12 +1238,12 @@ export class TabManager {
     tab.model.dispose();
     // 署名サービスのリスナを解除
     tab.signedCheckpointService?.dispose();
-    this.settleSaveWaiters((id) => id === tabId, false);
+    this.persistence.abandonSaveWaiters(tabId);
 
     // タブを削除
     this.tabs.delete(tabId);
     this.tabOrder = this.tabOrder.filter((id) => id !== tabId);
-    this.savedEventCursor.delete(tabId);
+    this.persistence.forgetSavedEvents(tabId);
 
     // IndexedDB の行を閉じたタブとして残し (exam は削除。#145, #317)、PoSW Worker を終了する (#342)。
     // 記録中のイベントの確定を待つので後段は非同期 (fire-and-forget)。
@@ -1385,17 +1331,16 @@ export class TabManager {
 
   /**
    * 閉じたタブの IndexedDB 行とイベントを削除する (#145)。
-   * 実行中の保存処理がタブを書き戻す競合を避けるため、完了を待ってから消す。デバウンスの保存
-   * (currentSavePromise) に加えて flushToIndexedDB の保存も待つ (#833。flush が閉じたタブを書いている
-   * 最中に消すと、その後に tabs 行と events 行が書き戻される)。ここより後に始まる保存は、もう
+   * 実行中の保存処理がタブを書き戻す競合を避けるため、完了を待ってから消す。デバウンスの保存に加えて
+   * flushToIndexedDB の保存も待つ (#833。flush が閉じたタブを書いている最中に消すと、その後に tabs 行と
+   * events 行が書き戻される)。ここより後に始まる保存は、もう
    * this.tabs に無いこのタブを書かない。
    * 削除は best-effort (失敗しても UI は既に閉じている)。
    */
   private async deleteTabFromIndexedDB(tabId: string): Promise<void> {
     if (!this.sessionService.isInitialized()) return;
     try {
-      const running: Promise<unknown>[] = [this.currentSavePromise ?? Promise.resolve(), ...this.flushPersists];
-      await Promise.all(running.map((p) => p.catch(() => undefined)));
+      await this.persistence.whenRunningSavesSettled();
       await this.sessionService.deleteTab(tabId);
     } catch (e) {
       console.warn('[TabManager] Failed to delete closed tab from IndexedDB:', e);
@@ -1420,8 +1365,7 @@ export class TabManager {
     const sessionId = this.sessionService.getCurrentSessionId();
     if (!sessionId) return;
     try {
-      const running: Promise<unknown>[] = [this.currentSavePromise ?? Promise.resolve(), ...this.flushPersists];
-      await Promise.all(running.map((p) => p.catch(() => undefined)));
+      await this.persistence.whenRunningSavesSettled();
       const proofState = tab.typingProof.serializeState();
       const row: StoredTabData = {
         ...this.buildStoredTabData(tab.id, tab, sessionId, content, proofState),
@@ -1434,10 +1378,10 @@ export class TabManager {
     }
   }
 
-  /** tabs 行に書く形 (`saveToIndexedDB`・閉じたタブの保存・開き直しで同じ形にする) */
+  /** tabs 行に書く形 (`TabPersistence` の保存・閉じたタブの保存・開き直しで同じ形にする) */
   private buildStoredTabData(
     id: string,
-    tab: TabState,
+    tab: PersistableTab,
     sessionId: string,
     content: string,
     proofState: SerializedProofState
@@ -1481,7 +1425,7 @@ export class TabManager {
       tab.model.dispose();
       tab.signedCheckpointService?.dispose();
     }
-    this.settleSaveWaiters(() => true, false);
+    this.persistence.abandonSaveWaiters();
 
     // 状態をクリア
     this.tabs.clear();
@@ -1489,7 +1433,7 @@ export class TabManager {
     this.activeTabId = null;
     // 切替の履歴は空にしない (#891)。取り込みは同じセッションの中の操作で、履歴はセッション単位
     // (IndexedDB には残っているので、メモリだけ空にすると、閉じて再開したときに古い履歴が戻って食い違う)
-    this.savedEventCursor.clear();
+    this.persistence.forgetSavedEvents();
 
     // ストレージもクリア
     sessionStorage.removeItem(tabsKey());
@@ -1742,442 +1686,27 @@ export class TabManager {
     return true;
   }
 
-  /**
-   * 保存を止める (リセット確定用、#323)
-   *
-   * リセットは DB の削除の完了を待ってからリロードする。その間にデバウンス中・実行中の保存が
-   * sessionStorage へ書くと、消したタブ状態がリロードで復元されてしまう。以後 sessionStorage への保存は
-   * すべて無効にする (リロードで解除される。再開は無い)。
-   */
+  /** 保存を止める (リセット確定用、#323)。再開は無い。`TabPersistence.suspend` */
   suspendPersistence(): void {
-    this.persistenceSuspended = true;
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
-      this.saveDebounceTimer = null;
-    }
-    this.cancelSaveRetry();
-    this.needsSave = false;
-    this.settleSaveWaiters(() => true, false);
+    this.persistence.suspend();
   }
 
-  /**
-   * タブのいまの状態の保存を頼み、その保存が済むまで待つ (#1147)。`saveToStorage` は完了を返さないので、保存が済んで
-   * いることを条件にする処理 (署名 cp の受領の記録) はここで待つ。
-   *
-   * `true` は、この呼び出しより後に始まった保存が、タブの行を IndexedDB と sessionStorage の両方に書けたとき。どちらかに
-   * 書けない・このタブの行だけ書けなかった (二重インスタンスの拒否)・IndexedDB を使えない・保存を止めた・タブを閉じた
-   * ときは `false`。reject しない。作成の途中でまだ一覧に無いタブは、一覧に入った後の保存まで待つ。
-   */
-  private whenTabSaved(tabId: string): Promise<boolean> {
-    if (this.persistenceSuspended) return Promise.resolve(false);
-    return new Promise((settle) => {
-      this.saveWaiters.push({ tabId, settle });
-      this.saveToStorage();
-    });
-  }
-
-  /** 条件に合うタブを待っている人を一覧から外して、渡す */
-  private takeSaveWaiters(matches: (tabId: string) => boolean): typeof this.saveWaiters {
-    const taken = this.saveWaiters.filter(({ tabId }) => matches(tabId));
-    this.saveWaiters = this.saveWaiters.filter(({ tabId }) => !matches(tabId));
-    return taken;
-  }
-
-  private settleSaveWaiters(matches: (tabId: string) => boolean, saved: boolean): void {
-    for (const { settle } of this.takeSaveWaiters(matches)) settle(saved);
-  }
-
-  /**
-   * sessionStorageに同期的に保存（beforeunload用）
-   *
-   * beforeunloadではasync処理が完了しないため、
-   * sessionStorageのみに同期的に保存する。
-   * IndexedDBとの整合性はリロード時にsessionStorageを優先して復元することで保証。
-   */
+  /** sessionStorage に同期的に保存する (beforeunload 用)。`TabPersistence.saveToStorageSync` */
   saveToStorageSync(): void {
-    debugLog('[TabManager] saveToStorageSync called');
-
-    // 復元の途中に離れるときは書かない (#1263)。書くと、途中までのタブの並びで次の復元が始まる。sessionStorage には
-    // 復元を始める前の状態が残っている。離脱をやめたときのために、要求は覚えておく
-    if (this.isRestoring) {
-      this.saveRequestedWhileRestoring = true;
-      return;
-    }
-
-    // デバウンスタイマーがあればキャンセル
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
-      this.saveDebounceTimer = null;
-    }
-
-    // sessionStorageに即座に保存 (成否はページを離れる直前なので表示に使わない)
-    this.saveToSessionStorage();
-
-    // needsSaveをクリア（この保存で最新状態が保存された）
-    this.needsSave = false;
-
-    debugLog('[TabManager] saveToStorageSync complete');
+    this.persistence.saveToStorageSync();
   }
 
-  /**
-   * ストレージに保存
-   * - IndexedDB: 先に保存（完了を待機）
-   * - sessionStorage: IndexedDB保存後に更新
-   *
-   * 重要:
-   * 1. IndexedDBへの保存が完了してからsessionStorageを更新する（データ整合性保証）
-   * 2. 高頻度呼び出し時はデバウンスして最新の状態のみを保存
-   * 3. beforeunloadではsaveToStorageSync()を使用して同期的にsessionStorageに保存
-   */
+  /** 保存を頼む (デバウンスして IndexedDB → sessionStorage の順に書く)。`TabPersistence.saveToStorage` */
   saveToStorage(): void {
-    if (this.persistenceSuspended) return;
-    // 復元の途中は書かずに覚えておく (#1263)。全タブを一覧に入れ終えたら `whileRestoring` が 1 回だけ頼み直す
-    if (this.isRestoring) {
-      this.saveRequestedWhileRestoring = true;
-      return;
-    }
-
-    // 次の保存が必要であることをマーク
-    this.needsSave = true;
-
-    // 保存待ち状態を通知。保存の失敗を表示している間は上書きしない (#543。打鍵のたびに
-    // 失敗表示を点滅させない。状態を変えるのは次の永続化の結果だけ)
-    if (!isPersistFailure(this.currentSyncStatus)) {
-      this.updateSyncStatus('pending');
-    }
-
-    // デバウンス：短時間に複数回呼ばれた場合は最後の呼び出しのみ実行
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
-    }
-
-    this.saveDebounceTimer = setTimeout(() => {
-      this.saveDebounceTimer = null;
-
-      // 既に保存処理が実行中なら、完了後に再度保存される
-      if (this.currentSavePromise) {
-        return;
-      }
-
-      // 保存処理を開始
-      this.executeSave();
-    }, TabManager.SAVE_DEBOUNCE_MS);
+    this.persistence.saveToStorage();
   }
 
   /**
-   * 実際の保存処理を実行
-   * @private
+   * IndexedDB への保存を完了させる (export の前や作業スペースへの移動の前)。reject しない。
+   * `TabPersistence.flushToIndexedDB`
    */
-  private executeSave(): void {
-    // needsSaveをクリアしてから保存開始
-    // 保存中に新しいsaveToStorage()が呼ばれたらneedsSaveが再度trueになる
-    this.needsSave = false;
-    // この保存が再試行を兼ねる (#543)
-    this.cancelSaveRetry();
-
-    // 同期中状態を通知 (保存の失敗を表示している間は上書きしない。#543)
-    if (!isPersistFailure(this.currentSyncStatus)) {
-      this.updateSyncStatus('syncing');
-    }
-
-    // persistAll は reject しない (失敗は結果で返る)
-    const save = this.persistAll();
-    this.currentSavePromise = save.then(() => undefined);
-
-    void save.then((outcome) => {
-      this.currentSavePromise = null;
-
-      // 保存中に新しい保存要求があった場合、最新状態で再保存
-      if (this.needsSave) {
-        this.executeSave();
-      } else {
-        this.settleSyncStatus(outcome);
-      }
-    });
-  }
-
-  /**
-   * IndexedDB → sessionStorage の順に保存し、それぞれの成否を返す (#543)。reject しない。
-   *
-   * IndexedDB への保存が完了してから sessionStorage を更新する (データ整合性)。IndexedDB が
-   * 失敗しても sessionStorage には保存する (リロードで復元できる最後の砦)。
-   */
-  private async persistAll(): Promise<PersistOutcome> {
-    const waiters = this.takeSaveWaiters((tabId) => this.tabs.has(tabId));
-    let savedTabs: ReadonlySet<string> = new Set();
-    let idbOk = true;
-    let error: unknown;
-    try {
-      savedTabs = await this.saveToIndexedDB();
-    } catch (e) {
-      idbOk = false;
-      error = e;
-      console.error('[TabManager] Failed to save to IndexedDB:', e);
-      if (isStorageFullError(e)) this.notifyStorageFull();
-    }
-
-    let sessionStorageOk: boolean;
-    try {
-      sessionStorageOk = this.saveToSessionStorage();
-    } catch (e) {
-      sessionStorageOk = false;
-      console.error('[TabManager] Failed to save to sessionStorage:', e);
-    }
-
-    const outcome: PersistOutcome = idbOk ? { idbOk, sessionStorageOk } : { idbOk, sessionStorageOk, error };
-    this.lastPersistOutcome = outcome;
-    const durable = idbOk && sessionStorageOk && !this.persistenceSuspended;
-    for (const { tabId, settle } of waiters) settle(durable && savedTabs.has(tabId));
-    return outcome;
-  }
-
-  /** 容量切れの通知をセッション中 1 回だけ出す (#626) */
-  private notifyStorageFull(): void {
-    if (this.storageFullNotified || !this.onStorageFullCallback) return;
-    this.storageFullNotified = true;
-    this.onStorageFullCallback();
-  }
-
-  /**
-   * 保存の結果から同期状態を確定させる (#543)。失敗なら再試行を張り、成功なら再試行の間隔を戻す。
-   */
-  private settleSyncStatus(outcome: PersistOutcome): void {
-    const status = resolveSyncStatus({
-      idbOk: outcome.idbOk,
-      sessionStorageOk: outcome.sessionStorageOk,
-      hasPendingEvents: this.hasPendingEvents(),
-    });
-    this.updateSyncStatus(status);
-    if (isPersistFailure(status)) {
-      this.scheduleSaveRetry();
-    } else {
-      this.saveRetryDelayMs = TabManager.SAVE_RETRY_INITIAL_MS;
-    }
-  }
-
-  /**
-   * 失敗した保存の再試行を張る (#543)。間隔は SAVE_RETRY_INITIAL_MS から倍々で SAVE_RETRY_MAX_MS まで。
-   * 待っている間に新しい保存要求が来たら、そのデバウンス保存 (executeSave) が取り消して自分で試す。
-   */
-  private scheduleSaveRetry(): void {
-    if (this.persistenceSuspended) return;
-    this.cancelSaveRetry();
-    const delay = this.saveRetryDelayMs;
-    this.saveRetryDelayMs = Math.min(delay * 2, TabManager.SAVE_RETRY_MAX_MS);
-    this.saveRetryTimer = setTimeout(() => {
-      this.saveRetryTimer = null;
-      // 実行中・デバウンス中の保存があれば、その結果が状態を決める
-      if (this.currentSavePromise || this.saveDebounceTimer) return;
-      this.executeSave();
-    }, delay);
-  }
-
-  private cancelSaveRetry(): void {
-    if (this.saveRetryTimer) {
-      clearTimeout(this.saveRetryTimer);
-      this.saveRetryTimer = null;
-    }
-  }
-
-  /**
-   * いずれかのタブにpendingEventsがあるかチェック
-   */
-  private hasPendingEvents(): boolean {
-    for (const [, tab] of this.tabs) {
-      if (tab.typingProof.getPendingEvents().length > 0) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * sessionStorageに軽量版を保存
-   * @returns 保存できたか (リセット確定後で書かなかった場合は true。#543)
-   * @private
-   */
-  private saveToSessionStorage(): boolean {
-    // リセット確定後に保存が走ると、消したはずのタブ状態が sessionStorage に戻ってリロードで復元される (#323)
-    if (this.persistenceSuspended) return true;
-
-    const sessionId = this.sessionService.getCurrentSessionId() ?? '';
-
-    // V2フォーマット: 軽量版（eventsなし）
-    const storage: LightweightMultiTabStorage = {
-      version: 2,
-      activeTabId: this.activeTabId ?? '',
-      tabs: {},
-      tabOrder: this.tabOrder,
-      tabSwitches: this.tabSwitches,
-      sessionId,
-    };
-
-    for (const [id, tab] of this.tabs) {
-      const lightweightTab: LightweightTabState = {
-        id,
-        filename: tab.filename,
-        language: tab.language,
-        content: tab.model.getValue(),
-        proofState: tab.typingProof.serializeLightweightState(),
-        createdAt: tab.createdAt,
-        verificationState: tab.verificationState,
-        verificationDetails: tab.verificationDetails,
-      };
-      storage.tabs[id] = lightweightTab;
-    }
-
-    // sessionStorageに保存（リロード用、軽量版）
-    try {
-      sessionStorage.setItem(tabsKey(), JSON.stringify(storage));
-      return true;
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'QuotaExceededError') {
-        console.warn('[TabManager] sessionStorage quota exceeded - content may be too large');
-      } else {
-        console.error('[TabManager] Failed to save to sessionStorage:', e);
-      }
-      return false;
-    }
-  }
-
-  /**
-   * IndexedDBに保存（永続化用）
-   * @returns 行を書けたタブの id (二重インスタンスに拒否されて飛ばしたタブと、使えないときは含まない)
-   */
-  private async saveToIndexedDB(): Promise<ReadonlySet<string>> {
-    const savedTabs = new Set<string>();
-    if (!this.sessionService.isInitialized()) return savedTabs;
-
-    const sessionId = this.sessionService.getCurrentSessionId();
-    if (!sessionId) return savedTabs;
-
-    // タブデータを保存
-    for (const [id, tab] of this.tabs) {
-      const proofState = tab.typingProof.serializeState();
-
-      // メモリ内イベントの整合性チェック
-      if (proofState.events.length > 0) {
-        const firstEvent = proofState.events[0];
-        if (firstEvent && firstEvent.sequence !== 0) {
-          console.error(
-            `[TabManager] SAVE: Memory event chain broken for tab ${id}: first event has sequence ${firstEvent.sequence}`
-          );
-        }
-      }
-
-      try {
-        // 未保存のイベントを IndexedDB に追加 (#144)。
-        // 初回のみ既存イベントを全読みして欠落込みで突合し、以降はカーソル以降だけを
-        // append する (保存は 100ms デバウンスで頻発するため、毎回の全読みは長セッションで
-        // 保存を線形に重くする)。
-        let newEventsCount = 0;
-        const cursor = this.savedEventCursor.get(id);
-        if (cursor === undefined) {
-          // 初回 (リロード復旧直後など): 既存シーケンスと突合して欠落も補修する (従来挙動)
-          const existingEvents = await this.sessionService.getEvents(id);
-          const existingSequences = new Set(existingEvents.map((e) => e.sequence));
-          for (const event of proofState.events) {
-            if (event && !existingSequences.has(event.sequence)) {
-              await this.sessionService.appendEvent(id, event);
-              newEventsCount++;
-            }
-          }
-        } else {
-          for (let i = cursor; i < proofState.events.length; i++) {
-            const event = proofState.events[i];
-            if (event) {
-              await this.sessionService.appendEvent(id, event);
-              newEventsCount++;
-            }
-          }
-        }
-        this.savedEventCursor.set(id, proofState.events.length);
-
-        if (newEventsCount > 0) {
-          debugLog(
-            `[TabManager] SAVE: Tab ${id}: saved ${newEventsCount} new events (total: ${proofState.events.length})`
-          );
-        }
-      } catch (e) {
-        if (e instanceof EventChainConflictError) {
-          // 同じセッションに別インスタンスが先に違う hash のイベントを書いていた (#484 / #237)。
-          // 保存層は events も tabs も変えずに拒否したので、ここで自分のスナップショットを
-          // saveTab で上書きして汚さない。cursor も進めず、他のタブと sessionStorage の保存は続ける。
-          // 検出時の read-only 化・UI は #237 PR-3
-          console.error(`[TabManager] SAVE: skipped tab ${id}: ${e.message}`);
-          continue;
-        }
-        throw e;
-      }
-
-      const tabData = this.buildStoredTabData(id, tab, sessionId, tab.model.getValue(), proofState);
-      await this.sessionService.saveTab(tabData);
-      savedTabs.add(id);
-    }
-
-    // アクティブタブとタブ順序を更新
-    if (this.activeTabId) {
-      await this.sessionService.updateActiveTabId(this.activeTabId);
-    }
-    await this.sessionService.updateTabOrder(this.tabOrder);
-    return savedTabs;
-  }
-
-  /**
-   * IndexedDBへの保存を完了させる（エクスポート前やbeforeunloadで呼び出す）
-   *
-   * 以下の処理を行う：
-   * 1. デバウンスタイマー・再試行タイマーが動作中ならキャンセル
-   * 2. 現在実行中の保存処理があれば完了を待機
-   * 3. needsSaveがtrueなら（保存待ちの変更があれば）最新状態を保存
-   * 4. 最新の状態を確実にIndexedDBに保存
-   *
-   * reject しない (#543)。保存の成否は戻り値で返す。export は proof をメモリ上のチェーンから
-   * 作るので、保存先の障害で止めない (失敗の扱いは呼び出し側が決める)。
-   */
-  async flushToIndexedDB(): Promise<PersistOutcome> {
-    debugLog('[TabManager] Flushing to IndexedDB...');
-
-    // 1. デバウンスタイマーがあればキャンセル（即座に保存するため）
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
-      this.saveDebounceTimer = null;
-    }
-
-    // 2. 現在実行中の保存処理があれば完了を待機 (reject しない)
-    if (this.currentSavePromise) {
-      debugLog('[TabManager] Waiting for current save to complete...');
-      await this.currentSavePromise;
-    }
-
-    // この flush が再試行を兼ねる (待っている間に張られた再試行も含めて取り消す。#543)
-    this.cancelSaveRetry();
-
-    // 3. needsSaveがtrue（デバウンス中に変更があった）、または
-    //    念のため最新状態を保存
-    // executeSave と同じく保存の前に needsSave をクリアする。保存の await 中に来た
-    // saveToStorage() は needsSave を立て直すので、その要求を握りつぶさずに残せる
-    this.needsSave = false;
-    debugLog('[TabManager] Saving latest state to IndexedDB...');
-    // 閉じたタブの削除がこの保存を待てるように登録する (#833)
-    const persisting = this.persistAll();
-    this.flushPersists.add(persisting);
-    let outcome: PersistOutcome;
-    try {
-      outcome = await persisting;
-    } finally {
-      this.flushPersists.delete(persisting);
-    }
-
-    // 4. 同期状態を確定する (#456)
-    // 1. でデバウンスタイマーを取り消したので、状態を決める executeSave の完了処理は走らない。
-    // flush の間に新しい保存要求が来ていれば (needsSave・タイマー・実行中の保存)、その保存が決める
-    if (!this.needsSave && !this.saveDebounceTimer && !this.currentSavePromise) {
-      this.settleSyncStatus(outcome);
-    }
-
-    debugLog('[TabManager] IndexedDB flush complete');
-    return outcome;
+  flushToIndexedDB(): Promise<PersistOutcome> {
+    return this.persistence.flushToIndexedDB();
   }
 
   /**
@@ -2414,10 +1943,7 @@ export class TabManager {
       return await restore();
     } finally {
       this.isRestoring = false;
-      if (this.saveRequestedWhileRestoring) {
-        this.saveRequestedWhileRestoring = false;
-        this.saveToStorage();
-      }
+      this.persistence.saveIfRequestedWhileRestoring();
     }
   }
 
@@ -2840,7 +2366,7 @@ export class TabManager {
   private discardTab(tab: TabState): void {
     tab.model.dispose();
     tab.signedCheckpointService?.dispose();
-    this.settleSaveWaiters((id) => id === tab.id, false);
+    this.persistence.abandonSaveWaiters(tab.id);
     tab.typingProof.dispose();
   }
 

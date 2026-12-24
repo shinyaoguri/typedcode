@@ -103,7 +103,7 @@ test('#626 未知パスの not-found 画面では試験を走らせない', asyn
 
 test('#626 利用中に保存が容量切れ (QuotaExceeded) で失敗すると、容量不足の通知が 1 回だけ出る', async ({ page }) => {
   const app = new EditorApp(page);
-  // 保存 (TabManager.persistAll) が IndexedDB で失敗した回数。通知の判定はこの失敗ごとに走るので、
+  // 保存 (TabPersistence.persistAll) が IndexedDB で失敗した回数。通知の判定はこの失敗ごとに走るので、
   // 2 回目以降の失敗が起きたことを確かめてから通知の回数を見る (EventRecorder の 1 件ずつの保存の失敗は
   // 通知の判定を通らないので、quotaFailureCount だけでは 2 回目の判定を待てない)
   let persistFailures = 0;

@@ -126,7 +126,7 @@ export class SessionStorageUnavailableError extends Error {
 export class SessionStorageService {
   private db: IDBDatabase | null = null;
   /**
-   * 接続を失っても (versionchange / 再オープンの失敗) 落とさない (#325)。`TabManager.saveToIndexedDB` は
+   * 接続を失っても (versionchange / 再オープンの失敗) 落とさない (#325)。`TabPersistence.saveToIndexedDB` は
    * 未初期化なら黙って成功扱いにするので、ここを落とすと保存の失敗が `synced` に見える。
    */
   private initialized = false;
@@ -963,7 +963,7 @@ export class SessionStorageService {
    * 同じ (tabId, sequence) が既にある場合 (ConstraintError) は、同じトランザクション内で
    * 保存済みイベントを読み hash を比べる (#484 / #237):
    * - hash が同じ: 冪等に成功扱い。保存の再試行や、確定の通知の append (CommittedEventAppender。#877) と
-   *   後ろ盾の TabManager.saveToIndexedDB の二重書き込みはここに入る。位置は書き換えない (古いイベントで currentHash を巻き戻さない)
+   *   後ろ盾の TabPersistence.saveToIndexedDB の二重書き込みはここに入る。位置は書き換えない (古いイベントで currentHash を巻き戻さない)
    * - hash が違う: 同じセッションに別のチェーンを書こうとした二重インスタンスの乖離。
    *   `EventChainConflictError` で reject し、events も位置も tabs 行も変更しない
    *
