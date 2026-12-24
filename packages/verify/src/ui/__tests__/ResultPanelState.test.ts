@@ -614,10 +614,9 @@ describe('ResultPanel verdict while no verdict is shown', () => {
 describe('TabController opening a tab whose verification errored', () => {
   it('replaces the previously shown verdict instead of leaving it on screen', () => {
     const tabManager = new VerifyTabManager();
-    const uiState = new UIStateManager();
     const controller = new TabController({
       tabManager,
-      uiState,
+      uiState: new UIStateManager(),
       resultPanel: panel,
       getTimelineChart: () => null,
       getMouseChart: () => null,
@@ -625,7 +624,6 @@ describe('TabController opening a tab whose verification errored', () => {
 
     // 直前に別ファイルの判定を表示していた。
     panel.render(resultData({ filename: 'good_proof.json' }, 'verified'));
-    uiState.setCurrentDisplayedTabId('good', 'success');
     tabManager.addTab({
       id: 'broken',
       filename: 'broken_proof.json',
@@ -692,16 +690,14 @@ describe('ResultPanel cancel / retry buttons (#331)', () => {
 describe('TabController opening a cancelled tab (#331)', () => {
   it('shows the cancelled view instead of leaving the previous verdict on screen', () => {
     const tabManager = new VerifyTabManager();
-    const uiState = new UIStateManager();
     const controller = new TabController({
       tabManager,
-      uiState,
+      uiState: new UIStateManager(),
       resultPanel: panel,
       getTimelineChart: () => null,
       getMouseChart: () => null,
     } as unknown as TabControllerDependencies);
     panel.render(resultData({ filename: 'good_proof.json' }, 'verified'));
-    uiState.setCurrentDisplayedTabId('good', 'success');
     tabManager.addTab({
       id: 'stopped',
       filename: 'stopped_proof.json',
