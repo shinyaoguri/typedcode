@@ -2,7 +2,6 @@
  * UIStateManager - 検証進捗状態管理
  *
  * 検証の進捗（完了数/総数）を一元管理
- * 表示タブIDは VerifyTabManager に委譲
  * ファイル名生成は FileNameGenerator に委譲
  */
 
@@ -11,20 +10,12 @@ import { FileNameGenerator } from './FileNameGenerator.js';
 export interface UIState {
   completedCount: number;
   totalCount: number;
-  /** @deprecated Use VerifyTabManager.getActiveTabId() instead */
-  currentDisplayedTabId: string | null;
-  /** @deprecated Use VerifyTabManager.getActiveTab()?.status instead */
-  currentDisplayedTabStatus: string | null;
 }
 
 export class UIStateManager {
   private completedCount = 0;
   private totalCount = 0;
   private fileNameGenerator: FileNameGenerator;
-
-  // 後方互換性のため維持（VerifyTabManager への移行を推奨）
-  private currentDisplayedTabId: string | null = null;
-  private currentDisplayedTabStatus: string | null = null;
 
   constructor() {
     this.fileNameGenerator = new FileNameGenerator();
@@ -37,8 +28,6 @@ export class UIStateManager {
     return {
       completedCount: this.completedCount,
       totalCount: this.totalCount,
-      currentDisplayedTabId: this.currentDisplayedTabId,
-      currentDisplayedTabStatus: this.currentDisplayedTabStatus,
     };
   }
 
@@ -54,31 +43,6 @@ export class UIStateManager {
    */
   incrementTotal(): void {
     this.totalCount++;
-  }
-
-  /**
-   * Set current displayed tab ID and status
-   * @deprecated Use VerifyTabManager.switchTab() instead
-   */
-  setCurrentDisplayedTabId(id: string | null, status?: string | null): void {
-    this.currentDisplayedTabId = id;
-    this.currentDisplayedTabStatus = status ?? null;
-  }
-
-  /**
-   * Get current displayed tab status
-   * @deprecated Use VerifyTabManager.getActiveTab()?.status instead
-   */
-  getCurrentDisplayedTabStatus(): string | null {
-    return this.currentDisplayedTabStatus;
-  }
-
-  /**
-   * Check if a specific tab is currently displayed
-   * @deprecated Use VerifyTabManager.getActiveTabId() === id instead
-   */
-  isDisplayed(id: string): boolean {
-    return this.currentDisplayedTabId === id;
   }
 
   /**

@@ -10,7 +10,7 @@ TypedCode の作問画面 (`/author`)。教員が教材フォルダ (問題文�
 | `src/AuthorPage.ts` | 画面の殻 (組み立て・書き出しのパネル・実行と検証の配線) |
 | `src/workspace/` | 教材フォルダの読み書き・文書の状態 (`AuthorWorkspace`)・定義ファイルの読み書き・問題のコピー |
 | `src/ui/` | エクスプローラー・エディタ群・フォーム・プレビュー・ダイアログ |
-| `src/verification/` | 解答例 × ケースの一括検証 (実行は `@typedcode/code-runtime`) |
+| `src/verification/` | 解答例 × ケースの一括検証 (実行は `@typedcode/code-runtime`)。画面での進行とターミナルの実行との排他は `verificationRun.ts` |
 | `src/distribution.ts` ほか | 試験定義と問題列から配布物を組み立てる |
 | `src/config/deliveryHeaders.ts` | 配信ヘッダ (COOP / COEP / CSP) の正本。build が `_headers` を出し、`vite preview` も同じ値を返す |
 | `src/i18n/` | `/author` の翻訳 (ja / en) |

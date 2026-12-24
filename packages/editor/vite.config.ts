@@ -5,6 +5,7 @@ import { appRedirectLocation } from '../../scripts/dev-redirect.mjs';
 import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { legacyRedirectTarget, renderPagesRedirects } from '../../scripts/pages-redirects.mjs';
+import { PRODUCTION_TREESHAKE } from '../../scripts/production-treeshake.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 import {
   CROSS_ORIGIN_ISOLATION_HEADERS,
@@ -64,7 +65,7 @@ const authorOrigin = applyAppOrigin('author', { env: process.env, dev: process.e
 // (Vite は process.env に既にある変数を .env ファイルより優先する)
 const workersPort = process.env.WORKERS_PORT;
 if (workersPort) {
-  const fileEnv = loadEnv('development', __dirname, '');
+  const fileEnv = loadEnv('development', import.meta.dirname, '');
   const current = process.env.VITE_API_URL ?? fileEnv.VITE_API_URL;
   if (!current || /^https?:\/\/(localhost|127\.0\.0\.1):\d+\/?$/.test(current)) {
     process.env.VITE_API_URL = `http://localhost:${workersPort}`;
@@ -85,7 +86,7 @@ function deliveryHeadersFile(): Plugin {
     name: 'delivery-headers',
     config(_config, { mode }) {
       // loadEnv は .env より process.env (上の WORKERS_PORT の追従を含む) を優先する。ビルドと同じ値を preview も使う
-      rules = deliveryHeaderRules(loadEnv(mode, __dirname, 'VITE_').VITE_API_URL);
+      rules = deliveryHeaderRules(loadEnv(mode, import.meta.dirname, 'VITE_').VITE_API_URL);
       // preview.headers は未指定だと server.headers (作業ツリーの識別子を含む) を引き継ぐので、空にして打ち消す。
       // 配信のヘッダは下の middleware が全部付ける
       return { preview: { headers: {} } };
@@ -191,7 +192,11 @@ export default defineConfig({
   ],
   base: '/',
   resolve: codeRuntime.resolve,
-  worker: codeRuntime.worker,
+  worker: {
+    ...codeRuntime.worker,
+    // Worker のバンドルには build.rolldownOptions が掛からない
+    rolldownOptions: { ...codeRuntime.worker.rolldownOptions, treeshake: PRODUCTION_TREESHAKE },
+  },
   server: {
     port: editorPort,
     // ランチャー割当時 (EDITOR_PORT あり) は strictPort で「ずれたら失敗」にする。
@@ -203,7 +208,7 @@ export default defineConfig({
       ...CROSS_ORIGIN_ISOLATION_HEADERS,
       // この dev サーバがどの作業ツリーのものかを名乗る。e2e の globalSetup が照合し、別の worktree の
       // サーバを再利用しないようにする (#552)。dev サーバだけで、preview / 本番の配信には付けない。
-      [WORKTREE_ID_HEADER]: worktreeIdOf(resolve(__dirname, '../..')),
+      [WORKTREE_ID_HEADER]: worktreeIdOf(resolve(import.meta.dirname, '../..')),
     },
   },
   preview: {
@@ -217,8 +222,9 @@ export default defineConfig({
   },
   build: {
     target: 'esnext',
-    minify: 'esbuild',
-    rollupOptions: {
+    // minify は既定 (oxc)。console の扱いは scripts/production-treeshake.mjs
+    rolldownOptions: {
+      treeshake: PRODUCTION_TREESHAKE,
       output: {
         codeSplitting: {
           // Wasmer の glue を独立のチャンクにする理由は code-runtime/vite.ts
@@ -234,12 +240,6 @@ export default defineConfig({
     __BUILD_DATE__: JSON.stringify(buildInfo.buildDate),
     // beta のビルドの画面が出す、安定版へのリンクの先 (#1103)
     __STABLE_APP_URL__: JSON.stringify(stableAppUrl('editor')),
-  },
-  esbuild: {
-    // 本番ビルドでは、追跡用の console.log / info / debug と debugger だけを消す。console.warn / error は、授業や試験の端末で
-    // 起きた障害の手掛かりなので残す (#1337。`drop: ['console']` は warn / error まで消す)
-    drop: process.env.NODE_ENV === 'production' ? ['debugger'] : [],
-    pure: process.env.NODE_ENV === 'production' ? ['console.log', 'console.info', 'console.debug'] : [],
   },
   optimizeDeps: codeRuntime.optimizeDeps,
 });

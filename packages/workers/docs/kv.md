@@ -46,7 +46,7 @@ editor は、応答の `serverTimestamp` と最後の署名の `serverTimestamp`
 
 | 場面 | read | write | 根拠 |
 |---|---|---|---|
-| 2 回目以降の署名 | 1 (session record) | 1 (session record) | 冒頭の `CHECKPOINT_SESSIONS.get(sessionKey)` と、署名後の `put(sessionKey)` |
+| 2 回目以降の署名 | 1 (session record) | 1 (session record) | 冒頭の `kv.get(sessionKey)` と、署名後の `put(sessionKey)` |
 | タブの初回署名 (`isFirstCheckpoint`) | +1 (タブ台帳 `tabs:{sessionId}`) | +1 (台帳。そのタブが台帳に無いときだけ) | `get(tabsKey)` と `put(tabsKey)` |
 | 冪等再送 / `NON_MONOTONIC` / `CHECKPOINT_CONFLICT` / `SESSION_LIMIT_EXCEEDED` / `SESSION_RECORD_MISSING` | 1 | 0 | 署名と `put` の前に return する |
 | token の不備 (401) | 0 | 0 | token 検証は KV read より前 (不変条件 7) |

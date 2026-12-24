@@ -620,6 +620,33 @@ describe('handleSignCheckpoint', () => {
     expect(kv.store.size).toBe(0);
   });
 
+  it('never reads or writes KV for a request whose token is missing, invalid or expired', async () => {
+    const expired = await createSessionStartToken(
+      { sessionId: 'test-session', fingerprintHash: 'f'.repeat(64) },
+      {
+        serverNonce: '0'.repeat(64),
+        issuedAt: new Date(NOW_MS - SESSION_TOKEN_MAX_AGE_MS - 1).toISOString(),
+        turnstileVerified: true,
+        hostname: 'workers.test',
+        action: 'session_start',
+      },
+      tokenSigner
+    );
+    const tampered = { ...validToken, payload: { ...validToken.payload, fingerprintHash: '0'.repeat(64) } };
+    const rejected: Array<[SessionStartToken | null, string]> = [
+      [null, 'TOKEN_REQUIRED'],
+      [forgedToken, 'TOKEN_INVALID'],
+      [tampered, 'TOKEN_INVALID'],
+      [foreignSessionToken, 'TOKEN_SESSION_MISMATCH'],
+      [expired, 'TOKEN_EXPIRED'],
+    ];
+    for (const [token, code] of rejected) {
+      const res = await sign(makeRequest(makeInput(), token));
+      expect(((await res.json()) as ErrorResponseBody).code).toBe(code);
+      expect({ get: kv.getCount, put: kv.putCount }, code).toEqual({ get: 0, put: 0 });
+    }
+  });
+
   // ---------- token の鍵の環境 (#321) ----------
 
   describe('session token key environment', () => {

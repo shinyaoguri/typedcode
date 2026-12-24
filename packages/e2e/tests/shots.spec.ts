@@ -15,6 +15,7 @@ import { writeFrozenExamPackage, writeFrozenProof, writeFrozenProofV2 } from './
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
+import { openScreenshotLightbox, writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
 import {
   activeTabId,
   addNamedTab,
@@ -334,6 +335,30 @@ const SHOTS = [
     file: '49-verify-recorded-operations-v1.png',
     caption: '検証 Web: typing-proof@1 の proof の「操作の記録」カード (この版では記録しない。0 件とは出さない。#1145)',
   },
+  {
+    file: '50-editor-about.png',
+    caption: 'エディタ: バージョン情報 (About。証明フォーマットは新しいタブの仕様。#1336)',
+  },
+  {
+    file: '50-editor-about-en.png',
+    caption: 'エディタ: 50 と同じバージョン情報を英語の画面で (#1336)',
+  },
+  {
+    file: '51-verify-about.png',
+    caption: '検証 Web: バージョン情報 (About。証明フォーマットは検証できる仕様。#1336)',
+  },
+  {
+    file: '51-verify-about-en.png',
+    caption: '検証 Web: 51 と同じバージョン情報を英語の画面で (#1336)',
+  },
+  {
+    file: '52-verify-lightbox.png',
+    caption: '検証 Web: 統合グラフの点から開いた、スクリーンショットの拡大表示 (#1340)',
+  },
+  {
+    file: '53-verify-lightbox-closed.png',
+    caption: '検証 Web: 52 の拡大表示を Escape で閉じた直後の統合グラフ (#1340)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -525,6 +550,21 @@ async function shootAuthorCases(page: Page, file: ShotFile): Promise<void> {
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.mouse.move(640, 790);
   await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+}
+
+/** editor と検証 Web のバージョン情報 (About) を撮る (#1336)。どちらも設定メニューから開く */
+async function shootAbouts(page: Page, editorFile: ShotFile, verifyFile: ShotFile): Promise<void> {
+  const shoot = async (file: ShotFile): Promise<void> => {
+    await page.locator('#settings-btn').click();
+    await page.locator('#about-btn').click();
+    const about = page.locator('.modal-about');
+    await about.waitFor({ state: 'visible' });
+    await about.screenshot({ path: out(file), animations: 'disabled' });
+  };
+  await new EditorApp(page).openCasualFresh();
+  await shoot(editorFile);
+  await new VerifyWebApp(page).open('fast');
+  await shoot(verifyFile);
 }
 
 test.describe('見た目・動きの証跡 @shots', () => {
@@ -843,6 +883,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
     test('/author の検証のパネルを英語で撮る @shots', async ({ page }) => {
       await shootAuthorVerify(page, '32-author-verify-en.png');
     });
+
+    test('バージョン情報を英語で撮る @shots', async ({ page }) => {
+      await shootAbouts(page, '50-editor-about-en.png', '51-verify-about-en.png');
+    });
   });
 
   // 21〜23 (#236): 試験開始ゲートの人間確認の欄。ゲートを出している間に Turnstile (公開テストキー) と
@@ -1063,6 +1107,25 @@ test.describe('見た目・動きの証跡 @shots', () => {
       }
       await card.screenshot({ path: out(file), animations: 'disabled' });
     }
+  });
+
+  // 50〜51 (#1336): editor と検証 Web のバージョン情報
+  test('バージョン情報を撮る @shots', async ({ page }) => {
+    await shootAbouts(page, '50-editor-about.png', '51-verify-about.png');
+  });
+
+  // 52〜53 (#1340): 撮影の入った提出物の、画像の拡大表示と、キーボードで閉じた直後のグラフ
+  test('検証 Web のスクリーンショットの拡大表示を撮る @shots', async ({ page }) => {
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([await writeScreenshotSubmission('shots', 640)]);
+    await web.readVerdict('shots_proof.json');
+    await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
+    await openScreenshotLightbox(page);
+    await page.screenshot({ path: out('52-verify-lightbox.png'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await page.locator('.lightbox-overlay').waitFor({ state: 'hidden' });
+    await page.screenshot({ path: out('53-verify-lightbox-closed.png'), animations: 'disabled' });
   });
 
   // 36〜37 (#941 / #916 D2b): 新仕様 typing-proof@1 の試験 proof に exam-package@1 を読み込む前後の試験束縛カード。

@@ -1,9 +1,5 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import JSZip from 'jszip';
-import { writeFrozenProof } from './helpers/frozenProofs.js';
-import { png } from './helpers/png.js';
+import { findScreenshotPoint, writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
 /**
@@ -21,68 +17,6 @@ test.use({ viewport: { width: 1280, height: 800 } });
 
 const PREVIEW = '.screenshot-preview-overlay.visible .screenshot-preview-image';
 const LIGHTBOX = '.lightbox-overlay.active .lightbox-image';
-/** 1 つの提出物の撮影の件数。グラフの点が横一列に隙間なく並び、縦に 1 本なぞれば必ず当たる */
-const CAPTURES = 24;
-
-/** 凍結 proof 1 件と、幅 `width` の画像を撮影 `CAPTURES` 件ぶん指す manifest を入れた提出物の ZIP */
-async function submissionZip(stem: string, width: number): Promise<string> {
-  const outDir = test.info().outputPath('submissions');
-  const proofPath = writeFrozenProof('casual', outDir, `${stem}_proof.json`);
-  const proof = readFileSync(proofPath, 'utf-8');
-  const { events } = (JSON.parse(proof) as { proof: { events: Array<{ timestamp: number }> } }).proof;
-  const image = png(width, 3);
-  const zip = new JSZip();
-  zip.file(`${stem}_proof.json`, proof);
-  zip.file('screenshots/shot.png', image);
-  zip.file(
-    'screenshots/manifest.json',
-    JSON.stringify({
-      version: '1.0',
-      exportedAt: '2026-01-01T00:00:00.000Z',
-      totalScreenshots: CAPTURES,
-      screenshots: Array.from({ length: CAPTURES }, (_, index) => ({
-        index,
-        filename: 'shot.png',
-        imageHash: createHash('sha256').update(image).digest('hex'),
-        captureType: 'periodic',
-        eventSequence: 1,
-        timestamp: (events.at(-1)!.timestamp * index) / (CAPTURES - 1),
-        createdAt: 0,
-        displayInfo: { width, height: 3, devicePixelRatio: 1 },
-        fileSizeBytes: image.length,
-      })),
-    })
-  );
-  const zipPath = `${outDir}/${stem}.zip`;
-  writeFileSync(zipPath, await zip.generateAsync({ type: 'nodebuffer' }));
-  return zipPath;
-}
-
-/** 統合グラフの上を縦になぞって、スクリーンショットの重ね表示が出る点 (画面の座標) を探す */
-async function findScreenshotPoint(page: Page): Promise<{ x: number; y: number }> {
-  const canvas = page.locator('#integrated-chart');
-  await canvas.scrollIntoViewIfNeeded();
-  const scan = () =>
-    canvas.evaluate(async (el) => {
-      const overlay = document.querySelector('.screenshot-preview-overlay')!;
-      const box = el.getBoundingClientRect();
-      const x = box.left + box.width / 2;
-      for (let y = box.top + 2; y < box.bottom; y += 4) {
-        el.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
-        // Chart.js はマウスの動きを次のフレームで処理する
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (overlay.classList.contains('visible')) return { x, y };
-      }
-      return null;
-    });
-  // 描いた直後は点が動いて (Chart.js のアニメーション) 当たらないことがあるので、出るまでなぞり直す
-  let point: { x: number; y: number } | null = null;
-  await expect
-    .poll(async () => (point = await scan()), { message: '統合グラフにスクリーンショットの点がある' })
-    .not.toBeNull();
-  return point!;
-}
-
 /** `selector` の画像が読み込みを終えたときの幅になるのを待つ */
 async function expectImageWidth(page: Page, selector: string, width: number): Promise<void> {
   await expect
@@ -97,8 +31,8 @@ test('#1284: 2 つの提出物を続けて開いて前のタブに戻ると、�
   page.on('pageerror', (e) => errors.push(e.message));
   const web = new VerifyWebApp(page);
   await web.open('fast');
-  await web.load([await submissionZip('alice', 4)]);
-  await web.load([await submissionZip('bob', 7)]);
+  await web.load([await writeScreenshotSubmission('alice', 4)]);
+  await web.load([await writeScreenshotSubmission('bob', 7)]);
 
   for (const [name, width] of [
     ['alice_proof.json', 4],

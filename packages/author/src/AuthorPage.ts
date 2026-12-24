@@ -12,8 +12,8 @@
  * - 保存: Ctrl/Cmd+S とボタンで今の文書、「すべて保存」。競合は「読み直す / 上書きする / やめる」を選ばせ、失敗は
  *   理由を出して未保存のまま残す。未保存のまま離れる・言語を切り替える・別のフォルダを開くときは確かめる
  * - 検証 (#799): エクスプローラーの問題ごとの「検証」で、下のパネル (ターミナルの隣) に解答例 × テストケースの
- *   結果表を出す (`ui/VerificationPanel.ts`・`verification/`)。executor を共有するので、ターミナルの実行とは
- *   `ExecutionLock` で排他にする。結果は画面の状態だけで、proof にも教材フォルダにも IndexedDB にも記録しない
+ *   結果表を出す (`ui/VerificationPanel.ts`)。進行とターミナルの実行との排他は `verification/verificationRun.ts` が
+ *   持ち、ここは部品を渡して呼ぶだけ (#1350)。結果は画面の状態だけで、proof にも教材フォルダにも記録しない
  * - 書き出し (#797): 書き出しのパネルで試験定義を選び (開いている試験定義が既定)、その採用問題 (出題順。保存済みの内容
  *   だけ) を配布物の問題列にして、種類 (`kind`) に応じて `.tcexam` / `.tcclass` を 1 ファイル書き出す (`distribution.ts`)。
  *   examId・種類・許可言語は試験定義から取る。欠損・重複・読めない定義、未保存の文書があれば書き出さない
@@ -68,17 +68,13 @@ import type { GroupIndex } from './ui/editorLayout.js';
 import { ExplorerView } from './ui/ExplorerView.js';
 import { runLanguageFor } from './ui/fileKinds.js';
 import { renderIssueList } from './ui/issueList.js';
-import { causeMessage, describeOpError, describeRunMaterialsBlock, describeVerificationBlock } from './ui/messages.js';
+import { causeMessage, describeOpError, describeRunMaterialsBlock } from './ui/messages.js';
 import type { WorkspaceIssue } from './workspace/examBundle.js';
 import { defaultPartName } from './ui/partNames.js';
 import { VerificationPanel } from './ui/VerificationPanel.js';
 import { WelcomeView } from './ui/WelcomeView.js';
-import {
-  collectVerificationTargets,
-  type ProblemMaterialsResult,
-  readProblemMaterials,
-} from './verification/collectTargets.js';
-import { createVerificationTable, ExecutionLock, runVerificationTable } from './verification/verificationTable.js';
+import { type ProblemMaterialsResult, readProblemMaterials } from './verification/collectTargets.js';
+import { VerificationRun } from './verification/verificationRun.js';
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 // 実行系は重い (Wasmer/xterm) ので**初回実行時に動的 import** する (型のみ静的)。
 import type { CodeExecutionController } from '@typedcode/code-runtime/execution';
@@ -133,16 +129,9 @@ export class AuthorPage {
   private building = false;
   private exec: CodeExecutionController | null = null;
   private terminal: CTerminal | null = null;
-  /** 教員用の検証 (#799)。ターミナルの実行とは `lock` で排他にする (executor を共有するため) */
+  /** 教員用の検証 (#799) の表示と進行。ターミナルの実行との排他は `verification` が持つ (executor を共有するため) */
   private verifyPanel!: VerificationPanel;
-  private readonly lock = new ExecutionLock();
-  /** 検証の対象の問題定義のパス */
-  private verifyTarget: string | null = null;
-  private verifyAbort: AbortController | null = null;
-  /** 検証の実行の入口の差し替え (dev フックの偽物)。null は実物 (`runNonInteractive`) */
-  private verificationRunner: NonInteractiveRunner | null = null;
-  /** 今のターミナルの実行の排他を外す関数 (実行していなければ null。#820) */
-  private releaseTerminal: (() => void) | null = null;
+  private verification!: VerificationRun;
   /** 開いている教材フォルダのハンドル (コピー先が同じフォルダかを調べる。#800) */
   private folderHandle: FileSystemDirectoryHandle | null = null;
   /** 次にフォルダのピッカーを開いたときの結果の差し替え (dev フックだけが入れる。1 回使ったら戻る) */
@@ -173,11 +162,20 @@ export class AuthorPage {
       onAddPart: (path) => void this.handleAddPart(path),
       onAssignPart: (path) => void this.handleAssignPart(path),
       onCopyProblem: (path) => void this.handleCopyProblem(path),
-      onVerify: (path) => void this.handleVerify(path),
+      onVerify: (path) => void this.verification.verify(path),
     });
     this.verifyPanel = new VerificationPanel({
-      onStart: () => void this.startVerification(),
-      onAbort: () => this.verifyAbort?.abort(),
+      onStart: () => void this.verification.start(),
+      onAbort: () => this.verification.abort(),
+    });
+    this.verification = new VerificationRun({
+      panel: this.verifyPanel,
+      workspace: () => this.workspace,
+      revealPanel: () => this.showBottom('verify'),
+      terminalRunning: () => this.exec?.running ?? false,
+      setRunEnabled: (enabled) => {
+        (this.el('author-run-btn') as HTMLButtonElement).disabled = !enabled;
+      },
     });
     this.area = new EditorArea(
       {
@@ -394,7 +392,7 @@ export class AuthorPage {
 
   /** 検証の実行の入口を差し替える (dev フックが偽物を渡す。null で実物に戻す。#799) */
   setVerificationRunner(runner: NonInteractiveRunner | null): void {
-    this.verificationRunner = runner;
+    this.verification.setRunner(runner);
   }
 
   /** 開いた (権限のある) フォルダで作業画面にする */
@@ -420,7 +418,7 @@ export class AuthorPage {
       this.onEditorStateChange();
     });
     this.area?.setWorkspace(workspace);
-    this.resetVerification();
+    this.verification.reset();
     this.root.dataset.folderName = workspace.folderName;
     this.welcome.showMessage(null);
     this.showNotice(null);
@@ -627,106 +625,6 @@ export class AuthorPage {
     if (!result.ok) this.showNotice(describeOpError(result.error), 'error', 'op-failed');
   }
 
-  // ==========================================================================
-  // 検証 (#799)
-  // ==========================================================================
-
-  /** エクスプローラーの「検証」: 下のパネルを検証にして、その問題で始める (検証中ならパネルを出すだけ) */
-  private async handleVerify(problemPath: string): Promise<void> {
-    this.showBottom('verify');
-    if (this.lock.verificationRunning) return;
-    this.verifyTarget = problemPath;
-    await this.startVerification();
-  }
-
-  private problemDisplayName(problemPath: string): string {
-    const problem = this.workspace?.problem(problemPath);
-    if (problem?.status === 'ok') return problem.definition.title ?? problem.definition.id;
-    return workspaceBasename(problemPath);
-  }
-
-  /**
-   * 対象の問題の解答例をケースで走らせる。内容は開いている文書の今のテキスト (未保存を含む)。
-   * ターミナルの実行中は始めず、理由を出す。結果は画面の状態だけで、proof にも教材フォルダにも記録しない
-   */
-  private async startVerification(): Promise<void> {
-    const workspace = this.workspace;
-    const problemPath = this.verifyTarget;
-    if (!workspace || problemPath === null || this.lock.verificationRunning) return;
-    const name = this.problemDisplayName(problemPath);
-    const problem = workspace.problem(problemPath);
-    if (!problem) {
-      this.verifyPanel.showBlocked(
-        problemPath,
-        name,
-        'problem-invalid',
-        describeVerificationBlock({ kind: 'problem-invalid', path: problemPath })
-      );
-      return;
-    }
-    if (!this.lock.beginVerification()) {
-      this.verifyPanel.showBlocked(
-        problem.path,
-        name,
-        'terminal-busy',
-        describeVerificationBlock({ kind: 'terminal-busy' })
-      );
-      return;
-    }
-    this.updateRunAvailability();
-    const controller = new AbortController();
-    this.verifyAbort = controller;
-    try {
-      const targets = await collectVerificationTargets(problem, {
-        readText: (path) => workspace.readCurrentText(path),
-        readBytes: (path) => workspace.readCurrentBytes(path),
-      });
-      if (this.workspace !== workspace) return;
-      if (!targets.ok) {
-        this.verifyPanel.showBlocked(
-          problem.path,
-          name,
-          targets.reason.kind,
-          describeVerificationBlock(targets.reason)
-        );
-        return;
-      }
-      const run = this.verificationRunner ?? (await this.realVerificationRunner());
-      const table = createVerificationTable(problem.path, targets.solutions, targets.cases);
-      await runVerificationTable(table, targets.solutions, targets.cases, {
-        run,
-        signal: controller.signal,
-        ...(targets.inputFiles ? { inputFiles: targets.inputFiles } : {}),
-        onChange: (next) => {
-          if (this.workspace === workspace) this.verifyPanel.showTable(name, next);
-        },
-      });
-    } finally {
-      if (this.verifyAbort === controller) this.verifyAbort = null;
-      this.lock.endVerification();
-      this.updateRunAvailability();
-    }
-  }
-
-  /** 実物の入口 (実行系は重いので初回の検証で dynamic import する) */
-  private async realVerificationRunner(): Promise<NonInteractiveRunner> {
-    const { runNonInteractive } = await import('@typedcode/code-runtime/non-interactive');
-    return (request, options) => runNonInteractive(request, options);
-  }
-
-  /** フォルダを開き直したとき: 走っている検証を止め、パネルを空にする */
-  private resetVerification(): void {
-    this.verifyAbort?.abort();
-    this.verifyTarget = null;
-    this.verifyPanel.showEmpty();
-  }
-
-  /** 検証の実行中はターミナルの「実行」を止める */
-  private updateRunAvailability(): void {
-    const runBtn = this.el('author-run-btn') as HTMLButtonElement;
-    runBtn.disabled = this.lock.verificationRunning || (this.exec?.running ?? false);
-  }
-
   /**
    * 問題を参照ファイルごと別の教材フォルダへコピーする (#800 / ADR-0051 Decision 8)。未保存の編集があればピッカーを
    * 開かずに知らせる。コピー先は「前回のフォルダ」として覚えない (今開いている教材フォルダはそのまま)。
@@ -914,7 +812,7 @@ export class AuthorPage {
         runBtn.innerHTML = `<i class="fas fa-play" aria-hidden="true"></i> ${escapeHtml(t('author.run.label'))}`;
         stopBtn.disabled = true;
         // 停止 (abort) は run の promise の終わりを待たずに onRunEnd を呼ぶので、ここで排他を外す (#820)
-        this.releaseTerminal?.();
+        this.verification.endTerminal();
       },
       onNotification: (m) => terminal.writeLine(m),
       onShowClangLoading: () => terminal.writeInfo(t('author.run.compilerLoading')),
@@ -928,20 +826,12 @@ export class AuthorPage {
   /** アクティブなコードの文書の今のテキストを、拡張子の言語で editor と同じ実行系で動かす。 */
   private async handleRun(): Promise<void> {
     // 検証の実行中は executor を共有しているので走らせない (#799)
-    if (!this.lock.beginTerminal()) {
+    const release = this.verification.beginTerminal();
+    if (!release) {
       this.showNotice(t('author.verify.runBlocked'), 'error', 'run-blocked');
       return;
     }
-    // 排他は「run が終わった (onRunEnd)」か「この呼び出しが戻った」の早い方で 1 回だけ外す。
-    // 停止した run の promise が後から戻っても、次の run の排他は外さない
-    let released = false;
-    const release = (): void => {
-      if (released) return;
-      released = true;
-      this.lock.endTerminal();
-      if (this.releaseTerminal === release) this.releaseTerminal = null;
-    };
-    this.releaseTerminal = release;
+    // 排他は「run が終わった (onRunEnd)」か「この呼び出しが戻った」の早い方で外す
     try {
       const path = this.area?.activePath ?? null;
       const doc = path ? this.workspace?.document(path) : undefined;
