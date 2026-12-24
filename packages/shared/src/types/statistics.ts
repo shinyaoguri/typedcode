@@ -2,13 +2,10 @@
  * 統計関連の型定義
  */
 
-import type { EventType, InputType } from './events.js';
+import type { EventType } from './events.js';
 
 /** イベントタイプ別カウント */
 export type EventTypeCounts = Partial<Record<EventType, number>>;
-
-/** 入力タイプ別カウント */
-export type InputTypeCounts = Partial<Record<InputType, number>>;
 
 /**
  * 記録の状態 (#1080)。ステータスバーが打鍵のたびに読む 3 値で、履歴の長さによらず定数時間で取れる
@@ -38,11 +35,4 @@ export interface TypingStatistics {
   templateEvents: number; // テンプレート注入イベント数
   duration: number;
   averageWPM: number;
-}
-
-/** ログ統計 */
-export interface LogStats {
-  total: number;
-  byType: EventTypeCounts;
-  byInputType: InputTypeCounts;
 }

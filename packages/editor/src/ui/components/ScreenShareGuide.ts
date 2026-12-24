@@ -67,11 +67,4 @@ export class ScreenShareGuide {
       console.log('[ScreenShareGuide] Guide hidden');
     }
   }
-
-  /**
-   * ガイドが表示中かどうか
-   */
-  isVisible(): boolean {
-    return this.element !== null;
-  }
 }

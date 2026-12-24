@@ -3,21 +3,14 @@ import type { TranslationKeys } from '../types';
 export const ja: TranslationKeys = {
   common: {
     cancel: 'キャンセル',
-    confirm: '確認',
     close: '閉じる',
     save: '保存',
-    delete: '削除',
-    reset: 'リセット',
-    loading: '読み込み中...',
     error: 'エラー',
-    success: '成功',
-    warning: '警告',
     retry: 'リトライ',
     retrying: '再試行中...',
   },
 
   app: {
-    title: 'TypedCode',
     description: 'シンプルなコードエディタ',
     preparing: '準備中...',
     initializing: '初期化中...',
@@ -53,7 +46,6 @@ export const ja: TranslationKeys = {
   },
 
   settings: {
-    title: '設定',
     verifyProof: '証明を検証',
     github: 'GitHub',
     toggleTheme: 'テーマを切り替え',
@@ -75,7 +67,6 @@ export const ja: TranslationKeys = {
     download: '証明をダウンロード (ZIP)',
     settings: '設定',
     newTab: '新しいタブ',
-    closeTab: '閉じる',
     copyCode: 'コードをコピー',
     loadProblem: '問題を読み込む',
   },
@@ -136,7 +127,6 @@ export const ja: TranslationKeys = {
     stepPrepare: '認証システムの準備',
     stepChallenge: '人間であることを確認',
     stepVerify: 'サーバーで検証',
-    clickCheckbox: '下のチェックボックスをクリックしてください',
     networkError: 'ネットワークエラー',
     retryAttempt: 'リトライ ${current}/${max}',
     retryCountdown: '${seconds}秒後に再試行...',
@@ -337,9 +327,6 @@ export const ja: TranslationKeys = {
 
   tabs: {
     untitled: 'Untitled',
-    newTab: '新しいタブ',
-    closeTab: 'Close Tab',
-    lastTabWarning: '最後のタブは閉じられません',
     closeConfirm: '「${tabName}」を閉じますか？\nメインメニューの「閉じたタブ」から開き直せます。',
     verifiedTooltip: '認証済み',
     failedTooltip: '認証失敗',
@@ -410,10 +397,8 @@ export const ja: TranslationKeys = {
   },
 
   export: {
-    preAuthRunning: 'エクスポート前の認証を実行中...',
     preAuthFailed: 'エクスポート前の認証に失敗しました',
     cancelled: 'エクスポートがキャンセルされました',
-    success: '証明データをエクスポートしました',
     zipSuccessVerified:
       'ZIPをダウンロードしました。証明${count}件の検証はOKです（ソースや画像との照合は行っていません）',
     verifyFailed: '警告: 証明の検証に通りませんでした（ZIPのダウンロードは済んでいます）',
@@ -454,13 +439,9 @@ export const ja: TranslationKeys = {
     p5Runtime:
       'p5.js 実行環境\nターミナルの隣に描画します。停止するまで動き続けます。\n「ファイル」ボタンで追加した画像と JSON を、loadImage と loadJSON で読めます。\n音の読み込みと、外部との通信は使用できません。',
     notAvailable: 'この言語のターミナルは利用できません。\n対応言語: C, C++, JavaScript, TypeScript, Python',
-    supportedLanguages: 'C, C++, JavaScript, TypeScript, Python',
     runHint: 'Ctrl+Enter または Run ボタンでコードを実行',
-    cDisclaimer: '※ WebAssembly環境のため、一部の標準ライブラリ機能に制限があります。',
-    cppDisclaimer: '※ WebAssembly環境のため、一部のC++機能に制限があります。',
     resetRuntime: 'ランタイムをリセット',
     runtimeResetComplete: 'ランタイムのリセットが完了しました。',
-    runtimeCorruptionDetected: 'ランタイムエラーを検出しました。次回実行時に自動リセットします。',
     runtimeResetting: 'ランタイムをリセット中...',
     endInput: '入力終了',
     endInputTitle: '入力を終える (EOF を送る。空の行で Ctrl+D と同じ)',
@@ -479,11 +460,6 @@ export const ja: TranslationKeys = {
   },
 
   logViewer: {
-    title: 'TypedCode 操作ログ',
-    typeLabel: 'タイプ',
-    descriptionLabel: '説明',
-    detailsLabel: '詳細',
-    hashLabel: 'ハッシュ',
     position: '位置: L${line}:C${column}',
     rangeLength: '範囲長: ${length}',
     deleted: '削除: ${count}文字',
@@ -531,7 +507,6 @@ export const ja: TranslationKeys = {
     offline: 'オフライン',
     mousePosition: 'マウス位置: (${x}, ${y})',
     paste: '外部ペースト: ${length}文字',
-    internalPaste: '内部ペースト: ${length}文字',
     drop: 'ドロップ: ${length}文字',
     selectionClear: '選択解除',
     selectionCount: '${count}文字選択',
@@ -543,7 +518,6 @@ export const ja: TranslationKeys = {
     screenshotFailed: 'スクリーンショットを撮れませんでした',
     sebAbsent: 'Safe Exam Browser の外で試験を開きました',
     sessionResumed: 'セッションを再開しました（リロード後）',
-    examOpened: '封印問題を開封しました（試験開始）',
   },
 
   operations: {
@@ -553,23 +527,17 @@ export const ja: TranslationKeys = {
     multiCharDelete: '複数文字削除',
     tab: 'タブ',
     imeInput: 'IME入力',
-    multiLinePaste: '複数行貼り付け',
     multiLineChange: '複数行変更',
     paste: 'ペースト',
     drop: 'ドロップ',
-    autoIndent: '自動インデント',
     bulkDelete: '一括削除',
-    formatIndent: 'インデント',
-    formatOutdent: 'アウトデント',
     undo: '元に戻す',
     redo: 'やり直し',
     replace: '置換',
-    unknown: '不明',
     internalPaste: '内部ペースト',
   },
 
   about: {
-    title: 'TypedCode について',
     appVersion: 'アプリバージョン',
     proofVersion: '証明フォーマット',
     storageVersion: 'ストレージフォーマット',
@@ -712,7 +680,6 @@ export const ja: TranslationKeys = {
 
   // 試験モード (ADR-0006 / ADR-0008)
   exam: {
-    title: '試験モード',
     problemPlaceholder: '試験モードです。問題はこの欄に表示されます（問題の配布は今後実装予定）。',
     fullscreenWarning: '⚠ フルスクリーン外で受験中です。記録は継続されますが、この状態は試験ログに残ります。',
     sebOutsideWarning:
@@ -894,7 +861,6 @@ export const ja: TranslationKeys = {
       dropHint: 'ファイルを選択、またはここにドロップ',
       loadButton: '読み込む',
       skipButton: 'スキップ',
-      loading: '読み込み中…',
       errorInvalidFile: '問題ファイルの形式が不正です（.tcclass を選択してください）。',
       errorNewerVersion:
         'この問題ファイルは、いまの TypedCode より新しい版で作られています。配布した人に、使う TypedCode の版を確かめてください。',

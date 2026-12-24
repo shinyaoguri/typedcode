@@ -212,21 +212,6 @@ export class ActivityBar {
   }
 
   /**
-   * エクスプローラーの表示状態を取得
-   */
-  isExplorerVisible(): boolean {
-    return this.explorerVisible;
-  }
-
-  /**
-   * エクスプローラーの表示状態を設定（外部から）
-   */
-  setExplorerVisible(visible: boolean): void {
-    this.explorerVisible = visible;
-    this.updateExplorerState();
-  }
-
-  /**
    * 現在の言語ラベルを更新
    */
   private updateLanguageLabel(): void {
@@ -246,12 +231,5 @@ export class ActivityBar {
     }
     // 状態契約 (docs/state-contract.md): 次に検証する proof に使うモード。E2E はラベルの本文ではなくこれを読む (#1074)
     this.verifyModeBtn?.setAttribute('data-verify-mode', this.verifyMode);
-  }
-
-  /**
-   * 現在の検証モードを取得 (外部から)
-   */
-  getVerifyMode(): VerificationMode {
-    return this.verifyMode;
   }
 }

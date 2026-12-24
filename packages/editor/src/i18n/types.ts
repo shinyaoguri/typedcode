@@ -17,22 +17,15 @@ export interface TranslationKeys {
   // Common UI elements
   common: {
     cancel: string;
-    confirm: string;
     close: string;
     save: string;
-    delete: string;
-    reset: string;
-    loading: string;
     error: string;
-    success: string;
-    warning: string;
     retry: string;
     retrying: string;
   };
 
   // App-level strings
   app: {
-    title: string;
     description: string;
     preparing: string;
     initializing: string;
@@ -74,7 +67,6 @@ export interface TranslationKeys {
 
   // Settings menu
   settings: {
-    title: string;
     verifyProof: string;
     github: string;
     toggleTheme: string;
@@ -100,7 +92,6 @@ export interface TranslationKeys {
     download: string;
     settings: string;
     newTab: string;
-    closeTab: string;
     copyCode: string;
     loadProblem: string;
   };
@@ -170,7 +161,6 @@ export interface TranslationKeys {
     stepPrepare: string;
     stepChallenge: string;
     stepVerify: string;
-    clickCheckbox: string;
     networkError: string;
     retryAttempt: string;
     retryCountdown: string;
@@ -353,9 +343,6 @@ export interface TranslationKeys {
   // Tab management
   tabs: {
     untitled: string;
-    newTab: string;
-    closeTab: string;
-    lastTabWarning: string;
     closeConfirm: string;
     verifiedTooltip: string;
     failedTooltip: string;
@@ -434,10 +421,8 @@ export interface TranslationKeys {
   };
 
   export: {
-    preAuthRunning: string;
     preAuthFailed: string;
     cancelled: string;
-    success: string;
     /** 書き出した全タブの proof.json が自己検証に通った (#586 / #779)。`${count}` = 証明の件数。検証の範囲 (証明だけ) も言う (#1184) */
     zipSuccessVerified: string;
     /** 自己検証で 1 つでも invalid があった (#586)。ダウンロードは済んでいる */
@@ -485,13 +470,9 @@ export interface TranslationKeys {
     pythonRuntime: string;
     p5Runtime: string;
     notAvailable: string;
-    supportedLanguages: string;
     runHint: string;
-    cDisclaimer: string;
-    cppDisclaimer: string;
     resetRuntime: string;
     runtimeResetComplete: string;
-    runtimeCorruptionDetected: string;
     runtimeResetting: string;
     /** 「入力終了」ボタンの文字 (#707) */
     endInput: string;
@@ -514,11 +495,6 @@ export interface TranslationKeys {
 
   // Log viewer
   logViewer: {
-    title: string;
-    typeLabel: string;
-    descriptionLabel: string;
-    detailsLabel: string;
-    hashLabel: string;
     position: string;
     rangeLength: string;
     deleted: string;
@@ -567,7 +543,6 @@ export interface TranslationKeys {
     offline: string;
     mousePosition: string;
     paste: string;
-    internalPaste: string;
     drop: string;
     selectionClear: string;
     selectionCount: string;
@@ -580,7 +555,6 @@ export interface TranslationKeys {
     /** SEB で受ける指定の試験を SEB の外で開いた (#1054) */
     sebAbsent: string;
     sessionResumed: string;
-    examOpened: string;
   };
 
   // Operation types (input detection)
@@ -591,24 +565,18 @@ export interface TranslationKeys {
     multiCharDelete: string;
     tab: string;
     imeInput: string;
-    multiLinePaste: string;
     multiLineChange: string;
     paste: string;
     drop: string;
-    autoIndent: string;
     bulkDelete: string;
-    formatIndent: string;
-    formatOutdent: string;
     undo: string;
     redo: string;
     replace: string;
-    unknown: string;
     internalPaste: string;
   };
 
   // About dialog
   about: {
-    title: string;
     appVersion: string;
     proofVersion: string;
     storageVersion: string;
@@ -756,7 +724,6 @@ export interface TranslationKeys {
 
   // Exam mode (ADR-0006 / ADR-0008)
   exam: {
-    title: string;
     problemPlaceholder: string;
     fullscreenWarning: string;
     /** SEB で受ける指定の試験を SEB の外で開いたときの常時の警告 (#1054) */
@@ -934,7 +901,6 @@ export interface TranslationKeys {
       dropHint: string;
       loadButton: string;
       skipButton: string;
-      loading: string;
       errorInvalidFile: string;
       /** このエディタより新しい版の配布物 (ADR-0715) */
       errorNewerVersion: string;

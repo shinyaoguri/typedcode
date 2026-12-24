@@ -56,16 +56,3 @@ export class CppExecutor extends CExecutor {
     );
   }
 }
-
-// Singleton instance
-let executorInstance: CppExecutor | null = null;
-
-/**
- * Get the singleton CppExecutor instance
- */
-export function getCppExecutor(): CppExecutor {
-  if (!executorInstance) {
-    executorInstance = new CppExecutor();
-  }
-  return executorInstance;
-}

@@ -53,13 +53,6 @@ export class JsonFileProcessor {
   constructor(private callbacks: FileProcessCallbacks = {}) {}
 
   /**
-   * コールバックを更新
-   */
-  setCallbacks(callbacks: FileProcessCallbacks): void {
-    this.callbacks = { ...this.callbacks, ...callbacks };
-  }
-
-  /**
    * JSON ファイルを処理
    */
   async process(file: File, forceMultiMode: boolean = false): Promise<FileProcessResult> {
@@ -88,27 +81,6 @@ export class JsonFileProcessor {
         files: [],
         error: t('errors.fileLoadFailed', { message: errorMessage }),
       };
-    }
-  }
-
-  /**
-   * JSON 文字列からプルーフデータを解析
-   */
-  parseProofFromString(content: string, filename: string): ParsedFileData | null {
-    try {
-      const parsed = JSON.parse(content) as ProofFile;
-      if (parsed.proof) {
-        return {
-          filename,
-          type: 'proof',
-          language: normalizeProofLanguage(parsed.language),
-          rawData: content,
-          proofData: parsed,
-        };
-      }
-      return null;
-    } catch {
-      return null;
     }
   }
 }

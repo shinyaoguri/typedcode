@@ -74,11 +74,4 @@ export class SessionContentRegistry {
 
     return false;
   }
-
-  /**
-   * レジストリをクリア
-   */
-  clear(): void {
-    this.copiedContent.clear();
-  }
 }

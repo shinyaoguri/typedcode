@@ -128,16 +128,6 @@ export class TimelineChart extends BaseCanvasChart<IntegratedTimelineCache, Time
   }
 
   /**
-   * マーカーを更新
-   */
-  updateMarker(eventIndex: number, events: StoredEvent[]): void {
-    if (!this.cache || !this.options.canvas) return;
-
-    // 再描画してマーカーを追加
-    this.redrawWithMarker(eventIndex, events);
-  }
-
-  /**
    * 統計情報を更新
    */
   private updateStats(
@@ -539,13 +529,5 @@ export class TimelineChart extends BaseCanvasChart<IntegratedTimelineCache, Time
       const time = (totalTime / tickCount) * i;
       ctx.fillText(ChartUtils.formatTimeShort(time), tickX, axisY);
     }
-  }
-
-  /**
-   * マーカー付きで再描画
-   */
-  private redrawWithMarker(_eventIndex: number, _events: StoredEvent[]): void {
-    // 完全な再実装は後のフェーズで行う
-    // 現在は既存の charts.ts 関数を使用
   }
 }

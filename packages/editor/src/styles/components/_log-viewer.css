@@ -203,14 +203,6 @@
   margin-top: 2px;
 }
 
-.log-entry-data {
-  color: var(--accent-success);
-  font-style: italic;
-  margin-top: 2px;
-  word-break: break-all;
-  font-size: 10px;
-}
-
 .log-entry-hash {
   color: var(--log-hash-text); /* #1301: opacity で薄めない (4.5:1 のため) */
   font-size: 9px;

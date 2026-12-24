@@ -856,16 +856,3 @@ async function pumpOutput(stream: ReadableBytes | null, onText: (text: string) =
     // Ignore stream errors
   }
 }
-
-// Singleton instance
-let executorInstance: CExecutor | null = null;
-
-/**
- * Get the singleton CExecutor instance
- */
-export function getCExecutor(): CExecutor {
-  if (!executorInstance) {
-    executorInstance = new CExecutor();
-  }
-  return executorInstance;
-}

@@ -174,16 +174,6 @@ export class CursorTracker {
   }
 
   /**
-   * 状態をリセット
-   */
-  reset(): void {
-    this.lastCursorPosition = null;
-    this.lastCursorTime = 0;
-    this.lastSelectionRange = null;
-    this.lastSelectionTime = 0;
-  }
-
-  /**
    * リソースを解放
    */
   dispose(): void {

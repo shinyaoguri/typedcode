@@ -170,68 +170,6 @@
   color: var(--text-primary);
 }
 
-/* Runtime Status Indicator */
-.status-runtime {
-  gap: 6px;
-}
-
-.runtime-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.1);
-  font-size: 11px;
-}
-
-.runtime-icon {
-  width: 12px;
-  height: 12px;
-  filter: brightness(0) invert(1);
-}
-
-.runtime-state {
-  font-size: 10px;
-}
-
-/* Runtime states */
-.runtime-badge.not-ready {
-  opacity: 0.5;
-}
-
-.runtime-badge.loading {
-  opacity: 0.7;
-}
-
-.runtime-badge.loading .runtime-state::after {
-  content: "...";
-  animation: loading-dots 1.5s steps(4, end) infinite;
-}
-
-@keyframes loading-dots {
-  0%,
-  20% {
-    content: ".";
-  }
-  40% {
-    content: "..";
-  }
-  60%,
-  100% {
-    content: "...";
-  }
-}
-
-.runtime-badge.ready {
-  background: rgba(14, 125, 14, 0.3);
-  opacity: 1;
-}
-
-.runtime-badge.ready .runtime-state {
-  color: #6fdc6f;
-}
-
 /* Language + Runtime Status Combined */
 .language-runtime-status {
   gap: 6px;

@@ -17,7 +17,6 @@ export class ScreenshotOverlay {
   private previewImage: HTMLImageElement;
   private typeEl: HTMLElement;
   private timeEl: HTMLElement;
-  private isVisible: boolean = false;
   private hideTimeout: number | null = null;
 
   constructor() {
@@ -88,7 +87,6 @@ export class ScreenshotOverlay {
 
     // 表示してからサイズを取得
     this.overlay.classList.add('visible');
-    this.isVisible = true;
 
     // 位置を調整（画面外に出ないように）
     requestAnimationFrame(() => {
@@ -124,7 +122,6 @@ export class ScreenshotOverlay {
 
     this.hideTimeout = window.setTimeout(() => {
       this.overlay.classList.remove('visible');
-      this.isVisible = false;
       this.hideTimeout = null;
     }, 150);
   }
@@ -138,7 +135,6 @@ export class ScreenshotOverlay {
       this.hideTimeout = null;
     }
     this.overlay.classList.remove('visible');
-    this.isVisible = false;
   }
 
   /**
@@ -147,13 +143,6 @@ export class ScreenshotOverlay {
   clear(): void {
     this.hideImmediate();
     this.previewImage.removeAttribute('src');
-  }
-
-  /**
-   * 表示中かどうか
-   */
-  getIsVisible(): boolean {
-    return this.isVisible;
   }
 
   /**

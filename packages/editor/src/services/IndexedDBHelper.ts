@@ -224,38 +224,6 @@ export class IndexedDBHelper {
   }
 
   /**
-   * インデックスでカーソルを開き、各レコードに対してコールバックを実行
-   */
-  static forEachByIndex<T>(
-    db: IDBDatabase,
-    storeName: string,
-    indexName: string,
-    key: IDBValidKey,
-    callback: (value: T) => void
-  ): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction([storeName], 'readonly');
-      const store = transaction.objectStore(storeName);
-      const index = store.index(indexName);
-      const request = index.openCursor(IDBKeyRange.only(key));
-
-      request.onerror = () => {
-        reject(new Error(`Failed to iterate ${storeName}.${indexName}: ${request.error?.message}`));
-      };
-
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (cursor) {
-          callback(cursor.value);
-          cursor.continue();
-        } else {
-          resolve();
-        }
-      };
-    });
-  }
-
-  /**
    * インデックスの最新（降順で最初）のレコードを取得
    */
   static getLatestByIndex<T>(db: IDBDatabase, storeName: string, indexName: string): Promise<T | null> {
@@ -273,23 +241,6 @@ export class IndexedDBHelper {
         const cursor = request.result;
         resolve(cursor ? cursor.value : null);
       };
-    });
-  }
-
-  /**
-   * 複数のレコードを一括追加（同一トランザクション内）
-   */
-  static addBatch<T>(db: IDBDatabase, storeName: string, values: T[]): Promise<void> {
-    if (values.length === 0) return Promise.resolve();
-
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction([storeName], 'readwrite');
-      settleOnCommit(transaction, `Failed to add batch to ${storeName}`, resolve, reject);
-      const store = transaction.objectStore(storeName);
-
-      for (const value of values) {
-        store.add(value);
-      }
     });
   }
 

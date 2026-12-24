@@ -23,7 +23,7 @@ export {
 export { Fingerprint } from './fingerprint.js';
 
 // デバッグログ制御 (デフォルト off。ホスト側が dev で有効化する)
-export { setSharedDebug, isSharedDebugEnabled } from './utils/debug.js';
+export { setSharedDebug } from './utils/debug.js';
 
 // プロセス要約 (Phase 8 W3) — 制作過程の見どころを決定的に抽出 (中立な記述、疑い指標ではない)
 export {
@@ -93,7 +93,6 @@ export {
   verifyEventArrayStructure,
   verifyProofMetadata,
   verifyChain,
-  calculatePoswStats,
 } from './verification.js';
 // legacy 1.2.0 の検証器の中身 `verifyProofFile` とその options (`examBindingVerified` を持つ) は公開しない。
 // 検証は仕様別の入口 `verifyProofBySpec` を通す (ADR-0054 §1 申告で検査を省略できる標準入口を作らない。#1034)
@@ -104,7 +103,6 @@ export type {
   ProofFile,
   FullVerificationResult,
   VerificationProgressCallback,
-  PoswStats,
   VerificationMode,
   EventArrayStructureResult,
   RootAnchorFailure,
@@ -645,14 +643,3 @@ export type {
 
 // ユーティリティ関数
 export { escapeHtml } from './utils/index.js';
-
-// カスタムエラークラス
-export {
-  TypingProofError,
-  ChainVerificationError,
-  PoswError,
-  WorkerError,
-  isTypingProofError,
-  hasErrorCode,
-} from './errors.js';
-export type { TypingProofErrorCode } from './errors.js';

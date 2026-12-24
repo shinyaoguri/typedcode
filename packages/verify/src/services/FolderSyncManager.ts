@@ -35,13 +35,6 @@ export class FolderSyncManager {
   }
 
   /**
-   * コールバックを設定
-   */
-  setCallbacks(callbacks: SyncManagerCallbacks): void {
-    this.callbacks = { ...this.callbacks, ...callbacks };
-  }
-
-  /**
    * ディレクトリの監視を開始
    *
    * `initial` (フォルダを開いたときに読み込んだ一覧) を渡すと、それを比較の基準にして初回の走査をしない (#734)。
@@ -252,19 +245,5 @@ export class FolderSyncManager {
       fileCount: this.fileSnapshots.size,
       folderCount: this.folderPaths.size,
     };
-  }
-
-  /**
-   * 監視中かどうかを確認
-   */
-  isWatching(): boolean {
-    return this.isRunning;
-  }
-
-  /**
-   * ルートハンドルを取得
-   */
-  getRootHandle(): FileSystemDirectoryHandle | null {
-    return this.rootHandle;
   }
 }

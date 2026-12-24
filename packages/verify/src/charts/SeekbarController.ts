@@ -608,15 +608,6 @@ export class SeekbarController {
   }
 
   /**
-   * シークバーを表示
-   */
-  show(): void {
-    if (this.options.floatingSeekbar) {
-      this.options.floatingSeekbar.style.display = 'flex';
-    }
-  }
-
-  /**
    * シークバーを非表示
    */
   hide(): void {

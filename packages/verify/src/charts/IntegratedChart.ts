@@ -101,13 +101,6 @@ export class IntegratedChart {
   }
 
   /**
-   * 現在のイベント可視性設定を取得
-   */
-  getEventVisibility(): ChartEventVisibility {
-    return this.eventVisibility;
-  }
-
-  /**
    * チャートを再構築（可視性変更時など）
    */
   private rebuildChart(): void {
@@ -1265,15 +1258,6 @@ export class IntegratedChart {
   }
 
   /**
-   * ズームをリセット
-   */
-  resetZoom(): void {
-    if (this.chart) {
-      (this.chart as unknown as { resetZoom: () => void }).resetZoom();
-    }
-  }
-
-  /**
    * チャートを破棄
    */
   destroy(): void {
@@ -1282,21 +1266,5 @@ export class IntegratedChart {
       this.chart = null;
     }
     this.cache = null;
-  }
-
-  /**
-   * チャートを表示
-   */
-  show(): void {
-    const parent = this.options.canvas.parentElement;
-    if (parent) parent.style.display = 'block';
-  }
-
-  /**
-   * チャートを非表示
-   */
-  hide(): void {
-    const parent = this.options.canvas.parentElement;
-    if (parent) parent.style.display = 'none';
   }
 }

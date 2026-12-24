@@ -103,15 +103,6 @@ export class FileProcessor {
   }
 
   /**
-   * コールバックを設定
-   */
-  setCallbacks(callbacks: FileProcessCallbacks): void {
-    this.callbacks = { ...this.callbacks, ...callbacks };
-    this.jsonProcessor.setCallbacks(this.callbacks);
-    this.zipProcessor.setCallbacks(this.callbacks);
-  }
-
-  /**
    * ファイルを処理（JSON/ZIP自動判定）
    */
   async process(file: File, forceMultiMode: boolean = false): Promise<FileProcessResult> {
@@ -182,19 +173,5 @@ export class FileProcessor {
         error: t('errors.fileLoadFailed', { message: errorMessage }),
       };
     }
-  }
-
-  /**
-   * JSONファイルを処理（後方互換性のため維持）
-   */
-  async processJson(file: File, forceMultiMode: boolean = false): Promise<FileProcessResult> {
-    return this.jsonProcessor.process(file, forceMultiMode);
-  }
-
-  /**
-   * ZIPファイルを処理（後方互換性のため維持）
-   */
-  async processZip(file: File): Promise<FileProcessResult> {
-    return this.zipProcessor.process(file);
   }
 }

@@ -162,10 +162,6 @@ export class ExecutionLock {
     return this.verifying;
   }
 
-  get terminalRunning(): boolean {
-    return this.terminalRuns > 0;
-  }
-
   /** ターミナルの実行を始めてよいなら数えて true。検証中なら false */
   beginTerminal(): boolean {
     if (this.verifying) return false;

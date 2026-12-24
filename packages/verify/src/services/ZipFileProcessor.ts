@@ -30,13 +30,6 @@ export class ZipFileProcessor {
   constructor(private callbacks: FileProcessCallbacks = {}) {}
 
   /**
-   * コールバックを更新
-   */
-  setCallbacks(callbacks: FileProcessCallbacks): void {
-    this.callbacks = { ...this.callbacks, ...callbacks };
-  }
-
-  /**
    * ZIP ファイルを処理
    */
   async process(file: File): Promise<FileProcessResult> {

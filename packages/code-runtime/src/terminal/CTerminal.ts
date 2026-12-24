@@ -28,9 +28,6 @@ export class CTerminal {
   private terminal: Terminal;
   private readonly container: HTMLElement;
   private fitAddon: FitAddon;
-  private inputBuffer: string = '';
-  private inputResolver: ((value: string) => void) | null = null;
-  private isWaitingForInput: boolean = false;
   private disposed: boolean = false;
 
   // 対話の実行の stdin (#707)。行の編集はここ (line discipline) で行い、確定した行だけをプログラムに渡す
@@ -103,48 +100,8 @@ export class CTerminal {
 
     // Handle user input
     this.terminal.onData((data) => {
-      if (this.stdin) {
-        this.handleStdinData(data);
-        return;
-      }
-
-      // Ignore all input when not in any input mode
-      // (neither stdin connected nor waitForInput active)
-      if (!this.isWaitingForInput) return;
-
-      // Handle special keys
-      if (data === '\r') {
-        // Enter key - submit input
-        this.terminal.write('\r\n');
-        const input = this.inputBuffer;
-        this.inputBuffer = '';
-        if (this.inputResolver) {
-          const resolver = this.inputResolver;
-          this.inputResolver = null;
-          this.isWaitingForInput = false;
-          resolver(input);
-        }
-      } else if (data === '\x7f') {
-        // Backspace
-        if (this.inputBuffer.length > 0) {
-          this.inputBuffer = this.inputBuffer.slice(0, -1);
-          this.terminal.write('\b \b');
-        }
-      } else if (data === '\x03') {
-        // Ctrl+C - cancel input
-        this.terminal.write('^C\r\n');
-        this.inputBuffer = '';
-        if (this.inputResolver) {
-          const resolver = this.inputResolver;
-          this.inputResolver = null;
-          this.isWaitingForInput = false;
-          resolver('');
-        }
-      } else if (data >= ' ' || data === '\t') {
-        // Regular printable character
-        this.inputBuffer += data;
-        this.terminal.write(data);
-      }
+      // stdin につながっていない間の入力は捨てる
+      if (this.stdin) this.handleStdinData(data);
     });
 
     // Handle resize
@@ -219,33 +176,6 @@ export class CTerminal {
     if (this.disposed) return;
     this.terminal.clear();
     this.terminal.reset();
-  }
-
-  /**
-   * Wait for user input
-   * Returns a promise that resolves when user presses Enter
-   */
-  async waitForInput(): Promise<string> {
-    if (this.disposed) return '';
-
-    return new Promise((resolve) => {
-      this.isWaitingForInput = true;
-      this.inputBuffer = '';
-      this.inputResolver = resolve;
-      this.terminal.focus();
-    });
-  }
-
-  /**
-   * Cancel any pending input
-   */
-  cancelInput(): void {
-    if (this.inputResolver) {
-      const resolver = this.inputResolver;
-      this.inputResolver = null;
-      this.isWaitingForInput = false;
-      resolver('');
-    }
   }
 
   /**
@@ -349,20 +279,6 @@ export class CTerminal {
   }
 
   /**
-   * Check if stdin stream is connected
-   */
-  isStdinConnected(): boolean {
-    return this.stdin !== null;
-  }
-
-  /**
-   * Check if terminal is waiting for input
-   */
-  isInputPending(): boolean {
-    return this.isWaitingForInput;
-  }
-
-  /**
    * Fit terminal to container size
    */
   fit(): void {
@@ -387,15 +303,7 @@ export class CTerminal {
    */
   dispose(): void {
     this.disposed = true;
-    this.cancelInput();
     this.terminal.dispose();
-  }
-
-  /**
-   * Get the underlying xterm Terminal instance
-   */
-  getTerminal(): Terminal {
-    return this.terminal;
   }
 }
 

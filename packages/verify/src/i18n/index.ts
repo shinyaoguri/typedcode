@@ -27,13 +27,6 @@ export function t(key: string, params?: Record<string, string | number>): string
   return i18n.t(key, params);
 }
 
-/**
- * Convenience function for message formatting
- */
-export function formatMessage(template: string, params: Record<string, string | number>): string {
-  return i18n.formatMessage(template, params);
-}
-
 // Re-export DOM utilities
 export const { updateDOMTranslations, initDOMi18n } = domUpdater;
 

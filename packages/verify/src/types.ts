@@ -475,20 +475,6 @@ export interface HierarchicalFolder {
   directoryHandle?: FileSystemDirectoryHandle;
 }
 
-/** ファイル変更イベント */
-export interface FileChangeEvent {
-  type: 'added' | 'modified' | 'deleted';
-  path: string;
-  entry: FSAccessFileEntry | null;
-}
-
-/** フォルダ変更イベント */
-export interface FolderChangeEvent {
-  type: 'added' | 'deleted';
-  path: string;
-  entry: FSAccessFolderEntry | null;
-}
-
 /** ファイルスナップショット（変更検知用） */
 export interface FileSnapshot {
   path: string;
@@ -525,27 +511,6 @@ export type VerificationStepType = 'metadata' | 'chain' | 'sampling' | 'complete
 
 /** 検証ステップの状態 */
 export type VerificationStepStatus = 'pending' | 'running' | 'success' | 'error' | 'skipped';
-
-/** 検証ステップの情報 */
-export interface VerificationStep {
-  type: VerificationStepType;
-  status: VerificationStepStatus;
-  label: string;
-  description: string;
-  progress?: number; // 0-100 (ステップ内の進捗)
-  detail?: string; // 追加の詳細情報（例: "1,234 / 5,678 イベント"）
-  error?: string; // エラーメッセージ
-}
-
-/** 検証進捗の全体状態 */
-export interface VerificationProgressState {
-  filename: string;
-  totalProgress: number; // 0-100 (全体の進捗)
-  currentStep: VerificationStepType;
-  steps: VerificationStep[];
-  startTime: number;
-  elapsedTime?: number;
-}
 
 // ============================================================================
 // スクリーンショット検証用の型定義

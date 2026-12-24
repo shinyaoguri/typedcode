@@ -61,21 +61,6 @@
   display: block;
 }
 
-/* Chart canvas containers */
-.chart-canvas-container {
-  position: relative;
-  width: 100%;
-  height: 200px;
-  background-color: var(--bg-primary);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.chart-canvas-container canvas {
-  width: 100%;
-  height: 100%;
-}
-
 /* IntegratedChart (Chart.js) container */
 .integrated-chart-container {
   position: relative;
@@ -136,24 +121,4 @@
 .chart-stats strong {
   color: var(--text-primary);
   font-weight: 600;
-}
-
-/* Chart empty state */
-.chart-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 200px;
-  color: var(--text-tertiary);
-}
-
-.chart-empty i {
-  font-size: 32px;
-  margin-bottom: 8px;
-  opacity: 0.5;
-}
-
-.chart-empty p {
-  font-size: 13px;
 }

@@ -165,11 +165,6 @@
   transition: width 0.2s ease;
 }
 
-/* Empty tabbar state */
-.tabbar-empty {
-  display: none;
-}
-
 /* Drag & Drop */
 .tab.dragging {
   opacity: 0.4;

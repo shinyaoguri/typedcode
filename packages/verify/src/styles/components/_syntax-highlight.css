@@ -3,16 +3,6 @@
  * VSCode-like theme for highlight.js
  */
 
-/* Base code container */
-.code-highlighted {
-  font-family: "Consolas", "Monaco", "Courier New", monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  tab-size: 4;
-  white-space: pre;
-  overflow-x: auto;
-}
-
 /* ============================================================================
    Dark Theme
    ============================================================================ */
@@ -229,27 +219,4 @@
 
 .line-content {
   display: inline;
-}
-
-/* ============================================================================
-   Code Preview Container Styles
-   ============================================================================ */
-
-.code-preview-container {
-  background-color: var(--bg-tertiary);
-  border-radius: 6px;
-  padding: 12px;
-  overflow: auto;
-  max-height: 400px;
-}
-
-.code-preview-container pre {
-  margin: 0;
-  padding: 0;
-}
-
-.code-preview-container code {
-  font-family: "Consolas", "Monaco", "Courier New", monospace;
-  font-size: 13px;
-  line-height: 1.5;
 }

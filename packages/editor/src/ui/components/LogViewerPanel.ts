@@ -193,30 +193,6 @@ export class LogViewerPanel {
   }
 
   /**
-   * ログビューアを表示
-   */
-  show(): void {
-    this.getLogViewer()?.show();
-    this.updateToggleButtonState();
-  }
-
-  /**
-   * ログビューアを非表示
-   */
-  hide(): void {
-    this.getLogViewer()?.hide();
-    this.updateToggleButtonState();
-  }
-
-  /**
-   * ログビューアをトグル
-   */
-  toggle(): void {
-    this.getLogViewer()?.toggle();
-    this.updateToggleButtonState();
-  }
-
-  /**
    * リソースを解放
    */
   dispose(): void {

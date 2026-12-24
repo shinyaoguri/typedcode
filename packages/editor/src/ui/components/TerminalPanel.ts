@@ -27,7 +27,6 @@ export class TerminalPanel {
   private onVisibilityChange: ((visible: boolean) => void) | null = null;
   private onFit: (() => void) | null = null;
   private onResetRuntime: (() => Promise<void>) | null = null;
-  private _isTerminalAvailable = true;
 
   // リサイズ状態
   private isResizing = false;
@@ -214,18 +213,10 @@ export class TerminalPanel {
   }
 
   /**
-   * ターミナルが利用可能かどうかを取得
-   */
-  get isTerminalAvailable(): boolean {
-    return this._isTerminalAvailable;
-  }
-
-  /**
    * ターミナルの利用可否を設定
    * 利用不可の場合、パネルに 'terminal-unavailable' クラスを追加
    */
   setTerminalAvailable(available: boolean): void {
-    this._isTerminalAvailable = available;
     if (this.panel) {
       if (available) {
         this.panel.classList.remove('terminal-unavailable');

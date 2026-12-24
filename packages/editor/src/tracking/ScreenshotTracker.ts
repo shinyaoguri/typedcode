@@ -342,13 +342,6 @@ export class ScreenshotTracker {
     console.log('[ScreenshotTracker] Detached');
   }
 
-  /**
-   * 許可状態を取得
-   */
-  getPermissionState() {
-    return this.captureService.getPermissionState();
-  }
-
   // ========================================
   // フォーカスイベント連携
   // ========================================
@@ -392,13 +385,6 @@ export class ScreenshotTracker {
    */
   async getScreenshotsForExport(captures: readonly RecordedCapture[]): Promise<ScreenshotForExport[]> {
     return this.storageService.getForExport(captures);
-  }
-
-  /**
-   * スクリーンショット数を取得
-   */
-  async getScreenshotCount(): Promise<number> {
-    return this.storageService.count();
   }
 
   // ========================================

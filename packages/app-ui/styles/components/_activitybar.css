@@ -57,48 +57,6 @@
   background: var(--activitybar-indicator);
 }
 
-.activitybar-item-danger:hover {
-  color: var(--accent-danger);
-}
-
-.activitybar-item-primary {
-  color: var(--accent-info);
-}
-
-.activitybar-item-primary:hover {
-  color: #fff;
-  background: var(--accent-info);
-}
-
-/* Run button */
-.activitybar-item-run {
-  color: var(--accent-success);
-}
-
-.activitybar-item-run:hover {
-  color: #fff;
-  background: var(--accent-success);
-}
-
-.activitybar-item-run.running {
-  color: var(--accent-success);
-  animation: pulse 1s ease-in-out infinite;
-}
-
-.activitybar-item-run.running:hover {
-  background: transparent;
-}
-
-/* Stop button */
-.activitybar-item-stop {
-  color: var(--accent-danger);
-}
-
-.activitybar-item-stop:hover {
-  color: #fff;
-  background: var(--accent-danger);
-}
-
 /* Activity bar divider */
 .activitybar-divider {
   width: 24px;

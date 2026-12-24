@@ -96,7 +96,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
     chainErrorDetails,
   };
 
-  // Convert PoSW stats (from shared PoswStats to UI PoswStatsDisplay)
+  // Convert PoSW stats to UI PoswStatsDisplay
   const poswStats: PoswStatsDisplay | undefined = verificationResult.poswStats
     ? {
         totalTime: verificationResult.poswStats.totalTimeMs,

@@ -116,10 +116,6 @@ export class VerificationPanel {
     this.showEmpty();
   }
 
-  get state(): VerificationPanelState {
-    return (this.element.dataset.verifyState as VerificationPanelState | undefined) ?? 'idle';
-  }
-
   private setHeader(state: VerificationPanelState, problemPath: string | null, problemName: string | null): void {
     this.element.dataset.verifyState = state;
     if (problemPath === null) delete this.element.dataset.problemPath;

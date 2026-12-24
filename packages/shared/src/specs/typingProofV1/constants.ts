@@ -49,8 +49,6 @@ export const SPEC_V1_TAGS = {
   examPackageCore: 'typedcode:exam-package@1:core',
 } as const;
 
-export type SpecV1Tag = (typeof SPEC_V1_TAGS)[keyof typeof SPEC_V1_TAGS];
-
 /**
  * `typing-proof@1` の PoSW 反復数 (seed の SHA-256 を 1 回目に数え、計 1,000 回)。ADR-0045 / #611。
  * 仕様の定数で、ファイル (`posw.iterations`・token / cp の `poswIterations`) からは読まない。

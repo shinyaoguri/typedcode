@@ -50,13 +50,6 @@ export abstract class BaseCanvasChart<TCache, TOptions extends BaseChartOptions 
     return this.cache;
   }
 
-  /**
-   * キャッシュを設定
-   */
-  setCache(cache: TCache): void {
-    this.cache = cache;
-  }
-
   // --------------------------------------------------------------------------
   // 表示/非表示
   // --------------------------------------------------------------------------
@@ -134,11 +127,4 @@ export abstract class BaseCanvasChart<TCache, TOptions extends BaseChartOptions 
    * @param currentEvents - 現在表示中のイベント
    */
   abstract draw(events: StoredEvent[], currentEvents: StoredEvent[]): void;
-
-  /**
-   * マーカーを更新
-   * @param eventIndex - 現在のイベントインデックス
-   * @param events - 全イベント
-   */
-  abstract updateMarker(eventIndex: number, events: StoredEvent[]): void;
 }

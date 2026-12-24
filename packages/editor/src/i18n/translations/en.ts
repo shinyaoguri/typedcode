@@ -3,21 +3,14 @@ import type { TranslationKeys } from '../types';
 export const en: TranslationKeys = {
   common: {
     cancel: 'Cancel',
-    confirm: 'Confirm',
     close: 'Close',
     save: 'Save',
-    delete: 'Delete',
-    reset: 'Reset',
-    loading: 'Loading...',
     error: 'Error',
-    success: 'Success',
-    warning: 'Warning',
     retry: 'Retry',
     retrying: 'Retrying...',
   },
 
   app: {
-    title: 'TypedCode',
     description: 'A simple code editor',
     preparing: 'Preparing...',
     initializing: 'Initializing...',
@@ -53,7 +46,6 @@ export const en: TranslationKeys = {
   },
 
   settings: {
-    title: 'Settings',
     verifyProof: 'Verify Proof',
     github: 'GitHub',
     toggleTheme: 'Toggle Theme',
@@ -75,7 +67,6 @@ export const en: TranslationKeys = {
     download: 'Download proof (ZIP)',
     settings: 'Settings',
     newTab: 'New Tab',
-    closeTab: 'Close',
     copyCode: 'Copy Code',
     loadProblem: 'Load problem',
   },
@@ -135,7 +126,6 @@ export const en: TranslationKeys = {
     stepPrepare: 'Preparing verification system',
     stepChallenge: 'Verify you are human',
     stepVerify: 'Verifying on server',
-    clickCheckbox: 'Please click the checkbox below',
     networkError: 'Network Error',
     retryAttempt: 'Retry ${current}/${max}',
     retryCountdown: 'Retrying in ${seconds} seconds...',
@@ -338,9 +328,6 @@ export const en: TranslationKeys = {
 
   tabs: {
     untitled: 'Untitled',
-    newTab: 'New Tab',
-    closeTab: 'Close Tab',
-    lastTabWarning: 'Cannot close the last tab',
     closeConfirm: 'Close "${tabName}"?\nYou can reopen it from "Closed tabs" in the main menu.',
     verifiedTooltip: 'Verified',
     failedTooltip: 'Verification Failed',
@@ -411,10 +398,8 @@ export const en: TranslationKeys = {
   },
 
   export: {
-    preAuthRunning: 'Running pre-export verification...',
     preAuthFailed: 'Pre-export verification failed',
     cancelled: 'Export cancelled',
-    success: 'Proof data exported',
     zipSuccessVerified:
       'ZIP downloaded. Proofs verified: ${count}, all OK (not compared with the source files or images)',
     verifyFailed: 'Warning: a proof did not pass verification (the ZIP was downloaded)',
@@ -456,13 +441,9 @@ export const en: TranslationKeys = {
     p5Runtime:
       'p5.js Runtime\nDraws next to the terminal and keeps running until you stop it.\nImages and JSON added with the "Files" button can be read with loadImage and loadJSON.\nLoading sounds and network access are not available.',
     notAvailable: 'Terminal is not available for this language.\nSupported: C, C++, JavaScript, TypeScript, Python',
-    supportedLanguages: 'C, C++, JavaScript, TypeScript, Python',
     runHint: 'Press Ctrl+Enter or click Run to execute code',
-    cDisclaimer: '* Some standard library functions are limited in WebAssembly environment.',
-    cppDisclaimer: '* Some C++ features are limited in WebAssembly environment.',
     resetRuntime: 'Reset Runtime',
     runtimeResetComplete: 'Runtime reset complete.',
-    runtimeCorruptionDetected: 'Runtime error detected. Will auto-reset on next execution.',
     runtimeResetting: 'Resetting runtime...',
     endInput: 'End input',
     endInputTitle: 'End input (send EOF; same as Ctrl+D on an empty line)',
@@ -481,11 +462,6 @@ export const en: TranslationKeys = {
   },
 
   logViewer: {
-    title: 'TypedCode Operation Log',
-    typeLabel: 'Type',
-    descriptionLabel: 'Description',
-    detailsLabel: 'Details',
-    hashLabel: 'Hash',
     position: 'Position: L${line}:C${column}',
     rangeLength: 'Range length: ${length}',
     deleted: 'Deleted: ${count} chars',
@@ -533,7 +509,6 @@ export const en: TranslationKeys = {
     offline: 'Offline',
     mousePosition: 'Mouse position: (${x}, ${y})',
     paste: 'External Paste: ${length} chars',
-    internalPaste: 'Internal Paste: ${length} chars',
     drop: 'Drop: ${length} chars',
     selectionClear: 'Selection cleared',
     selectionCount: '${count} chars selected',
@@ -545,7 +520,6 @@ export const en: TranslationKeys = {
     screenshotFailed: 'A screenshot could not be taken',
     sebAbsent: 'The exam was opened outside Safe Exam Browser',
     sessionResumed: 'Session resumed (after reload)',
-    examOpened: 'Sealed problem opened (exam started)',
   },
 
   operations: {
@@ -555,23 +529,17 @@ export const en: TranslationKeys = {
     multiCharDelete: 'Multi-char Delete',
     tab: 'Tab',
     imeInput: 'IME Input',
-    multiLinePaste: 'Multi-line Paste',
     multiLineChange: 'Multi-line Change',
     paste: 'Paste',
     drop: 'Drop',
-    autoIndent: 'Auto Indent',
     bulkDelete: 'Bulk Delete',
-    formatIndent: 'Indent',
-    formatOutdent: 'Outdent',
     undo: 'Undo',
     redo: 'Redo',
     replace: 'Replace',
-    unknown: 'Unknown',
     internalPaste: 'Internal Paste',
   },
 
   about: {
-    title: 'About TypedCode',
     appVersion: 'App Version',
     proofVersion: 'Proof Format',
     storageVersion: 'Storage Format',
@@ -713,7 +681,6 @@ export const en: TranslationKeys = {
 
   // Exam mode (ADR-0006 / ADR-0008)
   exam: {
-    title: 'Exam Mode',
     problemPlaceholder: 'Exam mode. The problem will appear in this panel (problem distribution coming later).',
     fullscreenWarning:
       '⚠ You are outside fullscreen. Recording continues, but this state is logged in your exam record.',
@@ -897,7 +864,6 @@ export const en: TranslationKeys = {
       dropHint: 'Choose a file or drop it here',
       loadButton: 'Load',
       skipButton: 'Skip',
-      loading: 'Loading…',
       errorInvalidFile: 'The problem file is malformed (please select a .tcclass file).',
       errorNewerVersion:
         'This problem file was made for a newer version of TypedCode. Ask the person who distributed it which version to use.',

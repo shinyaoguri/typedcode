@@ -5,16 +5,9 @@ export const ja: VerifyTranslationKeys = {
     cancel: 'キャンセル',
     close: '閉じる',
     delete: '削除',
-    ready: 'Ready',
-    verifying: '検証中',
     files: 'ファイル',
     file: 'ファイル',
     reset: 'リセット',
-  },
-
-  app: {
-    title: 'TypedCode Verify',
-    subtitle: 'タイピング証明を検証',
   },
 
   feature: {
@@ -134,7 +127,6 @@ export const ja: VerifyTranslationKeys = {
       '回数と長さを数えただけで、判定には使いません。写るのは共有した画面だけで、別の端末や共有の範囲の外は写りません。離脱の画像に離脱先の画面が写っているとは限りません',
     monitoringNote: '表示のみ。不足は不正の認定ではなく、受理の判定は採点者が verify-cli の要件で行います',
     screenshotsNotChecked: '未検査（エクスポート ZIP を読み込むと検証されます）',
-    screenshotsCount: '${count}枚',
     posw: 'PoSW',
     poswSkipped: 'スキップ (fast)',
     poswFull: '完全検証 (full)',
@@ -143,7 +135,6 @@ export const ja: VerifyTranslationKeys = {
     poswNone: 'なし',
     iterations: '反復回数 (仕様の値)',
     totalTime: '合計時間',
-    typingPattern: 'タイピングパターン',
     analysis: 'プロセス分析',
     anchoring: '時刻アンカー',
     anchoringStatus: '状態',
@@ -233,11 +224,6 @@ export const ja: VerifyTranslationKeys = {
   chain: {
     valid: '有効',
     invalid: '無効',
-    samplingUsed: 'サンプリング検証で${count}チェックポイントを使用',
-    fullVerification: '全イベントを検証',
-    verifiedSuccessfully: '${count}イベント',
-    verificationFailed: 'ハッシュ鎖の検証に失敗しました',
-    events: 'イベント',
     errorDetails: {
       header: 'エラー詳細',
       position: 'エラー位置',
@@ -737,15 +723,6 @@ export const ja: VerifyTranslationKeys = {
   },
 
   pattern: {
-    title: 'タイピングパターン',
-    score: 'スコア',
-    confidence: '信頼度',
-    detailedAnalysis: '詳細分析',
-    human: '人間らしい',
-    uncertain: '不明確',
-    suspicious: '疑わしい',
-    criticalIssues: '特に確認したい点',
-    warnings: '気になる点',
     summary: {
       human: 'タイピングパターンは人間らしい特徴を示しています',
       suspicious: '自動入力や不正入力の可能性があります',
@@ -800,7 +777,6 @@ export const ja: VerifyTranslationKeys = {
     start: '最初',
     prev: '前',
     play: '再生',
-    pause: '停止',
     next: '次',
     end: '最後',
     position: '再生位置',
@@ -846,7 +822,6 @@ export const ja: VerifyTranslationKeys = {
   },
 
   about: {
-    title: 'TypedCode Verify について',
     appVersion: 'アプリバージョン',
     proofVersion: '証明フォーマット',
     storageVersion: 'ストレージフォーマット',

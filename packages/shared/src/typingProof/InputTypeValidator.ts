@@ -134,20 +134,6 @@ export function isProhibitedInputType(inputType: InputType): boolean {
 }
 
 /**
- * 許可される入力タイプの一覧を取得
- */
-export function getAllowedInputTypes(): readonly InputType[] {
-  return ALLOWED_INPUT_TYPES;
-}
-
-/**
- * 禁止される入力タイプの一覧を取得
- */
-export function getProhibitedInputTypes(): readonly InputType[] {
-  return PROHIBITED_INPUT_TYPES;
-}
-
-/**
  * イベントタイプが有効かチェック（実行時検証）
  */
 export function validateEventType(type: unknown): type is EventType {
