@@ -2,9 +2,8 @@
 /**
  * タブ・ファイルを閉じた後の active / 表示の一致 (#281 v2)。
  *
- * active を持つ場所は TabBar / VerifyTabManager / Sidebar / 結果パネル (UIStateManager の表示中 id) の
- * 4 つ。閉じた後に 1 か所でも食い違うと「選択はタブ B だが結果パネルは閉じたタブ C のまま」になり、
- * 採点者が別の提出物の判定を読む。実物の 7 クラスを AppController と同じ形で結線して固定する。
+ * active を持つ場所は TabBar / VerifyTabManager / Sidebar / 結果パネル (表示中のファイル) の 4 つ。
+ * 閉じた後に 1 か所でも食い違うと「選択はタブ B だが結果パネルは閉じたタブ C のまま」になり、採点者が別の提出物の判定を読む。実物の 7 クラスを AppController と同じ形で結線して固定する。
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,6 +79,12 @@ function closeTab(id: string): void {
   document.querySelector<HTMLElement>(`#tabbar .tab[data-id="${id}"] .tab-close`)!.click();
 }
 
+/** 結果パネルに本文が出ているファイルの id (`addFile` が付けた名前から読む)。何も出していなければ null */
+function displayedId(): string | null {
+  if (!visible('result-container') || !visible('plaintext-content')) return null;
+  return document.getElementById('plaintext-filename')!.textContent!.replace(/\.txt$/, '');
+}
+
 /** 4 か所の active を並べて読む。 */
 function actives(app: App): {
   tabBar: string | null;
@@ -91,7 +96,7 @@ function actives(app: App): {
     tabBar: app.tabBar.getActiveTabId(),
     tabManager: app.tabManager.getActiveTab()?.id ?? null,
     sidebar: app.sidebar.getActiveFileId(),
-    displayed: app.uiState.getState().currentDisplayedTabId,
+    displayed: displayedId(),
   };
 }
 
