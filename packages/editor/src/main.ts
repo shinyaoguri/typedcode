@@ -106,8 +106,7 @@ import { ProofStatusDisplay } from './ui/components/ProofStatusDisplay.js';
 import { CursorTracker } from './editor/CursorTracker.js';
 import { FindReplaceTracker } from './tracking/FindReplaceTracker.js';
 import { EditorController } from './editor/EditorController.js';
-import { SettingsDropdown } from './ui/components/SettingsDropdown.js';
-import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
+import { DropdownMenu } from './ui/components/DropdownMenu.js';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
 import { RunArgsButton } from './ui/components/RunArgsButton.js';
 import { ClangLoadingOverlay } from './ui/components/ClangLoadingOverlay.js';
@@ -375,8 +374,8 @@ const ctx: AppContext = {
   // UI Dialogs & Controls
   processingDialog: new ProcessingDialog(),
   proofStatusDisplay: new ProofStatusDisplay(),
-  settingsDropdown: new SettingsDropdown(),
-  mainMenuDropdown: new MainMenuDropdown(),
+  settingsDropdown: new DropdownMenu('SettingsDropdown'),
+  mainMenuDropdown: new DropdownMenu('MainMenuDropdown'),
   terminalPanel: new TerminalPanel(),
   problemPanel: new ProblemPanel(),
   fullscreenTracker: new FullscreenTracker(),

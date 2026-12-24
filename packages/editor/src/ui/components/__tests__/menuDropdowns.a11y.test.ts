@@ -6,16 +6,15 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { MainMenuDropdown } from '../MainMenuDropdown.js';
-import { SettingsDropdown } from '../SettingsDropdown.js';
+import { DropdownMenu } from '../DropdownMenu.js';
 
 const menus = [
-  { name: 'MainMenuDropdown', Ctor: MainMenuDropdown, buttonId: 'main-menu-btn', dropdownId: 'main-menu-dropdown' },
-  { name: 'SettingsDropdown', Ctor: SettingsDropdown, buttonId: 'settings-btn', dropdownId: 'settings-dropdown' },
+  { name: 'MainMenuDropdown', buttonId: 'main-menu-btn', dropdownId: 'main-menu-dropdown' },
+  { name: 'SettingsDropdown', buttonId: 'settings-btn', dropdownId: 'settings-dropdown' },
 ] as const;
 
-describe.each(menus)('$name aria-expanded', ({ Ctor, buttonId, dropdownId }) => {
-  let menu: MainMenuDropdown | SettingsDropdown;
+describe.each(menus)('$name aria-expanded', ({ name, buttonId, dropdownId }) => {
+  let menu: DropdownMenu;
   const button = (): HTMLElement => document.getElementById(buttonId)!;
   const expanded = (): string | null => button().getAttribute('aria-expanded');
 
@@ -24,7 +23,7 @@ describe.each(menus)('$name aria-expanded', ({ Ctor, buttonId, dropdownId }) => 
       <button id="${buttonId}" aria-controls="${dropdownId}">menu</button>
       <div id="${dropdownId}"><button id="item">item</button></div>
       <button id="outside">outside</button>`;
-    menu = new Ctor();
+    menu = new DropdownMenu(name);
     menu.initialize({ buttonId, dropdownId });
   });
 

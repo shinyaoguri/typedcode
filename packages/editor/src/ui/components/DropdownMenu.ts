@@ -1,31 +1,32 @@
 /**
- * SettingsDropdown - 設定ドロップダウンメニューの管理
- * 設定ボタンとドロップダウンメニューの表示/非表示を制御
+ * DropdownMenu - ボタンで開閉するドロップダウンメニューの管理
+ * Activity Bar のメインメニューと設定メニューが 1 つずつ使う
  */
 
-export interface SettingsDropdownOptions {
+export interface DropdownMenuOptions {
   buttonId: string;
   dropdownId: string;
 }
 
-export class SettingsDropdown {
+export class DropdownMenu {
   private button: HTMLElement | null = null;
   private dropdown: HTMLElement | null = null;
   private boundHandleOutsideClick: (e: MouseEvent) => void;
 
-  constructor() {
+  /** @param name 要素が見つからないときの警告の接頭辞 */
+  constructor(private readonly name: string) {
     this.boundHandleOutsideClick = this.handleOutsideClick.bind(this);
   }
 
   /**
    * DOM要素を初期化
    */
-  initialize(options: SettingsDropdownOptions): boolean {
+  initialize(options: DropdownMenuOptions): boolean {
     this.button = document.getElementById(options.buttonId);
     this.dropdown = document.getElementById(options.dropdownId);
 
     if (!this.button || !this.dropdown) {
-      console.warn('[SettingsDropdown] Required elements not found');
+      console.warn(`[${this.name}] Required elements not found`);
       return false;
     }
 
