@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 競合の画面 (#237 PR-3)。読み取り専用になったタブに、DOM の画面で競合を知らせ (本番では console が消える)、
+ * 競合の画面 (#237 PR-3)。読み取り専用になったタブに、DOM の画面で競合を知らせ (利用者は console を見ない)、
  * その時点のコードの救出ボタンを出す。状態契約は `data-dialog="instance-conflict"` と `data-action`。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

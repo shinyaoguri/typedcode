@@ -2440,7 +2440,14 @@ export class TabManager {
         return false;
       }
 
-      const rawStorage = JSON.parse(data);
+      let rawStorage: ReturnType<typeof JSON.parse>;
+      try {
+        rawStorage = JSON.parse(data);
+      } catch {
+        // JSON.parse の例外は原文 (答案・開始トークン) の断片を文言に含むので、console に渡さない (#1337)
+        console.error(`[TabManager] The saved tabs are not valid JSON (${data.length} chars)`);
+        return false;
+      }
 
       // バージョン別に処理を分岐
       if (rawStorage.version === 1) {

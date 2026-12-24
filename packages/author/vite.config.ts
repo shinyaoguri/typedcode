@@ -131,8 +131,10 @@ export default defineConfig(({ command }) => ({
     __STABLE_APP_URL__: JSON.stringify(stableAppUrl('author')),
   },
   esbuild: {
-    // 本番ビルド時のみconsole.logを削除
-    drop: process.env.NODE_ENV === 'production' ? ['console', 'debugger'] : [],
+    // 本番ビルドでは、追跡用の console.log / info / debug と debugger だけを消す。console.warn / error は、授業や試験の端末で
+    // 起きた障害の手掛かりなので残す (#1337。`drop: ['console']` は warn / error まで消す)
+    drop: process.env.NODE_ENV === 'production' ? ['debugger'] : [],
+    pure: process.env.NODE_ENV === 'production' ? ['console.log', 'console.info', 'console.debug'] : [],
   },
   optimizeDeps: codeRuntime.optimizeDeps,
 }));

@@ -337,6 +337,18 @@ describe('external proof update in a watched folder (#695)', () => {
     expect(s.statuses()[PROOF_PATH]).toBe('error');
   });
 
+  it('logs that a proof is not valid JSON without the text of the proof (#1337)', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = stack();
+
+    s.files.addFileToVerification(PROOF_PATH, '{"content": himitsu}', 'folder', PROOF_PATH);
+
+    expect(s.tabAt(PROOF_PATH).status).toBe('error');
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError.mock.calls.flat().map(String).join(' ')).not.toContain('himitsu');
+    consoleError.mockRestore();
+  });
+
   it('loads and verifies a readable proof that replaces an unreadable one', async () => {
     const s = stack();
     // フォルダの JSON 読み込みは壊れた JSON を平文に落とすので、proof として読めなかったタブは FileController から作る
