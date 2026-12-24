@@ -71,6 +71,7 @@
 - **離脱と撮影の行 (`#monitoring-observation-row`、#724)**: 同じ要約の `observation` (共有中の離脱の回数・`SHORT_ABSENCE_MS` 未満の離脱の回数と合計・撮影の記録が付いていない離脱の数・撮影の間隔の最大) を、成功・警告の色を付けずに出す。数え方の定義は shared の `MonitoringObservation`。画面共有の記録が無い proof (`longestCaptureIntervalMs` が null) では行を隠す — 共有していないのを「撮れなかった」と見せない。表示だけで、判定・信頼の issue・分析の優先度には効かせない
 - **撮影の契機の名前は `charts/screenshotDatasets.ts` だけで決める (#724)**: 統合チャートの点・ツールチップ・プレビュー・拡大表示が同じ `captureTypeLabel` を使う。`focusRegained` は「編集画面に戻ったときの画面」で、離脱中の画面の証拠に見せない。`captureType` は manifest (未署名) の値なので、知らない値は「その他の撮影」に入れて点を落とさない。契機を足すときはここの表と i18n に足す
 - **画像の持ち主はタブの `screenshots` だけ (#1284)**: 重ね表示 (`ScreenshotOverlay`) とライトボックス (`ScreenshotLightbox`) は、渡された `VerifyScreenshot` の画像を出す。画像の ID (`ss-<manifest の index>`) は提出物をまたいで重なるので、画面全体の表を ID で引かない (前に開いた提出物のタブに、最後に開いた提出物の画像が出る)。表示用の URL は `services/screenshotImageUrl.ts` が画像ごとに 1 つ作り、`VerifyTabManager` が、その画像を参照するタブが無くなったとき (タブを外した・フォルダの読み直しで一覧が差し替わった) に解放する。表示中のタブか画像の一覧が替わったら、`TabController` が重ね表示とライトボックスを閉じる。`ui/__tests__/screenshotsPerTab.test.ts` と E2E `verify-web-screenshots.spec.ts` が固定する
+- **拡大表示と About は `attachDialogA11y` を通す (#1340)**: role・名前・フォーカスの移動と閉じ込めと復帰・Escape は app-ui の部品が担う。拡大表示は統合グラフの点から開くので、戻り先の canvas に `tabindex="-1"` を付けてある (外すとフォーカスが body に落ちる)。拡大表示の CSS は、開くときの `visibility` を transition に入れない (見えないままの要素にはフォーカスを移せない)
 
 ## SEB の記録の行 (#1053 / ADR-0064)
 

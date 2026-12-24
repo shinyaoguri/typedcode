@@ -7,7 +7,7 @@ import { png } from './png.js';
 
 /**
  * スクリーンショットの入った提出物の ZIP を作り、検証 Web の統合グラフの上でその点を探す
- * (verify-web-screenshots と、撮影の shots.spec.ts が使う)。
+ * (verify-web-screenshots / verify-web-dialog-a11y と、画面の巡回 uiTour.ts、撮影の shots.spec.ts が使う)。
  */
 
 /** 1 つの提出物の撮影の件数。グラフの点が横一列に隙間なく並び、縦に 1 本なぞれば必ず当たる */

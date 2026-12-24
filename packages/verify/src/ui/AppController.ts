@@ -63,7 +63,8 @@ export class AppController {
       onThemeToggle: () => this.themeManager.toggle(),
       onExplorerToggle: () => this.toggleSidebar(),
       onLanguageToggle: () => this.toggleLanguage(),
-      onAbout: () => showAboutDialog(getI18n()),
+      // 押した項目はメニューごと消えるので、閉じたらメニューを開いたボタンへ戻す
+      onAbout: () => showAboutDialog(getI18n(), { returnFocusTo: document.getElementById('settings-btn') }),
       onVerifyModeChange: (mode) => {
         this.verificationQueue.setMode(mode);
         // モード変更を視覚的に伝えるためのみ。既に表示中の結果は再検証しないが、

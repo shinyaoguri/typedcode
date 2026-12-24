@@ -1,7 +1,7 @@
 /**
  * About Dialog for Verify App
  *
- * Shows version information and project details. 骨組みと閉じ方は app-ui の `aboutDialog.ts` が持ち、ここは検証 Web の項目と
+ * Shows version information and project details. 骨組みと閉じ方・フォーカスの扱い (#1340) は app-ui の `aboutDialog.ts` が持ち、ここは検証 Web の項目と
  * 文言を渡す。
  */
 
@@ -16,8 +16,13 @@ import {
 } from '@typedcode/shared';
 import { formatAboutDate, openAboutDialog } from '@typedcode/app-ui/about-dialog';
 
+export interface AboutDialogOptions {
+  /** 閉じた後に戻すフォーカス先。開くメニューの項目は同時に消えるので、メニューを開いたボタンを渡す (#1340) */
+  returnFocusTo?: HTMLElement | null;
+}
+
 /** Show the about dialog */
-export function showAboutDialog(i18n: I18nInstance): void {
+export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions = {}): void {
   const buildInfo = getBuildInfo();
   const locale = i18n.getLocale();
   const { gitCommit } = buildInfo;
@@ -38,6 +43,6 @@ export function showAboutDialog(i18n: I18nInstance): void {
       repository: { label: i18n.t('about.viewOnGithub'), url: GITHUB_URL },
       closeLabel: i18n.t('common.close'),
     },
-    { openClassName: 'visible', manageFocus: false }
+    { openClassName: 'visible', returnFocusTo: options.returnFocusTo }
   );
 }

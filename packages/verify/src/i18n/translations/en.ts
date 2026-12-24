@@ -263,6 +263,8 @@ export const en: VerifyTranslationKeys = {
   },
 
   lightbox: {
+    title: 'Enlarged screenshot',
+    alt: 'Screenshot',
     close: 'Close (Esc)',
     prev: 'Previous (←)',
     next: 'Next (→)',

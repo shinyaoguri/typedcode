@@ -3,8 +3,12 @@
  *
  * スクリーンショットをクリックした時にフルスクリーンで表示するライトボックス。
  * 前後ナビゲーション、キーボードショートカット対応。
+ *
+ * role・名前・フォーカスの移動と閉じ込めと復帰・Escape は app-ui の `attachDialogA11y` が担う (#1340)。画像を送るキーだけを
+ * ここで聞く。閉じる経路はすべて `close` を通り、document のリスナーはそこで解放される。
  */
 
+import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import type { VerifyScreenshot } from '../types.js';
 import { screenshotImageUrl } from '../services/screenshotImageUrl.js';
 import { captureTypeLabel } from '../charts/screenshotDatasets.js';
@@ -35,6 +39,8 @@ export function formatScreenshotResolution(displayInfo: unknown): string {
  */
 export class ScreenshotLightbox {
   private overlay: HTMLElement;
+  private dialogEl: HTMLElement;
+  private titleEl: HTMLElement;
   private imageEl: HTMLImageElement;
   private prevButton: HTMLButtonElement;
   private nextButton: HTMLButtonElement;
@@ -48,7 +54,8 @@ export class ScreenshotLightbox {
   private screenshots: VerifyScreenshot[] = [];
   private currentIndex: number = 0;
   private options: LightboxOptions;
-  private isOpen: boolean = false;
+  /** 開いている間だけ持つ */
+  private a11y: DialogA11yHandle | null = null;
   private boundKeyHandler: (e: KeyboardEvent) => void;
 
   constructor(options: LightboxOptions) {
@@ -56,6 +63,8 @@ export class ScreenshotLightbox {
     this.overlay = this.createDOM();
 
     // 要素を取得
+    this.dialogEl = this.overlay.querySelector('.lightbox-container')!;
+    this.titleEl = this.overlay.querySelector('.lightbox-title')!;
     this.imageEl = this.overlay.querySelector('.lightbox-image')!;
     this.prevButton = this.overlay.querySelector('.lightbox-prev')!;
     this.nextButton = this.overlay.querySelector('.lightbox-next')!;
@@ -78,23 +87,24 @@ export class ScreenshotLightbox {
     overlay.className = 'lightbox-overlay';
     overlay.innerHTML = `
       <div class="lightbox-container">
-        <button class="lightbox-close" title="${t('lightbox.close')}">
-          <i class="fas fa-times"></i>
+        <h2 class="lightbox-title visually-hidden">${t('lightbox.title')}</h2>
+        <button class="lightbox-close" title="${t('lightbox.close')}" aria-label="${t('lightbox.close')}">
+          <i class="fas fa-times" aria-hidden="true"></i>
         </button>
 
-        <button class="lightbox-nav lightbox-prev" title="${t('lightbox.prev')}">
-          <i class="fas fa-chevron-left"></i>
+        <button class="lightbox-nav lightbox-prev" title="${t('lightbox.prev')}" aria-label="${t('lightbox.prev')}">
+          <i class="fas fa-chevron-left" aria-hidden="true"></i>
         </button>
 
         <div class="lightbox-image-wrapper">
-          <img class="lightbox-image" src="" alt="Screenshot">
+          <img class="lightbox-image" src="" alt="${t('lightbox.alt')}">
           <div class="lightbox-loading">
             <i class="fas fa-spinner fa-spin"></i>
           </div>
         </div>
 
-        <button class="lightbox-nav lightbox-next" title="${t('lightbox.next')}">
-          <i class="fas fa-chevron-right"></i>
+        <button class="lightbox-nav lightbox-next" title="${t('lightbox.next')}" aria-label="${t('lightbox.next')}">
+          <i class="fas fa-chevron-right" aria-hidden="true"></i>
         </button>
 
         <div class="lightbox-info">
@@ -151,16 +161,10 @@ export class ScreenshotLightbox {
   }
 
   /**
-   * キーボードイベントハンドラ
+   * 画像を送るキー (Escape と Tab は `attachDialogA11y` が聞く)
    */
   private handleKeyDown(e: KeyboardEvent): void {
-    if (!this.isOpen) return;
-
     switch (e.key) {
-      case 'Escape':
-        e.preventDefault();
-        this.close();
-        break;
       case 'ArrowLeft':
         e.preventDefault();
         this.navigate(-1);
@@ -198,7 +202,6 @@ export class ScreenshotLightbox {
     }
 
     this.currentIndex = index;
-    this.isOpen = true;
     this.overlay.classList.add('active');
     document.body.style.overflow = 'hidden';
 
@@ -206,18 +209,27 @@ export class ScreenshotLightbox {
     document.addEventListener('keydown', this.boundKeyHandler);
 
     this.showCurrentScreenshot();
+
+    // 開いたまま別の画像を開いたときは、最初に開いた要素を戻り先に保つ
+    this.a11y ??= attachDialogA11y(this.dialogEl, {
+      labelledBy: this.titleEl,
+      initialFocus: this.closeButton,
+      onRequestClose: () => this.close(),
+    });
   }
 
   /**
-   * ライトボックスを閉じる
+   * ライトボックスを閉じる (開いていなければ何もしない)
    */
   close(): void {
-    this.isOpen = false;
+    if (!this.a11y) return;
     this.overlay.classList.remove('active');
     document.body.style.overflow = '';
 
     // キーボードイベントを解除
     document.removeEventListener('keydown', this.boundKeyHandler);
+    this.a11y.close();
+    this.a11y = null;
 
     this.options.onClose?.();
   }
@@ -226,7 +238,7 @@ export class ScreenshotLightbox {
    * 開いていれば閉じ、一覧と出していた画像を手放す (表示中のタブが替わったとき。#1284)
    */
   clear(): void {
-    if (this.isOpen) this.close();
+    this.close();
     this.screenshots = [];
     this.imageEl.removeAttribute('src');
   }
@@ -313,8 +325,19 @@ export class ScreenshotLightbox {
     this.counterEl.textContent = `${this.currentIndex + 1} / ${this.screenshots.length}`;
 
     // ナビゲーションボタンの状態
-    this.prevButton.disabled = this.currentIndex === 0;
-    this.nextButton.disabled = this.currentIndex === this.screenshots.length - 1;
+    this.setNavigation(this.currentIndex > 0, this.currentIndex < this.screenshots.length - 1);
+  }
+
+  /**
+   * 前 / 次のボタンを使えるようにするか決める。押しているボタンが端で使えなくなると、フォーカスが背後のページへ抜けるので、
+   * 残っているほうのボタンへ移す
+   */
+  private setNavigation(canGoPrev: boolean, canGoNext: boolean): void {
+    const focused = document.activeElement;
+    this.prevButton.disabled = !canGoPrev;
+    this.nextButton.disabled = !canGoNext;
+    if (focused === this.prevButton && !canGoPrev) (canGoNext ? this.nextButton : this.closeButton).focus();
+    if (focused === this.nextButton && !canGoNext) (canGoPrev ? this.prevButton : this.closeButton).focus();
   }
 
   /**
@@ -331,7 +354,7 @@ export class ScreenshotLightbox {
    * クリーンアップ
    */
   destroy(): void {
-    document.removeEventListener('keydown', this.boundKeyHandler);
+    this.close();
     this.overlay.remove();
   }
 }

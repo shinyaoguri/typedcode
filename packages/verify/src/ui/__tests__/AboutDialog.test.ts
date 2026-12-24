@@ -55,6 +55,25 @@ describe('showAboutDialog: version', () => {
   });
 });
 
+describe('showAboutDialog: accessibility (#1340)', () => {
+  it('opens as a modal dialog named by the app name with the focus on the close button', () => {
+    showAboutDialog(i18n);
+    const dialog = document.querySelector<HTMLElement>('.modal-about')!;
+    expect(dialog.getAttribute('role')).toBe('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('TypedCode Verify');
+    expect(document.activeElement).toBe(document.querySelector('.modal-close-btn'));
+  });
+
+  it('returns the focus to the given element when closed', () => {
+    const menuButton = document.createElement('button');
+    document.body.append(menuButton);
+    showAboutDialog(i18n, { returnFocusTo: menuButton });
+    pressEscape();
+    expect(document.activeElement).toBe(menuButton);
+  });
+});
+
 describe('showAboutDialog: closing', () => {
   it('removes the keydown listener when closed with the close button', () => {
     showAboutDialog(i18n);

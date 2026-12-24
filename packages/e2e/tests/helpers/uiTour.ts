@@ -15,6 +15,7 @@ import {
 } from './scenario.js';
 import { writeClassSubmission } from './classSubmission.js';
 import { closeRunArgsDialog, openRunArgsDialog, saveRunArgs } from './runArgs.js';
+import { openScreenshotLightbox, writeScreenshotSubmission } from './screenshotSubmission.js';
 import { closeRunFiles, openRunFiles, pickRunFiles, textFile } from './runFiles.js';
 import { VerifyWebApp } from './verifyWeb.js';
 
@@ -23,7 +24,7 @@ import { VerifyWebApp } from './verifyWeb.js';
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
  * 共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
- * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 授業の教材の照合。巡回は 5 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
+ * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)。巡回は 6 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
  * どの画面も export を伴わない (export 前の Turnstile 認証に入らない) ので、外部に届かない手元でも開ける。
@@ -50,11 +51,13 @@ export type ScreenId =
   | 'verify-initial'
   | 'verify-result'
   | 'verify-replay-candidates'
-  | 'verify-class-materials';
+  | 'verify-class-materials'
+  | 'verify-about'
+  | 'verify-screenshot';
 
-export type TourFlow = 'casual' | 'class' | 'assignment' | 'exam' | 'verify';
+export type TourFlow = 'casual' | 'class' | 'assignment' | 'exam' | 'verify' | 'verify-dialogs';
 
-export const TOUR_FLOWS: readonly TourFlow[] = ['casual', 'class', 'assignment', 'exam', 'verify'];
+export const TOUR_FLOWS: readonly TourFlow[] = ['casual', 'class', 'assignment', 'exam', 'verify', 'verify-dialogs'];
 
 /** 流れごとに訪れる画面 (表示順)。spec のタイトルと、基準の画面名の値域に使う。 */
 export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
@@ -70,6 +73,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
   assignment: ['assignment-welcome', 'assignment-ready'],
   exam: ['exam-file-step', 'exam-gate', 'exam-ready'],
   verify: ['verify-initial', 'verify-result', 'verify-replay-candidates', 'verify-class-materials'],
+  'verify-dialogs': ['verify-about', 'verify-screenshot'],
 };
 
 export type ScreenVisitor = (screen: ScreenId) => Promise<void>;
@@ -231,6 +235,23 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await web.loadClassPackage(packagePath);
       await expect(page.locator('#card-class-materials')).toHaveAttribute('data-state', 'compared');
       await at('verify-class-materials');
+      return;
+    }
+    case 'verify-dialogs': {
+      const web = new VerifyWebApp(page);
+      await web.open('fast');
+      await page.locator('#settings-btn').click();
+      await page.locator('#about-btn').click();
+      await page.locator('.modal-about[role="dialog"]').waitFor({ state: 'visible' });
+      await at('verify-about');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.modal-about')).toHaveCount(0);
+
+      await web.load([await writeScreenshotSubmission('shots', 400)]);
+      await web.readVerdict('shots_proof.json');
+      await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
+      await openScreenshotLightbox(page);
+      await at('verify-screenshot');
       return;
     }
   }
