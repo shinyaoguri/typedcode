@@ -16,7 +16,7 @@
  *   - 見た目のファイル (isVisualFile): packages/(editor|verify|author)/*.html、
  *     packages/(editor|verify|author)/src/**\/*.css、packages/editor/src/ui/(components|dialogs)/**、
  *     packages/author/src/ui/** と AuthorPage.ts (作問画面 /author の画面。#807)、
- *     packages/app-ui/styles/**\/*.css と packages/app-ui/src/(modal|dialogA11y).ts (editor と /author が共有する部品。#928)、
+ *     packages/app-ui/styles/**\/*.css と packages/app-ui/src/(modal|dialogA11y|aboutDialog|betaNotice|tabDragReorder).ts (editor・/author・検証 Web が共有する部品。#928 / #1339)、
  *     packages/verify/src/ui/*.ts (直下のみ。AppController.ts / fileInput.ts を除く)、
  *     packages/verify/src/charts/**。テスト (require-tests の isTestFile) は数えない
  *   - 見た目のファイルが無ければ pass。ラベル `no-visual-change` があれば pass
@@ -65,9 +65,9 @@ const VISUAL_PATTERNS = [
   /^packages\/editor\/src\/ui\/(components|dialogs)\//,
   // 作問画面 (/author。#807 で packages/author へ移った)。ui/ は画面の部品、AuthorPage.ts は画面の骨組みを組む
   /^packages\/author\/src\/(ui\/|AuthorPage\.ts$)/,
-  // editor と /author が共有する CSS 部品と、そこから出したダイアログ (#928。以前は editor の src/styles と ui/components にあった)
+  // アプリが共有する CSS 部品と、画面に出る部品 (#928 / #1339。以前は editor の src/styles と ui/、検証 Web の ui/ にあった)
   /^packages\/app-ui\/styles\/.+\.css$/,
-  /^packages\/app-ui\/src\/(modal|dialogA11y)\.ts$/,
+  /^packages\/app-ui\/src\/(modal|dialogA11y|aboutDialog|betaNotice|tabDragReorder)\.ts$/,
   // verify の UI 部品は ui 直下に平置き (controllers/ は状態管理なので含めない)
   /^packages\/verify\/src\/ui\/[^/]+\.ts$/,
   /^packages\/verify\/src\/charts\//,

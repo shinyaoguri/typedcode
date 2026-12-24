@@ -576,7 +576,9 @@ test.describe('見た目・動きの証跡 @shots', () => {
   });
 
   test.beforeAll(() => {
-    // 前回の残骸 (今は撮らない画面の画像) が CI 側で拾われないよう作り直す。
+    // 前回の残骸 (今は撮らない画面の画像) が CI 側で拾われないよう作り直す。失敗した撮影の再試行は新しい worker で
+    // 走り、ここをもう一度通るので、それまでに撮った画像を消さないように最初の worker だけで行う。
+    if (test.info().workerIndex !== 0) return;
     rmSync(OUT, { recursive: true, force: true });
     mkdirSync(OUT, { recursive: true });
     // 撮る前に書く。撮れなかった画面があっても対応表は残す。

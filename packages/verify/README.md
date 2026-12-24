@@ -251,6 +251,7 @@ const handle = await showDirectoryPicker();
 
 | パッケージ | 用途 |
 |---------|---------|
+| @typedcode/app-ui | 共有 UI のうち画面部品だけ (beta の印・ダイアログの a11y・About の骨組み・タブの並べ替え。内部ライブラリ。Monaco と markdown の入口は使わない) |
 | @typedcode/shared | コア型と検証ロジック |
 | @typedcode/verifier | 検証の入口 (shared の仕様別の入口を包み、公式の信頼を明示的な値で渡す) |
 | chart.js | チャート描画 |

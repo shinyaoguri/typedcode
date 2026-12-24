@@ -1,5 +1,5 @@
 /* beta のビルドの印・注意書き・安定版へのリンク (#1103)。画面の最上部の帯で、要素は beta のビルドにしか無い
-   (ui/BetaNotice.ts)。印の見た目は editor・/author の titlebar のもの (app-ui の _beta-notice.css) と同じ。 */
+   (作るのは app-ui の betaNotice.ts、置くのは ui/BetaNotice.ts)。印の見た目は editor・/author の titlebar のもの (app-ui の _beta-notice.css) と同じ。 */
 .beta-notice {
   display: flex;
   flex-shrink: 0;

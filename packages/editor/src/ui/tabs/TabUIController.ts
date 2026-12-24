@@ -8,6 +8,7 @@ import { escapeHtml, isCHeaderFilename } from '@typedcode/shared';
 import { getLanguageDefinition, FILE_EXTENSIONS } from '../../config/SupportedLanguages.js';
 import { t } from '../../i18n/index.js';
 import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
+import { TabDragReorder } from '@typedcode/app-ui/tab-drag-reorder';
 
 /** C のヘッダのタブに見せる拡張子 (#713) */
 const C_HEADER_EXTENSION = '.h';
@@ -46,48 +47,13 @@ export interface TabUIControllerOptions {
   basePath: string;
 }
 
-/** ドラッグ状態 */
-interface DragState {
-  isDragging: boolean;
-  draggedTabId: string | null;
-  draggedElement: HTMLElement | null;
-  placeholder: HTMLElement | null;
-  ghost: HTMLElement | null;
-  startX: number;
-  startY: number;
-  offsetX: number;
-  offsetY: number;
-  initialIndex: number;
-  initialRect: DOMRect | null;
-  /** ドラッグ開始待ち状態（mousedownされたがまだ移動閾値を超えていない） */
-  isPending: boolean;
-}
-
 export class TabUIController {
   private container: HTMLElement;
   private tabManager: TabManager;
   private basePath: string;
 
-  // ドラッグ&ドロップ関連
-  private dragState: DragState = {
-    isDragging: false,
-    draggedTabId: null,
-    draggedElement: null,
-    placeholder: null,
-    ghost: null,
-    startX: 0,
-    startY: 0,
-    offsetX: 0,
-    offsetY: 0,
-    initialIndex: -1,
-    initialRect: null,
-    isPending: false,
-  };
-  private boundMouseMove: ((e: MouseEvent) => void) | null = null;
-  private boundMouseUp: ((e: MouseEvent) => void) | null = null;
-
-  /** ドラッグ開始の移動閾値（ピクセル） */
-  private static readonly DRAG_THRESHOLD = 5;
+  /** ドラッグでの並べ替えとクリックの見分け (app-ui。#1339) */
+  private readonly dragReorder: TabDragReorder;
 
   /** ダブルクリック検出用 */
   private lastClickTime = 0;
@@ -98,6 +64,20 @@ export class TabUIController {
     this.container = options.container;
     this.tabManager = options.tabManager;
     this.basePath = options.basePath;
+    this.dragReorder = new TabDragReorder({
+      container: this.container,
+      tabSelector: '.editor-tab',
+      tabIdOf: (tabEl) => tabEl.dataset.tabId,
+      // 閉じるボタンとファイル名の編集中は除外
+      ignoreSelector: '.tab-close-btn, .tab-filename-input',
+      ghost: { className: 'editor-tab-ghost', parts: ['.tab-icon', '.tab-filename', '.tab-extension'] },
+      placeholderClassName: 'editor-tab-placeholder',
+      trailingSelector: '.add-tab-btn',
+      order: () => this.tabManager.getAllTabs().map((tab) => tab.id),
+      reorder: (from, to) => this.tabManager.reorderTab(from, to),
+      onClick: (tabId) => this.handleTabClick(tabId),
+      render: () => this.updateUI(),
+    });
   }
 
   /**
@@ -163,8 +143,7 @@ export class TabUIController {
       this.showTabCloseConfirmDialog(tab.id, tabName);
     });
 
-    // ドラッグイベントを設定
-    this.setupDragEvents(tabEl, tab.id);
+    this.dragReorder.attach(tabEl, tab.id);
 
     return tabEl;
   }
@@ -282,328 +261,23 @@ export class TabUIController {
     tabEl.dataset.filename = tabFullFilename(tab);
   }
 
-  // ========================================
-  // ドラッグ&ドロップ関連メソッド
-  // ========================================
+  /** タブを動かさずに押して離した。1 回目はタブを切り替え、続けて押せばファイル名の編集を始める */
+  private handleTabClick(tabId: string): void {
+    const now = Date.now();
+    const isDoubleClick =
+      tabId === this.lastClickTabId && now - this.lastClickTime < TabUIController.DOUBLE_CLICK_DELAY;
 
-  /**
-   * タブ要素にドラッグイベントを設定
-   */
-  private setupDragEvents(tabEl: HTMLElement, tabId: string): void {
-    tabEl.addEventListener('mousedown', (e: MouseEvent) => {
-      // 閉じるボタンやファイル名編集中は除外
-      const target = e.target as HTMLElement;
-      if (target.closest('.tab-close-btn') || target.closest('.tab-filename-input')) {
-        return;
-      }
-
-      // 左クリックのみ
-      if (e.button !== 0) return;
-
-      this.startDrag(e, tabEl, tabId);
-    });
-  }
-
-  /**
-   * ドラッグ準備（mousedown時）
-   * 実際のドラッグは移動閾値を超えた時に開始
-   */
-  private startDrag(e: MouseEvent, tabEl: HTMLElement, tabId: string): void {
-    const rect = tabEl.getBoundingClientRect();
-    const tabs = this.tabManager.getAllTabs();
-    const index = tabs.findIndex((t) => t.id === tabId);
-
-    if (index === -1) return;
-
-    // 保留状態で初期化（まだドラッグは開始しない）
-    this.dragState = {
-      isDragging: false,
-      isPending: true,
-      draggedTabId: tabId,
-      draggedElement: tabEl,
-      placeholder: null,
-      ghost: null,
-      startX: e.clientX,
-      startY: e.clientY,
-      offsetX: e.clientX - rect.left,
-      offsetY: e.clientY - rect.top,
-      initialIndex: index,
-      initialRect: rect,
-    };
-
-    // グローバルイベントリスナー
-    this.boundMouseMove = this.handleMouseMove.bind(this);
-    this.boundMouseUp = this.handleMouseUp.bind(this);
-    document.addEventListener('mousemove', this.boundMouseMove);
-    document.addEventListener('mouseup', this.boundMouseUp);
-  }
-
-  /**
-   * 実際にドラッグを開始（閾値を超えた時）
-   */
-  private beginActualDrag(): void {
-    if (!this.dragState.draggedElement) return;
-
-    const tabEl = this.dragState.draggedElement;
-
-    // ゴースト要素を作成
-    const ghost = this.createGhost(tabEl);
-    document.body.appendChild(ghost);
-
-    this.dragState.isDragging = true;
-    this.dragState.isPending = false;
-    this.dragState.ghost = ghost;
-    this.dragState.placeholder = this.createPlaceholder(tabEl);
-
-    // ゴーストの初期位置を設定
-    this.updateGhostPosition(this.dragState.startX, this.dragState.startY);
-
-    // ドラッグ中のスタイル
-    tabEl.classList.add('dragging');
-    document.body.classList.add('tab-dragging');
-  }
-
-  /**
-   * ドラッグ中のマウス移動
-   */
-  private handleMouseMove(e: MouseEvent): void {
-    // 保留状態の場合、閾値を超えたらドラッグを開始
-    if (this.dragState.isPending) {
-      const dx = e.clientX - this.dragState.startX;
-      const dy = e.clientY - this.dragState.startY;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-
-      if (distance >= TabUIController.DRAG_THRESHOLD) {
-        this.beginActualDrag();
-      } else {
-        return; // まだ閾値を超えていないので何もしない
-      }
-    }
-
-    if (!this.dragState.isDragging || !this.dragState.draggedElement || !this.dragState.initialRect) return;
-
-    // ゴーストの位置を更新
-    this.updateGhostPosition(e.clientX, e.clientY);
-
-    // ドロップ位置の更新（セパレータを表示）
-    this.updateDropPosition(e.clientX);
-  }
-
-  /**
-   * ドラッグ終了
-   */
-  private handleMouseUp(e: MouseEvent): void {
-    // 保留状態（閾値を超えずにマウスアップ）の場合は単なるクリックとして処理
-    if (this.dragState.isPending) {
-      const tabId = this.dragState.draggedTabId;
-      const now = Date.now();
-
-      // ダブルクリック判定
-      const isDoubleClick =
-        tabId === this.lastClickTabId && now - this.lastClickTime < TabUIController.DOUBLE_CLICK_DELAY;
-
-      this.cleanupDrag();
-
-      if (tabId && isDoubleClick) {
-        // ダブルクリック → ファイル名編集モード
-        this.lastClickTime = 0;
-        this.lastClickTabId = null;
-        // cleanupDrag()がupdateUI()を呼ぶので、新しいDOM要素を取得
-        const newTabEl = this.container.querySelector(`[data-tab-id="${tabId}"]`) as HTMLElement | null;
-        if (newTabEl) {
-          this.startFilenameEdit(newTabEl, tabId);
-        }
-      } else if (tabId) {
-        // シングルクリック → タブを切り替え
-        this.lastClickTime = now;
-        this.lastClickTabId = tabId;
-        this.tabManager.switchTab(tabId);
-      }
+    if (isDoubleClick) {
+      this.lastClickTime = 0;
+      this.lastClickTabId = null;
+      // 離したときに描き直しているので、いまの要素を取る
+      const tabEl = this.container.querySelector<HTMLElement>(`[data-tab-id="${tabId}"]`);
+      if (tabEl) this.startFilenameEdit(tabEl, tabId);
       return;
     }
-
-    if (!this.dragState.isDragging) return;
-
-    // 最終的なドロップ位置を計算
-    const newIndex = this.calculateDropIndex(e.clientX);
-
-    // 位置が変わった場合のみ順序を更新
-    if (newIndex !== -1 && newIndex !== this.dragState.initialIndex) {
-      this.tabManager.reorderTab(this.dragState.initialIndex, newIndex);
-    }
-
-    // クリーンアップ
-    this.cleanupDrag();
-  }
-
-  /**
-   * ドロップ位置のインデックスを計算
-   */
-  private calculateDropIndex(clientX: number): number {
-    const tabs = this.tabManager.getAllTabs();
-    const tabElements = Array.from(this.container.querySelectorAll('.editor-tab')) as HTMLElement[];
-
-    let dropIndex = tabs.length - 1;
-
-    for (let i = 0; i < tabElements.length; i++) {
-      const tab = tabElements[i]!;
-
-      // ドラッグ中のタブはスキップ
-      if (tab === this.dragState.draggedElement) {
-        continue;
-      }
-
-      const rect = tab.getBoundingClientRect();
-      const midPoint = rect.left + rect.width / 2;
-
-      if (clientX < midPoint) {
-        // このタブのインデックスを取得
-        const tabId = tab.dataset.tabId;
-        const tabIndex = tabs.findIndex((t) => t.id === tabId);
-
-        if (tabIndex !== -1) {
-          // ドラッグ元より後ろに挿入する場合は調整
-          if (tabIndex > this.dragState.initialIndex) {
-            dropIndex = tabIndex - 1;
-          } else {
-            dropIndex = tabIndex;
-          }
-        }
-        break;
-      }
-    }
-
-    return dropIndex;
-  }
-
-  /**
-   * プレースホルダの位置を更新
-   */
-  private updateDropPosition(clientX: number): void {
-    const placeholder = this.dragState.placeholder;
-    if (!placeholder) return;
-
-    // 全タブを取得（ドラッグ中のタブも含む）
-    const tabElements = Array.from(this.container.querySelectorAll('.editor-tab')) as HTMLElement[];
-
-    // プレースホルダが既に挿入されている場合は一旦削除
-    placeholder.remove();
-
-    let insertBeforeElement: HTMLElement | null = null;
-
-    for (let i = 0; i < tabElements.length; i++) {
-      const tab = tabElements[i]!;
-      const rect = tab.getBoundingClientRect();
-      const midPoint = rect.left + rect.width / 2;
-
-      if (clientX < midPoint) {
-        // ドラッグ中のタブ自身の場合はスキップ（自分の前に挿入しない）
-        if (tab === this.dragState.draggedElement) {
-          continue;
-        }
-        insertBeforeElement = tab;
-        break;
-      }
-    }
-
-    if (insertBeforeElement) {
-      this.container.insertBefore(placeholder, insertBeforeElement);
-    } else {
-      // 最後に配置（add-tab-btn の前に挿入）
-      const addTabBtn = this.container.querySelector('.add-tab-btn');
-      if (addTabBtn) {
-        this.container.insertBefore(placeholder, addTabBtn);
-      } else {
-        this.container.appendChild(placeholder);
-      }
-    }
-  }
-
-  /**
-   * ゴースト要素（マウスに追従する半透明タブ）を作成
-   */
-  private createGhost(sourceElement: HTMLElement): HTMLElement {
-    const ghost = document.createElement('div');
-    ghost.className = 'editor-tab-ghost';
-
-    // アイコンとファイル名を取得してコピー
-    const icon = sourceElement.querySelector('.tab-icon');
-    const filename = sourceElement.querySelector('.tab-filename');
-    const extension = sourceElement.querySelector('.tab-extension');
-
-    if (icon) {
-      ghost.appendChild(icon.cloneNode(true));
-    }
-    if (filename) {
-      ghost.appendChild(filename.cloneNode(true));
-    }
-    if (extension) {
-      ghost.appendChild(extension.cloneNode(true));
-    }
-
-    return ghost;
-  }
-
-  /**
-   * ゴーストの位置を更新
-   */
-  private updateGhostPosition(clientX: number, clientY: number): void {
-    const ghost = this.dragState.ghost;
-    if (!ghost) return;
-
-    ghost.style.left = `${clientX - this.dragState.offsetX}px`;
-    ghost.style.top = `${clientY - this.dragState.offsetY}px`;
-  }
-
-  /**
-   * セパレータ（ドロップ位置インジケータ）を作成
-   */
-  private createPlaceholder(_sourceElement: HTMLElement): HTMLElement {
-    const placeholder = document.createElement('div');
-    placeholder.className = 'editor-tab-placeholder';
-    // 幅と高さはCSSで定義（セパレータスタイル）
-    return placeholder;
-  }
-
-  /**
-   * ドラッグ終了時のクリーンアップ
-   */
-  private cleanupDrag(): void {
-    if (this.dragState.draggedElement) {
-      this.dragState.draggedElement.classList.remove('dragging');
-    }
-
-    this.dragState.placeholder?.remove();
-    this.dragState.ghost?.remove();
-
-    document.body.classList.remove('tab-dragging');
-
-    if (this.boundMouseMove) {
-      document.removeEventListener('mousemove', this.boundMouseMove);
-      this.boundMouseMove = null;
-    }
-    if (this.boundMouseUp) {
-      document.removeEventListener('mouseup', this.boundMouseUp);
-      this.boundMouseUp = null;
-    }
-
-    this.dragState = {
-      isDragging: false,
-      isPending: false,
-      draggedTabId: null,
-      draggedElement: null,
-      placeholder: null,
-      ghost: null,
-      startX: 0,
-      startY: 0,
-      offsetX: 0,
-      offsetY: 0,
-      initialIndex: -1,
-      initialRect: null,
-    };
-
-    // UIを更新（タブ順序を反映）
-    this.updateUI();
+    this.lastClickTime = now;
+    this.lastClickTabId = tabId;
+    this.tabManager.switchTab(tabId);
   }
 
   /**
@@ -669,7 +343,7 @@ export class TabUIController {
    * リソースを解放
    */
   dispose(): void {
-    this.cleanupDrag();
+    this.dragReorder.cancel();
     this.container.innerHTML = '';
   }
 }
