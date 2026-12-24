@@ -1,0 +1,54 @@
+
+=== TypedCode Proof Verification ===
+
+✓ Verification PASSED
+
+--- Assurance (ADR-0020) ---
+Integrity:  PROVEN  (tamper evidence — cryptographic, deterministic)
+Timeline:   EXAM-T0  (when it existed — server-signed / exam T0)
+Authorship: ADVISORY  (pure typing, 0 signal(s), review 0% — human judgment required)
+
+--- Details ---
+Language:        c
+Spec:            typing-proof@1
+Language history: 1 entry
+  event #2: c
+Total Events:    12
+Verify Duration: 1.5s
+
+--- Checks ---
+Metadata:    PASS
+Hash Chain:  PASS
+Pure Typing: YES (no paste/drop detected)
+PoSW:        1,000 iterations/event — VERIFIED
+Mode:        full
+Anchoring:   VERIFIED (2 signed checkpoints, 100.0% coverage, last signed event #11)
+  Density: max gap 6 events / 0s unexplained server time / 0s unanchored event time, first anchor @ event 5
+Checkpoint receipts: not recorded by this proof version (this does not mean zero)
+Screenshots: not checked (provide the export ZIP to verify screenshots)
+Submission: not checked (provide the export ZIP to compare the bundled sources)
+
+--- Exam binding (ADR-0006) ---
+Exam:         frozen-v1-exam / p1
+Root binding: PASS  (answer bound to package + T0)
+Binding:      PASS  (signature / package hash / identifiers / problem hash / languages)
+Starter:      PASS  (template injections match the sealed starter)
+Time-box:     2026-12-01T10:05:04.831Z … 2999-12-31T23:59:59.999Z
+    (submission time not provided — pass --submitted-at to check the window)
+
+--- Process summary ---
+Work:        0s, +7 / -4 chars (deletion ratio 57%)
+Activity:    0 run(s), 0 long pause(s), 0 focus loss(es), 0 external input(s)
+  Largest rewrite (4 chars) @ event 4
+
+--- Recorded operations ---
+Not recorded by this proof version: character origins, edit causes, find and replace, failed screenshots, environment re-checks (this does not mean zero)
+
+--- Analysis (advisory) ---
+Heuristic, not a verdict — for human review only.
+Review priority: 0%
+  [INFO] transcription-topology: Template-injected content: 11 chars from templates, 7 chars typed
+      evidence: event 3 (template:11)
+Keystroke samples: 0 of 30 needed — typing rhythm not evaluated (no keystrokes recorded, or too few events)
+Inserted chars: 7 — keystrokes 0, completion/brackets 0, IME 0, paste/bulk/undo 0, not matched 7 (7 edits)
+  Not matched is not misconduct: mouse-accepted completions, voice input and assistive tech land there too.

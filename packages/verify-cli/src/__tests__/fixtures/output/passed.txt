@@ -1,0 +1,40 @@
+
+=== TypedCode Proof Verification ===
+
+✓ Verification PASSED
+
+--- Assurance (ADR-0020) ---
+Integrity:  PROVEN  (tamper evidence — cryptographic, deterministic)
+Timeline:   UNANCHORED  (when it existed — server-signed / exam T0)
+Authorship: ADVISORY  (pure typing, 0 signal(s), review 0% — human judgment required)
+
+--- Details ---
+Language:        javascript
+Total Events:    2
+Verify Duration: 1.5s
+
+--- Checks ---
+Metadata:    PASS
+Hash Chain:  PASS
+Pure Typing: YES (no paste/drop detected)
+PoSW:        10,000 iterations/event — VERIFIED
+Mode:        full
+Root anchor: unanchored (no session start token — offline fabrication possible)
+Anchoring:   unavailable (no signed checkpoints)
+Checkpoint receipts: not recorded by this proof version (this does not mean zero)
+Screenshots: not checked (provide the export ZIP to verify screenshots)
+Submission: not checked (provide the export ZIP to compare the bundled sources)
+
+--- Process summary ---
+Work:        0s, +2 / -0 chars (deletion ratio 0%)
+Activity:    0 run(s), 0 long pause(s), 0 focus loss(es), 0 external input(s)
+
+--- Recorded operations ---
+Not recorded by this proof version: character origins, edit causes, find and replace, failed screenshots, environment re-checks (this does not mean zero)
+
+--- Analysis (advisory) ---
+Heuristic, not a verdict — for human review only.
+No analysis signals.
+Keystroke samples: 0 of 30 needed — typing rhythm not evaluated (no keystrokes recorded, or too few events)
+Inserted chars: 2 — keystrokes 0, completion/brackets 0, IME 0, paste/bulk/undo 0, not matched 2 (2 edits)
+  Not matched is not misconduct: mouse-accepted completions, voice input and assistive tech land there too.

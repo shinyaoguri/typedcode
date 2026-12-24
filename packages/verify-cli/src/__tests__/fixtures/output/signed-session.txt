@@ -1,0 +1,63 @@
+
+=== TypedCode Proof Verification ===
+
+✓ Verification PASSED
+
+--- Assurance (ADR-0020) ---
+Integrity:  PROVEN  (tamper evidence — cryptographic, deterministic)
+Timeline:   ANCHORED  (when it existed — server-signed / exam T0)
+Authorship: ADVISORY  (pure typing, 0 signal(s), review 0% — human judgment required)
+
+--- Details ---
+Language:        c
+Spec:            typing-proof@2
+Language history: 1 entry
+  event #3: c
+Total Events:    48
+Verify Duration: 1.5s
+
+--- Checks ---
+Metadata:    PASS
+Hash Chain:  PASS
+Pure Typing: YES (no paste/drop detected)
+Mode:        full
+Root anchor: VERIFIED (server-anchored chain root)
+Anchoring:   VERIFIED (4 signed checkpoints, 100.0% coverage, last signed event #47)
+  Density: max gap 22 events / 0s unexplained server time / 24s unanchored event time, first anchor @ event 0
+Checkpoint receipts: 3
+  Event #0: recorded before signed checkpoint #0 was issued (2026-12-20T00:00:00.900Z)
+  Events #1-#9: recorded before signed checkpoint #1 was issued (2026-12-20T00:00:03.000Z)
+  Events #10-#22: recorded after signed checkpoint #0 was issued (2026-12-20T00:00:00.900Z) and before signed checkpoint #1 was issued (2026-12-20T00:00:03.000Z)
+  Events #23-#43: recorded after signed checkpoint #1 was issued (2026-12-20T00:00:03.000Z) and before signed checkpoint #2 was issued (2026-12-20T00:00:26.700Z)
+  Events #44-#47: recorded after signed checkpoint #2 was issued (2026-12-20T00:00:26.700Z) and before signed checkpoint #3 was issued (2026-12-20T00:00:46.700Z)
+Screenshots: not checked (provide the export ZIP to verify screenshots)
+Submission: not checked (provide the export ZIP to compare the bundled sources)
+
+--- Process summary ---
+Work:        46s, +47 / -3 chars (deletion ratio 6%)
+Activity:    0 run(s), 1 long pause(s), 0 focus loss(es), 0 external input(s)
+  Longest pause (22s) @ events 22–26
+  Largest rewrite (3 chars) @ events 26–28
+  Largest bulk insert (5 chars) @ event 26
+
+--- Recorded operations ---
+Characters by origin:
+  Total: 47 inserted, 44 left in the answer
+  Typing: 47 inserted, 44 left in the answer
+Edits by cause:
+  Typing: 32 edit(s), +32 chars
+  Replace all: 3 edit(s), +15 chars
+Text put in by replacing:
+  typed: 3 edit(s), +15 chars
+Find and replace:
+  Find "x" (typed) [match case] @ event 24
+  Replace "x" (typed) with "count" (typed), 3 match(es) [match case] @ event 25
+Failed screenshots: 1 (no picture from the shared screen 1)
+Last environment check: 42s after the start, when recording resumed, completed @ event 45
+
+--- Analysis (advisory) ---
+Heuristic, not a verdict — for human review only.
+No analysis signals.
+Keystroke samples: 0 of 30 needed — typing rhythm not evaluated (no keystrokes recorded, or too few events)
+Inserted chars: 47 — keystrokes 0, completion/brackets 0, IME 0, paste/bulk/undo 0, not matched 47 (35 edits)
+  Not matched is not misconduct: mouse-accepted completions, voice input and assistive tech land there too.
