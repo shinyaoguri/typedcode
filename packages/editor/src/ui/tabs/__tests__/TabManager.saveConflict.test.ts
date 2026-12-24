@@ -1,5 +1,5 @@
 /**
- * TabManager.saveToIndexedDB の二重インスタンス競合の扱い (#484 / #237)。
+ * 保存 (TabPersistence.saveToIndexedDB) の二重インスタンス競合の扱い (#484 / #237)。
  *
  * 保存層 (SessionStorageService.appendEvent) が EventChainConflictError で拒否したタブは、
  * - 自分のスナップショットで tabs レコードを上書きしない (saveTab を呼ばない)
@@ -48,7 +48,7 @@ const { TabManager } = await import('../TabManager.js');
 const { EventChainConflictError } = await import('../../../services/SessionStorageService.js');
 
 interface TabManagerInternals {
-  saveToIndexedDB: () => Promise<ReadonlySet<string>>;
+  persistence: { saveToIndexedDB: () => Promise<ReadonlySet<string>> };
   tabs: Map<string, unknown>;
 }
 
@@ -103,7 +103,7 @@ describe('TabManager.saveToIndexedDB when the storage layer rejects a conflictin
   it('does not overwrite the tab record of the conflicting tab with this instance snapshot', async () => {
     const internals = setup();
 
-    await internals.saveToIndexedDB();
+    await internals.persistence.saveToIndexedDB();
 
     expect(savedTabIds()).not.toContain('tab-conflict');
   });
@@ -111,7 +111,7 @@ describe('TabManager.saveToIndexedDB when the storage layer rejects a conflictin
   it('still saves the other tabs, and reports only them as saved', async () => {
     const internals = setup();
 
-    const saved = await internals.saveToIndexedDB();
+    const saved = await internals.persistence.saveToIndexedDB();
 
     expect(savedTabIds()).toEqual(['tab-ok']);
     expect([...saved]).toEqual(['tab-ok']);
@@ -123,6 +123,6 @@ describe('TabManager.saveToIndexedDB when the storage layer rejects a conflictin
       throw new Error('Failed to append event');
     });
 
-    await expect(internals.saveToIndexedDB()).rejects.toThrow('Failed to append event');
+    await expect(internals.persistence.saveToIndexedDB()).rejects.toThrow('Failed to append event');
   });
 });

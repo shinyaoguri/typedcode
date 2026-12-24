@@ -106,35 +106,17 @@ import { ProofStatusDisplay } from './ui/components/ProofStatusDisplay.js';
 import { CursorTracker } from './editor/CursorTracker.js';
 import { FindReplaceTracker } from './tracking/FindReplaceTracker.js';
 import { EditorController } from './editor/EditorController.js';
-import { SettingsDropdown } from './ui/components/SettingsDropdown.js';
-import { MainMenuDropdown } from './ui/components/MainMenuDropdown.js';
+import { DropdownMenu } from './ui/components/DropdownMenu.js';
 import { TerminalPanel } from './ui/components/TerminalPanel.js';
 import { RunArgsButton } from './ui/components/RunArgsButton.js';
-import { ClangLoadingOverlay } from './ui/components/ClangLoadingOverlay.js';
-import { RunArgsStore } from './services/RunArgsStore.js';
-import { RunFilesButton } from './ui/components/RunFilesButton.js';
-import { RunFiles, runOutputMessage } from './execution/RunFiles.js';
-import { ClassRunFiles, prepareClassRun } from './execution/ClassRunFiles.js';
-import { classMaterialsUnavailableMessage } from './execution/classMaterialsMessage.js';
-import { ClassMaterialStore } from './services/ClassMaterialStore.js';
 import type { ClassProblems } from './services/classMaterials.js';
-import { ProgramSourcesButton } from './ui/components/ProgramSourcesButton.js';
-import { ProgramSourcesStore } from './services/ProgramSourcesStore.js';
-import { resolveProgramSources } from './execution/programSources.js';
-import { programSourcesIssueMessage } from './execution/programSourcesMessage.js';
-import { CodeExecutionController, type ExecutionProgram } from '@typedcode/code-runtime/execution';
-import { P5Executor } from '@typedcode/code-runtime/p5';
-import { recordToOwnerTab } from './execution/codeExecutionRecording.js';
-import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from './execution/compilerMarkers.js';
+import { CodeExecutionController } from '@typedcode/code-runtime/execution';
 import { ProofExporter } from './export/ProofExporter.js';
 import { createRescueExporter, downloadBlobAsFile, type RescueExporter } from './export/RescueExporter.js';
 import { RuntimeManager } from './execution/RuntimeManager.js';
-import { saveSketchImage } from './execution/saveSketchImage.js';
 import { stopSketch } from './execution/stopSketch.js';
-import { DrawingPanel } from './ui/components/DrawingPanel.js';
 import { monacoLanguageOf } from './config/SupportedLanguages.js';
-import { TabUIController, tabDisplayParts, tabFullFilename } from './ui/tabs/TabUIController.js';
-import { LogViewerPanel } from './ui/components/LogViewerPanel.js';
+import { TabUIController } from './ui/tabs/TabUIController.js';
 import { ProblemPanel } from './ui/components/ProblemPanel.js';
 import { ExamStartGate, type ExamGatePlace } from './ui/components/ExamStartGate.js';
 import { ExamPackageStore } from './services/ExamPackageStore.js';
@@ -180,7 +162,11 @@ import {
   showScreenShareOptOutBanner,
   hideScreenShareOptOutBanner,
 } from './ui/dialogs/ScreenCaptureDialogs.js';
-import { initSessionStorageService, SessionStorageBlockedError } from './services/SessionStorageService.js';
+import {
+  initSessionStorageService,
+  SessionStorageBlockedError,
+  type SessionStorageService,
+} from './services/SessionStorageService.js';
 import {
   probeStorageCapacity,
   resolveStorageProbeBytes,
@@ -200,7 +186,14 @@ import {
   resolveExamTokenSpec,
 } from './config/proofSpec.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
-import { startNewSession } from './app/sessionStart.js';
+import {
+  readPreviousSession,
+  resolveSession,
+  type PreviousSessionState,
+  type SessionResolution,
+} from './app/sessionResume.js';
+import { initializeApp, type InitialTabs, type PreviousSession, type StartupStages } from './app/initializeApp.js';
+import { initializeCodeExecution } from './app/codeExecution.js';
 
 // shared ライブラリのトレースログは dev サーバ時のみ有効化 (本番は no-op)。
 setSharedDebug(import.meta.env.DEV);
@@ -375,8 +368,8 @@ const ctx: AppContext = {
   // UI Dialogs & Controls
   processingDialog: new ProcessingDialog(),
   proofStatusDisplay: new ProofStatusDisplay(),
-  settingsDropdown: new SettingsDropdown(),
-  mainMenuDropdown: new MainMenuDropdown(),
+  settingsDropdown: new DropdownMenu('SettingsDropdown'),
+  mainMenuDropdown: new DropdownMenu('MainMenuDropdown'),
   terminalPanel: new TerminalPanel(),
   problemPanel: new ProblemPanel(),
   fullscreenTracker: new FullscreenTracker(),
@@ -934,270 +927,6 @@ function initializeTerminal(): void {
       getActiveTab: () => ctx.tabManager?.getActiveTab() ?? null,
     });
   }
-}
-
-/**
- * 授業・課題の教材を実行に渡すもの (ADR-0715 / #1257)。タブの ID から問題を引き (結び付けの無い前からのタブは
- * ファイル名から)、その問題の教材の中身をこの作業スペースの IndexedDB から読む
- */
-function createClassRunFiles(): ClassRunFiles {
-  const tabOf = (tab: TabState | null) => (tab ? { id: tab.id, filename: tab.filename, language: tab.language } : null);
-  return new ClassRunFiles({
-    materialsOfTab: (tab) => ClassProblemStore.materialsOfTab(tab),
-    readMaterial: (sha256) => ClassMaterialStore.get(sha256),
-    getTab: (tabId) => tabOf(ctx.tabManager?.getTab(tabId) ?? null),
-    getActiveTab: () => tabOf(ctx.tabManager?.getActiveTab() ?? null),
-  });
-}
-
-function initializeCodeExecution(): void {
-  const runCodeBtn = document.getElementById('run-code-btn');
-  const stopCodeBtn = document.getElementById('stop-code-btn');
-  const clangLoadingRoot = document.getElementById('clang-loading-overlay');
-  // C / C++ の読み込みの表示 (#1069)。取得の進み具合と、取得に失敗したときの「再試行 / 編集に戻る」
-  let retryClangRun: (() => void) | null = null;
-  const clangLoading = clangLoadingRoot
-    ? new ClangLoadingOverlay(clangLoadingRoot, {
-        translate: (key, params) => t(`clangDialog.${key}`, params),
-        onRetry: () => retryClangRun?.(),
-        onBack: () => ctx.editor.focus(),
-      })
-    : null;
-
-  // マーカーは表示中のタブではなく run を始めたタブのモデルに付ける・消す (#741)
-  const setModelMarkers = (model: monaco.editor.ITextModel, owner: string, markers: ExecutionMarker[]): void => {
-    monaco.editor.setModelMarkers(
-      model,
-      owner,
-      markers.map((marker) => ({
-        ...marker,
-        severity:
-          marker.severity === 'error'
-            ? monaco.MarkerSeverity.Error
-            : marker.severity === 'warning'
-              ? monaco.MarkerSeverity.Warning
-              : monaco.MarkerSeverity.Info,
-      }))
-    );
-  };
-
-  // 入力ファイルと生成物 (#705)。自由利用だけで、無ければボタンを出さず、実行にも渡さない (従来の実行のまま)
-  const runFiles = ctx.capabilities.runFiles ? new RunFiles() : null;
-  const runFilesBtn = document.getElementById('run-files-btn') as HTMLButtonElement | null;
-  if (runFiles && runFilesBtn) {
-    new RunFilesButton(runFilesBtn, {
-      files: runFiles,
-      getActiveLanguage: () => ctx.tabManager?.getActiveTab()?.language ?? null,
-      download: downloadBlobAsFile,
-    });
-  }
-
-  // 授業・課題の教材 (ADR-0715 / #1257)。配布物の作業スペースだけ (教材は作業スペースの IndexedDB にしか無い)。
-  // アクティブなタブの問題に教材があるときだけボタンを出し、教材の無い問題の実行は従来のまま
-  const classRunFiles = editorLocation.classWorkspace ? createClassRunFiles() : null;
-  ctx.classRunFiles = classRunFiles ?? undefined;
-  // 提出 ZIP の教材の一覧と生成物 (#1258)。教材と同じ引き方でタブの問題を決め、問題の教材と最後の実行の生成物を渡す。
-  // 教材のある問題のタブが無ければ export は何も足さない
-  if (classRunFiles && editorLocation.classWorkspace) {
-    const { classId } = editorLocation.classWorkspace;
-    ctx.proofExporter.setClassAttachmentResolver((tab) => {
-      const problemId = ClassProblemStore.problemOfTab(tab);
-      if (!problemId) return null;
-      const materials = ClassProblemStore.materialsOf(problemId);
-      return { classId, problemId, materials, run: classRunFiles.exportedRunOf(tab.id) };
-    });
-  }
-  if (classRunFiles && runFilesBtn) {
-    new RunFilesButton(runFilesBtn, {
-      files: classRunFiles,
-      getActiveLanguage: () => ctx.tabManager?.getActiveTab()?.language ?? null,
-      download: downloadBlobAsFile,
-    });
-  }
-
-  // 一緒にコンパイルするファイル (#713)。自由利用だけで、それ以外ではボタンを出さず、実行は単一ファイルのまま
-  const programSourcesBtn = document.getElementById('program-sources-btn') as HTMLButtonElement | null;
-  if (ctx.capabilities.programSources && programSourcesBtn) {
-    ctx.programSourcesButton = new ProgramSourcesButton(programSourcesBtn, {
-      getActiveTab: () => ctx.tabManager?.getActiveTab() ?? null,
-      getAllTabs: () => ctx.tabManager?.getAllTabs() ?? [],
-    });
-  }
-
-  ctx.codeExecution.setTerminal(ctx.terminal!);
-  // p5.js の描画の場所 (#1295)。自由利用だけで、それ以外では渡さない (実行の経路ごと無い)
-  const drawingPanel = ctx.capabilities.sketch
-    ? DrawingPanel.fromDocument({
-        onClose: () => stopSketch(ctx.codeExecution),
-        onSaveImage: async () => {
-          const ownerTabId = ctx.codeExecution.runningTarget?.ownerTabId;
-          const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
-          if (!sketch || !owner) return;
-          await saveSketchImage(tabDisplayParts(owner).name, {
-            requestImage: () => sketch.saveImage(),
-            download: downloadBlobAsFile,
-            notify: showNotification,
-          });
-        },
-        // 再実行では隠して出すのが同じフレームに収まり、ターミナルの ResizeObserver が鳴らない
-        onToggle: () => ctx.terminal?.fit(),
-      })
-    : null;
-  // save() と saveCanvas() (#1297) は、保存の代わりにボタンの案内を出す
-  const sketch =
-    drawingPanel && new P5Executor(drawingPanel, () => ctx.terminal?.writeInfo(`${t('drawing.saveUnsupported')}\n`));
-  if (sketch) ctx.codeExecution.setSketchExecutor(sketch);
-  // 試験の許可言語 (#727): 実行開始の境界。復元や直接の状態変更で非許可の言語になったタブも止める
-  ctx.codeExecution.setLanguageGate((language) => {
-    const activeTab = ctx.tabManager?.getActiveTab();
-    return activeTab ? languagePolicyFor(ctx).isAllowed(activeTab, language) : false;
-  });
-  ctx.codeExecution.setCallbacks({
-    onRunStart: (ownerTabId) => {
-      runCodeBtn?.classList.add('running');
-      stopCodeBtn?.classList.remove('hidden');
-      ctx.terminalPanel.show();
-      runFiles?.beginRun();
-      // 授業の生成物はタブごと。始めたタブの前の生成物だけを捨てる (ADR-0715)。controller は run の開始の await より前に
-      // ここを呼ぶので、タブの今の中身が run に渡したコード。提出 ZIP の一覧が、生成物を出したソースの版を示すのに使う (#1258)
-      const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
-      classRunFiles?.beginRun(ownerTabId, owner?.model.getValue() ?? '');
-    },
-    onRunEnd: () => {
-      runCodeBtn?.classList.remove('running');
-      stopCodeBtn?.classList.add('hidden');
-    },
-    onNotification: showNotification,
-    onRuntimeStatusChange: (language, state) => {
-      ctx.runtime.setStatus(language, state);
-      const currentLanguage = (document.getElementById('language-selector') as HTMLSelectElement)?.value;
-      if (currentLanguage === language || (language === 'c' && currentLanguage === 'cpp')) {
-        ctx.runtime.updateIndicator(currentLanguage);
-      }
-    },
-    onShowClangLoading: () => clangLoading?.show(),
-    onHideClangLoading: () => clangLoading?.hide(),
-    onClangProgress: (progress) => clangLoading?.update(progress),
-    // 取得の失敗 (#1069): 表示を失敗の選択に切り替える。再試行は run を始めたタブの今のコードで新しい run を始める
-    // (取得に失敗した run は start / result を記録して終わっている。通常の「実行」と同じ経路)
-    onClangFetchFailed: (failure, ownerTabId) => {
-      retryClangRun = () => {
-        const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
-        // run を始めなかった (一緒にコンパイルするファイルの名前で断った。#713) ときは、表示を残さない
-        if (owner) void runTab(owner).then((started) => started || clangLoading?.hide());
-        else clangLoading?.hide();
-      };
-      clangLoading?.showFetchFailure(failure);
-    },
-    // 記録先は表示中のタブではなく、run を始めたタブ (#698)
-    onRecordEvent: (event, ownerTabId) => recordToOwnerTab(ctx.eventRecorder, event, ownerTabId),
-    // マーカーの付け先は controller が決めたタブ: 単一ファイルの run は所有タブ、複数のソースの run (#713) は診断の
-    // ファイルのタブ (開始時に固定した「ファイル名 → タブ」の表)。消すのは開始時に、所有タブと選んだファイルのタブ
-    onShowErrors: (errors, tabId) => showErrorsInOwnerTab(ctx.tabManager, tabId, errors, setModelMarkers),
-    onClearErrors: (tabId) => clearErrorsInOwnerTab(ctx.tabManager, tabId, setModelMarkers),
-    // 生成物 (#705)。proof には記録しない
-    onOutputFiles: (output, ownerTabId) => {
-      const owner = ownerTabId ? ctx.tabManager?.getTab(ownerTabId) : null;
-      runFiles?.receiveOutput(output, { tabId: ownerTabId, tabName: owner ? tabFullFilename(owner) : null });
-      classRunFiles?.receiveOutput(output, { tabId: ownerTabId, tabName: owner ? tabFullFilename(owner) : null });
-      const message = runOutputMessage(output);
-      if (message) ctx.terminal?.writeInfo(`${message}\n`);
-    },
-  });
-
-  // 「実行」・Ctrl+Enter・取得の失敗の再試行 (#1069) はどれもここを通る (同じタブなら同じ集合 = #713 で走る)。
-  // run を始める前に断ったときだけ false
-  const runTab = async (tab: TabState): Promise<boolean> => {
-    let inputFiles = runFiles?.inputFilesFor(tab.language);
-    // 授業の教材 (ADR-0715)。実行のたびに IndexedDB から読み、SHA-256 を確かめる。読めない・合わない教材があれば
-    // 実行せずに理由を知らせる (教材なしで走らせて、プログラムの失敗に見せない)。何も記録しない
-    if (classRunFiles) {
-      const prepared = await prepareClassRun(classRunFiles, tab, (issues) =>
-        showNotification(classMaterialsUnavailableMessage(issues), 'class-materials-unavailable')
-      );
-      if (!prepared) return false;
-      inputFiles = prepared.inputFiles;
-    }
-    // 一緒にコンパイルするファイル (#713)。自由利用だけ。開始時に今あるタブを引き直して名前と内容を写す
-    // (controller がさらに複製して固定する)。名前の検査に引っかかったら run を始めずに通知し、何も記録しない
-    let program: ExecutionProgram | undefined;
-    if (ctx.capabilities.programSources) {
-      const resolution = resolveProgramSources(
-        tab,
-        ProgramSourcesStore.get(tab.id),
-        (id) => ctx.tabManager?.getTab(id),
-        inputFiles?.map(({ path }) => path)
-      );
-      if (resolution.kind === 'rejected') {
-        showNotification(programSourcesIssueMessage(resolution.issues[0]!), 'program-sources-rejected');
-        return false;
-      }
-      if (resolution.kind === 'program') program = resolution.program;
-    }
-    // 描き続けているスケッチ (#1295) は自分では終わらないので、断らずに止めてから次の run を始める
-    stopSketch(ctx.codeExecution);
-    await ctx.codeExecution.run({
-      language: tab.language,
-      filename: tab.filename,
-      code: tab.model.getValue(),
-      ownerTabId: tab.id,
-      // プログラムの引数 (#712)。実行の入力で proof には記録しない。controller が開始時に複製して固定する
-      args: RunArgsStore.get(tab.id),
-      // 入力ファイル (#705)。これも proof には記録せず、controller が開始時に中身ごと複製して固定する
-      inputFiles,
-      // 一緒にコンパイルするファイル (#713)。記録は入口 (このタブ) の start の sources だけ
-      ...(program ? { program } : {}),
-    });
-    return true;
-  };
-
-  const handleRunCode = async (): Promise<void> => {
-    const activeTab = ctx.tabManager?.getActiveTab();
-    if (!activeTab) {
-      showNotification(t('notifications.noActiveTab'));
-      return;
-    }
-    await runTab(activeTab);
-  };
-
-  const handleStopCode = (): void => {
-    ctx.codeExecution.abort();
-  };
-
-  runCodeBtn?.addEventListener('click', () => void handleRunCode());
-  stopCodeBtn?.addEventListener('click', handleStopCode);
-
-  document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.key === 'Enter') {
-      e.preventDefault();
-      void handleRunCode();
-    }
-  });
-
-  // LogViewerPanelの初期化
-  new LogViewerPanel({
-    getLogViewer: () => ctx.logViewer,
-    editorContainer: editorContainer!,
-    toggleButtonId: 'toggle-log-btn',
-    closeButtonId: 'close-log-btn',
-    resizeHandleId: 'log-resize-handle',
-    panelId: 'log-viewer',
-    eventCountItemId: 'event-count-item',
-  });
-
-  const copyCodeBtn = document.getElementById('copy-code-btn');
-  copyCodeBtn?.addEventListener('click', async () => {
-    try {
-      const code = ctx.editor.getValue();
-      await navigator.clipboard.writeText(code);
-      copyCodeBtn.classList.add('copied');
-      showNotification(t('notifications.codeCopied'));
-      setTimeout(() => copyCodeBtn.classList.remove('copied'), 2000);
-    } catch (error) {
-      console.error('[TypedCode] Copy failed:', error);
-      showNotification(t('notifications.copyFailed'));
-    }
-  });
 }
 
 /**
@@ -1789,92 +1518,107 @@ function showStorageLowDialog(): Promise<void> {
 }
 
 // ========================================
-// メイン初期化関数
+// 起動の段階 (順序は app/initializeApp.ts が決める)
 // ========================================
 
-async function initializeApp(): Promise<void> {
-  // Phase 0: 複数インスタンスの検出 (入口・作業スペースごと: 別の保存領域のタブを誤ブロックしない)
+/** 「このタブを閉じる」: 閉じられないタブ (利用者が開いたタブ) は空白ページへ移す */
+function leavePage(): void {
+  window.close();
+  // window.close() が効かない場合（ユーザーが開いたタブの場合）は空白ページに
+  // リダイレクト。外へ移る導線を出さない所 (SEB。#1054) では、戻れない空白ページへは移らない
+  if (pageExitsAllowed) window.location.href = 'about:blank';
+}
+
+/** 起動の途中で出すダイアログの間だけ、初期化オーバーレイを隠す */
+async function withoutInitOverlay<T>(show: () => Promise<T>): Promise<T> {
+  initOverlay?.classList.add('hidden');
+  const result = await show();
+  initOverlay?.classList.remove('hidden');
+  updateInitMessage(t('app.initializing'));
+  return result;
+}
+
+/** Phase 0: 複数インスタンスの検出 (入口・作業スペースごと: 別の保存領域のタブを誤ブロックしない) */
+async function claimInstance(): Promise<SingleInstanceGuard | null> {
   const instanceGuard = new SingleInstanceGuard(instanceGuardName(editorLocation));
-  const hasExistingInstance = await instanceGuard.checkForExistingInstance();
+  if (!(await instanceGuard.checkForExistingInstance())) return instanceGuard;
 
-  if (hasExistingInstance) {
-    // 別のタブですでに起動中 - このタブをブロック
-    console.log('[TypedCode] Another instance is already running, blocking this tab');
-    initOverlay?.classList.add('hidden');
-    showDuplicateInstanceOverlay();
+  // 別のタブですでに起動中 - このタブをブロック
+  console.log('[TypedCode] Another instance is already running, blocking this tab');
+  initOverlay?.classList.add('hidden');
+  showDuplicateInstanceOverlay();
+  document.getElementById('duplicate-instance-close-btn')?.addEventListener('click', leavePage);
+  return null;
+}
 
-    // 「このタブを閉じる」ボタンのイベントリスナー
-    const closeBtn = document.getElementById('duplicate-instance-close-btn');
-    closeBtn?.addEventListener('click', () => {
-      window.close();
-      // window.close() が効かない場合（ユーザーが開いたタブの場合）は空白ページに
-      // リダイレクト。外へ移る導線を出さない所 (SEB。#1054) では、戻れない空白ページへは移らない
-      if (pageExitsAllowed) window.location.href = 'about:blank';
-    });
-
-    return; // 初期化を中止
-  }
-
-  // Phase 0.5: 未対応ブラウザの検出 (#596)
-  // E2E で確かめている Chromium 系だけで記録させ、Safari (WebKit)・Firefox (Gecko) などは止める。
-  // Safe Exam Browser の中の WebKit だけは通す (#1048。app/browserSupport.ts)
+/**
+ * Phase 0.5: 未対応ブラウザの検出 (#596)
+ * E2E で確かめている Chromium 系だけで記録させ、Safari (WebKit)・Firefox (Gecko) などは止める。
+ * Safe Exam Browser の中の WebKit だけは通す (#1048。app/browserSupport.ts)
+ */
+function checkBrowser(): boolean {
   const unsupportedBrowser = detectUnsupportedBrowser(navigator.userAgent);
+  if (!unsupportedBrowser) return true;
 
-  if (unsupportedBrowser) {
-    console.log(`[TypedCode] Unsupported browser detected (${unsupportedBrowser}), blocking`);
-    initOverlay?.classList.add('hidden');
-    showUnsupportedBrowserOverlay();
-    return; // 初期化を中止
-  }
+  console.log(`[TypedCode] Unsupported browser detected (${unsupportedBrowser}), blocking`);
+  initOverlay?.classList.add('hidden');
+  showUnsupportedBrowserOverlay();
+  return false;
+}
 
-  // Phase 1: 利用規約の確認 (ADR-0015)。
-  // casual は「すぐ書ける」入口なので**モーダルを出さない**。未同意なら起動の最後に受動的な通知を出し、
-  // 閉じたら同意として記録する (#644。showCasualTermsNotice)。同意済みなら `termsAccepted` は後段で記録される。
-  // 他モード (class/assignment/exam) は従来どおり未同意ならモーダルを出す。
-  if (ctx.mode !== 'casual' && !hasAcceptedTerms()) {
-    initOverlay?.classList.add('hidden');
-    await showTermsModal();
-    initOverlay?.classList.remove('hidden');
-    updateInitMessage(t('app.initializing'));
-  }
+/**
+ * Phase 1: 利用規約の確認 (ADR-0015)。
+ * casual は「すぐ書ける」入口なので**モーダルを出さない**。未同意なら起動の最後に受動的な通知を出し、
+ * 閉じたら同意として記録する (#644。showCasualTermsNotice)。同意済みなら `termsAccepted` は後段で記録される。
+ * 他モード (class/assignment/exam) は従来どおり未同意ならモーダルを出す。
+ */
+async function confirmTerms(): Promise<void> {
+  if (ctx.mode !== 'casual' && !hasAcceptedTerms()) await withoutInitOverlay(showTermsModal);
+}
 
-  // Phase 1.1: 試験の入口 (#889 / ADR-0063)。`/exam` に続きを開ける試験が残っていなければ、ファイルだけを選ばせて
-  // 試験の作業スペースへ移る。空き容量の試験と画面共有の選択は移った先で 1 回だけ行うので、それより前に出す
+/**
+ * Phase 1.1: 試験の入口 (#889 / ADR-0063)。`/exam` に続きを開ける試験が残っていなければ、ファイルだけを選ばせて
+ * 試験の作業スペースへ移る
+ */
+async function passExamEntry(): Promise<boolean> {
   if (startsExamsInWorkspace(ctx) && !(await hasExamLeftAtEntry(await initSessionStorageService()))) {
     showExamFileStep(ctx);
-    return;
+    return false;
   }
+  return true;
+}
 
-  // Phase 1.2: 空き容量の試験 (#626)。セッション DB とは別の DB に約 200MB を書いて消す。
-  // 書けなければ警告を出し、続行は選べる (起動は止めない)。判定できなかったときは何も出さない。
-  // 未知パス (not-found) は entry.ts が main.ts を読まないので走らない
+/**
+ * Phase 1.2: 空き容量の試験 (#626)。セッション DB とは別の DB に約 200MB を書いて消す。
+ * 書けなければ警告を出し、続行は選べる (起動は止めない)。判定できなかったときは何も出さない。
+ * 未知パス (not-found) は entry.ts が main.ts を読まないので走らない
+ */
+async function checkStorageCapacity(): Promise<void> {
   const storageProbe = await runStorageProbe();
-  if (storageProbe.kind === 'insufficient') {
-    initOverlay?.classList.add('hidden');
-    await showStorageLowDialog();
-    initOverlay?.classList.remove('hidden');
-    updateInitMessage(t('app.initializing'));
-  }
+  if (storageProbe.kind === 'insufficient') await withoutInitOverlay(showStorageLowDialog);
+}
 
-  // Phase 1.5: Screen Capture許可の取得（画面全体のみ許可）
-  // セッション復旧の可能性を事前にチェック（IndexedDBにセッションが存在する場合、またはリロードの場合）
-  const sessionService = await initSessionStorageService();
+/** Phase 1.5: 保存領域を開き、前のセッションの状態を読む */
+async function openPreviousSession(): Promise<PreviousSession> {
+  const service = await initSessionStorageService();
   // 接続を失ったら再読み込みを案内する (#325)。保存の失敗表示は TabManager の既存の経路 (degraded / failed) に任せる
-  sessionService.setOnConnectionLost((reason) => {
+  service.setOnConnectionLost((reason) => {
     showNotification(
       t(reason === 'versionchange' ? 'notifications.storageVersionChange' : 'notifications.storageConnectionLost')
     );
   });
-  const isReload = sessionStorage.getItem(sessionActiveKey()) === 'true';
-  const hasExistingSession = await sessionService.hasExistingSession();
+  return { service, state: await readPreviousSession(service, sessionStorage.getItem(sessionActiveKey())) };
+}
 
+/** Phase 1.5: Screen Capture許可の取得（画面全体のみ許可） */
+async function prepareScreenshots(service: SessionStorageService): Promise<boolean> {
   if (!ctx.capabilities.screenshots) {
     // このモードでは画面キャプチャを使わない (課題モード = 自宅・プライバシー。ADR-0011)。
     // 画面共有の選択ダイアログも出さず、screenshot tracker を作らない。
     console.log('[TypedCode] Screenshots disabled for mode:', ctx.mode);
   } else if (ScreenshotTracker.isSupported()) {
     // ScreenshotTrackerはSessionStorageServiceを使用してスクリーンショットを保存
-    const screenshotTracker = new ScreenshotTracker(sessionService);
+    const screenshotTracker = new ScreenshotTracker(service);
 
     if (!ctx.capabilities.promptScreenShareAtStart) {
       // 通常モード (casual, ADR-0015): 起動時に画面共有を**勧誘しない**。opt-out 状態で始め、
@@ -1884,7 +1628,7 @@ async function initializeApp(): Promise<void> {
       showScreenShareOptOutBanner(resumeScreenShare);
       console.log('[TypedCode] Screen-share not prompted at start (opt-in via banner) for mode:', ctx.mode);
     } else if (!(await promptScreenShareChoice(screenshotTracker))) {
-      return;
+      return false;
     }
 
     ctx.trackers.screenshot = screenshotTracker;
@@ -1892,8 +1636,11 @@ async function initializeApp(): Promise<void> {
     // 非対応ブラウザでは続行を許可するが警告を表示
     showNotification(t('screenCapture.notSupported') ?? 'Screen Capture not supported in this browser');
   }
+  return true;
+}
 
-  // Phase 2: バックグラウンド初期化
+/** Phase 2: バックグラウンド初期化 */
+function startBackgroundPreparation(): void {
   // ランタイム状態変更時のコールバックを設定
   ctx.runtime.setCallbacks({
     onStatusChange: (language, _state) => {
@@ -1912,96 +1659,47 @@ async function initializeApp(): Promise<void> {
       // Turnstile preload failed, but continue
     });
   }
+}
 
-  // Phase 2.5: セッション復旧チェック
-  // sessionServiceは Phase 1.5 で初期化済み
-  // isReload, hasExistingSession も Phase 1.5 で取得済み
+/** Phase 2.5: セッション復旧チェック (判断は app/sessionResume.ts) */
+async function resolveStartupSession({ service, state }: PreviousSession): Promise<SessionResolution> {
   updateInitMessage(t('app.initializing'));
-  let sessionRecovered = false;
-  let sessionId: string | null = null;
-
-  // フラグをクリア（次回のためにリセット）
-  sessionStorage.removeItem(sessionActiveKey());
-
-  if (hasExistingSession) {
-    const sessionSummary = await sessionService.getSessionSummary();
-
-    if (sessionSummary && sessionSummary.tabs.length > 0) {
-      if (isReload) {
-        // リロード - sessionStorageから復元（IndexedDBより確実に最新）
-        // sessionRecoveredをfalseのままにしてsessionStorageから読み込む
-        const session = await sessionService.resumeSession(sessionSummary.sessionId);
-        sessionId = session.sessionId;
-        // sessionRecovered = false のままで、initializeTabManager()を使う
-        console.log('[TypedCode] Session will be restored from sessionStorage (reload):', sessionId);
-      } else {
-        // タブを閉じた後の再開 - ダイアログを表示
-        initOverlay?.classList.add('hidden');
-        // exam 以外は「新規」の後に「前のファイルを残す (既定) / 完全に削除する」を選ばせる (#317)
-        const result = await showSessionRecoveryDialog(sessionSummary, {
-          offerKeep: closedTabPolicyFor(ctx.mode) === 'archive',
-        });
-        initOverlay?.classList.remove('hidden');
-        updateInitMessage(t('app.initializing'));
-
-        if (result.choice === 'resume') {
-          // セッションを再開
-          const session = await sessionService.resumeSession(sessionSummary.sessionId);
-          sessionId = session.sessionId;
-          sessionRecovered = true;
-          console.log('[TypedCode] Session recovered:', sessionId);
-        } else {
-          // 新規セッションを開始。「前のファイルを残す」は前のタブを閉じたタブにする (events・スクリーンショットは残る)。
-          // 「完全に削除する」と exam は clearSession() で全ストア (スクリーンショットを含む) を消す (#317)
-          const newSession = await startNewSession(
-            sessionService,
-            sessionSummary.sessionId,
-            result.choice === 'fresh-keep' ? 'keep' : 'delete'
-          );
-          sessionId = newSession.sessionId;
-          console.log('[TypedCode] Fresh session started:', sessionId);
-        }
-      }
-    } else {
-      // 開いているタブがない場合は自動的に新規セッション。exam は従来どおり全ストアを消し、それ以外は
-      // 閉じたタブ・記録・スクリーンショットを残す (利用者の明示の操作なしに消さない。#317)
-      const newSession = await startNewSession(
-        sessionService,
-        null,
-        closedTabPolicyFor(ctx.mode) === 'archive' ? 'keep' : 'delete'
-      );
-      sessionId = newSession.sessionId;
-    }
-  } else {
-    // 既存セッションなし - 新規セッション作成
-    const newSession = await sessionService.createSession();
-    sessionId = newSession.sessionId;
-    console.log('[TypedCode] New session created:', sessionId);
-  }
+  const closedTabPolicy = closedTabPolicyFor(ctx.mode);
+  const session = await resolveSession(state, {
+    sessionService: service,
+    clearReloadFlag: () => sessionStorage.removeItem(sessionActiveKey()),
+    // exam 以外は「新規」の後に「前のファイルを残す (既定) / 完全に削除する」を選ばせる (#317)
+    askRecovery: async (summary) =>
+      (await withoutInitOverlay(() => showSessionRecoveryDialog(summary, { offerKeep: closedTabPolicy === 'archive' })))
+        .choice,
+    closedTabPolicy,
+  });
 
   // ScreenshotTrackerにセッションIDを設定
-  if (ctx.trackers.screenshot && sessionId) {
-    ctx.trackers.screenshot.setSessionId(sessionId);
-  }
+  ctx.trackers.screenshot?.setSessionId(session.sessionId);
+  return session;
+}
 
-  // Phase 3: デバイス情報取得
+/** Phase 3・4: デバイス情報を取得し、TabManager を初期化する */
+async function openTabManager(session: SessionResolution): Promise<boolean> {
   const { fingerprintHash, fingerprintComponents } = await initializeDeviceInfo();
 
-  // Phase 4: TabManager初期化
   // セッション復旧時は IndexedDB から読み込み、通常時は sessionStorage から読み込み or 新規作成。
   // 配線は initializeTabManager に共通化 (復旧分岐のコピペは #141 の配線漏れを生んだ)
   const initialized = await initializeTabManager(
     fingerprintHash,
     fingerprintComponents,
-    sessionRecovered && sessionId ? sessionId : undefined
+    session.kind === 'recovered' ? session.sessionId : undefined
   );
-
   if (!initialized) {
     updateInitMessage(t('notifications.authFailedReload'));
     showNotification(t('notifications.authFailedReload'));
-    return;
   }
+  return initialized;
+}
 
+/** 起動して最初に出すタブを、モードごとに開く */
+async function openInitialTabs(): Promise<InitialTabs | null> {
   hideInitOverlay();
 
   // 作業スペースへ移ってきた配布物 (#646)。タブは Phase 10 の後で開く (起動時ワンショットを全タブに流し直せるように)
@@ -2022,7 +1720,7 @@ async function initializeApp(): Promise<void> {
     } else if (startsExamsInWorkspace(ctx)) {
       // `/exam` に残っていた試験の復旧で「新規」を選んだ: 新しい試験はその試験の作業スペースで始める
       showExamFileStep(ctx);
-      return;
+      return null;
     } else {
       await runExamUnlock(ctx, receivedExam);
     }
@@ -2040,7 +1738,11 @@ async function initializeApp(): Promise<void> {
     await ctx.tabManager?.createTab('Untitled-1', 'c', '');
   }
 
-  // タブがない場合はウェルカム画面を表示、ある場合は通常のエディタ表示
+  return { pendingClassPackage, resumedAnotherExamPackage };
+}
+
+/** タブがない場合はウェルカム画面を表示、ある場合は通常のエディタ表示 */
+function showInitialView({ pendingClassPackage }: InitialTabs): void {
   if (!ctx.tabManager?.hasAnyTabs()) {
     // 届いている配布物があれば、この後すぐ問題のタブを開くのでウェルカム画面は挟まない
     if (!pendingClassPackage) showWelcomeScreen(ctx);
@@ -2066,48 +1768,47 @@ async function initializeApp(): Promise<void> {
     ctx.tabManager?.setExamLock(true);
   }
 
-  // 全タブ閉じた時にウェルカム画面を表示するコールバックを設定
-  ctx.tabManager?.setOnAllTabsClosed(() => {
-    showWelcomeScreen(ctx);
-    ctx.tabUIController?.updateUI();
-    // ステータスバーをリセット
-    ctx.proofStatusDisplay.reset();
-    // 引数のボタンをタブなしの状態 (数 0・押せない) にする (#712。タブの切替の handleTabChange はここを通らない)
-    ctx.runArgsButton?.refresh();
-    ctx.programSourcesButton?.refresh();
-    ctx.classRunFiles?.refresh();
-    // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
-    ctx.trackers.screenshot?.setCaptureEnabled(false);
-    // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。
-    // exam は従来どおり消す (exam はタブロックで閉じられないので、ここには来ない)
-    if (shouldClearScreenshotsWhenAllTabsClosed(ctx.mode)) {
-      ctx.trackers.screenshot?.clearStorage().catch((err) => {
-        console.error('[TypedCode] Failed to clear screenshots:', err);
-      });
-    }
-  });
+  ctx.tabManager?.setOnAllTabsClosed(handleAllTabsClosed);
+}
 
-  // Phase 4.9: EventRecorder の初期化 (#132)。
-  // 必ず Phase 5 (initializeTrackers) より前に生成する。Phase 5 の recordInitial 群
-  // (environmentProbe = ADR-0007 Tier0 / editorAssist = ADR-0019 / 初期 windowResize /
-  // networkStatusChange) と Phase 5.5 の screenShareOptOut は起動時ワンショットで、
-  // recorder 未生成だと optional chaining により**無音でドロップ**し、全 proof から
-  // 永久に欠落する (「捕捉は不可逆」原則への違反)。EventRecorder は tabManager が
-  // あれば生成できるので、ここまで前倒しして問題ない (logViewer は lazy getter)。
-  initializeEventRecorder();
+/** 全タブ閉じた時にウェルカム画面を表示する */
+function handleAllTabsClosed(): void {
+  showWelcomeScreen(ctx);
+  ctx.tabUIController?.updateUI();
+  // ステータスバーをリセット
+  ctx.proofStatusDisplay.reset();
+  // 引数のボタンをタブなしの状態 (数 0・押せない) にする (#712。タブの切替の handleTabChange はここを通らない)
+  ctx.runArgsButton?.refresh();
+  ctx.programSourcesButton?.refresh();
+  ctx.classRunFiles?.refresh();
+  // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
+  ctx.trackers.screenshot?.setCaptureEnabled(false);
+  // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。
+  // exam は従来どおり消す (exam はタブロックで閉じられないので、ここには来ない)
+  if (shouldClearScreenshotsWhenAllTabsClosed(ctx.mode)) {
+    ctx.trackers.screenshot?.clearStorage().catch((err) => {
+      console.error('[TypedCode] Failed to clear screenshots:', err);
+    });
+  }
+}
 
-  // 前の記録を再開した起動か。リロード検出は Phase 1.5 で取得済みの isReload (sessionActiveKey 由来、beforeunload で
-  // 'true' を立てる) を使う。タブデータが sessionStorage に残っていればリロードによる再開
-  const wasReloaded = () => isReload && sessionStorage.getItem(tabsKey()) !== null;
+/**
+ * 前の記録を再開した起動か。リロード検出は Phase 1.5 で取得済みの印 (sessionActiveKey 由来、beforeunload で
+ * 'true' を立てる) を使う。タブデータが sessionStorage に残っていればリロードによる再開
+ */
+function isResumedStart(previous: PreviousSessionState, session: SessionResolution): boolean {
+  return session.kind === 'recovered' || (previous.isReload && sessionStorage.getItem(tabsKey()) !== null);
+}
 
-  // Phase 5: トラッカーの初期化
+/** Phase 5: トラッカーの初期化 */
+function startTrackers(previous: PreviousSessionState, session: SessionResolution): void {
   initializeTrackers({
     ctx,
     editorContainer: editorContainer!,
     recordEvent: (event) => ctx.eventRecorder?.record(event),
     recordEventToAllTabs: (event) => ctx.eventRecorder?.recordToAllTabs(event) ?? Promise.resolve(),
     recordEventToV2Tabs: (event) => ctx.eventRecorder?.recordToV2Tabs(event) ?? Promise.resolve(),
-    isResumed: sessionRecovered || wasReloaded(),
+    isResumed: isResumedStart(previous, session),
     onProofStatusUpdate: () => updateProofStatus(ctx),
     onStorageSave: () => ctx.tabManager?.saveToStorage(),
     onFocusRegained: () => {
@@ -2122,8 +1823,10 @@ async function initializeApp(): Promise<void> {
       }
     },
   });
+}
 
-  // Phase 5.5: 画面共有オプトアウトイベントの発火（コールバック設定後）
+/** Phase 5.5: 画面共有の選択を記録する（コールバック設定後） */
+function recordScreenShareChoice(): void {
   // オプトアウトを選択した場合、ここでイベントを発火する
   if (ctx.trackers.screenshot?.isOptedOut()) {
     ctx.trackers.screenshot.emitScreenShareOptOutEvent();
@@ -2131,8 +1834,10 @@ async function initializeApp(): Promise<void> {
   // 起動時の選択ダイアログで共有を始めた場合、開始は callback より前だったのでここで記録する (#978)。
   // 後から作るタブへは EventRecorder のスナップショットが流し直す
   ctx.trackers.screenshot?.emitPendingScreenShareStartEvent();
+}
 
-  // Phase 6: LogViewerの初期化 (EventRecorder は Phase 4.9 で生成済み #132)
+/** Phase 6: LogViewer とフルスクリーン追跡の初期化 */
+function initializeLogAndFullscreen(): void {
   initializeLogViewer(ctx);
 
   // フルスクリーン追跡 (ADR-0008/0014、能力 fullscreenTracking)。eventRecorder 準備後に配線する。
@@ -2144,48 +1849,41 @@ async function initializeApp(): Promise<void> {
     });
     ctx.fullscreenTracker.initialize(ctx.capabilities.fullscreenBanner);
   }
+}
 
-  // Phase 7: ターミナルとコード実行の初期化
-  initializeTerminal();
-  initializeCodeExecution();
+/**
+ * Phase 8: セッション再開イベントの記録（リロード時またはIndexedDBからの復旧時）
+ * (旧実装は未 set の screenshot-session フラグを見ていて常に false だった — ADR-0011 後の修正)
+ */
+function recordSessionResumed(previous: PreviousSessionState, session: SessionResolution): void {
+  if (!isResumedStart(previous, session)) return;
+  const recovered = session.kind === 'recovered';
+  // セッション再開イベントを全タブに記録
+  ctx.eventRecorder?.recordToAllTabs({
+    type: 'sessionResumed',
+    data: {
+      timestamp: performance.now(),
+      previousEventCount: ctx.tabManager?.getActiveProof()?.events.length ?? 0,
+      recoveredFromIndexedDB: recovered,
+    },
+    description: t('events.sessionResumed'),
+  });
+  console.log('[TypedCode] Session resumed', recovered ? 'from IndexedDB' : 'after reload');
+}
 
-  // Phase 8: セッション再開イベントの記録（リロード時またはIndexedDBからの復旧時）
-  // (旧実装は未 set の screenshot-session フラグを見ていて常に false だった — ADR-0011 後の修正)
-  if (wasReloaded() || sessionRecovered) {
-    // セッション再開イベントを全タブに記録
-    ctx.eventRecorder?.recordToAllTabs({
-      type: 'sessionResumed',
-      data: {
-        timestamp: performance.now(),
-        previousEventCount: ctx.tabManager?.getActiveProof()?.events.length ?? 0,
-        recoveredFromIndexedDB: sessionRecovered,
-      },
-      description: t('events.sessionResumed'),
-    });
-    console.log('[TypedCode] Session resumed', sessionRecovered ? 'from IndexedDB' : 'after reload');
+/**
+ * 届いている配布物の問題を開く (#646)。前の作業が復元されていれば、改訂版として問題文だけ差し替わる。
+ * 開き終えてから消すので、途中でリロードしても足りないタブから続く。失敗したら起動失敗の画面を出し、次は持ち越さない
+ */
+async function openPendingClassPackage(pending: ClassProblems): Promise<void> {
+  try {
+    await showClassProblemsOrNotify(ctx, pending);
+  } finally {
+    PendingClassPackageStore.clear();
   }
+}
 
-  // Phase 8.5: SEB で受ける指定の試験を SEB の外で開いた記録 (#1054 / system-spec §4.12)。初めて開いたときも、再開した
-  // ときも (起動のたびに) 記録する。検証は 1 件でもあれば「SEB の外で開いた」と判定するので、重ねても判定は変わらない。
-  // 試験のタブはこの時点で開き終えている (解錠も復元も Phase 4.9 より前)
-  if (sebMode === 'outside') recordSebAbsent();
-
-  // Phase 9: タイトルバー時計の開始
-  ctx.titlebarClock.start();
-
-  // Phase 10: IdleTimeoutManagerの初期化
-  initializeIdleTimeoutManager();
-
-  // 届いている配布物の問題を開く (#646)。前の作業が復元されていれば、改訂版として問題文だけ差し替わる。
-  // 開き終えてから消すので、途中でリロードしても足りないタブから続く。失敗したら起動失敗の画面を出し、次は持ち越さない
-  if (pendingClassPackage) {
-    try {
-      await showClassProblemsOrNotify(ctx, pendingClassPackage);
-    } finally {
-      PendingClassPackageStore.clear();
-    }
-  }
-
+function announceReady({ resumedAnotherExamPackage }: InitialTabs): void {
   // 状態契約: ここから編集できる (タブ 0 本ならウェルカム画面)
   setAppState('ready');
 
@@ -2201,12 +1899,16 @@ async function initializeApp(): Promise<void> {
 
   // 復元で証明と食い違った元のコードを保全したタブがあれば知らせる (#413)。待たない (編集は止めない)
   notifyRestoreDivergences();
+}
 
-  // 同じセッションを別のタブに再開されたら (ガードをすり抜けた二重インスタンス)、このタブが譲って
-  // 読み取り専用になり、救出ボタン付きの画面を出す (#237。判定と停止は services/InstanceConflictMonitor)
+/**
+ * 同じセッションを別のタブに再開されたら (ガードをすり抜けた二重インスタンス)、このタブが譲って
+ * 読み取り専用になり、救出ボタン付きの画面を出す (#237。判定と停止は services/InstanceConflictMonitor)
+ */
+function watchInstanceConflict(guard: SingleInstanceGuard, service: SessionStorageService): void {
   startInstanceConflictMonitor({
-    guard: instanceGuard,
-    ownership: sessionService,
+    guard,
+    ownership: service,
     documentTarget: document,
     windowTarget: window,
     onYield: () =>
@@ -2214,22 +1916,44 @@ async function initializeApp(): Promise<void> {
         eventRecorder: ctx.eventRecorder,
         tabManager: ctx.tabManager,
         screenshotTracker: ctx.trackers.screenshot,
-        guard: instanceGuard,
+        guard,
         setEditorReadOnly: () => editor.updateOptions({ readOnly: true }),
-        showConflictScreen: () =>
-          showInstanceConflictOverlay({
-            onRescue: rescueCode,
-            onClose: () => {
-              window.close();
-              // 外へ移る導線を出さない所 (SEB。#1054) では、戻れない空白ページへは移らない
-              if (pageExitsAllowed) window.location.href = 'about:blank';
-            },
-          }),
+        showConflictScreen: () => showInstanceConflictOverlay({ onRescue: rescueCode, onClose: leavePage }),
       }),
   });
-
-  console.log('[TypedCode] App initialized successfully');
 }
+
+const startupStages: StartupStages = {
+  claimInstance,
+  checkBrowser,
+  confirmTerms,
+  passExamEntry,
+  checkStorageCapacity,
+  readPreviousSession: openPreviousSession,
+  prepareScreenshots,
+  startBackgroundPreparation,
+  resolveSession: resolveStartupSession,
+  openTabManager,
+  openInitialTabs,
+  showInitialView,
+  createEventRecorder: initializeEventRecorder,
+  startTrackers,
+  recordScreenShareChoice,
+  initializeLogAndFullscreen,
+  initializeTerminal,
+  initializeCodeExecution: () => initializeCodeExecution(ctx, { monaco, editorContainer: editorContainer! }),
+  recordSessionResumed,
+  // 初めて開いたときも、再開したときも (起動のたびに) 記録する。検証は 1 件でもあれば「SEB の外で開いた」と
+  // 判定するので、重ねても判定は変わらない (system-spec §4.12)
+  recordSebAbsence: () => {
+    if (sebMode === 'outside') recordSebAbsent();
+  },
+  startTitlebarClock: () => ctx.titlebarClock.start(),
+  initializeIdleTimeout: initializeIdleTimeoutManager,
+  openPendingClassPackage,
+  announceReady,
+  watchInstanceConflict,
+};
 
 /**
  * 今回の復元で、証明に載らなかった編集をエディタから外したタブを知らせる (#413。ADR-0042 段階 2)。
@@ -2273,7 +1997,7 @@ function boot(): void {
   // 静的イベントリスナーを設定（DOM準備後）
   setupStaticEventListeners(ctx);
   // 起動のどこで reject しても、スピナーのまま止めずにエラー画面を出す (#325)
-  initializeApp().catch((error: unknown) =>
+  initializeApp(startupStages).catch((error: unknown) =>
     showBootFailure(error, { storageBlocked: error instanceof SessionStorageBlockedError })
   );
 }

@@ -169,8 +169,10 @@ const respond = (status: number, body: unknown): Response =>
 interface TabManagerInternals {
   fingerprint: string;
   fingerprintComponents: FingerprintComponents;
-  currentSavePromise: Promise<void> | null;
-  whenTabSaved: (tabId: string) => Promise<boolean>;
+  persistence: {
+    currentSavePromise: Promise<void> | null;
+    whenTabSaved: (tabId: string) => Promise<boolean>;
+  };
   tabs: Map<string, unknown>;
 }
 
@@ -195,7 +197,7 @@ async function settle(): Promise<void> {
     const { events, checkpoints } = tab.typingProof;
     const busy =
       server.inFlight > 0 ||
-      (tabManager as unknown as TabManagerInternals).currentSavePromise !== null ||
+      (tabManager as unknown as TabManagerInternals).persistence.currentSavePromise !== null ||
       tab.typingProof.getPendingEvents().length > 0;
     const state = `${events.length}/${checkpoints.filter((cp) => cp.signature).length}/${server.requests.length}`;
     quiet = !busy && state === previous ? quiet + 1 : 0;
@@ -774,7 +776,7 @@ describe('waiting until a tab is saved', () => {
     await openTab();
     await elapse(SECOND);
     let answer: boolean | undefined;
-    void (tabManager as unknown as TabManagerInternals).whenTabSaved(tab.id).then((saved) => {
+    void (tabManager as unknown as TabManagerInternals).persistence.whenTabSaved(tab.id).then((saved) => {
       answer = saved;
     });
     interrupt();
@@ -807,7 +809,7 @@ describe('waiting until a tab is saved', () => {
   it('gives no answer for a tab that is not listed yet, until it is saved after it is listed', async () => {
     const { tabs } = tabManager as unknown as TabManagerInternals;
     expect(await answerAfter(() => tabs.delete(tab.id))).toBeUndefined();
-    const waiting = (tabManager as unknown as TabManagerInternals).whenTabSaved(tab.id);
+    const waiting = (tabManager as unknown as TabManagerInternals).persistence.whenTabSaved(tab.id);
     tabs.set(tab.id, tab);
     await elapse(SECOND);
     expect(await waiting).toBe(true);
@@ -816,6 +818,6 @@ describe('waiting until a tab is saved', () => {
   it('answers false at once when saving is already stopped', async () => {
     await openTab();
     tabManager.suspendPersistence();
-    expect(await (tabManager as unknown as TabManagerInternals).whenTabSaved(tab.id)).toBe(false);
+    expect(await (tabManager as unknown as TabManagerInternals).persistence.whenTabSaved(tab.id)).toBe(false);
   });
 });

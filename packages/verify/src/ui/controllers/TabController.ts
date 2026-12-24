@@ -22,7 +22,6 @@ import { readableContent, readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
-import { t } from '../../i18n/index';
 
 export interface TabControllerDependencies {
   tabManager: VerifyTabManager;
@@ -42,12 +41,23 @@ export interface TabControllerDependencies {
   getSeekbarController?: () => SeekbarController | null;
 }
 
+/** 検証中か待機中の proof のタブか (平文・画像のタブは検証しない) */
+function isInProgress(tab: VerifyTabState): boolean {
+  return !tab.isPlaintext && !tab.isImage && (tab.status === 'verifying' || tab.status === 'pending');
+}
+
 export class TabController {
   private deps: TabControllerDependencies;
   /** チャートのパネルは表示しているものだけ描き、非表示のものは表示されたときに描く (#1073 / #1077) */
   private chartPanels: DeferredChartPanels;
   /** 重ね表示とライトボックスに出してよい画像 = 表示中のタブの `screenshots` (#1284) */
   private shownScreenshots: VerifyScreenshot[] | undefined;
+  /**
+   * 結果パネルに最後に描いたタブと、描いたときの状態 (#1345)。選ばれているタブ (TabBar / VerifyTabManager の
+   * active) とは別のもので、描き直すかの判断だけに使う。描いた記録は `showTabContent`、閉じた・消した
+   * タブを忘れるのは `forgetDrawn` だけが書く。
+   */
+  private lastDrawn: { id: string; status: VerifyTabState['status'] } | null = null;
 
   constructor(deps: TabControllerDependencies) {
     this.deps = deps;
@@ -119,10 +129,7 @@ export class TabController {
    * タブを閉じる時のハンドラー
    */
   handleTabClose(id: string): void {
-    // 閉じるタブが表示中の場合、表示状態をリセット
-    if (this.deps.uiState.isDisplayed(id)) {
-      this.deps.uiState.setCurrentDisplayedTabId(null);
-    }
+    this.forgetDrawn(id);
 
     // タブを閉じてもサイドバーのファイル一覧には残す
     this.deps.tabBar.removeTab(id);
@@ -163,10 +170,7 @@ export class TabController {
       // 「検証中 N/M」の N が M に届かない (この proof の完了は二度と来ない)
       this.deps.uiState.incrementCompleted();
     }
-    // 表示中のファイルの場合、表示状態をリセット
-    if (this.deps.uiState.isDisplayed(id)) {
-      this.deps.uiState.setCurrentDisplayedTabId(null);
-    }
+    this.forgetDrawn(id);
     this.deps.tabManager.removeTab(id);
     this.deps.tabBar.removeTab(id);
   }
@@ -200,78 +204,74 @@ export class TabController {
     const tabState = this.deps.tabManager.getTab(id);
     if (!tabState) return;
 
-    // 同じタブで、強制更新でなければスキップ（チカチカ防止）
-    const isSameTab = this.deps.uiState.isDisplayed(id);
-    // ステータスが変わった場合は再レンダリングが必要
-    const previousStatus = this.deps.uiState.getCurrentDisplayedTabStatus();
-    const statusChanged = isSameTab && previousStatus !== tabState.status;
+    const isSameTab = this.lastDrawn?.id === id;
 
     // 表示中のタブ (またはその画像の一覧) が替わったら、前の画像の重ね表示・ライトボックスを残さない (#1284)
     if (!isSameTab || tabState.screenshots !== this.shownScreenshots) this.clearScreenshotViews(tabState.screenshots);
 
-    // プレーンテキストファイルの場合
+    const draw = this.contentDrawer(tabState);
+    if (!draw) return;
+
+    const inProgress = isInProgress(tabState);
+    // 同じタブで状態も同じなら描き直さない (チカチカ防止)。検証中の表示は強制でも始めからにしない
+    if (!isSameTab || this.lastDrawn?.status !== tabState.status || (forceRefresh && !inProgress)) {
+      this.lastDrawn = { id, status: tabState.status };
+      draw();
+    }
+    // 既存の進捗があれば反映（描き直さなかった同じタブでも更新）
+    if (inProgress && tabState.progressDetails) {
+      this.updateVerificationProgressUI(tabState.progressDetails, tabState.progress);
+    }
+  }
+
+  /** 閉じた・消したタブが最後に描いたものなら、次に開いたときに描き直す */
+  private forgetDrawn(id: string): void {
+    if (this.lastDrawn?.id === id) this.lastDrawn = null;
+  }
+
+  /** タブの種類と状態に当たる、結果パネルの描き方。描くものが無ければ null */
+  private contentDrawer(tabState: VerifyTabState): (() => void) | null {
+    const { resultPanel } = this.deps;
+    const { filename } = tabState;
+
     if (tabState.isPlaintext) {
-      if (!isSameTab || forceRefresh || statusChanged) {
-        this.deps.uiState.setCurrentDisplayedTabId(id, tabState.status);
-        this.deps.resultPanel.renderPlaintext({
-          filename: tabState.filename,
+      return () =>
+        resultPanel.renderPlaintext({
+          filename,
           content: tabState.plaintextContent || '',
           language: tabState.language,
           diffResult: tabState.diffResult,
           hasContentMismatch: tabState.hasContentMismatch,
         });
-      }
-      return;
     }
-
-    // 画像ファイルの場合
     if (tabState.isImage) {
-      if (!isSameTab || forceRefresh || statusChanged) {
-        this.deps.uiState.setCurrentDisplayedTabId(id, tabState.status);
-        this.deps.resultPanel.renderImage({
-          filename: tabState.filename,
-          imageBlob: tabState.imageBlob,
-        });
-      }
-      return;
+      return () => resultPanel.renderImage({ filename, imageBlob: tabState.imageBlob });
     }
-
-    if (tabState.status === 'verifying' || tabState.status === 'pending') {
-      // 検証中/待機中の場合
-      if (!isSameTab || statusChanged) {
-        // 新しいタブの場合、またはステータスが変わった場合のみstartProgressを呼ぶ
-        this.deps.uiState.setCurrentDisplayedTabId(id, tabState.status);
-        this.deps.resultPanel.startProgress(tabState.filename);
-      }
-      // 既存の進捗があれば反映（同じタブでも更新）
-      if (tabState.progressDetails) {
-        this.updateVerificationProgressUI(tabState.progressDetails, tabState.progress);
-      }
-    } else if (tabState.status === 'cancelled') {
+    if (isInProgress(tabState)) {
+      return () => resultPanel.startProgress(filename);
+    }
+    if (tabState.status === 'cancelled') {
       // 検証をキャンセルしたタブ (#331)。判定は無いので、進捗 UI に「キャンセルした」表示と再検証の導線を出す
       // (showLoading が判定の data-* を外す = 状態契約の「判定を表示していない間は属性を付けない」)。
-      if (!isSameTab || forceRefresh || statusChanged) {
-        this.deps.uiState.setCurrentDisplayedTabId(id, tabState.status);
-        this.deps.resultPanel.showCancelled(tabState.filename);
-      }
-    } else if (tabState.verificationResult && tabState.proofData) {
-      // 完了している場合
-      if (!isSameTab || forceRefresh || statusChanged) {
-        this.deps.uiState.setCurrentDisplayedTabId(id, tabState.status);
-        this.deps.resultPanel.stopProgressTimer();
+      return () => resultPanel.showCancelled(filename);
+    }
+    if (tabState.verificationResult && tabState.proofData) {
+      return () => {
+        resultPanel.stopProgressTimer();
         this.renderResult(tabState);
-      }
-    } else if (tabState.status === 'error') {
+      };
+    }
+    if (tabState.status === 'error') {
       // 検証自体が失敗したタブ (JSON 破損・proof 構造なし・Worker エラー)。結果が無いので、
       // handleError がアクティブタブに出すのと同じ「進捗 UI のエラー表示」を出す。
       // 何もしないと直前に開いていた別ファイルの判定 (と data-* の状態契約) が残り、
       // エラーのファイルを開いたのに前のファイルの判定が見える。
-      if (!isSameTab || forceRefresh || statusChanged) {
-        this.deps.uiState.setCurrentDisplayedTabId(id, tabState.status);
-        this.deps.resultPanel.startProgress(tabState.filename);
-        this.deps.resultPanel.errorProgress('chain', tabState.error);
-      }
+      return () => {
+        resultPanel.startProgress(filename);
+        resultPanel.errorProgress('chain', tabState.error);
+      };
     }
+    return null;
   }
 
   /** 画像の重ね表示とライトボックスを閉じ、以後に出してよい画像の一覧を `next` にする (#1284) */
@@ -285,70 +285,7 @@ export class TabController {
    * 検証進捗UIを更新
    */
   updateVerificationProgressUI(details: ProgressDetails, overallProgress: number): void {
-    const { phase, current, total, totalEvents } = details;
-
-    // 全体進捗を更新
-    this.deps.resultPanel.updateOverallProgress(overallProgress);
-
-    // フェーズに応じてステップを更新
-    if (phase === 'metadata' || phase === 'init') {
-      // メタデータ検証中
-      this.deps.resultPanel.updateStepStatus('metadata', 'running');
-      this.deps.resultPanel.updateStepProgress('metadata', (current / total) * 100);
-    } else if (phase === 'chain' || phase === 'full' || phase === 'fallback') {
-      // 全件検証（チェックポイントなしでフォールバック）
-      this.deps.resultPanel.updateStepStatus('metadata', 'success');
-      this.deps.resultPanel.updateStepProgress('metadata', 100); // メタデータ完了
-      // フォールバック時のみchainステップを表示
-      this.deps.resultPanel.showFallbackStep();
-      this.deps.resultPanel.updateStepStatus('chain', 'running', t('progress.statusFallback'));
-      // サンプリングはスキップ（チェックポイントなしのため）
-      this.deps.resultPanel.updateStepStatus('sampling', 'skipped', t('progress.statusNoCheckpoints'));
-
-      const chainProgress = (current / total) * 100;
-      const detail = t('progress.chainDetail', {
-        current: current.toLocaleString(),
-        total: total.toLocaleString(),
-      });
-      this.deps.resultPanel.updateStepProgress('chain', chainProgress, detail);
-    } else if (phase === 'segment' || phase === 'checkpoint') {
-      // サンプリング検証（チェックポイントあり）
-      this.deps.resultPanel.updateStepStatus('metadata', 'success');
-      this.deps.resultPanel.updateStepProgress('metadata', 100); // メタデータ完了
-      // チェックポイントありの場合、chainステップは非表示のまま
-      this.deps.resultPanel.updateStepStatus('sampling', 'running');
-
-      const samplingProgress = (current / total) * 100;
-      // 検証済み / 対象イベント数 (全イベント数) の形式で表示
-      const detail = totalEvents
-        ? t('progress.samplingDetailWithTotal', {
-            current: current.toLocaleString(),
-            total: total.toLocaleString(),
-            totalEvents: totalEvents.toLocaleString(),
-          })
-        : t('progress.samplingDetail', {
-            current: current.toLocaleString(),
-            total: total.toLocaleString(),
-          });
-      this.deps.resultPanel.updateStepProgress('sampling', samplingProgress, detail);
-    } else if (phase === 'complete') {
-      // 全完了
-      this.deps.resultPanel.updateStepStatus('metadata', 'success');
-      this.deps.resultPanel.updateStepProgress('metadata', 100); // メタデータ完了
-      // チェーンとサンプリングの最終状態を確認して更新
-      const chainEl = document.getElementById('vp-step-chain');
-      const samplingEl = document.getElementById('vp-step-sampling');
-      // chainが表示されている（フォールバック）場合のみ成功に
-      if (chainEl && chainEl.style.display !== 'none') {
-        this.deps.resultPanel.updateStepStatus('chain', 'success');
-        this.deps.resultPanel.updateStepProgress('chain', 100);
-      }
-      if (samplingEl?.dataset.status !== 'skipped') {
-        this.deps.resultPanel.updateStepStatus('sampling', 'success');
-        this.deps.resultPanel.updateStepProgress('sampling', 100);
-      }
-      this.deps.resultPanel.finishProgress();
-    }
+    this.deps.resultPanel.reportProgress(details, overallProgress);
   }
 
   /**

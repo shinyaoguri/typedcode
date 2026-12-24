@@ -632,9 +632,8 @@ function formatLanguageStatus(status: ExamLanguageCheck['status']): string {
 }
 
 /** 試験モード (ADR-0006) の束縛検証セクションを描画する。 */
-function formatExamSection(exam: CLIExamResult, lines: string[]): void {
-  lines.push('');
-  lines.push(c('cyan', '--- Exam binding (ADR-0006) ---'));
+function formatExamSection(exam: CLIExamResult): string[] {
+  const lines = ['', c('cyan', '--- Exam binding (ADR-0006) ---')];
 
   // #218: package を渡したのに exam ブロックが無い = 採点ゲートの誤用。exam 情報も root 束縛も
   // 存在しないので描画せず、ゲートが対象外の proof に当たったことだけを明示する。
@@ -644,7 +643,7 @@ function formatExamSection(exam: CLIExamResult, lines: string[]): void {
     if (exam.binding?.reason) {
       lines.push(c('red', `  Reason: ${safe(exam.binding.reason)}`));
     }
-    return;
+    return lines;
   }
 
   // examId / problemId / variant: 束縛検証に合格したときだけ検証済み manifest の値 (#273)。
@@ -660,7 +659,7 @@ function formatExamSection(exam: CLIExamResult, lines: string[]): void {
   if (!b) {
     lines.push(c('yellow', '  ! Package not provided — signature/content checks skipped'));
     lines.push(c('dim', '    Pass --exam-package <file.tcexam> to fully verify authenticity.'));
-    return;
+    return lines;
   }
 
   if (exam.bindingSummary) {
@@ -702,6 +701,7 @@ function formatExamSection(exam: CLIExamResult, lines: string[]): void {
   if (!b.valid && b.reason) {
     lines.push(c('red', `  Reason: ${safe(b.reason)}`));
   }
+  return lines;
 }
 
 /**
@@ -1054,55 +1054,57 @@ function formatPoswCheck({ status, specIterations }: PoswCheckSummary): string |
   return `PoSW:        ${specIterations.toLocaleString()} iterations/event — ${label}`;
 }
 
-export function formatResult(result: VerificationOutput): string {
+/** 総合 FAILED の理由 */
+function formatFailureReasons(result: VerificationOutput): string[] {
   const lines: string[] = [];
+  // proof 自体は健全で exam 束縛だけが失敗したとき、チェーンの (成功) メッセージを
+  // 「Error:」として出すと誤解を招く。その場合は exam 束縛の理由を出す。
+  const examBindingFailedOnly =
+    result.metadataValid && result.chainValid && !!result.exam?.binding && !result.exam.binding.valid;
+  // #217: スクショ改ざんも同じ形の矛盾を起こす (チェーン健全 → errorMessage は成功文字列のまま、
+  // 総合 valid だけが screenshotsValid で false になる)。改ざん枚数を失敗理由として出す。
+  const tamperedShots = result.screenshots?.tampered ?? 0;
+  const screenshotsFailedOnly = result.metadataValid && result.chainValid && tamperedShots > 0;
+  const submissionFailure = result.submission?.severity === 'failure' ? result.submission.pair : undefined;
+  const submissionFailedOnly = result.metadataValid && result.chainValid && submissionFailure !== undefined;
+  if (examBindingFailedOnly || screenshotsFailedOnly || submissionFailedOnly) {
+    // 両方落ちることもある (exam proof の ZIP でスクショも改ざん) ので、片方に潰さず両方出す。
+    if (examBindingFailedOnly) {
+      lines.push(c('red', `  Exam binding failed: ${safe(result.exam!.binding!.reason ?? 'see section below')}`));
+    }
+    if (screenshotsFailedOnly) {
+      lines.push(
+        c(
+          'red',
+          `  Screenshots failed: ${tamperedShots}/${result.screenshots!.total} tampered — hash mismatch or not backed by the chain`
+        )
+      );
+    }
+    if (submissionFailedOnly) {
+      lines.push(c('red', `  Submission failed: ${describeSubmissionFailure(submissionFailure!)}`));
+    }
+  } else {
+    if (result.errorMessage) {
+      // 検証失敗の理由には proof 由来の値が埋め込まれる (`got ${claimed[key]}` など)。
+      lines.push(c('red', `  Error: ${safe(result.errorMessage)}`));
+    }
+    if (result.errorAt !== undefined) {
+      lines.push(c('red', `  Failed at event: ${safe(result.errorAt)}`));
+    }
+    if (submissionFailure) {
+      lines.push(c('red', `  Submission failed: ${describeSubmissionFailure(submissionFailure)}`));
+    }
+  }
+  return lines;
+}
 
-  lines.push('');
-  lines.push(c('bold', '=== TypedCode Proof Verification ==='));
-  lines.push('');
-
+/** 見出しと総合の合否、保証の範囲の注記 */
+function formatVerdict(result: VerificationOutput): string[] {
+  const lines = ['', c('bold', '=== TypedCode Proof Verification ==='), ''];
   if (result.valid) {
     lines.push(c('green', '\u2713 Verification PASSED'));
   } else {
-    lines.push(c('red', '\u2717 Verification FAILED'));
-    // proof \u81ea\u4f53\u306f\u5065\u5168\u3067 exam \u675f\u7e1b\u3060\u3051\u304c\u5931\u6557\u3057\u305f\u3068\u304d\u3001\u30c1\u30a7\u30fc\u30f3\u306e (\u6210\u529f) \u30e1\u30c3\u30bb\u30fc\u30b8\u3092
-    // \u300cError:\u300d\u3068\u3057\u3066\u51fa\u3059\u3068\u8aa4\u89e3\u3092\u62db\u304f\u3002\u305d\u306e\u5834\u5408\u306f exam \u675f\u7e1b\u306e\u7406\u7531\u3092\u51fa\u3059\u3002
-    const examBindingFailedOnly =
-      result.metadataValid && result.chainValid && !!result.exam?.binding && !result.exam.binding.valid;
-    // #217: スクショ改ざんも同じ形の矛盾を起こす (チェーン健全 → errorMessage は成功文字列のまま、
-    // 総合 valid だけが screenshotsValid で false になる)。改ざん枚数を失敗理由として出す。
-    const tamperedShots = result.screenshots?.tampered ?? 0;
-    const screenshotsFailedOnly = result.metadataValid && result.chainValid && tamperedShots > 0;
-    const submissionFailure = result.submission?.severity === 'failure' ? result.submission.pair : undefined;
-    const submissionFailedOnly = result.metadataValid && result.chainValid && submissionFailure !== undefined;
-    if (examBindingFailedOnly || screenshotsFailedOnly || submissionFailedOnly) {
-      // 両方落ちることもある (exam proof の ZIP でスクショも改ざん) ので、片方に潰さず両方出す。
-      if (examBindingFailedOnly) {
-        lines.push(c('red', `  Exam binding failed: ${safe(result.exam!.binding!.reason ?? 'see section below')}`));
-      }
-      if (screenshotsFailedOnly) {
-        lines.push(
-          c(
-            'red',
-            `  Screenshots failed: ${tamperedShots}/${result.screenshots!.total} tampered — hash mismatch or not backed by the chain`
-          )
-        );
-      }
-      if (submissionFailedOnly) {
-        lines.push(c('red', `  Submission failed: ${describeSubmissionFailure(submissionFailure!)}`));
-      }
-    } else {
-      if (result.errorMessage) {
-        // 検証失敗の理由には proof 由来の値が埋め込まれる (`got ${claimed[key]}` など)。
-        lines.push(c('red', `  Error: ${safe(result.errorMessage)}`));
-      }
-      if (result.errorAt !== undefined) {
-        lines.push(c('red', `  Failed at event: ${safe(result.errorAt)}`));
-      }
-      if (submissionFailure) {
-        lines.push(c('red', `  Submission failed: ${describeSubmissionFailure(submissionFailure)}`));
-      }
-    }
+    lines.push(c('red', '\u2717 Verification FAILED'), ...formatFailureReasons(result));
   }
 
   // #214: fast モードは PoSW の反復再計算をスキップする (spec §8.2)。PoSW 行だけの注記だと
@@ -1112,14 +1114,11 @@ export function formatResult(result: VerificationOutput): string {
     lines.push(c('dim', '    Re-run with --mode full to verify the PoSW iterations.'));
   }
   lines.push('');
+  return lines;
+}
 
-  // 三層保証語彙 (ADR-0020): PASS/FAIL の直下で「何がどの強さで保証されているか」を先に示す。
-  if (result.assurance) {
-    lines.push(...formatAssurance(result.assurance, result.processSummary));
-    lines.push('');
-  }
-
-  lines.push(c('cyan', '--- Details ---'));
+function formatDetails(result: VerificationOutput): string[] {
+  const lines = [c('cyan', '--- Details ---')];
   if (result.language) {
     lines.push(`Language:        ${proofLanguageLabel(result.language)}`);
   }
@@ -1131,10 +1130,12 @@ export function formatResult(result: VerificationOutput): string {
   lines.push(`Total Events:    ${result.eventCount.toLocaleString()}`);
   lines.push(`Verify Duration: ${result.duration.toFixed(1)}s`);
   lines.push('');
+  return lines;
+}
 
-  lines.push(c('cyan', '--- Checks ---'));
-  // #995: 対応していない版・仕様と構造不正は検査していない。FAIL (検査が落ちた) と読ませない
-  const evaluated = result.support.status === 'supported';
+/** 検査の結果。`evaluated` が false なら検査を実施していない (#995) */
+function formatChecks(result: VerificationOutput, evaluated: boolean): string[] {
+  const lines = [c('cyan', '--- Checks ---')];
   const check = (ok: boolean): string => (evaluated ? passFail(ok) : c('yellow', NOT_EVALUATED));
   lines.push(`Metadata:    ${check(result.metadataValid)}`);
   lines.push(`Hash Chain:  ${check(result.chainValid)}`);
@@ -1165,8 +1166,15 @@ export function formatResult(result: VerificationOutput): string {
   if (result.mode) {
     lines.push(`Mode:        ${result.mode}`);
   }
+  return lines;
+}
 
-  // root のサーバアンカー (ADR-0017)。exam は独自の T0 束縛を持つため表示しない。
+/**
+ * root のサーバアンカー (ADR-0017)。exam は独自の T0 束縛を持つため表示しない。検査していない proof (`evaluated` が false) では、
+ * 署名チェックポイントの行もここで NOT EVALUATED と出す。
+ */
+function formatRootAnchor(result: VerificationOutput, evaluated: boolean): string[] {
+  const lines: string[] = [];
   if (!evaluated) {
     lines.push(`Root anchor: ${c('yellow', NOT_EVALUATED)}`);
     lines.push(`Anchoring:   ${c('yellow', NOT_EVALUATED)}`);
@@ -1185,79 +1193,77 @@ export function formatResult(result: VerificationOutput): string {
       lines.push(`Root anchor: ${c('yellow', 'unanchored')} (no session start token — offline fabrication possible)`);
     }
   }
+  return lines;
+}
 
-  const sc = evaluated ? result.signedCheckpoints : undefined;
-  if (sc) {
-    if (!sc.anchored && sc.untrustedKeys && sc.untrustedKeys.length > 0) {
-      // #321: 署名 cp は検査を通ったが、信頼しない環境 (staging / beta) の鍵。時刻証拠に数えない (失敗ではない)。
+/** 署名チェックポイント (時刻のアンカー) */
+function formatSignedCheckpoints(sc: SignedCheckpointsVerificationResult): string[] {
+  const lines: string[] = [];
+  if (!sc.anchored && sc.untrustedKeys && sc.untrustedKeys.length > 0) {
+    // #321: 署名 cp は検査を通ったが、信頼しない環境 (staging / beta) の鍵。時刻証拠に数えない (失敗ではない)。
+    lines.push(
+      `Anchoring:   ${c('yellow', 'unavailable')} (signed checkpoints are signed by ${describeUntrustedKeys(sc.untrustedKeys)} — not counted as time anchors; ${allowKeysHint(sc.untrustedKeys)})`
+    );
+  } else if (!sc.anchored) {
+    lines.push(`Anchoring:   ${c('yellow', 'unavailable')} (no signed checkpoints)`);
+  } else if (sc.valid) {
+    const cov = sc.coverage;
+    const pct = (cov.coverageRatio * 100).toFixed(1);
+    // 最終署名の位置 (#295)。valid 分岐なので eventIndex は検証済みの整数。
+    const lastSigned = cov.lastSignedEventIndex !== null ? `, last signed event #${cov.lastSignedEventIndex}` : '';
+    lines.push(
+      `Anchoring:   ${c('green', 'VERIFIED')} (${cov.signedCount} signed checkpoints, ${pct}% coverage${lastSigned})`
+    );
+    // 未署名の末尾 (#295): 最後の署名 cp より後のイベントはサーバ時刻の上界を持たない。
+    // Timeline が ANCHORED にならない理由をここで示す (判定は shared の deriveAssurance)。
+    if (cov.unsignedTailEvents > 0) {
       lines.push(
-        `Anchoring:   ${c('yellow', 'unavailable')} (signed checkpoints are signed by ${describeUntrustedKeys(sc.untrustedKeys)} — not counted as time anchors; ${allowKeysHint(sc.untrustedKeys)})`
+        c(
+          'yellow',
+          `  ! ${cov.unsignedTailEvents} trailing events are not covered by a signed checkpoint (unsigned tail)`
+        )
       );
-    } else if (!sc.anchored) {
-      lines.push(`Anchoring:   ${c('yellow', 'unavailable')} (no signed checkpoints)`);
-    } else if (sc.valid) {
-      const cov = sc.coverage;
-      const pct = (cov.coverageRatio * 100).toFixed(1);
-      // 最終署名の位置 (#295)。valid 分岐なので eventIndex は検証済みの整数。
-      const lastSigned = cov.lastSignedEventIndex !== null ? `, last signed event #${cov.lastSignedEventIndex}` : '';
-      lines.push(
-        `Anchoring:   ${c('green', 'VERIFIED')} (${cov.signedCount} signed checkpoints, ${pct}% coverage${lastSigned})`
-      );
-      // 未署名の末尾 (#295): 最後の署名 cp より後のイベントはサーバ時刻の上界を持たない。
-      // Timeline が ANCHORED にならない理由をここで示す (判定は shared の deriveAssurance)。
-      if (cov.unsignedTailEvents > 0) {
-        lines.push(
-          c(
-            'yellow',
-            `  ! ${cov.unsignedTailEvents} trailing events are not covered by a signed checkpoint (unsigned tail)`
-          )
-        );
-      }
-      // post-hoc はイベント時刻 (ハッシュ対象) とサーバ時刻の照合で判定する (#320)。
-      if (sc.temporal?.postHocSuspected) {
-        const leadSec = (sc.temporal.maxEventLeadMs / 1000).toFixed(0);
-        lines.push(
-          c(
-            'yellow',
-            `  ! Post-hoc batch signing suspected (event time ran ${leadSec}s ahead of server time; tolerance max(60s, 1%))`
-          )
-        );
-      }
-      // anchoring 密度 (ADR-0016): 主張イベント数/時間に対する署名 cp の間隔。サーバ時刻の空白は、
-      // イベント時刻で説明できない分 (無操作は数えない) と、署名で挟まれていないイベントの時刻の幅で見る (#320)。
-      if (sc.density) {
-        const unexplainedSec = (sc.density.maxUnexplainedGapServerMs / 1000).toFixed(0);
-        const unanchoredSec = (sc.density.maxUnanchoredEventSpanMs / 1000).toFixed(0);
-        lines.push(
-          c(
-            'dim',
-            `  Density: max gap ${sc.density.maxGapEvents} events / ${unexplainedSec}s unexplained server time / ${unanchoredSec}s unanchored event time, first anchor @ event ${sc.density.firstAnchorEventIndex}`
-          )
-        );
-        if (sc.density.sparse) {
-          lines.push(c('yellow', '  ! Anchoring is sparse for the claimed session (few/late signed checkpoints)'));
-        }
-      }
-      if (sc.details.some((d) => d.warning === 'key-revoked-but-trusted-by-time')) {
-        lines.push(c('yellow', '  ! Some envelopes signed with a key that was later revoked'));
-      }
-    } else {
-      // reason には proof 由来の keyId / algorithm が埋め込まれる。
-      lines.push(`Anchoring:   ${c('red', 'FAILED')} ${sc.reason ? safe(sc.reason) : ''}`);
     }
+    // post-hoc はイベント時刻 (ハッシュ対象) とサーバ時刻の照合で判定する (#320)。
+    if (sc.temporal?.postHocSuspected) {
+      const leadSec = (sc.temporal.maxEventLeadMs / 1000).toFixed(0);
+      lines.push(
+        c(
+          'yellow',
+          `  ! Post-hoc batch signing suspected (event time ran ${leadSec}s ahead of server time; tolerance max(60s, 1%))`
+        )
+      );
+    }
+    // anchoring 密度 (ADR-0016): 主張イベント数/時間に対する署名 cp の間隔。サーバ時刻の空白は、
+    // イベント時刻で説明できない分 (無操作は数えない) と、署名で挟まれていないイベントの時刻の幅で見る (#320)。
+    if (sc.density) {
+      const unexplainedSec = (sc.density.maxUnexplainedGapServerMs / 1000).toFixed(0);
+      const unanchoredSec = (sc.density.maxUnanchoredEventSpanMs / 1000).toFixed(0);
+      lines.push(
+        c(
+          'dim',
+          `  Density: max gap ${sc.density.maxGapEvents} events / ${unexplainedSec}s unexplained server time / ${unanchoredSec}s unanchored event time, first anchor @ event ${sc.density.firstAnchorEventIndex}`
+        )
+      );
+      if (sc.density.sparse) {
+        lines.push(c('yellow', '  ! Anchoring is sparse for the claimed session (few/late signed checkpoints)'));
+      }
+    }
+    if (sc.details.some((d) => d.warning === 'key-revoked-but-trusted-by-time')) {
+      lines.push(c('yellow', '  ! Some envelopes signed with a key that was later revoked'));
+    }
+  } else {
+    // reason には proof 由来の keyId / algorithm が埋め込まれる。
+    lines.push(`Anchoring:   ${c('red', 'FAILED')} ${sc.reason ? safe(sc.reason) : ''}`);
   }
+  return lines;
+}
 
-  // #1147: 署名 cp を受け取った記録から読める時刻の範囲。署名 cp の節の続きに、判定とは別に出す。
-  if (result.checkpointReceipts) lines.push(...formatCheckpointReceipts(result.checkpointReceipts));
-
-  // #933 / #939: 新仕様 (typing-proof@N) の結果に post-hoc (事後の一括署名) の照合が無いときだけ (安全網)、時刻アンカーは partial 止まり
-  if (result.temporalCapped) {
-    lines.push(c('yellow', '  ! post-hoc batch-signing check result is not available — timeline is capped at partial'));
-  }
-
-  // スクリーンショット検証 (#147): Web と同一の shared 実装で突合した結果。
-  // 未検査 (JSON 単体入力) は明示して overclaim を防ぐ。
-  const ss = result.screenshots;
+/**
+ * スクリーンショット検証 (#147): Web と同一の shared 実装で突合した結果。未検査 (JSON 単体入力) は明示して overclaim を防ぐ。
+ */
+function formatScreenshots(ss: ScreenshotVerificationSummary | undefined): string[] {
+  const lines: string[] = [];
   if (ss) {
     if (ss.tampered > 0) {
       lines.push(
@@ -1283,6 +1289,84 @@ export function formatResult(result: VerificationOutput): string {
   } else {
     lines.push(c('dim', 'Screenshots: not checked (provide the export ZIP to verify screenshots)'));
   }
+  return lines;
+}
+
+/** 分析層 (ADR-0009): 検証とは別軸の advisory。判定ではないことを明示する。 */
+function formatAnalysis(analysis: AnalysisReport, intervals: CoverageIntervalSummary | undefined): string[] {
+  const lines: string[] = [];
+  lines.push('');
+  lines.push(c('cyan', '--- Analysis (advisory) ---'));
+  lines.push(c('dim', 'Heuristic, not a verdict — for human review only.'));
+  // #301: 分析器の失敗・期限切れ・不正な出力を「手掛かりなし」と区別して出す。
+  // analyzerStatus の無い旧形式は「分析できたか不明」なので、ok とは数えない。
+  const statuses = Object.entries(analysis.analyzerStatus ?? {});
+  const unavailable = statuses.filter(([, s]) => s.status !== 'ok');
+  if (unavailable.length > 0) {
+    // id と message は外部 `--analyzer` が決められる = 未信頼。
+    const list = unavailable.map(([id, s]) => `${safe(id)} (${safe(s.status)})`).join(', ');
+    lines.push(c('yellow', `Analysis unavailable: ${list}`));
+    for (const [id, s] of unavailable) {
+      if (s.message) lines.push(c('dim', `  ${safe(id)}: ${safe(s.message)}`));
+    }
+  }
+  const allOk = statuses.length > 0 && unavailable.length === 0;
+  if (analysis.signals.length === 0) {
+    // 「シグナルなし」と言えるのは全分析器が契約どおり終わったときだけ。
+    if (allOk) {
+      lines.push('No analysis signals.');
+    } else if (unavailable.length < statuses.length) {
+      lines.push('No analysis signals from the analyzers that completed.');
+    }
+  } else {
+    const pct = (analysis.reviewPriority * 100).toFixed(0);
+    lines.push(`Review priority: ${pct}%`);
+    for (const s of analysis.signals) {
+      const tag =
+        s.severity === 'review'
+          ? c('yellow', 'REVIEW')
+          : s.severity === 'notice'
+            ? c('yellow', 'NOTICE')
+            : c('dim', 'INFO');
+      // signal の文言は proof 由来に加え、外部 `--analyzer` (ADR-0023) の出力も入る = 未信頼。
+      lines.push(`  [${tag}] ${safe(s.dimension)}: ${safe(s.summary)}`);
+      // 証拠リンク (ADR-0009 で必須): 人間が当該イベントを検分できるよう event index を出す。
+      for (const ev of s.evidence) {
+        const range =
+          ev.toEventIndex !== undefined && ev.toEventIndex !== ev.fromEventIndex
+            ? `events ${ev.fromEventIndex}–${ev.toEventIndex}`
+            : `event ${ev.fromEventIndex}`;
+        lines.push(c('dim', `      evidence: ${range}${ev.note ? ` (${safe(ev.note)})` : ''}`));
+      }
+    }
+  }
+  if (analysis.coverage) lines.push(...formatAnalysisCoverage(analysis.coverage));
+  if (intervals?.status === 'failed') {
+    lines.push('Input by interval: could not be counted. This does not mean there is nothing to look at.');
+  }
+  return lines;
+}
+
+/** proof 1 件の結果。節を順に並べるだけで、節の中身は `format*` が持つ */
+export function formatResult(result: VerificationOutput): string {
+  // #995: 対応していない版・仕様と構造不正は検査していない。FAIL (検査が落ちた) と読ませない
+  const evaluated = result.support.status === 'supported';
+  const lines = formatVerdict(result);
+
+  // 三層保証語彙 (ADR-0020): PASS/FAIL の直下で「何がどの強さで保証されているか」を先に示す。
+  if (result.assurance) lines.push(...formatAssurance(result.assurance, result.processSummary), '');
+
+  lines.push(...formatDetails(result));
+  lines.push(...formatChecks(result, evaluated));
+  lines.push(...formatRootAnchor(result, evaluated));
+  if (evaluated && result.signedCheckpoints) lines.push(...formatSignedCheckpoints(result.signedCheckpoints));
+  // #1147: 署名 cp を受け取った記録から読める時刻の範囲。署名 cp の節の続きに、判定とは別に出す。
+  if (result.checkpointReceipts) lines.push(...formatCheckpointReceipts(result.checkpointReceipts));
+  // #933 / #939: 新仕様 (typing-proof@N) の結果に post-hoc (事後の一括署名) の照合が無いときだけ (安全網)、時刻アンカーは partial 止まり
+  if (result.temporalCapped) {
+    lines.push(c('yellow', '  ! post-hoc batch-signing check result is not available — timeline is capped at partial'));
+  }
+  lines.push(...formatScreenshots(result.screenshots));
 
   // 提出物の照合 (#293): 同梱ソースと proof.content。未検査 (JSON 単体入力) は明示して overclaim を防ぐ。
   lines.push(...formatSubmission(result.submission));
@@ -1293,74 +1377,14 @@ export function formatResult(result: VerificationOutput): string {
   lines.push(...formatSeb(result.seb));
 
   // 試験モード (ADR-0006): exam ブロックがあれば束縛検証セクションを出す。
-  if (result.exam) {
-    formatExamSection(result.exam, lines);
-  }
+  if (result.exam) lines.push(...formatExamSection(result.exam));
 
   // プロセス要約 (Phase 8 W3): 制作過程の中立な記述。採点者が 30 秒で掴むための要約。
-  if (result.processSummary) {
-    lines.push(...formatProcessSummary(result.processSummary));
-  }
-  if (result.recordedOperations) {
-    lines.push(...formatRecordedOperations(result.recordedOperations));
-  }
-
-  // 分析層 (ADR-0009): 検証とは別軸の advisory。判定ではないことを明示する。
-  const analysis = result.analysis;
-  if (analysis) {
-    lines.push('');
-    lines.push(c('cyan', '--- Analysis (advisory) ---'));
-    lines.push(c('dim', 'Heuristic, not a verdict — for human review only.'));
-    // #301: 分析器の失敗・期限切れ・不正な出力を「手掛かりなし」と区別して出す。
-    // analyzerStatus の無い旧形式は「分析できたか不明」なので、ok とは数えない。
-    const statuses = Object.entries(analysis.analyzerStatus ?? {});
-    const unavailable = statuses.filter(([, s]) => s.status !== 'ok');
-    if (unavailable.length > 0) {
-      // id と message は外部 `--analyzer` が決められる = 未信頼。
-      const list = unavailable.map(([id, s]) => `${safe(id)} (${safe(s.status)})`).join(', ');
-      lines.push(c('yellow', `Analysis unavailable: ${list}`));
-      for (const [id, s] of unavailable) {
-        if (s.message) lines.push(c('dim', `  ${safe(id)}: ${safe(s.message)}`));
-      }
-    }
-    const allOk = statuses.length > 0 && unavailable.length === 0;
-    if (analysis.signals.length === 0) {
-      // 「シグナルなし」と言えるのは全分析器が契約どおり終わったときだけ。
-      if (allOk) {
-        lines.push('No analysis signals.');
-      } else if (unavailable.length < statuses.length) {
-        lines.push('No analysis signals from the analyzers that completed.');
-      }
-    } else {
-      const pct = (analysis.reviewPriority * 100).toFixed(0);
-      lines.push(`Review priority: ${pct}%`);
-      for (const s of analysis.signals) {
-        const tag =
-          s.severity === 'review'
-            ? c('yellow', 'REVIEW')
-            : s.severity === 'notice'
-              ? c('yellow', 'NOTICE')
-              : c('dim', 'INFO');
-        // signal の文言は proof 由来に加え、外部 `--analyzer` (ADR-0023) の出力も入る = 未信頼。
-        lines.push(`  [${tag}] ${safe(s.dimension)}: ${safe(s.summary)}`);
-        // 証拠リンク (ADR-0009 で必須): 人間が当該イベントを検分できるよう event index を出す。
-        for (const ev of s.evidence) {
-          const range =
-            ev.toEventIndex !== undefined && ev.toEventIndex !== ev.fromEventIndex
-              ? `events ${ev.fromEventIndex}–${ev.toEventIndex}`
-              : `event ${ev.fromEventIndex}`;
-          lines.push(c('dim', `      evidence: ${range}${ev.note ? ` (${safe(ev.note)})` : ''}`));
-        }
-      }
-    }
-    if (analysis.coverage) lines.push(...formatAnalysisCoverage(analysis.coverage));
-    if (result.coverageIntervals?.status === 'failed') {
-      lines.push('Input by interval: could not be counted. This does not mean there is nothing to look at.');
-    }
-  }
+  if (result.processSummary) lines.push(...formatProcessSummary(result.processSummary));
+  if (result.recordedOperations) lines.push(...formatRecordedOperations(result.recordedOperations));
+  if (result.analysis) lines.push(...formatAnalysis(result.analysis, result.coverageIntervals));
 
   lines.push('');
-
   return lines.join('\n');
 }
 

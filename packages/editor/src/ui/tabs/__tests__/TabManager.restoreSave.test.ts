@@ -74,9 +74,12 @@ type Manager = InstanceType<typeof TabManager>;
 type Tab = NonNullable<ReturnType<Manager['getTab']>>;
 type SignedSpec = Exclude<ProofWriterSpec, 'legacy'>;
 
+/** 保存の待ちと実行中の書き込みは `TabPersistence` が持つ (#1343) */
 interface SaveInternals {
-  saveDebounceTimer: ReturnType<typeof setTimeout> | null;
-  currentSavePromise: Promise<void> | null;
+  persistence: {
+    saveDebounceTimer: ReturnType<typeof setTimeout> | null;
+    currentSavePromise: Promise<void> | null;
+  };
 }
 
 const PATHS = ['sessionStorage', 'sessionStorage V1', 'IndexedDB'] as const;
@@ -193,7 +196,7 @@ const unsignedCount = (tab: Tab): number => tab.typingProof.checkpoints.filter((
 /** 頼まれた保存 (デバウンスの待ちと、その書き込み) が片付くまで待つ */
 const savesSettled = (page: Manager): Promise<void> =>
   vi.waitFor(() => {
-    const { saveDebounceTimer, currentSavePromise } = page as unknown as SaveInternals;
+    const { saveDebounceTimer, currentSavePromise } = (page as unknown as SaveInternals).persistence;
     expect(saveDebounceTimer).toBeNull();
     expect(currentSavePromise).toBeNull();
   });

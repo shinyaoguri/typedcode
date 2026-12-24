@@ -64,8 +64,9 @@ function readProof(filename: string, rawData: string): ProofReading {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawData);
-  } catch (error) {
-    console.error('Error parsing JSON:', error);
+  } catch {
+    // JSON.parse の例外は原文 (答案) の断片を文言に含むので、console に渡さない (#1337)
+    console.error(`[FileController] The proof is not valid JSON (${rawData.length} chars)`);
     return { ok: false, error: t('errors.jsonParseError', { filename }) };
   }
   if (!isProofFile(parsed)) return { ok: false, error: t('errors.proofNotAProof', { filename }) };

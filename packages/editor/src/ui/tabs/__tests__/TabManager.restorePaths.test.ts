@@ -296,6 +296,17 @@ describe('restoring the same saved tab by a reload, from IndexedDB and as a reop
     vi.unstubAllGlobals();
   });
 
+  it('logs that the saved tabs are not valid JSON without the text of the saved tabs (#1337)', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    sessionStorage.setItem(tabsKey(), '{"content": himitsu}');
+    const tabManager = await newTabManager(components);
+
+    expect(await tabManager.loadFromStorage()).toBe(false);
+
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError.mock.calls.flat().map(String).join(' ')).not.toContain('himitsu');
+  });
+
   /** 保存内容を 3 通りで読んだ結果。新しいタブの既定は、保存したタブと違う仕様にしておく */
   async function restoreFromEveryPath(saved: SavedTab, tabSpec: ProofWriterSpec) {
     spec.next = tabSpec === 'typing-proof@1' ? 'legacy' : 'typing-proof@1';

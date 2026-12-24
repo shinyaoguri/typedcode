@@ -1,7 +1,7 @@
 /**
  * CodeExecutionController が出すイベントを EventRecorder の入力に写す (ADR-0021)。
  *
- * main.ts の配線から切り出してあるのは、`data` (phase / outcome / exitCode / elapsedMs) を
+ * `app/codeExecution.ts` の配線から切り出してあるのは、`data` (phase / outcome / exitCode / elapsedMs) を
  * 落とす退行をユニットテストで捕まえるため (#491)。落とすとハッシュチェーンに結果が載らず、
  * processSummary の hasRunResults が常に「結果不明」側へ倒れる。
  */
@@ -18,7 +18,7 @@ export function toRecordEventInput(event: CodeExecutionRecordEvent): RecordEvent
 
 /**
  * 実行イベントを、その run の所有タブ (実行を始めたタブ) の proof に記録する (#698)。
- * main.ts の onRecordEvent はこれだけを呼ぶ。表示中のタブ宛ての `EventRecorder.record` に渡すと、
+ * `app/codeExecution.ts` の onRecordEvent はこれだけを呼ぶ。表示中のタブ宛ての `EventRecorder.record` に渡すと、
  * 実行中にタブを切り替えたとき result が別タブの proof に入る。所有者の無い run は記録しない。
  */
 export function recordToOwnerTab(

@@ -14,7 +14,7 @@ Issue・チャット・運用メモに、次のものを書き写さない。
 
 書き残してよいのは、日時 (分の単位)、環境 (staging / beta / production)、エンドポイント、HTTP ステータスとエラーコード、ログの行の固定部分 (`[checkpoint] … failed:` と、続く例外のメッセージ)、件数、verify-cli の下に挙げる行 (`Root anchor:` / `Anchoring:` / `Timeline:` / `Total Events:` と、未署名の末尾の警告。どれも ID を含まない)。
 
-KV の失敗のログ (`KV read failed` / `initial session record write failed` / `session record write failed (best-effort)`) は `sessionId` / `tabId` を出さない (`checkpoint.test.ts` の「keeps the sessionId and tabId out of the KV failure logs」が固定する)。不正形の record を読んだときの `[checkpoint] KV read failed: Error: malformed session record` も KV のキーを載せない (「rejects a malformed session record with 503 instead of throwing」が固定する)。
+KV の失敗のログ (`KV read failed` / `initial session record write failed` / `session record write failed (best-effort)`) は `sessionId` / `tabId` を出さない (`checkpoint.test.ts` の「keeps the sessionId and tabId out of the KV failure logs」が固定する)。不正形の record を読んだときの `[checkpoint] KV read failed: Error: malformed session record` も KV のキーを載せない (「rejects a malformed session record with 503 instead of throwing」が固定する)。不正形のタブ台帳を読んだときの `[checkpoint] tab registry read failed: Error: malformed tab registry` も同じ (「treats a malformed tab registry as unreadable instead of throwing」が固定する)。
 
 ## 1. 症状から入口を選ぶ
 

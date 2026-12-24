@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { applyAppOrigin, stableAppUrl } from '../../scripts/app-origins.mjs';
 import { resolveAppVersion } from '../../scripts/app-version.mjs';
 import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers.mjs';
+import { PRODUCTION_TREESHAKE } from '../../scripts/production-treeshake.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
@@ -20,7 +21,7 @@ import {
 const codeRuntime = codeRuntimeViteConfig({ assetsDir: AUTHOR_ASSETS_DIR });
 
 /** favicon の置き場。dev は editor の public をそのまま借り、build は favicon だけを自分の dist に入れる (下の authorFavicon) */
-const EDITOR_PUBLIC_DIR = resolve(__dirname, '../editor/public');
+const EDITOR_PUBLIC_DIR = resolve(import.meta.dirname, '../editor/public');
 
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、既定 (5175) にフォールバックする。
 // editor の dev サーバは `/author` をこのポートへ 302 で返す (scripts/dev-redirect.mjs。editor の vite.config.ts)
@@ -95,7 +96,11 @@ export default defineConfig(({ command }) => ({
   plugins: [...codeRuntime.plugins, deliveryHeadersFile(), authorFavicon()],
   base: '/',
   resolve: codeRuntime.resolve,
-  worker: codeRuntime.worker,
+  worker: {
+    ...codeRuntime.worker,
+    // Worker のバンドルには build.rolldownOptions が掛からない
+    rolldownOptions: { ...codeRuntime.worker.rolldownOptions, treeshake: PRODUCTION_TREESHAKE },
+  },
   // dev は editor の public (favicon) をそのまま借りる。build は favicon だけを authorFavicon が入れる
   publicDir: command === 'build' ? false : EDITOR_PUBLIC_DIR,
   server: {
@@ -107,16 +112,17 @@ export default defineConfig(({ command }) => ({
       ...CROSS_ORIGIN_ISOLATION_HEADERS,
       // この dev サーバがどの作業ツリーのものかを名乗る。e2e の globalSetup が照合し、別の worktree の
       // サーバを再利用しないようにする (#552)。dev サーバだけで、preview / 本番の配信には付けない。
-      [WORKTREE_ID_HEADER]: worktreeIdOf(resolve(__dirname, '../..')),
+      [WORKTREE_ID_HEADER]: worktreeIdOf(resolve(import.meta.dirname, '../..')),
     },
   },
   // preview のヘッダ (COOP / COEP / CSP) は deliveryHeadersFile が要求のパスごとに入れる (本番の `_headers` と同じ規則)
   build: {
     target: 'esnext',
-    minify: 'esbuild',
     // 自分の origin で配るので、editor と名前を分ける必要は無い (以前の `author-assets` は editor の dist に重ねるための分離。#858)
     assetsDir: AUTHOR_ASSETS_DIR,
-    rollupOptions: {
+    // minify は既定 (oxc)。console の扱いは scripts/production-treeshake.mjs
+    rolldownOptions: {
+      treeshake: PRODUCTION_TREESHAKE,
       output: {
         codeSplitting: {
           // Wasmer の glue を独立のチャンクにする理由は code-runtime/vite.ts
@@ -129,10 +135,6 @@ export default defineConfig(({ command }) => ({
     __APP_VERSION__: JSON.stringify(getAppVersion()),
     // beta のビルドの画面が出す、安定版へのリンクの先 (#1103)
     __STABLE_APP_URL__: JSON.stringify(stableAppUrl('author')),
-  },
-  esbuild: {
-    // 本番ビルド時のみconsole.logを削除
-    drop: process.env.NODE_ENV === 'production' ? ['console', 'debugger'] : [],
   },
   optimizeDeps: codeRuntime.optimizeDeps,
 }));

@@ -128,6 +128,20 @@ describe('VerificationQueue scheduling with a mocked worker', () => {
     globalThis.Worker = originalWorker;
   });
 
+  it('logs that a proof is not valid JSON without the text of the proof (#1337)', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const queue = new VerificationQueue();
+    const onError = vi.fn();
+    queue.setOnError(onError);
+
+    queue.enqueue({ id: 'broken', filename: 'broken_proof.json', rawData: '{"content": himitsu}' });
+
+    expect(onError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError.mock.calls.flat().map(String).join(' ')).not.toContain('himitsu');
+    consoleError.mockRestore();
+  });
+
   it('sends waiting proofs to the worker in ascending order of event count', () => {
     const { queue } = setup();
     // 1 件目は空いている Worker へすぐ送られるので、先に 1 件を処理中にしてから 3 件を並べる。

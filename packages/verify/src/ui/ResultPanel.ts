@@ -4,8 +4,8 @@
 import type {
   VerificationResult,
   PoswStatsDisplay,
+  ProgressDetails,
   VerificationStepType,
-  VerificationStepStatus,
   TrustResult,
   TrustIssue,
   TrustLevel,
@@ -47,6 +47,7 @@ import { CheckpointReceiptsSection } from './CheckpointReceiptsSection.js';
 import { ClassMaterialsCard } from './ClassMaterialsCard.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
 import { RecordedOperationsCard } from './RecordedOperationsCard.js';
+import { VerificationProgressView } from './VerificationProgressView.js';
 import type { ChartPanelName, ChartPanelView } from '../charts/DeferredChartPanels.js';
 import { t } from '../i18n/index.js';
 
@@ -291,23 +292,12 @@ export class ResultPanel implements ChartPanelView {
   private avgFlightTime: HTMLElement;
   private mouseEventCount: HTMLElement;
 
-  // Verification progress elements
-  private vpFilename: HTMLElement;
-  private vpOverallFill: HTMLElement;
-  private vpOverallPercent: HTMLElement;
-  private vpOverallTime: HTMLElement;
-  private vpDetail: HTMLElement;
-  private vpDetailText: HTMLElement;
-  private vpRoot: HTMLElement;
-  private vpTitleText: HTMLElement;
-  private vpCancelBtn: HTMLButtonElement;
-  private vpRetryBtn: HTMLButtonElement;
+  /** 検証の進み具合の表示。段階の状態はこのクラスだけが持つ (#1344) */
+  private progressView: VerificationProgressView;
   /** 進捗表示の「キャンセル」(#331)。表示中のタブの検証を止める要求 (AppController が配線) */
   onCancelRequested?: () => void;
   /** キャンセル後の「再検証」(#331)。表示中のタブを並べ直す要求 (AppController が配線) */
   onRetryRequested?: () => void;
-  private progressStartTime: number = 0;
-  private progressTimerInterval: number | null = null;
   /**
    * 表示中の画像プレビューの Blob URL を解放する関数 (#729)。読み込み (load / error) か、プレビューを
    * 差し替えるときに呼ぶ。同じ URL には 1 回だけ効く。プレビューが無ければ null。
@@ -458,19 +448,11 @@ export class ResultPanel implements ChartPanelView {
     this.avgFlightTime = document.getElementById('avg-flight-time')!;
     this.mouseEventCount = document.getElementById('mouse-event-count')!;
 
-    // Verification progress elements
-    this.vpFilename = document.getElementById('vp-filename')!;
-    this.vpOverallFill = document.getElementById('vp-overall-fill')!;
-    this.vpOverallPercent = document.getElementById('vp-overall-percent')!;
-    this.vpOverallTime = document.getElementById('vp-overall-time')!;
-    this.vpDetail = document.getElementById('vp-detail')!;
-    this.vpDetailText = document.getElementById('vp-detail-text')!;
-    this.vpRoot = this.loading.querySelector<HTMLElement>('.verification-progress')!;
-    this.vpTitleText = document.getElementById('vp-title-text')!;
-    this.vpCancelBtn = document.getElementById('vp-cancel-btn') as HTMLButtonElement;
-    this.vpRetryBtn = document.getElementById('vp-retry-btn') as HTMLButtonElement;
-    this.vpCancelBtn.addEventListener('click', () => this.onCancelRequested?.());
-    this.vpRetryBtn.addEventListener('click', () => this.onRetryRequested?.());
+    // Verification progress
+    this.progressView = new VerificationProgressView({
+      onCancel: () => this.onCancelRequested?.(),
+      onRetry: () => this.onRetryRequested?.(),
+    });
 
     this.setupEventListeners();
   }
@@ -1490,24 +1472,7 @@ export class ResultPanel implements ChartPanelView {
    * 検証進捗表示を開始（ファイル名を設定してタイマーを開始）
    */
   startProgress(filename: string): void {
-    this.vpFilename.textContent = filename;
-    this.vpOverallFill.style.width = '0%';
-    this.vpOverallPercent.textContent = '0%';
-    this.vpOverallTime.textContent = '0:00';
-
-    // 全ステップをペンディング状態にリセット
-    this.resetProgressSteps();
-
-    // タイマー開始
-    this.progressStartTime = Date.now();
-    this.stopProgressTimer();
-    this.progressTimerInterval = window.setInterval(() => {
-      this.updateElapsedTime();
-    }, 100);
-
-    // 検証中 (待機中を含む) はキャンセルを押せる (#331)
-    this.setProgressActions('running');
-
+    this.progressView.start(filename);
     this.show();
     this.showLoading();
   }
@@ -1517,241 +1482,37 @@ export class ResultPanel implements ChartPanelView {
    * showLoading が判定の data-* を外す (状態契約: 判定を表示していない間は属性を付けない)。
    */
   showCancelled(filename: string): void {
-    this.stopProgressTimer();
-    this.vpFilename.textContent = filename;
-    this.vpOverallFill.style.width = '0%';
-    this.vpOverallPercent.textContent = '0%';
-    this.vpOverallTime.textContent = '0:00';
-    this.resetProgressSteps();
-    this.setProgressActions('cancelled');
+    this.progressView.cancel(filename);
     this.show();
     this.showLoading();
   }
 
   /**
-   * 進捗ヘッダの見出しと操作ボタンを切り替える。running = 検証中 (キャンセル可)、
-   * cancelled = キャンセル済み (再検証可)、settled = 完了・エラー (どちらも出さない)。
+   * 検証からの進み具合の通知を表示へ写す
    */
-  private setProgressActions(state: 'running' | 'cancelled' | 'settled'): void {
-    const cancelled = state === 'cancelled';
-    this.vpRoot.classList.toggle('vp-cancelled', cancelled);
-    this.vpTitleText.textContent = cancelled ? t('progress.cancelled') : t('progress.verifying');
-    this.vpCancelBtn.hidden = state !== 'running';
-    this.vpRetryBtn.hidden = !cancelled;
+  reportProgress(details: ProgressDetails, overallPercent: number): void {
+    this.progressView.report(details, overallPercent);
   }
 
   /**
    * 進捗タイマーを停止
    */
   stopProgressTimer(): void {
-    if (this.progressTimerInterval !== null) {
-      clearInterval(this.progressTimerInterval);
-      this.progressTimerInterval = null;
-    }
-  }
-
-  /**
-   * 経過時間を更新
-   */
-  private updateElapsedTime(): void {
-    const elapsed = Date.now() - this.progressStartTime;
-    const seconds = Math.floor(elapsed / 1000);
-    const minutes = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    this.vpOverallTime.textContent = `${minutes}:${secs.toString().padStart(2, '0')}`;
-  }
-
-  /**
-   * 全体進捗を更新
-   */
-  updateOverallProgress(percent: number): void {
-    const clampedPercent = Math.max(0, Math.min(100, percent));
-    this.vpOverallFill.style.width = `${clampedPercent}%`;
-    this.vpOverallPercent.textContent = `${Math.round(clampedPercent)}%`;
-  }
-
-  // ステップ状態のキャッシュ（不要な再描画を防止）
-  private stepStatusCache: Map<VerificationStepType, VerificationStepStatus> = new Map();
-
-  /**
-   * ステップの状態を更新（状態が変わった場合のみ再描画）
-   */
-  updateStepStatus(step: VerificationStepType, status: VerificationStepStatus, statusText?: string): void {
-    // 状態が変わっていない場合はスキップ（チカチカ防止）
-    const cachedStatus = this.stepStatusCache.get(step);
-    if (cachedStatus === status && !statusText) {
-      return;
-    }
-    this.stepStatusCache.set(step, status);
-
-    const stepEl = document.getElementById(`vp-step-${step}`);
-    const iconEl = stepEl?.querySelector('.vp-step-icon');
-    const statusEl = document.getElementById(`vp-status-${step}`);
-
-    if (!stepEl || !iconEl) return;
-
-    // data-status属性を設定（CSS用）
-    stepEl.dataset.status = status;
-
-    // アイコンのクラスを更新
-    iconEl.className = `vp-step-icon ${status}`;
-
-    // アイコンを状態に応じて変更
-    const iconMap: Record<VerificationStepStatus, string> = {
-      pending: this.getStepIcon(step),
-      running: 'fa-spinner fa-spin',
-      success: 'fa-check',
-      error: 'fa-times',
-      skipped: 'fa-minus',
-    };
-    iconEl.innerHTML = `<i class="fas ${iconMap[status]}"></i>`;
-
-    // 完了したステップの接続線を更新
-    if (status === 'success') {
-      stepEl.classList.add('completed');
-    } else {
-      stepEl.classList.remove('completed');
-    }
-
-    // ステータステキストを更新
-    if (statusEl && statusText) {
-      statusEl.textContent = statusText;
-    } else if (statusEl) {
-      const defaultStatusText: Record<VerificationStepStatus, string> = {
-        pending: '',
-        running: t('progress.statusRunning'),
-        success: t('progress.statusDone'),
-        error: t('progress.statusError'),
-        skipped: t('progress.statusSkipped'),
-      };
-      statusEl.textContent = defaultStatusText[status];
-    }
-  }
-
-  /**
-   * ステップの進捗バーを更新
-   */
-  updateStepProgress(step: VerificationStepType, percent: number, detail?: string): void {
-    const progressEl = document.getElementById(`vp-progress-${step}`);
-    if (!progressEl) return;
-
-    progressEl.style.display = 'flex';
-
-    const fillEl = progressEl.querySelector('.vp-step-fill') as HTMLElement;
-    const detailEl = progressEl.querySelector('.vp-step-detail') as HTMLElement;
-
-    if (fillEl) {
-      fillEl.style.width = `${Math.max(0, Math.min(100, percent))}%`;
-    }
-
-    if (detailEl && detail) {
-      detailEl.textContent = detail;
-    }
-  }
-
-  /**
-   * 詳細パネルを表示
-   */
-  showProgressDetail(text: string): void {
-    this.vpDetail.style.display = 'block';
-    this.vpDetailText.textContent = text;
-  }
-
-  /**
-   * 詳細パネルを非表示
-   */
-  hideProgressDetail(): void {
-    this.vpDetail.style.display = 'none';
-  }
-
-  /**
-   * ステップのデフォルトアイコンを取得
-   */
-  private getStepIcon(step: VerificationStepType): string {
-    const iconMap: Record<VerificationStepType, string> = {
-      metadata: 'fa-file-circle-check',
-      chain: 'fa-link',
-      sampling: 'fa-layer-group',
-      complete: 'fa-check-double',
-    };
-    return iconMap[step];
-  }
-
-  /**
-   * 全ステップをペンディング状態にリセット
-   */
-  private resetProgressSteps(): void {
-    // ステータスキャッシュをクリア
-    this.stepStatusCache.clear();
-
-    const steps: VerificationStepType[] = ['metadata', 'chain', 'sampling', 'complete'];
-
-    steps.forEach((step) => {
-      const stepEl = document.getElementById(`vp-step-${step}`);
-      const iconEl = stepEl?.querySelector('.vp-step-icon');
-      const statusEl = document.getElementById(`vp-status-${step}`);
-      const progressEl = document.getElementById(`vp-progress-${step}`);
-
-      if (stepEl) {
-        stepEl.dataset.status = 'pending';
-        stepEl.classList.remove('completed');
-        // chainステップはデフォルト非表示（フォールバック時のみ表示）
-        if (step === 'chain') {
-          stepEl.style.display = 'none';
-        }
-      }
-
-      if (iconEl) {
-        iconEl.className = 'vp-step-icon pending';
-        iconEl.innerHTML = `<i class="fas ${this.getStepIcon(step)}"></i>`;
-      }
-
-      if (statusEl) {
-        statusEl.textContent = '';
-      }
-
-      if (progressEl) {
-        progressEl.style.display = 'none';
-        const fillEl = progressEl.querySelector('.vp-step-fill') as HTMLElement;
-        if (fillEl) {
-          fillEl.style.width = '0%';
-        }
-      }
-    });
-
-    this.hideProgressDetail();
-  }
-
-  /**
-   * フォールバック時にchainステップを表示
-   */
-  showFallbackStep(): void {
-    const chainEl = document.getElementById('vp-step-chain');
-    if (chainEl) {
-      chainEl.style.display = '';
-    }
+    this.progressView.stopTimer();
   }
 
   /**
    * 検証完了時の処理
    */
   finishProgress(): void {
-    this.stopProgressTimer();
-    this.setProgressActions('settled');
-    this.updateOverallProgress(100);
-    this.updateStepStatus('complete', 'success', t('progress.statusDone'));
+    this.progressView.finish();
   }
 
   /**
    * 検証エラー時の処理
    */
   errorProgress(step: VerificationStepType, errorMessage?: string): void {
-    this.stopProgressTimer();
-    this.setProgressActions('settled');
-    this.updateStepStatus(step, 'error', t('progress.statusError'));
-    if (errorMessage) {
-      this.showProgressDetail(errorMessage);
-    }
+    this.progressView.fail(step, errorMessage);
   }
 
   // ============================================================================

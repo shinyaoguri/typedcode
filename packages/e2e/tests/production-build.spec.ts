@@ -317,6 +317,28 @@ test('production build: 記録の仕様の dev 限定の上書きが dist に残
   ).toEqual(['typing-proof', 1]);
 });
 
+/**
+ * 本番ビルドは追跡用の console.log / info / debug だけを消し、warn / error は障害の手掛かりとして残す (#1337)。
+ * アプリのログは `[部品名]` で始まるので、その形の呼び出しを dist の全部の JS (Worker のバンドルを含む) から探す
+ * (Monaco などの依存が関数の値として持つ `console.log` は対象にしない)。
+ */
+for (const { app, dist, kept } of [
+  { app: 'editor', dist: EDITOR_DIST, kept: '[Export] Pre-export verification failed' },
+  { app: 'author', dist: AUTHOR_DIST, kept: '[verification] run failed' },
+  { app: 'verify', dist: VERIFY_DIST, kept: '[VerificationQueue] Worker error' },
+]) {
+  test(`production build: ${app} の dist に console.error / warn が残り、console.log / info / debug は残らない (#1337)`, () => {
+    const texts = jsFilesUnder(dist).map((name) => readFileSync(join(dist, name), 'utf8'));
+    const calls = (methods: string) =>
+      texts.flatMap((text) => text.match(new RegExp(`console\\.(?:${methods})\\(\\s*["'\`]\\[[^"'\`]*`, 'g')) ?? []);
+
+    expect(calls('error').filter((call) => call.includes(kept))).not.toEqual([]);
+    expect(calls('warn')).not.toEqual([]);
+    expect(calls('log|info|debug')).toEqual([]);
+    expect(texts.filter((text) => text.includes('[SessionStorage] Database initialized'))).toEqual([]);
+  });
+}
+
 test('production build: author に教材フォルダの dev 限定フックが残っていない', async ({ page }) => {
   // dev フック `__tcTestAuthorWorkspace` (author の main.ts の `import.meta.env.DEV` ガード内の dynamic import。#795) は
   // 任意のハンドルを教材フォルダとして覚えさせられるので、本番に残してはいけない。author は自分の origin の `/` で開く (#858)。

@@ -154,7 +154,8 @@ export class VerificationQueue {
     try {
       proofData = JSON.parse(item.rawData) as ProofFile;
     } catch (error) {
-      console.error('[VerificationQueue] Failed to parse JSON:', error);
+      // JSON.parse の例外は原文 (答案) の断片を文言に含むので、console に渡さない (#1337)
+      console.error(`[VerificationQueue] The proof is not valid JSON (id ${item.id}, ${item.rawData.length} chars)`);
       this.onErrorCallback?.(item.id, `JSON parse error: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }

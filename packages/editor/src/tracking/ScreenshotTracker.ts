@@ -188,7 +188,7 @@ export class ScreenshotTracker {
 
   /**
    * callback を付ける前に始まった共有の開始を、いま 1 回だけ記録する (#978)。起動時の opt-out
-   * (`emitScreenShareOptOutEvent`) と同じく、main.ts の Phase 5.5 (callback を付けた後) で呼ぶ。
+   * (`emitScreenShareOptOutEvent`) と同じく、起動 (`app/initializeApp.ts`) の Phase 5.5 (callback を付けた後) で呼ぶ。
    * その間に共有が止まっていれば記録しない (停止は callback が無いので記録されず、開始だけが残るのを避ける)。
    */
   emitPendingScreenShareStartEvent(): void {

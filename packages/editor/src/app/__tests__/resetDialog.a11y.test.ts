@@ -18,7 +18,7 @@ vi.mock('../../utils/StorageClearHelper.js', () => ({
 vi.mock('../AppHelpers.js', () => ({ showNotification: vi.fn() }));
 
 const { setupResetDialog } = await import('../resetDialog.js');
-const { SettingsDropdown } = await import('../../ui/components/SettingsDropdown.js');
+const { DropdownMenu } = await import('../../ui/components/DropdownMenu.js');
 
 const HTML = `
   <button id="settings-btn" aria-controls="settings-dropdown">settings</button>
@@ -55,12 +55,12 @@ describe('reset dialog a11y', () => {
     examWorkspace: null;
     tabManager: null;
     skipBeforeUnload: boolean;
-    settingsDropdown: InstanceType<typeof SettingsDropdown>;
+    settingsDropdown: InstanceType<typeof DropdownMenu>;
   };
 
   beforeEach(() => {
     document.body.innerHTML = HTML;
-    const settingsDropdown = new SettingsDropdown();
+    const settingsDropdown = new DropdownMenu('SettingsDropdown');
     settingsDropdown.initialize({ buttonId: 'settings-btn', dropdownId: 'settings-dropdown' });
     ctx = {
       mode: 'casual',

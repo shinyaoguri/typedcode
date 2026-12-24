@@ -322,11 +322,12 @@ src/
 │                   #   - セッション開始トークン発行 (handleSessionStart, ADR-0017)
 │                   #   - ヘルスチェック
 │                   #   - CORS ハンドリング
-└── checkpoint.ts   # 署名済みチェックポイント:
-                    #   - /api/checkpoint/sign (handleSignCheckpoint)
-                    #   - /api/checkpoint/public-keys (handlePublicKeys)
-                    #   - 冪等チェック・KV セッション管理
-                    #   - ECDSA-P256 署名鍵のロード
+├── checkpoint.ts   # 署名済みチェックポイント:
+│                   #   - /api/checkpoint/sign (handleSignCheckpoint。段階を順に呼ぶ)
+│                   #   - /api/checkpoint/public-keys (handlePublicKeys)
+│                   #   - KV セッション管理
+│                   #   - ECDSA-P256 署名鍵のロード
+└── signingDecisions.ts # sign の判定のうち KV にも時計にも触れないもの (token の使用可否・冪等・単調性・上限)
 ```
 
 ## 環境変数

@@ -32,6 +32,7 @@ import {
   isScreenshotDatasetLabel,
   type ScreenshotPointData,
 } from './screenshotDatasets.js';
+import { buildPointDatasets, POINT_SERIES_AFTER_SCREENSHOTS, POINT_SERIES_BEFORE_SCREENSHOTS } from './pointSeries.js';
 import { computeTypingSpeedSeries } from './typingSpeedSeries.js';
 import { maxWithFloor } from './maxWithFloor.js';
 
@@ -467,19 +468,31 @@ export class IntegratedChart {
   }
 
   /**
-   * データセットを構築
+   * データセットを構築 (並びは凡例の順)
    */
   private buildDatasets(): ChartDataset[] {
-    if (!this.cache) return [];
+    const cache = this.cache;
+    if (!cache) return [];
 
-    const datasets: ChartDataset[] = [];
+    const isVisible = (eventType: EventType): boolean => this.isVisible(eventType);
+    return [
+      ...this.buildTypingSpeedDataset(cache),
+      ...buildPointDatasets(POINT_SERIES_BEFORE_SCREENSHOTS, cache, isVisible),
+      ...this.buildVisibleScreenshotDatasets(cache),
+      ...buildPointDatasets(POINT_SERIES_AFTER_SCREENSHOTS, cache, isVisible),
+    ];
+  }
 
-    // 1. タイピング速度ライン（contentChangeに関連）
-    if (this.isVisible('contentChange')) {
-      datasets.push({
+  /**
+   * タイピング速度の線（contentChangeに関連）
+   */
+  private buildTypingSpeedDataset(cache: IntegratedChartCache): ChartDataset[] {
+    if (!this.isVisible('contentChange')) return [];
+    return [
+      {
         type: 'line',
         label: t('charts.datasets.typingSpeed'),
-        data: this.cache.typingSpeedData,
+        data: cache.typingSpeedData,
         borderColor: '#667eea',
         backgroundColor: 'rgba(102, 126, 234, 0.1)',
         fill: true,
@@ -488,358 +501,29 @@ export class IntegratedChart {
         order: 3,
         pointRadius: 0,
         pointHoverRadius: 4,
-      });
-    }
+      },
+    ];
+  }
 
-    // 2. Dwell Time散布図（keyUpに関連）
-    if (this.isVisible('keyUp')) {
-      datasets.push({
-        type: 'scatter',
-        label: 'Dwell Time',
-        data: this.cache.keystrokeData.dwell,
-        backgroundColor: 'rgba(102, 126, 234, 0.6)',
-        pointRadius: 2,
-        pointHoverRadius: 4,
-        yAxisID: 'yKeystroke',
-        order: 4,
-      });
-    }
+  /**
+   * スクリーンショットの点（screenshotCaptureに関連。色と形が画像ごとの照合の結果で変わる）
+   */
+  private buildVisibleScreenshotDatasets({ screenshots }: IntegratedChartCache): ChartDataset[] {
+    if (!this.isVisible('screenshotCapture') || screenshots.length === 0) return [];
 
-    // 3. Flight Time散布図（keyDownに関連）
-    if (this.isVisible('keyDown')) {
-      datasets.push({
-        type: 'scatter',
-        label: 'Flight Time',
-        data: this.cache.keystrokeData.flight,
-        backgroundColor: 'rgba(237, 100, 166, 0.6)',
-        pointRadius: 2,
-        pointHoverRadius: 4,
-        yAxisID: 'yKeystroke',
-        order: 4,
-      });
-    }
+    console.log('[IntegratedChart] Building screenshot datasets:', {
+      total: screenshots.length,
+      details: screenshots.map((s) => ({
+        id: s.id,
+        filename: s.filename,
+        verified: s.verified,
+        missing: s.missing,
+        timestamp: s.timestamp,
+        captureType: s.captureType,
+      })),
+    });
 
-    // 4. 外部入力マーカー（externalInputに関連）
-    if (this.isVisible('externalInput') && this.cache.externalInputMarkers.length > 0) {
-      datasets.push({
-        type: 'scatter',
-        label: t('charts.events.externalInput'),
-        data: this.cache.externalInputMarkers.map((m) => ({
-          x: m.timestamp,
-          y: 0,
-        })),
-        backgroundColor: 'rgba(255, 193, 7, 0.8)',
-        pointRadius: 8,
-        pointHoverRadius: 10,
-        pointStyle: 'triangle',
-        yAxisID: 'yEvents',
-        order: 1,
-      });
-    }
-
-    // 4.5. 内部ペーストマーカー（contentChangeに関連）
-    if (this.isVisible('contentChange') && this.cache.internalPasteMarkers.length > 0) {
-      datasets.push({
-        type: 'scatter',
-        label: t('charts.datasets.internalPaste'),
-        data: this.cache.internalPasteMarkers.map((m) => ({
-          x: m.timestamp,
-          y: 0.35, // 外部入力マーカーより上、他のイベントより下に配置
-        })),
-        backgroundColor: '#22c55e', // 緑色（許可されたペースト）
-        borderColor: '#16a34a',
-        borderWidth: 2,
-        pointRadius: 7,
-        pointHoverRadius: 10,
-        pointStyle: 'rectRounded', // 角丸四角で区別
-        yAxisID: 'yTopMarkers',
-        order: 1,
-      });
-    }
-
-    // 5. 人間検証イベント（humanAttestationに関連）
-    if (this.isVisible('humanAttestation') && this.cache.humanAttestationEvents.length > 0) {
-      datasets.push({
-        type: 'scatter',
-        label: t('charts.datasets.humanAttestation'),
-        data: this.cache.humanAttestationEvents.map((m) => ({
-          x: m.timestamp,
-          y: 0.9, // 上部に配置
-        })),
-        backgroundColor: '#8b5cf6', // 紫色
-        borderColor: '#7c3aed',
-        borderWidth: 2,
-        pointRadius: 10,
-        pointHoverRadius: 14,
-        pointStyle: 'star', // 星形で人間検証を強調
-        yAxisID: 'yTopMarkers',
-        order: 0,
-      });
-    }
-
-    // 6. スクリーンショットポイント（screenshotCaptureに関連）
-    if (this.isVisible('screenshotCapture') && this.cache.screenshots.length > 0) {
-      console.log('[IntegratedChart] Building screenshot datasets:', {
-        total: this.cache.screenshots.length,
-        details: this.cache.screenshots.map((s) => ({
-          id: s.id,
-          filename: s.filename,
-          verified: s.verified,
-          missing: s.missing,
-          timestamp: s.timestamp,
-          captureType: s.captureType,
-        })),
-      });
-
-      datasets.push(...buildScreenshotDatasets(this.cache.screenshots));
-    }
-
-    // 7. 認証系イベント（termsAccepted, preExportAttestation）
-    if (this.cache.authEvents && this.cache.authEvents.length > 0) {
-      // termsAccepted
-      const termsEvents = this.cache.authEvents.filter((e) => e.type === 'termsAccepted');
-      if (this.isVisible('termsAccepted') && termsEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.events.termsAccepted'),
-          data: termsEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.75,
-          })),
-          backgroundColor: '#22c55e', // 緑色
-          borderColor: '#16a34a',
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: 'rectRounded',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-
-      // preExportAttestation
-      const preExportEvents = this.cache.authEvents.filter((e) => e.type === 'preExportAttestation');
-      if (this.isVisible('preExportAttestation') && preExportEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.datasets.preExportAttestation'),
-          data: preExportEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.85,
-          })),
-          backgroundColor: '#a855f7', // 紫色
-          borderColor: '#9333ea',
-          borderWidth: 2,
-          pointRadius: 10,
-          pointHoverRadius: 14,
-          pointStyle: 'star',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-    }
-
-    // 8. システムイベント（editorInitialized, networkStatusChange）
-    if (this.cache.systemEvents && this.cache.systemEvents.length > 0) {
-      // editorInitialized
-      const initEvents = this.cache.systemEvents.filter((e) => e.type === 'editorInitialized');
-      if (this.isVisible('editorInitialized') && initEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.events.editorInitialized'),
-          data: initEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.1,
-          })),
-          backgroundColor: '#6b7280', // グレー
-          borderColor: '#4b5563',
-          borderWidth: 2,
-          pointRadius: 6,
-          pointHoverRadius: 10,
-          pointStyle: 'circle',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-
-      // networkStatusChange
-      const networkEvents = this.cache.systemEvents.filter((e) => e.type === 'networkStatusChange');
-      if (this.isVisible('networkStatusChange') && networkEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.datasets.networkStatusChange'),
-          data: networkEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.15,
-          })),
-          backgroundColor: '#0ea5e9', // スカイブルー
-          borderColor: '#0284c7',
-          borderWidth: 2,
-          pointRadius: 6,
-          pointHoverRadius: 10,
-          pointStyle: 'triangle',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-    }
-
-    // 9. 実行イベント（codeExecution, terminalInput）
-    if (this.cache.executionEvents && this.cache.executionEvents.length > 0) {
-      // codeExecution
-      const codeEvents = this.cache.executionEvents.filter((e) => e.type === 'codeExecution');
-      if (this.isVisible('codeExecution') && codeEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.events.codeExecution'),
-          data: codeEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.5,
-          })),
-          backgroundColor: '#f97316', // オレンジ
-          borderColor: '#ea580c',
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: 'triangle',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-
-      // terminalInput
-      const terminalEvents = this.cache.executionEvents.filter((e) => e.type === 'terminalInput');
-      if (this.isVisible('terminalInput') && terminalEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.events.terminalInput'),
-          data: terminalEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.45,
-          })),
-          backgroundColor: '#14b8a6', // ティール
-          borderColor: '#0d9488',
-          borderWidth: 2,
-          pointRadius: 6,
-          pointHoverRadius: 10,
-          pointStyle: 'rect',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-    }
-
-    // 10. キャプチャイベント（screenShareStart/Stop, templateInjection）
-    if (this.cache.captureEvents && this.cache.captureEvents.length > 0) {
-      // screenShareStart
-      const shareStartEvents = this.cache.captureEvents.filter((e) => e.type === 'screenShareStart');
-      if (this.isVisible('screenShareStart') && shareStartEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.events.screenShareStart'),
-          data: shareStartEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.55,
-          })),
-          backgroundColor: '#22c55e', // 緑
-          borderColor: '#16a34a',
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: 'rectRot',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-
-      // screenShareStop
-      const shareStopEvents = this.cache.captureEvents.filter((e) => e.type === 'screenShareStop');
-      if (this.isVisible('screenShareStop') && shareStopEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.events.screenShareStop'),
-          data: shareStopEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.55,
-          })),
-          backgroundColor: '#ef4444', // 赤
-          borderColor: '#dc2626',
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: 'crossRot',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-
-      // templateInjection
-      const templateEvents = this.cache.captureEvents.filter((e) => e.type === 'templateInjection');
-      if (this.isVisible('templateInjection') && templateEvents.length > 0) {
-        datasets.push({
-          type: 'scatter',
-          label: t('charts.events.templateInjection'),
-          data: templateEvents.map((m) => ({
-            x: m.timestamp,
-            y: 0.4,
-          })),
-          backgroundColor: '#f59e0b', // アンバー
-          borderColor: '#d97706',
-          borderWidth: 2,
-          pointRadius: 8,
-          pointHoverRadius: 12,
-          pointStyle: 'rectRounded',
-          yAxisID: 'yTopMarkers',
-          order: 0,
-        });
-      }
-    }
-
-    // 11. ウィンドウリサイズ
-    if (this.isVisible('windowResize') && this.cache.windowResizeEvents && this.cache.windowResizeEvents.length > 0) {
-      datasets.push({
-        type: 'scatter',
-        label: t('charts.events.windowResize'),
-        data: this.cache.windowResizeEvents.map((m) => ({
-          x: m.timestamp,
-          y: 0.2,
-        })),
-        backgroundColor: 'rgba(156, 163, 175, 0.6)', // グレー
-        borderColor: '#9ca3af',
-        borderWidth: 1,
-        pointRadius: 4,
-        pointHoverRadius: 6,
-        pointStyle: 'rect',
-        yAxisID: 'yTopMarkers',
-        order: 1,
-      });
-    }
-
-    // 12. コンテンツスナップショット
-    if (
-      this.isVisible('contentSnapshot') &&
-      this.cache.contentSnapshotEvents &&
-      this.cache.contentSnapshotEvents.length > 0
-    ) {
-      datasets.push({
-        type: 'scatter',
-        label: t('charts.datasets.contentSnapshot'),
-        data: this.cache.contentSnapshotEvents.map((m) => ({
-          x: m.timestamp,
-          y: 0.25,
-        })),
-        backgroundColor: 'rgba(139, 92, 246, 0.6)', // 薄い紫
-        borderColor: '#8b5cf6',
-        borderWidth: 1,
-        pointRadius: 5,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        yAxisID: 'yTopMarkers',
-        order: 1,
-      });
-    }
-
-    return datasets;
+    return buildScreenshotDatasets(screenshots);
   }
 
   /**
