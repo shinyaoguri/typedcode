@@ -1782,8 +1782,8 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `SIGNED_CHECKPOINT_FORMAT_VERSION` | 1 | `version.ts` |
 | `SESSION_TTL_SECONDS` | 2_592_000 (30日) | `workers/src/checkpoint.ts` (`SESSION_TOKEN_MAX_AGE_MS` から決まる) |
 | `RECORD_PROPAGATION_LIMIT_MS` | 3_600_000 (1時間) | `editor/src/services/SignedCheckpointService.ts` (`SESSION_RECORD_MISSING` を、伝播の遅れでなく記録の消失とみなす境目) |
-| `SESSION_TOKEN_MAX_AGE_MS` | 2_592_000_000 (30日) | `shared/src/sessionStartToken.ts` (sessionStartToken の最大有効期間。sign 経路 = `workers/src/checkpoint.ts` だけが検査し、超過は 401 `TOKEN_EXPIRED`。検証器は見ない。#227) |
-| `SESSION_MAX_CHECKPOINTS` | 50000 / (sessionId, tabId) 単位。名前は `SESSION_` だが per-tab。error code `SESSION_LIMIT_EXCEEDED` と合わせて互換のため据え置き | `workers/src/checkpoint.ts` |
+| `SESSION_TOKEN_MAX_AGE_MS` | 2_592_000_000 (30日) | `shared/src/sessionStartToken.ts` (sessionStartToken の最大有効期間。sign 経路 = `workers/src/signingDecisions.ts` だけが検査し、超過は 401 `TOKEN_EXPIRED`。検証器は見ない。#227) |
+| `SESSION_MAX_CHECKPOINTS` | 50000 / (sessionId, tabId) 単位。名前は `SESSION_` だが per-tab。error code `SESSION_LIMIT_EXCEEDED` と合わせて互換のため据え置き | `workers/src/signingDecisions.ts` |
 | `MAX_TABS_PER_SESSION` | 64 | `workers/src/checkpoint.ts` (ADR-0027) |
 | `WORKERS_FETCH_TIMEOUT_MS` | 10_000 | `editor/src/config/timeouts.ts` (Workers への 1 回の fetch の上限。verify-captcha / session/start / checkpoint/sign。超過は既存の失敗経路 = retry・degraded fallback・署名の backoff 再試行に合流。#324) |
 | `PRE_EXPORT_VERIFICATION_BUDGET_MS` | 15_000 | `editor/src/config/timeouts.ts` (best-effort モード = exam / class (assignment は casual と同じくブロックし、`.tcclass` の方針が上書きする) の export 前認証全体の予算。超過は失敗 attestation を記録して ZIP を出す。casual には適用しない。#324) |
