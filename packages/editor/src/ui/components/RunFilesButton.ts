@@ -2,7 +2,7 @@
  * RunFilesButton - ターミナルの見出しの「ファイル」ボタン (#705 / ADR-0715)
  *
  * 入力の数と最後の実行の生成物の数を出し、押すと両方を扱うダイアログ (`RunFilesDialog`) を開く。
- * `index.html` では `hidden` で、main.ts がこれを作ったときだけ出る。
+ * `index.html` では `hidden` で、`app/codeExecution.ts` がこれを作ったときだけ出る。
  *
  * - 自由利用 (`ModeCapabilities.runFiles`。`RunFiles`): 入力は利用者が足したファイル。いつも出し、どの言語のタブでも
  *   押せる (生成物を取り出せるように)
