@@ -1,0 +1,545 @@
+[
+  {
+    "type": "line",
+    "label": "charts.datasets.typingSpeed",
+    "data": [
+      {
+        "x": 0,
+        "y": 0.4
+      },
+      {
+        "x": 1000,
+        "y": 0.4
+      },
+      {
+        "x": 2000,
+        "y": 0.4
+      },
+      {
+        "x": 3000,
+        "y": 0.4
+      },
+      {
+        "x": 4000,
+        "y": 0.4
+      },
+      {
+        "x": 5000,
+        "y": 0.8
+      },
+      {
+        "x": 6000,
+        "y": 0.4
+      },
+      {
+        "x": 7000,
+        "y": 0.4
+      },
+      {
+        "x": 8000,
+        "y": 0.4
+      },
+      {
+        "x": 9000,
+        "y": 0.4
+      }
+    ],
+    "borderColor": "#667eea",
+    "backgroundColor": "rgba(102, 126, 234, 0.1)",
+    "fill": true,
+    "tension": 0.4,
+    "yAxisID": "ySpeed",
+    "order": 3,
+    "pointRadius": 0,
+    "pointHoverRadius": 4
+  },
+  {
+    "type": "scatter",
+    "label": "Dwell Time",
+    "data": [
+      {
+        "x": 1040,
+        "y": 88,
+        "key": "a",
+        "eventIndex": 8
+      },
+      {
+        "x": 5720,
+        "y": 124,
+        "key": "a",
+        "eventIndex": 44
+      }
+    ],
+    "backgroundColor": "rgba(102, 126, 234, 0.6)",
+    "pointRadius": 2,
+    "pointHoverRadius": 4,
+    "yAxisID": "yKeystroke",
+    "order": 4
+  },
+  {
+    "type": "scatter",
+    "label": "Flight Time",
+    "data": [
+      {
+        "x": 910,
+        "y": 127,
+        "key": "b",
+        "eventIndex": 7
+      },
+      {
+        "x": 5590,
+        "y": 163,
+        "key": "b",
+        "eventIndex": 43
+      }
+    ],
+    "backgroundColor": "rgba(237, 100, 166, 0.6)",
+    "pointRadius": 2,
+    "pointHoverRadius": 4,
+    "yAxisID": "yKeystroke",
+    "order": 4
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.externalInput",
+    "data": [
+      {
+        "x": 9360,
+        "y": 0
+      },
+      {
+        "x": 9490,
+        "y": 0
+      }
+    ],
+    "backgroundColor": "rgba(255, 193, 7, 0.8)",
+    "pointRadius": 8,
+    "pointHoverRadius": 10,
+    "pointStyle": "triangle",
+    "yAxisID": "yEvents",
+    "order": 1
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.internalPaste",
+    "data": [
+      {
+        "x": 9620,
+        "y": 0.35
+      }
+    ],
+    "backgroundColor": "#22c55e",
+    "borderColor": "#16a34a",
+    "borderWidth": 2,
+    "pointRadius": 7,
+    "pointHoverRadius": 10,
+    "pointStyle": "rectRounded",
+    "yAxisID": "yTopMarkers",
+    "order": 1
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.humanAttestation",
+    "data": [
+      {
+        "x": 3120,
+        "y": 0.9
+      },
+      {
+        "x": 7800,
+        "y": 0.9
+      }
+    ],
+    "backgroundColor": "#8b5cf6",
+    "borderColor": "#7c3aed",
+    "borderWidth": 2,
+    "pointRadius": 10,
+    "pointHoverRadius": 14,
+    "pointStyle": "star",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.periodicCapture",
+    "data": [
+      {
+        "x": 100,
+        "y": 0.6,
+        "screenshot": {
+          "id": "s1",
+          "captureType": "periodic",
+          "timestamp": 100,
+          "verified": true
+        }
+      },
+      {
+        "x": 600,
+        "y": 0.6,
+        "screenshot": {
+          "id": "s6",
+          "captureType": "periodic",
+          "timestamp": 600,
+          "verified": false,
+          "missing": true
+        }
+      },
+      {
+        "x": 700,
+        "y": 0.6,
+        "screenshot": {
+          "id": "s7",
+          "captureType": "periodic",
+          "timestamp": 700,
+          "verified": false
+        }
+      }
+    ],
+    "backgroundColor": ["#3b82f6", "rgba(239, 68, 68, 0.3)", "rgba(251, 191, 36, 0.5)"],
+    "borderColor": ["#2563eb", "#ef4444", "#f59e0b"],
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": ["circle", "crossRot", "triangle"],
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.focusLostCapture",
+    "data": [
+      {
+        "x": 200,
+        "y": 0.3,
+        "screenshot": {
+          "id": "s2",
+          "captureType": "focusLost",
+          "timestamp": 200,
+          "verified": true
+        }
+      }
+    ],
+    "backgroundColor": ["#f59e0b"],
+    "borderColor": ["#d97706"],
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": ["rectRot"],
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.focusRegainedCapture",
+    "data": [
+      {
+        "x": 300,
+        "y": 0.1,
+        "screenshot": {
+          "id": "s3",
+          "captureType": "focusRegained",
+          "timestamp": 300,
+          "verified": true
+        }
+      }
+    ],
+    "backgroundColor": ["#14b8a6"],
+    "borderColor": ["#0d9488"],
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": ["rectRounded"],
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.manualCapture",
+    "data": [
+      {
+        "x": 400,
+        "y": 0.9,
+        "screenshot": {
+          "id": "s4",
+          "captureType": "manual",
+          "timestamp": 400,
+          "verified": true
+        }
+      }
+    ],
+    "backgroundColor": ["#10b981"],
+    "borderColor": ["#059669"],
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": ["rect"],
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.otherCapture",
+    "data": [
+      {
+        "x": 500,
+        "y": 0.75,
+        "screenshot": {
+          "id": "s5",
+          "captureType": "someFutureKind",
+          "timestamp": 500,
+          "verified": true
+        }
+      }
+    ],
+    "backgroundColor": ["#64748b"],
+    "borderColor": ["#475569"],
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": ["star"],
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.termsAccepted",
+    "data": [
+      {
+        "x": 3380,
+        "y": 0.75
+      },
+      {
+        "x": 8060,
+        "y": 0.75
+      }
+    ],
+    "backgroundColor": "#22c55e",
+    "borderColor": "#16a34a",
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": "rectRounded",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.preExportAttestation",
+    "data": [
+      {
+        "x": 3250,
+        "y": 0.85
+      },
+      {
+        "x": 7930,
+        "y": 0.85
+      }
+    ],
+    "backgroundColor": "#a855f7",
+    "borderColor": "#9333ea",
+    "borderWidth": 2,
+    "pointRadius": 10,
+    "pointHoverRadius": 14,
+    "pointStyle": "star",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.editorInitialized",
+    "data": [
+      {
+        "x": 1820,
+        "y": 0.1
+      },
+      {
+        "x": 6500,
+        "y": 0.1
+      }
+    ],
+    "backgroundColor": "#6b7280",
+    "borderColor": "#4b5563",
+    "borderWidth": 2,
+    "pointRadius": 6,
+    "pointHoverRadius": 10,
+    "pointStyle": "circle",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.networkStatusChange",
+    "data": [
+      {
+        "x": 1950,
+        "y": 0.15
+      },
+      {
+        "x": 6630,
+        "y": 0.15
+      }
+    ],
+    "backgroundColor": "#0ea5e9",
+    "borderColor": "#0284c7",
+    "borderWidth": 2,
+    "pointRadius": 6,
+    "pointHoverRadius": 10,
+    "pointStyle": "triangle",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.codeExecution",
+    "data": [
+      {
+        "x": 3510,
+        "y": 0.5
+      },
+      {
+        "x": 8190,
+        "y": 0.5
+      }
+    ],
+    "backgroundColor": "#f97316",
+    "borderColor": "#ea580c",
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": "triangle",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.terminalInput",
+    "data": [
+      {
+        "x": 3640,
+        "y": 0.45
+      },
+      {
+        "x": 8320,
+        "y": 0.45
+      }
+    ],
+    "backgroundColor": "#14b8a6",
+    "borderColor": "#0d9488",
+    "borderWidth": 2,
+    "pointRadius": 6,
+    "pointHoverRadius": 10,
+    "pointStyle": "rect",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.screenShareStart",
+    "data": [
+      {
+        "x": 4030,
+        "y": 0.55
+      },
+      {
+        "x": 8710,
+        "y": 0.55
+      }
+    ],
+    "backgroundColor": "#22c55e",
+    "borderColor": "#16a34a",
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": "rectRot",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.screenShareStop",
+    "data": [
+      {
+        "x": 4160,
+        "y": 0.55
+      },
+      {
+        "x": 8840,
+        "y": 0.55
+      }
+    ],
+    "backgroundColor": "#ef4444",
+    "borderColor": "#dc2626",
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": "crossRot",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.templateInjection",
+    "data": [
+      {
+        "x": 4420,
+        "y": 0.4
+      },
+      {
+        "x": 9100,
+        "y": 0.4
+      }
+    ],
+    "backgroundColor": "#f59e0b",
+    "borderColor": "#d97706",
+    "borderWidth": 2,
+    "pointRadius": 8,
+    "pointHoverRadius": 12,
+    "pointStyle": "rectRounded",
+    "yAxisID": "yTopMarkers",
+    "order": 0
+  },
+  {
+    "type": "scatter",
+    "label": "charts.events.windowResize",
+    "data": [
+      {
+        "x": 1560,
+        "y": 0.2
+      },
+      {
+        "x": 6240,
+        "y": 0.2
+      }
+    ],
+    "backgroundColor": "rgba(156, 163, 175, 0.6)",
+    "borderColor": "#9ca3af",
+    "borderWidth": 1,
+    "pointRadius": 4,
+    "pointHoverRadius": 6,
+    "pointStyle": "rect",
+    "yAxisID": "yTopMarkers",
+    "order": 1
+  },
+  {
+    "type": "scatter",
+    "label": "charts.datasets.contentSnapshot",
+    "data": [
+      {
+        "x": 130,
+        "y": 0.25
+      },
+      {
+        "x": 4810,
+        "y": 0.25
+      }
+    ],
+    "backgroundColor": "rgba(139, 92, 246, 0.6)",
+    "borderColor": "#8b5cf6",
+    "borderWidth": 1,
+    "pointRadius": 5,
+    "pointHoverRadius": 8,
+    "pointStyle": "circle",
+    "yAxisID": "yTopMarkers",
+    "order": 1
+  }
+]
