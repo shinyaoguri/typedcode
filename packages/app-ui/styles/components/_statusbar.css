@@ -201,8 +201,3 @@
 .runtime-state-indicator.not-ready {
   color: var(--runtime-not-ready-fg);
 }
-
-/* #1390 の動作確認用の一時的な変更。マージ前に戻す */
-.statusbar {
-  border-top: 3px solid #e91e63;
-}
