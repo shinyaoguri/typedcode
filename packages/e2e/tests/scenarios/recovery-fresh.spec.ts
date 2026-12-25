@@ -1,6 +1,8 @@
-import { test, expect, type BrowserContext } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import {
+  CASUAL_SESSION_DB,
   EditorApp,
+  NEUTRAL_PATH,
   type ProofCheckpoint,
   listProofEntries,
   readAllProofEvents,
@@ -19,9 +21,38 @@ import { waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
  * 「再開」側は close-tab-recovery.spec.ts が持つ。
  */
 
-/** 前のセッションで打鍵し、export してから (署名付き checkpoint を作る) ブラウザタブを閉じる */
+/** session DB に保存済みの、タブのイベントの種類 (記録順) */
+function storedEventTypes(page: Page, tabId: string): Promise<string[]> {
+  return page.evaluate(
+    ({ dbName, tabId }) =>
+      new Promise<string[]>((resolve, reject) => {
+        const open = indexedDB.open(dbName);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const req = db.transaction(['events'], 'readonly').objectStore('events').index('tabId').getAll(tabId);
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            db.close();
+            const rows = req.result as Array<{ eventIndex: number; eventData: { type: string } }>;
+            resolve(rows.sort((a, b) => a.eventIndex - b.eventIndex).map(({ eventData }) => eventData.type));
+          };
+        };
+      }),
+    { dbName: CASUAL_SESSION_DB, tabId }
+  );
+}
+
+/**
+ * 前のセッションで打鍵し、export してから (署名付き checkpoint を作る) ブラウザタブを閉じる。
+ *
+ * 閉じると `visibilityChange` (hidden) が記録される。PoSW の無い typing-proof@2 では、その保存がページの終了に間に合う
+ * ことも間に合わないこともあるので、`totalEvents` は閉じる前の画面の値ではなく、閉じた後に保存されている件数を返す。
+ * 増えてよいのはこのイベントだけで、閉じる前に見えていた分が欠けていないことも確かめる。
+ */
 async function leavePreviousSession(
-  page: EditorApp['page']
+  page: Page,
+  context: BrowserContext
 ): Promise<{ id: string; content: string; totalEvents: number }> {
   const app = new EditorApp(page);
   await app.openCasualFresh();
@@ -34,7 +65,17 @@ async function leavePreviousSession(
   await app.waitForSynced();
   const tab = (await app.snapshot()).tabs[0]!;
   await page.close();
-  return { id: tab.id, content: tab.content, totalEvents: tab.totalEvents };
+
+  // エディタを起動しない同じ origin のページから読む
+  const neutral = await context.newPage();
+  await neutral.goto(NEUTRAL_PATH);
+  const stored = await storedEventTypes(neutral, tab.id);
+  await neutral.close();
+  expect(stored.length, 'every event shown before closing is stored').toBeGreaterThanOrEqual(tab.totalEvents);
+  expect(['', 'visibilityChange'], 'only leaving the page adds an event').toContain(
+    stored.slice(tab.totalEvents).join()
+  );
+  return { id: tab.id, content: tab.content, totalEvents: stored.length };
 }
 
 /** 再訪して復旧ダイアログの「新規」→ 2 段目の `choice` を選ぶ */
@@ -75,7 +116,7 @@ test('復旧ダイアログで新規 → 完全に削除するを選ぶと、前
   page,
   context,
 }) => {
-  const old = await leavePreviousSession(page);
+  const old = await leavePreviousSession(page, context);
   const app2 = await revisitAndStartFresh(context, 'fresh-delete');
   await expectFreshTabs(app2, old.id);
 
@@ -100,7 +141,7 @@ test('復旧ダイアログで新規 → 前のファイルを残すを選ぶと
   page,
   context,
 }) => {
-  const old = await leavePreviousSession(page);
+  const old = await leavePreviousSession(page, context);
   const app2 = await revisitAndStartFresh(context, 'fresh-keep');
   await expectFreshTabs(app2, old.id);
 

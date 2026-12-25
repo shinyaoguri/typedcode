@@ -155,7 +155,7 @@ test('切り替えより前の legacy のタブは、上書きの無い editor �
     const text = await readZipEntryText(zipPath, readme);
     expect(text, readme).toMatch(/_proof\.json` \(legacy 1\.2\.0\)/);
     expect(text, readme).toMatch(/_proof\.json` \(typing-proof@2\)/);
-    expect(text, readme).toMatch(/\| (PoSW Iterations|PoSW 反復回数) \| 10,000 \(legacy 1\.2\.0\) \|/);
+    expect(text, readme).toMatch(/\| (PoSW Iterations|PoSW反復回数) \| 10,000 \(legacy 1\.2\.0\) \|/);
   }
 });
 
