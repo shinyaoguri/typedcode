@@ -13,6 +13,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * 撮影の行のプレビューの開閉 (`data-expanded`) も、描き直しの後に保たれていることを見る。
  *
  * 画面共有 (共有開始の撮影で撮影の行ができる) と改行を混ぜた打鍵の後、`.log-content` が溢れたうえで末尾まで流れていることを見る。
+ * 署名を受け取った記録 (`checkpointReceived`) は EventRecorder を通らず、いつ届くかが通信で決まる。操作が無い間に届いても、
+ * 開いているログの行になる (#1386)。
+ *
  * 撮影の行を押すと `data-expanded` が `true` になって画像が読み込まれ、もう一度押すと `false`。export は verify-cli (fast) を通る。
  */
 
@@ -98,4 +101,28 @@ test('操作ログは開く・表示中のタブ切り替え・復帰・閉じ�
   const zipPath = await app.exportAllTabs();
   const result = runVerifyCli(zipPath, ['--mode', 'fast']);
   expect(result.passed, result.stdout + result.stderr).toBe(true);
+});
+
+test('開いている操作ログは、操作の無い間に届いた署名の受領の記録も、描き直しを待たずに行にする (#1386)', async ({
+  page,
+}) => {
+  // 最初の checkpoint の署名の応答を、ログを開いて操作を止めるまで止めておく
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/checkpoint/sign', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await typeManyLines(app, 'a');
+  await page.locator('#toggle-log-btn').click();
+  await expectLogShowsTail(page, 'ログを開いた');
+  const before = await app.eventCount();
+
+  release();
+  await expect.poll(() => app.eventCount(), { message: '署名の受領が記録されない' }).toBeGreaterThan(before);
+  await expectLogShowsTail(page, '署名の受領が記録された');
 });

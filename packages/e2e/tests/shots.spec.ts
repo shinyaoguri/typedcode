@@ -1230,7 +1230,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // spec と同じく、コメント 1 行を足して検証の時間を稼ぐ。
   test('検証 Web の検証中とキャンセル後の画面を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
-    await app.openCasualFresh();
+    // 既定の typing-proof@2 は PoSW が無く full でも一瞬で終わる。typing-proof@1 (1,000 反復) も、キャンセルの前に 5 枚
+    // 撮る間に終わることがあるので、反復の多い legacy (10,000 反復) の proof を作る (#1386)
+    await page.goto('/casual?tcProofSpec=legacy');
+    await app.waitReady();
     await app.typeCode(`// padding line for a slower full verification\n${CODE}`);
     const zipPath = await app.exportAllTabs();
     const first = await writeZipVariant(zipPath, { renameProof: 'first', outName: 'first.zip' });

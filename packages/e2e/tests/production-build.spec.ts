@@ -302,7 +302,7 @@ test('production build: C / C++ の Worker のパスを、/ の HTML から chun
 
 /**
  * 記録の仕様の dev 限定の上書き (#935) は本番に残さない。上書きの名前 (URL のクエリと localStorage のキー) は
- * `import.meta.env.DEV` のガードごと dist から消え、legacy を書いても本番は既定の typing-proof@1 で記録する (#937)。
+ * `import.meta.env.DEV` のガードごと dist から消え、legacy を書いても本番は既定の typing-proof@2 で記録する (#1386)。
  */
 test('production build: 記録の仕様の dev 限定の上書きが dist に残らず、legacy に戻せない (#935 / #937)', async ({
   page,
@@ -325,8 +325,8 @@ test('production build: 記録の仕様の dev 限定の上書きが dist に残
   const proof = await readProofJson(await app.exportAllTabs());
   expect(
     [proof.kind, proof.specVersion],
-    '本番では localStorage に legacy を書いても既定の typing-proof@1 の proof (legacy は kind を持たない)'
-  ).toEqual(['typing-proof', 1]);
+    '本番では localStorage に legacy を書いても既定の typing-proof@2 の proof (legacy は kind を持たない)'
+  ).toEqual(['typing-proof', 2]);
 });
 
 /**

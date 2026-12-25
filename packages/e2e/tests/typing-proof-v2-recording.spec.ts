@@ -7,16 +7,17 @@ import type { ProofCheckpoint } from './helpers/app.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 
 /**
- * #1175: dev の上書き (`?tcProofSpec=typing-proof@2`) で作ったタブを、typing-proof@2 で記録・署名・復元・export する。
+ * #1175 / #1386: editor の新しいタブは typing-proof@2 で記録・署名・復元・export する (#1386 で既定を typing-proof@1 から
+ * 切り替えた)。
  *
- * 1. 打鍵・内部ペースト・言語の切り替えを経た export が verify-cli で検証を通り、時刻の証拠 (temporal) が `anchored` になる
+ * 1. 既定の /casual (dev の上書きなし) で、打鍵・内部ペースト・言語の切り替えを経た export が verify-cli で検証を通り、
+ *    時刻の証拠 (temporal) が `anchored` になる
  *    - どのイベントも `posw` を持たず、PoSW の Worker も起動しない。`contentChange` はどれも `edit` を持つ
  *    - 最初のイベントに署名済みの cp がある (typing-proof@1 と legacy は 100 イベント目から)
- * 2. 上書きの無い editor で開き直して復元しても typing-proof@2 のまま続き、`edit.group` は前の番号と重ならない。新しい
- *    タブは既定の typing-proof@1 になり (上書きは残らない)、混ざった ZIP がどちらも verify-cli で通る
+ * 2. 切り替えより前の typing-proof@1 のタブ (dev の上書き `?tcProofSpec=typing-proof@1` で作る) は、上書きの無い editor で
+ *    復元しても typing-proof@1 のまま続き、新しいタブは typing-proof@2 になる。もう一度復元すると、typing-proof@2 のタブの
+ *    `edit.group` は前の番号と重ならない。混ざった ZIP がどちらも verify-cli で通る
  */
-
-const V2_ENTRY = '/casual?tcProofSpec=typing-proof@2';
 
 interface RecordedProof {
   kind?: unknown;
@@ -59,14 +60,13 @@ async function readProofsByVersion(zipPath: string): Promise<Map<unknown, Record
 const editGroups = (events: RecordedProof['proof']['events']): number[] =>
   events.filter((event) => event.type === 'contentChange').map((event) => event.edit?.group ?? -1);
 
-test('typing-proof@2 のタブ: 打鍵・内部ペースト・言語の切り替えを経た export が、PoSW 無しで verify-cli を通り anchored になる', async ({
+test('既定の /casual: typing-proof@2 で、打鍵・内部ペースト・言語の切り替えを経た export が、PoSW 無しで verify-cli を通り anchored になる', async ({
   page,
 }) => {
   const recordingErrors = collectRecordingErrors(page);
   const poswWorkers = collectPoswWorkers(page);
   const app = new EditorApp(page);
-  await page.goto(V2_ENTRY);
-  await app.waitReady();
+  await app.openCasualFresh();
   expect((await app.snapshot()).tabs.map((t) => t.proofSpec)).toEqual(['typing-proof@2']);
 
   await app.typeCode('int a = 1;\n');
@@ -112,44 +112,45 @@ test('typing-proof@2 のタブ: 打鍵・内部ペースト・言語の切り替
   }
 });
 
-test('typing-proof@2 のタブは上書きの無い editor で復元しても続き、edit の番号が重ならず、新しいタブは typing-proof@1 になる', async ({
+test('切り替えより前の typing-proof@1 のタブは復元しても同じ仕様で続き、新しいタブは typing-proof@2 になって、復元しても edit の番号が重ならない', async ({
   page,
 }) => {
   const recordingErrors = collectRecordingErrors(page);
   const poswWorkers = collectPoswWorkers(page);
-  /** session/start と sign に申告した仕様 */
-  const declaredSpecs: Array<[string, unknown]> = [];
+  const app = new EditorApp(page);
+  await page.goto('/casual?tcProofSpec=typing-proof@1');
+  await app.waitReady();
+  await app.typeCode('int a = 1;\n');
+  // Worker を見つける仕掛けが効いていること (1 本目のテストの「起動しない」の正の対照)
+  expect(poswWorkers.length, 'the typing-proof@1 tab starts a PoSW worker').toBeGreaterThan(0);
+
+  await app.reloadAndResume({ url: '/casual' });
+  await app.typeCode('int b = 2;\n');
+  await app.waitForSynced();
+
+  /** 新しいタブを作ってから session/start と sign に申告した仕様 */
+  const declaredSpecs: unknown[] = [];
   page.on('request', (request) => {
     const { pathname } = new URL(request.url());
     if (request.method() !== 'POST' || !['/api/session/start', '/api/checkpoint/sign'].includes(pathname)) return;
-    declaredSpecs.push([pathname, (request.postDataJSON() as { proofSpec?: unknown } | null)?.proofSpec]);
+    declaredSpecs.push((request.postDataJSON() as { proofSpec?: unknown } | null)?.proofSpec);
   });
-  const app = new EditorApp(page);
-  await page.goto(V2_ENTRY);
-  await app.waitReady();
-  await app.typeCode('int a = 1;\n');
-  await app.waitForSynced();
-  const eventsBeforeReload = (await app.snapshot()).tabs[0]!.totalEvents;
-
-  await app.reloadAndResume({ url: '/casual' });
-  expect(
-    (await app.snapshot()).tabs.map((t) => t.proofSpec),
-    'the restored tab keeps its spec'
-  ).toEqual(['typing-proof@2']);
-  await app.typeCode('int b = 2;\n');
-  await app.waitForSynced();
-  expect(poswWorkers, 'PoSW workers of the typing-proof@2 tab').toEqual([]);
-  expect(new Set(declaredSpecs.map(([, spec]) => spec))).toEqual(new Set(['typing-proof@2']));
-
   await app.addTab();
   await app.typeCode('int c = 3;\n');
   await app.waitForSynced();
-  expect(
-    (await app.snapshot()).tabs.map((t) => t.proofSpec),
-    'a new tab uses the default spec'
-  ).toEqual(['typing-proof@2', 'typing-proof@1']);
-  // Worker を見つける仕掛けが効いていること (正の対照)
-  expect(poswWorkers.length, 'the typing-proof@1 tab starts a PoSW worker').toBeGreaterThan(0);
+  const specs = async () => (await app.snapshot()).tabs.map((t) => t.proofSpec);
+  expect(await specs(), 'the restored tab keeps its spec and a new tab uses the default').toEqual([
+    'typing-proof@1',
+    'typing-proof@2',
+  ]);
+  expect(declaredSpecs, 'the new tab declares its spec').toContain('typing-proof@2');
+  const eventsBeforeReload = (await app.snapshot()).tabs[1]!.totalEvents;
+
+  await app.reloadAndResume();
+  expect(await specs(), 'both tabs keep their specs').toEqual(['typing-proof@1', 'typing-proof@2']);
+  await app.switchToTab((await app.tabs())[1]!.id);
+  await app.typeCode('int d = 4;\n');
+  await app.waitForSynced();
 
   const zipPath = await app.exportAllTabs();
   const { passed, stdout, stderr, verdicts } = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);

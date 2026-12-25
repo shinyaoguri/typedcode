@@ -240,7 +240,7 @@ async function expectAcceptedByCliAndWeb(page: Page, zipPath: string): Promise<v
   for (const name of names) {
     const verdict = await web.readVerdict(name);
     expect(verdict.status, JSON.stringify(verdict)).not.toBe('error');
-    expect(verdict.integrity, JSON.stringify(verdict)).toBe('partial');
+    expect(verdict.integrity, JSON.stringify(verdict)).toBe('proven');
     const imageErrors = (await web.trustIssues()).filter(
       (issue) => issue.component === 'screenshots' && issue.severity === 'error'
     );

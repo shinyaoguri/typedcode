@@ -2,7 +2,7 @@
 /**
  * 既定の editor は legacy の `.tcexam` を開かない (#937 / #916 の決定 3)。
  *
- * - 既定 (新しいタブが typing-proof@1) では、legacy の `.tcexam` を読んだ時点で拒み、`data-reason="legacy-format"` と
+ * - 既定 (新しいタブが typing-proof@2) では、legacy の `.tcexam` を読んだ時点で拒み、`data-reason="legacy-format"` と
  *   「作問画面で書き出し直す」の文言を出す。新しく legacy で記録させないため
  * - dev で legacy に上書きした editor (legacy の e2e) だけが、切り替え前と同じに開く
  */

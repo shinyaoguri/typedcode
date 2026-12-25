@@ -35,13 +35,13 @@ test('verify Web の判定が同じ ZIP に対する verify-cli の判定と一�
   // CLI と一致するだけでなく、値そのものも期待どおり (両方が同じ向きに壊れても緑にしない)。
   for (const v of verdicts) {
     expect(v.status, JSON.stringify(v)).not.toBe('error');
-    expect(v.integrity, 'fast は PoSW を再計算しないので partial (#214)').toBe('partial');
+    expect(v.integrity, 'PoSW の無い typing-proof@2 は fast でも整合性をすべて検証する').toBe('proven');
     expect(v.pureTyping, '打鍵だけのセッション').toBe('true');
     expect(v.level).not.toBe('failed');
   }
-  // 既定の proof は typing-proof@1 (#937): 「仕様と言語の履歴」カードに、CLI の `--result-json` と同じ仕様・同じ履歴が出る
+  // 既定の proof は typing-proof@2 (#1386): 「仕様と言語の履歴」カードに、CLI の `--result-json` と同じ仕様・同じ履歴が出る
   const specInfo = await web.specInfo();
-  expect(specInfo.spec).toBe('typing-proof@1');
+  expect(specInfo.spec).toBe('typing-proof@2');
   expect(specInfo.languageHistory.map((h) => h.language)).toEqual(['c']);
   expect(cli.verdicts[0]!.spec).toBe(specInfo.spec);
   expect(cli.verdicts[0]!.languageHistory).toEqual(specInfo.languageHistory);
@@ -87,7 +87,7 @@ async function expectTamperedZipRejected(page: Page, { legacy }: { legacy: boole
 test('検証規則を持たない version の proof は、verify Web も verify-cli も「対応していない版」として拒否し、改ざんとは扱わない (#995)', async ({
   page,
 }) => {
-  // version を持つのは legacy 1.2.0 の proof だけ (typing-proof@1 の識別子 kind / specVersion は束縛される。#810)
+  // version を持つのは legacy 1.2.0 の proof だけ (typing-proof@1 以降の識別子 kind / specVersion は束縛される。#810)
   const zipPath = await typeAndExport(new EditorApp(page), { legacy: true });
   const web = new VerifyWebApp(page);
   // 1.0.0 / 1.1.0 は当時の規則を固定できていない旧版、2.0.0 は未知の新版、0.1.0 は下限未満だった旧版 (#223)。

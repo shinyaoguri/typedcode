@@ -142,7 +142,7 @@ describe('TabManager onTabCreated (#405)', () => {
     vi.unstubAllGlobals();
   });
 
-  // 既定 (typing-proof@1) のタブは #0 の直後に言語の決定 (languageSet) を記録してから通知する (#937)
+  // 既定 (typing-proof@2) のタブは #0 の直後に言語の決定 (languageSet) を記録してから通知する (#937)
   it('calls onTabCreated once from createTab, after #0 humanAttestation is on the chain', async () => {
     const { tabManager, created } = await setup();
 

@@ -199,16 +199,16 @@ describe('TabManager createTab with a verification budget (#375)', () => {
     const { tabManager } = await setup();
     const auth = budgetExceeded();
     ui.performVerificationWithUI.mockResolvedValue(auth.result);
-    const initializeV1 = vi.spyOn(TypingProof.prototype, 'initializeV1');
+    const initializeV2 = vi.spyOn(TypingProof.prototype, 'initializeV2');
 
     const tab = await tabManager.createTab('a.c', 'c', '');
     auth.deliver(lateToken);
     await flushMicrotasks();
 
-    // 既定 (typing-proof@1。#937) のタブは anchor なし (none) で root を確定し、遅れた token を root に焼かない
-    expect(initializeV1).toHaveBeenCalledTimes(1);
-    expect(initializeV1.mock.calls[0]?.[0]).toMatchObject({ anchor: { type: 'none' } });
-    expect(tab?.typingProof.getTypingProofV1Context()?.anchor.type).toBe('none');
+    // 既定 (typing-proof@2。#1386) のタブは anchor なし (none) で root を確定し、遅れた token を root に焼かない
+    expect(initializeV2).toHaveBeenCalledTimes(1);
+    expect(initializeV2.mock.calls[0]?.[0]).toMatchObject({ anchor: { type: 'none' } });
+    expect(tab?.typingProof.getTypingProofV2Context()?.anchor.type).toBe('none');
     expect(tab?.typingProof.sessionStartToken).toBeNull();
     expect(tab?.verificationState).toBe('failed');
     expect(tab?.typingProof.events[0]?.type).toBe('humanAttestation');
@@ -225,6 +225,7 @@ describe('TabManager createTab with a verification budget (#375)', () => {
     expect(signing.services).toHaveLength(2);
     expect(internals.findSigningToken()).toBeNull();
 
+    for (const service of signing.services) service.retryPendingSignatures.mockClear();
     second.deliver(lateToken);
     await flushMicrotasks();
 
@@ -240,10 +241,13 @@ describe('TabManager createTab with a verification budget (#375)', () => {
     ui.performVerificationWithUI.mockResolvedValue(auth.result);
 
     await tabManager.createTab('a.c', 'c', '');
+    // typing-proof@2 は最初のイベントの cp を、タブができたときに 1 回送る (#1175)。その後に増えないことを見る
+    const retries = signing.services[0]!.retryPendingSignatures;
+    retries.mockClear();
     auth.deliver(null);
     await flushMicrotasks();
 
     expect(internals.findSigningToken()).toBeNull();
-    expect(signing.services[0]?.retryPendingSignatures).not.toHaveBeenCalled();
+    expect(retries).not.toHaveBeenCalled();
   });
 });

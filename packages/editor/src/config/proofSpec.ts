@@ -3,22 +3,23 @@
  *
  * - **タブの仕様は作成時に決め、変えない**。決めた値は `StoredTabData.spec` / 状態の保存に載り、復元はそれに従う
  *   (項目の無い旧い行は legacy)。ここで決めるのは「これから作るタブ」の仕様だけ
- * - 既定は typing-proof@1 (`DEFAULT_TAB_PROOF_SPEC`。#916 の D5 = #937 で legacy から切り替えた)
- * - **本番で切り替えられるフラグは作らない**。仕様の上書き (legacy と typing-proof@2 の e2e に使う) は dev ビルドでだけ効かせる
+ * - 既定は typing-proof@2 (`DEFAULT_TAB_PROOF_SPEC`。#1386 で typing-proof@1 から切り替えた。根拠は ADR-0069 の決定 8)
+ * - **本番で切り替えられるフラグは作らない**。仕様の上書き (legacy と typing-proof@1 の e2e に使う) は dev ビルドでだけ効かせる
  *   (`import.meta.env.DEV` のガードの中でだけ読む。本番ビルドでは URL も localStorage も読まず、
  *   上書きの名前ごと dist から消える。`production-build.spec` が見る)
  * - 試験のタブは問題パッケージの形式に従う (`EXAM_TAB_PROOF_SPEC`。legacy の `.tcexam` なら legacy)。
  *   パッケージを読み込む前の「先行取得」など、形式がまだ分からない場面は `examPackageSpec` を渡さない
  * - **新しく legacy で書くのは、新しいタブの仕様が legacy のときだけ** (#937 / #916 の決定 3。`isLegacyWritingEnabled`)。
- *   既定 (typing-proof@1) の editor は legacy の `.tcexam` を開かない。復元した legacy のタブは legacy のまま記録を
+ *   既定の editor は legacy の `.tcexam` を開かない。復元した legacy のタブは legacy のまま記録を
  *   続け、手持ちの token が使える間だけ署名する。dev で legacy に上書きした editor は legacy のタブを作り、legacy の
  *   `.tcexam` も開く (legacy の e2e に使う)
  * - **editor は legacy の token を取らない** (#963。上書きの有無によらない = `TabManager.mayAcquireSigningToken`)。
  *   上書きで作った legacy のタブは root 未アンカー・署名 cp 無しで記録する (#938 で workers が legacy の token の
  *   発行をやめた後の、本番の legacy のタブと同じ状態)
  *
- * - **typing-proof@2 は dev の上書きでだけ作れる** (#1175)。既定は #1138 で切り替える。exam-package@2 を開けるのも
- *   このときだけ (#1144。`isExamPackageV2Enabled`)
+ * - **exam-package@2 は dev の上書きが typing-proof@2 のときだけ開く** (#1144 / #1386。`isExamPackageV2Enabled`)。
+ *   形式をまだ凍結していない (#1321) ので、既定の仕様からは決めない。それまで試験は exam-package@1 で配り、
+ *   typing-proof@1 で記録する
  *
  * 純関数 (`decideNewTabProofSpec` / `parseProofSpecOverride`) と、環境を読む薄い入口 (`resolveNewTabProofSpec`) に分ける。
  */
@@ -66,10 +67,10 @@ export function recordsSebEvidence(spec: TabProofSpec): boolean {
   }
 }
 
-/** 新しいタブの既定の仕様 (#937 で legacy から切り替えた。戻すときもこの 1 行) */
-export const DEFAULT_TAB_PROOF_SPEC: TabProofSpec = TYPING_PROOF_V1_SPEC;
+/** 新しいタブの既定の仕様 (#1386 で typing-proof@1 から切り替えた。戻すときもこの 1 行) */
+export const DEFAULT_TAB_PROOF_SPEC: TabProofSpec = TYPING_PROOF_V2_SPEC;
 
-/** dev ビルドの上書き (URL のクエリ)。例: `/casual?tcProofSpec=typing-proof@2` */
+/** dev ビルドの上書き (URL のクエリ)。例: `/casual?tcProofSpec=typing-proof@1` */
 export const DEV_PROOF_SPEC_QUERY = 'tcProofSpec';
 /** dev ビルドの上書き (localStorage のキー。モード別の名前空間には入れない) */
 export const DEV_PROOF_SPEC_STORAGE_KEY = 'typedcode.dev.proofSpec';
@@ -133,18 +134,19 @@ export function resolveNewTabProofSpec(examPackageFormat?: ExamPackageFormat): T
  * ときだけ真。偽の editor は legacy の `.tcexam` を開かない (試験ゲートは「作問画面で書き出し直す」と出して拒む)。
  * legacy の session token は、この値によらず取らない (#963。`TabManager.mayAcquireSigningToken`)。
  *
- * 既定 (typing-proof@1) の本番ビルドでは常に偽。dev で legacy に上書きしたときだけ真になる。
+ * 本番ビルドでは常に偽。dev で legacy に上書きしたときだけ真になる。
  */
 export function isLegacyWritingEnabled(): boolean {
   return resolveNewTabProofSpec() === LEGACY_PROOF_SPEC;
 }
 
 /**
- * `exam-package@2` を開いてよいか (#1144)。新しいタブの仕様が typing-proof@2 のときだけ真。形式がまだ凍結していない
- * ので、それ以外の editor (いまの本番) は「対応していない版」と案内して開かない。
+ * `exam-package@2` を開いてよいか (#1144)。dev の上書きが typing-proof@2 のときだけ真。形式がまだ凍結していない
+ * (#1321 の入力条件が入っていない) ので、新しいタブの既定が typing-proof@2 でも、上書きの無い editor (本番) は
+ * 「対応するより新しい形式」と案内して開かない (#1386)。
  */
 export function isExamPackageV2Enabled(): boolean {
-  return resolveNewTabProofSpec() === TYPING_PROOF_V2_SPEC;
+  return readDevOverride() === TYPING_PROOF_V2_SPEC;
 }
 
 /**

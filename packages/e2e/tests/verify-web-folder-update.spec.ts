@@ -148,7 +148,7 @@ test('#695: 監視中のフォルダで改ざんした proof を正常な proof 
 
   const after = await web.readVerdict(PROOF_NAME);
   expectWebCliParity([after], runVerifyCliWithVerdicts(clean, ['--mode', 'fast']));
-  expect(after.integrity).toBe('partial'); // fast は PoSW を再計算しない (#214)
+  expect(after.integrity).toBe('proven');
   expect(after.level).not.toBe('failed');
   expect(await web.displayedFilename()).toBe(PROOF_NAME);
   expect(await web.previewContent()).not.toContain(MARK);

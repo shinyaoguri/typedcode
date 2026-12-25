@@ -35,7 +35,6 @@ import {
   type ExamBundleProblem,
   type ExamPackageManifest,
   type HumanAttestationEventData,
-  type RecordEventInput,
 } from '@typedcode/shared';
 import {
   acceptsClassPolicy,
@@ -143,6 +142,7 @@ import { blockPageExits } from './app/pageExits.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
 import { FullscreenTracker } from './tracking/FullscreenTracker.js';
 import { EventRecorder, SessionContentRegistry } from './core/index.js';
+import { hasTermsAcceptance } from './core/termsAcceptance.js';
 import type { AppContext } from './core/AppContext.js';
 import { t, getI18n, initDOMi18n } from './i18n/index.js';
 import { showAboutDialog } from './ui/components/AboutDialog.js';
@@ -209,6 +209,7 @@ import {
   setupStaticEventListeners,
   showWelcomeScreen,
   hideWelcomeScreen,
+  buildTermsAcceptedEvent,
   hasAcceptedTerms,
   markTermsAccepted,
   showTermsModal,
@@ -271,9 +272,6 @@ function updateSyncStatusUI(status: SyncStatus): void {
   };
   syncStatusText.textContent = statusTexts[status];
 }
-
-// 利用規約関連の定数
-const TERMS_ACCEPTED_KEY = 'typedcode-terms-accepted';
 
 // DOM要素の取得
 const editorContainer = document.getElementById('editor');
@@ -622,10 +620,14 @@ async function initializeTabManager(
     () => ctx.editor.getValue()
   );
 
-  // proof が変わったら (EventRecorder を通らない直接の記録を含む) ステータスバーを追従させる (#521)。
+  // proof が変わったら (EventRecorder を通らない直接の記録を含む) ステータスバーと、開いている操作ログを
+  // 追従させる (#521 / #1386)。
   // 非アクティブなタブの変化でも呼ばれるが、update はアクティブなタブを読むので害は無く、
   // タブ 0 本では proof が無い (null) ので reset 後の表示を上書きしない。
-  ctx.tabManager.setOnProofChange(() => updateProofStatus(ctx));
+  ctx.tabManager.setOnProofChange(() => {
+    updateProofStatus(ctx);
+    ctx.logViewer?.followProof();
+  });
 
   // タブ変更コールバックを設定
   ctx.tabManager.setOnTabChange((tab, previousTab) => {
@@ -930,31 +932,6 @@ function initializeTerminal(): void {
 }
 
 /**
- * localStorage の利用規約同意から termsAccepted イベントを組み立てる (同意が無い・壊れていれば null)。
- * 起動時の recordTermsAcceptance と、後から作ったタブへの流し直し (#405) で共用する。
- */
-function buildTermsAcceptedEvent(): RecordEventInput | null {
-  const termsData = localStorage.getItem(TERMS_ACCEPTED_KEY);
-  if (!termsData) return null;
-
-  try {
-    const parsed = JSON.parse(termsData);
-    return {
-      type: 'termsAccepted',
-      data: {
-        version: parsed.version,
-        timestamp: parsed.timestamp,
-        agreedAt: parsed.agreedAt,
-      },
-      description: `Terms v${parsed.version} accepted`,
-    };
-  } catch (err) {
-    console.error('[TypedCode] Failed to parse terms data:', err);
-    return null;
-  }
-}
-
-/**
  * 練習 (casual) の規約の通知 (#644)。「OK」か、通知から開いた規約モーダルでの同意で閉じたら、
  * 同意フラグを書き (モーダル経由なら handleAgree が書き済み)、開いている全タブに termsAccepted を記録する。
  * フラグを書くのと記録を同じ同期区間で行うので、この後に作るタブには #405 の流し直しで載り、二重にならない。
@@ -979,16 +956,20 @@ function showCasualTermsNotice(): void {
   }
 }
 
+/**
+ * 起動時の同意をチェーンに記録する。対象はアクティブなタブと、前の版の同意が載っている復元したタブ (#1386。
+ * 版を上げて同意し直したことを、続けて記録するどのタブの証明にも残す)。
+ */
 function recordTermsAcceptance(): void {
-  const activeProofForTerms = ctx.tabManager?.getActiveProof();
-  if (!activeProofForTerms) return;
-
   const termsEvent = buildTermsAcceptedEvent();
   if (!termsEvent) return;
 
-  const hasTermsEvent = activeProofForTerms.events.some((e: { type: string }) => e.type === 'termsAccepted');
-  if (!hasTermsEvent) {
-    activeProofForTerms
+  const activeTab = ctx.tabManager?.getActiveTab();
+  for (const tab of ctx.tabManager?.getAllTabs() ?? []) {
+    const { events } = tab.typingProof;
+    const isTarget = tab === activeTab || events.some((e) => e.type === 'termsAccepted');
+    if (!isTarget || hasTermsAcceptance(events, termsEvent)) continue;
+    tab.typingProof
       .recordEvent(termsEvent)
       .then(() => {
         console.log('[TypedCode] Terms acceptance recorded to hash chain');

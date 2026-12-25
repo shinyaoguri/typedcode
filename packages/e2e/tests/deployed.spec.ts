@@ -128,9 +128,9 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
     new Set([STAGING_CHECKPOINT_KEY_ID])
   );
 
-  // ④ 最終イベントまで署名が届いている (happy-path.spec の ⑤ と同じ)。既定の proof は typing-proof@1 (#937) で、その時刻アンカー層も
+  // ④ 最終イベントまで署名が届いている (happy-path.spec の ⑤ と同じ)。既定の proof は typing-proof@2 (#1386) で、その時刻アンカー層も
   // post-hoc の照合 (#320) を通って anchored になる (#939)。条件そのもの (最後の署名 cp が最終イベントを指す) も proof から見る。
-  expect(cli.verdicts[0]!.spec).toBe('typing-proof@1');
+  expect(cli.verdicts[0]!.spec).toBe('typing-proof@2');
   const lastSigned = (proof.checkpoints ?? []).filter((cp) => cp.signature).at(-1);
   expect(lastSigned?.eventIndex, 'the last signed checkpoint points at the final event').toBe(
     (proof.proof?.events?.length ?? 0) - 1

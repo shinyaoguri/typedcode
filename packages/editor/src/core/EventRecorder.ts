@@ -12,6 +12,7 @@ import type { LogViewer } from '../ui/components/LogViewer.js';
 import { t } from '../i18n/index.js';
 import { EventPersistence } from './EventPersistence.js';
 import { eventForSpec } from './eventForSpec.js';
+import { hasTermsAcceptance } from './termsAcceptance.js';
 import { LEGACY_PROOF_SPEC, TYPING_PROOF_V2_SPEC } from '../config/proofSpec.js';
 
 /**
@@ -329,9 +330,9 @@ export class EventRecorder {
     }
 
     const events: RecordEventInput[] = [];
-    // termsAccepted は localStorage の同意から作る。既に載っているタブには重ねない
+    // termsAccepted は localStorage の同意から作る。同じ版が既に載っているタブには重ねない
     const termsEvent = this.getTermsAcceptedEvent?.() ?? null;
-    if (termsEvent && !tab.typingProof.events.some((e) => e.type === 'termsAccepted')) {
+    if (termsEvent && !hasTermsAcceptance(tab.typingProof.events, termsEvent)) {
       events.push(termsEvent);
     }
     const remeasure = tab.typingProof.spec === TYPING_PROOF_V2_SPEC ? this.probeEnvironment : null;
@@ -355,8 +356,8 @@ export class EventRecorder {
   }
 
   /**
-   * 利用規約に起動後に同意したとき (練習の通知 = #644)、いま開いている全タブのうち termsAccepted が
-   * まだ無いタブにだけ記録する。同意の後に作るタブは recordSessionSnapshotTo が載せるので、
+   * 利用規約に起動後に同意したとき (練習の通知 = #644)、いま開いている全タブのうち、同じ版の
+   * termsAccepted がまだ無いタブにだけ記録する。同意の後に作るタブは recordSessionSnapshotTo が載せるので、
    * 同意フラグを書いたのと同じ同期区間で呼べば、どのタブにもちょうど 1 件になる。
    * @returns 全タブへの記録が完了したらresolveするPromise
    */
@@ -370,7 +371,7 @@ export class EventRecorder {
     }
     const targets = this.tabManager
       .getAllTabs()
-      .filter((tab) => !tab.typingProof.events.some((e) => e.type === 'termsAccepted'));
+      .filter((tab) => !hasTermsAcceptance(tab.typingProof.events, termsEvent));
     if (targets.length === 0) {
       return Promise.resolve();
     }

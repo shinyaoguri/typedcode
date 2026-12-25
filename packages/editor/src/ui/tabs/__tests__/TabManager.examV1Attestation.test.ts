@@ -6,7 +6,7 @@
  * - #0 の後に言語の決定 (`languageSet`) が続く (root は exam anchor に束縛され、legacy の examOpened は無い)
  *
  * Monaco / Turnstile / IndexedDB / 署名サービスは node 環境に無いので境界だけスタブし、TypingProof は本物を使う。
- * proofSpec は差し替えない (既定 = typing-proof@1 の editor。試験のタブの仕様は、既定ではなく問題パッケージの形式が決める)。
+ * proofSpec は差し替えない (既定 = typing-proof@2 の editor。試験のタブの仕様は、既定ではなく問題パッケージの形式が決める)。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

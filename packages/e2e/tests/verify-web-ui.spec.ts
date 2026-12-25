@@ -123,7 +123,9 @@ test.describe('検証のキャンセル (#331)', () => {
     page,
   }) => {
     const app = new EditorApp(page);
-    await app.openCasualFresh();
+    // PoSW を持つ typing-proof@1 の proof を作る (既定の typing-proof@2 は full でも一瞬で終わり、処理中を掴めない)
+    await page.goto('/casual?tcProofSpec=typing-proof@1');
+    await app.waitReady();
     await app.typeCode(CANCELLABLE_CODE);
     const zipPath = await app.exportAllTabs();
     const zips = [

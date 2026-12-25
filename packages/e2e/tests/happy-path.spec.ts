@@ -8,14 +8,10 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * verify-cli が検証 pass。記録系 (editor) → 検証系 (shared/CLI) の round-trip が
  * 通ることを暗号的成果物で確認する基準テスト。
  *
- * verify-cli は既定の full モード (PoSW 全再計算) のまま実行する。E2E 全体で
- * 唯一の full positive control であり、他の spec が --mode fast に寄せても
- * PoSW を含む完全検証経路はここで担保される (AGENTS.md 不変条件 4)。
- * full で走ったことは `--analysis-bundle` の integrity が proven であることで確かめる
- * (fast は PoSW を再計算しないので partial になる。ADR-0031 / #1076)。
+ * verify-cli はモードを指定せず、既定の full のまま実行する (AGENTS.md 不変条件 4)。
  *
- * 既定の新しいタブは typing-proof@1 (#937)。全イベントの PoSW が新仕様の 1,000 反復で、それを full で
- * 再計算して pass することもここで縛る (#611)。
+ * 既定の新しいタブは typing-proof@2 (#1386) で、イベントは PoSW を持たない。PoSW を含む完全検証の
+ * positive control は、PoSW を持つ typing-proof@1 の typing-proof-v1-recording.spec.ts が担う。
  */
 test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => {
   const app = new EditorApp(page);
@@ -83,25 +79,20 @@ test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => 
   // ⑤ 最終イベントまで署名が届く正常系が降格しないことの番人 (#295)。temporal の anchored は
   // 「最後の署名 cp が最終イベントを指す」ことを条件にしたので、export 時の最終署名が proof に
   // 載らない (署名待ちが間に合わない・最終 cp の後にイベントが積まれる) と、正直な proof が
-  // partial に落ちる。三層保証は `--analysis-bundle` の assurance (shared の deriveAssurance) で読む。typing-proof@1 の
-  // 検証器も署名 cp の post-hoc の照合 (#320) を返すので (#939)、正直な proof は legacy と同じく anchored になる。
+  // partial に落ちる。三層保証は `--analysis-bundle` の assurance (shared の deriveAssurance) で読む。typing-proof@2 の
+  // 検証器も署名 cp の post-hoc の照合 (#320) を返すので、正直な proof は anchored になる。
   // 条件そのもの (最後の署名 cp が最終イベントを指す) も proof から直接見る。
   expect(signed.at(-1)!.eventIndex, 'the last signed checkpoint points at the final event').toBe(events.length - 1);
   expect(result.verdicts[0]!.assurance.temporal, 'an honest session is anchored up to its final event').toBe(
     'anchored'
   );
 
-  // ⑥ 既定の新しいタブは typing-proof@1 で、全イベントの PoSW が新仕様の 1,000 反復 (#937 / #611)。
-  // ① の full がこの反復数で PoSW を再計算して pass している。再計算したことは integrity が proven であることで見る
-  // (#1076)。fast も exit 0・valid のままで、反復数はイベントに書かれた値なので、① と下の反復数だけでは
-  // 既定のモードが fast に変わっても気づけない (fast は integrity を proven に上げず partial にする。ADR-0031)。
-  expect(
-    result.verdicts[0]!.assurance.integrity,
-    'the default (full) mode recomputes every PoSW, so integrity is proven rather than partial'
-  ).toBe('proven');
-  expect(result.verdicts[0]!.spec).toBe('typing-proof@1');
+  // ⑥ 既定の新しいタブは typing-proof@2 で、どのイベントも PoSW を持たない (#1386)。
+  expect(result.verdicts[0]!.assurance.integrity).toBe('proven');
+  expect(result.verdicts[0]!.spec).toBe('typing-proof@2');
   expect(events.length).toBeGreaterThan(0);
-  for (const event of events) {
-    expect((event.posw as { iterations?: number } | undefined)?.iterations, `event ${String(event.type)}`).toBe(1000);
-  }
+  expect(
+    events.filter((event) => 'posw' in event).map((event) => event.type),
+    'events with posw'
+  ).toEqual([]);
 });

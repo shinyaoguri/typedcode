@@ -79,7 +79,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 9 | editor を改造する、記録を偽る | **検出できるとは限らない** (署名の時刻だけは偽れない) | **検出できるとは限らない** | 環境・フォーカス・撮影の記録が本物であること |
 | 10 | SEB の指定があるのに、SEB の外で受ける | — | 残る (外で開いた記録。SEB の記録が無い。下の注) | 9 行目と組み合わせた場合。Config Key は `.seb` から計算できるので、`.seb` を持つ人は SEB の外でも正しいハッシュを作れる |
 
-**注 (まだ既定の仕様に無いもの)**: 5 行目のうち、置換の欄への貼り付けは、今の仕様 (legacy 1.2.0・typing-proof@1) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。次の仕様 typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録も、今の仕様には無く、typing-proof@2 で足す ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4)。SEB の外で開いた記録 (`sebAbsent`) は editor が作る (#1054。§4.12 の「editor の SEB モード」) が、SEB の中で受けた記録 (`sebAttestation`) を作る側 (#1052) はまだ無い。
+**注 (仕様ごとに違うもの)**: 5 行目のうち、置換の欄への貼り付けは、legacy 1.2.0 と typing-proof@1 (試験のタブと、切り替えより前のタブ) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。既定の typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録は typing-proof@2 にだけある ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4)。SEB の外で開いた記録 (`sebAbsent`) は editor が作る (#1054。§4.12 の「editor の SEB モード」) が、SEB の中で受けた記録 (`sebAttestation`) を作る側 (#1052) はまだ無い。
 
 ### 評価シナリオ
 
@@ -229,8 +229,8 @@ event.hash = SHA256(previousHash + eventString)
 
 | 仕様 | 反復数 | 定数 | 書き手 |
 |---|---|---|---|
-| `typing-proof@1` (§4.11) | **1,000** (種の SHA-256 を 1 回目に数える) | `POSW_ITERATIONS_V1` | editor の新しいタブの既定 (#937 から) |
-| `typing-proof@2` (§4.12) | 計算しない | なし | dev で `typing-proof@2` に上書きした editor (#1175) |
+| `typing-proof@1` (§4.11) | **1,000** (種の SHA-256 を 1 回目に数える) | `POSW_ITERATIONS_V1` | `exam-package@1` の試験のタブと、#1386 より前の editor のタブ (復元したタブは typing-proof@1 のまま記録を続ける)、dev で `typing-proof@1` に上書きした editor |
+| `typing-proof@2` (§4.12) | 計算しない | なし | editor の新しいタブの既定 (#1386 から。試験を除く) |
 | legacy 1.2.0 | **10,000** | `POSW_ITERATIONS` | #937 より前の editor のタブ (復元したタブは legacy のまま記録を続ける) と、dev で legacy に上書きした editor |
 
 下の計算と保存の形は legacy 1.2.0 のもの。typing-proof@1 は種をドメイン分離した式で作る (§4.11 の「式」)。
@@ -295,7 +295,7 @@ interface CheckpointData {
 
 ### 4.6. 署名済みチェックポイント (Signed Checkpoint)
 
-各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@1。#937) のタブは sign に `proofSpec: "typing-proof@1"` を同送し、`session-token@1` の token で `signed-checkpoint@1` (§4.11。`poswIterations: 1000`) を受ける。cp の種類は token の種類で決まる。`typing-proof@2` のタブも同じ形で、`proofSpec: "typing-proof@2"` と `session-token@2` で `signed-checkpoint@2` (§4.12) を受ける (#1175)。
+各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@2。#1386) のタブは sign に `proofSpec: "typing-proof@2"` を同送し、`session-token@2` の token で `signed-checkpoint@2` (§4.12) を受ける (#1175)。cp の種類は token の種類で決まる。`typing-proof@1` のタブも同じ形で、`proofSpec: "typing-proof@1"` と `session-token@1` で `signed-checkpoint@1` (§4.11。`poswIterations: 1000`) を受ける。
 
 **Editor 側ペイロード** (`SignedCheckpointInput`):
 ```typescript
@@ -538,7 +538,7 @@ problems:              # 採用する問題を出題順に並べる
 
 ### 4.11. 新仕様 typing-proof@1 の式 (#810 段階 A、ADR-0053)
 
-legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。workers は token と署名 cp を発行し (#915)、公式 CLI (#933。§6.5.5) と公式 Web (#916 D2) は新仕様の proof を検証する。**editor の新しいタブと作問画面の出力の既定は、#937 (#916 D5) からこの仕様** (`typing-proof@1` / `exam-package@1`)。切り替えた editor は legacy で新しく書かない: legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に legacy と新仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
+legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。workers は token と署名 cp を発行し (#915)、公式 CLI (#933。§6.5.5) と公式 Web (#916 D2) は新仕様の proof を検証する。**作問画面の出力と試験のタブは、#937 (#916 D5) からこの仕様** (`exam-package@1` / `typing-proof@1`)。試験以外の新しいタブの既定も #937 からこの仕様だったが、#1386 で `typing-proof@2` (§4.12) に切り替えた。切り替えより前に作られて復元された typing-proof@1 のタブは、typing-proof@1 のまま記録を続ける。#937 以降の editor は legacy で新しく書かない: legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に違う仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
 
 legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式で置き換える。
 
@@ -643,7 +643,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** editor が `@2` のタブを作り、/author が `exam-package@2` を書き出し、editor がそれを開くのは、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、新しいタブの既定は `typing-proof@1` のまま (切り替えは #1138)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。`seb-attestation@1` の発行と記録 (#1052) はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** 試験を除く新しいタブの既定は、#1386 から `typing-proof@2`。/author が `exam-package@2` を書き出し、editor がそれを開くのは、形式を凍結するまで (#1321)、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、試験は `exam-package@1` で配り `typing-proof@1` で記録する。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。`seb-attestation@1` の発行と記録 (#1052) はまだ無い。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
 
@@ -790,7 +790,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 #### 問題パッケージ (exam-package@2)
 
-`exam-package@1` (§4.11) に、SEB の指定 `seb` を足したもの (ADR-0069 決定 7)。**まだ凍結していない**: 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで決まらないので、固定ベクタを置かない。凍結は新しいタブの既定を切り替えるとき (#1138) に行い、それまで core の形は変わりうる。
+`exam-package@1` (§4.11) に、SEB の指定 `seb` を足したもの (ADR-0069 決定 7)。**まだ凍結していない**: 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで決まらないので、固定ベクタを置かない。凍結するまで core の形は変わりうるので (残りは #1321)、新しいタブの既定を `typing-proof@2` に切り替えた (#1386) 後も、本番の editor は開かない。
 
 - 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, keyId, algorithm}`。キー集合は完全一致で、`seb` 以外の項目の形は `@1` と同じ
 - `seb` は null (SEB を求めない) か `{configKeys: string[]}`。キー集合は完全一致。`configKeys` は受験に使ってよい SEB の設定の Config Key の一覧で、1〜8 個、どれも 64 桁の小文字 hex。空の一覧と、同じ値の重複は拒否する
@@ -798,7 +798,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
 - **`seb` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、`seb` を使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出す。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は新しいタブの仕様が `typing-proof@2` のときだけ開く。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出す。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は dev の上書きが `typing-proof@2` のときだけ開く (新しいタブの既定からは決めない。#1386)。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
@@ -995,7 +995,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 interface ExportedProof {
   version: string;                  // 実型は string。歴代の値: 1.0.0 / 1.1.0 (exam root 式, ADR-0006) /
                                     // 1.2.0 (session アンカー, ADR-0017)。legacy で記録したタブは 1.2.0 を刻む
-                                    // (editor の既定は #937 から下の typing-proof@1 の形で、`version` を持たない)
+                                    // (editor の既定は下の typing-proof@1 / typing-proof@2 の形で、`version` を持たない)
   typingProofHash: string;          // proofData 全体の SHA-256
   typingProofData: {
     finalContentHash: string;       // SHA256(最終コンテンツ)
@@ -1743,8 +1743,8 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **event** | エディタ操作 1 つを表す最小単位。30 種類 (legacy 1.2.0 の proof に現れるのは `languageSet` を除く 29 種類。§4.1) |
 | **chain hash** | event.hash。previousHash + eventData の SHA-256 |
 | **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、反復数は仕様で決まる (typing-proof@1 = 1000、legacy 1.2.0 = 10000。§4.4) |
-| **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる新仕様で、editor の新しいタブの既定 (#937 から)。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
-| **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式・検証器・書き手・workers の発行・editor の記録がある (#1140〜#1143・#1147・#1175) が、新しいタブの既定はまだ typing-proof@1 (#1138) |
+| **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる仕様で、`exam-package@1` の試験のタブと、#1386 より前の editor のタブ (復元したその続きを含む) が書く。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
+| **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式・検証器・書き手・workers の発行・editor の記録があり (#1140〜#1143・#1147・#1175)、試験を除く新しいタブの既定 (#1386 から) |
 | **exam-package@1 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@1 (§4.11) は作問画面の既定の出力 (#937 から) で、typing-proof@1 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3) |
 | **languageSet** | typing-proof@1 のイベント。言語の決定と変更を記録し、検証器が言語の履歴を導く (§4.11 の「言語の記録」。#731) |
 | **checkpoint** | 直前 cp から 100 event か 10 秒のいずれかが先に到達した時点で作られる「中間スナップショット」 |

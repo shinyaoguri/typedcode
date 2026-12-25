@@ -51,6 +51,13 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
   }),
 }));
 
+/** 新しいタブの仕様。null なら既定のまま。記録を計算中のままにするテストだけ、PoSW を計算する仕様にする */
+const recording = vi.hoisted(() => ({ spec: null as 'typing-proof@1' | null }));
+vi.mock('../../../config/proofSpec.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../config/proofSpec.js')>();
+  return { ...actual, resolveNewTabProofSpec: () => recording.spec ?? actual.resolveNewTabProofSpec() };
+});
+
 const { TabManager } = await import('../TabManager.js');
 type Manager = InstanceType<typeof TabManager>;
 type Tab = NonNullable<ReturnType<Manager['getTab']>>;
@@ -177,6 +184,7 @@ beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory();
   setStorageNamespace('');
   MockPoswWorker.hold = false;
+  recording.spec = null;
   signing.onRetry = () => {};
   const items = new Map<string, string>();
   vi.stubGlobal('sessionStorage', {
@@ -303,6 +311,7 @@ describe('a page that ends between the two saves of another tab operation', () =
   });
 
   it('brings back a tab whose closing never finished, because it is not in the closed tabs either', async () => {
+    recording.spec = 'typing-proof@1';
     const page = openPage();
     const a = await openTab(page, 'a.c', 'closing');
     const b = await openTab(page, 'b.c');
@@ -382,7 +391,7 @@ describe('a restart that cannot read what it would add', () => {
     await savesSettled(page);
     crash(page);
     sessionStorage.setItem(tabsKey(), saved);
-    await storage.saveTab({ ...(await storage.getTab(broken.id))!, createdAt: 0, typingProofV1: null });
+    await storage.saveTab({ ...(await storage.getTab(broken.id))!, createdAt: 0, typingProofV2: null });
 
     const restarted = await restart();
 

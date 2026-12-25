@@ -14,6 +14,8 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * 期待: #0 が 30 秒の期限を待たずに記録され、打鍵の backlog (`pendingCount`) が短時間で 0 になり、
  * export が verify-cli (fast) を通る。
+ *
+ * PoSW を行うのは試験のタブと切り替えより前のタブなので (#1386)、dev の上書きで typing-proof@1 のタブを作って見る。
  */
 
 /** 注入の手口: PoSW Worker のスクリプト (Vite dev では `poswWorker.ts?worker_file&type=module`) を 404 にする。 */
@@ -36,7 +38,8 @@ test('casual: PoSW Worker の起動失敗を注入しても、backlog が掃け�
 
   const app = new EditorApp(page);
   // waitReady は #0 の記録まで待つ (上限 30 秒)。故障した Worker の期限 (30 秒) を待つとここで落ちる
-  await app.openCasualFresh();
+  await page.goto('/casual?tcProofSpec=typing-proof@1');
+  await app.waitReady();
   await app.typeCode('let a = 1;\n');
 
   await expect

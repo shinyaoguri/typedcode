@@ -162,7 +162,7 @@ export const en: TranslationKeys = {
     hashChainCheckpoint:
       'Checkpoints: Checkpoints are created at regular intervals to mark proof segments. When a server signature is received, its receipt is recorded as well',
     hashChainPosw:
-      'Proof of Sequential Work (PoSW): Computational proof is generated at each checkpoint to prove passage of time. This computation runs in a Web Worker in the background',
+      'Proof of Sequential Work (PoSW): In exam tabs and in tabs that started recording in an earlier format, a sequential computation is run for each operation event and its result is included in the proof. This computation runs in a Web Worker in the background. Other tabs do not run it',
     hashChainFingerprint:
       'Browser fingerprint: Proof files include the following browser environment information — user agent, language settings (list of preferred languages), platform, number of CPU cores, device memory, screen (resolution, color depth, pixel ratio), timezone (UTC offset), GPU vendor and renderer names, whether cookies are enabled, Do Not Track setting, and number of touch points. Canvas rendering output and the list of installed fonts are not collected',
     hashChainNote:
@@ -212,7 +212,7 @@ export const en: TranslationKeys = {
     exportDesc: 'Created proof data can be downloaded in JSON or ZIP format.',
     exportDetailHeading: 'Export contents:',
     exportJson:
-      'Proof file (.json): Complete proof data including operation logs, hash chain, PoSW data, browser fingerprint, and human verification results',
+      'Proof file (.json): Complete proof data including operation logs, hash chain, PoSW data (only for tabs that run PoSW), browser fingerprint, and human verification results',
     exportScreenshots: 'Screenshots (.jpg): Captured screen images',
     exportManifest: 'Manifest: Hash values of screenshots and correspondence with proof data',
     exportReadme: 'README file: Instructions for verifying the proof',
