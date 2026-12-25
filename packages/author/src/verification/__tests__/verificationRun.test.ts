@@ -196,6 +196,39 @@ describe('VerificationRun when another folder is opened', () => {
   });
 });
 
+describe('VerificationRun when another folder is opened while the runtime is still loading (#1382)', () => {
+  it('verifies the new folder at once, and the old one changes nothing when its runtime arrives', async () => {
+    let arrive!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const realRun = vi.fn();
+    vi.doMock('@typedcode/code-runtime/non-interactive', async () => {
+      await arrived;
+      return { runNonInteractive: realRun };
+    });
+    const { screen, verification, switchFolder, state } = await setup();
+    verification.setRunner(null);
+    void verification.verify(PROBLEM);
+    // 教材の読み取りが終わり、実行系の読み込みを待つところまで進める
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    switchFolder(await openWorkspace());
+    // 次のクリックは、フォルダの切り替えとは別のタスクで届く
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    verification.setRunner(createFakeVerificationRunner(PASSING).run);
+    await verification.verify(PROBLEM);
+    const verified = [state(), screen.runButton.disabled];
+    arrive();
+    await import('@typedcode/code-runtime/non-interactive');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(verified).toEqual([expect.objectContaining({ state: 'done', verdicts: ['match', 'match'] }), false]);
+    expect([state(), screen.runButton.disabled]).toEqual(verified);
+    expect(realRun).not.toHaveBeenCalled();
+  });
+});
+
 describe('VerificationRun with a broken problem', () => {
   it('reports an unreadable problem definition and leaves the run button usable', async () => {
     const { screen, verification, state } = await setup({ files: { [PROBLEM]: 'format: tc-problem/99\n' } });
