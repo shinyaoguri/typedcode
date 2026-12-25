@@ -17,7 +17,7 @@ import { runVerifyCli, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * ファイルを分けている (#525)。注入は `page.route` (テストごとの page) なので、分けても他のテストへ漏れない。
  *
  * 注入は API を 1 つずつ選ぶ (`**\/api/**` をまとめて塞ぐと casual の export 前認証まで落ちる)。
- * verify-cli は `--mode fast` なので integrity の上限は `partial` (PoSW を再計算しない = #214)。
+ * 既定の typing-proof@2 は PoSW を持たないので、verify-cli が `--mode fast` でも integrity は `proven` になる。
  */
 
 /** 全 proof (`*_proof.json` / `*_proof_N.json`) をトップレベルごと読む (rootAnchored / sessionStartToken をタブごとに見る)。 */
@@ -72,7 +72,7 @@ for (const fault of ['503', 'abort', 'hang'] as const satisfies readonly ApiFaul
     expect(result.verdicts).toHaveLength(2);
     for (const v of result.verdicts) {
       expect(v.valid).toBe(true);
-      expect(v.assurance.integrity).toBe('partial');
+      expect(v.assurance.integrity).toBe('proven');
       expect(v.assurance.temporal).toBe('unanchored');
     }
 

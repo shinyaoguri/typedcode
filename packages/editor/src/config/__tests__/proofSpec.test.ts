@@ -12,8 +12,8 @@ import {
 } from '../proofSpec.js';
 
 describe('decideNewTabProofSpec', () => {
-  it('defaults to typing-proof@1 when nothing overrides it (#937)', () => {
-    expect(decideNewTabProofSpec({ devOverride: null })).toBe('typing-proof@1');
+  it('defaults to typing-proof@2 when nothing overrides it (#1386)', () => {
+    expect(decideNewTabProofSpec({ devOverride: null })).toBe('typing-proof@2');
   });
 
   it('uses the dev override for a non-exam tab', () => {
@@ -26,11 +26,12 @@ describe('decideNewTabProofSpec', () => {
     );
   });
 
-  it('keeps an exam-package@1 tab on typing-proof@1 when the dev override says typing-proof@2', () => {
-    expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@1', devOverride: 'typing-proof@2' })).toBe(
-      'typing-proof@1'
-    );
-  });
+  it.each([null, 'typing-proof@2'] as const)(
+    'keeps an exam-package@1 tab on typing-proof@1 while other new tabs are typing-proof@2 (dev override: %s)',
+    (devOverride) => {
+      expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@1', devOverride })).toBe('typing-proof@1');
+    }
+  );
 
   it('records an exam-package@2 exam as typing-proof@2 whatever the dev override says (#1144)', () => {
     expect(decideNewTabProofSpec({ examPackageFormat: 'exam-package@2', devOverride: 'typing-proof@1' })).toBe(
@@ -91,16 +92,16 @@ describe('resolveNewTabProofSpec (dev build)', () => {
     expect(resolveNewTabProofSpec()).toBe('typing-proof@1');
   });
 
-  it('creates typing-proof@2 tabs only while the URL asks for them (#1175)', () => {
-    window.history.replaceState(null, '', '/casual?tcProofSpec=typing-proof@2');
+  it('creates typing-proof@1 tabs only while the URL asks for them (#1175)', () => {
+    window.history.replaceState(null, '', '/casual?tcProofSpec=typing-proof@1');
     const overridden = resolveNewTabProofSpec();
     window.history.replaceState(null, '', '/casual');
 
-    expect([overridden, resolveNewTabProofSpec()]).toEqual(['typing-proof@2', 'typing-proof@1']);
+    expect([overridden, resolveNewTabProofSpec()]).toEqual(['typing-proof@1', 'typing-proof@2']);
   });
 
-  it('falls back to typing-proof@1 with no override', () => {
-    expect(resolveNewTabProofSpec()).toBe('typing-proof@1');
+  it('falls back to typing-proof@2 with no override', () => {
+    expect(resolveNewTabProofSpec()).toBe('typing-proof@2');
   });
 });
 
@@ -123,13 +124,14 @@ describe('isLegacyWritingEnabled (#937 / #916 decision 3)', () => {
 describe('isExamPackageV2Enabled (#1144)', () => {
   afterEach(() => window.localStorage.removeItem('typedcode.dev.proofSpec'));
 
-  it('is off unless new tabs are typing-proof@2, so production never opens the unfrozen format', () => {
+  it('is off without a dev override although new tabs are typing-proof@2, so production never opens the unfrozen format (#1386)', () => {
+    expect(resolveNewTabProofSpec()).toBe('typing-proof@2');
     expect(isExamPackageV2Enabled()).toBe(false);
     window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
     expect(isExamPackageV2Enabled()).toBe(false);
   });
 
-  it('is on while the dev override makes new tabs typing-proof@2', () => {
+  it('is on while the dev override asks for typing-proof@2', () => {
     window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2');
     expect(isExamPackageV2Enabled()).toBe(true);
   });

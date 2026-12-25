@@ -516,6 +516,24 @@ describe('EventRecorder.recordTermsAcceptedToAllTabs (#644)', () => {
     expect(persistence.saveTabsToSessionStorage).toHaveBeenCalledTimes(1);
   });
 
+  it('adds the acceptance of a newer terms version to a tab that holds only an older one (#1386)', async () => {
+    const newer: RecordEventInput = {
+      type: 'termsAccepted',
+      data: { version: '1.1', timestamp: 0, agreedAt: '2026-01-01T00:00:00.000Z' },
+    };
+    const { recorder, addTab } = await setupWithTabs({ getTermsAcceptedEvent: () => newer });
+    const tab = await addTab();
+    await tab.typingProof.recordEvent(termsAccepted);
+
+    await recorder.recordTermsAcceptedToAllTabs();
+    await recorder.recordTermsAcceptedToAllTabs();
+
+    const versions = tab.typingProof.events
+      .filter((event) => event.type === 'termsAccepted')
+      .map((event) => (event.data as { version: string }).version);
+    expect(versions).toEqual(['1.0', '1.1']);
+  });
+
   it('leaves a tab created after the acceptance at one copy when the snapshot replay also runs', async () => {
     let accepted = false;
     const { recorder, addTab } = await setupWithTabs({

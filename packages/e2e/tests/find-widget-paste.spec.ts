@@ -8,7 +8,8 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * - 検索欄へ貼ってもコードは変わらないので、コードのカーソル位置への externalInput / contentChange を
  *   記録せず、コードを打っただけの proof は Pure Typing のまま
  * - 置換欄へ貼った文字列は「すべて置換」でコードに入る (置換の編集は replaceContent で、貼り付けとしては
- *   残らない) ので、今までどおり externalInput / insertFromPaste として記録し、Pure Typing でなくなる
+ *   残らない) ので、typing-proof@1 のタブでは貼った時点で externalInput / insertFromPaste として記録し、
+ *   Pure Typing でなくなる (既定の typing-proof@2 は置換した編集が出どころを持つ。find-replace-recording.spec.ts)
  *
  * どちらも実 Monaco のウィジェットに実ペースト (クリップボード → Cmd/Ctrl+V) する。貼れたことを
  * 入力欄の値で確かめてから proof を見る (貼れていないのに「記録されない」で通らないように)。
@@ -81,11 +82,12 @@ test('検索欄への貼り付けは記録せず、コードを打っただけ�
   expect(result.verdicts[0]!.processSummary.externalInputCount).toBe(0);
 });
 
-test('置換欄への貼り付けは外部ペーストとして記録され、すべて置換した proof は Pure Typing でなくなる', async ({
+test('typing-proof@1 のタブでは、置換欄への貼り付けは外部ペーストとして記録され、すべて置換した proof は Pure Typing でなくなる', async ({
   page,
 }) => {
   const app = new EditorApp(page);
-  await app.openCasualFresh();
+  await page.goto('/casual?tcProofSpec=typing-proof@1');
+  await app.waitReady();
   await app.typeCode('int foo = 1;\n');
 
   await openFindWidget(app);

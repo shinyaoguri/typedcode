@@ -1,8 +1,8 @@
 /**
  * export ZIP の README を、入っている proof の仕様ごとに書き分けるための材料 (#937 / #611)。
  *
- * editor の既定は typing-proof@1 (#937) だが、切り替えより前に作られて復元された legacy のタブは legacy のまま
- * 記録を続ける (#916 の決定 3)。そのため移行中は 1 つの ZIP に違う仕様の proof が混ざりうる。README は
+ * editor の既定は typing-proof@2 (#1386) だが、切り替えより前に作られて復元された typing-proof@1 と legacy のタブは
+ * 同じ仕様で記録を続ける (#916 の決定 3)。そのため移行中は 1 つの ZIP に違う仕様の proof が混ざりうる。README は
  * 入っている仕様だけを、その仕様の値 (PoSW の反復数など) で書く。反復数は shared の定数から取り、ここに書き写さない。
  * typing-proof@2 は PoSW を持たないので、それだけの ZIP では PoSW に触れない (#1175)。
  */
@@ -31,8 +31,8 @@ export const README_POSW_ITERATIONS: Record<PoswReadmeProofSpec, number> = {
 
 /**
  * README で説明する仕様。ZIP に入っている proof の仕様を重複なく、typing-proof@2 → typing-proof@1 → legacy の順に返す。
- * 仕様が渡されない (または空の) ときは、どの proof が入っていても読めるよう、既定で書きうる 2 つを返す
- * (typing-proof@2 は dev の上書きでしか作れず、書き出しは必ず仕様を渡す)。
+ * 仕様が渡されない (または空の) ときは、PoSW の説明が要る 2 つを返す
+ * (書き出しは必ず仕様を渡す)。
  */
 export function describedProofSpecs(specs: readonly ReadmeProofSpec[] | undefined): ReadmeProofSpec[] {
   if (!specs || specs.length === 0) return ['typing-proof@1', 'legacy'];

@@ -656,7 +656,7 @@ export class TabManager {
     const typingProof = new TypingProof();
 
     // タブの記録の仕様は作成時に決め、変えない (#935)。試験は問題パッケージの形式 (examContext = legacy の
-    // `.tcexam`、examV1 / examV2 = exam-package@1 / @2) が決め、それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1)
+    // `.tcexam`、examV1 / examV2 = exam-package@1 / @2) が決め、それ以外は `resolveNewTabProofSpec` (既定 typing-proof@2)
     const spec = this.decideTabSpec(options);
     const poswWorker = createPoswWorkerFor(spec);
 
@@ -1078,7 +1078,7 @@ export class TabManager {
 
   /**
    * 新しいタブの記録の仕様 (#935)。決めた値は作成後に変えない。試験の束縛が付いていれば問題パッケージの形式が
-   * 決める。それ以外は `resolveNewTabProofSpec` (既定 typing-proof@1。dev の上書きだけが legacy・typing-proof@2 にする)。
+   * 決める。それ以外は `resolveNewTabProofSpec` (既定 typing-proof@2。dev の上書きだけが legacy・typing-proof@1 にする)。
    * 試験のモードのエディタは、束縛の無いタブを新仕様にしない (mode と anchor の組が合わない)
    */
   private decideTabSpec(options?: CreateTabOptions): TabProofSpec {

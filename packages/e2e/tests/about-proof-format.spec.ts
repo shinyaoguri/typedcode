@@ -15,7 +15,7 @@ test('the editor About shows the spec that new tabs are recorded in', async ({ p
   await new EditorApp(page).openCasualFresh();
   await page.locator('#settings-btn').click();
   await page.locator('#about-btn').click();
-  await expect(page.locator('.about-info-value', { hasText: 'typing-proof@' })).toHaveText('typing-proof@1');
+  await expect(page.locator('.about-info-value', { hasText: 'typing-proof@' })).toHaveText('typing-proof@2');
 });
 
 test('the verify web About shows every spec that it can verify', async ({ page }) => {

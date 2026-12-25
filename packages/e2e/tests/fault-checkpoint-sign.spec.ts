@@ -14,10 +14,10 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * `/api/session/start` の障害は fault-session-start.spec.ts。API ごとにファイルを分けている理由
  * (Slow Test の回避 / #525) と注入が漏れない根拠はそちらの冒頭を参照。
  *
- * verify-cli は `--mode fast` なので integrity の上限は `partial` (PoSW を再計算しない = #214)。
+ * 既定の typing-proof@2 は PoSW を持たないので、verify-cli が `--mode fast` でも integrity は `proven` になる。
  */
 
-/** checkpoint は 100 イベントごとか 10 秒ごとにできる (CheckpointManager)。それを確実に超える打鍵。 */
+/** checkpoint は最初のイベントと、200 イベントごとか 20 秒ごとにできる (typing-proof@2)。それを確実に超える打鍵。 */
 const CHECKPOINT_TRIGGER_CODE = 'int total = 0;\nfor (int i = 0; i < 10; i++) {\ntotal += i;\n}\n';
 
 for (const fault of ['503', 'abort'] as const satisfies readonly ApiFault[]) {
@@ -44,7 +44,7 @@ for (const fault of ['503', 'abort'] as const satisfies readonly ApiFault[]) {
     const result = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
     expect(result.passed, result.stdout + result.stderr).toBe(true);
     expect(result.verdicts).toHaveLength(1);
-    expect(result.verdicts[0]!.assurance.integrity).toBe('partial');
+    expect(result.verdicts[0]!.assurance.integrity).toBe('proven');
     expect(result.verdicts[0]!.assurance.temporal).toBe('partial');
 
     // 署名 0 件は `--require-signed-checkpoints` が受理ポリシーの違反として拒否する。末尾だけ未署名の proof

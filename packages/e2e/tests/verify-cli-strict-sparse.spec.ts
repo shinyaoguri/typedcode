@@ -44,8 +44,8 @@ test('署名が途中で止まり末尾 500 イベント超が未署名の proof
   const injected = await injectApiFault(page, 'checkpoint/sign', 'abort');
   await app.waitForSynced();
   const eventsAtFault = await app.eventCount();
-  // `#event-count` は PoSW を済ませたイベントの数なので、打鍵のたびに掃けるのを待ってから数える
-  // (待たずに数を見ながら打ち続けると、PoSW の処理待ちが積み上がって同期が終わらなくなる)。
+  // `#event-count` はチェーンに載ったイベントの数なので、打鍵のたびに掃けるのを待ってから数える
+  // (待たずに数を見ながら打ち続けると、記録の処理待ちが積み上がって同期が終わらなくなる)。
   while ((await app.eventCount()) - eventsAtFault < UNSIGNED_TAIL_TARGET_EVENTS) {
     await app.typeCode(FILLER_CHUNK);
     await app.waitForSynced();

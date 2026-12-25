@@ -3,11 +3,13 @@
  * 利用規約の確認と同意処理を担当
  */
 
+import type { RecordEventInput } from '@typedcode/shared';
 import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 
 // 利用規約関連の定数
 const TERMS_ACCEPTED_KEY = 'typedcode-terms-accepted';
-const TERMS_VERSION = '1.0';
+/** 規約の版。上げると、前の版に同意済みの利用者にもう一度同意を求める (1.1 = typing-proof@2 で記録が増えた。#1386) */
+export const TERMS_VERSION = '1.1';
 
 /**
  * 利用規約が承諾済みかチェック
@@ -21,6 +23,27 @@ export function hasAcceptedTerms(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * localStorage の利用規約同意から termsAccepted イベントを組み立てる (同意が無い・壊れていれば null)。
+ * 起動時の記録と、後から作ったタブへの流し直し (#405) で共用する。
+ *
+ * **前の版への同意からは作らない** (#1386)。版を上げた後、同意し直す前に作ったタブに前の版の同意が載ると、
+ * 証明では新しい版に同意していないように見える。
+ */
+export function buildTermsAcceptedEvent(): RecordEventInput | null {
+  if (!hasAcceptedTerms()) return null;
+  const parsed = JSON.parse(localStorage.getItem(TERMS_ACCEPTED_KEY)!);
+  return {
+    type: 'termsAccepted',
+    data: {
+      version: parsed.version,
+      timestamp: parsed.timestamp,
+      agreedAt: parsed.agreedAt,
+    },
+    description: `Terms v${parsed.version} accepted`,
+  };
 }
 
 /**

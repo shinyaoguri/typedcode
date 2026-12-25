@@ -210,10 +210,10 @@ describe('TabManager keeps the tab switch history per session (#891)', () => {
     const imported = await tabManager.createTab('main.c', 'c', '', { sharedAttestation });
     // 再開で開いたタブとして戻る行 (実機では保存のデバウンスが置く)。作成時の記録は確定の通知で events に
     // append される (#877) ので、行にも記録の仕様を書く (書かないと legacy の行として読み直され、復元に落ちる)
-    const { spec, typingProofV1, fingerprint, initialHashNonce } = imported!.typingProof.serializeState();
+    const { spec, typingProofV2, fingerprint, initialHashNonce } = imported!.typingProof.serializeState();
     await service.saveTab({
       spec,
-      typingProofV1,
+      typingProofV2,
       fingerprint,
       initialHashNonce,
       id: imported!.id,

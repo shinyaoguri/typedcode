@@ -1,5 +1,5 @@
 /**
- * 既定 (typing-proof@1) の editor は legacy の session token を新しく取らない (#937 / #916 の決定 3)。
+ * 既定 (typing-proof@2) の editor は legacy の session token を新しく取らない (#937 / #916 の決定 3)。
  *
  * - 切り替えより前に作られて復元された legacy のタブは、legacy のまま記録を続け、手持ちの token
  *   (root に焼いた token・それまでに得た署名専用 token) が使える間だけ署名する

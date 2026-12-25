@@ -211,8 +211,7 @@ test('p5.js を選んで sketch だけで描画・マウス・キー・スライ
   await verify.load([zipPath]);
   const [proof] = await proofNames(zipPath);
   const verdict = await verify.readVerdict(proof!);
-  // fast モードは PoSW を再計算しないので partial が最良
-  expect(verdict.integrity).toBe('partial');
+  expect(verdict.integrity).toBe('proven');
   expect(verdict.level).not.toBe('failed');
   const history = page.locator('#spec-language-history .language-history-item[data-language="p5js"]');
   await expect(history.first()).toContainText('p5.js');

@@ -1,11 +1,11 @@
 /**
  * 作問画面が書き出す試験パッケージの形式を決める唯一の場所 (#936、親 #916 / ADR-0053)。
  *
- * - 既定は新仕様 (`exam-package@1`。#916 の D5 = #937 で legacy から切り替えた。戻すときもこの定数の 1 行で、
- *   editor の `config/proofSpec.ts` の `DEFAULT_TAB_PROOF_SPEC` と揃える)。切り替えた editor は legacy の
- *   `.tcexam` を開かない (#916 の決定 3)
+ * - 既定は新仕様 (`exam-package@1`。#916 の D5 = #937 で legacy から切り替えた。戻すときもこの定数の 1 行)。
+ *   試験以外の新しいタブの既定 (editor の `config/proofSpec.ts` の `DEFAULT_TAB_PROOF_SPEC` = typing-proof@2。#1386)
+ *   とは別に決める。切り替えた editor は legacy の `.tcexam` を開かない (#916 の決定 3)
  * - `exam-package@2` (#1144) はまだ凍結していない (入力条件 #1017 の扱いが決まるまで) ので、上書きでだけ書き出す。
- *   開けるのも、新しいタブを typing-proof@2 にした dev の editor だけ。既定にするのは #1138
+ *   開けるのも、上書きを typing-proof@2 にした dev の editor だけ。既定にするのは #1138
  * - **本番で切り替えられるフラグは作らない**。形式の上書き (legacy の e2e に使う) は dev ビルドでだけ効かせる
  *   (`import.meta.env.DEV` のガードの中でだけ読む。本番ビルドでは URL も localStorage も読まず、
  *   上書きの名前ごと dist から消える。`production-build.spec` が見る)

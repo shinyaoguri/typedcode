@@ -4,14 +4,13 @@ import { allPassed, runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
  * typing-proof@2 のタブでは、環境の確認 (`environmentProbe`) が起動時の 1 回で終わらず、再開・タブへの復帰・後からの
- * タブの作成でも、そのとき測った値が残る (#1143、ADR-0069 の決定 6)。typing-proof@1 のタブは起動時の 1 件のまま
- * (startup-oneshot-later-tabs.spec.ts と happy-path.spec.ts)。
+ * タブの作成でも、そのとき測った値が残る (#1143、ADR-0069 の決定 6)。起動時の 1 件がどのタブにも載ることは
+ * startup-oneshot-later-tabs.spec.ts と happy-path.spec.ts が見る。
  *
  * headless では本物のタブの切り替えが起きないので、`document.visibilityState` を差し替えて `visibilitychange` を投げる。
  * 値が変わったことは、ページの中で自動化の痕跡のグローバルを足して作る。書き出した証明は verify-cli (fast) でも検証する。
  */
 
-const V2_ENTRY = '/casual?tcProofSpec=typing-proof@2';
 /** 自動化の痕跡として数えられる名前 (`cdc_` で始まる) */
 const MARKER = 'cdc_e2e_marker';
 
@@ -26,8 +25,7 @@ const probesOf = (events: ProofEvent[]): Probe[] =>
 
 async function openV2(page: Page): Promise<EditorApp> {
   const app = new EditorApp(page);
-  await page.goto(V2_ENTRY);
-  await app.waitReady();
+  await app.openCasualFresh();
   return app;
 }
 

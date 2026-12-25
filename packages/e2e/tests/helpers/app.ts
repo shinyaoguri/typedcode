@@ -543,7 +543,7 @@ export interface EditorSnapshotTab {
   totalEvents: number;
   pendingCount: number;
   currentHash: string | null;
-  /** タブの記録の仕様 (#937。既定は typing-proof@1。legacy は dev の上書きか切り替えより前のタブ、typing-proof@2 は dev の上書きだけ = #1175。試験は問題パッケージの形式が決める = #1144) */
+  /** タブの記録の仕様 (#937。既定は typing-proof@2 = #1386。typing-proof@1 と legacy は dev の上書きか、切り替えより前のタブ。試験は問題パッケージの形式が決める = #1144) */
   proofSpec: 'legacy' | 'typing-proof@1' | 'typing-proof@2';
 }
 
@@ -665,7 +665,7 @@ export async function installTermsAccepted(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const KEY = 'typedcode-terms-accepted';
     const now = Date.now();
-    const value = JSON.stringify({ version: '1.0', timestamp: now, agreedAt: new Date(now).toISOString() });
+    const value = JSON.stringify({ version: '1.1', timestamp: now, agreedAt: new Date(now).toISOString() });
     const put = () => {
       try {
         window.localStorage.setItem(KEY, value);

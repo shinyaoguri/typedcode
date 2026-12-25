@@ -84,7 +84,7 @@ export class SigningServer {
     };
   }
 
-  /** `/api/session/start` の代わりに、新しいタブの既定 (typing-proof@1) の token を作る。Turnstile は通らない */
+  /** `/api/session/start` の代わりに、typing-proof@1 (試験のタブ) の token を作る。Turnstile は通らない */
   issueToken(sessionId: string): Promise<SessionTokenV1> {
     return issueSessionTokenV1(
       { sessionId, fingerprintHash: seededHex64(this.seed, `fingerprint:${sessionId}`) },

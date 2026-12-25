@@ -24,9 +24,8 @@ type LoadedSealedExamPackage =
 export type LoadedExamPackage = { format: 'legacy'; manifest: ExamPackageManifest } | LoadedSealedExamPackage;
 
 /**
- * 取込を断る理由。`newer-format` は、この editor が開かない新しい形式 (新しいタブが typing-proof@2 でない editor での
- * `exam-package@2` を含む)。`legacy-format` は
- * 正しい legacy の `.tcexam` だが、ここでは開かない (#937 / #916 の決定 3)。`unusable-id` は形式は正しいが、examId か
+ * 取込を断る理由。`newer-format` は、この editor が開かない新しい形式 (dev の上書きの無い editor での `exam-package@2` を
+ * 含む。#1386)。`legacy-format` は正しい legacy の `.tcexam` だが、ここでは開かない (#937 / #916 の決定 3)。`unusable-id` は形式は正しいが、examId か
  * variant を作業スペースの URL にできない (`.` など。#889)
  */
 export type ExamPackageRejection =

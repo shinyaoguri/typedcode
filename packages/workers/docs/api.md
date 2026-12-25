@@ -30,7 +30,7 @@
 
 ## `proofSpec` (token と cp の仕様。#915)
 
-新仕様 `typing-proof@1` (docs/system-spec.md §4.11) と `typing-proof@2` (§4.12。#1142) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。`typing-proof@2` を送るのは、dev の上書きで `typing-proof@2` のタブを作った editor だけ (#1175)。editor の新しいタブは #937 から `proofSpec: "typing-proof@1"` を送る。省略時の振る舞いは従来と同じ (legacy) で、#938 (#916 D6) で撤去するまで残す: 切り替えより前の editor (配信の切り替わり中・開いたままのタブ・Pages だけを戻したとき) は `proofSpec` を送らず、切り替えた editor も復元した legacy のタブの手持ちの token で sign を送る (切り替えた editor は legacy の token を新しく取らない。#916 の決定 3)。
+新仕様 `typing-proof@1` (docs/system-spec.md §4.11) と `typing-proof@2` (§4.12。#1142) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。editor の新しいタブは #1386 から `proofSpec: "typing-proof@2"` を送る。`typing-proof@1` を送るのは、`exam-package@1` の試験のタブと、それより前に作られて復元されたタブ。省略時の振る舞いは従来と同じ (legacy) で、#938 (#916 D6) で撤去するまで残す: 切り替えより前の editor (配信の切り替わり中・開いたままのタブ・Pages だけを戻したとき) は `proofSpec` を送らず、切り替えた editor も復元した legacy のタブの手持ちの token で sign を送る (切り替えた editor は legacy の token を新しく取らない。#916 の決定 3)。
 
 | エンドポイント | `proofSpec` | 結果 |
 |---|---|---|
@@ -95,7 +95,7 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 
 KV の見積もりは KV に触れた要求だけを数えるが、Rate limiting rule は 401・409・冪等再送を含むすべての要求を数える。
 
-**例: 100 人が 1 つの出口 IP を共有する授業**。各自が 1 タブで打鍵を続けると、`/api/checkpoint/sign` だけで 100 × 6 = **600 件/分**になる (既定の `typing-proof@1` の、時間トリガだけの定常分。打鍵が速い・再送が重なるとさらに増える。`typing-proof@2` なら半分)。以前の設定例「同一 IP から 60 秒あたり 60 件」は 1 人の利用 (数秒〜十数秒に 1 回) から決めた値で、6 件/分の利用者 10 人ぶんにしかならない。この授業では定常時から要求の約 9 割が止められ、editor は再送を 10 回で諦める。止められた cp は未署名のまま残り、提出時の集中で最終イベントにも署名が付かない (検証では `Timeline: PARTIAL`・`unsigned tail`。[runbook.md](runbook.md)「提出物の署名不足」)。開始時に `/api/session/start` が止められたタブは開始トークンを持たず、署名も要求できない。実際の件数は操作の頻度・空のデータ・再送・出口の分散で変わるので、上の数は目安で、負荷試験で確かめたものではない。
+**例: 100 人が 1 つの出口 IP を共有する授業**。各自が 1 タブで打鍵を続けると、`/api/checkpoint/sign` だけで 100 × 3 = **300 件/分**になる (既定の `typing-proof@2` の、時間トリガだけの定常分。打鍵が速い・再送が重なるとさらに増える。試験の `typing-proof@1` なら 2 倍の 600 件/分)。以前の設定例「同一 IP から 60 秒あたり 60 件」は 1 人の利用 (数秒〜十数秒に 1 回) から決めた値で、3 件/分の利用者 20 人ぶんにしかならない。この授業では定常時から要求の約 8 割が止められ、editor は再送を 10 回で諦める。止められた cp は未署名のまま残り、提出時の集中で最終イベントにも署名が付かない (検証では `Timeline: PARTIAL`・`unsigned tail`。[runbook.md](runbook.md)「提出物の署名不足」)。開始時に `/api/session/start` が止められたタブは開始トークンを持たず、署名も要求できない。実際の件数は操作の頻度・空のデータ・再送・出口の分散で変わるので、上の数は目安で、負荷試験で確かめたものではない。
 
 **上限値を決める手順**:
 

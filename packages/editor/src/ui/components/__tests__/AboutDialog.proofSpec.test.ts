@@ -29,15 +29,15 @@ afterEach(() => {
 });
 
 describe('showAboutDialog: proof format', () => {
-  it('shows typing-proof@1, the spec that new tabs are recorded in', async () => {
-    expect(await shownProofFormat()).toBe('typing-proof@1');
+  it('shows typing-proof@2, the spec that new tabs are recorded in', async () => {
+    expect(await shownProofFormat()).toBe('typing-proof@2');
   });
 
   it('follows the default spec constant when it is switched', async () => {
     vi.doMock(CONFIG, async (importOriginal) => ({
       ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
-      DEFAULT_TAB_PROOF_SPEC: 'typing-proof@2',
+      DEFAULT_TAB_PROOF_SPEC: 'typing-proof@1',
     }));
-    expect(await shownProofFormat()).toBe('typing-proof@2');
+    expect(await shownProofFormat()).toBe('typing-proof@1');
   });
 });

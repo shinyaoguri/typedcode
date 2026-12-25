@@ -47,7 +47,7 @@ test('正常と改ざんの ZIP を一度に入れても、ファイルごとの
   await expect.poll(() => web.activeTabFilename()).toBe('tampered_proof.json');
 
   // 正常 → 改ざん → 正常 → 改ざん と選び直す。直前のファイルの判定が残る (#215) と、
-  // 改ざん側で partial が、正常側で failed が読めてしまう。
+  // 改ざん側で proven が、正常側で failed が読めてしまう。
   const [clean1, tampered1, clean2, tampered2] = await web.readVerdicts([
     'clean_proof.json',
     'tampered_proof.json',
@@ -55,7 +55,7 @@ test('正常と改ざんの ZIP を一度に入れても、ファイルごとの
     'tampered_proof.json',
   ]);
   for (const clean of [clean1!, clean2!]) {
-    expect(clean.integrity, JSON.stringify(clean)).toBe('partial');
+    expect(clean.integrity, JSON.stringify(clean)).toBe('proven');
     expect(clean.level, JSON.stringify(clean)).not.toBe('failed');
     expect(clean.tabStatus).toBe(clean.status);
   }
@@ -86,7 +86,7 @@ test('#292: 壊れた *_proof.json を含む ZIP でも結果が出て、壊れ�
 
   // 正常な proof の結果は出る (壊れたファイルに巻き込まれて全体が止まらない)。
   const verdicts = await web.readVerdicts(names);
-  for (const v of verdicts) expect(v.integrity, JSON.stringify(v)).toBe('partial');
+  for (const v of verdicts) expect(v.integrity, JSON.stringify(v)).toBe('proven');
   // 壊れた proof は error として見える (proof でない JSON として success で並ばない)。
   expect(states.find((s) => s.filename === 'broken_proof.json')?.status, JSON.stringify(states)).toBe('error');
 
@@ -173,7 +173,7 @@ test('#293: 同梱ソースを差し替えた ZIP は Web で error、CLI で ex
   expect(states.find((s) => s.filename === sourceName)?.status, JSON.stringify(states)).toBe('error');
 
   const verdict = (await web.readVerdicts([proofName]))[0]!;
-  expect(verdict.integrity, '整合性のバッジは落とさない').toBe('partial');
+  expect(verdict.integrity, '整合性のバッジは落とさない').toBe('proven');
   expect(verdict.level).toBe('failed');
   expect(await web.trustIssues()).toContainEqual({ component: 'source', severity: 'error' });
 });

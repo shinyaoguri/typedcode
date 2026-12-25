@@ -16,9 +16,9 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * すべて root / ハッシュチェーン / メタデータの破綻であり PoSW とは無関係なので fast で
  * 検出でき、遅い CI ランナーで full 再計算を偽造の数だけ回す必要がない (タイムアウト回避)。
  *
- * 既定の proof (typing-proof@1。#937) と legacy 1.2.0 の proof (dev の上書き `?tcProofSpec=legacy` で作る) の両方に掛ける。
+ * 既定の proof (typing-proof@2。#1386) と legacy 1.2.0 の proof (dev の上書き `?tcProofSpec=legacy` で作る) の両方に掛ける。
  * 自己申告値を合わせ直す偽造 (⑥⑦、#674) は legacy だけに掛ける: 合わせ直しには typingProofHash の式が要り、
- * typing-proof@1 の式 (`computeFinalHashV1`。正準化とドメイン分離) は shared のユニットの固定ベクタが縛る。
+ * typing-proof@1 以降の式 (`computeFinalHashV1`。正準化とドメイン分離) は shared のユニットの固定ベクタが縛る。
  */
 
 type Proof = Record<string, unknown>;
@@ -47,7 +47,7 @@ function tp(p: Proof): Tp {
 
 const CODE = 'int total = 0;\ntotal = total + 1;\n';
 
-test('既定 (typing-proof@1) の export した proof への各種偽造を verify-cli がすべて拒否する (#937)', async ({
+test('既定 (typing-proof@2) の export した proof への各種偽造を verify-cli がすべて拒否する (#937)', async ({
   page,
 }) => {
   const app = new EditorApp(page);
@@ -59,7 +59,7 @@ test('既定 (typing-proof@1) の export した proof への各種偽造を veri
   // positive control: 無改ざんは pass。
   const clean = runVerifyCliWithResult(await extractProofJson(zipPath), ['--mode', 'fast']);
   expect(clean.passed, 'unmodified proof should pass\n' + clean.stdout).toBe(true);
-  expect(clean.results.map((r) => [r.valid, r.failedCheck, r.spec])).toEqual([[true, null, 'typing-proof@1']]);
+  expect(clean.results.map((r) => [r.valid, r.failedCheck, r.spec])).toEqual([[true, null, 'typing-proof@2']]);
 
   // ① root 偽造: root の nonce を 1 文字書き換える → root の式に一致しない (root 層)。
   const nonceForged = await extractProofJson(zipPath, (p) => {

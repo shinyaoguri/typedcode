@@ -121,7 +121,7 @@ test('通知を押さずに書き始めると同意として通知が閉じ、�
   await expect(termsNotice(app)).toHaveCount(0);
   const stored = await page.evaluate(() => window.localStorage.getItem('typedcode-terms-accepted'));
   expect(stored, 'terms flag written on the first input').not.toBeNull();
-  expect(JSON.parse(stored!).version).toBe('1.0');
+  expect(JSON.parse(stored!).version).toBe('1.1');
   await app.typeCode('nt a;');
 
   // 同意した後に作ったタブ。

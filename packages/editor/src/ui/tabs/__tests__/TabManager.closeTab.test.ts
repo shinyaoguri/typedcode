@@ -12,7 +12,8 @@
  * 本物の TabManager / EventRecorder / SessionStorageService (fake-indexeddb) を使い、境界の
  * Monaco / Turnstile / PoSW Worker だけスタブする。PoSW の返答は Worker ごとに止められる
  * (「計算中」を作るため)。
- * タブは既定 (typing-proof@1。#937) で作るので、作成時のチェーンは #0 humanAttestation と #1 languageSet になる。
+ * 計算中のイベントと Worker の終了を見るので、PoSW を計算する仕様 (typing-proof@1) のタブで確かめる。既定の typing-proof@2 には
+ * どちらも無い (#1386)。作成時のチェーンは #0 humanAttestation と #1 languageSet になる。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -41,6 +42,11 @@ vi.mock('../TabVerificationUI.js', () => ({
 
 vi.mock('../../../i18n/index.js', () => ({
   t: (key: string) => key,
+}));
+
+vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
+  resolveNewTabProofSpec: () => 'typing-proof@1',
 }));
 
 const { TabManager } = await import('../TabManager.js');
