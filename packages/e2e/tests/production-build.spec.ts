@@ -16,6 +16,7 @@ import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from
 import { authorRoot, createOpfsFolder, editorGroup, openFromExplorer, waitForOpenFolder } from './helpers/author.js';
 import { C_COURSE_PROGRAMS, expectCourseProgram, openCourseEditor } from './helpers/cCoursePrograms.js';
 import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
+import { CLANG_WORKER_PATH, findDeliveredAsset } from './helpers/deliveredAssets.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { readRunOutputs, setRunFiles, textFile } from './helpers/runFiles.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
@@ -286,6 +287,17 @@ test('production build: JS だけの起動と編集では C / C++ の実行系 (
     (url) => url.startsWith(CLANG_ASSETS_ORIGIN + '/') || C_RUNTIME_ASSETS.some((re) => re.test(new URL(url).pathname))
   );
   expect(leaked, `JS だけの利用で取得した URL:\n${requested.join('\n')}`).toEqual([]);
+});
+
+/**
+ * staging の検査 (deployed.spec.ts) は、C / C++ の Worker のパスを配信物の chunk からたどって探す。その検査は main への push の後に
+ * しか走らないので、圧縮の出力の形が変わってたどれなくなったことを、ここで merge の前に見つける (#1378)
+ */
+test('production build: C / C++ の Worker のパスを、/ の HTML から chunk の参照をたどって見つけられる (#1378)', async ({
+  request,
+}) => {
+  const path = await findDeliveredAsset(request, CLANG_WORKER_PATH);
+  expect(readdirSync(join(EDITOR_DIST, 'assets', WASM_RUNTIME))).toContain(basename(path));
 });
 
 /**

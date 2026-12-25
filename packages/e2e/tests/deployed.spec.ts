@@ -4,6 +4,7 @@ import { parseCsp } from '../../editor/src/config/deliveryHeaders.js';
 import { CHECKPOINT_PUBLIC_KEYS } from '../../shared/src/checkpointKeys/registry.js';
 import { EditorApp, claimsRootAnchor, readProofJson } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
+import { CLANG_WORKER_PATH, findDeliveredAsset } from './helpers/deliveredAssets.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { VerifyWebApp, expectWebCliParity, proofNames } from './helpers/verifyWeb.js';
 
@@ -149,29 +150,6 @@ test('deployed: casual で打鍵 → export が staging の署名付きで verif
   expect(consoleErrors, collected()).toEqual([]);
 });
 
-/**
- * 配信物の JS の chunk を `/` の HTML から import と URL の参照でたどり、`pattern` に合う最初のパスを返す。Wasmer の worker の
- * 名前は hash 付きで、staging のビルドの中にしか無いので、配信物そのものから探す
- */
-async function findDeployedAsset(request: APIRequestContext, pattern: RegExp): Promise<string> {
-  const html = await (await request.get('/')).text();
-  const queue = [...html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.js)"/g)].map((m) => m[1] as string);
-  const seen = new Set<string>(queue);
-  while (queue.length > 0 && seen.size < 400) {
-    const path = queue.shift() as string;
-    const body = await (await request.get(path)).text();
-    for (const m of body.matchAll(/["'(](\.\/|\/assets\/)([\w./-]+\.js)["')]/g)) {
-      const next = m[1] === './' ? new URL(m[2] as string, new URL(path, 'http://x')).pathname : `/assets/${m[2]}`;
-      if (pattern.test(next)) return next;
-      if (!seen.has(next)) {
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  throw new Error(`配信物の chunk から ${pattern} が見つからない (${seen.size} 個を見た)`);
-}
-
 /** 応答の Content-Security-Policy をすべて読む (Pages が同じ名前を重ねると、行が 2 つか、`, ` でつないだ 1 つになる) */
 async function cspValues(request: APIRequestContext, path: string): Promise<string[]> {
   const response = await request.get(path);
@@ -209,7 +187,7 @@ test('deployed: runner のページと Wasmer の worker が、それぞれの C
     expect(await cspValues(request, path), path).toEqual([expected]);
   }
 
-  const clangWorker = await findDeployedAsset(request, /^\/assets\/wasm-runtime\/clangWorker-[\w-]+\.js$/);
+  const clangWorker = await findDeliveredAsset(request, CLANG_WORKER_PATH);
   const wasmer = await cspValues(request, clangWorker);
   expect(wasmer, clangWorker).toHaveLength(1);
   expect(parseCsp(wasmer[0] ?? '').get('script-src'), clangWorker).toEqual([
@@ -225,7 +203,7 @@ test('deployed: runner のページと Wasmer の worker が、それぞれの C
 test('deployed: SEB 用の入口の文書と共有の部品だけが COEP require-corp を 1 つだけ返し、ほかの文書は credentialless のまま (#1049)', async ({
   request,
 }) => {
-  const clangWorker = await findDeployedAsset(request, /^\/assets\/wasm-runtime\/clangWorker-[\w-]+\.js$/);
+  const clangWorker = await findDeliveredAsset(request, CLANG_WORKER_PATH);
   for (const [path, coep, corp] of [
     ['/casual', 'credentialless', undefined],
     ['/seb', 'require-corp', undefined],
