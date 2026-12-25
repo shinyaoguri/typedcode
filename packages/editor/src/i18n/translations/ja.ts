@@ -160,7 +160,7 @@ export const ja: TranslationKeys = {
     hashChainCheckpoint:
       'チェックポイント：一定間隔でチェックポイントを作成し、証明の区切りを設けます。サーバーの署名を受け取ると、受け取ったことも記録します',
     hashChainPosw:
-      'Proof of Sequential Work (PoSW)：チェックポイントごとに計算量証明を生成し、時間の経過を証明します。この計算はWeb Workerでバックグラウンド実行されます',
+      'Proof of Sequential Work (PoSW)：試験のタブと、以前の形式で記録を始めたタブでは、操作イベントごとに順番どおりの計算を行い、結果を証明に含めます。この計算はWeb Workerでバックグラウンド実行されます。それ以外のタブでは行いません',
     hashChainFingerprint:
       'ブラウザフィンガープリント：証明ファイルには次のブラウザ環境情報が含まれます — ユーザーエージェント、言語設定（優先言語の一覧）、プラットフォーム、CPU コア数、メモリ量、画面（解像度・色深度・表示倍率）、タイムゾーン（UTC との時差）、GPU のベンダー名とレンダラー名、Cookie の有効・無効、Do Not Track の設定、タッチ点数。描画結果（canvas）やインストール済みフォントの一覧は収集しません',
     hashChainNote: 'この仕組みにより、記録された編集の列が後から書き換えられていないことを第三者が検証できます。',
@@ -209,7 +209,7 @@ export const ja: TranslationKeys = {
     exportDesc: '作成した証明データは、JSON形式またはZIP形式でダウンロードできます。',
     exportDetailHeading: 'エクスポート内容：',
     exportJson:
-      '証明ファイル（.json）：操作ログ、ハッシュチェーン、PoSWデータ、ブラウザフィンガープリント、人間認証結果を含む完全な証明データ',
+      '証明ファイル（.json）：操作ログ、ハッシュチェーン、PoSWデータ（PoSWを行うタブのみ）、ブラウザフィンガープリント、人間認証結果を含む完全な証明データ',
     exportScreenshots: 'スクリーンショット（.jpg）：撮影された画面キャプチャ画像',
     exportManifest: 'マニフェスト：スクリーンショットのハッシュ値と証明データとの対応情報',
     exportReadme: '説明ファイル（README）：証明の検証方法についての説明',
