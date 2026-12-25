@@ -35,6 +35,8 @@ const sha = (char) => char.repeat(40);
 const TARGET = sha('a');
 const CURRENT = sha('c');
 const OLD = sha('0');
+/** 前の形式の下限 (#949)。これだけを含む版は typing-proof@2 を読めないことがある */
+const PREVIOUS_FLOOR = '756711a7f1a06312015404dd481a6c10a90b39c6';
 
 /**
  * 偽の git。`commits` は履歴にあるコミット、`ancestors` は「キーのコミットが含む (祖先か同じ) コミット」、
@@ -89,12 +91,21 @@ describe('checkRestore', () => {
     assert.match(problems[0], new RegExp(`${TRUST_PATHS[1]}/`));
   });
 
-  it('refuses a target that does not contain the format floor (#949)', () => {
+  it('refuses a target that does not contain the format floor (#949 / #1387)', () => {
     const git = scenario({ ancestors: { [CURRENT]: [FORMAT_FLOOR.commit] } });
     const problems = checkRestore({ target: TARGET, current: CURRENT, git });
     assert.equal(problems.length, 1, problems.join('\n'));
-    assert.match(problems[0], /形式の下限 756711a \(#949/);
+    assert.match(problems[0], /形式の下限 fb4cb95 \(#1388/);
     assert.match(problems[0], /ADR-0053 §5/);
+  });
+
+  it('refuses a target that contains only the previous floor (typing-proof@1, #949) (#1387)', () => {
+    const git = scenario({
+      ancestors: { [TARGET]: [PREVIOUS_FLOOR], [CURRENT]: [FORMAT_FLOOR.commit, PREVIOUS_FLOOR] },
+    });
+    const problems = checkRestore({ target: TARGET, current: CURRENT, git });
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.match(problems[0], /typing-proof@2 への切り替え/);
   });
 
   it('refuses when the format floor commit is not in the history (a shallow checkout)', () => {
@@ -557,7 +568,7 @@ describe('CLI', () => {
       const head = commit('only commit', { 'README.md': 'x\n' });
       const result = run(['check', '--target', head, '--current', head], { cwd: repo });
       assert.equal(result.status, 1, result.stderr);
-      assert.match(result.stderr, /^::error::形式の下限のコミット 756711a7f1a06312015404dd481a6c10a90b39c6/m);
+      assert.match(result.stderr, /^::error::形式の下限のコミット fb4cb95bc7d8aae031a67e5c9256e705973f3dbb/m);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

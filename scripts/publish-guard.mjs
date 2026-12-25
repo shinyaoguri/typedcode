@@ -30,18 +30,19 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 /**
- * 形式の下限 (#949)。editor の新しいタブを `typing-proof@1`、作問画面の書き出しを `exam-package@1` に切り替えた
- * コミット (PR #949 の squash merge。#937 を閉じた)。戻す先はこのコミットを含まなければならない。
+ * 形式の下限 (#1387)。editor の新しいタブを `typing-proof@2` に切り替えたコミット (PR #1388 の squash merge。#1386 を
+ * 閉じた)。戻す先はこのコミットを含まなければならない。
  *
- * 書き手を切り替えた後は、すでに学生・教員の手元に新形式の proof と問題パッケージがある。それより前へ Pages を戻すと、
- * 戻した editor・検証 Web が読めない (ADR-0053 §5「新形式の出力後は準備版より前へ戻さない」)。読み手の対応
- * (#940 / #943 / #946) は main で #949 より前に入っているので、このコミットを含めば読み手も含む。production では読み手と
- * 書き手が同じ正式版で出るので、その間の production のデプロイは無い。verify (読み手だけ) にも同じ下限を掛けて、線を 1 本にする。
+ * 書き手を切り替えた後は、すでに学生・教員の手元に新形式の proof と記録中のタブがある。それより前へ Pages を戻すと、
+ * 戻した editor・検証 Web が読めない (ADR-0053 §5「新形式の出力後は準備版より前へ戻さない」、ADR-0069 の決定 8)。
+ * 読み手の対応は main で切り替えより前に入っているので、このコミットを含めば読み手も含む。verify (読み手だけ) にも
+ * 同じ下限を掛けて、線を 1 本にする。前の下限は #949 (`typing-proof@1` / `exam-package@1` への切り替え、
+ * `756711a`) で、このコミットはそれも含む。
  * 形式をもう一度切り替えたら、その切り替えのコミットに上げる (下げない)。
  */
 export const FORMAT_FLOOR = Object.freeze({
-  commit: '756711a7f1a06312015404dd481a6c10a90b39c6',
-  reason: '#949 (typing-proof@1 / exam-package@1 への切り替え)',
+  commit: 'fb4cb95bc7d8aae031a67e5c9256e705973f3dbb',
+  reason: '#1388 (typing-proof@2 への切り替え)',
 });
 
 /** 鍵の信頼情報 (署名チェックポイントの鍵と出題者の鍵の registry・有効期間の判定)。`localKeys.ts` は gitignore なので比べない */

@@ -17,7 +17,7 @@ name: Restore app
 # 送る前の検査 (scripts/publish-guard.mjs)。どれかに当たれば、何も送らずに落ちる:
 #   - staging の target が、このリポジトリの main の deploy.yml の push / workflow_dispatch の run であること (source-run)
 #   - 成果物が、記録の digest・app・environment・commit と一致すること (verify-artifact)
-#   - 戻す先と現役のコミットで鍵の信頼情報が同じで、戻す先が形式の下限 (#949) を含むこと (check)。
+#   - 戻す先と現役のコミットで鍵の信頼情報が同じで、戻す先が形式の下限 (publish-guard.mjs の FORMAT_FLOOR) を含むこと (check)。
 #     現役のコミットは Cloudflare の deployment に記録されたもの (staging は branch が staging の最新の成功、production は
 #     プロジェクトの canonical_deployment)。staging は送り直すときに戻す先のコミットを記録するので、戻した後も中身と一致する
 #

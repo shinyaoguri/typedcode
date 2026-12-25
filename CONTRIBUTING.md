@@ -299,7 +299,7 @@ beta 版は、利用者が次の正式版を先に試せる環境へ毎日配信
 
 **戻す順序は Pages → Workers (deploy の逆順)**。まず Pages (editor / verify / author) だけを戻すのが基本で、それで直らず Worker 側が原因と分かったときに Worker も戻す。「新しい Worker + 1 つ前の editor / verify」は動くことが不変条件で保証されている ([packages/workers/AGENTS.md](packages/workers/AGENTS.md) の不変条件 10) が、逆の「1 つ前の Worker + 新しい editor / verify」は保証しない。Worker だけを戻すときは、そのリリースで editor / verify が Worker の新しい API や応答に依存していないかを先に確かめる (`git diff <前のタグ> <今のタグ> -- packages/workers/src`)。
 
-**書き手の版より前へ Pages を戻さない** (#937、ADR-0053 §5)。#937 を含む正式版から、editor と作問画面は `typing-proof@1` / `exam-package@1` を書く。読み手 (editor の復元と試験のゲート・検証 Web・verify-cli) も同じ正式版で新形式に対応したので、それより前の production デプロイへ Pages を戻すと、すでに学生・教員の手元にある新形式の proof・問題パッケージ・記録中のタブを、戻した editor と検証 Web が読めない。その版より前の振る舞いが要る不具合は、戻さずに fix を入れた patch で前へ進める。`restore.yml` はこの下限 (#949 の squash merge `756711a`) を含まないコミットへは戻さない (下の「拒否されたら」)。新しいタブの既定を `typing-proof@2` にした #1386 の後は、`typing-proof@2` を読めない版へも戻さない (ADR-0069 の決定 8)。Worker の legacy の発行は #938 (#916 D6) で撤去するまで残る (切り替えより前の editor と、復元した legacy のタブが使う)。
+**書き手の版より前へ Pages を戻さない** (#937 / #1386、ADR-0053 §5、ADR-0069 の決定 8)。#1386 を含む版から、editor の新しいタブは `typing-proof@2` を書く (試験は `exam-package@1` / `typing-proof@1`)。それより前の production デプロイへ Pages を戻すと、すでに学生・教員の手元にある新形式の proof・問題パッケージ・記録中のタブを、戻した editor と検証 Web が読めない。その版より前の振る舞いが要る不具合は、戻さずに fix を入れた patch で前へ進める。`restore.yml` はこの下限 (#1388 の squash merge `fb4cb95`) を含まないコミットへは戻さない (下の「拒否されたら」)。Worker の legacy の発行は #938 (#916 D6) で撤去するまで残る (切り替えより前の editor と、復元した legacy のタブが使う)。
 
 以下、`<project>` は Pages のプロジェクト名。editor は GitHub の secret `CLOUDFLARE_PROJECT_NAME` の値、verify はリポジトリの variable `CLOUDFLARE_VERIFY_PROJECT_NAME` の値 (#857)、author は variable `CLOUDFLARE_AUTHOR_PROJECT_NAME` の値 (#858)。3 つは別のプロジェクトなので、Pages は壊れたものだけを戻せる (複数を戻すなら、アプリごとに同じ操作をする)。互いへのリンクと editor の `/verify`・`/author` の転送は origin を指すだけなので、1 つだけを戻しても外れない。wrangler は `npx wrangler login` で Cloudflare アカウントに入った状態で、`packages/workers` から打つ。
 
@@ -332,7 +332,7 @@ gh workflow run restore.yml -f app=editor -f environment=production -f target=<d
 **拒否されたら、戻さずに fix を出して前へ進む**。`restore.yml` は、送る前に [`scripts/publish-guard.mjs`](scripts/publish-guard.mjs) で次を検査し、どれかに当たれば何も送らずに赤で終わる (理由は run の annotation と log に出る):
 
 - **鍵の信頼情報が違う**: 戻す先のコミットと現役のコミット (Cloudflare のデプロイに記録されたもの) で、`packages/shared/src/checkpointKeys/` か `packages/shared/src/examAuthorityKeys/` が違う。Pages のバンドルは鍵の registry を埋め込んでいるので、戻すと鍵の失効・追加まで巻き戻る ([ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) §2)。差分は `git diff <戻す先> <現役> -- packages/shared/src/checkpointKeys packages/shared/src/examAuthorityKeys`
-- **形式の下限より前**: 戻す先のコミットが #949 (`756711a`) を含まない (上の「書き手の版より前へ Pages を戻さない」)
+- **形式の下限より前**: 戻す先のコミットが #1388 (`fb4cb95`) を含まない (上の「書き手の版より前へ Pages を戻さない」)
 - **成果物が記録と一致しない** (staging): dist が `manifest.sha256` と違う、`manifest.sha256` の sha256 が記録の digest と違う、記録の app・environment・commit が戻すものと違う
 - **target が違う** (staging): main の `deploy.yml` の push / workflow_dispatch の run でない (fork の PR の run は、同じ名前の成果物を上げられる)
 
