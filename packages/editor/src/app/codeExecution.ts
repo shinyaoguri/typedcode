@@ -294,7 +294,7 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     closeButtonId: 'close-log-btn',
     resizeHandleId: 'log-resize-handle',
     panelId: 'log-viewer',
-    eventCountSelector: '.status-item[title="Total events recorded"]',
+    eventCountItemId: 'event-count-item',
   });
 
   const copyCodeBtn = document.getElementById('copy-code-btn');
