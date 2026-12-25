@@ -836,7 +836,15 @@ export class AuthorPage {
       const path = this.area?.activePath ?? null;
       const doc = path ? this.workspace?.document(path) : undefined;
       this.showTerminal(true);
-      const { exec, terminal } = await this.ensureRuntime();
+      let runtime: { exec: CodeExecutionController; terminal: CTerminal };
+      try {
+        runtime = await this.ensureRuntime();
+      } catch (error) {
+        console.error('[author] runtime load failed:', error);
+        this.showNotice(t('author.run.loadFailed'), 'error', 'run-load-failed');
+        return;
+      }
+      const { exec, terminal } = runtime;
       terminal.clear();
       terminal.fit();
       if (!path || !doc) {

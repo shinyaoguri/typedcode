@@ -122,7 +122,9 @@ export function describeRunMaterialsBlock(reason: VerificationBlockReason): stri
 }
 
 /** 検証を始めなかった理由を文にする (#799) */
-export function describeVerificationBlock(reason: VerificationBlockReason | { kind: 'terminal-busy' }): string {
+export function describeVerificationBlock(
+  reason: VerificationBlockReason | { kind: 'terminal-busy' | 'runtime-load-failed' }
+): string {
   switch (reason.kind) {
     case 'problem-invalid':
       return t('author.verify.reasons.problemInvalid', { path: reason.path });
@@ -140,6 +142,8 @@ export function describeVerificationBlock(reason: VerificationBlockReason | { ki
       return t('author.verify.reasons.emptyCases', { path: reason.path });
     case 'terminal-busy':
       return t('author.verify.reasons.terminalBusy');
+    case 'runtime-load-failed':
+      return t('author.run.loadFailed');
     case 'material-invalid':
       return t('author.verify.reasons.materialInvalid', { detail: describeMaterialRule(reason.reason, reason.path) });
   }

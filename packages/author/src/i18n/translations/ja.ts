@@ -147,6 +147,8 @@ export const ja: TranslationKeys = {
       stop: '停止',
       terminal: 'ターミナル',
       compilerLoading: 'Cコンパイラを準備中（初回のみ・少し時間がかかります）…',
+      loadFailed:
+        'プログラムを実行する部品を読み込めませんでした。通信状態を確かめて、もう一度試してください。直らないときは、教材を保存してからページを読み込み直してください。',
     },
     key: {
       heading: '出題者署名鍵',

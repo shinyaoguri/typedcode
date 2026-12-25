@@ -30,6 +30,7 @@ import {
   TWO_PROBLEMS,
   appendToEditor,
   authorUrl,
+  blockCodeRuntime,
   createOpfsFolder,
   editorGroup,
   openAuthorFolder,
@@ -358,6 +359,11 @@ const SHOTS = [
   {
     file: '53-verify-lightbox-closed.png',
     caption: '検証 Web: 52 の拡大表示を Escape で閉じた直後の統合グラフ (#1340)',
+  },
+  {
+    file: '54-author-runtime-load-failure.png',
+    caption:
+      '出題 (/author): 実行系を読み込めなかったときの「検証」のパネルと「実行」の知らせ。取得を失敗させて表示 (#1381)',
   },
 ] as const;
 
@@ -856,6 +862,21 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 32 (#799): /author の検証のパネル (結果表と不一致のセルの差分)。実行の入口は dev フックの偽物
   test('/author の検証のパネルを撮る @shots', async ({ page }) => {
     await shootAuthorVerify(page, '32-author-verify.png');
+  });
+
+  // 54 (#1381): 実行系の取得を失敗させた「検証」と「実行」
+  test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {
+    await openAuthorFolder(page, 'shots-material-1381', MAX_PROBLEM);
+    await blockCodeRuntime(page);
+    await page.locator('#author-run-btn').click();
+    await expect(page.locator('#author-notice')).toHaveAttribute('data-notice', 'run-load-failed');
+    await startVerifyFromExplorer(page, 'max.problem.yaml');
+    await expect(verifyPanel(page)).toHaveAttribute('data-verify-state', 'blocked');
+    await page.screenshot({
+      path: out('54-author-runtime-load-failure.png'),
+      animations: 'disabled',
+      mask: [page.locator('#author-sb-token')],
+    });
   });
 
   // 20-en / 27-en (#796)・28-en / 29-en (#797)・32-en (#799) ほか: 同じ画面を英語で (画面の言語はブラウザの言語から決まる)

@@ -148,7 +148,14 @@ export interface TranslationKeys {
       errorEmpty: string;
       errorNoLanguages: string;
     };
-    run: { label: string; running: string; stop: string; terminal: string; compilerLoading: string };
+    run: {
+      label: string;
+      running: string;
+      stop: string;
+      terminal: string;
+      compilerLoading: string;
+      loadFailed: string;
+    };
     key: {
       heading: string;
       tabExisting: string;

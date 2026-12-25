@@ -317,6 +317,13 @@ export async function verifyVerdicts(page: Page): Promise<string[][]> {
     });
 }
 
+/** 実行系のモジュール (「検証」と「実行」が初回に dynamic import する。#1381) の取得を失敗させる。dev サーバでだけ効く */
+export async function blockCodeRuntime(page: Page): Promise<void> {
+  await page.route(/\/code-runtime\/src\/(executors\/nonInteractive|execution|terminal)\//, (route) =>
+    route.abort('failed')
+  );
+}
+
 /** エクスプローラーの問題の「検証」を押す */
 export async function startVerifyFromExplorer(page: Page, problemPath: string): Promise<void> {
   await page.locator(`#author-explorer [data-action="verify"][data-problem-path="${problemPath}"]`).click();

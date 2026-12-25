@@ -264,3 +264,21 @@ describe('VerificationRun when the runner throws', () => {
     ]);
   });
 });
+
+describe('VerificationRun when the runtime cannot be loaded (#1381)', () => {
+  it('shows why it did not start and leaves the run button usable', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.doMock('@typedcode/code-runtime/non-interactive', () => {
+      throw new Error('Failed to fetch dynamically imported module');
+    });
+    const { screen, verification, state } = await setup();
+    verification.setRunner(null);
+    await verification.verify(PROBLEM);
+    expect([state().state, state().problem, state().reason, screen.runButton.disabled]).toEqual([
+      'blocked',
+      PROBLEM,
+      'runtime-load-failed',
+      false,
+    ]);
+  });
+});
