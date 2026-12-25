@@ -24,8 +24,11 @@ export class FullscreenTracker {
   private banner: HTMLElement | null = null;
   private enterBtn: HTMLElement | null = null;
   private displayModeMql: MediaQueryList | null = null;
-  /** requestFullscreen() 起因の遷移を 'request' として区別するためのフラグ。 */
-  private pendingRequest = false;
+  /**
+   * requestFullscreen() 起因の遷移を 'request' として区別するための段階。`requesting` = 要求の結果待ち、
+   * `entering` = 要求は通ったが、窓の大きさなどの変化がまだ届いていない。
+   */
+  private requestPhase: 'none' | 'requesting' | 'entering' = 'none';
   /** 直近に確定した実効フルスクリーン状態 (二重記録の抑止に使う)。 */
   private currentFs = false;
   private boundOnChange: () => void;
@@ -72,13 +75,17 @@ export class FullscreenTracker {
       this.emit('request', false, false);
       return;
     }
-    if (this.isFullscreen()) return;
-    this.pendingRequest = true;
+    if (this.isFullscreen() || this.requestPhase !== 'none') return;
+    // macOS で fullscreenElement が残っていると、要求は何も変えずに (イベントも出さずに) 成功する。そのとき印を残すと、
+    // 後で受験者が自分で全画面にした遷移まで 'request' になる (#1380)
+    const lingering = document.fullscreenElement !== null;
+    this.requestPhase = 'requesting';
     try {
       await document.documentElement.requestFullscreen();
-      // 成功時は状態変化ハンドラ側で reason='request' granted=true を記録する。
+      // 成功時は状態変化ハンドラ側で reason='request' granted=true を記録する。変化が要求の完了より後に届くこともある
+      if (this.requestPhase === 'requesting') this.requestPhase = lingering ? 'none' : 'entering';
     } catch {
-      this.pendingRequest = false;
+      this.requestPhase = 'none';
       this.emit('request', false, false); // 拒否 / 失敗
       this.updateBanner();
     }
@@ -117,12 +124,15 @@ export class FullscreenTracker {
     const fs = this.isFullscreen();
     if (fs !== this.currentFs) {
       this.currentFs = fs;
-      if (this.pendingRequest) {
-        this.pendingRequest = false;
+      if (this.requestPhase !== 'none') {
+        this.requestPhase = 'none';
         this.emit('request', fs, fs);
       } else {
         this.emit('change', null, fs);
       }
+    } else if (this.requestPhase === 'entering' && document.fullscreenElement === null) {
+      // 全画面と判定されないまま抜けた。この要求による遷移はもう来ない
+      this.requestPhase = 'none';
     }
     this.updateBanner();
   }
