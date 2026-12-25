@@ -2,8 +2,8 @@
  * About (バージョン情報) ダイアログの骨組み (#1339)。editor と検証 Web が使う。
  *
  * ロゴ・アプリの名前・版・作者・項目の表・GitHub へのリンクを並べ、閉じる経路 (閉じるボタン・外側のクリック・Escape) を
- * 1 つの冪等な close に集める。文言・項目の中身・リンク先は呼び出し側が渡す (翻訳もビルド情報もここでは読まない)。
- * 見た目は各アプリの `.modal-about` の CSS。
+ * 1 つの冪等な close に集める。role・名前・フォーカスは `attachDialogA11y` が担う。
+ * 文言・項目の中身・リンク先は呼び出し側が渡す (翻訳もビルド情報もここでは読まない)。見た目は各アプリの `.modal-about` の CSS。
  */
 
 import { attachDialogA11y } from './dialogA11y.js';
@@ -36,8 +36,6 @@ export interface AboutDialogBehavior {
   markPageExits?: boolean;
   /** 閉じた後に戻すフォーカス先 (`attachDialogA11y` の同名の引数) */
   returnFocusTo?: HTMLElement | null;
-  /** false なら role を付けず、フォーカスも動かさず、Escape で閉じるだけにする (検証 Web。#1340 で外す)。既定は true */
-  manageFocus?: boolean;
 }
 
 /** ISO 形式の日時を、`locale` の短い表記にする。空なら `-` */
@@ -90,7 +88,7 @@ function valueNodes(value: AboutRow['value']): (Node | string)[] {
 
 /** ダイアログを開く。 */
 export function openAboutDialog(content: AboutDialogContent, behavior: AboutDialogBehavior = {}): void {
-  const { openClassName, markPageExits = false, returnFocusTo, manageFocus = true } = behavior;
+  const { openClassName, markPageExits = false, returnFocusTo } = behavior;
 
   const closeBtn = element('button', 'modal-close-btn', icon('fas fa-times'));
   closeBtn.setAttribute('aria-label', content.closeLabel);
@@ -139,31 +137,20 @@ export function openAboutDialog(content: AboutDialogContent, behavior: AboutDial
   const close = (): void => {
     if (closed) return;
     closed = true;
-    keyboard.close();
+    a11y.close();
     if (openClassName) overlay.classList.remove(openClassName);
     else overlay.classList.add('hidden');
     setTimeout(() => overlay.remove(), 200);
   };
-  const keyboard = manageFocus
-    ? attachDialogA11y(dialog, {
-        labelledBy: heading,
-        initialFocus: closeBtn,
-        returnFocusTo,
-        onRequestClose: close,
-      })
-    : closeOnEscapeOnly(close);
+  const a11y = attachDialogA11y(dialog, {
+    labelledBy: heading,
+    initialFocus: closeBtn,
+    returnFocusTo,
+    onRequestClose: close,
+  });
 
   closeBtn.addEventListener('click', close);
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) close();
   });
-}
-
-/** フォーカスを扱わず、Escape だけを聞く */
-function closeOnEscapeOnly(onEscape: () => void): { close(): void } {
-  const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') onEscape();
-  };
-  document.addEventListener('keydown', onKeyDown);
-  return { close: () => document.removeEventListener('keydown', onKeyDown) };
 }

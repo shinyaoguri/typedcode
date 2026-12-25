@@ -242,8 +242,12 @@
 }
 
 .about-info-value a {
-  color: var(--accent-primary);
+  color: #ff7a50; /* #1340: 文字のコントラスト 4.5:1 のため */
   text-decoration: none;
+}
+
+:root[data-theme="light"] .about-info-value a {
+  color: #b83a12; /* #1340: 文字のコントラスト 4.5:1 のため */
 }
 
 .about-info-value a:hover {

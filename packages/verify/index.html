@@ -350,7 +350,8 @@
                   <div class="chart-content">
                     <div class="chart-panel active" data-active="true" id="panel-integrated">
                       <div class="integrated-chart-container">
-                        <canvas id="integrated-chart"></canvas>
+                        <!-- tabindex: 点から開いたスクリーンショットを閉じたとき、フォーカスをここへ戻す (#1340。Tab では止まらない) -->
+                        <canvas id="integrated-chart" tabindex="-1"></canvas>
                       </div>
                     </div>
                     <div class="chart-panel" id="panel-timeline">

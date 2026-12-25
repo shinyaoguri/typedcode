@@ -281,6 +281,10 @@ export interface VerifyTranslationKeys {
 
   // Screenshot lightbox
   lightbox: {
+    /** ダイアログの名前 (画面には出さず、読み上げだけに使う) */
+    title: string;
+    /** 画像の代替テキスト */
+    alt: string;
     close: string;
     prev: string;
     next: string;
