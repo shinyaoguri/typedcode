@@ -13,13 +13,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
-import { evaluate, findImageLinks, formatFailure, hasImage, isVisualFile } from './require-visual-evidence.mjs';
+import {
+  evaluate,
+  findImageLinks,
+  findNamedShots,
+  formatFailure,
+  hasImage,
+  isVisualFile,
+} from './require-visual-evidence.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./require-visual-evidence.mjs', import.meta.url));
 
 const CSS = 'packages/verify/src/styles/components/_result-panel.css';
 const IMAGE_BODY =
   '## 見た目の証跡\n\n| before | after |\n|---|---|\n| ![before](https://i.gyazo.com/a.png) | ![after](https://i.gyazo.com/b.png) |\n';
+
+const HEAD = 'a'.repeat(40);
+const OLD_HEAD = 'b'.repeat(40);
+/** visual-evidence.yml が書くコメントの形 (実物との一致は visual-evidence-workflow.test.mjs が見る)。 */
+function capture(shots, { login = 'github-actions[bot]', head = HEAD, before = '' } = {}) {
+  const image = '| <img src="https://i.gyazo.com/a.png"> | <img src="https://i.gyazo.com/b.png"> |';
+  const data = JSON.stringify({ head, shots });
+  return { login, body: `${before}<!-- visual-evidence -->\n<!-- visual-evidence-data: ${data} -->\n${image}` };
+}
 
 function feat(overrides = {}) {
   return { title: 'feat(verify): foo', labels: [], body: '', author: 'someone', ...overrides };
@@ -173,6 +189,95 @@ describe('findImageLinks', () => {
   });
 });
 
+describe('findNamedShots', () => {
+  it('reads the file names on the line, in order and without duplicates', () => {
+    const body = '## 見た目の証跡\n\n自動撮影: 02-editor.png, 01-editor-typing.webp、02-editor.png (メニューの色)\n';
+    assert.deepEqual(findNamedShots(body), ['02-editor.png', '01-editor-typing.webp']);
+  });
+
+  it('accepts a list item, bold label, full-width colon, CRLF and file names in inline code', () => {
+    for (const line of ['- 自動撮影: a.png', '**自動撮影**: a.png', '自動撮影\uFF1Aa.png\r\n', '自動撮影: `a.png`']) {
+      assert.deepEqual(findNamedShots(line), ['a.png'], line);
+    }
+  });
+
+  it('ignores examples in HTML comments, fenced code and inline code, and mentions in the middle of a line', () => {
+    const body = [
+      '<!-- 例:',
+      '自動撮影: a.png',
+      '-->',
+      '```',
+      '自動撮影: b.png',
+      '```',
+      '`自動撮影: c.png`',
+      'ここに 自動撮影: d.png と書く',
+      '自動撮影: なし',
+    ].join('\n');
+    assert.deepEqual(findNamedShots(body), []);
+  });
+});
+
+describe('evaluate with the CI capture comment', () => {
+  const judge = (body, comments, head = HEAD) => evaluate({ ...feat({ body }), files: [CSS], head, comments });
+  const NAMED = '自動撮影: a.png, b.png';
+
+  it('passes when every named screen has before/after images or is new in the comment for the current head', () => {
+    const outcome = judge(NAMED, [{ login: 'someone', body: 'hi' }, capture({ 'a.png': 'changed', 'b.png': 'new' })]);
+    assert.equal(outcome.verdict, 'captured');
+    assert.equal(outcome.ok, true);
+  });
+
+  it('does not count the same comment written by anyone but github-actions[bot]', () => {
+    for (const login of ['someone', 'github-actions', 'dependabot[bot]', 'claude[bot]']) {
+      const outcome = judge(NAMED, [capture({ 'a.png': 'changed', 'b.png': 'new' }, { login })]);
+      assert.equal(outcome.ok, false, login);
+      assert.equal(outcome.capture.state, 'none', login);
+    }
+  });
+
+  it('does not count capture data quoted further down in another comment of the bot', () => {
+    const quoted = capture({ 'a.png': 'changed', 'b.png': 'new' }, { before: 'プレビュー: \n' });
+    assert.equal(judge(NAMED, [quoted]).capture.state, 'none');
+  });
+
+  it('does not count a capture of an older head', () => {
+    const outcome = judge(NAMED, [capture({ 'a.png': 'changed', 'b.png': 'new' }, { head: OLD_HEAD })]);
+    assert.equal(outcome.ok, false);
+    assert.equal(outcome.capture.state, 'stale');
+  });
+
+  it('does not match a capture without a head when the head of the PR is unknown', () => {
+    assert.equal(judge(NAMED, [capture({ 'a.png': 'changed', 'b.png': 'new' }, { head: '' })], '').ok, false);
+  });
+
+  it('fails naming each screen that is missing, not captured or unchanged, even if another one is fine', () => {
+    const shots = { 'a.png': 'changed', 'same.png': 'same', 'broken.png': 'incomplete', 'odd.png': 'surprise' };
+    const outcome = judge('自動撮影: a.png, same.png, broken.png, odd.png, typo.png', [capture(shots)]);
+    assert.equal(outcome.ok, false);
+    assert.deepEqual(
+      outcome.capture.problems.map((p) => p.file),
+      ['same.png', 'broken.png', 'odd.png', 'typo.png']
+    );
+    const message = formatFailure(outcome);
+    assert.match(message, /- `same\.png`: before と after が同じ画像/);
+    assert.match(message, /- `broken\.png`: 撮れなかったか/);
+    assert.match(message, /- `typo\.png`: コメントに無い/);
+  });
+
+  it('fails when the body names no screen, however many images the comment has', () => {
+    assert.equal(judge('## 見た目の証跡\n', [capture({ 'a.png': 'changed' })]).verdict, 'missing-image');
+  });
+
+  it('tells to wait for the capture when the named screens have no comment for the current head yet', () => {
+    assert.match(formatFailure(judge(NAMED, [])), /`a\.png`, `b\.png` を、今の head で撮ったコメントがまだ無い/);
+  });
+
+  it('still passes by an image in the body or by the no-visual-change label without any comment', () => {
+    assert.equal(judge(IMAGE_BODY, []).verdict, 'has-image');
+    assert.equal(evaluate({ ...feat({ labels: ['no-visual-change'] }), files: [CSS], head: HEAD }).verdict, 'waived');
+  });
+});
+
 describe('formatFailure', () => {
   const failed = (body) => formatFailure(evaluate({ ...feat({ body }), files: [CSS] }));
 
@@ -284,13 +389,14 @@ describe('evaluate', () => {
 describe('CLI', () => {
   const dir = mkdtempSync(join(tmpdir(), 'require-visual-evidence-'));
   /** `gh pr view --json title,body,labels,author` の出力の形で書き、そのパスを返す。 */
-  function prFile({ body = '', labels = [] } = {}) {
+  function prFile({ body = '', labels = [], ...rest } = {}) {
     const path = join(dir, `pr-${Math.random().toString(36).slice(2)}.json`);
     const json = {
       title: 'feat(verify): foo',
       body,
       labels: labels.map((name) => ({ name })),
       author: { login: 'someone' },
+      ...rest,
     };
     writeFileSync(path, JSON.stringify(json));
     return path;
@@ -326,6 +432,17 @@ describe('CLI', () => {
   it('judges by the current body and labels in the PR JSON, ignoring stale PR_BODY / PR_LABELS env', () => {
     const child = run([CSS], ['--pr', prFile()], { PR_BODY: IMAGE_BODY, PR_LABELS: '["no-visual-change"]' });
     assert.equal(child.status, 1);
+  });
+
+  it('reads the comments as JSON lines and compares them with headRefOid of the PR JSON', () => {
+    const comments = join(dir, 'comments.jsonl');
+    const lines = [{ login: 'someone', body: 'a\nb' }, capture({ 'a.png': 'changed' })].map((c) => JSON.stringify(c));
+    writeFileSync(comments, `${lines.join('\n')}\n`);
+    const body = '自動撮影: a.png';
+    const status = (pr) => run([CSS], ['--pr', prFile({ body, ...pr }), '--comments', comments]).status;
+    assert.equal(status({ headRefOid: HEAD }), 0);
+    assert.equal(status({ headRefOid: OLD_HEAD }), 1);
+    assert.equal(status({}), 2, 'headRefOid を取り忘れた');
   });
 
   it('exits 2 when --pr is not given', () => {
