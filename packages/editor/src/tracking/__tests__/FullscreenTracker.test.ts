@@ -64,6 +64,8 @@ const start = (showBanner = true): void => {
 const data = (): unknown[] => recorded.map((event) => event.data);
 const bannerVisible = (): boolean =>
   document.getElementById('fullscreen-warning-banner')!.classList.contains('visible');
+/** 押した後の要求の完了 (成功・失敗) まで進める */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 const clickEnter = (): void => document.getElementById('enter-fullscreen-btn')!.click();
 
 beforeEach(() => {
@@ -209,6 +211,55 @@ describe('FullscreenTracker requests from the banner button', () => {
     expect(data()).toEqual([{ fullscreen: false, available: false, reason: 'request', requestGranted: false }]);
     expect(recorded[0]!.description).toBe('exam.fsUnavailable');
     expect(browser.requestFullscreen).not.toHaveBeenCalled();
+  });
+
+  it('records a granted request once even when the window grows only after the request has settled', async () => {
+    browser.requestFullscreen = vi.fn(async () => {
+      browser.fullscreenElement = document.documentElement;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    start();
+
+    clickEnter();
+    await settle();
+    expect(data()).toEqual([]);
+    coverScreen(true);
+    window.dispatchEvent(new Event('resize'));
+
+    expect(data()).toEqual([{ fullscreen: true, available: true, reason: 'request', requestGranted: true }]);
+  });
+
+  it('records entering by the student as "change" after a request that changed nothing (lingering fullscreenElement)', async () => {
+    toggleHtmlFullscreen(true);
+    start();
+    // macOS: ネイティブの操作で抜けても fullscreenElement が残る。既に全画面の要素への要求は、イベントを出さずに成功する
+    coverScreen(false);
+    window.dispatchEvent(new Event('resize'));
+    browser.requestFullscreen = vi.fn(async () => undefined);
+    clickEnter();
+    await settle();
+    recorded.length = 0;
+
+    displayMode.matches = true;
+    displayMode.dispatchEvent(new Event('change'));
+
+    expect(data()).toEqual([{ fullscreen: true, available: true, reason: 'change', requestGranted: null }]);
+  });
+
+  it('forgets a request that left fullscreen again before the window covered the screen', async () => {
+    browser.requestFullscreen = vi.fn(async () => {
+      browser.fullscreenElement = document.documentElement;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    start();
+    clickEnter();
+    await settle();
+    toggleHtmlFullscreen(false);
+
+    displayMode.matches = true;
+    displayMode.dispatchEvent(new Event('change'));
+
+    expect(data()).toEqual([{ fullscreen: true, available: true, reason: 'change', requestGranted: null }]);
   });
 
   it('records entering by the student after a denied request as "change", not as the request', async () => {
