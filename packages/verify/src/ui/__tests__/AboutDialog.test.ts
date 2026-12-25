@@ -8,6 +8,7 @@
  */
 
 import type { I18nInstance } from '@typedcode/shared';
+import { REGISTERED_SPECS } from '@typedcode/verifier';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showAboutDialog } from '../AboutDialog.js';
 
@@ -52,6 +53,21 @@ describe('showAboutDialog: version', () => {
     const version = (document.querySelector('.about-version') as HTMLElement).textContent!;
     expect(version).toBe('dev');
     expect(version.startsWith('v')).toBe(false);
+  });
+});
+
+describe('showAboutDialog: proof format', () => {
+  it('lists every spec that the verifier accepts, one per line', () => {
+    showAboutDialog(i18n);
+    const row = [...document.querySelectorAll<HTMLElement>('.about-info-row')].find(
+      (el) => el.querySelector('.about-info-label')?.textContent === 'about.proofVersion'
+    );
+    const lines = row!
+      .querySelector<HTMLElement>('.about-info-value')!
+      .innerHTML.split('<br>')
+      .map((line) => line.trim());
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines).toEqual([...REGISTERED_SPECS]);
   });
 });
 

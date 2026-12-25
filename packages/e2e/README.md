@@ -224,6 +224,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | ファイル | 検証内容 |
 |---|---|
 | a11y-axe.spec.ts | 明暗の両方のテーマで対象画面に axe をかけ、既知違反の基準 (`tests/helpers/a11yBaseline.ts`) に無い違反が出たら落ちる。負の対照: About の閉じるボタンの aria-label・ダイアログの role を外すと新しい違反として拾う。巡回が通らない状態 (モードごとのステータスバーの保存・実行環境の状態、検証 Web の結果カードと失敗した proof の進捗画面、操作ログ、規約の中のリンク、`/author` のコードのコメント) は、文字のコントラストだけを測る (#971 / #1301)。結果カードをすべて開いた状態の見出しの順 (heading-order) も見る |
+| about-proof-format.spec.ts | About の「証明フォーマット」に、editor は新しいタブの既定の仕様、検証 Web は検証できる仕様がすべて出る (#1336) |
 | verify-web-dialog-a11y.spec.ts | 検証 Web のスクリーンショットの拡大表示と About が、名前付きの modal dialog として開き、Tab が背後へ出ず、閉じると開いた所 (グラフ・設定ボタン) へフォーカスが戻る。拡大表示の ←・→・Home・End・Escape (#1340) |
 | i18n-leak.spec.ts | 対象画面を ja / en で巡り、翻訳キーの名前 (`statusBar.events` など) が表示テキスト・aria-label・title に出ていない、I18nService の「翻訳が無い」警告が出ていない。負の対照: キーの形の文字列を拾い、ファイル名・URL は拾わない |
 | layout-overflow.spec.ts | 768×1024 / 480×800 (viewport.spec.ts と同じ) で対象画面を巡り、文書の横スクロール・画面の左右で切られる要素・画面に収まらないダイアログが無い。負の対照: 画面より大きいダイアログと横長の要素を拾い、内部スクロールの箱の中身は拾わない |

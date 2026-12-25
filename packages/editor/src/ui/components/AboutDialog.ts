@@ -6,18 +6,15 @@
  *
  * 作者と GitHub へのリンクは別のページへ移るだけの項目なので `data-page-exit` を付け、SEB の中では CSS が隠す (#1054。
  * `app/pageExits.ts`)。コミットのリンクは値なので文字として残る。
+ *
+ * 「証明フォーマット」は新しいタブの既定の仕様 (`DEFAULT_TAB_PROOF_SPEC`) を出す。旧仕様の版 (`PROOF_FORMAT_VERSION`) は
+ * 既定を切り替えても変わらず、実際に作る証明とずれる (#1336)。
  */
 
-import {
-  getBuildInfo,
-  formatAppVersion,
-  PROOF_FORMAT_VERSION,
-  STORAGE_FORMAT_VERSION,
-  GITHUB_URL,
-  AUTHOR_GITHUB,
-} from '@typedcode/shared';
+import { getBuildInfo, formatAppVersion, STORAGE_FORMAT_VERSION, GITHUB_URL, AUTHOR_GITHUB } from '@typedcode/shared';
 import type { I18nInstance } from '@typedcode/shared';
 import { formatAboutDate, openAboutDialog } from '@typedcode/app-ui/about-dialog';
+import { DEFAULT_TAB_PROOF_SPEC } from '../../config/proofSpec.js';
 
 export interface AboutDialogOptions {
   /** 閉じた後に戻すフォーカス先。About は設定メニューの項目から開くが、メニューは開くと同時に閉じるので、メニューを開いたボタンを渡す */
@@ -37,7 +34,7 @@ export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions 
       author: { name: `@${AUTHOR_GITHUB}`, url: `https://github.com/${AUTHOR_GITHUB}` },
       rows: [
         { label: i18n.t('about.appVersion'), value: buildInfo.appVersion },
-        { label: i18n.t('about.proofVersion'), value: PROOF_FORMAT_VERSION },
+        { label: i18n.t('about.proofVersion'), value: DEFAULT_TAB_PROOF_SPEC },
         { label: i18n.t('about.storageVersion'), value: String(STORAGE_FORMAT_VERSION) },
         { label: i18n.t('about.commit'), value: { text: gitCommit, href: `${GITHUB_URL}/commit/${gitCommit}` } },
         { label: i18n.t('about.lastUpdate'), value: formatAboutDate(buildInfo.gitCommitDate, locale) },
