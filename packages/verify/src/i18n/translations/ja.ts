@@ -260,6 +260,8 @@ export const ja: VerifyTranslationKeys = {
   },
 
   lightbox: {
+    title: 'スクリーンショットの拡大表示',
+    alt: 'スクリーンショット',
     close: '閉じる (Esc)',
     prev: '前へ (←)',
     next: '次へ (→)',

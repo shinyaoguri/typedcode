@@ -28,6 +28,8 @@
 .lightbox-overlay.active {
   opacity: 1;
   visibility: visible;
+  /* 開くときの visibility は待たせない: 見えないままの要素には、開いた直後のフォーカスを移せない (#1340) */
+  transition: opacity 0.3s ease;
 }
 
 .lightbox-container {
@@ -170,11 +172,11 @@
 }
 
 .lightbox-info-value.verified {
-  color: var(--success-color);
+  color: var(--badge-success-text); /* #1340: 文字のコントラスト 4.5:1 のため */
 }
 
 .lightbox-info-value.unverified {
-  color: var(--warning-color);
+  color: var(--badge-warning-text); /* #1340: 文字のコントラスト 4.5:1 のため */
 }
 
 .lightbox-counter {

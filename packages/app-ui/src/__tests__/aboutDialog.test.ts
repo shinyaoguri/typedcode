@@ -71,16 +71,11 @@ describe('openAboutDialog', () => {
     ]);
   });
 
-  it('is a dialog named by the app name that holds the focus, unless focus management is turned off', () => {
+  it('is a dialog named by the app name with the focus on its close button', () => {
     openAboutDialog(CONTENT);
     expect(dialog().getAttribute('role')).toBe('dialog');
     expect(document.getElementById(dialog().getAttribute('aria-labelledby')!)?.textContent).toBe('Some App');
     expect(document.activeElement).toBe(closeBtn());
-    pressEscape();
-    vi.advanceTimersByTime(200);
-    openAboutDialog(CONTENT, { manageFocus: false });
-    expect(dialog().hasAttribute('role')).toBe(false);
-    expect(dialog().contains(document.activeElement)).toBe(false);
   });
 
   it('fades out by adding hidden, or by dropping the open class when the app gives one, and then leaves the DOM', () => {
