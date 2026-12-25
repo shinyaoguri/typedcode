@@ -6,7 +6,8 @@
  *
  * - executor を対話の実行と共有するので、ターミナルの実行中は始めない (`terminal-busy`)。検証中は「実行」を止め、
  *   どの終わり方 (完了・中止・例外・フォルダの切り替え) でも、終わったら使える状態に戻す
- * - 検証中に別のフォルダを開いたら (`reset`) 中止し、前のフォルダの結果はパネルに出さない
+ * - 検証中に別のフォルダを開いたら (`reset`) 中止し、前のフォルダの結果はパネルに出さない。まだ準備中 (教材の読み取りと
+ *   実行系の読み込み) なら、その終わりを待たずに排他を外し、新しいフォルダの検証をすぐ始められるようにする (#1382)
  * - 結果は画面の状態だけで、proof にも教材フォルダにも IndexedDB にも記録しない
  */
 
@@ -86,18 +87,21 @@ export class VerificationRun {
     const controller = new AbortController();
     this.controller = controller;
     try {
-      const targets = await collectVerificationTargets(problem, {
-        readText: (path) => workspace.readCurrentText(path),
-        readBytes: (path) => workspace.readCurrentBytes(path),
-      });
-      if (this.host.workspace() !== workspace) return;
+      const targets = await untilAborted(
+        collectVerificationTargets(problem, {
+          readText: (path) => workspace.readCurrentText(path),
+          readBytes: (path) => workspace.readCurrentBytes(path),
+        }),
+        controller.signal
+      );
+      if (!targets || this.host.workspace() !== workspace) return;
       if (!targets.ok) {
         panel.showBlocked(problem.path, name, targets.reason.kind, describeVerificationBlock(targets.reason));
         return;
       }
-      let run: NonInteractiveRunner;
+      let run: NonInteractiveRunner | null;
       try {
-        run = this.runner ?? (await realRunner());
+        run = this.runner ?? (await untilAborted(realRunner(), controller.signal));
       } catch (error) {
         console.error('[verification] runtime load failed:', error);
         if (this.host.workspace() !== workspace) return;
@@ -105,6 +109,7 @@ export class VerificationRun {
         panel.showBlocked(problem.path, name, reason.kind, describeVerificationBlock(reason));
         return;
       }
+      if (!run) return;
       const table = createVerificationTable(problem.path, targets.solutions, targets.cases);
       await runVerificationTable(table, targets.solutions, targets.cases, {
         run,
@@ -158,6 +163,20 @@ export class VerificationRun {
   /** 検証の実行中はターミナルの「実行」を止める */
   private updateRunAvailability(): void {
     this.host.setRunEnabled(!this.lock.verificationRunning && !this.host.terminalRunning());
+  }
+}
+
+/** 準備の結果を待つ。先に中止されたら null (残りの結果と失敗は捨てる) */
+async function untilAborted<T>(preparation: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  let onAbort!: () => void;
+  const aborted = new Promise<null>((resolve) => {
+    onAbort = () => resolve(null);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([preparation, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
   }
 }
 
