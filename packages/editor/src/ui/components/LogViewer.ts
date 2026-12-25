@@ -51,6 +51,9 @@ export class LogViewer {
    */
   private rebuilding = false;
 
+  /** 最後に描いた記録の index (まだ無ければ -1)。同じ記録を 2 回描かず、`followProof` が続きから足すために持つ */
+  private lastDrawnIndex = -1;
+
   // グループ化用の状態
   private lastGroupedEntry: GroupedEntry | null = null;
 
@@ -135,6 +138,7 @@ export class LogViewer {
     );
     this.container.innerHTML = '';
     this.lastGroupedEntry = null;
+    this.lastDrawnIndex = -1;
 
     this.rebuilding = true;
     try {
@@ -147,6 +151,16 @@ export class LogViewer {
       this.rebuilding = false;
       this.followTail();
     }
+  }
+
+  /**
+   * 表示中なら、チェーンに載ったがまだ描いていない記録を足す。EventRecorder を通らずに proof へ直接記録する経路
+   * (署名を受け取った記録・export 前の attestation) の行が、次の描き直しまで抜けないようにする (#1386)
+   */
+  followProof(): void {
+    if (!this.isVisible) return;
+    const { events } = this.typingProof;
+    for (let index = this.lastDrawnIndex + 1; index < events.length; index++) this.addLogEntry(events[index]!, index);
   }
 
   /**
@@ -232,9 +246,12 @@ export class LogViewer {
   }
 
   /**
-   * 新しいログエントリを追加（グループ化対応）
+   * 新しいログエントリを追加（グループ化対応）。既に描いた記録 (`followProof` が先に足したもの) は足さない
    */
   addLogEntry(event: StoredEvent, index: number): void {
+    if (index <= this.lastDrawnIndex) return;
+    this.lastDrawnIndex = index;
+
     // グループに追加可能かチェック
     if (this.canGroupWithLast(event)) {
       this.updateGroupedEntry(event, index);

@@ -620,10 +620,14 @@ async function initializeTabManager(
     () => ctx.editor.getValue()
   );
 
-  // proof が変わったら (EventRecorder を通らない直接の記録を含む) ステータスバーを追従させる (#521)。
+  // proof が変わったら (EventRecorder を通らない直接の記録を含む) ステータスバーと、開いている操作ログを
+  // 追従させる (#521 / #1386)。
   // 非アクティブなタブの変化でも呼ばれるが、update はアクティブなタブを読むので害は無く、
   // タブ 0 本では proof が無い (null) ので reset 後の表示を上書きしない。
-  ctx.tabManager.setOnProofChange(() => updateProofStatus(ctx));
+  ctx.tabManager.setOnProofChange(() => {
+    updateProofStatus(ctx);
+    ctx.logViewer?.followProof();
+  });
 
   // タブ変更コールバックを設定
   ctx.tabManager.setOnTabChange((tab, previousTab) => {
