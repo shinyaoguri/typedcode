@@ -95,7 +95,16 @@ export class VerificationRun {
         panel.showBlocked(problem.path, name, targets.reason.kind, describeVerificationBlock(targets.reason));
         return;
       }
-      const run = this.runner ?? (await realRunner());
+      let run: NonInteractiveRunner;
+      try {
+        run = this.runner ?? (await realRunner());
+      } catch (error) {
+        console.error('[verification] runtime load failed:', error);
+        if (this.host.workspace() !== workspace) return;
+        const reason = { kind: 'runtime-load-failed' } as const;
+        panel.showBlocked(problem.path, name, reason.kind, describeVerificationBlock(reason));
+        return;
+      }
       const table = createVerificationTable(problem.path, targets.solutions, targets.cases);
       await runVerificationTable(table, targets.solutions, targets.cases, {
         run,

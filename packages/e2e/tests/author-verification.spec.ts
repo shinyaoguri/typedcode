@@ -3,6 +3,7 @@ import {
   MAX_FAKE_RESULTS,
   MAX_PROBLEM,
   TWO_PROBLEMS,
+  blockCodeRuntime,
   fakeVerificationCalls,
   openAuthorFolder,
   setFakeVerification,
@@ -26,7 +27,7 @@ import {
  * code-execution-c-python.spec.ts と同じ扱い)。
  *
  * 確かめること (PR ごと): 結果表のセルが結果どおりの判定になる。不一致のセルで期待と実際の差分が出る。中止で残りを走らせず
- * aborted になり、検証中は「実行」が使えない。解答例の無い問題は blocked で理由を出す。下のパネルの切り替え
+ * aborted になり、検証中は「実行」が使えない。解答例の無い問題と、実行系を読み込めないとき (#1381) は blocked で理由を出す。下のパネルの切り替え
  * (`#author-verify-panel` の data-*)。`@nightly` は実物の C (0 で初期化した誤答が負の数だけのケースで不一致・
  * 無限ループが時間切れで画面を操作できる) と Python (一致し、最後の式の値が混ざらない)。
  */
@@ -104,6 +105,24 @@ test('/author: 解答例もケースも無い問題の「検証」は、実行�
   await expect(verifyPanel(page)).toHaveAttribute('data-verify-reason', 'no-solutions');
   await expect(verifyPanel(page).locator('[data-verify-cell]')).toHaveCount(0);
   expect(await fakeVerificationCalls(page)).toEqual([]);
+});
+
+test('/author: 実行系を読み込めないと、「検証」はパネルに、「実行」はツールバーに理由を出し、未処理の例外を残さない (#1381)', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await openAuthorFolder(page, FOLDER, MAX_PROBLEM);
+  await blockCodeRuntime(page);
+
+  await startVerifyFromExplorer(page, 'max.problem.yaml');
+  await expect(verifyPanel(page)).toHaveAttribute('data-verify-state', 'blocked');
+  await expect(verifyPanel(page)).toHaveAttribute('data-verify-reason', 'runtime-load-failed');
+
+  await page.locator('#author-run-btn').click();
+  await expect(page.locator('#author-notice')).toHaveAttribute('data-notice', 'run-load-failed');
+  await expect(page.locator('#author-run-btn')).toBeEnabled();
+  expect(pageErrors).toEqual([]);
 });
 
 test('/author: 下のパネルはターミナルと検証を切り替えられ、ターミナルの状態契約はそのまま残る', async ({ page }) => {

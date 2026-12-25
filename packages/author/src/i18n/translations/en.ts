@@ -142,6 +142,8 @@ export const en: TranslationKeys = {
       stop: 'Stop',
       terminal: 'Terminal',
       compilerLoading: 'Preparing the C compiler (first run only; this may take a moment)…',
+      loadFailed:
+        'Could not load the component that runs programs. Check your connection and try again. If it keeps failing, save your materials and reload the page.',
     },
     key: {
       heading: 'Exam authority signing key',
