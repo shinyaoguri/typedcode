@@ -9,6 +9,9 @@
  * - 状態契約: 群 `[data-editor-group]` (`0` / `1`) に `data-active-path` (空文字 = 何も開いていない) と `data-view`
  *   (表示の名前。種類の既定は `documentViews.ts`)。表示が 2 つ以上ある種類だけ、群のツールに切り替えのボタン
  *   `data-action="view-<名前>"` を出す。タブ `.editor-tab` に `data-path` / `data-dirty` / `data-active` / `data-group`
+ *   を持ち、その中に `role="tab"` の本体 (`.author-tab-main`) と閉じるボタンを並べる。閉じるボタンを `role="tab"` の中に
+ *   入れると、支援技術が 1 つの部品として読んで気付けない (#1488)。`tablist` の子は `tab` だけなので、一覧は空の要素が
+ *   `aria-owns` で本体だけを持つ
  *
  * タブを閉じる (未保存なら確かめる) かどうかはページが決めるので、閉じる操作は `onRequestClose` で渡す。
  */
@@ -201,7 +204,7 @@ export class EditorArea {
     element.dataset.view = 'edit';
     element.innerHTML = `
       <div class="editor-tabs-container">
-        <div class="editor-tabs" role="tablist"></div>
+        <div class="editor-tabs"></div>
         <span class="author-group-tools"></span>
       </div>
       <div class="author-group-body">
@@ -319,22 +322,27 @@ export class EditorArea {
         slot.tabs.innerHTML = '';
         return;
       }
-      slot.tabs.innerHTML = group.tabs
-        .map((path) => {
+      const tabId = (at: number) => `author-tab-${index}-${at}`;
+      const tabs = group.tabs
+        .map((path, at) => {
           const active = path === group.active;
           const dirty = this.workspace?.document(path)?.dirty === true;
           const icon = TAB_ICONS[monacoLanguageFor(path)] ?? 'codicon codicon-file-code';
           const name = escapeHtml(workspaceBasename(path));
           return `
-            <div class="editor-tab${active ? ' active' : ''}${dirty ? ' dirty' : ''}" role="tab" tabindex="${active ? '0' : '-1'}"
-              aria-selected="${active}" data-path="${escapeHtml(path)}" data-dirty="${dirty}" data-active="${active}" data-group="${index}" title="${escapeHtml(path)}">
-              <i class="${icon} tab-icon" aria-hidden="true"></i>
-              <span class="tab-filename">${name}</span>
-              ${dirty ? `<span class="author-tab-dirty" title="${escapeHtml(t('author.editor.unsaved'))}" aria-label="${escapeHtml(t('author.editor.unsaved'))}">●</span>` : ''}
+            <div class="editor-tab${active ? ' active' : ''}${dirty ? ' dirty' : ''}"
+              data-path="${escapeHtml(path)}" data-dirty="${dirty}" data-active="${active}" data-group="${index}">
+              <div class="author-tab-main" role="tab" id="${tabId(at)}" tabindex="${active ? '0' : '-1'}" aria-selected="${active}" title="${escapeHtml(path)}">
+                <i class="${icon} tab-icon" aria-hidden="true"></i>
+                <span class="tab-filename">${name}</span>
+                ${dirty ? `<span class="author-tab-dirty" title="${escapeHtml(t('author.editor.unsaved'))}" aria-label="${escapeHtml(t('author.editor.unsaved'))}">●</span>` : ''}
+              </div>
               <button type="button" class="tab-close-btn" title="${escapeHtml(t('author.editor.closeTab'))}" aria-label="${escapeHtml(`${t('author.editor.closeTab')}: ${workspaceBasename(path)}`)}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
             </div>`;
         })
         .join('');
+      const owned = group.tabs.map((_, at) => tabId(at)).join(' ');
+      slot.tabs.innerHTML = owned && `<div role="tablist" aria-owns="${owned}"></div>${tabs}`;
     });
   }
 

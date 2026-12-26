@@ -491,6 +491,21 @@ body {
 .editor-tab .tab-icon {
   color: var(--text-secondary);
 }
+/* 支援技術が読む role="tab" の本体 (#1488)。押せる範囲とフォーカスの枠は、今までどおりタブの全体 */
+.author-groups .editor-tab {
+  padding-left: 0;
+}
+.author-tab-main {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+  padding-left: 10px;
+  outline: none;
+}
+.editor-tab:has(> .author-tab-main:focus-visible) {
+  outline: -webkit-focus-ring-color auto 1px;
+}
 .author-tab-dirty {
   font-size: 10px;
   color: var(--text-primary);

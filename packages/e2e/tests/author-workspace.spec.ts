@@ -431,11 +431,38 @@ test('/author: 分割中に反対側の群のタブへフォーカスを移す�
   await splitWithTwoTabsOnLeft(page);
 
   // 右がアクティブなまま、左の p2.md のタブにフォーカスを移す (focusin で群が切り替わってもフォーカスはタブに残る)
-  await tab(page, 'p2.md', 0).focus();
+  await tab(page, 'p2.md', 0).getByRole('tab').focus();
   await page.keyboard.press('Enter');
   await expect(editorGroup(page, 0)).toHaveAttribute('data-active-path', 'p2.md');
   await expect(tab(page, 'p2.md', 0)).toHaveAttribute('data-active', 'true');
   await expect(editorGroup(page, 1)).toHaveAttribute('data-active-path', 'p1.md');
+});
+
+test('/author: 支援技術からは、タブの一覧と閉じるボタンが別の部品に見え、閉じるボタンで 1 つだけ閉じられる (#1488)', async ({
+  page,
+}) => {
+  await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
+  await openFromExplorer(page, 'p1.md', 'statement');
+  await openFromExplorer(page, 'p2.md', 'statement');
+  const tabs = editorGroup(page).locator('.editor-tabs');
+  await expect(tabs).toMatchAriaSnapshot(`
+    - /children: equal
+    - tablist:
+      - /children: equal
+      - tab "p1.md"
+      - tab "p2.md" [selected]
+    - button /p1\\.md/
+    - button /p2\\.md/
+  `);
+
+  // 選ばれているタブから Tab キーで閉じるボタンへ移れる
+  await tab(page, 'p2.md').getByRole('tab').focus();
+  await page.keyboard.press('Tab');
+  await expect(tab(page, 'p2.md').getByRole('button')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(tab(page, 'p2.md')).toHaveCount(0);
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', 'p1.md');
+  await expect(tabs.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('/author: 分割中に反対側の群のタブの × を 1 回押すと、未保存なら確かめてから閉じる (#1083)', async ({ page }) => {

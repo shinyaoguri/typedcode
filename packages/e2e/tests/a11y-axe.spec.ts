@@ -1,9 +1,15 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+import JSZip from 'jszip';
 import { diffA11y, expectNoNewA11yViolations, expectReadable, scanA11y, scanContrast } from './helpers/a11y.js';
 import { EditorApp } from './helpers/app.js';
 import { editorGroup, openAuthorFolder, openFromExplorer } from './helpers/author.js';
-import { writeFrozenExamPackage, writeFrozenLegacyCasual, writeFrozenProof } from './helpers/frozenProofs.js';
+import {
+  type FrozenProofJson,
+  writeFrozenExamPackage,
+  writeFrozenLegacyCasual,
+  writeFrozenProof,
+} from './helpers/frozenProofs.js';
 import { waitDialogOpen } from './helpers/scenario.js';
 import { writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
 import { statusbarStates } from './helpers/statusbarStates.js';
@@ -24,7 +30,8 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * 巡回が通らない状態は、文字のコントラスト (color-contrast) だけを測る (#971): ステータスバーの保存と実行環境の状態
  * (帯の色が変わるモードごと。helpers/statusbarStates.ts) と、検証 Web の結果カード (バッジと、イベントへ移る番号のボタン)。
- * ほかに (#1301)、読めなかった proof の進捗画面と、検証に失敗した proof の結果カードの理由・注意、操作ログ、規約の中のリンク、`/author` のコードのコメント。
+ * ほかに (#1301)、読めなかった proof の進捗画面と、検証に失敗した proof の結果カードの理由・注意、操作ログ、規約の中のリンク、`/author` のコードのコメント、
+ * コードの行番号 (エディタ・`/author`・検証 Web。#1489)。
  * 下のパネルの 4 つのタブ・タイムライン・右のサイドバー (#1442) は、すべての検査を通す。
  * どれも、axe が測れずに (incomplete で) 緑になっていないことも確かめる。結果カードの見出しの順 (heading-order) は、カードをすべて
  * 開いた状態で見る。
@@ -396,6 +403,53 @@ for (const theme of ['light', 'dark'] as const) {
         await page.locator('#author-theme-toggle').click();
         await page.locator('#author-theme-toggle').click();
         await expectComment('switched back');
+      });
+
+      // axe は 1 文字の文字を測らないので、10 行目からの行番号を見る (#1489)
+      test(`(${theme}): the line numbers of the editor, /author and verify stay readable`, async ({ page }) => {
+        const lines = Array.from({ length: 12 }, (_, i) => `// ${i + 1}`);
+        await blockExternalRequests(page);
+
+        // カーソルは最後の行にあるので、選んでいる行の番号も測る
+        const monacoNumbers = ['.line-numbers.active-line-number', 'div:nth-child(n + 10) > .line-numbers'];
+        const app = new EditorApp(page);
+        await app.openCasualFresh();
+        await expectTheme(page);
+        await app.typeCode(lines.join('\n'));
+        await expectReadable(page, 'editor', '.monaco-editor .margin', monacoNumbers);
+
+        await page.addInitScript((theme) => localStorage.setItem('typedcode-theme', theme), theme);
+        await openAuthorFolder(page, 'line-numbers', {
+          'p1.problem.yaml': 'format: tc-problem/1\nid: p1\ntitle: lines\nstatement: p1.md\nsolutions: [p1.c]\n',
+          'p1.md': '# lines\n',
+          'p1.c': lines.join('\n'),
+        });
+        await openFromExplorer(page, 'p1.c');
+        await expectTheme(page);
+        await editorGroup(page).locator('.view-line').last().click();
+        await expectReadable(page, '/author', '#author-groups .monaco-editor .margin', monacoNumbers);
+
+        // コードの表示と、同梱ソースと証明の中身の違いの表示 (増えた行・減った行・同じ行)
+        const zip = new JSZip();
+        const proof = JSON.parse(
+          readFileSync(writeFrozenProof('exam', test.info().outputPath('frozen'), 'long_proof.json'), 'utf-8')
+        ) as FrozenProofJson;
+        zip.file('long_proof.json', JSON.stringify({ ...proof, filename: 'long', content: lines.join('\n') }));
+        zip.file('long.c', [...lines.slice(0, 11), '// changed'].join('\n'));
+        const zipPath = test.info().outputPath('long.zip');
+        writeFileSync(zipPath, await zip.generateAsync({ type: 'nodebuffer' }));
+        const web = new VerifyWebApp(page);
+        await web.open('fast');
+        await expectTheme(page);
+        await web.load([zipPath]);
+        await web.readVerdict('long_proof.json');
+        await expectReadable(page, 'verify', '#code-preview', ['.code-line:nth-child(n + 10) .line-number']);
+        await web.selectFile('long.c');
+        await expectReadable(page, 'verify: difference', '.diff-view', [
+          '.diff-unchanged:nth-child(n + 10) .diff-line-number',
+          '.diff-added .diff-line-number',
+          '.diff-removed .diff-line-number',
+        ]);
       });
     });
   });

@@ -267,11 +267,11 @@
   width: 3em;
   padding-right: 1em;
   margin-right: 1em;
-  color: var(--text-tertiary);
+  /* opacity で薄めない (4.5:1 に届かない。#1489) */
+  color: var(--line-number-fg);
   text-align: right;
   user-select: none;
   border-right: 1px solid var(--border-color);
-  opacity: 0.6;
 }
 
 #code-preview code.with-line-numbers .line-content {
@@ -449,11 +449,11 @@
   display: inline-block;
   width: 4em;
   padding-right: 1em;
-  color: var(--text-tertiary);
+  /* 増えた行・減った行の地の上では --line-number-fg も 4.5:1 に届かない (#1489) */
+  color: var(--text-secondary);
   text-align: right;
   user-select: none;
   border-right: 1px solid var(--border-color);
-  opacity: 0.6;
   flex-shrink: 0;
 }
 

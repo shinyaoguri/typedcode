@@ -16,7 +16,6 @@ import {
   openExportView,
   openFromExplorer as openAuthorFile,
   setFakeVerification,
-  tab,
   verifyPanel,
 } from './author.js';
 import { closeClosedTabs, openClosedTabsUntilListed } from './closedTabs.js';
@@ -362,9 +361,8 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
           'format: tc-exam/1\nexamId: week-7\nkind: class\nlanguages: [c]\nproblems: [twice.problem.yaml]\n',
       });
       await setFakeVerification(page, CHECK_RESULTS);
-      // 1 行のファイルを開く。2 桁の行番号の色 (Monaco の vs-dark の #858585) は、暗い地でわずかに 4.5:1 に届かず、editor と共通の
-      // テーマ (app-ui の monacoThemes.ts) の話なので、ここでは測らない
-      await openAuthorFile(page, 'sum.c', 'solution');
+      // 10 行以上のファイルを開く (axe は 1 文字の行番号のコントラストを測らない。#1489)
+      await openAuthorFile(page, 'max-first.c', 'solution');
       await at('author-workspace');
 
       // すべて確かめ、不一致のケースの違いを下のパネルに出した状態
@@ -379,8 +377,7 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await expect(findings(page)).toHaveCount(1);
       await at('author-findings');
 
-      // 欄がすべて出ている試験の設定。タブを 1 つにして、既知の違反 (a11yBaseline.ts のファイルのタブ) の数を増やさない
-      await tab(page, 'sum.c').locator('.tab-close-btn').click();
+      // 欄がすべて出ている試験の設定
       await openExamSettings(page, 'midterm.exam.yaml');
       await at('author-exam-settings');
 

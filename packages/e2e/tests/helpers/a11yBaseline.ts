@@ -27,12 +27,4 @@ export interface KnownA11yViolation {
 // 残すとしていた。直す前の測定でも、ダイアログを開いた画面 (class / assignment のウェルカムなど) のステータスバーは
 // axe が減光されていない地 (機能色そのもの) で測っており、文字色を直したら違反が出なくなったので、例外として残す行は無い。
 // ダイアログの背後の要素で color-contrast が新たに出たら、その例外 (減光は意図したもの) に当たるかを確かめてから足す。
-export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [
-  // 作問画面のファイルのタブは、role="tab" の中に閉じるボタンを持つ (#796 から。#1444 で作問画面を巡回に足して見つかった。未起票)
-  {
-    rule: 'nested-interactive',
-    target: '.editor-tab',
-    screens: ['author-workspace', 'author-checks', 'author-findings', 'author-exam-settings', 'author-export'],
-    issue: 1488,
-  },
-];
+export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [];
