@@ -32,8 +32,9 @@ ENVIRONMENT = "beta"
 # (beta.<project>.pages.dev) は入れない: 利用者に案内するのはカスタムドメインで、alias は staging の wildcard
 # (https://*.typedcode.pages.dev) に当たるため、どちらの Worker の利用者かが origin で決まらなくなる。
 ALLOWED_ORIGINS = "https://beta.typedcode.dev"
-# 署名の記録の保存先 ("kv" / "durable-object"。ADR-1416)。"kv" の間、下の Durable Object は呼ばれない。
-CHECKPOINT_STORE = "kv"
+# 署名の記録の保存先 ("kv" / "durable-object"。ADR-1416)。"kv" に戻しても、切り替え後に始めたタブの署名は続く
+# (docs/operations.md「Durable Object と記録の保存先」)。
+CHECKPOINT_STORE = "durable-object"
 
 # 必須シークレット宣言 (wrangler secret put で投入)。未設定だと deploy 時にエラー。
 [secrets]
