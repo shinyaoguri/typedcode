@@ -20,7 +20,7 @@ import { classPackageFile, loadClassPackage, waitDialogOpen } from './helpers/sc
  *
  * 確かめること: 問題 1 の実行が配られた `input.txt` を読み、`output/result.txt` (`sum=60\n`) をエクスプローラーから取り出せる。
  * 再読み込みの後も、配布物を読み込み直さずに同じ結果になる。問題 2 の実行は自分の教材を読み、タブを切り替えても生成物が
- * 混ざらない。
+ * 混ざらない。作業フォルダに書いたファイルも取り出せるが、次の実行は配られたままの教材だけから始まる (#1306)。
  *
  * clang を外部の配信物から取るので `@nightly`。持ち帰りの方針 (`take-home`) にして、作業スペースへ移るときと
  * 再読み込みで画面共有の選択を出さない。取得と初期化を 1 回で済ませるため、ページは 1 つを使い回す。
@@ -126,4 +126,33 @@ test('c: @nightly 問題ごとに自分の input.txt を読み、タブを切り
 
   await app.switchToTab(await tabOf('p1'));
   expect(await readRunOutputs(page)).toEqual({ 'output/result.txt': 'sum=60\n' });
+});
+
+test('c: @nightly 書いたファイルと書き換えた教材は取り出せるが、次の実行は配られたままの教材だけから始まる (#1306)', async () => {
+  await app.switchToTab(await tabOf('p1'));
+  await replaceCode(
+    app,
+    `#include <stdio.h>
+int main(void) {
+    if (fopen("result.txt", "r") || fopen("output/again.txt", "r")) return 5;
+    int x = 0;
+    FILE *in = fopen("input.txt", "r");
+    if (!in || fscanf(in, "%d", &x) != 1 || x != 10) return 6;
+    fclose(in);
+    const char *names[] = {"input.txt", "result.txt", "output/again.txt"};
+    for (int i = 0; i < 3; i++) {
+        FILE *out = fopen(names[i], "w");
+        fprintf(out, "%d", i);
+        fclose(out);
+    }
+    return 0;
+}
+`
+  );
+  // 2 回目が 0 で終わるのは、1 回目に書いたファイルが無く、教材が元のままのときだけ
+  for (const _ of [1, 2]) {
+    expect(await runAndWait(page), await terminalText(page)).toBe('success');
+    expect(await readRunOutputs(page)).toEqual({ 'input.txt': '0', 'output/again.txt': '2', 'result.txt': '1' });
+  }
+  await expectRunFileCounts(page, { inputs: 1 });
 });

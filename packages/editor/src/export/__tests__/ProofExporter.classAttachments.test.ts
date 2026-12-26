@@ -190,13 +190,14 @@ describe('ProofExporter class attachments in the ZIP (#1258)', () => {
     const tabs = [await makeTab('p1.c', 'a'), await makeTab('hello.c', 'b')];
 
     const { zip } = await exportZip(tabs, {
-      'tab-p1.c': source('p1', runOf('a', { 'output/result.txt': 'sum=60\n' })),
+      'tab-p1.c': source('p1', runOf('a', { 'result.txt': 'top\n', 'output/result.txt': 'sum=60\n' })),
       'tab-hello.c': source('hello', null, []),
     });
 
-    expect(await zip.file('outputs/p1.c/result.txt')!.async('string')).toBe('sum=60\n');
+    expect(await zip.file('outputs/p1.c/result.txt')!.async('string')).toBe('top\n');
+    expect(await zip.file('outputs/p1.c/output/result.txt')!.async('string')).toBe('sum=60\n');
     expect(await manifestOf(zip)).toEqual({
-      schema: 'tcclass-attachments/1',
+      schema: 'tcclass-attachments/2',
       tabs: [
         {
           proof: 'p1_proof.json',
@@ -204,7 +205,14 @@ describe('ProofExporter class attachments in the ZIP (#1258)', () => {
           classId: 'week-5',
           problemId: 'p1',
           materials: [MATERIAL],
-          outputs: { status: 'included', sourceSha256: sourceSha256('a'), files: [{ path: 'result.txt', size: 7 }] },
+          outputs: {
+            status: 'included',
+            sourceSha256: sourceSha256('a'),
+            files: [
+              { path: 'result.txt', size: 4 },
+              { path: 'output/result.txt', size: 7 },
+            ],
+          },
         },
       ],
     });
@@ -245,7 +253,7 @@ describe('ProofExporter class attachments in the ZIP (#1258)', () => {
       'tab-p2.c': source('p2', runOf('b', { 'output/big.bin': big })),
     });
 
-    expect(entries(zip).filter((name) => name.startsWith('outputs/'))).toEqual(['outputs/p1.c/big.bin']);
+    expect(entries(zip).filter((name) => name.startsWith('outputs/'))).toEqual(['outputs/p1.c/output/big.bin']);
     expect((await manifestOf(zip)).tabs.map((tab) => tab.outputs.status)).toEqual(['included', 'omitted']);
     expect(notifications).toEqual([{ message: expect.stringContaining('p2.c'), notice: 'class-outputs-omitted' }]);
   });
@@ -276,7 +284,7 @@ describe('ProofExporter class attachments in the ZIP (#1258)', () => {
     for (const readme of ['README.md', 'README.ja.md']) {
       const text = await zip.file(readme)!.async('string');
       expect(text).toContain('`attachments.json`');
-      expect(text).toContain('`outputs/p1.c/result.txt`');
+      expect(text).toContain('`outputs/p1.c/output/result.txt`');
     }
   });
 });

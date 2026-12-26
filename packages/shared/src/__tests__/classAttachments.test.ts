@@ -102,11 +102,12 @@ describe('planClassAttachments', () => {
     expect(plan?.manifest.tabs.map((tab) => tab.proof)).toEqual(['sum_proof.json']);
   });
 
-  it('puts the outputs under outputs/<source>/ without the output/ prefix and lists them as included', () => {
+  it('puts the outputs under outputs/<source>/ with their paths in the working directory, and lists them as included', () => {
     const plan = planClassAttachments([
       tabInput({
         run: {
           files: [
+            { path: 'result.txt', bytes: enc.encode('another\n') },
             { path: 'output/result.txt', bytes: enc.encode('sum=60\n') },
             { path: 'output/sub/log.txt', bytes: enc.encode('ok') },
           ],
@@ -115,13 +116,18 @@ describe('planClassAttachments', () => {
       }),
     ]);
 
-    expect(plan?.files.map((file) => file.path)).toEqual(['outputs/sum.c/result.txt', 'outputs/sum.c/sub/log.txt']);
+    expect(plan?.files.map((file) => file.path)).toEqual([
+      'outputs/sum.c/result.txt',
+      'outputs/sum.c/output/result.txt',
+      'outputs/sum.c/output/sub/log.txt',
+    ]);
     expect(plan?.manifest.tabs[0]?.outputs).toEqual({
       status: 'included',
       sourceSha256: sourceSha256('int main;'),
       files: [
-        { path: 'result.txt', size: 7 },
-        { path: 'sub/log.txt', size: 2 },
+        { path: 'result.txt', size: 8 },
+        { path: 'output/result.txt', size: 7 },
+        { path: 'output/sub/log.txt', size: 2 },
       ],
     });
   });
@@ -161,8 +167,10 @@ describe('planClassAttachments', () => {
 
     expect(plan?.omitted).toEqual(['b.c']);
     expect(plan?.manifest.tabs.map((tab) => tab.outputs.status)).toEqual(['included', 'omitted', 'included']);
-    expect(plan?.manifest.tabs[1]?.outputs).toMatchObject({ files: [{ path: 'f0.bin' }, { path: 'f1.bin' }] });
-    expect(plan?.files.map((file) => file.path)).toEqual(['outputs/a.c/f0.bin', 'outputs/c.c/f0.bin']);
+    expect(plan?.manifest.tabs[1]?.outputs).toMatchObject({
+      files: [{ path: 'output/f0.bin' }, { path: 'output/f1.bin' }],
+    });
+    expect(plan?.files.map((file) => file.path)).toEqual(['outputs/a.c/output/f0.bin', 'outputs/c.c/output/f0.bin']);
   });
 
   it('writes json that the reader reads back to the same manifest', () => {
@@ -191,7 +199,7 @@ describe('parseClassAttachments', () => {
     [
       'another schema',
       (m) => {
-        m.schema = 'tcclass-attachments/2';
+        m.schema = 'tcclass-attachments/3';
       },
     ],
     [
@@ -362,8 +370,21 @@ describe('checkClassAttachments', () => {
 
     expect(check(manifest, proofOf('v2', SUM_TEMPLATE)).outputs).toEqual({
       status: 'included',
-      files: [{ path: 'r', size: 1 }],
+      files: [{ path: 'output/r', size: 1 }],
       source: 'other',
+    });
+  });
+
+  it('reads a list of the previous version, whose output paths start inside output/ (#1306)', () => {
+    const manifest = manifestOf(
+      tabInput({ run: { files: [{ path: 'sub/r', bytes: enc.encode('1') }], source: 'v1' } })
+    ) as ClassAttachments;
+    const previous = { ...manifest, schema: 'tcclass-attachments/1' };
+
+    expect(parseClassAttachments(previous)).toEqual(previous);
+    expect(check(previous, proofOf('v1', SUM_TEMPLATE))).toMatchObject({
+      code: 'match',
+      outputs: { status: 'included', files: [{ path: 'output/sub/r', size: 1 }], source: 'same' },
     });
   });
 

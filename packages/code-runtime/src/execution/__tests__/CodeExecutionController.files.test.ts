@@ -195,7 +195,14 @@ describe('output files (#992)', () => {
     await running;
 
     expect(onOutputFiles.mock.calls).toEqual([
-      [{ files: [file('output/partial.txt')], issues: [{ code: 'unreadable', path: 'output/link' }] }, 'tab-1'],
+      [
+        {
+          files: [file('output/partial.txt')],
+          issues: [{ code: 'unreadable', path: 'output/link' }],
+          removedInputs: [],
+        },
+        'tab-1',
+      ],
     ]);
   });
 
