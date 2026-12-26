@@ -11,14 +11,21 @@ import { runtimeLicenseEntries } from '../runtimeLicenses.js';
 const P5 = readP5Library();
 const DELIVERED = { clang: CLANG_VERSION, pyodide: PYODIDE_VERSION, p5: P5.version };
 
-/** `p5.min.js` に束ねた外部のモジュールの名前 (browserify が各モジュールに付ける `{"名前":番号}` の対応表から)。中身が空のものは除く */
+/** `p5.min.js` に束ねた外部のモジュールの名前 (browserify が各モジュールに付ける `{"名前":番号}` の対応表から。番号は 1 から)。中身が空のものは除く */
 function modulesInP5(script: string): string[] {
-  const tables = [...script.matchAll(/\},(\{(?:"[^"]+":\d+,?)+\})\]/g)].map(
-    (match) => JSON.parse(match[1] as string) as Record<string, number>
+  // 識別子の形の名前は、minify で引用符が落ちる (`{"./main":283,gifenc:253}`)
+  const tables = [...script.matchAll(/\},\{((?:(?:"[^"]+"|[\w$]+):[1-9]\d*,?)+)\}\]/g)].map(
+    (match) => match[1] as string
+  );
+  const modules = tables.flatMap((table) =>
+    [...table.matchAll(/(?:"([^"]+)"|([\w$]+)):(\d+)/g)].map(([, quoted, bare, id]) => ({
+      name: (quoted ?? bare) as string,
+      id: Number(id),
+    }))
   );
   const isEmpty = (id: number): boolean => script.includes(`,${id}:[function(e,t,r){},{}]`);
-  const names = tables.flatMap((table) => Object.entries(table).filter(([, id]) => !isEmpty(id)));
-  return [...new Set(names.map(([name]) => name).filter((name) => !name.startsWith('.')))].sort();
+  const external = modules.filter(({ name, id }) => !name.startsWith('.') && !isEmpty(id));
+  return [...new Set(external.map(({ name }) => name))].sort();
 }
 
 /** 対応表の名前のうち、npm のパッケージ名と違うもの */
@@ -78,8 +85,26 @@ describe('runtimeLicenseEntries', () => {
     const modules = modulesInP5(P5.script);
     const listed = runtimeLicenseEntries(DELIVERED).map(({ name }) => name);
     const packages = modules.map((name) => PACKAGE_OF_MODULE[name] ?? (name.split('/')[0] as string));
-    expect(modules).toContain('opentype.js');
-    expect(modules).not.toContain('i18next');
+    // 表を読み落とすと「全部載っている」が空のまま通るので、読めた一覧も固定する
+    expect(new Set(packages)).toEqual(
+      new Set([
+        'base64-js',
+        'buffer',
+        'core-js',
+        'es6-promise',
+        'fetch-jsonp',
+        'file-saver',
+        'gifenc',
+        'ieee754',
+        'libtess',
+        'omggif',
+        'opentype.js',
+        'path-browserify',
+        'process',
+        'regenerator-runtime',
+        'whatwg-fetch',
+      ])
+    );
     expect(packages.filter((name) => !listed.includes(name))).toEqual([]);
   });
 
