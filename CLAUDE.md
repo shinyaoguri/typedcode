@@ -18,9 +18,13 @@
 - 目安: **2 ファイル以上 or 数十行超**の編集は委譲する (数行の単発修正は往復のオーバーヘッドが上回る)
 - 設計判断・コードレビュー・ADR / AGENTS.md / CLAUDE.md の更新はメインループが担う (委譲しない)
 
+## セッションへのリンク
+
+コミットメッセージと PR 本文に、Claude のセッションへのリンク (`Claude-Session:` 行・`claude.ai/code/session_…`・「project thread」の `claude.ai/code/project/…`) を入れません。エージェントとモデルの署名は残します。`.claude/settings.json` の `attribution.sessionUrl` でも止めていますが、Project のスレッドはこの設定を読まないので、ここにも書いています。
+
 ## 権限設定 (`.claude/settings.json`) の保証範囲
 
-リポジトリが配る `.claude/settings.json` は、確認なしで通す読み取りコマンド (allow) と、常に拒否する操作 (deny) の一覧です (#688)。個人の設定 (`settings.local.json` や `~/.claude/`) は書き換えません。ほかに、クラウドのセッションでだけ依存・ブラウザ・ロケールを整える SessionStart フックを置いています (#1119。[docs/agent-environment.md](docs/agent-environment.md)「クラウドのセッションで自動で整うもの」)。
+リポジトリが配る `.claude/settings.json` は、確認なしで通す読み取りコマンド (allow) と、常に拒否する操作 (deny) の一覧です (#688)。個人の設定 (`settings.local.json` や `~/.claude/`) は書き換えません。ほかに、クラウドのセッションでだけ依存・ブラウザ・ロケールを整える SessionStart フックを置いています (#1119。[docs/agent-environment.md](docs/agent-environment.md)「クラウドのセッションで自動で整うもの」)。`attribution.sessionUrl` は、コミットと PR にセッションへのリンクを足させない設定です。
 
 - **allow に入れるのは、コマンド名だけで読み取りと分かるもの** (`gh pr view`・`gh issue list` など)。`gh api` は入れない。allow の規則はコマンド文字列の接頭辞に一致するので、`-X PATCH`・`-f`・GraphQL の mutation が後ろに付けば、同じ接頭辞のまま書き込みになる (接頭辞では GET に絞れない)。`gh api` の呼び出しと Issue / PR の更新は、そのつどの承認 (通常の許可経路) を通す
 - **deny が止めるのは Claude Code 自身のツール呼び出し**。deploy・鍵生成・破壊的な git 操作は、その文字列で始まる Bash コマンドを拒否する。`Read(.env)` などの deny は、Read ツールと、Bash のうち Claude Code がファイル操作と認識するもの (`cat`・リダイレクトなど) を止める。許可されたコマンドの子プロセス (`npm run dev` が起動する vite や wrangler など) が同じファイルを読むことは止めない
