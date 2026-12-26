@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { EditorApp, readProofJson, type ProofCheckpoint } from './helpers/app.js';
-import { authorUrl, openAuthorFolder } from './helpers/author.js';
-import { exportFromAuthor, openExportPanel, trustFreshAuthorityKey } from './helpers/examAuthoring.js';
+import { authorUrl, openAuthorFolder, openExportView } from './helpers/author.js';
+import { exportFromAuthor, trustFreshAuthorityKey } from './helpers/examAuthoring.js';
 import { EXAM_STRICT_FLAGS, loadExamFixture } from './helpers/examFixture.js';
 import { runVerifyCli, runVerifyCliWithResult } from './helpers/verifyCli.js';
 
@@ -125,7 +125,7 @@ test('dev で作問画面を legacy に戻すと legacy の .tcexam を書き (�
 
   const legacyMaterial = material('e2e-937-legacy', '最大値');
   await openAuthorFolder(page, legacyMaterial.folder, legacyMaterial.files);
-  await openExportPanel(page);
+  await openExportView(page);
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-package-format', 'legacy');
   await expect(page.locator('#author-embed-pubkey-field')).toBeVisible();
 

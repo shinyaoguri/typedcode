@@ -9,6 +9,7 @@
 
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 import { t } from '../i18n/index.js';
+import type { Finding } from '../verification/problemFindings.js';
 import { IDLE_PROGRESS, type RunProgress, VerificationRun } from '../verification/verificationRun.js';
 import { WorkspaceChecks } from '../verification/workspaceChecks.js';
 import type { AuthorWorkspace } from '../workspace/authorWorkspace.js';
@@ -28,6 +29,8 @@ export interface CheckCenterHost {
   /** サイドバーに確認のビューを出す */
   revealChecks(): void;
   setFindingCount(count: number): void;
+  /** 指摘か、試験ごとの理由 (`examFindings`) が変わった */
+  onFindingsChange(): void;
   openFile(path: string): void;
   terminalRunning(): boolean;
   setRunEnabled(enabled: boolean): void;
@@ -95,10 +98,16 @@ export class CheckCenter {
     checks.onChange(() => {
       this.render();
       this.run.syncPanel();
+      this.host.onFindingsChange();
     });
     this.run.reset();
     void checks.sync();
     this.render();
+  }
+
+  /** 試験定義 1 つの、採用した問題を配布できない理由 */
+  examFindings(examPath: string): readonly Finding[] {
+    return this.checks?.examFindings(examPath) ?? [];
   }
 
   /** 利用者がフォルダを読み直した */

@@ -11,6 +11,7 @@ import { formatRerunSamples, judgeRerunTicks, parseTickIds, type RerunSample } f
 import {
   editorGroup,
   openAuthorFolder,
+  openExportView,
   openFromExplorer,
   setFakeVerification,
   startVerifyFromExplorer,
@@ -37,7 +38,7 @@ import {
  * タイムアウトと出力予算は dev 限定フック `window.__tcExecLimits` で縮める。
  *
  * 補足: 同期ループ中も記録が進むことはテスト側の watchdog で見る。`/author` は OPFS の教材フォルダを開いて初期コードの
- * 文書を実行する (教材に種類が試験の試験定義を置き、書き出しのパネルに `#author-jwk` の欄を出す = #797)。
+ * 文書を実行する (教材に種類が試験の試験定義を置き、配布のビューに `#author-jwk` の欄を出す = #797)。
  * 停止 → 即再実行は、再実行の出力を上限付きで待ち、初回の ID が混ざらないことを見る (runner のページの読み込みを
  * route で遅らせた変種も持つ = #1004)。異常はエラーのマーカーの行も見る。`/author` の「停止」(`#author-stop-btn`) は
  * 実行中だけ押せ、止めると aborted で検証を始められる。C の実行系の読み込み中に止めても排他が外れる (#820)。
@@ -550,7 +551,7 @@ test('実行の異常 (非同期・同期の無限処理・大量出力・Worker
 
 /**
  * `/author` で、初期コードを `starter` に持つ 1 問だけの教材フォルダを開き、初期コードを群 0 で開く (#796)。
- * 種類が試験の試験定義も置く (書き出しのパネルは、書き出す試験が `.tcexam` のときだけ署名鍵の欄を出す。#797)
+ * 種類が試験の試験定義も置く (配布のビューは、選んだ試験が `.tcexam` のときだけ署名鍵の欄を出す。#797)
  */
 async function openAuthorStarter(
   page: Page,
@@ -581,8 +582,8 @@ async function openAuthorStarter(
 
 test('/author で初期コードを JS で実行しても #author-jwk に届かない', async ({ page }) => {
   await openAuthorStarter(page, 'p1.js');
-  // 署名鍵の欄は書き出しのパネルにある (既定で閉じている。書き出す試験が .tcexam のときだけ出る)
-  await page.locator('#author-settings-toggle').click();
+  // 署名鍵の欄は配布のビューにある (試験を選んでいる間だけ出る)
+  await openExportView(page);
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
   await page.locator('#author-jwk').fill('{"d":"SECRET-AUTHOR-KEY"}');
 

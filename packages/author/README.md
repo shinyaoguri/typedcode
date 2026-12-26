@@ -7,9 +7,9 @@ TypedCode の作問画面 (`/author`)。教員が教材フォルダ (問題文�
 | 場所 | 役割 |
 |---|---|
 | `index.html` / `src/main.ts` | ページのエントリ。本番は自分の origin の `/` で配る (#858) |
-| `src/AuthorPage.ts` | 画面の殻 (組み立て・書き出しのパネル・実行の配線) |
+| `src/AuthorPage.ts` | 画面の殻 (組み立て・ビューの切り替え・実行の配線) |
 | `src/workspace/` | 教材フォルダの読み書き・文書の状態 (`AuthorWorkspace`)・定義ファイルの読み書き・問題のコピー |
-| `src/ui/` | エクスプローラー・エディタ群・フォーム・プレビュー・ダイアログ・解答例の確認のビュー (`ChecksView.ts`)・下のパネル (`BottomPanel.ts` = 指摘 `IssuesPanel.ts` / ターミナル / テスト結果 `VerificationPanel.ts`)。確認と指摘の配線は `CheckCenter.ts` |
+| `src/ui/` | エクスプローラー・エディタ群・フォーム・プレビュー・ダイアログ・解答例の確認のビュー (`ChecksView.ts`)・下のパネル (`BottomPanel.ts` = 指摘 `IssuesPanel.ts` / ターミナル / テスト結果 `VerificationPanel.ts`)。確認と指摘の配線は `CheckCenter.ts`、配布のビュー (`ExportView.ts`) と書き出しの配線は `ExportCenter.ts` |
 | `src/verification/` | 解答例 × ケースの一括検証 (実行は `@typedcode/code-runtime`)。画面での進行 (1 問・全問) とターミナルの実行との排他は `verificationRun.ts`、問題ごとの記録と「古い」の判定は `workspaceChecks.ts`、足りないものの判定は `problemFindings.ts` |
 | `src/distribution.ts` ほか | 試験定義と問題列から配布物を組み立てる |
 | `src/config/deliveryHeaders.ts` | 配信ヘッダ (COOP / COEP / CSP) の正本。build が `_headers` を出し、`vite preview` も同じ値を返す |
@@ -24,6 +24,10 @@ TypedCode の作問画面 (`/author`)。教員が教材フォルダ (問題文�
 - エクスプローラーの問題の行のボタン (その問題だけ)
 
 結果は問題 → 解答例 → ケースの木に並び、ケースを選ぶと、下のパネルの「テスト結果」に期待と実際の出力が左右に並ぶ。確かめた後に問題定義・解答例・ケース・教材を直すと、結果は「古い」になる (元に戻せば戻る)。まとめはステータスバーにも出る。結果は画面だけのもので、教材フォルダにも配布物にも書かない。
+
+## 試験の設定と書き出し
+
+試験 1 つの設定 (ID・種類・言語・出題する問題・授業の実施のしかた・入力の条件・配布物の区分) は、試験定義 (`*.exam.yaml`) のタブで決め、ファイルに残る (形は [docs/system-spec.md](../../docs/system-spec.md) §4.10)。書き出しは左端のバーの「書き出し」で行う。試験定義を選ぶと、まだ書き出せない理由 (未保存の変更・欠けたファイルなど) が押す前から並び、理由を押すと直す場所が開く。署名鍵と監督コードは試験を選んだときにここで入れる。どちらもファイルには残らない。
 
 ## 開発
 

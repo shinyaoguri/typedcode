@@ -36,10 +36,13 @@ async function openWorkspace(files: Record<string, string> = FILES) {
 /** p1.md のプレビューを描き、`EditorArea` と同じくどの変更でも `update` を呼ぶ */
 function mountP1Preview(workspace: AuthorWorkspace, host: HTMLElement = document.createElement('div')) {
   const renders: string[] = [];
-  const instance = mountMarkdownPreview({ path: 'p1.md', host, workspace, setView: () => undefined }, (markdown) => {
-    renders.push(markdown);
-    return renderMarkdown(markdown);
-  });
+  const instance = mountMarkdownPreview(
+    { path: 'p1.md', host, workspace, setView: () => undefined, openExport: () => undefined },
+    (markdown) => {
+      renders.push(markdown);
+      return renderMarkdown(markdown);
+    }
+  );
   const unsubscribe = workspace.onChange(() => instance.update());
   // 記録は microtask で callback へ渡るので、callback で受けた数と、まだ渡っていない数 (takeRecords) を足す
   let delivered = 0;
@@ -183,7 +186,7 @@ describe('Markdown preview registered for .md files', () => {
     const { workspace } = await openWorkspace({ ...FILES, 'p1.md': DANGEROUS });
     const view = resolveView(documentKindFor('p1.md'), 'preview');
     const host = document.createElement('div');
-    view.mount!({ path: 'p1.md', host, workspace, setView: () => undefined });
+    view.mount!({ path: 'p1.md', host, workspace, setView: () => undefined, openExport: () => undefined });
     expect(host.innerHTML).toBe(expectedHtml(DANGEROUS));
   });
 });

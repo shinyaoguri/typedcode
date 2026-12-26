@@ -101,14 +101,15 @@ export function gapKinds(check: ProblemCheck): string[] {
   return [...new Set(check.findings.map(({ issue }) => issue.kind))];
 }
 
-export function findingText({ issue, source }: Finding): string {
+/** `nameOf` = 問題定義のパスから、画面に出す問題の名前を引く (省略はパスのまま) */
+export function findingText({ issue, source }: Finding, nameOf: (path: string) => string = (path) => path): string {
   switch (issue.kind) {
     case 'no-solutions':
     case 'no-cases':
     case 'empty-cases':
-      return `${source}: ${describeVerificationBlock(issue)}`;
+      return `${nameOf(source)}: ${describeVerificationBlock(issue)}`;
     default:
-      return describeWorkspaceIssue(issue);
+      return describeWorkspaceIssue(issue, nameOf);
   }
 }
 

@@ -2,7 +2,7 @@
  * 教材フォルダの定義ファイル (ADR-0051 / system-spec §4.10) の読み書き。
  *
  * - 問題 `*.problem.yaml` (`format: tc-problem/1`)・ケース `*.cases.yaml` (`tc-cases/1`)・
- *   試験 `*.exam.yaml` (`tc-exam/1`) の 3 種
+ *   試験 `*.exam.yaml` (`tc-exam/1`、条件を持つものは `tc-exam/2`。ADR-1445) の 3 種
  * - 失敗は例外ではなく `{ ok: false, issues }` で返す。理由は機械可読な種別 + キーで持ち、
  *   人に見せる文言は画面側 (i18n) が作る
  * - `format` が知らない値のファイルは読まず、書き戻しもしない
@@ -25,10 +25,18 @@ import {
   type YAMLMap,
   YAMLSeq,
 } from 'yaml';
+import { CLASS_POLICY_PRESETS, type ClassPolicyPreset } from '@typedcode/shared';
+import { isUnspecified, type InputConditionChoice, UNSPECIFIED_INPUT } from '../inputConditions.js';
 
 export const PROBLEM_FORMAT = 'tc-problem/1';
 export const CASES_FORMAT = 'tc-cases/1';
 export const EXAM_FORMAT = 'tc-exam/1';
+/**
+ * 条件 (`input`・`classPolicy`・`variant`) を持つ試験定義の版 (ADR-1445)。前の版の作問画面が、条件を黙って落として書き出さない
+ * ように分ける。読むときは `tc-exam/1` に書かれた条件も同じに扱う
+ */
+export const EXAM_FORMAT_WITH_CONDITIONS = 'tc-exam/2';
+const EXAM_FORMATS: readonly string[] = [EXAM_FORMAT, EXAM_FORMAT_WITH_CONDITIONS];
 
 /** 問題定義。参照はどれも定義ファイルからの相対パス (解決は `paths.ts`)。 */
 export interface ProblemDefinition {
@@ -87,6 +95,12 @@ export interface ExamDefinition {
   languages: string[];
   /** 採用する問題定義への参照 (出題順) */
   problems: string[];
+  /** 入力の条件 (ADR-1017 / ADR-1315)。何も指定していなければ持たない。授業では `assist` だけが効く */
+  input?: InputConditionChoice;
+  /** 授業の実施のしかた (#645)。選んでいなければ持たない */
+  classPolicy?: ClassPolicyPreset;
+  /** 試験の配布物の区分 (書かれたまま)。使える文字は `parseVariant` (`inputConditions.ts`) が決める */
+  variant?: string;
 }
 
 /** 型の期待 (`invalid-type` の `expected`)。 */
@@ -105,8 +119,10 @@ export type DefinitionIssue =
   | { kind: 'unsupported-format'; found: string; expected: string }
   | { kind: 'missing-key'; key: string }
   | { kind: 'invalid-type'; key: string; expected: ExpectedType }
-  /** 決まった値のどれでもない (`match`・`kind`) */
+  /** 決まった値のどれでもない (`match`・`kind` など) */
   | { kind: 'invalid-value'; key: string; allowed: readonly string[] }
+  /** 知らないキー。黙って落とすと条件が抜ける所 (試験定義の `input` の中) だけで誤りにする */
+  | { kind: 'unknown-key'; key: string }
   /** ケースの `name` が同じファイル内で前のケースと重なる */
   | { kind: 'duplicate-case-name'; key: string; name: string }
   /** 書いた値を読み戻すと一致しない (二重引用符でも保てなかった) */
@@ -120,6 +136,9 @@ const TO_STRING_OPTIONS = { flowCollectionPadding: false } as const;
 
 const CASE_MATCHES: readonly CaseMatch[] = ['trim', 'exact'];
 const EXAM_KINDS: readonly ExamKind[] = ['exam', 'class'];
+const EXTERNAL_TEXT_VALUES = ['allow', 'deny'] as const;
+const ASSIST_KEYS = ['completion', 'brackets', 'indent'] as const;
+const CLASS_POLICIES = Object.keys(CLASS_POLICY_PRESETS) as ClassPolicyPreset[];
 
 // ============================================================================
 // parse
@@ -127,7 +146,7 @@ const EXAM_KINDS: readonly ExamKind[] = ['exam', 'class'];
 
 /** 問題定義を読む。 */
 export function parseProblemDefinition(text: string): ParseResult<ProblemDefinition> {
-  const loaded = loadDefinition(text, PROBLEM_FORMAT);
+  const loaded = loadDefinition(text, [PROBLEM_FORMAT]);
   if (!loaded.ok) return loaded;
   const fields = new FieldReader(loaded.data);
   const id = fields.requiredString('id');
@@ -149,7 +168,7 @@ export function parseProblemDefinition(text: string): ParseResult<ProblemDefinit
 
 /** ケースファイルを読む。`name` の空・重複、`match` の不正も理由に含める。 */
 export function parseCasesDefinition(text: string): ParseResult<CaseDefinition[]> {
-  const loaded = loadDefinition(text, CASES_FORMAT);
+  const loaded = loadDefinition(text, [CASES_FORMAT]);
   if (!loaded.ok) return loaded;
   const raw = loaded.data.cases;
   if (raw === undefined || raw === null) return { ok: false, issues: [{ kind: 'missing-key', key: 'cases' }] };
@@ -184,15 +203,73 @@ export function parseCasesDefinition(text: string): ParseResult<CaseDefinition[]
 
 /** 試験定義を読む。 */
 export function parseExamDefinition(text: string): ParseResult<ExamDefinition> {
-  const loaded = loadDefinition(text, EXAM_FORMAT);
+  const loaded = loadDefinition(text, EXAM_FORMATS);
   if (!loaded.ok) return loaded;
   const fields = new FieldReader(loaded.data);
   const examId = fields.requiredString('examId');
   const kind = fields.requiredEnum('kind', EXAM_KINDS);
   const languages = fields.stringList('languages', true);
   const problems = fields.stringList('problems', true);
+  const input = readInput(fields);
+  const classPolicy = fields.optionalEnum('classPolicy', CLASS_POLICIES);
+  const variant = fields.optionalString('variant', false);
   if (fields.issues.length > 0) return { ok: false, issues: fields.issues };
-  return { ok: true, value: { examId: examId!, kind: kind!, languages: languages!, problems: problems! } };
+  return {
+    ok: true,
+    value: examValue({
+      examId: examId!,
+      kind: kind!,
+      languages: languages!,
+      problems: problems!,
+      input,
+      classPolicy,
+      variant,
+    }),
+  };
+}
+
+/** `input` を読む。`assist` の中で省いた項目は、使える (`true`) */
+function readInput(fields: FieldReader): InputConditionChoice | undefined {
+  const input = fields.optionalMapping('input', ['externalText', 'assist']);
+  const assist = input?.optionalMapping('assist', ASSIST_KEYS);
+  if (!input) return undefined;
+  return {
+    externalText: input.optionalEnum('externalText', EXTERNAL_TEXT_VALUES) ?? UNSPECIFIED_INPUT.externalText,
+    assist: assist
+      ? {
+          completion: assist.optionalBoolean('completion') ?? true,
+          brackets: assist.optionalBoolean('brackets') ?? true,
+          indent: assist.optionalBoolean('indent') ?? true,
+        }
+      : UNSPECIFIED_INPUT.assist,
+  };
+}
+
+/** 任意のキーのうち、何も指定していないもの (空の `input`・空の `variant`) を持たない形にする。キーの順もそろえる */
+function examValue({ examId, kind, languages, problems, input, classPolicy, variant }: ExamDefinition): ExamDefinition {
+  return {
+    examId,
+    kind,
+    languages: [...languages],
+    problems: [...problems],
+    ...(input && !isUnspecified(input)
+      ? {
+          input: {
+            externalText: input.externalText,
+            assist:
+              input.assist === 'unspecified'
+                ? input.assist
+                : {
+                    completion: input.assist.completion,
+                    brackets: input.assist.brackets,
+                    indent: input.assist.indent,
+                  },
+          },
+        }
+      : {}),
+    ...(classPolicy ? { classPolicy } : {}),
+    ...(variant ? { variant } : {}),
+  };
 }
 
 // ============================================================================
@@ -223,10 +300,12 @@ export function createCasesDefinitionText(cases: readonly CaseInput[]): Serializ
 export function createExamDefinitionText(definition: ExamDefinition): SerializeResult {
   const doc = new Document({ format: EXAM_FORMAT });
   const map = doc.contents as YAMLMap;
+  const next = examValue(definition);
   for (const key of EXAM_KEYS) setKey(doc, map, key, definition[key]);
+  writeExamConditions(doc, map, null, next);
   const problems = map.get('problems', true);
   if (isSeq(problems)) problems.flow = false;
-  return finish(doc, parseExamDefinition, examExpectation(definition));
+  return finish(doc, parseExamDefinition, next);
 }
 
 // ============================================================================
@@ -235,7 +314,7 @@ export function createExamDefinitionText(definition: ExamDefinition): SerializeR
 
 /** 問題定義の差分。値が `undefined` のキーは消す (`hints` / `solutions` / `materials` は空配列でも消す)。 */
 export type ProblemDefinitionPatch = Partial<ProblemDefinition>;
-/** 試験定義の差分。 */
+/** 試験定義の差分。値が `undefined` の任意のキー (`input`・`classPolicy`・`variant`) は消す。 */
 export type ExamDefinitionPatch = Partial<ExamDefinition>;
 
 /**
@@ -263,7 +342,10 @@ export function updateProblemDefinitionText(text: string, patch: ProblemDefiniti
   return finish(doc, parseProblemDefinition, problemExpectation(next));
 }
 
-/** 元の試験定義のテキストに差分を当てた新しいテキストを返す (規則は問題定義と同じ)。 */
+/**
+ * 元の試験定義のテキストに差分を当てた新しいテキストを返す (規則は問題定義と同じ)。書き戻した結果が条件 (ADR-1445) を持てば
+ * `format` を `tc-exam/2` にする。条件が無くなっても `tc-exam/1` へは戻さない。
+ */
 export function updateExamDefinitionText(text: string, patch: ExamDefinitionPatch): SerializeResult {
   const current = parseExamDefinition(text);
   if (!current.ok) return current;
@@ -285,8 +367,71 @@ export function updateExamDefinitionText(text: string, patch: ExamDefinitionPatc
     setKey(doc, map, key, value);
     changed = true;
   }
+  for (const key of ['input', 'classPolicy', 'variant'] as const) {
+    if (Object.hasOwn(patch, key)) (next as unknown as Record<string, unknown>)[key] = patch[key];
+  }
+  const expected = examValue(next);
+  if (writeExamConditions(doc, map, current.value, expected)) changed = true;
   if (!changed) return { ok: true, text };
-  return finish(doc, parseExamDefinition, examExpectation(next));
+  return finish(doc, parseExamDefinition, expected);
+}
+
+/**
+ * 条件のキーを、変わった所だけ `next` に合わせ、条件を持てば `format` を上げる。変えたら true (`format` だけの違いは、
+ * 変えたことに数えない)。`current` は今のファイルの値 (新しく作るときは null)
+ */
+function writeExamConditions(
+  doc: Document,
+  map: YAMLMap,
+  current: ExamDefinition | null,
+  next: ExamDefinition
+): boolean {
+  let changed = false;
+  if (JSON.stringify(current?.input) !== JSON.stringify(next.input)) {
+    writeInput(doc, map, current?.input, next.input);
+    changed = true;
+  }
+  for (const key of ['classPolicy', 'variant'] as const) {
+    if (current?.[key] === next[key]) continue;
+    setKey(doc, map, key, next[key]);
+    changed = true;
+  }
+  if (next.input || next.classPolicy || next.variant) setKey(doc, map, 'format', EXAM_FORMAT_WITH_CONDITIONS);
+  return changed;
+}
+
+/** `input` を書く。変わった項目だけを差し替え、省かれた補助のキーを勝手に足さない (コメントも残す) */
+function writeInput(
+  doc: Document,
+  map: YAMLMap,
+  current: InputConditionChoice | undefined,
+  input: InputConditionChoice | undefined
+): void {
+  if (!input) {
+    map.delete('input');
+    return;
+  }
+  const node = mapAt(doc, map, 'input', false);
+  setKey(doc, node, 'externalText', input.externalText === 'unspecified' ? undefined : input.externalText);
+  if (input.assist === 'unspecified') {
+    node.delete('assist');
+    return;
+  }
+  if (JSON.stringify(current?.assist) === JSON.stringify(input.assist)) return;
+  const assist = mapAt(doc, node, 'assist', true);
+  for (const key of ASSIST_KEYS) setKey(doc, assist, key, input.assist[key]);
+}
+
+/** キーの値のマッピング。無ければ作って足す */
+function mapAt(doc: Document, map: YAMLMap, key: string, flow: boolean): YAMLMap {
+  const existing = map.get(key, true);
+  if (isMap(existing)) return existing;
+  const created = doc.createNode({}) as YAMLMap;
+  created.flow = flow;
+  const pair = findPair(map, key);
+  if (pair) pair.value = created;
+  else map.set(key, created);
+  return created;
 }
 
 /**
@@ -356,15 +501,6 @@ function problemExpectation(definition: ProblemDefinition): ProblemDefinition {
   return out;
 }
 
-function examExpectation(definition: ExamDefinition): ExamDefinition {
-  return {
-    examId: definition.examId,
-    kind: definition.kind,
-    languages: [...definition.languages],
-    problems: [...definition.problems],
-  };
-}
-
 function normalizeCase(input: CaseInput): CaseDefinition {
   return {
     name: input.name,
@@ -377,8 +513,8 @@ function normalizeCase(input: CaseInput): CaseDefinition {
 
 type Loaded = { ok: true; data: Record<string, unknown> } | { ok: false; issues: DefinitionIssue[] };
 
-/** YAML を読み、最上位がマッピングで `format` が期待どおりかを確かめる。 */
-function loadDefinition(text: string, expectedFormat: string): Loaded {
+/** YAML を読み、最上位がマッピングで `format` が知っている版かを確かめる。 */
+function loadDefinition(text: string, formats: readonly string[]): Loaded {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) {
     return {
@@ -404,19 +540,21 @@ function loadDefinition(text: string, expectedFormat: string): Loaded {
   if (!isPlainObject(data)) return { ok: false, issues: [{ kind: 'not-a-mapping' }] };
   const format = data.format;
   if (format === undefined || format === null) return { ok: false, issues: [{ kind: 'missing-key', key: 'format' }] };
-  if (format !== expectedFormat) {
-    return { ok: false, issues: [{ kind: 'unsupported-format', found: String(format), expected: expectedFormat }] };
+  if (!formats.includes(format as string)) {
+    return {
+      ok: false,
+      issues: [{ kind: 'unsupported-format', found: String(format), expected: formats.join(' / ') }],
+    };
   }
   return { ok: true, data };
 }
 
 /** マッピングから型を確かめながら値を取り出し、問題を `issues` に溜める。null は「無い」と同じに扱う。 */
 class FieldReader {
-  readonly issues: DefinitionIssue[] = [];
-
   constructor(
     private readonly data: Record<string, unknown>,
-    private readonly prefix = ''
+    private readonly prefix = '',
+    readonly issues: DefinitionIssue[] = []
   ) {}
 
   requiredString(key: string, nonEmpty = true): string | undefined {
@@ -455,6 +593,21 @@ class FieldReader {
     const value = this.data[key];
     if (value === undefined || value === null) return undefined;
     return this.checkEnum(key, value, allowed);
+  }
+
+  /** 中のキーが決まっているマッピング。知らないキーは誤りにする。中の問題も、この読み手の `issues` に溜まる */
+  optionalMapping(key: string, known: readonly string[]): FieldReader | undefined {
+    const value = this.data[key];
+    if (value === undefined || value === null) return undefined;
+    if (!isPlainObject(value)) {
+      this.issues.push({ kind: 'invalid-type', key: this.prefix + key, expected: 'mapping' });
+      return undefined;
+    }
+    const prefix = `${this.prefix}${key}.`;
+    for (const name of Object.keys(value)) {
+      if (!known.includes(name)) this.issues.push({ kind: 'unknown-key', key: prefix + name });
+    }
+    return new FieldReader(value, prefix, this.issues);
   }
 
   /** 空でない文字列の列。`required` でなければ無いときは空配列。 */

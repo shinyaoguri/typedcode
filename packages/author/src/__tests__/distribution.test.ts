@@ -19,7 +19,13 @@ import {
   type ClassPolicyPreset,
 } from '@typedcode/shared';
 import type { ExamPackageFormat } from '../config/packageSpec.js';
-import { createDistribution, type Distribution, type ExamConditions, type ExamSecrets } from '../distribution.js';
+import {
+  createDistribution,
+  exportConditions,
+  type Distribution,
+  type ExamConditions,
+  type ExamSecrets,
+} from '../distribution.js';
 import { AuthorWorkspace } from '../workspace/authorWorkspace.js';
 import { applyExamFormOp } from '../workspace/examForm.js';
 import { MaterialFolder } from '../workspace/materialFolder.js';
@@ -336,6 +342,82 @@ describe('exporting an exam definition', () => {
 });
 
 // 教材ファイル (ADR-0715 / #1256): 教材フォルダ → buildExamBundle → createDistribution を通す
+// 試験定義に書いた条件 (ADR-1445)。書き出しのパネルで選んでいたときと、同じ引数・同じ配布物になること
+describe('conditions written in the exam definition', () => {
+  const definition = { examId: 'e', languages: ['c'], problems: ['a.problem.yaml'] };
+  const assist = { completion: false, brackets: true, indent: true };
+  const written = { input: { externalText: 'deny', assist }, classPolicy: 'take-home', variant: 'B' } as const;
+
+  it('gives an exam its input conditions and variant, and not the class policy', () => {
+    expect(exportConditions({ ...definition, kind: 'exam', ...written }, 'exam-package@2')).toEqual({
+      ok: true,
+      options: { conditions: { input: { externalText: 'deny', assist }, variant: 'B' } },
+    });
+  });
+
+  it('gives a class its policy and typing aids, and not the pasting condition or the variant', () => {
+    expect(exportConditions({ ...definition, kind: 'class', ...written }, 'exam-package@2')).toEqual({
+      ok: true,
+      options: { classPolicy: 'take-home', classAssist: assist },
+    });
+  });
+
+  it('gives an exam without conditions the arguments that specify nothing', () => {
+    expect(exportConditions({ ...definition, kind: 'exam' }, 'exam-package@2')).toEqual({
+      ok: true,
+      options: { conditions: { input: null, variant: null } },
+    });
+  });
+
+  it('gives a class that turns no aid off no typing aids', () => {
+    const input = { externalText: 'unspecified', assist: { completion: true, brackets: true, indent: true } } as const;
+    expect(exportConditions({ ...definition, kind: 'class', classPolicy: 'classroom', input }, 'legacy')).toEqual({
+      ok: true,
+      options: { classPolicy: 'classroom' },
+    });
+  });
+
+  it('gives a legacy exam no conditions even when the definition has them', () => {
+    expect(exportConditions({ ...definition, kind: 'exam', ...written, variant: 'A/B' }, 'legacy')).toEqual({
+      ok: true,
+      options: {},
+    });
+  });
+
+  it('refuses a class whose policy is not chosen', () => {
+    expect(exportConditions({ ...definition, kind: 'class' }, 'exam-package@2')).toEqual({
+      ok: false,
+      reason: 'no-policy',
+    });
+  });
+
+  it('refuses an exam whose variant has characters that cannot be used', () => {
+    expect(exportConditions({ ...definition, kind: 'exam', variant: 'A/B' }, 'exam-package@2')).toEqual({
+      ok: false,
+      reason: 'invalid-variant',
+    });
+  });
+
+  it('exports the same class package from the definition as from the same choices given directly', async () => {
+    const { workspace } = await setup({
+      ...material(),
+      'c.exam.yaml': `${EMPTY_EXAM('week-7', 'class').replace('[]', '[探索.problem.yaml]')}input: { assist: { completion: false } }\nclassPolicy: take-home\n`,
+    });
+    const bundle = await workspace.buildExamBundle('c.exam.yaml');
+    if (bundle.status !== 'ok') throw new Error(JSON.stringify(bundle));
+    const conditions = exportConditions(bundle.exam, 'exam-package@2');
+    if (!conditions.ok) throw new Error(conditions.reason);
+    const now = new Date('2026-06-10T01:00:00.000Z');
+    const fromDefinition = await createDistribution(bundle.exam, bundle.problems, { ...conditions.options, now });
+    const direct = await createDistribution(bundle.exam, bundle.problems, {
+      classPolicy: 'take-home',
+      classAssist: assist,
+      now,
+    });
+    expect(fromDefinition).toEqual(direct);
+  });
+});
+
 describe('exporting problems with materials', () => {
   const INPUT = new TextEncoder().encode('10\n20\n30\n');
   const SUM: Record<string, string> = {

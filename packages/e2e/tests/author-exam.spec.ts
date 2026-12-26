@@ -8,11 +8,17 @@ import {
   dialog,
   documentState,
   editorGroup,
+  examField,
   examForm,
   explorerItem,
+  exportEntry,
+  exportReasons,
   openAuthorFolder,
+  openExamSettings,
+  openExportView,
   openFromExplorer,
   readFolderFile,
+  saveAllDocuments,
   tab,
 } from './helpers/author.js';
 import { loadExamFixture } from './helpers/examFixture.js';
@@ -29,7 +35,7 @@ import { refetch } from './helpers/refetch.js';
  * `/author` の試験定義: 採用問題と出題順の編集・学生プレビュー・配布物の書き出し (#797 / ADR-0051)。
  *
  * 教材フォルダは OPFS に作り、dev フック `__tcTestAuthorWorkspace.openInPage` で画面に開かせる (author-workspace.spec.ts
- * と同じ足場)。フォーム・プレビュー・書き出しのパネルの状態は状態契約の `data-*` で読む (packages/editor/AGENTS.md)。
+ * と同じ足場)。フォーム・プレビュー・配布のビューの状態は状態契約の `data-*` で読む (packages/editor/AGENTS.md)。
  *
  * `.tcexam` を `/exam` のゲートで開く 1 本は、テストが作った使い捨ての出題者鍵で署名する。ゲートが信頼する鍵は
  * E2E の dev サーバが fixtures/exam/authority-keys.mjs に差し替えている (exam-keys/vite-plugin.mjs) ので、
@@ -69,12 +75,6 @@ const THREE_PROBLEMS: Record<string, string> = {
   'p3.problem.yaml': 'format: tc-problem/1\nid: p3\ntitle: 探索\nstatement: p3.md\n',
   'p3.md': '# 探索\n',
 };
-
-/** 書き出しのパネルを開く */
-async function openExportPanel(page: Page): Promise<void> {
-  if (await page.locator('#author-settings-panel').isHidden()) await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-settings-panel')).toBeVisible();
-}
 
 /** 採用した行をマウスで掴み、`target` の中央で離す */
 async function dragAdoptedRow(page: Page, problem: string, target: Locator): Promise<void> {
@@ -209,8 +209,8 @@ test('/author: 採用問題の初期コードのファイルを消してから�
   page.on('download', () => {
     downloads += 1;
   });
-  await openExportPanel(page);
-  await expect(page.locator('#author-export-target')).toHaveValue('授業.exam.yaml');
+  await openExportView(page);
+  await expect(exportEntry(page, '授業.exam.yaml')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
   await page.locator('#author-build-btn').click();
 
@@ -237,8 +237,8 @@ test('/author: 授業の配布物を実施のしかたを選ばずに書き出�
   page.on('download', () => {
     downloads += 1;
   });
-  await openExportPanel(page);
-  await expect(page.locator('#author-export-class-policy')).toBeVisible();
+  await openExportView(page);
+  await expect(exportReasons(page, 'no-policy')).toBeVisible();
   await page.locator('#author-build-btn').click();
   await expect(page.locator('#author-build-error')).toHaveAttribute('data-reason', 'no-policy');
   expect(downloads).toBe(0);
@@ -251,8 +251,10 @@ test('/author: 「持ち帰り」で書き出した .tcclass を /class で読�
     ...THREE_PROBLEMS,
     '授業.exam.yaml': 'format: tc-exam/1\nexamId: lesson\nkind: class\nlanguages: [c]\nproblems: [p2.problem.yaml]\n',
   });
-  await openExportPanel(page);
-  await page.locator('input[name="author-class-policy"][value="take-home"]').check();
+  await openExamSettings(page, '授業.exam.yaml');
+  await examField(page, 'class-policy').selectOption('take-home');
+  await saveAllDocuments(page);
+  await openExportView(page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
   expect(download.suggestedFilename()).toBe('lesson.tcclass');
   const packagePath = test.info().outputPath('lesson.tcclass');
@@ -307,7 +309,7 @@ test('/author: 書き出した .tcexam を /exam のゲートで開くと、初�
     ...THREE_PROBLEMS,
     '期末.exam.yaml': 'format: tc-exam/1\nexamId: final-797\nkind: exam\nlanguages: [c]\nproblems: [p1.problem.yaml]\n',
   });
-  await openExportPanel(page);
+  await openExportView(page);
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
   await page.locator('#author-keyid').fill(keyId);
   await page.locator('#author-jwk').fill(JSON.stringify(privateJwk));

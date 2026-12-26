@@ -820,7 +820,7 @@ body {
   white-space: pre-wrap;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
 }
-/* 幅が足りないとき (狭い画面・書き出しのパネルを開いたとき) は、タブを印だけにし、表を違いの下に置く */
+/* 幅が足りないとき (狭い画面) は、タブを印だけにし、表を違いの下に置く */
 @container (max-width: 420px) {
   .author-bottom-tab-label {
     position: absolute;
@@ -913,43 +913,50 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* ===== パッケージ設定パネル (右サイド、トグル) ===== */
-.author-settings-panel {
-  width: 360px;
-  flex-shrink: 0;
-  background: var(--sidebar-bg);
-  border-left: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+/* ===== 配布のビュー (ADR-1445)。入れ物はエクスプローラーと同じ ===== */
+.author-export {
+  width: 300px;
 }
-.author-settings-panel[hidden] {
-  display: none;
+.author-export .file-tree-label {
+  flex-shrink: 1;
+  min-width: 3em;
 }
-.author-settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 35px;
-  padding: 0 8px 0 16px;
-  font-size: 11px;
-  text-transform: uppercase;
+.author-export .file-tree-description {
   flex-shrink: 0;
 }
-.author-settings-body {
-  flex: 1;
-  padding: var(--spacing-lg);
-  overflow-y: auto;
+/* 開閉する行が無いので、名前を見出しの位置にそろえる */
+.author-export .file-tree-row {
+  padding-left: 12px;
 }
-.author-settings-divider {
-  height: 1px;
-  background: var(--border-color);
-  margin: var(--spacing-lg) 0;
+.author-export-block {
+  padding: 8px 12px;
 }
-.author-settings-foot {
-  padding: var(--spacing-md) var(--spacing-lg);
+.author-export-subhead {
+  margin: 4px 12px 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.author-export .author-finding {
+  padding-inline: 12px;
+}
+.author-export .author-findings {
+  padding-bottom: 0;
+}
+.author-export-secrets {
+  padding: 8px 12px 0;
+}
+.author-export-foot {
+  padding: 8px 12px;
   border-top: 1px solid var(--border-color);
   flex-shrink: 0;
+}
+.author-export-foot .author-error {
+  max-height: 30vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.author-export-foot .author-error p {
+  margin: 0;
 }
 .author-btn-block {
   width: 100%;
@@ -1011,34 +1018,11 @@ body {
   height: 16px;
 }
 
-/* 書き出しのパネルの選択の組: 授業の方針 (#645) と、試験の入力の条件 (#1321) */
-.author-fieldset {
-  margin: var(--spacing-lg) 0 0;
-  padding: 0;
-  border: none;
-}
-.author-fieldset legend {
-  padding: 0;
-  font-weight: 500;
-}
-.author-fieldset .author-check {
+.author-assist-items .author-check {
   margin-top: var(--spacing-sm);
 }
-.author-fieldset .author-hint {
-  margin-left: calc(16px + var(--spacing-sm));
-}
 
-.author-group-heading {
-  font-weight: 600;
-}
-.author-assist-items {
-  margin-left: calc(16px + var(--spacing-sm));
-}
-.author-assist-items .author-hint {
-  margin-left: 0;
-}
-
-/* 鍵設定パネル内の既存鍵/新規生成タブ */
+/* 署名鍵の「既存の鍵 / 新しい鍵」の切り替え */
 .author-tabs {
   display: flex;
   gap: var(--spacing-xs);
@@ -1077,6 +1061,10 @@ body {
   cursor: pointer;
   white-space: nowrap;
 }
+.author-btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
 .author-btn:hover:not(:disabled) {
   background: var(--button-secondary-hover-bg);
 }
@@ -1097,6 +1085,9 @@ body {
   display: flex;
   gap: var(--spacing-sm);
   align-items: center;
+}
+.author-btn-wrap {
+  flex-wrap: wrap;
 }
 .author-btn-row .author-input {
   flex: 1;
@@ -1144,7 +1135,7 @@ body {
 }
 
 /* ===== statusbar の中身 ===== */
-.author-shell .statusbar :is(.statusbar-left, .statusbar-right) {
+.author-shell .statusbar .statusbar-left {
   white-space: nowrap;
 }
 @media (max-width: 600px) {
@@ -1178,10 +1169,6 @@ body {
   outline: 1px solid var(--focus-border);
   outline-offset: -1px;
 }
-.statusbar .status-item .author-mono {
-  letter-spacing: 0.08em;
-}
-
 .author-error {
   color: var(--accent-danger);
   font-size: 13px;
@@ -1283,8 +1270,7 @@ body {
   font-size: 12px;
 }
 
-/* ===== 試験定義のフォーム・学生プレビュー・書き出しのパネル (#797) ===== */
-.author-settings-panel [hidden],
+/* ===== 試験の設定・学生プレビュー (#797 / ADR-1445) ===== */
 .author-preview [hidden] {
   display: none !important;
 }
@@ -1298,13 +1284,88 @@ body {
 .author-exam-preview {
   max-width: 760px;
 }
-.author-exam-fields .author-field {
+.author-exam-form {
+  max-width: 960px;
+  container-type: inline-size;
+}
+.author-exam-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+}
+.author-exam-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.author-exam-fields {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--spacing-xl);
+  align-items: start;
+}
+.author-exam-toc {
+  position: sticky;
+  top: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
+}
+.author-exam-toc-item {
+  min-height: 22px;
+  padding: 2px 6px;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.author-exam-toc-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.author-exam-toc-item:focus-visible,
+.author-exam-section-title:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}
+@container (max-width: 560px) {
+  .author-exam-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .author-exam-toc {
+    display: none;
+  }
+}
+.author-exam-section {
+  margin-bottom: 28px;
+}
+.author-exam-section-title {
+  margin: 0 0 var(--spacing-md);
+  font-size: 18px;
+  font-weight: 600;
+}
+.author-setting {
+  margin-bottom: 20px;
+}
+.author-setting > .author-hint {
+  margin: 2px 0 6px;
+}
+.author-setting > .author-input + .author-hint {
+  margin-top: 6px;
+}
+.author-setting > .author-input {
+  max-width: 320px;
 }
 .author-field-label {
   font-weight: 500;
+}
+.author-setting > .author-field-label {
+  display: block;
+  font-weight: 600;
 }
 .author-exam-field-error {
   margin: 0;
@@ -1393,10 +1454,6 @@ body {
 .author-preview-starter pre {
   max-height: 240px;
 }
-.author-export-summary {
-  margin: 0 0 var(--spacing-md);
-}
-
 /* ===== ケースファイルのフォーム (#798) ===== */
 .author-cases-form {
   max-width: 1100px;

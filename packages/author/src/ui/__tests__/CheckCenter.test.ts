@@ -40,6 +40,7 @@ async function setup(files = FILES) {
     revealPanel: vi.fn(),
     revealChecks: vi.fn(),
     setFindingCount: vi.fn(),
+    onFindingsChange: vi.fn(),
     openFile: vi.fn(),
     terminalRunning: () => false,
     setRunEnabled: () => undefined,

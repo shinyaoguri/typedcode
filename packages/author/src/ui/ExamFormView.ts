@@ -1,12 +1,19 @@
 /**
- * 試験定義 (`*.exam.yaml`) のフォーム (#797)。エディタ群の表示 `form` (`documentViews.ts`)。
+ * 試験定義 (`*.exam.yaml`) の設定のフォーム (#797 / ADR-1445)。エディタ群の表示 `form` (`documentViews.ts`)。
  *
- * - examId・種類 (試験 `.tcexam` / 授業 `.tcclass`)・許可言語 (カンマ区切り) と、採用した問題 (出題順) / 未採用の問題の一覧
+ * - 左に目次、右に「見出し / 説明 / 入力」を並べた設定の画面。節は 基本・出題する問題・実施のしかた (授業だけ)・入力の条件・
+ *   配布物の区分 (試験だけ)。目次は節の見出しへ移るだけで、種類に合わない節は目次からも消す
  * - 操作は文書の編集として扱う: `applyExamFormOp` で作った新しいテキストを `AuthorWorkspace.setText` に渡す
  *   (未保存の印・保存・競合は他の文書と同じ。コメントと未知のキーは残る)
+ * - 入力欄は作り直さず、打っている欄は書き換えない (フォーカス・カーソル・IME の変換を保つ)
  * - 並べ替えは行の 上へ / 下へ ボタン (キーボード) と、行のドラッグの両方。操作の後は同じ行のボタンへフォーカスを戻す
  * - YAML が読めないときは理由を出し、テキストの表示に切り替えるボタンを出す
- * - 状態契約: `[data-exam-form]` に `data-state` (`ok` / `invalid`)。入力欄は `[data-field="exam-id" | "kind" | "languages"]`。
+ * - 署名鍵と監督コードはここに出さない (配布のビューの入力欄だけに置く)
+ * - 状態契約: `[data-exam-form]` に `data-state` (`ok` / `invalid`)。節は `[data-exam-section]` (`basic` / `problems` /
+ *   `policy` / `input` / `variant`)、目次は `button[data-exam-toc]` (同じ値)。入力欄は `[data-field]` = `exam-id` / `kind` /
+ *   `languages` / `external-text` / `assist` / `class-policy` / `variant` と、補助の項目 `input[data-assist]`
+ *   (`completion` / `brackets` / `indent`)。使えない値の欄は `aria-invalid="true"`。案内は `[data-note]`
+ *   (`accommodation` / `accommodation-class` / `seb-separate`)。先頭の `data-action="open-export"` は配布のビューを開く。
  *   採用した行 `[data-exam-problem="<問題定義のパス>"]` (参照が解決できなければ参照の綴り) に `data-index`・`data-state`
  *   (`ok` / `missing` / `invalid`)・欠損なら `data-missing="true"`、行の操作は `data-action` = `move-up` / `move-down` /
  *   `remove`。未採用の行 `[data-available-problem="<パス>"]` の操作は `data-action="adopt"`
@@ -14,9 +21,17 @@
  * 教材の文字列 (名前・パス) は textContent で入れる。
  */
 
+import { CAN_SET_INPUT_CONDITIONS, resolvePackageFormat } from '../config/packageSpec.js';
 import { t } from '../i18n/index.js';
-import type { ViewContext, ViewInstance } from './documentViews.js';
-import { parseExamDefinition } from '../workspace/definitions.js';
+import {
+  inputConditionNotes,
+  type InputConditionChoice,
+  parseVariant,
+  toClassAssist,
+  toPackageInput,
+  UNSPECIFIED_INPUT,
+} from '../inputConditions.js';
+import { type ExamDefinition, parseExamDefinition } from '../workspace/definitions.js';
 import {
   type AdoptedProblem,
   applyExamFormOp,
@@ -25,44 +40,88 @@ import {
   examFormModel,
   parseLanguageList,
 } from '../workspace/examForm.js';
+import type { ExamSection } from '../workspace/exportReasons.js';
+import type { ViewContext, ViewInstance } from './documentViews.js';
+import { el, iconButton } from './dom.js';
 
 /** 行のドラッグに載せるデータの種類。この画面だけのもの */
 const ROW_DRAG_TYPE = 'application/x-typedcode-exam-row';
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
+const SECTIONS: readonly ExamSection[] = ['basic', 'problems', 'policy', 'input', 'variant'];
+
+const ASSISTS = ['completion', 'brackets', 'indent'] as const;
+
+/** フォームごとの id の接頭辞 (同じ試験を左右の群で開いても、欄と見出しの対応を取り違えない) */
+let formCount = 0;
+
+function textInput(field: string): HTMLInputElement {
+  const input = el('input', 'author-input');
+  input.type = 'text';
+  input.dataset.field = field;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  return input;
+}
+
+function choice(field: string, options: readonly (readonly [value: string, label: string])[]): HTMLSelectElement {
+  const select = el('select', 'author-input');
+  select.dataset.field = field;
+  for (const [value, label] of options) {
+    const option = el('option', undefined, label);
+    option.value = value;
+    select.append(option);
+  }
+  return select;
+}
+
+/** 使えない値の知らせ。欄と `aria-describedby` でつなぎ、`show` で出し入れする */
+function fieldError(input: HTMLInputElement, text: string): { element: HTMLElement; show: (invalid: boolean) => void } {
+  const element = el('p', 'author-exam-field-error', text);
+  element.hidden = true;
+  return {
+    element,
+    show: (invalid) => {
+      element.hidden = !invalid;
+      if (invalid) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    },
+  };
+}
+
+function hint(text: string, note?: string): HTMLElement {
+  const node = el('p', 'author-hint', text);
+  if (note) node.dataset.note = note;
   return node;
 }
 
-function iconButton(action: string, icon: string, label: string, disabled = false): HTMLButtonElement {
-  const button = el('button', 'author-icon-btn');
-  button.type = 'button';
-  button.dataset.action = action;
-  button.title = label;
-  button.setAttribute('aria-label', label);
-  button.disabled = disabled;
-  const i = el('i', `fas ${icon}`);
-  i.setAttribute('aria-hidden', 'true');
-  button.appendChild(i);
-  return button;
+/** 試験の設定の節へ移る (節の見出しにフォーカスを置く)。種類に合わず隠れている節なら何もしない */
+export function focusExamSection(host: HTMLElement, section: ExamSection): void {
+  const target = host.querySelector<HTMLElement>(`[data-exam-section="${section}"]:not([hidden]) > h3`);
+  target?.focus();
+  target?.scrollIntoView?.({ block: 'start' });
 }
 
-function labeled(label: string, control: HTMLElement): HTMLLabelElement {
-  const wrap = el('label', 'author-field');
-  wrap.append(el('span', 'author-field-label', label), control);
-  return wrap;
+/** 値を変えたときに出る案内を、読み上げにも伝える */
+function live(...notes: HTMLElement[]): HTMLElement {
+  const region = el('div');
+  region.setAttribute('aria-live', 'polite');
+  region.append(...notes);
+  return region;
 }
 
 export function mountExamForm(context: ViewContext): ViewInstance {
   const { host, path, workspace } = context;
+  const idPrefix = `author-exam-form-${++formCount}`;
   const root = el('div', 'author-exam-form');
   root.dataset.examForm = '';
+
+  // 先頭: 見出しと「配布物を書き出す」
+  const bar = el('div', 'author-exam-bar');
+  const openExport = el('button', 'author-btn', t('author.exam.openExport'));
+  openExport.type = 'button';
+  openExport.dataset.action = 'open-export';
+  openExport.addEventListener('click', () => context.openExport());
+  bar.append(el('h2', 'author-exam-title', t('author.exam.settings')), openExport);
 
   // 読めないときの案内
   const invalid = el('div', 'author-exam-invalid');
@@ -75,51 +134,147 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   openText.addEventListener('click', () => context.setView('edit'));
   invalid.append(invalidText, invalidIssues, openText);
 
-  // 入力欄
+  // 目次と節
   const fields = el('div', 'author-exam-fields');
-  const examId = el('input', 'author-input');
-  examId.type = 'text';
-  examId.dataset.field = 'exam-id';
-  examId.autocomplete = 'off';
-  examId.spellcheck = false;
-  const examIdError = el('p', 'author-exam-field-error', t('author.exam.fieldInvalid'));
-  examIdError.hidden = true;
-  const kind = el('select', 'author-input');
-  kind.dataset.field = 'kind';
-  for (const [value, key] of [
-    ['exam', 'author.exam.kindExam'],
-    ['class', 'author.exam.kindClass'],
-  ] as const) {
-    const option = el('option', undefined, t(key));
-    option.value = value;
-    kind.appendChild(option);
+  const toc = el('nav', 'author-exam-toc');
+  toc.setAttribute('aria-label', t('author.exam.toc'));
+  const body = el('div', 'author-exam-sections');
+  const sections = {} as Record<ExamSection, HTMLElement>;
+  const tocItems = {} as Record<ExamSection, HTMLButtonElement>;
+  for (const name of SECTIONS) {
+    const label = t(`author.exam.sections.${name}`);
+    const heading = el('h3', 'author-exam-section-title', label);
+    heading.tabIndex = -1;
+    // 名前を付けた region にはしない (エクスプローラーの「問題」などと同じ名前のランドマークになる)。移動は見出しと目次で足りる
+    const section = el('div', 'author-exam-section');
+    section.dataset.examSection = name;
+    section.append(heading);
+    const item = el('button', 'author-exam-toc-item', label);
+    item.type = 'button';
+    item.dataset.examToc = name;
+    item.addEventListener('click', () => focusExamSection(root, name));
+    sections[name] = section;
+    tocItems[name] = item;
   }
-  const languages = el('input', 'author-input');
-  languages.type = 'text';
-  languages.dataset.field = 'languages';
-  languages.autocomplete = 'off';
-  languages.spellcheck = false;
-  languages.placeholder = 'c, python';
-  const idField = labeled(t('author.exam.examId'), examId);
-  idField.appendChild(examIdError);
-  fields.append(idField, labeled(t('author.exam.kind'), kind), labeled(t('author.exam.languages'), languages));
+  toc.append(...SECTIONS.map((name) => tocItems[name]));
+  body.append(...SECTIONS.map((name) => sections[name]));
+  fields.append(toc, body);
 
-  // 一覧
-  const adoptedHeading = el('h3', 'author-exam-heading', t('author.exam.adopted'));
-  const dragHint = el('p', 'author-hint', t('author.exam.dragHint'));
+  /** 設定 1 つ (見出し / 説明 / 入力)。`extra` は入力の下に出すもの */
+  const setting = (
+    title: string,
+    description: string,
+    control: HTMLInputElement | HTMLSelectElement,
+    ...extra: HTMLElement[]
+  ): HTMLElement => {
+    const id = `${idPrefix}-${control.dataset.field}`;
+    control.id = id;
+    const label = el('label', 'author-field-label', title);
+    label.htmlFor = id;
+    const text = hint(description);
+    text.id = `${id}-description`;
+    const described = [text, ...extra.filter(({ className }) => className === 'author-exam-field-error')];
+    described.forEach((node, i) => {
+      node.id ||= `${id}-error-${i}`;
+    });
+    control.setAttribute('aria-describedby', described.map((node) => node.id).join(' '));
+    const item = el('div', 'author-setting');
+    item.append(label, text, control, ...extra);
+    return item;
+  };
+
+  // 基本
+  const examId = textInput('exam-id');
+  const examIdError = fieldError(examId, t('author.exam.fieldInvalid'));
+  const kind = choice('kind', [
+    ['exam', t('author.exam.kindExam')],
+    ['class', t('author.exam.kindClass')],
+  ]);
+  const languages = textInput('languages');
+  languages.placeholder = 'c, python';
+  sections.basic.append(
+    setting(t('author.exam.examId'), t('author.exam.examIdHint'), examId, examIdError.element),
+    setting(t('author.exam.kind'), t('author.exam.kindHint'), kind),
+    setting(t('author.exam.languages'), t('author.exam.languagesHint'), languages)
+  );
+
+  // 出題する問題
+  const adoptedHeading = el('h4', 'author-exam-heading', t('author.exam.adopted'));
+  const dragHint = hint(t('author.exam.dragHint'));
   const adoptedList = el('ol', 'author-exam-list');
   adoptedList.dataset.list = 'adopted';
   // 行が無くなったときのフォーカスの戻り先
   adoptedList.tabIndex = -1;
   adoptedList.setAttribute('aria-label', t('author.exam.adopted'));
   const adoptedEmpty = el('p', 'author-explorer-empty', t('author.exam.noAdopted'));
-  const availableHeading = el('h3', 'author-exam-heading', t('author.exam.available'));
+  const availableHeading = el('h4', 'author-exam-heading', t('author.exam.available'));
   const availableList = el('ul', 'author-exam-list');
   availableList.dataset.list = 'available';
   const availableEmpty = el('p', 'author-explorer-empty', t('author.exam.noAvailable'));
-  fields.append(adoptedHeading, dragHint, adoptedEmpty, adoptedList, availableHeading, availableEmpty, availableList);
+  sections.problems.append(
+    adoptedHeading,
+    dragHint,
+    adoptedEmpty,
+    adoptedList,
+    availableHeading,
+    availableEmpty,
+    availableList
+  );
 
-  root.append(invalid, fields);
+  // 実施のしかた (授業だけ。#645)。既定は当てず、選んでいないことを欄に出す
+  const classPolicy = choice('class-policy', [
+    ['', t('author.exam.policyUnset')],
+    ['classroom', t('author.exam.policyClassroom')],
+    ['take-home', t('author.exam.policyTakeHome')],
+  ]);
+  const policyEffect = hint('');
+  sections.policy.append(setting(t('author.exam.policy'), t('author.exam.policyHint'), classPolicy, policyEffect));
+
+  // 入力の条件 (貼り付けは試験だけ、補助は両方。#1321 / #1315)
+  const externalText = choice('external-text', [
+    ['unspecified', t('author.exam.externalTextUnspecified')],
+    ['allow', t('author.exam.externalTextAllow')],
+    ['deny', t('author.exam.externalTextDeny')],
+  ]);
+  const sebSeparate = hint(t('author.exam.noteSebSeparate'), 'seb-separate');
+  const externalTextSetting = setting(
+    t('author.exam.externalText'),
+    t('author.exam.externalTextHint'),
+    externalText,
+    live(sebSeparate)
+  );
+  const assist = choice('assist', [
+    ['unspecified', t('author.exam.assistUnspecified')],
+    ['specified', t('author.exam.assistSpecified')],
+  ]);
+  const assistItems = el('div', 'author-assist-items');
+  assistItems.setAttribute('role', 'group');
+  assistItems.setAttribute('aria-label', t('author.exam.assist'));
+  const assistBoxes = ASSISTS.map((name) => {
+    const box = el('input');
+    box.type = 'checkbox';
+    box.dataset.assist = name;
+    const label = el('label', 'author-check');
+    label.append(box, el('span', undefined, t(`author.exam.assists.${name}`)));
+    assistItems.append(label);
+    return { name, box };
+  });
+  const accommodation = hint(t('author.exam.noteAccommodation'), 'accommodation');
+  const accommodationClass = hint(t('author.exam.noteAccommodationClass'), 'accommodation-class');
+  sections.input.append(
+    externalTextSetting,
+    setting(t('author.exam.assist'), t('author.exam.assistHint'), assist, assistItems),
+    live(accommodation, accommodationClass)
+  );
+
+  // 配布物の区分 (試験だけ。#1321)
+  const variant = textInput('variant');
+  const variantError = fieldError(variant, t('author.exam.variantInvalid'));
+  sections.variant.append(
+    setting(t('author.exam.variant'), t('author.exam.variantHint'), variant, variantError.element)
+  );
+
+  root.append(bar, invalid, fields);
   host.replaceChildren(root);
 
   let signature = '';
@@ -146,15 +301,42 @@ export function mountExamForm(context: ViewContext): ViewInstance {
   };
 
   examId.addEventListener('input', () => {
-    const ok = apply({ kind: 'set-exam-id', examId: examId.value.trim() });
-    examIdError.hidden = ok;
-    examId.setAttribute('aria-invalid', String(!ok));
+    examIdError.show(!apply({ kind: 'set-exam-id', examId: examId.value.trim() }));
   });
   kind.addEventListener('change', () => {
     apply({ kind: 'set-kind', examKind: kind.value === 'class' ? 'class' : 'exam' });
   });
   languages.addEventListener('input', () => {
     apply({ kind: 'set-languages', languages: parseLanguageList(languages.value) });
+  });
+
+  classPolicy.addEventListener('change', () => {
+    const { value } = classPolicy;
+    apply({ kind: 'set-class-policy', classPolicy: value === 'classroom' || value === 'take-home' ? value : null });
+  });
+  externalText.addEventListener('change', () => {
+    const { value } = externalText;
+    apply({
+      kind: 'set-input',
+      input: { externalText: value === 'allow' || value === 'deny' ? value : 'unspecified' },
+    });
+  });
+  const applyAssist = (): void => {
+    const on = (name: (typeof ASSISTS)[number]) => assistBoxes.find((item) => item.name === name)!.box.checked;
+    apply({
+      kind: 'set-input',
+      input: {
+        assist:
+          assist.value === 'specified'
+            ? { completion: on('completion'), brackets: on('brackets'), indent: on('indent') }
+            : 'unspecified',
+      },
+    });
+  };
+  assist.addEventListener('change', applyAssist);
+  assistItems.addEventListener('change', applyAssist);
+  variant.addEventListener('input', () => {
+    variantError.show(!apply({ kind: 'set-variant', variant: variant.value }));
   });
 
   adoptedList.addEventListener('click', (e) => {
@@ -240,12 +422,12 @@ export function mountExamForm(context: ViewContext): ViewInstance {
       mark.append(icon, ` ${marks.join(' / ')}`);
       row.appendChild(mark);
     }
+    const up = iconButton('move-up', `${t('author.exam.moveUp')}: ${name}`, 'fas fa-arrow-up');
+    up.disabled = problem.index === 0;
+    const down = iconButton('move-down', `${t('author.exam.moveDown')}: ${name}`, 'fas fa-arrow-down');
+    down.disabled = problem.index === count - 1;
     const actions = el('span', 'author-exam-actions');
-    actions.append(
-      iconButton('move-up', 'fa-arrow-up', `${t('author.exam.moveUp')}: ${name}`, problem.index === 0),
-      iconButton('move-down', 'fa-arrow-down', `${t('author.exam.moveDown')}: ${name}`, problem.index === count - 1),
-      iconButton('remove', 'fa-xmark', `${t('author.exam.remove')}: ${name}`)
-    );
+    actions.append(up, down, iconButton('remove', `${t('author.exam.remove')}: ${name}`, 'fas fa-xmark'));
     row.appendChild(actions);
     return row;
   };
@@ -273,6 +455,47 @@ export function mountExamForm(context: ViewContext): ViewInstance {
     availableEmpty.hidden = model.available.length > 0;
   };
 
+  /** 種類と形式に合わせて、節・欄・案内を出し分け、値を合わせる */
+  const renderSettings = (exam: ExamDefinition): void => {
+    const isExam = exam.kind === 'exam';
+    const conditions = !isExam || CAN_SET_INPUT_CONDITIONS[resolvePackageFormat()];
+    const shown: Record<ExamSection, boolean> = {
+      basic: true,
+      problems: true,
+      policy: !isExam,
+      input: conditions,
+      variant: isExam && conditions,
+    };
+    for (const name of SECTIONS) sections[name].hidden = tocItems[name].hidden = !shown[name];
+
+    // 打っている欄は書き換えない (カーソルと途中の綴りを保つ)
+    if (document.activeElement !== examId) {
+      examId.value = exam.examId;
+      examIdError.show(false);
+    }
+    if (document.activeElement !== languages) languages.value = exam.languages.join(', ');
+    if (document.activeElement !== variant) {
+      variant.value = exam.variant ?? '';
+      variantError.show(!parseVariant(variant.value).ok);
+    }
+    kind.value = exam.kind;
+    classPolicy.value = exam.classPolicy ?? '';
+    policyEffect.hidden = exam.classPolicy === undefined;
+    policyEffect.textContent =
+      exam.classPolicy === 'classroom' ? t('author.exam.policyClassroomHint') : t('author.exam.policyTakeHomeHint');
+
+    const input: InputConditionChoice = exam.input ?? UNSPECIFIED_INPUT;
+    externalTextSetting.hidden = !isExam;
+    externalText.value = input.externalText;
+    assist.value = input.assist === 'unspecified' ? 'unspecified' : 'specified';
+    assistItems.hidden = input.assist === 'unspecified';
+    for (const { name, box } of assistBoxes) box.checked = input.assist === 'unspecified' || input.assist[name];
+    const notes = inputConditionNotes(toPackageInput(input));
+    sebSeparate.hidden = !notes.sebSeparate;
+    accommodation.hidden = !(isExam && notes.accommodation);
+    accommodationClass.hidden = isExam || !toClassAssist(input);
+  };
+
   const update = (): void => {
     const doc = workspace.document(path);
     if (!doc) return;
@@ -293,14 +516,7 @@ export function mountExamForm(context: ViewContext): ViewInstance {
     invalid.hidden = true;
     fields.hidden = false;
     const exam = parsed.value;
-    // 打っている欄は書き換えない (カーソルと途中の綴りを保つ)
-    if (document.activeElement !== examId) {
-      examId.value = exam.examId;
-      examIdError.hidden = true;
-      examId.removeAttribute('aria-invalid');
-    }
-    if (document.activeElement !== kind) kind.value = exam.kind;
-    if (document.activeElement !== languages) languages.value = exam.languages.join(', ');
+    renderSettings(exam);
     const model = examFormModel(path, exam, workspace.index);
     // 一覧が変わらなければ描き直さない (フォーカスを保つ)
     const next = JSON.stringify([model.adopted, model.available]);

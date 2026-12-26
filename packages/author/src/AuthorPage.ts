@@ -4,8 +4,7 @@
  * 手元の教材フォルダ (File System Access API) を開き、エクスプローラーとタブ・分割エディタで問題の本文・初期コード・
  * ヒント・解答例・ケースのファイルを編集して保存する。フォルダ無しのメモリ上の作問はしない (ADR-0051 D6)。
  *
- * このファイルは殻: 部品 (`ui/`) と状態 (`workspace/authorWorkspace.ts`) を組み立て、書き出しのパネル・
- * 実行をつなぐ。
+ * このファイルは殻: 部品 (`ui/`) と状態 (`workspace/authorWorkspace.ts`) を組み立て、実行をつなぐ。
  *
  * - 起動: 前回のフォルダの権限が `granted` ならそのまま開く。`prompt` なら「前回のフォルダを開く」を出し、
  *   クリックのハンドラの中で権限を求める
@@ -13,39 +12,23 @@
  *   理由を出して未保存のまま残す。未保存のまま離れる・言語を切り替える・別のフォルダを開くときは確かめる
  * - 解答例の確認と指摘 (#799 / #1444): 記録・進行・表示の配線は `ui/CheckCenter.ts` が持ち、ここはフォルダの切り替えを
  *   伝え、実行・サイドバー・下のパネルの口を渡すだけ。結果は画面の状態だけで、proof にも教材フォルダにも記録しない
- * - 書き出し (#797): 書き出しのパネルで試験定義を選び (開いている試験定義が既定)、その採用問題 (出題順。保存済みの内容
- *   だけ) を配布物の問題列にして、種類 (`kind`) に応じて `.tcexam` / `.tcclass` を 1 ファイル書き出す (`distribution.ts`)。
- *   examId・種類・許可言語は試験定義から取る。欠損・重複・読めない定義、未保存の文書があれば書き出さない
- * - 書き出しの状態契約: 対象の `select#author-export-target`、ボタン `#author-build-btn` の `data-kind` (`exam` / `class`。
- *   対象が読めないか無ければ属性なし)、誤りの `#author-build-error` の `data-reason` (`no-target` / `unknown-exam` /
- *   `dirty` / `invalid` / `empty` / `no-languages` / `no-key` / `failed`) と、欠損の一覧 `[data-issues]` (`ui/issueList.ts`)
+ * - 試験の設定と書き出し (ADR-1445): 試験定義のフォーム (`ui/ExamFormView.ts`) と配布のビュー (`ui/ExportCenter.ts`) が持ち、
+ *   ここは両方を行き来する口を渡すだけ
  * - 問題のコピー (#800): エクスプローラーの「別のフォルダへコピー」で、ピッカーで選んだフォルダへ問題定義と参照ファイルを
  *   保存済みの内容で写す (`workspace/problemCopy.ts`)。結果は `copy-result` のダイアログ。コピー先は覚えない
  * - 状態契約: `#author-root` に `data-workspace-state` (`welcome` / `opening` / `open`)・`data-folder-name`・
  *   `data-dirty-count`。部品の契約は各部品の冒頭を参照 (packages/author/AGENTS.md「状態契約」)
  *
- * 署名鍵 (JWK)・監督コードは書き出しのパネルの入力欄にだけ置き、教材フォルダにも IndexedDB にも localStorage にも書かない
- * (ADR-0051 D7)。Monaco は proof / tracking に依らず単体で使う (authoring は proof を記録しない)。
+ * 署名鍵 (JWK)・監督コードは配布のビューの入力欄 (`ui/ExportSecrets.ts`) にだけ置き、教材フォルダにも IndexedDB にも
+ * localStorage にも書かない (ADR-0051 D7)。Monaco は proof / tracking に依らず単体で使う (authoring は proof を記録しない)。
  */
 
 import * as monaco from 'monaco-editor';
 import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
-import { escapeHtml, type ClassPolicyPreset, type TypingAssistSetting } from '@typedcode/shared';
+import { escapeHtml } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
-import { formatProctorTokenForDisplay, generateProctorToken, type ExamResultSummary } from './examPackageAuthoring.js';
-import { generateAuthorityKey } from './authorityKey.js';
-import { createDistribution, type ExamConditions, type ExamSecrets } from './distribution.js';
-import { CAN_EMBED_PUBLIC_KEY, CAN_SET_INPUT_CONDITIONS, resolvePackageFormat } from './config/packageSpec.js';
-import {
-  inputConditionNotes,
-  parseVariant,
-  toClassAssist,
-  toPackageInput,
-  type InputConditionChoice,
-} from './inputConditions.js';
-import { buildProctorMemo } from './proctorMemo.js';
-import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace } from './workspace/authorWorkspace.js';
+import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace, type IndexedExam } from './workspace/authorWorkspace.js';
 import {
   createMaterialFolderIn,
   isFolderPickerSupported,
@@ -59,6 +42,7 @@ import {
 import { FolderHandleStore } from './workspace/folderHandleStore.js';
 import { MaterialFolder } from './workspace/materialFolder.js';
 import { copyProblemToFolder, isSameFolder, problemCopyBlocker } from './workspace/problemCopy.js';
+import type { FixTarget } from './workspace/exportReasons.js';
 import { workspaceBasename } from './workspace/paths.js';
 import {
   addPartDialog,
@@ -74,11 +58,11 @@ import { CheckCenter } from './ui/CheckCenter.js';
 import { describeCopyResult } from './ui/copyResult.js';
 import { EditorArea } from './ui/EditorArea.js';
 import type { GroupIndex } from './ui/editorLayout.js';
+import { focusExamSection } from './ui/ExamFormView.js';
 import { ExplorerView } from './ui/ExplorerView.js';
+import { ExportCenter } from './ui/ExportCenter.js';
 import { runLanguageFor } from './ui/fileKinds.js';
-import { renderIssueList } from './ui/issueList.js';
 import { causeMessage, describeOpError, describeRunMaterialsBlock } from './ui/messages.js';
-import type { WorkspaceIssue } from './workspace/examBundle.js';
 import { defaultPartName } from './ui/partNames.js';
 import { SideBar } from './ui/SideBar.js';
 import { WelcomeView } from './ui/WelcomeView.js';
@@ -89,32 +73,6 @@ import type { CodeExecutionController } from '@typedcode/code-runtime/execution'
 import type { CTerminal } from '@typedcode/code-runtime/terminal';
 
 export type WorkspaceState = 'welcome' | 'opening' | 'open';
-
-/** 書き出しを止めた理由 (`#author-build-error` の `data-reason`) */
-type BuildErrorReason =
-  | 'no-target'
-  | 'unknown-exam'
-  | 'dirty'
-  | 'invalid'
-  | 'empty'
-  | 'no-languages'
-  | 'no-key'
-  | 'no-policy'
-  | 'invalid-variant'
-  | 'failed';
-
-/** Blob をファイル名つきでダウンロードさせる。 */
-function downloadBlob(filename: string, content: string, mime: string): void {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export class AuthorPage {
   private readonly root: HTMLElement;
@@ -130,17 +88,15 @@ export class AuthorPage {
   private skipUnloadConfirm = false;
   /** フォルダを開く操作の通し番号 (後から始めた操作が勝つ。起動時の再開と競合させない) */
   private openSeq = 0;
-  /** 書き出しの対象に選んだ試験定義 (開いた試験定義に追従する) */
-  private exportTarget: string | null = null;
   /** 直前のアクティブな文書 (試験定義を開いたら書き出しの対象にする) */
   private lastActivePath: string | null = null;
-  /** 書き出しの最中 (ボタンを押せなくしておく) */
-  private building = false;
   private exec: CodeExecutionController | null = null;
   private terminal: CTerminal | null = null;
   /** 解答例の確認と指摘 (#799 / #1444)。ターミナルの実行との排他は `checks.run` が持つ (executor を共有するため) */
   private checks!: CheckCenter;
-  /** 下のパネル (指摘 / ターミナル / テスト結果) と、左のサイドバー (教材 / 解答例の確認) */
+  /** 試験定義の選択・書き出せない理由・書き出し (ADR-1445) */
+  private exports!: ExportCenter;
+  /** 下のパネル (指摘 / ターミナル / テスト結果) と、左のサイドバー (教材 / 解答例の確認 / 書き出し) */
   private bottom!: BottomPanel;
   private sideBar!: SideBar;
   /** 開いている教材フォルダのハンドル (コピー先が同じフォルダかを調べる。#800) */
@@ -182,17 +138,31 @@ export class AuthorPage {
       revealPanel: (view) => this.bottom.show(view),
       revealChecks: () => this.sideBar.show('checks'),
       setFindingCount: (count) => this.bottom?.setIssueCount(count),
+      onFindingsChange: () => this.exports.refresh(),
       openFile: (path) => void this.openFile(path),
       terminalRunning: () => this.exec?.running ?? false,
       setRunEnabled: (enabled) => {
         (this.el('author-run-btn') as HTMLButtonElement).disabled = !enabled;
       },
     });
+    this.exports = new ExportCenter({
+      root: this.el('author-shell'),
+      examFindings: (path) => this.checks.examFindings(path),
+      openTarget: (target) => void this.openFixTarget(target),
+      saveAll: () => void this.saveAll(),
+      newExam: () => void this.handleNewExam(),
+      onTargetChange: (exam) => this.renderExamStatus(exam),
+    });
     this.area = new EditorArea(
       {
         onStateChange: () => this.onEditorStateChange(),
         onRequestClose: (path, group) => void this.handleCloseTab(path, group),
         onRequestCloseGroup: (group) => void this.handleCloseGroup(group),
+        onOpenExport: (path) => {
+          this.exports.select(path);
+          this.sideBar.show('export');
+          this.exports.view.focusSelected();
+        },
       },
       () => this.monacoTheme
     );
@@ -200,6 +170,7 @@ export class AuthorPage {
     this.el('author-explorer-slot').replaceWith(this.explorer.element);
     this.el('author-groups-slot').replaceWith(this.area.element);
     this.el('author-checks-slot').replaceWith(this.checks.view.element);
+    this.el('author-export-slot').replaceWith(this.exports.view.element);
     const terminalWrap = document.createElement('div');
     terminalWrap.className = 'author-terminal-wrap';
     terminalWrap.id = 'author-terminal-wrap';
@@ -212,22 +183,16 @@ export class AuthorPage {
     this.sideBar = new SideBar(this.el('author-workspace'), {
       explorer: { button: this.el('author-view-explorer') as HTMLButtonElement, element: this.explorer.element },
       checks: { button: this.el('author-view-checks') as HTMLButtonElement, element: this.checks.view.element },
+      export: { button: this.el('author-view-export') as HTMLButtonElement, element: this.exports.view.element },
     });
     // 停止はターミナルの実行中だけ押せる (#820)
     (this.el('author-stop-btn') as HTMLButtonElement).disabled = true;
     this.wire();
-    this.input('author-token').value = generateProctorToken();
     this.welcome.setPickerSupported(isFolderPickerSupported());
-    this.updateStatusbar();
+    this.renderExamStatus(undefined);
     void this.start();
   }
 
-  private input(id: string): HTMLInputElement {
-    return this.root.querySelector<HTMLInputElement>(`#${id}`)!;
-  }
-  private textarea(id: string): HTMLTextAreaElement {
-    return this.root.querySelector<HTMLTextAreaElement>(`#${id}`)!;
-  }
   private el(id: string): HTMLElement {
     return this.root.querySelector<HTMLElement>(`#${id}`)!;
   }
@@ -442,11 +407,11 @@ export class AuthorPage {
     });
     this.area?.setWorkspace(workspace);
     this.checks.setWorkspace(workspace);
+    this.exports.setWorkspace(workspace);
     this.root.dataset.folderName = workspace.folderName;
     this.welcome.showMessage(null);
     this.showNotice(null);
     this.renderExplorer();
-    this.updateStatusbar();
     this.setState('open');
   }
 
@@ -464,7 +429,8 @@ export class AuthorPage {
     const workspace = this.workspace;
     if (!workspace) return;
     this.explorer.render(workspace.index, workspace.folderName, this.area?.activePath ?? null);
-    this.renderExportPanel();
+    this.el('author-sb-count').textContent = String(workspace.index.problems.length);
+    this.el('author-sb-folder').textContent = workspace.folderName;
   }
 
   /** 部品の状態が変わったとき (アクティブな文書・未保存の印) */
@@ -476,10 +442,7 @@ export class AuthorPage {
     if (active !== this.lastActivePath) {
       this.lastActivePath = active;
       // 開いている試験定義が書き出しの既定の対象
-      if (active && this.workspace?.exam(active)) {
-        this.exportTarget = active;
-        this.renderExportPanel();
-      }
+      if (active && this.workspace?.exam(active)) this.exports.select(active);
     }
     for (const item of this.explorer.element.querySelectorAll<HTMLElement>('.author-explorer-item')) {
       const isActive = item.dataset.explorerPath === active;
@@ -498,6 +461,12 @@ export class AuthorPage {
     if (opened && !opened.ok) {
       this.showNotice(t('author.notices.openFailed', { path, message: causeMessage(opened.cause) }), 'error');
     }
+  }
+
+  /** 配布のビューから、直す場所を開く。`section` があれば試験の設定のその節 */
+  private async openFixTarget({ path, section }: FixTarget): Promise<void> {
+    await this.openFile(path);
+    if (section && this.area?.activePath === path) focusExamSection(this.area.showActive('form'), section);
   }
 
   private async handleCloseTab(path: string, group: GroupIndex): Promise<void> {
@@ -605,7 +574,6 @@ export class AuthorPage {
       this.showNotice(describeOpError(result.error), 'error', 'op-failed');
       return;
     }
-    this.exportTarget = result.path;
     await this.openFile(result.path);
   }
 
@@ -709,47 +677,6 @@ export class AuthorPage {
   // ==========================================================================
 
   private wire(): void {
-    // 書き出しのパネルのトグル。
-    this.el('author-settings-toggle').addEventListener('click', () => {
-      const p = this.el('author-settings-panel');
-      p.hidden = !p.hidden;
-      this.el('author-settings-toggle').setAttribute('aria-expanded', String(!p.hidden));
-      if (!p.hidden) this.renderExportPanel();
-    });
-    this.el('author-export-target').addEventListener('change', () => {
-      this.exportTarget = (this.el('author-export-target') as HTMLSelectElement).value || null;
-      this.el('author-build-error').hidden = true;
-      this.renderExportPanel();
-    });
-    this.el('author-export-input').addEventListener('change', () => this.renderInputNotes());
-    this.el('author-export-create').addEventListener('click', () => void this.handleNewExam());
-    this.el('author-settings-close').addEventListener('click', () => {
-      this.el('author-settings-panel').hidden = true;
-      this.el('author-settings-toggle').setAttribute('aria-expanded', 'false');
-    });
-
-    // 署名鍵: 既存貼付 / 新規生成 のタブ切替。
-    const selectKeyTab = (which: 'existing' | 'generate'): void => {
-      const existing = which === 'existing';
-      this.el('author-key-tab-existing').classList.toggle('active', existing);
-      this.el('author-key-tab-generate').classList.toggle('active', !existing);
-      this.el('author-key-pane-existing').hidden = !existing;
-      this.el('author-key-pane-generate').hidden = existing;
-    };
-    this.el('author-key-tab-existing').addEventListener('click', () => selectKeyTab('existing'));
-    this.el('author-key-tab-generate').addEventListener('click', () => selectKeyTab('generate'));
-    this.el('author-generate-key-btn').addEventListener('click', () => void this.handleGenerateKey());
-
-    // 監督コード再生成 / 生成。
-    this.el('author-regen-token-btn').addEventListener('click', () => {
-      this.input('author-token').value = generateProctorToken();
-      this.updateStatusbar();
-    });
-    this.el('author-build-btn').addEventListener('click', () => void this.handleBuild());
-
-    // 監督コードの変更で statusbar を更新。
-    this.input('author-token').addEventListener('input', () => this.updateStatusbar());
-
     // 保存・分割・実行・ターミナル。
     this.el('author-save-btn').addEventListener('click', () => void this.saveActive());
     this.el('author-save-all-btn').addEventListener('click', () => void this.saveAll());
@@ -784,11 +711,6 @@ export class AuthorPage {
     // アプリ設定: テーマ / 言語。
     this.el('author-theme-toggle').addEventListener('click', () => this.toggleTheme());
     this.el('author-lang-toggle').addEventListener('click', () => void this.toggleLocale());
-
-    // 結果モーダルを閉じる。
-    this.el('author-result-close').addEventListener('click', () => {
-      this.el('author-result-overlay').hidden = true;
-    });
   }
 
   /** 下のパネルが切り替わった (null = 閉じた)。ターミナルを出したら fit して xterm を再計算する */
@@ -930,299 +852,10 @@ export class AuthorPage {
     location.reload();
   }
 
-  private updateStatusbar(): void {
-    const target = this.currentExportTarget();
-    const entry = target ? this.workspace?.exam(target) : undefined;
-    const examId = entry?.status === 'ok' ? entry.definition.examId : '';
-    this.el('author-sb-exam').textContent = examId || t('author.statusbar.noExamId');
-    this.el('author-sb-count').textContent = String(this.workspace?.index.problems.length ?? 0);
-    this.el('author-sb-folder').textContent = this.workspace?.folderName ?? '';
-    this.el('author-sb-token').textContent = formatProctorTokenForDisplay(this.input('author-token').value);
-  }
-
-  // ==========================================================================
-  // 鍵生成 / ビルド
-  // ==========================================================================
-
-  private async handleGenerateKey(): Promise<void> {
-    const out = this.el('author-genkey-output');
-    try {
-      const key = await generateAuthorityKey();
-      this.input('author-keyid').value = key.keyId;
-      this.textarea('author-jwk').value = JSON.stringify(key.privateJwk);
-      const entryJson = JSON.stringify(key.registryEntry, null, 2);
-      out.hidden = false;
-      out.innerHTML = `
-        <div class="author-note author-note-warn"><i class="fas fa-triangle-exclamation"></i><span>${escapeHtml(t('author.key.privateWarning'))}</span></div>
-        <div class="author-field">
-          <label>${escapeHtml(t('author.key.registryEntryLabel'))}</label>
-          <pre class="author-pre">${escapeHtml(entryJson)}</pre>
-          <div class="author-btn-row">
-            <button class="author-btn" id="author-copy-entry-btn"><i class="fas fa-copy"></i> ${escapeHtml(t('author.copy'))}</button>
-            <button class="author-btn author-btn-primary" id="author-dl-privkey-btn"><i class="fas fa-download"></i> ${escapeHtml(t('author.key.downloadPrivate'))}</button>
-          </div>
-          <p class="author-hint">${escapeHtml(t('author.key.registryHint'))}</p>
-        </div>`;
-      this.el('author-copy-entry-btn').addEventListener('click', () => void navigator.clipboard?.writeText(entryJson));
-      this.el('author-dl-privkey-btn').addEventListener('click', () =>
-        downloadBlob(`${key.keyId}.private.jwk.json`, JSON.stringify(key.privateJwk, null, 2), 'application/json')
-      );
-    } catch {
-      out.hidden = false;
-      out.innerHTML = `<p class="author-error">${escapeHtml(t('author.key.generateFailed'))}</p>`;
-    }
-  }
-
-  /** 書き出しの対象 (選んだもの、無ければ最初の試験定義)。試験定義が無ければ null */
-  private currentExportTarget(): string | null {
-    const exams = this.workspace?.index.exams ?? [];
-    if (this.exportTarget && exams.includes(this.exportTarget)) return this.exportTarget;
-    return exams[0] ?? null;
-  }
-
-  /** 書き出しのパネルを索引と対象に合わせる (examId・種類・許可言語は試験定義の保存済みの値を読み取り専用で出す) */
-  private renderExportPanel(): void {
-    const exams = this.workspace?.index.exams ?? [];
-    const target = this.currentExportTarget();
-    const select = this.el('author-export-target') as HTMLSelectElement;
-    const options = [...select.options].map((o) => o.value);
-    if (options.length !== exams.length || options.some((value, i) => value !== exams[i])) {
-      select.replaceChildren(
-        ...exams.map((path) => {
-          const option = document.createElement('option');
-          option.value = path;
-          option.textContent = path;
-          return option;
-        })
-      );
-    }
-    select.value = target ?? '';
-    this.el('author-export-target-field').hidden = target === null;
-    this.el('author-export-empty').hidden = target !== null;
-
-    const entry = target ? this.workspace?.exam(target) : undefined;
-    const summary = this.el('author-export-summary');
-    const button = this.el('author-build-btn') as HTMLButtonElement;
-    const ok = entry?.status === 'ok' ? entry.definition : null;
-    summary.hidden = ok === null;
-    this.el('author-export-invalid').hidden = !(entry && entry.status !== 'ok');
-    if (ok) {
-      const values: Record<string, string> = {
-        'exam-id': ok.examId,
-        kind: ok.kind === 'exam' ? t('author.export.kindExam') : t('author.export.kindClass'),
-        languages: ok.languages.join(', '),
-        problems: String(ok.problems.length),
-      };
-      for (const [field, value] of Object.entries(values)) {
-        summary.querySelector<HTMLElement>(`[data-summary="${field}"]`)!.textContent = value;
-      }
-      button.dataset.kind = ok.kind;
-    } else {
-      delete button.dataset.kind;
-    }
-    // 書き出す試験パッケージの形式 (#936)。公開鍵を同梱しない形式 (新仕様) では、同梱の選択肢を出さない
-    const format = resolvePackageFormat();
-    button.dataset.packageFormat = format;
-    this.el('author-embed-pubkey-field').hidden = !CAN_EMBED_PUBLIC_KEY[format];
-    const kind = ok?.kind ?? null;
-    this.el('author-export-secrets').hidden = kind !== 'exam';
-    this.el('author-export-class-hint').hidden = kind !== 'class';
-    // 入力の条件 (#1321) を持てる形式の試験だけに出す
-    // 授業で決められるのは補助だけ (#1315)。貼り付けの条件と区分は試験だけが持つ
-    this.el('author-export-input').hidden = !(
-      kind === 'class' ||
-      (kind === 'exam' && CAN_SET_INPUT_CONDITIONS[format])
-    );
-    for (const element of this.root.querySelectorAll<HTMLElement>('#author-export-input [data-kind]')) {
-      element.hidden = element.dataset.kind !== kind;
-    }
-    this.renderInputNotes();
-    this.el('author-export-class-policy').hidden = kind !== 'class';
-    if (!this.building) {
-      button.disabled = ok === null;
-      button.innerHTML = this.buildButtonLabel(kind);
-    }
-    this.updateStatusbar();
-  }
-
-  private buildButtonLabel(kind: 'exam' | 'class' | null): string {
-    const label = kind === 'class' ? t('author.export.buttonClass') : t('author.export.buttonExam');
-    const icon = kind === 'class' ? 'fa-book-open' : 'fa-box-archive';
-    return `<i class="fas ${icon}" aria-hidden="true"></i> ${escapeHtml(label)}`;
-  }
-
-  /** 書き出す: 対象の試験定義の採用問題 (保存済みの内容) を、種類に応じた配布物にしてダウンロードさせる */
-  private async handleBuild(): Promise<void> {
-    this.el('author-build-error').hidden = true;
-    const workspace = this.workspace;
-    const target = this.currentExportTarget();
-    if (!workspace || !target) {
-      this.showBuildError('no-target', t('author.export.errorNoTarget'));
-      return;
-    }
-    const button = this.el('author-build-btn') as HTMLButtonElement;
-    this.building = true;
-    button.disabled = true;
-    button.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(t('author.export.working'))}`;
-    try {
-      const result = await workspace.buildExamBundle(target);
-      switch (result.status) {
-        case 'dirty':
-          this.showBuildError('dirty', t('author.export.errorDirty', { paths: result.paths.join(', ') }));
-          return;
-        case 'unknown-exam':
-          this.showBuildError('unknown-exam', t('author.export.errorUnknownExam', { path: result.path }));
-          return;
-        case 'invalid':
-          this.showBuildError('invalid', t('author.issues.heading'), result.issues);
-          return;
-        case 'empty':
-          this.showBuildError('empty', t('author.export.errorEmpty'));
-          return;
-        case 'no-languages':
-          this.showBuildError('no-languages', t('author.export.errorNoLanguages'));
-          return;
-        case 'ok':
-          break;
-      }
-      // 授業の配布物は方針 (#645) を選んでから書き出す。既定は当てない (入口に任せていた旧ファイルと意味が変わるので、
-      // 教員が「教室で実施」か「持ち帰り」かを決める)
-      let classPolicy: ClassPolicyPreset | undefined;
-      let classAssist: TypingAssistSetting | undefined;
-      if (result.exam.kind === 'class') {
-        classPolicy = this.selectedClassPolicy() ?? undefined;
-        if (!classPolicy) {
-          this.showBuildError('no-policy', t('author.export.errorNoPolicy'));
-          return;
-        }
-        classAssist = toClassAssist(this.selectedInputConditions());
-      }
-      let secrets: ExamSecrets | undefined;
-      let conditions: ExamConditions | undefined;
-      const format = resolvePackageFormat();
-      if (result.exam.kind === 'exam') {
-        if (CAN_SET_INPUT_CONDITIONS[format]) {
-          const variant = parseVariant(this.input('author-variant').value);
-          if (!variant.ok) {
-            this.showBuildError('invalid-variant', t('author.export.errorInvalidVariant'));
-            return;
-          }
-          conditions = { input: toPackageInput(this.selectedInputConditions()), variant: variant.variant };
-        }
-        const keyId = this.input('author-keyid').value.trim();
-        const jwk = this.textarea('author-jwk').value.trim();
-        if (!keyId || !jwk) {
-          this.showBuildError('no-key', t('author.export.errorNoKey'));
-          return;
-        }
-        secrets = {
-          keyId,
-          jwk,
-          embedPublicKey: this.input('author-embed-pubkey').checked,
-          proctorToken: this.input('author-token').value,
-        };
-      }
-      const distribution = await createDistribution(result.exam, result.problems, {
-        secrets,
-        ...(classPolicy ? { classPolicy } : {}),
-        ...(classAssist ? { classAssist } : {}),
-        ...(conditions ? { conditions } : {}),
-        materials: result.materials,
-        now: new Date(),
-        format,
-      });
-      downloadBlob(distribution.filename, distribution.content, 'application/json');
-      if (distribution.kind === 'exam') this.showResult(distribution.created, distribution.filename);
-    } catch (err) {
-      this.showBuildError('failed', err instanceof Error ? err.message : t('author.export.errorGeneric'));
-    } finally {
-      this.building = false;
-      this.renderExportPanel();
-    }
-  }
-
-  /** 書き出しのパネルで選んだ授業の方針 (#645)。選んでいなければ null */
-  private selectedClassPolicy(): ClassPolicyPreset | null {
-    const checked = this.root.querySelector<HTMLInputElement>('input[name="author-class-policy"]:checked');
-    const value = checked?.value;
-    return value === 'classroom' || value === 'take-home' ? value : null;
-  }
-
-  /** 書き出しのパネルで選んだ入力の条件 (#1321) */
-  private selectedInputConditions(): InputConditionChoice {
-    const checked = (name: string) =>
-      this.root.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? 'unspecified';
-    const externalText = checked('author-external-text');
-    const on = (key: string) =>
-      this.root.querySelector<HTMLInputElement>(`input[data-assist="${key}"]`)?.checked ?? true;
-    return {
-      externalText: externalText === 'allow' || externalText === 'deny' ? externalText : 'unspecified',
-      assist:
-        checked('author-assist') === 'specified'
-          ? { completion: on('completion'), brackets: on('brackets'), indent: on('indent') }
-          : 'unspecified',
-    };
-  }
-
-  /** 選んだ入力の条件に応じて、補助の項目と案内を出し分ける */
-  private renderInputNotes(): void {
-    const choice = this.selectedInputConditions();
-    const notes = inputConditionNotes(toPackageInput(choice));
-    this.el('author-assist-items').hidden = choice.assist === 'unspecified';
-    const note = (name: string) => this.root.querySelector<HTMLElement>(`[data-note="${name}"]`)!;
-    note('accommodation').hidden = !notes.accommodation;
-    note('accommodation-class').hidden = !toClassAssist(choice);
-    note('seb-separate').hidden = !notes.sebSeparate;
-  }
-
-  /** 書き出しの誤りを書き出しのパネルに出す (パネルが閉じていれば開く)。欠損は一覧 (`[data-issues]`) にする */
-  private showBuildError(reason: BuildErrorReason, msg: string, issues: readonly WorkspaceIssue[] = []): void {
-    const errorEl = this.el('author-build-error');
-    const text = document.createElement('p');
-    text.textContent = msg;
-    errorEl.replaceChildren(text);
-    if (issues.length > 0) errorEl.appendChild(renderIssueList(issues));
-    errorEl.dataset.reason = reason;
-    errorEl.hidden = false;
-    this.el('author-settings-panel').hidden = false;
-    this.el('author-settings-toggle').setAttribute('aria-expanded', 'true');
-  }
-
-  private showResult(result: ExamResultSummary, filename: string): void {
-    const overlay = this.el('author-result-overlay');
-    const body = this.el('author-result-body');
-    const displayToken = formatProctorTokenForDisplay(result.proctorToken);
-    body.innerHTML = `
-      <p class="author-result-file"><i class="fas fa-file-shield"></i> ${escapeHtml(filename)}
-        <button class="author-btn" id="author-redownload-btn"><i class="fas fa-download"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
-      <div class="author-token-box">
-        <div class="author-token-label">${escapeHtml(t('author.result.proctorCodeLabel'))}</div>
-        <div class="author-token-value">${escapeHtml(displayToken)}</div>
-        <div class="author-btn-row author-token-actions">
-          <button class="author-btn author-btn-primary" id="author-copy-token-btn"><i class="fas fa-copy"></i> ${escapeHtml(t('author.copy'))}</button>
-          <button class="author-btn" id="author-dl-memo-btn"><i class="fas fa-file-lines"></i> ${escapeHtml(t('author.result.downloadMemo'))}</button>
-        </div>
-      </div>
-      <div class="author-note author-note-warn"><i class="fas fa-triangle-exclamation"></i><span>${escapeHtml(t('author.result.proctorWarning'))}</span></div>
-      <dl class="author-meta">
-        <dt>${escapeHtml(t('author.result.keyId'))}</dt><dd><code>${escapeHtml(result.manifest.keyId)}</code></dd>
-        <dt>${escapeHtml(t('author.result.packageHash'))}</dt><dd><code class="author-hash">${escapeHtml(result.packageHash)}</code></dd>
-      </dl>`;
-    this.el('author-copy-token-btn').addEventListener(
-      'click',
-      () => void navigator.clipboard?.writeText(result.proctorToken)
-    );
-    this.el('author-dl-memo-btn').addEventListener('click', () =>
-      downloadBlob(
-        `${result.manifest.examId || 'exam'}-proctor-code.txt`,
-        buildProctorMemo(result, filename, new Date()),
-        'text/plain'
-      )
-    );
-    this.el('author-redownload-btn').addEventListener('click', () =>
-      downloadBlob(filename, JSON.stringify(result.manifest, null, 2) + '\n', 'application/json')
-    );
-    overlay.hidden = false;
+  /** ステータスバーに、書き出しに選んでいる試験の試験 ID を出す */
+  private renderExamStatus(exam: IndexedExam | undefined): void {
+    this.el('author-sb-exam').textContent =
+      (exam?.status === 'ok' && exam.definition.examId) || t('author.statusbar.noExamId');
   }
 
   private render(): string {
@@ -1235,7 +868,7 @@ export class AuthorPage {
       return `<button type="button" class="activitybar-item" id="${id}" data-action="${action}" aria-pressed="false" title="${text}" aria-label="${text}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
     };
     return `
-      <div class="author-shell">
+      <div class="author-shell" id="author-shell">
         <header class="titlebar">
           <div class="titlebar-left">
             <h1 class="titlebar-title"><i class="fas fa-feather-pointed" aria-hidden="true"></i> ${escapeHtml(t('author.title'))}</h1>
@@ -1247,8 +880,7 @@ export class AuthorPage {
             <div class="activitybar-top">
               ${sideButton('author-view-explorer', 'view-explorer', 'fa-folder-open', t('author.checks.viewExplorer'))}
               ${sideButton('author-view-checks', 'view-checks', 'fa-list-check', t('author.checks.heading'))}
-              <div class="activitybar-divider"></div>
-              <button class="activitybar-item" id="author-settings-toggle" aria-controls="author-settings-panel" aria-expanded="false" title="${escapeHtml(t('author.export.heading'))}" aria-label="${escapeHtml(t('author.export.heading'))}"><i class="fas fa-box-archive"></i></button>
+              ${sideButton('author-view-export', 'view-export', 'fa-box-archive', t('author.export.heading'))}
             </div>
             <div class="activitybar-bottom">
               <a class="activitybar-item" href="${escapeHtml(`${import.meta.env.VITE_VERIFY_URL}/`)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.verifyProof'))}" aria-label="${escapeHtml(t('settings.verifyProof'))}"><i class="fas fa-circle-check"></i></a>
@@ -1263,6 +895,7 @@ export class AuthorPage {
             <div class="author-workspace" id="author-workspace" hidden>
               <div id="author-explorer-slot"></div>
               <div id="author-checks-slot"></div>
+              <div id="author-export-slot"></div>
               <main class="author-workbench">
                 <div class="author-toolbar">
                   ${button('author-save-btn', 'save', 'fa-floppy-disk', t('author.editor.save'))}
@@ -1279,145 +912,6 @@ export class AuthorPage {
               </main>
             </div>
           </div>
-
-          <aside class="author-settings-panel" id="author-settings-panel" aria-labelledby="author-export-heading" hidden>
-            <div class="author-settings-head">
-              <span id="author-export-heading">${escapeHtml(t('author.export.heading'))}</span>
-              <button class="author-icon-btn" id="author-settings-close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="author-settings-body">
-              <div id="author-export-empty" hidden>
-                <p class="author-hint">${escapeHtml(t('author.export.noExam'))}</p>
-                <button type="button" class="author-btn" id="author-export-create" data-action="new-exam"><i class="fas fa-file-circle-plus" aria-hidden="true"></i> ${escapeHtml(t('author.export.createExam'))}</button>
-              </div>
-              <div class="author-field" id="author-export-target-field">
-                <label for="author-export-target">${escapeHtml(t('author.export.target'))}</label>
-                <select id="author-export-target" class="author-input"></select>
-              </div>
-              <p class="author-error" id="author-export-invalid" hidden>${escapeHtml(t('author.export.invalidTarget'))}</p>
-              <dl class="author-meta author-export-summary" id="author-export-summary" hidden>
-                <dt>${escapeHtml(t('author.export.examId'))}</dt><dd data-summary="exam-id"></dd>
-                <dt>${escapeHtml(t('author.export.kind'))}</dt><dd data-summary="kind"></dd>
-                <dt>${escapeHtml(t('author.export.languages'))}</dt><dd data-summary="languages"></dd>
-                <dt>${escapeHtml(t('author.export.problems'))}</dt><dd data-summary="problems"></dd>
-              </dl>
-              <p class="author-hint" id="author-export-class-hint" hidden>${escapeHtml(t('author.export.classHint'))}</p>
-              <fieldset class="author-fieldset" id="author-export-class-policy" hidden>
-                <legend>${escapeHtml(t('author.export.policy'))}</legend>
-                <label class="author-check">
-                  <input type="radio" name="author-class-policy" value="classroom">
-                  <span>${escapeHtml(t('author.export.policyClassroom'))}</span>
-                </label>
-                <p class="author-hint">${escapeHtml(t('author.export.policyClassroomHint'))}</p>
-                <label class="author-check">
-                  <input type="radio" name="author-class-policy" value="take-home">
-                  <span>${escapeHtml(t('author.export.policyTakeHome'))}</span>
-                </label>
-                <p class="author-hint">${escapeHtml(t('author.export.policyTakeHomeHint'))}</p>
-              </fieldset>
-
-              <div id="author-export-input" role="group" aria-labelledby="author-input-heading" hidden>
-                <div class="author-settings-divider"></div>
-                <div class="author-group-heading" id="author-input-heading">${escapeHtml(t('author.export.inputHeading'))}</div>
-                <fieldset class="author-fieldset" data-kind="exam">
-                  <legend>${escapeHtml(t('author.export.externalText'))}</legend>
-                  <label class="author-check">
-                    <input type="radio" name="author-external-text" value="unspecified" checked>
-                    <span>${escapeHtml(t('author.export.externalTextUnspecified'))}</span>
-                  </label>
-                  <label class="author-check">
-                    <input type="radio" name="author-external-text" value="allow">
-                    <span>${escapeHtml(t('author.export.externalTextAllow'))}</span>
-                  </label>
-                  <label class="author-check">
-                    <input type="radio" name="author-external-text" value="deny">
-                    <span>${escapeHtml(t('author.export.externalTextDeny'))}</span>
-                  </label>
-                </fieldset>
-                <fieldset class="author-fieldset">
-                  <legend>${escapeHtml(t('author.export.assist'))}</legend>
-                  <label class="author-check">
-                    <input type="radio" name="author-assist" value="unspecified" checked>
-                    <span>${escapeHtml(t('author.export.assistUnspecified'))}</span>
-                  </label>
-                  <label class="author-check">
-                    <input type="radio" name="author-assist" value="specified">
-                    <span>${escapeHtml(t('author.export.assistSpecified'))}</span>
-                  </label>
-                  <div class="author-assist-items" id="author-assist-items" hidden>
-                    <p class="author-hint">${escapeHtml(t('author.export.assistHint'))}</p>
-                    <label class="author-check">
-                      <input type="checkbox" data-assist="completion" checked>
-                      <span>${escapeHtml(t('author.export.assistCompletion'))}</span>
-                    </label>
-                    <label class="author-check">
-                      <input type="checkbox" data-assist="brackets" checked>
-                      <span>${escapeHtml(t('author.export.assistBrackets'))}</span>
-                    </label>
-                    <label class="author-check">
-                      <input type="checkbox" data-assist="indent" checked>
-                      <span>${escapeHtml(t('author.export.assistIndent'))}</span>
-                    </label>
-                  </div>
-                </fieldset>
-                <div aria-live="polite" data-kind="class">
-                  <p class="author-note author-note-warn" data-note="accommodation-class" hidden>${escapeHtml(t('author.export.noteAccommodationClass'))}</p>
-                </div>
-                <div aria-live="polite" data-kind="exam">
-                  <p class="author-hint" data-note="seb-separate">${escapeHtml(t('author.export.noteSebSeparate'))}</p>
-                  <p class="author-note author-note-warn" data-note="accommodation" hidden>${escapeHtml(t('author.export.noteAccommodation'))}</p>
-                </div>
-                <div class="author-field" data-kind="exam">
-                  <label for="author-variant">${escapeHtml(t('author.export.variant'))}</label>
-                  <input type="text" id="author-variant" class="author-input" autocomplete="off" spellcheck="false" aria-describedby="author-variant-hint">
-                  <p class="author-hint" id="author-variant-hint">${escapeHtml(t('author.export.variantHint'))}</p>
-                </div>
-              </div>
-
-              <div id="author-export-secrets" hidden>
-                <div class="author-settings-divider"></div>
-                <div class="author-field">
-                  <label for="author-token">${escapeHtml(t('author.token.label'))}</label>
-                  <div class="author-btn-row">
-                    <input type="text" id="author-token" class="author-input author-mono" autocomplete="off" autocapitalize="characters" spellcheck="false">
-                    <button class="author-btn" id="author-regen-token-btn"><i class="fas fa-rotate"></i> ${escapeHtml(t('author.token.regenerate'))}</button>
-                  </div>
-                  <p class="author-hint">${escapeHtml(t('author.token.hint'))}</p>
-                </div>
-
-                <div class="author-settings-divider"></div>
-                <div class="author-field"><label>${escapeHtml(t('author.key.heading'))}</label></div>
-                <div class="author-tabs">
-                  <button class="author-tab-btn active" id="author-key-tab-existing">${escapeHtml(t('author.key.tabExisting'))}</button>
-                  <button class="author-tab-btn" id="author-key-tab-generate">${escapeHtml(t('author.key.tabGenerate'))}</button>
-                </div>
-                <div id="author-key-pane-existing">
-                  <div class="author-field">
-                    <label for="author-keyid">${escapeHtml(t('author.key.keyIdLabel'))}</label>
-                    <input type="text" id="author-keyid" class="author-input" placeholder="exam-202606-ab12cd" autocomplete="off" spellcheck="false">
-                  </div>
-                  <div class="author-field">
-                    <label for="author-jwk">${escapeHtml(t('author.key.jwkLabel'))}</label>
-                    <textarea id="author-jwk" class="author-textarea author-mono" rows="3" placeholder='{"kty":"EC","crv":"P-256","d":"...","x":"...","y":"..."}' spellcheck="false"></textarea>
-                    <p class="author-hint">${escapeHtml(t('author.key.jwkHint'))}</p>
-                  </div>
-                </div>
-                <div id="author-key-pane-generate" hidden>
-                  <p class="author-hint">${escapeHtml(t('author.key.generateIntro'))}</p>
-                  <button class="author-btn author-btn-primary" id="author-generate-key-btn"><i class="fas fa-key"></i> ${escapeHtml(t('author.key.generateButton'))}</button>
-                  <div id="author-genkey-output" hidden></div>
-                </div>
-                <label class="author-check" id="author-embed-pubkey-field">
-                  <input type="checkbox" id="author-embed-pubkey">
-                  <span>${escapeHtml(t('author.token.embedPubkey'))}</span>
-                </label>
-              </div>
-            </div>
-            <div class="author-settings-foot">
-              <div class="author-error" id="author-build-error" role="alert" hidden></div>
-              <button class="author-btn author-btn-primary author-btn-block" id="author-build-btn" disabled>${this.buildButtonLabel(null)}</button>
-            </div>
-          </aside>
         </div>
 
         <footer class="statusbar">
@@ -1429,20 +923,7 @@ export class AuthorPage {
             <button type="button" class="status-item author-status-button" id="author-sb-checks" data-action="show-checks" hidden><i class="fas fa-list-check" aria-hidden="true"></i> <span data-label></span></button>
             <button type="button" class="status-item author-status-button" id="author-sb-findings" data-action="show-findings" hidden><i class="fas fa-circle-exclamation" aria-hidden="true"></i> <span data-label></span></button>
           </div>
-          <div class="statusbar-right">
-            <div class="status-item"><i class="fas fa-key"></i> <span id="author-sb-token" class="author-mono"></span></div>
-          </div>
         </footer>
-
-        <div class="author-result-overlay" id="author-result-overlay" hidden>
-          <div class="author-result">
-            <div class="author-result-head">
-              <h3><i class="fas fa-circle-check"></i> ${escapeHtml(t('author.result.title'))}</h3>
-              <button class="author-icon-btn" id="author-result-close" title="${escapeHtml(t('common.close'))}"><i class="fas fa-times"></i></button>
-            </div>
-            <div id="author-result-body"></div>
-          </div>
-        </div>
       </div>
     `;
   }

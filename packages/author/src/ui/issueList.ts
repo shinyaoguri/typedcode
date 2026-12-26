@@ -1,5 +1,5 @@
 /**
- * 教材の欠損・重なり (`WorkspaceIssue`) の一覧を描く (#797)。学生プレビューと書き出しのパネルが使う。
+ * 教材の欠損・重なり (`WorkspaceIssue`) の一覧を描く (#797)。学生プレビューと配布のビューが使う。
  *
  * 状態契約: `ul[data-issues]` の項目 `li` に `data-issue-kind` (`WorkspaceIssue['kind']`)、属する問題定義のパスが
  * あれば `data-problem`、ファイルのパスがあれば `data-path`。文は `describeWorkspaceIssue` (textContent で入れる)。

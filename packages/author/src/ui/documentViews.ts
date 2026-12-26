@@ -33,6 +33,8 @@ export interface ViewContext {
   readonly workspace: AuthorWorkspace;
   /** この群の表示を切り替える (例: 読めない試験定義をテキストで開く) */
   setView(view: string): void;
+  /** 配布のビューを開き、この文書 (試験定義) を選ぶ */
+  openExport(): void;
 }
 
 /** 描いた表示。`update` は文書・索引が変わるたびに呼ぶ (重い表示は自分で間引く) */

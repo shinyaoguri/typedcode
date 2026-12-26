@@ -1,8 +1,8 @@
 /**
- * 書き出しのパネルで選んだ「入力の条件」を、`exam-package@2` の `input` (#1321 / ADR-1017)・`.tcclass` の `assist`
- * (#1315 / ADR-1315) と案内にする。DOM に触れない。
+ * 試験定義の「入力の条件」(ADR-1445。`workspace/definitions.ts` が読み書きする) を、`exam-package@2` の `input`
+ * (#1321 / ADR-1017)・`.tcclass` の `assist` (#1315 / ADR-1315) と案内にする。DOM に触れない。
  *
- * - `input` の形と検査は shared (`specs/typingProofV2/examPackage.ts`) が正本。ここは画面の選択を写すだけ
+ * - `input` の形と検査は shared (`specs/typingProofV2/examPackage.ts`) が正本。ここは選択を写すだけ
  * - 既定はどちらも「指定しない」で、そのときは `input: null` (今と同じ動作) になる
  */
 
@@ -11,11 +11,18 @@ import type { typingProofV2, TypingAssistSetting } from '@typedcode/shared';
 type ExamPackageInput = typingProofV2.ExamPackageInputV2;
 type Assist = typingProofV2.ExamPackageAssistV2;
 
-/** 画面の選択。`unspecified` は「指定しない」 */
+/** 選んだ条件。`unspecified` は「指定しない」 */
 export interface InputConditionChoice {
   readonly externalText: 'unspecified' | 'allow' | 'deny';
   /** 補助を使えるか。指定しないなら `unspecified` */
   readonly assist: 'unspecified' | Assist;
+}
+
+/** 何も指定しない */
+export const UNSPECIFIED_INPUT: InputConditionChoice = { externalText: 'unspecified', assist: 'unspecified' };
+
+export function isUnspecified({ externalText, assist }: InputConditionChoice): boolean {
+  return externalText === 'unspecified' && assist === 'unspecified';
 }
 
 /** 署名の対象に入れる値。何も指定していなければ null (両方 null の組は形式が拒む) */

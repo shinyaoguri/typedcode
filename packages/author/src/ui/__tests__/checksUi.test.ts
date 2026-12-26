@@ -389,21 +389,22 @@ describe('BottomPanel', () => {
 describe('SideBar', () => {
   function mount() {
     const make = () => ({ button: document.createElement('button'), element: document.createElement('div') });
-    const views = { explorer: make(), checks: make() };
+    const views = { explorer: make(), checks: make(), export: make() };
     const workspace = document.createElement('div');
     return { side: new SideBar(workspace, views), views, workspace };
   }
 
-  it('switches between the two views and tells which is shown with aria-pressed', () => {
+  it('shows only the chosen view and tells which is shown with aria-pressed', () => {
     const { views, workspace } = mount();
     views.checks.button.click();
     expect([
       workspace.dataset.sideView,
       views.explorer.element.hidden,
       views.checks.element.hidden,
+      views.export.element.hidden,
       views.explorer.button.getAttribute('aria-pressed'),
       views.checks.button.getAttribute('aria-pressed'),
-    ]).toEqual(['checks', true, false, 'false', 'true']);
+    ]).toEqual(['checks', true, false, true, 'false', 'true']);
   });
 
   it('pressing the button of the shown view closes the side bar', () => {

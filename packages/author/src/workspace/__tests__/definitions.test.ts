@@ -12,6 +12,7 @@ import {
   updateExamDefinitionText,
   updateProblemDefinitionText,
 } from '../definitions.js';
+import { UNSPECIFIED_INPUT } from '../../inputConditions.js';
 import { problemIdFromPath } from '../paths.js';
 
 function textOf(result: SerializeResult): string {
@@ -334,6 +335,109 @@ describe('exam definitions', () => {
       ok: false,
       issues: [{ kind: 'missing-key', key: 'examId' }],
     });
+  });
+});
+
+// 入力の条件・実施のしかた・配布物の区分 (ADR-1445)
+describe('exam definition conditions', () => {
+  const BASE = 'examId: m\nkind: exam\nlanguages: [c]\nproblems: []\n';
+  const V1 = `format: tc-exam/1\n${BASE}`;
+  const V2 = `format: tc-exam/2\n${BASE}`;
+  const REQUIRED = { examId: 'm', kind: 'exam', languages: ['c'], problems: [] };
+
+  it.each([V1, V2])('reads the same conditions from both formats: %j', (head) => {
+    const text = `${head}input:\n  externalText: deny\n  assist: { completion: false }\nclassPolicy: take-home\nvariant: B\n`;
+    expect(parseExamDefinition(text)).toEqual({
+      ok: true,
+      value: {
+        ...REQUIRED,
+        input: { externalText: 'deny', assist: { completion: false, brackets: true, indent: true } },
+        classPolicy: 'take-home',
+        variant: 'B',
+      },
+    });
+  });
+
+  it.each(['', 'input: {}\n', 'input:\n'])('reads a definition with %j as having no conditions', (keys) => {
+    expect(parseExamDefinition(V2 + keys)).toEqual({ ok: true, value: REQUIRED });
+  });
+
+  it('keeps a variant with characters that cannot be used instead of rejecting the definition', () => {
+    const parsed = parseExamDefinition(`${V2}variant: A/B\n`);
+    expect(parsed.ok && parsed.value.variant).toBe('A/B');
+  });
+
+  it.each([
+    ['input: { paste: deny }', { kind: 'unknown-key', key: 'input.paste' }],
+    ['input: { assist: { snippets: false } }', { kind: 'unknown-key', key: 'input.assist.snippets' }],
+    [
+      'input: { externalText: maybe }',
+      { kind: 'invalid-value', key: 'input.externalText', allowed: ['allow', 'deny'] },
+    ],
+    ['classPolicy: home', { kind: 'invalid-value', key: 'classPolicy', allowed: ['classroom', 'take-home'] }],
+  ])('rejects %s', (line, issue) => {
+    expect(parseExamDefinition(`${V2}${line}\n`)).toEqual({ ok: false, issues: [issue] });
+  });
+
+  it.each([
+    ['input: deny', 'input'],
+    ['input: { assist: false }', 'input.assist'],
+    ['input: { assist: { indent: "no" } }', 'input.assist.indent'],
+    ['variant: 1', 'variant'],
+  ])('rejects %s as a wrong type', (line, key) => {
+    const parsed = parseExamDefinition(`${V2}${line}\n`);
+    expect(parsed.ok ? [] : parsed.issues.map((issue) => [issue.kind, 'key' in issue && issue.key])).toEqual([
+      ['invalid-type', key],
+    ]);
+  });
+
+  it('writes a tc-exam/1 definition without conditions back as tc-exam/1, changing only the edited line', () => {
+    const text = `# 前期\n${V1}note: x # メモ\n`;
+    expect(textOf(updateExamDefinitionText(text, { examId: 'n' }))).toBe(text.replace('examId: m', 'examId: n'));
+  });
+
+  it('creates a definition without conditions as tc-exam/1', () => {
+    const text = textOf(createExamDefinitionText({ examId: 'm', kind: 'exam', languages: ['c'], problems: [] }));
+    expect(text.split('\n')[0]).toBe('format: tc-exam/1');
+  });
+
+  it('turns the format into tc-exam/2 when a condition is written', () => {
+    const text = textOf(updateExamDefinitionText(V1, { classPolicy: 'classroom' }));
+    expect(text).toBe(`${V2}classPolicy: classroom\n`);
+  });
+
+  it('turns the format into tc-exam/2 when a tc-exam/1 definition with a hand-written condition is edited', () => {
+    const text = textOf(updateExamDefinitionText(`${V1}variant: B\n`, { examId: 'n' }));
+    expect(text).toBe(`${V2}variant: B\n`.replace('examId: m', 'examId: n'));
+  });
+
+  it('keeps tc-exam/2 when the last condition is removed', () => {
+    expect(textOf(updateExamDefinitionText(`${V2}variant: B\n`, { variant: undefined }))).toBe(V2);
+  });
+
+  it('keeps comments and unknown top-level keys when a condition changes', () => {
+    const text = `${V2}input:\n  # 期末は禁止\n  externalText: deny # 貼り付け\n  assist: {completion: false} # 補完だけ\nnote: x\n`;
+    const updated = textOf(
+      updateExamDefinitionText(text, {
+        input: { externalText: 'allow', assist: { completion: false, brackets: true, indent: true } },
+      })
+    );
+    expect(updated).toBe(text.replace('externalText: deny', 'externalText: allow'));
+  });
+
+  it('removes the input key when neither the pasting condition nor the aids are specified', () => {
+    const text = `${V2}input: { externalText: deny }\n`;
+    expect(textOf(updateExamDefinitionText(text, { input: UNSPECIFIED_INPUT }))).toBe(V2);
+  });
+
+  it('reads back the conditions it wrote', () => {
+    const conditions = {
+      input: { externalText: 'deny', assist: { completion: false, brackets: true, indent: false } },
+      classPolicy: 'take-home',
+      variant: 'B',
+    } as const;
+    const text = textOf(updateExamDefinitionText(V1, conditions));
+    expect(parseExamDefinition(text)).toEqual({ ok: true, value: { ...REQUIRED, ...conditions } });
   });
 });
 

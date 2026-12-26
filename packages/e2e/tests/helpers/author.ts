@@ -12,7 +12,7 @@ import { BOOT_TIMEOUT_MS } from './app.js';
  *
  * 置くもの: OPFS に教材フォルダを作って画面に開かせる操作・OPFS のファイルを読む / 外部での変更を模擬して書く操作・
  * 画面の文書の状態 (`document(path)`)・エクスプローラーの項目 / エディタ群 / タブ / ダイアログの locator・
- * 解答例の確認のビュー・その木の行・指摘の locator (#1444)・ケースファイルのフォームの locator と `parseCasesText` (#798)。`parseCasesText` は dev サーバが配る editor の
+ * 解答例の確認のビュー・その木の行・指摘の locator (#1444)・試験の設定の欄と配布のビューの locator と操作 (ADR-1445)・ケースファイルのフォームの locator と `parseCasesText` (#798)。`parseCasesText` は dev サーバが配る editor の
  * `definitions.ts` をページの中で import し、画面と同じ parser でファイルを読む (dev サーバでだけ動く)。
  */
 
@@ -407,6 +407,48 @@ export async function deleteFolderFileExternally(page: Page, folder: string, pat
 /** 群 0 の試験定義のフォーム (#797) */
 export function examForm(page: Page): Locator {
   return editorGroup(page).locator('[data-exam-form]');
+}
+
+/** 試験の設定 (試験定義のフォーム) を、エクスプローラーから開く */
+export async function openExamSettings(page: Page, examPath: string): Promise<void> {
+  if (await page.locator('#author-explorer').isHidden()) {
+    await page.locator('.activitybar [data-action="view-explorer"]').click();
+  }
+  await explorerItem(page, examPath, 'exam').click();
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', examPath);
+  await expect(examForm(page)).toHaveAttribute('data-state', 'ok');
+}
+
+/** 試験の設定の欄 (`[data-field]`) */
+export function examField(page: Page, field: string): Locator {
+  return examForm(page).locator(`[data-field="${field}"]`);
+}
+
+/** 未保存の文書をすべて保存し、未保存が無くなるのを待つ */
+export async function saveAllDocuments(page: Page): Promise<void> {
+  await page.locator('#author-save-all-btn').click();
+  await expect(authorRoot(page)).toHaveAttribute('data-dirty-count', '0');
+}
+
+/** 配布のビュー (ADR-1445) */
+export function exportView(page: Page): Locator {
+  return page.locator('#author-export');
+}
+
+/** 左端のバーで配布のビューを出す */
+export async function openExportView(page: Page): Promise<void> {
+  if (await exportView(page).isHidden()) await page.locator('.activitybar [data-action="view-export"]').click();
+  await expect(exportView(page)).toBeVisible();
+}
+
+/** 配布のビューの一覧の行 */
+export function exportEntry(page: Page, examPath: string): Locator {
+  return exportView(page).locator(`[data-export-path="${examPath}"]`);
+}
+
+/** 配布のビューの、書き出せない理由 (`reason` を省くと全部) */
+export function exportReasons(page: Page, reason?: string): Locator {
+  return exportView(page).locator(reason ? `[data-export-reason="${reason}"]` : '[data-export-reason]');
 }
 
 interface PickerHookWindow {

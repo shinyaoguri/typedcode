@@ -30,6 +30,8 @@ export interface EditorAreaHandlers {
   onRequestClose(path: string, group: GroupIndex): void;
   /** 分割を閉じる (その群にしか無い未保存の文書を確かめるのはページ) */
   onRequestCloseGroup(group: GroupIndex): void;
+  /** 試験の設定の「配布物を書き出す」 */
+  onOpenExport(path: string): void;
 }
 
 interface GroupSlot {
@@ -279,6 +281,13 @@ export class EditorArea {
     this.render();
   }
 
+  /** アクティブな群の文書を、その表示に切り替える。描いた場所を返す */
+  showActive(view: string): HTMLElement {
+    const { activeGroup, activePath } = this.layout;
+    if (activePath !== null) this.setView(activePath, activeGroup, view);
+    return this.slots[activeGroup]!.view;
+  }
+
   private unmountView(slot: GroupSlot): void {
     slot.mounted?.instance.dispose();
     slot.mounted = null;
@@ -374,6 +383,7 @@ export class EditorArea {
         host: slot.view,
         workspace: this.workspace!,
         setView: (next) => this.setView(path, index, next),
+        openExport: () => this.handlers.onOpenExport(path),
       });
       slot.mounted = { path, view, instance };
     }

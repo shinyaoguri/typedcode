@@ -66,6 +66,16 @@ export type ExamBundleBuildResult =
   | { ok: true; exam: ExamDefinition; problems: ExamBundleProblem[]; materials: ClassMaterialInput[] }
   | { ok: false; issues: WorkspaceIssue[] };
 
+/** 読める試験定義に足りないもの。`empty` = 採用した問題が無い、`no-languages` = 許可言語が無い */
+export type ExamGap = 'empty' | 'no-languages';
+
+export function examGaps({ problems, languages }: Pick<ExamDefinition, 'problems' | 'languages'>): ExamGap[] {
+  return [
+    ...(problems.length === 0 ? ['empty' as const] : []),
+    ...(languages.length === 0 ? ['no-languages' as const] : []),
+  ];
+}
+
 /** 試験定義のパスから、採用問題を出題順に配布物の形へ変換する。 */
 export async function buildExamBundleProblems(
   examPath: string,

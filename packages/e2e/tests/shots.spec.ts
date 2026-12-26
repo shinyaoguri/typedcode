@@ -35,24 +35,28 @@ import {
 import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
-  CHECK_PROBLEMS,
-  CHECK_RESULTS,
-  MAX_FAKE_RESULTS,
-  MAX_PROBLEM,
-  TWO_PROBLEMS,
   appendToEditor,
   authorUrl,
   blockCodeRuntime,
+  CHECK_PROBLEMS,
+  CHECK_RESULTS,
   checkedCase,
   checksView,
   createOpfsFolder,
   editorGroup,
+  examField,
+  examForm,
+  exportReasons,
+  MAX_FAKE_RESULTS,
+  MAX_PROBLEM,
   openAuthorFolder,
   openChecksView,
+  openExamSettings,
   openFromExplorer,
   setFakeVerification,
   setNextPickedFolder,
   startVerifyFromExplorer,
+  TWO_PROBLEMS,
   verifyCell,
   verifyPanel,
 } from './helpers/author.js';
@@ -236,7 +240,7 @@ const SHOTS = [
   {
     file: '28-author-exam-form.png',
     caption:
-      '出題 (/author): 試験定義をフォームで開いた画面。3 問のうち 2 問を採用して出題順に並べ、右に書き出しのパネル (署名鍵と監督コードの欄。#797。監督コードは隠している)',
+      '出題 (/author): 試験定義をフォームで開いた画面。3 問のうち 2 問を採用して出題順に並べ、左に配布のビュー (試験定義の一覧と、監督コード・署名鍵の欄。#797 / #1445。監督コードは隠している)',
   },
   {
     file: '29-author-student-preview.png',
@@ -245,7 +249,7 @@ const SHOTS = [
   },
   {
     file: '28-author-exam-form-en.png',
-    caption: '出題 (/author): 28 と同じ試験定義のフォームを英語の画面で (#797)',
+    caption: '出題 (/author): 28 と同じ試験定義のフォームと配布のビューを英語の画面で (#797 / #1445)',
   },
   {
     file: '29-author-student-preview-en.png',
@@ -397,7 +401,7 @@ const SHOTS = [
   {
     file: '56-author-exam-input.png',
     caption:
-      '出題 (/author): 書き出しのパネルの「入力の条件」。貼り付けを禁止し、補完だけを切ったところ (exam-package@2 の形式のときだけ出る。#1321)',
+      '出題 (/author): 試験の設定の「入力の条件」と「配布物の区分」。貼り付けを禁止し、補完だけを切ったところ (exam-package@2 の形式のときだけ出る。#1321 / #1445)',
   },
   {
     file: '56-author-exam-input-en.png',
@@ -480,7 +484,7 @@ const SHOTS = [
   },
   {
     file: '67-author-class-input.png',
-    caption: '作問画面: 授業の書き出しのパネルで、補完と自動インデントを切る選択をした状態 (#1315)',
+    caption: '作問画面: 授業の試験の設定で、持ち帰りを選び、補完と自動インデントを切った状態 (#1315 / #1445)',
   },
   {
     file: '67-author-class-input-en.png',
@@ -602,6 +606,24 @@ const SHOTS = [
   {
     file: '81-verify-submissions-filtered-dark.png',
     caption: '検証 Web: 81 と同じ画面を暗いテーマで (#1443)',
+  },
+  {
+    file: '82-author-exam-settings.png',
+    caption:
+      '作問画面: 試験の設定のタブ (#1445)。左の目次と、基本・出題する問題・入力の条件・配布物の区分。貼り付けを禁止し、補完を切って、配慮の案内が出たところ',
+  },
+  {
+    file: '82-author-exam-settings-light.png',
+    caption: '作問画面: 82 と同じ画面を明るいテーマの英語で (#1445)',
+  },
+  {
+    file: '83-author-export.png',
+    caption:
+      '作問画面: 配布のビュー (#1445)。試験定義の一覧と、選んだ試験をまだ書き出せない理由 (未保存の変更・欠けたファイル)、監督コードと署名鍵の欄 (監督コードは隠している)',
+  },
+  {
+    file: '83-author-export-light.png',
+    caption: '作問画面: 83 と同じ画面を明るいテーマの英語で (#1445)',
   },
 ] as const;
 
@@ -757,6 +779,17 @@ async function shootAuthorChecks(page: Page, files: readonly [ShotFile, ShotFile
   await shoot(files[2]);
 }
 
+/**
+ * /author の配布のビューを出す (#1445)。base (右から書き出しのパネルが出る版) では、そのパネルを出す。出したのが配布の
+ * ビューなら true
+ */
+async function showAuthorExport(page: Page, kind: 'exam' | 'class'): Promise<boolean> {
+  const hasView = await page.locator('[data-action="view-export"]').isVisible();
+  await page.locator(hasView ? '[data-action="view-export"]' : '#author-settings-toggle').click();
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', kind);
+  return hasView;
+}
+
 /** /author の試験定義をフォームと学生プレビューで撮る (#797)。3 問の教材で 2 問を採用した試験定義を開く */
 async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: ShotFile): Promise<void> {
   await openAuthorFolder(page, 'shots-material-797', {
@@ -774,20 +807,19 @@ async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: Shot
   });
   await page.locator('#author-explorer [data-explorer-path="中間試験.exam.yaml"]').click();
   await expect(editorGroup(page).locator('[data-exam-form]')).toHaveAttribute('data-state', 'ok');
-  await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
+  const hasView = await showAuthorExport(page, 'exam');
   const mask = [page.locator('#author-sb-token'), page.locator('#author-token')];
   // ボタンの title (ツールチップ) を写さない
   await page.mouse.move(640, 790);
   await page.screenshot({ path: out(formFile), animations: 'disabled', mask });
 
-  await page.locator('#author-settings-toggle').click();
+  await page.locator(hasView ? '[data-action="view-explorer"]' : '#author-settings-toggle').click();
   await editorGroup(page).locator('[data-action="view-preview"]').click();
   await expect(editorGroup(page).locator('[data-exam-preview]')).toHaveAttribute('data-preview-state', 'ok');
   await page.screenshot({ path: out(previewFile), animations: 'disabled', mask });
 }
 
-/** /author の書き出しのパネルの「入力の条件」を撮る (#1321)。base (選択肢の無い版) では、パネルだけが写る */
+/** /author の試験の設定の「入力の条件」を撮る (#1321)。base (条件を書き出しのパネルで選ぶ版) では、そのパネルだけが写る */
 async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 1500 });
   await openAuthorFolder(page, 'shots-material-1321', {
@@ -795,21 +827,30 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
     '中間試験.exam.yaml':
       'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
   });
-  await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
-  if (await page.locator('#author-export-input').isVisible()) {
-    await page.locator('input[name="author-external-text"][value="deny"]').check();
-    await page.locator('input[name="author-assist"][value="specified"]').check();
-    await page.locator('[data-assist="completion"]').uncheck();
-    await page.locator('#author-variant').fill('A');
-  }
+  if (!(await showAuthorExport(page, 'exam'))) return shootBaseExportPanel(page, file);
+  await openExamSettings(page, '中間試験.exam.yaml');
+  await setExamInput(page, 'A');
+  await page.mouse.move(5, 5);
+  await examForm(page).screenshot({ path: out(file), animations: 'disabled' });
+}
+
+/** 書き出しのパネルのある版 (base) で、56・67 の代わりにそのパネルを撮る */
+async function shootBaseExportPanel(page: Page, file: ShotFile): Promise<void> {
   await page.mouse.move(5, 5);
   await page
     .locator('#author-settings-panel')
     .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
 }
 
-/** /author の書き出しのパネルで、授業の入力の補助を選んだ状態を撮る (#1315)。base では選ぶ欄が無い画面が写る */
+/** 試験の設定で、貼り付けを禁止し、補完だけを切り、区分を入れる */
+async function setExamInput(page: Page, variant: string): Promise<void> {
+  await examField(page, 'external-text').selectOption('deny');
+  await examField(page, 'assist').selectOption('specified');
+  await page.locator('[data-assist="completion"]').uncheck();
+  await examField(page, 'variant').fill(variant);
+}
+
+/** /author の試験の設定で、授業の入力の補助を選んだ状態を撮る (#1315)。base では書き出しのパネルが写る */
 async function shootAuthorClassInput(page: Page, file: ShotFile): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 1300 });
   await openAuthorFolder(page, 'shots-material-1315', {
@@ -817,18 +858,45 @@ async function shootAuthorClassInput(page: Page, file: ShotFile): Promise<void> 
     '第7回.exam.yaml':
       'format: tc-exam/1\nexamId: week-7\nkind: class\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
   });
-  await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
-  await page.locator('input[name="author-class-policy"][value="take-home"]').check();
-  if (await page.locator('#author-export-input').isVisible()) {
-    await page.locator('input[name="author-assist"][value="specified"]').check();
-    await page.locator('[data-assist="completion"]').uncheck();
-    await page.locator('[data-assist="indent"]').uncheck();
-  }
+  if (!(await showAuthorExport(page, 'class'))) return shootBaseExportPanel(page, file);
+  await openExamSettings(page, '第7回.exam.yaml');
+  await examField(page, 'class-policy').selectOption('take-home');
+  await examField(page, 'assist').selectOption('specified');
+  await page.locator('[data-assist="completion"]').uncheck();
+  await page.locator('[data-assist="indent"]').uncheck();
   await page.mouse.move(5, 5);
-  await page
-    .locator('#author-settings-panel')
-    .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+  await examForm(page).screenshot({ path: out(file), animations: 'disabled' });
+}
+
+/**
+ * /author の試験の設定と配布のビューを撮る (#1445)。base (条件を書き出しのパネルで選ぶ版) では、条件の欄の無いフォームと、
+ * そのパネルが写る
+ */
+async function shootAuthorExport(page: Page, settingsFile: ShotFile, exportFile: ShotFile): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 1220 });
+  await openAuthorFolder(page, 'shots-material-1445', {
+    ...TWO_PROBLEMS,
+    'p2.problem.yaml': 'format: tc-problem/1\nid: p2\ntitle: 合計\nstatement: p2.md\nstarter: p2.c\n',
+    'p3.problem.yaml': 'format: tc-problem/1\nid: p3\ntitle: 探索\nstatement: p3.md\n',
+    'p3.md': '# 探索\n',
+    '期末試験.exam.yaml':
+      'format: tc-exam/1\nexamId: final\nkind: exam\nlanguages: [c, python]\nproblems:\n  - p1.problem.yaml\n  - p2.problem.yaml\n',
+    '第7回.exam.yaml':
+      'format: tc-exam/1\nexamId: week-7\nkind: class\nlanguages: [c]\nproblems:\n  - p1.problem.yaml\n',
+  });
+  await openExamSettings(page, '期末試験.exam.yaml');
+  if (await page.locator('[data-action="view-export"]').isVisible()) await setExamInput(page, 'B');
+  await page.mouse.move(640, 5);
+  await page.screenshot({ path: out(settingsFile), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+
+  // 前の画面で選んだ条件が未保存のまま残り、p2 の初期コードのファイルは無い
+  if (await showAuthorExport(page, 'exam')) await expect(exportReasons(page)).toHaveCount(2);
+  await page.mouse.move(640, 5);
+  await page.screenshot({
+    path: out(exportFile),
+    animations: 'disabled',
+    mask: [page.locator('#author-sb-token'), page.locator('#author-token')],
+  });
 }
 
 const CLASS_ASSIST_OFF = {
@@ -1498,7 +1566,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExam(page, '28-author-exam-form.png', '29-author-student-preview.png');
   });
 
-  // 56 (#1321): /author の書き出しのパネルの「入力の条件」
+  // 56 (#1321): /author の試験の設定の「入力の条件」
   test('/author の入力の条件の選択を撮る @shots', async ({ page }) => {
     await shootAuthorExamInput(page, '56-author-exam-input.png');
   });
@@ -1517,7 +1585,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootExamAssistOff(page, { gate: '62-exam-assist-off-gate.png', editing: '63-exam-assist-off.png' });
   });
 
-  // 67 (#1315): /author の書き出しのパネルで、授業の入力の補助を選んだ状態
+  // 67 (#1315): /author の試験の設定で、授業の入力の補助を選んだ状態
   test('/author の授業の入力の補助の選択を撮る @shots', async ({ page }) => {
     await shootAuthorClassInput(page, '67-author-class-input.png');
   });
@@ -1566,6 +1634,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 77〜79 (#1444): /author の解答例の確認・指摘・古くなった結果
   test('/author の解答例の確認と指摘を撮る @shots', async ({ page }) => {
     await shootAuthorChecks(page, ['77-author-checks.png', '78-author-findings.png', '79-author-checks-stale.png']);
+  });
+
+  // 82 / 83 (#1445): /author の試験の設定と、配布のビュー
+  test('/author の試験の設定と配布のビューを撮る @shots', async ({ page }) => {
+    await shootAuthorExport(page, '82-author-exam-settings.png', '83-author-export.png');
   });
 
   test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {
@@ -1657,6 +1730,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
         '78-author-findings-light.png',
         '79-author-checks-stale-light.png',
       ]);
+    });
+
+    test('/author の試験の設定と配布のビューを明るいテーマの英語で撮る @shots', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('typedcode-theme', 'light'));
+      await shootAuthorExport(page, '82-author-exam-settings-light.png', '83-author-export-light.png');
     });
 
     test('バージョン情報を英語で撮る @shots', async ({ page }) => {

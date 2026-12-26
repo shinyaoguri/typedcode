@@ -238,3 +238,26 @@ describe('WorkspaceChecks.dispose', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 });
+
+// 配布のビューが、試験定義ごとに「書き出せない理由」を押す前から出す (ADR-1445)
+describe('WorkspaceChecks exam findings', () => {
+  const exam = (id: string) => `format: tc-exam/1\nexamId: ${id}\nkind: exam\nlanguages: [c]\nproblems: [${PROBLEM}]\n`;
+
+  it('gives every exam its own reasons even when the same reason is listed once in the issues', async () => {
+    const { 'max.c': _missing, ...files } = FILES;
+    const { checks } = await open({ ...files, 'a.exam.yaml': exam('a'), 'b.exam.yaml': exam('b') });
+    const kinds = (path: string) => checks.examFindings(path).map(({ issue }) => issue.kind);
+    expect([kinds('a.exam.yaml'), kinds('b.exam.yaml')]).toEqual([['missing-file'], ['missing-file']]);
+  });
+
+  it('tells listeners when an exam gets a reason that is already listed as an issue of the problem', async () => {
+    const { 'max.c': _missing, ...files } = FILES;
+    const { workspace, checks } = await open({ ...files, 'a.exam.yaml': exam('a').replace(PROBLEM, '') });
+    await workspace.open('a.exam.yaml');
+    const seen: number[] = [];
+    checks.onChange(() => seen.push(checks.examFindings('a.exam.yaml').length));
+    workspace.setText('a.exam.yaml', exam('a'));
+    await workspace.save('a.exam.yaml');
+    await vi.waitFor(() => expect(seen.at(-1)).toBe(1));
+  });
+});

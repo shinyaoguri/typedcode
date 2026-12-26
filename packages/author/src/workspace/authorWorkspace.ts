@@ -34,7 +34,13 @@ import {
   type ProblemDefinitionPatch,
   updateProblemDefinitionText,
 } from './definitions.js';
-import { buildExamBundleProblems, type ExamBundleBuildResult, type WorkspaceIssue } from './examBundle.js';
+import {
+  buildExamBundleProblems,
+  type ExamBundleBuildResult,
+  examGaps,
+  type ExamGap,
+  type WorkspaceIssue,
+} from './examBundle.js';
 import type { FolderWriteResult, WriteTextOptions } from './materialFolder.js';
 import {
   problemIdFromPath,
@@ -85,11 +91,25 @@ export type IndexedProblem =
   | { readonly status: 'invalid'; readonly path: string; readonly issues: readonly DefinitionIssue[] }
   | { readonly status: 'unreadable'; readonly path: string; readonly message: string };
 
+/** 問題の表示名 (問題定義の `title`、無ければ `id`)。読めない定義はファイル名 */
+export function problemName(problem: IndexedProblem): string {
+  return problem.status === 'ok'
+    ? (problem.definition.title ?? problem.definition.id)
+    : workspaceBasename(problem.path);
+}
+
 /** 試験定義 1 つ (索引)。読めない定義は理由つきで残す。 */
 export type IndexedExam =
   | { readonly status: 'ok'; readonly path: string; readonly definition: ExamDefinition }
   | { readonly status: 'invalid'; readonly path: string; readonly issues: readonly DefinitionIssue[] }
   | { readonly status: 'unreadable'; readonly path: string; readonly message: string };
+
+function examFromText(path: string, text: string): IndexedExam {
+  const parsed = parseExamDefinition(text);
+  return parsed.ok
+    ? { status: 'ok', path, definition: parsed.value }
+    : { status: 'invalid', path, issues: parsed.issues };
+}
 
 export interface WorkspaceIndex {
   /** すべてのファイル (一覧の綴り・パス順) */
@@ -149,10 +169,8 @@ export type ExamExportResult =
   | { readonly status: 'unknown-exam'; readonly path: string }
   /** 欠損・重複・読めない定義がある */
   | { readonly status: 'invalid'; readonly issues: readonly WorkspaceIssue[] }
-  /** 採用した問題が 1 つも無い */
-  | { readonly status: 'empty' }
-  /** 許可言語が 1 つも無い */
-  | { readonly status: 'no-languages' }
+  /** 採用した問題か許可言語が 1 つも無い */
+  | { readonly status: ExamGap }
   | {
       readonly status: 'ok';
       readonly exam: ExamDefinition;
@@ -287,6 +305,12 @@ export class AuthorWorkspace {
     return this.currentIndex.examDefinitions.find((exam) => nfc(exam.path) === key);
   }
 
+  /** 試験定義の今の内容。文書として開いていれば、未保存の編集を含む今のテキストを読む */
+  currentExam(path: string): IndexedExam | undefined {
+    const doc = this.document(path);
+    return doc ? examFromText(doc.path, doc.text) : this.exam(path);
+  }
+
   /**
    * 今の索引を作るときに読んだ、問題定義・試験定義のテキスト (保存済みの内容)。索引と同じ版の定義を、フォルダを読み直さずに
    * 比べる・渡すための口 (#1444)。読めなかった定義・定義でないファイルは undefined
@@ -303,10 +327,7 @@ export class AuthorWorkspace {
     } catch (error) {
       return { status: 'unreadable', path, message: error instanceof Error ? error.message : String(error) };
     }
-    const parsed = parseExamDefinition(text);
-    return parsed.ok
-      ? { status: 'ok', path, definition: parsed.value }
-      : { status: 'invalid', path, issues: parsed.issues };
+    return examFromText(path, text);
   }
 
   private async indexProblem(
@@ -411,8 +432,8 @@ export class AuthorWorkspace {
     if (path === undefined || !path.endsWith(EXAM_DEFINITION_SUFFIX)) return { status: 'unknown-exam', path: examPath };
     const result = await buildExamBundleProblems(path, this.reader());
     if (!result.ok) return { status: 'invalid', issues: result.issues };
-    if (result.problems.length === 0) return { status: 'empty' };
-    if (result.exam.languages.length === 0) return { status: 'no-languages' };
+    const gap = examGaps(result.exam)[0];
+    if (gap) return { status: gap };
     return { status: 'ok', exam: result.exam, problems: result.problems, materials: result.materials };
   }
 
