@@ -26,6 +26,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 | `/api/checkpoint/sign` が 200 なのに署名が足りない | 2 回目以降の書き込み失敗 (応答は正常と同じ)、または editor が再送を諦めた | [3](#3-保存エラー-kv)・[5](#5-提出物の署名不足) |
 | `/api/session/start` が 503 | Turnstile の siteverify に届かない (`[session/start] Turnstile verification unavailable:`) | [2](#2-http-ステータスとログを集める) |
 | 429 で、本文が JSON の `code` (`TAB_LIMIT_EXCEEDED` / `SESSION_LIMIT_EXCEEDED`) | Worker の per-session の上限 ([api.md](api.md) のエラーコード) | [4](#4-http-429) |
+| 429 で、`code` が `RATE_LIMITED` | Worker の `sessionId` ごとの要求頻度の上限 ([api.md](api.md)「sessionId ごとの要求頻度の上限」) | [4](#4-http-429) |
 | 429 で、本文が JSON でない (Cloudflare のエラーページ) | ゾーンの Rate limiting rule | [4](#4-http-429) |
 | `/health` が 503 | 署名鍵の設定 (`signing.reason` の固定コード) | [README の `/health`](../README.md#get-health) |
 | 提出物を検証すると署名が 0 件・末尾だけ未署名 | 上のどれか (提出物だけでは原因まで決まらない) | [5](#5-提出物の署名不足) |
@@ -55,6 +56,8 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 ## 4. HTTP 429
 
 - **Worker が返す 429** (本文が JSON で `code` がある): `TAB_LIMIT_EXCEEDED` (1 セッションのタブが 64 を超えた) と `SESSION_LIMIT_EXCEEDED` (1 タブの署名が 50,000 を超えた)。授業の通常の操作では届かない数なので、同じセッションを開き直し続けるクライアントの不具合や濫用を疑う。どちらも Worker のログには行を出さない
+- **Worker が返す 429 のうち `RATE_LIMITED`** (#1328): 同じ `sessionId` の要求が 60 秒に 600 件を超えた。上の 2 つと同じく、ログに行は出さない (要求ごとの記録の HTTP 429 だけが残る)。editor は再送するので、1〜2 分で署名が付けば対応は要らない。正規の利用で届くのは、長い通信断の間に溜めた署名を一度に送ったときだけなので、断の心当たりが無いのに続くなら、同じセッションで要求を繰り返すクライアントの不具合や濫用を疑う。上限の計算は [api.md](api.md)「sessionId ごとの要求頻度の上限」
+- **頻度の上限が効いていない**: ログに `[checkpoint] rate limit check failed (signing anyway):` があれば、binding の呼び出しが失敗し、数えずに署名している。署名には影響しない
 - **Worker の手前で返る 429** (本文が JSON でない): ゾーンの Rate limiting rule ([api.md](api.md)「Rate Limiting の設定」)。Worker まで届かないので Worker のログには何も残らず、ダッシュボードのゾーンの Security → Events に、そのルールの一致として残る。学内で出口 IP を共有する授業では、同じ IP からの件数が 1 人の何十倍にもなる。上限値の決め方と、実際に当たっているかの確かめ方は api.md の同じ節にある
 - 429 で署名が止まると、提出物は「末尾だけ未署名」になりやすい (提出の直前に件数が集中する)。開始時の `/api/session/start` が止まると、そのタブは開始トークンを持たず、署名も要求できない
 

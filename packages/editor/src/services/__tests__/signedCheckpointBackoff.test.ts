@@ -50,7 +50,7 @@ const UNAVAILABLE = { ok: false, status: 503, json: async () => ({ error: 'KV un
  * 応答を台本で決める Worker のスタブ。`script(n)` が n 回目 (0 始まり) の応答を返す ('ok' は送られた body の署名)。
  * 送った body と、同時に応答待ちの要求の数の最大値を記録する。
  */
-function createSigningApi(script: (n: number) => 'ok' | '503', responseDelayMs = 0) {
+function createSigningApi(script: (n: number) => 'ok' | '503' | 'rate-limited', responseDelayMs = 0) {
   const bodies: Array<Record<string, unknown>> = [];
   let inFlight = 0;
   let maxInFlight = 0;
@@ -62,7 +62,9 @@ function createSigningApi(script: (n: number) => 'ok' | '503', responseDelayMs =
     maxInFlight = Math.max(maxInFlight, inFlight);
     try {
       if (responseDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, responseDelayMs));
-      if (script(n) === '503') return UNAVAILABLE;
+      const reply = script(n);
+      if (reply === '503') return UNAVAILABLE;
+      if (reply === 'rate-limited') return RATE_LIMITED;
       return { ok: true, json: async () => ({ envelope: envelopeFor(body) }) } as unknown as Response;
     } finally {
       inFlight--;
@@ -122,6 +124,12 @@ async function drive<T>(promise: Promise<T>, stepMs = 50): Promise<T> {
   return promise;
 }
 
+const RATE_LIMITED = {
+  ok: false,
+  status: 429,
+  json: async () => ({ error: 'Too many signing requests for this session; retry later', code: 'RATE_LIMITED' }),
+} as unknown as Response;
+
 describe('SignedCheckpointService retry scheduling (#1008)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -130,6 +138,25 @@ describe('SignedCheckpointService retry scheduling (#1008)', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('keeps a rate-limited checkpoint queued and signs it at the scheduled retry (#1328)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const api = createSigningApi((n) => (n === 0 ? 'rate-limited' : 'ok'));
+    const { service, attached } = createService({ fetchImpl: api.fetchImpl });
+
+    service.handleNewCheckpoint(makeCheckpoint(0));
+    await vi.advanceTimersByTimeAsync(749);
+    expect({ requests: api.requests(), pending: service.pendingCount(), attached }).toEqual({
+      requests: 1,
+      pending: 1,
+      attached: [],
+    });
+
+    await vi.advanceTimersByTimeAsync(1);
+    await settle(service);
+    expect({ requests: api.requests(), attached }).toEqual({ requests: 2, attached: [0] });
+    service.dispose();
   });
 
   it('does not resend a checkpoint before its scheduled retry time while waitForFlush polls', async () => {
