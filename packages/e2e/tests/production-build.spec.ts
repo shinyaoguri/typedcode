@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
+import { THIRD_PARTY_LICENSES_URL } from '../../app-ui/src/thirdPartyLicensesPath.js';
 import { pyodideDir } from '../../code-runtime/src/deliveryPaths.js';
 import {
   CLANG_ASSETS_ORIGIN,
@@ -66,6 +67,8 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  *
  * アイコン (#1413): 3 つのアプリとも、自分の origin の Font Awesome の font で描き、cdnjs へ要求せず、配信する CSS にライセンスの
  * コメントが残ること。
+ *
+ * ライセンスの一覧 (#1415): 3 つのアプリとも、画面のリンクから、配っている外部のソフトウェアのライセンス文を新しいタブで開けること。
  *
  * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・C の代表教材 (#1291)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
  * = #364) は PR ゲートの test:build から外し、毎晩だけ回す (#589)。
@@ -409,6 +412,83 @@ for (const { app, origin, path, dist } of [
       expect(license, name).toContain('https://fontawesome.com/license/free');
       expect(license, name).toContain('Copyright');
     }
+  });
+}
+
+/**
+ * 外部のソフトウェアのライセンスの一覧 (#1415)。3 つのアプリとも、画面のリンクから新しいタブで、自分の origin の静的なテキストとして
+ * 開ける。中身は、アプリごとに実際に配るものの文が全文で載ること (Worker にだけ入る Wasmer SDK、CSS からだけ読む Font Awesome、npm の依存と
+ * して見えない LLVM と Pyodide を含む) と、配らないものが載らないことを見る。集め方の細かい場合は app-ui の `thirdPartyLicenses.test.ts`。
+ */
+const openAbout = async (page: Page): Promise<void> => {
+  await page.locator('#settings-btn').click();
+  await page.locator('#about-btn').click();
+};
+const CODE_RUNNING_APP_LICENSES = {
+  'monaco-editor': 'Microsoft Corporation',
+  '@wasmer/sdk': 'Wasmer',
+  'LLVM, Clang and LLD': 'LLVM Exceptions to the Apache 2.0 License',
+  'wasi-libc': 'Clément Vasseur',
+  Pyodide: 'Mozilla Public License Version 2.0',
+  CPython: 'PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2',
+  p5: 'GNU LESSER GENERAL PUBLIC LICENSE',
+  '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE',
+};
+for (const { app, url, openMenu, listed, notListed } of [
+  {
+    app: 'editor',
+    url: '/casual',
+    openMenu: openAbout,
+    listed: CODE_RUNNING_APP_LICENSES,
+    notListed: ['chart.js', 'vite', 'vitest'],
+  },
+  {
+    app: 'verify',
+    url: `${VERIFY_ORIGIN}/`,
+    openMenu: openAbout,
+    listed: {
+      'chart.js': 'Copyright (c) 2014-2024 Chart.js Contributors',
+      '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE',
+    },
+    notListed: ['monaco-editor', '@wasmer/sdk', 'LLVM, Clang and LLD', 'Pyodide', 'p5', 'vite', 'vitest'],
+  },
+  {
+    app: 'author',
+    url: `${AUTHOR_ORIGIN}/`,
+    // 作問画面に About は無く、左の縦の列にいつも出ている
+    openMenu: async () => {},
+    listed: CODE_RUNNING_APP_LICENSES,
+    notListed: ['chart.js', 'vite', 'vitest'],
+  },
+]) {
+  test(`production build: ${app} の画面から、配っている外部のソフトウェアのライセンス文を開ける (#1415)`, async ({
+    page,
+    context,
+  }) => {
+    await page.goto(url);
+    await openMenu(page);
+    const opened = context.waitForEvent('page');
+    await page.locator(`a[href="${THIRD_PARTY_LICENSES_URL}"]:visible`).click();
+    const tab = await opened;
+    await tab.waitForLoadState();
+    expect(tab.url()).toBe(new URL(THIRD_PARTY_LICENSES_URL, page.url()).href);
+    const { type, charset, text } = await tab.evaluate(() => ({
+      type: document.contentType,
+      charset: document.characterSet,
+      text: document.body.textContent ?? '',
+    }));
+    expect({ type, charset }).toEqual({ type: 'text/plain', charset: 'UTF-8' });
+    expect(text).toContain('TypedCode 自身のライセンスは MIT です');
+
+    // 1 項目は `====` の行と「名前 版」の行で始まる
+    const sections = new Map(
+      text
+        .split(/^={80}\n/m)
+        .slice(1)
+        .map((section) => [section.slice(0, section.indexOf('\n')).replace(/ [^ ]+( \(\w+\))?$/, ''), section])
+    );
+    for (const [name, words] of Object.entries(listed)) expect(sections.get(name), name).toContain(words);
+    expect([...sections.keys()].filter((name) => notListed.includes(name))).toEqual([]);
   });
 }
 

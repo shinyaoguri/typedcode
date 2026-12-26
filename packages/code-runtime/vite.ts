@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect, Plugin } from 'vite';
 import wasm from 'vite-plugin-wasm';
@@ -27,6 +28,7 @@ import {
   type RunnerPageFile,
 } from './src/executors/runnerPages.js';
 import { CROSS_ORIGIN_ISOLATION_HEADERS, P5_RUNNER_CORS_HEADERS, PYODIDE_VERSION } from './src/origins.js';
+import { runtimeLicenseEntries } from './src/runtimeLicenses.js';
 
 // @wasmer/sdk (0.19 以降) は worker と、worker が動的 import する SDK 本体 (wasm-bindgen の glue) を
 // `new URL('./browser-worker.js', import.meta.url)` / `new URL('../pkg/wasmer_sdk_js.js', import.meta.url)`
@@ -69,6 +71,11 @@ export function wasmerSdkBundledWorkers(): Plugin {
 /** runner のスクリプトの名前と URL の `?v=` に入れる、中身の hash */
 function contentHash(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);
+}
+
+/** node_modules の p5 のディレクトリ */
+function p5PackageDir(): string {
+  return dirname(createRequire(import.meta.url).resolve('p5/package.json'));
 }
 
 /** node_modules の p5 (版は package.json で固定) を、配信物にそのまま置くために読む */
@@ -236,5 +243,10 @@ export function codeRuntimeViteConfig(options: { assetsDir: string }) {
     codeSplittingGroups: [
       { name: 'wasmer_sdk_js', test: /[\\/]@wasmer[\\/]sdk[\\/]pkg[\\/]wasmer_sdk_js\.js$/ },
     ] as CodeSplittingGroup[],
+    /**
+     * 外部のソフトウェアのライセンスの一覧 (#1415。app-ui の `vite.ts` の `thirdPartyLicenses`) へ渡す、モジュールとしては見えない分:
+     * runner のページに置く p5 と、clang の bundle・Pyodide に入っているもの
+     */
+    licenses: { packageDirs: [p5PackageDir()], entries: runtimeLicenseEntries() },
   };
 }

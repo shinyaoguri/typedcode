@@ -839,5 +839,6 @@ export const ja: VerifyTranslationKeys = {
     lastUpdate: '最終更新',
     buildDate: 'ビルド日時',
     viewOnGithub: 'GitHub で見る',
+    licenses: 'オープンソースライセンス',
   },
 };

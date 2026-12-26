@@ -851,5 +851,6 @@ export const en: VerifyTranslationKeys = {
     lastUpdate: 'Last Update',
     buildDate: 'Build Date',
     viewOnGithub: 'View on GitHub',
+    licenses: 'Open-source licenses',
   },
 };

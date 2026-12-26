@@ -19,7 +19,7 @@ editor・`/author`・検証 Web (verify) が共有する、画面まわりの内
 | `src/fileTree.ts` | `FileTree` (ファイルのツリー。role=tree・矢印キーでの移動・フォルダの開閉・描き直しでのフォーカスの保持。項目と選んだときの動作はアプリが渡す。見た目は `styles/components/_file-tree.css`。editor のエクスプローラー) |
 | `src/findWidget.ts` | `isInFindWidget` (要素が Monaco の検索・置換の窓の中にあるか)、`isInEditorOverlay` (要素が、コードに重なって出る部品の中にあるか) など |
 | `styles/icons/_font-awesome.css` | アイコン (Font Awesome Free)。editor・`/author`・検証 Web が CSS の先頭で読み、自分の配信物に含める (CDN からは読まない) |
-| `vite.ts` | `fontAwesomeLicense` (アイコンを取り込むアプリの Vite 設定が使う。CSS の圧縮で消えるライセンスのコメントを付け直す) |
+| `vite.ts` | `fontAwesomeLicense` (アイコンを取り込むアプリの Vite 設定が使う。CSS の圧縮で消えるライセンスのコメントを付け直す)、`thirdPartyLicenses` (配信物に入る外部のソフトウェアのライセンスの一覧 `third-party-licenses.txt` を出す。#1415) |
 | `styles/` のほか | editor と `/author` が共有する CSS 部品 (`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
 
 ## 使い方

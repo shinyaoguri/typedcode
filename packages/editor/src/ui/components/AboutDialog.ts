@@ -4,7 +4,7 @@
  * Shows version information and project details. 骨組みと閉じ方・フォーカスの扱い (#305) は app-ui の `aboutDialog.ts` が持ち、
  * ここは editor の項目と文言を渡す。
  *
- * 作者と GitHub へのリンクは別のページへ移るだけの項目なので `data-page-exit` を付け、SEB の中では CSS が隠す (#1054。
+ * 作者・GitHub・ライセンスの一覧 (#1415) へのリンクは別のページへ移るだけの項目なので `data-page-exit` を付け、SEB の中では CSS が隠す (#1054。
  * `app/pageExits.ts`)。コミットのリンクは値なので文字として残る。
  *
  * 「証明フォーマット」は新しいタブの既定の仕様 (`DEFAULT_TAB_PROOF_SPEC`) を出す。旧仕様の版 (`PROOF_FORMAT_VERSION`) は
@@ -14,6 +14,7 @@
 import { getBuildInfo, formatAppVersion, STORAGE_FORMAT_VERSION, GITHUB_URL, AUTHOR_GITHUB } from '@typedcode/shared';
 import type { I18nInstance } from '@typedcode/shared';
 import { formatAboutDate, openAboutDialog } from '@typedcode/app-ui/about-dialog';
+import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
 import { DEFAULT_TAB_PROOF_SPEC } from '../../config/proofSpec.js';
 
 export interface AboutDialogOptions {
@@ -41,6 +42,7 @@ export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions 
         { label: i18n.t('about.buildDate'), value: formatAboutDate(buildInfo.buildDate, locale) },
       ],
       repository: { label: i18n.t('about.viewOnGithub'), url: GITHUB_URL },
+      licenses: { label: i18n.t('about.licenses'), url: THIRD_PARTY_LICENSES_URL },
       closeLabel: i18n.t('common.close'),
     },
     { markPageExits: true, returnFocusTo: options.returnFocusTo }

@@ -10,8 +10,8 @@ import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs'
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
 import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
-// アイコンの CSS のライセンスのコメントを残す補助 (app-ui)。code-runtime と同じ理由で相対パスで読む
-import { fontAwesomeLicense } from '../app-ui/vite.ts';
+// アイコンの CSS のライセンスのコメントを残す補助と、外部のソフトウェアのライセンスの一覧を出す補助 (app-ui)。code-runtime と同じ理由で相対パスで読む
+import { fontAwesomeLicense, thirdPartyLicenses } from '../app-ui/vite.ts';
 import {
   AUTHOR_ASSETS_DIR,
   CROSS_ORIGIN_ISOLATION_HEADERS,
@@ -21,6 +21,7 @@ import {
 // assetsDir は Vite の既定 (`assets`)。Wasmer の worker は `assets/wasm-runtime/` に出て、`_headers` がそこにだけ
 // `'unsafe-eval'` を足す (src/config/deliveryHeaders.ts。#897 / #858)
 const codeRuntime = codeRuntimeViteConfig({ assetsDir: AUTHOR_ASSETS_DIR });
+const licenses = thirdPartyLicenses(codeRuntime.licenses);
 
 /** favicon の置き場。dev は editor の public をそのまま借り、build は favicon だけを自分の dist に入れる (下の authorFavicon) */
 const EDITOR_PUBLIC_DIR = resolve(import.meta.dirname, '../editor/public');
@@ -95,11 +96,12 @@ function authorFavicon(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
-  plugins: [...codeRuntime.plugins, deliveryHeadersFile(), authorFavicon(), fontAwesomeLicense()],
+  plugins: [...codeRuntime.plugins, deliveryHeadersFile(), authorFavicon(), fontAwesomeLicense(), ...licenses.plugins],
   base: '/',
   resolve: codeRuntime.resolve,
   worker: {
     ...codeRuntime.worker,
+    plugins: () => [...codeRuntime.worker.plugins(), ...licenses.workerPlugins],
     // Worker のバンドルには build.rolldownOptions が掛からない
     rolldownOptions: { ...codeRuntime.worker.rolldownOptions, treeshake: PRODUCTION_TREESHAKE },
   },

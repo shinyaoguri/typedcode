@@ -16,6 +16,7 @@ import {
   type I18nInstance,
 } from '@typedcode/shared';
 import { formatAboutDate, openAboutDialog } from '@typedcode/app-ui/about-dialog';
+import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
 import { REGISTERED_SPECS } from '@typedcode/verifier';
 
 export interface AboutDialogOptions {
@@ -43,6 +44,7 @@ export function showAboutDialog(i18n: I18nInstance, options: AboutDialogOptions 
         { label: i18n.t('about.buildDate'), value: formatAboutDate(buildInfo.buildDate, locale) },
       ],
       repository: { label: i18n.t('about.viewOnGithub'), url: GITHUB_URL },
+      licenses: { label: i18n.t('about.licenses'), url: THIRD_PARTY_LICENSES_URL },
       closeLabel: i18n.t('common.close'),
     },
     { openClassName: 'visible', returnFocusTo: options.returnFocusTo }

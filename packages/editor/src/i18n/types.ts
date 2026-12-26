@@ -600,6 +600,7 @@ export interface TranslationKeys {
     lastUpdate: string;
     buildDate: string;
     viewOnGithub: string;
+    licenses: string;
   };
 
   // Duplicate instance detection
