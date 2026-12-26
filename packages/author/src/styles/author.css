@@ -28,49 +28,11 @@ body {
   margin: 0;
   background: var(--bg-primary);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: 13px;
 }
 #author-root {
   height: 100vh;
-}
-
-/* ===== 機能別アクセント (要望: ぱっと見で機能を判別)。出題アプリ = 紫。 ===== */
-body::before {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--feature-accent);
-  z-index: 10000;
-  pointer-events: none;
-}
-.feature-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: var(--spacing-sm);
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--feature-accent);
-  color: var(--feature-accent-fg);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  user-select: none;
-}
-.feature-badge i {
-  font-size: 10px;
-}
-/* titlebar / statusbar を機能色に (editor の _feature-accent と同じ)。 */
-.titlebar {
-  border-bottom: 1px solid var(--feature-accent);
-}
-.statusbar {
-  background: var(--feature-accent);
 }
 
 /* ===== シェル ===== */
@@ -79,9 +41,6 @@ body::before {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-}
-.titlebar-title i {
-  color: var(--feature-accent);
 }
 .titlebar-actions {
   gap: var(--spacing-sm);
@@ -124,16 +83,14 @@ body::before {
   width: 560px;
   max-width: 100%;
   padding: var(--spacing-xl);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
 }
 .author-welcome-card h1 {
   margin: 0 0 var(--spacing-md);
   font-size: 20px;
+  font-weight: 400;
 }
 .author-welcome-card h1 i {
-  color: var(--feature-accent);
+  color: var(--accent-primary);
 }
 .author-welcome-intro {
   margin: 0 0 var(--spacing-lg);
@@ -154,7 +111,7 @@ body::before {
   padding: 10px 12px;
   border: 1px solid var(--accent-warning);
   border-radius: var(--radius-sm);
-  background: rgba(138, 122, 30, 0.18);
+  background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
   line-height: 1.5;
 }
 
@@ -172,7 +129,7 @@ body::before {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-secondary);
+  background: var(--sidebar-bg);
   border-right: 1px solid var(--border-color);
   font-size: 13px;
   min-height: 0;
@@ -184,11 +141,12 @@ body::before {
   gap: var(--spacing-xs);
   height: 35px;
   padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
 }
 .author-explorer-title {
-  font-weight: 600;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -207,15 +165,20 @@ body::before {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 0 12px;
+  padding: 0 0 12px;
 }
 .author-explorer-section-head {
-  margin: 8px 12px 4px;
+  margin: 0;
+  padding: 0 12px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  line-height: 22px;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--text-primary);
+}
+.author-explorer-section > .author-explorer-section-head,
+.author-explorer-section-row {
+  border-top: 1px solid var(--border-color);
 }
 .author-explorer-empty {
   margin: 4px 12px;
@@ -237,15 +200,15 @@ body::before {
 }
 .author-explorer-row .author-explorer-item {
   flex: 1;
-  font-weight: 600;
 }
 .author-explorer-item {
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
+  height: 22px;
   min-width: 0;
-  padding: 3px 12px;
+  padding: 0 12px;
   background: none;
   border: none;
   color: var(--text-primary);
@@ -256,7 +219,7 @@ body::before {
 .author-explorer-item i {
   width: 14px;
   flex-shrink: 0;
-  color: var(--feature-accent);
+  color: var(--text-secondary);
   font-size: 12px;
 }
 .author-explorer-label {
@@ -267,9 +230,12 @@ body::before {
 .author-explorer-item:hover {
   background: var(--bg-hover);
 }
+.author-explorer-item.active,
+.author-explorer-item.active i {
+  color: var(--list-active-fg);
+}
 .author-explorer-item.active {
-  background: var(--bg-tertiary);
-  box-shadow: inset 2px 0 0 var(--feature-accent);
+  background: var(--list-active-bg);
 }
 .author-explorer-item.missing {
   color: var(--text-secondary);
@@ -294,10 +260,13 @@ body::before {
   align-items: center;
   gap: var(--spacing-xs);
   padding: 4px 8px;
-  background: var(--bg-secondary);
+  background: var(--tab-bg);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
   min-width: 0;
+}
+.author-toolbar .author-btn {
+  flex-shrink: 0;
 }
 .author-toolbar-sep {
   width: 1px;
@@ -326,8 +295,8 @@ body::before {
   height: 24px;
   padding: 0 9px;
   box-sizing: border-box;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-input);
+  background: var(--button-secondary-bg);
+  border: 1px solid var(--button-border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 12px;
@@ -345,16 +314,15 @@ body::before {
   padding: 0;
 }
 .author-pane-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--button-secondary-hover-bg);
 }
 .author-pane-btn:disabled {
   opacity: 0.6;
   cursor: default;
 }
 .author-pane-btn.active {
-  background: var(--feature-accent);
-  border-color: var(--feature-accent);
-  color: var(--feature-accent-fg);
+  background: var(--list-active-bg);
+  color: var(--list-active-fg);
 }
 
 /* エディタ群 (最大 2 つを左右に) */
@@ -373,8 +341,11 @@ body::before {
 .author-group:last-child {
   border-right: none;
 }
-.author-group.active .editor-tabs-container {
-  box-shadow: inset 0 -2px 0 var(--feature-accent);
+/* 2 つに分けたとき、操作の対象でない群は、選ばれたタブの上端の線を強調の色にしない (VS Code と同じ。
+   .active は 2 つに分けたときだけ付く) */
+.author-group.active ~ .author-group .editor-tab.active::before,
+.author-group:has(~ .author-group.active) .editor-tab.active::before {
+  background: var(--border-color);
 }
 .author-group-tools {
   display: inline-flex;
@@ -402,12 +373,12 @@ body::before {
 
 /* タブは editor の .editor-tab を流用するので追加調整のみ。 */
 .editor-tab .tab-icon {
-  color: var(--feature-accent);
+  color: var(--text-secondary);
   font-size: 13px;
 }
 .author-tab-dirty {
   font-size: 10px;
-  color: var(--feature-accent);
+  color: var(--text-primary);
 }
 
 /* 下のパネル (ターミナル / 検証。#799) */
@@ -417,7 +388,7 @@ body::before {
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--border-color);
-  background: var(--bg-secondary);
+  background: var(--panel-bg);
   min-height: 0;
 }
 .author-bottom[hidden] {
@@ -427,9 +398,8 @@ body::before {
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 30px;
+  height: 35px;
   padding: 0 6px;
-  border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
 }
 .author-bottom-tab {
@@ -440,14 +410,18 @@ body::before {
   padding: 0 10px;
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 1px solid transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
+  text-transform: uppercase;
   cursor: pointer;
+}
+.author-bottom-tab:hover {
+  color: var(--text-primary);
 }
 .author-bottom-tab[aria-selected="true"] {
   color: var(--text-primary);
-  border-bottom-color: var(--feature-accent);
+  border-bottom-color: var(--accent-primary);
 }
 .author-bottom-close {
   margin-left: auto;
@@ -457,7 +431,7 @@ body::before {
 .author-terminal-wrap {
   flex: 1;
   min-height: 0;
-  background: #1e1e1e;
+  background: #1f1f1f; /* 端末の地 (code-runtime の CTerminal.ts と同じ。明るいテーマでも暗い) */
 }
 .author-terminal-wrap[hidden] {
   display: none;
@@ -549,7 +523,7 @@ body::before {
   background: var(--bg-hover);
 }
 .author-verify-cell[aria-pressed="true"] {
-  border-color: var(--feature-accent);
+  border-color: var(--focus-border);
   background: var(--bg-tertiary);
 }
 .author-verify-match i {
@@ -649,12 +623,12 @@ body::before {
 /* 編集 / プレビュー のセグメント切替 */
 .author-seg {
   display: inline-flex;
-  border: 1px solid var(--border-input);
+  border: 1px solid var(--button-border);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .author-seg-btn {
-  background: var(--bg-tertiary);
+  background: transparent;
   border: none;
   color: var(--text-secondary);
   font-size: 12px;
@@ -662,14 +636,14 @@ body::before {
   cursor: pointer;
 }
 .author-seg-btn + .author-seg-btn {
-  border-left: 1px solid var(--border-input);
+  border-left: 1px solid var(--button-border);
 }
 .author-seg-btn:hover {
   color: var(--text-primary);
 }
 .author-seg-btn.active {
-  background: var(--feature-accent);
-  color: var(--feature-accent-fg);
+  background: var(--list-active-bg);
+  color: var(--list-active-fg);
 }
 
 /* 作問画面のダイアログ (Modal の中身) */
@@ -712,7 +686,7 @@ body::before {
 .author-settings-panel {
   width: 360px;
   flex-shrink: 0;
-  background: var(--bg-secondary);
+  background: var(--sidebar-bg);
   border-left: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
@@ -725,10 +699,10 @@ body::before {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
-  font-weight: 600;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border-color);
+  height: 35px;
+  padding: 0 8px 0 16px;
+  font-size: 11px;
+  text-transform: uppercase;
   flex-shrink: 0;
 }
 .author-settings-body {
@@ -749,9 +723,6 @@ body::before {
 .author-btn-block {
   width: 100%;
   justify-content: center;
-  padding: 10px;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 /* ===== フォーム部品 ===== */
@@ -769,18 +740,21 @@ body::before {
 .author-input,
 .author-textarea {
   width: 100%;
-  padding: 8px 10px;
+  padding: 3px 6px;
   background: var(--bg-input);
   border: 1px solid var(--border-input);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13px;
   font-family: inherit;
+}
+.author-input {
+  height: 26px;
 }
 .author-input:focus,
 .author-textarea:focus {
   outline: none;
-  border-color: var(--feature-accent);
+  border-color: var(--focus-border);
 }
 .author-textarea {
   resize: vertical;
@@ -844,7 +818,7 @@ body::before {
   padding: 6px 12px;
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 1px solid transparent;
   color: var(--text-secondary);
   font-size: 13px;
   cursor: pointer;
@@ -854,7 +828,7 @@ body::before {
 }
 .author-tab-btn.active {
   color: var(--text-primary);
-  border-bottom-color: var(--feature-accent);
+  border-bottom-color: var(--accent-primary);
 }
 
 /* ボタン */
@@ -862,29 +836,31 @@ body::before {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 13px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-input);
+  min-height: 26px;
+  padding: 3px 11px;
+  background: var(--button-secondary-bg);
+  border: 1px solid var(--button-border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
   white-space: nowrap;
 }
 .author-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--button-secondary-hover-bg);
 }
 .author-btn:disabled {
   opacity: 0.6;
   cursor: default;
 }
 .author-btn-primary {
-  background: var(--feature-accent);
-  border-color: var(--feature-accent);
-  color: var(--feature-accent-fg);
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
 }
 .author-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.12);
+  background: var(--accent-secondary);
+  border-color: var(--accent-secondary);
 }
 .author-btn-row {
   display: flex;
@@ -899,10 +875,12 @@ body::before {
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 15px;
+  font-size: 14px;
   padding: 2px 6px;
+  border-radius: var(--radius-sm);
 }
 .author-icon-btn:hover {
+  background: var(--toolbar-hover-bg);
   color: var(--text-primary);
 }
 
@@ -916,7 +894,7 @@ body::before {
   font-size: 13px;
 }
 .author-note-warn {
-  background: rgba(138, 122, 30, 0.18);
+  background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
   border: 1px solid var(--accent-warning);
 }
 .author-note i {
@@ -992,7 +970,7 @@ body::before {
   margin: 0 0 var(--spacing-lg);
 }
 .author-result-file i {
-  color: var(--feature-accent);
+  color: var(--text-secondary);
 }
 .author-token-box {
   text-align: center;
@@ -1013,7 +991,7 @@ body::before {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: 0.12em;
-  color: var(--feature-accent);
+  color: var(--text-primary);
   margin-bottom: var(--spacing-md);
 }
 .author-token-actions {
@@ -1100,7 +1078,7 @@ body::before {
   opacity: 0.5;
 }
 .author-exam-row.drop-target {
-  box-shadow: inset 0 2px 0 var(--feature-accent);
+  box-shadow: inset 0 2px 0 var(--accent-primary);
 }
 .author-exam-order {
   color: var(--text-secondary);
@@ -1142,7 +1120,7 @@ body::before {
 .author-preview-title {
   margin: 0 0 var(--spacing-sm);
   font-size: 15px;
-  color: var(--feature-accent);
+  color: var(--text-primary);
 }
 .author-preview-starter {
   margin: var(--spacing-md) 0 0;
@@ -1186,7 +1164,8 @@ body::before {
   gap: var(--spacing-sm);
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  min-height: 22px;
+  padding: 0 8px;
   background: transparent;
   border: none;
   color: var(--text-primary);
@@ -1195,18 +1174,21 @@ body::before {
   cursor: pointer;
 }
 .author-cases-item:hover {
-  background: var(--bg-tertiary);
+  background: var(--bg-hover);
+}
+.author-cases-row[data-selected="true"] .author-cases-item,
+.author-cases-row[data-selected="true"] :is(.author-exam-order, .author-cases-badge) {
+  color: var(--list-active-fg);
 }
 .author-cases-row[data-selected="true"] .author-cases-item {
-  background: var(--bg-tertiary);
-  box-shadow: inset 3px 0 0 var(--feature-accent);
+  background: var(--list-active-bg);
 }
 .author-cases-badge {
   flex-shrink: 0;
   padding: 0 6px;
-  border: 1px solid var(--feature-accent);
+  border: 1px solid var(--link-text);
   border-radius: var(--radius-sm);
-  color: var(--feature-accent);
+  color: var(--link-text);
   font-size: 11px;
 }
 .author-cases-badge-exact {

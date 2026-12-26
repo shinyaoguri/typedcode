@@ -7,7 +7,7 @@
 ## 責務と境界
 
 - **持つ**: ファイル投入 (drag&drop / FSA API)、Worker 経由のチェーン検証、PoSW 検証、署名済み cp の検証、UI 表示 (タイムライン、チャート、信頼スコア)、差分表示
-- **持たない**: イベント生成、proof の改変。**読み取り専用**。About の骨組み・タブの並べ替え・beta の印は `@typedcode/app-ui` の部品を使う (Monaco と markdown の入口は使わない。#1339)
+- **持たない**: イベント生成、proof の改変。**読み取り専用**。About の骨組み・タブの並べ替え・beta の印と、画面の基本の色・ステータスバーの CSS は `@typedcode/app-ui` の部品を使う (Monaco と markdown の入口は使わない。#1339 / #1432)
 
 ## 触る前に読む
 
@@ -17,6 +17,7 @@
 | どこに何があるか、投入から結果の表示までの流れ | [docs/architecture.md](docs/architecture.md) (ディレクトリ一覧・データフロー) |
 | `data-*` 属性と、それを読む E2E | [docs/state-contract.md](docs/state-contract.md) |
 | `state/VerificationQueue`、`TrustCalculator`、タブの status の決め方 | [docs/verification.md](docs/verification.md) |
+| 色・枠・寸法 | [packages/app-ui/docs/workbench-look.md](../app-ui/docs/workbench-look.md) |
 | 結果パネルのカード (分析・三層保証・プロセス要約)、シークバー、チャートの配置 | [docs/result-ui.md](docs/result-ui.md) |
 
 ## 重要な不変条件

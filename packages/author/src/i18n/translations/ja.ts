@@ -6,10 +6,6 @@ export const ja: TranslationKeys = {
     close: '閉じる',
   },
 
-  feature: {
-    author: '出題',
-  },
-
   beta: {
     badge: 'BETA',
     message: '試用版です。授業や試験で配る問題は、安定版で作ってください。',
@@ -40,7 +36,7 @@ export const ja: TranslationKeys = {
   author: {
     title: '試験問題の作成',
     copy: 'コピー',
-    statusbar: { noExamId: '（試験ID 未設定）', problems: '問' },
+    statusbar: { app: 'TypedCode 作問', noExamId: '（試験ID 未設定）', problems: '問' },
     views: {
       edit: '編集',
       preview: 'プレビュー',

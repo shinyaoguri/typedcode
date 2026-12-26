@@ -1,56 +1,11 @@
-/* CSS Variables for theming - Vivid Orange VSCode style */
-
-/* Theme-independent variables */
-:root {
-  /* Spacing */
-  --spacing-xs: 4px;
-  --spacing-sm: 8px;
-  --spacing-md: 12px;
-  --spacing-lg: 16px;
-  --spacing-xl: 24px;
-
-  /* Border Radius */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-
-  /* 機能別アクセント (要望: ぱっと見で機能を判別)。検証アプリ = 緑。 */
-  --feature-accent: #2ea043;
-  /* 明るい緑では白が 4.5:1 に届かないので、同じ色相の濃い文字にする (#737) */
-  --feature-accent-fg: #0c2911;
-}
+/* 検証 Web だけの色。画面の基本の色は app-ui の variables/_colors.css を先に読む (main.css)。
+   同じ名前をここに書き直さない (#1432) */
 
 :root[data-theme="dark"] {
-  /* Base colors */
-  --bg-primary: #1e1e1e;
-  --bg-secondary: #252526;
-  --bg-tertiary: #2d2d2d;
-  --bg-hover: #3c3c3c;
-  --bg-active: #4a4a4a;
-  --bg-input: #3c3c3c;
-  --border-color: #3e3e3e;
-  --border-input: #555555;
-  --text-primary: #cccccc;
-  --text-secondary: #9d9d9d;
-  --text-tertiary: #6e6e6e;
-  --text-quaternary: #505050;
-
-  /* Accent colors - Vivid Orange */
-  --accent-primary: #ff5722;
-  --accent-secondary: #e64a19;
-  --accent-tertiary: #bf360c;
-  --accent-info: #ff7043;
-  --accent-success: #4caf50;
-  --accent-success-hover: #43a047;
-  --accent-warning: #ffc107;
-  --accent-danger: #f44336;
-  --accent-danger-hover: #d32f2f;
-
   /* Common semantic colors (for verification progress UI) */
-  --accent-color: #ff5722;
-  --accent-hover: #e64a19;
-  --accent-rgb: 255, 87, 34;
+  --accent-color: var(--accent-primary);
+  --accent-hover: var(--accent-secondary);
+  --accent-rgb: 0, 120, 212;
   --success-color: #4caf50;
   --success-rgb: 76, 175, 80;
   --error-color: #f44336;
@@ -58,92 +13,34 @@
   --warning-color: #ffc107;
   --warning-rgb: 255, 193, 7;
 
-  /* Activity Bar */
-  --activitybar-bg: #333333;
-  --activitybar-icon: #858585;
-  --activitybar-icon-hover: #ffffff;
-  --activitybar-icon-active: #ff5722;
-  --activitybar-indicator: #ff5722;
-
-  /* Sidebar */
-  --sidebar-bg: #252526;
-  --sidebar-header-bg: #2d2d2d;
-  --sidebar-item-hover: #2a2a2a;
-  --sidebar-item-active: #37373d;
-  --sidebar-item-indicator: #ff5722;
-
-  /* Tabs */
-  --tab-bg: #2d2d2d;
-  --tab-bg-active: #1e1e1e;
-  --tab-border: #252526;
-  --tab-active-indicator: #ff5722;
-
-  /* Status Bar */
-  --statusbar-bg: #ff5722;
-  --statusbar-text: #ffffff;
-  --statusbar-hover-bg: rgba(255, 255, 255, 0.12);
-
   /* Welcome Panel */
-  --welcome-bg: #1e1e1e;
-  --dropzone-border: #555555;
-  --dropzone-border-hover: #ff5722;
-  --dropzone-bg-hover: rgba(255, 87, 34, 0.08);
+  --welcome-bg: var(--bg-primary);
+  --dropzone-border: #616161;
+  --dropzone-border-hover: var(--accent-primary);
+  --dropzone-bg-hover: rgba(0, 120, 212, 0.12);
 
   /* Cards */
-  --card-bg: #252526;
-  --card-border: #3e3e3e;
-  --card-header-bg: #2d2d2d;
+  --card-bg: var(--bg-primary);
+  --card-border: var(--border-input);
+  --card-header-bg: var(--bg-secondary);
 
   /* 結果カードの文字。バッジは自前の淡い地の上、見出しの hover も含めて 4.5:1 に届く色 (#971) */
   --badge-success-text: #84ca87;
   --badge-warning-text: #ffc107;
   --badge-error-text: #f99891;
   --badge-pending-text: #bdbdbd;
-  --card-link-text: #ff8761;
 
   /* Scrollbar */
   --scrollbar-track: transparent;
   --scrollbar-thumb: rgba(121, 121, 121, 0.4);
   --scrollbar-thumb-hover: rgba(100, 100, 100, 0.7);
-
-  /* Shadows */
-  --shadow: rgba(0, 0, 0, 0.5);
-  --shadow-light: rgba(0, 0, 0, 0.3);
-  --shadow-sm: 0 2px 8px var(--shadow);
-  --shadow-md: 0 4px 12px var(--shadow);
-  --shadow-lg: 0 8px 32px var(--shadow);
 }
 
 :root[data-theme="light"] {
-  /* Base colors */
-  --bg-primary: #ffffff;
-  --bg-secondary: #f3f3f3;
-  --bg-tertiary: #e8e8e8;
-  --bg-hover: #e0e0e0;
-  --bg-active: #d0d0d0;
-  --bg-input: #ffffff;
-  --border-color: #d4d4d4;
-  --border-input: #c0c0c0;
-  --text-primary: #333333;
-  --text-secondary: #616161;
-  --text-tertiary: #888888;
-  --text-quaternary: #aaaaaa;
-
-  /* Accent colors - Vivid Orange (slightly darker for contrast) */
-  --accent-primary: #e64a19;
-  --accent-secondary: #bf360c;
-  --accent-tertiary: #8d2505;
-  --accent-info: #ff5722;
-  --accent-success: #388e3c;
-  --accent-success-hover: #2e7d32;
-  --accent-warning: #ffa000;
-  --accent-danger: #d32f2f;
-  --accent-danger-hover: #c62828;
-
   /* Common semantic colors (for verification progress UI) */
-  --accent-color: #e64a19;
-  --accent-hover: #bf360c;
-  --accent-rgb: 230, 74, 25;
+  --accent-color: var(--accent-primary);
+  --accent-hover: var(--accent-secondary);
+  --accent-rgb: 0, 95, 184;
   --success-color: #388e3c;
   --success-rgb: 56, 142, 60;
   --error-color: #d32f2f;
@@ -151,58 +48,25 @@
   --warning-color: #ffa000;
   --warning-rgb: 255, 160, 0;
 
-  /* Activity Bar */
-  --activitybar-bg: #2c2c2c;
-  --activitybar-icon: #858585;
-  --activitybar-icon-hover: #ffffff;
-  --activitybar-icon-active: #ff5722;
-  --activitybar-indicator: #ff5722;
-
-  /* Sidebar */
-  --sidebar-bg: #f3f3f3;
-  --sidebar-header-bg: #e8e8e8;
-  --sidebar-item-hover: #e0e0e0;
-  --sidebar-item-active: #d0d0d0;
-  --sidebar-item-indicator: #e64a19;
-
-  /* Tabs */
-  --tab-bg: #ececec;
-  --tab-bg-active: #ffffff;
-  --tab-border: #d4d4d4;
-  --tab-active-indicator: #e64a19;
-
-  /* Status Bar */
-  --statusbar-bg: #e64a19;
-  --statusbar-text: #ffffff;
-  --statusbar-hover-bg: rgba(255, 255, 255, 0.12);
-
   /* Welcome Panel */
-  --welcome-bg: #ffffff;
-  --dropzone-border: #d4d4d4;
-  --dropzone-border-hover: #e64a19;
-  --dropzone-bg-hover: rgba(230, 74, 25, 0.05);
+  --welcome-bg: var(--bg-primary);
+  --dropzone-border: #cecece;
+  --dropzone-border-hover: var(--accent-primary);
+  --dropzone-bg-hover: rgba(0, 95, 184, 0.06);
 
   /* Cards */
-  --card-bg: #ffffff;
-  --card-border: #d4d4d4;
-  --card-header-bg: #f3f3f3;
+  --card-bg: var(--bg-primary);
+  --card-border: var(--border-color);
+  --card-header-bg: var(--bg-secondary);
 
   /* 結果カードの文字。バッジは自前の淡い地の上、見出しの hover も含めて 4.5:1 に届く色 (#971) */
   --badge-success-text: #29672c;
   --badge-warning-text: #875400;
   --badge-error-text: #a62323;
   --badge-pending-text: #5c5c5c;
-  --card-link-text: #b23913;
 
   /* Scrollbar */
   --scrollbar-track: transparent;
   --scrollbar-thumb: rgba(100, 100, 100, 0.4);
   --scrollbar-thumb-hover: rgba(80, 80, 80, 0.6);
-
-  /* Shadows */
-  --shadow: rgba(0, 0, 0, 0.15);
-  --shadow-light: rgba(0, 0, 0, 0.08);
-  --shadow-sm: 0 2px 8px var(--shadow);
-  --shadow-md: 0 4px 12px var(--shadow);
-  --shadow-lg: 0 8px 32px var(--shadow);
 }

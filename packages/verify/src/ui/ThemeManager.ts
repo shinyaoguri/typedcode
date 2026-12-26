@@ -9,8 +9,8 @@ export class ThemeManager extends BaseThemeManager {
   constructor() {
     super({
       storageKey: 'typedcode-verify-theme',
-      lightThemeColor: '#E64A19',
-      darkThemeColor: '#FF5722',
+      lightThemeColor: '#f8f8f8',
+      darkThemeColor: '#181818',
     });
   }
 }

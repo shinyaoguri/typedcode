@@ -1,0 +1,70 @@
+# packages/app-ui — 画面の見た目の決まり (VS Code に合わせる)
+
+作問画面 (`/author`) と検証 Web の見た目を、**拡張機能を入れた VS Code for the Web** にそろえるための決まり (#1432)。色・枠・寸法を変えるとき、画面に部品を足すときに読む。独自の飾りを足さず、VS Code に同じ役の部品があれば、その場所・色・寸法に合わせる。
+
+## 枠の並び
+
+| 枠 | 位置・大きさ | 地の色 |
+|---|---|---|
+| タイトルバー (作問画面・エディタ) | 上端、35px | `--titlebar-bg` |
+| アクティビティバー | 左端、48px。右に 1px の境界線 | `--activitybar-bg` |
+| サイドバー | アクティビティバーの右。右に 1px の境界線 | `--sidebar-bg` |
+| タブの列 | エディタの上、35px。下端の線は選ばれたタブの所だけ切れる | `--tab-bg` |
+| エディタ | 中央 | `--bg-primary` |
+| パネル | エディタの下・右 | `--panel-bg` |
+| ステータスバー | 下端、22px。上に 1px の境界線 | `--statusbar-bg` |
+
+どのアプリかは、ステータスバーの左端の青い項目 (`.status-remote`) が示す。VS Code がリモートの接続先を出す所で、文言は「TypedCode 作問」「TypedCode 検証」。押せる部品ではない。
+
+VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) を作問画面に置くときは、**「指摘」と呼ぶ**。作問画面で「問題」は試験の問題を指すので、同じ言葉を使わない。
+
+## 色
+
+正本は [`styles/variables/_colors.css`](../styles/variables/_colors.css) で、3 つのアプリが先に読む。値は VS Code の標準テーマ **Dark Modern / Light Modern** (出典は [microsoft/vscode](https://github.com/microsoft/vscode) の `extensions/theme-defaults/themes/`。MIT License)。アプリの CSS に同じ名前の変数を書き直さない。検証 Web だけの色 (結果カード・投入欄など) は `packages/verify/src/styles/variables/_colors.css` に置く。
+
+| 変数 | VS Code の色の名前 | 暗い | 明るい |
+|---|---|---|---|
+| `--bg-primary`・`--tab-bg-active` | `editor.background`・`tab.activeBackground` | `#1f1f1f` | `#ffffff` |
+| `--bg-secondary`・`--sidebar-bg`・`--panel-bg`・`--titlebar-bg`・`--activitybar-bg`・`--tab-bg`・`--statusbar-bg` | `sideBar.background` ほか | `#181818` | `#f8f8f8` |
+| `--border-color`・`--statusbar-border` | `sideBar.border` ほか | `#2b2b2b` | `#e5e5e5` |
+| `--text-primary` | `foreground` | `#cccccc` | `#3b3b3b` |
+| `--text-secondary`・`--tab-fg` | `tab.inactiveForeground` | `#9d9d9d` | `#616161` |
+| `--accent-primary`・`--focus-border`・`--tab-active-indicator`・`--statusbar-remote-bg` | `button.background`・`focusBorder`・`tab.activeBorderTop`・`statusBarItem.remoteBackground` | `#0078d4` | `#005fb8` |
+| `--accent-secondary` | `button.hoverBackground` | `#026ec1` | `#0258a8` |
+| `--link-text` | `textLink.foreground` | `#4daafc` | `#005fb8` |
+| `--list-active-bg` / `--list-active-fg` | `list.activeSelectionBackground` / `…Foreground` | `#04395e` / `#ffffff` | `#e8e8e8` / `#000000` |
+| `--bg-hover` | `list.hoverBackground` | `#2a2d2e` | `#f2f2f2` |
+| `--bg-input` / `--border-input` | `input.background` / `input.border` | `#313131` / `#3c3c3c` | `#ffffff` / `#cecece` |
+| `--badge-bg` / `--badge-fg` | `badge.background` / `badge.foreground` | `#616161` / `#f8f8f8` | `#cccccc` / `#3b3b3b` |
+
+標準のテーマから変えた所:
+
+- **文字は 4.5:1 を満たす値にする** (WCAG 1.4.3。`a11y-axe.spec.ts` が見る): 成功・警告・危険の色 (`--accent-success` など) は、文字や印に使うので明暗ごとに読める値を選んだ。Monaco の行番号は標準の `#6E7681` が届かないので、組み込みの `vs-dark` のまま。コメントの色も明るくしてある (`src/monacoThemes.ts`)
+- **暗いテーマの副のボタンは地を塗る** (`#313131`): 標準は地が透明で、枠が薄い
+- **Monaco の明るいテーマ `vs` は地だけを `#FFFFFF` に定義し直す**: 組み込みの地は `#FFFFFE` で、タブ・パネルの白とそろわない
+
+## 寸法
+
+| 部品 | 値 |
+|---|---|
+| 本文 | 13px。書体は `--font-ui` (OS の標準の書体) |
+| タブ | 高さ 35px。選ばれたタブの上端に 1px の線 |
+| サイドバーの見出し | 高さ 35px、11px、通常の太さ |
+| サイドバーの区画の見出し | 高さ 22px、11px、太字 |
+| 一覧の行 | 高さ 22px。選ばれた行は地の色だけで示す (左の色の線は付けない) |
+| ステータスバー | 高さ 22px、12px |
+| ボタン・入力欄 | 高さ 26px 前後、角丸 4px |
+
+## 使わないもの
+
+- **アプリごとの色の帯** (画面の上端の線、色を塗ったステータスバー): 作問 = 紫・検証 = 緑の塗り分けは #1432 でやめた
+- **色の札** (アプリの名前を書いた色付きの丸い札)
+- **独自のカード** (影・大きな角丸・色の付いた枠で囲んだ箱): 区切りは 1px の線と地の色で付ける。検証 Web の結果カードは、今はそのまま残している
+
+## 例外: エディタのモードの色
+
+エディタ (受ける側) は、モードの色 (`data-mode` と `--feature-accent`) を上端の線・モードの札・ステータスバーに残す。練習・授業・課題・試験を取り違えると、記録や提出の扱いが変わる。受ける人にも、離れて見る監督者にも、今のモードがひと目で分かる必要がある。モードの色を作問画面と検証 Web に持ち込まない。
+
+## 確かめ方
+
+色・タブの線・左端の項目は `packages/e2e/tests/workbench-look.spec.ts` が明暗の両方で見る (値はテストに書き写してある)。見た目は `npm run shots -w @typedcode/e2e` で撮って目で見る。

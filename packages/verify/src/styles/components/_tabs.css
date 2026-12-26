@@ -1,7 +1,6 @@
 /* Tab bar */
 .tabbar-container {
-  background-color: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-color);
+  background-color: var(--tab-bg);
   flex-shrink: 0;
 }
 
@@ -9,6 +8,7 @@
   display: flex;
   align-items: stretch;
   height: 35px;
+  box-shadow: inset 0 -1px var(--border-color); /* 下端の線。選択中のタブの所だけ切れる */
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -26,7 +26,8 @@
   min-width: 120px;
   max-width: 200px;
   background-color: var(--tab-bg);
-  border-right: 1px solid var(--tab-border);
+  border-right: 1px solid var(--border-color);
+  box-shadow: inset 0 -1px var(--border-color);
   cursor: grab;
   position: relative;
   transition: background-color 0.1s ease;
@@ -38,11 +39,12 @@
 }
 
 .tab:hover {
-  background-color: var(--bg-hover);
+  background-color: var(--tab-bg-active);
 }
 
 .tab.active {
   background-color: var(--tab-bg-active);
+  box-shadow: none;
 }
 
 .tab.active::before {
@@ -51,7 +53,7 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 1px;
   background-color: var(--tab-active-indicator);
 }
 
@@ -73,14 +75,14 @@
 .tab-title {
   flex: 1;
   font-size: 13px;
-  color: var(--text-primary);
+  color: var(--tab-fg-active);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .tab:not(.active) .tab-title {
-  color: var(--text-secondary);
+  color: var(--tab-fg);
 }
 
 /* Tab status dot */
@@ -141,7 +143,7 @@
 }
 
 .tab-close:hover {
-  background-color: var(--bg-active);
+  background-color: var(--toolbar-hover-bg);
   color: var(--text-primary);
 }
 

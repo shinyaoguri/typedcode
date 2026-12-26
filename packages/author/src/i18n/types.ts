@@ -14,10 +14,6 @@ export interface TranslationKeys {
     close: string;
   };
 
-  feature: {
-    author: string;
-  };
-
   // beta のビルドの印・注意書き・安定版へのリンク (#1103)
   beta: {
     badge: string;
@@ -50,7 +46,7 @@ export interface TranslationKeys {
   author: {
     title: string;
     copy: string;
-    statusbar: { noExamId: string; problems: string };
+    statusbar: { app: string; noExamId: string; problems: string };
     /** 文書の表示の切り替え (#796 / #797) */
     views: { edit: string; preview: string; form: string; text: string; studentPreview: string };
     /** 試験定義のフォーム (#797) */

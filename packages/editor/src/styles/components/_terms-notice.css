@@ -51,13 +51,17 @@
 }
 
 .terms-notice-ok {
-  border-color: var(--accent-info, #3794ff);
-  background: var(--accent-info, #3794ff);
-  color: #001e41; /* #737: 明るい地の白文字は 4.5:1 に届かない */
+  border-color: var(--accent-primary, #0078d4);
+  background: var(--accent-primary, #0078d4);
+  color: #ffffff;
 }
 
 .terms-notice-btn:hover:not(:disabled) {
-  filter: brightness(1.1);
+  background: var(--toolbar-hover-bg);
+}
+
+.terms-notice-ok:hover:not(:disabled) {
+  background: var(--accent-secondary);
 }
 
 .terms-notice-btn:disabled {

@@ -1,7 +1,8 @@
-/* 機能別アクセント — 上端ストリップ + 機能バッジ (要望: ぱっと見で機能を判別)。
-   色は --feature-accent (variables/_colors.css、data-feature/data-mode で切替)。 */
+/* モードの色 — 上端ストリップ + モードのバッジ + ステータスバー (要望: ぱっと見でモードを判別)。
+   色は --feature-accent (app-ui の variables/_colors.css、data-mode で切替)。検証 Web と /author には無い
+   (app-ui の docs/workbench-look.md)。 */
 
-/* 全機能共通: 画面上端の細いアクセントストリップ (レイアウトを崩さない overlay)。 */
+/* 画面上端の細いアクセントストリップ (レイアウトを崩さない overlay)。 */
 body::before {
   content: "";
   position: fixed;
@@ -14,7 +15,7 @@ body::before {
   pointer-events: none;
 }
 
-/* 機能バッジ (機能/モード名のピル)。各アプリのヘッダに JS で挿入する。 */
+/* バッジ (モード名のピル)。ヘッダに JS で挿入する (ui/components/ModeBadge.ts)。 */
 .feature-badge {
   display: inline-flex;
   align-items: center;
@@ -34,11 +35,13 @@ body::before {
   font-size: 10px;
 }
 
-/* editor: titlebar 下端をアクセントに、statusbar 全体をアクセント色に。 */
+/* titlebar 下端をアクセントに、statusbar 全体をアクセント色に。 */
 .titlebar {
   border-bottom: 1px solid var(--feature-accent);
 }
 .statusbar {
+  --statusbar-hover-bg: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
   background: var(--feature-accent);
   color: var(--feature-accent-fg); /* #737: 文字のコントラスト 4.5:1 のため */
 }

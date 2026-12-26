@@ -1,7 +1,9 @@
 /* Activity Bar */
 .activitybar {
+  box-sizing: content-box; /* 境界線は、項目の幅 (48px) の外に足す */
   width: 48px;
   background: var(--activitybar-bg);
+  border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -96,8 +98,8 @@
   bottom: 0;
   min-width: 180px;
   white-space: nowrap;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-input);
   border-radius: 4px;
   box-shadow: 0 2px 8px var(--shadow);
   padding: 4px 0;
@@ -129,7 +131,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 14px;
+  padding: 5px 14px;
   background: transparent;
   border: none;
   color: var(--text-primary);
@@ -173,7 +175,7 @@
 }
 
 .dropdown-item-danger:hover {
-  background: rgba(241, 76, 76, 0.15);
+  background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
   color: var(--accent-danger);
 }
 

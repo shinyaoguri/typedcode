@@ -23,7 +23,6 @@ import { EDITOR_THEME_OPTIONS } from './editor/ThemeManager.js';
 
 function bootNotFound(): void {
   // not-found はモードを持たない。アクセント色の既定は casual に置く (main.ts の既定と同じ値)
-  document.documentElement.setAttribute('data-feature', 'editor');
   document.documentElement.setAttribute('data-mode', 'casual');
   // テーマ (html[data-theme]) は editor では ThemeManager (Monaco 連携付き) が付ける。not-found は Monaco を
   // 持たないので、同じ設定の BaseThemeManager で付ける

@@ -1216,7 +1216,6 @@ export class AuthorPage {
         <header class="titlebar">
           <div class="titlebar-left">
             <div class="titlebar-title"><i class="fas fa-feather-pointed"></i> ${escapeHtml(t('author.title'))}</div>
-            <span class="feature-badge"><i class="fas fa-feather-pointed"></i> ${escapeHtml(t('feature.author'))}</span>
           </div>
         </header>
 
@@ -1402,8 +1401,9 @@ export class AuthorPage {
 
         <footer class="statusbar">
           <div class="statusbar-left">
+            <div class="status-remote"><i class="fas fa-feather-pointed" aria-hidden="true"></i> <span>${escapeHtml(t('author.statusbar.app'))}</span></div>
             <div class="status-item"><i class="fas fa-folder"></i> <span id="author-sb-folder"></span></div>
-            <div class="status-item"><i class="fas fa-feather-pointed"></i> <span id="author-sb-exam"></span></div>
+            <div class="status-item"><i class="fas fa-file-signature"></i> <span id="author-sb-exam"></span></div>
             <div class="status-item"><i class="fas fa-layer-group"></i> <span id="author-sb-count">0</span> ${escapeHtml(t('author.statusbar.problems'))}</div>
           </div>
           <div class="statusbar-right">
