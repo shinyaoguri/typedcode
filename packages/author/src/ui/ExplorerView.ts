@@ -9,14 +9,19 @@
  *   `hint` / `solution` / `cases` / `exam` / `invalid`)。問題ごとの操作は `data-action` (`add-part` / `assign-part` /
  *   `copy-problem` (#800) / `verify` (#799)。読めない定義には出さない) と
  *   `data-problem-path`。上の操作は `data-action` (`new-problem` / `refresh` / `open-other`)
+ * - 問題の行の右に、解答例の確認の状態を短い語で出す (#1444。「ケースなし」「1件 不一致」「古い」など)。行の名前 (読み上げ) にも
+ *   入る。状態契約は問題の行の `data-check-state` (`verification/workspaceChecks.ts` の `CheckState`) と、足りないもの・
+ *   読めないものの種類を空白で並べた `data-gaps`。問題ごとの操作は、行にポインタかフォーカスがあるときだけ見せる
  *
  * 項目はどれも button なので Tab と Enter / Space で操作できる。
  */
 
 import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
+import type { ProblemCheck } from '../verification/workspaceChecks.js';
 import type { IndexedProblem, ProblemPart, WorkspaceIndex } from '../workspace/authorWorkspace.js';
 import { workspaceBasename } from '../workspace/paths.js';
+import { explorerLabel, gapKinds } from './checkLabels.js';
 import { roleLabel } from './messages.js';
 
 export interface ExplorerHandlers {
@@ -54,6 +59,7 @@ export class ExplorerView {
   readonly element: HTMLElement;
   private readonly title: HTMLElement;
   private readonly body: HTMLElement;
+  private checks: readonly ProblemCheck[] = [];
 
   constructor(private readonly handlers: ExplorerHandlers) {
     const el = document.createElement('aside');
@@ -127,6 +133,30 @@ export class ExplorerView {
         </div>
         ${exams ? `<ul class="author-explorer-list">${exams}</ul>` : `<p class="author-explorer-empty">${escapeHtml(t('author.explorer.noExams'))}</p>`}
       </section>`;
+    this.renderChecks();
+  }
+
+  /** 問題ごとの確認の状態を出す (#1444)。項目は作り直さない (フォーカスとスクロールの位置を保つ) */
+  setChecks(checks: readonly ProblemCheck[]): void {
+    this.checks = checks;
+    this.renderChecks();
+  }
+
+  private renderChecks(): void {
+    const byPath = new Map(this.checks.map((check) => [check.path, check]));
+    for (const item of this.body.querySelectorAll<HTMLElement>('[data-role="problem"], [data-role="invalid"]')) {
+      const check = byPath.get(item.dataset.explorerPath ?? '');
+      if (!check) {
+        delete item.dataset.checkState;
+        delete item.dataset.gaps;
+        continue;
+      }
+      item.dataset.checkState = check.state;
+      item.dataset.gaps = gapKinds(check).join(' ');
+      const status = item.querySelector<HTMLElement>('.author-explorer-status');
+      // 読めない定義は、行の名前がもう理由を言っている
+      if (status) status.textContent = explorerLabel(check);
+    }
   }
 
   private problemItem(problem: IndexedProblem, activePath: string | null): string {
@@ -201,7 +231,9 @@ export class ExplorerView {
     const icon = ROLE_ICONS[role] ?? 'fa-file';
     const mark = missing
       ? ` <i class="fas fa-circle-exclamation author-explorer-missing" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('author.explorer.missing'))}</span>`
-      : '';
+      : role === 'problem'
+        ? ' <span class="author-explorer-status"></span>'
+        : '';
     return `<button ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span class="author-explorer-label">${escapeHtml(label)}</span>${mark}</button>`;
   }
 }

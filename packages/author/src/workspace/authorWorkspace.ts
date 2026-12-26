@@ -211,6 +211,8 @@ export class AuthorWorkspace {
   private listed = new Map<string, string>();
   private currentIndex: WorkspaceIndex = { files: [], problems: [], exams: [], examDefinitions: [] };
   private refreshGeneration = 0;
+  /** 一覧の綴り → 今の索引を作るときに読んだ問題定義・試験定義のテキスト */
+  private definitionTexts = new Map<string, string>();
   /** 一覧の綴り → 文書 */
   private readonly docs = new Map<string, DocumentRecord>();
   private readonly listeners = new Set<(change: WorkspaceChange) => void>();
@@ -254,17 +256,19 @@ export class AuthorWorkspace {
     const generation = ++this.refreshGeneration;
     const files = await this.folder.listFiles();
     const listed = new Map(files.map((file) => [nfc(file), file] as const));
+    const texts = new Map<string, string>();
     const problems: IndexedProblem[] = [];
     for (const path of files) {
       if (!path.endsWith(PROBLEM_DEFINITION_SUFFIX)) continue;
-      problems.push(await this.indexProblem(path, listed));
+      problems.push(await this.indexProblem(path, listed, texts));
     }
     const exams = files.filter((path) => path.endsWith(EXAM_DEFINITION_SUFFIX));
     const examDefinitions: IndexedExam[] = [];
-    for (const path of exams) examDefinitions.push(await this.indexExam(path));
+    for (const path of exams) examDefinitions.push(await this.indexExam(path, texts));
     // 後から始まった読み直しが先に終わっていれば、古い結果で上書きしない
     if (generation === this.refreshGeneration) {
       this.listed = listed;
+      this.definitionTexts = texts;
       this.currentIndex = { files, problems, exams, examDefinitions };
       this.emit({ kind: 'index' });
     }
@@ -283,10 +287,19 @@ export class AuthorWorkspace {
     return this.currentIndex.examDefinitions.find((exam) => nfc(exam.path) === key);
   }
 
-  private async indexExam(path: string): Promise<IndexedExam> {
+  /**
+   * 今の索引を作るときに読んだ、問題定義・試験定義のテキスト (保存済みの内容)。索引と同じ版の定義を、フォルダを読み直さずに
+   * 比べる・渡すための口 (#1444)。読めなかった定義・定義でないファイルは undefined
+   */
+  definitionText(path: string): string | undefined {
+    return this.definitionTexts.get(this.actual(path));
+  }
+
+  private async indexExam(path: string, texts: Map<string, string>): Promise<IndexedExam> {
     let text: string;
     try {
       text = await this.readForIndex(path);
+      texts.set(path, text);
     } catch (error) {
       return { status: 'unreadable', path, message: error instanceof Error ? error.message : String(error) };
     }
@@ -296,10 +309,15 @@ export class AuthorWorkspace {
       : { status: 'invalid', path, issues: parsed.issues };
   }
 
-  private async indexProblem(path: string, listed: ReadonlyMap<string, string>): Promise<IndexedProblem> {
+  private async indexProblem(
+    path: string,
+    listed: ReadonlyMap<string, string>,
+    texts: Map<string, string>
+  ): Promise<IndexedProblem> {
     let text: string;
     try {
       text = await this.readForIndex(path);
+      texts.set(path, text);
     } catch (error) {
       return { status: 'unreadable', path, message: error instanceof Error ? error.message : String(error) };
     }

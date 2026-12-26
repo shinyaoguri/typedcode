@@ -41,7 +41,7 @@ function doneTable(): VerificationTable {
 }
 
 function mount() {
-  const handlers = { onStart: vi.fn(), onAbort: vi.fn() };
+  const handlers = { onStart: vi.fn(), onAbort: vi.fn(), onSelectCell: vi.fn() };
   const panel = new VerificationPanel(handlers);
   document.body.replaceChildren(panel.element);
   return { panel, handlers };
@@ -168,5 +168,38 @@ describe('VerificationPanel', () => {
       panel.element.querySelectorAll('[data-verify-cell]').length,
       panel.element.querySelector('#author-verify-message')!.textContent,
     ]).toEqual(['blocked', 'no-solutions', 0, '解答例がありません。']);
+  });
+
+  it('says that a result is stale and keeps the table', () => {
+    const { panel } = mount();
+    panel.showTable('最大値', finishTable(doneTable(), false), true);
+    expect([
+      panel.element.dataset.stale,
+      panel.element.querySelector('#author-verify-message')!.textContent,
+      cells(panel).length,
+    ]).toEqual(['true', t('author.verify.stateStale'), 2]);
+  });
+
+  it('a problem that has not been checked can be started from here', () => {
+    const { panel, handlers } = mount();
+    panel.showReady('max.problem.yaml', '最大値');
+    panel.element.querySelector<HTMLButtonElement>('[data-action="verify-start"]')!.click();
+    expect([panel.element.dataset.verifyState, handlers.onStart.mock.calls.length]).toEqual(['idle', 1]);
+  });
+
+  it('while another problem is being checked, start is off and abort is on', () => {
+    const { panel } = mount();
+    panel.showTable('最大値', finishTable(doneTable(), false));
+    panel.setBusy(true);
+    const disabled = (action: string) =>
+      panel.element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.disabled;
+    expect([disabled('verify-start'), disabled('verify-abort')]).toEqual([true, false]);
+  });
+
+  it('choosing a cell reports the problem and the cell', () => {
+    const { panel, handlers } = mount();
+    panel.showTable('最大値', doneTable());
+    panel.element.querySelector<HTMLElement>('[data-verify-cell][data-case-index="1"]')!.click();
+    expect(handlers.onSelectCell).toHaveBeenCalledWith('max.problem.yaml', 0, 1);
   });
 });

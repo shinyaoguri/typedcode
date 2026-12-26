@@ -2,6 +2,18 @@ import { fileURLToPath } from 'node:url';
 import { basename } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { EditorApp } from './app.js';
+import {
+  CHECK_PROBLEMS,
+  CHECK_RESULTS,
+  checkedCase,
+  checksView,
+  findings,
+  openAuthorFolder,
+  openChecksView,
+  openFromExplorer as openAuthorFile,
+  setFakeVerification,
+  verifyPanel,
+} from './author.js';
 import { closeClosedTabs, openClosedTabsUntilListed } from './closedTabs.js';
 import { loadExamFixture } from './examFixture.js';
 import { EXPLORER, openExplorer, openFromExplorer, requestDeleteFile } from './explorer.js';
@@ -26,7 +38,8 @@ import { VerifyWebApp } from './verifyWeb.js';
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
  * エクスプローラー (#1394)、開いているタブが無い画面 (#1311)、共通のダイアログ (セルフレビュー・ファイルの削除 (#1311)・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
- * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 下のパネルの操作の記録・確かめた根拠・画面の記録 (#1442) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)。巡回は 6 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
+ * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 下のパネルの操作の記録・確かめた根拠・画面の記録 (#1442) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)、
+ * 作問画面の教材のツリー・解答例の確認とテスト結果・指摘 (#1444)。巡回は 7 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
  * どの画面も export を伴わない (export 前の Turnstile 認証に入らない) ので、外部に届かない手元でも開ける。
@@ -61,11 +74,22 @@ export type ScreenId =
   | 'verify-class-materials'
   | 'verify-about'
   | 'verify-screens'
-  | 'verify-screenshot';
+  | 'verify-screenshot'
+  | 'author-workspace'
+  | 'author-checks'
+  | 'author-findings';
 
-export type TourFlow = 'casual' | 'class' | 'assignment' | 'exam' | 'verify' | 'verify-dialogs';
+export type TourFlow = 'casual' | 'class' | 'assignment' | 'exam' | 'verify' | 'verify-dialogs' | 'author';
 
-export const TOUR_FLOWS: readonly TourFlow[] = ['casual', 'class', 'assignment', 'exam', 'verify', 'verify-dialogs'];
+export const TOUR_FLOWS: readonly TourFlow[] = [
+  'casual',
+  'class',
+  'assignment',
+  'exam',
+  'verify',
+  'verify-dialogs',
+  'author',
+];
 
 /** 流れごとに訪れる画面 (表示順)。spec のタイトルと、基準の画面名の値域に使う。 */
 export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
@@ -92,6 +116,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
     'verify-class-materials',
   ],
   'verify-dialogs': ['verify-about', 'verify-screens', 'verify-screenshot'],
+  author: ['author-workspace', 'author-checks', 'author-findings'],
 };
 
 export type ScreenVisitor = (screen: ScreenId) => Promise<void>;
@@ -300,6 +325,32 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await web.growPanel();
       await openScreenshotLightbox(page);
       await at('verify-screenshot');
+      return;
+    }
+    case 'author': {
+      // 作問画面は OS の配色を見ない (main.ts。既定は暗いテーマ) ので、ほかの流れと同じ配色で開くように保存しておく
+      await page.addInitScript(() => {
+        const light = matchMedia('(prefers-color-scheme: light)').matches;
+        localStorage.setItem('typedcode-theme', light ? 'light' : 'dark');
+      });
+      await openAuthorFolder(page, 'ui-tour', CHECK_PROBLEMS);
+      await setFakeVerification(page, CHECK_RESULTS);
+      // 1 行のファイルを開く。2 桁の行番号の色 (Monaco の vs-dark の #858585) は、暗い地でわずかに 4.5:1 に届かず、editor と共通の
+      // テーマ (app-ui の monacoThemes.ts) の話なので、ここでは測らない
+      await openAuthorFile(page, 'sum.c', 'solution');
+      await at('author-workspace');
+
+      // すべて確かめ、不一致のケースの違いを下のパネルに出した状態
+      await openChecksView(page);
+      await checksView(page).locator('[data-action="check-all"]').click();
+      await expect(checksView(page)).toHaveAttribute('data-run-state', 'done');
+      await checkedCase(page, 'max.problem.yaml', 1, 1).click();
+      await expect(verifyPanel(page)).toBeVisible();
+      await at('author-checks');
+
+      await page.locator('#author-bottom [data-action="bottom-issues"]').click();
+      await expect(findings(page)).toHaveCount(1);
+      await at('author-findings');
       return;
     }
   }

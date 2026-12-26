@@ -55,6 +55,21 @@ describe('FileTree', () => {
     expect(document.querySelector('#tree img')).toBeNull();
   });
 
+  it('a folder that starts collapsed hides its children until the user opens it, and then stays open', () => {
+    const closed = (label: string): FileTreeNode[] => [
+      { ...folder('output', [file('r.txt')]), startsCollapsed: true },
+      file(label),
+    ];
+    tree.render(closed('a.c'));
+    const before = labels();
+    row('output').click();
+    tree.render(closed('b.c'));
+    expect([before, labels()]).toEqual([
+      ['output', 'a.c'],
+      ['output', 'r.txt', 'b.c'],
+    ]);
+  });
+
   it('keeps the same elements when nothing changed, so that a dialog can return the focus to the button that opened it', () => {
     tree.render(TREE);
     const before = rows();
