@@ -78,6 +78,19 @@ export const en: VerifyTranslationKeys = {
 
   result: {
     statusVerifying: 'Verifying...',
+    headlineIntact: 'No later change was found in the record',
+    headlineBrokenChain: 'The record stops connecting partway. Nothing from event #${index} on can be confirmed',
+    headlineContentMismatch: 'Replaying the whole record does not give the submitted text',
+    headlineRootMismatch: 'The information at the start of the record does not match',
+    headlineMetadataMismatch: 'The information attached to the record does not match its contents',
+    headlineRecordMismatch: 'Parts of the record do not match each other',
+    headlineScreenshotMismatch: 'A screen image does not match what was recorded while writing',
+    headlineExamMismatch: 'This record does not match the problem package that was loaded',
+    headlineNotEvaluated: 'This record was not checked',
+    timeAnchored: 'The times agree with the server signatures',
+    timePartial: 'Server signatures confirm only part of the times',
+    timeUnanchored: 'There is no evidence for the times',
+    timeExamT0: 'The record starts after the start signal of the exam',
     typingPure: 'Pure',
     typingExternal: 'External input',
     typingUnverifiedInternalPaste: 'Internal paste of unverified origin',
@@ -88,8 +101,8 @@ export const en: VerifyTranslationKeys = {
     externalInputMixed: 'Detected. Also an internal paste whose origin cannot be verified from this file alone',
     internalPasteVerified: '${count} (source text found in this proof: ${verified})',
     eventsUnit: '${count}',
-    screenshotsMissing: '✗ ${missing}/${total} missing',
-    screenshotsMissingAndTampered: '✗ ${missing} missing, ${tampered} possibly tampered',
+    screenshotsMissing: '⚠ ${missing}/${total} missing',
+    screenshotsMissingAndTampered: '✗ ${missing} missing, ${tampered} not matching the record',
     imageLoadFailed: 'Failed to load image',
     sourceMismatchBanner: 'Source file does not match proof content',
     typing: 'Typing',
@@ -101,9 +114,8 @@ export const en: VerifyTranslationKeys = {
     eventCount: 'Event Count',
     screenshotVerification: 'Screenshots',
     screenshotsAllVerified: '✓ ${verified}/${total} verified',
-    screenshotsSomeInvalid: '⚠ ${invalid}/${total} possibly tampered',
-    screenshotsChainOnly:
-      '⚠ ${count} screenshot(s) recorded in the chain have no manifest entry (may have been stripped)',
+    screenshotsSomeInvalid: '✗ ${invalid}/${total} not matching what was recorded while writing',
+    screenshotsChainOnly: '⚠ ${count} recorded image(s) are not in the submission',
     monitoringEvidence: 'Monitoring record',
     monitoringScreenshotsVerified: '${verified}/${recorded} images recorded in the chain are present',
     monitoringScreenshotsIncomplete:
@@ -112,7 +124,7 @@ export const en: VerifyTranslationKeys = {
     monitoringScreenshotsNotInspectable:
       'Images not checked (${recorded} recorded in the chain; provide the export ZIP)',
     monitoringShareNotRecorded: '⚠ No screen share recorded',
-    monitoringShareOptedOut: '⚠ Opted out of screen sharing (no share recorded)',
+    monitoringShareOptedOut: 'Opted out of screen sharing (no share recorded)',
     monitoringShareContinuous: 'No gap in screen sharing',
     monitoringShareGaps: '⚠ ${count} gap(s) in screen sharing (${seconds}s in total)',
     monitoringObservation: 'Absences and captures',
@@ -142,7 +154,8 @@ export const en: VerifyTranslationKeys = {
     anchoringInvalid: '✗ Invalid',
     anchoringUnavailable: 'Unavailable',
     anchoringNone: 'No signed checkpoints',
-    anchoringPostHoc: '⚠ Post-hoc batch signing suspected (event time ran ahead of server time beyond the tolerance)',
+    anchoringPostHoc:
+      '⚠ The signatures fall in a short span compared with the writing time (event time ran ahead of server time beyond the tolerance)',
     anchoringSparse: '⚠ Anchoring is sparse (few/late signed checkpoints for the claimed session)',
     anchoringUnsignedTail:
       '⚠ The last ${count} events are not covered by a signed checkpoint (last signed: event #${index})',
@@ -175,9 +188,9 @@ export const en: VerifyTranslationKeys = {
     anchoringClientSpan: 'Client-reported elapsed (reference)',
     anchoringRatio: 'Ratio (server / client, reference)',
     anchoringPostHocCriteria:
-      'Post-hoc criterion: between any two signatures (including a verified session start token), event time advanced more than server time by over max(60s, 1% of the server-time advance). Client-reported times are not used',
-    anchoringPostHocFlagged: 'Verdict: post-hoc suspected',
-    anchoringPostHocClear: 'Verdict: no post-hoc suspicion',
+      'Counted as a short span when, between any two signatures (including a verified session start token), event time advanced more than server time by over max(60s, 1% of the server-time advance). Client-reported times are not used',
+    anchoringPostHocFlagged: 'The signatures fall in a short span compared with the writing time',
+    anchoringPostHocClear: 'The signature times and the writing time agree within the tolerance',
     anchoringTotalCheckpoints: 'Total checkpoints in proof',
     anchoringSignedCount: 'Of which signed',
     anchoringValidCount: 'Of which verified',
@@ -276,9 +289,9 @@ export const en: VerifyTranslationKeys = {
     app: 'TypedCode Verify',
     ready: 'Ready',
     verifying: 'Verifying ${current}/${total}',
-    summary: '${passed}/${total} proofs passed',
-    summaryFailed: '${failed} failed',
-    summaryCancelled: '${cancelled} cancelled',
+    summary: '${checked} checked',
+    summaryFailed: '${failed} with a mismatch or an unreadable part',
+    summaryCancelled: '${cancelled} not checked',
   },
 
   charts: {
@@ -307,10 +320,10 @@ export const en: VerifyTranslationKeys = {
     },
     tooltips: {
       screenshotMissing: '❌ ${type} - ${time} [image missing]',
-      screenshotTampered: '⚠️ ${type} - ${time} [possibly tampered]',
+      screenshotTampered: '⚠️ ${type} - ${time} [does not match the record]',
       screenshotVerified: '📷 ${type} - ${time} [verified]',
       humanAttestation: '⭐ Human attestation (Turnstile) - ${time}',
-      externalInput: '⚠️ External paste/drop',
+      externalInput: '📥 External paste/drop',
       internalPaste: '✅ Internal paste (allowed) - ${time}',
       termsAccepted: '📜 Terms accepted - ${time}',
       preExportAttestation: '🔐 Pre-export attestation (Turnstile) - ${time}',
@@ -376,15 +389,12 @@ export const en: VerifyTranslationKeys = {
 
   trust: {
     screenShareOptOut: 'Recorded without screen sharing',
-    summaryVerified: 'Verification successful',
-    summaryPartial: 'Warnings (${count})',
-    summaryFailed: 'Verification failed (${count} errors)',
+    issueUnspecified: 'Something did not pass the checks',
     issueMetadataInvalid: 'Metadata verification failed',
     issueChainInvalid: 'Hash chain verification failed',
-    issueScreenshotsTampered: '${count} screenshots possibly tampered',
-    issueScreenshotsMissing: '${count} screenshots missing',
-    issueScreenshotsChainOnly:
-      '${count} screenshot hash(es) in the chain have no manifest entry (may have been stripped)',
+    issueScreenshotsTampered: '${count} image(s) do not match what was recorded while writing',
+    issueScreenshotsMissing: '${count} image(s) listed in the submission are not in it',
+    issueScreenshotsChainOnly: '${count} recorded image(s) are not in the submission',
     issueSubmissionMismatch:
       'Submission mismatch: ${filename} does not match the proof content (+${additions}/-${deletions} lines)',
     issueSubmissionMissing: 'Submission mismatch: ${filename} is not bundled (cannot compare with the proof content)',
@@ -392,12 +402,11 @@ export const en: VerifyTranslationKeys = {
     issueSubmissionUncheckable:
       'Submission mismatch: this proof has no filename or content, so the bundled source cannot be compared',
     issueAnchoringInvalid: 'Signed checkpoints are invalid',
-    issueAnchoringMissing: 'No temporal anchor (signed checkpoints)',
-    issueAnchoringPostHoc: 'Post-hoc batch signing suspected (server span is far shorter than the claimed session)',
-    issueAnchoringSparse:
-      'Anchor density is sparse (signed checkpoints are too few / too late for the claimed session)',
+    issueAnchoringMissing: 'There are no server signatures (checkpoints), so when it was written cannot be confirmed',
+    issueAnchoringPostHoc: 'The signatures fall in a short span compared with the writing time',
+    issueAnchoringSparse: 'The server signatures (checkpoints) are few or far apart for the writing time',
     issueSessionTokenMismatch:
-      'Session start token does not match the signed checkpoint session id (token from another session suspected)',
+      'Session start token does not match the signed checkpoint session id (the token belongs to another session)',
     issueSessionTokenUntrusted: {
       unknownKey:
         "Start time cannot be confirmed: this verifier does not know the session start token key ${keyId} (not content tampering; the verifier's key registry may be outdated — update verify)",
@@ -406,7 +415,7 @@ export const en: VerifyTranslationKeys = {
       fingerprintMismatch:
         'Start time cannot be confirmed: the session start token was issued for another device (the chain root is self-consistent; not content tampering)',
     },
-    issueRootNotAnchored: 'Chain root is not server-anchored (start time unfixed; offline forgery possible)',
+    issueRootNotAnchored: 'The start time cannot be confirmed with a server signature',
     issueRootUntrustedKeyEnvironment:
       'The session start token is signed by the ${environment} key ${keyId}, so it does not count as evidence of the start time (not content tampering; this verifier does not trust ${environment} keys)',
     issueAnchoringUntrustedKeyEnvironment:
@@ -692,7 +701,7 @@ export const en: VerifyTranslationKeys = {
     signals: 'signals',
     modeLabel: 'Mode',
     modeSelfAsserted: 'Self-asserted label — never used for assurance derivation',
-    integrityHint: 'Has the record been tampered with — cryptographic verification (deterministic)',
+    integrityHint: 'Was the record changed afterwards — cryptographic verification (deterministic)',
     integrityPartialHint:
       'Verified in fast mode: no tampering was found, but the PoSW recompute was skipped (the declared PoSW values are consistent with the proof; whether the number of iterations set by the spec was actually performed is unverified). Re-verify in full mode',
     notEvaluated: 'Not evaluated',
@@ -713,7 +722,7 @@ export const en: VerifyTranslationKeys = {
     noSignals: 'No analysis signals',
     reviewPriority: 'Review priority',
     evidence: 'Evidence',
-    score: 'Anomaly',
+    score: 'Strength',
     confidence: 'Confidence',
     analyzers: 'Analyzers',
     unavailable: 'Analysis unavailable',
@@ -764,51 +773,51 @@ export const en: VerifyTranslationKeys = {
 
   pattern: {
     summary: {
-      human: 'Typing pattern shows human-like characteristics',
-      suspicious: 'Possible automated or fraudulent input detected',
+      human: 'Nothing stands out in the typing intervals',
+      suspicious: 'Uneven patterns continue, such as keystrokes at a constant interval',
       uncertain: 'Some patterns are unclear',
       insufficientData: 'Insufficient data for analysis',
     },
     insufficient: 'Insufficient data',
     dwellConsistency: {
       normal: 'Key press duration variation is within natural range',
-      tooConsistent: 'Key press duration is unnaturally consistent - possible automation',
+      tooConsistent: 'Key press duration varies very little',
       highVariation: 'High variation in key press duration',
     },
     flightTime: {
-      normal: 'Inter-key timing shows human-like distribution',
-      tooUniform: 'Inter-key timing is too uniform - mechanical pattern',
+      normal: 'Nothing stands out in the inter-key timing',
+      tooUniform: 'Inter-key timing varies very little',
       unusual: 'Unusual inter-key timing distribution',
     },
     rhythm: {
       normal: 'Natural variation in typing rhythm',
-      tooConsistent: 'Typing rhythm is unnaturally consistent',
-      periodic: 'Periodic pattern detected - possible automation',
+      tooConsistent: 'Typing rhythm varies very little',
+      periodic: 'Keystrokes continue at a constant interval',
       highVariation: 'High variation in typing rhythm',
     },
     speed: {
       normal: 'Natural variation in typing speed',
-      tooConsistent: 'Typing speed is unnaturally consistent',
+      tooConsistent: 'Typing speed varies very little',
       highVariation: 'High variation in typing speed',
     },
     pause: {
       normal: 'Natural pause pattern',
-      noPauses: 'No pauses during extended typing - unnatural',
+      noPauses: 'Typing continues for a long time without pauses',
       tooMany: 'Too many pauses',
     },
     burst: {
       normal: 'Natural continuous typing pattern',
-      tooUniform: 'Burst lengths are unnaturally uniform',
+      tooUniform: 'Burst lengths vary very little',
       tooLong: 'Very long continuous typing without pauses',
     },
     error: {
       normal: 'Moderate error correction pattern',
-      noCorrections: 'Almost no error corrections - unnatural',
+      noCorrections: 'There are almost no corrections',
       tooMany: 'Too many error corrections',
     },
     charTiming: {
       normal: 'Natural timing variation based on key position',
-      tooUniform: 'All keys have uniform timing - unnatural',
+      tooUniform: 'All keys are held for about the same time',
     },
   },
 
@@ -837,7 +846,7 @@ export const en: VerifyTranslationKeys = {
     classInvalidPackage: 'The class package (.tcclass) cannot be read: it is broken or not a class package',
     classPackageNewerFormat:
       'This class package (.tcclass) uses a newer format than this verifier supports. Use an up-to-date verifier.',
-    examInvalidPackage: 'Invalid problem package (.tcexam)',
+    examInvalidPackage: 'The problem package (.tcexam) cannot be read: it is broken or not a problem package',
     examPackageNewerFormat:
       'This problem package uses a newer format than this verifier supports. Use an up-to-date verifier.',
     examPackageUnsupportedFormat:

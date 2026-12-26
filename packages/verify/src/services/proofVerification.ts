@@ -165,14 +165,36 @@ export async function runProofVerification(
   proof: ProofFile,
   options: RunProofVerificationOptions = {}
 ): Promise<VerificationResultData> {
-  return resultDataOf(proof, await verifyProofWithDetail(proof, verifierOptions(options)), options);
+  return verifyToResultData(proof, options, (verifyOptions) => verifyProofWithDetail(proof, verifyOptions));
 }
 
 /**
- * verifier に渡す検証の options (`verifyProofWithDetail` と、提出物の proof 1 件の `verifySubmissionFileWithDetail` に共通)。
- * Worker が提出物の proof を検証するときも、これで proof 1 件と同じ入力にする (#1264)
+ * verifier を呼んで、結果を UI 型に写す。proof 1 件の検証 (`runProofVerification`) と、提出物の proof 1 件の検証
+ * (Worker の `verifySubmissionFileWithDetail`。#1264) が同じこれを通る。
+ *
+ * 進捗は、連結の検査を**通った**イベント 1 件ごとに来る。shared が止まった位置 (`errorAt`) を返すのは legacy だけなので、
+ * 数えた件数から `chainBrokenAt` を出す (判定ではなく位置だけ。#1441)。
  */
-export function verifierOptions(options: RunProofVerificationOptions): VerifyOptions {
+export async function verifyToResultData(
+  proof: ProofFile,
+  options: RunProofVerificationOptions,
+  verify: (verifyOptions: VerifyOptions) => Promise<Pick<ProofWithDetail, 'spec' | 'events'>>
+): Promise<VerificationResultData> {
+  let passedEvents = 0;
+  const detail = await verify(
+    verifierOptions({
+      ...options,
+      onChainProgress: (current, total) => {
+        passedEvents = current;
+        options.onChainProgress?.(current, total);
+      },
+    })
+  );
+  return resultDataOf(proof, detail, options, passedEvents);
+}
+
+/** verifier に渡す検証の options (`verifyProofWithDetail` と、提出物の proof 1 件の `verifySubmissionFileWithDetail` に共通) */
+function verifierOptions(options: RunProofVerificationOptions): VerifyOptions {
   const mode: VerificationMode = options.mode ?? 'full';
   return {
     // verifier の mode は `full` / `fast` だけ (`audit` は shared の中でも `full` と同じ)。表示の `verificationMode` は Web の値のまま
@@ -186,14 +208,23 @@ export function verifierOptions(options: RunProofVerificationOptions): VerifyOpt
   };
 }
 
-/**
- * verifier の結果 (shared の結果と表示用の events) を UI 型の結果に写す。proof 1 件の検証 (`runProofVerification`) と
- * 提出物の proof 1 件の検証 (Worker の `verifySubmissionFileWithDetail`。#1264) が同じこれを通る
- */
-export async function resultDataOf(
+/** 連結の検査が止まったイベントの番号。全部のイベントを通ってから落ちた検査 (言語の記録など) には、止まった位置が無い */
+function chainBrokenAt(
+  result: { chainFailure?: string; errorAt?: number },
+  passedEvents: number,
+  totalEvents: number
+): number | undefined {
+  if (result.chainFailure === undefined) return undefined;
+  if (result.errorAt !== undefined) return result.errorAt;
+  return passedEvents < totalEvents ? passedEvents : undefined;
+}
+
+/** verifier の結果 (shared の結果と表示用の events) を UI 型の結果に写す */
+async function resultDataOf(
   proof: ProofFile,
   detail: Pick<ProofWithDetail, 'spec' | 'events'>,
-  options: RunProofVerificationOptions = {}
+  options: RunProofVerificationOptions,
+  passedEvents: number
 ): Promise<VerificationResultData> {
   const mode: VerificationMode = options.mode ?? 'full';
   const sharedProof = proof as unknown as SharedProofFile;
@@ -284,6 +315,7 @@ export async function resultDataOf(
     isPureTyping: result.isPureTyping,
     message: result.errorMessage,
     errorAt: result.errorAt,
+    chainBrokenAt: chainBrokenAt(result, passedEvents, totalEvents),
     totalEvents,
     poswStats: evaluated ? calculatePoSWStats(events) : undefined,
     verificationMode: mode,

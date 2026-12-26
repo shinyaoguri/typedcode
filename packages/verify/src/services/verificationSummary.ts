@@ -1,10 +1,10 @@
 /**
- * 複数 proof の検証結果の集約 (#282)。ステータスバーの `N/M passed` と data-proof-* の元になる純関数。
+ * 複数 proof の検証結果の集約 (#282)。ステータスバーの件数の文と data-proof-* の元になる純関数。
  *
  * 入力は `VerificationController` がタブに流した `status` だけを見る。検証結果 (`verificationResult`) から
  * 導出し直さない: Sidebar / TabBar と食い違う余地ができるのと、検証キューに載らない読めない
  * `*_proof.json` (#292。`status: 'error'` のタブ) が抜け落ちるため。
- * `passed` は CLI の summary の `valid` と同じ軸で、警告は passed に数える (error だけが failed)。
+ * `passed` は CLI の summary の `valid` と同じ軸で、note と警告は passed に数える (error だけが failed)。
  * `cancelled` (利用者が検証を止めた = 未検証。#331) は passed にも failed にも入れず別に数え、`done` の判定では
  * 「済み」に入れる (入れないとステータスバーが検証中のまま止まる)。
  */
@@ -13,7 +13,7 @@ import type { VerifyTabState } from '../types.js';
 export interface VerificationSummary {
   /** proof のタブの数 (plaintext・画像は含まない)。 */
   total: number;
-  /** status が success / warning の数。 */
+  /** status が success / noted / warning の数。 */
   passed: number;
   /** status が error の数。 */
   failed: number;
@@ -41,6 +41,7 @@ export function summarizeVerification(
     summary.total++;
     switch (tab.status) {
       case 'success':
+      case 'noted':
       case 'warning':
         summary.passed++;
         break;

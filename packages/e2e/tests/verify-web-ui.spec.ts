@@ -149,7 +149,7 @@ test.describe('検証のキャンセル (#331)', () => {
     expect(proofs, JSON.stringify(settled)).toHaveLength(3);
     expect(proofs.find((s) => s.filename === target)?.status, JSON.stringify(settled)).toBe('cancelled');
     for (const other of proofs.filter((s) => s.filename !== target)) {
-      expect(['success', 'warning'], JSON.stringify(settled)).toContain(other.status);
+      expect(['success', 'noted', 'warning'], JSON.stringify(settled)).toContain(other.status);
     }
     // キャンセルした proof は判定を出していない (判定の data-* が付かない)。
     expect(await page.locator(`#tabbar .tab[data-filename="${target}"]`).getAttribute('data-status')).toBe('cancelled');
@@ -162,7 +162,7 @@ test.describe('検証のキャンセル (#331)', () => {
     // 再検証で待ちに戻し、済みになる。
     await web.retryVerification();
     const retried = await web.waitSettled(3, 240_000);
-    expect(['success', 'warning'], JSON.stringify(retried)).toContain(
+    expect(['success', 'noted', 'warning'], JSON.stringify(retried)).toContain(
       retried.find((s) => s.filename === target)?.status
     );
     await expect.poll(() => web.proofSummary()).toEqual({ total: 3, passed: 3, failed: 0 });

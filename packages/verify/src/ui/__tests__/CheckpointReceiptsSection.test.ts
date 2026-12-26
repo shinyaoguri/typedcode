@@ -193,7 +193,8 @@ describe('the receipts in the result panel (#1147)', () => {
     eventCount: 10,
     typingTime: '1s',
     typingSpeed: '1',
-    trustResult: { level: 'verified', summary: 'summary', issues: [] },
+    trustResult: { level: 'verified', issues: [] },
+    headline: { finding: 'intact' },
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
   });
 

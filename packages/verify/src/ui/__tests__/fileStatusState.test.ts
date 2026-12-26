@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 describe('Sidebar file item state contract', () => {
-  it.each<FileStatus>(['pending', 'verifying', 'success', 'warning', 'error', 'cancelled'])(
+  it.each<FileStatus>(['pending', 'verifying', 'success', 'noted', 'warning', 'error', 'cancelled'])(
     'exposes status %s and the filename as data attributes',
     (status) => {
       const sidebar = new Sidebar({ onFileSelect: () => {}, onAddFile: () => {} });
@@ -52,10 +52,42 @@ describe('Sidebar file item state contract', () => {
 
     expect(fileItem()?.dataset.status).toBe('warning');
   });
+
+  const mark = () => fileItem()!.querySelector('.file-item-status')!;
+
+  it.each([
+    ['a text file', { isProof: false }],
+    ['an image', { isProof: false, isImage: true }],
+  ])('puts no mark on %s that was only loaded, because nothing about it was verified', (_label, kind) => {
+    const sidebar = new Sidebar({ onFileSelect: () => {}, onAddFile: () => {} });
+    sidebar.addFile({ id: ID, filename: 'README.md', status: 'success', ...kind });
+
+    expect(fileItem()?.dataset.status).toBe('success');
+    expect(mark().innerHTML).toBe('');
+    expect(mark().classList.contains('success')).toBe(false);
+  });
+
+  it('marks a text file again once it stops matching the record', () => {
+    const sidebar = new Sidebar({ onFileSelect: () => {}, onAddFile: () => {} });
+    sidebar.addFile({ id: ID, filename: 'main.c', status: 'success', isProof: false });
+
+    sidebar.updateFileStatus(ID, 'warning');
+
+    expect(mark().classList.contains('warning')).toBe(true);
+    expect(mark().querySelector('i')).not.toBeNull();
+  });
+
+  it('keeps the mark of a verified proof', () => {
+    const sidebar = new Sidebar({ onFileSelect: () => {}, onAddFile: () => {} });
+    sidebar.addFile({ id: ID, filename: FILENAME, status: 'success' });
+
+    expect(mark().classList.contains('success')).toBe(true);
+    expect(mark().querySelector('i')).not.toBeNull();
+  });
 });
 
 describe('TabBar tab state contract', () => {
-  it.each<FileStatus>(['pending', 'verifying', 'success', 'warning', 'error', 'cancelled'])(
+  it.each<FileStatus>(['pending', 'verifying', 'success', 'noted', 'warning', 'error', 'cancelled'])(
     'exposes status %s and the filename as data attributes',
     (status) => {
       const tabBar = new TabBar({ onTabSelect: () => {}, onTabClose: () => {} });
@@ -73,6 +105,17 @@ describe('TabBar tab state contract', () => {
     tabBar.updateTabStatus(ID, 'error');
 
     expect(tab()?.dataset.status).toBe('error');
+  });
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('shows the success dot of a tab only when it holds a proof (isProof=%s)', (isProof, marked) => {
+    const tabBar = new TabBar({ onTabSelect: () => {}, onTabClose: () => {} });
+    tabBar.addTab({ id: ID, filename: FILENAME, status: 'success', isProof });
+
+    expect(tab()?.dataset.status).toBe('success');
+    expect(tab()!.querySelector('.tab-status')!.classList.contains('success')).toBe(marked);
   });
 });
 
@@ -125,8 +168,9 @@ function healthyResult(overrides: Partial<VerificationResultData> = {}): Verific
 describe('VerificationController as the single source of file status', () => {
   const cases: Array<[FileStatus, Partial<VerificationResultData>]> = [
     ['success', {}],
-    ['warning', { poswMode: 'skipped' }],
-    ['warning', { isPureTyping: false }],
+    ['noted', { poswMode: 'skipped' }],
+    ['noted', { isPureTyping: false }],
+    ['warning', { signedCheckpointAnchored: false }],
     ['error', { valid: false, chainValid: false }],
     // #995: 対応していない版は、新しい版も古い版も error (TrustCalculator と同じ軸)
     [
@@ -158,6 +202,15 @@ describe('VerificationController as the single source of file status', () => {
 
     expect(fileItem()?.dataset.status).toBe('verifying');
     expect(tab()?.dataset.status).toBe('verifying');
+  });
+
+  it('keeps a noted tab noted when a late progress message arrives', () => {
+    const { controller } = wire();
+    controller.handleComplete(ID, healthyResult({ isPureTyping: false }));
+
+    controller.handleProgress(ID, 60);
+
+    expect(fileItem()?.dataset.status).toBe('noted');
   });
 
   it('puts the same cancelled status on the tab state, the file item and the tab when verification is cancelled', () => {

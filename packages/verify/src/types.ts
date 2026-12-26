@@ -68,11 +68,11 @@ export interface IntegratedTimelineCache {
 // 検証ページ マルチタブ対応の型定義
 // ============================================================================
 
-/** 検証ステータス */
 /**
- * 検証状態。`cancelled` = 利用者が検証をキャンセルした (未検証。判定ではないので error と区別する。#331)
+ * 検証状態。`noted` = 合わない所は無いが、確かめていないことがある (#1441。緑にも警告の色にもしない)。
+ * `cancelled` = 利用者が検証をキャンセルした (未検証。判定ではないので error と区別する。#331)
  */
-export type VerificationStatus = 'pending' | 'verifying' | 'success' | 'warning' | 'error' | 'cancelled';
+export type VerificationStatus = 'pending' | 'verifying' | 'success' | 'noted' | 'warning' | 'error' | 'cancelled';
 
 /** 検証モード */
 export type VerificationMode = 'fast' | 'audit' | 'full';
@@ -127,6 +127,11 @@ export interface VerificationResultData {
   isPureTyping: boolean;
   message?: string;
   errorAt?: number;
+  /**
+   * イベントの連結の検査が止まったイベントの番号 (0 始まり)。その前までは連結を確かめてあり、ここから後は確かめられない (#1441)。
+   * 連結が通っていて別の検査 (最後のハッシュ・本文の再生・チェックポイント) が落ちた proof には付かない
+   */
+  chainBrokenAt?: number;
   // チェーン検証エラーの詳細
   expectedHash?: string;
   computedHash?: string;
@@ -550,7 +555,7 @@ export interface VerifyScreenshot {
   imageBlob: Blob | null; // 画像データ
   verified: boolean; // ハッシュ検証結果
   missing?: boolean; // 画像ファイルが欠損しているか
-  tampered?: boolean; // ハッシュ不一致（ファイルは存在するが改竄の可能性）
+  tampered?: boolean; // ハッシュ不一致（ファイルは存在するが、書いたときの記録と合わない）
   displayInfo: DisplayInfo;
   fileSizeBytes: number;
 }
@@ -599,8 +604,19 @@ export interface IntegratedChartCache {
 // 信頼度表示用の型定義
 // ============================================================================
 
-/** 信頼度レベル（3段階） */
-export type TrustLevel = 'verified' | 'partial' | 'failed';
+/**
+ * 信頼度レベル。いちばん重い issue で決まる: `failed` = error あり、`partial` = warning あり、`noted` = note だけ、
+ * `verified` = issue なし
+ */
+export type TrustLevel = 'verified' | 'noted' | 'partial' | 'failed';
+
+/**
+ * issue の重さ (#1441)。
+ * - `error`: 検査が落ちた (または検査できなかった)
+ * - `warning`: 証拠があるのに合わない・足りない
+ * - `note`: 証拠が無い、確かめていない、または入力の仕方の事実。疑いの色にしない
+ */
+export type TrustIssueSeverity = 'error' | 'warning' | 'note';
 
 /** 信頼度に影響する問題のコンポーネント */
 export type TrustIssueComponent =
@@ -617,14 +633,14 @@ export type TrustIssueComponent =
 /** 信頼度に影響する問題 */
 export interface TrustIssue {
   component: TrustIssueComponent;
-  severity: 'error' | 'warning';
+  severity: TrustIssueSeverity;
   message: string;
 }
 
 /** 信頼度計算結果 */
 export interface TrustResult {
   level: TrustLevel;
-  summary: string;
+  /** 重い順 (error → warning → note) */
   issues: TrustIssue[];
 }
 

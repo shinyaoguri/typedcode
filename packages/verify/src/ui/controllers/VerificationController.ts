@@ -9,9 +9,7 @@ import type { StatusBarUI } from '../StatusBarUI';
 import type { ResultPanel } from '../ResultPanel';
 import type { TabController } from './TabController';
 import type { ProgressDetails, VerificationResultData } from '../../types';
-import { readableEvents } from '../../services/proofEvents';
-import { summarizeTabScreenshots } from '../../services/screenshotSummary';
-import { isOverallValid } from '../../services/proofVerification';
+import { calculateTabTrust, statusOfTrust } from '../../services/tabTrust';
 
 export interface VerificationControllerDependencies {
   tabManager: VerifyTabManager;
@@ -39,6 +37,7 @@ export class VerificationController {
     // 既に完了・キャンセルしたタブへの進捗更新はスキップ（遅延メッセージ対策）
     if (
       tabState?.status === 'success' ||
+      tabState?.status === 'noted' ||
       tabState?.status === 'warning' ||
       tabState?.status === 'error' ||
       tabState?.status === 'cancelled'
@@ -69,69 +68,14 @@ export class VerificationController {
   }
 
   /**
-   * 検証結果とタブの状態からタブの status を決める (error > warning > success)。
+   * 検証結果とタブの状態からタブの status を決める (error > warning > noted > success)。
    * 検証完了時 (`handleComplete`) と、提出物の照合結果が後から変わったとき (`recomputeStatus`) の両方が通る。
+   *
+   * 条件はここに書かない。結果パネルと同じ信頼度 (`calculateTabTrust`) から写すだけにして、一覧の印と開いた結果を
+   * 食い違わせない (#146 / #214 / #1441)。
    */
   private deriveStatus(id: string, result: VerificationResultData): FileStatus {
-    // 現在のタブ状態を取得（提出物の照合結果を確認するため）
-    const currentTabState = this.deps.tabManager.getTab(id);
-    // 提出物 (同梱ソースと proof.content) の照合 (#293)。重さは shared の `submissionSeverity` の結論で、
-    // verify-cli の exit code と同じ軸: 不一致・対応の曖昧さ = error / ソース欠落 = warning。
-    // proof 自体は改ざんされていないので、整合性 (assurance) は落とさず status だけに効かせる。
-    const submission = currentTabState?.associatedSourceMismatch;
-    const submissionFailed = submission?.severity === 'error';
-    const hasSourceMismatch = submission?.severity === 'warning';
-
-    // スクリーンショット検証 (#146): enqueue 時に tabState へ保持済みの per-image 判定を集計。
-    // TrustCalculator (改竄 = error) / deriveAssurance (integrity failed) と同じ軸を見る —
-    // ここだけ見ないとサイドバー/タブの緑と開いた結果バッジが食い違い、緑の流し見で
-    // 改竄提出が素通りする (verify/AGENTS.md「両者を揃えて変更すること」)。
-    const events = readableEvents(currentTabState?.proofData);
-    const screenshotSummary = summarizeTabScreenshots({ screenshots: currentTabState?.screenshots, events });
-    const screenshotsTampered = screenshotSummary?.tampered ?? 0;
-    const screenshotsMissing = screenshotSummary?.missing ?? 0;
-    // 剥ぎ取り疑い (#213): チェーンに記録があるのに manifest に entry が無い。
-    // CLI の warning と同じ軸なので、ここを見ないとタブだけ緑になる。
-    const screenshotsChainOnly = screenshotSummary?.chainOnly ?? 0;
-    // 画面共有オプトアウト (TrustCalculator と同じく warning 軸)
-    const hasScreenShareOptOut = events.some((e: { type: string }) => e.type === 'screenShareOptOut');
-
-    // ステータス判定: エラー > 警告 > 成功。
-    // - error: shared の総合判定 (`isOverallValid`) が false — チェーン/メタデータ破綻、署名 cp が
-    //          あるのに無効、セッショントークンの sessionId 不一致 (spec §6.3)、package 提供下で
-    //          exam 束縛失敗 (spec §6.4)、スクショ改竄 (#146)、対応していない版・仕様 (#995)。**verify-cli の valid と同じ合成**。
-    // - warning: 非ピュアタイピング / ソース不一致 / 時刻アンカー無し (偽造不能要素が無い) /
-    //            post-hoc 一括署名疑い / anchoring 密度が疎 (ADR-0016) / exam だが問題パッケージ未検証 (真正性未確認) /
-    //            スクショ欠損 / 剥ぎ取り疑い (#213) / 画面共有オプトアウト (#146) /
-    //            PoSW 未再計算 = fast モード (#214)
-    const examPresentButUnverified = !!result.exam?.present && !result.exam.packageProvided;
-    // #214: fast モードは PoSW を再計算していない。TrustCalculator の warning と同じ軸に揃える —
-    // ここを見ないと「タブは緑なのに信頼バッジは警告」になり、fast のまま流した提出物が全件緑で
-    // 素通りする (verify/AGENTS.md「両者を揃えて変更すること」)。
-    const poswSkipped = result.poswMode === 'skipped';
-    // ADR-0017: root 未アンカー (serverNonce トークン無し) は警告。exam は独自束縛のため対象外。
-    const rootNotAnchored = !result.rootAnchored && !result.exam?.present;
-    let status: FileStatus;
-    if (submissionFailed || !isOverallValid(result, { screenshotsTampered })) {
-      status = 'error';
-    } else if (
-      !result.isPureTyping ||
-      hasSourceMismatch ||
-      !result.signedCheckpointAnchored ||
-      result.signedCheckpointTemporal?.postHocSuspected ||
-      result.signedCheckpointDensity?.sparse ||
-      rootNotAnchored ||
-      examPresentButUnverified ||
-      screenshotsMissing > 0 ||
-      screenshotsChainOnly > 0 ||
-      hasScreenShareOptOut ||
-      poswSkipped
-    ) {
-      status = 'warning';
-    } else {
-      status = 'success';
-    }
-    return status;
+    return statusOfTrust(calculateTabTrust(this.deps.tabManager.getTab(id) ?? undefined, result));
   }
 
   /**

@@ -103,12 +103,12 @@ const SHOTS = [
   { file: '02-editor.png', caption: 'エディタ (通常モード): 打ち終えた状態 (時計とハッシュは隠している)' },
   {
     file: '03-verify-result.png',
-    caption: '検証 Web: export した ZIP の検証結果 (fast モードなので整合性は partial 表示)',
+    caption: '検証 Web: export した ZIP の検証結果 (整合性・時刻の文と、灰色の「画面共有なし」の項目)',
   },
   {
     file: '04-verify-summary.png',
     caption:
-      '検証 Web: 正常な proof と改ざんした proof の ZIP を同時に読んだときのステータスバーの集約 (N/M と失敗件数)',
+      '検証 Web: 正常な proof と改ざんした proof の ZIP を同時に読んだときのステータスバーの集約 (確認した件数と、合わない所のある件数)',
   },
   {
     file: '05-main-menu.png',

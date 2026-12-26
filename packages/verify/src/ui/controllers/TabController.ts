@@ -17,12 +17,13 @@ import { DeferredChartPanels, type ChartPanelName } from '../../charts/DeferredC
 import type { VerificationQueue } from '../../state/VerificationQueue';
 import type { VerifyTabState, ProgressDetails, VerifyScreenshot } from '../../types';
 import { buildResultData, calculateChartStats } from '../../services/ResultDataService';
-import { TrustCalculator } from '../../services/TrustCalculator';
+import { calculateTabTrust } from '../../services/tabTrust';
+import { integrityHeadline } from '../../services/verdictHeadline';
 import { readableContent, readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { openReplay } from '@typedcode/verifier/replay';
-import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
+import { summarizeProcess, type StoredEvent } from '@typedcode/shared';
 
 export interface TabControllerDependencies {
   tabManager: VerifyTabManager;
@@ -95,6 +96,7 @@ export class TabController {
         filename: tabState.filename,
         status: tabState.status,
         progress: tabState.progress,
+        isProof: !tabState.isPlaintext && !tabState.isImage,
       });
     }
 
@@ -308,37 +310,28 @@ export class TabController {
 
     const events = readableEvents(tabState.proofData);
 
-    // スクリーンショット検証サマリー (#213): 剥ぎ取り軸 (chainOnly) を含む。
+    // スクリーンショット検証サマリー (#213): 記録だけがある枚数 (chainOnly) を含む。
     // undefined = 未検査 (proof.json 単体投入)。判定は shared に委譲する。
     const screenshotSummary = summarizeTabScreenshots({ screenshots: tabState.screenshots, events });
 
-    // ソースファイル不一致情報を準備（proofファイルに関連付けられたソースファイルの不一致）
-    const contentMismatches = tabState.associatedSourceMismatch ? [tabState.associatedSourceMismatch] : undefined;
-
-    // 画面共有オプトアウトイベントの検出
-    const hasScreenShareOptOut = events.some((e: { type: string }) => e.type === 'screenShareOptOut');
-
-    // 信頼度を計算
-    const trustResult = TrustCalculator.calculate(tabState.verificationResult, screenshotSummary, contentMismatches, {
-      hasScreenShareOptOut,
-    });
+    // 信頼度 (サイドバー・タブの status と同じ関数)
+    const trustResult = calculateTabTrust(tabState, tabState.verificationResult);
 
     console.log('[TabController] Trust result:', trustResult);
 
     const resultData = buildResultData(tabState);
-    if (!resultData) return;
+    const vr = tabState.verificationResult;
+    if (!resultData || !vr) return;
 
     // 三層保証語彙 (ADR-0020): 実証拠のみから導出 (自己申告 mode は使わない)。
-    // スクショ改竄数を持つのはここだけなので導出はこの層で行う。写像は verify-cli と揃えた
+    // 画像の不一致の枚数を持つのはここだけなので導出はこの層で行う。写像は verify-cli と揃えた
     // buildAssuranceInput、導出は shared の deriveAssurance (verify 側で再実装しない)。
-    const vr = tabState.verificationResult;
-    const assurance: AssuranceResult | undefined = vr
-      ? // undefined = 未検査 (proof.json 単体)。CLI も同じく undefined を渡すので integrity に影響しない。
-        deriveAssuranceForResult(vr, { screenshotsTampered: screenshotSummary?.tampered })
-      : undefined;
+    // undefined = 未検査 (proof.json 単体)。CLI も同じく undefined を渡すので integrity に影響しない。
+    const screenshotsTampered = screenshotSummary?.tampered;
+    const assurance = deriveAssuranceForResult(vr, { screenshotsTampered });
+    const headline = integrityHeadline(assurance.integrity, { ...vr, screenshotsTampered });
 
-    // trustResult を追加してレンダリング
-    this.deps.resultPanel.render({ ...resultData, trustResult, assurance });
+    this.deps.resultPanel.render({ ...resultData, trustResult, assurance, headline });
 
     // スクリーンショット検証結果を表示。未検査 (undefined) もその旨を出す —
     // 「0 枚のセッション」と「検査していない」の混同は overclaim (CLI と同じ扱い #213)。
@@ -347,7 +340,7 @@ export class TabController {
     // 整合性 (shared の integrityValid) が通っていない proof では出さない (改ざん proof の値で監視を語らない。
     // CLI の verify.ts と同じ条件。metadata / chain だけでは token・署名 cp の失敗を見落とす)
     this.deps.resultPanel.updateMonitoringEvidence(
-      vr?.integrityValid === true ? summarizeTabMonitoring({ screenshots: tabState.screenshots, events }) : null
+      vr.integrityValid === true ? summarizeTabMonitoring({ screenshots: tabState.screenshots, events }) : null
     );
 
     // Render charts (読めるイベントの無い答案では区画ごと隠す。#1098)

@@ -10,7 +10,7 @@
 | `ui/controllers/` | `VerificationController`, `TabController` (描き直しの判断に使う「最後に描いたタブとその状態」もここだけが持つ。#1345), `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (表示しているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `pointSeries` (統合グラフの点の系列の定義の一覧。種類ごとの高さ・色・形。#1353), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |
-| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events と本文を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `folderSubmission` (開いたフォルダに直接あるファイルの材料と、最後に付けた照合。#1281), `submissionScreenshots` (verifier の画像の照合を表示の形に写す), `screenshotImageUrl` (画像の表示用の URL を作る・解放する。#1284), `classMaterials` (授業の配布物の原本 `.tcclass` の読み込みと、照合のカードを出すかの決め方。照合は shared の `checkClassAttachments`。#1258) |
+| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events と本文を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `tabTrust` (タブの材料から信頼度を求め、status に写す。結果パネルと一覧の両方が通る), `verdictHeadline` (最上部の整合性の文と時刻の文の選び方。#1441), `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `folderSubmission` (開いたフォルダに直接あるファイルの材料と、最後に付けた照合。#1281), `submissionScreenshots` (verifier の画像の照合を表示の形に写す), `screenshotImageUrl` (画像の表示用の URL を作る・解放する。#1284), `classMaterials` (授業の配布物の原本 `.tcclass` の読み込みと、照合のカードを出すかの決め方。照合は shared の `checkClassAttachments`。#1258) |
 | `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ)、`verificationWorkerCore.ts` (メッセージ 1 件ごとの処理: 提出物の読み込み・proof の検証・提出物を手放す。検証は `services/proofVerification` と verifier へ) |
 
 ## データフロー
@@ -36,17 +36,17 @@ File Selection (drag&drop / FSA API)
   └─ それ以外のファイル (平文) → FileProcessor → FileController
   → VerificationQueue (イベント数の少ない順。Worker が持つ提出物の proof は位置で指し、持たなければ proof を送る)
   → workers/verificationWorker.ts → verificationWorkerCore (verify)
-     ├─ 提出物を持つ: verifySubmissionFileWithDetail → services/proofVerification.resultDataOf
+     ├─ 提出物を持つ: verifySubmissionFileWithDetail → services/proofVerification.verifyToResultData
      └─ 持たない (フォルダの proof・Worker を作り直した後): services/proofVerification.runProofVerification
-        (@typedcode/verifier の verifyProofWithDetail → resultDataOf)
+        (@typedcode/verifier の verifyProofWithDetail → verifyToResultData)
      どちらも中身は shared の verifyProofBySpec (不変条件 15。仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
      署名済み cp / sessionStartToken 突合・問題パッケージの束縛の合成は**すべて shared**。対応していない版は検査しない。
      問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@2 に分けて読み、検証せずに渡す)
      ├─ services/specResult (shared の projectSpecResult) で既存の結果の形に写す = verify-cli と同じ判定
      │  (#218: package を渡したのに exam ブロックが無い proof は、黙って無視せず束縛の失敗にする)
      └─ runAnalysis (ADR-0009。advisory のみ・valid に不反映・失敗しても検証結果を落とさない)
-  → VerificationController.handleComplete (タブ status を決める唯一の場所。同梱ソースと画像の照合をここで合流させる)
-  → TabController.renderResult (TrustCalculator / deriveAssurance)
+  → VerificationController.handleComplete (タブ status を決める唯一の場所。services/tabTrust の結果から写す。同梱ソースと画像の照合をここで合流させる)
+  → TabController.renderResult (tabTrust → TrustCalculator / deriveAssurance → verdictHeadline)
   → ResultPanel + charts (選択中のパネルだけを描き、非表示のパネルはタブを表示したときに描く = charts/DeferredChartPanels。#1073 / #1077)
 ```
 

@@ -84,13 +84,21 @@ describe('buildAssuranceStripHtml', () => {
   });
 
   // #214: fast モードの整合性は proven ではない。緑の「証明済み」で出すと overclaim になる。
-  it('renders the integrity chip as a warning (not success) when PoSW was not recomputed', () => {
+  it('renders the integrity chip in the neutral colour (not success) when PoSW was not recomputed', () => {
     const html = buildAssuranceStripHtml({ ...assurance(), integrity: 'partial' }, 'casual');
 
-    // temporal は anchored (success) のままなので、この warning チップは整合性のもの。
-    expect(html).toContain('assurance-chip warning');
+    expect(html).toContain('assurance-chip neutral" data-axis="integrity"');
     // i18n 未登録キーが漏れていないこと (t() は未登録キーをそのまま返す)。
     expect(html).not.toContain('assurance.integrityPartial');
+  });
+
+  it.each([
+    ['unanchored', 'neutral'],
+    ['partial', 'warning'],
+  ] as const)('draws a temporal level of %s in the %s colour', (temporal, colour) => {
+    const html = buildAssuranceStripHtml({ ...assurance(), temporal });
+
+    expect(html).toContain(`assurance-chip ${colour}" data-axis="temporal"`);
   });
 });
 
@@ -116,6 +124,13 @@ describe('buildScreenshotVerificationHtml', () => {
 
     expect(html).not.toBeNull();
     expect(html).toContain('warning');
+  });
+
+  it.each([
+    ['missing', summary({ total: 2, verified: 1, missing: 1 }), 'warning'],
+    ['different from the record', summary({ total: 2, verified: 1, tampered: 1 }), 'error'],
+  ])('colours images that are %s like the issue of the same finding', (_label, input, colour) => {
+    expect(buildScreenshotVerificationHtml(input)).toContain(`<span class="${colour}">`);
   });
 
   it('states that screenshots were not checked instead of hiding the row', () => {
@@ -210,8 +225,8 @@ describe('examBindingCardStatus', () => {
     binding: b,
   });
 
-  it('warns (not success) when no package is provided and the root binds', () => {
-    expect(examBindingCardStatus(eb(true))).toBe('warning');
+  it('is neither a success nor a warning when no package is provided and the root binds', () => {
+    expect(examBindingCardStatus(eb(true))).toBe('pending');
   });
 
   it('errors when no package is provided and the root does not bind', () => {
@@ -320,10 +335,11 @@ describe('buildMonitoringEvidenceHtml (#722)', () => {
     expect(buildMonitoringEvidenceHtml(null)).toBeNull();
   });
 
-  it('shows a refused share as a warning and says that it is display only', () => {
+  it('shows a refused share without the warning colour and says that it is display only', () => {
     const html = buildMonitoringEvidenceHtml(evidence({}, { optOuts: 1 }));
 
     expect(html).toContain(escapeHtml(t('result.monitoringShareOptedOut')));
+    expect(html).not.toContain('class="warning"');
     expect(html).toContain(escapeHtml(t('result.monitoringNote')));
   });
 

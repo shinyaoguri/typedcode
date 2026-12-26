@@ -212,6 +212,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | ファイル | 検証内容 |
 |---|---|
 | verify-web-parity.spec.ts | export ZIP を検証 Web に入れ、data-* の状態契約 (status / integrity / temporal / pure-typing / 総合判定) が同じ ZIP に対する verify-cli の判定と一致する。改ざん ZIP は Web も CLI も拒否。検証規則を持たない version (1.0.0・1.1.0・2.0.0 など) は、Web も CLI も「対応していない版」として拒否し、整合性は `not-evaluated` (#995) |
+| verify-web-verdict.spec.ts | 署名の無い練習の記録に警告の色と印を出さず、整合性の文と時刻の文を別々に出す。途中を書き換えた記録は、どのイベントから確かめられないかを出す。結果パネル・サイドバー・タブ・ステータスバーが食い違わず、合否は verify-cli と一致する (#1441) |
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
 | verify-web-offline.spec.ts | 配信元のほかへの通信をすべて拒否しても、検証 Web の判定が、通信のできるときと verify-cli と一致し、検証の間に外への要求を試みない (#1265) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
@@ -221,7 +222,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | production-build.spec.ts | 本番ビルドの verify (別 origin の vite preview の `/`。#857) が proof を読んで状態契約の属性を出す |
 
 > Web↔CLI で比べられるのは合否 (`data-status` error ⇔ CLI の `valid=false`、総合判定 failed も同じ軸) と
-> 三層保証 (`--analysis-bundle` の assurance)。success / warning・verified / partial の区別は Web だけの
+> 三層保証 (`--analysis-bundle` の assurance)。success / noted / warning・verified / noted / partial の区別は Web だけの
 > TrustCalculator の導出で、CLI に対応する出力が無いので比べていない。
 
 **Phase F (a11y・i18n・レイアウト, #728)**

@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StatusBarUI } from '../StatusBarUI.js';
 import { mountVerifyIndexHtml } from './verifyDom.js';
+import { t } from '../../i18n/index.js';
 
 function queueStatus(): HTMLElement {
   return document.getElementById('queue-status')!;
@@ -22,24 +23,25 @@ beforeEach(() => {
 });
 
 describe('StatusBarUI.setSummary', () => {
-  it('shows passed/total, the failed count and the data-proof-* attributes', () => {
+  it('shows how many proofs were checked, the failed count and the data-proof-* attributes', () => {
     const bar = new StatusBarUI();
 
     bar.setSummary({ passed: 2, total: 3, failed: 1, cancelled: 0 });
 
     expect(proofAttrs()).toEqual({ total: '3', passed: '2', failed: '1', cancelled: '0' });
-    expect(queueStatus().textContent).toContain('2/3');
+    expect(queueStatus().textContent).toContain(t('statusBar.summary', { checked: 3 }));
     expect(queueStatus().querySelector('.status-summary-failed')).not.toBeNull();
     expect(queueStatus().classList.contains('has-failure')).toBe(true);
   });
 
-  it('reports 1/1 without a failure marker for a single passing proof', () => {
+  it('shows neither a failure marker nor a success mark for a single passing proof', () => {
     const bar = new StatusBarUI();
 
     bar.setSummary({ passed: 1, total: 1, failed: 0, cancelled: 0 });
 
     expect(proofAttrs()).toEqual({ total: '1', passed: '1', failed: '0', cancelled: '0' });
     expect(queueStatus().querySelector('.status-summary-failed')).toBeNull();
+    expect(queueStatus().querySelector('.fa-check-circle')).toBeNull();
     expect(queueStatus().classList.contains('has-failure')).toBe(false);
   });
 
@@ -50,6 +52,8 @@ describe('StatusBarUI.setSummary', () => {
 
     expect(proofAttrs()).toEqual({ total: '3', passed: '2', failed: '0', cancelled: '1' });
     expect(queueStatus().querySelector('.status-summary-cancelled')).not.toBeNull();
+    // 止めた 1 件は「確認した」に数えない
+    expect(queueStatus().textContent).toContain(t('statusBar.summary', { checked: 2 }));
     expect(queueStatus().classList.contains('has-failure')).toBe(false);
   });
 

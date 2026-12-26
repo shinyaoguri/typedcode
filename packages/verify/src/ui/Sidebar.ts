@@ -4,7 +4,7 @@
 import type { HierarchicalFolder } from '../types.js';
 import { t } from '../i18n/index.js';
 
-export type FileStatus = 'pending' | 'verifying' | 'success' | 'warning' | 'error' | 'cancelled';
+export type FileStatus = 'pending' | 'verifying' | 'success' | 'noted' | 'warning' | 'error' | 'cancelled';
 
 export interface SidebarFile {
   id: string;
@@ -689,8 +689,10 @@ export class Sidebar {
 
     const status = item.querySelector<HTMLElement>('.file-item-status');
     if (status) {
-      status.className = `file-item-status ${file.status}`;
-      status.innerHTML = this.getStatusIcon(file.status);
+      // proof でない行 (README・同梱ソース・画像) の success は「読み込めた」だけで、何も確かめていない。緑の印を出さない (#1441)
+      const unmarked = file.isProof === false && file.status === 'success';
+      status.className = unmarked ? 'file-item-status' : `file-item-status ${file.status}`;
+      status.innerHTML = unmarked ? '' : this.getStatusIcon(file.status);
     }
 
     // Progress bar for verifying status
@@ -786,6 +788,8 @@ export class Sidebar {
         return '<i class="fas fa-spinner fa-spin"></i>';
       case 'success':
         return '<i class="fas fa-check-circle"></i>';
+      case 'noted':
+        return '<i class="fas fa-info-circle"></i>';
       case 'warning':
         return '<i class="fas fa-exclamation-triangle"></i>';
       case 'error':

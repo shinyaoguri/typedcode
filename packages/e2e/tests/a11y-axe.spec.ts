@@ -108,8 +108,13 @@ for (const theme of ['light', 'dark'] as const) {
         const paths = {
           // 操作の記録の番号のボタンと、成功・未評価のバッジ
           'v2_proof.json': writeFrozenProof('casual', outDir, 'v2_proof.json'),
-          // 注意のバッジと、分析の根拠へ移るボタン
+          // 分析の根拠へ移るボタン
           'exam_proof.json': writeFrozenProof('exam', outDir, 'exam_proof.json'),
+          // 注意のバッジ (言語の切り替えの履歴を導けない)
+          'language_proof.json': writeFrozenProof('casual', outDir, 'language_proof.json', (proof) => {
+            const declared = proof.proof.events.find((event) => event.type === 'languageSet')!;
+            declared.data = { language: 'not a language' };
+          }),
           // 失敗のバッジ
           'broken_proof.json': writeFrozenProof('casual', outDir, 'broken_proof.json', (proof) => {
             const edited = proof.proof.events.find((event) => event.type === 'contentChange') as unknown as {

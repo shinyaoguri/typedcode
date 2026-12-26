@@ -106,6 +106,10 @@
   background-color: var(--accent-success);
 }
 
+.tab-status.noted {
+  background-color: var(--text-secondary);
+}
+
 .tab-status.warning {
   background-color: var(--accent-warning);
 }

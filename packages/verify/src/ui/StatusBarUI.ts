@@ -38,7 +38,9 @@ export class StatusBarUI {
   }
 
   /**
-   * 検証が全件済んだあとの集約 (#282)。`passed` は警告を含む (CLI の `valid` と同じ軸)。
+   * 検証が全件済んだあとの集約 (#282)。文は「何件を確かめたか」と「合わない所があるか」だけで、合格とは言わない
+   * (結論は結果パネルの見出し 1 つにする。#1441)。確かめた件数は、キャンセルした分を引いた数。
+   * `passed` は note と警告を含む (CLI の `valid` と同じ軸) が、数は属性にだけ出す。
    * 数値は `data-proof-total/passed/failed/cancelled` にも出す (E2E の状態契約。verify/AGENTS.md)。
    * キャンセル (未検証。#331) は失敗と別に数え、件数があるときだけ中立色で文言に添える。
    */
@@ -52,8 +54,8 @@ export class StatusBarUI {
         ? `<span class="status-summary-cancelled">${t('statusBar.summaryCancelled', { cancelled })}</span>`
         : '';
     this.queueStatus.innerHTML = `
-      <i class="fas fa-${failed > 0 ? 'exclamation-circle' : 'check-circle'}"></i>
-      <span>${t('statusBar.summary', { passed, total })}</span>${failedText}${cancelledText}
+      <i class="fas fa-${failed > 0 ? 'exclamation-circle' : 'info-circle'}"></i>
+      <span>${t('statusBar.summary', { checked: total - cancelled })}</span>${failedText}${cancelledText}
     `;
     this.queueStatus.dataset.proofTotal = String(total);
     this.queueStatus.dataset.proofPassed = String(passed);

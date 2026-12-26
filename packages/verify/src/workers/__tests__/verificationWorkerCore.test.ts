@@ -74,6 +74,20 @@ describe('verification worker core (#1264)', () => {
     expect(resultOf(posted, 'held')).toEqual(resultOf(posted, 'sent'));
   });
 
+  it('locates the broken event the same way for a proof of a submission it read and for a proof sent on its own', async () => {
+    const proof = JSON.parse(VALID) as ProofFile;
+    proof.proof!.events[1]!.timestamp += 0.5;
+    const { posted, handle } = core();
+    const input = await zipOf({ 'valid_proof.json': JSON.stringify(proof), 'valid.js': 'ok' });
+    await handle({ type: 'read', id: 's1', input, format: 'zip' });
+
+    await handle({ type: 'verify', id: 'held', submission: { id: 's1', index: 0 }, mode: 'full' });
+    await handle({ type: 'verify', id: 'sent', proofData: proof, mode: 'full' });
+
+    expect(resultOf(posted, 'held')).toMatchObject({ chainBrokenAt: 1 });
+    expect(resultOf(posted, 'held')).toEqual(resultOf(posted, 'sent'));
+  });
+
   it('reports chain progress while verifying a proof of a submission it read', async () => {
     const { posted, handle } = core();
     const submission = await readZip(handle);

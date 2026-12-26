@@ -279,6 +279,10 @@
   color: var(--accent-success);
 }
 
+.file-item-status.noted i {
+  color: var(--text-secondary);
+}
+
 .file-item-status.warning i {
   color: var(--accent-warning);
 }

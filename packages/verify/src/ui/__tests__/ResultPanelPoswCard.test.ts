@@ -51,7 +51,11 @@ async function open(proof: ProofFile, mode: VerificationMode): Promise<void> {
   const verificationResult = await runProofVerification(proof, { mode, evaluationTime: '2026-12-21T00:00:00.000Z' });
   const tab = { filename: 'main_proof.json', language: 'python', proofData: proof, verificationResult };
   const data = buildResultData(tab as unknown as VerifyTabState)!;
-  panel.render({ ...data, trustResult: TrustCalculator.calculate(verificationResult, undefined) });
+  panel.render({
+    ...data,
+    trustResult: TrustCalculator.calculate(verificationResult, undefined),
+    headline: { finding: 'intact' },
+  });
 }
 
 const el = (id: string): HTMLElement => document.getElementById(id)!;
@@ -93,7 +97,7 @@ describe('the PoSW card of a verified legacy proof (#1185)', () => {
   ])('is skipped in fast mode for %s', async (_label, proof) => {
     await open(proof(), 'fast');
 
-    expect(colours()).toEqual(['warning', 'warning']);
+    expect(colours()).toEqual(['pending', 'pending']);
     expect(el('posw-badge').textContent).toBe(t('result.poswSkipped'));
     expect(el('card-posw').dataset.poswCheck).toBe('skipped');
   });

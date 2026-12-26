@@ -422,7 +422,7 @@ function webUnreadableCode(error: string | undefined, path: string): string | un
 }
 
 function webConclusion({ path, tab }: WebRow): Conclusion {
-  if (tab.status !== 'error') return tab.status === 'success' || tab.status === 'warning' ? 'accepted' : 'rejected';
+  if (tab.status !== 'error') return ['success', 'noted', 'warning'].includes(tab.status) ? 'accepted' : 'rejected';
   if (!tab.verificationResult) return `unreadable: ${webUnreadableCode(tab.error, path ?? tab.filename) ?? tab.error}`;
   return tab.verificationResult.support.status === 'supported' ? 'rejected' : 'unsupported';
 }
