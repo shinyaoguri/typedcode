@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { editorGroup, openAuthorFolder, openFromExplorer, tab, TWO_PROBLEMS } from './helpers/author.js';
-import { writeFrozenProofV2 } from './helpers/frozenProofs.js';
+import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { settle } from './helpers/uiTour.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
 
@@ -114,7 +114,7 @@ for (const theme of ['dark', 'light'] as const) {
     }) => {
       const web = new VerifyWebApp(page);
       await web.open('fast');
-      await web.load([writeFrozenProofV2(test.info().outputPath('frozen'), 'v2_proof.json')]);
+      await web.load([writeFrozenProof('casual', test.info().outputPath('frozen'), 'v2_proof.json')]);
       await web.readVerdict('v2_proof.json');
       await expectStandardLook(page, theme, {
         sidebar: page.locator('#sidebar'),
