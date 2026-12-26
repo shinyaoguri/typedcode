@@ -88,9 +88,9 @@ export interface SubmissionInputRead {
 }
 
 /**
- * 一覧とタブに出すファイルか。切り替え前の ZIP の読み込み (`ZipFileProcessor.extractFiles`) と同じ選び方: `screenshots/` の
- * 下は manifest と画像だけ、それ以外は画像と、バイナリでないファイル (proof の JSON を含む)。隠しファイルなどの除外は、ここに
- * 来る前に verifier が提出物のファイルを選ぶところ (shared の `submissionEntryFilter`) で済んでいる
+ * 一覧とタブに出すファイルか。`screenshots/` の下は manifest と画像だけ、それ以外は画像と、バイナリでないファイル (proof の
+ * JSON を含む)。隠しファイルなどの除外は、ここに来る前に verifier が提出物のファイルを選ぶところ (shared の
+ * `submissionEntryFilter`) で済んでいる
  */
 export function isShownPath(path: string): boolean {
   const filename = path.split('/').pop() ?? path;

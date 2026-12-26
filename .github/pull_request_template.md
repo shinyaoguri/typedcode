@@ -43,13 +43,20 @@ GitHub はこの小見出しの "Closes #N" で Issue を紐づけ、merge で�
 ## 見た目の証跡
 
 <!--
-editor / verify の見た目・動きを変えた PR は、ここに before/after の画像を載せる (ADR-0036)。
-見た目が変わらないなら、この節に「なし」と書く。見た目に効くパスを変えて本文に画像が無いと CI の
+editor / verify の見た目・動きを変えた PR は、ここに before/after の証跡を示す (ADR-0036 / ADR-1390)。
+CI (visual-evidence) が PR に before/after をコメントするので、変化が写っている画面をファイル名で名指しする
+(ファイル名は packages/e2e/tests/shots.spec.ts の SHOTS と、CI のコメントの各画面にある)。1 行で書く:
+
+自動撮影: 02-editor.png, 01-editor-typing.webp
+
+変えた画面が撮影の対象に無ければ、撮影 spec に足すか、下の例のように画像を載せる。
+require-visual-evidence は撮影が終わるまでの十数分は赤く、コメントが付くと自動でやり直される。
+見た目が変わらないなら、この節に「なし」と書く。見た目に効くパスを変えて証跡が無いと CI の
 require-visual-evidence が落とすので、そのときは見た目が変わらない理由をここに書いてラベル `no-visual-change` を付ける。
 タイトルの型 (docs / ci / chore) では免除されない。
 - 画像はリポジトリにコミットせず、Gyazo へ上げて URL を貼る (プラグイン無しでの手順と Gyazo が落ちたときの退避は docs/agent-environment.md)
 - 動きはアニメーション WebP (GIF にしない)。素材は `npm run shots -w @typedcode/e2e` で packages/e2e/shots/ に撮れる
-  (before は main で同じコマンドを打つ)。UI に触れた PR には CI (visual-evidence) が before/after をコメントするので、ここへ写す
+  (before は main で同じコマンドを打つ)
 
 例:
 

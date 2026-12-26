@@ -17,7 +17,7 @@
 
 ```
 File Selection (drag&drop / FSA API)
-  ├─ ZIP・JSON 単体 (#1264)
+  ├─ ZIP・JSON 単体 (#1264)・フォルダの中の ZIP (#1399。FileController.openZip から。行の置き場だけが違う)
   │   → FileController.processFile → VerificationQueue.readSubmission (バイト列を Worker へ)
   │   → workers/verificationWorkerCore (read) → services/submissionReading.readSubmissionInput
   │      ├─ @typedcode/verifier/legacy-view の readSubmissionWithDetail (1 回の読み込み・1 つの展開の予算で、
@@ -28,8 +28,8 @@ File Selection (drag&drop / FSA API)
   │   → proof を提出物の中の位置 (SubmissionRef) で VerificationQueue へ
   │   (授業の一覧 attachments.json もここでタブに付く。採点者が .tcclass を渡すと、FileController.loadClassPackageForTab が
   │    同じ提出物のタブをメインスレッドで照合する。再検証はしない。#1258)
-  └─ フォルダ (FSA)・フォルダの中の ZIP (#1281 まで)・それ以外のファイル
-      → FileProcessor / ZipFileProcessor → FileController (照合は settleSubmission) → VerificationQueue (proof を送る)
+  └─ フォルダ (FSA) に直接あるファイル (#1281 まで)・それ以外のファイル
+      → FileProcessor → FileController (照合は settleSubmission) → VerificationQueue (proof を送る)
   → VerificationQueue (イベント数の少ない順。Worker が持つ提出物の proof は位置で指し、持たなければ proof を送る)
   → workers/verificationWorker.ts → verificationWorkerCore (verify)
      ├─ 提出物を持つ: verifySubmissionFileWithDetail → services/proofVerification.resultDataOf
@@ -53,7 +53,7 @@ File Selection (drag&drop / FSA API)
 署名 cp の失敗を畳み込んで整合性チップが誤って FAILED になっていた。web↔CLI の結論一致は
 `services/__tests__/webCliParity.test.ts` (#216) が CI で固定する — verify-cli の `verifyProof` を
 実際に呼んで `valid` / 三層保証 / exam 束縛 / スクショ集計 (tampered・chainOnly) を突き合わせるので、
-片側だけ直すと落ちる。スクショの**読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212。フォルダとフォルダの中の ZIP の読み込み) と `submissionScreenshots.test.ts` (ZIP をそのまま開く経路の verifier の照合と、フォルダの経路で、タブの状態を決める集計が同じ。#1264) の担当。
+片側だけ直すと落ちる。スクショの**読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212) と `submissionScreenshots.test.ts` (ZIP をそのまま開く経路の verifier の照合と、フォルダの経路で、タブの状態を決める集計が同じ。#1264) の担当。
 
 ## サイドバーの描き直し (#1079 / #1089 / #1090)
 
