@@ -68,19 +68,23 @@ const shellQuote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 
 /**
  * doctor を使い捨てのルートで起こす。
- * @param {{ args?: string[], answers?: Record<string, string>, betaConfig?: (toml: string) => string }} [options]
- *   answers: そろっているときの答えへの上書き / betaConfig: 写した wrangler.beta.toml の書き換え
+ * @param {{
+ *   args?: string[], answers?: Record<string, string>, betaConfig?: (toml: string) => string, devConfig?: string
+ * }} [options]
+ *   answers: そろっているときの答えへの上書き / betaConfig: 写した wrangler.beta.toml の書き換え /
+ *   devConfig: 手元の wrangler.toml の本文 (省略するとファイルを置かない)
  */
-function runDoctor({ args = ['--maintainer'], answers = {}, betaConfig = (toml) => toml } = {}) {
+function runDoctor({ args = ['--maintainer'], answers = {}, betaConfig = (toml) => toml, devConfig } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'typedcode-doctor-'));
   roots.push(root);
   mkdirSync(join(root, 'node_modules'));
-  for (const script of ['doctor.mjs', 'ensure-local-keys.mjs', 'signing-key-id.mjs']) {
+  for (const script of ['doctor.mjs', 'dev-checkpoint-store.mjs', 'ensure-local-keys.mjs', 'signing-key-id.mjs']) {
     cpSync(join(REPO_ROOT, 'scripts', script), join(root, 'scripts', script));
   }
   for (const env of ENVIRONMENTS) cpSync(join(REPO_ROOT, configPath(env)), join(root, configPath(env)));
   const beta = join(root, configPath('beta'));
   writeFileSync(beta, betaConfig(readFileSync(beta, 'utf-8')));
+  if (devConfig !== undefined) writeFileSync(join(root, 'packages/workers/wrangler.toml'), devConfig);
 
   const bin = join(root, 'bin');
   const unanswered = join(root, 'unanswered.log');
@@ -210,5 +214,12 @@ describe('doctor without --maintainer', () => {
       '━━ 9. production Worker (--maintainer)',
       '━━ 10. Cloudflare Pages project (--maintainer)',
     ]);
+  });
+
+  it('warns, without failing, when the local wrangler.toml predates the Durable Object settings', () => {
+    const { warn, fail } = runDoctor({ args: [], devConfig: '[vars]\nENVIRONMENT = "development"\n' });
+    const about = (labels) => labels.filter((l) => l.startsWith('packages/workers/wrangler.toml: 署名の記録の保存先'));
+    assert.equal(about(warn).length, 1);
+    assert.deepEqual(about(fail), []);
   });
 });

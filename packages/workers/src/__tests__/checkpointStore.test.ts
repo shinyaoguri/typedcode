@@ -257,17 +257,20 @@ describe('where the signing records are kept', () => {
   });
 });
 
-describe('store settings of the deployed environments (ADR-1416 stage 0)', () => {
-  it('declares the object class and its binding on staging and keeps signing with KV', () => {
-    expect(checkpointStoreConfig('staging')).toEqual({
-      store: 'kv',
+describe('store settings of the deployed environments (ADR-1416 stage 1)', () => {
+  // beta は宣言だけを先に配信する。class を足した配信より前へは戻せないので、振る舞いを変える配信と分ける
+  it.each([
+    ['staging', 'durable-object'],
+    ['beta', 'kv'],
+  ] as const)('declares the object class and its binding on %s and signs with "%s"', (environment, store) => {
+    expect(checkpointStoreConfig(environment)).toEqual({
+      store,
       binding: { name: 'CHECKPOINT_SESSION_OBJECTS', className: CheckpointSession.name },
       exports: { [CheckpointSession.name]: { type: '"durable-object"', storage: '"sqlite"' } },
     });
   });
 
-  // class を足した配信より前へは戻せないので、beta と production へは staging で確かめてから足す
-  it.each(['beta', 'production'] as const)('declares no object on %s yet', (environment) => {
-    expect(checkpointStoreConfig(environment)).toEqual({ store: undefined, binding: undefined, exports: {} });
+  it('declares no object on production yet', () => {
+    expect(checkpointStoreConfig('production')).toEqual({ store: undefined, binding: undefined, exports: {} });
   });
 });

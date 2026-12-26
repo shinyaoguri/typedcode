@@ -23,6 +23,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync, spawnSync } from 'node:child_process';
 import { ensureLocalKeys, LOCAL_KEYS_FILES } from './ensure-local-keys.mjs';
+import { judgeDevCheckpointStore } from './dev-checkpoint-store.mjs';
 import { judgeSigningKeyId } from './signing-key-id.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -304,6 +305,9 @@ function checkLocalConfig() {
     } else {
       report('ok', 'packages/workers/wrangler.toml: ローカル dev KV ID 設定済');
     }
+
+    const store = judgeDevCheckpointStore(topLevel);
+    report(store.status, store.label, store.hint);
 
     try {
       const out = execSync('git ls-files -v packages/workers/wrangler.toml', {

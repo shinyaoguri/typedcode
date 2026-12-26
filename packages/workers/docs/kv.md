@@ -4,7 +4,7 @@ KV のキー・session record の形・台帳、容量の見積もりと枯渇�
 
 ## KV ネームスペース
 
-設定 `CHECKPOINT_STORE` が `kv` (既定) のときの記録。`durable-object` では記録を Durable Object に置き、KV には引き継ぎの読み取りとタブの最初の署名の控えだけが残る ([durable-object.md](durable-object.md))。どちらでもキーと record の形は同じ。
+設定 `CHECKPOINT_STORE` が `kv` か、無いときの記録 (どの環境が当たるかは [operations.md](operations.md)「Durable Object と記録の保存先」)。`durable-object` では記録を Durable Object に置き、KV には引き継ぎの読み取りとタブの最初の署名の控えだけが残る ([durable-object.md](durable-object.md))。どちらでもキーと record の形は同じ。
 
 session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`checkpointIndex` はタブ毎に 0 始まりで sessionId はブラウザセッション共有のため、sessionId だけでキーイングすると複数タブ (class の N 問タブ等) で 2 枚目以降が衝突して 1 つも署名されない。verifier は `firstSeenAt` をタブ間で共有要求しない (proof = 1 タブ) ので per-tab で安全。
 

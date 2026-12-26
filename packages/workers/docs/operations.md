@@ -20,7 +20,15 @@ wrangler の設定、シークレットの宣言、ローカルの立ち上げ�
 | `[[durable_objects.bindings]]` | `CHECKPOINT_SESSION_OBJECTS` → class `CheckpointSession` | `sessionId` ごとのオブジェクト ([durable-object.md](durable-object.md)) |
 | `[exports.CheckpointSession]` | `type = "durable-object"`・`storage = "sqlite"` | class の宣言。旧式の `[[migrations]]` とは併用できない |
 
-いま宣言があるのは `wrangler.staging.toml` だけで、値は `kv` (段階 0)。beta と production の Worker にも同じ class のコードは入るが、[宣言が無い class は Cloudflare に無視される](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)。どちらで動いているかは `/health` の `checkpointStore` で読める (`kv` / `durable-object` / `misconfigured`)。
+いまの値 (段階 1 の途中):
+
+| 環境 | 宣言 (binding と class) | `CHECKPOINT_STORE` |
+|---|---|---|
+| dev・staging | あり | `durable-object` |
+| beta | あり | `kv` |
+| production | なし | なし (`kv` と同じ) |
+
+手元の `wrangler.toml` は skip-worktree で隠しているので、古い版のままなら `kv` で動く。`npm run doctor` が、足りない設定と貼り付ける行を出す。production の Worker にも同じ class のコードは入るが、[宣言が無い class は Cloudflare に無視される](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)。どちらで動いているかは `/health` の `checkpointStore` で読める (`kv` / `durable-object` / `misconfigured`)。
 
 - **class を宣言した配信より前の版へは `wrangler rollback` できない** ([Cloudflare の制限](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/))。class を作る・消す・改名する変更をまたいで戻せないため。だから、振る舞いを変えない配信 (`kv` のまま宣言だけを足す) を先に済ませる。それより前のコードに戻す必要があれば、class の export と宣言を残したまま revert を配信する
 - **保存先を戻す**: `CHECKPOINT_STORE` を `kv` にして配信する。切り替え後に始めたタブも、KV の控えから同じ `firstSeenAt` で続く
