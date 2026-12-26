@@ -1,6 +1,6 @@
 # packages/workers — 署名の記録を持つ Durable Object
 
-`CHECKPOINT_STORE = "durable-object"` のときの、記録の持ち方・直列化・期限・KV からの引き継ぎを触るときに読む。設計の根拠と費用の試算・移行の段階は [ADR-1416](../../../docs/adr/1416-move-signing-state-to-durable-objects.md)、いまの既定 (KV) の記録は [kv.md](kv.md)、設定と切り戻しは [operations.md](operations.md)「Durable Object と記録の保存先」。
+`CHECKPOINT_STORE = "durable-object"` のときの、記録の持ち方・直列化・期限・KV からの引き継ぎを触るときに読む。設計の根拠と費用の試算・移行の段階は [ADR-1416](../../../docs/adr/1416-move-signing-state-to-durable-objects.md)、`kv` のときの記録は [kv.md](kv.md)、環境ごとの値と切り戻しは [operations.md](operations.md)「Durable Object と記録の保存先」。
 
 ## 構成
 

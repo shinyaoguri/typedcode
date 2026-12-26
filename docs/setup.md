@@ -121,6 +121,16 @@ skip-worktree を当てて git status に出ないようにする:
 git update-index --skip-worktree packages/workers/wrangler.toml
 ```
 
+隠した後にリポジトリの側の `wrangler.toml` が変わると、`git pull` が `Your local changes to the following files would be overwritten by merge` で止まる。リポジトリの直下で、次のように取り込み直す:
+```bash
+git update-index --no-skip-worktree packages/workers/wrangler.toml
+mv packages/workers/wrangler.toml ../wrangler.toml.bak   # 手元の KV ID の控え
+git restore packages/workers/wrangler.toml
+git pull
+# ../wrangler.toml.bak の id と preview_id を packages/workers/wrangler.toml に書き戻してから
+git update-index --skip-worktree packages/workers/wrangler.toml
+```
+
 ### Step 6: 署名鍵を生成
 
 ローカル開発用に **ECDSA-P256 鍵対**を 1 つ作る。本番/staging 鍵とは別物にすること (登録済鍵を流用すると、ローカルが本番鍵対と区別不能になる)。

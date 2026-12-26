@@ -6,7 +6,7 @@
 
 ## 責務と境界
 
-- **持つ**: Turnstile API への HTTP 検証、ECDSA-P256 でのセッション開始トークン・cp 署名 (legacy と `typing-proof@2` の 2 種類。#915 / #1142)、per-session のリプレイ防止と冪等処理 (記録の保存先は、設定 `CHECKPOINT_STORE` で KV か Durable Object。既定は KV。ADR-1416)、`sessionId` ごとの署名の要求頻度の上限 (#1328。[docs/api.md](docs/api.md))
+- **持つ**: Turnstile API への HTTP 検証、ECDSA-P256 でのセッション開始トークン・cp 署名 (legacy と `typing-proof@2` の 2 種類。#915 / #1142)、per-session のリプレイ防止と冪等処理 (記録の保存先は、設定 `CHECKPOINT_STORE` で KV か Durable Object。無ければ KV。環境ごとの値は [docs/operations.md](docs/operations.md)。ADR-1416)、`sessionId` ごとの署名の要求頻度の上限 (#1328。[docs/api.md](docs/api.md))
 - **持たない (#415 でやめた)**: export 前アテステーションの署名。`/api/verify-captcha` は Turnstile の結果を `signature: 'unsigned'` で返す (形は旧 editor との互換のために残す)。署名用の secret も持たない
 - **持たない**: ハッシュチェーン計算 (shared に委譲)、proof の保管 (Workers は stateful な保管庫ではない)、ユーザー個別ストレージ
 

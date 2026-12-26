@@ -61,7 +61,7 @@ wrangler kv namespace create CHECKPOINT_SESSIONS --preview
 git update-index --skip-worktree packages/workers/wrangler.toml
 ```
 
-(共有部分を編集してコミットしたい場合は `--no-skip-worktree` で解除。コミット後に再度 skip-worktree を付け直してください。)
+(共有部分を編集してコミットしたい場合は `--no-skip-worktree` で解除。コミット後に再度 skip-worktree を付け直してください。`git pull` がこのファイルで止まったときの直し方は [docs/setup.md](../../docs/setup.md) の Step 5 (c))
 
 ### 5. 開発サーバを起動
 
@@ -257,7 +257,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
   "status": "ok",
   "environment": "development",
   "signing": { "ok": true, "keyId": "..." },
-  "checkpointStore": "kv"
+  "checkpointStore": "durable-object"
 }
 ```
 
@@ -309,11 +309,20 @@ compatibility_date = "2025-12-26"
 
 [vars]
 ENVIRONMENT = "development"
+CHECKPOINT_STORE = "durable-object"
 
 [[kv_namespaces]]
 binding = "CHECKPOINT_SESSIONS"
 id = "..."
 preview_id = "..."
+
+[[durable_objects.bindings]]
+name = "CHECKPOINT_SESSION_OBJECTS"
+class_name = "CheckpointSession"
+
+[exports.CheckpointSession]
+type = "durable-object"
+storage = "sqlite"
 ```
 
 ## アーキテクチャ
