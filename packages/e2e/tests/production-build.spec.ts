@@ -399,7 +399,7 @@ test('production build: author に教材フォルダの dev 限定フックが�
 /**
  * 作問画面の書き出しの形式の dev 限定の上書き (#936) も本番に残さない。editor の `tcProofSpec` と同じ名前の
  * 上書き (URL のクエリと localStorage のキー) は `import.meta.env.DEV` のガードごと author の dist から消える。
- * 上書きを読む処理が dist に無いので、localStorage に書いても本番は既定の exam-package@1 を書く (#937)。
+ * 上書きを読む処理が dist に無いので、localStorage に書いても本番は既定の exam-package@2 を書く (#1402)。
  */
 test('production build: 書き出しの形式の dev 限定の上書きが author の dist に残らない (#936 / #937)', async () => {
   const authorJs = readdirSync(AUTHOR_ASSETS).filter((file) => file.endsWith('.js'));

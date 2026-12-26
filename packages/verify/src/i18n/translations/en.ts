@@ -214,8 +214,8 @@ export const en: VerifyTranslationKeys = {
     examSebMismatch: 'A record does not match the Config Key (not a finding of misconduct)',
     examSebNotRecorded: 'No record that counts (not a finding of misconduct)',
     examPackageNote:
-      'Problem package not provided — signature/content checks skipped. Load the problem package (.tcexam / exam-package@1) to fully verify.',
-    examLoadPackage: 'Load problem package (.tcexam / exam-package@1)',
+      'Problem package not provided — signature/content checks skipped. Load the problem package (.tcexam) to fully verify.',
+    examLoadPackage: 'Load problem package (.tcexam)',
     examPass: 'PASS',
     examFail: 'FAIL',
     examRootBound: 'Bound (no package)',
@@ -812,7 +812,7 @@ export const en: VerifyTranslationKeys = {
     classInvalidPackage: 'The class package (.tcclass) cannot be read: it is broken or not a class package',
     classPackageNewerFormat:
       'This class package (.tcclass) uses a newer format than this verifier supports. Use an up-to-date verifier.',
-    examInvalidPackage: 'Invalid problem package (.tcexam / exam-package@1)',
+    examInvalidPackage: 'Invalid problem package (.tcexam)',
     examPackageNewerFormat:
       'This problem package uses a newer format than this verifier supports. Use an up-to-date verifier.',
     examPackageUnsupportedFormat:

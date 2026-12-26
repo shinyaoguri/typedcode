@@ -218,7 +218,7 @@ export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algori
 // 問題パッケージ exam-package@2 (検査と packageHash は examPackage.ts。#1172)
 // ============================================================================
 //
-// **ここだけは、上の凍結に入っていない** (タグ `examPackageCore` も)。固定ベクタを置いて凍結するのは #1138
+// ここ (タグ `examPackageCore` も) は、別の固定ベクタ `spec-vectors/exam-package-2/` で凍結した (#1402)
 
 /** exam-package@2 の署名 core のキー (`@1` に `seb` と `input` を足した。完全一致を要求する) */
 export const EXAM_PACKAGE_CORE_KEYS_V2 = [

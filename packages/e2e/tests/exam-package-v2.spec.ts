@@ -1,20 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { EditorApp, readProofJson, type ProofCheckpoint } from './helpers/app.js';
-import { exportFromAuthor, trustFreshAuthorityKey } from './helpers/examAuthoring.js';
+import { authorUrl, openAuthorFolder } from './helpers/author.js';
+import { exportFromAuthor, openExportPanel, trustFreshAuthorityKey } from './helpers/examAuthoring.js';
 import { EXAM_STRICT_FLAGS, loadExamFixture } from './helpers/examFixture.js';
-import { runVerifyCliWithResult } from './helpers/verifyCli.js';
+import { runVerifyCli, runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
- * 試験の次の仕様 (exam-package@2 / typing-proof@2) の実ブラウザでの round-trip (#1144、親 #1138)。
+ * 既定の試験の仕様 (exam-package@2 / typing-proof@2) の実ブラウザでの round-trip (#1144 / #1402)。
  *
  * 作問画面が書き出した exam-package@2 → 受験 → リロード → 受験の続き → export → `verify-cli --exam-package` が束縛まで
  * pass し、問題文だけが違う同じ試験 (同じ examId・同じ鍵) のパッケージでは落ちる。
  *
- * 形式がまだ凍結していないので、書き出すのも開くのも dev の上書き (localStorage `typedcode.dev.proofSpec=typing-proof@2`) の
- * ときだけ。URL のクエリの上書きは、入口 (`/exam`) から作業スペースへ移るときに失われるので使わない。上書きの無い editor が
- * exam-package@2 を断ることは scenarios/exam-gate.spec.ts が見る。**固定の @2 のファイルは置かない** (その場で書き出す)。
+ * dev の上書きをしない既定の作問画面と editor で見る (URL のクエリの上書きは、入口 `/exam` から作業スペースへ移るときに
+ * 失われるので、上書きするときは localStorage `typedcode.dev.proofSpec` を使う)。作問画面の鍵はテストが作る使い捨てで、
+ * editor には `page.route` で、verify-cli には `examAuthorityKeysModule` で公開鍵を渡す (秘密鍵はディスクに置かない)。
  * fixture は出題者鍵の一覧 (fixtures/exam/authority-keys.mjs) の配信にだけ要る。無いとき CI では落とし、手元では skip する。
+ *
+ * legacy の `.tcexam` (dev で作問画面を legacy に戻して書き出したもの) は、既定の editor のゲートが `legacy-format` で
+ * 拒否する (#937 / #916 の決定 3)。
  */
 
 const material = (folder: string, statement: string) => ({
@@ -28,23 +32,26 @@ const material = (folder: string, statement: string) => ({
   },
 });
 
-test('exam-package@2 で受験した typing-proof@2 の proof は、リロードを挟んでも、verify-cli で同じ問題パッケージとの照合が通り、別の問題のパッケージでは落ちる', async ({
+function requireFixture(): void {
+  if (loadExamFixture()) return;
+  if (process.env.CI) throw new Error('exam fixture is missing: `npm run setup -w @typedcode/e2e` did not generate it');
+  test.skip(true, 'exam fixture 未生成 (npm run setup -w @typedcode/e2e で作る)');
+}
+
+test('既定の作問画面が書き出した exam-package@2 を既定の editor で受験した typing-proof@2 の proof は、リロードを挟んでも、verify-cli で同じ問題パッケージとの照合が通り、別の問題のパッケージでは落ちる', async ({
   page,
 }) => {
-  if (!loadExamFixture()) {
-    if (process.env.CI)
-      throw new Error('exam fixture is missing: `npm run setup -w @typedcode/e2e` did not generate it');
-    test.skip(true, 'exam fixture 未生成 (npm run setup -w @typedcode/e2e で作る)');
-  }
+  requireFixture();
   const keyId = 'exam-e2e-author-1144';
   const keys = await trustFreshAuthorityKey(page, keyId);
-  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
 
   const exported = await exportFromAuthor(page, material('e2e-1144', '最大値'), keyId, keys.privateJwk);
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-package-format', 'exam-package@2');
   await expect(page.locator('#author-embed-pubkey-field')).toBeHidden();
   const file = JSON.parse(readFileSync(exported.path, 'utf8')) as Record<string, unknown>;
   expect([file.kind, file.specVersion, file.seb]).toEqual(['exam-package', 2, null]);
+  // 公開鍵は同梱しない (#916 の決定 6)
+  expect(file).not.toHaveProperty('publicKeyJwk');
   // 結果の画面が書き出しのボタンを覆うので、閉じてから次を書き出す
   await page.locator('#author-result-close').click();
   const other = await exportFromAuthor(page, material('e2e-1144-other', '最小値'), keyId, keys.privateJwk);
@@ -53,6 +60,7 @@ test('exam-package@2 で受験した typing-proof@2 の proof は、リロード
   await app.openExam(exported.path);
   await app.unlockExam(exported.code);
   const tabs = async () => (await app.snapshot()).tabs.map((t) => [t.filename, t.proofSpec]);
+  expect(keys.wasTrusted(), 'the gate loaded the authority keys through the route').toBe(true);
   expect(await tabs()).toEqual([['p1.c', 'typing-proof@2']]);
   await expect(page.locator('#problem-panel')).toContainText('最大値');
   await app.typeCode('int a;\n');
@@ -95,4 +103,39 @@ test('exam-package@2 で受験した typing-proof@2 の proof は、リロード
   // 落ちた理由は問題との照合だけ (proof 自身の root は合っている)
   expect(different.stdout).toMatch(/Root binding:\s+PASS/);
   expect(different.stdout).toMatch(/Binding:\s+FAIL/);
+
+  // 負のオラクル: この鍵を信頼しない (fixture の鍵だけの) verify-cli は通さない
+  const untrusted = runVerifyCli(zipPath, ['--mode', 'fast', '--exam-package', exported.path], {
+    examAuthorityKeys: true,
+  });
+  expect(untrusted.exitCode, untrusted.stdout + untrusted.stderr).toBe(1);
+});
+
+test('dev で作問画面を legacy に戻すと legacy の .tcexam を書き (公開鍵の同梱の選択肢も出る)、既定の editor のゲートはそれを legacy-format で拒否する', async ({
+  page,
+}) => {
+  requireFixture();
+  const keys = await trustFreshAuthorityKey(page, 'exam-e2e-author-937-legacy');
+  // 上書きは author の origin だけに置く (editor は既定のまま = legacy の .tcexam を開かない)
+  const authorOrigin = new URL(authorUrl()).origin;
+  await page.addInitScript((origin) => {
+    if (window.location.origin === origin) window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy');
+  }, authorOrigin);
+
+  const legacyMaterial = material('e2e-937-legacy', '最大値');
+  await openAuthorFolder(page, legacyMaterial.folder, legacyMaterial.files);
+  await openExportPanel(page);
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-package-format', 'legacy');
+  await expect(page.locator('#author-embed-pubkey-field')).toBeVisible();
+
+  const exported = await exportFromAuthor(page, legacyMaterial, 'exam-e2e-author-937-legacy', keys.privateJwk);
+  const file = JSON.parse(readFileSync(exported.path, 'utf8')) as Record<string, unknown>;
+  expect([file.kind, file.formatVersion]).toEqual([undefined, 1]);
+
+  // #916 の決定 3: 既定の editor は legacy の .tcexam を開かず、作問画面で書き出し直すよう案内する
+  const app = new EditorApp(page);
+  await app.openExamEntry();
+  await page.locator('#exam-gate-file').setInputFiles(exported.path);
+  await expect(page.locator('#exam-gate-error')).toHaveAttribute('data-reason', 'legacy-format');
+  expect(await app.appState()).toBe('gate');
 });

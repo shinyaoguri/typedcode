@@ -192,12 +192,7 @@ import { preventBrowserSave } from './app/browserSaveShortcut.js';
 import { detectUnsupportedBrowser, isInsideSafeExamBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import {
-  isExamPackageV2Enabled,
-  isLegacyWritingEnabled,
-  recordsSebEvidence,
-  resolveExamTokenSpec,
-} from './config/proofSpec.js';
+import { isLegacyWritingEnabled, recordsSebEvidence, resolveExamTokenSpec } from './config/proofSpec.js';
 import { hideNoOpenTab, setupNoOpenTab, showNoOpenTab } from './app/noOpenTab.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import {
@@ -242,10 +237,7 @@ const insideSeb = isInsideSafeExamBrowser(
   navigator.userAgent,
   (window as { SafeExamBrowser?: unknown }).SafeExamBrowser
 );
-const sebMode: SebMode = decideSebMode(
-  examRequiresSeb(editorLocation.examWorkspace, { acceptsV2: isExamPackageV2Enabled() }),
-  insideSeb
-);
+const sebMode: SebMode = decideSebMode(examRequiresSeb(editorLocation.examWorkspace), insideSeb);
 // 別のページへ移る導線は、SEB 用の入口 (`/seb/…`) と SEB モードでは出さない (SEB には戻るボタンが無い)
 const pageExitsAllowed = allowsPageExits(editorLocation.entryPrefix, sebMode);
 setSebContract(sebMode, pageExitsAllowed);

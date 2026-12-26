@@ -595,7 +595,6 @@ async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: Shot
 /** /author の書き出しのパネルの「入力の条件」を撮る (#1321)。base (選択肢の無い版) では、パネルだけが写る */
 async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 1500 });
-  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
   await openAuthorFolder(page, 'shots-material-1321', {
     ...TWO_PROBLEMS,
     '中間試験.exam.yaml':

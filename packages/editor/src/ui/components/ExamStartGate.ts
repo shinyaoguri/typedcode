@@ -37,7 +37,7 @@ import {
   type ExamPackageRejection,
   type LoadedExamPackage,
 } from './examPackageIntake.js';
-import { isExamPackageV2Enabled, isLegacyWritingEnabled } from '../../config/proofSpec.js';
+import { isLegacyWritingEnabled } from '../../config/proofSpec.js';
 import type { ExamWorkspace } from '../../core/workspace.js';
 import type { PickedExamPackage } from '../../services/PendingExamPackageStore.js';
 import {
@@ -192,7 +192,7 @@ export class ExamStartGate {
       };
       const { load, reject, showError, clearError } = this.wireFileIntake(overlay, refreshStartEnabled);
       if (received && this.place.workspace) {
-        const read = readSealedExamPackage(received.file, { acceptsV2: isExamPackageV2Enabled() });
+        const read = readSealedExamPackage(received.file);
         if ('rejected' in read) reject(read.rejected);
         else load(received.filename, read);
       }
@@ -286,10 +286,9 @@ export class ExamStartGate {
       if (this.busy) return;
       const { workspace } = this.place;
       // 既定の editor は legacy の `.tcexam` を開かない (#937 / #916 の決定 3)。新しく legacy で記録させず、作問画面で
-      // exam-package@1 として書き出し直させる (dev で legacy に上書きした editor だけが、`/exam` でその場で開く)
+      // 新しい形式で書き出し直させる (dev で legacy に上書きした editor だけが、`/exam` でその場で開く)
       const read = readExamPackage(text, {
         acceptsLegacy: workspace === null && isLegacyWritingEnabled(),
-        acceptsV2: isExamPackageV2Enabled(),
       });
       if ('rejected' in read) return reject(read.rejected);
       if (read.format === 'legacy') return load(filename, read);
