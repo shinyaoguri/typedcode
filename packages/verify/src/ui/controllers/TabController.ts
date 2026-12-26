@@ -21,6 +21,7 @@ import { TrustCalculator } from '../../services/TrustCalculator';
 import { readableContent, readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
+import { openReplay } from '@typedcode/verifier/replay';
 import { summarizeProcess, type AssuranceResult, type StoredEvent } from '@typedcode/shared';
 
 export interface TabControllerDependencies {
@@ -351,7 +352,7 @@ export class TabController {
 
     // Render charts (読めるイベントの無い答案では区画ごと隠す。#1098)
     if (events.length > 0) {
-      this.renderCharts(events, tabState.screenshots, tabState.startTimestamp);
+      this.renderCharts(events, tabState);
     } else {
       this.hideCharts();
     }
@@ -377,7 +378,8 @@ export class TabController {
    * パネルはタブが表示されたときに行う (#1073 / #1077)。シークバー・見どころ・共通統計はどのパネルを
    * 選んでいてもすぐ出す。
    */
-  private renderCharts(events: StoredEvent[], screenshots?: VerifyScreenshot[], startTimestamp?: number): void {
+  private renderCharts(events: StoredEvent[], tabState: VerifyTabState): void {
+    const { proofData, screenshots, startTimestamp } = tabState;
     const integratedChart = this.deps.getIntegratedChart?.();
     const screenshotLightbox = this.deps.getScreenshotLightbox?.();
     const seekbarController = this.deps.getSeekbarController?.();
@@ -396,12 +398,17 @@ export class TabController {
       // SeekbarControllerにIntegratedChartを連携し、イベントで初期化
       if (seekbarController) {
         seekbarController.setIntegratedChart(integratedChart);
-        // content の有無に関わらず常に初期化する。proof.json 単体 (ソースファイルなし =
-        // 標準エクスポートの proof.json) では content が無いが、再生は events から再構成できる。
-        // content を初期化のガードにすると JSON 単体読込で再生/マーカーが死ぬ (回帰修正)。
-        const activeTabId = this.deps.tabBar.getActiveTabId();
-        const tabState = activeTabId ? this.deps.tabManager.getTab(activeTabId) : null;
-        seekbarController.initialize(events, readableContent(tabState?.proofData));
+        // content の有無に関わらず常に初期化する。content を初期化のガードにすると、本文の無い答案で再生/マーカーが
+        // 死ぬ (回帰修正)。proof は描いている答案から取る。タブバーの active から引き直すと、最初の答案を描く時点では
+        // まだ null で、本文も再生も取れない (#812)。
+        // 適用できないイベントのある答案・対応していない版も、読める範囲を見せる (どこから再現できていないかは
+        // シークバーが出す)。読めるイベントがあれば必ず開く
+        const opened = openReplay(proofData, { allowPartial: true });
+        if (opened.status === 'opened') {
+          seekbarController.initialize(events, opened.replay, readableContent(proofData));
+        } else {
+          seekbarController.clear();
+        }
         // 見どころマーカー (W3-C): プロセス要約の moments をトラックに重ねる。
         seekbarController.setKeyMoments(summarizeProcess(events).moments);
       }

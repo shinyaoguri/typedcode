@@ -784,6 +784,11 @@ export const ja: VerifyTranslationKeys = {
     next: '次',
     end: '最後',
     position: '再生位置',
+    replayPartial:
+      'イベント #${index} は、その時点の本文に適用できない編集です。ここから先の表示は、記録どおりの本文ではありません。',
+    replayUnsupported: 'この証明の版または構造には対応していません。表示しているのは参考の再生です。',
+    replayContentMismatch:
+      '記録を最後まで再生した結果が、提出された本文と一致しません。この位置に表示しているのは、提出された本文です。',
   },
 
   errors: {

@@ -178,7 +178,7 @@ describe('deliveryHeaderRules', () => {
     expect(rule('/runner/p5/*')).toEqual({
       path: '/runner/p5/*',
       detach: [CSP],
-      headers: { [CSP]: P5_RUNNER_CSP },
+      headers: { [CSP]: P5_RUNNER_CSP, 'Access-Control-Allow-Origin': '*' },
     });
   });
 

@@ -1,6 +1,7 @@
 /* Chart-integrated seekbar */
 .chart-seekbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
@@ -26,6 +27,17 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+/* 記録どおりに再現できていないことの表示 (#812)。操作の行の下に 1 行で出す */
+.seekbar-replay-state {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--warning-color);
+  background-color: rgba(var(--warning-rgb), 0.08);
+  color: var(--text-primary);
+  font-size: 12px;
 }
 
 /* Seek buttons */

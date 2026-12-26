@@ -98,6 +98,7 @@ export class ChartController {
       speedButton: document.getElementById('seekbar-speed'),
       markersContainer: document.getElementById('seekbar-markers'),
       contentPreview: codePreview,
+      replayState: document.getElementById('seekbar-replay-state'),
     });
     this.seekbarController.setupEventListeners();
 

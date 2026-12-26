@@ -21,7 +21,12 @@ describe('codeRuntimeHeaderRules', () => {
     expect(rules.slice(0, 3)).toEqual([
       { path: '/runner/js/*', detach: [CSP], headers: { [CSP]: SANDBOX_RUNNER_CSP } },
       { path: '/runner/python/*', detach: [CSP], headers: { [CSP]: PYTHON_RUNNER_CSP } },
-      { path: '/runner/p5/*', detach: [CSP], headers: { [CSP]: P5_RUNNER_CSP } },
+      // p5 本体を CORS で読めるようにするのは、p5.js の runner のディレクトリだけ (#1318)
+      {
+        path: '/runner/p5/*',
+        detach: [CSP],
+        headers: { [CSP]: P5_RUNNER_CSP, 'Access-Control-Allow-Origin': '*' },
+      },
     ]);
   });
 

@@ -716,6 +716,18 @@ test('production build: p5.js のスケッチが描画でき、配信する p5 �
   await expect(page.locator('#xterm-container')).toHaveAttribute('data-exec-outcome', 'aborted');
   expect(cspViolations, cspViolations.join('\n')).toEqual([]);
 
+  // p5 の関数の中で投げられた例外の理由と行番号 (#1318)。配信が p5 に CORS のヘッダを付けないと、p5 を読めないか、中身が伏せられる
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type('function draw() { image(undefined, 0, 0); }');
+  await page.locator('#run-code-btn').click();
+  await expect(page.locator('#xterm-container')).toHaveAttribute('data-exec-outcome', 'failure', { timeout: 30_000 });
+  await expect
+    .poll(() => terminalText(page))
+    .toContain("TypeError: Cannot read properties of undefined (reading 'width') (at line 1, column 19)");
+  expect(cspViolations, cspViolations.join('\n')).toEqual([]);
+
   await app.focusEditor();
   await page.keyboard.press('Control+A');
   await page.keyboard.press('Delete');
@@ -841,12 +853,18 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
   expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
-  // 後ろの規則は、`/*` の値を外してから自分の値を付ける (Pages は重ねると両方送る)。COEP と CSP は別の規則が持つ
+  // 後ろの規則は、`/*` の値を外してから自分の値を付ける (Pages は重ねると両方送る)。COEP と CSP は別の規則が持つ。
+  // CORS のヘッダを付けるのは p5.js の runner だけ (#1318)
+  for (const rule of rules) {
+    expect(rule.headers['Access-Control-Allow-Origin'], rule.path).toBe(rule.path === '/runner/p5/*' ? '*' : undefined);
+  }
   for (const rule of rules.slice(1)) {
     const replaced = coepPaths.includes(rule.path) ? COEP : CSP;
     expect(rule.detach, rule.path).toEqual([replaced]);
     expect(
-      Object.keys(rule.headers).filter((name) => name !== 'Cross-Origin-Resource-Policy'),
+      Object.keys(rule.headers).filter(
+        (name) => name !== 'Cross-Origin-Resource-Policy' && name !== 'Access-Control-Allow-Origin'
+      ),
       rule.path
     ).toEqual([replaced]);
   }
@@ -976,7 +994,9 @@ test('production build: author の生成した _headers の規則どおりの CS
   expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
   for (const rule of rules.slice(1)) {
     expect(rule.detach, rule.path).toEqual([CSP]);
-    expect(Object.keys(rule.headers), rule.path).toEqual([CSP]);
+    // p5 本体を CORS で読む (#1318)
+    const cors = rule.path === '/runner/p5/*' ? ['Access-Control-Allow-Origin'] : [];
+    expect(Object.keys(rule.headers), rule.path).toEqual([CSP, ...cors]);
   }
   const policy = parseCsp(app[CSP] ?? '');
   expect(policy.get('default-src')).toEqual(["'self'"]);

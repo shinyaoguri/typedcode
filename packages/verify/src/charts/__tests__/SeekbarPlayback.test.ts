@@ -11,7 +11,7 @@
  * Chart.js だけを偽物に差し替える (happy-dom の canvas では描けない)。時計は偽時計で進める。
  */
 
-import { applyReplayEventTolerant, type StoredEvent } from '@typedcode/shared';
+import { verifyContentReplay, type StoredEvent } from '@typedcode/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChartController } from '../../ui/controllers/ChartController.js';
 import { ResultPanel, type ResultData } from '../../ui/ResultPanel.js';
@@ -19,6 +19,7 @@ import { mountVerifyIndexHtml } from '../../ui/__tests__/verifyDom.js';
 import type { VerifyScreenshot } from '../../types.js';
 import type { IntegratedChart } from '../IntegratedChart.js';
 import { SeekbarController, type PlaybackMode } from '../SeekbarController.js';
+import { replayOf, unsupportedReplayOf } from './fixtures/replayOf.js';
 
 /** SeekbarController の再生の tick (PLAY_TICK_MS) */
 const TICK_MS = 50;
@@ -69,11 +70,9 @@ function issueEvents(): StoredEvent[] {
   return [insert(0, 'a', 0), keyDown(5000), insert(6000, 'b', 1)];
 }
 
-/** shared の再生を先頭から index 個まで順に適用した文書 */
+/** 検証の内容再生 (shared の `verifyContentReplay`) を先頭から index 件まで回した文書 */
 function sharedReplayAt(events: StoredEvent[], index: number): string {
-  let content = '';
-  for (const event of events.slice(0, index)) content = applyReplayEventTolerant(content, event);
-  return content;
+  return verifyContentReplay(events.slice(0, index), '').reconstructedContent ?? '';
 }
 
 interface Mounted {
@@ -110,7 +109,7 @@ function mount(events: StoredEvent[], finalContent: string): Mounted {
   });
 
   seekbar.setIntegratedChart(chart);
-  seekbar.initialize(events, finalContent);
+  seekbar.initialize(events, replayOf(events, finalContent), finalContent);
   const code = document.querySelector<HTMLElement>('#code-preview code')!;
   const m: Mounted = {
     controller,
@@ -182,11 +181,12 @@ function mountWithCallbacks(events: StoredEvent[], finalContent: string): WithCa
       speedButton: byId('seekbar-speed'),
       markersContainer: byId('seekbar-markers'),
       contentPreview: code,
+      replayState: byId('seekbar-replay-state'),
     },
     { onSeek, onPlayStateChange }
   );
   seekbar.setupEventListeners();
-  seekbar.initialize(events, finalContent);
+  seekbar.initialize(events, replayOf(events, finalContent), finalContent);
   disposers.push(() => seekbar.destroy());
   return { seekbar, code, onSeek, onPlayStateChange };
 }
@@ -596,7 +596,7 @@ describe('SeekbarController display stays current after skipping redraws (#1081)
 
     // TabController.renderResult と同じ順: 結果パネル → 統合グラフ → シークバーの初期化
     new ResultPanel().render(resultData('xyz'));
-    m.seekbar.initialize(answerB, 'xyz');
+    m.seekbar.initialize(answerB, replayOf(answerB, 'xyz'), 'xyz');
     expect(previewText(m.code)).toBe('xyz');
     expect(eventCountText()).toBe('3 / 3');
     expect(m.marker()).toBeNull();
@@ -670,6 +670,75 @@ describe('SeekbarController preview keeps the replay rules and escaping (#960 / 
     expect(previewText(m.code)).toBe(body);
     expect(m.code.querySelectorAll('.line-content *')).toHaveLength(0);
     expect([...m.code.querySelectorAll('.line-number')].map((el) => el.textContent)).toEqual(['1', '2']);
+  });
+});
+
+/** 再現の状態の表示 (状態契約の `#seekbar-replay-state`) */
+function replayNotice(): { state?: string; fromEvent?: string; shown: boolean; text: string } {
+  const element = document.getElementById('seekbar-replay-state')!;
+  return {
+    state: element.dataset.state,
+    fromEvent: element.dataset.fromEvent,
+    shown: !element.hidden,
+    text: element.textContent ?? '',
+  };
+}
+
+describe('SeekbarController says where the record could not be replayed (#812)', () => {
+  const EXACT = { state: 'exact', fromEvent: undefined, shown: false, text: '' };
+
+  it('shows nothing while every position is replayed as recorded', () => {
+    const m = mount(issueEvents(), 'ab');
+    for (const position of [3, 0, 1, 2, 3]) {
+      m.seekbar.seekTo(position);
+      expect(replayNotice(), `position ${position}`).toEqual(EXACT);
+    }
+  });
+
+  it('marks the positions after an edit that does not fit, and keeps showing the rest', () => {
+    const m = mount([insert(0, 'abc', 0), insert(100, 'x', 99), insert(200, 'd', 3)], 'abcd');
+
+    // 最後の本文が提出された本文と同じでも、再現できた扱いにしない
+    expect(previewText(m.code)).toBe('abcd');
+    expect(replayNotice()).toMatchObject({ state: 'partial', fromEvent: '1', shown: true });
+    expect(replayNotice().text).toContain('#1');
+
+    m.seekbar.seekTo(1);
+    expect([previewText(m.code), replayNotice()]).toEqual(['abc', EXACT]);
+    m.seekbar.seekTo(2);
+    expect([previewText(m.code), replayNotice().state]).toEqual(['abc', 'partial']);
+  });
+
+  it('marks only the last position when the submitted content differs from the replay', () => {
+    const m = mount(issueEvents(), 'tampered');
+
+    expect(previewText(m.code)).toBe('tampered');
+    expect(replayNotice()).toMatchObject({ state: 'content-mismatch', fromEvent: undefined, shown: true });
+    m.seekbar.seekTo(2);
+    expect([previewText(m.code), replayNotice()]).toEqual(['a', EXACT]);
+  });
+
+  it('marks every position of a proof that is not supported', () => {
+    const events = issueEvents();
+    const m = mount(events, 'ab');
+    m.seekbar.initialize(events, unsupportedReplayOf(events, 'ab'), 'ab');
+
+    for (const position of [3, 0, 1]) {
+      m.seekbar.seekTo(position);
+      expect(replayNotice(), `position ${position}`).toMatchObject({ state: 'unsupported', shown: true });
+    }
+  });
+
+  it('does not leave the mark of the previous answer', () => {
+    const m = mount(issueEvents(), 'tampered');
+    const next = issueEvents();
+    m.seekbar.initialize(next, replayOf(next, 'ab'), 'ab');
+    expect(replayNotice()).toEqual(EXACT);
+
+    m.seekbar.initialize(next, replayOf(next, 'zz'), 'zz');
+    expect(replayNotice().state).toBe('content-mismatch');
+    m.seekbar.clear();
+    expect(replayNotice()).toEqual(EXACT);
   });
 });
 
