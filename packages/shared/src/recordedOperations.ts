@@ -118,7 +118,6 @@ export interface RecordedOperationsInput {
 /** 仕様がこれらを記録するか。仕様を足して書き忘れると tsc が落ちる */
 const SPEC_RECORDS_OPERATIONS: Readonly<Record<SpecId, boolean>> = {
   'legacy-typing-proof@1.2.0': false,
-  'typing-proof@1': false,
   'typing-proof@2': true,
 };
 

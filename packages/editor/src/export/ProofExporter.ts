@@ -107,8 +107,6 @@ function exportBySpec(typingProof: TypingProof, content: string) {
   switch (typingProof.spec) {
     case 'legacy':
       return typingProof.exportProof(content);
-    case 'typing-proof@1':
-      return typingProof.exportProofV1(content);
     case 'typing-proof@2':
       return typingProof.exportProofV2(content);
   }
@@ -591,7 +589,7 @@ export class ProofExporter {
         const content = tab.model.getValue();
         const proof = await exportBySpec(tab.typingProof, content);
 
-        // typing-proof@1 / @2 の `mode` と `language` は root とチェーン (`languageSet`) に束縛された値なので、
+        // typing-proof@2 の `mode` と `language` は root とチェーン (`languageSet`) に束縛された値なので、
         // ここで上書きしない (上書きは検証器の `declarations` 検査で落ちる)。`content` も proof が持つ。
         // legacy は従来どおり、export 時のモード・言語で上書きする
         const { spec } = tab.typingProof;

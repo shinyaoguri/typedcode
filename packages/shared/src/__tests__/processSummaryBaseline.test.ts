@@ -125,12 +125,6 @@ const FROZEN: Record<string, string> = {
     'edits 9 +8 -1 / runs 0 ok 0 ng 0 / pauses 0 blur 0 / external 0 unverified 0 verified 0 / pure-typing notes 0 moments 1 / d157cdf73133f81f',
   'exam-v2':
     'edits 7 +7 -4 / runs 0 ok 0 ng 0 / pauses 0 blur 0 / external 0 unverified 0 verified 0 / pure-typing notes 0 moments 1 / a9a06b744b5acd36',
-  'typing-proof-1/casual':
-    'edits 13 +12 -1 / runs 0 ok 0 ng 0 / pauses 0 blur 0 / external 0 unverified 0 verified 0 / pure-typing notes 0 moments 1 / 7464813e2e1f0d93',
-  'typing-proof-1/session':
-    'edits 25 +24 -2 / runs 0 ok 0 ng 0 / pauses 0 blur 0 / external 0 unverified 0 verified 0 / pure-typing notes 0 moments 1 / f985dc56b72c3b8a',
-  'typing-proof-1/exam':
-    'edits 7 +7 -4 / runs 0 ok 0 ng 0 / pauses 0 blur 0 / external 0 unverified 0 verified 0 / pure-typing notes 0 moments 1 / 83223f2d2037a667',
   'typing-proof-2/casual':
     'edits 24 +23 -8 / runs 0 ok 0 ng 0 / pauses 0 blur 0 / external 0 unverified 0 verified 0 / pure-typing notes 0 moments 1 / cfc68384a12ed9c8',
   'typing-proof-2/session':

@@ -1,7 +1,7 @@
 /**
  * typing-proof@2 の凍結 proof を**一度だけ**生成したスクリプト (#1141)。
  *
- * **作り直さないこと。** `../typing-proof-1/generate.mts` と同じく、記録する側と検証器が同じ式
+ * **作り直さないこと。** 記録する側と検証器が同じ式
  * (`specs/typingProofV2/`) を使うので、両側を同時に変えるとユニットはすべて緑のまま、出回った typing-proof@2 の proof
  * だけが検証できなくなる。fixture を作り直すとその変化が焼き込まれる。`specFrozenProofsV2.test.ts` が落ちたら、
  * fixture ではなく**検証器側が既存の proof を壊している**と読むこと。

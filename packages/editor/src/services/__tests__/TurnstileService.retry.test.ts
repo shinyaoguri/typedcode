@@ -275,7 +275,7 @@ describe('performTurnstileVerification', () => {
     await expect(pending).resolves.toMatchObject({ success: false, failureReason: 'token_acquisition_failed' });
   });
 
-  it('returns the signed session token from /api/session/start and always sends proofSpec typing-proof@1 in the body (#963)', async () => {
+  it('returns the signed session token from /api/session/start and always sends proofSpec typing-proof@2 in the body (#963)', async () => {
     const { performTurnstileVerification } = await loadService();
     stubDocument('load');
     stubTurnstile('token');
@@ -284,7 +284,7 @@ describe('performTurnstileVerification', () => {
 
     const v1 = performTurnstileVerification('create_tab', {
       ...widgetOptions(),
-      sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
+      sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
     });
     await vi.advanceTimersByTimeAsync(1500);
     await expect(v1).resolves.toEqual({ success: true, score: 1.0, action: 'create_tab', sessionToken: token });
@@ -296,7 +296,7 @@ describe('performTurnstileVerification', () => {
       turnstileToken: 'turnstile-token',
       sessionId: 's-1',
       fingerprintHash: 'f'.repeat(64),
-      proofSpec: 'typing-proof@1',
+      proofSpec: 'typing-proof@2',
     });
   });
 
@@ -315,7 +315,7 @@ describe('performTurnstileVerification', () => {
 
       const pending = performTurnstileVerification('create_tab', {
         ...widgetOptions(),
-        sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
+        sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
       });
       await vi.advanceTimersByTimeAsync(1500);
 
@@ -333,7 +333,7 @@ describe('performTurnstileVerification', () => {
 
     const pending = performTurnstileVerification('create_tab', {
       ...widgetOptions(),
-      sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' },
+      sessionStart: { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' },
     });
     await vi.advanceTimersByTimeAsync(1500);
 

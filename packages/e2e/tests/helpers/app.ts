@@ -544,8 +544,8 @@ export interface EditorSnapshotTab {
   totalEvents: number;
   pendingCount: number;
   currentHash: string | null;
-  /** タブの記録の仕様 (#937。既定は typing-proof@2 = #1386。typing-proof@1 と legacy は dev の上書きか、切り替えより前のタブ。試験は問題パッケージの形式が決める = #1144) */
-  proofSpec: 'legacy' | 'typing-proof@1' | 'typing-proof@2';
+  /** タブの記録の仕様 (#937。既定は typing-proof@2 = #1386。legacy は dev の上書きか、切り替えより前のタブ。試験は問題パッケージの形式が決める = #1144) */
+  proofSpec: 'legacy' | 'typing-proof@2';
 }
 
 /** `__tcTestSnapshot` の戻り値 (editor の `core/stateContract.ts` の `TestSnapshot`)。 */
@@ -843,8 +843,8 @@ export interface ProofCheckpoint {
 
 /**
  * proof が root のサーバアンカー (session/start の token。ADR-0017) を名乗っているか (#937)。
- * legacy 1.2.0 は `rootAnchored: true` で、typing-proof@1 は `rootAnchored` を持たず `sessionStartToken`
- * (session-token@1) を持つことで名乗る。名乗りを見るだけで、token の署名と root への束縛は verify-cli が検証する
+ * legacy 1.2.0 は `rootAnchored: true` で、typing-proof@2 は `rootAnchored` を持たず `sessionStartToken`
+ * (session-token@2) を持つことで名乗る。名乗りを見るだけで、token の署名と root への束縛は verify-cli が検証する
  * (`--result-json` の `rootAnchored` / `--require-root-anchor`)。
  */
 export function claimsRootAnchor(proof: object): boolean {

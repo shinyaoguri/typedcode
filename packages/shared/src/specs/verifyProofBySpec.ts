@@ -2,7 +2,7 @@
  * 仕様別の検証の入口 (#809 / ADR-0053)。
  *
  * 1. 入力を識別し、静的な registry から検証器を 1 つだけ選ぶ (`identify.ts`)
- * 2. `supported` なら `support.spec` の検証器 (legacy 1.2.0・typing-proof@1・typing-proof@2) を原本に適用する。
+ * 2. `supported` なら `support.spec` の検証器 (legacy 1.2.0・typing-proof@2) を原本に適用する。
  *    `unsupported` / `malformed` なら**どの検証器も呼ばない** (未知の版を 1.2.0 の規則で読まない。
  *    検証に失敗しても別の版で試し直さない)
  * 3. 結果を共通の結果 (`types.ts`) に写し、信頼の識別と評価時刻を残す
@@ -24,14 +24,12 @@
  */
 
 import { normalizeAcceptancePolicy, type ProofPolicyResult } from '../acceptancePolicy.js';
-import type { ExportedProofV1 } from '../types/typingProofV1.js';
 import type { ExportedProofV2 } from '../types/typingProofV2.js';
 import { AbortGate } from '../utils/abortGate.js';
 import { computeHash, deterministicStringify } from '../utils/hashUtils.js';
 import type { ProofFile } from '../verification.js';
 import { identifyProofSpec } from './identify.js';
 import { verifyLegacyTypingProof } from './legacyTypingProof.js';
-import { verifyTypingProofV1 } from './typingProofV1Verifier.js';
 import { verifyTypingProofV2 } from './typingProofV2Verifier.js';
 import {
   REGISTERED_SPEC_IDS,
@@ -150,7 +148,6 @@ const VERIFIERS: Readonly<
     if (outcome.examBinding) detail.examBinding = outcome.examBinding;
     return { ...outcome, detail };
   },
-  'typing-proof@1': (input, context, gate) => verifyTypingProofV1(input as ExportedProofV1, context, gate),
   'typing-proof@2': (input, context, gate) => verifyTypingProofV2(input as ExportedProofV2, context, gate),
 };
 

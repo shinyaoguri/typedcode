@@ -14,9 +14,7 @@ import { recordedOperationsFromCli } from './helpers/verifyWeb.js';
  * 外部から貼った文字列の切り取りと、エディタの外でのコピーは、負の対照。
  */
 
-const SPECS = ['typing-proof@1', 'typing-proof@2'] as const;
-
-/** 答案の文字の由来 (typing-proof@2 だけが持つ) */
+/** 答案の文字の由来 */
 function characterOriginsOf(zipPath: string) {
   const cli = runVerifyCliWithResult(zipPath, ['--mode', 'fast']);
   return recordedOperationsFromCli(cli.results[0]!.recordedOperations).characterOrigins;
@@ -50,101 +48,97 @@ const OPERATIONS: Record<string, (editor: ClipboardEditor, code: string) => Prom
   },
 };
 
-for (const spec of SPECS) {
-  for (const [name, operate] of Object.entries(OPERATIONS)) {
-    test(`${spec}: 打ったコードを${name}と、内部の貼り付けになり、Pure Typing のまま`, async ({ page }) => {
-      const editor = await ClipboardEditor.open(page, spec);
-      for (const { typed, code } of TEXTS) {
-        await editor.app.typeCode(typed);
-        await editor.expectCode(code);
-        await editor.press('Mod+A');
-        expect(await operate(editor, code)).toBe(code);
-        await editor.press('Mod+A', 'Backspace');
-        await editor.expectCode('');
-      }
+for (const [name, operate] of Object.entries(OPERATIONS)) {
+  test(`打ったコードを${name}と、内部の貼り付けになり、Pure Typing のまま`, async ({ page }) => {
+    const editor = await ClipboardEditor.open(page, 'typing-proof@2');
+    for (const { typed, code } of TEXTS) {
+      await editor.app.typeCode(typed);
+      await editor.expectCode(code);
+      await editor.press('Mod+A');
+      expect(await operate(editor, code)).toBe(code);
+      await editor.press('Mod+A', 'Backspace');
+      await editor.expectCode('');
+    }
 
-      const proof = await editor.export();
-      expect(proof.copies).toEqual(TEXTS.map(({ code }) => code));
-      expect(proof.pastes).toEqual(TEXTS.map(({ code }) => ['insertFromInternalPaste', code]));
-      expect(proof.pureTyping).toBe(true);
-      expect(proof.externalInputCount).toBe(0);
-      if (spec !== 'typing-proof@2') return;
-
-      const { counts } = characterOriginsOf(proof.zipPath);
-      expect(counts.internalCopy?.inserted, 'the pasted characters are internal copies').toBe(
-        TEXTS.reduce((sum, { code }) => sum + code.length, 0)
-      );
-      expect(counts.external).toBeUndefined();
-    });
-  }
-
-  test(`${spec}: 選択が無いときの行のコピーと切り取りも、クリップボードに入った文字列で残る`, async ({ page }) => {
-    const editor = await ClipboardEditor.open(page, spec);
-    await editor.app.typeCode('int a;\nint b;');
-    await editor.press('ArrowUp');
-    const copied = await editor.take('C');
-    await editor.paste('int a;\r\nint a;\r\nint b;');
-    const cut = await editor.take('X');
-    await editor.expectCode('int a;\r\nint b;');
-    await editor.paste('int a;\r\nint a;\r\nint b;');
-
-    expect([copied, cut]).toEqual(['int a;\r\n', 'int a;\r\n']);
     const proof = await editor.export();
-    expect(proof.copies).toEqual([copied, cut]);
+    expect(proof.copies).toEqual(TEXTS.map(({ code }) => code));
+    expect(proof.pastes).toEqual(TEXTS.map(({ code }) => ['insertFromInternalPaste', code]));
     expect(proof.pureTyping).toBe(true);
     expect(proof.externalInputCount).toBe(0);
-  });
 
-  test(`${spec}: 複数カーソルのコピーと切り取りも、クリップボードに入った文字列で 1 件ずつ残る`, async ({ page }) => {
-    const editor = await ClipboardEditor.open(page, spec);
-    await editor.app.typeCode('aa x\nbb y');
-    await editor.press('Home', 'Mod+Alt+ArrowUp', 'Mod+Shift+ArrowRight');
-    const copied = await editor.take('C');
-    const cut = await editor.take('X');
-    await expect.poll(async () => (await editor.code()).replaceAll(' ', '')).toBe('x\r\ny');
-    await page.keyboard.press(`${CLIPBOARD_MODIFIER}+V`);
-    await editor.expectCode('aa x\r\nbb y');
-
-    expect(copied.split('\r\n').map((text) => text.trim())).toEqual(['aa', 'bb']);
-    expect(cut).toBe(copied);
-    const proof = await editor.export();
-    expect(proof.copies).toEqual([copied, cut]);
-    expect(proof.pastes).toEqual([['insertFromInternalPaste', cut]]);
-    expect(proof.pureTyping).toBe(true);
-    expect(proof.externalInputCount).toBe(0);
-  });
-
-  test(`${spec}: 外部から貼った文字列を切り取って貼り戻しても、最初の外部入力は消えない`, async ({ page }) => {
-    const editor = await ClipboardEditor.open(page, spec);
-    await editor.app.pasteExternalText('OUTSIDE');
-    await editor.expectCode('OUTSIDE');
-    await editor.press('Mod+A');
-    const cut = await editor.take('X');
-    await editor.expectCode('');
-    await editor.paste('OUTSIDE');
-
-    const proof = await editor.export();
-    expect(proof.copies).toEqual([cut]);
-    expect(proof.pastes).toEqual([
-      ['insertFromPaste', 'OUTSIDE'],
-      ['insertFromInternalPaste', 'OUTSIDE'],
-    ]);
-    expect(proof.pureTyping).toBe(false);
-    expect(proof.externalInputCount).toBe(1);
-    if (spec !== 'typing-proof@2') return;
-
-    // 残った文字は切り取ったものの写しだが、元は外部
-    expect(characterOriginsOf(proof.zipPath)).toEqual({
-      state: 'counted',
-      counts: {
-        total: { inserted: 14, remaining: 7 },
-        internalCopy: { inserted: 7, remaining: 7 },
-        external: { inserted: 7, remaining: 0 },
-      },
-      copiedFromOutside: { inserted: 7, remaining: 7 },
-    });
+    const { counts } = characterOriginsOf(proof.zipPath);
+    expect(counts.internalCopy?.inserted, 'the pasted characters are internal copies').toBe(
+      TEXTS.reduce((sum, { code }) => sum + code.length, 0)
+    );
+    expect(counts.external).toBeUndefined();
   });
 }
+
+test('選択が無いときの行のコピーと切り取りも、クリップボードに入った文字列で残る', async ({ page }) => {
+  const editor = await ClipboardEditor.open(page, 'typing-proof@2');
+  await editor.app.typeCode('int a;\nint b;');
+  await editor.press('ArrowUp');
+  const copied = await editor.take('C');
+  await editor.paste('int a;\r\nint a;\r\nint b;');
+  const cut = await editor.take('X');
+  await editor.expectCode('int a;\r\nint b;');
+  await editor.paste('int a;\r\nint a;\r\nint b;');
+
+  expect([copied, cut]).toEqual(['int a;\r\n', 'int a;\r\n']);
+  const proof = await editor.export();
+  expect(proof.copies).toEqual([copied, cut]);
+  expect(proof.pureTyping).toBe(true);
+  expect(proof.externalInputCount).toBe(0);
+});
+
+test('複数カーソルのコピーと切り取りも、クリップボードに入った文字列で 1 件ずつ残る', async ({ page }) => {
+  const editor = await ClipboardEditor.open(page, 'typing-proof@2');
+  await editor.app.typeCode('aa x\nbb y');
+  await editor.press('Home', 'Mod+Alt+ArrowUp', 'Mod+Shift+ArrowRight');
+  const copied = await editor.take('C');
+  const cut = await editor.take('X');
+  await expect.poll(async () => (await editor.code()).replaceAll(' ', '')).toBe('x\r\ny');
+  await page.keyboard.press(`${CLIPBOARD_MODIFIER}+V`);
+  await editor.expectCode('aa x\r\nbb y');
+
+  expect(copied.split('\r\n').map((text) => text.trim())).toEqual(['aa', 'bb']);
+  expect(cut).toBe(copied);
+  const proof = await editor.export();
+  expect(proof.copies).toEqual([copied, cut]);
+  expect(proof.pastes).toEqual([['insertFromInternalPaste', cut]]);
+  expect(proof.pureTyping).toBe(true);
+  expect(proof.externalInputCount).toBe(0);
+});
+
+test('外部から貼った文字列を切り取って貼り戻しても、最初の外部入力は消えない', async ({ page }) => {
+  const editor = await ClipboardEditor.open(page, 'typing-proof@2');
+  await editor.app.pasteExternalText('OUTSIDE');
+  await editor.expectCode('OUTSIDE');
+  await editor.press('Mod+A');
+  const cut = await editor.take('X');
+  await editor.expectCode('');
+  await editor.paste('OUTSIDE');
+
+  const proof = await editor.export();
+  expect(proof.copies).toEqual([cut]);
+  expect(proof.pastes).toEqual([
+    ['insertFromPaste', 'OUTSIDE'],
+    ['insertFromInternalPaste', 'OUTSIDE'],
+  ]);
+  expect(proof.pureTyping).toBe(false);
+  expect(proof.externalInputCount).toBe(1);
+
+  // 残った文字は切り取ったものの写しだが、元は外部
+  expect(characterOriginsOf(proof.zipPath)).toEqual({
+    state: 'counted',
+    counts: {
+      total: { inserted: 14, remaining: 7 },
+      internalCopy: { inserted: 7, remaining: 7 },
+      external: { inserted: 7, remaining: 0 },
+    },
+    copiedFromOutside: { inserted: 7, remaining: 7 },
+  });
+});
 
 test('右クリックのメニューからの切り取りも 1 件だけ残り、貼り戻しても Pure Typing のまま', async ({ page }) => {
   const editor = await ClipboardEditor.open(page, 'typing-proof@2');

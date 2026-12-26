@@ -78,11 +78,12 @@ export function trimRestoredChain(
  *
  * 今回の復元で飛びを見つけたか (`gap`) だけでは足りない: 1 回目の復元で飛びより後の行は `unprovenContents` に
  * 写して events から消す (`preserveTruncatedEvents`) ので、2 回目以降の復元では飛びが見えない。保全した行は
- * 追記のみで消えない (不変条件 8) ので、`reason: 'sequence-gap'` の行が切り詰めた記録の持続的な印になる
+ * 追記のみで消えない (不変条件 8) ので、`reason: 'sequence-gap'` の行が切り詰めた記録の持続的な印になる。読むのをやめた仕様の
+ * タブ (`'retired-spec'`。#1403) も、同じ id で記録を最初から作り直すので同じ扱いにする
  */
 export function isTrimmedRecord(
   gap: RestoredSequenceGap | null,
   unprovenContents: readonly Pick<StoredUnprovenContentData, 'reason'>[]
 ): boolean {
-  return gap !== null || unprovenContents.some((record) => record.reason === 'sequence-gap');
+  return gap !== null || unprovenContents.some(({ reason }) => reason === 'sequence-gap' || reason === 'retired-spec');
 }

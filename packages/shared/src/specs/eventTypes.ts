@@ -3,8 +3,7 @@
  *
  * `EventType` の union は全仕様の和集合で、そこに型を足しても過去の仕様が許す型は増えない。
  * 仕様ごとの一覧はここに固定値で持つ: legacy 1.2.0 は `languageSet` を足す前の union の全メンバー、
- * typing-proof@1 はそれに `languageSet` (#731) を足したもの、typing-proof@2 はさらに `ADDED_EVENT_TYPES_V2` (#1140) を
- * 足したもの。
+ * typing-proof@2 はそれに `languageSet` (#731) と `ADDED_EVENT_TYPES_V2` (#1140) を足したもの。
  *
  * `EventType` に型を足すと下の `ALL_EVENT_TYPES_COVERED` が tsc で落ちるので、どの仕様で許すかを
  * その場で決める (legacy の一覧には足さない。legacy の proof は凍結されている)。
@@ -47,15 +46,10 @@ export const LEGACY_1_2_0_EVENT_TYPES = [
   'examOpened',
 ] as const satisfies readonly EventType[];
 
-/** typing-proof@1 の proof に現れてよいイベント型 (legacy の全型 + `languageSet`) */
-export const TYPING_PROOF_V1_EVENT_TYPES = [
+/** typing-proof@2 の proof に現れてよいイベント型 (legacy の全型 + `languageSet` + `ADDED_EVENT_TYPES_V2`) */
+export const TYPING_PROOF_V2_EVENT_TYPES = [
   ...LEGACY_1_2_0_EVENT_TYPES,
   LANGUAGE_SET_EVENT_TYPE_V1,
-] as const satisfies readonly EventType[];
-
-/** typing-proof@2 の proof に現れてよいイベント型 (typing-proof@1 の全型 + `ADDED_EVENT_TYPES_V2`) */
-export const TYPING_PROOF_V2_EVENT_TYPES = [
-  ...TYPING_PROOF_V1_EVENT_TYPES,
   ...ADDED_EVENT_TYPES_V2,
 ] as const satisfies readonly EventType[];
 

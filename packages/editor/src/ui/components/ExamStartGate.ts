@@ -24,7 +24,6 @@ import {
   computeExamPackageHash,
   escapeHtml,
   type ExamPackageManifest,
-  type ExamPackageFileV1,
   type ExamPackageFileV2,
 } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
@@ -68,7 +67,7 @@ export interface ExamGateAttestationSlot {
  * (問題=タブの分解 / examContext の組み立て) は呼び出し側 (runExamUnlock) に委ねる。
  * 平文は単一 markdown (v1) か N問バンドル (v2) で、呼び出し側が decodeExamPlaintext で分岐する。
  */
-export type ExamUnlockResult = LegacyExamUnlockResult | ExamPackageV1UnlockResult | ExamPackageV2UnlockResult;
+export type ExamUnlockResult = LegacyExamUnlockResult | ExamPackageV2UnlockResult;
 
 interface ExamUnlockBase {
   plaintext: string;
@@ -85,15 +84,9 @@ export interface LegacyExamUnlockResult extends ExamUnlockBase {
 }
 
 /**
- * exam-package@1 (#935)。ファイルの形式がタブの記録の仕様を決める (これを開いたタブは typing-proof@1 で記録する)。
+ * exam-package@2 (#1144)。ファイルの形式がタブの記録の仕様を決める (これを開いたタブは typing-proof@2 で記録する)。
  * 平文は問題バンドルだけ (単一問題の旧形式は無い)。
  */
-export interface ExamPackageV1UnlockResult extends ExamUnlockBase {
-  format: 'exam-package@1';
-  manifest: ExamPackageFileV1;
-}
-
-/** exam-package@2 (#1144)。これを開いたタブは typing-proof@2 で記録する。平文は `@1` と同じく問題バンドルだけ */
 export interface ExamPackageV2UnlockResult extends ExamUnlockBase {
   format: 'exam-package@2';
   manifest: ExamPackageFileV2;

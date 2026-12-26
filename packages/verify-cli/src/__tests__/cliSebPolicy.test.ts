@@ -9,13 +9,12 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { frozenPath } from './helpers/frozenV1.js';
+import { frozenPath } from './helpers/frozenV2.js';
 import { fixture, runSourceCli } from './helpers/runCli.js';
 
 /** 鍵を信頼させなくても通る proof。legacy は verify-cli の fixture、ほかは shared の凍結 proof */
 const PROOFS = {
-  'typing-proof@2': frozenPath('../typing-proof-2/casual.proof.json'),
-  'typing-proof@1': frozenPath('casual.proof.json'),
+  'typing-proof@2': frozenPath('casual.proof.json'),
   legacy: fixture('proofs', 'valid.json'),
 };
 
@@ -38,7 +37,6 @@ describe('without --require-seb', () => {
 describe('with --require-seb', () => {
   it.each([
     ['typing-proof@2', 'seb-package-not-provided'],
-    ['typing-proof@1', 'seb-unsupported-spec'],
     ['legacy', 'seb-unsupported-spec'],
   ] as const)('rejects a valid %s proof it cannot compare, as a policy violation with %s', (spec, code) => {
     const { exitCode, stdout, entry } = run([PROOFS[spec], '--require-seb']);

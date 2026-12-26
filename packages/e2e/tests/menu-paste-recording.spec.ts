@@ -9,7 +9,7 @@ import { ClipboardEditor, CLIPBOARD_MODIFIER } from './helpers/clipboardEditor.j
  * 知るので、外部の 1 行が記録に残らず、Pure Typing のまま検証に合格していた。期待する記録は、同じ操作をキーでしたときのもの。
  */
 
-const SPECS = ['legacy', 'typing-proof@1', 'typing-proof@2'] as const;
+const SPECS = ['legacy', 'typing-proof@2'] as const;
 
 type Paste = (editor: ClipboardEditor) => Promise<void>;
 

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { writeFrozenProof, writeFrozenProofV2 } from './helpers/frozenProofs.js';
+import { writeFrozenLegacyExam, writeFrozenProof } from './helpers/frozenProofs.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 import { VerifyWebApp, recordedOperationsFromCli } from './helpers/verifyWeb.js';
 
@@ -9,7 +9,7 @@ import { VerifyWebApp, recordedOperationsFromCli } from './helpers/verifyWeb.js'
  *
  * 凍結 proof を検証 Web と verify-cli に入れ、カードの状態契約 (`#card-recorded-operations[data-state]` と中の `data-*`) が
  * verify-cli の `--result-json` の `recordedOperations` と同じ値になることを、3 つの状態で見る:
- * 中身がある (`@2`) / この版では記録しない (`@1`。0 件と出さない) / 検査を通らなかった (チェーンの切れた `@2`。中身を出さない)。
+ * 中身がある (`@2`) / この版では記録しない (legacy 1.2.0。0 件と出さない) / 検査を通らなかった (チェーンの切れた `@2`。中身を出さない)。
  *
  * editor で操作したものが出ることは find-replace-recording.spec.ts と character-origins.spec.ts、文言と無害化は verify の `RecordedOperationsCard.test.ts` が見る。
  */
@@ -19,9 +19,9 @@ test('操作の記録カードが、中身・この版では記録しない・�
 }) => {
   const outDir = test.info().outputPath('frozen');
   const paths = {
-    'v2_proof.json': writeFrozenProofV2(outDir, 'v2_proof.json'),
-    'v1_proof.json': writeFrozenProof('casual', outDir, 'v1_proof.json'),
-    'broken_proof.json': writeFrozenProofV2(outDir, 'broken_proof.json', (proof) => {
+    'v2_proof.json': writeFrozenProof('casual', outDir, 'v2_proof.json'),
+    'legacy_proof.json': writeFrozenLegacyExam(outDir, 'legacy_proof.json').proof,
+    'broken_proof.json': writeFrozenProof('casual', outDir, 'broken_proof.json', (proof) => {
       const edited = proof.proof.events.find((event) => event.type === 'contentChange') as unknown as {
         edit: { kind: string };
       };
@@ -47,7 +47,7 @@ test('操作の記録カードが、中身・この版では記録しない・�
   }
   expect(states).toEqual({
     'v2_proof.json': 'available',
-    'v1_proof.json': 'not-recorded-by-spec',
+    'legacy_proof.json': 'not-recorded-by-spec',
     'broken_proof.json': 'chain-check-failed',
   });
 

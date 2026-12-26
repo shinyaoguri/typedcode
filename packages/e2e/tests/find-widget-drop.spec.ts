@@ -9,7 +9,7 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * 記録は欄への貼り付け (find-widget-paste.spec.ts と find-replace-recording.spec.ts) と同じ:
  *
  * - 検索欄へのドロップは外部入力として記録しない
- * - 置換欄に落とした文字列で置換すると、外部入力は 1 件。typing-proof@1 のタブは落とした時点、typing-proof@2 のタブは
+ * - 置換欄に落とした文字列で置換すると、外部入力は 1 件。legacy のタブは落とした時点、typing-proof@2 のタブは
  *   置換した編集が持ち、置換しなければ残らない
  * - 検索欄の文字列を置換欄へ引いたときも同じで、二重に数えない
  *
@@ -55,7 +55,7 @@ async function exportAndVerify(app: EditorApp) {
   };
 }
 
-for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
+for (const spec of ['legacy', 'typing-proof@2'] as const) {
   test(`${spec}: 検索欄に落とした文字列は検索欄に入り、コードは変わらず、外部入力として記録しない`, async ({
     page,
   }) => {
@@ -72,7 +72,7 @@ for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
 }
 
 const REPLACED: ReadonlyArray<{ spec: ProofSpec; externalInputs: unknown[]; replacementSource: string | undefined }> = [
-  { spec: 'typing-proof@1', externalInputs: [['insertFromDrop', EXTERNAL]], replacementSource: undefined },
+  { spec: 'legacy', externalInputs: [['insertFromDrop', EXTERNAL]], replacementSource: undefined },
   { spec: 'typing-proof@2', externalInputs: [], replacementSource: 'pasted' },
 ];
 
@@ -99,11 +99,11 @@ for (const { spec, externalInputs, replacementSource } of REPLACED) {
   });
 }
 
-test('typing-proof@1: 検索欄の文字列をマウスで置換欄へ引いて置換しても、外部入力は落とした時点の 1 件だけ', async ({
+test('legacy: 検索欄の文字列をマウスで置換欄へ引いて置換しても、外部入力は落とした時点の 1 件だけ', async ({
   page,
 }) => {
   const moved = 'abcdefgh';
-  const { app, find } = await openWithFindWidget(page, 'typing-proof@1');
+  const { app, find } = await openWithFindWidget(page, 'legacy');
   await find.search.pressSequentially(moved);
   await find.search.press('ControlOrMeta+A');
   const from = (await find.search.boundingBox())!;
@@ -145,7 +145,7 @@ test('typing-proof@2: 置換欄に文字列を落としても、置換しなけ�
 test('窓の欄でない所 (ボタン) に落とした文字列はどこにも入らず記録もされず、窓の上では落とす先の表示を出さない', async ({
   page,
 }) => {
-  const { app, find } = await openWithFindWidget(page, 'typing-proof@1');
+  const { app, find } = await openWithFindWidget(page, 'typing-proof@2');
   const drag = await externalTextDrag(page, EXTERNAL);
   const code = (await page.locator('.monaco-editor .view-line').first().boundingBox())!;
   for (const target of [find.search, find.closeButton]) {

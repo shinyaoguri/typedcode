@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { createV1TestKeys, type V1TestKeys } from '../../../shared/src/__tests__/fixtures/typingProofV1Fixtures.js';
+import { createTestKeys, type TestKeys } from '../../../shared/src/__tests__/fixtures/recordedProofFixtures.js';
 import { V2Recorder, examFixtureV2 } from '../../../shared/src/__tests__/fixtures/typingProofV2Fixtures.js';
 
 /**
@@ -35,7 +35,7 @@ async function trustOnPage(page: Page, modules: Record<string, string>): Promise
 }
 
 async function recordProof(
-  keys: V1TestKeys,
+  keys: TestKeys,
   exam: Awaited<ReturnType<typeof examFixtureV2>>['exam'],
   record: SebRecord
 ): Promise<unknown> {
@@ -66,7 +66,7 @@ export async function writeSebSubmissions(page: Page, outDir: string): Promise<S
     return path;
   };
 
-  const keys = await createV1TestKeys();
+  const keys = await createTestKeys();
   const checkpointKeys = `export const LOCAL_CHECKPOINT_PUBLIC_KEYS = [${JSON.stringify(keys.checkpointEntry)}];\n`;
   const authorityKeys = `export const LOCAL_EXAM_AUTHORITY_KEYS = [${JSON.stringify(keys.examAuthorityEntry)}];\n`;
   await trustOnPage(page, {

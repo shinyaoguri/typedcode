@@ -21,12 +21,12 @@ import {
   type SpecCheck,
   type SpecChecks,
   type SpecVerificationResult,
-  type TypingProofV1Detail,
+  type TypingProofV2Detail,
 } from '../index.js';
 import { frozenContext } from './fixtures/frozenProofFixtures.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
-const DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'frozen-proofs', 'typing-proof-1');
+const DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'frozen-proofs', 'typing-proof-2');
 
 function load<T>(name: string): T {
   return JSON.parse(readFileSync(join(DIR, name), 'utf-8')) as T;
@@ -65,7 +65,7 @@ function withCheck(
 
 const project = (input: Verified) => projectSpecResult(input);
 
-// casual: 署名 cp も token も無い。session: 署名 cp と token が通る (post-hoc の照合あり)。どちらも fast (PoSW は not-checked)
+// casual: 署名 cp も token も無い。session: 署名 cp と token が通る (post-hoc の照合あり)。どちらも fast
 let casual: Verified;
 let session: Verified;
 
@@ -75,7 +75,7 @@ beforeAll(async () => {
 });
 
 describe('projectSpecResult: success is only counted from pass', () => {
-  it('projects an honest typing-proof@1 result as valid and intact', () => {
+  it('projects an honest typing-proof@2 result as valid and intact', () => {
     const { result } = project(casual);
     expect({ valid: result.valid, integrityValid: result.integrityValid }).toEqual({
       valid: true,
@@ -111,7 +111,7 @@ describe('projectSpecResult: success is only counted from pass', () => {
   );
 
   it('keeps the chain valid when fast mode leaves PoSW not recomputed, and says so', () => {
-    const { result } = project(casual);
+    const { result } = project({ ...casual, spec: { ...casual.spec, limitations: ['posw-not-recomputed'] } });
     expect({ chainValid: result.chainValid, poswSkipped: result.poswSkipped }).toEqual({
       chainValid: true,
       poswSkipped: true,
@@ -234,7 +234,7 @@ describe('unsupportedLayer', () => {
       unsupportedLayer({ status: 'malformed', code: 'version-missing' }),
       unsupportedLayer({
         status: 'malformed',
-        declared: { kind: 'typing-proof', specVersion: 1 },
+        declared: { kind: 'typing-proof', specVersion: 2 },
         code: 'structure-invalid',
       }),
       unsupportedLayer({ status: 'malformed', declared: { version: '1.2.0' }, code: 'structure-invalid' }),
@@ -252,7 +252,7 @@ describe('projectSpecResult: signed checkpoints and the timeline cap', () => {
   });
 
   it('caps the timeline when passing signed checkpoints come without a post-hoc comparison', () => {
-    const detail = session.spec.detail as TypingProofV1Detail;
+    const detail = session.spec.detail as TypingProofV2Detail;
     const withoutTemporal: Verified = {
       ...session,
       spec: {

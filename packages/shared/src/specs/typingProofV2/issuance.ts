@@ -1,9 +1,9 @@
 /**
  * workers が `session-token@2` と `signed-checkpoint@2` を発行・照合するための薄い関数 (#1142、ADR-0069 決定 1・8)。
  *
- * `@1` の発行 (`typingProofV1/issuance.ts`) と同じ入力・同じ手順で、違うのは識別子と、`poswIterations` が無いことだけ。
- * 手順は向こうの版によらない関数を使い、式・検査・署名は `payloads.ts` (#1140) を呼ぶ。発行できる仕様の一覧と token の
- * 種類の判別 (`ISSUABLE_SPEC_IDS` / `sessionTokenSpecOf`) も向こうにある。
+ * payload の中身は `typingProofV1/issuance.ts` の版によらない関数で、legacy と同じ入力から組む。式・検査・署名は
+ * `payloads.ts` (#1140) を呼ぶ。発行できる仕様の一覧と token の種類の判別 (`ISSUABLE_SPEC_IDS` / `sessionTokenSpecOf`) も
+ * 向こうにある。
  */
 
 import type { CheckpointPublicKey } from '../../checkpointKeys/index.js';
@@ -26,7 +26,7 @@ import {
   type SignedCheckpointPayloadV2,
 } from './payloads.js';
 
-/** `issueSessionTokenV1` と同じ入力から session-token@2 を発行する */
+/** legacy の `createSessionStartToken` と同じ入力から session-token@2 を発行する */
 export function issueSessionTokenV2(
   input: SessionStartInput,
   serverContext: SessionStartServerContext,
@@ -44,7 +44,7 @@ export function issueSessionTokenV2(
 }
 
 /**
- * `signCheckpointV1` と同じ入力から signed-checkpoint@2 に署名する。
+ * legacy の `createSignedCheckpointEnvelope` と同じ入力から signed-checkpoint@2 に署名する。
  * 入力が仕様の検査に合わなければ `SpecV1Error` を投げる。
  */
 export function signCheckpointV2(

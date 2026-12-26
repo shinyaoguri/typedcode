@@ -36,8 +36,8 @@ describe('showAboutDialog: proof format', () => {
   it('follows the default spec constant when it is switched', async () => {
     vi.doMock(CONFIG, async (importOriginal) => ({
       ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
-      DEFAULT_TAB_PROOF_SPEC: 'typing-proof@1',
+      DEFAULT_TAB_PROOF_SPEC: 'legacy',
     }));
-    expect(await shownProofFormat()).toBe('typing-proof@1');
+    expect(await shownProofFormat()).toBe('legacy');
   });
 });

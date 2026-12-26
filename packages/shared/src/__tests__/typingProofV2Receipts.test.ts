@@ -24,7 +24,7 @@ import {
 import { StatisticsCalculator } from '../typingProof/StatisticsCalculator.js';
 import { TypingProof } from '../typingProof/TypingProof.js';
 import type { StoredEvent } from '../types.js';
-import { V1_COMPONENTS, createV1TestKeys, v1Context, type V1TestKeys } from './fixtures/typingProofV1Fixtures.js';
+import { TEST_COMPONENTS, createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 import { V2Recorder, V2_SESSION_ID, sessionTokenV2 } from './fixtures/typingProofV2Fixtures.js';
 
 type Envelope = SignedEnvelopeV1<SignedCheckpointPayloadV2>;
@@ -32,9 +32,9 @@ const SECOND = 1000;
 /** typing-proof@2 が、最後の cp から次の cp を作るまでの時間 (#1330) */
 const CHECKPOINT_INTERVAL_MS = 20 * SECOND;
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 
 // 時計は進めたときだけ進む。記録は microtask で進むので、止めても記録は完走する
@@ -50,7 +50,7 @@ async function createV2(): Promise<TypingProof> {
   const tp = new TypingProof();
   await tp.initializeV2({
     mode: 'class',
-    fingerprintComponents: V1_COMPONENTS,
+    fingerprintComponents: TEST_COMPONENTS,
     anchor: { type: 'session', serverNonce: token.payload.serverNonce, sessionStartToken: token },
   });
   await tp.recordLanguageSet('c');
@@ -99,7 +99,7 @@ describe('recording a receipt', () => {
 
     expect(receiptsIn(tp)).toEqual([{ checkpointIndex: 0, envelopeHash: computeCheckpointEnvelopeHashV2(envelope) }]);
     const proof = JSON.parse(JSON.stringify(await tp.exportProofV2('')));
-    const result = await verifyProofBySpec(proof, v1Context(keys));
+    const result = await verifyProofBySpec(proof, testContext(keys));
     const { lowerBounds } = (result.detail as TypingProofV2Detail).checkpointReceipts!;
     expect([result.integrity, lowerBounds]).toEqual([
       'proven',
@@ -122,29 +122,20 @@ describe('recording a receipt', () => {
     const state = JSON.parse(JSON.stringify(tp.serializeState()));
     const restored = await TypingProof.fromSerializedState(
       state,
-      computeFingerprintHashV1(V1_COMPONENTS),
-      V1_COMPONENTS
+      computeFingerprintHashV1(TEST_COMPONENTS),
+      TEST_COMPONENTS
     );
     expect(await restored.recordCheckpointReceived(envelope)).toBeNull();
     expect(receiptsIn(restored)).toHaveLength(1);
   });
 
-  it('is refused by the specs that do not record receipts', async () => {
+  it('is refused by legacy recordings, which do not record receipts', async () => {
     const envelope = await signNext(await createV2());
     const legacy = new TypingProof();
-    await legacy.initialize('f'.repeat(64), V1_COMPONENTS, {} as Worker);
-    const v1 = new TypingProof();
-    await v1.initializeV1({
-      mode: 'casual',
-      fingerprintComponents: V1_COMPONENTS,
-      anchor: { type: 'none' },
-      externalWorker: {} as Worker,
-    });
-    for (const tp of [legacy, v1]) {
-      expect(tp.recordsCheckpointReceipts).toBe(false);
-      await expect(tp.recordCheckpointReceived(envelope)).rejects.toThrow(/does not record checkpoint receipts/);
-      expect(tp.events).toEqual([]);
-    }
+    await legacy.initialize('f'.repeat(64), TEST_COMPONENTS, {} as Worker);
+    expect(legacy.recordsCheckpointReceipts).toBe(false);
+    await expect(legacy.recordCheckpointReceived(envelope)).rejects.toThrow(/does not record checkpoint receipts/);
+    expect(legacy.events).toEqual([]);
   });
 });
 
@@ -202,7 +193,7 @@ describe('whether a receipt may be appended now', () => {
 
   it('is no before the first checkpoint', async () => {
     const tp = new TypingProof();
-    await tp.initializeV2({ mode: 'casual', fingerprintComponents: V1_COMPONENTS, anchor: { type: 'none' } });
+    await tp.initializeV2({ mode: 'casual', fingerprintComponents: TEST_COMPONENTS, anchor: { type: 'none' } });
     expect(tp.canRecordCheckpointReceipt()).toBe(false);
   });
 

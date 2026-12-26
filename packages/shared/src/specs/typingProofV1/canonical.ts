@@ -1,5 +1,5 @@
 /**
- * 正準化 C (`typing-proof@1`。#913、system-spec §4.11)。
+ * 正準化 C (新仕様に共通。#913、system-spec §4.11)。
  *
  * 出力は RFC 8785 (JCS) と同じ: object のキーを UTF-16 コード単位の順に並べ、数は ECMAScript の
  * Number の文字列化、文字列は `JSON.stringify` のエスケープ。legacy の `deterministicStringify` と

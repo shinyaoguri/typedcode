@@ -22,16 +22,16 @@ import {
   type SpecVerificationContext,
 } from '../index.js';
 import type { ExportedProofV2 } from '../types.js';
-import { createV1TestKeys, v1Context, type V1TestKeys } from './fixtures/typingProofV1Fixtures.js';
+import { createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 import { V2Recorder, sessionTokenV2 } from './fixtures/typingProofV2Fixtures.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
 const FROZEN = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'frozen-proofs');
 const frozen = (name: string): unknown => JSON.parse(readFileSync(join(FROZEN, name), 'utf-8'));
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 
 /** アプリと同じ順に、検証してから要約する */
@@ -39,7 +39,7 @@ async function summarize(
   proof: unknown,
   overrides: Partial<SpecVerificationContext> = {}
 ): Promise<CheckpointReceiptSummary | null> {
-  const verification = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast', ...overrides }));
+  const verification = await verifyProofBySpec(proof, testContext(keys, { mode: 'fast', ...overrides }));
   const { chainValid } = projectSpecResult({ proof, events: [], spec: verification }).result;
   const { checkpoints, proof: chain } = proof as ExportedProofV2;
   return summarizeCheckpointReceipts({
@@ -117,7 +117,7 @@ describe('the receipts of signed checkpoints in a proof (#1147)', () => {
 });
 
 describe('a proof without a receipt to show (#1147)', () => {
-  it.each(['typing-proof-1/casual.proof.json', 'casual-anchored.proof.json'])(
+  it.each(['casual-anchored.proof.json'])(
     'is told apart when its version does not record receipts (%s)',
     async (name) => {
       expect(await summarize(frozen(name))).toEqual({ status: 'not-recorded-by-spec' });
@@ -148,7 +148,7 @@ describe('a proof without a receipt to show (#1147)', () => {
   it('keeps its receipts back when only the signed checkpoints do not pass the check', async () => {
     const proof = await session();
     proof.checkpoints![2]!.signature!.payload.serverTimestamp = '2030-01-01T00:00:00.000Z';
-    const verification = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast' }));
+    const verification = await verifyProofBySpec(proof, testContext(keys, { mode: 'fast' }));
     expect(verification.checks.chain.status, 'the chain itself passes').toBe('pass');
     expect(await summarize(proof)).toEqual({ status: 'check-failed' });
   });
@@ -159,7 +159,7 @@ describe('a proof without a receipt to show (#1147)', () => {
 
   it('gives nothing when its verification was not started because of the event limit', async () => {
     const overrides = { limits: { maxEvents: 1 } };
-    const verification = await verifyProofBySpec(await session(), v1Context(keys, overrides));
+    const verification = await verifyProofBySpec(await session(), testContext(keys, overrides));
     expect(verification.notEvaluated, 'the limit applies').toBeDefined();
     expect(await summarize(await session(), overrides)).toBeNull();
   });

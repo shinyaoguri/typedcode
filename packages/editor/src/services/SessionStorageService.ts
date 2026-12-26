@@ -15,6 +15,7 @@ import type {
   TabSummary,
   StoredScreenshotData,
   StoredUnprovenContentData,
+  UnprovenContentReason,
 } from '@typedcode/shared';
 import { IndexedDBHelper, settleOnCommit } from './IndexedDBHelper.js';
 import { sessionDbName } from '../core/storageKeys.js';
@@ -23,6 +24,9 @@ import { mergeTabProgress } from './tabProgress.js';
 
 // Re-export types for convenience
 export type { SessionMetadata, StoredTabData, StoredEventData, StoredTabSwitchData, SessionSummary, TabSummary };
+
+/** 記録を切り詰めて、外したイベントを元の content と一緒に残す理由 (`preserveTruncatedEvents`) */
+export type TruncationReason = Exclude<UnprovenContentReason, 'pending-events'>;
 
 /** 閉じたタブ 1 つ分の要約 (#317。メインメニューの「閉じたタブ」の一覧) */
 export interface ArchivedTabSummary {
@@ -1122,12 +1126,13 @@ export class SessionStorageService {
   }
 
   /**
-   * 保存済みのイベント列の飛びで記録を切り詰める (#878。ADR-0058)。
+   * 記録を切り詰める (ADR-0058)。`sequence-gap` は保存済みのイベント列の飛び (#878)、`retired-spec` は読むのをやめた仕様の
+   * タブで、`fromEventIndex` は 0 (#1403)。
    *
-   * 1 つの readwrite transaction で、(1) そのタブの `eventIndex >= fromEventIndex` のイベント (飛びより後) を
+   * 1 つの readwrite transaction で、(1) そのタブの `eventIndex >= fromEventIndex` のイベントを
    * 読み、(2) 元の content とそのイベント (`truncatedEvents`) を `unprovenContents` に add し、(3) そのイベントを
    * events ストアから、書き込み位置を `tabProgress` から消す。どれかが失敗すれば全部が巻き戻る (元の content も
-   * イベントも失わない)。消すのは飛びより後のイベントだけで、`unprovenContents` に写したものに限る。
+   * イベントも失わない)。消すのは `fromEventIndex` 以降のイベントだけで、`unprovenContents` に写したものに限る。
    *
    * 消さないと、切り詰めた記録の続きの入力が同じ `(tabId, eventIndex)` の古い行と hash で食い違い
    * (`EventChainConflictError`)、保存も閉じたタブの保存 (`archiveTab`) も通らない。位置を残すと、古い末尾が
@@ -1137,7 +1142,8 @@ export class SessionStorageService {
    */
   async preserveTruncatedEvents(
     record: Omit<StoredUnprovenContentData, 'id' | 'reason' | 'truncatedEvents'>,
-    fromEventIndex: number
+    fromEventIndex: number,
+    reason: TruncationReason
   ): Promise<number> {
     const db = await this.getWritableDb();
     const tabId = record.tabId;
@@ -1148,9 +1154,9 @@ export class SessionStorageService {
 
       settleOnCommit(
         transaction,
-        'Failed to truncate events at a sequence gap',
+        `Failed to truncate events (${reason})`,
         () => {
-          console.log(`[SessionStorage] Truncated ${truncatedCount} events after a sequence gap for tab:`, tabId);
+          console.log(`[SessionStorage] Truncated ${truncatedCount} events (${reason}) for tab:`, tabId);
           resolve(truncatedCount);
         },
         (error) => {
@@ -1168,7 +1174,7 @@ export class SessionStorageService {
         truncatedCount = rows.length;
         const preserved: Omit<StoredUnprovenContentData, 'id'> = {
           ...record,
-          reason: 'sequence-gap',
+          reason,
           truncatedEvents: rows.map((row) => row.eventData),
         };
         // add (put にしない = 既存の保全を上書きする経路を持たない。不変条件 8)

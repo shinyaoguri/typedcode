@@ -183,7 +183,6 @@ describe('searchPerformed', () => {
   });
 
   it.each([
-    ['of typing-proof@1', { spec: 'typing-proof@1' }],
     ['of legacy', { spec: 'legacy' }],
     ['that does not exist', null],
   ] as const)('is not recorded for a tab %s', (_label, proof) => {
@@ -273,7 +272,7 @@ describe('where the text of the fields came from', () => {
   });
 
   it('follows a tab that does not record, so that switching tabs does not hide the source', () => {
-    showTab('typing-proof@1');
+    showTab('legacy');
     transferInto('searchString', 'external()');
     showTab('typing-proof@2');
     expect(sourceOfSearch()).toBe('pasted');
@@ -345,7 +344,6 @@ describe('replacePerformed', () => {
   });
 
   it.each([
-    ['of typing-proof@1', { spec: 'typing-proof@1' }],
     ['of legacy', { spec: 'legacy' }],
     ['that does not exist', null],
   ] as const)('is not recorded for a tab %s', (_label, proof) => {
@@ -361,43 +359,40 @@ describe('replacePerformed', () => {
 describe('the external input of a replacement in a tab that cannot keep the source in the edit', () => {
   const externalInputs = () => recorded.filter((e) => e.type === 'externalInput').map((e) => e.data);
 
-  it.each(['typing-proof@1', 'legacy'] as const)(
-    'is recorded as an external paste before the edit when the text was pasted in another tab (%s)',
-    (spec) => {
-      transferInto('replaceString', 'xy');
-      showTab(spec);
-      replaceAll();
-      expect(recorded).toEqual([
-        {
-          type: 'externalInput',
-          inputType: 'insertFromPaste',
-          data: 'xy',
-          rangeLength: 2,
-          range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 5 },
-          description: expect.any(String),
-        },
-        expect.objectContaining({ type: 'contentChange' }),
-      ]);
-    }
-  );
+  it('is recorded as an external paste before the edit when the text was pasted in another tab', () => {
+    transferInto('replaceString', 'xy');
+    showTab('legacy');
+    replaceAll();
+    expect(recorded).toEqual([
+      {
+        type: 'externalInput',
+        inputType: 'insertFromPaste',
+        data: 'xy',
+        rangeLength: 2,
+        range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 5 },
+        description: expect.any(String),
+      },
+      expect.objectContaining({ type: 'contentChange' }),
+    ]);
+  });
 
   it('is recorded for a tab of the same spec as the one the text was pasted in', () => {
-    showTab('typing-proof@1');
+    showTab('legacy');
     transferInto('replaceString', 'xy');
-    showTab('typing-proof@1');
+    showTab('legacy');
     replaceAll();
     expect(externalInputs()).toEqual(['xy']);
   });
 
   it.each(['paste', 'drop'] as const)('is not repeated in the tab that already recorded the %s itself', (via) => {
-    showTab('typing-proof@1');
+    showTab('legacy');
     transferInto('replaceString', 'xy', via);
     replaceAll();
     expect(externalInputs()).toEqual([]);
   });
 
   it('is not repeated in the tab that already recorded the drop of text dragged from the search field', () => {
-    showTab('typing-proof@1');
+    showTab('legacy');
     typeInto('searchString', 'xy');
     dragSearchTextToReplacement();
     replaceAll();
@@ -406,7 +401,7 @@ describe('the external input of a replacement in a tab that cannot keep the sour
 
   it('is recorded once however often the text is used for replacements, in each tab', () => {
     transferInto('replaceString', 'xy');
-    const first = showTab('typing-proof@1');
+    const first = showTab('legacy');
     replaceAll();
     replaceAll();
     showTab('legacy');
@@ -418,7 +413,7 @@ describe('the external input of a replacement in a tab that cannot keep the sour
 
   it('is recorded again when other external text has been pasted since', () => {
     const pasteIn = { spec: 'typing-proof@2' } as const;
-    const replaceIn = { spec: 'typing-proof@1' } as const;
+    const replaceIn = { spec: 'legacy' } as const;
     for (const text of ['xy', 'zw']) {
       activeProof = pasteIn;
       userInput('replaceString', '', 'deleteContentBackward');
@@ -432,21 +427,21 @@ describe('the external input of a replacement in a tab that cannot keep the sour
   it('carries the whole replacement text when typed characters were added to the pasted text', () => {
     transferInto('replaceString', 'xy');
     typeInto('replaceString', '1');
-    showTab('typing-proof@1');
+    showTab('legacy');
     replaceAll();
     expect(externalInputs()).toEqual(['xy1']);
   });
 
   it('is recorded when only a part of the external text was pasted in this tab', () => {
     transferInto('replaceString', 'xy');
-    showTab('typing-proof@1');
+    showTab('legacy');
     transferInto('replaceString', 'zw');
     replaceAll();
     expect(externalInputs()).toEqual(['xyzw']);
   });
 
   it('is recorded when a paste arrived without the event that records it', () => {
-    showTab('typing-proof@1');
+    showTab('legacy');
     userInput('replaceString', 'xy', 'insertFromPaste');
     replaceAll();
     expect(externalInputs()).toEqual(['xy']);
@@ -455,7 +450,7 @@ describe('the external input of a replacement in a tab that cannot keep the sour
   it('is recorded when text pasted in another tab comes back from the history of the field', () => {
     transferInto('replaceString', 'xy');
     userInput('replaceString', '', 'deleteContentBackward');
-    showTab('typing-proof@1');
+    showTab('legacy');
     transferInto('replaceString', 'zw');
     userInput('replaceString', 'xy', 'historyUndo');
     replaceAll();
@@ -482,7 +477,7 @@ describe('the external input of a replacement in a tab that cannot keep the sour
     ],
   ])('is not recorded when the replacement text is %s', (_label, fill) => {
     fill();
-    showTab('typing-proof@1');
+    showTab('legacy');
     replaceAll();
     expect(externalInputs()).toEqual([]);
   });

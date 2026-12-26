@@ -177,7 +177,7 @@ export type Route = 'not-found' | EditorMode;
 
 /**
  * 開いた場所 (#646)。mode・保存領域の名前空間・作業スペースの方針は、ここで URL から同期的に決まる。
- * `main.ts` がタブを作る前に 1 回だけ解決する (typing-proof@1 は mode を root に束縛し、後から変えられない)。
+ * `main.ts` がタブを作る前に 1 回だけ解決する (typing-proof@2 は mode を root に束縛し、後から変えられない)。
  */
 export interface EditorLocation {
   mode: EditorMode;

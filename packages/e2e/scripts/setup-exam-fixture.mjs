@@ -8,7 +8,6 @@
  *   - p1.v2.json / other.v2.json … 同じバンドル・同じ鍵の `exam-package@2` (作問画面の既定。#1402)。
  *                                 other は examId だけが違う別の問題パッケージ
  *   - revised.v2.json          … p1.v2.json と同じ examId で封印し直した版 (packageHash が違う。#889)
- *   - p1.v1.json / other.v1.json … 同じバンドル・同じ鍵の `exam-package@1` (#936)
  *   - authority-keys.mjs       … 上記の署名に使った出題者「公開」鍵 (`LOCAL_EXAM_AUTHORITY_KEYS`)。秘密鍵はディスクに残さない
  *   - fixture.json             … spec が読む入口 (監督コード・パッケージのパス・keyId)
  *
@@ -21,7 +20,7 @@
  * 封印は `packages/workers/scripts/make-exam-package.mjs` を実際に spawn して行う。このスクリプトは
  * shared の canonical serialization の手書きコピーなので、ここで使うことで shared とのドリフトも E2E が検出する。
  *
- * `exam-package@1` と `@2` は `scripts/make-spec-exam-package.mts` (shared の `buildExamPackageV1` / `V2` を tsx で呼ぶ) で作る。`npm run setup` では setup-env.mjs の次に走る。
+ * `exam-package@2` は `scripts/make-spec-exam-package.mts` (shared の `buildExamPackageV2` を tsx で呼ぶ) で作る。`npm run setup` では setup-env.mjs の次に走る。
  *
  * 繰り返し実行して安全: fixture が揃っていれば何もしない。dev サーバが前回の鍵を読み込み済みでも、
  * 鍵とパッケージが入れ替わって食い違うことが無いようにするため、再生成は fixtures/ を消したときのほか、
@@ -45,14 +44,14 @@ export const EXAM_FIXTURE_CODE = 'E2ETEST1';
 /** 問題パッケージ生成の入口 (packages/workers)。 */
 const MAKE_PACKAGE_SCRIPT = 'packages/workers/scripts/make-exam-package.mjs';
 
-/** exam-package@1 / @2 の生成 (shared の `buildExamPackageV1` / `V2` を tsx で呼ぶ。#936 / #1402)。 */
+/** exam-package@2 の生成 (shared の `buildExamPackageV2` を tsx で呼ぶ。#936 / #1402)。 */
 const MAKE_SPEC_PACKAGE_SCRIPT = 'packages/e2e/scripts/make-spec-exam-package.mts';
 
 /**
- * fixture の形式の印 (`fixture.json` の `format`)。形式を増やしたら上げる。
- * 印の無い・違う fixture (exam-package@2 を持たない古いもの) は作り直させる (#936 / #1402)。
+ * fixture の形式の印 (`fixture.json` の `format`)。形式を増やす・減らすときに上げる。
+ * 印の無い・違う fixture (exam-package@2 を持たない古いものなど) は作り直させる (#936 / #1402)。
  */
-export const FIXTURE_FORMAT = 3;
+export const FIXTURE_FORMAT = 4;
 
 /** 封印した問題パッケージのファイル名。キーは spec が読む `fixture.json` のキー。 */
 const PACKAGE_FILES = {
@@ -61,8 +60,6 @@ const PACKAGE_FILES = {
   packageV2: 'p1.v2.json',
   otherPackageV2: 'other.v2.json',
   revisedPackageV2: 'revised.v2.json',
-  packageV1: 'p1.v1.json',
-  otherPackageV1: 'other.v1.json',
 };
 
 /** 封印する平文: /author が出す v2 バンドル (tcexam-exam/1) の 1 問。 */
@@ -131,17 +128,16 @@ function makePackage({ root, problemFile, out, examId, keyId, privateJwk }) {
 }
 
 /**
- * make-spec-exam-package.mts (tsx) で `exam-package@1` か `@2` を 1 つ作る。秘密鍵は env で渡すだけ。
+ * make-spec-exam-package.mts (tsx) で `exam-package@2` を 1 つ作る。秘密鍵は env で渡すだけ。
  * @returns {string | null} 失敗時はエラーメッセージ
  */
-function makeSpecPackage({ root, version, bundleFile, out, examId, keyId, privateJwk }) {
+function makeSpecPackage({ root, bundleFile, out, examId, keyId, privateJwk }) {
   const tsxCli = createRequire(resolve(root, 'package.json')).resolve('tsx/cli');
   const res = spawnSync(
     process.execPath,
     [
       tsxCli,
       resolve(root, MAKE_SPEC_PACKAGE_SCRIPT),
-      ...['--version', String(version)],
       ...['--bundle', bundleFile],
       ...['--exam-id', examId],
       ...['--languages', 'c'],
@@ -202,19 +198,15 @@ export async function setupExamFixture({ root = ROOT, log = console.log, error =
       }
     }
     const specTargets = [
-      { version: 2, out: join(dir, PACKAGE_FILES.packageV2), examId: 'e2e-exam' },
-      { version: 2, out: join(dir, PACKAGE_FILES.otherPackageV2), examId: 'e2e-exam-other' },
+      { out: join(dir, PACKAGE_FILES.packageV2), examId: 'e2e-exam' },
+      { out: join(dir, PACKAGE_FILES.otherPackageV2), examId: 'e2e-exam-other' },
       // 封印の塩が毎回違うので、同じ examId でも packageHash は p1.v2.json と違う
-      { version: 2, out: join(dir, PACKAGE_FILES.revisedPackageV2), examId: 'e2e-exam' },
-      { version: 1, out: join(dir, PACKAGE_FILES.packageV1), examId: 'e2e-exam' },
-      { version: 1, out: join(dir, PACKAGE_FILES.otherPackageV1), examId: 'e2e-exam-other' },
+      { out: join(dir, PACKAGE_FILES.revisedPackageV2), examId: 'e2e-exam' },
     ];
     for (const target of specTargets) {
       const failure = makeSpecPackage({ root, bundleFile: problemFile, keyId, privateJwk, ...target });
       if (failure) {
-        error(
-          `[e2e setup] make-spec-exam-package.mts が失敗しました (@${target.version} ${target.examId}): ${failure}`
-        );
+        error(`[e2e setup] make-spec-exam-package.mts が失敗しました (${target.examId}): ${failure}`);
         rmSync(dir, { recursive: true, force: true });
         return 1;
       }

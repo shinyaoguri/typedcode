@@ -54,7 +54,7 @@ export const POST_HOC_TOLERANCE_MS = 60 * 1000;
 export const POST_HOC_TOLERANCE_RATIO = 0.01;
 
 // --- ADR-0016: anchoring 密度の保守的閾値 ---
-// legacy と typing-proof@1 の cp の間隔 (100 events OR 10,000 ms。ADR-0001) の 5 倍を「疎」と判定する保守的下限に採る。
+// legacy の cp の間隔 (100 events OR 10,000 ms。ADR-0001) の 5 倍を「疎」と判定する保守的下限に採る。
 // typing-proof@2 の間隔 (200 events OR 20,000 ms。ADR-1330) に対しては 2.5 倍で、閾値は仕様で変えない。
 // これ未満のギャップは正規の signing 失敗 (ネットワーク瞬断) と区別しにくいため罰さない。閾値はサンプルログが無い現状の安全側の置きで、実ログ収集後に要調整。
 // TODO(ADR-0016): tune MAX_ANCHOR_GAP_* with real session logs.
@@ -275,7 +275,7 @@ export async function hashSignedCheckpointPayload(payload: SignedCheckpointPaylo
  * clientTimestamp で再エンキューされ得るが、連鎖検証性には影響しないため、
  * 内容として同一なら救済する方が運用上望ましい。
  *
- * `cached` は比較する項目だけを要求する。legacy の payload と signed-checkpoint@1 の payload (#915) は
+ * `cached` は比較する項目だけを要求する。legacy の payload と signed-checkpoint@2 の payload (#915) は
  * この項目を同じ名前・同じ意味で持つので、どちらの前回 envelope でも同じ判定になる。
  */
 export function isIdempotentSigningRetry(
@@ -443,7 +443,7 @@ export interface TimedAnchor extends TimedPoint {
 /**
  * イベント時刻 (`event.timestamp`、ハッシュ対象の相対 ms)。有限の数でなければ NaN を返す (#320)。
  * 改ざんならハッシュ (`verifyChain`) で落ちるが、ここ単体でも NaN を素通しさせず、呼び出し側が fail-closed に扱う。
- * typing-proof@1 の検証器 (`specs/typingProofV1Verifier.ts`) も署名 cp の点を組むのに使う (#939)。
+ * 新仕様の検証器 (`specs/typingProofChecks.ts`) も署名 cp の点を組むのに使う (#939)。
  */
 export function eventTimeMs(event: StoredEvent | undefined): number {
   const ts = (event as { timestamp?: unknown } | undefined)?.timestamp;
@@ -453,7 +453,7 @@ export function eventTimeMs(event: StoredEvent | undefined): number {
 /**
  * post-hoc の照合の基点 (#320): 検証済み token の `issuedAt` と最初のイベントの時刻。root が検証済みのときだけ
  * 呼び出し側が `issuedAt` を渡す (未検証の token の issuedAt は書き換えられる)。parse できなければ基点なし (null)。
- * legacy と typing-proof@1 の検証器 (#939) が同じ組み方を使う。
+ * legacy と新仕様の検証器 (#939) が同じ組み方を使う。
  */
 export function sessionAnchorPoint(
   events: readonly StoredEvent[],
@@ -801,8 +801,8 @@ function collectUntrustedKeys(
 }
 
 /**
- * 署名 cp の被覆 (#295)。typing-proof@1 の検証器 (`specs/typingProofV1Verifier.ts`) も受理方針の材料に使う
- * (読むのは payload の `eventIndex` だけで、legacy と signed-checkpoint@1 で同じ項目。#914)。
+ * 署名 cp の被覆 (#295)。新仕様の検証器 (`specs/typingProofChecks.ts`) も受理方針の材料に使う
+ * (読むのは payload の `eventIndex` だけで、legacy と signed-checkpoint@2 で同じ項目。#914)。
  */
 export function computeCoverage(
   events: StoredEvent[],
@@ -832,7 +832,7 @@ export function computeCoverage(
 export interface ComputeDensityOptions {
   /**
    * 最初の署名 cp より前のイベント時刻の幅も、署名の間の幅と同じ上限 (`MAX_UNANCHORED_EVENT_SPAN_MS`) で見るか (#1164)。
-   * 省略は見ない (legacy と typing-proof@1)。見ると、長い履歴の最後だけに署名したものが疎になる。
+   * 省略は見ない (legacy)。見ると、長い履歴の最後だけに署名したものが疎になる。
    */
   includeLeadingSpan?: boolean;
 }
@@ -853,7 +853,7 @@ export interface ComputeDensityOptions {
  * - 未アンカーのイベント時刻の幅 (B, #320): 連続アンカー k, k+1 の間のイベント x の e_x − e_k。
  *   最初のアンカーより前 (時間トリガは最初の cp の後にしか効かない) と最後のアンカーより後は対象外。
  *   ただし `includeLeadingSpan` を渡すと、最初のアンカーより前のイベント x の e_x − e_0 も同じ上限で見る (#1164。
- *   typing-proof@2 だけ。legacy と typing-proof@1 の判定は変えない)。
+ *   typing-proof@2 だけ。legacy の判定は変えない)。
  * - 生のサーバ時刻のギャップ (`maxGapServerMs`) は表示用に残し、判定には使わない。
  *
  * イベント時刻が有限の数でないイベントは計量では飛ばし、判定は sparse に倒す (fail-closed)。
@@ -861,8 +861,8 @@ export interface ComputeDensityOptions {
  * 誤検知回避: signedCount===0 は対象外 (null を返す)。閾値は cp の間隔の 5 倍 (typing-proof@2 は 2.5 倍) に置き、短い正規
  * セッション (例 50 events / 数分) は時間トリガで密に打たれるため sparse にならない。
  *
- * typing-proof@1 の検証器も使う (読むのは payload の `eventIndex`・`serverTimestamp`・`firstSeenAt` だけで、
- * legacy と signed-checkpoint@1 で同じ項目。#914)。
+ * 新仕様の検証器も使う (読むのは payload の `eventIndex`・`serverTimestamp`・`firstSeenAt` だけで、
+ * legacy と signed-checkpoint@2 で同じ項目。#914)。
  */
 export function computeDensity(
   events: StoredEvent[],
@@ -975,7 +975,7 @@ export function computeDensity(
  *
  * イベント時刻が有限の数でない点があれば、計量からは外し、判定は post-hoc 疑いに倒す (fail-closed)。
  *
- * typing-proof@1 の検証器 (`specs/typingProofV1Verifier.ts`) も同じ関数で照合する (#939。式を複製しない)。
+ * 新仕様の検証器 (`specs/typingProofChecks.ts`) も同じ関数で照合する (#939。式を複製しない)。
  */
 export function computeTemporal(
   anchors: readonly TimedAnchor[],

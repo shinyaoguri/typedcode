@@ -113,7 +113,7 @@ export interface ResultData {
     report?: SignedCheckpointReport;
   };
   /**
-   * 新仕様 (typing-proof@1) の識別子と言語の切り替えの履歴 (#934)。新仕様のときだけ載せ、legacy の proof では無い
+   * 新仕様 (typing-proof@2) の識別子と言語の切り替えの履歴 (#934)。新仕様のときだけ載せ、legacy の proof では無い
    * (カードを出さない)。`languageHistory` が null のときは規則に合わず導けなかった。
    */
   spec?: {
@@ -162,7 +162,7 @@ export class ResultPanel implements ChartPanelView {
   private plaintextLanguage: HTMLElement;
   private plaintextCode: HTMLElement;
 
-  // Spec card (typing-proof@1)
+  // Spec card (typing-proof@2)
   private cardSpec: HTMLElement;
   private specIcon: HTMLElement;
   private specBadge: HTMLElement;
@@ -322,7 +322,7 @@ export class ResultPanel implements ChartPanelView {
     this.statusCard = document.getElementById('result-status-card')!;
     this.assuranceStrip = document.getElementById('assurance-strip')!;
 
-    // Spec card (typing-proof@1。#934)
+    // Spec card (typing-proof@2。#934)
     this.cardSpec = document.getElementById('card-spec')!;
     this.specIcon = document.getElementById('spec-icon')!;
     this.specBadge = document.getElementById('spec-badge')!;
@@ -725,7 +725,7 @@ export class ResultPanel implements ChartPanelView {
     // 状態契約: 判定を描画している間だけ、その判定がどのファイルのものかを出す。
     this.statusCard.dataset.filename = filename;
 
-    // Spec card (typing-proof@1 のときだけ。legacy は何も変えない)
+    // Spec card (typing-proof@2 のときだけ。legacy は何も変えない)
     this.renderSpecCard(data.spec);
 
     // Typing card
@@ -826,7 +826,7 @@ export class ResultPanel implements ChartPanelView {
   }
 
   /**
-   * 仕様と言語の切り替えの履歴のカード (typing-proof@1。#934)。
+   * 仕様と言語の切り替えの履歴のカード (typing-proof@2。#934)。
    *
    * 状態契約: `#card-spec[data-spec]` = 仕様の識別子 (shared の `SpecId` の値そのもの)、
    * `#spec-language-history .language-history-item[data-sequence][data-language]` = 履歴の 1 件 (チェーンの順)。

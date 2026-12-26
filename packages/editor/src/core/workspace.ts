@@ -4,7 +4,7 @@
  * 授業・課題の配布物 (`.tcclass`) は `classId` と方針の組ごとに、試験の問題パッケージ (`.tcexam`) は `examId` と
  * `variant` の組ごとに、1 つの作業スペースで開く。作業スペースは URL
  * (`/w/class/<encodeURIComponent(classId)>/<方針>`・`/w/exam/<encodeURIComponent(examId)>[/<variant>]`) で決まり、
- * mode・方針・保存領域の名前空間はすべて URL から同期的に導く (typing-proof@1 は `mode` を root に束縛するので、
+ * mode・方針・保存領域の名前空間はすべて URL から同期的に導く (typing-proof@2 は `mode` を root に束縛するので、
  * タブを作る前に決まっていないといけない)。
  *
  * SEB 用の入口 (`/seb/…`。#1049) では、この URL の前に接頭辞が付く。読むとき (`…FromPath`) は `mode.ts` が外したパスを
@@ -161,7 +161,7 @@ function ifUrlReturns<W extends { namespace: StorageNamespace }>(
 /** 試験の問題パッケージの作業スペース (#889) */
 export interface ExamWorkspace {
   examId: string;
-  /** 無ければ null (exam-package@1 と同じ。空文字は exam-package@1 の検査が拒否するので、別の作業スペースにならない) */
+  /** 無ければ null (exam-package@2 と同じ。空文字は exam-package@2 の検査が拒否するので、別の作業スペースにならない) */
   variant: string | null;
   namespace: StorageNamespace;
 }

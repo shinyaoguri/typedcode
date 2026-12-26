@@ -1,5 +1,6 @@
 /**
- * typing-proof@1 と typing-proof@2 の proof を verify (web) の検証経路が、verify-cli と同じ判定で検証する (#934 / #916 D2 / #1141)。
+ * typing-proof@2 の proof を verify (web) の検証経路が、verify-cli と同じ判定で検証する (#934 / #1141)。読み書きをやめた
+ * typing-proof@1 の proof を、どちらも「対応していない版」とする (#1403)。
  *
  * shared の凍結 proof (読むだけ。作り直さない) を「verify (web) の `runProofVerification`」と「verify-cli の `verifyProof`」に通し、
  * 総合判定・各検査・三層保証 (時刻の層と post-hoc の照合を含む。#939)・束縛・仕様と言語の履歴が一致することを固定する。exam 以外の写しは
@@ -29,7 +30,7 @@ import {
   type RecordedOperations,
   type SebEvidence,
   type SpecVerificationResult,
-  type TypingProofV1Detail,
+  type TypingProofV2Detail,
 } from '@typedcode/shared';
 import {
   officialTrustSnapshot,
@@ -43,12 +44,12 @@ import { projectSpecResult as projectCliSpecResult } from '../../../../verify-cl
 import { verifyProof } from '../../../../verify-cli/src/verify.js';
 import { projectSpecResult as projectWebSpecResult } from '../specResult.js';
 import { buildSamplePackage, makeExamAuthority } from '../../../../shared/src/__tests__/fixtures/examFixtures.js';
-import { createV1TestKeys } from '../../../../shared/src/__tests__/fixtures/typingProofV1Fixtures.js';
+import { createTestKeys } from '../../../../shared/src/__tests__/fixtures/recordedProofFixtures.js';
 import { V2Recorder, examFixtureV2 } from '../../../../shared/src/__tests__/fixtures/typingProofV2Fixtures.js';
 import {
-  buildPostHocV1Fixture,
-  type PostHocV1Fixture,
-} from '../../../../verify-cli/src/__tests__/helpers/postHocV1.js';
+  buildPostHocV2Fixture,
+  type PostHocV2Fixture,
+} from '../../../../verify-cli/src/__tests__/helpers/postHocV2.js';
 import { deriveAssuranceForResult, isOverallValid, runProofVerification } from '../proofVerification.js';
 import { t } from '../../i18n/index.js';
 import type { ProofFile } from '../../types.js';
@@ -56,7 +57,7 @@ import { TrustCalculator } from '../TrustCalculator.js';
 
 const FROZEN_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../shared/src/__tests__/fixtures/frozen-proofs/typing-proof-1'
+  '../../../../shared/src/__tests__/fixtures/frozen-proofs'
 );
 
 function loadFrozen<T>(name: string): T {
@@ -64,13 +65,18 @@ function loadFrozen<T>(name: string): T {
 }
 
 type FrozenName = 'casual' | 'session' | 'exam';
-const load = (name: FrozenName): ProofFile => loadFrozen<ProofFile>(`${name}.proof.json`);
+/** typing-proof@2 の凍結 proof (試験の proof だけ、exam-package@2 の凍結 fixture にある) */
+const load = (name: FrozenName): ProofFile =>
+  loadFrozen<ProofFile>(`${name === 'exam' ? 'exam-package-2' : 'typing-proof-2'}/${name}.proof.json`);
 
-const EVALUATION_TIME = loadFrozen<{ evaluationTime: string }>('expected.json').evaluationTime;
-const CHECKPOINT_KEYS = [loadFrozen<CheckpointPublicKey>('checkpoint-key.json')];
-const EXAM_KEYS = [loadFrozen<ExamAuthorityKey>('exam-authority-key.json')];
-/** typing-proof@2 の凍結 proof (#1141) の鍵 */
-const V2_CHECKPOINT_KEYS = [loadFrozen<CheckpointPublicKey>('../typing-proof-2/checkpoint-key.json')];
+const EVALUATION_TIME = loadFrozen<{ evaluationTime: string }>('typing-proof-2/expected.json').evaluationTime;
+const CHECKPOINT_KEYS = ['typing-proof-2', 'exam-package-2'].map((dir) =>
+  loadFrozen<CheckpointPublicKey>(`${dir}/checkpoint-key.json`)
+);
+const EXAM_KEYS = [loadFrozen<ExamAuthorityKey>('exam-package-2/exam-authority-key.json')];
+
+/** 鍵を信頼させなくても通る legacy 1.2.0 の proof */
+const VALID_LEGACY = loadFrozen<ProofFile>('../../../../../verify-cli/src/__tests__/fixtures/proofs/valid.json');
 
 type Mode = 'full' | 'fast';
 
@@ -83,8 +89,8 @@ interface Options {
   examKeys?: ExamAuthorityKey[];
   /** legacy の `.tcexam` の manifest (新仕様の proof には束縛できない) */
   manifest?: ExamPackageManifest;
-  /** `exam-package@1` (か `@2`) のファイルを JSON.parse した値 (verify-cli の `--exam-package` に渡るものと同じ) */
-  examPackageV1?: unknown;
+  /** `exam-package@2` のファイルを JSON.parse した値 (verify-cli の `--exam-package` に渡るものと同じ) */
+  sealedExamPackage?: unknown;
   /** staging の鍵を時刻証拠に数えるか (#987)。web は staging ビルドの値、CLI は `--allow-staging-keys` */
   trustStagingKeys?: boolean;
   /** beta の鍵を時刻証拠に数えるか (#845)。web は beta ビルドの値、CLI は `--allow-beta-keys` */
@@ -140,7 +146,7 @@ async function webConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     ...(options.manifest ? { manifest: options.manifest } : {}),
     ...(options.trustStagingKeys !== undefined ? { trustStagingKeys: options.trustStagingKeys } : {}),
     ...(options.trustBetaKeys !== undefined ? { trustBetaKeys: options.trustBetaKeys } : {}),
-    ...(options.examPackageV1 !== undefined ? { examPackageV1: options.examPackageV1 } : {}),
+    ...(options.sealedExamPackage !== undefined ? { sealedExamPackage: options.sealedExamPackage } : {}),
   });
   const assurance = deriveAssuranceForResult(result);
   return {
@@ -194,7 +200,7 @@ async function expectSdkAgreesWithCli(
           },
     evaluationTime: EVALUATION_TIME,
     mode,
-    examPackage: options.examPackageV1 ?? options.manifest ?? options.examPackage,
+    examPackage: options.sealedExamPackage ?? options.manifest ?? options.examPackage,
     policy: options.policy,
   });
 
@@ -215,7 +221,7 @@ async function cliConclusion(proof: ProofFile, mode: Mode, options: Options = {}
     ...(options.manifest ? { examPackage: options.manifest } : {}),
     allowStagingKeys: options.trustStagingKeys,
     allowBetaKeys: options.trustBetaKeys,
-    ...(options.examPackageV1 !== undefined ? { examPackage: options.examPackageV1 } : {}),
+    ...(options.sealedExamPackage !== undefined ? { examPackage: options.sealedExamPackage } : {}),
     requireRootAnchor: options.policy?.requireRootAnchor,
     requireAnchorDensity: options.policy?.requireAnchorDensity,
     requireSignedCheckpoints: options.policy?.requireSignedCheckpoints,
@@ -262,30 +268,30 @@ describe.each<[FrozenName, Mode]>([
   ['session', 'full'],
   ['exam', 'fast'],
   ['exam', 'full'],
-])('the frozen typing-proof@1 %s proof in %s mode', (name, mode) => {
-  // full の場合は web と CLI がそれぞれ PoSW を再計算するので、カバレッジ計測下の単独実行で 1 件 0.4〜1 秒、
-  // 並列実行の負荷が重なると既定の 5 秒を超えうる (#977)。凍結 proof の反復数は仕様の定数で下げられないので、
-  // 軽くはせず明示のタイムアウトにする (webCliParity.test.ts の full と同じ値)。
+])('the frozen typing-proof@2 %s proof in %s mode', (name, mode) => {
   it('gets the same conclusion from verify (web) and verify-cli', async () => {
     const { web, cli } = await bothConclusions(load(name), mode);
 
     expect(web).toEqual(cli);
     expect(web.valid).toBe(true);
-    expect(web.spec).toBe('typing-proof@1');
-    expect(web.integrity).toBe(mode === 'full' ? 'proven' : 'partial');
-  }, 60_000);
+    expect(web.spec).toBe('typing-proof@2');
+    // PoSW の無い版なので、どちらのモードでも同じところまで確かめる
+    expect(web.integrity).toBe('proven');
+  });
 });
 
-describe('the PoSW check of a typing proof (#1185)', () => {
+describe('the PoSW check of a legacy proof (#1185)', () => {
+  const legacy = (): ProofFile => loadFrozen<ProofFile>('casual-anchored.proof.json');
   const withFirstPosw = (overrides: Partial<{ iterations: number; intermediateHash: string }>): ProofFile => {
-    const proof = load('casual');
+    const proof = legacy();
     Object.assign(proof.proof.events[0]!.posw as object, overrides);
     return proof;
   };
 
+  // full は web と CLI がそれぞれ PoSW を再計算する (10,000 回 × イベント数)。並列実行の負荷が重なると既定の 5 秒を超えうる (#977)
   it.each<[string, Mode, PoswCheckStatus, () => ProofFile]>([
-    ['an untouched proof', 'full', 'pass', () => load('casual')],
-    ['an untouched proof', 'fast', 'skipped', () => load('casual')],
+    ['an untouched proof', 'full', 'pass', legacy],
+    ['an untouched proof', 'fast', 'skipped', legacy],
     ['a declared count other than the spec value', 'full', 'not-reached', () => withFirstPosw({ iterations: 999 })],
     ['a declared count other than the spec value', 'fast', 'skipped', () => withFirstPosw({ iterations: 999 })],
     ['a PoSW that does not match', 'full', 'fail', () => withFirstPosw({ intermediateHash: '0'.repeat(64) })],
@@ -294,30 +300,26 @@ describe('the PoSW check of a typing proof (#1185)', () => {
     async (_label, mode, status, proof) => {
       const { web, cli } = await bothConclusions(proof(), mode);
 
-      expect(web).toEqual(cli);
-      expect(web.poswCheck).toEqual({ status, specIterations: 1000 });
+      expect(web.poswCheck).toEqual(cli.poswCheck);
+      expect(web.poswCheck).toEqual({ status, specIterations: 10_000 });
     },
     60_000
   );
 });
 
 describe('the language history of a frozen proof', () => {
-  it('lists every language switch recorded in the chain', async () => {
+  it('lists the language recorded in the chain', async () => {
     const web = await webConclusion(load('session'), 'fast');
 
-    expect(web.languageHistory).toEqual([
-      { sequence: 1, language: 'javascript' },
-      { sequence: 25, language: 'typescript' },
-      { sequence: 27, language: 'javascript' },
-    ]);
+    expect(web.languageHistory).toEqual([{ sequence: 3, language: 'c' }]);
   });
 });
 
 describe('the temporal layer of a new-spec proof', () => {
-  let postHoc: PostHocV1Fixture;
+  let postHoc: PostHocV2Fixture;
 
   beforeAll(async () => {
-    postHoc = await buildPostHocV1Fixture();
+    postHoc = await buildPostHocV2Fixture();
   });
 
   it('is anchored for the honest session proof, because the post-hoc check finds nothing (#939), exactly like verify-cli', async () => {
@@ -356,7 +358,7 @@ describe('the temporal layer of a new-spec proof', () => {
       },
       evaluationTime: EVALUATION_TIME,
     });
-    const detail = spec.detail as TypingProofV1Detail;
+    const detail = spec.detail as TypingProofV2Detail;
     const withoutTemporal: SpecVerificationResult = {
       ...spec,
       detail: { ...detail, signedCheckpoints: { ...detail.signedCheckpoints!, temporal: null } },
@@ -376,18 +378,24 @@ describe('the temporal layer of a new-spec proof', () => {
   });
 });
 
+// 凍結した session は SEB の証拠を持ち、その鍵の環境が違えば検査の失敗になる。鍵の環境だけを変えて見るのは SEB の無い proof
 describe('a new-spec proof signed by a staging key (#987)', () => {
-  const stagingKeys = (): CheckpointPublicKey[] => CHECKPOINT_KEYS.map((key) => ({ ...key, environment: 'staging' }));
-  const untrusted = () => ({ keyId: CHECKPOINT_KEYS[0]!.keyId, environment: 'staging' });
+  let signed: PostHocV2Fixture;
+  beforeAll(async () => {
+    signed = await buildPostHocV2Fixture();
+  });
+  const proofOf = (): ProofFile => structuredClone(signed.whileRecording) as ProofFile;
+  const stagingKeys = (): CheckpointPublicKey[] => [{ ...signed.key, environment: 'staging' }];
+  const untrusted = () => ({ keyId: signed.key.keyId, environment: 'staging' });
   const inProduction = () =>
-    runProofVerification(load('session'), {
+    runProofVerification(proofOf(), {
       mode: 'fast',
       evaluationTime: EVALUATION_TIME,
       signedCheckpointKeyRegistry: stagingKeys(),
     });
 
   it('stays valid without a time anchor in the production build, exactly like the default verify-cli', async () => {
-    const { web, cli } = await bothConclusions(load('session'), 'fast', {
+    const { web, cli } = await bothConclusions(proofOf(), 'fast', {
       checkpointKeys: stagingKeys(),
       trustStagingKeys: false,
     });
@@ -401,7 +409,7 @@ describe('a new-spec proof signed by a staging key (#987)', () => {
   });
 
   it('is anchored in the staging build, exactly like verify-cli --allow-staging-keys', async () => {
-    const { web, cli } = await bothConclusions(load('session'), 'fast', {
+    const { web, cli } = await bothConclusions(proofOf(), 'fast', {
       checkpointKeys: stagingKeys(),
       trustStagingKeys: true,
     });
@@ -412,7 +420,7 @@ describe('a new-spec proof signed by a staging key (#987)', () => {
 
   it('is rejected when a checkpoint signature was altered, in both builds and exactly like verify-cli', async () => {
     for (const trustStagingKeys of [false, true]) {
-      const proof = load('session');
+      const proof = proofOf();
       const envelope = proof.checkpoints!.filter((cp) => cp.signature).at(-1)!.signature!;
       envelope.signature = (envelope.signature.startsWith('a') ? 'b' : 'a') + envelope.signature.slice(1);
       const { web, cli } = await bothConclusions(proof, 'fast', { checkpointKeys: stagingKeys(), trustStagingKeys });
@@ -441,14 +449,21 @@ describe('a new-spec proof signed by a staging key (#987)', () => {
 });
 
 describe('a new-spec proof signed by a beta key (#845)', () => {
-  const betaKeys = (): CheckpointPublicKey[] => CHECKPOINT_KEYS.map((key) => ({ ...key, environment: 'beta' }));
-  const untrusted = () => ({ keyId: CHECKPOINT_KEYS[0]!.keyId, environment: 'beta' });
+  let signed: PostHocV2Fixture;
+  beforeAll(async () => {
+    signed = await buildPostHocV2Fixture();
+  });
+  const betaKeys = (): CheckpointPublicKey[] => [{ ...signed.key, environment: 'beta' }];
+  const untrusted = () => ({ keyId: signed.key.keyId, environment: 'beta' });
 
   it.each([
     { build: 'the production build and the default verify-cli', trust: {} },
     { build: 'the staging build and --allow-staging-keys', trust: { trustStagingKeys: true } },
   ])('stays valid without a time anchor in $build', async ({ trust }) => {
-    const { web, cli } = await bothConclusions(load('session'), 'fast', { checkpointKeys: betaKeys(), ...trust });
+    const { web, cli } = await bothConclusions(signed.whileRecording as ProofFile, 'fast', {
+      checkpointKeys: betaKeys(),
+      ...trust,
+    });
 
     expect(web).toEqual(cli);
     expect({ valid: web.valid, temporal: web.temporal, untrustedKeys: web.untrustedKeys }).toEqual({
@@ -459,7 +474,7 @@ describe('a new-spec proof signed by a beta key (#845)', () => {
   });
 
   it('is anchored in the beta build, exactly like verify-cli --allow-beta-keys', async () => {
-    const { web, cli } = await bothConclusions(load('session'), 'fast', {
+    const { web, cli } = await bothConclusions(signed.whileRecording as ProofFile, 'fast', {
       checkpointKeys: betaKeys(),
       trustBetaKeys: true,
     });
@@ -488,9 +503,11 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
     expect(web.valid).toBe(false);
   });
 
-  it('rejects an event that declares the legacy PoSW iteration count', async () => {
+  it('rejects an event that carries a PoSW, which the spec does not have', async () => {
     const proof = load('casual');
-    proof.proof.events[0]!.posw!.iterations = 10_000;
+    Object.assign(proof.proof.events[0]!, {
+      posw: { iterations: 10_000, nonce: '0', intermediateHash: 'a'.repeat(64) },
+    });
     const { web, cli } = await bothConclusions(proof, 'fast');
 
     expect(web).toEqual(cli);
@@ -532,12 +549,12 @@ describe('a tampered or untrusted new-spec proof is rejected by both entries', (
 });
 
 /**
- * 受理方針 (#296 / ADR-0043) を立てた typing-proof@1 の proof で、SDK の `decision` が CLI の `valid` と一致する
+ * 受理方針 (#296 / ADR-0043) を立てた typing-proof@2 の proof で、SDK の `decision` が CLI の `valid` と一致する
  * (#1123 受け入れ条件 3)。CLI の `valid` は shared の `projectSpecResult` の `policyClean` から、SDK の `decision` は
  * `acceptance.violations` から決まるので、どちらかの写し方がずれたらここが赤になる (Web には受理方針を渡す口が無いので
  * CLI と SDK だけを比べる)。理由の一覧まで確かめるのは、別の理由 (検査の失敗) で落ちたのを方針の違反と取り違えないため。
  */
-describe('the acceptance policy on a typing-proof@1 proof (#1123)', () => {
+describe('the acceptance policy on a typing-proof@2 proof (#1123)', () => {
   type Policy = NonNullable<Options['policy']>;
 
   async function underPolicy(name: FrozenName, policy: Policy): Promise<{ valid: boolean; reasons: ProofReason[] }> {
@@ -569,11 +586,12 @@ describe('the acceptance policy on a typing-proof@1 proof (#1123)', () => {
   });
 });
 
-describe('the exam-package@1 file given for an exam proof (#941)', () => {
-  const examPackage = (): Record<string, unknown> => loadFrozen<Record<string, unknown>>('exam.package.json');
+describe('the exam-package@2 file given for an exam proof (#941)', () => {
+  const examPackage = (): Record<string, unknown> =>
+    loadFrozen<Record<string, unknown>>('exam-package-2/exam.package.json');
 
-  it('binds a new-spec exam proof to its exam-package@1, with the same conclusion as verify-cli', async () => {
-    const { web, cli } = await bothConclusions(load('exam'), 'fast', { examPackageV1: examPackage() });
+  it('binds a new-spec exam proof to its exam-package@2, with the same conclusion as verify-cli', async () => {
+    const { web, cli } = await bothConclusions(load('exam'), 'fast', { sealedExamPackage: examPackage() });
 
     expect(web).toEqual(cli);
     expect(web.valid).toBe(true);
@@ -583,29 +601,29 @@ describe('the exam-package@1 file given for an exam proof (#941)', () => {
 
   it('rejects another package (a changed deadline breaks the signature), as verify-cli does', async () => {
     const other = { ...examPackage(), deadline: '2999-12-31T23:59:59.998Z' };
-    const { web, cli } = await bothConclusions(load('exam'), 'fast', { examPackageV1: other });
+    const { web, cli } = await bothConclusions(load('exam'), 'fast', { sealedExamPackage: other });
 
     expect(web).toEqual(cli);
     expect(web.valid).toBe(false);
     expect(web.examBindingValid).toBe(false);
   });
 
-  it('rejects an exam-package@1 file from an authority this verifier does not trust', async () => {
+  it('rejects an exam-package@2 file from an authority this verifier does not trust', async () => {
     const web = await runProofVerification(load('exam'), {
       mode: 'fast',
       evaluationTime: EVALUATION_TIME,
       signedCheckpointKeyRegistry: CHECKPOINT_KEYS,
       examAuthorityRegistry: [],
-      examPackageV1: examPackage(),
+      sealedExamPackage: examPackage(),
     });
 
     expect(isOverallValid(web)).toBe(false);
     expect(web.exam?.binding?.valid).toBe(false);
   });
 
-  it('fails a legacy proof given an exam-package@1 file, instead of silently ignoring the package, as verify-cli does', async () => {
-    const legacy = loadFrozen<ProofFile>('../exam-v1.proof.json');
-    const web = await runProofVerification(legacy, { mode: 'fast', examPackageV1: examPackage() });
+  it('fails a legacy proof given an exam-package@2 file, instead of silently ignoring the package, as verify-cli does', async () => {
+    const legacy = loadFrozen<ProofFile>('exam-v1.proof.json');
+    const web = await runProofVerification(legacy, { mode: 'fast', sealedExamPackage: examPackage() });
     const cli = await verifyProof(legacy, { mode: 'fast', examPackage: examPackage() });
 
     expect(isOverallValid(web)).toBe(false);
@@ -618,49 +636,26 @@ describe('the exam-package@1 file given for an exam proof (#941)', () => {
 });
 
 describe('a typing-proof@2 proof (#1141)', () => {
-  const loadV2 = (name: 'casual' | 'session') => loadFrozen<ProofFile>(`../typing-proof-2/${name}.proof.json`);
-
-  it.each<['casual' | 'session', Mode, string]>([
-    ['casual', 'fast', 'unanchored'],
-    ['casual', 'full', 'unanchored'],
-    ['session', 'fast', 'anchored'],
-    ['session', 'full', 'anchored'],
-  ])('is proven for the frozen %s proof in %s mode, exactly like verify-cli', async (name, mode, temporal) => {
-    const { web, cli } = await bothConclusions(loadV2(name), mode, { checkpointKeys: V2_CHECKPOINT_KEYS });
-
-    expect(web).toEqual(cli);
-    expect([web.valid, web.spec, web.integrity, web.temporal]).toEqual([true, 'typing-proof@2', 'proven', temporal]);
-  });
-
-  it('raises no warning about skipped PoSW in fast mode, unlike a typing-proof@1 proof (control)', async () => {
-    const poswIssues = async (proof: ProofFile) => {
-      const result = await runProofVerification(proof, { mode: 'fast', evaluationTime: EVALUATION_TIME });
-      return TrustCalculator.calculate(result, undefined).issues.filter((issue) => issue.component === 'posw').length;
-    };
-
-    expect([await poswIssues(loadV2('casual')), await poswIssues(load('casual'))]).toEqual([0, 1]);
-  });
-
   it('is rejected when the kind of one edit is rewritten, exactly like verify-cli', async () => {
-    const proof = loadV2('session');
+    const proof = load('session');
     const edited = proof.proof.events.find((event) => event.type === 'contentChange') as unknown as {
       edit: { kind: string };
     };
     edited.edit.kind = 'paste';
-    const { web, cli } = await bothConclusions(proof, 'fast', { checkpointKeys: V2_CHECKPOINT_KEYS });
+    const { web, cli } = await bothConclusions(proof, 'fast');
 
     expect(web).toEqual(cli);
     expect([web.valid, web.chainValid]).toEqual([false, false]);
   });
 
   it('is bound to its exam-package@2, exactly like verify-cli', async () => {
-    const keys = await createV1TestKeys();
+    const keys = await createTestKeys();
     const { file, exam } = await examFixtureV2(keys);
     const recorder = new V2Recorder({ exam });
     recorder.language('c');
     const proof = recorder.type('int x;\n').exportProof() as unknown as ProofFile;
     const { web, cli } = await bothConclusions(proof, 'fast', {
-      examPackageV1: file,
+      sealedExamPackage: file,
       examKeys: [keys.examAuthorityEntry],
     });
 
@@ -737,11 +732,8 @@ describe('the operations recorded in a proof (#1145)', () => {
     expect(web.recordedOperations).toEqual({ status: 'chain-check-failed' });
   });
 
-  it.each([
-    ['typing-proof@1', 'casual.proof.json'],
-    ['legacy 1.2.0', '../casual-anchored.proof.json'],
-  ])('are reported by both as not recorded by the version for a %s proof', async (_, name) => {
-    const { web, cli } = await bothConclusions(loadFrozen<ProofFile>(name), 'fast');
+  it('are reported by both as not recorded by the version for a legacy 1.2.0 proof', async () => {
+    const { web, cli } = await bothConclusions(loadFrozen<ProofFile>('casual-anchored.proof.json'), 'fast');
 
     // 全体では比べない: Web は legacy の proof に `spec` を載せない (`VerificationResultData.spec`)
     expect([web.recordedOperations, cli.recordedOperations]).toEqual([
@@ -752,12 +744,9 @@ describe('the operations recorded in a proof (#1145)', () => {
 });
 
 describe('the receipts of signed checkpoints in a proof (#1147)', () => {
-  /** 凍結した typing-proof@2 の session proof (署名 cp 4・受領 3) */
-  const sessionV2 = (): ProofFile => loadFrozen<ProofFile>('../typing-proof-2/session.proof.json');
-  const trusted: Options = { checkpointKeys: V2_CHECKPOINT_KEYS };
-
+  // 凍結した session proof は署名 cp 4・受領 3
   it('give the same ranges in verify (web) and verify-cli, next to the same verdict', async () => {
-    const { web, cli } = await bothConclusions(sessionV2(), 'fast', trusted);
+    const { web, cli } = await bothConclusions(load('session'), 'fast');
 
     expect(web).toEqual(cli);
     expect(web.valid).toBe(true);
@@ -790,9 +779,9 @@ describe('the receipts of signed checkpoints in a proof (#1147)', () => {
   });
 
   it('are kept by both as not counted, with the same verdict, when their signed checkpoint is not in the proof', async () => {
-    const proof = sessionV2();
+    const proof = load('session');
     proof.checkpoints = proof.checkpoints!.slice(0, 2);
-    const { web, cli } = await bothConclusions(proof, 'fast', trusted);
+    const { web, cli } = await bothConclusions(proof, 'fast');
 
     expect(web).toEqual(cli);
     expect(web.valid).toBe(true);
@@ -800,9 +789,9 @@ describe('the receipts of signed checkpoints in a proof (#1147)', () => {
   });
 
   it('are withheld by both when only a signed checkpoint does not pass the check', async () => {
-    const proof = sessionV2();
+    const proof = load('session');
     proof.checkpoints!.at(-1)!.signature!.payload.serverTimestamp = '2030-01-01T00:00:00.000Z';
-    const { web, cli } = await bothConclusions(proof, 'fast', trusted);
+    const { web, cli } = await bothConclusions(proof, 'fast');
 
     expect(web).toEqual(cli);
     expect(web.chainValid, 'the chain itself passes').toBe(true);
@@ -810,9 +799,8 @@ describe('the receipts of signed checkpoints in a proof (#1147)', () => {
   });
 
   it.each([
-    ['not recorded by the version for a typing-proof@1 proof', 'casual.proof.json', 'not-recorded-by-spec'],
-    ['not recorded by the version for a legacy proof', '../casual-anchored.proof.json', 'not-recorded-by-spec'],
-    ['without a record for a typing-proof@2 proof that holds none', '../typing-proof-2/casual.proof.json', 'no-record'],
+    ['not recorded by the version for a legacy proof', 'casual-anchored.proof.json', 'not-recorded-by-spec'],
+    ['without a record for a typing-proof@2 proof that holds none', 'typing-proof-2/casual.proof.json', 'no-record'],
   ])('are reported by both as %s', async (_, name, status) => {
     const { web, cli } = await bothConclusions(loadFrozen<ProofFile>(name), 'fast');
 
@@ -822,11 +810,9 @@ describe('the receipts of signed checkpoints in a proof (#1147)', () => {
 });
 
 describe('the input counted by interval between signed checkpoints (#1019)', () => {
-  const trusted: Options = { checkpointKeys: V2_CHECKPOINT_KEYS };
-
   it('points at the same events in verify (web) and verify-cli, next to the same verdict', async () => {
-    const proof = loadFrozen<ProofFile>('../typing-proof-2/session.proof.json');
-    const { web, cli } = await bothConclusions(proof, 'fast', trusted);
+    const proof = load('session');
+    const { web, cli } = await bothConclusions(proof, 'fast');
 
     expect(web).toEqual(cli);
     expect(web.valid).toBe(true);
@@ -842,18 +828,15 @@ describe('the input counted by interval between signed checkpoints (#1019)', () 
     });
   });
 
-  it.each([
-    ['typing-proof@1', 'session.proof.json'],
-    ['legacy', '../casual-anchored.proof.json'],
-  ])('is the same in both for a %s proof', async (_, name) => {
-    const { web, cli } = await bothConclusions(loadFrozen<ProofFile>(name), 'fast');
+  it('is the same in both for a legacy proof', async () => {
+    const { web, cli } = await bothConclusions(loadFrozen<ProofFile>('casual-anchored.proof.json'), 'fast');
     // 全体では比べない: Web は legacy の proof に `spec` を載せない (`VerificationResultData.spec`)
     expect(web.coverageIntervals).toMatchObject({ status: 'available' });
     expect(web.coverageIntervals).toEqual(cli.coverageIntervals);
   });
 
   it('is left out by both when the proof was not checked', async () => {
-    const proof = { ...loadFrozen<ProofFile>('casual.proof.json'), specVersion: 99 } as unknown as ProofFile;
+    const proof = { ...load('casual'), specVersion: 99 } as unknown as ProofFile;
     const { web, cli } = await bothConclusions(proof, 'fast');
     expect([web.integrity, web.coverageIntervals, cli.coverageIntervals]).toEqual([
       'not-evaluated',
@@ -868,11 +851,11 @@ describe('the SEB records compared with the Config Keys of the exam package (#10
   const CONFIG_KEY = 'a'.repeat(64);
   type SebRecord = 'match' | 'mismatch' | 'absent';
 
-  let keys: Awaited<ReturnType<typeof createV1TestKeys>>;
+  let keys: Awaited<ReturnType<typeof createTestKeys>>;
   let sebExam: Awaited<ReturnType<typeof examFixtureV2>>;
   let plainExam: Awaited<ReturnType<typeof examFixtureV2>>;
   beforeAll(async () => {
-    keys = await createV1TestKeys();
+    keys = await createTestKeys();
     sebExam = await examFixtureV2(keys, { seb: { configKeys: [CONFIG_KEY] } });
     plainExam = await examFixtureV2(keys);
   });
@@ -901,7 +884,7 @@ describe('the SEB records compared with the Config Keys of the exam package (#10
       ...trust,
       mode: 'fast',
       examAuthorityRegistry: [keys.examAuthorityEntry],
-      examPackageV1: examPackage,
+      sealedExamPackage: examPackage,
     });
     const cli = (requireSeb: boolean) =>
       verifyProof(proof, {
@@ -922,7 +905,7 @@ describe('the SEB records compared with the Config Keys of the exam package (#10
     ['seb-not-specified', () => submission(plainExam.exam, 'match'), () => plainExam.file],
     ['seb-package-not-provided', () => submission(sebExam.exam, 'match'), () => undefined],
     ['seb-binding-not-verified', () => submission(sebExam.exam, 'match'), () => plainExam.file],
-    ['seb-unsupported-spec', async () => load('casual'), () => undefined],
+    ['seb-unsupported-spec', async () => VALID_LEGACY, () => undefined],
   ])('are reported as %s by both verify (web) and verify-cli', async (code, proof, examPackage) => {
     const { web, cli } = await bothEvidences(await proof(), examPackage());
 
@@ -947,17 +930,27 @@ describe('the SEB records compared with the Config Keys of the exam package (#10
   });
 });
 
+describe('a proof of the retired typing-proof@1 (#1403)', () => {
+  it.each(['casual', 'session', 'exam'])(
+    'is unsupported in both for the frozen %s proof, never broken or tampered',
+    async (name) => {
+      const { web, cli } = await bothConclusions(loadFrozen<ProofFile>(`typing-proof-1/${name}.proof.json`), 'fast');
+
+      expect(web).toEqual(cli);
+      expect([web.valid, web.integrity, web.spec]).toEqual([false, 'not-evaluated', null]);
+    }
+  );
+});
+
 describe('dispatch', () => {
-  const VALID_LEGACY = JSON.parse(
-    readFileSync(join(FROZEN_DIR, '../casual-anchored.proof.json'), 'utf-8')
-  ) as unknown as ProofFile;
+  const ANCHORED_LEGACY = loadFrozen<ProofFile>('casual-anchored.proof.json');
 
   // どの入力も形を見ずに検証器へ渡すので、理由は verify-cli と同じものになる (#995 / #1312)
   it.each([
     ['of an unsupported version', { version: '2.0.0', somethingNew: true }, 'version-not-registered'],
     ['without a version', { proof: { events: [] }, typingProofHash: 'x', typingProofData: {} }, 'version-missing'],
     ['of the legacy version with nothing else', { version: '1.2.0', proof: { events: [] } }, 'structure-invalid'],
-    ['of the legacy version without its hash', { ...VALID_LEGACY, typingProofHash: undefined }, 'structure-invalid'],
+    ['of the legacy version without its hash', { ...ANCHORED_LEGACY, typingProofHash: undefined }, 'structure-invalid'],
     ['of a new format without its hash', { ...load('casual'), typingProofHash: undefined }, 'structure-invalid'],
   ])('answers a proof %s with the reason of verify-cli', async (_label, input, code) => {
     const proof = input as unknown as ProofFile;

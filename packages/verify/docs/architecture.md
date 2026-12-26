@@ -41,7 +41,7 @@ File Selection (drag&drop / FSA API)
         (@typedcode/verifier の verifyProofWithDetail → resultDataOf)
      どちらも中身は shared の verifyProofBySpec (不変条件 15。仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
      署名済み cp / sessionStartToken 突合・問題パッケージの束縛の合成は**すべて shared**。対応していない版は検査しない。
-     問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@1 / exam-package@2 に分けて読み、検証せずに渡す)
+     問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@2 に分けて読み、検証せずに渡す)
      ├─ services/specResult (shared の projectSpecResult) で既存の結果の形に写す = verify-cli と同じ判定
      │  (#218: package を渡したのに exam ブロックが無い proof は、黙って無視せず束縛の失敗にする)
      └─ runAnalysis (ADR-0009。advisory のみ・valid に不反映・失敗しても検証結果を落とさない)

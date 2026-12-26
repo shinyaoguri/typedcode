@@ -1,10 +1,10 @@
 /**
- * typing-proof@1 の proof と exam-package@1 を verify-cli が検証できる (#933 / #916 D1)。
+ * typing-proof@2 の proof と exam-package@2 を verify-cli が検証できる (#933 / #1141)。
  *
  * 仕様ごとの振り分け (`verifyProof`) と、新仕様の結果を既存の出力 (三層保証・`--result-json`・exit code の元の `valid`) へ
  * 写す部分を、shared の凍結 proof (読むだけ。作り直さない) で固定する。鍵は registry に無いので、`verifyProof` の
  * 注入口 (`signedCheckpointKeyRegistry` / `examAuthorityKeyRegistry`。CLI のフラグには無い) にこのテストの中だけで渡す。
- * 実プロセスの exit code と `--result-json` は `cliSpecV1.test.ts`。
+ * 実プロセスの exit code と `--result-json` は `cliSpecV2.test.ts`。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -12,18 +12,14 @@ import type { CheckpointPublicKey, ProofFile } from '@typedcode/shared';
 import { formatResult } from '../output.js';
 import { buildResultEntry } from '../resultJson.js';
 import { verifyProof, type CLIVerificationResult, type VerifyProofOptions } from '../verify.js';
-import { frozenKeyOptions, loadFrozen, loadFrozenProof, type FrozenProofName } from './helpers/frozenV1.js';
-import { buildPostHocV1Fixture, type PostHocV1Fixture } from './helpers/postHocV1.js';
+import { frozenKeyOptions, loadFrozen, loadFrozenProof, type FrozenProofName } from './helpers/frozenV2.js';
+import { buildPostHocV2Fixture, type PostHocV2Fixture } from './helpers/postHocV2.js';
 import { fixture } from './helpers/runCli.js';
 import { readFileSync } from 'node:fs';
 
 const EXPECTED_HISTORY = {
-  casual: [{ sequence: 1, language: 'python' }],
-  session: [
-    { sequence: 1, language: 'javascript' },
-    { sequence: 25, language: 'typescript' },
-    { sequence: 27, language: 'javascript' },
-  ],
+  casual: [{ sequence: 2, language: 'python' }],
+  session: [{ sequence: 3, language: 'c' }],
   exam: [{ sequence: 2, language: 'c' }],
 } as const;
 
@@ -47,7 +43,7 @@ describe.each<[FrozenProofName, 'full' | 'fast']>([
   ['session', 'fast'],
   ['exam', 'full'],
   ['exam', 'fast'],
-])('the frozen typing-proof@1 %s proof in %s mode', (name, mode) => {
+])('the frozen typing-proof@2 %s proof in %s mode', (name, mode) => {
   it('passes, and the result names the spec and the language history recorded in the chain', async () => {
     const result = await verifyFrozen(name, { mode });
     const entry = buildResultEntry(name, result.valid, result);
@@ -58,20 +54,22 @@ describe.each<[FrozenProofName, 'full' | 'fast']>([
       integrityValid: true,
       failedCheck: null,
       errorMessage: null,
-      spec: 'typing-proof@1',
+      spec: 'typing-proof@2',
       languageHistory: EXPECTED_HISTORY[name],
     });
   });
 
-  it('does not claim PoSW was verified when fast skipped it', async () => {
+  it('reaches the same integrity in both modes, since the spec has no PoSW to skip', async () => {
     const result = await verifyFrozen(name, { mode });
 
-    expect(result.poswSkipped).toBe(mode === 'fast');
-    expect(result.assurance.integrity).toBe(mode === 'fast' ? 'partial' : 'proven');
+    expect({ poswSkipped: result.poswSkipped, integrity: result.assurance.integrity }).toEqual({
+      poswSkipped: false,
+      integrity: 'proven',
+    });
   });
 });
 
-describe('tampered typing-proof@1 proofs', () => {
+describe('tampered typing-proof@2 proofs', () => {
   it('fails when only the declared language is rewritten (the chain still records the old language)', async () => {
     const proof = loadFrozenProof('casual');
     proof.language = 'javascript';
@@ -85,19 +83,16 @@ describe('tampered typing-proof@1 proofs', () => {
     expect(result.assurance.integrity).toBe('failed');
   });
 
-  it.each(['fast', 'full'] as const)(
-    'fails in %s mode when posw.iterations is rewritten to the legacy 10000',
-    async (mode) => {
-      const proof = loadFrozenProof('casual');
-      proof.proof.events[3]!.posw!.iterations = 10000;
+  it('fails when an event carries a posw, which the spec does not have', async () => {
+    const proof = loadFrozenProof('casual');
+    Object.assign(proof.proof.events[3]!, { posw: { iterations: 1, nonce: '0', intermediateHash: '0'.repeat(64) } });
 
-      const result = await verifyFrozen('casual', { mode }, proof);
+    const result = await verifyFrozen('casual', { mode: 'fast' }, proof);
 
-      expect(result.valid).toBe(false);
-      expect(result.chainValid).toBe(false);
-      expect(buildResultEntry('x', false, result).failedCheck).toBe('chain');
-    }
-  );
+    expect(result.valid).toBe(false);
+    expect(result.chainValid).toBe(false);
+    expect(buildResultEntry('x', false, result).failedCheck).toBe('chain');
+  });
 
   it('fails when the final content is edited without re-chaining', async () => {
     const proof = loadFrozenProof('casual');
@@ -122,7 +117,7 @@ describe('tampered typing-proof@1 proofs', () => {
   });
 });
 
-describe('exam-package@1 binding', () => {
+describe('exam-package@2 binding', () => {
   it('verifies the binding and reports the verified identifiers', async () => {
     const result = await verifyFrozen('exam');
 
@@ -130,7 +125,7 @@ describe('exam-package@1 binding', () => {
       present: true,
       packageProvided: true,
       identifiersVerified: true,
-      examId: 'frozen-v1-exam',
+      examId: 'frozen-exam-package-2',
       problemId: 'p1',
       binding: { valid: true },
       bindingSummary: { valid: true },
@@ -160,13 +155,13 @@ describe('exam-package@1 binding', () => {
     expect(result.errorMessage).toBe('the exam package is signed by a key this verifier does not trust');
   });
 
-  it('fails when the package is a legacy .tcexam, which cannot bind a typing-proof@1 proof', async () => {
-    const legacyPackage = loadFrozen('../exam-v2.tcexam.json');
+  it('fails when the package is a legacy .tcexam, which cannot bind a typing-proof@2 proof', async () => {
+    const legacyPackage = loadFrozen('./exam-v2.tcexam.json');
 
     const result = await verifyFrozen('exam', { examPackage: legacyPackage });
 
     expect(result.valid).toBe(false);
-    expect(result.errorMessage).toBe('the exam package is not a valid exam-package@1 file');
+    expect(result.errorMessage).toBe('the exam package is not a valid exam-package@2 file');
   });
 
   it('keeps the exam binding unchecked, not failed, when no package is given', async () => {
@@ -191,7 +186,7 @@ describe('exam-package@1 binding', () => {
     expect(result.assurance.integrity).toBe('proven');
   });
 
-  it('fails a legacy proof when an exam-package@1 file is given, instead of ignoring the package', async () => {
+  it('fails a legacy proof when an exam-package@2 file is given, instead of ignoring the package', async () => {
     const legacyProof = JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile;
 
     const result = await verifyProof(legacyProof, { examPackage: loadFrozen('exam.package.json') });
@@ -201,7 +196,7 @@ describe('exam-package@1 binding', () => {
   });
 });
 
-describe('keys and policy for typing-proof@1', () => {
+describe('keys and policy for typing-proof@2', () => {
   it('trusts only registry keys: the frozen test keys are unknown to the real registry', async () => {
     const result = await verifyProof(loadFrozenProof('session'), { evaluationTime: frozenKeyOptions().evaluationTime });
 
@@ -210,12 +205,15 @@ describe('keys and policy for typing-proof@1', () => {
   });
 
   describe('a proof signed by a staging key (#987)', () => {
-    const stagingKey = (): CheckpointPublicKey => ({
-      ...(frozenKeyOptions().signedCheckpointKeyRegistry[0] as CheckpointPublicKey),
-      environment: 'staging',
+    // 凍結した session は SEB の証拠を持ち、その鍵の環境が違えば検査の失敗になる。ここは SEB の無い proof で見る
+    let signed: PostHocV2Fixture;
+    beforeAll(async () => {
+      signed = await buildPostHocV2Fixture();
     });
+
+    const stagingKey = (): CheckpointPublicKey => ({ ...signed.key, environment: 'staging' });
     const verifyStaging = (options: VerifyProofOptions = {}) =>
-      verifyFrozen('session', { mode: 'fast', signedCheckpointKeyRegistry: [stagingKey()], ...options });
+      verifyProof(signed.whileRecording, { mode: 'fast', signedCheckpointKeyRegistry: [stagingKey()], ...options });
     // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI エスケープの除去そのものが目的
     const plain = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -226,7 +224,7 @@ describe('keys and policy for typing-proof@1', () => {
         valid: result.valid,
         integrity: result.assurance.integrity,
         temporal: result.assurance.temporal,
-      }).toEqual({ valid: true, integrity: 'partial', temporal: 'unanchored' });
+      }).toEqual({ valid: true, integrity: 'proven', temporal: 'unanchored' });
     });
 
     it('anchors the timeline with --allow-staging-keys', async () => {
@@ -320,15 +318,15 @@ describe('legacy proofs go through the same spec entry', () => {
   });
 });
 
-describe('human output for typing-proof@1', () => {
-  it('shows the spec and the language switches, one line per entry', async () => {
+describe('human output for typing-proof@2', () => {
+  it('shows the spec and the language history, one line per entry', async () => {
     const result = await verifyFrozen('session', { mode: 'fast' });
 
     const text = formatResult({ ...result });
 
-    expect(text).toContain('Spec:            typing-proof@1');
-    expect(text).toContain('Language history: 3 entries');
-    expect(text).toContain('  event #25: typescript');
+    expect(text).toContain('Spec:            typing-proof@2');
+    expect(text).toContain('Language history: 1 entry');
+    expect(text).toContain('  event #3: c');
   });
 
   it('says so when the language history cannot be derived', async () => {
@@ -340,11 +338,11 @@ describe('human output for typing-proof@1', () => {
   });
 });
 
-describe('the post-hoc check of a typing-proof@1 proof (#939)', () => {
-  let fixture: PostHocV1Fixture;
+describe('the post-hoc check of a typing-proof@2 proof (#939)', () => {
+  let fixture: PostHocV2Fixture;
 
   beforeAll(async () => {
-    fixture = await buildPostHocV1Fixture();
+    fixture = await buildPostHocV2Fixture();
   });
 
   const verifyPostHoc = (proof: ProofFile): Promise<CLIVerificationResult> =>

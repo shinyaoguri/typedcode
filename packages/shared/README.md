@@ -119,7 +119,7 @@ const poswResult = await verifyPoSW(previousHash, eventDataString, event.posw);
 
 #### 仕様別の検証 (`verifyProofBySpec`)
 
-proof の版から検証器を 1 つだけ選び、対応状況・項目別の検査・保証範囲・鍵の信頼・受理を分けた結果を返す入口 (#809。規則は [system-spec §6.5](../../docs/system-spec.md))。信頼する鍵・時刻の証拠に数える鍵の環境・評価時刻は必ず渡す (既定の registry や既定の範囲に落とさない)。鍵の一覧は環境で絞らずに渡す (範囲の外の環境の鍵の証拠は、失敗ではなく「証拠が無い」になる。#987)。legacy の proof `1.2.0` と新仕様 `typing-proof@1`・`typing-proof@2` を読み、それ以外の版・仕様は検査せずに `unsupported` を返す。公式 Web / CLI はすべての proof をこの入口で検証する (#995)。結果の型名は内部用で、公開名は #811 で確定する。
+proof の版から検証器を 1 つだけ選び、対応状況・項目別の検査・保証範囲・鍵の信頼・受理を分けた結果を返す入口 (#809。規則は [system-spec §6.5](../../docs/system-spec.md))。信頼する鍵・時刻の証拠に数える鍵の環境・評価時刻は必ず渡す (既定の registry や既定の範囲に落とさない)。鍵の一覧は環境で絞らずに渡す (範囲の外の環境の鍵の証拠は、失敗ではなく「証拠が無い」になる。#987)。legacy の proof `1.2.0` と新仕様 `typing-proof@2` を読み、それ以外の版・仕様は検査せずに `unsupported` を返す。公式 Web / CLI はすべての proof をこの入口で検証する (#995)。結果の型名は内部用で、公開名は #811 で確定する。
 
 ```typescript
 import {
@@ -148,7 +148,7 @@ result.checks.posw; // { status: 'pass' | 'fail' | 'not-checked' | 'not-applicab
 
 ### EventType
 
-エディタ上のあらゆる操作 (コンテンツ変更、カーソル、入力、ウィンドウ、認証、実行、キャプチャ、セッション) をカバーする union 型。**唯一の真実は [`src/types/events.ts`](src/types/events.ts) の定義**。 union は全仕様の和集合で、仕様ごとに許す型は [`src/specs/eventTypes.ts`](src/specs/eventTypes.ts) の定数 (`LEGACY_1_2_0_EVENT_TYPES` / `TYPING_PROOF_V1_EVENT_TYPES`)。言語の記録 `languageSet` (#731) は新仕様 typing-proof@1 の proof だけが持つ (legacy 1.2.0 の書き手は記録を拒否し、仕様別の入口は持つ 1.2.0 の proof を構造不正にする)。
+エディタ上のあらゆる操作 (コンテンツ変更、カーソル、入力、ウィンドウ、認証、実行、キャプチャ、セッション) をカバーする union 型。**唯一の真実は [`src/types/events.ts`](src/types/events.ts) の定義**。 union は全仕様の和集合で、仕様ごとに許す型は [`src/specs/eventTypes.ts`](src/specs/eventTypes.ts) の定数 (`LEGACY_1_2_0_EVENT_TYPES` / `TYPING_PROOF_V2_EVENT_TYPES`)。言語の記録 `languageSet` (#731) は新仕様 typing-proof@2 の proof だけが持つ (legacy 1.2.0 の書き手は記録を拒否し、仕様別の入口は持つ 1.2.0 の proof を構造不正にする)。
 
 ### InputType
 
@@ -199,14 +199,14 @@ PoSW_i = iterate(SHA-256, h_{i-1} || event_i, POSW_ITERATIONS)
 h_i = SHA-256(h_{i-1} || JSON(event_i) || PoSW_i)
 ```
 
-上は legacy 1.2.0 の式。`typing-proof@1` と `typing-proof@2` の式は [system-spec §4.11・§4.12](../../docs/system-spec.md) にあり、`typing-proof@2` は PoSW を持たない。
+上は legacy 1.2.0 の式。`typing-proof@2` の式は [system-spec §4.11・§4.12](../../docs/system-spec.md) にあり、`typing-proof@2` は PoSW を持たない。
 
 - 各イベントのハッシュは前イベントのハッシュを含み、改ざん不能な鎖を形成
 - JSON シリアライズはキー順序を決定的にし、再計算可能にする
 
 ### Proof of Sequential Work (PoSW)
 
-legacy 1.2.0 と `typing-proof@1` では、各イベントごとに前ハッシュ + nonce を起点に SHA-256 を反復計算し、Web Worker で実行する。反復数は形式ごとに `POSW_ITERATIONS` (legacy 1.2.0) と `POSW_ITERATIONS_V1` (`typing-proof@1`) で決まる。作り直しの計算は短い時間で済み、偽造を防ぐ根拠にはならないため、`typing-proof@2` では外した ([ADR-0068](../../docs/adr/0068-threat-model-and-drop-posw.md))。
+legacy 1.2.0 では、各イベントごとに前ハッシュ + nonce を起点に SHA-256 を反復計算し、Web Worker で実行する。反復数は `POSW_ITERATIONS`。作り直しの計算は短い時間で済み、偽造を防ぐ根拠にはならないため、`typing-proof@2` では外した ([ADR-0068](../../docs/adr/0068-threat-model-and-drop-posw.md))。
 
 定数の値、タイムアウト、nonce サイズなどの仕様は [docs/system-spec.md §4.4](../../docs/system-spec.md) を参照。
 

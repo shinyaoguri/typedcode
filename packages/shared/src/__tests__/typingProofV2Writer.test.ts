@@ -3,7 +3,7 @@
  *
  * 書き出した proof を段階 A の純関数 (`computeRootV2`・`computeEventHashV2`・`computeFinalHashV2`) で再計算して一致する
  * ことを、anchor の種類 (none / session / exam) ごとに縛る。式そのものの検査は固定ベクタ (`specV2Vectors.test.ts`)。
- * `edit` と最初のチェックポイントは、@2 だけの振る舞いが legacy と typing-proof@1 の記録へ漏れないことも一緒に見る
+ * `edit` と最初のチェックポイントは、@2 だけの振る舞いが legacy の記録へ漏れないことも一緒に見る
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,8 +12,6 @@ import {
   canonicalizeV1,
   computeContentHashV1,
   computeFingerprintHashV1,
-  createSessionTokenV1,
-  createSignedCheckpointV1,
   type ProofModeV1,
 } from '../specs/typingProofV1/index.js';
 import {
@@ -27,6 +25,7 @@ import {
   type RootAnchorV2,
   type SignedCheckpointPayloadV2,
 } from '../specs/typingProofV2/index.js';
+import { createRetiredEnvelope } from './fixtures/retiredSpecs.js';
 import { TypingProof } from '../typingProof/TypingProof.js';
 import type {
   ExportedProofV2,
@@ -104,17 +103,6 @@ beforeAll(async () => {
 async function createV2(mode: ProofModeV1 = 'casual', anchor: TypingProofV2AnchorSource = NONE): Promise<TypingProof> {
   const tp = new TypingProof();
   await tp.initializeV2({ mode, fingerprintComponents: COMPONENTS, anchor });
-  return tp;
-}
-
-async function createV1(externalWorker = inProcessWorker()): Promise<TypingProof> {
-  const tp = new TypingProof();
-  await tp.initializeV1({
-    mode: 'casual',
-    fingerprintComponents: COMPONENTS,
-    anchor: NONE,
-    externalWorker,
-  });
   return tp;
 }
 
@@ -275,10 +263,7 @@ describe('edit (the cause of a content change)', () => {
     expect(proof.proof.events.map((event) => event.edit)).toEqual(expected);
   });
 
-  it.each([
-    { name: 'legacy', create: createLegacy, exported: async (tp: TypingProof) => tp.exportProof('a') },
-    { name: 'typing-proof@1', create: createV1, exported: async (tp: TypingProof) => tp.exportProofV1('a') },
-  ])(
+  it.each([{ name: 'legacy', create: createLegacy, exported: async (tp: TypingProof) => tp.exportProof('a') }])(
     'drops edit at the entry of a $name recording, so nothing pending, stored or exported has the key',
     async ({ create, exported }) => {
       const tp = await create();
@@ -375,24 +360,24 @@ describe('the automatic checkpoints', () => {
     expect(await checkpointedIndexes(restored, 1)).toEqual(expected);
   });
 
-  it.each([
-    { name: 'legacy', create: createLegacy, fingerprint: FP },
-    { name: 'typing-proof@1', create: createV1, fingerprint: FP_TAGGED },
-  ])('stay at every 100 events or 10 seconds in a $name recording, also after a restore', async (spec) => {
-    const created = await spec.create(instantWorker());
-    expect(await checkpointedIndexes(created, 200)).toEqual([99, 199]);
-    const state = throughJson(created.serializeState());
-    const restore = () => TypingProof.fromSerializedState(state, spec.fingerprint, COMPONENTS, instantWorker());
-    // 復元は、時間の条件を復元した時刻から数え直す。時計を共有するので、自分の番になってから復元する
-    for (const open of [async () => created, restore]) {
-      const tp = await open();
-      expect(await checkpointedIndexes(tp, 100)).toEqual([299]);
-      vi.advanceTimersByTime(9_999);
-      expect(await checkpointedIndexes(tp, 1)).toEqual([]);
-      vi.advanceTimersByTime(1);
-      expect(await checkpointedIndexes(tp, 1)).toEqual([301]);
+  it.each([{ name: 'legacy', create: createLegacy, fingerprint: FP }])(
+    'stay at every 100 events or 10 seconds in a $name recording, also after a restore',
+    async (spec) => {
+      const created = await spec.create(instantWorker());
+      expect(await checkpointedIndexes(created, 200)).toEqual([99, 199]);
+      const state = throughJson(created.serializeState());
+      const restore = () => TypingProof.fromSerializedState(state, spec.fingerprint, COMPONENTS, instantWorker());
+      // 復元は、時間の条件を復元した時刻から数え直す。時計を共有するので、自分の番になってから復元する
+      for (const open of [async () => created, restore]) {
+        const tp = await open();
+        expect(await checkpointedIndexes(tp, 100)).toEqual([299]);
+        vi.advanceTimersByTime(9_999);
+        expect(await checkpointedIndexes(tp, 1)).toEqual([]);
+        vi.advanceTimersByTime(1);
+        expect(await checkpointedIndexes(tp, 1)).toEqual([301]);
+      }
     }
-  });
+  );
 });
 
 describe('typing-proof@2 writer: signed checkpoints', () => {
@@ -424,7 +409,7 @@ describe('typing-proof@2 writer: signed checkpoints', () => {
     expect(computeCheckpointLinkHashV2(proof.checkpoints![0]!.signature!.payload)).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('hashes the unsigned checkpoint content as SHA-256 of C(data ?? null), like typing-proof@1', async () => {
+  it('hashes the unsigned checkpoint content as SHA-256 of C(data ?? null)', async () => {
     const tp = await createV2();
     await tp.recordEvent({ type: 'keyUp', data: null });
     expect(tp.checkpoints[0]?.contentHash).toBe(computeContentHashV1(canonicalizeV1(null)));
@@ -434,7 +419,7 @@ describe('typing-proof@2 writer: signed checkpoints', () => {
     const tp = await createV2('class', session);
     await tp.recordLanguageSet('c');
     const { hash, contentHash } = tp.checkpoints[0]!;
-    const envelope = await createSignedCheckpointV1(
+    const envelope = await createRetiredEnvelope(
       {
         kind: 'signed-checkpoint',
         specVersion: 1,
@@ -456,14 +441,13 @@ describe('typing-proof@2 writer: signed checkpoints', () => {
       signer
     );
     expect(() => tp.attachSignedCheckpointV2(0, envelope as never)).toThrow(/identity|spec/);
-    expect(() => tp.attachSignedCheckpointV1(0, envelope)).toThrow(/only available for typing-proof@1/);
     expect(tp.checkpoints[0]?.signature).toBeUndefined();
   });
 });
 
 describe('typing-proof@2 writer: spec separation', () => {
   it('refuses a session-token@1 anchor', async () => {
-    const token = await createSessionTokenV1(
+    const token = await createRetiredEnvelope(
       { ...SESSION_TOKEN_FIELDS, specVersion: 1, proofSpec: 'typing-proof@1', poswIterations: 1000 },
       signer
     );
@@ -473,17 +457,15 @@ describe('typing-proof@2 writer: spec separation', () => {
 
   it('exports only through exportProofV2, and exportProofV2 takes no other recording', async () => {
     const v2 = await createV2();
-    const v1 = await createV1();
+    const legacy = await createLegacy();
     await expect(v2.exportProof('')).rejects.toThrow(/only available for legacy/);
-    await expect(v2.exportProofV1('')).rejects.toThrow(/only available for typing-proof@1/);
-    await expect(v1.exportProofV2('')).rejects.toThrow(/only available for typing-proof@2/);
+    await expect(legacy.exportProofV2('')).rejects.toThrow(/only available for typing-proof@2/);
   });
 
   it('answers the typing-proof@2 context only on a typing-proof@2 recording', async () => {
     const v2 = await createV2('class', session);
-    const v1 = await createV1();
-    expect([v2.getTypingProofV2Context()?.anchor, v2.getTypingProofV1Context()]).toEqual([session, null]);
-    expect([v1.getTypingProofV2Context(), v1.getTypingProofV1Context()?.mode]).toEqual([null, 'casual']);
+    const legacy = await createLegacy();
+    expect([v2.getTypingProofV2Context()?.anchor, legacy.getTypingProofV2Context()]).toEqual([session, null]);
   });
 
   it('rejects an event whose data does not have the shape typing-proof@2 fixes', async () => {
@@ -525,7 +507,6 @@ describe('typing-proof@2 writer: persistence and reset', () => {
     const expected = { spec: 'typing-proof@2', typingProofV2: { mode: 'casual', anchor: NONE } };
     for (const state of [tp.serializeState(), tp.serializeLightweightState()]) {
       expect(state).toMatchObject(expected);
-      expect(state).not.toHaveProperty('typingProofV1');
     }
   });
 
@@ -541,14 +522,8 @@ describe('typing-proof@2 writer: persistence and reset', () => {
     expect(() => new TypingProof().restoreState(state)).toThrow(/non typing-proof@2 event/);
   });
 
-  it('refuses a saved state that carries the context of another spec', async () => {
-    const state = (await createV2()).serializeState();
-    const v1Context = { mode: 'casual', anchor: NONE } as const;
-    expect(() => new TypingProof().restoreState({ ...state, typingProofV1: v1Context })).toThrow(/another spec/);
-  });
-
-  it('refuses a saved state of an unknown spec', async () => {
-    const state = { ...(await createV2()).serializeState(), spec: 'typing-proof@3' } as never;
+  it.each(['typing-proof@1', 'typing-proof@3'])('refuses a saved state of %s, which it does not read', async (spec) => {
+    const state = { ...(await createV2()).serializeState(), spec } as never;
     expect(() => new TypingProof().restoreState(state)).toThrow(/Unknown proof spec/);
   });
 

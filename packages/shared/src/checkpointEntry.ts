@@ -45,32 +45,18 @@ export type {
   SessionStartTokenAlgorithm,
 } from './types/sessionStartToken.js';
 
-// 新仕様 typing-proof@1 の token と署名 cp (#915)。legacy の発行と #916 まで併存する。
-// 検証の関数 (verify* / computeCheckpointLinkHashV1 / importVerifyKeyV1) は workers のテストが発行物を確かめるのに使う
+// 新仕様 typing-proof@2 の token と署名 cp (#915 / #1142)。legacy の発行と #938 まで併存する。typingProofV2/index.js (式やイベントの
+// 検査まで引く) は通さず、使うファイルだけを直接引く。検証の関数 (verify* / computeCheckpointLinkHashV2 / importVerifyKeyV1) は
+// workers のテストが発行物を確かめるのに使う
 export {
   ISSUABLE_SPEC_IDS,
   LEGACY_TYPING_PROOF_SPEC_ID,
-  TYPING_PROOF_SPEC_V1,
-  computeCheckpointLinkHashV1,
-  importVerifyKeyV1,
   isIssuableSpecId,
-  issueSessionTokenV1,
   sessionTokenSpecOf,
-  signCheckpointV1,
-  verifySessionTokenV1,
-  verifySessionTokenV1WithRegistry,
-  verifySignedCheckpointV1,
-} from './specs/typingProofV1/index.js';
-
-export type {
-  IssuableSpecId,
-  SessionTokenPayloadV1,
-  SignedCheckpointPayloadV1,
-  SignedEnvelopeV1,
-} from './specs/typingProofV1/index.js';
-
-// 新仕様 typing-proof@2 の token と署名 cp (#1142)。@1 の発行と併存する。使うファイルだけを直接引き、
-// typingProofV2/index.js (式やイベントの検査まで引く) は通さない。検証の関数を出す理由は @1 と同じ
+} from './specs/typingProofV1/issuance.js';
+export { importVerifyKeyV1 } from './specs/typingProofV1/signatures.js';
+export type { IssuableSpecId } from './specs/typingProofV1/issuance.js';
+export type { SignedEnvelopeV1 } from './specs/typingProofV1/payloads.js';
 export { TYPING_PROOF_SPEC_V2 } from './specs/typingProofV2/constants.js';
 export {
   issueSessionTokenV2,

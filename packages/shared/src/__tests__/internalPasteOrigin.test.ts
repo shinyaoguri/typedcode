@@ -14,20 +14,20 @@ import type { EditKindV2 } from '../specs/typingProofV2/constants.js';
 import { evaluatePureTyping } from '../typingProof/structuralEdit.js';
 import type { InputType, StoredEvent } from '../types.js';
 
-type Spec = 'typing-proof@1' | 'typing-proof@2';
-const SPECS: readonly Spec[] = ['typing-proof@1', 'typing-proof@2'];
+type Spec = 'legacy' | 'typing-proof@2';
+const SPECS: readonly Spec[] = ['legacy', 'typing-proof@2'];
 
 const TWO_LINES = 'int a;\nint b;';
 const OTHER_LINES = 'int x;\nint y;';
 const LONG_LINE = `int z = ${'1 + '.repeat(40)}1;`;
 
-/** 1 つのタブの記録。`typing-proof@1` のイベントは `posw` を、`typing-proof@2` のイベントは編集の原因 `edit` を持つ */
+/** 1 つのタブの記録。legacy のイベントは `posw` を、`typing-proof@2` のイベントは編集の原因 `edit` を持つ */
 class Tab {
   readonly events: StoredEvent[] = [];
   private content = '';
   private group = 0;
 
-  constructor(private readonly spec: Spec = 'typing-proof@1') {}
+  constructor(private readonly spec: Spec = 'legacy') {}
 
   record(type: StoredEvent['type'], fields: Partial<StoredEvent> = {}, kind?: EditKindV2): this {
     const edit = kind ? { kind, group: this.group++, replacementSource: null } : null;
@@ -40,7 +40,7 @@ class Tab {
       rangeOffset: null,
       rangeLength: null,
       ...fields,
-      ...(this.spec === 'typing-proof@1' ? { posw: { iterations: 1000 } } : { edit }),
+      ...(this.spec === 'legacy' ? { posw: { iterations: 1000 } } : { edit }),
     } as unknown as StoredEvent);
     return this;
   }

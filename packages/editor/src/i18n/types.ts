@@ -731,6 +731,7 @@ export interface TranslationKeys {
     title: string;
     message: string;
     messageSequenceGap: string;
+    messageRetiredSpec: string;
     tabSummary: string;
     showDiff: string;
     download: string;

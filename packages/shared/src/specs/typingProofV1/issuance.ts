@@ -1,41 +1,21 @@
 /**
- * workers が `session-token@1` と `signed-checkpoint@1` を発行・照合するための薄い関数 (#915)。
+ * workers の token と署名 cp の発行・照合のうち、仕様の版によらない部分 (#915)。
  *
- * 式・検査・署名は `payloads.ts` (#913) をそのまま呼び、ここでは足さない。workers は版の定数 (反復数・kind・
- * specVersion) を持たず、legacy と同じ入力 (`SessionStartInput` / `SignedCheckpointInput`) をここへ渡す。
- * legacy の発行 (`createSessionStartToken` / `createSignedCheckpointEnvelope`) とは、#938 (#916 D6) で legacy の
- * 発行を撤去するまで併存する。
- *
- * `@2` の発行は `typingProofV2/issuance.ts` (#1142)。発行できる仕様の一覧・token の種類の判別と、版によらない手順
- * (`sessionTokenContent`・`signedCheckpointContent`・`verifySessionTokenWithRegistry`) はここに置いて共有する。
+ * 発行できる仕様の一覧・token の種類の判別・legacy と同じ入力 (`SessionStartInput` / `SignedCheckpointInput`) から payload の
+ * 中身を組む関数・registry での検証の手順を持つ。`@2` の発行は `typingProofV2/issuance.ts` (#1142)。legacy の発行
+ * (`createSessionStartToken` / `createSignedCheckpointEnvelope`) とは、#938 (#916 D6) で legacy の発行を撤去するまで併存する。
  */
 
 import { findCheckpointPublicKey, type CheckpointPublicKey } from '../../checkpointKeys/index.js';
 import { checkRegistryKeyValidityAt, registryKeyTrustStatus } from '../../checkpointKeys/keyValidity.js';
-import type { SessionStartInput, SessionStartServerContext, SessionStartSigner } from '../../sessionStartToken.js';
+import type { SessionStartInput, SessionStartServerContext } from '../../sessionStartToken.js';
 import type { SignedCheckpointInput, SignedCheckpointServerContext } from '../../signedCheckpoints.js';
 import type { SessionStartTokenVerificationResult } from '../../types/sessionStartToken.js';
 import type { SpecId } from '../types.js';
 import { SPEC_VERSION_V2, TYPING_PROOF_SPEC_V2 } from '../typingProofV2/constants.js';
 import { isPlainObjectV1 } from './canonical.js';
-import {
-  POSW_ITERATIONS_V1,
-  SESSION_TOKEN_KIND,
-  SIGNED_CHECKPOINT_KIND,
-  SPEC_VERSION_V1,
-  TYPING_PROOF_SPEC_V1,
-} from './constants.js';
-import {
-  createSessionTokenV1,
-  createSignedCheckpointV1,
-  verifySessionTokenV1,
-  type EnvelopeSignerV1,
-  type EnvelopeVerificationV1,
-  type PayloadIdentity,
-  type SessionTokenPayloadV1,
-  type SignedCheckpointPayloadV1,
-  type SignedEnvelopeV1,
-} from './payloads.js';
+import { SESSION_TOKEN_KIND } from './constants.js';
+import type { EnvelopeVerificationV1, SessionTokenContent, SignedCheckpointContent } from './payloads.js';
 import { importVerifyKeyV1 } from './signatures.js';
 
 /** legacy の proof (1.2.0) の仕様識別子。workers の `proofSpec` の省略時の値 (#938 で legacy の発行を撤去するまで) */
@@ -49,7 +29,6 @@ export const LEGACY_TYPING_PROOF_SPEC_ID = 'legacy-typing-proof@1.2.0' satisfies
  */
 export const ISSUABLE_SPEC_IDS = [
   LEGACY_TYPING_PROOF_SPEC_ID,
-  TYPING_PROOF_SPEC_V1,
   TYPING_PROOF_SPEC_V2,
 ] as const satisfies readonly SpecId[];
 export type IssuableSpecId = (typeof ISSUABLE_SPEC_IDS)[number];
@@ -60,26 +39,24 @@ export function isIssuableSpecId(value: unknown): value is IssuableSpecId {
 
 /**
  * token の種類 (どの仕様の proof に組む token か) を payload の識別子で判別する。署名は見ない
- * (検証は種類ごとの検証器が持つ)。`kind: 'session-token'` なら `specVersion` と `proofSpec` の組で `typing-proof@1` か
- * `typing-proof@2` に分け、`kind` が違って `version: 1` なら legacy。どれにも当たらなければ null (`specVersion` と
- * `proofSpec` が食い違う token を、どちらかの版に寄せない)。
+ * (検証は種類ごとの検証器が持つ)。`kind: 'session-token'` なら `specVersion` と `proofSpec` の組が
+ * `typing-proof@2` のものか、`kind` が違って `version: 1` なら legacy。どれにも当たらなければ null (`specVersion` と
+ * `proofSpec` が食い違う token や、読まなくなった版 (`typing-proof@1`。#1403) の token を、どの仕様にも寄せない)。
  */
 export function sessionTokenSpecOf(token: unknown): SpecId | null {
   if (!isPlainObjectV1(token) || !isPlainObjectV1(token.payload)) return null;
   const { kind, specVersion, proofSpec, version } = token.payload;
   if (kind === SESSION_TOKEN_KIND) {
-    if (specVersion === SPEC_VERSION_V1 && proofSpec === TYPING_PROOF_SPEC_V1) return TYPING_PROOF_SPEC_V1;
-    if (specVersion === SPEC_VERSION_V2 && proofSpec === TYPING_PROOF_SPEC_V2) return TYPING_PROOF_SPEC_V2;
-    return null;
+    return specVersion === SPEC_VERSION_V2 && proofSpec === TYPING_PROOF_SPEC_V2 ? TYPING_PROOF_SPEC_V2 : null;
   }
   return version === 1 ? LEGACY_TYPING_PROOF_SPEC_ID : null;
 }
 
-/** token の payload のうち、識別子と `poswIterations` 以外の項目を、legacy と同じ入力から組む (session-token@1 と @2 で共通) */
+/** token の payload のうち、識別子以外の項目を、legacy と同じ入力から組む (仕様の版によらない) */
 export function sessionTokenContent(
   input: SessionStartInput,
   serverContext: SessionStartServerContext
-): Omit<SessionTokenPayloadV1, keyof PayloadIdentity | 'poswIterations'> {
+): SessionTokenContent {
   return {
     sessionId: input.sessionId,
     serverNonce: serverContext.serverNonce,
@@ -91,11 +68,11 @@ export function sessionTokenContent(
   };
 }
 
-/** 署名 cp の payload のうち、識別子と `poswIterations` 以外の項目を、legacy と同じ入力から組む (signed-checkpoint@1 と @2 で共通) */
+/** 署名 cp の payload のうち、識別子以外の項目を、legacy と同じ入力から組む (仕様の版によらない) */
 export function signedCheckpointContent(
   input: SignedCheckpointInput,
   serverContext: SignedCheckpointServerContext
-): Omit<SignedCheckpointPayloadV1, keyof PayloadIdentity | 'poswIterations'> {
+): SignedCheckpointContent {
   return {
     sessionId: input.sessionId,
     tabId: input.tabId,
@@ -113,57 +90,7 @@ export function signedCheckpointContent(
 }
 
 /**
- * legacy の `createSessionStartToken` と同じ入力から session-token@1 を発行する。kind・specVersion・proofSpec・
- * poswIterations は仕様の定数で入れる。
- */
-export function issueSessionTokenV1(
-  input: SessionStartInput,
-  serverContext: SessionStartServerContext,
-  signer: SessionStartSigner
-): Promise<SignedEnvelopeV1<SessionTokenPayloadV1>> {
-  return createSessionTokenV1(
-    {
-      kind: SESSION_TOKEN_KIND,
-      specVersion: SPEC_VERSION_V1,
-      proofSpec: TYPING_PROOF_SPEC_V1,
-      ...sessionTokenContent(input, serverContext),
-      poswIterations: POSW_ITERATIONS_V1,
-    },
-    signer
-  );
-}
-
-/**
- * legacy の `createSignedCheckpointEnvelope` と同じ入力から signed-checkpoint@1 に署名する。
- * 入力が仕様の検査に合わなければ `SpecV1Error` を投げる。
- */
-export function signCheckpointV1(
-  input: SignedCheckpointInput,
-  serverContext: SignedCheckpointServerContext,
-  signer: EnvelopeSignerV1
-): Promise<SignedEnvelopeV1<SignedCheckpointPayloadV1>> {
-  return createSignedCheckpointV1(
-    {
-      kind: SIGNED_CHECKPOINT_KIND,
-      specVersion: SPEC_VERSION_V1,
-      proofSpec: TYPING_PROOF_SPEC_V1,
-      ...signedCheckpointContent(input, serverContext),
-      poswIterations: POSW_ITERATIONS_V1,
-    },
-    signer
-  );
-}
-
-/** session-token@1 を registry で検証する (手順は `verifySessionTokenWithRegistry`) */
-export function verifySessionTokenV1WithRegistry(
-  token: unknown,
-  registry: readonly CheckpointPublicKey[]
-): Promise<SessionStartTokenVerificationResult> {
-  return verifySessionTokenWithRegistry(token, registry, verifySessionTokenV1);
-}
-
-/**
- * token を registry で検証する (検証 `verify` が仕様の版を決める。session-token@1 と @2 で共有)。戻りの形は legacy の
+ * token を registry で検証する (検証 `verify` が仕様の版を決める)。戻りの形は legacy の
  * `verifySessionStartToken` と同じで、workers の sign 経路が種類をまたいで同じ判定 (環境・sessionId・期限) を
  * 掛けられるようにする。
  *

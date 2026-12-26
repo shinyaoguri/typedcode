@@ -188,7 +188,7 @@ export const en: VerifyTranslationKeys = {
     anchoringNoFailures: 'All envelopes passed individual verification',
     anchoringFailedAt: 'cp #{cpIdx} / event {eventIdx}: {reason}',
     anchoringWarningRevoked: '⚠ Key was revoked, but the signature predates revokedAt, so we trust it with a warning',
-    // 仕様と言語の履歴 (typing-proof@1。#934)
+    // 仕様と言語の履歴 (typing-proof@2。#934)
     specTitle: 'Spec and language history',
     specId: 'Spec identifier',
     specLanguageHistory: 'Language history',

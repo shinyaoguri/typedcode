@@ -24,7 +24,7 @@ import {
 
 const PROOFS: Array<{ spec: string; load: () => ProofFile }> = [
   { spec: 'legacy-typing-proof@1.2.0', load: () => loadFrozenProof('casual-anchored') },
-  { spec: 'typing-proof@1', load: () => loadFrozenFixture<ProofFile>('typing-proof-1/casual.proof.json') },
+  { spec: 'typing-proof@2', load: () => loadFrozenFixture<ProofFile>('typing-proof-2/casual.proof.json') },
 ];
 
 const fast = (overrides: Partial<SpecVerificationContext> = {}): SpecVerificationContext =>
@@ -144,9 +144,9 @@ describe('projectExamBinding on a proof over the event limit', () => {
       examPackage: () => loadFrozenExamPackage('exam-v2'),
     },
     {
-      spec: 'typing-proof@1',
-      load: () => loadFrozenFixture<ProofFile>('typing-proof-1/exam.proof.json'),
-      examPackage: () => loadFrozenFixture<unknown>('typing-proof-1/exam.package.json'),
+      spec: 'typing-proof@2',
+      load: () => loadFrozenFixture<ProofFile>('exam-package-2/exam.proof.json'),
+      examPackage: () => loadFrozenFixture<unknown>('exam-package-2/exam.package.json'),
     },
   ])('says nothing about the binding of a $spec proof instead of reporting it as failed', async (fixture) => {
     const proof = fixture.load();

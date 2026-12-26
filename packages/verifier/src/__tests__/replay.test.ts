@@ -22,7 +22,7 @@ import {
   FULL_VERIFY_TIMEOUT_MS,
   frozenOptions,
   loadLegacyProof,
-  loadV1Proof,
+  loadRetiredProof,
   loadV2Proof,
   type ProofJson,
 } from './fixtures.js';
@@ -32,7 +32,6 @@ type EventFields = Record<string, unknown> & { type: string };
 
 const SPECS = {
   'legacy-typing-proof@1.2.0': () => loadLegacyProof('casual-anchored'),
-  'typing-proof@1': () => loadV1Proof('casual'),
   'typing-proof@2': () => loadV2Proof('casual'),
 } as const;
 type Spec = keyof typeof SPECS;
@@ -178,11 +177,11 @@ describe('the document at each position', () => {
     }
   });
 
-  it('is not changed by languageSet, which typing-proof@1 added', () => {
+  it('is not changed by languageSet, which typing-proof@2 has and legacy does not', () => {
     const events = [splice(0, 0, 'a'), { type: 'languageSet', data: { language: 'c', reason: 'initial' } }];
 
-    expect(documentsOf(replayOf(proofOf(events, 'a', 'typing-proof@1')))).toEqual(['', 'a', 'a']);
-    expect(replayOf(proofOf(events, 'a', 'typing-proof@1')).event(1).effect).toBe('none');
+    expect(documentsOf(replayOf(proofOf(events, 'a')))).toEqual(['', 'a', 'a']);
+    expect(replayOf(proofOf(events, 'a')).event(1).effect).toBe('none');
   });
 
   it('is empty for a proof without events', () => {
@@ -200,11 +199,9 @@ describe('the document at each position', () => {
     ['legacy casual', () => loadLegacyProof('casual-anchored')],
     ['legacy exam v1', () => loadLegacyProof('exam-v1')],
     ['legacy exam v2', () => loadLegacyProof('exam-v2')],
-    ['typing-proof@1 casual', () => loadV1Proof('casual')],
-    ['typing-proof@1 session', () => loadV1Proof('session')],
-    ['typing-proof@1 exam', () => loadV1Proof('exam')],
     ['typing-proof@2 casual', () => loadV2Proof('casual')],
     ['typing-proof@2 session', () => loadV2Proof('session')],
+    ['typing-proof@2 exam', () => loadV2Proof('exam')],
   ])('ends at the submitted content for the frozen proof %s', (_label, load) => {
     const proof = load();
     const events = proof.proof.events as unknown as StoredEvent[];
@@ -362,11 +359,13 @@ describe('a proof that no registered spec covers', () => {
       verification: { status: 'not-verified' },
     });
     expect(openReplay({ ...loadV2Proof('casual'), specVersion: 99 })).toMatchObject({ code: 'spec-not-supported' });
+    // 読むのをやめた仕様 (#1403)
+    expect(openReplay(loadRetiredProof('casual'))).toMatchObject({ code: 'spec-not-supported' });
   });
 
   it.each<[string, Spec, string]>([
     ['languageSet in a legacy proof', 'legacy-typing-proof@1.2.0', 'languageSet'],
-    ['a typing-proof@2 event in typing-proof@1', 'typing-proof@1', 'searchPerformed'],
+    ['a typing-proof@2 event in a legacy proof', 'legacy-typing-proof@1.2.0', 'searchPerformed'],
     ['an event type of no spec', 'typing-proof@2', 'futureEdit'],
   ])('is not opened for an unknown event, and names its index: %s', (_label, spec, type) => {
     const result = openReplay(proofOf([splice(0, 0, 'a'), { type }, { type }], 'a', spec));
@@ -401,7 +400,7 @@ describe('a proof that no registered spec covers', () => {
   it.each<[string, ProofJson, string]>([
     [
       'an unregistered version',
-      { ...proofOf(BASIC, 'aXY'), specVersion: 99, proof: proofOf(BASIC, 'aXY', 'typing-proof@1').proof },
+      { ...proofOf(BASIC, 'aXY'), specVersion: 99, proof: proofOf(BASIC, 'aXY', 'legacy-typing-proof@1.2.0').proof },
       'spec-not-supported',
     ],
     ['an unknown event', proofOf([...BASIC, { type: 'futureEdit' }], 'aXY'), 'structure-invalid'],
@@ -437,7 +436,7 @@ describe('the order of the events', () => {
   });
 
   it('is separate for each document of a submission', async () => {
-    const second = proofOf([splice(0, 0, 'second'), { type: 'keyDown' }], 'second', 'typing-proof@1');
+    const second = proofOf([splice(0, 0, 'second'), { type: 'keyDown' }], 'second', 'legacy-typing-proof@1.2.0');
     const container = await readSubmission(
       filesOf({
         'b_proof.json': JSON.stringify(second),
@@ -526,8 +525,7 @@ describe('the event view', () => {
     expect(reasonIn('typing-proof@2', edit)).toEqual({ status: 'recorded', value: edit });
     expect(reasonIn('typing-proof@2', { ...edit, kind: 'telepathy' })).toMatchObject({ reason: 'malformed' });
     // ほかの仕様では hash に入らない欄なので、値があっても記録として返さない
-    expect(reasonIn('typing-proof@1', edit)).toEqual({ status: 'unavailable', reason: 'not-in-spec' });
-    expect(reasonIn('legacy-typing-proof@1.2.0', edit)).toMatchObject({ reason: 'not-in-spec' });
+    expect(reasonIn('legacy-typing-proof@1.2.0', edit)).toEqual({ status: 'unavailable', reason: 'not-in-spec' });
   });
 
   it('shows the record of a run, and says what was not recorded', () => {
@@ -629,7 +627,7 @@ describe('the link between the replay and the original', () => {
   );
 
   it('keeps the scope and the failure of the verification', async () => {
-    const tampered = loadV1Proof('casual');
+    const tampered = loadLegacyProof('casual-anchored');
     tampered.content = `${tampered.content as string}!`;
     const replay = opened(await verifyAndOpenReplay(tampered, frozenOptions({ mode: 'fast' })));
 

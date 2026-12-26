@@ -1,8 +1,8 @@
 /**
  * typing-proof@2 の検証器 (#1141、system-spec §4.12 / §5.3 / §6.5)。
  *
- * 式は `specs/typingProofV2/`、手順は typing-proof@1 と共有する `typingProofChecks.ts`・`typingProofProblemBinding.ts` を使い、
- * ここでは再実装しない。検査の順序も `@1` と同じ。`@1` と違うのは次の 4 つ:
+ * 式は `specs/typingProofV2/`、手順は版によらない `typingProofChecks.ts`・`typingProofProblemBinding.ts` を使い、
+ * ここでは再実装しない。ここに置くのは検査を並べる順序と、この版だけの規則:
  *
  * - **PoSW が無い**: `posw` の検査は `full` でも `fast` でも `not-applicable` で、限界 `posw-not-recomputed` は付けない
  *   (確かめていないのではなく、仕様に無い。ADR-0068 決定 4)。`fast` でも整合性は `proven` になりうる
@@ -10,6 +10,9 @@
  *   (合わないのはチェーンに入った記録の中身なので)
  * - **最初の署名より前のイベント時刻の幅も見る** (#1164): 長い履歴の最後だけに署名したものが疎になる
  * - 組める token・署名 cp・問題パッケージが `@2` のものだけ
+ *
+ * 整合性は `deriveIntegrity` (checks だけ) で導き、legacy より甘くしない。post-hoc (事後の一括署名。#320) の照合は legacy と
+ * 同じ `computeTemporal` で計量し、`detail.signedCheckpoints.temporal` に返す (結論は三層保証の時刻アンカー層が読む。#939)。
  */
 
 import {

@@ -30,7 +30,7 @@ npm run bench:signing -w @typedcode/e2e -- --help      # 全オプション (時
 
 | 名前 | 内容 |
 |---|---|
-| `steady` | 各セッションが 10 秒ごとに cp を出す (試験の `typing-proof@1` の間隔。新しいタブの既定 `typing-proof@2` は 20 秒で、要求の間隔だけなら `--interval-ms 20000` で合わせられる)。開始は最初の 10 秒の中に散らす。既定は 60 秒。新しいタブから始めるので、初回の保存を含む |
+| `steady` | 各セッションが 10 秒ごとに cp を出す (#1403 より前の試験のタブの間隔を、過去の結果と比べるために既定に残している。いまのタブは 20 秒で、`--interval-ms 20000` で合わせられる)。開始は最初の 10 秒の中に散らす。既定は 60 秒。新しいタブから始めるので、初回の保存を含む |
 | `submit` | 署名済みの cp を 2 つ持つ全セッションが、最終 cp を同時に作り、export と同じ 5 秒を上限に `waitForFlush` で署名を待つ (export が署名の進んでいる間に最大 15 秒まで延ばす分は含めない。#1058) |
 | `recovery` | 60 秒の通信断の間も各セッションが 10 秒ごとに cp を溜め、全員が同じ瞬間に復帰する |
 
@@ -43,7 +43,7 @@ npm run bench:signing -w @typedcode/e2e -- --help      # 全オプション (時
 
 ## 模擬したものと、していないもの
 
-本物のまま動くもの: `handleSignCheckpoint` (token の検証・署名・冪等・KV の扱い)、`SignedCheckpointService` (待ち行列・backoff・10 秒の timeout・`waitForFlush`)、試験のタブの `typing-proof@1` の token と cp (新しいタブの既定 `typing-proof@2` のものではない)。
+本物のまま動くもの: `handleSignCheckpoint` (token の検証・署名・冪等・KV の扱い)、`SignedCheckpointService` (待ち行列・backoff・10 秒の timeout・`waitForFlush`)、`typing-proof@2` の token と cp (記録した結果のうち #1403 より前のものは `typing-proof@1`)。
 
 | 模擬したもの | やり方 |
 |---|---|

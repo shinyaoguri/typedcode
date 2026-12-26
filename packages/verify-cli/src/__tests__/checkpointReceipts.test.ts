@@ -21,7 +21,7 @@ import type {
 import { formatResult, type VerificationOutput } from '../output.js';
 import { buildResultEntry } from '../resultJson.js';
 import { verifyProof, type CLIVerificationResult } from '../verify.js';
-import { loadFrozen, loadFrozenProof } from './helpers/frozenV1.js';
+import { loadFrozen, loadFrozenProof } from './helpers/frozenV2.js';
 import { fixture, runSourceCli } from './helpers/runCli.js';
 
 /** 不正を示す言葉 (ADR-0068 の決定 3: 足りない記録を、不正の証拠に見せない) */
@@ -30,8 +30,7 @@ const ACCUSING =
 /** その間に何をしていたか・なぜ空いたかを推測する言葉。記録から言えるのは発行の前後だけ (受け入れ条件 5) */
 const GUESSING = /offline|disconnect|network|idle|inactiv|pause|break|away|absen|delay|late|because|probably|likely/i;
 
-const frozenV2 = (name: string): ProofFile => loadFrozen<ProofFile>(`../typing-proof-2/${name}.proof.json`);
-const KEYS = [loadFrozen<CheckpointPublicKey>('../typing-proof-2/checkpoint-key.json')];
+const KEYS = [loadFrozen<CheckpointPublicKey>('checkpoint-key.json')];
 const verify = (proof: unknown) => verifyProof(proof as ProofFile, { mode: 'fast', signedCheckpointKeyRegistry: KEYS });
 
 function plainLines(result: VerificationOutput): string[] {
@@ -52,7 +51,7 @@ function section(result: VerificationOutput): string[] | null {
 /** 凍結した typing-proof@2 の session proof (署名 cp 4・受領 3) の検証の結果 */
 let session: CLIVerificationResult;
 beforeAll(async () => {
-  session = await verify(frozenV2('session'));
+  session = await verify(loadFrozenProof('session'));
 });
 
 const sectionOf = (checkpointReceipts: CheckpointReceiptSummary): string[] =>
@@ -142,21 +141,21 @@ describe('the receipts of signed checkpoints in the CLI output (#1147)', () => {
     ]);
   });
 
-  it.each([
-    ['typing-proof@1', () => loadFrozenProof('casual')],
-    ['legacy 1.2.0', () => JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile],
-  ])('are told apart from zero for a version that does not record them (%s)', async (_, load) => {
-    expect(section(await verify(load()))).toEqual([
-      'Checkpoint receipts: not recorded by this proof version (this does not mean zero)',
-    ]);
-  });
+  it.each([['legacy 1.2.0', () => JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile]])(
+    'are told apart from zero for a version that does not record them (%s)',
+    async (_, load) => {
+      expect(section(await verify(load()))).toEqual([
+        'Checkpoint receipts: not recorded by this proof version (this does not mean zero)',
+      ]);
+    }
+  );
 
   it('are "no record" instead of zero for a typing-proof@2 proof that holds none', async () => {
-    expect(section(await verify(frozenV2('casual')))).toEqual(['Checkpoint receipts: no record']);
+    expect(section(await verify(loadFrozenProof('casual')))).toEqual(['Checkpoint receipts: no record']);
   });
 
   it('are not shown when a signed checkpoint does not pass the check, in the text and in the result JSON', async () => {
-    const proof = frozenV2('session') as unknown as ExportedProofV2;
+    const proof = loadFrozenProof('session') as unknown as ExportedProofV2;
     proof.checkpoints![3]!.signature!.payload.serverTimestamp = '2030-01-01T00:00:00.000Z';
     const result = await verify(proof);
     expect(section(result)).toEqual([
@@ -166,7 +165,7 @@ describe('the receipts of signed checkpoints in the CLI output (#1147)', () => {
   });
 
   it('have no line for a proof that this verifier did not check', async () => {
-    const result = await verify({ ...frozenV2('session'), specVersion: 99 });
+    const result = await verify({ ...loadFrozenProof('session'), specVersion: 99 });
     expect(section(result)).toBeNull();
     expect(buildResultEntry('a.json', false, result)).not.toHaveProperty('checkpointReceipts');
   });
@@ -202,7 +201,7 @@ describe('the files written by the real CLI (#1147)', () => {
   it('hold the receipts in --result-json only', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tc-verify-cli-receipts-'));
     const proofPath = join(dir, 'proof.json');
-    writeFileSync(proofPath, JSON.stringify(frozenV2('casual')), 'utf-8');
+    writeFileSync(proofPath, JSON.stringify(loadFrozenProof('casual')), 'utf-8');
     const out = (flag: string) => join(dir, `${flag}.json`);
     const read = (flag: string) => readFileSync(out(flag), 'utf-8');
     const others = ['analysis-json', 'analysis-bundle', 'aggregate-bundle'];

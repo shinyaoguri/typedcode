@@ -1,5 +1,5 @@
 /**
- * typing-proof@1 と @2 の問題束縛 (exam-package@1 / @2。#914 / #1141、system-spec §6.4)。
+ * 新仕様の問題束縛 (exam-package@2。#914 / #1141、system-spec §6.4)。
  *
  * 手順は版によらず同じで、違うのは受けるパッケージの版と、その読み取り・署名・packageHash の式だけ (`ExamPackageRules`)。
  * どの規則を使うかは proof の仕様が決め、読めなければ別の版の規則で読み直さない。SEB の指定 (exam-package@2 の `seb`) は、
@@ -19,7 +19,8 @@ import { checkRegistryKeyValidityAt, registryKeyTrustStatus } from '../checkpoin
 import { computeBundleProblemHash } from '../exam/examBundle.js';
 import { examAllowedLanguages, isExamLanguageAllowed } from '../exam/examLanguage.js';
 import type { ExamTimeBox } from '../exam/examPackage.js';
-import type { ExamPackageDecryptResultV1, ExamPackageFileV1 } from '../exam/examPackageV1.js';
+import type { ExamPackageDecryptResult } from '../exam/examPackageFile.js';
+import type { ExamPackageFileV2 } from '../exam/examPackageV2.js';
 import { matchExamStarter } from '../exam/examStarter.js';
 import { findExamAuthorityKey } from '../examAuthorityKeys/index.js';
 import { NOT_APPLICABLE, NOT_CHECKED, PASS, fail, keyEntry } from './checkResults.js';
@@ -31,12 +32,12 @@ import type {
   SpecLimitationCode,
   SpecTrustedKey,
   SpecVerificationContext,
-  TypingProofV1ExamBindingDetail,
+  TypingProofV2ExamBindingDetail,
 } from './types.js';
 
 /** 問題パッケージのファイルのうち、束縛の手順が読む項目 (版によらず同じ) */
 type ExamPackageFields = Pick<
-  ExamPackageFileV1,
+  ExamPackageFileV2,
   'examId' | 'variant' | 'keyId' | 'releaseTime' | 'deadline' | 'allowed'
 >;
 
@@ -46,7 +47,7 @@ export interface ExamPackageRules<File extends ExamPackageFields> {
   parse: (input: unknown) => { ok: true; file: File } | { ok: false };
   computePackageHash: (file: File) => string;
   verifySignature: (file: File, publicKey: CryptoKey) => Promise<boolean>;
-  decrypt: (file: File, startToken: string) => Promise<ExamPackageDecryptResultV1>;
+  decrypt: (file: File, startToken: string) => Promise<ExamPackageDecryptResult>;
 }
 
 export interface ProblemBindingOutcome<File extends ExamPackageFields> {
@@ -54,7 +55,7 @@ export interface ProblemBindingOutcome<File extends ExamPackageFields> {
   limitations: SpecLimitationCode[];
   keys: SpecTrustedKey[];
   /** パッケージを読めたときだけ */
-  detail?: TypingProofV1ExamBindingDetail;
+  detail?: TypingProofV2ExamBindingDetail;
   /** 束縛の検査をすべて通ったパッケージ。通らなければ付かない (渡されただけの値を、呼び出し側に使わせない) */
   boundPackage?: File;
 }
@@ -118,7 +119,7 @@ export async function verifyProblemBinding<File extends ExamPackageFields>(
   const parsed = rules.parse(context.examPackage);
   if (!parsed.ok) return { check: fail('exam-package-malformed'), limitations: [], keys: [] };
   const file = parsed.file;
-  const detail: TypingProofV1ExamBindingDetail = { timeBox: timeBoxOf(file, context.submissionTimeMs) };
+  const detail: TypingProofV2ExamBindingDetail = { timeBox: timeBoxOf(file, context.submissionTimeMs) };
   // 出題者鍵の判定に進んだら、その anchor が自己申告の releaseTime であることを示す
   const limitations: SpecLimitationCode[] = ['exam-key-anchor-self-declared'];
   const invalid = (keys: SpecTrustedKey[]): ProblemBindingOutcome<File> => ({
@@ -146,7 +147,7 @@ export async function verifyProblemBinding<File extends ExamPackageFields>(
   if (rules.computePackageHash(file) !== exam.packageHash) return invalid(keys);
   if (exam.examId !== file.examId || exam.variant !== file.variant) return invalid(keys);
 
-  let decrypted: ExamPackageDecryptResultV1;
+  let decrypted: ExamPackageDecryptResult;
   try {
     decrypted = await rules.decrypt(file, exam.startToken);
   } catch {

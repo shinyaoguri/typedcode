@@ -12,13 +12,7 @@
 
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  issueSessionTokenV1,
-  issueSessionTokenV2,
-  signCheckpointV1,
-  signCheckpointV2,
-  type SessionStartSigner,
-} from '@typedcode/shared/checkpoint';
+import { issueSessionTokenV2, signCheckpointV2, type SessionStartSigner } from '@typedcode/shared/checkpoint';
 import {
   typingProofV1,
   type FingerprintComponents,
@@ -27,7 +21,6 @@ import {
   type TypingProof,
 } from '@typedcode/shared';
 import { setStorageNamespace, tabsKey } from '../../../core/storageKeys.js';
-import { unknownEdit } from '../../../editor/unknownEdit.js';
 import { initSessionStorageService, type SessionStorageService } from '../../../services/SessionStorageService.js';
 import type { VerificationUIResult } from '../TabVerificationUI.js';
 
@@ -63,7 +56,7 @@ vi.mock('../TabVerificationUI.js', () => ui);
 
 vi.mock('../../../i18n/index.js', () => ({ t: (key: string) => key }));
 
-const spec = vi.hoisted(() => ({ next: 'typing-proof@1' as ProofWriterSpec }));
+const spec = vi.hoisted(() => ({ next: 'typing-proof@2' as ProofWriterSpec }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
   resolveNewTabProofSpec: () => spec.next,
@@ -107,8 +100,7 @@ class SigningServer {
     const input = JSON.parse(String(init.body)) as SignedCheckpointInput & { proofSpec: SignedSpec };
     this.signed++;
     const serverTimestamp = new Date(Date.parse(ISSUED_AT) + this.signed * 1000).toISOString();
-    const sign = input.proofSpec === 'typing-proof@2' ? signCheckpointV2 : signCheckpointV1;
-    const envelope = await sign(input, { serverTimestamp, firstSeenAt: ISSUED_AT }, signer);
+    const envelope = await signCheckpointV2(input, { serverTimestamp, firstSeenAt: ISSUED_AT }, signer);
     return { ok: true, status: 200, json: async () => ({ envelope }) } as unknown as Response;
   };
 }
@@ -147,11 +139,10 @@ function openPage(): Manager {
   return page;
 }
 
-/** サーバにアンカーしたタブ (root に署名用の token を持つ) */
-async function createTab(page: Manager, tabSpec: SignedSpec, filename: string): Promise<Tab> {
+/** typing-proof@2 ならサーバにアンカーしたタブ (root に署名用の token を持つ)。legacy は token を取らない */
+async function createTab(page: Manager, filename: string, tabSpec: ProofWriterSpec): Promise<Tab> {
   spec.next = tabSpec;
-  const issue = tabSpec === 'typing-proof@2' ? issueSessionTokenV2 : issueSessionTokenV1;
-  const sessionToken = await issue(
+  const sessionToken = await issueSessionTokenV2(
     { sessionId: storage.getCurrentSessionId()!, fingerprintHash: FINGERPRINT_HASH },
     { serverNonce: 'c'.repeat(64), issuedAt: ISSUED_AT, turnstileVerified: true, hostname: null, action: null },
     signer
@@ -168,27 +159,10 @@ async function createTab(page: Manager, tabSpec: SignedSpec, filename: string): 
       signature: 'unsigned',
     },
     result: { success: true },
-    sessionToken,
+    sessionToken: tabSpec === 'legacy' ? null : sessionToken,
     lateSessionToken: Promise.resolve(null),
   } as unknown as VerificationUIResult);
   return (await page.createTab(filename, 'c', ''))!;
-}
-
-/** 1 文字打って書き出す。書き出しが、打った文字のイベントにチェックポイントを作る */
-async function typeAndExport(tab: Tab, text: string): Promise<void> {
-  const proof = tab.typingProof;
-  const content = tab.model.getValue();
-  tab.model.setValue(content + text);
-  await proof.recordEvent({
-    type: 'contentChange',
-    inputType: 'insertText',
-    data: text,
-    rangeOffset: content.length,
-    rangeLength: 0,
-    edit: unknownEdit(proof.nextEditGroup()),
-  });
-  if (proof.spec === 'typing-proof@2') await proof.exportProofV2(content + text);
-  else await proof.exportProofV1(content + text);
 }
 
 const unsignedCount = (tab: Tab): number => tab.typingProof.checkpoints.filter((cp) => !cp.signature).length;
@@ -203,14 +177,16 @@ const savesSettled = (page: Manager): Promise<void> =>
 
 /**
  * 通信が切れたまま 3 つのタブを作り、1 つ目のタブにだけ未署名のチェックポイントを残して離れる。返すのはタブの id (作った順)。
- * typing-proof@2 のタブは最初のイベントにチェックポイントを作るので、打たずに残る
+ * 1 つ目の typing-proof@2 のタブは最初のイベントにチェックポイントを作るので、打たずに残る。ほかは legacy (100 イベント目まで無い)
  */
-async function leaveThreeTabs(path: RestorePath, firstSpec: SignedSpec = 'typing-proof@1'): Promise<string[]> {
+async function leaveThreeTabs(path: RestorePath): Promise<string[]> {
   const page = openPage();
-  const first = await createTab(page, firstSpec, 'a.c');
-  if (firstSpec === 'typing-proof@1') await typeAndExport(first, 'a');
-  const tabs = [first, await createTab(page, 'typing-proof@1', 'b.c'), await createTab(page, 'typing-proof@1', 'c.c')];
-  expect(unsignedCount(first)).toBeGreaterThan(0);
+  const tabs = [
+    await createTab(page, 'a.c', 'typing-proof@2'),
+    await createTab(page, 'b.c', 'legacy'),
+    await createTab(page, 'c.c', 'legacy'),
+  ];
+  expect(unsignedCount(tabs[0]!)).toBeGreaterThan(0);
 
   for (const tab of tabs) {
     await page.whenEventsAppended(tab.id);
@@ -391,6 +367,8 @@ describe('a save requested while three tabs are restored', () => {
     async (path) => {
       const ids = await leaveThreeTabs(path);
       const { page, restoring, release } = await restoreUntilReading(ids[1]!);
+      // 受領の記録 (#1147) も保存を頼むので、ここでは止めて、復元中に頼まれた保存だけを数える
+      vi.spyOn(page.getTab(ids[0]!)!.typingProof, 'recordCheckpointReceived').mockResolvedValue(null);
       await signatureArrives(page, ids[0]!);
 
       release();
@@ -437,7 +415,7 @@ describe('the receipt of a signature that arrives while the tabs are restored', 
   it.each(PATHS)(
     'is recorded in a typing-proof@2 tab after the restore from %s ends and saves the signature (#1147)',
     async (path) => {
-      const ids = await leaveThreeTabs(path, 'typing-proof@2');
+      const ids = await leaveThreeTabs(path);
       const { page, restoring, release } = await restoreUntilReading(ids[1]!);
       let ended = false;
       void restoring.finally(() => {

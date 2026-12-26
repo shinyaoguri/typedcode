@@ -5,7 +5,7 @@
  */
 
 import type { CheckpointData } from '@typedcode/shared';
-import { TYPING_PROOF_V1_SPEC } from '../../editor/src/config/proofSpec.js';
+import { TYPING_PROOF_V2_SPEC } from '../../editor/src/config/proofSpec.js';
 import {
   SignedCheckpointService,
   type AnySignedCheckpointEnvelope,
@@ -51,7 +51,7 @@ export class VirtualSession {
       () =>
         new SignedCheckpointService({
           apiUrl: BENCH_API_URL,
-          spec: TYPING_PROOF_V1_SPEC,
+          spec: TYPING_PROOF_V2_SPEC,
           sessionId: this.sessionId,
           tabId: this.tabId,
           getInitialEventChainHash: () => rootHash,
