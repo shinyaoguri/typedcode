@@ -325,11 +325,13 @@ export interface TranslationKeys {
       tab: string;
       heading: string;
       empty: string;
+      ready: string;
       start: string;
       abort: string;
       runningHint: string;
       stateDone: string;
       stateAborted: string;
+      stateStale: string;
       solutionHeader: string;
       verdicts: {
         pending: string;
@@ -366,6 +368,56 @@ export interface TranslationKeys {
         modeExact: string;
         notRun: string;
       };
+    };
+    /** 解答例の確認の状態とまとめ (#1444)。ツリー・確認のビュー・ステータスバーが使う */
+    checks: {
+      viewExplorer: string;
+      heading: string;
+      checkAll: string;
+      stop: string;
+      checkProblem: string;
+      separator: string;
+      mismatchCount: string;
+      matchCount: string;
+      states: {
+        unchecked: string;
+        running: string;
+        match: string;
+        mismatch: string;
+        blocked: string;
+        aborted: string;
+        stale: string;
+      };
+      blocked: {
+        noSolutions: string;
+        noCases: string;
+        noSolutionsOrCases: string;
+        missingFile: string;
+        problemInvalid: string;
+        casesInvalid: string;
+        readFailed: string;
+        materialInvalid: string;
+        unsupportedLanguage: string;
+      };
+      summary: {
+        matches: string;
+        failures: string;
+        unchecked: string;
+        stale: string;
+        blocked: string;
+        checkedAt: string;
+      };
+      progress: { running: string; aborted: string };
+    };
+    /** 教材に足りないもの・読めないものの一覧 (#1444) */
+    findings: {
+      tab: string;
+      panels: string;
+      count: string;
+      empty: string;
+      error: string;
+      warning: string;
+      open: string;
     };
     token: {
       label: string;

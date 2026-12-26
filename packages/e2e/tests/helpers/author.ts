@@ -12,7 +12,7 @@ import { BOOT_TIMEOUT_MS } from './app.js';
  *
  * 置くもの: OPFS に教材フォルダを作って画面に開かせる操作・OPFS のファイルを読む / 外部での変更を模擬して書く操作・
  * 画面の文書の状態 (`document(path)`)・エクスプローラーの項目 / エディタ群 / タブ / ダイアログの locator・
- * ケースファイルのフォームの locator と `parseCasesText` (#798)。`parseCasesText` は dev サーバが配る editor の
+ * 解答例の確認のビュー・その木の行・指摘の locator (#1444)・ケースファイルのフォームの locator と `parseCasesText` (#798)。`parseCasesText` は dev サーバが配る editor の
  * `definitions.ts` をページの中で import し、画面と同じ parser でファイルを読む (dev サーバでだけ動く)。
  */
 
@@ -315,6 +315,53 @@ export async function verifyVerdicts(page: Page): Promise<string[][]> {
       }
       return rows;
     });
+}
+
+/** 確認の状態がそろう教材: 不一致のある問題・ケースの無い問題・一致する問題 (#1444) */
+export const CHECK_PROBLEMS: Record<string, string> = {
+  ...MAX_PROBLEM,
+  'sum.problem.yaml': 'format: tc-problem/1\nid: sum\ntitle: 合計\nstatement: sum.md\nsolutions: [sum.c]\n',
+  'sum.md': '# 合計\n',
+  'sum.c': 'int main(void) { return 0; }\n',
+  'twice.problem.yaml':
+    'format: tc-problem/1\nid: twice\ntitle: 2倍\nstatement: twice.md\nsolutions: [twice.c]\ncases: twice.cases.yaml\n',
+  'twice.md': '# 2倍\n',
+  'twice.c': 'int main(void) { return 0; }\n',
+  'twice.cases.yaml': 'format: tc-cases/1\ncases:\n  - { name: 正の数, stdin: "4", stdout: "8" }\n',
+};
+
+/** 偽の入口で CHECK_PROBLEMS を走らせた結果 (max-zero.c の 1 件だけが合わない) */
+export const CHECK_RESULTS: FakeVerificationEntry[] = [
+  ...MAX_FAKE_RESULTS,
+  { filename: 'twice.c', stdin: '4', stdout: '8\n' },
+];
+
+/** 「解答例の確認」のビュー (#1444) */
+export function checksView(page: Page): Locator {
+  return page.locator('#author-checks');
+}
+
+/** 左端のバーで「解答例の確認」を出す */
+export async function openChecksView(page: Page): Promise<void> {
+  await page.locator('.activitybar [data-action="view-checks"]').click();
+  await expect(checksView(page)).toBeVisible();
+}
+
+/** 確認のビューの木の問題の行 */
+export function checkedProblem(page: Page, problemPath: string): Locator {
+  return checksView(page).locator(`[data-check-item="problem"][data-problem-path="${problemPath}"]`);
+}
+
+/** 確認のビューの木のケースの行 */
+export function checkedCase(page: Page, problemPath: string, solutionIndex: number, caseIndex: number): Locator {
+  return checksView(page).locator(
+    `[data-check-item="case"][data-problem-path="${problemPath}"][data-solution-index="${solutionIndex}"][data-case-index="${caseIndex}"]`
+  );
+}
+
+/** 下のパネルの「指摘」の項目 */
+export function findings(page: Page): Locator {
+  return page.locator('#author-issues-panel [data-finding]');
 }
 
 /** 実行系のモジュール (「検証」と「実行」が初回に dynamic import する。#1381) の取得を失敗させる。dev サーバでだけ効く */

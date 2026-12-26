@@ -1,9 +1,10 @@
 /**
- * 作問画面の下のパネルの「検証」(#799 / ADR-0051 Decision 6)。解答例 × テストケースの結果表と、選んだセルの詳細
- * (期待と実際の差分・stderr・終了コード) を出す。状態は `verification/verificationTable.ts` が持ち、ここは描くだけ。
+ * 作問画面の下のパネルの「テスト結果」(#799 / #1444 / ADR-0051 Decision 6)。選んだセルの詳細 (期待と実際を左右に並べた
+ * 差分・stderr・終了コード) と、解答例 × テストケースの結果表 (右の幅の狭い側) を出す。状態は `verification/verificationTable.ts` が持ち、ここは描くだけ。
  *
  * - 状態契約: `#author-verify-panel` に `data-verify-state` (`idle` / `running` / `done` / `aborted` / `blocked`)、
- *   問題を選んだ後は `data-problem-path`、`blocked` のときだけ `data-verify-reason` (理由の種類)。開始 / 中止は
+ *   問題を選んだ後は `data-problem-path`、`blocked` のときだけ `data-verify-reason` (理由の種類)、確かめた後に内容が
+ *   変わった結果には `data-stale="true"`。開始 / 中止は
  *   `data-action="verify-start"` / `"verify-abort"`。セルは `button[data-verify-cell]` で `data-solution-index`・
  *   `data-case-index`・`data-verdict` (`pending` / `running` / `match` / `mismatch` / `runtime-error` / `timeout` /
  *   `unsupported`)、選んだセルは `aria-pressed="true"`。詳細は `#author-verify-detail` (選んだセルの
@@ -18,10 +19,13 @@ import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import { diffOutputLines, type OutputLine } from '../verification/outputDiff.js';
 import type { CellStatus, TableCell, VerificationTable } from '../verification/verificationTable.js';
+import { el } from './dom.js';
 
 export interface VerificationPanelHandlers {
   onStart(): void;
   onAbort(): void;
+  /** 表のセルが選ばれた */
+  onSelectCell(problemPath: string, solutionIndex: number, caseIndex: number): void;
 }
 
 export type VerificationPanelState = 'idle' | 'running' | 'done' | 'aborted' | 'blocked';
@@ -43,17 +47,6 @@ export function verdictLabel(status: CellStatus): string {
     default:
       return t(`author.verify.verdicts.${status}`);
   }
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 /** 行の文字列を、行末の空白が見える形で描く */
@@ -83,6 +76,8 @@ export class VerificationPanel {
   private readonly detail: HTMLElement;
   private table: VerificationTable | null = null;
   private selected: { solutionIndex: number; caseIndex: number } | null = null;
+  /** どれかの問題を確かめている (この問題とは限らない)。その間は始められず、中止できる */
+  private busy = false;
 
   constructor(handlers: VerificationPanelHandlers) {
     const root = el('section', 'author-verify-panel');
@@ -96,8 +91,8 @@ export class VerificationPanel {
         <span class="author-verify-message" id="author-verify-message" role="status"></span>
       </div>
       <div class="author-verify-body">
-        <div class="author-verify-table-wrap"></div>
         <div class="author-verify-detail" id="author-verify-detail"></div>
+        <div class="author-verify-table-wrap"></div>
       </div>`;
     this.element = root;
     this.title = root.querySelector<HTMLElement>('#author-verify-title')!;
@@ -111,62 +106,86 @@ export class VerificationPanel {
     this.tableWrap.addEventListener('click', (e) => {
       const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-verify-cell]');
       if (!cell) return;
-      this.select(Number(cell.dataset.solutionIndex), Number(cell.dataset.caseIndex));
+      const solutionIndex = Number(cell.dataset.solutionIndex);
+      const caseIndex = Number(cell.dataset.caseIndex);
+      this.selectCell(solutionIndex, caseIndex);
+      if (this.table) handlers.onSelectCell(this.table.problemPath, solutionIndex, caseIndex);
     });
     this.showEmpty();
   }
 
   private setHeader(state: VerificationPanelState, problemPath: string | null, problemName: string | null): void {
     this.element.dataset.verifyState = state;
+    delete this.element.dataset.stale;
     if (problemPath === null) delete this.element.dataset.problemPath;
     else this.element.dataset.problemPath = problemPath;
     if (state !== 'blocked') delete this.element.dataset.verifyReason;
     this.title.textContent =
       problemName === null ? t('author.verify.tab') : t('author.verify.heading', { name: problemName });
     this.title.title = problemPath ?? '';
-    this.startBtn.disabled = problemPath === null || state === 'running';
-    this.abortBtn.disabled = state !== 'running';
+    this.updateButtons();
+  }
+
+  /** どれかの問題を確かめている間、「開始」を止めて「中止」を使えるようにする */
+  setBusy(busy: boolean): void {
+    this.busy = busy;
+    this.updateButtons();
+  }
+
+  private updateButtons(): void {
+    const running = this.busy || this.element.dataset.verifyState === 'running';
+    this.startBtn.disabled = running || this.element.dataset.problemPath === undefined;
+    this.abortBtn.disabled = !running;
+  }
+
+  /** 表の無い表示 (理由か案内だけ) にする */
+  private showMessage(message: string, isError: boolean): void {
+    this.table = null;
+    this.selected = null;
+    this.message.textContent = message;
+    this.message.classList.toggle('author-notice-error', isError);
+    this.tableWrap.replaceChildren();
+    this.tableWrap.hidden = true;
+    this.detail.replaceChildren();
+    this.detail.hidden = true;
   }
 
   /** 問題を選ぶ前 */
   showEmpty(): void {
-    this.table = null;
-    this.selected = null;
     this.setHeader('idle', null, null);
-    this.message.textContent = t('author.verify.empty');
-    this.message.classList.remove('author-notice-error');
-    this.tableWrap.replaceChildren();
-    this.detail.replaceChildren();
-    this.detail.hidden = true;
+    this.showMessage(t('author.verify.empty'), false);
+  }
+
+  /** まだ確かめていない問題を選んだ (#1444) */
+  showReady(problemPath: string, problemName: string): void {
+    this.setHeader('idle', problemPath, problemName);
+    this.showMessage(t('author.verify.ready'), false);
   }
 
   /** 実行できない (理由を出し、表は消す) */
   showBlocked(problemPath: string, problemName: string, reason: string, message: string): void {
-    this.table = null;
-    this.selected = null;
     this.setHeader('blocked', problemPath, problemName);
     this.element.dataset.verifyReason = reason;
-    this.message.textContent = message;
-    this.message.classList.add('author-notice-error');
-    this.tableWrap.replaceChildren();
-    this.detail.replaceChildren();
-    this.detail.hidden = true;
+    this.showMessage(message, true);
   }
 
-  /** 表を描く (実行中は変わるたびに呼ばれる) */
-  showTable(problemName: string, table: VerificationTable): void {
+  /** 表を描く (実行中は変わるたびに呼ばれる)。`stale` = 確かめた後に内容が変わった結果 (#1444) */
+  showTable(problemName: string, table: VerificationTable, stale = false): void {
     if (this.table && this.table.problemPath !== table.problemPath) this.selected = null;
     this.table = table;
     this.setHeader(table.state, table.problemPath, problemName);
+    if (stale) this.element.dataset.stale = 'true';
     this.message.classList.remove('author-notice-error');
-    this.message.textContent =
-      table.state === 'running'
+    this.message.textContent = stale
+      ? t('author.verify.stateStale')
+      : table.state === 'running'
         ? t('author.verify.runningHint')
         : table.state === 'done'
           ? t('author.verify.stateDone')
           : table.state === 'aborted'
             ? t('author.verify.stateAborted')
             : '';
+    this.tableWrap.hidden = false;
     this.renderTable(table);
     this.renderDetail();
   }
@@ -235,7 +254,8 @@ export class VerificationPanel {
     return td;
   }
 
-  private select(solutionIndex: number, caseIndex: number): void {
+  /** セルを選び、その詳細を出す (確認のビューの木からも呼ぶ。#1444) */
+  selectCell(solutionIndex: number, caseIndex: number): void {
     if (!this.table) return;
     this.selected = { solutionIndex, caseIndex };
     for (const button of this.tableWrap.querySelectorAll<HTMLElement>('[data-verify-cell]')) {
@@ -290,8 +310,12 @@ export class VerificationPanel {
       const lines = diffOutputLines(result.expectedStdout, result.actualStdout, testCase.match);
       const diff = el('table', 'author-verify-diff');
       const head = el('tr');
-      for (const text of ['#', t('author.verify.detail.expected'), t('author.verify.detail.actual')]) {
-        const th = el('th', undefined, text);
+      for (const [text, className] of [
+        ['#', 'author-verify-lineno'],
+        [t('author.verify.detail.expected'), undefined],
+        [t('author.verify.detail.actual'), undefined],
+      ] as const) {
+        const th = el('th', className, text);
         th.scope = 'col';
         head.append(th);
       }

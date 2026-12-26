@@ -34,15 +34,20 @@ import {
 } from './helpers/programSources.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
+  CHECK_PROBLEMS,
+  CHECK_RESULTS,
   MAX_FAKE_RESULTS,
   MAX_PROBLEM,
   TWO_PROBLEMS,
   appendToEditor,
   authorUrl,
   blockCodeRuntime,
+  checkedCase,
+  checksView,
   createOpfsFolder,
   editorGroup,
   openAuthorFolder,
+  openChecksView,
   openFromExplorer,
   setFakeVerification,
   setNextPickedFolder,
@@ -555,6 +560,31 @@ const SHOTS = [
     file: '76-verify-panel-screens-dark.png',
     caption: '検証 Web: 76 と同じ画面を暗いテーマで (#1442)',
   },
+  {
+    file: '77-author-checks.png',
+    caption:
+      '作問画面: 「解答例の確認」ですべての問題を確かめ、合わないケースを選んで、下の「テスト結果」に期待と実際を並べたところ (#1444)',
+  },
+  {
+    file: '77-author-checks-light.png',
+    caption: '作問画面: 77 と同じ画面を明るいテーマの英語で (#1444)',
+  },
+  {
+    file: '78-author-findings.png',
+    caption: '作問画面: 教材のツリーに足りないものと確認の結果を出し、下の「指摘」に直す所を並べたところ (#1444)',
+  },
+  {
+    file: '78-author-findings-light.png',
+    caption: '作問画面: 78 と同じ画面を明るいテーマの英語で (#1444)',
+  },
+  {
+    file: '79-author-checks-stale.png',
+    caption: '作問画面: 確かめた後に解答例を直して、結果が古くなったところ (#1444)',
+  },
+  {
+    file: '79-author-checks-stale-light.png',
+    caption: '作問画面: 79 と同じ画面を明るいテーマの英語で (#1444)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -662,6 +692,51 @@ async function shootAuthorVerify(page: Page, file: ShotFile): Promise<void> {
   await verifyCell(page, 1, 1).click();
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+}
+
+/**
+ * /author の解答例の確認・指摘・古くなった結果を撮る (#1444)。実行の入口は dev フックの偽物。base (確認のビューの無い版) では、
+ * 教材フォルダを開いた画面だけが写る
+ */
+async function shootAuthorChecks(page: Page, files: readonly [ShotFile, ShotFile, ShotFile]): Promise<void> {
+  const shoot = (file: ShotFile) =>
+    page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+  await openAuthorFolder(page, 'shots-material-1444', {
+    ...CHECK_PROBLEMS,
+    'max.md': '# 最大値\n\n整数の列の最大値を出力してください。\n',
+    'search.problem.yaml':
+      'format: tc-problem/1\nid: search\ntitle: 線形探索\nstatement: search.md\nsolutions: [search.py]\ncases: search.cases.yaml\n',
+    'search.py': 'print(input())\n',
+    'search.cases.yaml': 'format: tc-cases/1\ncases: [\n',
+    'draft.problem.yaml': 'format: tc-problem/1\nid: draft\ntitle: 下書き\n',
+    'midterm.exam.yaml':
+      'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - max.problem.yaml\n  - twice.problem.yaml\n',
+  });
+  await setFakeVerification(page, CHECK_RESULTS);
+  await openFromExplorer(page, 'max-zero.c', 'solution');
+  const hasChecks = await page.locator('[data-action="view-checks"]').isVisible();
+  if (hasChecks) {
+    await openChecksView(page);
+    await checksView(page).locator('[data-action="check-all"]').click();
+    await expect(checksView(page)).toHaveAttribute('data-run-state', 'done');
+    await checkedCase(page, 'max.problem.yaml', 1, 1).click();
+  }
+  await page.mouse.move(640, 5);
+  await shoot(files[0]);
+  if (hasChecks) {
+    await page.locator('[data-action="view-explorer"]').click();
+    await page.locator('#author-bottom [data-action="bottom-issues"]').click();
+    await page.mouse.move(640, 5);
+  }
+  await shoot(files[1]);
+  if (hasChecks) {
+    await openChecksView(page);
+    await page.locator('#author-bottom [data-action="bottom-verify"]').click();
+    await appendToEditor(page, '// fixed');
+    await expect(verifyPanel(page)).toHaveAttribute('data-stale', 'true');
+  }
+  await page.mouse.move(640, 5);
+  await shoot(files[2]);
 }
 
 /** /author の試験定義をフォームと学生プレビューで撮る (#797)。3 問の教材で 2 問を採用した試験定義を開く */
@@ -1455,6 +1530,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
   });
 
   // 54 (#1381): 実行系の取得を失敗させた「検証」と「実行」
+  // 77〜79 (#1444): /author の解答例の確認・指摘・古くなった結果
+  test('/author の解答例の確認と指摘を撮る @shots', async ({ page }) => {
+    await shootAuthorChecks(page, ['77-author-checks.png', '78-author-findings.png', '79-author-checks-stale.png']);
+  });
+
   test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {
     await openAuthorFolder(page, 'shots-material-1381', MAX_PROBLEM);
     await blockCodeRuntime(page);
@@ -1535,6 +1615,15 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の検証のパネルを英語で撮る @shots', async ({ page }) => {
       await shootAuthorVerify(page, '32-author-verify-en.png');
+    });
+
+    test('/author の解答例の確認と指摘を明るいテーマの英語で撮る @shots', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('typedcode-theme', 'light'));
+      await shootAuthorChecks(page, [
+        '77-author-checks-light.png',
+        '78-author-findings-light.png',
+        '79-author-checks-stale-light.png',
+      ]);
     });
 
     test('バージョン情報を英語で撮る @shots', async ({ page }) => {

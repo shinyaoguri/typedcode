@@ -226,6 +226,14 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 > 三層保証 (`--analysis-bundle` の assurance)。success / noted / warning・verified / noted / partial の区別は Web だけの
 > TrustCalculator の導出で、CLI に対応する出力が無いので比べていない。
 
+**作問画面 (`/author`)**
+
+| ファイル | 検証内容 |
+|---|---|
+| author-checks.spec.ts | 教材フォルダを開いただけで、ツリーの問題の行に足りないもの (ケースなし) が出る。すべての問題を 1 回の操作で確かめ、途中で止められる (止めた問題を一致と見せない)。不一致のケースを選ぶと期待と実際の違いが出る。直すと結果が「古い」になり、元に戻すと戻る。「指摘」とステータスバーのまとめ (#1444) |
+
+ほかの `author-*.spec.ts` は、各ファイルの先頭のコメントを読む。
+
 **Phase F (a11y・i18n・レイアウト, #728)**
 
 | ファイル | 検証内容 |
@@ -241,7 +249,8 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 - **対象画面** (`tests/helpers/uiTour.ts` の `walkTour` が固定する): casual / class / assignment / exam の ready、About、
   セルフレビュー・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートのダイアログ、検証 Web の初期表示と結果表示
-  (verify-cli の fixture の `valid.json` を入れる)、授業の教材の照合のカード (同じ proof で組んだ授業の提出 ZIP と `.tcclass` を入れる)、検証 Web の About とスクリーンショットの拡大表示 (#1340。撮影の入った ZIP を作って入れる)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
+  (verify-cli の fixture の `valid.json` を入れる)、授業の教材の照合のカード (同じ proof で組んだ授業の提出 ZIP と `.tcclass` を入れる)、検証 Web の About とスクリーンショットの拡大表示 (#1340。撮影の入った ZIP を作って入れる)、作問画面の教材のツリー・解答例の確認とテスト結果・指摘 (#1444。OPFS の教材フォルダと、結果を対応表で返す偽の実行の入口を使う。
+  作問画面は OS の配色を見ないので、流れの始めに同じ配色を保存しておく)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
   Turnstile や Wasmer に届く CI と届かない手元とで画面を揃える
 - **テーマと、巡回が通らない状態** (#971): axe は明暗の両方のテーマで巡る (OS の配色の設定で選ぶ)。ステータスバーの保存・実行環境の状態
   (`tests/helpers/statusbarStates.ts`。帯の色が変わるモードごと)、検証 Web の結果カードと失敗した proof の進捗画面、操作ログ、規約の中のリンク、`/author` のコメントは、文字のコントラスト (`scanContrast` / `expectReadable`) だけを別に測る。

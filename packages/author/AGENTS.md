@@ -6,7 +6,7 @@
 
 ## 責務と境界
 
-- **持つ**: 教材フォルダ (File System Access API) の読み書き・競合検出 (`workspace/`)、問題・試験定義・ケースの編集 UI (`ui/`・`AuthorPage.ts`)、問題の一括検証 (`verification/`。進行とターミナルの実行との排他は `verificationRun.ts`)、配布物の組み立て (`distribution.ts`・`examPackageAuthoring.ts`・`classPackageAuthoring.ts`)、書き出す試験パッケージの形式の選択 (`config/packageSpec.ts`)、`/author` 用の翻訳 (`i18n/`)
+- **持つ**: 教材フォルダ (File System Access API) の読み書き・競合検出 (`workspace/`)、問題・試験定義・ケースの編集 UI (`ui/`・`AuthorPage.ts`)、問題の一括検証 (`verification/`。進行とターミナルの実行との排他は `verificationRun.ts`、問題ごとの結果と指摘は `workspaceChecks.ts`・`problemFindings.ts`)、配布物の組み立て (`distribution.ts`・`examPackageAuthoring.ts`・`classPackageAuthoring.ts`)、書き出す試験パッケージの形式の選択 (`config/packageSpec.ts`)、`/author` 用の翻訳 (`i18n/`)
 - **持たない**: 暗号・配布物の形式 (`@typedcode/shared`)、コード実行 (`@typedcode/code-runtime`)、共有 UI 部品 (`@typedcode/app-ui`)、記録・proof (editor。作問画面は proof を記録しない)
 - **`@typedcode/editor` / `@typedcode/verify` の `src` は import しない** (相対パスでも)。`grep -rnE "(\.\./)+(editor|author|verify)/src" packages/{editor,author,verify}/src` が 0 件のまま保つ (ADR-0052)。editor 側からも author を import しない
 
@@ -45,6 +45,7 @@ E2E (`packages/e2e`) は `/author` の状態を、翻訳テキストや CSS ク�
 - ケースファイルのフォームは、利用者が触った欄だけを文書に書く (#798)
 - 本番は自分の Pages プロジェクト・自分の origin で配り、配信ヘッダは `config/deliveryHeaders.ts` から作る (#858)
 - Monaco の標準のドロップ (`dropIntoEditor`) を有効に戻さない (#1167)
+- 解答例の確認の記録は画面の状態だけに置き、「古い」は確かめたときの内容と今の内容の比較で決める (#1444)
 - 教材ファイルはバイト列のまま扱い、配布物と同じ規則で、書き出し・検証・実行の 3 つで同じに断る (#1256 / ADR-0715)
 
 ## 開発・配信

@@ -11,9 +11,8 @@
  *   クリックのハンドラの中で権限を求める
  * - 保存: Ctrl/Cmd+S とボタンで今の文書、「すべて保存」。競合は「読み直す / 上書きする / やめる」を選ばせ、失敗は
  *   理由を出して未保存のまま残す。未保存のまま離れる・言語を切り替える・別のフォルダを開くときは確かめる
- * - 検証 (#799): エクスプローラーの問題ごとの「検証」で、下のパネル (ターミナルの隣) に解答例 × テストケースの
- *   結果表を出す (`ui/VerificationPanel.ts`)。進行とターミナルの実行との排他は `verification/verificationRun.ts` が
- *   持ち、ここは部品を渡して呼ぶだけ (#1350)。結果は画面の状態だけで、proof にも教材フォルダにも記録しない
+ * - 解答例の確認と指摘 (#799 / #1444): 記録・進行・表示の配線は `ui/CheckCenter.ts` が持ち、ここはフォルダの切り替えを
+ *   伝え、実行・サイドバー・下のパネルの口を渡すだけ。結果は画面の状態だけで、proof にも教材フォルダにも記録しない
  * - 書き出し (#797): 書き出しのパネルで試験定義を選び (開いている試験定義が既定)、その採用問題 (出題順。保存済みの内容
  *   だけ) を配布物の問題列にして、種類 (`kind`) に応じて `.tcexam` / `.tcclass` を 1 ファイル書き出す (`distribution.ts`)。
  *   examId・種類・許可言語は試験定義から取る。欠損・重複・読めない定義、未保存の文書があれば書き出さない
@@ -70,6 +69,8 @@ import {
   showCopyResult,
 } from './ui/authorDialogs.js';
 import { renderBetaNotice } from './ui/betaNotice.js';
+import { BottomPanel } from './ui/BottomPanel.js';
+import { CheckCenter } from './ui/CheckCenter.js';
 import { describeCopyResult } from './ui/copyResult.js';
 import { EditorArea } from './ui/EditorArea.js';
 import type { GroupIndex } from './ui/editorLayout.js';
@@ -79,10 +80,9 @@ import { renderIssueList } from './ui/issueList.js';
 import { causeMessage, describeOpError, describeRunMaterialsBlock } from './ui/messages.js';
 import type { WorkspaceIssue } from './workspace/examBundle.js';
 import { defaultPartName } from './ui/partNames.js';
-import { VerificationPanel } from './ui/VerificationPanel.js';
+import { SideBar } from './ui/SideBar.js';
 import { WelcomeView } from './ui/WelcomeView.js';
 import { type ProblemMaterialsResult, readProblemMaterials } from './verification/collectTargets.js';
-import { VerificationRun } from './verification/verificationRun.js';
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
 // 実行系は重い (Wasmer/xterm) ので**初回実行時に動的 import** する (型のみ静的)。
 import type { CodeExecutionController } from '@typedcode/code-runtime/execution';
@@ -138,9 +138,11 @@ export class AuthorPage {
   private building = false;
   private exec: CodeExecutionController | null = null;
   private terminal: CTerminal | null = null;
-  /** 教員用の検証 (#799) の表示と進行。ターミナルの実行との排他は `verification` が持つ (executor を共有するため) */
-  private verifyPanel!: VerificationPanel;
-  private verification!: VerificationRun;
+  /** 解答例の確認と指摘 (#799 / #1444)。ターミナルの実行との排他は `checks.run` が持つ (executor を共有するため) */
+  private checks!: CheckCenter;
+  /** 下のパネル (指摘 / ターミナル / テスト結果) と、左のサイドバー (教材 / 解答例の確認) */
+  private bottom!: BottomPanel;
+  private sideBar!: SideBar;
   /** 開いている教材フォルダのハンドル (コピー先が同じフォルダかを調べる。#800) */
   private folderHandle: FileSystemDirectoryHandle | null = null;
   /** 次にフォルダのピッカーを開いたときの結果の差し替え (dev フックだけが入れる。1 回使ったら戻る) */
@@ -166,21 +168,21 @@ export class AuthorPage {
       onOpenFile: (path) => void this.openFile(path),
       onNewProblem: () => void this.handleNewProblem(),
       onNewExam: () => void this.handleNewExam(),
-      onRefresh: () => void this.workspace?.refresh(),
+      onRefresh: () => void this.handleRefresh(),
       onOpenOther: () => void this.handleOpenFolder(),
       onAddPart: (path) => void this.handleAddPart(path),
       onAssignPart: (path) => void this.handleAssignPart(path),
       onCopyProblem: (path) => void this.handleCopyProblem(path),
-      onVerify: (path) => void this.verification.verify(path),
+      onVerify: (path) => void this.checks.run.verify(path),
     });
-    this.verifyPanel = new VerificationPanel({
-      onStart: () => void this.verification.start(),
-      onAbort: () => this.verification.abort(),
-    });
-    this.verification = new VerificationRun({
-      panel: this.verifyPanel,
-      workspace: () => this.workspace,
-      revealPanel: () => this.showBottom('verify'),
+    this.checks = new CheckCenter({
+      explorer: this.explorer,
+      checksStatus: this.el('author-sb-checks') as HTMLButtonElement,
+      findingsStatus: this.el('author-sb-findings') as HTMLButtonElement,
+      revealPanel: (view) => this.bottom.show(view),
+      revealChecks: () => this.sideBar.show('checks'),
+      setFindingCount: (count) => this.bottom?.setIssueCount(count),
+      openFile: (path) => void this.openFile(path),
       terminalRunning: () => this.exec?.running ?? false,
       setRunEnabled: (enabled) => {
         (this.el('author-run-btn') as HTMLButtonElement).disabled = !enabled;
@@ -197,9 +199,20 @@ export class AuthorPage {
     this.el('author-welcome-slot').replaceWith(this.welcome.element);
     this.el('author-explorer-slot').replaceWith(this.explorer.element);
     this.el('author-groups-slot').replaceWith(this.area.element);
-    this.el('author-verify-slot').replaceWith(this.verifyPanel.element);
-    this.verifyPanel.element.hidden = true;
-    this.verifyPanel.element.setAttribute('role', 'tabpanel');
+    this.el('author-checks-slot').replaceWith(this.checks.view.element);
+    const terminalWrap = document.createElement('div');
+    terminalWrap.className = 'author-terminal-wrap';
+    terminalWrap.id = 'author-terminal-wrap';
+    terminalWrap.innerHTML = '<div class="author-terminal" id="author-terminal"></div>';
+    this.bottom = new BottomPanel(
+      { issues: this.checks.issues.element, terminal: terminalWrap, verify: this.checks.panel.element },
+      (view) => this.onBottomShown(view)
+    );
+    this.el('author-bottom-slot').replaceWith(this.bottom.element);
+    this.sideBar = new SideBar(this.el('author-workspace'), {
+      explorer: { button: this.el('author-view-explorer') as HTMLButtonElement, element: this.explorer.element },
+      checks: { button: this.el('author-view-checks') as HTMLButtonElement, element: this.checks.view.element },
+    });
     // 停止はターミナルの実行中だけ押せる (#820)
     (this.el('author-stop-btn') as HTMLButtonElement).disabled = true;
     this.wire();
@@ -228,6 +241,7 @@ export class AuthorPage {
     this.welcome.element.hidden = state === 'open';
     this.el('author-workspace').hidden = state !== 'open';
     this.welcome.setBusy(state === 'opening');
+    this.sideBar.setEnabled(state === 'open');
   }
 
   /** ページを開いたとき: 前回のフォルダで再開を試みる */
@@ -401,7 +415,7 @@ export class AuthorPage {
 
   /** 検証の実行の入口を差し替える (dev フックが偽物を渡す。null で実物に戻す。#799) */
   setVerificationRunner(runner: NonInteractiveRunner | null): void {
-    this.verification.setRunner(runner);
+    this.checks.setRunner(runner);
   }
 
   /** 開いた (権限のある) フォルダで作業画面にする */
@@ -427,7 +441,7 @@ export class AuthorPage {
       this.onEditorStateChange();
     });
     this.area?.setWorkspace(workspace);
-    this.verification.reset();
+    this.checks.setWorkspace(workspace);
     this.root.dataset.folderName = workspace.folderName;
     this.welcome.showMessage(null);
     this.showNotice(null);
@@ -439,6 +453,12 @@ export class AuthorPage {
   // ==========================================================================
   // エクスプローラーと文書
   // ==========================================================================
+
+  /** 「フォルダを読み直す」: 一覧と定義に加えて、確かめた内容・ケースの中身の、画面の外での変更も拾う (#1444) */
+  private async handleRefresh(): Promise<void> {
+    await this.workspace?.refresh();
+    await this.checks.reload();
+  }
 
   private renderExplorer(): void {
     const workspace = this.workspace;
@@ -737,12 +757,8 @@ export class AuthorPage {
     this.el('author-run-btn').addEventListener('click', () => void this.handleRun());
     this.el('author-stop-btn').addEventListener('click', () => this.handleStop());
     this.el('author-term-toggle').addEventListener('click', () => {
-      const bottom = this.el('author-bottom');
-      this.showTerminal(bottom.hidden !== false || bottom.dataset.bottomView !== 'terminal');
+      this.bottom.show(this.bottom.view === 'terminal' ? null : 'terminal');
     });
-    this.el('author-bottom-tab-terminal').addEventListener('click', () => this.showBottom('terminal'));
-    this.el('author-bottom-tab-verify').addEventListener('click', () => this.showBottom('verify'));
-    this.el('author-bottom-close').addEventListener('click', () => this.showBottom(null));
 
     // Ctrl/Cmd+S (Monaco の中でも外でも)。capture で Monaco より先に受ける
     document.addEventListener(
@@ -775,27 +791,12 @@ export class AuthorPage {
     });
   }
 
-  /** ターミナル領域の表示/非表示。表示時は fit して xterm を再計算する。 */
-  private showTerminal(show: boolean): void {
-    this.showBottom(show ? 'terminal' : null);
-  }
-
-  /**
-   * 下のパネル (`#author-bottom`) に出すもの: ターミナル / 検証 (#799) / 閉じる (null)。
-   * 状態契約は `#author-bottom` の `data-bottom-view` (最後に出したもの) と `hidden`
-   */
-  private showBottom(view: 'terminal' | 'verify' | null): void {
-    const bottom = this.el('author-bottom');
-    bottom.hidden = view === null;
-    if (view !== null) bottom.dataset.bottomView = view;
-    const shown = view ?? (bottom.dataset.bottomView as 'terminal' | 'verify' | undefined) ?? 'terminal';
-    this.el('author-terminal-wrap').hidden = shown !== 'terminal';
-    this.verifyPanel.element.hidden = shown !== 'verify';
-    this.el('author-bottom-tab-terminal').setAttribute('aria-selected', String(shown === 'terminal'));
-    this.el('author-bottom-tab-verify').setAttribute('aria-selected', String(shown === 'verify'));
+  /** 下のパネルが切り替わった (null = 閉じた)。ターミナルを出したら fit して xterm を再計算する */
+  private onBottomShown(view: 'issues' | 'terminal' | 'verify' | null): void {
     const terminalShown = view === 'terminal';
-    this.el('author-term-toggle').classList.toggle('active', terminalShown);
-    this.el('author-term-toggle').setAttribute('aria-pressed', String(terminalShown));
+    const toggle = this.el('author-term-toggle');
+    toggle.classList.toggle('active', terminalShown);
+    toggle.setAttribute('aria-pressed', String(terminalShown));
     if (terminalShown && this.terminal) setTimeout(() => this.terminal?.fit(), 0);
   }
 
@@ -822,7 +823,7 @@ export class AuthorPage {
         runBtn.innerHTML = `<i class="fas fa-play" aria-hidden="true"></i> ${escapeHtml(t('author.run.label'))}`;
         stopBtn.disabled = true;
         // 停止 (abort) は run の promise の終わりを待たずに onRunEnd を呼ぶので、ここで排他を外す (#820)
-        this.verification.endTerminal();
+        this.checks.run.endTerminal();
       },
       onNotification: (m) => terminal.writeLine(m),
       onShowClangLoading: () => terminal.writeInfo(t('author.run.compilerLoading')),
@@ -836,7 +837,7 @@ export class AuthorPage {
   /** アクティブなコードの文書の今のテキストを、拡張子の言語で editor と同じ実行系で動かす。 */
   private async handleRun(): Promise<void> {
     // 検証の実行中は executor を共有しているので走らせない (#799)
-    const release = this.verification.beginTerminal();
+    const release = this.checks.run.beginTerminal();
     if (!release) {
       this.showNotice(t('author.verify.runBlocked'), 'error', 'run-blocked');
       return;
@@ -845,7 +846,7 @@ export class AuthorPage {
     try {
       const path = this.area?.activePath ?? null;
       const doc = path ? this.workspace?.document(path) : undefined;
-      this.showTerminal(true);
+      this.bottom.show('terminal');
       let runtime: { exec: CodeExecutionController; terminal: CTerminal };
       try {
         runtime = await this.ensureRuntime();
@@ -1229,17 +1230,24 @@ export class AuthorPage {
       const text = escapeHtml(label);
       return `<button type="button" class="author-pane-btn${iconOnly ? ' author-pane-btn-icon' : ''}" id="${id}" data-action="${action}" title="${text}"${iconOnly ? ` aria-label="${text}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i>${iconOnly ? '' : ` ${text}`}</button>`;
     };
+    const sideButton = (id: string, action: string, icon: string, label: string): string => {
+      const text = escapeHtml(label);
+      return `<button type="button" class="activitybar-item" id="${id}" data-action="${action}" aria-pressed="false" title="${text}" aria-label="${text}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+    };
     return `
       <div class="author-shell">
         <header class="titlebar">
           <div class="titlebar-left">
-            <div class="titlebar-title"><i class="fas fa-feather-pointed"></i> ${escapeHtml(t('author.title'))}</div>
+            <h1 class="titlebar-title"><i class="fas fa-feather-pointed" aria-hidden="true"></i> ${escapeHtml(t('author.title'))}</h1>
           </div>
         </header>
 
         <div class="main-layout">
           <nav class="activitybar">
             <div class="activitybar-top">
+              ${sideButton('author-view-explorer', 'view-explorer', 'fa-folder-open', t('author.checks.viewExplorer'))}
+              ${sideButton('author-view-checks', 'view-checks', 'fa-list-check', t('author.checks.heading'))}
+              <div class="activitybar-divider"></div>
               <button class="activitybar-item" id="author-settings-toggle" aria-controls="author-settings-panel" aria-expanded="false" title="${escapeHtml(t('author.export.heading'))}" aria-label="${escapeHtml(t('author.export.heading'))}"><i class="fas fa-box-archive"></i></button>
             </div>
             <div class="activitybar-bottom">
@@ -1254,7 +1262,8 @@ export class AuthorPage {
             <div id="author-welcome-slot"></div>
             <div class="author-workspace" id="author-workspace" hidden>
               <div id="author-explorer-slot"></div>
-              <div class="author-workbench">
+              <div id="author-checks-slot"></div>
+              <main class="author-workbench">
                 <div class="author-toolbar">
                   ${button('author-save-btn', 'save', 'fa-floppy-disk', t('author.editor.save'))}
                   ${button('author-save-all-btn', 'save-all', 'fa-layer-group', t('author.editor.saveAll'))}
@@ -1266,18 +1275,8 @@ export class AuthorPage {
                   <span class="author-notice" id="author-notice" role="status" hidden></span>
                 </div>
                 <div id="author-groups-slot"></div>
-                <div class="author-bottom" id="author-bottom" hidden>
-                  <div class="author-bottom-tabs" role="tablist">
-                    <button type="button" role="tab" class="author-bottom-tab" id="author-bottom-tab-terminal" data-action="bottom-terminal" aria-controls="author-terminal-wrap" aria-selected="true"><i class="fas fa-terminal" aria-hidden="true"></i> ${escapeHtml(t('author.run.terminal'))}</button>
-                    <button type="button" role="tab" class="author-bottom-tab" id="author-bottom-tab-verify" data-action="bottom-verify" aria-controls="author-verify-panel" aria-selected="false"><i class="fas fa-list-check" aria-hidden="true"></i> ${escapeHtml(t('author.verify.tab'))}</button>
-                    <button type="button" class="author-icon-btn author-bottom-close" id="author-bottom-close" data-action="close-bottom" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="fas fa-times" aria-hidden="true"></i></button>
-                  </div>
-                  <div class="author-terminal-wrap" id="author-terminal-wrap" role="tabpanel">
-                    <div class="author-terminal" id="author-terminal"></div>
-                  </div>
-                  <div id="author-verify-slot"></div>
-                </div>
-              </div>
+                <div id="author-bottom-slot"></div>
+              </main>
             </div>
           </div>
 
@@ -1427,6 +1426,8 @@ export class AuthorPage {
             <div class="status-item"><i class="fas fa-folder"></i> <span id="author-sb-folder"></span></div>
             <div class="status-item"><i class="fas fa-file-signature"></i> <span id="author-sb-exam"></span></div>
             <div class="status-item"><i class="fas fa-layer-group"></i> <span id="author-sb-count">0</span> ${escapeHtml(t('author.statusbar.problems'))}</div>
+            <button type="button" class="status-item author-status-button" id="author-sb-checks" data-action="show-checks" hidden><i class="fas fa-list-check" aria-hidden="true"></i> <span data-label></span></button>
+            <button type="button" class="status-item author-status-button" id="author-sb-findings" data-action="show-findings" hidden><i class="fas fa-circle-exclamation" aria-hidden="true"></i> <span data-label></span></button>
           </div>
           <div class="statusbar-right">
             <div class="status-item"><i class="fas fa-key"></i> <span id="author-sb-token" class="author-mono"></span></div>

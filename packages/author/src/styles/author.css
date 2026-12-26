@@ -18,6 +18,7 @@
 @import "@typedcode/app-ui/styles/components/_modals.css";
 @import "@typedcode/app-ui/styles/components/_problem-panel.css";
 @import "@typedcode/app-ui/styles/components/_external-text-drop.css";
+@import "@typedcode/app-ui/styles/components/_file-tree.css";
 
 * {
   box-sizing: border-box;
@@ -200,6 +201,30 @@ body {
 .author-explorer-row {
   display: flex;
   align-items: center;
+  position: relative;
+}
+/* 問題ごとの操作は、行にポインタかフォーカスがある間だけ、確認の状態の上に重ねて出す (#1444) */
+.author-explorer-row .author-explorer-actions {
+  position: absolute;
+  right: 0;
+  padding-right: 6px;
+  opacity: 0;
+  background: var(--bg-hover);
+}
+.author-explorer-row:hover .author-explorer-item:not(.active) {
+  background: var(--bg-hover);
+}
+.author-explorer-row .author-explorer-item.active + .author-explorer-actions {
+  background: var(--list-active-bg);
+}
+.author-explorer-row:is(:hover, :focus-within) .author-explorer-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .author-explorer-row .author-explorer-actions {
+    position: static;
+    opacity: 1;
+  }
 }
 .author-explorer-row .author-explorer-item {
   flex: 1;
@@ -230,6 +255,22 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.author-explorer-status {
+  flex-shrink: 0;
+  max-width: 55%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.author-explorer-item[data-check-state="mismatch"] .author-explorer-status {
+  color: var(--accent-danger);
+}
+.author-explorer-item.active .author-explorer-status {
+  color: inherit;
+}
 .author-explorer-item:hover {
   background: var(--bg-hover);
 }
@@ -248,6 +289,79 @@ body {
 .author-explorer-item i.author-explorer-missing,
 .author-explorer-item[data-role="invalid"] i {
   color: var(--accent-warning);
+}
+
+/* 解答例の確認のビュー (#1444)。枠と見出しはエクスプローラーと同じ */
+.author-explorer-tools .author-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.author-checks-progress,
+.author-checks-summary {
+  margin: 0;
+  padding: 2px 12px 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.author-checks-progress.author-notice-error {
+  color: var(--accent-danger);
+}
+.author-checks-summary span {
+  display: block;
+}
+.author-checks .file-tree-description {
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.author-checks .file-tree-label {
+  min-width: 3em;
+}
+/* 開閉の印の無い行も、印のある行と名前の位置をそろえる (ケースが解答例と同じ深さに見えないように) */
+.author-checks .file-tree-row:not([aria-expanded]) {
+  padding-left: calc(28px + (var(--file-tree-level, 1) - 1) * 14px);
+}
+/* 問題ごとの「確かめる」は、行にポインタかフォーカスがある間だけ、状態の上に重ねて出す */
+.author-checks .file-tree-row {
+  position: relative;
+}
+.author-checks .file-tree-action {
+  position: absolute;
+  right: 4px;
+  opacity: 0;
+  background: var(--bg-hover);
+}
+.author-checks .file-tree-row:is(:hover, :focus, :focus-within) .file-tree-action {
+  opacity: 1;
+}
+@media (hover: none) {
+  .author-checks .file-tree-action {
+    position: static;
+    opacity: 1;
+  }
+}
+.author-check-match {
+  color: var(--accent-success);
+}
+.author-check-mismatch,
+.author-check-runtime-error {
+  color: var(--accent-danger);
+}
+.author-check-timeout,
+.author-check-blocked,
+.author-check-unsupported,
+.author-check-stale {
+  color: var(--accent-warning);
+}
+
+/* 教材フォルダを開くまで押せないビューのボタン */
+.activitybar-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.activitybar-item:disabled::before {
+  content: none;
 }
 
 /* ワークベンチ (ツールバー + 分割エディタ + ターミナル) */
@@ -384,7 +498,7 @@ body {
   color: var(--text-primary);
 }
 
-/* 下のパネル (ターミナル / 検証。#799) */
+/* 下のパネル (指摘 / ターミナル / テスト結果。#799 / #1444) */
 .author-bottom {
   height: 260px;
   flex-shrink: 0;
@@ -393,6 +507,7 @@ body {
   border-top: 1px solid var(--border-color);
   background: var(--panel-bg);
   min-height: 0;
+  container-type: inline-size;
 }
 .author-bottom[hidden] {
   display: none;
@@ -404,6 +519,81 @@ body {
   height: 35px;
   padding: 0 6px;
   flex-shrink: 0;
+}
+.author-bottom-tablist {
+  display: flex;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+}
+.author-bottom-tab:focus-visible,
+.author-finding:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}
+.author-badge {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+.author-badge[hidden] {
+  display: none;
+}
+
+/* 指摘 (#1444) */
+.author-issues-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 13px;
+}
+.author-issues-panel[hidden] {
+  display: none;
+}
+.author-issues-empty {
+  margin: 4px 16px;
+  color: var(--text-secondary);
+}
+.author-findings {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+.author-finding {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-height: 22px;
+  padding: 2px 16px;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.author-finding:hover {
+  background: var(--bg-hover);
+}
+.author-finding i {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.author-finding[data-severity="error"] i {
+  color: var(--accent-danger);
+}
+.author-finding[data-severity="warning"] i {
+  color: var(--accent-warning);
+}
+.author-finding-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .author-bottom-tab {
   display: inline-flex;
@@ -444,7 +634,7 @@ body {
   padding: 4px 8px;
 }
 
-/* 検証のパネル (#799) */
+/* テスト結果 (#799 / #1444)。期待と実際の左右の表が主で、解答例 × ケースの表は右の幅の狭い側に置く */
 .author-verify-panel {
   flex: 1;
   min-height: 0;
@@ -485,9 +675,13 @@ body {
   gap: var(--spacing-sm);
   padding: 0 8px 8px;
 }
+.author-verify-table-wrap[hidden],
+.author-verify-detail[hidden] {
+  display: none;
+}
 .author-verify-table-wrap {
   flex: 0 1 auto;
-  max-width: 50%;
+  max-width: min(320px, 45%);
   min-height: 0;
   overflow: auto;
 }
@@ -570,9 +764,11 @@ body {
 }
 .author-verify-diff {
   width: 100%;
+  table-layout: fixed;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
 }
 .author-verify-diff th {
+  overflow-wrap: anywhere;
   text-align: left;
   font-family: inherit;
   font-weight: 600;
@@ -582,18 +778,26 @@ body {
 .author-verify-diff td {
   padding: 1px 6px;
   vertical-align: top;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.author-verify-diff [data-diff-side="actual"],
+.author-verify-diff th:last-child {
+  border-left: 1px solid var(--border-color);
 }
 .author-verify-lineno {
   color: var(--text-secondary);
   text-align: right;
-  width: 1%;
+  width: 44px;
+}
+.author-verify-diff th.author-verify-lineno {
+  text-align: right;
 }
 .author-verify-different {
   background: color-mix(in srgb, var(--accent-danger) 16%, transparent);
 }
 .author-verify-different .author-verify-lineno {
-  color: var(--accent-danger);
+  color: var(--text-primary); /* 赤い地の上の赤い文字は 4.5:1 に届かない */
   font-weight: 700;
 }
 .author-verify-ws,
@@ -615,6 +819,30 @@ body {
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+}
+/* 幅が足りないとき (狭い画面・書き出しのパネルを開いたとき) は、タブを印だけにし、表を違いの下に置く */
+@container (max-width: 420px) {
+  .author-bottom-tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (max-width: 560px) {
+  .author-verify-head {
+    flex-wrap: wrap;
+  }
+  .author-verify-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .author-verify-detail,
+  .author-verify-table-wrap {
+    flex: none;
+    max-width: none;
+  }
 }
 .author-preview {
   flex: 1;
@@ -916,6 +1144,40 @@ body {
 }
 
 /* ===== statusbar の中身 ===== */
+.author-shell .statusbar :is(.statusbar-left, .statusbar-right) {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .author-shell .statusbar .status-remote {
+    gap: 0;
+    font-size: 0; /* 印だけにする (印の大きさは app-ui が決めている) */
+  }
+}
+@media (max-width: 900px) {
+  .author-status-button [data-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.statusbar .author-status-button {
+  position: relative;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.statusbar .author-status-button[hidden] {
+  display: none;
+}
+.statusbar .author-status-button:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: -1px;
+}
 .statusbar .status-item .author-mono {
   letter-spacing: 0.08em;
 }

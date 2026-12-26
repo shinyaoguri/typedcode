@@ -11,7 +11,8 @@ import { FakeFileSystem } from '../../workspace/__tests__/fakeDirectoryHandle.js
 import { AuthorWorkspace } from '../../workspace/authorWorkspace.js';
 import { MaterialFolder } from '../../workspace/materialFolder.js';
 import { createFakeVerificationRunner, type FakeVerificationEntry } from '../fakeRunner.js';
-import { VerificationRun } from '../verificationRun.js';
+import { type RunProgress, VerificationRun } from '../verificationRun.js';
+import { WorkspaceChecks } from '../workspaceChecks.js';
 
 const PROBLEM = 'max.problem.yaml';
 const FILES: Record<string, string> = {
@@ -34,14 +35,23 @@ async function openWorkspace(files: Record<string, string> = FILES): Promise<Aut
 }
 
 async function setup(options: { files?: Record<string, string>; run?: NonInteractiveRunner } = {}) {
+  const workspace = await openWorkspace(options.files);
   const screen = {
-    workspace: await openWorkspace(options.files),
+    workspace,
+    checks: new WorkspaceChecks(workspace),
     runButton: { disabled: false },
+    progress: [] as RunProgress[],
   };
-  const panel = new VerificationPanel({ onStart: () => undefined, onAbort: () => undefined });
+  const panel = new VerificationPanel({
+    onStart: () => undefined,
+    onAbort: () => undefined,
+    onSelectCell: () => undefined,
+  });
   const verification = new VerificationRun({
     panel,
     workspace: () => screen.workspace,
+    checks: () => screen.checks,
+    onProgress: (progress) => screen.progress.push(progress),
     revealPanel: () => undefined,
     terminalRunning: () => false,
     setRunEnabled: (enabled) => {
@@ -49,9 +59,10 @@ async function setup(options: { files?: Record<string, string>; run?: NonInterac
     },
   });
   verification.setRunner(options.run ?? createFakeVerificationRunner(PASSING).run);
-  /** 画面が別のフォルダを開いたとき (`AuthorPage.openFolder`) と同じ順で切り替える */
+  /** 画面が別のフォルダを開いたとき (`CheckCenter.setWorkspace`) と同じ順で切り替える */
   const switchFolder = (next: AuthorWorkspace): void => {
     screen.workspace = next;
+    screen.checks = new WorkspaceChecks(next);
     verification.reset();
   };
   const state = () => ({
@@ -60,6 +71,7 @@ async function setup(options: { files?: Record<string, string>; run?: NonInterac
     reason: panel.element.dataset.verifyReason,
     verdicts: [...panel.element.querySelectorAll<HTMLElement>('[data-verify-cell]')].map((c) => c.dataset.verdict),
   });
+  await screen.checks.sync();
   return { screen, verification, switchFolder, state };
 }
 
@@ -279,6 +291,124 @@ describe('VerificationRun when the runtime cannot be loaded (#1381)', () => {
       PROBLEM,
       'runtime-load-failed',
       false,
+    ]);
+  });
+});
+
+/** 問題 3 つ (a は一致・b はケースが無い・c は不一致になる) */
+const THREE: Record<string, string> = {
+  'a.problem.yaml': 'format: tc-problem/1\nid: a\nstatement: s.md\nsolutions: [a.c]\ncases: a.cases.yaml\n',
+  's.md': '# 本文\n',
+  'a.c': '',
+  'a.cases.yaml': 'format: tc-cases/1\ncases:\n  - { name: one, stdin: a, stdout: "1" }\n',
+  'b.problem.yaml': 'format: tc-problem/1\nid: b\nstatement: s.md\nsolutions: [b.c]\n',
+  'b.c': '',
+  'c.problem.yaml': 'format: tc-problem/1\nid: c\nstatement: s.md\nsolutions: [c.c]\ncases: c.cases.yaml\n',
+  'c.c': '',
+  'c.cases.yaml': 'format: tc-cases/1\ncases:\n  - { name: one, stdin: c, stdout: "1" }\n',
+};
+
+describe('VerificationRun.verifyAll', () => {
+  const states = (screen: { checks: WorkspaceChecks }) => screen.checks.checks.map(({ state }) => state);
+
+  it('checks every problem in order and goes on past one that cannot be checked', async () => {
+    const fake = createFakeVerificationRunner([
+      { filename: 'a.c', stdout: '1' },
+      { filename: 'c.c', stdout: '2' },
+    ]);
+    const { screen, verification } = await setup({ files: THREE, run: fake.run });
+    await verification.verifyAll();
+    expect([states(screen), screen.checks.check('b.problem.yaml')?.reason?.kind]).toEqual([
+      ['match', 'blocked', 'mismatch'],
+      'no-cases',
+    ]);
+  });
+
+  it('reports how many problems have finished out of all problems', async () => {
+    const { screen, verification } = await setup({
+      files: THREE,
+      run: createFakeVerificationRunner([
+        { filename: 'a.c', stdout: '1' },
+        { filename: 'c.c', stdout: '1' },
+      ]).run,
+    });
+    await verification.verifyAll();
+    expect(screen.progress.map(({ state, done, total }) => `${state} ${done}/${total}`)).toEqual([
+      'running 0/3',
+      'running 1/3',
+      'running 2/3',
+      'running 3/3',
+      'done 3/3',
+    ]);
+  });
+
+  it('stopping partway leaves the current problem aborted and the rest unchecked', async () => {
+    const fake = createFakeVerificationRunner([
+      { filename: 'a.c', hang: true },
+      { filename: 'c.c', stdout: '1' },
+    ]);
+    const { screen, verification } = await setup({ files: THREE, run: fake.run });
+    const done = verification.verifyAll();
+    await vi.waitFor(() => expect(fake.calls()).toHaveLength(1));
+    verification.abort();
+    await done;
+    expect([states(screen), screen.progress.at(-1)?.state, screen.progress.at(-1)?.done]).toEqual([
+      ['aborted', 'blocked', 'unchecked'],
+      'aborted',
+      0,
+    ]);
+  });
+
+  it('keeps the terminal locked out until the last problem finishes', async () => {
+    const late = lateRunner();
+    const { screen, verification } = await setup({ files: THREE, run: late.run });
+    const done = verification.verifyAll();
+    await late.started;
+    const during = [verification.beginTerminal(), screen.runButton.disabled];
+    late.finish();
+    await done;
+    expect([during, screen.runButton.disabled]).toEqual([[null, true], false]);
+  });
+
+  it('reports terminal-busy without touching the records while the terminal is running', async () => {
+    const { screen, verification } = await setup({ files: THREE });
+    verification.beginTerminal();
+    await verification.verifyAll();
+    expect([states(screen), screen.progress.at(-1)]).toEqual([
+      ['unchecked', 'blocked', 'unchecked'],
+      { state: 'blocked', done: 0, total: 3, reason: 'terminal-busy' },
+    ]);
+  });
+
+  it('opening another folder partway does not put results in the new folder', async () => {
+    const late = lateRunner();
+    const { screen, verification, switchFolder } = await setup({ files: THREE, run: late.run });
+    const done = verification.verifyAll();
+    await late.started;
+    switchFolder(await openWorkspace(THREE));
+    await screen.checks.sync();
+    late.finish();
+    await done;
+    expect([states(screen), screen.progress.at(-1)?.state]).toEqual([['unchecked', 'blocked', 'unchecked'], 'idle']);
+  });
+});
+
+describe('VerificationRun and the records', () => {
+  it('a single check goes into the same record', async () => {
+    const { screen, verification } = await setup();
+    await verification.verify(PROBLEM);
+    expect(screen.checks.check(PROBLEM)?.state).toBe('match');
+  });
+
+  it('shows the recorded result of a problem without running it again', async () => {
+    const fake = createFakeVerificationRunner(PASSING);
+    const { verification, state } = await setup({ run: fake.run });
+    await verification.verifyAll();
+    const callsAfterRun = fake.calls().length;
+    verification.show(PROBLEM);
+    expect([state(), fake.calls().length]).toEqual([
+      { state: 'done', problem: PROBLEM, reason: undefined, verdicts: ['match', 'match'] },
+      callsAfterRun,
     ]);
   });
 });

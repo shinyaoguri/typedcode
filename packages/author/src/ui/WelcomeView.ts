@@ -25,7 +25,7 @@ export class WelcomeView {
   private readonly status: HTMLElement;
 
   constructor(handlers: WelcomeHandlers) {
-    const el = document.createElement('section');
+    const el = document.createElement('main');
     el.className = 'author-welcome';
     el.id = 'author-welcome';
     el.setAttribute('aria-labelledby', 'author-welcome-heading');

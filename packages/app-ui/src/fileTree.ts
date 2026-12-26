@@ -1,5 +1,5 @@
 /**
- * ファイルの一覧 (ツリー) の部品 (#1394)。editor のエクスプローラーが使う。
+ * ファイルの一覧 (ツリー) の部品 (#1394)。editor のエクスプローラーと、`/author` の「解答例の確認」(#1444) が使う。
  *
  * 項目は呼び出し側が `render` で渡し、ここはフォルダの開閉とフォーカスだけを持つ (アプリの状態や翻訳を import しない)。
  * 名前は利用者やプログラムが決めた文字列なので、`textContent` と属性の API だけで入れ、HTML として組み立てない。
@@ -40,6 +40,8 @@ export interface FileTreeNode {
   actions?: readonly FileTreeAction[];
   /** 子の項目。空でも、あればフォルダとして扱う */
   children?: readonly FileTreeNode[];
+  /** 利用者が開閉するまで、フォルダを閉じておく (#1444)。開閉した後は利用者の選んだ状態を保つ */
+  startsCollapsed?: boolean;
 }
 
 export interface FileTreeOptions {
@@ -64,7 +66,8 @@ export class FileTree {
   private nodes: readonly FileTreeNode[] = [];
   /** 画面に出ている行 (上から順。閉じたフォルダの中は入らない) */
   private rows: Row[] = [];
-  private readonly collapsed = new Set<string>();
+  /** 利用者が開閉したフォルダの状態 (id → 開いているか) */
+  private readonly toggled = new Map<string, boolean>();
   /** Tab で止まる行 */
   private currentId: string | null = null;
 
@@ -121,7 +124,7 @@ export class FileTree {
       element.setAttribute('aria-setsize', String(nodes.length));
       element.setAttribute('aria-posinset', String(index + 1));
       this.rows.push({ node, parentId, element });
-      if (node.children && !this.collapsed.has(node.id)) this.collect(node.children, level + 1, node.id);
+      if (node.children && this.isExpanded(node)) this.collect(node.children, level + 1, node.id);
     });
   }
 
@@ -136,7 +139,7 @@ export class FileTree {
     Object.assign(row.dataset, node.dataset);
 
     if (node.children) {
-      const expanded = !this.collapsed.has(node.id);
+      const expanded = this.isExpanded(node);
       row.setAttribute('aria-expanded', String(expanded));
       const chevron = document.createElement('i');
       chevron.className = `fas ${expanded ? 'fa-chevron-down' : 'fa-chevron-right'} file-tree-chevron`;
@@ -179,13 +182,16 @@ export class FileTree {
   }
 
   private activate({ node }: Row): void {
-    if (node.children) this.setExpanded(node.id, this.collapsed.has(node.id));
+    if (node.children) this.setExpanded(node.id, !this.isExpanded(node));
     else this.options.onSelect(node.id);
   }
 
+  private isExpanded(node: FileTreeNode): boolean {
+    return this.toggled.get(node.id) ?? !node.startsCollapsed;
+  }
+
   private setExpanded(id: string, expanded: boolean): void {
-    if (expanded) this.collapsed.delete(id);
-    else this.collapsed.add(id);
+    this.toggled.set(id, expanded);
     this.redraw();
   }
 
@@ -203,7 +209,7 @@ export class FileTree {
     const index = this.rows.indexOf(row);
     const focusAt = (i: number) => () => this.rows[i]?.element.focus();
     const isFolder = row.node.children !== undefined;
-    const isOpen = isFolder && !this.collapsed.has(row.node.id);
+    const isOpen = isFolder && this.isExpanded(row.node);
     switch (key) {
       case 'ArrowDown':
         return focusAt(index + 1);

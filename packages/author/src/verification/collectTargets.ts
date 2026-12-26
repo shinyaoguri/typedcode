@@ -71,26 +71,84 @@ function existingPath(part: ProblemPart): string | null {
   return part.exists && part.path !== null ? part.path : null;
 }
 
+/** 問題の解答例の参照 (定義の順) */
+function solutionPartsOf(problem: Extract<IndexedProblem, { status: 'ok' }>): ProblemPart[] {
+  return problem.parts.filter((part) => part.role === 'solution');
+}
+
+/**
+ * 索引だけで分かる、実行できない理由 (定義が読めない・解答例が無い・ケースが無い・参照先が欠けている)。
+ * 検証を始めるときと、開いた画面のツリーに出す状態 (#1444) が同じ判定を使う
+ */
+function indexBlocker(problem: IndexedProblem): VerificationBlockReason | null {
+  if (problem.status !== 'ok') return { kind: 'problem-invalid', path: problem.path };
+  const solutions = solutionPartsOf(problem);
+  const cases = problem.parts.find((part) => part.role === 'cases');
+  if (solutions.length === 0) return { kind: 'no-solutions' };
+  if (!cases) return { kind: 'no-cases' };
+  const missing = [...solutions, cases].find((part) => existingPath(part) === null);
+  return missing ? { kind: 'missing-file', path: missing.path ?? missing.reference } : null;
+}
+
+/** ケースファイルのテキストを読む。定義として読めない・ケースが 1 つも無いときは理由を返す */
+export function readCases(
+  path: string,
+  text: string
+):
+  | { readonly ok: true; readonly cases: VerificationCase[] }
+  | {
+      readonly ok: false;
+      readonly reason: Extract<VerificationBlockReason, { kind: 'cases-invalid' | 'empty-cases' }>;
+    } {
+  const parsed = parseCasesDefinition(text);
+  if (!parsed.ok) return { ok: false, reason: { kind: 'cases-invalid', path, issues: parsed.issues } };
+  if (parsed.value.length === 0) return { ok: false, reason: { kind: 'empty-cases', path } };
+  return {
+    ok: true,
+    cases: parsed.value.map((item) => ({
+      name: item.name,
+      stdin: item.stdin,
+      stdout: item.stdout,
+      match: item.match,
+    })),
+  };
+}
+
+/** 問題のケースファイルのパス (一覧の綴り)。ケースが無いか、ファイルが無ければ null */
+export function casesPathOf(problem: IndexedProblem): string | null {
+  if (problem.status !== 'ok') return null;
+  const part = problem.parts.find(({ role }) => role === 'cases');
+  return part ? existingPath(part) : null;
+}
+
+/**
+ * 実行しなくても分かる、確かめられない理由 (#1444)。`casesText` はケースファイルの今のテキスト (まだ読んでいなければ
+ * null / undefined で、索引だけで判定する)
+ */
+export function verificationBlocker(
+  problem: IndexedProblem,
+  casesText: string | null | undefined
+): VerificationBlockReason | null {
+  const blocker = indexBlocker(problem);
+  const casesPath = casesPathOf(problem);
+  if (blocker || casesPath === null || typeof casesText !== 'string') return blocker;
+  const cases = readCases(casesPath, casesText);
+  return cases.ok ? null : cases.reason;
+}
+
 /** 問題の解答例とケースを集める */
 export async function collectVerificationTargets(
   problem: IndexedProblem,
   source: VerificationSource
 ): Promise<VerificationTargets> {
   const problemPath = problem.path;
-  if (problem.status !== 'ok') return blocked(problemPath, { kind: 'problem-invalid', path: problemPath });
+  const blocker = indexBlocker(problem);
+  if (blocker) return blocked(problemPath, blocker);
+  if (problem.status !== 'ok') throw new Error('unreachable: indexBlocker reports unreadable definitions');
 
-  const solutionParts = problem.parts.filter((part) => part.role === 'solution');
-  const casesPart = problem.parts.find((part) => part.role === 'cases');
   const materialParts = problem.parts.filter((part) => part.role === 'material');
-  if (solutionParts.length === 0) return blocked(problemPath, { kind: 'no-solutions' });
-  if (!casesPart) return blocked(problemPath, { kind: 'no-cases' });
-  for (const part of [...solutionParts, casesPart]) {
-    if (existingPath(part) === null)
-      return blocked(problemPath, { kind: 'missing-file', path: part.path ?? part.reference });
-  }
-
   const solutions: VerificationSolution[] = [];
-  for (const part of solutionParts) {
+  for (const part of solutionPartsOf(problem)) {
     const path = existingPath(part)!;
     let code: string;
     try {
@@ -102,22 +160,16 @@ export async function collectVerificationTargets(
     solutions.push({ name: path, language: extensionToLanguage(filename), filename, code });
   }
 
-  const casesPath = existingPath(casesPart)!;
+  const casesPath = casesPathOf(problem)!;
   let casesText: string;
   try {
     casesText = await source.readText(casesPath);
   } catch (cause) {
     return blocked(problemPath, { kind: 'read-failed', path: casesPath, cause });
   }
-  const parsed = parseCasesDefinition(casesText);
-  if (!parsed.ok) return blocked(problemPath, { kind: 'cases-invalid', path: casesPath, issues: parsed.issues });
-  if (parsed.value.length === 0) return blocked(problemPath, { kind: 'empty-cases', path: casesPath });
-  const cases: VerificationCase[] = parsed.value.map((item) => ({
-    name: item.name,
-    stdin: item.stdin,
-    stdout: item.stdout,
-    match: item.match,
-  }));
+  const read = readCases(casesPath, casesText);
+  if (!read.ok) return blocked(problemPath, read.reason);
+  const { cases } = read;
   if (materialParts.length === 0) return { ok: true, problemPath, solutions, cases };
   const materials = await readProblemMaterials(problem, source);
   if (!materials.ok) return blocked(problemPath, materials.reason);

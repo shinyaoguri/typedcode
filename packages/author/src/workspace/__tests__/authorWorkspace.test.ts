@@ -62,6 +62,16 @@ describe('AuthorWorkspace index', () => {
     });
   });
 
+  it('keeps the saved text of definitions only, and follows a change found by reading the folder again', async () => {
+    const { fs, workspace } = await setup();
+    const path = '最大値.problem.yaml';
+    const before = [workspace.definitionText(path), workspace.definitionText('最大値.md')];
+    const changed = `${TWO_PROBLEMS[path]}# note\n`;
+    fs.writeExternally(path, changed);
+    await workspace.refresh();
+    expect([before, workspace.definitionText(path)]).toEqual([[TWO_PROBLEMS[path], undefined], changed]);
+  });
+
   it('marks a reference that climbs out of the folder as unresolvable', async () => {
     const { workspace } = await setup({ 'a.problem.yaml': 'format: tc-problem/1\nid: a\nstatement: ../外.md\n' });
     const problem = workspace.problem('a.problem.yaml');
