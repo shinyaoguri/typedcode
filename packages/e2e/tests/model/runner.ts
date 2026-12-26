@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import type { Browser, BrowserContext, TestInfo } from '@playwright/test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { type ModelCheckFailure, modelEnv, runModelCheck } from '../../scripts/model-check.mjs';
 import { type EditorDriver, type EditorModel, AddTab, editorCommandArbitraries } from './editorModel.js';
 import { PlaywrightEditorDriver } from './playwrightDriver.js';

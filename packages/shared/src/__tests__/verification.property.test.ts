@@ -20,7 +20,7 @@
  * 実装は変えない。シードを固定して CI の時間を延ばさない (#595 の目安: 追加 10 秒以内)。
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import {
   TypingProof,
@@ -291,7 +291,7 @@ async function forgePreviousHash(proof: ProofFile, index: number, forged: string
 describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
   it('accepts every proof recorded from a generated editing session', async () => {
     await fc.assert(
-      fc.asyncProperty(sessionArb(1), async (ops) => {
+      fc.property(sessionArb(1), async (ops) => {
         const result = await verifyFast(await buildSession(ops));
 
         expect(result.valid, result.errorMessage).toBe(true);
@@ -302,7 +302,7 @@ describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
 
   it('rejects a proof in which any one hashed field of any one event was changed', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         sessionArb(1),
         fc.nat(),
         fc.constantFrom(...HASHED_FIELDS),
@@ -325,7 +325,7 @@ describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
 
   it('rejects a proof in which any two events were swapped, even with sequence numbers rewritten', async () => {
     await fc.assert(
-      fc.asyncProperty(sessionArb(2), fc.nat(), fc.nat(), fc.boolean(), async (ops, a, b, rewrite) => {
+      fc.property(sessionArb(2), fc.nat(), fc.nat(), fc.boolean(), async (ops, a, b, rewrite) => {
         const proof = await buildSession(ops);
         const events = proof.proof.events;
         const before = hashedView(events);
@@ -342,7 +342,7 @@ describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
 
   it('rejects a proof from which any one event was deleted, even with sequence numbers rewritten', async () => {
     await fc.assert(
-      fc.asyncProperty(sessionArb(1), fc.nat(), fc.boolean(), async (ops, pick, rewrite) => {
+      fc.property(sessionArb(1), fc.nat(), fc.boolean(), async (ops, pick, rewrite) => {
         const proof = await buildSession(ops);
         const events = proof.proof.events;
         events.splice(pick % events.length, 1);
@@ -356,7 +356,7 @@ describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
 
   it('rejects a proof in which any one event was duplicated, even with sequence numbers rewritten', async () => {
     await fc.assert(
-      fc.asyncProperty(sessionArb(1), fc.nat(), fc.boolean(), async (ops, pick, rewrite) => {
+      fc.property(sessionArb(1), fc.nat(), fc.boolean(), async (ops, pick, rewrite) => {
         const proof = await buildSession(ops);
         const events = proof.proof.events;
         const index = pick % events.length;
@@ -377,7 +377,7 @@ describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
   it('keeps an untouched proof valid after the test forger recomputes every hash from any event', async () => {
     // 対照 1: 偽造器が検証器と同じ式で hash を計算している
     await fc.assert(
-      fc.asyncProperty(sessionArb(1), fc.nat(), async (ops, pick) => {
+      fc.property(sessionArb(1), fc.nat(), async (ops, pick) => {
         const proof = await buildSession(ops);
         await rechainFrom(proof, pick % proof.proof.events.length);
 
@@ -392,7 +392,7 @@ describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
   it('leaves the forged previousHash as the only defect the verifier finds after the test forger relinks the chain', async () => {
     // 対照 2: 偽造器が最終ハッシュ・typingProofHash・checkpoint まで合わせ、嘘の previousHash 以外に綻びを残さない
     await fc.assert(
-      fc.asyncProperty(sessionArb(2), fc.nat(), hex64Arb, async (ops, pick, forgedPreviousHash) => {
+      fc.property(sessionArb(2), fc.nat(), hex64Arb, async (ops, pick, forgedPreviousHash) => {
         const proof = await buildSession(ops);
         // 先頭は root の照合が別に止めるので、照合の対象になる 2 番目以降を選ぶ
         const index = 1 + (pick % (proof.proof.events.length - 1));
@@ -412,7 +412,7 @@ describe('verifyProofFile (fast) tamper detection properties (#595)', () => {
 
   it('rejects an event whose previousHash does not name its predecessor even when every hash after it is recomputed', async () => {
     await fc.assert(
-      fc.asyncProperty(sessionArb(1), fc.nat(), hex64Arb, async (ops, pick, forgedPreviousHash) => {
+      fc.property(sessionArb(1), fc.nat(), hex64Arb, async (ops, pick, forgedPreviousHash) => {
         const proof = await buildSession(ops);
         fc.pre(await forgePreviousHash(proof, pick % proof.proof.events.length, forgedPreviousHash));
 
