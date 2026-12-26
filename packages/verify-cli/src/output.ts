@@ -574,10 +574,12 @@ function formatAssurance(a: AssuranceResult, processSummary: ProcessSummary | un
       ? 'input origin not evaluated'
       : INPUT_ORIGIN_LABELS[inputOriginOf(a.provenance.pureTyping, processSummary)],
   ];
-  if (a.provenance.notableSignals !== null) {
+  // #1320: 検査していない proof の「0 signal(s)」は、手掛かりが無いという意味にならないので出さない
+  const nothingToSay = a.integrity === 'not-evaluated' && a.provenance.notableSignals === 0;
+  if (a.provenance.notableSignals !== null && !nothingToSay) {
     parts.push(`${a.provenance.notableSignals} signal(s)`);
   }
-  if (a.provenance.reviewPriority !== null) {
+  if (a.provenance.reviewPriority !== null && !nothingToSay) {
     parts.push(`review ${(a.provenance.reviewPriority * 100).toFixed(0)}%`);
   }
 
@@ -1293,11 +1295,21 @@ function formatScreenshots(ss: ScreenshotVerificationSummary | undefined): strin
 }
 
 /** 分析層 (ADR-0009): 検証とは別軸の advisory。判定ではないことを明示する。 */
-function formatAnalysis(analysis: AnalysisReport, intervals: CoverageIntervalSummary | undefined): string[] {
+function formatAnalysis(
+  analysis: AnalysisReport,
+  intervals: CoverageIntervalSummary | undefined,
+  evaluated: boolean
+): string[] {
   const lines: string[] = [];
   lines.push('');
   lines.push(c('cyan', '--- Analysis (advisory) ---'));
   lines.push(c('dim', 'Heuristic, not a verdict — for human review only.'));
+  // #1320: 検査していない proof の記録は確かめていないので、分析器が終わっていても「手掛かりなし」と言わない
+  if (!evaluated) {
+    lines.push(
+      `Analysis:    ${c('yellow', NOT_EVALUATED)}  ${c('dim', '(no check was run, so anything below was read from unchecked records)')}`
+    );
+  }
   // #301: 分析器の失敗・期限切れ・不正な出力を「手掛かりなし」と区別して出す。
   // analyzerStatus の無い旧形式は「分析できたか不明」なので、ok とは数えない。
   const statuses = Object.entries(analysis.analyzerStatus ?? {});
@@ -1312,8 +1324,10 @@ function formatAnalysis(analysis: AnalysisReport, intervals: CoverageIntervalSum
   }
   const allOk = statuses.length > 0 && unavailable.length === 0;
   if (analysis.signals.length === 0) {
-    // 「シグナルなし」と言えるのは全分析器が契約どおり終わったときだけ。
-    if (allOk) {
+    // 「シグナルなし」と言えるのは、検査した proof で、全分析器が契約どおり終わったときだけ。
+    if (!evaluated) {
+      // 上の NOT EVALUATED の行だけにする
+    } else if (allOk) {
       lines.push('No analysis signals.');
     } else if (unavailable.length < statuses.length) {
       lines.push('No analysis signals from the analyzers that completed.');
@@ -1382,7 +1396,7 @@ export function formatResult(result: VerificationOutput): string {
   // プロセス要約 (Phase 8 W3): 制作過程の中立な記述。採点者が 30 秒で掴むための要約。
   if (result.processSummary) lines.push(...formatProcessSummary(result.processSummary));
   if (result.recordedOperations) lines.push(...formatRecordedOperations(result.recordedOperations));
-  if (result.analysis) lines.push(...formatAnalysis(result.analysis, result.coverageIntervals));
+  if (result.analysis) lines.push(...formatAnalysis(result.analysis, result.coverageIntervals, evaluated));
 
   lines.push('');
   return lines.join('\n');

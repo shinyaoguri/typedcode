@@ -6,7 +6,8 @@
  * - 各 signal の evidence (event index) はクリックでシークバーの当該位置へジャンプし、
  *   採点者が現場を検分できるようにする (ADR-0009 の証拠リンク必須要件)
  * - 分析器の失敗・時間切れ・不正な出力は「シグナルなし」と区別して出す (#301)。カードの
- *   `data-analysis-availability` (complete / partial / unavailable) が状態契約
+ *   `data-analysis-availability` (complete / partial / unavailable / not-evaluated) が状態契約
+ * - 検査していない証明 (#1320) では、分析器が終わっていても「シグナルなし」と言わず、ほかのカードと同じ「未評価」にする
  * - 分析の材料がどれだけあったか (#721) を、所見とは別の中立な節 (`.analysis-coverage` の data-*) に出す。
  *   バッジ・可用性・要確認度には反映しない。`coverage` の無いレポートでは節ごと出さない (不明であって「十分」ではない)
  */
@@ -30,15 +31,24 @@ import { t } from '../i18n/index.js';
  * - partial: ok と非 ok が混在 (signal は ok の分析器のものだけ)
  * - unavailable: ok が 1 つも無い (signal 0 件は「分析できなかった」)。`analyzerStatus` の無い
  *   レポートも「分析できたか不明」なので、こちらに倒す
+ * - not-evaluated: 証明を検査していない (#1320)。確かめていない記録なので、分析器が終わっていても何も言えない
  */
-export type AnalysisAvailability = 'complete' | 'partial' | 'unavailable';
+export type AnalysisAvailability = 'complete' | 'partial' | 'unavailable' | 'not-evaluated';
 
-export function analysisAvailability(report: AnalysisReport): AnalysisAvailability {
+/** `evaluated` は、その証明の検査を実施したか (`ResultData.evaluated`。#995) */
+export function analysisAvailability(report: AnalysisReport, evaluated: boolean): AnalysisAvailability {
+  if (!evaluated) return 'not-evaluated';
   const statuses = Object.values(report.analyzerStatus ?? {});
   const ok = statuses.filter((s) => s.status === 'ok').length;
   if (ok === 0) return 'unavailable';
   return ok < statuses.length ? 'partial' : 'complete';
 }
+
+const AVAILABILITY_NOTES: Record<Exclude<AnalysisAvailability, 'complete'>, string> = {
+  partial: 'analysis.partialNote',
+  unavailable: 'analysis.unavailableNote',
+  'not-evaluated': 'analysis.notEvaluatedNote',
+};
 
 export class AnalysisReportCard {
   private cardElement: HTMLElement | null = null;
@@ -57,7 +67,7 @@ export class AnalysisReportCard {
     }
   }
 
-  render(report: AnalysisReport): void {
+  render(report: AnalysisReport, { evaluated }: { evaluated: boolean }): void {
     this.show();
     this.cardElement = document.getElementById('card-analysis');
     if (!this.cardElement) return;
@@ -68,9 +78,15 @@ export class AnalysisReportCard {
 
     // advisory なので error クラスは使わない: review/notice あり → warning、無し → success。
     // 分析できなかった分析器がある (#301) なら、手掛かりが無くても success にしない。
-    const availability = analysisAvailability(report);
+    // 検査していない証明 (#1320) は、手掛かりの有無を色で言わない。
+    const availability = analysisAvailability(report, evaluated);
     const notable = report.signals.filter((s) => s.severity !== 'info');
-    const stateClass = notable.length > 0 || availability !== 'complete' ? 'warning' : 'success';
+    const stateClass =
+      availability === 'not-evaluated'
+        ? 'pending'
+        : notable.length > 0 || availability !== 'complete'
+          ? 'warning'
+          : 'success';
     this.cardElement.dataset['analysisAvailability'] = availability;
 
     if (icon) {
@@ -87,13 +103,14 @@ export class AnalysisReportCard {
   }
 
   private badgeText(report: AnalysisReport, availability: AnalysisAvailability, notableCount: number): string {
+    if (availability === 'not-evaluated') return t('assurance.notEvaluated');
     if (availability === 'unavailable') return t('analysis.unavailable');
     if (notableCount > 0) return `${t('analysis.reviewPriority')} ${(report.reviewPriority * 100).toFixed(0)}%`;
     return availability === 'partial' ? t('analysis.partiallyUnavailable') : t('analysis.noSignals');
   }
 
   private renderContent(report: AnalysisReport, availability: AnalysisAvailability): string {
-    // 「シグナルなし」と言えるのは全分析器が ok のときだけ (#301)。
+    // 「シグナルなし」と言えるのは、検査した証明で、全分析器が ok のときだけ (#301 / #1320)。
     let signals = '';
     if (report.signals.length) {
       signals = `<ul class="analysis-signal-list">${report.signals.map((s) => this.renderSignal(s)).join('')}</ul>`;
@@ -103,11 +120,10 @@ export class AnalysisReportCard {
 
     let unavailableNote = '';
     if (availability !== 'complete') {
-      const key = availability === 'unavailable' ? 'analysis.unavailableNote' : 'analysis.partialNote';
       unavailableNote = `
       <div class="analysis-unavailable-note">
         <i class="fas fa-triangle-exclamation"></i>
-        <span>${t(key)}</span>
+        <span>${t(AVAILABILITY_NOTES[availability])}</span>
       </div>`;
     }
 

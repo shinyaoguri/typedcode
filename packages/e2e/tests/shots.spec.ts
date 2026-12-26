@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -131,6 +131,11 @@ const SHOTS = [
     file: '12-verify-analysis-partial.png',
     caption:
       '検証 Web: 分析カードで、一部の分析器だけが結果を返せなかったときの表示 (分析器を失敗させたレポートを差し込んで描画)',
+  },
+  {
+    file: '57-verify-analysis-not-evaluated.png',
+    caption:
+      '検証 Web: 検査していない証明 (対応していない版) の「プロセス分析」カード (手掛かりなしとは言わない。#1320)',
   },
   {
     file: '13-verify-anchoring.png',
@@ -1087,7 +1092,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await page.evaluate(
         async ({ modulePath, r }) => {
           const mod = await import(modulePath);
-          new mod.AnalysisReportCard().render(r);
+          new mod.AnalysisReportCard().render(r, { evaluated: true });
         },
         { modulePath: '/src/ui/AnalysisReportCard.ts', r: report }
       );
@@ -1126,6 +1131,23 @@ test.describe('見た目・動きの証跡 @shots', () => {
       reviewPriority: 0.24,
     });
     await card.screenshot({ path: out('12-verify-analysis-partial.png'), animations: 'disabled' });
+  });
+
+  // 57 (#1320): 対応していない版の証明は検査しないので、分析のカードもほかのカードと同じ「未評価」にする。
+  test('検証 Web の検査していない証明の分析カードを撮る @shots', async ({ page }) => {
+    const valid = new URL('../../verify-cli/src/__tests__/fixtures/proofs/valid.json', import.meta.url);
+    const proof = { ...JSON.parse(readFileSync(valid, 'utf8')), version: '9.9.9' };
+    const proofPath = test.info().outputPath('unsupported_proof.json');
+    writeFileSync(proofPath, JSON.stringify(proof));
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([proofPath]);
+    await web.readVerdict(basename(proofPath));
+    const card = page.locator('#card-analysis');
+    await card.waitFor({ state: 'visible' });
+    await card.locator('.result-card-header').click();
+    await expect(card).toHaveClass(/expanded/);
+    await card.screenshot({ path: out('57-verify-analysis-not-evaluated.png'), animations: 'disabled' });
   });
 
   // 13 (#320): 時刻アンカーカード。署名チェックポイント付きの proof が要るので、エディタで打って export した ZIP を
