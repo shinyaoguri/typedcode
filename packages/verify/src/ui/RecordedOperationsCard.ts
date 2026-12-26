@@ -26,7 +26,7 @@ import { t } from '../i18n/index.js';
 import { formatDuration } from './formatDuration.js';
 
 type TextSource = RecordedSearch['querySource'];
-type BadgeStatus = 'success' | 'warning' | 'error' | 'pending';
+type BadgeStatus = 'warning' | 'error' | 'pending';
 
 export class RecordedOperationsCard {
   hide(): void {
@@ -99,14 +99,17 @@ export class RecordedOperationsCard {
   }
 }
 
-/** バッジの色と文言。記録の欠けは、ほかのカードの欠け (撮影・共有の中断) と同じ色にする */
+/**
+ * バッジの色と文言。件数は記録の量で、検査に通ったことではないので中立色にする (#1442)。記録の欠けは、ほかのカードの欠け
+ * (撮影・共有の中断) と同じ色にする
+ */
 function badgeOf(operations: RecordedOperations): [BadgeStatus, string] {
   if (operations.status === 'not-recorded-by-spec') return ['pending', t('operations.badgeNotRecorded')];
   if (operations.status === 'chain-check-failed') return ['error', t('operations.badgeNotShown')];
   const gaps = operations.unrecordedReplacements.length;
   if (gaps > 0) return ['warning', t('operations.badgeGaps', { count: gaps })];
   const edits = operations.editCauses.reduce((sum, cause) => sum + cause.edits, 0);
-  return edits > 0 ? ['success', editsText(edits)] : ['pending', t('operations.noRecord')];
+  return ['pending', edits > 0 ? editsText(edits) : t('operations.noRecord')];
 }
 
 const title = (key: string): string => `<div class="process-moments-title">${escapeHtml(t(key))}</div>`;

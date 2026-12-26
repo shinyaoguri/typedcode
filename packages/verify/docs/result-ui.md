@@ -1,6 +1,47 @@
 # packages/verify — 結果画面 (分析カード・三層保証バッジ・プロセス要約・操作の記録・レイアウト)
 
-結果パネルのカード・バッジ・シークバー・チャートの配置を触るときに読む。[AGENTS.md](../AGENTS.md) から移した節。
+結果画面の枠 (コード・下のパネル・左右のサイドバー)、カード・バッジ・シークバー・チャートを触るときに読む。[AGENTS.md](../AGENTS.md) から移した節。
+
+## 画面の枠 (#1442)
+
+拡張機能を入れた VS Code for the Web の並びにする。枠の色と寸法は [workbench-look.md](../../app-ui/docs/workbench-look.md)。
+
+| 場所 | 要素 | 中身 |
+|---|---|---|
+| 中央 | `#result-main` | パンくず (提出物・ファイル名・「読み取り専用」) と、コード (`#code-preview`) だけ |
+| 下のパネル | `#result-panel` (`ui/WorkbenchLayout.ts`) | 4 つのタブ。**書いた過程** (`process`): 再生の操作・帯の図・既存のグラフ / **操作の記録** (`operations`) / **確かめた根拠** (`evidence`): チェーン・PoSW・時刻アンカー・試験束縛・授業の教材・仕様と言語 / **画面の記録** (`screens`): 画像の一覧と、画像・監視・離脱の行 |
+| 右のサイドバー | `#result-side` | **確かめたこと**: 最上部の 2 つの文・`#assurance-strip`・気づいたことの一覧・「根拠を見る」 / **書き方（参考）**: タイピング・プロセス要約・分析のカードと統計 |
+| 左のサイドバーの下 | `#timeline` (`ui/TimelineSection.ts`) | プロセス要約の節目 |
+
+- **開閉**: タブの列の右端のボタンと、VS Code と同じ鍵 (Ctrl/Cmd+J = パネル、Ctrl/Cmd+Alt+B = 右のサイドバー)。開閉は localStorage に覚え、壊れた値は既定に戻す (`services/LayoutPreferencesService.ts`)。右は、自分で開閉するまでは画面の幅で決める (1100px 未満は閉じておく)。700px 未満では並べる幅が無いので、開くとコードと下のパネルの上に重ね、「根拠を見る」で閉じる。大きさは覚えない
+- **閉じるときにフォーカスが中にあれば、開閉のボタンへ戻す**。鍵は結果を出している間だけ効かせ、開いているダイアログの後ろの枠は動かさない。AltGr (Ctrl+Alt として届く)・変換中・押しっぱなしでは動かさない
+- **検証中・プレーンテキスト・画像の表示では、枠も節目も出さない**。出し入れは `ResultPanel` だけが行い、タブを切り替えたときは帯の図・節目・画像の一覧を一緒に捨てる (`ResultPanel.clearAnswerViews`)。前の答案のものを次の答案のものに見せない
+- **カードは箱にしない**: 区切りは 1px の線と 22px の見出し。見出しは `button` で、開閉は `ui/resultCards.ts` だけが変える (`.expanded` と `aria-expanded` をそろえるため)
+- **「書き方（参考）」には成功・警告・危険の色を使わず、良し悪しの判定ではないと添える**。「確かめたこと」と隣り合うので、色を付けると検証の結果に見える
+- **「気づいたこと」と根拠を離しすぎない**: 根拠のカードは下のパネルにあるので、「根拠を見る」がパネルを開いてタブへフォーカスを移す
+
+### 書いた過程の帯の図
+
+- 値を作るのは純関数 `charts/processLanes.ts`、描くのは `charts/ProcessLanesView.ts`。字の数え方は、プロセス要約の挿入・削除・実行の数と同じ (shared の `insertedCharCount`)
+- **時刻は検証前の proof の値**なので、数でないもの・負のものが混ざっても崩れないようにする。印の数は区切りの数 (`LANE_BINS`) で抑え、イベントの件数だけ要素を作らない
+- 棒の高さは文字数の平方根に比例する。一度に入った長い挿入 1 つのために、打った字の棒が見えなくなるのを防ぐ。図にもそう書いてある (`lanes.scaleNote`)
+- 図を押すと、その時刻へ再生が移る。キーボードでは、すぐ上の再生のスライダーが同じ操作になる
+- 画面の外にいた間は、記録がある所だけを帯にする。何をしていたかは書かない
+- 高さは枠に合わせて縮む: 再生の状態の知らせが出てグラフの枠が低くなったら、字の行を縮めて目盛りまで収める
+- 「マウス軌跡」は、位置の記録が無い答案では図の代わりに「マウスの記録はありません」と出す (`#mouse-none`)。空白のままだと、描けていないのか記録が無いのか分からない
+
+### 画面の記録の一覧
+
+- `ui/ScreenRecords.ts`。画像を選ぶと、再生の位置がその時刻へ移り、拡大表示が開く
+- **確かめられなかった画像を、確かめた画像と同じに見せない**: 状態 (検証済み・画像欠損・記録と合わない・確かめていない) を必ず言葉で添える。画像が無いときは「画像はありません」とだけ書き、検査したかどうかは検査の行が言う
+
+### 検査していない答案
+
+対応していない版と構造不正の答案 (`ResultData.evaluated` が false) も、読めた分のコード・図・節目・画像を出す。確かめたものに見せないために:
+
+- 「書いた過程」は再生の状態の知らせ (`#seekbar-replay-state` の `unsupported`)、タイムラインと「書き方（参考）」は `.unchecked-note` で、確かめていない記録の値だと添える
+- 画像は、照合の相手の記録を確かめていないので、一覧・拡大表示・統合グラフの説明のどれでも「検証済み」「記録と合わない」と言わない (提出物に無いことだけは言う)。画像の行も「未評価」とだけ出す
+- 時刻アンカーのチップは、「未アンカー」ではなく「未評価」と書く (`data-temporal` は shared の値のまま)
 
 ## 分析カード (ADR-0009)
 
@@ -12,7 +53,7 @@
 - **検査していない証明では「未評価」と出し、「分析シグナルなし」と言わない** (#1320): 対応していない版・仕様と構造不正の証明 (`ResultData.evaluated` が false) は、記録を読めていないので、signal が 0 件でも「手掛かりが無かった」ことにならない。`analysisAvailability` が `not-evaluated` を返し、バッジはほかのカードと同じ「未評価」、著述性のチップには件数を出さない。signal があれば中身には残す。CLI も同じ区別をする
 - **分析の材料の節** (#721): `AnalysisReport.coverage` があるとき、signal の後に `.analysis-coverage` を出す (打鍵の試料と状態、挿入した文字数の根拠ごとの内訳)。「シグナルなし」と「見る材料が足りない」を読み分けるための中立の表示で、バッジ・`data-analysis-availability`・警告色には反映しない。`coverage` の無いレポートでは節を出さない (不明であって「十分」ではない)。「対応が取れない」にはマウスでの補完の確定・音声入力・支援技術も入るので、不正を示唆する文言にしない。状態契約は [state-contract.md](state-contract.md)
 
-## 最上部の見出しと時刻の文 (#1441)
+## 「確かめたこと」の見出しと時刻の文 (#1441)
 
 - `#result-status-title` (見出し) に整合性の文、その下の `#result-status-time` に時刻の文を、別の要素で出す。**1 つの結論 (「検証成功」「警告あり (N 件)」) に畳まない**: 署名の無い練習の記録では、「後からの改変は見つからない」と「時刻の裏付けは無い」がどちらも成り立ち、畳むと正直に書いた記録が疑わしく見える
 - 文は三層保証の `integrity` / `temporal` から `services/verdictHeadline.ts` の純関数が選ぶ。整合性が落ちた記録では、落ちた検査を選ぶ。連結が切れていれば、その位置 (イベントの番号) を必ず言う
@@ -24,7 +65,7 @@
 
 ## 三層保証バッジ (ADR-0020)
 
-- 結果画面最上部の `#assurance-strip` に **整合性 / 時刻アンカー / 著述性** の 3 チップ (+ 自己申告 mode の参考チップ) を出す。導出は shared の `deriveAssurance` (**verify 側で再実装しない** — CLI と食い違うため)
+- 右のサイドバーの「確かめたこと」にある `#assurance-strip` に **整合性 / 時刻アンカー / 著述性** の 3 チップ (+ 自己申告 mode の参考チップ) を出す。導出は shared の `deriveAssurance` (**verify 側で再実装しない** — CLI と食い違うため)
 - 導出は `TabController.renderResult` で行う (スクショ改竄数を持つのがこの層だけのため)。入力は実証拠のみで **自己申告 `proof.mode` は使わない**。`AssuranceInput` への写像は `proofVerification.buildAssuranceInput` に切り出してあり、verify-cli の同じ写像との一致をパリティテストが固定する (#216)
 - **著述性チップは常に advisory**: 判定色 (緑/赤) を使わず破線・中立色。pureTyping + シグナル数の事実併記のみ。ここを判定に見せる変更は ADR-0009/0020 違反
 - **外部の入力の記録・出所を確認できない内部ペースト・この証明の中で裏付けた内部ペーストを、別の言葉で出す**: 内部ペーストの記録は editor の申告で、証明は 1 つのタブの記録なので、別のタブから貼った自分のコードと偽の申告は、その証明だけでは見分けられない。Pure Typing を崩したのがその挿入だけなら「外部入力あり」と書かず、記録があるだけで「確認済み」とも書かない。内訳は shared の `inputOriginOf` だけが決め、著述性チップと「タイピング」カード (バッジ・「外部入力」の行) が同じ値を使う。色は Pure Typing かどうかだけで決まり (違えば中立色。検査の失敗ではない。#1441)、内訳では変えない
@@ -40,18 +81,18 @@
 
 ## プロセス要約カード (Phase 8 W3)
 
-- shared の `summarizeProcess` (純関数) を `buildResultData` で実行し、カード列の先頭 `#card-process-summary` に表示。**中立な記述であって疑い表示ではない** (疑いは AnalysisReportCard)
-- 見どころ (初回実行 / 最長停止 / 最大書き直し / 復帰直後バースト / 外部入力) は `verify:seek-to-event` で当該イベントへジャンプ (分析カードと同じ経路)
-- **再生して見る場所の候補** (#1019): 見どころの後に `.coverage-intervals` を出す (`ui/coverageIntervals.ts`)。値は `proofVerification` が shared の `summarizeCoverageIntervals` で作った `VerificationResultData.coverageIntervals` だけで、候補を選んで並べるのも shared の `replayCandidates` (**表示側で数え直さない**。verify-cli と同じ値になることは `specWebCliParity.test.ts` が固定)。先頭の 5 件と残りの件数を出し、ボタンで対応が取れない最初の挿入へ飛ぶ。候補なし・入力なし・試料不足・集計の失敗を別の言葉にし、不正を示す言葉を使わない (`coverageIntervals.test.ts` が ja / en で固定)。カードのバッジ・`valid`・`TrustCalculator` に効かせない。検査を実施していない proof では節を出さない
-- 出所を確認できない内部ペースト (`unverifiedInternalPasteCount`) は `externalInputCount` の内数なので、外部入力の件数から引いて別の欄に出す。見どころも別の名前で出す (`unverifiedInternalPaste`)
+- shared の `summarizeProcess` (純関数) を `buildResultData` で実行し、右のサイドバーの「書き方（参考）」にある `#card-process-summary` に表示。**中立な記述であって疑い表示ではない** (疑いは AnalysisReportCard)
+- 節目 (初回実行 / 最長停止 / 最大書き直し / 復帰直後バースト / 外部入力) は、カードではなく左のサイドバーの「タイムライン」に時刻の順で並べる (#1442。二重に出さない)。選ぶと `verify:seek-to-event` で当該イベントへジャンプする (分析カードと同じ経路)。名前と値の文は `ui/processMoments.ts`
+- **再生して見る場所の候補** (#1019): このカードの最後に `.coverage-intervals` を出す (`ui/coverageIntervals.ts`)。値は `proofVerification` が shared の `summarizeCoverageIntervals` で作った `VerificationResultData.coverageIntervals` だけで、候補を選んで並べるのも shared の `replayCandidates` (**表示側で数え直さない**。verify-cli と同じ値になることは `specWebCliParity.test.ts` が固定)。先頭の 5 件と残りの件数を出し、ボタンで対応が取れない最初の挿入へ飛ぶ。候補なし・入力なし・試料不足・集計の失敗を別の言葉にし、不正を示す言葉を使わない (`coverageIntervals.test.ts` が ja / en で固定)。カードのバッジ・`valid`・`TrustCalculator` に効かせない。検査を実施していない proof では節を出さない
+- 出所を確認できない内部ペースト (`unverifiedInternalPasteCount`) は `externalInputCount` の内数なので、外部入力の件数から引いて別の欄に出す。節目も別の名前で出す (`unverifiedInternalPaste`)
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す
 - **再生の描き直しを省く判定は、描いてあるものと比べる (#1081)**: 実時間再生は次のイベントを待つ間も `PLAY_TICK_MS` ごとに tick する (仮想時刻を進め、`onSeek` も毎 tick 呼ぶ)。コードプレビューは「描いた本文と、そのとき作った先頭・末尾の子ノード」と比べて同じなら `innerHTML` を置き換えず、統合グラフのマーカーは `IntegratedChart.updateMarker` が「いま描いている位置」と比べて同じなら Chart.js を update しない。**前に描いた添字だけを覚えて省かない**: 結果パネル (`ResultPanel.render` / `reset`) が同じ `#code-preview code` に書く、ライトボックスの画像送りが `ChartController` 経由でマーカーを画像の時刻へ動かす、同じ件数の別答案に切り替える、のどれでも古い表示が残る。`initialize` は再生 (`ProofReplay`) を答案ごとのものに差し替え、前の答案のマーカーを外す (`draw` は前の答案のマーカーを引き継いで注釈を組むため)。テストは `charts/__tests__/SeekbarPlayback.test.ts` と E2E の `verify-web-seekbar.spec.ts`
 
 ## 操作の記録カード (#1145・#1146)
 
-- typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認・入力の補助の状態) を、プロセス要約カードの次の `#card-recorded-operations` に出す (`RecordedOperationsCard`)。値は `proofVerification` が shared の `summarizeRecordedOperations` で作った `VerificationResultData.recordedOperations` だけで、**表示側で数え直さない** (verify-cli と同じ値になる。`specWebCliParity.test.ts` が固定)
-- **中立な記述で、判定ではない**: `valid`・`TrustCalculator`・タブの status に効かせない。不正を示す言葉を使わず、`edit.kind` などの内部の名前も画面に出さない (`RecordedOperationsCard.test.ts` が ja / en の全部の値で固定)
+- typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認・入力の補助の状態) を、下のパネルの「操作の記録」のタブの `#card-recorded-operations` に出す (`RecordedOperationsCard`)。値は `proofVerification` が shared の `summarizeRecordedOperations` で作った `VerificationResultData.recordedOperations` だけで、**表示側で数え直さない** (verify-cli と同じ値になる。`specWebCliParity.test.ts` が固定)
+- **中立な記述で、判定ではない**: `valid`・`TrustCalculator`・タブの status に効かせない。バッジの件数は中立色 (検査に通った緑にしない)。不正を示す言葉を使わず、`edit.kind` などの内部の名前も画面に出さない (`RecordedOperationsCard.test.ts` が ja / en の全部の値で固定)
 - **記録の有無を 4 つに分ける** (ADR-0068 の決定 3): この版では記録しない (legacy。件数を出さない) / 記録なし / 不明 (`unknown`) / 検査を通らなかった (チェーンが不合格の proof。中身を出さず、通らなかったことだけ)。検査を実施していない proof ではカードごと隠す
 - 先頭は答案の文字の由来 (`characterOrigins`。#1146): 合計と、区分ごとの累計と残り。内部コピーの枠に「うち元が外部」を必ず添え、「うち元が不明」は 1 文字以上のときだけ添える。**数えられなかったとき (null) は理由を出し、0 と出さない**
 - 何を何に置き換えたかの記録が無い置換 (`detail.replacements.unrecorded`) は、一覧とバッジに記録の欠けとして出す
@@ -78,7 +119,7 @@
 
 ## 監視の記録の行 (#722 / ADR-0061)
 
-- ハッシュチェーンのカードの「スクリーンショット」の下の行 (`#monitoring-evidence-row`)。値は shared の `summarizeMonitoringEvidence` (verify-cli の `--- Monitoring ---` と同じ要約) を `services/screenshotSummary.ts` の `summarizeTabMonitoring` で作る。CLI との一致は `services/__tests__/monitoringParity.test.ts` が固定する
+- 下のパネルの「画面の記録」のタブで、画像の検査の行の下にある行 (`#monitoring-evidence-row`)。値は shared の `summarizeMonitoringEvidence` (verify-cli の `--- Monitoring ---` と同じ要約) を `services/screenshotSummary.ts` の `summarizeTabMonitoring` で作る。CLI との一致は `services/__tests__/monitoringParity.test.ts` が固定する
 - **表示だけ**: タブの status・`TrustCalculator`・`valid` には効かせない (受理の判定は verify-cli の `--require-screenshots` / `--require-screen-share`。ADR-0043 決定 6)。行の中にも「表示のみ・不正の認定ではない」旨を出す
 - 整合性 (metadata と chain) が通っていない proof と、監視の記録 (撮影・共有の開始・共有なしの選択) が 1 件も無い proof では行を隠す
 - **離脱と撮影の行 (`#monitoring-observation-row`、#724)**: 同じ要約の `observation` (共有中の離脱の回数・`SHORT_ABSENCE_MS` 未満の離脱の回数と合計・撮影の記録が付いていない離脱の数・撮影の間隔の最大) を、成功・警告の色を付けずに出す。数え方の定義は shared の `MonitoringObservation`。画面共有の記録が無い proof (`longestCaptureIntervalMs` が null) では行を隠す — 共有していないのを「撮れなかった」と見せない。表示だけで、判定・信頼の issue・分析の優先度には効かせない
@@ -104,19 +145,20 @@
 
 ## チャートの描画 (#1073 / #1077)
 
-- **パネル固有のグラフ (統合グラフ / タイムライン / マウス軌跡) は、表示しているパネルだけを描く**。非選択の `.chart-panel` は `display: none` で寸法が 0×0 なので、そこで canvas を初期化すると描画バッファが 0×0 のまま残り、タブを選んでも何も出なかった (#1073)。見ていないパネルの集計と描画は、長い答案で結果の表示を遅らせていた (#1077)
+- **グラフ (帯の図 / 統合グラフ / タイムライン / マウス軌跡) は、見えているパネルだけを描く**。下のパネルを閉じているか、別のタブを開いている間は、どれも描かない (#1442)。非選択の `.chart-panel` は `display: none` で寸法が 0×0 なので、そこで canvas を初期化すると描画バッファが 0×0 のまま残り、タブを選んでも何も出なかった (#1073)。見ていないパネルの集計と描画は、長い答案で結果の表示を遅らせていた (#1077)
 - 描く・描かないを決めるのは `charts/DeferredChartPanels.ts` の 1 か所。`TabController.renderCharts` が表示中の答案のデータを渡し (`setData`。前の答案で描いた印を捨て、選択中のパネルだけを描く)、`ResultPanel` がタブを切り替えてパネルを表示した**後で** `onChartTabShown` を呼び、まだ描いていないパネルをその時点の答案で描く (`AppController` が `TabController.handleChartTabShown` へつなぐ)。同じ答案で同じパネルを二度描かない。読めるイベントの無い答案では `setData(null)` で材料を捨て、後から前の答案で描かない
 - **読めるイベントの無い答案ではチャートの区画 (`#chart-section`) ごと隠す (#1098)**。片付けは `TabController.hideCharts` の 1 か所で、後から描く材料 (`setData(null)`)・シークバー (`SeekbarController.clear`: 再生を止め、events・見どころ・範囲と位置を捨てる。止めないと前の答案の再生が表示中の答案のコードプレビューを書き換え続ける)・共通統計の件数 (`ResultPanel.hideChartSection`) を捨てる。区画に要素を足しても区画ごと隠れるが、その要素が前の答案の状態を持つならここで捨てる。空のグラフや 0 件の統計にしないのは、読めない答案を「イベントが 0 件の答案」と読み違えるため。区画を出すのは `renderCharts` の先頭で、**描く前に出す** (隠したまま描くと描画バッファが 0×0 のまま残る。#1073)
-- シークバー・見どころ・共通統計 (`#chart-stats`) はパネルに属さないので、どのパネルを選んでいても結果の表示と同時に出す。統合グラフの表示設定 (イベントの絞り込み) とマーカーの時刻は `IntegratedChart` が描く前から持ち、後から描くときに使う
+- シークバー・見どころ・共通統計 (`#chart-stats`) の値はパネルに属さないので、どのパネルを選んでいても結果の表示と同時に決まる。ただし統計とイベントの絞り込みを見せるのは、それが効くグラフを選んでいるときだけ (`#chart-section[data-chart]` を CSS が見る。#1442)。統合グラフの表示設定 (イベントの絞り込み) とマーカーの時刻は `IntegratedChart` が描く前から持ち、後から描くときに使う
+- **タイムラインとマウス軌跡は、描いたときの寸法のまま伸び縮みする**ので、枠の幅が変わったら描き直す (`DeferredChartPanels.resized`。見えていなければ次に見えたとき。#1442)。帯の図は割合で置いてあるので描き直さない
 - 描いたかどうかは `.chart-panel[data-drawn-events]` (状態契約。[state-contract.md](state-contract.md)) に出す。happy-dom にはレイアウトが無いので、描画バッファの寸法は E2E (`verify-web-charts.spec.ts`) が見る
 - 速度の系列 (5 秒窓の文字/秒) は統合グラフとタイムラインで `charts/typingSpeedSeries.ts` を共有する (統合グラフは x を ms、タイムラインは time を秒で持つ)。入力 1 件ごとに数えられる時点の範囲を求めて足し合わせる O(N + S) で、旧実装 (毎秒すべてのイベントを走査) と全点が一致することを `charts/__tests__/typingSpeedSeries.test.ts` が旧計算を基準に固定する。打鍵と軌跡の点の `eventIndex` は `charts/eventIndexLookup.ts` の表で引く (`findIndex` と同じく重複は先頭、無ければ -1)
 
-## UI レイアウトの不変条件 (UI レビュー 2026-06-12)
+## UI レイアウトの不変条件 (UI レビュー 2026-06-12 / #1442)
 
-- **チャート/シークバーはステータスカード直後 (result-cards の前)** に置く。採点の主要ツールなので 9 枚のカードの下に埋めない (index.html の `#chart-section` 位置)。戻さないこと
+- **再生の操作と過程の図は、コードと同じ画面に見せる**: 1280×800 で、開いた直後にコード 8 行以上・再生の操作・帯の図・「確かめたこと」が、スクロールせずに入る。採点の主要な道具なので、カードの下に埋めない。E2E の `verify-web-workbench.spec.ts` が固定する
 - **途中の本文は再生 API (`@typedcode/verifier/replay`) がそのまま返す (#812)**: `TabController.renderCharts` が答案ごとに `openReplay(proofData, { allowPartial: true })` で開き、`SeekbarController` は位置ごとに `replay.at(index)` を出すだけで、適用の規則も途中の本文の控えも持たない (Node から使う外部の利用者と、同じ位置の本文が食い違わない)。`allowPartial` なのは、改ざんされた答案や対応していない版の答案も、読めるイベントがあれば再生を見せるため。**再現できていない位置は `#seekbar-replay-state` に必ず出す** (適用できないイベントより後・対応していない版・最後の位置の本文が再生の結果と違うとき)。この表示は再生の状態だけを言い、検証の結論は言わない (検証していない再生を「検証済み」に見せない)。テストは `charts/__tests__/SeekbarController.test.ts` と E2E の `verify-web-replay.spec.ts`
 - **シークバー初期化は content をガードにしない**: `TabController.renderCharts` は `proofData.content` の有無に関わらず `seekbarController.initialize` を呼ぶ。本文の無い答案では、最後の位置に再生の結果を出す。content ガードを戻すと本文の無い答案で再生/マーカーが死ぬ
 - **読込直後の自動オープン**: `VerificationController.handleComplete` が「アクティブタブが null なら最初に完了した proof を `openTabForFile`」する。ウェルカム画面のまま放置しない
-- **ステータスカードは縦 2 段**: 上段 `.result-status-row` (アイコン+タイトル+ミニゲージ)、下段 `#assurance-strip` (三層バッジ全幅)。横 1 列に詰めると三層チップとタイトルが重なって縦書き崩れする
+- **三層保証は縦に並べる**: 右のサイドバーは約 300px なので、`#assurance-strip` のチップを 1 行ずつにする。横に並べると、チップの文が縦書きのように折れる
 - **分析シグナルの文言は `summaryKey` 優先**: `AnalysisSignal.summaryKey` があれば verify 側で `t()` ローカライズ (shared は i18n を持たないため)。`summary` は英語フォールバック。analyzer に生英語を直書きしない
 - **打鍵動態は AnalysisReportCard に統合済み (ADR-0009)**: 旧 `TypingPatternCard` (human/uncertain/suspicious の判定スコアゲージ) は ADR-0023 の非判定方針と緊張するため廃止し、shared の `typingPatternAnalyzer` が `TypingPatternAnalyzer` の所見を `keystroke-content-consistency` 次元の **advisory signal** として `runAnalysis` に折り込む。判定ゲージは持ち込まず issue ベースの手掛かりのみ。**W5 ゲートで `review` には上げない** (critical も notice 止まり)。打鍵動態サンプルが乏しい proof では黙る (★6b 配慮)。verify 側に分析器を書かない原則どおりロジックは shared。

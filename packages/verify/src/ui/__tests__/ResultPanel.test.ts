@@ -133,6 +133,15 @@ describe('buildScreenshotVerificationHtml', () => {
     expect(buildScreenshotVerificationHtml(input)).toContain(`<span class="${colour}">`);
   });
 
+  it.each([
+    ['all matching', summary({ total: 2, verified: 2 })],
+    ['not listed in the manifest', summary({ chainOnly: 3 })],
+  ])('makes no claim about images that are %s when the proof was not evaluated (#1442)', (_label, input) => {
+    const html = buildScreenshotVerificationHtml(input, false);
+
+    expect(html).toBe(`<span class="muted">${t('assurance.notEvaluated')}</span>`);
+  });
+
   it('states that screenshots were not checked instead of hiding the row', () => {
     const html = buildScreenshotVerificationHtml(undefined);
 

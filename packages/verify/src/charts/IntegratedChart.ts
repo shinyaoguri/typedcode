@@ -70,6 +70,8 @@ export interface IntegratedChartOptions {
 export interface IntegratedChartDrawOptions {
   /** 記録開始時刻（Unix timestamp ms）- X軸を実時刻で表示するため */
   startTimestamp?: number;
+  /** 答案を検査したか (既定は true)。していなければ、画像を検証済みと出さない */
+  evaluated?: boolean;
 }
 
 // ============================================================================
@@ -83,6 +85,8 @@ export class IntegratedChart {
   private chart: Chart | null = null;
   private options: IntegratedChartOptions;
   private cache: IntegratedChartCache | null = null;
+  /** 表示中の答案を検査したか。`draw` で決まる */
+  private evaluated = true;
   private currentMarkerTimestamp: number | null = null;
   private eventVisibility: ChartEventVisibility = { ...DEFAULT_CHART_EVENT_VISIBILITY };
 
@@ -152,6 +156,8 @@ export class IntegratedChart {
     if (!events || events.length === 0) {
       return;
     }
+
+    this.evaluated = drawOptions?.evaluated ?? true;
 
     // データを準備
     this.cache = this.prepareData(events, screenshots, drawOptions?.startTimestamp ?? 0);
@@ -771,6 +777,8 @@ export class IntegratedChart {
 
       if (data.screenshot.missing) {
         return t('charts.tooltips.screenshotMissing', { type, time });
+      } else if (!this.evaluated) {
+        return t('charts.tooltips.screenshotNotChecked', { type, time });
       } else if (!data.screenshot.verified) {
         return t('charts.tooltips.screenshotTampered', { type, time });
       } else {

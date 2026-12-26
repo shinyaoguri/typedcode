@@ -105,6 +105,13 @@
             <p data-i18n-html="sidebar.emptyMessage">ファイルを読み込むと<br>ここに表示されます</p>
           </div>
         </div>
+        <!-- 節目の一覧 (TimelineSection.ts)。結果を出している間だけ -->
+        <section class="timeline" id="timeline" aria-labelledby="timeline-title" hidden>
+          <h3 class="timeline-title" id="timeline-title" data-i18n="timeline.title">タイムライン</h3>
+          <p class="side-note unchecked-note" data-i18n="layout.notChecked" hidden>確かめていない記録の値です</p>
+          <ul class="timeline-list" id="timeline-list"></ul>
+          <p class="timeline-empty" id="timeline-empty" data-i18n="timeline.empty" hidden>節目はありません</p>
+        </section>
       </nav>
 
       <!-- Resize Handle -->
@@ -115,6 +122,15 @@
         <!-- Tab Bar -->
         <div class="tabbar-container" id="tabbar-container" style="display: none;">
           <div class="tabbar" id="tabbar"></div>
+          <!-- 下のパネルと右のサイドバーの開閉 (結果を出している間だけ。#1442) -->
+          <div class="tabbar-actions" id="tabbar-actions" hidden>
+            <button type="button" class="tabbar-action" id="result-panel-toggle" aria-controls="result-panel" aria-expanded="true">
+              <svg class="layout-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M1.5 9.5h13" /><rect class="layout-icon-area" x="2" y="10" width="12" height="3" /></svg>
+            </button>
+            <button type="button" class="tabbar-action" id="result-side-toggle" aria-controls="result-side" aria-expanded="true">
+              <svg class="layout-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M10 2.5v11" /><rect class="layout-icon-area" x="10.5" y="3" width="3.5" height="10" /></svg>
+            </button>
+          </div>
         </div>
 
         <!-- Content Area -->
@@ -303,213 +319,383 @@
               </div>
             </div>
 
-            <!-- Result Content -->
+            <!-- Result Content: 中央のコード・下のパネル・右のサイドバー (#1442。枠の開閉は ui/WorkbenchLayout.ts) -->
             <div class="result-content" id="result-content" style="display: none;">
-              <!-- Left Panel -->
-              <div class="result-left-panel" id="result-left-panel">
-                <!-- Status Card -->
-                <div class="result-status-card" id="result-status-card">
-                  <div class="result-status-row">
-                    <div class="result-status-main">
-                      <div class="result-status-icon" id="result-status-icon">
-                        <i class="fas fa-spinner fa-spin"></i>
-                      </div>
-                      <div class="result-status-info">
-                        <h2 class="result-status-title" id="result-status-title" data-i18n="result.statusVerifying">検証中...</h2>
-                        <div class="result-status-time" id="result-status-time" hidden></div>
-                        <div class="result-status-filename" id="result-status-filename"></div>
-                      </div>
-                    </div>
-                  </div>
-                  <!-- 三層保証語彙 (ADR-0020): 整合性 × 時刻アンカー × 著述性(advisory)。全幅で下段に置く -->
-                  <div class="assurance-strip" id="assurance-strip" style="display: none;">
-                    <!-- Rendered by ResultPanel.renderAssurance -->
-                  </div>
+              <div class="result-main" id="result-main">
+                <!-- パンくず: 提出物 > ファイル名 (状態契約 data-filename は #result-status-card) -->
+                <div class="result-breadcrumbs" id="result-breadcrumbs">
+                  <span class="result-crumb" id="result-crumb-submission" hidden></span>
+                  <span class="result-crumb" id="result-status-filename"></span>
+                  <span class="result-readonly" data-i18n="plaintext.readOnly">読み取り専用</span>
                 </div>
 
-                <!-- Chart Section -->
-                <div class="chart-section" id="chart-section">
-                  <div class="chart-tabs">
-                    <button class="chart-tab active" data-active="true" data-tab="integrated" id="tab-integrated">
-                      <i class="fas fa-chart-line"></i> <span data-i18n="charts.integrated">統合チャート</span>
+                <!-- 再生の位置の時点のコード -->
+                <section class="result-code" data-i18n-aria="layout.code">
+                  <pre id="code-preview"><code></code></pre>
+                </section>
+
+                <!-- 下のパネル -->
+                <div class="result-resize-handle horizontal" id="result-panel-resize-handle"></div>
+                <section class="result-panel" id="result-panel" data-open="true" data-view="process" data-i18n-aria="layout.panel">
+                  <div class="panel-tabs" role="tablist" data-i18n-aria="layout.panel">
+                    <button type="button" class="panel-tab" role="tab" id="panel-tab-process" data-view="process" aria-controls="panel-view-process" aria-selected="true">
+                      <span data-i18n="layout.viewProcess">書いた過程</span>
                     </button>
-                    <button class="chart-tab" data-tab="timeline" id="tab-timeline">
-                      <i class="fas fa-keyboard"></i> <span data-i18n="charts.timeline">タイムライン</span>
+                    <button type="button" class="panel-tab" role="tab" id="panel-tab-operations" data-view="operations" aria-controls="panel-view-operations" aria-selected="false" tabindex="-1">
+                      <span data-i18n="operations.title">操作の記録</span>
                     </button>
-                    <button class="chart-tab" data-tab="mouse" id="tab-mouse">
-                      <i class="fas fa-mouse"></i> <span data-i18n="charts.mouseTrajectory">マウス軌跡</span>
+                    <button type="button" class="panel-tab" role="tab" id="panel-tab-evidence" data-view="evidence" aria-controls="panel-view-evidence" aria-selected="false" tabindex="-1">
+                      <span data-i18n="layout.viewEvidence">確かめた根拠</span>
                     </button>
-                    <!-- Event Filter -->
-                    <div class="chart-event-selector-container" id="chart-event-selector-container">
-                      <button class="chart-event-selector-btn" id="chart-event-selector-btn" data-i18n-title="charts.eventFilter">
-                        <i class="fas fa-filter"></i>
-                      </button>
-                      <div class="chart-event-selector-dropdown" id="chart-event-selector-dropdown"></div>
-                    </div>
-                  </div>
-                  <div class="chart-content">
-                    <div class="chart-panel active" data-active="true" id="panel-integrated">
-                      <div class="integrated-chart-container">
-                        <!-- tabindex: 点から開いたスクリーンショットを閉じたとき、フォーカスをここへ戻す (#1340。Tab では止まらない) -->
-                        <canvas id="integrated-chart" tabindex="-1"></canvas>
-                      </div>
-                    </div>
-                    <div class="chart-panel" id="panel-timeline">
-                      <div class="integrated-timeline">
-                        <canvas id="integrated-timeline-chart"></canvas>
-                      </div>
-                    </div>
-                    <div class="chart-panel" id="panel-mouse">
-                      <div class="mouse-trajectory">
-                        <canvas id="mouse-trajectory-chart"></canvas>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="chart-stats" id="chart-stats">
-                    <span><span data-i18n="charts.keys">キー</span>: <strong id="keydown-count">0</strong></span>
-                    <span><span data-i18n="charts.dwell">Dwell</span>: <strong id="avg-dwell-time">0ms</strong></span>
-                    <span><span data-i18n="charts.flight">Flight</span>: <strong id="avg-flight-time">0ms</strong></span>
-                    <span><span data-i18n="charts.mouse">マウス</span>: <strong id="mouse-event-count">0</strong></span>
-                  </div>
-                  <!-- Integrated Seekbar -->
-                  <div class="chart-seekbar" id="chart-seekbar" style="display: none;">
-                    <div class="seekbar-controls">
-                      <button class="seek-btn" id="seekbar-start" data-i18n-title="seekbar.start">
-                        <i class="fas fa-backward-fast"></i>
-                      </button>
-                      <button class="seek-btn" id="seekbar-prev" data-i18n-title="seekbar.prev">
-                        <i class="fas fa-backward-step"></i>
-                      </button>
-                      <button class="seek-btn seek-btn-play" id="seekbar-play" data-i18n-title="seekbar.play">
-                        <i class="fas fa-play" id="play-icon"></i>
-                      </button>
-                      <button class="seek-btn" id="seekbar-next" data-i18n-title="seekbar.next">
-                        <i class="fas fa-forward-step"></i>
-                      </button>
-                      <button class="seek-btn" id="seekbar-end" data-i18n-title="seekbar.end">
-                        <i class="fas fa-forward-fast"></i>
-                      </button>
-                      <button class="seek-btn seek-btn-speed" id="seekbar-speed" data-i18n-title="seekbar.speed">=</button>
-                    </div>
-                    <div class="seekbar-track-container">
-                      <div class="seek-track">
-                        <input type="range" class="seek-slider" id="seekbar-slider" data-i18n-aria="seekbar.position" min="0" max="100" value="100" step="1">
-                        <div class="seek-progress" id="seekbar-progress"></div>
-                        <div class="seek-markers" id="seekbar-markers"></div>
-                      </div>
-                    </div>
-                    <div class="seekbar-info">
-                      <span class="seek-time" id="seekbar-time">0:00</span>
-                      <span class="seek-count" id="seekbar-event-count">0/0</span>
-                    </div>
-                    <p class="seekbar-replay-state" id="seekbar-replay-state" data-state="exact" hidden></p>
-                  </div>
-                </div>
-
-                <!-- Verification Cards -->
-                <div class="result-cards" id="result-cards">
-                  <!-- Process Summary Card (Phase 8 W3) -->
-                  <div class="result-card" id="card-process-summary" style="display: none;">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon success" id="process-summary-icon">
-                          <i class="fas fa-route"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="process.title">プロセス要約</span>
-                      </div>
-                      <span class="result-card-badge pending" id="process-summary-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="process-summary-content">
-                      <!-- Rendered by ProcessSummaryCard.ts -->
-                    </div>
+                    <button type="button" class="panel-tab" role="tab" id="panel-tab-screens" data-view="screens" aria-controls="panel-view-screens" aria-selected="false" tabindex="-1">
+                      <span data-i18n="layout.viewScreens">画面の記録</span>
+                      <span class="panel-tab-count" id="screen-records-count" hidden></span>
+                    </button>
                   </div>
 
-                  <!-- Recorded Operations Card (typing-proof@2 で増えた記録。#1145) -->
-                  <div class="result-card" id="card-recorded-operations" style="display: none;">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="recorded-operations-icon">
-                          <i class="fas fa-clipboard-list"></i>
+                  <!-- 書いた過程: 再生と、その下のグラフ -->
+                  <div class="panel-view" role="tabpanel" id="panel-view-process" data-view="process" aria-labelledby="panel-tab-process">
+                    <div class="chart-section" id="chart-section" data-chart="lanes">
+                      <!-- Integrated Seekbar -->
+                      <div class="chart-seekbar" id="chart-seekbar" style="display: none;">
+                        <div class="seekbar-controls">
+                          <button class="seek-btn" id="seekbar-start" data-i18n-title="seekbar.start">
+                            <i class="fas fa-backward-fast"></i>
+                          </button>
+                          <button class="seek-btn" id="seekbar-prev" data-i18n-title="seekbar.prev">
+                            <i class="fas fa-backward-step"></i>
+                          </button>
+                          <button class="seek-btn seek-btn-play" id="seekbar-play" data-i18n-title="seekbar.play">
+                            <i class="fas fa-play" id="play-icon"></i>
+                          </button>
+                          <button class="seek-btn" id="seekbar-next" data-i18n-title="seekbar.next">
+                            <i class="fas fa-forward-step"></i>
+                          </button>
+                          <button class="seek-btn" id="seekbar-end" data-i18n-title="seekbar.end">
+                            <i class="fas fa-forward-fast"></i>
+                          </button>
+                          <button class="seek-btn seek-btn-speed" id="seekbar-speed" data-i18n-title="seekbar.speed">=</button>
                         </div>
-                        <span class="result-card-title" data-i18n="operations.title">操作の記録</span>
+                        <div class="seekbar-track-container">
+                          <div class="seek-track">
+                            <input type="range" class="seek-slider" id="seekbar-slider" data-i18n-aria="seekbar.position" min="0" max="100" value="100" step="1">
+                            <div class="seek-progress" id="seekbar-progress"></div>
+                            <div class="seek-markers" id="seekbar-markers"></div>
+                          </div>
+                        </div>
+                        <div class="seekbar-info">
+                          <span class="seek-time" id="seekbar-time">0:00</span>
+                          <span class="seek-count" id="seekbar-event-count">0/0</span>
+                        </div>
+                        <p class="seekbar-replay-state" id="seekbar-replay-state" data-state="exact" hidden></p>
                       </div>
-                      <span class="result-card-badge pending" id="recorded-operations-badge">-</span>
+                      <div class="chart-tabs">
+                        <button class="chart-tab active" data-active="true" data-tab="lanes" id="tab-lanes">
+                          <span data-i18n="lanes.title">書いた字と消した字</span>
+                        </button>
+                        <button class="chart-tab" data-tab="integrated" id="tab-integrated">
+                          <span data-i18n="charts.integrated">統合チャート</span>
+                        </button>
+                        <button class="chart-tab" data-tab="timeline" id="tab-timeline">
+                          <span data-i18n="charts.timeline">タイムライン</span>
+                        </button>
+                        <button class="chart-tab" data-tab="mouse" id="tab-mouse">
+                          <span data-i18n="charts.mouseTrajectory">マウス軌跡</span>
+                        </button>
+                        <!-- Event Filter -->
+                        <div class="chart-event-selector-container" id="chart-event-selector-container">
+                          <button class="chart-event-selector-btn" id="chart-event-selector-btn" data-i18n-title="charts.eventFilter">
+                            <i class="fas fa-filter"></i>
+                          </button>
+                          <div class="chart-event-selector-dropdown" id="chart-event-selector-dropdown"></div>
+                        </div>
+                        <div class="chart-stats" id="chart-stats">
+                          <span><span data-i18n="charts.keys">キー</span>: <strong id="keydown-count">0</strong></span>
+                          <span><span data-i18n="charts.dwell">Dwell</span>: <strong id="avg-dwell-time">0ms</strong></span>
+                          <span><span data-i18n="charts.flight">Flight</span>: <strong id="avg-flight-time">0ms</strong></span>
+                          <span><span data-i18n="charts.mouse">マウス</span>: <strong id="mouse-event-count">0</strong></span>
+                        </div>
+                      </div>
+                      <div class="chart-content" id="chart-content">
+                        <div class="chart-panel active" data-active="true" id="panel-lanes">
+                          <!-- Rendered by charts/ProcessLanesView.ts -->
+                          <div class="process-lanes" id="process-lanes"></div>
+                        </div>
+                        <div class="chart-panel" id="panel-integrated">
+                          <div class="integrated-chart-container">
+                            <!-- tabindex: 点から開いたスクリーンショットを閉じたとき、フォーカスをここへ戻す (#1340。Tab では止まらない) -->
+                            <canvas id="integrated-chart" tabindex="-1"></canvas>
+                          </div>
+                        </div>
+                        <div class="chart-panel" id="panel-timeline">
+                          <div class="integrated-timeline">
+                            <canvas id="integrated-timeline-chart"></canvas>
+                          </div>
+                        </div>
+                        <div class="chart-panel" id="panel-mouse">
+                          <div class="mouse-trajectory">
+                            <canvas id="mouse-trajectory-chart"></canvas>
+                          </div>
+                          <p class="panel-note" id="mouse-none" data-i18n="charts.mouseNone" hidden>マウスの記録はありません</p>
+                        </div>
+                      </div>
                     </div>
-                    <div class="result-card-content" id="recorded-operations-content">
-                      <!-- Rendered by RecordedOperationsCard.ts -->
+                    <p class="panel-note" id="process-unreadable" data-i18n="layout.processUnreadable" hidden>再生できる記録がありません</p>
+                  </div>
+
+                  <!-- 操作の記録 -->
+                  <div class="panel-view" role="tabpanel" id="panel-view-operations" data-view="operations" aria-labelledby="panel-tab-operations" hidden>
+                    <!-- Recorded Operations Card (typing-proof@2 で増えた記録。#1145) -->
+                    <div class="result-card expanded" id="card-recorded-operations" style="display: none;">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="recorded-operations-icon">
+                            <i class="fas fa-clipboard-list"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="operations.title">操作の記録</span>
+                        </span>
+                        <span class="result-card-badge pending" id="recorded-operations-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="recorded-operations-content">
+                        <!-- Rendered by RecordedOperationsCard.ts -->
+                      </div>
+                    </div>
+                    <p class="panel-note" id="operations-none" data-i18n="layout.operationsNone" hidden>表示できる操作の記録がありません</p>
+                  </div>
+
+                  <!-- 確かめた根拠 -->
+                  <div class="panel-view" role="tabpanel" id="panel-view-evidence" data-view="evidence" aria-labelledby="panel-tab-evidence" hidden>
+                    <!-- Hash Chain Card -->
+                    <div class="result-card" id="card-chain">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="chain-icon">
+                            <i class="fas fa-link"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="result.hashChain">ハッシュチェーン</span>
+                        </span>
+                        <span class="result-card-badge pending" id="chain-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="chain-content">
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.verificationMethod">検証方式</span>
+                          <span class="result-row-value" id="chain-method">-</span>
+                        </div>
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.eventCount">イベント数</span>
+                          <span class="result-row-value" id="chain-events">-</span>
+                        </div>
+                        <!-- Chain Error Details (shown only when verification fails) -->
+                        <div class="chain-error-details" id="chain-error-details" style="display: none;">
+                          <div class="chain-error-header">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <span data-i18n="chain.errorDetails.header">エラー詳細</span>
+                          </div>
+                          <div class="chain-error-content">
+                            <div class="chain-error-row">
+                              <span class="chain-error-label" data-i18n="chain.errorDetails.position">エラー位置</span>
+                              <span class="chain-error-value" id="chain-error-position">-</span>
+                            </div>
+                            <div class="chain-error-row">
+                              <span class="chain-error-label" data-i18n="chain.errorDetails.type">エラー種別</span>
+                              <span class="chain-error-value" id="chain-error-type">-</span>
+                            </div>
+                            <div class="chain-error-row chain-error-message-row">
+                              <span class="chain-error-label" data-i18n="chain.errorDetails.message">メッセージ</span>
+                              <span class="chain-error-value chain-error-message" id="chain-error-message">-</span>
+                            </div>
+                            <div class="chain-error-row" id="chain-error-expected-row" style="display: none;">
+                              <span class="chain-error-label" data-i18n="chain.errorDetails.expectedHash">期待値</span>
+                              <span class="chain-error-value chain-error-hash" id="chain-error-expected">-</span>
+                            </div>
+                            <div class="chain-error-row" id="chain-error-computed-row" style="display: none;">
+                              <span class="chain-error-label" data-i18n="chain.errorDetails.computedHash">計算値</span>
+                              <span class="chain-error-value chain-error-hash" id="chain-error-computed">-</span>
+                            </div>
+                            <div class="chain-error-row" id="chain-error-timestamp-row" style="display: none;">
+                              <span class="chain-error-label" data-i18n="chain.errorDetails.timestampDetail">タイムスタンプ</span>
+                              <span class="chain-error-value" id="chain-error-timestamp">-</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- PoSW Card -->
+                    <div class="result-card" id="card-posw">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="posw-icon">
+                            <i class="fas fa-clock"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="result.posw">PoSW</span>
+                        </span>
+                        <span class="result-card-badge pending" id="posw-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="posw-content">
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.iterations">反復回数 (仕様の値)</span>
+                          <span class="result-row-value" id="posw-iterations">-</span>
+                        </div>
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.totalTime">合計時間</span>
+                          <span class="result-row-value" id="posw-total-time">-</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Temporal Anchoring Card (Signed checkpoints) -->
+                    <div class="result-card" id="card-anchoring">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="anchoring-icon">
+                            <i class="fas fa-anchor"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="result.anchoring">時刻アンカー</span>
+                        </span>
+                        <span class="result-card-badge pending" id="anchoring-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="anchoring-content">
+                        <div class="result-row" id="anchoring-status-row">
+                          <span class="result-row-label" data-i18n="result.anchoringStatus">状態</span>
+                          <span class="result-row-value" id="anchoring-status">-</span>
+                        </div>
+                        <div class="result-row" id="anchoring-coverage-row">
+                          <span class="result-row-label" data-i18n="result.anchoringCoverage">カバレッジ</span>
+                          <span class="result-row-value" id="anchoring-coverage">-</span>
+                        </div>
+                        <div class="result-row" id="anchoring-temporal-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.anchoringTemporal">イベント時刻の先行</span>
+                          <span class="result-row-value" id="anchoring-temporal">-</span>
+                        </div>
+                        <div class="result-row" id="anchoring-warning-row" style="display: none;">
+                          <span class="result-row-value text-warning" id="anchoring-warning">-</span>
+                        </div>
+                        <div class="result-row" id="anchoring-reason-row" style="display: none;">
+                          <span class="result-row-value text-danger" id="anchoring-reason">-</span>
+                        </div>
+                        <!-- 署名を受け取った記録から読める時刻の範囲 (#1147。中身は CheckpointReceiptsSection.ts) -->
+                        <div class="checkpoint-receipts" id="checkpoint-receipts" style="display: none;"></div>
+                        <details class="anchoring-details" id="anchoring-details" style="display: none;">
+                          <summary class="anchoring-details-summary">
+                            <i class="fas fa-chevron-right anchoring-details-chevron"></i>
+                            <span data-i18n="result.anchoringDetailsToggle">検証の根拠を表示</span>
+                          </summary>
+                          <div class="anchoring-details-content" id="anchoring-details-content"></div>
+                        </details>
+                      </div>
+                    </div>
+
+                    <!-- Exam binding Card (ADR-0006) -->
+                    <div class="result-card" id="card-exam-binding" style="display: none;">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="exam-icon">
+                            <i class="fas fa-file-shield"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="result.examBinding">試験束縛</span>
+                        </span>
+                        <span class="result-card-badge pending" id="exam-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="exam-content">
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.examProblem">問題</span>
+                          <span class="result-row-value" id="exam-problem">-</span>
+                        </div>
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.examRootBinding">root 束縛</span>
+                          <span class="result-row-value" id="exam-root">-</span>
+                        </div>
+                        <div class="result-row" id="exam-signature-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.examSignature">パッケージ署名</span>
+                          <span class="result-row-value" id="exam-signature">-</span>
+                        </div>
+                        <div class="result-row" id="exam-packagehash-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.examPackageHash">パッケージハッシュ</span>
+                          <span class="result-row-value" id="exam-packagehash">-</span>
+                        </div>
+                        <div class="result-row" id="exam-contenthash-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.examContentHash">問題内容ハッシュ</span>
+                          <span class="result-row-value" id="exam-contenthash">-</span>
+                        </div>
+                        <div class="result-row" id="exam-starter-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.examStarter">スターターコード</span>
+                          <span class="result-row-value" id="exam-starter">-</span>
+                        </div>
+                        <div class="result-row" id="exam-language-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.examLanguage">許可言語 (提出時の申告値)</span>
+                          <span class="result-row-value" id="exam-language">-</span>
+                        </div>
+                        <div class="result-row" id="exam-seb-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.examSeb">SEB の記録 (Config Key との照合)</span>
+                          <span class="result-row-value" id="exam-seb">-</span>
+                        </div>
+                        <!-- 入力条件の照合 (#1324。中身は inputConditionsRows.ts) -->
+                        <div id="exam-input-conditions" style="display: none;"></div>
+                        <div class="result-row" id="exam-timebox-row" style="display: none;">
+                          <span class="result-row-label" data-i18n="result.examTimeBox">提出期間</span>
+                          <span class="result-row-value" id="exam-timebox">-</span>
+                        </div>
+                        <div class="result-row" id="exam-reason-row" style="display: none;">
+                          <span class="result-row-value text-danger" id="exam-reason">-</span>
+                        </div>
+                        <div class="result-row" id="exam-note-row" style="display: none;">
+                          <span class="result-row-value text-muted" data-i18n="result.examPackageNote">問題パッケージ未提供 — 署名/内容の検証はスキップされています。</span>
+                        </div>
+                        <div class="result-row">
+                          <button class="package-load-btn" id="exam-load-btn" data-i18n="result.examLoadPackage">問題パッケージ (.tcexam) を読み込む</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- 授業の配布物との照合 (ADR-0715 / #1258, advisory。中身は ClassMaterialsCard.ts) -->
+                    <div class="result-card" id="card-class-materials" style="display: none;">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="class-materials-icon">
+                            <i class="fas fa-paperclip"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="classMaterials.title">授業の配布物との照合 (参考)</span>
+                        </span>
+                        <span class="result-card-badge pending" id="class-materials-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="class-materials-content">
+                        <div id="class-materials-body"></div>
+                        <div class="result-row" id="class-materials-load-row">
+                          <button class="package-load-btn" id="class-materials-load-btn" data-i18n="classMaterials.load">配布物 (.tcclass) を読み込む</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Spec Card (新仕様の proof のときだけ表示。仕様の識別子と言語の切り替えの履歴。#934) -->
+                    <div class="result-card" id="card-spec" style="display: none;">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="spec-icon">
+                            <i class="fas fa-language"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="result.specTitle">仕様と言語の履歴</span>
+                        </span>
+                        <span class="result-card-badge pending" id="spec-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="spec-content">
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.specId">仕様の識別子</span>
+                          <span class="result-row-value" id="spec-id">-</span>
+                        </div>
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.specLanguageHistory">言語の切り替えの履歴</span>
+                          <span class="result-row-value" id="spec-language-history">-</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  <!-- Spec Card (新仕様の proof のときだけ表示。仕様の識別子と言語の切り替えの履歴。#934) -->
-                  <div class="result-card" id="card-spec" style="display: none;">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="spec-icon">
-                          <i class="fas fa-language"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="result.specTitle">仕様と言語の履歴</span>
-                      </div>
-                      <span class="result-card-badge pending" id="spec-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="spec-content">
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.specId">仕様の識別子</span>
-                        <span class="result-row-value" id="spec-id">-</span>
-                      </div>
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.specLanguageHistory">言語の切り替えの履歴</span>
-                        <span class="result-row-value" id="spec-language-history">-</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Typing Card -->
-                  <div class="result-card" id="card-typing">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="typing-icon">
-                          <i class="fas fa-keyboard"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="result.typing">タイピング</span>
-                      </div>
-                      <span class="result-card-badge pending" id="typing-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="typing-content">
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.pasteCount">外部ペースト</span>
-                        <span class="result-row-value" id="paste-count">-</span>
-                      </div>
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.internalPasteCount">内部ペースト</span>
-                        <span class="result-row-value" id="internal-paste-count">-</span>
-                      </div>
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.externalInput">外部入力</span>
-                        <span class="result-row-value" id="external-input">-</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Hash Chain Card -->
-                  <div class="result-card" id="card-chain">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="chain-icon">
-                          <i class="fas fa-link"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="result.hashChain">ハッシュチェーン</span>
-                      </div>
-                      <span class="result-card-badge pending" id="chain-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="chain-content">
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.verificationMethod">検証方式</span>
-                        <span class="result-row-value" id="chain-method">-</span>
-                      </div>
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.eventCount">イベント数</span>
-                        <span class="result-row-value" id="chain-events">-</span>
-                      </div>
+                  <!-- 画面の記録 -->
+                  <div class="panel-view" role="tabpanel" id="panel-view-screens" data-view="screens" aria-labelledby="panel-tab-screens" hidden>
+                    <!-- Rendered by ScreenRecords.ts -->
+                    <div class="screen-records" id="screen-records"></div>
+                    <div class="screen-records-rows">
                       <div class="result-row" id="screenshot-verification-row" style="display: none;">
                         <span class="result-row-label" data-i18n="result.screenshotVerification">スクリーンショット</span>
                         <span class="result-row-value" id="screenshot-verification">-</span>
@@ -522,233 +708,120 @@
                         <span class="result-row-label" data-i18n="result.monitoringObservation">離脱と撮影</span>
                         <span class="result-row-value" id="monitoring-observation">-</span>
                       </div>
-                      <!-- Chain Error Details (shown only when verification fails) -->
-                      <div class="chain-error-details" id="chain-error-details" style="display: none;">
-                        <div class="chain-error-header">
-                          <i class="fas fa-exclamation-triangle"></i>
-                          <span data-i18n="chain.errorDetails.header">エラー詳細</span>
-                        </div>
-                        <div class="chain-error-content">
-                          <div class="chain-error-row">
-                            <span class="chain-error-label" data-i18n="chain.errorDetails.position">エラー位置</span>
-                            <span class="chain-error-value" id="chain-error-position">-</span>
-                          </div>
-                          <div class="chain-error-row">
-                            <span class="chain-error-label" data-i18n="chain.errorDetails.type">エラー種別</span>
-                            <span class="chain-error-value" id="chain-error-type">-</span>
-                          </div>
-                          <div class="chain-error-row chain-error-message-row">
-                            <span class="chain-error-label" data-i18n="chain.errorDetails.message">メッセージ</span>
-                            <span class="chain-error-value chain-error-message" id="chain-error-message">-</span>
-                          </div>
-                          <div class="chain-error-row" id="chain-error-expected-row" style="display: none;">
-                            <span class="chain-error-label" data-i18n="chain.errorDetails.expectedHash">期待値</span>
-                            <span class="chain-error-value chain-error-hash" id="chain-error-expected">-</span>
-                          </div>
-                          <div class="chain-error-row" id="chain-error-computed-row" style="display: none;">
-                            <span class="chain-error-label" data-i18n="chain.errorDetails.computedHash">計算値</span>
-                            <span class="chain-error-value chain-error-hash" id="chain-error-computed">-</span>
-                          </div>
-                          <div class="chain-error-row" id="chain-error-timestamp-row" style="display: none;">
-                            <span class="chain-error-label" data-i18n="chain.errorDetails.timestampDetail">タイムスタンプ</span>
-                            <span class="chain-error-value" id="chain-error-timestamp">-</span>
-                          </div>
-                        </div>
-                      </div>
                     </div>
                   </div>
-
-                  <!-- PoSW Card -->
-                  <div class="result-card" id="card-posw">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="posw-icon">
-                          <i class="fas fa-clock"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="result.posw">PoSW</span>
-                      </div>
-                      <span class="result-card-badge pending" id="posw-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="posw-content">
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.iterations">反復回数 (仕様の値)</span>
-                        <span class="result-row-value" id="posw-iterations">-</span>
-                      </div>
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.totalTime">合計時間</span>
-                        <span class="result-row-value" id="posw-total-time">-</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Temporal Anchoring Card (Signed checkpoints) -->
-                  <div class="result-card" id="card-anchoring">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="anchoring-icon">
-                          <i class="fas fa-anchor"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="result.anchoring">時刻アンカー</span>
-                      </div>
-                      <span class="result-card-badge pending" id="anchoring-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="anchoring-content">
-                      <div class="result-row" id="anchoring-status-row">
-                        <span class="result-row-label" data-i18n="result.anchoringStatus">状態</span>
-                        <span class="result-row-value" id="anchoring-status">-</span>
-                      </div>
-                      <div class="result-row" id="anchoring-coverage-row">
-                        <span class="result-row-label" data-i18n="result.anchoringCoverage">カバレッジ</span>
-                        <span class="result-row-value" id="anchoring-coverage">-</span>
-                      </div>
-                      <div class="result-row" id="anchoring-temporal-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.anchoringTemporal">イベント時刻の先行</span>
-                        <span class="result-row-value" id="anchoring-temporal">-</span>
-                      </div>
-                      <div class="result-row" id="anchoring-warning-row" style="display: none;">
-                        <span class="result-row-value text-warning" id="anchoring-warning">-</span>
-                      </div>
-                      <div class="result-row" id="anchoring-reason-row" style="display: none;">
-                        <span class="result-row-value text-danger" id="anchoring-reason">-</span>
-                      </div>
-                      <!-- 署名を受け取った記録から読める時刻の範囲 (#1147。中身は CheckpointReceiptsSection.ts) -->
-                      <div class="checkpoint-receipts" id="checkpoint-receipts" style="display: none;"></div>
-                      <details class="anchoring-details" id="anchoring-details" style="display: none;">
-                        <summary class="anchoring-details-summary">
-                          <i class="fas fa-chevron-right anchoring-details-chevron"></i>
-                          <span data-i18n="result.anchoringDetailsToggle">検証の根拠を表示</span>
-                        </summary>
-                        <div class="anchoring-details-content" id="anchoring-details-content"></div>
-                      </details>
-                    </div>
-                  </div>
-
-                  <!-- Exam binding Card (ADR-0006) -->
-                  <div class="result-card" id="card-exam-binding" style="display: none;">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="exam-icon">
-                          <i class="fas fa-file-shield"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="result.examBinding">試験束縛</span>
-                      </div>
-                      <span class="result-card-badge pending" id="exam-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="exam-content">
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.examProblem">問題</span>
-                        <span class="result-row-value" id="exam-problem">-</span>
-                      </div>
-                      <div class="result-row">
-                        <span class="result-row-label" data-i18n="result.examRootBinding">root 束縛</span>
-                        <span class="result-row-value" id="exam-root">-</span>
-                      </div>
-                      <div class="result-row" id="exam-signature-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.examSignature">パッケージ署名</span>
-                        <span class="result-row-value" id="exam-signature">-</span>
-                      </div>
-                      <div class="result-row" id="exam-packagehash-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.examPackageHash">パッケージハッシュ</span>
-                        <span class="result-row-value" id="exam-packagehash">-</span>
-                      </div>
-                      <div class="result-row" id="exam-contenthash-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.examContentHash">問題内容ハッシュ</span>
-                        <span class="result-row-value" id="exam-contenthash">-</span>
-                      </div>
-                      <div class="result-row" id="exam-starter-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.examStarter">スターターコード</span>
-                        <span class="result-row-value" id="exam-starter">-</span>
-                      </div>
-                      <div class="result-row" id="exam-language-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.examLanguage">許可言語 (提出時の申告値)</span>
-                        <span class="result-row-value" id="exam-language">-</span>
-                      </div>
-                      <div class="result-row" id="exam-seb-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.examSeb">SEB の記録 (Config Key との照合)</span>
-                        <span class="result-row-value" id="exam-seb">-</span>
-                      </div>
-                      <!-- 入力条件の照合 (#1324。中身は inputConditionsRows.ts) -->
-                      <div id="exam-input-conditions" style="display: none;"></div>
-                      <div class="result-row" id="exam-timebox-row" style="display: none;">
-                        <span class="result-row-label" data-i18n="result.examTimeBox">提出期間</span>
-                        <span class="result-row-value" id="exam-timebox">-</span>
-                      </div>
-                      <div class="result-row" id="exam-reason-row" style="display: none;">
-                        <span class="result-row-value text-danger" id="exam-reason">-</span>
-                      </div>
-                      <div class="result-row" id="exam-note-row" style="display: none;">
-                        <span class="result-row-value text-muted" data-i18n="result.examPackageNote">問題パッケージ未提供 — 署名/内容の検証はスキップされています。</span>
-                      </div>
-                      <div class="result-row">
-                        <button class="package-load-btn" id="exam-load-btn" data-i18n="result.examLoadPackage">問題パッケージ (.tcexam) を読み込む</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- 授業の教材の照合 (ADR-0715 / #1258, advisory。中身は ClassMaterialsCard.ts) -->
-                  <div class="result-card" id="card-class-materials" style="display: none;">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="class-materials-icon">
-                          <i class="fas fa-paperclip"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="classMaterials.title">授業の配布物との照合 (参考)</span>
-                      </div>
-                      <span class="result-card-badge pending" id="class-materials-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="class-materials-content">
-                      <div id="class-materials-body"></div>
-                      <div class="result-row" id="class-materials-load-row">
-                        <button class="package-load-btn" id="class-materials-load-btn" data-i18n="classMaterials.load">配布物 (.tcclass) を読み込む</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- 打鍵動態 (旧 Typing Pattern Card) は typing-pattern アナライザ経由で
-                       下の Analysis Layer Card (ADR-0009) に統合済み。 -->
-
-                  <!-- Analysis Layer Card (ADR-0009, advisory) -->
-                  <div class="result-card" id="card-analysis" style="display: none;">
-                    <div class="result-card-header">
-                      <div class="result-card-header-left">
-                        <div class="result-card-icon pending" id="analysis-icon">
-                          <i class="fas fa-magnifying-glass-chart"></i>
-                        </div>
-                        <span class="result-card-title" data-i18n="result.analysis">プロセス分析</span>
-                      </div>
-                      <span class="result-card-badge pending" id="analysis-badge">-</span>
-                    </div>
-                    <div class="result-card-content" id="analysis-content">
-                      <!-- Rendered by AnalysisReportCard.ts -->
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Stats -->
-                <div class="result-stats" id="result-stats">
-                  <div class="result-stat">
-                    <span class="result-stat-value" id="stat-events">-</span>
-                    <span class="result-stat-label">Events</span>
-                  </div>
-                  <div class="result-stat">
-                    <span class="result-stat-value" id="stat-time">-</span>
-                    <span class="result-stat-label">Time</span>
-                  </div>
-                  <div class="result-stat">
-                    <span class="result-stat-value" id="stat-speed">-</span>
-                    <span class="result-stat-label">Speed</span>
-                  </div>
-                </div>
-
+                </section>
               </div>
 
-              <!-- Result Panel Resize Handle -->
+              <!-- 右のサイドバー -->
               <div class="result-resize-handle" id="result-resize-handle"></div>
+              <aside class="result-side" id="result-side" data-open="true" data-i18n-aria="layout.side">
+                <section class="side-section" id="result-side-checked" aria-labelledby="result-side-checked-title">
+                  <h2 class="side-section-title" id="result-side-checked-title" data-i18n="layout.checked">確かめたこと</h2>
+                  <div class="result-status-card" id="result-status-card">
+                    <div class="result-status-row">
+                      <div class="result-status-icon" id="result-status-icon">
+                        <i class="fas fa-spinner fa-spin"></i>
+                      </div>
+                      <div class="result-status-info">
+                        <h3 class="result-status-title" id="result-status-title">検証中...</h3>
+                        <div class="result-status-time" id="result-status-time" hidden></div>
+                      </div>
+                    </div>
+                    <!-- 三層保証語彙 (ADR-0020): 整合性 × 時刻アンカー × 著述性(advisory) -->
+                    <div class="assurance-strip" id="assurance-strip" style="display: none;">
+                      <!-- Rendered by ResultPanel.renderAssurance -->
+                    </div>
+                  </div>
+                  <!-- 指摘の一覧 (#trust-issues-list) は ResultPanel がここに足す -->
+                  <button type="button" class="side-link" id="show-evidence-btn" data-i18n="layout.showEvidence">根拠を見る</button>
+                </section>
 
-              <!-- Right Panel - Code Preview -->
-              <div class="result-right-panel" id="result-right-panel">
-                <pre id="code-preview"><code></code></pre>
-              </div>
+                <!-- 参考。成功・警告・危険の色を使わない (styles/components/_result-side.css) -->
+                <section class="side-section" id="result-side-writing" aria-labelledby="result-side-writing-title">
+                  <h2 class="side-section-title" id="result-side-writing-title" data-i18n="layout.writing">書き方（参考）</h2>
+                  <p class="side-note" data-i18n="layout.writingNote">書き進め方の記録です。良し悪しの判定ではありません。</p>
+                  <p class="side-note unchecked-note" data-i18n="layout.notChecked" hidden>確かめていない記録の値です</p>
+                  <!-- Stats -->
+                  <div class="result-stats" id="result-stats">
+                    <div class="result-stat">
+                      <span class="result-stat-value" id="stat-events">-</span>
+                      <span class="result-stat-label" data-i18n="result.statEvents">イベント</span>
+                    </div>
+                    <div class="result-stat">
+                      <span class="result-stat-value" id="stat-time">-</span>
+                      <span class="result-stat-label" data-i18n="result.statTime">時間</span>
+                    </div>
+                    <div class="result-stat">
+                      <span class="result-stat-value" id="stat-speed">-</span>
+                      <span class="result-stat-label" data-i18n="result.statSpeed">速さ</span>
+                    </div>
+                  </div>
+                  <div class="result-cards" id="result-cards">
+                    <!-- Typing Card -->
+                    <div class="result-card expanded" id="card-typing">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="typing-icon">
+                            <i class="fas fa-keyboard"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="result.typing">タイピング</span>
+                        </span>
+                        <span class="result-card-badge pending" id="typing-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="typing-content">
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.pasteCount">外部ペースト</span>
+                          <span class="result-row-value" id="paste-count">-</span>
+                        </div>
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.internalPasteCount">内部ペースト</span>
+                          <span class="result-row-value" id="internal-paste-count">-</span>
+                        </div>
+                        <div class="result-row">
+                          <span class="result-row-label" data-i18n="result.externalInput">外部入力</span>
+                          <span class="result-row-value" id="external-input">-</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Process Summary Card (Phase 8 W3) -->
+                    <div class="result-card expanded" id="card-process-summary" style="display: none;">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="process-summary-icon">
+                            <i class="fas fa-route"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="process.title">プロセス要約</span>
+                        </span>
+                        <span class="result-card-badge pending" id="process-summary-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="process-summary-content">
+                        <!-- Rendered by ProcessSummaryCard.ts -->
+                      </div>
+                    </div>
+
+                    <!-- 打鍵動態 (旧 Typing Pattern Card) は typing-pattern アナライザ経由で
+                         下の Analysis Layer Card (ADR-0009) に統合済み。 -->
+
+                    <!-- Analysis Layer Card (ADR-0009, advisory) -->
+                    <div class="result-card" id="card-analysis" style="display: none;">
+                      <button type="button" class="result-card-header">
+                        <span class="result-card-header-left">
+                          <span class="result-card-icon pending" id="analysis-icon">
+                            <i class="fas fa-magnifying-glass-chart"></i>
+                          </span>
+                          <span class="result-card-title" data-i18n="result.analysis">プロセス分析</span>
+                        </span>
+                        <span class="result-card-badge pending" id="analysis-badge">-</span>
+                      </button>
+                      <div class="result-card-content" id="analysis-content">
+                        <!-- Rendered by AnalysisReportCard.ts -->
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </aside>
             </div>
           </div>
         </div>

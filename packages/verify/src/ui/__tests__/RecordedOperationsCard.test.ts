@@ -76,7 +76,8 @@ const replaced = (overrides: Partial<RecordedReplacement> = {}): RecordedReplace
 });
 
 const card = (): HTMLElement => document.getElementById('card-recorded-operations')!;
-const badge = (): string => document.getElementById('recorded-operations-badge')!.textContent;
+const badgeElement = (): HTMLElement => document.getElementById('recorded-operations-badge')!;
+const badge = (): string => badgeElement().textContent;
 const content = (): HTMLElement => document.getElementById('recorded-operations-content')!;
 const items = (): HTMLElement[] => [...content().querySelectorAll<HTMLElement>('.recorded-operation')];
 const text = (element: HTMLElement): string => element.textContent.replace(/\s+/g, ' ').trim();
@@ -167,6 +168,8 @@ describe('the recorded operations card (#1145)', () => {
       truncated: 'false',
     });
     expect(badge()).toBe('9 件');
+    // 件数は記録の量で、検査に通ったことではない
+    expect(badgeElement().className).toBe('result-card-badge pending');
   });
 
   it('asks the seek bar to jump to the event of a replacement', () => {

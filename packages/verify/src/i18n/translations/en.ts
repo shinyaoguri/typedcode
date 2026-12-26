@@ -105,6 +105,9 @@ export const en: VerifyTranslationKeys = {
     screenshotsMissingAndTampered: '✗ ${missing} missing, ${tampered} not matching the record',
     imageLoadFailed: 'Failed to load image',
     sourceMismatchBanner: 'Source file does not match proof content',
+    statEvents: 'Events',
+    statTime: 'Time',
+    statSpeed: 'Speed',
     typing: 'Typing',
     pasteCount: 'External Paste',
     internalPasteCount: 'Internal Paste',
@@ -298,6 +301,7 @@ export const en: VerifyTranslationKeys = {
     integrated: 'Integrated Chart',
     timeline: 'Timeline',
     mouseTrajectory: 'Mouse Trajectory',
+    mouseNone: 'There is no mouse record',
     keys: 'Keys',
     dwell: 'Dwell',
     flight: 'Flight',
@@ -322,6 +326,7 @@ export const en: VerifyTranslationKeys = {
       screenshotMissing: '❌ ${type} - ${time} [image missing]',
       screenshotTampered: '⚠️ ${type} - ${time} [does not match the record]',
       screenshotVerified: '📷 ${type} - ${time} [verified]',
+      screenshotNotChecked: '📷 ${type} - ${time} [not checked]',
       humanAttestation: '⭐ Human attestation (Turnstile) - ${time}',
       externalInput: '📥 External paste/drop',
       internalPaste: '✅ Internal paste (allowed) - ${time}',
@@ -444,6 +449,48 @@ export const en: VerifyTranslationKeys = {
     },
   },
 
+  layout: {
+    code: 'Submitted code (read-only)',
+    panel: 'Result panel',
+    side: 'Result sidebar',
+    viewProcess: 'Writing process',
+    viewEvidence: 'Evidence',
+    viewScreens: 'Screen records',
+    checked: 'What was checked',
+    writing: 'Writing style (for reference)',
+    writingNote: 'How the code was written. This is not a judgment of good or bad.',
+    notChecked: 'Values from a record that was not checked',
+    showEvidence: 'See the evidence',
+    togglePanel: 'Toggle panel (${key})',
+    toggleSide: 'Toggle right sidebar (${key})',
+    processUnreadable: 'No record that can be replayed could be read from this submission.',
+    operationsNone: 'This submission has no summary of recorded operations.',
+  },
+
+  timeline: {
+    title: 'Timeline',
+    empty: 'No key moments',
+  },
+
+  lanes: {
+    title: 'Written and deleted',
+    inserted: 'Written',
+    deleted: 'Deleted',
+    runs: 'Runs',
+    copies: 'Copies',
+    away: 'Away',
+    scaleNote:
+      'Bar height is proportional to the square root of the number of characters, so that small amounts stay visible.',
+  },
+
+  screens: {
+    none: 'No images',
+    verified: 'Verified',
+    missing: 'Image missing',
+    mismatch: 'Does not match the record',
+    unverified: 'Not checked',
+  },
+
   process: {
     title: 'Process Summary',
     duration: 'Duration',
@@ -455,7 +502,6 @@ export const en: VerifyTranslationKeys = {
     focusLosses: 'Focus losses',
     externalInputs: 'External input',
     unverifiedInternalPastes: 'Internal paste (origin unverified)',
-    moments: 'Key moments',
     reflectionNotes: "Author's reflection (recorded at submission)",
     chars: 'chars',
     kindFirstRun: 'First run',

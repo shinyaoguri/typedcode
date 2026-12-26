@@ -5,6 +5,7 @@ import { EditorApp } from './helpers/app.js';
 import { editorGroup, openAuthorFolder, openFromExplorer } from './helpers/author.js';
 import { writeFrozenExamPackage, writeFrozenLegacyCasual, writeFrozenProof } from './helpers/frozenProofs.js';
 import { waitDialogOpen } from './helpers/scenario.js';
+import { writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
 import { statusbarStates } from './helpers/statusbarStates.js';
 import { FLOW_SCREENS, TOUR_FLOWS, blockExternalRequests, settle, walkTour } from './helpers/uiTour.js';
 import { VerifyWebApp } from './helpers/verifyWeb.js';
@@ -24,6 +25,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  * 巡回が通らない状態は、文字のコントラスト (color-contrast) だけを測る (#971): ステータスバーの保存と実行環境の状態
  * (帯の色が変わるモードごと。helpers/statusbarStates.ts) と、検証 Web の結果カード (バッジと、イベントへ移る番号のボタン)。
  * ほかに (#1301)、読めなかった proof の進捗画面と、検証に失敗した proof の結果カードの理由・注意、操作ログ、規約の中のリンク、`/author` のコードのコメント。
+ * 下のパネルの 4 つのタブ・タイムライン・右のサイドバー (#1442) は、すべての検査を通す。
  * どれも、axe が測れずに (incomplete で) 緑になっていないことも確かめる。結果カードの見出しの順 (heading-order) は、カードをすべて
  * 開いた状態で見る。
  */
@@ -100,7 +102,7 @@ for (const theme of ['light', 'dark'] as const) {
     }
 
     test.describe('result cards', () => {
-      // カードは内側でスクロールする箱の中にあり、箱の外に隠れた分を axe は測らない。すべて収まる高さで見る
+      // カードは内側でスクロールする箱の中にあり、箱の外に隠れた分を axe は測らない。すべて収まる高さにし、下のパネルも広げて見る
       test.use({ viewport: { width: 1280, height: 6000 } });
 
       test(`verify (${theme}): the text of the result cards stays readable in every badge state`, async ({ page }) => {
@@ -132,26 +134,65 @@ for (const theme of ['light', 'dark'] as const) {
         for (const name of Object.keys(paths)) {
           await web.readVerdict(name);
           await web.openAllCards();
-          await settle(page);
+          await web.growPanel();
 
           const badges = page.locator('.result-card-badge:visible');
           const jumps = page.locator('.process-moment-jump:visible');
-          const { violations, measured } = await scanContrast(page);
-          expect.soft(violations, `${name}: too little contrast`).toEqual([]);
-          const measuredWith = (className: string) => measured.filter((html) => html.includes(`class="${className}`));
-          expect.soft(measuredWith('result-card-badge'), `${name}: every badge`).toHaveLength(await badges.count());
-          expect.soft(measuredWith('process-moment-jump'), `${name}: every jump`).toHaveLength(await jumps.count());
-          expect(await jumps.count(), `${name}: jump buttons are shown`).toBeGreaterThan(0);
+          let jumpsShown = 0;
+          await web.eachPanelView(async (view) => {
+            await settle(page);
+            const at = `${name} (${view})`;
+            const { violations, measured } = await scanContrast(page);
+            expect.soft(violations, `${at}: too little contrast`).toEqual([]);
+            const measuredWith = (className: string) => measured.filter((html) => html.includes(`class="${className}`));
+            expect.soft(measuredWith('result-card-badge'), `${at}: every badge`).toHaveLength(await badges.count());
+            expect.soft(measuredWith('process-moment-jump'), `${at}: every jump`).toHaveLength(await jumps.count());
+            jumpsShown += await jumps.count();
+            for (const className of await badges.evaluateAll((els) => els.map((el) => el.className))) {
+              badgeStates.add(className.replace('result-card-badge ', ''));
+            }
+          });
+          expect(jumpsShown, `${name}: jump buttons are shown`).toBeGreaterThan(0);
           // 再生して見る場所の候補 (#1019) の文字も測っている
           await expect(
             page.locator('.replay-candidate-details').first(),
             `${name}: candidates are shown`
           ).toBeVisible();
-          for (const className of await badges.evaluateAll((els) => els.map((el) => el.className))) {
-            badgeStates.add(className.replace('result-card-badge ', ''));
-          }
         }
         expect([...badgeStates].sort()).toEqual(['error', 'pending', 'success', 'warning']);
+      });
+
+      test(`verify (${theme}): the four tabs of the panel, the timeline and the right sidebar have no axe violation`, async ({
+        page,
+      }) => {
+        const web = new VerifyWebApp(page);
+        await web.open('fast');
+        await expectTheme(page);
+        await web.load([
+          writeFrozenProof('casual', test.info().outputPath('frozen'), 'v2_proof.json'),
+          await writeScreenshotSubmission('shots', 400),
+        ]);
+        for (const name of ['v2_proof.json', 'shots_proof.json']) {
+          await web.readVerdict(name);
+          await web.openAllCards();
+          await web.growPanel();
+          await expect(page.locator('#result-side')).toBeVisible();
+          await expect(page.locator('#timeline')).toBeVisible();
+          await web.eachPanelView(async (view) => {
+            await settle(page);
+            expect.soft(await scanA11y(page), `${name} (${view})`).toEqual([]);
+          });
+          // 帯の図の行の名前・数・目盛りと、節目の文字を測っている
+          await expectReadable(page, name, '#app', [
+            '.lanes-label-text',
+            '.lanes-count',
+            '.lanes-tick',
+            '.timeline-kind',
+            '.timeline-time',
+            '.side-section-title',
+            '.side-note',
+          ]);
+        }
       });
 
       test(`verify (${theme}): the progress screen of a proof that could not be read stays readable in every step state`, async ({
@@ -198,9 +239,12 @@ for (const theme of ['light', 'dark'] as const) {
         await web.open('fast');
         await expectTheme(page);
         await web.load([writeFailedProof(outDir), writeFrozenProof('exam', outDir, 'exam_proof.json')]);
-        const cards = '#result-cards';
+        // 右のサイドバーのカードと、下のパネルの「確かめた根拠」のカードを一度に見る
+        const cards = '#result-content';
 
         await web.selectFile('failed_proof.json');
+        await web.openPanelView('evidence');
+        await web.growPanel();
         await web.openAllCards();
         await expectReadable(page, 'failed proof', cards, [
           '.chain-error-header > span',
@@ -365,11 +409,13 @@ test('verify: the headings of the opened result cards never skip a level', async
   for (const name of ['exam_proof.json', 'failed_proof.json']) {
     await web.selectFile(name);
     await web.openAllCards();
-    await settle(page);
-    await expect(page.locator('.analysis-coverage-title')).toBeVisible();
-    await expect(page.locator('.anchoring-detail-heading').first()).toBeVisible();
-    const skipped = (await scanA11y(page)).filter((violation) => violation.rule === 'heading-order');
-    expect.soft(skipped, name).toEqual([]);
+    await web.eachPanelView(async (view) => {
+      await settle(page);
+      await expect(page.locator('.analysis-coverage-title')).toBeVisible();
+      if (view === 'evidence') await expect(page.locator('.anchoring-detail-heading').first()).toBeVisible();
+      const skipped = (await scanA11y(page)).filter((violation) => violation.rule === 'heading-order');
+      expect.soft(skipped, `${name} (${view})`).toEqual([]);
+    });
   }
 });
 

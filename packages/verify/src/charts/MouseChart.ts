@@ -19,6 +19,8 @@ import { createEventIndexLookup } from './eventIndexLookup.js';
 export interface MouseChartOptions extends BaseChartOptions {
   /** セクション要素 */
   section?: HTMLElement | null;
+  /** 位置の記録が無い答案で、図の代わりに出す文 (#1442) */
+  noRecord?: HTMLElement | null;
   /** モーダル用キャンバス要素 */
   modalCanvas?: HTMLCanvasElement | null;
   /** モーダル用セクション要素 */
@@ -56,12 +58,12 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
 
     const mouseEvents = events.filter((e) => e.type === 'mousePositionChange');
     if (mouseEvents.length === 0) {
-      this.clearTrajectory();
-      this.hide();
+      this.showNoRecord();
       return;
     }
 
     this.show();
+    if (this.options.noRecord) this.options.noRecord.hidden = true;
 
     const canvasInit = this.initCanvas();
     if (!canvasInit) return;
@@ -116,8 +118,7 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
     });
 
     if (positions.length === 0) {
-      this.clearTrajectory();
-      this.hide();
+      this.showNoRecord();
       return;
     }
 
@@ -150,11 +151,13 @@ export class MouseChart extends BaseCanvasChart<MouseTrajectoryCache, MouseChart
 
   /**
    * 位置データの無い答案を描くとき、前の答案の軌跡を残さない (#1073)。キャッシュを捨て、描画バッファを
-   * 作り直して空にする (canvas の寸法を設定し直すと中身は消える)。
+   * 作り直して空にする (canvas の寸法を設定し直すと中身は消える)。図の代わりに、記録が無いことを文で出す (#1442)。
    */
-  private clearTrajectory(): void {
+  private showNoRecord(): void {
     this.cache = null;
     this.initCanvas();
+    this.hide();
+    if (this.options.noRecord) this.options.noRecord.hidden = false;
   }
 
   /**

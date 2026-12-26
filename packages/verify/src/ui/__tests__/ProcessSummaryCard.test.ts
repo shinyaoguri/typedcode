@@ -39,17 +39,4 @@ describe('ProcessSummaryCard', () => {
     expect(stats()[t('process.externalInputs')]).toBe('2');
     expect(Object.keys(stats())).not.toContain(t('process.unverifiedInternalPastes'));
   });
-
-  it('labels the moment of an unverified internal paste apart from that of an external input', () => {
-    render({
-      moments: [
-        { kind: 'external-input', fromEventIndex: 1, timestamp: 100, unverifiedInternalPaste: true },
-        { kind: 'external-input', fromEventIndex: 2, timestamp: 200 },
-      ],
-    });
-    expect([...content().querySelectorAll('.process-moment-kind')].map((kind) => kind.textContent)).toEqual([
-      t('process.kindUnverifiedInternalPaste'),
-      t('process.kindExternalInput'),
-    ]);
-  });
 });

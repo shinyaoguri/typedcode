@@ -16,6 +16,7 @@ import {
 } from './scenario.js';
 import { writeClassSubmission } from './classSubmission.js';
 import { closeRunArgsDialog, openRunArgsDialog, saveRunArgs } from './runArgs.js';
+import { writeFrozenProof } from './frozenProofs.js';
 import { openScreenshotLightbox, writeScreenshotSubmission } from './screenshotSubmission.js';
 import { closeRunFiles, openRunFiles, pickRunFiles, textFile } from './runFiles.js';
 import { VerifyWebApp } from './verifyWeb.js';
@@ -25,7 +26,7 @@ import { VerifyWebApp } from './verifyWeb.js';
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
  * エクスプローラー (#1394)、開いているタブが無い画面 (#1311)、共通のダイアログ (セルフレビュー・ファイルの削除 (#1311)・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
- * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)。巡回は 6 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
+ * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 下のパネルの操作の記録・確かめた根拠・画面の記録 (#1442) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)。巡回は 6 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
  * どの画面も export を伴わない (export 前の Turnstile 認証に入らない) ので、外部に届かない手元でも開ける。
@@ -55,8 +56,11 @@ export type ScreenId =
   | 'verify-initial'
   | 'verify-result'
   | 'verify-replay-candidates'
+  | 'verify-operations'
+  | 'verify-evidence'
   | 'verify-class-materials'
   | 'verify-about'
+  | 'verify-screens'
   | 'verify-screenshot';
 
 export type TourFlow = 'casual' | 'class' | 'assignment' | 'exam' | 'verify' | 'verify-dialogs';
@@ -79,8 +83,15 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
   class: ['class-screen-share-choice', 'class-welcome', 'class-problem-loader', 'class-ready'],
   assignment: ['assignment-welcome', 'assignment-ready'],
   exam: ['exam-file-step', 'exam-gate', 'exam-ready'],
-  verify: ['verify-initial', 'verify-result', 'verify-replay-candidates', 'verify-class-materials'],
-  'verify-dialogs': ['verify-about', 'verify-screenshot'],
+  verify: [
+    'verify-initial',
+    'verify-result',
+    'verify-replay-candidates',
+    'verify-operations',
+    'verify-evidence',
+    'verify-class-materials',
+  ],
+  'verify-dialogs': ['verify-about', 'verify-screens', 'verify-screenshot'],
 };
 
 export type ScreenVisitor = (screen: ScreenId) => Promise<void>;
@@ -243,12 +254,20 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await web.readVerdict(basename(VALID_PROOF));
       await at('verify-result');
 
-      // プロセス要約のカードを開いて、再生して見る場所の候補 (#1019) が見える状態で巡る
-      const summaryHeader = page.locator('#card-process-summary > .result-card-header');
-      await summaryHeader.click();
+      // プロセス要約の、再生して見る場所の候補 (#1019) が見える状態で巡る
+      const sideWasOpen = await web.setSideOpen(true);
       await page.locator('.replay-candidate').first().scrollIntoViewIfNeeded();
       await at('verify-replay-candidates');
-      await summaryHeader.click();
+      await web.setSideOpen(sideWasOpen);
+
+      // 下のパネルの「操作の記録」と「確かめた根拠」(#1442)。中身のある記録 (typing-proof@2) で、区画をすべて開いて巡る
+      await web.load([writeFrozenProof('casual', test.info().outputPath('frozen'), 'v2_proof.json')]);
+      await web.readVerdict('v2_proof.json');
+      await web.openAllCards();
+      for (const view of ['operations', 'evidence'] as const) {
+        await web.openPanelView(view);
+        await at(`verify-${view}`);
+      }
 
       // 授業の教材の照合のカード (#1258)。別の版の生成物の知らせが出ている状態で巡る
       const { zipPath, packagePath } = await writeClassSubmission(test.info().outputPath('class-submission'));
@@ -271,7 +290,14 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
 
       await web.load([await writeScreenshotSubmission('shots', 400)]);
       await web.readVerdict('shots_proof.json');
+      await web.openPanelView('screens');
+      await expect(page.locator('.screen-record').first()).toBeVisible();
+      await at('verify-screens');
+      await web.openPanelView('process');
+      await web.clickChartTab('integrated');
       await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
+      // 狭い画面ではグラフの枠が低く、点が枠の外に隠れて押せないことがある
+      await web.growPanel();
       await openScreenshotLightbox(page);
       await at('verify-screenshot');
       return;

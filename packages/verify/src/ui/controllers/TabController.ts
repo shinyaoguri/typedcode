@@ -10,6 +10,7 @@ import type { WelcomePanel } from '../WelcomePanel';
 import type { TimelineChart } from '../../charts/TimelineChart';
 import type { MouseChart } from '../../charts/MouseChart';
 import type { IntegratedChart } from '../../charts/IntegratedChart';
+import type { ProcessLanesView } from '../../charts/ProcessLanesView';
 import type { ScreenshotOverlay } from '../../charts/ScreenshotOverlay';
 import type { ScreenshotLightbox } from '../ScreenshotLightbox';
 import type { SeekbarController } from '../../charts/SeekbarController';
@@ -23,7 +24,7 @@ import { readableContent, readableEvents } from '../../services/proofEvents';
 import { summarizeTabMonitoring, summarizeTabScreenshots } from '../../services/screenshotSummary';
 import { deriveAssuranceForResult } from '../../services/proofVerification';
 import { openReplay } from '@typedcode/verifier/replay';
-import { summarizeProcess, type StoredEvent } from '@typedcode/shared';
+import type { ProcessSummary, StoredEvent } from '@typedcode/shared';
 
 export interface TabControllerDependencies {
   tabManager: VerifyTabManager;
@@ -36,6 +37,7 @@ export interface TabControllerDependencies {
   verificationQueue: Pick<VerificationQueue, 'remove'>;
   getTimelineChart: () => TimelineChart | null;
   getMouseChart: () => MouseChart | null;
+  getProcessLanes?: () => ProcessLanesView | null;
   // IntegratedChart関連（オプショナル - 後方互換性のため）
   getIntegratedChart?: () => IntegratedChart | null;
   getScreenshotOverlay?: () => ScreenshotOverlay | null;
@@ -46,6 +48,11 @@ export interface TabControllerDependencies {
 /** 検証中か待機中の proof のタブか (平文・画像のタブは検証しない) */
 function isInProgress(tab: VerifyTabState): boolean {
   return !tab.isPlaintext && !tab.isImage && (tab.status === 'verifying' || tab.status === 'pending');
+}
+
+/** 検査した答案か。対応していない版・構造不正では false で、画像の照合の相手 (記録) も確かめていない (#1442) */
+function isEvaluated(tab: VerifyTabState | undefined): boolean {
+  return tab?.verificationResult?.support.status === 'supported';
 }
 
 export class TabController {
@@ -65,8 +72,9 @@ export class TabController {
     this.deps = deps;
     this.chartPanels = new DeferredChartPanels(
       {
-        integrated: ({ events, screenshots, startTimestamp }) =>
-          this.deps.getIntegratedChart?.()?.draw(events, screenshots, { startTimestamp }),
+        lanes: ({ events }) => this.deps.getProcessLanes?.()?.draw(events),
+        integrated: ({ events, screenshots, startTimestamp, evaluated }) =>
+          this.deps.getIntegratedChart?.()?.draw(events, screenshots, { startTimestamp, evaluated }),
         timeline: ({ events }) => this.deps.getTimelineChart()?.draw(events, events),
         mouse: ({ events }) => this.deps.getMouseChart()?.draw(events, events),
       },
@@ -80,6 +88,19 @@ export class TabController {
    */
   handleChartTabShown(tab: ChartPanelName): void {
     this.chartPanels.panelShown(tab);
+  }
+
+  /** グラフを置いた枠の幅が変わったとき (#1442)。寸法に合わせて描くパネルを描き直す */
+  handleChartResize(): void {
+    this.chartPanels.resized();
+  }
+
+  /** 「画面の記録」で画像を選んだとき (#1442)。再生の位置をその時刻へ移し、拡大表示を開く */
+  openScreenshot(screenshot: VerifyScreenshot): void {
+    const seekbar = this.deps.getSeekbarController?.();
+    // 読めるイベントの無い答案では、移る先が無い
+    if (seekbar && seekbar.getEvents().length > 0) seekbar.seekToTime(screenshot.timestamp);
+    this.deps.getScreenshotLightbox?.()?.open(screenshot);
   }
 
   /**
@@ -210,7 +231,7 @@ export class TabController {
     const isSameTab = this.lastDrawn?.id === id;
 
     // 表示中のタブ (またはその画像の一覧) が替わったら、前の画像の重ね表示・ライトボックスを残さない (#1284)
-    if (!isSameTab || tabState.screenshots !== this.shownScreenshots) this.clearScreenshotViews(tabState.screenshots);
+    if (!isSameTab || tabState.screenshots !== this.shownScreenshots) this.clearScreenshotViews(tabState);
 
     const draw = this.contentDrawer(tabState);
     if (!draw) return;
@@ -277,11 +298,18 @@ export class TabController {
     return null;
   }
 
-  /** 画像の重ね表示とライトボックスを閉じ、以後に出してよい画像の一覧を `next` にする (#1284) */
-  private clearScreenshotViews(next: VerifyScreenshot[] | undefined): void {
-    this.shownScreenshots = next;
+  /** 画像の重ね表示とライトボックスを閉じ、以後に出してよい画像の一覧を `next` のタブのものにする (#1284。「画面の記録」の一覧も同じ) */
+  private clearScreenshotViews(next: VerifyTabState | undefined): void {
+    this.shownScreenshots = next?.screenshots;
     this.deps.getScreenshotOverlay?.()?.clear();
     this.deps.getScreenshotLightbox?.()?.clear();
+    this.offerScreenshots(next);
+  }
+
+  private offerScreenshots(tab: VerifyTabState | undefined): void {
+    const evaluated = isEvaluated(tab);
+    this.deps.getScreenshotLightbox?.()?.setScreenshots(tab?.screenshots ?? [], evaluated);
+    this.deps.resultPanel.renderScreenRecords(tab?.screenshots, evaluated);
   }
 
   /**
@@ -331,11 +359,14 @@ export class TabController {
     const assurance = deriveAssuranceForResult(vr, { screenshotsTampered });
     const headline = integrityHeadline(assurance.integrity, { ...vr, screenshotsTampered });
 
-    this.deps.resultPanel.render({ ...resultData, trustResult, assurance, headline });
+    const submissionName = this.deps.sidebar.getSubmissionName(tabState.id) ?? undefined;
+    this.deps.resultPanel.render({ ...resultData, submissionName, trustResult, assurance, headline });
+    // 画像の一覧は、イベントを読めない答案でも出す (検証中の表示が外しているので、ここで出し直す)
+    this.offerScreenshots(tabState);
 
     // スクリーンショット検証結果を表示。未検査 (undefined) もその旨を出す —
     // 「0 枚のセッション」と「検査していない」の混同は overclaim (CLI と同じ扱い #213)。
-    this.deps.resultPanel.updateScreenshotVerification(screenshotSummary);
+    this.deps.resultPanel.updateScreenshotVerification(screenshotSummary, isEvaluated(tabState));
     // 監視の記録 (#722): verify-cli と同じ shared の要約を表示するだけ (受理ゲートは持たない)。
     // 整合性 (shared の integrityValid) が通っていない proof では出さない (改ざん proof の値で監視を語らない。
     // CLI の verify.ts と同じ条件。metadata / chain だけでは token・署名 cp の失敗を見落とす)
@@ -345,7 +376,7 @@ export class TabController {
 
     // Render charts (読めるイベントの無い答案では区画ごと隠す。#1098)
     if (events.length > 0) {
-      this.renderCharts(events, tabState);
+      this.renderCharts(events, tabState, resultData.processSummary);
     } else {
       this.hideCharts();
     }
@@ -361,33 +392,35 @@ export class TabController {
     this.chartPanels.setData(null);
     // 前の答案の再生を止め、範囲と位置を捨てる (止めないと表示中の答案のコードプレビューを書き換え続ける)
     this.deps.getSeekbarController?.()?.clear();
+    this.deps.getProcessLanes?.()?.clear();
     this.deps.resultPanel.hideChartSection();
   }
 
   /**
    * チャートをレンダリング
    *
-   * パネル固有の集計・描画 (統合グラフ / タイムライン / マウス軌跡) は選択中のパネルだけ今行い、非表示の
+   * パネル固有の集計・描画 (帯の図 / 統合グラフ / タイムライン / マウス軌跡) は見えているパネルだけ今行い、非表示の
    * パネルはタブが表示されたときに行う (#1073 / #1077)。シークバー・見どころ・共通統計はどのパネルを
    * 選んでいてもすぐ出す。
    */
-  private renderCharts(events: StoredEvent[], tabState: VerifyTabState): void {
+  private renderCharts(events: StoredEvent[], tabState: VerifyTabState, summary: ProcessSummary | undefined): void {
     const { proofData, screenshots, startTimestamp } = tabState;
     const integratedChart = this.deps.getIntegratedChart?.();
-    const screenshotLightbox = this.deps.getScreenshotLightbox?.();
     const seekbarController = this.deps.getSeekbarController?.();
 
     // 読めるイベントの無い答案で隠した区画を、描く前に出す (隠したまま描くと描画バッファが 0×0 のまま残る。#1073 / #1098)
     this.deps.resultPanel.showChartSection();
 
-    // 答案の切り替え・同じタブへの再取り込みでは、前のデータで描いた印を捨てて選択中のパネルだけ描く
-    this.chartPanels.setData({ events, screenshots: screenshots ?? [], startTimestamp });
+    // 答案の切り替え・同じタブへの再取り込みでは、前のデータで描いた印を捨てて見えているパネルだけ描く
+    this.chartPanels.setData({
+      events,
+      screenshots: screenshots ?? [],
+      startTimestamp,
+      evaluated: isEvaluated(tabState),
+    });
 
     // IntegratedChartが利用可能な場合はそれを使用
     if (integratedChart) {
-      // スクリーンショット一覧をライトボックスに設定
-      screenshotLightbox?.setScreenshots(screenshots ?? []);
-
       // SeekbarControllerにIntegratedChartを連携し、イベントで初期化
       if (seekbarController) {
         seekbarController.setIntegratedChart(integratedChart);
@@ -402,8 +435,9 @@ export class TabController {
         } else {
           seekbarController.clear();
         }
-        // 見どころマーカー (W3-C): プロセス要約の moments をトラックに重ねる。
-        seekbarController.setKeyMoments(summarizeProcess(events).moments);
+        // 見どころマーカー (W3-C): プロセス要約の moments (サイドバーのタイムラインと同じ値) をトラックに重ねる。
+        seekbarController.setKeyMoments(summary?.moments ?? []);
+        this.deps.getProcessLanes?.()?.setPosition(seekbarController.getCurrentIndex());
       }
     }
 

@@ -44,7 +44,7 @@ beforeEach(() => {
     uiState: new UIStateManager(),
     resultPanel: panel,
     welcomePanel: { show: () => {}, hide: () => {} },
-    sidebar: { setActiveFile: () => {} },
+    sidebar: { setActiveFile: () => {}, getSubmissionName: () => null },
     tabBar: { getActiveTabId: () => null, removeTab: () => {} },
     getTimelineChart: () => null,
     getMouseChart: () => null,

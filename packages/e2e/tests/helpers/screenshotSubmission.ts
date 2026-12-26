@@ -13,15 +13,26 @@ import { png } from './png.js';
 /** 1 つの提出物の撮影の件数。グラフの点が横一列に隙間なく並び、縦に 1 本なぞれば必ず当たる */
 const CAPTURES = 24;
 
+interface SubmissionOptions {
+  /** 画像の高さ */
+  height?: number;
+  /** 入れる proof を書き出し、そのパスを返す (既定は `typing-proof@2` の `casual`) */
+  writeProof?: (outDir: string, outName: string) => string;
+}
+
 /** 凍結 proof 1 件と、幅 `width` の画像を撮影 `CAPTURES` 件ぶん指す manifest を入れた提出物の ZIP */
-export async function writeScreenshotSubmission(stem: string, width: number): Promise<string> {
+export async function writeScreenshotSubmission(
+  stem: string,
+  width: number,
+  { height = 3, writeProof = (dir, name) => writeFrozenProof('casual', dir, name) }: SubmissionOptions = {}
+): Promise<string> {
   const outDir = test.info().outputPath('submissions');
-  const proofPath = writeFrozenProof('casual', outDir, `${stem}_proof.json`);
-  const proof = readFileSync(proofPath, 'utf-8');
+  const proofName = `${stem}_proof.json`;
+  const proof = readFileSync(writeProof(outDir, proofName), 'utf-8');
   const { events } = (JSON.parse(proof) as { proof: { events: Array<{ timestamp: number }> } }).proof;
-  const image = png(width, 3);
+  const image = png(width, height);
   const zip = new JSZip();
-  zip.file(`${stem}_proof.json`, proof);
+  zip.file(proofName, proof);
   zip.file('screenshots/shot.png', image);
   zip.file(
     'screenshots/manifest.json',
@@ -37,7 +48,7 @@ export async function writeScreenshotSubmission(stem: string, width: number): Pr
         eventSequence: 1,
         timestamp: (events.at(-1)!.timestamp * index) / (CAPTURES - 1),
         createdAt: 0,
-        displayInfo: { width, height: 3, devicePixelRatio: 1 },
+        displayInfo: { width, height, devicePixelRatio: 1 },
         fileSizeBytes: image.length,
       })),
     })
@@ -60,7 +71,8 @@ export async function findScreenshotPoint(page: Page): Promise<{ x: number; y: n
         el.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
         // Chart.js はマウスの動きを次のフレームで処理する
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (overlay.classList.contains('visible')) return { x, y };
+        // 枠の外に隠れた点は、重ね表示が出ても押せない
+        if (overlay.classList.contains('visible') && document.elementFromPoint(x, y) === el) return { x, y };
       }
       return null;
     });

@@ -1,0 +1,193 @@
+/* 検証 1 件の画面の右のサイドバー (#1442): 「確かめたこと」と「書き方（参考）」 */
+
+.result-side {
+  width: 300px;
+  min-width: 220px;
+  max-width: 50%;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background-color: var(--sidebar-bg);
+  border-left: 1px solid var(--border-color);
+}
+
+/* コードと並べる幅が無い画面では、コードと下のパネルの上に重ねる (WorkbenchLayout の OVERLAID と同じ幅) */
+@media (max-width: 699px) {
+  .result-side {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 5;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+.side-section + .side-section {
+  border-top: 1px solid var(--border-color);
+}
+
+.side-section {
+  padding-bottom: 8px;
+}
+
+.side-section-title {
+  display: flex;
+  align-items: center;
+  min-height: 35px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.side-note {
+  margin: 0;
+  padding: 0 12px 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.side-link {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--link-text);
+}
+
+.side-link:hover {
+  text-decoration: underline;
+}
+
+/* 見出し (整合性) と時刻の文 */
+.result-status-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 12px 6px;
+}
+
+.result-status-icon {
+  flex-shrink: 0;
+  width: 16px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.result-status-icon.success {
+  color: var(--accent-success);
+}
+
+.result-status-icon.warning {
+  color: var(--accent-warning);
+}
+
+.result-status-icon.error {
+  color: var(--accent-danger);
+}
+
+.result-status-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.result-status-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+/* 見出しと同じ強さの事実なので、文字の色も同じにする */
+.result-status-time {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+/* 指摘の一覧。種類は文字とアイコンの形が言い、色は補う */
+.trust-issues {
+  padding: 4px 0;
+}
+
+.trust-issue-item {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 0 8px;
+  padding: 3px 12px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.trust-issue-item i {
+  line-height: 18px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.trust-issue-item.error i {
+  color: var(--accent-danger);
+}
+
+.trust-issue-item.warning i {
+  color: var(--accent-warning);
+}
+
+.trust-issue-component {
+  color: var(--text-primary);
+}
+
+.trust-issue-message {
+  grid-column: 2;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 数 (イベント・時間・速さ) */
+.result-stats {
+  display: flex;
+  gap: 16px;
+  padding: 0 12px 8px;
+}
+
+.result-stat {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.result-stat-value {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.result-stat-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.result-cards {
+  border-top: 1px solid var(--border-color);
+}
+
+/* 書き方は参考で、良し悪しの判定ではない。成功・警告・危険の色を使わない (#1442) */
+#result-side-writing :is(.result-card-badge, .analysis-severity, .analysis-analyzer) {
+  color: var(--text-secondary);
+}
+
+#result-side-writing .result-row-value * {
+  color: inherit;
+}
+
+#result-side-writing :is(.analysis-signal, .analysis-unavailable-note) {
+  border-left-color: var(--text-secondary);
+}
+
+#result-side-writing .analysis-unavailable-note {
+  background: var(--bg-tertiary);
+}
+
+#result-side-writing .analysis-unavailable-note i {
+  color: inherit;
+}
+
+#result-side-writing .analysis-severity {
+  background: var(--bg-tertiary);
+}

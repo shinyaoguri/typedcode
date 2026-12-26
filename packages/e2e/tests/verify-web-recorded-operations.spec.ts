@@ -53,7 +53,7 @@ test('操作の記録カードが、中身・この版では記録しない・�
 
   // 一覧の番号を押すと、そのイベントを適用した直後までシークバーが動く
   await web.readVerdict('v2_proof.json');
-  await page.locator('#card-recorded-operations .result-card-header').click();
+  await web.openPanelView('operations');
   await page.locator('#card-recorded-operations [data-action="replace"] button').first().click();
   expect((await web.seekbarRange()).value).toBe(22);
 });

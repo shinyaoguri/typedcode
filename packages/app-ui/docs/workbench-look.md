@@ -20,7 +20,7 @@ VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) �
 
 ## 色
 
-正本は [`styles/variables/_colors.css`](../styles/variables/_colors.css) で、3 つのアプリが先に読む。値は VS Code の標準テーマ **Dark Modern / Light Modern** (出典は [microsoft/vscode](https://github.com/microsoft/vscode) の `extensions/theme-defaults/themes/`。MIT License)。アプリの CSS に同じ名前の変数を書き直さない。検証 Web だけの色 (結果カード・投入欄など) は `packages/verify/src/styles/variables/_colors.css` に置く。
+正本は [`styles/variables/_colors.css`](../styles/variables/_colors.css) で、3 つのアプリが先に読む。値は VS Code の標準テーマ **Dark Modern / Light Modern** (出典は [microsoft/vscode](https://github.com/microsoft/vscode) の `extensions/theme-defaults/themes/`。MIT License)。アプリの CSS に同じ名前の変数を書き直さない。検証 Web だけの色 (結果の区画・投入欄など) は `packages/verify/src/styles/variables/_colors.css` に置く。
 
 | 変数 | VS Code の色の名前 | 暗い | 明るい |
 |---|---|---|---|
@@ -59,7 +59,7 @@ VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) �
 
 - **アプリごとの色の帯** (画面の上端の線、色を塗ったステータスバー): 作問 = 紫・検証 = 緑の塗り分けは #1432 でやめた
 - **色の札** (アプリの名前を書いた色付きの丸い札)
-- **独自のカード** (影・大きな角丸・色の付いた枠で囲んだ箱): 区切りは 1px の線と地の色で付ける。検証 Web の結果カードは、今はそのまま残している
+- **独自のカード** (影・大きな角丸・色の付いた枠で囲んだ箱): 区切りは 1px の線と地の色で付ける。検証 Web の結果も、下のパネルと右のサイドバーの区画に並べる (#1442)
 
 ## 例外: エディタのモードの色
 

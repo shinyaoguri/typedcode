@@ -25,6 +25,9 @@ import { resolveInitialVerifyMode } from '../services/verifyModeQuery';
 import { summarizeVerification } from '../services/verificationSummary';
 import { renderStatusBar } from './statusBarView';
 
+/** 境目のドラッグ中は描き直さず、幅が落ち着いてから描く */
+const CHART_RESIZE_DELAY_MS = 150;
+
 export class AppController {
   private themeManager: ThemeManager;
   private sidebar: Sidebar;
@@ -120,6 +123,7 @@ export class AppController {
       verificationQueue: this.verificationQueue,
       getTimelineChart: () => this.chartController.getTimelineChart(),
       getMouseChart: () => this.chartController.getMouseChart(),
+      getProcessLanes: () => this.chartController.getProcessLanes(),
       getIntegratedChart: () => this.chartController.getIntegratedChart(),
       getScreenshotOverlay: () => this.chartController.getScreenshotOverlay(),
       getScreenshotLightbox: () => this.chartController.getScreenshotLightbox(),
@@ -204,6 +208,8 @@ export class AppController {
 
     // チャートタブを表示したら、まだ描いていないパネルを表示中の答案で描く (#1073 / #1077)
     this.resultPanel.onChartTabShown = (tab) => this.tabController.handleChartTabShown(tab);
+    this.watchChartWidth();
+    this.resultPanel.onScreenshotSelected = (screenshot) => this.tabController.openScreenshot(screenshot);
 
     // Initialize FolderController
     this.folderController = new FolderController({
@@ -227,9 +233,6 @@ export class AppController {
 
     // ページ離脱時の確認ダイアログ
     this.setupBeforeUnloadHandler();
-
-    // 結果パネルのリサイズ機能
-    this.setupResultPanelResize();
   }
 
   /**
@@ -258,54 +261,21 @@ export class AppController {
     window.location.reload();
   }
 
-  /**
-   * 結果パネルのリサイズ機能を設定
-   */
-  private setupResultPanelResize(): void {
-    const resizeHandle = document.getElementById('result-resize-handle');
-    const leftPanel = document.getElementById('result-left-panel');
-    const resultContent = document.querySelector('.result-content') as HTMLElement;
-
-    if (!resizeHandle || !leftPanel || !resultContent) return;
-
-    let isResizing = false;
-    let startX = 0;
-    let startWidth = 0;
-
-    resizeHandle.addEventListener('mousedown', (e) => {
-      isResizing = true;
-      startX = e.clientX;
-      startWidth = leftPanel.offsetWidth;
-      resizeHandle.classList.add('dragging');
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-      e.preventDefault();
-    });
-
-    document.addEventListener('mousemove', (e) => {
-      if (!isResizing) return;
-
-      const delta = e.clientX - startX;
-      const newWidth = startWidth + delta;
-      const containerWidth = resultContent.offsetWidth;
-
-      // 最小幅350px、最大70%
-      const minWidth = 350;
-      const maxWidth = containerWidth * 0.7;
-
-      if (newWidth >= minWidth && newWidth <= maxWidth) {
-        leftPanel.style.width = `${newWidth}px`;
-      }
-    });
-
-    document.addEventListener('mouseup', () => {
-      if (isResizing) {
-        isResizing = false;
-        resizeHandle.classList.remove('dragging');
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-      }
-    });
+  /** 枠の境目・サイドバーの開閉・ウィンドウで、グラフの枠の幅が変わったら知らせる (#1442) */
+  private watchChartWidth(): void {
+    const frame = document.getElementById('chart-content');
+    if (!frame) return;
+    let width = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    new ResizeObserver(() => {
+      const next = frame.clientWidth;
+      // 0 は隠れている間。見えたときの描画は onChartTabShown が受け持つ
+      if (next === 0 || next === width) return;
+      const first = width === 0;
+      width = next;
+      clearTimeout(timer);
+      if (!first) timer = setTimeout(() => this.tabController.handleChartResize(), CHART_RESIZE_DELAY_MS);
+    }).observe(frame);
   }
 
   /**

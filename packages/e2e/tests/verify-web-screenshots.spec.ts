@@ -43,6 +43,7 @@ test('#1284: 2 つの提出物を続けて開いて前のタブに戻ると、�
     ['alice_proof.json', 4],
   ] as const) {
     await web.readVerdict(name);
+    await web.clickChartTab('integrated');
     await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
 
     const point = await findScreenshotPoint(page);
@@ -73,6 +74,7 @@ test.describe('#1401: 点の上から外へ 1 度で動かすと、重ね表示�
       await web.open('fast');
       await web.load([await writeScreenshotSubmission('alice', 4)]);
       await web.readVerdict('alice_proof.json');
+      await web.clickChartTab('integrated');
       await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
       const point = await findScreenshotPoint(page);
       await page.mouse.move(point.x, point.y);

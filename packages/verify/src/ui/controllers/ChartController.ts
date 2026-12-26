@@ -4,6 +4,7 @@
 import { TimelineChart } from '../../charts/TimelineChart';
 import { MouseChart } from '../../charts/MouseChart';
 import { IntegratedChart } from '../../charts/IntegratedChart';
+import { ProcessLanesView } from '../../charts/ProcessLanesView';
 import { ScreenshotOverlay } from '../../charts/ScreenshotOverlay';
 import { SeekbarController } from '../../charts/SeekbarController';
 import { ScreenshotLightbox } from '../ScreenshotLightbox';
@@ -14,6 +15,7 @@ export class ChartController {
   private timelineChart: TimelineChart | null = null;
   private mouseChart: MouseChart | null = null;
   private integratedChart: IntegratedChart | null = null;
+  private processLanes: ProcessLanesView | null = null;
   private screenshotOverlay: ScreenshotOverlay | null = null;
   private screenshotLightbox: ScreenshotLightbox | null = null;
   private seekbarController: SeekbarController | null = null;
@@ -32,7 +34,11 @@ export class ChartController {
     }
 
     if (mouseCanvas) {
-      this.mouseChart = new MouseChart({ canvas: mouseCanvas });
+      this.mouseChart = new MouseChart({
+        canvas: mouseCanvas,
+        section: mouseCanvas.parentElement,
+        noRecord: document.getElementById('mouse-none'),
+      });
     }
 
     // IntegratedChart (Chart.js) を初期化
@@ -81,25 +87,33 @@ export class ChartController {
       }
     }
 
+    const lanesContainer = document.getElementById('process-lanes');
+    if (lanesContainer) {
+      this.processLanes = new ProcessLanesView(lanesContainer, (time) => this.seekbarController?.seekToTime(time));
+    }
+
     // SeekbarController を初期化
     const codePreview = document.querySelector('#code-preview code') as HTMLElement | null;
-    this.seekbarController = new SeekbarController({
-      floatingSeekbar: document.getElementById('chart-seekbar'),
-      slider: document.getElementById('seekbar-slider') as HTMLInputElement | null,
-      progressBar: document.getElementById('seekbar-progress'),
-      timeDisplay: document.getElementById('seekbar-time'),
-      eventCountDisplay: document.getElementById('seekbar-event-count'),
-      startButton: document.getElementById('seekbar-start'),
-      prevButton: document.getElementById('seekbar-prev'),
-      playButton: document.getElementById('seekbar-play'),
-      playIcon: document.getElementById('play-icon'),
-      nextButton: document.getElementById('seekbar-next'),
-      endButton: document.getElementById('seekbar-end'),
-      speedButton: document.getElementById('seekbar-speed'),
-      markersContainer: document.getElementById('seekbar-markers'),
-      contentPreview: codePreview,
-      replayState: document.getElementById('seekbar-replay-state'),
-    });
+    this.seekbarController = new SeekbarController(
+      {
+        floatingSeekbar: document.getElementById('chart-seekbar'),
+        slider: document.getElementById('seekbar-slider') as HTMLInputElement | null,
+        progressBar: document.getElementById('seekbar-progress'),
+        timeDisplay: document.getElementById('seekbar-time'),
+        eventCountDisplay: document.getElementById('seekbar-event-count'),
+        startButton: document.getElementById('seekbar-start'),
+        prevButton: document.getElementById('seekbar-prev'),
+        playButton: document.getElementById('seekbar-play'),
+        playIcon: document.getElementById('play-icon'),
+        nextButton: document.getElementById('seekbar-next'),
+        endButton: document.getElementById('seekbar-end'),
+        speedButton: document.getElementById('seekbar-speed'),
+        markersContainer: document.getElementById('seekbar-markers'),
+        contentPreview: codePreview,
+        replayState: document.getElementById('seekbar-replay-state'),
+      },
+      { onSeek: (index) => this.processLanes?.setPosition(index) }
+    );
     this.seekbarController.setupEventListeners();
 
     // IntegratedChartが既に存在する場合は連携
@@ -151,6 +165,10 @@ export class ChartController {
 
   getIntegratedChart(): IntegratedChart | null {
     return this.integratedChart;
+  }
+
+  getProcessLanes(): ProcessLanesView | null {
+    return this.processLanes;
   }
 
   getScreenshotOverlay(): ScreenshotOverlay | null {

@@ -124,7 +124,7 @@ export class TabBar {
   }
 
   show(): void {
-    this.container.style.display = 'block';
+    this.container.style.display = 'flex';
   }
 
   hide(): void {

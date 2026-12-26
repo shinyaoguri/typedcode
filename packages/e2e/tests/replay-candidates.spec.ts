@@ -60,7 +60,6 @@ test('途中だけ投入した答案で、候補の位置が verify-cli と検�
     await expect(webPage.locator('html')).toHaveAttribute('lang', lang);
     expect(await web.coverageIntervals(), lang).toEqual(coverageIntervalsFromCli(coverageIntervals));
 
-    await webPage.locator('#card-process-summary > .result-card-header').click();
     const candidate = webPage.locator('.replay-candidate');
     // 根拠: 打鍵の文字数と、区切りの署名の時刻が読める
     const target = intervals.find(({ firstUnattributedEventIndex }) => firstUnattributedEventIndex !== null)!;

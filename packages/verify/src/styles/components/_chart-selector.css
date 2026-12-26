@@ -4,9 +4,7 @@
 
 /* Container */
 .chart-event-selector-container {
-  position: relative;
   margin-left: auto;
-  padding-right: 4px;
 }
 
 /* Button */
@@ -14,8 +12,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 22px;
+  height: 22px;
   border: none;
   border-radius: 4px;
   background-color: transparent;
@@ -40,11 +38,12 @@
 .chart-event-selector-dropdown {
   display: none;
   position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  /* パネルの下には余りが無いので、上へ開く。高さは、パネルを一番大きくしてもコードの上端を越えない値 */
+  bottom: calc(100% + 4px);
+  right: 8px;
   z-index: 100;
   min-width: 260px;
-  max-height: 420px;
+  max-height: 264px;
   overflow-y: auto;
   background-color: var(--card-bg);
   border: 1px solid var(--border-color);

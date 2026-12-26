@@ -133,6 +133,9 @@ export interface VerifyTranslationKeys {
     screenshotsMissingAndTampered: string;
     imageLoadFailed: string;
     sourceMismatchBanner: string;
+    statEvents: string;
+    statTime: string;
+    statSpeed: string;
     typing: string;
     pasteCount: string;
     internalPasteCount: string;
@@ -329,6 +332,7 @@ export interface VerifyTranslationKeys {
     integrated: string;
     timeline: string;
     mouseTrajectory: string;
+    mouseNone: string;
     keys: string;
     dwell: string;
     flight: string;
@@ -353,6 +357,7 @@ export interface VerifyTranslationKeys {
       screenshotMissing: string;
       screenshotTampered: string;
       screenshotVerified: string;
+      screenshotNotChecked: string;
       humanAttestation: string;
       externalInput: string;
       internalPaste: string;
@@ -474,6 +479,45 @@ export interface VerifyTranslationKeys {
 
   // Typing pattern analysis
   // プロセス要約 (Phase 8 W3)
+  // 検証 1 件の画面の枠 (#1442)
+  layout: {
+    code: string;
+    panel: string;
+    side: string;
+    viewProcess: string;
+    viewEvidence: string;
+    viewScreens: string;
+    checked: string;
+    writing: string;
+    writingNote: string;
+    /** 検査していない答案 (対応していない版・構造不正) の、タイムラインと「書き方」に添える */
+    notChecked: string;
+    showEvidence: string;
+    togglePanel: string;
+    toggleSide: string;
+    processUnreadable: string;
+    operationsNone: string;
+  };
+  timeline: {
+    title: string;
+    empty: string;
+  };
+  lanes: {
+    title: string;
+    inserted: string;
+    deleted: string;
+    runs: string;
+    copies: string;
+    away: string;
+    scaleNote: string;
+  };
+  screens: {
+    none: string;
+    verified: string;
+    missing: string;
+    mismatch: string;
+    unverified: string;
+  };
   process: {
     title: string;
     duration: string;
@@ -485,7 +529,6 @@ export interface VerifyTranslationKeys {
     focusLosses: string;
     externalInputs: string;
     unverifiedInternalPastes: string;
-    moments: string;
     reflectionNotes: string;
     chars: string;
     kindFirstRun: string;

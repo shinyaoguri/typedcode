@@ -32,7 +32,7 @@ import {
   openProgramSourcesDialog,
   saveProgramSources,
 } from './helpers/programSources.js';
-import { VerifyWebApp } from './helpers/verifyWeb.js';
+import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
   MAX_FAKE_RESULTS,
   MAX_PROBLEM,
@@ -315,7 +315,7 @@ const SHOTS = [
   {
     file: '41-verify-monitoring-captured.png',
     caption:
-      '検証 Web: 画面を共有して撮影した proof のハッシュチェーンのカード。「監視の記録」の行に撮影と共有の記録が出る (#722)',
+      '検証 Web: 画面を共有して撮影した proof の、下のパネルの「画面の記録」。「監視の記録」の行に撮影と共有の記録が出る (#722)',
   },
   {
     file: '42-verify-monitoring-stripped.png',
@@ -521,6 +521,39 @@ const SHOTS = [
   {
     file: '72-exam-consultation-en.png',
     caption: 'エディタ: 72 と同じ画面を英語で (#1326)',
+  },
+  {
+    file: '73-verify-panel-process.png',
+    caption:
+      '検証 Web: 検証 1 件の画面。中央のコード、下のパネルの「書いた過程」(再生の操作と帯の図)、左のタイムライン、右のサイドバー (#1442)',
+  },
+  {
+    file: '73-verify-panel-process-dark.png',
+    caption: '検証 Web: 73 と同じ画面を暗いテーマで (#1442)',
+  },
+  {
+    file: '74-verify-panel-operations.png',
+    caption: '検証 Web: 下のパネルの「操作の記録」(#1442)',
+  },
+  {
+    file: '74-verify-panel-operations-dark.png',
+    caption: '検証 Web: 74 と同じ画面を暗いテーマで (#1442)',
+  },
+  {
+    file: '75-verify-panel-evidence.png',
+    caption: '検証 Web: 下のパネルの「確かめた根拠」(#1442)',
+  },
+  {
+    file: '75-verify-panel-evidence-dark.png',
+    caption: '検証 Web: 75 と同じ画面を暗いテーマで (#1442)',
+  },
+  {
+    file: '76-verify-panel-screens.png',
+    caption: '検証 Web: 下のパネルの「画面の記録」。撮影した画像が時刻の順に並ぶ (#1442)',
+  },
+  {
+    file: '76-verify-panel-screens-dark.png',
+    caption: '検証 Web: 76 と同じ画面を暗いテーマで (#1442)',
   },
 ] as const;
 
@@ -741,6 +774,7 @@ async function shootVerifyClassAssist(page: Page, file: ShotFile): Promise<void>
   await web.loadClassPackage(packagePath);
   const card = page.locator('#card-class-materials');
   await expect(card).toHaveAttribute('data-state', 'compared');
+  await web.growPanel();
   await card.screenshot({ path: out(file), animations: 'disabled' });
 }
 
@@ -772,6 +806,8 @@ async function shootVerifyExamInput(page: Page, file: ShotFile): Promise<void> {
   await web.loadExamPackage(exam.path);
   await expect.poll(async () => (await web.inputConditions())?.state).toBe('compared');
   await web.waitSettled();
+  await web.openPanelView('evidence');
+  await web.growPanel();
   const card = page.locator('#card-exam-binding');
   if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
     await card.locator('.result-card-header').click();
@@ -948,6 +984,18 @@ async function shootAuthorCases(page: Page, file: ShotFile): Promise<void> {
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.mouse.move(640, 790);
   await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+}
+
+/** 検証 1 件の画面を、下のパネルの 4 つのタブごとに撮る (#1442) */
+async function shootPanelViews(page: Page, files: Record<PanelViewName, ShotFile>): Promise<void> {
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([await writeScreenshotSubmission('submission', 640, { height: 360 })]);
+  await web.readVerdict('submission_proof.json');
+  await web.eachPanelView(async (view) => {
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: out(files[view]), animations: 'disabled' });
+  });
 }
 
 /** editor と検証 Web のバージョン情報 (About) を撮る (#1336)。どちらも設定メニューから開く */
@@ -1679,6 +1727,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.open('fast');
     await web.load([zipPath]);
     await web.readVerdict(proof);
+    await web.openPanelView('evidence');
     const card = page.locator('#card-anchoring');
     await card.waitFor({ state: 'visible' });
     await card.locator('.result-card-header').click();
@@ -1691,6 +1740,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     }
     // 詳細を広げたカードは 800px に収まらず、下端がステータスバーで切れる。この 1 枚だけ縦に広げて撮る。
     await page.setViewportSize({ width: 1280, height: 1800 });
+    await web.growPanel();
     await card.screenshot({ path: out('13-verify-anchoring.png'), animations: 'disabled' });
   });
 
@@ -1702,10 +1752,12 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.open('fast');
     await web.load([proof]);
     await web.readVerdict('exam_proof.json');
+    await web.openPanelView('evidence');
     const card = page.locator('#card-spec');
     await card.waitFor({ state: 'visible' });
-    // カード列はチャートの下にあり 800px には収まらない。この 1 枚だけ縦に広げて、結果画面全体を撮る
+    // 「確かめた根拠」の全部は 800px に収まらない。この 1 枚だけ縦に広げ、パネルも広げて撮る
     await page.setViewportSize({ width: 1280, height: 1800 });
+    await web.growPanel();
     await page.screenshot({ path: out('34-verify-spec.png'), animations: 'disabled' });
     await card.screenshot({ path: out('35-verify-spec-card.png'), animations: 'disabled' });
   });
@@ -1726,6 +1778,8 @@ test.describe('見た目・動きの証跡 @shots', () => {
       ['legacy_proof.json', '49-verify-recorded-operations-legacy.png'],
     ] as const) {
       await web.readVerdict(name);
+      await web.openPanelView('operations');
+      await web.growPanel();
       await card.waitFor({ state: 'visible' });
       if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
         await card.locator('.result-card-header').click();
@@ -1745,12 +1799,36 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.open('fast');
     await web.load([await writeScreenshotSubmission('shots', 640)]);
     await web.readVerdict('shots_proof.json');
+    await web.clickChartTab('integrated');
     await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
     await openScreenshotLightbox(page);
     await page.screenshot({ path: out('52-verify-lightbox.png'), animations: 'disabled' });
     await page.keyboard.press('Escape');
     await page.locator('.lightbox-overlay').waitFor({ state: 'hidden' });
     await page.screenshot({ path: out('53-verify-lightbox-closed.png'), animations: 'disabled' });
+  });
+
+  // 73〜76 (#1442): 検証 1 件の画面の、下のパネルの 4 つのタブ
+  test('検証 Web の下のパネルの 4 つのタブを撮る @shots', async ({ page }) => {
+    await shootPanelViews(page, {
+      process: '73-verify-panel-process.png',
+      operations: '74-verify-panel-operations.png',
+      evidence: '75-verify-panel-evidence.png',
+      screens: '76-verify-panel-screens.png',
+    });
+  });
+
+  test.describe('暗いテーマ', () => {
+    test.use({ colorScheme: 'dark' });
+
+    test('検証 Web の下のパネルの 4 つのタブを暗いテーマで撮る @shots', async ({ page }) => {
+      await shootPanelViews(page, {
+        process: '73-verify-panel-process-dark.png',
+        operations: '74-verify-panel-operations-dark.png',
+        evidence: '75-verify-panel-evidence-dark.png',
+        screens: '76-verify-panel-screens-dark.png',
+      });
+    });
   });
 
   // 57 (#812): 編集の位置を文書の外へ動かした答案の、チャートとシークバー
@@ -1778,6 +1856,8 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.open('fast');
     await web.load([proof]);
     await web.readVerdict('exam_proof.json');
+    await web.openPanelView('evidence');
+    await web.growPanel();
     const card = page.locator('#card-exam-binding');
     await card.waitFor({ state: 'visible' });
     await card.screenshot({ path: out('36-verify-exam-package-before.png'), animations: 'disabled' });
@@ -1809,14 +1889,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await web.open('fast');
       await web.load([zipPath]);
       await web.readVerdict(proof);
-      // 行はハッシュチェーンのカードの中にあり、カードは畳まれて出るので、見出しを押して開く
-      const card = page.locator('#card-chain');
-      await card.waitFor({ state: 'visible' });
-      if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
-        await card.locator('.result-card-header').click();
-      }
+      // 行は下のパネルの「画面の記録」にある
+      await web.openPanelView('screens');
       await page.locator('#monitoring-evidence-row').waitFor({ state: 'visible' });
-      await card.screenshot({ path: out(file), animations: 'disabled' });
+      await web.growPanel();
+      await page.locator('#result-panel').screenshot({ path: out(file), animations: 'disabled' });
     };
 
     // 41〜42: 通常モードで画面共有を始めて打ち、撮影を載せて export する。42 はその ZIP から screenshots/ を除いたもの
@@ -1939,6 +2016,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
     await web.waitSettled();
     await card.waitFor({ state: 'visible' });
+    await web.growPanel();
     if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
       await card.locator('.result-card-header').click();
     }

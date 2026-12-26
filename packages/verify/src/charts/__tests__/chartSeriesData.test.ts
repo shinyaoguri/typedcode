@@ -12,7 +12,13 @@ import type { InputType, KeystrokeDynamicsData, MousePositionData, StoredEvent }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** 偽の Chart.js が受け取った構成 (描いた順) */
-const chartConfigs = vi.hoisted(() => [] as { data: { datasets: { label?: string }[] } }[]);
+const chartConfigs = vi.hoisted(
+  () =>
+    [] as {
+      data: { datasets: { label?: string }[] };
+      options: { plugins: { tooltip: { callbacks: { label: (ctx: unknown) => string } } } };
+    }[]
+);
 
 vi.mock('chart.js', () => {
   class Chart {
@@ -207,6 +213,20 @@ describe('mouse trajectory of an answer without positions (#1073)', () => {
     expect(chart.getCache()).toBeNull();
     expect(canvas.width).toBe(400);
   });
+
+  it('says there is no record in place of the plot, only while the answer has no positions (#1442)', () => {
+    const section = { style: {} } as HTMLElement;
+    const noRecord = { hidden: true } as HTMLElement;
+    const chart = new MouseChart({ canvas: fakeCanvas(), section, noRecord });
+    const shownAfter = (events: StoredEvent[]) => {
+      chart.draw(events, events);
+      return { plot: section.style.display, noRecord: !noRecord.hidden };
+    };
+
+    expect(shownAfter([typed(0, 'a')])).toEqual({ plot: 'none', noRecord: true });
+    expect(shownAfter([mouseAt(10, 1, 2)])).toEqual({ plot: 'block', noRecord: false });
+    expect(shownAfter([ev({ type: 'mousePositionChange', timestamp: 5 })])).toEqual({ plot: 'none', noRecord: true });
+  });
 });
 
 describe('integrated chart drawn after the event visibility was changed (#1077)', () => {
@@ -227,5 +247,19 @@ describe('integrated chart drawn after the event visibility was changed (#1077)'
     fresh.draw(twoCharsSixSeconds(), []);
 
     expect(labelsOfLastDraw()).not.toContain(typingSpeed);
+  });
+});
+
+describe('the tooltip of a screenshot in the integrated chart (#1442)', () => {
+  it('calls an image verified only when the proof of the answer was evaluated', () => {
+    const screenshot = { captureType: 'periodic', timestamp: 1000, verified: true, missing: false };
+    const tooltip = (evaluated: boolean) => {
+      const chart = new IntegratedChart({ canvas: fakeCanvas() } as ConstructorParameters<typeof IntegratedChart>[0]);
+      chart.draw(twoCharsSixSeconds(), [], { evaluated });
+      const context = { dataset: { label: t('charts.datasets.periodicCapture') }, raw: { screenshot } };
+      return chartConfigs.at(-1)!.options.plugins.tooltip.callbacks.label(context);
+    };
+    expect(tooltip(true)).toMatch(/\[検証済み\]$|\[verified\]$/);
+    expect(tooltip(false)).toMatch(/\[確かめていない\]$|\[not checked\]$/);
   });
 });

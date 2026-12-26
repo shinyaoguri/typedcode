@@ -3,7 +3,8 @@
  *
  * 非表示のパネルは寸法が 0×0 なので、そこで描くと描画バッファが 0×0 のまま残る (#1073)。見ていない
  * パネルの集計と描画は結果の表示を遅らせる (#1077)。データを差し替えたときは選択中のパネルだけを描き、
- * 非表示のパネルは表示したときに、その時点の答案で 1 回だけ描くことを固定する。
+ * 非表示のパネルは表示したときに、その時点の答案で 1 回だけ描くことを固定する。下のパネルを閉じている間は、どの
+ * グラフも描かない (#1442)。
  */
 
 import type { StoredEvent } from '@typedcode/shared';
@@ -19,10 +20,10 @@ import {
 
 /** 選択中のタブと、状態契約に出した値を持つだけの表示側 */
 class FakeView implements ChartPanelView {
-  active: ChartPanelName = 'integrated';
+  active: ChartPanelName | null = 'integrated';
   readonly drawnEvents = new Map<ChartPanelName, number>();
 
-  getActiveChartTab(): ChartPanelName {
+  getActiveChartTab(): ChartPanelName | null {
     return this.active;
   }
 
@@ -34,10 +35,10 @@ class FakeView implements ChartPanelView {
 
 function answer(eventCount: number): ChartPanelData {
   const events = Array.from({ length: eventCount }, (_, i) => ({ sequence: i, timestamp: i }) as StoredEvent);
-  return { events, screenshots: [], startTimestamp: 1_700_000_000_000 };
+  return { events, screenshots: [], startTimestamp: 1_700_000_000_000, evaluated: true };
 }
 
-function setup(active: ChartPanelName = 'integrated') {
+function setup(active: ChartPanelName | null = 'integrated') {
   const view = new FakeView();
   view.active = active;
   const calls: { panel: ChartPanelName; data: ChartPanelData }[] = [];
@@ -47,6 +48,7 @@ function setup(active: ChartPanelName = 'integrated') {
       calls.push({ panel, data });
     };
   const drawers: ChartPanelDrawers = {
+    lanes: drawer('lanes'),
     integrated: drawer('integrated'),
     timeline: drawer('timeline'),
     mouse: drawer('mouse'),
@@ -130,5 +132,41 @@ describe('DeferredChartPanels', () => {
     expect(Object.fromEntries(view.drawnEvents)).toEqual({ timeline: 7, mouse: 7 });
     panels.setData(null);
     expect(view.drawnEvents.size).toBe(0);
+  });
+
+  it('draws nothing while no panel is visible, and the shown panel once afterwards', () => {
+    const { calls, panels, show } = setup(null);
+    const data = answer(3);
+
+    panels.setData(data);
+    expect(calls).toEqual([]);
+
+    show('lanes');
+    expect(calls).toEqual([{ panel: 'lanes', data }]);
+  });
+
+  it('redraws the charts of a fixed size after a resize, the visible one at once and the hidden one when shown', () => {
+    const { calls, view, panels, show } = setup('timeline');
+    panels.setData(answer(3));
+    show('mouse');
+    calls.length = 0;
+
+    panels.resized();
+    expect(calls.map((c) => c.panel)).toEqual(['mouse']);
+    expect(view.drawnEvents.has('timeline')).toBe(false);
+
+    show('timeline');
+    expect(calls.map((c) => c.panel)).toEqual(['mouse', 'timeline']);
+  });
+
+  it('leaves the charts that follow the width themselves alone on a resize', () => {
+    const { calls, panels, show } = setup('lanes');
+    panels.setData(answer(3));
+    show('integrated');
+    calls.length = 0;
+
+    panels.resized();
+
+    expect(calls).toEqual([]);
   });
 });

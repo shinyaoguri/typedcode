@@ -15,10 +15,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { StoredEvent } from '@typedcode/shared';
+import { summarizeProcess, type StoredEvent } from '@typedcode/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartPanelName } from '../../charts/DeferredChartPanels.js';
 import { SeekbarController } from '../../charts/SeekbarController.js';
+import { readableEvents } from '../../services/proofEvents.js';
 import { runProofVerification } from '../../services/proofVerification.js';
 import { UIStateManager } from '../../state/UIStateManager.js';
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
@@ -136,6 +137,7 @@ beforeEach(() => {
   panel = new ResultPanel();
   tabManager = new VerifyTabManager();
   const charts = {
+    lanes: { ...fakeChart('lanes'), setPosition: () => {}, clear: () => {} },
     integrated: fakeChart('integrated'),
     timeline: fakeChart('timeline'),
     mouse: fakeChart('mouse'),
@@ -162,7 +164,9 @@ beforeEach(() => {
     tabManager,
     uiState: new UIStateManager(),
     resultPanel: panel,
+    sidebar: { getSubmissionName: () => null },
     tabBar: { getActiveTabId: () => activeTabId },
+    getProcessLanes: () => charts.lanes,
     getIntegratedChart: () => charts.integrated,
     getTimelineChart: () => charts.timeline,
     getMouseChart: () => charts.mouse,
@@ -170,6 +174,8 @@ beforeEach(() => {
   } as unknown as TabControllerDependencies);
   // AppController と同じ配線
   panel.onChartTabShown = (tab) => controller.handleChartTabShown(tab);
+  // 初めに選ばれているのは帯の図。グラフの描き方は、統合グラフを選んだところから見る
+  clickChartTab('integrated');
 });
 
 afterEach(() => {
@@ -208,6 +214,31 @@ describe('chart panels drawn on demand (#1073 / #1077)', () => {
 
     expect(draws).toEqual([{ chart: 'mouse', eventCount: eventCountOf(LONG), panelShown: true, sectionShown: true }]);
     expect(drawnEvents()).toEqual({ 'panel-mouse': String(eventCountOf(LONG)) });
+  });
+
+  it('draws nothing while the panel is closed, and the selected chart once with the answer on screen when it is opened', async () => {
+    document.getElementById('result-panel-toggle')!.click();
+    await showAnswer('a', SHORT);
+    await showAnswer('b', LONG);
+    expect(draws).toEqual([]);
+
+    document.getElementById('result-panel-toggle')!.click();
+
+    expect(draws).toEqual([
+      { chart: 'integrated', eventCount: eventCountOf(LONG), panelShown: true, sectionShown: true },
+    ]);
+  });
+
+  it('draws nothing behind another tab of the panel, and the selected chart when its tab is shown again', async () => {
+    document.getElementById('panel-tab-evidence')!.click();
+    await showAnswer('a', SHORT);
+    expect(draws).toEqual([]);
+
+    document.getElementById('panel-tab-process')!.click();
+
+    expect(draws).toEqual([
+      { chart: 'integrated', eventCount: eventCountOf(SHORT), panelShown: true, sectionShown: true },
+    ]);
   });
 
   it('does not draw hidden charts with the previous answer after an answer without readable events is shown', async () => {
@@ -261,6 +292,37 @@ describe('chart section for an answer without readable events (#1098)', () => {
     expect(chartSection().dataset.state).toBeUndefined();
     expect(chartStatsAttributes().keydownCount).toBeDefined();
     expect(sliderRange()).toEqual({ max: String(eventCountOf(LONG)), value: String(eventCountOf(LONG)) });
+  });
+});
+
+describe('the timeline of the answer on screen (#1442)', () => {
+  const timeline = () => document.getElementById('timeline')!;
+  const listed = () =>
+    [...timeline().querySelectorAll<HTMLElement>('.timeline-item')].map(({ dataset }) => dataset.eventIndex);
+
+  it('lists the key moments of the process summary of the displayed answer, and of no other one', async () => {
+    await showAnswer('a', LONG);
+    const moments = summarizeProcess(readableEvents(LONG)).moments;
+    expect(moments.length).toBeGreaterThan(0);
+    expect([...listed()].sort()).toEqual(moments.map(({ fromEventIndex }) => String(fromEventIndex)).sort());
+
+    await showAnswer('b', SHORT);
+    expect(listed()).toEqual(summarizeProcess(readableEvents(SHORT)).moments.map((m) => String(m.fromEventIndex)));
+  });
+
+  it('is hidden while no result is shown and for an answer without readable events', async () => {
+    expect(timeline().hidden).toBe(true);
+    await showAnswer('a', LONG);
+    expect(timeline().hidden).toBe(false);
+
+    panel.startProgress('next_proof.json');
+    expect(timeline().hidden).toBe(true);
+    expect(listed()).toEqual([]);
+
+    await showAnswer('b', LONG);
+    await showAnswer('unreadable', UNREADABLE);
+    expect(timeline().hidden).toBe(true);
+    expect(listed()).toEqual([]);
   });
 });
 

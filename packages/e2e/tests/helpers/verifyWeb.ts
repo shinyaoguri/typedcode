@@ -251,7 +251,11 @@ export type VerifyDropTarget = 'drop-zone' | 'sidebar';
 export type VerifyFolderFile = string | { path: string; from: string };
 
 /** 結果パネルのチャートタブ (`#tab-<name>` / `#panel-<name>`)。 */
-export type ChartTabName = 'integrated' | 'timeline' | 'mouse';
+export type ChartTabName = 'lanes' | 'integrated' | 'timeline' | 'mouse';
+
+/** 結果の下のパネルのタブ (`#result-panel[data-view]`。#1442)。並びは画面と同じ */
+export const PANEL_VIEWS = ['process', 'operations', 'evidence', 'screens'] as const;
+export type PanelViewName = (typeof PANEL_VIEWS)[number];
 
 /** チャートの canvas の描画バッファと CSS 寸法 (`VerifyWebApp.chartCanvasSize`。#1073)。 */
 export interface ChartCanvasSize {
@@ -642,20 +646,64 @@ export class VerifyWebApp {
 
   /**
    * いま開いている結果に見えている、警告・エラーの色や印を持つ要素 (#1441)。最上部・チップ・issue の一覧・カードを見る。
-   * 分析のカードは除く: 打鍵の間隔の参考情報で、Playwright の合成打鍵は間隔がそろうので、記録の状態にかかわらず出うる
+   * 分析のカードは除く: 打鍵の間隔の参考情報で、Playwright の合成打鍵は間隔がそろうので、記録の状態にかかわらず出うる。
+   * 下のパネルは 4 つのタブを順に開いて見る
    */
   async alarmMarks(): Promise<string[]> {
-    return this.page
-      .locator(
-        ['.warning', '.error', '.text-warning', '.text-danger', '.fa-exclamation-triangle', '.fa-times-circle']
-          .map((selector) => `#result-content ${selector}:visible`)
-          .join(', ')
-      )
-      .evaluateAll((els) =>
+    const marks = this.page.locator(
+      ['.warning', '.error', '.text-warning', '.text-danger', '.fa-exclamation-triangle', '.fa-times-circle']
+        .map((selector) => `#result-content ${selector}:visible`)
+        .join(', ')
+    );
+    const found = new Set<string>();
+    await this.eachPanelView(async () => {
+      const shown = await marks.evaluateAll((els) =>
         els
           .filter((el) => !el.closest('#card-analysis'))
           .map((el) => `${el.id || el.className}: ${el.textContent?.trim()}`)
       );
+      for (const mark of shown) found.add(mark);
+    });
+    return [...found];
+  }
+
+  /** 結果の下のパネルのタブを押して、中身が見えるのを待つ (#1442) */
+  async openPanelView(view: PanelViewName): Promise<void> {
+    await this.page.locator(`#panel-tab-${view}`).click({ timeout: 10_000 });
+    await expect(this.page.locator(`#panel-view-${view}`)).toBeVisible();
+  }
+
+  /** 右のサイドバーを `open` の状態にする (狭い画面では、初めは閉じている)。元の状態を返す */
+  async setSideOpen(open: boolean): Promise<boolean> {
+    const side = this.page.locator('#result-side');
+    const before = (await side.getAttribute('data-open')) === 'true';
+    // 画面の幅を変えた直後は、押す前に既定の開閉が変わることがある
+    await expect(async () => {
+      if ((await side.getAttribute('data-open')) !== String(open)) {
+        await this.page.locator('#result-side-toggle').click({ timeout: 10_000 });
+      }
+      await expect(side).toBeVisible({ visible: open, timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    return before;
+  }
+
+  /** 4 つのタブを順に開いて `visit` を呼び、終わったら元のタブへ戻す */
+  async eachPanelView(visit: (view: PanelViewName) => Promise<void>): Promise<void> {
+    const before = (await this.page.locator('#result-panel').getAttribute('data-view')) as PanelViewName;
+    for (const view of PANEL_VIEWS) {
+      await this.openPanelView(view);
+      await visit(view);
+    }
+    await this.openPanelView(before);
+  }
+
+  /** 下のパネルの上の境目をドラッグして、パネルを一番高くする (内側でスクロールさせずに全体を見る検査のため) */
+  async growPanel(): Promise<void> {
+    const handle = (await this.page.locator('#result-panel-resize-handle').boundingBox())!;
+    await this.page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(handle.x + handle.width / 2, 0);
+    await this.page.mouse.up();
   }
 
   /**
@@ -931,6 +979,7 @@ export class VerifyWebApp {
    * throw するので、throw を再試行に数える `toPass` を使う)。
    */
   async loadExamPackage(packagePath: string): Promise<void> {
+    await this.openPanelView('evidence');
     const chooser = this.page.waitForEvent('filechooser');
     await this.page.locator('#exam-load-btn').click({ timeout: 10_000 });
     await (await chooser).setFiles(packagePath);
@@ -941,6 +990,7 @@ export class VerifyWebApp {
    * (カードは最初から開いている)。渡し方は `loadExamPackage` と同じ。再検証はしないので、結果は `classMaterials()` を poll して待つ。
    */
   async loadClassPackage(packagePath: string): Promise<void> {
+    await this.openPanelView('evidence');
     const chooser = this.page.waitForEvent('filechooser');
     await this.page.locator('#class-materials-load-btn').click({ timeout: 10_000 });
     await (await chooser).setFiles(packagePath);
@@ -973,16 +1023,18 @@ export class VerifyWebApp {
     await this.page.locator('#queue-status').click({ timeout: 10_000 });
   }
 
-  /** いま表示している結果のカードを、時刻アンカーの「検証の根拠」も含めてすべて開く。 */
+  /** いま表示している結果のカードを、下のパネルの全部のタブと時刻アンカーの「検証の根拠」も含めてすべて開く。見ているタブは変えない。 */
   async openAllCards(): Promise<void> {
-    for (const closed of [
-      '.result-card:not(.expanded) > .result-card-header:visible',
-      '#anchoring-details:not([open]) > summary:visible',
-    ]) {
-      // 開くたびに一致する要素が減るので、先頭を押し続ける (`all()` の並びは押すたびにずれる)
-      const header = this.page.locator(closed);
-      while ((await header.count()) > 0) await header.first().click();
-    }
+    await this.eachPanelView(async () => {
+      for (const closed of [
+        '.result-card:not(.expanded) > .result-card-header:visible',
+        '#anchoring-details:not([open]) > summary:visible',
+      ]) {
+        // 開くたびに一致する要素が減るので、先頭を押し続ける (`all()` の並びは押すたびにずれる)
+        const header = this.page.locator(closed);
+        while ((await header.count()) > 0) await header.first().click();
+      }
+    });
   }
 
   /** サイドバーで `filename` の行を選ぶ (対応するタブが開く)。 */

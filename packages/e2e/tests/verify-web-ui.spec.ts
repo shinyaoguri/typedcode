@@ -80,9 +80,8 @@ test('最後のタブを閉じると、サイドバーにもアクティブな�
   await expect.poll(() => web.activeFileItemFilename()).toBeNull();
 });
 
-// #395: 結果を表示した後、1280x800 でチャートのタブ (タイムライン等) が結果カードに覆われて押せなかった。
-// `.result-left-panel` は縦 flex で、`overflow: hidden` の `.chart-section` が高さ不足のとき 2px まで
-// 縮み、タブの位置に `#result-cards` が重なっていた。force なしのクリックが通ることを見る。
+// #395: 結果を表示した後、1280x800 でチャートのタブ (タイムライン等) が別の区画に覆われて押せなかった
+// (縦 flex の中の区画が高さ不足で潰れ、次の区画が重なっていた)。force なしのクリックが通ることを見る。
 test.describe('結果パネルのチャートタブ (1280x800)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -95,8 +94,8 @@ test.describe('結果パネルのチャートタブ (1280x800)', () => {
     await web.load([zipPath]);
     await web.readVerdict(proof!);
 
-    expect(await web.activeChartTab(), '初期は統合チャート').toBe('integrated');
-    expect(await web.activeChartPanel()).toBe('integrated');
+    expect(await web.activeChartTab(), '初期は帯の図').toBe('lanes');
+    expect(await web.activeChartPanel()).toBe('lanes');
 
     await web.clickChartTab('timeline');
     await expect.poll(() => web.activeChartTab()).toBe('timeline');

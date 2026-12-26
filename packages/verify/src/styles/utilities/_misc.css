@@ -9,10 +9,6 @@
   color: var(--accent-success);
 }
 
-:root[data-theme="light"] .text-success {
-  color: #358538; /* #971: 文字のコントラスト 4.5:1 のため */
-}
-
 .text-warning {
   color: var(--accent-warning);
 }
