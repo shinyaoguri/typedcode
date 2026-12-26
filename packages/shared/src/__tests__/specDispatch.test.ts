@@ -123,18 +123,18 @@ describe('verifyProofBySpec: new-format identifiers (kind / specVersion)', () =>
     });
   });
 
-  it('reports a legacy proof that also claims typing-proof@1 as a malformed typing-proof@1 proof (#914)', async () => {
-    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 1 };
+  it('reports a legacy proof that also claims typing-proof@2 as a malformed typing-proof@2 proof (#914)', async () => {
+    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 2 };
     const result = await verifyProofBySpec(input, frozenContext({ mode: 'fast' }));
     expect(result.support).toEqual({
       status: 'malformed',
-      declared: { kind: 'typing-proof', specVersion: 1 },
+      declared: { kind: 'typing-proof', specVersion: 2 },
       code: 'structure-invalid',
     });
   });
 
   it('does not fall back to the legacy verifier when a kind sits beside version 1.2.0', async () => {
-    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 1 };
+    const input = { ...loadFrozenProof('casual-anchored'), kind: 'typing-proof', specVersion: 2 };
     const result = await verifyProofBySpec(input, frozenContext({ mode: 'fast' }));
     expect(result.checks).toEqual(ALL_NOT_CHECKED);
   });
@@ -143,13 +143,13 @@ describe('verifyProofBySpec: new-format identifiers (kind / specVersion)', () =>
     {
       label: 'a kind outside the allowed characters',
       kind: 'Typing Proof<x>',
-      specVersion: 1,
-      declared: { specVersion: 1 },
+      specVersion: 2,
+      declared: { specVersion: 2 },
     },
-    { label: 'a kind with a trailing suffix', kind: 'typing-proof<x>', specVersion: 1, declared: { specVersion: 1 } },
-    { label: 'a kind with a leading prefix', kind: 'X-typing-proof', specVersion: 1, declared: { specVersion: 1 } },
-    { label: 'a non-string kind', kind: ['typing-proof'], specVersion: 1, declared: { specVersion: 1 } },
-    { label: 'a fractional specVersion', kind: 'typing-proof', specVersion: 1.5, declared: { kind: 'typing-proof' } },
+    { label: 'a kind with a trailing suffix', kind: 'typing-proof<x>', specVersion: 2, declared: { specVersion: 2 } },
+    { label: 'a kind with a leading prefix', kind: 'X-typing-proof', specVersion: 2, declared: { specVersion: 2 } },
+    { label: 'a non-string kind', kind: ['typing-proof'], specVersion: 2, declared: { specVersion: 2 } },
+    { label: 'a fractional specVersion', kind: 'typing-proof', specVersion: 2.5, declared: { kind: 'typing-proof' } },
     { label: 'a string specVersion', kind: 'typing-proof', specVersion: '1', declared: { kind: 'typing-proof' } },
     { label: 'a zero specVersion', kind: 'typing-proof', specVersion: 0, declared: { kind: 'typing-proof' } },
     {
@@ -166,9 +166,9 @@ describe('verifyProofBySpec: new-format identifiers (kind / specVersion)', () =>
   });
 
   it('treats a lone specVersion key as a new-format identifier', () => {
-    expect(identifyProofSpec({ version: '1.2.0', specVersion: 1 })).toEqual({
+    expect(identifyProofSpec({ version: '1.2.0', specVersion: 2 })).toEqual({
       status: 'malformed',
-      declared: { specVersion: 1 },
+      declared: { specVersion: 2 },
       code: 'kind-malformed',
     });
   });

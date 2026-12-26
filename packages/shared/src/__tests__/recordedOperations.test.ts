@@ -25,16 +25,16 @@ import {
 } from '../index.js';
 import { truncateRecordedTextV2 } from '../specs/typingProofV2/events.js';
 import type { ExportedProof, StoredEvent } from '../types.js';
-import { createV1TestKeys, v1Context, type V1TestKeys } from './fixtures/typingProofV1Fixtures.js';
+import { createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 import { V2Recorder } from './fixtures/typingProofV2Fixtures.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
 const FROZEN = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'frozen-proofs');
 const frozen = (name: string): unknown => JSON.parse(readFileSync(join(FROZEN, name), 'utf-8'));
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 
 /** proof のイベント (検証した後なので形を信じる) */
@@ -42,7 +42,7 @@ const eventsOf = (proof: unknown): StoredEvent[] => (proof as { proof: { events:
 const contentOf = (proof: unknown): string => (proof as { content: string }).content;
 
 async function verify(proof: unknown, overrides: Partial<SpecVerificationContext> = {}) {
-  const verification = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast', ...overrides }));
+  const verification = await verifyProofBySpec(proof, testContext(keys, { mode: 'fast', ...overrides }));
   return { verification, chainValid: projectSpecResult({ proof, events: [], spec: verification }).result.chainValid };
 }
 
@@ -262,7 +262,7 @@ describe('a proof whose recorded operations cannot be shown (#1145)', () => {
     expect(summary).toMatchObject({ characterOrigins: null, editCauses: [{ kind: 'type', edits: 7 }] });
   });
 
-  it.each(['typing-proof-1/casual.proof.json', 'casual-anchored.proof.json'])(
+  it.each(['exam-v2.proof.json', 'casual-anchored.proof.json'])(
     'says that the version of %s does not record them, instead of reporting zero',
     async (name) => {
       expect(await summarize(frozen(name))).toEqual({ status: 'not-recorded-by-spec' });
@@ -291,7 +291,7 @@ describe('a proof whose recorded operations cannot be shown (#1145)', () => {
   it('says nothing about a proof whose verification was not started because of the event limit', async () => {
     const verification = await verifyProofBySpec(
       withCode().exportProof(),
-      v1Context(keys, { limits: { maxEvents: 1 } })
+      testContext(keys, { limits: { maxEvents: 1 } })
     );
     expect(verification.notEvaluated, 'the limit applies').toBeDefined();
     expect(summarizeRecordedOperations({ verification, chainValid: false, events: [], content: '' })).toBeNull();

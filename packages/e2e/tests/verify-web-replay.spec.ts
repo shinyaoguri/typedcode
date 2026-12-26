@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { openReplay, type ProofReplay } from '@typedcode/verifier/replay';
 import { expect, test } from '@playwright/test';
 import { EditorApp, extractProofJson, writeZipVariant } from './helpers/app.js';
-import { moveSecondEditOutOfBounds, writeFrozenProof, writeFrozenProofV2 } from './helpers/frozenProofs.js';
+import {
+  moveSecondEditOutOfBounds,
+  writeFrozenLegacyCasual,
+  writeFrozenProof,
+  writeRetiredProof,
+} from './helpers/frozenProofs.js';
 import { VerifyWebApp, typeAndExport } from './helpers/verifyWeb.js';
 
 /**
@@ -39,12 +44,12 @@ test('editor が書き出した答案と凍結 proof を、画面と Node の再
 }, testInfo) => {
   const zipPath = await typeAndExport(new EditorApp(page));
   const exported = await writeZipVariant(zipPath, { renameProof: 'exported', outName: 'exported.zip' });
-  const session = writeFrozenProof('session', testInfo.outputDir, 'session_proof.json');
-  const v2 = writeFrozenProofV2(testInfo.outputDir, 'v2_proof.json');
+  const legacy = writeFrozenLegacyCasual(testInfo.outputDir, 'legacy_proof.json');
+  const v2 = writeFrozenProof('casual', testInfo.outputDir, 'v2_proof.json');
 
   const web = new VerifyWebApp(page);
   await web.open('fast');
-  await web.load([exported, session, v2]);
+  await web.load([exported, legacy, v2]);
 
   const exportedReplay = openInNode(await extractProofJson(exported));
   await web.readVerdict('exported_proof.json');
@@ -56,7 +61,7 @@ test('editor が書き出した答案と凍結 proof を、画面と Node の再
   expect(exportedReplay.conclusion().status).toBe('complete');
 
   for (const [name, path] of [
-    ['session_proof.json', session],
+    ['legacy_proof.json', legacy],
     ['v2_proof.json', v2],
   ] as const) {
     const replay = openInNode(path);
@@ -67,13 +72,11 @@ test('editor が書き出した答案と凍結 proof を、画面と Node の再
 });
 
 test('改ざんした答案の再生は、検証に落ちたまま、再現できていない位置を示す', async ({ page }, testInfo) => {
-  const outOfBounds = writeFrozenProofV2(testInfo.outputDir, 'range_proof.json', moveSecondEditOutOfBounds);
-  const otherContent = writeFrozenProofV2(testInfo.outputDir, 'content_proof.json', (proof) => {
+  const outOfBounds = writeFrozenProof('casual', testInfo.outputDir, 'range_proof.json', moveSecondEditOutOfBounds);
+  const otherContent = writeFrozenProof('casual', testInfo.outputDir, 'content_proof.json', (proof) => {
     proof.content = `${proof.content}// added after the recording\n`;
   });
-  const unsupported = writeFrozenProof('casual', testInfo.outputDir, 'future_proof.json', (proof) => {
-    proof.specVersion = 99;
-  });
+  const unsupported = writeRetiredProof(testInfo.outputDir, 'retired_proof.json');
 
   const web = new VerifyWebApp(page);
   await web.open('fast');
@@ -100,12 +103,12 @@ test('改ざんした答案の再生は、検証に落ちたまま、再現で�
   await web.seekTo(recorded.eventCount - 1);
   expect(await web.replayState()).toEqual({ state: 'exact', fromEvent: null, visible: false });
 
-  // 対応していない版: Node は開かない。画面は、先頭から再現できていないものとして見せる
+  // 対応していない版 (読むのをやめた typing-proof@1。#1403): Node は開かない。画面は、先頭から再現できていないものとして見せる
   expect(openReplay(JSON.parse(readFileSync(unsupported, 'utf-8')))).toMatchObject({
     status: 'unavailable',
     code: 'spec-not-supported',
   });
-  const verdict = await web.readVerdict('future_proof.json');
+  const verdict = await web.readVerdict('retired_proof.json');
   expect(verdict.status).not.toBe('success');
   await web.seekTo(1);
   expect(await web.replayState()).toEqual({ state: 'unsupported', fromEvent: 0, visible: true });

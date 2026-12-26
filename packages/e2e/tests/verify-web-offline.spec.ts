@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect, type BrowserContext } from '@playwright/test';
 import JSZip from 'jszip';
-import { writeFrozenProof, writeFrozenProofV2 } from './helpers/frozenProofs.js';
+import { writeFrozenProof } from './helpers/frozenProofs.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 import { VerifyWebApp, defaultVerifyUrl, expectWebCliParity } from './helpers/verifyWeb.js';
 
@@ -35,21 +35,21 @@ test('外への通信をすべて拒否しても、検証 Web の判定が、通
   context,
 }) => {
   const outDir = test.info().outputPath('frozen');
-  const session = writeFrozenProof('session', outDir, 'session_proof.json');
-  const { content } = JSON.parse(readFileSync(session, 'utf-8')) as { content: string };
+  const exam = writeFrozenProof('exam', outDir, 'exam_proof.json');
+  const { content } = JSON.parse(readFileSync(exam, 'utf-8')) as { content: string };
   const proofs = {
-    'session_proof.json': session,
-    'replace_proof.json': writeFrozenProofV2(outDir, 'replace_proof.json'),
+    'exam_proof.json': exam,
+    'replace_proof.json': writeFrozenProof('casual', outDir, 'replace_proof.json'),
     'edited_proof.json': writeFrozenProof('casual', outDir, 'edited_proof.json', (proof) => {
       proof.content += 'edited';
     }),
   };
   const zip = new JSZip();
   for (const [name, path] of Object.entries(proofs)) zip.file(name, readFileSync(path));
-  // main.js は session の同梱ソース。別のフォルダには、同じ proof と、差し替えたソースを置く
-  zip.file('main.js', content);
-  zip.file('swapped/swapped_proof.json', readFileSync(session));
-  zip.file('swapped/main.js', 'THIS IS NOT THE VERIFIED CONTENT');
+  // p1.c は exam の同梱ソース。別のフォルダには、同じ proof と、差し替えたソースを置く
+  zip.file('p1.c', content);
+  zip.file('swapped/swapped_proof.json', readFileSync(exam));
+  zip.file('swapped/p1.c', 'THIS IS NOT THE VERIFIED CONTENT');
   const zipPath = test.info().outputPath('submission.zip');
   writeFileSync(zipPath, await zip.generateAsync({ type: 'nodebuffer' }));
   const names = [...Object.keys(proofs), 'swapped_proof.json'];
@@ -84,7 +84,7 @@ test('外への通信をすべて拒否しても、検証 Web の判定が、通
   expect(attempts, '検証の間に試みた外への要求').toEqual([]);
   expect(offline).toEqual(online);
   expect(Object.fromEntries(offline.map(({ filename, status }) => [filename, status === 'error']))).toEqual({
-    'session_proof.json': false,
+    'exam_proof.json': false,
     'replace_proof.json': false,
     'edited_proof.json': true,
     'swapped_proof.json': true,

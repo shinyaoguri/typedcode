@@ -111,7 +111,7 @@ beforeAll(() => {
 beforeEach(() => {
   record.mockClear();
   handleTemplateDrop.mockClear();
-  proofSpec = 'typing-proof@1';
+  proofSpec = 'typing-proof@2';
   findWidgetReadable = true;
   eol = '\n';
   inputConditions = null;
@@ -218,7 +218,8 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('records a paste into the replace input of the find widget as externalInput / insertFromPaste', () => {
+  it('records a paste into the replace input of the find widget in a legacy tab as externalInput / insertFromPaste', () => {
+    proofSpec = 'legacy';
     pasteInto(el('.replace-part textarea'), 'EXTERNAL_REPLACEMENT_VALUE');
 
     expect(record).toHaveBeenCalledTimes(1);
@@ -230,7 +231,7 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
   });
 
   // #1244: コマンドパレットの入力欄に入れた文字列は、コードに入らない
-  it.each(['typing-proof@1', 'typing-proof@2'])(
+  it.each(['typing-proof@2'])(
     'records no code event when external text is pasted into the command palette input of a %s tab',
     (spec) => {
       proofSpec = spec;
@@ -316,18 +317,15 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
   });
 
   // #1217: 検索・置換の窓の欄に落とした文字列はコードではなく欄に入るので、欄への貼り付けと同じ規則で記録する
-  it.each(['typing-proof@1', 'typing-proof@2'])(
-    'records no code event when text is dropped on the find input of a %s tab',
-    (spec) => {
-      proofSpec = spec;
+  it.each(['typing-proof@2'])('records no code event when text is dropped on the find input of a %s tab', (spec) => {
+    proofSpec = spec;
 
-      dropInto(el('.find-part textarea'), 'DROPPED_SEARCH_TERM');
+    dropInto(el('.find-part textarea'), 'DROPPED_SEARCH_TERM');
 
-      expect(record).not.toHaveBeenCalled();
-    }
-  );
+    expect(record).not.toHaveBeenCalled();
+  });
 
-  it.each(['typing-proof@1', 'legacy'])(
+  it.each(['legacy'])(
     'records a drop on the replace input of a %s tab once as externalInput / insertFromDrop',
     (spec) => {
       proofSpec = spec;
@@ -358,7 +356,7 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
   });
 
   // #1244: コマンドパレットの入力欄に落とした文字列は、コードではなく欄に入る
-  it.each(['typing-proof@1', 'typing-proof@2'])(
+  it.each(['typing-proof@2'])(
     'records no code event when text is dropped on the command palette input of a %s tab',
     (spec) => {
       proofSpec = spec;

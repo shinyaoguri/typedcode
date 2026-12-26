@@ -17,18 +17,8 @@ import {
   type StoredEvent,
 } from '../index.js';
 import { computeDensity } from '../signedCheckpoints.js';
-import type { ExportedProofV1, ExportedProofV2 } from '../types.js';
-import {
-  V1_ISSUED_AT,
-  createV1TestKeys,
-  insertAt,
-  recordV1Proof,
-  sessionAnchorV1,
-  signCheckpointsV1,
-  spreadEventsApartV1,
-  v1Context,
-  type V1TestKeys,
-} from './fixtures/typingProofV1Fixtures.js';
+import type { ExportedProofV2 } from '../types.js';
+import { TEST_ISSUED_AT, createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 import { V2Recorder, sessionTokenV2 } from './fixtures/typingProofV2Fixtures.js';
 
 const SECOND = 1000;
@@ -36,13 +26,11 @@ const MINUTE = 60 * SECOND;
 /** 60 分ぶんを、30 秒に 1 回の打鍵で書く */
 const KEYSTROKES = 'abcdefghij'.repeat(12);
 const KEYSTROKE_INTERVAL_MS = (60 * MINUTE) / KEYSTROKES.length;
-/** typing-proof@1 はイベントごとに PoSW を計算するので、同じ 60 分を 5 分に 1 回の打鍵で書く (CI で 5 秒を超えた。#1198) */
-const V1_KEYSTROKES = KEYSTROKES.slice(0, 12);
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 
 async function recorderAtStart(): Promise<V2Recorder> {
@@ -53,9 +41,9 @@ async function recorderAtStart(): Promise<V2Recorder> {
 
 type Levels = Pick<AssuranceResult, 'integrity' | 'temporal'> & { sparse: boolean | undefined };
 
-/** 公式の Web・CLI と同じ写しで、三層保証の水準を導く (fast。typing-proof@1 の整合性は `partial` が上限) */
-async function levelsOf(proof: ExportedProofV1 | ExportedProofV2): Promise<Levels> {
-  const spec = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast' }));
+/** 公式の Web・CLI と同じ写しで、三層保証の水準を導く (fast) */
+async function levelsOf(proof: ExportedProofV2): Promise<Levels> {
+  const spec = await verifyProofBySpec(proof, testContext(keys, { mode: 'fast' }));
   const events = proof.proof.events as unknown as StoredEvent[];
   const { result } = projectSpecResult({ proof, events, spec });
   const signed = result.signedCheckpoints!;
@@ -84,27 +72,6 @@ describe('an hour of history whose only signature is at the end', () => {
     recorder.type(KEYSTROKES, KEYSTROKE_INTERVAL_MS);
     await recorder.sign(keys.checkpoint);
     expect(await levelsOf(recorder.exportProof())).toEqual({ integrity: 'proven', temporal: 'partial', sparse: true });
-  });
-
-  it('stays anchored in typing-proof@1, whose rules do not change', async () => {
-    const content = V1_KEYSTROKES;
-    const recorded = await recordV1Proof(
-      'class',
-      await sessionAnchorV1(keys),
-      async (tp) => {
-        await tp.recordLanguageSet('c');
-        for (const [i, char] of [...content].entries()) await tp.recordEvent(insertAt(i, char));
-      },
-      content
-    );
-    const hour = spreadEventsApartV1(recorded, (60 * MINUTE) / content.length);
-    const last = hour.proof.events.at(-1)!;
-    const signed = await signCheckpointsV1(hour, keys.checkpoint, {
-      eventIndexes: [last.sequence],
-      // Worker と同じく、`firstSeenAt` は最初の署名の時刻にする
-      firstServerTime: new Date(Date.parse(V1_ISSUED_AT) + last.timestamp + SECOND).toISOString(),
-    });
-    expect(await levelsOf(signed)).toEqual({ integrity: 'partial', temporal: 'anchored', sparse: false });
   });
 });
 
@@ -189,6 +156,6 @@ describe('computeDensity on the events before the first signature', () => {
   it('starts the recordings at the time the token was issued (control of the fixture)', async () => {
     const recorder = await recorderAtStart();
     const { payload } = await recorder.sign(keys.checkpoint, { delayMs: 0 });
-    expect(payload.serverTimestamp).toBe(V1_ISSUED_AT);
+    expect(payload.serverTimestamp).toBe(TEST_ISSUED_AT);
   });
 });

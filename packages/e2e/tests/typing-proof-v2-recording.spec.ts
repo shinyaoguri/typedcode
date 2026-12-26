@@ -4,19 +4,19 @@ import JSZip from 'jszip';
 import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, readZipEntryText } from './helpers/app.js';
 import type { ProofCheckpoint } from './helpers/app.js';
+import { deleteFile } from './helpers/explorer.js';
+import { openClosedTabsUntilListed, reopenClosedTab } from './helpers/closedTabs.js';
 import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
 
 /**
- * #1175 / #1386: editor の新しいタブは typing-proof@2 で記録・署名・復元・export する (#1386 で既定を typing-proof@1 から
- * 切り替えた)。
+ * #1175 / #1386: editor の新しいタブは typing-proof@2 で記録・署名・復元・export する (#1386 で既定にした)。
  *
  * 1. 既定の /casual (dev の上書きなし) で、打鍵・内部ペースト・言語の切り替えを経た export が verify-cli で検証を通り、
  *    時刻の証拠 (temporal) が `anchored` になる
  *    - どのイベントも `posw` を持たず、PoSW の Worker も起動しない。`contentChange` はどれも `edit` を持つ
- *    - 最初のイベントに署名済みの cp がある (typing-proof@1 と legacy は 100 イベント目から)
- * 2. 切り替えより前の typing-proof@1 のタブ (dev の上書き `?tcProofSpec=typing-proof@1` で作る) は、上書きの無い editor で
- *    復元しても typing-proof@1 のまま続き、新しいタブは typing-proof@2 になる。もう一度復元すると、typing-proof@2 のタブの
- *    `edit.group` は前の番号と重ならない。混ざった ZIP がどちらも verify-cli で通る
+ *    - 最初のイベントに署名済みの cp がある (legacy は 100 イベント目から)
+ * 2. リロードと、閉じたタブの開き直しを経ても typing-proof@2 のまま続き、復元の後の `edit.group` は前の番号と重ならない。
+ *    2 つのタブを入れた ZIP がどちらも verify-cli で通る
  */
 
 interface RecordedProof {
@@ -46,13 +46,13 @@ function collectPoswWorkers(page: Page): string[] {
   return urls;
 }
 
-/** ZIP の proof.json を、仕様の版 (`specVersion`) で引けるようにして返す */
-async function readProofsByVersion(zipPath: string): Promise<Map<unknown, RecordedProof>> {
+/** ZIP の proof.json を、名前で引けるようにして返す */
+async function readProofs(zipPath: string): Promise<Map<string, RecordedProof>> {
   const zip = await JSZip.loadAsync(readFileSync(zipPath));
-  const proofs = new Map<unknown, RecordedProof>();
+  const proofs = new Map<string, RecordedProof>();
   for (const name of Object.keys(zip.files).filter(isProofExportFilename)) {
     const proof = JSON.parse(await zip.files[name]!.async('string')) as RecordedProof;
-    proofs.set(proof.specVersion, proof);
+    proofs.set(name, proof);
   }
   return proofs;
 }
@@ -83,7 +83,8 @@ test('既定の /casual: typing-proof@2 で、打鍵・内部ペースト・言�
   expect(verdicts.map((v) => [v.spec, v.valid, v.assurance.temporal])).toEqual([['typing-proof@2', true, 'anchored']]);
   expect(verdicts[0]!.languageHistory!.map((h) => h.language)).toEqual(['c', 'python']);
 
-  const proof = (await readProofsByVersion(zipPath)).get(2)!;
+  const [proof] = [...(await readProofs(zipPath)).values()] as [RecordedProof];
+  expect(proof).toMatchObject({ kind: 'typing-proof', specVersion: 2 });
   const { events } = proof.proof;
   expect(
     events.filter((event) => 'posw' in event).map((event) => event.type),
@@ -112,60 +113,63 @@ test('既定の /casual: typing-proof@2 で、打鍵・内部ペースト・言�
   }
 });
 
-test('切り替えより前の typing-proof@1 のタブは復元しても同じ仕様で続き、新しいタブは typing-proof@2 になって、復元しても edit の番号が重ならない', async ({
+test('typing-proof@2 のタブは、リロードと削除したファイルの開き直しを経ても同じ仕様で続き、復元の後の edit の番号が前と重ならない', async ({
   page,
 }) => {
   const recordingErrors = collectRecordingErrors(page);
-  const poswWorkers = collectPoswWorkers(page);
-  const app = new EditorApp(page);
-  await page.goto('/casual?tcProofSpec=typing-proof@1');
-  await app.waitReady();
-  await app.typeCode('int a = 1;\n');
-  // Worker を見つける仕掛けが効いていること (1 本目のテストの「起動しない」の正の対照)
-  expect(poswWorkers.length, 'the typing-proof@1 tab starts a PoSW worker').toBeGreaterThan(0);
-
-  await app.reloadAndResume({ url: '/casual' });
-  await app.typeCode('int b = 2;\n');
-  await app.waitForSynced();
-
-  /** 新しいタブを作ってから session/start と sign に申告した仕様 */
-  const declaredSpecs: unknown[] = [];
+  /** session/start と sign に申告した仕様 */
+  const declaredSpecs = new Set<unknown>();
   page.on('request', (request) => {
     const { pathname } = new URL(request.url());
     if (request.method() !== 'POST' || !['/api/session/start', '/api/checkpoint/sign'].includes(pathname)) return;
-    declaredSpecs.push((request.postDataJSON() as { proofSpec?: unknown } | null)?.proofSpec);
+    declaredSpecs.add((request.postDataJSON() as { proofSpec?: unknown } | null)?.proofSpec);
   });
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.typeCode('int a = 1;\n');
   await app.addTab();
-  await app.typeCode('int c = 3;\n');
+  await app.typeCode('int b = 2;\n');
   await app.waitForSynced();
-  const specs = async () => (await app.snapshot()).tabs.map((t) => t.proofSpec);
-  expect(await specs(), 'the restored tab keeps its spec and a new tab uses the default').toEqual([
-    'typing-proof@1',
-    'typing-proof@2',
-  ]);
-  expect(declaredSpecs, 'the new tab declares its spec').toContain('typing-proof@2');
-  const eventsBeforeReload = (await app.snapshot()).tabs[1]!.totalEvents;
+  const before = (await app.snapshot()).tabs.map(({ id, filename, totalEvents }) => ({
+    id,
+    proofName: `${filename.replace(/\.[^.]+$/, '')}_proof.json`,
+    totalEvents,
+  }));
+  const [reloaded, reopened] = before as [(typeof before)[0], (typeof before)[0]];
 
   await app.reloadAndResume();
-  expect(await specs(), 'both tabs keep their specs').toEqual(['typing-proof@1', 'typing-proof@2']);
-  await app.switchToTab((await app.tabs())[1]!.id);
+  await app.switchToTab(reloaded.id);
+  await app.typeCode('int c = 3;\n');
+
+  await app.switchToTab(reopened.id);
+  await app.waitForSynced();
+  await deleteFile(app, reopened.id);
+  await openClosedTabsUntilListed(app, reopened.id);
+  await reopenClosedTab(app, reopened.id);
   await app.typeCode('int d = 4;\n');
   await app.waitForSynced();
+  expect((await app.snapshot()).tabs.map((t) => t.proofSpec)).toEqual(['typing-proof@2', 'typing-proof@2']);
+  expect([...declaredSpecs], 'every request declares the spec of its tab').toEqual(['typing-proof@2']);
 
   const zipPath = await app.exportAllTabs();
   const { passed, stdout, stderr, verdicts } = runVerifyCliWithVerdicts(zipPath, ['--mode', 'fast']);
 
   expect(recordingErrors, 'no event was dropped while recording').toEqual([]);
   expect(passed, stdout + stderr).toBe(true);
-  expect(verdicts.map((v) => [v.spec, v.valid, v.assurance.temporal]).sort()).toEqual([
-    ['typing-proof@1', true, 'anchored'],
+  expect(verdicts.map((v) => [v.spec, v.valid, v.assurance.temporal])).toEqual([
+    ['typing-proof@2', true, 'anchored'],
     ['typing-proof@2', true, 'anchored'],
   ]);
 
-  const { events } = (await readProofsByVersion(zipPath)).get(2)!.proof;
-  const before = editGroups(events.slice(0, eventsBeforeReload));
-  const after = editGroups(events.slice(eventsBeforeReload));
-  expect(before.length, 'edits before the reload').toBeGreaterThan(0);
-  expect(after.length, 'edits after the reload').toBeGreaterThan(0);
-  expect(Math.min(...after), 'the first edit group after the reload').toBeGreaterThan(Math.max(...before));
+  const proofs = await readProofs(zipPath);
+  for (const { proofName, totalEvents } of before) {
+    const { events } = proofs.get(proofName)!.proof;
+    const old = editGroups(events.slice(0, totalEvents));
+    const added = editGroups(events.slice(totalEvents));
+    expect(old.length, `${proofName}: edits before the restore`).toBeGreaterThan(0);
+    expect(added.length, `${proofName}: edits after the restore`).toBeGreaterThan(0);
+    expect(Math.min(...added), `${proofName}: the first edit group after the restore`).toBeGreaterThan(
+      Math.max(...old)
+    );
+  }
 });

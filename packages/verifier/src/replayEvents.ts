@@ -7,7 +7,6 @@
 
 import {
   LEGACY_1_2_0_EVENT_TYPES,
-  TYPING_PROOF_V1_EVENT_TYPES,
   TYPING_PROOF_V2_EVENT_TYPES,
   isInternalPasteAuditEvent,
   typingProofV2,
@@ -138,7 +137,6 @@ export function copyEvent(event: StoredEvent): CopiedEvent {
 /** 仕様ごとに現れてよいイベント型 */
 const EVENT_TYPES: Readonly<Record<SpecId, ReadonlySet<string>>> = {
   'legacy-typing-proof@1.2.0': new Set(LEGACY_1_2_0_EVENT_TYPES),
-  'typing-proof@1': new Set(TYPING_PROOF_V1_EVENT_TYPES),
   'typing-proof@2': new Set(TYPING_PROOF_V2_EVENT_TYPES),
 };
 

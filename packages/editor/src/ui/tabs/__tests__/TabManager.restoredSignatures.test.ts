@@ -11,13 +11,7 @@
 
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  issueSessionTokenV1,
-  issueSessionTokenV2,
-  signCheckpointV1,
-  signCheckpointV2,
-  type SessionStartSigner,
-} from '@typedcode/shared/checkpoint';
+import { issueSessionTokenV2, signCheckpointV2, type SessionStartSigner } from '@typedcode/shared/checkpoint';
 import {
   typingProofV1,
   typingProofV2,
@@ -29,10 +23,7 @@ import {
 import { setStorageNamespace, tabsKey } from '../../../core/storageKeys.js';
 import { unknownEdit } from '../../../editor/unknownEdit.js';
 import { initSessionStorageService, type SessionStorageService } from '../../../services/SessionStorageService.js';
-import type {
-  SignedCheckpointEnvelopeV1,
-  SignedCheckpointEnvelopeV2,
-} from '../../../services/SignedCheckpointService.js';
+import type { SignedCheckpointEnvelopeV2 } from '../../../services/SignedCheckpointService.js';
 import type { VerificationUIResult } from '../TabVerificationUI.js';
 
 vi.mock('monaco-editor', () => ({
@@ -61,7 +52,7 @@ vi.mock('../TabVerificationUI.js', () => ui);
 
 vi.mock('../../../i18n/index.js', () => ({ t: (key: string) => key }));
 
-const spec = vi.hoisted(() => ({ next: 'typing-proof@1' as ProofWriterSpec }));
+const spec = vi.hoisted(() => ({ next: 'typing-proof@2' as ProofWriterSpec }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
   resolveNewTabProofSpec: () => spec.next,
@@ -71,7 +62,7 @@ const { TabManager } = await import('../TabManager.js');
 type Manager = InstanceType<typeof TabManager>;
 type Tab = NonNullable<ReturnType<Manager['getTab']>>;
 type SignedSpec = Exclude<ProofWriterSpec, 'legacy'>;
-type Envelope = SignedCheckpointEnvelopeV1 | SignedCheckpointEnvelopeV2;
+type Envelope = SignedCheckpointEnvelopeV2;
 
 const PATHS = ['sessionStorage', 'sessionStorage V1', 'IndexedDB', 'closed tab'] as const;
 type RestorePath = (typeof PATHS)[number];
@@ -98,8 +89,7 @@ class SigningServer {
     const input = JSON.parse(String(init.body)) as SigningServer['requests'][number];
     this.requests.push(input);
     const serverTimestamp = new Date(Date.parse(ISSUED_AT) + this.requests.length * 1000).toISOString();
-    const sign = input.proofSpec === 'typing-proof@2' ? signCheckpointV2 : signCheckpointV1;
-    const envelope = await sign(input, { serverTimestamp, firstSeenAt: ISSUED_AT }, signer);
+    const envelope = await signCheckpointV2(input, { serverTimestamp, firstSeenAt: ISSUED_AT }, signer);
     return { ok: true, status: 200, json: async () => ({ envelope }) } as unknown as Response;
   };
 }
@@ -137,11 +127,10 @@ function openPage(): Manager {
 /** サーバにアンカーしたタブ (root に署名用の token を持つ)。legacy は token を取らないので、どこにもアンカーしない */
 async function createTab(page: Manager, tabSpec: ProofWriterSpec): Promise<Tab> {
   spec.next = tabSpec;
-  const issue = tabSpec === 'typing-proof@2' ? issueSessionTokenV2 : issueSessionTokenV1;
   const sessionToken =
     tabSpec === 'legacy'
       ? null
-      : await issue(
+      : await issueSessionTokenV2(
           { sessionId: storage.getCurrentSessionId()!, fingerprintHash: FINGERPRINT_HASH },
           { serverNonce: 'c'.repeat(64), issuedAt: ISSUED_AT, turnstileVerified: true, hostname: null, action: null },
           signer
@@ -178,7 +167,6 @@ async function typeAndExport(tab: Tab, text: string): Promise<void> {
     edit: unknownEdit(proof.nextEditGroup()),
   });
   if (proof.spec === 'legacy') await proof.exportProof(content + text);
-  else if (proof.spec === 'typing-proof@1') await proof.exportProofV1(content + text);
   else await proof.exportProofV2(content + text);
 }
 
@@ -249,10 +237,7 @@ async function leaveAndRestore(
   return restored;
 }
 
-const linkHashOf = (envelope: Envelope): string =>
-  envelope.payload.specVersion === 2
-    ? typingProofV2.computeCheckpointLinkHashV2(envelope.payload)
-    : typingProofV1.computeCheckpointLinkHashV1(envelope.payload);
+const linkHashOf = (envelope: Envelope): string => typingProofV2.computeCheckpointLinkHashV2(envelope.payload);
 
 /** `proof` の署名が、先頭から順に 1 回ずつ送った要求で得たものなら、`signedBefore` 件目より後の要求はこうなる */
 function chainedRequests(proof: TypingProof, signedBefore: number) {
@@ -314,10 +299,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe.each(['typing-proof@1', 'typing-proof@2'] as const)('the unsigned checkpoints of a %s tab', (tabSpec) => {
+describe('the unsigned checkpoints of a typing-proof@2 tab', () => {
   it.each(PATHS)('are each sent for signing once when the tab comes back from %s, with no operation', async (path) => {
     const page = openPage();
-    const tab = await createTab(page, tabSpec);
+    const tab = await createTab(page, 'typing-proof@2');
     await leaveUnsigned(tab);
     const unsigned = unsignedEventIndexes(tab.typingProof);
 
@@ -330,7 +315,7 @@ describe.each(['typing-proof@1', 'typing-proof@2'] as const)('the unsigned check
 
   it.each(PATHS)('continue the chain of the ones signed before the tab came back from %s', async (path) => {
     const page = openPage();
-    const tab = await createTab(page, tabSpec);
+    const tab = await createTab(page, 'typing-proof@2');
     await leaveUnsigned(tab, { signedFirst: true });
     const unsigned = unsignedEventIndexes(tab.typingProof);
     const signedBefore = tab.typingProof.checkpoints.length - unsigned.length;
@@ -348,7 +333,7 @@ describe.each(['typing-proof@1', 'typing-proof@2'] as const)('the unsigned check
     'are never sent when the record was cut at a missing event on the way back from %s (#900)',
     async (path) => {
       const page = openPage();
-      const tab = await createTab(page, tabSpec);
+      const tab = await createTab(page, 'typing-proof@2');
       await leaveUnsigned(tab, { signedFirst: true });
       const lost = tab.typingProof.events.length;
       await typeAndExport(tab, 'c');
@@ -370,9 +355,9 @@ describe('the unsigned checkpoints of a tab that holds no token', () => {
     'are sent once after the session comes back from %s, even when the tab with the token is restored later',
     async (path) => {
       const page = openPage();
-      spec.next = 'typing-proof@1';
+      spec.next = 'typing-proof@2';
       const template = (await page.createTabFromTemplate('b.c', 'c', '', null))!;
-      const anchored = await createTab(page, 'typing-proof@1');
+      const anchored = await createTab(page, 'typing-proof@2');
       await leaveUnsigned(template);
       await leaveUnsigned(anchored);
       const unsigned = [template, anchored].map(({ id, typingProof }) => [id, unsignedEventIndexes(typingProof)]);
@@ -392,7 +377,7 @@ describe('the unsigned checkpoints of a tab that holds no token', () => {
   // editor は legacy の token を取らない。同じセッションにある別の仕様の token も使わない
   it.each(PATHS)('stay unsigned in a legacy tab that comes back from %s (#963)', async (path) => {
     const page = openPage();
-    await createTab(page, 'typing-proof@1');
+    await createTab(page, 'typing-proof@2');
     const legacy = await createTab(page, 'legacy');
     await leaveUnsigned(legacy);
     const unsigned = unsignedEventIndexes(legacy.typingProof);
@@ -400,7 +385,7 @@ describe('the unsigned checkpoints of a tab that holds no token', () => {
     const restored = (await leaveAndRestore(page, path)).getTab(legacy.id)!;
     await letRequestsStart();
 
-    expect(server.requests).toEqual([]);
+    expect(server.requests.filter((request) => request.tabId === legacy.id)).toEqual([]);
     expect(unsigned.length).toBeGreaterThan(0);
     expect(unsignedEventIndexes(restored.typingProof)).toEqual(unsigned);
   });

@@ -5,7 +5,7 @@
  * - 改変の例は、落ちることだけでなく、**どの検査がどのコードで落ちるか**まで見る
  * - 記録の欠け (置換の記録が無い・受領の指す cp が無い) は、落とさずに `detail` に出る
  *
- * 検査の手順の多くは typing-proof@1 と共有 (`specs/typingProofChecks.ts`) で、細かい境界は `typingProofV1Verifier*.test.ts` が
+ * 検査の手順の多くは 版によらない部品 (`specs/typingProofChecks.ts`) で、細かい境界は `typingProofV2Verifier{Checks,Edges}.test.ts` が
  * 縛る。ここは `@2` の式と識別子が差し込まれていること、`@2` だけの規則を見る。凍結 proof は `specFrozenProofsV2.test.ts`、
  * 最初の署名より前の幅 (#1164) は `typingProofV2LeadingSpan.test.ts`。
  */
@@ -29,18 +29,12 @@ import {
 import type { ExamPackageFileV2 } from '../exam/examPackageV2.js';
 import { computeCheckpointEnvelopeHashV2 } from '../specs/typingProofV2/index.js';
 import type { ExamProofBlockV2, ExportedProofV2 } from '../types.js';
-import {
-  cloneV1,
-  createV1TestKeys,
-  examFixtureV1,
-  recordV1Proof,
-  v1Context,
-  type V1TestKeys,
-} from './fixtures/typingProofV1Fixtures.js';
+import { cloneJson, createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
+import { loadFrozenFixture } from './fixtures/frozenProofFixtures.js';
 import { V2Recorder, examFixtureV2, sessionTokenV2 } from './fixtures/typingProofV2Fixtures.js';
 
-let keys: V1TestKeys;
-let otherKeys: V1TestKeys;
+let keys: TestKeys;
+let otherKeys: TestKeys;
 /** casual: 検索語の付いた置換 (記録あり) と打鍵 */
 let casual: ExportedProofV2;
 /** class: token・署名 cp 2 個・受領・SEB の記録 */
@@ -62,8 +56,8 @@ async function sessionRecorder(): Promise<V2Recorder> {
 }
 
 beforeAll(async () => {
-  keys = await createV1TestKeys();
-  otherKeys = await createV1TestKeys();
+  keys = await createTestKeys();
+  otherKeys = await createTestKeys();
 
   const casualRecorder = new V2Recorder();
   writeProgram(casualRecorder);
@@ -82,7 +76,7 @@ beforeAll(async () => {
 
 type Overrides = Partial<SpecVerificationContext>;
 const verify = (proof: unknown, overrides: Overrides = {}): Promise<SpecVerificationResult> =>
-  verifyProofBySpec(proof, v1Context(keys, overrides));
+  verifyProofBySpec(proof, testContext(keys, overrides));
 
 const detailOf = (result: SpecVerificationResult): TypingProofV2Detail => result.detail as TypingProofV2Detail;
 
@@ -106,7 +100,7 @@ interface AlterableEvent {
 
 /** イベントを 1 件だけ書き換えた写し (hash は直さない) */
 function withEvent(proof: ExportedProofV2, index: number, mutate: (event: AlterableEvent) => void): unknown {
-  const copy = cloneV1(proof);
+  const copy = cloneJson(proof);
   mutate(copy.proof.events[index] as unknown as AlterableEvent);
   return copy;
 }
@@ -126,15 +120,6 @@ describe('an honest typing-proof@2 proof', () => {
       }
     }
   );
-
-  it('keeps a typing-proof@1 proof below proven in fast mode (control)', async () => {
-    const result = await verify(await recordV1Proof('casual', { type: 'none' }), { mode: 'fast' });
-    expect([result.integrity, result.checks.posw, result.limitations]).toEqual([
-      'partial',
-      { status: 'not-checked' },
-      ['posw-not-recomputed'],
-    ]);
-  });
 
   it('passes every check of a proof with a token, signed checkpoints, receipts and a SEB attestation', async () => {
     const { checks } = await verify(session);
@@ -239,29 +224,29 @@ describe('a typing-proof@2 proof altered after it was recorded', () => {
   });
 
   it('fails the root when the mode is rewritten', async () => {
-    expect(failuresOf(await verify({ ...cloneV1(casual), mode: 'class' }))).toEqual({ root: 'root-mismatch' });
+    expect(failuresOf(await verify({ ...cloneJson(casual), mode: 'class' }))).toEqual({ root: 'root-mismatch' });
   });
 
   it('fails the metadata when a counter is rewritten', async () => {
-    const altered = cloneV1(casual);
+    const altered = cloneJson(casual);
     altered.typingProofData.metadata.insertEvents += 1;
     expect(failuresOf(await verify(altered))).toEqual({ metadata: 'typing-proof-hash-mismatch' });
   });
 
   it('fails the token when its issue time is rewritten', async () => {
-    const altered = cloneV1(session);
+    const altered = cloneJson(session);
     altered.sessionStartToken!.payload.issuedAt = '2026-12-01T00:00:00.001Z';
     expect(failuresOf(await verify(altered))).toEqual({ sessionAnchor: 'token-invalid' });
   });
 
   it('fails the signed checkpoints when a server time is rewritten', async () => {
-    const altered = cloneV1(session);
+    const altered = cloneJson(session);
     altered.checkpoints![0]!.signature!.payload.serverTimestamp = '2026-12-01T00:00:00.999Z';
     expect(failuresOf(await verify(altered))).toEqual({ signedCheckpoints: 'signed-checkpoint-invalid' });
   });
 
   it('does not compare receipts with signed checkpoints that failed their own check', async () => {
-    const altered = cloneV1(session);
+    const altered = cloneJson(session);
     altered.checkpoints![0]!.signature!.payload.serverTimestamp = '2026-12-01T00:00:00.999Z';
     expect(detailOf(await verify(altered)).checkpointReceipts).toBeNull();
   });
@@ -337,7 +322,7 @@ describe('receipts of signed checkpoints', () => {
   });
 
   it('reports a receipt whose checkpoint is not in the proof, without failing or using it as a lower bound', async () => {
-    const proof = cloneV1(session);
+    const proof = cloneJson(session);
     proof.checkpoints = proof.checkpoints!.slice(0, 1);
     const result = await verify(proof);
     const { lowerBounds, missingCheckpointEventIndexes } = detailOf(result).checkpointReceipts!;
@@ -528,7 +513,7 @@ describe('problem binding to exam-package@2', () => {
   });
 
   it('does not read an exam-package@1 file, and says which version it needs', async () => {
-    const examPackage = (await examFixtureV1(keys)).file;
+    const examPackage = loadFrozenFixture<unknown>('typing-proof-1/exam.package.json');
     const spec = await verify(proof, { examPackage });
     expect(failuresOf(spec)).toEqual({ problemBinding: 'exam-package-malformed' });
     expect(projectExamBinding({ proof, spec, examPackage })?.binding.reason).toBe(

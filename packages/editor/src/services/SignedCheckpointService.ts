@@ -16,24 +16,18 @@
  * - 公開鍵の API フェッチ。本番運用時にも registry が source of truth。
  */
 
-import { typingProofV1, typingProofV2 } from '@typedcode/shared';
+import { type typingProofV1, typingProofV2 } from '@typedcode/shared';
 import type { CheckpointData, SignedCheckpointEnvelope, SignedCheckpointInput } from '@typedcode/shared';
 import { SIGNING_FLUSH_RESEND_JITTER_MS, WORKERS_FETCH_TIMEOUT_MS } from '../config/timeouts.js';
 import { LEGACY_PROOF_SPEC, type TabProofSpec } from '../config/proofSpec.js';
 import type { CheckpointReceiptRecorder } from './CheckpointReceiptRecorder.js';
 import type { AnySessionToken } from './sessionToken.js';
 
-/** typing-proof@1 の署名 cp (signed-checkpoint@1) */
-export type SignedCheckpointEnvelopeV1 = typingProofV1.SignedEnvelopeV1<typingProofV1.SignedCheckpointPayloadV1>;
-
 /** typing-proof@2 の署名 cp (signed-checkpoint@2。#1175) */
 export type SignedCheckpointEnvelopeV2 = typingProofV1.SignedEnvelopeV1<typingProofV2.SignedCheckpointPayloadV2>;
 
 /** どれかの仕様の署名 cp。payload の `sessionId` / `tabId` / `checkpointIndex` / `eventIndex` / `firstSeenAt` は共通 */
-export type AnySignedCheckpointEnvelope =
-  | SignedCheckpointEnvelope
-  | SignedCheckpointEnvelopeV1
-  | SignedCheckpointEnvelopeV2;
+export type AnySignedCheckpointEnvelope = SignedCheckpointEnvelope | SignedCheckpointEnvelopeV2;
 
 /**
  * sign の body に足す仕様の申告。cp の仕様は token の種類が決め、この申告は食い違いを早く落とすためのもの
@@ -43,7 +37,6 @@ function declaredProofSpecOf(spec: TabProofSpec): { proofSpec?: Exclude<TabProof
   switch (spec) {
     case 'legacy':
       return {};
-    case 'typing-proof@1':
     case 'typing-proof@2':
       return { proofSpec: spec };
   }
@@ -52,7 +45,7 @@ function declaredProofSpecOf(spec: TabProofSpec): { proofSpec?: Exclude<TabProof
 export interface SignedCheckpointServiceOptions {
   apiUrl: string;
   /**
-   * このタブの記録の仕様 (#935)。省略は legacy。typing-proof@1 / @2 のタブは、cp の連鎖の hash を
+   * このタブの記録の仕様 (#935)。省略は legacy。typing-proof@2 のタブは、cp の連鎖の hash を
    * その仕様の式で取り、sign の body に `proofSpec` を同送する。仕様は作成後に変わらない
    * (署名の連鎖と Worker の KV の record が、仕様をまたがない)
    */
@@ -656,8 +649,6 @@ export class SignedCheckpointService {
     switch (this.spec) {
       case 'typing-proof@2':
         return typingProofV2.computeCheckpointLinkHashV2(envelope.payload as typingProofV2.SignedCheckpointPayloadV2);
-      case 'typing-proof@1':
-        return typingProofV1.computeCheckpointLinkHashV1(envelope.payload as typingProofV1.SignedCheckpointPayloadV1);
       case 'legacy': {
         const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
         return hashSignedCheckpointPayload(envelope.payload as SignedCheckpointEnvelope['payload']);

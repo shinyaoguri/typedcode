@@ -12,8 +12,8 @@
  * 本物の TabManager / EventRecorder / SessionStorageService (fake-indexeddb) を使い、境界の
  * Monaco / Turnstile / PoSW Worker だけスタブする。PoSW の返答は Worker ごとに止められる
  * (「計算中」を作るため)。
- * 計算中のイベントと Worker の終了を見るので、PoSW を計算する仕様 (typing-proof@1) のタブで確かめる。既定の typing-proof@2 には
- * どちらも無い (#1386)。作成時のチェーンは #0 humanAttestation と #1 languageSet になる。
+ * 計算中のイベントと Worker の終了を見るので、PoSW を計算する仕様 (legacy) のタブで確かめる。既定の typing-proof@2 には
+ * どちらも無い (#1386)。作成時のチェーンは #0 humanAttestation だけになる。
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -46,7 +46,7 @@ vi.mock('../../../i18n/index.js', () => ({
 
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
-  resolveNewTabProofSpec: () => 'typing-proof@1',
+  resolveNewTabProofSpec: () => 'legacy',
 }));
 
 const { TabManager } = await import('../TabManager.js');
@@ -215,19 +215,16 @@ async function setup() {
   tabManager.setTabSettleBarrier((tabId) => recorder.whenTabSettled(tabId));
 
   /**
-   * タブを作り、IndexedDB に tabs 行も置く (実機では保存のデバウンスが置く)。作成時の記録 (#0 と languageSet) は
+   * タブを作り、IndexedDB に tabs 行も置く (実機では保存のデバウンスが置く)。作成時の記録 (#0) は
    * 確定の通知で events に append される (#877) ので、それを済ませてから、以降の印 (`log`) を閉じる操作の分だけにする。
-   * 行には記録の仕様 (typing-proof@1) を書く (書かないと legacy の行として読み直され、languageSet で復元に落ちる)
    */
   async function openTab(filename: string, content = '') {
     const tab = await tabManager.createTab(filename, 'c', content, { sharedAttestation });
     await tabManager.whenEventsAppended(tab!.id);
-    const { spec, typingProofV1, fingerprint, initialHashNonce } = tab!.typingProof.serializeState();
+    const { fingerprint, initialHashNonce } = tab!.typingProof.serializeState();
     await service.saveTab({
       ...storedTab(tab!.id, session.sessionId),
       content,
-      spec,
-      typingProofV1,
       fingerprint,
       initialHashNonce,
     });
@@ -483,7 +480,7 @@ describe('TabManager closing a tab (#342 / #317)', () => {
 
     expect(log).toEqual([`appended:${a.id}`, `archived:${a.id}`, 'terminated:0']);
     // 計算中だったイベントも閉じたタブの記録に入っている
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
   });
 
   it('waits for a slow append even after the PoSW queue has drained', async () => {
@@ -494,12 +491,12 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     s.recorder.record(keystroke);
 
     // PoSW はすぐ確定するが、append は 300ms 後。この窓で閉じる
-    await vi.waitFor(() => expect(a.typingProof.events.length).toBe(3));
+    await vi.waitFor(() => expect(a.typingProof.events.length).toBe(2));
     s.tabManager.deleteTab(a.id);
     await s.tabManager.whenTabsRetired();
 
     expect(log).toEqual([`appended:${a.id}`, `archived:${a.id}`, 'terminated:0']);
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
   });
 
   it('waits for the append of an event recorded to every tab before archiving the closed tab (#471)', async () => {
@@ -512,8 +509,8 @@ describe('TabManager closing a tab (#342 / #317)', () => {
 
     // PoSW は全タブで確定したが、append は 300ms 後。この窓で A を閉じる
     await vi.waitFor(() => {
-      expect(a.typingProof.events.length).toBe(3);
-      expect(b.typingProof.events.length).toBe(3);
+      expect(a.typingProof.events.length).toBe(2);
+      expect(b.typingProof.events.length).toBe(2);
     });
     s.tabManager.deleteTab(a.id);
     await s.tabManager.whenTabsRetired();
@@ -523,10 +520,10 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     expect(log.indexOf(`appended:${a.id}`)).toBeGreaterThanOrEqual(0);
     expect(log.indexOf(`appended:${a.id}`)).toBeLessThan(log.indexOf(`archived:${a.id}`));
     expect((await service.getTab(a.id))?.archived).toBe(true);
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
     // 開いたままの B には全タブ記録のイベントが入っている (append の完了は記録の Promise ではなく受け手で待つ。#877)
     await s.tabManager.whenEventsAppended(b.id);
-    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
+    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([0, 1]);
   });
 
   it('keeps recording the tabs that are still open while a closed tab is waiting for its in-flight event', async () => {
@@ -545,15 +542,15 @@ describe('TabManager closing a tab (#342 / #317)', () => {
     s.recorder.record(keystroke);
 
     // A の計算は止まったまま、B の記録は IndexedDB まで届く
-    await vi.waitFor(async () => expect(await service!.getEvents(b.id)).toHaveLength(3));
+    await vi.waitFor(async () => expect(await service!.getEvents(b.id)).toHaveLength(2));
     expect(log).toEqual([`appended:${b.id}`]);
 
     workerA.release();
     await s.tabManager.whenTabsRetired();
 
     expect(workerB.terminated).toBe(0);
-    expect(await service.getEvents(b.id)).toHaveLength(3);
-    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
+    expect(await service.getEvents(b.id)).toHaveLength(2);
+    expect((await storedChain(service, a.id)).map((e) => e.sequence)).toEqual([0, 1]);
   });
   it('does not append to the closed tab an event that commits after its PoSW queue failed to drain (#877)', async () => {
     const s = await setup();
@@ -788,9 +785,9 @@ describe('TabManager closing a tab while record requests keep arriving (#788)', 
 
     expect((await service.getTab(a.id))?.archived).toBe(true);
     expect(await storedChain(service, a.id)).toEqual(chainAtClose);
-    // 要求は捨てられず、開いたままの B に載っている (作成時の 2 件に続く record と recordToAllTabs の 2 件)
+    // 要求は捨てられず、開いたままの B に載っている (作成時の 1 件に続く record と recordToAllTabs の 2 件)
     await s.tabManager.whenEventsAppended(b.id);
-    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([0, 1, 2, 3]);
+    expect((await service.getEvents(b.id)).map((e) => e.sequence)).toEqual([0, 1, 2]);
   });
 });
 

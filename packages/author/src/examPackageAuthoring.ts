@@ -15,15 +15,11 @@
 
 import {
   buildExamPackage,
-  buildExamPackageV1,
   buildExamPackageV2,
   computeExamPackageHash,
-  typingProofV1,
   typingProofV2,
-  type ExamPackageBuildInputV1,
-  type ExamPackageFileV1,
+  type ExamPackageBuildInputV2,
   type ExamPackageFileV2,
-  examPackageCoreOfV1,
   examPackageCoreOfV2,
   canonicalizeStartToken,
   arrayBufferToHex,
@@ -296,17 +292,15 @@ interface CreatedSignedPackage<File> {
   proctorToken: string;
 }
 
-/** `createExamBundlePackageV1` の結果 */
-export type CreatedExamPackageV1 = CreatedSignedPackage<ExamPackageFileV1>;
 /** `createExamBundlePackageV2` の結果 */
 export type CreatedExamPackageV2 = CreatedSignedPackage<ExamPackageFileV2>;
 
 /**
- * 新仕様の封印の入力を検査して整える (仕様の版によらない手順。salt は毎回ランダム)。
+ * 新仕様の封印の入力を検査して整える (salt は毎回ランダム)。
  * @throws 問題の不備 (`cleanBundleProblems`)・examId なし・言語なし・時刻不正・release ≥ deadline・空の監督コード
  */
 function prepareBundleSeal(params: CreateExamBundleParams): {
-  input: ExamPackageBuildInputV1;
+  input: Omit<ExamPackageBuildInputV2, 'seb' | 'input'>;
   bundle: ExamBundle;
   proctorToken: string;
 } {
@@ -342,29 +336,12 @@ function prepareBundleSeal(params: CreateExamBundleParams): {
 }
 
 /**
- * N 問バンドルを封印して署名済みの `exam-package@1` を作る (#936、親 #916)。封印・署名・packageHash は shared の
- * `buildExamPackageV1` / `typingProofV1.computeExamPackageHashV1` に委譲する。**公開鍵は同梱しない** (決定 6。
- * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。
- * `@1` は入力条件を持てないので、`params.input` があれば書き出さずに throw する (黙って落とさない)。
- *
- * @throws 入力の不備 (`prepareBundleSeal`)、および shared の core の検査
- */
-export async function createExamBundlePackageV1(
-  params: CreateExamBundleParams,
-  { keyId, privateKey }: ExamPackageSigner
-): Promise<CreatedExamPackageV1> {
-  if (params.input) throw new Error('exam-package@1 cannot carry input conditions');
-  const { input, bundle, proctorToken } = prepareBundleSeal(params);
-  const manifest = await buildExamPackageV1(input, bundle, proctorToken, { keyId, privateKey });
-  const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(manifest));
-  return { manifest, packageHash, proctorToken };
-}
-
-/**
- * 同じ入力から署名済みの `exam-package@2` を作る (#1144。公開鍵を同梱しないのも `@1` と同じ)。SEB の指定を選ぶ画面が
+ * N 問バンドルを封印して署名済みの `exam-package@2` を作る (#936 / #1144、親 #916)。封印・署名・packageHash は shared の
+ * `buildExamPackageV2` / `typingProofV2.computeExamPackageHashV2` に委譲する。**公開鍵は同梱しない** (決定 6。
+ * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。SEB の指定を選ぶ画面が
  * まだ無い (#1051) ので、`seb` は常に null (SEB を求めない) で書く。入力条件 (#1321) は渡されたとおりに書く。
  *
- * @throws `createExamBundlePackageV1` と同じ
+ * @throws 入力の不備 (`prepareBundleSeal`)、および shared の core の検査
  */
 export async function createExamBundlePackageV2(
   params: CreateExamBundleParams,

@@ -11,11 +11,11 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeCheckpointLinkHashV1, issueSessionTokenV1 } from '@typedcode/shared/checkpoint';
+import { computeCheckpointLinkHashV2, issueSessionTokenV2 } from '@typedcode/shared/checkpoint';
 import type {
   CheckpointPublicKey,
-  SessionTokenPayloadV1,
-  SignedCheckpointPayloadV1,
+  SessionTokenPayloadV2,
+  SignedCheckpointPayloadV2,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
 import {
@@ -79,7 +79,7 @@ describe('signing across the session record expiry (#1010)', () => {
   let signer: { keyId: string; privateKey: CryptoKey };
   let env: CheckpointEnv;
   let kv: ExpiringKv;
-  let token: SignedEnvelopeV1<SessionTokenPayloadV1>;
+  let token: SignedEnvelopeV1<SessionTokenPayloadV2>;
   /** 応答ごとの `200` / `409 <code>` */
   let outcomes: string[];
   /** タブの checkpoint (IndexedDB に残る分)。署名は実物の service が付ける */
@@ -126,7 +126,7 @@ describe('signing across the session record expiry (#1010)', () => {
 
   /** editor は token の期限 (30 日) が切れたら取り直す (#682)。ここでは再開のたびに新しい token を持たせる */
   async function renewToken(): Promise<void> {
-    token = await issueSessionTokenV1(
+    token = await issueSessionTokenV2(
       { sessionId: SESSION, fingerprintHash: 'f'.repeat(64) },
       {
         serverNonce: '0'.repeat(64),
@@ -143,7 +143,7 @@ describe('signing across the session record expiry (#1010)', () => {
   async function openTab(): Promise<SignedCheckpointService> {
     const service = new SignedCheckpointService({
       apiUrl: 'https://workers.test',
-      spec: 'typing-proof@1',
+      spec: 'typing-proof@2',
       sessionId: SESSION,
       tabId: TAB,
       getInitialEventChainHash: () => 'a'.repeat(64),
@@ -194,13 +194,13 @@ describe('signing across the session record expiry (#1010)', () => {
   async function expectUnbrokenChain(): Promise<void> {
     const payloads = checkpoints
       .filter((cp) => cp.signature)
-      .map((cp) => cp.signature!.payload as unknown as SignedCheckpointPayloadV1);
+      .map((cp) => cp.signature!.payload as unknown as SignedCheckpointPayloadV2);
     let previous: string | null = null;
     for (const [i, payload] of payloads.entries()) {
       expect(payload.firstSeenAt).toBe(new Date(START_MS).toISOString());
       expect(payload.checkpointIndex).toBe(i);
       expect(payload.previousSignedCheckpointHash).toBe(previous);
-      previous = await computeCheckpointLinkHashV1(payload);
+      previous = await computeCheckpointLinkHashV2(payload);
     }
   }
 

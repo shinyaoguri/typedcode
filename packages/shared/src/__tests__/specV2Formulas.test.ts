@@ -6,14 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V2_EVENT_TYPES } from '../specs/eventTypes.js';
-import {
-  computeEventHashV1,
-  computeFinalHashV1,
-  computeRootV1,
-  type FinalHashInputV1,
-  type RootInputV1,
-} from '../specs/typingProofV1/formulas.js';
-import { SPEC_V1_TAGS } from '../specs/typingProofV1/constants.js';
+import type { FinalHashInputV1 } from '../specs/typingProofV1/formulas.js';
 import {
   EXAM_PACKAGE_SPEC_V2,
   SEB_ATTESTATION_SPEC_V1,
@@ -83,11 +76,6 @@ describe('typing-proof@2 identifiers', () => {
       checkpointEnvelope: 'typedcode:signed-checkpoint@2:envelope',
       examPackageCore: 'typedcode:exam-package@2:core',
     });
-  });
-
-  it('shares no tag with typing-proof@1', () => {
-    const v1Tags: readonly string[] = Object.values(SPEC_V1_TAGS);
-    expect(Object.values(SPEC_V2_TAGS).filter((tag) => v1Tags.includes(tag))).toEqual([]);
   });
 
   it('allows the legacy event types, languageSet and the six added event types', () => {
@@ -215,7 +203,7 @@ describe('computeEventHashV2', () => {
 describe('typing-proof@2 events carry no PoSW', () => {
   it.each([
     [
-      'the PoSW of typing-proof@1',
+      'the PoSW of the retired typing-proof@1',
       { iterations: 1000, nonce: 'a'.repeat(32), intermediateHash: HEX_A, computeTimeMs: 1 },
     ],
     ['an empty object', {}],
@@ -232,10 +220,6 @@ describe('typing-proof@2 events carry no PoSW', () => {
   it('rejects a posw on an event that is not a content change', () => {
     const event = { ...plainEvent('focusChange', { focused: true }), posw: null };
     expect(rejectionOf(() => computeEventHashV2(event))).toEqual({ code: 'key-set-mismatch', path: 'posw' });
-  });
-
-  it('cannot be hashed by the typing-proof@1 formula', () => {
-    expect(rejectionOf(() => computeEventHashV1(TYPE_EVENT))).toEqual({ code: 'not-an-object', path: 'posw' });
   });
 });
 
@@ -270,16 +254,3 @@ describe('computeFinalHashV2', () => {
 // ============================================================================
 // 版の束縛
 // ============================================================================
-
-describe('typing-proof@1 and @2 never agree on the same input', () => {
-  it.each([
-    ['without an anchor', NONE_ROOT],
-    ['anchored by a session token', SESSION_ROOT],
-  ] as [string, RootInputV1 & RootInputV2][])('gives a different root %s', (_name, input) => {
-    expect(computeRootV2(input)).not.toBe(computeRootV1(input));
-  });
-
-  it('gives a different final hash', () => {
-    expect(computeFinalHashV2(FINAL_INPUT)).not.toBe(computeFinalHashV1(FINAL_INPUT));
-  });
-});

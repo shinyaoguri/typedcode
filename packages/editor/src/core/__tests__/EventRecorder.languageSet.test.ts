@@ -1,7 +1,7 @@
 /**
  * EventRecorder.recordLanguageSet (#935 / 受け入れ条件 d の記録側)。
  *
- * typing-proof@1 のタブの言語の変更は languageSet としてチェーンに載り、IndexedDB へ append される
+ * typing-proof@2 のタブの言語の変更は languageSet としてチェーンに載り、IndexedDB へ append される
  * (append は確定の通知を受ける CommittedEventAppender が行う = #877。ここでも TabManager と同じく配線する)。
  * legacy のタブでは何も記録しない (legacy の出力は変わらない)。
  */
@@ -51,15 +51,14 @@ class InProcessPoswWorker {
   terminate(): void {}
 }
 
-async function setup(spec: 'legacy' | 'typing-proof@1') {
+async function setup(spec: 'legacy' | 'typing-proof@2') {
   const typingProof = new TypingProof();
   const worker = new InProcessPoswWorker() as unknown as Worker;
-  if (spec === 'typing-proof@1') {
-    await typingProof.initializeV1({
+  if (spec === 'typing-proof@2') {
+    await typingProof.initializeV2({
       mode: 'casual',
       fingerprintComponents: components,
       anchor: { type: 'none' },
-      externalWorker: worker,
     });
     await typingProof.recordLanguageSet('c');
   } else {
@@ -93,8 +92,8 @@ describe('EventRecorder.recordLanguageSet (#935)', () => {
     vi.restoreAllMocks();
   });
 
-  it('appends a languageSet event to a typing-proof@1 tab and persists it to IndexedDB', async () => {
-    const { typingProof, recorder } = await setup('typing-proof@1');
+  it('appends a languageSet event to a typing-proof@2 tab and persists it to IndexedDB', async () => {
+    const { typingProof, recorder } = await setup('typing-proof@2');
 
     recorder.recordLanguageSet('tab-1', 'python');
     await vi.waitFor(() => expect(languagesOf(typingProof)).toEqual(['c', 'python']));

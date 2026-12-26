@@ -88,9 +88,9 @@ describe('buildResultData — the spec card', () => {
     } as unknown as VerifyTabState;
   }
 
-  it.each(['typing-proof@1', 'typing-proof@2'])('names the spec a %s proof was verified with', (spec) => {
-    expect(buildResultData(specTabState(spec))?.spec).toEqual({
-      id: spec,
+  it('names the spec a typing-proof@2 proof was verified with', () => {
+    expect(buildResultData(specTabState('typing-proof@2'))?.spec).toEqual({
+      id: 'typing-proof@2',
       languageHistory: [{ sequence: 1, language: 'c' }],
     });
   });

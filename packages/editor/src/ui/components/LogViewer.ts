@@ -789,7 +789,7 @@ export class LogViewer {
       case 'reflectionNote':
         return t('logViewer.reflectionNote');
       case 'languageSet': {
-        // typing-proof@1 / @2 のタブが記録する言語の決定 (#935)
+        // typing-proof@2 のタブが記録する言語の決定 (#935)
         const data = event.data as { language?: string } | null;
         return t('logViewer.languageSet', { language: data?.language ?? '-' });
       }

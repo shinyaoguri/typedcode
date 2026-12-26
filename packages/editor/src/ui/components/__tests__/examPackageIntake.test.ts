@@ -2,18 +2,15 @@
  * 問題パッケージの版の読み分け (#1144)。
  *
  * 読み手はファイルの `specVersion` だけで 1 つ選ぶ。「この editor が開かない版」(`newer-format`) と「壊れたファイル」
- * (`invalid-file`) を分け、`exam-package@2` は呼び出し側が許したとき (新しいタブが typing-proof@2) だけ開く。SEB の指定の
+ * (`invalid-file`) と「読むのをやめた版」(`unsupported-format`。`exam-package@1` = #1403) を分ける。SEB の指定の
  * 有無では断らない (#1054。指定は開いた後の SEB モードが受け持つ)。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
-  buildExamPackageV1,
-  buildExamPackageV2,
-  EXAM_BUNDLE_SCHEMA,
-  type ExamPackageFileV1,
-  type ExamPackageFileV2,
-} from '@typedcode/shared';
+import { buildExamPackageV2, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV2 } from '@typedcode/shared';
+import frozenExamPackageV1 from '../../../../../shared/src/__tests__/fixtures/frozen-proofs/typing-proof-1/exam.package.json' with {
+  type: 'json',
+};
 import { readExamPackage, readSealedExamPackage, type LoadedExamPackage } from '../examPackageIntake.js';
 
 const INPUT = {
@@ -27,7 +24,6 @@ const INPUT = {
 };
 const BUNDLE = { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'p1', statement: '# P1' }] };
 
-let v1: ExamPackageFileV1;
 let v2: ExamPackageFileV2;
 let v2WithSeb: ExamPackageFileV2;
 let v2UnusableId: ExamPackageFileV2;
@@ -38,7 +34,6 @@ beforeAll(async () => {
     'verify',
   ])) as CryptoKeyPair;
   const signer = { keyId: 'author-test-1', privateKey };
-  v1 = await buildExamPackageV1(INPUT, BUNDLE, 'ABCD2345', signer);
   v2 = await buildExamPackageV2({ ...INPUT, seb: null, input: null }, BUNDLE, 'ABCD2345', signer);
   v2WithSeb = await buildExamPackageV2(
     { ...INPUT, seb: { configKeys: ['a'.repeat(64)] }, input: null },
@@ -61,20 +56,24 @@ const readText = (text: string): string => verdict(readExamPackage(text, { accep
 const read = (json: unknown): string => readText(JSON.stringify(json));
 
 describe('choosing the reader by specVersion', () => {
-  it('opens exam-package@1 and exam-package@2 (#1402)', () => {
-    expect([read(v1), read(v2)]).toEqual(['exam-package@1', 'exam-package@2']);
+  it('opens exam-package@2', () => {
+    expect(read(v2)).toBe('exam-package@2');
   });
 
   it('never reads a file again as another version after the chosen reader refused it', () => {
     const { seb: _seb, ...withoutSeb } = v2;
     expect(read(withoutSeb)).toBe('invalid-file');
-    expect(read({ ...v1, seb: null })).toBe('invalid-file');
   });
 });
 
 describe('telling an unsupported version from a broken file', () => {
+  it('reports exam-package@1 as no longer supported, neither broken nor newer (#1403)', () => {
+    expect(read(frozenExamPackageV1)).toBe('unsupported-format');
+    expect(verdict(readSealedExamPackage(frozenExamPackageV1))).toBe('unsupported-format');
+  });
+
   it('reports a version it does not know as newer, not as broken', () => {
-    expect(read({ ...v1, specVersion: 99 })).toBe('newer-format');
+    expect(read({ ...v2, specVersion: 99 })).toBe('newer-format');
     expect(read({ kind: 'exam-package', specVersion: 3 })).toBe('newer-format');
   });
 

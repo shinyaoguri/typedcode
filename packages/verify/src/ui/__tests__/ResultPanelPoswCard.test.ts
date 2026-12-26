@@ -3,7 +3,7 @@
  * PoSW カードが、検証器の返した検査の結果を超えることを言わない (#1185)。
  *
  * 凍結 proof とその書き換えを、タブを開くときと同じ順 (検証 → `buildResultData` → `ResultPanel`) で通して DOM を見る。
- * 同じ proof の verify-cli の行は `verify-cli/src/__tests__/cliSpecV1.test.ts`、両者の一致は `specWebCliParity.test.ts`。
+ * 同じ区分の verify-cli の行は `verify-cli/src/__tests__/output.test.ts`、両者の一致は `specWebCliParity.test.ts`。
  */
 
 import { readFileSync } from 'node:fs';
@@ -22,7 +22,6 @@ const FROZEN_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
   '../../../../shared/src/__tests__/fixtures/frozen-proofs'
 );
-const V1 = 'typing-proof-1/casual.proof.json';
 const V2 = 'typing-proof-2/casual.proof.json';
 const LEGACY = 'casual-anchored.proof.json';
 
@@ -30,9 +29,9 @@ type Posw = { iterations: number; intermediateHash: string };
 
 const load = (name: string): ProofFile => JSON.parse(readFileSync(join(FROZEN_DIR, name), 'utf-8')) as ProofFile;
 
-/** typing-proof@1 の凍結 proof の、最初のイベントの PoSW だけを書き換えたコピー */
+/** legacy 1.2.0 の凍結 proof の、最初のイベントの PoSW だけを書き換えたコピー */
 function withFirstPosw(overrides: Partial<Posw>): ProofFile {
-  const proof = load(V1);
+  const proof = load(LEGACY);
   Object.assign(proof.proof.events[0]!.posw as Posw, overrides);
   return proof;
 }
@@ -63,9 +62,9 @@ const colours = (): string[] =>
   );
 const iterations = (): string => el('posw-iterations').textContent!;
 
-describe('the PoSW card of a verified typing proof (#1185)', () => {
+describe('the PoSW card of a verified legacy proof (#1185)', () => {
   it('is a success only after every PoSW was recomputed and matched', async () => {
-    await open(load(V1), 'full');
+    await open(load(LEGACY), 'full');
 
     expect(colours()).toEqual(['success', 'success']);
     expect(el('posw-badge').textContent).toBe(t('result.poswFull'));
@@ -89,7 +88,7 @@ describe('the PoSW card of a verified typing proof (#1185)', () => {
   });
 
   it.each([
-    ['an untouched proof', () => load(V1)],
+    ['an untouched proof', () => load(LEGACY)],
     ['a proof whose chain is rejected', () => withFirstPosw({ iterations: 999 })],
   ])('is skipped in fast mode for %s', async (_label, proof) => {
     await open(proof(), 'fast');
@@ -112,7 +111,7 @@ describe('the PoSW card of a verified typing proof (#1185)', () => {
   );
 
   it('stays not evaluated when no check was run', async () => {
-    const proof = load(V1) as ProofFile & { specVersion: number };
+    const proof = load(V2) as ProofFile & { specVersion: number };
     proof.specVersion = 3;
     await open(proof, 'full');
 
@@ -122,24 +121,21 @@ describe('the PoSW card of a verified typing proof (#1185)', () => {
     expect(iterations()).toBe('-');
   });
 
-  it.each([
-    ['typing-proof@1', V1, '1,000'],
-    ['legacy 1.2.0', LEGACY, '10,000'],
-  ])('shows the iteration count that %s defines', async (_spec, name, expected) => {
-    await open(load(name), 'fast');
+  it('shows the iteration count that legacy 1.2.0 defines', async () => {
+    await open(load(LEGACY), 'fast');
 
-    expect(iterations()).toBe(expected);
+    expect(iterations()).toBe('10,000');
   });
 
   it('never shows the iteration count an event declares when it differs from the spec', async () => {
     await open(withFirstPosw({ iterations: 999 }), 'full');
 
-    expect(iterations()).toBe('1,000');
+    expect(iterations()).toBe('10,000');
     expect(el('card-posw').textContent).not.toContain('999');
   });
 
   it('leaves no PoSW state behind while the next file is being verified', async () => {
-    await open(load(V1), 'fast');
+    await open(load(LEGACY), 'fast');
     panel.startProgress('next_proof.json');
 
     expect(el('card-posw').hasAttribute('data-posw-check')).toBe(false);
@@ -154,7 +150,7 @@ describe('the verification method of the hash chain card (#1185)', () => {
   });
 
   it('names no mode when no check was run', async () => {
-    const proof = load(V1) as ProofFile & { specVersion: number };
+    const proof = load(V2) as ProofFile & { specVersion: number };
     proof.specVersion = 3;
     await open(proof, 'full');
 

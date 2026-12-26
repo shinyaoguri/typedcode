@@ -18,7 +18,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const FIXTURE_KEYS_MODULE = resolve(HERE, '../fixtures/exam/authority-keys.mjs');
 
 /**
- * 差し替え先: 上の fixture の鍵に、shared の凍結 proof (typing-proof@1 の試験) のテスト出題者鍵を足したもの (#941)。
+ * 差し替え先: 上の fixture の鍵に、shared の凍結 proof (exam-package@2 の試験) のテスト出題者鍵を足したもの (#941)。
  * 凍結 proof の鍵は registry に無いので、検証 Web / verify-cli の e2e が束縛を検証できるようにするため。
  */
 export const AUTHORITY_KEYS_MODULE = resolve(HERE, 'authority-keys-with-frozen.mjs');

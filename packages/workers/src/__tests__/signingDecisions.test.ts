@@ -108,15 +108,15 @@ describe('judgeAgainstRecord', () => {
 describe('judgeContinuation', () => {
   it('treats a record without proofSpec as legacy', () => {
     expect(judgeContinuation(makeRecord(), 6, 'legacy-typing-proof@1.2.0', NOW_ISO)).toEqual({ ok: true });
-    expect(judgeContinuation(makeRecord(), 6, 'typing-proof@1', NOW_ISO)).toMatchObject({
+    expect(judgeContinuation(makeRecord(), 6, 'typing-proof@2', NOW_ISO)).toMatchObject({
       ok: false,
       rejection: { status: 409, body: { code: 'SPEC_MISMATCH' } },
     });
   });
 
   it('rejects a missing record only for a non-first checkpoint, reporting the given time', () => {
-    expect(judgeContinuation(null, 0, 'typing-proof@1', NOW_ISO)).toEqual({ ok: true });
-    expect(judgeContinuation(null, 1, 'typing-proof@1', NOW_ISO)).toMatchObject({
+    expect(judgeContinuation(null, 0, 'typing-proof@2', NOW_ISO)).toEqual({ ok: true });
+    expect(judgeContinuation(null, 1, 'typing-proof@2', NOW_ISO)).toMatchObject({
       ok: false,
       rejection: { status: 409, body: { code: 'SESSION_RECORD_MISSING', serverTimestamp: NOW_ISO } },
     });
@@ -127,7 +127,7 @@ describe('judgeTokenUse', () => {
   function context(overrides: Partial<TokenUseContext> = {}): TokenUseContext {
     return {
       tokenPayload: { sessionId: 'test-session', issuedAt: NOW_ISO },
-      tokenSpec: 'typing-proof@1',
+      tokenSpec: 'typing-proof@2',
       tokenEnvironment: 'production',
       signingEntry: { environment: 'production' } as CheckpointPublicKey,
       sessionId: 'test-session',

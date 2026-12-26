@@ -185,7 +185,7 @@ export const ja: VerifyTranslationKeys = {
     anchoringNoFailures: '全 envelope が個別検証を通過',
     anchoringFailedAt: 'cp #{cpIdx} / event {eventIdx}: {reason}',
     anchoringWarningRevoked: '⚠ revoke 後の鍵だが revokedAt より前の署名のため警告止まり',
-    // 仕様と言語の履歴 (typing-proof@1。#934)
+    // 仕様と言語の履歴 (typing-proof@2。#934)
     specTitle: '仕様と言語の履歴',
     specId: '仕様の識別子',
     specLanguageHistory: '言語の切り替えの履歴',

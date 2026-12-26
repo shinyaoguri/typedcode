@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REGISTERED_SPEC_IDS } from '@typedcode/shared';
 import * as verifier from '../index.js';
-import { frozenOptions, loadLegacyProof, loadV1Proof } from './fixtures.js';
+import { frozenOptions, loadLegacyProof, loadV2Proof } from './fixtures.js';
 import { bytesOf, filesOf, honestProof, honestTab, proofJson, zipOf } from './submissions.js';
 
 const VERIFIER = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -186,7 +186,7 @@ const RESULT_KEYS = [
 describe('the public result', () => {
   it.each([
     ['a legacy 1.2.0 proof', () => loadLegacyProof('exam-v1')],
-    ['a typing-proof@1 proof', () => loadV1Proof('session')],
+    ['a typing-proof@2 proof', () => loadV2Proof('session')],
   ])('carries no per-spec detail for %s, only the documented axes', async (_label, load) => {
     const result = await verifier.verifyProof(load(), frozenOptions({ mode: 'fast' }));
 
@@ -196,7 +196,7 @@ describe('the public result', () => {
 
   it('adds only notEvaluated to the documented axes for a proof over the limits', async () => {
     const result = await verifier.verifyProof(
-      loadV1Proof('session'),
+      loadV2Proof('session'),
       frozenOptions({ mode: 'fast', limits: { maxEvents: 0 } })
     );
 

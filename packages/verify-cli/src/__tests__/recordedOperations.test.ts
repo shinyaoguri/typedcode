@@ -24,7 +24,7 @@ import {
 import { formatResult, type VerificationOutput } from '../output.js';
 import { buildResultEntry } from '../resultJson.js';
 import { verifyProof } from '../verify.js';
-import { loadFrozen, loadFrozenProof } from './helpers/frozenV1.js';
+import { loadFrozen } from './helpers/frozenV2.js';
 import { fixture, runSourceCli } from './helpers/runCli.js';
 
 const HEADING = '--- Recorded operations ---';
@@ -34,7 +34,7 @@ const ACCUSING =
   /cheat|misconduct|tamper|suspicious|violation|fraud|dishonest|illegal|forg|fake|stripped|removed|hid(?:den|e)/i;
 
 /** 凍結した typing-proof@2 の casual proof (読むだけ)。検索 1 件・置換 1 件・すべて置換 3 件・取り消し 3 件を持つ */
-const frozenV2 = (): ExportedProofV2 => loadFrozen<ExportedProofV2>('../typing-proof-2/casual.proof.json');
+const frozenV2 = (): ExportedProofV2 => loadFrozen<ExportedProofV2>('typing-proof-2/casual.proof.json');
 
 /**
  * 凍結 proof の写しのイベントの `data` を書き換え、チェーンをつなぎ直した proof。shared の記録器 (`V2Recorder`) は
@@ -189,15 +189,17 @@ describe('the recorded operations in the CLI output (#1145)', () => {
     ]);
   });
 
-  it.each([
-    ['typing-proof@1', () => loadFrozenProof('casual')],
-    ['legacy 1.2.0', () => JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile],
-  ])('says that %s does not record them, without any count', async (_, load) => {
-    const lines = section(await verify(load()));
-    expect(lines).toHaveLength(1);
-    expect(lines![0]).toMatch(/^Not recorded by this proof version: character origins, edit causes, find and replace/);
-    expect(lines![0]).not.toMatch(/\d/);
-  });
+  it.each([['legacy 1.2.0', () => JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile]])(
+    'says that %s does not record them, without any count',
+    async (_, load) => {
+      const lines = section(await verify(load()));
+      expect(lines).toHaveLength(1);
+      expect(lines![0]).toMatch(
+        /^Not recorded by this proof version: character origins, edit causes, find and replace/
+      );
+      expect(lines![0]).not.toMatch(/\d/);
+    }
+  );
 
   it('calls a cause, an origin and a match count that could not be decided unknown', async () => {
     const lines = await sectionOf({

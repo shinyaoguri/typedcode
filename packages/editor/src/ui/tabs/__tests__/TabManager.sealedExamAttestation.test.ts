@@ -1,5 +1,5 @@
 /**
- * 新仕様 (exam-package@1 → typing-proof@1、exam-package@2 → typing-proof@2) の試験のタブの作成と #0 humanAttestation (#937 / #1144。legacy の試験は #236 / TabManager.examAttestation.test.ts)。
+ * 新仕様 (exam-package@2 → typing-proof@2) の試験のタブの作成と #0 humanAttestation (#937 / #1144。legacy の試験は #236 / TabManager.examAttestation.test.ts)。
  *
  * - 解錠の瞬間に Turnstile + session/start (`create_tab`) を始めない (ADR-0006: サーバを試験開始の critical path に置かない)
  * - #0 は試験開始ゲート中の先行取得の結果で作る: token があれば verified の印、未決着なら合成 best-effort の印。action は `exam_start`
@@ -14,7 +14,7 @@ import { computeHash } from '@typedcode/shared';
 import type { FingerprintComponents, HumanAttestationEventData } from '@typedcode/shared';
 import type { VerificationResult } from '../../../services/TurnstileService.js';
 import type { AnySessionToken } from '../../../services/sessionToken.js';
-import type { ExamBindingV1 } from '../TabManager.js';
+import type { ExamBinding } from '../TabManager.js';
 
 vi.mock('monaco-editor', () => ({
   editor: {
@@ -69,7 +69,7 @@ const components = {
   maxTouchPoints: 0,
 } as unknown as FingerprintComponents;
 
-const examV1: ExamBindingV1 = {
+const examV2: ExamBinding = {
   examId: 'exam-1',
   problemId: 'p1',
   variant: null,
@@ -78,13 +78,13 @@ const examV1: ExamBindingV1 = {
   problemContentHash: 'b'.repeat(64),
 };
 
-/** ゲート中に得た session-token@1 (action は持たない) */
+/** ゲート中に得た session-token@2 (action は持たない) */
 const gateToken = {
   keyId: 'k1',
   payload: {
     kind: 'session-token',
-    specVersion: 1,
-    proofSpec: 'typing-proof@1',
+    specVersion: 2,
+    proofSpec: 'typing-proof@2',
     sessionId: 'session-1',
     serverNonce: 'c'.repeat(64),
     issuedAt: '2026-12-07T09:00:00.000Z',
@@ -124,7 +124,7 @@ async function setup() {
   return tabManager;
 }
 
-describe('TabManager exam-package@1 tab #0 attestation (#937)', () => {
+describe('TabManager exam-package@2 tab #0 attestation (#937)', () => {
   beforeEach(() => {
     vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { hostname: 'localhost' } }));
     vi.stubGlobal('Worker', MockPoswWorker);
@@ -146,10 +146,12 @@ describe('TabManager exam-package@1 tab #0 attestation (#937)', () => {
     const tabManager = await setup();
     const examVerification: VerificationResult = { success: true, score: 1, sessionToken: gateToken };
 
-    const tab = await tabManager.createTab('p1.c', 'c', '', { examV1, examVerification });
+    const tab = await tabManager.createTab('p1.c', 'c', '', { examV2, examVerification });
 
     expect(ui.performVerificationWithUI).not.toHaveBeenCalled();
-    expect(tab?.typingProof.spec).toBe('typing-proof@1');
+    expect(tab?.typingProof.spec).toBe('typing-proof@2');
+    // root は問題パッケージに束縛し、ゲートの token には束縛しない
+    expect(tab?.typingProof.getTypingProofV2Context()).toEqual({ mode: 'exam', anchor: { type: 'exam', ...examV2 } });
     expect(tab?.typingProof.events.map((e) => e.type)).toEqual(['humanAttestation', 'languageSet']);
     const attestation = tab?.typingProof.events[0]?.data as HumanAttestationEventData;
     expect(attestation).toMatchObject({ verified: true, action: 'exam_start', signature: 'session-start-token:k1' });
@@ -159,22 +161,10 @@ describe('TabManager exam-package@1 tab #0 attestation (#937)', () => {
   it('records a best-effort exam_start #0 when the gate attempt is unresolved at unlock', async () => {
     const tabManager = await setup();
 
-    const tab = await tabManager.createTab('p1.c', 'c', '', { examV1, examVerification: null });
+    const tab = await tabManager.createTab('p1.c', 'c', '', { examV2, examVerification: null });
 
     expect(ui.performVerificationWithUI).not.toHaveBeenCalled();
     const attestation = tab?.typingProof.events[0]?.data as HumanAttestationEventData;
     expect(attestation).toMatchObject({ verified: false, action: 'exam_start', signature: 'unsigned' });
-  });
-
-  it('records an exam-package@2 exam as typing-proof@2, bound to the package and not to the gate token (#1144)', async () => {
-    const tabManager = await setup();
-    const examVerification: VerificationResult = { success: true, score: 1, sessionToken: gateToken };
-
-    const tab = await tabManager.createTab('p1.c', 'c', '', { examV2: examV1, examVerification });
-
-    expect(ui.performVerificationWithUI).not.toHaveBeenCalled();
-    expect(tab?.typingProof.spec).toBe('typing-proof@2');
-    expect(tab?.typingProof.getTypingProofV2Context()).toEqual({ mode: 'exam', anchor: { type: 'exam', ...examV1 } });
-    expect(tab?.typingProof.events.map((e) => e.type)).toEqual(['humanAttestation', 'languageSet']);
   });
 });

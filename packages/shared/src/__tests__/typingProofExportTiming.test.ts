@@ -11,7 +11,7 @@ import { computeHash, verifyProofBySpec } from '../index.js';
 import { handleWorkerRequest } from '../poswWorker.js';
 import { TypingProof } from '../typingProof/TypingProof.js';
 import type { RecordEventInput, StoredEvent } from '../types.js';
-import { V1_COMPONENTS, createV1TestKeys, v1Context, type V1TestKeys } from './fixtures/typingProofV1Fixtures.js';
+import { TEST_COMPONENTS, createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 
 /** `handleWorkerRequest` をそのまま呼ぶ Worker (本物の Worker と同じ手順を同じプロセスで動かす) */
 class InProcessPoswWorker {
@@ -39,33 +39,21 @@ const SPECS: Record<
   { start(tp: TypingProof): Promise<void>; export(tp: TypingProof, c: string): Promise<unknown> }
 > = {
   legacy: {
-    start: async (tp) => tp.initialize(await computeHash(JSON.stringify(V1_COMPONENTS)), V1_COMPONENTS, worker()),
+    start: async (tp) => tp.initialize(await computeHash(JSON.stringify(TEST_COMPONENTS)), TEST_COMPONENTS, worker()),
     export: async (tp, content) => ({ ...(await tp.exportProof(content)), content, language: 'c' }),
-  },
-  'typing-proof@1': {
-    start: async (tp) => {
-      await tp.initializeV1({
-        mode: 'casual',
-        fingerprintComponents: V1_COMPONENTS,
-        anchor: { type: 'none' },
-        externalWorker: worker(),
-      });
-      await tp.recordLanguageSet('c');
-    },
-    export: (tp, content) => tp.exportProofV1(content),
   },
   'typing-proof@2': {
     start: async (tp) => {
-      await tp.initializeV2({ mode: 'casual', fingerprintComponents: V1_COMPONENTS, anchor: { type: 'none' } });
+      await tp.initializeV2({ mode: 'casual', fingerprintComponents: TEST_COMPONENTS, anchor: { type: 'none' } });
       await tp.recordLanguageSet('c');
     },
     export: (tp, content) => tp.exportProofV2(content),
   },
 };
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 // 時計は進めたときだけ進む (同じ瞬間に何件でも記録できる)
 beforeEach(() => {
@@ -109,7 +97,7 @@ describe.each(Object.keys(SPECS))('the typing time claimed by an exported %s pro
     expect(lastTimestamp(exported)).toBeGreaterThan(1000);
     expect(exported.typingProofData.metadata.totalTypingTime).toBe(lastTimestamp(exported));
 
-    const result = await verifyProofBySpec(exported, v1Context(keys, { mode: 'fast' }));
+    const result = await verifyProofBySpec(exported, testContext(keys, { mode: 'fast' }));
     expect(result.integrity).not.toBe('failed');
   }, 60_000);
 

@@ -14,7 +14,6 @@
     "src/specs/checkResults.ts",
     "src/specs/typingProofChecks.ts",
     "src/specs/typingProofProblemBinding.ts",
-    "src/specs/typingProofV1Verifier.ts",
     "src/specs/typingProofV2Verifier.ts",
     "src/specs/typingProofV2Records.ts",
     "src/specs/typingProofV1/*.ts",

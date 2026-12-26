@@ -14,7 +14,7 @@
  * 検出率ではない** (検出率を言うには、条件と件数を書いた実測が要る。`docs/analysis-eval-protocol.md`)。分析の所見
  * (`src/analysis/`) も見ない: 合成した打鍵の間隔への所見は、間隔の作り方を測るだけで、手口の見分けやすさを示さない。
  *
- * 作り方は全部で同じにする。書き手 (`TypingProof` の v1 モード) に仮想の時計で 60 分ぶんの打鍵を記録させ (PoSW は本物)、
+ * 作り方は全部で同じにする。書き手 (`TypingProof` の typing-proof@2 モード) に仮想の時計で 60 分ぶんの打鍵を記録させ (PoSW は本物)、
  * 書き手が自分の周期で作った cp に署名する。S2 と正直な対照は同じ履歴を使い、違いは署名をいつ取ったかだけになる。
  */
 
@@ -26,26 +26,26 @@ import {
   type AssuranceResult,
   type FullVerificationResult,
 } from '../index.js';
-import type { ExportedProofV1 } from '../types.js';
+import type { ExportedProofV2 } from '../types.js';
 import { FULL_VERIFY_TIMEOUT_MS } from './fixtures/frozenProofFixtures.js';
 import {
-  V1_ISSUED_AT,
-  createV1TestKeys,
+  TEST_ISSUED_AT,
+  createTestKeys,
   insertAt,
-  recordV1Proof,
-  sessionAnchorV1,
-  signCheckpointsV1,
-  v1Context,
-  type V1Script,
-  type V1TestKeys,
-} from './fixtures/typingProofV1Fixtures.js';
+  recordProof,
+  sessionAnchor,
+  signCheckpoints,
+  testContext,
+  type RecordingScript,
+  type TestKeys,
+} from './fixtures/recordedProofFixtures.js';
 
 // `proven` は full でしか出ないので、どのテストも本物の PoSW を計算し直す。並列実行の負荷で既定の 5 秒を超えうる (#977)
 vi.setConfig({ testTimeout: FULL_VERIFY_TIMEOUT_MS, hookTimeout: FULL_VERIFY_TIMEOUT_MS });
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
-const ISSUED_AT_MS = Date.parse(V1_ISSUED_AT);
+const ISSUED_AT_MS = Date.parse(TEST_ISSUED_AT);
 
 // ============================================================================
 // 履歴: 短いまとまりを打っては考え込む 60 分 (書き手が最初の cp を作る 100 イベントを少し超える長さ)
@@ -75,7 +75,7 @@ function keyData(char: string) {
 }
 
 /** 打鍵を keyDown → 編集 → keyUp で記録する。間隔と押す長さには揺らぎを付ける (乱数は使わず、何回目の打鍵かで決める) */
-function typeBursts(bursts: readonly string[]): V1Script {
+function typeBursts(bursts: readonly string[]): RecordingScript {
   return async (tp) => {
     await tp.recordLanguageSet('c');
     let length = 0;
@@ -93,6 +93,7 @@ function typeBursts(bursts: readonly string[]): V1Script {
             data: '',
             rangeOffset: length,
             rangeLength: 1,
+            edit: { kind: 'delete', group: tp.nextEditGroup(), replacementSource: null },
           });
         } else {
           await tp.recordEvent(insertAt(length, char));
@@ -106,23 +107,23 @@ function typeBursts(bursts: readonly string[]): V1Script {
   };
 }
 
-let keys: V1TestKeys;
-let scriptedHour: ExportedProofV1;
-let humanHour: ExportedProofV1;
+let keys: TestKeys;
+let scriptedHour: ExportedProofV2;
+let humanHour: ExportedProofV2;
 
 /** token の発行から 60 分ぶんの履歴を記録する。時計は仮想なので数秒で終わる (S2 の攻撃者がすることでもある) */
-async function recordHour(bursts: readonly string[]): Promise<ExportedProofV1> {
-  const anchor = await sessionAnchorV1(keys);
+async function recordHour(bursts: readonly string[]): Promise<ExportedProofV2> {
+  const anchor = await sessionAnchor(keys);
   vi.useFakeTimers({ toFake: ['Date', 'performance'], now: ISSUED_AT_MS });
   try {
-    return await recordV1Proof('class', anchor, typeBursts(bursts), typedContent(bursts));
+    return await recordProof('class', anchor, typeBursts(bursts), typedContent(bursts));
   } finally {
     vi.useRealTimers();
   }
 }
 
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
   // 仮想の時計はグローバルなので、並行には記録しない
   scriptedHour = await recordHour(SCRIPTED_BURSTS);
   humanHour = await recordHour(HUMAN_BURSTS);
@@ -132,16 +133,16 @@ beforeAll(async () => {
 // 署名: シナリオの違いはここだけ
 // ============================================================================
 
-const eventMsAt = (proof: ExportedProofV1, eventIndex: number): number => proof.proof.events[eventIndex]!.timestamp;
-const checkpointIndexes = (proof: ExportedProofV1): number[] => proof.checkpoints!.map((cp) => cp.eventIndex);
+const eventMsAt = (proof: ExportedProofV2, eventIndex: number): number => proof.proof.events[eventIndex]!.timestamp;
+const checkpointIndexes = (proof: ExportedProofV2): number[] => proof.checkpoints!.map((cp) => cp.eventIndex);
 
 /** `eventIndexes` の cp に、`serverMsAt` が返すサーバ時刻で署名する (firstSeenAt は worker と同じく最初の署名の時刻) */
 function signAt(
-  proof: ExportedProofV1,
+  proof: ExportedProofV2,
   eventIndexes: number[],
   serverMsAt: (eventIndex: number, i: number) => number
-): Promise<ExportedProofV1> {
-  return signCheckpointsV1(proof, keys.checkpoint, {
+): Promise<ExportedProofV2> {
+  return signCheckpoints(proof, keys.checkpoint, {
     eventIndexes,
     firstServerTime: new Date(serverMsAt(eventIndexes[0]!, 0)).toISOString(),
     mutate: (payload, i) => {
@@ -153,11 +154,11 @@ function signAt(
 }
 
 /** 記録しながら: イベントの時刻の 1 秒後に署名が付く */
-const signWhileRecording = (proof: ExportedProofV1, eventIndexes = checkpointIndexes(proof)) =>
+const signWhileRecording = (proof: ExportedProofV2, eventIndexes = checkpointIndexes(proof)) =>
   signAt(proof, eventIndexes, (eventIndex) => ISSUED_AT_MS + eventMsAt(proof, eventIndex) + SECOND);
 
 /** 後からまとめて: 5 秒で作った履歴に、続く 5 秒ですべての署名を取る */
-const signAfterwards = (proof: ExportedProofV1) => {
+const signAfterwards = (proof: ExportedProofV2) => {
   const eventIndexes = checkpointIndexes(proof);
   const stepMs = (5 * SECOND) / (eventIndexes.length - 1);
   return signAt(proof, eventIndexes, (_, i) => ISSUED_AT_MS + 5 * SECOND + i * stepMs);
@@ -173,8 +174,8 @@ interface Verdict {
 }
 
 /** verify-cli `verify.ts` と同じ写像 (試験・スクリーンショット・分析は無い) */
-async function verify(proof: ExportedProofV1): Promise<Verdict> {
-  const spec = await verifyProofBySpec(proof, v1Context(keys, { mode: 'full' }));
+async function verify(proof: ExportedProofV2): Promise<Verdict> {
+  const spec = await verifyProofBySpec(proof, testContext(keys, { mode: 'full' }));
   const { result, postHocUnchecked } = projectSpecResult({ proof, events: proof.proof.events, spec });
   const signed = result.signedCheckpoints;
   const assurance = deriveAssurance({

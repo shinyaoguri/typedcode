@@ -1,8 +1,8 @@
 /**
- * typing-proof@1 の検証器の境界と、変異検査 (#914) が見つけた未固定の検査 (typingProofV1Verifier.test.ts の続き)。
+ * typing-proof@2 の検証器の境界と、変異検査 (#914) が見つけた未固定の検査 (typingProofV2VerifierChecks.test.ts の続き)。
  *
  * - root・最終 hash・未署名 cp・署名 cp の時刻の各照合を、他の検査では落ちない書き換えで 1 つずつ固定する
- * - 正直に記録し直した (PoSW も作り直した) proof は通ることを、時刻の同値・イベント 0 件で示す
+ * - 正直に記録し直した proof は通ることを、時刻の同値・イベント 0 件で示す
  * - 問題束縛は proof の `exam` の各値と、出題者鍵の期間・許可言語の制限なしを 1 つずつ固定する
  */
 
@@ -12,71 +12,66 @@ import {
   EXAM_ROOT_ANCHOR_REQUIRED_MESSAGE,
   verifyProofBySpec,
   type SpecVerificationResult,
-  type TypingProofV1Detail,
+  type TypingProofV2Detail,
 } from '../index.js';
+import { computeContentHashV1 } from '../specs/typingProofV1/index.js';
+import type { ExportedProofV2 } from '../types.js';
 import {
-  computeContentHashV1,
-  computeEventHashV1,
-  computeFinalHashV1,
-  computePoswIntermediateHashV1,
-} from '../specs/typingProofV1/index.js';
-import type { ExportedProofV1 } from '../types.js';
-import {
-  checkpointContentHashV1,
-  cloneV1,
-  createV1TestKeys,
-  examFixtureV1,
+  checkpointContentHash,
+  cloneJson,
+  createTestKeys,
+  examFixture,
   insertAt,
-  recordV1Proof,
-  sessionAnchorV1,
-  signCheckpointsV1,
-  v1Context,
-  type V1ExamFixture,
-  type V1TestKeys,
-} from './fixtures/typingProofV1Fixtures.js';
+  recordProof,
+  sessionAnchor,
+  signCheckpoints,
+  testContext,
+  type ExamFixture,
+  type TestKeys,
+} from './fixtures/recordedProofFixtures.js';
+import { computeEventHashV2, computeFinalHashV2 } from '../specs/typingProofV2/index.js';
 
-let keys: V1TestKeys;
-let casual: ExportedProofV1;
-let session: ExportedProofV1;
-let exam: V1ExamFixture;
-let examProof: ExportedProofV1;
+let keys: TestKeys;
+let casual: ExportedProofV2;
+let session: ExportedProofV2;
+let exam: ExamFixture;
+let examProof: ExportedProofV2;
 
 beforeAll(async () => {
-  keys = await createV1TestKeys();
-  casual = await recordV1Proof('casual', { type: 'none' });
-  session = await signCheckpointsV1(await recordV1Proof('class', await sessionAnchorV1(keys)), keys.checkpoint, {
+  keys = await createTestKeys();
+  casual = await recordProof('casual', { type: 'none' });
+  session = await signCheckpoints(await recordProof('class', await sessionAnchor(keys)), keys.checkpoint, {
     eventIndexes: [1, 3],
   });
-  exam = await examFixtureV1(keys);
-  examProof = await recordV1Proof('exam', exam.anchor);
+  exam = await examFixture(keys);
+  examProof = await recordProof('exam', exam.anchor);
 });
 
 async function verify(
-  proof: ExportedProofV1,
-  overrides: Parameters<typeof v1Context>[1] = {}
+  proof: ExportedProofV2,
+  overrides: Parameters<typeof testContext>[1] = {}
 ): Promise<SpecVerificationResult> {
-  return verifyProofBySpec(proof, v1Context(keys, overrides));
+  return verifyProofBySpec(proof, testContext(keys, overrides));
 }
 
-/** `from` 以降のイベントを、PoSW と hash を作り直して繋ぎ直す (改ざんではなく、正直に記録し直した形) */
-function rerecordFrom(proof: ExportedProofV1, from: number): void {
+/** `from` 以降のイベントを、hash を作り直して繋ぎ直す (改ざんではなく、正直に記録し直した形) */
+function rerecordFrom(proof: ExportedProofV2, from: number): void {
   const events = proof.proof.events;
   for (let i = from; i < events.length; i++) {
     const event = events[i]!;
     if (i > 0) event.previousHash = events[i - 1]!.hash;
-    event.posw.intermediateHash = computePoswIntermediateHashV1({ ...event }, event.posw.nonce);
-    event.hash = computeEventHashV1({ ...event });
+    event.hash = computeEventHashV2({ ...event });
   }
   const last = events.at(-1)?.hash ?? proof.typingProofData.initialEventChainHash;
   proof.proof.finalHash = last;
   proof.typingProofData.finalEventChainHash = last;
-  proof.typingProofHash = computeFinalHashV1(proof.typingProofData);
+  proof.typingProofHash = computeFinalHashV2(proof.typingProofData);
   proof.checkpoints = [];
 }
 
-describe('typing-proof@1 root and chain edges', () => {
+describe('typing-proof@2 root and chain edges', () => {
   it('fails the root when the first event starts from another hash even with the chain re-recorded', async () => {
-    const proof = cloneV1(casual);
+    const proof = cloneJson(casual);
     proof.proof.events[0]!.previousHash = 'a'.repeat(64);
     rerecordFrom(proof, 0);
     const result = await verify(proof);
@@ -87,36 +82,30 @@ describe('typing-proof@1 root and chain edges', () => {
   });
 
   it('accepts two events with the same timestamp when they are honestly recorded', async () => {
-    const proof = cloneV1(casual);
+    const proof = cloneJson(casual);
     proof.proof.events[2]!.timestamp = proof.proof.events[1]!.timestamp;
     rerecordFrom(proof, 2);
     expect((await verify(proof)).checks.chain).toEqual({ status: 'pass' });
   });
 
-  it('fails the chain with hash-mismatch instead of throwing when a posw nonce is malformed', async () => {
-    const proof = cloneV1(casual);
-    proof.proof.events[1]!.posw.nonce = 'not-hex';
-    expect((await verify(proof, { mode: 'fast' })).checks.chain).toEqual({ status: 'fail', code: 'hash-mismatch' });
-  });
-
   it('fails the final hash when only typingProofData.finalEventChainHash is rewritten and rehashed', async () => {
-    const proof = cloneV1(casual);
+    const proof = cloneJson(casual);
     proof.typingProofData.finalEventChainHash = 'a'.repeat(64);
-    proof.typingProofHash = computeFinalHashV1(proof.typingProofData);
+    proof.typingProofHash = computeFinalHashV2(proof.typingProofData);
     expect((await verify(proof)).checks.finalHash).toEqual({ status: 'fail', code: 'final-hash-mismatch' });
   });
 
   it('leaves the session anchor not checked when the root does not match', async () => {
-    const proof = cloneV1(session);
+    const proof = cloneJson(session);
     proof.mode = 'assignment';
     expect((await verify(proof)).checks.sessionAnchor).toEqual({ status: 'not-checked' });
   });
 });
 
-describe('typing-proof@1 proof without events', () => {
+describe('typing-proof@2 proof without events', () => {
   /** イベント 0 件の proof (root から始まり root で終わる)。申告の言語を支える languageSet が無い */
-  function emptyProof(): ExportedProofV1 {
-    const proof = cloneV1(casual);
+  function emptyProof(): ExportedProofV2 {
+    const proof = cloneJson(casual);
     const root = proof.typingProofData.initialEventChainHash;
     proof.proof.events = [];
     proof.proof.totalEvents = 0;
@@ -136,7 +125,7 @@ describe('typing-proof@1 proof without events', () => {
       totalTypingTime: 0,
       averageTypingSpeed: 0,
     };
-    proof.typingProofHash = computeFinalHashV1(proof.typingProofData);
+    proof.typingProofHash = computeFinalHashV2(proof.typingProofData);
     return proof;
   }
 
@@ -154,8 +143,8 @@ describe('typing-proof@1 proof without events', () => {
   });
 });
 
-describe('typing-proof@1 unsigned checkpoints', () => {
-  it.each<[string, (p: ExportedProofV1) => void]>([
+describe('typing-proof@2 unsigned checkpoints', () => {
+  it.each<[string, (p: ExportedProofV2) => void]>([
     [
       'a hash of another event',
       (p) => {
@@ -188,7 +177,7 @@ describe('typing-proof@1 unsigned checkpoints', () => {
       },
     ],
   ])('fails the unsigned checkpoints for %s', async (_label, mutate) => {
-    const proof = cloneV1(casual);
+    const proof = cloneJson(casual);
     mutate(proof);
     expect((await verify(proof, { mode: 'fast' })).checks.checkpoints).toEqual({
       status: 'fail',
@@ -197,10 +186,10 @@ describe('typing-proof@1 unsigned checkpoints', () => {
   });
 });
 
-describe('typing-proof@1 signed checkpoint time order', () => {
+describe('typing-proof@2 signed checkpoint time order', () => {
   it('fails the signed checkpoints when the second serverTimestamp equals the first', async () => {
-    const base = await recordV1Proof('class', await sessionAnchorV1(keys));
-    const proof = await signCheckpointsV1(base, keys.checkpoint, {
+    const base = await recordProof('class', await sessionAnchor(keys));
+    const proof = await signCheckpoints(base, keys.checkpoint, {
       eventIndexes: [1, 3],
       mutate: (payload, i) => {
         if (i === 1) payload.serverTimestamp = payload.firstSeenAt;
@@ -213,16 +202,16 @@ describe('typing-proof@1 signed checkpoint time order', () => {
   });
 });
 
-describe('typing-proof@1 session anchor edges', () => {
+describe('typing-proof@2 session anchor edges', () => {
   it('fails the session anchor with token-session-mismatch when an unsigned checkpoint precedes the signed ones of another session', async () => {
     // token の流用の検査は「最初の署名 cp」の sessionId を見る。先頭が未署名 cp の並びで、それを読み飛ばさずに
     // 「最初の cp」を見ると sessionId が無いので検査ごと素通りする (#988)
-    const base = await recordV1Proof('class', await sessionAnchorV1(keys));
+    const base = await recordProof('class', await sessionAnchor(keys));
     const first = base.proof.events[1]!;
     base.checkpoints = [
-      { eventIndex: 1, hash: first.hash, timestamp: first.timestamp, contentHash: checkpointContentHashV1(first.data) },
+      { eventIndex: 1, hash: first.hash, timestamp: first.timestamp, contentHash: checkpointContentHash(first.data) },
     ];
-    const proof = await signCheckpointsV1(base, keys.checkpoint, { eventIndexes: [3], sessionId: 'v1-session-other' });
+    const proof = await signCheckpoints(base, keys.checkpoint, { eventIndexes: [3], sessionId: 'session-other' });
     expect((await verify(proof, { mode: 'fast' })).checks.sessionAnchor).toEqual({
       status: 'fail',
       code: 'token-session-mismatch',
@@ -230,8 +219,8 @@ describe('typing-proof@1 session anchor edges', () => {
   });
 });
 
-describe('typing-proof@1 problem binding edges', () => {
-  it.each<[string, (p: ExportedProofV1) => void]>([
+describe('typing-proof@2 problem binding edges', () => {
+  it.each<[string, (p: ExportedProofV2) => void]>([
     [
       'an examId of another exam',
       (p) => {
@@ -263,7 +252,7 @@ describe('typing-proof@1 problem binding edges', () => {
       },
     ],
   ])('fails the problem binding for %s', async (_label, mutate) => {
-    const proof = cloneV1(examProof);
+    const proof = cloneJson(examProof);
     mutate(proof);
     expect((await verify(proof, { mode: 'fast', examPackage: exam.file })).checks.problemBinding).toEqual({
       status: 'fail',
@@ -298,13 +287,13 @@ describe('typing-proof@1 problem binding edges', () => {
       },
     });
     expect(result.trust.keys).toEqual([
-      { role: 'exam-authority', keyId: 'v1-test-exam', status: 'unknown', anchor: '2026-12-01T00:00:00.000Z' },
+      { role: 'exam-authority', keyId: 'test-exam', status: 'unknown', anchor: '2026-12-01T00:00:00.000Z' },
     ]);
   });
 
   it('passes a history through html when the package declares no allowed languages', async () => {
-    const open = await examFixtureV1(keys, { allowedLanguages: [] });
-    const proof = await recordV1Proof(
+    const open = await examFixture(keys, { allowedLanguages: [] });
+    const proof = await recordProof(
       'exam',
       open.anchor,
       async (tp) => {
@@ -320,8 +309,8 @@ describe('typing-proof@1 problem binding edges', () => {
   });
 
   it('leaves the allowed languages unrestricted for an underivable history when the package declares none', async () => {
-    const open = await examFixtureV1(keys, { allowedLanguages: [] });
-    const proof = await recordV1Proof('exam', open.anchor);
+    const open = await examFixture(keys, { allowedLanguages: [] });
+    const proof = await recordProof('exam', open.anchor);
     proof.proof.events[0]!.data = { language: 'C ' };
     expect((await verify(proof, { mode: 'fast', examPackage: open.file })).checks.problemBinding).toEqual({
       status: 'pass',
@@ -329,7 +318,7 @@ describe('typing-proof@1 problem binding edges', () => {
   });
 
   it('fails the allowed languages when the language history cannot be derived', async () => {
-    const proof = cloneV1(examProof);
+    const proof = cloneJson(examProof);
     proof.proof.events[0]!.data = { language: 'C ' };
     expect((await verify(proof, { mode: 'fast', examPackage: exam.file })).checks.problemBinding).toEqual({
       status: 'fail',
@@ -348,7 +337,7 @@ describe('typing-proof@1 problem binding edges', () => {
         examPackage: exam.file,
         submissionTimeMs: Date.parse(at),
       });
-      const detail = result.detail as TypingProofV1Detail;
+      const detail = result.detail as TypingProofV2Detail;
       expect([result.checks.problemBinding.status, detail.examBinding?.timeBox]).toEqual([
         'pass',
         {
@@ -363,7 +352,7 @@ describe('typing-proof@1 problem binding edges', () => {
 
   it('reports the time-box window as unknown without a submission time', async () => {
     const result = await verify(examProof, { mode: 'fast', examPackage: exam.file });
-    expect((result.detail as TypingProofV1Detail).examBinding?.timeBox?.withinWindow).toBeNull();
+    expect((result.detail as TypingProofV2Detail).examBinding?.timeBox?.withinWindow).toBeNull();
   });
 
   it('names the exam binding in the root anchor violation of an unbound exam proof', async () => {

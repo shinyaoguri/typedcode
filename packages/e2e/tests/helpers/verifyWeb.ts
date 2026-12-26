@@ -269,7 +269,7 @@ export function defaultVerifyUrl(): string {
  * 各 spec へ重複させないためここへ置いた。
  */
 
-const SAMPLE_CODE = 'int main(void) {\n  return 0;\n}\n';
+export const SAMPLE_CODE = 'int main(void) {\n  return 0;\n}\n';
 
 /**
  * editor を開いて SAMPLE_CODE を打鍵し、export (全タブの ZIP。タブは 1 つ) した ZIP のパスを返す。

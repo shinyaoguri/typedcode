@@ -1567,7 +1567,7 @@ describe('p5.js in the human output (#1295)', () => {
   it('names the language p5.js on the Language line and in the language history', () => {
     const text = plain(
       formatResult(
-        output({ language: 'p5js', spec: 'typing-proof@1', languageHistory: [{ sequence: 1, language: 'p5js' }] })
+        output({ language: 'p5js', spec: 'typing-proof@2', languageHistory: [{ sequence: 1, language: 'p5js' }] })
       )
     );
     expect(text).toContain('Language:        p5.js\n');

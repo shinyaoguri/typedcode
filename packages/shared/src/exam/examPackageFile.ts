@@ -1,36 +1,22 @@
 /**
- * `exam-package@1` のファイル (`.tcexam` の後継。#914、system-spec §4.11)。
+ * 新仕様の問題パッケージのファイルの、版によらない手順 (#914、system-spec §4.12): 封印・読み取り・鍵の判定・復号。
  *
- * ファイル = `{ ...ExamPackageCoreV1, signature }`。core の形・packageHash・署名の式は
- * `specs/typingProofV1/examPackage.ts` (#913) が正本で、ここはファイルの組み立て・読み取り・復号だけを持つ。
- * KDF (Argon2id) と暗号 (AES-256-GCM) は legacy の `.tcexam` と同じ処理 (`sealExamPlaintext` /
- * `openExamCiphertext`) を使い、式を複製しない。
+ * どの版かは、引数で受ける core の検査と署名の検証が決める (`exam-package@2` は `examPackageV2.ts`)。KDF (Argon2id) と
+ * 暗号 (AES-256-GCM) は legacy の `.tcexam` と同じ処理 (`sealExamPlaintext` / `openExamCiphertext`) を使い、式を複製しない。
  *
  * 平文は `tcexam-exam/1` の N 問バンドルだけを受ける (legacy の単一問題の生 Markdown は受けない)。
  * 各問題の `problemContentHash` は `computeBundleProblemHash`。
- *
- * 版の名前が付かない関数 (`sealExamPackageFields` など) は版によらない手順で、`exam-package@2` (`examPackageV2.ts`) と共有する。
- * どの版かは、引数で受ける core の検査と署名の検証が決める。
  */
 
 import type { ExamBundle } from '../types/exam.js';
 import {
   ECDSA_P256_SIGNATURE_HEX_V1,
   EXAM_KDF_ALGORITHM_V1,
-  EXAM_PACKAGE_KIND,
-  EXAM_PACKAGE_SPEC_V1,
-  SPEC_VERSION_V1,
   SIGNATURE_ALGORITHM_V1,
 } from '../specs/typingProofV1/constants.js';
 import { SpecV1Error, type SpecV1ErrorCode } from '../specs/typingProofV1/errors.js';
 import { isPlainObjectV1 } from '../specs/typingProofV1/canonical.js';
-import {
-  signExamPackageCoreV1,
-  validateExamPackageCoreV1,
-  verifyExamPackageCoreSignatureV1,
-  type ExamKdfParamsV1,
-  type ExamPackageCoreV1,
-} from '../specs/typingProofV1/examPackage.js';
+import type { ExamKdfParamsV1, ExamPackageCoreFields } from '../specs/typingProofV1/examPackage.js';
 import { decodeExamPlaintext, encodeExamBundle, parseExamBundle } from './examBundle.js';
 import {
   checkExamKeyValidityAtRelease,
@@ -38,14 +24,11 @@ import {
   sealExamPlaintext,
   type ExamPackageSignatureResult,
 } from './examPackage.js';
-import { EXAM_AUTHORITY_KEYS, findExamAuthorityKey, type ExamAuthorityKey } from '../examAuthorityKeys/index.js';
+import { findExamAuthorityKey, type ExamAuthorityKey } from '../examAuthorityKeys/index.js';
 import { importVerifyKeyV1 } from '../specs/typingProofV1/signatures.js';
 
-/** exam-package@1 のファイル (署名 core + ECDSA-P256 の署名の hex) */
-export type ExamPackageFileV1 = ExamPackageCoreV1 & { signature: string };
-
-/** `buildExamPackageV1` の入力 = core のうち build が決めるもの (kind・specVersion・cipher・keyId・algorithm) を除いた */
-export interface ExamPackageBuildInputV1 {
+/** 封印の入力のうち、版によらないもの = core のうち build が決めるもの (kind・specVersion・cipher・keyId・algorithm) を除いた */
+export interface ExamPackageBuildFields {
   examId: string;
   problemId: string;
   variant: string | null;
@@ -54,11 +37,6 @@ export interface ExamPackageBuildInputV1 {
   releaseTime: string;
   deadline: string;
   allowed: { languages: string[] };
-}
-
-export interface ExamPackageSignerV1 {
-  keyId: string;
-  privateKey: CryptoKey;
 }
 
 export interface ExamPackageParseFailure {
@@ -73,9 +51,7 @@ export interface ExamPackageParseFailure {
   unsupportedVersion?: number;
 }
 
-export type ExamPackageParseResultV1 = { ok: true; file: ExamPackageFileV1 } | ExamPackageParseFailure;
-
-export type ExamPackageDecryptResultV1 =
+export type ExamPackageDecryptResult =
   | { ok: true; bundle: ExamBundle; plaintext: string }
   | {
       ok: false;
@@ -83,23 +59,16 @@ export type ExamPackageDecryptResultV1 =
       code: 'decrypt-failed' | 'not-a-bundle';
     };
 
-/** ファイルから署名 core を取り出す (`signature` を除く) */
-export function examPackageCoreOfV1(file: ExamPackageFileV1): ExamPackageCoreV1 {
-  const { signature: _signature, ...core } = file;
-  return core;
-}
-
 /**
- * N 問バンドルを封印し、署名 core のうち版によらない項目を組み立てる (仕様の版によらない手順)。
- * `packageSpec` は例外の文面にだけ使う。
+ * N 問バンドルを封印し、署名 core のうち版によらない項目を組み立てる。`packageSpec` は例外の文面にだけ使う。
  */
 export async function sealExamPackageFields(
   packageSpec: string,
-  input: ExamPackageBuildInputV1,
+  input: ExamPackageBuildFields,
   bundle: ExamBundle,
   startToken: string,
   keyId: string
-): Promise<Omit<ExamPackageCoreV1, 'kind' | 'specVersion'>> {
+): Promise<Omit<ExamPackageCoreFields, 'kind'>> {
   const plaintext = encodeExamBundle(bundle);
   if (parseExamBundle(JSON.parse(plaintext)) === null) {
     throw new Error(`${packageSpec} seals only a valid tcexam-exam/1 bundle`);
@@ -120,33 +89,13 @@ export async function sealExamPackageFields(
   };
 }
 
-/**
- * N 問バンドルを封印して署名済みの exam-package@1 のファイルを作る。**startToken は正準形を渡すこと**。
- * バンドルが `tcexam-exam/1` として読めない (問題が空など) なら throw する。
- */
-export async function buildExamPackageV1(
-  input: ExamPackageBuildInputV1,
-  bundle: ExamBundle,
-  startToken: string,
-  signer: ExamPackageSignerV1
-): Promise<ExamPackageFileV1> {
-  const core: ExamPackageCoreV1 = {
-    kind: EXAM_PACKAGE_KIND,
-    specVersion: SPEC_VERSION_V1,
-    ...(await sealExamPackageFields(EXAM_PACKAGE_SPEC_V1, input, bundle, startToken, signer.keyId)),
-  };
-  // signExamPackageCoreV1 が core を検査する (値域外の params・言語の文字種などは throw)
-  const signature = await signExamPackageCoreV1(core, signer.privateKey);
-  return { ...core, signature };
-}
-
 /** 版として読める `specVersion` か (1 以上の安全な整数。`specs/identify.ts` が proof の版を見分ける規則と同じ) */
 function isVersionNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
 }
 
 /**
- * untrusted な JSON を問題パッケージのファイルとして読む (検査 `validateCore` が仕様の版を決める。仕様の版によらない手順)。
+ * untrusted な JSON を問題パッケージのファイルとして読む (検査 `validateCore` が仕様の版を決める)。署名の検証はしない。
  * `signature` は 64 byte の小文字 hex であることだけを見る。
  */
 export function parseExamPackageFile<Core extends object>(
@@ -175,33 +124,11 @@ export function parseExamPackageFile<Core extends object>(
 }
 
 /**
- * untrusted な JSON を exam-package@1 のファイルとして読む。core は `validateExamPackageCoreV1`
- * (キー集合の完全一致)、`signature` は 64 byte の小文字 hex。署名の検証はしない
- * (`verifyExamPackageFileSignatureV1`。信頼する鍵の解決は検証器の役目)。
+ * 出題者鍵 registry でファイルの署名を検証する (editor の試験ゲート用。legacy の `verifyExamPackageSignature` の新仕様版。#935)。
+ * 信頼の根は常に registry で、未登録の keyId は信頼しない。鍵の有効期間・失効は `releaseTime` (出題者の自己申告。
+ * system-spec §6.4 手順 1) で判定する。検証器 (`verifyProofBySpec`) が proof の束縛で同じ判定をするので、これはゲートで偽の
+ * パッケージを開かないための入口の検査。`file` は読み取りの検査を通ったものを渡すこと
  */
-export function parseExamPackageV1(input: unknown): ExamPackageParseResultV1 {
-  return parseExamPackageFile(input, validateExamPackageCoreV1);
-}
-
-/** ファイルの署名を公開鍵で検証する (`UTF-8(C(core))` に対する ECDSA-P256) */
-export function verifyExamPackageFileSignatureV1(file: ExamPackageFileV1, publicKey: CryptoKey): Promise<boolean> {
-  return verifyExamPackageCoreSignatureV1(examPackageCoreOfV1(file), file.signature, publicKey);
-}
-
-/**
- * 出題者鍵 registry でファイルの署名を検証する (editor の試験ゲート用。legacy の `verifyExamPackageSignature` の
- * 新仕様版。#935)。信頼の根は常に registry で、未登録の keyId は信頼しない。鍵の有効期間・失効は `releaseTime`
- * (出題者の自己申告。system-spec §6.4 手順 1) で判定する。検証器 (`verifyProofBySpec`) が proof の束縛で同じ判定をするので、
- * これはゲートで偽のパッケージを開かないための入口の検査。`file` は `parseExamPackageV1` で読んだものを渡すこと
- */
-export function verifyExamPackageFileV1WithRegistry(
-  file: ExamPackageFileV1,
-  registry: readonly ExamAuthorityKey[] = EXAM_AUTHORITY_KEYS
-): Promise<ExamPackageSignatureResult> {
-  return verifyExamPackageFileWithRegistry(file, verifyExamPackageFileSignatureV1, registry);
-}
-
-/** registry で鍵を引いて判定し、`verifySignature` でファイルの署名を検証する (仕様の版によらない手順) */
 export async function verifyExamPackageFileWithRegistry<File extends { keyId: string; releaseTime: string }>(
   file: File,
   verifySignature: (file: File, publicKey: CryptoKey) => Promise<boolean>,
@@ -229,22 +156,13 @@ export async function verifyExamPackageFileWithRegistry<File extends { keyId: st
 }
 
 /**
- * 監督コードでファイルを復号し、`tcexam-exam/1` のバンドルを返す。**startToken は正準形を渡すこと**。
+ * 検査済みの core の暗号文を監督コードで復号し、`tcexam-exam/1` のバンドルとして読む。**startToken は正準形を渡すこと**。
  * 誤コード・壊れた暗号文は `decrypt-failed`、平文がバンドルでなければ `not-a-bundle`。
- * core が仕様に合わなければ `SpecV1Error` を throw する (先に `parseExamPackageV1` で読むこと)。
  */
-export async function decryptExamPackageV1(
-  file: ExamPackageFileV1,
-  startToken: string
-): Promise<ExamPackageDecryptResultV1> {
-  return openExamPackageBundle(validateExamPackageCoreV1(examPackageCoreOfV1(file)), startToken);
-}
-
-/** 検査済みの core の暗号文を復号し、`tcexam-exam/1` のバンドルとして読む (仕様の版によらない手順) */
 export async function openExamPackageBundle(
-  core: Pick<ExamPackageCoreV1, 'kdf' | 'cipher'>,
+  core: Pick<ExamPackageCoreFields, 'kdf' | 'cipher'>,
   startToken: string
-): Promise<ExamPackageDecryptResultV1> {
+): Promise<ExamPackageDecryptResult> {
   const opened = await openExamCiphertext(core.kdf, core.cipher, startToken);
   if (!opened.ok) return { ok: false, code: 'decrypt-failed' };
   const decoded = decodeExamPlaintext(opened.plaintext);

@@ -1,9 +1,8 @@
 /**
  * `session-token@2`・`signed-checkpoint@2`・`seb-attestation@1` の payload と envelope (#1140、system-spec §4.12)。
  *
- * token と署名 cp の payload は、`@1` から `poswIterations` を除き、`specVersion: 2`・`proofSpec: "typing-proof@2"` に
- * したもの。項目の形の検査・envelope の作成と検証は `@1` と同じ手順 (`typingProofV1/payloads.ts`) を使い、ここは
- * 識別子とキー集合だけを変える。`@1` の payload は `specVersion` で落ちるので、`@1` と `@2` は混ざらない。
+ * 項目の形の検査・envelope の作成と検証は、仕様の版によらない手順 (`typingProofV1/payloads.ts`) を使い、ここは識別子と
+ * キー集合を決める。別の版の payload は `specVersion` で落ちる。
  *
  * workers の発行と registry での照合は #1142、seb-attestation の発行は #1052。違反は `SpecV1Error` (版によらない
  * 検査の部品と共通の例外。`code` で分岐する) を投げる。
@@ -36,8 +35,8 @@ import {
   verifyEnvelope,
   type EnvelopeSignerV1,
   type EnvelopeVerificationV1,
-  type SessionTokenPayloadV1,
-  type SignedCheckpointPayloadV1,
+  type SessionTokenContent,
+  type SignedCheckpointContent,
   type SignedEnvelopeV1,
 } from '../typingProofV1/payloads.js';
 import {
@@ -59,9 +58,8 @@ interface IdentityV2 {
   proofSpec: typeof TYPING_PROOF_SPEC_V2;
 }
 
-export type SessionTokenPayloadV2 = Omit<SessionTokenPayloadV1, keyof IdentityV2 | 'poswIterations'> & IdentityV2;
-export type SignedCheckpointPayloadV2 = Omit<SignedCheckpointPayloadV1, keyof IdentityV2 | 'poswIterations'> &
-  IdentityV2;
+export type SessionTokenPayloadV2 = SessionTokenContent & { kind: typeof SESSION_TOKEN_KIND } & IdentityV2;
+export type SignedCheckpointPayloadV2 = SignedCheckpointContent & { kind: typeof SIGNED_CHECKPOINT_KIND } & IdentityV2;
 
 /** SEB の中で受験したことの記録 (ADR-0069 決定 5)。`sebAttestation` の `data` に envelope ごと入る */
 export interface SebAttestationPayloadV1 {

@@ -1,15 +1,15 @@
 /**
- * e2e の fixture 用に `exam-package@1` か `@2` を 1 つ作る (#936 / #1402)。
+ * e2e の fixture 用に `exam-package@2` を 1 つ作る (#936 / #1402)。
  *
- * shared の `buildExamPackageV1` / `buildExamPackageV2` をそのまま呼ぶ (legacy の `make-exam-package.mjs` のような式の写しは持たない)。
+ * shared の `buildExamPackageV2` をそのまま呼ぶ (legacy の `make-exam-package.mjs` のような式の写しは持たない)。
  * `setup-exam-fixture.mjs` が tsx で spawn する。秘密鍵は環境変数で受け、ディスクにもログにも出さない。
  *
  * env: EXAM_SIGNING_KEY_JWK (出題者の私的 JWK) / EXAM_SIGNING_KEY_ID
- * 引数: --version <1|2> --bundle <file> (`tcexam-exam/1` の JSON) --exam-id <id> --languages <a,b> --token <監督コード> --out <file>
+ * 引数: --bundle <file> (`tcexam-exam/1` の JSON) --exam-id <id> --languages <a,b> --token <監督コード> --out <file>
  */
 import { webcrypto } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { buildExamPackageV1, buildExamPackageV2, canonicalizeStartToken, type ExamBundle } from '@typedcode/shared';
+import { buildExamPackageV2, canonicalizeStartToken, type ExamBundle } from '@typedcode/shared';
 
 function arg(name: string): string {
   const index = process.argv.indexOf(`--${name}`);
@@ -35,12 +35,11 @@ const input = {
   releaseTime: new Date().toISOString(),
   deadline: '2999-12-31T23:59:59.999Z',
   allowed: { languages: arg('languages').split(',') },
+  seb: null,
+  input: null,
 };
 const bundle = JSON.parse(readFileSync(arg('bundle'), 'utf8')) as ExamBundle;
 const token = canonicalizeStartToken(arg('token'));
 const signer = { keyId, privateKey: privateKey as CryptoKey };
-const file =
-  arg('version') === '1'
-    ? await buildExamPackageV1(input, bundle, token, signer)
-    : await buildExamPackageV2({ ...input, seb: null, input: null }, bundle, token, signer);
+const file = await buildExamPackageV2(input, bundle, token, signer);
 writeFileSync(arg('out'), `${JSON.stringify(file, null, 2)}\n`);

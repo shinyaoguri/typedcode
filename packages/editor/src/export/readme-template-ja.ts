@@ -2,7 +2,7 @@
  * README Template (Japanese)
  * Template for the README.ja.md file included in exported ZIP archives
  *
- * proof の仕様 (typing-proof@2 / typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
+ * proof の仕様 (typing-proof@2 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
  */
 
 import { README_MANIFEST_EXAMPLE } from './readmeManifestExample.js';
@@ -26,7 +26,7 @@ export interface ReadmeTemplateParams {
   problemFiles?: string[];
   /** 同梱した教材の一覧と生成物 (#1258。授業・課題で教材のある問題のタブがあるときだけ)。空・省略なら節を出さない */
   attachmentFiles?: string[];
-  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら typing-proof@1 と legacy を説明する */
+  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら legacy を説明する */
   proofSpecs?: ReadmeProofSpec[];
 }
 
@@ -143,11 +143,6 @@ ${formatPoswDependency(specs)}
 | \`humanAttestation\` | Cloudflare Turnstileによる人間検証 |
 | \`preExportAttestation\` | エクスポート前の検証 |
 | \`termsAccepted\` | 利用規約への同意 |
-
-### 言語イベント
-| イベントタイプ | 説明 |
-|--------------|------|
-| \`languageSet\` | 言語の決定と変更（${specs.includes('typing-proof@2') ? 'typing-proof@1 と typing-proof@2' : 'typing-proof@1'} の proof だけ。検証器はここから言語の履歴を導く） |
 
 ${specs.includes('typing-proof@2') ? typingProofV2EventsBlock() : ''}---
 
@@ -298,7 +293,7 @@ function formatPoswDependency(specs: readonly ReadmeProofSpec[]): string {
 
 /**
  * 証明ファイルの構造の節 (#937)。入っている仕様ごとに例を書く。仕様は proof ごとに決まり、ファイルの
- * `kind` と `specVersion` (typing-proof@1 / @2) か、`version` (legacy 1.2.0) で見分ける。
+ * `kind` と `specVersion` (typing-proof@2) か、`version` (legacy 1.2.0) で見分ける。
  */
 function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string {
   return [formatProofStructureIntro(specs), ...specs.map(proofStructureBlock)].join('\n');
@@ -306,18 +301,13 @@ function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string 
 
 function formatProofStructureIntro(specs: readonly ReadmeProofSpec[]): string {
   if (specs.length === 1) return '各`*_proof.json`には以下が含まれます：\n';
-  if (specs.includes('typing-proof@2')) {
-    return '各`*_proof.json`の形式は proof ごとに決まり、次のどれかです。typing-proof@1 と typing-proof@2 は `kind: "typing-proof"` と、版を表す `specVersion` を、legacy 1.2.0 は `version: "1.2.0"` を持ちます。検証器は proof ごとに形式を見分けて検証します。\n';
-  }
-  return '各`*_proof.json`の形式は proof ごとに決まり、次のどちらかです。typing-proof@1 は `kind: "typing-proof"` を、legacy 1.2.0 は `version: "1.2.0"` を持ちます。検証器は proof ごとに形式を見分けて検証します。\n';
+  return '各`*_proof.json`の形式は proof ごとに決まり、次のどちらかです。typing-proof@2 は `kind: "typing-proof"` と、版を表す `specVersion` を、legacy 1.2.0 は `version: "1.2.0"` を持ちます。検証器は proof ごとに形式を見分けて検証します。\n';
 }
 
 function proofStructureBlock(spec: ReadmeProofSpec): string {
   switch (spec) {
     case 'typing-proof@2':
       return typingProofV2Block();
-    case 'typing-proof@1':
-      return typingProofV1Block();
     case 'legacy':
       return legacyBlock();
   }
@@ -328,6 +318,7 @@ function typingProofV2EventsBlock(): string {
   return `### typing-proof@2 の proof だけのイベント
 | イベントタイプ | 説明 |
 |--------------|------|
+| \`languageSet\` | 言語の決定と変更（検証器はここから言語の履歴を導く） |
 | \`searchPerformed\` | コードの検索（検索語とその出どころ、検索の条件） |
 | \`replacePerformed\` | コードの置換（検索語と置換の文字列、それぞれの出どころ、一致した数） |
 | \`screenshotFailed\` | 撮影できなかったことと、その理由 |
@@ -372,53 +363,6 @@ function typingProofV2Block(): string {
       },
       { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
       { "sequence": 2, "type": "contentChange", "edit": { "kind": "...", "group": 1, "replacementSource": null }, ... },
-      ...
-    ]
-  },
-  "fingerprint": { "hash": "デバイスハッシュ...", "components": { ... } },
-  "checkpoints": [ ... ],
-  "filename": "example.c",
-  "content": "// ソースコード..."
-}
-\`\`\`
-`;
-}
-
-function typingProofV1Block(): string {
-  return `### typing-proof@1
-
-言語の決定と変更（\`languageSet\`）をハッシュチェーンに記録し、形式の識別子（\`kind\`・\`specVersion\`）を最初と最後のハッシュに結び付けます。PoSW の反復回数は ${formatIterations('typing-proof@1')} です。
-
-\`\`\`json
-{
-  "kind": "typing-proof",
-  "specVersion": 1,
-  "mode": "casual",
-  "language": "c",
-  "typingProofHash": "最終証明ハッシュ...",
-  "typingProofData": {
-    "initialEventChainHash": "チェーンの起点...",
-    "finalEventChainHash": "チェーンハッシュ...",
-    "finalContentHash": "コンテンツハッシュ...",
-    "fingerprintHash": "デバイスフィンガープリント...",
-    "nonce": "ランダムノンス...",
-    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
-  },
-  "proof": {
-    "totalEvents": 1234,
-    "finalHash": "最終イベントハッシュ...",
-    "startTime": 1705312200000,
-    "endTime": 1705315800000,
-    "events": [
-      {
-        "sequence": 0,
-        "type": "humanAttestation",
-        "hash": "イベント0のハッシュ...",
-        "previousHash": "チェーンの起点...",
-        "posw": { "iterations": ${README_POSW_ITERATIONS['typing-proof@1']}, "nonce": "...", "intermediateHash": "...", "computeTimeMs": 5 },
-        "data": { ... }
-      },
-      { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
       ...
     ]
   },

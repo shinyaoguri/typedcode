@@ -3,12 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { diffA11y, expectNoNewA11yViolations, expectReadable, scanA11y, scanContrast } from './helpers/a11y.js';
 import { EditorApp } from './helpers/app.js';
 import { editorGroup, openAuthorFolder, openFromExplorer } from './helpers/author.js';
-import {
-  writeFrozenExamPackage,
-  writeFrozenLegacyCasual,
-  writeFrozenProof,
-  writeFrozenProofV2,
-} from './helpers/frozenProofs.js';
+import { writeFrozenExamPackage, writeFrozenLegacyCasual, writeFrozenProof } from './helpers/frozenProofs.js';
 import { waitDialogOpen } from './helpers/scenario.js';
 import { statusbarStates } from './helpers/statusbarStates.js';
 import { FLOW_SCREENS, TOUR_FLOWS, blockExternalRequests, settle, walkTour } from './helpers/uiTour.js';
@@ -112,11 +107,11 @@ for (const theme of ['light', 'dark'] as const) {
         const outDir = test.info().outputPath('frozen');
         const paths = {
           // 操作の記録の番号のボタンと、成功・未評価のバッジ
-          'v2_proof.json': writeFrozenProofV2(outDir, 'v2_proof.json'),
+          'v2_proof.json': writeFrozenProof('casual', outDir, 'v2_proof.json'),
           // 注意のバッジと、分析の根拠へ移るボタン
           'exam_proof.json': writeFrozenProof('exam', outDir, 'exam_proof.json'),
           // 失敗のバッジ
-          'broken_proof.json': writeFrozenProofV2(outDir, 'broken_proof.json', (proof) => {
+          'broken_proof.json': writeFrozenProof('casual', outDir, 'broken_proof.json', (proof) => {
             const edited = proof.proof.events.find((event) => event.type === 'contentChange') as unknown as {
               edit: { kind: string };
             };
@@ -197,11 +192,7 @@ for (const theme of ['light', 'dark'] as const) {
         const web = new VerifyWebApp(page);
         await web.open('fast');
         await expectTheme(page);
-        await web.load([
-          writeFailedProof(outDir),
-          writeFrozenProof('session', outDir, 'session_proof.json'),
-          writeFrozenProof('exam', outDir, 'exam_proof.json'),
-        ]);
+        await web.load([writeFailedProof(outDir), writeFrozenProof('exam', outDir, 'exam_proof.json')]);
         const cards = '#result-cards';
 
         await web.selectFile('failed_proof.json');
@@ -233,7 +224,7 @@ for (const theme of ['light', 'dark'] as const) {
           '.analysis-analyzer.unavailable',
         ]);
 
-        await web.selectFile('session_proof.json');
+        await web.selectFile('exam_proof.json');
         await web.openAllCards();
         await expectReadable(page, 'signed proof', cards, [
           '.anchoring-key-status.success',
@@ -365,8 +356,8 @@ test('verify: the headings of the opened result cards never skip a level', async
   const outDir = test.info().outputPath('frozen');
   const web = new VerifyWebApp(page);
   await web.open('fast');
-  await web.load([writeFrozenProof('session', outDir, 'session_proof.json'), writeFailedProof(outDir)]);
-  for (const name of ['session_proof.json', 'failed_proof.json']) {
+  await web.load([writeFrozenProof('exam', outDir, 'exam_proof.json'), writeFailedProof(outDir)]);
+  for (const name of ['exam_proof.json', 'failed_proof.json']) {
     await web.selectFile(name);
     await web.openAllCards();
     await settle(page);

@@ -95,7 +95,7 @@ export interface RecordEventInput {
   isSnapshot?: boolean;
   /**
    * 編集の原因 (#1175。system-spec §4.12)。typing-proof@2 の `contentChange` では必須で、ほかのイベントでは渡さない。
-   * legacy と typing-proof@1 の記録では、渡しても記録の入口で落とす (保存と書き出しの形は変わらない)
+   * legacy の記録では、渡しても記録の入口で落とす (保存と書き出しの形は変わらない)
    */
   edit?: EditV2 | null;
 }
@@ -151,7 +151,7 @@ export interface StoredEvent extends EventHashData {
   selectedText: string | null;
   /**
    * 編集の原因。typing-proof@2 の記録だけが持つ。その記録は `posw` のキーを持たないので、書き出した proof では
-   * `StoredEventV2` として読む (この型の `posw` は legacy と typing-proof@1 のもの)
+   * `StoredEventV2` として読む (この型の `posw` は legacy のもの)
    */
   edit?: EditV2 | null;
 }

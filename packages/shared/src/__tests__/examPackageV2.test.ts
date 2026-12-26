@@ -1,6 +1,6 @@
 /**
  * exam-package@2 のファイル (`{...core, signature}`。#1172、system-spec §4.12) の組み立て・読み取り・復号と、
- * exam-package@1 の読み手との読み違え。
+ * 読まない版 (`exam-package@1`。#1403) のファイルの断り方。
  *
  * core の検査・packageHash・署名の対象は `specV2ExamPackage.test.ts` が縛る。ここは書き出したファイルとしての往復、
  * 監督コードより前に SEB の指定と入力条件を読めること、版の違うファイルを「壊れたファイル」と分けられることを縛る。
@@ -9,12 +9,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ExamAuthorityKey } from '../examAuthorityKeys/index.js';
 import { EXAM_BUNDLE_SCHEMA, encodeExamBundle } from '../exam/examBundle.js';
-import {
-  buildExamPackageV1,
-  parseExamPackageV1,
-  verifyExamPackageFileSignatureV1,
-  type ExamPackageFileV1,
-} from '../exam/examPackageV1.js';
+import { sealExamPlaintext } from '../exam/examPackage.js';
 import {
   buildExamPackageV2,
   decryptExamPackageV2,
@@ -25,7 +20,10 @@ import {
   type ExamPackageBuildInputV2,
   type ExamPackageFileV2,
 } from '../exam/examPackageV2.js';
+import { signCanonicalV1 } from '../specs/typingProofV1/index.js';
 import type { ExamBundle } from '../types/exam.js';
+import { loadFrozenFixture } from './fixtures/frozenProofFixtures.js';
+import { signExamPackageCoreV2 } from '../specs/typingProofV2/examPackage.js';
 import { HEX_A, HEX_B, withField, withoutKey, type Json } from './specV2Samples.js';
 
 const START_TOKEN = 'ABCD2345';
@@ -62,7 +60,6 @@ let publicKeyJwk: JsonWebKey;
 let noSebFile: ExamPackageFileV2;
 let sebFile: ExamPackageFileV2;
 let conditionsFile: ExamPackageFileV2;
-let v1File: ExamPackageFileV1;
 
 beforeAll(async () => {
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
@@ -75,7 +72,6 @@ beforeAll(async () => {
   noSebFile = await buildExamPackageV2(NO_SEB_INPUT, BUNDLE, START_TOKEN, signer);
   sebFile = await buildExamPackageV2(SEB_INPUT, BUNDLE, START_TOKEN, signer);
   conditionsFile = await buildExamPackageV2(CONDITIONS_INPUT, BUNDLE, START_TOKEN, signer);
-  v1File = await buildExamPackageV1(NO_SEB_INPUT, BUNDLE, START_TOKEN, signer);
 });
 
 /** ファイルとして書き出して読み直した値 */
@@ -194,6 +190,22 @@ describe('exam-package@2 file: rejection', () => {
     });
   });
 
+  it('rejects a file that carries a key outside the core and signature (e.g. publicKeyJwk)', () => {
+    const parsed = parseExamPackageV2({ ...roundTripJson(noSebFile), publicKeyJwk: { kty: 'EC' } });
+    expect(parsed).toMatchObject({ ok: false, code: 'key-set-mismatch' });
+  });
+
+  it('does not accept a single-problem legacy plaintext as a bundle', async () => {
+    const kdf = { algorithm: 'argon2id', ...NO_SEB_INPUT.kdf } as const;
+    const cipher = await sealExamPlaintext(kdf, '# legacy markdown problem', START_TOKEN);
+    const core = { ...examPackageCoreOfV2(noSebFile), cipher };
+    const signature = await signExamPackageCoreV2(core, signer.privateKey);
+    expect(await decryptExamPackageV2({ ...core, signature }, START_TOKEN)).toEqual({
+      ok: false,
+      code: 'not-a-bundle',
+    });
+  });
+
   it('fails to decrypt with a wrong proctor code', async () => {
     expect(await decryptExamPackageV2(sebFile, 'WXYZ2345')).toEqual({ ok: false, code: 'decrypt-failed' });
   });
@@ -207,53 +219,35 @@ describe('exam packages of another version are told apart from broken files', ()
     unsupportedVersion: version,
   });
 
-  it('reads an exam-package@1 file as @1 (positive control)', () => {
-    expect(parseExamPackageV1(roundTripJson(v1File)).ok).toBe(true);
+  it('reports version 1 for the frozen exam-package@1 file', () => {
+    const v1File = loadFrozenFixture<unknown>('typing-proof-1/exam.package.json');
+    expect(parseExamPackageV2(v1File)).toEqual(unsupported(1));
   });
 
-  it('reports version 2 when the @1 reader is given an exam-package@2 file', () => {
-    expect(parseExamPackageV1(roundTripJson(sebFile))).toEqual(unsupported(2));
+  it('reports the declared version of a future version', () => {
+    expect(parseExamPackageV2({ kind: 'exam-package', specVersion: 99 })).toEqual(unsupported(99));
   });
 
-  it('reports version 1 when the @2 reader is given an exam-package@1 file', () => {
-    expect(parseExamPackageV2(roundTripJson(v1File))).toEqual(unsupported(1));
-  });
-
-  it.each([
-    ['@1', parseExamPackageV1],
-    ['@2', parseExamPackageV2],
-  ])('reports the declared version when the %s reader is given a future version', (_name, parse) => {
-    expect(parse({ kind: 'exam-package', specVersion: 99 })).toEqual(unsupported(99));
-  });
-
-  it.each([
-    ['@1', parseExamPackageV1],
-    ['@2', parseExamPackageV2],
-  ])('names no version when the %s reader is given a specVersion that is not a version number', (_name, parse) => {
+  it('names no version for a specVersion that is not a version number', () => {
     const broken = [undefined, null, '2', 0, -1, 1.5, 2 ** 53];
-    const named = broken.filter((specVersion) => 'unsupportedVersion' in parse({ kind: 'exam-package', specVersion }));
+    const named = broken.filter(
+      (specVersion) => 'unsupportedVersion' in parseExamPackageV2({ kind: 'exam-package', specVersion })
+    );
     expect(named).toEqual([]);
   });
 
-  it.each([
-    ['@1', parseExamPackageV1],
-    ['@2', parseExamPackageV2],
-  ])('names no version when the %s reader is given a legacy .tcexam', (_name, parse) => {
+  it('names no version for a legacy .tcexam', () => {
     const legacy = {
       ...withoutKey(withoutKey(withoutKey(withoutKey(sebFile, 'seb'), 'input'), 'kind'), 'specVersion'),
       formatVersion: 1,
     };
-    expect(parse(legacy)).toEqual({ ok: false, code: 'kind-mismatch', path: 'core.kind' });
-  });
-
-  it('fails the signature of an exam-package@2 file rewritten into @1', async () => {
-    const renamed = parseExamPackageV1({ ...withoutKey(withoutKey(noSebFile, 'seb'), 'input'), specVersion: 1 });
-    if (!renamed.ok) throw new Error(`parse failed: ${renamed.code}`);
-    expect(await verifyExamPackageFileSignatureV1(renamed.file, publicKey)).toBe(false);
+    expect(parseExamPackageV2(legacy)).toEqual({ ok: false, code: 'kind-mismatch', path: 'core.kind' });
   });
 
   it('fails the signature of an exam-package@1 file rewritten into @2', async () => {
-    const renamed = parseExamPackageV2({ ...v1File, specVersion: 2, seb: null, input: null });
+    const signedAsV1 = { ...withoutKey(withoutKey(examPackageCoreOfV2(noSebFile), 'seb'), 'input'), specVersion: 1 };
+    const signature = await signCanonicalV1(signedAsV1, signer.privateKey);
+    const renamed = parseExamPackageV2({ ...noSebFile, signature });
     if (!renamed.ok) throw new Error(`parse failed: ${renamed.code}`);
     expect(await verifyExamPackageFileSignatureV2(renamed.file, publicKey)).toBe(false);
   });

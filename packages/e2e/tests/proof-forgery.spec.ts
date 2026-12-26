@@ -18,14 +18,14 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  *
  * 既定の proof (typing-proof@2。#1386) と legacy 1.2.0 の proof (dev の上書き `?tcProofSpec=legacy` で作る) の両方に掛ける。
  * 自己申告値を合わせ直す偽造 (⑥⑦、#674) は legacy だけに掛ける: 合わせ直しには typingProofHash の式が要り、
- * typing-proof@1 以降の式 (`computeFinalHashV1`。正準化とドメイン分離) は shared のユニットの固定ベクタが縛る。
+ * typing-proof@2 の式 (`computeFinalHashV1`。正準化とドメイン分離) は shared のユニットの固定ベクタが縛る。
  */
 
 type Proof = Record<string, unknown>;
 interface Tp {
   /** legacy 1.2.0 の root の nonce */
   initialHashNonce?: string;
-  /** typing-proof@1 の root の nonce と fingerprint の hash */
+  /** typing-proof@2 の root の nonce と fingerprint の hash */
   nonce?: string;
   fingerprintHash?: string;
   initialEventChainHash?: string;

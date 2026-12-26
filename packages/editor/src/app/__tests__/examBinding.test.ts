@@ -9,9 +9,8 @@ const binding = { problemId: 'p1', packageHash: 'a'.repeat(64) };
 const anchor = { type: 'exam', ...binding };
 
 const proofs: Array<[string, ExamBoundProof]> = [
-  ['legacy', { examContext: binding, getTypingProofV1Context: () => null, getTypingProofV2Context: () => null }],
-  ['typing-proof@1', { getTypingProofV1Context: () => ({ anchor }), getTypingProofV2Context: () => null }],
-  ['typing-proof@2', { getTypingProofV1Context: () => null, getTypingProofV2Context: () => ({ anchor }) }],
+  ['legacy', { examContext: binding, getTypingProofV2Context: () => null }],
+  ['typing-proof@2', { getTypingProofV2Context: () => ({ anchor }) }],
 ];
 
 describe('exam binding of a tab', () => {

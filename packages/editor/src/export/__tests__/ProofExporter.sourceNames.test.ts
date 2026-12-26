@@ -10,8 +10,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import JSZip from 'jszip';
 import { matchSubmissionSources, TypingProof } from '@typedcode/shared';
 import type { FingerprintComponents } from '@typedcode/shared';
+import { unknownEdit } from '../../editor/unknownEdit.js';
 import type { PersistOutcome, TabManager, TabState } from '../../ui/tabs/TabManager.js';
-import { handleWorkerRequest } from '../../workers/poswWorker.js';
 
 vi.mock('../../services/TurnstileService.js', () => ({
   isTurnstileConfigured: () => false,
@@ -37,24 +37,13 @@ const { ProofExporter } = await import('../ProofExporter.js');
 const components = { userAgent: 'ProofExporter source names test', language: 'en' } as unknown as FingerprintComponents;
 const SAVED: PersistOutcome = { idbOk: true, sessionStorageOk: true };
 
-class InProcessPoswWorker {
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: ErrorEvent) => void) | null = null;
-  addEventListener(): void {}
-  postMessage(message: Parameters<typeof handleWorkerRequest>[0]): void {
-    void handleWorkerRequest(message).then((data) => this.onmessage?.({ data } as MessageEvent));
-  }
-  terminate(): void {}
-}
-
-/** `content` (1 文字) を打った typing-proof@1 のタブ */
+/** `content` (1 文字) を打った typing-proof@2 のタブ */
 async function makeTab(filename: string, content: string): Promise<TabState> {
   const typingProof = new TypingProof();
-  await typingProof.initializeV1({
+  await typingProof.initializeV2({
     mode: 'casual',
     fingerprintComponents: components,
     anchor: { type: 'none' },
-    externalWorker: new InProcessPoswWorker() as unknown as Worker,
   });
   await typingProof.recordLanguageSet('c');
   await typingProof.recordEvent({
@@ -63,6 +52,7 @@ async function makeTab(filename: string, content: string): Promise<TabState> {
     data: content,
     rangeOffset: 0,
     rangeLength: 0,
+    edit: unknownEdit(typingProof.nextEditGroup()),
   });
   return {
     id: `tab-${content}`,

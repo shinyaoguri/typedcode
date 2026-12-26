@@ -109,13 +109,12 @@ async function legacyProof(worker = new MockPoswWorker()): Promise<TypingProof> 
   return proof;
 }
 
-async function v1Proof(worker = new MockPoswWorker()): Promise<TypingProof> {
+async function v2Proof(): Promise<TypingProof> {
   const proof = new TypingProof();
-  await proof.initializeV1({
+  await proof.initializeV2({
     mode: 'casual',
     fingerprintComponents: components,
     anchor: { type: 'none' },
-    externalWorker: worker as unknown as Worker,
   });
   return proof;
 }
@@ -134,7 +133,7 @@ async function storedSequences(service: SessionStorageService, tabId = TAB_ID): 
  */
 const directPaths: ReadonlyArray<{
   name: string;
-  spec: 'legacy' | 'typing-proof@1';
+  spec: 'legacy' | 'typing-proof@2';
   prepare?: (proof: TypingProof) => Promise<unknown>;
   record: (proof: TypingProof) => Promise<unknown>;
   type: string;
@@ -161,8 +160,8 @@ const directPaths: ReadonlyArray<{
     type: 'examOpened',
   },
   {
-    name: 'recordLanguageSet (typing-proof@1 tab creation and reopen)',
-    spec: 'typing-proof@1',
+    name: 'recordLanguageSet (typing-proof@2 tab creation and reopen)',
+    spec: 'typing-proof@2',
     record: (proof) => proof.recordLanguageSet('c'),
     type: 'languageSet',
   },
@@ -231,7 +230,7 @@ describe('CommittedEventAppender appends every committed event to IndexedDB (#87
     'stores the event recorded straight to the proof by $name right after it commits',
     async ({ spec, prepare, record, type }) => {
       const s = await setup();
-      const proof = spec === 'legacy' ? await legacyProof() : await v1Proof();
+      const proof = spec === 'legacy' ? await legacyProof() : await v2Proof();
       s.appender.watch(TAB_ID, proof);
       await prepare?.(proof);
 

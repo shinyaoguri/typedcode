@@ -263,7 +263,7 @@ export function isNonBenignBulkInsert(event: StoredEvent, sessionDerived: boolea
 /**
  * イベントの編集の原因 `edit` (typing-proof@2。system-spec §4.12)。**hash の対象に入っているときだけ**返す (#1143)。
  *
- * `edit` が hash の対象に入るのは PoSW を持たない仕様だけ。legacy 1.2.0 と typing-proof@1 のイベントは必ず `posw` を持ち、
+ * `edit` が hash の対象に入るのは PoSW を持たない仕様だけ。legacy 1.2.0 のイベントは必ず `posw` を持ち、
  * `edit` を書き足しても hash が変わらないので、`posw` のあるイベントの `edit` は読まない (不変条件 12 と同じ理由。
  * 他人の proof に書き足して Pure Typing を崩せてしまう)。typing-proof@2 のイベントが `posw` を持てば hash の検査が落ちる。
  */

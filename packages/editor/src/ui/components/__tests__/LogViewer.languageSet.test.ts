@@ -1,5 +1,5 @@
 /**
- * LogViewer が languageSet (typing-proof@1 の言語の決定。#935) を、生の種別名ではなく言語つきの説明で出す。
+ * LogViewer が languageSet (typing-proof@2 の言語の決定。#935) を、生の種別名ではなく言語つきの説明で出す。
  */
 
 import { describe, expect, it, vi } from 'vitest';

@@ -1,9 +1,8 @@
 /**
- * 言語の記録 `languageSet` と、言語の履歴の導出 (`typing-proof@1`。#731 / #913、system-spec §4.11)。
+ * 言語の記録 `languageSet` と、言語の履歴の導出 (#731 / #913、system-spec §4.11)。
  *
  * `languageSet` は `EventType` の union (`types/events.ts`) と `InputTypeValidator` にある (#914)。許すのは
- * typing-proof@1 だけで、仕様ごとのイベント型の定数 (`specs/eventTypes.ts` の `TYPING_PROOF_V1_EVENT_TYPES`) が
- * legacy 1.2.0 の構造検査を緩めないようにしている。ここでは原本の値を自前の型で扱う。
+ * 新仕様だけで、仕様ごとのイベント型の定数 (`specs/eventTypes.ts`) が legacy 1.2.0 の構造検査を緩めないようにしている。ここでは原本の値を自前の型で扱う。
  *
  * 形: `{type: "languageSet", inputType: null, data: {language}, rangeOffset: null, rangeLength: null, range: null}`。
  * 欠けた項目は E⁻ の射影 (`pickHashedEventFieldsV1`) と同じく null とみなす。

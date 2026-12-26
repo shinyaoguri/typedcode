@@ -12,7 +12,7 @@ export class ClipboardEditor {
     private readonly monaco: 'Meta' | 'Control'
   ) {}
 
-  static async open(page: Page, spec: 'legacy' | 'typing-proof@1' | 'typing-proof@2'): Promise<ClipboardEditor> {
+  static async open(page: Page, spec: 'legacy' | 'typing-proof@2'): Promise<ClipboardEditor> {
     const app = new EditorApp(page);
     await page.goto(`/casual?tcProofSpec=${spec}`);
     await app.waitReady();

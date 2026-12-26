@@ -7,14 +7,14 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * 置換欄に文字列を入れたタブと、置換を実行したタブが違うときの外部入力の記録 (#1195)。検索の窓は全タブで 1 つなので、
  * 片方のタブで貼った文字列を、もう片方のタブのコードへ入れられる。
  *
- * - 編集に出どころを残せないタブ (typing-proof@1 と legacy) に、外部から貼った文字列での置換が入るときは、その編集より前に
+ * - 編集に出どころを残せないタブ (legacy) に、外部から貼った文字列での置換が入るときは、その編集より前に
  *   `externalInput` / `insertFromPaste` が 1 回だけ残り、Pure Typing でなくなる。貼った時点で残したタブでは重ねない
  * - 打った文字列と、コードからコピーした文字列での置換は、タブをまたいでも Pure Typing のまま
  *
  * 外から落とした文字列でも同じこと (#1217) は 1 組で見る。
  *
  * 判定は、書き出した証明を verify-cli (fast) にかけた結果で見る。1 つのタブの中での貼り付けと置換は
- * find-widget-paste.spec.ts (typing-proof@1) と find-replace-recording.spec.ts (typing-proof@2)、ドロップと置換は
+ * find-widget-paste.spec.ts (legacy) と find-replace-recording.spec.ts (typing-proof@2)、ドロップと置換は
  * find-widget-drop.spec.ts、記録する条件の細かい場合分けは `FindReplaceTracker.test.ts` が持つ。
  */
 
@@ -27,7 +27,6 @@ const CODE = 'a = b;';
 /** verify-cli の `spec` (legacy だけ名前が違う) */
 const CLI_SPEC: Readonly<Record<ProofSpec, string>> = {
   legacy: 'legacy-typing-proof@1.2.0',
-  'typing-proof@1': 'typing-proof@1',
   'typing-proof@2': 'typing-proof@2',
 };
 
@@ -102,17 +101,12 @@ const PASTED_ELSEWHERE: ReadonlyArray<{
 }> = [
   {
     pastedIn: 'typing-proof@2',
-    replacedIn: 'typing-proof@1',
-    leftInPastedTab: { pureTyping: true, externalInputs: [] },
-  },
-  {
-    pastedIn: 'typing-proof@2',
     replacedIn: 'legacy',
     leftInPastedTab: { pureTyping: true, externalInputs: [] },
   },
   {
-    pastedIn: 'typing-proof@1',
-    replacedIn: 'typing-proof@1',
+    pastedIn: 'legacy',
+    replacedIn: 'legacy',
     leftInPastedTab: { pureTyping: false, externalInputs: [['insertFromPaste', EXTERNAL]] },
   },
 ];
@@ -151,10 +145,10 @@ for (const { pastedIn, replacedIn, leftInPastedTab } of PASTED_ELSEWHERE) {
   });
 }
 
-test('typing-proof@2 のタブの置換欄に落とした外部の文字列で、別の typing-proof@1 のタブを置換しても、置換したタブに外部入力が 1 回だけ残る', async ({
+test('typing-proof@2 のタブの置換欄に落とした外部の文字列で、別の legacy のタブを置換しても、置換したタブに外部入力が 1 回だけ残る', async ({
   page,
 }) => {
-  const { app, tabs } = await openTabs(page, ['typing-proof@2', 'typing-proof@1']);
+  const { app, tabs } = await openTabs(page, ['typing-proof@2', 'legacy']);
   const [source, target] = tabs as [OpenTab, OpenTab];
   const find = new FindWidget(app);
   await app.switchToTab(source.id);
@@ -176,8 +170,8 @@ test('typing-proof@2 のタブの置換欄に落とした外部の文字列で�
   expect(replaced!.pureTyping).toBe(false);
 });
 
-test('typing-proof@1 のタブで置換欄に貼り、同じタブで置換しても、外部入力は貼った時点の 1 回だけ', async ({ page }) => {
-  const { app, tabs } = await openTabs(page, ['typing-proof@1']);
+test('legacy のタブで置換欄に貼り、同じタブで置換しても、外部入力は貼った時点の 1 回だけ', async ({ page }) => {
+  const { app, tabs } = await openTabs(page, ['legacy']);
   const find = new FindWidget(app);
   await find.open();
   await find.showReplace();
@@ -191,10 +185,10 @@ test('typing-proof@1 のタブで置換欄に貼り、同じタブで置換し�
   expect(proof!.pureTyping).toBe(false);
 });
 
-test('typing-proof@2 のタブで貼って置換した結果は、間に typing-proof@1 のタブで同じ文字列を置換しても変わらない', async ({
+test('typing-proof@2 のタブで貼って置換した結果は、間に legacy のタブで同じ文字列を置換しても変わらない', async ({
   page,
 }) => {
-  const { app, tabs } = await openTabs(page, ['typing-proof@2', 'typing-proof@1']);
+  const { app, tabs } = await openTabs(page, ['typing-proof@2', 'legacy']);
   const [source, other] = tabs as [OpenTab, OpenTab];
   const find = new FindWidget(app);
   await app.switchToTab(source.id);
@@ -218,23 +212,21 @@ test('typing-proof@2 のタブで貼って置換した結果は、間に typing-
 });
 
 test.describe('外部の文字列でない置換', () => {
-  /** typing-proof@2 のタブで置換欄に入れた文字列を、typing-proof@1 と legacy のタブのコードに入れて、書き出す */
+  /** typing-proof@2 のタブで置換欄に入れた文字列を、legacy のタブのコードに入れて、書き出す */
   async function replaceInOtherTabs(
     page: Page,
     fillReplaceField: (app: EditorApp, find: FindWidget) => Promise<string>
   ) {
-    const { app, tabs } = await openTabs(page, ['typing-proof@2', 'typing-proof@1', 'legacy']);
-    const [source, ...targets] = tabs as [OpenTab, OpenTab, OpenTab];
+    const { app, tabs } = await openTabs(page, ['typing-proof@2', 'legacy']);
+    const [source, target] = tabs as [OpenTab, OpenTab];
     const find = new FindWidget(app);
     await app.switchToTab(source.id);
     const text = await fillReplaceField(app, find);
-    for (const target of targets) {
-      await app.switchToTab(target.id);
-      await replaceAll(app, find, 'a', `${text} = b;`);
-    }
+    await app.switchToTab(target.id);
+    await replaceAll(app, find, 'a', `${text} = b;`);
     await find.close();
     const proofs = await exportAndVerify(app, tabs);
-    for (const proof of proofs.slice(1)) expect(editsInserting(proof.events, text), proof.spec!).toHaveLength(1);
+    expect(editsInserting(proofs[1]!.events, text)).toHaveLength(1);
     return proofs.map(({ spec, pureTyping, externalInputCount }) => ({ spec, pureTyping, externalInputCount }));
   }
 

@@ -1,42 +1,42 @@
 /**
- * typing-proof@1 の構造の検査 (`isTypingProofV1Structure`) と、legacy 1.2.0 の構造の検査がイベント型を
+ * typing-proof@2 の構造の検査 (`isTypingProofV2Structure`) と、legacy 1.2.0 の構造の検査がイベント型を
  * 仕様ごとの一覧で縛ること (#914、system-spec §5.3)。構造が合わない proof は `malformed`
  * (`structure-invalid`) で、どの検証器も呼ばない。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { identifyProofSpec } from '../index.js';
-import type { ExportedProofV1 } from '../types.js';
+import type { ExportedProofV2 } from '../types.js';
 import { loadFrozenProof } from './fixtures/frozenProofFixtures.js';
 import {
-  cloneV1,
-  createV1TestKeys,
-  examFixtureV1,
-  recordV1Proof,
-  sessionAnchorV1,
-} from './fixtures/typingProofV1Fixtures.js';
+  cloneJson,
+  createTestKeys,
+  examFixture,
+  recordProof,
+  sessionAnchor,
+} from './fixtures/recordedProofFixtures.js';
 
-let casual: ExportedProofV1;
-let session: ExportedProofV1;
-let exam: ExportedProofV1;
+let casual: ExportedProofV2;
+let session: ExportedProofV2;
+let exam: ExportedProofV2;
 
 beforeAll(async () => {
-  const keys = await createV1TestKeys();
-  casual = await recordV1Proof('casual', { type: 'none' });
-  session = await recordV1Proof('class', await sessionAnchorV1(keys));
-  exam = await recordV1Proof('exam', (await examFixtureV1(keys)).anchor);
+  const keys = await createTestKeys();
+  casual = await recordProof('casual', { type: 'none' });
+  session = await recordProof('class', await sessionAnchor(keys));
+  exam = await recordProof('exam', (await examFixture(keys)).anchor);
 });
 
 type Mutation = (p: Record<string, unknown>) => void;
 const record = (value: unknown): Record<string, unknown> => value as Record<string, unknown>;
 
-function codeOf(base: ExportedProofV1, mutate: Mutation): string | undefined {
-  const proof = record(cloneV1(base));
+function codeOf(base: ExportedProofV2, mutate: Mutation): string | undefined {
+  const proof = record(cloneJson(base));
   mutate(proof);
   return identifyProofSpec(proof).code;
 }
 
-describe('typing-proof@1 structure', () => {
+describe('typing-proof@2 structure', () => {
   it.each([
     ['casual', () => casual],
     ['session', () => session],
@@ -57,7 +57,7 @@ describe('typing-proof@1 structure', () => {
     ['a missing metadata key in typingProofData', (p) => delete record(record(p.typingProofData).metadata).dropEvents],
     ['a legacy proof.signature', (p) => (record(p.proof).signature = 'x')],
     ['a null event', (p) => (record(p.proof).events as unknown[]).push(null)],
-    ['an event type outside typing-proof@1', (p) => (record((record(p.proof).events as unknown[])[1]).type = 'macro')],
+    ['an event type outside typing-proof@2', (p) => (record((record(p.proof).events as unknown[])[1]).type = 'macro')],
     ['a non-array checkpoints', (p) => (p.checkpoints = {})],
     ['a checkpoint signature without a payload', (p) => (record((p.checkpoints as unknown[])[0]).signature = {})],
     ['a fingerprint without components', (p) => delete record(p.fingerprint).components],
@@ -103,7 +103,7 @@ describe('typing-proof@1 structure', () => {
   it.each<[string, Mutation]>([
     ['a legacy rootBinding', (p) => (record(p.exam).rootBinding = 'v2')],
     ['a legacy examProofVersion', (p) => (record(p.exam).examProofVersion = 1)],
-    ['another packageSpec', (p) => (record(p.exam).packageSpec = 'exam-package@2')],
+    ['another packageSpec', (p) => (record(p.exam).packageSpec = 'exam-package@1')],
     ['a missing variant', (p) => delete record(p.exam).variant],
     ['a non-string variant', (p) => (record(p.exam).variant = 1)],
     ['a non-string examId', (p) => (record(p.exam).examId = 1)],

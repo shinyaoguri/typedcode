@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { buildExamPackageV1, buildExamPackageV2, EXAM_BUNDLE_SCHEMA } from '@typedcode/shared';
+import { buildExamPackageV2, EXAM_BUNDLE_SCHEMA } from '@typedcode/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingExamPackageKey, setStorageNamespace } from '../../core/storageKeys.js';
 import { workspaceNamespace } from '../../core/workspace.js';
@@ -10,7 +10,6 @@ const MIDTERM_B = workspaceNamespace('exam', 'midterm', 'B');
 const CODE = 'ABCD2345';
 const STATEMENT = '# SECRET-STATEMENT';
 let picked: PickedExamPackage;
-let pickedV2: PickedExamPackage;
 
 beforeAll(async () => {
   const { privateKey } = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
@@ -28,8 +27,7 @@ beforeAll(async () => {
   };
   const bundle = { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'p1', statement: STATEMENT }] };
   const signer = { keyId: 'author-test-1', privateKey };
-  picked = { filename: 'midterm.tcexam', file: await buildExamPackageV1(input, bundle, CODE, signer) };
-  pickedV2 = {
+  picked = {
     filename: 'midterm.tcexam',
     file: await buildExamPackageV2({ ...input, seb: null, input: null }, bundle, CODE, signer),
   };
@@ -49,12 +47,6 @@ describe('PendingExamPackageStore', () => {
     expect(PendingExamPackageStore.get()).toBeNull();
     setStorageNamespace(MIDTERM);
     expect(PendingExamPackageStore.get()).toEqual(picked);
-  });
-
-  it('hands over an exam-package@2 file unchanged (#1144)', () => {
-    PendingExamPackageStore.put(MIDTERM, pickedV2);
-    setStorageNamespace(MIDTERM);
-    expect(PendingExamPackageStore.get()).toEqual(pickedV2);
   });
 
   it('keeps only the sealed file: neither the proctor code nor the problem text is readable', () => {

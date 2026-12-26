@@ -12,7 +12,7 @@ export type CheckpointCreatedHook = (checkpoint: CheckpointData) => void | Promi
 /**
  * cp を打った event から `contentHash` を求める関数。仕様ごとに違う (#914):
  * legacy は下の `createCheckpoint` の既定 (文字列は `SHA-256(data)`、object は素の `JSON.stringify`、
- * data が無ければ空文字列)、typing-proof@1 以降は `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex)。
+ * data が無ければ空文字列)、新仕様は `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex)。
  */
 export type CheckpointContentHasher = (event: StoredEvent) => Promise<string>;
 
@@ -30,7 +30,7 @@ export interface CheckpointCadence {
   readonly maxIntervalMs: number;
 }
 
-/** legacy と typing-proof@1 の間隔 (ADR-0001) */
+/** legacy の間隔 (ADR-0001) */
 export const DEFAULT_CHECKPOINT_CADENCE: CheckpointCadence = {
   maxEventsPerCheckpoint: DEFAULT_MAX_EVENTS_PER_CHECKPOINT,
   maxIntervalMs: DEFAULT_MAX_CHECKPOINT_INTERVAL_MS,
@@ -82,7 +82,7 @@ export class CheckpointManager {
   }
 
   /**
-   * `contentHash` の求め方を差し替える (typing-proof@1 以降で使う。#914)。null で legacy の既定に戻す。
+   * `contentHash` の求め方を差し替える (新仕様で使う。#914)。null で legacy の既定に戻す。
    */
   setContentHasher(hasher: CheckpointContentHasher | null): void {
     this.contentHasher = hasher;

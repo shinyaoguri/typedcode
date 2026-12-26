@@ -10,7 +10,7 @@ import type { AcceptanceViolation, CheckName, Checks, CheckStatus } from '../typ
 const PASS = { status: 'pass' } as const;
 const NOT_APPLICABLE = { status: 'not-applicable' } as const;
 
-/** 正直な proof の検査 (署名 cp も token も無く、試験でもない typing-proof@1 の形) */
+/** 正直な proof の検査 (署名 cp も token も無く、試験でもない typing-proof@2 の形) */
 function honestChecks(): Checks {
   return {
     structure: PASS,
@@ -30,7 +30,7 @@ function honestChecks(): Checks {
 
 function input(overrides: Partial<Checks> = {}, violations: AcceptanceViolation[] = []): DecisionInput {
   return {
-    support: { status: 'supported', spec: 'typing-proof@1' },
+    support: { status: 'supported', spec: 'typing-proof@2' },
     checks: { ...honestChecks(), ...overrides },
     acceptance: {
       applied: {
@@ -38,7 +38,7 @@ function input(overrides: Partial<Checks> = {}, violations: AcceptanceViolation[
         requireAnchorDensity: false,
         requireSignedCheckpoints: false,
         requireTerminalAnchor: false,
-        acceptedSpecs: ['legacy-typing-proof@1.2.0', 'typing-proof@1'],
+        acceptedSpecs: ['legacy-typing-proof@1.2.0', 'typing-proof@2'],
       },
       evaluated: true,
       violations,

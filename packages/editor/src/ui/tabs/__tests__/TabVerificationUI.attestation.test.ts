@@ -143,7 +143,7 @@ describe('performVerificationWithUI attestation (#0 humanAttestation)', () => {
 
   it('passes the session/start request through to Turnstile', async () => {
     turnstile.performTurnstileVerification.mockResolvedValue({ success: false, failureReason: 'timeout' });
-    const sessionStart = { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@1' as const };
+    const sessionStart = { sessionId: 's-1', fingerprintHash: 'f'.repeat(64), proofSpec: 'typing-proof@2' as const };
 
     await performVerificationWithUI('create_tab', t, sessionStart);
 

@@ -1,12 +1,9 @@
 /**
- * SignedCheckpointService の仕様別の扱い (#935)。
- *
- * typing-proof@1 のタブは、sign の body に `proofSpec` を同送し、次の cp の `previousSignedCheckpointHash` を
- * `computeCheckpointLinkHashV1` で取る。legacy のタブの body・連鎖 hash は従来のまま (`proofSpec` を足さない)。
+ * SignedCheckpointService の legacy のタブの扱い (#935)。body と連鎖 hash は従来のまま (`proofSpec` を足さない)。
+ * typing-proof@2 のタブは `signedCheckpointSpecV2.test.ts`。
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { typingProofV1 } from '@typedcode/shared';
 import type { CheckpointData } from '@typedcode/shared';
 import { SignedCheckpointService } from '../SignedCheckpointService.js';
 import type { AnySessionToken } from '../sessionToken.js';
@@ -19,38 +16,13 @@ function makeCheckpoint(eventIndex: number): CheckpointData {
   return { eventIndex, hash: 'b'.repeat(64), timestamp: eventIndex * 1000, contentHash: 'c'.repeat(64) };
 }
 
-/** 送られた body から V1 の署名済み envelope (署名は形だけ) を組んで返す Worker のスタブ */
-function v1Response(body: Record<string, unknown>): Response {
-  const payload = {
-    kind: 'signed-checkpoint',
-    specVersion: 1,
-    proofSpec: 'typing-proof@1',
-    sessionId: body.sessionId,
-    tabId: body.tabId,
-    checkpointIndex: body.checkpointIndex,
-    eventIndex: body.eventIndex,
-    initialEventChainHash: body.initialEventChainHash,
-    chainHash: body.chainHash,
-    contentHash: body.contentHash,
-    previousSignedCheckpointHash: body.previousSignedCheckpointHash,
-    totalEventsSincePrevious: body.totalEventsSincePrevious,
-    poswIterations: 1000,
-    clientTimestamp: body.clientTimestamp,
-    serverTimestamp: '2026-12-01T00:00:01.000Z',
-    firstSeenAt: '2026-12-01T00:00:00.000Z',
-  };
-  const envelope = { payload, signature: 'sig', keyId: 'test-key', algorithm: 'ECDSA-P256' };
-  return { ok: true, json: async () => ({ envelope }) } as unknown as Response;
-}
-
-function createService(spec: 'legacy' | 'typing-proof@1') {
+function createService() {
   const bodies: Array<Record<string, unknown>> = [];
   const attached: Array<{ eventIndex: number; payload: unknown }> = [];
   const token = { payload: { sessionId: SESSION }, signature: 'sig', keyId: 'k' } as unknown as AnySessionToken;
   const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     bodies.push(body);
-    if (spec === 'typing-proof@1') return v1Response(body);
     return {
       ok: true,
       json: async () => ({
@@ -74,7 +46,7 @@ function createService(spec: 'legacy' | 'typing-proof@1') {
     apiUrl: 'http://localhost:9999',
     sessionId: SESSION,
     tabId: TAB,
-    spec,
+    spec: 'legacy',
     getInitialEventChainHash: () => INITIAL,
     getSessionStartToken: () => token,
     attachSignature: (eventIndex, envelope) => {
@@ -89,24 +61,9 @@ function createService(spec: 'legacy' | 'typing-proof@1') {
   return { service, bodies, attached };
 }
 
-describe('SignedCheckpointService per proof spec (#935)', () => {
-  it('sends proofSpec and chains the next cp with the typing-proof@1 link hash', async () => {
-    const { service, bodies, attached } = createService('typing-proof@1');
-
-    service.handleNewCheckpoint(makeCheckpoint(0));
-    await vi.waitFor(() => expect(attached).toHaveLength(1));
-    service.handleNewCheckpoint(makeCheckpoint(5));
-    await vi.waitFor(() => expect(attached).toHaveLength(2), { timeout: 2000 });
-
-    expect(bodies.map((body) => body.proofSpec)).toEqual(['typing-proof@1', 'typing-proof@1']);
-    expect(bodies[1]!.previousSignedCheckpointHash).toBe(
-      typingProofV1.computeCheckpointLinkHashV1(attached[0]!.payload as typingProofV1.SignedCheckpointPayloadV1)
-    );
-    service.dispose();
-  });
-
+describe('SignedCheckpointService for a legacy tab (#935)', () => {
   it('keeps the legacy body free of proofSpec and chains with the legacy hash', async () => {
-    const { service, bodies, attached } = createService('legacy');
+    const { service, bodies, attached } = createService();
     const { hashSignedCheckpointPayload } = await import('@typedcode/shared/checkpoint');
 
     service.handleNewCheckpoint(makeCheckpoint(0));

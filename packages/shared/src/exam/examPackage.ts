@@ -272,7 +272,7 @@ export async function decryptExamPackage(
 }
 
 /**
- * Argon2id で導いた鍵で AES-256-GCM の暗号文を開く (legacy の `.tcexam` と exam-package@1 で共通。#914)。
+ * Argon2id で導いた鍵で AES-256-GCM の暗号文を開く (legacy の `.tcexam` と 新仕様で共通。#914)。
  * 方式の照合は呼び出し側が済ませる。**startToken は正準形を渡すこと**。
  */
 export async function openExamCiphertext(
@@ -301,7 +301,7 @@ export async function openExamCiphertext(
 
 /**
  * 平文を Argon2id で導いた鍵の AES-256-GCM で封印する (IV は毎回ランダム 12 byte。legacy の `.tcexam` と
- * exam-package@1 で共通。#914)。**startToken は正準形を渡すこと**。
+ * 新仕様で共通。#914)。**startToken は正準形を渡すこと**。
  */
 export async function sealExamPlaintext(kdf: ExamKdf, plaintext: string, startToken: string): Promise<ExamCipher> {
   // 1. KDF で鍵導出

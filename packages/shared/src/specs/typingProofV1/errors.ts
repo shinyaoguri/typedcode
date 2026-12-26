@@ -1,7 +1,7 @@
 /**
- * `typing-proof@1` の式が入力を拒否するときの例外 (#913)。
+ * 新仕様の式が入力を拒否するときの例外 (#913)。
  *
- * 呼び出し側 (#914 の検証器) は文言ではなく `code` で分岐する (不変条件 15: 自由文を読まない)。
+ * 呼び出し側 (検証器) は文言ではなく `code` で分岐する (不変条件 15: 自由文を読まない)。
  */
 
 /** 正準化 C (`canonicalizeV1`) が拒否する理由 */
@@ -23,7 +23,6 @@ export type SpecV1InputErrorCode =
   | 'kind-mismatch'
   | 'spec-version-mismatch'
   | 'proof-spec-mismatch'
-  | 'posw-iterations-mismatch'
   | 'mode-invalid'
   | 'mode-anchor-mismatch'
   | 'anchor-invalid'
@@ -37,7 +36,7 @@ export class SpecV1Error extends Error {
   readonly path: string | undefined;
 
   constructor(code: SpecV1ErrorCode, path?: string) {
-    super(path === undefined ? `typing-proof@1: ${code}` : `typing-proof@1: ${code} at ${path}`);
+    super(path === undefined ? `typing-proof: ${code}` : `typing-proof: ${code} at ${path}`);
     this.name = 'SpecV1Error';
     this.code = code;
     this.path = path;

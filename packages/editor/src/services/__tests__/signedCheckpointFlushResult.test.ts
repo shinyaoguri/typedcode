@@ -7,7 +7,7 @@
  *   キューが空いたこと (`flushed`) と実際に添付できた署名 (`attached`) を区別する。試行上限で外した cp は
  *   `abandoned` に数え、未署名のまま queue が空になっても全件署名とは言わない
  *
- * typing-proof@1 のタブで回す (連鎖 hash が同期の計算なので、fake timers の時計だけで進み方が決まる)。
+ * typing-proof@2 のタブで回す (連鎖 hash が同期の計算なので、fake timers の時計だけで進み方が決まる)。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,12 +27,12 @@ function makeCheckpoint(eventIndex: number): CheckpointData {
   return { eventIndex, hash: 'b'.repeat(64), timestamp: eventIndex * 1000, contentHash: 'c'.repeat(64) };
 }
 
-/** 送られた body から V1 の署名済み envelope (署名は形だけ) を組んだ応答 */
-function v1Response(body: Record<string, unknown>): Response {
+/** 送られた body から署名済み envelope (署名は形だけ) を組んだ応答 */
+function signedResponse(body: Record<string, unknown>): Response {
   const payload = {
     kind: 'signed-checkpoint',
-    specVersion: 1,
-    proofSpec: 'typing-proof@1',
+    specVersion: 2,
+    proofSpec: 'typing-proof@2',
     sessionId: body.sessionId,
     tabId: body.tabId,
     checkpointIndex: body.checkpointIndex,
@@ -42,7 +42,6 @@ function v1Response(body: Record<string, unknown>): Response {
     contentHash: body.contentHash,
     previousSignedCheckpointHash: body.previousSignedCheckpointHash,
     totalEventsSincePrevious: body.totalEventsSincePrevious,
-    poswIterations: 1000,
     clientTimestamp: body.clientTimestamp,
     serverTimestamp: '2026-12-01T00:00:01.000Z',
     firstSeenAt: '2026-12-01T00:00:00.000Z',
@@ -74,12 +73,12 @@ function createSigningApi(script: (n: number) => Reply, delayMs = 0) {
     const reply = script(n);
     if (reply === 'hang') {
       await new Promise<void>((resolve) => hanging.push(resolve));
-      return v1Response(body);
+      return signedResponse(body);
     }
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     if (reply === '503') return UNAVAILABLE;
     if (reply === 'token-invalid') return TOKEN_INVALID;
-    return v1Response(body);
+    return signedResponse(body);
   }) as unknown as typeof fetch;
   return {
     fetchImpl,
@@ -100,7 +99,7 @@ function createService(
     apiUrl: 'http://localhost:9999',
     sessionId: SESSION,
     tabId: TAB,
-    spec: 'typing-proof@1',
+    spec: 'typing-proof@2',
     getInitialEventChainHash: () => 'a'.repeat(64),
     getSessionStartToken: () => token,
     attachSignature: (eventIndex) => {

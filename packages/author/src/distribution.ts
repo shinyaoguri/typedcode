@@ -4,7 +4,7 @@
  * 種類 (`kind`) で生成器を選ぶだけで、生成器 (`createExamBundlePackage` / `buildClassPackage`) は変えない。
  * - `exam`: 署名鍵と監督コードで封印・署名した `.tcexam`。鍵と監督コードは呼び出し側 (書き出しのパネルの入力欄) から
  *   受け取り、ここでもどこにも保存しない (ADR-0051 D7)。どの形式で書くかは `format` が決める (`CREATE_EXAM_PACKAGE`。
- *   省略は legacy。新仕様 = `exam-package@1` (#936) と `exam-package@2` (#1144) は公開鍵を同梱しない)
+ *   省略は legacy。新仕様 = `exam-package@2` (#1144) は公開鍵を同梱しない)
  * - `class`: 封印も署名もしない `.tcclass` (examId を classId に使う)。方針 (#645) は書き出しのパネルで選んだプリセット
  *   (「教室で実施」/「持ち帰り」) を `CLASS_POLICY_PRESETS` の値で書く。選んでいなければ書き出さない (黙って既定を当てない)。
  *   教材 (#1256) があれば `tcclass/2`、無ければ今までどおりの `tcclass/1`
@@ -29,11 +29,9 @@ import {
 } from './config/packageSpec.js';
 import {
   type CreatedExamPackage,
-  type CreatedExamPackageV1,
   type CreatedExamPackageV2,
   type CreateExamBundleParams,
   createExamBundlePackage,
-  createExamBundlePackageV1,
   createExamBundlePackageV2,
   importAuthoritySigner,
 } from './examPackageAuthoring.js';
@@ -62,14 +60,13 @@ export interface ExamConditions {
   readonly variant: string | null;
 }
 
-type CreatedPackage = CreatedExamPackage | CreatedExamPackageV1 | CreatedExamPackageV2;
+type CreatedPackage = CreatedExamPackage | CreatedExamPackageV2;
 
 /** 形式ごとの生成器 (形式を足して書き忘れると型検査で落ちる) */
 const CREATE_EXAM_PACKAGE: Readonly<
   Record<ExamPackageFormat, (params: CreateExamBundleParams, signer: ExamPackageSigner) => Promise<CreatedPackage>>
 > = {
   legacy: createExamBundlePackage,
-  'exam-package@1': createExamBundlePackageV1,
   'exam-package@2': createExamBundlePackageV2,
 };
 

@@ -3,7 +3,7 @@
  *
  * - 作成時に決めた仕様は保存に載り、復元 (IndexedDB の行) で同じ仕様のまま続く
  * - 仕様の項目が無い旧い行は legacy として復元する (今の既定・dev の上書きが新仕様でも上げない)
- * - typing-proof@1 のタブは作成直後に言語の決定 (languageSet) を記録する。legacy のタブは記録しない
+ * - typing-proof@2 のタブは作成直後に言語の決定 (languageSet) を記録する。legacy のタブは記録しない
  * - 復元は保存に載せた作成時の fingerprint を使う (#944)。復元時にブラウザの構成が変わっていても、復元して追記した
  *   proof が full の検証を通る。作成時の fingerprint を持たない旧い保存は、従来どおり復元時の値で復元する
  * Monaco / Turnstile / IndexedDB は node 環境に無いので境界だけスタブし、TypingProof は本物を使う。
@@ -13,13 +13,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS, computeHash, verifyProofBySpec } from '@typedcode/shared';
 import type {
   ExportedProof,
-  ExportedProofV1,
+  ExportedProofV2,
   FingerprintComponents,
   SpecVerificationContext,
   StoredEvent,
   StoredTabData,
   TypingProof,
 } from '@typedcode/shared';
+import { unknownEdit } from '../../../editor/unknownEdit.js';
 import { handleWorkerRequest } from '../../../workers/poswWorker.js';
 
 vi.mock('monaco-editor', () => ({
@@ -51,7 +52,7 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
   createSignedCheckpointServiceIfEnabled: () => null,
 }));
 
-const spec = vi.hoisted(() => ({ next: 'legacy' as 'legacy' | 'typing-proof@1' }));
+const spec = vi.hoisted(() => ({ next: 'legacy' as 'legacy' | 'typing-proof@2' }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
   resolveNewTabProofSpec: () => spec.next,
@@ -93,7 +94,7 @@ const fullContext: SpecVerificationContext = {
   evaluationTime: '2026-12-07T00:00:00.000Z',
 };
 
-/** 本物の PoSW Worker と同じ計算をその場で返す Worker (V1 の seed 要求も解く) */
+/** 本物の PoSW Worker と同じ計算をその場で返す Worker */
 class InProcessPoswWorker {
   onmessage: ((event: MessageEvent) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
@@ -184,6 +185,7 @@ async function typeAfterRestore(proof: TypingProof): Promise<void> {
     data: 'a',
     rangeOffset: 0,
     rangeLength: 0,
+    ...(proof.spec === 'legacy' ? {} : { edit: unknownEdit(proof.nextEditGroup()) }),
   });
   await proof.waitForQueueDrain();
 }
@@ -229,24 +231,24 @@ describe('TabManager tab proof spec (#935)', () => {
     expect(tab.typingProof.spec).toBe('legacy');
     expect(eventTypes(events)).not.toContain('languageSet');
     expect('spec' in row).toBe(false);
-    expect('typingProofV1' in row).toBe(false);
+    expect('typingProofV2' in row).toBe(false);
   });
 
-  it('records languageSet for a typing-proof@1 tab and stores its spec and context', async () => {
-    spec.next = 'typing-proof@1';
+  it('records languageSet for a typing-proof@2 tab and stores its spec and context', async () => {
+    spec.next = 'typing-proof@2';
     const { tabManager, internals } = await setup();
     const tab = await createTemplateTab(tabManager);
 
     const { row, events } = await storedRowOf(internals, tab);
 
-    expect(tab.typingProof.spec).toBe('typing-proof@1');
+    expect(tab.typingProof.spec).toBe('typing-proof@2');
     expect(eventTypes(events)).toEqual(['languageSet']);
-    expect(row.spec).toBe('typing-proof@1');
-    expect(row.typingProofV1?.anchor.type).toBe('none');
+    expect(row.spec).toBe('typing-proof@2');
+    expect(row.typingProofV2?.anchor.type).toBe('none');
   });
 
-  it('keeps recording as typing-proof@1 after a reload, even when the default has since changed', async () => {
-    spec.next = 'typing-proof@1';
+  it('keeps recording as typing-proof@2 after a reload, even when the default has since changed', async () => {
+    spec.next = 'typing-proof@2';
     const { tabManager, internals } = await setup();
     const { row, events } = await storedRowOf(internals, await createTemplateTab(tabManager));
     stored.events = events;
@@ -254,12 +256,12 @@ describe('TabManager tab proof spec (#935)', () => {
 
     const restored = await internals.restoreTabFromIndexedDB(row);
 
-    expect(restored.typingProof.spec).toBe('typing-proof@1');
+    expect(restored.typingProof.spec).toBe('typing-proof@2');
     await expect(restored.typingProof.recordLanguageSet('python')).resolves.toBeDefined();
   });
 
-  it('keeps recording as typing-proof@1 when the sessionStorage V2 (lightweight) state is reloaded', async () => {
-    spec.next = 'typing-proof@1';
+  it('keeps recording as typing-proof@2 when the sessionStorage V2 (lightweight) state is reloaded', async () => {
+    spec.next = 'typing-proof@2';
     const { tabManager } = await setup();
     const created = await createTemplateTab(tabManager);
     stored.events = created.typingProof.serializeState().events;
@@ -283,11 +285,11 @@ describe('TabManager tab proof spec (#935)', () => {
       },
     });
 
-    expect(fresh.tabs.get(created.id)?.typingProof.spec).toBe('typing-proof@1');
+    expect(fresh.tabs.get(created.id)?.typingProof.spec).toBe('typing-proof@2');
   });
 
-  it('keeps recording as typing-proof@1 when the sessionStorage V1 (full) state is reloaded', async () => {
-    spec.next = 'typing-proof@1';
+  it('keeps recording as typing-proof@2 when the sessionStorage V1 (full) state is reloaded', async () => {
+    spec.next = 'typing-proof@2';
     const { tabManager } = await setup();
     const created = await createTemplateTab(tabManager);
     spec.next = 'legacy';
@@ -308,14 +310,14 @@ describe('TabManager tab proof spec (#935)', () => {
       },
     });
 
-    expect(fresh.tabs.get(created.id)?.typingProof.spec).toBe('typing-proof@1');
+    expect(fresh.tabs.get(created.id)?.typingProof.spec).toBe('typing-proof@2');
   });
 
   it('restores a row without a spec field as legacy and does not upgrade it', async () => {
     const { tabManager, internals } = await setup();
     const { row, events } = await storedRowOf(internals, await createTemplateTab(tabManager));
     stored.events = events;
-    spec.next = 'typing-proof@1';
+    spec.next = 'typing-proof@2';
 
     const restored = await internals.restoreTabFromIndexedDB(row);
 
@@ -323,9 +325,9 @@ describe('TabManager tab proof spec (#935)', () => {
   });
 
   it.each(restorePaths)(
-    'a typing-proof@1 tab restored through %s after the fingerprint changed still passes full verification',
+    'a typing-proof@2 tab restored through %s after the fingerprint changed still passes full verification',
     async (path) => {
-      spec.next = 'typing-proof@1';
+      spec.next = 'typing-proof@2';
       const { tabManager } = await setup();
       const created = await createTemplateTab(tabManager);
       // リロードのあいだにタイムゾーンが変わった (#944)。root は作成時の fingerprintHash に束縛されている
@@ -333,7 +335,7 @@ describe('TabManager tab proof spec (#935)', () => {
 
       const restored = await restoreThrough(path, created, fresh);
       await typeAfterRestore(restored);
-      const result = await verifyProofBySpec(throughJson(await restored.exportProofV1('a')), fullContext);
+      const result = await verifyProofBySpec(throughJson(await restored.exportProofV2('a')), fullContext);
 
       expect([result.integrity, result.checks.root.status]).toEqual(['proven', 'pass']);
     }
@@ -354,7 +356,7 @@ describe('TabManager tab proof spec (#935)', () => {
     }
   );
 
-  it.each(['legacy', 'typing-proof@1'] as const)(
+  it.each(['legacy', 'typing-proof@2'] as const)(
     'restores a %s state saved without the creation-time fingerprint with the restore-time one, as before #944',
     async (tabSpec) => {
       spec.next = tabSpec;
@@ -363,8 +365,8 @@ describe('TabManager tab proof spec (#935)', () => {
       const fresh = (await setup(changedComponents)).internals;
 
       const restored = await restoreThrough('IndexedDB', created, fresh, { dropFingerprint: true });
-      const named: ExportedProof | ExportedProofV1 =
-        tabSpec === 'legacy' ? await restored.exportProof('') : await restored.exportProofV1('');
+      const named: ExportedProof | ExportedProofV2 =
+        tabSpec === 'legacy' ? await restored.exportProof('') : await restored.exportProofV2('');
 
       expect([restored.spec, named.fingerprint.components.timezone]).toEqual([tabSpec, 'Asia/Tokyo']);
     }

@@ -9,20 +9,20 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { checkpointIssueIntervals, verifyProofBySpec, type TypingProofV2Detail } from '../index.js';
 import type { CheckpointIssueIntervalsInput } from '../index.js';
 import type { ExportedProofV2 } from '../types.js';
-import { createV1TestKeys, v1Context, type V1TestKeys } from './fixtures/typingProofV1Fixtures.js';
+import { createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 import { V2Recorder, sessionTokenV2 } from './fixtures/typingProofV2Fixtures.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 
 /** 検証器を通した proof から、区間を求める材料を取り出す */
 async function materialOf(proof: ExportedProofV2): Promise<CheckpointIssueIntervalsInput> {
-  const result = await verifyProofBySpec(proof, v1Context(keys));
+  const result = await verifyProofBySpec(proof, testContext(keys));
   expect(result.integrity).toBe('proven');
   return {
     lowerBounds: (result.detail as TypingProofV2Detail).checkpointReceipts!.lowerBounds,

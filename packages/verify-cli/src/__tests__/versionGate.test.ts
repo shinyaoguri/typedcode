@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { retiredPath } from './helpers/frozenV2.js';
 import { fixture, runSourceCli } from './helpers/runCli.js';
 
 const VALID = fixture('proofs', 'valid.json');
@@ -154,6 +155,46 @@ describe('proof version gate (#223 / #995)', () => {
       support: { status: 'malformed', declared: { version: '1.2.0' }, code: 'structure-invalid' },
       integrity: 'not-evaluated',
     });
+  });
+});
+
+describe('the retired typing-proof@1 and exam-package@1 (#1403)', () => {
+  it.each(['casual', 'session', 'exam'])(
+    'reports the frozen %s proof as an unsupported version, never as broken or tampered',
+    (name) => {
+      const { exitCode, stdout, entry, integrity } = runWithResult(retiredPath(`${name}.proof.json`));
+
+      expect({ exitCode, integrity }).toEqual({ exitCode: 1, integrity: 'not-evaluated' });
+      expect(entry).toMatchObject({
+        valid: false,
+        failedCheck: 'version',
+        spec: null,
+        support: {
+          status: 'unsupported',
+          code: 'kind-not-registered',
+          declared: { kind: 'typing-proof', specVersion: 1 },
+        },
+      });
+      expect(stdout).not.toMatch(/tamper/i);
+    }
+  );
+
+  it('refuses an exam-package@1 file as a format it no longer reads, not as a malformed file', () => {
+    const res = runSourceCli(['--mode', 'fast', '--exam-package', retiredPath('exam.package.json'), VALID]);
+
+    expect(res.exitCode).toBe(1);
+    expect(res.stderr).toContain('Unsupported exam package (exam-package@1)');
+    expect(res.stderr).toContain('ask the exam administrator for a new one');
+    expect(res.stderr).not.toContain('Invalid exam package');
+  });
+
+  it('refuses an exam package newer than this verifier with the "up-to-date" guidance', () => {
+    const newer = { ...JSON.parse(readFileSync(retiredPath('exam.package.json'), 'utf-8')), specVersion: 3 };
+    const res = runSourceCli(['--mode', 'fast', '--exam-package', writeJson('newer.tcexam', newer), VALID]);
+
+    expect(res.exitCode).toBe(1);
+    expect(res.stderr).toContain('Unsupported exam package (exam-package@3)');
+    expect(res.stderr).toContain('Use an up-to-date verify-cli');
   });
 });
 
