@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp, listProofEntries } from './helpers/app.js';
+import { deleteFile } from './helpers/explorer.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -12,7 +13,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * export のダウンロードの瞬間 (自己検証より前) にも件数とハッシュが揃っていることを見る (#521)。
  * ダウンロードの瞬間に読むときは、`a[download]` の追加を MutationObserver で捕まえる (export-during-verify.spec.ts も同じ)。
  */
-test('casual: タブ操作の各段階で DOM の状態契約と内部状態が一致し、全部閉じるとウェルカムになる', async ({ page }) => {
+test('casual: タブ操作の各段階で DOM の状態契約と内部状態が一致し、全部削除するとウェルカムになる', async ({
+  page,
+}) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
 
@@ -67,21 +70,25 @@ test('casual: タブ操作の各段階で DOM の状態契約と内部状態が�
   await expect.poll(() => app.openDialogs()).toEqual([]);
   await app.expectConsistent();
 
-  // 閉じるのをキャンセル: 確認ダイアログが開いて閉じ、タブは減らない。
-  await app.requestCloseTab(first!.id);
-  await app.answerCloseTab('cancel');
-  await app.expectConsistent();
-  expect((await app.tabs()).map((t) => t.id)).toEqual([first!.id, second.id]);
-
-  // 閉じる (確定): アクティブなタブを閉じると、残ったタブが active になる。
-  await app.requestCloseTab(first!.id);
-  await app.answerCloseTab('confirm');
+  // 閉じる (#1311): 確認なしに列から消え、ファイルは残る。アクティブなタブを閉じると、残ったタブが active になる。
+  await app.closeTab(first!.id);
+  expect(await app.openDialogs()).toEqual([]);
   await app.expectConsistent();
   expect(await app.tabs()).toEqual([expect.objectContaining({ id: second.id, active: true })]);
+  expect((await app.snapshot()).tabs.map(({ id, open }) => ({ id, open }))).toEqual([
+    { id: first!.id, open: false },
+    { id: second.id, open: true },
+  ]);
 
-  // 最後のタブを閉じる: ウェルカム画面になり、タブ 0 本・active 無し・カウンタはリセット。
-  await app.requestCloseTab(second.id);
-  await app.answerCloseTab('confirm');
+  // すべて閉じる: 開いているファイルが無い表示になり、カウンタはリセット。
+  await app.closeTab(second.id);
+  await app.expectConsistent();
+  expect(await app.snapshot()).toMatchObject({ activeTabId: null, tabs: [{ open: false }, { open: false }] });
+
+  // すべて削除する: ウェルカム画面になり、ファイル 0 本・active 無し。
+  await deleteFile(app, first!.id);
+  await app.expectConsistent();
+  await deleteFile(app, second.id);
   await expect.poll(() => app.openDialogs()).toContain('welcome');
   await app.expectConsistent();
   expect(await app.tabs()).toEqual([]);
@@ -118,8 +125,7 @@ test('casual: 2 本目のタブを閉じた後の export で、ダウンロー�
   const second = (await app.tabs())[1]!;
   await app.switchToTab(first!.id);
   await app.typeCode('int a = 1;\n');
-  await app.requestCloseTab(second.id);
-  await app.answerCloseTab('confirm');
+  await app.closeTab(second.id);
   await app.expectConsistent();
   await app.waitForSynced();
 

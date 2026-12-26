@@ -1,8 +1,7 @@
 /**
  * エクスプローラーに並べる項目を組み立てる純関数 (#1394 / #1395)。
  *
- * ソースは、ファイルと「開いているか」を分けて受け取る。いまは開いているソースだけを渡すが、閉じたファイルも並べる (#1311)
- * ときに形を変えずに済む。実行で使うファイルの並べ方は、作業の種類で決まる:
+ * ソースは、タブを閉じたファイル (#1311。`open: false`) も並べる。実行で使うファイルの並べ方は、作業の種類で決まる:
  *
  * - 自由利用: ソース、「入力ファイル」のフォルダ (いつも出す)、最後の実行の生成物
  * - 授業・課題: 教材のある配布物では、問題ごとのフォルダにソース・教材・生成物を入れる。問題に結び付かないソースと、教材が
@@ -43,7 +42,7 @@ export type ExplorerFiles =
 
 /** 項目が指すもの */
 export type ExplorerItem =
-  | { kind: 'source'; tabId: string }
+  | { kind: 'source'; tabId: string; filename: string }
   | { kind: 'input'; path: string }
   | { kind: 'material'; problemId: string; path: string }
   | { kind: 'output'; path: string; bytes: Uint8Array }
@@ -58,7 +57,7 @@ export interface ExplorerTree {
 export function explorerTree(
   sources: readonly SourceEntry[],
   files: ExplorerFiles | null,
-  basePath: string
+  { basePath, canDeleteSources }: { basePath: string; canDeleteSources: boolean }
 ): ExplorerTree {
   const items = new Map<string, ExplorerItem>();
   /** 項目を控えて node にする。`key` は一覧の中で一意になる並び */
@@ -75,11 +74,23 @@ export function explorerTree(
   const sourceNode = ({ tabId, filename, language, open, active }: SourceEntry, problemId?: string): FileTreeNode =>
     node(
       [tabId],
-      { kind: 'source', tabId },
+      { kind: 'source', tabId, filename },
       {
         label: filename,
         title: filename,
+        ...(open ? {} : { description: t('explorer.closed') }),
         icon: languageIcon(language, basePath),
+        ...(canDeleteSources
+          ? {
+              actions: [
+                {
+                  id: 'delete',
+                  icon: 'fas fa-trash',
+                  label: t('explorer.delete', { name: visibleFileName(filename) }),
+                },
+              ],
+            }
+          : {}),
         selected: active,
         dataset: {
           explorerItem: 'source',

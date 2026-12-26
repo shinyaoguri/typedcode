@@ -803,7 +803,7 @@ export class SessionStorageService {
   }
 
   /**
-   * 閉じたタブを残す (#317)。`deleteTab` の代わりに、exam 以外でタブを閉じたときに呼ぶ。
+   * 閉じたタブを残す (#317)。`deleteTab` の代わりに、exam 以外でファイルを削除したとき・テンプレートで置き換えたときに呼ぶ。
    *
    * 1 つの readwrite transaction で、(1) `events` のうち IndexedDB にまだ無いものを add し、(2) tabs 行を
    * `archived: true` で put し、(3) 位置 (`tabProgress`) を events 末尾に揃える。どれかが失敗・中断すれば

@@ -118,6 +118,12 @@ export interface TabState {
    * `unprovenContents` から読み戻す。救出 (ADR-0042) は IndexedDB に依存しないので、ここ (メモリ) を読む
    */
   unprovenContents?: readonly StoredUnprovenContentData[];
+  /**
+   * タブの列に無い (閉じた。#1311) か。ファイルとしては残り、書き出し・救出・全タブへの記録の対象のまま
+   */
+  closed?: boolean;
+  /** 最後に表示していたときのカーソル・選択・スクロール (メモリだけ)。次に表示するときに戻す */
+  viewState?: monaco.editor.ICodeEditorViewState | null;
 }
 
 /**
@@ -263,7 +269,10 @@ type RestoredChain = Pick<TrimmedRestoredChain, 'events' | 'checkpoints' | 'gap'
 
 /** 保存先から読み取った 1 タブ (`TabManager.assembleRestoredTab` の入力。#1187) */
 interface RestoredTabSource
-  extends Pick<TabState, 'id' | 'filename' | 'language' | 'createdAt' | 'verificationState' | 'verificationDetails'> {
+  extends Pick<
+    TabState,
+    'id' | 'filename' | 'language' | 'createdAt' | 'verificationState' | 'verificationDetails' | 'closed'
+  > {
   /** 保存されていた content (証明に載っていない編集を含みうる) */
   content: string;
   /** 保存されていた証明の状態。イベントとチェックポイントは `chain` のものを使う */
@@ -326,10 +335,10 @@ export class TabManager {
   private tabOrder: string[] = [];
   private activeTabId: string | null = null;
   private tabSwitches: TabSwitchEvent[] = [];
-  /** 試験モードのタブロック (ADR-0010): true の間 createTab/closeTab を源流で拒否する。 */
+  /** 試験モードのタブロック (ADR-0010): true の間 createTab/closeTab/deleteTab を源流で拒否する。 */
   private examLocked = false;
   /**
-   * 閉じたタブの IndexedDB の行の扱い (#317)。`archive` = tabs 行を `archived: true` で残し events も残す
+   * 削除した・取り込みで置き換えたタブの IndexedDB の行の扱い (#317)。`archive` = tabs 行を `archived: true` で残し events も残す
    * (メインメニューの「閉じたタブ」から開き直せる)、`delete` = tabs 行・events・位置を消す (exam だけ。#145)。
    * 既定は消さない側
    */
@@ -573,7 +582,7 @@ export class TabManager {
 
   /**
    * 閉じたタブの後始末 (retireTab) がすべて終わるまで待つ (#342)。
-   * closeTab / closeAllTabs は同期の戻り値を保つため後始末を待たない。待ちたい呼び出し元 (テスト) 用。
+   * deleteTab / closeAllTabs は同期の戻り値を保つため後始末を待たない。待ちたい呼び出し元 (テスト) 用。
    */
   async whenTabsRetired(): Promise<void> {
     while (this.retiringTabs.size > 0) {
@@ -614,7 +623,17 @@ export class TabManager {
   }
 
   /**
-   * タブが存在するかどうか
+   * 開いているタブが無くなり、ファイルは残っているとき (#1311) のコールバックを設定。ファイルも無くなったときは
+   * `setOnAllTabsClosed` の方だけを呼ぶ
+   */
+  private onNoOpenTabCallback: (() => void) | null = null;
+
+  setOnNoOpenTab(callback: () => void): void {
+    this.onNoOpenTabCallback = callback;
+  }
+
+  /**
+   * ファイルが 1 つでもあるか (閉じたものも数える)
    */
   hasAnyTabs(): boolean {
     return this.tabs.size > 0;
@@ -1221,11 +1240,30 @@ export class TabManager {
   }
 
   /**
-   * タブを閉じる
+   * タブを閉じる: タブの列から外すだけで、ファイルは残す (#1311 / ADR-1311)。書き出し・救出・全タブへの記録の
+   * 対象のままで、`switchTab` で同じ内容・同じ証明の続きから開く。ファイルを外すのは `deleteTab`
    */
   closeTab(tabId: string): boolean {
     if (this.examLocked) {
       console.warn('[TypedCode] Tab close is locked (exam mode)');
+      return false;
+    }
+    const tab = this.tabs.get(tabId);
+    if (!tab || tab.closed) return false;
+    this.onTabClosingCallback?.(tabId);
+
+    if (this.activeTabId === tabId) tab.viewState = this.editor.saveViewState();
+    tab.closed = true;
+    this.leaveClosedTab(tabId);
+    return true;
+  }
+
+  /**
+   * ファイルを削除する: 一覧と提出から外す。コードと記録は「閉じたタブ」として残る (exam は消す。`retireTab`)
+   */
+  deleteTab(tabId: string): boolean {
+    if (this.examLocked) {
+      console.warn('[TypedCode] Tab delete is locked (exam mode)');
       return false;
     }
     const tab = this.tabs.get(tabId);
@@ -1249,33 +1287,29 @@ export class TabManager {
     // 記録中のイベントの確定を待つので後段は非同期 (fire-and-forget)。
     this.retireTab(tab, content);
 
-    // タブが0になった場合
-    if (this.tabs.size === 0) {
-      this.activeTabId = null;
-      this.saveToStorage();
-      // ウェルカム画面表示のコールバックを呼び出し
-      this.onAllTabsClosedCallback?.();
-      return true;
-    }
-
-    // アクティブタブが閉じられた場合、別のタブに切り替え
-    if (this.activeTabId === tabId) {
-      const remainingTabs = Array.from(this.tabs.keys());
-      if (remainingTabs.length > 0) {
-        this.switchTab(remainingTabs[0]!);
-      }
-    } else {
-      // アクティブでないタブが閉じられた場合もUIを更新
-      if (this.onTabUpdateCallback) {
-        const activeTab = this.getActiveTab();
-        if (activeTab) {
-          this.onTabUpdateCallback(activeTab);
-        }
-      }
-    }
-
-    this.saveToStorage();
+    this.leaveClosedTab(tabId);
     return true;
+  }
+
+  /** 列から外れたタブの後を整える: 表示していたなら別の開いているタブへ移り、無ければ何も表示しない */
+  private leaveClosedTab(tabId: string): void {
+    const wasActive = this.activeTabId === tabId;
+    const next = this.getOpenTabs()[0];
+    if (wasActive && next) {
+      this.switchTab(next.id);
+    } else if (wasActive || this.tabs.size === 0) {
+      this.activeTabId = null;
+      this.editor.setModel(null);
+      // ファイルが残っていればウェルカム画面にはしない (#1311)
+      if (this.tabs.size === 0) this.onAllTabsClosedCallback?.();
+      else this.onNoOpenTabCallback?.();
+    } else {
+      // 表示していないタブが列から外れた場合もUIを更新
+      const activeTab = this.getActiveTab();
+      if (activeTab) this.onTabUpdateCallback?.(activeTab);
+      else this.onNoOpenTabCallback?.();
+    }
+    this.saveToStorage();
   }
 
   /**
@@ -1403,6 +1437,8 @@ export class TabManager {
       checkpoints: proofState.checkpoints,
       examContext: proofState.examContext,
       sessionStartToken: proofState.sessionStartToken,
+      // 列に無いファイル (#1311)。開いているタブの行の形は変えない
+      ...(tab.closed ? { closed: true } : {}),
       // proof を初期化したときの fingerprint (#944)。legacy の行にも書く
       ...fingerprintFieldOf(proofState),
       // タブの記録の仕様 (#935)。typing-proof@1 / @2 のタブだけが書く (legacy の行の形は変えない)
@@ -1412,7 +1448,7 @@ export class TabManager {
 
   /**
    * すべてのタブを閉じる（テンプレートインポート用）
-   * 通常のcloseTabと異なり、最後の1つも閉じる
+   * ファイルごと `deleteTab` と同じ扱い (閉じたタブとして残し、提出から外す) にする
    */
   async closeAllTabs(): Promise<void> {
     const closedTabs = Array.from(this.tabs.values());
@@ -1516,7 +1552,7 @@ export class TabManager {
   }
 
   /**
-   * タブを切り替え
+   * タブを切り替える。閉じたファイル (#1311) なら列に戻して開く
    */
   async switchTab(tabId: string): Promise<boolean> {
     const tab = this.tabs.get(tabId);
@@ -1542,10 +1578,13 @@ export class TabManager {
       void this.persistTabSwitch(switchEvent);
     }
 
+    if (previousTab && previousTab !== tab && !previousTab.closed) previousTab.viewState = this.editor.saveViewState();
     this.activeTabId = tabId;
+    tab.closed = false;
 
-    // エディタのモデルを切り替え
+    // エディタのモデルを切り替え、前に見ていた位置へ戻す
     this.editor.setModel(tab.model);
+    if (tab.viewState && previousTab !== tab) this.editor.restoreViewState(tab.viewState);
 
     // 言語を設定（モデル作成時に設定されているが、念のため）
     monaco.editor.setModelLanguage(tab.model, monacoLanguageOf(tab.language));
@@ -1620,10 +1659,17 @@ export class TabManager {
   }
 
   /**
-   * 全タブを取得（tabOrder順）
+   * すべてのファイル（tabOrder順）。閉じたもの (#1311) も含む: 書き出し・救出・全タブへの記録・貼り付けの判定が読む
    */
   getAllTabs(): TabState[] {
     return this.tabOrder.map((id) => this.tabs.get(id)).filter((tab): tab is TabState => tab !== undefined);
+  }
+
+  /**
+   * タブの列に並ぶもの（tabOrder順）
+   */
+  getOpenTabs(): TabState[] {
+    return this.getAllTabs().filter((tab) => !tab.closed);
   }
 
   /**
@@ -1656,25 +1702,24 @@ export class TabManager {
   }
 
   /**
-   * タブの順序を変更
+   * タブの順序を変更。位置は列に並ぶタブ (`getOpenTabs`) の中で数える。閉じたファイルは、元の位置を保つ
    * @param fromIndex 移動元インデックス
    * @param toIndex 移動先インデックス
    */
   reorderTab(fromIndex: number, toIndex: number): boolean {
-    if (
-      fromIndex < 0 ||
-      fromIndex >= this.tabOrder.length ||
-      toIndex < 0 ||
-      toIndex >= this.tabOrder.length ||
-      fromIndex === toIndex
-    ) {
+    const open = this.getOpenTabs().map(({ id }) => id);
+    if (fromIndex < 0 || fromIndex >= open.length || toIndex < 0 || toIndex >= open.length || fromIndex === toIndex) {
       return false;
     }
 
-    const [movedId] = this.tabOrder.splice(fromIndex, 1);
+    const [movedId] = open.splice(fromIndex, 1);
     if (!movedId) return false;
+    open.splice(toIndex, 0, movedId);
 
-    this.tabOrder.splice(toIndex, 0, movedId);
+    // 開いているタブの居た場所だけを、新しい順で埋める
+    const isOpen = new Set(open);
+    const reordered = open.values();
+    this.tabOrder = this.tabOrder.map((id) => (isOpen.has(id) ? reordered.next().value! : id));
 
     // コールバック通知
     const activeTab = this.getActiveTab();
@@ -1920,6 +1965,7 @@ export class TabManager {
       verificationDetails: source.verificationDetails,
       signedCheckpointService,
       unprovenContents: restored.unprovenContents,
+      closed: source.closed ?? false,
     };
   }
 
@@ -2062,12 +2108,7 @@ export class TabManager {
     this.tabSwitches = await this.tabSwitchesForCurrentSession(undefined, rawStorage.tabSwitches);
 
     // アクティブタブを復元 (復元中なので、合成スイッチを履歴に足さない)
-    if (rawStorage.activeTabId && this.tabs.has(rawStorage.activeTabId)) {
-      await this.switchTab(rawStorage.activeTabId);
-    } else if (this.tabs.size > 0) {
-      const firstTabId = Array.from(this.tabs.keys())[0]!;
-      await this.switchTab(firstTabId);
-    }
+    await this.showRestoredTab(rawStorage.activeTabId);
 
     debugLog('[TabManager] V1 format loaded, will migrate to V2 on next save');
     return true;
@@ -2116,6 +2157,7 @@ export class TabManager {
         content: lightweightTab.content,
         verificationState: lightweightTab.verificationState ?? 'skipped',
         verificationDetails: lightweightTab.verificationDetails,
+        closed: lightweightTab.closed,
         savedProof: lightweightTab.proofState,
         chain: trimmed,
       });
@@ -2129,14 +2171,20 @@ export class TabManager {
     this.tabSwitches = await this.tabSwitchesForCurrentSession(storage.sessionId, storage.tabSwitches);
 
     // アクティブタブを復元 (復元中なので、合成スイッチを履歴に足さない)
-    if (storage.activeTabId && this.tabs.has(storage.activeTabId)) {
-      await this.switchTab(storage.activeTabId);
-    } else if (this.tabs.size > 0) {
-      const firstTabId = Array.from(this.tabs.keys())[0]!;
-      await this.switchTab(firstTabId);
-    }
+    await this.showRestoredTab(storage.activeTabId);
 
     return true;
+  }
+
+  /**
+   * 復元したタブのうち、前に表示していたものを表示する。それが無いか閉じていれば (#1311)、開いているタブの先頭。
+   * すべて閉じていれば何も表示しない
+   */
+  private async showRestoredTab(savedActiveTabId: string | undefined): Promise<void> {
+    const open = this.getOpenTabs();
+    const shown = open.find(({ id }) => id === savedActiveTabId) ?? open[0];
+    if (shown) await this.switchTab(shown.id);
+    else this.editor.setModel(null);
   }
 
   /**
@@ -2244,12 +2292,11 @@ export class TabManager {
       // セッションメタデータからタブ順序を取得
       const session = await this.sessionService.getLatestSession();
       // createSession は tabOrder: [] / activeTabId: '' で初期化するので `??` では fallback が効かない (#326)。
-      // 保存済みタブ行を取りこぼさない順序へ解決し、active が空なら復元順の先頭にする。
+      // 保存済みタブ行を取りこぼさない順序へ解決する。
       const tabOrder = resolveRestoreOrder(
         session?.tabOrder,
         storedTabs.map((t) => t.id)
       );
-      const activeTabId = session?.activeTabId || tabOrder[0];
 
       // タブを復元（tabOrder順に処理）
       for (const tabId of tabOrder) {
@@ -2267,12 +2314,7 @@ export class TabManager {
       this.tabSwitches = await this.sessionService.getTabSwitches(sessionId);
 
       // アクティブタブを復元 (復元中なので、合成スイッチを履歴に足さない)
-      if (activeTabId && this.tabs.has(activeTabId)) {
-        await this.switchTab(activeTabId);
-      } else if (this.tabs.size > 0) {
-        const firstTabId = Array.from(this.tabs.keys())[0]!;
-        await this.switchTab(firstTabId);
-      }
+      await this.showRestoredTab(session?.activeTabId);
 
       debugLog('[TabManager] Session restored from IndexedDB, tabs:', this.tabs.size);
       return true;
@@ -2303,6 +2345,7 @@ export class TabManager {
       content: storedTab.content,
       verificationState: storedTab.verificationState,
       verificationDetails: storedTab.verificationDetails,
+      closed: storedTab.closed,
       savedProof: storedTab,
       chain: trimmed,
     });
@@ -2339,6 +2382,7 @@ export class TabManager {
       if (!stored?.archived) return null;
 
       const tab = await this.restoreTabFromIndexedDB(stored);
+      tab.closed = false; // 閉じたファイルを削除していても (#1311)、開いて戻す
       try {
         const proofState = tab.typingProof.serializeState();
         await this.sessionService.saveTab(

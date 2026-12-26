@@ -74,7 +74,9 @@ export const ja: TranslationKeys = {
 
   explorer: {
     title: 'エクスプローラー',
-    empty: '開いているファイルはありません。',
+    empty: 'ファイルはありません。',
+    closed: '閉じています',
+    delete: '「${name}」を削除',
   },
 
   resetDialog: {
@@ -92,15 +94,17 @@ export const ja: TranslationKeys = {
       'リセットに失敗しました。同じモードを別のタブで開いている場合は閉じて、ページを再読み込みしてからやり直してください。',
   },
 
-  tabCloseDialog: {
-    title: 'タブを閉じる',
-    warning: '閉じたタブは、メインメニューの「閉じたタブ」から開き直せます。',
-    description: '以下のデータはこのブラウザに残ります：',
-    itemKeystrokes: '記録されたキーストローク',
-    itemHashChain: 'ハッシュチェーン（証明データ）',
-    itemScreenshots: '関連するスクリーンショット',
-    exportHint: '証明を保存したい場合は、先にエクスポートしてください。',
-    confirmButton: 'タブを閉じる',
+  deleteFileDialog: {
+    title: 'ファイルを削除',
+    warning: '「${name}」を一覧と提出から外します。',
+    kept: 'コードと記録はこのブラウザに残ります。メインメニューの「閉じたタブ」から戻せます。',
+    confirm: '削除する',
+  },
+
+  noOpenFile: {
+    title: '開いているファイルはありません',
+    description: '書いたファイルは残っていて、提出にも入ります。一覧から選ぶと、続きから記録されます。',
+    openList: 'ファイルの一覧を開く',
   },
 
   processingDialog: {
@@ -332,8 +336,6 @@ export const ja: TranslationKeys = {
   },
 
   tabs: {
-    untitled: 'Untitled',
-    closeConfirm: '「${tabName}」を閉じますか？\nメインメニューの「閉じたタブ」から開き直せます。',
     verifiedTooltip: '認証済み',
     failedTooltip: '認証失敗',
     failureTimeout: 'タイムアウト',
@@ -394,6 +396,8 @@ export const ja: TranslationKeys = {
     edits: '編集 (挿入/削除)',
     runs: '実行',
     pauses: '長い停止',
+    files: 'ZIP に入るファイル (${count} 件)',
+    fileClosed: 'タブを閉じています',
     noteLabel: '振り返りノート (任意)',
     notePlaceholder: '工夫した点・詰まった所・参考にしたもの など',
     noteHint: 'ノートは編集履歴と同じく改ざん検出つきで記録され、採点者に表示されます。空欄のままでも提出できます。',
@@ -622,7 +626,8 @@ export const ja: TranslationKeys = {
     author: '作成者',
     description: '説明',
     filesToCreate: '作成されるファイル',
-    warningExistingTabs: '既存のタブはすべて閉じられます。閉じたタブはメインメニューの「閉じたタブ」から開き直せます。',
+    warningExistingTabs:
+      '今あるファイルは、閉じているものも含めてすべて一覧と提出から外れます。メインメニューの「閉じたタブ」から戻せます。',
     import: '読み込む',
     importing: 'テンプレートを読み込み中...',
     success: '${count}個のファイルを作成しました',
@@ -660,7 +665,8 @@ export const ja: TranslationKeys = {
 
   closedTabs: {
     title: '閉じたタブ',
-    description: '閉じたタブのコードと記録はこのブラウザに残っています。開き直すと、続きから記録されます。',
+    description:
+      '削除したファイルと、テンプレートの読み込みや「新規」で外れたファイルです。コードと記録はこのブラウザに残っていて、提出には入りません。開き直すと、提出に戻り、続きから記録されます。',
     empty: '閉じたタブはありません。',
     itemMeta: '${language} ・ ${count}件のイベント ・ ${time}に閉じました',
     reopen: '開き直す',

@@ -109,7 +109,7 @@ function setup() {
       activeId = id;
     },
     /**
-     * TabManager.closeTab と同じく、タブのモデルを dispose して外し、active を残りへ移す。
+     * TabManager.deleteTab と同じく、タブのモデルを dispose して外し、active を残りへ移す。
      * `keepListed` は dispose 済みのモデルを持つタブがまだ引ける状態 (閉じる途中) を作る
      */
     close: (id: string, keepListed = false) => {

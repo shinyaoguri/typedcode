@@ -79,7 +79,7 @@ class MockPoswWorker {
 }
 
 async function setup(): Promise<{ tabManager: InstanceType<typeof TabManager>; tab: TabState }> {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   const internals = tabManager as unknown as { fingerprint: string; fingerprintComponents: FingerprintComponents };
   internals.fingerprint = await computeHash(JSON.stringify(components));
@@ -171,7 +171,7 @@ describe('TabManager with a p5.js tab (#1295)', () => {
     const { tabManager, tab } = await setup();
     const seen: [string, boolean][] = [];
     tabManager.setOnTabClosing((id) => seen.push([id, tabManager.getTab(id) !== null]));
-    await tabManager.closeTab(tab.id);
+    await tabManager.deleteTab(tab.id);
     expect(seen).toEqual([[tab.id, true]]);
   });
 

@@ -57,6 +57,8 @@ export interface PersistableTab {
   verificationDetails?: VerificationDetails;
   model: { getValue(): string };
   typingProof: Pick<TypingProof, 'serializeState' | 'serializeLightweightState' | 'getPendingEvents'>;
+  /** タブの列に無い (#1311) */
+  closed?: boolean;
 }
 
 /** 保存に要るもの。一覧などは保存のたびに読み直すので、値ではなく関数で渡す */
@@ -487,6 +489,7 @@ export class TabPersistence {
         createdAt: tab.createdAt,
         verificationState: tab.verificationState,
         verificationDetails: tab.verificationDetails,
+        ...(tab.closed ? { closed: true } : {}),
       };
       storage.tabs[id] = lightweightTab;
     }

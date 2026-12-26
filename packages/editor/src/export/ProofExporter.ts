@@ -6,6 +6,7 @@
 
 import JSZip from 'jszip';
 import type { PersistOutcome, TabManager, TabState } from '../ui/tabs/TabManager.js';
+import { tabFullFilename } from '../ui/tabs/TabUIController.js';
 import type { EditorMode } from '../core/mode.js';
 import type { ProcessingDialog } from '../ui/components/ProcessingDialog.js';
 import { ExportProgressDialog } from '../ui/components/ExportProgressDialog.js';
@@ -215,11 +216,14 @@ export class ProofExporter {
    * 振り返りノートを reflectionNote イベントとしてチェーンへ記録する。
    * @returns export を続行するか (false = ユーザがキャンセル)
    */
-  private async performSelfReview(activeTab: TabState): Promise<boolean> {
+  private async performSelfReview(activeTab: TabState, tabs: readonly TabState[]): Promise<boolean> {
     if (!this.selfReviewEnabled) return true;
 
     const summary = summarizeProcess(activeTab.typingProof.events);
-    const result = await this.selfReviewDialog.show(summary);
+    const result = await this.selfReviewDialog.show(
+      summary,
+      tabs.map((tab) => ({ tabId: tab.id, filename: tabFullFilename(tab), open: !tab.closed }))
+    );
     if (!result.proceed) return false;
 
     if (result.note.length > 0) {
@@ -528,10 +532,11 @@ export class ProofExporter {
       }
 
       // 提出前セルフレビュー (ADR-0022): 一括 export では 1 回だけ表示し、
-      // ノートはアクティブタブのチェーンへ記録する (タブ毎 N 回は摩擦過多)。
-      const activeTabForReview = this.tabManager.getActiveTab();
-      if (activeTabForReview) {
-        const reviewOk = await this.performSelfReview(activeTabForReview);
+      // ノートはアクティブタブのチェーンへ記録する (タブ毎 N 回は摩擦過多)。すべて閉じていれば先頭のファイル (#1311)。
+      const files = this.tabManager.getAllTabs();
+      const reviewedTab = this.tabManager.getActiveTab() ?? files[0];
+      if (reviewedTab) {
+        const reviewOk = await this.performSelfReview(reviewedTab, files);
         if (!reviewOk) {
           this.callbacks.onNotification?.(t('export.cancelled'));
           return;

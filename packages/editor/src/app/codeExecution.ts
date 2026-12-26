@@ -256,7 +256,7 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
   const handleRunCode = async (): Promise<void> => {
     const activeTab = ctx.tabManager?.getActiveTab();
     if (!activeTab) {
-      showNotification(t('notifications.noActiveTab'));
+      showNotification(t('notifications.noActiveTab'), 'no-active-tab');
       return;
     }
     await runTab(activeTab);

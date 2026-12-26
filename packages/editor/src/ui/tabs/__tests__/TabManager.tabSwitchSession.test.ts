@@ -108,7 +108,7 @@ function tabSwitch(toTabId: string, fromTabId: string | null = null): TabSwitchE
 let snapshot: string | null = null;
 
 async function newTabManager() {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   const internals = tabManager as unknown as { fingerprint: string; fingerprintComponents: FingerprintComponents };
   internals.fingerprint = await computeHash(JSON.stringify(components));

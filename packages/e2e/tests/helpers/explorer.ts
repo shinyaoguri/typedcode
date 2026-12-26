@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { waitDialogClosed, waitDialogOpen } from './scenario.js';
+import type { EditorApp } from './app.js';
 
 /**
  * エクスプローラー (#1394。左のバーの `#toggle-explorer-btn` で開閉する `#explorer`) の操作。
@@ -24,6 +26,8 @@ export const explorerSource = (page: Page, tabId: string) =>
 export interface ExplorerSource {
   tabId: string | undefined;
   filename: string | undefined;
+  /** タブの列にあるか (#1311) */
+  open: boolean;
   selected: boolean;
 }
 
@@ -33,7 +37,35 @@ export function explorerSources(page: Page): Promise<ExplorerSource[]> {
     (rows as HTMLElement[]).map((row) => ({
       tabId: row.dataset.tabId,
       filename: row.dataset.filename,
+      open: row.dataset.open === 'true',
       selected: row.getAttribute('aria-selected') === 'true',
     }))
   );
+}
+
+/** 一覧でソースを選び、そのタブが表示されるまで待つ */
+export async function openFromExplorer(app: EditorApp, tabId: string): Promise<void> {
+  await openExplorer(app.page);
+  await explorerSource(app.page, tabId).click();
+  await expect(app.page.locator(`#editor-tabs .editor-tab[data-tab-id="${tabId}"]`)).toHaveAttribute(
+    'data-active',
+    'true'
+  );
+}
+
+/** 一覧の「削除」を押す (#1311)。確認が開くまで待つ */
+export async function requestDeleteFile(app: EditorApp, tabId: string): Promise<void> {
+  await openExplorer(app.page);
+  await explorerSource(app.page, tabId).hover();
+  await explorerSource(app.page, tabId).locator('[data-action="delete"]').click();
+  await waitDialogOpen(app, 'delete-file');
+}
+
+/** ファイルを一覧から削除する (確認で「削除する」まで) */
+export async function deleteFile(app: EditorApp, tabId: string): Promise<void> {
+  await requestDeleteFile(app, tabId);
+  // 直前に取り消した確認が、消えるアニメーションの間 DOM に残っていることがある
+  await app.page.locator('[data-dialog="delete-file"] [data-action="delete"]').last().click();
+  await waitDialogClosed(app, 'delete-file');
+  await expect(explorerSource(app.page, tabId)).toHaveCount(0);
 }

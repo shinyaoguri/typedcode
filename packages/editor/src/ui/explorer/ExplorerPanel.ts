@@ -30,6 +30,8 @@ export interface ExplorerPanelDeps {
   getSources: () => readonly SourceEntry[];
   /** ソースの項目が選ばれた */
   onOpenSource: (tabId: string) => void;
+  /** ソースの「削除」が押された。null なら「削除」を出さない */
+  onDeleteSource: ((tabId: string, filename: string) => void | Promise<void>) | null;
   /** Blob をファイルとして保存させる */
   download: (blob: Blob, filename: string) => void;
   basePath: string;
@@ -94,6 +96,12 @@ export class ExplorerPanel {
     return this.panel.dataset.open === 'true';
   }
 
+  /** 開いて、一覧の先頭の項目へフォーカスを移す */
+  reveal(): void {
+    this.setOpen(true);
+    this.panel.querySelector<HTMLElement>('[role="treeitem"]')?.focus();
+  }
+
   /** 実行で使うファイルを並べ始める (実行の配線が 1 回だけ呼ぶ) */
   setRunFiles(files: RunFiles | ClassRunFiles): void {
     this.files = files;
@@ -108,7 +116,10 @@ export class ExplorerPanel {
   refresh(): void {
     const sources = this.deps.getSources();
     const files = this.currentFiles();
-    const { nodes, items } = explorerTree(sources, files, this.deps.basePath);
+    const { nodes, items } = explorerTree(sources, files, {
+      basePath: this.deps.basePath,
+      canDeleteSources: this.deps.onDeleteSource !== null,
+    });
     this.items = items;
     this.tree.render(nodes);
     this.empty.hidden = nodes.length > 0;
@@ -153,6 +164,7 @@ export class ExplorerPanel {
 
   private act(item: ExplorerItem | undefined, action: string): void {
     const { files, notes } = this;
+    if (item?.kind === 'source' && action === 'delete') void this.deps.onDeleteSource?.(item.tabId, item.filename);
     if (!item || !files || !notes) return;
     if (files.inputKind === 'editable') {
       if (action === 'add') this.picker.click();

@@ -29,6 +29,8 @@ export const MAX_COPY_SOURCE_LENGTH = 200;
 export interface ModelTab {
   /** 実アプリのタブ id (作成時に実アプリから採る。UUID なのでモデルからは決められない) */
   id: string;
+  /** タブの列にあるか。閉じたファイル (#1311) は false で、書き出しと保存の対象のまま */
+  open: boolean;
   /** 拡張子を除いた名前 */
   name: string;
   language: ModelLanguage;
@@ -46,6 +48,7 @@ export interface ModelTabSwitch {
 }
 
 export interface EditorModel {
+  /** すべてのファイル (閉じたものも含む) */
   tabs: ModelTab[];
   activeId: string | null;
   /** 外部ペーストの通し番号 (ペーストする文字列を 1 本の列の中で一意にする) */
@@ -84,9 +87,21 @@ export function activeTab(model: Readonly<EditorModel>): ModelTab | undefined {
   return model.tabs.find((t) => t.id === model.activeId);
 }
 
+export function openTabs(model: Readonly<EditorModel>): ModelTab[] {
+  return model.tabs.filter((t) => t.open);
+}
+
+/** タブが列から外れた後の active: 外れたのが active なら、開いているタブの先頭 (無ければ null。切替は記録されない)。 */
+function leaveTab(model: EditorModel, id: string): void {
+  if (model.activeId !== id) return;
+  const next = openTabs(model)[0];
+  if (next) activate(model, next.id);
+  else model.activeId = null;
+}
+
 /** 新しいタブのモデル (作成直後: c・空・アクティブ)。 */
-function newTab(id: string, name: string): ModelTab {
-  return { id, name, language: 'c', content: '', externalPaste: false, maxEventCount: 0 };
+export function newTab(id: string, name: string): ModelTab {
+  return { id, open: true, name, language: 'c', content: '', externalPaste: false, maxEventCount: 0 };
 }
 
 /**
@@ -95,11 +110,15 @@ function newTab(id: string, name: string): ModelTab {
  */
 export interface EditorDriver {
   log(line: string): void;
-  /** タブを足す (タブ 0 本ならウェルカム画面の「新規ファイル」)。新しいタブの id を返す。 */
+  /** タブを足す (ファイルが無ければウェルカム画面の「新規ファイル」)。新しいタブの id を返す。 */
   addTab(knownIds: readonly string[], fromWelcome: boolean): Promise<string>;
   switchTab(tabId: string): Promise<void>;
   renameTab(tabId: string, name: string): Promise<void>;
-  closeTab(tabId: string, answer: 'confirm' | 'cancel'): Promise<void>;
+  closeTab(tabId: string): Promise<void>;
+  /** エクスプローラーで選ぶ (閉じたファイルなら開く) */
+  openFromExplorer(tabId: string): Promise<void>;
+  /** エクスプローラーで削除する */
+  deleteFile(tabId: string): Promise<void>;
   /** 末尾に打鍵する */
   type(text: string): Promise<void>;
   /** 末尾に外部ペーストする */
@@ -108,12 +127,12 @@ export interface EditorDriver {
   internalCopyPaste(): Promise<void>;
   setLanguage(language: ModelLanguage): Promise<void>;
   /** リロードして復元する。タブ 0 本だったときは casual が既定タブを作るので、その id を返す。 */
-  reload(hadNoTabs: boolean): Promise<string | null>;
+  reload(before: Readonly<EditorModel>): Promise<string | null>;
   /**
    * ブラウザのタブを閉じて開き直し、復旧ダイアログから再開する。sessionStorage は消え、IndexedDB だけが
    * 残るので、リロードとは別の復元経路 (IndexedDB からの復旧) を通る。
    */
-  closeAndResume(tamper: ResumeTamper): Promise<void>;
+  closeAndResume(tamper: ResumeTamper, before: Readonly<EditorModel>): Promise<void>;
   /**
    * 保存データ (IndexedDB) がモデルと一致することを確かめる (#616): tabs レコードの集合と内容がモデルの全タブと
    * 一致し、各タブの保存された events が前の hash でつながり、tabs レコードの `currentHash` が events 末尾の hash
@@ -147,8 +166,8 @@ abstract class EditorCommand implements ModelCommand {
 }
 
 /** タブ数の剰余で対象を選ぶ (縮約で手前のタブが減っても別のタブを指すだけで、手は捨てない)。 */
-function pick(m: Readonly<EditorModel>, index: number): ModelTab {
-  const tab = m.tabs[index % m.tabs.length];
+function pick(tabs: readonly ModelTab[], index: number): ModelTab {
+  const tab = tabs[index % tabs.length];
   if (!tab) throw new Error('pick() on a model without tabs (check() should have excluded this)');
   return tab;
 }
@@ -177,11 +196,14 @@ export class SwitchTab extends EditorCommand {
     super();
   }
   check(m: Readonly<EditorModel>): boolean {
-    return m.tabs.length >= 2;
+    return m.tabs.length >= 2 || (m.tabs.length === 1 && m.activeId === null);
   }
   protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
-    const target = pick(m, this.index);
-    await d.switchTab(target.id);
+    const target = pick(m.tabs, this.index);
+    // 閉じたファイル (#1311) はエクスプローラーから、同じ中身と並びの位置で開く
+    if (target.open) await d.switchTab(target.id);
+    else await d.openFromExplorer(target.id);
+    target.open = true;
     activate(m, target.id);
   }
   toString(): string {
@@ -197,10 +219,10 @@ export class RenameTab extends EditorCommand {
     super();
   }
   check(m: Readonly<EditorModel>): boolean {
-    return m.tabs.length >= 1;
+    return m.activeId !== null;
   }
   protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
-    const target = pick(m, this.index);
+    const target = pick(openTabs(m), this.index);
     await d.renameTab(target.id, this.name);
     target.name = this.name;
     // ダブルクリックの 1 回目がシングルクリックとしてタブを切り替える。
@@ -211,31 +233,41 @@ export class RenameTab extends EditorCommand {
   }
 }
 
+/** タブを閉じる: 列から消えるだけで、ファイルは残る (#1311)。 */
 export class CloseTab extends EditorCommand {
-  constructor(
-    readonly index: number,
-    readonly answer: 'confirm' | 'cancel'
-  ) {
+  constructor(readonly index: number) {
+    super();
+  }
+  check(m: Readonly<EditorModel>): boolean {
+    return m.activeId !== null;
+  }
+  protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
+    const target = pick(openTabs(m), this.index);
+    await d.closeTab(target.id);
+    target.open = false;
+    leaveTab(m, target.id);
+  }
+  toString(): string {
+    return `CloseTab(${this.index})`;
+  }
+}
+
+/** エクスプローラーからの削除: 一覧と提出から外れる。最後のファイルならウェルカム画面になる。 */
+export class DeleteFile extends EditorCommand {
+  constructor(readonly index: number) {
     super();
   }
   check(m: Readonly<EditorModel>): boolean {
     return m.tabs.length >= 1;
   }
   protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
-    const target = pick(m, this.index);
-    await d.closeTab(target.id, this.answer);
-    if (this.answer === 'cancel') return;
+    const target = pick(m.tabs, this.index);
+    await d.deleteFile(target.id);
     m.tabs = m.tabs.filter((t) => t.id !== target.id);
-    if (m.tabs.length === 0) {
-      // 最後のタブを閉じるとウェルカム画面になる (切替は記録されない)。
-      m.activeId = null;
-    } else if (m.activeId === target.id) {
-      // アクティブなタブを閉じると、残ったうち先頭のタブがアクティブになる (from は閉じたタブ)。
-      activate(m, m.tabs[0]!.id);
-    }
+    leaveTab(m, target.id);
   }
   toString(): string {
-    return `CloseTab(${this.index}, ${this.answer})`;
+    return `DeleteFile(${this.index})`;
   }
 }
 
@@ -244,7 +276,7 @@ export class Type extends EditorCommand {
     super();
   }
   check(m: Readonly<EditorModel>): boolean {
-    return m.tabs.length >= 1;
+    return m.activeId !== null;
   }
   protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
     await d.type(this.text);
@@ -261,7 +293,7 @@ export class PasteExternal extends EditorCommand {
     super();
   }
   check(m: Readonly<EditorModel>): boolean {
-    return m.tabs.length >= 1;
+    return m.activeId !== null;
   }
   protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
     // どのタブの内容にも現れない文字列にする (含まれていると内部ペーストに格下げされる =
@@ -300,7 +332,7 @@ export class SetLanguage extends EditorCommand {
     super();
   }
   check(m: Readonly<EditorModel>): boolean {
-    return m.tabs.length >= 1;
+    return m.activeId !== null;
   }
   protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
     await d.setLanguage(this.language);
@@ -319,7 +351,7 @@ export class Reload extends EditorCommand {
     const hadNoTabs = m.tabs.length === 0;
     // 名前は reload の前に決める (タブ 0 本なら Untitled-1)。
     const name = nextUntitledName(m);
-    const createdId = await d.reload(hadNoTabs);
+    const createdId = await d.reload(m);
     if (hadNoTabs) {
       // casual はタブ 0 本で起動すると既定タブを 1 本開く (ADR-0015)。開いたタブが無いので新しいセッションになり、
       // 切替の履歴はセッション単位なので前のセッションの分を持ち越さない (#891)。
@@ -369,7 +401,7 @@ export class CloseAndResume extends EditorCommand {
     return m.tabs.length >= 1;
   }
   protected async step(m: EditorModel, d: EditorDriver): Promise<void> {
-    await d.closeAndResume(this.tamper);
+    await d.closeAndResume(this.tamper, m);
     if (this.tamper === 'emptyTabOrder') {
       // IndexedDB の文字列キーの順 (コード単位の比較) = JS の文字列比較 (id は ASCII の UUID)
       m.tabs.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -432,8 +464,8 @@ export function editorCommandArbitraries(): fc.Arbitrary<ModelCommand>[] {
     fc.constant(new AddTab()),
     index.map((i) => new SwitchTab(i)),
     fc.tuple(index, tabName).map(([i, n]) => new RenameTab(i, n)),
-    index.map((i) => new CloseTab(i, 'confirm')),
-    index.map((i) => new CloseTab(i, 'cancel')),
+    index.map((i) => new CloseTab(i)),
+    index.map((i) => new DeleteFile(i)),
     typedText.map((t) => new Type(t)),
     typedText.map((t) => new Type(t)),
     fc.noShrink(fc.stringMatching(/^[A-Z]{6}$/)).map((s) => new PasteExternal(s)),

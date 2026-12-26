@@ -110,7 +110,7 @@ interface Internals {
 }
 
 async function newTabManager(fingerprintComponents: FingerprintComponents): Promise<Manager> {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   // initialize() は復元まで行うので、fingerprint だけ直接入れる
   const internals = tabManager as unknown as Internals;
@@ -244,7 +244,7 @@ function expectedOutcome(saved: SavedTab, tabSpec: ProofWriterSpec, changes: Par
     tabSpec === 'legacy' ? expect.stringMatching(/^[0-9a-f]{64}$/) : typingProofV1.computeFingerprintHashV1(components);
   const { id, filename, language, createdAt, verificationState, verificationDetails } = saved.row;
   return {
-    shown: { id, filename, language, createdAt, verificationState, verificationDetails },
+    shown: { id, filename, language, createdAt, verificationState, verificationDetails, closed: false },
     spec: tabSpec,
     fingerprint: { hash, components },
     chain: saved.events.map((event) => event.hash),
@@ -365,7 +365,7 @@ describe('restoring the same saved tab by a reload, from IndexedDB and as a reop
       const { tabManager, tab } = await restore(path, complete.row.id);
       await tabManager.flushToIndexedDB();
       if (path === 'closed tab') {
-        tabManager.closeTab(tab.id);
+        tabManager.deleteTab(tab.id);
         await tabManager.whenTabsRetired();
       }
 
@@ -382,7 +382,7 @@ describe('restoring the same saved tab by a reload, from IndexedDB and as a reop
     await seed('sessionStorage', saved);
 
     const reloaded = await restore('sessionStorage', tabId);
-    reloaded.tabManager.closeTab(tabId);
+    reloaded.tabManager.deleteTab(tabId);
     await reloaded.tabManager.whenTabsRetired();
     const reopened = await restore('closed tab', tabId);
     const resumed = await restore('IndexedDB', tabId);

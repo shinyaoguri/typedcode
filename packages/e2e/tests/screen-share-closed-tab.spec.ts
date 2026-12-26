@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import { CASUAL_SESSION_DB, EditorApp, type ProofEvent, readAllProofEvents } from './helpers/app.js';
+import { deleteFile } from './helpers/explorer.js';
 import { closeClosedTabs, openClosedTabs, openClosedTabsUntilListed, reopenClosedTab } from './helpers/closedTabs.js';
 import { waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 import { allPassed, runVerifyCliWithResult, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
@@ -119,8 +120,7 @@ async function shareInAThenOpenB(page: Page): Promise<TwoTabs> {
 }
 
 async function closeTab(app: EditorApp, tabId: string): Promise<void> {
-  await app.requestCloseTab(tabId);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, tabId);
   await openClosedTabsUntilListed(app, tabId);
   await closeClosedTabs(app);
 }

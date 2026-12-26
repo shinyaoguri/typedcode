@@ -87,7 +87,11 @@ function signedCheckpoint(sessionId: string): CheckpointData {
 }
 
 function newManager() {
-  const tabManager = new TabManager({ setModel: vi.fn() } as unknown as ConstructorParameters<typeof TabManager>[0]);
+  const tabManager = new TabManager({
+    setModel: vi.fn(),
+    saveViewState: vi.fn(() => null),
+    restoreViewState: vi.fn(),
+  } as unknown as ConstructorParameters<typeof TabManager>[0]);
   return tabManager as unknown as Internals;
 }
 

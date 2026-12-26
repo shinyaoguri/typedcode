@@ -113,7 +113,7 @@ interface Observed {
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function setup(): Promise<{ tab: TabState; observed: Observed[] }> {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   // initialize() は sessionStorage / IndexedDB を読むので、fingerprint だけ直接入れる
   const internals = tabManager as unknown as {

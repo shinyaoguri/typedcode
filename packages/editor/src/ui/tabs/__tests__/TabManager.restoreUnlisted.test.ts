@@ -97,7 +97,7 @@ const pages: Manager[] = [];
 
 /** 新しく開いたページの TabManager */
 function openPage(): Manager {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const page = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   // initialize() は復元まで行うので、fingerprint だけ直接入れる
   Object.assign(page as unknown as { fingerprint: string; fingerprintComponents: FingerprintComponents }, {
@@ -146,7 +146,7 @@ const savesSettled = (page: Manager): Promise<void> =>
   });
 
 async function close(page: Manager, tabId: string): Promise<void> {
-  page.closeTab(tabId);
+  page.deleteTab(tabId);
   await page.whenTabsRetired();
   await savesSettled(page);
 }
@@ -318,7 +318,7 @@ describe('a page that ends between the two saves of another tab operation', () =
     await savesSettled(page);
     MockPoswWorker.hold = true;
     void type(a, '!');
-    page.closeTab(a.id);
+    page.deleteTab(a.id);
     leave(page);
     MockPoswWorker.hold = false;
     expect(await page.listArchivedTabs()).toEqual([]);

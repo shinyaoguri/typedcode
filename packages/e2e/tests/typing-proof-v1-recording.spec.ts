@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import JSZip from 'jszip';
 import { isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, readProofEvents, readProofJson, readZipEntryText } from './helpers/app.js';
+import { deleteFile } from './helpers/explorer.js';
 import type { ProofCheckpoint } from './helpers/app.js';
 import { openClosedTabsUntilListed, reopenClosedTab } from './helpers/closedTabs.js';
 import { runVerifyCliWithResult, runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
@@ -52,8 +53,7 @@ test('切り替えより前の typing-proof@1 のタブは、言語の切り替�
   // 閉じたタブから開き直しても同じ仕様のまま続く
   await app.switchToTab(second);
   await app.waitForSynced();
-  await app.requestCloseTab(second);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, second);
   await openClosedTabsUntilListed(app, second);
   await reopenClosedTab(app, second);
   await app.typeCode('e = 5\n');

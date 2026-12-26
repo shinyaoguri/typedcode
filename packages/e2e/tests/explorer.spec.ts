@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { EditorApp, readAllProofEvents } from './helpers/app.js';
 import { loadExamFixture } from './helpers/examFixture.js';
-import { EXPLORER, explorerSource, explorerSources, openExplorer } from './helpers/explorer.js';
+import { EXPLORER, deleteFile, explorerSource, explorerSources, openExplorer } from './helpers/explorer.js';
 import { centerOf, externalTextDrag } from './helpers/externalTextDrag.js';
 import { dragTabTo } from './helpers/scenario.js';
 import { runFilePaths } from './helpers/runFiles.js';
@@ -12,17 +12,19 @@ import { runVerifyCli } from './helpers/verifyCli.js';
 /**
  * エクスプローラー (#1394): 左のバーのボタンで開くファイルの一覧。
  *
- * - 開いているソースがタブの列と同じ順・同じ名前で並び、選ぶとそのタブへ移る。追加・改名・言語の変更・並べ替え・閉じるに追従する
+ * - 開いているソースがタブの列と同じ順・同じ名前で並び、選ぶとそのタブへ移る。追加・改名・言語の変更・並べ替え・削除に追従する
  * - キーボードだけで移動・選択でき、その打鍵は証明に入らない
  * - ここへ落としたファイル (自由利用では入力ファイルになる。#1395) と文字列は、コードにも証明にも入らず、取り込みの覆いも出ない
  * - 開閉は再読み込みの後も残る。試験ではソースだけが並ぶ
  */
 
-/** 一覧がタブの列 (状態契約) と同じになるまで待つ */
+/** 一覧がタブの列 (状態契約) と同じになるまで待つ (閉じたファイルが無いとき。閉じたファイルは kept-files.spec.ts) */
 async function expectSameAsTabs(app: EditorApp): Promise<void> {
   await expect
     .poll(() => explorerSources(app.page))
-    .toEqual((await app.tabs()).map(({ id, filename, active }) => ({ tabId: id, filename, selected: active })));
+    .toEqual(
+      (await app.tabs()).map(({ id, filename, active }) => ({ tabId: id, filename, open: true, selected: active }))
+    );
 }
 
 test('the open sources are listed as in the tab bar, follow every change of the tabs, and choosing one switches to it (#1394)', async ({
@@ -55,9 +57,7 @@ test('the open sources are listed as in the tab bar, follow every change of the 
   await expect.poll(async () => (await app.tabs()).map(({ id }) => id)).toEqual([second, third, first]);
   await expectSameAsTabs(app);
 
-  await app.requestCloseTab(second);
-  await app.answerCloseTab('confirm');
-  await expect(explorerSource(page, second)).toHaveCount(0);
+  await deleteFile(app, second);
   await expectSameAsTabs(app);
   await app.expectConsistent();
 

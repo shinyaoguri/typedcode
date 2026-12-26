@@ -167,7 +167,7 @@ async function setup() {
       activeId = id;
     },
     /**
-     * TabManager.closeTab と同じく、タブを外してから active を残りへ移す。確定の通知は外さない (実機でも外すのは
+     * TabManager.deleteTab と同じく、タブを外してから active を残りへ移す。確定の通知は外さない (実機でも外すのは
      * 非同期の後始末 retireTab の途中なので、閉じた直後に届いた記録の要求は EventRecorder が捨てるしかない)
      */
     close: (id: string) => {

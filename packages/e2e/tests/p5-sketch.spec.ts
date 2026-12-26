@@ -257,8 +257,7 @@ test('停止・描画を閉じる・パネルを閉じる・言語の変更・�
   await expectOutput(page, /T\w{6}/);
   await app.addTab();
   const sketchTab = (await app.tabs())[0]!;
-  await app.requestCloseTab(sketchTab.id);
-  await app.answerCloseTab('confirm');
+  await app.closeTab(sketchTab.id);
   await expectOutcome(page, run, 'aborted');
   await expect.poll(async () => (await app.tabs()).length).toBe(1);
   await expect.poll(async () => (await storedRuns(page, sketchTab.id)).slice(-2)).toEqual(['start', 'aborted']);

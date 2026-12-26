@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp, installTermsAccepted, readProofEvents } from '../helpers/app.js';
+import { deleteFile } from '../helpers/explorer.js';
 import { runVerifyCli } from '../helpers/verifyCli.js';
 import { closeClosedTabs, closedTabRows, openClosedTabs, openClosedTabsUntilListed } from '../helpers/closedTabs.js';
 import {
@@ -231,8 +232,7 @@ test('casual: リセットは閉じたタブ (#317) も消し、「閉じたタ�
   const closed = (await app.tabs())[0]!;
   await app.addTab();
   await app.waitForSynced();
-  await app.requestCloseTab(closed.id);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, closed.id);
   // 閉じたタブとして一覧に載っている (リセットの前提)
   await openClosedTabsUntilListed(app, closed.id);
   await closeClosedTabs(app);

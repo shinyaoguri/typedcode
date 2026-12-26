@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { isProofExportFilename } from '@typedcode/shared';
 import JSZip from 'jszip';
 import { BOOT_TIMEOUT_MS, CASUAL_SESSION_DB, EditorApp, NEUTRAL_PATH } from '../helpers/app.js';
+import { deleteFile, openFromExplorer } from '../helpers/explorer.js';
 import { runVerifyCliWithVerdicts } from '../helpers/verifyCli.js';
 import {
   type EditorDriver,
@@ -14,7 +15,9 @@ import {
   type ResumeTamper,
   activate,
   fullFilename,
+  newTab,
   nextUntitledName,
+  openTabs,
 } from './editorModel.js';
 
 /**
@@ -108,14 +111,7 @@ export class PlaywrightEditorDriver implements EditorDriver {
     const tabs = await this.app.tabs();
     expect(tabs, 'casual starts with exactly one tab').toHaveLength(1);
     const model: EditorModel = { tabs: [], activeId: null, pasteSeq: 0, switches: [] };
-    model.tabs.push({
-      id: tabs[0]!.id,
-      name: nextUntitledName(model),
-      language: 'c',
-      content: '',
-      externalPaste: false,
-      maxEventCount: 0,
-    });
+    model.tabs.push(newTab(tabs[0]!.id, nextUntitledName(model)));
     // 既定タブは active が無い状態から作られるので、切替の履歴の最初は null → 既定タブ
     activate(model, tabs[0]!.id);
     await this.expectMatches(model);
@@ -156,9 +152,16 @@ export class PlaywrightEditorDriver implements EditorDriver {
     this.lastTabClick = null;
   }
 
-  async closeTab(tabId: string, answer: 'confirm' | 'cancel'): Promise<void> {
-    await this.app.requestCloseTab(tabId);
-    await this.app.answerCloseTab(answer);
+  async closeTab(tabId: string): Promise<void> {
+    await this.app.closeTab(tabId);
+  }
+
+  async openFromExplorer(tabId: string): Promise<void> {
+    await openFromExplorer(this.app, tabId);
+  }
+
+  async deleteFile(tabId: string): Promise<void> {
+    await deleteFile(this.app, tabId);
   }
 
   async type(text: string): Promise<void> {
@@ -194,10 +197,11 @@ export class PlaywrightEditorDriver implements EditorDriver {
     await this.app.setLanguage(language);
   }
 
-  async reload(hadNoTabs: boolean): Promise<string | null> {
-    await this.app.reloadAndResume();
+  async reload(before: Readonly<EditorModel>): Promise<string | null> {
+    const noFiles = before.tabs.length === 0;
+    await this.app.reloadAndResume({ noOpenTab: !noFiles && before.activeId === null });
     this.lastTabClick = null;
-    if (!hadNoTabs) return null;
+    if (!noFiles) return null;
     const tabs = await this.app.tabs();
     expect(tabs, 'casual opens one default tab when restored with no tabs').toHaveLength(1);
     return tabs[0]!.id;
@@ -209,7 +213,7 @@ export class PlaywrightEditorDriver implements EditorDriver {
    * 復旧ダイアログが出ることが前提 (出なければ IndexedDB の復旧経路を通っていないので落とす)。
    * `tamper` があれば、閉じた後・開き直す前に保存データへ入れる (`ResumeTamper`。#616)。
    */
-  async closeAndResume(tamper: ResumeTamper): Promise<void> {
+  async closeAndResume(tamper: ResumeTamper, before: Readonly<EditorModel>): Promise<void> {
     await this.app.waitForSynced();
     const context = this.page.context();
     await this.page.close();
@@ -231,6 +235,10 @@ export class PlaywrightEditorDriver implements EditorDriver {
     const resume = page.locator('#session-resume-btn');
     await resume.waitFor({ state: 'visible', timeout: 30_000 });
     await resume.click();
+    if (before.activeId === null) {
+      await expect(page.locator('#no-open-file')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
+      return;
+    }
     await page.locator('.monaco-editor .view-lines').first().waitFor({ state: 'visible', timeout: BOOT_TIMEOUT_MS });
     await expect.poll(() => this.app.eventCount(), { timeout: 30_000 }).toBeGreaterThan(0);
   }
@@ -282,7 +290,7 @@ export class PlaywrightEditorDriver implements EditorDriver {
     // 1. DOM の状態契約と内部状態が一致する (アクティブなタブの PoSW が掃けるまで待つ)。
     await this.app.expectConsistent();
     // 2. DOM のタブ列 (順序・id・filename・language) と active がモデルと一致する。
-    const expectedTabs = model.tabs.map((t) => ({
+    const expectedTabs = openTabs(model).map((t) => ({
       id: t.id,
       filename: fullFilename(t),
       language: t.language,
@@ -295,14 +303,19 @@ export class PlaywrightEditorDriver implements EditorDriver {
         { timeout: 15_000, message: 'DOM tabs (order / id / filename / language / active) match the model' }
       )
       .toEqual(expectedTabs);
-    // 各タブの内容がモデルの予測どおり (打鍵・ペーストの結果がずれていない)。
-    const snap = await this.app.snapshot();
-    expect(snap.activeTabId, 'snapshot activeTabId matches the model').toBe(model.activeId);
-    expect(
-      snap.tabs.map((t) => ({ id: t.id, content: toLf(t.content) })),
-      'tab contents match the model'
-    ).toEqual(model.tabs.map((t) => ({ id: t.id, content: t.content })));
-    // 開いているダイアログ: タブ 0 本ならウェルカム画面だけ、それ以外は何も開いていない。
+    // 各ファイルの内容がモデルの予測どおり (打鍵・ペーストの結果がずれていない)。貼り付けはクリップボードを非同期に読む
+    // ので、入るまで待つ。
+    await expect
+      .poll(
+        async () => (await this.app.snapshot()).tabs.map((t) => ({ id: t.id, open: t.open, content: toLf(t.content) })),
+        {
+          timeout: 15_000,
+          message: 'files (open or closed) and their contents match the model',
+        }
+      )
+      .toEqual(model.tabs.map(({ id, open, content }) => ({ id, open, content })));
+    expect((await this.app.snapshot()).activeTabId, 'snapshot activeTabId matches the model').toBe(model.activeId);
+    // 開いているダイアログ: ファイルが無ければウェルカム画面だけ、それ以外は何も開いていない。
     await expect
       .poll(() => this.app.openDialogs(), { message: 'open dialogs match the model' })
       .toEqual(model.tabs.length === 0 ? ['welcome'] : []);
@@ -431,7 +444,7 @@ function readStoredSession(page: Page): Promise<StoredTabState[]> {
             );
             resolve(
               (tabsReq.result as (Position & { id: string; content: string; archived?: boolean })[])
-                // 閉じたタブ (#317) は行と events が残るが、開いているタブ (モデルの tabs) ではない
+                // 削除したファイル (#317 / #1311) は行と events が残るが、モデルの tabs には無い
                 .filter((t) => !t.archived)
                 .map((t) => {
                   const p = progress.get(t.id);

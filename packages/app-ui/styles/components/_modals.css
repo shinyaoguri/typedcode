@@ -108,16 +108,6 @@
   margin-top: 12px !important;
 }
 
-.tab-close-filename {
-  font-weight: 600;
-  color: var(--text-primary) !important;
-  font-size: 14px !important;
-  background: var(--bg-tertiary);
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-family: var(--font-mono);
-}
-
 .modal-list {
   list-style: none;
   padding: 0;
@@ -177,13 +167,14 @@
   background: var(--bg-active);
 }
 
+/* 白い文字と 4.5:1 以上になる赤 (暗いテーマの --accent-danger では 3.7:1) */
 .modal-btn-danger {
-  background: var(--accent-danger);
+  background: #d13b3b;
   color: #ffffff;
 }
 
 .modal-btn-danger:hover {
-  background: var(--accent-danger-hover);
+  background: #b02020;
 }
 
 .modal-btn-primary {

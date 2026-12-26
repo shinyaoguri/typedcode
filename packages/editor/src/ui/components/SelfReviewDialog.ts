@@ -4,13 +4,14 @@
  * export 直前に自分の制作過程 (ProcessSummary) を確認し、任意の振り返りノートを
  * 書けるモーダル。位置づけは「監視ではなく鏡」— 学生が自分の過程を先に見る。
  *
+ * - ZIP に入るファイルを並べ、タブを閉じているものに印を付ける (#1311。閉じたファイルも提出に入るため)
  * - ノートは任意。空のまま進めば reflectionNote イベントは記録されない
  * - キャンセルで export 自体を中止できる
  * - 表示は中立 (疑い・判定の意味づけをしない)
  * - a11y (#305) は `dialogA11y.ts` が担う。Escape では閉じない (書きかけのノートを一つのキーで失わせない。閉じる手段はキャンセルボタン / ×)
  */
 
-import type { ProcessSummary } from '@typedcode/shared';
+import { escapeHtml, type ProcessSummary } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 
@@ -21,6 +22,15 @@ export interface SelfReviewResult {
   note: string;
 }
 
+/** ZIP に入るファイル */
+export interface SelfReviewFile {
+  tabId: string;
+  /** 拡張子込みの名前 */
+  filename: string;
+  /** タブの列にあるか */
+  open: boolean;
+}
+
 export class SelfReviewDialog {
   private overlay: HTMLElement | null = null;
   private a11y: DialogA11yHandle | null = null;
@@ -28,7 +38,7 @@ export class SelfReviewDialog {
   /**
    * ダイアログを表示し、ユーザの選択を返す。
    */
-  show(summary: ProcessSummary): Promise<SelfReviewResult> {
+  show(summary: ProcessSummary, files: readonly SelfReviewFile[]): Promise<SelfReviewResult> {
     return new Promise((resolve) => {
       this.close();
 
@@ -48,6 +58,8 @@ export class SelfReviewDialog {
             ${this.stat(t('selfReview.runs'), this.runsLabel(summary))}
             ${this.stat(t('selfReview.pauses'), String(summary.pauseCount))}
           </div>
+          <p class="self-review-files-label" id="self-review-files-label">${t('selfReview.files', { count: files.length })}</p>
+          <ul class="self-review-files" aria-labelledby="self-review-files-label">${files.map(fileItem).join('')}</ul>
           <label class="self-review-note-label" for="self-review-note">${t('selfReview.noteLabel')}</label>
           <textarea id="self-review-note" class="self-review-note" rows="4"
             placeholder="${t('selfReview.notePlaceholder')}"></textarea>
@@ -106,6 +118,11 @@ export class SelfReviewDialog {
     this.overlay?.remove();
     this.overlay = null;
   }
+}
+
+function fileItem({ tabId, filename, open }: SelfReviewFile): string {
+  const closed = open ? '' : ` <span class="self-review-file-closed">${escapeHtml(t('selfReview.fileClosed'))}</span>`;
+  return `<li data-tab-id="${escapeHtml(tabId)}" data-filename="${escapeHtml(filename)}" data-open="${open}">${escapeHtml(filename)}${closed}</li>`;
 }
 
 /** ms を「1h 23m」「4m 05s」「12s」形式へ。 */

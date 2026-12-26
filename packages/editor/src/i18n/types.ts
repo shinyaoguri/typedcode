@@ -101,8 +101,11 @@ export interface TranslationKeys {
   // Explorer (#1394)
   explorer: {
     title: string;
-    /** タブが 1 つも無いとき */
+    /** ファイルが 1 つも無いとき */
     empty: string;
+    /** タブを閉じたファイルの行に添える印 (#1311) */
+    closed: string;
+    delete: string;
   };
 
   // Reset confirmation dialog
@@ -121,16 +124,19 @@ export interface TranslationKeys {
     failed: string;
   };
 
-  // Tab close confirmation dialog
-  tabCloseDialog: {
+  // Confirmation for removing a file from the list and the submission (#1311)
+  deleteFileDialog: {
     title: string;
     warning: string;
+    kept: string;
+    confirm: string;
+  };
+
+  // Shown instead of the editor when files remain but no tab is open (#1311)
+  noOpenFile: {
+    title: string;
     description: string;
-    itemKeystrokes: string;
-    itemHashChain: string;
-    itemScreenshots: string;
-    exportHint: string;
-    confirmButton: string;
+    openList: string;
   };
 
   // Processing dialog (PoSW generation)
@@ -351,8 +357,6 @@ export interface TranslationKeys {
 
   // Tab management
   tabs: {
-    untitled: string;
-    closeConfirm: string;
     verifiedTooltip: string;
     failedTooltip: string;
     failureTimeout: string;
@@ -421,6 +425,9 @@ export interface TranslationKeys {
     edits: string;
     runs: string;
     pauses: string;
+    /** ZIP に入るファイルの見出し (#1311) */
+    files: string;
+    fileClosed: string;
     noteLabel: string;
     notePlaceholder: string;
     noteHint: string;

@@ -70,6 +70,28 @@
   font-weight: 600;
 }
 
+.self-review-files-label {
+  font-size: 12px;
+  margin: 0 0 4px;
+}
+
+.self-review-files {
+  max-height: 120px;
+  overflow-y: auto;
+  margin: 0 0 14px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+  line-height: 1.6;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.self-review-file-closed {
+  color: var(--text-secondary, #9da5b4);
+}
+
 .self-review-note-label {
   display: block;
   font-size: 12px;

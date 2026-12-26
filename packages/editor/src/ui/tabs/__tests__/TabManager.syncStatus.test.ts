@@ -67,7 +67,7 @@ interface TabManagerInternals {
 }
 
 function setup() {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   const notified: SyncStatus[] = [];
   tabManager.setOnSyncStatusChange((status) => notified.push(status));

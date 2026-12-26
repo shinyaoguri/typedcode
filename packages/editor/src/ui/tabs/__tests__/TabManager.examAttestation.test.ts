@@ -158,7 +158,7 @@ interface TabManagerInternals {
 const { TabManager } = await import('../TabManager.js');
 
 async function setup() {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   const internals = tabManager as unknown as TabManagerInternals;
   internals.fingerprint = await computeHash(JSON.stringify(components));
@@ -322,7 +322,7 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
   });
 
   it('does not offer the gate attestation when Turnstile has no session to start yet', async () => {
-    const editor = { setModel: vi.fn() };
+    const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
     const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
     const { ui, states } = gateUi();
 

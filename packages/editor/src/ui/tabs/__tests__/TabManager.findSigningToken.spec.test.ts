@@ -77,7 +77,7 @@ function v1Tab(token: Token): unknown {
 }
 
 function setup(): TabManagerInternals {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   return new TabManager(
     editor as unknown as ConstructorParameters<typeof TabManager>[0]
   ) as unknown as TabManagerInternals;

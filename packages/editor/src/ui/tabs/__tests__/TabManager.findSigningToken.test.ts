@@ -61,7 +61,7 @@ function tabWith(sessionStartToken: SessionStartToken | undefined): unknown {
 }
 
 function setup(): TabManagerInternals {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   return tabManager as unknown as TabManagerInternals;
 }

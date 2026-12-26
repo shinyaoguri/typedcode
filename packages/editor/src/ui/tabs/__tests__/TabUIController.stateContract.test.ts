@@ -25,6 +25,7 @@ function fakeTabManager(tabs: FakeTab[], activeId: string | null): TabManager {
   const byId = new Map(tabs.map((tab) => [tab.id, tab]));
   return {
     getAllTabs: () => tabs,
+    getOpenTabs: () => tabs,
     getActiveTab: () => (activeId ? (byId.get(activeId) ?? null) : null),
     getTab: (id: string) => byId.get(id) ?? null,
     renameTab: (id: string, name: string) => {
