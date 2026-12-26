@@ -9,9 +9,10 @@ name: PR Checks
 #   そのテストは deploy.yml の check job で走る。
 #
 # require-visual-evidence: 見た目に効くパス (editor / verify の HTML・CSS・UI 部品) を変えた PR の
-#   本文に画像 (before / after) があるかを判定する (ADR-0036)。見るのは PR 本文だけで、コメントの
-#   画像は数えない (squash merge 後に残るのは本文)。見た目が変わらない PR はラベル
-#   `no-visual-change` で通す。判定ロジックは scripts/require-visual-evidence.mjs、
+#   本文に画像 (before / after) があるかを判定する (ADR-0036)。本文が `自動撮影: <ファイル名>` で
+#   名指しした画面は、CI (visual-evidence.yml) の bot が今の head を撮ってコメントした before/after を
+#   数える (ADR-1390)。撮影は十数分かかるので最初の run は赤くなり、visual-evidence.yml の recheck が
+#   コメントの後にやり直す。見た目が変わらない PR はラベル `no-visual-change` で通す。判定ロジックは scripts/require-visual-evidence.mjs、
 #   そのテストは deploy.yml の check job で走る。
 #
 # require-issue: PR が自リポジトリの Issue を閉じるかを判定する (ADR-0038)。本文の文字列ではなく
@@ -29,8 +30,8 @@ name: PR Checks
 #     (ロジックのテストは deploy.yml の check job で走る)
 #   - fork の PR では GITHUB_TOKEN が read のみで、秘密も渡らない。fork のコードを実行しても
 #     書き込みや秘密の持ち出しの経路にはならない
-# PR から読むのは変更ファイル名 (API) と、gh pr view で読むタイトル・本文・ラベル・author・
-# 紐づけ Issue だけ。permissions も read のみ。
+# PR から読むのは変更ファイル名とコメント (API)、gh pr view で読むタイトル・本文・ラベル・author・
+# head の SHA・紐づけ Issue だけ。permissions も read のみ。
 #
 # concurrency を置かない理由 (#632): 同じ PR に event が続けて来ると (opened の直後に labeler の
 # labeled など)、concurrency が先の run を取り消し、取り消された run の必須チェック (require-*) が
@@ -117,8 +118,12 @@ jobs:
         run: |
           set -euo pipefail
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > "${RUNNER_TEMP}/changed-files.txt"
-          gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json title,body,labels,author > "${RUNNER_TEMP}/pr.json"
-          node scripts/require-visual-evidence.mjs --pr "${RUNNER_TEMP}/pr.json" --files "${RUNNER_TEMP}/changed-files.txt"
+          gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json title,body,labels,author,headRefOid > "${RUNNER_TEMP}/pr.json"
+          # 撮影のコメント (#1390)。誰が書いたかで選ぶのはスクリプトの側 (readCapture)
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
+            --jq '.[] | {login: .user.login, body: (.body // "")}' > "${RUNNER_TEMP}/comments.jsonl"
+          node scripts/require-visual-evidence.mjs --pr "${RUNNER_TEMP}/pr.json" --files "${RUNNER_TEMP}/changed-files.txt" \
+            --comments "${RUNNER_TEMP}/comments.jsonl"
 
   require-issue:
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # ADR-0036: UI を変えた PR は本文に before/after の画像を載せ、素材は撮影専用の @shots spec で撮る
 
-- **Status**: Accepted
+- **Status**: Accepted (決定 6 の「数えられるのは本文の画像だけ」は [ADR-1390](1390-count-ci-captures-named-in-the-body.md) で改めた。CI が撮った画面も、本文で名指しすれば数える)
 - **Date**: 2026-11-01
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#391。続けて #392 / #393)

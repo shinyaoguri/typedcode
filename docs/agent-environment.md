@@ -10,7 +10,7 @@ AGENTS.md の手順を、個人のプラグインを入れていないエージ�
 
 | 作業 | リポジトリだけで済むもの | 個人のプラグイン (任意) | 接続・認証が要るもの |
 |---|---|---|---|
-| 視覚の証跡 (UI を変える PR) | CI の [visual-evidence.yml](../.github/workflows/visual-evidence.yml) が付ける before/after のコメントを本文へ写す / `npm run shots -w @typedcode/e2e` で手元に撮る / ラベル `no-visual-change` | repo-standards の gyazo-capture (画面を撮って上げる MCP と、トークンの読み出し) | 手で上げるなら自分の Gyazo のアクセストークン。動きを WebP に束ねるなら `img2webp` (libwebp)。Gyazo が落ちていれば GitHub にサインイン済みのブラウザ |
+| 視覚の証跡 (UI を変える PR) | CI の [visual-evidence.yml](../.github/workflows/visual-evidence.yml) が付ける before/after のコメントの画面を、本文で名指しする / `npm run shots -w @typedcode/e2e` で手元に撮る / ラベル `no-visual-change` | repo-standards の gyazo-capture (画面を撮って上げる MCP と、トークンの読み出し) | 手で上げるなら自分の Gyazo のアクセストークン。動きを WebP に束ねるなら `img2webp` (libwebp)。Gyazo が落ちていれば GitHub にサインイン済みのブラウザ |
 | 検査 (完了の定義) | `npm run check` / `npm run check:fast` | なし | e2e が初回に Chromium を取得する (`npm run install-browsers -w @typedcode/e2e`)。`lint:workflows` は actionlint と shellcheck を取得する。どちらもネットワークが要る |
 | 開発環境 | `npm run doctor` が足りないものを案内する | なし | Cloudflare (Turnstile・署名鍵) は [docs/setup.md](setup.md)。無くても editor の記録とローカル検証は動く |
 | Issue の着手・プラン・PR | [docs/issue-workflow.md](issue-workflow.md) と [Issue テンプレート](../.github/ISSUE_TEMPLATE/)・[PR テンプレート](../.github/pull_request_template.md) で完結する | next-task (着手できる Issue と並行作業の収集。無ければ下の「着手の前に見るもの」を手で引く) | `gh` の認証。ラベル・コメント・PR の作成に書き込み権限が要る |
@@ -44,9 +44,19 @@ Claude Code のクラウドのセッション (claude.ai/code) では、[.claude
 
 ## プラグイン無しで視覚の証跡を載せる
 
-AGENTS.md と PR テンプレートの「before/after を本文へ」を、プラグイン無しで満たす順です。根拠は [ADR-0036](adr/0036-visual-evidence-on-prs.md)。
+AGENTS.md と PR テンプレートの「見た目の証跡」を、プラグイン無しで満たす順です。根拠は [ADR-0036](adr/0036-visual-evidence-on-prs.md) と [ADR-1390](adr/1390-count-ci-captures-named-in-the-body.md)。
 
-1. **CI のコメントを写す (既定)**。UI に触れた PR には、visual-evidence が base と head で撮った before/after の表をコメントします。その表を本文の「見た目の証跡」へ写せば足ります。fork からの PR とリポジトリに `GYAZO_ACCESS_TOKEN` が無いときは、コメントは付きません
+1. **CI のコメントの画面を名指しする (既定)**。UI に触れた PR には、visual-evidence が base と head で撮った before/after をコメントします。変化が写っている画面のファイル名を、本文の「見た目の証跡」に 1 行で書けば足ります。画像を貼る必要はありません (クラウドのエージェントが本文に画像記法を書くと、リンクに変わって検査に数えられないため、この書き方を使います)
+
+   ```
+   自動撮影: 02-editor.png, 01-editor-typing.webp
+   ```
+
+   - ファイル名は `packages/e2e/tests/shots.spec.ts` の `SHOTS` にあるので、PR を開くときに書けます。撮影は十数分かかり、`require-visual-evidence` はそれまで赤く、コメントが付くと自動でやり直されます。push したら撮り直しを待ちます
+   - 変えた画面が `SHOTS` に無ければ、撮影 spec に足します。その PR から撮られます (before は「base に無い画面」になる)
+   - 名指しした画面が撮れていない・before と after が同じ画像のときは、検査が画面と理由を挙げて落とします
+
+   fork からの PR とリポジトリに `GYAZO_ACCESS_TOKEN` が無いときは、コメントは付きません
 2. **手元で撮って上げる**。撮るのは `npm run shots -w @typedcode/e2e` (出力は `packages/e2e/shots/`。before は main で同じコマンドを打つ)。動きはアニメーション WebP にします (GIF にしない)。上げるのは Gyazo の Upload API で、トークンは自分のものを環境変数で渡します:
 
    ```bash

@@ -9,7 +9,7 @@
 - **対応言語**: C, C++, Python, JavaScript, TypeScript, p5.js (自由利用だけ)
 - **テーマ**: ライト/ダークモード (システム設定の自動検出)
 - **イベント追跡**: キーストローク・カーソル・ペースト/ドロップ・ウィンドウ・フォーカス・可視性などを記録 (一覧は [`@typedcode/shared` の `events.ts`](../shared/src/types/events.ts))
-- **PoSW**: 反復シーケンシャルハッシュを Web Worker で計算 (反復数は `POSW_ITERATIONS` 固定)
+- **PoSW**: 試験のタブと以前の形式で始めたタブだけ、反復シーケンシャルハッシュを Web Worker で計算する。反復数は記録の形式で決まり、新しいタブの既定 `typing-proof@2` は計算しない
 - **スクリーンショット**: 定期撮影と、離脱したとき・編集画面に戻ったときの撮影、ハッシュ検証付き
 - **時刻アンカリング**: チェックポイントを Workers で ECDSA-P256 署名し、サーバ時刻と結びつける
 - **人間認証**: ファイル作成時とエクスポート前に Cloudflare Turnstile を実行
@@ -32,7 +32,7 @@ Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記�
 
 | 言語 | ランタイム | 補足 |
 |----------|---------|---------|
-| C | Wasmer SDK | Clang WASM、stdin/stdout 対応。**コンパイルの設定は固定で、利用者は変えられない** (#710): target は `-target wasm32-wasip1`、フラグは `-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0` (値の正本は `packages/code-runtime/src/executors/c/CExecutor.ts` の `C_COMPILE_FLAGS`)。規格は C17 の厳密モード (GNU 拡張のモードではない) で、`<math.h>` の `M_PI` や `<time.h>` の `nanosleep` のような POSIX の拡張は、`#define _XOPEN_SOURCE 700` などの機能マクロを `#include` より前に書かないと宣言されない。警告 (未使用の変数・printf の書式の不一致・未使用の引数など) はターミナルとその行のマーカーに出るが、実行は止めない。宣言の無い関数の呼び出しだけはエラーにする。最適化はしない (`-O0`)。コンパイラは Clang 22.1.6 (npm の [`@yowasp/clang`](https://github.com/YoWASP/clang)。初回実行時に約 20 MB を取得。[配信物の更新手順](scripts/README.md)。版の正本は `packages/code-runtime/src/origins.ts` の `CLANG_VERSION`。[ADR-0067](../../docs/adr/0066-yowasp-clang-for-c-and-cpp.md))、ランタイムは `@wasmer/sdk` 0.19.1 (`packages/code-runtime/package.json`)。**`clock()` は実時間** (プログラムの開始からの経過時間) を返す。ネイティブの C のような CPU 時間ではなく、入力待ちや `sleep` の間も進む。`CLOCK_PROCESS_CPUTIME_ID` も実時間で、この環境で CPU 時間を測る手段は無い (`getrusage` / `times` は正しい値を返さない)。刻みは 1 ミリ秒程度。値はブラウザ上の WebAssembly (`-O0`。ランタイムの初期化は含まない) での経過時間なので、ネイティブ環境の計測とは比べられない (#714) |
+| C | Wasmer SDK | Clang WASM、stdin/stdout 対応。**コンパイルの設定は固定で、利用者は変えられない** (#710): target は `-target wasm32-wasip1`、フラグは `-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0` (値の正本は `packages/code-runtime/src/executors/c/CExecutor.ts` の `C_COMPILE_FLAGS`)。規格は C17 の厳密モード (GNU 拡張のモードではない) で、`<math.h>` の `M_PI` や `<time.h>` の `nanosleep` のような POSIX の拡張は、`#define _XOPEN_SOURCE 700` などの機能マクロを `#include` より前に書かないと宣言されない。警告 (未使用の変数・printf の書式の不一致・未使用の引数など) はターミナルとその行のマーカーに出るが、実行は止めない。宣言の無い関数の呼び出しだけはエラーにする。最適化はしない (`-O0`)。コンパイラは Clang 22.1.6 (npm の [`@yowasp/clang`](https://github.com/YoWASP/clang)。初回実行時に約 20 MB を取得。[配信物の更新手順](scripts/README.md)。版の正本は `packages/code-runtime/src/origins.ts` の `CLANG_VERSION`。[ADR-0067](../../docs/adr/0067-yowasp-clang-for-c-and-cpp.md))、ランタイムは `@wasmer/sdk` 0.19.1 (`packages/code-runtime/package.json`)。**`clock()` は実時間** (プログラムの開始からの経過時間) を返す。ネイティブの C のような CPU 時間ではなく、入力待ちや `sleep` の間も進む。`CLOCK_PROCESS_CPUTIME_ID` も実時間で、この環境で CPU 時間を測る手段は無い (`getrusage` / `times` は正しい値を返さない)。刻みは 1 ミリ秒程度。値はブラウザ上の WebAssembly (`-O0`。ランタイムの初期化は含まない) での経過時間なので、ネイティブ環境の計測とは比べられない (#714) |
 | C++ | Wasmer SDK | C と同じ Clang WASM。フラグは C とは別で、`-target wasm32-wasip1 -O2 -std=c++17 -fno-exceptions` (C の固定のフラグは付けない)。`<iostream>` (`std::cout` / `std::cin`)・`<string>`・`<vector>`・`<algorithm>` などの C++ 標準ライブラリが使える (コンパイラと同梱の libc++ はどちらも 22.1.6)。**例外 (`try` / `throw`) は使えない**: 書くと `cannot use 'throw' with exceptions disabled` のコンパイルエラーになる。同梱の libc++abi に例外の実体が無いため ([#573](https://github.com/shinyaoguri/typedcode/issues/573)) |
 | Python | Pyodide | CPython を WebAssembly にしたもの。jsdelivr から読み込む |
 | JavaScript | ネイティブ | ブラウザ eval + console キャプチャ |
@@ -116,7 +116,7 @@ StoredEvent → IndexedDB (イベント本体) + sessionStorage (タブ状態)
 UI をブロックせずにイベントを記録します。
 
 1. `record(event)` は即座に返る
-2. PoSW 計算は Web Worker で実行 (反復数は `POSW_ITERATIONS` 固定)
+2. ハッシュの計算は非同期に進む。PoSW を持つ形式では、その計算を Web Worker で実行する
 3. UI は処理中の件数を `queuedEventCount` で表示
 4. イベントは IndexedDB へ逐次保存
 

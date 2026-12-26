@@ -199,12 +199,14 @@ PoSW_i = iterate(SHA-256, h_{i-1} || event_i, POSW_ITERATIONS)
 h_i = SHA-256(h_{i-1} || JSON(event_i) || PoSW_i)
 ```
 
+上は legacy 1.2.0 の式。`typing-proof@1` と `typing-proof@2` の式は [system-spec §4.11・§4.12](../../docs/system-spec.md) にあり、`typing-proof@2` は PoSW を持たない。
+
 - 各イベントのハッシュは前イベントのハッシュを含み、改ざん不能な鎖を形成
 - JSON シリアライズはキー順序を決定的にし、再計算可能にする
 
 ### Proof of Sequential Work (PoSW)
 
-各イベントごとに前ハッシュ + nonce を起点に SHA-256 を反復計算 (`POSW_ITERATIONS` 回) し、Web Worker で実行する。反復は前ハッシュに依存する直列計算なので、イベントの一括偽造や日時の遡及付与が困難になる。
+legacy 1.2.0 と `typing-proof@1` では、各イベントごとに前ハッシュ + nonce を起点に SHA-256 を反復計算し、Web Worker で実行する。反復数は形式ごとに `POSW_ITERATIONS` (legacy 1.2.0) と `POSW_ITERATIONS_V1` (`typing-proof@1`) で決まる。作り直しの計算は短い時間で済み、偽造を防ぐ根拠にはならないため、`typing-proof@2` では外した ([ADR-0068](../../docs/adr/0068-threat-model-and-drop-posw.md))。
 
 定数の値、タイムアウト、nonce サイズなどの仕様は [docs/system-spec.md §4.4](../../docs/system-spec.md) を参照。
 
@@ -222,7 +224,7 @@ h_i = SHA-256(h_{i-1} || JSON(event_i) || PoSW_i)
 2. **シーケンス番号**が連続している (0, 1, 2, ...)
 3. **タイムスタンプ**が単調増加している
 4. **previousHash** が各イベントで計算値と一致する
-5. **PoSW** が各イベントで `POSW_ITERATIONS` 反復として有効である
+5. **PoSW** が各イベントで、その形式の反復数として有効である (PoSW を持つ形式だけ)
 6. **署名済みチェックポイント** (任意) のサーバ署名と連結ハッシュが一貫している
 
 ### ピュアタイピング判定
