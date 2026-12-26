@@ -3,9 +3,8 @@
  * フォルダ内の 2 つの ZIP のタブのパスが重なる (#974)。
  *
  * `sub.zip` の中の `inner/p_proof.json` と、`sub/inner.zip` の中の `p_proof.json` は、どちらもタブのパスが
- * `sub/inner/p_proof.json` になる。旧実装はサイドバーの ZIP 側のパスの表と、フォルダのスクショの読み直しの対象
- * (`zipScreenshotProofs`) をタブのパスだけで引いていたので、後から入った方が上書きし、スクショの読み直しが
- * 別の ZIP のタブを取り込み直す・一方の ZIP の削除が他方を読み直しの対象から外す、という取り違えが起きた。
+ * `sub/inner/p_proof.json` になる。旧実装はサイドバーの ZIP 側のパスの表をタブのパスだけで引いていたので、後から
+ * 入った方が上書きし、一方の ZIP の変更・削除が別の ZIP のタブを書き換える取り違えが起きた。
  *
  * タブはパスではなく中身で見分ける (どの ZIP から開いたかを引く手段に頼らない)。
  * 組み立ては `folderStack` (実物のコントローラ群)。フォルダは FSA のハンドルの fake (`FakeFolder`)。
@@ -64,7 +63,7 @@ function proofTabWith(s: Stack, content: string): VerifyTabState {
   return tabs[0]!;
 }
 
-/** `sub.zip` (同梱なし = フォルダのスクショ) と `sub/inner.zip` (同梱あり) が同じタブのパスを持つフォルダを開く */
+/** `sub.zip` (スクショの同梱なし) と `sub/inner.zip` (同梱あり) が同じタブのパスを持つフォルダを開く */
 async function openOverlapping() {
   const s = folderStack();
   const fake = new FakeFolder('submissions', {
@@ -96,33 +95,39 @@ afterEach(() => {
 });
 
 describe('two ZIPs in a watched folder whose tabs share a path (#974)', () => {
-  it("re-imports only the ZIP that uses the folder's screenshots, each tab with its own content", async () => {
+  it("keeps each tab with its own content and screenshots after the folder's screenshots change", async () => {
     const { s, fake, outer, inner } = await openOverlapping();
-    const innerBefore = enqueuedTimes(s, inner);
-    const outerBefore = enqueuedTimes(s, outer);
+    const before = [enqueuedTimes(s, outer), enqueuedTimes(s, inner)];
 
     fake.write('screenshots/manifest.json', `${EMPTY_MANIFEST}\n`);
     await s.sync();
 
-    expect(enqueuedTimes(s, outer)).toBe(outerBefore + 1);
-    expect(enqueuedTimes(s, inner)).toBe(innerBefore);
+    // ZIP はそれだけで 1 つの提出物なので、フォルダのスクショが変わっても取り込み直さない (#1399)
+    expect([enqueuedTimes(s, outer), enqueuedTimes(s, inner)]).toEqual(before);
     expect(s.tabManager.getTab(outer)?.proofData?.content).toBe('OUTER CONTENT');
+    expect(s.tabManager.getTab(outer)?.screenshots).toEqual([]);
     expect(s.tabManager.getTab(inner)?.proofData?.content).toBe('ok');
     expect(s.tabManager.getTab(inner)?.screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
   });
 
-  it("keeps the other ZIP's proof among the folder's screenshot re-reads after one ZIP is deleted", async () => {
+  it('keeps the tab of the other ZIP after one ZIP is deleted', async () => {
     const { s, fake, outer, inner } = await openOverlapping();
 
     fake.remove('sub/inner.zip');
     await s.sync();
+
     expect(s.tabManager.getTab(inner)).toBeFalsy();
-    const outerBefore = enqueuedTimes(s, outer);
-
-    fake.write('screenshots/manifest.json', `${EMPTY_MANIFEST}\n`);
-    await s.sync();
-
-    expect(enqueuedTimes(s, outer)).toBe(outerBefore + 1);
     expect(s.tabManager.getTab(outer)?.proofData?.content).toBe('OUTER CONTENT');
+  });
+
+  it('replaces only the tab of the ZIP that changes', async () => {
+    const { s, fake, outer, inner } = await openOverlapping();
+
+    fake.write('sub.zip', await zipBytes({ [`inner/${PROOF}`]: OUTER.replace('OUTER CONTENT', 'NEW CONTENT') }));
+    await s.sync();
+    await vi.waitFor(() => expect(proofTabWith(s, 'NEW CONTENT')).toBeDefined());
+
+    expect(s.tabManager.getTab(outer)).toBeFalsy();
+    expect(s.tabManager.getTab(inner)?.proofData?.content).toBe('ok');
   });
 });

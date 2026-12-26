@@ -255,9 +255,9 @@ describe('folder opened with File System Access (#1079)', () => {
       'b.zip': await zipBytes({ 'b.txt': 'b' }),
       'c.txt': 'c',
     });
-    // ZIP の中身の読み込み (一覧・チェーン側の画像ハッシュの後の 3 回目) だけ読めない
+    // ZIP の中身の読み込み (一覧の後の 2 回目) だけ読めない
     fake.beforeGetFile = (path, call) => {
-      if (path === 'b.zip' && call === 3) throw new DOMException('busy', 'NotReadableError');
+      if (path === 'b.zip' && call === 2) throw new DOMException('busy', 'NotReadableError');
     };
 
     await s.folder.openFolder(fake.handle());

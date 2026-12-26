@@ -30,7 +30,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | `#card-spec` | `data-spec` | 仕様の識別子 (shared `SpecId`。いまは `typing-proof@1` / `typing-proof@2`) | 結果パネルの「仕様と言語の履歴」カード (#934)。**新仕様の proof のときだけ出し、legacy では隠して属性も付けない** |
 | `#spec-language-history .language-history-item` | `data-sequence` / `data-language` | イベントの sequence (整数の 10 進文字列) / 言語 (shared が許す文字種) | 言語の切り替えの履歴の 1 件 (チェーンの順。verify-cli の `--result-json` の `languageHistory` と同じ値) |
 | `#spec-language-history` | `data-state` | `unavailable` (規則に合わず履歴を導けなかった) / `empty` (記録 0 件) | 通常 (履歴がある) は属性なし |
-| `#card-class-materials` | `data-state` | `not-compared` (原本を渡していない) / `compared` / `unavailable` (フォルダから開いたので一覧を読んでいない) | 結果パネルの「授業の教材の照合」カード (ADR-0715 / #1258)。授業・課題の proof でも、一覧のある提出物の proof でもなければ、隠して属性も付けない。検証の判定には効かない |
+| `#card-class-materials` | `data-state` | `not-compared` (原本を渡していない) / `compared` / `unavailable` (フォルダに直接ある proof なので一覧を読んでいない) | 結果パネルの「授業の教材の照合」カード (ADR-0715 / #1258)。授業・課題の proof でも、一覧のある提出物の proof でもなければ、隠して属性も付けない。検証の判定には効かない |
 | 〃 | `data-code` / `data-listing` | `match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified` と、`listed` / `not-listed` / `no-list` / `invalid-list` (shared `ClassAttachmentCheck` の `code` と `listing`) | 照合の結果。`data-state="compared"` のときだけ付く。verify-cli の `--result-json` の `classMaterials` と同じ値になる |
 | `#card-class-materials [data-difference]` | `data-difference` / `data-count` | `missing` / `extra` / `changed` と、その件数 | 原本と違う教材 (1 件以上のものだけ)。名前は文字として出し、属性に入れない |
 | `#class-materials-outputs` | `data-outputs` / `data-source` | `none` / `included` / `omitted` (上限を超えて ZIP に入れなかった) と、`same` / `other` (提出したソースとは別の版の実行のもの) / `not-checked` (shared `ClassAttachmentOutputsCheck`) | 一覧に載っている生成物。一覧にこの proof が無ければ要素ごと無い |

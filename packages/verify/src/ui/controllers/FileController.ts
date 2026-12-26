@@ -204,6 +204,23 @@ function unreadableProof(filename: string, code: 'invalid-json' | 'not-a-proof')
   };
 }
 
+/** ZIP の行 (この下に、ZIP の中のフォルダとファイルの行を並べる) */
+export interface ZipRow {
+  folderId: string;
+  /** フォルダの中の ZIP の行のパス (`a/sub.zip` なら `a/sub`)。中の行・タブのパスはこの下になる。ZIP をそのまま開いたら空 */
+  path: string;
+}
+
+/** 読めたフォルダの中の ZIP。`importInto` か `discard` を 1 回だけ呼ぶ (呼ばないと Worker が提出物を持ち続ける) */
+export interface OpenedZip {
+  /** 一覧に出せないときの理由 (壊れた ZIP・空の ZIP) */
+  error?: string;
+  /** ZIP の行の下に、ZIP をそのまま開いたときと同じ取り込みをする。await を挟まない */
+  importInto(row: ZipRow): void;
+  /** 使わずに手放す */
+  discard(): void;
+}
+
 /** proof の行の取り込み方 */
 interface ProofImport {
   /** フォルダ単位の照合の材料に登録するか。Worker が読んだ提出物は verifier の照合を使うので登録しない (#1264) */
@@ -223,6 +240,22 @@ interface ReportSource {
   tabId: string;
   path: string;
   text: string;
+}
+
+/** ZIP の読み込みの結果のうち、一覧に出すもの。出すものが無ければ、その理由 */
+type ZipListing =
+  | { ok: true; reading: SubmissionReading; files: SubmissionReadingFile[] }
+  | { ok: false; error: string };
+
+/** 証明が 1 件も無い ZIP も、表示するファイル (同梱ソースなど) があれば平文タブとして開ける */
+function listZip(reading: SubmissionReading): ZipListing {
+  if (reading.status === 'unreadable' && reading.code !== 'no-proof') {
+    return { ok: false, error: t('errors.zipLoadFailed', { message: reading.message }) };
+  }
+  // macOS が足す AppleDouble は平文として並べない (画像は名前で選ばれるので、中身では見ない。切り替え前と同じ)
+  const files = reading.files.filter((f) => isImageFile(basenameOf(f.path)) || !isAppleDoubleFile(f.path, f.bytes));
+  if (reading.status === 'unreadable' && files.length === 0) return { ok: false, error: t('errors.zipEmpty') };
+  return { ok: true, reading, files };
 }
 
 export interface FileControllerDependencies {
@@ -273,7 +306,7 @@ export class FileController {
    * フォルダごとの提出物照合の材料 (folderId -> 材料)。ファイルを足すたびに登録するだけで、
    * 照合 (`settleSubmission`) は全ファイルが揃ってから行う (途中で判定すると、まだ読んでいないソースが
    * 「欠落」に見える)。対応規則と比較は shared の `matchSubmissionSources` が持つ (verify-cli と同一実装)。
-   * 登録するのはフォルダ (FSA) から読んだファイルだけ。Worker が読んだ ZIP・JSON 単体は verifier の照合を付ける (#1264)
+   * 登録するのはフォルダ (FSA) に直接あるファイルだけ。Worker が読んだ ZIP・JSON 単体は verifier の照合を付ける (#1264)
    */
   private submissionFolders: Map<string, SubmissionFolder> = new Map();
 
@@ -446,26 +479,52 @@ export class FileController {
   }
 
   /**
-   * ZIP。ルートのフォルダの下に、提出物のファイルのフォルダ階層・proof の行 (ZIP の順)・表示するファイルの行 (ZIP の順) を作る。
-   * 証明が 1 件も無い ZIP も、表示するファイル (同梱ソースなど) は平文タブとして開ける
+   * フォルダ (FSA) の中の ZIP を読む (#1399)。ZIP をそのまま開いたときと同じ読み込みと取り込みで、違うのは行の置き場だけ。
+   * 読み取りの例外 (Worker の障害) は投げる
+   */
+  async openZip(bytes: Uint8Array): Promise<OpenedZip> {
+    const { id, reading } = await (this.deps.readSubmission ?? readInProcess)(bytes, 'zip');
+    const discard = (): void => {
+      if (id !== undefined) this.deps.verificationQueue.endSubmission(id);
+    };
+    const listing = listZip(reading);
+    if (!listing.ok) return { error: listing.error, importInto: discard, discard };
+    return {
+      importInto: (row) => {
+        try {
+          this.importZipListing(listing, row, id);
+        } finally {
+          discard();
+        }
+      },
+      discard,
+    };
+  }
+
+  /**
+   * ZIP。ルートのフォルダの下に、提出物のファイルのフォルダ階層・proof の行 (ZIP の順)・表示するファイルの行 (ZIP の順) を作る
    */
   private importZipReading(file: File, reading: SubmissionReading, submissionId: string | undefined): void {
-    if (reading.status === 'unreadable' && reading.code !== 'no-proof') {
-      this.deps.statusBar.setError(t('errors.zipLoadFailed', { message: reading.message }));
+    const listing = listZip(reading);
+    if (!listing.ok) {
+      this.deps.statusBar.setError(listing.error);
       return;
     }
-    // macOS が足す AppleDouble は平文として並べない (画像は名前で選ばれるので、中身では見ない。切り替え前と同じ)
-    const files = reading.files.filter((f) => isImageFile(basenameOf(f.path)) || !isAppleDoubleFile(f.path, f.bytes));
-    if (reading.status === 'unreadable' && files.length === 0) {
-      this.deps.statusBar.setError(t('errors.zipEmpty'));
-      return;
-    }
+    this.importZipListing(listing, { folderId: this.createFolderForZip(file.name), path: '' }, submissionId);
+  }
 
-    const { rootFolderId, folderMap } = this.createZipFolders(file.name, reading.paths);
+  /** 読めた ZIP の中身を、ZIP の行 (`row`) の下に登録する。フォルダの中の ZIP (#1399) もここを通る */
+  private importZipListing(
+    { reading, files }: Extract<ZipListing, { ok: true }>,
+    row: ZipRow,
+    submissionId: string | undefined
+  ): void {
+    const folderMap = this.createZipFolders(row, reading.paths);
     const folderOf = (path: string): string => {
       const parentPath = path.split('/').slice(0, -1).join('/');
-      return folderMap.get(parentPath) ?? rootFolderId;
+      return folderMap.get(parentPath) ?? row.folderId;
     };
+    const rowPathOf = (path: string): string => (row.path === '' ? path : `${row.path}/${path}`);
     const decoder = new TextDecoder('utf-8');
     const textOf = new Map(
       files.filter((f) => !isImageFile(basenameOf(f.path))).map((f) => [f.path, decoder.decode(f.bytes)])
@@ -494,7 +553,7 @@ export class FileController {
       const input: ImportInput = { filename, folderId: folderOf(path), screenshots, startTimestamp };
       // 授業の一覧 (#1258) は提出物で 1 つ。同じ配列を持つことが「同じ提出物の proof」の印になる
       if (readable) input.classSubmission = { path, attachments: readable.classAttachments };
-      const tabId = this.addProof(input, rawData, path, {
+      const tabId = this.addProof(input, rawData, rowPathOf(path), {
         register: false,
         ...(code === undefined ? {} : { reading: unreadableProof(filename, code) }),
         ...(index === undefined || submissionId === undefined ? {} : { submission: { id: submissionId, index } }),
@@ -509,11 +568,12 @@ export class FileController {
       const folderId = folderOf(shown.path);
       const filename = basenameOf(shown.path);
       if (isImageFile(filename)) {
-        this.addImageFile(this.imageFileOf(shown), folderId);
+        this.addImageFile({ ...this.imageFileOf(shown), relativePath: rowPathOf(shown.path) }, folderId);
         continue;
       }
       const text = textOf.get(shown.path)!;
-      const tabId = this.addPlaintextTab(this.plaintextFileOf(shown, text), folderId, false);
+      const fileData = { ...this.plaintextFileOf(shown, text), relativePath: rowPathOf(shown.path) };
+      const tabId = this.addPlaintextTab(fileData, folderId, false);
       if (isSubmissionSourceEntry(shown.path)) sources.push({ tabId, path: shown.path, text });
     }
 
@@ -524,13 +584,9 @@ export class FileController {
     }
   }
 
-  /** ZIP のルートのフォルダと、提出物のファイルの親のフォルダ階層 (パス -> フォルダ ID) を作る */
-  private createZipFolders(
-    zipFilename: string,
-    paths: readonly string[]
-  ): { rootFolderId: string; folderMap: Map<string, string> } {
-    const rootFolderId = this.createFolderForZip(zipFilename);
-    const folderMap = new Map<string, string>([['', rootFolderId]]);
+  /** 提出物のファイルの親のフォルダ階層の行を、ZIP の行の下に作る (ZIP の中のパス -> フォルダ ID)。親は ZIP の中のパスだけで引く (#836) */
+  private createZipFolders(row: ZipRow, paths: readonly string[]): Map<string, string> {
+    const folderMap = new Map<string, string>([['', row.folderId]]);
     const folderPaths = new Set<string>();
     for (const path of paths) {
       const parts = path.split('/');
@@ -538,31 +594,35 @@ export class FileController {
     }
     // フォルダパスをソート（親フォルダが先に処理されるように）
     for (const folderPath of [...folderPaths].sort((a, b) => a.localeCompare(b))) {
-      this.addZipFolder(folderMap, rootFolderId, folderPath);
+      this.addZipFolder(folderMap, row, folderPath);
     }
-    return { rootFolderId, folderMap };
+    return folderMap;
   }
 
-  /** ZIP の中のフォルダの行を 1 つ作る。screenshots フォルダは閉じ、深さ 1 までを開く */
-  private addZipFolder(folderMap: Map<string, string>, rootFolderId: string, folderPath: string): void {
+  /**
+   * ZIP の中のフォルダの行を 1 つ作る。screenshots フォルダは閉じる。ほかは、ZIP をそのまま開いたら深さ 1 まで、フォルダの中の
+   * ZIP なら開いたフォルダから数えて深さ 2 までを開く
+   */
+  private addZipFolder(folderMap: Map<string, string>, row: ZipRow, folderPath: string): void {
     const folderId = this.deps.generateId();
-    const parts = folderPath.split('/');
-    const folderName = parts[parts.length - 1];
-    const parentPath = parts.slice(0, -1).join('/');
-    const parentId = folderMap.get(parentPath) ?? rootFolderId;
-    const depth = parts.length;
+    const folderName = basenameOf(folderPath);
+    const parentPath = folderPath.split('/').slice(0, -1).join('/');
+    const nested = row.path !== '';
+    const path = nested ? `${row.path}/${folderPath}` : folderPath;
+    const depth = path.split('/').length;
 
     // screenshotsフォルダはデフォルトで閉じた状態
     const isScreenshotsFolder = folderName === 'screenshots' || folderPath.startsWith('screenshots/');
-    const expanded = isScreenshotsFolder ? false : depth <= 1;
+    const expanded = isScreenshotsFolder ? false : depth <= (nested ? 2 : 1);
 
     this.deps.sidebar.addHierarchicalFolder({
       id: folderId,
-      name: folderName ?? '',
-      path: folderPath,
-      parentId,
+      name: folderName,
+      path,
+      parentId: folderMap.get(parentPath) ?? row.folderId,
       expanded,
       depth,
+      ...(nested ? { sourceType: 'zip' as const } : {}),
     });
     folderMap.set(folderPath, folderId);
   }
@@ -574,7 +634,6 @@ export class FileController {
       type: 'image',
       language: 'image',
       rawData: '',
-      relativePath: shown.path,
       imageBlob: new Blob([shown.bytes as BlobPart]),
     };
   }
@@ -591,14 +650,13 @@ export class FileController {
       type: 'plaintext',
       language,
       rawData: text,
-      relativePath: shown.path,
       ...(isSubmissionSourceEntry(shown.path) ? { rawBytes: shown.bytes } : {}),
     };
   }
 
   /**
    * 提出物として読まないファイル (ZIP・JSON 以外。平文) を一覧・タブに登録する。ZIP と JSON 単体は `importReading` が
-   * 登録する (#1264)。フォルダ (FSA) の中の ZIP は FolderController が `ZipFileProcessor` で読む (#1281 まで)
+   * 登録する (#1264)
    */
   private importProcessed(result: FileProcessResult): void {
     for (const fileData of result.files) {
