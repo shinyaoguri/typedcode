@@ -154,9 +154,8 @@ function readErrorMessage(
       if (error.cause instanceof Error) return error.cause.message;
       if (error.code === 'max-total-bytes-exceeded') {
         const limit = limits?.maxTotalBytes ?? MAX_ZIP_TOTAL_UNCOMPRESSED;
-        return format === 'zip'
-          ? `ZIP extraction exceeds budget (${limit} bytes)`
-          : `Proof file size exceeds limit (${limit} bytes)`;
+        if (format === 'zip') return `ZIP extraction exceeds budget (${limit} bytes)`;
+        return `${format === 'files' ? 'Folder' : 'Proof file'} size exceeds limit (${limit} bytes)`;
       }
       return error.message;
   }
