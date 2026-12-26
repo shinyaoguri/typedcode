@@ -32,7 +32,7 @@ export const KNOWN_A11Y_VIOLATIONS: readonly KnownA11yViolation[] = [
   {
     rule: 'nested-interactive',
     target: '.editor-tab',
-    screens: ['author-workspace', 'author-checks', 'author-findings'],
+    screens: ['author-workspace', 'author-checks', 'author-findings', 'author-exam-settings', 'author-export'],
     issue: 1488,
   },
 ];

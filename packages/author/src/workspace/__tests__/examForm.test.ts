@@ -118,6 +118,52 @@ describe('applyExamFormOp', () => {
   });
 });
 
+// 入力の条件・実施のしかた・配布物の区分 (ADR-1445)
+describe('applyExamFormOp with conditions', () => {
+  it('changes only the given part of the input conditions', () => {
+    const text = apply(
+      TEXT,
+      { kind: 'set-input', input: { externalText: 'deny' } },
+      { kind: 'set-input', input: { assist: { completion: false, brackets: true, indent: true } } }
+    );
+    expect(definition(text).input).toEqual({
+      externalText: 'deny',
+      assist: { completion: false, brackets: true, indent: true },
+    });
+  });
+
+  it('returns to a definition without conditions when every condition is cleared', () => {
+    const text = apply(
+      TEXT,
+      { kind: 'set-input', input: { externalText: 'deny' } },
+      { kind: 'set-class-policy', classPolicy: 'classroom' },
+      { kind: 'set-variant', variant: 'B' },
+      { kind: 'set-input', input: { externalText: 'unspecified' } },
+      { kind: 'set-class-policy', classPolicy: null },
+      { kind: 'set-variant', variant: '' }
+    );
+    expect(definition(text)).toEqual(definition(TEXT));
+  });
+
+  it('rejects a variant with characters that cannot be used without producing a text', () => {
+    expect(applyExamFormOp(EXAM_PATH, TEXT, { kind: 'set-variant', variant: 'A/B' })).toEqual({
+      ok: false,
+      error: { kind: 'invalid-variant' },
+    });
+  });
+
+  it('keeps the conditions of the other kind when the kind changes', () => {
+    const text = apply(
+      TEXT,
+      { kind: 'set-input', input: { externalText: 'deny' } },
+      { kind: 'set-variant', variant: 'B' },
+      { kind: 'set-kind', examKind: 'class' }
+    );
+    const { kind, input, variant } = definition(text);
+    expect([kind, input?.externalText, variant]).toEqual(['class', 'deny', 'B']);
+  });
+});
+
 describe('examFormModel', () => {
   it('lists adopted problems in order and the readable unadopted ones as available', () => {
     const exam = definition(apply(TEXT, { kind: 'adopt', problemPath: '過去問/探索.problem.yaml' }));

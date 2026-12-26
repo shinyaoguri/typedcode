@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
 import {
   explorerItem,
   fakeVerificationCalls,
   openAuthorFolder,
+  openExportView,
   setFakeVerification,
   startVerifyFromExplorer,
   verifyPanel,
@@ -55,12 +56,8 @@ const SUM_PROBLEM: Record<string, string> = {
 /** 偽物の入口で回すとき: 期待の出力を教材の中身そのものにする (中身を返す偽物が一致を出す) */
 const ECHO_CASES = 'format: tc-cases/1\ncases:\n  - name: 教材を写す\n    stdin: ""\n    stdout: "10\\n20\\n30\\n"\n';
 
-const CLASS_EXAM = 'format: tc-exam/1\nexamId: week-5\nkind: class\nlanguages: [c]\nproblems: [sum.problem.yaml]\n';
-
-async function openExportPanel(page: Page): Promise<void> {
-  if (await page.locator('#author-settings-panel').isHidden()) await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-settings-panel')).toBeVisible();
-}
+const CLASS_EXAM =
+  'format: tc-exam/2\nexamId: week-5\nkind: class\nlanguages: [c]\nproblems: [sum.problem.yaml]\nclassPolicy: classroom\n';
 
 test('/author: 教材を読む解答例は、一括検証で教材を受け取って合格になる', async ({ page }) => {
   await openAuthorFolder(page, FOLDER, { ...SUM_PROBLEM, 'sum.cases.yaml': ECHO_CASES });
@@ -91,9 +88,8 @@ test('/author: 教材のある授業を書き出すと tcclass/2 に教材が入
   page,
 }) => {
   await openAuthorFolder(page, FOLDER, { ...SUM_PROBLEM, '授業.exam.yaml': CLASS_EXAM });
-  await openExportPanel(page);
+  await openExportView(page);
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
-  await page.locator('input[name="author-class-policy"][value="classroom"]').check();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
   expect(download.suggestedFilename()).toBe('week-5.tcclass');
   const packagePath = test.info().outputPath('week-5.tcclass');
@@ -152,7 +148,7 @@ test('/author: 教材のある問題を採用した試験は書き出さず、�
   page.on('download', () => {
     downloads += 1;
   });
-  await openExportPanel(page);
+  await openExportView(page);
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
   await page.locator('#author-build-btn').click();
 

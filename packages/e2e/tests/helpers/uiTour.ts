@@ -7,11 +7,16 @@ import {
   CHECK_RESULTS,
   checkedCase,
   checksView,
+  examField,
+  exportReasons,
   findings,
   openAuthorFolder,
   openChecksView,
+  openExamSettings,
+  openExportView,
   openFromExplorer as openAuthorFile,
   setFakeVerification,
+  tab,
   verifyPanel,
 } from './author.js';
 import { closeClosedTabs, openClosedTabsUntilListed } from './closedTabs.js';
@@ -79,7 +84,9 @@ export type ScreenId =
   | 'verify-screenshot'
   | 'author-workspace'
   | 'author-checks'
-  | 'author-findings';
+  | 'author-findings'
+  | 'author-exam-settings'
+  | 'author-export';
 
 export type TourFlow = 'casual' | 'class' | 'assignment' | 'exam' | 'verify' | 'verify-dialogs' | 'author';
 
@@ -119,7 +126,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
     'verify-submissions',
   ],
   'verify-dialogs': ['verify-about', 'verify-screens', 'verify-screenshot'],
-  author: ['author-workspace', 'author-checks', 'author-findings'],
+  author: ['author-workspace', 'author-checks', 'author-findings', 'author-exam-settings', 'author-export'],
 };
 
 export type ScreenVisitor = (screen: ScreenId) => Promise<void>;
@@ -347,7 +354,13 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
         const light = matchMedia('(prefers-color-scheme: light)').matches;
         localStorage.setItem('typedcode-theme', light ? 'light' : 'dark');
       });
-      await openAuthorFolder(page, 'ui-tour', CHECK_PROBLEMS);
+      await openAuthorFolder(page, 'ui-tour', {
+        ...CHECK_PROBLEMS,
+        'midterm.exam.yaml':
+          'format: tc-exam/2\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems: [max.problem.yaml, twice.problem.yaml]\ninput:\n  externalText: deny\n  assist: { completion: false }\nvariant: A\n',
+        'week-7.exam.yaml':
+          'format: tc-exam/1\nexamId: week-7\nkind: class\nlanguages: [c]\nproblems: [twice.problem.yaml]\n',
+      });
       await setFakeVerification(page, CHECK_RESULTS);
       // 1 行のファイルを開く。2 桁の行番号の色 (Monaco の vs-dark の #858585) は、暗い地でわずかに 4.5:1 に届かず、editor と共通の
       // テーマ (app-ui の monacoThemes.ts) の話なので、ここでは測らない
@@ -365,6 +378,17 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await page.locator('#author-bottom [data-action="bottom-issues"]').click();
       await expect(findings(page)).toHaveCount(1);
       await at('author-findings');
+
+      // 欄がすべて出ている試験の設定。タブを 1 つにして、既知の違反 (a11yBaseline.ts のファイルのタブ) の数を増やさない
+      await tab(page, 'sum.c').locator('.tab-close-btn').click();
+      await openExamSettings(page, 'midterm.exam.yaml');
+      await at('author-exam-settings');
+
+      // 書き出せない理由と、署名鍵・監督コードの欄が出ている配布のビュー
+      await examField(page, 'exam-id').fill('midterm-2');
+      await openExportView(page);
+      await expect(exportReasons(page)).toHaveCount(1);
+      await at('author-export');
       return;
     }
   }

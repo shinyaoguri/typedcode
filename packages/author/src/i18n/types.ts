@@ -50,13 +50,26 @@ export interface TranslationKeys {
     statusbar: { app: string; noExamId: string; problems: string };
     /** 文書の表示の切り替え (#796 / #797) */
     views: { edit: string; preview: string; form: string; text: string; studentPreview: string };
-    /** 試験定義のフォーム (#797) */
+    /** 試験の設定 (試験定義のフォーム。#797 / ADR-1445) */
     exam: {
+      settings: string;
+      openExport: string;
+      toc: string;
+      sections: {
+        basic: string;
+        problems: string;
+        policy: string;
+        input: string;
+        variant: string;
+      };
       examId: string;
+      examIdHint: string;
       kind: string;
+      kindHint: string;
       kindExam: string;
       kindClass: string;
       languages: string;
+      languagesHint: string;
       adopted: string;
       available: string;
       noAdopted: string;
@@ -69,6 +82,29 @@ export interface TranslationKeys {
       invalid: string;
       duplicate: string;
       dragHint: string;
+      policy: string;
+      policyHint: string;
+      policyUnset: string;
+      policyClassroom: string;
+      policyClassroomHint: string;
+      policyTakeHome: string;
+      policyTakeHomeHint: string;
+      externalText: string;
+      externalTextHint: string;
+      externalTextUnspecified: string;
+      externalTextAllow: string;
+      externalTextDeny: string;
+      assist: string;
+      assistHint: string;
+      assistUnspecified: string;
+      assistSpecified: string;
+      assists: { completion: string; brackets: string; indent: string };
+      noteAccommodation: string;
+      noteAccommodationClass: string;
+      noteSebSeparate: string;
+      variant: string;
+      variantHint: string;
+      variantInvalid: string;
       invalidDefinition: string;
       openText: string;
       fieldInvalid: string;
@@ -114,46 +150,20 @@ export interface TranslationKeys {
       empty: string;
       issuesHeading: string;
     };
-    /** 書き出しのパネル (#797) */
+    /** 配布のビュー (#797 / ADR-1445) */
     export: {
       heading: string;
-      target: string;
-      noExam: string;
       createExam: string;
-      examId: string;
-      kind: string;
-      languages: string;
-      problems: string;
+      openSettings: string;
       kindExam: string;
       kindClass: string;
-      invalidTarget: string;
-      classHint: string;
-      policy: string;
-      policyClassroom: string;
-      policyClassroomHint: string;
-      policyTakeHome: string;
-      policyTakeHomeHint: string;
-      inputHeading: string;
-      externalText: string;
-      externalTextUnspecified: string;
-      externalTextAllow: string;
-      externalTextDeny: string;
-      assist: string;
-      assistUnspecified: string;
-      assistSpecified: string;
-      assistHint: string;
-      assistCompletion: string;
-      assistBrackets: string;
-      assistIndent: string;
-      noteAccommodation: string;
-      noteAccommodationClass: string;
-      noteSebSeparate: string;
-      variant: string;
-      variantHint: string;
+      problems: string;
+      blocked: string;
+      reasons: string;
+      reasonDirty: string;
       buttonExam: string;
       buttonClass: string;
       working: string;
-      errorNoTarget: string;
       errorUnknownExam: string;
       errorNoKey: string;
       errorNoPolicy: string;

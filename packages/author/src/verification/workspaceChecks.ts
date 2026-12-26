@@ -12,9 +12,8 @@
  * フォルダのファイルは `CurrentContents` が 1 度だけ読む。試験定義ごとの変換は、打鍵のたびには回さず間を置く。
  */
 
-import type { AuthorWorkspace, IndexedProblem } from '../workspace/authorWorkspace.js';
+import { type AuthorWorkspace, type IndexedProblem, problemName } from '../workspace/authorWorkspace.js';
 import { buildExamBundleProblems } from '../workspace/examBundle.js';
-import { workspaceBasename } from '../workspace/paths.js';
 import { casesPathOf, type VerificationBlockReason, verificationBlocker } from './collectTargets.js';
 import { type ContentsWorkspace, CurrentContents } from './currentContents.js';
 import { examFindings, type Finding, problemFindings, uniqueFindings } from './problemFindings.js';
@@ -97,12 +96,6 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.byteLength === b.byteLength && a.every((byte, index) => byte === b[index]);
 }
 
-function nameOf(problem: IndexedProblem): string {
-  return problem.status === 'ok'
-    ? (problem.definition.title ?? problem.definition.id)
-    : workspaceBasename(problem.path);
-}
-
 function sameCheck(a: ProblemCheck, b: ProblemCheck): boolean {
   return (
     a.path === b.path &&
@@ -181,6 +174,14 @@ export class WorkspaceChecks implements CheckRecorder {
     return this.current.findings;
   }
 
+  /**
+   * 試験定義 1 つの、採用した問題を配布できない理由 (`buildExamBundleProblems` の結果。定義は保存済み、ほかの
+   * ファイルは未保存を含む今の内容で見る)。問題ごとの指摘と重なるものも含む。読めない試験定義では空
+   */
+  examFindings(examPath: string): readonly Finding[] {
+    return this.examIssues.filter(({ source }) => source === examPath);
+  }
+
   get summary(): CheckSummary {
     const settled = this.checks.filter(({ state }) => state === 'match' || state === 'mismatch');
     const cells = (matches: (status: CellStatus) => boolean): number =>
@@ -241,7 +242,8 @@ export class WorkspaceChecks implements CheckRecorder {
     this.update();
   }
 
-  private update(): void {
+  /** `examsChanged` = 試験定義ごとの理由が変わった (問題ごとの指摘と重なると、`findings` には現れない) */
+  private update(examsChanged = false): void {
     if (this.disposed) return;
     const checks = this.workspace.index.problems.map((problem) => this.compute(problem));
     const findings = uniqueFindings([
@@ -251,6 +253,7 @@ export class WorkspaceChecks implements CheckRecorder {
     ]);
     const before = this.current;
     if (
+      !examsChanged &&
       checks.length === before.checks.length &&
       checks.every((check, index) => sameCheck(check, before.checks[index]!)) &&
       JSON.stringify(findings) === JSON.stringify(before.findings)
@@ -282,7 +285,7 @@ export class WorkspaceChecks implements CheckRecorder {
     const running = this.running.get(path);
     const record = this.records.get(path);
     const stale = record !== undefined && !this.isCurrent(record.contents);
-    const base = { path, name: nameOf(problem), findings };
+    const base = { path, name: problemName(problem), findings };
     if (running) return { ...base, state: 'running', reason: null, table: running, stale: false };
     const table = record?.table ?? null;
     if (blocker) return { ...base, state: 'blocked', reason: blocker, table, stale: stale && table !== null };
@@ -339,7 +342,8 @@ export class WorkspaceChecks implements CheckRecorder {
     }
     // 後から始まった判定があれば、古い結果で上書きしない
     if (generation !== this.examGeneration || this.disposed) return;
+    const changed = JSON.stringify(issues) !== JSON.stringify(this.examIssues);
     this.examIssues = issues;
-    this.update();
+    this.update(changed);
   }
 }

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { EditorApp, readAllProofEvents } from './helpers/app.js';
-import { openAuthorFolder } from './helpers/author.js';
+import { examField, openAuthorFolder, openExamSettings, openExportView, saveAllDocuments } from './helpers/author.js';
 import { ClipboardEditor } from './helpers/clipboardEditor.js';
 import {
   CLASS_POLICIES,
@@ -100,15 +100,17 @@ test('/author で切った補助が、課題を開いた画面に出て、読み
     '授業.exam.yaml':
       'format: tc-exam/1\nexamId: week-7\nkind: class\nlanguages: [c, python]\nproblems: [max.problem.yaml]\n',
   });
-  await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
+  await openExamSettings(page, '授業.exam.yaml');
   // 授業で決められるのは補助だけ。既定は何も切らない
-  await expect(page.locator('input[name="author-assist"][value="unspecified"]')).toBeChecked();
-  await expect(page.locator('input[name="author-external-text"]').first()).toBeHidden();
-  await expect(page.locator('#author-variant')).toBeHidden();
-  await page.locator('input[name="author-class-policy"][value="take-home"]').check();
+  await expect(examField(page, 'assist')).toHaveValue('unspecified');
+  await expect(examField(page, 'external-text')).toBeHidden();
+  await expect(examField(page, 'variant')).toBeHidden();
+  await examField(page, 'class-policy').selectOption('take-home');
 
   const exportPackage = async (name: string) => {
+    await saveAllDocuments(page);
+    await openExportView(page);
+    await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
     const path = test.info().outputPath(name);
     await download.saveAs(path);
@@ -117,7 +119,7 @@ test('/author で切った補助が、課題を開いた画面に出て、読み
   const unspecified = await exportPackage('unspecified.tcclass');
   expect([unspecified.json.schema, 'assist' in unspecified.json]).toEqual(['tcclass/1', false]);
 
-  await page.locator('input[name="author-assist"][value="specified"]').check();
+  await examField(page, 'assist').selectOption('specified');
   await page.locator('[data-assist="completion"]').uncheck();
   await page.locator('[data-assist="indent"]').uncheck();
   await expect(page.locator('[data-note="accommodation-class"]')).toBeVisible();

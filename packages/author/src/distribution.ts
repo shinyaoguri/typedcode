@@ -2,11 +2,12 @@
  * 試験定義の変換結果から配布物 (`.tcexam` / `.tcclass`) の 1 ファイルを作る (#797 / ADR-0051)。DOM に触れない。
  *
  * 種類 (`kind`) で生成器を選ぶだけで、生成器 (`createExamBundlePackage` / `buildClassPackage`) は変えない。
- * - `exam`: 署名鍵と監督コードで封印・署名した `.tcexam`。鍵と監督コードは呼び出し側 (書き出しのパネルの入力欄) から
+ * - `exam`: 署名鍵と監督コードで封印・署名した `.tcexam`。鍵と監督コードは呼び出し側 (配布のビューの入力欄) から
  *   受け取り、ここでもどこにも保存しない (ADR-0051 D7)。どの形式で書くかは `format` が決める (`CREATE_EXAM_PACKAGE`。
  *   省略は legacy。新仕様 = `exam-package@2` (#1144) は公開鍵を同梱しない)
- * - `class`: 封印も署名もしない `.tcclass` (examId を classId に使う)。方針 (#645) は書き出しのパネルで選んだプリセット
+ * - `class`: 封印も署名もしない `.tcclass` (examId を classId に使う)。方針 (#645) は試験定義で選んだプリセット
  *   (「教室で実施」/「持ち帰り」) を `CLASS_POLICY_PRESETS` の値で書く。選んでいなければ書き出さない (黙って既定を当てない)。
+ *   入力の条件・実施のしかた・区分は、試験定義に書かれたものを `exportConditions` が読む (ADR-1445)
  *   教材 (#1256) があれば `tcclass/2`、無ければ今までどおりの `tcclass/1`
  * - 教材は `exam` には入れない: 渡されたら書き出さずに throw する (黙って落とした `.tcexam` を作らない。画面は先に
  *   `materials-in-exam` で止める)
@@ -36,6 +37,7 @@ import {
   createExamBundlePackageV2,
   importAuthoritySigner,
 } from './examPackageAuthoring.js';
+import { parseVariant, toClassAssist, toPackageInput, UNSPECIFIED_INPUT } from './inputConditions.js';
 import type { ExamDefinition } from './workspace/definitions.js';
 
 /**
@@ -54,11 +56,45 @@ export interface ExamSecrets {
   readonly proctorToken: string;
 }
 
-/** 試験の配布物の、書き出しのパネルで選ぶ条件 (#1321) */
+/** 試験の配布物の条件 (#1321) */
 export interface ExamConditions {
   readonly input: typingProofV2.ExamPackageInputV2 | null;
   /** 同じ examId で配布物を分けるときの名前。分けないなら null */
   readonly variant: string | null;
+}
+
+/** `createDistribution` に渡す、試験定義から決まる分 */
+export interface ExportConditions {
+  /** 授業の実施のしかた (#645) */
+  readonly classPolicy?: ClassPolicyPreset;
+  /** 入力の補助の指定 (#1315)。授業の配布物にだけ入れる (試験は `conditions` で渡す) */
+  readonly classAssist?: TypingAssistSetting;
+  /** 入力条件と `variant` (#1321)。`exam-package@2` の試験にだけ入れる */
+  readonly conditions?: ExamConditions;
+}
+
+/** 試験定義の条件のせいで書き出せない理由。`no-policy` = 授業の実施のしかたを選んでいない、`invalid-variant` = 使えない区分 */
+export type ConditionProblem = 'no-policy' | 'invalid-variant';
+
+/**
+ * 試験定義に書かれた条件 (ADR-1445) を、種類と形式に合わせて `createDistribution` の引数にする。種類に合わない条件
+ * (授業の貼り付けの条件・区分、試験の実施のしかた) と、条件を持てない形式 (legacy) の試験の条件は使わない
+ */
+export function exportConditions(
+  { kind, input = UNSPECIFIED_INPUT, classPolicy, variant = '' }: ExamDefinition,
+  format: ExamPackageFormat
+):
+  | { readonly ok: true; readonly options: ExportConditions }
+  | { readonly ok: false; readonly reason: ConditionProblem } {
+  if (kind === 'class') {
+    if (!classPolicy) return { ok: false, reason: 'no-policy' };
+    const classAssist = toClassAssist(input);
+    return { ok: true, options: { classPolicy, ...(classAssist ? { classAssist } : {}) } };
+  }
+  if (!CAN_SET_INPUT_CONDITIONS[format]) return { ok: true, options: {} };
+  const parsed = parseVariant(variant);
+  if (!parsed.ok) return { ok: false, reason: 'invalid-variant' };
+  return { ok: true, options: { conditions: { input: toPackageInput(input), variant: parsed.variant } } };
 }
 
 type CreatedPackage = CreatedExamPackage | CreatedExamPackageV2;
@@ -87,15 +123,10 @@ export type Distribution =
 export async function createDistribution(
   exam: ExamDefinition,
   problems: ExamBundleProblem[],
-  options: {
+  options: ExportConditions & {
     secrets?: ExamSecrets;
-    classPolicy?: ClassPolicyPreset;
-    /** 入力の補助の指定 (#1315)。授業の配布物にだけ入れる (試験は `conditions` で渡す) */
-    classAssist?: TypingAssistSetting;
     now: Date;
     format?: ExamPackageFormat;
-    /** 入力条件と `variant` (#1321)。`exam-package@2` の試験にだけ入れる */
-    conditions?: ExamConditions;
     /** 教材 (#1256)。授業の配布物にだけ入れる */
     materials?: readonly ClassMaterialInput[];
   }

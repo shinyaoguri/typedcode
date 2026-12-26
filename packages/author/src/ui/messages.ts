@@ -49,38 +49,51 @@ export function describeOpError(error: WorkspaceOpError): string {
   }
 }
 
-/** 書き出しを止めた理由 1 件を文にする。問題のパスが無い (試験定義そのものの) 理由は `-` を前に置く */
-export function describeWorkspaceIssue(issue: WorkspaceIssue): string {
+/**
+ * 書き出しを止めた理由 1 件を文にする。問題のパスが無い (試験定義そのものの) 理由は `-` を前に置く。`nameOf` は問題定義の
+ * パスから、画面に出す問題の名前を引く (省略はパスのまま)
+ */
+export function describeWorkspaceIssue(
+  issue: WorkspaceIssue,
+  nameOf: (path: string) => string = (path) => path
+): string {
+  const named = (path: string | null): string => (path === null ? '-' : nameOf(path));
   switch (issue.kind) {
     case 'missing-file':
-      return t('author.issues.missingFile', { problem: issue.problem ?? '-', path: issue.path });
+      return t('author.issues.missingFile', { problem: named(issue.problem), path: issue.path });
     case 'invalid-reference':
       return t('author.issues.invalidReference', {
-        problem: issue.problem ?? issue.source,
+        problem: named(issue.problem ?? issue.source),
         reference: issue.reference,
         reason: issue.reason,
       });
     case 'invalid-definition':
       return t('author.issues.invalidDefinition', {
-        problem: issue.problem ?? '-',
+        problem: named(issue.problem),
         path: issue.path,
         detail: issue.issues
           .map((detail) => ('key' in detail && detail.key ? `${detail.kind}: ${detail.key}` : detail.kind))
           .join(', '),
       });
     case 'unreadable-file':
-      return t('author.issues.unreadableFile', { problem: issue.problem ?? '-', path: issue.path });
+      return t('author.issues.unreadableFile', { problem: named(issue.problem), path: issue.path });
     case 'duplicate-problem-id':
-      return t('author.issues.duplicateId', { id: issue.id, problems: issue.problems.join(', ') });
+      return t('author.issues.duplicateId', { id: issue.id, problems: issue.problems.map(nameOf).join(', ') });
     case 'duplicate-filename':
-      return t('author.issues.duplicateFilename', { filename: issue.filename, problems: issue.problems.join(', ') });
+      return t('author.issues.duplicateFilename', {
+        filename: issue.filename,
+        problems: issue.problems.map(nameOf).join(', '),
+      });
     case 'materials-in-exam':
-      return t('author.issues.materialsInExam', { problem: issue.problem, references: issue.references.join(', ') });
+      return t('author.issues.materialsInExam', {
+        problem: named(issue.problem),
+        references: issue.references.join(', '),
+      });
     case 'materials-language':
-      return t('author.issues.materialsLanguage', { problem: issue.problem, language: issue.language || '-' });
+      return t('author.issues.materialsLanguage', { problem: named(issue.problem), language: issue.language || '-' });
     case 'invalid-material':
       return t('author.issues.invalidMaterial', {
-        problem: issue.problem,
+        problem: named(issue.problem),
         detail: describeMaterialRule(issue.reason, issue.path),
       });
   }

@@ -22,7 +22,7 @@
 
 ## 重要な不変条件
 
-1. **署名鍵・監督コードを教材フォルダ・IndexedDB・localStorage に書かない** (ADR-0051 D7)。書き出しのパネルの入力欄にだけ置く
+1. **署名鍵・監督コードを教材フォルダ・IndexedDB・localStorage に書かない** (ADR-0051 D7)。配布のビューの入力欄 (`ui/ExportSecrets.ts`) にだけ置く
 2. **IndexedDB の DB 名 (`typedcode-author-workspace`) と localStorage のキー (表示言語・テーマ) を変えない**。#858 で author は自分の origin に移ったが、分割より前の正式版の patch (`release/A.B`) は今も editor の origin に author を重ねて配る (ADR-0052 §2)。editor の「このモードをリセット」はセッション DB (`typedcode-session*`) だけを消し、作問画面の記憶を消さない。この約束は author 側 (`folderAccess.test.ts`) と editor 側 (`StorageClearHelper.test.ts`) の両方のテストが見張る
 3. **dev フック `__tcTestAuthorWorkspace` は `main.ts` の `import.meta.env.DEV` ガードの中だけで読み込む**: 本番ビルドに残さない (`production-build.spec.ts` が見る)
 4. **翻訳は editor から写した author の分だけを `i18n/` に持つ**: キーを足したら `translations/{ja,en}.ts` と `types.ts` を同時に直す。ja / en のキーの一致と、コードが読むキーの存在は `i18n/__tests__/translationKeys.test.ts` が見張る
@@ -41,6 +41,7 @@ E2E (`packages/e2e`) は `/author` の状態を、翻訳テキストや CSS ク�
 - 教材フォルダの定義ファイルは `workspace/definitions.ts` を通して書く (#794 / ADR-0051)
 - 作問画面の状態は `AuthorWorkspace` に置き、開いている文書のファイルを裏で読み直さない (#796 / ADR-0051)
 - ファイルの種類ごとの表示は `ui/documentViews.ts` に登録する (#797)
+- 試験の条件は試験定義のファイルが持ち、書き出せない理由は書き出しと同じ判定から作る (#1445 / ADR-1445)
 - 問題のコピーは保存済みの内容から作り、コピー先を覚えない (#800 / ADR-0051)
 - ケースファイルのフォームは、利用者が触った欄だけを文書に書く (#798)
 - 本番は自分の Pages プロジェクト・自分の origin で配り、配信ヘッダは `config/deliveryHeaders.ts` から作る (#858)

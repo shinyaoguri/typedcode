@@ -403,7 +403,7 @@ interface SignedCheckpointEnvelope {
   - 練習 (`/`)・`/class`・`/assignment`・別の作業スペースで読み込むと、移動先の名前空間の sessionStorage (`typedcode-pending-class-package<名前空間>`) へ配布物を書き、記録の計算を待ち、いまの作業を保存してからページごと移る。どれかに失敗すると移らない
   - 同じ classId・同じ方針の改訂版は同じ作業スペースで開く。既にあるファイル名のタブは作り直さず (コード・記録・初期コードはそのまま)、問題文と入出力例だけを差し替え、無いファイル名だけタブを足す
   - URL が壊れている (区切りの数・方針の名前・復号できない ID) ときはエディタを起動しない。URL で往復できない classId (`.`・`..`・対にならないサロゲート) の `.tcclass` は開けない
-- **オーサリング**: `/author` は同じ問題から封印 (`.tcexam`) と未封印 (`.tcclass`) の両方を出せる (`buildClassPackage`、examId を classId に流用)。`.tcclass` は書き出しのパネルで「教室で実施」(= `/class` の能力値: 3 つとも `true`) か「持ち帰り」(= `/assignment` の能力値: 3 つとも `false`) を選んで方針を書く。選ばないと書き出さない (既定は当てない)。
+- **オーサリング**: `/author` は同じ問題から封印 (`.tcexam`) と未封印 (`.tcclass`) の両方を出せる (`buildClassPackage`、examId を classId に流用)。`.tcclass` は、試験の設定で「教室で実施」(= `/class` の能力値: 3 つとも `true`) か「持ち帰り」(= `/assignment` の能力値: 3 つとも `false`) を選んで方針を書く (試験定義の `classPolicy`。§4.10)。選ばないと書き出さない (既定は当てない)。
 - **保証**: class proof の保証は低い (formative)。AI 写経は防げない (ADR-0011 の割り切り)。「上に偽れない (試験の保証は暗号束縛由来)・取り違えは Moodle が拾う」ので署名/封印は不要。
 
 #### 4.8.1. 教材ファイル入りの配布物 `tcclass/2` (ADR-0715)
@@ -525,20 +525,30 @@ cases:
 **試験定義** (`*.exam.yaml`):
 
 ```yaml
-format: tc-exam/1
+format: tc-exam/2
 examId: midterm-2026   # .tcexam の examId / .tcclass の classId
 kind: exam             # exam (.tcexam) / class (.tcclass)
 languages: [c]         # 許可言語
 problems:              # 採用する問題を出題順に並べる
   - 最大値.problem.yaml
   - 過去問/探索.problem.yaml
+# ここから下は任意。キーが無い = 指定しない
+input:
+  externalText: deny                                      # allow / deny。試験だけ
+  assist: { completion: false, brackets: true, indent: true }  # false = 切る。試験と授業
+classPolicy: take-home                                    # classroom / take-home。授業だけ
+variant: B                                                # 配布物の区分。試験だけ
 ```
 
-署名鍵・監督コードは試験定義にも教材フォルダのどこにも書かない。鍵は書き出しのときに入力し、監督コードは書き出し後の控え (`proctorMemo`) で残す。
+- **条件のキー** (#1445、[ADR-1445](adr/1445-exam-conditions-in-the-definition-file.md)): `input` は `exam-package@2` の `input` と `tcclass/3` の `assist`、`variant` は `exam-package@2` の `variant`、`classPolicy` は `.tcclass` の `policy` になる。`assist` の中で省いた項目は `true` (使える)。`input: {}` は指定なしと同じ。`input` と `assist` の中の知らないキー・知らない値・型の違う値は誤りとして開かない
+- **種類に合わないキー** (授業の `externalText`・`variant`、試験の `classPolicy`) は誤りにせず、ファイルに残したまま、書き出しには使わない。条件を持てない形式 (legacy の `.tcexam`) の試験でも使わない
+- **`variant` の使える文字**は配布物と同じ (英数字と `-` `_` の 32 文字まで。正本は `packages/author/src/inputConditions.ts` の `parseVariant`)。使えない値を書いたファイルも読めるが、書き出しは止める。授業で `classPolicy` が無いときも書き出さない (既定は当てない)
+- **版**: `tc-exam/1` と `tc-exam/2` を同じ規則で読む (`/1` に条件のキーを手で書いても読む)。アプリは、条件のキーが 1 つでもある結果を書き戻すときだけ `format` を `tc-exam/2` にし、`/1` へは戻さない。条件の無い `/1` のファイルは `/1` のまま。条件を知らない前の版の作問画面は `/2` を開かないので、条件を黙って落とした配布物を作らない
+- 署名鍵・監督コードは試験定義にも教材フォルダのどこにも書かない。鍵は書き出しのときに入力し、監督コードは書き出し後の控え (`proctorMemo`) で残す
 
 **共通の規則**:
 
-- `format` が知らない値 (新しい版) のファイルは開かず、上書き保存もしない。アプリが書き戻すときは変えたキーだけを更新し、コメントと未知のキーを残す
+- `format` が知らない値 (新しい版) のファイルは開かず、上書き保存もしない。アプリが書き戻すときは変えたキーだけを更新し、コメントと未知のキーを残す (最上位の未知のキーのこと。試験定義の `input` の中の未知のキーは、上のとおり誤り)
 - 参照パスは、それを書いた定義ファイルからの相対パスで、区切りは `/`。絶対パスと、開いたフォルダの外に出るパス (`..` で出る) は拒否する
 - 保存の前に、読み込んだときの `lastModified` と今の値を比べ、変わっていれば上書きせずに知らせる
 - 開いたフォルダのハンドルは、セッション DB とは別の IndexedDB に保存し、再訪時に権限を確かめて開き直す
@@ -787,7 +797,7 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
 - ファイル・封印する平文・`problemContentHash` は §4.11
 - **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: 読み手は、違う版のファイル (`exam-package@1` を含む) を `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb: null` で書き出し、`input` と `variant` は書き出しのパネルで選んだとおりに入れる (#1321。既定は `input: null`・`variant: null`)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb: null` で書き出し、`input` と `variant` は試験定義に書かれたとおりに入れる (#1321・§4.10。キーが無ければ `input: null`・`variant: null`)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す

@@ -17,7 +17,18 @@ import { effectiveHeaders, parseCsp, parseHeadersFile } from '../../editor/src/c
 import { renderPagesRedirects } from '../../../scripts/pages-redirects.mjs';
 import { E2E_BUILD_AUTHOR_ORIGIN, E2E_BUILD_VERIFY_ORIGIN, E2E_PORTS, E2E_PREVIEW_PORTS } from '../ports.js';
 import { EditorApp, installTermsAccepted, listProofEntries, readProofJson } from './helpers/app.js';
-import { authorRoot, createOpfsFolder, editorGroup, openFromExplorer, waitForOpenFolder } from './helpers/author.js';
+import {
+  authorRoot,
+  createOpfsFolder,
+  editorGroup,
+  examField,
+  exportEntry,
+  openExamSettings,
+  openExportView,
+  openFromExplorer,
+  saveAllDocuments,
+  waitForOpenFolder,
+} from './helpers/author.js';
 import { C_COURSE_PROGRAMS, expectCourseProgram, openCourseEditor } from './helpers/cCoursePrograms.js';
 import { enlargeTerminal, runAndWait, terminalText } from './helpers/cExecution.js';
 import { CLANG_WORKER_PATH, findDeliveredAsset } from './helpers/deliveredAssets.js';
@@ -1314,11 +1325,13 @@ test('production build: 別の origin の author で教材フォルダを開い�
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
   await expect(terminal.locator('.xterm-rows')).toContainText('starter-42');
 
-  // 「持ち帰り」の授業の配布物を書き出す
-  if (await page.locator('#author-settings-panel').isHidden()) await page.locator('#author-settings-toggle').click();
-  await expect(page.locator('#author-export-target')).toHaveValue('授業.exam.yaml');
+  // 試験の設定で「持ち帰り」を選んで保存し、授業の配布物を書き出す
+  await openExamSettings(page, '授業.exam.yaml');
+  await examField(page, 'class-policy').selectOption('take-home');
+  await saveAllDocuments(page);
+  await openExportView(page);
+  await expect(exportEntry(page, '授業.exam.yaml')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
-  await page.locator('input[name="author-class-policy"][value="take-home"]').check();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
   expect(download.suggestedFilename()).toBe('lesson858.tcclass');
   const packagePath = test.info().outputPath('lesson858.tcclass');
