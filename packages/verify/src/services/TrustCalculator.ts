@@ -7,11 +7,14 @@
 import { unsupportedLayer } from '@typedcode/shared';
 import type { RootAnchorFailure, SpecSupport, UntrustedEnvironmentKey } from '@typedcode/shared';
 import { t } from '../i18n/index';
+import { isOverallValid } from './proofVerification.js';
+import type { ProofMode } from './proofMode.js';
 import type {
   TrustLevel,
   TrustIssue,
   TrustResult,
   TrustIssueComponent,
+  TrustIssueSeverity,
   VerificationResultData,
   ScreenshotVerificationSummary,
   ContentMismatchInfo,
@@ -20,7 +23,15 @@ import type {
 export interface TrustCalculatorOptions {
   /** 画面共有をオプトアウトしたかどうか */
   hasScreenShareOptOut?: boolean;
+  /**
+   * 記録が名乗るモード (`normalizeProofMode` を通した値。未知の値は undefined)。**署名 cp が 1 つも無いことの重さにだけ**使う:
+   * 練習 (`casual`) は署名を取らずに書くのが普通なので note、それ以外 (モード不明を含む) は warning (#1441)
+   */
+  mode?: ProofMode;
 }
+
+/** issue の並び (重い順)。同じ重さの中は、積んだ順のまま */
+const SEVERITY_ORDER: Record<TrustIssueSeverity, number> = { error: 0, warning: 1, note: 2 };
 
 function submissionIssueMessage(info: ContentMismatchInfo): string {
   switch (info.kind) {
@@ -86,7 +97,8 @@ function unsupportedMessage(support: SpecSupport): string {
 
 export class TrustCalculator {
   /**
-   * 検証結果から信頼度を計算
+   * 検証結果から issue の一覧と信頼度を求める。**issue の重さを決めるのはここだけ** (タブとサイドバーの status も
+   * `tabTrust.ts` 経由でこの結果から決まる)。重さの分け方は `TrustIssueSeverity` と docs/verification.md を参照。
    * @param result - 検証結果
    * @param screenshots - スクリーンショット検証サマリー（`undefined` = 未検査。CLI の
    *                      `Screenshots: not checked` と同じで、issue は上げない）
@@ -133,12 +145,12 @@ export class TrustCalculator {
     }
 
     // 2.5 PoSW 再計算 (#214)。fast モードは反復再計算をスキップする (spec §8.2)。issue を積まないと
-    //     0 件 = 「検証成功」になり、「逐次作業まで検証済み」という overclaim になる。
-    //     改ざん検出自体は fast でも成立するので error ではなく warning。
+    //     0 件 = 緑になり、「逐次作業まで検証済み」という overclaim になる。
+    //     改ざん検出自体は fast でも成立し、省いたのは検証する側の選択なので note。
     if (verificationResult?.poswMode === 'skipped') {
       issues.push({
         component: 'posw',
-        severity: 'warning',
+        severity: 'note',
         message: t('trust.issuePoswSkipped'),
       });
     }
@@ -159,8 +171,7 @@ export class TrustCalculator {
           message: t('trust.issueScreenshotsMissing', { count: screenshots.missing }),
         });
       }
-      // チェーンに記録があるのに manifest に entry が無い = 剥ぎ取り疑い (#213)。
-      // verify-cli の `screenshots may have been stripped` warning と同じ軸・同じ重み。
+      // チェーンに記録があるのに manifest に entry が無い (#213)。verify-cli の warning と同じ軸・同じ重み。
       if (screenshots.chainOnly > 0) {
         issues.push({
           component: 'screenshots',
@@ -187,13 +198,13 @@ export class TrustCalculator {
     if (options?.hasScreenShareOptOut) {
       issues.push({
         component: 'screenshots',
-        severity: 'warning',
+        severity: 'note',
         message: t('trust.screenShareOptOut'),
       });
     }
 
-    // 7. 時刻アンカー（署名チェックポイント）— サーバ署名による唯一の偽造不能要素。
-    //    無ければ proof は完全オフライン捏造が可能なので警告として明示する。
+    // 7. 時刻アンカー（署名チェックポイント）— サーバ署名による唯一の偽造不能要素。無ければ、いつ書いたかは
+    //    記録の自己申告しか無い。練習では普通のことなので note、授業・課題・試験とモード不明では warning。
     if (verificationResult) {
       if (verificationResult.signedCheckpointAnchored && verificationResult.signedCheckpointValid === false) {
         issues.push({
@@ -202,11 +213,11 @@ export class TrustCalculator {
           message: t('trust.issueAnchoringInvalid'),
         });
       } else if (verificationResult.signedCheckpointUntrustedKeys?.length) {
-        // #321: 署名 cp は検査を通ったが、このビルドが信頼しない環境 (staging / beta) の鍵。証拠が無いのと同じ扱いの
-        // warning (改ざんではない)。「署名 cp が無い」と読める文言は出さない。
+        // #321: 署名 cp は検査を通ったが、このビルドが信頼しない環境 (staging / beta) の鍵。確かめる鍵が
+        // 無いだけなので note (改ざんではない)。「署名 cp が無い」と読める文言は出さない。
         issues.push({
           component: 'anchoring',
-          severity: 'warning',
+          severity: 'note',
           message: t(
             'trust.issueAnchoringUntrustedKeyEnvironment',
             untrustedKeyParams(verificationResult.signedCheckpointUntrustedKeys)
@@ -215,11 +226,11 @@ export class TrustCalculator {
       } else if (!verificationResult.signedCheckpointAnchored) {
         issues.push({
           component: 'anchoring',
-          severity: 'warning',
+          severity: options?.mode === 'casual' ? 'note' : 'warning',
           message: t('trust.issueAnchoringMissing'),
         });
       } else {
-        // anchored かつ valid。補助的な疑い指標（post-hoc / 密度）は併存しうるので個別に積む。
+        // anchored かつ valid。補助的な指標（post-hoc / 密度）は併存しうるので個別に積む。
         if (verificationResult.signedCheckpointTemporal?.postHocSuspected) {
           issues.push({
             component: 'anchoring',
@@ -250,10 +261,10 @@ export class TrustCalculator {
     }
 
     // 7.5 root のサーバアンカー（ADR-0017）。serverNonce 付きトークンで root がアンカーされていない
-    //     (= 完全オフライン捏造の余地) なら警告。exam は独自の T0 束縛を持つため対象外。
+    //     (= 開始時刻の証拠が無い) なら note。exam は独自の T0 束縛を持つため対象外。
     //     token はあるが検証できない (#329) ときは、root は自己整合している (改ざんではない) が開始時刻の
     //     根拠が無い。CLI と同じく総合は不合格なので、時刻アンカー層の error として理由つきで上げ、
-    //     「token が無い」と読める未アンカーの警告は重ねない。metadata が別の理由で落ちているときは
+    //     「token が無い」と読める未アンカーの note は重ねない。metadata が別の理由で落ちているときは
     //     「改ざんではない」と読める文言を出さない (metadata の error が先に立つ)。
     if (verificationResult?.metadataValid && verificationResult.rootAnchorFailure) {
       issues.push({
@@ -267,26 +278,26 @@ export class TrustCalculator {
       !verificationResult.exam?.present
     ) {
       // #321: token は正しく署名されているが、このビルドが信頼しない環境 (staging / beta) の鍵。root 未アンカーの
-      // warning と同じ重さで、「token が無い」と読める文言の代わりに理由を出す。
+      // note と同じ重さで、「token が無い」と読める文言の代わりに理由を出す。
       issues.push({
         component: 'anchoring',
-        severity: 'warning',
+        severity: 'note',
         message: verificationResult.rootAnchorUntrustedKey
           ? t('trust.issueRootUntrustedKeyEnvironment', untrustedKeyParams([verificationResult.rootAnchorUntrustedKey]))
           : t('trust.issueRootNotAnchored'),
       });
     }
 
-    // 8. ピュアタイピング（ペースト/バルク挿入の有無）
+    // 8. ピュアタイピング（ペースト/バルク挿入の有無）。入力の仕方の事実で、証拠の欠けではないので note
     if (verificationResult && !verificationResult.isPureTyping) {
       issues.push({
         component: 'typing',
-        severity: 'warning',
+        severity: 'note',
         message: t('trust.issueNotPureTyping'),
       });
     }
 
-    // 9. 試験束縛（ADR-0006）。package 提供下で失敗なら error、未提供なら真正性未確認の警告。
+    // 9. 試験束縛（ADR-0006）。package 提供下で失敗なら error、未提供なら確かめていないことの note。
     if (verificationResult?.exam?.present) {
       if (verificationResult.exam.packageProvided && verificationResult.exam.binding?.valid === false) {
         issues.push({
@@ -297,7 +308,7 @@ export class TrustCalculator {
       } else if (!verificationResult.exam.packageProvided) {
         issues.push({
           component: 'exam',
-          severity: 'warning',
+          severity: 'note',
           message: t('trust.issueExamUnverified'),
         });
       }
@@ -311,41 +322,27 @@ export class TrustCalculator {
       });
     }
 
-    // レベル判定
-    const level = this.determineLevel(issues);
-    const summary = this.generateSummary(level, issues);
+    // 10. 総合は不合格なのに、上のどれにも当たらない (検査が増えて、理由の分岐が追いついていないとき)。
+    //     合格側に倒さず、理由の特定できない error にする (verify-cli の valid と食い違わせない)
+    if (
+      result &&
+      !issues.some((i) => i.severity === 'error') &&
+      !isOverallValid(result, { screenshotsTampered: screenshots?.tampered })
+    ) {
+      issues.push({ component: 'metadata', severity: 'error', message: t('trust.issueUnspecified') });
+    }
 
-    return { level, summary, issues };
+    issues.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+    return { level: this.determineLevel(issues), issues };
   }
 
   /**
    * 問題リストから信頼度レベルを判定
    */
   private static determineLevel(issues: TrustIssue[]): TrustLevel {
-    const hasError = issues.some((i) => i.severity === 'error');
-    const hasWarning = issues.some((i) => i.severity === 'warning');
-
-    if (hasError) return 'failed';
-    if (hasWarning) return 'partial';
-    return 'verified';
-  }
-
-  /**
-   * 信頼度レベルに応じたサマリーを生成
-   */
-  private static generateSummary(level: TrustLevel, issues: TrustIssue[]): string {
-    switch (level) {
-      case 'verified':
-        return t('trust.summaryVerified');
-      case 'partial': {
-        const warningCount = issues.filter((i) => i.severity === 'warning').length;
-        return t('trust.summaryPartial', { count: warningCount });
-      }
-      case 'failed': {
-        const errorCount = issues.filter((i) => i.severity === 'error').length;
-        return t('trust.summaryFailed', { count: errorCount });
-      }
-    }
+    if (issues.some((i) => i.severity === 'error')) return 'failed';
+    if (issues.some((i) => i.severity === 'warning')) return 'partial';
+    return issues.length > 0 ? 'noted' : 'verified';
   }
 
   /**

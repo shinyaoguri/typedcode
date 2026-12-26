@@ -6,7 +6,7 @@
  *   一覧とタブの表示に要るもの (`SubmissionReading`) を返す (#1264)
  * - `verify`: proof 1 件を検証する。`submission` が持っている container を指せば、その container の proof を verifier の
  *   提出物の手順 (`verifySubmissionFileWithDetail`) で検証する。持っていなければ (Worker を作り直した後など)、送られた proof を
- *   proof 1 件の入口 (`runProofVerification`) で検証する。どちらも結果は同じ写し (`resultDataOf`) で UI 型にする
+ *   proof 1 件の入口 (`runProofVerification`) で検証する。どちらも結果は同じ写し (`verifyToResultData`) で UI 型にする
  * - `forget`: container を手放す (その提出物の proof の検証がすべて済んだとき。キューが送る)
  *
  * 検証と結果の組み立ては `services/proofVerification.ts` (`@typedcode/verifier` 経由で、最終的には shared の `verifyProofBySpec`) が
@@ -16,16 +16,14 @@
 import type { SubmissionContainer } from '@typedcode/verifier';
 import { verifySubmissionFileWithDetail } from '@typedcode/verifier/legacy-view';
 import {
-  resultDataOf,
   runProofVerification,
-  verifierOptions,
+  verifyToResultData,
   type RunProofVerificationOptions,
 } from '../services/proofVerification.js';
 import { readSubmissionInput, type SubmissionReadingOptions } from '../services/submissionReading.js';
 import type {
   ProofFile,
   VerificationMode,
-  VerificationResultData,
   WorkerRequestMessage,
   WorkerResponseMessage,
   WorkerSubmissionRequest,
@@ -100,17 +98,16 @@ export function createVerificationWorkerCore(
           post({ type: 'progress', id, current, total, phase: 'chain', totalEvents });
         },
       };
-      let result: VerificationResultData;
-      if (container) {
-        const { detail } = await verifySubmissionFileWithDetail(
-          container,
-          request.submission!.index,
-          verifierOptions(options)
-        );
-        result = await resultDataOf(proofData, detail.proof, options);
-      } else {
-        result = await runProofVerification(proofData, options);
-      }
+      const result = container
+        ? await verifyToResultData(proofData, options, async (verifyOptions) => {
+            const { detail } = await verifySubmissionFileWithDetail(
+              container,
+              request.submission!.index,
+              verifyOptions
+            );
+            return detail.proof;
+          })
+        : await runProofVerification(proofData, options);
 
       post({ type: 'progress', id, current: 3, total: 3, phase: 'complete', totalEvents });
       post({ type: 'result', id, result });

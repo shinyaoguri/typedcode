@@ -684,7 +684,7 @@ test('production build: 別の origin の verify が、editor で作った proof
     expect(['proven', 'partial'], JSON.stringify(v)).toContain(v.integrity);
     expect(v.temporal, JSON.stringify(v)).not.toBeNull();
     expect(['true', 'false'], JSON.stringify(v)).toContain(v.pureTyping);
-    expect(['verified', 'partial'], JSON.stringify(v)).toContain(v.level);
+    expect(['verified', 'noted', 'partial'], JSON.stringify(v)).toContain(v.level);
   }
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });

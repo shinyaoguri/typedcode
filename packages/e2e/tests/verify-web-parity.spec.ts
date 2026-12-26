@@ -135,7 +135,7 @@ test('検証規則を持たない version の proof は、verify Web も verify-
       expect(v.integrity, JSON.stringify(v)).toBe('not-evaluated');
       await web.selectFile(v.filename);
       // 理由は version の error 1 件で、proof の検査ごとの issue (chain・anchoring など) は並ばない。E2E は画面共有を
-      // オプトアウトして記録するので、proof の検査ではない screenshots の warning だけは残る。
+      // オプトアウトして記録するので、proof の検査ではない screenshots の note だけは残る。
       const issues = await web.trustIssues();
       expect(
         issues.filter((issue) => issue.component !== 'screenshots'),

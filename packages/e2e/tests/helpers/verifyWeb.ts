@@ -27,9 +27,10 @@ import type { CliResultEntry, CliResultWithVerdicts, MonitoringObservationValues
 
 /**
  * `.file-item` / `.tab` の `data-status` (VerificationController が決めた値)。`cancelled` は利用者が
- * 検証をキャンセルした (未検証。判定ではない。#331)。待ちの観点では確定 (settled) に数える。
+ * 検証をキャンセルした (未検証。判定ではない。#331)。待ちの観点では確定 (settled) に数える。`noted` は、合わない所は無いが
+ * 確かめていないことがある (署名の無い練習の記録・fast で PoSW を省いた記録など。合否では success / warning と同じ合格。#1441)。
  */
-export type VerifyFileStatus = 'pending' | 'verifying' | 'success' | 'warning' | 'error' | 'cancelled';
+export type VerifyFileStatus = 'pending' | 'verifying' | 'success' | 'noted' | 'warning' | 'error' | 'cancelled';
 
 /** 検証モード (`?mode=`)。e2e の既定は fast (PoSW full は happy-path の 1 本だけ = 不変条件 4)。 */
 export type VerifyMode = 'fast' | 'audit' | 'full';
@@ -53,10 +54,20 @@ export interface VerifyVerdict extends VerifyFileState {
   pureTyping: string | null;
   /** `#assurance-strip[data-input-origin]`: pure-typing / external / unverified-internal-paste / mixed / not-evaluated (advisory) */
   inputOrigin: string | null;
-  /** `#result-status-icon[data-level]`: verified / partial / failed (TrustCalculator) */
+  /** `#result-status-icon[data-level]`: verified / noted / partial / failed (TrustCalculator) */
   level: string | null;
   /** `#tabbar .tab[data-filename]` の `data-status` (サイドバーと同じ値のはず)。タブが無ければ null。 */
   tabStatus: VerifyFileStatus | null;
+}
+
+/**
+ * 結果パネルの最上部の 2 つの文の状態契約 (#1441)。判定を出していなければすべて null (`time` は、検査していない記録でも null)。
+ * `finding` = 整合性の文の種類、`brokenAt` = 連結が切れたイベントの番号、`time` = 時刻の文の種類 (`data-temporal` と同じ値)
+ */
+export interface VerifyHeadline {
+  finding: string | null;
+  brokenAt: number | null;
+  time: string | null;
 }
 
 /** 結果パネルの「仕様と言語の履歴」カードの状態契約 (`#card-spec[data-spec]`・`.language-history-item[data-sequence][data-language]`。#934) */
@@ -215,7 +226,7 @@ export function recordedOperationsFromCli(operations: RecordedOperations | undef
 }
 
 /**
- * ステータスバーの検証集約 (`#queue-status[data-proof-*]`, #282)。警告は passed に数える
+ * ステータスバーの検証集約 (`#queue-status[data-proof-*]`, #282)。noted と警告は passed に数える
  * (verify-cli の summary の `valid` と同じ軸)。判定が無い間 (検証中・proof 0 件) は属性が無いので null。
  * キャンセルした proof の件数 (`data-proof-cancelled`, #331) は passed にも failed にも入らず、`proofCancelled()` で読む
  * (この形を `toEqual` で比べている既存の spec を変えないため、別の読み手にしてある)。
@@ -297,7 +308,7 @@ export async function typeAndExport(app: EditorApp, opts: { legacy?: boolean } =
  * - 入力の出どころ: `data-input-origin` ⇔ `--analysis-bundle` の processSummary
  * - exit code: 全 proof が valid のときだけ 0
  *
- * 比べられないもの: success と warning の区別、verified と partial の区別。どちらも Web だけの
+ * 比べられないもの: success / noted / warning の区別、verified / noted / partial の区別。どちらも Web だけの
  * TrustCalculator (issue リスト) の導出で、CLI には対応する機械可読な出力が無い。
  */
 export function expectWebCliParity(web: VerifyVerdict[], cli: CliResultWithVerdicts): void {
@@ -597,6 +608,54 @@ export class VerifyWebApp {
       level: await this.page.locator('#result-status-icon').getAttribute('data-level'),
       tabStatus: (await tab.getAttribute('data-status')) as VerifyFileStatus | null,
     };
+  }
+
+  /** いま開いている結果の最上部の文 (#1441)。`readVerdict` などでファイルを選んだ後に読む。見出しと時刻の文は見えていることも確かめる */
+  async headline(): Promise<VerifyHeadline> {
+    const title = this.page.locator('#result-status-title');
+    const time = this.page.locator('#result-status-time');
+    const [finding, brokenAt, temporal] = await Promise.all([
+      title.getAttribute('data-finding'),
+      title.getAttribute('data-broken-at'),
+      time.getAttribute('data-temporal'),
+    ]);
+    if (finding !== null) await expect(title).toBeVisible();
+    await expect(time).toBeVisible({ visible: temporal !== null });
+    return { finding, brokenAt: brokenAt === null ? null : Number(brokenAt), time: temporal };
+  }
+
+  /**
+   * サイドバーの行とタブに、状態の印 (アイコン・点) が見えているか (#1441)。`data-status` は印の有無にかかわらず付くので、
+   * 何も確かめていないファイルに緑の印が出ないことは、描かれたものを見る。開いていないタブは null
+   */
+  async statusMarks(filename: string): Promise<{ row: boolean; tab: boolean | null }> {
+    const row = this.page.locator(`#file-list .file-item[data-filename="${cssEscape(filename)}"] .file-item-status`);
+    const tab = this.page.locator(`#tabbar .tab[data-filename="${cssEscape(filename)}"] .tab-status`);
+    return {
+      row: (await row.locator('i').count()) > 0,
+      tab:
+        (await tab.count()) === 0
+          ? null
+          : await tab.evaluate((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'),
+    };
+  }
+
+  /**
+   * いま開いている結果に見えている、警告・エラーの色や印を持つ要素 (#1441)。最上部・チップ・issue の一覧・カードを見る。
+   * 分析のカードは除く: 打鍵の間隔の参考情報で、Playwright の合成打鍵は間隔がそろうので、記録の状態にかかわらず出うる
+   */
+  async alarmMarks(): Promise<string[]> {
+    return this.page
+      .locator(
+        ['.warning', '.error', '.text-warning', '.text-danger', '.fa-exclamation-triangle', '.fa-times-circle']
+          .map((selector) => `#result-content ${selector}:visible`)
+          .join(', ')
+      )
+      .evaluateAll((els) =>
+        els
+          .filter((el) => !el.closest('#card-analysis'))
+          .map((el) => `${el.id || el.className}: ${el.textContent?.trim()}`)
+      );
   }
 
   /**

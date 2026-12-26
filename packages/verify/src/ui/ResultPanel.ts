@@ -8,6 +8,7 @@ import type {
   VerificationStepType,
   TrustResult,
   TrustIssue,
+  TrustIssueSeverity,
   TrustLevel,
   DiffResult,
   ChainErrorDetails,
@@ -43,6 +44,7 @@ import {
 import { SyntaxHighlighter } from '../services/SyntaxHighlighter.js';
 import type { ClassMaterialsView } from '../services/classMaterials.js';
 import type { ProofMode } from '../services/proofMode.js';
+import { integrityHeadlineText, temporalHeadlineText, type IntegrityHeadline } from '../services/verdictHeadline.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
 import { CheckpointReceiptsSection } from './CheckpointReceiptsSection.js';
 import { ClassMaterialsCard } from './ClassMaterialsCard.js';
@@ -56,13 +58,23 @@ import { t } from '../i18n/index.js';
 /** 結果カードのアイコン・バッジの状態 (CSS クラス名と一致)。 */
 type CardStatus = 'success' | 'warning' | 'error' | 'pending';
 
-/** PoSW の検査の区分ごとの色とバッジの文言。成功の色は、全イベントを再計算して一致したときだけ。 */
+/**
+ * PoSW の検査の区分ごとの色とバッジの文言。成功の色は、全イベントを再計算して一致したときだけ。省略 (`skipped`) は検証する側の
+ * 選択で、証拠が合わないのではないので中立色にする (信頼度の note と同じ。#1441)。
+ */
 const POSW_CHECK_VIEW: Record<PoswCheckStatus, readonly [CardStatus, string]> = {
   pass: ['success', 'result.poswFull'],
   fail: ['error', 'result.poswFailed'],
-  skipped: ['warning', 'result.poswSkipped'],
+  skipped: ['pending', 'result.poswSkipped'],
   'not-reached': ['pending', 'result.poswNotReached'],
   'not-applicable': ['pending', 'result.poswNone'],
+};
+
+/** issue の印。確かめていないこと・入力の仕方の事実 (`note`) に、警告の三角を使わない (#1441) */
+const ISSUE_ICON: Record<TrustIssueSeverity, string> = {
+  error: 'fa-times-circle',
+  warning: 'fa-exclamation-triangle',
+  note: 'fa-info-circle',
 };
 
 export interface ResultData {
@@ -79,8 +91,10 @@ export interface ResultData {
   eventCount: number;
   typingTime: string;
   typingSpeed: string;
-  /** TrustCalculator の結果 (総合判定バッジの唯一の入力)。 */
+  /** TrustCalculator の結果 (最上部のアイコンの色と issue の一覧の唯一の入力)。 */
   trustResult: TrustResult;
+  /** 最上部の見出し (整合性の文)。`assurance.integrity` から `integrityHeadline` が選んだもの (#1441)。 */
+  headline: IntegrityHeadline;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない (検証結果とは独立軸)。 */
   analysis?: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。実証拠から機械導出 (自己申告 mode は不使用)。 */
@@ -176,6 +190,7 @@ export class ResultPanel implements ChartPanelView {
   // Status card
   private statusIcon: HTMLElement;
   private statusTitle: HTMLElement;
+  private statusTime: HTMLElement;
   private statusFilename: HTMLElement;
   private statusCard: HTMLElement;
   private assuranceStrip: HTMLElement;
@@ -323,6 +338,7 @@ export class ResultPanel implements ChartPanelView {
     // Status card
     this.statusIcon = document.getElementById('result-status-icon')!;
     this.statusTitle = document.getElementById('result-status-title')!;
+    this.statusTime = document.getElementById('result-status-time')!;
     this.statusFilename = document.getElementById('result-status-filename')!;
     this.statusCard = document.getElementById('result-status-card')!;
     this.assuranceStrip = document.getElementById('assurance-strip')!;
@@ -727,6 +743,7 @@ export class ResultPanel implements ChartPanelView {
 
     // Overall status
     this.renderTrustBadge(trustResult);
+    this.renderHeadline(data.headline, data.assurance);
     this.statusFilename.textContent = filename;
     // 状態契約: 判定を描画している間だけ、その判定がどのファイルのものかを出す。
     this.statusCard.dataset.filename = filename;
@@ -735,11 +752,12 @@ export class ResultPanel implements ChartPanelView {
     this.renderSpecCard(data.spec);
 
     // Typing card
+    // 外部入力は入力の仕方の事実で、検査の失敗ではない。中立色で出す (信頼度の note と同じ。#1441)
     const inputOrigin = inputOriginOf(result.pureTyping, data.processSummary);
-    this.renderCard(
+    this.renderCardStatus(
       this.typingIcon,
       this.typingBadge,
-      result.pureTyping,
+      result.pureTyping ? 'success' : 'pending',
       inputOriginLabel(inputOrigin, {
         pure: t('result.typingPure'),
         external: t('result.typingExternal'),
@@ -752,10 +770,10 @@ export class ResultPanel implements ChartPanelView {
     this.externalInput.textContent = t(EXTERNAL_INPUT_TEXT[inputOrigin]);
 
     // Chain card
-    this.renderCard(
+    this.renderCardStatus(
       this.chainIcon,
       this.chainBadge,
-      result.chainValid,
+      result.chainValid ? 'success' : 'error',
       result.chainValid ? t('chain.valid') : t('chain.invalid')
     );
     this.chainMethod.textContent = (data.evaluated && data.verificationMode) || '-';
@@ -897,7 +915,7 @@ export class ResultPanel implements ChartPanelView {
   }
 
   /**
-   * 判定の状態契約 (`#assurance-strip` / `#card-typing` / `#result-status-icon` の data-*) を外す。
+   * 判定の状態契約 (`#assurance-strip` / `#card-typing` / `#result-status-*` の data-*) と時刻の文を外す。
    * 判定を表示していない間 (検証中・プレーンテキスト表示・リセット) に前のタブの判定が
    * 残っていると、E2E が別ファイルの判定を読んで通ってしまうため。
    */
@@ -907,16 +925,15 @@ export class ResultPanel implements ChartPanelView {
     this.classMaterialsCard.clearState();
     delete this.poswCard.dataset.poswCheck;
     delete this.statusIcon.dataset.level;
+    delete this.statusTitle.dataset.finding;
+    delete this.statusTitle.dataset.brokenAt;
+    this.renderTimeText(null);
     delete this.statusCard.dataset.filename;
   }
 
   private clearTypingCardState(): void {
     delete this.typingCard.dataset.inputOrigin;
     delete this.internalPasteCount.dataset.verified;
-  }
-
-  private renderCard(iconEl: HTMLElement, badgeEl: HTMLElement, isValid: boolean | null, badgeText: string): void {
-    this.renderCardStatus(iconEl, badgeEl, isValid === null ? 'pending' : isValid ? 'success' : 'error', badgeText);
   }
 
   /** PoSW カード。色と言葉は shared が返した区分だけで決める (実行モードや記録された PoSW の有無から推し量らない)。 */
@@ -963,15 +980,13 @@ export class ResultPanel implements ChartPanelView {
 
   /**
    * Anchoring (signed checkpoints) カードを描画
-   * - anchored=false: badge は warning「未アンカー」
+   * - anchored=false: badge は中立色「未アンカー」(署名が無いことの重さは、モードを見る信頼度の issue だけが言う。#1441)
    * - anchored && !valid: badge は error
    * - anchored && valid: badge は success。post-hoc 警告は別行で表示
    */
   private renderAnchoringCard(sc: ResultData['signedCheckpoint']): void {
     if (!sc?.anchored) {
-      this.anchoringIcon.className = 'result-card-icon warning';
-      this.anchoringBadge.className = 'result-card-badge warning';
-      this.anchoringBadge.textContent = t('result.anchoringUnavailable');
+      this.renderCardStatus(this.anchoringIcon, this.anchoringBadge, 'pending', t('result.anchoringUnavailable'));
       this.anchoringStatus.textContent = t('result.anchoringNone');
       this.anchoringCoverage.textContent = '-';
       this.anchoringTemporalRow.style.display = 'none';
@@ -1005,7 +1020,7 @@ export class ResultPanel implements ChartPanelView {
     this.anchoringCoverage.textContent = buildAnchoringCoverageText(sc.coverage);
     this.anchoringReasonRow.style.display = 'none';
 
-    // 警告行は post-hoc 疑い・anchoring 密度 (ADR-0016)・未署名の末尾 (#295) を集約する
+    // 警告行は post-hoc・anchoring 密度 (ADR-0016)・未署名の末尾 (#295) を集約する
     // (どれも valid のまま出る)。
     const warnings: string[] = [];
     if (sc.temporal) {
@@ -1532,22 +1547,23 @@ export class ResultPanel implements ChartPanelView {
   private renderTrustBadge(trustResult: TrustResult): void {
     const colorMap: Record<TrustLevel, string> = {
       verified: 'success',
+      noted: 'noted',
       partial: 'warning',
       failed: 'error',
     };
     const iconMap: Record<TrustLevel, string> = {
       verified: 'check-circle',
+      noted: 'info-circle',
       partial: 'exclamation-triangle',
       failed: 'times-circle',
     };
 
-    const { level, summary, issues } = trustResult;
+    const { level, issues } = trustResult;
 
     this.statusIcon.className = `result-status-icon ${colorMap[level]}`;
-    // 状態契約: 総合判定の生の値 (verified | partial | failed)。色クラスでは区別しない。
+    // 状態契約: 総合判定の生の値 (verified | noted | partial | failed)。色クラスでは区別しない。
     this.statusIcon.dataset.level = level;
     this.statusIcon.innerHTML = `<i class="fas fa-${iconMap[level]}"></i>`;
-    this.statusTitle.textContent = summary;
 
     // イシューリストの表示
     if (issues.length > 0) {
@@ -1558,7 +1574,34 @@ export class ResultPanel implements ChartPanelView {
   }
 
   /**
-   * イシューリストを描画
+   * 最上部の見出し (整合性) と、その下の時刻の文を描画する (#1441)。状態契約: 見出しは `data-finding` (`IntegrityFinding` の値) と、
+   * 連結が切れた位置の `data-broken-at` (イベントの番号)。
+   */
+  private renderHeadline(headline: IntegrityHeadline, assurance: AssuranceResult | undefined): void {
+    this.statusTitle.textContent = integrityHeadlineText(headline);
+    this.statusTitle.dataset.finding = headline.finding;
+    if (headline.brokenAt === undefined) {
+      delete this.statusTitle.dataset.brokenAt;
+    } else {
+      this.statusTitle.dataset.brokenAt = String(headline.brokenAt);
+    }
+    this.renderTimeText(assurance ?? null);
+  }
+
+  /** 時刻の文。言うことが無いとき (判定を出していない・検査していない) は、要素ごと隠して `data-temporal` も外す */
+  private renderTimeText(assurance: AssuranceResult | null): void {
+    const text = assurance ? temporalHeadlineText(assurance.temporal, assurance.integrity) : null;
+    this.statusTime.textContent = text ?? '';
+    this.statusTime.hidden = text === null;
+    if (assurance && text !== null) {
+      this.statusTime.dataset.temporal = assurance.temporal;
+    } else {
+      delete this.statusTime.dataset.temporal;
+    }
+  }
+
+  /**
+   * イシューリストを描画 (並びは TrustCalculator が決めた重い順のまま)
    */
   private renderIssuesList(issues: TrustIssue[]): void {
     // 既存のイシューリストを削除
@@ -1576,9 +1619,8 @@ export class ResultPanel implements ChartPanelView {
       issueEl.dataset.component = issue.component;
       issueEl.dataset.severity = issue.severity;
 
-      const iconClass = issue.severity === 'error' ? 'fa-times-circle' : 'fa-exclamation-triangle';
       issueEl.innerHTML = `
-        <i class="fas ${iconClass}"></i>
+        <i class="fas ${ISSUE_ICON[issue.severity]}"></i>
         <span class="trust-issue-component">${escapeHtml(this.getComponentLabel(issue.component))}</span>
         <span class="trust-issue-message">${escapeHtml(issue.message)}</span>
       `;
@@ -1717,11 +1759,11 @@ export function buildExamIdentifierLabel(eb: NonNullable<ResultData['examBinding
  * 試験束縛カードの見た目の状態 (#281)。`renderExamBindingCard` の純粋部分。
  *
  * 問題パッケージ未提供は root 束縛しか見ていない = 完全束縛ではないので、root が合っていても
- * success (緑) にはせず warning にする (信頼バッジが「exam だが問題パッケージ未読込」を
- * 警告にするのと同じ向き)。root が合わなければ error。
+ * success (緑) にはせず、中立の pending にする (信頼度が「exam だが問題パッケージ未読込」を note にするのと
+ * 同じ向き。読み込んでいないのは検証する側の都合で、提出の落ち度ではない。#1441)。root が合わなければ error。
  */
-export function examBindingCardStatus(eb: NonNullable<ResultData['examBinding']>): 'success' | 'warning' | 'error' {
-  if (!eb.binding) return eb.rootValid ? 'warning' : 'error';
+export function examBindingCardStatus(eb: NonNullable<ResultData['examBinding']>): 'success' | 'pending' | 'error' {
+  if (!eb.binding) return eb.rootValid ? 'pending' : 'error';
   return eb.binding.valid ? 'success' : 'error';
 }
 
@@ -1766,8 +1808,8 @@ export function buildAssuranceStripHtml(
   mode?: ResultData['mode'],
   processSummary?: ProcessSummary
 ): string {
-  // #214: fast モード (PoSW 未再計算) は proven ではない。「改ざんの疑い」ではないので赤 (error)
-  // にもせず、時刻アンカーの partial と同じ warning 色で「一部未検証」であることを出す。
+  // #214: fast モード (PoSW 未再計算) は proven ではないので緑にしない。確かめていないだけで、合わない所が
+  // あるわけではないので、警告の色にもせず中立色で「一部未検証」であることを出す (#1441)。
   let integrityClass: string;
   let integrityValue: string;
   let integrityHint: string;
@@ -1778,12 +1820,12 @@ export function buildAssuranceStripHtml(
       integrityHint = t('assurance.integrityHint');
       break;
     case 'partial':
-      integrityClass = 'warning';
+      integrityClass = 'neutral';
       integrityValue = t('assurance.integrityPartial');
       integrityHint = t('assurance.integrityPartialHint');
       break;
     case 'not-evaluated':
-      // #995: 検査していない。失敗 (赤) でも一部未検証 (黄) でもないので中立色で出す。
+      // #995: 検査していない。失敗 (赤) ではないので中立色で出す。
       integrityClass = 'neutral';
       integrityValue = t('assurance.notEvaluated');
       integrityHint = t('assurance.notEvaluatedHint');
@@ -1810,7 +1852,8 @@ export function buildAssuranceStripHtml(
       temporalValue = t('assurance.temporalPartial');
       break;
     default:
-      temporalClass = 'warning';
+      // 証拠が無いだけで、合わないのではない (#1441)
+      temporalClass = 'neutral';
       temporalValue = t('assurance.temporalUnanchored');
   }
 
@@ -1832,7 +1875,7 @@ export function buildAssuranceStripHtml(
   // mode は proof.json 由来 (自己申告) — 入力層で allowlist 済みだが、`t()` は未登録キーを
   // キー文字列のまま返すため、表示層でも必ずエスケープする (#210 は二重に防ぐ)。
   // data-axis / data-level / data-pure-typing / data-mode は状態契約 (verify/AGENTS.md)。
-  // 値は shared の enum そのもので、色クラス (warning が整合性と時刻アンカーで同じ) では区別しない。
+  // 値は shared の enum そのもので、色クラス (neutral が整合性と時刻アンカーで同じ) では区別しない。
   // 著述性はレベルを持たない advisory なので data-level を出さない (ADR-0009 / ADR-0020)。
   const modeChip = mode
     ? `<span class="assurance-chip neutral" data-axis="mode" data-mode="${escapeHtml(mode)}" title="${escapeHtml(t('assurance.modeSelfAsserted'))}">
@@ -1891,10 +1934,10 @@ export function clearAssuranceState(el: HTMLElement): void {
  *
  * - `undefined` (未検査): 「検査していない」と明示する。行を隠すと「スクショ 0 枚のセッション」と
  *   区別できず、検査していない事実が緑に見える (overclaim)
- * - `chainOnly > 0`: チェーンに記録があるのに manifest に entry が無い = 剥ぎ取り疑いの warning
- * - それ以外: 検証済み / 欠損 / 改竄の内訳
+ * - `chainOnly > 0`: チェーンに記録があるのに manifest に entry が無い (warning)
+ * - それ以外: 検証済み / 欠損 (warning) / 不一致 (error) の内訳。色は信頼度の issue の重さと同じにする
  *
- * 戻り値が `null` のときだけ行を隠す (検査済みでスクショも剥ぎ取りも無いセッション。CLI も沈黙する)。
+ * 戻り値が `null` のときだけ行を隠す (検査済みで画像も画像の記録も無いセッション。CLI も沈黙する)。
  */
 export function buildScreenshotVerificationHtml(summary: ScreenshotVerificationSummary | undefined): string | null {
   if (!summary) {
@@ -1910,10 +1953,10 @@ export function buildScreenshotVerificationHtml(summary: ScreenshotVerificationS
     if (missing === 0 && tampered === 0) {
       parts.push(`<span class="success">${escapeHtml(t('result.screenshotsAllVerified', { verified, total }))}</span>`);
     } else if (tampered === 0) {
-      parts.push(`<span class="error">${escapeHtml(t('result.screenshotsMissing', { missing, total }))}</span>`);
+      parts.push(`<span class="warning">${escapeHtml(t('result.screenshotsMissing', { missing, total }))}</span>`);
     } else if (missing === 0) {
       parts.push(
-        `<span class="warning">${escapeHtml(t('result.screenshotsSomeInvalid', { invalid: tampered, total }))}</span>`
+        `<span class="error">${escapeHtml(t('result.screenshotsSomeInvalid', { invalid: tampered, total }))}</span>`
       );
     } else {
       parts.push(
@@ -1947,7 +1990,9 @@ export function buildMonitoringEvidenceHtml(evidence: MonitoringEvidence | null)
       `<span class="muted">${escapeHtml(t('result.monitoringScreenshotsNotInspectable', { recorded: shots.chainRecorded }))}</span>`
     );
   } else if (shots.chainRecorded === 0) {
-    parts.push(`<span class="warning">${escapeHtml(t('result.monitoringScreenshotsNone'))}</span>`);
+    // 「画面共有なし」を選んだ記録では撮影が無いのが当たり前で、合わないのではない (#1441)
+    const noneClass = share.optOuts > 0 && share.starts === 0 ? 'muted' : 'warning';
+    parts.push(`<span class="${noneClass}">${escapeHtml(t('result.monitoringScreenshotsNone'))}</span>`);
   } else {
     const missing = shots.missingFromManifest + shots.missingImages;
     parts.push(
@@ -1958,8 +2003,12 @@ export function buildMonitoringEvidenceHtml(evidence: MonitoringEvidence | null)
   }
 
   if (share.starts === 0) {
-    const key = share.optOuts > 0 ? 'result.monitoringShareOptedOut' : 'result.monitoringShareNotRecorded';
-    parts.push(`<span class="warning">${escapeHtml(t(key))}</span>`);
+    // 共有なしの選択は、記録に残った選択の事実 (信頼度の note と同じ重さ)。共有の記録そのものが無いときだけ警告にする
+    parts.push(
+      share.optOuts > 0
+        ? `<span class="muted">${escapeHtml(t('result.monitoringShareOptedOut'))}</span>`
+        : `<span class="warning">${escapeHtml(t('result.monitoringShareNotRecorded'))}</span>`
+    );
   } else if (share.gaps.length === 0) {
     parts.push(`<span class="success">${escapeHtml(t('result.monitoringShareContinuous'))}</span>`);
   } else {

@@ -15,6 +15,12 @@ describe('summarizeVerification', () => {
     expect(summary).toEqual({ total: 3, passed: 2, failed: 1, cancelled: 0, done: true, firstFailedId: 'c' });
   });
 
+  it('counts a proof that only has notes as passed, like the valid of verify-cli', () => {
+    const summary = summarizeVerification([proof('a', 'noted')]);
+
+    expect(summary).toMatchObject({ total: 1, passed: 1, failed: 0, done: true });
+  });
+
   it('does not count plaintext or image tabs', () => {
     const summary = summarizeVerification([
       proof('a', 'success'),

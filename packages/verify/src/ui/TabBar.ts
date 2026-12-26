@@ -4,13 +4,15 @@
 import { TabDragReorder } from '@typedcode/app-ui/tab-drag-reorder';
 import { t } from '../i18n/index.js';
 
-export type TabStatus = 'pending' | 'verifying' | 'success' | 'warning' | 'error' | 'cancelled';
+export type TabStatus = 'pending' | 'verifying' | 'success' | 'noted' | 'warning' | 'error' | 'cancelled';
 
 export interface Tab {
   id: string;
   filename: string;
   status: TabStatus;
   progress?: number; // 0-100 for verifying status
+  /** proof のタブか。false (同梱ソース・画像) の success には緑の点を出さない (何も確かめていない。#1441) */
+  isProof?: boolean;
 }
 
 export class TabBar {
@@ -187,7 +189,8 @@ export class TabBar {
     title.title = tab.filename;
 
     const status = document.createElement('div');
-    status.className = `tab-status ${tab.status}`;
+    const unmarked = tab.isProof === false && tab.status === 'success';
+    status.className = unmarked ? 'tab-status' : `tab-status ${tab.status}`;
 
     const closeBtn = document.createElement('button');
     closeBtn.className = 'tab-close';

@@ -48,10 +48,9 @@ function parseErrorType(message?: string): ChainErrorDetails['errorType'] {
 /**
  * Build ResultData from tab state
  *
- * `trustResult` は含まない (スクショ検証サマリーを持つ TabController が TrustCalculator で
- * 計算して足す)。
+ * `trustResult` と `headline` は含まない (画像の照合まで見て決まるので、TabController が足す)。
  */
-export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'trustResult'> | null {
+export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'trustResult' | 'headline'> | null {
   if (!tabState.proofData || !tabState.verificationResult) return null;
 
   const { proofData, verificationResult } = tabState;
@@ -114,7 +113,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
     // 表示境界でも入力を信用しない (#248)。取り込み口 (FileController) でも同じ正規化を
     // 通しているが、normalizeProofLanguage は冪等なので二重適用に害はない。
     language: normalizeProofLanguage(tabState.language),
-    // 自己申告モードラベル (ADR-0011)。参考表示のみ — 保証導出には使わない (ADR-0020)。
+    // 自己申告モードラベル (ADR-0011)。表示だけで、保証の導出には使わない (ADR-0020)。
     // proof.json は攻撃者が組み立てられる入力なので、型を信用せず allowlist に落とす (#210)。
     mode: normalizeProofMode(proofData.mode),
     evaluated: verificationResult.support.status === 'supported',

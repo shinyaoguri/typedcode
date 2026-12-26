@@ -179,9 +179,9 @@ test('casual: main.c と .draft.c の 2 タブを、CLI も検証 Web も 2 件�
       Object.fromEntries(states.filter((s) => !BUNDLED.test(s.filename)).map((s) => [s.filename, s.status])),
       JSON.stringify(states)
     ).toEqual({
-      '.draft_proof.json': draft.status === 'error' ? 'error' : expect.stringMatching(/^(success|warning)$/),
+      '.draft_proof.json': draft.status === 'error' ? 'error' : expect.stringMatching(/^(success|noted|warning)$/),
       '.draft.c': draft.status,
-      'main_proof.json': expect.stringMatching(/^(success|warning)$/),
+      'main_proof.json': expect.stringMatching(/^(success|noted|warning)$/),
       'main.c': 'success',
     });
     expectWebCliParity(await web.readVerdicts(proofs), cli);

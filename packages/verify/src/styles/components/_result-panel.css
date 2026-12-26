@@ -122,6 +122,11 @@
   color: var(--accent-success);
 }
 
+.result-status-icon.noted {
+  background-color: rgba(158, 158, 158, 0.15);
+  color: var(--text-secondary);
+}
+
 .result-status-icon.warning {
   background-color: rgba(255, 193, 7, 0.15);
   color: var(--accent-warning);
@@ -144,6 +149,13 @@
 .result-status-title {
   font-size: 16px;
   font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 2px;
+}
+
+/* 見出し (整合性) の下の、時刻の文。見出しと同じ強さの事実なので、ファイル名より濃く出す */
+.result-status-time {
+  font-size: 13px;
   color: var(--text-primary);
   margin-bottom: 2px;
 }
@@ -295,11 +307,15 @@
 }
 
 .result-row-value .success {
-  color: var(--status-success);
+  color: var(--badge-success-text);
 }
 
 .result-row-value .warning {
-  color: var(--status-warning);
+  color: var(--badge-warning-text);
+}
+
+.result-row-value .error {
+  color: var(--badge-error-text);
 }
 
 /* 未検査 (proof.json 単体投入でスクショを検査していない) の中立表示 */
@@ -511,6 +527,16 @@
 
 .trust-issue-item.warning i {
   color: var(--accent-warning);
+}
+
+/* 確かめていないこと・入力の仕方の事実 (#1441)。警告の色にしない */
+.trust-issue-item.note {
+  background-color: rgba(158, 158, 158, 0.1);
+  border: 1px solid rgba(158, 158, 158, 0.2);
+}
+
+.trust-issue-item.note i {
+  color: var(--text-secondary);
 }
 
 .trust-issue-component {

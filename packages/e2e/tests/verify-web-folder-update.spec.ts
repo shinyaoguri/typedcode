@@ -144,7 +144,7 @@ test('#695: 監視中のフォルダで改ざんした proof を正常な proof 
   expect(before.status).toBe('error');
   expect(await web.previewContent()).toContain(MARK);
 
-  await overwriteAndWait(web, clean, (s) => s === 'success' || s === 'warning');
+  await overwriteAndWait(web, clean, (s) => s === 'success' || s === 'noted' || s === 'warning');
 
   const after = await web.readVerdict(PROOF_NAME);
   expectWebCliParity([after], runVerifyCliWithVerdicts(clean, ['--mode', 'fast']));
@@ -230,7 +230,12 @@ test('#785: 監視中のフォルダの ZIP を別の proof の ZIP で上書き
   expect(before.status).toBe('error');
   expect(await web.previewContent()).toContain(MARK);
 
-  await overwriteAndWait(web, { path: 'sub.zip', from: clean }, (s) => s === 'success' || s === 'warning', proofName);
+  await overwriteAndWait(
+    web,
+    { path: 'sub.zip', from: clean },
+    (s) => s === 'success' || s === 'noted' || s === 'warning',
+    proofName
+  );
 
   // 古い ZIP の行は外してから取り込み直すので、proof の行は 1 つのまま
   expect((await web.fileStates()).filter((f) => f.filename === proofName)).toHaveLength(1);

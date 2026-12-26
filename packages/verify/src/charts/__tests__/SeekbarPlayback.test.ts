@@ -217,7 +217,8 @@ function resultData(content: string): ResultData {
     eventCount: 3,
     typingTime: '1s',
     typingSpeed: '1',
-    trustResult: { level: 'verified', summary: 'summary', issues: [] },
+    trustResult: { level: 'verified', issues: [] },
+    headline: { finding: 'intact' },
   };
 }
 

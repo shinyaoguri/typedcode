@@ -253,7 +253,7 @@ describe('stopping a verification halfway', () => {
 
       const tabs = Object.fromEntries(web.proofTabs().map((tab) => [web.pathOf(tab.id), tab]));
       expect(tabs['slow_proof.json']).toMatchObject({ status: 'cancelled', verificationResult: null });
-      expect(tabs['honest_proof.json']!.status).toMatch(/^(success|warning)$/);
+      expect(tabs['honest_proof.json']!.status).toMatch(/^(success|noted|warning)$/);
       expect(summarizeVerification(web.tabManager.getAllTabs())).toMatchObject({ passed: 1, failed: 0, cancelled: 1 });
     },
     TIMEOUT

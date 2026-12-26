@@ -78,6 +78,19 @@ export const ja: VerifyTranslationKeys = {
 
   result: {
     statusVerifying: '検証中...',
+    headlineIntact: '記録に、後からの改変は見つかりません',
+    headlineBrokenChain: '記録が途中でつながらなくなっています。イベント #${index} から後は確かめられません',
+    headlineContentMismatch: '記録を最後まで再生した結果が、提出された本文と合いません',
+    headlineRootMismatch: '記録の始まりの情報が合いません',
+    headlineMetadataMismatch: '記録に付いた情報が、記録の中身と合いません',
+    headlineRecordMismatch: '記録の中に、互いに合わない所があります',
+    headlineScreenshotMismatch: '画面の記録の画像が、書いたときの記録と合いません',
+    headlineExamMismatch: 'この記録は、読み込んだ問題パッケージと合いません',
+    headlineNotEvaluated: 'この記録は確かめていません',
+    timeAnchored: '時刻は、サーバーの署名と合っています',
+    timePartial: '時刻は、一部だけサーバーの署名で確かめられます',
+    timeUnanchored: '時刻の裏付けはありません',
+    timeExamT0: '記録は、試験の開始の合図の後に始まっています',
     typingPure: '純粋',
     typingExternal: '外部入力あり',
     typingUnverifiedInternalPaste: '出所を確認できない内部ペーストあり',
@@ -88,8 +101,8 @@ export const ja: VerifyTranslationKeys = {
     externalInputMixed: 'あり。ほかに、このファイルだけでは出所を確認できない内部ペーストの記録があります',
     internalPasteVerified: '${count}回 (うち、この証明の中に元の文字列があるもの ${verified}回)',
     eventsUnit: '${count}件',
-    screenshotsMissing: '✗ ${missing}/${total}枚が欠損',
-    screenshotsMissingAndTampered: '✗ ${missing}枚欠損, ${tampered}枚改ざんの可能性',
+    screenshotsMissing: '⚠ ${missing}/${total}枚が欠損',
+    screenshotsMissingAndTampered: '✗ ${missing}枚が欠損, ${tampered}枚が書いたときの記録と合わない',
     imageLoadFailed: '画像を読み込めませんでした',
     sourceMismatchBanner: 'ソースファイルと証明内容が一致しません',
     typing: 'タイピング',
@@ -101,8 +114,8 @@ export const ja: VerifyTranslationKeys = {
     eventCount: 'イベント数',
     screenshotVerification: 'スクリーンショット',
     screenshotsAllVerified: '✓ ${verified}/${total}枚検証済み',
-    screenshotsSomeInvalid: '⚠ ${invalid}/${total}枚が改ざんされている可能性',
-    screenshotsChainOnly: '⚠ チェーンに記録された${count}枚がマニフェストに存在しません（剥ぎ取りの可能性）',
+    screenshotsSomeInvalid: '✗ ${invalid}/${total}枚が書いたときの記録と合わない',
+    screenshotsChainOnly: '⚠ 記録にある画像${count}枚が、提出物に入っていません',
     monitoringEvidence: '監視の記録',
     monitoringScreenshotsVerified: 'チェーンが記録した画像 ${verified}/${recorded} 枚がそろう',
     monitoringScreenshotsIncomplete:
@@ -111,7 +124,7 @@ export const ja: VerifyTranslationKeys = {
     monitoringScreenshotsNotInspectable:
       '画像は未検査 (チェーンの記録 ${recorded} 枚。エクスポート ZIP で確かめられます)',
     monitoringShareNotRecorded: '⚠ 画面共有の記録なし',
-    monitoringShareOptedOut: '⚠ 画面共有なしを選択 (共有の記録なし)',
+    monitoringShareOptedOut: '画面共有なしを選択 (共有の記録なし)',
     monitoringShareContinuous: '画面共有の空白なし',
     monitoringShareGaps: '⚠ 画面共有の空白 ${count} 件 (計 ${seconds} 秒)',
     monitoringObservation: '離脱と撮影',
@@ -140,7 +153,8 @@ export const ja: VerifyTranslationKeys = {
     anchoringInvalid: '✗ 無効',
     anchoringUnavailable: '未アンカー',
     anchoringNone: '署名なし',
-    anchoringPostHoc: '⚠ 後付け一括署名の疑い (イベント時刻の進みがサーバ時刻の進みを許容差より大きく超えている)',
+    anchoringPostHoc:
+      '⚠ 署名の時刻が、書いた時間に比べて短い間に集まっています (イベント時刻の進みが、サーバ時刻の進みを許容差より大きく超えている)',
     anchoringSparse: '⚠ アンカー密度が疎です (署名チェックポイントが申告セッションに対し少ない/遅い)',
     anchoringUnsignedTail: '⚠ 末尾 ${count} イベントが署名されていません (最終署名はイベント #${index})',
     anchoringLastSigned: '最終署名: イベント #${index}',
@@ -172,9 +186,9 @@ export const ja: VerifyTranslationKeys = {
     anchoringClientSpan: 'クライアント申告の経過 (参考)',
     anchoringRatio: '比率 (server / client、参考)',
     anchoringPostHocCriteria:
-      '後付け署名と判定する基準: 任意の 2 つの署名 (検証済みの開始トークンを含む) の間で、イベント時刻の進みがサーバ時刻の進みを max(60 秒, サーバ時刻の進みの 1%) より多く超える。クライアント申告の時刻は判定に使わない',
-    anchoringPostHocFlagged: '判定: 後付け疑いあり',
-    anchoringPostHocClear: '判定: 後付け疑いなし',
+      '「短い間に集まっている」とする基準: 任意の 2 つの署名 (検証済みの開始トークンを含む) の間で、イベント時刻の進みがサーバ時刻の進みを max(60 秒, サーバ時刻の進みの 1%) より多く超える。クライアント申告の時刻は使わない',
+    anchoringPostHocFlagged: '署名の時刻は、書いた時間に比べて短い間に集まっています',
+    anchoringPostHocClear: '署名の時刻と書いた時間のずれは、許容差の中です',
     anchoringTotalCheckpoints: 'proof 内の checkpoint 総数',
     anchoringSignedCount: 'うち署名済み',
     anchoringValidCount: 'うち検証通過',
@@ -273,9 +287,9 @@ export const ja: VerifyTranslationKeys = {
     app: 'TypedCode 検証',
     ready: 'Ready',
     verifying: '検証中 ${current}/${total}',
-    summary: '${passed}/${total} 件 OK',
-    summaryFailed: '失敗 ${failed} 件',
-    summaryCancelled: 'キャンセル ${cancelled} 件',
+    summary: '${checked}件を確認しました',
+    summaryFailed: '${failed}件に、合わない所か読めない所があります',
+    summaryCancelled: '${cancelled}件は確認していません',
   },
 
   charts: {
@@ -304,10 +318,10 @@ export const ja: VerifyTranslationKeys = {
     },
     tooltips: {
       screenshotMissing: '❌ ${type} - ${time} [画像欠損]',
-      screenshotTampered: '⚠️ ${type} - ${time} [改ざんの可能性]',
+      screenshotTampered: '⚠️ ${type} - ${time} [書いたときの記録と合わない]',
       screenshotVerified: '📷 ${type} - ${time} [検証済み]',
       humanAttestation: '⭐ 人間検証 (Turnstile) - ${time}',
-      externalInput: '⚠️ 外部ペースト/ドロップ',
+      externalInput: '📥 外部ペースト/ドロップ',
       internalPaste: '✅ 内部ペースト（許可） - ${time}',
       termsAccepted: '📜 利用規約同意 - ${time}',
       preExportAttestation: '🔐 エクスポート前検証 (Turnstile) - ${time}',
@@ -373,24 +387,22 @@ export const ja: VerifyTranslationKeys = {
 
   trust: {
     screenShareOptOut: '画面共有なしモードで記録されました',
-    summaryVerified: '検証成功',
-    summaryPartial: '警告あり（${count}件）',
-    summaryFailed: '検証失敗（${count}件のエラー）',
+    issueUnspecified: '検査を通らなかった所があります',
     issueMetadataInvalid: 'メタデータ検証失敗',
     issueChainInvalid: 'ハッシュチェーン検証失敗',
-    issueScreenshotsTampered: '${count}枚に改竄の可能性',
-    issueScreenshotsMissing: '${count}枚が欠損',
-    issueScreenshotsChainOnly: 'チェーンに記録された${count}枚がマニフェストに無い（剥ぎ取りの可能性）',
+    issueScreenshotsTampered: '${count}枚が、書いたときの記録と合いません',
+    issueScreenshotsMissing: '提出物の一覧にある画像${count}枚が、入っていません',
+    issueScreenshotsChainOnly: '記録にある画像${count}枚が、提出物に入っていません',
     issueSubmissionMismatch: '提出物の不整合: ${filename} が証明内容と一致しません (+${additions}/-${deletions}行)',
     issueSubmissionMissing: '提出物の不整合: ${filename} が同梱されていません (証明内容と照合できません)',
     issueSubmissionAmbiguous: '提出物の不整合: この証明に対応するソースファイルを一意に決められません',
     issueSubmissionUncheckable: '提出物の不整合: この証明にはファイル名または内容が無く、同梱ソースと照合できません',
     issueAnchoringInvalid: '署名チェックポイントが無効です',
-    issueAnchoringMissing: '時刻アンカー（署名チェックポイント）がありません',
-    issueAnchoringPostHoc: 'post-hoc 一括署名の疑いがあります（サーバ時刻が申告時間より極端に短い）',
-    issueAnchoringSparse: 'アンカー密度が疎です（署名チェックポイントが申告セッションに対し少ない/遅い）',
+    issueAnchoringMissing: 'サーバーの署名（チェックポイント）が無いため、いつ書いたかは確かめられません',
+    issueAnchoringPostHoc: '署名の時刻が、書いた時間に比べて短い間に集まっています',
+    issueAnchoringSparse: 'サーバーの署名（チェックポイント）が、書いた時間に比べて少ないか、間が空いています',
     issueSessionTokenMismatch:
-      'セッション開始トークンと署名チェックポイントのセッションIDが一致しません（別セッションのトークン流用の疑い）',
+      'セッション開始トークンと署名チェックポイントのセッションIDが一致しません（トークンは別のセッションのものです）',
     issueSessionTokenUntrusted: {
       unknownKey:
         'セッション開始トークンの鍵 ${keyId} をこの検証器が知らないため、開始時刻を確かめられません（内容の改ざんではありません。検証器の鍵 registry が古い可能性があります: verify を更新してください）',
@@ -399,7 +411,7 @@ export const ja: VerifyTranslationKeys = {
       fingerprintMismatch:
         'セッション開始トークンが別の端末向けに発行されているため、開始時刻を確かめられません（チェーン根は自己整合しており、内容の改ざんではありません）',
     },
-    issueRootNotAnchored: 'チェーン根がサーバアンカーされていません（開始時刻が未固定・オフライン捏造の余地）',
+    issueRootNotAnchored: '開始時刻は、サーバーの署名で確かめられません',
     issueRootUntrustedKeyEnvironment:
       'セッション開始トークンは ${environment} 環境の鍵 ${keyId} で署名されているため、開始時刻の根拠に数えていません（内容の改ざんではありません。この検証器は ${environment} 環境の鍵を信頼しません）',
     issueAnchoringUntrustedKeyEnvironment:
@@ -680,7 +692,7 @@ export const ja: VerifyTranslationKeys = {
     signals: 'シグナル',
     modeLabel: 'モード',
     modeSelfAsserted: '自己申告ラベルです。保証の判定には使われません',
-    integrityHint: '記録が事後改変されていないか — 暗号検証 (決定的)',
+    integrityHint: '記録が後から変えられていないか — 暗号検証 (決定的)',
     integrityPartialHint:
       'fast モードで検証しました。改ざんは検出されていませんが、PoSW の反復再計算はスキップしています（申告 PoSW 値が proof 全体と一貫していることまでは確認済み。仕様が定める回数を実際に反復したかは未検証）。full モードで再検証してください',
     notEvaluated: '未評価',
@@ -701,20 +713,20 @@ export const ja: VerifyTranslationKeys = {
     noSignals: '分析シグナルなし',
     reviewPriority: '要確認度',
     evidence: '証拠',
-    score: '異常度',
+    score: '特徴の強さ',
     confidence: '確信度',
     analyzers: '分析器',
     unavailable: '分析不能',
     partiallyUnavailable: '一部分析不能',
     unavailableNote:
-      'どの分析器も結果を返せませんでした (失敗・時間切れ・不正な出力)。シグナルが無いことは「手掛かりなし」を意味しません。検証結果には影響しません。',
+      'どの分析器も結果を返せませんでした (失敗・時間切れ・形の合わない出力)。シグナルが無いことは「手掛かりなし」を意味しません。検証結果には影響しません。',
     partialNote:
       '一部の分析器が結果を返せませんでした。下のシグナルは結果を返せた分析器のものだけです。検証結果には影響しません。',
     notEvaluatedNote:
       'この証明は検査していないため、分析も評価していません。シグナルが無いことは「手掛かりなし」を意味しません。下に出るシグナルと分析の材料は、確かめていない記録から読んだものです。',
     statusFailed: '失敗',
     statusTimeout: '時間切れ',
-    statusInvalidOutput: '不正な出力',
+    statusInvalidOutput: '形の合わない出力',
     severityInfo: '情報',
     severityNotice: '注意',
     severityReview: '要確認',
@@ -752,51 +764,51 @@ export const ja: VerifyTranslationKeys = {
 
   pattern: {
     summary: {
-      human: 'タイピングパターンは人間らしい特徴を示しています',
-      suspicious: '自動入力や不正入力の可能性があります',
+      human: '打鍵の間隔に、目立つ偏りはありません',
+      suspicious: '一定の間隔の打鍵など、偏りのあるパターンが続いています',
       uncertain: '一部のパターンに不明確な点があります',
       insufficientData: '分析に必要なイベント数が不足しています',
     },
     insufficient: 'データ不足',
     dwellConsistency: {
       normal: 'キー押下時間の変動が自然な範囲内',
-      tooConsistent: 'キー押下時間が不自然なほど一定 - 自動入力の可能性',
+      tooConsistent: 'キー押下時間のばらつきが、とても小さい',
       highVariation: 'キー押下時間の変動が大きい',
     },
     flightTime: {
-      normal: 'キー間隔の分布が人間らしいパターン',
-      tooUniform: 'キー間隔が均一すぎる - 機械的なパターン',
+      normal: 'キー間隔の分布に、目立つ偏りはない',
+      tooUniform: 'キー間隔のばらつきが、とても小さい',
       unusual: 'キー間隔の分布が通常と異なる',
     },
     rhythm: {
       normal: 'タイピングリズムに自然な変動あり',
-      tooConsistent: 'タイピングリズムが不自然なほど一定',
-      periodic: '周期的なパターンを検出 - 自動入力の疑い',
+      tooConsistent: 'タイピングリズムのばらつきが、とても小さい',
+      periodic: '一定の間隔の打鍵が続いています',
       highVariation: 'タイピングリズムの変動が大きい',
     },
     speed: {
       normal: 'タイピング速度に自然な変動あり',
-      tooConsistent: 'タイピング速度が不自然なほど一定',
+      tooConsistent: 'タイピング速度のばらつきが、とても小さい',
       highVariation: 'タイピング速度の変動が大きい',
     },
     pause: {
       normal: '自然な休止パターン',
-      noPauses: '長時間タイピングで休止なし - 不自然',
+      noPauses: '長い時間、休止なしで打鍵が続いています',
       tooMany: '休止が多すぎる',
     },
     burst: {
       normal: '連続タイピングのパターンが自然',
-      tooUniform: 'バースト長が不自然なほど均一',
+      tooUniform: '続けて打つ長さのばらつきが、とても小さい',
       tooLong: '休止なしの長い連続タイピング',
     },
     error: {
       normal: '適度なエラー修正パターン',
-      noCorrections: 'エラー修正がほぼない - 不自然',
+      noCorrections: '打ち間違いの修正が、ほとんどありません',
       tooMany: 'エラー修正が多い',
     },
     charTiming: {
       normal: 'キー位置による押下時間の違いが自然',
-      tooUniform: '全キーの押下時間が均一 - 不自然',
+      tooUniform: 'どのキーも、押下時間がほぼ同じです',
     },
   },
 
@@ -824,7 +836,7 @@ export const ja: VerifyTranslationKeys = {
     browserNotSupportedDesc: '代わりにファイル選択またはドラッグ＆ドロップをご利用ください',
     classInvalidPackage: '配布物 (.tcclass) を読めません。壊れているか、授業の配布物ではありません',
     classPackageNewerFormat: 'この配布物 (.tcclass) は、この検証器より新しい形式です。新しい版の検証器を使ってください',
-    examInvalidPackage: '問題パッケージ (.tcexam) が不正です',
+    examInvalidPackage: '問題パッケージ (.tcexam) を読めません。壊れているか、問題パッケージではありません',
     examPackageNewerFormat:
       'この問題パッケージはこの検証器が対応するより新しい形式です。最新の検証器を使ってください。',
     examPackageUnsupportedFormat:

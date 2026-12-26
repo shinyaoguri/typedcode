@@ -14,12 +14,21 @@
 
 ## 信頼スコア (`TrustCalculator`)
 
-`TrustCalculator.calculate` は加減点スコアではなく **issue リスト** を組み立て、`determineLevel` で `failed`(error あり) / `partial`(warning あり) / `verified`(issue なし) に落とす。issue を上げる要素:
+`TrustCalculator.calculate` は加減点スコアではなく **issue リスト** を組み立て、`determineLevel` で `failed`(error あり) / `partial`(warning あり) / `noted`(note だけ) / `verified`(issue なし) に落とす。一覧は重い順に並べる。重さの分け方 (#1441):
 
-- **error**: **対応していない版・仕様、版が読めない、構造が合わない proof (`version` / `metadata` component。#995。検査していないので理由を 1 件だけ出し、proof の検査ごとの issue は積まない。スクショと提出物の issue は積む)**、metadata 不正、ハッシュチェーン不正、スクショ改竄、**提出物の不整合 (同梱ソースが `proof.content` と不一致・対応が曖昧。`source` component。#293)**、署名 cp が anchored だが invalid、**セッション開始トークンと署名 cp の sessionId 不一致 (spec §6.3。整合性ではなく `anchoring` 層に上げる)**、**token はあるが検証できない (`rootAnchorFailure`、#329。未登録 keyId / 署名不正 / 端末束縛の不一致。`anchoring` 層に上げ、そのときは root 未アンカーの warning を重ねない。文言は `trust.issueSessionTokenUntrusted.*` で、未登録 keyId のときだけ keyId と「registry が古い可能性」を出す)**、exam 束縛失敗 (package 提供時)
-- **warning**: 未アンカー (署名 cp なし)、post-hoc 一括署名疑い、**アンカー密度が疎 (ADR-0016, `signedCheckpointDensity.sparse`)**、**root 未サーバアンカー (ADR-0017, `!rootAnchored` かつ非 exam)**、非ピュアタイピング (ペースト/バルク挿入)、**同梱ソースの欠落 (`source` component)**、`screenShareOptOut`、exam だが問題パッケージ未読込、スクショ欠損
+- `error` は検査が落ちた (または検査できなかった)
+- `warning` は証拠があるのに合わない・足りない
+- `note` は証拠が無い・確かめていない・入力の仕方の事実。**普通に書いた記録でも出るので、警告の色も三角の印も使わない**。それでも issue には残す: 0 件にすると緑になり、確かめていないことまで確かめたと読まれる (#214)
 
-`VerificationController.handleComplete` のタブ status 判定と **同じ軸** を見るので、両者を揃えて変更すること (タブが緑なのに信頼バッジが警告、のような不整合を避ける)。status の error 側は `proofVerification.isOverallValid` (= verify-cli の `valid` と同じ合成: shared の `verifyProofBySpec` の結果 × exam 束縛 × スクショ改竄) 一本に寄せてあるので、error 条件を増やすときは CLI 側も同時に見ること。`component` を増やしたら `ResultPanel.getComponentLabel` にラベルも追加する。#146 で handleComplete にスクショ改竄 (error)・スクショ欠損・`screenShareOptOut` (warning) を合流済み。attestation の署名は検証しないので status 軸にも信頼バッジにも入れない (#340)。
+issue を上げる要素:
+
+- **error**: **対応していない版・仕様、版が読めない、構造が合わない proof (`version` / `metadata` component。#995。検査していないので理由を 1 件だけ出し、proof の検査ごとの issue は積まない。スクショと提出物の issue は積む)**、metadata 不正、ハッシュチェーン不正、スクショの不一致、**提出物の不整合 (同梱ソースが `proof.content` と不一致・対応が曖昧。`source` component。#293)**、署名 cp が anchored だが invalid、**セッション開始トークンと署名 cp の sessionId 不一致 (spec §6.3。整合性ではなく `anchoring` 層に上げる)**、**token はあるが検証できない (`rootAnchorFailure`、#329。未登録 keyId / 署名不正 / 端末束縛の不一致。`anchoring` 層に上げ、そのときは root 未アンカーの note を重ねない。文言は `trust.issueSessionTokenUntrusted.*` で、未登録 keyId のときだけ keyId と「registry が古い可能性」を出す)**、exam 束縛失敗 (package 提供時)。総合判定 (`isOverallValid`) が不合格なのにどれにも当たらなければ、理由を特定できない error を 1 件積む (合格側に倒さない)
+- **warning**: 署名 cp なし (`mode` が `class` / `assignment` / `exam` か、読めないとき)、post-hoc (署名の時刻が短い間に集まっている)、**アンカー密度が疎 (ADR-0016, `signedCheckpointDensity.sparse`)**、**同梱ソースの欠落 (`source` component)**、スクショ欠損、チェーンに記録があるのに manifest に無いスクショ (`chainOnly`。#213)
+- **note**: 署名 cp なし (`mode` が `casual` のとき)、**root 未サーバアンカー (ADR-0017, `!rootAnchored` かつ非 exam)**、信頼しない環境の鍵で署名された token・署名 cp (#321 / #845)、PoSW の再計算の省略 (fast。#214)、非ピュアタイピング (ペースト/バルク挿入)、`screenShareOptOut`、exam だが問題パッケージ未読込
+
+**`mode` を見るのは、署名 cp が 1 つも無いことの重さだけ** (練習は署名を取らずに書くのが普通で、授業・課題・試験では付くはず)。値は `normalizeProofMode` を通し、読めなければ重い側に倒す。`mode` は自己申告で、legacy 1.2.0 ではハッシュの対象外なので書き換えられるが、変わるのはこの重さだけで、合否・三層保証・「時刻の裏付けはありません」の文は変わらない。
+
+タブとサイドバーの status は、この結果から決まる (`services/tabTrust.ts` の `calculateTabTrust` と `statusOfTrust`。`TabController.renderResult` と `VerificationController.deriveStatus` の両方が通る)。**条件を 2 か所に書かない** (一覧が緑なのに開いた結果が警告、のような食い違いになる。#146 / #214)。error 側は `proofVerification.isOverallValid` (= verify-cli の `valid` と同じ合成: shared の `verifyProofBySpec` の結果 × exam 束縛 × スクショ改竄) と一致させてあるので、error 条件を増やすときは CLI 側も同時に見ること。`component` を増やしたら `ResultPanel.getComponentLabel` にラベルも追加する。attestation の署名は検証しないので status 軸にも信頼バッジにも入れない (#340)。
 
 chain issue の `message` は常に翻訳済み文言 (`trust.issueChainInvalid`)。worker の英文 (`verificationResult.message`) は信頼バッジの issue には出さず、技術的な詳細は chain カード (`chainErrorDetails`) に出す (#281)。
 

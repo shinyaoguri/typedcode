@@ -430,13 +430,13 @@ describe('a new-spec proof signed by a staging key (#987)', () => {
     }
   });
 
-  it('raises the same anchoring warnings as a legacy proof signed by a staging key', async () => {
+  it('raises the same anchoring notes as a legacy proof signed by a staging key', async () => {
     const result = await inProduction();
     const anchoring = TrustCalculator.calculate(result, undefined).issues.filter((i) => i.component === 'anchoring');
 
     expect(anchoring.map((i) => [i.severity, i.message])).toEqual([
-      ['warning', t('trust.issueAnchoringUntrustedKeyEnvironment', untrusted())],
-      ['warning', t('trust.issueRootUntrustedKeyEnvironment', untrusted())],
+      ['note', t('trust.issueAnchoringUntrustedKeyEnvironment', untrusted())],
+      ['note', t('trust.issueRootUntrustedKeyEnvironment', untrusted())],
     ]);
   });
 

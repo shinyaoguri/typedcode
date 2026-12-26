@@ -2,13 +2,13 @@
  * TrustCalculator (#135) のテスト。
  *
  * 信頼バッジは verify (web) の security boundary の要 — 「タブは緑なのにバッジは failed」
- * 型の回帰 (#146) が着地する場所なので、error / warning / verified の軸を仕様として固定する。
- * VerificationController.handleComplete の status 判定はこれと同じ軸を見る (verify/AGENTS.md)。
+ * 型の回帰 (#146) が着地する場所なので、issue ごとの重さ (error / warning / note) を仕様として固定する。
+ * サイドバー・タブの status もここの level から決まる (`tabTrust.ts`)。
  */
 
 import { describe, expect, it } from 'vitest';
 import type { SpecSupport } from '@typedcode/shared';
-import { TrustCalculator } from '../TrustCalculator.js';
+import { TrustCalculator, type TrustCalculatorOptions } from '../TrustCalculator.js';
 import type { ContentMismatchInfo, ScreenshotVerificationSummary, VerificationResultData } from '../../types.js';
 import { t } from '../../i18n/index.js';
 import { en } from '../../i18n/translations/en.js';
@@ -35,7 +35,7 @@ function noScreenshots(): ScreenshotVerificationSummary {
 function calc(
   result: VerificationResultData | null,
   screenshots: ScreenshotVerificationSummary | undefined = noScreenshots(),
-  options?: { hasScreenShareOptOut?: boolean }
+  options?: TrustCalculatorOptions
 ) {
   return TrustCalculator.calculate(result, screenshots, undefined, options);
 }
@@ -86,12 +86,12 @@ describe('TrustCalculator.calculate — level determination', () => {
     expect(r.issues.some((i) => i.component === 'screenshots')).toBe(false);
   });
 
-  // #214: fast モードは PoSW の反復再計算をスキップする。issue を積まないと 0 件 = 「検証成功」に
-  // なり、採点者が「10,000 回の逐次作業まで検証済み」と読み違える (spec §8.2 との overclaim)。
-  it('warns (partial) when PoSW was not recomputed (fast mode)', () => {
+  // #214: fast モードは PoSW の反復再計算をスキップする。issue を積まないと 0 件 = 緑になり、
+  // 採点者が「10,000 回の逐次作業まで検証済み」と読み違える (spec §8.2 との overclaim)。
+  it('notes, so that it never turns green, when PoSW was not recomputed (fast mode)', () => {
     const r = calc({ ...healthyResult(), verificationMode: 'fast', poswMode: 'skipped' });
-    expect(r.level).toBe('partial');
-    expect(r.issues.some((i) => i.component === 'posw' && i.severity === 'warning')).toBe(true);
+    expect(r.level).toBe('noted');
+    expect(r.issues.some((i) => i.component === 'posw' && i.severity === 'note')).toBe(true);
   });
 
   it('raises no PoSW issue when the PoSW was actually recomputed (full mode)', () => {
@@ -133,15 +133,40 @@ describe('TrustCalculator.calculate — level determination', () => {
     expect(r.issues.some((i) => i.component === 'chain')).toBe(false);
   });
 
-  it('warns (partial) when no signed checkpoint anchors the proof', () => {
-    const r = calc({ ...healthyResult(), signedCheckpointAnchored: false });
+  it('only notes the missing signed checkpoints of a practice record, which is written without them by design', () => {
+    const r = calc({ ...healthyResult(), signedCheckpointAnchored: false }, noScreenshots(), { mode: 'casual' });
+    expect(r.issues).toEqual([{ component: 'anchoring', severity: 'note', message: t('trust.issueAnchoringMissing') }]);
+  });
+
+  it.each(['class', 'assignment', 'exam', undefined] as const)(
+    'warns about missing signed checkpoints when the mode is %s',
+    (mode) => {
+      const r = calc({ ...healthyResult(), signedCheckpointAnchored: false }, noScreenshots(), { mode });
+      expect(r.level).toBe('partial');
+    }
+  );
+
+  it('keeps an invalid signed checkpoint an error in a practice record', () => {
+    const r = calc({ ...healthyResult(), valid: false, signedCheckpointValid: false }, noScreenshots(), {
+      mode: 'casual',
+    });
+    expect(r.level).toBe('failed');
+  });
+
+  it.each([
+    ['the times of the signatures are too close together', { signedCheckpointTemporal: { postHocSuspected: true } }],
+    ['the signatures are sparse', { signedCheckpointDensity: { sparse: true } }],
+  ])('warns even in a practice record when %s', (_label, overrides) => {
+    const r = calc({ ...healthyResult(), ...overrides } as VerificationResultData, noScreenshots(), {
+      mode: 'casual',
+    });
     expect(r.level).toBe('partial');
   });
 
-  it('warns when the chain root is not server-anchored for a non-exam proof', () => {
+  it('notes when the chain root is not server-anchored for a non-exam proof', () => {
     const r = calc({ ...healthyResult(), rootAnchored: false });
-    expect(r.level).toBe('partial');
-    expect(r.issues.some((i) => i.component === 'anchoring' && i.severity === 'warning')).toBe(true);
+    expect(r.level).toBe('noted');
+    expect(r.issues.some((i) => i.component === 'anchoring' && i.severity === 'note')).toBe(true);
   });
 
   describe('a session start token that cannot be verified (#329)', () => {
@@ -162,7 +187,7 @@ describe('TrustCalculator.calculate — level determination', () => {
       expect(r.issues.some((i) => i.message === t('trust.issueMetadataInvalid'))).toBe(false);
     });
 
-    it('does not also raise the root-not-anchored warning (the token exists; it is just untrusted)', () => {
+    it('does not also raise the root-not-anchored note (the token exists; it is just untrusted)', () => {
       const r = calc(untrusted('token-unknown-key'));
       expect(r.issues.some((i) => i.message === t('trust.issueRootNotAnchored'))).toBe(false);
     });
@@ -197,11 +222,11 @@ describe('TrustCalculator.calculate — level determination', () => {
         signedCheckpointUntrustedKeys: [{ keyId: 'tcp-202606-0e46c9', environment: 'staging' }],
       }) as VerificationResultData;
 
-    it('warns rather than fails, because staging evidence is absent evidence and not tampering', () => {
+    it('only notes it, because staging evidence is absent evidence and not a mismatch', () => {
       const r = calc(stagingSigned());
 
-      expect(r.level).toBe('partial');
-      expect(r.issues.filter((i) => i.severity === 'error')).toHaveLength(0);
+      expect(r.issues.map((i) => i.severity)).toEqual(['note', 'note']);
+      expect(r.level).toBe('noted');
     });
 
     it('names the staging key as the reason the root is unanchored instead of a missing token', () => {
@@ -235,10 +260,10 @@ describe('TrustCalculator.calculate — level determination', () => {
         signedCheckpointUntrustedKeys: [{ keyId: 'tcp-202612-beta01', environment: 'beta' }],
       }) as VerificationResultData;
 
-    it('names beta, not staging, as the environment of the key in both warnings', () => {
+    it('names beta, not staging, as the environment of the key in both notes', () => {
       const anchoring = calc(betaSigned()).issues.filter((i) => i.component === 'anchoring');
 
-      expect(anchoring.map((i) => i.severity)).toEqual(['warning', 'warning']);
+      expect(anchoring.map((i) => i.severity)).toEqual(['note', 'note']);
       for (const { message } of anchoring) {
         expect(message).toContain('beta');
         expect(message).toContain('tcp-202612-beta01');
@@ -247,7 +272,7 @@ describe('TrustCalculator.calculate — level determination', () => {
     });
   });
 
-  it('does not warn about root anchoring for an exam proof (own T0 binding)', () => {
+  it('raises no root anchoring issue for an exam proof (own T0 binding)', () => {
     const r = calc({
       ...healthyResult(),
       rootAnchored: false,
@@ -256,15 +281,15 @@ describe('TrustCalculator.calculate — level determination', () => {
     expect(r.issues.filter((i) => i.component === 'anchoring')).toHaveLength(0);
   });
 
-  it('warns on non-pure typing', () => {
+  it('notes non-pure typing', () => {
     const r = calc({ ...healthyResult(), isPureTyping: false });
-    expect(r.level).toBe('partial');
+    expect(r.level).toBe('noted');
     expect(r.issues.some((i) => i.component === 'typing')).toBe(true);
   });
 
-  it('warns on screen-share opt-out', () => {
+  it('notes a screen-share opt-out', () => {
     const r = calc(healthyResult(), noScreenshots(), { hasScreenShareOptOut: true });
-    expect(r.level).toBe('partial');
+    expect(r.level).toBe('noted');
   });
 
   it('fails when a provided exam package fails binding verification', () => {
@@ -276,13 +301,13 @@ describe('TrustCalculator.calculate — level determination', () => {
     expect(r.issues.some((i) => i.component === 'exam' && i.severity === 'error')).toBe(true);
   });
 
-  it('warns (unverified authenticity) for an exam proof without the package', () => {
+  it('notes (never verified) for an exam proof without the package', () => {
     const r = calc({
       ...healthyResult(),
       exam: { present: true, packageProvided: false },
     } as unknown as VerificationResultData);
-    expect(r.level).toBe('partial');
-    expect(r.issues.some((i) => i.component === 'exam' && i.severity === 'warning')).toBe(true);
+    expect(r.level).toBe('noted');
+    expect(r.issues.some((i) => i.component === 'exam' && i.severity === 'note')).toBe(true);
   });
 
   it('fails when a package was provided for a proof that has no exam block (#218)', () => {
@@ -354,6 +379,21 @@ describe('TrustCalculator.calculate — level determination', () => {
       ]);
       for (const text of texts) expect(text).not.toMatch(/改ざん|改竄|tamper/i);
     });
+  });
+
+  // 総合判定 (verify-cli の valid と同じ合成) が不合格なのに、理由の分岐がどれも拾わないときの安全網
+  it('fails with an error of its own when the proof is invalid for a reason no other issue names', () => {
+    const r = calc({ ...healthyResult(), valid: false });
+    expect(r.level).toBe('failed');
+    expect(r.issues.map((i) => [i.severity, i.message])).toEqual([['error', t('trust.issueUnspecified')]]);
+  });
+
+  it('lists the issues from the heaviest to the lightest, whatever order the checks run in', () => {
+    const r = calc(
+      { ...healthyResult(), valid: false, poswMode: 'skipped', isPureTyping: false, sessionTokenMismatch: true },
+      { total: 1, verified: 0, missing: 1, tampered: 0, chainOnly: 0 }
+    );
+    expect(r.issues.map((i) => i.severity)).toEqual(['error', 'warning', 'note', 'note']);
   });
 
   it('error always dominates warnings in the final level', () => {

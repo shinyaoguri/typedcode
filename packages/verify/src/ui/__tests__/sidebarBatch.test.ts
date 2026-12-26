@@ -237,13 +237,13 @@ describe('folder opened with File System Access (#1079)', () => {
     const opening = s.folder.openFolder(fake.handle());
     await slow.reachedRead;
     await s.drain();
-    const verified = s.tabAt('valid_proof.json').status;
-    expect(verified).not.toBe('pending');
+    expect(s.tabAt('valid_proof.json').status).not.toBe('pending');
     slow.release();
     await opening;
 
+    // 同梱ソースの有無は全ファイルを読み終えてから決まるので、行は最後の status と比べる
     expect(rows()).toEqual([
-      ['valid_proof.json', verified],
+      ['valid_proof.json', s.tabAt('valid_proof.json').status],
       ['zz_notes.txt', s.tabAt('zz_notes.txt').status],
     ]);
   });

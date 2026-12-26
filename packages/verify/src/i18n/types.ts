@@ -104,6 +104,21 @@ export interface VerifyTranslationKeys {
   // Result panels
   result: {
     statusVerifying: string;
+    /** 最上部の見出し (整合性)。選び方は `services/verdictHeadline.ts`。`headlineBrokenChain` は `${index}` を受ける (#1441) */
+    headlineIntact: string;
+    headlineBrokenChain: string;
+    headlineContentMismatch: string;
+    headlineRootMismatch: string;
+    headlineMetadataMismatch: string;
+    headlineRecordMismatch: string;
+    headlineScreenshotMismatch: string;
+    headlineExamMismatch: string;
+    headlineNotEvaluated: string;
+    /** 見出しの下の、時刻の文 (shared の `TemporalLevel` ごと) */
+    timeAnchored: string;
+    timePartial: string;
+    timeUnanchored: string;
+    timeExamT0: string;
     typingPure: string;
     typingExternal: string;
     typingUnverifiedInternalPaste: string;
@@ -301,7 +316,7 @@ export interface VerifyTranslationKeys {
     app: string;
     ready: string;
     verifying: string;
-    /** `${passed}/${total}` (検証完了後の集約。警告は passed に数える。#282) */
+    /** `${checked}` = キャンセルを除いた件数 (検証完了後の集約。#282)。合格とは言わない (#1441) */
     summary: string;
     /** `${failed}` (失敗を含むときだけ summary に併記) */
     summaryFailed: string;
@@ -406,9 +421,8 @@ export interface VerifyTranslationKeys {
   // Trust calculation
   trust: {
     screenShareOptOut: string;
-    summaryVerified: string;
-    summaryPartial: string;
-    summaryFailed: string;
+    /** 結果は不合格なのに、どの検査の issue にも当たらないときの理由 */
+    issueUnspecified: string;
     issueMetadataInvalid: string;
     issueChainInvalid: string;
     issueScreenshotsTampered: string;

@@ -326,7 +326,8 @@ describe('the recorded operations card in the result panel (#1145)', () => {
     eventCount: 10,
     typingTime: '1s',
     typingSpeed: '1',
-    trustResult: { level: 'verified', summary: 'summary', issues: [] },
+    trustResult: { level: 'verified', issues: [] },
+    headline: { finding: 'intact' },
     ...(recordedOperations ? { recordedOperations } : {}),
   });
 

@@ -55,7 +55,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 
 ## 信頼スコア (`TrustCalculator`)
 
-`TrustCalculator` は加減点ではなく issue リストを組み立てる。`VerificationController.handleComplete` のタブ status 判定と **同じ軸** を見るので、両者を揃えて変更すること (タブが緑なのに信頼バッジが警告、のような不整合を避ける)。error 条件を増やすときは CLI 側も同時に見ること。issue の区分と全文は [docs/verification.md](docs/verification.md) (検証キューも同じ文書)。
+`TrustCalculator` は加減点ではなく issue リストを組み立てる。タブとサイドバーの status もこの結果から決まる (`services/tabTrust.ts`)。重さの条件を他に書かない。`note` は確かめていないこと・入力の仕方の事実で、緑にも警告の色にもしない (#214 / #1441)。error 条件を増やすときは CLI 側も同時に見ること。issue の区分と全文は [docs/verification.md](docs/verification.md) (検証キューも同じ文書)。
 
 ## よくある罠
 

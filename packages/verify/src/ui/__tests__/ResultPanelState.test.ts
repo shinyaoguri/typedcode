@@ -3,7 +3,7 @@
  * 結果パネルの判定の状態契約 (verify/AGENTS.md「状態契約 (data-* 属性)」, ADR-0034)。
  *
  * E2E は翻訳テキストや色クラスではなく、ここで固定する data-* を読んで判定を assert する。
- * 色クラスは整合性 partial と時刻アンカー partial がどちらも `warning` で区別できないため、
+ * 色クラスは、整合性 partial と時刻アンカー unanchored がどちらも `neutral` で区別できないため、
  * 生の enum 値を属性で出すこと自体を仕様として固定する。
  */
 
@@ -47,7 +47,8 @@ function resultData(overrides: Partial<ResultData> = {}, level: TrustLevel = 've
     eventCount: 10,
     typingTime: '1s',
     typingSpeed: '1',
-    trustResult: { level, summary: 'summary', issues: [] },
+    trustResult: { level, issues: [] },
+    headline: { finding: 'intact' },
     assurance: assurance(),
     ...overrides,
   };
@@ -97,18 +98,17 @@ describe('ResultPanel assurance state contract', () => {
     }
   );
 
-  it('tells integrity=partial apart from temporal=partial although both chips share the warning colour', () => {
+  it('tells integrity=partial apart from temporal=unanchored although both chips share the neutral colour', () => {
     panel.render(resultData({ assurance: assurance({ integrity: 'partial', temporal: 'anchored' }) }));
-    const integrityPartial = { strip: { ...strip().dataset }, warningAxis: warningChipAxes() };
+    const integrityPartial = { strip: { ...strip().dataset }, neutralAxes: chipAxes('neutral') };
 
-    panel.render(resultData({ assurance: assurance({ integrity: 'proven', temporal: 'partial' }) }));
-    const temporalPartial = { strip: { ...strip().dataset }, warningAxis: warningChipAxes() };
+    panel.render(resultData({ assurance: assurance({ integrity: 'proven', temporal: 'unanchored' }) }));
+    const unanchored = { strip: { ...strip().dataset }, neutralAxes: chipAxes('neutral') };
 
     expect(integrityPartial.strip).toMatchObject({ integrity: 'partial', temporal: 'anchored' });
-    expect(temporalPartial.strip).toMatchObject({ integrity: 'proven', temporal: 'partial' });
-    // 色クラスだけを見ると、どちらも「warning のチップが 1 枚」で同じに見える。
-    expect(integrityPartial.warningAxis).toEqual(['integrity']);
-    expect(temporalPartial.warningAxis).toEqual(['temporal']);
+    expect(unanchored.strip).toMatchObject({ integrity: 'proven', temporal: 'unanchored' });
+    expect(integrityPartial.neutralAxes).toEqual(['integrity']);
+    expect(unanchored.neutralAxes).toEqual(['temporal']);
   });
 
   it.each([true, false])('exposes pureTyping=%s without giving the advisory provenance chip a level', (pureTyping) => {
@@ -201,11 +201,14 @@ describe('ResultPanel input origin (external input / internal paste of unverifie
     expect([text('typing-badge'), text('external-input'), chipText()]).toEqual(withSummary);
   });
 
-  it('keeps the error colour of the typing card when the reason is an unverified internal paste', () => {
+  it('draws external input and an unverified internal paste in the same neutral colour, not as a failed check', () => {
     renderOrigin('external');
     const external = document.getElementById('typing-badge')!.className;
     renderOrigin('unverified-internal-paste');
-    expect(document.getElementById('typing-badge')!.className).toBe(external);
+    expect([external, document.getElementById('typing-badge')!.className]).toEqual([
+      'result-card-badge pending',
+      'result-card-badge pending',
+    ]);
   });
 
   it('shows how many recorded internal pastes have their source text in the proof', () => {
@@ -266,7 +269,7 @@ describe('ResultPanel for a proof that was not evaluated (#995)', () => {
     panel.render(notEvaluated());
     expect([...chip('integrity')!.classList]).toContain('neutral');
     expect([...chip('integrity')!.classList]).not.toContain('error');
-    expect(warningChipAxes()).not.toContain('integrity');
+    expect(chipAxes('warning')).not.toContain('integrity');
   });
 
   it('marks every check card as not evaluated instead of failed', () => {
@@ -337,7 +340,7 @@ describe('ResultPanel for a proof that was not evaluated (#995)', () => {
 });
 
 describe('ResultPanel overall verdict state contract', () => {
-  it.each<TrustLevel>(['verified', 'partial', 'failed'])(
+  it.each<TrustLevel>(['verified', 'noted', 'partial', 'failed'])(
     'exposes the TrustCalculator level %s on the status icon',
     (level) => {
       panel.render(resultData({}, level));
@@ -345,6 +348,83 @@ describe('ResultPanel overall verdict state contract', () => {
       expect(statusIcon().dataset.level).toBe(level);
     }
   );
+
+  it('draws the noted level in neither the success nor the warning colour (#214 / #1441)', () => {
+    panel.render(resultData({}, 'noted'));
+
+    expect(statusIcon().className).toBe('result-status-icon noted');
+    expect(statusIcon().querySelector('i')?.className).toBe('fas fa-info-circle');
+  });
+
+  it('draws each issue with the mark of its own severity, and never a warning mark on a note', () => {
+    const severities = ['error', 'warning', 'note'] as const;
+    panel.render(
+      resultData({
+        trustResult: {
+          level: 'failed',
+          issues: severities.map((severity) => ({ component: 'anchoring', severity, message: severity })),
+        },
+      })
+    );
+
+    const items = [...document.querySelectorAll<HTMLElement>('#trust-issues-list .trust-issue-item')];
+    expect(items.map((el) => [el.dataset.severity, el.className, el.querySelector('i')?.className])).toEqual([
+      ['error', 'trust-issue-item error', 'fas fa-times-circle'],
+      ['warning', 'trust-issue-item warning', 'fas fa-exclamation-triangle'],
+      ['note', 'trust-issue-item note', 'fas fa-info-circle'],
+    ]);
+  });
+});
+
+describe('ResultPanel headline (#1441)', () => {
+  const title = () => document.getElementById('result-status-title')!;
+  const time = () => document.getElementById('result-status-time')!;
+
+  it('says the integrity and the time in two separate sentences', () => {
+    panel.render(resultData({ assurance: assurance({ temporal: 'unanchored' }) }, 'noted'));
+
+    expect(title().textContent).toBe(t('result.headlineIntact'));
+    expect(time().textContent).toBe(t('result.timeUnanchored'));
+    expect(time().hidden).toBe(false);
+    expect([title().dataset.finding, time().dataset.temporal]).toEqual(['intact', 'unanchored']);
+  });
+
+  it('names the event the record stops connecting at, in the text and in data-broken-at', () => {
+    panel.render(resultData({ headline: { finding: 'broken-chain', brokenAt: 12 } }, 'failed'));
+
+    expect(title().textContent).toBe(t('result.headlineBrokenChain', { index: 12 }));
+    expect(title().dataset.brokenAt).toBe('12');
+  });
+
+  it('drops the event number when the next record is intact', () => {
+    panel.render(resultData({ headline: { finding: 'broken-chain', brokenAt: 12 } }, 'failed'));
+    panel.render(resultData());
+
+    expect(title().hasAttribute('data-broken-at')).toBe(false);
+  });
+
+  it('says nothing about the time of a record that was not checked', () => {
+    panel.render(
+      resultData({ headline: { finding: 'not-evaluated' }, assurance: assurance({ integrity: 'not-evaluated' }) })
+    );
+
+    expect(time().hidden).toBe(true);
+    expect(time().hasAttribute('data-temporal')).toBe(false);
+  });
+
+  it.each([
+    ['another file starts verifying', (p: ResultPanel) => p.startProgress('other_proof.json')],
+    ['the panel is reset', (p: ResultPanel) => p.reset()],
+  ])('leaves no finding and no time behind when %s', (_label, transition) => {
+    panel.render(resultData({ headline: { finding: 'broken-chain', brokenAt: 3 } }));
+
+    transition(panel);
+
+    expect(title().hasAttribute('data-finding')).toBe(false);
+    expect(title().hasAttribute('data-broken-at')).toBe(false);
+    expect(time().hidden).toBe(true);
+    expect(time().hasAttribute('data-temporal')).toBe(false);
+  });
 });
 
 describe('ResultPanel displayed file state contract (#281 v2)', () => {
@@ -375,7 +455,7 @@ describe('ResultPanel displayed file state contract (#281 v2)', () => {
 });
 
 describe('ResultPanel exam binding card without a problem package (#281 v5)', () => {
-  it('shows a bound root as a warning and expands the card so the load-package prompt is visible', () => {
+  it('shows a bound root in the neutral colour and expands the card so the load-package prompt is visible', () => {
     panel.render(
       resultData({
         examBinding: {
@@ -389,8 +469,8 @@ describe('ResultPanel exam binding card without a problem package (#281 v5)', ()
     );
 
     expect(document.getElementById('card-exam-binding')?.classList.contains('expanded')).toBe(true);
-    expect(document.getElementById('exam-icon')?.classList.contains('warning')).toBe(true);
-    expect(document.getElementById('exam-badge')?.classList.contains('warning')).toBe(true);
+    expect(document.getElementById('exam-icon')?.classList.contains('pending')).toBe(true);
+    expect(document.getElementById('exam-badge')?.classList.contains('pending')).toBe(true);
     expect(document.getElementById('exam-note-row')?.style.display).toBe('flex');
   });
 });
@@ -853,9 +933,9 @@ describe('ResultPanel chart drawing state contract (#1073 / #1077)', () => {
   });
 });
 
-/** 色クラス `warning` を持つチップの軸 (data-axis) の一覧。 */
-function warningChipAxes(): string[] {
-  return Array.from(strip().querySelectorAll<HTMLElement>('.assurance-chip.warning')).map(
+/** 色クラス `colour` を持つチップの軸 (data-axis) の一覧。 */
+function chipAxes(colour: 'neutral' | 'warning'): string[] {
+  return Array.from(strip().querySelectorAll<HTMLElement>(`.assurance-chip.${colour}`)).map(
     (el) => el.dataset.axis ?? '?'
   );
 }

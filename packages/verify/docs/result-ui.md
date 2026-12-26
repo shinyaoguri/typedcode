@@ -12,17 +12,28 @@
 - **検査していない証明では「未評価」と出し、「分析シグナルなし」と言わない** (#1320): 対応していない版・仕様と構造不正の証明 (`ResultData.evaluated` が false) は、記録を読めていないので、signal が 0 件でも「手掛かりが無かった」ことにならない。`analysisAvailability` が `not-evaluated` を返し、バッジはほかのカードと同じ「未評価」、著述性のチップには件数を出さない。signal があれば中身には残す。CLI も同じ区別をする
 - **分析の材料の節** (#721): `AnalysisReport.coverage` があるとき、signal の後に `.analysis-coverage` を出す (打鍵の試料と状態、挿入した文字数の根拠ごとの内訳)。「シグナルなし」と「見る材料が足りない」を読み分けるための中立の表示で、バッジ・`data-analysis-availability`・警告色には反映しない。`coverage` の無いレポートでは節を出さない (不明であって「十分」ではない)。「対応が取れない」にはマウスでの補完の確定・音声入力・支援技術も入るので、不正を示唆する文言にしない。状態契約は [state-contract.md](state-contract.md)
 
+## 最上部の見出しと時刻の文 (#1441)
+
+- `#result-status-title` (見出し) に整合性の文、その下の `#result-status-time` に時刻の文を、別の要素で出す。**1 つの結論 (「検証成功」「警告あり (N 件)」) に畳まない**: 署名の無い練習の記録では、「後からの改変は見つからない」と「時刻の裏付けは無い」がどちらも成り立ち、畳むと正直に書いた記録が疑わしく見える
+- 文は三層保証の `integrity` / `temporal` から `services/verdictHeadline.ts` の純関数が選ぶ。整合性が落ちた記録では、落ちた検査を選ぶ。連結が切れていれば、その位置 (イベントの番号) を必ず言う
+- 連結が切れた位置は `VerificationResultData.chainBrokenAt`。shared が位置 (`errorAt`) を返すのは legacy だけなので、`services/proofVerification.ts` の `verifyToResultData` が、検査を通ったイベントの進捗を数えて出す (proof 1 件の経路と Worker の提出物の経路が同じこれを通る)
+- 整合性の外の error (同梱ソースの不一致・署名の失敗・token の不一致) があっても、整合性の文は「見つかりません」のまま、アイコンと issue の一覧を error にする。試験の束縛の失敗は、shared の `deriveAssurance` が整合性の失敗に数えるので、見出しで「問題パッケージと合いません」と言う
+- 検査していない記録では時刻の文を出さない
+- **書いた人を疑う言葉 (捏造・偽造・疑い・不正など) を画面の文に使わない**。言ってよいのは「合わない」「入っていない」「確かめられない」まで。打ち消しの文 (「不正の認定ではありません」) だけは使える。ja / en の全文言を `i18n/__tests__/neutralWording.test.ts` が走査する
+- **警告の色は、証拠があるのに合わない・足りないものだけに使う**。カードも同じ: PoSW の省略・未アンカー・外部入力・問題パッケージ未読込・「画面共有なし」の選択は中立色にする。画像の行は、欠損を警告、不一致をエラーの色にする (issue の重さと同じ)
+
 ## 三層保証バッジ (ADR-0020)
 
 - 結果画面最上部の `#assurance-strip` に **整合性 / 時刻アンカー / 著述性** の 3 チップ (+ 自己申告 mode の参考チップ) を出す。導出は shared の `deriveAssurance` (**verify 側で再実装しない** — CLI と食い違うため)
 - 導出は `TabController.renderResult` で行う (スクショ改竄数を持つのがこの層だけのため)。入力は実証拠のみで **自己申告 `proof.mode` は使わない**。`AssuranceInput` への写像は `proofVerification.buildAssuranceInput` に切り出してあり、verify-cli の同じ写像との一致をパリティテストが固定する (#216)
 - **著述性チップは常に advisory**: 判定色 (緑/赤) を使わず破線・中立色。pureTyping + シグナル数の事実併記のみ。ここを判定に見せる変更は ADR-0009/0020 違反
-- **外部の入力の記録・出所を確認できない内部ペースト・この証明の中で裏付けた内部ペーストを、別の言葉で出す**: 内部ペーストの記録は editor の申告で、証明は 1 つのタブの記録なので、別のタブから貼った自分のコードと偽の申告は、その証明だけでは見分けられない。Pure Typing を崩したのがその挿入だけなら「外部入力あり」と書かず、記録があるだけで「確認済み」とも書かない。内訳は shared の `inputOriginOf` だけが決め、著述性チップと「タイピング」カード (バッジ・「外部入力」の行) が同じ値を使う。色は Pure Typing かどうかだけで決まり、内訳では変えない
-- 既存の TrustCalculator (issue リスト) とタブ status は詳細表示として併存。三層バッジは語彙、issue は根拠の列挙という役割分担
+- **外部の入力の記録・出所を確認できない内部ペースト・この証明の中で裏付けた内部ペーストを、別の言葉で出す**: 内部ペーストの記録は editor の申告で、証明は 1 つのタブの記録なので、別のタブから貼った自分のコードと偽の申告は、その証明だけでは見分けられない。Pure Typing を崩したのがその挿入だけなら「外部入力あり」と書かず、記録があるだけで「確認済み」とも書かない。内訳は shared の `inputOriginOf` だけが決め、著述性チップと「タイピング」カード (バッジ・「外部入力」の行) が同じ値を使う。色は Pure Typing かどうかだけで決まり (違えば中立色。検査の失敗ではない。#1441)、内訳では変えない
+- 整合性の `partial` (fast で PoSW を省いた) と時刻の `unanchored` は中立色。確かめていない・証拠が無いだけで、合わないのではない (#1441)。時刻の `partial` は warning のまま
+- TrustCalculator (issue リスト) とタブ status は詳細表示として併存。三層バッジは語彙、issue は根拠の列挙という役割分担
 
 ## PoSW カード (#1185)
 
-- 色・バッジ・反復回数は、`proofVerification` が shared の `summarizePoswCheck` で作った `VerificationResultData.poswCheck` だけで決める。**実行モードや、proof に `posw` があるかどうかから推し量らない**: full でも前段の検査で止まれば再計算は終わっていない。成功の色は `pass` だけ、失敗は `fail` だけで、前段で止まったもの (`not-reached`) と PoSW の無い仕様 (`not-applicable`) は中立色にする
+- 色・バッジ・反復回数は、`proofVerification` が shared の `summarizePoswCheck` で作った `VerificationResultData.poswCheck` だけで決める。**実行モードや、proof に `posw` があるかどうかから推し量らない**: full でも前段の検査で止まれば再計算は終わっていない。成功の色は `pass` だけ、失敗は `fail` だけで、fast の省略 (`skipped`)・前段で止まったもの (`not-reached`) と PoSW の無い仕様 (`not-applicable`) は中立色にする
 - 反復回数は仕様が定める値で、イベントが申告した値は出さない (申告が仕様と違う proof で「その回数を検証した」と読まれる)。説明の文にも回数を書かない (仕様ごとに違う。`translationKeys.test.ts` が見る)
 - `poswMode` (fast で省いたか) は、`TrustCalculator`・タブの status・三層保証の `partial` を決める材料で、カードの表示には使わない
 - ハッシュチェーンのカードの「検証方式」は、その結果を検証したモード (`verificationMode`)

@@ -20,7 +20,8 @@ function resultData(overrides: Partial<ResultData> = {}): ResultData {
     eventCount: 10,
     typingTime: '1s',
     typingSpeed: '1',
-    trustResult: { level: 'verified', summary: 'summary', issues: [] },
+    trustResult: { level: 'verified', issues: [] },
+    headline: { finding: 'intact' },
     ...overrides,
   };
 }
