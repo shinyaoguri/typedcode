@@ -14,6 +14,9 @@ export async function openExplorer(page: Page): Promise<void> {
   await expect(page.locator(EXPLORER)).toBeVisible();
 }
 
+/** ソースでない行 (フォルダ・入力ファイル・教材・生成物。#1395) */
+export const OTHER_THAN_SOURCES = `${EXPLORER} [data-explorer-item]:not([data-explorer-item="source"])`;
+
 /** ソースの行 */
 export const explorerSource = (page: Page, tabId: string) =>
   page.locator(`${EXPLORER} [data-explorer-item="source"][data-tab-id="${tabId}"]`);

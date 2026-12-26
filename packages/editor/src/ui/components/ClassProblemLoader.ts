@@ -26,7 +26,7 @@ import {
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { type ClassPackageRejection, readClassPackageFile } from './classPackageIntake.js';
-import { formatBytes, visibleFileName } from './RunFilesDialog.js';
+import { formatBytes, visibleFileName } from '../explorer/fileDisplay.js';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
 
 /** 断った理由の文言 */

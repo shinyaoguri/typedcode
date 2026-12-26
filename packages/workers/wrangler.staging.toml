@@ -47,3 +47,10 @@ required = [
 [[kv_namespaces]]
 binding = "CHECKPOINT_SESSIONS"
 id = "712009e2e71949ebb7cc24ed77dfa5d1"
+
+# /api/checkpoint/sign の、sessionId ごとの要求頻度の上限 (#1328)。上限値の根拠は docs/api.md「sessionId ごとの要求頻度の上限」。
+# namespace_id は自分で決める整数で、同じ Cloudflare アカウントの同じ ID は数を共有する。環境ごとに必ず変える。
+[[ratelimits]]
+name = "CHECKPOINT_SIGN_RATE_LIMITER"
+namespace_id = "1328001"
+simple = { limit = 600, period = 60 }

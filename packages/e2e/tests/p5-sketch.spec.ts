@@ -18,7 +18,7 @@ import { proofNames, VerifyWebApp } from './helpers/verifyWeb.js';
  *   `aborted` 1 件が記録される。止めた後は出力が進まない
  * - 同期の無限ループの最中も親は編集・保存・停止ができ、止めた後にすぐ再実行できる
  * - スケッチから親の DOM・保存領域・ネットワークに届かない
- * - 描画中の例外と Promise の拒否は `failure`、出力の上限は `error` で止まり、親の記録は続く
+ * - 描画中の例外 (p5 の関数の中で投げられたものも。#1318) と Promise の拒否は `failure`、出力の上限は `error` で止まり、親の記録は続く
  * - p5 本体は p5.js を実行するまで取得しない
  * - 自由利用の入力ファイル (#705) を、`loadImage` と `loadJSON` で名前から読める (#1296)。中身と名前は証明に入らない。
  *   実行中に一覧を変えても効くのは次の実行からで、読めなければ名前と理由を出して `failure` で止まり、直せばまた動く
@@ -391,6 +391,12 @@ test('描画中の例外・Promise の拒否・構文エラーは画面に出て
       outcome: 'failure',
     },
     { code: 'function draw() {\n  let = ;\n}\n', output: 'SyntaxError:', outcome: 'failure' },
+    {
+      // p5 の関数の中で投げられた例外 (#1318)。理由と、p5 を呼んだコードの行を出す
+      code: 'function draw() {\n  background(220);\n  image(undefined, 0, 0);\n}\n',
+      output: "TypeError: Cannot read properties of undefined (reading 'width') (at line 3, column 3)",
+      outcome: 'failure',
+    },
   ];
   let run = 0;
   for (const { code, output, outcome } of cases) {

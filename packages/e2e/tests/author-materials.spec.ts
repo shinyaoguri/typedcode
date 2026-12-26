@@ -10,14 +10,8 @@ import {
   verifyPanel,
   verifyVerdicts,
 } from './helpers/author.js';
-import {
-  closeRunFiles,
-  downloadRunFile,
-  expectRunFileCounts,
-  openRunFiles,
-  RUN_FILES_DIALOG,
-  runFilePaths,
-} from './helpers/runFiles.js';
+import { EXPLORER } from './helpers/explorer.js';
+import { closeRunFiles, downloadRunFile, expectRunFileCounts, openRunFiles, runFilePaths } from './helpers/runFiles.js';
 import { showTerminal } from './helpers/runArgs.js';
 import { loadClassPackage, openClassLoader, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 
@@ -29,7 +23,7 @@ import { loadClassPackage, openClassLoader, waitDialogClosed, waitDialogOpen } f
  * 渡された入力ファイルの中身を stdout にする (渡されていなければ runtime-error) ので、一致の判定が出たら教材が実行器まで
  * 届いている。実物の clang で教材を読む解答は `@nightly` で回す (外部の配信物を取るので PR ゲートに載せない)。
  *
- * 書き出した `tcclass/2` は editor (#1257) が読み込み、教材を作業スペースに置いて「ファイル」に出す (読み取り専用で
+ * 書き出した `tcclass/2` は editor (#1257) が読み込み、教材を作業スペースに置いてエクスプローラーに出す (読み取り専用で
  * ダウンロードできる)。教材の中身が SHA-256 と合わない配布物は、教材の誤りとして理由を分けて断る。教材を C の実行に
  * 渡すところは実物の clang が要るので code-execution-c-class-materials.spec.ts (`@nightly`) が見る。
  */
@@ -93,7 +87,7 @@ test('/author: 教材の欠けた問題の「検証」は、実行せずに欠�
   expect(await fakeVerificationCalls(page)).toEqual([]);
 });
 
-test('/author: 教材のある授業を書き出すと tcclass/2 に教材が入り、/class は教材を「ファイル」に出す (#1257)', async ({
+test('/author: 教材のある授業を書き出すと tcclass/2 に教材が入り、/class は教材をエクスプローラーに出す (#1257)', async ({
   page,
 }) => {
   await openAuthorFolder(page, FOLDER, { ...SUM_PROBLEM, '授業.exam.yaml': CLASS_EXAM });
@@ -141,9 +135,9 @@ test('/author: 教材のある授業を書き出すと tcclass/2 に教材が入
   await expectRunFileCounts(page, { inputs: 1, outputs: 0 });
   await showTerminal(page);
   await openRunFiles(page);
-  await expect(page.locator(RUN_FILES_DIALOG)).toHaveAttribute('data-run-files-inputs', 'materials');
+  await expect(page.locator(EXPLORER)).toHaveAttribute('data-run-files-inputs', 'materials');
   expect(await runFilePaths(page, 'inputs')).toEqual(['input.txt']);
-  expect(await page.locator(`${RUN_FILES_DIALOG} [data-action="add"]`).count()).toBe(0);
+  expect(await page.locator(`${EXPLORER} [data-action="add"]`).count()).toBe(0);
   const material = await downloadRunFile(page, 'input.txt');
   expect([material.name, material.bytes.toString('utf8')]).toEqual(['input.txt', '10\n20\n30\n']);
   await closeRunFiles(page);

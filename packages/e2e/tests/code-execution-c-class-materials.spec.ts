@@ -2,12 +2,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { CLASS_POLICY_PRESETS, encodeClassPackage } from '@typedcode/shared';
 import { EditorApp } from './helpers/app.js';
 import { replaceCode, runAndWait, terminalText } from './helpers/cExecution.js';
+import { EXPLORER } from './helpers/explorer.js';
 import {
   closeRunFiles,
   downloadRunFile,
   expectRunFileCounts,
   openRunFiles,
-  RUN_FILES_DIALOG,
   readRunOutputs,
   runFilePaths,
 } from './helpers/runFiles.js';
@@ -18,7 +18,7 @@ import { classPackageFile, loadClassPackage, waitDialogOpen } from './helpers/sc
  * 授業・課題の教材 (ADR-0715 / #1257) を C の実行に渡すことの、実物 (Wasmer + clang) の検査。配布物は作問画面と同じ
  * `encodeClassPackage` で作る `tcclass/2` で、問題 1 と問題 2 が別の中身の `input.txt` を持つ。
  *
- * 確かめること: 問題 1 の実行が配られた `input.txt` を読み、`output/result.txt` (`sum=60\n`) を「ファイル」から取り出せる。
+ * 確かめること: 問題 1 の実行が配られた `input.txt` を読み、`output/result.txt` (`sum=60\n`) をエクスプローラーから取り出せる。
  * 再読み込みの後も、配布物を読み込み直さずに同じ結果になる。問題 2 の実行は自分の教材を読み、タブを切り替えても生成物が
  * 混ざらない。
  *
@@ -95,7 +95,7 @@ test('c: @nightly 配られた input.txt を読む実行の output/result.txt �
   await app.switchToTab(await tabOf('p1'));
   await expectRunFileCounts(page, { inputs: 1, outputs: 0 });
   await openRunFiles(page);
-  await expect(page.locator(RUN_FILES_DIALOG)).toHaveAttribute('data-run-files-inputs', 'materials');
+  await expect(page.locator(EXPLORER)).toHaveAttribute('data-run-files-inputs', 'materials');
   expect(await runFilePaths(page, 'inputs')).toEqual(['input.txt']);
   expect((await downloadRunFile(page, 'input.txt')).bytes.toString('utf8')).toBe('10\n20\n30\n');
   await closeRunFiles(page);

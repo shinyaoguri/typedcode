@@ -1,9 +1,7 @@
-import { writeFileSync } from 'node:fs';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { buildExamPackageV2, EXAM_BUNDLE_SCHEMA } from '@typedcode/shared';
 import { EditorApp, installTermsAccepted, readProofEvents } from './helpers/app.js';
-import { trustFreshAuthorityKey } from './helpers/examAuthoring.js';
-import { EXAM_STRICT_FLAGS, loadExamFixture } from './helpers/examFixture.js';
+import { EXAM_STRICT_FLAGS } from './helpers/examFixture.js';
+import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -14,12 +12,10 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * - SEB の外: 締め出さず、常時の警告を出す。能力は SEB の指定が無いときと同じで、`sebAbsent` を記録し、verify-cli の
  *   `--require-seb` が `seb-opened-outside` で落とす
  *
- * 作問画面はまだ SEB を指定したパッケージを書き出せないので、使い捨ての出題者鍵でその場で封印する (helpers/sebSubmission.ts と
- * 同じ考え方)。exam-package@2 は dev の上書き (localStorage `typedcode.dev.proofSpec=typing-proof@2`) のときだけ開く
- * (exam-package-v2.spec.ts と同じ)。SEB の中は Chromium に SEB の UA のトークンと JS API を足して再現する (判定はエンジンを見ない)。
+ * 作問画面はまだ SEB を指定したパッケージを書き出せないので、使い捨ての出題者鍵でその場で封印する (helpers/sealedExam.ts)。
+ * SEB の中は Chromium に SEB の UA のトークンと JS API を足して再現する (判定はエンジンを見ない)。
  */
 
-const START_TOKEN = 'ABCD2345';
 const EXAM_ID = 'seb-1054';
 /** 問題文の中の、別のページへ移るリンク */
 const STATEMENT_LINK = 'https://example.com/seb-1054';
@@ -63,55 +59,19 @@ async function installFakeSeb(page: Page): Promise<void> {
   });
 }
 
-/** SEB を指定した exam-package@2 を使い捨ての出題者鍵で封印し、editor にその鍵を信頼させる */
-async function sealSebExam(page: Page): Promise<{ path: string; keysModule: string }> {
-  if (!loadExamFixture()) {
-    if (process.env.CI)
-      throw new Error('exam fixture is missing: `npm run setup -w @typedcode/e2e` did not generate it');
-    test.skip(true, 'exam fixture 未生成 (npm run setup -w @typedcode/e2e で作る)');
-  }
-  const keyId = 'exam-e2e-author-1054';
-  const keys = await trustFreshAuthorityKey(page, keyId);
-  const privateKey = await crypto.subtle.importKey(
-    'jwk',
-    keys.privateJwk,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['sign']
-  );
-  const file = await buildExamPackageV2(
-    {
-      examId: EXAM_ID,
-      problemId: 'bundle',
-      variant: null,
-      kdf: { salt: '00112233445566778899aabbccddeeff', params: { memKiB: 256, iterations: 1, parallelism: 1 } },
-      releaseTime: '2026-01-01T00:00:00.000Z',
-      deadline: '2999-12-31T23:59:59.999Z',
-      allowed: { languages: ['c'] },
-      seb: { configKeys: ['a'.repeat(64)] },
-      input: null,
-    },
-    {
-      schema: EXAM_BUNDLE_SCHEMA,
-      problems: [{ problemId: 'p1', statement: `# Problem 1\n\n[参考資料](${STATEMENT_LINK})\n` }],
-    },
-    START_TOKEN,
-    { keyId, privateKey }
-  );
-  const path = test.info().outputPath(`${EXAM_ID}.tcexam`);
-  writeFileSync(path, JSON.stringify(file));
-  return { path, keysModule: keys.keysModule };
-}
-
 /** 入口 (`entry`) で SEB を指定したパッケージを選び、その試験の作業スペースへ移るまで進める */
 async function chooseSebExam(
   page: Page,
   entry: '/seb/exam' | '/exam'
 ): Promise<{ app: EditorApp; keysModule: string }> {
-  const exam = await sealSebExam(page);
+  const exam = await sealExam(page, {
+    examId: EXAM_ID,
+    seb: { configKeys: ['a'.repeat(64)] },
+    input: null,
+    problems: [{ problemId: 'p1', statement: `# Problem 1\n\n[参考資料](${STATEMENT_LINK})\n` }],
+  });
   await countMonitoringRequests(page);
   await installTermsAccepted(page);
-  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
   const app = new EditorApp(page);
   await page.goto(entry);
   await app.waitExamGateStep('file');

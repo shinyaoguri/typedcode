@@ -8,22 +8,36 @@
  *   Tab で止まるのは 1 行だけ (roving tabindex)
  * - キー: 上下・Home・End で移動、右でフォルダを開くか最初の子へ、左で閉じるか親へ、Enter と Space でクリックと同じ。
  *   修飾キーの付いた打鍵は扱わない (Ctrl+Enter の実行などを奪わない)
- * - 描き直しても、一覧の中にあったフォーカスは同じ項目へ戻す。項目が消えていれば、同じ位置の項目へ移す
+ * - 行の操作ボタン (`actions`) は、フォーカスのある行のものだけが Tab で届く
+ * - 描き直しても、一覧の中にあったフォーカスは同じ項目 (ボタンにあれば同じボタン) へ戻す。項目が消えていれば、同じ位置の項目へ移す
  */
 
 /** 画像か、Font Awesome のクラス */
 export type FileTreeIcon = { src: string } | { className: string };
 
+/** 行の右端に出すボタン */
+export interface FileTreeAction {
+  /** `onAction` に渡し、ボタンの `data-action` にも付ける */
+  id: string;
+  /** ボタンの名前 (支援技術向けと title) */
+  label: string;
+  /** Font Awesome のクラス */
+  icon: string;
+}
+
 export interface FileTreeNode {
   /** 一覧の中で一意な id。描き直しの前後で同じ項目を見分ける */
   id: string;
   label: string;
+  /** 名前の右に薄く出す説明 (大きさなど) */
+  description?: string;
   icon: FileTreeIcon;
   title?: string;
   /** いま開いている項目。フォルダには使わない */
   selected?: boolean;
   /** 行の要素に付ける `data-*` (状態契約) */
   dataset?: Readonly<Record<string, string>>;
+  actions?: readonly FileTreeAction[];
   /** 子の項目。空でも、あればフォルダとして扱う */
   children?: readonly FileTreeNode[];
 }
@@ -35,6 +49,8 @@ export interface FileTreeOptions {
   label: string;
   /** ファイルの項目が選ばれた */
   onSelect: (id: string) => void;
+  /** 行のボタンが押された */
+  onAction?: (id: string, action: string) => void;
 }
 
 /** 画面に出ている 1 行 */
@@ -59,7 +75,10 @@ export class FileTree {
     container.classList.add('file-tree');
     container.addEventListener('click', (e) => {
       const row = this.rowOf(e.target);
-      if (row) this.activate(row);
+      if (!row) return;
+      const action = actionOf(e.target);
+      if (action) this.options.onAction?.(row.node.id, action);
+      else this.activate(row);
     });
     container.addEventListener('focusin', (e) => {
       const row = this.rowOf(e.target);
@@ -76,6 +95,7 @@ export class FileTree {
   private redraw(): void {
     const { container } = this.options;
     const hadFocus = container.contains(document.activeElement);
+    const focusedAction = hadFocus ? actionOf(document.activeElement) : null;
     const previousIndex = this.rows.findIndex(({ node }) => node.id === this.currentId);
 
     this.rows = [];
@@ -90,7 +110,7 @@ export class FileTree {
     this.currentId = null;
     if (!next) return;
     this.setCurrent(next);
-    if (hadFocus) next.element.focus();
+    if (hadFocus) (buttonsOf(next).find(({ dataset }) => dataset.action === focusedAction) ?? next.element).focus();
   }
 
   private collect(nodes: readonly FileTreeNode[], level: number, parentId: string | null): void {
@@ -128,6 +148,18 @@ export class FileTree {
     label.className = 'file-tree-label';
     label.textContent = node.label;
     row.append(createIcon(node.icon), label);
+    if (node.description !== undefined) {
+      const description = document.createElement('span');
+      description.className = 'file-tree-description';
+      description.textContent = node.description;
+      // 空白を挟み、読み上げる名前 (aria-label) と画面の文字を同じ並びにする
+      row.append(' ', description);
+    }
+    if (node.actions?.length) {
+      // 行の名前に、中のボタンの名前を混ぜない
+      row.setAttribute('aria-label', [node.label, node.description].filter(Boolean).join(' '));
+      row.append(...node.actions.map(createActionButton));
+    }
     return row;
   }
 
@@ -137,8 +169,10 @@ export class FileTree {
   }
 
   private setCurrent(row: Row): void {
-    for (const { element } of this.rows) element.tabIndex = -1;
-    row.element.tabIndex = 0;
+    for (const other of this.rows) {
+      const tabIndex = other === row ? 0 : -1;
+      for (const element of [other.element, ...buttonsOf(other)]) element.tabIndex = tabIndex;
+    }
     this.currentId = row.node.id;
   }
 
@@ -205,4 +239,28 @@ function createIcon(icon: FileTreeIcon): HTMLElement {
   glyph.className = `${icon.className} file-tree-icon`;
   glyph.setAttribute('aria-hidden', 'true');
   return glyph;
+}
+
+function createActionButton({ id, label, icon }: FileTreeAction): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'file-tree-action';
+  button.dataset.action = id;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  const glyph = document.createElement('i');
+  glyph.className = icon;
+  glyph.setAttribute('aria-hidden', 'true');
+  button.append(glyph);
+  return button;
+}
+
+const buttonsOf = ({ element }: Row): HTMLButtonElement[] => [
+  ...element.querySelectorAll<HTMLButtonElement>('.file-tree-action'),
+];
+
+/** 押された・フォーカスのあるボタンの `FileTreeAction.id` (ボタンでなければ null) */
+function actionOf(target: EventTarget | null): string | null {
+  const button = target instanceof Element ? target.closest<HTMLElement>('.file-tree-action') : null;
+  return button?.dataset.action ?? null;
 }

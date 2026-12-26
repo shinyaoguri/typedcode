@@ -211,6 +211,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
 | `CHECKPOINT_CONFLICT` | 409 | 同一 index で内容が不一致 (冪等性が成立しない) |
 | `SESSION_RECORD_MISSING` | 409 | 2 つ目以降のチェックポイントなのに、サーバーに署名の記録が無い (最後の署名から 30 日を過ぎた、または KV の伝播の遅れ)。応答の `serverTimestamp` はサーバーの現在時刻 |
 | `TAB_LIMIT_EXCEEDED` | 429 | 1 セッションあたりのタブ数上限 (64) を超過 |
+| `RATE_LIMITED` | 429 | 同じ `sessionId` からの要求が短い時間に集中しすぎた。時間をおいて再送すれば通る |
 | `SESSION_LIMIT_EXCEEDED` | 429 | (sessionId, tabId) あたりの署名数上限 (50,000) を超過 |
 | `SIGNING_KEY_NOT_CONFIGURED` | 500 | `CHECKPOINT_SIGNING_KEY_*` 未設定 |
 | `SIGNING_KEY_UNKNOWN` | 500 | `keyId` が公開鍵レジストリに存在しない |
@@ -359,6 +360,6 @@ src/
 
 1. **シークレット**: `.dev.vars` を絶対にコミットしない。本番では `wrangler secret put` を使う
 2. **CORS**: 許可するオリジンを適切に設定する
-3. **レートリミット**: `/api/checkpoint/sign` の濫用防止は `sessionStartToken` (ADR-0027) が主防御。加えて Cloudflare の Rate Limiting Rules を defense-in-depth として**環境ごとに設定する** (手順は [AGENTS.md](AGENTS.md))
+3. **レートリミット**: `/api/checkpoint/sign` の濫用防止は `sessionStartToken` (ADR-0027) が主防御。有効なトークンを持つ要求の集中は、Workers の Rate Limiting binding が `sessionId` ごとに抑える。加えて Cloudflare の Rate Limiting Rules を defense-in-depth として**環境ごとに設定する** (手順は [AGENTS.md](AGENTS.md))
 4. **トークン検証**: セッション開始トークンと署名済みチェックポイントは、常に公開鍵レジストリ (`registry.ts`) の鍵でのみ検証する (自己署名トークンを受理しない)
 5. **公開鍵管理**: 本番鍵は `packages/shared/src/checkpointKeys/registry.ts` に append-only で追加し、`status: 'revoked'` で失効管理する

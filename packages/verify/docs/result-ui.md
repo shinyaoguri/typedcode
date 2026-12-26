@@ -9,6 +9,7 @@
 - evidence クリックは `document` に `verify:seek-to-event` CustomEvent を dispatch し、`ChartController` が `SeekbarController.seekTo(eventIndex + 1)` で当該イベント適用後の状態へジャンプする (「シグナルを見る → 現場を検分」の 1 クリック化)
 - 分析ロジックは shared に置く。verify 側に分析器を書かない (テストの厚みが shared 側にあるため。verify のユニットテストは #135 で導入済みだが純関数中心)
 - **分析できなかった分析器を「シグナルなし」と見せない** (#301): `runAnalysis` は分析器ごとに期限 (shared の `ANALYZER_TIMEOUT_MS` = 10 秒) を付け、throw・期限切れ・不正な出力を `AnalysisReport.analyzerStatus` に残して resolve する。解決しない分析器があっても検証結果は期限後に返る。カードは `analysisAvailability` で `complete` / `partial` / `unavailable` を決め、カードの `data-analysis-availability` (状態契約) に出す。`unavailable` (ok の分析器が 0) はバッジを「分析不能」(warning)、`partial` は注記を出し、分析器の一覧に status (`data-analyzer-status`) と message を出す。「分析シグナルなし」は `complete` のときだけ。message と id は外部分析器が決められる未信頼の文字列なので `escapeHtml` を通す。`runProofVerification` の `analyzers` / `analysisTimeoutMs` はテストの継ぎ目 (本番は渡さない)。全滅のとき `summarizeAnalysisForAssurance` が undefined を返し、著述性の signal 数も null になる
+- **検査していない証明では「未評価」と出し、「分析シグナルなし」と言わない** (#1320): 対応していない版・仕様と構造不正の証明 (`ResultData.evaluated` が false) は、記録を読めていないので、signal が 0 件でも「手掛かりが無かった」ことにならない。`analysisAvailability` が `not-evaluated` を返し、バッジはほかのカードと同じ「未評価」、著述性のチップには件数を出さない。signal があれば中身には残す。CLI も同じ区別をする
 - **分析の材料の節** (#721): `AnalysisReport.coverage` があるとき、signal の後に `.analysis-coverage` を出す (打鍵の試料と状態、挿入した文字数の根拠ごとの内訳)。「シグナルなし」と「見る材料が足りない」を読み分けるための中立の表示で、バッジ・`data-analysis-availability`・警告色には反映しない。`coverage` の無いレポートでは節を出さない (不明であって「十分」ではない)。「対応が取れない」にはマウスでの補完の確定・音声入力・支援技術も入るので、不正を示唆する文言にしない。状態契約は [state-contract.md](state-contract.md)
 
 ## 三層保証バッジ (ADR-0020)
@@ -34,7 +35,7 @@
 - 出所を確認できない内部ペースト (`unverifiedInternalPasteCount`) は `externalInputCount` の内数なので、外部入力の件数から引いて別の欄に出す。見どころも別の名前で出す (`unverifiedInternalPaste`)
 - 抽出ロジックは shared に置く (テストは shared 側)。閾値も shared の `PROCESS_*` 定数が単一ソース
 - **再生 (W3-C)**: `SeekbarController` は再生モード `steps` (50ms/イベント・従来) と `x1/x10/x60` (イベント timestamp に比例 — 停止やバーストの緩急が見える) を持つ。`#seekbar-speed` で巡回。**見どころマーカー** は `setKeyMoments(moments)` で `#seekbar-markers` に描画 (kind 別の色・クリックでシーク)。moments は TabController が `summarizeProcess(events)` から渡す
-- **再生の描き直しを省く判定は、描いてあるものと比べる (#1081)**: 実時間再生は次のイベントを待つ間も `PLAY_TICK_MS` ごとに tick する (仮想時刻を進め、`onSeek` も毎 tick 呼ぶ)。コードプレビューは「描いた本文と、そのとき作った先頭・末尾の子ノード」と比べて同じなら `innerHTML` を置き換えず、統合グラフのマーカーは `IntegratedChart.updateMarker` が「いま描いている位置」と比べて同じなら Chart.js を update しない。**前に描いた添字だけを覚えて省かない**: 結果パネル (`ResultPanel.render` / `reset`) が同じ `#code-preview code` に書く、ライトボックスの画像送りが `ChartController` 経由でマーカーを画像の時刻へ動かす、同じ件数の別答案に切り替える、のどれでも古い表示が残る。`initialize` は本文の再構成の覚え (`lastBuiltContent`) を捨て、前の答案のマーカーを外す (`draw` は前の答案のマーカーを引き継いで注釈を組むため)。テストは `charts/__tests__/SeekbarPlayback.test.ts` と E2E の `verify-web-seekbar.spec.ts`
+- **再生の描き直しを省く判定は、描いてあるものと比べる (#1081)**: 実時間再生は次のイベントを待つ間も `PLAY_TICK_MS` ごとに tick する (仮想時刻を進め、`onSeek` も毎 tick 呼ぶ)。コードプレビューは「描いた本文と、そのとき作った先頭・末尾の子ノード」と比べて同じなら `innerHTML` を置き換えず、統合グラフのマーカーは `IntegratedChart.updateMarker` が「いま描いている位置」と比べて同じなら Chart.js を update しない。**前に描いた添字だけを覚えて省かない**: 結果パネル (`ResultPanel.render` / `reset`) が同じ `#code-preview code` に書く、ライトボックスの画像送りが `ChartController` 経由でマーカーを画像の時刻へ動かす、同じ件数の別答案に切り替える、のどれでも古い表示が残る。`initialize` は再生 (`ProofReplay`) を答案ごとのものに差し替え、前の答案のマーカーを外す (`draw` は前の答案のマーカーを引き継いで注釈を組むため)。テストは `charts/__tests__/SeekbarPlayback.test.ts` と E2E の `verify-web-seekbar.spec.ts`
 
 ## 操作の記録カード (#1145・#1146)
 
@@ -93,7 +94,8 @@
 ## UI レイアウトの不変条件 (UI レビュー 2026-06-12)
 
 - **チャート/シークバーはステータスカード直後 (result-cards の前)** に置く。採点の主要ツールなので 9 枚のカードの下に埋めない (index.html の `#chart-section` 位置)。戻さないこと
-- **シークバー初期化は content をガードにしない**: `TabController.renderCharts` は `proofData.content` の有無に関わらず `seekbarController.initialize` を呼ぶ。proof.json 単体 (ソースファイルなし) では content が無く、`SeekbarController` が events から最終状態を再構成する。content ガードを戻すと JSON 単体で再生/マーカーが死ぬ
+- **途中の本文は再生 API (`@typedcode/verifier/replay`) がそのまま返す (#812)**: `TabController.renderCharts` が答案ごとに `openReplay(proofData, { allowPartial: true })` で開き、`SeekbarController` は位置ごとに `replay.at(index)` を出すだけで、適用の規則も途中の本文の控えも持たない (Node から使う外部の利用者と、同じ位置の本文が食い違わない)。`allowPartial` なのは、改ざんされた答案や対応していない版の答案も、読めるイベントがあれば再生を見せるため。**再現できていない位置は `#seekbar-replay-state` に必ず出す** (適用できないイベントより後・対応していない版・最後の位置の本文が再生の結果と違うとき)。この表示は再生の状態だけを言い、検証の結論は言わない (検証していない再生を「検証済み」に見せない)。テストは `charts/__tests__/SeekbarController.test.ts` と E2E の `verify-web-replay.spec.ts`
+- **シークバー初期化は content をガードにしない**: `TabController.renderCharts` は `proofData.content` の有無に関わらず `seekbarController.initialize` を呼ぶ。本文の無い答案では、最後の位置に再生の結果を出す。content ガードを戻すと本文の無い答案で再生/マーカーが死ぬ
 - **読込直後の自動オープン**: `VerificationController.handleComplete` が「アクティブタブが null なら最初に完了した proof を `openTabForFile`」する。ウェルカム画面のまま放置しない
 - **ステータスカードは縦 2 段**: 上段 `.result-status-row` (アイコン+タイトル+ミニゲージ)、下段 `#assurance-strip` (三層バッジ全幅)。横 1 列に詰めると三層チップとタイトルが重なって縦書き崩れする
 - **分析シグナルの文言は `summaryKey` 優先**: `AnalysisSignal.summaryKey` があれば verify 側で `t()` ローカライズ (shared は i18n を持たないため)。`summary` は英語フォールバック。analyzer に生英語を直書きしない

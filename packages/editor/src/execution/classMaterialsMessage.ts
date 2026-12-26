@@ -4,7 +4,7 @@
  */
 
 import { t } from '../i18n/index.js';
-import { visibleFileName } from '../ui/components/RunFilesDialog.js';
+import { visibleFileName } from '../ui/explorer/fileDisplay.js';
 import type { ClassMaterialUnavailable } from './ClassRunFiles.js';
 
 export function classMaterialsUnavailableMessage(issues: readonly ClassMaterialUnavailable[]): string {

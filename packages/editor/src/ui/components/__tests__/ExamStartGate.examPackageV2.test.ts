@@ -145,3 +145,38 @@ describe('an editor whose new tabs are not typing-proof@2, as in production', ()
     expect((byId('exam-gate-start') as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe('the input conditions of the exam, before the supervisor code (#1322)', () => {
+  const list = () => byId('exam-gate-conditions');
+  const items = () => [...list().querySelectorAll('li')].map((li) => [li.dataset.condition, li.dataset.value]);
+
+  it.each(['deny', 'allow'] as const)(
+    'shows that pasting is set to %s, and describes the code input with it',
+    (externalText) => {
+      void newGate().prompt({ filename: 'midterm.tcexam', file: { ...file, input: { externalText, assist: null } } });
+
+      expect(list().hidden).toBe(false);
+      expect(items()).toEqual([['external-text', externalText]]);
+      expect(list().textContent).toBe(
+        `exam.inputConditions.${externalText === 'deny' ? 'externalTextDenied' : 'externalTextAllowed'}`
+      );
+      expect(byId('exam-gate-code').getAttribute('aria-describedby')).toBe('exam-gate-conditions');
+    }
+  );
+
+  it('shows nothing when the author specified nothing, or no file is loaded', () => {
+    void newGate().prompt();
+    expect([list().hidden, items()]).toEqual([true, []]);
+    document.body.innerHTML = '';
+    void newGate().prompt({ filename: 'midterm.tcexam', file });
+    expect([list().hidden, items()]).toEqual([true, []]);
+  });
+
+  it('drops the conditions of the previous file when another one is chosen', async () => {
+    const denied = { ...file, input: { externalText: 'deny', assist: null } } as const;
+    void newGate().prompt({ filename: 'midterm.tcexam', file: denied });
+    chooseFile();
+
+    await vi.waitFor(() => expect([list().hidden, items()]).toEqual([true, []]), WAIT);
+  });
+});

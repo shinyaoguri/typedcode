@@ -23,6 +23,7 @@ import {
   loadClassPackage,
   waitDialogOpen,
 } from './helpers/scenario.js';
+import { refetch } from './helpers/refetch.js';
 
 /**
  * `/author` の試験定義: 採用問題と出題順の編集・学生プレビュー・配布物の書き出し (#797 / ADR-0051)。
@@ -294,7 +295,7 @@ test('/author: 書き出した .tcexam を /exam のゲートで開くと、初�
   };
   let trusted = false;
   await page.route('**/fixtures/exam/authority-keys.mjs*', async (route) => {
-    const response = await route.fetch();
+    const response = await refetch(route);
     const body = await response.text();
     const marker = 'LOCAL_EXAM_AUTHORITY_KEYS = [';
     if (!body.includes(marker)) throw new Error(`unexpected authority keys module: ${body.slice(0, 200)}`);

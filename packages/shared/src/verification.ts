@@ -28,7 +28,7 @@ import { poswCost, runSteps, runToEnd, type AbortGate } from './utils/abortGate.
 import { deterministicStringify, computeHash, iterateSha256HexSync } from './utils/hashUtils.js';
 import { computeExamChainRoot } from './exam/examPackage.js';
 import { pureTypingSteps } from './typingProof/structuralEdit.js';
-import { isTemplateInjectionData, offsetFromRange } from './typingProof/replay.js';
+import { replayStepOf, spliceText, type ReplayFaultCode } from './typingProof/replay.js';
 import { POSW_ITERATIONS, EXAM_ROOT_BINDING_V2 } from './version.js';
 import { verifyProofSignedCheckpoints } from './signedCheckpoints.js';
 import {
@@ -409,6 +409,14 @@ export function verifyContentReplay(events: StoredEvent[], finalContent: string)
   return runToEnd(contentReplaySteps(events, finalContent));
 }
 
+/** 適用できないイベントの理由の文 (後ろに ` at event <index>` が付く) */
+const REPLAY_FAULT_REASONS: Readonly<Record<ReplayFaultCode, string>> = {
+  'template-data-invalid': 'Invalid template injection data',
+  'snapshot-data-invalid': 'Invalid content snapshot data',
+  'edit-data-invalid': 'Invalid content change data',
+  'edit-out-of-bounds': 'Content change range is out of bounds',
+};
+
 /** `verifyContentReplay` の本体。1 件ごとに仕事量を `yield` する (中断できる検証が `runSteps` で進める。#1060) */
 export function* contentReplaySteps(
   events: StoredEvent[],
@@ -421,41 +429,11 @@ export function* contentReplaySteps(
     const event = events[i];
     if (!event) continue;
 
-    if (event.type === 'templateInjection') {
-      if (!isTemplateInjectionData(event.data)) {
-        return { valid: false, reason: `Invalid template injection data at event ${i}`, errorAt: i };
-      }
-      content = event.data.content;
-      continue;
+    const step = replayStepOf(content, event);
+    if (step.kind === 'invalid') {
+      return { valid: false, reason: `${REPLAY_FAULT_REASONS[step.code]} at event ${i}`, errorAt: i };
     }
-
-    if (event.type === 'contentSnapshot') {
-      if (typeof event.data !== 'string') {
-        return { valid: false, reason: `Invalid content snapshot data at event ${i}`, errorAt: i };
-      }
-      content = event.data;
-      continue;
-    }
-
-    if (event.type !== 'contentChange') {
-      continue;
-    }
-
-    if (event.inputType === 'insertFromInternalPaste' && event.rangeOffset == null) {
-      continue;
-    }
-
-    if (typeof event.data !== 'string') {
-      return { valid: false, reason: `Invalid content change data at event ${i}`, errorAt: i };
-    }
-
-    const offset = offsetFromRange(content, event);
-    const rangeLength = event.rangeLength ?? 0;
-    if (offset === null || rangeLength < 0 || offset < 0 || offset + rangeLength > content.length) {
-      return { valid: false, reason: `Content change range is out of bounds at event ${i}`, errorAt: i };
-    }
-
-    content = content.slice(0, offset) + event.data + content.slice(offset + rangeLength);
+    if (step.kind === 'edit') content = spliceText(content, step.edit);
   }
 
   if (content !== finalContent) {

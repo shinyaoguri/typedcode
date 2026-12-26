@@ -1,30 +1,37 @@
 import { test, expect, type Page } from '@playwright/test';
+import { CLASS_POLICY_PRESETS, encodeClassPackage } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readAllProofEvents, readZipEntryText } from './helpers/app.js';
 import { loadExamFixture } from './helpers/examFixture.js';
-import { showTerminal } from './helpers/runArgs.js';
+import { EXPLORER, explorerSource, OTHER_THAN_SOURCES, openExplorer } from './helpers/explorer.js';
 import {
   closeRunFiles,
+  downloadRunFile,
   expectRunFileCounts,
   openRunFiles,
   pickRunFiles,
-  RUN_FILES_BUTTON as BUTTON,
-  RUN_FILES_DIALOG as DIALOG,
   runFileIssues,
   runFilePaths,
   textFile,
 } from './helpers/runFiles.js';
-import { clickSettingsItem, loadClassPackage, saveDownload, waitDialogOpen } from './helpers/scenario.js';
+import {
+  classPackageFile,
+  clickSettingsItem,
+  loadClassPackage,
+  saveDownload,
+  waitDialogOpen,
+} from './helpers/scenario.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
- * 実行で使うファイル (#705) の画面: ターミナルの見出しの「ファイル」ボタン (`#run-files-btn`) とダイアログ
- * (`[data-dialog="run-files"]`)。C を動かさずに確かめられる範囲 (実行は `@nightly` の code-execution-c-run-files.spec.ts)。
+ * 実行で使うファイル (#705) の画面: エクスプローラー (#1395) の入力ファイルと、配られた教材。C を動かさずに確かめられる範囲
+ * (実行と生成物は `@nightly` の code-execution-c-run-files.spec.ts と code-execution-c-class-materials.spec.ts)。
  *
  * - 追加・一覧・削除ができ、同じ一覧をどのタブでも使う。リロードすると消える
  * - 上限の超過・使えない名前・重複は、一覧を変えずに理由 (`data-reason`) を出す
  * - キーボードだけで追加と削除ができる
  * - ファイルの名前と中身は、ブラウザの保存領域・証明・export の ZIP・救出ファイルに入らず、操作は打鍵として残らない
- * - 授業・課題・試験ではボタンが出ない
+ * - 授業では問題ごとに教材が並び、選んだ問題のものがダウンロードされる。追加と削除の操作は出ない
+ * - 教材の無い授業・課題と試験では、ソースのほかは何も並ばない
  */
 
 const MiB = 1024 * 1024;
@@ -34,7 +41,6 @@ test('input files are added, listed and removed, are shared by the tabs, and are
 }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
-  await showTerminal(page);
   await expectRunFileCounts(page, { inputs: 0, outputs: 0 });
 
   await openRunFiles(page);
@@ -44,8 +50,11 @@ test('input files are added, listed and removed, are shared by the tabs, and are
     textFile('empty', ''),
   ]);
   await expect.poll(() => runFilePaths(page, 'inputs')).toEqual(['input.txt', '日本語.txt', 'empty']);
-  await expect(page.locator(`${DIALOG} li[data-path="input.txt"]`)).toHaveAttribute('data-size', '6');
-  await page.locator(`${DIALOG} li[data-path="日本語.txt"] [data-action="remove"]`).click();
+  await expect(page.locator(`${EXPLORER} [data-explorer-item="input"][data-path="input.txt"]`)).toHaveAttribute(
+    'data-size',
+    '6'
+  );
+  await page.locator(`${EXPLORER} [data-path="日本語.txt"] [data-action="remove"]`).click();
   expect(await runFilePaths(page, 'inputs')).toEqual(['input.txt', 'empty']);
   await closeRunFiles(page);
 
@@ -54,20 +63,18 @@ test('input files are added, listed and removed, are shared by the tabs, and are
   await app.setLanguage('python');
   await expectRunFileCounts(page, { inputs: 2 });
   await openRunFiles(page);
-  await expect(page.locator(DIALOG)).toHaveAttribute('data-run-files-supported', 'false');
-  await expect(page.locator(`${DIALOG} [data-role="unsupported"]`)).toBeVisible();
+  await expect(page.locator(EXPLORER)).toHaveAttribute('data-run-files-supported', 'false');
+  await expect(page.locator(`${EXPLORER} [data-role="unsupported"]`)).toBeVisible();
   expect(await runFilePaths(page, 'inputs')).toEqual(['input.txt', 'empty']);
   await closeRunFiles(page);
 
   await app.reloadAndResume();
-  await showTerminal(page);
   await expectRunFileCounts(page, { inputs: 0, outputs: 0 });
 });
 
 test('a refused selection leaves the list as it was and gives the reason (#705)', async ({ page }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
-  await showTerminal(page);
   await openRunFiles(page);
   await pickRunFiles(page, [textFile('input.txt', '1')]);
   await expect.poll(() => runFilePaths(page, 'inputs')).toEqual(['input.txt']);
@@ -102,19 +109,22 @@ test('a refused selection leaves the list as it was and gives the reason (#705)'
   // 断られた後も続けて追加でき、理由は消える
   await pickRunFiles(page, [textFile('next.txt', '')]);
   await expect.poll(() => runFilePaths(page, 'inputs')).toEqual(['input.txt', 'next.txt']);
-  await expect(page.locator(`${DIALOG} [data-role="error"]`)).toBeHidden();
+  await expect(page.locator(`${EXPLORER} [data-role="error"]`)).toBeHidden();
 });
 
-test('files can be added and removed with the keyboard only, and closing returns to the button (#705)', async ({
-  page,
-}) => {
+test('files can be added and removed with the keyboard only (#705, #1395)', async ({ page }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
-  await showTerminal(page);
-  await page.locator(BUTTON).focus();
-
+  const folder = page.locator(`${EXPLORER} [data-folder="inputs"]`);
+  const focusedInside = (selector: string) => page.locator(`${EXPLORER} ${selector}`);
+  await page.locator('#toggle-explorer-btn').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator(`${DIALOG} [data-action="add"]`)).toBeFocused();
+  await explorerSource(page, (await app.tabs())[0]!.id).focus();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(folder).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(focusedInside('[data-action="add"]')).toBeFocused();
   const choosing = page.waitForEvent('filechooser');
   await page.keyboard.press('Enter');
   const chooser = await choosing;
@@ -123,13 +133,13 @@ test('files can be added and removed with the keyboard only, and closing returns
   await expect.poll(() => runFilePaths(page, 'inputs')).toEqual(['a.txt']);
 
   await page.keyboard.press('Shift+Tab');
-  await expect(page.locator(`${DIALOG} [data-action="remove"]`)).toBeFocused();
+  await expect(folder).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Tab');
+  await expect(focusedInside('[data-action="remove"]')).toBeFocused();
   await page.keyboard.press('Enter');
-  expect(await runFilePaths(page, 'inputs')).toEqual([]);
-
-  await page.keyboard.press('Escape');
-  await expect(page.locator(DIALOG)).toHaveCount(0);
-  await expect(page.locator(BUTTON)).toBeFocused();
+  await expect.poll(() => runFilePaths(page, 'inputs')).toEqual([]);
+  await expect(folder).toBeFocused();
 });
 
 /** IndexedDB の全ストア・localStorage・sessionStorage の中身を 1 つの文字列にする */
@@ -151,30 +161,31 @@ const storedText = (page: Page): Promise<string> =>
     return parts.join('\n');
   });
 
-test('the name and the content of a file reach neither the browser storage, the proof ZIP nor the rescue file, and using the dialog is not recorded as typing (#705)', async ({
+test('the name and the content of a file reach neither the browser storage, the proof ZIP nor the rescue file, and using the explorer is not recorded as typing (#705)', async ({
   page,
 }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('int marker_in_code;');
   await app.waitForSynced();
-  await showTerminal(page);
   const before = (await app.snapshot()).tabs[0]!.totalEvents;
 
   await openRunFiles(page);
   await pickRunFiles(page, [textFile('marker-name.txt', 'marker-content')]);
   await expect.poll(() => runFilePaths(page, 'inputs')).toEqual(['marker-name.txt']);
-  // ダイアログの中の打鍵・貼り付けと、ダイアログへのドロップ
+  // 一覧の中の打鍵・貼り付けと、一覧へのドロップ
+  await page.locator(`${EXPLORER} [data-explorer-item="input"]`).focus();
   await page.evaluate(() => navigator.clipboard.writeText('marker-clipboard'));
   await page.keyboard.type('abc');
   await page.keyboard.press('ControlOrMeta+V');
-  const stayed = await page.locator(`${DIALOG} [data-role="inputs"]`).evaluate((target) => {
+  const stayed = await page.locator(`${EXPLORER} [data-role="tree"]`).evaluate((target) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File(['marker-dropped'], 'marker-dropped.txt'));
     // 既定の動作 (ブラウザがファイルを開く) を止めていれば false が返る
     return !target.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
   });
   expect(stayed).toBe(true);
+  await expect.poll(() => runFilePaths(page, 'inputs')).toEqual(['marker-name.txt', 'marker-dropped.txt']);
   await closeRunFiles(page);
 
   await app.typeCode('int after;');
@@ -196,14 +207,77 @@ test('the name and the content of a file reach neither the browser storage, the 
 
   const events = [...(await readAllProofEvents(zipPaths[1]!)).values()][0]!.slice(before);
   const typed = events.filter(({ type }) => type === 'contentChange').map(({ data }) => data);
-  expect(typed.join(''), 'ダイアログの後に打った分だけ').toBe('int after;');
+  expect(typed.join(''), 'パネルを閉じた後に打った分だけ').toBe('int after;');
   expect(events.filter(({ type }) => ['externalInput', 'copyOperation', 'terminalInput'].includes(type))).toEqual([]);
 
   const verified = runVerifyCli(zipPaths[1]!, ['--mode', 'fast']);
   expect(verified.passed, verified.stdout + verified.stderr).toBe(true);
 });
 
-test('the files button is not offered in the class, assignment and exam modes (#705)', async ({ browser }) => {
+test('in a class every problem lists its own materials, which can be downloaded but not changed (#1395)', async ({
+  page,
+}) => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const pkg = encodeClassPackage({
+    classId: 'e2e-explorer-1395',
+    allowed: { languages: ['c'] },
+    policy: CLASS_POLICY_PRESETS['take-home'],
+    bundle: {
+      schema: 'tcexam-exam/1',
+      problems: [
+        { problemId: 'p1', statement: '# 1' },
+        { problemId: 'p2', statement: '# 2' },
+      ],
+    },
+    materials: [
+      { problemId: 'p1', path: 'input.txt', bytes: encode('one') },
+      { problemId: 'p2', path: 'input.txt', bytes: encode('two') },
+    ],
+  });
+  const app = new EditorApp(page);
+  await app.openModeFresh('assignment', { waitReady: false });
+  await waitDialogOpen(app, 'welcome');
+  await loadClassPackage(app, { ...classPackageFile(), buffer: Buffer.from(pkg) });
+  await openExplorer(page);
+
+  const inFolder = (problemId: string) =>
+    page
+      .locator(`${EXPLORER} [data-problem-id="${problemId}"]`)
+      .evaluateAll((rows) => (rows as HTMLElement[]).map(({ dataset: d }) => d.folder ?? d.filename ?? d.path));
+  expect(await inFolder('p1')).toEqual(['problem', 'p1.c', 'input.txt']);
+  expect(await inFolder('p2')).toEqual(['problem', 'p2.c', 'input.txt']);
+  await expect(page.locator(`${EXPLORER} :is([data-action="add"], [data-action="remove"])`)).toHaveCount(0);
+
+  for (const [problemId, content] of [
+    ['p2', 'two'],
+    ['p1', 'one'],
+  ] as const) {
+    const tab = (await app.tabs()).find(({ filename }) => filename === `${problemId}.c`)!;
+    await explorerSource(page, tab.id).click();
+    await expect(explorerSource(page, tab.id)).toHaveAttribute('aria-selected', 'true');
+    expect((await downloadRunFile(page, 'input.txt')).bytes.toString()).toBe(content);
+  }
+
+  // 保存した中身が配布時と違うときは、ダウンロードせずに理由を出す
+  await page.evaluate(async () => {
+    const request = <T>(req: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    for (const { name } of await indexedDB.databases()) {
+      const db = await request(indexedDB.open(name!));
+      for (const store of [...db.objectStoreNames].filter((store) => store === 'contents')) {
+        await request(db.transaction(store, 'readwrite').objectStore(store).clear());
+      }
+      db.close();
+    }
+  });
+  await page.locator(`${EXPLORER} [data-explorer-item="material"] [data-action="download"]`).first().click();
+  await expect.poll(() => runFileIssues(page, 'error')).toEqual([{ reason: 'unreadable', path: 'input.txt' }]);
+});
+
+test('only the sources are listed in a class without materials and in the exam (#705, #1395)', async ({ browser }) => {
   const exam = loadExamFixture();
   if (!exam && process.env.CI) throw new Error('exam fixture is missing: run `npm run setup -w @typedcode/e2e`');
 
@@ -222,9 +296,9 @@ test('the files button is not offered in the class, assignment and exam modes (#
       await loadClassPackage(app);
     }
 
-    await showTerminal(page);
-    await expect(page.locator('#run-args-btn'), mode).toBeVisible();
-    await expect(page.locator(BUTTON), mode).toBeVisible({ visible: mode === 'casual' });
+    await openExplorer(page);
+    await expect(page.locator(`${EXPLORER} [data-explorer-item="source"]`), mode).not.toHaveCount(0);
+    await expect(page.locator(OTHER_THAN_SOURCES), mode).toHaveCount(mode === 'casual' ? 1 : 0);
     await context.close();
   }
 });

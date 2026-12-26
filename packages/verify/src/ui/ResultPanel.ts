@@ -786,7 +786,7 @@ export class ResultPanel implements ChartPanelView {
     // Analysis layer (ADR-0009) - advisory のみ。検証の valid とは独立軸。
     // 打鍵動態 (旧 TypingPatternCard) も typing-pattern アナライザ経由でここに統合済み。
     if (data.analysis) {
-      this.analysisReportCard.render(data.analysis);
+      this.analysisReportCard.render(data.analysis, { evaluated: data.evaluated });
     } else {
       this.analysisReportCard.hide();
     }
@@ -1817,7 +1817,8 @@ export function buildAssuranceStripHtml(
           unverified: t('assurance.unverifiedInternalPaste'),
         }),
   ];
-  if (p.notableSignals !== null) {
+  // 検査していない証明の「シグナル 0」は、手掛かりが無いという意味にならないので出さない (#1320)
+  if (p.notableSignals !== null && !(assurance.integrity === 'not-evaluated' && p.notableSignals === 0)) {
     provenanceParts.push(`${t('assurance.signals')} ${p.notableSignals}`);
   }
 

@@ -686,6 +686,8 @@ export const ja: VerifyTranslationKeys = {
       'どの分析器も結果を返せませんでした (失敗・時間切れ・不正な出力)。シグナルが無いことは「手掛かりなし」を意味しません。検証結果には影響しません。',
     partialNote:
       '一部の分析器が結果を返せませんでした。下のシグナルは結果を返せた分析器のものだけです。検証結果には影響しません。',
+    notEvaluatedNote:
+      'この証明は検査していないため、分析も評価していません。シグナルが無いことは「手掛かりなし」を意味しません。下に出るシグナルと分析の材料は、確かめていない記録から読んだものです。',
     statusFailed: '失敗',
     statusTimeout: '時間切れ',
     statusInvalidOutput: '不正な出力',
@@ -782,6 +784,11 @@ export const ja: VerifyTranslationKeys = {
     next: '次',
     end: '最後',
     position: '再生位置',
+    replayPartial:
+      'イベント #${index} は、その時点の本文に適用できない編集です。ここから先の表示は、記録どおりの本文ではありません。',
+    replayUnsupported: 'この証明の版または構造には対応していません。表示しているのは参考の再生です。',
+    replayContentMismatch:
+      '記録を最後まで再生した結果が、提出された本文と一致しません。この位置に表示しているのは、提出された本文です。',
   },
 
   errors: {

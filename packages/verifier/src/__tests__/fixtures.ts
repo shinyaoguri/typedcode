@@ -29,6 +29,9 @@ export type LegacyFixture = 'casual-anchored' | 'exam-v1' | 'exam-v2';
 /** typing-proof@1 の凍結 proof */
 export type V1Fixture = 'casual' | 'session' | 'exam';
 
+/** typing-proof@2 の凍結 proof */
+export type V2Fixture = 'casual' | 'session';
+
 /** proof を JSON.parse した値 (テストが書き換えてよい) */
 export type ProofJson = Record<string, unknown> & { proof: { events: Array<Record<string, unknown>> } };
 
@@ -38,6 +41,10 @@ export function loadLegacyProof(name: LegacyFixture): ProofJson {
 
 export function loadV1Proof(name: V1Fixture): ProofJson {
   return load<ProofJson>(`typing-proof-1/${name}.proof.json`);
+}
+
+export function loadV2Proof(name: V2Fixture): ProofJson {
+  return load<ProofJson>(`typing-proof-2/${name}.proof.json`);
 }
 
 /** legacy の exam の proof に対応する `.tcexam` */

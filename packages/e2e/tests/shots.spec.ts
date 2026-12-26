@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -11,7 +11,12 @@ import {
   tamperFirstContentChange,
   writeZipVariant,
 } from './helpers/app.js';
-import { writeFrozenExamPackage, writeFrozenProof, writeFrozenProofV2 } from './helpers/frozenProofs.js';
+import {
+  moveSecondEditOutOfBounds,
+  writeFrozenExamPackage,
+  writeFrozenProof,
+  writeFrozenProofV2,
+} from './helpers/frozenProofs.js';
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
 import { explorerSources, openExplorer } from './helpers/explorer.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
@@ -50,6 +55,7 @@ import {
   sampleClassPackageWithExamples,
   waitDialogOpen,
 } from './helpers/scenario.js';
+import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
 
 /**
  * 見た目・動きの証跡 (`@shots`, #391 / ADR-0036)。**何も assert しない**。人が見るための画像を吐くだけ。
@@ -131,6 +137,11 @@ const SHOTS = [
     file: '12-verify-analysis-partial.png',
     caption:
       '検証 Web: 分析カードで、一部の分析器だけが結果を返せなかったときの表示 (分析器を失敗させたレポートを差し込んで描画)',
+  },
+  {
+    file: '57-verify-analysis-not-evaluated.png',
+    caption:
+      '検証 Web: 検査していない証明 (対応していない版) の「プロセス分析」カード (手掛かりなしとは言わない。#1320)',
   },
   {
     file: '13-verify-anchoring.png',
@@ -311,7 +322,7 @@ const SHOTS = [
   {
     file: '44-run-files-dialog.png',
     caption:
-      'エディタ (自由利用): 実行で使うファイルのダイアログ。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード (#705)',
+      'エディタ (自由利用): 実行で使うファイル。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード。エクスプローラーに出す (#705 / #1395)',
   },
   {
     file: '45-exam-file-step.png',
@@ -378,6 +389,35 @@ const SHOTS = [
   {
     file: '56-author-exam-input-en.png',
     caption: '出題 (/author): 56 と同じ「入力の条件」を英語の画面で (#1321)',
+  },
+  {
+    file: '57-exam-paste-denied-gate.png',
+    caption: 'エディタ: 外からの貼り付けを禁止した試験の、監督コードを入れる画面 (#1322)',
+  },
+  {
+    file: '57-exam-paste-denied-gate-en.png',
+    caption: 'エディタ: 57 と同じ画面を英語で (#1322)',
+  },
+  {
+    file: '58-exam-paste-refused.png',
+    caption: 'エディタ: 貼り付けを禁止した試験で、外の文字列を貼ったところ (#1322)',
+  },
+  {
+    file: '58-exam-paste-refused-en.png',
+    caption: 'エディタ: 58 と同じ操作を英語の画面で (#1322)',
+  },
+  {
+    file: '59-exam-conditions-unknown.png',
+    caption: 'エディタ: 保存した問題パッケージを読めずに再開した試験 (保存領域を壊して表示。#1322)',
+  },
+  {
+    file: '59-exam-conditions-unknown-en.png',
+    caption: 'エディタ: 59 と同じ状態を英語の画面で (#1322)',
+  },
+  {
+    file: '57-verify-replay-partial.png',
+    caption:
+      '検証 Web: 適用できない編集のある答案 (改ざん) を最後まで再生した位置。シークバーの下に、記録どおりに再現できていないことを出す (#812)',
   },
 ] as const;
 
@@ -539,6 +579,47 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page
     .locator('#author-settings-panel')
     .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+}
+
+/** 画面共有を始めた直後の案内 (下のダイアログを閉じる手順) が出ていれば閉じる。撮りたい所に重なる */
+async function closeSharingGuide(page: Page): Promise<void> {
+  const guide = page.locator('.screen-share-guide');
+  if (await guide.isVisible()) await guide.click();
+  await guide.waitFor({ state: 'hidden' });
+}
+
+/** 外からの貼り付けを禁止した試験の、開始の画面・拒んだ案内・再開して条件を確かめられないときを撮る (#1322) */
+async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused: ShotFile; unknown: ShotFile }) {
+  const exam = await sealExam(page, {
+    examId: 'shots-1322',
+    seb: null,
+    input: { externalText: 'deny', assist: null },
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n\nPrint the largest of three integers.\n' }],
+  });
+  const app = new EditorApp(page);
+  await app.openExam(exam.path);
+  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+  await closeSharingGuide(page);
+  await page.locator('#exam-start-gate .exam-gate-content').screenshot({
+    path: out(files.gate),
+    animations: 'disabled',
+  });
+  await app.unlockExam(START_TOKEN);
+  // 案内は 1 行目に重なるので、コードを下げておく
+  await app.typeCode('\n\n\nint a;');
+  await app.pasteExternalText('/* pasted */');
+  await page.locator('#block-notification:not(.hidden)').waitFor();
+  await page.screenshot({ path: out(files.refused), animations: 'disabled', mask });
+
+  await app.waitForSynced();
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.includes('exam-packages')) localStorage.setItem(key, '{');
+  });
+  await page.reload();
+  await app.answerScreenShareChoice('share');
+  await app.waitReady();
+  await closeSharingGuide(page);
+  await page.screenshot({ path: out(files.unknown), animations: 'disabled', mask });
 }
 
 /**
@@ -805,8 +886,8 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.screenshot({ path: out('47-program-sources-dialog.png'), animations: 'disabled', mask });
   });
 
-  // 44 (#705): 入力ファイルと生成物のダイアログ。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
-  test('実行で使うファイルのダイアログを撮る @shots', async ({ page }) => {
+  // 44 (#705 / #1395): エクスプローラーの入力ファイルと生成物。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
+  test('エクスプローラーの入力ファイルと生成物を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
     await app.openCasualFresh();
     await showTerminal(page);
@@ -910,6 +991,15 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExamInput(page, '56-author-exam-input.png');
   });
 
+  // 57〜59 (#1322): 外からの貼り付けを禁止した試験
+  test('貼り付けを禁止した試験を撮る @shots', async ({ page }) => {
+    await shootExamPasteDenied(page, {
+      gate: '57-exam-paste-denied-gate.png',
+      refused: '58-exam-paste-refused.png',
+      unknown: '59-exam-conditions-unknown.png',
+    });
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -958,6 +1048,14 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の入力の条件の選択を英語で撮る @shots', async ({ page }) => {
       await shootAuthorExamInput(page, '56-author-exam-input-en.png');
+    });
+
+    test('貼り付けを禁止した試験を英語で撮る @shots', async ({ page }) => {
+      await shootExamPasteDenied(page, {
+        gate: '57-exam-paste-denied-gate-en.png',
+        refused: '58-exam-paste-refused-en.png',
+        unknown: '59-exam-conditions-unknown-en.png',
+      });
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {
@@ -1087,7 +1185,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await page.evaluate(
         async ({ modulePath, r }) => {
           const mod = await import(modulePath);
-          new mod.AnalysisReportCard().render(r);
+          new mod.AnalysisReportCard().render(r, { evaluated: true });
         },
         { modulePath: '/src/ui/AnalysisReportCard.ts', r: report }
       );
@@ -1126,6 +1224,23 @@ test.describe('見た目・動きの証跡 @shots', () => {
       reviewPriority: 0.24,
     });
     await card.screenshot({ path: out('12-verify-analysis-partial.png'), animations: 'disabled' });
+  });
+
+  // 57 (#1320): 対応していない版の証明は検査しないので、分析のカードもほかのカードと同じ「未評価」にする。
+  test('検証 Web の検査していない証明の分析カードを撮る @shots', async ({ page }) => {
+    const valid = new URL('../../verify-cli/src/__tests__/fixtures/proofs/valid.json', import.meta.url);
+    const proof = { ...JSON.parse(readFileSync(valid, 'utf8')), version: '9.9.9' };
+    const proofPath = test.info().outputPath('unsupported_proof.json');
+    writeFileSync(proofPath, JSON.stringify(proof));
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([proofPath]);
+    await web.readVerdict(basename(proofPath));
+    const card = page.locator('#card-analysis');
+    await card.waitFor({ state: 'visible' });
+    await card.locator('.result-card-header').click();
+    await expect(card).toHaveClass(/expanded/);
+    await card.screenshot({ path: out('57-verify-analysis-not-evaluated.png'), animations: 'disabled' });
   });
 
   // 13 (#320): 時刻アンカーカード。署名チェックポイント付きの proof が要るので、エディタで打って export した ZIP を
@@ -1214,6 +1329,19 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.keyboard.press('Escape');
     await page.locator('.lightbox-overlay').waitFor({ state: 'hidden' });
     await page.screenshot({ path: out('53-verify-lightbox-closed.png'), animations: 'disabled' });
+  });
+
+  // 57 (#812): 編集の位置を文書の外へ動かした答案の、チャートとシークバー
+  test('検証 Web の再現できていない再生の表示を撮る @shots', async ({ page }) => {
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([writeFrozenProofV2(join(OUT, 'frozen-replay'), 'range_proof.json', moveSecondEditOutOfBounds)]);
+    await web.readVerdict('range_proof.json');
+    await expect.poll(async () => (await web.replayState()).state).toBe('partial');
+    await page.setViewportSize({ width: 1280, height: 1800 });
+    await page
+      .locator('#chart-section')
+      .screenshot({ path: out('57-verify-replay-partial.png'), animations: 'disabled' });
   });
 
   // 36〜37 (#941 / #916 D2b): 新仕様 typing-proof@1 の試験 proof に exam-package@1 を読み込む前後の試験束縛カード。

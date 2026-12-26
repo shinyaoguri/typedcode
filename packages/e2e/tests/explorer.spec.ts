@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { EditorApp, readAllProofEvents } from './helpers/app.js';
@@ -5,6 +6,7 @@ import { loadExamFixture } from './helpers/examFixture.js';
 import { EXPLORER, explorerSource, explorerSources, openExplorer } from './helpers/explorer.js';
 import { centerOf, externalTextDrag } from './helpers/externalTextDrag.js';
 import { dragTabTo } from './helpers/scenario.js';
+import { runFilePaths } from './helpers/runFiles.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
 /**
@@ -12,7 +14,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * - 開いているソースがタブの列と同じ順・同じ名前で並び、選ぶとそのタブへ移る。追加・改名・言語の変更・並べ替え・閉じるに追従する
  * - キーボードだけで移動・選択でき、その打鍵は証明に入らない
- * - ここへ落としたファイルと文字列は、コードにも証明にも入らず、取り込みの覆いも残らない
+ * - ここへ落としたファイル (自由利用では入力ファイルになる。#1395) と文字列は、コードにも証明にも入らず、取り込みの覆いも出ない
  * - 開閉は再読み込みの後も残る。試験ではソースだけが並ぶ
  */
 
@@ -84,7 +86,7 @@ test('the list works with the keyboard only and what is typed there does not rea
   await expect(explorerSource(page, first)).toHaveAttribute('aria-selected', 'true');
   await expect(explorerSource(page, first)).toBeFocused();
   await page.keyboard.type('xyz');
-  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await expect(explorerSource(page, second)).toHaveAttribute('aria-selected', 'true');
   expect((await app.snapshot()).tabs.map(({ content }) => content)).toEqual(['int a;', 'int b;']);
@@ -96,13 +98,13 @@ test('the list works with the keyboard only and what is typed there does not rea
       type === 'keyDown' || type === 'keyUp' ? [(data as unknown as { key: string }).key] : []
     );
     expect(keys.length, '打鍵を読めている').toBeGreaterThan(0);
-    expect(keys.filter((key) => /^(x|y|z|End|Enter|ArrowUp)$/.test(key))).toEqual([]);
+    expect(keys.filter((key) => /^(x|y|z|Enter|ArrowUp|ArrowDown)$/.test(key))).toEqual([]);
   }
   const verified = runVerifyCli(zipPath, ['--mode', 'fast']);
   expect(verified.passed, verified.stdout + verified.stderr).toBe(true);
 });
 
-test('a file or a text dropped on the explorer is neither opened, inserted nor recorded, and the drop overlay goes away (#1394)', async ({
+test('a file dropped on the explorer becomes an input file, and neither it nor a dropped text is inserted or recorded (#1394, #1395)', async ({
   page,
 }) => {
   const app = new EditorApp(page);
@@ -117,17 +119,16 @@ test('a file or a text dropped on the explorer is neither opened, inserted nor r
   const cdp = await page.context().newCDPSession(page);
   const data = { items: [], files: [fileURLToPath(import.meta.url)], dragOperationsMask: 1 };
   const overlay = page.locator('.template-drop-overlay:not(.hidden)');
-  // エディタの上を通ってから、エクスプローラーで離す
-  for (const [type, point] of [
-    ['dragEnter', editorAt],
-    ['dragOver', editorAt],
-    ['dragOver', at],
-  ] as const) {
-    await cdp.send('Input.dispatchDragEvent', { type, ...point, data });
-  }
+  // エディタの上を通ってから、エクスプローラーで離す。エディタの上では取り込みの覆いが出る
+  await cdp.send('Input.dispatchDragEvent', { type: 'dragEnter', ...editorAt, data });
+  await cdp.send('Input.dispatchDragEvent', { type: 'dragOver', ...editorAt, data });
   await expect(overlay).toHaveCount(1);
+  await cdp.send('Input.dispatchDragEvent', { type: 'dragOver', ...at, data });
+  await expect(overlay).toHaveCount(0);
+  await expect(page.locator(EXPLORER)).toHaveAttribute('data-drop-target', 'true');
   await cdp.send('Input.dispatchDragEvent', { type: 'drop', ...at, data });
   await expect(overlay).toHaveCount(0);
+  await expect.poll(() => runFilePaths(page, 'inputs')).toEqual([basename(fileURLToPath(import.meta.url))]);
 
   const drag = await externalTextDrag(page, 'DROPPED');
   await drag(at, 'dragEnter', 'dragOver', 'drop');
@@ -162,5 +163,17 @@ test('in the exam the explorer lists only the answers (#1394)', async ({ page })
   await openExplorer(page);
   await expectSameAsTabs(app);
   const rows = page.locator(`${EXPLORER} [role="treeitem"]`);
+  expect(await rows.count()).toBe((await app.tabs()).length);
+
+  // 落としたファイルは足されず、ブラウザもそれを開かない
+  const url = page.url();
+  const cdp = await page.context().newCDPSession(page);
+  const at = await centerOf(page.locator(EXPLORER));
+  const data = { items: [], files: [fileURLToPath(import.meta.url)], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+    await cdp.send('Input.dispatchDragEvent', { type, ...at, data });
+  }
+  await app.typeCode('x');
+  expect(page.url()).toBe(url);
   expect(await rows.count()).toBe((await app.tabs()).length);
 });

@@ -42,6 +42,7 @@ import type { PickedExamPackage } from '../../services/PendingExamPackageStore.j
 import {
   decryptSealedExamPackage,
   sealedExamPackageHash,
+  sealedExamPackageInput,
   verifySealedExamPackage,
 } from '../../services/sealedExamPackage.js';
 import type { ExamMoveResult } from '../../app/examWorkspace.js';
@@ -123,6 +124,11 @@ const FILE_ERROR_MESSAGES = {
   'move-failed': 'exam.gate.errorMoveFailed',
 } as const satisfies Record<ExamFileError, string>;
 
+const EXTERNAL_TEXT_MESSAGES = {
+  allow: 'exam.inputConditions.externalTextAllowed',
+  deny: 'exam.inputConditions.externalTextDenied',
+} as const;
+
 export class ExamStartGate {
   private overlay: HTMLElement | null = null;
   private a11y: DialogA11yHandle | null = null;
@@ -185,6 +191,7 @@ export class ExamStartGate {
       const codeInput = overlay.querySelector<HTMLInputElement>('#exam-gate-code')!;
       const startBtn = overlay.querySelector<HTMLButtonElement>('#exam-gate-start')!;
       const refreshStartEnabled = (): void => {
+        this.showInputConditions(overlay);
         startBtn.disabled = !this.manifest || codeInput.value.trim().length === 0;
       };
       const { load, reject, showError, clearError } = this.wireFileIntake(overlay, refreshStartEnabled);
@@ -211,6 +218,22 @@ export class ExamStartGate {
 
       this.trapFocus(overlay, codeInput);
     });
+  }
+
+  /**
+   * 読み込んだファイルの入力条件を、監督コードを入れる前に出す (#1322 / ADR-1017 の決定 3)。出題者が指定していなければ
+   * 何も出さない。署名を確かめるのは「開始」のときで、書き換えられたファイルはそこで断る
+   */
+  private showInputConditions(overlay: HTMLElement): void {
+    const list = overlay.querySelector<HTMLElement>('#exam-gate-conditions')!;
+    const loaded = this.manifest;
+    const input = loaded && loaded.format !== 'legacy' ? sealedExamPackageInput(loaded.manifest) : null;
+    const externalText = input?.externalText ?? null;
+    list.hidden = externalText === null;
+    list.innerHTML =
+      externalText === null
+        ? ''
+        : `<li data-condition="external-text" data-value="${externalText}">${escapeHtml(t(EXTERNAL_TEXT_MESSAGES[externalText]))}</li>`;
   }
 
   private mount(step: ExamGateStep): HTMLElement {
@@ -447,11 +470,13 @@ export class ExamStartGate {
   /** 解錠の段だけの欄: 監督コード・人間確認・開始 */
   private renderUnlockFields(): string {
     return `
+        <ul class="exam-gate-conditions" id="exam-gate-conditions" hidden></ul>
+
         <div class="exam-gate-field">
           <label for="exam-gate-code">${escapeHtml(t('exam.gate.codeLabel'))}</label>
           <input type="text" id="exam-gate-code" class="exam-gate-code-input"
                  autocomplete="off" autocapitalize="characters" spellcheck="false"
-                 placeholder="ABCD-EFGH">
+                 placeholder="ABCD-EFGH" aria-describedby="exam-gate-conditions">
         </div>
 
         <div class="exam-gate-attestation" id="exam-gate-attestation" data-attestation-state="off" hidden>

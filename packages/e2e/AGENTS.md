@@ -65,6 +65,7 @@ npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 - 画面共有は fake-media フラグで動く
 - 画面共有の停止は `track.stop()` では再現できない
 - API の障害は 1 つずつ塞ぐ
+- 応答を書き換えるときは `refetch(route)` で取り直す (#1404)
 - `setOffline` は読込後にだけ使う
 - 長い composition は文字数ぶんのイベントになる (#783)
 - 打鍵 1 文字は約 5 件のイベントになり、処理の速さは負荷で大きく変わる (#892)

@@ -10,9 +10,14 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordEventInput } from '@typedcode/shared';
+import type { InputConditions } from '../../core/inputConditions.js';
 
 vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
-vi.mock('../AppHelpers.js', () => ({ showNotification: () => {} }));
+const showMergedNotification = vi.fn();
+vi.mock('../AppHelpers.js', () => ({
+  showNotification: () => {},
+  showMergedNotification: (...args: unknown[]) => showMergedNotification(...args),
+}));
 vi.mock('../../services/TurnstileService.js', () => ({ isTurnstileConfigured: () => false }));
 vi.mock('../beforeUnloadGuard.js', () => ({ handleBeforeUnload: () => {} }));
 vi.mock('../resetDialog.js', () => ({
@@ -38,6 +43,8 @@ let findWidgetReadable: boolean;
 let contentRegistry: InstanceType<typeof SessionContentRegistry>;
 /** 記録先のタブの本文の改行 */
 let eol: string;
+/** 開いている試験の入力条件 (#1322) */
+let inputConditions: InputConditions;
 /** EditorController が、編集を記録する直前に呼ぶもの */
 let recordPendingCut: () => void;
 
@@ -93,6 +100,9 @@ beforeAll(() => {
       },
     },
     capabilities: {},
+    get inputConditions() {
+      return inputConditions;
+    },
   };
   // 実物の配線を通す (ctx は使う部分だけの stub)
   setupStaticEventListeners(ctx as unknown as Parameters<typeof setupStaticEventListeners>[0]);
@@ -104,6 +114,8 @@ beforeEach(() => {
   proofSpec = 'typing-proof@1';
   findWidgetReadable = true;
   eol = '\n';
+  inputConditions = null;
+  showMergedNotification.mockClear();
 });
 
 function el(selector: string): HTMLElement {
@@ -422,5 +434,121 @@ describe('setupStaticEventListeners: external input scope (#697)', () => {
     copyFrom(el('.native-edit-context'), 'int a;\r\nint b;\r\n');
 
     expect(record.mock.calls[0]![0]).toMatchObject({ type: 'copyOperation', data, rangeLength: data.length });
+  });
+});
+
+/** 外からの貼り付けとドロップを禁止した試験 (#1322 / ADR-1017 の決定 2) */
+describe('setupStaticEventListeners: an exam that turns off pasting from outside (#1322)', () => {
+  const yaml = () => new File(['name: OUTSIDE'], 'template.yaml', { type: 'application/x-yaml' });
+
+  beforeEach(() => {
+    inputConditions = { externalText: 'deny', assist: null };
+    proofSpec = 'typing-proof@2';
+  });
+
+  /** `operate` の間に target まで届いたイベントと、既定の動作を止めたか */
+  function observed(type: 'paste' | 'drop', target: HTMLElement, operate: () => void) {
+    let reached = false;
+    let prevented = false;
+    const onTarget = () => {
+      reached = true;
+    };
+    const onWindow = (event: Event) =>
+      queueMicrotask(() => {
+        prevented = event.defaultPrevented;
+      });
+    target.addEventListener(type, onTarget);
+    window.addEventListener(type, onWindow, true);
+    operate();
+    target.removeEventListener(type, onTarget);
+    window.removeEventListener(type, onWindow, true);
+    return Promise.resolve().then(() => ({ reached, prevented }));
+  }
+
+  it.each([
+    ['the code', '.native-edit-context'],
+    ['the replace input', '.replace-part textarea'],
+    ['the input that renames a symbol', '.rename-input'],
+  ])('refuses text pasted from outside into %s before anything reads it', async (_label, selector) => {
+    const log = vi.spyOn(console, 'log');
+    const seen = await observed('paste', el(selector), () => pasteInto(el(selector), 'OUTSIDE'));
+
+    expect(seen).toEqual({ reached: false, prevented: true });
+    expect(record).not.toHaveBeenCalled();
+    expect(log.mock.calls).toEqual([]);
+    expect(showMergedNotification.mock.calls.map(([, notice]) => notice)).toEqual(['external-text-refused']);
+    log.mockRestore();
+  });
+
+  it.each([
+    ['the code', '.native-edit-context'],
+    ['the replace input', '.replace-part textarea'],
+    ['the editor area outside Monaco', '.workbench'],
+  ])('refuses text dropped on %s, even when the same text is in the answer', async (_label, selector) => {
+    contentRegistry.registerCopiedContent('ALSO_INSIDE');
+    const seen = await observed('drop', el(selector), () => dropInto(el(selector), 'ALSO_INSIDE'));
+
+    expect(seen.prevented).toBe(true);
+    expect(record).not.toHaveBeenCalled();
+    expect(showMergedNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a dropped template file without handing it to the template import', () => {
+    dropInto(el('.workbench'), '', yaml());
+    dropInto(el('.quick-input-widget input'), '', yaml());
+
+    expect(handleTemplateDrop).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+    expect(showMergedNotification).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['the code', '.native-edit-context'],
+    ['the replace input', '.replace-part textarea'],
+  ])('lets text copied in the answer into %s', async (_label, selector) => {
+    contentRegistry.registerCopiedContent('int mine;');
+    const seen = await observed('paste', el(selector), () => pasteInto(el(selector), 'int mine;'));
+
+    expect(seen).toEqual({ reached: true, prevented: false });
+    expect(showMergedNotification).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the find input', '.find-part textarea'],
+    ['the command palette', '.quick-input-widget input'],
+    ['the terminal', '.xterm-helper-textarea'],
+    ['a form outside the editor', '#self-review-note'],
+  ])('leaves a paste into %s alone, since it does not enter the code', async (_label, selector) => {
+    const seen = await observed('paste', el(selector), () => pasteInto(el(selector), 'OUTSIDE'));
+
+    expect(seen).toEqual({ reached: true, prevented: false });
+    expect(showMergedNotification).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the find input', '.find-part textarea'],
+    ['the command palette', '.quick-input-widget input'],
+  ])('leaves text dropped on %s alone', async (_label, selector) => {
+    const seen = await observed('drop', el(selector), () => dropInto(el(selector), 'OUTSIDE'));
+
+    expect(seen.reached).toBe(true);
+    expect(showMergedNotification).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing is specified', null],
+    ['pasting is allowed', { externalText: 'allow', assist: null }],
+    [
+      'only typing aids are specified',
+      { externalText: null, assist: { completion: false, brackets: true, indent: true } },
+    ],
+    ['the conditions cannot be checked', 'unknown'],
+  ] as [string, InputConditions][])('accepts and records a paste as before when %s', (_label, conditions) => {
+    inputConditions = conditions;
+
+    pasteInto(el('.native-edit-context'), 'OUTSIDE');
+
+    expect(record.mock.calls[0]![0]).toMatchObject({ type: 'externalInput', data: 'OUTSIDE' });
+    expect(showMergedNotification).not.toHaveBeenCalled();
   });
 });

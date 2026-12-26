@@ -136,13 +136,6 @@
             <i class="fas fa-folder-tree"></i>
           </button>
           <div class="activitybar-divider"></div>
-          <button class="activitybar-item" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
-            <i class="fas fa-play"></i>
-          </button>
-          <button class="activitybar-item hidden" id="stop-code-btn" data-i18n-title="activityBar.stopExecution" title="Stop Execution">
-            <i class="fas fa-stop"></i>
-          </button>
-          <div class="activitybar-divider"></div>
           <!-- 全タブの証明 ZIP を書き出す (#779)。メニューを持たないので aria-controls は付けない -->
           <button class="activitybar-item" id="download-btn" data-i18n-title="activityBar.download" title="Download proof (ZIP)">
             <i class="fas fa-download"></i>
@@ -215,6 +208,8 @@
         <div class="explorer-body">
           <div data-role="tree"></div>
           <p class="explorer-empty" data-role="empty" data-i18n="explorer.empty">No open files.</p>
+          <!-- 入力ファイルを選ぶ欄 (#1395)。自由利用の「入力ファイル」の追加ボタンが開く -->
+          <input type="file" multiple hidden data-role="picker">
         </div>
       </aside>
 
@@ -252,6 +247,15 @@
                 <!-- タブは動的に生成される -->
                 <button class="add-tab-btn" id="add-tab-btn" data-i18n-title="activityBar.newTab" title="New Tab">
                   <i class="fas fa-plus"></i>
+                </button>
+              </div>
+              <!-- 実行と停止 (#1397)。タブの列 (#editor-tabs) の外に置き、列がスクロールしても動かさない -->
+              <div class="editor-actions">
+                <button type="button" class="editor-action-btn hidden" id="stop-code-btn" data-i18n-title="activityBar.stopExecution" title="Stop Execution">
+                  <i class="fas fa-stop" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="editor-action-btn" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
+                  <i class="fas fa-play" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -298,13 +302,6 @@
                 <i class="fas fa-list-ul" aria-hidden="true"></i>
                 <span data-i18n="runArgs.button">Args</span>
                 <span class="run-args-count" data-role="count">0</span>
-              </button>
-              <!-- 入力ファイルと生成物 (#705)。自由利用のときだけ RunFilesButton が hidden を外す -->
-              <button id="run-files-btn" type="button" class="terminal-control-btn terminal-run-files-btn" data-run-files-input-count="0" data-run-files-output-count="0" hidden>
-                <i class="fas fa-folder-open" aria-hidden="true"></i>
-                <span data-i18n="runFiles.button">Files</span>
-                <span class="run-files-count" data-role="input-count" hidden><i class="fas fa-arrow-up" aria-hidden="true"></i> <span data-role="number">0</span></span>
-                <span class="run-files-count" data-role="output-count" hidden><i class="fas fa-arrow-down" aria-hidden="true"></i> <span data-role="number">0</span></span>
               </button>
               <!-- 一緒にコンパイルするファイル (#713)。自由利用のときだけ ProgramSourcesButton が hidden を外し、数と押せるか (C の .c のタブだけ) をアクティブなタブに合わせる -->
               <button id="program-sources-btn" type="button" class="terminal-control-btn terminal-program-sources-btn" data-program-sources-count="0" data-program-sources-supported="false" disabled hidden>

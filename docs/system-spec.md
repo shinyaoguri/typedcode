@@ -317,6 +317,7 @@ interface CheckpointData {
 2. **sessionStartToken 検証 (ADR-0027)**: 同送された token の ECDSA 署名を registry で検証し、`token.payload.sessionId === input.sessionId` を要求 (KV read より前。無認証リクエストに KV コストを払わない)
 2a. **token の鍵の環境 (#321)**: token の鍵 (registry のエントリ) の `environment` が、この Worker の署名鍵 (`CHECKPOINT_SIGNING_KEY_ID` のエントリ) の `environment` と一致しなければ 401 `TOKEN_INVALID` (KV read より前。どちらかに環境が無ければ一致としない)。registry には production・staging・beta の鍵が並ぶので、これが無いと本番の Worker が staging や beta の Worker の発行した token で署名する。署名鍵が registry に無いときはここで判定せず、署名鍵のガード (500) が止める
 2b. **token の最大有効期間 (#227)**: `now - token.payload.issuedAt > SESSION_TOKEN_MAX_AGE_MS` (30 日) なら 401 `TOKEN_EXPIRED` (KV read より前)。この検査は sign 経路だけで行い、検証器 (`verifySessionStartToken`) は age を見ない (採点時に過去の proof が落ちないように)。未来の `issuedAt` は弾かない
+2c. **要求頻度の上限 (#1328)**: 検証済みの `sessionId` ごとに、Workers の Rate Limiting binding で数え、超えていれば 429 `RATE_LIMITED` (KV read より前。数は概算で、binding が無い・失敗したときは判定しない)
 3. KV から `session:{sessionId}:{tabId}` を取得
 3a. **record が無いとき (#1010)**: `checkpointIndex > 0` なのに record が無ければ、署名も保存もせず 409 `SESSION_RECORD_MISSING` (body に `serverTimestamp` = 今の時刻)。期限切れか、別コロへの伝播の遅れで起こる。editor は最後の署名の `serverTimestamp` との差が 1 時間以内なら再送し、超えていればそのタブの署名を止める
 4. **firstSeenAt 確定**: 既存があればその値、なければ `now` で初回書込
@@ -809,6 +810,14 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
   - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は `seb` が null のときと同じ。`sebAbsent` を、試験のタブを開き終えた起動のたび (初めて開いたときと、再開するたび) に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
   - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy と `typing-proof@1` のタブが SEB を指定した試験を開くことは無い
 
+#### editor の入力条件 (#1322、[ADR-1017](adr/1017-signed-exam-input-conditions.md))
+
+- **決める時**: 試験のタブを開くとき (解錠か再開) に 1 回だけ決め、後から変えない。解錠では、出題者の署名を確かめたファイルの `input`。再開では、保存したファイルのうち、root の anchor の `packageHash` と一致するものの `input`
+- **`externalText: "deny"`**: 外部からの貼り付け (キー・メニュー・コマンドパレット) と、文字列・ファイルのドロップを受け付けず、理由を画面に出す。置換の欄へ入れる時点でも拒む。検索の欄、答案どうしのコピーと貼り付け、日本語入力は対象外。**拒んだことも、拒んだ文字列も記録しない**
+- **`null` と `"allow"`**: 受け付けて、外部入力として記録する (今までと同じ)
+- **確かめられない** (再開したが、保存したファイルを読めない・`packageHash` が合わない): 指定が無いときと同じに続け、確かめられないことを画面に出し続ける。編集・保存・提出は止めない
+- 改造した editor には効かない。採点側の照合は #1324
+
 #### チェーンの中の記録と外の証拠の突き合わせ (#1141)
 
 式と `data` の検査だけでは見られず、proof 全体を読む検証器が確かめること (`specs/typingProofV2Records.ts` の `checkChainRecords`)。食い違いは `chain` の検査の失敗にし、証拠の不足は失敗にせず `detail` (§6.5.3) に件数とイベントの番号で載せる。**証拠が欠けていることは、不正の証拠ではない。**
@@ -848,7 +857,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
 - **授業・課題の教材 (ADR-0715。#1257 で実装)**: `tcclass/2` の教材 (§4.8.1) の中身は、セッション DB とは別の IndexedDB `typedcode-class-materials<接尾辞>` に、SHA-256 を主キーにして置く。問題と教材の対応 (`path`・大きさ・SHA-256) は、問題キャッシュのうち問題 ID で引くキー `typedcode-class-problem-materials<接尾辞>` (localStorage) に持つ。問題文のキャッシュ (`typedcode-class-problems…`) はタブのファイル名で引くが、教材はタブを改名しても同じ問題のものを渡すので、タブは ID で問題に結び付け、同じキーに持つ。教材の保存に失敗したら、作業スペースへ移らずにいまのページに残る (同じ作業スペースでの改訂版は、問題を開かない)。作業スペースへ移るときは、中身を先に移動先の IndexedDB へ書き、sessionStorage には対応だけを渡す (5 MiB の教材は Base64 で約 6.7 MiB になり、sessionStorage に入らない)。再読み込みで残り、設定メニューのリセットで消える。救出ファイルには入れない
   - 実行には、そのタブの問題の教材の写しを毎回渡す (C / C++ だけ。教材の無い問題と、ほかの言語には、入力も `output/` も渡さない)。プログラムが書き換えても、次の実行は配布時の中身を読む。中身を読めない・SHA-256 が合わないときは実行せず、理由と配布物の読み込み直しを知らせる (run を始めないので、実行のイベントも残らない)
-  - 「ファイル」(`#run-files-btn`) には、アクティブなタブの問題の教材 (読み取り専用。ダウンロードは SHA-256 を確かめてから) と生成物を出す。教材も生成物も無いタブでは、ボタンを出さない
+  - エクスプローラー (`#explorer`) には、開いているタブの問題ごとに、教材 (読み取り専用。ダウンロードは SHA-256 を確かめてから) と生成物を出す。教材がどの問題にも無ければ、ソースだけを並べる
   - 改訂版を読み込むと、読み込んだ問題の教材を差し替える。前の版の中身は、リセットまで DB に残る
   - 生成物は、タブごとに最後に終わった実行のものだけをメモリに持つ。次の実行の開始・再読み込み・タブを閉じる・その問題の教材の差し替えで消える
 
@@ -1554,6 +1563,18 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - **効くまでの間隔**: イベント数か cp の数に比例する検査 (メタデータの再カウント・チェーンと PoSW・内容の再生・未署名 cp・署名 cp・typing-proof@2 の記録の突き合わせ) は 1 件ごとに中断を見て、一定の仕事量ごとにイベントループの次の task へ譲る。そのため、Web Worker に届いた message やタイマーから呼んだ `abort()` も、PoSW の再計算の途中で効く。識別と構造の検査、問題パッケージの復号 (Argon2id) のように 1 件ずつ区切れない処理の間は、それが終わってから効く。譲るのは `signal` を渡されたときだけで、譲り方は結果に影響しない
 - **`limits.maxEvents`**: `proof.events` の件数の上限 (0 以上の整数。負・NaN・非整数・数でない値は呼び出し側の誤りとして TypeError)。ちょうど上限なら検証する。1 件でも超えたら検証器を呼ばず、`integrity: 'not-evaluated'`・`notEvaluated: { code: 'max-events-exceeded' }`・全検査 `not-checked`・`acceptance.evaluated: false` を返す (`detail` は付かない)。`support` は識別の結果のまま `supported` で、失敗 (改ざん) とも未対応とも言わない。`unsupported` / `malformed` の入力は上限に関わらずそのまま返す
 - 上限は識別と構造の検査の後で見る。入力の大きさ (ZIP・JSON のバイト数) の上限の代わりにはならない
+
+### 6.6. 記録の再生 (#812, ADR-0054 §3)
+
+`@typedcode/verifier/replay` (`packages/verifier/src/replay.ts`) は、proof のイベント列から途中の文書を組み立てる。検証とは独立で、再生できることは `valid` も `integrity` も意味しない。使い方と状態の一覧は [packages/verifier/README.md](../packages/verifier/README.md) の「記録を再生する」。
+
+- **規則**: 1 イベントの適用は、内容再生 (§6.2 Layer 4) と同じ関数 (shared の `replayStepOf`) で行う。登録済みの仕様 (§6.5.1) のどれでも同じ規則で、`languageSet` と typing-proof@2 で増えたイベントは文書を変えない。結論が `complete` になるのは、Layer 4 が通る proof と一致する
+- **位置**: 位置 N は、`proof.events` の先頭から N 件を適用した状態 (0 は空の文書)。順序は配列の index だけで決め、`timestamp` では並べ替えない。複数の proof は独立した列で、横断の順序を決めない
+- **適用できないイベント**: 既定ではその index と理由を返して止まり、そこから先の文書を返さない。登録に無い版と構造不正 (その仕様に無いイベント型を含む) は開かない。飛ばして続ける部分再生は呼び出し側が明示したときだけで、結論は `partial` になり、`complete` にはならない
+- **snapshot**: 直前までの再生と違う `contentSnapshot` は文書を置き換えるが、記録に無い変更として印を付ける (§7.1 の #175 と同じ判定)。その前の編集は推測しない
+- **イベントビュー**: 元の index と文書の識別子を持つ共通の形で、版は `REPLAY_VIEW_SCHEMA`。その仕様が記録しない値は、無い理由と一緒に `unavailable` とする
+- **検証 Web の再生**: シークバーの途中の本文は `replay.at()` の値で、別の規則を持たない。部分再生で開き、再現できていない位置では、その旨と最初のイベントの番号を画面に出す。最後の位置には提出された本文を出し、再生の結果と違えばそのことを示す
+- **再現しないもの**: 標準出力とターミナルの表示 (どの仕様も記録しない。ADR-0021)、実行環境・乱数・現在時刻に依存する実行の結果、記録に無い操作、OS やブラウザの画面。実行の開始と結果は記録を見せるだけで、再実行しない
 
 ---
 

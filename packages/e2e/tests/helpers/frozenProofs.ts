@@ -50,6 +50,12 @@ export function writeFrozenProofV2(outDir: string, outName: string, mutate?: (pr
   return writeProofCopy(join(FROZEN_V2_DIR, 'casual.proof.json'), outDir, outName, mutate);
 }
 
+/** 改ざん: 2 件目の編集の位置を文書の外へ動かす。再生は、その編集を適用できない (#812) */
+export function moveSecondEditOutOfBounds(proof: FrozenProofJson): void {
+  const edits = proof.proof.events.filter((event) => event.type === 'contentChange' && event.rangeOffset !== undefined);
+  edits[1]!.rangeOffset = 1_000_000;
+}
+
 /**
  * legacy 1.2.0 の凍結 proof (`casual-anchored`。署名 cp を 3 個持つ) を書き出す (#1301)。署名の鍵は検証 Web の dev サーバも
  * 知らないので、時刻アンカーは「登録の無い鍵」で失敗する。

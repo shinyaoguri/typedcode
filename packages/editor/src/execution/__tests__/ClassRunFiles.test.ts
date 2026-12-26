@@ -71,7 +71,8 @@ function setup(tabs: ClassRunTab[]) {
     materialsOfTab: (tab) => ClassProblemStore.materialsOfTab(tab),
     readMaterial: (sha256) => ClassMaterialStore.get(sha256, { factory }),
     getTab: (tabId) => open.get(tabId) ?? null,
-    getActiveTab: () => (activeId ? (open.get(activeId) ?? null) : null),
+    problemOfTab: (tab) => ClassProblemStore.problemOfTab(tab),
+    getTabs: () => [...open.values()],
   });
   const recorded: { tabId: string | undefined; data: unknown }[] = [];
   const notified: unknown[] = [];
@@ -121,7 +122,8 @@ function setup(tabs: ClassRunTab[]) {
   };
   const passed = (index = fake.runs.length - 1) =>
     fake.runs[index]?.options?.inputFiles?.map(({ path, bytes }) => [path, decode(bytes)]);
-  const shownOutput = () => files.output?.files.map(({ path, bytes }) => [path, decode(bytes)]) ?? null;
+  const shownOutput = () =>
+    (activeId ? files.outputOf(activeId) : null)?.files.map(({ path, bytes }) => [path, decode(bytes)]) ?? null;
   const edit = (tabId: string, source: string) => void sources.set(tabId, source);
   const exported = (tabId: string) => {
     const kept = files.exportedRunOf(tabId);
@@ -223,7 +225,7 @@ describe('the materials of a class run (ADR-0715)', () => {
     const python = tab('t1', 'p1', 'python');
     const { files } = setup([python]);
 
-    expect(files.materials).toHaveLength(1);
+    expect(files.problems()[0]?.materials).toHaveLength(1);
     expect(await files.inputsFor(python)).toEqual({ kind: 'none' });
   });
 
@@ -326,13 +328,31 @@ describe('the generated files of a class run for the export (#1258)', () => {
   });
 });
 
-describe('a distributed material on the files dialog (ADR-0715)', () => {
-  it('is read with its SHA-256 checked', async () => {
-    await distribute({ p1: { 'input.txt': '10\n' } });
-    const { files } = setup([tab('t1', 'p1')]);
+describe('the files shown in the explorer (#1395)', () => {
+  it('are the materials of each problem with an open tab, once per problem and in the order of the tabs', async () => {
+    await distribute({ p1: { 'input.txt': '1' }, p2: { 'input.txt': '22', 'b.txt': '' }, p3: { c: '' } });
+    const { files, close } = setup([tab('t2', 'p2'), tab('t1', 'p1'), tab('t2b', 'p2'), tab('memo', null)]);
+    const shown = () => files.problems().map(({ problemId, materials }) => [problemId, materials.map((m) => m.path)]);
 
-    const read = await files.readActiveMaterial('input.txt');
+    expect(shown()).toEqual([
+      ['p2', ['input.txt', 'b.txt']],
+      ['p1', ['input.txt']],
+    ]);
+    expect(['t2b', 'memo', 'gone'].map((id) => files.problemIdOf(id))).toEqual(['p2', null, null]);
+    close('t1');
+    expect(shown().map(([id]) => id)).toEqual(['p2']);
+  });
 
-    expect('bytes' in read && decode(read.bytes)).toBe('10\n');
+  it('are read from the problem that was asked for, even when another one has the same name', async () => {
+    await distribute({ p1: { 'input.txt': '10\n' }, p2: { 'input.txt': '1\n' } });
+    const { files } = setup([tab('t1', 'p1'), tab('t2', 'p2')]);
+    const read = async (problemId: string, path: string) => {
+      const result = await files.readMaterial(problemId, path);
+      return 'bytes' in result ? decode(result.bytes) : result.reason;
+    };
+
+    expect(await read('p1', 'input.txt')).toBe('10\n');
+    expect(await read('p2', 'input.txt')).toBe('1\n');
+    expect(await read('p2', 'other.txt')).toBe('unreadable');
   });
 });

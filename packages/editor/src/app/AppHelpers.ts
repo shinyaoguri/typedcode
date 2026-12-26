@@ -39,11 +39,25 @@ export function showNotification(message: string, notice?: string): void {
   blockNotificationEl?.setAttribute('data-notice', notice ?? '');
   blockNotificationEl?.classList.remove('hidden');
   announceNotification(message);
+  scheduleHideNotification(message);
+}
+
+function scheduleHideNotification(message: string): void {
   clearTimeout(hideNotificationTimer);
   hideNotificationTimer = setTimeout(() => {
-    blockNotificationEl?.classList.add('hidden');
+    document.getElementById('block-notification')?.classList.add('hidden');
     announceNotification('');
   }, notificationDurationMs(message));
+}
+
+/**
+ * 続けて何度も出しうる通知を、1 つにまとめて出す (#1322)。同じ `notice` が出ている間は、出しておく時間を数え直すだけで、
+ * 読み上げ直さない
+ */
+export function showMergedNotification(message: string, notice: string): void {
+  const el = document.getElementById('block-notification');
+  if (el?.dataset.notice === notice && !el.classList.contains('hidden')) scheduleHideNotification(message);
+  else showNotification(message, notice);
 }
 
 /**

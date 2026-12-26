@@ -443,7 +443,7 @@ export const ja: TranslationKeys = {
     pythonRuntime:
       'Python 実行環境 (Pyodide)\nWebAssembly上で動作するPythonインタプリタ。\nNumPy等の主要パッケージが利用可能。',
     p5Runtime:
-      'p5.js 実行環境\nターミナルの隣に描画します。停止するまで動き続けます。\n「ファイル」ボタンで追加した画像と JSON を、loadImage と loadJSON で読めます。\n音の読み込みと、外部との通信は使用できません。',
+      'p5.js 実行環境\nターミナルの隣に描画します。停止するまで動き続けます。\nエクスプローラーの「入力ファイル」に追加した画像と JSON を、loadImage と loadJSON で読めます。\n音の読み込みと、外部との通信は使用できません。',
     notAvailable: 'この言語のターミナルは利用できません。\n対応言語: C, C++, JavaScript, TypeScript, Python',
     runHint: 'Ctrl+Enter または Run ボタンでコードを実行',
     resetRuntime: 'ランタイムをリセット',
@@ -687,9 +687,18 @@ export const ja: TranslationKeys = {
   // 試験モード (ADR-0006 / ADR-0008)
   exam: {
     problemPlaceholder: '試験モードです。問題はこの欄に表示されます（問題の配布は今後実装予定）。',
+    problemUnavailable:
+      '問題文を読み込めませんでした。答案の編集と提出はこのまま続けられます。問題文は監督者に確認してください。',
     fullscreenWarning: '⚠ フルスクリーン外で受験中です。記録は継続されますが、この状態は試験ログに残ります。',
     sebOutsideWarning:
       'この試験は Safe Exam Browser で受ける指定です。いまは Safe Exam Browser の外で開いています。受験と記録は続けられますが、Safe Exam Browser の外で開いたことが試験ログに残ります。',
+    inputConditions: {
+      externalTextDenied:
+        'この試験では、外からの貼り付けとドロップはできません。答案の中のコピーと貼り付けは使えます。',
+      externalTextAllowed: 'この試験では、外からの貼り付けとドロップが許可されています。貼った文字列は証明に残ります。',
+      unknown:
+        'この試験の入力条件（貼り付けや入力補助の指定）を確かめられません。指定が無い試験と同じ動作で続けます。編集・保存・提出はそのまま行えます。',
+    },
     enterFullscreen: 'フルスクリーンで受験',
     fsEntered: 'フルスクリーン開始',
     fsExited: 'フルスクリーン解除',
@@ -750,29 +759,27 @@ export const ja: TranslationKeys = {
   },
 
   runFiles: {
-    button: 'ファイル',
-    buttonTitle: 'ファイル (入力 ${inputs} 個、生成物 ${outputs} 個)',
-    dialogTitle: '実行で使うファイル',
     unsupported:
       'いまのタブの言語では、ここのファイルは使われません。ファイルを読めるのは C / C++ と p5.js の実行だけです。',
     inputsHeading: '入力ファイル',
     inputsDescription:
       'C / C++ では fopen("名前", "r")、p5.js では loadImage("名前") と loadJSON("名前") で読めます。プログラムが書き換えても、PC 上の元のファイルとこの一覧は変わりません。最大 ${maxInputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
-    inputsEmpty: '入力ファイルはありません。',
     add: 'ファイルを追加',
     remove: '${name} を一覧から外す',
     notAdded: '追加していません。',
     outputsHeading: '生成されたファイル',
     outputsDescription:
       'C / C++ のプログラムが output フォルダに書いたファイルだけを取り出せます (例: fopen("output/result.txt", "w"))。フォルダは用意してあります。次に実行すると、この一覧は空になります。最大 ${maxOutputs} 個、1 つ ${maxFile}、合計 ${maxTotal} まで。',
-    outputsOwner: '${name} の実行で作られたファイル:',
-    outputsEmpty: '取り出せるファイルはありません。',
+    outputsOwner: '${name} の実行で作られたファイル',
+    help: '使い方と上限',
     download: '${name} をダウンロード',
     notCollected: '次のものは取り出せませんでした (プログラムの終了コードとは別です)。',
     storage:
       'ファイルはこのページの中だけに置きます。再読み込みすると消え、証明にも書き出す ZIP にも入りません。必要なものはダウンロードしてください。',
-    terminalFiles: 'output/ に書かれたファイルが ${count} 個あります。「ファイル」ボタンからダウンロードできます。',
-    terminalIssues: 'output/ から取り出せなかったものが ${count} 件あります。理由は「ファイル」ボタンで確認できます。',
+    terminalFiles:
+      'output/ に書かれたファイルが ${count} 個あります。左のバーのエクスプローラーからダウンロードできます。',
+    terminalIssues:
+      'output/ から取り出せなかったものが ${count} 件あります。理由は左のバーのエクスプローラーで確認できます。',
     inputIssues: {
       'empty-path': '名前が空です。',
       'absolute-path': '/ で始まる名前は使えません。',
@@ -804,7 +811,7 @@ export const ja: TranslationKeys = {
       inputsHeading: '配られた教材',
       inputsDescription:
         'この問題に配られたファイルです。プログラムからは fopen("名前", "r") で読めます。実行のたびに配られたときの中身を渡すので、プログラムが書き換えても次の実行には残りません。',
-      inputsEmpty: 'この問題に配られた教材はありません。',
+      readOnly: '${name} (配られた教材。読み取り専用)',
       notRead: '次の教材を読めませんでした。',
       storage:
         '教材はこのブラウザに保存してあり、再読み込みしても残ります。生成されたファイルはこのページの中だけに置き、次の実行や再読み込みで消えます。どちらも証明には入りません。必要なものはダウンロードしてください。',

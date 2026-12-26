@@ -162,7 +162,6 @@ beforeEach(() => {
     tabManager,
     uiState: new UIStateManager(),
     resultPanel: panel,
-    // シークバーの初期化が本文を読むアクティブタブ
     tabBar: { getActiveTabId: () => activeTabId },
     getIntegratedChart: () => charts.integrated,
     getTimelineChart: () => charts.timeline,
@@ -262,6 +261,43 @@ describe('chart section for an answer without readable events (#1098)', () => {
     expect(chartSection().dataset.state).toBeUndefined();
     expect(chartStatsAttributes().keydownCount).toBeDefined();
     expect(sliderRange()).toEqual({ max: String(eventCountOf(LONG)), value: String(eventCountOf(LONG)) });
+  });
+});
+
+describe('the playback of the answer on screen (#812)', () => {
+  /** 最後の位置だけが記録と違う答案 (提出された本文が書き換えられている) */
+  const REWRITTEN = { ...SHORT, content: 'rewritten' } as ProofFile;
+  const previewText = () => document.querySelector('#code-preview code')!.textContent;
+
+  it('comes from the answer being drawn, also before the tab bar has an active tab', async () => {
+    tabManager.addTab({
+      id: 'first',
+      filename: 'first_proof.json',
+      language: 'c',
+      status: 'success',
+      progress: 100,
+      proofData: REWRITTEN,
+      verificationResult: await runProofVerification(REWRITTEN, { mode: 'fast' }),
+    });
+    // 最初の答案は、タブバーの active が決まる前に描かれる
+    expect(activeTabId).toBeNull();
+    controller.showTabContent('first');
+
+    expect(sliderRange()).toEqual({ max: String(eventCountOf(SHORT)), value: String(eventCountOf(SHORT)) });
+    expect(previewText()).toBe('1rewritten');
+    seekbar.seekTo(eventCountOf(SHORT) - 1);
+    expect(previewText()).not.toContain('rewritten');
+  });
+
+  it('is shown for an answer with an edit that cannot be applied', async () => {
+    const events = SHORT.proof.events.map((event) =>
+      event.type === 'contentChange' ? { ...event, rangeOffset: 1_000 } : event
+    );
+    const proof = { ...SHORT, proof: { ...SHORT.proof, events } } as ProofFile;
+    await showAnswer('broken', proof);
+
+    expect(sliderRange()).toEqual({ max: String(eventCountOf(SHORT)), value: String(eventCountOf(SHORT)) });
+    expect(seekbar.getContentAtIndex(1)).toBe('');
   });
 });
 

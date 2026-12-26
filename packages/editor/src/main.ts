@@ -53,12 +53,13 @@ import {
   getAppState,
   buildTestSnapshot,
   setCapabilityContract,
+  setInputConditionsContract,
   setSebContract,
 } from './core/stateContract.js';
 import { renderModeBadge } from './ui/components/ModeBadge.js';
 import { renderBetaNotice } from './ui/components/BetaNotice.js';
 import { showTermsNotice } from './ui/components/TermsNotice.js';
-import { showSebOutsideNotice } from './ui/components/SebOutsideNotice.js';
+import { showStandingNotice } from './ui/components/StandingNotice.js';
 import { setStorageNamespace, tabsKey, sessionActiveKey } from './core/storageKeys.js';
 import { OperationDetector } from './tracking/OperationDetector.js';
 import { CompositionTracker } from './tracking/CompositionTracker.js';
@@ -124,7 +125,11 @@ import { ClassProblemStore } from './services/ClassProblemStore.js';
 import { ClassPolicyStore } from './services/ClassPolicyStore.js';
 import { PendingClassPackageStore } from './services/PendingClassPackageStore.js';
 import { PendingExamPackageStore, type PickedExamPackage } from './services/PendingExamPackageStore.js';
-import { sealedExamPackageRequiresSeb, type SealedExamPackage } from './services/sealedExamPackage.js';
+import {
+  sealedExamPackageInput,
+  sealedExamPackageRequiresSeb,
+  type SealedExamPackage,
+} from './services/sealedExamPackage.js';
 import {
   ClassMaterialIndexError,
   moveToClassWorkspace,
@@ -137,6 +142,7 @@ import {
   isBoundToAnotherPackage,
   moveToExamWorkspace,
   receivedExamPackage,
+  resumedInputConditions,
 } from './app/examWorkspace.js';
 import { blockPageExits } from './app/pageExits.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
@@ -144,6 +150,7 @@ import { FullscreenTracker } from './tracking/FullscreenTracker.js';
 import { EventRecorder, SessionContentRegistry } from './core/index.js';
 import { hasTermsAcceptance } from './core/termsAcceptance.js';
 import type { AppContext } from './core/AppContext.js';
+import type { InputConditions } from './core/inputConditions.js';
 import { t, getI18n, initDOMi18n } from './i18n/index.js';
 import { showAboutDialog } from './ui/components/AboutDialog.js';
 import { TitlebarClock } from './ui/components/TitlebarClock.js';
@@ -242,7 +249,7 @@ renderModeBadge(mode);
 // beta のビルドなら、その印と安定版へのリンクを titlebar に出す (#1103)
 renderBetaNotice(pageExitsAllowed);
 // SEB で受ける指定の試験を SEB の外で開いた: 締め出さず、常時の警告を出す (ADR-0008 の「止めない」)
-if (sebMode === 'outside') showSebOutsideNotice();
+if (sebMode === 'outside') showStandingNotice('seb-outside');
 
 // Monaco Editor の Worker 設定
 configureMonacoWorkers();
@@ -381,6 +388,8 @@ const ctx: AppContext = {
   mode,
   classWorkspace: editorLocation.classWorkspace,
   examWorkspace: editorLocation.examWorkspace,
+  // 試験のタブを開くときに決める (`applyInputConditions`)
+  inputConditions: null,
   // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる。
   // 試験は方針を持たない。SEB モードの能力 (#1054) をその上に重ねる
   capabilities: capabilitiesWithSeb(
@@ -687,6 +696,8 @@ async function initializeTabManager(
     const tabs = ctx.tabManager?.getAllTabs() ?? [];
     return tabs.map((tab) => tab.model.getValue());
   });
+  // 前のページでコピー・切り取りした自分のコードも、貼り戻せるようにする (#1322)
+  for (const tab of ctx.tabManager.getAllTabs()) ctx.contentRegistry.restoreCopiedContent(tab.typingProof.events);
 
   return initialized;
 }
@@ -1053,6 +1064,13 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
 
   const unlockedPackage = await unlocked;
   const { plaintext, packageHash, startToken } = unlockedPackage;
+  // 解錠で出題者の署名を確かめたファイルから決める
+  applyInputConditions(
+    appCtx,
+    unlockedPackage.format === 'exam-package@1' || unlockedPackage.format === 'exam-package@2'
+      ? sealedExamPackageInput(unlockedPackage.manifest)
+      : null
+  );
   setAppState('initializing');
   // 解錠の瞬間に決着していなければ null (待ち猶予 0 秒。#0 は合成の印になり、遅れて届いた token は署名にだけ使う)
   const examVerification = preAttestation?.takeResult() ?? null;
@@ -1077,6 +1095,16 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
   } else {
     await openLegacyExamTab(appCtx, manifest, packageHash, startToken, decoded.statement, examVerification);
   }
+}
+
+/**
+ * 試験の入力条件 (#1322 / ADR-1017) を決める。起動ごとに 1 回、試験のタブを開くとき (解錠か再開) だけ呼ぶ。
+ * 確かめられなければ、止めずに、そのことを出し続ける
+ */
+function applyInputConditions(appCtx: AppContext, conditions: InputConditions): void {
+  appCtx.inputConditions = conditions;
+  setInputConditionsContract(conditions);
+  if (conditions === 'unknown') showStandingNotice('input-conditions-unknown');
 }
 
 /** 旧来の単一問題 (v1): 1 タブ・root は packageHash + startToken のみ。 */
@@ -1274,12 +1302,14 @@ function recordSebAbsent(): void {
   }
 }
 
-/** リロード時: 復元タブの束縛 (examContext / exam anchor) に対応する問題本文を ExamPackageStore から再表示する。 */
+/**
+ * リロード時: 復元タブの束縛 (examContext / exam anchor) に対応する問題本文を ExamPackageStore から再表示する。読めなくても
+ * パネルは開く (提出のボタンがパネルの中にあり、閉じたままだと提出の手段が見えない。#1322)。
+ */
 function restoreExamProblemDisplay(appCtx: AppContext): void {
   const problemId = examProblemIdOf(appCtx.tabManager?.getActiveTab()?.typingProof);
   const pkg = problemId ? ExamPackageStore.get(problemId) : ExamPackageStore.getAny();
-  if (!pkg) return;
-  appCtx.problemPanel.setProblem(pkg.plaintext, pkg.examples);
+  appCtx.problemPanel.setProblem(pkg?.plaintext ?? t('exam.problemUnavailable'), pkg?.examples);
   if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
@@ -1328,7 +1358,7 @@ async function showClassProblems(appCtx: AppContext, problems: ClassProblems): P
   try {
     await openClassProblems(appCtx, problems);
   } finally {
-    // 教材が変わった問題のタブの生成物を捨て、「ファイル」のボタンを出し直す (ADR-0715)
+    // 教材が変わった問題のタブの生成物を捨て、エクスプローラーを出し直す (ADR-0715)
     appCtx.classRunFiles?.refresh();
   }
   if (!appCtx.tabManager?.hasAnyTabs()) {
@@ -1700,6 +1730,7 @@ async function openInitialTabs(): Promise<InitialTabs | null> {
   if (ctx.examMode) {
     if (ctx.tabManager?.hasAnyTabs()) {
       restoreExamProblemDisplay(ctx);
+      applyInputConditions(ctx, resumedInputConditions(ctx.tabManager.getAllTabs().map((tab) => tab.typingProof)));
       const resumedProof = ctx.tabManager.getActiveTab()?.typingProof;
       resumedAnotherExamPackage = receivedExam !== null && isBoundToAnotherPackage(resumedProof, receivedExam);
     } else if (startsExamsInWorkspace(ctx)) {

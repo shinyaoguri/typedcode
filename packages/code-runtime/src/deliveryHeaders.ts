@@ -10,7 +10,8 @@
  * - runner のページ (`/runner/js/*`・`/runner/python/*`・`/runner/p5/*`): `/*` の CSP を外して (detach)、runner の CSP (`origins.ts` の
  *   `SANDBOX_RUNNER_CSP` / `PYTHON_RUNNER_CSP` / `P5_RUNNER_CSP`) を付ける。runner は opaque origin の sandbox iframe に `src=` で読ませるので、
  *   親の CSP ではなくこの応答の CSP を受ける。Pages は同じ名前のヘッダを重ねると両方を送り、2 つの CSP が両方効く
- *   (runner の `'unsafe-eval'` が親の CSP で塞がれる) ので、必ず外してから付ける
+ *   (runner の `'unsafe-eval'` が親の CSP で塞がれる) ので、必ず外してから付ける。p5.js だけは CORS のヘッダも付ける
+ *   (p5 本体を CORS で読む。`origins.ts` の `P5_RUNNER_CORS_HEADERS`)
  * - Wasmer の worker (`/<assetsDir>/wasm-runtime/*`): `/*` の CSP を外して、アプリの CSP の script-src に `'unsafe-eval'`
  *   だけを足したものを付ける。C / C++ の実行系の Worker と、その中から起こす Wasmer の worker は同じ origin の URL の
  *   worker なので自分の応答の CSP を受け、Wasmer の glue (wasm-bindgen) が `new Function` を使う
@@ -21,7 +22,12 @@
  */
 
 import { RUNNER_PAGE_DIRS, WASM_RUNTIME_DIR } from '@typedcode/code-runtime/delivery-paths';
-import { P5_RUNNER_CSP, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '@typedcode/code-runtime/origins';
+import {
+  P5_RUNNER_CORS_HEADERS,
+  P5_RUNNER_CSP,
+  PYTHON_RUNNER_CSP,
+  SANDBOX_RUNNER_CSP,
+} from '@typedcode/code-runtime/origins';
 import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../scripts/pages-headers.mjs';
 
 const CSP_HEADER = 'Content-Security-Policy';
@@ -47,9 +53,9 @@ export function wasmRuntimeCspDirectives(appCsp: CspDirectives): CspDirectives {
   );
 }
 
-/** `/*` の CSP を外して、別の CSP を付ける規則 */
-function replaceCsp(path: string, csp: string): HeaderRule {
-  return { path, detach: [CSP_HEADER], headers: { [CSP_HEADER]: csp } };
+/** `/*` の CSP を外して、別の CSP を付ける規則。`extra` は一緒に付けるほかのヘッダ */
+function replaceCsp(path: string, csp: string, extra: Readonly<Record<string, string>> = {}): HeaderRule {
+  return { path, detach: [CSP_HEADER], headers: { [CSP_HEADER]: csp, ...extra } };
 }
 
 /** 実行系の配信物 (runner のページと Wasmer の worker) の規則。アプリの `/*` の規則の後ろに並べる */
@@ -62,7 +68,7 @@ export function codeRuntimeHeaderRules({ assetsDir, appCsp }: CodeRuntimeHeaderO
   return [
     replaceCsp(`/${RUNNER_PAGE_DIRS.js}/*`, SANDBOX_RUNNER_CSP),
     replaceCsp(`/${RUNNER_PAGE_DIRS.python}/*`, PYTHON_RUNNER_CSP),
-    replaceCsp(`/${RUNNER_PAGE_DIRS.p5}/*`, P5_RUNNER_CSP),
+    replaceCsp(`/${RUNNER_PAGE_DIRS.p5}/*`, P5_RUNNER_CSP, P5_RUNNER_CORS_HEADERS),
     replaceCsp(`/${assetsDir}/${WASM_RUNTIME_DIR}/*`, serializeCsp(wasmRuntimeCspDirectives(appCsp))),
   ];
 }

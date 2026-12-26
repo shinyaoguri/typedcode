@@ -8,7 +8,7 @@ import type * as Monaco from 'monaco-editor';
 import type { ExecutionProgram } from '@typedcode/code-runtime/execution';
 import { P5Executor } from '@typedcode/code-runtime/p5';
 import type { AppContext } from '../core/AppContext.js';
-import { ClassRunFiles, prepareClassRun } from '../execution/ClassRunFiles.js';
+import { ClassRunFiles, type ClassRunTab, prepareClassRun } from '../execution/ClassRunFiles.js';
 import { classMaterialsUnavailableMessage } from '../execution/classMaterialsMessage.js';
 import { recordToOwnerTab } from '../execution/codeExecutionRecording.js';
 import { clearErrorsInOwnerTab, showErrorsInOwnerTab, type ExecutionMarker } from '../execution/compilerMarkers.js';
@@ -27,7 +27,6 @@ import { ClangLoadingOverlay } from '../ui/components/ClangLoadingOverlay.js';
 import { DrawingPanel } from '../ui/components/DrawingPanel.js';
 import { LogViewerPanel } from '../ui/components/LogViewerPanel.js';
 import { ProgramSourcesButton } from '../ui/components/ProgramSourcesButton.js';
-import { RunFilesButton } from '../ui/components/RunFilesButton.js';
 import type { TabState } from '../ui/tabs/TabManager.js';
 import { tabDisplayParts, tabFullFilename } from '../ui/tabs/TabUIController.js';
 import { showNotification } from './AppHelpers.js';
@@ -48,12 +47,16 @@ export interface CodeExecutionDeps {
  * ファイル名から)、その問題の教材の中身をこの作業スペースの IndexedDB から読む
  */
 function createClassRunFiles(ctx: AppContext): ClassRunFiles {
-  const tabOf = (tab: TabState | null) => (tab ? { id: tab.id, filename: tab.filename, language: tab.language } : null);
+  const classTabOf = ({ id, filename, language }: TabState): ClassRunTab => ({ id, filename, language });
   return new ClassRunFiles({
+    problemOfTab: (tab) => ClassProblemStore.problemOfTab(tab),
     materialsOfTab: (tab) => ClassProblemStore.materialsOfTab(tab),
     readMaterial: (sha256) => ClassMaterialStore.get(sha256),
-    getTab: (tabId) => tabOf(ctx.tabManager?.getTab(tabId) ?? null),
-    getActiveTab: () => tabOf(ctx.tabManager?.getActiveTab() ?? null),
+    getTab: (tabId) => {
+      const tab = ctx.tabManager?.getTab(tabId);
+      return tab ? classTabOf(tab) : null;
+    },
+    getTabs: () => (ctx.tabManager?.getAllTabs() ?? []).map(classTabOf),
   });
 }
 
@@ -93,19 +96,11 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
     );
   };
 
-  // 入力ファイルと生成物 (#705)。自由利用だけで、無ければボタンを出さず、実行にも渡さない (従来の実行のまま)
+  // 入力ファイルと生成物 (#705)。自由利用だけで、無ければエクスプローラーに出さず、実行にも渡さない (従来の実行のまま)
   const runFiles = ctx.capabilities.runFiles ? new RunFiles() : null;
-  const runFilesBtn = document.getElementById('run-files-btn') as HTMLButtonElement | null;
-  if (runFiles && runFilesBtn) {
-    new RunFilesButton(runFilesBtn, {
-      files: runFiles,
-      getActiveLanguage: () => ctx.tabManager?.getActiveTab()?.language ?? null,
-      download: downloadBlobAsFile,
-    });
-  }
 
   // 授業・課題の教材 (ADR-0715 / #1257)。配布物の作業スペースだけ (教材は作業スペースの IndexedDB にしか無い)。
-  // アクティブなタブの問題に教材があるときだけボタンを出し、教材の無い問題の実行は従来のまま
+  // 教材の無い問題の実行は従来のまま
   const classRunFiles = ctx.classWorkspace ? createClassRunFiles(ctx) : null;
   ctx.classRunFiles = classRunFiles ?? undefined;
   // 提出 ZIP の教材の一覧と生成物 (#1258)。教材と同じ引き方でタブの問題を決め、問題の教材と最後の実行の生成物を渡す。
@@ -119,13 +114,8 @@ export function initializeCodeExecution(ctx: AppContext, deps: CodeExecutionDeps
       return { classId, problemId, materials, run: classRunFiles.exportedRunOf(tab.id) };
     });
   }
-  if (classRunFiles && runFilesBtn) {
-    new RunFilesButton(runFilesBtn, {
-      files: classRunFiles,
-      getActiveLanguage: () => ctx.tabManager?.getActiveTab()?.language ?? null,
-      download: downloadBlobAsFile,
-    });
-  }
+  const shownFiles = runFiles ?? classRunFiles;
+  if (shownFiles) ctx.explorer?.setRunFiles(shownFiles);
 
   // 一緒にコンパイルするファイル (#713)。自由利用だけで、それ以外ではボタンを出さず、実行は単一ファイルのまま
   const programSourcesBtn = document.getElementById('program-sources-btn') as HTMLButtonElement | null;
