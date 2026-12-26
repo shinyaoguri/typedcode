@@ -4,6 +4,8 @@ KV のキー・session record の形・台帳、容量の見積もりと枯渇�
 
 ## KV ネームスペース
 
+設定 `CHECKPOINT_STORE` が `kv` (既定) のときの記録。`durable-object` では記録を Durable Object に置き、KV には引き継ぎの読み取りとタブの最初の署名の控えだけが残る ([durable-object.md](durable-object.md))。どちらでもキーと record の形は同じ。
+
 session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`checkpointIndex` はタブ毎に 0 始まりで sessionId はブラウザセッション共有のため、sessionId だけでキーイングすると複数タブ (class の N 問タブ等) で 2 枚目以降が衝突して 1 つも署名されない。verifier は `firstSeenAt` をタブ間で共有要求しない (proof = 1 タブ) ので per-tab で安全。
 
 | Binding | キー | 内容 | TTL |
@@ -13,7 +15,7 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 
 **キーの不変条件 (#297)**:
 
-- キーは `checkpoint.ts` の `sessionRecordKey` / `tabRegistryKey` だけが組み立てる。**レコード種別ごとに接頭辞を分ける** (かつて台帳を `session:{sessionId}:tabs` に置いていたため、tabId=`tabs` の record と同じキーになり、後続タブの署名が例外になった)。新しい種別を足すときも別接頭辞にすること
+- キーは `signingSteps.ts` の `sessionRecordKey` / `tabRegistryKey` だけが組み立てる。**レコード種別ごとに接頭辞を分ける** (かつて台帳を `session:{sessionId}:tabs` に置いていたため、tabId=`tabs` の record と同じキーになり、後続タブの署名が例外になった)。新しい種別を足すときも別接頭辞にすること
 - `sessionId` / `tabId` は shared の `validateSignedCheckpointInput` / `validateSessionStartInput` が **`^[A-Za-z0-9._-]+$` (≤200 文字)** に限る。区切り `:` を締め出すので `a:b`/`c` と `a`/`b:c` が同じ record キーに潰れない。ASCII 限定なので KV キーのバイト長上限 (512) にも収まる。editor の ID は `crypto.randomUUID()` なので常に集合内。2 つの validator の文字種は**同じ集合に揃える** (ずれると token は発行できるが署名できない sessionId が生まれる)
 - KV の `get<T>('json')` は cast するだけなので、読んだ値は `isSessionRecord` / `isTabRegistry` で形を確かめる。不正形の **record は 503 `SESSION_STATE_UNAVAILABLE`** (null 扱いにすると別 `firstSeenAt` で署名する #151 の罠)、不正形の **台帳は read 失敗と同じ扱い** (cap 判定をスキップして署名は通す)
 - **record キーは変えない**: 変えると進行中セッションが新しい `firstSeenAt` で署名され、editor の #151 ガードで署名が止まる
@@ -21,7 +23,7 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 
 **移行 (#297 の台帳キー変更)**: 旧台帳 `session:{sessionId}:tabs` は読まれなくなり、TTL (当時 7 日) で自然消滅する。デプロイ直後の進行中セッションは台帳が空から数え直しになるが、cap が一時的に甘くなる側にしか倒れないので特別な移行作業は不要。record キーは据え置きなので署名の継続性 (`firstSeenAt`・冪等再送) には影響しない。
 
-**firstSeenAt の分裂 (#151)**: KV は結果整合で他コロへの伝播に最大 ~60 秒かかる。cp 周期 (10〜20s) 内にコロ切替 (モバイル網等) が起きると、切替先では `existing=null` に見える。ここで署名すると**別の `firstSeenAt`** になり、verifier は全 envelope の firstSeenAt 完全一致を要求するため、proof に載ると正直な提出が丸ごと fail する。**2 つ目以降の cp は Worker が断り** (下の「record が無いとき」)、editor の `SignedCheckpointService` がバックオフ再送する (伝播後のリトライは正しい値で署名される)。editor は、既知の firstSeenAt と食い違う envelope を破棄する検査も残す (1 つ前の Worker と組み合わさったとき)。恒久対策 (Durable Object での per-session 逐次化) は W5 の ADR 課題。
+**firstSeenAt の分裂 (#151)**: KV は結果整合で他コロへの伝播に最大 ~60 秒かかる。cp 周期 (10〜20s) 内にコロ切替 (モバイル網等) が起きると、切替先では `existing=null` に見える。ここで署名すると**別の `firstSeenAt`** になり、verifier は全 envelope の firstSeenAt 完全一致を要求するため、proof に載ると正直な提出が丸ごと fail する。**2 つ目以降の cp は Worker が断り** (下の「record が無いとき」)、editor の `SignedCheckpointService` がバックオフ再送する (伝播後のリトライは正しい値で署名される)。editor は、既知の firstSeenAt と食い違う envelope を破棄する検査も残す (1 つ前の Worker と組み合わさったとき)。恒久対策は Durable Object への移行 (ADR-1416)。
 
 ### record が無いとき (#1010)
 
@@ -42,7 +44,7 @@ editor は、応答の `serverTimestamp` と最後の署名の `serverTimestamp`
 
 **授業・試験で使う環境 (staging / beta / production とも) は Workers Paid が前提**。Free の KV write は 1 日 1,000 回で、40 人の授業なら開始から数分で尽きる。KV を使う API は `/api/checkpoint/sign` だけ (`/api/session/start` と `/api/verify-captcha` は KV に触れない)。
 
-**1 リクエストあたりの KV 操作** (`checkpoint.ts` の `handleSignCheckpoint`):
+**1 リクエストあたりの KV 操作** (`checkpoint.ts` の `signWithKv`):
 
 | 場面 | read | write | 根拠 |
 |---|---|---|---|
@@ -72,7 +74,7 @@ KV read  ≈ 人数 × 分 × N + タブ数 × 1    (台帳の read) + 冪等再
 | 同じキーへの write | 1 回/秒 | 1 回/秒 |
 | Workers リクエスト | 100,000/日 (超えると Error 1027) | — |
 
-**枯渇 (KV のエラー) 時の挙動** (read 失敗・初回の write 失敗・2 回目以降の write 失敗は `checkpoint.test.ts` のケースが押さえている。台帳の行はコード (`handleSignCheckpoint` の `try/catch`) からの読み取り):
+**枯渇 (KV のエラー) 時の挙動** (read 失敗・初回の write 失敗・2 回目以降の write 失敗は `checkpoint.test.ts` のケースが押さえている。台帳の行はコード (`admitNewTab` と `registerTab` の `try/catch`) からの読み取り):
 
 | 枯渇するもの | 挙動 | クライアント |
 |---|---|---|
@@ -85,4 +87,4 @@ editor は署名を best-effort で扱い、export は `waitForFlush` が timeou
 
 **Free の write 上限はアカウント全体に掛かる** (namespace ごとではない)。同じアカウントの別の Worker や namespace の書き込みでも尽きるので、この namespace のメトリクスに書き込みがほとんど無くても上限に当たりうる。拒否された書き込みは namespace のメトリクスの書き込み回数に表れず、症状は「読み取りの『見つかりません』だけが増え、書き込みは 0、署名は 503 `SESSION_PERSIST_FAILED`」になる (実例は #1005。2026-12-11、staging が Free だった)。原因は Workers のログの `[checkpoint] ... write failed` で読める。報告から原因までの切り分けと復旧後の確認は [runbook.md](runbook.md)。
 
-Durable Objects 化 (ADR-0027 Option C) は `firstSeenAt` の分裂 (#151) の恒久対策として別に扱う。Paid であれば、容量を理由に急ぐものではない。
+Durable Objects への移行 (ADR-1416) は段階ごとに進めている ([durable-object.md](durable-object.md))。Paid であれば、容量を理由に急ぐものではない。

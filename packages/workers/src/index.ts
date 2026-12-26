@@ -3,7 +3,13 @@
  * Turnstile 検証 (export 前の attestation)・セッション開始トークン・署名済みチェックポイント
  */
 
-import { handleSignCheckpoint, handlePublicKeys, getSigningKey, type CheckpointEnv } from './checkpoint.js';
+import {
+  handleSignCheckpoint,
+  handlePublicKeys,
+  getSigningKey,
+  resolveCheckpointStore,
+  type CheckpointEnv,
+} from './checkpoint.js';
 import {
   LEGACY_TYPING_PROOF_SPEC_ID,
   TYPING_PROOF_SPEC_V2,
@@ -25,6 +31,9 @@ import { readRequestedProofSpec } from './proofSpec.js';
 import { checkSigningHealth } from './health.js';
 import { MAX_TURNSTILE_TOKEN_LENGTH, bodyErrorMessage, readJsonBodyLimited } from './body.js';
 import { handleSebProbe } from './sebProbe.js';
+
+/** Durable Object の class は、エントリの名前付き export でなければ実行環境から見えない (ADR-1416) */
+export { CheckpointSession } from './checkpointSession.js';
 
 interface Env extends CheckpointEnv {
   TURNSTILE_SECRET_KEY: string;
@@ -499,6 +508,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       status: signing.ok ? 'ok' : 'error',
       environment: env.ENVIRONMENT,
       signing,
+      checkpointStore: resolveCheckpointStore(env),
       ...(env.DEV_WORKTREE_ID ? { worktree: env.DEV_WORKTREE_ID } : {}),
     };
     return new Response(JSON.stringify(health), {
