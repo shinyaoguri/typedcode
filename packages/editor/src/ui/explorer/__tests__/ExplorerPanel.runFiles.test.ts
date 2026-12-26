@@ -76,28 +76,44 @@ describe('ExplorerPanel with the files of a casual run (#705)', () => {
     await settle();
   }
 
-  it('lists the sources, the input folder, and the generated files in the folders of their paths', async () => {
+  it('lists the sources, the input folder, and the files programs wrote in the folders of their paths', async () => {
     const { files } = await setup(['in.txt']);
     files.receiveOutput(
-      { files: [file('output/a'), file('output/sub/b'), file('output/z')], issues: [] },
+      { files: [file('output/z'), file('output/sub/b'), file('r'), file('output/a')], issues: [], removedInputs: [] },
       { tabId: 't', tabName: 't.c' }
     );
     expect(outline()).toEqual([
       [1, 'source', 't.c'],
       [1, 'inputs', t('runFiles.inputsHeading')],
       [2, 'input', 'in.txt'],
+      [1, 'output', 'r'],
       [1, 'output', 'output'],
       [2, 'output', 'a'],
+      [2, 'output', 'z'],
       [2, 'output', 'sub'],
       [3, 'output', 'b'],
-      [2, 'output', 'z'],
     ]);
-    const folder = panel().querySelector<HTMLElement>('[data-folder="output"][data-path="output"]')!;
-    expect([folder.dataset.ownerTabId, folder.textContent]).toEqual(['t', 'output t.c']);
+    expect(items('output').map(({ dataset, title }) => [dataset.ownerTabId, title.includes('t.c')])).toEqual(
+      Array(4).fill(['t', true])
+    );
 
+    // 次の実行が始まっても残り、行のボタンで 1 つずつ外せる (#1306)
     files.beginRun();
-    expect(paths('output')).toEqual([]);
-    expect(panel().querySelector('[data-folder="output"]')).toBeNull();
+    expect(paths('output')).toEqual(['r', 'output/a', 'output/z', 'output/sub/b']);
+    items('output')[1]!.querySelector<HTMLElement>('[data-action="remove"]')!.click();
+    expect(paths('output')).toEqual(['r', 'output/z', 'output/sub/b']);
+  });
+
+  it('says why a file is not passed to the next run, and stops saying so once it fits (#1306)', async () => {
+    const { files } = await setup();
+    files.receiveOutput(
+      { files: [file('main.C'), file('ok')], issues: [], removedInputs: [] },
+      { tabId: 't', tabName: null }
+    );
+    expect([region('not-carried').hidden, reasons('not-carried')]).toEqual([false, ['reserved-name']]);
+    expect(region('not-carried').textContent).not.toMatch(/runFiles\.|\$\{/);
+    files.remove('main.C');
+    expect(region('not-carried').hidden).toBe(true);
   });
 
   it('adds the picked files and removes the one whose button is pressed', async () => {
@@ -150,7 +166,11 @@ describe('ExplorerPanel with the files of a casual run (#705)', () => {
     const { files } = await setup();
     const whole = new Uint8Array([9, 1, 2, 3, 9]);
     files.receiveOutput(
-      { files: [file('output/a'), { path: 'output/結果/b.bin', bytes: whole.subarray(1, 4) }], issues: [] },
+      {
+        files: [file('output/a'), { path: 'output/結果/b.bin', bytes: whole.subarray(1, 4) }],
+        issues: [],
+        removedInputs: [],
+      },
       { tabId: 't', tabName: null }
     );
     buttons('download')[1]!.click();
@@ -164,7 +184,11 @@ describe('ExplorerPanel with the files of a casual run (#705)', () => {
     const { files } = await setup();
     const warn = vi.spyOn(console, 'warn');
     files.receiveOutput(
-      { files: [file('output/ok')], issues: OUTPUT_FILE_ISSUE_CODES.map((code) => ({ code, path: 'output/x' })) },
+      {
+        files: [file('output/ok')],
+        issues: OUTPUT_FILE_ISSUE_CODES.map((code) => ({ code, path: 'output/x' })),
+        removedInputs: [],
+      },
       { tabId: 't', tabName: null }
     );
     expect(paths('output')).toEqual(['output/ok']);
@@ -181,14 +205,18 @@ describe('ExplorerPanel with the files of a casual run (#705)', () => {
     sources = [source('t', true, 'python')];
     explorer.refresh();
     expect(state()).toEqual(['false', false]);
-    files.removeInput('a');
+    files.remove('a');
     expect(state()).toEqual(['false', true]);
   });
 
   it('shows a file name as text, with invisible characters spelled out', async () => {
     const { files } = await setup(['<img src=x>']);
     files.receiveOutput(
-      { files: [file('output/a\u202etxt.exe')], issues: [{ code: 'unsafe-name', path: 'output/\u001b' }] },
+      {
+        files: [file('output/a\u202etxt.exe')],
+        issues: [{ code: 'unsafe-name', path: 'output/\u001b' }],
+        removedInputs: [],
+      },
       { tabId: 't', tabName: '<b>.c' }
     );
     expect(panel().querySelector('img[src="x"], .file-tree-row b')).toBeNull();
@@ -201,7 +229,7 @@ describe('ExplorerPanel with the files of a casual run (#705)', () => {
   it('tells where the files are kept only while there are any', async () => {
     const { files } = await setup();
     expect(region('storage').hidden).toBe(true);
-    files.receiveOutput({ files: [file('output/a')], issues: [] }, { tabId: 't', tabName: null });
+    files.receiveOutput({ files: [file('output/a')], issues: [], removedInputs: [] }, { tabId: 't', tabName: null });
     expect(region('storage').hidden).toBe(false);
   });
 });
@@ -238,7 +266,10 @@ describe('ExplorerPanel with distributed materials (ADR-0715)', () => {
   it('puts the source, the materials and the output of each problem in its folder, without a way to change them', async () => {
     const { files } = await setup({ p1: { 'input.txt': '10\n' }, p2: { 'data/b.csv': 'x' } });
     files.beginRun('p2-main', '');
-    files.receiveOutput({ files: [file('output/r')], issues: [] }, { tabId: 'p2-main', tabName: 'p2.c' });
+    files.receiveOutput(
+      { files: [file('b.csv'), file('output/r')], issues: [], removedInputs: [] },
+      { tabId: 'p2-main', tabName: 'p2.c' }
+    );
 
     expect(outline()).toEqual([
       [1, 'problem', 'p1'],
@@ -247,10 +278,14 @@ describe('ExplorerPanel with distributed materials (ADR-0715)', () => {
       [1, 'problem', 'p2'],
       [2, 'source', 'p2-main.c'],
       [2, 'material', 'data/b.csv'],
+      [2, 'output', 'b.csv'],
       [2, 'output', 'output'],
       [3, 'output', 'r'],
       [1, 'source', 'memo.c'],
     ]);
+    // どのタブの実行かは、いちばん上の行に見える
+    const top = [items('output')[0]!, panel().querySelector('[data-folder="output"]')!];
+    expect(top.map(({ textContent }) => textContent?.includes('p2.c'))).toEqual([true, true]);
     expect(items('material').map(({ dataset }) => [dataset.problemId, dataset.size])).toEqual([
       ['p1', '3'],
       ['p2', '1'],
@@ -277,7 +312,10 @@ describe('ExplorerPanel with distributed materials (ADR-0715)', () => {
   it('shows why files were not retrieved only for the active tab', async () => {
     const { files, explorer } = await setup({ p1: { a: '' }, p2: { a: '' } });
     files.beginRun('p1-main', '');
-    files.receiveOutput({ files: [], issues: [{ code: 'too-many-files' }] }, { tabId: 'p1-main', tabName: null });
+    files.receiveOutput(
+      { files: [], issues: [{ code: 'too-many-files' }], removedInputs: [] },
+      { tabId: 'p1-main', tabName: null }
+    );
     expect(reasons('output-issues')).toEqual(['too-many-files']);
     sources = sources.map((entry) => ({ ...entry, active: entry.tabId === 'p2-main' }));
     explorer.refresh();

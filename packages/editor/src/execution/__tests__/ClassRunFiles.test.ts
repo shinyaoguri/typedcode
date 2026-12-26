@@ -100,7 +100,7 @@ function setup(tabs: ClassRunTab[]) {
     });
     return true;
   };
-  /** 最後の run を、output/ にファイルを 1 つ書いて終わらせる */
+  /** 最後の run を、ファイルを書いて終わらせる */
   const finish = async (written: Record<string, string>): Promise<void> => {
     fake.runs.at(-1)?.resolve({
       success: true,
@@ -262,6 +262,22 @@ describe('the generated files of a class run (ADR-0715)', () => {
     await run('t1');
 
     expect(shownOutput()).toBeNull();
+  });
+
+  it('are not passed to the next run, which starts from the distributed materials only (#1306)', async () => {
+    await distribute({ p1: { 'input.txt': '10\n' } });
+    const { run, finish, passed, shownOutput } = setup([tab('t1', 'p1')]);
+    await run('t1');
+    await finish({ 'result.txt': '1', 'input.txt': '99', 'output/a': 'a' });
+    expect(shownOutput()).toEqual([
+      ['result.txt', '1'],
+      ['input.txt', '99'],
+      ['output/a', 'a'],
+    ]);
+
+    await run('t1');
+
+    expect(passed()).toEqual([['input.txt', '10\n']]);
   });
 
   it('are dropped when the materials of the problem are replaced by a revision, and kept when they are not', async () => {

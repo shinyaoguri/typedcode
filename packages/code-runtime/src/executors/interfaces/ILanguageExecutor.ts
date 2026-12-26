@@ -105,10 +105,10 @@ export interface ExecutionOptions {
    */
   args?: readonly string[];
   /**
-   * 入力ファイル (#992)。`path` (作業ディレクトリからの相対パス) に置いてから走らせ、終わったら `output/` の下の
-   * ファイルを `ExecutionResult.outputFiles` で返す。空の配列は「入力は無いが、生成物は回収する」。
+   * 入力ファイル (#992)。`path` (作業ディレクトリからの相対パス) に置いてから走らせ、終わったら
+   * 作業ディレクトリに書かれたファイルを `ExecutionResult.outputFiles` で返す (#1306)。空の配列は「入力は無いが、生成物は回収する」。
    * 省略すると、フォルダを作らず回収もしない従来の実行になる。パスと容量の決まりは `checkInputFiles`
-   * (`executors/files/executionFiles.ts`)。対応するのは C / C++ と、読むだけの p5.js (#1296。生成物は返さない) で、
+   * (`executors/files/executionFiles.ts`) で、前の実行が書いた `output/` の中のファイルも渡せる。対応するのは C / C++ と、読むだけの p5.js (#1296。生成物は返さない) で、
    * ほかの executor は無視する
    */
   inputFiles?: readonly ExecutionFile[];
@@ -148,12 +148,15 @@ export interface ExecutionResult {
   /** 入力ファイル (#992) を断った理由。断った run はコンパイルもせず `outcome: 'error'` で終わる。断らなければ無い */
   inputIssues?: readonly InputFileIssue[];
   /**
-   * プログラムが `output/` の下に書いたファイル (#992)。`path` は `output/` から始まる。プログラムが終わった run
+   * プログラムが作業ディレクトリに書いたファイル (#992 / #1306)。`path` は作業ディレクトリからの相対パス。渡したとき
+   * から変わっていない入力と、実行系が置いたファイルは入らない。プログラムが終わった run
    * (終了コードは問わない。実行時エラーで落ちたものも含む) で、`inputFiles` を渡したときだけ付く
    */
   outputFiles?: readonly ExecutionFile[];
   /** 回収できなかった生成物とその理由 (無ければ空)。`outputFiles` と一緒に付く。`success` と `exitCode` には響かない */
   outputIssues?: readonly OutputFileIssue[];
+  /** 渡した入力のうち、プログラムが消したもの (#1306。無ければ空)。`outputFiles` と一緒に付く */
+  removedInputs?: readonly string[];
   /**
    * 複数のソース (#713) の名前を断った理由。断った run はコンパイルもせず `outcome: 'error'` で終わる。
    * 断らなければ (program を渡さない run も) 無い

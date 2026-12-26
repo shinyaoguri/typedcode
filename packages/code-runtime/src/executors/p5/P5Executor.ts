@@ -109,7 +109,9 @@ export class P5Executor extends JavaScriptExecutor {
     options?: ExecutionOptions
   ): Promise<ExecutionResult> {
     const inputIssues = checkInputFiles(
-      (options?.inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength }))
+      (options?.inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength })),
+      // C のプログラムが `output/` に書いた画像なども読める (#1306)
+      { allowOutputDir: true }
     );
     if (inputIssues.length === 0) return super.run(code, callbacks, options);
     const codes = [...new Set(inputIssues.map((issue) => issue.code))].join(', ');

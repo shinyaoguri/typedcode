@@ -80,6 +80,21 @@ describe('checkInputFiles (#992)', () => {
     ]);
   });
 
+  it('accepts files inside the output folder, but not a file in its place, when the caller allows it (#1306)', () => {
+    const paths = ['output', 'Output/x', 'output/r.txt', 'output/sub/r.txt', 'output/../x'];
+
+    const issues = checkInputFiles(
+      paths.map((path) => ({ path, size: 1 })),
+      { allowOutputDir: true }
+    );
+
+    expect(issues.map(({ code, path }) => `${code}:${path}`)).toEqual([
+      'output-conflict:output',
+      'output-conflict:Output/x',
+      'dot-segment:output/../x',
+    ]);
+  });
+
   it('accepts exactly the maximum number of files and rejects one more without looking at them', () => {
     const files = Array.from({ length: MAX_INPUT_FILES }, (_, i) => ({ path: `f${i}`, size: 1 }));
     expect(checkInputFiles(files)).toEqual([]);

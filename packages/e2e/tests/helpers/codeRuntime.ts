@@ -42,6 +42,7 @@ export interface ClangRunResult {
     inputIssues?: { code: string; path?: string }[];
     outputFiles?: RuntimeFile[];
     outputIssues?: { code: string; path?: string }[];
+    removedInputs?: string[];
   };
 }
 

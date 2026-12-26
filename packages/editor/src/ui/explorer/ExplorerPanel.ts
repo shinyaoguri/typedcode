@@ -129,7 +129,7 @@ export class ExplorerPanel {
   private currentFiles(): ExplorerFiles | null {
     const { files } = this;
     if (!files) return null;
-    if (files.inputKind === 'editable') return { kind: 'editable', inputs: files.inputs, output: files.output };
+    if (files.inputKind === 'editable') return { kind: 'editable', inputs: files.inputs, written: files.written };
     return {
       kind: 'materials',
       problems: files.problems(),
@@ -142,14 +142,13 @@ export class ExplorerPanel {
     if (!this.notes) return;
     const supported = active !== null && supportsInputFiles(active.language);
     this.panel.dataset.runFilesSupported = String(supported);
-    if (files.kind === 'editable') {
-      this.notes.render({
-        unsupported: !supported && files.inputs.length > 0,
-        hasFiles: files.inputs.length > 0 || (files.output?.files.length ?? 0) > 0,
-        outputIssues: files.output?.issues ?? [],
-      });
+    if (this.files?.inputKind === 'editable') {
+      const { inputs, written, outputIssues, notCarried } = this.files;
+      const hasFiles = inputs.length + written.length > 0;
+      this.notes.render({ unsupported: !supported && hasFiles, hasFiles, outputIssues, notCarried });
       return;
     }
+    if (files.kind !== 'materials') return;
     // 教材の無い配布物では、使い方の案内ごと出さない
     const hasMaterials = files.problems.some(({ materials }) => materials.length > 0);
     this.notes.element.hidden = !hasMaterials;
@@ -159,6 +158,7 @@ export class ExplorerPanel {
       unsupported: !supported && (own?.materials.length ?? 0) > 0,
       hasFiles: hasMaterials,
       outputIssues: (active && files.outputOf(active.tabId)?.issues) ?? [],
+      notCarried: [],
     });
   }
 
@@ -168,9 +168,10 @@ export class ExplorerPanel {
     if (!item || !files || !notes) return;
     if (files.inputKind === 'editable') {
       if (action === 'add') this.picker.click();
-      else if (item.kind === 'input' && action === 'remove') {
+      else if ((item.kind === 'input' || item.kind === 'output') && action === 'remove') {
         notes.showError([]);
-        files.removeInput(item.path);
+        files.remove(item.path);
+        return;
       }
     } else if (item.kind === 'material') {
       // 教材は押したときに IndexedDB から読み、SHA-256 を確かめてから保存させる

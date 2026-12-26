@@ -30,6 +30,8 @@ export interface RunFilesNotesState {
   /** 入力・教材・生成物のどれかがある */
   hasFiles: boolean;
   outputIssues: readonly FileIssue[];
+  /** 実行が書いたが、次の実行に渡せないもの (#1306。自由利用だけ) */
+  notCarried: readonly FileIssue[];
 }
 
 /** 文言に入れる上限の値 */
@@ -49,6 +51,7 @@ export class RunFilesNotes {
   private readonly unsupported = paragraph(text('unsupported'));
   private readonly error: HTMLElement;
   private readonly outputIssues = issueRegion('output-issues', text('notCollected'));
+  private readonly notCarried = issueRegion('not-carried', text('notCarried'));
   private readonly storage: HTMLElement;
 
   constructor(private readonly inputKind: 'editable' | 'materials') {
@@ -69,16 +72,17 @@ export class RunFilesNotes {
       heading(text(`${own}inputsHeading`)),
       paragraph(text(`${own}inputsDescription`)),
       heading(text('outputsHeading')),
-      paragraph(text('outputsDescription'))
+      paragraph(text(`${own}outputsDescription`))
     );
-    this.element.append(this.unsupported, this.error, this.outputIssues, this.storage, help);
-    this.render({ unsupported: false, hasFiles: false, outputIssues: [] });
+    this.element.append(this.unsupported, this.error, this.outputIssues, this.notCarried, this.storage, help);
+    this.render({ unsupported: false, hasFiles: false, outputIssues: [], notCarried: [] });
   }
 
-  render({ unsupported, hasFiles, outputIssues }: RunFilesNotesState): void {
+  render({ unsupported, hasFiles, outputIssues, notCarried }: RunFilesNotesState): void {
     this.unsupported.hidden = !unsupported;
     this.storage.hidden = !hasFiles;
     showIssues(this.outputIssues, outputIssues, 'outputIssues');
+    showIssues(this.notCarried, notCarried, 'inputIssues');
   }
 
   /** 追加を断った理由か、教材を読めなかった理由を出す (空なら消す) */
