@@ -17,3 +17,9 @@ export function wranglerVar(environment: DeployedEnvironment, name: 'ENVIRONMENT
   if (value === undefined) throw new Error(`wrangler.${environment}.toml に ${name} の行が無い`);
   return value;
 }
+
+/** `[observability.logs]` の節の値 (書かれたままの文字列)。節が無ければ空 (#1412) */
+export function wranglerLogSettings(environment: DeployedEnvironment): Record<string, string> {
+  const section = /^\[observability\.logs\]\n((?:[a-z_]+ = .+\n)*)/m.exec(CONFIGS[environment])?.[1] ?? '';
+  return Object.fromEntries([...section.matchAll(/^([a-z_]+) = (.+)$/gm)].map(([, key, value]) => [key, value]));
+}
