@@ -261,7 +261,7 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
 }
 ```
 
-`checkpointStore` は、署名の記録の保存先です (`kv` / `durable-object`。設定の誤りなら `misconfigured` で、署名は 503 になります)。設定を読むだけで、保存先に届くかは確かめません。
+`checkpointStore` は、署名の記録の保存先です (`kv` / `durable-object`。設定の誤りなら `misconfigured` で、署名は 503 になります)。設定を読むだけで、保存先に届くかは確かめません。 配信の後の検査 (`scripts/post-deploy-check.mjs`) は、`misconfigured` なら失敗します。
 
 鍵が未設定・未知の keyId・有効期間外・秘密鍵と公開鍵の不一致・署名検証失敗の場合は HTTP 503 となり、`status: "error"` と `signing: { ok: false, reason: "固定のエラーコード" }` を返します。秘密鍵・例外本文・ダミー署名は公開しません。暗号処理の結果は isolate 内で鍵の設定ごとに保持し、有効期間はリクエストごとに確認します。応答は `Cache-Control: no-store` です。
 
