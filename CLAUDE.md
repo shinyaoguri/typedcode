@@ -20,7 +20,7 @@
 
 ## セッションへのリンク
 
-コミットメッセージと PR 本文に、Claude のセッションへのリンク (`Claude-Session:` 行・`claude.ai/code/session_…`・「project thread」の `claude.ai/code/project/…`) を入れません。エージェントとモデルの署名は残します。`.claude/settings.json` の `attribution.sessionUrl` でも止めていますが、Project のスレッドはこの設定を読まないので、ここにも書いています。
+コミットメッセージと PR 本文に、Claude のセッションへのリンク (`Claude-Session:` 行・`claude.ai/code/session_…`・「project thread」の `claude.ai/code/project/…`) を入れません。エージェントとモデルの署名は残します。`.claude/settings.json` の `attribution.sessionUrl` でも止めていますが、Project のスレッドなど、この設定の一部しか読まれないセッションがあるので、ここにも書いています。
 
 ## 権限設定 (`.claude/settings.json`) の保証範囲
 
