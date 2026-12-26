@@ -44,7 +44,7 @@
  */
 
 // code-runtime はパッケージ名で読む (vite.config.ts の読み込みでは Node がそのまま読むので、読む先は相対の import を持たない)
-import { codeRuntimeHeaderRules } from '@typedcode/code-runtime/delivery-headers';
+import { codeRuntimeHeaderRules, withAssetsCache } from '@typedcode/code-runtime/delivery-headers';
 import { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS } from '@typedcode/code-runtime/origins';
 
 // `_headers` の書式の汎用部分は verify・author と共有する (#857 / #858)。相対パスで読むので、vite.config.ts の読み込みではこのファイルと一緒に束ねられる
@@ -142,6 +142,9 @@ export function deliveryHeaders(apiUrl: string | undefined): DeliveryHeaders {
   };
 }
 
+/** 部品の規則のパス。同じパスの規則は 1 つにまとめる (キャッシュは本番の規則だけが足す。dev サーバには付けない) */
+const ASSETS_PATH = `/${EDITOR_ASSETS_DIR}/*`;
+
 const COEP_HEADER = 'Cross-Origin-Embedder-Policy';
 
 /** `/*` の COEP を外して `require-corp` を付ける規則。Pages は同じ名前を重ねると値をつなぐので、必ず外してから付ける */
@@ -170,7 +173,7 @@ function crossOriginHeaderRules(): HeaderRule[] {
   return [
     requireCorp(SEB_ENTRY_PREFIX),
     requireCorp(`${SEB_ENTRY_PREFIX}/*`),
-    sharedPart(`/${EDITOR_ASSETS_DIR}/*`),
+    sharedPart(ASSETS_PATH),
     sharedPart('/runner/*'),
   ];
 }
@@ -179,7 +182,7 @@ function crossOriginHeaderRules(): HeaderRule[] {
 export function deliveryHeaderRules(apiUrl: string | undefined): HeaderRule[] {
   return [
     { path: '/*', detach: [], headers: deliveryHeaders(apiUrl) },
-    ...crossOriginHeaderRules(),
+    ...crossOriginHeaderRules().map((rule) => (rule.path === ASSETS_PATH ? withAssetsCache(rule) : rule)),
     ...codeRuntimeHeaderRules({ assetsDir: EDITOR_ASSETS_DIR, appCsp: contentSecurityPolicyDirectives(apiUrl) }),
   ];
 }

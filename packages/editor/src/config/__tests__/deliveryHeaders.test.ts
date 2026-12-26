@@ -138,6 +138,8 @@ const COEP = 'Cross-Origin-Embedder-Policy';
 const CORP = 'Cross-Origin-Resource-Policy';
 /** 入口が共有する部品の COOP / COEP / CORP (#1049) */
 const SHARED_PART = { [COOP]: 'same-origin', [COEP]: 'require-corp', [CORP]: 'cross-origin' };
+/** `/assets/*` だけに付くキャッシュの規則 (#1469) */
+const ASSETS_CACHE = { 'Cache-Control': 'public, max-age=86400' };
 const rules = () => deliveryHeaderRules(API_URL);
 const rule = (path: string) => rules().find((r) => r.path === path);
 
@@ -213,7 +215,19 @@ describe('effectiveHeaders', () => {
 
   it('serves the assets, which every entry shares, with require-corp, CORP cross-origin and the app CSP', () => {
     for (const path of ['/assets/main-1.js', '/assets/poswWorker-1.js']) {
-      expect(effectiveHeaders(rules(), path), path).toEqual({ ...deliveryHeaders(API_URL), ...SHARED_PART });
+      expect(effectiveHeaders(rules(), path), path).toEqual({
+        ...deliveryHeaders(API_URL),
+        ...SHARED_PART,
+        ...ASSETS_CACHE,
+      });
+    }
+  });
+
+  it('lets the browser reuse the hashed assets without asking the server, and nothing else (#1469)', () => {
+    // Pages は Cache-Control を既定で付けるので、外してから付ける (重ねると 2 つの値がつながる)
+    expect(rule('/assets/*')?.detach).toContain('Cache-Control');
+    for (const path of ['/', '/casual', '/seb', '/seb/casual', '/runner/js/', '/runner/python/', '/runner/p5/']) {
+      expect(effectiveHeaders(rules(), path), path).not.toHaveProperty('Cache-Control');
     }
   });
 
@@ -249,7 +263,11 @@ describe('effectiveHeaders', () => {
 
   it("serves the Wasmer workers with the app CSP plus 'unsafe-eval'", () => {
     const headers = effectiveHeaders(rules(), '/assets/wasm-runtime/browser-worker-1.js');
-    expect(headers).toEqual({ ...SHARED_PART, [CSP]: rule('/assets/wasm-runtime/*')?.headers[CSP] });
+    expect(headers).toEqual({
+      ...SHARED_PART,
+      ...ASSETS_CACHE,
+      [CSP]: rule('/assets/wasm-runtime/*')?.headers[CSP],
+    });
     expect(parseCsp(headers[CSP] ?? '').get('script-src')).toContain("'unsafe-eval'");
   });
 
