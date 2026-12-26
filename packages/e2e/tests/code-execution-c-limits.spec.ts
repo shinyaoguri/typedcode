@@ -3,12 +3,14 @@ import { EditorApp } from './helpers/app.js';
 import { replaceLines, runAndWait, terminalText } from './helpers/cExecution.js';
 
 /**
- * C / C++ の実行のスタックの大きさ (#1462) と、実行時エラーの説明 (#1463) の、実物 (Wasmer + clang) の検査。
+ * C / C++ の実行のスタックの大きさ (#1462)・使えるメモリの上限 (#1479) と、実行時エラーの説明 (#1463) の、実物 (Wasmer + clang) の検査。
  *
  * 確かめること:
  * - 関数の中の 4 MB の配列と 5,000 段の再帰が、C でも C++ でも success で終わる (`wasm-ld` の既定の 64 KiB では落ちる)
  * - スタックを超える配列・終わらない再帰・0 での割り算・abort() が failure で終わり、説明が 1 行で出て、SDK の
  *   スタックトレース (`wasm-function[…]`) は出ない。どの後でも、次の実行は success になる
+ * - 大域の 100 MB と `malloc` の 400 MB は使える。確保し続けると 1 GiB の手前で `NULL` が返り、理由が 1 回だけ出て、
+ *   プログラムは続く (上限が無いと約 4 GB まで取る)
  *
  * 説明の文言ごとの場合分けは code-runtime の `runtimeErrorMessage.test.ts` が見る。ここは、ブラウザと SDK が実際に出す
  * 文言がその表に当たることを見る。clang を外部の配信物から取るので `@nightly`。取得と初期化を 1 回で済ませるため、
@@ -55,6 +57,44 @@ for (const language of ['c', 'cpp']) {
     await replaceLines(app, LARGE_BUT_VALID);
     expect(await runAndWait(page), await terminalText(page)).toBe('success');
     await expect.poll(() => terminalText(page)).toContain('array=4500000 depth=22500');
+  });
+}
+
+/** 正常な大きさの確保の後に、`free` を忘れたループで上限まで取る (`kept` は、C++ の `-O2` に確保ごと消させないため) */
+const LEAK_UNTIL_NULL = [
+  '#include <stdio.h>',
+  '#include <stdlib.h>',
+  '#include <string.h>',
+  'static char table[100000000];',
+  'static char *volatile kept;',
+  'int main(void) {',
+  '    memset(table, 1, sizeof table);',
+  '    char *big = (char *)malloc(400000000);',
+  '    if (!big) return 1;',
+  '    memset(big, table[99999999], 400000000);',
+  '    printf("big=%d\\n", big[399999999]);',
+  '    free(big);',
+  '    int count = 0;',
+  '    while ((kept = (char *)malloc(1 << 20)) != NULL) { memset(kept, 1, 1 << 20); count++; }',
+  '    kept = (char *)realloc(NULL, 1 << 20);',
+  '    if (kept == NULL) printf("null-after=%d\\n", count);',
+  '    return 0;',
+  '}',
+];
+
+for (const language of ['c', 'cpp']) {
+  test(`${language}: @nightly 確保し続けると 1 GiB の手前で NULL が返り、理由が 1 回だけ出る (#1479)`, async () => {
+    await app.setLanguage(language);
+    await replaceLines(app, LEAK_UNTIL_NULL);
+    expect(await runAndWait(page), await terminalText(page)).toBe('success');
+    await expect.poll(() => terminalText(page)).toContain('null-after=');
+    const text = await terminalText(page);
+    // C では 100 MB の表とスタックの分が 1024 から引かれる (C++ の `-O2` は表を消す)
+    const count = Number(text.match(/null-after=(\d+)/)?.[1]);
+    expect(count, text).toBeGreaterThan(850);
+    expect(count, text).toBeLessThan(1024);
+    expect(text.match(/TypedCode: out of memory/g), text).toHaveLength(1);
+    expect(text.indexOf('big=1'), text).toBeLessThan(text.indexOf('TypedCode: out of memory'));
   });
 }
 

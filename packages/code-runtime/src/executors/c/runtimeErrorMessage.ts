@@ -8,7 +8,7 @@
  * 説明は候補で、原因を調べた結果ではない。NULL の読み書きは wasm では落ちないので、候補に挙げない
  */
 
-import { STACK_SIZE_MIB } from './stackSize.js';
+import { STACK_SIZE_MIB } from './memoryLimits.js';
 
 /** 最初に当たったものを使う。`Maximum call stack …` も利用者から見ればスタックの使い切りなので `stack overflow` と同じにする */
 const MESSAGES: readonly (readonly [RegExp, string])[] = [
