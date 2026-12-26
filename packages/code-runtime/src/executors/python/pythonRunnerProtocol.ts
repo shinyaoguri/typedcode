@@ -57,9 +57,7 @@ export type PythonExecMessage =
   | { type: 'done'; runId: number; success: boolean; error?: string; result: string | null };
 
 export type PythonRunnerMessage =
-  | { type: 'runner-ready'; crossOriginIsolated: boolean }
-  | { type: 'fatal'; message: string }
-  | PythonExecMessage;
+  { type: 'runner-ready'; crossOriginIsolated: boolean } | { type: 'fatal'; message: string } | PythonExecMessage;
 
 export type PythonRunMessage = Extract<PythonExecMessage, { runId: number }>;
 

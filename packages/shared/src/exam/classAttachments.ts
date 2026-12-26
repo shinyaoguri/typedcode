@@ -57,8 +57,7 @@ export interface ClassAttachmentOutputFile {
  * 入れなかった (どちらも名前と大きさは一覧に残す)。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
  */
 export type ClassAttachmentOutputs =
-  | { status: 'none' }
-  | { status: 'included' | 'omitted'; sourceSha256: string; files: ClassAttachmentOutputFile[] };
+  { status: 'none' } | { status: 'included' | 'omitted'; sourceSha256: string; files: ClassAttachmentOutputFile[] };
 
 /** 一覧のタブ 1 つ。`proof` と `source` は ZIP の中の名前 (同じフォルダ) */
 export interface ClassAttachmentTab {
@@ -245,12 +244,7 @@ export function parseClassAttachments(input: unknown): ClassAttachments | null {
  * - `match`: 教材がすべて原本と一致する
  */
 export type ClassAttachmentCode =
-  | 'unidentified'
-  | 'problem-mismatch'
-  | 'not-applicable'
-  | 'unlisted'
-  | 'mismatch'
-  | 'match';
+  'unidentified' | 'problem-mismatch' | 'not-applicable' | 'unlisted' | 'mismatch' | 'match';
 
 /**
  * proof と一覧の関係。`listed` は一覧にこの proof のタブがある、`not-listed` は一覧はあるが載っていない、`no-list` は

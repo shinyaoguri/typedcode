@@ -287,11 +287,7 @@ export function partsSectionStatus(results: Partial<Record<PartId, PartResult>>)
  * 判定をせずに決まった結果を返すので、テストキーで token が出ても「SEB が Turnstile に通る」ことにはならない
  */
 export type TurnstileSiteKeyKind =
-  | 'empty'
-  | 'test-always-pass'
-  | 'test-always-block'
-  | 'test-force-interactive'
-  | 'real';
+  'empty' | 'test-always-pass' | 'test-always-block' | 'test-force-interactive' | 'real';
 
 /** Cloudflare の公開テストのサイトキーと、その振る舞い (visible / invisible の別は分類に入れない) */
 const TURNSTILE_TEST_SITE_KEYS: Readonly<Record<string, TurnstileSiteKeyKind>> = {

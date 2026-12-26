@@ -42,8 +42,7 @@ export type ExamFormError =
   | { readonly kind: 'out-of-range'; readonly index: number };
 
 export type ExamFormResult =
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly error: ExamFormError };
+  { readonly ok: true; readonly text: string } | { readonly ok: false; readonly error: ExamFormError };
 
 function nfc(path: string): string {
   return path.normalize('NFC');

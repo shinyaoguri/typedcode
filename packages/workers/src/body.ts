@@ -17,8 +17,7 @@ export const MAX_JSON_BODY_BYTES = 8 * 1024;
 export const MAX_TURNSTILE_TOKEN_LENGTH = 2048;
 
 export type ReadJsonResult =
-  | { ok: true; value: unknown }
-  | { ok: false; kind: 'too_large' | 'invalid_json' | 'read_error' };
+  { ok: true; value: unknown } | { ok: false; kind: 'too_large' | 'invalid_json' | 'read_error' };
 
 /**
  * 本文を最大 `maxBytes` まで読み、JSON として parse する。

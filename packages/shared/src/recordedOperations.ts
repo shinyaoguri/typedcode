@@ -103,9 +103,7 @@ export interface AvailableRecordedOperations {
 }
 
 export type RecordedOperations =
-  | { status: 'not-recorded-by-spec' }
-  | { status: 'chain-check-failed' }
-  | AvailableRecordedOperations;
+  { status: 'not-recorded-by-spec' } | { status: 'chain-check-failed' } | AvailableRecordedOperations;
 
 export interface RecordedOperationsInput {
   /** `verifyProofBySpec` の結果 */

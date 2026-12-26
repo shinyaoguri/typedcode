@@ -66,14 +66,10 @@ export interface EnvelopeSignerV1 {
 }
 
 export type EnvelopeVerificationCodeV1 =
-  | SpecV1ErrorCode
-  | 'envelope-malformed'
-  | 'algorithm-mismatch'
-  | 'signature-invalid';
+  SpecV1ErrorCode | 'envelope-malformed' | 'algorithm-mismatch' | 'signature-invalid';
 
 export type EnvelopeVerificationV1<P> =
-  | { valid: true; payload: P }
-  | { valid: false; code: EnvelopeVerificationCodeV1 };
+  { valid: true; payload: P } | { valid: false; code: EnvelopeVerificationCodeV1 };
 
 /** 署名付きの payload が名乗る識別子 (種類・版・組む proof の仕様) */
 export interface PayloadIdentity {

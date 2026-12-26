@@ -53,13 +53,7 @@ export type RegistryKeyVerdict =
  * - `malformed-entry`: registry のエントリの日時が parse できない (fail-closed で信頼しない)
  */
 export type RegistryKeyTrustStatus =
-  | 'trusted'
-  | 'trusted-revoked-after-anchor'
-  | 'unknown'
-  | 'revoked'
-  | 'expired'
-  | 'not-yet-valid'
-  | 'malformed-entry';
+  'trusted' | 'trusted-revoked-after-anchor' | 'unknown' | 'revoked' | 'expired' | 'not-yet-valid' | 'malformed-entry';
 
 /**
  * verdict を `RegistryKeyTrustStatus` に写す (判定はしない。判定は `checkRegistryKeyValidityAt` だけが持つ)。
