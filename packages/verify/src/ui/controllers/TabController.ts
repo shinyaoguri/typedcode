@@ -3,7 +3,7 @@
  */
 import type { VerifyTabManager } from '../../state/VerifyTabManager';
 import type { UIStateManager } from '../../state/UIStateManager';
-import type { TabBar } from '../TabBar';
+import { SUBMISSION_LIST_TAB, type TabBar } from '../TabBar';
 import type { Sidebar } from '../Sidebar';
 import type { ResultPanel } from '../ResultPanel';
 import type { WelcomePanel } from '../WelcomePanel';
@@ -33,6 +33,8 @@ export interface TabControllerDependencies {
   sidebar: Sidebar;
   resultPanel: ResultPanel;
   welcomePanel: WelcomePanel;
+  /** 提出物の一覧の画面 (#1443)。案内・結果パネルと、どれか 1 つだけを出す */
+  submissionList?: { show(): void; hide(): void };
   /** ファイルを一覧から消したとき、検証キューからも外す (#331。消した proof の検証を続けない) */
   verificationQueue: Pick<VerificationQueue, 'remove'>;
   getTimelineChart: () => TimelineChart | null;
@@ -123,14 +125,51 @@ export class TabController {
 
     // タブを選択
     this.deps.tabBar.setActiveTab(id);
+    this.showFile(id);
+  }
+
+  /** タブバーで選ばれているファイルに、サイドバー・VerifyTabManager・画面を合わせる */
+  private showFile(id: string): void {
     this.deps.sidebar.setActiveFile(id);
 
     // Hide welcome panel, show result container
     this.deps.welcomePanel.hide();
+    this.deps.submissionList?.hide();
     this.deps.resultPanel.show();
 
     // VerifyTabManagerのアクティブタブも更新（onChangeCallbackでshowTabContentが呼ばれる）
     this.deps.tabManager.switchTab(id);
+  }
+
+  /** 提出物の一覧のタブを選び、一覧を出す (#1443)。タブが無ければ足す */
+  openSubmissionList(): void {
+    const { tabBar } = this.deps;
+    if (!tabBar.hasTab(SUBMISSION_LIST_TAB)) tabBar.addListTab();
+    tabBar.setActiveTab(SUBMISSION_LIST_TAB);
+    this.showSubmissionList();
+  }
+
+  /**
+   * 一覧を出している間は、どのファイルもアクティブにしない (サイドバー・VerifyTabManager・結果パネル。#281)。後から読み込んだ
+   * ファイルも、一覧の上に出さない
+   */
+  private showSubmissionList(): void {
+    this.leaveAnswer();
+    this.deps.tabManager.clearActiveTab({ hold: true });
+    this.deps.welcomePanel.hide();
+    this.deps.submissionList?.show();
+  }
+
+  /** 結果パネルを片付けて隠す。再生を止め、判定・節目・重ねた画像を残さず、次に開いた答案は必ず描き直す */
+  private leaveAnswer(): void {
+    this.lastDrawn = null;
+    this.deps.sidebar.setActiveFile(null);
+    this.clearScreenshotViews(undefined);
+    this.chartPanels.setData(null);
+    this.deps.getSeekbarController?.()?.clear();
+    this.deps.getProcessLanes?.()?.clear();
+    this.deps.resultPanel.stopProgressTimer();
+    this.deps.resultPanel.hide();
   }
 
   /**
@@ -144,9 +183,8 @@ export class TabController {
    * タブ選択時のハンドラー
    */
   handleTabSelect(id: string): void {
-    this.deps.sidebar.setActiveFile(id);
-    // VerifyTabManagerのアクティブタブも更新
-    this.deps.tabManager.switchTab(id);
+    if (id === SUBMISSION_LIST_TAB) this.showSubmissionList();
+    else this.showFile(id);
   }
 
   /**
@@ -210,15 +248,13 @@ export class TabController {
     const next = this.deps.tabBar.getActiveTabId();
     if (!next) {
       // 開いているタブが無い: Sidebar / VerifyTabManager の active も外す (閉じたファイルを指したまま残さない)
-      this.deps.sidebar.setActiveFile(null);
+      this.leaveAnswer();
       this.deps.tabManager.clearActiveTab();
-      this.clearScreenshotViews(undefined);
-      this.deps.resultPanel.hide();
+      this.deps.submissionList?.hide();
       this.deps.welcomePanel.show();
       return;
     }
-    this.deps.sidebar.setActiveFile(next);
-    this.deps.tabManager.switchTab(next);
+    this.handleTabSelect(next);
   }
 
   /**

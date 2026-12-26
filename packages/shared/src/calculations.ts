@@ -23,16 +23,21 @@ export interface ChartStats {
 // ============================================================================
 
 /**
- * Format typing time from events
+ * Working time: from the first event to the last one, in milliseconds
  * @param events - Array of stored events
+ * @returns null when there is no span to measure (fewer than two events)
+ */
+export function typingDurationMs(events?: readonly StoredEvent[]): number | null {
+  if (!events || events.length < 2) return null;
+  return events[events.length - 1]!.timestamp - events[0]!.timestamp;
+}
+
+/**
+ * Format a working time (`typingDurationMs`)
  * @returns Formatted time string (e.g., "5m 30s" or "45s")
  */
-export function formatTypingTime(events?: StoredEvent[]): string {
-  if (!events || events.length < 2) return '-';
-
-  const firstTime = events[0]!.timestamp;
-  const lastTime = events[events.length - 1]!.timestamp;
-  const totalMs = lastTime - firstTime;
+export function formatTypingDuration(totalMs: number | null): string {
+  if (totalMs === null) return '-';
 
   const seconds = Math.floor(totalMs / 1000) % 60;
   const minutes = Math.floor(totalMs / 60000);
@@ -44,17 +49,22 @@ export function formatTypingTime(events?: StoredEvent[]): string {
 }
 
 /**
+ * Format typing time from events
+ * @param events - Array of stored events
+ * @returns Formatted time string (e.g., "5m 30s" or "45s")
+ */
+export function formatTypingTime(events?: StoredEvent[]): string {
+  return formatTypingDuration(typingDurationMs(events));
+}
+
+/**
  * Calculate typing speed in CPM (characters per minute)
  * @param contentLength - Length of the content
  * @param events - Array of stored events
  * @returns Formatted speed string (e.g., "120 CPM")
  */
 export function calculateTypingSpeed(contentLength: number, events?: StoredEvent[]): string {
-  if (!events || events.length < 2) return '-';
-
-  const firstTime = events[0]!.timestamp;
-  const lastTime = events[events.length - 1]!.timestamp;
-  const minutes = (lastTime - firstTime) / 60000;
+  const minutes = (typingDurationMs(events) ?? 0) / 60000;
 
   if (minutes <= 0) return '-';
 

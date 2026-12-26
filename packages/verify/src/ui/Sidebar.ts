@@ -3,6 +3,7 @@
  */
 import type { HierarchicalFolder } from '../types.js';
 import { t } from '../i18n/index.js';
+import { groupSubmissions, type SubmissionGroup } from '../services/submissionGroups.js';
 
 export type FileStatus = 'pending' | 'verifying' | 'success' | 'noted' | 'warning' | 'error' | 'cancelled';
 
@@ -81,6 +82,7 @@ export class Sidebar {
   private onFileRemove: (id: string) => void;
   private onFilesDropped: (files: FileList) => void;
   private onFolderRemove: (folderId: string) => void;
+  private onEntriesChange: () => void;
 
   constructor(callbacks: {
     onFileSelect: (id: string) => void;
@@ -89,6 +91,8 @@ export class Sidebar {
     onFileRemove?: (id: string) => void;
     onFilesDropped?: (files: FileList) => void;
     onFolderRemove?: (folderId: string) => void;
+    /** 行・フォルダが増減したとき。一括の読み込みの間は知らせず、最後の一括が閉じたときに 1 回だけ知らせる (#1443) */
+    onEntriesChange?: () => void;
   }) {
     this.onFileSelect = callbacks.onFileSelect;
     this.onAddFile = callbacks.onAddFile;
@@ -96,9 +100,12 @@ export class Sidebar {
     this.onFileRemove = callbacks.onFileRemove || (() => {});
     this.onFilesDropped = callbacks.onFilesDropped || (() => {});
     this.onFolderRemove = callbacks.onFolderRemove || (() => {});
+    this.onEntriesChange = callbacks.onEntriesChange || (() => {});
 
     this.sidebar = document.getElementById('sidebar')!;
     this.fileList = document.getElementById('file-list')!;
+    // 行は button ではないので、長い一覧をキーボードで送れるように、送る枠がフォーカスを受ける
+    this.fileList.tabIndex = 0;
     this.emptyState = document.getElementById('sidebar-empty')!;
     this.resizeHandle = document.getElementById('resize-handle')!;
     this.addFileBtn = document.getElementById('add-file-btn')!;
@@ -201,8 +208,15 @@ export class Sidebar {
       if (!open) return;
       open = false;
       this.batchDepth--;
-      if (this.batchDepth === 0 && this.renderDeferred) this.render();
+      if (this.batchDepth > 0) return;
+      if (this.renderDeferred) this.draw();
+      this.onEntriesChange();
     };
+  }
+
+  /** 一括の読み込みの途中か (`#file-list` も提出物の一覧も、登録した行より古い) */
+  isBatching(): boolean {
+    return this.batchDepth > 0;
   }
 
   /** 同期の一括処理 `fn` の間の描き直しを、終わりの 1 回にまとめる (#1079)。`fn` が投げても一括は閉じる */
@@ -254,6 +268,12 @@ export class Sidebar {
   /** ファイルが入っている提出物 (ZIP・フォルダ) の名前。単体で読んだファイルは null (結果のパンくずに出す。#1442) */
   getSubmissionName(fileId: string): string | null {
     return this.folders.get(this.scopeOf(this.files.get(fileId)?.folderId))?.name ?? null;
+  }
+
+  /** 一覧にある proof を、提出物 1 件ずつにまとめる (#1443) */
+  getSubmissions(): SubmissionGroup[] {
+    const proofs = [...this.files.values()].filter((file) => file.isProof !== false);
+    return groupSubmissions(proofs, this.folders);
   }
 
   private indexFile(file: SidebarFile): void {
@@ -487,6 +507,7 @@ export class Sidebar {
       return;
     }
     this.draw();
+    this.onEntriesChange();
   }
 
   /** いまの状態で一覧全体を作り直す (溜めていた描き直しもこれで済む) */

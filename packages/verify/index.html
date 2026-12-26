@@ -91,6 +91,10 @@
         <div class="sidebar-header">
           <h3 id="sidebar-title" data-i18n="sidebar.title">エクスプローラー</h3>
           <div class="sidebar-actions">
+            <!-- 閉じた一覧を開き直す。提出物が 2 件以上のときだけ (#1443) -->
+            <button class="sidebar-action-btn" id="submission-list-btn" data-i18n-title="submissions.open" hidden>
+              <i class="fas fa-table-list"></i>
+            </button>
             <button class="sidebar-action-btn" id="add-file-btn" data-i18n-title="sidebar.addFile">
               <i class="fas fa-file-circle-plus"></i>
             </button>
@@ -134,7 +138,7 @@
         </div>
 
         <!-- Content Area -->
-        <div class="content-area" id="content-area">
+        <div class="content-area" id="content-area" tabindex="-1">
           <!-- Welcome Panel -->
           <div class="welcome-panel" id="welcome-panel">
             <div class="welcome-content">
@@ -162,6 +166,36 @@
                   <span data-i18n="welcome.shortcutOpen">ファイルを開く</span>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- 提出物の一覧 (#1443。ui/SubmissionListView.ts)。提出物が 2 件以上のとき -->
+          <div class="submission-list" id="submission-list" hidden>
+            <h1 class="visually-hidden" data-i18n="submissions.title">提出物の一覧</h1>
+            <div class="submission-list-bar">
+              <input type="text" class="submission-filter" id="submission-filter" autocomplete="off" spellcheck="false" data-i18n-placeholder="submissions.filter" data-i18n-aria="submissions.filter">
+              <button type="button" class="submission-toggle" id="submission-attention" aria-pressed="false" data-i18n-title="submissions.attentionNote">
+                <span data-i18n="submissions.attentionOnly">途切れ・未確認だけ</span>
+              </button>
+              <p class="submission-summary" id="submission-summary"></p>
+              <p class="submission-shown" id="submission-shown" role="status"></p>
+            </div>
+            <div class="submission-scroll" id="submission-scroll">
+              <p class="visually-hidden" id="submission-hint" data-i18n="submissions.keyboardHint"></p>
+              <table class="submission-table" id="submission-table" aria-describedby="submission-hint">
+                <thead>
+                  <tr>
+                    <th scope="col" data-sort="name"><button type="button" class="submission-sort"><span data-i18n="submissions.columnName">提出物</span></button></th>
+                    <th scope="col"><span data-i18n="submissions.columnFiles">ファイル</span></th>
+                    <th scope="col" data-i18n-title="submissions.processNote"><span class="submission-process-title"><span data-i18n="submissions.columnProcess">書いた過程</span><span class="submission-span" id="submission-span"></span></span></th>
+                    <th scope="col" data-sort="time" data-i18n-title="submissions.timeNote"><button type="button" class="submission-sort"><span data-i18n="submissions.columnTime">時間</span></button></th>
+                    <th scope="col" data-sort="length" data-i18n-title="submissions.lengthNote"><button type="button" class="submission-sort"><span data-i18n="submissions.columnLength">長さ</span></button></th>
+                    <th scope="col"><span data-i18n="submissions.columnRecord">記録</span></th>
+                    <th scope="col"><span data-i18n="submissions.columnAnchor">時刻</span></th>
+                  </tr>
+                </thead>
+                <tbody id="submission-rows"></tbody>
+              </table>
             </div>
           </div>
 

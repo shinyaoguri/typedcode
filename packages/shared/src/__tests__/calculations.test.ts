@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   formatTypingTime,
+  typingDurationMs,
   calculateTypingSpeed,
   countPasteEvents,
   countDropEvents,
@@ -29,6 +30,14 @@ describe('formatTypingTime', () => {
 
   it('formats a span of a minute or more as minutes and seconds', () => {
     expect(formatTypingTime([ev({ timestamp: 0 }), ev({ timestamp: 330_000 })])).toBe('5m 30s');
+  });
+});
+
+describe('typingDurationMs', () => {
+  it('measures the span from the first event to the last one, and nothing when there is no span', () => {
+    expect(typingDurationMs([ev({ timestamp: 1000 }), ev({ timestamp: 7 }), ev({ timestamp: 46_000 })])).toBe(45_000);
+    expect(typingDurationMs([ev({ timestamp: 1000 })])).toBeNull();
+    expect(typingDurationMs(undefined)).toBeNull();
   });
 });
 

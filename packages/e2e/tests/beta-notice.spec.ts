@@ -134,6 +134,7 @@ test.describe('a beta build', () => {
       'verify-operations',
       'verify-evidence',
       'verify-class-materials',
+      'verify-submissions',
     ]);
     await expectAccessibleInBothThemes(page);
   });

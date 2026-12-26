@@ -155,6 +155,24 @@ describe('VerificationQueue scheduling with a mocked worker', () => {
     expect(sentIds()).toEqual(['busy', 'e5', 'e12', 'e30']);
   });
 
+  it('starts no further proof while an import holds the queue, and goes on when it is resumed (#1443)', () => {
+    const { queue, onComplete } = setup();
+    let importing = false;
+    queue.setHeld(() => importing);
+    queue.enqueue({ id: 'first', filename: 'first', rawData: proofJson(1) });
+    importing = true;
+    queue.enqueue({ id: 'e30', filename: 'e30', rawData: proofJson(30) });
+    queue.enqueue({ id: 'e5', filename: 'e5', rawData: proofJson(5) });
+    currentWorker().respond({ type: 'result', id: 'first', result: RESULT });
+
+    expect(onComplete).toHaveBeenCalledOnce();
+    expect(sentIds()).toEqual(['first']);
+
+    importing = false;
+    queue.resume();
+    expect(sentIds()).toEqual(['first', 'e5']);
+  });
+
   it('terminates the worker when the processing item is cancelled and sends the next item to a new worker', () => {
     const { queue, onCancelled } = setup();
     queue.enqueue({ id: 'a', filename: 'a', rawData: proofJson(3) });

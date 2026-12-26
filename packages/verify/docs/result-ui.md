@@ -43,6 +43,29 @@
 - 画像は、照合の相手の記録を確かめていないので、一覧・拡大表示・統合グラフの説明のどれでも「検証済み」「記録と合わない」と言わない (提出物に無いことだけは言う)。画像の行も「未評価」とだけ出す
 - 時刻アンカーのチップは、「未アンカー」ではなく「未評価」と書く (`data-temporal` は shared の値のまま)
 
+## 提出物の一覧 (#1443)
+
+提出物が 2 件以上あるとき、タブの列の先頭に「提出物の一覧」を足す。提出物 1 件を 1 行にして、どれを開くかを選ぶ所で、判定は作らない。
+
+| 役割 | 場所 |
+|---|---|
+| 行の単位 | `services/submissionGroups.ts` (純関数)。ZIP 1 つ・開いたフォルダの中の学生ごとのフォルダ・単体の proof で 1 件。proof の無いもの・ソース・README・画像は数えない |
+| 行の値・件数・並べ替え・名前の絞り込み | `services/submissionRows.ts` (純関数) |
+| 表・キーボードの操作 | `ui/SubmissionListView.ts` (`#submission-list`) |
+| いつ出すか・いつ描くか | `ui/controllers/SubmissionListController.ts` |
+
+- **一括の投入で 2 件以上になり、何も開いていなければ一覧を出す**。何か開いていればタブを足すだけで、切り替えない。閉じた一覧は、サイドバーの見出しのボタン (`#submission-list-btn`) で開き直す。1 件以下に戻ったらタブを消す。開いている答案をすべて閉じたら、一覧へ戻る
+- **一覧を出している間は、どのファイルもアクティブにしない**: サイドバー・`VerifyTabManager`・結果パネルの 3 か所を外し (`TabController.showSubmissionList`)、下のパネル・右のサイドバー・タイムラインも結果パネルごと隠す
+- **値は 1 件の画面と同じ定義**: 記録は `verdictHeadline`、時刻は三層保証の `temporal` と `tabTrust` の issue、時間は shared の `typingDurationMs`、長さは最後の本文の文字数、帯は `charts/processLanes.ts`。一覧のための別の数え方を作らない
+- **検査していないものを「改変は見つかりません」に数えない**: 対応していない版・読めないファイル・取り消し・検証中は別の種類 (`RecordKind`) にし、印の形と文を分ける。検査していない記録の時間・長さ・帯は薄くして、確かめていないと添える
+- **複数の proof を持つ提出物**: 合わない → 未確認 → 問題なし の順で重いものを出し、全部がそうでなければ件数を添える。その proof を「ファイル」の先頭に置き、行を開くとそれが開く。時間はいちばん長いもの、長さは合計。帯は、それぞれの記録の始まりをそろえて重ねる (イベントの時刻はファイルごとの経過時間なので)
+- **点数・順位・疑いの度合いを付けない**。並べ替えは名前・時間・長さだけ (記録・時刻の重さで並べると、順位に見える)
+- **横軸は全行で同じ経過時間** (いちばん長い記録に合わせる)。見出しにその幅を書く
+- **描くのは一括の終わりに 1 回、検証が 1 件終わったらその行だけ**。行の要素は作り直さない。proof から取り出した小さい値 (`ProofFacts`) だけを持ち、イベント列は持たない
+- 照合の単位 (`services/folderSubmission.ts`。開いたフォルダ全体で 1 つの提出物) とは別: 一覧の行は見渡すための単位で、照合の範囲は変えない
+
+`services/__tests__/submissionGroups.test.ts`・`submissionRows.test.ts`・`ui/__tests__/submissionList.test.ts` と e2e `verify-web-submission-list.spec.ts` が固定する。
+
 ## 分析カード (ADR-0009)
 
 - worker が検証後に shared の `runAnalysis` を実行し `VerificationResultData.analysis` で返す。**advisory であって判定ではない** — `valid` / TrustCalculator / タブ status には一切反映しない (ここを破ると ADR-0009 の直交性が壊れる)
@@ -158,7 +181,7 @@
 - **再生の操作と過程の図は、コードと同じ画面に見せる**: 1280×800 で、開いた直後にコード 8 行以上・再生の操作・帯の図・「確かめたこと」が、スクロールせずに入る。採点の主要な道具なので、カードの下に埋めない。E2E の `verify-web-workbench.spec.ts` が固定する
 - **途中の本文は再生 API (`@typedcode/verifier/replay`) がそのまま返す (#812)**: `TabController.renderCharts` が答案ごとに `openReplay(proofData, { allowPartial: true })` で開き、`SeekbarController` は位置ごとに `replay.at(index)` を出すだけで、適用の規則も途中の本文の控えも持たない (Node から使う外部の利用者と、同じ位置の本文が食い違わない)。`allowPartial` なのは、改ざんされた答案や対応していない版の答案も、読めるイベントがあれば再生を見せるため。**再現できていない位置は `#seekbar-replay-state` に必ず出す** (適用できないイベントより後・対応していない版・最後の位置の本文が再生の結果と違うとき)。この表示は再生の状態だけを言い、検証の結論は言わない (検証していない再生を「検証済み」に見せない)。テストは `charts/__tests__/SeekbarController.test.ts` と E2E の `verify-web-replay.spec.ts`
 - **シークバー初期化は content をガードにしない**: `TabController.renderCharts` は `proofData.content` の有無に関わらず `seekbarController.initialize` を呼ぶ。本文の無い答案では、最後の位置に再生の結果を出す。content ガードを戻すと本文の無い答案で再生/マーカーが死ぬ
-- **読込直後の自動オープン**: `VerificationController.handleComplete` が「アクティブタブが null なら最初に完了した proof を `openTabForFile`」する。ウェルカム画面のまま放置しない
+- **読込直後の自動オープン**: `VerificationController.handleComplete` が「アクティブタブが null なら最初に完了した proof を `openTabForFile`」する (提出物が 1 件のとき。2 件以上なら[提出物の一覧](#提出物の一覧-1443)を出す)。ウェルカム画面のまま放置しない
 - **三層保証は縦に並べる**: 右のサイドバーは約 300px なので、`#assurance-strip` のチップを 1 行ずつにする。横に並べると、チップの文が縦書きのように折れる
 - **分析シグナルの文言は `summaryKey` 優先**: `AnalysisSignal.summaryKey` があれば verify 側で `t()` ローカライズ (shared は i18n を持たないため)。`summary` は英語フォールバック。analyzer に生英語を直書きしない
 - **打鍵動態は AnalysisReportCard に統合済み (ADR-0009)**: 旧 `TypingPatternCard` (human/uncertain/suspicious の判定スコアゲージ) は ADR-0023 の非判定方針と緊張するため廃止し、shared の `typingPatternAnalyzer` が `TypingPatternAnalyzer` の所見を `keystroke-content-consistency` 次元の **advisory signal** として `runAnalysis` に折り込む。判定ゲージは持ち込まず issue ベースの手掛かりのみ。**W5 ゲートで `review` には上げない** (critical も notice 止まり)。打鍵動態サンプルが乏しい proof では黙る (★6b 配慮)。verify 側に分析器を書かない原則どおりロジックは shared。

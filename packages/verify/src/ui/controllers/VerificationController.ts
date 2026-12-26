@@ -19,6 +19,8 @@ export interface VerificationControllerDependencies {
   statusBar: StatusBarUI;
   resultPanel: ResultPanel;
   tabController: TabController;
+  /** 何も開いていないときに検証が終わった proof。開くかを決める (既定はそのまま開く。#1443) */
+  onFirstResult?: (id: string) => void;
 }
 
 export class VerificationController {
@@ -103,7 +105,9 @@ export class VerificationController {
     } else if (this.deps.tabBar.getActiveTabId() === null) {
       // まだ何も開いていなければ最初に完了した proof を自動で開く。
       // 以降は別タブがアクティブになるのでフォーカスを奪わない (UX: 読込直後の空白を解消)。
-      this.deps.tabController.openTabForFile(id);
+      // 提出物が 2 件以上なら、開かずに提出物の一覧を出す (SubmissionListController)。
+      if (this.deps.onFirstResult) this.deps.onFirstResult(id);
+      else this.deps.tabController.openTabForFile(id);
     }
   }
 

@@ -216,6 +216,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
 | verify-web-offline.spec.ts | 配信元のほかへの通信をすべて拒否しても、検証 Web の判定が、通信のできるときと verify-cli と一致し、検証の間に外への要求を試みない (#1265) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
+| verify-web-submission-list.spec.ts | 提出物の一覧 (#1443)。ZIP・フォルダ・フォルダの中の ZIP がそれぞれ 1 件 1 行になり、README と同梱ソースを数えない。途切れた記録と、対応していない版・読めないファイルを、印の形と文で見分けられ、値が 1 件の画面と同じ。マウスでもキーボードだけでも行から開いて戻れる。開いている答案を一覧が奪わない。40 件の検証が続いている間も絞り込みと行の選択が利き、行の要素を 1 件 1 回しか作らない。提出物は凍結 proof から `helpers/submissionSet.ts` が作る |
 | verify-web-workbench.spec.ts | 検証 1 件の画面の枠 (#1442)。1280×800 でコードと再生の操作がスクロールせずに両方見える、タイムライン・帯の図・画像の一覧から再生の位置が移る、下のパネルと右のサイドバーをキーボードで開閉でき再読み込みの後も同じ状態になる、答案を切り替えたときに前の答案のものが残らない |
 | character-origins.spec.ts | `typing-proof@2` のタブで、外部から貼る・消す・元に戻す・内部でコピーして貼る・行を動かす・やり直すを行い、答案の文字の由来 (累計と残り) が検証 Web と verify-cli に同じ値で出る (#1146)。Monaco が undo と行の移動を書く形が変わると落ちる |
 | verify-web-recorded-operations.spec.ts | 操作の記録カードが、中身がある (`typing-proof@2`)・この版では記録しない (legacy)・検査を通らなかった (チェーンの切れた `@2`) を分け、verify-cli の `--result-json` と同じ値を出す (#1145)。editor で外部の文字列にすべて置換したものは find-replace-recording.spec.ts が見る |
@@ -249,7 +250,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 
 - **対象画面** (`tests/helpers/uiTour.ts` の `walkTour` が固定する): casual / class / assignment / exam の ready、About、
   セルフレビュー・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートのダイアログ、検証 Web の初期表示と結果表示
-  (verify-cli の fixture の `valid.json` を入れる)、授業の教材の照合のカード (同じ proof で組んだ授業の提出 ZIP と `.tcclass` を入れる)、検証 Web の About とスクリーンショットの拡大表示 (#1340。撮影の入った ZIP を作って入れる)、作問画面の教材のツリー・解答例の確認とテスト結果・指摘 (#1444。OPFS の教材フォルダと、結果を対応表で返す偽の実行の入口を使う。
+  (verify-cli の fixture の `valid.json` を入れる)、授業の教材の照合のカード (同じ proof で組んだ授業の提出 ZIP と `.tcclass` を入れる)、提出物の一覧 (#1443。`helpers/submissionSet.ts` の印のそろった 10 件を入れる)、検証 Web の About とスクリーンショットの拡大表示 (#1340。撮影の入った ZIP を作って入れる)、作問画面の教材のツリー・解答例の確認とテスト結果・指摘 (#1444。OPFS の教材フォルダと、結果を対応表で返す偽の実行の入口を使う。
   作問画面は OS の配色を見ないので、流れの始めに同じ配色を保存しておく)。どれも export を伴わない。巡回の間は localhost 以外への通信を止め、
   Turnstile や Wasmer に届く CI と届かない手元とで画面を揃える
 - **テーマと、巡回が通らない状態** (#971): axe は明暗の両方のテーマで巡る (OS の配色の設定で選ぶ)。ステータスバーの保存・実行環境の状態

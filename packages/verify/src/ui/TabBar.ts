@@ -15,6 +15,9 @@ export interface Tab {
   isProof?: boolean;
 }
 
+/** 提出物の一覧のタブの ID (#1443)。proof のタブではないので、`VerifyTabManager` には無い */
+export const SUBMISSION_LIST_TAB = 'submission-list';
+
 export class TabBar {
   private container: HTMLElement;
   private tabbar: HTMLElement;
@@ -22,6 +25,8 @@ export class TabBar {
   private tabs: Map<string, Tab> = new Map();
   private tabOrder: string[] = [];
   private activeTabId: string | null = null;
+  /** 提出物の一覧のタブがあるか。いつも先頭に置き、並べ替えの対象 (`tabOrder`) に入れない */
+  private listTab = false;
 
   private onTabSelect: (id: string) => void;
   private onTabClose: (id: string) => void;
@@ -62,17 +67,25 @@ export class TabBar {
     this.render();
   }
 
+  /** 提出物の一覧のタブを先頭に足す。選ぶのは呼び出し側 */
+  addListTab(): void {
+    this.listTab = true;
+    this.show();
+    this.render();
+  }
+
   removeTab(id: string): void {
+    if (id === SUBMISSION_LIST_TAB) this.listTab = false;
     this.tabs.delete(id);
     const orderIndex = this.tabOrder.indexOf(id);
     if (orderIndex !== -1) {
       this.tabOrder.splice(orderIndex, 1);
     }
     if (this.activeTabId === id) {
-      // Select first remaining tab or hide
-      this.activeTabId = this.tabOrder[0] || null;
+      // Select first remaining tab or hide (提出物の一覧へ戻るのは、開いているファイルが無くなったとき)
+      this.activeTabId = this.tabOrder[0] ?? (this.listTab ? SUBMISSION_LIST_TAB : null);
     }
-    if (this.tabs.size === 0) {
+    if (this.tabs.size === 0 && !this.listTab) {
       this.hide();
     }
     this.render();
@@ -120,7 +133,7 @@ export class TabBar {
   }
 
   hasTab(id: string): boolean {
-    return this.tabs.has(id);
+    return id === SUBMISSION_LIST_TAB ? this.listTab : this.tabs.has(id);
   }
 
   show(): void {
@@ -154,6 +167,7 @@ export class TabBar {
 
   private render(): void {
     const fragment = document.createDocumentFragment();
+    if (this.listTab) fragment.appendChild(this.createListTabElement());
 
     // tabOrderに従って描画
     for (const tabId of this.tabOrder) {
@@ -166,6 +180,46 @@ export class TabBar {
 
     this.tabbar.innerHTML = '';
     this.tabbar.appendChild(fragment);
+  }
+
+  /**
+   * 提出物の一覧のタブ (#1443)。検証の状態 (`data-status`) もファイル名も持たず、動かせない。戻ってくる入口なので、名前は
+   * キーボードでも押せる button にする
+   */
+  private createListTabElement(): HTMLElement {
+    const tabEl = document.createElement('div');
+    const isActive = this.activeTabId === SUBMISSION_LIST_TAB;
+    tabEl.className = `tab tab-submission-list${isActive ? ' active' : ''}`;
+    tabEl.dataset.id = SUBMISSION_LIST_TAB;
+    if (isActive) tabEl.dataset.active = 'true';
+
+    const icon = document.createElement('div');
+    icon.className = 'tab-icon';
+    icon.innerHTML = '<i class="fas fa-table-list"></i>';
+
+    const title = document.createElement('button');
+    title.type = 'button';
+    title.className = 'tab-title';
+    title.textContent = t('submissions.title');
+
+    tabEl.append(icon, title, this.createCloseButton(SUBMISSION_LIST_TAB));
+    tabEl.addEventListener('click', () => {
+      this.setActiveTab(SUBMISSION_LIST_TAB);
+      this.onTabSelect(SUBMISSION_LIST_TAB);
+    });
+    return tabEl;
+  }
+
+  private createCloseButton(id: string): HTMLElement {
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'tab-close';
+    closeBtn.innerHTML = '<i class="fas fa-times"></i>';
+    closeBtn.title = t('common.close');
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onTabClose(id);
+    });
+    return closeBtn;
   }
 
   private createTabElement(tab: Tab): HTMLElement {
@@ -192,15 +246,10 @@ export class TabBar {
     const unmarked = tab.isProof === false && tab.status === 'success';
     status.className = unmarked ? 'tab-status' : `tab-status ${tab.status}`;
 
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'tab-close';
-    closeBtn.innerHTML = '<i class="fas fa-times"></i>';
-    closeBtn.title = t('common.close');
-
     tabEl.appendChild(icon);
     tabEl.appendChild(title);
     tabEl.appendChild(status);
-    tabEl.appendChild(closeBtn);
+    tabEl.appendChild(this.createCloseButton(tab.id));
 
     // Progress bar for verifying status
     if (tab.status === 'verifying') {
@@ -212,12 +261,6 @@ export class TabBar {
       progressContainer.appendChild(progressBar);
       tabEl.appendChild(progressContainer);
     }
-
-    // Close button click
-    closeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.onTabClose(tab.id);
-    });
 
     this.dragReorder.attach(tabEl, tab.id);
 

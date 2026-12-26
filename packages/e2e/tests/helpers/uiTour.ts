@@ -31,6 +31,7 @@ import { closeRunArgsDialog, openRunArgsDialog, saveRunArgs } from './runArgs.js
 import { writeFrozenProof } from './frozenProofs.js';
 import { openScreenshotLightbox, writeScreenshotSubmission } from './screenshotSubmission.js';
 import { closeRunFiles, openRunFiles, pickRunFiles, textFile } from './runFiles.js';
+import { MIXED_SUBMISSIONS, writeSubmissionZips } from './submissionSet.js';
 import { VerifyWebApp } from './verifyWeb.js';
 
 /**
@@ -38,7 +39,7 @@ import { VerifyWebApp } from './verifyWeb.js';
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
  * エクスプローラー (#1394)、開いているタブが無い画面 (#1311)、共通のダイアログ (セルフレビュー・ファイルの削除 (#1311)・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
- * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 下のパネルの操作の記録・確かめた根拠・画面の記録 (#1442) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)、
+ * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 下のパネルの操作の記録・確かめた根拠・画面の記録 (#1442) / 授業の教材の照合 / 提出物の一覧 (#1443) / About とスクリーンショットの拡大表示 (#1340)、
  * 作問画面の教材のツリー・解答例の確認とテスト結果・指摘 (#1444)。巡回は 7 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
@@ -72,6 +73,7 @@ export type ScreenId =
   | 'verify-operations'
   | 'verify-evidence'
   | 'verify-class-materials'
+  | 'verify-submissions'
   | 'verify-about'
   | 'verify-screens'
   | 'verify-screenshot'
@@ -114,6 +116,7 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
     'verify-operations',
     'verify-evidence',
     'verify-class-materials',
+    'verify-submissions',
   ],
   'verify-dialogs': ['verify-about', 'verify-screens', 'verify-screenshot'],
   author: ['author-workspace', 'author-checks', 'author-findings'],
@@ -301,6 +304,17 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await web.loadClassPackage(packagePath);
       await expect(page.locator('#card-class-materials')).toHaveAttribute('data-state', 'compared');
       await at('verify-class-materials');
+
+      // 提出物の一覧 (#1443)。印の種類がそろい、途切れた行が選ばれていて、絞り込みが押されている状態で巡る
+      const submissions = await writeSubmissionZips(test.info().outputPath('submissions'), MIXED_SUBMISSIONS);
+      await web.load(submissions);
+      const listTab = page.locator('#tabbar .tab-submission-list');
+      await listTab.click();
+      await web.submissionRow('K24004').click();
+      await listTab.click();
+      await page.locator('#submission-attention').click();
+      await expect(web.submissionRow('K24004')).toHaveAttribute('data-current', 'true');
+      await at('verify-submissions');
       return;
     }
     case 'verify-dialogs': {

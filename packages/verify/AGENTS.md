@@ -18,7 +18,7 @@
 | `data-*` 属性と、それを読む E2E | [docs/state-contract.md](docs/state-contract.md) |
 | `state/VerificationQueue`、`TrustCalculator`、タブの status の決め方 | [docs/verification.md](docs/verification.md) |
 | 色・枠・寸法 | [packages/app-ui/docs/workbench-look.md](../app-ui/docs/workbench-look.md) |
-| 1 件の画面の枠 (コード・下のパネル・左右のサイドバー)、カード、シークバー、チャート | [docs/result-ui.md](docs/result-ui.md) |
+| 提出物の一覧、1 件の画面の枠 (コード・下のパネル・左右のサイドバー)、カード、シークバー、チャート | [docs/result-ui.md](docs/result-ui.md) |
 
 ## 重要な不変条件
 
@@ -66,6 +66,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 - **検証の状態の更新はサイドバーの行の状態の部分だけを書き換える** (#1090): 一覧全体は作り直さない。状態で変わる行の表示は `Sidebar.paintFileStatus` に書く (`createFileItem` に書くと状態の更新で古いまま残る)。フォルダの行に子の状態から決まる表示を足すなら祖先も追従させる。詳細は [docs/architecture.md](docs/architecture.md)「サイドバーの描き直し」
 - **File System Access API はブラウザ依存**: Chrome/Edge のみ。フォールバック (`<input type="file">`) を維持
 - **枠・節目・画像の一覧は、答案を切り替えるときに `ResultPanel.clearAnswerViews` で片付ける** (#1442): 前の答案の節目や画像が残ると、別の人の記録に見える
+- **提出物の一覧は、検査していないものを「改変なし」に数えない** (#1443): 対応していない版・読めないファイル・取り消し・検証中は別の種類にする。一覧を出している間は 1 件の画面を片付け、一括の読み込み中は次の検証を始めない (`VerificationQueue.setHeld`)。[docs/result-ui.md](docs/result-ui.md)「提出物の一覧」
 - **チャートのズーム / パン状態は `ChartPreferencesService` で永続化**: 検証結果のリセット時にクリアするか、ユーザー設定として残すかの線引きに注意
 - **`tab-switches.json` はチェーン外の平文サイドファイル**: 各タブの proof とは独立で、ハッシュ連鎖に入らず verify / verify-cli も読まない。順序や内容を変えても検証結果は変わらない (監査用の人間向け情報)
 - **試験束縛カード (ADR-0006)**: `proof.exam` がある proof は root 束縛を worker が runtime で検証済み (`verifyInitialHashRoot` の exam 分岐。worker は proofData 全体を受け取るか、自分が読んだ提出物の proof を使う)。完全束縛 (署名/復号/内容) は **`.tcexam` / `exam-package@2` を「問題パッケージを読み込む」で取り込んだとき** (形式は中身で分ける。#941。`exam-package@2` は typing-proof@2 の proof だけに効き、`verifyProofBySpec` が束縛を検証する。不変条件 15) `verifyExamBinding` で検証 → `VerificationQueue.reverifyWithManifest` で当該タブのみ再検証 (proof はタブの `proofData` を渡す。キューは完了した proof を持っていない)。result-card は**折りたたみ式** (`.result-card-content` は既定 `display:none`、ヘッダクリックで展開) なので、ボタンは展開後に現れる。なお package 未提供 (root 束縛のみ) のカードは **warning (緑にしない) + 既定展開** にしてある (`examBindingCardStatus`。導線を畳みの中に隠さない。#281)

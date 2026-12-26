@@ -1,0 +1,291 @@
+/* 提出物の一覧 (#1443。ui/SubmissionListView.ts) */
+
+.submission-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.submission-list[hidden] {
+  display: none;
+}
+
+.submission-list-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+}
+
+.submission-filter {
+  flex: 0 1 240px;
+  min-width: 0;
+  height: 26px;
+}
+
+.submission-filter::placeholder {
+  color: var(--text-secondary);
+}
+
+.submission-toggle {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--button-border);
+  border-radius: 4px;
+  background-color: var(--button-secondary-bg);
+  white-space: nowrap;
+}
+
+.submission-toggle:hover {
+  background-color: var(--button-secondary-hover-bg);
+}
+
+.submission-toggle[aria-pressed="true"] {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.submission-summary {
+  margin-left: 4px;
+  color: var(--text-secondary);
+}
+
+.submission-shown:empty {
+  display: none;
+}
+
+/* 表 */
+.submission-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.submission-table {
+  width: 100%;
+  min-width: 860px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.submission-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 26px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.submission-table th:first-child {
+  padding-left: 12px;
+}
+
+/* 提出物・ファイル・書いた過程・時間・長さ・記録・時刻 */
+.submission-table thead th:nth-child(1) {
+  width: 11%;
+}
+.submission-table thead th:nth-child(2) {
+  width: 14%;
+}
+.submission-table thead th:nth-child(4) {
+  width: 62px;
+}
+.submission-table thead th:nth-child(5) {
+  width: 72px;
+}
+.submission-table thead th:nth-child(6) {
+  width: 21%;
+}
+.submission-table thead th:nth-child(7) {
+  width: 18%;
+}
+
+.submission-sort {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  font-weight: inherit;
+}
+
+.submission-sort:hover {
+  color: var(--link-text);
+}
+
+[aria-sort] .submission-sort::after {
+  content: "";
+  border: 4px solid transparent;
+  border-bottom-color: currentcolor;
+  translate: 0 -2px;
+}
+
+[aria-sort="descending"] .submission-sort::after {
+  rotate: 180deg;
+  translate: 0 2px;
+}
+
+.submission-process-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.submission-span {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.submission-row {
+  cursor: pointer;
+}
+
+.submission-row > * {
+  height: 26px;
+  padding: 0 8px;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submission-row:hover {
+  background-color: var(--bg-hover);
+}
+
+/* 最後に選んだ行。一覧にフォーカスがある間は、サイドバーの選んだ行と同じ色 */
+.submission-row[data-current] {
+  background-color: var(--bg-active);
+}
+
+.submission-row:focus-within {
+  background-color: var(--list-active-bg);
+  color: var(--list-active-fg);
+}
+
+.submission-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 20px;
+  text-overflow: ellipsis;
+}
+
+.submission-files {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.submission-file {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 20px;
+  text-overflow: ellipsis;
+}
+
+.submission-file:hover,
+.submission-name:hover {
+  text-decoration: underline;
+}
+
+.submission-more {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.submission-lane {
+  display: block;
+  min-width: 3px;
+  height: 20px;
+}
+
+.submission-row [data-column="time"],
+.submission-row [data-column="length"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 検査していない記録から取った値 */
+.submission-row [data-unchecked] {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.submission-row [data-unchecked] .submission-lane {
+  opacity: 0.5;
+}
+
+/* 印。色だけに頼らず、形と文でも分ける */
+.submission-mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.submission-mark i {
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.submission-mark span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-tone="ok"] .submission-mark i {
+  color: var(--badge-success-text);
+}
+
+[data-tone="warn"] .submission-mark {
+  color: var(--badge-warning-text);
+}
+
+[data-tone="fail"] .submission-mark {
+  color: var(--badge-error-text);
+}
+
+:is([data-tone="warn"], [data-tone="fail"]) .submission-mark i {
+  color: inherit;
+}
+
+[data-tone="unknown"] .submission-mark,
+[data-tone="checking"] .submission-mark {
+  color: var(--text-secondary);
+}
+
+.submission-row[data-status="verifying"] [data-tone="checking"] .fa-spinner {
+  animation: submission-spin 1.2s linear infinite;
+}
+
+@keyframes submission-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submission-row[data-status="verifying"] [data-tone="checking"] .fa-spinner {
+    animation: none;
+  }
+}
+
+.submission-row:focus-within :is(.submission-mark, .submission-mark i, .submission-more, [data-unchecked]) {
+  color: var(--list-active-fg);
+}

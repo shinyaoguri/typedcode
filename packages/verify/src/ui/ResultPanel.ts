@@ -561,10 +561,10 @@ export class ResultPanel implements ChartPanelView {
     this.container.style.display = 'flex';
   }
 
-  /** 開いているタブが無くなったとき。最後に見ていた答案の節目と画像を残さない */
+  /** 開いているタブが無くなったとき・提出物の一覧を出したとき。最後に見ていた答案の判定・節目・画像を残さない */
   hide(): void {
     this.container.style.display = 'none';
-    this.clearAnswerViews();
+    this.clearVerdictState();
   }
 
   showLoading(): void {
