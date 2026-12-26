@@ -12,6 +12,7 @@
 
 import {
   escapeHtml,
+  TYPING_ASSIST_ITEMS,
   type AvailableRecordedOperations,
   type CharacterCount,
   type CharacterOriginCounts,
@@ -93,6 +94,7 @@ export class RecordedOperationsCard {
       title('operations.others'),
       screenshotFailuresRow(operations.screenshotFailures),
       environmentProbeRow(operations.lastEnvironmentProbe),
+      typingAssistRow(operations.typingAssist),
     ].join('');
   }
 }
@@ -246,4 +248,16 @@ function environmentProbeRow(probe: AvailableRecordedOperations['lastEnvironment
     value,
     `id="recorded-last-probe" data-status="${probe.status}" data-trigger="${probe.trigger}" data-event-index="${probe.eventIndex}"`
   );
+}
+
+/** 入力の補助の宣言 (#1315)。属性には項目ごとの状態を出す */
+function typingAssistRow(assist: AvailableRecordedOperations['typingAssist']): string {
+  if (!assist) {
+    return row('operations.typingAssist', t('operations.noRecord'), 'id="recorded-typing-assist" data-state="none"');
+  }
+  const value = TYPING_ASSIST_ITEMS.map(
+    (item) => `${t(`operations.assistItems.${item}`)}: ${t(`operations.assistStates.${assist[item]}`)}`
+  ).join(' / ');
+  const states = TYPING_ASSIST_ITEMS.map((item) => `data-${item}="${assist[item]}"`).join(' ');
+  return row('operations.typingAssist', value, `id="recorded-typing-assist" data-state="recorded" ${states}`);
 }

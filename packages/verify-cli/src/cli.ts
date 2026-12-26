@@ -18,8 +18,7 @@ import {
   parseExamPackageV2,
   defaultAnalyzers,
   readClassPackage,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
+  type AnyClassPackage,
   type VerificationMode,
   type Analyzer,
 } from '@typedcode/shared';
@@ -208,7 +207,7 @@ async function main(): Promise<void> {
   // 照合は参考の表示で、valid も exit code も変えない。読めない・不正なら、渡した照合ができないので全体を失敗にする
   // (--exam-package と同じ)。
   const classPackagePath = flagValue(args, '--class-package');
-  let classPackage: ClassPackage | ClassPackageWithMaterials | undefined;
+  let classPackage: AnyClassPackage | undefined;
   if (classPackagePath !== undefined) {
     try {
       const read = readClassPackage(JSON.parse(await readFile(resolve(classPackagePath), 'utf-8')));

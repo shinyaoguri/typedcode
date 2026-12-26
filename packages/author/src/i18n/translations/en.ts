@@ -131,14 +131,16 @@ export const en: TranslationKeys = {
       externalTextAllow: 'Allow',
       externalTextDeny: 'Do not allow',
       assist: 'Typing aids',
-      assistUnspecified: 'Not specified',
+      assistUnspecified: 'Not specified (all aids work)',
       assistSpecified: 'Choose each one',
-      assistHint: 'Examinees cannot use the aids you clear.',
+      assistHint: 'The aids you clear do not work while writing the answer.',
       assistCompletion: 'Completion',
       assistBrackets: 'Auto-closing brackets',
       assistIndent: 'Auto-indent',
       noteAccommodation:
         'Some examinees may lose tools such as dictation or word prediction, or find typing harder. For those who need an accommodation, export another package with the same exam ID and a different variant that allows pasting or keeps the typing aids.',
+      noteAccommodationClass:
+        'Turning aids off makes typing harder for some students. For students who need an accommodation, export and hand out another package that keeps the aids.',
       noteSebSeparate:
         'Even for an exam taken in Safe Exam Browser, set the pasting condition here. Safe Exam Browser settings alone do not mark pasting as not allowed in this exam.',
       variant: 'Variant',

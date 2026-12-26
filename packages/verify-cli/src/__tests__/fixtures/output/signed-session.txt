@@ -54,6 +54,7 @@ Find and replace:
   Replace "x" (typed) with "count" (typed), 3 match(es) [match case] @ event 25
 Failed screenshots: 1 (no picture from the shared screen 1)
 Last environment check: 42s after the start, when recording resumed, completed @ event 45
+Typing aids: completion not known; auto-closing brackets not known; auto-indent not known
 
 --- Analysis (advisory) ---
 Heuristic, not a verdict — for human review only.

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClassAttachmentCheck, ClassAttachmentOutputsCheck } from '@typedcode/shared';
+import type { ClassAttachmentCheck, ClassAttachmentOutputsCheck, TypingAssistItem } from '@typedcode/shared';
 import { getI18n, t } from '../../i18n/index.js';
 import type { ClassMaterialsView } from '../../services/classMaterials.js';
 import { ClassMaterialsCard } from '../ClassMaterialsCard.js';
@@ -104,6 +104,42 @@ describe('ClassMaterialsCard (#1258)', () => {
     expect(outputs()!.textContent).toContain('他 2 個');
   });
 
+  it('shows the records in which an aid was on although the package turns it off, and warns on the badge (#1315)', () => {
+    render({
+      state: 'compared',
+      check: {
+        ...MATCH,
+        assist: {
+          code: 'assist-differs',
+          turnedOff: ['completion', 'indent'],
+          differences: [{ eventIndex: 3, items: ['indent'] }],
+        },
+      },
+    });
+
+    const assist = document.getElementById('class-materials-assist')!;
+    expect({ ...assist.dataset }).toEqual({
+      code: 'assist-differs',
+      turnedOff: 'completion indent',
+      differences: '1',
+    });
+    expect(assist.textContent).toContain('#3 (自動インデント)');
+    const badge = document.getElementById('class-materials-badge')!;
+    expect([badge.textContent, badge.classList.contains('warning')]).toEqual([
+      t('classMaterials.assistCodes.assist-differs'),
+      true,
+    ]);
+  });
+
+  it('keeps the word of the materials on the badge when the typing aids are as specified', () => {
+    render({
+      state: 'compared',
+      check: { ...MATCH, assist: { code: 'assist-as-specified', turnedOff: ['brackets'], differences: [] } },
+    });
+
+    expect(document.getElementById('class-materials-badge')?.textContent).toBe(t('classMaterials.codes.match'));
+  });
+
   it('renders the values of the submission as text, never as HTML', () => {
     const html = '<img src=x onerror=alert(1)>"\'&amp;';
     render({
@@ -132,6 +168,25 @@ describe('ClassMaterialsCard (#1258)', () => {
       ...codes.flatMap((code) =>
         listings.map((listing) => ({ state: 'compared' as const, check: { ...MATCH, code, listing } }))
       ),
+      ...(
+        [
+          'assist-as-specified',
+          'assist-differs',
+          'assist-declaration-missing',
+          'assist-allowed',
+          'assist-not-specified',
+        ] as const
+      ).map((code) => ({
+        state: 'compared' as const,
+        check: {
+          ...MATCH,
+          assist: {
+            code,
+            turnedOff: ['completion', 'brackets', 'indent'] as TypingAssistItem[],
+            differences: [{ eventIndex: 1, items: ['completion' as const] }],
+          },
+        },
+      })),
       ...(['none', 'included', 'omitted'] as const).map((status) => ({
         state: 'compared' as const,
         check: {

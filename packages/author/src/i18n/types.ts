@@ -150,6 +150,7 @@ export interface TranslationKeys {
       assistBrackets: string;
       assistIndent: string;
       noteAccommodation: string;
+      noteAccommodationClass: string;
       noteSebSeparate: string;
       variant: string;
       variantHint: string;

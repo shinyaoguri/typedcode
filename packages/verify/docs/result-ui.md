@@ -39,7 +39,7 @@
 
 ## 操作の記録カード (#1145・#1146)
 
-- typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) を、プロセス要約カードの次の `#card-recorded-operations` に出す (`RecordedOperationsCard`)。値は `proofVerification` が shared の `summarizeRecordedOperations` で作った `VerificationResultData.recordedOperations` だけで、**表示側で数え直さない** (verify-cli と同じ値になる。`specWebCliParity.test.ts` が固定)
+- typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認・入力の補助の状態) を、プロセス要約カードの次の `#card-recorded-operations` に出す (`RecordedOperationsCard`)。値は `proofVerification` が shared の `summarizeRecordedOperations` で作った `VerificationResultData.recordedOperations` だけで、**表示側で数え直さない** (verify-cli と同じ値になる。`specWebCliParity.test.ts` が固定)
 - **中立な記述で、判定ではない**: `valid`・`TrustCalculator`・タブの status に効かせない。不正を示す言葉を使わず、`edit.kind` などの内部の名前も画面に出さない (`RecordedOperationsCard.test.ts` が ja / en の全部の値で固定)
 - **記録の有無を 4 つに分ける** (ADR-0068 の決定 3): この版では記録しない (legacy。件数を出さない) / 記録なし / 不明 (`unknown`) / 検査を通らなかった (チェーンが不合格の proof。中身を出さず、通らなかったことだけ)。検査を実施していない proof ではカードごと隠す
 - 先頭は答案の文字の由来 (`characterOrigins`。#1146): 合計と、区分ごとの累計と残り。内部コピーの枠に「うち元が外部」を必ず添え、「うち元が不明」は 1 文字以上のときだけ添える。**数えられなかったとき (null) は理由を出し、0 と出さない**
@@ -55,9 +55,10 @@
 - **記録の有無を分ける** (ADR-0068 の決定 3): この版では記録しない (legacy。件数を出さない) / 記録なし / 検査を通らなかった (チェーンか署名 cp が不合格の proof。中身を出さない)。検査を実施していない proof では節ごと隠す
 - カードのバッジ・`valid`・`TrustCalculator`・タブの status に効かせない
 
-## 授業の教材の照合のカード (#1258 / ADR-0715)
+## 授業の配布物との照合のカード (#1258 / ADR-0715)
 
 - 試験束縛のカードの次の `#card-class-materials` (`ClassMaterialsCard`)。採点者が「配布物 (.tcclass) を読み込む」で原本を渡すと、提出物の一覧 (`attachments.json`) と照合した結果を出す。値は shared の `checkClassAttachments` だけで、**表示側でコードを決めない** (verify-cli の `--class-package` と同じ値になる。`services/__tests__/classMaterialsParity.test.ts` が固定)
+- **入力の補助の指定** (#1315 / ADR-1315) も同じカードに出す (`#class-materials-assist`)。値は `checkClassAttachments` が返す `assist` だけ。教材の結果とは別の行で、どちらかが食い違えばバッジは食い違いになる
 - **表示だけ**: 再検証せず、`valid`・`TrustCalculator`・タブの status に効かせない。食い違いは警告の色までで、エラーの色にしない (一覧は学生のエディタの自己申告)
 - **1 回渡せば、同じ提出物の proof すべてに付ける** (`FileController.loadClassPackageForTab`)。同じ提出物かは、タブの `classSubmission.attachments` が同じ配列かで見る。取り込み直したタブでは結果を捨てる
 - **出すのは、`mode` が `class` / `assignment` の proof と、一覧のある提出物の proof だけ** (`services/classMaterials.ts` の `classMaterialsView`)。`mode` は自己申告なので、出すかどうかだけに使い、照合には渡さない

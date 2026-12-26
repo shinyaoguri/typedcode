@@ -490,10 +490,10 @@ export const en: VerifyTranslationKeys = {
   },
 
   classMaterials: {
-    title: 'Class materials (advisory)',
+    title: 'Comparison with the class package (advisory)',
     load: 'Load the class package (.tcclass)',
     howTo:
-      'Load the .tcclass you handed out to compare the materials listed in the submission (attachments.json) with the original. The result is shown for every proof of the same submission.',
+      'Load the .tcclass you handed out to compare it with the materials listed in the submission (attachments.json) and the typing aids recorded in the proof. The result is shown for every proof of the same submission.',
     unavailable:
       'The materials cannot be compared yet, because some files in the folder could not be read. They can be compared once those files are readable.',
     badgeNotCompared: 'Not compared',
@@ -536,8 +536,17 @@ export const en: VerifyTranslationKeys = {
     more: '${count} more',
     omitted: 'The outputs were left out because they go over the size limit. Only their names and sizes are listed.',
     otherSource: 'These outputs were produced by another version of the source than the submitted one.',
+    assistCodes: {
+      'assist-as-specified': 'Off as specified',
+      'assist-differs': 'Typing aids differ from the package',
+      'assist-declaration-missing': 'Typing aids not confirmed',
+      'assist-allowed': 'All kept by the package',
+      'assist-not-specified': 'Not specified',
+    },
+    assistTurnedOff: 'Turned off by the package',
+    assistDifferences: 'Recorded as on (event numbers)',
     advisory:
-      'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
+      'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The state of the typing aids is what the editor recorded in the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
   },
 
   receipts: {
@@ -648,6 +657,9 @@ export const en: VerifyTranslationKeys = {
       periodic: 'periodic check',
     },
     probeStatuses: { ok: 'completed', failed: 'could not be completed' },
+    typingAssist: 'Typing aids',
+    assistItems: { completion: 'completion', brackets: 'auto-closing brackets', indent: 'auto-indent' },
+    assistStates: { on: 'on', off: 'off', mixed: 'changed midway', unknown: 'not known' },
   },
 
   assurance: {

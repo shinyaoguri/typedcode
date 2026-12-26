@@ -26,7 +26,7 @@ import {
   type ClassAttachmentTabInput,
   type ClassAttachments,
 } from '../index.js';
-import type { ClassPackage, ClassPackageWithMaterials } from '../types/exam.js';
+import type { AnyClassPackage, ClassPackage, ClassPackageWithMaterials } from '../types/exam.js';
 
 const enc = new TextEncoder();
 const hex = (text: string): string => bytesToHex(sha256(enc.encode(text)));
@@ -252,7 +252,7 @@ describe('checkClassAttachments', () => {
   function check(
     manifest: unknown,
     proof: unknown = proofOf('int main;', SUM_TEMPLATE),
-    classPackage: ClassPackage | ClassPackageWithMaterials = originalPackage()
+    classPackage: AnyClassPackage = originalPackage()
   ) {
     const attachments = manifest === undefined ? [] : [{ path: 'attachments.json', manifest }];
     return checkClassAttachments({ proofs: [{ path: 'sum_proof.json', proof }], attachments, classPackage })[0]!;
@@ -330,6 +330,62 @@ describe('checkClassAttachments', () => {
     expect(check(undefined, proofOf('x', classTemplateName('week-5', 'gone')))).toMatchObject({
       code: 'problem-mismatch',
     });
+  });
+
+  it('compares the materials of a package that also sets the typing aids (tcclass/3)', () => {
+    const { materials, ...rest } = originalPackage();
+    const pkg: AnyClassPackage = {
+      ...rest,
+      schema: 'tcclass/3',
+      assist: { completion: false, brackets: true, indent: true },
+      materials,
+    };
+    expect([check(manifestOf(tabInput()), undefined, pkg).code, check(undefined, undefined, pkg).code]).toEqual([
+      'match',
+      'unlisted',
+    ]);
+  });
+
+  it('checks the declared typing aids against the setting of the original (#1315)', () => {
+    const { materials: _materials, ...rest } = originalPackage();
+    const pkg: AnyClassPackage = {
+      ...rest,
+      schema: 'tcclass/3',
+      assist: { completion: true, brackets: true, indent: false },
+    };
+    const proofWith = (autoIndent: string) => ({
+      content: '',
+      proof: {
+        events: [
+          { type: 'templateInjection', data: { templateName: SUM_TEMPLATE } },
+          { type: 'environmentProbe', data: { editorAssist: { autoIndent } } },
+        ],
+      },
+    });
+    expect([
+      check(undefined, proofWith('none'), pkg).assist,
+      check(undefined, proofWith('full'), pkg).assist,
+      check(undefined, proofWith('full')).assist?.code,
+    ]).toEqual([
+      { code: 'assist-as-specified', turnedOff: ['indent'], differences: [] },
+      { code: 'assist-differs', turnedOff: ['indent'], differences: [{ eventIndex: 1, items: ['indent'] }] },
+      'assist-not-specified',
+    ]);
+  });
+
+  it('checks the typing aids of an answer whose problem is unknown, but not of an answer to another package', () => {
+    expect([
+      check(manifestOf(tabInput({ classId: 'week-6' })), proofOf('x')),
+      check(undefined, proofOf('x', classTemplateName('week-6', 'sum'))),
+      check(undefined, proofOf('x')),
+    ]).toEqual([
+      expect.not.objectContaining({ assist: expect.anything() }),
+      expect.not.objectContaining({ assist: expect.anything() }),
+      expect.objectContaining({
+        code: 'unidentified',
+        assist: expect.objectContaining({ code: 'assist-not-specified' }),
+      }),
+    ]);
   });
 
   it('reports unidentified when neither the list nor the template record names a problem', () => {

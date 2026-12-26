@@ -49,6 +49,15 @@ export type {
   RecordedReplacement,
   RecordedEnvironmentProbe,
 } from './recordedOperations.js';
+// 入力の補助の宣言の要約と、出題者の指定との照合 (#1315)
+export { TYPING_ASSIST_ITEMS, summarizeTypingAssist, checkTypingAssist } from './typingAssist.js';
+export type {
+  TypingAssistItem,
+  RecordedAssistState,
+  RecordedTypingAssist,
+  TypingAssistCode,
+  TypingAssistCheck,
+} from './typingAssist.js';
 // 答案の文字の由来 (#1146)。数えるのは summarizeRecordedOperations の中だけで、ここから出すのは結果の型と区分の一覧
 export { CHARACTER_ORIGINS } from './characterOrigins.js';
 export type { CharacterOrigin, CharacterCount, CharacterOriginCounts } from './characterOrigins.js';
@@ -337,6 +346,7 @@ export {
   checkExamLanguage,
   CLASS_PACKAGE_SCHEMA,
   CLASS_PACKAGE_WITH_MATERIALS_SCHEMA,
+  CLASS_PACKAGE_WITH_ASSIST_SCHEMA,
   MAX_CLASS_MATERIALS_TOTAL_BYTES,
   parseClassPackage,
   readClassPackage,

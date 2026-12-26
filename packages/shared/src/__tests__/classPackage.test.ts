@@ -365,11 +365,11 @@ describe('readClassPackage (#1256)', () => {
     expect(result).toEqual({ ok: true, package: samplePackage() });
   });
 
-  it('reports tcclass/3 as a newer version, naming the schema it claims', () => {
-    expect(readClassPackage(withMaterials([material('p1', 'input.txt', INPUT)], { schema: 'tcclass/3' }))).toEqual({
+  it('reports tcclass/4 as a newer version, naming the schema it claims', () => {
+    expect(readClassPackage(withMaterials([material('p1', 'input.txt', INPUT)], { schema: 'tcclass/4' }))).toEqual({
       ok: false,
       reason: 'newer-version',
-      schema: 'tcclass/3',
+      schema: 'tcclass/4',
     });
   });
 
@@ -507,5 +507,89 @@ describe('checkClassMaterials (#1256)', () => {
 
   it('returns no issue for an empty list', () => {
     expect(checkClassMaterials([], ['p1'])).toEqual([]);
+  });
+});
+
+// ============================================================================
+// 入力の補助の指定を持つ配布物 tcclass/3 (ADR-1315 / #1315)
+// ============================================================================
+
+describe('typing aids in a class package (#1315)', () => {
+  const ASSIST = { completion: false, brackets: true, indent: false };
+  const INPUT = utf8('10\n');
+
+  /** 指定を持つ配布物の JSON を、被検体の書き手を通さずに組み立てる */
+  const withAssist = (overrides: Record<string, unknown> = {}) => ({
+    ...samplePackage(),
+    schema: 'tcclass/3',
+    assist: ASSIST,
+    ...overrides,
+  });
+
+  it('writes a setting as tcclass/3 after the policy, with a fixed key order, and reads it back', () => {
+    const policy: ClassPolicy = { screenshots: false, fullscreenTracking: false, preExportBestEffort: false };
+    const encoded = encodeClassPackage({
+      ...samplePackage(),
+      policy,
+      assist: { indent: false, completion: false, brackets: true },
+    });
+    const json = JSON.parse(encoded);
+    expect([Object.keys(json), Object.keys(json.assist)]).toEqual([
+      ['schema', 'classId', 'allowed', 'policy', 'assist', 'bundle'],
+      ['completion', 'brackets', 'indent'],
+    ]);
+    expect(readClassPackage(json)).toEqual({
+      ok: true,
+      package: { ...samplePackage(), schema: 'tcclass/3', policy, assist: ASSIST },
+    });
+  });
+
+  it('carries the setting and the materials together', () => {
+    const encoded = encodeClassPackage({
+      ...samplePackage(),
+      assist: ASSIST,
+      materials: [{ problemId: 'p1', path: 'input.txt', bytes: INPUT }],
+    });
+    expect(readClassPackage(JSON.parse(encoded))).toEqual({
+      ok: true,
+      package: {
+        ...samplePackage(),
+        schema: 'tcclass/3',
+        assist: ASSIST,
+        materials: [{ problemId: 'p1', path: 'input.txt', bytes: INPUT, sha256: sha256Hex(INPUT) }],
+      },
+    });
+  });
+
+  it('checks the materials of a tcclass/3 package by the same rules', () => {
+    expect(rejected(withAssist({ materials: [material('p1', '../a.txt', INPUT)] }))).toEqual([
+      'dot-segment:p1:../a.txt',
+    ]);
+  });
+
+  it.each([
+    ['without the setting', { assist: undefined }],
+    ['whose setting is null', { assist: null }],
+    ['whose setting is a list', { assist: [false, true, false] }],
+    ['whose setting lacks completion', { assist: { brackets: true, indent: true } }],
+    ['whose setting lacks brackets', { assist: { completion: true, indent: true } }],
+    ['whose setting lacks indent', { assist: { completion: true, brackets: true } }],
+    ['with a string instead of a boolean', { assist: { ...ASSIST, completion: 'false' } }],
+    ['with a number instead of a boolean', { assist: { ...ASSIST, brackets: 0 } }],
+    ['with null instead of a boolean', { assist: { ...ASSIST, indent: null } }],
+    ['with an empty list of materials', { materials: [] }],
+  ])('refuses a tcclass/3 package %s', (_label, overrides) => {
+    expect(rejected(JSON.parse(JSON.stringify(withAssist(overrides))))).toBe('invalid-structure');
+  });
+
+  it.each([
+    ['tcclass/1', { schema: 'tcclass/1' }],
+    ['tcclass/2', { schema: 'tcclass/2', materials: [material('p1', 'input.txt', INPUT)] }],
+  ])('refuses a setting in a %s package instead of ignoring it', (_label, overrides) => {
+    expect(rejected(withAssist(overrides))).toBe('invalid-structure');
+  });
+
+  it('is not opened by a reader that only knows tcclass/1', () => {
+    expect(parseClassPackage(withAssist())).toBeNull();
   });
 });

@@ -1,11 +1,12 @@
 /**
- * 書き出しのパネルで選んだ「入力の条件」を、`exam-package@2` の `input` と案内にする (#1321 / ADR-1017)。DOM に触れない。
+ * 書き出しのパネルで選んだ「入力の条件」を、`exam-package@2` の `input` (#1321 / ADR-1017)・`.tcclass` の `assist`
+ * (#1315 / ADR-1315) と案内にする。DOM に触れない。
  *
  * - `input` の形と検査は shared (`specs/typingProofV2/examPackage.ts`) が正本。ここは画面の選択を写すだけ
  * - 既定はどちらも「指定しない」で、そのときは `input: null` (今と同じ動作) になる
  */
 
-import type { typingProofV2 } from '@typedcode/shared';
+import type { typingProofV2, TypingAssistSetting } from '@typedcode/shared';
 
 type ExamPackageInput = typingProofV2.ExamPackageInputV2;
 type Assist = typingProofV2.ExamPackageAssistV2;
@@ -22,6 +23,14 @@ export function toPackageInput(choice: InputConditionChoice): ExamPackageInput |
   const externalText = choice.externalText === 'unspecified' ? null : choice.externalText;
   const assist = choice.assist === 'unspecified' ? null : { ...choice.assist };
   return externalText === null && assist === null ? null : { externalText, assist };
+}
+
+/**
+ * 授業の配布物に入れる補助の指定。何も切らない選択では無し (指定の無い配布物と同じバイト列にして、古い editor でも開ける
+ * ようにする)
+ */
+export function toClassAssist({ assist }: Pick<InputConditionChoice, 'assist'>): TypingAssistSetting | undefined {
+  return assist !== 'unspecified' && Object.values(assist).includes(false) ? { ...assist } : undefined;
 }
 
 /** 選択に応じて出す案内 */

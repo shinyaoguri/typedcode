@@ -113,6 +113,7 @@ describe('what a typing-proof@2 proof recorded (#1145)', () => {
       unrecordedReplacements: [],
       screenshotFailures: { count: 0, reasons: [] },
       lastEnvironmentProbe: null,
+      typingAssist: null,
     });
   });
 
@@ -245,6 +246,7 @@ describe('what a typing-proof@2 proof recorded (#1145)', () => {
       unrecordedReplacements: [],
       screenshotFailures: { count: 0, reasons: [] },
       lastEnvironmentProbe: null,
+      typingAssist: null,
     });
   });
 });

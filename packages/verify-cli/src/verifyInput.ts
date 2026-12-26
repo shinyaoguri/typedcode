@@ -22,8 +22,7 @@ import {
   type AggregateBundle,
   type AnalysisBundle,
   type ClassAttachmentCheck,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
+  type AnyClassPackage,
   type SubmissionPair,
   type SubmissionReport,
 } from '@typedcode/shared';
@@ -102,7 +101,7 @@ export interface InputOptions {
    * `--class-package` の原本 (ADR-0715 / #1258)。渡したときだけ、提出物の教材の一覧を proof ごとに照合して表示し、
    * `--result-json` の `classMaterials` に載せる。照合は参考で、合否・終了コードには効かない
    */
-  classPackage?: ClassPackage | ClassPackageWithMaterials;
+  classPackage?: AnyClassPackage;
   /** Tier A (`--analysis-bundle`) / Tier S (`--aggregate-bundle`) のバンドルを組むか */
   analysisBundle: boolean;
   aggregateBundle: boolean;

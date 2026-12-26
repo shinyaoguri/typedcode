@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { inputConditionNotes, parseVariant, toPackageInput, type InputConditionChoice } from '../inputConditions.js';
+import {
+  inputConditionNotes,
+  parseVariant,
+  toClassAssist,
+  toPackageInput,
+  type InputConditionChoice,
+} from '../inputConditions.js';
 
 const ALL_ON = { completion: true, brackets: true, indent: true };
 
@@ -23,6 +29,17 @@ describe('toPackageInput', () => {
     ],
   ])('writes %s', (_name, choice, expected) => {
     expect(toPackageInput(choice)).toEqual(expected);
+  });
+});
+
+describe('toClassAssist (#1315)', () => {
+  it('writes the choice only when it turns something off, so that other packages stay readable by older editors', () => {
+    const { completion: _completion, ...rest } = ALL_ON;
+    expect([
+      toClassAssist({ assist: 'unspecified' }),
+      toClassAssist({ assist: ALL_ON }),
+      toClassAssist({ assist: { ...rest, completion: false } }),
+    ]).toEqual([undefined, undefined, { completion: false, brackets: true, indent: true }]);
   });
 });
 

@@ -46,6 +46,7 @@ export type { ExamStarterCheck, ExamStarterMatchResult, ExamStarterEventLike } f
 export {
   CLASS_PACKAGE_SCHEMA,
   CLASS_PACKAGE_WITH_MATERIALS_SCHEMA,
+  CLASS_PACKAGE_WITH_ASSIST_SCHEMA,
   MAX_CLASS_MATERIALS_TOTAL_BYTES,
   parseClassPackage,
   readClassPackage,

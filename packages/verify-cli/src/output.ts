@@ -50,6 +50,7 @@ export function safe(value: unknown): string {
 
 import {
   SHORT_ABSENCE_MS,
+  TYPING_ASSIST_ITEMS,
   displayedIssueIntervals,
   hasAcceptancePolicy,
   inputOriginOf,
@@ -57,6 +58,8 @@ import {
 } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
+  TypingAssistCheck,
+  TypingAssistItem,
   MonitoringEvidence,
   MonitoringPolicy,
   ExamStarterCheck,
@@ -79,6 +82,7 @@ import type {
   KeystrokeSampleStatus,
   PoswCheckSummary,
   ProcessSummary,
+  RecordedAssistState,
   RecordedOperations,
   RecordedReplacement,
   RecordedSearch,
@@ -460,6 +464,47 @@ const CLASS_LISTING_TEXT: Readonly<Record<ClassAttachmentCheck['listing'], strin
   'invalid-list': 'attachments.json cannot be read',
 };
 
+/** 入力の補助の項目 (#1315)。editor の画面の言い方にそろえる */
+const TYPING_ASSIST_LABELS: Record<TypingAssistItem, string> = {
+  completion: 'completion',
+  brackets: 'auto-closing brackets',
+  indent: 'auto-indent',
+};
+
+const typingAssistNames = (items: readonly TypingAssistItem[]): string =>
+  items.map((item) => TYPING_ASSIST_LABELS[item]).join(', ');
+
+/** 入力の補助の指定と、proof の宣言の照合 (#1315)。食い違いは事実だけを書く (理由は記録からは決められない) */
+function formatTypingAssistCheck({ code, turnedOff, differences }: TypingAssistCheck): string[] {
+  const label = 'Typing aids:';
+  const off = typingAssistNames(turnedOff);
+  switch (code) {
+    case 'assist-not-specified':
+      return [`${label} ${c('dim', 'NOT SPECIFIED')}: the class package turns nothing off`];
+    case 'assist-allowed':
+      return [`${label} ${c('dim', 'ALLOWED')}: the class package keeps all of them`];
+    case 'assist-as-specified':
+      return [`${label} ${c('green', 'AS SPECIFIED')}: turned off in every record (${off})`];
+    case 'assist-declaration-missing':
+      return [
+        `${label} ${c('yellow', 'NOT CONFIRMED')}: the class package turns off ${off}, but the proof does not record it in every check`,
+      ];
+    case 'assist-differs':
+      return [
+        `${label} ${c('yellow', 'DIFFERS')}: the class package turns off ${off}, but the proof records them as on`,
+        ...differences
+          .slice(0, MAX_ASSIST_DIFFERENCES)
+          .map(({ eventIndex, items }) => `  on:        ${typingAssistNames(items)} @ event ${eventIndex}`),
+        ...(differences.length > MAX_ASSIST_DIFFERENCES
+          ? [`  (+${differences.length - MAX_ASSIST_DIFFERENCES} more)`]
+          : []),
+      ];
+  }
+}
+
+/** 食い違った宣言を並べる件数。タブへ戻るたびに 1 件残るので、多いと画面が埋まる */
+const MAX_ASSIST_DIFFERENCES = 5;
+
 /** 名前の列を 1 行に (提出物の自己申告なので `safe()`。多ければ先頭だけ) */
 function formatNames(names: readonly string[], limit = 10): string {
   const shown = names.slice(0, limit).map(safe).join(', ');
@@ -496,6 +541,7 @@ export function formatClassMaterials(check: ClassAttachmentCheck): string {
       lines.push(c('yellow', '  ! produced by a run of another version of the source than the submitted one'));
     }
   }
+  if (check.assist) lines.push(...formatTypingAssistCheck(check.assist));
   lines.push(
     c('dim', '  Note: self-reported by the editor of the student, outside the proof. It does not change the verdict.')
   );
@@ -847,6 +893,13 @@ const PROBE_STATUS_LABELS: Record<EnvironmentProbe['status'], string> = {
   failed: 'could not be completed',
 };
 
+const ASSIST_STATE_LABELS: Record<RecordedAssistState, string> = {
+  on: 'on',
+  off: 'off',
+  mixed: 'on in some checks, off in others',
+  unknown: 'not known',
+};
+
 /**
  * 検索語・置換の文字列 (利用者が入れた値) を、引用符つきの 1 行で出す。改行・タブ・ESC などは JSON の書き方 (`\n`・
  * `\u001b`) で見せる: 落とすと別の文字列に読める。残る制御文字 (DEL・C1) と長さの上限は `safe()`。proof が先頭しか
@@ -1000,6 +1053,16 @@ function formatRecordedOperations(operations: RecordedOperations): string[] {
     `Last environment check: ${
       lastEnvironmentProbe
         ? `${formatDurationMs(lastEnvironmentProbe.elapsedMs)} after the start, ${PROBE_TRIGGER_LABELS[lastEnvironmentProbe.trigger]}, ${PROBE_STATUS_LABELS[lastEnvironmentProbe.status]} @ event ${lastEnvironmentProbe.eventIndex}`
+        : 'no record'
+    }`
+  );
+  const { typingAssist } = operations;
+  lines.push(
+    `Typing aids: ${
+      typingAssist
+        ? TYPING_ASSIST_ITEMS.map(
+            (item) => `${TYPING_ASSIST_LABELS[item]} ${ASSIST_STATE_LABELS[typingAssist[item]]}`
+          ).join('; ')
         : 'no record'
     }`
   );
@@ -1512,6 +1575,8 @@ ${c('cyan', 'Options:')}
                    unidentified, plus the run outputs in outputs/ and whether they came
                    from the submitted source. The list is self-reported by the editor
                    and not covered by the proof: advisory, never affects the exit code.
+                   If the package turns off typing aids (completion, auto-closing brackets,
+                   auto-indentation), also compares that with what the proof declares.
   --require-anchor-density
                    Fail (exit 1) when signed checkpoints are too sparse for the claimed
                    session (ADR-0016) — e.g. a single end checkpoint anchoring a long

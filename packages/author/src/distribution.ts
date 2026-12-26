@@ -16,6 +16,7 @@ import {
   CLASS_POLICY_PRESETS,
   type ClassMaterialInput,
   type ClassPolicyPreset,
+  type TypingAssistSetting,
   type ExamBundleProblem,
   type ExamPackageSigner,
   type typingProofV2,
@@ -89,6 +90,8 @@ export async function createDistribution(
   options: {
     secrets?: ExamSecrets;
     classPolicy?: ClassPolicyPreset;
+    /** 入力の補助の指定 (#1315)。授業の配布物にだけ入れる (試験は `conditions` で渡す) */
+    classAssist?: TypingAssistSetting;
     now: Date;
     format?: ExamPackageFormat;
     /** 入力条件と `variant` (#1321)。`exam-package@2` の試験にだけ入れる */
@@ -107,6 +110,7 @@ export async function createDistribution(
       problems,
       languages: exam.languages,
       policy,
+      ...(options.classAssist ? { assist: options.classAssist } : {}),
       ...(materials.length > 0 ? { materials } : {}),
     });
     return { kind: 'class', filename: `${exam.examId}.tcclass`, content: `${content}\n` };

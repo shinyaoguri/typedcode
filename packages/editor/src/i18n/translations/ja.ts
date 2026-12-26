@@ -705,7 +705,7 @@ export const ja: TranslationKeys = {
       externalTextDenied:
         'この試験では、外からの貼り付けとドロップはできません。答案の中のコピーと貼り付けは使えます。',
       externalTextAllowed: 'この試験では、外からの貼り付けとドロップが許可されています。貼った文字列は証明に残ります。',
-      assistOff: 'この試験では、次の補助を切ってあります: ${items}',
+      assistOff: '次の入力の補助を切ってあります: ${items}',
       assist: { completion: '補完', brackets: '括弧の自動閉じ', indent: '自動インデント', separator: '、' },
       unknown:
         'この試験の入力条件（貼り付けや入力補助の指定）を確かめられません。指定が無い試験と同じ動作で続けます。編集・保存・提出はそのまま行えます。',
