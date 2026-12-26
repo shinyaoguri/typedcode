@@ -1523,7 +1523,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   | 打鍵 | `type`・置換の文字列が `typed` |
   | IME | `composition` |
   | 補完 | `suggest`・`snippet`・`inlineCompletion` |
-  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger`。`isPureTyping` と同じ範囲)・置換の文字列が `internal` |
+  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger.isSessionDerived`。`isPureTyping` が認める範囲のうち、行の移動 (#1310) を除いたもの)・置換の文字列が `internal` |
   | 外部 | ほかの `paste`・`drop`・置換の文字列が `pasted` か `mixed` (どの文字が外部かは分からないので、すべてを数えた上限) |
   | 雛形 | `templateInjection` |
   | 不明 | `command`・`codeAction`・`program`・`unknown`・置換の文字列が `unknown`・再生と食い違う `contentSnapshot`・下の規則でたどれなかったもの |
@@ -1590,7 +1590,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 
 | 攻撃シナリオ | 検出 |
 |-----------|------|
-| (#138) 手製 proof で内部ペーストの監査マーカー (data=AI コード) と同一 data の `insertParagraph` を並べ、自分のコードのコピペに偽装する | `SessionProvenanceLedger` が replay で再現した**セッション内在性**を要求する: (a) それ以前の `copyOperation` に完全一致し、かつその data がコピー時点の replay 文書の部分文字列、または (b) 適用前の replay 文書の部分文字列。マーカー自体は判定入力にしない (ADR-0020)。不成立なら複数行 bulk 挿入として `isPureTyping=false` |
+| (#138) 手製 proof で内部ペーストの監査マーカー (data=AI コード) と同一 data の `insertParagraph` を並べ、自分のコードのコピペに偽装する | `SessionProvenanceLedger` が replay で再現した**セッション内在性**を要求する: (a) それ以前の `copyOperation` に完全一致し、かつその data がコピー時点の replay 文書の部分文字列、(b) 適用前の replay 文書の部分文字列、または (c) 直前の編集で文書から消えた文字列との完全一致 (行の移動。#1310)。改行 1 つと 1 行だけの挿入は、改行を反対の端へ移した形でも (b) と (c) を見る (Monaco は行の移動で改行の付く端を変える)。行の中身が 1 文字でも違えば認めない。マーカー自体は判定入力にしない (ADR-0020)。不成立なら複数行 bulk 挿入として `isPureTyping=false` |
 | (#175) 挿入イベント無しで `contentSnapshot` により文書を丸ごと差し替える | replay 文書と乖離した snapshot を `divergentContentSnapshotEventIndexes` に記録し、台帳には取り込まない。1 件でもあれば `isPureTyping=false`。editor の正規 snapshot は常に replay と一致する no-op |
 | (#139) minify した 1 行プログラムを `insertText` 1 イベントで投入する | 構造文字のみでない単一行 insertText は `MAX_BENIGN_SINGLE_LINE_INSERT_CHARS` を超えると benign から外れ、bulk 扱い |
 | (#720) composition を経ずに、CJK を含む長い 1 行を 1 編集で直接挿入する (拡張機能の executeEdits など) | editor が composition に対応付かない複数文字・単一行の挿入を `insertReplacementText` と記録し (§4.1)、`MAX_BENIGN_SINGLE_LINE_INSERT_CHARS` を超えれば bulk 扱い・外部入力に数える。長い 1 行の貼り付けも同じ種類で残るので、2 つの扱いから除く条件を分ける。bulk 扱い (`isPureTyping`) から除くのは、#138 のセッション内在性が成り立つ挿入。外部入力の件数 (`externalInputCount`) から除くのは、それに加えて、エディタ内のコピーを貼ったという記録の次の挿入として対応する貼り付けだけ (外部からの貼り付けと記録された挿入は、同じ文字列が証明の中にあっても数える) |
