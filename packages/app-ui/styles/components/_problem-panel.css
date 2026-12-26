@@ -8,7 +8,7 @@
   overflow: hidden;
   position: relative;
   border-right: 1px solid var(--border-color, #333);
-  background: var(--bg-secondary, #1e1e1e);
+  background: var(--sidebar-bg);
 }
 
 #problem-panel.resizing {
@@ -171,7 +171,7 @@
 }
 
 .problem-example-copy:hover {
-  background: var(--statusbar-hover-bg, rgba(255, 255, 255, 0.08));
+  background: var(--toolbar-hover-bg);
 }
 
 .problem-example-copy.copied {
@@ -232,7 +232,7 @@
 
 .problem-rescue-btn:hover {
   opacity: 1;
-  background: var(--statusbar-hover-bg, rgba(255, 255, 255, 0.08));
+  background: var(--toolbar-hover-bg);
 }
 
 /* 試験モード: タブの追加・削除 UI を隠す (ADR-0010, 1問1タブ固定)。
@@ -257,13 +257,6 @@ body:not(.has-problem-panel) #toggle-problem-btn {
    body.can-load-problem が付く (exam は封印ゲートで入るので出さない。ADR-0015 / #646)。 */
 body:not(.can-load-problem) #load-problem-btn {
   display: none;
-}
-
-/* 問題パネルが開いている時のアクティブ表示。
-   アイコン色 (白) と縦バーの土台は既存の .activitybar-item.active に任せ、
-   バーの色だけ accent にする (白アイコンが背景と同化しないよう自前の色上書きはしない)。 */
-#toggle-problem-btn.active::before {
-  background: var(--accent-primary, #0078d4);
 }
 
 /* フルスクリーン警告バナー (ADR-0008) — 非ブロッキングの常時帯。

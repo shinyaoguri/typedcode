@@ -17,6 +17,7 @@
 | 教材フォルダ・文書・コピー・ケースフォーム・表示の登録 (`workspace/`・`ui/`) | [docs/pitfalls/authoring.md](docs/pitfalls/authoring.md) |
 | `data-*` 属性・dev フックと、それを読む E2E | [docs/state-contract.md](docs/state-contract.md) |
 | 実行・ターミナル・Vite の実行系の設定 | [packages/code-runtime/AGENTS.md](../code-runtime/AGENTS.md) |
+| 色・枠・寸法 | [packages/app-ui/docs/workbench-look.md](../app-ui/docs/workbench-look.md) |
 | `showModal`・`dialogA11y`・markdown・共通 CSS | [packages/app-ui/AGENTS.md](../app-ui/AGENTS.md) |
 
 ## 重要な不変条件

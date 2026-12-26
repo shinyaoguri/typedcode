@@ -51,7 +51,7 @@
   width: 100%;
   padding: 40px;
   border: 2px dashed var(--dropzone-border);
-  border-radius: 12px;
+  border-radius: 4px;
   background-color: transparent;
   transition:
     border-color 0.2s ease,
@@ -93,12 +93,12 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 20px;
+  min-height: 28px;
+  padding: 4px 14px;
   background-color: var(--accent-primary);
-  color: #2a0e05; /* #737: 明るい地の白文字は 4.5:1 に届かない */
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
+  color: #ffffff;
+  border-radius: 4px;
+  font-size: 13px;
   transition: background-color 0.15s ease;
 }
 

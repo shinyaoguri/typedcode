@@ -1,55 +1,13 @@
-/* Status bar */
-.statusbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 22px;
-  padding: 0 10px;
-  background-color: var(--statusbar-bg);
-  color: var(--statusbar-text);
-  font-size: 12px;
-  flex-shrink: 0;
-}
+/* 検証 Web だけのステータスバーの部品。帯・項目・左端のアプリの名前は app-ui の _statusbar.css (main.css で先に読む) */
 
-.statusbar-left,
-.statusbar-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-/* Status items */
-.status-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 6px;
-  height: 22px;
-  border-radius: 0;
-  transition: background-color 0.1s ease;
-  cursor: default;
-}
-
-.status-item:hover {
-  background-color: var(--statusbar-hover-bg);
-}
-
-.status-item.clickable {
-  cursor: pointer;
-}
-
-.status-item i {
-  font-size: 12px;
-}
-
-/* 検証完了後の集約に失敗を含むとき (#282)。オレンジのバーの上で目立つよう濃い赤の地に白 */
-.status-item.has-failure {
+/* 検証完了後の集約に失敗を含むとき (#282)。帯の上で目立つよう濃い赤の地に白 */
+.statusbar .status-item.has-failure {
   background-color: #b71c1c;
-  color: #ffffff; /* #737: 帯の文字が濃くなっても白を保つ */
+  color: #ffffff;
   font-weight: 600;
 }
 
-.status-item.has-failure:hover {
+.statusbar .status-item.has-failure:hover {
   background-color: #c62828;
 }
 
@@ -59,21 +17,20 @@
   margin-right: 5px;
 }
 
-/* キャンセル (未検証。#331) は失敗ではないので地の色は変えず、文言を添えるだけ。
-   opacity で薄めると緑の帯の上で 4.5:1 に届かないので、帯の文字色のまま出す (#737) */
+/* キャンセル (未検証。#331) は失敗ではないので地の色は変えず、文言を添えるだけ */
 
 /* Queue status with progress */
 
 .status-queue-progress {
   width: 60px;
   height: 4px;
-  background-color: rgba(255, 255, 255, 0.3);
+  background-color: var(--border-input);
   border-radius: 2px;
   overflow: hidden;
 }
 
 .status-queue-progress-bar {
   height: 100%;
-  background-color: white;
+  background-color: var(--accent-primary);
   transition: width 0.3s ease;
 }

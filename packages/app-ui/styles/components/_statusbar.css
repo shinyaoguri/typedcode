@@ -5,6 +5,7 @@
   height: 22px;
   background: var(--statusbar-bg);
   color: var(--statusbar-text);
+  box-shadow: inset 0 1px 0 var(--statusbar-border); /* 上の境界線。高さ 22px の内側に描き、左端の項目には掛けない */
   font-size: 12px;
   flex-shrink: 0;
 }
@@ -13,6 +14,23 @@
 .statusbar-right {
   display: flex;
   align-items: center;
+}
+
+/* 左端の、アプリの名前 (VS Code の「リモート」の項目の位置と色。#1432)。押せない表示なので button にしない */
+.statusbar .status-remote {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 10px;
+  background: var(--statusbar-remote-bg);
+  color: var(--statusbar-remote-fg);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.statusbar .status-remote > i {
+  font-size: 11px;
 }
 
 .statusbar .status-item {
@@ -110,7 +128,7 @@
 }
 
 .statusbar .sync-status.synced {
-  color: inherit; /* #737: 帯の文字色 (--feature-accent-fg) に従い、opacity で薄めない (4.5:1 のため) */
+  color: inherit; /* #737: 帯の文字色に従い、opacity で薄めない (4.5:1 のため) */
 }
 
 .statusbar .sync-status.synced i {
@@ -132,15 +150,15 @@
   color: #ffd54f;
 }
 
-/* 保存の失敗 (#543)。青い statusbar の上で文字色だけでは目立たないので、背景で示す。
-   degraded の地は白でも 4.30:1 なので、同じ色相の濃い文字にする (#971)。failed は白文字とのコントラストを取るため、濃い側の --accent-danger-hover を使う */
+/* 保存の失敗 (#543)。色の付いた statusbar の上で文字色だけでは目立たないので、背景で示す。
+   degraded の地 (黄) には濃い文字を置く (#971)。failed は白文字とのコントラストを取るため、濃い側の --accent-danger-hover を使う */
 .statusbar .sync-status.degraded {
   color: #0b0a02;
   background: var(--accent-warning);
 }
 
 .statusbar .sync-status.failed {
-  color: var(--statusbar-text);
+  color: #ffffff;
   background: var(--accent-danger-hover);
 }
 

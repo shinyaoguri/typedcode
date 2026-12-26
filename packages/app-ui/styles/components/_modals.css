@@ -53,11 +53,11 @@
 }
 
 .modal-info {
-  border-top: 3px solid #4fc3f7;
+  border-top: 3px solid var(--accent-info);
 }
 
 .modal-info .modal-header i {
-  color: #4fc3f7;
+  color: var(--accent-info);
 }
 
 .modal-header {
@@ -159,12 +159,13 @@
 }
 
 .modal-btn-cancel {
-  background: var(--bg-hover);
+  background: var(--button-secondary-bg);
+  box-shadow: inset 0 0 0 1px var(--button-border);
   color: var(--text-primary);
 }
 
 .modal-btn-cancel:hover {
-  background: var(--bg-active);
+  background: var(--button-secondary-hover-bg);
 }
 
 /* 白い文字と 4.5:1 以上になる赤 (暗いテーマの --accent-danger では 3.7:1) */
@@ -203,7 +204,7 @@
 
 .processing-progress-bar {
   height: 100%;
-  background: linear-gradient(90deg, #4fc3f7, #29b6f6);
+  background: var(--accent-primary);
   border-radius: 3px;
   width: 0%;
   transition: width 0.15s ease;
@@ -422,17 +423,12 @@
 
 /* Terms accordion link styles */
 .terms-accordion-content a {
-  color: var(--accent-primary);
+  color: var(--link-text);
   text-decoration: underline;
   font-weight: 500;
 }
 
-:root[data-theme="dark"] .terms-accordion-content a {
-  color: #1399ff; /* #1301: 文字のコントラスト 4.5:1 のため */
-}
-
 .terms-accordion-content a:hover {
-  color: var(--accent-hover, #1a8cff);
   text-decoration: none;
 }
 
@@ -522,7 +518,7 @@
 }
 
 #verification-dialog .modal-header i {
-  color: #4fc3f7;
+  color: var(--accent-info);
   font-size: 20px;
 }
 
@@ -583,12 +579,12 @@
 
 .verification-step[data-status="active"] .step-icon-loading {
   display: block;
-  color: #4fc3f7;
+  color: var(--accent-info);
 }
 
 .verification-step[data-status="done"] .step-icon-done {
   display: block;
-  color: #4caf50;
+  color: var(--accent-success);
 }
 
 .verification-step[data-status="error"] .step-icon-pending {
@@ -711,7 +707,7 @@
 }
 
 .modal-close-btn:hover {
-  background: var(--bg-hover);
+  background: var(--toolbar-hover-bg);
   color: var(--text-primary);
 }
 
@@ -768,7 +764,7 @@
 }
 
 .about-author a:hover {
-  color: var(--accent-primary);
+  color: var(--link-text);
 }
 
 .about-info-grid {
@@ -803,12 +799,8 @@
 }
 
 .about-info-value a {
-  color: var(--accent-primary);
+  color: var(--link-text);
   text-decoration: none;
-}
-
-:root[data-theme="dark"] .about-info-value a {
-  color: #1399ff; /* #971: 文字のコントラスト 4.5:1 のため */
 }
 
 .about-info-value a:hover {
@@ -1261,6 +1253,7 @@
 }
 
 /* Screen Share Guide - Chrome共有ダイアログの非表示ボタンを押すよう促すガイド */
+/* 明暗どちらのテーマでも暗い幕の上に出すので、色はテーマの変数にしない */
 .screen-share-guide {
   position: fixed;
   bottom: 70px; /* Chromeダイアログ(約60px高)の上に配置 */
@@ -1383,12 +1376,12 @@
 
 .export-progress-step[data-status="active"] .step-icon-loading {
   display: block;
-  color: #4fc3f7;
+  color: var(--accent-info);
 }
 
 .export-progress-step[data-status="done"] .step-icon-done {
   display: block;
-  color: #4caf50;
+  color: var(--accent-success);
 }
 
 .export-progress-step .step-content {
@@ -1467,7 +1460,7 @@
 }
 
 .template-drop-content {
-  background: var(--bg-secondary, #252526);
+  background: var(--bg-secondary);
   border: 1px solid var(--border-color, #3c3c3c);
   border-radius: 12px;
   padding: 32px 48px;
@@ -1894,7 +1887,7 @@
 }
 
 .screen-share-error-dialog .solutions-list li i {
-  color: #4caf50;
+  color: var(--accent-success);
   font-size: 12px;
   margin-top: 3px;
   flex-shrink: 0;
@@ -2035,11 +2028,7 @@
 }
 
 .screen-share-choice-dialog .choice-option-primary .choice-subtitle {
-  color: var(--accent-primary);
-}
-
-:root[data-theme="dark"] .screen-share-choice-dialog .choice-option-primary .choice-subtitle {
-  color: #1399ff; /* #971: 文字のコントラスト 4.5:1 のため */
+  color: var(--link-text);
 }
 
 .screen-share-choice-dialog .choice-option-secondary .choice-subtitle {
@@ -2101,7 +2090,7 @@
 }
 
 .screen-share-optout-confirm-dialog .optout-warnings li i.fa-check-circle {
-  color: #4caf50;
+  color: var(--accent-success);
 }
 
 /* ================================================

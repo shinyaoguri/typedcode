@@ -149,7 +149,7 @@
 }
 
 .modal-close-btn:hover {
-  background: var(--bg-hover);
+  background: var(--toolbar-hover-bg);
   color: var(--text-primary);
 }
 
@@ -206,7 +206,7 @@
 }
 
 .about-author a:hover {
-  color: var(--accent-primary);
+  color: var(--link-text);
 }
 
 .about-info-grid {
@@ -242,12 +242,8 @@
 }
 
 .about-info-value a {
-  color: #ff7a50; /* #1340: 文字のコントラスト 4.5:1 のため */
+  color: var(--link-text);
   text-decoration: none;
-}
-
-:root[data-theme="light"] .about-info-value a {
-  color: #b83a12; /* #1340: 文字のコントラスト 4.5:1 のため */
 }
 
 .about-info-value a:hover {

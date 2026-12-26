@@ -158,7 +158,7 @@
 }
 
 .vp-overall-percent {
-  color: var(--card-link-text);
+  color: var(--link-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -303,7 +303,7 @@
 }
 
 .vp-step[data-status="running"] .vp-step-label {
-  color: var(--card-link-text);
+  color: var(--link-text);
 }
 
 .vp-step-status {
@@ -315,7 +315,7 @@
 
 .vp-step[data-status="running"] .vp-step-status {
   background: rgba(var(--accent-rgb), 0.15);
-  color: var(--card-link-text);
+  color: var(--link-text);
 }
 
 .vp-step[data-status="success"] .vp-step-status {

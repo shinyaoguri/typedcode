@@ -53,10 +53,10 @@ export class CTerminal {
       fontFamily: 'Menlo, Monaco, "Courier New", monospace',
       disableStdin: true, // Disable input by default, enable when program is running
       theme: {
-        background: '#1e1e1e',
+        background: '#1f1f1f',
         foreground: '#d4d4d4',
         cursor: '#d4d4d4',
-        cursorAccent: '#1e1e1e',
+        cursorAccent: '#1f1f1f',
         selectionBackground: '#264f78',
         black: '#1e1e1e',
         red: '#f44747',

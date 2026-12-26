@@ -26,11 +26,6 @@ export interface VerifyTranslationKeys {
     reset: string;
   };
 
-  // 機能バッジ (ぱっと見で機能を判別)
-  feature: {
-    verify: string;
-  };
-
   // beta のビルドの印・注意書き・安定版へのリンク (#1103)
   beta: {
     badge: string;
@@ -302,6 +297,8 @@ export interface VerifyTranslationKeys {
 
   // Status bar
   statusBar: {
+    /** 左端の、アプリの名前 (#1432) */
+    app: string;
     ready: string;
     verifying: string;
     /** `${passed}/${total}` (検証完了後の集約。警告は passed に数える。#282) */

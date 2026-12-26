@@ -5,14 +5,14 @@
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px 4px; /* 上端の 3px は機能色のストリップ (body::before) が重なる */
+  padding: 5px 12px;
   border-bottom: 1px solid var(--border-color);
-  background: var(--bg-tertiary);
+  background: var(--titlebar-bg);
   color: var(--text-primary);
   font-size: 12px;
 }
 
-/* 色はどちらのテーマでも同じ (文字 11:1)。丸いピルの機能バッジと見分けられるように、角のある形と枠にする */
+/* 色はどちらのテーマでも同じ (文字 11:1) */
 .beta-notice-badge {
   flex: none;
   padding: 0 6px;

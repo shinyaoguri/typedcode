@@ -1,8 +1,10 @@
 /**
- * editor と /author が共有する、暗いテーマの Monaco の配色 (#971 / #1301)
+ * editor と /author が共有する、暗いテーマの Monaco の配色 (#971 / #1301 / #1432)
  *
- * 組み込みの `vs-dark` のコメントの色 (#608b4e) は地 (#1e1e1e) の上で 4.20:1 しかなく、WCAG 1.4.3 の 4.5:1 に届かない。
- * コメントの文字色だけを同じ色相で明るくし、ほかは `vs-dark` のまま引き継ぐ。明るいテーマは組み込みの `vs` を使う。
+ * 地・部品・入力欄の色は、画面の枠とそろうように VS Code の Dark Modern の値にする (docs/workbench-look.md)。行番号の色は、
+ * Dark Modern の値 (#6E7681) だと 4.5:1 に届かないので、組み込みの `vs-dark` のままにする。
+ * `vs-dark` のコメントの色 (#608b4e) は 4.20:1 しかなく、WCAG 1.4.3 の 4.5:1 に届かないので、同じ色相で明るくする。
+ * ほかは `vs-dark` のまま引き継ぐ。明るいテーマは組み込みの `vs` の地 (#FFFFFE) だけを白にする。
  */
 
 import type * as monaco from 'monaco-editor';
@@ -15,6 +17,14 @@ export function defineMonacoThemes(api: Pick<typeof monaco.editor, 'defineTheme'
     base: 'vs-dark',
     inherit: true,
     rules: [{ token: 'comment', foreground: '6a9955' }],
-    colors: {},
+    colors: {
+      'editor.background': '#1F1F1F',
+      'editor.foreground': '#CCCCCC',
+      'editorWidget.background': '#202020',
+      'input.background': '#313131',
+      'input.border': '#3C3C3C',
+      focusBorder: '#0078D4',
+    },
   });
+  api.defineTheme('vs', { base: 'vs', inherit: true, rules: [], colors: { 'editor.background': '#FFFFFF' } });
 }

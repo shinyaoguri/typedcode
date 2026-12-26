@@ -10,10 +10,6 @@ export const en: VerifyTranslationKeys = {
     reset: 'Reset',
   },
 
-  feature: {
-    verify: 'Verify',
-  },
-
   beta: {
     badge: 'BETA',
     message: 'Trial version. Use the stable version for official grading.',
@@ -277,6 +273,7 @@ export const en: VerifyTranslationKeys = {
   },
 
   statusBar: {
+    app: 'TypedCode Verify',
     ready: 'Ready',
     verifying: 'Verifying ${current}/${total}',
     summary: '${passed}/${total} proofs passed',

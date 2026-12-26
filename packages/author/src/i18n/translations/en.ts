@@ -6,10 +6,6 @@ export const en: TranslationKeys = {
     close: 'Close',
   },
 
-  feature: {
-    author: 'Author',
-  },
-
   beta: {
     badge: 'BETA',
     message: 'Trial version. Make the problems you hand out for classes and exams in the stable version.',
@@ -41,7 +37,7 @@ export const en: TranslationKeys = {
   author: {
     title: 'Create Exam Problem',
     copy: 'Copy',
-    statusbar: { noExamId: '(no exam ID)', problems: 'problems' },
+    statusbar: { app: 'TypedCode Author', noExamId: '(no exam ID)', problems: 'problems' },
     views: { edit: 'Edit', preview: 'Preview', form: 'Form', text: 'Text', studentPreview: 'Student preview' },
     exam: {
       examId: 'Exam ID (examId)',

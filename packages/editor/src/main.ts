@@ -13,8 +13,7 @@ const mode = editorLocation.mode;
 setStorageNamespace(editorLocation.namespace);
 const examMode = mode === 'exam';
 
-// 機能別アクセント (要望): 作成アプリは data-feature=editor、色はモードで切替 (data-mode)。
-document.documentElement.setAttribute('data-feature', 'editor');
+// モードの色 (要望): <html> の data-mode で切り替える (app-ui の _colors.css)。
 document.documentElement.setAttribute('data-mode', mode);
 // 状態契約 (packages/editor/AGENTS.md「状態契約」): アプリの段階。boot / initializeApp が進める。
 setAppState('initializing');

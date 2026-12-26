@@ -3,16 +3,18 @@
   display: flex;
   align-items: center;
   height: 35px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
+  background: var(--tab-bg);
+  box-shadow: inset 0 -1px var(--border-color);
   flex-shrink: 0;
 }
 
-/* Editor Tabs (VSCode-style) */
+/* Editor Tabs (VSCode-style)。下端の線は選択中のタブの所だけ切れる。タブの地が線を覆うので、
+   帯・一覧・タブがそれぞれ内側の影で引く。 */
 .editor-tabs {
   display: flex;
   height: 35px;
-  background: var(--bg-secondary);
+  background: var(--tab-bg);
+  box-shadow: inset 0 -1px var(--border-color);
   overflow-x: auto;
   overflow-y: hidden;
   flex: 1;
@@ -23,15 +25,15 @@
 }
 
 .editor-tabs::-webkit-scrollbar-thumb {
-  background: var(--bg-hover);
+  background: var(--bg-active);
 }
 
 /* Add Tab Button (Chrome-style: follows tabs, sticks to right when scrolling) */
 .add-tab-btn {
   width: 28px;
-  height: 35px;
+  height: 33px; /* 帯の下端の線を覆わない */
   margin: 0 4px;
-  background: var(--bg-secondary);
+  background: var(--tab-bg);
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
@@ -59,12 +61,13 @@
   align-items: center;
   height: 35px;
   padding: 0 6px 0 10px;
-  background: var(--bg-tertiary);
+  background: var(--tab-bg);
   border-right: 1px solid var(--border-color);
+  box-shadow: inset 0 -1px var(--border-color);
   cursor: pointer;
   font-size: 13px;
-  /* opacity で薄めると文字も地に溶けて 4.5:1 に届かない (#737)。非アクティブは地 (--bg-tertiary) と文字色で示す */
-  color: var(--text-secondary);
+  /* opacity で薄めると文字も地に溶けて 4.5:1 に届かない (#737)。非アクティブは地 (--tab-bg) と文字色で示す */
+  color: var(--tab-fg);
   user-select: none;
   position: relative;
   min-width: 120px;
@@ -72,14 +75,13 @@
 }
 
 .editor-tab:hover {
-  background: var(--bg-secondary);
+  background: var(--tab-bg-active);
 }
 
 .editor-tab.active {
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  border-bottom: 1px solid var(--bg-primary);
-  margin-bottom: -1px;
+  background: var(--tab-bg-active);
+  color: var(--tab-fg-active);
+  box-shadow: none;
 }
 
 .editor-tab.active::before {
@@ -88,8 +90,8 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 2px;
-  background: var(--statusbar-bg);
+  height: 1px;
+  background: var(--tab-active-indicator);
 }
 
 .editor-tab .tab-icon {
@@ -160,7 +162,7 @@
 }
 
 .tab-close-btn:hover {
-  background: var(--bg-hover);
+  background: var(--toolbar-hover-bg);
   color: var(--text-primary);
 }
 

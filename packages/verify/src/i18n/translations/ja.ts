@@ -10,10 +10,6 @@ export const ja: VerifyTranslationKeys = {
     reset: 'リセット',
   },
 
-  feature: {
-    verify: '検証',
-  },
-
   beta: {
     badge: 'BETA',
     message: '試用版です。正式な採点には、安定版を使ってください。',
@@ -274,6 +270,7 @@ export const ja: VerifyTranslationKeys = {
   },
 
   statusBar: {
+    app: 'TypedCode 検証',
     ready: 'Ready',
     verifying: '検証中 ${current}/${total}',
     summary: '${passed}/${total} 件 OK',

@@ -1,4 +1,5 @@
-/* CSS Variables for theming - VSCode style */
+/* 画面の色の正本 (editor・/author・検証 Web)。値は VS Code の標準テーマ (Dark Modern / Light Modern)。
+   出典と、標準テーマから変えた値は docs/workbench-look.md (#1432) */
 
 /* Theme-independent variables */
 :root {
@@ -15,11 +16,14 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
 
-  /* 機能別アクセント — ぱっと見で機能/モードを判別する (要望)。
-     既定 = 作成(editor/casual) の青。editor のモードは data-mode が、
-     verify/author は data-feature が <html> 上で上書きする。 */
-  --feature-accent: #0078d4; /* 作成 (casual) = 青 */
-  /* 明るい機能色 (class / assignment / verify) では白が 4.5:1 に届かないので、同じ色相の濃い文字にする (#737) */
+  /* 検証 Web と /author の本文の書体 */
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+
+  /* モードの色 — ぱっと見でモードを判別する。使うのは editor だけ (検証 Web と /author はアプリの色を持たない。#1432)。
+     既定 = casual の青で、<html> の data-mode が上書きする */
+  --feature-accent: #0078d4; /* 練習 (casual) = 青 */
+  /* 明るい色 (class / assignment) では白が 4.5:1 に届かないので、同じ色相の濃い文字にする (#737) */
   --feature-accent-fg: #ffffff;
 
   /* ステータスバーの実行環境の表示 (.runtime-state-indicator) の文字。自前の地 (帯に重ねた白 10%・緑 30%) の上で
@@ -46,55 +50,77 @@
   --runtime-loading-fg: #fffcf2;
   --runtime-ready-fg: #90e490;
 } /* 試験 = 赤 */
-:root[data-feature="verify"] {
-  --feature-accent: #2ea043;
-  --feature-accent-fg: #0c2911;
-} /* 検証 = 緑 */
-:root[data-feature="author"] {
-  --feature-accent: #8957e5;
-} /* 出題 = 紫 */
 
 :root[data-theme="dark"] {
   /* Base colors */
-  --bg-primary: #1e1e1e;
-  --bg-secondary: #252526;
-  --bg-tertiary: #2d2d2d;
-  --bg-hover: #3c3c3c;
-  --bg-active: #4a4a4a;
-  --bg-input: #3c3c3c;
-  --border-color: #3e3e3e;
-  --border-input: #555555;
+  --bg-primary: #1f1f1f; /* エディタの地 */
+  --bg-secondary: #181818; /* サイドバー・パネル・タブの列の地 */
+  --bg-tertiary: #2b2b2b;
+  --bg-hover: #2a2d2e;
+  --bg-active: #37373d;
+  --bg-input: #313131;
+  --border-color: #2b2b2b;
+  --border-input: #3c3c3c;
+  --focus-border: #0078d4;
   --text-primary: #cccccc;
   --text-secondary: #9d9d9d;
-  --text-tertiary: #6e6e6e;
-  --text-quaternary: #505050;
+  --text-tertiary: #868686;
+  --text-quaternary: #616161;
+  --link-text: #4daafc;
 
   /* Accent colors */
   --accent-primary: #0078d4;
-  --accent-secondary: #005a9e;
+  --accent-secondary: #026ec1; /* 主のボタンの hover */
   --accent-tertiary: #004578;
-  --accent-info: #3794ff;
-  --accent-success: #0e7d0e;
-  --accent-success-hover: #0c6b0c;
-  --accent-warning: #8a7a1e;
-  --accent-danger: #f14c4c;
+  --accent-info: #4daafc;
+  --accent-success: #73c991;
+  --accent-success-hover: #5fb57d;
+  --accent-warning: #cca700;
+  --accent-danger: #f85149;
   --accent-danger-hover: #d13b3b;
 
+  /* 副のボタンと、アイコンだけのボタンの hover */
+  --button-secondary-bg: #313131;
+  --button-secondary-hover-bg: #3c3c3c;
+  --button-border: #3c3c3c;
+  --toolbar-hover-bg: rgba(90, 93, 94, 0.31);
+
+  --badge-bg: #616161;
+  --badge-fg: #f8f8f8;
+
   /* Title Bar */
-  --titlebar-bg: #323233;
+  --titlebar-bg: #181818;
   --titlebar-text: #cccccc;
 
   /* Activity Bar */
-  --activitybar-bg: #333333;
-  --activitybar-icon: #858585;
-  --activitybar-icon-hover: #ffffff;
-  --activitybar-icon-active: #ffffff;
-  --activitybar-indicator: #ffffff;
+  --activitybar-bg: #181818;
+  --activitybar-icon: #868686;
+  --activitybar-icon-hover: #d7d7d7;
+  --activitybar-icon-active: #d7d7d7;
+  --activitybar-indicator: #0078d4;
+
+  /* Side Bar / Panel */
+  --sidebar-bg: #181818;
+  --panel-bg: #181818;
+
+  /* 一覧の選ばれた行 (hover は --bg-hover) */
+  --list-active-bg: #04395e;
+  --list-active-fg: #ffffff;
+
+  /* Tabs */
+  --tab-bg: #181818;
+  --tab-bg-active: #1f1f1f;
+  --tab-fg: #9d9d9d;
+  --tab-fg-active: #ffffff;
+  --tab-active-indicator: #0078d4;
 
   /* Status Bar */
-  --statusbar-bg: #007acc;
-  --statusbar-text: #ffffff;
-  --statusbar-hover-bg: rgba(255, 255, 255, 0.12);
+  --statusbar-bg: #181818;
+  --statusbar-text: #cccccc;
+  --statusbar-border: #2b2b2b;
+  --statusbar-hover-bg: rgba(241, 241, 241, 0.2);
+  --statusbar-remote-bg: #0078d4;
+  --statusbar-remote-fg: #ffffff;
 
   /* Shadows */
   --shadow: rgba(0, 0, 0, 0.5);
@@ -106,45 +132,74 @@
 
 :root[data-theme="light"] {
   /* Base colors */
-  --bg-primary: #ffffff;
-  --bg-secondary: #f3f3f3;
-  --bg-tertiary: #e8e8e8;
-  --bg-hover: #e0e0e0;
-  --bg-active: #d0d0d0;
+  --bg-primary: #ffffff; /* エディタの地 */
+  --bg-secondary: #f8f8f8; /* サイドバー・パネル・タブの列の地 */
+  --bg-tertiary: #f3f3f3;
+  --bg-hover: #f2f2f2;
+  --bg-active: #e8e8e8;
   --bg-input: #ffffff;
-  --border-color: #d4d4d4;
-  --border-input: #c0c0c0;
-  --text-primary: #333333;
+  --border-color: #e5e5e5;
+  --border-input: #cecece;
+  --focus-border: #005fb8;
+  --text-primary: #3b3b3b;
   --text-secondary: #616161;
-  --text-tertiary: #888888;
+  --text-tertiary: #767676;
   --text-quaternary: #aaaaaa;
+  --link-text: #005fb8;
 
   /* Accent colors */
-  --accent-primary: #0066cc;
-  --accent-secondary: #0052a3;
+  --accent-primary: #005fb8;
+  --accent-secondary: #0258a8; /* 主のボタンの hover */
   --accent-tertiary: #003d7a;
-  --accent-info: #1a85ff;
-  --accent-success: #0a6e0a;
-  --accent-success-hover: #085e08;
-  --accent-warning: #8a7a1e;
-  --accent-danger: #d13b3b;
+  --accent-info: #005fb8;
+  --accent-success: #2e7d32;
+  --accent-success-hover: #256628;
+  --accent-warning: #bf8803;
+  --accent-danger: #d32f2f;
   --accent-danger-hover: #b02020;
 
+  /* 副のボタンと、アイコンだけのボタンの hover */
+  --button-secondary-bg: #e5e5e5;
+  --button-secondary-hover-bg: #cccccc;
+  --button-border: #cecece;
+  --toolbar-hover-bg: rgba(184, 184, 184, 0.31);
+
+  --badge-bg: #cccccc;
+  --badge-fg: #3b3b3b;
+
   /* Title Bar */
-  --titlebar-bg: #dddddd;
-  --titlebar-text: #333333;
+  --titlebar-bg: #f8f8f8;
+  --titlebar-text: #1e1e1e;
 
   /* Activity Bar */
-  --activitybar-bg: #2c2c2c;
-  --activitybar-icon: #858585;
-  --activitybar-icon-hover: #ffffff;
-  --activitybar-icon-active: #ffffff;
-  --activitybar-indicator: #ffffff;
+  --activitybar-bg: #f8f8f8;
+  --activitybar-icon: #616161;
+  --activitybar-icon-hover: #1f1f1f;
+  --activitybar-icon-active: #1f1f1f;
+  --activitybar-indicator: #005fb8;
+
+  /* Side Bar / Panel */
+  --sidebar-bg: #f8f8f8;
+  --panel-bg: #f8f8f8;
+
+  /* 一覧の選ばれた行 (hover は --bg-hover) */
+  --list-active-bg: #e8e8e8;
+  --list-active-fg: #000000;
+
+  /* Tabs */
+  --tab-bg: #f8f8f8;
+  --tab-bg-active: #ffffff;
+  --tab-fg: #616161;
+  --tab-fg-active: #3b3b3b;
+  --tab-active-indicator: #005fb8;
 
   /* Status Bar */
-  --statusbar-bg: #007acc;
-  --statusbar-text: #ffffff;
-  --statusbar-hover-bg: rgba(255, 255, 255, 0.12);
+  --statusbar-bg: #f8f8f8;
+  --statusbar-text: #3b3b3b;
+  --statusbar-border: #e5e5e5;
+  --statusbar-hover-bg: rgba(31, 31, 31, 0.07);
+  --statusbar-remote-bg: #005fb8;
+  --statusbar-remote-fg: #ffffff;
 
   /* Shadows */
   --shadow: rgba(0, 0, 0, 0.15);
@@ -152,4 +207,10 @@
   --shadow-sm: 0 2px 8px var(--shadow);
   --shadow-md: 0 4px 12px var(--shadow);
   --shadow-lg: 0 8px 32px var(--shadow);
+}
+
+/* チェックボックス・選択欄などの標準の部品も暗くする。:root に付けると、埋め込んだページ (Turnstile・p5.js) の
+   透明な地が白く塗られるので、部品だけに付ける */
+:root[data-theme="dark"] :is(input, select, textarea) {
+  color-scheme: dark;
 }

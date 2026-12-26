@@ -11,7 +11,7 @@
   line-height: 1.4;
 }
 
-/* 丸いピルの機能 / モードのバッジと見分けられるように、角のある形と枠にする。色はどちらのテーマでも同じ (文字 11:1) */
+/* editor の丸いピルのモードのバッジと見分けられるように、角のある形と枠にする。色はどちらのテーマでも同じ (文字 11:1) */
 .beta-notice-badge {
   flex: none;
   padding: 0 6px;
@@ -39,7 +39,7 @@
 /* 注意書きが折り返しても titlebar からはみ出さないように、高さを中身に合わせる */
 .titlebar:has(> .beta-notice) {
   height: auto;
-  min-height: 30px;
+  min-height: 35px;
 }
 
 /* 時計は画面の中央に重ねて置いてあり、注意書きとぶつかるので、並びに入れる */
@@ -55,7 +55,7 @@
     flex-wrap: wrap;
   }
   .titlebar:has(> .beta-notice) > .titlebar-left {
-    min-height: 29px;
+    min-height: 34px;
   }
   .titlebar > .beta-notice {
     flex-basis: 100%;

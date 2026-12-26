@@ -10,7 +10,7 @@
 :root[data-theme="light"] {
   --log-type-text: var(--accent-primary);
   --log-hash-text: #756719;
-  --log-keyinput-text: var(--accent-success);
+  --log-keyinput-text: #0a6e0a;
   --log-enter-text: #6d3dce;
   --log-delete-text: #ae2929;
   --log-mouseinput-text: #0059b3;

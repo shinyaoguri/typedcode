@@ -2,7 +2,7 @@
 
 editor・`/author`・検証 Web (verify) が共有する、画面まわりの内部ライブラリ (private。npm へは公開しない)。
 
-入口は `package.json` の `exports` で部品ごとに分かれていて、アプリは使う部品だけを取り込む。検証 Web が使うのは画面部品 (`./beta-notice`・`./dialog-a11y`・`./about-dialog`・`./tab-drag-reorder`) とアイコンの CSS だけで、Monaco と markdown の描画は取り込まない (e2e の `production-build.spec.ts` が dist で確かめる)。
+入口は `package.json` の `exports` で部品ごとに分かれていて、アプリは使う部品だけを取り込む。検証 Web が使うのは画面部品 (`./beta-notice`・`./dialog-a11y`・`./about-dialog`・`./tab-drag-reorder`) と、アイコン・色・ステータスバーの CSS だけで、Monaco と markdown の描画は取り込まない (e2e の `production-build.spec.ts` が dist で確かめる)。
 
 ## 構成
 
@@ -18,9 +18,10 @@ editor・`/author`・検証 Web (verify) が共有する、画面まわりの内
 | `src/tabDragReorder.ts` | `TabDragReorder` (タブのドラッグでの並べ替えとクリックの見分け。並び・選択・描き直しはアプリが関数で渡す。editor と検証 Web) |
 | `src/fileTree.ts` | `FileTree` (ファイルのツリー。role=tree・矢印キーでの移動・フォルダの開閉・描き直しでのフォーカスの保持。項目と選んだときの動作はアプリが渡す。見た目は `styles/components/_file-tree.css`。editor のエクスプローラー) |
 | `src/findWidget.ts` | `isInFindWidget` (要素が Monaco の検索・置換の窓の中にあるか)、`isInEditorOverlay` (要素が、コードに重なって出る部品の中にあるか) など |
+| `styles/variables/_colors.css` | 3 つのアプリの色の正本 (VS Code の標準テーマの値。決まりは [docs/workbench-look.md](docs/workbench-look.md)) |
 | `styles/icons/_font-awesome.css` | アイコン (Font Awesome Free)。editor・`/author`・検証 Web が CSS の先頭で読み、自分の配信物に含める (CDN からは読まない) |
 | `vite.ts` | `fontAwesomeLicense` (アイコンを取り込むアプリの Vite 設定が使う。CSS の圧縮で消えるライセンスのコメントを付け直す)、`thirdPartyLicenses` (配信物に入る外部のソフトウェアのライセンスの一覧 `third-party-licenses.txt` を出す。#1415) |
-| `styles/` のほか | editor と `/author` が共有する CSS 部品 (`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
+| `styles/` のほか | editor と `/author` が共有する CSS 部品 (`_statusbar` は検証 Web も使う。`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
 
 ## 使い方
 
