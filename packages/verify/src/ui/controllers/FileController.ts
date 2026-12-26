@@ -5,6 +5,7 @@ import type { FileProcessor, FileProcessResult, ParsedFileData } from '../../ser
 import type { VerifyTabManager } from '../../state/VerifyTabManager';
 import type { UIStateManager } from '../../state/UIStateManager';
 import type { VerificationQueue } from '../../state/VerificationQueue';
+import { uniqueFileName, uniqueName } from '../../state/uniqueName';
 import type { Sidebar } from '../Sidebar';
 import type { StatusBarUI } from '../StatusBarUI';
 import type { ProofFile, VerifyScreenshot, ContentMismatchInfo, VerifyTabState, SubmissionRef } from '../../types';
@@ -646,7 +647,7 @@ export class FileController {
   private createFolderForZip(zipFilename: string): string {
     const folderId = this.deps.generateId();
     // ZIPファイル名から拡張子を除去してフォルダ名とする
-    const folderName = this.deps.uiState.generateFolderName(zipFilename.replace(/\.zip$/i, ''));
+    const folderName = uniqueName(zipFilename.replace(/\.zip$/i, ''), this.deps.sidebar.getRootFolderNames());
 
     this.deps.sidebar.addFolder({
       id: folderId,
@@ -664,7 +665,7 @@ export class FileController {
    */
   private addPlaintextFile(fileData: ParsedFileData, folderId?: string): string {
     const id = this.deps.generateId();
-    const displayName = this.deps.uiState.generateDisplayName(fileData.filename, folderId);
+    const displayName = uniqueFileName(fileData.filename, this.deps.sidebar.getFileNamesIn(folderId));
     this.importInputs.set(id, { filename: fileData.filename, folderId });
 
     // Add to tab manager (plaintext file - no verification)
@@ -700,7 +701,7 @@ export class FileController {
    */
   private addImageFile(fileData: ParsedFileData, folderId?: string): string {
     const id = this.deps.generateId();
-    const displayName = this.deps.uiState.generateDisplayName(fileData.filename, folderId);
+    const displayName = uniqueFileName(fileData.filename, this.deps.sidebar.getFileNamesIn(folderId));
     this.importInputs.set(id, { filename: fileData.filename, folderId });
 
     // Add to tab manager (image file - no verification)
@@ -752,7 +753,7 @@ export class FileController {
 
     const id = this.deps.generateId();
     // 表示名を生成（重複がある場合は番号を付ける）
-    const displayName = this.deps.uiState.generateDisplayName(filename, folderId);
+    const displayName = uniqueFileName(filename, this.deps.sidebar.getFileNamesIn(folderId));
     this.importInputs.set(id, input);
 
     const reading = how.reading ?? readProof(filename, rawData);
