@@ -246,6 +246,7 @@ legacy 1.2.0:
 ## 関連ドキュメント
 
 - [docs/system-spec.md](docs/system-spec.md) — システム仕様書 (詳細)
+- [docs/c-class-guide.md](docs/c-class-guide.md) — C の授業の前の準備、一斉に使うときの見込み、限度、障害のときの行動 (教員向け)
 - [docs/c-native-environment.md](docs/c-native-environment.md) — C の授業を macOS の Apple clang で補う手順と、TypedCode との環境差の表
 - [AGENTS.md](AGENTS.md) — プロジェクト概要と、AI エージェントと人間に共通する規約の正本 (Claude Code は [CLAUDE.md](CLAUDE.md) から読み込む)
 
