@@ -8,15 +8,10 @@
  * 状態契約 (`data-*`) は `docs/state-contract.md`。
  */
 
-import {
-  escapeHtml,
-  type ClassAttachmentCheck,
-  type ClassAttachmentOutputsCheck,
-  type TypingAssistCheck,
-  type TypingAssistItem,
-} from '@typedcode/shared';
+import { escapeHtml, type ClassAttachmentCheck, type ClassAttachmentOutputsCheck } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ClassMaterialsView } from '../services/classMaterials.js';
+import { assistRows, needsAttention, resultRow as row } from './inputConditionsRows.js';
 
 type BadgeStatus = 'success' | 'warning' | 'pending';
 
@@ -98,8 +93,8 @@ function statusOf(view: ClassMaterialsView): [BadgeStatus, string] {
   }
   const { code, assist } = view.check;
   const status = CODE_STATUS[code];
-  if (status !== 'warning' && (assist?.code === 'assist-differs' || assist?.code === 'assist-declaration-missing')) {
-    return ['warning', t(`classMaterials.assistCodes.${assist.code}`)];
+  if (status !== 'warning' && assist && needsAttention(assist)) {
+    return ['warning', t(`inputConditions.assistCodes.${assist.code}`)];
   }
   return [status, t(`classMaterials.codes.${code}`)];
 }
@@ -123,7 +118,7 @@ function comparison(check: ClassAttachmentCheck): string {
           .join('')
       : '',
     outputs ? outputsSection(outputs) : '',
-    assist ? assistSection(assist) : '',
+    assist ? assistRows(assist, 'class-materials-assist') : '',
     note(t('classMaterials.advisory')),
   ].join('');
 }
@@ -141,33 +136,12 @@ function outputsSection({ status, files, source }: ClassAttachmentOutputsCheck):
     </div>`;
 }
 
-/** 補助の指定と記録の照合 (#1315)。食い違いは事実だけを書く */
-function assistSection({ code, turnedOff, differences }: TypingAssistCheck): string {
-  const itemNames = (items: readonly TypingAssistItem[]): string =>
-    items.map((item) => t(`operations.assistItems.${item}`)).join(' / ');
-  const shown = differences.slice(0, MAX_NAMES).map(({ eventIndex, items }) => `#${eventIndex} (${itemNames(items)})`);
-  const rest = differences.length - shown.length;
-  if (rest > 0) shown.push(t('classMaterials.more', { count: rest.toLocaleString() }));
-  return `
-    <div id="class-materials-assist" data-code="${code}" data-turned-off="${turnedOff.join(' ')}" data-differences="${differences.length}">
-      ${row(t('operations.typingAssist'), t(`classMaterials.assistCodes.${code}`))}
-      ${turnedOff.length > 0 ? row(t('classMaterials.assistTurnedOff'), itemNames(turnedOff)) : ''}
-      ${shown.length > 0 ? row(t('classMaterials.assistDifferences'), shown.join(', ')) : ''}
-    </div>`;
-}
-
 function names(all: readonly string[]): string {
   const items = all.slice(0, MAX_NAMES).map((name) => `<li><code>${escapeHtml(name)}</code></li>`);
   const rest = all.length - items.length;
   if (rest > 0) items.push(`<li>${escapeHtml(t('classMaterials.more', { count: rest.toLocaleString() }))}</li>`);
   return `<ul>${items.join('')}</ul>`;
 }
-
-const row = (label: string, value: string): string => `
-    <div class="result-row">
-      <span class="result-row-label">${escapeHtml(label)}</span>
-      <span class="result-row-value">${escapeHtml(value)}</span>
-    </div>`;
 
 const note = (text: string): string => `<p class="class-materials-note">${escapeHtml(text)}</p>`;
 

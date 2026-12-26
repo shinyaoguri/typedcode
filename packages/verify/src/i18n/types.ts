@@ -4,6 +4,7 @@ import type {
   RecordedAssistState,
   RecordedEnvironmentProbe,
   RecordedSearch,
+  ExternalInputCode,
   TypingAssistCode,
   TypingAssistItem,
 } from '@typedcode/shared';
@@ -510,6 +511,19 @@ export interface VerifyTranslationKeys {
     };
   };
 
+  // 入力条件の照合 (#1324・#1315)。値の名前は shared の照合の結果のコードそのもの
+  inputConditions: {
+    title: string;
+    notVerified: string;
+    externalInput: string;
+    externalCodes: Record<ExternalInputCode, string>;
+    externalPositions: string;
+    unconfirmedPastes: string;
+    more: string;
+    assistCodes: Record<TypingAssistCode, string>;
+    assistTurnedOff: string;
+    assistDifferences: string;
+  };
   // 授業の教材の照合 (ADR-0715 / #1258)。値の名前は shared の `ClassAttachmentCheck` のコードそのもの
   classMaterials: {
     title: string;
@@ -556,9 +570,6 @@ export interface VerifyTranslationKeys {
     more: string;
     omitted: string;
     otherSource: string;
-    assistCodes: Record<TypingAssistCode, string>;
-    assistTurnedOff: string;
-    assistDifferences: string;
     advisory: string;
   };
 

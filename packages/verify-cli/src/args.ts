@@ -30,6 +30,7 @@ export const BOOLEAN_FLAGS = new Set([
   '--require-screenshots',
   '--require-screen-share',
   '--require-seb',
+  '--require-input-conditions',
   '--allow-staging-keys',
   '--allow-beta-keys',
   '--no-default-analyzers',

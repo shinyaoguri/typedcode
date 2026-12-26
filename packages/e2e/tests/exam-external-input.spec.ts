@@ -7,7 +7,7 @@ import { EXAM_STRICT_FLAGS } from './helpers/examFixture.js';
 import { centerOf, DROP_TARGET, externalTextDrag } from './helpers/externalTextDrag.js';
 import { FindWidget } from './helpers/findWidget.js';
 import { dropFileOnWorkbench } from './helpers/scenario.js';
-import { sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
+import { loseSavedExamPackage, sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -299,11 +299,7 @@ test('保存した問題パッケージを読めずに再開しても、編集�
   const { app, exam, editor } = await startExam(page, 'deny');
   await app.typeCode('int a;');
   await app.waitForSynced();
-  await page.evaluate((examId) => {
-    const keys = Object.keys(localStorage).filter((key) => key.includes('exam-packages') && key.includes(examId));
-    if (keys.length !== 1) throw new Error(`unexpected package keys: ${Object.keys(localStorage).join(', ')}`);
-    localStorage.setItem(keys[0]!, '{broken');
-  }, EXAM_ID);
+  await loseSavedExamPackage(page, EXAM_ID);
 
   await reloadExam(app);
   await expect(page.locator('html')).toHaveAttribute('data-external-text', 'unknown');

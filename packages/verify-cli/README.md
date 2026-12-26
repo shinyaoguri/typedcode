@@ -79,6 +79,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--require-screenshots` | その proof のチェーンが記録した撮影の画像が ZIP にそろわない・ハッシュが合わない・撮影が 0 件・JSON 単体 (検査できない) の proof を exit 1 にする (#722。[監視証拠の要件](#監視証拠の要件---require-screenshots----require-screen-share)) |
 | `--require-screen-share` | その proof のチェーンに画面共有の開始が 1 件も無い (拒否・未選択・共有なしを選択) proof を exit 1 にする (#722)。共有の空白は報告だけ |
 | `--require-seb` | SEB (Safe Exam Browser) の記録が、`--exam-package` の Config Key に合わない proof を exit 1 にする (#1053)。記録が無い・照合できない proof も受理しない ([SEB の要件](#seb-の要件---require-seb)) |
+| `--require-input-conditions` | 記録が、`--exam-package` の指定した入力の条件 (外からの貼り付けと入力の補助) に合わない proof を exit 1 にする (#1324)。照合できない proof も受理しない ([入力条件の要件](#入力条件の要件---require-input-conditions)) |
 | `--allow-staging-keys` | staging の鍵で署名された token / 署名 cp も時刻証拠に数える (#321)。staging で作った proof を確かめるときだけ使う ([staging の鍵](#staging-の鍵---allow-staging-keys)) |
 | `--allow-beta-keys` | beta の鍵で署名された token / 署名 cp も時刻証拠に数える (#845)。beta 版 (https://beta.typedcode.dev) で作った proof を確かめるときだけ使う ([beta の鍵](#beta-の鍵---allow-beta-keys)) |
 | `--analyzer <module>` | 外部 Analyzer モジュールを読み込む (反復可、ADR-0023) |
@@ -330,6 +331,36 @@ typedcode-verify submission.zip --exam-package exam.tcexam --require-seb
 - SEB の記録を残す機能 (エディタとサーバ) はまだありません (#1052・#1054)。いまの提出物に付けると、どれも受理されません
 - Web の検証画面は、同じ code の結果を試験束縛のカードに表示するだけで、受理の判定はしません
 
+### 入力条件の要件 (`--require-input-conditions`)
+
+問題パッケージ (`--exam-package`) が指定した入力の条件に、証明の記録が合うことを、受理の条件にする opt-in の要件です (#1324 / ADR-1017)。条件は、外からの貼り付けとドロップの許可・禁止と、補完・括弧の自動閉じ・自動インデントを使えるかどうかです。
+
+```bash
+# 参考: 照合の結果を見る (結論も exit code も変わらない)
+typedcode-verify submission.zip --exam-package exam.tcexam
+
+# 要件: 条件に合うと確かめられない proof を exit 1 にする
+typedcode-verify submission.zip --exam-package exam.tcexam --require-input-conditions
+```
+
+`--exam-package` を渡すと、要件を立てなくても `--- Input conditions (advisory) ---` 節と `--result-json` の `inputConditions` に結果が出ます。要件を立てると、次の code が `--- Acceptance policy ---` に `FAIL <code>` で並び、exit 1 になります。`Metadata` / `Hash Chain` / `Integrity` は落ちません。
+
+| 違反の code | 意味 |
+|---|---|
+| `external-input-recorded` | 禁止した試験で、外からの貼り付けかドロップの記録がある |
+| `assist-differs` | 切る指定の補助が、使える状態だったという記録がある |
+| `assist-declaration-missing` | 切る指定の補助の状態を、記録から確かめられない |
+| `input-unsupported-spec` | 照合できない: proof の仕様が照合に要る記録を持たない (`typing-proof@2` でない) |
+| `input-package-not-provided` | 照合できない: `--exam-package` を渡していない |
+| `input-binding-not-verified` | 照合できない: proof が問題パッケージに束縛されていない |
+
+- 出題者が指定していない条件と、許可した条件は、違反になりません。`--require-seb` とはここが違います
+- 音声入力や単語予測による入力は、外からの貼り付けに数えません。編集画面の中でコピーしたという記録があるのに、元のコピーがその証明に無い貼り付け (別の問題のタブからコピーしたときなど) も違反にせず、件数だけを別に出します
+- 別の問題パッケージを渡したときは、試験束縛の失敗で exit 1 になります。受理ポリシーは評価しないので `policyViolations` は空です。理由 (`input-binding-not-verified`) は、要件を立てたときに `inputConditions.code` に残ります
+- **違反は不正の認定ではありません。** 問題パッケージの保存に失敗したまま再開すると、条件が外れた状態で試験が続きます (受験者の画面には、確かめられないと出続けます)。採点者が受験者と確かめてください
+- **合っていても、条件が守られた証明にはなりません。** 補助の状態は編集画面の自己申告で、改造した編集画面には条件が効きません
+- Web の検証画面は、同じ結果を試験束縛のカードに表示するだけで、受理の判定はしません
+
 ## 終了コード
 
 | Code | 説明 |
@@ -436,7 +467,7 @@ graded/
 - **PoSW がありません**: 仕様に PoSW が無いので、`--mode fast` にしても省く検査が無く、`Integrity` は `PROVEN` になりえます (「PoSW を再計算していない」の注意も出ません)
 - **最初の署名より前も時刻の幅を見ます**: 長い履歴を作り置いて最後だけに署名した proof は、`Density:` が疎 (sparse) になり、Timeline は `PARTIAL` に下がります。開始から 50 秒を超えて署名を取れなかった正直な proof でも同じになります (整合性と exit code は変わりません。`--require-anchor-density` を付けたときは不受理になります)
 
-編集の原因・検索と置換などの記録の表示は[操作の記録](#操作の記録)、SEB の記録の照合は [SEB の要件](#seb-の要件---require-seb)を見てください。
+編集の原因・検索と置換などの記録の表示は[操作の記録](#操作の記録)、SEB の記録の照合は [SEB の要件](#seb-の要件---require-seb)、試験の入力条件との照合は[入力条件の要件](#入力条件の要件---require-input-conditions)を見てください。
 
 ### 対応する版
 

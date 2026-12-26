@@ -801,7 +801,7 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
 - **`assist`** (#1323): `false` の項目を切る。`completion` は候補・引数のヒント・インライン補完 (Ctrl+Space とコマンドパレットから呼び出しても出さない)、`brackets` は括弧・引用符・コメントの自動閉じと選択範囲の囲み、`indent` は改行したときの字下げ。受験者は戻せない。`null` と `true` の項目は今までと同じに働く。実際の状態は `environmentProbe` の `editorAssist` に残る
 - **見せ方**: 指定した条件を、監督コードを入れる前の画面と、試験中の問題パネルに 1 行ずつ出す。指定が無ければ何も出さない
 - **確かめられない** (再開したが、保存したファイルを読めない・`packageHash` が合わない): 指定が無いときと同じに続け、確かめられないことを画面に出し続ける。編集・保存・提出は止めない
-- 改造した editor には効かない。採点側の照合は #1324
+- 改造した editor には効かない。採点側の照合は §6.4
 
 #### チェーンの中の記録と外の証拠の突き合わせ (#1141)
 
@@ -1336,7 +1336,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 - `valid = integrityValid && violations.length === 0`。`errorMessage` は整合性の理由を優先し、整合性が通っていれば最初の違反の文言 (並びは `anchor-density-sparse` → `root-anchor-missing` → `signed-checkpoints-missing` → `terminal-anchor-missing`)
 - verify (Web) はポリシーを適用しない (署名 cp の有無・最終署名・未署名の末尾を表示するだけ)。CLI の違反は同じ shared の `coverage` から来る (`webCliParity.test.ts` が固定)
 - 提出期間 (time-box) と LMS の受領時刻は入れない (ADR-0013 の advisory のまま)
-- **検証器の外で合流する要件**: 監視証拠の `--require-screenshots` / `--require-screen-share` (ADR-0061) と、SEB の `--require-seb` (#1053。§6.4) は、`AcceptancePolicy` に入れず、verify-cli が上の結果の `policy.violations` に足す。SDK (`@typedcode/verifier`) の `policy` では指定できない。評価しない条件 (整合性が落ちたとき) は同じ
+- **検証器の外で合流する要件**: 監視証拠の `--require-screenshots` / `--require-screen-share` (ADR-0061) と、SEB の `--require-seb` (#1053。§6.4)・入力条件の `--require-input-conditions` (#1324。§6.4) は、`AcceptancePolicy` に入れず、verify-cli が上の結果の `policy.violations` に足す。SDK (`@typedcode/verifier`) の `policy` では指定できない。評価しない条件 (整合性が落ちたとき) は同じ
 
 ### 6.4. 試験束縛検証 (grader, ADR-0006)
 
@@ -1407,6 +1407,38 @@ configKeyHash == lowercase_hex(SHA-256(UTF-8(url から #fragment を除いた�
 - **verify (Web)** は、照合したときだけ試験束縛のカードに結果を 1 行出す。受理の判定は持たず、`valid`・タブの状態・信頼の表示にも効かない。対象外のときは何も出さない
 - **結果に入れるのは code とイベントの番号だけ**。記録の `url` とハッシュは受験者が書ける値なので返さない
 - **`seb-match` は、SEB で受けたことの証明ではない**。Config Key は .seb ファイルから計算できるので、.seb を持つ人は SEB の外でも合うハッシュを作れる (§2 の 10 行目)。反対に `seb-config-key-mismatch`・`seb-not-recorded`・`seb-opened-outside` も、不正の認定ではない (前の SEB を終えずに別の .seb を開いた、サーバに届かなかった、でも起きる)
+
+**入力条件の照合** (#1324、[ADR-1017](adr/1017-signed-exam-input-conditions.md) 決定 5): 問題パッケージの `input` (§4.12 の「editor の入力条件」) と、`typing-proof@2` の proof の記録を照合する。shared の純関数 `summarizeInputConditions` (`inputConditions.ts`) 1 か所で、verify-cli と verify (Web) が同じものを使う。材料は、整合性を通った proof のイベントと、束縛の検査をすべて通ったパッケージの値 (`detail.examBinding.input`) だけ。
+
+照合できないときは、理由の code だけを返す。上から順に見る。
+
+| code | 条件 |
+|---|---|
+| `input-unsupported-spec` | proof の仕様が、照合に要る記録を持たない (`typing-proof@2` でない) |
+| `input-package-not-provided` | 問題パッケージを渡されていない |
+| `input-binding-not-verified` | 渡されたパッケージへの束縛を確かめられていない |
+
+照合したら、貼り付けとドロップ・入力の補助のそれぞれに 1 つずつ code を返す。
+
+| 対象 | code | 条件 | 要件を立てたとき |
+|---|---|---|---|
+| 貼り付けとドロップ | `external-input-not-specified` | `externalText` が null (`input` が null のときも) | 受理 |
+| | `external-input-allowed` | `"allow"` | 受理 |
+| | `external-input-recorded` | `"deny"` で、外部入力の記録がある | 違反 |
+| | `external-input-none` | `"deny"` で、外部入力の記録が無い | 受理 |
+| 入力の補助 | `assist-not-specified` | `assist` が null (`input` が null のときも) | 受理 |
+| | `assist-allowed` | 3 項目とも `true` | 受理 |
+| | `assist-differs` | `false` の項目が、有効と読める宣言が 1 つでもある | 違反 |
+| | `assist-declaration-missing` | 上に当たらず、宣言が無いか、`false` の項目の値を読めない宣言がある | 違反 |
+| | `assist-as-specified` | `false` の項目が、すべての宣言で切れている | 受理 |
+
+- **外部入力に数えるもの**: `externalInput`、内部の貼り付けの記録と結び付かない `edit.kind` の `paste`・`drop`、`replacementSource` が `pasted`・`mixed` の置換。同じ操作が 2 件に残るときは 1 件に数える。`insertReplacementText` というだけの編集 (音声入力・単語予測) は数えない
+- **元のコピーを確かめられない内部の貼り付け**は外部入力に数えず、`unconfirmedInternalPastes` に別に載せる。別のタブからコピーすると、正直な記録でもこの形になる
+- **補助の宣言**は、すべての `environmentProbe` の `editorAssist` を見る (開始・再開・復帰)。editor の自己申告で、入力の速さや形からは推測しない
+- **整合性が通らなかった proof と、検査していない proof では照合しない** (結果そのものが無い)
+- **受理要件 `requireInputConditions`** (verify-cli の `--require-input-conditions`): 既定は off で、結論も終了コードも変わらない (照合の結果は参考として出す)。付けたら、表の「違反」と、照合できない 3 つの code がそのまま違反 code になる。`valid` だけを落とし、`integrityValid` は落とさない (ADR-0043)。SEB の要件と違い、「指定なし」は違反にしない (破る条件が無い)。パッケージを渡して束縛に落ちた proof の扱いは SEB の要件と同じ
+- **verify (Web)** は試験束縛のカードに結果を出すだけで、受理の判定は持たない。渡されたパッケージへの束縛を確かめられないときは「照合していない」と出し、ほかの照合できない理由では何も出さない
+- **違反は不正の認定ではない**。保存したパッケージを読めずに再開したときや、補助を切れなかったときは、正直な受験者の記録でも違反になる
 
 ### 6.5. 仕様別の検証と共通の結果 (#809, ADR-0053)
 
@@ -1495,6 +1527,7 @@ typing-proof@2 の検証器 (#914・#1141) は、構造を確かめた proof を
 | `checkpointReceipts` | `count` (受領の記録の数)・`lowerBounds` (数えた受領。`{eventIndex, checkpointIndex, serverTimestamp}`)・`missingCheckpointEventIndexes` (指す署名 cp が無いもの)・`untrustedEnvironmentEventIndexes`。食い違いが見つかったときと、署名 cp の検査が落ちたときは null |
 | `sebAttestations` | `count`・`verifiedEventIndexes` (検証を通って数えたもの)・`untrustedEnvironmentEventIndexes`。検証に落ちたものがあれば null |
 | `examBinding.seb` | 束縛した問題パッケージの SEB の指定 (`null` か `{configKeys}`。#1053)。**束縛の検査をすべて通ったときだけ付く** (落ちたパッケージの値を使わせないため)。照合は §6.4 |
+| `examBinding.input` | 束縛した問題パッケージの入力条件 (`null` か `{externalText, assist}`。#1324)。付く条件は `examBinding.seb` と同じ。照合は §6.4 |
 
 隠れた入力を持たない: 入口は時計 (`Date.now()`・`performance.now()`) もネットワーク (`fetch`) も使わず、`trust` (鍵の一覧と、信頼する環境の範囲 `checkpointKeyEnvironments`) と `evaluationTime` は必須 (欠ければ既定の registry や既定の範囲に落とさず throw)。同じ入力・信頼・方針・評価時刻なら同じ結果を返す。
 

@@ -170,6 +170,7 @@ export function buildResultData(tabState: VerifyTabState): Omit<ResultData, 'tru
             packageProvided: verificationResult.exam.packageProvided,
             binding: verificationResult.exam.binding,
             seb: verificationResult.sebEvidence,
+            inputConditions: verificationResult.inputConditions,
           }
         : undefined,
     // 授業の教材の照合 (#1258): 参考の表示。検証の結果とは別の軸

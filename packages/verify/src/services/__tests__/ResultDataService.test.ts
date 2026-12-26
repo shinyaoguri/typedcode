@@ -129,4 +129,13 @@ describe('buildResultData — the SEB records (#1053)', () => {
     state.verificationResult!.sebEvidence = seb;
     expect(buildResultData(state)?.examBinding?.seb).toBe(seb);
   });
+
+  it('hands over the comparison with the input conditions the same way (#1324)', () => {
+    const state = tabState('exam');
+    const inputConditions = { status: 'not-applicable' as const, code: 'input-binding-not-verified' as const };
+    Object.assign(state.proofData!, { exam: { examId: 'exam-1', problemId: 'p1', variant: null } });
+    state.verificationResult!.exam = { present: true, rootValid: true, packageProvided: true };
+    state.verificationResult!.inputConditions = inputConditions;
+    expect(buildResultData(state)?.examBinding?.inputConditions).toBe(inputConditions);
+  });
 });

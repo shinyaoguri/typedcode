@@ -12,6 +12,7 @@ import {
   type ClassAttachmentCheck,
   type MonitoringEvidence,
   type SebEvidence,
+  type InputConditionsEvidence,
   type CheckpointReceiptSummary,
   type RecordedOperations,
   type SpecId,
@@ -171,6 +172,11 @@ export interface ResultJsonEntry {
    */
   seb?: SebEvidence;
   /**
+   * 問題パッケージの入力条件 (貼り付けと入力の補助) と記録の照合 (#1324 / ADR-1017)。`--exam-package` と照合できた proof と、
+   * `--require-input-conditions` を立てて整合性が通った proof に付く。要件を立てなければ参考で、`valid` にも終了コードにも効かない。
+   */
+  inputConditions?: InputConditionsEvidence;
+  /**
    * 授業の教材の一覧と `.tcclass` の原本の照合 (ADR-0715 / #1258。shared の `checkClassAttachments`)。`--class-package` を
    * 渡したときだけ付く (渡さなければ要素の形を変えない)。**参考で、`valid` にも終了コードにも効かない**。`classId`・
    * `problemId`・教材と生成物の名前は提出物の自己申告 (未信頼) をそのまま含む。
@@ -230,6 +236,7 @@ export function buildResultEntry(
     ...(result.checkpointReceipts ? { checkpointReceipts: result.checkpointReceipts } : {}),
     ...(result.monitoring ? { monitoring: result.monitoring } : {}),
     ...(result.seb ? { seb: result.seb } : {}),
+    ...(result.inputConditions ? { inputConditions: result.inputConditions } : {}),
     ...(classMaterials ? { classMaterials: withoutProofPath(classMaterials) } : {}),
   };
 }

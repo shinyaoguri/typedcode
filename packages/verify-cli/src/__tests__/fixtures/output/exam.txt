@@ -29,6 +29,10 @@ Checkpoint receipts: 1
 Screenshots: not checked (provide the export ZIP to verify screenshots)
 Submission: not checked (provide the export ZIP to compare the bundled sources)
 
+--- Input conditions (advisory) ---
+Pasting and dropping from outside: NO RECORD: not allowed, and the proof has no record of it
+Typing aids: AS SPECIFIED: turned off in every record (completion, auto-indent)
+
 --- Exam binding (ADR-0006) ---
 Exam:         frozen-exam-package-2 / p1 / A
 Root binding: PASS  (answer bound to package + T0)
