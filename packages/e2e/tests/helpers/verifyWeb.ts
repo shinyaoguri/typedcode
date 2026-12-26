@@ -510,12 +510,13 @@ export class VerifyWebApp {
 
   /**
    * 結果パネルのコードプレビュー (`#code-preview code`) の本文 (行番号を除く)。proof の `content` を表示する場所で、
-   * 判定ではないので状態契約の外 (どの proof の本文を出しているかを見るためだけに読む)。
+   * 判定ではないので状態契約の外 (どの proof の本文を出しているかを見るためだけに読む)。改行は `\n` で返す (`\r\n` の `\r` は、
+   * HTML に入れると行の終わりの改行になるので除く)。
    */
   async previewContent(): Promise<string> {
     return this.page
       .locator('#code-preview code .line-content')
-      .evaluateAll((lines) => lines.map((el) => el.textContent ?? '').join('\n'));
+      .evaluateAll((lines) => lines.map((el) => (el.textContent ?? '').replace(/\n$/, '')).join('\n'));
   }
 
   /**
@@ -995,6 +996,26 @@ export class VerifyWebApp {
       const slider = el as HTMLInputElement;
       return { max: Number(slider.max), value: Number(slider.value) };
     });
+  }
+
+  /** シークバーを位置 `position` (適用済みのイベント数) へ動かす。 */
+  async seekTo(position: number): Promise<void> {
+    await this.page.locator('#seekbar-slider').fill(String(position));
+    await expect.poll(async () => (await this.seekbarRange()).value).toBe(position);
+  }
+
+  /**
+   * 表示中の位置を記録どおりに再現できているか (`#seekbar-replay-state[data-state]`)。`fromEvent` は再現できていない
+   * 最初のイベントの index で、すべて再現できていれば null (#812)。
+   */
+  async replayState(): Promise<{ state: string | null; fromEvent: number | null; visible: boolean }> {
+    const el = this.page.locator('#seekbar-replay-state');
+    const fromEvent = await el.getAttribute('data-from-event');
+    return {
+      state: await el.getAttribute('data-state'),
+      fromEvent: fromEvent === null ? null : Number(fromEvent),
+      visible: await el.isVisible(),
+    };
   }
 
   /** セレクタに一致する要素がちょうど 1 つならその `data-filename`、0 個なら null。2 個以上は契約違反。 */

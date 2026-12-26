@@ -1,14 +1,16 @@
 /**
- * 再生のシークバーの途中の文書が、shared の再生 (`applyReplayEventTolerant`) と同じ規則で組み立つこと (#960)。
+ * 再生のシークバーの途中の文書が、検証の内容再生と同じ規則で組み立つこと (#960)。
  *
  * 独自の適用規則だった頃は、内部ペーストの監査マーカー (`rangeOffset` 無し) を `rangeOffset ?? 0` で適用して
  * 文書の先頭を壊し、`contentSnapshot` を無視していた。最後の位置だけは `proof.content` を出すので正しく、
  * 途中だけが崩れる。
  */
 
-import { applyReplayEventTolerant, type StoredEvent } from '@typedcode/shared';
+import { verifyContentReplay, type StoredEvent } from '@typedcode/shared';
+import { openReplay } from '@typedcode/verifier/replay';
 import { describe, expect, it } from 'vitest';
 import { SeekbarController, type SeekbarControllerOptions } from '../SeekbarController.js';
+import { frozenProof, replayOf } from './fixtures/replayOf.js';
 
 const NO_DOM: SeekbarControllerOptions = {
   floatingSeekbar: null,
@@ -49,17 +51,15 @@ function ev(fields: Partial<StoredEvent> & Pick<StoredEvent, 'type'>): StoredEve
   } as StoredEvent;
 }
 
-/** shared の再生を先頭から index 個まで順に適用した文書 */
+/** 検証の内容再生 (shared の `verifyContentReplay`) を先頭から index 件まで回した文書 */
 function sharedReplayAt(events: StoredEvent[], index: number): string {
-  let content = '';
-  for (const event of events.slice(0, index)) content = applyReplayEventTolerant(content, event);
-  return content;
+  return verifyContentReplay(events.slice(0, index), '').reconstructedContent ?? '';
 }
 
 /** finalContent を渡さず (proof.json 単体)、最後の位置も events から組み立てさせる */
 function controllerFor(events: StoredEvent[]): SeekbarController {
   const controller = new SeekbarController(NO_DOM);
-  controller.initialize(events, '');
+  controller.initialize(events, replayOf(events, ''), '');
   return controller;
 }
 
@@ -116,5 +116,32 @@ describe('SeekbarController.getContentAtIndex (#960)', () => {
     const controller = controllerFor(events);
     expect(controller.getContentAtIndex(2)).toBe('ab\ncXd');
     expect(controller.getContentAtIndex(3)).toBe(sharedReplayAt(events, 3));
+  });
+
+  // 公開 API を Node から呼んだ結果と、検証 Web のシークバーが同じ index で同じ本文を出す (#812 受け入れ条件 5。
+  // 実物の画面との一致は E2E の verify-web-seekbar.spec.ts)
+  it.each([
+    'casual-anchored',
+    'exam-v2',
+    'typing-proof-1/session',
+    'typing-proof-1/exam',
+    'typing-proof-2/casual',
+    'typing-proof-2/session',
+  ])('gives the document of the public replay API at every index of the frozen proof %s', (name) => {
+    const proof = frozenProof(name);
+    const events = proof.proof.events;
+    const opened = openReplay(frozenProof(name));
+    if (opened.status !== 'opened') throw new Error(opened.code);
+    const controller = new SeekbarController(NO_DOM);
+    controller.initialize(events, replayOf(events, proof.content), proof.content);
+
+    expect(events.length).toBeGreaterThan(5);
+    for (let index = 0; index <= events.length; index++) {
+      expect(opened.replay.at(index), `index ${index}`).toEqual({
+        status: 'exact',
+        position: index,
+        content: controller.getContentAtIndex(index),
+      });
+    }
   });
 });

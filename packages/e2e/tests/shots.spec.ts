@@ -11,7 +11,12 @@ import {
   tamperFirstContentChange,
   writeZipVariant,
 } from './helpers/app.js';
-import { writeFrozenExamPackage, writeFrozenProof, writeFrozenProofV2 } from './helpers/frozenProofs.js';
+import {
+  moveSecondEditOutOfBounds,
+  writeFrozenExamPackage,
+  writeFrozenProof,
+  writeFrozenProofV2,
+} from './helpers/frozenProofs.js';
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
 import { explorerSources, openExplorer } from './helpers/explorer.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
@@ -378,6 +383,11 @@ const SHOTS = [
   {
     file: '56-author-exam-input-en.png',
     caption: '出題 (/author): 56 と同じ「入力の条件」を英語の画面で (#1321)',
+  },
+  {
+    file: '57-verify-replay-partial.png',
+    caption:
+      '検証 Web: 適用できない編集のある答案 (改ざん) を最後まで再生した位置。シークバーの下に、記録どおりに再現できていないことを出す (#812)',
   },
 ] as const;
 
@@ -1214,6 +1224,19 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.keyboard.press('Escape');
     await page.locator('.lightbox-overlay').waitFor({ state: 'hidden' });
     await page.screenshot({ path: out('53-verify-lightbox-closed.png'), animations: 'disabled' });
+  });
+
+  // 57 (#812): 編集の位置を文書の外へ動かした答案の、チャートとシークバー
+  test('検証 Web の再現できていない再生の表示を撮る @shots', async ({ page }) => {
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([writeFrozenProofV2(join(OUT, 'frozen-replay'), 'range_proof.json', moveSecondEditOutOfBounds)]);
+    await web.readVerdict('range_proof.json');
+    await expect.poll(async () => (await web.replayState()).state).toBe('partial');
+    await page.setViewportSize({ width: 1280, height: 1800 });
+    await page
+      .locator('#chart-section')
+      .screenshot({ path: out('57-verify-replay-partial.png'), animations: 'disabled' });
   });
 
   // 36〜37 (#941 / #916 D2b): 新仕様 typing-proof@1 の試験 proof に exam-package@1 を読み込む前後の試験束縛カード。
