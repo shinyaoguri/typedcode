@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { EditorApp } from './app.js';
 import { closeClosedTabs, openClosedTabsUntilListed } from './closedTabs.js';
 import { loadExamFixture } from './examFixture.js';
+import { openExplorer } from './explorer.js';
 import {
   loadClassPackage,
   openClassLoader,
@@ -23,7 +24,7 @@ import { VerifyWebApp } from './verifyWeb.js';
  * a11y (axe)・i18n の漏れ・レイアウトの退行検査 (#728) が共通に回る「画面の巡回」。
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
- * 共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
+ * エクスプローラー (#1394)、共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
  * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)。巡回は 6 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
@@ -34,6 +35,7 @@ import { VerifyWebApp } from './verifyWeb.js';
 
 export type ScreenId =
   | 'casual-ready'
+  | 'casual-explorer'
   | 'casual-about'
   | 'casual-self-review'
   | 'casual-closed-tabs'
@@ -63,6 +65,7 @@ export const TOUR_FLOWS: readonly TourFlow[] = ['casual', 'class', 'assignment',
 export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
   casual: [
     'casual-ready',
+    'casual-explorer',
     'casual-about',
     'casual-self-review',
     'casual-closed-tabs',
@@ -130,6 +133,11 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
     case 'casual': {
       await app.openCasualFresh();
       await at('casual-ready');
+
+      // エクスプローラー (#1394)。閉じてから次へ進む (他の画面は、初めの閉じた状態で巡る)
+      await openExplorer(page);
+      await at('casual-explorer');
+      await page.locator('#explorer [data-action="close"]').click();
 
       await page.locator('#settings-btn').click();
       await page.locator('#about-btn').click();

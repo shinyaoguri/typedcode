@@ -94,6 +94,15 @@ export interface TranslationKeys {
     newTab: string;
     copyCode: string;
     loadProblem: string;
+    /** ファイルの一覧を開閉するボタン (#1394) */
+    toggleExplorer: string;
+  };
+
+  // Explorer (#1394)
+  explorer: {
+    title: string;
+    /** タブが 1 つも無いとき */
+    empty: string;
   };
 
   // Reset confirmation dialog

@@ -194,6 +194,7 @@ import {
 } from './app/sessionResume.js';
 import { initializeApp, type InitialTabs, type PreviousSession, type StartupStages } from './app/initializeApp.js';
 import { initializeCodeExecution } from './app/codeExecution.js';
+import { setupExplorer } from './app/explorer.js';
 
 // shared ライブラリのトレースログは dev サーバ時のみ有効化 (本番は no-op)。
 setSharedDebug(import.meta.env.DEV);
@@ -320,6 +321,7 @@ const ctx: AppContext = {
   // Tab Management (後で初期化)
   tabManager: null,
   tabUIController: null,
+  explorer: null,
 
   // Logging (後で初期化)
   logViewer: null,
@@ -596,8 +598,10 @@ async function initializeTabManager(
       container: editorTabsContainer,
       tabManager: ctx.tabManager,
       basePath: import.meta.env.BASE_URL,
+      onRender: () => ctx.explorer?.refresh(),
     });
   }
+  ctx.explorer = setupExplorer(ctx.tabManager, import.meta.env.BASE_URL);
 
   // 閉じるタブで描いているスケッチ (#1295) は止める。タブがまだあるうちに止めて、aborted をそのタブに記録する
   ctx.tabManager.setOnTabClosing((tabId) => stopSketch(ctx.codeExecution, tabId));

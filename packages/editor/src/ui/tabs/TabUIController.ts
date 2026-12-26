@@ -5,10 +5,11 @@
 
 import type { TabManager, TabState } from './TabManager.js';
 import { escapeHtml, isCHeaderFilename } from '@typedcode/shared';
-import { getLanguageDefinition, FILE_EXTENSIONS } from '../../config/SupportedLanguages.js';
+import { FILE_EXTENSIONS } from '../../config/SupportedLanguages.js';
 import { t } from '../../i18n/index.js';
 import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 import { TabDragReorder } from '@typedcode/app-ui/tab-drag-reorder';
+import { languageIcon } from './languageIcon.js';
 
 /** C のヘッダのタブに見せる拡張子 (#713) */
 const C_HEADER_EXTENSION = '.h';
@@ -45,12 +46,15 @@ export interface TabUIControllerOptions {
   container: HTMLElement;
   tabManager: TabManager;
   basePath: string;
+  /** タブの列を描き直した後に呼ぶ。同じ並びを出す所 (エクスプローラー。#1394) が、列と食い違わないように追従する */
+  onRender?: () => void;
 }
 
 export class TabUIController {
   private container: HTMLElement;
   private tabManager: TabManager;
   private basePath: string;
+  private readonly onRender: (() => void) | undefined;
 
   /** ドラッグでの並べ替えとクリックの見分け (app-ui。#1339) */
   private readonly dragReorder: TabDragReorder;
@@ -64,6 +68,7 @@ export class TabUIController {
     this.container = options.container;
     this.tabManager = options.tabManager;
     this.basePath = options.basePath;
+    this.onRender = options.onRender;
     this.dragReorder = new TabDragReorder({
       container: this.container,
       tabSelector: '.editor-tab',
@@ -117,11 +122,11 @@ export class TabUIController {
     const parts = tabDisplayParts(tab);
 
     // SVGアイコンがあればimgタグ、なければFont Awesomeのデフォルトアイコン
-    const langDef = getLanguageDefinition(tab.language);
-    const hasSvgIcon = langDef?.hasSvgIcon ?? false;
-    const iconHtml = hasSvgIcon
-      ? `<img src="${this.basePath}icons/${tab.language}.svg" class="tab-icon" alt="${tab.language}" />`
-      : `<i class="fas fa-file-code tab-icon"></i>`;
+    const icon = languageIcon(tab.language, this.basePath);
+    const iconHtml =
+      'src' in icon
+        ? `<img src="${icon.src}" class="tab-icon" alt="${tab.language}" />`
+        : `<i class="${icon.className} tab-icon"></i>`;
 
     // 認証状態のインジケーター
     const verificationIndicator = this.createVerificationIndicator(tab);
@@ -199,6 +204,7 @@ export class TabUIController {
         this.container.appendChild(tabEl);
       }
     }
+    this.onRender?.();
   }
 
   /**
