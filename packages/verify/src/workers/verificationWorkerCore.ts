@@ -2,7 +2,7 @@
  * verificationWorkerCore - 検証 Worker の中身 (メッセージ 1 件ごとの処理)。`verificationWorker.ts` は、これを `self` の
  * メッセージにつなぐだけの薄いアダプタ (テストは Worker を立てずにこれを直接呼ぶ)。
  *
- * - `read`: 提出物 (ZIP・JSON 単体) を verifier で 1 回だけ読み (`services/submissionReading.ts`)、読めた container を `id` で持つ。
+ * - `read`: 提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を verifier で 1 回だけ読み (`services/submissionReading.ts`)、読めた container を `id` で持つ。
  *   一覧とタブの表示に要るもの (`SubmissionReading`) を返す (#1264)
  * - `verify`: proof 1 件を検証する。`submission` が持っている container を指せば、その container の proof を verifier の
  *   提出物の手順 (`verifySubmissionFileWithDetail`) で検証する。持っていなければ (Worker を作り直した後など)、送られた proof を
@@ -63,7 +63,7 @@ export function createVerificationWorkerCore(
 
   async function read(request: Extract<WorkerSubmissionRequest, { type: 'read' }>): Promise<void> {
     try {
-      const { reading, container, transfer } = await readSubmissionInput(request.bytes, {
+      const { reading, container, transfer } = await readSubmissionInput(request.input, {
         format: request.format,
         limits,
       });

@@ -3,14 +3,13 @@
  * 監視中の読み取りの失敗の、ステータスバーの表示の消え方 (#1240 / #1241)。
  *
  * 失敗は読めなくなった回だけ表示する (不変条件 14) ので、読めないファイルが無くなったのに失敗の状態が残ると、次の
- * 失敗が表示されない。逆に、監視の走査・スクショの読み直し・変わったファイルの読み込みのどれかが失敗したままなのに
+ * 失敗が表示されない。逆に、監視の走査・提出物の照合 (#1281)・変わったファイルの読み込みのどれかが失敗したままなのに
  * 表示を消すと、残った失敗は二度と見えない。組み立ては `folderStack` (実物のコントローラ群)。proof を置かず、集約の表示に隠れないようにする。
  */
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { t } from '../../i18n/index.js';
 import { FileProcessor, type FileProcessResult } from '../../services/FileProcessor.js';
-import { FileSystemAccessService } from '../../services/FileSystemAccessService.js';
 import { FakeFolder } from './fakeFolder.js';
 import { folderStack, stopAllWatching } from './folderStack.js';
 import { mountVerifyIndexHtml } from './verifyDom.js';
@@ -40,7 +39,7 @@ async function watch(files: Record<string, string> = {}) {
   return { s, fake, failToRead };
 }
 
-/** `path` の取り込みの結果を `load` で決める。監視の走査とスクショの読み直しは、別の読み方をするので変わらない */
+/** `path` の取り込みの結果を `load` で決める。監視の走査は、別の読み方をするので変わらない */
 function replaceLoad(path: string, load: () => FileProcessResult | Promise<FileProcessResult>): void {
   const original = FileProcessor.prototype.processFromHandle;
   vi.spyOn(FileProcessor.prototype, 'processFromHandle').mockImplementation(async function (
@@ -109,11 +108,11 @@ it('returns to the regular status when a file is deleted while it is being read 
   let release = (): void => {};
   fake.beforeGetFile = (path, call) =>
     path === 'a.c' && call === 4 ? new Promise<void>((resolve) => (release = resolve)) : undefined;
-  await s.sync();
-  expect(fake.getFileCount('a.c')).toBe(4);
+  await s.scan();
+  await vi.waitFor(() => expect(fake.getFileCount('a.c')).toBe(4));
 
   fake.remove('a.c');
-  await s.sync();
+  await s.scan();
   expect(status()).toBe(t('statusBar.ready'));
   release();
   await s.sync();
@@ -128,18 +127,19 @@ it('keeps showing the failure while another file still cannot be read', async ()
   fake.beforeGetFile = (path, call) => (path === 'b.c' && call === 4 ? new Promise<void>(() => {}) : undefined);
 
   fake.remove('a.c');
-  await s.sync();
+  await s.scan();
 
-  expect(fake.getFileCount('b.c')).toBe(4);
+  await vi.waitFor(() => expect(fake.getFileCount('b.c')).toBe(4));
   expect(status()).toContain(t('errors.folderSyncFailed'));
 });
 
-it('keeps showing the failure while the screenshots still cannot be read again', async () => {
+it('keeps showing the failure while the folder still cannot be checked as a submission', async () => {
   const { s, fake, failToRead } = await watch();
-  // スクショの読み直しだけを失敗させる (監視の走査は別の読み方をする)。`.json` が足されると読み直す
-  vi.spyOn(FileSystemAccessService.prototype, 'readDirectoryRecursive').mockRejectedValue(new Error('busy'));
+  // 提出物の照合だけを失敗させる (Worker の障害)
+  s.reads.failWith = new Error('worker is down');
   fake.write('notes.json', '{}');
   await s.sync();
+  expect(status()).toContain('worker is down');
   await failToRead('a.c');
 
   fake.remove('a.c');
@@ -166,18 +166,17 @@ it('keeps showing the failure of a file that still cannot be read when the folde
   expect(status()).toContain(t('errors.folderSyncFailed'));
 });
 
-it('keeps showing the failure of a file that still cannot be read when the screenshots could be read again', async () => {
+it('keeps showing the failure of a file that still cannot be read when the folder could be checked again', async () => {
   const { s, fake } = await watch();
   replaceLoad('a.c', () => busy('a.c'));
-  const listing = vi.spyOn(FileSystemAccessService.prototype, 'readDirectoryRecursive');
-  listing.mockRejectedValue(new Error('denied'));
+  s.reads.failWith = new Error('worker is down');
   fake.write('notes.json', '{}');
   await s.sync();
   fake.write('a.c', 'ok');
   await s.sync();
   await vi.waitFor(() => expect(status()).toContain('a.c is busy'));
 
-  listing.mockRestore();
+  s.reads.failWith = null;
   await s.sync();
   await s.sync();
 
@@ -194,13 +193,13 @@ it('keeps showing a scan failure when a file read again meanwhile adds nothing t
   fake.write(path, 'ok');
   await s.sync();
   await vi.waitFor(() => expect(status()).toContain(`${path} is busy`));
-  await s.sync();
+  await s.scan();
   expect(loads).toHaveLength(0);
 
   fake.beforeGetFile = () => {
     throw new DOMException('denied', 'NotAllowedError');
   };
-  await s.sync();
+  await s.scan();
   // macOS の付属ファイル (AppleDouble) なので、読めても一覧に入らず、知らせも出ない
   const appleDouble = { filename: path, rawData: '\u0000\u0005\u0016\u0007', type: 'proof', language: 'json' } as const;
   finish({ success: true, mode: 'single', files: [appleDouble] });
@@ -212,10 +211,9 @@ it('keeps showing a scan failure when a file read again meanwhile adds nothing t
   expect(status()).toBe(t('statusBar.ready'));
 });
 
-it('returns to the regular status when the scan, the screenshots and the changed files have all recovered', async () => {
+it('returns to the regular status when the scan, the check of the folder and the changed files have all recovered', async () => {
   const { s, fake, failToRead } = await watch();
-  const listing = vi.spyOn(FileSystemAccessService.prototype, 'readDirectoryRecursive');
-  listing.mockRejectedValue(new Error('denied'));
+  s.reads.failWith = new Error('worker is down');
   fake.write('notes.json', '{}');
   await s.sync();
   await failToRead('a.c');
@@ -225,7 +223,7 @@ it('returns to the regular status when the scan, the screenshots and the changed
   await s.sync();
   expect(status()).toContain(t('errors.folderSyncFailed'));
 
-  listing.mockRestore();
+  s.reads.failWith = null;
   fake.beforeGetFile = undefined;
   fake.remove('a.c');
   await s.sync();

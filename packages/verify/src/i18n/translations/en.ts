@@ -495,7 +495,7 @@ export const en: VerifyTranslationKeys = {
     howTo:
       'Load the .tcclass you handed out to compare the materials listed in the submission (attachments.json) with the original. The result is shown for every proof of the same submission.',
     unavailable:
-      'The materials cannot be compared here, because this way of opening does not read the list. Open the submission ZIP itself (this applies to proofs opened from a folder).',
+      'The materials cannot be compared yet, because some files in the folder could not be read. They can be compared once those files are readable.',
     badgeNotCompared: 'Not compared',
     badgeUnavailable: 'Not available',
     problem: 'Problem (self-reported)',
@@ -815,6 +815,7 @@ export const en: VerifyTranslationKeys = {
     fileLoadFailed: 'Failed to read file: ${message}',
     zipEmpty: 'No files found in the ZIP.',
     zipLoadFailed: 'Failed to read ZIP file: ${message}',
+    folderLoadFailed: 'Failed to read the folder as a submission: ${message}',
   },
 
   messages: {

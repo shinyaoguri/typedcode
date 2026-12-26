@@ -29,7 +29,7 @@ interface AppInternals {
   chartController: { getIntegratedChart(): IntegratedChart; getSeekbarController(): { destroy(): void } };
   folderController: {
     openFolder(handle: FileSystemDirectoryHandle): Promise<void>;
-    whenScreenshotsResynced(): Promise<void>;
+    whenSettled(): Promise<void>;
     syncManager: { forceSync(): Promise<void>; stopWatching(): void };
   };
   handleFilesSelected(files: File[]): Promise<void>;
@@ -101,7 +101,7 @@ async function openFolder(stem: string, images: string[]): Promise<FakeFolder> {
 /** 監視を 1 回回し、スクリーンショットの読み直しと検証の終わりまで待つ */
 async function syncFolder(): Promise<void> {
   await app.folderController.syncManager.forceSync();
-  await app.folderController.whenScreenshotsResynced();
+  await app.folderController.whenSettled();
   await settled();
 }
 
