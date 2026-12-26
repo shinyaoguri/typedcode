@@ -11,10 +11,10 @@ import { runtimeLicenseEntries } from '../runtimeLicenses.js';
 const P5 = readP5Library();
 const DELIVERED = { clang: CLANG_VERSION, pyodide: PYODIDE_VERSION, p5: P5.version };
 
-/** `p5.min.js` に束ねた外部のモジュールの名前 (browserify が各モジュールに付ける `{"名前":番号}` の対応表から。番号は 1 から)。中身が空のものは除く */
+/** `p5.min.js` に束ねた外部のモジュールの名前 (browserify が各モジュールに付ける `{"名前":番号}` の対応表から)。中身が空のものは除く */
 function modulesInP5(script: string): string[] {
-  // 識別子の形の名前は、minify で引用符が落ちる (`{"./main":283,gifenc:253}`)
-  const tables = [...script.matchAll(/\},\{((?:(?:"[^"]+"|[\w$]+):[1-9]\d*,?)+)\}\]/g)].map(
+  // 識別子の形の名前は、minify で引用符が落ちる (`{"./main":283,gifenc:253}`)。後ろに次のモジュールか、表の終わりが続くものだけを読む
+  const tables = [...script.matchAll(/\},\{((?:(?:"[^"]+"|[\w$]+):\d+,?)+)\}\](?=,\d+:\[function|\},\{\})/g)].map(
     (match) => match[1] as string
   );
   const modules = tables.flatMap((table) =>
