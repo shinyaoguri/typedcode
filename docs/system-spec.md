@@ -329,6 +329,8 @@ interface CheckpointData {
 11. KV 更新 (TTL **30 日**。署名のたびに延びる)
 12. envelope を返却
 
+記録 (3〜11) の保存先は、Worker の設定 `CHECKPOINT_STORE` で KV (既定) か Durable Object を選ぶ ([ADR-1416](adr/1416-move-signing-state-to-durable-objects.md))。判定・署名・応答の形は同じで、Durable Object では台帳を使わずに記録の数でタブの上限を見る。
+
 **Envelope 形式**:
 ```typescript
 interface SignedCheckpointEnvelope {
@@ -1827,11 +1829,11 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` | 10_000 | `CheckpointManager.ts` (legacy) |
 | `V2_CHECKPOINT_CADENCE` | 200 イベント・20_000 ms | `writerSpecs.ts` (`typing-proof@2`。ADR-1330) |
 | `SIGNED_CHECKPOINT_FORMAT_VERSION` | 1 | `version.ts` |
-| `SESSION_TTL_SECONDS` | 2_592_000 (30日) | `workers/src/checkpoint.ts` (`SESSION_TOKEN_MAX_AGE_MS` から決まる) |
+| `SESSION_TTL_SECONDS` | 2_592_000 (30日) | `workers/src/signingSteps.ts` (`SESSION_TOKEN_MAX_AGE_MS` から決まる) |
 | `RECORD_PROPAGATION_LIMIT_MS` | 3_600_000 (1時間) | `editor/src/services/SignedCheckpointService.ts` (`SESSION_RECORD_MISSING` を、伝播の遅れでなく記録の消失とみなす境目) |
 | `SESSION_TOKEN_MAX_AGE_MS` | 2_592_000_000 (30日) | `shared/src/sessionStartToken.ts` (sessionStartToken の最大有効期間。sign 経路 = `workers/src/signingDecisions.ts` だけが検査し、超過は 401 `TOKEN_EXPIRED`。検証器は見ない。#227) |
 | `SESSION_MAX_CHECKPOINTS` | 50000 / (sessionId, tabId) 単位。名前は `SESSION_` だが per-tab。error code `SESSION_LIMIT_EXCEEDED` と合わせて互換のため据え置き | `workers/src/signingDecisions.ts` |
-| `MAX_TABS_PER_SESSION` | 64 | `workers/src/checkpoint.ts` (ADR-0027) |
+| `MAX_TABS_PER_SESSION` | 64 | `workers/src/signingSteps.ts` (ADR-0027) |
 | `WORKERS_FETCH_TIMEOUT_MS` | 10_000 | `editor/src/config/timeouts.ts` (Workers への 1 回の fetch の上限。verify-captcha / session/start / checkpoint/sign。超過は既存の失敗経路 = retry・degraded fallback・署名の backoff 再試行に合流。#324) |
 | `PRE_EXPORT_VERIFICATION_BUDGET_MS` | 15_000 | `editor/src/config/timeouts.ts` (best-effort モード = exam / class (assignment は casual と同じくブロックし、`.tcclass` の方針が上書きする) の export 前認証全体の予算。超過は失敗 attestation を記録して ZIP を出す。casual には適用しない。#324) |
 | `TAB_CREATE_VERIFICATION_BUDGET_MS` | 15_000 (`PRE_EXPORT_VERIFICATION_BUDGET_MS` と同じ値) | `editor/src/config/timeouts.ts` (casual/class/assignment のタブ作成時の認証全体 = Turnstile + session/start の予算。超過したら表示中のチャレンジも閉じ、失敗 attestation を #0 に記録して非アンカーで開始する。後から届いた token は root に使わず署名専用に回す。#375) |

@@ -177,6 +177,8 @@ export async function checkWorkers({ apiUrl, origins, deniedOrigins = [] }, fetc
     });
   const health = await (await request(new URL('/health', api))).json();
   if (health?.status !== 'ok' || health?.signing?.ok !== true) throw new Error('/health: signing is not ready');
+  // 設定の誤りの間は、鍵が正しくても署名をすべて 503 で断る (ADR-1416)。項目を返さない古い版は通す
+  if (health.checkpointStore === 'misconfigured') throw new Error('/health: checkpoint store is misconfigured');
   for (const origin of origins) {
     const res = await preflight(origin);
     if (res.headers.get('Access-Control-Allow-Origin') !== origin) throw new Error('CORS: Origin not allowed');

@@ -1,6 +1,10 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  resolve: {
+    // index.ts は Durable Object の class を export し、その基底は workerd にしか無い (ADR-1416)。Node のテストでは模擬を読む
+    alias: { 'cloudflare:workers': new URL('./src/__tests__/cloudflareWorkersStub.ts', import.meta.url).pathname },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

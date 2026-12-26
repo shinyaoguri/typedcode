@@ -45,6 +45,7 @@ describe('/health signing readiness', () => {
       status: 'ok',
       environment: 'production',
       signing: { ok: true, keyId: entry.keyId },
+      checkpointStore: 'kv',
     });
     expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
@@ -63,7 +64,12 @@ describe('/health signing readiness', () => {
   ])('returns 503 for an unavailable key (%s)', async (overrides, reason) => {
     const res = await health(overrides);
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ status: 'error', environment: 'production', signing: { ok: false, reason } });
+    expect(await res.json()).toEqual({
+      status: 'error',
+      environment: 'production',
+      signing: { ok: false, reason },
+      checkpointStore: 'kv',
+    });
   });
 
   it('rejects a mismatched private key', async () => {
@@ -83,6 +89,7 @@ describe('/health signing readiness', () => {
       status: 'error',
       environment: 'production',
       signing: { ok: false, reason: 'SIGNING_ERROR' },
+      checkpointStore: 'kv',
     });
   });
 

@@ -1,7 +1,11 @@
 /**
  * /api/checkpoint/sign + /api/checkpoint/public-keys ハンドラ。
  *
- * 設計:
+ * 記録 (session record) の保存先は、設定 `CHECKPOINT_STORE` で KV か Durable Object を選ぶ (ADR-1416)。このファイルは
+ * `cloudflare:workers` を import しない (Node のテストと `packages/e2e/load` が直接読む)。Durable Object の class は
+ * checkpointSession.ts、その中身は sessionSigning.ts。
+ *
+ * 設計 (KV の経路):
  * - サーバは最小限の KV 状態 (session:{sessionId}:{tabId}) のみ保持する (タブ毎)。
  *   加えて per-session のタブ台帳 (tabs:{sessionId}) を持つ (ADR-0027 のタブ上限)。
  * - 厳密な単調性は verifier 側の連鎖チェックで保証。サーバ側は best-effort で
@@ -15,14 +19,11 @@
 import {
   CHECKPOINT_PUBLIC_KEYS,
   LEGACY_TYPING_PROOF_SPEC_ID,
-  SESSION_TOKEN_MAX_AGE_MS,
   TYPING_PROOF_SPEC_V2,
   checkRegistryKeyValidityAt,
-  createSignedCheckpointEnvelope,
   findCheckpointPublicKey,
   isIssuableSpecId,
   sessionTokenSpecOf,
-  signCheckpointV2,
   validateSignedCheckpointInput,
   verifySessionStartToken,
   verifySessionTokenV2WithRegistry,
@@ -33,8 +34,6 @@ import type {
   SessionStartToken,
   SessionStartTokenVerificationResult,
   SignedCheckpointInput,
-  SignedCheckpointServerContext,
-  SignedCheckpointSigner,
 } from '@typedcode/shared/checkpoint';
 import { MAX_JSON_BODY_BYTES, readJsonBodyLimited } from './body.js';
 import { readRequestedProofSpec } from './proofSpec.js';
@@ -49,9 +48,27 @@ import {
   type SessionRecord,
   type StageResult,
 } from './signingDecisions.js';
+import {
+  SESSION_TTL_SECONDS,
+  MAX_TABS_PER_SESSION,
+  readRecord,
+  rejectStateUnavailable,
+  rejectTabLimit,
+  sessionRecordKey,
+  signNextCheckpoint,
+  tabRegistryKey,
+  type ResolvedSigner,
+} from './signingSteps.js';
+import type { CheckpointSessionNamespace, SessionSignOutcome, SessionSignRequest } from './sessionSigning.js';
+
+export { clampServerTimestamp } from './signingSteps.js';
 
 export interface CheckpointEnv {
   CHECKPOINT_SESSIONS: KVNamespace;
+  /** 記録の保存先 (`kv` / `durable-object`。無ければ `kv`)。読み取りは `resolveCheckpointStore` だけが行う (ADR-1416) */
+  CHECKPOINT_STORE?: string;
+  /** `sessionId` ごとの Durable Object (class `CheckpointSession`)。`CHECKPOINT_STORE = "durable-object"` に要る */
+  CHECKPOINT_SESSION_OBJECTS?: CheckpointSessionNamespace;
   /** sessionId ごとの要求頻度の上限 (#1328)。上限値は `wrangler.<環境>.toml`。無い環境 (手元の dev) では頻度を見ない */
   CHECKPOINT_SIGN_RATE_LIMITER?: RateLimit;
   /** ECDSA-P256 秘密鍵 JWK を JSON 文字列で注入 */
@@ -60,80 +77,10 @@ export interface CheckpointEnv {
   CHECKPOINT_SIGNING_KEY_ID?: string;
 }
 
-/**
- * 署名する serverTimestamp を前回値より厳密に大きくする (#226)。
- * `max(now, last + 1ms)`。前回値が無い / ISO として読めないときは now のまま
- * (読めない値で署名を止めない。record の形検査は lastServerTimestamp を見ない)。
- * クランプが発動したら Workers Logs に残す。sessionId は出さない (差分だけ)。
- */
-export function clampServerTimestamp(nowIso: string, lastServerTimestamp: string | undefined): string {
-  if (lastServerTimestamp === undefined) return nowIso;
-  const last = Date.parse(lastServerTimestamp);
-  const now = Date.parse(nowIso);
-  if (Number.isNaN(last) || Number.isNaN(now) || now > last) return nowIso;
-  const clamped = new Date(last + 1).toISOString();
-  console.warn(`[checkpoint] serverTimestamp clamped to previous + 1ms (wall clock behind by ${last - now}ms)`);
-  return clamped;
-}
-
-/**
- * KV に保存された session record の実行時形検査 (#297)。
- * `get<T>('json')` は cast するだけで形を保証しない。ハンドラが読むフィールドだけを見る。
- */
-function isSessionRecord(v: unknown): v is SessionRecord {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
-  const r = v as Record<string, unknown>;
-  if (typeof r.firstSeenAt !== 'string') return false;
-  if (!Number.isInteger(r.lastCheckpointIndex) || !Number.isInteger(r.signedCount)) return false;
-  // proofSpec は無ければ legacy (#915 より前の record)。あるなら発行できる仕様の識別子であること
-  if (r.proofSpec !== undefined && !isIssuableSpecId(r.proofSpec)) return false;
-  // lastEnvelope は冪等判定で `.payload` を読むので、あるなら payload を持つオブジェクトであること
-  if (r.lastEnvelope !== undefined) {
-    const envelope = r.lastEnvelope as Record<string, unknown> | null;
-    if (!envelope || typeof envelope !== 'object' || !envelope.payload || typeof envelope.payload !== 'object') {
-      return false;
-    }
-  }
-  return true;
-}
-
 /** KV に保存されたタブ台帳の実行時形検査 (#297)。 */
 function isTabRegistry(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((t) => typeof t === 'string');
 }
-
-/**
- * KV キーの単一定義 (#297)。record と台帳は**接頭辞で名前空間を分ける**: かつて台帳を
- * `session:{sessionId}:tabs` に置いていたため、tabId=`tabs` の record と同じキーになり
- * 台帳が壊れた。ID の文字種は shared の validator が `[A-Za-z0-9._-]` に限るので、区切り
- * `:` による `a:b`/`c` ↔ `a`/`b:c` の衝突も起きない。
- *
- * record キーは据え置き (変えると進行中セッションが新しい firstSeenAt で署名され、#151
- * ガードで署名が止まる)。旧台帳キーは読まれなくなり TTL で自然消滅する。
- */
-function sessionRecordKey(sessionId: string, tabId: string): string {
-  return `session:${sessionId}:${tabId}`;
-}
-
-function tabRegistryKey(sessionId: string): string {
-  return `tabs:${sessionId}`;
-}
-
-/**
- * session record とタブ台帳の TTL (秒、30 日)。record の期限は署名のたびに延びるので、最後の署名から 30 日までは
- * 課題を再開しても同じ firstSeenAt で署名を続けられる (#1010)。token の最大有効期間に揃える: これより短いと、
- * token が生きているのに record だけが消えて、以後の署名が付かない。過ぎたら `SESSION_RECORD_MISSING` で断る。
- */
-const SESSION_TTL_SECONDS = SESSION_TOKEN_MAX_AGE_MS / 1000;
-
-/**
- * 1 セッションあたり許容する最大タブ数 (ADR-0027)。
- * sessionStartToken 前提化で sessionId は Turnstile 1 回に束縛されるが、tabId は
- * クライアント任意文字列のまま (class の N 問タブは token 発行時点で数が確定しない)。
- * tabId 連打による KV キー増幅を「1 Turnstile → 最大 N キー」に抑える蓋。
- * class バンドルの現実的な問題数 (≤30 程度) に大きく余裕を持たせた値。
- */
-const MAX_TABS_PER_SESSION = 64;
 
 interface CorsResponder {
   cors(extraHeaders?: Record<string, string>): HeadersInit;
@@ -184,7 +131,7 @@ export async function getSigningKey(
   env: CheckpointEnv,
   registry: readonly CheckpointPublicKey[] = CHECKPOINT_PUBLIC_KEYS,
   nowMs: number = Date.now()
-): Promise<{ keyId: string; key: CryptoKey }> {
+): Promise<ResolvedSigner> {
   const keyId = env.CHECKPOINT_SIGNING_KEY_ID;
   const jwkText = env.CHECKPOINT_SIGNING_KEY_JWK;
   if (!jwkText || !keyId) {
@@ -270,21 +217,6 @@ function verifyTokenBySpec(
   }
 }
 
-/** cp に token の種類と同じ仕様で署名する (#915。`default` を置かない理由は `verifyTokenBySpec` と同じ) */
-function signCheckpointBySpec(
-  spec: IssuableSpecId,
-  input: SignedCheckpointInput,
-  serverContext: SignedCheckpointServerContext,
-  signer: SignedCheckpointSigner
-): Promise<IssuedCheckpointEnvelope> {
-  switch (spec) {
-    case LEGACY_TYPING_PROOF_SPEC_ID:
-      return createSignedCheckpointEnvelope(input, serverContext, signer);
-    case TYPING_PROOF_SPEC_V2:
-      return signCheckpointV2(input, serverContext, signer);
-  }
-}
-
 /** 形の検査を通った sign リクエスト (token は未検証で、body から取り出してもいない) */
 interface SignRequest {
   body: unknown;
@@ -364,10 +296,10 @@ async function verifyRequestToken(
 }
 
 /** 署名鍵の解決 (registry との整合・有効性を毎回確認。秘密鍵のインポートだけキャッシュ) */
-async function resolveSigningKey(
+export async function resolveSigningKey(
   env: CheckpointEnv,
   registry: readonly CheckpointPublicKey[]
-): Promise<StageResult<{ keyId: string; key: CryptoKey }>> {
+): Promise<StageResult<ResolvedSigner>> {
   try {
     return { ok: true, value: await getSigningKey(env, registry) };
   } catch (err) {
@@ -398,28 +330,6 @@ async function checkRequestRate(limiter: RateLimit | undefined, sessionId: strin
   return reject(429, { error: 'Too many signing requests for this session; retry later', code: 'RATE_LIMITED' });
 }
 
-/** KV から session record を読む (best-effort: eventual consistent)。無ければ null */
-async function readRecord(kv: KVNamespace, sessionKey: string): Promise<StageResult<SessionRecord | null>> {
-  // KV read の失敗は「existing = null」と混同してはいけない (#153/#151): null 扱いにすると
-  // 既存セッションに新しい firstSeenAt で署名してしまい、verifier の firstSeenAt 完全一致
-  // 要求により proof 全体が検証不能になる。必ず 503 でクライアントにリトライさせる。
-  try {
-    const stored = await kv.get<unknown>(sessionKey, 'json');
-    if (stored !== null && !isSessionRecord(stored)) {
-      // 不正形の record も「読めなかった」扱い。null に倒すと別の firstSeenAt で署名してしまう。
-      // ログに残るので KV のキー (sessionId と tabId を含む) は載せない (docs/runbook.md)
-      throw new Error('malformed session record');
-    }
-    return { ok: true, value: stored };
-  } catch (err) {
-    console.error('[checkpoint] KV read failed:', err);
-    return reject(503, {
-      error: 'Failed to read session state; retry the signing request',
-      code: 'SESSION_STATE_UNAVAILABLE',
-    });
-  }
-}
-
 /**
  * タブの初回署名のときだけ: タブ台帳を読み、タブ数の上限を見る。返すのは台帳 (読めなければ null)。
  *
@@ -446,29 +356,9 @@ async function admitNewTab(kv: KVNamespace, tabsKey: string, tabId: string): Pro
     knownTabs = null;
   }
   if (knownTabs && !knownTabs.includes(tabId) && knownTabs.length >= MAX_TABS_PER_SESSION) {
-    return reject(429, {
-      error: `Session tab count exceeds limit (${MAX_TABS_PER_SESSION})`,
-      code: 'TAB_LIMIT_EXCEEDED',
-    });
+    return rejectTabLimit();
   }
   return { ok: true, value: knownTabs };
-}
-
-/** cp への署名 (種類は token の種類。#915) */
-async function issueEnvelope(
-  tokenSpec: IssuableSpecId,
-  input: SignedCheckpointInput,
-  serverContext: SignedCheckpointServerContext,
-  signer: { keyId: string; key: CryptoKey }
-): Promise<StageResult<IssuedCheckpointEnvelope>> {
-  try {
-    const checkpointSigner = { keyId: signer.keyId, privateKey: signer.key };
-    return { ok: true, value: await signCheckpointBySpec(tokenSpec, input, serverContext, checkpointSigner) };
-  } catch (err) {
-    // 内部例外メッセージはクライアントに返さず固定文言にする。詳細はサーバログのみ。
-    console.error('[checkpoint] signing failed:', err);
-    return reject(500, { error: 'Failed to sign checkpoint', code: 'SIGNING_ERROR' });
-  }
 }
 
 /** 署名した cp を session record に保存する。初回の失敗だけが致命的で、2 回目以降は best-effort */
@@ -521,10 +411,130 @@ function rejectionResponse({ status, body, warning }: Rejection, responder: Cors
   return jsonResponse(body, status, responder.cors());
 }
 
+/** 記録の保存先 (ADR-1416)。`misconfigured` は、設定の値を読めないか、値に要る binding が無い */
+export type CheckpointStore = 'kv' | 'durable-object' | 'misconfigured';
+
+/**
+ * 設定 `CHECKPOINT_STORE` から、記録の保存先を決める。無ければ KV。
+ *
+ * 知らない値や binding の欠けを KV に寄せない: Durable Object で始めたセッションの KV の控えは最初の署名の時点のもの
+ * なので、設定の誤りで KV へ戻ると、過去の index への枝分かれを断れない。止めれば、editor が再送する間に直せる。
+ */
+export function resolveCheckpointStore(env: CheckpointEnv): CheckpointStore {
+  const store = env.CHECKPOINT_STORE ?? 'kv';
+  if (store === 'kv') return 'kv';
+  if (store === 'durable-object' && env.CHECKPOINT_SESSION_OBJECTS) return 'durable-object';
+  return 'misconfigured';
+}
+
+/** 記録を KV に置く経路 (5〜9) */
+async function signWithKv(
+  kv: KVNamespace,
+  { input, tokenSpec }: SessionSignRequest,
+  signer: ResolvedSigner
+): Promise<StageResult<IssuedCheckpointEnvelope>> {
+  // 5. 記録の読み取りと、続きの署名の検査。
+  // **tabId 込みでキーイングする**: checkpointIndex はタブ毎に 0 から振られ、sessionId は
+  // ブラウザセッション全体で共有される。sessionId だけでキーイングすると、複数タブ
+  // (class モードの N 問タブ等) で 2 枚目以降のタブが checkpointIndex 衝突 → CHECKPOINT_CONFLICT /
+  // NON_MONOTONIC となり 1 つも署名されない。verifier は firstSeenAt をタブ間で共有要求しない
+  // (proof = 1 タブ) ので、firstSeenAt がタブ毎に確定するのは安全。
+  const sessionKey = sessionRecordKey(input.sessionId, input.tabId);
+  const stored = await readRecord(kv, sessionKey);
+  if (!stored.ok) return stored;
+  const existing = stored.value;
+  const continuation = judgeContinuation(existing, input.checkpointIndex, tokenSpec, new Date().toISOString());
+  if (!continuation.ok) return continuation;
+
+  // 6. 初回だけのタブ数の上限。
+  // 初回は firstSeenAt がまだ KV に固定されていないため、KV 永続化を「成功条件」として扱う必要がある (9)。
+  const isFirstCheckpoint = !existing;
+  const tabsKey = tabRegistryKey(input.sessionId);
+  let knownTabs: string[] | null = null;
+  if (isFirstCheckpoint) {
+    const admission = await admitNewTab(kv, tabsKey, input.tabId);
+    if (!admission.ok) return admission;
+    knownTabs = admission.value;
+  }
+
+  // 7. 再送・衝突・単調性・件数の上限
+  const nowIso = new Date().toISOString();
+  const verdict = judgeAgainstRecord(input, existing);
+  if (verdict.kind === 'reject') return { ok: false, rejection: verdict.rejection };
+  if (verdict.kind === 'replay') return { ok: true, value: verdict.envelope };
+
+  // 8. 時刻の決定と署名
+  const signed = await signNextCheckpoint(tokenSpec, input, existing, nowIso, signer);
+  if (!signed.ok) return signed;
+
+  // 9. 記録と台帳の保存
+  const saved = await saveRecord(kv, sessionKey, signed.value.record, isFirstCheckpoint);
+  if (!saved.ok) return saved;
+  await registerTab(kv, tabsKey, knownTabs, input.tabId);
+
+  return { ok: true, value: signed.value.envelope };
+}
+
+/**
+ * 記録を Durable Object に置く経路 (ADR-1416)。5〜9 は `sessionId` ごとのオブジェクトの中で行う (sessionSigning.ts)。
+ *
+ * 呼び出しの失敗 (オブジェクトの再起動・配信の更新・保存の失敗) は、例外で届く。署名が保存されたかどうかは分からないが、
+ * 同じ要求の再送が前回の envelope か新しい署名のどちらかに落ち着くので、503 にして editor の再送に任せる。
+ * Worker の中では再送しない。例外の後の stub は壊れていることがあるので、要求ごとに作り直す。
+ */
+async function signWithSessionObject(
+  objects: CheckpointSessionNamespace,
+  kv: KVNamespace,
+  request: SessionSignRequest
+): Promise<StageResult<IssuedCheckpointEnvelope>> {
+  const { sessionId, tabId } = request.input;
+  let result: StageResult<SessionSignOutcome>;
+  try {
+    result = await objects.getByName(sessionId).sign(request);
+  } catch (err) {
+    // sessionId / tabId は出さない (docs/runbook.md)
+    console.error('[checkpoint] signing session object failed:', err);
+    return rejectStateUnavailable();
+  }
+  if (!result.ok) return result;
+  if (result.value.backup) await backUpFirstRecord(kv, sessionRecordKey(sessionId, tabId), result.value.backup);
+  return { ok: true, value: result.value.envelope };
+}
+
+/**
+ * タブの最初の署名の記録を、KV の経路と同じキー・期限で KV にも置く。`CHECKPOINT_STORE` を `kv` に戻したときに、
+ * 同じ firstSeenAt で署名を続けるため (無いと 409 `SESSION_RECORD_MISSING` で止まる)。
+ * 書けなくても署名は返す: 記録は Durable Object に保存済みで、困るのは切り戻したときのそのタブの署名だけ。
+ */
+async function backUpFirstRecord(kv: KVNamespace, sessionKey: string, record: SessionRecord): Promise<void> {
+  try {
+    await kv.put(sessionKey, JSON.stringify(record), { expirationTtl: SESSION_TTL_SECONDS });
+  } catch (err) {
+    console.error('[checkpoint] session record backup to KV failed (signature kept):', err);
+  }
+}
+
+/** 設定された保存先で 5〜9 を行う */
+async function signInStore(
+  env: CheckpointEnv,
+  request: SessionSignRequest,
+  signer: ResolvedSigner
+): Promise<StageResult<IssuedCheckpointEnvelope>> {
+  switch (resolveCheckpointStore(env)) {
+    case 'kv':
+      return signWithKv(env.CHECKPOINT_SESSIONS, request, signer);
+    case 'durable-object':
+      return signWithSessionObject(env.CHECKPOINT_SESSION_OBJECTS!, env.CHECKPOINT_SESSIONS, request);
+    case 'misconfigured':
+      console.error('[checkpoint] CHECKPOINT_STORE is unknown or its binding is missing; refusing to sign');
+      return rejectStateUnavailable();
+  }
+}
+
 /**
  * POST /api/checkpoint/sign。段階を順に呼び、どこかが断ったらその応答を返して終わる。
- * **順序に意味がある**: 要求だけで決まる検査 (形・token・署名鍵) と頻度の上限を済ませるまで KV に触れず、
- * 断る要求では KV に書かない。各段階の理由はそれぞれの関数に書いてある。
+ * **順序に意味がある**: 要求だけで決まる検査 (形・token・署名鍵) と頻度の上限を済ませるまで記録の保存先に触れず
+ * (KV を読まず、Durable Object も起こさない)、断る要求では保存先に書かない。各段階の理由はそれぞれの関数に書いてある。
  */
 export async function handleSignCheckpoint(
   request: Request,
@@ -533,8 +543,6 @@ export async function handleSignCheckpoint(
   /** テスト用: token 検証と署名鍵ガードに使う公開鍵 registry の差し替え (既定は本番 registry)。 */
   keyRegistry: readonly CheckpointPublicKey[] = CHECKPOINT_PUBLIC_KEYS
 ): Promise<Response> {
-  const kv = env.CHECKPOINT_SESSIONS;
-
   // 1. 本文の読み取りと形の検査
   const read = await readSignRequest(request);
   if (!read.ok) return rejectionResponse(read.rejection, responder);
@@ -543,7 +551,6 @@ export async function handleSignCheckpoint(
   // 2. token の検証
   const token = await verifyRequestToken(read.value, env.CHECKPOINT_SIGNING_KEY_ID, keyRegistry);
   if (!token.ok) return rejectionResponse(token.rejection, responder);
-  const tokenSpec = token.value;
 
   // 3. 署名鍵の解決
   const signer = await resolveSigningKey(env, keyRegistry);
@@ -553,61 +560,10 @@ export async function handleSignCheckpoint(
   const rate = await checkRequestRate(env.CHECKPOINT_SIGN_RATE_LIMITER, input.sessionId);
   if (!rate.ok) return rejectionResponse(rate.rejection, responder);
 
-  // 5. 記録の読み取りと、続きの署名の検査。
-  // **tabId 込みでキーイングする**: checkpointIndex はタブ毎に 0 から振られ、sessionId は
-  // ブラウザセッション全体で共有される。sessionId だけでキーイングすると、複数タブ
-  // (class モードの N 問タブ等) で 2 枚目以降のタブが checkpointIndex 衝突 → CHECKPOINT_CONFLICT /
-  // NON_MONOTONIC となり 1 つも署名されない。verifier は firstSeenAt をタブ間で共有要求しない
-  // (proof = 1 タブ) ので、firstSeenAt がタブ毎に確定するのは安全。
-  const sessionKey = sessionRecordKey(input.sessionId, input.tabId);
-  const stored = await readRecord(kv, sessionKey);
-  if (!stored.ok) return rejectionResponse(stored.rejection, responder);
-  const existing = stored.value;
-  const continuation = judgeContinuation(existing, input.checkpointIndex, tokenSpec, new Date().toISOString());
-  if (!continuation.ok) return rejectionResponse(continuation.rejection, responder);
-
-  // 6. 初回だけのタブ数の上限。
-  // 初回は firstSeenAt がまだ KV に固定されていないため、KV 永続化を「成功条件」として扱う必要がある (9)。
-  const isFirstCheckpoint = !existing;
-  const tabsKey = tabRegistryKey(input.sessionId);
-  let knownTabs: string[] | null = null;
-  if (isFirstCheckpoint) {
-    const admission = await admitNewTab(kv, tabsKey, input.tabId);
-    if (!admission.ok) return rejectionResponse(admission.rejection, responder);
-    knownTabs = admission.value;
-  }
-
-  // 7. 再送・衝突・単調性・件数の上限
-  const nowIso = new Date().toISOString();
-  const verdict = judgeAgainstRecord(input, existing);
-  if (verdict.kind === 'reject') return rejectionResponse(verdict.rejection, responder);
-  if (verdict.kind === 'replay') return jsonResponse({ envelope: verdict.envelope }, 200, responder.cors());
-
-  // 8. 時刻の決定と署名。
-  // serverTimestamp の単調クランプ (#226): verifier は連続する cp の serverTimestamp の
-  // 厳密増加を要求する。コロ / マシン間のクロックスキューで壁時計が前回署名より戻っても
-  // 正直な proof を落とさないよう、前回値 +1ms を下限にする。既に読んだ record を使うので
-  // KV の読み書きは増えない。冪等再送 (前回 envelope を返す) は 7 で return 済みなので対象外。
-  const firstSeenAt = existing?.firstSeenAt ?? nowIso;
-  const serverTimestamp = clampServerTimestamp(nowIso, existing?.lastServerTimestamp);
-  const issued = await issueEnvelope(tokenSpec, input, { serverTimestamp, firstSeenAt }, signer.value);
+  // 5〜9. 記録の読み取り・判定・署名・保存
+  const issued = await signInStore(env, { input, tokenSpec: token.value }, signer.value);
   if (!issued.ok) return rejectionResponse(issued.rejection, responder);
-  const envelope = issued.value;
-
-  // 9. 記録と台帳の保存
-  const nextRecord: SessionRecord = {
-    proofSpec: tokenSpec,
-    firstSeenAt,
-    lastCheckpointIndex: input.checkpointIndex,
-    lastServerTimestamp: serverTimestamp,
-    signedCount: (existing?.signedCount ?? 0) + 1,
-    lastEnvelope: envelope,
-  };
-  const saved = await saveRecord(kv, sessionKey, nextRecord, isFirstCheckpoint);
-  if (!saved.ok) return rejectionResponse(saved.rejection, responder);
-  await registerTab(kv, tabsKey, knownTabs, input.tabId);
-
-  return jsonResponse({ envelope }, 200, responder.cors());
+  return jsonResponse({ envelope: issued.value }, 200, responder.cors());
 }
 
 export function handlePublicKeys(responder: CorsResponder): Response {

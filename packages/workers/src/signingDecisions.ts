@@ -1,8 +1,8 @@
 /**
- * /api/checkpoint/sign の判定のうち、KV にも時計にも触れない部分。
+ * /api/checkpoint/sign の判定のうち、保存先にも時計にも触れない部分。
  *
- * どれも引数だけで結果が決まる純関数で、現在時刻も引数で受け取る。呼ぶ順序は `handleSignCheckpoint`
- * (checkpoint.ts) が決める。断るときは応答とログの中身を `Rejection` で返し、応答を作って
+ * どれも引数だけで結果が決まる純関数で、現在時刻も引数で受け取る。呼ぶ順序は、KV の経路 (checkpoint.ts) と
+ * Durable Object の経路 (sessionSigning.ts) が決める。断るときは応答とログの中身を `Rejection` で返し、応答を作って
  * ログに出すのは呼び出し側。
  */
 

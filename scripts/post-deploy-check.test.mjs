@@ -410,6 +410,22 @@ describe('post-deploy checks of the Worker', () => {
       );
     });
   }
+  for (const [checkpointStore, rejected] of [
+    ['kv', false],
+    ['durable-object', false],
+    ['misconfigured', true],
+  ]) {
+    it(`${rejected ? 'rejects' : 'accepts'} the checkpoint store "${checkpointStore}"`, async () => {
+      const check = checkWorkers(
+        workersConfig,
+        fetchWith(
+          (url) => url.pathname === '/health',
+          () => Response.json({ status: 'ok', signing: { ok: true }, checkpointStore })
+        )
+      );
+      await (rejected ? assert.rejects(check, /checkpoint store is misconfigured/) : check);
+    });
+  }
   for (const header of [
     'Access-Control-Allow-Origin',
     'Access-Control-Allow-Methods',
