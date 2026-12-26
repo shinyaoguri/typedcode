@@ -54,21 +54,19 @@ describe('verify deliveryHeaders', () => {
     expect(csp().get('connect-src')).toEqual(["'self'", 'https://cloudflareinsights.com']);
   });
 
-  it('pins the full set of external hosts to Font Awesome and Web Analytics', () => {
+  it('pins the full set of external hosts to Web Analytics', () => {
     const hosts = new Set(allSources().filter((source) => /^https?:\/\//.test(source)));
     expect([...hosts].sort()).toEqual(
-      ['https://cdnjs.cloudflare.com', 'https://cloudflareinsights.com', 'https://static.cloudflareinsights.com'].sort()
+      ['https://cloudflareinsights.com', 'https://static.cloudflareinsights.com'].sort()
     );
   });
 
-  it('allows every external stylesheet and script the verify page links to', () => {
+  it('links no stylesheet or script from another origin in the verify page (#1413)', () => {
     const html = readFileSync(fileURLToPath(new URL('../../../index.html', import.meta.url)), 'utf8');
     const linked = [...html.matchAll(/<(?:link|script)\b[^>]*\b(?:href|src)="(https?:\/\/[^"]+)"/g)].map(
       (m) => new URL(String(m[1])).origin
     );
-    expect(linked.length).toBeGreaterThan(0);
-    const allowed = new Set([...(csp().get('style-src') ?? []), ...(csp().get('script-src') ?? [])]);
-    for (const origin of linked) expect(allowed.has(origin), origin).toBe(true);
+    expect(linked).toEqual([]);
   });
 
   it('runs the verification worker from the same origin and shows screenshots from blob URLs', () => {

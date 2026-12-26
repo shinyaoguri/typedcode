@@ -14,8 +14,19 @@ import { fileURLToPath } from 'node:url';
 import type { Connect, Plugin } from 'vite';
 import wasm from 'vite-plugin-wasm';
 import { WASM_RUNTIME_CHUNK_NAMES, WASM_RUNTIME_DIR } from './src/deliveryPaths.js';
-import { buildRunnerPages, type P5Library, RUNNER_PAGE_CSP, type RunnerPage } from './src/executors/runnerPages.js';
-import { CROSS_ORIGIN_ISOLATION_HEADERS, P5_RUNNER_CORS_HEADERS } from './src/origins.js';
+import {
+  PYODIDE_FILE_NAMES,
+  type PyodideFileName,
+  type PyodideLibrary,
+} from './src/executors/python/pyodideLibrary.js';
+import {
+  buildRunnerPages,
+  type P5Library,
+  RUNNER_PAGE_CSP,
+  type RunnerPage,
+  type RunnerPageFile,
+} from './src/executors/runnerPages.js';
+import { CROSS_ORIGIN_ISOLATION_HEADERS, P5_RUNNER_CORS_HEADERS, PYODIDE_VERSION } from './src/origins.js';
 
 // @wasmer/sdk (0.19 以降) は worker と、worker が動的 import する SDK 本体 (wasm-bindgen の glue) を
 // `new URL('./browser-worker.js', import.meta.url)` / `new URL('../pkg/wasmer_sdk_js.js', import.meta.url)`
@@ -69,13 +80,31 @@ export function readP5Library(): P5Library {
   return { version, script: read('lib/p5.min.js'), license: read('license.txt') };
 }
 
+/**
+ * node_modules の pyodide を、配信物に置くために読む (#1414)。版が `origins.ts` の `PYODIDE_VERSION` (配信のパス・追加ライブラリの
+ * 配信元の版) と違えば投げる (本体と追加ライブラリの版が食い違う配信物を黙って出さない)
+ */
+export function readPyodideLibrary(expectedVersion: string = PYODIDE_VERSION): PyodideLibrary {
+  const require = createRequire(import.meta.url);
+  const read = (file: string): Buffer => readFileSync(require.resolve(`pyodide/${file}`));
+  const { version } = JSON.parse(read('package.json').toString('utf-8')) as { version: string };
+  if (version !== expectedVersion) {
+    throw new Error(
+      `[runner-pages] npm pyodide is ${version}, but PYODIDE_VERSION in origins.ts is ${expectedVersion}`
+    );
+  }
+  const files = {} as Record<PyodideFileName, Uint8Array>;
+  for (const name of PYODIDE_FILE_NAMES) files[name] = read(name);
+  return { version, files };
+}
+
 /** dev サーバで runner のページのファイルを返す middleware (パスは `base` からの絶対パス) */
 export function runnerPagesMiddleware(pages: readonly RunnerPage[], base = '/'): Connect.NextHandleFunction {
   const root = base.endsWith('/') ? base : `${base}/`;
-  const routes = new Map<string, { page: RunnerPage; source: string; contentType: string }>();
+  const routes = new Map<string, { page: RunnerPage; file: RunnerPageFile }>();
   for (const page of pages) {
     for (const file of page.files) {
-      const entry = { page, source: file.source, contentType: file.contentType };
+      const entry = { page, file };
       routes.set(`${root}${file.fileName}`, entry);
       // ディレクトリの URL (親が iframe に読ませる形) は index.html を返す
       if (file.fileName.endsWith('/index.html'))
@@ -95,9 +124,10 @@ export function runnerPagesMiddleware(pages: readonly RunnerPage[], base = '/'):
       res.setHeader(name, value);
     }
     res.setHeader('Content-Security-Policy', RUNNER_PAGE_CSP[route.page.kind]);
-    res.setHeader('Content-Type', route.contentType);
+    res.setHeader('Content-Type', route.file.contentType);
+    if (route.file.cors) res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'no-cache');
-    res.end(route.source);
+    res.end(route.file.source);
   };
 }
 
@@ -116,7 +146,7 @@ export function runnerPagesPlugin(): Plugin {
     name: 'typedcode-runner-pages',
     config(config) {
       base = config.base ?? '/';
-      pages = buildRunnerPages(contentHash, readP5Library(), base);
+      pages = buildRunnerPages(contentHash, readP5Library(), readPyodideLibrary(), base);
       const urls = Object.fromEntries(pages.map((page) => [page.kind, page.url]));
       return { define: { __TC_RUNNER_PAGES__: JSON.stringify(urls) } };
     },

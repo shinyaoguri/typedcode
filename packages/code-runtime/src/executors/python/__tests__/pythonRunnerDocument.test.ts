@@ -33,12 +33,17 @@ function directives(csp: string): Map<string, string[]> {
 }
 
 describe('Python runner CSP', () => {
-  it('declares a CSP without eval or inline script that loads scripts only from itself and the Pyodide index and connects only to it and PyPI', () => {
+  it('declares a CSP without eval or inline script that loads scripts only from itself and connects only to itself, the Pyodide package CDN and PyPI (#1414)', () => {
     const csp = directives(PYTHON_RUNNER_CSP);
     expect(csp.get('default-src')).toEqual(["'none'"]);
-    expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", 'blob:', PYODIDE_CDN_URL]);
+    expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", 'blob:']);
     expect(csp.get('worker-src')).toEqual(['blob:']);
-    expect(csp.get('connect-src')).toEqual([PYODIDE_CDN_URL, 'https://pypi.org', 'https://files.pythonhosted.org']);
+    expect(csp.get('connect-src')).toEqual([
+      "'self'",
+      PYODIDE_CDN_URL,
+      'https://pypi.org',
+      'https://files.pythonhosted.org',
+    ]);
     expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-eval'");
     expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-inline'");
   });
@@ -196,7 +201,7 @@ function readOnce(sab: SharedArrayBuffer): string | null {
 /** runner のスクリプトを偽の window で動かす */
 function startRunner(opts: RunnerOptions = {}) {
   const env = { webkit: opts.webkit ?? false, probe: opts.probe ?? 'ok' };
-  const script = buildPythonRunnerScript('WORKER');
+  const script = buildPythonRunnerScript('9.8.7', 'WORKER');
   const toParent: Posted[] = [];
   /** Pyodide の Worker と stdin の書き手の Worker (検査用の Worker は probes) */
   const workers: { source: string; posted: Msg[]; crash(message: string): void }[] = [];
@@ -376,7 +381,7 @@ describe('Python runner script', () => {
     const py = r.pyodide();
     expect(py.connect).toMatchObject({
       type: 'connect',
-      indexURL: PYODIDE_CDN_URL,
+      indexURL: `${PARENT}/runner/python/pyodide-9.8.7/`,
       stdinCapacity: STDIN_CAPACITY_BYTES,
       port: expect.any(FakePort),
       stdinPort: expect.any(FakePort),
@@ -430,7 +435,7 @@ describe('Python runner script', () => {
     expect(ISOLATION_PROBE_WAIT_MS).toBeLessThan(RUNNER_READY_TIMEOUT_MS);
     const r = startRunner();
     expect(r.probes).toHaveLength(2);
-    expect(buildPythonRunnerScript('WORKER')).toContain(`var PROBE_WAIT_MS = ${ISOLATION_PROBE_WAIT_MS};`);
+    expect(buildPythonRunnerScript('9.8.7', 'WORKER')).toContain(`var PROBE_WAIT_MS = ${ISOLATION_PROBE_WAIT_MS};`);
   });
 
   it('accepts a request only from the parent window, from the parent origin and, once bound, for this runner', () => {

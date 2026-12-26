@@ -1,0 +1,1 @@
+Python の実行に使う本体 (Pyodide) を、外部の CDN (jsDelivr) からではなく TypedCode の配信元から読み込むようになりました。学校のネットワークなどで jsDelivr が使えなくても、標準ライブラリだけの Python のプログラムを実行できます。numpy などの追加のライブラリは、今までどおり `import` したときに jsDelivr と PyPI から取得します。

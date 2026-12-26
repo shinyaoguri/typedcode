@@ -10,6 +10,8 @@ import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs'
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
 import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
+// アイコンの CSS のライセンスのコメントを残す補助 (app-ui)。code-runtime と同じ理由で相対パスで読む
+import { fontAwesomeLicense } from '../app-ui/vite.ts';
 import {
   AUTHOR_ASSETS_DIR,
   CROSS_ORIGIN_ISOLATION_HEADERS,
@@ -93,7 +95,7 @@ function authorFavicon(): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
-  plugins: [...codeRuntime.plugins, deliveryHeadersFile(), authorFavicon()],
+  plugins: [...codeRuntime.plugins, deliveryHeadersFile(), authorFavicon(), fontAwesomeLicense()],
   base: '/',
   resolve: codeRuntime.resolve,
   worker: {
