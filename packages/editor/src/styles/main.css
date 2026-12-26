@@ -21,6 +21,7 @@
 @import "@typedcode/app-ui/styles/components/_statusbar.css";
 @import "@typedcode/app-ui/styles/components/_beta-notice.css";
 @import "@typedcode/app-ui/styles/components/_tabs.css";
+@import "./components/_editor-actions.css";
 @import "@typedcode/app-ui/styles/components/_file-tree.css";
 @import "./components/_explorer.css";
 @import "./components/_terminal.css";
