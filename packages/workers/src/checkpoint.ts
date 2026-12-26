@@ -55,6 +55,8 @@ import {
 
 export interface CheckpointEnv {
   CHECKPOINT_SESSIONS: KVNamespace;
+  /** sessionId ごとの要求頻度の上限 (#1328)。上限値は `wrangler.<環境>.toml`。無い環境 (手元の dev) では頻度を見ない */
+  CHECKPOINT_SIGN_RATE_LIMITER?: RateLimit;
   /** ECDSA-P256 秘密鍵 JWK を JSON 文字列で注入 */
   CHECKPOINT_SIGNING_KEY_JWK?: string;
   /** 秘密鍵に対応する keyId (CHECKPOINT_PUBLIC_KEYS に存在する必要あり) */
@@ -384,6 +386,25 @@ async function resolveSigningKey(
   }
 }
 
+/**
+ * sessionId ごとの要求頻度の上限 (#1328)。`sessionId` は token の検証を通ったものを渡す (教室は出口 IP を共有するので、
+ * IP では数えない。#1011)。数は Cloudflare の拠点ごとの概算なので、集中を抑えるだけで、厳密な上限ではない。
+ *
+ * 制限の故障で正規の署名を止めない: binding が無いときと `limit()` が例外を投げたときは通す。
+ */
+async function checkRequestRate(limiter: RateLimit | undefined, sessionId: string): Promise<StageResult<void>> {
+  if (!limiter) return { ok: true, value: undefined };
+  try {
+    const { success } = await limiter.limit({ key: sessionId });
+    if (success) return { ok: true, value: undefined };
+  } catch (err) {
+    console.error('[checkpoint] rate limit check failed (signing anyway):', err);
+    return { ok: true, value: undefined };
+  }
+  // ログの行は足さない: 上限を超えて送り続ける相手の要求の数だけ、ログも増える
+  return reject(429, { error: 'Too many signing requests for this session; retry later', code: 'RATE_LIMITED' });
+}
+
 /** KV から session record を読む (best-effort: eventual consistent)。無ければ null */
 async function readRecord(kv: KVNamespace, sessionKey: string): Promise<StageResult<SessionRecord | null>> {
   // KV read の失敗は「existing = null」と混同してはいけない (#153/#151): null 扱いにすると
@@ -509,7 +530,7 @@ function rejectionResponse({ status, body, warning }: Rejection, responder: Cors
 
 /**
  * POST /api/checkpoint/sign。段階を順に呼び、どこかが断ったらその応答を返して終わる。
- * **順序に意味がある**: 要求だけで決まる検査 (形・token・署名鍵) を済ませるまで KV に触れず、
+ * **順序に意味がある**: 要求だけで決まる検査 (形・token・署名鍵) と頻度の上限を済ませるまで KV に触れず、
  * 断る要求では KV に書かない。各段階の理由はそれぞれの関数に書いてある。
  */
 export async function handleSignCheckpoint(
@@ -535,7 +556,11 @@ export async function handleSignCheckpoint(
   const signer = await resolveSigningKey(env, keyRegistry);
   if (!signer.ok) return rejectionResponse(signer.rejection, responder);
 
-  // 4. 記録の読み取りと、続きの署名の検査。
+  // 4. 要求の頻度の上限
+  const rate = await checkRequestRate(env.CHECKPOINT_SIGN_RATE_LIMITER, input.sessionId);
+  if (!rate.ok) return rejectionResponse(rate.rejection, responder);
+
+  // 5. 記録の読み取りと、続きの署名の検査。
   // **tabId 込みでキーイングする**: checkpointIndex はタブ毎に 0 から振られ、sessionId は
   // ブラウザセッション全体で共有される。sessionId だけでキーイングすると、複数タブ
   // (class モードの N 問タブ等) で 2 枚目以降のタブが checkpointIndex 衝突 → CHECKPOINT_CONFLICT /
@@ -548,8 +573,8 @@ export async function handleSignCheckpoint(
   const continuation = judgeContinuation(existing, input.checkpointIndex, tokenSpec, new Date().toISOString());
   if (!continuation.ok) return rejectionResponse(continuation.rejection, responder);
 
-  // 5. 初回だけのタブ数の上限。
-  // 初回は firstSeenAt がまだ KV に固定されていないため、KV 永続化を「成功条件」として扱う必要がある (8)。
+  // 6. 初回だけのタブ数の上限。
+  // 初回は firstSeenAt がまだ KV に固定されていないため、KV 永続化を「成功条件」として扱う必要がある (9)。
   const isFirstCheckpoint = !existing;
   const tabsKey = tabRegistryKey(input.sessionId);
   let knownTabs: string[] | null = null;
@@ -559,24 +584,24 @@ export async function handleSignCheckpoint(
     knownTabs = admission.value;
   }
 
-  // 6. 再送・衝突・単調性・件数の上限
+  // 7. 再送・衝突・単調性・件数の上限
   const nowIso = new Date().toISOString();
   const verdict = judgeAgainstRecord(input, existing);
   if (verdict.kind === 'reject') return rejectionResponse(verdict.rejection, responder);
   if (verdict.kind === 'replay') return jsonResponse({ envelope: verdict.envelope }, 200, responder.cors());
 
-  // 7. 時刻の決定と署名。
+  // 8. 時刻の決定と署名。
   // serverTimestamp の単調クランプ (#226): verifier は連続する cp の serverTimestamp の
   // 厳密増加を要求する。コロ / マシン間のクロックスキューで壁時計が前回署名より戻っても
   // 正直な proof を落とさないよう、前回値 +1ms を下限にする。既に読んだ record を使うので
-  // KV の読み書きは増えない。冪等再送 (前回 envelope を返す) は 6 で return 済みなので対象外。
+  // KV の読み書きは増えない。冪等再送 (前回 envelope を返す) は 7 で return 済みなので対象外。
   const firstSeenAt = existing?.firstSeenAt ?? nowIso;
   const serverTimestamp = clampServerTimestamp(nowIso, existing?.lastServerTimestamp);
   const issued = await issueEnvelope(tokenSpec, input, { serverTimestamp, firstSeenAt }, signer.value);
   if (!issued.ok) return rejectionResponse(issued.rejection, responder);
   const envelope = issued.value;
 
-  // 8. 記録と台帳の保存
+  // 9. 記録と台帳の保存
   const nextRecord: SessionRecord = {
     proofSpec: tokenSpec,
     firstSeenAt,
