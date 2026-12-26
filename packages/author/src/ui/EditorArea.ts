@@ -12,6 +12,8 @@
  *   を持ち、その中に `role="tab"` の本体 (`.author-tab-main`) と閉じるボタンを並べる。閉じるボタンを `role="tab"` の中に
  *   入れると、支援技術が 1 つの部品として読んで気付けない (#1488)。`tablist` の子は `tab` だけなので、一覧は空の要素が
  *   `aria-owns` で本体だけを持つ
+ * - タブにフォーカスがあるとき、左右の矢印・Home・End で移ると、開いている文書も切り替わる (下のパネルのタブと同じ。#1495)。
+ *   Enter と Space は、選んでエディタへフォーカスを移す
  *
  * タブを閉じる (未保存なら確かめる) かどうかはページが決めるので、閉じる操作は `onRequestClose` で渡す。
  */
@@ -25,12 +27,13 @@ import { workspaceBasename } from '../workspace/paths.js';
 import { documentKindFor, resolveView, type ViewInstance } from './documentViews.js';
 import { EditorLayout, type GroupIndex, MAX_GROUPS } from './editorLayout.js';
 import { isMarkdownPath, monacoLanguageFor } from './fileKinds.js';
+import { tabIndexAfterKey } from './tabKeys.js';
 
 export interface EditorAreaHandlers {
   /** アクティブな文書・群・未保存の印が変わった */
   onStateChange(): void;
-  /** タブの × (未保存なら確かめてから `close` を呼ぶのはページ) */
-  onRequestClose(path: string, group: GroupIndex): void;
+  /** タブの × (未保存なら確かめてから `close` を呼ぶのはページ)。`keepFocus` は `close` にそのまま渡す */
+  onRequestClose(path: string, group: GroupIndex, keepFocus: boolean): void;
   /** 分割を閉じる (その群にしか無い未保存の文書を確かめるのはページ) */
   onRequestCloseGroup(group: GroupIndex): void;
   /** 試験の設定の「配布物を書き出す」 */
@@ -114,11 +117,17 @@ export class EditorArea {
     return { ok: true, path: actual };
   }
 
-  /** 群からタブを外す。どの群でも開いていなければモデルを捨て、文書を閉じる */
-  close(path: string, group: GroupIndex): void {
+  /**
+   * 群からタブを外す。どの群でも開いていなければモデルを捨て、文書を閉じる。`keepFocus` なら、群に残ったタブのうち選ばれたものへ
+   * フォーカスを移す (キーボードで閉じると、押した × が無くなってフォーカスを失う。#1495)
+   */
+  close(path: string, group: GroupIndex, keepFocus: boolean): void {
+    // 最後のタブを閉じた群は無くなり、もう片方の群が同じ番号になることがある
+    const tabsRemain = this.layout.group(group)?.tabs.some((other) => other !== path) === true;
     this.layout.close(path, group);
     this.disposeIfUnused(path);
     this.render();
+    if (keepFocus && tabsRemain) this.focusSelectedTab(group);
   }
 
   split(): void {
@@ -157,6 +166,11 @@ export class EditorArea {
   /** アクティブな群のエディタにフォーカスを戻す */
   focusActive(): void {
     this.slots[this.layout.activeGroup]?.editor?.focus();
+  }
+
+  /** 選ばれているタブへフォーカスを移す (タブは描くたびに作り直されるので、`render` の後に呼ぶ) */
+  private focusSelectedTab(group: GroupIndex): void {
+    this.slots[group]?.tabs.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }
 
   private ensureModel(path: string, text: string): monaco.editor.ITextModel {
@@ -241,12 +255,13 @@ export class EditorArea {
     this.handlers.onStateChange();
   }
 
-  private onTabClick(e: Event, index: GroupIndex): void {
+  private onTabClick(e: MouseEvent, index: GroupIndex): void {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('.editor-tab');
     const path = tab?.dataset.path;
     if (!path) return;
     if ((e.target as HTMLElement).closest('.tab-close-btn')) {
-      this.handlers.onRequestClose(path, index);
+      // キーボード (と支援技術) からの click は detail が 0
+      this.handlers.onRequestClose(path, index, e.detail === 0);
       return;
     }
     this.layout.open(path, index);
@@ -262,7 +277,15 @@ export class EditorArea {
       this.layout.open(path, index);
       this.render();
       this.focusActive();
+      return;
     }
+    const tabs = this.layout.group(index)?.tabs ?? [];
+    const next = tabIndexAfterKey(e, tabs.indexOf(path), tabs.length);
+    if (next === undefined) return;
+    e.preventDefault();
+    this.layout.open(tabs[next]!, index);
+    this.render();
+    this.focusSelectedTab(index);
   }
 
   private onToolClick(e: Event, index: GroupIndex): void {

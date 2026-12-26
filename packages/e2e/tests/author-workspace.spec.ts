@@ -465,6 +465,64 @@ test('/author: 支援技術からは、タブの一覧と閉じるボタンが�
   await expect(tabs.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
 });
 
+test('/author: ファイルのタブは左右の矢印・Home・End で移り、開いている文書も切り替わって、フォーカスはタブに残る (#1495)', async ({
+  page,
+}) => {
+  await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
+  const paths = ['p1.md', 'p2.md', 'p1-解答.c'] as const;
+  for (const path of paths) await openFromExplorer(page, path);
+  const expectAt = async (path: string, message: string) => {
+    await expect(tab(page, path).getByRole('tab'), message).toBeFocused();
+    await expect(editorGroup(page), message).toHaveAttribute('data-active-path', path);
+  };
+
+  await tab(page, paths[2]).getByRole('tab').focus();
+  for (const [key, path] of [
+    ['ArrowLeft', paths[1]],
+    ['ArrowRight', paths[2]],
+    ['ArrowRight', paths[0]],
+    ['ArrowLeft', paths[2]],
+    ['Home', paths[0]],
+    ['End', paths[2]],
+    ['Control+Home', paths[2]],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expectAt(path, key);
+  }
+  // 文書の中身も、移った先のもの
+  await page.keyboard.press('Home');
+  await expect(editorGroup(page).locator('.view-lines')).toContainText('数列の最大値を出力する');
+});
+
+test('/author: タブをキーボードで閉じると、残って選ばれたタブにフォーカスが移る。マウスで閉じたときは移さない (#1495)', async ({
+  page,
+}) => {
+  await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
+  for (const path of ['p1.md', 'p2.md', 'p1-解答.c', 'p2.problem.yaml'])
+    await openFromExplorer(page, path, path.endsWith('.yaml') ? 'problem' : undefined);
+  await appendToEditor(page, '# x');
+  const closeWithKey = async (path: string) => {
+    await tab(page, path).getByRole('tab').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+  };
+
+  // 未保存なら、確かめた後
+  await closeWithKey('p2.problem.yaml');
+  await dialog(page, 'unsaved').locator('[data-action="discard"]').press('Enter');
+  await expect(tab(page, 'p2.problem.yaml')).toHaveCount(0);
+  await expect(tab(page, 'p1-解答.c').getByRole('tab')).toBeFocused();
+
+  // 続けて閉じられる
+  await closeWithKey('p1-解答.c');
+  await expect(tab(page, 'p2.md').getByRole('tab')).toBeFocused();
+
+  await tab(page, 'p2.md').locator('.tab-close-btn').click();
+  await expect(tab(page, 'p2.md')).toHaveCount(0);
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', 'p1.md');
+  await expect(tab(page, 'p1.md').getByRole('tab')).not.toBeFocused();
+});
+
 test('/author: 分割中に反対側の群のタブの × を 1 回押すと、未保存なら確かめてから閉じる (#1083)', async ({ page }) => {
   await openAuthorFolder(page, FOLDER, TWO_PROBLEMS);
   await openFromExplorer(page, 'p1.md', 'statement');
