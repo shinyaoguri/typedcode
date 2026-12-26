@@ -14,6 +14,7 @@
     "./beta-notice": "./src/betaNotice.ts",
     "./about-dialog": "./src/aboutDialog.ts",
     "./tab-drag-reorder": "./src/tabDragReorder.ts",
+    "./file-tree": "./src/fileTree.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {

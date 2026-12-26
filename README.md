@@ -136,6 +136,10 @@ npm run build:author
 npm run build:verify-cli
 ```
 
+## 公開
+
+エディタ・検証アプリ・作問画面・Workers は、アプリと環境 (staging / beta / production) の組ごとに別々に公開し、別々に戻せます。1 つを公開しても、他のアプリの配信は変わりません。手順は [CONTRIBUTING.md](CONTRIBUTING.md) の「リリース」と「本番を戻す」、分けた理由は [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) にあります。
+
 ## テスト
 
 ユニットテストは shared / editor / author / code-runtime / app-ui / verify / verify-cli / workers にあります (Vitest)。CI は `test:coverage` を持つ**全ワークスペース**をカバレッジ付きで回し (各パッケージのカバレッジの床を下回ると失敗)、さらに別 job で E2E (Playwright) を実行します。どちらもデプロイのゲートです。テストの方針は [ADR-0034](docs/adr/0034-replace-manual-verification-with-automated-tests.md) と [CONTRIBUTING.md](CONTRIBUTING.md) の「完了の定義」を参照。

@@ -1,0 +1,146 @@
+// @vitest-environment happy-dom
+/** ファイルの一覧の部品 (#1394): 階層の示し方・キー操作・描き直しの前後のフォーカス */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FileTree, type FileTreeNode } from '../fileTree.js';
+
+const icon = { className: 'fas fa-file' };
+const file = (id: string, extra: Partial<FileTreeNode> = {}): FileTreeNode => ({ id, label: id, icon, ...extra });
+const folder = (id: string, children: FileTreeNode[]): FileTreeNode => ({ id, label: id, icon, children });
+
+const TREE = [file('a.c', { selected: true }), folder('output', [file('r.txt'), file('s.txt')]), file('z.c')];
+
+let onSelect: ReturnType<typeof vi.fn<(id: string) => void>>;
+let tree: FileTree;
+
+const rows = () => [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+const labels = () => rows().map((row) => row.textContent);
+const row = (label: string) => rows().find((el) => el.textContent === label)!;
+const focused = () => document.activeElement?.textContent;
+const press = (key: string, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  document.activeElement!.dispatchEvent(event);
+  return event;
+};
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="tree"></div><button id="outside"></button>';
+  onSelect = vi.fn<(id: string) => void>();
+  tree = new FileTree({ container: document.getElementById('tree')!, label: 'Files', onSelect });
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('FileTree', () => {
+  it('describes the hierarchy, the position and the selection of every visible row to assistive technology', () => {
+    tree.render(TREE);
+    const describeRow = (el: HTMLElement) =>
+      ['level', 'posinset', 'setsize', 'selected', 'expanded'].map((name) => el.getAttribute(`aria-${name}`));
+    expect(document.getElementById('tree')!.getAttribute('role')).toBe('tree');
+    expect(Object.fromEntries(rows().map((el) => [el.textContent, describeRow(el)]))).toEqual({
+      'a.c': ['1', '1', '3', 'true', null],
+      output: ['1', '2', '3', null, 'true'],
+      'r.txt': ['2', '1', '2', 'false', null],
+      's.txt': ['2', '2', '2', 'false', null],
+      'z.c': ['1', '3', '3', 'false', null],
+    });
+  });
+
+  it('shows names as plain text and never as markup', () => {
+    const name = '<img src=x onerror=alert(1)>.c';
+    tree.render([file(name, { title: name })]);
+    expect(labels()).toEqual([name]);
+    expect(document.querySelector('#tree img')).toBeNull();
+  });
+
+  it('puts the data-* of a node on its row', () => {
+    tree.render([file('a.c', { dataset: { explorerItem: 'source', tabId: 't1' } })]);
+    expect({ ...row('a.c').dataset }).toEqual({ explorerItem: 'source', tabId: 't1' });
+  });
+
+  it('selects a file on click and only toggles a folder', () => {
+    tree.render(TREE);
+    row('r.txt').click();
+    expect(onSelect.mock.calls).toEqual([['r.txt']]);
+    row('output').click();
+    expect(labels()).toEqual(['a.c', 'output', 'z.c']);
+    row('output').click();
+    expect(labels()).toEqual(['a.c', 'output', 'r.txt', 's.txt', 'z.c']);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves with the arrow keys, Home and End, and stays in place at both ends', () => {
+    tree.render(TREE);
+    row('a.c').focus();
+    const visited = ['ArrowUp', 'ArrowDown', 'ArrowDown', 'End', 'ArrowDown', 'Home'].map((key) => {
+      press(key);
+      return focused();
+    });
+    expect(visited).toEqual(['a.c', 'output', 'r.txt', 'z.c', 'z.c', 'a.c']);
+  });
+
+  it('opens and closes folders and moves between parent and child with the left and right arrows', () => {
+    tree.render(TREE);
+    row('s.txt').focus();
+    press('ArrowLeft');
+    expect(focused()).toBe('output');
+    press('ArrowLeft');
+    expect([focused(), labels()]).toEqual(['output', ['a.c', 'output', 'z.c']]);
+    press('ArrowRight');
+    expect([focused(), rows().length]).toEqual(['output', 5]);
+    press('ArrowRight');
+    expect(focused()).toBe('r.txt');
+  });
+
+  it.each(['Enter', ' '])('selects the focused file with the key "%s"', (key) => {
+    tree.render(TREE);
+    row('z.c').focus();
+    expect(press(key).defaultPrevented).toBe(true);
+    expect(onSelect.mock.calls).toEqual([['z.c']]);
+  });
+
+  it('leaves keys pressed with a modifier to the application', () => {
+    tree.render(TREE);
+    row('z.c').focus();
+    expect(press('Enter', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('is a single tab stop, which is the selected file until the user moves inside the list', () => {
+    const tabStops = () =>
+      rows()
+        .filter((el) => el.tabIndex === 0)
+        .map((el) => el.textContent);
+    tree.render(TREE);
+    expect(tabStops()).toEqual(['a.c']);
+    tree.render([file('a.c'), file('z.c', { selected: true })]);
+    expect(tabStops()).toEqual(['z.c']);
+    row('a.c').focus();
+    expect(tabStops()).toEqual(['a.c']);
+  });
+
+  it('keeps the focus on the same item when the list is drawn again, or moves it to the item now at that position', () => {
+    tree.render(TREE);
+    row('z.c').focus();
+    tree.render([file('new.c'), ...TREE]);
+    expect(focused()).toBe('z.c');
+    tree.render([file('new.c'), file('a.c', { selected: true })]);
+    expect(focused()).toBe('a.c');
+  });
+
+  it('does not take the focus when it is outside the list', () => {
+    tree.render(TREE);
+    document.getElementById('outside')!.focus();
+    tree.render([file('b.c', { selected: true })]);
+    expect(document.activeElement?.id).toBe('outside');
+  });
+
+  it('remembers which folders are closed when the list is drawn again', () => {
+    tree.render(TREE);
+    row('output').click();
+    tree.render([...TREE]);
+    expect(labels()).toEqual(['a.c', 'output', 'z.c']);
+  });
+});
