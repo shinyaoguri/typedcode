@@ -702,6 +702,7 @@ export const ja: TranslationKeys = {
     sebOutsideWarning:
       'この試験は Safe Exam Browser で受ける指定です。いまは Safe Exam Browser の外で開いています。受験と記録は続けられますが、Safe Exam Browser の外で開いたことが試験ログに残ります。',
     inputConditions: {
+      sebRequired: 'この試験は Safe Exam Browser で受けます。',
       externalTextDenied:
         'この試験では、外からの貼り付けとドロップはできません。答案の中のコピーと貼り付けは使えます。',
       externalTextAllowed: 'この試験では、外からの貼り付けとドロップが許可されています。貼った文字列は証明に残ります。',
@@ -748,6 +749,18 @@ export const ja: TranslationKeys = {
       attestationPending: '人であることを確認しています。確認を待たずに開始できます。',
       attestationVerified: '人であることを確認しました。',
       attestationFailed: '人であることを確認できませんでした。このまま開始できます。',
+      environment: {
+        sebOutside:
+          'この試験は Safe Exam Browser で受ける指定です。いまは別のブラウザで開いています。監督者から渡された .seb ファイルで開き直してください。',
+        automationSigns: '自動操作の設定が有効なブラウザのようです。心当たりが無ければ、ブラウザを開き直してください。',
+        notChecked: 'このブラウザの状態を確かめられませんでした。もう一度確かめてください。',
+        notCheckedAgain:
+          'もう一度試しても、このブラウザの状態を確かめられませんでした。そのまま始めて、監督者に知らせてください。',
+        canStart: 'このまま始めることもできます。迷ったら監督者に知らせてください。',
+        recheck: 'もう一度確かめる',
+        checking: '確かめています…',
+        cleared: '確かめ直しました。気になる点はありません。',
+      },
     },
   },
 

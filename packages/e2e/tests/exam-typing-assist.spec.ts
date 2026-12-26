@@ -58,6 +58,7 @@ async function openGate(page: Page, assist: Assist | null): Promise<{ app: Edito
 
 async function startExam(page: Page, assist: Assist | null) {
   const { app, exam } = await openGate(page, assist);
+  await app.waitExamAttestation();
   await app.unlockExam(START_TOKEN);
   return { app, exam, editor: await ClipboardEditor.of(app) };
 }

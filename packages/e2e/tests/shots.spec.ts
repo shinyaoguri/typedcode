@@ -61,6 +61,7 @@ import {
   waitDialogClosed,
   waitDialogOpen,
 } from './helpers/scenario.js';
+import { hideAutomationSigns } from './helpers/automationSigns.js';
 import { loseSavedExamPackage, sealExam, START_TOKEN } from './helpers/sealedExam.js';
 
 /**
@@ -504,6 +505,14 @@ const SHOTS = [
     file: '70-verify-exam-input-en.png',
     caption: '検証 Web: 70 と同じカードを英語で (#1324)',
   },
+  {
+    file: '71-exam-gate-environment.png',
+    caption: 'エディタ: Safe Exam Browser を指定した試験を別のブラウザで開いた開始画面。解錠の前に直し方を出す (#1325)',
+  },
+  {
+    file: '71-exam-gate-environment-en.png',
+    caption: 'エディタ: 71 と同じ画面を英語で (#1325)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -761,6 +770,26 @@ async function shootVerifyExamInput(page: Page, file: ShotFile): Promise<void> {
   await card.screenshot({ path: out(file), animations: 'disabled' });
 }
 
+/** SEB を指定した試験を、SEB の外の、自動操作の兆候もあるブラウザで開いた開始画面 (#1325) */
+async function shootExamGateEnvironment(page: Page, file: ShotFile): Promise<void> {
+  const exam = await sealExam(page, {
+    examId: 'shots-1325',
+    seb: { configKeys: ['a'.repeat(64)] },
+    input: null,
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n' }],
+  });
+  const app = new EditorApp(page);
+  await app.openExam(exam.path);
+  await closeSharingGuide(page);
+  // 確認の欄の無い版 (base) でも、開始画面を撮る
+  await page
+    .locator('#exam-gate-environment[data-state="found"]')
+    .waitFor({ timeout: 10_000 })
+    .catch(() => console.warn('[shots] 入力環境の確認の欄が出なかったので、開始画面をそのまま撮る'));
+  const gate = page.locator('#exam-start-gate .exam-gate-content');
+  await gate.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#exam-gate-attestation')] });
+}
+
 /** 画面共有を始めた直後の案内 (下のダイアログを閉じる手順) が出ていれば閉じる。撮りたい所に重なる */
 async function closeSharingGuide(page: Page): Promise<void> {
   const guide = page.locator('.screen-share-guide');
@@ -770,6 +799,7 @@ async function closeSharingGuide(page: Page): Promise<void> {
 
 /** 外からの貼り付けを禁止した試験の、開始の画面・拒んだ案内・再開して条件を確かめられないときを撮る (#1322) */
 async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused: ShotFile; unknown: ShotFile }) {
+  await hideAutomationSigns(page);
   const exam = await sealExam(page, {
     examId: 'shots-1322',
     seb: null,
@@ -804,6 +834,7 @@ async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused
 
 /** 補完と括弧の自動閉じを切った試験 (#1323): 監督コードを入れる画面と、試験中の画面 */
 async function shootExamAssistOff(page: Page, files: { gate: ShotFile; editing: ShotFile }): Promise<void> {
+  await hideAutomationSigns(page);
   const exam = await sealExam(page, {
     examId: 'shots-1323',
     seb: null,
@@ -1309,6 +1340,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootVerifyExamInput(page, '70-verify-exam-input.png');
   });
 
+  // 71 (#1325): 解錠の前に確かめた入力環境
+  test('入力環境を確かめた開始画面を撮る @shots', async ({ page }) => {
+    await shootExamGateEnvironment(page, '71-exam-gate-environment.png');
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -1387,6 +1423,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await shootVerifyExamInput(page, '70-verify-exam-input-en.png');
     });
 
+    test('入力環境を確かめた開始画面を英語で撮る @shots', async ({ page }) => {
+      await shootExamGateEnvironment(page, '71-exam-gate-environment-en.png');
+    });
+
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {
       await shootAuthorCopyConflict(page, '30-author-copy-conflict-en.png');
     });
@@ -1416,6 +1456,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       console.warn('[shots] exam fixture が無いので試験開始ゲートの撮影を飛ばす (npm run setup -w @typedcode/e2e)');
       return;
     }
+    await hideAutomationSigns(page);
     const app = new EditorApp(page);
     await app.openExam(fixture.packagePath);
     const content = page.locator('#exam-start-gate .exam-gate-content');
@@ -1814,9 +1855,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     }
     const app = new EditorApp(page);
     await app.openExam(fixture.packagePath);
-    await expect(page.locator('#exam-gate-attestation')).toHaveAttribute('data-attestation-state', 'verified', {
-      timeout: 30_000,
-    });
+    await app.waitExamAttestation();
     await app.unlockExam(fixture.code);
     if (forged !== null) {
       await page.evaluate(async (content) => {

@@ -170,6 +170,7 @@ test('SEB の外で開いた SEB 指定の試験は、締め出さずに警告�
   const warning = page.locator('[data-banner="seb-outside"]');
   await expect(warning).toBeVisible();
 
+  await app.waitExamAttestation();
   await app.unlockExam(START_TOKEN);
   await expect(warning).toBeVisible();
   await expect(page.locator('#fullscreen-warning-banner')).toBeVisible();

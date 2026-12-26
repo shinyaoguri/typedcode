@@ -487,6 +487,16 @@ export class EditorApp {
   }
 
   /**
+   * ゲートの人間確認 (Turnstile + session/start) が済むのを待つ。解錠は確認を待たないので、すぐ解錠すると署名用の token を
+   * 取り直し、短い操作では書き出しまでに署名が付かない。署名付きチェックポイントを求める spec は、解錠の前にこれを呼ぶ
+   */
+  async waitExamAttestation(): Promise<void> {
+    await expect(this.page.locator('#exam-gate-attestation')).toHaveAttribute('data-attestation-state', 'verified', {
+      timeout: 30_000,
+    });
+  }
+
+  /**
    * 試験ゲートを解錠して、エディタとイベント記録 (#0 と、束縛したチェーンの先頭) が立ち上がるまで待つ。
    * 解錠後はゲートが外れて `html[data-app-state]` が `ready` になる。
    */

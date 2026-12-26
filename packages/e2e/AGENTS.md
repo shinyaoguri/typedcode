@@ -54,6 +54,7 @@ npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 - exam の出題者鍵は開発者の鍵置き場に書かない (#229, #338)
 - exam の解錠は Argon2id がメインスレッドで同期に走る
 - `verify-cli` は tsx で src を直接実行
+- 署名を求める試験の spec は、人間確認が済んでから解錠する (#1325)
 - 待ちの既定は 30 秒で、`waitFor` 系にも効く (#584)
 - class のリロードに `reloadAndResume()` は使えない
 - 打鍵直後の即リロードはイベント取り残し
