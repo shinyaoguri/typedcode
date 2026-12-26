@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
+import { refetch } from './helpers/refetch.js';
 
 /**
  * 記録側 PoSW のベンチ (`@bench`, #241 / ADR-0045)。**何も assert しない**。数値を吐くだけ。
@@ -76,7 +77,7 @@ async function drain(page: Page, t0: number): Promise<Sample[]> {
 async function patchPoswWorker(page: Page, factor: number, iterations: number | undefined): Promise<void> {
   if (factor === 1 && iterations === undefined) return;
   await page.route(/poswWorker\.ts/, async (route) => {
-    const res = await route.fetch();
+    const res = await refetch(route);
     const wrapper = `
 ;(() => {
   const factor = ${factor};
