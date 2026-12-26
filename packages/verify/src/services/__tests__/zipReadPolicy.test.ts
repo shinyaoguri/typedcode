@@ -13,6 +13,10 @@ import { fileURLToPath } from 'node:url';
  */
 /** 走査対象はこのパッケージの `src/` 全体 (cwd に依存しないようテストファイル位置から解決する)。 */
 const SRC_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+/** `import … from 'jszip'` / `import('jszip')` / `require('jszip')` */
+const JSZIP_IMPORT = /(from|import|require)\s*\(?\s*['"]jszip['"]/;
+/** shared の ZIP を読む関数。提出物を自分で組み立てるときに使う (エラーの文言を得る `loadZipWithinLimits` は別) */
+const ZIP_READERS = /\b(readZipEntryBytes|readZipEntryText|ZipExtractionBudget|extract\w+FromZip)\b/;
 const ASYNC_READ = /\.async\(\s*['"](string|text|blob|arraybuffer|uint8array|nodebuffer|base64)['"]/;
 
 function collectSourceFiles(dir: string): string[] {
@@ -29,17 +33,25 @@ function collectSourceFiles(dir: string): string[] {
   return out;
 }
 
+/** `pattern` に当たる行 (`ファイル:行番号`) */
+function linesMatching(pattern: RegExp): string[] {
+  return collectSourceFiles(SRC_ROOT).flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .flatMap((line, i) => (pattern.test(line) ? [`${relative(SRC_ROOT, file)}:${i + 1}`] : []))
+  );
+}
+
 describe('zip read policy (verify)', () => {
   it('never calls JSZip async readers directly outside the shared budget reader', () => {
-    const offenders: string[] = [];
-    for (const file of collectSourceFiles(SRC_ROOT)) {
-      readFileSync(file, 'utf8')
-        .split('\n')
-        .forEach((line, i) => {
-          if (ASYNC_READ.test(line)) offenders.push(`${relative(SRC_ROOT, file)}:${i + 1}`);
-        });
-    }
+    expect(linesMatching(ASYNC_READ)).toEqual([]);
+  });
 
-    expect(offenders).toEqual([]);
+  // ZIP を開く経路は、そのまま開いてもフォルダの中でも、Worker が verifier で読む 1 本だけ (#1399)
+  it('leaves reading the contents of a ZIP to the verifier', () => {
+    expect({ imports: linesMatching(JSZIP_IMPORT), readers: linesMatching(ZIP_READERS) }).toEqual({
+      imports: [],
+      readers: [],
+    });
   });
 });

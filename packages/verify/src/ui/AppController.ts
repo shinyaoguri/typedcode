@@ -224,6 +224,7 @@ export class AppController {
       addPlaintextFile: (fileData, folderId) => this.fileController.addPlaintextFile(fileData, folderId),
       addImageFile: (fileData, folderId) => this.fileController.addImageFile(fileData, folderId),
       replaceFile: (id, fileData, container) => this.fileController.replaceFile(id, fileData, container),
+      openZip: (bytes) => this.fileController.openZip(bytes),
       settleSubmission: () => this.fileController.settleSubmission(),
       onStatusBarUpdate: (message) => this.updateStatusBar(message),
       onFileRemove: (id) => this.handleFileRemove(id),

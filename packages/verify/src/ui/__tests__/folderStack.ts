@@ -105,6 +105,7 @@ export function folderStack() {
     addPlaintextFile: (fileData, folderId) => files.addPlaintextFile(fileData, folderId),
     addImageFile: (fileData, folderId) => files.addImageFile(fileData, folderId),
     replaceFile: (id, fileData, container) => files.replaceFile(id, fileData, container),
+    openZip: (bytes) => files.openZip(bytes),
     settleSubmission: () => files.settleSubmission(),
     onStatusBarUpdate: (message) => {
       if (message !== undefined) notices.push(message);

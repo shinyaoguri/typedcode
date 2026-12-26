@@ -2,7 +2,7 @@
  * 単体 JSON・フォルダで入れた壊れた `*_proof.json` を通常の JSON として並べない (#702)。
  *
  * #292 の規則 (proof の命名に当たるのに proof として読めないファイルは `type: 'proof'` のまま proofData 無しで
- * 返し、取り込み側が error にする) は、かつて ZIP 経路 (`ZipFileProcessor`) にしか効いていなかった。
+ * 返し、取り込み側が error にする) は、かつて ZIP の経路にしか効いていなかった。
  * `JsonFileProcessor` は JSON 破損・proof 構造なしを plaintext (= success) で返し、壊れた proof が緑の行に並んだ。
  * 単体投入 (`process`) とフォルダを開く経路 (`processFromHandle` → `process`) は同じ `JsonFileProcessor` を通る。
  */

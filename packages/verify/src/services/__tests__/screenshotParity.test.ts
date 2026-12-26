@@ -10,8 +10,9 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { sha256HexOfBytes } from '@typedcode/shared';
-import { ZipFileProcessor } from '../ZipFileProcessor.js';
 import { collectFolderChainImageHashes, loadFolderScreenshots } from '../folderScreenshotLoader.js';
+import { readSubmissionInput } from '../submissionReading.js';
+import { screenshotsOfReading } from '../submissionScreenshots.js';
 import type { FSAccessFileEntry, VerifyScreenshot } from '../../types.js';
 
 const enc = new TextEncoder();
@@ -96,10 +97,11 @@ async function verifyViaZip(proof: string, manifest: string, image: Uint8Array):
   zip.file('main_proof.json', proof);
   zip.file('screenshots/manifest.json', manifest);
   zip.file('screenshots/shot-0.webp', image);
-  const buffer = await zip.generateAsync({ type: 'arraybuffer' });
+  const bytes = await zip.generateAsync({ type: 'uint8array' });
 
-  const result = await new ZipFileProcessor().process(new File([buffer], 'export.zip'));
-  return result.screenshots ?? [];
+  const { reading } = await readSubmissionInput(bytes, { format: 'zip' });
+  if (reading.status !== 'readable') throw new Error(reading.message);
+  return screenshotsOfReading(reading, manifest);
 }
 
 /** フォルダ経路: 同じ ZIP を展開したフォルダを読み込んだときのスクショ判定。 */
@@ -171,28 +173,19 @@ describe('collectFolderChainImageHashes', () => {
     expect(await collectFolderChainImageHashes(files)).toEqual(new Set());
   });
 
-  it('collects screenshot hashes from the proofs inside the ZIPs in the folder, skipping broken ZIPs, non-proof JSON in ZIPs and hidden ZIPs without failing (#786)', async () => {
+  it('does not collect screenshot hashes from the proofs inside a ZIP in the folder, which is a submission of its own (#1399)', async () => {
     const hashA = 'a'.repeat(64);
-    const hashHidden = 'c'.repeat(64);
-    const zipOf = async (entries: Record<string, string>) => {
-      const zip = new JSZip();
-      for (const [name, content] of Object.entries(entries)) zip.file(name, content);
-      return zip.generateAsync({ type: 'uint8array' });
-    };
-    const zipEntry = (name: string, bytes: Uint8Array) =>
-      ({
-        name,
-        path: name,
-        lastModified: 0,
-        handle: { getFile: async () => new File([bytes.slice()], name) },
-      }) as unknown as FSAccessFileEntry;
+    const zip = new JSZip();
+    zip.file('main_proof.json', proofJson('b'.repeat(64)));
+    const bytes = await zip.generateAsync({ type: 'uint8array' });
     const files = [
-      zipEntry(
-        'sub.zip',
-        await zipOf({ 'main_proof.json': proofJson(hashA), 'tsconfig.json': '{"compilerOptions":{}}', 'x.json': '{' })
-      ),
-      zipEntry('broken.zip', enc.encode('not a zip')),
-      zipEntry('.hidden.zip', await zipOf({ 'main_proof.json': proofJson(hashHidden) })),
+      fakeProofEntry('a_proof.json', proofJson(hashA)),
+      {
+        name: 'sub.zip',
+        path: 'sub.zip',
+        lastModified: 0,
+        handle: { getFile: async () => new File([bytes.slice()], 'sub.zip') },
+      } as unknown as FSAccessFileEntry,
     ];
 
     expect(await collectFolderChainImageHashes(files, { strict: true })).toEqual(new Set([hashA]));
