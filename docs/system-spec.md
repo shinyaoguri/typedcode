@@ -965,7 +965,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
 - 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
 - タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
-- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と、検証 Web の ZIP の読み込みがこれを通る (検証 Web でフォルダを開く経路はまだ通らず、`outputs/` の中の JSON を proof として読む。#1281)。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
+- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と検証 Web (ZIP・フォルダ) がこれを通る。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
 
 **照合**: 採点側が `.tcclass` の原本を渡すと、proof ごとに次のコードを 1 つ返す (shared の 1 つの関数。CLI は `--class-package <file>`、Web は `.tcclass` を渡す)。上から順に見て、最初に当たったものになる。
 
@@ -987,7 +987,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
 - 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
 - verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
-- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに直接ある proof では一覧を読まないので、照合できない旨を出す (#1281)。原本が読めなければエラーを出し、前の結果を残す
+- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 

@@ -784,6 +784,7 @@ export interface VerifyTranslationKeys {
     fileLoadFailed: string;
     zipEmpty: string;
     zipLoadFailed: string;
+    folderLoadFailed: string;
   };
 
   // Messages

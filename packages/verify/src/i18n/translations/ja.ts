@@ -486,7 +486,7 @@ export const ja: VerifyTranslationKeys = {
     howTo:
       '配布した .tcclass を読み込むと、提出物の教材の一覧 (attachments.json) を原本と照合します。結果は、同じ提出物の証明すべてに付きます。',
     unavailable:
-      'この開き方では、教材の一覧を読まないため照合できません。提出物の ZIP をそのまま開くと照合できます (フォルダから開いた証明が当たります)。',
+      'フォルダに読めていないファイルがあるため、まだ照合できません。ファイルを読めると、照合できるようになります。',
     badgeNotCompared: '未照合',
     badgeUnavailable: '照合できません',
     problem: '問題 (自己申告)',
@@ -803,6 +803,7 @@ export const ja: VerifyTranslationKeys = {
     fileLoadFailed: 'ファイル読み込みに失敗しました: ${message}',
     zipEmpty: 'ZIPにファイルがありません。',
     zipLoadFailed: 'ZIPファイルの読み込みに失敗しました: ${message}',
+    folderLoadFailed: 'フォルダを提出物として読み込めませんでした: ${message}',
   },
 
   messages: {

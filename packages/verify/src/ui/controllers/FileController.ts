@@ -13,26 +13,30 @@ import { DiffService } from '../../services/DiffService';
 import { readExamPackageText, type ExamPackageInput } from '../../services/examPackageInput';
 import { readClassPackageText } from '../../services/classMaterials';
 import { getLanguageFromExtension, isImageFile } from '../../services/fileUtils';
+import { FolderSubmission, type FolderReadState, type FolderSettlement } from '../../services/folderSubmission';
 import {
+  SCREENSHOT_MANIFEST_PATH,
   readSubmissionInput,
   type SubmissionFormat,
   type SubmissionReading,
   type SubmissionReadingFile,
 } from '../../services/submissionReading';
-import { screenshotsOfReading } from '../../services/submissionScreenshots';
+import { sameScreenshotVerdicts, screenshotsOfReading, startTimestampOf } from '../../services/submissionScreenshots';
 import {
   checkClassAttachments,
   isAppleDoubleFile,
   isProofExportFilename,
   isProofFile,
   isSubmissionSourceEntry,
-  matchSubmissionSources,
   normalizeProofLanguage,
   submissionSeverity,
   type SubmissionReport,
 } from '@typedcode/shared';
+import type { SubmissionInput } from '@typedcode/verifier';
 import type { FileStatus } from '../Sidebar';
 import type { TabStatus } from '../TabBar';
+
+export type { FolderReadState } from '../../services/folderSubmission';
 
 /** 隠し file input を開いて 1 ファイルを返す (キャンセルは null)。 */
 function pickFile(accept: string): Promise<File | null> {
@@ -93,8 +97,8 @@ function readProofQuietly(rawData: string): ProofFile | undefined {
 }
 
 /**
- * 取り込み時にコンテナ (ZIP・フォルダ) が渡した入力。proof の中身からは決まらないので、
- * 外部更新で同じタブを取り込み直すときはこれを使い回し、proof 由来の状態だけを取り直す (#695)。
+ * コンテナ (ZIP・フォルダ) が渡した入力。proof の中身からは決まらないので、外部更新で同じタブを取り込み直すときは
+ * これを使い回し、proof 由来の状態だけを取り直す (#695)。フォルダの照合を付け直したら、ここも書き換える (#1281)
  */
 interface ImportInput {
   /** 取り込んだときのファイル名 (照合の path・エラー文言・キューの filename) */
@@ -103,15 +107,9 @@ interface ImportInput {
   screenshots?: VerifyScreenshot[];
   /** コンテナが渡した記録開始時刻。無ければ proof から計算する */
   startTimestamp?: number;
-  /** 授業の教材の照合の材料 (#1258)。Worker が読んだ提出物 (ZIP・JSON 単体) だけが持つ */
+  /** 授業の教材の照合の材料 (#1258) */
   classSubmission?: VerifyTabState['classSubmission'];
 }
-
-/**
- * コンテナが proof に渡す検証入力のうち、取り込んだ後に変わりうるもの。FSA フォルダの監視で `screenshots/` が
- * 変わったら、フォルダが読み直して取り込み直しに渡す (#703)。
- */
-export type ContainerInput = Required<Pick<ImportInput, 'screenshots'>> & Pick<ImportInput, 'startTimestamp'>;
 
 /**
  * proof タブの状態のうち、取り込んだ proof (と取り込みの入力) から決まるもの一式。
@@ -154,13 +152,9 @@ function proofSnapshot(input: ImportInput, reading: ProofReading): Omit<VerifyTa
   };
 }
 
-/** 同梱ソース候補の照合の材料。比較はバイト厳密なので、BOM を落とさない生バイトを優先する (#293)。 */
-function sourceMaterial(fileData: ParsedFileData): { bytes: Uint8Array; text: string } {
-  return {
-    // バイト列を持たない入力 (他の経路) は再符号化で代える。BOM はここで失われるので、持てる経路では持たせている。
-    bytes: fileData.rawBytes ?? new TextEncoder().encode(fileData.rawData),
-    text: fileData.rawData,
-  };
+/** 提出物の材料にする中身。照合はバイト厳密なので、BOM を落とさない生バイトを使う (#293)。画像はタブと同じ Blob */
+function submissionContentOf(fileData: ParsedFileData): Uint8Array | Blob {
+  return fileData.rawBytes ?? fileData.imageBlob ?? new TextEncoder().encode(fileData.rawData);
 }
 
 /** コンテナが記録開始時刻を渡さなかったとき、export 時刻から最後のイベントの経過時間を引いて求める。 */
@@ -172,21 +166,21 @@ function computeStartTimestamp(proofData: ProofFile): number | undefined {
 }
 
 /**
- * 提出物 (ZIP・JSON 単体) を読む関数 (#1264)。本番は Worker が読み (`VerificationQueue.readSubmission`)、読めた提出物を Worker が
+ * 提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を読む関数 (#1264 / #1281)。本番は Worker が読み (`VerificationQueue.readSubmission`)、読めた提出物を Worker が
  * 持つ (`id` が `SubmissionRef.id` になる)。`id` が無ければ Worker は提出物を持たず、proof は `rawData` で検証する
  */
 export type SubmissionReader = (
-  bytes: Uint8Array,
+  input: SubmissionInput,
   format: SubmissionFormat
 ) => Promise<{ id?: string; reading: SubmissionReading }>;
 
 /** 既定の読み込み: メインスレッドで同じ関数 (`readSubmissionInput`) を呼ぶ。Worker の無い組み立て (テスト) 用 */
-const readInProcess: SubmissionReader = async (bytes, format) => ({
-  reading: (await readSubmissionInput(bytes, { format })).reading,
+const readInProcess: SubmissionReader = async (input, format) => ({
+  reading: (await readSubmissionInput(input, { format })).reading,
 });
 
 /** 提出物として読む形式 (拡張子で決める。切り替え前の Web と verify-cli と同じ)。どちらでもなければ null */
-function submissionFormatOf(filename: string): SubmissionFormat | null {
+function submissionFormatOf(filename: string): 'zip' | 'json' | null {
   if (filename.endsWith('.zip')) return 'zip';
   if (filename.endsWith('.json')) return 'json';
   return null;
@@ -223,8 +217,6 @@ export interface OpenedZip {
 
 /** proof の行の取り込み方 */
 interface ProofImport {
-  /** フォルダ単位の照合の材料に登録するか。Worker が読んだ提出物は verifier の照合を使うので登録しない (#1264) */
-  register: boolean;
   /** 読み方が決まっていれば (verifier が読めないと決めたファイル)。無ければ `rawData` を読む */
   reading?: ProofReading;
   submission?: SubmissionRef;
@@ -241,6 +233,9 @@ interface ReportSource {
   path: string;
   text: string;
 }
+
+/** proof の無い提出物の照合 (対になる相手が無いので、ソースには何も付けない) */
+const NO_PROOF_REPORT: SubmissionReport = { pairs: [], orphanSources: [], sourceCount: 0 };
 
 /** ZIP の読み込みの結果のうち、一覧に出すもの。出すものが無ければ、その理由 */
 type ZipListing =
@@ -270,7 +265,7 @@ export interface FileControllerDependencies {
     VerificationQueue,
     'enqueue' | 'remove' | 'reverifyWithManifest' | 'reverifyWithExamPackageV1' | 'endSubmission'
   >;
-  /** 提出物 (ZIP・JSON 単体) を読む。既定はメインスレッドで読む (#1264) */
+  /** 提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を読む。既定はメインスレッドで読む (#1264) */
   readSubmission?: SubmissionReader;
   sidebar: Sidebar;
   statusBar: StatusBarUI;
@@ -289,26 +284,11 @@ export interface FileControllerDependencies {
   onClassMaterialsChange?: (tabId: string) => void;
 }
 
-/**
- * 1 つのフォルダ (ZIP のルート・サブフォルダ・FSA のフォルダ) に集まった、提出物の照合の材料 (#293)。
- * `path` はフォルダ内のファイル名 (ZIP のサブフォルダは別フォルダとして扱われ、別の registry になる)。
- */
-interface SubmissionFolder {
-  proofs: Array<{ tabId: string; path: string; filename: unknown; language: unknown; content: unknown }>;
-  unreadable: Array<{ tabId: string; path: string }>;
-  sources: Array<{ tabId: string; path: string; bytes: Uint8Array; text: string }>;
-}
-
 export class FileController {
   private deps: FileControllerDependencies;
 
-  /**
-   * フォルダごとの提出物照合の材料 (folderId -> 材料)。ファイルを足すたびに登録するだけで、
-   * 照合 (`settleSubmission`) は全ファイルが揃ってから行う (途中で判定すると、まだ読んでいないソースが
-   * 「欠落」に見える)。対応規則と比較は shared の `matchSubmissionSources` が持つ (verify-cli と同一実装)。
-   * 登録するのはフォルダ (FSA) に直接あるファイルだけ。Worker が読んだ ZIP・JSON 単体は verifier の照合を付ける (#1264)
-   */
-  private submissionFolders: Map<string, SubmissionFolder> = new Map();
+  /** 開いたフォルダ (ルートの行の ID) -> 提出物の材料と、最後に付けた照合 (#1281) */
+  private folders: Map<string, FolderSubmission> = new Map();
 
   /** タブ ID -> 取り込み時のコンテナ由来の入力。外部更新 (`replaceFile`) で使い回す (#695) */
   private importInputs: Map<string, ImportInput> = new Map();
@@ -461,7 +441,7 @@ export class FileController {
     if (reading.status === 'readable') {
       const submission = submissionId === undefined ? undefined : { id: submissionId, index: 0 };
       const classSubmission = { attachments: reading.classAttachments };
-      this.addProof({ filename: file.name, classSubmission }, text, undefined, { register: false, submission });
+      this.addProof({ filename: file.name, classSubmission }, text, undefined, { submission });
       return;
     }
     if (reading.code !== 'invalid-json' && reading.code !== 'not-a-proof') {
@@ -470,7 +450,6 @@ export class FileController {
     }
     if (isProofExportFilename(file.name) || claimsProof(text)) {
       this.addProof({ filename: file.name }, text, undefined, {
-        register: false,
         reading: unreadableProof(file.name, reading.code),
       });
     } else {
@@ -535,7 +514,7 @@ export class FileController {
     const unreadableCode = new Map((readable?.unreadable ?? []).map((u) => [u.path, u.code]));
 
     // スクリーンショットは verifier の照合を表示の形にしたもの。提出物の全 proof のタブに同じ一覧を渡す
-    const screenshots = readable ? screenshotsOfReading(readable, textOf.get('screenshots/manifest.json')) : [];
+    const screenshots = readable ? screenshotsOfReading(readable, textOf.get(SCREENSHOT_MANIFEST_PATH)) : [];
 
     // 記録開始時刻は ZIP の順で最初の proof から求める
     const firstProof = reading.paths.find((path) => proofIndex.has(path));
@@ -554,7 +533,6 @@ export class FileController {
       // 授業の一覧 (#1258) は提出物で 1 つ。同じ配列を持つことが「同じ提出物の proof」の印になる
       if (readable) input.classSubmission = { path, attachments: readable.classAttachments };
       const tabId = this.addProof(input, rawData, rowPathOf(path), {
-        register: false,
         ...(code === undefined ? {} : { reading: unreadableProof(filename, code) }),
         ...(index === undefined || submissionId === undefined ? {} : { submission: { id: submissionId, index } }),
       });
@@ -573,7 +551,7 @@ export class FileController {
       }
       const text = textOf.get(shown.path)!;
       const fileData = { ...this.plaintextFileOf(shown, text), relativePath: rowPathOf(shown.path) };
-      const tabId = this.addPlaintextTab(fileData, folderId, false);
+      const tabId = this.addPlaintextFile(fileData, folderId);
       if (isSubmissionSourceEntry(shown.path)) sources.push({ tabId, path: shown.path, text });
     }
 
@@ -659,11 +637,7 @@ export class FileController {
    * 登録する (#1264)
    */
   private importProcessed(result: FileProcessResult): void {
-    for (const fileData of result.files) {
-      if (fileData.type === 'proof') this.addFileToVerification(fileData.filename, fileData.rawData);
-      else if (fileData.type === 'image') this.addImageFile(fileData);
-      else this.addPlaintextFile(fileData);
-    }
+    for (const fileData of result.files) this.addPlaintextFile(fileData);
   }
 
   /**
@@ -684,31 +658,14 @@ export class FileController {
   }
 
   /**
-   * プレーンテキストファイルを追加（読み取り専用）
+   * プレーンテキストファイルを追加（読み取り専用）し、タブの ID を返す
    *
-   * 同梱ソースの候補なら、提出物照合の材料として登録する。照合そのものは `settleSubmission` が
-   * 全ファイルが揃ってから行う (#293)。proof の有無・照合の結果によらず、ソースは常に平文タブとして開ける。
+   * proof の有無・照合の結果によらず、ソースは常に平文タブとして開ける (#293)。
    */
-  addPlaintextFile(fileData: ParsedFileData, folderId?: string): void {
-    this.addPlaintextTab(fileData, folderId, true);
-  }
-
-  /**
-   * 平文タブを足し、その ID を返す。`register` が false なら照合の材料に登録しない (Worker が読んだ提出物は verifier の照合を
-   * 付ける。#1264)
-   */
-  private addPlaintextTab(fileData: ParsedFileData, folderId: string | undefined, register: boolean): string {
+  private addPlaintextFile(fileData: ParsedFileData, folderId?: string): string {
     const id = this.deps.generateId();
     const displayName = this.deps.uiState.generateDisplayName(fileData.filename, folderId);
     this.importInputs.set(id, { filename: fileData.filename, folderId });
-
-    if (register && folderId && isSubmissionSourceEntry(fileData.filename)) {
-      this.submissionFolderOf(folderId).sources.push({
-        tabId: id,
-        path: fileData.filename,
-        ...sourceMaterial(fileData),
-      });
-    }
 
     // Add to tab manager (plaintext file - no verification)
     this.deps.tabManager.addTab({
@@ -739,9 +696,9 @@ export class FileController {
   }
 
   /**
-   * 画像ファイルを追加（プレビュー表示用）
+   * 画像ファイルを追加（プレビュー表示用）し、タブの ID を返す
    */
-  addImageFile(fileData: ParsedFileData, folderId?: string): void {
+  private addImageFile(fileData: ParsedFileData, folderId?: string): string {
     const id = this.deps.generateId();
     const displayName = this.deps.uiState.generateDisplayName(fileData.filename, folderId);
     this.importInputs.set(id, { filename: fileData.filename, folderId });
@@ -771,29 +728,23 @@ export class FileController {
     });
 
     this.deps.onStatusBarUpdate?.();
+    return id;
   }
 
   /**
-   * 検証用ファイルを追加
+   * proof の行とタブを足し、読めればキューに渡す。タブの ID を返す
    *
    * proof として読めないファイルは黙って捨てず、error のタブ/行として残す (#292)。
    * 壊れた proof を消すと、そのタブが未検証のまま全体が通ったように見える。検証キューには載せない。
    */
-  addFileToVerification(
-    filename: string,
+  private addProof(
+    input: ImportInput,
     rawData: string,
-    folderId?: string,
-    relativePath?: string,
-    screenshots?: VerifyScreenshot[],
-    startTimestamp?: number
-  ): void {
-    this.addProof({ filename, folderId, screenshots, startTimestamp }, rawData, relativePath, { register: true });
-  }
-
-  /** proof の行とタブを足し、読めればキューに渡す。タブの ID を返す (`addFileToVerification` の本体) */
-  private addProof(input: ImportInput, rawData: string, relativePath: string | undefined, how: ProofImport): string {
+    relativePath: string | undefined,
+    how: ProofImport = {}
+  ): string {
     const { filename, folderId, screenshots, startTimestamp } = input;
-    console.log('[FileController] addFileToVerification:', {
+    console.log('[FileController] addProof:', {
       filename,
       screenshotsCount: screenshots?.length ?? 0,
       startTimestamp,
@@ -805,7 +756,6 @@ export class FileController {
     this.importInputs.set(id, input);
 
     const reading = how.reading ?? readProof(filename, rawData);
-    if (how.register) this.registerProofMaterial(id, input, reading);
     const snapshot = proofSnapshot(input, reading);
 
     this.deps.tabManager.addTab({ id, filename: displayName, ...snapshot });
@@ -836,51 +786,73 @@ export class FileController {
     return id;
   }
 
+  /** 開いたフォルダ (`rootId` はルートの行) を 1 つの提出物として登録する (#1281) */
+  registerFolder(rootId: string, readState: () => FolderReadState): void {
+    this.folders.set(rootId, new FolderSubmission(readState));
+  }
+
+  /**
+   * フォルダに直接あるファイルを、一覧・タブと提出物の材料に足す (#1281)。照合は `settleSubmission` が、ファイルが揃ってから行う。
+   * proof には、最後に付けた画像の結論を渡しておく (まだ無ければ未検査。この proof を入れた照合がすぐ付け直す)
+   */
+  addFolderFile(rootId: string, fileData: ParsedFileData, folderId: string = rootId): void {
+    const folder = this.folders.get(rootId);
+    const path = fileData.relativePath ?? fileData.filename;
+    let tabId: string;
+    if (fileData.type === 'proof') {
+      const { screenshots, startTimestamp } = folder ?? {};
+      const input: ImportInput = { filename: fileData.filename, folderId, screenshots, startTimestamp };
+      tabId = this.addProof(input, fileData.rawData, path);
+    } else if (fileData.type === 'image') {
+      tabId = this.addImageFile(fileData, folderId);
+    } else {
+      tabId = this.addPlaintextFile(fileData, folderId);
+    }
+    folder?.set(path, tabId, submissionContentOf(fileData));
+  }
+
   /**
    * 外部更新 (FSA フォルダの監視) で変わったファイルを、同じタブ ID で取り込み直す (#695)。
    *
-   * 初回取り込みと同じ関数 (`readProof` / `proofSnapshot` / `sourceMaterial`) で、表示状態・照合の材料・
-   * 検証の対象を新しい内容の 1 スナップショットに揃える。コンテナ由来の入力 (フォルダ・スクリーンショット・
-   * 記録開始時刻) は取り込み時のものを使い回す。タブの種類 (proof / 平文 / 画像) は取り込み時のまま。
+   * 初回取り込みと同じ関数 (`readProof` / `proofSnapshot`) で、表示状態・提出物の材料・検証の対象を新しい内容の
+   * 1 スナップショットに揃える。コンテナ由来の入力 (フォルダ・スクリーンショット・記録開始時刻) は使い回す。照合は
+   * `settleSubmission` が付け直す。
    *
-   * `container` を渡すと、proof のスクリーンショットと記録開始時刻をそれに差し替えて取り込み直し、以後の
-   * 取り込み直しにも使う (フォルダの `screenshots/` が変わったとき。#703)。
+   * タブの種類 (proof / 平文 / 画像) が変わる内容なら、何もせず false を返す (呼び出し側が足し直す)。同じタブに残すと、proof に
+   * なったファイルが検証されないまま平文として並ぶ
    */
-  replaceFile(tabId: string, fileData: ParsedFileData, container?: ContainerInput): void {
+  replaceFile(tabId: string, fileData: ParsedFileData): boolean {
     const tab = this.deps.tabManager.getTab(tabId);
-    if (!tab) return;
-    let input = this.importInputs.get(tabId) ?? { filename: fileData.filename };
-    if (container && !tab.isPlaintext && !tab.isImage) {
-      input = { ...input, screenshots: container.screenshots, startTimestamp: container.startTimestamp };
-      this.importInputs.set(tabId, input);
-    }
+    if (!tab) return true;
+    const kind = tab.isPlaintext ? 'plaintext' : tab.isImage ? 'image' : 'proof';
+    if (kind !== fileData.type) return false;
 
-    if (tab.isPlaintext) {
+    if (kind === 'plaintext') {
       this.deps.tabManager.updateTab(tabId, { plaintextContent: fileData.rawData });
-      const source = this.findSourceMaterial(tabId);
-      if (source) Object.assign(source, sourceMaterial(fileData));
-    } else if (tab.isImage) {
+    } else if (kind === 'image') {
       this.deps.tabManager.updateTab(tabId, { imageBlob: fileData.imageBlob });
     } else {
-      this.replaceProof(tabId, tab.status, input, fileData.rawData);
+      this.replaceProof(tabId, fileData.rawData);
+    }
+    for (const folder of this.folders.values()) {
+      const path = folder.pathOf(tabId);
+      if (path !== undefined) folder.set(path, tabId, submissionContentOf(fileData));
     }
 
-    if (input.folderId) this.settleSubmission(input.folderId);
     this.deps.onFileReplaced?.(tabId);
     this.deps.onStatusBarUpdate?.();
+    return true;
   }
 
-  /** proof タブを新しい rawData で取り込み直す。旧 proof の検証は止め、遅れて届く旧結果は queue が捨てる。 */
-  private replaceProof(
-    tabId: string,
-    previousStatus: VerifyTabState['status'],
-    input: ImportInput,
-    rawData: string
-  ): void {
+  /** proof タブを新しい rawData で取り込み直す (`refusal` を渡すと、その理由で読めない proof にする)。旧 proof の検証は止め、遅れて届く旧結果は queue が捨てる。 */
+  private replaceProof(tabId: string, rawData: string, refusal?: string): void {
+    const input = this.importInputs.get(tabId);
+    const previousStatus = this.deps.tabManager.getTab(tabId)?.status;
+    if (!input || !previousStatus) return;
     this.deps.verificationQueue.remove(tabId);
 
-    const reading = readProof(input.filename, rawData);
-    this.registerProofMaterial(tabId, input, reading);
+    const reading: ProofReading =
+      refusal === undefined ? readProof(input.filename, rawData) : { ok: false, error: refusal };
     const snapshot = proofSnapshot(input, reading);
     this.deps.tabManager.updateTab(tabId, snapshot);
 
@@ -901,106 +873,212 @@ export class FileController {
     }
   }
 
-  /**
-   * proof タブを提出物照合の材料に登録する (#293)。登録済みなら位置を保って差し替える
-   * (読める ↔ 読めないの入れ替えは、もう片方の一覧から外して移す)。
-   * 自己申告の欄は未検証なので unknown のまま渡す。読めない proof もタブ番号の欠番として渡す
-   * (後続タブのソース名を確定できなくなる)。
-   */
-  private registerProofMaterial(tabId: string, input: ImportInput, reading: ProofReading): void {
-    if (!input.folderId) return;
-    const folder = this.submissionFolderOf(input.folderId);
-    const proofAt = folder.proofs.findIndex((p) => p.tabId === tabId);
-    const unreadableAt = folder.unreadable.findIndex((u) => u.tabId === tabId);
-
-    if (reading.ok) {
-      const claim = reading.proofData as { filename?: unknown; language?: unknown; content?: unknown };
-      const entry = {
-        tabId,
-        path: input.filename,
-        filename: claim.filename,
-        language: claim.language,
-        content: claim.content,
-      };
-      if (unreadableAt !== -1) folder.unreadable.splice(unreadableAt, 1);
-      if (proofAt !== -1) folder.proofs[proofAt] = entry;
-      else folder.proofs.push(entry);
-    } else {
-      const entry = { tabId, path: input.filename };
-      if (proofAt !== -1) folder.proofs.splice(proofAt, 1);
-      if (unreadableAt !== -1) folder.unreadable[unreadableAt] = entry;
-      else folder.unreadable.push(entry);
-    }
+  /** 監視中のフォルダで変わったファイルのうち、一覧から外してあってタブが無いもの。照合の材料だけを差し替える */
+  replaceUnlistedFile(rootId: string, fileData: ParsedFileData): void {
+    const path = fileData.relativePath ?? fileData.filename;
+    this.folders.get(rootId)?.setUnlisted(path, submissionContentOf(fileData));
   }
 
-  /** 同梱ソース候補として登録したタブの照合の材料 (候補でなければ undefined)。 */
-  private findSourceMaterial(tabId: string): SubmissionFolder['sources'][number] | undefined {
-    for (const folder of this.submissionFolders.values()) {
-      const source = folder.sources.find((s) => s.tabId === tabId);
-      if (source) return source;
-    }
-    return undefined;
+  /** 監視中のフォルダから消えたファイルを、照合の材料から外す */
+  deleteFolderFile(rootId: string, path: string): void {
+    this.folders.get(rootId)?.delete(path);
+  }
+
+  /** 一覧から外したフォルダの材料を手放す (開いたフォルダの行でなければ何もしない) */
+  forgetFolder(folderId: string): void {
+    this.folders.delete(folderId);
   }
 
   /**
-   * 一覧から外されたファイルを照合の材料から外し、残りで照合し直す (#293)。
-   * 外したファイルが相手だった proof / ソースの結論も、残りの材料に合わせて変わる。
+   * 一覧から外されたファイルを同梱ソースの照合から外し、残りで照合し直す (#293)。
+   * 外したファイルが相手だった proof / ソースの結論も、残りのファイルに合わせて変わる。
    */
   forgetSubmissionFiles(tabIds: readonly string[]): void {
     const gone = new Set(tabIds);
     for (const id of gone) this.importInputs.delete(id);
-    for (const folder of this.submissionFolders.values()) {
-      folder.proofs = folder.proofs.filter((p) => !gone.has(p.tabId));
-      folder.unreadable = folder.unreadable.filter((u) => !gone.has(u.tabId));
-      folder.sources = folder.sources.filter((s) => !gone.has(s.tabId));
+    for (const [rootId, folder] of this.folders) {
+      if (!folder.unlist(gone)) continue;
+      // 例外で止まった照合は、監視中のフォルダなら次の走査がやり直す
+      this.settleSubmission(rootId).catch((error) => console.error('Error checking the folder again:', error));
     }
-    this.settleSubmission();
-  }
-
-  private submissionFolderOf(folderId: string): SubmissionFolder {
-    let folder = this.submissionFolders.get(folderId);
-    if (!folder) {
-      folder = { proofs: [], unreadable: [], sources: [] };
-      this.submissionFolders.set(folderId, folder);
-    }
-    return folder;
   }
 
   /**
-   * 集めた材料でフォルダ単位に提出物を照合し、結果をタブ / サイドバーに反映する (#293)。
-   * `folderId` を省くと材料のある全フォルダが対象。何度呼んでも同じ結果になる (毎回、状態を付け直す)。
+   * フォルダに直接あるファイルを 1 つの提出物として読み、同梱ソースと画像の照合を付け直す (#293 / #1281)。読み込みと照合は、ZIP と
+   * 同じく Worker が verifier で行う (`verifySubmission` と同じ値)。同じ走査の求めは 1 回にまとめる。
    *
-   * 結論は verify-cli と同じ shared の関数 (`matchSubmissionSources` / `submissionSeverity`) が出す:
-   * - 不一致 / 対応が曖昧: proof タブと同梱ソースのタブを error にする。整合性 (integrity) のバッジは変えない
-   * - ソース欠落 / 孤立ソース: warning
+   * 付け終えたら (付け直すものが無いときも) true、読み込みの途中・材料がまた変わったときは false を返す (最後に変えた側が
+   * もう一度求める)。読み込みの例外 (Worker の障害) は投げ、前の結論を残す
    */
-  settleSubmission(folderId?: string): void {
-    for (const id of folderId !== undefined ? [folderId] : [...this.submissionFolders.keys()]) {
-      this.settleSubmissionFolder(id);
-    }
+  settleSubmission(rootId: string): Promise<boolean> {
+    const folder = this.folders.get(rootId);
+    if (!folder) return Promise.resolve(true);
+    folder.scheduled ??= Promise.resolve().then(() => {
+      folder.scheduled = null;
+      return this.startSettlement(folder);
+    });
+    return folder.scheduled;
   }
 
-  private settleSubmissionFolder(folderId: string): void {
-    const folder = this.submissionFolders.get(folderId);
-    // proof の無いフォルダは照合する相手がいない。ソースは平文タブとして開けるまま (status も success のまま)。
-    if (!folder || folder.proofs.length + folder.unreadable.length === 0) return;
-
-    const report = matchSubmissionSources({
-      proofs: folder.proofs.map((p) => ({
-        path: p.path,
-        filename: p.filename,
-        language: p.language,
-        content: p.content,
-      })),
-      unreadableProofPaths: folder.unreadable.map((u) => u.path),
-      sources: folder.sources.map((s) => ({ path: s.path, bytes: s.bytes })),
+  private startSettlement(folder: FolderSubmission): Promise<boolean> {
+    const { loading, complete } = folder.readState();
+    if (loading) return Promise.resolve(false);
+    if (folder.isSettled(complete)) return Promise.resolve(true);
+    const { running, revision } = folder;
+    if (running?.revision === revision && running.complete === complete) return running.done;
+    const settlement: FolderSettlement = { revision, complete, done: Promise.resolve(false) };
+    folder.running = settlement;
+    settlement.done = this.readFolder(folder, settlement).finally(() => {
+      if (folder.running === settlement) folder.running = null;
     });
-    this.applySubmissionReport(report, folder.proofs, folder.sources);
+    return settlement.done;
+  }
+
+  private async readFolder(folder: FolderSubmission, settlement: FolderSettlement): Promise<boolean> {
+    const needsWhole = settlement.complete && folder.hasUnlisted;
+    const listed = await this.readFolderFiles(folder, 'listed');
+    const whole = needsWhole ? await this.readFolderFiles(folder, 'all') : listed;
+    // 読んでいる間にファイルが変わった・画像が読めなくなった
+    if (folder.running !== settlement || folder.revision !== settlement.revision) return false;
+    this.applyFolderReading(folder, listed, settlement.complete ? whole : null);
+    folder.markSettled(settlement);
+    return true;
+  }
+
+  private async readFolderFiles(folder: FolderSubmission, which: 'listed' | 'all'): Promise<SubmissionReading> {
+    const read = this.deps.readSubmission ?? readInProcess;
+    const { id, reading } = await read(await folder.contents(which), 'files');
+    // proof は 1 件ずつ送って検証する (フォルダは監視で変わるので、Worker に提出物を持たせ続けない)。結論は同じ
+    if (id !== undefined) this.deps.verificationQueue.endSubmission(id);
+    return reading;
   }
 
   /**
-   * 同梱ソースの照合の結果 (`report`。`proofs` と同じ順の pairs) をタブ / サイドバーに付ける。フォルダの照合 (`settleSubmissionFolder`)
-   * と、Worker が読んだ提出物の verifier の照合 (#1264) が同じこれを通る。何度呼んでも同じ結果になる (毎回、状態を付け直す)
+   * 読んだ提出物の照合を、フォルダのタブに付ける。`reading` は一覧にあるファイル (同梱ソースの照合)、`whole` はフォルダにある
+   * ファイルすべて (画像の照合と授業の一覧。読めていないファイルがあって結論を付けられなければ null)
+   */
+  private applyFolderReading(
+    folder: FolderSubmission,
+    reading: SubmissionReading,
+    whole: SubmissionReading | null
+  ): void {
+    if (reading.status === 'unreadable' && reading.code !== 'no-proof') {
+      this.refuseFolder(folder, reading.message);
+      return;
+    }
+    if (folder.refused) this.acceptFolder(folder);
+
+    const readable = reading.status === 'readable' ? reading : null;
+    const tabAt = (path: string | undefined): VerifyTabState | undefined => {
+      const tabId = path === undefined ? undefined : folder.tabIdOf(path);
+      return tabId === undefined ? undefined : (this.deps.tabManager.getTab(tabId) ?? undefined);
+    };
+    const proofs = (readable?.proofs ?? []).map(({ path }): ReportProof => {
+      const tab = tabAt(path);
+      return { tabId: tab?.id ?? '', path: path ?? '', content: tab?.proofData?.content };
+    });
+    this.applySubmissionReport(readable?.report ?? NO_PROOF_REPORT, proofs, this.folderSources(folder));
+    if (whole?.status !== 'readable') return;
+
+    const manifestText = whole.files.map((file) => new TextDecoder('utf-8').decode(file.bytes))[0];
+    this.applyFolderScreenshots(folder, screenshotsOfReading(whole, manifestText), manifestText);
+    // 同じ一覧なら、前の配列を使い続ける (読み込んだ原本との照合の結果を消さない。#1258)
+    if (JSON.stringify(folder.classAttachments) !== JSON.stringify(whole.classAttachments)) {
+      folder.classAttachments = whole.classAttachments;
+    }
+    for (const { path, tabId } of proofs) this.applyContainerInput(folder, tabId, path);
+  }
+
+  private applyFolderScreenshots(
+    folder: FolderSubmission,
+    screenshots: VerifyScreenshot[],
+    manifestText: string | undefined
+  ): void {
+    const startTimestamp = startTimestampOf(screenshots, manifestText);
+    const changed =
+      folder.screenshotsStale ||
+      folder.startTimestamp !== startTimestamp ||
+      !folder.screenshots ||
+      !sameScreenshotVerdicts(folder.screenshots, screenshots);
+    folder.screenshotsStale = false;
+    if (!changed) return;
+    folder.screenshots = screenshots;
+    folder.startTimestamp = startTimestamp;
+  }
+
+  /**
+   * 提出物から決まる入力 (画像の結論・記録開始時刻・授業の一覧) を、proof のタブに付ける。どれも proof 自体の検証とは独立なので、
+   * 検証はやり直さず、status だけを付け直す
+   */
+  private applyContainerInput(folder: FolderSubmission, tabId: string, path: string): void {
+    const tab = this.deps.tabManager.getTab(tabId);
+    const input = this.importInputs.get(tabId);
+    if (!tab?.proofData || !input) return;
+    const { screenshots, startTimestamp, classAttachments = [] } = folder;
+    const updates: Partial<VerifyTabState> = {};
+    if (tab.screenshots !== screenshots) {
+      updates.screenshots = screenshots;
+      updates.startTimestamp = startTimestamp || computeStartTimestamp(tab.proofData);
+    }
+    if (tab.classSubmission?.attachments !== classAttachments) {
+      updates.classSubmission = { path, attachments: classAttachments };
+      updates.classMaterials = undefined;
+    }
+    if (Object.keys(updates).length === 0) return;
+    const classSubmission = updates.classSubmission ?? tab.classSubmission;
+    this.importInputs.set(tabId, { ...input, screenshots, startTimestamp, classSubmission });
+    this.deps.tabManager.updateTab(tabId, updates);
+    this.deps.onSubmissionChange?.(tabId);
+    this.deps.onFileReplaced?.(tabId);
+  }
+
+  /** 同梱ソースの候補のタブ */
+  private folderSources(folder: FolderSubmission): ReportSource[] {
+    return folder.entries().flatMap(({ path, tabId }) => {
+      const text = this.deps.tabManager.getTab(tabId)?.plaintextContent;
+      return text !== undefined && isSubmissionSourceEntry(path) ? [{ tabId, path, text }] : [];
+    });
+  }
+
+  /**
+   * 上限 (ファイルの数・合計の大きさ) を超えたフォルダ。同じ中身の ZIP と同じく提出物として受け付けず、proof は理由を付けた error に
+   * する (照合していない proof を、通ったように見せない)
+   */
+  private refuseFolder(folder: FolderSubmission, message: string): void {
+    folder.refused = true;
+    folder.screenshots = undefined;
+    folder.startTimestamp = undefined;
+    folder.classAttachments = undefined;
+    this.applySubmissionReport(NO_PROOF_REPORT, [], this.folderSources(folder));
+    const reason = t('errors.folderLoadFailed', { message });
+    this.replaceFolderProofs(folder, () => ({ rawData: '', refusal: reason }));
+    this.deps.statusBar.setError(reason);
+  }
+
+  /** 上限の内に戻ったフォルダの proof を取り込み直す */
+  private acceptFolder(folder: FolderSubmission): void {
+    folder.refused = false;
+    this.replaceFolderProofs(folder, (path) => ({ rawData: folder.textAt(path) }));
+  }
+
+  private replaceFolderProofs(
+    folder: FolderSubmission,
+    contentOf: (path: string) => { rawData: string; refusal?: string }
+  ): void {
+    for (const { path, tabId } of folder.entries()) {
+      const tab = this.deps.tabManager.getTab(tabId);
+      if (!tab || tab.isPlaintext || tab.isImage) continue;
+      const input = this.importInputs.get(tabId);
+      if (input) this.importInputs.set(tabId, { filename: input.filename, folderId: input.folderId });
+      const { rawData, refusal } = contentOf(path);
+      this.replaceProof(tabId, rawData, refusal);
+      this.deps.onFileReplaced?.(tabId);
+    }
+  }
+
+  /**
+   * 同梱ソースの照合の結果 (verifier の `report`。`proofs` と同じ順の pairs) をタブ / サイドバーに付ける。ZIP もフォルダもこれを
+   * 通る (#1264 / #1281)。何度呼んでも同じ結果になる (毎回、状態を付け直す)
    *
    * - 不一致 / 対応が曖昧: proof タブと同梱ソースのタブを error にする。整合性 (integrity) のバッジは変えない
    * - ソース欠落 / 孤立ソース: warning
@@ -1071,6 +1149,7 @@ export class FileController {
       this.deps.sidebar.updateFileStatus(tabId, status);
       if (this.deps.tabBar?.hasTab(tabId)) this.deps.tabBar.updateTabStatus(tabId, status as TabStatus);
     }
-    this.deps.onStatusBarUpdate?.();
+    // 集約に出るのは proof だけ。proof が無いのに描き直すと、直前の知らせ (ファイルを足した等) を消してしまう
+    if (proofs.length > 0) this.deps.onStatusBarUpdate?.();
   }
 }

@@ -130,7 +130,7 @@ describe('VerificationQueue with submissions read by the worker (#1264)', () => 
     const request = lastRead();
     currentWorker().respond({ type: 'read-result', id: request.id, reading: READABLE });
 
-    expect(request).toEqual({ type: 'read', id: request.id, bytes: BYTES, format: 'json' });
+    expect(request).toEqual({ type: 'read', id: request.id, input: BYTES, format: 'json' });
     await expect(pending).resolves.toEqual({ id: request.id, reading: READABLE });
   });
 

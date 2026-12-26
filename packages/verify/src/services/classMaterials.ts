@@ -42,7 +42,7 @@ export function readClassPackageText(text: string): ClassPackageInput {
  * 「授業の教材の照合」のカードの中身。
  * - `not-compared`: 原本をまだ渡していない
  * - `compared`: 照合した
- * - `unavailable`: 提出物の一覧を読まない経路 (フォルダに直接ある proof) で開いたので照合できない
+ * - `unavailable`: フォルダに読めていないファイルがあり、提出物の一覧がまだ決まらないので照合できない (#1281)
  */
 export type ClassMaterialsView =
   | { state: 'not-compared' | 'unavailable' }

@@ -14,7 +14,7 @@
  * このファイルの整合性期待値は原則 `partial` になる。`proven` / `partial` の分岐そのものは
  * 「fast と full で結論が変わる」ケース (末尾) が実 PoSW を計算して固定する。
  *
- * 注: スクショの **読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212) が持つ。
+ * 注: スクショの **読込経路** (ZIP vs フォルダ) の一致は `ui/__tests__/folderSubmissionParity.test.ts` (#212 / #1281) が持つ。
  * ここが見るのは「同じ材料から web と CLI が同じ集計と同じ結論に至るか」(#213 の軸を含む)。
  *
  * CLI の経路を通すケースは、同じ入力を `@typedcode/verifier` の公開入口 `verifyProof` にも通し、`decision` が
@@ -316,7 +316,7 @@ async function buildScreenshotInputs(options: {
     chainImageHashes,
   });
 
-  // web 入口: 読込時に per-image 判定 (ScreenshotService と同じ shared の checkScreenshotImage)
+  // web 入口: 読込時に per-image 判定 (verifier の照合と同じ shared の checkScreenshotImage)
   // を済ませた VerifyScreenshot を per-tab 集計にかける。
   const check = bytes ? await checkScreenshotImage(bytes, manifestImageHash, chainImageHashes) : null;
   const screenshots: VerifyScreenshot[] = [
