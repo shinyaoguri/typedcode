@@ -60,6 +60,7 @@ import { renderModeBadge } from './ui/components/ModeBadge.js';
 import { renderBetaNotice } from './ui/components/BetaNotice.js';
 import { showTermsNotice } from './ui/components/TermsNotice.js';
 import { showStandingNotice } from './ui/components/StandingNotice.js';
+import { ExamConsultation } from './app/examConsultation.js';
 import { setStorageNamespace, tabsKey, sessionActiveKey } from './core/storageKeys.js';
 import { OperationDetector } from './tracking/OperationDetector.js';
 import { CompositionTracker } from './tracking/CompositionTracker.js';
@@ -386,6 +387,7 @@ const ctx: AppContext = {
   examWorkspace: editorLocation.examWorkspace,
   // 試験のタブを開くときに決める (`applyInputConditions`)
   inputConditions: null,
+  examConsultation: null,
   typingAssist: FULL_TYPING_ASSIST,
   // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる。
   // 試験は方針を持たない。SEB モードの能力 (#1054) をその上に重ねる
@@ -674,6 +676,7 @@ async function initializeTabManager(
   // 同期状態変更コールバックを設定
   ctx.tabManager.setOnSyncStatusChange((status: SyncStatus) => {
     updateSyncStatusUI(status);
+    ctx.examConsultation?.syncStatusChanged(status);
   });
 
   // 保存が容量切れで失敗したら救出を勧める (#626)。セッション中 1 回だけ (TabManager が抑える)。
@@ -1116,6 +1119,20 @@ function applyInputConditions(appCtx: AppContext, conditions: InputConditions): 
     if (!assist.completion) blockCompletionProviders(monaco.languages);
   }
   if (conditions === 'unknown') showStandingNotice('input-conditions-unknown');
+}
+
+/** 試験中の「相談」(#1326 / ADR-1027) を始める。試験のタブを開いた後に 1 回だけ呼ぶ */
+function startExamConsultation(appCtx: AppContext): void {
+  const consultation = new ExamConsultation({
+    examName: appCtx.examWorkspace?.examId ?? null,
+    editor: appCtx.editor,
+    answers: () => appCtx.tabManager?.getAllTabs().map((tab) => tab.model.getValue()) ?? [],
+    sebOutside: sebMode === 'outside',
+    onRescue: rescueCode,
+  });
+  appCtx.examConsultation = consultation;
+  // 前の記録を開く間に決まった保存の失敗も出す
+  if (appCtx.tabManager) consultation.syncStatusChanged(appCtx.tabManager.getSyncStatus());
 }
 
 /** 旧来の単一問題 (v1): 1 タブ・root は packageHash + startToken のみ。 */
@@ -1738,6 +1755,7 @@ async function openInitialTabs(): Promise<InitialTabs | null> {
     } else {
       await runExamUnlock(ctx, receivedExam);
     }
+    startExamConsultation(ctx);
     // 開き終えるまでは残し、ゲートでリロードしても選び直さずに済むようにする
     if (ctx.tabManager?.hasAnyTabs()) PendingExamPackageStore.clear();
   } else if (ctx.mode === 'class' || ctx.mode === 'assignment') {

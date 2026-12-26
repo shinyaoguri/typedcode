@@ -15,7 +15,7 @@ let hideNotificationTimer: ReturnType<typeof setTimeout> | undefined;
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** 読み上げソフトに伝える領域の文を入れ替える (#1232)。`message` が空なら、空にするだけ */
-function announceNotification(message: string): void {
+export function announceNotification(message: string): void {
   const announceEl = document.getElementById('notification-announce');
   clearTimeout(announceTimer);
   if (!announceEl) return;

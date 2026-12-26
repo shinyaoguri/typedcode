@@ -715,6 +715,33 @@ export const en: TranslationKeys = {
       unknown:
         'The input conditions for this exam (pasting and typing aids) can’t be checked. The editor continues as if none were set. You can keep editing, saving and submitting.',
     },
+    // 試験中に条件と合わない状態が続くとき (#1326 / ADR-1027)
+    consultation: {
+      externalTextRefused:
+        'Pasting or dropping text from outside is turned off for this exam. If an assistive tool is not working, tell the proctor. You can keep editing.',
+      externalTextInserted:
+        'Text from outside was added to your answer. Use undo (Ctrl / Cmd + Z) to remove it. You can keep editing.',
+      saveFailed:
+        'Your answer is not being saved. Keep this page open, save your code to a file with “Rescue code”, and tell the proctor. You can keep editing.',
+      savedHere: 'Your answer is saved on this device.',
+      recheck: 'Check again',
+      unchanged: 'Checked again at ${time}. Nothing has changed.',
+      details: 'Details for the proctor',
+      dismiss: 'Close',
+      whatHappened: 'What happened',
+      reasons: {
+        'seb-outside': 'An exam meant for Safe Exam Browser is open outside it',
+        'external-text-inserted': 'Text from outside was added to the answer',
+        'external-text-refused': 'Pasting or dropping text from outside was turned down repeatedly',
+      },
+      when: 'When',
+      lastSaved: 'Last saved',
+      notSavedYet: 'Not yet since this page was opened',
+      examName: 'Exam name',
+      copy: 'Copy',
+      copied: 'Copied.',
+      copyFailed: 'Could not copy. Show this screen to the proctor.',
+    },
     enterFullscreen: 'Enter fullscreen',
     fsEntered: 'Entered fullscreen',
     fsExited: 'Exited fullscreen',

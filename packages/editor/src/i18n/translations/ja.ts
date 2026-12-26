@@ -711,6 +711,33 @@ export const ja: TranslationKeys = {
       unknown:
         'この試験の入力条件（貼り付けや入力補助の指定）を確かめられません。指定が無い試験と同じ動作で続けます。編集・保存・提出はそのまま行えます。',
     },
+    // 試験中に条件と合わない状態が続くとき (#1326 / ADR-1027)
+    consultation: {
+      externalTextRefused:
+        'この試験では、外からの貼り付けとドロップはできません。音声入力などの補助ソフトを使っていて困っているときは、監督者に知らせてください。編集はこのまま続けられます。',
+      externalTextInserted:
+        '外からの文字列が答案に入りました。元に戻す場合は、取り消し (Ctrl / Cmd + Z) を使ってください。編集はこのまま続けられます。',
+      saveFailed:
+        '答案の保存に失敗しています。この画面を閉じずに「コードを救出」でファイルに残し、監督者に知らせてください。編集はこのまま続けられます。',
+      savedHere: '答案はこの端末に保存されています。',
+      recheck: 'もう一度確かめる',
+      unchanged: '${time} に確かめ直しました。まだ続いています。',
+      details: '監督者に見せる内容',
+      dismiss: '閉じる',
+      whatHappened: '起きたこと',
+      reasons: {
+        'seb-outside': 'Safe Exam Browser で受ける試験を、その外で開いている',
+        'external-text-inserted': '外からの文字列が答案に入った',
+        'external-text-refused': '外からの貼り付けかドロップが、続けて受け付けられなかった',
+      },
+      when: '時刻',
+      lastSaved: '最後に保存できた時刻',
+      notSavedYet: 'この画面を開いてからは、まだありません',
+      examName: '試験の名前',
+      copy: 'コピー',
+      copied: 'コピーしました。',
+      copyFailed: 'コピーできませんでした。この画面を監督者に見せてください。',
+    },
     enterFullscreen: 'フルスクリーンで受験',
     fsEntered: 'フルスクリーン開始',
     fsExited: 'フルスクリーン解除',

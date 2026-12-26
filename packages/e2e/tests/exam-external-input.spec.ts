@@ -253,7 +253,8 @@ test('拒んだ案内は読み上げの領域に 1 回だけ入り、続けて�
   await expectRefused(page, () => page.keyboard.press(`${CLIPBOARD_MODIFIER}+V`));
   await expect.poll(announced).toBe(1);
   await expect(page.locator('#notification-announce')).toContainText(/\S/);
-  for (let i = 0; i < 3; i++) await page.keyboard.press(`${CLIPBOARD_MODIFIER}+V`);
+  // 3 回目は、別の帯が出て読み上げも変わる (#1326)
+  await page.keyboard.press(`${CLIPBOARD_MODIFIER}+V`);
   // 読み上げの領域は、通知を出してから少し遅れて入る。入り直していないことを、その時間より長く待って見る
   await page.waitForTimeout(500);
   expect(await announced()).toBe(1);
