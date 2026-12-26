@@ -161,6 +161,7 @@ function stack() {
     addPlaintextFile: (fileData, folderId) => files.addPlaintextFile(fileData, folderId),
     addImageFile: (fileData, folderId) => files.addImageFile(fileData, folderId),
     replaceFile: (id, fileData) => files.replaceFile(id, fileData),
+    openZip: (bytes) => files.openZip(bytes),
     settleSubmission: () => files.settleSubmission(),
     onStatusBarUpdate,
     onFileRemove,

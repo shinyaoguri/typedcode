@@ -26,7 +26,7 @@ export function isImageFile(filename: string): boolean {
 /**
  * バイナリファイルかどうかを判定（画像を除く）
  *
- * shared 版との差分は意図的: 画像は別経路 (ZipFileProcessor が先に処理) で扱うので
+ * shared 版との差分は意図的: 画像は別経路 (画像タブ) で扱うので
  * ここでは「バイナリではない」と答える。`.ico` は shared ではバイナリで、`isImageFile` にも
  * 入っていないため、バイナリのまま (現状どおり)。
  */

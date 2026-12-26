@@ -85,8 +85,8 @@ async function buildDeclaredZeroForgedZip(entryName: string, payloadBytes: numbe
 }
 
 /**
- * zip 爆弾ガード (#149 / #234)。verify の ZipFileProcessor など shared の parser を経由しない
- * 消費者からも呼ばれる public API なので、上限判定そのものを固定する。
+ * zip 爆弾ガード (#149 / #234)。shared の parser を経由しない消費者 (verifier の読み込みなど)
+ * からも呼ばれる public API なので、上限判定そのものを固定する。
  */
 describe('assertZipWithinBudget', () => {
   it('accepts a real zip round-tripped through JSZip', async () => {

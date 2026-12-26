@@ -1,6 +1,6 @@
 # TypedCode システム仕様書
 
-タイピングの全過程を改ざん耐性のある形で記録し、後から第三者が「このコードは確かにキー打鍵で書かれた」ことを検証できるシステムの設計仕様。
+編集の全過程を改ざん耐性のある形で記録し、その記録が後から改変されていないことを第三者が検証できるシステムの設計仕様。検証できる主張は §1 の三層に分かれ、「人間が打鍵で書いた」ことの証明ではない。
 
 このドキュメントは、署名済みチェックポイント (Phase 1〜5) と**試験モード** (ADR-0006〜0011) 統合後の最新状態を反映する。試験を含む動作モード (casual/class/assignment/exam) は URL パスで分岐する (ADR-0011)。
 
@@ -990,7 +990,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
 - 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
 - verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
-- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダから開いた proof では一覧を読まないので、照合できない旨を出す (#1281)。原本が読めなければエラーを出し、前の結果を残す
+- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに直接ある proof では一覧を読まないので、照合できない旨を出す (#1281)。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 
@@ -1580,7 +1580,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 | **(試験)** T0 前に問題を読んで事前 solve | 封印 (Argon2id + 監督コード)。T0 まで復号不可 (消費期限つき; 配布窓は数分) |
 | **(試験)** 配布と異なる別問題の解答にすり替え | §6.4 (packageHash 不一致 / 復号後 problemContentHash 不一致) |
 | **(試験)** 改造クライアントで封印 starter と別の完成コードを `templateInjection` に入れる | §6.4 手順 5b (注入内容 ≠ 封印 starter → `starter.status='mismatch'`。#718) |
-| **(試験)** 許可されない言語 (例: Python) に切り替えて解答・提出する | editor は言語の選択・変更・復元後の実行開始で止める。提出物は §6.4 手順 5c (`proof.language` ∉ 許可集合 → `language.status='not-allowed'`。#727)。`proof.language` は提出時の申告なので、途中で別言語を実行した履歴までは言えない。legacy 1.2.0 では `language` はハッシュにも署名にも入らないので、export 後に許可された値へ書き換えた proof もこの照合は通す。**typing-proof@1** (editor の既定。#937) では言語の決定と変更が `languageSet` でチェーンに入り、言語の履歴の全体を許可集合と照合する。申告の `language` の書き換えは `language-mismatch` で、途中で許可外の言語に切り替えて戻した履歴は `exam-language-not-allowed` で落ちる (#731) |
+| **(試験)** 許可されない言語 (例: Python) に切り替えて解答・提出する | editor は言語の選択・変更・復元後の実行開始で止める。提出物は §6.4 手順 5c (`proof.language` ∉ 許可集合 → `language.status='not-allowed'`。#727)。`proof.language` は提出時の申告なので、途中で別言語を実行した履歴までは言えない。legacy 1.2.0 では `language` はハッシュにも署名にも入らないので、export 後に許可された値へ書き換えた proof もこの照合は通す。**typing-proof@1** (試験のタブの既定) と **typing-proof@2** では言語の決定と変更が `languageSet` でチェーンに入り、言語の履歴の全体を許可集合と照合する。申告の `language` の書き換えは `language-mismatch` で、途中で許可外の言語に切り替えて戻した履歴は `exam-language-not-allowed` で落ちる (#731) |
 | **(試験)** T0 より前に開始したのに後に見せかける | §6.4 (root に `startToken` が焼かれる。T0 前は監督コードを知り得ないため root を作れない) |
 | **(試験)** 過去回 / 他人の試験 proof を流用 | Layer 1 (fingerprint/nonce 不一致) + §6.4 (packageHash 不一致) |
 | **(試験)** 出題者を詐称した偽問題パッケージ | §6.4 (`examAuthorityKeys` での署名検証に失敗) |

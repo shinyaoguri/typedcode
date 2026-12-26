@@ -134,7 +134,7 @@ describe('fileUtils equivalence with shared (verify)', () => {
     expect(isBinaryFile(name)).toBe(sharedIsBinaryFile(name));
   });
 
-  it('isBinaryFile excludes images (they are handled by a separate path in ZipFileProcessor)', () => {
+  it('isBinaryFile excludes images (they are shown as image tabs)', () => {
     for (const name of ['a.png', 'a.jpg', 'a.jpeg', 'a.gif', 'a.bmp', 'a.webp']) {
       expect(isImageFile(name)).toBe(true);
       expect(isBinaryFile(name)).toBe(false);

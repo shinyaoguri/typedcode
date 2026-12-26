@@ -1,60 +1,58 @@
 /**
  * ZIP 内の壊れた `*_proof.json` を通常の JSON として並べない (#292)。
  *
- * かつて ZipFileProcessor は JSON.parse に失敗した `*_proof.json` を黙って plaintext (= success) として
+ * かつて Web の ZIP の読み込みは、JSON.parse に失敗した `*_proof.json` を黙って plaintext (= success) として
  * 取り込んだ。壊れた proof が赤にならず、ただの JSON として一覧に紛れた。契約: proof の命名に当たるのに
- * proof として読めないファイルは `type: 'proof'` のまま (proofData 無し) 返し、取り込み側が error にする。
- * 命名に当たらない JSON (manifest・設定など) は従来どおり plaintext。
+ * proof として読めないファイルは、読み込みの結果の `unreadable` に残し、取り込み側が error にする。
+ * 命名に当たらない JSON (設定など) は `proofs` にも `unreadable` にも入れない (表示だけのファイル)。
  */
 
-import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { ZipFileProcessor } from '../ZipFileProcessor.js';
+import { zipOf } from '../../../../verifier/src/__tests__/submissions.js';
+import { readSubmissionInput } from '../submissionReading.js';
 
 const VALID = JSON.stringify({ language: 'typescript', proof: { events: [] } });
 
-async function processZip(entries: Record<string, string>) {
-  const zip = new JSZip();
-  for (const [name, content] of Object.entries(entries)) zip.file(name, content);
-  const buffer = await zip.generateAsync({ type: 'arraybuffer' });
-  const result = await new ZipFileProcessor().process(new File([buffer], 'export.zip'));
-  expect(result.success).toBe(true);
-  return new Map(result.files.map((f) => [f.filename, f]));
+async function readZip(entries: Record<string, string>) {
+  const { reading } = await readSubmissionInput(await zipOf(entries), { format: 'zip' });
+  if (reading.status !== 'readable') throw new Error(reading.message);
+  return {
+    proofs: reading.proofs.map((proof) => proof.path),
+    unreadable: Object.fromEntries(reading.unreadable.map(({ path, code }) => [path, code])),
+    shown: reading.files.map((file) => file.path),
+  };
 }
 
-describe('ZipFileProcessor with broken proofs (#292)', () => {
-  it('keeps a malformed *_proof.json as a proof entry without proofData', async () => {
-    const files = await processZip({ 'a_proof.json': VALID, 'b_proof.json': '{"proof":' });
+describe('a ZIP with broken proofs (#292)', () => {
+  it('reports a malformed *_proof.json as an unreadable proof, still showing its file', async () => {
+    const zip = await readZip({ 'a_proof.json': VALID, 'b_proof.json': '{"proof":' });
 
-    expect(files.get('a_proof.json')?.type).toBe('proof');
-    expect(files.get('a_proof.json')?.proofData).toBeDefined();
-    expect(files.get('b_proof.json')?.type).toBe('proof');
-    expect(files.get('b_proof.json')?.proofData).toBeUndefined();
-    expect(files.get('b_proof.json')?.rawData).toBe('{"proof":');
+    expect(zip).toEqual({
+      proofs: ['a_proof.json'],
+      unreadable: { 'b_proof.json': 'invalid-json' },
+      shown: ['a_proof.json', 'b_proof.json'],
+    });
   });
 
-  it('keeps well-formed JSON without proof structure under a proof name as a proof entry', async () => {
-    const files = await processZip({ 'b_proof.json': '{"hello":1}' });
+  it('reports well-formed JSON without proof structure under a proof name as an unreadable proof', async () => {
+    const zip = await readZip({ 'a_proof.json': VALID, 'b_proof.json': '{"hello":1}' });
 
-    expect(files.get('b_proof.json')?.type).toBe('proof');
-    expect(files.get('b_proof.json')?.proofData).toBeUndefined();
+    expect(zip).toMatchObject({ proofs: ['a_proof.json'], unreadable: { 'b_proof.json': 'not-a-proof' } });
   });
 
   it('applies to the duplicate-name form (main_proof_1.json) and to subfolders', async () => {
-    const files = await processZip({ 'main_proof_1.json': '{', 'sub/x_proof.json': '[]' });
+    const zip = await readZip({ 'a_proof.json': VALID, 'main_proof_1.json': '{', 'sub/x_proof.json': '[]' });
 
-    expect(files.get('main_proof_1.json')?.type).toBe('proof');
-    expect(files.get('x_proof.json')?.type).toBe('proof');
+    expect(zip.unreadable).toEqual({ 'main_proof_1.json': 'invalid-json', 'sub/x_proof.json': 'not-a-proof' });
   });
 
-  it('leaves unrelated JSON as plaintext, valid or not', async () => {
-    const files = await processZip({
-      'a_proof.json': VALID,
-      'tab-switches.json': '[]',
-      'settings.json': '{broken',
-    });
+  it('does not count unrelated JSON as a proof, valid or not', async () => {
+    const zip = await readZip({ 'a_proof.json': VALID, 'tab-switches.json': '[]', 'settings.json': '{broken' });
 
-    expect(files.get('tab-switches.json')?.type).toBe('plaintext');
-    expect(files.get('settings.json')?.type).toBe('plaintext');
+    expect(zip).toEqual({
+      proofs: ['a_proof.json'],
+      unreadable: {},
+      shown: ['a_proof.json', 'tab-switches.json', 'settings.json'],
+    });
   });
 });

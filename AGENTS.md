@@ -23,7 +23,7 @@ shinyaoguri のリポジトリに共通する最低限の規約。**食い違う
 
 ## プロジェクト概要
 
-TypedCode はブラウザベースのコードエディタで、すべてのキーストロークを SHA-256 ハッシュチェーンと Proof of Sequential Work (PoSW) に記録し、改ざん耐性のあるタイピング証明を生成します。さらに Cloudflare Workers による ECDSA-P256 署名付きチェックポイントで時刻アンカリングを行います。版の正本は git の `v*` タグと [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) で、ここには写しません ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md))。ルートの `package.json` の `version` は `0.0.0` のままで、ビルドは読みません (About の版はビルドに渡したタグ名から決まる。#842)。
+TypedCode はブラウザベースのコードエディタで、編集操作とキーストロークを SHA-256 ハッシュチェーンに記録し、書いた過程を後から検証できる証明を生成します (著述性は参考情報に留める。[ADR-0020](docs/adr/0020-three-layer-assurance-vocabulary.md)。PoSW は `typing-proof@2` で外し、試験のタブと以前の形式にだけ残る。[ADR-0068](docs/adr/0068-threat-model-and-drop-posw.md))。さらに Cloudflare Workers による ECDSA-P256 署名付きチェックポイントで時刻アンカリングを行います。版の正本は git の `v*` タグと [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) で、ここには写しません ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md))。ルートの `package.json` の `version` は `0.0.0` のままで、ビルドは読みません (About の版はビルドに渡したタグ名から決まる。#842)。
 
 **Tech Stack**: TypeScript 7, Vite 8 (rolldown), Monaco Editor, Wasmer SDK, Chart.js, Cloudflare Workers
 **Node.js**: ≥24
@@ -104,7 +104,7 @@ npm run check:fast  # 上から e2e と test:build を除いたもの (build・t
 - **作業は git worktree で行う** (メインのチェックアウトのブランチを切り替えない)
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して** worktree とローカルブランチを掃除する (使用中・dirty な worktree は自動スキップ。[ADR-0029](docs/adr/0029-merge-cleanup-script.md))
 - PR タイトルは CI (`pr-title` job) が Conventional Commits を検査する。落ちたら型を `feat|fix|docs|refactor|test|chore|ci|perf|build` から選び直す
-- **editor / author / verify の見た目・動きを変える PR は、本文に before/after の画像を載せる**。動きはアニメーション WebP (GIF にしない)。画像はリポジトリにコミットせず Gyazo へ上げて URL を貼る (手順は [docs/agent-environment.md](docs/agent-environment.md)、手元で撮るのは `npm run shots -w @typedcode/e2e`。根拠は [ADR-0036](docs/adr/0036-visual-evidence-on-prs.md))
+- **editor / author / verify の見た目・動きを変える PR は、本文に before/after の証跡を示す**。CI が PR にコメントする画面なら `自動撮影: <ファイル名>` と名指しし、無い画面は撮影 spec に足すか画像を載せる (リポジトリにコミットしない。手順は [docs/agent-environment.md](docs/agent-environment.md)、手元で撮るのは `npm run shots -w @typedcode/e2e`。根拠は [ADR-0036](docs/adr/0036-visual-evidence-on-prs.md)・[ADR-1390](docs/adr/1390-count-ci-captures-named-in-the-body.md))
 - **新しい仕組みは実害を示せるときだけ足す**: 新しいゲート・検査・フック・ラベル・ワークフローは、塞ぐ実害を Issue 番号で示せるときだけ足す (消すときは要らない)。「あると良さそう」なら起票して待たせる
 
 ## Issue と着手

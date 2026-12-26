@@ -1,19 +1,17 @@
 /**
  * FileProcessor - ファイル処理サービス（ファサード）
  *
- * JSON/ZIPファイルの読み込みと解析を統一的に処理します。
- * 実際の処理は JsonFileProcessor / ZipFileProcessor に委譲。
+ * JSON とプレーンテキストの読み込みと解析を統一的に処理します (JSON は JsonFileProcessor に委譲)。
+ * ZIP はここでは読みません (検証 Worker の `readSubmission` が読む。#1264 / #1399)。
  */
 
-import type { ProofFile, VerifyScreenshot } from '../types.js';
+import type { ProofFile } from '../types.js';
 import { JsonFileProcessor } from './JsonFileProcessor.js';
-import { ZipFileProcessor } from './ZipFileProcessor.js';
 import { getLanguageFromExtension } from './fileUtils.js';
 import { t } from '../i18n/index.js';
 
 // 再エクスポート（利用側の互換性のため）
 export { JsonFileProcessor } from './JsonFileProcessor.js';
-export { ZipFileProcessor } from './ZipFileProcessor.js';
 export * from './fileUtils.js';
 
 // ============================================================================
@@ -35,7 +33,7 @@ export interface ParsedFileData {
   rawData: string;
   /**
    * 生のバイト列 (提出物の照合用, #293)。`rawData` は UTF-8 復号の結果で BOM が落ちるので、バイト単位で
-   * 照合するソース (ZIP の同梱ソース・フォルダのプレーンテキスト) だけが持つ。無ければ `rawData` の再符号化で代える。
+   * 照合するソース (フォルダのプレーンテキスト) だけが持つ。無ければ `rawData` の再符号化で代える。
    */
   rawBytes?: Uint8Array;
   /** 解析済みデータ（proof の場合のみ） */
@@ -56,14 +54,6 @@ export interface FileProcessResult {
   files: ParsedFileData[];
   /** エラーメッセージ（失敗時） */
   error?: string;
-  /** ZIPファイルのルートフォルダ名 */
-  rootFolderName?: string;
-  /** ZIPファイル内のフォルダパス一覧 */
-  folderPaths?: string[];
-  /** スクリーンショット一覧（ZIPに含まれている場合） */
-  screenshots?: VerifyScreenshot[];
-  /** 記録開始時刻（Unix timestamp ms）- チャートX軸表示用 */
-  startTimestamp?: number;
 }
 
 /** 処理進捗コールバック */
@@ -74,10 +64,6 @@ export interface FileProcessCallbacks {
   onReadComplete?: (filename: string, sizeKb: number) => void;
   /** JSON解析完了 */
   onParseComplete?: (filename: string, eventCount: number) => void;
-  /** ZIP展開進捗 */
-  onZipExtract?: (filename: string, fileCount: number) => void;
-  /** スクリーンショット読み込み */
-  onScreenshotLoad?: (count: number, verifiedCount: number) => void;
   /** エラー発生 */
   onError?: (filename: string, error: string) => void;
 }
@@ -89,29 +75,25 @@ export interface FileProcessCallbacks {
 /**
  * ファイル処理サービス（ファサード）
  *
- * JSON/ZIP の処理を専用クラスに委譲し、統一的なインターフェースを提供
+ * JSON の処理を専用クラスに委譲し、統一的なインターフェースを提供
  */
 export class FileProcessor {
   private callbacks: FileProcessCallbacks;
   private jsonProcessor: JsonFileProcessor;
-  private zipProcessor: ZipFileProcessor;
 
   constructor(callbacks: FileProcessCallbacks = {}) {
     this.callbacks = callbacks;
     this.jsonProcessor = new JsonFileProcessor(callbacks);
-    this.zipProcessor = new ZipFileProcessor(callbacks);
   }
 
   /**
-   * ファイルを処理（JSON/ZIP自動判定）
+   * ファイルを処理（JSON かどうかは拡張子で決める）
    */
   async process(file: File, forceMultiMode: boolean = false): Promise<FileProcessResult> {
-    if (file.name.endsWith('.zip')) {
-      return this.zipProcessor.process(file);
-    } else if (file.name.endsWith('.json')) {
+    if (file.name.endsWith('.json')) {
       return this.jsonProcessor.process(file, forceMultiMode);
     } else {
-      // JSONでもZIPでもない場合はプレーンテキストとして処理
+      // JSON でない場合はプレーンテキストとして処理
       return this.processPlaintext(file);
     }
   }
