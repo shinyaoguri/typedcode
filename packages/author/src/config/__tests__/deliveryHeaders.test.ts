@@ -98,6 +98,7 @@ describe('author deliveryHeaderRules', () => {
     expect(AUTHOR_ASSETS_DIR).toBe('assets');
     expect(rules.map((r) => r.path)).toEqual([
       '/*',
+      '/assets/*',
       '/runner/js/*',
       '/runner/python/*',
       '/runner/p5/*',
@@ -108,9 +109,15 @@ describe('author deliveryHeaderRules', () => {
   });
 
   it('serves the page and its assets with the page CSP, and each runner page with exactly the runner CSP', () => {
-    for (const path of ['/', '/index.html', '/assets/main-1.js']) {
+    for (const path of ['/', '/index.html']) {
       expect(effectiveHeaders(rules, path), path).toEqual(deliveryHeaders());
     }
+    // 名前にハッシュの入る部品だけは、サーバに確かめ直さずに使い回せる (#1469)。Pages の既定の値は外してから付ける
+    expect(rules.find((r) => r.path === '/assets/*')?.detach).toEqual(['Cache-Control']);
+    expect(effectiveHeaders(rules, '/assets/main-1.js')).toEqual({
+      ...deliveryHeaders(),
+      'Cache-Control': 'public, max-age=86400',
+    });
     expect(effectiveHeaders(rules, '/runner/js/')).toEqual({
       ...CROSS_ORIGIN_ISOLATION_HEADERS,
       [CSP]: SANDBOX_RUNNER_CSP,

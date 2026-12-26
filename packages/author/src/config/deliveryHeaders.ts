@@ -30,7 +30,7 @@
  */
 
 // code-runtime はパッケージ名で読む (vite.config.ts の読み込みでは Node がそのまま読むので、読む先は相対の import を持たない)
-import { codeRuntimeHeaderRules } from '@typedcode/code-runtime/delivery-headers';
+import { codeRuntimeHeaderRules, withAssetsCache } from '@typedcode/code-runtime/delivery-headers';
 import { CLANG_ASSETS_ORIGIN, CROSS_ORIGIN_ISOLATION_HEADERS } from '@typedcode/code-runtime/origins';
 // `_headers` の書式の汎用部分は editor・verify と共有する。相対パスで読むので、vite.config.ts の読み込みではこのファイルと一緒に束ねられる
 import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../../scripts/pages-headers.mjs';
@@ -74,6 +74,7 @@ export function deliveryHeaders(): Record<string, string> {
 export function deliveryHeaderRules(): HeaderRule[] {
   return [
     { path: '/*', detach: [], headers: deliveryHeaders() },
+    withAssetsCache({ path: `/${AUTHOR_ASSETS_DIR}/*`, detach: [], headers: {} }),
     ...codeRuntimeHeaderRules({ assetsDir: AUTHOR_ASSETS_DIR, appCsp: contentSecurityPolicyDirectives() }),
   ];
 }

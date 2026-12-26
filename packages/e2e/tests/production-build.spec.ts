@@ -91,6 +91,8 @@ const AUTHOR_ASSETS = join(AUTHOR_DIST, 'assets');
  * `deliveryPaths.ts` の `WASM_RUNTIME_DIR`)。`_headers` がここにだけ `'unsafe-eval'` を足す
  */
 const WASM_RUNTIME = 'wasm-runtime';
+/** 部品 (`/assets/*`) のキャッシュ。止めた C の次の実行が、通信の無い間も Worker を起こし直せる (#1469) */
+const ASSETS_CACHE_CONTROL = 'public, max-age=86400';
 /** Pyodide の本体のパス (editor と author のどちらの配信物でも同じ。#1414) */
 const PYODIDE_PATH = `/${pyodideDir(PYODIDE_VERSION)}/`;
 /** Pyodide の本体の配信のヘッダ (版がパスに入るので長くキャッシュさせ、opaque origin の runner から読める) */
@@ -1059,14 +1061,16 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
     expect(rule.headers['Access-Control-Allow-Origin'], rule.path).toBe(rule.path === '/runner/p5/*' ? '*' : undefined);
   }
   for (const rule of rules.slice(1)) {
-    const replaced = coepPaths.includes(rule.path) ? COEP : CSP;
-    expect(rule.detach, rule.path).toEqual([replaced]);
+    // 部品 (`/assets/*`) だけは、キャッシュの規則も Pages の既定から差し替える (#1469)
+    const cache = rule.path === '/assets/*' ? ['Cache-Control'] : [];
+    const replaced = [coepPaths.includes(rule.path) ? COEP : CSP, ...cache];
+    expect(rule.detach, rule.path).toEqual(replaced);
     expect(
       Object.keys(rule.headers).filter(
         (name) => name !== 'Cross-Origin-Resource-Policy' && name !== 'Access-Control-Allow-Origin'
       ),
       rule.path
-    ).toEqual([replaced]);
+    ).toEqual(replaced);
   }
 
   const policy = parseCsp(app[CSP] ?? '');
@@ -1126,6 +1130,7 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
     expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(headers['cross-origin-embedder-policy'], path).toBe(coep);
     expect(headers['cross-origin-resource-policy'], path).toBe(corp);
+    if (path.startsWith('/assets/')) expect(headers['cache-control'], path).toBe(ASSETS_CACHE_CONTROL);
     if (path.startsWith(PYODIDE_PATH)) expect(headers, path).toMatchObject(PYODIDE_HEADERS);
   }
 });
@@ -1187,6 +1192,7 @@ test('production build: author の生成した _headers の規則どおりの CS
   const rules = parseHeadersFile(readFileSync(join(AUTHOR_DIST, '_headers'), 'utf8'));
   expect(rules.map((r) => r.path)).toEqual([
     '/*',
+    '/assets/*',
     '/runner/js/*',
     '/runner/python/*',
     '/runner/p5/*',
@@ -1196,7 +1202,13 @@ test('production build: author の生成した _headers の規則どおりの CS
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
   expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
-  for (const rule of rules.slice(1, -1)) {
+  // 部品の規則はキャッシュだけで、CSP に触れない (#1469)
+  expect(rules[1]).toEqual({
+    path: '/assets/*',
+    detach: ['Cache-Control'],
+    headers: { 'Cache-Control': ASSETS_CACHE_CONTROL },
+  });
+  for (const rule of rules.slice(2, -1)) {
     expect(rule.detach, rule.path).toEqual([CSP]);
     // p5 本体を CORS で読む (#1318)
     const cors = rule.path === '/runner/p5/*' ? ['Access-Control-Allow-Origin'] : [];
@@ -1211,8 +1223,8 @@ test('production build: author の生成した _headers の規則どおりの CS
   expect(policy.get('script-src')).not.toContain("'unsafe-eval'");
   // author は API も Turnstile も使わない: editor のビルドが connect-src に入れる workers の origin も、Turnstile も無い
   for (const rule of rules.slice(0, -1)) {
-    expect(rule.headers[CSP], rule.path).not.toContain('challenges.cloudflare.com');
-    expect(rule.headers[CSP], rule.path).not.toContain(`localhost:${E2E_PORTS.workers}`);
+    expect(rule.headers[CSP] ?? '', rule.path).not.toContain('challenges.cloudflare.com');
+    expect(rule.headers[CSP] ?? '', rule.path).not.toContain(`localhost:${E2E_PORTS.workers}`);
   }
 
   const find = (dir: string, re: RegExp, what: string) => {
@@ -1252,6 +1264,7 @@ test('production build: author の生成した _headers の規則どおりの CS
     const headers = response.headers();
     expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(headers['cross-origin-embedder-policy'], path).toBe('credentialless');
+    if (path.startsWith('/assets/')) expect(headers['cache-control'], path).toBe(ASSETS_CACHE_CONTROL);
     if (path.startsWith(PYODIDE_PATH)) expect(headers, path).toMatchObject(PYODIDE_HEADERS);
   }
 });
@@ -1549,6 +1562,44 @@ test('production build: @nightly C の無限ループを止めると実行系の
   await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
   await expect(terminal.locator('.xterm-rows')).toContainText('after-stop-42');
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * 停止の後に通信が切れても、次の C の実行が始まる (#1469)。停止は実行系の Worker ごと捨てるので、次の実行は Worker の
+ * スクリプトと Wasmer の wasm を読み直す。名前にハッシュの入る部品をサーバに確かめ直さず使い回せることが前提で、
+ * `Cache-Control` の無い配信 (Pages の既定は毎回の確かめ直し) では「The C/C++ runtime worker failed」で終わる。
+ * clang の bundle を外部から取るので `@nightly`。`page.route` はブラウザのキャッシュを切るので、ここでは使わない。
+ */
+test('production build: @nightly C を止めた後に通信が切れても、次の C の実行が成功する (#1469)', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(360_000);
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('c');
+  const terminal = page.locator('#xterm-container');
+  // dev フックは dist に無いので打鍵で入れる。自動インデントを通らないよう 1 行にする
+  const typeProgram = async (code: string) => {
+    await app.focusEditor();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.type(code);
+  };
+
+  await typeProgram('int puts(const char *);int main(void){puts("LOOP_START");volatile unsigned long x=0;for(;;)x++;}');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal.locator('.xterm-rows')).toContainText('LOOP_START', { timeout: 240_000 });
+  await page.locator('#stop-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'aborted');
+
+  await context.setOffline(true);
+  await typeProgram('int puts(const char *);int main(void){puts("offline-ok");return 0;}');
+  await page.locator('#run-code-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '2');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: 60_000 });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  await expect(terminal.locator('.xterm-rows')).toContainText('offline-ok');
 });
 
 /**

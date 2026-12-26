@@ -20,6 +20,9 @@
  *   版がパスに入るので長くキャッシュさせる。Pages は両方のヘッダを既定で付けるので、外してから付ける。CSP・COEP・CORP は
  *   上の規則とアプリの規則のまま
  *
+ * アプリが自分の部品の規則に足す値も 1 つここに置く (`withAssetsCache`。#1469)。止めた C / C++ の次の実行は Worker の
+ * スクリプトと wasm を `/<assetsDir>/*` から読み直すので、Pages の既定 (毎回サーバに確かめる) のままだと、通信の無い間に始まらない。
+ *
  * このファイルは `deliveryPaths.ts` と `origins.ts` をパッケージ名で読む: アプリの `vite.config.ts` の読み込みでは、
  * Node がこのファイルを TypeScript のまま読む (`./x.js` を `./x.ts` に解決しない)。`_headers` の書式の汎用部分は
  * root の `scripts/pages-headers.mjs` (JS なので Node がそのまま読める)。
@@ -36,6 +39,25 @@ import {
 import { type CspDirectives, type HeaderRule, serializeCsp } from '../../../scripts/pages-headers.mjs';
 
 const CSP_HEADER = 'Content-Security-Policy';
+
+const CACHE_CONTROL_HEADER = 'Cache-Control';
+
+/**
+ * アプリの部品 (`/<assetsDir>/*`。名前に中身のハッシュが入る) のキャッシュ (#1469)。1 日はサーバに確かめずに使い回せる。
+ * 1 年や `immutable` にしない理由は 2 つ。どちらも 1 日で消えるようにする:
+ * - Pages は無いファイルの要求に `index.html` を 200 で返す (404.html を置いていないので)。配信の入れ替わりの間に掴みうる
+ * - CSP などのヘッダも一緒にキャッシュされる。ヘッダだけを変えると、ファイル名は変わらない
+ */
+export const ASSETS_CACHE_CONTROL = 'public, max-age=86400';
+
+/** 部品の規則に、キャッシュの値を足す。Pages は `Cache-Control` を既定で付けるので、外してから付ける */
+export function withAssetsCache(rule: HeaderRule): HeaderRule {
+  return {
+    path: rule.path,
+    detach: [...rule.detach, CACHE_CONTROL_HEADER],
+    headers: { ...rule.headers, [CACHE_CONTROL_HEADER]: ASSETS_CACHE_CONTROL },
+  };
+}
 
 /** 実行系の規則を作るのに要るアプリの値 */
 export interface CodeRuntimeHeaderOptions {
@@ -67,7 +89,7 @@ function replaceCsp(path: string, csp: string, extra: Readonly<Record<string, st
 function pyodideRule(): HeaderRule {
   const headers = {
     'Access-Control-Allow-Origin': '*',
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    [CACHE_CONTROL_HEADER]: 'public, max-age=31536000, immutable',
   };
   return { path: `/${pyodideDir(PYODIDE_VERSION)}/*`, detach: Object.keys(headers), headers };
 }
