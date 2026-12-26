@@ -795,6 +795,11 @@ export const en: VerifyTranslationKeys = {
     next: 'Next',
     end: 'End',
     position: 'Playback position',
+    replayPartial:
+      'Event #${index} is an edit that does not fit the text at that point. From here on, the text shown is not what was recorded.',
+    replayUnsupported: "This proof's version or structure is not supported. The playback shown is for reference only.",
+    replayContentMismatch:
+      'Replaying the whole record does not give the submitted text. The text shown at this position is the submitted text.',
   },
 
   errors: {

@@ -765,6 +765,12 @@ export interface VerifyTranslationKeys {
     end: string;
     /** 再生シークバー (`#seekbar-slider`) の名前 (aria-label。#736) */
     position: string;
+    /** 適用できないイベント `index` を飛ばした後の位置 (#812) */
+    replayPartial: string;
+    /** 対応していない版・構造の proof の再生 (#812) */
+    replayUnsupported: string;
+    /** 再生の結果と違う、提出された本文を出している最後の位置 (#812) */
+    replayContentMismatch: string;
   };
 
   // Errors

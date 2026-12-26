@@ -5,8 +5,9 @@
  * seekbar.ts から抽出。
  */
 
-import { applyReplayEventTolerant, escapeHtml, type StoredEvent, type ProcessKeyMoment } from '@typedcode/shared';
-import type { ContentCache } from '../types.js';
+import { escapeHtml, type StoredEvent, type ProcessKeyMoment } from '@typedcode/shared';
+import type { ProofReplay, ReplayState } from '@typedcode/verifier/replay';
+import { t } from '../i18n/index.js';
 import { ChartUtils } from './ChartUtils.js';
 import type { IntegratedChart } from './IntegratedChart.js';
 
@@ -30,6 +31,22 @@ const PLAYBACK_SPEED: Record<Exclude<PlaybackMode, 'steps'>, number> = {
   x60: 60,
 };
 const PLAY_TICK_MS = 50;
+
+/**
+ * 表示中の位置の再現の状態 (状態契約の `#seekbar-replay-state`)。`partial`: 適用できないイベントを飛ばした後。
+ * `unsupported`: 対応していない版・構造の proof。`content-mismatch`: 再生の結果と違う、提出された本文を出している
+ */
+interface ReplayNotice {
+  state: 'exact' | 'partial' | 'unsupported' | 'content-mismatch';
+  /** 再現できていない最初のイベント */
+  fromEventIndex?: number;
+}
+
+const REPLAY_NOTICE_KEY = {
+  partial: 'seekbar.replayPartial',
+  unsupported: 'seekbar.replayUnsupported',
+  'content-mismatch': 'seekbar.replayContentMismatch',
+} as const;
 
 // ============================================================================
 // 型定義
@@ -65,6 +82,8 @@ export interface SeekbarControllerOptions {
   markersContainer?: HTMLElement | null;
   /** コンテンツプレビュー要素 */
   contentPreview: HTMLElement | null;
+  /** 記録どおりに再現できていないことの表示 (#812) */
+  replayState?: HTMLElement | null;
 }
 
 /** シークバーコールバック */
@@ -92,17 +111,14 @@ export class SeekbarController {
   private isPlaying: boolean = false;
   private playInterval: ReturnType<typeof setInterval> | null = null;
   private finalContent: string = '';
-  private contentCache: ContentCache = new Map();
+  /** 途中の本文を組み立てる再生 (`@typedcode/verifier/replay`)。検証はしていない */
+  private replay: ProofReplay | null = null;
+  /** すべて再現できたのに、結果が提出された本文と違うか */
+  private contentMismatch = false;
   /** 再生モード (W3-C)。既定は従来挙動の等間隔。 */
   private playbackMode: PlaybackMode = 'steps';
   /** 実時間比例再生の仮想時刻 (イベント timestamp 系の ms)。 */
   private virtualTimeMs = 0;
-  /**
-   * 直前に組み立てた位置と本文 (#1081)。実時間再生は次のイベントを待つ間も同じ位置で tick するので、
-   * 同じ位置の本文を毎回組み立て直さない。events が変わる initialize / destroy で捨てる
-   * (同じ件数の別答案に切り替えたあとで、前の答案の本文を返さないため)。
-   */
-  private lastBuiltContent: { index: number; content: string } | null = null;
   /**
    * コードプレビューに描いた本文と、そのとき作った先頭・末尾の子ノード (#1081)。本文が同じで子ノードも
    * 描いたままなら innerHTML を置き換えない。結果パネル (ResultPanel) も同じ code 要素に書くので、子ノードが
@@ -131,18 +147,19 @@ export class SeekbarController {
   }
 
   /**
-   * シークバーを初期化
+   * シークバーを初期化。`events` は時刻と件数、`replay` は同じ答案の本文の組み立てに使う (`allowPartial` で開いたもの。
+   * 読めるイベントのある答案なら、対応していない版でも再生を見せる)
    */
-  initialize(events: StoredEvent[], finalContent: string): void {
+  initialize(events: StoredEvent[], replay: ProofReplay, submittedContent: string): void {
     if (!events || events.length === 0) return;
 
     this.events = events;
-    this.contentCache.clear();
-    this.lastBuiltContent = null;
     this.renderedPreview = null;
-    // content が渡されない (proof.json 単体 = ソースファイルなし) ときは events から
-    // 最終状態を再構成する。これがないと最終インデックスの再生が空になる。
-    this.finalContent = finalContent || this.reconstructFinalContent(events);
+    this.replay = replay;
+    const conclusion = replay.conclusion();
+    this.contentMismatch = conclusion.status === 'content-mismatch';
+    // 本文の無い答案では、最後の位置に再生の結果を出す。これがないと最後の位置が空になる
+    this.finalContent = submittedContent || ('content' in conclusion ? conclusion.content : '');
     this.currentIndex = events.length;
     // 統合グラフは前の答案のマーカーを引き継いで描かれる (draw は注釈を組み直すだけ) ので、
     // 読み込み直後と同じ「マーカーなし」に戻す。残すと別の答案に前の答案の位置が出る (#1081)
@@ -172,8 +189,9 @@ export class SeekbarController {
     this.events = [];
     this.currentIndex = 0;
     this.finalContent = '';
-    this.contentCache.clear();
-    this.lastBuiltContent = null;
+    this.replay = null;
+    this.contentMismatch = false;
+    if (this.options.replayState) this.renderReplayNotice(this.options.replayState, { state: 'exact' });
     this.renderedPreview = null;
     if (this.options.slider) {
       this.options.slider.max = '0';
@@ -471,6 +489,10 @@ export class SeekbarController {
     if (this.options.contentPreview) {
       this.renderContentPreview(this.options.contentPreview, this.getContentAtIndex(this.currentIndex));
     }
+
+    if (this.options.replayState) {
+      this.renderReplayNotice(this.options.replayState, this.replayNoticeAt(this.currentIndex));
+    }
   }
 
   /**
@@ -503,74 +525,36 @@ export class SeekbarController {
    * - index=0: 何もイベントが処理されていない状態（空文字列）
    * - index=1: イベント[0]が処理された後の状態
    * - index=N: イベント[0]〜[N-1]が処理された後の状態
-   * - index=events.length: 全イベントが処理された後の状態（最終状態）
+   * - index=events.length: 提出された本文 (再生の結果と違えば `#seekbar-replay-state` に出す。本文が無ければ再生の結果)
+   *
+   * 途中の本文は再生 API (`@typedcode/verifier/replay`) がそのまま返す。ここに適用の規則も途中の本文の控えも持たない
+   * (検証・外部の利用者と、同じ index の本文が食い違わないため。#960 / #812)
    */
   getContentAtIndex(index: number): string {
-    // キャッシュキー
-    const cacheKey = index;
-    if (this.contentCache.has(cacheKey)) {
-      return this.contentCache.get(cacheKey)!;
-    }
-
-    // インデックス0は開始状態（空）
-    if (index <= 0) {
-      this.contentCache.set(0, '');
-      return '';
-    }
-
-    // インデックスがイベント数以上なら最終状態
-    if (index >= this.events.length) {
-      return this.finalContent;
-    }
-
-    // 直前と同じ位置 (実時間再生の待ち区間) なら組み立て直さない (#1081)
-    if (this.lastBuiltContent?.index === index) {
-      return this.lastBuiltContent.content;
-    }
-
-    // 近いキャッシュを探す（index未満で最大のもの）
-    let nearestCacheIndex = 0;
-    let nearestContent = '';
-
-    for (const [cachedIndex, cachedContent] of this.contentCache.entries()) {
-      if (cachedIndex < index && cachedIndex >= nearestCacheIndex) {
-        nearestCacheIndex = cachedIndex;
-        nearestContent = cachedContent;
-      }
-    }
-
-    // キャッシュから構築
-    // nearestCacheIndex個のイベントが処理された状態から、index個のイベントが処理された状態まで
-    // つまり、イベント[nearestCacheIndex]〜[index-1]を適用
-    // 適用規則は shared の再生 (`applyReplayEventTolerant`) に任せる (#960)。内部ペーストの監査マーカーは
-    // 文書に触れず、contentSnapshot は文書を置き換え、rangeOffset の無いイベントは range から位置を求める。
-    // ここに独自の規則を書くと、検証 (`verifyContentReplay`) と途中の表示が食い違う。
-    let content = nearestContent;
-    for (let i = nearestCacheIndex; i < index; i++) {
-      const event = this.events[i];
-      if (event) {
-        content = applyReplayEventTolerant(content, event);
-      }
-    }
-
-    // 定期的にキャッシュ
-    if (index % 100 === 0) {
-      this.contentCache.set(cacheKey, content);
-    }
-    this.lastBuiltContent = { index, content };
-
-    return content;
+    if (index <= 0 || !this.replay) return '';
+    if (index >= this.events.length) return this.finalContent;
+    return contentOf(this.replay.at(index));
   }
 
-  /**
-   * 全イベントを順に適用して最終コンテンツを再構成する (content 未提供時のフォールバック)。
-   */
-  private reconstructFinalContent(events: StoredEvent[]): string {
-    let content = '';
-    for (const event of events) {
-      content = applyReplayEventTolerant(content, event);
+  /** 表示中の位置を、記録どおりに再現できているか (`#seekbar-replay-state`)。検証の結果ではない */
+  private replayNoticeAt(index: number): ReplayNotice {
+    if (!this.replay) return { state: 'exact' };
+    const state = this.replay.at(index);
+    if (state.status !== 'exact') {
+      const { code, fromEventIndex } = state.gap;
+      const unsupported = code === 'spec-not-supported' || code === 'structure-invalid';
+      return { state: unsupported ? 'unsupported' : 'partial', fromEventIndex };
     }
-    return content;
+    // 最後の位置に出すのは提出された本文。再生の結果と違うのに、再生の続きに見せない
+    return { state: this.contentMismatch && index >= this.events.length ? 'content-mismatch' : 'exact' };
+  }
+
+  private renderReplayNotice(element: HTMLElement, { state, fromEventIndex }: ReplayNotice): void {
+    element.dataset.state = state;
+    if (fromEventIndex === undefined) delete element.dataset.fromEvent;
+    else element.dataset.fromEvent = String(fromEventIndex);
+    element.hidden = state === 'exact';
+    setText(element, state === 'exact' ? '' : t(REPLAY_NOTICE_KEY[state], { index: fromEventIndex ?? 0 }));
   }
 
   /**
@@ -624,10 +608,14 @@ export class SeekbarController {
     this.pause();
     this.removeEventListeners();
     this.events = [];
-    this.contentCache.clear();
-    this.lastBuiltContent = null;
+    this.replay = null;
     this.renderedPreview = null;
   }
+}
+
+/** 位置の本文。`allowPartial` で開いた再生は、どの位置でも本文を返す */
+function contentOf(state: ReplayState): string {
+  return state.status === 'stopped' ? '' : state.content;
 }
 
 /** 表示中の文字列と同じなら書かない (同じ文字列の代入でもテキストノードは置き換わる) */

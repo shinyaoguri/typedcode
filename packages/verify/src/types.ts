@@ -34,9 +34,6 @@ export interface ProofFile extends ExportedProof {
   language: string;
 }
 
-// Content cache type
-export type ContentCache = Map<number, string>;
-
 // Mouse trajectory cache
 export interface MouseTrajectoryCache {
   positions: { x: number; y: number; time: number; eventIndex: number }[];
