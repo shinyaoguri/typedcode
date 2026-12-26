@@ -21,6 +21,7 @@
     "prebench:export": "npm run setup && npm run install-browsers",
     "bench:export": "BENCH=1 playwright test export-capacity.bench.spec.ts --grep @bench --workers=1",
     "bench:signing": "tsx load/signing.bench.ts",
+    "bench:c": "tsx load/cRuntime.bench.ts",
     "report": "playwright show-report",
     "install-browsers": "playwright install chromium",
     "install-browsers:webkit": "playwright install webkit",

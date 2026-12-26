@@ -28,7 +28,7 @@ tests/
 scripts/                 # Node のスクリプト: 準備 (`npm run setup`)・実行の見張り・spec と config が使う判定。純関数の `<名前>.mjs` は隣の `<名前>.test.mjs` (node --test) で確かめる
 exam-keys/               # exam の出題者鍵の差し替え (下記の罠): editor / verify の dev サーバ用 Vite プラグイン (vite.*.config.mjs が読む) と、verify-cli (tsx) 用の resolve フック
 checkpoint-keys/         # 署名 cp・token の公開鍵に shared の凍結 proof (typing-proof@2) のテスト鍵を足す: verify の dev サーバ用 Vite プラグインと、verify-cli (tsx) 用の resolve フック。`localKeys.ts` は書き換えない
-load/                    # 署名の負荷の測定 (`npm run bench:signing`)。Playwright を使わず tsx で動く。入口は signing.bench.ts、結果は packages/workers/docs/load.md
+load/                    # 署名の負荷の測定 (`npm run bench:signing`)。Playwright を使わず tsx で動く。入口は signing.bench.ts、結果は packages/workers/docs/load.md。cRuntime.bench.ts だけは別で、ブラウザを起こして C の実行の待ち時間を測る (`npm run bench:c`)
 fixtures/                # exam の fixture (`npm run setup` が生成)。gitignore 済み
 shots/                   # npm run shots の出力 (PNG・アニメーション WebP・manifest.json)。gitignore 済み
 bench/                   # @bench の spec の出力 (JSON)。gitignore 済み
