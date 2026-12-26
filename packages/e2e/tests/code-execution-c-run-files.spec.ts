@@ -15,6 +15,7 @@ import {
   terminalText,
   waitOutcome,
 } from './helpers/cExecution.js';
+import { EXPLORER } from './helpers/explorer.js';
 import {
   closeRunFiles,
   downloadRunFile,
@@ -22,8 +23,6 @@ import {
   openRunFiles,
   type PickedFile,
   readRunOutputs,
-  RUN_FILES_BUTTON,
-  RUN_FILES_DIALOG,
   runFileIssues,
   runFilePaths,
   setRunFiles,
@@ -109,7 +108,7 @@ test('c: @nightly 選んだ input.txt を読んだ結果を output/result.txt �
   await expectRunFileCounts(page, { inputs: 1, outputs: 1 });
   await openRunFiles(page);
   const tabId = (await app.tabs())[0]!.id;
-  await expect(page.locator(`${RUN_FILES_DIALOG} [data-role="outputs"]`)).toHaveAttribute('data-owner-tab-id', tabId);
+  await expect(page.locator(`${EXPLORER} [data-explorer-item="output"]`)).toHaveAttribute('data-owner-tab-id', tabId);
   expect(await downloadRunFile(page, 'output/result.txt')).toEqual({
     name: 'result.txt',
     bytes: Buffer.from('sum=60\n'),
@@ -311,7 +310,7 @@ test('c: @nightly 授業で教材の無い問題の実行には、入力も outp
   await loadClassPackage(classApp, { ...classPackageFile(), buffer: Buffer.from(pkg) });
   const p2 = (await classApp.tabs()).find(({ filename }) => filename === 'p2.c');
   await classApp.switchToTab(p2!.id);
-  await expect(classPage.locator(RUN_FILES_BUTTON)).toBeHidden();
+  await expectRunFileCounts(classPage, { inputs: 0, outputs: 0 });
   await replaceCode(
     classApp,
     main(
@@ -322,6 +321,6 @@ test('c: @nightly 授業で教材の無い問題の実行には、入力も outp
   expect(await runAndWait(classPage), await terminalText(classPage)).toBe('success');
   await expect.poll(() => terminalText(classPage)).toContain('no-input');
   await expect.poll(() => terminalText(classPage)).toContain('no-output-folder');
-  await expect(classPage.locator(RUN_FILES_BUTTON)).toBeHidden();
+  await expectRunFileCounts(classPage, { inputs: 0, outputs: 0 });
   await context.close();
 });

@@ -311,7 +311,7 @@ const SHOTS = [
   {
     file: '44-run-files-dialog.png',
     caption:
-      'エディタ (自由利用): 実行で使うファイルのダイアログ。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード (#705)',
+      'エディタ (自由利用): 実行で使うファイル。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード。エクスプローラーに出す (#705 / #1395)',
   },
   {
     file: '45-exam-file-step.png',
@@ -805,8 +805,8 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.screenshot({ path: out('47-program-sources-dialog.png'), animations: 'disabled', mask });
   });
 
-  // 44 (#705): 入力ファイルと生成物のダイアログ。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
-  test('実行で使うファイルのダイアログを撮る @shots', async ({ page }) => {
+  // 44 (#705 / #1395): エクスプローラーの入力ファイルと生成物。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
+  test('エクスプローラーの入力ファイルと生成物を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
     await app.openCasualFresh();
     await showTerminal(page);

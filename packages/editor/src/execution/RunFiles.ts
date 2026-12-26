@@ -32,7 +32,7 @@ export interface RunOutput extends ExecutionOutput {
 }
 
 export class RunFiles {
-  /** 「ファイル」のダイアログの入力は、利用者が足して外せるもの (授業の教材は `ClassRunFiles`) */
+  /** エクスプローラーに出す入力は、利用者が足して外せるもの (授業の教材は `ClassRunFiles`) */
   readonly inputKind = 'editable' as const;
   private currentInputs: readonly ExecutionFile[] = [];
   private currentOutput: RunOutput | null = null;
@@ -114,7 +114,7 @@ export class RunFiles {
 
 /**
  * 生成物があったことをターミナルに知らせる行 (無ければ null)。名前は出さない (制御文字で端末の表示を操作されないよう、
- * 一覧はダイアログに任せる)
+ * 一覧はエクスプローラーに任せる)
  */
 export function runOutputMessage({ files, issues }: ExecutionOutput): string | null {
   const parts = [

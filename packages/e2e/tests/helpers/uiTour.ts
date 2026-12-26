@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { EditorApp } from './app.js';
 import { closeClosedTabs, openClosedTabsUntilListed } from './closedTabs.js';
 import { loadExamFixture } from './examFixture.js';
-import { openExplorer } from './explorer.js';
+import { EXPLORER, openExplorer } from './explorer.js';
 import {
   loadClassPackage,
   openClassLoader,
@@ -169,12 +169,12 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await at('casual-run-args');
       await closeRunArgsDialog(page, 'cancel');
 
-      // 実行で使うファイルのダイアログ (#705)。一覧に 1 行あり、次の追加を断った理由も出ている状態で巡る
+      // エクスプローラーの入力ファイル (#705 / #1395)。一覧に 1 行あり、次の追加を断った理由も出ている状態で巡る
       await openRunFiles(page);
       await pickRunFiles(page, [textFile('input.txt', '1')]);
-      await expect(page.locator('[data-dialog="run-files"] [data-role="inputs"] li')).toHaveCount(1);
+      await expect(page.locator(`${EXPLORER} [data-explorer-item="input"]`)).toHaveCount(1);
       await pickRunFiles(page, [textFile('main.c', '')]);
-      await expect(page.locator('[data-dialog="run-files"] [data-role="error"]')).toBeVisible();
+      await expect(page.locator(`${EXPLORER} [data-role="error"]`)).toBeVisible();
       await at('casual-run-files');
       await closeRunFiles(page);
       return;

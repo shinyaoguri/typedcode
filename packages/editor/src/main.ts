@@ -1328,7 +1328,7 @@ async function showClassProblems(appCtx: AppContext, problems: ClassProblems): P
   try {
     await openClassProblems(appCtx, problems);
   } finally {
-    // 教材が変わった問題のタブの生成物を捨て、「ファイル」のボタンを出し直す (ADR-0715)
+    // 教材が変わった問題のタブの生成物を捨て、エクスプローラーを出し直す (ADR-0715)
     appCtx.classRunFiles?.refresh();
   }
   if (!appCtx.tabManager?.hasAnyTabs()) {

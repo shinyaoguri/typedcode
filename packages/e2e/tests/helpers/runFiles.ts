@@ -1,20 +1,19 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { EXPLORER, openExplorer } from './explorer.js';
 import { saveDownload } from './scenario.js';
 
 /**
- * 実行で使うファイル (#705) のボタン (`#run-files-btn`) とダイアログ (`[data-dialog="run-files"]`) の操作。
- * 状態は状態契約 (`data-run-files-input-count` / `data-run-files-output-count` と、一覧の行の `data-path` / `data-reason`)
+ * 実行で使うファイル (#705) の操作。エクスプローラー (`#explorer`。#1395) の、入力ファイル・配られた教材・生成物の行を使う。
+ * 状態は状態契約 (行の `data-explorer-item` / `data-path` / `data-problem-id` / `data-owner-tab-id` と、理由の `data-reason`)
  * で読み、翻訳テキストに依存しない。
  *
- * 操作は入力を入れ替える・数を待つ・一覧と理由を読む・生成物をダウンロードして中身を返す。
+ * 操作は入力を入れ替える・数を待つ・一覧と理由を読む・生成物をダウンロードして中身を返す。授業では、アクティブなタブの問題の
+ * 教材と、アクティブなタブの生成物だけを数える・読む。
  * `run-files.spec.ts`・`code-execution-c-run-files.spec.ts`・`production-build.spec.ts`・`shots.spec.ts`・
  * `helpers/uiTour.ts` が使う。
  */
-
-export const RUN_FILES_BUTTON = '#run-files-btn';
-export const RUN_FILES_DIALOG = '[data-dialog="run-files"]:not(.hidden)';
 
 /** ファイル選択に渡すもの: ページに渡す中身か、実在するファイルのパス */
 export type PickedFile = string | { name: string; bytes: Uint8Array };
@@ -24,19 +23,26 @@ export const textFile = (name: string, content: string): PickedFile => ({
   bytes: new TextEncoder().encode(content),
 });
 
-export async function openRunFiles(page: Page): Promise<void> {
-  await page.locator(RUN_FILES_BUTTON).click();
-  await expect(page.locator(RUN_FILES_DIALOG)).toBeVisible();
-}
+export const openRunFiles = openExplorer;
 
 export async function closeRunFiles(page: Page): Promise<void> {
-  await page.locator(`${RUN_FILES_DIALOG} [data-action="close"]`).click();
-  await expect(page.locator(RUN_FILES_DIALOG)).toHaveCount(0);
+  await page.locator(`${EXPLORER} [data-action="close"]`).click();
+  await expect(page.locator(EXPLORER)).toBeHidden();
 }
 
-/** 開いているダイアログでファイルを選ぶ (追加されたか断られたかは呼び出し側が見る) */
+/** 入力 (自由利用の入力ファイル / 授業の教材) か生成物の行。授業ではアクティブなタブの分だけ */
+async function rowSelector(page: Page, list: 'inputs' | 'outputs'): Promise<string> {
+  const active = page.locator(`${EXPLORER} [data-explorer-item="source"][aria-selected="true"]`);
+  const { problemId, tabId } = await active.evaluate((row) => ({ ...(row as HTMLElement).dataset }));
+  if (problemId === undefined) return `${EXPLORER} [data-explorer-item="${list === 'inputs' ? 'input' : 'output'}"]`;
+  return list === 'inputs'
+    ? `${EXPLORER} [data-explorer-item="material"][data-problem-id="${problemId}"]`
+    : `${EXPLORER} [data-explorer-item="output"][data-owner-tab-id="${tabId}"]`;
+}
+
+/** ファイルを選ぶ (追加されたか断られたかは呼び出し側が見る) */
 export async function pickRunFiles(page: Page, files: readonly PickedFile[]): Promise<void> {
-  const picker = page.locator(`${RUN_FILES_DIALOG} input[type="file"]`);
+  const picker = page.locator(`${EXPLORER} [data-role="picker"]`);
   const paths = files.filter((file) => typeof file === 'string');
   if (paths.length === files.length) return picker.setInputFiles(paths);
   return picker.setInputFiles(
@@ -47,55 +53,53 @@ export async function pickRunFiles(page: Page, files: readonly PickedFile[]): Pr
   );
 }
 
-/** ダイアログを開いて入力ファイルを入れ替える (前の一覧は外す) */
+/** 入力ファイルを入れ替える (前の一覧は外す)。終わったらパネルを閉じる */
 export async function setRunFiles(page: Page, files: readonly PickedFile[]): Promise<void> {
   await openRunFiles(page);
-  const removes = page.locator(`${RUN_FILES_DIALOG} [data-action="remove"]`);
+  const removes = page.locator(`${EXPLORER} [data-action="remove"]`);
   while ((await removes.count()) > 0) await removes.first().click();
   if (files.length > 0) await pickRunFiles(page, files);
   await expectRunFileCounts(page, { inputs: files.length });
   await closeRunFiles(page);
 }
 
-/** ボタンの数 (`data-run-files-*-count`) が揃うまで待つ */
+/** 入力と生成物の数が揃うまで待つ (パネルを閉じていても読める) */
 export async function expectRunFileCounts(page: Page, counts: { inputs?: number; outputs?: number }): Promise<void> {
-  const button = page.locator(RUN_FILES_BUTTON);
-  if (counts.inputs !== undefined) {
-    await expect(button).toHaveAttribute('data-run-files-input-count', String(counts.inputs));
-  }
-  if (counts.outputs !== undefined) {
-    await expect(button).toHaveAttribute('data-run-files-output-count', String(counts.outputs));
+  for (const list of ['inputs', 'outputs'] as const) {
+    if (counts[list] === undefined) continue;
+    await expect.poll(async () => (await runFilePaths(page, list)).length, list).toBe(counts[list]);
   }
 }
 
-/** 開いているダイアログの一覧のパス (上から順) */
-export function runFilePaths(page: Page, list: 'inputs' | 'outputs'): Promise<(string | undefined)[]> {
+/** 一覧のパス (上から順) */
+export async function runFilePaths(page: Page, list: 'inputs' | 'outputs'): Promise<(string | undefined)[]> {
   return page
-    .locator(`${RUN_FILES_DIALOG} [data-role="${list}"] li`)
+    .locator(await rowSelector(page, list))
     .evaluateAll((rows) => (rows as HTMLElement[]).map((row) => row.dataset.path));
 }
 
-/** 開いているダイアログの、追加を断った理由 (`error`) か回収できなかった理由 (`output-issues`) */
+/** 追加を断った理由 (`error`) か回収できなかった理由 (`output-issues`) */
 export function runFileIssues(
   page: Page,
   region: 'error' | 'output-issues'
 ): Promise<{ reason: string | undefined; path: string | undefined }[]> {
   return page
-    .locator(`${RUN_FILES_DIALOG} [data-role="${region}"] li`)
+    .locator(`${EXPLORER} [data-role="${region}"] li`)
     .evaluateAll((rows) =>
       (rows as HTMLElement[]).map((row) => ({ reason: row.dataset.reason, path: row.dataset.path }))
     );
 }
 
-/** 開いているダイアログの生成物を 1 つダウンロードし、保存された名前と中身を返す */
+/** 入力 (授業の教材) か生成物を 1 つダウンロードし、保存された名前と中身を返す。パネルは開いておく */
 export async function downloadRunFile(page: Page, path: string): Promise<{ name: string; bytes: Buffer }> {
+  const list = path.startsWith('output/') ? 'outputs' : 'inputs';
   const downloading = page.waitForEvent('download');
-  await page.locator(`${RUN_FILES_DIALOG} li[data-path="${path}"] [data-action="download"]`).click();
+  await page.locator(`${await rowSelector(page, list)}[data-path="${path}"] [data-action="download"]`).click();
   const download = await downloading;
   return { name: download.suggestedFilename(), bytes: await readFile(await saveDownload(download)) };
 }
 
-/** ダイアログを開いて生成物を全部ダウンロードする (パス → 中身の文字列) */
+/** 生成物を全部ダウンロードする (パス → 中身の文字列)。終わったらパネルを閉じる */
 export async function readRunOutputs(page: Page): Promise<Record<string, string>> {
   await openRunFiles(page);
   const outputs: Record<string, string> = {};
