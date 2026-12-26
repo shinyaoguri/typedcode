@@ -112,6 +112,7 @@ describe('the public entry of @typedcode/verifier', () => {
     'verifyProofWithDetail',
     'verifySubmissionWithDetail',
     'readableEvents',
+    'openReplay',
     'SubmissionContainer',
   ])('does not export %s', (name) => {
     expect(Object.keys(verifier)).not.toContain(name);
@@ -121,10 +122,10 @@ describe('the public entry of @typedcode/verifier', () => {
     expect([verifier.VERIFIER_RESULT_SCHEMA, verifier.REGISTERED_SPECS]).toEqual([1, [...REGISTERED_SPEC_IDS]]);
   });
 
-  it('declares only the public entry and the legacy-view entry in package.json exports', () => {
+  it('declares only the public entry, the legacy-view entry and the replay entry in package.json exports', () => {
     const pkg = JSON.parse(readFileSync(PACKAGE_JSON, 'utf-8')) as { exports: Record<string, string> };
 
-    expect(Object.keys(pkg.exports)).toEqual(['.', './legacy-view']);
+    expect(Object.keys(pkg.exports)).toEqual(['.', './legacy-view', './replay']);
   });
 });
 

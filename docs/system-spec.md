@@ -1552,6 +1552,17 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - **`limits.maxEvents`**: `proof.events` の件数の上限 (0 以上の整数。負・NaN・非整数・数でない値は呼び出し側の誤りとして TypeError)。ちょうど上限なら検証する。1 件でも超えたら検証器を呼ばず、`integrity: 'not-evaluated'`・`notEvaluated: { code: 'max-events-exceeded' }`・全検査 `not-checked`・`acceptance.evaluated: false` を返す (`detail` は付かない)。`support` は識別の結果のまま `supported` で、失敗 (改ざん) とも未対応とも言わない。`unsupported` / `malformed` の入力は上限に関わらずそのまま返す
 - 上限は識別と構造の検査の後で見る。入力の大きさ (ZIP・JSON のバイト数) の上限の代わりにはならない
 
+### 6.6. 記録の再生 (#812, ADR-0054 §3)
+
+`@typedcode/verifier/replay` (`packages/verifier/src/replay.ts`) は、proof のイベント列から途中の文書を組み立てる。検証とは独立で、再生できることは `valid` も `integrity` も意味しない。使い方と状態の一覧は [packages/verifier/README.md](../packages/verifier/README.md) の「記録を再生する」。
+
+- **規則**: 1 イベントの適用は、内容再生 (§6.2 Layer 4) と同じ関数 (shared の `replayStepOf`) で行う。登録済みの仕様 (§6.5.1) のどれでも同じ規則で、`languageSet` と typing-proof@2 で増えたイベントは文書を変えない。結論が `complete` になるのは、Layer 4 が通る proof と一致する
+- **位置**: 位置 N は、`proof.events` の先頭から N 件を適用した状態 (0 は空の文書)。順序は配列の index だけで決め、`timestamp` では並べ替えない。複数の proof は独立した列で、横断の順序を決めない
+- **適用できないイベント**: 既定ではその index と理由を返して止まり、そこから先の文書を返さない。登録に無い版と構造不正 (その仕様に無いイベント型を含む) は開かない。飛ばして続ける部分再生は呼び出し側が明示したときだけで、結論は `partial` になり、`complete` にはならない
+- **snapshot**: 直前までの再生と違う `contentSnapshot` は文書を置き換えるが、記録に無い変更として印を付ける (§7.1 の #175 と同じ判定)。その前の編集は推測しない
+- **イベントビュー**: 元の index と文書の識別子を持つ共通の形で、版は `REPLAY_VIEW_SCHEMA`。その仕様が記録しない値は、無い理由と一緒に `unavailable` とする
+- **再現しないもの**: 標準出力とターミナルの表示 (どの仕様も記録しない。ADR-0021)、実行環境・乱数・現在時刻に依存する実行の結果、記録に無い操作、OS やブラウザの画面。実行の開始と結果は記録を見せるだけで、再実行しない
+
 ---
 
 ## 7. 耐改ざん性 (Defense in Depth)

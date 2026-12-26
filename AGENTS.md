@@ -49,7 +49,7 @@ packages/
 | パッケージ | AGENTS.md | 主な責務 |
 |---|---|---|
 | shared | [packages/shared/AGENTS.md](packages/shared/AGENTS.md) | 暗号証明エンジン、型定義の単一ソース |
-| verifier | [packages/verifier/AGENTS.md](packages/verifier/AGENTS.md) | proof 1 件と、提出物 (ZIP・JSON・ファイル群) の検証の入口 (公開 API と公開型) |
+| verifier | [packages/verifier/AGENTS.md](packages/verifier/AGENTS.md) | proof 1 件と、提出物 (ZIP・JSON・ファイル群) の検証と、記録の再生の入口 (公開 API と公開型) |
 | editor | [packages/editor/AGENTS.md](packages/editor/AGENTS.md) | キーストローク記録、エクスポート |
 | author | [packages/author/AGENTS.md](packages/author/AGENTS.md) | 作問画面 (`/author`)。教材フォルダの編集・一括検証・`.tcexam` / `.tcclass` の書き出し |
 | code-runtime | [packages/code-runtime/AGENTS.md](packages/code-runtime/AGENTS.md) | ブラウザ内のコード実行 (editor と /author が共有する内部ライブラリ) |

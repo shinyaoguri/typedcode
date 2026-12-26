@@ -98,6 +98,14 @@ export {
 // 検証は仕様別の入口 `verifyProofBySpec` を通す (ADR-0054 §1 申告で検査を省略できる標準入口を作らない。#1034)
 // content replay の best-effort な適用 (検証 Web の再生の途中表示が、検証と同じ規則で文書を組み立てる。#960)
 export { applyReplayEventTolerant } from './typingProof/replay.js';
+// 1 イベントの適用の規則と、記録に無い差し替えの見分け方 (`@typedcode/verifier/replay` が検証と同じ規則で再生する。#1398)
+export {
+  replayStepOf,
+  spliceText,
+  isDivergentContentSnapshot,
+  isInternalPasteAuditEvent,
+} from './typingProof/replay.js';
+export type { ReplayStep, ReplayEdit, ReplayFaultCode } from './typingProof/replay.js';
 
 export type {
   ProofFile,

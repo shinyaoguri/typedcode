@@ -1,6 +1,6 @@
 # @typedcode/verifier
 
-TypedCode の proof 1 件と、提出物 (エディタが書き出した ZIP など) を検証する入口 (private。npm へはまだ公開しない。配布は #813 で保留)。
+TypedCode の proof 1 件と、提出物 (エディタが書き出した ZIP など) を検証し、記録を再生する入口 (private。npm へはまだ公開しない。配布は #813 で保留)。
 
 公式の検証器 (verify の Web と verify-cli) は、proof の検証をこのパッケージ経由で行います。中身は shared の仕様別の入口 (`verifyProofBySpec`) で、ここは次のことを足します。
 
@@ -91,11 +91,65 @@ else for (const file of result.files) console.log(file.path, file.decision);
 
 結果に入る未信頼の文字列は、提出物の中のパスだけです。表示するときは無害化してください。
 
+## 記録を再生する
+
+`@typedcode/verifier/replay` は、proof のイベント列から、書いている途中の任意の時点の文書を組み立てます。検証とは独立に使え、**再生できることは検証の合格を意味しません**。
+
+```ts
+import { openReplay } from '@typedcode/verifier/replay';
+
+const opened = openReplay(JSON.parse(proofJson), { documentId: 'main_proof.json' });
+if (opened.status === 'unavailable') {
+  console.log(opened.code, opened.eventIndex); // 対応していない版か、構造が不正
+} else {
+  const { replay } = opened;
+  const state = replay.at(100); // 先頭から 100 件を適用した状態 (0 は空の文書)
+  if (state.status === 'exact') console.log(state.content);
+
+  for (const { event, edit } of replay.frames()) console.log(event.index, event.type, edit);
+  console.log(replay.conclusion().status);
+}
+```
+
+| 関数 | すること |
+|---|---|
+| `openReplay(proof, options?)` | proof 1 件を開く。検証はしない (`verification.status` は `not-verified`) |
+| `verifyAndOpenReplay(proof, verifyOptions, options?)` | 検証し、検証したのと同じ複製を開く。`verification.result` に `verifyProof` と同じ結果が入る。検証に落ちた proof も開くので、合格かは `result.decision` を見る |
+| `openSubmissionReplays(container, options?)` | `readSubmission` で読んだ提出物の proof ごとに、独立した再生を返す |
+
+最後まで再生した結論 (`conclusion()`) は次の 4 つです。
+
+| 値 | 意味 |
+|---|---|
+| `complete` | すべて再現でき、最後の文書が `proof.content` と一致する |
+| `content-mismatch` | すべて再現できたが、`proof.content` と違う (`mismatchOffset` が最初に違う位置) |
+| `stopped` | 適用できないイベントで止まった (`gap` に index と理由)。そこから先の位置は文書を返さない |
+| `partial` | `allowPartial: true` で続けた。`gap.fromEventIndex` のイベントから先は再現できていない |
+
+- **順序は記録の index だけで決めます**。同じ時刻や逆行する時刻でも並べ替えません。複数の proof の間の前後は決めません (時刻だけでは確定できないため)
+- **位置と長さは UTF-16 のコード単位**です。改行は記録のまま扱い、変換しません
+- **適用できないイベントを黙って飛ばしません**。`allowPartial: true` を渡すと飛ばして続け、対応していない版の proof も開きますが、状態は `partial` になります。後の snapshot が文書を置き換えても `partial` のままです
+- **記録に無い変更を補いません**。snapshot が直前までの再生と違う本文だったときは、その 1 件 (`frames()` の値) の `unrecordedChange` が `true` になります
+- **その仕様に無い情報は `unavailable`** と理由で返します (たとえば編集の原因 `editReason` は typing-proof@2 だけが記録する)
+- 開いた時点の複製を読むので、後から元の object を書き換えても結果は変わりません
+- イベントビューと再生の結果の形の版は `REPLAY_VIEW_SCHEMA` で、検証の結果の版 (`VERIFIER_RESULT_SCHEMA`) とも仕様の版とも別です
+- `data`・本文・ファイル名は未信頼です。表示するときは無害化してください
+
+### 再現しないもの
+
+再生するのは、記録された文書の状態とイベントの列だけです。
+
+- **標準出力とターミナルの表示**: どの仕様も記録していません。実行は、開始と結果 (成功・失敗・終了コード・経過時間) の記録を `event.execution` で返すだけで、プログラムを再実行しません
+- **実行の結果**: 実行環境・乱数・現在時刻・外部のデータに依存する部分は、記録から再現できません
+- **記録に無い操作**: ほかのアプリや OS の操作、画面全体、記録の外で書いた過程
+- **時刻の正しさ**: `timestamp` は記録の申告です。実時間だったかは、検証の結果 (署名チェックポイントなど) で確かめます
+
 ## 入口
 
 | 入口 | 中身 |
 |---|---|
 | `@typedcode/verifier` | 公開の入口。`verifyProof`・`verifySubmission`・`readSubmission`・`SubmissionReadError`・`officialTrustSnapshot`・`VERIFIER_RESULT_SCHEMA`・`REGISTERED_SPECS` と公開の型 |
+| `@typedcode/verifier/replay` | 記録の再生。`openReplay`・`verifyAndOpenReplay`・`openSubmissionReplays`・`REPLAY_VIEW_SCHEMA` と再生の型 |
 | `@typedcode/verifier/legacy-view` | 公式アプリの既存の表示が shared の結果 (`detail` 付き) と events を読むための、移行期間用の入口。検証 Web が提出物を proof 1 件ずつ検証する口 (`readSubmissionWithDetail`・`verifySubmissionFileWithDetail` など) もここに置く。**公開の契約ではない** (#813 の配布物に入れない) |
 
 ## 開発
