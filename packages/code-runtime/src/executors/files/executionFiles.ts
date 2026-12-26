@@ -45,7 +45,7 @@ export function supportsInputFiles(language: string): boolean {
 
 /** 回収する生成物の件数の上限 */
 export const MAX_OUTPUT_FILES = 64;
-/** 生成物を探す深さの上限 (`output/` の下のフォルダの段数)。`output/a/b/x.txt` は 2 段 */
+/** 生成物を探す深さの上限 (作業フォルダの直下のフォルダから下の段数)。`output/a/b/x.txt` は 2 段 */
 export const MAX_OUTPUT_DEPTH = 8;
 /** 生成物を探すときに見る項目 (ファイルとフォルダ) の数の上限。空のフォルダばかりを無数に作られても終わるようにする */
 export const MAX_OUTPUT_ENTRIES = 1024;

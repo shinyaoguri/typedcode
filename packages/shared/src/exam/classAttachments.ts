@@ -19,19 +19,22 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { ClassPackage, ClassPackageWithMaterials } from '../types/exam.js';
 
-/** 一覧の schema 識別子 */
-export const CLASS_ATTACHMENTS_SCHEMA = 'tcclass-attachments/1' as const;
+/** 一覧の schema 識別子 (書き手が書く版)。生成物の `path` は、作業フォルダからの相対パス (#1306) */
+export const CLASS_ATTACHMENTS_SCHEMA = 'tcclass-attachments/2' as const;
+
+/** 前の版。生成物は `output/` の中だけで、`path` は `output/` からの相対パス。読み手は両方を読む */
+export const CLASS_ATTACHMENTS_SCHEMA_V1 = 'tcclass-attachments/1' as const;
 
 /** 一覧のファイル名 (proof と同じフォルダに置く) */
 export const CLASS_ATTACHMENTS_FILENAME = 'attachments.json';
 
-/** 生成物を入れるフォルダ (proof と同じフォルダの下。中は `<ソースの名前>/<output/ からのパス>`) */
+/** 生成物を入れるフォルダ (proof と同じフォルダの下。中は `<ソースの名前>/<一覧の path>`) */
 export const CLASS_OUTPUTS_DIR = 'outputs';
 
 /** 提出 ZIP 1 つに入れる生成物の合計の上限 (バイト。5 MiB)。ちょうどは入れ、1 バイトでも超えるタブの分は入れない */
 export const MAX_CLASS_OUTPUTS_TOTAL_BYTES = 5 * 1024 * 1024;
 
-/** 実行が生成物を書くフォルダ (code-runtime の `output/`)。一覧と ZIP の中では、この接頭辞を外した名前で持つ */
+/** 実行が生成物を書くフォルダ (code-runtime の `output/`)。前の版の一覧は、この接頭辞を外した名前で持つ */
 const RUN_OUTPUT_PREFIX = 'output/';
 
 /** 一覧の教材 1 件。`sha256` は中身の SHA-256 (小文字の hex 64 桁) */
@@ -42,7 +45,7 @@ export interface ClassAttachmentMaterial {
   sha256: string;
 }
 
-/** 一覧の生成物 1 つ。`path` は `output/` からのパス */
+/** 一覧の生成物 1 つ。`path` は作業フォルダからの相対パス (前の版を読んだときは `output/` からの相対パスのまま) */
 export interface ClassAttachmentOutputFile {
   path: string;
   size: number;
@@ -68,7 +71,7 @@ export interface ClassAttachmentTab {
 
 /** `attachments.json` の中身 */
 export interface ClassAttachments {
-  schema: typeof CLASS_ATTACHMENTS_SCHEMA;
+  schema: typeof CLASS_ATTACHMENTS_SCHEMA | typeof CLASS_ATTACHMENTS_SCHEMA_V1;
   tabs: ClassAttachmentTab[];
 }
 
@@ -95,7 +98,7 @@ export interface ClassAttachmentTabInput {
   /** タブの問題の教材。空なら一覧に載せない */
   materials: readonly ClassAttachmentMaterial[];
   /**
-   * そのタブの最後に終わった実行の生成物 (`path` は `output/` から始まる) と、その実行を始めたときのソース。実行して
+   * そのタブの最後に終わった実行の生成物 (`path` は作業フォルダからの相対パス) と、その実行を始めたときのソース。実行して
    * いない・消えたなら null
    */
   run: { files: readonly { path: string; bytes: Uint8Array }[]; source: string } | null;
@@ -105,14 +108,10 @@ export interface ClassAttachmentsPlan {
   manifest: ClassAttachments;
   /** `attachments.json` に書く文字列 */
   json: string;
-  /** ZIP に入れる生成物 (`outputs/<ソースの名前>/<output/ からのパス>`。タブの順) */
+  /** ZIP に入れる生成物 (`outputs/<ソースの名前>/<作業フォルダからのパス>`。タブの順) */
   files: { path: string; bytes: Uint8Array }[];
   /** 上限で生成物を入れなかったタブのソースの名前 (タブの順) */
   omitted: string[];
-}
-
-function outputRelativePath(path: string): string {
-  return path.startsWith(RUN_OUTPUT_PREFIX) ? path.slice(RUN_OUTPUT_PREFIX.length) : path;
 }
 
 /**
@@ -140,16 +139,13 @@ export function planClassAttachments(tabs: readonly ClassAttachmentTabInput[]): 
       };
       const run = tab.run;
       if (!run || run.files.length === 0) return { ...base, outputs: { status: 'none' } };
-      const listedFiles = run.files.map(({ path, bytes }) => ({
-        path: outputRelativePath(path),
-        size: bytes.byteLength,
-      }));
+      const listedFiles = run.files.map(({ path, bytes }) => ({ path, size: bytes.byteLength }));
       const size = listedFiles.reduce((sum, file) => sum + file.size, 0);
       const included = used + size <= MAX_CLASS_OUTPUTS_TOTAL_BYTES;
       if (included) {
         used += size;
-        for (const [i, { bytes }] of run.files.entries()) {
-          files.push({ path: `${CLASS_OUTPUTS_DIR}/${tab.source}/${listedFiles[i]!.path}`, bytes });
+        for (const { path, bytes } of run.files) {
+          files.push({ path: `${CLASS_OUTPUTS_DIR}/${tab.source}/${path}`, bytes });
         }
       } else {
         omitted.push(tab.source);
@@ -209,10 +205,13 @@ function parseOutputs(raw: unknown): ClassAttachmentOutputs | null {
 
 /**
  * untrusted な JSON を一覧として読む。形が違うものが 1 つでもあれば null (一部のタブだけを信じない)。同じ proof を挙げる
- * タブが 2 つある・同じタブに同じ名前の教材が 2 つある一覧も null。知らないキーは落とす
+ * タブが 2 つある・同じタブに同じ名前の教材が 2 つある一覧も null。知らないキーは落とす。前の版 (`/1`) も読み、版はそのまま
+ * 返す (生成物の `path` の起点が違うため)
  */
 export function parseClassAttachments(input: unknown): ClassAttachments | null {
-  if (!isObj(input) || input.schema !== CLASS_ATTACHMENTS_SCHEMA || !Array.isArray(input.tabs)) return null;
+  if (!isObj(input) || !Array.isArray(input.tabs)) return null;
+  const { schema } = input;
+  if (schema !== CLASS_ATTACHMENTS_SCHEMA && schema !== CLASS_ATTACHMENTS_SCHEMA_V1) return null;
   const tabs: ClassAttachmentTab[] = [];
   const proofs = new Set<string>();
   for (const raw of input.tabs) {
@@ -228,7 +227,7 @@ export function parseClassAttachments(input: unknown): ClassAttachments | null {
     if (!materials || !outputs) return null;
     tabs.push({ proof, source, classId, problemId, materials, outputs });
   }
-  return { schema: CLASS_ATTACHMENTS_SCHEMA, tabs };
+  return { schema, tabs };
 }
 
 // ============================================================================
@@ -291,6 +290,7 @@ export interface ClassAttachmentDifferences {
 /** 一覧に載っていた生成物 */
 export interface ClassAttachmentOutputsCheck {
   status: ClassAttachmentOutputs['status'];
+  /** `path` は作業フォルダからの相対パス (前の版の一覧でも、`output/` を付けてそろえる) */
   files: ClassAttachmentOutputFile[];
   /**
    * 生成物を作った実行のソースと、proof の `content` の比べ。`other` は「提出したソースとは別の版の生成物」。生成物が
@@ -349,12 +349,18 @@ function compareMaterials(
   return { missing: missing.sort(byCodeUnit), extra: extra.sort(byCodeUnit), changed: changed.sort(byCodeUnit) };
 }
 
-function outputsCheck(outputs: ClassAttachmentOutputs, proof: unknown): ClassAttachmentOutputsCheck {
+function outputsCheck(
+  { outputs }: ClassAttachmentTab,
+  schema: ClassAttachments['schema'],
+  proof: unknown
+): ClassAttachmentOutputsCheck {
   if (outputs.status === 'none') return { status: 'none', files: [], source: 'not-checked' };
   const content = isObj(proof) ? proof.content : undefined;
   const source =
     typeof content !== 'string' ? 'not-checked' : sourceSha256(content) === outputs.sourceSha256 ? 'same' : 'other';
-  return { status: outputs.status, files: outputs.files.map((file) => ({ ...file })), source };
+  const prefix = schema === CLASS_ATTACHMENTS_SCHEMA_V1 ? RUN_OUTPUT_PREFIX : '';
+  const files = outputs.files.map(({ path, size }) => ({ path: `${prefix}${path}`, size }));
+  return { status: outputs.status, files, source };
 }
 
 /**
@@ -388,7 +394,7 @@ export function checkClassAttachments(input: ClassAttachmentsCheckInput): ClassA
     const head = {
       ...(path !== undefined ? { proofPath: path } : {}),
       listing,
-      ...(tab ? { outputs: outputsCheck(tab.outputs, proof) } : {}),
+      ...(manifest && tab ? { outputs: outputsCheck(tab, manifest.schema, proof) } : {}),
     };
 
     const templateName = classTemplateNameOf(proof);

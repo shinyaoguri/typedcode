@@ -4,7 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { collectOutputFiles, type OutputFileSystem } from '../collectOutputFiles.js';
+import { type CollectInputs, collectOutputFiles, type OutputFileSystem } from '../collectOutputFiles.js';
+import { INTERNAL_WORKSPACE_FILES } from '../../c/workspaceLayout.js';
 import { MAX_EXECUTION_FILE_BYTES, MAX_OUTPUT_DEPTH, MAX_OUTPUT_ENTRIES, MAX_OUTPUT_FILES } from '../executionFiles.js';
 
 /** 木の節。文字列 = ファイルの中身、`sizeOnly` = 大きさだけのファイル (読まれたら困るもの)、`symlinkTo` = symlink */
@@ -19,6 +20,7 @@ const kindOf = (node: Node) =>
 function treeFs(workspace: { [name: string]: Node }) {
   const reads: string[] = [];
   const find = (path: string): Node => {
+    if (path === '/workspace') return workspace;
     if (!path.startsWith('/workspace/')) throw new Error(`outside of the workspace: ${path}`);
     let node: Node = workspace;
     for (const segment of path.slice('/workspace/'.length).split('/')) {
@@ -57,33 +59,75 @@ function treeFs(workspace: { [name: string]: Node }) {
   return { fs, reads };
 }
 
-const collect = async (fs: OutputFileSystem) => {
-  const collected = await collectOutputFiles(fs, () => false);
+const file = (path: string, content: string) => ({ path, bytes: new TextEncoder().encode(content) });
+
+const collect = async (fs: OutputFileSystem, given: CollectInputs = { inputFiles: [] }) => {
+  const collected = await collectOutputFiles(fs, given, () => false);
   if (!collected) throw new Error('the collection was aborted');
   return {
     files: Object.fromEntries(collected.outputFiles.map((f) => [f.path, new TextDecoder().decode(f.bytes)])),
     paths: collected.outputFiles.map((f) => f.path),
     issues: collected.outputIssues,
+    removed: collected.removedInputs,
   };
 };
 
 describe('collectOutputFiles (#992)', () => {
-  it('returns the regular files under output/ with their bytes, and nothing else in the workspace', async () => {
+  it('returns the regular files in the working directory and its folders with their bytes, without the source', async () => {
     const { fs } = treeFs({
       'main.c': 'int main(void){}',
-      'input.txt': '10',
+      'result.txt': '直下\n',
+      data: { 'x.csv': '1,2' },
       output: { 'result.txt': 'sum=60\n', empty: '', '日本語.txt': '結果\n', sub: { 'x.txt': 'x' }, emptydir: {} },
     });
 
-    expect(await collect(fs)).toMatchObject({
+    expect(await collect(fs)).toEqual({
       files: {
+        'result.txt': '直下\n',
+        'data/x.csv': '1,2',
         'output/result.txt': 'sum=60\n',
         'output/empty': '',
         'output/日本語.txt': '結果\n',
         'output/sub/x.txt': 'x',
       },
+      paths: expect.any(Array),
       issues: [],
+      removed: [],
     });
+  });
+
+  it('leaves out everything the runtime puts in the working directory, but not the same names in a folder', async () => {
+    const internal = Object.fromEntries(INTERNAL_WORKSPACE_FILES.map((name) => [name, 'x']));
+    const { fs, reads } = treeFs({
+      ...internal,
+      '.typedcode-clang': { 'a.o': 'x' },
+      'entry.c': 'x',
+      'add.h': 'x',
+      output: { 'main.c': 'mine', 'entry.c': 'mine' },
+    });
+
+    const collected = await collect(fs, { inputFiles: [], sourcePaths: ['entry.c', 'add.h'] });
+
+    expect(collected.paths).toEqual(['output/entry.c', 'output/main.c']);
+    expect(reads).toEqual(['/workspace/output/entry.c', '/workspace/output/main.c']);
+  });
+
+  it('returns an input only when the program changed it, and names the inputs it removed', async () => {
+    const inputFiles = ['same.txt', 'resized.txt', 'rewritten.txt', 'data/same.bin', 'gone.txt', 'output/old.txt'].map(
+      (path) => file(path, 'abc')
+    );
+    const { fs } = treeFs({
+      'same.txt': 'abc',
+      'resized.txt': 'abcd',
+      'rewritten.txt': 'xyz',
+      data: { 'same.bin': 'abc', 'new.bin': 'abc' },
+      output: {},
+    });
+
+    const collected = await collect(fs, { inputFiles });
+
+    expect(collected.files).toEqual({ 'resized.txt': 'abcd', 'rewritten.txt': 'xyz', 'data/new.bin': 'abc' });
+    expect(collected.removed).toEqual(['gone.txt', 'output/old.txt']);
   });
 
   it('visits shallow folders first and names in order, so that what a limit cuts off is always the same', async () => {
@@ -96,10 +140,14 @@ describe('collectOutputFiles (#992)', () => {
     ['was removed', {}],
     ['was replaced by a file', { output: 'i am a file' }],
     ['was replaced by a symlink to a folder', { output: { symlinkTo: '/workspace' } }],
-  ])('reports output-dir-unavailable when output/ %s', async (_what, workspace) => {
-    const { fs } = treeFs({ 'main.c': 'secret', ...workspace });
+  ])('reports output-dir-unavailable when output/ %s, and still returns the other files', async (_what, workspace) => {
+    const { fs } = treeFs({ 'main.c': 'secret', 'r.txt': 'r', ...workspace });
 
-    expect(await collect(fs)).toEqual({ files: {}, paths: [], issues: [{ code: 'output-dir-unavailable' }] });
+    expect(await collect(fs)).toMatchObject({
+      files: { 'r.txt': 'r' },
+      paths: ['r.txt'],
+      issues: [{ code: 'output-dir-unavailable' }],
+    });
   });
 
   it('reports a symlink as unreadable and keeps collecting the other files', async () => {
@@ -117,6 +165,7 @@ describe('collectOutputFiles (#992)', () => {
     expect(await collect(fs)).toEqual({
       files: {},
       paths: [],
+      removed: [],
       issues: [{ code: 'unreadable', path: 'output/link' }],
     });
   });
@@ -140,14 +189,17 @@ describe('collectOutputFiles (#992)', () => {
         path === '/workspace/output'
           ? { kind: 'directory', size: 0 }
           : { kind: 'file', size: sizes[path.at(-1) as string] as number },
-      readDir: async () => Object.keys(sizes).map((name) => ({ name, kind: 'file' })),
+      readDir: async (path) =>
+        path === '/workspace'
+          ? [{ name: 'output', kind: 'directory' }]
+          : Object.keys(sizes).map((name) => ({ name, kind: 'file' })),
       readFile: async (path) => {
         reads.push(path.at(-1) as string);
         return full.subarray(0, sizes[path.at(-1) as string]);
       },
     };
 
-    const collected = await collectOutputFiles(fs, () => false);
+    const collected = await collectOutputFiles(fs, { inputFiles: [] }, () => false);
 
     expect(collected?.outputIssues).toEqual([{ code: 'total-too-large', path: 'output/c' }]);
     expect(reads).toEqual(['a', 'b', 'd']);
@@ -166,8 +218,9 @@ describe('collectOutputFiles (#992)', () => {
   it('stops looking after the maximum number of entries, so that countless empty folders cannot keep it busy', async () => {
     const folders = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`d${i}`, {}]));
 
-    expect((await collect(treeFs({ output: folders(MAX_OUTPUT_ENTRIES) }).fs)).issues).toEqual([]);
-    expect((await collect(treeFs({ output: folders(MAX_OUTPUT_ENTRIES + 1) }).fs)).issues).toEqual([
+    // `output` 自身も 1 つに数える
+    expect((await collect(treeFs({ output: folders(MAX_OUTPUT_ENTRIES - 1) }).fs)).issues).toEqual([]);
+    expect((await collect(treeFs({ output: folders(MAX_OUTPUT_ENTRIES) }).fs)).issues).toEqual([
       { code: 'too-many-entries' },
     ]);
   });
@@ -236,6 +289,7 @@ describe('collectOutputFiles (#992)', () => {
         readDir: stopping('readDir', fs.readDir),
         readFile: stopping('readFile', fs.readFile),
       },
+      { inputFiles: [] },
       () => aborted
     );
 

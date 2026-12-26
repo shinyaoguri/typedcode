@@ -98,7 +98,7 @@ export interface ClassAttachmentSource {
   problemId: string;
   /** タブの問題の教材 (無ければ空) */
   materials: readonly ClassAttachmentMaterial[];
-  /** そのタブの最後に終わった実行の生成物 (`path` は `output/` から) と、その実行を始めたときのソース。無ければ null */
+  /** そのタブの最後に終わった実行の生成物 (`path` は作業フォルダから) と、その実行を始めたときのソース。無ければ null */
   run: { files: readonly { path: string; bytes: Uint8Array }[]; source: string } | null;
 }
 

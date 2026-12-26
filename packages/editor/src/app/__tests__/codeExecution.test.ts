@@ -214,7 +214,7 @@ describe('initializeCodeExecution', () => {
   it('shows the generated files message in the terminal', () => {
     const { terminal, callbacks } = setup();
     callbacks.onOutputFiles?.(
-      { files: [{ path: 'output/a.txt', bytes: new Uint8Array(1) }], issues: [] } as never,
+      { files: [{ path: 'output/a.txt', bytes: new Uint8Array(1) }], issues: [], removedInputs: [] } as never,
       'a'
     );
 

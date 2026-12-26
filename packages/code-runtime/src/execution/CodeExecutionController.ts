@@ -133,10 +133,12 @@ function groupByMarkerTab(
 
 /** 実行が作ったファイル (#992) */
 export interface ExecutionOutput {
-  /** `output/` の下に書かれたファイル (`path` は `output/` から始まる) */
+  /** 作業ディレクトリに書かれたファイル (#1306。`path` は作業ディレクトリからの相対パス) */
   files: readonly ExecutionFile[];
   /** 回収できなかったものとその理由 */
   issues: readonly OutputFileIssue[];
+  /** 渡した入力のうち、プログラムが消したもの */
+  removedInputs: readonly string[];
 }
 
 /** ランタイム状態 */
@@ -515,7 +517,8 @@ export class CodeExecutionController {
     const exitCode = outcome === 'success' || outcome === 'failure' ? (result.exitCode ?? null) : null;
     run.record.finish(outcome, exitCode);
     if (result.outputFiles) {
-      this.callbacks.onOutputFiles?.({ files: result.outputFiles, issues: result.outputIssues ?? [] }, run.ownerTabId);
+      const { outputFiles: files, outputIssues: issues = [], removedInputs = [] } = result;
+      this.callbacks.onOutputFiles?.({ files, issues, removedInputs }, run.ownerTabId);
     }
   }
 

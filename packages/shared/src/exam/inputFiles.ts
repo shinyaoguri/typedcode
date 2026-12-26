@@ -114,8 +114,16 @@ export function foldPath(path: string): string {
 const RESERVED_NAMES: ReadonlySet<string> = new Set(RESERVED_INPUT_NAMES.map(foldPath));
 const FOLDED_OUTPUT_DIR = foldPath(RESERVED_OUTPUT_DIR);
 
+export interface InputFileCheckOptions {
+  /**
+   * `output/` の中のパスを使ってよいか (フォルダと同じ名前のファイルは、許しても断る)。前の実行が書いたファイルを次の
+   * 実行に渡すとき (#1306) と、実行系の内側の検査だけが許す。利用者が足すファイルと配布物は、許さない
+   */
+  allowOutputDir?: boolean;
+}
+
 /** パス 1 つの書き方の問題 (ほかの入力とは比べない)。無ければ null */
-function pathIssue(path: string): InputFileIssueCode | null {
+function pathIssue(path: string, allowOutputDir: boolean): InputFileIssueCode | null {
   if (path === '') return 'empty-path';
   if (hasInvalidCharacter(path)) return 'invalid-character';
   if (path.includes('\\')) return 'backslash';
@@ -126,7 +134,9 @@ function pathIssue(path: string): InputFileIssueCode | null {
   // 実行系のファイルと生成物のフォルダは直下にある。`main.c/x` のように、その名前をフォルダに使うのも衝突する
   const top = foldPath(segments[0] as string);
   if (RESERVED_NAMES.has(top)) return 'reserved-name';
-  if (top === FOLDED_OUTPUT_DIR) return 'output-conflict';
+  // 大文字と小文字だけが違う `Output/x` は、フォルダが 2 つになるので許さない
+  const inOutputDir = segments[0] === RESERVED_OUTPUT_DIR && segments.length > 1;
+  if (top === FOLDED_OUTPUT_DIR && !(allowOutputDir && inOutputDir)) return 'output-conflict';
   return null;
 }
 
@@ -141,7 +151,10 @@ function parentsOf(path: string): string[] {
  *
  * 順番は件数 → 1 つずつ (渡された順。1 つにつき理由は 1 つ) → 合計。件数が上限を超えていたら、中は見ずに返す
  */
-export function checkInputFiles(files: readonly InputFileEntry[]): InputFileIssue[] {
+export function checkInputFiles(
+  files: readonly InputFileEntry[],
+  { allowOutputDir = false }: InputFileCheckOptions = {}
+): InputFileIssue[] {
   if (files.length > MAX_INPUT_FILES) return [{ code: 'too-many-files' }];
 
   const issues: InputFileIssue[] = [];
@@ -149,7 +162,7 @@ export function checkInputFiles(files: readonly InputFileEntry[]): InputFileIssu
   const seenFolders = new Set<string>();
   let total = 0;
   for (const { path, size } of files) {
-    const code = pathIssue(path) ?? (size > MAX_EXECUTION_FILE_BYTES ? 'file-too-large' : null);
+    const code = pathIssue(path, allowOutputDir) ?? (size > MAX_EXECUTION_FILE_BYTES ? 'file-too-large' : null);
     if (code) {
       issues.push({ code, path });
       continue;

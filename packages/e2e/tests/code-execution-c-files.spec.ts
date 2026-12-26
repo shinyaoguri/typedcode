@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { type ClangRun, type ClangRunResult, type RuntimeFile, runClang } from './helpers/codeRuntime.js';
 
 /**
- * C / C++ の実行に入力ファイルを渡し、`output/` に書かれたファイルを受け取る (#992) ことの、実物 (Wasmer + clang) の検査。
+ * C / C++ の実行に入力ファイルを渡し、書かれたファイルを受け取る (#992 / #1306) ことの、実物 (Wasmer + clang) の検査。
  *
  * 画面を通さず、dev サーバのページから実行系を直接 import して動かす (`helpers/codeRuntime.ts`)。画面の経路 (#705) は
  * code-execution-c-run-files.spec.ts が見る。
@@ -13,8 +13,10 @@ import { type ClangRun, type ClangRunResult, type RuntimeFile, runClang } from '
  * (取得と初期化を 1 回で済ませる)。
  *
  * 確かめること: `input.txt` を読んで `output/result.txt` が返る。1 MiB のバイナリ・空のファイル・日本語名・サブフォルダが
- * バイト単位で一致する。0 以外の終了と実行時エラーでも返る。次の実行に前回の生成物と入力の変更が残らない。symlink の先を
- * 返さない。`output/` を消した・置き換えたときの理由。上限いっぱいの往復と超過。入力を渡さない実行は従来の形のまま。
+ * バイト単位で一致する。0 以外の終了と実行時エラーでも返る。書いたファイルは作業フォルダのどこからでも返り (実行系が置いた
+ * ファイルと変えていない入力は返らず、消した入力は名前が返る)、渡し直さなければ次の実行には残らない。前の実行の `output/` の
+ * ファイルも渡せる。symlink の先を返さない。`output/` を消した・置き換えたときの理由。上限いっぱいの往復と超過。入力を渡さない
+ * 実行は従来の形のまま。
  */
 
 test.describe.configure({ timeout: 360_000 });
@@ -121,22 +123,43 @@ test('c: @nightly 0 以外で終わっても、実行時エラーで落ちても
   expect(outputTexts(crashed)).toEqual({ 'output/partial.txt': 'partial' });
 });
 
-test('c: @nightly 前の実行の生成物と、入力へ加えた変更は、次の実行に残らない (#992)', async () => {
-  const inputFiles = [text('input.txt', '10\n')];
+test('c: @nightly 作業フォルダに書いたファイルと書き換えた入力が返り、渡し直さなければ次の実行には残らない (#992 / #1306)', async () => {
+  const inputFiles = [text('input.txt', '10\n'), text('unchanged.txt', 'x'), text('removed.txt', 'x')];
   const first = await runMain(
     `FILE *f = fopen("input.txt", "a"); fputs("999\\n", f); fclose(f);
-     f = fopen("extra.txt", "w"); fputs("x", f); fclose(f);
+     mkdir("data", 0777); f = fopen("data/extra.txt", "w"); fputs("x", f); fclose(f);
+     remove("removed.txt");
      ${copy('input.txt', 'output/first.txt')} return 0;`,
     { inputFiles }
   );
-  expect(outputTexts(first)).toEqual({ 'output/first.txt': '10\n999\n' });
-
-  const second = await runMain(`${copy('input.txt', 'output/second.txt')} return fopen("extra.txt", "r") ? 5 : 0;`, {
-    inputFiles,
+  // コンパイル用のファイル (main.c と object) は返らない
+  expect(outputTexts(first)).toEqual({
+    'input.txt': '10\n999\n',
+    'output/first.txt': '10\n999\n',
+    'data/extra.txt': 'x',
   });
+  expect(first.result).toMatchObject({ outputIssues: [], removedInputs: ['removed.txt'] });
+
+  const second = await runMain(
+    `${copy('input.txt', 'output/second.txt')} return fopen("data/extra.txt", "r") ? 5 : 0;`,
+    { inputFiles }
+  );
 
   expect(second.result.exitCode).toBe(0);
   expect(outputTexts(second)).toEqual({ 'output/second.txt': '10\n' });
+  expect(second.result.removedInputs).toEqual([]);
+});
+
+test('c: @nightly 前の実行が output/ に書いたファイルを渡すと、読めて、変えなければ返らない (#1306)', async () => {
+  const ran = await runMain(
+    `FILE *f = fopen("output/count.txt", "r"); int n = 0; if (!f || fscanf(f, "%d", &n) != 1) return 1; fclose(f);
+     f = fopen("output/count.txt", "w"); fprintf(f, "%d", n + 1); fclose(f);
+     return fopen("output/sub/kept.txt", "r") ? 0 : 2;`,
+    { inputFiles: [text('output/count.txt', '1'), text('output/sub/kept.txt', 'kept')] }
+  );
+
+  expect(ran.result, ran.io.stderr).toMatchObject({ exitCode: 0, outputIssues: [], removedInputs: [] });
+  expect(outputTexts(ran)).toEqual({ 'output/count.txt': '2' });
 });
 
 test('c: @nightly symlink は作れるが、その先 (output/ の外のソースやフォルダ) は返さない (#992)', async () => {
