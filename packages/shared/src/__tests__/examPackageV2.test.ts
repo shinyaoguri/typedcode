@@ -3,7 +3,7 @@
  * exam-package@1 の読み手との読み違え。
  *
  * core の検査・packageHash・署名の対象は `specV2ExamPackage.test.ts` が縛る。ここは書き出したファイルとしての往復、
- * 監督コードより前に SEB の指定を読めること、版の違うファイルを「壊れたファイル」と分けられることを縛る。
+ * 監督コードより前に SEB の指定と入力条件を読めること、版の違うファイルを「壊れたファイル」と分けられることを縛る。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -39,8 +39,11 @@ const NO_SEB_INPUT: ExamPackageBuildInputV2 = {
   deadline: '2026-12-01T02:00:00.000Z',
   allowed: { languages: ['c', 'python'] },
   seb: null,
+  input: null,
 };
 const SEB_INPUT: ExamPackageBuildInputV2 = { ...NO_SEB_INPUT, seb: { configKeys: [HEX_A] } };
+const CONDITIONS = { externalText: 'deny', assist: { completion: false, brackets: true, indent: false } } as const;
+const CONDITIONS_INPUT: ExamPackageBuildInputV2 = { ...NO_SEB_INPUT, input: CONDITIONS };
 const BUNDLE: ExamBundle = {
   schema: EXAM_BUNDLE_SCHEMA,
   problems: [
@@ -58,6 +61,7 @@ let publicKey: CryptoKey;
 let publicKeyJwk: JsonWebKey;
 let noSebFile: ExamPackageFileV2;
 let sebFile: ExamPackageFileV2;
+let conditionsFile: ExamPackageFileV2;
 let v1File: ExamPackageFileV1;
 
 beforeAll(async () => {
@@ -70,6 +74,7 @@ beforeAll(async () => {
   publicKeyJwk = await crypto.subtle.exportKey('jwk', publicKey);
   noSebFile = await buildExamPackageV2(NO_SEB_INPUT, BUNDLE, START_TOKEN, signer);
   sebFile = await buildExamPackageV2(SEB_INPUT, BUNDLE, START_TOKEN, signer);
+  conditionsFile = await buildExamPackageV2(CONDITIONS_INPUT, BUNDLE, START_TOKEN, signer);
   v1File = await buildExamPackageV1(NO_SEB_INPUT, BUNDLE, START_TOKEN, signer);
 });
 
@@ -88,6 +93,7 @@ function reread(file: ExamPackageFileV2): ExamPackageFileV2 {
 const FILES = [
   ['seb: null', () => noSebFile],
   ['one Config Key', () => sebFile],
+  ['input conditions', () => conditionsFile],
 ] as const;
 
 describe('exam-package@2 file: round trip', () => {
@@ -129,7 +135,31 @@ describe('exam-package@2 file: the SEB requirement before the proctor code', () 
   });
 });
 
+describe('exam-package@2 file: the input conditions before the proctor code', () => {
+  it.each([
+    ['null when nothing is specified', () => noSebFile, null],
+    ['the conditions when they are specified', () => conditionsFile, CONDITIONS],
+  ])('reads %s from a signature-checked file without the proctor code', async (_name, file, input) => {
+    const unopened = reread(file());
+    const verified = await verifyExamPackageFileSignatureV2(unopened, publicKey);
+    expect({ verified, input: unopened.input }).toEqual({ verified: true, input });
+  });
+});
+
 describe('exam-package@2 file: rejection', () => {
+  it('fails signature verification after a denied paste is rewritten to allowed', async () => {
+    const tampered = reread(withField(conditionsFile, 'input.externalText', 'allow'));
+    expect(await verifyExamPackageFileSignatureV2(tampered, publicKey)).toBe(false);
+  });
+
+  it('refuses to write input conditions that specify nothing', async () => {
+    const input = { ...NO_SEB_INPUT, input: { externalText: null, assist: null } };
+    await expect(buildExamPackageV2(input, BUNDLE, START_TOKEN, signer)).rejects.toMatchObject({
+      code: 'field-invalid',
+      path: 'core.input',
+    });
+  });
+
   it('fails signature verification after one character of a Config Key is rewritten', async () => {
     const tampered = reread(withField(sebFile, 'seb.configKeys', [`${HEX_A.slice(0, -1)}b`]));
     expect(await verifyExamPackageFileSignatureV2(tampered, publicKey)).toBe(false);
@@ -209,18 +239,21 @@ describe('exam packages of another version are told apart from broken files', ()
     ['@1', parseExamPackageV1],
     ['@2', parseExamPackageV2],
   ])('names no version when the %s reader is given a legacy .tcexam', (_name, parse) => {
-    const legacy = { ...withoutKey(withoutKey(withoutKey(sebFile, 'seb'), 'kind'), 'specVersion'), formatVersion: 1 };
+    const legacy = {
+      ...withoutKey(withoutKey(withoutKey(withoutKey(sebFile, 'seb'), 'input'), 'kind'), 'specVersion'),
+      formatVersion: 1,
+    };
     expect(parse(legacy)).toEqual({ ok: false, code: 'kind-mismatch', path: 'core.kind' });
   });
 
   it('fails the signature of an exam-package@2 file rewritten into @1', async () => {
-    const renamed = parseExamPackageV1({ ...withoutKey(noSebFile, 'seb'), specVersion: 1 });
+    const renamed = parseExamPackageV1({ ...withoutKey(withoutKey(noSebFile, 'seb'), 'input'), specVersion: 1 });
     if (!renamed.ok) throw new Error(`parse failed: ${renamed.code}`);
     expect(await verifyExamPackageFileSignatureV1(renamed.file, publicKey)).toBe(false);
   });
 
   it('fails the signature of an exam-package@1 file rewritten into @2', async () => {
-    const renamed = parseExamPackageV2({ ...v1File, specVersion: 2, seb: null });
+    const renamed = parseExamPackageV2({ ...v1File, specVersion: 2, seb: null, input: null });
     if (!renamed.ok) throw new Error(`parse failed: ${renamed.code}`);
     expect(await verifyExamPackageFileSignatureV2(renamed.file, publicKey)).toBe(false);
   });

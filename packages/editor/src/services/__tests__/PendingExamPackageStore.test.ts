@@ -31,7 +31,7 @@ beforeAll(async () => {
   picked = { filename: 'midterm.tcexam', file: await buildExamPackageV1(input, bundle, CODE, signer) };
   pickedV2 = {
     filename: 'midterm.tcexam',
-    file: await buildExamPackageV2({ ...input, seb: null }, bundle, CODE, signer),
+    file: await buildExamPackageV2({ ...input, seb: null, input: null }, bundle, CODE, signer),
   };
 });
 

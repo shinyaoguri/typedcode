@@ -59,6 +59,7 @@ beforeAll(async () => {
       deadline: '2026-12-01T02:00:00.000Z',
       allowed: { languages: ['c'] },
       seb: null,
+      input: null,
     },
     BUNDLE,
     CODE,
