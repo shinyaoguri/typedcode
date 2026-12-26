@@ -2,6 +2,7 @@ import { webcrypto } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { openAuthorFolder } from './author.js';
+import { refetch } from './refetch.js';
 
 /**
  * 作問画面で試験を書き出して受験につなぐ e2e の手順 (#936 / #1144)。鍵はテストごとの使い捨てで、秘密鍵はディスクに置かない。
@@ -27,7 +28,7 @@ export async function trustFreshAuthorityKey(page: Page, keyId: string) {
   };
   let trusted = false;
   await page.route('**/fixtures/exam/authority-keys.mjs*', async (route) => {
-    const response = await route.fetch();
+    const response = await refetch(route);
     const body = await response.text();
     const marker = 'LOCAL_EXAM_AUTHORITY_KEYS = [';
     if (!body.includes(marker)) throw new Error(`unexpected authority keys module: ${body.slice(0, 200)}`);

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { EditorApp, readAllProofEvents, type ProofEvent } from '../helpers/app.js';
 import { runVerifyCli } from '../helpers/verifyCli.js';
 import { loadClassPackage, waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
+import { refetch } from '../helpers/refetch.js';
 
 /**
  * #434-2: 利用規約 (class / assignment / exam で未同意なら出る。ADR-0015)。同意するまでアプリは
@@ -85,7 +86,7 @@ const TERMS_HANDLER_SCRIPT = /\/src\/app\/TermsHandler\.ts/;
 
 async function servePreviousTermsVersion(page: Page): Promise<{ stop: () => Promise<void> }> {
   await page.route(TERMS_HANDLER_SCRIPT, async (route) => {
-    const response = await route.fetch();
+    const response = await refetch(route);
     const source = await response.text();
     const previous = source.replace(/TERMS_VERSION = (['"])1\.1\1/, 'TERMS_VERSION = "1.0"');
     expect(previous, 'the version constant was rewritten').not.toBe(source);
