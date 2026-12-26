@@ -418,7 +418,7 @@ for (const { app, origin, path, dist } of [
 /**
  * 外部のソフトウェアのライセンスの一覧 (#1415)。3 つのアプリとも、画面のリンクから新しいタブで、自分の origin の静的なテキストとして
  * 開ける。中身は、アプリごとに実際に配るものの文が全文で載ること (Worker にだけ入る Wasmer SDK、CSS からだけ読む Font Awesome、npm の依存と
- * して見えない LLVM と Pyodide を含む) と、配らないものが載らないことを見る。集め方の細かい場合は app-ui の `thirdPartyLicenses.test.ts`。
+ * して見えない LLVM・Pyodide と、p5 に束ねられているものを含む) と、配らないものが載らないことを見る。集め方の細かい場合は app-ui の `thirdPartyLicenses.test.ts`。
  */
 const openAbout = async (page: Page): Promise<void> => {
   await page.locator('#settings-btn').click();
@@ -432,6 +432,8 @@ const CODE_RUNNING_APP_LICENSES = {
   Pyodide: 'Mozilla Public License Version 2.0',
   CPython: 'PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2',
   p5: 'GNU LESSER GENERAL PUBLIC LICENSE',
+  // p5.min.js に束ねられているもの (#1439)
+  'opentype.js': 'Copyright (c) 2017 Frederik De Bleser',
   '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE',
 };
 for (const { app, url, openMenu, listed, notListed } of [

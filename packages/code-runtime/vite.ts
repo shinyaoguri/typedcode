@@ -27,7 +27,12 @@ import {
   type RunnerPage,
   type RunnerPageFile,
 } from './src/executors/runnerPages.js';
-import { CROSS_ORIGIN_ISOLATION_HEADERS, P5_RUNNER_CORS_HEADERS, PYODIDE_VERSION } from './src/origins.js';
+import {
+  CLANG_VERSION,
+  CROSS_ORIGIN_ISOLATION_HEADERS,
+  P5_RUNNER_CORS_HEADERS,
+  PYODIDE_VERSION,
+} from './src/origins.js';
 import { runtimeLicenseEntries } from './src/runtimeLicenses.js';
 
 // @wasmer/sdk (0.19 以降) は worker と、worker が動的 import する SDK 本体 (wasm-bindgen の glue) を
@@ -78,13 +83,17 @@ function p5PackageDir(): string {
   return dirname(createRequire(import.meta.url).resolve('p5/package.json'));
 }
 
+/** node_modules の p5 の版 */
+function p5Version(): string {
+  return (JSON.parse(readFileSync(`${p5PackageDir()}/package.json`, 'utf-8')) as { version: string }).version;
+}
+
 /** node_modules の p5 (版は package.json で固定) を、配信物にそのまま置くために読む */
 export function readP5Library(): P5Library {
   // p5 は `exports` を持たないので、パッケージの中のファイルをそのまま指せる
   const require = createRequire(import.meta.url);
   const read = (file: string): string => readFileSync(require.resolve(`p5/${file}`), 'utf-8');
-  const { version } = JSON.parse(read('package.json')) as { version: string };
-  return { version, script: read('lib/p5.min.js'), license: read('license.txt') };
+  return { version: p5Version(), script: read('lib/p5.min.js'), license: read('license.txt') };
 }
 
 /**
@@ -245,8 +254,11 @@ export function codeRuntimeViteConfig(options: { assetsDir: string }) {
     ] as CodeSplittingGroup[],
     /**
      * 外部のソフトウェアのライセンスの一覧 (#1415。app-ui の `vite.ts` の `thirdPartyLicenses`) へ渡す、モジュールとしては見えない分:
-     * runner のページに置く p5 と、clang の bundle・Pyodide に入っているもの
+     * runner のページに置く p5 と、clang の bundle・Pyodide・p5 に入っているもの
      */
-    licenses: { packageDirs: [p5PackageDir()], entries: runtimeLicenseEntries() },
+    licenses: {
+      packageDirs: [p5PackageDir()],
+      entries: runtimeLicenseEntries({ clang: CLANG_VERSION, pyodide: PYODIDE_VERSION, p5: p5Version() }),
+    },
   };
 }
