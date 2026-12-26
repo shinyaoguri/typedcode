@@ -705,6 +705,7 @@ export const en: TranslationKeys = {
     sebOutsideWarning:
       'This exam is meant to be taken in Safe Exam Browser, but it is open outside Safe Exam Browser. You can take the exam and recording continues, but your exam record will show that it was opened outside Safe Exam Browser.',
     inputConditions: {
+      sebRequired: 'This exam is taken in Safe Exam Browser.',
       externalTextDenied:
         'Pasting or dropping text from outside is turned off for this exam. You can still copy and paste within your answer.',
       externalTextAllowed:
@@ -754,6 +755,18 @@ export const en: TranslationKeys = {
       attestationPending: 'Checking that you are human. You can start without waiting for it.',
       attestationVerified: 'Verified that you are human.',
       attestationFailed: 'Could not verify that you are human. You can still start.',
+      environment: {
+        sebOutside:
+          'This exam is meant to be taken in Safe Exam Browser, but it is open in another browser. Reopen it with the .seb file from your proctor.',
+        automationSigns:
+          'This browser appears to be set up for automated control. If you don’t know why, close the browser and open it again.',
+        notChecked: 'The state of this browser could not be checked. Please check again.',
+        notCheckedAgain: 'The state of this browser still could not be checked. Start the exam and tell the proctor.',
+        canStart: 'You can also start as is. If you are unsure, tell the proctor.',
+        recheck: 'Check again',
+        checking: 'Checking…',
+        cleared: 'Checked again. Nothing to report.',
+      },
     },
   },
 

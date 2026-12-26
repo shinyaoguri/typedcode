@@ -138,6 +138,7 @@ import {
   receivedExamPackage,
   resumedInputConditions,
 } from './app/examWorkspace.js';
+import { checkExamEnvironment } from './app/examEnvironment.js';
 import { blockPageExits } from './app/pageExits.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
 import { FullscreenTracker } from './tracking/FullscreenTracker.js';
@@ -1048,7 +1049,10 @@ function showExamFileStep(appCtx: AppContext): void {
 async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | null): Promise<void> {
   const gate = new ExamStartGate(examGatePlace(appCtx));
   setAppState('gate');
-  const unlocked = gate.prompt(received); // 解錠まで block (オーバーレイはここで描かれる)
+  // 解錠まで block (オーバーレイはここで描かれる)
+  const unlocked = gate.prompt(received, () =>
+    checkExamEnvironment({ sebMode, probe: () => appCtx.trackers.environment.probe('start') })
+  );
 
   // #236: ゲートの表示中に Turnstile + session/start を並行して先行取得する (widget はゲートの中)。
   // 得た token は #0 の verified の印と署名専用 token (ADR-0027) に使う。解錠はこれを待たない (ADR-0006)。
