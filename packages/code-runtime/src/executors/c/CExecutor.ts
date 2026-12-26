@@ -32,6 +32,8 @@ import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js'
 import { checkProgramSources, isCSourcePath } from '../files/programSources.js';
 import { parseClangErrors } from './clangDiagnostics.js';
 import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
+import { describeRuntimeError } from './runtimeErrorMessage.js';
+import { STACK_LINK_ARG } from './stackSize.js';
 import {
   C_SOURCE_FILE,
   CLANG_TEMP_DIR,
@@ -64,8 +66,8 @@ export type { ParsedError } from '../interfaces/ILanguageExecutor.js';
  */
 const EMULATED_CLOCKS_DEFINE = ['-D_WASI_EMULATED_PROCESS_CLOCKS'];
 
-/** 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。理由は `EMULATED_CLOCKS_DEFINE` */
-const LINK_ARGS = ['-lwasi-emulated-process-clocks'];
+/** 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。理由は `EMULATED_CLOCKS_DEFINE` と `stackSize.ts` */
+const LINK_ARGS = ['-lwasi-emulated-process-clocks', STACK_LINK_ARG];
 
 /**
  * 出力の target (C / C++ 共通)。WASI preview1 の wasm を作り、Wasmer の sandbox で動かす
@@ -576,9 +578,8 @@ export class CExecutor extends BaseExecutor {
         console.warn('[CExecutor] Runtime corruption detected, marking for reset');
         this.markRuntimeCorrupted();
 
-        // Provide user-friendly error message for common runtime errors
-        const userMessage = this.getRuntimeErrorMessage(errorMsg);
-        callbacks.onStderr(`Runtime Error: ${userMessage}\n`);
+        // SDK の文言は内部のスタックトレースを含むので、利用者には説明の 1 行だけを出す (#1463)
+        callbacks.onStderr(`Runtime Error: ${describeRuntimeError(errorMsg)}\n`);
       } else {
         callbacks.onStderr(`Error: ${errorMsg}\n`);
       }
@@ -715,37 +716,6 @@ export class CExecutor extends BaseExecutor {
     const errorMsg = error instanceof Error ? error.message : String(error);
     const lowerMsg = errorMsg.toLowerCase();
     return RUNTIME_ERROR_PATTERNS.some((pattern) => lowerMsg.includes(pattern));
-  }
-
-  /**
-   * Get user-friendly error message for runtime errors
-   */
-  private getRuntimeErrorMessage(errorMsg: string): string {
-    const lowerMsg = errorMsg.toLowerCase();
-
-    if (lowerMsg.includes('unreachable')) {
-      return 'Program crashed (likely null pointer dereference or invalid memory access)';
-    }
-    if (lowerMsg.includes('memory access out of bounds')) {
-      return 'Memory access out of bounds (array index out of range or invalid pointer)';
-    }
-    if (lowerMsg.includes('stack overflow')) {
-      return 'Stack overflow (possibly infinite recursion)';
-    }
-    if (lowerMsg.includes('integer divide by zero')) {
-      return 'Division by zero';
-    }
-    if (lowerMsg.includes('integer overflow')) {
-      return 'Integer overflow';
-    }
-    if (lowerMsg.includes('out of memory')) {
-      return 'Out of memory';
-    }
-    if (lowerMsg.includes('call stack exhausted')) {
-      return 'Call stack exhausted (too deep recursion)';
-    }
-
-    return errorMsg;
   }
 
   /**

@@ -43,6 +43,7 @@
 | `clock`・`nanosleep` | `code-execution-c-clock.spec.ts` |
 | 警告・エラーの診断と規格 (C17 の厳密モード) | `code-execution-c-flags.spec.ts`・`code-execution-c-diagnostics.spec.ts` |
 | 複数のソース | `code-execution-c-multi-source.spec.ts` |
+| 関数の中の 4 MB の配列・5,000 段の再帰と、スタックを使い切ったとき・0 での割り算・`abort` の説明 | `code-execution-c-limits.spec.ts` |
 
 ## 確かめていないもの
 
@@ -52,6 +53,6 @@
 - `long double` (`%Lf`)・`%a`・`%p`・`%n`、`scanf` での浮動小数点の読み取り
 - `strncpy`・`memmove`・`strtod`・`strtoul`・`atoi`・`abs` / `div`、上の表に無い `math.h` の関数、`NAN` / `INFINITY` の表示
 - `<complex.h>`・`<wchar.h>`・`<locale.h>`・`<setjmp.h>`・`<stdatomic.h>`、可変長配列、可変長引数の関数の定義
-- 日本語などのマルチバイト文字の処理、深い再帰と大きな確保の上限 (資源の上限は #717)
+- 日本語などのマルチバイト文字の処理
 - `<signal.h>`・スレッド・プロセスなど、この環境に無いもの ([docs/c-native-environment.md](../../../docs/c-native-environment.md) の対応表)
 - C++
