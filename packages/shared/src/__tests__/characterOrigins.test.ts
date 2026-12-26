@@ -8,7 +8,7 @@
  * どの例も `count` が、残った文字の合計と答案の長さが一致することを確かめる。
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   countCharacterOrigins,
@@ -604,9 +604,9 @@ describe('any sequence of edits (#1146)', () => {
     c: fc.nat(1_000),
   });
 
-  it('leaves exactly the characters of the answer, with the origins a full copy of every state gives', () => {
+  it('leaves exactly the characters of the answer, with the origins a full copy of every state gives', async () => {
     let undone = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(step, { minLength: 1, maxLength: 60, size: 'max' }), (steps) => {
         const editor = new EditorLike();
         const naive = new NaiveOrigins();

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { canonicalizeV1, isWellFormedStringV1 } from '../specs/typingProofV1/canonical.js';
 import { SpecV1Error, type SpecV1ErrorCode } from '../specs/typingProofV1/errors.js';
@@ -170,8 +170,8 @@ describe('canonicalizeV1 rejects values JSON.stringify would drop or rewrite', (
     }
   });
 
-  it('rejects any value that contains undefined somewhere', () => {
-    fc.assert(
+  it('rejects any value that contains undefined somewhere', async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), fc.array(fc.oneof(fc.string(), fc.nat(3))), (value, route) => {
         // value の中の 1 か所 (route で辿れるところ) に undefined を埋め、外側を配列で包む
         const holder: unknown[] = [value];
@@ -208,8 +208,8 @@ describe('canonicalizeV1 and the legacy deterministicStringify', () => {
     return true;
   });
 
-  it('produces the same string as deterministicStringify for JSON values without integer-like keys', () => {
-    fc.assert(
+  it('produces the same string as deterministicStringify for JSON values without integer-like keys', async () => {
+    await fc.assert(
       fc.property(jsonWithoutIndexKeys, (value) => canonicalizeV1(value) === deterministicStringify(value)),
       { seed: 913 }
     );
@@ -253,10 +253,10 @@ describe('isWellFormedStringV1', () => {
     expect(isWellFormedStringV1('a\ude00')).toBe(false);
   });
 
-  it('agrees with String.prototype.isWellFormed on arbitrary UTF-16 strings', () => {
+  it('agrees with String.prototype.isWellFormed on arbitrary UTF-16 strings', async () => {
     const isWellFormed = (String.prototype as { isWellFormed?: () => boolean }).isWellFormed;
     if (isWellFormed === undefined) return;
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ unit: 'binary' }),
         fc.string({ unit: fc.integer({ min: 0xd7fe, max: 0xe001 }).map((c) => String.fromCharCode(c)) }),

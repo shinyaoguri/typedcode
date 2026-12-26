@@ -7,8 +7,8 @@
  * 列そのものは止まらず裏で走り続けるので、後始末は呼び出し側の `afterRuns` がする (runner.ts はブラウザの
  * コンテキストを閉じる)。
  *
- * fast-check は打ち切りを失敗にしない。反例が無ければ、予定の本数に届かなくても `failed: false` で戻る
- * (1 本も終わらなければ `failed: true` だが反例は無い)。これを緑にすると、夜間の長い列が途中で打ち切られても
+ * fast-check は打ち切りを失敗にしない。反例が無ければ、予定の本数に届かなくても (1 本も終わらなくても)
+ * `failed: false` で戻る。これを緑にすると、夜間の長い列が途中で打ち切られても
  * 完走と区別できない (#1075)。そこで合否を次の 3 つに分ける:
  * - passed: 反例が無く、予定の列を流し終えた (打ち切られていない)
  * - incomplete: 反例が無いまま、予定の列を流し終える前に終わった (時間切れ)。完了本数・予定本数・シードを書いて落とす
@@ -20,7 +20,7 @@
  * ドライバを注入する。
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 /**
  * @typedef {{ kind: 'passed' } | { kind: 'incomplete', message: string } | { kind: 'counterexample' }} ModelCheckVerdict
@@ -75,7 +75,7 @@ export async function runModelCheck(o) {
   let runNo = 0;
   /** @type {Map<T, number>} 落ちた列の値 → その列の番号 (反例の列を値で引く) */
   const failedRuns = new Map();
-  const property = fc.asyncProperty(o.arbitrary, async (value) => {
+  const property = fc.property(o.arbitrary, async (value) => {
     runNo += 1;
     const current = runNo;
     try {
@@ -86,22 +86,40 @@ export async function runModelCheck(o) {
     }
   });
 
-  /** @type {import('fast-check').RunDetails<[T]>} */
+  /** @type {import('fast-check').RunDetails<[T]> | undefined} */
   let details;
+  /** @type {unknown} */
+  let thrown;
   try {
-    details = await fc.check(property, {
+    // 結果は onAllRunsComplete で受け取り、合否は下で決める (noDefaultPlugins で fast-check 自身の失敗の報告を外す)。
+    // interruptAfterTimeLimit は 1 本も終わらずに打ち切ると自分で throw するが、そのときも結果は受け取れている
+    await fc.assert(property, {
       seed: o.seed,
       numRuns: o.runs,
       path: o.path,
       endOnFailure: !o.shrink,
-      plugins: [fc.interruptAfterTimeLimit(o.timeLimitMs)],
+      noDefaultPlugins: true,
+      plugins: [
+        fc.interruptAfterTimeLimit(o.timeLimitMs),
+        () => ({
+          onAllRunsComplete: (runDetails) => {
+            details = runDetails;
+          },
+        }),
+      ],
     });
+  } catch (e) {
+    thrown = e;
   } finally {
     await o.afterRuns?.();
   }
+  if (details === undefined) throw thrown ?? new Error('fast-check finished without reporting the run details');
 
   const verdict = judgeModelCheck(details, o);
-  if (verdict.kind === 'passed') return;
+  if (verdict.kind === 'passed') {
+    if (thrown !== undefined) throw thrown;
+    return;
+  }
   /** @type {ModelCheckFailure<T>} */
   const failure =
     verdict.kind === 'incomplete'
