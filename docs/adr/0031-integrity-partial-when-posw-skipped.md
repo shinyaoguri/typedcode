@@ -1,6 +1,6 @@
 # ADR-0031: 検証モードで省略した検査を整合性層に反映する (integrity に `partial` を追加)
 
-- **Status**: Accepted
+- **Status**: Accepted。PoSW を持たない `typing-proof@2` では、fast モードで PoSW を省いたことによる `partial` は生じない ([ADR-0068](0068-threat-model-and-drop-posw.md))
 - **Date**: 2026-08-05
 - **Deciders**: (PR 上の合意者 / レビュアー)
 - **PR / Commit**: #253 (ADR-0020 の integrity 値域を拡張)
