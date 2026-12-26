@@ -69,6 +69,12 @@ export const ja: TranslationKeys = {
     newTab: '新しいタブ',
     copyCode: 'コードをコピー',
     loadProblem: '問題を読み込む',
+    toggleExplorer: 'エクスプローラーの表示切替',
+  },
+
+  explorer: {
+    title: 'エクスプローラー',
+    empty: '開いているファイルはありません。',
   },
 
   resetDialog: {

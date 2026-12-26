@@ -4,16 +4,12 @@
 import { isAppleDoubleFile } from '@typedcode/shared';
 import { FileSystemAccessService } from '../../services/FileSystemAccessService';
 import { FolderSyncManager } from '../../services/FolderSyncManager';
-import {
-  collectFolderChainImageHashes,
-  isZipInFolder,
-  loadFolderScreenshots,
-} from '../../services/folderScreenshotLoader';
+import { isZipInFolder } from '../../services/fileUtils';
 import type { FileProcessor, ParsedFileData } from '../../services/FileProcessor';
-import type { ContainerInput, OpenedZip } from './FileController';
+import type { FolderReadState, OpenedZip } from './FileController';
 import type { Sidebar } from '../Sidebar';
 import type { StatusBarUI } from '../StatusBarUI';
-import type { FSAccessFileEntry, HierarchicalFolder, ReadDirectoryResult, VerifyScreenshot } from '../../types';
+import type { FSAccessFileEntry, HierarchicalFolder, ReadDirectoryResult } from '../../types';
 import { t } from '../../i18n/index';
 
 /** フォルダの screenshots/ 配下の画像か (画像タブとして並べる。それ以外は FileProcessor で読む) */
@@ -35,30 +31,11 @@ async function readScreenshotImage(fileEntry: FSAccessFileEntry): Promise<Parsed
 }
 
 /**
- * 変わるとフォルダのスクショの判定が変わりうるファイルか (#703)。`screenshots/` 配下 (画像・manifest) と、
- * チェーン側の imageHash 集合の材料になる proof 候補 (`collectFolderChainImageHashes` が読む `*.json`)。
- * フォルダの中の ZIP は別の提出物なので含めない (#1399)
+ * 読めていないと画像の照合を確定できないファイルか (#703 / #773)。`screenshots/` 配下 (画像・manifest) と、チェーン側の
+ * 画像ハッシュの材料になる proof 候補 (`*.json`)。フォルダの中の ZIP は別の提出物なので含めない (#1399)
  */
-function affectsFolderScreenshots(path: string): boolean {
+function affectsScreenshotCheck(path: string): boolean {
   return path.startsWith('screenshots/') || path.toLowerCase().endsWith('.json');
-}
-
-/** スクショの判定 (読み直しで変わったか) の比較に使う値。画像の中身は判定 (verified / tampered) に表れる */
-function screenshotVerdicts(screenshots: readonly VerifyScreenshot[]): string {
-  return JSON.stringify(
-    screenshots.map((s) => [s.filename, s.imageHash, s.eventSequence, s.timestamp, s.verified, s.missing, s.tampered])
-  );
-}
-
-/**
- * 監視中のフォルダのスクショ (proof のスクショ検証の入力)。フォルダを開いたとき・監視で変わったときに読む。
- * `screenshots` が undefined = 開いたときに読み取りに失敗してまだ読めていない (#773)。proof には未検査として渡し、
- * 「0 枚」(剥ぎ取り疑い) や欠損で確定しない。読み直しの求めを残し、読めたら取り込み直す
- */
-interface FolderScreenshots {
-  rootHandle: FileSystemDirectoryHandle;
-  screenshots: VerifyScreenshot[] | undefined;
-  startTimestamp?: number;
 }
 
 /** 読み込みに失敗した監視の変更 (#773)。次に監視の走査が成功した回にやり直す */
@@ -78,6 +55,37 @@ interface ChangeLoad {
   isCurrent: () => boolean;
 }
 
+/** 開いたフォルダ 1 つの読み込みの状況。フォルダを開くたびに作り直す (前のフォルダの読み込みの結果は捨てる) */
+interface FolderReads {
+  /** フォルダを開いている途中 (全ファイルをまだ読み終えていない) */
+  opening: boolean;
+  /** 開いたときに読めずに一覧から飛ばしたファイルがある。次に走査が最後まで読めた回に、追加として入る (#773) */
+  skipped: boolean;
+  /**
+   * 読み込みに失敗した変更 (パス → 変更)。監視は変更を通知済みとして記録するので、ここで覚えて次に走査が成功した
+   * 回にやり直す (#773)。やり直しが成功したら消し、その間に消えたファイルはやり直さない (削除の通知で消す)
+   */
+  failed: Map<string, FailedChange>;
+  /**
+   * 走っている変更の読み込み (パス → 最後に始めた読み込み。#787)。同じパスの通知・やり直しは直列ではないので、
+   * 先に始めた読み込み (古い内容) が後から終わっても結果を捨てる。読み込みが終わったら消し、削除の通知・フォルダを
+   * 開き直すときにも消す (走っている読み込みは捨てられる)
+   */
+  loads: Map<string, ChangeLoad>;
+}
+
+function newFolderReads(): FolderReads {
+  return { opening: false, skipped: false, failed: new Map(), loads: new Map() };
+}
+
+/** 照合してよいか (`FileController.settleSubmission` が見る) */
+function readStateOf({ opening, skipped, failed, loads }: FolderReads): FolderReadState {
+  return {
+    loading: opening || [...loads.keys()].some((path) => !isZipInFolder(path)),
+    complete: !skipped && ![...failed.keys()].some(affectsScreenshotCheck),
+  };
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -87,25 +95,28 @@ export interface FolderControllerDependencies {
   sidebar: Sidebar;
   statusBar: StatusBarUI;
   generateId: () => string;
-  addFileToVerification: (
-    filename: string,
-    rawData: string,
-    folderId?: string,
-    relativePath?: string,
-    screenshots?: VerifyScreenshot[],
-    startTimestamp?: number
-  ) => void;
-  addPlaintextFile: (fileData: ParsedFileData, folderId?: string) => void;
-  addImageFile: (fileData: ParsedFileData, folderId?: string) => void;
   /**
-   * 外部で変更されたファイルを、同じタブ ID で取り込み直す (#695)。`container` を渡すと proof のスクショ・
-   * 記録開始時刻をそれに差し替える (フォルダの `screenshots/` が変わったとき。#703)
+   * 開いたフォルダ (`rootId` はルートの行) を 1 つの提出物として登録する。`readState` は、その時点の読み込みの状況を答える
    */
-  replaceFile: (tabId: string, fileData: ParsedFileData, container?: ContainerInput) => void;
+  registerFolder: (rootId: string, readState: () => FolderReadState) => void;
+  /** フォルダに直接あるファイルを、一覧・タブと提出物の材料に足す */
+  addFolderFile: (rootId: string, fileData: ParsedFileData, folderId?: string) => void;
+  /**
+   * 外部で変更されたファイルを、同じタブ ID で取り込み直す (#695)。タブの種類 (proof / 平文) が変わる内容なら何もせず
+   * false を返す (足し直す)
+   */
+  replaceFile: (tabId: string, fileData: ParsedFileData) => boolean;
+  /** 外部で変更されたファイルのうち、一覧から外してあってタブが無いもの。照合の材料だけを差し替える */
+  replaceUnlistedFile: (rootId: string, fileData: ParsedFileData) => void;
+  /** フォルダから消えたファイルを、照合の材料から外す (タブは `onFileRemove` が外す) */
+  deleteFolderFile: (rootId: string, path: string) => void;
   /** フォルダの中の ZIP を、ZIP をそのまま開いたときと同じ読み方で読む (#1399) */
   openZip: (bytes: Uint8Array) => Promise<OpenedZip>;
-  /** 読み込んだファイルが揃ったところで、同梱ソースと proof.content を照合する (#293) */
-  settleSubmission: () => void;
+  /**
+   * 揃ったファイルを 1 つの提出物として読み、同梱ソースと画像の照合を付け直す (#293 / #1281)。読み込みの途中なら何もせず
+   * false を返す。読み込みそのものの例外 (Worker の障害) は投げる
+   */
+  settleSubmission: (rootId: string) => Promise<boolean>;
   /**
    * ステータスバーを今の状態で出し直す。`message` は操作の知らせ (フォルダを開いた等) で、集約 (data-proof-*) を
    * 出せるときは集約が優先される (#683。メッセージで集約を消すと、出し直す契機が来ないことがある)
@@ -121,41 +132,14 @@ export class FolderController {
   private watchedRootFolderId: string | null = null;
   /** 監視の走査が失敗し続けている間 true。失敗の表示は失敗に入った回だけ出す (#699) */
   private syncFailing = false;
-
-  /** 監視中のフォルダのスクショ (#703)。フォルダを開いていなければ null */
-  private folderScreenshots: FolderScreenshots | null = null;
-  /** フォルダのスクショを渡したディスク上の proof の FSA パス。スクショが変わったらこれらを取り込み直す (#703) */
-  private screenshotProofPaths = new Set<string>();
-  /** スクショの読み直しの世代。フォルダを開き直す・次の読み直しを予約すると、古い読み直しの結果を捨てる */
-  private screenshotGeneration = 0;
-  /** 予約したがまだ始まっていない読み直しがあるか (同じ走査の通知を 1 回にまとめる) */
-  private pendingScreenshotResync = false;
-  /** 走っている読み直しの数 (監視の周期でのやり直しを、走っている間は重ねない) */
-  private runningScreenshotResyncs = 0;
-  /**
-   * まだ済んでいない読み直しの求め。読み直しが最後まで済んだときだけ消す。読み取りに失敗した・新しい読み直しに
-   * 譲った読み直しは求めを残し、次に監視の走査が成功したときにやり直す (変化の通知は 1 回しか来ない)。
-   * `force` は screenshots/ 自体が変わったか (判定が同じでも proof を取り込み直す)
-   */
-  private screenshotResyncDemand: { force: boolean } | null = null;
-  /** 読み直しが読み取りに失敗し続けている間 true。失敗の表示は失敗に入った回だけ出す (#699 と同じ流儀) */
-  private screenshotResyncFailing = false;
-  /** 最後に予約した読み直し */
-  private screenshotResync: Promise<void> = Promise.resolve();
-  /**
-   * 読み込みに失敗した変更 (パス → 変更)。監視は変更を通知済みとして記録するので、ここで覚えて次に走査が成功した
-   * 回にやり直す (#773。スクショの読み直しの求めと同じ形)。やり直しが成功したら消し、その間に消えたファイルは
-   * やり直さない (削除の通知で消す)
-   */
-  private failedChanges = new Map<string, FailedChange>();
   /** 変更の読み込みが失敗し続けている間 true。失敗の表示は失敗に入った回だけ出す (#699 と同じ流儀) */
   private changeLoadFailing = false;
-  /**
-   * 走っている変更の読み込み (パス → 最後に始めた読み込み。#787)。同じパスの通知・やり直しは直列ではないので、
-   * 先に始めた読み込み (古い内容) が後から終わっても結果を捨てる (スクショの読み直しの世代と同じ形)。
-   * 読み込みが終わったら消し、削除の通知・フォルダを開き直すときにも消す (走っている読み込みは捨てられる)
-   */
-  private changeLoads = new Map<string, ChangeLoad>();
+  /** 提出物の照合が例外で止まったままなら、そのエラー。失敗の表示は失敗に入った回だけ出す (#699 と同じ流儀) */
+  private settleError: unknown = null;
+  /** 監視中のフォルダの読み込みの状況 */
+  private reads = newFolderReads();
+  /** 走っている変更の読み込みと照合 (`whenSettled` が待つ) */
+  private running = new Set<Promise<unknown>>();
   /**
    * フォルダ内の ZIP (FSA パス) → その ZIP の行の ID (#785)。ZIP のタブは ZIP の行 (`sub.zip` なら `sub`) の下にあり ZIP 自体の
    * パスでは引けないので、ZIP が変わった・消えたときはここから引く (パスの接頭辞では引かない。`sub.zip` と `sub2.zip`、
@@ -213,15 +197,11 @@ export class FolderController {
     // 既存の監視を停止
     this.syncManager.stopWatching();
     this.syncFailing = false;
-    // 前のフォルダのスクショの読み直しが遅れて終わっても、こちらに当てない
-    this.screenshotGeneration++;
-    this.folderScreenshots = null;
-    this.screenshotProofPaths.clear();
-    this.screenshotResyncDemand = null;
-    this.screenshotResyncFailing = false;
-    this.failedChanges.clear();
+    // 前のフォルダの読み込みが遅れて終わっても、こちらに当てない
+    this.reads.loads.clear();
+    this.reads = newFolderReads();
     this.changeLoadFailing = false;
-    this.changeLoads.clear();
+    this.settleError = null;
     this.zipFolders.clear();
 
     // ディレクトリを読み取り。まず個々のファイルの読み取りの失敗も失敗にする strict で読む (#773)。読めない
@@ -233,33 +213,8 @@ export class FolderController {
       this.deps.statusBar.setError(result.error ?? t('errors.folderReadError'));
       return;
     }
-    // 一覧が不完全 (飛ばしたファイルがある) なら、飛ばした proof がチェーン側の imageHash 集合から抜けている
     const listingError = strictListing.success ? null : new Error(strictListing.error ?? 'folder read failed');
-
-    // スクリーンショットを読み込む。フォルダはエクスポート ZIP を展開したものと同じコンテナなので、
-    // screenshots/ が無くても「未検査」ではなく **0 枚** として扱う (剥ぎ取りを chainOnly で検出させる #213)。
-    // チェーン裏付け (#212) のため、先にフォルダ内の proof から imageHash 集合を集めて渡す。
-    // 読みは監視中の読み直し (#703) と同じく strict: 無い (`NotFoundError`) 以外の読み取りの失敗では 0 枚・欠損と
-    // 確定せず、まだ読めていない (proof には未検査) として読み直しの求めを残す (#773)
-    let screenshotReadError: unknown = null;
-    try {
-      // 一覧が不完全なうちはスクショの判定を確定しない (未検査で渡し、読み直しで揃える)
-      if (listingError) throw listingError;
-      const chainImageHashes = await collectFolderChainImageHashes(result.files, { strict: true });
-      const loadResult = await loadFolderScreenshots(handle, chainImageHashes, { strict: true });
-      console.log(`[FolderController] Loaded ${loadResult.screenshots.length} screenshots from folder`);
-      this.folderScreenshots = {
-        rootHandle: handle,
-        screenshots: loadResult.screenshots,
-        startTimestamp: loadResult.startTimestamp,
-      };
-    } catch (error) {
-      console.error('Error loading folder screenshots:', error);
-      screenshotReadError = error;
-      this.folderScreenshots = { rootHandle: handle, screenshots: undefined };
-      this.screenshotResyncDemand = { force: true };
-      this.screenshotResyncFailing = true;
-    }
+    this.reads.skipped = listingError !== null;
 
     // 行・ファイルを 1 件ずつ足すたびに一覧全体を描き直さない (#1079)。行・状態はその場で登録するので、読み込みの
     // 途中に届いた検証の完了もそのまま最後の描画に出る。読み込みの await をまたぐので finally で閉じる
@@ -274,8 +229,8 @@ export class FolderController {
     await this.syncManager.startWatching(handle, 3000, result);
 
     // 読めなかったものがあれば、開いた知らせの代わりに失敗を出す (次に監視の走査が成功した回にやり直す)
-    this.changeLoadFailing = this.failedChanges.size > 0;
-    const readError = screenshotReadError ?? this.failedChanges.values().next().value?.error;
+    this.changeLoadFailing = this.reads.failed.size > 0;
+    const readError = listingError ?? this.reads.failed.values().next().value?.error ?? this.settleError;
     if (readError) this.showReadFailure(readError);
     else this.notify(`${t('messages.folderOpened')}: ${result.rootName}`);
   }
@@ -297,6 +252,8 @@ export class FolderController {
 
     this.deps.sidebar.addHierarchicalFolder(rootFolder);
     this.watchedRootFolderId = rootFolderId;
+    const reads = this.reads;
+    this.deps.registerFolder(rootFolderId, () => readStateOf(reads));
 
     // サブフォルダを追加（screenshotsフォルダも含める）
     const folderMap = new Map<string, string>(); // path -> folderId
@@ -330,11 +287,13 @@ export class FolderController {
       folderMap.set(folder.path, folderId);
     }
 
-    // ファイルを処理（スクリーンショット情報を渡す）
+    // 照合は、全ファイルを読み終えてから 1 回 (途中で照合すると、まだ読んでいないソース・画像が「欠落」に見える)
+    reads.opening = true;
     for (const fileEntry of result.files) {
       await this.processFileFromHandle(fileEntry, folderMap);
     }
-    this.deps.settleSubmission();
+    reads.opening = false;
+    await this.settle();
   }
 
   /** フォルダの読み取りに失敗して、変更を反映していないことを知らせる */
@@ -343,22 +302,49 @@ export class FolderController {
   }
 
   /**
-   * 読み取りの失敗の表示を消して、通常の表示に戻す。監視の走査・スクショの読み直し・変わったファイルの読み込みは
+   * 読み取りの失敗の表示を消して、通常の表示に戻す。監視の走査・変わったファイルの読み込み・提出物の照合は
    * 1 つの表示を共有し、失敗に入った回だけ出すので、どれかが失敗したままなら消さない (消すと二度と見えない。#1241)。
    * 失敗の状態を解いた側が、自分のフラグを下ろしてから呼ぶ
    */
   private clearReadFailure(): void {
-    if (this.syncFailing || this.screenshotResyncFailing || this.changeLoadFailing) return;
+    if (this.syncFailing || this.reads.skipped || this.changeLoadFailing || this.settleError) return;
     this.deps.onStatusBarUpdate?.();
   }
 
   /**
-   * proof に渡すフォルダのスクショ (#703)。フォルダはコンテナなので、スクショが無くても未検査 (undefined) ではなく
-   * 0 枚として渡す (不変条件 8)。開いたときに読めなかった間だけ未検査 (#773)
+   * 揃ったファイルで提出物の照合を付け直す (#1281)。読み込みの途中なら何もしない (最後に読み終えた読み込みがもう一度呼ぶ)。
+   * 例外で止まったら前の結論を保ち、次に走査が成功した回にやり直す
    */
-  private folderContainer(): { screenshots: VerifyScreenshot[] | undefined; startTimestamp?: number } {
-    if (!this.folderScreenshots) return { screenshots: [] };
-    return { screenshots: this.folderScreenshots.screenshots, startTimestamp: this.folderScreenshots.startTimestamp };
+  private settle(): Promise<void> {
+    const rootId = this.watchedRootFolderId;
+    if (rootId === null) return Promise.resolve();
+    return this.track(this.settleFolder(rootId));
+  }
+
+  private async settleFolder(rootId: string): Promise<void> {
+    try {
+      const settled = await this.deps.settleSubmission(rootId);
+      if (!settled || !this.settleError || this.watchedRootFolderId !== rootId) return;
+      this.settleError = null;
+      this.clearReadFailure();
+    } catch (error) {
+      console.error('Error checking the folder as a submission:', error);
+      if (this.watchedRootFolderId !== rootId) return;
+      if (!this.settleError) this.showReadFailure(error);
+      this.settleError = error;
+    }
+  }
+
+  private track<T>(promise: Promise<T>): Promise<T> {
+    this.running.add(promise);
+    const done = (): void => void this.running.delete(promise);
+    promise.then(done, done);
+    return promise;
+  }
+
+  /** 走っている変更の読み込みと照合がすべて終わるのを待つ */
+  async whenSettled(): Promise<void> {
+    while (this.running.size > 0) await Promise.allSettled([...this.running]);
   }
 
   /**
@@ -374,7 +360,7 @@ export class FolderController {
     } catch (error) {
       // 読めなかったファイルを黙って飛ばさない。監視で足されたファイルと同じく、次に走査が成功した回にやり直す (#773)
       console.error('Error processing file:', fileEntry.path, error);
-      this.failedChanges.set(fileEntry.path, { entry: fileEntry, kind: 'added', error });
+      this.reads.failed.set(fileEntry.path, { entry: fileEntry, kind: 'added', error });
     }
   }
 
@@ -394,7 +380,7 @@ export class FolderController {
     if (isScreenshotImage(fileEntry.path)) {
       const image = await readScreenshotImage(fileEntry);
       if (!isCurrent()) return false;
-      this.deps.addImageFile(image, folderId);
+      this.addToFolder(image, folderId);
       return true;
     }
 
@@ -414,28 +400,13 @@ export class FolderController {
     for (const fileData of result.files) {
       if (isAppleDoubleFile(fileEntry.path, fileData.rawData)) continue;
       listed = true;
-      if (fileData.type === 'proof') {
-        // フォルダはコンテナなので、スクショが無くても未検査 (undefined) ではなく 0 枚として渡す (不変条件 8。#703)。
-        // スクショは読み込みを待った後のここで引く (待つ前に引くと、その間に終わった読み直しの結果を取り逃す)。
-        // 読み直しは folderScreenshots の更新と screenshotProofPaths の写しを同期的に続けて行うので、ここが
-        // 読み直しの前なら写しに入って取り込み直され、後なら最新のスクショを受け取る
-        const container = this.folderContainer();
-        this.screenshotProofPaths.add(fileEntry.path);
-        this.deps.addFileToVerification(
-          fileData.filename,
-          fileData.rawData,
-          folderId,
-          fileData.relativePath,
-          container.screenshots,
-          container.startTimestamp
-        );
-      } else if (fileData.type === 'image') {
-        this.deps.addImageFile(fileData, folderId);
-      } else {
-        this.deps.addPlaintextFile(fileData, folderId);
-      }
+      this.addToFolder(fileData, folderId);
     }
     return listed;
+  }
+
+  private addToFolder(fileData: ParsedFileData, folderId: string | undefined): void {
+    if (this.watchedRootFolderId !== null) this.deps.addFolderFile(this.watchedRootFolderId, fileData, folderId);
   }
 
   /**
@@ -454,13 +425,15 @@ export class FolderController {
 
   /** 走査が最後まで読めた時の処理。失敗していたら、その状態を解く (#699) */
   private handleSyncComplete(): void {
-    // 読み取りに失敗して済んでいないスクショの読み直しは、走査が成功したこの周期でやり直す (#703)
-    this.retryScreenshotResync();
-    // 読み込みに失敗した変更も同じくやり直す (#773。変化の通知は 1 回しか来ない)
-    this.retryFailedChanges();
-    if (!this.syncFailing) return;
+    // 開いたときに飛ばしたファイルは、最後まで読めたこの走査が追加として通知した (#773)
+    const recovered = this.syncFailing || this.reads.skipped;
     this.syncFailing = false;
-    this.clearReadFailure();
+    this.reads.skipped = false;
+    // 読み込みに失敗した変更は、走査が成功したこの周期でやり直す (#773。変化の通知は 1 回しか来ない)
+    this.retryFailedChanges();
+    // 済んでいない照合もやり直す (済んでいれば何もしない)
+    void this.settle();
+    if (recovered) this.clearReadFailure();
   }
 
   /**
@@ -468,23 +441,18 @@ export class FolderController {
    */
   private async handleExternalFileAdded(file: FSAccessFileEntry): Promise<void> {
     // 新しい通知が優先する (覚えていた失敗はこの読み込みで置き換わる)
-    this.failedChanges.delete(file.path);
-    if (affectsFolderScreenshots(file.path)) this.scheduleScreenshotResync(file.path);
+    this.reads.failed.delete(file.path);
     await this.loadChange(file, 'added');
   }
 
   /** 監視で足されたファイルを読み込む。読み取りに失敗したら投げる。知らせを出したら true を返す */
   private async loadAddedFile(file: FSAccessFileEntry, isCurrent: () => boolean): Promise<boolean> {
-    const parentPath = file.path.split('/').slice(0, -1).join('/');
-    const root = this.watchedRootFolderId;
-    const folderId = this.deps.sidebar.getFolderIdByPath(root, parentPath) ?? root ?? undefined;
     const isZip = isZipInFolder(file.name);
-    const listed = await this.loadNewFile(file, folderId, isCurrent);
-    // ZIP は importZipWithinFolder が知らせを済ませる (照合は ZIP の中だけで済んでいる)
+    const listed = await this.loadNewFile(file, this.watchedFolderIdFor(file.path), isCurrent);
+    // ZIP は importZipWithinFolder が知らせを済ませる
     if (isZip) return listed;
     // 一覧に何も足さなかったファイルは知らせない (#1238)。新しい読み込みに譲ったら、そちらが済ませる
     if (!listed || !isCurrent()) return false;
-    if (!isScreenshotImage(file.path)) this.deps.settleSubmission();
     this.notify(`${t('messages.fileAdded')}: ${file.name}`);
     return true;
   }
@@ -493,11 +461,16 @@ export class FolderController {
    * 監視で変わったファイルを読み込む。読み込みに失敗したら覚えておき、次に走査が成功した回にやり直す (#773)。
    * 監視は変更を通知済みとして記録するので、ここで落とすと二度と通知されず、タブが古い内容のまま残る
    */
-  private async loadChange(file: FSAccessFileEntry, kind: FailedChange['kind']): Promise<void> {
+  private loadChange(file: FSAccessFileEntry, kind: FailedChange['kind']): Promise<void> {
+    return this.track(this.runChangeLoad(file, kind));
+  }
+
+  private async runChangeLoad(file: FSAccessFileEntry, kind: FailedChange['kind']): Promise<void> {
+    const { failed, loads } = this.reads;
     // 同じパスの読み込みが重なったら、最後に始めたものだけが結果を反映する (#787)。古い読み込みは成功しても
     // 失敗しても何も確定しない (失敗として覚えない・失敗の表示を解かない)。新しい世代が正
-    const load: ChangeLoad = { kind, isCurrent: () => this.changeLoads.get(file.path) === load };
-    this.changeLoads.set(file.path, load);
+    const load: ChangeLoad = { kind, isCurrent: () => loads.get(file.path) === load };
+    loads.set(file.path, load);
     let notified: boolean;
     try {
       notified =
@@ -508,17 +481,20 @@ export class FolderController {
       console.error(`Error processing ${kind} file:`, file.path, error);
       // 同じパスの新しい読み込みに譲った・削除された・別のフォルダを開いた
       if (!load.isCurrent()) return;
-      this.changeLoads.delete(file.path);
-      this.failedChanges.set(file.path, { entry: file, kind, error });
+      loads.delete(file.path);
+      failed.set(file.path, { entry: file, kind, error });
       if (!this.changeLoadFailing) {
         this.changeLoadFailing = true;
         this.showReadFailure(error);
       }
+      if (!isZipInFolder(file.name)) await this.settle();
       return;
     }
     if (!load.isCurrent()) return;
-    this.changeLoads.delete(file.path);
+    loads.delete(file.path);
     this.settleFailedChanges(notified);
+    // ZIP は別の提出物なので、フォルダの照合は変わらない (#1399)
+    if (!isZipInFolder(file.name)) await this.settle();
   }
 
   /**
@@ -526,15 +502,15 @@ export class FolderController {
    * 出したとき (`notified`) はそれが置き換えている。出していなければここで消す (#1238 / #1240)
    */
   private settleFailedChanges(notified: boolean): void {
-    if (!this.changeLoadFailing || this.failedChanges.size > 0) return;
+    if (!this.changeLoadFailing || this.reads.failed.size > 0) return;
     this.changeLoadFailing = false;
     if (!notified) this.clearReadFailure();
   }
 
   /** 読み込みに失敗した変更をやり直す (監視の走査が成功したとき)。 */
   private retryFailedChanges(): void {
-    const failed = [...this.failedChanges.values()];
-    this.failedChanges.clear();
+    const failed = [...this.reads.failed.values()];
+    this.reads.failed.clear();
     for (const change of failed) void this.loadChange(change.entry, change.kind);
   }
 
@@ -549,10 +525,9 @@ export class FolderController {
     // 足されたときの読み込みに失敗した・まだ読み込み中のファイルはタブが無い。変更の通知でも追加として読み込む
     // (#773 / #787。読み込み中の追加はこの読み込みに譲って結果を捨てる)
     const added =
-      this.failedChanges.get(file.path)?.kind === 'added' || this.changeLoads.get(file.path)?.kind === 'added';
+      this.reads.failed.get(file.path)?.kind === 'added' || this.reads.loads.get(file.path)?.kind === 'added';
     const kind = added ? 'added' : 'modified';
-    this.failedChanges.delete(file.path);
-    if (affectsFolderScreenshots(file.path)) this.scheduleScreenshotResync(file.path);
+    this.reads.failed.delete(file.path);
     await this.loadChange(file, kind);
   }
 
@@ -560,7 +535,6 @@ export class FolderController {
   private async loadModifiedFile(file: FSAccessFileEntry, isCurrent: () => boolean): Promise<boolean> {
     // ZIP は開いたときと同じ読み方で取り込み直す (古い配下は processZipWithinFolder が読み終えてから外す。#785)
     if (isZipInFolder(file.name)) return this.loadAddedFile(file, isCurrent);
-    if (!this.watchedFileId(file.path)) return false;
 
     // 読み方は初回取り込み (loadNewFile) と同じ: screenshots/ の画像は Blob、それ以外は FileProcessor
     let fileData: ParsedFileData | undefined;
@@ -572,10 +546,17 @@ export class FolderController {
       fileData = result.files[0];
     }
     // 読んでいる間に同じパスの新しい読み込みが始まった・ファイルが消えた (#787)
+    if (!fileData || !isCurrent()) return false;
     const existingFileId = this.watchedFileId(file.path);
-    if (!fileData || !existingFileId || !isCurrent()) return false;
+    if (!existingFileId) {
+      if (this.watchedRootFolderId !== null) this.deps.replaceUnlistedFile(this.watchedRootFolderId, fileData);
+      return false;
+    }
 
-    this.deps.replaceFile(existingFileId, fileData);
+    if (!this.deps.replaceFile(existingFileId, fileData)) {
+      this.deps.onFileRemove?.(existingFileId);
+      this.addToFolder(fileData, this.watchedFolderIdFor(file.path));
+    }
     this.notify(`${t('messages.fileUpdated')}: ${file.name}`);
     return true;
   }
@@ -585,10 +566,9 @@ export class FolderController {
    */
   private handleExternalFileDeleted(path: string): void {
     // 読み込みに失敗していた変更はやり直さない (削除として扱う。#773)。読み込み中の変更の結果も捨てる (#787)
-    this.failedChanges.delete(path);
-    this.changeLoads.delete(path);
-    this.screenshotProofPaths.delete(path);
-    if (affectsFolderScreenshots(path)) this.scheduleScreenshotResync(path);
+    this.reads.failed.delete(path);
+    this.reads.loads.delete(path);
+    if (this.watchedRootFolderId !== null) this.deps.deleteFolderFile(this.watchedRootFolderId, path);
     const filename = path.split('/').pop() ?? path;
     // ZIP から開いたタブとフォルダ行は ZIP のパスでは引けない (#785)
     let removed = this.removeZipContents(path);
@@ -599,6 +579,7 @@ export class FolderController {
     }
     if (removed) this.notify(`${t('messages.fileDeleted')}: ${filename}`);
     this.settleFailedChanges(removed);
+    void this.settle();
   }
 
   /** フォルダ内の ZIP から開いたタブとフォルダ行を外す (#785)。その ZIP から開いたものが無ければ false */
@@ -614,119 +595,6 @@ export class FolderController {
   }
 
   /**
-   * フォルダのスクショの読み直しを予約する (#703)。監視の 1 回の走査は通知を同期的に続けて出すので、
-   * 次のマイクロタスクで 1 回だけ読み直せば、同じ走査で複数のファイルが変わっても proof の取り込み直しは
-   * proof ごとに 1 回で済む。
-   */
-  private scheduleScreenshotResync(path: string): void {
-    if (!this.folderScreenshots) return;
-    const force = path.startsWith('screenshots/') || (this.screenshotResyncDemand?.force ?? false);
-    this.screenshotResyncDemand = { force };
-    this.startScreenshotResync();
-  }
-
-  /** 済んでいない読み直しの求めが残っていて、読み直しが走っていなければ始める (監視の走査が成功したとき)。 */
-  private retryScreenshotResync(): void {
-    if (!this.screenshotResyncDemand || this.pendingScreenshotResync || this.runningScreenshotResyncs > 0) return;
-    this.startScreenshotResync();
-  }
-
-  private startScreenshotResync(): void {
-    if (this.pendingScreenshotResync) return;
-    this.pendingScreenshotResync = true;
-    const generation = ++this.screenshotGeneration;
-    this.screenshotResync = Promise.resolve().then(() => {
-      this.pendingScreenshotResync = false;
-      return this.resyncFolderScreenshots(generation);
-    });
-  }
-
-  /**
-   * フォルダのスクショを読み直し、フォルダのスクショを渡した proof を同じタブ ID で取り込み直す (#703)。
-   *
-   * 読み方は開いたときと同じ (チェーン側の imageHash 集合を集め直してから `loadFolderScreenshots`)。
-   * proof はディスクから読み直して `replaceFile` に渡す (#695 と同じ経路。本文・照合・検証を新しい内容の
-   * 1 スナップショットに揃える)。`screenshots/` 自体が変わっていない (proof だけが変わった) ときは、判定が
-   * 変わったときだけ取り込み直す。
-   *
-   * 読み取りに失敗したら何も確定しない (#699 と同じ考え方)。読めなかった画像・manifest・proof を「無い」と
-   * 見ると、スクショ 0 枚 (剥ぎ取り疑い) や改竄の誤判定を確定してしまう。そのため読みはすべて失敗を伝える形
-   * (`strict`) で行い、全部読めてから、スクショの更新と proof の取り込み直しを同期的に続けて行う。
-   * 失敗した求めは残り、次に監視の走査が成功したときにやり直す。
-   */
-  private async resyncFolderScreenshots(generation: number): Promise<void> {
-    const current = this.folderScreenshots;
-    const demand = this.screenshotResyncDemand;
-    const rootFolderId = this.watchedRootFolderId;
-    if (!current || !demand || generation !== this.screenshotGeneration) return;
-    this.runningScreenshotResyncs++;
-    try {
-      const listing = await this.fsAccessService.readDirectoryRecursive(current.rootHandle, '', { strict: true });
-      if (!listing.success) throw new Error(listing.error ?? 'folder read failed');
-      const chainImageHashes = await collectFolderChainImageHashes(listing.files, { strict: true });
-      const loaded = await loadFolderScreenshots(current.rootHandle, chainImageHashes, { strict: true });
-
-      // 開いたときに読めなかった (undefined) スクショは、読めたら必ず取り込み直す (#773)
-      const changed =
-        current.screenshots === undefined ||
-        screenshotVerdicts(current.screenshots) !== screenshotVerdicts(loaded.screenshots) ||
-        current.startTimestamp !== loaded.startTimestamp;
-      // 取り込み直す proof を先にすべて読む。読んでいる間に足された proof も読み、残りが無くなったところで
-      // (await を挟まずに) スクショを更新して取り込み直す。足された proof の取り込み口はスクショを待った後で
-      // 引くので、ここより後なら新しいスクショを受け取る
-      const replace = demand.force || changed;
-      const reread = new Map<string, { tabId: string; fileData: ParsedFileData } | null>();
-      if (replace) {
-        const entries = new Map(listing.files.map((entry) => [entry.path, entry]));
-        for (;;) {
-          const pending = [...this.screenshotProofPaths].filter((path) => !reread.has(path));
-          if (pending.length === 0) break;
-          for (const path of pending) {
-            const tabId = this.watchedFileId(path);
-            const entry = entries.get(path) ?? (await this.findFileEntry(current.rootHandle, path));
-            if (!tabId || !entry) {
-              reread.set(path, null);
-              continue;
-            }
-            const result = await this.deps.fileProcessor.processFromHandle(entry.handle, entry.path);
-            if (!result.success) throw new Error(result.error ?? `cannot read ${path}`);
-            const fileData = result.files[0];
-            reread.set(path, fileData ? { tabId, fileData } : null);
-          }
-        }
-      }
-
-      // 読んでいる間に次の読み直しが予約された・別のフォルダを開いた (求めは残し、新しい読み直しに任せる)
-      if (generation !== this.screenshotGeneration || this.watchedRootFolderId !== rootFolderId) return;
-      this.folderScreenshots = {
-        rootHandle: current.rootHandle,
-        screenshots: loaded.screenshots,
-        startTimestamp: loaded.startTimestamp,
-      };
-      const container = { screenshots: loaded.screenshots, startTimestamp: loaded.startTimestamp };
-      for (const proof of reread.values()) {
-        if (proof) this.deps.replaceFile(proof.tabId, proof.fileData, container);
-      }
-      if (this.screenshotResyncDemand === demand) this.screenshotResyncDemand = null;
-      if (this.screenshotResyncFailing) {
-        this.screenshotResyncFailing = false;
-        this.clearReadFailure();
-      }
-    } catch (error) {
-      // 何も確定しない。求めは残し (取り込み直しを省かないよう force にする)、次の成功した走査でやり直す
-      console.error('Error reloading folder screenshots:', error);
-      if (this.watchedRootFolderId !== rootFolderId) return;
-      this.screenshotResyncDemand = { force: true };
-      if (!this.screenshotResyncFailing) {
-        this.screenshotResyncFailing = true;
-        this.showReadFailure(error);
-      }
-    } finally {
-      this.runningScreenshotResyncs--;
-    }
-  }
-
-  /**
    * 監視中のフォルダのファイル (FSA パス) のタブ。監視の通知はこれで引く。前に開いたフォルダ・フォルダ内の ZIP・
    * フォルダの外から入れたもののタブは、監視中のフォルダのルートの行をスコープにしないので返らない (#968 / #975)
    */
@@ -734,18 +602,11 @@ export class FolderController {
     return this.deps.sidebar.getFileIdByPath(this.watchedRootFolderId, path);
   }
 
-  /** 走査の一覧に無い proof (読み直しの間に足されたもの) のハンドルを引く。 */
-  private async findFileEntry(root: FileSystemDirectoryHandle, path: string): Promise<FSAccessFileEntry | null> {
-    const parts = path.split('/');
-    const name = parts.pop() ?? path;
-    let dir = root;
-    try {
-      for (const part of parts) dir = await dir.getDirectoryHandle(part);
-      const handle = await dir.getFileHandle(name);
-      return { handle, path, name, lastModified: 0 };
-    } catch {
-      return null;
-    }
+  /** 監視中のフォルダのファイル (FSA パス) を入れるフォルダの行。親の行が無ければルート */
+  private watchedFolderIdFor(path: string): string | undefined {
+    const root = this.watchedRootFolderId;
+    const parentPath = path.split('/').slice(0, -1).join('/');
+    return this.deps.sidebar.getFolderIdByPath(root, parentPath) ?? root ?? undefined;
   }
 
   /**
@@ -875,11 +736,6 @@ export class FolderController {
     zip.importInto({ folderId, path });
     this.notify(`${t('messages.folderOpened')}: ${name}`);
     return true;
-  }
-
-  /** 最後に予約したスクショの読み直し (#703) が終わるのを待つ */
-  whenScreenshotsResynced(): Promise<void> {
-    return this.screenshotResync;
   }
 
   /** フォルダ内の ZIP (FSA パス) から開いた行の ID。その ZIP から開いたものが無ければ undefined */

@@ -32,8 +32,8 @@ export interface ParsedFileData {
   /** 生データ（文字列、画像の場合は空） */
   rawData: string;
   /**
-   * 生のバイト列 (提出物の照合用, #293)。`rawData` は UTF-8 復号の結果で BOM が落ちるので、バイト単位で
-   * 照合するソース (フォルダのプレーンテキスト) だけが持つ。無ければ `rawData` の再符号化で代える。
+   * 生のバイト列 (提出物の照合用, #293 / #1281)。`rawData` は UTF-8 復号の結果で BOM が落ちるので、フォルダを提出物として
+   * 読むときはこれを渡す。無ければ `rawData` の再符号化で代える。
    */
   rawBytes?: Uint8Array;
   /** 解析済みデータ（proof の場合のみ） */
@@ -88,10 +88,12 @@ export class FileProcessor {
 
   /**
    * ファイルを処理（JSON かどうかは拡張子で決める）
+   *
+   * @param path 提出物の中のパス (フォルダのファイル)。省くとファイル名
    */
-  async process(file: File, forceMultiMode: boolean = false): Promise<FileProcessResult> {
+  async process(file: File, forceMultiMode: boolean = false, path: string = file.name): Promise<FileProcessResult> {
     if (file.name.endsWith('.json')) {
-      return this.jsonProcessor.process(file, forceMultiMode);
+      return this.jsonProcessor.process(file, forceMultiMode, path);
     } else {
       // JSON でない場合はプレーンテキストとして処理
       return this.processPlaintext(file);
@@ -103,7 +105,7 @@ export class FileProcessor {
    */
   async processFromHandle(handle: FileSystemFileHandle, relativePath: string): Promise<FileProcessResult> {
     const file = await handle.getFile();
-    const result = await this.process(file, true);
+    const result = await this.process(file, true, relativePath);
 
     // 相対パスを追加
     if (result.success) {

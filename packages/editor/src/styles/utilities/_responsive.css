@@ -17,6 +17,25 @@
     font-size: 18px;
   }
 
+  /* 狭い画面では、エディタの幅を取らずに重ねる。コピーのボタン (1000) より上、左のバーのメニューより下 */
+  .main-layout {
+    position: relative;
+  }
+
+  #explorer[data-open="true"] {
+    position: absolute;
+    left: 40px;
+    top: 0;
+    bottom: 0;
+    width: min(240px, calc(100% - 40px));
+    z-index: 1001;
+    box-shadow: 4px 0 12px var(--shadow);
+  }
+
+  .activitybar-dropdown {
+    z-index: 1002;
+  }
+
   #log-viewer.visible {
     flex: 0 0 100%;
     position: absolute;

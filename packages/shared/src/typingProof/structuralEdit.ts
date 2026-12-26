@@ -25,7 +25,7 @@ import { REPLACE_EDIT_KINDS_V2 } from '../specs/typingProofV2/constants.js';
 import type { EditV2 } from '../specs/typingProofV2/events.js';
 import type { StoredEvent, EditorAssistDeclaration } from '../types.js';
 import { runToEnd } from '../utils/abortGate.js';
-import { applyReplayEventTolerant, isDivergentContentSnapshot } from './replay.js';
+import { isDivergentContentSnapshot, replayEditOf, spliceText } from './replay.js';
 
 /**
  * contentChange が挿入した文字数。**ハッシュ対象の `data` の長さ**で数える (#328)。
@@ -159,6 +159,8 @@ export function isSuspiciousBulkInsert(event: StoredEvent): boolean {
  *       replay 文書の部分文字列だった (捏造 copyOperation ごと持ち込む偽装も塞ぐ)。
  *       コピー済み内容は編集で消えても有効 (editor の copiedContent と同じ)
  *   (b) 適用前の replay 文書の部分文字列である
+ *   (c) 直前の編集で文書から消えた文字列と完全に一致する (#1310。Alt+↑ / Alt+↓ の行の移動)
+ * (b) と (c) は、改行 1 つと 1 行だけの挿入なら、改行を反対の端へ移した形でも見る (`withLineBreakAtOtherEnd`)。
  * 「適用前」が重要 — 事前パスの許可リスト方式だと「実挿入 → マーカー」と並べ替えるだけで
  * 挿入後の文書を根拠に自己検証できてしまう。
  *
@@ -169,6 +171,8 @@ export function isSuspiciousBulkInsert(event: StoredEvent): boolean {
 export class SessionProvenanceLedger {
   private content = '';
   private verifiedCopies = new Set<string>();
+  /** 直前の編集で文書から消えた文字列 (無ければ空)。文書を変えないイベントでは変わらない */
+  private lastRemoved = '';
 
   /**
    * 適用済みイベントまでの replay 文書 (読み取り専用)。
@@ -183,9 +187,17 @@ export class SessionProvenanceLedger {
     return text.length > 0 && (this.verifiedCopies.has(text) || this.content.includes(text));
   }
 
+  /** 直前まで文書にあった文字列を、行の移動のように入れ直したものか (#1310) */
+  private isMovedText(text: string): boolean {
+    if (text.length === 0) return false;
+    if (text === this.lastRemoved) return true;
+    const moved = withLineBreakAtOtherEnd(text);
+    return moved !== null && (moved === this.lastRemoved || this.content.includes(moved));
+  }
+
   /**
    * イベントを 1 つ進める。返り値は「このイベントの data がセッション由来か」
-   * (適用前の文書 or 検証済みコピーに対する判定)。events の記録順に全イベントを通すこと。
+   * (適用前の文書・直前の編集で消えた文字列・検証済みコピーに対する判定)。events の記録順に全イベントを通すこと。
    */
   checkAndApply(event: StoredEvent): boolean {
     const data = typeof event.data === 'string' ? event.data : null;
@@ -204,9 +216,25 @@ export class SessionProvenanceLedger {
       return false;
     }
 
-    this.content = applyReplayEventTolerant(this.content, event);
-    return sessionDerived;
+    // 文書と一致する contentSnapshot は何も変えない (直前の編集で消えた文字列も覚えたままにする)
+    const edit = event.type === 'contentSnapshot' ? null : replayEditOf(this.content, event);
+    if (!edit) return sessionDerived;
+    const moved = !sessionDerived && event.type === 'contentChange' && this.isMovedText(edit.text);
+    this.lastRemoved = this.content.slice(edit.offset, edit.offset + edit.rangeLength);
+    this.content = spliceText(this.content, edit);
+    return sessionDerived || moved;
   }
+}
+
+/**
+ * 改行 1 つと 1 行だけの文字列の、改行を反対の端へ移したもの。それ以外は null。
+ * Monaco は行の移動を「改行 + 行」を消して「行 + 改行」を入れる (またはその逆の) 編集で出すので、行の中身が同じでも、
+ * 消えた文字列と入った文字列は一致しない (#1310)。
+ */
+function withLineBreakAtOtherEnd(text: string): string | null {
+  const [, before = '', line = '', after = ''] = /^(\r?\n)?([^\r\n]*)(\r?\n)?$/.exec(text) ?? [];
+  if (!/\S/.test(line) || (before === '') === (after === '')) return null;
+  return after + line + before;
 }
 
 /**

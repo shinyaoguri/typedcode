@@ -29,6 +29,7 @@ import type {
   ProgressDetails,
 } from '../types.js';
 import type { ExamPackageManifest } from '@typedcode/shared';
+import type { SubmissionInput } from '@typedcode/verifier';
 import type { SubmissionFormat, SubmissionReading } from '../services/submissionReading.js';
 import type { WorkerRequest, WorkerResponse } from '../workers/verificationWorkerCore.js';
 
@@ -53,7 +54,7 @@ interface QueueEntry {
 
 /** Worker に読ませている途中の提出物。Worker を作り直したら同じバイト列を読ませ直す */
 interface PendingRead {
-  bytes: Uint8Array;
+  input: SubmissionInput;
   format: SubmissionFormat;
   resolve: (read: { id: string; reading: SubmissionReading }) => void;
   reject: (error: Error) => void;
@@ -166,14 +167,17 @@ export class VerificationQueue {
   }
 
   /**
-   * 提出物のバイト列を Worker に読ませる (#1264)。読めた提出物は Worker が持ち、返す `id` を `QueueItem.submission` で指す。
+   * 提出物 (ZIP・JSON 単体のバイト列か、フォルダのファイルの一覧) を Worker に読ませる (#1264 / #1281)。読めた提出物は Worker が持ち、返す `id` を `QueueItem.submission` で指す。
    * 読めなかった提出物も resolve する (`reading.status: 'unreadable'`)。reject するのは、Worker が読み込みの途中で例外を
    * 返したときと、Worker の障害が続いて読ませる Worker が無くなったときだけ
    */
-  readSubmission(bytes: Uint8Array, format: SubmissionFormat): Promise<{ id: string; reading: SubmissionReading }> {
+  readSubmission(
+    input: SubmissionInput,
+    format: SubmissionFormat
+  ): Promise<{ id: string; reading: SubmissionReading }> {
     const id = `submission-${++this.readCount}`;
     return new Promise((resolve, reject) => {
-      this.pendingReads.set(id, { bytes, format, resolve, reject });
+      this.pendingReads.set(id, { input, format, resolve, reject });
       if (this.ensureWorker()) this.postRead(id);
     });
   }
@@ -302,7 +306,7 @@ export class VerificationQueue {
   private postRead(id: string): void {
     const read = this.pendingReads.get(id);
     if (!read || !this.worker) return;
-    const request: WorkerRequest = { type: 'read', id, bytes: read.bytes, format: read.format };
+    const request: WorkerRequest = { type: 'read', id, input: read.input, format: read.format };
     this.worker.postMessage(request);
   }
 

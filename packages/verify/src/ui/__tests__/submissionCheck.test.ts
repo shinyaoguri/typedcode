@@ -14,6 +14,7 @@
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileProcessor } from '../../services/FileProcessor.js';
+import { classifyJsonText } from '../../services/JsonFileProcessor.js';
 import { UIStateManager } from '../../state/UIStateManager.js';
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
 import type { VerificationResultData } from '../../types.js';
@@ -279,26 +280,29 @@ describe('Web submission check (#293)', () => {
   it('applies the result to a proof whose verification finished before the sources were read', async () => {
     const { files, verification, tabManager, statuses } = stack();
     // フォルダ読み込み (FSA) のように、proof が先に検証を終えてから、ソースが後から足される
-    files.addFileToVerification('a_proof.json', proofJson('a.c', 'c', CONTENT), 'folder');
+    files.registerFolder('folder', () => ({ loading: false, complete: true }));
+    files.addFolderFile('folder', classifyJsonText(proofJson('a.c', 'c', CONTENT), 'a_proof.json'));
     const proofId = tabManager.getAllTabs()[0]!.id;
     verification.handleComplete(proofId, healthy());
     expect(statuses()['a_proof.json']).toBe('success');
 
-    files.addPlaintextFile({ filename: 'a.c', type: 'plaintext', language: 'c', rawData: 'tampered' }, 'folder');
-    files.settleSubmission();
+    files.addFolderFile('folder', { filename: 'a.c', type: 'plaintext', language: 'c', rawData: 'tampered' });
+    await files.settleSubmission('folder');
 
     expect(statuses()).toMatchObject({ 'a_proof.json': 'error', 'a.c': 'error' });
   });
 
   it('re-evaluates the proof as missing-source (warning) when the offending source is removed', async () => {
     const { files, verification, tabManager, statuses } = stack();
-    files.addFileToVerification('a_proof.json', proofJson('a.c', 'c', CONTENT), 'folder');
+    files.registerFolder('folder', () => ({ loading: false, complete: true }));
+    files.addFolderFile('folder', classifyJsonText(proofJson('a.c', 'c', CONTENT), 'a_proof.json'));
     verification.handleComplete(tabManager.getAllTabs()[0]!.id, healthy());
-    files.addPlaintextFile({ filename: 'a.c', type: 'plaintext', language: 'c', rawData: 'tampered' }, 'folder');
-    files.settleSubmission();
+    files.addFolderFile('folder', { filename: 'a.c', type: 'plaintext', language: 'c', rawData: 'tampered' });
+    await files.settleSubmission('folder');
     const sourceId = tabManager.getAllTabs().find((t) => t.filename === 'a.c')!.id;
 
     files.forgetSubmissionFiles([sourceId]);
+    await files.settleSubmission('folder');
 
     // ソースが無くなったので、不一致 (error) ではなく欠落 (warning) になる
     expect(statuses()['a_proof.json']).toBe('warning');

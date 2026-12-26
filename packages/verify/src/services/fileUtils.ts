@@ -24,6 +24,14 @@ export function isImageFile(filename: string): boolean {
 }
 
 /**
+ * フォルダの中のファイルを ZIP (フォルダとは別の提出物。#1399) として開くか。開くときも監視もこの 1 つで決める (#834。
+ * 食い違うと、片方だけが取り込むファイルが出る)
+ */
+export function isZipInFolder(name: string): boolean {
+  return name.endsWith('.zip');
+}
+
+/**
  * バイナリファイルかどうかを判定（画像を除く）
  *
  * shared 版との差分は意図的: 画像は別経路 (画像タブ) で扱うので

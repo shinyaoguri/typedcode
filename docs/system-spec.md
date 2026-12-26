@@ -965,7 +965,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
 - 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
 - タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
-- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と、検証 Web の ZIP の読み込みがこれを通る (検証 Web でフォルダを開く経路はまだ通らず、`outputs/` の中の JSON を proof として読む。#1281)。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
+- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と検証 Web (ZIP・フォルダ) がこれを通る。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
 
 **照合**: 採点側が `.tcclass` の原本を渡すと、proof ごとに次のコードを 1 つ返す (shared の 1 つの関数。CLI は `--class-package <file>`、Web は `.tcclass` を渡す)。上から順に見て、最初に当たったものになる。
 
@@ -987,7 +987,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
 - 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
 - verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
-- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに直接ある proof では一覧を読まないので、照合できない旨を出す (#1281)。原本が読めなければエラーを出し、前の結果を残す
+- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 
@@ -1523,7 +1523,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   | 打鍵 | `type`・置換の文字列が `typed` |
   | IME | `composition` |
   | 補完 | `suggest`・`snippet`・`inlineCompletion` |
-  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger`。`isPureTyping` と同じ範囲)・置換の文字列が `internal` |
+  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger.isSessionDerived`。`isPureTyping` が認める範囲のうち、行の移動 (#1310) を除いたもの)・置換の文字列が `internal` |
   | 外部 | ほかの `paste`・`drop`・置換の文字列が `pasted` か `mixed` (どの文字が外部かは分からないので、すべてを数えた上限) |
   | 雛形 | `templateInjection` |
   | 不明 | `command`・`codeAction`・`program`・`unknown`・置換の文字列が `unknown`・再生と食い違う `contentSnapshot`・下の規則でたどれなかったもの |
@@ -1601,7 +1601,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 
 | 攻撃シナリオ | 検出 |
 |-----------|------|
-| (#138) 手製 proof で内部ペーストの監査マーカー (data=AI コード) と同一 data の `insertParagraph` を並べ、自分のコードのコピペに偽装する | `SessionProvenanceLedger` が replay で再現した**セッション内在性**を要求する: (a) それ以前の `copyOperation` に完全一致し、かつその data がコピー時点の replay 文書の部分文字列、または (b) 適用前の replay 文書の部分文字列。マーカー自体は判定入力にしない (ADR-0020)。不成立なら複数行 bulk 挿入として `isPureTyping=false` |
+| (#138) 手製 proof で内部ペーストの監査マーカー (data=AI コード) と同一 data の `insertParagraph` を並べ、自分のコードのコピペに偽装する | `SessionProvenanceLedger` が replay で再現した**セッション内在性**を要求する: (a) それ以前の `copyOperation` に完全一致し、かつその data がコピー時点の replay 文書の部分文字列、(b) 適用前の replay 文書の部分文字列、または (c) 直前の編集で文書から消えた文字列との完全一致 (行の移動。#1310)。改行 1 つと 1 行だけの挿入は、改行を反対の端へ移した形でも (b) と (c) を見る (Monaco は行の移動で改行の付く端を変える)。行の中身が 1 文字でも違えば認めない。マーカー自体は判定入力にしない (ADR-0020)。不成立なら複数行 bulk 挿入として `isPureTyping=false` |
 | (#175) 挿入イベント無しで `contentSnapshot` により文書を丸ごと差し替える | replay 文書と乖離した snapshot を `divergentContentSnapshotEventIndexes` に記録し、台帳には取り込まない。1 件でもあれば `isPureTyping=false`。editor の正規 snapshot は常に replay と一致する no-op |
 | (#139) minify した 1 行プログラムを `insertText` 1 イベントで投入する | 構造文字のみでない単一行 insertText は `MAX_BENIGN_SINGLE_LINE_INSERT_CHARS` を超えると benign から外れ、bulk 扱い |
 | (#720) composition を経ずに、CJK を含む長い 1 行を 1 編集で直接挿入する (拡張機能の executeEdits など) | editor が composition に対応付かない複数文字・単一行の挿入を `insertReplacementText` と記録し (§4.1)、`MAX_BENIGN_SINGLE_LINE_INSERT_CHARS` を超えれば bulk 扱い・外部入力に数える。長い 1 行の貼り付けも同じ種類で残るので、2 つの扱いから除く条件を分ける。bulk 扱い (`isPureTyping`) から除くのは、#138 のセッション内在性が成り立つ挿入。外部入力の件数 (`externalInputCount`) から除くのは、それに加えて、エディタ内のコピーを貼ったという記録の次の挿入として対応する貼り付けだけ (外部からの貼り付けと記録された挿入は、同じ文字列が証明の中にあっても数える) |

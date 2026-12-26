@@ -61,6 +61,8 @@ export class ChartController {
           }
         },
         onScreenshotClick: (screenshot) => {
+          // 拡大表示の後ろに、同じ画像の重ね表示を残さない (#1401)
+          this.screenshotOverlay?.hideImmediate();
           if (this.screenshotLightbox) {
             this.screenshotLightbox.open(screenshot);
           }

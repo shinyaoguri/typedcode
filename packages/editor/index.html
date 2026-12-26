@@ -131,6 +131,10 @@
               </button>
             </div>
           </div>
+          <!-- ファイルの一覧 (#1394) の開閉。aria-expanded は ExplorerPanel が付ける -->
+          <button class="activitybar-item" id="toggle-explorer-btn" aria-controls="explorer" data-i18n-title="activityBar.toggleExplorer" title="Explorer">
+            <i class="fas fa-folder-tree"></i>
+          </button>
           <div class="activitybar-divider"></div>
           <button class="activitybar-item" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
             <i class="fas fa-play"></i>
@@ -199,6 +203,20 @@
           </div>
         </div>
       </div>
+
+      <!-- エクスプローラー (#1394)。drop の検出の範囲 (.workbench) の外に置く (packages/editor/docs/invariants.md の 4) -->
+      <aside id="explorer" data-open="false" aria-labelledby="explorer-title">
+        <div class="explorer-header">
+          <h2 id="explorer-title" data-i18n="explorer.title">Explorer</h2>
+          <button type="button" class="explorer-control-btn" data-action="close" data-i18n-title="common.close" title="Close">
+            <i class="fas fa-times" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="explorer-body">
+          <div data-role="tree"></div>
+          <p class="explorer-empty" data-role="empty" data-i18n="explorer.empty">No open files.</p>
+        </div>
+      </aside>
 
       <!-- Workbench (Editor + Panel) -->
       <main class="workbench">

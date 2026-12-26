@@ -1,5 +1,6 @@
 /**
- * submissionReading - 提出物 (ZIP・JSON 単体) を verifier で 1 回だけ読み、一覧とタブの表示に要るものを取り出す (#1264)。
+ * submissionReading - 提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を verifier で 1 回だけ読み、一覧とタブの表示に要るものを
+ * 取り出す (#1264 / #1281)。
  *
  * 検証 Web の Worker (`workers/verificationWorkerCore.ts`) が呼ぶ。読み込みは `@typedcode/verifier/legacy-view` の
  * `readSubmissionWithDetail` で、verify-cli と同じ `readSubmission` の 1 回の読み込み・1 つの展開予算に、表示だけのファイル
@@ -9,7 +10,7 @@
  * 同梱ソースの照合と画像の照合は verifier が出す (`checkSubmissionWithDetail`)。ここでは結論を作らない
  * (verify/AGENTS.md の不変条件: shared・verifier の検証ロジックを再実装しない)。
  *
- * 形式は拡張子で決める (切り替え前の Web と verify-cli と同じ)。中身の形式が拡張子と違えば、verify-cli と同じ文言で読めない扱いにする。
+ * ZIP と JSON 単体の形式は拡張子で決める (切り替え前の Web と verify-cli と同じ)。中身の形式が拡張子と違えば、verify-cli と同じ文言で読めない扱いにする。
  */
 
 import { MAX_ZIP_TOTAL_UNCOMPRESSED, loadZipWithinLimits } from '@typedcode/shared';
@@ -17,6 +18,7 @@ import type { ScreenshotEntryCheck, SubmissionReport } from '@typedcode/shared';
 import type {
   SubmissionClassAttachments,
   SubmissionContainer,
+  SubmissionInput,
   SubmissionReadErrorCode,
   SubmissionReadLimits,
   UnreadableFileCode,
@@ -29,8 +31,8 @@ import {
 } from '@typedcode/verifier/legacy-view';
 import { isBinaryFile, isImageFile } from './fileUtils.js';
 
-/** 提出物の形式。拡張子で決める */
-export type SubmissionFormat = 'zip' | 'json';
+/** 提出物の形式。ZIP と JSON 単体は拡張子で決める。`files` はフォルダに直接あるファイルの一覧 (#1281) */
+export type SubmissionFormat = 'zip' | 'json' | 'files';
 
 /** 表示のために読んだファイル。本体は復号していないバイト列 (同梱ソースの照合と同じくバイト単位で扱えるように) */
 export interface SubmissionReadingFile {
@@ -41,14 +43,14 @@ export interface SubmissionReadingFile {
 /** 読めた提出物。`proofs`・`unreadable` は verifier の `container` の写しで、proof の行はこれで決める */
 export interface ReadableSubmissionReading {
   status: 'readable';
-  kind: 'zip' | 'json';
+  kind: SubmissionFormat;
   /** `container.proofs` のパス (同じ順。`SubmissionRef.index` はこの位置)。JSON 単体には `path` が無い */
   proofs: Array<{ path?: string }>;
   /** 証明の名前なのに証明として読めないファイル (`container.unreadable`) */
   unreadable: Array<{ path: string; code: UnreadableFileCode }>;
   /** 提出物として読むファイルのパス (ZIP のエントリの順)。JSON 単体は空 */
   paths: string[];
-  /** 表示するファイル (`isShownPath` が選んだもの。`paths` の順) */
+  /** 表示するファイル (`isShownPath` が選んだもの。`paths` の順)。フォルダは画像の一覧 (manifest) だけ (本体はメインスレッドが持つ) */
   files: SubmissionReadingFile[];
   /** 同梱ソースの照合 (verifier)。JSON 単体には無い */
   report?: SubmissionReport;
@@ -97,6 +99,9 @@ export function isShownPath(path: string): boolean {
   if (path.startsWith('screenshots/')) return filename === 'manifest.json' || isImageFile(filename);
   return isImageFile(filename) || !isBinaryFile(filename);
 }
+
+/** 画像の一覧 (表示の欄を取る。`screenshotsOfReading`) */
+export const SCREENSHOT_MANIFEST_PATH = 'screenshots/manifest.json';
 
 function startsLikeZip(bytes: Uint8Array): boolean {
   return bytes[0] === 0x50 && bytes[1] === 0x4b;
@@ -149,9 +154,8 @@ function readErrorMessage(
       if (error.cause instanceof Error) return error.cause.message;
       if (error.code === 'max-total-bytes-exceeded') {
         const limit = limits?.maxTotalBytes ?? MAX_ZIP_TOTAL_UNCOMPRESSED;
-        return format === 'zip'
-          ? `ZIP extraction exceeds budget (${limit} bytes)`
-          : `Proof file size exceeds limit (${limit} bytes)`;
+        if (format === 'zip') return `ZIP extraction exceeds budget (${limit} bytes)`;
+        return `${format === 'files' ? 'Submission' : 'Proof file'} size exceeds limit (${limit} bytes)`;
       }
       return error.message;
   }
@@ -163,17 +167,21 @@ function unreadable(code: SubmissionReadErrorCode, message: string): SubmissionI
 
 /**
  * 提出物を読む。読めなかった提出物も reject せず `status: 'unreadable'` で返す (reject するのは読み込みそのものの例外だけ)。
- * ZIP は 1 回だけ読み込み、proof・同梱ソース・画像・表示だけのファイルを 1 つの展開予算で読む (verifier の不変条件 7)
+ * ZIP は 1 回だけ読み込み、proof・同梱ソース・画像・表示だけのファイルを 1 つの展開予算で読む (verifier の不変条件 7)。
+ * フォルダは、読み終えたファイルの一覧 (`SubmissionFile[]`) で受ける
  */
 export async function readSubmissionInput(
-  bytes: Uint8Array,
+  input: SubmissionInput,
   options: SubmissionReadingOptions
 ): Promise<SubmissionInputRead> {
   const { format, limits } = options;
-  if (format === 'zip' && !startsLikeZip(bytes)) return unreadable('invalid-zip', await notZipMessage(bytes, limits));
-  if (format === 'json' && startsLikeZip(bytes)) return unreadable('invalid-json', notJsonMessage(bytes));
+  if (input instanceof Uint8Array) {
+    if (format === 'zip' && !startsLikeZip(input)) return unreadable('invalid-zip', await notZipMessage(input, limits));
+    if (format === 'json' && startsLikeZip(input)) return unreadable('invalid-json', notJsonMessage(input));
+  }
 
-  const read = await readSubmissionWithDetail(bytes, { limits, include: isShownPath });
+  const include = format === 'files' ? (path: string) => path === SCREENSHOT_MANIFEST_PATH : isShownPath;
+  const read = await readSubmissionWithDetail(input, { limits, include });
   const transfer = read.files.map((file) => file.bytes.buffer as ArrayBuffer);
   if (read.status === 'unreadable') {
     const message = readErrorMessage(read.error, format, limits);
@@ -195,7 +203,7 @@ export async function readSubmissionInput(
   return {
     reading: {
       status: 'readable',
-      kind: container.kind === 'json' ? 'json' : 'zip',
+      kind: container.kind,
       proofs: container.proofs.map(({ path }) => (path === undefined ? {} : { path })),
       unreadable: container.unreadable.map(({ path, code }) => ({ path, code })),
       paths: read.paths,

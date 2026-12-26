@@ -11,16 +11,18 @@ import type { ScreenshotManifestEntry, VerifyScreenshot } from '../types.js';
 import { normalizeScreenshotManifest } from './screenshotManifest.js';
 import type { ReadableSubmissionReading } from './submissionReading.js';
 
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /** manifest の entry のうち、verifier が照合するもの (`filename` と `imageHash` が文字列) を manifest の順に */
 function checkedManifestEntries(manifestText: string | undefined): ScreenshotManifestEntry[] {
   if (manifestText === undefined) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(manifestText);
-  } catch {
-    return [];
-  }
-  const entries: unknown[] = normalizeScreenshotManifest(parsed)?.screenshots ?? [];
+  const entries: unknown[] = normalizeScreenshotManifest(parseJson(manifestText))?.screenshots ?? [];
   return entries.filter((entry): entry is ScreenshotManifestEntry => {
     const claim = entry as { filename?: unknown; imageHash?: unknown } | null;
     return typeof claim?.filename === 'string' && typeof claim.imageHash === 'string';
@@ -69,4 +71,27 @@ export function screenshotsOfReading(
       tampered: check.status === 'tampered',
     };
   });
+}
+
+/** 記録開始時刻。画像の一覧のエクスポート時刻から、最後の画像の相対時刻を引いて推定する (推定できなければ undefined) */
+export function startTimestampOf(
+  screenshots: readonly VerifyScreenshot[],
+  manifestText: string | undefined
+): number | undefined {
+  if (screenshots.length === 0 || manifestText === undefined) return undefined;
+  // `normalizeScreenshotManifest` は、欄が無いと今の時刻で埋めるので使わない
+  const { exportedAt } = (parseJson(manifestText) ?? {}) as { exportedAt?: unknown };
+  if (typeof exportedAt !== 'string') return undefined;
+  const lastTimestamp = screenshots.reduce((max, s) => Math.max(max, s.timestamp ?? 0), 0);
+  const exportedAtMs = new Date(exportedAt).getTime();
+  return Number.isNaN(exportedAtMs) ? undefined : exportedAtMs - lastTimestamp;
+}
+
+/** 画像の結論が同じか (画像の本体の違いは見ない) */
+export function sameScreenshotVerdicts(a: readonly VerifyScreenshot[], b: readonly VerifyScreenshot[]): boolean {
+  const verdicts = (screenshots: readonly VerifyScreenshot[]): string =>
+    JSON.stringify(
+      screenshots.map((s) => [s.filename, s.imageHash, s.eventSequence, s.timestamp, s.verified, s.missing, s.tampered])
+    );
+  return verdicts(a) === verdicts(b);
 }
