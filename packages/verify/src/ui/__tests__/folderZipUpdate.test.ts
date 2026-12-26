@@ -153,7 +153,7 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
 
   it("keeps the bundled screenshots of a ZIP that replaced one without screenshots after the folder's screenshots change", async () => {
     const s = folderStack();
-    // フォルダに screenshots/ があり、ZIP はスクショを同梱しない (フォルダのスクショを渡す。#742)
+    // フォルダに screenshots/ があり、ZIP はスクショを同梱しない (ZIP はそれだけで 1 つの提出物なので 0 枚。#1399)
     const fake = new FakeFolder('submissions', {
       'screenshots/manifest.json': JSON.stringify({ version: '1.0', totalScreenshots: 0, screenshots: [] }),
       'sub.zip': await zipBytes({ [PROOF_PATH]: VALID }),
@@ -166,8 +166,7 @@ describe('a ZIP inside a watched folder changes or disappears (#785)', () => {
     await vi.waitFor(() => expect(s.zipTabAt('sub.zip', ZIP_PROOF).proofData?.content).toBe('TAMPERED CONTENT'));
     const id = s.zipTabAt('sub.zip', ZIP_PROOF).id;
 
-    // フォルダのスクショが変わっても、同梱のスクショを使う新しい ZIP の proof は取り込み直さない
-    // (外した ZIP の proof が読み直しの対象に残っていると、古い内容とフォルダのスクショで上書きされる)
+    // フォルダのスクショが変わっても、ZIP の proof は取り込み直さない
     fake.write(
       'screenshots/manifest.json',
       JSON.stringify({ version: '1.0', totalScreenshots: 0, screenshots: [], x: 1 })

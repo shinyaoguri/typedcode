@@ -165,7 +165,7 @@ export class AppController {
       uiState: this.uiState,
       verificationQueue: this.verificationQueue,
       // ZIP と JSON 単体は検証の Worker が verifier で 1 回だけ読み、読んだ提出物の proof をそのまま検証する (#1264)
-      readSubmission: (bytes, format) => this.verificationQueue.readSubmission(bytes, format),
+      readSubmission: (input, format) => this.verificationQueue.readSubmission(input, format),
       sidebar: this.sidebar,
       statusBar: this.statusBar,
       generateId: () => this.generateId(),
@@ -211,20 +211,13 @@ export class AppController {
       sidebar: this.sidebar,
       statusBar: this.statusBar,
       generateId: () => this.generateId(),
-      addFileToVerification: (filename, rawData, folderId, relativePath, screenshots, startTimestamp) => {
-        this.fileController.addFileToVerification(
-          filename,
-          rawData,
-          folderId,
-          relativePath,
-          screenshots,
-          startTimestamp
-        );
-      },
-      addPlaintextFile: (fileData, folderId) => this.fileController.addPlaintextFile(fileData, folderId),
-      addImageFile: (fileData, folderId) => this.fileController.addImageFile(fileData, folderId),
-      replaceFile: (id, fileData, container) => this.fileController.replaceFile(id, fileData, container),
-      settleSubmission: () => this.fileController.settleSubmission(),
+      registerFolder: (rootId, readState) => this.fileController.registerFolder(rootId, readState),
+      addFolderFile: (rootId, fileData, folderId) => this.fileController.addFolderFile(rootId, fileData, folderId),
+      replaceFile: (id, fileData) => this.fileController.replaceFile(id, fileData),
+      replaceUnlistedFile: (rootId, fileData) => this.fileController.replaceUnlistedFile(rootId, fileData),
+      deleteFolderFile: (rootId, path) => this.fileController.deleteFolderFile(rootId, path),
+      openZip: (bytes) => this.fileController.openZip(bytes),
+      settleSubmission: (rootId) => this.fileController.settleSubmission(rootId),
       onStatusBarUpdate: (message) => this.updateStatusBar(message),
       onFileRemove: (id) => this.handleFileRemove(id),
     });
@@ -364,6 +357,7 @@ export class AppController {
     // 外れるファイルは、サイドバーから消す前に控える (消した後は引けない)
     const removedIds = this.sidebar.getFileIdsInFolderTree(folderId);
     this.tabController.removeFolder(folderId);
+    this.fileController.forgetFolder(folderId);
     this.fileController.forgetSubmissionFiles(removedIds);
     this.updateStatusBar();
   }

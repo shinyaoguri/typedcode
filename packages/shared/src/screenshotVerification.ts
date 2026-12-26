@@ -76,7 +76,7 @@ export function isChainBackedImageHash(imageHash: string, chainImageHashes?: Rea
 }
 
 /**
- * 1 画像の検証。verify (web) の ScreenshotService と verify-cli が共に使う判定の実体。
+ * 1 画像の検証。`checkScreenshotArtifacts` を通して verify-cli と検証 Web が共に使う判定の実体。
  */
 export async function checkScreenshotImage(
   bytes: ArrayBuffer | Uint8Array,

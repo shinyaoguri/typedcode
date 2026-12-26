@@ -86,7 +86,7 @@ e2e の後も手元の verifier が偽の出題者鍵を信頼し続ける。#22
 ## 見た目・動きの証跡 (`npm run shots`)
 
 E2E は見た目を画素で比べないので、editor / verify の見た目・動きを変えた PR には本文に
-before/after の画像を載せる ([ADR-0036](../../docs/adr/0036-visual-evidence-on-prs.md))。その素材を撮るのが
+before/after の証跡を示す ([ADR-0036](../../docs/adr/0036-visual-evidence-on-prs.md))。その素材を撮るのが
 [tests/shots.spec.ts](tests/shots.spec.ts) (タイトルに `@shots`。何も assert しない) で、通常の
 `npm run test` からは外してある。
 
@@ -97,10 +97,12 @@ npm run shots -w @typedcode/e2e   # packages/e2e/shots/ に PNG・アニメー�
 - `manifest.json` は `[{file, caption}]` の配列で、何を撮ったかの正本
 - 打鍵の様子はコマ撮りを `img2webp` (macOS: `brew install webp` / Debian: `apt-get install webp`) で
   可逆のアニメーション WebP に束ねる。`img2webp` が無ければ WebP だけ飛ばす
-- `shots/` は gitignore 済み。画像はコミットせず Gyazo に上げて PR 本文に貼る (repo-standards
+- `shots/` は gitignore 済み。手で載せる画像はコミットせず Gyazo に上げて PR 本文に貼る (repo-standards
   プラグインの gyazo-capture スキル)。before は main で同じコマンドを打って撮る
 - UI に触れた PR には、CI ([visual-evidence.yml](../../.github/workflows/visual-evidence.yml)) が base と head で
-  このコマンドを回して before/after の表をコメントする。要る画面を本文の「見た目の証跡」へ写す
+  このコマンドを回して before/after の表をコメントする。変化が写っている画面を、本文の「見た目の証跡」に
+  `自動撮影: 02-editor.png` のようにファイル名で名指しする
+  ([ADR-1390](../../docs/adr/1390-count-ci-captures-named-in-the-body.md))。変えた画面が無ければ spec に足す
 
 ## 記録側 PoSW のベンチ (`npm run bench:posw`)
 
@@ -172,6 +174,8 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | 2 | external-paste.spec.ts | 外部クリップボードを実ペースト → insertFromPaste 記録・Pure Typing: NO |
 | - | menu-paste-recording.spec.ts | 右クリックのメニューとコマンドパレットからの貼り付けが、キーで貼ったときと同じに記録される (#1219) |
 | 3 | internal-paste.spec.ts | 自分のコードを内部コピペ → insertFromInternalPaste (許可)・Pure Typing: YES |
+| - | run-shortcut.spec.ts | Windows と macOS の UA で、Ctrl+Enter が本文と編集の記録を変えずに 1 回だけ実行し、打鍵は残る (#1309) |
+| - | move-line-pure-typing.spec.ts | 手で打った行を Alt+↑ / Alt+↓ で動かす (1 行と 2 行の選択、先頭・最終行越え) → Pure Typing: YES・外部入力 0 件 (#1310) |
 | 4 | tab-switch.spec.ts | フォーカス喪失→復帰 → focusChange 記録・focus loss 計上 |
 | 7 | synthetic-keystroke.spec.ts | 合成打鍵に isTrusted=false が付く (ADR-0018)・信頼打鍵には付かない |
 

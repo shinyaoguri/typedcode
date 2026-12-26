@@ -218,10 +218,9 @@ export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algori
 // 問題パッケージ exam-package@2 (検査と packageHash は examPackage.ts。#1172)
 // ============================================================================
 //
-// **ここだけは、上の凍結に入っていない** (タグ `examPackageCore` も): 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで
-// 決まらないので、固定ベクタを置いていない。凍結は新しいタブの既定を切り替えるとき (#1138) に行う
+// **ここだけは、上の凍結に入っていない** (タグ `examPackageCore` も)。固定ベクタを置いて凍結するのは #1138
 
-/** exam-package@2 の署名 core のキー (`@1` に `seb` を足した。完全一致を要求する) */
+/** exam-package@2 の署名 core のキー (`@1` に `seb` と `input` を足した。完全一致を要求する) */
 export const EXAM_PACKAGE_CORE_KEYS_V2 = [
   'kind',
   'specVersion',
@@ -234,6 +233,7 @@ export const EXAM_PACKAGE_CORE_KEYS_V2 = [
   'deadline',
   'allowed',
   'seb',
+  'input',
   'keyId',
   'algorithm',
 ] as const;
@@ -242,3 +242,10 @@ export const EXAM_PACKAGE_CORE_KEYS_V2 = [
 export const EXAM_PACKAGE_SEB_KEYS_V2 = ['configKeys'] as const;
 /** `seb.configKeys` の件数の上限 (下限は 1。SEB を求めないことは null で表す) */
 export const MAX_SEB_CONFIG_KEYS_V2 = 8;
+
+/** 署名 core の `input` が null でないときのキー (完全一致を要求する。ADR-1017) */
+export const EXAM_PACKAGE_INPUT_KEYS_V2 = ['externalText', 'assist'] as const;
+/** `input.externalText` が null でないときの値 */
+export const EXAM_PACKAGE_EXTERNAL_TEXT_V2 = ['allow', 'deny'] as const;
+/** `input.assist` が null でないときのキー (完全一致を要求する。値は boolean) */
+export const EXAM_PACKAGE_ASSIST_KEYS_V2 = ['completion', 'brackets', 'indent'] as const;

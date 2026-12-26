@@ -20,6 +20,7 @@ import { handleBeforeUnload } from './beforeUnloadGuard.js';
 import { setupResetDialog } from './resetDialog.js';
 import { handleTemplateDrop, isTemplateFile } from './TemplateHandler.js';
 import { showLanguageDescriptionInTerminal } from './TerminalHandler.js';
+import { reserveRunShortcut } from './runShortcut.js';
 import { isLanguageSelectable } from '../config/SupportedLanguages.js';
 import { stopSketch } from '../execution/stopSketch.js';
 
@@ -38,7 +39,6 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   // テンプレートファイルのドラッグ＆ドロップ
   const editorArea = document.querySelector('.workbench');
   let dropOverlay: HTMLElement | null = null;
-  let dragCounter = 0; // ネストしたdragenter/dragleaveを正しく処理するためのカウンター
 
   // ドロップオーバーレイを作成
   const createDropOverlay = (): HTMLElement => {
@@ -78,27 +78,18 @@ export function setupStaticEventListeners(ctx: AppContext): void {
       if (items && items.length > 0) {
         for (const item of Array.from(items)) {
           if (item.kind === 'file') {
-            dragCounter++;
-            if (dragCounter === 1) {
-              showDropOverlay();
-            }
+            showDropOverlay();
             break;
           }
         }
       }
     });
 
-    // ドラッグ終了時（ウィンドウから離れた時）
+    // ドラッグ終了時（ウィンドウから離れた時と、受け付けない場所 (エクスプローラーなど) で離した時）。
+    // dragenter は要素をまたぐたびに起きるので、数では数えない (#1394)
     document.addEventListener('dragleave', (e) => {
       const event = e as DragEvent;
-      // ウィンドウ外に出た場合のみカウンターを減らす
-      if (event.relatedTarget === null || !(event.relatedTarget instanceof Node)) {
-        dragCounter--;
-        if (dragCounter <= 0) {
-          dragCounter = 0;
-          hideDropOverlay();
-        }
-      }
+      if (!(event.relatedTarget instanceof Node)) hideDropOverlay();
     });
 
     // ドラッグオーバー時のデフォルト動作を防止（ドロップを許可）
@@ -123,7 +114,6 @@ export function setupStaticEventListeners(ctx: AppContext): void {
       const files = event.dataTransfer?.files;
 
       // オーバーレイを非表示
-      dragCounter = 0;
       hideDropOverlay();
 
       if (files && files.length > 0) {
@@ -146,10 +136,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     });
 
     // ドロップがキャンセルされた場合（ESCキーなど）
-    document.addEventListener('drop', () => {
-      dragCounter = 0;
-      hideDropOverlay();
-    });
+    document.addEventListener('drop', hideDropOverlay);
   }
 
   // 言語切り替え
@@ -310,6 +297,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], { ignoreTarget });
   // メニューとコマンドパレットからの貼り付けは、そのままだと paste イベントを起こさず、上の検出器に届かない (#1219)
   routePasteCommandThroughPasteEvent();
+  // Ctrl+Enter は実行に使うので、Monaco に空行を入れさせない (#1309)
+  reserveRunShortcut();
   // コピーと切り取りは、コードの入力欄からのものだけを拾う。切り取りの記録は、本文から消す編集より前に並べる
   const copyDetector = new CopyDetector(ctx.editor, onCopied);
   ctx.editorController.setRecordPendingCutCallback(() => copyDetector.reportPendingCut());

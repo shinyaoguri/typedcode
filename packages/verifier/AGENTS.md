@@ -1,6 +1,6 @@
 # packages/verifier — AGENTS.md
 
-`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の CLI (`packages/verify-cli`) は提出物の入口 (`readSubmission` と `legacy-view` の `verifySubmissionWithDetail`) を通る (#1260)。公式の Web (`packages/verify`) は、ZIP・JSON 単体を検証 Worker が `legacy-view` の `readSubmissionWithDetail` で 1 回だけ読み、proof を 1 件ずつ `verifySubmissionFileWithDetail` で検証する (#1264)。Worker を作り直して container を失った proof だけ proof 1 件の入口 (`verifyProofWithDetail`) を通る。フォルダ (FSA) とフォルダの中の ZIP は、まだ Web が読み込みと照合を自分で組み立てている (#1281)。
+`@typedcode/verifier` は **proof 1 件と、提出物 (ZIP・proof の JSON 単体・フォルダ) を検証する入口** (private。npm へはまだ出さない = #813。#811 段階 E・F / ADR-0054)。公式の CLI (`packages/verify-cli`) は提出物の入口 (`readSubmission` と `legacy-view` の `verifySubmissionWithDetail`) を通る (#1260)。公式の Web (`packages/verify`) は、ZIP (フォルダの中の ZIP も。#1399)・JSON 単体を検証 Worker が `legacy-view` の `readSubmissionWithDetail` で 1 回だけ読み、proof を 1 件ずつ `verifySubmissionFileWithDetail` で検証する (#1264)。Worker を作り直して container を失った proof だけ proof 1 件の入口 (`verifyProofWithDetail`) を通る。フォルダ (FSA) に直接あるファイルは、読み終えた一覧 (`SubmissionFile[]`) を同じ `readSubmissionWithDetail` に渡して照合し、proof は proof 1 件の入口で検証する (#1281)。
 
 ## 責務と境界
 

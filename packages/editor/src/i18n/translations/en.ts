@@ -69,6 +69,12 @@ export const en: TranslationKeys = {
     newTab: 'New Tab',
     copyCode: 'Copy Code',
     loadProblem: 'Load problem',
+    toggleExplorer: 'Toggle Explorer',
+  },
+
+  explorer: {
+    title: 'Explorer',
+    empty: 'No open files.',
   },
 
   resetDialog: {

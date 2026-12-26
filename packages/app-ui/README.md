@@ -16,8 +16,9 @@ editor・`/author`・検証 Web (verify) が共有する、画面まわりの内
 | `src/betaNotice.ts` | `createBetaNotice` (beta のビルドに出す印・注意書き・安定版へのリンク。見た目は `styles/components/_beta-notice.css`、検証 Web は自分の CSS) |
 | `src/aboutDialog.ts` | `openAboutDialog` (About の骨組みと閉じ方)・`formatAboutDate`。文言・項目・リンク先はアプリが渡し、見た目はアプリの `.modal-about` の CSS (editor と検証 Web) |
 | `src/tabDragReorder.ts` | `TabDragReorder` (タブのドラッグでの並べ替えとクリックの見分け。並び・選択・描き直しはアプリが関数で渡す。editor と検証 Web) |
+| `src/fileTree.ts` | `FileTree` (ファイルのツリー。role=tree・矢印キーでの移動・フォルダの開閉・描き直しでのフォーカスの保持。項目と選んだときの動作はアプリが渡す。見た目は `styles/components/_file-tree.css`。editor のエクスプローラー) |
 | `src/findWidget.ts` | `isInFindWidget` (要素が Monaco の検索・置換の窓の中にあるか)、`isInEditorOverlay` (要素が、コードに重なって出る部品の中にあるか) など |
-| `styles/` | editor と `/author` が共有する CSS 部品 (`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`) |
+| `styles/` | editor と `/author` が共有する CSS 部品 (`variables/_colors`・`layout/_titlebar`・`layout/_main`・`components/_activitybar`・`_statusbar`・`_tabs`・`_markdown`・`_modals`・`_problem-panel`・`_external-text-drop`・`_beta-notice`・`_file-tree`) |
 
 ## 使い方
 

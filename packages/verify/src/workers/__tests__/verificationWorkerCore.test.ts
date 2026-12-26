@@ -38,7 +38,7 @@ async function readZip(handle: ReturnType<typeof core>['handle'], id = 's1'): Pr
   await handle({
     type: 'read',
     id,
-    bytes: await zipOf({ 'valid_proof.json': VALID, 'valid.js': 'ok' }),
+    input: await zipOf({ 'valid_proof.json': VALID, 'valid.js': 'ok' }),
     format: 'zip',
   });
   return id;

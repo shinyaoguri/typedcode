@@ -9,9 +9,11 @@
 
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import type { SubmissionInput, SubmissionReadLimits } from '@typedcode/verifier';
 import { vi } from 'vitest';
 import { FileProcessor } from '../../services/FileProcessor.js';
 import { runProofVerification } from '../../services/proofVerification.js';
+import { readSubmissionInput, type SubmissionFormat } from '../../services/submissionReading.js';
 import { UIStateManager } from '../../state/UIStateManager.js';
 import { VerifyTabManager } from '../../state/VerifyTabManager.js';
 import type { QueueItem, VerifyTabState } from '../../types.js';
@@ -67,6 +69,7 @@ export function folderStack() {
     },
     remove: (id: string) => waiting.delete(id),
     reverifyWithManifest: vi.fn(),
+    endSubmission: vi.fn(),
   };
 
   const verification = new VerificationController({
@@ -79,6 +82,15 @@ export function folderStack() {
     tabController: { showTabContent: vi.fn(), openTabForFile: vi.fn(), updateVerificationProgressUI: vi.fn() },
   } as unknown as VerificationControllerDependencies);
 
+  /** 提出物の読み込み (検証 Worker の代わり)。`failWith` を入れている間は、Worker の障害として例外で止まる */
+  const reads = {
+    formats: [] as SubmissionFormat[],
+    failWith: null as Error | null,
+    limits: undefined as SubmissionReadLimits | undefined,
+    /** 読み終えた結果を返す前に待つ */
+    hold: undefined as Promise<void> | undefined,
+  };
+
   let n = 0;
   const generateId = () => `t${++n}`;
   const files = new FileController({
@@ -86,6 +98,14 @@ export function folderStack() {
     tabManager,
     uiState,
     verificationQueue: queue,
+    readSubmission: async (input: SubmissionInput, format: SubmissionFormat) => {
+      reads.formats.push(format);
+      if (reads.failWith) throw reads.failWith;
+      const { hold } = reads;
+      const { reading } = await readSubmissionInput(input, { format, limits: reads.limits });
+      await hold;
+      return { reading };
+    },
     sidebar,
     statusBar,
     generateId,
@@ -94,6 +114,14 @@ export function folderStack() {
     onSubmissionChange: (id: string) => verification.recomputeStatus(id),
   } as unknown as ConstructorParameters<typeof FileController>[0]);
 
+  /** AppController.handleFileRemove と同じ外し方 (検証キュー・tabManager・サイドバー・照合の材料から) */
+  function removeFile(id: string): void {
+    queue.remove(id);
+    tabManager.removeTab(id);
+    sidebar.removeFile(id);
+    files.forgetSubmissionFiles([id]);
+  }
+
   /** 操作の知らせの文 (追加・変更・削除など)。検証中・集約の間は、出してもステータスバーの表示にはならない */
   const notices: string[] = [];
   const folder = new FolderController({
@@ -101,22 +129,18 @@ export function folderStack() {
     sidebar,
     statusBar,
     generateId,
-    addFileToVerification: (...args) => files.addFileToVerification(...args),
-    addPlaintextFile: (fileData, folderId) => files.addPlaintextFile(fileData, folderId),
-    addImageFile: (fileData, folderId) => files.addImageFile(fileData, folderId),
-    replaceFile: (id, fileData, container) => files.replaceFile(id, fileData, container),
-    settleSubmission: () => files.settleSubmission(),
+    registerFolder: (rootId, readState) => files.registerFolder(rootId, readState),
+    addFolderFile: (rootId, fileData, folderId) => files.addFolderFile(rootId, fileData, folderId),
+    replaceFile: (id, fileData) => files.replaceFile(id, fileData),
+    replaceUnlistedFile: (rootId, fileData) => files.replaceUnlistedFile(rootId, fileData),
+    deleteFolderFile: (rootId, path) => files.deleteFolderFile(rootId, path),
+    openZip: (bytes) => files.openZip(bytes),
+    settleSubmission: (rootId) => files.settleSubmission(rootId),
     onStatusBarUpdate: (message) => {
       if (message !== undefined) notices.push(message);
       render(message);
     },
-    // AppController.handleFileRemove と同じ外し方 (検証キュー・tabManager・サイドバー・照合の材料から)
-    onFileRemove: (id) => {
-      queue.remove(id);
-      tabManager.removeTab(id);
-      sidebar.removeFile(id);
-      files.forgetSubmissionFiles([id]);
-    },
+    onFileRemove: removeFile,
   });
   opened.push(folder);
 
@@ -129,10 +153,20 @@ export function folderStack() {
     }
   }
 
-  /** 監視を 1 回回し、その走査が予約したスクショの読み直し (#703) の終わりまで待つ。 */
+  /** 監視を 1 回回す。変わったファイルの読み込みと照合は待たない (読み込みを止めておくテスト用) */
+  function scan(): Promise<void> {
+    return (folder as unknown as SyncInternals).syncManager.forceSync();
+  }
+
+  /** 監視を 1 回回し、変わったファイルの読み込みと、フォルダの照合の付け直し (#703 / #1281) の終わりまで待つ。 */
   async function sync(): Promise<void> {
-    await (folder as unknown as SyncInternals).syncManager.forceSync();
-    await folder.whenScreenshotsResynced();
+    await scan();
+    await folder.whenSettled();
+  }
+
+  /** 監視中のフォルダの照合の付け直しが終わるまで待つ (一覧から外した後など) */
+  async function settleFolder(): Promise<void> {
+    await files.settleSubmission(folder.getWatchedRootFolderId()!);
   }
 
   function tabOf(id: string | undefined, path: string): VerifyTabState {
@@ -187,9 +221,13 @@ export function folderStack() {
     verification,
     waiting,
     enqueued,
+    reads,
     notices,
     drain,
+    scan,
     sync,
+    removeFile,
+    settleFolder,
     fileIdAt,
     folderIdAt,
     zipFileIdAt,

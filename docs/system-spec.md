@@ -654,7 +654,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 | 仕様 | `kind` | `specVersion` | 対象 |
 |---|---|---|---|
 | `typing-proof@2` | `typing-proof` | 2 | proof (root・イベントチェーン・最終 hash) |
-| `exam-package@2` | `exam-package` | 2 | 問題パッケージ。署名の対象に `seb` を足す |
+| `exam-package@2` | `exam-package` | 2 | 問題パッケージ。署名の対象に `seb` と `input` を足す |
 | `session-token@2` | `session-token` | 2 | セッション開始トークン |
 | `signed-checkpoint@2` | `signed-checkpoint` | 2 | 署名チェックポイント |
 | `seb-attestation@1` | `seb-attestation` | 1 | SEB の中で受験したことの署名付きの記録 (発行は #1052) |
@@ -790,15 +790,18 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 #### 問題パッケージ (exam-package@2)
 
-`exam-package@1` (§4.11) に、SEB の指定 `seb` を足したもの (ADR-0069 決定 7)。**まだ凍結していない**: 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで決まらないので、固定ベクタを置かない。凍結するまで core の形は変わりうるので (残りは #1321)、新しいタブの既定を `typing-proof@2` に切り替えた (#1386) 後も、本番の editor は開かない。
+`exam-package@1` (§4.11) に、SEB の指定 `seb` と入力条件 `input` を足したもの (ADR-0069 決定 7、[ADR-1017](adr/1017-signed-exam-input-conditions.md))。**まだ凍結していない**: 固定ベクタを置いて凍結するのは #1138。凍結するまで core の形は変わりうるので、新しいタブの既定を `typing-proof@2` に切り替えた (#1386) 後も、本番の editor は開かない。
 
-- 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, keyId, algorithm}`。キー集合は完全一致で、`seb` 以外の項目の形は `@1` と同じ
+- 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, input, keyId, algorithm}`。キー集合は完全一致で、`seb` と `input` 以外の項目の形は `@1` と同じ
 - `seb` は null (SEB を求めない) か `{configKeys: string[]}`。キー集合は完全一致。`configKeys` は受験に使ってよい SEB の設定の Config Key の一覧で、1〜8 個、どれも 64 桁の小文字 hex。空の一覧と、同じ値の重複は拒否する
-- `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、署名の検証が落ちる
+- `input` は null (何も指定しない) か `{externalText, assist}` (#1321)。どの階層もキー集合は完全一致で、両方が null の組は拒否する (「何も指定しない」の書き方を `input: null` の 1 つにするため)
+  - `externalText`: null (指定なし)・`"allow"`・`"deny"`。外部からの貼り付けとドロップの可否
+  - `assist`: null (指定なし) か `{completion, brackets, indent}` (3 つとも boolean)。`true` は今と同じ、`false` は切る。今より強い補助を表す値は無い
+- `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、`input` のどの値を書き換えても、署名の検証が落ちる
 - ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
-- **`seb` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、`seb` を使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
+- **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出す。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は dev の上書きが `typing-proof@2` のときだけ開く (新しいタブの既定からは決めない。#1386)。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出し、`input` と `variant` は書き出しのパネルで選んだとおりに入れる (#1321。既定は `input: null`・`variant: null`)。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は dev の上書きが `typing-proof@2` のときだけ開く (新しいタブの既定からは決めない。#1386)。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
@@ -965,7 +968,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
 - 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
 - タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
-- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と、検証 Web の ZIP の読み込みがこれを通る (検証 Web でフォルダを開く経路はまだ通らず、`outputs/` の中の JSON を proof として読む。#1281)。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
+- `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と検証 Web (ZIP・フォルダ) がこれを通る。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
 
 **照合**: 採点側が `.tcclass` の原本を渡すと、proof ごとに次のコードを 1 つ返す (shared の 1 つの関数。CLI は `--class-package <file>`、Web は `.tcclass` を渡す)。上から順に見て、最初に当たったものになる。
 
@@ -987,7 +990,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
 - 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
 - verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
-- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダから開いた proof では一覧を読まないので、照合できない旨を出す (#1281)。原本が読めなければエラーを出し、前の結果を残す
+- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 
@@ -1523,7 +1526,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   | 打鍵 | `type`・置換の文字列が `typed` |
   | IME | `composition` |
   | 補完 | `suggest`・`snippet`・`inlineCompletion` |
-  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger`。`isPureTyping` と同じ範囲)・置換の文字列が `internal` |
+  | 内部コピー | `paste` のうち、その時点の本文かコピーの記録にあると確かめられた文字列 (`SessionProvenanceLedger.isSessionDerived`。`isPureTyping` が認める範囲のうち、行の移動 (#1310) を除いたもの)・置換の文字列が `internal` |
   | 外部 | ほかの `paste`・`drop`・置換の文字列が `pasted` か `mixed` (どの文字が外部かは分からないので、すべてを数えた上限) |
   | 雛形 | `templateInjection` |
   | 不明 | `command`・`codeAction`・`program`・`unknown`・置換の文字列が `unknown`・再生と食い違う `contentSnapshot`・下の規則でたどれなかったもの |
@@ -1590,7 +1593,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 
 | 攻撃シナリオ | 検出 |
 |-----------|------|
-| (#138) 手製 proof で内部ペーストの監査マーカー (data=AI コード) と同一 data の `insertParagraph` を並べ、自分のコードのコピペに偽装する | `SessionProvenanceLedger` が replay で再現した**セッション内在性**を要求する: (a) それ以前の `copyOperation` に完全一致し、かつその data がコピー時点の replay 文書の部分文字列、または (b) 適用前の replay 文書の部分文字列。マーカー自体は判定入力にしない (ADR-0020)。不成立なら複数行 bulk 挿入として `isPureTyping=false` |
+| (#138) 手製 proof で内部ペーストの監査マーカー (data=AI コード) と同一 data の `insertParagraph` を並べ、自分のコードのコピペに偽装する | `SessionProvenanceLedger` が replay で再現した**セッション内在性**を要求する: (a) それ以前の `copyOperation` に完全一致し、かつその data がコピー時点の replay 文書の部分文字列、(b) 適用前の replay 文書の部分文字列、または (c) 直前の編集で文書から消えた文字列との完全一致 (行の移動。#1310)。改行 1 つと 1 行だけの挿入は、改行を反対の端へ移した形でも (b) と (c) を見る (Monaco は行の移動で改行の付く端を変える)。行の中身が 1 文字でも違えば認めない。マーカー自体は判定入力にしない (ADR-0020)。不成立なら複数行 bulk 挿入として `isPureTyping=false` |
 | (#175) 挿入イベント無しで `contentSnapshot` により文書を丸ごと差し替える | replay 文書と乖離した snapshot を `divergentContentSnapshotEventIndexes` に記録し、台帳には取り込まない。1 件でもあれば `isPureTyping=false`。editor の正規 snapshot は常に replay と一致する no-op |
 | (#139) minify した 1 行プログラムを `insertText` 1 イベントで投入する | 構造文字のみでない単一行 insertText は `MAX_BENIGN_SINGLE_LINE_INSERT_CHARS` を超えると benign から外れ、bulk 扱い |
 | (#720) composition を経ずに、CJK を含む長い 1 行を 1 編集で直接挿入する (拡張機能の executeEdits など) | editor が composition に対応付かない複数文字・単一行の挿入を `insertReplacementText` と記録し (§4.1)、`MAX_BENIGN_SINGLE_LINE_INSERT_CHARS` を超えれば bulk 扱い・外部入力に数える。長い 1 行の貼り付けも同じ種類で残るので、2 つの扱いから除く条件を分ける。bulk 扱い (`isPureTyping`) から除くのは、#138 のセッション内在性が成り立つ挿入。外部入力の件数 (`externalInputCount`) から除くのは、それに加えて、エディタ内のコピーを貼ったという記録の次の挿入として対応する貼り付けだけ (外部からの貼り付けと記録された挿入は、同じ文字列が証明の中にあっても数える) |

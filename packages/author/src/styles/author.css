@@ -806,21 +806,31 @@ body::before {
   height: 16px;
 }
 
-/* 授業の配布物の方針 (#645): 「教室で実施」/「持ち帰り」の選択 */
-.author-class-policy {
+/* 書き出しのパネルの選択の組: 授業の方針 (#645) と、試験の入力の条件 (#1321) */
+.author-fieldset {
   margin: var(--spacing-lg) 0 0;
   padding: 0;
   border: none;
 }
-.author-class-policy legend {
+.author-fieldset legend {
   padding: 0;
   font-weight: 500;
 }
-.author-class-policy .author-check {
+.author-fieldset .author-check {
   margin-top: var(--spacing-sm);
 }
-.author-class-policy .author-hint {
+.author-fieldset .author-hint {
   margin-left: calc(16px + var(--spacing-sm));
+}
+
+.author-group-heading {
+  font-weight: 600;
+}
+.author-assist-items {
+  margin-left: calc(16px + var(--spacing-sm));
+}
+.author-assist-items .author-hint {
+  margin-left: 0;
 }
 
 /* 鍵設定パネル内の既存鍵/新規生成タブ */

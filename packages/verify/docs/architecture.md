@@ -10,14 +10,14 @@
 | `ui/controllers/` | `VerificationController`, `TabController` (描き直しの判断に使う「最後に描いたタブとその状態」もここだけが持つ。#1345), `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (表示しているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `pointSeries` (統合グラフの点の系列の定義の一覧。種類ごとの高さ・色・形。#1353), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |
-| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events と本文を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `submissionScreenshots` (verifier の画像の照合を表示の形に写す), `screenshotImageUrl` (画像の表示用の URL を作る・解放する。#1284), `classMaterials` (授業の配布物の原本 `.tcclass` の読み込みと、照合のカードを出すかの決め方。照合は shared の `checkClassAttachments`。#1258) |
+| `services/` | `specResult` (`verifyProofBySpec` の結果を既存の表示が読む形へ写す純関数。写しは verify-cli と同じ shared の `projectSpecResult` / `projectExamBinding`), `proofEvents` (検査していない proof の events と本文を、読める形のときだけ返す), `FileSystemAccessService`, `FolderSyncManager`, `SyntaxHighlighter`, `TrustCalculator`, `DiffService`, `ChartPreferencesService`, `proofVerification` (shared への委譲アダプタ + 総合判定 / 保証入力の写像), `submissionReading` (提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を verifier で 1 回だけ読み、一覧の材料を取り出す。Worker が呼ぶ), `folderSubmission` (開いたフォルダに直接あるファイルの材料と、最後に付けた照合。#1281), `submissionScreenshots` (verifier の画像の照合を表示の形に写す), `screenshotImageUrl` (画像の表示用の URL を作る・解放する。#1284), `classMaterials` (授業の配布物の原本 `.tcclass` の読み込みと、照合のカードを出すかの決め方。照合は shared の `checkClassAttachments`。#1258) |
 | `workers/` | `verificationWorker.ts` (Web Worker のメッセージ入出力のみ)、`verificationWorkerCore.ts` (メッセージ 1 件ごとの処理: 提出物の読み込み・proof の検証・提出物を手放す。検証は `services/proofVerification` と verifier へ) |
 
 ## データフロー
 
 ```
 File Selection (drag&drop / FSA API)
-  ├─ ZIP・JSON 単体 (#1264)
+  ├─ ZIP・JSON 単体 (#1264)・フォルダの中の ZIP (#1399。FileController.openZip から。行の置き場だけが違う)
   │   → FileController.processFile → VerificationQueue.readSubmission (バイト列を Worker へ)
   │   → workers/verificationWorkerCore (read) → services/submissionReading.readSubmissionInput
   │      ├─ @typedcode/verifier/legacy-view の readSubmissionWithDetail (1 回の読み込み・1 つの展開の予算で、
@@ -28,8 +28,12 @@ File Selection (drag&drop / FSA API)
   │   → proof を提出物の中の位置 (SubmissionRef) で VerificationQueue へ
   │   (授業の一覧 attachments.json もここでタブに付く。採点者が .tcclass を渡すと、FileController.loadClassPackageForTab が
   │    同じ提出物のタブをメインスレッドで照合する。再検証はしない。#1258)
-  └─ フォルダ (FSA)・フォルダの中の ZIP (#1281 まで)・それ以外のファイル
-      → FileProcessor / ZipFileProcessor → FileController (照合は settleSubmission) → VerificationQueue (proof を送る)
+  ├─ フォルダ (FSA) に直接あるファイル (#1281。不変条件 16)
+  │   → FolderController → FileProcessor → FileController.addFolderFile (行・タブ・FolderSubmission の材料)
+  │     → VerificationQueue (proof を送る)
+  │   → ファイルが揃ったら FileController.settleSubmission → VerificationQueue.readSubmission (ファイルの一覧を Worker へ)
+  │     → readSubmissionInput (ZIP と同じ) → 照合の結果・スクリーンショット・授業の一覧をタブに付ける
+  └─ それ以外のファイル (平文) → FileProcessor → FileController
   → VerificationQueue (イベント数の少ない順。Worker が持つ提出物の proof は位置で指し、持たなければ proof を送る)
   → workers/verificationWorker.ts → verificationWorkerCore (verify)
      ├─ 提出物を持つ: verifySubmissionFileWithDetail → services/proofVerification.resultDataOf
@@ -53,7 +57,7 @@ File Selection (drag&drop / FSA API)
 署名 cp の失敗を畳み込んで整合性チップが誤って FAILED になっていた。web↔CLI の結論一致は
 `services/__tests__/webCliParity.test.ts` (#216) が CI で固定する — verify-cli の `verifyProof` を
 実際に呼んで `valid` / 三層保証 / exam 束縛 / スクショ集計 (tampered・chainOnly) を突き合わせるので、
-片側だけ直すと落ちる。スクショの**読込経路** (ZIP vs フォルダ) の一致は `screenshotParity.test.ts` (#212。フォルダとフォルダの中の ZIP の読み込み) と `submissionScreenshots.test.ts` (ZIP をそのまま開く経路の verifier の照合と、フォルダの経路で、タブの状態を決める集計が同じ。#1264) の担当。
+片側だけ直すと落ちる。同じ内容の ZIP とフォルダの結論の一致 (画像・同梱ソース・読めない proof・上限) は `ui/__tests__/folderSubmissionParity.test.ts` (#212 / #1281) の担当。
 
 ## サイドバーの描き直し (#1079 / #1089 / #1090)
 
@@ -66,7 +70,7 @@ File Selection (drag&drop / FSA API)
 | `FolderController.openFolder` | ルートの行から照合まで | またぐ (1 件ずつ読み込んでは登録する) |
 | `FolderController.processZipWithinFolder` | 読み終えたフォルダ内の ZIP の登録 (同期部分)。フォルダを開くときは上の入れ子 | またがない |
 
-- **状態はその場で登録し、描画だけを溜める**: 行・パスの表 (`getFileIdByPath` などが引く)・状態 (`updateFileStatus`) は一括の間も即座に変わる。描く材料を集めて終わりに `addFiles` で渡す作りにすると、読み込みの途中に届いた検証の完了や照合の結果を、後から古い pending で上書きする (行がまだ無い間の `updateFileStatus` は空振りする)。読み込みの途中でもパスで引ける必要がある (フォルダのスクショの読み直し・ZIP の取り込み直し)
+- **状態はその場で登録し、描画だけを溜める**: 行・パスの表 (`getFileIdByPath` などが引く)・状態 (`updateFileStatus`) は一括の間も即座に変わる。描く材料を集めて終わりに `addFiles` で渡す作りにすると、読み込みの途中に届いた検証の完了や照合の結果を、後から古い pending で上書きする (行がまだ無い間の `updateFileStatus` は空振りする)。読み込みの途中でもパスで引ける必要がある (フォルダの照合・ZIP の取り込み直し)
 - **一括の間、`#file-list` の DOM は状態より古い**: 行の DOM を直接触る処理 (`updateFileProgress` の進捗バー) は、行がまだ描かれていなければ空振りするが、値は状態に残るので最後の描画に出る。DOM を読んで判断する処理を足さない
 - **await をまたぐ一括は finally で閉じる**: 閉じ忘れると、以後のすべての描き直し (他の読み込み・検証の完了) が止まる。一括の数は Sidebar 全体で数えるので、開いている間は他の操作の描き直しも溜まる。そのため一括は読み取りを終えてから開き、await をまたぐのは読み込みと登録が交互に続く入口 (`importFilesInOrder` と `openFolder`) だけにする (複数のファイルの投入やフォルダを開いている間は、行の出現も他の操作の描き直しもそこまで溜まる)
 - **利用者の操作は溜めない**: 行の選択 (`setActiveFile`) とフォルダの開閉 (`toggleFolder`) は一括の間でもその場で描く (そのときまでに登録した行もそこで描かれる)

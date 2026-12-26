@@ -22,6 +22,7 @@ import type {
   SpecSupport,
   TypingProofV1Detail,
 } from '@typedcode/shared';
+import type { SubmissionInput } from '@typedcode/verifier';
 import type { SubmissionFormat, SubmissionReading } from './services/submissionReading.js';
 
 /** 言語の切り替えの履歴の 1 件 (shared の `LanguageHistoryEntryV1`。`typing-proof@1` のチェーンから導いた値) */
@@ -325,7 +326,7 @@ export interface VerifyTabState {
   examPackageV1?: unknown;
   /**
    * 授業の教材の照合の材料 (ADR-0715 / #1258): 提出物の中の proof のパス (JSON 単体には無い) と、提出物の一覧
-   * (`attachments.json`)。同じ提出物の proof は同じ `attachments` の配列を持つ。一覧を読まない経路 (フォルダ) には無い
+   * (`attachments.json`)。同じ提出物の proof は同じ `attachments` の配列を持つ。フォルダは、読めていないファイルがある間は無い (#1281)
    */
   classSubmission?: { path?: string; attachments: readonly ClassAttachmentsFileInput[] };
   /** 採点者が渡した `.tcclass` の原本との照合の結果 (参考の表示。status・信頼度には入れない)。渡していなければ無い */
@@ -389,7 +390,7 @@ export interface WorkerResponseMessage {
  * 読めたら Worker が container を `id` で持つ (`verify` の `submission` が指す)。`forget` でその container を手放す
  */
 export type WorkerSubmissionRequest =
-  | { type: 'read'; id: string; bytes: Uint8Array; format: SubmissionFormat }
+  | { type: 'read'; id: string; input: SubmissionInput; format: SubmissionFormat }
   | { type: 'forget'; id: string };
 
 /** Worker メッセージ: Worker→メインスレッド (提出物の読み込みの結果。#1264) */

@@ -11,6 +11,9 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * 本物の Chart.js の点にマウスを載せて重ね表示を、クリックしてライトボックスを出す。点の座標は、グラフの上をなぞって重ね表示が
  * 出た所を使う (凍結 proof の記録なので毎回同じだが、寸法の計算を写さない)。検証は fast (不変条件 4)。
+ *
+ * 重ね表示が閉じることも見る (#1401)。Chart.js はプロット領域の外のイベントを onHover に渡さないので、点の上から外へ 1 度で
+ * 動かしたときに残っていた。動かし方は Chart.js の実物が要るので、ここで見る。
  */
 
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -52,4 +55,33 @@ test('#1284: 2 つの提出物を続けて開いて前のタブに戻ると、�
     await expect(page.locator('.lightbox-overlay')).toBeHidden();
   }
   expect(errors).toEqual([]);
+});
+
+test.describe('#1401: 点の上から外へ 1 度で動かすと、重ね表示が閉じる', () => {
+  for (const [name, target] of [
+    ['グラフの外', async () => ({ x: 0, y: 0 })],
+    [
+      '軸の上 (canvas の中で、プロット領域の外)',
+      async (page: Page) => {
+        const box = (await page.locator('#integrated-chart').boundingBox())!;
+        return { x: box.x + 2, y: box.y + box.height / 2 };
+      },
+    ],
+  ] as const) {
+    test(name, async ({ page }) => {
+      const web = new VerifyWebApp(page);
+      await web.open('fast');
+      await web.load([await writeScreenshotSubmission('alice', 4)]);
+      await web.readVerdict('alice_proof.json');
+      await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
+      const point = await findScreenshotPoint(page);
+      await page.mouse.move(point.x, point.y);
+      await expect(page.locator(PREVIEW)).toBeVisible();
+
+      const { x, y } = await target(page);
+      await page.mouse.move(x, y);
+
+      await expect(page.locator('.screenshot-preview-overlay')).toBeHidden();
+    });
+  }
 });

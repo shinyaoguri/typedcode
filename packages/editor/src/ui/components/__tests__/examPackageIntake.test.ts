@@ -39,9 +39,19 @@ beforeAll(async () => {
   ])) as CryptoKeyPair;
   const signer = { keyId: 'author-test-1', privateKey };
   v1 = await buildExamPackageV1(INPUT, BUNDLE, 'ABCD2345', signer);
-  v2 = await buildExamPackageV2({ ...INPUT, seb: null }, BUNDLE, 'ABCD2345', signer);
-  v2WithSeb = await buildExamPackageV2({ ...INPUT, seb: { configKeys: ['a'.repeat(64)] } }, BUNDLE, 'ABCD2345', signer);
-  v2UnusableId = await buildExamPackageV2({ ...INPUT, examId: '..', seb: null }, BUNDLE, 'ABCD2345', signer);
+  v2 = await buildExamPackageV2({ ...INPUT, seb: null, input: null }, BUNDLE, 'ABCD2345', signer);
+  v2WithSeb = await buildExamPackageV2(
+    { ...INPUT, seb: { configKeys: ['a'.repeat(64)] }, input: null },
+    BUNDLE,
+    'ABCD2345',
+    signer
+  );
+  v2UnusableId = await buildExamPackageV2(
+    { ...INPUT, examId: '..', seb: null, input: null },
+    BUNDLE,
+    'ABCD2345',
+    signer
+  );
 });
 
 /** 読んだ結果を、断った理由か、開いた形式の 1 語にする */

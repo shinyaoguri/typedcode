@@ -7,10 +7,11 @@ name: Visual Evidence
 # 同じ `file` 同士を並べるだけ (撮る画面の一覧をこのファイルに二重に書かない)。
 #
 # 人が見る証跡であって合否は出さないので、**必須チェックにはしない**。scope で skipped になりうる
-# ワークフローを ruleset の必須にすると、走らなかった PR が「待ち」のまま止まる。本文の画像の有無は
-# 必須の require-visual-evidence (pr-checks.yml) が見る。ここが付けるコメントは本文へ写す素材。
+# ワークフローを ruleset の必須にすると、走らなかった PR が「待ち」のまま止まる。証跡の有無は
+# 必須の require-visual-evidence (pr-checks.yml) が見る。PR 本文が `自動撮影: <ファイル名>` で名指しした
+# 画面は、ここが付けるコメントの before/after を証跡として数える (#1390 / ADR-1390)。
 #
-# job を 3 つに分ける理由:
+# job を 4 つに分ける理由:
 #   scope   — 変更ファイルから「撮るか」だけを決める (fork と dependabot は対象外)
 #   capture — **PR のコードを走らせる job。シークレットを一切渡さない**。npm ci の install script や
 #             playwright の webServer は PR が書いたコードで、`$GITHUB_ENV` / `$GITHUB_PATH` に書けば
@@ -18,6 +19,9 @@ name: Visual Evidence
 #             そこから抜かれるので、撮影は成果物 (artifact) だけを外へ出して終わる
 #   publish — **PR のコードを checkout しない job**。artifact (画像と manifest) をデータとして読み、
 #             GYAZO_ACCESS_TOKEN はアップロードの step の env にだけ渡す
+#   recheck — 撮影の前に落ちた require-visual-evidence をやり直す。Actions の書き込み権限を、画像と
+#             シークレットを扱う publish に持たせないために分ける (GITHUB_TOKEN が書いたコメントは
+#             別のワークフローを起動しないので、コメントの側からは再判定を始められない)
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -241,6 +245,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       pull-requests: write
+    outputs:
+      commented: ${{ steps.comment.outputs.commented }}
     # **checkout しない** (PR のコードを走らせない)。artifact はデータとしてだけ読む。
     steps:
       - name: Download captures
@@ -250,7 +256,9 @@ jobs:
           name: visual-evidence
           path: ${{ runner.temp }}/visual-evidence
 
+      # script は scripts/visual-evidence-workflow.test.mjs が抜き出して動かす (step の名前で探す)。
       - name: Upload to Gyazo and comment before/after
+        id: comment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           # トークンはこの step にだけ渡す。未設定のリポジトリでは空になり、何もせず緑で終わる。
@@ -348,49 +356,72 @@ jobs:
             const manifests = { base: readManifest('base'), head: readManifest('head') };
 
             // 1 枚分のセル。上げられたら <img>、そうでなければ理由を書く。
+            // state は image (載せた) / none (base に無くて当然) / failed (在るはずの画像が無い)。
+            const failed = (html) => ({ html, state: 'failed' });
             async function cell(side, shot) {
               const manifest = manifests[side];
-              if (side === 'base' && !baseHasShots) return '(なし: base に撮影 spec が無い)';
-              if (!manifest) return '(撮れなかった)';
-              if (side === 'base' && !manifest.some((s) => s.file === shot.file)) return '(なし: base に無い画面)';
+              if (side === 'base' && !baseHasShots) return { html: '(なし: base に撮影 spec が無い)', state: 'none' };
+              if (!manifest) return failed('(撮れなかった)');
+              if (side === 'base' && !manifest.some((s) => s.file === shot.file)) {
+                return { html: '(なし: base に無い画面)', state: 'none' };
+              }
               const file = path.join(dir, side, shot.file);
-              if (!fs.existsSync(file)) return '(撮れなかった)';
+              if (!fs.existsSync(file)) return failed('(撮れなかった)');
               const { size } = fs.statSync(file);
               if (size > MAX_BYTES) {
                 core.warning(`${side}/${shot.file} は ${size} バイトで 4MB を超えるので上げない`);
-                return '(4MB を超えるので省いた)';
+                return failed('(4MB を超えるので省いた)');
               }
               const label = side === 'base' ? 'before' : 'after';
               try {
                 const url = await upload(file, `typedcode PR #${prNumber} — ${shot.caption} (${label})`);
                 if (!(await reachable(url))) {
                   core.warning(`${side}/${shot.file}: 上げた URL が 200 で引けない (${url})`);
-                  return '(上げたが URL が引けなかった)';
+                  return failed('(上げたが URL が引けなかった)');
                 }
-                return `<img src="${url}" alt="${esc(`${shot.caption} (${label})`)}" width="420">`;
+                return {
+                  html: `<img src="${url}" alt="${esc(`${shot.caption} (${label})`)}" width="420">`,
+                  state: 'image',
+                };
               } catch (error) {
                 core.warning(`${side}/${shot.file} を Gyazo へ上げられなかった: ${error.message}`);
-                return '(Gyazo へ上げられなかった)';
+                return failed('(Gyazo へ上げられなかった)');
               }
             }
 
+            // require-visual-evidence が読む、画面ごとの結果 (読み手は scripts/require-visual-evidence.mjs の readCapture)。
+            // same は「この画面に変化が写っていない」だけを言う。画像が違うことは変化の証拠にしない
+            // (撮るたびに揺れる画面が多い)。
+            function shotStatus(shot, before, after) {
+              if (after.state !== 'image' || before.state === 'failed') return 'incomplete';
+              if (before.state === 'none') return 'new';
+              const [b, h] = ['base', 'head'].map((side) => fs.readFileSync(path.join(dir, side, shot.file)));
+              return b.equals(h) ? 'same' : 'changed';
+            }
+
             const sections = [];
+            const statuses = {};
             for (const [index, shot] of (manifests.head ?? []).entries()) {
               const before = await cell('base', shot);
               const after = await cell('head', shot);
+              statuses[shot.file] = shotStatus(shot, before, after);
               sections.push(
                 [
                   `#### ${index + 1}. ${esc(shot.caption)}`,
                   '',
+                  `\`${shot.file}\``,
+                  '',
                   '| before (base) | after (this PR) |',
                   '| --- | --- |',
-                  `| ${before} | ${after} |`,
+                  `| ${before.html} | ${after.html} |`,
                 ].join('\n'),
               );
             }
 
             const short = (sha) => (sha ? `\`${sha.slice(0, 7)}\`` : '(不明)');
-            const lines = [MARKER, '## 見た目の証跡 (before / after)', ''];
+            // 先頭の 2 行は検査が読む。PR のコードが書いた文字列 (caption) より前に置き、ファイル名は FILE_RE を通っている。
+            const data = JSON.stringify({ head: pr.head.sha, shots: statuses });
+            const lines = [MARKER, `<!-- visual-evidence-data: ${data} -->`, '## 見た目の証跡 (before / after)', ''];
             if (sections.length === 0) {
               lines.push(
                 `この PR (head) の画面を撮れなかった。[撮影の run](${runUrl}) の「Capture after (head)」のログを見る。`,
@@ -401,23 +432,13 @@ jobs:
                 'UI に触れた PR なので、base とこの PR の両方で同じ撮影 spec (`packages/e2e/tests/shots.spec.ts`) を撮って並べた。',
                 '見るのは人の目で、ここに合否は無い。',
                 '',
+                'この中に見た目の変化が写っていれば、PR 本文の「見た目の証跡」に画面のファイル名を書くと、require-visual-evidence が証跡として数える (例: `自動撮影: 02-editor.png`)。',
+                '',
                 sections.join('\n\n'),
               );
               if (removed.length > 0) {
                 lines.push('', `base にだけある画面 (この PR で撮らなくなった): ${removed.map((r) => esc(r.caption)).join(' / ')}`);
               }
-              lines.push(
-                '',
-                '<details><summary>PR 本文の「見た目の証跡」へ写す用の Markdown</summary>',
-                '',
-                'require-visual-evidence が数えるのは PR 本文の画像だけで、squash merge 後に残るのも本文なので、要る画面を本文へ写す。',
-                '',
-                '````markdown',
-                sections.join('\n\n'),
-                '````',
-                '',
-                '</details>',
-              );
             }
             lines.push(
               '',
@@ -442,3 +463,53 @@ jobs:
               const { data } = await github.rest.issues.createComment({ ...context.repo, issue_number: prNumber, body });
               core.info(`コメントを作った: ${data.html_url}`);
             }
+            core.setOutput('commented', 'true');
+
+  recheck:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.commented == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    # **checkout しない** (書き込みのトークンを持つ job で PR のコードを走らせない)。
+    steps:
+      # 同じ head に pr-checks の run は複数ある (opened / edited / labeled)。落ちたものをすべてやり直す。
+      # やり直しても判定は実行時点の PR の現在値なので、証跡が無い PR は赤のまま。
+      # script は scripts/visual-evidence-workflow.test.mjs が抜き出して動かす (step の名前で探す)。
+      - name: Re-run failed require-visual-evidence
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const JOB = 'require-visual-evidence';
+            const head = context.payload.pull_request.head.sha;
+            const done = new Set();
+
+            // 走っている run はコメントの前に読んだかもしれないので、終わるのを待ってから見る。job のやり直しも
+            // run が終わるまで受け付けられない。pr-checks は 1 分ほどで終わる。
+            for (let attempt = 0; attempt < 30; attempt++) {
+              const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                ...context.repo,
+                workflow_id: 'pr-checks.yml',
+                event: 'pull_request',
+                head_sha: head,
+                per_page: 100,
+              });
+              for (const run of runs) {
+                if (run.status !== 'completed' || done.has(run.id)) continue;
+                done.add(run.id);
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo,
+                  run_id: run.id,
+                  filter: 'latest',
+                  per_page: 100,
+                });
+                const job = jobs.find((j) => j.name === JOB && j.conclusion === 'failure');
+                if (!job) continue;
+                await github.rest.actions.reRunJobForWorkflowRun({ ...context.repo, job_id: job.id });
+                core.info(`やり直した: ${job.html_url}`);
+              }
+              if (runs.every((run) => done.has(run.id))) return;
+              await new Promise((resolve) => setTimeout(resolve, 10_000));
+            }
+            core.warning('pr-checks の run が終わらないので待つのをやめた。require-visual-evidence が赤なら手でやり直す');

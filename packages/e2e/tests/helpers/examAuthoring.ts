@@ -39,18 +39,20 @@ export async function trustFreshAuthorityKey(page: Page, keyId: string) {
   return { privateJwk, keysModule, wasTrusted: () => trusted };
 }
 
-/** 作問画面から試験を書き出してダウンロードし、そのパスと監督コードを返す */
+/** 作問画面から試験を書き出してダウンロードし、そのパスと監督コードを返す。`choose` は、書き出す前にパネルで選ぶ操作 */
 export async function exportFromAuthor(
   page: Page,
   material: { folder: string; files: Record<string, string> },
   keyId: string,
-  privateJwk: JsonWebKey
+  privateJwk: JsonWebKey,
+  choose?: () => Promise<void>
 ): Promise<{ path: string; code: string; filename: string }> {
   await openAuthorFolder(page, material.folder, material.files);
   await openExportPanel(page);
   await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
   await page.locator('#author-keyid').fill(keyId);
   await page.locator('#author-jwk').fill(JSON.stringify(privateJwk));
+  await choose?.();
   const code = await page.locator('#author-token').inputValue();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#author-build-btn').click()]);
   const path = test.info().outputPath(`${material.folder}-${download.suggestedFilename()}`);

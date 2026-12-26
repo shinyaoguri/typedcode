@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * FSA フォルダの監視で `screenshots/` が変わったら、そのフォルダの proof のスクショ検証を取り直す (#703)。
+ * FSA フォルダの監視で `screenshots/` が変わったら、そのフォルダの proof のスクショの照合を付け直す (#703)。
  *
- * スクショはフォルダ (コンテナ) が proof に渡す検証入力。旧実装はフォルダを開いたときに一度だけ読み、
+ * フォルダに直接あるファイルは 1 つの提出物として verifier が照合する (#1281)。proof 自体の検証はスクショによらないので、
+ * スクショが変わっても検証はやり直さず、照合だけを付け直す。旧実装はフォルダを開いたときに一度だけ読み、
  * 監視で画像や manifest が変わっても読み直さなかった (画像タブは新しい画像・結果パネルは古い画像の判定)。
  * 監視中に追加した proof にはスクショを渡さず「未検査」(undefined) にしていた (不変条件 8 に反する)。
  *
@@ -88,7 +89,7 @@ afterEach(() => {
 });
 
 describe('folder screenshots re-checked while watching (#703)', () => {
-  it('re-verifies the proof and reports screenshot tampering after a screenshot image is replaced', async () => {
+  it('reports screenshot tampering after a screenshot image is replaced', async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
     await s.folder.openFolder(fake.handle());
@@ -106,21 +107,22 @@ describe('folder screenshots re-checked while watching (#703)', () => {
     expect(trustIssuesOf(tab)).toContainEqual({ component: 'screenshots', severity: 'error' });
   });
 
-  it('re-verifies the proof once even when several screenshot files change in one scan', async () => {
+  it('checks the folder once, without verifying the proof again, even when several screenshot files change in one scan', async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL, 'b.png': ORIGINAL });
     await s.folder.openFolder(fake.handle());
     await s.drain();
     const id = s.tabAt(PROOF_PATH).id;
     expect(s.enqueued).toEqual([id]);
+    s.reads.formats.length = 0;
 
     fake.write('screenshots/a.png', REPLACED);
     fake.write('screenshots/b.png', REPLACED);
     fake.write('screenshots/manifest.json', await manifestFor({ 'a.png': ORIGINAL, 'b.png': REPLACED }));
     await s.sync();
 
-    expect(s.enqueued).toEqual([id, id]);
-    await s.drain();
+    expect(s.reads.formats).toEqual(['files']);
+    expect(s.enqueued).toEqual([id]);
     expect(screenshotSummaryOf(s.tabAt(PROOF_PATH))).toMatchObject({ total: 2, tampered: 1 });
   });
 
@@ -164,25 +166,25 @@ describe('folder screenshots re-checked while watching (#703)', () => {
     expect(s.enqueued.filter((id) => id === firstId)).toHaveLength(1);
   });
 
-  it('checks a proof that appears together with screenshots/ against the reloaded screenshots even when the screenshot reload finishes before the proof is read', async () => {
+  it('checks a proof that appears together with screenshots/ against those screenshots even when they are read before the proof is', async () => {
     const s = folderStack();
     const fake = new FakeFolder('submission', { 'readme.txt': 'hello' });
     await s.folder.openFolder(fake.handle());
 
     // 提出物一式を後から置く: proof と screenshots/ が同じ走査で現れる。proof の取り込み (監視の走査の後の
-    // 2 回目の getFile) だけを、スクショの読み直しが終わるまで止める
+    // 2 回目の getFile) だけを、スクショを読み終えるまで止める
     let release!: () => void;
     const proofReadReleased = new Promise<void>((r) => (release = r));
     fake.beforeGetFile = (path, call) => (path === 'added_proof.json' && call === 2 ? proofReadReleased : undefined);
     fake.write('added_proof.json', VALID);
     fake.write('screenshots/manifest.json', await manifestFor({ 'a.png': ORIGINAL }));
     fake.write('screenshots/a.png', ORIGINAL);
-    await s.sync();
+    await s.scan();
+    await vi.waitFor(() => expect(() => s.tabAt('screenshots/a.png')).not.toThrow());
     expect(() => s.tabAt('added_proof.json')).toThrow();
 
     release();
-    await vi.waitFor(() => expect(() => s.tabAt('added_proof.json')).not.toThrow());
-    await s.folder.whenScreenshotsResynced();
+    await s.folder.whenSettled();
     await s.drain();
 
     const added = s.tabAt('added_proof.json');
@@ -190,13 +192,12 @@ describe('folder screenshots re-checked while watching (#703)', () => {
     expect(screenshotSummaryOf(added)).toMatchObject({ total: 1, tampered: 0, missing: 0 });
   });
 
-  // 1 回の走査で、変わったファイルは 監視の走査 (+1)・タブの取り込み直し (+2)・読み直しの一覧 (+3)・
-  // 読み直しのスクショの読み込み (+4) の順に読まれる。そのうち 1 回だけを一時的な読み取りの失敗にする
+  // 1 回の走査で、変わったファイルは 監視の走査 (+1)・タブの取り込み直し (+2) の順に読まれる。取り込み直しだけを
+  // 一時的な読み取りの失敗にする
   it.each([
-    ['the folder listing', 'screenshots/a.png', 3],
-    ['the screenshot image', 'screenshots/a.png', 4],
-    ['the manifest', 'screenshots/manifest.json', 4],
-  ])('commits nothing when %s cannot be read during the screenshot reload', async (_what, failingPath, offset) => {
+    ['the screenshot image', 'screenshots/a.png'],
+    ['the manifest', 'screenshots/manifest.json'],
+  ])('keeps the verdict on the screenshots when the change of %s cannot be read', async (_what, failingPath) => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
     await s.folder.openFolder(fake.handle());
@@ -205,7 +206,7 @@ describe('folder screenshots re-checked while watching (#703)', () => {
 
     if (failingPath === 'screenshots/a.png') fake.write('screenshots/a.png', REPLACED);
     else fake.write('screenshots/manifest.json', await manifestFor({ 'a.png': REPLACED }));
-    const failAt = fake.getFileCount(failingPath) + offset;
+    const failAt = fake.getFileCount(failingPath) + 2;
     let failures = 0;
     fake.beforeGetFile = (path, call) => {
       if (path !== failingPath || call !== failAt) return;
@@ -221,7 +222,7 @@ describe('folder screenshots re-checked while watching (#703)', () => {
     expect(screenshotSummaryOf(tab)).toMatchObject({ total: 1, tampered: 0, missing: 0 });
   });
 
-  it('reloads the screenshots on the next successful watch scan after a failed reload, without another change notification', async () => {
+  it('checks the screenshots on the next successful watch scan after a failed read, without another change notification', async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
     await s.folder.openFolder(fake.handle());
@@ -229,18 +230,17 @@ describe('folder screenshots re-checked while watching (#703)', () => {
     const id = s.tabAt(PROOF_PATH).id;
 
     fake.write('screenshots/a.png', REPLACED);
-    const failAt = fake.getFileCount('screenshots/a.png') + 4;
+    const failAt = fake.getFileCount('screenshots/a.png') + 2;
     fake.beforeGetFile = (path, call) => {
       if (path === 'screenshots/a.png' && call === failAt) throw new DOMException('busy', 'NotReadableError');
     };
     await s.sync();
-    expect(s.enqueued).toEqual([id]);
+    expect(screenshotSummaryOf(s.tabAt(PROOF_PATH))?.tampered).toBe(0);
 
     // 読めるようになった。ファイルは変わっていないので変化の通知は出ない
     await s.sync();
-    await s.drain();
 
-    expect(s.enqueued).toEqual([id, id]);
+    expect(s.enqueued).toEqual([id]);
     const tab = s.tabAt(PROOF_PATH);
     expect(tab.status).toBe('error');
     expect(screenshotSummaryOf(tab)?.tampered).toBe(1);
@@ -257,8 +257,34 @@ describe('folder screenshots re-checked while watching (#703)', () => {
     fake.remove('screenshots/manifest.json');
     await s.sync();
 
-    expect(s.enqueued).toEqual([id, id]);
+    expect(s.enqueued).toEqual([id]);
     expect(s.tabAt(PROOF_PATH).screenshots).toEqual([]);
+  });
+
+  it('keeps the verdicts while the folder cannot be checked as a submission, and checks it on the next successful watch scan', async () => {
+    const s = folderStack();
+    const fake = await exportFolder({ 'a.png': ORIGINAL }, { 'valid.js': 'ok' });
+    await s.folder.openFolder(fake.handle());
+    await s.drain();
+
+    s.reads.failWith = new Error('worker is down');
+    fake.write('screenshots/a.png', REPLACED);
+    await s.sync();
+    expect(screenshotSummaryOf(s.tabAt(PROOF_PATH))).toMatchObject({ total: 1, tampered: 0, missing: 0 });
+
+    s.reads.failWith = null;
+    await s.sync();
+    expect(screenshotSummaryOf(s.tabAt(PROOF_PATH))?.tampered).toBe(1);
+  });
+
+  it('checks the folder only when a file changed', async () => {
+    const s = folderStack();
+    const fake = await exportFolder({ 'a.png': ORIGINAL });
+    await s.folder.openFolder(fake.handle());
+    await s.sync();
+    await s.sync();
+
+    expect(s.reads.formats).toEqual(['files']);
   });
 
   it('checks a proof added while watching as zero screenshots when the folder has no screenshots directory', async () => {
@@ -299,20 +325,19 @@ async function imageTextOf(tab: VerifyTabState): Promise<string> {
 }
 
 /**
- * 一時的な読み取りの失敗を「無い」「変わっていない」と取り違えない (#773)。#699 (監視の走査) / #703 (スクショの
- * 読み直し) と同じ考え方を、フォルダを開くときの読みと、監視で変わったファイルの読み込みにも通す。
+ * 一時的な読み取りの失敗を「無い」「変わっていない」と取り違えない (#773)。#699 (監視の走査) と同じ考え方を、フォルダを開くときの読みと、監視で変わったファイルの読み込みにも通す。
  */
 describe('transient read failures when opening a folder (#773)', () => {
-  // 開くときは 一覧 (1)・スクショの読み込み (チェーン側の imageHash 集合と manifest・画像) (2) の順に読まれる
+  // 開くときは 一覧 (1)・取り込み (2) の順に読まれる
   it.each([
     ['the screenshot image', 'screenshots/a.png'],
     ['the manifest', 'screenshots/manifest.json'],
-    ['the proof read for the chain image hashes', PROOF_PATH],
+    ['another proof', 'b_proof.json'],
   ])(
     'leaves the screenshots of the proof unchecked instead of zero or missing when %s cannot be read, and shows the failure',
     async (_what, failingPath) => {
       const s = folderStack();
-      const fake = await exportFolder({ 'a.png': ORIGINAL });
+      const fake = await exportFolder({ 'a.png': ORIGINAL }, { 'b_proof.json': VALID });
       let failures = 0;
       fake.beforeGetFile = (path, call) => {
         if (path !== failingPath || call !== 2) return;
@@ -342,7 +367,7 @@ describe('transient read failures when opening a folder (#773)', () => {
     await s.sync();
     await s.drain();
 
-    expect(s.enqueued).toEqual([id, id]);
+    expect(s.enqueued).toEqual([id]);
     expect(screenshotSummaryOf(s.tabAt(PROOF_PATH))).toMatchObject({ total: 1, tampered: 0, missing: 0 });
   });
 
@@ -358,9 +383,9 @@ describe('transient read failures when opening a folder (#773)', () => {
   it('loads a proof that could not be read when opening the folder on the next successful watch scan', async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
-    // 一覧 (1)・チェーン側の imageHash 集合 (2) の後の、proof の取り込み (3) だけを失敗させる
+    // 一覧 (1) の後の、proof の取り込み (2) だけを失敗させる
     fake.beforeGetFile = (path, call) => {
-      if (path === PROOF_PATH && call === 3) throw new DOMException('busy', 'NotReadableError');
+      if (path === PROOF_PATH && call === 2) throw new DOMException('busy', 'NotReadableError');
     };
     await s.folder.openFolder(fake.handle());
     expect(() => s.tabAt(PROOF_PATH)).toThrow();
@@ -391,10 +416,10 @@ describe('transient read failures when opening a folder (#773)', () => {
     expect(statusBarText()).toContain(t('errors.folderSyncFailed'));
     await s.drain();
 
-    // 飛ばした proof は監視の基準 (#734) に無いので追加として入り、スクショの読み直しで両方の判定が揃う
+    // 飛ばした proof は監視の基準 (#734) に無いので追加として入り、照合の付け直しで両方の判定が揃う
     await s.sync();
     await vi.waitFor(() => expect(() => s.tabAt('b_proof.json')).not.toThrow());
-    await s.folder.whenScreenshotsResynced();
+    await s.folder.whenSettled();
     await s.drain();
 
     for (const path of [PROOF_PATH, 'b_proof.json']) {
@@ -521,35 +546,11 @@ async function zipWithScreenshots(): Promise<Uint8Array> {
 const ZIP_PROOF = `sub/${PROOF_PATH}`;
 
 /**
- * フォルダの中の ZIP のスクショは、同梱があればそれ、無ければフォルダのスクショ (`screenshots/` が無ければ 0 枚)
- * (#742)。開いたときに入っていた ZIP も、監視中に足した ZIP も同じ規則で、フォルダのスクショへ落とした ZIP の
- * proof はフォルダのスクショが変わったら取り込み直す (#703 と同じ)。
+ * フォルダの中の ZIP は、それだけで 1 つの提出物 (#1399)。スクショは同梱のものだけを見て、無ければ 0 枚。フォルダの
+ * `screenshots/` は渡さないので、フォルダのスクショが変わっても・読めなくても、ZIP の proof は取り込み直さない。
+ * 単独で開いたときと同じ判定になることは `folderZipContentsOnly.test.ts` が見る。
  */
-describe('screenshots of a ZIP inside a watched folder (#742)', () => {
-  it("checks the proof of a ZIP without screenshots added while watching against the folder's screenshots", async () => {
-    const s = folderStack();
-    const fake = await exportFolder({ 'a.png': ORIGINAL });
-    await s.folder.openFolder(fake.handle());
-
-    fake.write('sub.zip', await plainZip());
-    await s.sync();
-    await vi.waitFor(() => expect(() => s.zipTabAt('sub.zip', ZIP_PROOF)).not.toThrow());
-
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['a.png']);
-  });
-
-  it('checks the proof of a ZIP without screenshots added while watching as zero screenshots when the folder has no screenshots directory', async () => {
-    const s = folderStack();
-    const fake = new FakeFolder('submission', { [PROOF_PATH]: VALID });
-    await s.folder.openFolder(fake.handle());
-
-    fake.write('sub.zip', await plainZip());
-    await s.sync();
-    await vi.waitFor(() => expect(() => s.zipTabAt('sub.zip', ZIP_PROOF)).not.toThrow());
-
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots).toEqual([]);
-  });
-
+describe('screenshots of a ZIP inside a watched folder (#1399)', () => {
   it('checks the proof of a ZIP with its own screenshots added while watching against the bundled screenshots', async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
@@ -563,52 +564,28 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
   });
 
   it.each([
-    ['in the folder when it is opened', true],
-    ['added while watching', false],
-  ])(
-    "re-checks the proof of a ZIP without screenshots %s after the folder's screenshots change",
-    async (_when, atOpen) => {
-      const s = folderStack();
-      const fake = await exportFolder({ 'a.png': ORIGINAL });
-      if (atOpen) fake.write('sub.zip', await plainZip());
-      await s.folder.openFolder(fake.handle());
-      if (!atOpen) {
-        fake.write('sub.zip', await plainZip());
-        await s.sync();
-        await vi.waitFor(() => expect(() => s.zipTabAt('sub.zip', ZIP_PROOF)).not.toThrow());
-      }
-      await s.drain();
-      const id = s.zipTabAt('sub.zip', ZIP_PROOF).id;
-      expect(screenshotSummaryOf(s.zipTabAt('sub.zip', ZIP_PROOF))?.tampered).toBe(0);
-
-      fake.write('screenshots/a.png', REPLACED);
-      await s.sync();
-      await s.drain();
-
-      expect(s.enqueued.filter((queued) => queued === id)).toHaveLength(2);
-      const tab = s.zipTabAt('sub.zip', ZIP_PROOF);
-      expect(tab.status).toBe('error');
-      expect(screenshotSummaryOf(tab)?.tampered).toBe(1);
-    }
-  );
-
-  it("does not re-check the proof of a ZIP with its own screenshots after the folder's screenshots change", async () => {
+    ['without screenshots', plainZip, []],
+    ['with its own screenshots', zipWithScreenshots, ['z.png']],
+  ])("does not re-check the proof of a ZIP %s after the folder's screenshots change", async (_what, zip, shots) => {
     const s = folderStack();
-    const fake = await exportFolder({ 'a.png': ORIGINAL }, {});
-    fake.write('sub.zip', await zipWithScreenshots());
+    const fake = await exportFolder({ 'a.png': ORIGINAL });
+    fake.write('sub.zip', await zip());
     await s.folder.openFolder(fake.handle());
     await s.drain();
-    const id = s.zipTabAt('sub.zip', ZIP_PROOF).id;
+    const before = s.zipTabAt('sub.zip', ZIP_PROOF);
 
     fake.write('screenshots/a.png', REPLACED);
     await s.sync();
-    await s.drain();
 
-    expect(s.enqueued.filter((queued) => queued === id)).toHaveLength(1);
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
+    // フォルダに直接ある proof だけ、照合を付け直す
+    expect(screenshotSummaryOf(s.tabAt(PROOF_PATH))?.tampered).toBe(1);
+    const after = s.zipTabAt('sub.zip', ZIP_PROOF);
+    expect(after.id).toBe(before.id);
+    expect(after).toEqual(before);
+    expect(after.screenshots?.map((shot) => shot.filename)).toEqual(shots);
   });
 
-  it("leaves the proof of a ZIP without screenshots unchecked while the folder's screenshots could not be read, and checks it once they can", async () => {
+  it("checks the proof of a ZIP without screenshots as zero screenshots even while the folder's screenshots cannot be read", async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
     fake.write('sub.zip', await plainZip());
@@ -616,11 +593,8 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
       if (path === 'screenshots/a.png' && call === 2) throw new DOMException('busy', 'NotReadableError');
     };
     await s.folder.openFolder(fake.handle());
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots).toBeUndefined();
 
-    await s.sync();
-    await s.drain();
-
-    expect(screenshotSummaryOf(s.zipTabAt('sub.zip', ZIP_PROOF))).toMatchObject({ total: 1, tampered: 0, missing: 0 });
+    expect(s.tabAt(PROOF_PATH).screenshots).toBeUndefined();
+    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots).toEqual([]);
   });
 });

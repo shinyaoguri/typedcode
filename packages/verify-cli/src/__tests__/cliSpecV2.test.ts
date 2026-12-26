@@ -21,7 +21,13 @@ function tempDir(): string {
 /** 凍結した exam-package@1 を、exam-package@2 の形に直したファイル (形だけが正しい。署名は合わない) */
 function examPackageV2File(overrides: Record<string, unknown> = {}): string {
   const path = join(tempDir(), 'exam.tcexam');
-  const file = { ...loadFrozen<Record<string, unknown>>('exam.package.json'), specVersion: 2, seb: null, ...overrides };
+  const file = {
+    ...loadFrozen<Record<string, unknown>>('exam.package.json'),
+    specVersion: 2,
+    seb: null,
+    input: null,
+    ...overrides,
+  };
   writeFileSync(path, JSON.stringify(file), 'utf-8');
   return path;
 }

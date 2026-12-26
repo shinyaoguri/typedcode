@@ -18,9 +18,15 @@ import {
   type ClassPolicyPreset,
   type ExamBundleProblem,
   type ExamPackageSigner,
+  type typingProofV2,
 } from '@typedcode/shared';
 import { buildClassPackage } from './classPackageAuthoring.js';
-import { CAN_EMBED_PUBLIC_KEY, LEGACY_PACKAGE_FORMAT, type ExamPackageFormat } from './config/packageSpec.js';
+import {
+  CAN_EMBED_PUBLIC_KEY,
+  CAN_SET_INPUT_CONDITIONS,
+  LEGACY_PACKAGE_FORMAT,
+  type ExamPackageFormat,
+} from './config/packageSpec.js';
 import {
   type CreatedExamPackage,
   type CreatedExamPackageV1,
@@ -49,6 +55,13 @@ export interface ExamSecrets {
   readonly proctorToken: string;
 }
 
+/** 試験の配布物の、書き出しのパネルで選ぶ条件 (#1321) */
+export interface ExamConditions {
+  readonly input: typingProofV2.ExamPackageInputV2 | null;
+  /** 同じ examId で配布物を分けるときの名前。分けないなら null */
+  readonly variant: string | null;
+}
+
 type CreatedPackage = CreatedExamPackage | CreatedExamPackageV1 | CreatedExamPackageV2;
 
 /** 形式ごとの生成器 (形式を足して書き忘れると型検査で落ちる) */
@@ -71,7 +84,7 @@ export type Distribution =
 
 /**
  * 配布物を作る。`exam` は `secrets` が、`class` は `classPolicy` が要る (無ければ throw)。`now` は releaseTime に使う。
- * @throws 鍵・方針が無い・鍵が読めない・`exam` に教材がある・生成器の検証に通らないとき (生成器の例外をそのまま投げる)
+ * @throws 鍵・方針が無い・鍵が読めない・`exam` に教材がある・条件を持てない形式に条件を渡した・生成器の検証に通らないとき (生成器の例外をそのまま投げる)
  */
 export async function createDistribution(
   exam: ExamDefinition,
@@ -81,6 +94,8 @@ export async function createDistribution(
     classPolicy?: ClassPolicyPreset;
     now: Date;
     format?: ExamPackageFormat;
+    /** 入力条件と `variant` (#1321)。`exam-package@2` の試験にだけ入れる */
+    conditions?: ExamConditions;
     /** 教材 (#1256)。授業の配布物にだけ入れる */
     materials?: readonly ClassMaterialInput[];
   }
@@ -103,6 +118,10 @@ export async function createDistribution(
   const secrets = options.secrets;
   if (!secrets) throw new Error('A signing key and a proctor code are required for an exam package');
   const format = options.format ?? LEGACY_PACKAGE_FORMAT;
+  const { input, variant } = options.conditions ?? { input: null, variant: null };
+  if ((input || variant !== null) && !CAN_SET_INPUT_CONDITIONS[format]) {
+    throw new Error(`${format} cannot carry input conditions or a variant`);
+  }
   const signer = await importAuthoritySigner(secrets.jwk, secrets.keyId, {
     embedPublicKey: CAN_EMBED_PUBLIC_KEY[format] && secrets.embedPublicKey,
   });
@@ -113,11 +132,14 @@ export async function createDistribution(
     releaseTime: options.now.toISOString(),
     deadline: OPEN_DEADLINE,
     proctorToken: secrets.proctorToken,
+    input,
+    variant,
   };
   const created = await CREATE_EXAM_PACKAGE[format](params, signer);
   return {
     kind: 'exam',
-    filename: `${exam.examId}.tcexam`,
+    // variant を分けた配布物は、受験者に渡すファイルを取り違えないように名前も分ける
+    filename: `${exam.examId}${variant === null ? '' : `-${variant}`}.tcexam`,
     content: `${JSON.stringify(created.manifest, null, 2)}\n`,
     created,
   };

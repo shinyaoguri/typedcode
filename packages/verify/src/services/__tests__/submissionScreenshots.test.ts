@@ -2,17 +2,16 @@
  * Worker が読んだ提出物 (ZIP) の画像の照合を、表示の形 (`VerifyScreenshot`) に写す (`screenshotsOfReading`。#1264)。
  *
  * 照合の値は verifier のもの (verify-cli と同じ) で、ここでは判定しない。ZIP をそのまま開く経路と、展開したフォルダを開く経路
- * (#1281 まで切り替え前の読み込み) で、タブの状態を決める集計 (`summarizeTabScreenshots`) が同じになることもここで確かめる。
+ (#1281) で、タブの状態を決める集計 (`summarizeTabScreenshots`) が同じになることもここで確かめる。
  */
 
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { sha256HexOfBytes, type StoredEvent } from '@typedcode/shared';
 import type { VerifyScreenshot } from '../../types.js';
-import { loadFolderScreenshots } from '../folderScreenshotLoader.js';
 import { summarizeTabScreenshots } from '../screenshotSummary.js';
 import { readSubmissionInput, type ReadableSubmissionReading } from '../submissionReading.js';
-import { screenshotsOfReading } from '../submissionScreenshots.js';
+import { screenshotsOfReading, startTimestampOf } from '../submissionScreenshots.js';
 
 const enc = new TextEncoder();
 const ORIGINAL = enc.encode('original');
@@ -65,31 +64,18 @@ async function viaZip(events: StoredEvent[], shots: Shot[]): Promise<VerifyScree
   return screenshotsOfReading(reading as ReadableSubmissionReading, manifestOf(shots));
 }
 
-/** `screenshots/` だけを持つ FSA ディレクトリハンドルの最小 fake */
-function folderOf(files: Record<string, Uint8Array>): FileSystemDirectoryHandle {
-  const fileOf = (bytes: Uint8Array) => ({
-    arrayBuffer: async () => bytes.slice().buffer,
-    text: async () => new TextDecoder().decode(bytes),
-  });
-  return {
-    getDirectoryHandle: async () => ({
-      getFileHandle: async (name: string) => {
-        const bytes = files[name];
-        if (!bytes) throw Object.assign(new Error('NotFoundError'), { name: 'NotFoundError' });
-        return { getFile: async () => fileOf(bytes) };
-      },
-    }),
-  } as unknown as FileSystemDirectoryHandle;
-}
-
-/** 同じ提出物を展開したフォルダとして読んだときの画像の照合 */
+/** 同じ提出物を展開したフォルダとして読んだときの画像の照合 (#1281) */
 async function viaFolder(events: StoredEvent[], shots: Shot[]): Promise<VerifyScreenshot[]> {
-  const files: Record<string, Uint8Array> = { 'manifest.json': enc.encode(manifestOf(shots)) };
-  for (const shot of shots) if (shot.image) files[shot.filename] = shot.image;
-  const chain = new Set(
-    events.flatMap((e) => (e.type === 'screenshotCapture' ? [(e.data as { imageHash: string }).imageHash] : []))
-  );
-  return (await loadFolderScreenshots(folderOf(files), chain)).screenshots;
+  const files = [
+    {
+      path: 'main_proof.json',
+      bytes: enc.encode(JSON.stringify({ content: '', language: 'typescript', proof: { events } })),
+    },
+    { path: 'screenshots/manifest.json', bytes: enc.encode(manifestOf(shots)) },
+    ...shots.flatMap((shot) => (shot.image ? [{ path: `screenshots/${shot.filename}`, bytes: shot.image }] : [])),
+  ];
+  const { reading } = await readSubmissionInput(files, { format: 'files' });
+  return screenshotsOfReading(reading as ReadableSubmissionReading, manifestOf(shots));
 }
 
 describe('screenshots of a submission read by the worker (#1264)', () => {
@@ -241,5 +227,23 @@ describe('screenshots of a submission read by the worker (#1264)', () => {
     const folder = summarizeTabScreenshots({ screenshots: await viaFolder(events, shots), events });
 
     expect(zip).toEqual(folder);
+  });
+});
+
+describe('the start time of the recording taken from the manifest', () => {
+  const shots = [{ timestamp: 10 }, { timestamp: 30 }] as VerifyScreenshot[];
+
+  it('is the export time less the time of the last screenshot', () => {
+    expect(startTimestampOf(shots, JSON.stringify({ exportedAt: new Date(1_000_000).toISOString() }))).toBe(999_970);
+  });
+
+  it.each([
+    ['there are no screenshots', [], '{"exportedAt":"2026-01-01T00:00:00Z"}'],
+    ['there is no manifest', shots, undefined],
+    ['the manifest is a list of entries without an export time', shots, '[]'],
+    ['the export time is not a time', shots, '{"exportedAt":"yesterday"}'],
+    ['the manifest is not JSON', shots, '{'],
+  ])('is unknown when %s', (_label, screenshots, manifest) => {
+    expect(startTimestampOf(screenshots, manifest)).toBeUndefined();
   });
 });

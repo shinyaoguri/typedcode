@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n/index.js';
 import { FileProcessor } from '../../services/FileProcessor.js';
+import { classifyJsonText } from '../../services/JsonFileProcessor.js';
 import type { FolderSyncManager } from '../../services/FolderSyncManager.js';
 import { runProofVerification } from '../../services/proofVerification.js';
 import { buildResultData } from '../../services/ResultDataService.js';
@@ -157,11 +158,13 @@ function stack() {
     sidebar,
     statusBar: statusBar as unknown as FolderControllerDependencies['statusBar'],
     generateId,
-    addFileToVerification: (...args) => files.addFileToVerification(...args),
-    addPlaintextFile: (fileData, folderId) => files.addPlaintextFile(fileData, folderId),
-    addImageFile: (fileData, folderId) => files.addImageFile(fileData, folderId),
+    registerFolder: (rootId, readState) => files.registerFolder(rootId, readState),
+    addFolderFile: (rootId, fileData, folderId) => files.addFolderFile(rootId, fileData, folderId),
     replaceFile: (id, fileData) => files.replaceFile(id, fileData),
-    settleSubmission: () => files.settleSubmission(),
+    replaceUnlistedFile: (rootId, fileData) => files.replaceUnlistedFile(rootId, fileData),
+    deleteFolderFile: (rootId, path) => files.deleteFolderFile(rootId, path),
+    openZip: (bytes) => files.openZip(bytes),
+    settleSubmission: (rootId) => files.settleSubmission(rootId),
     onStatusBarUpdate,
     onFileRemove,
   } satisfies FolderControllerDependencies) as unknown as FolderInternals;
@@ -169,6 +172,7 @@ function stack() {
   // 監視中のフォルダの行 (openFolder と同じ sourceType。監視の通知はこの行の下のファイルをパスで引く。#968)
   sidebar.addFolder({ id: 'folder', name: 'folder', expanded: true, sourceType: 'fsaccess' });
   folder.watchedRootFolderId = 'folder';
+  files.registerFolder('folder', () => ({ loading: false, complete: true }));
 
   /** フォルダを開いたときと同じ経路で読み込む (全ファイルが揃ってから照合する)。 */
   async function open(entries: Record<string, string>): Promise<void> {
@@ -176,7 +180,7 @@ function stack() {
     for (const [path, content] of Object.entries(entries)) {
       await folder.processFileFromHandle(entry(path, content), folderMap);
     }
-    files.settleSubmission();
+    await files.settleSubmission('folder');
   }
 
   /** 監視が外部の書き換えを見つけたときと同じ経路で更新する。 */
@@ -341,7 +345,10 @@ describe('external proof update in a watched folder (#695)', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const s = stack();
 
-    s.files.addFileToVerification(PROOF_PATH, '{"content": himitsu}', 'folder', PROOF_PATH);
+    s.files.addFolderFile('folder', {
+      ...classifyJsonText('{"content": himitsu}', PROOF_PATH),
+      relativePath: PROOF_PATH,
+    });
 
     expect(s.tabAt(PROOF_PATH).status).toBe('error');
     expect(consoleError).toHaveBeenCalledOnce();
@@ -351,8 +358,7 @@ describe('external proof update in a watched folder (#695)', () => {
 
   it('loads and verifies a readable proof that replaces an unreadable one', async () => {
     const s = stack();
-    // フォルダの JSON 読み込みは壊れた JSON を平文に落とすので、proof として読めなかったタブは FileController から作る
-    s.files.addFileToVerification(PROOF_PATH, '{"proof":', 'folder', PROOF_PATH);
+    await s.open({ [PROOF_PATH]: '{"proof":' });
     expect(s.tabAt(PROOF_PATH).status).toBe('error');
 
     await s.modify(PROOF_PATH, VALID);
@@ -367,7 +373,7 @@ describe('external proof update in a watched folder (#695)', () => {
   it('matches the bundled sources again once an unreadable proof becomes readable, without a stale unreadable entry', async () => {
     const s = stack();
     // 同名タブの 1 つ目が読めないと、2 つ目 (valid_proof_1.json) のソース名が確定できず曖昧 (error) になる
-    s.files.addFileToVerification(PROOF_PATH, '{"proof":', 'folder', PROOF_PATH);
+    await s.open({ [PROOF_PATH]: '{"proof":' });
     await s.open({ 'valid_proof_1.json': VALID, 'valid.js': 'ok', 'valid_1.js': 'ok' });
     await s.drain();
     expect(s.statuses()['valid_proof_1.json']).toBe('error');

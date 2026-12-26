@@ -488,24 +488,27 @@ test('複数カーソルの 1 打鍵は 1 件で、undo / redo は isUndoing / i
 
 test('編集のコマンドは、executeCommands と名前の付いた unknown の 2 通りに分かれる', async ({ page }) => {
   const ed = await EditObserver.open(page);
+  const fromPalette = (command: string, label: string) => async () => {
+    await page.keyboard.press('F1');
+    await page.locator('.quick-input-widget input').fill(`>${command}`);
+    await expect(page.locator('.quick-input-widget .monaco-list-row.focused')).toContainText(label);
+    await page.keyboard.press('Enter');
+  };
 
   await ed.prepare('b;\na;', [1, 1]);
   expect.soft(await ed.press('Alt+ArrowDown', 'a;\nb;'), '行の移動').toEqual([edit(REASON.moveLinesDown, 2)]);
   expect.soft(await ed.press('Shift+Alt+ArrowDown', 'a;\nb;\nb;'), '行の複製').toEqual([edit(REASON.copyLinesDown)]);
   expect.soft(await ed.press(`${MOD}+/`, 'a;\nb;\n// b;'), 'コメントの切り替え').toEqual([edit(REASON.commentLine)]);
+  // Ctrl+Enter はコードの実行に使い、Monaco の割り当てを外してある (#1309。run-shortcut.spec.ts)
+  const insertLine = fromPalette('editor.action.insertLineAfter', 'Insert Line Below');
   expect
-    .soft(await ed.press(`${MOD}+Enter`, 'a;\nb;\n// b;\n'), '下に行を足す')
+    .soft(await ed.observe(insertLine, 'a;\nb;\n// b;\n'), 'コマンドパレットから下に行を足す')
     .toEqual([edit(REASON.insertLineAfter)]);
 
   await ed.prepare('b;\na;', [1, 1]);
   expect.soft(await ed.press(`${MOD}+Shift+K`, 'a;'), '行の削除').toEqual([edit(REASON.deleteLines)]);
   await ed.prepare('abc def', [1, 1, 1, 4]);
-  const upperCase = async () => {
-    await page.keyboard.press('F1');
-    await page.locator('.quick-input-widget input').fill('>editor.action.transformToUppercase');
-    await expect(page.locator('.quick-input-widget .monaco-list-row.focused')).toContainText('Uppercase');
-    await page.keyboard.press('Enter');
-  };
+  const upperCase = fromPalette('editor.action.transformToUppercase', 'Uppercase');
   expect
     .soft(await ed.observe(upperCase, 'ABC def'), 'コマンドパレットから大文字に変換')
     .toEqual([edit(REASON.upperCase)]);
