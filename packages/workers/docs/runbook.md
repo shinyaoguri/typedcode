@@ -34,7 +34,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 ## 2. HTTP ステータスとログを集める
 
 - **ブラウザ** (再現できる利用者・自分のテスト用セッション): 開発者ツールの Network で `/api/session/start` と `/api/checkpoint/sign` のステータスと応答の本文 (`code`) を見る。editor は失敗した署名を backoff で再送し (1・2・4・8・16・30・60 秒…)、10 回で諦めて Console に `[SignedCheckpointService] giving up on checkpoint event=<N> after 10 attempts: HTTP <status> …` を出す。諦めた cp は未署名のまま proof に残る
-- **Worker のログ**: Cloudflare のダッシュボード → Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`、beta は `typedcode-api-beta`) → Logs。どの環境も `[observability]` で全リクエストを記録している ([operations.md](operations.md))。メンテナの手元からは `npx wrangler tail --config wrangler.staging.toml` (beta は `wrangler.beta.toml`、production は `wrangler.production.toml`) でも読める
+- **Worker のログ**: Cloudflare のダッシュボード → Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`、beta は `typedcode-api-beta`) → Logs。どの環境も、Worker が出した行 (`[checkpoint] …` など) は全件残る。成功した要求も含む要求ごとの記録が残るのは production だけで、staging と beta では `wrangler tail` を開いた状態で再現する ([operations.md](operations.md))。メンテナの手元からは `npx wrangler tail --config wrangler.staging.toml` (beta は `wrangler.beta.toml`、production は `wrangler.production.toml`) でも読める
 - **429 の出どころ**: 応答に Worker の JSON (`{ "error", "code" }`) があれば Worker、無ければ Worker の手前で止まっている ([4](#4-http-429))
 
 ## 3. 保存エラー (KV)

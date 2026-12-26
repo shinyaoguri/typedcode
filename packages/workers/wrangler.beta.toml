@@ -16,10 +16,15 @@ name = "typedcode-api-beta"
 main = "src/index.ts"
 compatibility_date = "2025-12-26"
 
-# Workers Logs を有効化 (運用時の観測性)。head_sampling_rate=1 で全リクエスト記録。
+# Workers Logs を有効化 (運用時の観測性)。Worker が出した行 (console.*) は全件残し、要求ごとの記録
+# (invocation logs) は残さない (#1412。署名の数に比例して増えるため。docs/operations.md)。
 [observability]
 enabled = true
+
+[observability.logs]
+enabled = true
 head_sampling_rate = 1
+invocation_logs = false
 
 [vars]
 ENVIRONMENT = "beta"
