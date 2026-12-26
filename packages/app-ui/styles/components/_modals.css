@@ -1052,8 +1052,8 @@
   color: var(--text-primary);
 }
 
-/* 出題者が指定した入力条件 (#1322)。監督コードを入れる前に読めるように、欄の上に出す */
-.exam-gate-conditions {
+/* 出題者が指定した入力条件 (#1322・#1323)。監督コードの欄の上と、問題パネルの問題文の上に出す */
+.input-conditions {
   margin: 0;
   padding: 10px 12px 10px 28px;
   border: 1px solid var(--border-input);

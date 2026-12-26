@@ -164,6 +164,20 @@ describe('the input conditions of the exam, before the supervisor code (#1322)',
     }
   );
 
+  it('lists the typing aids that are turned off, and nothing for the ones left on (#1323)', () => {
+    const assist = { completion: false, brackets: true, indent: false };
+    void newGate().prompt({ filename: 'midterm.tcexam', file: { ...file, input: { externalText: null, assist } } });
+    expect(items()).toEqual([['assist-off', 'completion indent']]);
+    document.body.innerHTML = '';
+
+    const allOn = { completion: true, brackets: true, indent: true };
+    void newGate().prompt({
+      filename: 'midterm.tcexam',
+      file: { ...file, input: { externalText: null, assist: allOn } },
+    });
+    expect([list().hidden, items()]).toEqual([true, []]);
+  });
+
   it('shows nothing when the author specified nothing, or no file is loaded', () => {
     void newGate().prompt();
     expect([list().hidden, items()]).toEqual([true, []]);

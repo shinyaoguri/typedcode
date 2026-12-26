@@ -7,8 +7,18 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { runAnalysis } from '../analysis/orchestrator.js';
+import type { AnalysisInput } from '../analysis/types.js';
 import { TypingProof, computeHash, verifyProofMetadata } from '../index.js';
-import type { EventType, FingerprintComponents, InputType, ProofData, StoredEvent } from '../types.js';
+import type {
+  EnvironmentProbeData,
+  EventType,
+  ExportedProof,
+  FingerprintComponents,
+  InputType,
+  ProofData,
+  StoredEvent,
+} from '../types.js';
 
 const createMockFingerprintComponents = (): FingerprintComponents => ({
   userAgent: 'Mozilla/5.0 (PureTyping Test)',
@@ -83,7 +93,11 @@ function replayContent(events: RecordedEvent[]): string {
   return content;
 }
 
-async function exportSession(events: RecordedEvent[]): Promise<{
+async function exportSession(
+  events: RecordedEvent[],
+  environment?: unknown
+): Promise<{
+  exported: ExportedProof;
   exportedIsPureTyping: boolean;
   storedEvents: StoredEvent[];
   proofData: ProofData;
@@ -92,11 +106,13 @@ async function exportSession(events: RecordedEvent[]): Promise<{
   const fingerprintHash = await computeHash(JSON.stringify(components, null, 0));
   const proof = new TypingProof();
   await proof.initialize(fingerprintHash, components);
+  if (environment) await proof.recordEvent({ type: 'environmentProbe', data: environment as EnvironmentProbeData });
   for (const event of events) {
     await proof.recordEvent(event);
   }
   const exported = await proof.exportProof(replayContent(events));
   return {
+    exported,
     exportedIsPureTyping: exported.metadata.isPureTyping,
     storedEvents: exported.proof.events,
     proofData: exported.typingProofData,
@@ -121,5 +137,48 @@ describe('isPureTyping single source of truth (#235)', () => {
       expect(recomputed.valid).toBe(true);
       expect(recomputed.isPureTyping).toBe(exportedIsPureTyping);
     }
+  });
+});
+
+/**
+ * 補助を切った試験 (#1323) の答案。閉じ括弧も字下げも 1 文字ずつ打つので、複数文字の挿入も打鍵の無い空白も残らない。
+ */
+describe('an answer written with the typing aids turned off (#1323)', () => {
+  const ALL_ON = { quickSuggestions: true, autoClosingBrackets: 'languageDefined', autoIndent: 'full' };
+  const ALL_OFF = { quickSuggestions: false, autoClosingBrackets: 'never', autoIndent: 'none' };
+
+  async function answer(assist: Record<string, unknown>) {
+    const typed: RecordedEvent[] = [...'int main() {\n    int a[] = {1, (2)};\n    return a[0];\n}\n'].map(
+      (data, index) => ({
+        type: 'contentChange',
+        inputType: 'insertText',
+        data,
+        rangeOffset: index,
+        rangeLength: 0,
+      })
+    );
+    const { exportedIsPureTyping, storedEvents, proofData, exported } = await exportSession(typed, {
+      webdriver: false,
+      automationGlobals: [],
+      editorAssist: { schema: 'editor-assist/2', ...assist },
+    });
+    const verified = verifyProofMetadata(proofData, storedEvents);
+    const report = await runAnalysis({
+      proof: exported,
+      verification: {
+        valid: true,
+        metadataValid: verified.valid,
+        chainValid: true,
+        isPureTyping: verified.isPureTyping,
+      } as AnalysisInput['verification'],
+    });
+    return { exportedIsPureTyping, recomputed: verified.isPureTyping, report };
+  }
+
+  it('is still pure typing, and gets the same findings as one that declares every aid', async () => {
+    const off = await answer(ALL_OFF);
+    expect([off.exportedIsPureTyping, off.recomputed]).toEqual([true, true]);
+    expect(off.report.signals).toEqual([]);
+    expect(off.report.signals).toEqual((await answer(ALL_ON)).report.signals);
   });
 });

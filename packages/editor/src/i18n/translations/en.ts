@@ -706,6 +706,8 @@ export const en: TranslationKeys = {
         'Pasting or dropping text from outside is turned off for this exam. You can still copy and paste within your answer.',
       externalTextAllowed:
         'Pasting and dropping text from outside is allowed for this exam. What you paste is recorded in your proof.',
+      assistOff: 'These typing aids are turned off for this exam: ${items}',
+      assist: { completion: 'completion', brackets: 'auto-closing brackets', indent: 'auto-indent', separator: ', ' },
       unknown:
         'The input conditions for this exam (pasting and typing aids) can’t be checked. The editor continues as if none were set. You can keep editing, saving and submitting.',
     },

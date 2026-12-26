@@ -12,7 +12,9 @@
  * (`SessionContentRegistry` にも登録しないので、コピーした入力をコードに貼ると外部の貼り付けになる)。
  */
 import type { ProblemExample } from '@typedcode/shared';
+import type { InputConditions } from '../../core/inputConditions.js';
 import { t } from '../../i18n/index.js';
+import { showInputConditions } from './inputConditionList.js';
 import { renderMarkdown } from '@typedcode/app-ui/markdown';
 
 /** コピー成功の表示 (`copied`) を残す時間。コードのコピー (`#copy-code-btn`) と揃える。 */
@@ -91,6 +93,12 @@ export class ProblemPanel {
   setTitle(text: string): void {
     const el = document.getElementById('problem-panel-title');
     if (el) el.textContent = text;
+  }
+
+  /** 開いている試験の入力条件を、問題文の上に出す (#1323)。切ってある補助を試験中に見返せるようにする */
+  setConditions(conditions: InputConditions): void {
+    const list = document.getElementById('problem-conditions');
+    if (list) showInputConditions(list, conditions);
   }
 
   /**

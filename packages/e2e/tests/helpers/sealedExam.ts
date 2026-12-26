@@ -22,6 +22,8 @@ export async function sealExam(
   page: Page,
   exam: Pick<Parameters<typeof buildExamPackageV2>[0], 'examId' | 'seb' | 'input'> & {
     problems: { problemId: string; statement: string }[];
+    /** 使える言語 (既定は C だけ) */
+    languages?: string[];
   }
 ): Promise<SealedExam> {
   // 出題者鍵の一覧 (fixtures/exam/authority-keys.mjs) の配信にだけ要る
@@ -30,7 +32,7 @@ export async function sealExam(
       throw new Error('exam fixture is missing: `npm run setup -w @typedcode/e2e` did not generate it');
     test.skip(true, 'exam fixture 未生成 (npm run setup -w @typedcode/e2e で作る)');
   }
-  const { examId, seb, input, problems } = exam;
+  const { examId, seb, input, problems, languages = ['c'] } = exam;
   const keyId = `exam-e2e-author-${examId}`;
   const keys = await trustFreshAuthorityKey(page, keyId);
   const algorithm = { name: 'ECDSA', namedCurve: 'P-256' };
@@ -43,7 +45,7 @@ export async function sealExam(
       kdf: { salt: '00112233445566778899aabbccddeeff', params: { memKiB: 256, iterations: 1, parallelism: 1 } },
       releaseTime: '2026-01-01T00:00:00.000Z',
       deadline: '2999-12-31T23:59:59.999Z',
-      allowed: { languages: ['c'] },
+      allowed: { languages },
       seb,
       input,
     },

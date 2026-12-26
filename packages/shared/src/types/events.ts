@@ -151,8 +151,8 @@ export interface NetworkStatusData {
  * （graceful absence — 捏造せず「取れなかった」を事実として記録する, ADR-0007）。
  */
 export interface EditorAssistDeclaration {
-  /** 宣言スキーマ版。将来フィールドを足すときは版を上げる。 */
-  schema: 'editor-assist/1';
+  /** 宣言スキーマ版。フィールドを足すときは版を上げる (`/2` で足したものは末尾の省略可能な 3 つ。#1323)。 */
+  schema: 'editor-assist/1' | 'editor-assist/2';
   /** 入力中の自動候補表示（other/comments/strings のいずれかが有効なら true）。 */
   quickSuggestions: boolean | null;
   /** トリガ文字（`.` 等）での候補表示。 */
@@ -179,6 +179,12 @@ export interface EditorAssistDeclaration {
   formatOnType: boolean | null;
   /** ペースト時の自動フォーマット。 */
   formatOnPaste: boolean | null;
+  /** `/2` から: 呼び出したとき (Ctrl+Space など) に候補や引数ヒントを出すか。 */
+  suggestOnInvoke?: boolean | null;
+  /** `/2` から: コメントの自動閉じ（autoClosingBrackets と同じ語彙）。 */
+  autoClosingComments?: string | null;
+  /** `/2` から: 改行時の自動インデント（'none' | 'keep' | 'brackets' | 'advanced' | 'full'）。 */
+  autoIndent?: string | null;
 }
 
 /**

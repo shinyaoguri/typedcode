@@ -150,7 +150,13 @@ import { FullscreenTracker } from './tracking/FullscreenTracker.js';
 import { EventRecorder, SessionContentRegistry } from './core/index.js';
 import { hasTermsAcceptance } from './core/termsAcceptance.js';
 import type { AppContext } from './core/AppContext.js';
-import type { InputConditions } from './core/inputConditions.js';
+import { typingAssistOf, type InputConditions } from './core/inputConditions.js';
+import {
+  assistItemsTurnedOff,
+  blockCompletionProviders,
+  FULL_TYPING_ASSIST,
+  typingAssistOptions,
+} from './editor/typingAssist.js';
 import { t, getI18n, initDOMi18n } from './i18n/index.js';
 import { showAboutDialog } from './ui/components/AboutDialog.js';
 import { TitlebarClock } from './ui/components/TitlebarClock.js';
@@ -302,6 +308,8 @@ const editor: MonacoEditor = monaco.editor.create(editorContainer, {
   wrappingIndent: 'indent',
   // 外からの文字列のドロップは app-ui の attachExternalTextDrop が入れる (標準のドロップはコードを壊す。#1167)
   dropIntoEditor: { enabled: false },
+  // 補完・括弧・字下げ。試験の指定で切るのは `applyInputConditions` (#1323)
+  ...typingAssistOptions(FULL_TYPING_ASSIST),
 });
 
 // E2E テスト専用フック (dev ビルドのみ。本番では import.meta.env.DEV=false で除去される)。
@@ -391,6 +399,7 @@ const ctx: AppContext = {
   examWorkspace: editorLocation.examWorkspace,
   // 試験のタブを開くときに決める (`applyInputConditions`)
   inputConditions: null,
+  typingAssist: FULL_TYPING_ASSIST,
   // 作業スペースは URL の方針 (#646)、`/class` `/assignment` は #646 より前に読み込んだ問題の方針 (#645) を重ねる。
   // 試験は方針を持たない。SEB モードの能力 (#1054) をその上に重ねる
   capabilities: capabilitiesWithSeb(
@@ -459,10 +468,9 @@ ctx.trackers.environment.setAssistDeclarationProvider(() => {
   return buildEditorAssistDeclaration({
     quickSuggestions: opts.get(EO.quickSuggestions),
     suggestOnTriggerCharacters: opts.get(EO.suggestOnTriggerCharacters),
-    // wordBasedSuggestions は IGlobalEditorOptions 所属で、実行時に実効値を読み出す API が
-    // Monaco に無い。読めない値は捏造しない (graceful absence) — 明示設定する日が来たら
-    // その設定値をここに渡す。
-    wordBasedSuggestions: undefined,
+    // この 2 つは実効値を読み出す API が Monaco に無いので、editor が当てた値を渡す (`editor/typingAssist.ts`)
+    wordBasedSuggestions: typingAssistOptions(ctx.typingAssist).wordBasedSuggestions,
+    suggestOnInvoke: ctx.typingAssist.completion,
     snippetSuggestions: opts.get(EO.snippetSuggestions),
     inlineSuggest: opts.get(EO.inlineSuggest),
     tabCompletion: opts.get(EO.tabCompletion),
@@ -470,7 +478,9 @@ ctx.trackers.environment.setAssistDeclarationProvider(() => {
     parameterHints: opts.get(EO.parameterHints),
     autoClosingBrackets: opts.get(EO.autoClosingBrackets),
     autoClosingQuotes: opts.get(EO.autoClosingQuotes),
+    autoClosingComments: opts.get(EO.autoClosingComments),
     autoSurround: opts.get(EO.autoSurround),
+    autoIndent: opts.get(EO.autoIndent),
     formatOnType: opts.get(EO.formatOnType),
     formatOnPaste: opts.get(EO.formatOnPaste),
   });
@@ -1109,6 +1119,13 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
 function applyInputConditions(appCtx: AppContext, conditions: InputConditions): void {
   appCtx.inputConditions = conditions;
   setInputConditionsContract(conditions);
+  appCtx.problemPanel.setConditions(conditions);
+  const assist = typingAssistOf(conditions);
+  if (assistItemsTurnedOff(assist).length > 0) {
+    appCtx.typingAssist = assist;
+    appCtx.editor.updateOptions(typingAssistOptions(assist));
+    if (!assist.completion) blockCompletionProviders(monaco.languages);
+  }
   if (conditions === 'unknown') showStandingNotice('input-conditions-unknown');
 }
 

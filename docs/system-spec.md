@@ -148,7 +148,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - **ウィンドウ**: `focusChange`, `visibilityChange`, `windowResize`, `fullscreenChange` (試験モードのフルスクリーン状態。ADR-0008)
 - **システム**: `editorInitialized`, `networkStatusChange`
 - **試験**: `examOpened` (試験モードで封印問題を開封した瞬間 = T0 を記録。`#1` として記録される可読な監査印。権威ある束縛は root + `proof.exam`。ADR-0006)
-- **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が全件を見る。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
+- **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が全件を見る。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/2` スキーマで宣言する。取得不可は null。`/1` との違いは、`suggestOnInvoke` (呼び出したときに候補を出すか)・`autoClosingComments`・`autoIndent` が加わったことと、`wordBasedSuggestions` に値が入ること (`/1` では常に null)。`/1` の `quickSuggestions` は、Monaco 0.57 の既定 (インライン補完を出している間だけ切る) を誤って `false` と書いた時期がある。ADR-0019・#1323)
 - **認証**: `humanAttestation`, `preExportAttestation`, `termsAccepted`
 - **振り返り**: `reflectionNote` (提出前セルフレビューで学生が任意に書く振り返り。チェーンに焼かれ改ざん検出つき。空文字は記録しない。ADR-0022)
 - **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの全部 `sources` (入口が先頭) を持つ。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot` (= その proof の `typingProofData.initialEventChainHash`。得られないときは省く) で、ZIP の中で根が一致する proof と対になるソース (#293 の照合) を引けば、export が重名に `_1` を付けても 1 つのプログラムだったファイルが決まる。加算的な欄で、単一ファイルの実行には無い。p5.js のスケッチ (#1295 / ADR-0706。`language` は `p5js`) は自分では終わらないので、`success` は無く、停止・再実行・閉じる・言語の変更は `aborted`、捕まえていない例外と Promise の拒否は `failure`、起動の失敗と出力の上限は `error`。フレームごとの記録は無く、動いている間にページを閉じると start だけが残る。形式は変わらない), `terminalInput`
@@ -810,11 +810,13 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
   - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は `seb` が null のときと同じ。`sebAbsent` を、試験のタブを開き終えた起動のたび (初めて開いたときと、再開するたび) に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
   - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy と `typing-proof@1` のタブが SEB を指定した試験を開くことは無い
 
-#### editor の入力条件 (#1322、[ADR-1017](adr/1017-signed-exam-input-conditions.md))
+#### editor の入力条件 (#1322・#1323、[ADR-1017](adr/1017-signed-exam-input-conditions.md))
 
 - **決める時**: 試験のタブを開くとき (解錠か再開) に 1 回だけ決め、後から変えない。解錠では、出題者の署名を確かめたファイルの `input`。再開では、保存したファイルのうち、root の anchor の `packageHash` と一致するものの `input`
 - **`externalText: "deny"`**: 外部からの貼り付け (キー・メニュー・コマンドパレット) と、文字列・ファイルのドロップを受け付けず、理由を画面に出す。置換の欄へ入れる時点でも拒む。検索の欄、答案どうしのコピーと貼り付け、日本語入力は対象外。**拒んだことも、拒んだ文字列も記録しない**
 - **`null` と `"allow"`**: 受け付けて、外部入力として記録する (今までと同じ)
+- **`assist`** (#1323): `false` の項目を切る。`completion` は候補・引数のヒント・インライン補完 (Ctrl+Space とコマンドパレットから呼び出しても出さない)、`brackets` は括弧・引用符・コメントの自動閉じと選択範囲の囲み、`indent` は改行したときの字下げ。受験者は戻せない。`null` と `true` の項目は今までと同じに働く。実際の状態は `environmentProbe` の `editorAssist` に残る
+- **見せ方**: 指定した条件を、監督コードを入れる前の画面と、試験中の問題パネルに 1 行ずつ出す。指定が無ければ何も出さない
 - **確かめられない** (再開したが、保存したファイルを読めない・`packageHash` が合わない): 指定が無いときと同じに続け、確かめられないことを画面に出し続ける。編集・保存・提出は止めない
 - 改造した editor には効かない。採点側の照合は #1324
 

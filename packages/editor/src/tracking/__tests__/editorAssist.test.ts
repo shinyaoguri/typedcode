@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { buildEditorAssistDeclaration } from '../editorAssist.js';
 
 describe('buildEditorAssistDeclaration', () => {
-  it('declares schema editor-assist/1', () => {
-    expect(buildEditorAssistDeclaration({}).schema).toBe('editor-assist/1');
+  it('declares schema editor-assist/2', () => {
+    expect(buildEditorAssistDeclaration({}).schema).toBe('editor-assist/2');
   });
 
   it('records null for every option when nothing could be read (graceful absence)', () => {
@@ -26,6 +26,20 @@ describe('buildEditorAssistDeclaration', () => {
     expect(d.autoSurround).toBeNull();
     expect(d.formatOnType).toBeNull();
     expect(d.formatOnPaste).toBeNull();
+    expect(d.suggestOnInvoke).toBeNull();
+    expect(d.autoClosingComments).toBeNull();
+    expect(d.autoIndent).toBeNull();
+  });
+
+  it('names the auto-indent strategy that Monaco resolves to a number, and leaves unknown numbers null (#1323)', () => {
+    const autoIndent = (value: unknown) => buildEditorAssistDeclaration({ autoIndent: value }).autoIndent;
+    expect([0, 1, 2, 3, 4].map(autoIndent)).toEqual(['none', 'keep', 'brackets', 'advanced', 'full']);
+    expect([5, -1, 1.5, null].map(autoIndent)).toEqual([null, null, null, null]);
+  });
+
+  it('counts the Monaco default that only yields to inline completions as enabled', () => {
+    const quickSuggestions = { other: 'offWhenInlineCompletions', comments: 'off', strings: 'off' };
+    expect(buildEditorAssistDeclaration({ quickSuggestions }).quickSuggestions).toBe(true);
   });
 
   it('records null for unknown-typed values instead of fabricating them', () => {
