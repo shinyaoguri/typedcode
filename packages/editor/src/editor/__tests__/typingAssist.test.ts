@@ -1,7 +1,7 @@
 /**
  * 入力の補助の切り替え (#1323)。
  *
- * 指定が無いときの値は Monaco の既定と同じにしてある。Monaco の更新で既定や値の並びが変わったら、このテストが落ちる。
+ * 指定が無いときの値は、Enter での候補の確定 (#1468) を除いて Monaco の既定と同じにしてある。Monaco の更新で既定や値の並びが変わったら、このテストが落ちる。
  * 値を合わせる前に、試験と授業の補助がどう変わるかを決めること。
  */
 import { describe, expect, it } from 'vitest';
@@ -38,15 +38,17 @@ const off = (...items: (keyof TypingAssist)[]): TypingAssist => ({
 });
 
 describe('typing aids when nothing is turned off', () => {
-  it('keeps the values that Monaco uses by default', () => {
+  it('keeps the values that Monaco uses by default, except that Enter takes only suggestions that change the text', () => {
     const defaults = Object.fromEntries(
       Object.keys(resolved(FULL_TYPING_ASSIST)).map((name) => [name, EditorOptions[name]!.defaultValue])
     );
     // Monaco の既定は「インライン補完を出している間だけ切る」。editor はインライン補完の提供元を持たないので、`on` と同じ
     expect(defaults.quickSuggestions).toEqual({ other: 'offWhenInlineCompletions', comments: 'off', strings: 'off' });
+    expect(defaults.acceptSuggestionOnEnter).toBe('on');
     expect(resolved(FULL_TYPING_ASSIST)).toEqual({
       ...defaults,
       quickSuggestions: { other: 'on', comments: 'off', strings: 'off' },
+      acceptSuggestionOnEnter: 'smart',
     });
     const schema = Registry.as(Extensions.Configuration).getConfigurationProperties();
     // こちらも、インライン補完が無ければ `matchingDocuments` と同じ
@@ -62,7 +64,7 @@ describe('typing aids when nothing is turned off', () => {
       snippetSuggestions: 'inline',
       inlineSuggest: true,
       tabCompletion: 'off',
-      acceptSuggestionOnEnter: 'on',
+      acceptSuggestionOnEnter: 'smart',
       parameterHints: true,
       autoClosingBrackets: 'languageDefined',
       autoClosingQuotes: 'languageDefined',
