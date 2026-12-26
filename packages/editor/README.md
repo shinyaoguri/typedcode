@@ -30,6 +30,8 @@ Chromium 系のブラウザ (Chrome・Edge・Opera・Brave など) だけで記�
 
 ## ブラウザ内コード実行
 
+実行のボタンは、タブの列の右端にあります。実行中は、その左に停止のボタンが出ます。
+
 | 言語 | ランタイム | 補足 |
 |----------|---------|---------|
 | C | Wasmer SDK | Clang WASM、stdin/stdout 対応。**コンパイルの設定は固定で、利用者は変えられない** (#710): target は `-target wasm32-wasip1`、フラグは `-std=c17 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -O0` (値の正本は `packages/code-runtime/src/executors/c/CExecutor.ts` の `C_COMPILE_FLAGS`)。規格は C17 の厳密モード (GNU 拡張のモードではない) で、`<math.h>` の `M_PI` や `<time.h>` の `nanosleep` のような POSIX の拡張は、`#define _XOPEN_SOURCE 700` などの機能マクロを `#include` より前に書かないと宣言されない。警告 (未使用の変数・printf の書式の不一致・未使用の引数など) はターミナルとその行のマーカーに出るが、実行は止めない。宣言の無い関数の呼び出しだけはエラーにする。最適化はしない (`-O0`)。コンパイラは Clang 22.1.6 (npm の [`@yowasp/clang`](https://github.com/YoWASP/clang)。初回実行時に約 20 MB を取得。[配信物の更新手順](scripts/README.md)。版の正本は `packages/code-runtime/src/origins.ts` の `CLANG_VERSION`。[ADR-0067](../../docs/adr/0067-yowasp-clang-for-c-and-cpp.md))、ランタイムは `@wasmer/sdk` 0.19.1 (`packages/code-runtime/package.json`)。**`clock()` は実時間** (プログラムの開始からの経過時間) を返す。ネイティブの C のような CPU 時間ではなく、入力待ちや `sleep` の間も進む。`CLOCK_PROCESS_CPUTIME_ID` も実時間で、この環境で CPU 時間を測る手段は無い (`getrusage` / `times` は正しい値を返さない)。刻みは 1 ミリ秒程度。値はブラウザ上の WebAssembly (`-O0`。ランタイムの初期化は含まない) での経過時間なので、ネイティブ環境の計測とは比べられない (#714) |
