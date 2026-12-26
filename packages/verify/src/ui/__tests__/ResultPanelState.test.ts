@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   summarizeProcess,
+  type AnalysisReport,
   type AssuranceResult,
   type ExamBindingVerificationResult,
   type InputOrigin,
@@ -274,6 +275,58 @@ describe('ResultPanel for a proof that was not evaluated (#995)', () => {
       expect(badge(card).classList.contains('pending')).toBe(true);
       expect(badge(card).textContent).toBe(t('assurance.notEvaluated'));
     }
+  });
+
+  describe('the analysis card (#1320)', () => {
+    const analysisCard = () => document.getElementById('card-analysis')!;
+    const content = () => document.getElementById('analysis-content')!;
+    const analyzed = (signals: AnalysisReport['signals'] = []): AnalysisReport => ({
+      analyzerVersions: { quiet: '1.0.0' },
+      analyzerStatus: { quiet: { version: '1.0.0', status: 'ok' } },
+      signals,
+      reviewPriority: signals.length > 0 ? 0.5 : 0,
+    });
+    const notice = {
+      analyzerId: 'quiet',
+      dimension: 'automation' as const,
+      score: 1,
+      confidence: 1,
+      severity: 'notice' as const,
+      evidence: [],
+      summary: 'something to look at',
+    };
+
+    it('says not evaluated like the other cards instead of claiming there are no signals', () => {
+      panel.render({ ...notEvaluated(), analysis: analyzed() });
+      expect(badge('analysis').classList.contains('pending')).toBe(true);
+      expect(badge('analysis').textContent).toBe(t('assurance.notEvaluated'));
+      expect(document.getElementById('analysis-icon')!.classList.contains('pending')).toBe(true);
+      expect(analysisCard().dataset.analysisAvailability).toBe('not-evaluated');
+      expect(content().textContent).not.toContain(t('analysis.noSignals'));
+      expect(content().textContent).toContain(t('analysis.notEvaluatedNote'));
+    });
+
+    it('keeps the signals it found in the content without turning them into the badge', () => {
+      panel.render({ ...notEvaluated(), analysis: analyzed([notice]) });
+      expect(badge('analysis').textContent).toBe(t('assurance.notEvaluated'));
+      expect(content().querySelector('.analysis-summary')?.textContent).toBe('something to look at');
+    });
+
+    it('goes back to no signals when the next file was evaluated', () => {
+      panel.render({ ...notEvaluated(), analysis: analyzed() });
+      panel.render(resultData({ analysis: analyzed() }));
+      expect(badge('analysis').classList.contains('success')).toBe(true);
+      expect(badge('analysis').textContent).toBe(t('analysis.noSignals'));
+      expect(analysisCard().dataset.analysisAvailability).toBe('complete');
+      expect(content().textContent).not.toContain(t('analysis.notEvaluatedNote'));
+    });
+
+    it('does not count zero signals in the authorship chip', () => {
+      const data = notEvaluated();
+      data.assurance!.provenance.notableSignals = 0;
+      panel.render(data);
+      expect(chip('provenance')!.textContent).not.toContain(t('assurance.signals'));
+    });
   });
 
   it('leaves no not-evaluated card behind when the next file was evaluated', () => {

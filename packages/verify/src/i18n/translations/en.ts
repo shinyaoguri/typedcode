@@ -697,6 +697,8 @@ export const en: VerifyTranslationKeys = {
       'No analyzer returned a result (failed, timed out, or invalid output). The absence of signals does not mean there are no clues. The verification result is not affected.',
     partialNote:
       'Some analyzers did not return a result. The signals below come only from the analyzers that did. The verification result is not affected.',
+    notEvaluatedNote:
+      'This proof was not checked, so its analysis is not evaluated either. The absence of signals does not mean there is nothing to look at. Any signals and material below were read from records that were not checked.',
     statusFailed: 'failed',
     statusTimeout: 'timed out',
     statusInvalidOutput: 'invalid output',

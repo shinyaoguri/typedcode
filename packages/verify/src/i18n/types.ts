@@ -670,6 +670,7 @@ export interface VerifyTranslationKeys {
     partiallyUnavailable: string;
     unavailableNote: string;
     partialNote: string;
+    notEvaluatedNote: string;
     statusFailed: string;
     statusTimeout: string;
     statusInvalidOutput: string;

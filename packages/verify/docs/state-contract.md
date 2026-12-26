@@ -15,6 +15,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 | `#card-typing` | `data-input-origin` | `pure-typing` / `external` / `unverified-internal-paste` / `mixed` | 「タイピング」カードのバッジと「外部入力」の行の内訳。値は `#assurance-strip` と同じ。検査していない proof では**属性が無い** |
 | `#internal-paste-count` | `data-verified` | 0 以上の数 (10 進文字列) | 内部ペーストのうち、貼った文字列がこの proof の中にあった回数 (shared `ProcessSummary.verifiedInternalPasteCount`)。検査していない proof では**属性が無い** |
 | `#card-posw` | `data-posw-check` | `pass` / `fail` / `skipped` / `not-reached` / `not-applicable` | PoSW の検査の区分 (shared `PoswCheckStatus`。#1185)。`pass` = 全イベントを再計算して一致した。`skipped` = fast なので再計算していない。`not-reached` = full だが前段の検査で止まり再計算を終えていない。`not-applicable` = 仕様に PoSW が無い。検査していない proof では**属性が無い**。verify-cli の `PoSW:` の行と同じ区分 |
+| `#card-analysis` | `data-analysis-availability` | `complete` / `partial` / `unavailable` / `not-evaluated` | 「プロセス分析」カードで、分析がどこまで行えたか。`partial` = 一部の分析器が終わらなかった (#301)。`unavailable` = 正常に終わった分析器が無い。`not-evaluated` = 検査していない proof なので、signal が 0 件でも「手掛かりなし」と読まない (#1320)。分析の結果が無いときはカードを隠す |
 | `#assurance-strip .assurance-chip` | `data-axis` | `integrity` / `temporal` / `provenance` / `mode` | どの軸のチップか |
 | 〃 (`integrity` / `temporal` のチップ) | `data-level` | 上の `data-integrity` / `data-temporal` と同じ値 | チップ単位の判定 |
 | 〃 (`provenance` のチップ) | `data-pure-typing` | `true` / `false` | **`data-level` は付けない** (著述性はレベルを持たない。ADR-0009 / ADR-0020) |
