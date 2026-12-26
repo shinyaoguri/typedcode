@@ -74,7 +74,9 @@ export const en: TranslationKeys = {
 
   explorer: {
     title: 'Explorer',
-    empty: 'No open files.',
+    empty: 'No files.',
+    closed: 'closed',
+    delete: 'Delete "${name}"',
   },
 
   resetDialog: {
@@ -92,15 +94,18 @@ export const en: TranslationKeys = {
     failed: 'Reset failed. If the same mode is open in another tab, close it, reload this page, and try again.',
   },
 
-  tabCloseDialog: {
-    title: 'Close Tab',
-    warning: 'You can reopen a closed tab from "Closed tabs" in the main menu.',
-    description: 'The following data is kept in this browser:',
-    itemKeystrokes: 'Recorded keystrokes',
-    itemHashChain: 'Hash chain (proof data)',
-    itemScreenshots: 'Associated screenshots',
-    exportHint: 'If you want to save the proof, please export it first.',
-    confirmButton: 'Close Tab',
+  deleteFileDialog: {
+    title: 'Delete File',
+    warning: '"${name}" will be removed from the list and from your submission.',
+    kept: 'The code and its record stay in this browser. You can bring them back from "Closed tabs" in the main menu.',
+    confirm: 'Delete',
+  },
+
+  noOpenFile: {
+    title: 'No file is open',
+    description:
+      'Your files are still here and are included in your submission. Choose one from the list to continue recording it.',
+    openList: 'Open the file list',
   },
 
   processingDialog: {
@@ -333,8 +338,6 @@ export const en: TranslationKeys = {
   },
 
   tabs: {
-    untitled: 'Untitled',
-    closeConfirm: 'Close "${tabName}"?\nYou can reopen it from "Closed tabs" in the main menu.',
     verifiedTooltip: 'Verified',
     failedTooltip: 'Verification Failed',
     failureTimeout: 'Timeout',
@@ -394,6 +397,8 @@ export const en: TranslationKeys = {
     edits: 'Edits (+/-)',
     runs: 'Runs',
     pauses: 'Long pauses',
+    files: 'Files in the ZIP (${count})',
+    fileClosed: 'tab closed',
     noteLabel: 'Reflection note (optional)',
     notePlaceholder: 'What you tried, where you got stuck, what you referenced…',
     noteHint:
@@ -623,7 +628,8 @@ export const en: TranslationKeys = {
     author: 'Author',
     description: 'Description',
     filesToCreate: 'Files to Create',
-    warningExistingTabs: 'All existing tabs will be closed. You can reopen them from "Closed tabs" in the main menu.',
+    warningExistingTabs:
+      'All current files, including closed ones, will be removed from the list and from your submission. You can bring them back from "Closed tabs" in the main menu.',
     import: 'Import',
     importing: 'Importing template...',
     success: 'Created ${count} files',
@@ -661,7 +667,8 @@ export const en: TranslationKeys = {
 
   closedTabs: {
     title: 'Closed tabs',
-    description: 'The code and records of closed tabs are kept in this browser. Reopen a tab to continue recording it.',
+    description:
+      'Files you deleted, and files set aside when a template was imported or a new session was started. Their code and records are kept in this browser but are not in your submission. Reopen one to put it back and continue recording it.',
     empty: 'There are no closed tabs.',
     itemMeta: '${language} · ${count} events · closed ${time}',
     reopen: 'Reopen',

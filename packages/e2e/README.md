@@ -186,7 +186,8 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | mode-routing.spec.ts | `/` と `/casual` は練習のエディタを直接開く (打鍵 → export → verify-cli)、未知パスは not-found 画面 (エディタ非初期化・`/` へのリンクだけ) |
 | reload-recovery.spec.ts | 編集→リロード→復元→追記→export、チェーンがリロードをまたいで検証 pass |
 | screen-share.spec.ts | 画面共有有効化 → screenShareStart + スクショ記録 → ZIP に screenshots/ → 検証 pass |
-| screen-share-closed-tab.spec.ts | 画面共有中にタブを閉じた後の export (#1181)。A を残す・閉じる・閉じて開き直すの各条件で、ZIP の画像と manifest が ZIP の proof の記録とそろい、加工しない ZIP が verify-cli (`--require-screenshots` も) と検証 Web を通る。B だけを書き出した後でも A を開き直せて、A の撮影の記録と画像が残る |
+| kept-files.spec.ts | タブを閉じてもファイルが残る (#1311)。閉じる → エクスプローラーから開く → 続きの記録 → 書き出し → verify-cli、救出、セルフレビューの一覧、全部閉じたときの表示と実行の断り、再読み込みと異常終了からの復元、削除と「閉じたタブ」 |
+| screen-share-closed-tab.spec.ts | 画面共有中にファイルを削除した後の export (#1181)。A を残す・削除する・削除して開き直すの各条件で、ZIP の画像と manifest が ZIP の proof の記録とそろい、加工しない ZIP が verify-cli (`--require-screenshots` も) と検証 Web を通る。B だけを書き出した後でも A を開き直せて、A の撮影の記録と画像が残る |
 | focus-capture.spec.ts | 離脱・復帰の撮影 (#724)。5 秒未満の往復で `focusLost` / `focusRegained` が残り、画像・manifest・チェーンの記録が 1 対 1。離脱中の共有停止・ページの凍結・撮影の失敗でも対が崩れず、編集と export が続く |
 | exam-roundtrip.spec.ts | `/exam` で `.tcexam` を誤コードで拒否 (ゲートに留まる) → 正コードで解錠 → 打鍵 → export → `verify-cli --mode fast --exam-package` が exit 0 + Exam binding の PASS 行。別パッケージ・本物の registry では exit 1。署名 envelope ≥ 1 (#229) |
 
@@ -250,7 +251,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 - **i18n**: ja / en のキー集合の一致と空文字は、editor / verify のユニットテスト (`src/i18n/__tests__/translationKeys.test.ts`) が見る
   (型の索引シグネチャのため、片方にだけある最上位の名前空間は typecheck を通る)。E2E は画面に出た文字列の形だけを見て、文言は比べない
 - **限界**: axe が通ることは、機械で検出できる違反が基準から増えていないことだけを意味し、**スクリーンリーダーで実際に読み上げ・操作できることの確認ではない** (#305。人が確かめる範囲は [docs/accessibility-accommodation-policy.md](../../docs/accessibility-accommodation-policy.md) の 6 節)。
-  レイアウトは画素を比べず、要素の矩形だけを見る (重なり・色・フォントの崩れは見ない)。巡回しない画面 (復旧・リセット・タブを閉じる確認などのダイアログ、export の進捗) は対象外
+  レイアウトは画素を比べず、要素の矩形だけを見る (重なり・色・フォントの崩れは見ない)。巡回しない画面 (復旧・リセット・問題の読み込みの確認などのダイアログ、export の進捗) は対象外
 
 残り (フルスクリーン / Turnstile 失敗分岐 / staging カナリア /
 ブラウザマトリクス) は今後。macOS ネイティブ全画面・実 Turnstile チャレンジ・実ディスプレイの

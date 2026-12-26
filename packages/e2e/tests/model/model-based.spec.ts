@@ -4,7 +4,7 @@ import { PR_MODEL_TIME_BUDGET } from '../../scripts/model-time-budget.mjs';
 import { runModelBased } from './runner.js';
 
 /**
- * model-based E2E (#436): ランダムな操作列 (タブの追加・切替・改名・閉じる・打鍵・外部ペースト・
+ * model-based E2E (#436): ランダムな操作列 (タブの追加・切替・改名・閉じる・エクスプローラーからの削除・打鍵・外部ペースト・
  * 内部コピペ・言語変更・リロード・ブラウザのタブを閉じて復旧ダイアログから再開 (保存データに手を入れる変種を含む)・
  * フォーカス喪失・export) を実エディタに流し、各手の後にモデル (tests/model/editorModel.ts) と状態契約・内部状態・
  * 件数・エラーを突き合わせ、再開の後と最後には保存データ (IndexedDB) も突き合わせ、最後に全タブの export を
@@ -37,17 +37,16 @@ import { runModelBased } from './runner.js';
 test.describe.configure({ mode: 'parallel' });
 
 const PR_STEPS = 15;
-// 2 本で全 15 種の手 (閉じるは確定とキャンセルを、閉じて再開は保存データに手を入れない / staleHash /
-// emptyTabOrder を別に数える) を通り、それぞれ 14〜15 手が実際に走るシードを選んだ (#616)。どちらも
-// 閉じて再開する手で観測する退行 (#616。editorModel.ts の CloseAndResume) を通る:
-// - #401: 再開の前に、ページの読み込み (リロード・再開) をまたいだタブ切替が履歴に並ぶ (timestamp の順と
-//   追記順が食い違う) 状態で再開し、その後の export で `tab-switches.json` の並びを見る
-// - #322: CloseAndResume(staleHash) を 1 回以上通る / #367: 617230 が CloseAndResume(emptyTabOrder) をタブ 2 本以上で通る
-// アプリを使わない仮のドライバで 616000〜618999 を縮約なしで流して選び、実アプリで同じ手が走ることを確かめた:
-// 617230 = 再開 4 回 (staleHash・emptyTabOrder 各 1)・リロード・改名・外部ペースト、
-// 617841 = 再開 2 回 (staleHash 1)・切替・内部コピペ・言語変更・export 2 回・閉じる確定 / キャンセル。
+// 2 本で全 15 種の手 (閉じて再開は保存データに手を入れない / staleHash / emptyTabOrder を別に数える) を通り、それぞれ
+// 14〜15 手が実際に走るシードを選んだ (#616 / #1311)。閉じて再開する手で観測する退行 (editorModel.ts の CloseAndResume) と、
+// 閉じたファイルも通る:
+// - #401: 625437 が、ページの読み込みをまたいだタブ切替が履歴に並ぶ (timestamp の順と追記順が食い違う) 状態で再開し、
+//   その後の export で `tab-switches.json` の並びを見る
+// - #322: 625437 が CloseAndResume(staleHash) を通る / #367: 625437 が CloseAndResume(emptyTabOrder) をファイル 2 つ以上で通る
+// - #1311: 625731 が、ファイルが残ったまま開いているタブが無くなる状態と、閉じたファイルをエクスプローラーから開く手を通る
+// アプリを使わない仮のドライバで 616000〜626999 を縮約なしで流して選び、実アプリで同じ手が走ることを確かめた。
 // 手を足すと fc.commands の生成列が変わるので、手を足す PR は同じ手順でシードを選び直す。
-const PR_SEEDS = [617_230, 617_841] as const;
+const PR_SEEDS = [625_437, 625_731] as const;
 
 for (const [i, seed] of PR_SEEDS.entries()) {
   const grepToken = `model-pr-${i + 1}`;

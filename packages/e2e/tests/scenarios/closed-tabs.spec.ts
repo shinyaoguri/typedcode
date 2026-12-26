@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp, readAllProofEvents } from '../helpers/app.js';
+import { deleteFile } from '../helpers/explorer.js';
 import { runVerifyCli } from '../helpers/verifyCli.js';
 import {
   closeClosedTabs,
@@ -11,12 +12,13 @@ import {
 import { clickMainMenuItem, templateFile, waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
 
 /**
- * #317: 閉じたタブは消えずに残り、メインメニューの「閉じたタブ」(`[data-dialog="closed-tabs"]`) から開き直せる。
+ * #317 / #1311: エクスプローラーで削除したファイルと、取り込みなどで外れたファイルは消えずに残り、メインメニューの「閉じたタブ」
+ * (`[data-dialog="closed-tabs"]`) から戻せる。開き直すまでは提出に入らない。タブを閉じるだけなら外れない (kept-files.spec.ts)。
  * 一覧は閉じた時刻の新しい順に、ファイル名・言語・閉じた時刻・イベント数を出す。開き直したタブは同じ中身と
  * イベント数でアクティブになり、一覧から消える。打鍵を続けた export は verify-cli (fast) で pass する。
  * 閉じたタブはリロードで開いたタブとして蘇らない (#145)。
  *
- * 最後のタブ・テンプレートの取り込みでも閉じたタブとして残る。前のセッションのタブを開き直したときの署名の sessionId は
+ * 最後のファイルの削除・テンプレートの取り込みでも閉じたタブとして残る。前のセッションのタブを開き直したときの署名の sessionId は
  * recovery-fresh.spec.ts が見る。操作は `helpers/closedTabs.ts`。
  */
 
@@ -27,7 +29,7 @@ async function tabState(app: EditorApp, tabId: string): Promise<{ content: strin
   return { content: tab.content, totalEvents: tab.totalEvents };
 }
 
-test('閉じたタブは新しい順に一覧に並び、開き直すと同じ中身とイベント数でアクティブになって一覧から消え、打鍵を続けた export が verify で pass する', async ({
+test('削除したファイルは閉じたタブとして新しい順に一覧に並び、開き直すと同じ中身とイベント数でアクティブになって一覧から消え、打鍵を続けた export が verify で pass する', async ({
   page,
 }) => {
   const app = new EditorApp(page);
@@ -45,12 +47,10 @@ test('閉じたタブは新しい順に一覧に並び、開き直すと同じ�
   await app.addTab();
   await app.waitForSynced();
 
-  await app.requestCloseTab(a.id);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, a.id);
   await openClosedTabsUntilListed(app, a.id);
   await closeClosedTabs(app);
-  await app.requestCloseTab(b.id);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, b.id);
   const rows = await openClosedTabsUntilListed(app, b.id);
 
   // 新しい順 (後に閉じた B が先)。ファイル名・言語・イベント数は閉じたときのタブのもの
@@ -64,8 +64,11 @@ test('閉じたタブは新しい順に一覧に並び、開き直すと同じ�
   // 閉じたタブはリロードで開いたタブとして蘇らない (#145)
   await closeClosedTabs(app);
   await app.reloadAndResume();
-  expect((await app.tabs()).map((t) => t.id)).not.toContain(a.id);
-  expect((await app.tabs()).map((t) => t.id)).not.toContain(b.id);
+  const files = (await app.snapshot()).tabs.map((t) => t.id);
+  expect(files).toHaveLength(1);
+  expect(files).not.toContain(a.id);
+  expect(files).not.toContain(b.id);
+  expect((await readAllProofEvents(await app.exportAllTabs())).size, 'they are not submitted either').toBe(1);
 
   await openClosedTabs(app);
   await reopenClosedTab(app, a.id);
@@ -89,7 +92,9 @@ test('閉じたタブは新しい順に一覧に並び、開き直すと同じ�
   await app.expectConsistent();
 });
 
-test('最後のタブを閉じてもウェルカム画面から開き直せ、打鍵を続けた export が verify で pass する', async ({ page }) => {
+test('最後のファイルを削除してもウェルカム画面から開き直せ、打鍵を続けた export が verify で pass する', async ({
+  page,
+}) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.typeCode('int last = 1;');
@@ -97,8 +102,7 @@ test('最後のタブを閉じてもウェルカム画面から開き直せ、�
   const only = (await app.tabs())[0]!;
   const before = await tabState(app, only.id);
 
-  await app.requestCloseTab(only.id);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, only.id);
   await expect.poll(() => app.openDialogs()).toContain('welcome');
   expect(await app.tabs()).toEqual([]);
 
@@ -133,6 +137,10 @@ test('テンプレートを取り込むと、取り込む前のタブは閉じ�
   await waitDialogClosed(app, 'template-import');
   await waitDialogClosed(app, 'template-progress');
   await app.waitReady();
+
+  // 取り込みで外れたファイルは、開き直すまで提出に入らない (#1311)
+  const exported = await readAllProofEvents(await app.exportAllTabs());
+  expect([exported.size, JSON.stringify([...exported.values()]).includes('before_template')]).toEqual([1, false]);
 
   const rows = await openClosedTabsUntilListed(app, previous.id);
   expect(rows.find((r) => r.id === previous.id)?.eventCount).toBe(before.totalEvents);

@@ -88,6 +88,8 @@ export class FileTree {
   }
 
   render(nodes: readonly FileTreeNode[]): void {
+    // 同じ中身なら要素を作り直さない (開いているダイアログが、起点のボタンへフォーカスを戻せるように)
+    if (JSON.stringify(nodes) === JSON.stringify(this.nodes)) return;
     this.nodes = nodes;
     this.redraw();
   }

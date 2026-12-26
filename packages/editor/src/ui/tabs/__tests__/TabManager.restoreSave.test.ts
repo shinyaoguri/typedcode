@@ -136,7 +136,7 @@ const heldRestores: Array<{ release: () => void; restoring: Promise<boolean> }> 
 
 /** 新しく開いたページの TabManager */
 function openPage(): Manager {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const page = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   // initialize() は復元まで行うので、fingerprint だけ直接入れる
   Object.assign(page as unknown as { fingerprint: string; fingerprintComponents: FingerprintComponents }, {

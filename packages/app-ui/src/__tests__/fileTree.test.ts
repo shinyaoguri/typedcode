@@ -55,6 +55,14 @@ describe('FileTree', () => {
     expect(document.querySelector('#tree img')).toBeNull();
   });
 
+  it('keeps the same elements when nothing changed, so that a dialog can return the focus to the button that opened it', () => {
+    tree.render(TREE);
+    const before = rows();
+    tree.render(structuredClone(TREE));
+    expect(rows()).toEqual(before);
+    expect(before.every((el) => el.isConnected)).toBe(true);
+  });
+
   it('puts the data-* of a node on its row', () => {
     tree.render([file('a.c', { dataset: { explorerItem: 'source', tabId: 't1' } })]);
     expect({ ...row('a.c').dataset }).toEqual({ explorerItem: 'source', tabId: 't1' });

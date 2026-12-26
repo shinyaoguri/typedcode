@@ -86,19 +86,21 @@ export interface TestSnapshotTab {
   currentHash: string | null;
   /** タブの記録の仕様 (#937。作成時に決まり変わらない) */
   proofSpec: TabProofSpec;
+  /** タブの列にあるか。false は閉じたファイル (#1311) */
+  open: boolean;
 }
 
 export interface TestSnapshot {
   appState: AppState | null;
-  /** アクティブなタブの id。タブが 0 本なら null */
+  /** アクティブなタブの id。開いているタブが 0 本なら null */
   activeTabId: string | null;
-  /** 表示順 (`TabManager.getAllTabs()` = tabOrder 順) */
+  /** 閉じたファイルも含む (`TabManager.getAllTabs()` = tabOrder 順) */
   tabs: TestSnapshotTab[];
 }
 
 /** スナップショットの材料。TabManager の一部だけを要求してテストで差し替えられるようにする */
 export interface SnapshotSource {
-  getAllTabs(): Pick<TabState, 'id' | 'filename' | 'language' | 'model' | 'typingProof'>[];
+  getAllTabs(): Pick<TabState, 'id' | 'filename' | 'language' | 'model' | 'typingProof' | 'closed'>[];
   getActiveTab(): Pick<TabState, 'id'> | null;
 }
 
@@ -115,6 +117,7 @@ export function buildTestSnapshot(source: SnapshotSource | null, appState: AppSt
       pendingCount: stats.pendingCount,
       currentHash: stats.currentHash,
       proofSpec: tab.typingProof.spec,
+      open: !tab.closed,
     };
   });
   return { appState, activeTabId: source?.getActiveTab()?.id ?? null, tabs };

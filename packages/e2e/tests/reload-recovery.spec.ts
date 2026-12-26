@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { BOOT_TIMEOUT_MS, EditorApp, readProofEvents, readZipEntryText } from './helpers/app.js';
+import { deleteFile } from './helpers/explorer.js';
 import { openClosedTabsUntilListed, reopenClosedTab } from './helpers/closedTabs.js';
 import { allPassed, runVerifyCliWithResult } from './helpers/verifyCli.js';
 
@@ -84,8 +85,7 @@ test('#891 最後のタブを閉じてからリロードすると、tab-switches
   const app = new EditorApp(page);
   await app.openCasualFresh();
   const [closed] = await app.tabs();
-  await app.requestCloseTab(closed!.id);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, closed!.id);
 
   // タブ 0 本で起動すると casual は既定タブを 1 本開く (ADR-0015)
   await app.reloadAndResume();
@@ -125,8 +125,7 @@ test('#1270 開き直したタブが sessionStorage の控えに無くても、�
   await app.addTab();
   await app.waitForSynced();
   const b = (await app.tabs())[1]!;
-  await app.requestCloseTab(a.id);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, a.id);
   await openClosedTabsUntilListed(app, a.id);
   await reopenClosedTab(app, a.id);
   await app.waitForSynced();

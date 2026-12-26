@@ -116,7 +116,7 @@ interface TabManagerInternals {
 
 /** 起動時に集めた fingerprint を持つ TabManager (fingerprint の hash は editor と同じく components の JSON の hash) */
 async function setup(fingerprintComponents: FingerprintComponents = components) {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   const internals = tabManager as unknown as TabManagerInternals;
   internals.fingerprint = await computeHash(JSON.stringify(fingerprintComponents));

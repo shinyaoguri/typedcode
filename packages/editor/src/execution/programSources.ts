@@ -2,7 +2,7 @@
  * 入口のタブと選んだタブ (#713) から、実行に渡す C のプログラム (`ExecutionTarget.program`) を作る (純粋関数)。
  *
  * 選んだ集合はタブの ID で持つ (`services/ProgramSourcesStore.ts`)。実行の開始時にここで ID から今あるタブを引き、
- * 閉じたタブ・言語が C でなくなったタブ・入口自身を外して (順は保存した順)、名前 (`tabFullFilename`。ヘッダは `.h` の
+ * 削除したファイル・言語が C でなくなったタブ・入口自身を外して (順は保存した順)、名前 (`tabFullFilename`。ヘッダは `.h` の
  * まま) と内容 (`model.getValue()`) と、そのタブの proof のチェーンの根 (`getInitialEventChainHash()`。start の
  * `sources` に名前と組にして記録し、export の ZIP で重名に `_1` が付いても、どの proof と対のファイルかを決める) を
  * 写す。controller が開始時にさらに複製して固定するので、ここで作ったものを後から変えても、その run には効かない

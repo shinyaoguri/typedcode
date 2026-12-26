@@ -18,7 +18,7 @@ import {
   writeFrozenProofV2,
 } from './helpers/frozenProofs.js';
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
-import { explorerSources, openExplorer } from './helpers/explorer.js';
+import { explorerSources, openExplorer, requestDeleteFile } from './helpers/explorer.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
 import { openScreenshotLightbox, writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
@@ -53,6 +53,7 @@ import {
   classPackageFile,
   loadClassPackage,
   sampleClassPackageWithExamples,
+  waitDialogClosed,
   waitDialogOpen,
 } from './helpers/scenario.js';
 import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
@@ -418,6 +419,23 @@ const SHOTS = [
     file: '57-verify-replay-partial.png',
     caption:
       '検証 Web: 適用できない編集のある答案 (改ざん) を最後まで再生した位置。シークバーの下に、記録どおりに再現できていないことを出す (#812)',
+  },
+  {
+    file: '58-explorer-closed-file.png',
+    caption: 'エディタ (自由利用): タブを閉じたファイルが、エクスプローラーに残っている (#1311)',
+  },
+  {
+    file: '59-delete-file-dialog.png',
+    caption: 'エディタ (自由利用): エクスプローラーの「削除」の確認 (#1311)',
+  },
+  {
+    file: '60-self-review-files.png',
+    caption:
+      'エディタ (自由利用): 書き出しの前の確認に、ZIP に入るファイルが並ぶ。閉じているファイルに印が付く (#1311)',
+  },
+  {
+    file: '61-no-open-file.png',
+    caption: 'エディタ (自由利用): ファイルは残っていて、開いているタブが無いときの表示 (#1311)',
   },
 ] as const;
 
@@ -923,6 +941,40 @@ test.describe('見た目・動きの証跡 @shots', () => {
       animations: 'disabled',
       mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
     });
+  });
+
+  // 58〜61 (#1311): タブを閉じたファイルの見え方。言語の違うファイルを 2 つ作り、1 つ目から順に閉じる
+  test('タブを閉じたファイルの画面を撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await app.addTab();
+    await app.setLanguage('python');
+    const [first, second] = await app.tabs();
+    await openExplorer(page);
+    await app.closeTab(first!.id);
+    const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+    const shoot = async (file: ShotFile) => {
+      await page.mouse.move(640, 500);
+      await expect(page.locator('#block-notification')).toBeHidden();
+      await app.waitForSynced();
+      await page.screenshot({ path: out(file), animations: 'disabled', mask });
+    };
+    await shoot('58-explorer-closed-file.png');
+
+    await requestDeleteFile(app, first!.id);
+    await shoot('59-delete-file-dialog.png');
+    await page.keyboard.press('Escape');
+    await waitDialogClosed(app, 'delete-file');
+
+    await page.locator('#download-btn').click();
+    await waitDialogOpen(app, 'self-review');
+    await shoot('60-self-review-files.png');
+    await page.locator('[data-dialog="self-review"] [data-action="cancel"]').first().click();
+    await waitDialogClosed(app, 'self-review');
+
+    await app.closeTab(second!.id);
+    await expect(page.locator('#no-open-file')).toBeVisible();
+    await shoot('61-no-open-file.png');
   });
 
   // 17 (#644): 未知のパスはエディタを起動せず、`/` へのリンクだけを出す

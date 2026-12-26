@@ -26,6 +26,7 @@ interface FakeTabInput {
   pendingCount: number;
   currentHash: string | null;
   spec?: string;
+  closed?: boolean;
 }
 
 function source(tabs: FakeTabInput[], activeId: string | null): SnapshotSource {
@@ -33,6 +34,7 @@ function source(tabs: FakeTabInput[], activeId: string | null): SnapshotSource {
     id: t.id,
     filename: t.filename,
     language: t.language,
+    closed: t.closed,
     model: { getValue: () => t.content },
     typingProof: {
       spec: t.spec ?? 'legacy',
@@ -63,6 +65,7 @@ describe('buildTestSnapshot', () => {
             pendingCount: 1,
             currentHash: 'h2',
             spec: 'typing-proof@1',
+            closed: true,
           },
           {
             id: 'a',
@@ -87,6 +90,7 @@ describe('buildTestSnapshot', () => {
           id: 'b',
           filename: 'second.py',
           language: 'python',
+          open: false,
           content: 'x = 1',
           totalEvents: 5,
           pendingCount: 1,
@@ -97,6 +101,7 @@ describe('buildTestSnapshot', () => {
           id: 'a',
           filename: 'first.c',
           language: 'c',
+          open: true,
           content: '',
           totalEvents: 1,
           pendingCount: 0,

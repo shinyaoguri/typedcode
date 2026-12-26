@@ -132,7 +132,7 @@
             </div>
           </div>
           <!-- ファイルの一覧 (#1394) の開閉。aria-expanded は ExplorerPanel が付ける -->
-          <button class="activitybar-item" id="toggle-explorer-btn" aria-controls="explorer" data-i18n-title="activityBar.toggleExplorer" title="Explorer">
+          <button class="activitybar-item" id="toggle-explorer-btn" data-i18n-title="activityBar.toggleExplorer" title="Explorer">
             <i class="fas fa-folder-tree"></i>
           </button>
           <div class="activitybar-divider"></div>
@@ -258,6 +258,13 @@
                   <i class="fas fa-play" aria-hidden="true"></i>
                 </button>
               </div>
+            </div>
+            <!-- 開いているタブが無く、ファイルは残っているとき (#1311。app/noOpenTab.ts) -->
+            <div id="no-open-file" hidden>
+              <i class="fas fa-folder-open" aria-hidden="true"></i>
+              <h2 data-i18n="noOpenFile.title">開いているファイルはありません</h2>
+              <p data-i18n="noOpenFile.description">書いたファイルは残っていて、提出にも入ります。一覧から選ぶと、続きから記録されます。</p>
+              <button type="button" class="modal-btn modal-btn-primary" data-action="open-explorer" data-i18n="noOpenFile.openList">ファイルの一覧を開く</button>
             </div>
             <button id="copy-code-btn" class="copy-code-btn" data-i18n-title="activityBar.copyCode" title="コードをコピー">
               <i class="fas fa-copy"></i>
@@ -527,33 +534,6 @@
             </div>
           </div>
 
-        </div>
-      </div>
-    </div>
-
-    <!-- Tab Close Confirmation Dialog -->
-    <div id="tab-close-dialog" class="modal-overlay hidden" data-dialog="tab-close">
-      <div class="modal-dialog modal-danger">
-        <div class="modal-header">
-          <i class="fas fa-triangle-exclamation"></i>
-          <h3 data-i18n="tabCloseDialog.title">タブを閉じる</h3>
-        </div>
-        <div class="modal-body">
-          <p class="modal-warning" data-i18n="tabCloseDialog.warning">閉じたタブは、メインメニューの「閉じたタブ」から開き直せます。</p>
-          <p id="tab-close-filename" class="tab-close-filename"></p>
-          <p data-i18n="tabCloseDialog.description">以下のデータはこのブラウザに残ります：</p>
-          <ul class="modal-list">
-            <li><i class="fas fa-keyboard"></i> <span data-i18n="tabCloseDialog.itemKeystrokes">記録されたキーストローク</span></li>
-            <li><i class="fas fa-link"></i> <span data-i18n="tabCloseDialog.itemHashChain">ハッシュチェーン（証明データ）</span></li>
-            <li><i class="fas fa-camera"></i> <span data-i18n="tabCloseDialog.itemScreenshots">関連するスクリーンショット</span></li>
-          </ul>
-          <p class="modal-hint" data-i18n="tabCloseDialog.exportHint">証明を保存したい場合は、先にエクスポートしてください。</p>
-        </div>
-        <div class="modal-footer">
-          <button class="modal-btn modal-btn-cancel" id="tab-close-cancel-btn" data-i18n="common.cancel">キャンセル</button>
-          <button class="modal-btn modal-btn-danger" id="tab-close-confirm-btn">
-            <i class="fas fa-times"></i> <span data-i18n="tabCloseDialog.confirmButton">タブを閉じる</span>
-          </button>
         </div>
       </div>
     </div>

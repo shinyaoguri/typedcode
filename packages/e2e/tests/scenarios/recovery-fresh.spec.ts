@@ -144,6 +144,7 @@ test('復旧ダイアログで新規 → 前のファイルを残すを選ぶと
   const old = await leavePreviousSession(page, context);
   const app2 = await revisitAndStartFresh(context, 'fresh-keep');
   await expectFreshTabs(app2, old.id);
+  expect(await listProofEntries(await app2.exportAllTabs()), 'the kept file is not submitted').toHaveLength(1);
 
   await openClosedTabs(app2);
   const rows = await closedTabRows(app2);

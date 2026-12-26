@@ -17,13 +17,21 @@ const source = (tabId: string, extra: Partial<SourceEntry> = {}): SourceEntry =>
 
 let sources: SourceEntry[];
 const onOpenSource = vi.fn<(tabId: string) => void>();
+const onDeleteSource = vi.fn<(tabId: string, filename: string) => void>();
 const toggle = () => document.getElementById('toggle-explorer-btn')!;
 const create = () =>
-  ExplorerPanel.fromDocument({ getSources: () => sources, onOpenSource, download: () => {}, basePath: '/' })!;
+  ExplorerPanel.fromDocument({
+    getSources: () => sources,
+    onOpenSource,
+    onDeleteSource,
+    download: () => {},
+    basePath: '/',
+  })!;
 
 beforeEach(() => {
   localStorage.clear();
   onOpenSource.mockReset();
+  onDeleteSource.mockReset();
   sources = [source('a'), source('b', { active: true })];
   document.body.innerHTML = EXPLORER_HTML;
 });
@@ -55,6 +63,39 @@ describe('ExplorerPanel', () => {
     create();
     items()[0]!.click();
     expect(onOpenSource.mock.calls).toEqual([['a']]);
+  });
+
+  it('keeps a closed file in the list and tells it apart from the open ones (#1311)', () => {
+    sources = [source('a', { open: false }), source('b', { active: true })];
+    create();
+    const [closed, open] = items();
+    expect([closed!.dataset.open, open!.dataset.open]).toEqual(['false', 'true']);
+    expect(closed!.textContent).not.toBe('a.c');
+    closed!.click();
+    expect(onOpenSource.mock.calls).toEqual([['a']]);
+  });
+
+  it('asks to delete a source with its own button, without opening it (#1311)', () => {
+    create();
+    items()[0]!.querySelector<HTMLElement>('[data-action="delete"]')!.click();
+    expect(onDeleteSource.mock.calls).toEqual([['a', 'a.c']]);
+    expect(onOpenSource).not.toHaveBeenCalled();
+  });
+
+  it('offers no delete button where files cannot be deleted (exam)', () => {
+    ExplorerPanel.fromDocument({
+      getSources: () => sources,
+      onOpenSource,
+      onDeleteSource: null,
+      download: () => {},
+      basePath: '/',
+    });
+    expect([items().length, panel().querySelector('[data-action="delete"]')]).toEqual([2, null]);
+  });
+
+  it('opens and moves the focus to the first file when revealed', () => {
+    create().reveal();
+    expect([panel().dataset.open, document.activeElement]).toEqual(['true', items()[0]]);
   });
 
   it('starts closed, toggles with the button, and reopens in the state it was left in', () => {

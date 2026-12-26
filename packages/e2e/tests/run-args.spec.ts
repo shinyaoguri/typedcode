@@ -113,8 +113,7 @@ test('closing the last tab resets the arguments button to no tab (#712)', async 
   await expect(page.locator(BUTTON)).toHaveAttribute('data-run-args-supported', 'true');
 
   // タブが無い状態は状態契約の「タブが無ければ 0 / false」
-  await app.requestCloseTab(await activeTabId(app));
-  await app.answerCloseTab('confirm');
+  await app.closeTab(await activeTabId(app));
   expect(await app.tabs()).toEqual([]);
   await expect(page.locator(BUTTON)).toHaveAttribute('data-run-args-count', '0');
   await expect(page.locator(BUTTON)).toHaveAttribute('data-run-args-supported', 'false');

@@ -10,11 +10,11 @@
  *   を書き換えても、次の実行は配布時の中身を読む。読めない・合わない教材が 1 つでもあれば渡さず (`unavailable`)、
  *   呼び出し側は実行しない (教材なしで走らせて、プログラムの失敗に見せない)
  * - **教材の無い問題と C / C++ 以外の言語は `none`**: 入力も `output/` も渡さない (今までどおりの実行)
- * - **生成物はタブごとに、最後に終わった実行のものだけをメモリに持つ**: 次の実行の開始・再読み込み・タブを閉じる・
+ * - **生成物はタブごとに、最後に終わった実行のものだけをメモリに持つ**: 次の実行の開始・再読み込み・ファイルの削除・
  *   その問題の教材の差し替えで消える。IndexedDB にも proof にも入れない。export は残っている生成物を、その実行を始めた
  *   ときのソースと一緒に提出 ZIP の `outputs/` と一覧に入れる (`exportedRunOf`。#1258)
  *
- * エクスプローラー (`ui/explorer/`) には、開いているタブの問題ごとの教材と、タブごとの生成物を見せる (#1395)。
+ * エクスプローラー (`ui/explorer/`) には、今あるファイル (タブを閉じたものも) の問題ごとの教材と、タブごとの生成物を見せる (#1395)。
  * 教材と生成物の追加・読み込みはハッシュチェーンに記録しない。
  */
 
@@ -32,7 +32,7 @@ export interface ClassRunTab {
   language: string;
 }
 
-/** 開いているタブの問題 1 つと、その教材 (エクスプローラーのフォルダ 1 つ分) */
+/** 今あるファイルの問題 1 つと、その教材 (エクスプローラーのフォルダ 1 つ分) */
 export interface ClassProblemFiles {
   problemId: string;
   materials: readonly StoredClassMaterial[];
@@ -46,7 +46,7 @@ export interface ClassRunFilesDeps {
   /** SHA-256 で教材の中身を読む。無ければ null、読めなければ reject */
   readMaterial: (sha256: string) => Promise<Uint8Array | null>;
   getTab: (tabId: string) => ClassRunTab | null;
-  /** 開いているタブ (タブの列の順) */
+  /** 今あるファイルのタブ (並び順。閉じたファイルも入る = ADR-1311) */
   getTabs: () => readonly ClassRunTab[];
 }
 
@@ -102,7 +102,7 @@ export class ClassRunFiles {
 
   constructor(private readonly deps: ClassRunFilesDeps) {}
 
-  /** 開いているタブの問題と、その教材 (最初のタブの順。教材の無い問題も入る) */
+  /** 今あるファイルの問題と、その教材 (最初のタブの順。教材の無い問題も入る) */
   problems(): ClassProblemFiles[] {
     const problems = new Map<string, ClassProblemFiles>();
     for (const tab of this.deps.getTabs()) {
@@ -113,7 +113,7 @@ export class ClassRunFiles {
     return [...problems.values()];
   }
 
-  /** タブの問題 (問題に結び付かないタブと、閉じたタブは null) */
+  /** タブの問題 (問題に結び付かないタブと、削除したファイルは null) */
   problemIdOf(tabId: string): string | null {
     const tab = this.deps.getTab(tabId);
     return tab ? this.deps.problemOfTab(tab) : null;
@@ -124,7 +124,7 @@ export class ClassRunFiles {
     return this.outputs.get(tabId)?.output ?? null;
   }
 
-  /** 教材・生成物・開いているタブが変わるたびに呼ぶ。戻り値で外す */
+  /** 教材・生成物・ファイルの一覧が変わるたびに呼ぶ。戻り値で外す */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -187,7 +187,7 @@ export class ClassRunFiles {
   }
 
   /**
-   * タブの切替・閉じる・改訂版の読み込みの後に呼ぶ。閉じたタブと、教材が変わった問題のタブの生成物を捨て、一覧を
+   * タブの切替・閉じる・削除・改訂版の読み込みの後に呼ぶ。削除したファイルと、教材が変わった問題のタブの生成物を捨て、一覧を
    * 出し直させる
    */
   refresh(): void {

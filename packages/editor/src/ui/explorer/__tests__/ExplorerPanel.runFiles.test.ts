@@ -41,7 +41,13 @@ const outline = () =>
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const create = () =>
-  ExplorerPanel.fromDocument({ getSources: () => sources, onOpenSource: () => {}, download, basePath: '/' })!;
+  ExplorerPanel.fromDocument({
+    getSources: () => sources,
+    onOpenSource: () => {},
+    onDeleteSource: null,
+    download,
+    basePath: '/',
+  })!;
 
 beforeEach(() => {
   localStorage.clear();

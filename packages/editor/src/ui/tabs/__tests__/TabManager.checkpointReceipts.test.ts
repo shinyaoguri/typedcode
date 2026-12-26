@@ -215,7 +215,7 @@ async function elapse(ms: number): Promise<void> {
 }
 
 function newTabManager(): InstanceType<typeof TabManager> {
-  const editor = { setModel: vi.fn() };
+  const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
   const created = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   const internals = created as unknown as TabManagerInternals;
   internals.fingerprint = FINGERPRINT_HASH;
@@ -733,7 +733,7 @@ describe('closing and reloading', () => {
   });
 
   it.each([
-    ['closed', () => tabManager.closeTab(tab.id)],
+    ['closed', () => tabManager.deleteTab(tab.id)],
     ['stopped by another page', () => tabManager.suspendPersistence()],
   ])('records nothing in a tab that is %s before the signature is saved', async (_label, stop) => {
     await attachWithoutSaving();
@@ -789,7 +789,7 @@ describe('waiting until a tab is saved', () => {
   });
 
   it.each([
-    ['the tab is closed', () => tabManager.closeTab(tab.id)],
+    ['the tab is closed', () => tabManager.deleteTab(tab.id)],
     ['every tab is closed', () => tabManager.closeAllTabs()],
     ['saving is stopped', () => tabManager.suspendPersistence()],
     ['IndexedDB cannot be used', () => vi.spyOn(storage, 'isInitialized').mockReturnValue(false)],

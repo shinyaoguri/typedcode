@@ -173,8 +173,9 @@ export class EditorApp {
    *
    * `url` を渡すとリロードの代わりにその URL を開き直す (同じタブなので sessionStorage は残る)。dev の上書き
    * (`?tcProofSpec=legacy`) で作ったタブを、上書きの無い editor で復元するとき (#937) に使う。
+   * すべてのタブを閉じていたとき (#1311) は `noOpenTab` で、エディタの代わりに出る表示を待つ。
    */
-  async reloadAndResume(opts: { url?: string } = {}): Promise<void> {
+  async reloadAndResume(opts: { url?: string; noOpenTab?: boolean } = {}): Promise<void> {
     await this.waitForSynced();
     if (opts.url) await this.page.goto(opts.url);
     else await this.page.reload();
@@ -184,6 +185,10 @@ export class EditorApp {
       await resume.click();
     } catch {
       /* 自動復元 (モーダル無し) */
+    }
+    if (opts.noOpenTab) {
+      await expect(this.page.locator('#no-open-file')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
+      return;
     }
     await this.page
       .locator('.monaco-editor .view-lines')
@@ -333,16 +338,10 @@ export class EditorApp {
     await input.waitFor({ state: 'detached' });
   }
 
-  /** タブの閉じるボタンを押す。確認ダイアログ (`data-dialog="tab-close"`) が開くまで待つ。 */
-  async requestCloseTab(tabId: string): Promise<void> {
+  /** タブの閉じるボタンを押し、タブの列から消えるまで待つ (確認は出ず、ファイルは残る。#1311)。 */
+  async closeTab(tabId: string): Promise<void> {
     await this.tabLocator(tabId).locator('.tab-close-btn').click();
-    await expect.poll(() => this.openDialogs()).toContain('tab-close');
-  }
-
-  /** タブを閉じる確認ダイアログに答える。閉じたことは `data-dialog` で待つ。 */
-  async answerCloseTab(answer: 'confirm' | 'cancel'): Promise<void> {
-    await this.page.locator(answer === 'confirm' ? '#tab-close-confirm-btn' : '#tab-close-cancel-btn').click();
-    await expect.poll(() => this.openDialogs()).not.toContain('tab-close');
+    await expect(this.tabLocator(tabId)).toHaveCount(0);
   }
 
   /** アクティブなタブの言語をステータスバーの `#language-selector` で変える。 */
@@ -539,6 +538,8 @@ export interface EditorSnapshotTab {
   /** 拡張子込みの名前 (DOM の `data-filename` と同じ表現) */
   filename: string;
   language: string;
+  /** タブの列にあるか (#1311。閉じたファイルは false) */
+  open: boolean;
   content: string;
   totalEvents: number;
   pendingCount: number;
@@ -595,7 +596,8 @@ function readContractMismatches(tabSelector: string): {
     }
   }
   const domIds = domTabs.map((t) => t.id);
-  const snapIds = snap.tabs.map((t) => t.id);
+  // 閉じたファイル (#1311) は snapshot にだけある
+  const snapIds = snap.tabs.filter((t) => t.open).map((t) => t.id);
   if (JSON.stringify(domIds) !== JSON.stringify(snapIds)) {
     out.push(`tab order: dom=${JSON.stringify(domIds)} snapshot=${JSON.stringify(snapIds)}`);
   }
@@ -627,9 +629,15 @@ function readContractMismatches(tabSelector: string): {
     if (selected !== activeTab.language) {
       out.push(`#language-selector: dom=${selected} snapshot.language=${activeTab.language}`);
     }
-  } else if (snap.tabs.length === 0) {
-    if (count !== '0') out.push(`event count with no tabs: dom=${count} (expected 0)`);
-    if (hash !== '') out.push(`hash with no tabs: dom=${hash} (expected empty)`);
+  } else {
+    if (count !== '0') out.push(`event count with no open tab: dom=${count} (expected 0)`);
+    if (hash !== '') out.push(`hash with no open tab: dom=${hash} (expected empty)`);
+  }
+  const noOpenFile = document.getElementById('no-open-file')?.hidden === false;
+  if (noOpenFile !== (snap.tabs.length > 0 && !activeTab)) {
+    out.push(
+      `#no-open-file: visible=${noOpenFile}, snapshot has ${snap.tabs.length} files, active=${snap.activeTabId}`
+    );
   }
   return { mismatches: out, pending: activeTab?.pendingCount ?? null, committed: activeTab?.totalEvents ?? null };
 }

@@ -7,7 +7,6 @@ import type { TabManager, TabState } from './TabManager.js';
 import { escapeHtml, isCHeaderFilename } from '@typedcode/shared';
 import { FILE_EXTENSIONS } from '../../config/SupportedLanguages.js';
 import { t } from '../../i18n/index.js';
-import { showStaticDialog } from '@typedcode/app-ui/dialog-a11y';
 import { TabDragReorder } from '@typedcode/app-ui/tab-drag-reorder';
 import { languageIcon } from './languageIcon.js';
 
@@ -78,7 +77,7 @@ export class TabUIController {
       ghost: { className: 'editor-tab-ghost', parts: ['.tab-icon', '.tab-filename', '.tab-extension'] },
       placeholderClassName: 'editor-tab-placeholder',
       trailingSelector: '.add-tab-btn',
-      order: () => this.tabManager.getAllTabs().map((tab) => tab.id),
+      order: () => this.tabManager.getOpenTabs().map((tab) => tab.id),
       reorder: (from, to) => this.tabManager.reorderTab(from, to),
       onClick: (tabId) => this.handleTabClick(tabId),
       render: () => this.updateUI(),
@@ -143,9 +142,7 @@ export class TabUIController {
     const closeBtn = tabEl.querySelector('.tab-close-btn');
     closeBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      const targetTab = this.tabManager.getTab(tab.id);
-      const tabName = targetTab ? tabFullFilename(targetTab) : t('tabs.untitled');
-      this.showTabCloseConfirmDialog(tab.id, tabName);
+      this.closeTab(tab.id);
     });
 
     this.dragReorder.attach(tabEl, tab.id);
@@ -196,7 +193,7 @@ export class TabUIController {
     for (const el of tabElements) el.remove();
 
     // add-tab-btn の前にタブを挿入
-    for (const tab of this.tabManager.getAllTabs()) {
+    for (const tab of this.tabManager.getOpenTabs()) {
       const tabEl = this.createTabElement(tab);
       if (addTabBtn) {
         this.container.insertBefore(tabEl, addTabBtn);
@@ -287,62 +284,15 @@ export class TabUIController {
   }
 
   /**
-   * タブを閉じる確認ダイアログを表示
+   * タブを閉じる (#1311。ファイルは残るので確認しない)。列は描き直されて押した × が消えるので、フォーカスを
+   * アクティブなタブの × → 「+」の順に移す
    */
-  private showTabCloseConfirmDialog(tabId: string, tabName: string): void {
-    const dialog = document.getElementById('tab-close-dialog');
-    const filenameEl = document.getElementById('tab-close-filename');
-    const cancelBtn = document.getElementById('tab-close-cancel-btn');
-    const confirmBtn = document.getElementById('tab-close-confirm-btn');
-
-    if (!dialog || !cancelBtn || !confirmBtn) {
-      // ダイアログが存在しない場合はフォールバック
-      if (confirm(t('tabs.closeConfirm', { tabName }))) {
-        this.tabManager.closeTab(tabId);
-      }
-      return;
-    }
-
-    // ファイル名を設定
-    if (filenameEl) {
-      filenameEl.textContent = `「${tabName}」`;
-    }
-
-    // a11y (#305): 名前付きの modal dialog にし、初期フォーカスは取り消し側 (破壊的な操作)。
-    // キャンセル・overlay・Escape・確定のどれも同じ冪等な close を通り、リスナーはそこで解放される。
-    // 復帰先は起点の × だが、タブ列は描き直しで要素が入れ替わり、確定ではタブごと消えるので、
-    // 閉じた時点で同じタブの × → アクティブなタブの × → 「+」の順に引き直す
-    const container = this.container;
-    const a11y = showStaticDialog(dialog, {
-      initialFocus: cancelBtn,
-      fallbackFocus: () =>
-        container.querySelector<HTMLElement>(`.editor-tab[data-tab-id="${CSS.escape(tabId)}"] .tab-close-btn`) ??
-        container.querySelector<HTMLElement>('.editor-tab[data-active="true"] .tab-close-btn') ??
-        container.querySelector<HTMLElement>('.add-tab-btn'),
-      onRequestClose: () => close(false),
-    });
-
-    const handleOverlayClick = (e: MouseEvent): void => {
-      if (e.target === dialog) close(false);
-    };
-    const handleCancel = (): void => close(false);
-    const handleConfirm = (): void => close(true);
-
-    let closed = false;
-    const close = (confirmed: boolean): void => {
-      if (closed) return;
-      closed = true;
-      cancelBtn.removeEventListener('click', handleCancel);
-      confirmBtn.removeEventListener('click', handleConfirm);
-      dialog.removeEventListener('click', handleOverlayClick);
-      // 確定はタブを閉じて (タブ列が描き直されて) から、フォーカスを戻す
-      if (confirmed) this.tabManager.closeTab(tabId);
-      a11y.close();
-    };
-
-    cancelBtn.addEventListener('click', handleCancel);
-    confirmBtn.addEventListener('click', handleConfirm);
-    dialog.addEventListener('click', handleOverlayClick);
+  private closeTab(tabId: string): void {
+    if (!this.tabManager.closeTab(tabId)) return;
+    const next =
+      this.container.querySelector<HTMLElement>('.editor-tab[data-active="true"] .tab-close-btn') ??
+      this.container.querySelector<HTMLElement>('.add-tab-btn');
+    next?.focus();
   }
 
   /**

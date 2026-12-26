@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { type CodeExecutionSource, isProofExportFilename } from '@typedcode/shared';
 import { EditorApp, listZipEntries, readAllProofEvents, type ProofEvent } from './helpers/app.js';
+import { deleteFile } from './helpers/explorer.js';
 import {
   enlargeTerminal,
   FIRST_RUN_TIMEOUT_MS,
@@ -126,8 +127,7 @@ async function runEntry(entry: string, timeout = FIRST_RUN_TIMEOUT_MS): Promise<
 }
 
 async function closeTab(id: string): Promise<void> {
-  await app.requestCloseTab(id);
-  await app.answerCloseTab('confirm');
+  await deleteFile(app, id);
 }
 
 /** 開いている間のエラーのマーカーの行 (同じ行の重複は 1 つにする。ヘッダは取り込んだソースの数だけ診断が出る) */

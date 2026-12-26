@@ -32,7 +32,7 @@ export interface ProgramSourcesTab {
 export interface ProgramSourcesButtonDeps {
   /** 今のアクティブなタブ (無ければ null) */
   getActiveTab: () => ProgramSourcesTab | null;
-  /** 開いている全部のタブ (タブの並び順) */
+  /** 全部のファイルのタブ (並び順。閉じたファイルも入る = ADR-1311) */
   getAllTabs: () => readonly ProgramSourcesTab[];
 }
 

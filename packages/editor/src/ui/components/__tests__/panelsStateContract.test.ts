@@ -143,7 +143,7 @@ describe('self-review data-action', () => {
   } as unknown as ProcessSummary;
 
   it('resolves proceed with the trimmed note when the data-action="proceed" button is pressed', async () => {
-    const result = new SelfReviewDialog().show(summary);
+    const result = new SelfReviewDialog().show(summary, []);
     document.querySelector<HTMLTextAreaElement>('#self-review-note')!.value = '  note  ';
     document.querySelector<HTMLElement>('[data-dialog="self-review"] [data-action="proceed"]')!.click();
     await expect(result).resolves.toEqual({ proceed: true, note: 'note' });
@@ -152,7 +152,7 @@ describe('self-review data-action', () => {
 
   it('marks both the cancel button and the close (x) button as data-action="cancel", and either cancels', async () => {
     for (const index of [0, 1]) {
-      const result = new SelfReviewDialog().show(summary);
+      const result = new SelfReviewDialog().show(summary, []);
       const cancels = document.querySelectorAll<HTMLElement>('[data-dialog="self-review"] [data-action="cancel"]');
       expect(cancels).toHaveLength(2);
       cancels[index]!.click();

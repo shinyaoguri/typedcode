@@ -1,5 +1,6 @@
 import { test, expect, type FileChooser, type Locator, type Page } from '@playwright/test';
 import { EditorApp } from './helpers/app.js';
+import { requestDeleteFile } from './helpers/explorer.js';
 import { failStorageProbe } from './helpers/faults.js';
 import { classPackageFile, openSelfReviewForExport, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 
@@ -239,33 +240,37 @@ test('the reset dialog is a named modal that traps Tab and returns focus to the 
   await app.expectConsistent();
 });
 
-test('the tab close confirmation is a named modal that traps Tab and returns focus to the tab close button', async ({
+test('the file delete confirmation is a named modal that traps Tab and returns focus to the row (#1311)', async ({
   page,
 }) => {
   const app = new EditorApp(page);
   await app.openCasualFresh();
   const [tab] = await app.tabs();
-  const closeBtn = page.locator(`.editor-tab[data-tab-id="${tab!.id}"] .tab-close-btn`);
+  const row = page.locator(`#explorer [data-explorer-item="source"][data-tab-id="${tab!.id}"]`);
+  const cancel = page.locator('[data-dialog="delete-file"] [data-action="cancel"]');
+  const deleteBtn = row.locator('[data-action="delete"]');
 
-  await app.requestCloseTab(tab!.id);
-  await expectNamedModal(page, 'tab-close');
-  await expect(page.locator('#tab-close-cancel-btn')).toBeFocused();
-  await expectTabTrapped(page, 'tab-close');
-
+  await requestDeleteFile(app, tab!.id);
+  await expectNamedModal(page, 'delete-file');
+  // 破壊的な操作のダイアログなので、初期フォーカスは取り消し側
+  await expect(cancel.last()).toBeFocused();
+  await expectTabTrapped(page, 'delete-file');
   await page.keyboard.press('Escape');
-  await waitDialogClosed(app, 'tab-close');
-  await expect(closeBtn).toBeFocused();
+  await waitDialogClosed(app, 'delete-file');
+  await expect(deleteBtn).toBeFocused();
 
-  // 再表示してキャンセル
-  await app.requestCloseTab(tab!.id);
-  await app.answerCloseTab('cancel');
-  await expect(closeBtn).toBeFocused();
+  await requestDeleteFile(app, tab!.id);
+  await cancel.last().click();
+  await waitDialogClosed(app, 'delete-file');
+  await expect(deleteBtn).toBeFocused();
 
-  // 再表示して overlay のクリック
-  await app.requestCloseTab(tab!.id);
-  await page.locator('[data-dialog="tab-close"]').click({ position: { x: 5, y: 5 } });
-  await waitDialogClosed(app, 'tab-close');
-  await expect(closeBtn).toBeFocused();
+  await requestDeleteFile(app, tab!.id);
+  await page
+    .locator('[data-dialog="delete-file"]')
+    .last()
+    .click({ position: { x: 5, y: 5 } });
+  await waitDialogClosed(app, 'delete-file');
+  await expect(deleteBtn).toBeFocused();
   expect((await app.tabs()).map((t) => t.id)).toEqual([tab!.id]);
   await app.expectConsistent();
 });

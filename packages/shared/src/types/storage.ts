@@ -189,7 +189,11 @@ export interface StoredTabData {
   /** セッション開始トークン (ADR-0017)。casual/class で session/start 成功時のみ。リロード復帰で保持 */
   sessionStartToken?: SessionStartToken | null;
   /**
-   * 閉じたタブ (#317)。true の行は復元の対象 (`loadTabs`) と復旧ダイアログの件数から外れ、メインメニューの
+   * タブの列に無いファイル (#1311)。復元の対象で、提出にも入る (`archived` とは別)。欄が無ければ開いている
+   */
+  closed?: boolean;
+  /**
+   * 閉じたタブ (#317)。#1311 からは、削除したファイルと、取り込み・「新規」で外したタブ。true の行は復元の対象 (`loadTabs`) と復旧ダイアログの件数から外れ、メインメニューの
    * 「閉じたタブ」から開き直せる。旧い行には欄が無い (`undefined` は false と読む)。exam は付けずに削除する
    */
   archived?: boolean;
@@ -353,6 +357,8 @@ export interface LightweightTabState {
   createdAt: number;
   verificationState?: VerificationState;
   verificationDetails?: VerificationDetails;
+  /** タブの列に無いファイル (#1311)。欄が無ければ開いている */
+  closed?: boolean;
 }
 
 /** 軽量マルチタブストレージ（V2フォーマット） */

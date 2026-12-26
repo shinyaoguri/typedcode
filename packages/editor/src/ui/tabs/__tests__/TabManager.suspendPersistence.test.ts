@@ -57,7 +57,7 @@ describe('TabManager.suspendPersistence (#323)', () => {
   });
 
   function setup() {
-    const editor = { setModel: vi.fn() };
+    const editor = { setModel: vi.fn(), saveViewState: vi.fn(() => null), restoreViewState: vi.fn() };
     return new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
   }
 

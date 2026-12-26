@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { EditorApp } from './app.js';
 import { closeClosedTabs, openClosedTabsUntilListed } from './closedTabs.js';
 import { loadExamFixture } from './examFixture.js';
-import { EXPLORER, openExplorer } from './explorer.js';
+import { EXPLORER, openExplorer, openFromExplorer, requestDeleteFile } from './explorer.js';
 import {
   loadClassPackage,
   openClassLoader,
@@ -24,7 +24,7 @@ import { VerifyWebApp } from './verifyWeb.js';
  * a11y (axe)・i18n の漏れ・レイアウトの退行検査 (#728) が共通に回る「画面の巡回」。
  *
  * 対象の画面をここで固定する: 各モード (casual / class / assignment / exam) の ready、About、
- * エクスプローラー (#1394)、共通のダイアログ (セルフレビュー・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
+ * エクスプローラー (#1394)、開いているタブが無い画面 (#1311)、共通のダイアログ (セルフレビュー・ファイルの削除 (#1311)・閉じたタブ (#317)・プログラムの引数 (#712)・実行で使うファイル (#705)・画面共有の選択・ウェルカム・問題の読み込み・試験ゲートの 2 つの段 (#889))、
  * 検証 Web の初期 / 結果表示 / 再生して見る場所の候補 (#1019) / 授業の教材の照合 / About とスクリーンショットの拡大表示 (#1340)。巡回は 6 本の流れ (`TourFlow`) に分け、各画面に着いたら `visit(screen)` を呼ぶ。
  * 検査の中身 (axe / キー名の漏れ / はみ出し) は呼び出し側の spec が決める。
  *
@@ -38,7 +38,9 @@ export type ScreenId =
   | 'casual-explorer'
   | 'casual-about'
   | 'casual-self-review'
+  | 'casual-delete-file'
   | 'casual-closed-tabs'
+  | 'casual-no-open-file'
   | 'casual-run-args'
   | 'casual-run-files'
   | 'class-screen-share-choice'
@@ -68,7 +70,9 @@ export const FLOW_SCREENS: Readonly<Record<TourFlow, readonly ScreenId[]>> = {
     'casual-explorer',
     'casual-about',
     'casual-self-review',
+    'casual-delete-file',
     'casual-closed-tabs',
+    'casual-no-open-file',
     'casual-run-args',
     'casual-run-files',
   ],
@@ -152,16 +156,26 @@ export async function walkTour(page: Page, flow: TourFlow, visit: ScreenVisitor)
       await page.locator('[data-dialog="self-review"] .self-review-btn-cancel').click();
       await waitDialogClosed(app, 'self-review');
 
-      // 閉じたタブの一覧 (#317)。1 本閉じて、行のある状態で巡る
+      // 閉じたタブの一覧 (#317)。1 つ削除して (#1311)、行のある状態で巡る
       const closing = (await app.tabs())[0]!.id;
       await app.addTab();
-      await app.requestCloseTab(closing);
-      await app.answerCloseTab('confirm');
+      await requestDeleteFile(app, closing);
+      await at('casual-delete-file');
+      await page.locator('[data-dialog="delete-file"] [data-action="delete"]').click();
+      await waitDialogClosed(app, 'delete-file');
+      await page.locator('#explorer [data-action="close"]').click();
       await openClosedTabsUntilListed(app, closing);
       // タブを足したときの通知 (2 秒で消える) が残っていない状態で巡る (他の画面と条件を揃える)
       await expect(page.locator('#block-notification')).toHaveClass(/hidden/, { timeout: 10_000 });
       await at('casual-closed-tabs');
       await closeClosedTabs(app);
+
+      // ファイルは残っていて、開いているタブが無い (#1311)
+      const left = (await app.tabs())[0]!.id;
+      await app.closeTab(left);
+      await at('casual-no-open-file');
+      await openFromExplorer(app, left);
+      await page.locator('#explorer [data-action="close"]').click();
 
       // プログラムの引数のダイアログ (#712)。引数のある状態 (欄が 1 つ) で巡る
       await saveRunArgs(page, ['hello world']);

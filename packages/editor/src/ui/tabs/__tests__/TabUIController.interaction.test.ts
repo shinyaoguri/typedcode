@@ -61,9 +61,10 @@ function setup(tabs: FakeTab[] = ['a', 'b', 'c'].map((id) => tab(id))) {
     if (target) target.filename = name;
     return true;
   });
-  const closeTab = vi.fn(() => true);
+  const closeTab = vi.fn((_tabId: string) => true);
   const manager = {
     getAllTabs: () => tabs,
+    getOpenTabs: () => tabs,
     getActiveTab: () => tabs.find((t) => t.id === activeId) ?? null,
     getTab: (id: string) => tabs.find((t) => t.id === id) ?? null,
     switchTab,
@@ -141,10 +142,6 @@ describe('TabUIController clicks', () => {
 
   it('does not start a click or drag from the close button', () => {
     const { switchTab } = setup();
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => false)
-    );
 
     mouse(tabEl('b').querySelector('.tab-close-btn')!, 'mousedown', 190);
     mouse(document, 'mouseup', 190);
@@ -359,19 +356,33 @@ describe('TabUIController rendering details', () => {
   });
 });
 
-describe('TabUIController close without the dialog markup', () => {
-  it.each([
-    [true, 1],
-    [false, 0],
-  ])('closes the tab only when the native confirm returns %s', (answer, calls) => {
+/** 閉じるとファイルが残るので、確認は出さない (#1311) */
+describe('TabUIController close button', () => {
+  const closeButton = (id: string) => tabEl(id).querySelector<HTMLElement>('.tab-close-btn')!;
+
+  it('closes the tab at once, and moves focus to the close button of the active tab', () => {
+    const { ui, tabs, closeTab } = setup();
+    closeTab.mockImplementation(() => {
+      tabs.splice(1, 1);
+      ui.updateUI();
+      return true;
+    });
+
+    closeButton('b').focus();
+    closeButton('b').click();
+
+    expect(closeTab.mock.calls).toEqual([['b']]);
+    expect(document.activeElement).toBe(closeButton('a'));
+  });
+
+  it('keeps focus where it is when the tab cannot be closed (exam lock)', () => {
     const { closeTab } = setup();
-    const confirm = vi.fn(() => answer);
-    vi.stubGlobal('confirm', confirm);
+    closeTab.mockReturnValue(false);
 
-    tabEl('b').querySelector<HTMLElement>('.tab-close-btn')!.click();
+    closeButton('b').focus();
+    closeButton('b').click();
 
-    expect(confirm).toHaveBeenCalledWith('tabs.closeConfirm');
-    expect(closeTab).toHaveBeenCalledTimes(calls);
+    expect(document.activeElement).toBe(closeButton('b'));
   });
 });
 

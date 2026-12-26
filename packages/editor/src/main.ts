@@ -192,6 +192,7 @@ import {
   recordsSebEvidence,
   resolveExamTokenSpec,
 } from './config/proofSpec.js';
+import { hideNoOpenTab, setupNoOpenTab, showNoOpenTab } from './app/noOpenTab.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import {
   readPreviousSession,
@@ -610,7 +611,10 @@ async function initializeTabManager(
       onRender: () => ctx.explorer?.refresh(),
     });
   }
-  ctx.explorer = setupExplorer(ctx.tabManager, import.meta.env.BASE_URL);
+  ctx.explorer = setupExplorer(ctx.tabManager, {
+    basePath: import.meta.env.BASE_URL,
+    canDelete: !ctx.capabilities.tabLock,
+  });
 
   // 閉じるタブで描いているスケッチ (#1295) は止める。タブがまだあるうちに止めて、aborted をそのタブに記録する
   ctx.tabManager.setOnTabClosing((tabId) => stopSketch(ctx.codeExecution, tabId));
@@ -645,6 +649,7 @@ async function initializeTabManager(
   // タブ変更コールバックを設定
   ctx.tabManager.setOnTabChange((tab, previousTab) => {
     console.log('[TypedCode] Tab switched:', previousTab?.filename, '->', tab.filename);
+    if (hideNoOpenTab()) ctx.trackers.screenshot?.setCaptureEnabled(true);
     handleTabChange(ctx, tab);
 
     // ScreenshotTrackerのstartTimeを新しいタブのTypingProofに合わせて更新
@@ -661,7 +666,7 @@ async function initializeTabManager(
     }
     // 一緒にコンパイルするタブ (#713) の数と押せるかは、ほかのタブの改名・言語の変更・閉じるでも変わる
     ctx.programSourcesButton?.refresh();
-    // 閉じたタブの授業の生成物を捨てる (ADR-0715)
+    // 削除したファイルの授業の生成物を捨てる (ADR-0715)
     ctx.classRunFiles?.refresh();
   });
 
@@ -760,8 +765,8 @@ function initializeIdleTimeoutManager(): void {
       ctx.eventRecorder?.setEnabled(true);
       // エディタの編集を再開
       editor.updateOptions({ readOnly: false });
-      // スクリーンショット撮影を再開（タブがある場合のみ）
-      if (ctx.tabManager?.hasAnyTabs()) {
+      // スクリーンショット撮影を再開（開いているタブがある場合のみ）
+      if (ctx.tabManager?.getActiveTab()) {
         ctx.trackers.screenshot?.setCaptureEnabled(true);
       }
       console.log('[TypedCode] Recording resumed');
@@ -1766,6 +1771,8 @@ function showInitialView({ pendingClassPackage }: InitialTabs): void {
     ctx.trackers.screenshot?.setCaptureEnabled(false);
   } else {
     ctx.tabUIController?.updateUI();
+    // すべて閉じて終えていたら、閉じたまま戻す (#1311)
+    if (!ctx.tabManager.getActiveTab()) handleNoOpenTab();
 
     // 言語セレクタを更新 (値と、試験の許可言語に絞った選択肢。#727)
     const activeTab = ctx.tabManager?.getActiveTab();
@@ -1785,11 +1792,32 @@ function showInitialView({ pendingClassPackage }: InitialTabs): void {
   }
 
   ctx.tabManager?.setOnAllTabsClosed(handleAllTabsClosed);
+  ctx.tabManager?.setOnNoOpenTab(handleNoOpenTab);
+  setupNoOpenTab(ctx);
 }
 
-/** 全タブ閉じた時にウェルカム画面を表示する */
+/** ファイルは残っていて、開いているタブが無くなった (#1311) */
+function handleNoOpenTab(): void {
+  showNoOpenTab();
+  resetForNoActiveTab();
+}
+
+/** ファイルが 1 つも無くなった時にウェルカム画面を表示する */
 function handleAllTabsClosed(): void {
+  hideNoOpenTab();
   showWelcomeScreen(ctx);
+  resetForNoActiveTab();
+  // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。
+  // exam は従来どおり消す (exam はタブロックで閉じられないので、ここには来ない)
+  if (shouldClearScreenshotsWhenAllTabsClosed(ctx.mode)) {
+    ctx.trackers.screenshot?.clearStorage().catch((err) => {
+      console.error('[TypedCode] Failed to clear screenshots:', err);
+    });
+  }
+}
+
+/** 表示しているタブが無い状態に、タブの列・ステータスバー・実行のボタンをそろえる */
+function resetForNoActiveTab(): void {
   ctx.tabUIController?.updateUI();
   // ステータスバーをリセット
   ctx.proofStatusDisplay.reset();
@@ -1799,13 +1827,6 @@ function handleAllTabsClosed(): void {
   ctx.classRunFiles?.refresh();
   // スクリーンショットのキャプチャを無効化（タブがないので保存先がない）
   ctx.trackers.screenshot?.setCaptureEnabled(false);
-  // 既存のスクリーンショットは消さない (利用者の明示の操作なしに記録を消さない。#317)。
-  // exam は従来どおり消す (exam はタブロックで閉じられないので、ここには来ない)
-  if (shouldClearScreenshotsWhenAllTabsClosed(ctx.mode)) {
-    ctx.trackers.screenshot?.clearStorage().catch((err) => {
-      console.error('[TypedCode] Failed to clear screenshots:', err);
-    });
-  }
 }
 
 /**
