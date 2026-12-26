@@ -84,3 +84,10 @@ export const PYTHON_RUNNER_CSP = [
  */
 export const P5_RUNNER_CSP =
   "default-src 'none'; script-src 'self' blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob:";
+
+/**
+ * p5.js の runner のディレクトリの応答に付ける CORS のヘッダ (#1318)。runner は opaque origin なので、p5 本体を CORS で
+ * 読まないと、p5 の中で投げられた例外の理由と位置をブラウザが伏せる (`Script error.`)。誰でも取れる静的なファイルで、
+ * Cookie も使わないので `*` でよい。iframe の sandbox と、スケッチに許す通信先 (上の CSP) は広がらない
+ */
+export const P5_RUNNER_CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' } as const;

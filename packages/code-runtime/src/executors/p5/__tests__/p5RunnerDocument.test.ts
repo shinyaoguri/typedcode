@@ -12,6 +12,7 @@ const APP = 'https://typedcode.example';
 type Listener = (event: Record<string, unknown>) => void;
 interface FakeScript {
   src: string;
+  crossOrigin?: string;
   onload: () => void;
   onerror: () => void;
 }
@@ -165,6 +166,13 @@ describe('p5.js runner script', () => {
     r.loadP5();
     expect(r.scripts).toHaveLength(2);
     expect(r.sources.get(r.scripts[1]?.src ?? '')).toBe('CODE');
+  });
+
+  it('reads p5 with CORS, so that the browser does not hide what is thrown inside it (#1318)', () => {
+    const r = startRunner();
+    r.run();
+    r.loadP5();
+    expect(r.scripts.map((s) => s.crossOrigin)).toEqual(['anonymous', undefined]);
   });
 
   it('starts the sketch once, with the files of the first run, however often and whenever the run is sent (#1296)', () => {

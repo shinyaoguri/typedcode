@@ -15,7 +15,7 @@ import type { Connect, Plugin } from 'vite';
 import wasm from 'vite-plugin-wasm';
 import { WASM_RUNTIME_CHUNK_NAMES, WASM_RUNTIME_DIR } from './src/deliveryPaths.js';
 import { buildRunnerPages, type P5Library, RUNNER_PAGE_CSP, type RunnerPage } from './src/executors/runnerPages.js';
-import { CROSS_ORIGIN_ISOLATION_HEADERS } from './src/origins.js';
+import { CROSS_ORIGIN_ISOLATION_HEADERS, P5_RUNNER_CORS_HEADERS } from './src/origins.js';
 
 // @wasmer/sdk (0.19 以降) は worker と、worker が動的 import する SDK 本体 (wasm-bindgen の glue) を
 // `new URL('./browser-worker.js', import.meta.url)` / `new URL('../pkg/wasmer_sdk_js.js', import.meta.url)`
@@ -87,9 +87,13 @@ export function runnerPagesMiddleware(pages: readonly RunnerPage[], base = '/'):
     const route = routes.get(path);
     if (!route) return next();
     // server.headers (COOP / COEP) の middleware より前で返すので、cross-origin isolation のヘッダもここで付ける
-    // (Python の runner は COEP が無いと cross-origin isolated にならない)。CSP は本番の `_headers` と同じ runner の値
+    // (Python の runner は COEP が無いと cross-origin isolated にならない)。CSP と、p5.js の CORS の
+    // ヘッダは、本番の `_headers` と同じ値
     res.statusCode = 200;
-    for (const [name, value] of Object.entries(CROSS_ORIGIN_ISOLATION_HEADERS)) res.setHeader(name, value);
+    const extra = route.page.kind === 'p5' ? P5_RUNNER_CORS_HEADERS : {};
+    for (const [name, value] of Object.entries({ ...CROSS_ORIGIN_ISOLATION_HEADERS, ...extra })) {
+      res.setHeader(name, value);
+    }
     res.setHeader('Content-Security-Policy', RUNNER_PAGE_CSP[route.page.kind]);
     res.setHeader('Content-Type', route.contentType);
     res.setHeader('Cache-Control', 'no-cache');
