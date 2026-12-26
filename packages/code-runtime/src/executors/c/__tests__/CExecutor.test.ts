@@ -57,7 +57,7 @@ const sdk = vi.hoisted(() => {
     commands: [] as { selector: unknown; args: readonly string[] | undefined }[],
     /** command() に渡された引数そのもの (渡さなかった options を見分ける。#992) */
     commandParams: [] as unknown[][],
-    /** プログラムが `/workspace/output/` に書いたことにするファイル (#992) */
+    /** プログラムが `/workspace/` に書いたことにするファイル (#992 / #1306。名前は `/workspace/` からの相対パス) */
     outputs: {} as Record<string, string>,
     /** sandbox のファイルの口と close の呼び出しの順 (コンパイル結果の読み出しは除く。#992) */
     fsLog: [] as string[],
@@ -202,12 +202,23 @@ vi.mock('@wasmer/sdk', () => {
   }
   type ToolResultShape = { exitCode?: number; stdout?: string; stderr?: string };
 
+  /** プログラムが終わった後の `/workspace/` の中 (渡したファイルに、書いたことにするファイルを重ねる) */
+  const written = (): Map<string, Uint8Array> => {
+    const encode = (content: string | Uint8Array) =>
+      typeof content === 'string' ? new TextEncoder().encode(content) : content;
+    const placed = Object.entries(sdk.sandboxFiles.at(-1) ?? {}).map(
+      ([path, content]) => [path.slice('/workspace/'.length), encode(content as string | Uint8Array)] as const
+    );
+    return new Map([...placed, ...Object.entries(sdk.outputs).map(([path, text]) => [path, encode(text)] as const)]);
+  };
+
   class FakeSandbox {
     fs = {
       readFile: async (path: string) => {
-        if (path.startsWith('/workspace/output/')) {
+        const file = written().get(path.slice('/workspace/'.length));
+        if (file) {
           sdk.fsLog.push(`readFile ${path}`);
-          return new TextEncoder().encode(sdk.outputs[path.slice('/workspace/output/'.length)]);
+          return file;
         }
         sdk.entered.push('readFile');
         return new Uint8Array([0, 0x61, 0x73, 0x6d]);
@@ -219,7 +230,9 @@ vi.mock('@wasmer/sdk', () => {
       stat: async (path: string) => {
         sdk.fsLog.push(`stat ${path}`);
         if (path !== '/workspace/output') {
-          return { kind: 'file', size: sdk.outputs[path.slice('/workspace/output/'.length)]?.length ?? 0 };
+          const file = written().get(path.slice('/workspace/'.length));
+          if (!file) throw new Error('entry not found');
+          return { kind: 'file', size: file.length };
         }
         // 回収の入口。ここを止めたり失敗させたりする
         await sdk.arrive('collect');
@@ -227,7 +240,14 @@ vi.mock('@wasmer/sdk', () => {
       },
       readDir: async (path: string) => {
         sdk.fsLog.push(`readDir ${path}`);
-        return Object.keys(sdk.outputs).map((name) => ({ name, kind: 'file', size: sdk.outputs[name]?.length }));
+        const under = path === '/workspace' ? '' : `${path.slice('/workspace/'.length)}/`;
+        const names = new Map<string, 'file' | 'directory'>(under === '' ? [['output', 'directory']] : []);
+        for (const file of written().keys()) {
+          if (!file.startsWith(under)) continue;
+          const [name, ...rest] = file.slice(under.length).split('/');
+          names.set(name!, rest.length > 0 ? 'directory' : 'file');
+        }
+        return [...names].map(([name, kind]) => ({ name, kind }));
       },
     };
     async installPackage() {
@@ -1377,7 +1397,7 @@ describe.each([
 
   it('returns what the program wrote under output/, read before the sandbox is closed', async () => {
     const executor = await ready();
-    sdk.outputs = { 'result.txt': 'sum=60\n' };
+    sdk.outputs = { 'output/result.txt': 'sum=60\n' };
 
     const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [file('input.txt', '10')] });
 
@@ -1388,13 +1408,37 @@ describe.each([
       stderr: '',
       outputFiles: [file('output/result.txt', 'sum=60\n')],
       outputIssues: [],
+      removedInputs: [],
     });
     expect(sdk.fsLog.slice(-2)).toEqual(['readFile /workspace/output/result.txt', 'close']);
   });
 
+  it('returns the files written next to the source, an input it rewrote, and nothing the runtime placed itself', async () => {
+    const executor = await ready();
+    sdk.outputs = { 'result.txt': 'r', 'data/log.txt': 'l', 'input.txt': '11' };
+
+    const result = await executor.run('x', collectCallbacks().callbacks, {
+      inputFiles: [file('input.txt', '10'), file('untouched.txt', 'u')],
+    });
+
+    expect(result.outputFiles?.map(({ path }) => path)).toEqual(['input.txt', 'result.txt', 'data/log.txt']);
+  });
+
+  it('takes the files an earlier run left under output/, without creating the folder again', async () => {
+    const executor = await ready();
+
+    const result = await executor.run('x', collectCallbacks().callbacks, {
+      inputFiles: [file('output/result.txt', 'sum=60\n')],
+    });
+
+    expect(sdk.sandboxFiles[0]).toMatchObject({ '/workspace/output/result.txt': encode('sum=60\n') });
+    expect(sdk.fsLog).not.toContain('mkdir /workspace/output');
+    expect([result.success, result.outputFiles]).toEqual([true, []]);
+  });
+
   it('collects the output of a run that was given an empty list of input files', async () => {
     const executor = await ready();
-    sdk.outputs = { 'only.txt': 'x' };
+    sdk.outputs = { 'output/only.txt': 'x' };
 
     const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
 
@@ -1403,7 +1447,7 @@ describe.each([
 
   it('keeps the calls to the sandbox and the shape of the result as they were when no input files are passed', async () => {
     const executor = await ready();
-    sdk.outputs = { 'result.txt': 'x' };
+    sdk.outputs = { 'output/result.txt': 'x' };
     const { callbacks } = collectCallbacks();
 
     const result = await executor.run('x', callbacks, { args: ['a'] });
@@ -1418,7 +1462,7 @@ describe.each([
   it('returns the files of a program that exits with a non-zero code, with exitCode and success unchanged', async () => {
     const executor = await ready();
     sdk.runExitCode = 7;
-    sdk.outputs = { 'partial.txt': 'partial' };
+    sdk.outputs = { 'output/partial.txt': 'partial' };
 
     const result = await executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
 
@@ -1434,7 +1478,7 @@ describe.each([
     const executor = await ready();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     sdk.holds.add('program');
-    sdk.outputs = { 'partial.txt': 'partial' };
+    sdk.outputs = { 'output/partial.txt': 'partial' };
     const { out, callbacks } = collectCallbacks();
 
     const running = executor.run('x', callbacks, { inputFiles: [] });
@@ -1467,6 +1511,7 @@ describe.each([
       stderr: '',
       outputFiles: [],
       outputIssues: [{ code: 'output-dir-unavailable' }],
+      removedInputs: [],
     });
     expect(out.stderr).toBe('');
     expect(sdk.sandboxClosed).toBe(1);
@@ -1492,7 +1537,7 @@ describe.each([
     const executor = await ready();
     sdk.holds.add('program');
     sdk.killIgnored = true;
-    sdk.outputs = { 'result.txt': 'x' };
+    sdk.outputs = { 'output/result.txt': 'x' };
 
     const running = executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
     const release = await sdk.reached('program');
@@ -1507,7 +1552,7 @@ describe.each([
   it('settles as aborted without files, and closes the sandbox, when stopped during the collection', async () => {
     const executor = await ready();
     sdk.holds.add('collect');
-    sdk.outputs = { 'result.txt': 'x' };
+    sdk.outputs = { 'output/result.txt': 'x' };
 
     const running = executor.run('x', collectCallbacks().callbacks, { inputFiles: [] });
     const release = await sdk.reached('collect');
@@ -1692,6 +1737,15 @@ describe('a C program of several sources (#713)', () => {
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
     ]);
+  });
+
+  it('does not return the sources as files the program wrote (#1306)', async () => {
+    const executor = await readyExecutor();
+    sdk.outputs = { 'result.txt': 'r' };
+
+    const result = await executor.run(ENTRY, collectCallbacks().callbacks, { program, inputFiles: [] });
+
+    expect(result.outputFiles?.map(({ path }) => path)).toEqual(['result.txt']);
   });
 
   it('refuses invalid source names with their reasons before it creates the sandbox', async () => {

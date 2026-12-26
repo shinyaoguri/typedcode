@@ -191,6 +191,7 @@ export function parseClangWorkerEvent(data: unknown): ClangWorkerEvent | null {
         isValidFiles(data.result.outputFiles) &&
         isValidIssues(data.result.inputIssues, INPUT_FILE_ISSUE_CODES) &&
         isValidIssues(data.result.outputIssues, OUTPUT_FILE_ISSUE_CODES) &&
+        isValidArgs(data.result.removedInputs) &&
         isValidIssues(data.result.programIssues, PROGRAM_SOURCE_ISSUE_CODES)
         ? (data as ClangWorkerEvent)
         : null;

@@ -854,9 +854,9 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)。ここに無い、今のセッションの開いているタブは、復元のときに IndexedDB の行から末尾に足す (#1270)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]` / 教材の対応 `typedcode-class-problem-materials[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
-- **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
+- **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が作業フォルダに書いた生成物 (書き換えた入力を含む。#1306) は、ページのメモリにだけ置く。生成物は次の実行に渡し、上書きと削除も反映する。入力の上限 (個数・大きさ) に収まらない分は一覧に残して渡さない。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
 - **授業・課題の教材 (ADR-0715。#1257 で実装)**: `tcclass/2` の教材 (§4.8.1) の中身は、セッション DB とは別の IndexedDB `typedcode-class-materials<接尾辞>` に、SHA-256 を主キーにして置く。問題と教材の対応 (`path`・大きさ・SHA-256) は、問題キャッシュのうち問題 ID で引くキー `typedcode-class-problem-materials<接尾辞>` (localStorage) に持つ。問題文のキャッシュ (`typedcode-class-problems…`) はタブのファイル名で引くが、教材はタブを改名しても同じ問題のものを渡すので、タブは ID で問題に結び付け、同じキーに持つ。教材の保存に失敗したら、作業スペースへ移らずにいまのページに残る (同じ作業スペースでの改訂版は、問題を開かない)。作業スペースへ移るときは、中身を先に移動先の IndexedDB へ書き、sessionStorage には対応だけを渡す (5 MiB の教材は Base64 で約 6.7 MiB になり、sessionStorage に入らない)。再読み込みで残り、設定メニューのリセットで消える。救出ファイルには入れない
-  - 実行には、そのタブの問題の教材の写しを毎回渡す (C / C++ だけ。教材の無い問題と、ほかの言語には、入力も `output/` も渡さない)。プログラムが書き換えても、次の実行は配布時の中身を読む。中身を読めない・SHA-256 が合わないときは実行せず、理由と配布物の読み込み直しを知らせる (run を始めないので、実行のイベントも残らない)
+  - 実行には、そのタブの問題の教材の写しを毎回渡す (C / C++ だけ。教材の無い問題と、ほかの言語には、入力も `output/` も渡さない)。プログラムが書き換えても、次の実行は配布時の中身を読み、前の実行の生成物も無い (自由利用と違う。#1306)。中身を読めない・SHA-256 が合わないときは実行せず、理由と配布物の読み込み直しを知らせる (run を始めないので、実行のイベントも残らない)
   - エクスプローラー (`#explorer`) には、開いているタブの問題ごとに、教材 (読み取り専用。ダウンロードは SHA-256 を確かめてから) と生成物を出す。教材がどの問題にも無ければ、ソースだけを並べる
   - 改訂版を読み込むと、読み込んだ問題の教材を差し替える。前の版の中身は、リセットまで DB に残る
   - 生成物は、タブごとに最後に終わった実行のものだけをメモリに持つ。次の実行の開始・再読み込み・ファイルの削除・その問題の教材の差し替えで消える
@@ -957,25 +957,28 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 ```
 ├── attachments.json                // 教材の一覧と、生成物の一覧
 └── outputs/
-    └── sum.c/result.txt            // output/result.txt。フォルダの名前は、そのタブのソースの名前 (§5.2.1)
+    └── sum.c/                      // フォルダの名前は、そのタブのソースの名前 (§5.2.1)
+        ├── result.txt              // 作業フォルダの直下に書いた result.txt
+        └── output/result.txt       // output/result.txt
 ```
 
 ```jsonc
 {
-  "schema": "tcclass-attachments/1",
+  "schema": "tcclass-attachments/2",
   "tabs": [
     {
       "proof": "sum_proof.json", "source": "sum.c",
       "classId": "week-5", "problemId": "sum",
       "materials": [{ "path": "input.txt", "size": 9, "sha256": "…" }],
-      "outputs": { "status": "included", "sourceSha256": "…", "files": [{ "path": "result.txt", "size": 7 }] }
+      "outputs": { "status": "included", "sourceSha256": "…", "files": [{ "path": "output/result.txt", "size": 7 }] }
     }
   ]
 }
 ```
 
 - 一覧に載るのは、教材のある問題のタブだけ。教材のバイト列は入れない (原本は教員の手元の `.tcclass`)
-- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
+- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は作業フォルダからのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
+- 読み手は、前の版 `tcclass-attachments/1` (#1306 より前の書き手) も読む。`/1` の生成物は `output/` の中だけで、`path` は `output/` からのパス、ZIP の中は `outputs/<source>/<path>`。照合の結果では、どちらの版でも作業フォルダからのパスにそろえる (`/1` の `path` に `output/` を付ける)
 - 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
 - タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
 - `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と検証 Web (ZIP・フォルダ) がこれを通る。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)

@@ -40,6 +40,13 @@ async function rowSelector(page: Page, list: 'inputs' | 'outputs'): Promise<stri
     : `${EXPLORER} [data-explorer-item="output"][data-owner-tab-id="${tabId}"]`;
 }
 
+/** 入力ファイルと、実行が書いたファイルを 1 つ、一覧から外す (自由利用)。パネルは開いておく */
+export async function removeRunFile(page: Page, path: string): Promise<void> {
+  const row = page.locator(`${EXPLORER} [data-explorer-item][data-path="${path}"]`);
+  await row.locator('[data-action="remove"]').click();
+  await expect(row).toHaveCount(0);
+}
+
 /** ファイルを選ぶ (追加されたか断られたかは呼び出し側が見る) */
 export async function pickRunFiles(page: Page, files: readonly PickedFile[]): Promise<void> {
   const picker = page.locator(`${EXPLORER} [data-role="picker"]`);
@@ -53,13 +60,13 @@ export async function pickRunFiles(page: Page, files: readonly PickedFile[]): Pr
   );
 }
 
-/** 入力ファイルを入れ替える (前の一覧は外す)。終わったらパネルを閉じる */
+/** 入力ファイルを入れ替える (前の入力も、前の実行が書いたファイルも外す)。終わったらパネルを閉じる */
 export async function setRunFiles(page: Page, files: readonly PickedFile[]): Promise<void> {
   await openRunFiles(page);
   const removes = page.locator(`${EXPLORER} [data-action="remove"]`);
   while ((await removes.count()) > 0) await removes.first().click();
   if (files.length > 0) await pickRunFiles(page, files);
-  await expectRunFileCounts(page, { inputs: files.length });
+  await expectRunFileCounts(page, { inputs: files.length, outputs: 0 });
   await closeRunFiles(page);
 }
 
@@ -78,10 +85,10 @@ export async function runFilePaths(page: Page, list: 'inputs' | 'outputs'): Prom
     .evaluateAll((rows) => (rows as HTMLElement[]).map((row) => row.dataset.path));
 }
 
-/** 追加を断った理由 (`error`) か回収できなかった理由 (`output-issues`) */
+/** 追加を断った理由 (`error`)・回収できなかった理由 (`output-issues`)・次の実行に渡せない理由 (`not-carried`) */
 export function runFileIssues(
   page: Page,
-  region: 'error' | 'output-issues'
+  region: 'error' | 'output-issues' | 'not-carried'
 ): Promise<{ reason: string | undefined; path: string | undefined }[]> {
   return page
     .locator(`${EXPLORER} [data-role="${region}"] li`)
@@ -92,7 +99,7 @@ export function runFileIssues(
 
 /** 入力 (授業の教材) か生成物を 1 つダウンロードし、保存された名前と中身を返す。パネルは開いておく */
 export async function downloadRunFile(page: Page, path: string): Promise<{ name: string; bytes: Buffer }> {
-  const list = path.startsWith('output/') ? 'outputs' : 'inputs';
+  const list = (await runFilePaths(page, 'outputs')).includes(path) ? 'outputs' : 'inputs';
   const downloading = page.waitForEvent('download');
   await page.locator(`${await rowSelector(page, list)}[data-path="${path}"] [data-action="download"]`).click();
   const download = await downloading;

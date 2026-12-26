@@ -95,11 +95,13 @@ describe('clangWorkerProtocol (#711)', () => {
       result({
         outputFiles: [{ path: 'output/a', bytes }],
         outputIssues: [{ code: 'unreadable', path: 'output/b' }, { code: 'too-many-files' }],
+        removedInputs: ['input.txt'],
       })
     ).not.toBeNull();
     expect(result({ inputIssues: [{ code: 'duplicate-path', path: 'a' }] })).not.toBeNull();
     expect(result({ outputFiles: [{ path: 'output/a', bytes: 'x' }] })).toBeNull();
     expect(result({ outputIssues: 'unreadable' })).toBeNull();
+    expect(result({ removedInputs: [1] })).toBeNull();
     expect(result({ outputIssues: [{ code: 'no-such-code' }] })).toBeNull();
     expect(result({ outputIssues: [{ code: 'unreadable', path: 1 }] })).toBeNull();
     expect(result({ inputIssues: [{ code: 'unreadable' }] })).toBeNull();

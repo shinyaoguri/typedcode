@@ -71,7 +71,7 @@ function submission(list: string = listOf(), proof: string = VALID): Record<stri
     'valid_proof.json': proof,
     'valid.js': 'ok',
     'attachments.json': list,
-    'outputs/valid.js/result.txt': 'sum=60\n',
+    'outputs/valid.js/output/result.txt': 'sum=60\n',
   };
 }
 
@@ -127,7 +127,7 @@ describe('verifyInput with a class package (#1258)', () => {
       listing: 'listed',
       classId: 'week-5',
       problemId: 'sum',
-      outputs: { status: 'included', files: [{ path: 'result.txt', size: 7 }], source: 'same' },
+      outputs: { status: 'included', files: [{ path: 'output/result.txt', size: 7 }], source: 'same' },
     });
     expect(logged.join('\n')).toMatch(/^Materials:\s+MATCH: /m);
   });

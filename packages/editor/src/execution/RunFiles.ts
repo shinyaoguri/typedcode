@@ -1,10 +1,14 @@
 /**
- * RunFiles - C / C++ と p5.js (#1296) の実行に渡す入力ファイルと、最後の実行が作った生成物 (#705)
+ * RunFiles - C / C++ と p5.js (#1296) の実行に渡す入力ファイルと、実行が書いたファイル (#705 / #1306)
  *
  * どちらもページの中のメモリにだけ持つ。IndexedDB・localStorage・sessionStorage・proof・export の ZIP・救出ファイルの
- * どれにも入れず、リロードで消える。入力は 1 組だけで、どのタブの実行にも同じものを渡す。生成物は最後の実行の
- * ものだけで、新しい実行が始まると空になる。停止した実行・古い実行の分は `CodeExecutionController` が渡さない
- * (`onOutputFiles`)。自由利用 (`ModeCapabilities.runFiles`) でだけ作る。
+ * どれにも入れず、リロードで消える。1 組だけで、どのタブの実行にも同じものを渡す。自由利用
+ * (`ModeCapabilities.runFiles`) でだけ作る (授業・課題は毎回、配布時の教材から始める = `ClassRunFiles`)。
+ *
+ * **実行が書いたファイルは、次の実行に渡す (#1306)**。ローカルの作業フォルダと同じく、上書きは上書きした中身に、消した
+ * ファイルは無い状態になる。停止した実行・古い実行の分は `CodeExecutionController` が渡さない (`onOutputFiles`) ので、
+ * その前の状態のまま残る。入力の上限と名前の規則に収まらないファイルは、一覧には残すが次の実行に渡さず、理由を
+ * `notCarried` に出す (そのまま渡すと、実行系が実行ごと断る)。
  *
  * 名前と大きさの検査は code-runtime の `checkInputFiles` が正本で、規則をここに写さない。
  */
@@ -24,18 +28,25 @@ export type InputFileSource = Pick<File, 'name' | 'size' | 'arrayBuffer'>;
 /** 追加しなかった理由。実行側の検査の理由のほかに、ブラウザがファイルを読めなかった `read-failed` を持つ */
 export type AddInputIssue = InputFileIssue | { code: 'read-failed'; path: string };
 
-/** 最後の実行の生成物と、その実行を始めたタブ */
-export interface RunOutput extends ExecutionOutput {
+/** 実行を始めたタブ */
+export interface RunOwner {
   ownerTabId: string | undefined;
-  /** 受け取った時点のタブの名前 (実行中に閉じられていれば null) */
+  /** 受け取った時点のタブの名前 (実行中に削除されていれば null) */
   ownerTabName: string | null;
 }
+
+/** 実行が書いたファイル 1 つと、書いた実行を始めたタブ */
+export interface WrittenFile extends ExecutionFile, RunOwner {}
+
+/** ある実行の生成物と、その実行を始めたタブ */
+export interface RunOutput extends ExecutionOutput, RunOwner {}
 
 export class RunFiles {
   /** エクスプローラーに出す入力は、利用者が足して外せるもの (授業の教材は `ClassRunFiles`) */
   readonly inputKind = 'editable' as const;
   private currentInputs: readonly ExecutionFile[] = [];
-  private currentOutput: RunOutput | null = null;
+  private currentWritten: readonly WrittenFile[] = [];
+  private currentIssues: ExecutionOutput['issues'] = [];
   private readonly listeners = new Set<() => void>();
 
   /** 入力ファイル (追加した順) */
@@ -43,12 +54,22 @@ export class RunFiles {
     return this.currentInputs;
   }
 
-  /** 最後の実行の生成物。まだ無い・実行中・停止した実行の後では null */
-  get output(): RunOutput | null {
-    return this.currentOutput;
+  /** 実行が書いて、いまも残っているファイル (書かれた順) */
+  get written(): readonly WrittenFile[] {
+    return this.currentWritten;
   }
 
-  /** 入力か生成物が変わるたびに呼ぶ。戻り値で外す */
+  /** 最後の実行で取り出せなかったものと、その理由 */
+  get outputIssues(): ExecutionOutput['issues'] {
+    return this.currentIssues;
+  }
+
+  /** 実行が書いたファイルのうち、次の実行に渡せないものと、その理由 */
+  get notCarried(): readonly InputFileIssue[] {
+    return this.carry().refused;
+  }
+
+  /** ファイルか理由が変わるたびに呼ぶ。戻り値で外す */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -78,33 +99,67 @@ export class RunFiles {
     return [];
   }
 
-  removeInput(path: string): void {
-    this.currentInputs = this.currentInputs.filter((file) => file.path !== path);
+  /** 入力ファイルか、実行が書いたファイルを、一覧から外す (次の実行には無い) */
+  remove(path: string): void {
+    this.drop(new Set([path]));
     this.notify();
   }
 
   /**
-   * この言語の実行に渡す入力。0 件でも空の配列を渡す (`output/` を用意して回収させるため)。C / C++ と p5.js
+   * この言語の実行に渡すファイル。0 件でも空の配列を渡す (`output/` を用意して回収させるため)。C / C++ と p5.js
    * 以外では undefined (渡さない = 従来の実行)
    */
   inputFilesFor(language: string): readonly ExecutionFile[] | undefined {
-    return supportsInputFiles(language) ? this.currentInputs : undefined;
+    return supportsInputFiles(language) ? [...this.currentInputs, ...this.carry().carried] : undefined;
   }
 
-  /** 新しい実行が始まった。前の実行の生成物を捨てる */
+  /** 新しい実行が始まった。前の実行の理由を消す (ファイルは残す) */
   beginRun(): void {
-    this.currentOutput = null;
+    this.currentIssues = [];
     this.notify();
   }
 
   receiveOutput(output: ExecutionOutput, owner: { tabId: string | undefined; tabName: string | null }): void {
-    this.currentOutput = { ...output, ownerTabId: owner.tabId, ownerTabName: owner.tabName };
+    const written = output.files.map(({ path, bytes }) => ({
+      path: normalizeInputPath(path),
+      bytes,
+      ownerTabId: owner.tabId,
+      ownerTabName: owner.tabName,
+    }));
+    this.drop(new Set([...output.removedInputs, ...written.map(({ path }) => path)]));
+    this.currentWritten = [...this.currentWritten, ...written];
+    this.currentIssues = output.issues;
     this.notify();
   }
 
+  private drop(paths: ReadonlySet<string>): void {
+    this.currentInputs = this.currentInputs.filter(({ path }) => !paths.has(path));
+    this.currentWritten = this.currentWritten.filter(({ path }) => !paths.has(path));
+  }
+
+  /** 書かれたファイルを、入力の規則に収まる範囲で前から選ぶ。収まらないものは理由を付けて分ける */
+  private carry(): { carried: ExecutionFile[]; refused: InputFileIssue[] } {
+    const entries = this.currentInputs.map(({ path, bytes }) => ({ path, size: bytes.length }));
+    const carried: ExecutionFile[] = [];
+    const refused: InputFileIssue[] = [];
+    for (const { path, bytes } of this.currentWritten) {
+      const entry = { path, size: bytes.length };
+      const [issue] = checkInputFiles([...entries, entry], { allowOutputDir: true });
+      if (issue) {
+        refused.push({ code: issue.code, path });
+        continue;
+      }
+      entries.push(entry);
+      carried.push({ path, bytes });
+    }
+    return { carried, refused };
+  }
+
   private check(added: readonly { path: string; size: number }[]): InputFileIssue[] {
-    const existing = this.currentInputs.map(({ path, bytes }) => ({ path, size: bytes.length }));
-    return checkInputFiles([...existing, ...added]);
+    const written = this.carry().carried;
+    const existing = [...this.currentInputs, ...written].map(({ path, bytes }) => ({ path, size: bytes.length }));
+    // `output/` の中にあるのは、実行が書いたファイルだけ (利用者が足すファイルは File の名前で、`/` を含まない)
+    return checkInputFiles([...existing, ...added], { allowOutputDir: true });
   }
 
   private notify(): void {

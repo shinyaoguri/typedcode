@@ -323,7 +323,7 @@ const SHOTS = [
   {
     file: '44-run-files-dialog.png',
     caption:
-      'エディタ (自由利用): 実行で使うファイル。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード。エクスプローラーに出す (#705 / #1395)',
+      'エディタ (自由利用): 実行で使うファイル。C の実行に渡す入力ファイルの一覧と、これまでの実行が書いたファイル (次の実行に渡る) のダウンロード。エクスプローラーに出す (#705 / #1395 / #1306)',
   },
   {
     file: '45-exam-file-step.png',
@@ -913,14 +913,17 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await replaceLines(app, [
       '#include <stdio.h>',
       'int main(void) {',
-      '    FILE *out = fopen("output/result.txt", "w");',
+      '    FILE *log = fopen("log.txt", "w"), *out = fopen("output/result.txt", "w");',
+      '    fprintf(log, "done\\n");',
       '    fprintf(out, "sum=%d\\n", 60);',
-      '    return fclose(out);',
+      '    return fclose(log) || fclose(out);',
       '}',
     ]);
     await runAndWait(page);
     await openRunFiles(page);
     const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+    // ボタンのツールチップを写さない
+    await page.mouse.move(640, 500);
     await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
   });
 

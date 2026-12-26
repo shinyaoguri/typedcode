@@ -3,17 +3,18 @@
  *
  * ソースは、タブを閉じたファイル (#1311。`open: false`) も並べる。実行で使うファイルの並べ方は、作業の種類で決まる:
  *
- * - 自由利用: ソース、「入力ファイル」のフォルダ (いつも出す)、最後の実行の生成物
+ * - 自由利用: ソース、「入力ファイル」のフォルダ (いつも出す)、実行が書いて残っているファイル (#1306)
  * - 授業・課題: 教材のある配布物では、問題ごとのフォルダにソース・教材・生成物を入れる。問題に結び付かないソースと、教材が
  *   どの問題にも無い配布物では、ソースだけをそのまま並べる
  * - 試験: ソースだけ (ファイルの持ち主が無い)
  *
- * 生成物は、プログラムが書いたパス (`output/…`) のとおりのフォルダにする。
+ * 生成物は、プログラムが書いたパスのとおりのフォルダにする (直下のファイルは、フォルダに入れない)。
  */
 
 import type { FileTreeAction, FileTreeNode } from '@typedcode/app-ui/file-tree';
+import type { ExecutionFile } from '@typedcode/code-runtime/files';
 import type { ClassProblemFiles } from '../../execution/ClassRunFiles.js';
-import type { RunOutput } from '../../execution/RunFiles.js';
+import type { RunOutput, WrittenFile } from '../../execution/RunFiles.js';
 import { t } from '../../i18n/index.js';
 import { languageIcon } from '../tabs/languageIcon.js';
 import { formatBytes, visibleFileName } from './fileDisplay.js';
@@ -32,7 +33,7 @@ export interface SourceEntry {
 
 /** 実行で使うファイル */
 export type ExplorerFiles =
-  | { kind: 'editable'; inputs: readonly { path: string; bytes: Uint8Array }[]; output: RunOutput | null }
+  | { kind: 'editable'; inputs: readonly ExecutionFile[]; written: readonly WrittenFile[] }
   | {
       kind: 'materials';
       problems: readonly ClassProblemFiles[];
@@ -102,8 +103,14 @@ export function explorerTree(
       }
     );
 
-  /** 生成物を、パスのとおりのフォルダにする (取り出せたファイルが無ければ空) */
-  const outputNodes = ({ files: outputs, ownerTabId = '', ownerTabName }: RunOutput): FileTreeNode[] => {
+  /**
+   * 生成物を、パスのとおりのフォルダにする (取り出せたファイルが無ければ空)。`group` は、同じパスが並びうるときに分ける
+   * 印 (授業・課題ではタブの ID。1 つのタブの分だけなので、いちばん上に、どのタブの実行かを添える)。`removable` なら
+   * 「外す」も置く。書かれた順ではなく、浅いものから名前の順に並べる (上書きのたびに行が動かないように)
+   */
+  const outputNodes = (written: readonly WrittenFile[], group: string, removable: boolean): FileTreeNode[] => {
+    const ownerTabName = written[0]?.ownerTabName ?? null;
+    const topOwner = group !== '' && ownerTabName !== null ? visibleFileName(ownerTabName) : null;
     const root: FileTreeNode[] = [];
     const folders = new Map<string, FileTreeNode[]>([['', root]]);
     const childrenOf = (directory: string): FileTreeNode[] => {
@@ -112,29 +119,33 @@ export function explorerTree(
       const children: FileTreeNode[] = [];
       folders.set(directory, children);
       const { parent, name } = splitPath(directory);
-      // どのタブの実行で作られたかは、いちばん上のフォルダに添える
-      const owner = parent === '' && ownerTabName !== null ? visibleFileName(ownerTabName) : undefined;
       childrenOf(parent).push(
-        folder(['output', ownerTabId, directory], {
+        folder(['output', group, directory], {
           label: visibleFileName(name),
-          ...(owner === undefined ? {} : { description: owner, title: t('runFiles.outputsOwner', { name: owner }) }),
-          dataset: { explorerItem: 'folder', folder: 'output', path: directory, ownerTabId },
+          title: visibleFileName(directory),
+          ...(parent === '' && topOwner !== null ? { description: topOwner } : {}),
+          dataset: { explorerItem: 'folder', folder: 'output', path: directory, ownerTabId: group },
           children,
         })
       );
       return children;
     };
-    for (const { path, bytes } of outputs) {
+    for (const { path, bytes, ownerTabId = '', ownerTabName: writer } of [...written].sort(byDepthAndPath)) {
       const { parent, name } = splitPath(path);
+      const owner = writer === null ? '' : t('runFiles.outputsOwner', { name: visibleFileName(writer) });
       childrenOf(parent).push(
         node(
-          [ownerTabId, path],
+          [group, path],
           { kind: 'output', path, bytes },
           {
             ...fileLabel(name, path, bytes.length),
+            ...(parent === '' && topOwner !== null
+              ? { description: `${formatBytes(bytes.length)} ・ ${topOwner}` }
+              : {}),
+            title: [visibleFileName(path), owner].filter(Boolean).join('\n'),
             icon: { className: 'fas fa-file-export' },
             dataset: { explorerItem: 'output', path, size: String(bytes.length), ownerTabId },
-            actions: [action('download', path)],
+            actions: [action('download', path), ...(removable ? [action('remove', path)] : [])],
           }
         )
       );
@@ -163,7 +174,7 @@ export function explorerTree(
         actions: [action('add')],
         children: inputs,
       }),
-      ...(files.output ? outputNodes(files.output) : []),
+      ...outputNodes(files.written, '', true),
     ];
     return { nodes, items };
   }
@@ -192,7 +203,13 @@ export function explorerTree(
           ),
           ...own.flatMap(({ tabId }) => {
             const output = outputOf(tabId);
-            return output ? outputNodes(output) : [];
+            if (!output) return [];
+            const { files: outputs, ownerTabId, ownerTabName } = output;
+            return outputNodes(
+              outputs.map((file) => ({ ...file, ownerTabId, ownerTabName })),
+              tabId,
+              false
+            );
           }),
         ],
       });
@@ -209,6 +226,10 @@ export function explorerTree(
 function splitPath(path: string): { parent: string; name: string } {
   const at = path.lastIndexOf('/');
   return { parent: path.slice(0, Math.max(at, 0)), name: path.slice(at + 1) };
+}
+
+function byDepthAndPath({ path: a }: { path: string }, { path: b }: { path: string }): number {
+  return a.split('/').length - b.split('/').length || (a < b ? -1 : 1);
 }
 
 const fileLabel = (name: string, path: string, size: number) => ({

@@ -35,7 +35,7 @@ test('verify Web に .tcclass を渡すと、同じ提出物の全 proof に ver
   expect(await web.classMaterials()).toEqual(expected['sum_proof.json']);
   expect(await web.classMaterials()).toMatchObject({
     code: 'match',
-    outputs: { status: 'included', source: 'other', files: ['result.txt'] },
+    outputs: { status: 'included', source: 'other', files: ['output/result.txt'] },
   });
   // もう一方の proof には、渡し直さずに結果が付いている
   await web.readVerdict('sort_proof.json');
@@ -43,7 +43,7 @@ test('verify Web に .tcclass を渡すと、同じ提出物の全 proof に ver
   expect(await web.classMaterials()).toMatchObject({
     code: 'mismatch',
     changed: ['input.txt'],
-    outputs: { status: 'omitted', source: 'same', files: ['large.bin'] },
+    outputs: { status: 'omitted', source: 'same', files: ['output/large.bin'] },
   });
   expect(await web.readVerdicts(names)).toEqual(before);
 
