@@ -18,7 +18,8 @@ barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C+
 1. **`CodeExecutionController` は i18n を読まない**: 文言は `translate(key, params)` をコンストラクタで必須で受ける。editor は `` k => t(`notifications.${k}`) `` を渡す。通知の文言と記録される description は、この関数の返り値だけで決まる
 2. **C / C++ の実行系は最初の実行まで読み込まない (#617)**: `CodeExecutionController` は `./c/lazy` の入口だけを静的に import する。`CExecutor` / `CppExecutor` / `@wasmer/sdk` を静的に import する経路を足さない
 3. **`CLANG_ASSETS_ORIGIN`・`CROSS_ORIGIN_ISOLATION_HEADERS`・`PYODIDE_VERSION`・Pyodide の追加ライブラリと PyPI の配信元・runner のページの CSP は `origins.ts` が正本**: アプリの CSP と `_headers` の規則 (editor と author の `config/deliveryHeaders.ts`。runner のページと Wasmer の worker の規則は `deliveryHeaders.ts` の `codeRuntimeHeaderRules`) はここから読む。実行系の取得元を変えるときは両方を同じ変更で見る。`origins.ts`・`deliveryPaths.ts`・`deliveryHeaders.ts` は code-runtime の中を相対の import で読まない (アプリの `vite.config.ts` がパッケージ名で読み、Node がそのまま読む。`deliveryHeaders.ts` は自分のパッケージ名で読み、`_headers` の書式は root の `scripts/pages-headers.mjs` を相対パスで読む)
-4. **アプリの `vite.config.ts` は `vite.ts` を相対パスで読む** (`../code-runtime/vite.ts`): パッケージ名で読むと設定の読み込みで外部の依存として扱われ、TypeScript のまま Node に渡って失敗しうる
+4. **npm の依存として見えない実行系 (clang の bundle・Pyodide の中身) のライセンス文は `licenses/` に原文で置き、`src/runtimeLicenses.ts` が版と結ぶ (#1415)**: `CLANG_VERSION` か `PYODIDE_VERSION` を変えるとテストが落ちるので、上流の文を取り直してから版を合わせる
+5. **アプリの `vite.config.ts` は `vite.ts` を相対パスで読む** (`../code-runtime/vite.ts`): パッケージ名で読むと設定の読み込みで外部の依存として扱われ、TypeScript のまま Node に渡って失敗しうる
 
 ## よくある罠
 

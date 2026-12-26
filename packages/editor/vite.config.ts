@@ -19,8 +19,8 @@ import { sebProbeCoepOverride } from './src/dev/sebProbeCore.js';
 // 実行系 (Wasmer の worker・wisp の stub・wasm・glue のチャンク) の設定は code-runtime が持つ。
 // パッケージ名ではなく相対パスで読む (設定ファイルの読み込みで外部の依存として扱われ、TypeScript のまま Node に渡るのを避ける)
 import { codeRuntimeViteConfig } from '../code-runtime/vite.ts';
-// アイコンの CSS のライセンスのコメントを残す補助 (app-ui)。code-runtime と同じ理由で相対パスで読む
-import { fontAwesomeLicense } from '../app-ui/vite.ts';
+// アイコンの CSS のライセンスのコメントを残す補助と、外部のソフトウェアのライセンスの一覧を出す補助 (app-ui)。code-runtime と同じ理由で相対パスで読む
+import { fontAwesomeLicense, thirdPartyLicenses } from '../app-ui/vite.ts';
 
 // ビルド情報を取得。版はビルドに渡したタグ名 (TYPEDCODE_VERSION) から決め、リポジトリのファイルからは読まない。
 // 渡されなければ dev+<コミット>、形に合わない値ならビルドを止める (#842 / ADR-0055)
@@ -43,6 +43,7 @@ function getBuildInfo() {
 
 const buildInfo = getBuildInfo();
 const codeRuntime = codeRuntimeViteConfig({ assetsDir: 'assets' });
+const licenses = thirdPartyLicenses(codeRuntime.licenses);
 
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で、
 // その場合は既定 (5173/5174/5175) にフォールバックする。verifyPort / authorPort は /verify と /author の
@@ -170,6 +171,7 @@ export default defineConfig({
     legacyRedirectsFile(),
     deliveryHeadersFile(),
     fontAwesomeLicense(),
+    ...licenses.plugins,
     // vite-plugin-top-level-await は使わない (#255)。このプラグインは
     // チャンクの全エクスポートを先頭の let へ巻き上げて本体を async IIFE で包むため、
     // 関数宣言の巻き上げに依存している monaco (vs/platform/instantiation) が壊れ、
@@ -197,6 +199,7 @@ export default defineConfig({
   resolve: codeRuntime.resolve,
   worker: {
     ...codeRuntime.worker,
+    plugins: () => [...codeRuntime.worker.plugins(), ...licenses.workerPlugins],
     // Worker のバンドルには build.rolldownOptions が掛からない
     rolldownOptions: { ...codeRuntime.worker.rolldownOptions, treeshake: PRODUCTION_TREESHAKE },
   },

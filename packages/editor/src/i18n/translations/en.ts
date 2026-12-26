@@ -558,6 +558,7 @@ export const en: TranslationKeys = {
     lastUpdate: 'Last Update',
     buildDate: 'Build Date',
     viewOnGithub: 'View on GitHub',
+    licenses: 'Open-source licenses',
   },
 
   duplicateInstance: {

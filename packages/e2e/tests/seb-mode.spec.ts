@@ -138,7 +138,7 @@ test.describe('SEB の中で開いた SEB 指定の試験', () => {
     await expect(page.locator('#language-toggle-btn')).toBeVisible();
     await expect(page.locator('#settings-dropdown a[href]:visible')).toHaveCount(0);
 
-    // About: 作者と GitHub へのリンクが無い
+    // About: 作者・GitHub・ライセンスの一覧 (#1415) へのリンクが無い
     await page.locator('#about-btn').click();
     const about = page.locator('.modal-about');
     await expect(about).toBeVisible();

@@ -1,7 +1,7 @@
 /**
  * About (バージョン情報) ダイアログの骨組み (#1339)。editor と検証 Web が使う。
  *
- * ロゴ・アプリの名前・版・作者・項目の表・GitHub へのリンクを並べ、閉じる経路 (閉じるボタン・外側のクリック・Escape) を
+ * ロゴ・アプリの名前・版・作者・項目の表・GitHub とライセンスの一覧へのリンクを並べ、閉じる経路 (閉じるボタン・外側のクリック・Escape) を
  * 1 つの冪等な close に集める。role・名前・フォーカスは `attachDialogA11y` が担う。
  * 文言・項目の中身・リンク先は呼び出し側が渡す (翻訳もビルド情報もここでは読まない)。見た目は各アプリの `.modal-about` の CSS。
  */
@@ -22,6 +22,8 @@ export interface AboutDialogContent {
   author: { name: string; url: string };
   rows: readonly AboutRow[];
   repository: { label: string; url: string };
+  /** 外部のソフトウェアのライセンスの一覧 (配信物の静的なテキスト。#1415) */
+  licenses: { label: string; url: string };
   /** 閉じるボタンの名前 */
   closeLabel: string;
 }
@@ -32,7 +34,7 @@ export interface AboutDialogBehavior {
    * どちらも各アプリの `.modal-overlay` の CSS がフェードに使う
    */
   openClassName?: string;
-  /** 別のページへ移るだけの項目 (作者と GitHub) に `data-page-exit` を付ける (editor。SEB の中では CSS が隠す。#1054) */
+  /** 別のページへ移るだけの項目 (作者・GitHub・ライセンスの一覧) に `data-page-exit` を付ける (editor。SEB の中では CSS が隠す。#1054) */
   markPageExits?: boolean;
   /** 閉じた後に戻すフォーカス先 (`attachDialogA11y` の同名の引数) */
   returnFocusTo?: HTMLElement | null;
@@ -118,8 +120,10 @@ export function openAboutDialog(content: AboutDialogContent, behavior: AboutDial
     )
   );
   const repository = externalLink(content.repository.url, icon('fab fa-github'), ` ${content.repository.label}`);
-  repository.className = 'about-github-link';
-  const links = element('div', 'about-links', repository);
+  repository.className = 'about-link';
+  const licenses = externalLink(content.licenses.url, icon('fas fa-scale-balanced'), ` ${content.licenses.label}`);
+  licenses.className = 'about-link';
+  const links = element('div', 'about-links', repository, licenses);
   if (markPageExits) for (const el of [author, links]) el.dataset.pageExit = '';
 
   const dialog = element(

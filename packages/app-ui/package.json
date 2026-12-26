@@ -15,6 +15,7 @@
     "./about-dialog": "./src/aboutDialog.ts",
     "./tab-drag-reorder": "./src/tabDragReorder.ts",
     "./file-tree": "./src/fileTree.ts",
+    "./third-party-licenses-path": "./src/thirdPartyLicensesPath.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {
