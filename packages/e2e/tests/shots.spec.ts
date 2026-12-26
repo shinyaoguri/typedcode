@@ -133,6 +133,11 @@ const SHOTS = [
       '検証 Web: 分析カードで、一部の分析器だけが結果を返せなかったときの表示 (分析器を失敗させたレポートを差し込んで描画)',
   },
   {
+    file: '57-verify-analysis-not-evaluated.png',
+    caption:
+      '検証 Web: 検査していない証明 (対応していない版) の「プロセス分析」カード (手掛かりなしとは言わない。#1320)',
+  },
+  {
     file: '13-verify-anchoring.png',
     caption:
       '検証 Web: 時刻アンカーカードを開き、詳細を広げた状態 (post-hoc の判定に使う時刻の要約行と、時間スパン分析の欄)',
@@ -311,7 +316,7 @@ const SHOTS = [
   {
     file: '44-run-files-dialog.png',
     caption:
-      'エディタ (自由利用): 実行で使うファイルのダイアログ。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード (#705)',
+      'エディタ (自由利用): 実行で使うファイル。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード。エクスプローラーに出す (#705 / #1395)',
   },
   {
     file: '45-exam-file-step.png',
@@ -371,9 +376,13 @@ const SHOTS = [
     caption: 'エディタ (自由利用): 左のバーのボタンで開いたエクスプローラー。開いているソースが並ぶ (#1394)',
   },
   {
-    file: '56-verify-analysis-not-evaluated.png',
+    file: '56-author-exam-input.png',
     caption:
-      '検証 Web: 検査していない証明 (対応していない版) の「プロセス分析」カード (手掛かりなしとは言わない。#1320)',
+      '出題 (/author): 書き出しのパネルの「入力の条件」。貼り付けを禁止し、補完だけを切ったところ (exam-package@2 の形式のときだけ出る。#1321)',
+  },
+  {
+    file: '56-author-exam-input-en.png',
+    caption: '出題 (/author): 56 と同じ「入力の条件」を英語の画面で (#1321)',
   },
 ] as const;
 
@@ -512,6 +521,29 @@ async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: Shot
   await editorGroup(page).locator('[data-action="view-preview"]').click();
   await expect(editorGroup(page).locator('[data-exam-preview]')).toHaveAttribute('data-preview-state', 'ok');
   await page.screenshot({ path: out(previewFile), animations: 'disabled', mask });
+}
+
+/** /author の書き出しのパネルの「入力の条件」を撮る (#1321)。base (選択肢の無い版) では、パネルだけが写る */
+async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
+  await openAuthorFolder(page, 'shots-material-1321', {
+    ...TWO_PROBLEMS,
+    '中間試験.exam.yaml':
+      'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
+  });
+  await page.locator('#author-settings-toggle').click();
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
+  if (await page.locator('#author-export-input').isVisible()) {
+    await page.locator('input[name="author-external-text"][value="deny"]').check();
+    await page.locator('input[name="author-assist"][value="specified"]').check();
+    await page.locator('[data-assist="completion"]').uncheck();
+    await page.locator('#author-variant').fill('A');
+  }
+  await page.mouse.move(5, 5);
+  await page
+    .locator('#author-settings-panel')
+    .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
 }
 
 /**
@@ -778,8 +810,8 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.screenshot({ path: out('47-program-sources-dialog.png'), animations: 'disabled', mask });
   });
 
-  // 44 (#705): 入力ファイルと生成物のダイアログ。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
-  test('実行で使うファイルのダイアログを撮る @shots', async ({ page }) => {
+  // 44 (#705 / #1395): エクスプローラーの入力ファイルと生成物。生成物は C を実行しないとできないので、ここだけ clang を外部から取る
+  test('エクスプローラーの入力ファイルと生成物を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
     await app.openCasualFresh();
     await showTerminal(page);
@@ -878,6 +910,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExam(page, '28-author-exam-form.png', '29-author-student-preview.png');
   });
 
+  // 56 (#1321): /author の書き出しのパネルの「入力の条件」
+  test('/author の入力の条件の選択を撮る @shots', async ({ page }) => {
+    await shootAuthorExamInput(page, '56-author-exam-input.png');
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -922,6 +959,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の試験定義のフォームと学生プレビューを英語で撮る @shots', async ({ page }) => {
       await shootAuthorExam(page, '28-author-exam-form-en.png', '29-author-student-preview-en.png');
+    });
+
+    test('/author の入力の条件の選択を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorExamInput(page, '56-author-exam-input-en.png');
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {
@@ -1092,7 +1133,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await card.screenshot({ path: out('12-verify-analysis-partial.png'), animations: 'disabled' });
   });
 
-  // 56 (#1320): 対応していない版の証明は検査しないので、分析のカードもほかのカードと同じ「未評価」にする。
+  // 57 (#1320): 対応していない版の証明は検査しないので、分析のカードもほかのカードと同じ「未評価」にする。
   test('検証 Web の検査していない証明の分析カードを撮る @shots', async ({ page }) => {
     const valid = new URL('../../verify-cli/src/__tests__/fixtures/proofs/valid.json', import.meta.url);
     const proof = { ...JSON.parse(readFileSync(valid, 'utf8')), version: '9.9.9' };
@@ -1106,7 +1147,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await card.waitFor({ state: 'visible' });
     await card.locator('.result-card-header').click();
     await expect(card).toHaveClass(/expanded/);
-    await card.screenshot({ path: out('56-verify-analysis-not-evaluated.png'), animations: 'disabled' });
+    await card.screenshot({ path: out('57-verify-analysis-not-evaluated.png'), animations: 'disabled' });
   });
 
   // 13 (#320): 時刻アンカーカード。署名チェックポイント付きの proof が要るので、エディタで打って export した ZIP を

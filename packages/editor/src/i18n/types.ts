@@ -809,17 +809,11 @@ export interface TranslationKeys {
 
   // 入力ファイルと生成物 (#705)。ターミナルの見出しのボタンとダイアログ。ファイルはメモリにだけ持ち、proof に記録しない
   runFiles: {
-    /** ボタンの文字 */
-    button: string;
-    /** ボタンの title ({inputs} / {outputs} は数) */
-    buttonTitle: string;
-    dialogTitle: string;
     /** アクティブなタブの言語では使われないことの案内 */
     unsupported: string;
     inputsHeading: string;
     /** 読み方・元のファイルは変わらないこと・上限 ({maxInputs} / {maxFile} / {maxTotal}) */
     inputsDescription: string;
-    inputsEmpty: string;
     add: string;
     /** 一覧から外すボタンの名前 ({name}) */
     remove: string;
@@ -830,7 +824,8 @@ export interface TranslationKeys {
     outputsDescription: string;
     /** どのタブの実行か ({name}) */
     outputsOwner: string;
-    outputsEmpty: string;
+    /** 使い方と上限の開閉の見出し */
+    help: string;
     /** ダウンロードのボタンの名前 ({name}) */
     download: string;
     /** 回収できなかったときの見出し (下に理由の一覧) */
@@ -849,7 +844,8 @@ export interface TranslationKeys {
       inputsHeading: string;
       /** 読み方・実行のたびに配布時の中身を渡すこと */
       inputsDescription: string;
-      inputsEmpty: string;
+      /** 教材の行の title ({name}) */
+      readOnly: string;
       /** 教材を読めなかったときの見出し (下に理由の一覧) */
       notRead: string;
       /** 教材と生成物がどこに置かれ、いつ消え、何に入らないか */

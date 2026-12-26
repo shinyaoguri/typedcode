@@ -163,6 +163,16 @@ export class IntegratedChart {
         datasets: this.buildDatasets(),
       },
       options: this.buildChartOptions(),
+      plugins: [
+        {
+          id: 'screenshotHoverEnd',
+          // Chart.js は、プロット領域の外 (軸・凡例・canvas の外へ出たとき) のイベントでは onHover を呼ばない。点の上から
+          // 1 度の移動でそこへ出ると、ホバーの終わりがどこからも伝わらない (#1401)
+          afterEvent: (_chart, { inChartArea }) => {
+            if (!inChartArea) this.options.onScreenshotHover?.(null, 0, 0);
+          },
+        },
+      ],
     };
 
     this.chart = new Chart(this.options.canvas, config);

@@ -143,4 +143,42 @@ describe('FileTree', () => {
     tree.render([...TREE]);
     expect(labels()).toEqual(['a.c', 'output', 'z.c']);
   });
+
+  describe('with action buttons and descriptions', () => {
+    const remove = { id: 'remove', label: 'Remove', icon: 'fas fa-times' };
+    const input = (id: string) => file(id, { description: '3 B', actions: [remove] });
+    const onAction = vi.fn<(id: string, action: string) => void>();
+    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-action="remove"]')];
+
+    beforeEach(() => {
+      onAction.mockReset();
+      document.body.innerHTML = '<div id="tree"></div>';
+      tree = new FileTree({ container: document.getElementById('tree')!, label: 'Files', onSelect, onAction });
+      tree.render([input('a'), input('b'), input('c')]);
+    });
+
+    it('names the row by its label and description, and reports the button without choosing the row', () => {
+      expect(rows().map((el) => el.getAttribute('aria-label'))).toEqual(['a 3 B', 'b 3 B', 'c 3 B']);
+      buttons()[1]!.click();
+      expect([onAction.mock.calls, onSelect.mock.calls]).toEqual([[['b', 'remove']], []]);
+    });
+
+    it('lets Tab reach only the buttons of the current row, and leaves their keys to them', () => {
+      rows()[1]!.focus();
+      expect(buttons().map(({ tabIndex }) => tabIndex)).toEqual([-1, 0, -1]);
+      buttons()[1]!.focus();
+      expect(press('Enter').defaultPrevented).toBe(false);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('keeps the focus on the same kind of button after its row is gone, and on the row when there is none', () => {
+      buttons()[1]!.focus();
+      tree.render([input('a'), input('c')]);
+      expect(document.activeElement).toBe(buttons()[1]);
+      tree.render([input('a')]);
+      expect(document.activeElement).toBe(buttons()[0]);
+      tree.render([file('z')]);
+      expect(document.activeElement).toBe(rows()[0]);
+    });
+  });
 });

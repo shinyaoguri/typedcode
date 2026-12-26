@@ -101,7 +101,6 @@ test('the sources button is offered only in casual, and stays hidden in the clas
     }
 
     await showTerminal(page);
-    await expect(page.locator('#run-files-btn'), mode).toBeVisible({ visible: mode === 'casual' });
     await expect(page.locator(BUTTON), mode).toBeVisible({ visible: mode === 'casual' });
     if (mode !== 'casual') await expect(page.locator(BUTTON), mode).toHaveAttribute('hidden', '');
     await context.close();

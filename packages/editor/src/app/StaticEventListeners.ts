@@ -74,6 +74,12 @@ export function setupStaticEventListeners(ctx: AppContext): void {
       const event = e as DragEvent;
       const items = event.dataTransfer?.items;
 
+      // エクスプローラーの上では、教材ファイルの取り込みにならない (自由利用では入力ファイルになる。#1395)
+      if (event.target instanceof Element && event.target.closest('#explorer')) {
+        hideDropOverlay();
+        return;
+      }
+
       // ファイルがドラッグされている場合のみ
       if (items && items.length > 0) {
         for (const item of Array.from(items)) {

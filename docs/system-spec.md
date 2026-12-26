@@ -654,7 +654,7 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 | 仕様 | `kind` | `specVersion` | 対象 |
 |---|---|---|---|
 | `typing-proof@2` | `typing-proof` | 2 | proof (root・イベントチェーン・最終 hash) |
-| `exam-package@2` | `exam-package` | 2 | 問題パッケージ。署名の対象に `seb` を足す |
+| `exam-package@2` | `exam-package` | 2 | 問題パッケージ。署名の対象に `seb` と `input` を足す |
 | `session-token@2` | `session-token` | 2 | セッション開始トークン |
 | `signed-checkpoint@2` | `signed-checkpoint` | 2 | 署名チェックポイント |
 | `seb-attestation@1` | `seb-attestation` | 1 | SEB の中で受験したことの署名付きの記録 (発行は #1052) |
@@ -790,15 +790,18 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 #### 問題パッケージ (exam-package@2)
 
-`exam-package@1` (§4.11) に、SEB の指定 `seb` を足したもの (ADR-0069 決定 7)。**まだ凍結していない**: 入力条件 (#1017) を同じ版に入れるかが 2027-01-31 まで決まらないので、固定ベクタを置かない。凍結するまで core の形は変わりうるので (残りは #1321)、新しいタブの既定を `typing-proof@2` に切り替えた (#1386) 後も、本番の editor は開かない。
+`exam-package@1` (§4.11) に、SEB の指定 `seb` と入力条件 `input` を足したもの (ADR-0069 決定 7、[ADR-1017](adr/1017-signed-exam-input-conditions.md))。**まだ凍結していない**: 固定ベクタを置いて凍結するのは #1138。凍結するまで core の形は変わりうるので、新しいタブの既定を `typing-proof@2` に切り替えた (#1386) 後も、本番の editor は開かない。
 
-- 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, keyId, algorithm}`。キー集合は完全一致で、`seb` 以外の項目の形は `@1` と同じ
+- 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, input, keyId, algorithm}`。キー集合は完全一致で、`seb` と `input` 以外の項目の形は `@1` と同じ
 - `seb` は null (SEB を求めない) か `{configKeys: string[]}`。キー集合は完全一致。`configKeys` は受験に使ってよい SEB の設定の Config Key の一覧で、1〜8 個、どれも 64 桁の小文字 hex。空の一覧と、同じ値の重複は拒否する
-- `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、署名の検証が落ちる
+- `input` は null (何も指定しない) か `{externalText, assist}` (#1321)。どの階層もキー集合は完全一致で、両方が null の組は拒否する (「何も指定しない」の書き方を `input: null` の 1 つにするため)
+  - `externalText`: null (指定なし)・`"allow"`・`"deny"`。外部からの貼り付けとドロップの可否
+  - `assist`: null (指定なし) か `{completion, brackets, indent}` (3 つとも boolean)。`true` は今と同じ、`false` は切る。今より強い補助を表す値は無い
+- `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、`input` のどの値を書き換えても、署名の検証が落ちる
 - ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
-- **`seb` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、`seb` を使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
+- **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出す。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は dev の上書きが `typing-proof@2` のときだけ開く (新しいタブの既定からは決めない。#1386)。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出し、`input` と `variant` は書き出しのパネルで選んだとおりに入れる (#1321。既定は `input: null`・`variant: null`)。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は dev の上書きが `typing-proof@2` のときだけ開く (新しいタブの既定からは決めない。#1386)。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
@@ -845,7 +848,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
 - **授業・課題の教材 (ADR-0715。#1257 で実装)**: `tcclass/2` の教材 (§4.8.1) の中身は、セッション DB とは別の IndexedDB `typedcode-class-materials<接尾辞>` に、SHA-256 を主キーにして置く。問題と教材の対応 (`path`・大きさ・SHA-256) は、問題キャッシュのうち問題 ID で引くキー `typedcode-class-problem-materials<接尾辞>` (localStorage) に持つ。問題文のキャッシュ (`typedcode-class-problems…`) はタブのファイル名で引くが、教材はタブを改名しても同じ問題のものを渡すので、タブは ID で問題に結び付け、同じキーに持つ。教材の保存に失敗したら、作業スペースへ移らずにいまのページに残る (同じ作業スペースでの改訂版は、問題を開かない)。作業スペースへ移るときは、中身を先に移動先の IndexedDB へ書き、sessionStorage には対応だけを渡す (5 MiB の教材は Base64 で約 6.7 MiB になり、sessionStorage に入らない)。再読み込みで残り、設定メニューのリセットで消える。救出ファイルには入れない
   - 実行には、そのタブの問題の教材の写しを毎回渡す (C / C++ だけ。教材の無い問題と、ほかの言語には、入力も `output/` も渡さない)。プログラムが書き換えても、次の実行は配布時の中身を読む。中身を読めない・SHA-256 が合わないときは実行せず、理由と配布物の読み込み直しを知らせる (run を始めないので、実行のイベントも残らない)
-  - 「ファイル」(`#run-files-btn`) には、アクティブなタブの問題の教材 (読み取り専用。ダウンロードは SHA-256 を確かめてから) と生成物を出す。教材も生成物も無いタブでは、ボタンを出さない
+  - エクスプローラー (`#explorer`) には、開いているタブの問題ごとに、教材 (読み取り専用。ダウンロードは SHA-256 を確かめてから) と生成物を出す。教材がどの問題にも無ければ、ソースだけを並べる
   - 改訂版を読み込むと、読み込んだ問題の教材を差し替える。前の版の中身は、リセットまで DB に残る
   - 生成物は、タブごとに最後に終わった実行のものだけをメモリに持つ。次の実行の開始・再読み込み・タブを閉じる・その問題の教材の差し替えで消える
 

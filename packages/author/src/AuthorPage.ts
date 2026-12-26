@@ -35,8 +35,9 @@ import { escapeHtml, type ClassPolicyPreset } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
 import { formatProctorTokenForDisplay, generateProctorToken, type ExamResultSummary } from './examPackageAuthoring.js';
 import { generateAuthorityKey } from './authorityKey.js';
-import { createDistribution, type ExamSecrets } from './distribution.js';
-import { CAN_EMBED_PUBLIC_KEY, resolvePackageFormat } from './config/packageSpec.js';
+import { createDistribution, type ExamConditions, type ExamSecrets } from './distribution.js';
+import { CAN_EMBED_PUBLIC_KEY, CAN_SET_INPUT_CONDITIONS, resolvePackageFormat } from './config/packageSpec.js';
+import { inputConditionNotes, parseVariant, toPackageInput, type InputConditionChoice } from './inputConditions.js';
 import { buildProctorMemo } from './proctorMemo.js';
 import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace } from './workspace/authorWorkspace.js';
 import {
@@ -92,6 +93,7 @@ type BuildErrorReason =
   | 'no-languages'
   | 'no-key'
   | 'no-policy'
+  | 'invalid-variant'
   | 'failed';
 
 /** Blob をファイル名つきでダウンロードさせる。 */
@@ -692,6 +694,7 @@ export class AuthorPage {
       this.el('author-build-error').hidden = true;
       this.renderExportPanel();
     });
+    this.el('author-export-input').addEventListener('change', () => this.renderInputNotes());
     this.el('author-export-create').addEventListener('click', () => void this.handleNewExam());
     this.el('author-settings-close').addEventListener('click', () => {
       this.el('author-settings-panel').hidden = true;
@@ -1016,6 +1019,9 @@ export class AuthorPage {
     const kind = ok?.kind ?? null;
     this.el('author-export-secrets').hidden = kind !== 'exam';
     this.el('author-export-class-hint').hidden = kind !== 'class';
+    // 入力の条件 (#1321) を持てる形式の試験だけに出す
+    this.el('author-export-input').hidden = !(kind === 'exam' && CAN_SET_INPUT_CONDITIONS[format]);
+    this.renderInputNotes();
     this.el('author-export-class-policy').hidden = kind !== 'class';
     if (!this.building) {
       button.disabled = ok === null;
@@ -1075,7 +1081,17 @@ export class AuthorPage {
         }
       }
       let secrets: ExamSecrets | undefined;
+      let conditions: ExamConditions | undefined;
+      const format = resolvePackageFormat();
       if (result.exam.kind === 'exam') {
+        if (CAN_SET_INPUT_CONDITIONS[format]) {
+          const variant = parseVariant(this.input('author-variant').value);
+          if (!variant.ok) {
+            this.showBuildError('invalid-variant', t('author.export.errorInvalidVariant'));
+            return;
+          }
+          conditions = { input: toPackageInput(this.selectedInputConditions()), variant: variant.variant };
+        }
         const keyId = this.input('author-keyid').value.trim();
         const jwk = this.textarea('author-jwk').value.trim();
         if (!keyId || !jwk) {
@@ -1092,9 +1108,10 @@ export class AuthorPage {
       const distribution = await createDistribution(result.exam, result.problems, {
         secrets,
         ...(classPolicy ? { classPolicy } : {}),
+        ...(conditions ? { conditions } : {}),
         materials: result.materials,
         now: new Date(),
-        format: resolvePackageFormat(),
+        format,
       });
       downloadBlob(distribution.filename, distribution.content, 'application/json');
       if (distribution.kind === 'exam') this.showResult(distribution.created, distribution.filename);
@@ -1111,6 +1128,32 @@ export class AuthorPage {
     const checked = this.root.querySelector<HTMLInputElement>('input[name="author-class-policy"]:checked');
     const value = checked?.value;
     return value === 'classroom' || value === 'take-home' ? value : null;
+  }
+
+  /** 書き出しのパネルで選んだ入力の条件 (#1321) */
+  private selectedInputConditions(): InputConditionChoice {
+    const checked = (name: string) =>
+      this.root.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? 'unspecified';
+    const externalText = checked('author-external-text');
+    const on = (key: string) =>
+      this.root.querySelector<HTMLInputElement>(`input[data-assist="${key}"]`)?.checked ?? true;
+    return {
+      externalText: externalText === 'allow' || externalText === 'deny' ? externalText : 'unspecified',
+      assist:
+        checked('author-assist') === 'specified'
+          ? { completion: on('completion'), brackets: on('brackets'), indent: on('indent') }
+          : 'unspecified',
+    };
+  }
+
+  /** 選んだ入力の条件に応じて、補助の項目と案内を出し分ける */
+  private renderInputNotes(): void {
+    const choice = this.selectedInputConditions();
+    const notes = inputConditionNotes(toPackageInput(choice));
+    this.el('author-assist-items').hidden = choice.assist === 'unspecified';
+    const note = (name: string) => this.root.querySelector<HTMLElement>(`[data-note="${name}"]`)!;
+    note('accommodation').hidden = !notes.accommodation;
+    note('seb-separate').hidden = !notes.sebSeparate;
   }
 
   /** 書き出しの誤りを書き出しのパネルに出す (パネルが閉じていれば開く)。欠損は一覧 (`[data-issues]`) にする */
@@ -1242,7 +1285,7 @@ export class AuthorPage {
                 <dt>${escapeHtml(t('author.export.problems'))}</dt><dd data-summary="problems"></dd>
               </dl>
               <p class="author-hint" id="author-export-class-hint" hidden>${escapeHtml(t('author.export.classHint'))}</p>
-              <fieldset class="author-class-policy" id="author-export-class-policy" hidden>
+              <fieldset class="author-fieldset" id="author-export-class-policy" hidden>
                 <legend>${escapeHtml(t('author.export.policy'))}</legend>
                 <label class="author-check">
                   <input type="radio" name="author-class-policy" value="classroom">
@@ -1255,6 +1298,61 @@ export class AuthorPage {
                 </label>
                 <p class="author-hint">${escapeHtml(t('author.export.policyTakeHomeHint'))}</p>
               </fieldset>
+
+              <div id="author-export-input" role="group" aria-labelledby="author-input-heading" hidden>
+                <div class="author-settings-divider"></div>
+                <div class="author-group-heading" id="author-input-heading">${escapeHtml(t('author.export.inputHeading'))}</div>
+                <fieldset class="author-fieldset">
+                  <legend>${escapeHtml(t('author.export.externalText'))}</legend>
+                  <label class="author-check">
+                    <input type="radio" name="author-external-text" value="unspecified" checked>
+                    <span>${escapeHtml(t('author.export.externalTextUnspecified'))}</span>
+                  </label>
+                  <label class="author-check">
+                    <input type="radio" name="author-external-text" value="allow">
+                    <span>${escapeHtml(t('author.export.externalTextAllow'))}</span>
+                  </label>
+                  <label class="author-check">
+                    <input type="radio" name="author-external-text" value="deny">
+                    <span>${escapeHtml(t('author.export.externalTextDeny'))}</span>
+                  </label>
+                </fieldset>
+                <fieldset class="author-fieldset">
+                  <legend>${escapeHtml(t('author.export.assist'))}</legend>
+                  <label class="author-check">
+                    <input type="radio" name="author-assist" value="unspecified" checked>
+                    <span>${escapeHtml(t('author.export.assistUnspecified'))}</span>
+                  </label>
+                  <label class="author-check">
+                    <input type="radio" name="author-assist" value="specified">
+                    <span>${escapeHtml(t('author.export.assistSpecified'))}</span>
+                  </label>
+                  <div class="author-assist-items" id="author-assist-items" hidden>
+                    <p class="author-hint">${escapeHtml(t('author.export.assistHint'))}</p>
+                    <label class="author-check">
+                      <input type="checkbox" data-assist="completion" checked>
+                      <span>${escapeHtml(t('author.export.assistCompletion'))}</span>
+                    </label>
+                    <label class="author-check">
+                      <input type="checkbox" data-assist="brackets" checked>
+                      <span>${escapeHtml(t('author.export.assistBrackets'))}</span>
+                    </label>
+                    <label class="author-check">
+                      <input type="checkbox" data-assist="indent" checked>
+                      <span>${escapeHtml(t('author.export.assistIndent'))}</span>
+                    </label>
+                  </div>
+                </fieldset>
+                <div aria-live="polite">
+                  <p class="author-hint" data-note="seb-separate">${escapeHtml(t('author.export.noteSebSeparate'))}</p>
+                  <p class="author-note author-note-warn" data-note="accommodation" hidden>${escapeHtml(t('author.export.noteAccommodation'))}</p>
+                </div>
+                <div class="author-field">
+                  <label for="author-variant">${escapeHtml(t('author.export.variant'))}</label>
+                  <input type="text" id="author-variant" class="author-input" autocomplete="off" spellcheck="false" aria-describedby="author-variant-hint">
+                  <p class="author-hint" id="author-variant-hint">${escapeHtml(t('author.export.variantHint'))}</p>
+                </div>
+              </div>
 
               <div id="author-export-secrets" hidden>
                 <div class="author-settings-divider"></div>

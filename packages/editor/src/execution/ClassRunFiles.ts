@@ -14,7 +14,7 @@
  *   その問題の教材の差し替えで消える。IndexedDB にも proof にも入れない。export は残っている生成物を、その実行を始めた
  *   ときのソースと一緒に提出 ZIP の `outputs/` と一覧に入れる (`exportedRunOf`。#1258)
  *
- * 「ファイル」のボタンとダイアログ (`RunFilesButton` / `RunFilesDialog`) には、アクティブなタブの教材と生成物を見せる。
+ * エクスプローラー (`ui/explorer/`) には、開いているタブの問題ごとの教材と、タブごとの生成物を見せる (#1395)。
  * 教材と生成物の追加・読み込みはハッシュチェーンに記録しない。
  */
 
@@ -32,13 +32,22 @@ export interface ClassRunTab {
   language: string;
 }
 
+/** 開いているタブの問題 1 つと、その教材 (エクスプローラーのフォルダ 1 つ分) */
+export interface ClassProblemFiles {
+  problemId: string;
+  materials: readonly StoredClassMaterial[];
+}
+
 export interface ClassRunFilesDeps {
   /** タブの問題の教材 (無ければ空) */
   materialsOfTab: (tab: ClassRunTab) => readonly StoredClassMaterial[];
+  /** タブの問題の ID (問題に結び付かないタブは null)。`materialsOfTab` と同じ引き方 */
+  problemOfTab: (tab: ClassRunTab) => string | null;
   /** SHA-256 で教材の中身を読む。無ければ null、読めなければ reject */
   readMaterial: (sha256: string) => Promise<Uint8Array | null>;
   getTab: (tabId: string) => ClassRunTab | null;
-  getActiveTab: () => ClassRunTab | null;
+  /** 開いているタブ (タブの列の順) */
+  getTabs: () => readonly ClassRunTab[];
 }
 
 /** 教材を渡せなかった理由。`unreadable` は IndexedDB に無い・読めない、`sha256-mismatch` は中身が配布時と違う */
@@ -84,7 +93,7 @@ export interface ClassRunExport {
 }
 
 export class ClassRunFiles {
-  /** 「ファイル」のダイアログの入力は、配られた教材 (読み取り専用) */
+  /** エクスプローラーに出す入力は、配られた教材 (読み取り専用) */
   readonly inputKind = 'materials' as const;
   private readonly outputs = new Map<string, KeptOutput>();
   /** 走っている実行に渡した教材の組とソース (開始時に控え、生成物に付ける) */
@@ -93,19 +102,29 @@ export class ClassRunFiles {
 
   constructor(private readonly deps: ClassRunFilesDeps) {}
 
-  /** アクティブなタブの問題の教材 (無ければ空) */
-  get materials(): readonly StoredClassMaterial[] {
-    const tab = this.deps.getActiveTab();
-    return tab ? this.deps.materialsOfTab(tab) : [];
+  /** 開いているタブの問題と、その教材 (最初のタブの順。教材の無い問題も入る) */
+  problems(): ClassProblemFiles[] {
+    const problems = new Map<string, ClassProblemFiles>();
+    for (const tab of this.deps.getTabs()) {
+      const problemId = this.deps.problemOfTab(tab);
+      if (problemId === null || problems.has(problemId)) continue;
+      problems.set(problemId, { problemId, materials: this.deps.materialsOfTab(tab) });
+    }
+    return [...problems.values()];
   }
 
-  /** アクティブなタブの、最後に終わった実行の生成物 */
-  get output(): RunOutput | null {
-    const tab = this.deps.getActiveTab();
-    return tab ? (this.outputs.get(tab.id)?.output ?? null) : null;
+  /** タブの問題 (問題に結び付かないタブと、閉じたタブは null) */
+  problemIdOf(tabId: string): string | null {
+    const tab = this.deps.getTab(tabId);
+    return tab ? this.deps.problemOfTab(tab) : null;
   }
 
-  /** 教材・生成物・アクティブなタブが変わるたびに呼ぶ。戻り値で外す */
+  /** そのタブの、最後に終わった実行の生成物 (無ければ null) */
+  outputOf(tabId: string): RunOutput | null {
+    return this.outputs.get(tabId)?.output ?? null;
+  }
+
+  /** 教材・生成物・開いているタブが変わるたびに呼ぶ。戻り値で外す */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -125,9 +144,10 @@ export class ClassRunFiles {
     };
   }
 
-  /** アクティブなタブの教材を 1 つ読む (ダウンロード用)。SHA-256 を確かめる */
-  async readActiveMaterial(path: string): Promise<ClassMaterialRead> {
-    const material = this.materials.find((candidate) => candidate.path === path);
+  /** 問題の教材を 1 つ読む (ダウンロード用)。SHA-256 を確かめる */
+  async readMaterial(problemId: string, path: string): Promise<ClassMaterialRead> {
+    const problem = this.problems().find((candidate) => candidate.problemId === problemId);
+    const material = problem?.materials.find((candidate) => candidate.path === path);
     return material ? this.read(material) : { path, reason: 'unreadable' };
   }
 
@@ -167,8 +187,8 @@ export class ClassRunFiles {
   }
 
   /**
-   * タブの切替・閉じる・改訂版の読み込みの後に呼ぶ。閉じたタブと、教材が変わった問題のタブの生成物を捨て、ボタンと
-   * ダイアログに出し直させる
+   * タブの切替・閉じる・改訂版の読み込みの後に呼ぶ。閉じたタブと、教材が変わった問題のタブの生成物を捨て、一覧を
+   * 出し直させる
    */
   refresh(): void {
     for (const [tabId, kept] of this.outputs) {

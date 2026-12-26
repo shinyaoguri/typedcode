@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExplorerPanel } from '../ExplorerPanel.js';
 import type { SourceEntry } from '../explorerNodes.js';
+import { EXPLORER_HTML, items, panel } from './explorerDom.js';
 
 const source = (tabId: string, extra: Partial<SourceEntry> = {}): SourceEntry => ({
   tabId,
@@ -16,22 +17,15 @@ const source = (tabId: string, extra: Partial<SourceEntry> = {}): SourceEntry =>
 
 let sources: SourceEntry[];
 const onOpenSource = vi.fn<(tabId: string) => void>();
-const panel = () => document.getElementById('explorer')!;
 const toggle = () => document.getElementById('toggle-explorer-btn')!;
-const items = () => [...document.querySelectorAll<HTMLElement>('[data-explorer-item]')];
-const create = () => ExplorerPanel.fromDocument({ getSources: () => sources, onOpenSource, basePath: '/' })!;
+const create = () =>
+  ExplorerPanel.fromDocument({ getSources: () => sources, onOpenSource, download: () => {}, basePath: '/' })!;
 
 beforeEach(() => {
   localStorage.clear();
   onOpenSource.mockReset();
   sources = [source('a'), source('b', { active: true })];
-  document.body.innerHTML = `
-    <button id="toggle-explorer-btn"></button>
-    <aside id="explorer" data-open="false">
-      <button data-action="close"></button>
-      <div data-role="tree"></div>
-      <p data-role="empty"></p>
-    </aside>`;
+  document.body.innerHTML = EXPLORER_HTML;
 });
 
 afterEach(() => {

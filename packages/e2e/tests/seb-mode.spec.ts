@@ -89,6 +89,7 @@ async function sealSebExam(page: Page): Promise<{ path: string; keysModule: stri
       deadline: '2999-12-31T23:59:59.999Z',
       allowed: { languages: ['c'] },
       seb: { configKeys: ['a'.repeat(64)] },
+      input: null,
     },
     {
       schema: EXAM_BUNDLE_SCHEMA,
