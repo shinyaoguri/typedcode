@@ -9,6 +9,11 @@
  * - 状態契約: 群 `[data-editor-group]` (`0` / `1`) に `data-active-path` (空文字 = 何も開いていない) と `data-view`
  *   (表示の名前。種類の既定は `documentViews.ts`)。表示が 2 つ以上ある種類だけ、群のツールに切り替えのボタン
  *   `data-action="view-<名前>"` を出す。タブ `.editor-tab` に `data-path` / `data-dirty` / `data-active` / `data-group`
+ *   を持ち、その中に `role="tab"` の本体 (`.author-tab-main`) と閉じるボタンを並べる。閉じるボタンを `role="tab"` の中に
+ *   入れると、支援技術が 1 つの部品として読んで気付けない (#1488)。`tablist` の子は `tab` だけなので、一覧は空の要素が
+ *   `aria-owns` で本体だけを持つ
+ * - タブにフォーカスがあるとき、左右の矢印・Home・End で移ると、開いている文書も切り替わる (下のパネルのタブと同じ。#1495)。
+ *   Enter と Space は、選んでエディタへフォーカスを移す
  *
  * タブを閉じる (未保存なら確かめる) かどうかはページが決めるので、閉じる操作は `onRequestClose` で渡す。
  */
@@ -22,12 +27,13 @@ import { workspaceBasename } from '../workspace/paths.js';
 import { documentKindFor, resolveView, type ViewInstance } from './documentViews.js';
 import { EditorLayout, type GroupIndex, MAX_GROUPS } from './editorLayout.js';
 import { isMarkdownPath, monacoLanguageFor } from './fileKinds.js';
+import { tabIndexAfterKey } from './tabKeys.js';
 
 export interface EditorAreaHandlers {
   /** アクティブな文書・群・未保存の印が変わった */
   onStateChange(): void;
-  /** タブの × (未保存なら確かめてから `close` を呼ぶのはページ) */
-  onRequestClose(path: string, group: GroupIndex): void;
+  /** タブの × (未保存なら確かめてから `close` を呼ぶのはページ)。`keepFocus` は `close` にそのまま渡す */
+  onRequestClose(path: string, group: GroupIndex, keepFocus: boolean): void;
   /** 分割を閉じる (その群にしか無い未保存の文書を確かめるのはページ) */
   onRequestCloseGroup(group: GroupIndex): void;
   /** 試験の設定の「配布物を書き出す」 */
@@ -111,11 +117,17 @@ export class EditorArea {
     return { ok: true, path: actual };
   }
 
-  /** 群からタブを外す。どの群でも開いていなければモデルを捨て、文書を閉じる */
-  close(path: string, group: GroupIndex): void {
+  /**
+   * 群からタブを外す。どの群でも開いていなければモデルを捨て、文書を閉じる。`keepFocus` なら、群に残ったタブのうち選ばれたものへ
+   * フォーカスを移す (キーボードで閉じると、押した × が無くなってフォーカスを失う。#1495)
+   */
+  close(path: string, group: GroupIndex, keepFocus: boolean): void {
+    // 最後のタブを閉じた群は無くなり、もう片方の群が同じ番号になることがある
+    const tabsRemain = this.layout.group(group)?.tabs.some((other) => other !== path) === true;
     this.layout.close(path, group);
     this.disposeIfUnused(path);
     this.render();
+    if (keepFocus && tabsRemain) this.focusSelectedTab(group);
   }
 
   split(): void {
@@ -154,6 +166,11 @@ export class EditorArea {
   /** アクティブな群のエディタにフォーカスを戻す */
   focusActive(): void {
     this.slots[this.layout.activeGroup]?.editor?.focus();
+  }
+
+  /** 選ばれているタブへフォーカスを移す (タブは描くたびに作り直されるので、`render` の後に呼ぶ) */
+  private focusSelectedTab(group: GroupIndex): void {
+    this.slots[group]?.tabs.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }
 
   private ensureModel(path: string, text: string): monaco.editor.ITextModel {
@@ -201,7 +218,7 @@ export class EditorArea {
     element.dataset.view = 'edit';
     element.innerHTML = `
       <div class="editor-tabs-container">
-        <div class="editor-tabs" role="tablist"></div>
+        <div class="editor-tabs"></div>
         <span class="author-group-tools"></span>
       </div>
       <div class="author-group-body">
@@ -238,12 +255,13 @@ export class EditorArea {
     this.handlers.onStateChange();
   }
 
-  private onTabClick(e: Event, index: GroupIndex): void {
+  private onTabClick(e: MouseEvent, index: GroupIndex): void {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('.editor-tab');
     const path = tab?.dataset.path;
     if (!path) return;
     if ((e.target as HTMLElement).closest('.tab-close-btn')) {
-      this.handlers.onRequestClose(path, index);
+      // キーボード (と支援技術) からの click は detail が 0
+      this.handlers.onRequestClose(path, index, e.detail === 0);
       return;
     }
     this.layout.open(path, index);
@@ -259,7 +277,15 @@ export class EditorArea {
       this.layout.open(path, index);
       this.render();
       this.focusActive();
+      return;
     }
+    const tabs = this.layout.group(index)?.tabs ?? [];
+    const next = tabIndexAfterKey(e, tabs.indexOf(path), tabs.length);
+    if (next === undefined) return;
+    e.preventDefault();
+    this.layout.open(tabs[next]!, index);
+    this.render();
+    this.focusSelectedTab(index);
   }
 
   private onToolClick(e: Event, index: GroupIndex): void {
@@ -319,22 +345,27 @@ export class EditorArea {
         slot.tabs.innerHTML = '';
         return;
       }
-      slot.tabs.innerHTML = group.tabs
-        .map((path) => {
+      const tabId = (at: number) => `author-tab-${index}-${at}`;
+      const tabs = group.tabs
+        .map((path, at) => {
           const active = path === group.active;
           const dirty = this.workspace?.document(path)?.dirty === true;
           const icon = TAB_ICONS[monacoLanguageFor(path)] ?? 'codicon codicon-file-code';
           const name = escapeHtml(workspaceBasename(path));
           return `
-            <div class="editor-tab${active ? ' active' : ''}${dirty ? ' dirty' : ''}" role="tab" tabindex="${active ? '0' : '-1'}"
-              aria-selected="${active}" data-path="${escapeHtml(path)}" data-dirty="${dirty}" data-active="${active}" data-group="${index}" title="${escapeHtml(path)}">
-              <i class="${icon} tab-icon" aria-hidden="true"></i>
-              <span class="tab-filename">${name}</span>
-              ${dirty ? `<span class="author-tab-dirty" title="${escapeHtml(t('author.editor.unsaved'))}" aria-label="${escapeHtml(t('author.editor.unsaved'))}">●</span>` : ''}
+            <div class="editor-tab${active ? ' active' : ''}${dirty ? ' dirty' : ''}"
+              data-path="${escapeHtml(path)}" data-dirty="${dirty}" data-active="${active}" data-group="${index}">
+              <div class="author-tab-main" role="tab" id="${tabId(at)}" tabindex="${active ? '0' : '-1'}" aria-selected="${active}" title="${escapeHtml(path)}">
+                <i class="${icon} tab-icon" aria-hidden="true"></i>
+                <span class="tab-filename">${name}</span>
+                ${dirty ? `<span class="author-tab-dirty" title="${escapeHtml(t('author.editor.unsaved'))}" aria-label="${escapeHtml(t('author.editor.unsaved'))}">●</span>` : ''}
+              </div>
               <button type="button" class="tab-close-btn" title="${escapeHtml(t('author.editor.closeTab'))}" aria-label="${escapeHtml(`${t('author.editor.closeTab')}: ${workspaceBasename(path)}`)}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
             </div>`;
         })
         .join('');
+      const owned = group.tabs.map((_, at) => tabId(at)).join(' ');
+      slot.tabs.innerHTML = owned && `<div role="tablist" aria-owns="${owned}"></div>${tabs}`;
     });
   }
 

@@ -156,7 +156,7 @@ export class AuthorPage {
     this.area = new EditorArea(
       {
         onStateChange: () => this.onEditorStateChange(),
-        onRequestClose: (path, group) => void this.handleCloseTab(path, group),
+        onRequestClose: (path, group, keepFocus) => void this.handleCloseTab(path, group, keepFocus),
         onRequestCloseGroup: (group) => void this.handleCloseGroup(group),
         onOpenExport: (path) => {
           this.exports.select(path);
@@ -469,7 +469,7 @@ export class AuthorPage {
     if (section && this.area?.activePath === path) focusExamSection(this.area.showActive('form'), section);
   }
 
-  private async handleCloseTab(path: string, group: GroupIndex): Promise<void> {
+  private async handleCloseTab(path: string, group: GroupIndex, keepFocus: boolean): Promise<void> {
     const area = this.area;
     if (!area) return;
     const other = area.layout.group(group === 0 ? 1 : 0)?.tabs ?? [];
@@ -478,7 +478,7 @@ export class AuthorPage {
       const ok = await confirmDiscard(t('author.dialogs.closeDirtyBody', { path }), t('author.dialogs.closeDiscard'));
       if (!ok) return;
     }
-    area.close(path, group);
+    area.close(path, group, keepFocus);
   }
 
   private async handleCloseGroup(group: GroupIndex): Promise<void> {

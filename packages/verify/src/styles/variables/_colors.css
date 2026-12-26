@@ -30,6 +30,9 @@
   --badge-error-text: #f99891;
   --badge-pending-text: #bdbdbd;
 
+  /* コードの行番号。エディタと作問画面の Monaco (app-ui の monacoThemes.ts) と同じ値 (#1489) */
+  --line-number-fg: #8b8b8b;
+
   /* Scrollbar */
   --scrollbar-track: transparent;
   --scrollbar-thumb: rgba(121, 121, 121, 0.4);
@@ -64,6 +67,9 @@
   --badge-warning-text: #875400;
   --badge-error-text: #a62323;
   --badge-pending-text: #5c5c5c;
+
+  /* コードの行番号。Light Modern の editorLineNumber.foreground */
+  --line-number-fg: #6e7681;
 
   /* Scrollbar */
   --scrollbar-track: transparent;

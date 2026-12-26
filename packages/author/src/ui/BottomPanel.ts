@@ -9,6 +9,7 @@
 
 import { t } from '../i18n/index.js';
 import { el, iconButton } from './dom.js';
+import { tabIndexAfterKey } from './tabKeys.js';
 
 export type BottomView = 'issues' | 'terminal' | 'verify';
 
@@ -95,16 +96,9 @@ export class BottomPanel {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const index = TABS.findIndex(({ view }) => this.tabs.get(view) === e.target);
-    const last = TABS.length - 1;
-    const next = {
-      ArrowRight: index === last ? 0 : index + 1,
-      ArrowLeft: index === 0 ? last : index - 1,
-      Home: 0,
-      End: last,
-    }[e.key];
-    if (index < 0 || next === undefined) return;
+    const next = tabIndexAfterKey(e, index, TABS.length);
+    if (next === undefined) return;
     e.preventDefault();
     const { view } = TABS[next]!;
     this.show(view);

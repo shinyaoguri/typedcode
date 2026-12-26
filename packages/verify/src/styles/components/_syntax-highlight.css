@@ -200,23 +200,3 @@
   color: #a31515;
   background-color: rgba(163, 21, 21, 0.1);
 }
-
-/* ============================================================================
-   Line Numbers
-   ============================================================================ */
-
-.line-number {
-  display: inline-block;
-  width: 3.5em;
-  padding-right: 1em;
-  text-align: right;
-  color: var(--text-tertiary);
-  user-select: none;
-  opacity: 0.5;
-  border-right: 1px solid var(--border-subtle);
-  margin-right: 1em;
-}
-
-.line-content {
-  display: inline;
-}
