@@ -217,13 +217,7 @@ export function buildProbeReport(sections: Record<string, unknown>, location: st
   return { kind: 'typedcode-seb-probe', issue: 1043, generatedAt: now.toISOString(), location, sections };
 }
 
-// --- 6. 別 origin の部品 / 7. Turnstile (#1046) ---
-
-/**
- * editor の `index.html` が読む Font Awesome の CSS。`index.html` は静的で定数を読めないので、同じ URL をここに置き、
- * 一致はユニットテストが見る (`index.html` の版を上げたらここも上げる)。integrity は付けない (調べたいのは届くかどうか)
- */
-export const FONT_AWESOME_CSS_PATH = '/ajax/libs/font-awesome/6.5.1/css/all.min.css';
+// --- 6. 部品 (別 origin の部品と、自分の配信物の Font Awesome・Pyodide) / 7. Turnstile (#1046) ---
 
 /** Font Awesome の solid の font を読ませるときの指定 (`document.fonts.load` / `check`) */
 export const FONT_AWESOME_FONT = '900 16px "Font Awesome 6 Free"';
@@ -231,7 +225,7 @@ export const FONT_AWESOME_FONT = '900 16px "Font Awesome 6 Free"';
 /** PyPI の JSON API で引く小さなパッケージ (届くかだけを見る) */
 export const PYPI_PROBE_PACKAGE = 'six';
 
-/** 別 origin の部品の名前。`python` だけは別のボタン (Pyodide の本体 約 10 MB を読む) */
+/** 部品の名前。`fontAwesome`・`pyodide`・`python` は自分の配信物で、ほかは別 origin (#1413 / #1414)。`python` だけは別のボタン (Pyodide の本体 約 10 MB を読む) */
 export type PartId = 'fontAwesome' | 'clang' | 'pyodide' | 'pypi' | 'python';
 
 /** 部品の確かめ方が返す値。`ok` は届いて使えたか */

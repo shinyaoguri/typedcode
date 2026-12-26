@@ -15,16 +15,21 @@
  * - Wasmer の worker (`/<assetsDir>/wasm-runtime/*`): `/*` の CSP を外して、アプリの CSP の script-src に `'unsafe-eval'`
  *   だけを足したものを付ける。C / C++ の実行系の Worker と、その中から起こす Wasmer の worker は同じ origin の URL の
  *   worker なので自分の応答の CSP を受け、Wasmer の glue (wasm-bindgen) が `new Function` を使う
+ * - Pyodide の本体 (`/runner/python/pyodide-<版>/*`。#1414): runner の中の Worker は opaque origin なので、wasm・標準ライブラリ・
+ *   lock file の fetch は `Origin: null` の CORS の要求になる。どの origin からも読めるようにし (認証の無い公開の静的なファイル)、
+ *   版がパスに入るので長くキャッシュさせる。Pages は両方のヘッダを既定で付けるので、外してから付ける。CSP・COEP・CORP は
+ *   上の規則とアプリの規則のまま
  *
  * このファイルは `deliveryPaths.ts` と `origins.ts` をパッケージ名で読む: アプリの `vite.config.ts` の読み込みでは、
  * Node がこのファイルを TypeScript のまま読む (`./x.js` を `./x.ts` に解決しない)。`_headers` の書式の汎用部分は
  * root の `scripts/pages-headers.mjs` (JS なので Node がそのまま読める)。
  */
 
-import { RUNNER_PAGE_DIRS, WASM_RUNTIME_DIR } from '@typedcode/code-runtime/delivery-paths';
+import { pyodideDir, RUNNER_PAGE_DIRS, WASM_RUNTIME_DIR } from '@typedcode/code-runtime/delivery-paths';
 import {
   P5_RUNNER_CORS_HEADERS,
   P5_RUNNER_CSP,
+  PYODIDE_VERSION,
   PYTHON_RUNNER_CSP,
   SANDBOX_RUNNER_CSP,
 } from '@typedcode/code-runtime/origins';
@@ -58,7 +63,16 @@ function replaceCsp(path: string, csp: string, extra: Readonly<Record<string, st
   return { path, detach: [CSP_HEADER], headers: { [CSP_HEADER]: csp, ...extra } };
 }
 
-/** 実行系の配信物 (runner のページと Wasmer の worker) の規則。アプリの `/*` の規則の後ろに並べる */
+/** Pyodide の本体の規則 (#1414)。opaque origin の Worker から読め、長くキャッシュさせる */
+function pyodideRule(): HeaderRule {
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  };
+  return { path: `/${pyodideDir(PYODIDE_VERSION)}/*`, detach: Object.keys(headers), headers };
+}
+
+/** 実行系の配信物 (runner のページ・Wasmer の worker・Pyodide の本体) の規則。アプリの `/*` の規則の後ろに並べる */
 export function codeRuntimeHeaderRules({ assetsDir, appCsp }: CodeRuntimeHeaderOptions): HeaderRule[] {
   if (!/^[\w-]+(\/[\w-]+)*$/.test(assetsDir)) {
     throw new Error(
@@ -70,5 +84,6 @@ export function codeRuntimeHeaderRules({ assetsDir, appCsp }: CodeRuntimeHeaderO
     replaceCsp(`/${RUNNER_PAGE_DIRS.python}/*`, PYTHON_RUNNER_CSP),
     replaceCsp(`/${RUNNER_PAGE_DIRS.p5}/*`, P5_RUNNER_CSP, P5_RUNNER_CORS_HEADERS),
     replaceCsp(`/${assetsDir}/${WASM_RUNTIME_DIR}/*`, serializeCsp(wasmRuntimeCspDirectives(appCsp))),
+    pyodideRule(),
   ];
 }

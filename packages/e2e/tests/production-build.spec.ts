@@ -2,10 +2,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
+import { pyodideDir } from '../../code-runtime/src/deliveryPaths.js';
 import {
   CLANG_ASSETS_ORIGIN,
   CLANG_BUNDLE_URL,
   P5_RUNNER_CSP,
+  PYODIDE_CDN_URL,
+  PYODIDE_VERSION,
   PYTHON_RUNNER_CSP,
   SANDBOX_RUNNER_CSP,
 } from '../../code-runtime/src/origins.js';
@@ -56,8 +59,13 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * パスごとに決めた値であることと `/seb/casual` での JS の実行 (#1049)、JS / TS の実行が runner のページで動くこと、
  * 全 spec で CSP の違反 0 件 (`afterEach`)。
  *
+ * Python (Pyodide) は本体を自分の配信物から読み、使うまで読まず、editor と author のどちらでも外の CDN に取りに行かない (#1414)。
+ *
  * 配布物の作業スペースの深い URL (`/w/class/…`) で記録と TS の実行が動くこと (#646)、試験の作業スペースの URL
  * (`/w/exam/…`) で解錠のゲートまで起動すること (#889)。
+ *
+ * アイコン (#1413): 3 つのアプリとも、自分の origin の Font Awesome の font で描き、cdnjs へ要求せず、配信する CSS にライセンスの
+ * コメントが残ること。
  *
  * `@nightly` の C / C++ の hello・入力ファイルと生成物 (#705)・C の代表教材 (#1291)・Python (@wasmer/sdk の worker は本番ビルドでしか壊れない
  * = #364) は PR ゲートの test:build から外し、毎晩だけ回す (#589)。
@@ -80,6 +88,13 @@ const AUTHOR_ASSETS = join(AUTHOR_DIST, 'assets');
  * `deliveryPaths.ts` の `WASM_RUNTIME_DIR`)。`_headers` がここにだけ `'unsafe-eval'` を足す
  */
 const WASM_RUNTIME = 'wasm-runtime';
+/** Pyodide の本体のパス (editor と author のどちらの配信物でも同じ。#1414) */
+const PYODIDE_PATH = `/${pyodideDir(PYODIDE_VERSION)}/`;
+/** Pyodide の本体の配信のヘッダ (版がパスに入るので長くキャッシュさせ、opaque origin の runner から読める) */
+const PYODIDE_HEADERS = {
+  'access-control-allow-origin': '*',
+  'cache-control': 'public, max-age=31536000, immutable',
+};
 
 /** dist の `dir` の下 (サブディレクトリを含む) の JS の、`dir` からの相対パス */
 function jsFilesUnder(dir: string): string[] {
@@ -348,6 +363,52 @@ for (const { app, dist, kept } of [
     expect(calls('warn')).not.toEqual([]);
     expect(calls('log|info|debug')).toEqual([]);
     expect(texts.filter((text) => text.includes('[SessionStorage] Database initialized'))).toEqual([]);
+  });
+}
+
+/**
+ * アイコン (Font Awesome) は 3 つのアプリとも自分の配信物から読む (#1413)。CDN を止めるネットワークでアイコンだけのボタンが
+ * 空にならないことと、画面を開いたことが CDN に伝わらないことの検査。font は使う文字が画面にあるときだけ読まれるので、
+ * `document.fonts` の solid が loaded になれば、最初の画面のアイコンが自分の origin の font で描けている。CSP の違反 0 件は afterEach が見る。
+ */
+for (const { app, origin, path, dist } of [
+  { app: 'editor', origin: `http://localhost:${E2E_PREVIEW_PORTS.editor}`, path: '/casual', dist: EDITOR_DIST },
+  { app: 'verify', origin: VERIFY_ORIGIN, path: '/', dist: VERIFY_DIST },
+  { app: 'author', origin: AUTHOR_ORIGIN, path: '/', dist: AUTHOR_DIST },
+]) {
+  test(`production build: ${app} のアイコンは自分の配信物の Font Awesome で描かれ、cdnjs へは要求しない (#1413)`, async ({
+    page,
+  }) => {
+    const requested: string[] = [];
+    page.on('request', (req) => requested.push(req.url()));
+    await page.goto(`${origin}${path}`);
+
+    const solidStatuses = () =>
+      page.evaluate(() =>
+        [...document.fonts]
+          .filter((face) => face.family.includes('Font Awesome 6 Free') && face.weight === '900')
+          .map((face) => face.status)
+      );
+    await expect.poll(solidStatuses).toEqual(['loaded']);
+    await page.waitForLoadState('networkidle');
+
+    const urls = requested.map((url) => new URL(url));
+    expect(urls.filter((url) => url.hostname === 'cdnjs.cloudflare.com').map(String)).toEqual([]);
+    const solidOrigins = urls.filter((url) => /fa-solid-900.*\.woff2$/.test(url.pathname)).map((url) => url.origin);
+    expect(solidOrigins, requested.join('\n')).toEqual([origin]);
+  });
+
+  test(`production build: ${app} の配信する CSS に Font Awesome Free のライセンスのコメントが残る (#1413)`, () => {
+    const styles = readdirSync(join(dist, 'assets'))
+      .filter((name) => name.endsWith('.css'))
+      .map((name) => ({ name, css: readFileSync(join(dist, 'assets', name), 'utf8') }))
+      .filter(({ css }) => /@font-face\s*\{[^}]*Font Awesome/.test(css));
+    expect(styles.length, 'Font Awesome の font を宣言する CSS が dist に無い').toBeGreaterThan(0);
+    for (const { name, css } of styles) {
+      const license = (css.match(/\/\*![\s\S]*?\*\//g) ?? []).find((text) => text.includes('Font Awesome Free'));
+      expect(license, name).toContain('https://fontawesome.com/license/free');
+      expect(license, name).toContain('Copyright');
+    }
   });
 }
 
@@ -681,6 +742,57 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
+/** Python の実行が取りに行く Pyodide の本体と、外の CDN への要求 (runner の中の Worker の要求も context の request に現れる) */
+function watchPyodideRequests(page: Page): { own: Set<string>; cdn: string[] } {
+  const seen = { own: new Set<string>(), cdn: [] as string[] };
+  page.context().on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith(PYODIDE_PATH)) seen.own.add(url.origin + url.pathname);
+    if (url.hostname === 'cdn.jsdelivr.net') seen.cdn.push(request.url());
+  });
+  return seen;
+}
+
+/** `origin` の配信物にある Pyodide の本体の 5 ファイル */
+const pyodideFilesOf = (origin: string): string[] =>
+  ['pyodide-lock.json', 'pyodide.asm.js', 'pyodide.asm.wasm', 'pyodide.js', 'python_stdlib.zip'].map(
+    (name) => `${origin}${PYODIDE_PATH}${name}`
+  );
+
+/** Pyodide の読み込みと初期化を含む 1 回目の実行の終わりを待つ上限 */
+const PYTHON_FIRST_RUN_TIMEOUT_MS = 90_000;
+
+/**
+ * Pyodide の本体は自分の配信物から読む (#1414)。runner は opaque origin なので、wasm・標準ライブラリ・lock file は CORS の規則が
+ * 無いと読めない。CSP の違反 0 件は afterEach が見る。入力・停止・隔離は `@nightly` (python-isolation.spec.ts と下の Python)。
+ */
+for (const entry of ['/casual', '/seb/casual']) {
+  test(`production build: ${entry} の Python は使うまで Pyodide を読まず、実行は jsDelivr に触れずに自分の配信物だけで動く (#1414)`, async ({
+    page,
+  }) => {
+    const requests = watchPyodideRequests(page);
+    const app = new EditorApp(page);
+    await page.goto(entry);
+    await app.waitReady();
+    // 実行系を選んで書いただけでも、別の言語を実行しても、まだ読まない
+    await app.setLanguage('javascript');
+    await app.focusEditor();
+    await page.keyboard.type('console.log("js-" + (6*7))');
+    expect(await runAndWait(page, 60_000), await terminalText(page)).toBe('success');
+    await app.setLanguage('python');
+    await app.focusEditor();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.type('print(1)');
+    expect([...requests.own]).toEqual([]);
+
+    expect(await runAndWait(page, PYTHON_FIRST_RUN_TIMEOUT_MS), await terminalText(page)).toBe('success');
+    await expect.poll(async () => (await terminalText(page)).split('\n').map((line) => line.trim())).toContain('1');
+    expect([...requests.own].sort()).toEqual(pyodideFilesOf(new URL(page.url()).origin));
+    expect(requests.cdn).toEqual([]);
+  });
+}
+
 /**
  * p5.js のスケッチ (#1295 / ADR-0706)。本番の CSP・COEP の下で描画が動くこと (違反 0 件は afterEach が見る。`'unsafe-eval'` は
  * 要らない) と、配信物の p5 が npm の配布物のままで、ライセンス文とソースの在処が隣にあること、スケッチが自分の iframe を外の
@@ -849,6 +961,12 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
   const rules = parseHeadersFile(readFileSync(join(EDITOR_DIST, '_headers'), 'utf8'));
   const coepPaths = ['/seb', '/seb/*', '/assets/*', '/runner/*'];
   const cspPaths = ['/runner/js/*', '/runner/python/*', '/runner/p5/*', `/assets/${WASM_RUNTIME}/*`];
+  // Pyodide の本体の規則は CORS とキャッシュだけで、COEP と CSP に触れない (値は下の配信の検査で見る。#1414)
+  const pyodideRule = rules.pop();
+  expect(pyodideRule?.path).toBe(`${PYODIDE_PATH}*`);
+  expect(Object.keys(pyodideRule?.headers ?? {}).map((name) => name.toLowerCase())).toEqual(
+    Object.keys(PYODIDE_HEADERS)
+  );
   expect(rules.map((r) => r.path)).toEqual(['/*', ...coepPaths, ...cspPaths]);
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
@@ -906,6 +1024,8 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
     [runnerScript, SANDBOX_RUNNER_CSP, part],
     ['/runner/python/', PYTHON_RUNNER_CSP, part],
     ['/runner/p5/', P5_RUNNER_CSP, part],
+    [`${PYODIDE_PATH}pyodide.js`, PYTHON_RUNNER_CSP, part],
+    [`${PYODIDE_PATH}pyodide.asm.wasm`, PYTHON_RUNNER_CSP, part],
     [wasmerWorker, 'wasm', part],
     [clangWorker, 'wasm', part],
   ];
@@ -924,6 +1044,7 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
     expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(headers['cross-origin-embedder-policy'], path).toBe(coep);
     expect(headers['cross-origin-resource-policy'], path).toBe(corp);
+    if (path.startsWith(PYODIDE_PATH)) expect(headers, path).toMatchObject(PYODIDE_HEADERS);
   }
 });
 
@@ -988,11 +1109,12 @@ test('production build: author の生成した _headers の規則どおりの CS
     '/runner/python/*',
     '/runner/p5/*',
     `/assets/${WASM_RUNTIME}/*`,
+    `${PYODIDE_PATH}*`,
   ]);
   const app = rules[0]?.headers ?? {};
   expect(app['Cross-Origin-Opener-Policy']).toBe('same-origin');
   expect(app['Cross-Origin-Embedder-Policy']).toBe('credentialless');
-  for (const rule of rules.slice(1)) {
+  for (const rule of rules.slice(1, -1)) {
     expect(rule.detach, rule.path).toEqual([CSP]);
     // p5 本体を CORS で読む (#1318)
     const cors = rule.path === '/runner/p5/*' ? ['Access-Control-Allow-Origin'] : [];
@@ -1006,7 +1128,7 @@ test('production build: author の生成した _headers の規則どおりの CS
   expect(policy.get('script-src')).not.toContain("'unsafe-inline'");
   expect(policy.get('script-src')).not.toContain("'unsafe-eval'");
   // author は API も Turnstile も使わない: editor のビルドが connect-src に入れる workers の origin も、Turnstile も無い
-  for (const rule of rules) {
+  for (const rule of rules.slice(0, -1)) {
     expect(rule.headers[CSP], rule.path).not.toContain('challenges.cloudflare.com');
     expect(rule.headers[CSP], rule.path).not.toContain(`localhost:${E2E_PORTS.workers}`);
   }
@@ -1029,6 +1151,8 @@ test('production build: author の生成した _headers の規則どおりの CS
     [runnerScript, SANDBOX_RUNNER_CSP],
     ['/runner/python/', PYTHON_RUNNER_CSP],
     ['/runner/p5/', P5_RUNNER_CSP],
+    [`${PYODIDE_PATH}pyodide.js`, PYTHON_RUNNER_CSP],
+    [`${PYODIDE_PATH}pyodide.asm.wasm`, PYTHON_RUNNER_CSP],
     [wasmerWorker, 'wasm'],
     [clangWorker, 'wasm'],
   ];
@@ -1046,6 +1170,7 @@ test('production build: author の生成した _headers の規則どおりの CS
     const headers = response.headers();
     expect(headers['cross-origin-opener-policy'], path).toBe('same-origin');
     expect(headers['cross-origin-embedder-policy'], path).toBe('credentialless');
+    if (path.startsWith(PYODIDE_PATH)) expect(headers, path).toMatchObject(PYODIDE_HEADERS);
   }
 });
 
@@ -1131,6 +1256,45 @@ test('production build: 別の origin の author で教材フォルダを開い�
   await web.load([zipPath]);
   expectWebCliParity(await web.readVerdicts(names), cli);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/** author も自分の origin の配信物にある Pyodide で Python を試せる (#1414。CSP の違反 0 件は afterEach が見る) */
+test('production build: author の Python の試行も jsDelivr に触れずに、自分の origin の Pyodide で動く (#1414)', async ({
+  page,
+}) => {
+  const requests = watchPyodideRequests(page);
+  const folder = 'e2e-python-1414';
+  await page.addInitScript((name) => {
+    (window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker =
+      async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+  }, folder);
+  await page.goto(`${AUTHOR_ORIGIN}/`);
+  await expect(authorRoot(page)).toHaveAttribute('data-workspace-state', 'welcome');
+  await createOpfsFolder(page, folder, {
+    'p1.problem.yaml': 'format: tc-problem/1\nid: p1\ntitle: 出力\nstatement: p1.md\nstarter: p1.py\n',
+    'p1.md': '# 出力\n',
+    'p1.py': 'print(1)\n',
+  });
+  await page.locator('#author-open-folder').click();
+  await waitForOpenFolder(page, folder);
+  await openFromExplorer(page, 'p1.py', 'starter');
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', 'p1.py');
+  expect([...requests.own]).toEqual([]);
+
+  const terminal = page.locator('#author-terminal');
+  await page.locator('#author-run-btn').click();
+  await expect(terminal).toHaveAttribute('data-exec-run', '1');
+  await expect(terminal).toHaveAttribute('data-exec-state', 'idle', { timeout: PYTHON_FIRST_RUN_TIMEOUT_MS });
+  await expect(terminal).toHaveAttribute('data-exec-outcome', 'success');
+  await expect
+    .poll(() =>
+      terminal
+        .locator('.xterm-rows')
+        .evaluate((el) => Array.from(el.children, (row) => (row.textContent ?? '').replaceAll('\u00a0', ' ').trim()))
+    )
+    .toContain('1');
+  expect([...requests.own].sort()).toEqual(pyodideFilesOf(AUTHOR_ORIGIN));
+  expect(requests.cdn).toEqual([]);
 });
 
 /**
@@ -1411,7 +1575,7 @@ test.describe('C の代表教材', () => {
  * stdin は runner が作った SharedArrayBuffer で渡す (#649 / #719)。本番の COOP / COEP の下で runner が
  * cross-origin isolated になり (ならなければ実行しない = fail closed)、opaque origin で動くことは本番ビルドでも
  * 確かめたいので、入力付きの実行を 1 本ここで回し、実行コードから見た origin と isolation も出させる。
- * Pyodide を jsDelivr から取るので `@nightly`。
+ * 本物の Pyodide の重い検査なので `@nightly` (本体を自分の配信物だけから読むことは、上の #1414 の検査が PR ゲートで見る)。
  */
 test('production build: @nightly Python が隔離した runner で input() の行を読み、success で終わる', async ({
   page,
@@ -1456,4 +1620,31 @@ test('production build: @nightly Python が隔離した runner で input() の�
   await expect(terminal.locator('.xterm-rows')).toContainText('sum-8 null True');
   expect(dialogs).toBe(0);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+});
+
+/**
+ * 追加ライブラリは今までどおり jsDelivr から入る (#1414)。lock file の `file_name` は配信元の絶対 URL に書き換えてあり、Pyodide は
+ * それを取得だけでなく、wheel が同梱する共有ライブラリの置き場 (h5py の `h5py.libs/libhdf5.so`) を探すのにも使う。ただの絶対 URL に
+ * すると、numpy は動いても h5py の import が落ちる (`pyodideLibrary.ts` の `pyodidePackageUrl`)。外部から取るので `@nightly`。
+ */
+test('production build: @nightly Python の追加ライブラリ (numpy と、共有ライブラリを同梱する h5py) が import できる (#1414)', async ({
+  page,
+}) => {
+  test.setTimeout(360_000);
+  const requests = watchPyodideRequests(page);
+  const app = new EditorApp(page);
+  await app.openCasualFresh();
+  await app.setLanguage('python');
+  await app.focusEditor();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type(
+    'import numpy\nimport h5py\nprint("np-" + str(numpy.arange(9).sum()), "h5py-" + h5py.version.hdf5_version[:2])'
+  );
+  expect(await runAndWait(page, 240_000), await terminalText(page)).toBe('success');
+  await expect.poll(() => terminalText(page)).toContain('np-36 h5py-1.');
+
+  const wheels = requests.cdn.map((url) => url.replace(PYODIDE_CDN_URL, ''));
+  expect(wheels.map((name) => name.split('-')[0])).toEqual(expect.arrayContaining(['micropip', 'numpy', 'h5py']));
+  expect(wheels.filter((name) => !name.endsWith('.whl'))).toEqual([]);
 });

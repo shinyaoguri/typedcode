@@ -20,7 +20,8 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *
  * - C・C++・Python の hello が動き、export した proof が verify-cli (fast) を通る。Python は `input()` も通す。WebKit でも
  *   Python が動くのは、runner が isolation を文書の値ではなく検査用の Worker 同士の受け渡しで確かめるから (#1050)
- * - editor が別 origin から読む部品 (Turnstile・Font Awesome・clang・Pyodide・PyPI) が `require-corp` の文書で読める。
+ * - editor が別 origin から読む部品 (Turnstile・clang・Pyodide の追加ライブラリ・PyPI) と、自分の配信物の Font Awesome (#1413) が
+ *   `require-corp` の文書で読める。
  *   `page.route` で差し替えた応答は CORS / CORP の検査に掛からないので、**本物の配信元に繋ぐ** (差し替えない)
  *
  * 外部の配信物に依存するので `@nightly` (code-execution-c-python.spec.ts と同じ扱い)。ヘッダの値・作業スペースへの移動・
@@ -90,7 +91,7 @@ test('python: @nightly SEB 用の入口で hello と input() が実行され、e
   await expectExportPasses(app);
 });
 
-test('@nightly SEB 用の入口で、本物の Turnstile・Font Awesome・clang・Pyodide・PyPI が読める (#1049)', async ({
+test('@nightly SEB 用の入口で、本物の Turnstile・clang・Pyodide の追加ライブラリ・PyPI と、自分の配信物の Font Awesome が読める (#1049 / #1413)', async ({
   page,
 }) => {
   const app = await openSebEntry(page);
@@ -109,21 +110,14 @@ test('@nightly SEB 用の入口で、本物の Turnstile・Font Awesome・clang�
 
   const [pypi] = PYPI_ORIGINS;
   const parts = await page.evaluate(
-    async ({ font, clang, pyodide, pypiJson }) => {
-      const script = document.createElement('script');
-      // `crossorigin` を付けない: runner の importScripts と同じ no-cors の読み込みで、CORP の検査に掛かる
-      script.src = pyodide;
-      const pyodideLoaded = new Promise<boolean>((resolve) => {
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-      });
-      document.head.append(script);
+    async ({ font, clang, pyodidePackage, pypiJson }) => {
       const json = await fetch(pypiJson);
       const { urls } = (await json.clone().json()) as { urls: { url: string }[] };
       return {
         fontFaces: (await document.fonts.load(font)).map((face) => face.status),
         clang: (await fetch(clang, { method: 'HEAD' })).status,
-        pyodideLoaded: await pyodideLoaded,
+        // Pyodide と同じく fetch で取る (本体は自分の配信物で、上の Python の実行が見る。#1414)
+        pyodidePackage: (await fetch(pyodidePackage)).status,
         pypi: json.status,
         pypiFileOrigin: new URL(urls[0]!.url).origin,
         pypiFile: (await fetch(urls[0]!.url)).status,
@@ -132,14 +126,14 @@ test('@nightly SEB 用の入口で、本物の Turnstile・Font Awesome・clang�
     {
       font: FONT_AWESOME_FONT,
       clang: CLANG_BUNDLE_URL,
-      pyodide: `${PYODIDE_CDN_URL}pyodide.js`,
+      pyodidePackage: `${PYODIDE_CDN_URL}micropip-0.8.0-py3-none-any.whl`,
       pypiJson: `${pypi}/pypi/${PYPI_PROBE_PACKAGE}/json`,
     }
   );
   expect(parts).toEqual({
     fontFaces: ['loaded'],
     clang: 200,
-    pyodideLoaded: true,
+    pyodidePackage: 200,
     pypi: 200,
     pypiFileOrigin: PYPI_ORIGINS[1],
     pypiFile: 200,

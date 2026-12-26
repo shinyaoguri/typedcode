@@ -79,7 +79,7 @@ Safe Exam Browser の調査用のページ (#1043 / #1046。[seb-probe.md](seb-p
 | `[data-probe-section="hashes"]` | `data-probe-url` | URL | 最後に照合に使った `location.href` (pushState の後に照合し直したかを見分ける) |
 | `[data-probe-section="features"]` | `data-probe-coep` | `credentialless` / `require-corp` | `location.search` の `coep` から読んだ、この文書の COEP の切り替え (`?coep=require-corp` のときだけ `require-corp`)。節の処理を始めた時点で付く |
 | `[data-probe-section="turnstile"]` | `data-probe-site-key-kind` | `empty` / `test-always-pass` / `test-always-block` / `test-force-interactive` / `real` | 最後に「Turnstile を描く」を押したときのサイトキーの分類 (`classifyTurnstileSiteKey`)。押すまで無い |
-| `[data-probe-part]` (`fontAwesome` / `clang` / `pyodide` / `pypi` / `python`) | `data-probe-status` | `ok` / `error` | 別 origin の部品の行ごとの結果。確かめた部品の行だけがある (`python` は「Python を 1 行動かす」を押したときだけ) |
+| `[data-probe-part]` (`fontAwesome` / `clang` / `pyodide` / `pypi` / `python`) | `data-probe-status` | `ok` / `error` | 部品の行ごとの結果 (`fontAwesome`・`pyodide`・`python` は自分の配信物、ほかは別 origin。#1413 / #1414)。確かめた部品の行だけがある (`python` は「Python を 1 行動かす」を押したときだけ) |
 | `[data-probe-hash]` (`headerConfigKeyHash` / `headerRequestHash` / `jsConfigKey` / `jsBrowserExamKey`) | `data-probe-status` | `match` / `mismatch` / `no-value` | ハッシュの照合の結果。`no-value` は鍵か SEB の値が無い |
 
 ## 作問画面 (`/author`)

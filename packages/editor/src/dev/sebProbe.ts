@@ -5,13 +5,15 @@
  * 各節は `[data-probe-section]` の `data-probe-status` (pending / running / ok / error / skipped) で状態を出し、
  * ハッシュの照合の行は `[data-probe-hash]` の `data-probe-status` (match / mismatch / no-value) で結果を出す
  * (照合の節は、照合に使った `location.href` を `data-probe-url` に、ブラウザ機能の節は文書の COEP を `data-probe-coep` に出す)。
- * 別 origin の部品の行は `[data-probe-part]` の `data-probe-status` (ok / error) で、Turnstile の節はサイトキーの分類を
+ * 部品 (別 origin の部品と、自分の配信物の Font Awesome・Pyodide) の行は `[data-probe-part]` の `data-probe-status` (ok / error) で、Turnstile の節はサイトキーの分類を
  * `data-probe-site-key-kind` に出す (#1046)
  * (docs/state-contract.md の「SEB 調査ページ」)。固定文言は日本語だけで、i18n は通さない (dev 専用)。
  */
 
-import { CLANG_BUNDLE_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '@typedcode/code-runtime/origins';
-import { FONT_AWESOME_ORIGIN, TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
+import fontAwesomeCssUrl from '@typedcode/app-ui/styles/icons/_font-awesome.css?url';
+import { pyodideDir } from '@typedcode/code-runtime/delivery-paths';
+import { CLANG_BUNDLE_URL, PYODIDE_VERSION, PYPI_ORIGINS } from '@typedcode/code-runtime/origins';
+import { TURNSTILE_ORIGIN } from '../config/deliveryHeaders.js';
 import {
   applyTurnstileEvent,
   buildProbeReport,
@@ -22,7 +24,6 @@ import {
   compareSebHash,
   classifyTurnstileSiteKey,
   detectSebUserAgent,
-  FONT_AWESOME_CSS_PATH,
   FONT_AWESOME_FONT,
   type HashComparison,
   initialTurnstileProbe,
@@ -61,7 +62,7 @@ interface Row {
   value: unknown;
   /** ハッシュの照合の行だけ: `data-probe-hash` の名前と照合の結果 */
   hash?: { id: string; status: HashComparison['status'] };
-  /** 別 origin の部品の行だけ: `data-probe-part` の名前と結果 */
+  /** 部品の行だけ: `data-probe-part` の名前と結果 */
   part?: { id: PartId; status: PartResult['status'] };
 }
 
@@ -436,20 +437,21 @@ function reloadWithNonce(): void {
   location.assign(withNonce(location.href, randomNonceHex()));
 }
 
-// --- 6. 別 origin の部品 (#1046) ---
+// --- 6. 部品 (別 origin の部品と、自分の配信物の Font Awesome・Pyodide。#1046) ---
 
-/** 別 origin の CSS・JS・fetch を待つ上限 */
+/** 部品の CSS・JS・fetch を待つ上限 */
 const EXTERNAL_LOAD_TIMEOUT_MS = 15000;
 /** Pyodide の本体 (約 10 MB) を読んで Python を 1 行動かすのを待つ上限 */
 const PYTHON_RUN_TIMEOUT_MS = 120000;
 
-const FONT_AWESOME_CSS_URL = `${FONT_AWESOME_ORIGIN}${FONT_AWESOME_CSS_PATH}`;
-const PYODIDE_SCRIPT_URL = `${PYODIDE_CDN_URL}pyodide.js`;
+/** Pyodide の本体。editor の runner と同じ、自分の配信物から読む (#1414) */
+const PYODIDE_INDEX_URL = new URL(`/${pyodideDir(PYODIDE_VERSION)}/`, location.href).href;
+const PYODIDE_SCRIPT_URL = `${PYODIDE_INDEX_URL}pyodide.js`;
 /** micropip が引く PyPI の JSON API (`PYPI_ORIGINS` の先頭が API、後ろは配布物の取得元) */
 const PYPI_JSON_URL = `${PYPI_ORIGINS[0]}/pypi/${PYPI_PROBE_PACKAGE}/json`;
 
 const PART_LABELS: Record<PartId, string> = {
-  fontAwesome: `Font Awesome (CSS と font。${FONT_AWESOME_CSS_URL})`,
+  fontAwesome: `Font Awesome (自分の配信物の CSS と font。${fontAwesomeCssUrl})`,
   clang: `clang の bundle (HEAD。${CLANG_BUNDLE_URL})`,
   pyodide: `Pyodide の JS (${PYODIDE_SCRIPT_URL})`,
   pypi: `PyPI の JSON (${PYPI_JSON_URL})`,
@@ -500,15 +502,13 @@ function renderParts(running: boolean): void {
   });
 }
 
-/** editor の `index.html` と同じ CSS を入れ、Font Awesome の solid の font が読めるかを見る */
+/** editor の `main.css` が読むのと同じアイコンの CSS (自分の配信物。#1413) を入れ、Font Awesome の solid の font が読めるかを見る */
 async function checkFontAwesome(): Promise<PartCheck> {
   document.getElementById('probe-fa-css')?.remove();
   const link = document.createElement('link');
   link.id = 'probe-fa-css';
   link.rel = 'stylesheet';
-  link.crossOrigin = 'anonymous';
-  link.referrerPolicy = 'no-referrer';
-  link.href = FONT_AWESOME_CSS_URL;
+  link.href = fontAwesomeCssUrl;
   const loaded = waitForElementLoad(link, 'Font Awesome の CSS');
   document.head.append(link);
   await loaded;
@@ -579,7 +579,7 @@ async function checkPython(): Promise<PartCheck> {
   await ensurePyodideScript();
   const load = loadPyodideFn();
   if (typeof load !== 'function') return { ok: false, detail: `typeof loadPyodide: ${typeof load}` };
-  pyodideInstance ??= (load as LoadPyodide)({ indexURL: PYODIDE_CDN_URL }).catch((err: unknown) => {
+  pyodideInstance ??= (load as LoadPyodide)({ indexURL: PYODIDE_INDEX_URL }).catch((err: unknown) => {
     pyodideInstance = null;
     throw err;
   });

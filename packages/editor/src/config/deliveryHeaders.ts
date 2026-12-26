@@ -33,6 +33,7 @@
  * - `frame-src 'self'`: runner のページ (同じ origin。sandbox で opaque origin になる)
  * - `data:` (img-src): Monaco の波線の SVG と xterm
  * - `style-src 'unsafe-inline'`: index.html の inline の `<style>`、Monaco・xterm の style 属性
+ * - `font-src 'self'`: アイコン (Font Awesome) の CSS と font は自分の配信物から読む (#1413。`@typedcode/app-ui` の `styles/icons/`)
  * - Pyodide の取得元と PyPI は入れない: Python は runner のページの中でだけ動き、その許可は runner の CSP が持つ (#897。
  *   srcdoc だった間は継承のために要った)
  * - Cloudflare Web Analytics: Pages が配信のときに beacon を差し込む (#655)
@@ -75,9 +76,6 @@ export const EDITOR_ASSETS_DIR = 'assets';
 /** Turnstile の配信元 (script と iframe)。`TurnstileService.ts` の script の URL もここから作る */
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
-/** Font Awesome の stylesheet と webfont の配信元 (editor の `index.html` と author の `index.html` の `<link>`) */
-export const FONT_AWESOME_ORIGIN = 'https://cdnjs.cloudflare.com';
-
 /** Cloudflare Web Analytics の beacon の script と、その送信先 */
 export const WEB_ANALYTICS_SCRIPT_ORIGIN = 'https://static.cloudflareinsights.com';
 export const WEB_ANALYTICS_CONNECT_ORIGIN = 'https://cloudflareinsights.com';
@@ -117,8 +115,8 @@ export function contentSecurityPolicyDirectives(apiUrl: string | undefined): Csp
         WEB_ANALYTICS_SCRIPT_ORIGIN,
       ],
     ],
-    ['style-src', ["'self'", "'unsafe-inline'", FONT_AWESOME_ORIGIN]],
-    ['font-src', ["'self'", FONT_AWESOME_ORIGIN]],
+    ['style-src', ["'self'", "'unsafe-inline'"]],
+    ['font-src', ["'self'"]],
     ['img-src', ["'self'", 'data:', 'blob:']],
     ['connect-src', ["'self'", ...(apiOrigin ? [apiOrigin] : []), CLANG_ASSETS_ORIGIN, WEB_ANALYTICS_CONNECT_ORIGIN]],
     ['frame-src', ["'self'", TURNSTILE_ORIGIN]],

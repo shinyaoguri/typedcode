@@ -1,6 +1,6 @@
 # ADR-0056: Python (Pyodide) を opaque origin の sandbox iframe の中の Worker で実行し、記録の保存領域から隔離する
 
-- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897)
+- **Status**: Accepted (runner の配信は srcdoc から専用ページへ ADR-0060 で改訂。#897。Pyodide の本体の配信元は決定 6 の追記で改訂。#1414)
 - **Date**: 2026-11-20
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#719 を閉じる PR。方式の決定と PoC の実測は #650)
@@ -59,6 +59,13 @@ ADR-0047 は Python (Pyodide) をメインスレッドから専用の module Wor
    ```
 
    `'unsafe-eval'` は付けない (`js.eval`・`run_js`・`Function` で runner の文脈のコードを作る経路を塞ぐ。Pyodide は無しで動く)。通信は、ランタイムの取得元と、既にある micropip の自動インストールが要る PyPI だけにする。**実行コードから、それ以外への通信は通らなくなる**。許可は 1 か所の定数から作り、足すときはこの ADR を更新する
+   - **追記 (2026-12-26 / #1414)**: Pyodide の本体 (npm の `pyodide` 0.27.0 の 5 ファイル) を、jsDelivr ではなく自分の配信物 (`/runner/python/pyodide-<版>/`) から読む。jsDelivr の障害や学校のネットワークでの遮断で Python が動かなくなるのと、授業の開始時の集中を無償の CDN に載せるのを避けるため。追加ライブラリ (micropip・numpy など) は npm に入っていないので、今までどおり jsDelivr から取る。CSP は、`script-src` から jsDelivr を外し (runner と Pyodide のスクリプトは `'self'` で通る)、`connect-src` に `'self'` を足す (Pyodide が wasm・標準ライブラリ・lock file を fetch で読む):
+
+     ```
+     default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self' <Pyodide の追加ライブラリの配信元> https://pypi.org https://files.pythonhosted.org
+     ```
+
+     `'self'` で、実行コードはアプリの配信元の URL へも要求を送れるようになる。そこにあるのは認証なしで公開している静的なファイルだけで、API (Workers) は別の origin なので今までどおり届かない。runner は opaque origin のままなので、要求は `Origin: null` の別 origin 扱いになり、保存領域や親の DOM には届かない。Pyodide の本体を読めるように、`_headers` に CORS の規則を足した。iframe の属性・fail closed・親から渡すもの・本体を最初の実行まで読まないことは変えていない
 7. **出力**: Worker がまとめて送り (8 KiB・16ms・入力待ちの前・終了の前)、親が JS / TS (ADR-0041) と同じ予算 (100 万文字) で打ち切る
 8. **寿命**: ADR-0047 と同じ。初期化で runner を作って実行をまたいで保ち、停止・タイムアウト・異常・予算の超過で iframe を除去して、次の実行で作り直す
 

@@ -3,6 +3,9 @@
  * Vivid Orange Theme VSCode-like Interface
  */
 
+/* Icons: アプリの CSS が後ろから上書きするので先頭で読む */
+@import "@typedcode/app-ui/styles/icons/_font-awesome.css";
+
 /* Variables */
 @import "./variables/_colors.css";
 

@@ -66,26 +66,19 @@ describe('author deliveryHeaders', () => {
     ]);
   });
 
-  it('pins the full set of external hosts to the clang assets, Font Awesome and Web Analytics', () => {
+  it('pins the full set of external hosts to the clang assets and Web Analytics', () => {
     const hosts = new Set(allSources().filter((source) => /^https?:\/\//.test(source)));
     expect([...hosts].sort()).toEqual(
-      [
-        'https://assets.typedcode.dev',
-        'https://cdnjs.cloudflare.com',
-        'https://cloudflareinsights.com',
-        'https://static.cloudflareinsights.com',
-      ].sort()
+      ['https://assets.typedcode.dev', 'https://cloudflareinsights.com', 'https://static.cloudflareinsights.com'].sort()
     );
   });
 
-  it('allows every external stylesheet and script the author page links to', () => {
+  it('links no stylesheet or script from another origin in the author page (#1413)', () => {
     const html = readFileSync(fileURLToPath(new URL('../../../index.html', import.meta.url)), 'utf8');
     const linked = [...html.matchAll(/<(?:link|script)\b[^>]*\b(?:href|src)="(https?:\/\/[^"]+)"/g)].map(
       (m) => new URL(String(m[1])).origin
     );
-    expect(linked.length).toBeGreaterThan(0);
-    const allowed = new Set([...(csp().get('style-src') ?? []), ...(csp().get('script-src') ?? [])]);
-    for (const origin of linked) expect(allowed.has(origin), origin).toBe(true);
+    expect(linked).toEqual([]);
   });
 
   it('keeps cross-origin isolation (COOP same-origin, COEP credentialless) next to the CSP', () => {
@@ -109,6 +102,7 @@ describe('author deliveryHeaderRules', () => {
       '/runner/python/*',
       '/runner/p5/*',
       '/assets/wasm-runtime/*',
+      '/runner/python/pyodide-0.27.0/*',
     ]);
     expect(rules[0]).toEqual({ path: '/*', detach: [], headers: deliveryHeaders() });
   });
@@ -124,6 +118,15 @@ describe('author deliveryHeaderRules', () => {
     expect(effectiveHeaders(rules, '/runner/python/')).toEqual({
       ...CROSS_ORIGIN_ISOLATION_HEADERS,
       [CSP]: PYTHON_RUNNER_CSP,
+    });
+  });
+
+  it('serves the Pyodide files with the Python runner CSP, readable from the opaque-origin runner and cached for good (#1414)', () => {
+    expect(effectiveHeaders(rules, '/runner/python/pyodide-0.27.0/pyodide.asm.wasm')).toEqual({
+      ...CROSS_ORIGIN_ISOLATION_HEADERS,
+      [CSP]: PYTHON_RUNNER_CSP,
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'public, max-age=31536000, immutable',
     });
   });
 
