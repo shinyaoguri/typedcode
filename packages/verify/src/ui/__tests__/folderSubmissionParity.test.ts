@@ -302,7 +302,7 @@ describe('a folder over the limits of a submission (#1281)', () => {
 
     const tab = s.tabAt('valid_proof.json');
     expect(tab).toMatchObject({ status: 'error', proofData: null, verificationResult: null });
-    expect(tab.error).toContain(`Folder size exceeds limit (${limits.maxTotalBytes} bytes)`);
+    expect(tab.error).toContain(`Submission size exceeds limit (${limits.maxTotalBytes} bytes)`);
     expect(s.waiting.size).toBe(0);
     expect(rows()).toEqual(['notes.txt: success', 'valid.js: success', 'valid_proof.json: error']);
   });
