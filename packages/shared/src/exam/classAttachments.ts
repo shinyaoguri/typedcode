@@ -17,7 +17,8 @@
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import type { ClassPackage, ClassPackageWithMaterials } from '../types/exam.js';
+import { checkTypingAssist, type TypingAssistCheck } from '../typingAssist.js';
+import type { AnyClassPackage } from '../types/exam.js';
 
 /** 一覧の schema 識別子 (書き手が書く版)。生成物の `path` は、作業フォルダからの相対パス (#1306) */
 export const CLASS_ATTACHMENTS_SCHEMA = 'tcclass-attachments/2' as const;
@@ -274,7 +275,7 @@ export interface ClassAttachmentsCheckInput {
   proofs: readonly ClassAttachmentProofInput[];
   attachments: readonly ClassAttachmentsFileInput[];
   /** 教員の手元の原本 (`readClassPackage` で読めたもの) */
-  classPackage: ClassPackage | ClassPackageWithMaterials;
+  classPackage: AnyClassPackage;
 }
 
 /** `mismatch` の内訳 (名前の UTF-16 コード単位の昇順) */
@@ -311,6 +312,11 @@ export interface ClassAttachmentCheck {
   differences?: ClassAttachmentDifferences;
   /** 一覧にこの proof のタブがあるときだけ */
   outputs?: ClassAttachmentOutputsCheck;
+  /**
+   * 入力の補助の指定と、proof の宣言の照合 (#1315)。別の配布物の答案と分かった (`problem-mismatch`) proof には無い。
+   * 問題を決められない (`unidentified`) proof には付ける: 教材も初期コードも無い問題の答案は、どれもこれになる
+   */
+  assist?: TypingAssistCheck;
 }
 
 function splitPath(path: string): { dir: string; file: string } {
@@ -318,11 +324,15 @@ function splitPath(path: string): { dir: string; file: string } {
   return { dir: path.slice(0, slash + 1), file: path.slice(slash + 1) };
 }
 
+/** 検証前の proof のイベント。配列でなければ空 */
+function eventsOf(proof: unknown): unknown[] {
+  const events = isObj(proof) && isObj(proof.proof) ? proof.proof.events : undefined;
+  return Array.isArray(events) ? events : [];
+}
+
 /** proof の雛形の記録のうち、授業の配布物から開いたもの (最初の 1 つ)。無ければ null */
 function classTemplateNameOf(proof: unknown): string | null {
-  const events = isObj(proof) && isObj(proof.proof) ? proof.proof.events : undefined;
-  if (!Array.isArray(events)) return null;
-  for (const event of events) {
+  for (const event of eventsOf(proof)) {
     if (!isObj(event) || event.type !== 'templateInjection' || !isObj(event.data)) continue;
     const name = event.data.templateName;
     if (typeof name === 'string' && name.startsWith('tcclass/')) return name;
@@ -373,11 +383,9 @@ export function checkClassAttachments(input: ClassAttachmentsCheckInput): ClassA
   const pkg = input.classPackage;
   const problemIds = new Set(pkg.bundle.problems.map((problem) => problem.problemId));
   const originalOf = (problemId: string): ClassAttachmentMaterial[] =>
-    pkg.schema === 'tcclass/2'
-      ? pkg.materials
-          .filter((material) => material.problemId === problemId)
-          .map(({ path, bytes, sha256: hash }) => ({ path, size: bytes.byteLength, sha256: hash }))
-      : [];
+    ('materials' in pkg ? (pkg.materials ?? []) : [])
+      .filter((material) => material.problemId === problemId)
+      .map(({ path, bytes, sha256: hash }) => ({ path, size: bytes.byteLength, sha256: hash }));
   const manifests = new Map<string, ClassAttachments | null>();
   for (const { path, manifest } of input.attachments) {
     const { dir, file } = splitPath(path);
@@ -398,7 +406,8 @@ export function checkClassAttachments(input: ClassAttachmentsCheckInput): ClassA
     };
 
     const templateName = classTemplateNameOf(proof);
-    if (!tab && templateName === null) return { ...head, code: 'unidentified' };
+    const assist = checkTypingAssist('assist' in pkg ? pkg.assist : null, eventsOf(proof));
+    if (!tab && templateName === null) return { ...head, code: 'unidentified', assist };
     let classId: string;
     let problemId: string;
     if (tab) {
@@ -415,7 +424,7 @@ export function checkClassAttachments(input: ClassAttachmentsCheckInput): ClassA
       problemId = found;
     }
 
-    const ids = { classId, problemId };
+    const ids = { classId, problemId, assist };
     const original = originalOf(problemId);
     const listed = tab?.materials ?? [];
     if (original.length === 0 && listed.length === 0) return { ...head, ...ids, code: 'not-applicable' };

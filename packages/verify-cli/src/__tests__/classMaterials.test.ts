@@ -19,6 +19,7 @@ import {
   sourceSha256,
   type ClassAttachmentTabInput,
   type ClassPackageWithMaterials,
+  type TypingAssistCheck,
 } from '@typedcode/shared';
 import { formatClassMaterials } from '../output.js';
 import { createDirNamer } from '../extractSources.js';
@@ -128,6 +129,7 @@ describe('verifyInput with a class package (#1258)', () => {
       classId: 'week-5',
       problemId: 'sum',
       outputs: { status: 'included', files: [{ path: 'output/result.txt', size: 7 }], source: 'same' },
+      assist: { code: 'assist-not-specified', turnedOff: [], differences: [] },
     });
     expect(logged.join('\n')).toMatch(/^Materials:\s+MATCH: /m);
   });
@@ -163,6 +165,21 @@ describe('verifyInput with a class package (#1258)', () => {
     const records = await run(await writeZip(submission(listOf(), TAMPERED)));
 
     expect(records.results[0]).toMatchObject({ valid: false, classMaterials: { code: 'match' } });
+  });
+
+  it('says that the typing aids cannot be confirmed when the proof has no declaration, and keeps it valid (#1315)', async () => {
+    const { materials, ...rest } = classPackage() as ClassPackageWithMaterials;
+    const assist = { completion: false, brackets: true, indent: true };
+    const records = await run(await writeZip(submission()), {
+      classPackage: { ...rest, schema: 'tcclass/3', assist, materials },
+    });
+
+    expect(records.results[0]).toMatchObject({
+      valid: true,
+      classMaterials: { code: 'match', assist: { code: 'assist-declaration-missing', turnedOff: ['completion'] } },
+    });
+    expect(records.summary).toEqual([{ filename: 'valid_proof.json', valid: true }]);
+    expect(logged.join('\n')).toMatch(/^Typing aids: NOT CONFIRMED: .*completion/m);
   });
 
   it('does not report the outputs as sources without a proof', async () => {
@@ -243,5 +260,29 @@ describe('typedcode-verify --class-package (#1258)', () => {
 
     expect(res.exitCode).toBe(1);
     expect(plain(res.stderr)).toContain('Invalid class package (.tcclass): invalid-structure.');
+  });
+});
+
+describe('the typing aids in the text output (#1315)', () => {
+  const lines = (assist: TypingAssistCheck): string[] =>
+    plain(formatClassMaterials({ code: 'not-applicable', listing: 'no-list', assist }))
+      .split('\n')
+      .filter((line) => /^Typing aids|^ {2}(on:|\(\+)/.test(line));
+
+  it.each([
+    ['assist-as-specified', 'Typing aids: AS SPECIFIED: turned off in every record (completion, auto-indent)'],
+    ['assist-allowed', 'Typing aids: ALLOWED: the class package keeps all of them'],
+    ['assist-not-specified', 'Typing aids: NOT SPECIFIED: the class package turns nothing off'],
+  ] as const)('states %s in one line', (code, line) => {
+    expect(lines({ code, turnedOff: ['completion', 'indent'], differences: [] })).toEqual([line]);
+  });
+
+  it('names the first records that differ and tells how many are left', () => {
+    const differences = Array.from({ length: 7 }, (_, i) => ({ eventIndex: i + 1, items: ['completion' as const] }));
+    expect(lines({ code: 'assist-differs', turnedOff: ['completion'], differences })).toEqual([
+      'Typing aids: DIFFERS: the class package turns off completion, but the proof records them as on',
+      ...[1, 2, 3, 4, 5].map((n) => `  on:        completion @ event ${n}`),
+      '  (+2 more)',
+    ]);
   });
 });

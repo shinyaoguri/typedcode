@@ -396,7 +396,7 @@ interface SignedCheckpointEnvelope {
 - **タブ展開**: 各問を 1 タブで開く (1問1タブ)。class タブは **casual タブ** (`examContext` なし → 通常の genesis、**root 束縛なし**)。スターターコードは `templateInjectionEvent` で「与えられた雛形」として注入し、`templateName='tcclass/${classId}/${problemId}'` が **self-asserted problemId を proof に残す**。`mode:'class'` は自己申告で記録される。**新イベント型/proof フィールドは増えず `PROOF_FORMAT_VERSION` は据え置き** (完全後方互換)。
 - **能力差** (`core/mode.ts`): casual に対し問題表示 (`problemPanel`) と**受動的 fullscreen 記録** (`fullscreenTracking` だが要求バナーは出さない = `fullscreenBanner:false`) を足す。タブは緩 (`tabLock:false`)、汎用 DL も残す。教室・多人数・不安定網ゆえ export は best-effort。
 - **方針 (`policy`, #645)**: 教員が配布物で決める能力。`{ screenshots, fullscreenTracking, preExportBestEffort }` の 3 つで、**ある場合は全て boolean で必須**。欠け・型違い (`'false'`・`0`・`null` など)・`policy` 自体が object でないものは補完も変換もせず、`parseClassPackage` がファイルごと拒否する (知らないキーは落とす)。`policy` の無いファイル (#645 より前のもの) は従来どおり読め、読み込んだ場所の方針で開く (`/class` は教室で実施、`/assignment` と練習 (`/`) は持ち帰り、作業スペースの中ならその方針)。方針は作業スペース (下記) の URL が持ち、起動時に能力へ重ねる (`capabilitiesWithPolicy`: 3 つを上書きし、起動時の画面共有の勧誘は `screenshots` に従う)。#646 より前の版が `/class` `/assignment` で覚えた方針 (`typedcode-class-policy-<mode>`) は、従来の URL で開いたときに読むだけで、新しくは書かない。schema は `tcclass/1` のまま、proof の形式は変わらない。試験 (`.tcexam`) は方針を見ない。
-- **作業スペース (#646 / ADR-0062)**: `.tcclass` は classId と方針の組ごとの作業スペースで開く。URL は `/w/class/<encodeURIComponent(classId)>/<方針>` で、`<方針>` は `classroom` (3 つとも true)・`take-home` (3 つとも false)、それ以外は `custom-<3 ビット>` (`screenshots`・`fullscreenTracking`・`preExportBestEffort` の順。`custom-111` と `custom-000` は不正)。mode・能力・storage 名前空間 (§5.1) は、タブを作る前に URL だけから決まる。
+- **作業スペース (#646 / ADR-0062)**: `.tcclass` は classId と方針の組ごとの作業スペースで開く。URL は `/w/class/<encodeURIComponent(classId)>/<方針>` で、`<方針>` は `classroom` (3 つとも true)・`take-home` (3 つとも false)、それ以外は `custom-<3 ビット>` (`screenshots`・`fullscreenTracking`・`preExportBestEffort` の順。`custom-111` と `custom-000` は不正)。入力の補助を切る配布物では、その後ろに `-assist-<3 ビット>` が付く (§4.8.2)。mode・能力・storage 名前空間 (§5.1) は、タブを作る前に URL だけから決まる。
   - `mode` は方針から決まる: `screenshots` が true なら `class`、false なら `assignment`。新形式では root に束縛される (§4.11)。検証は `mode` を信頼の判定に使わない (ADR-0020)
   - 練習 (`/`)・`/class`・`/assignment`・別の作業スペースで読み込むと、移動先の名前空間の sessionStorage (`typedcode-pending-class-package<名前空間>`) へ配布物を書き、記録の計算を待ち、いまの作業を保存してからページごと移る。どれかに失敗すると移らない
   - 同じ classId・同じ方針の改訂版は同じ作業スペースで開く。既にあるファイル名のタブは作り直さず (コード・記録・初期コードはそのまま)、問題文と入出力例だけを差し替え、無いファイル名だけタブを足す
@@ -419,7 +419,7 @@ interface SignedCheckpointEnvelope {
 }
 ```
 
-- **版の使い分け**: 教材が 1 件以上あるときだけ `tcclass/2`、無ければ `tcclass/1` で書く (教材の無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前 (#1257 より前) の editor は、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)
+- **版の使い分け**: 補助の指定 (§4.8.2) があれば `tcclass/3`。無ければ、教材が 1 件以上あるときだけ `tcclass/2`、教材も無ければ `tcclass/1` で書く (教材も指定も無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前 (#1257 より前) の editor は、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)
 - **並び**: 書き手は、`bundle` の問題の順、同じ問題の中では `path` の UTF-16 コード単位の昇順に並べる。読み手は順を問わない
 - **検査** (作問画面と editor が、shared の同じ関数を通る)。1 つでも当たれば配布物全体を断り、一部だけを読み込まない
   - `problemId` が `bundle` にある
@@ -427,11 +427,29 @@ interface SignedCheckpointEnvelope {
   - `base64` は標準のアルファベットで、`=` の詰めがあり、改行を含まない。復号して符号化し直すと同じ文字列になる。空のファイルは空文字列
   - `sha256` が復号した中身と一致する
   - 1 つの問題に 32 件まで、配布物全体の中身の合計は 5 MiB (5,242,880 バイト) まで。合計は復号する前に、文字数から求めて確かめる
-- **断る理由**は、新しい版 (`tcclass/3` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。editor の問題ローダは `#class-loader-error[data-reason]` と、教材の誤りの `li[data-code][data-problem][data-path]` に出す。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
+- **断る理由**は、新しい版 (`tcclass/4` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。editor の問題ローダは `#class-loader-error[data-reason]` と、教材の誤りの `li[data-code][data-problem][data-path]` に出す。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
 - **言語**: 実行に渡せるのは C / C++ だけ。作問画面は、言語 (`starter.language`、無ければ許可言語の先頭。中身が空の初期コードは配らないので、そのときも許可言語の先頭) が C / C++ でない問題に教材があれば書き出さない
 - **作問画面** (#1256): 問題定義の `materials` (§4.10) の参照先をバイト列のまま読み、`path` は参照先の basename (NFC)。書き出しと同じ規則で、一括検証とターミナルの実行にも入力ファイルとして渡す (規則に合わない・欠けているときは走らせない)。問題のコピーは教材もバイト列のまま写す
 - **試験は対象外**: `.tcexam` と `exam-package@2` は教材を持たない。作問画面は、教材のある問題を含む試験を `.tcexam` に書き出さない
 - **保証**: 教材は `tcclass/1` と同じく署名されない。`sha256` は壊れていないことの確認で、配布元の証明ではない。教材のバイト列は、打鍵としても、イベントとしても記録しない
+
+#### 4.8.2. 入力の補助を切る配布物 `tcclass/3` (ADR-1315)
+
+教員は、補完・括弧の自動閉じ・自動インデントをそれぞれ切った `.tcclass` を配れる (#1315)。項目と意味は、試験の `input.assist` (§4.7、ADR-1017) と同じである。
+
+```json
+{
+  "schema": "tcclass/3",
+  "assist": { "completion": false, "brackets": true, "indent": true }
+}
+```
+
+- ほかのキーは `tcclass/1` と同じ。教材があれば `materials` (§4.8.1) も持つ (無ければキーごと無い)
+- `assist` は必須で、3 つとも boolean で必須。`false` = 使えない。欠け・型違いは断る (`invalid-structure`)。`tcclass/1`・`/2` にある `assist` も、落とさずに断る
+- 指定の無い配布物は `tcclass/1` か `/2` のままで、バイト列は変わらない。#1315 より前の editor は、`tcclass/3` を「新しい版」として断る
+- **効かせ方**: 作業スペースの URL と名前空間の `<方針>` に `-assist-<3 ビット>` を付け (`completion`・`brackets`・`indent` の順。`0` = 切る)、起動時に 1 回だけ決める。例は `take-home-assist-010`。どれも切らない指定は、付けない (指定が無いのと同じ作業スペース)。`-assist-111` は不正な URL
+- 切った状態は、試験と同じく `environmentProbe` の `editorAssist` に残る。切っている間は、問題パネルに切ってある補助を出し続ける
+- `.tcclass` には署名が無いので、書き換えは防げない。採点側は、原本の指定と証明の宣言を照合できる (§5.2.2)
 
 ### 4.9. 問題の入出力例 (ADR-0048)
 
@@ -834,7 +852,7 @@ legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 
 |---|---|---|
 | 練習 (`/`・`/casual`) | なし | `typedcode-session` |
 | `/class`・`/assignment`・`/exam` | `-<mode>` | `typedcode-session-class` |
-| 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
+| 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` (補助を切る配布物は `<方針>-assist-<3 ビット>`。§4.8.2) | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
 | 試験の作業スペース `/w/exam/<examId>[/<variant>]` | `-w:exam:<encodeURIComponent(examId)>[:<encodeURIComponent(variant)>]` | `typedcode-session-w:exam:final-2026:B` |
 
 SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外した URL と同じ名前空間を使う。
@@ -970,7 +988,18 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
 - 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
 - verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
-- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
+- **入力の補助 (`assist`。#1315 / ADR-1315)**: 結果には、`tcclass/3` の指定と、proof にある補助の宣言 (`environmentProbe` の `editorAssist`) の照合も付く。教材のコードとは独立で、`problem-mismatch` (別の配布物の答案) のときだけ付かない。問題を決められない proof (`unidentified`) にも付く (指定は配布物に 1 つで、問題によらない)。規則は shared の `checkTypingAssist`
+
+  | `assist.code` | 条件 |
+  |---|---|
+  | `assist-not-specified` | 原本に指定が無い |
+  | `assist-allowed` | 指定はあるが、切る項目が無い |
+  | `assist-differs` | 切る項目が使えたと宣言しているものが 1 つでもある (`differences` に、イベントの番号と項目)。ほかの宣言が読めなくてもこれが先 |
+  | `assist-declaration-missing` | 宣言が無いか、読めない宣言・切る項目の値が無い宣言がある (legacy・`editor-assist/1` を含む) |
+  | `assist-as-specified` | すべての宣言で、切る項目が切れている |
+
+  使えるとした項目は比べない (学生が使わなくてよいもので、証明からは違反にならない)。`valid`・受理・終了コードは変えない
+- 検証 Web は、結果のカード「授業の配布物との照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 
@@ -1482,12 +1511,13 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - **問題パッケージ**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様のパッケージで、`exam-package@2` として読む。無ければ legacy の `.tcexam`。読めなくても別の版で読み直さない)。`exam-package@1` は「対応していない版」と断る (#1403)。新仕様の proof の束縛は `problemBinding` の 1 つの検査で、段ごとの合否は出さない。パッケージを渡したのに束縛しない組み合わせ (exam ブロックの無い proof・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ) は失敗にする
 - **出力**: `--- Details ---` に仕様と言語の切り替えの履歴 (チェーンの `languageSet` から導いた `[{sequence, language}]`)。`--result-json` の各要素に `spec` と `languageHistory` を足す (既存の項目は変えない。legacy の履歴は null)
 - **typing-proof@2 (#1141)**: 仕様の識別子・言語の履歴・三層保証・exit code は legacy と同じ経路で出る。PoSW の検査が `not-applicable` なので、`fast` でも「PoSW を再計算していない」とは出さない。`detail` に足した 3 項目のうち、表示するのは `replacements.unrecorded` と `checkpointReceipts` (次の 2 項目)
-- **操作の記録 (#1145)**: `typing-proof@2` で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) を、shared の純関数 `summarizeRecordedOperations` が要約し、Web はカード、CLI は `--- Recorded operations ---` と `--result-json` の `recordedOperations` に同じ値を出す。数えるのはこの関数だけで、判定には効かない。編集の件数と挿入した文字数は、原因ごとの値の合計がプロセス要約の値と一致する (内部コピーの監査イベントを数えない)。記録の有無は 4 つに分ける (ADR-0068 の決定 3)
+- **操作の記録 (#1145)**: `typing-proof@2` で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認・入力の補助の状態) を、shared の純関数 `summarizeRecordedOperations` が要約し、Web はカード、CLI は `--- Recorded operations ---` と `--result-json` の `recordedOperations` に同じ値を出す。数えるのはこの関数だけで、判定には効かない。編集の件数と挿入した文字数は、原因ごとの値の合計がプロセス要約の値と一致する (内部コピーの監査イベントを数えない)。記録の有無は 4 つに分ける (ADR-0068 の決定 3)
   - この版では記録しない (`not-recorded-by-spec`): legacy 1.2.0。0 件と出さない
   - 検査を通らなかった (`chain-check-failed`): ハッシュチェーンの結果 (`chainValid`) が不合格。記録の中身を信用できないので、通らなかったことだけを出す
   - 記録が無い: 空の一覧・null。何を何に置き換えたかの記録が無い置換 (`detail.replacements.unrecorded`) は、記録の欠けとして編集の位置と一緒に出す (不正の証拠として扱わない。ADR-0069 の決定 3)
   - 不明: 記録した値が `unknown` (一致の数は null)
   - 検査を実施していない proof (対応していない版・構造の不正・上限で始めなかった検証) には要約を付けない
+  - 入力の補助 (#1315): 記録中のすべての宣言をまとめて、補完・括弧の自動閉じ・自動インデントごとに `on` / `off` / `mixed` (途中で変わった) / `unknown` (値を読めない宣言がある) のどれかにする (`summarizeTypingAssist`)。宣言が無ければ null
 - **答案の文字の由来 (#1146、ADR-0069 の決定 4)**: 操作の記録の要約の 1 項目 (`characterOrigins`) として、答案に入れた文字の**累計**と、最後に**残った**文字を、由来ごとに数える (shared の `countCharacterOrigins`)。`edit` と内容の再生だけで決め、文字列の形からは推定しない。文字数は UTF-16 のコード単位で、累計には IME の変換の途中で入れ替わった文字も入る
 
   | 区分 | 入れる編集 |
@@ -1748,7 +1778,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **入口 / `/`** | `/` と `/casual` は練習 (casual) のエディタを直接開く (ADR-0046。学生にモードを選ばせない)。`/class` `/assignment` `/exam` は教員が配る直リンクの入口。macOS の Safe Exam Browser で開くときは、どの URL も前に `/seb` を付けられる (`/seb/casual` など。文書の COEP だけが違い、モードと保存領域は同じ。#1049 / ADR-0064)。それ以外のパスは not-found 画面 (入口へのリンクだけ。エディタは初期化せず chunk も読まない) に落とし、タイポ (`/exsm` 等) を黙って練習にしない。ADR-0015 の 4 モード比較カードと「続きから」バッジは撤去した |
 | **(練習) 練習モード / `/casual`** | 素のエディタ・お試し/個人・最低保証 (ADR-0015。表示名「練習/Demo」、内部 id/ルートは `casual`)。利用規約モーダルなし (同意は入口で一度)・画面共有は既定オフでバナーからオプトイン。Turnstile `#0` は維持。proof 整合は不変 |
 | **モード表示** | エディタ titlebar に現在のモード名を出すだけ (ADR-0046)。別モードへ移るメニューは持たない (ADR-0015 のドロップダウンを撤去)。他モードのセッションへは配られたリンクで戻る |
-| **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
+| **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645。教材があれば `tcclass/2`、入力の補助を切る指定があれば `tcclass/3` = §4.8.1・§4.8.2) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
 | **(試験) 封印問題パッケージ / `.tcexam`** | 出題者が Argon2id + AES-256-GCM で封印し ECDSA-P256 署名した問題ファイル。Moodle で事前配布 |
 | **(試験) 監督コード / `startToken`** | T0 に監督が解禁する 8 文字 Crockford Base32 (40bit)。封印を解錠しチェーン根に焼かれる |
 | **(試験) packageHash** | manifest の canonical core (− `{signature, publicKeyJwk}`) の SHA-256。root と `proof.exam` に束縛 |

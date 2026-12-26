@@ -222,6 +222,24 @@ describe('exporting an exam definition', () => {
     expect(pkg?.policy).toEqual(CLASS_POLICY_PRESETS[preset]);
   });
 
+  it('writes the chosen typing aids into a class package as tcclass/3 (#1315)', async () => {
+    const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
+    const { workspace } = await setup({ ...material(), 'c.exam.yaml': exam });
+    const bundle = await workspace.buildExamBundle('c.exam.yaml');
+    if (bundle.status !== 'ok') throw new Error('cannot export');
+    const classAssist = { completion: false, brackets: true, indent: true };
+    const now = new Date('2026-06-10T01:00:00.000Z');
+    const distribution = await createDistribution(bundle.exam, bundle.problems, {
+      classPolicy: 'take-home',
+      classAssist,
+      now,
+    });
+    expect(readClassPackage(JSON.parse(distribution.content))).toMatchObject({
+      ok: true,
+      package: { schema: 'tcclass/3', assist: classAssist, policy: CLASS_POLICY_PRESETS['take-home'] },
+    });
+  });
+
   it('refuses to create a class package without a chosen policy', async () => {
     const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
     const { workspace } = await setup({ ...material(), 'c.exam.yaml': exam });

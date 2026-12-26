@@ -6,7 +6,7 @@
 
 | ディレクトリ | 役割 |
 |---|---|
-| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `VerificationProgressView` (検証の進み具合の表示。段階の状態の正本。`ResultPanel` が 1 つ持つ。#1344), `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録と、答案の文字の由来。#1145・#1146), `CheckpointReceiptsSection` (署名 cp の受領から読める時刻の範囲。時刻アンカーのカードの中。#1147), `ClassMaterialsCard` (授業の教材の照合。#1258), `ChartEventSelector` |
+| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `VerificationProgressView` (検証の進み具合の表示。段階の状態の正本。`ResultPanel` が 1 つ持つ。#1344), `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録と、答案の文字の由来。#1145・#1146), `CheckpointReceiptsSection` (署名 cp の受領から読める時刻の範囲。時刻アンカーのカードの中。#1147), `ClassMaterialsCard` (授業の配布物との照合。#1258), `ChartEventSelector` |
 | `ui/controllers/` | `VerificationController`, `TabController` (描き直しの判断に使う「最後に描いたタブとその状態」もここだけが持つ。#1345), `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (表示しているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `pointSeries` (統合グラフの点の系列の定義の一覧。種類ごとの高さ・色・形。#1353), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |

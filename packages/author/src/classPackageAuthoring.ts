@@ -15,6 +15,7 @@ import {
   EXAM_BUNDLE_SCHEMA,
   type ClassMaterialInput,
   type ClassPackageInput,
+  type TypingAssistSetting,
   type ClassPolicy,
   type ExamBundle,
   type ExamBundleProblem,
@@ -31,8 +32,10 @@ export interface BuildClassPackageParams {
   languages: string[];
   /** 方針 (#645)。省くと方針の無い (#645 より前と同じ) `.tcclass` になり、開いた入口の能力で開く。 */
   policy?: ClassPolicy;
+  /** 入力の補助の指定 (#1315)。あれば `tcclass/3` になる */
+  assist?: TypingAssistSetting;
   /**
-   * 教材 (#1256)。1 件以上なら `tcclass/2` になる。教材のある問題の言語 (配る初期コードの言語、無ければ許可言語の先頭)
+   * 教材 (#1256)。1 件以上なら (補助の指定が無いとき) `tcclass/2` になる。教材のある問題の言語 (配る初期コードの言語、無ければ許可言語の先頭)
    * は C / C++ でなければならない
    */
   materials?: readonly ClassMaterialInput[];
@@ -99,6 +102,7 @@ export function buildClassPackage(params: BuildClassPackageParams): string {
     classId,
     allowed: { languages },
     ...(params.policy ? { policy: { ...params.policy } } : {}),
+    ...(params.assist ? { assist: params.assist } : {}),
     bundle,
     ...(materials.length > 0 ? { materials } : {}),
   };

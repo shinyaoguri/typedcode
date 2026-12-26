@@ -14,18 +14,21 @@
  *   バイト列を変えない。読み手 `readClassPackage` は断る理由 (新しい版 / 構造の誤り / 教材の誤り) を分けて返す。
  *   `parseClassPackage` は `tcclass/1` だけを返す (教材を扱わない読み手が、教材を黙って落として開かないように)。
  *   教材の規則は実行系と同じ `checkInputFiles` (`inputFiles.ts`) に、配布物の上限を足したもの (`checkClassMaterials`)。
+ * - **入力の補助の指定 (`assist`、ADR-1315 / #1315)**: 指定があるときだけ `tcclass/3` で書き、無ければバイト列を変えない。
+ *   `tcclass/1`・`tcclass/2` の `assist` は構造の誤りとして断る (指定を黙って落として開かないように)。
  */
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type {
+  AnyClassPackage,
   ClassMaterial,
   ClassMaterialInput,
   ClassPackage,
-  ClassPackageWithMaterials,
   ClassPolicy,
   ClassPolicyPreset,
   ExamBundle,
+  TypingAssistSetting,
 } from '../types/exam.js';
 import { base64ToBytes, bytesToBase64 } from '../utils/base64.js';
 import { encodeExamBundle, parseExamBundle } from './examBundle.js';
@@ -36,6 +39,9 @@ export const CLASS_PACKAGE_SCHEMA = 'tcclass/1' as const;
 
 /** 教材ファイル入りの class 配布パッケージの schema 識別子 (ADR-0715)。 */
 export const CLASS_PACKAGE_WITH_MATERIALS_SCHEMA = 'tcclass/2' as const;
+
+/** 入力の補助の指定を持つ class 配布パッケージの schema 識別子 (ADR-1315)。 */
+export const CLASS_PACKAGE_WITH_ASSIST_SCHEMA = 'tcclass/3' as const;
 
 /** 配布物 1 つに入れられる教材の中身の合計の上限 (バイト。5 MiB)。ちょうどは通し、1 バイトでも超えたら断る */
 export const MAX_CLASS_MATERIALS_TOTAL_BYTES = 5 * 1024 * 1024;
@@ -78,6 +84,14 @@ export function parseClassPolicy(input: unknown): ClassPolicy | null {
   if (typeof fullscreenTracking !== 'boolean') return null;
   if (typeof preExportBestEffort !== 'boolean') return null;
   return { screenshots, fullscreenTracking, preExportBestEffort };
+}
+
+/** untrusted な `assist` を検証する。3 項目がすべて boolean でなければ null (`parseClassPolicy` と同じく補完しない) */
+function parseTypingAssist(input: unknown): TypingAssistSetting | null {
+  if (!isObj(input)) return null;
+  const { completion, brackets, indent } = input;
+  if (typeof completion !== 'boolean' || typeof brackets !== 'boolean' || typeof indent !== 'boolean') return null;
+  return { completion, brackets, indent };
 }
 
 /** 教材を断る理由。実行系の入力ファイルの規則 (`InputFileIssueCode`) に、配布物だけの理由を足したもの */
@@ -180,10 +194,10 @@ function decodeCanonicalBase64(base64: string): Uint8Array | null {
 
 /** `readClassPackage` の結果 */
 export type ClassPackageReadResult =
-  | { ok: true; package: ClassPackage | ClassPackageWithMaterials }
-  /** このアプリより新しい版 (`tcclass/3` 以降)。`schema` はファイルが名乗る値 */
+  | { ok: true; package: AnyClassPackage }
+  /** このアプリより新しい版 (`tcclass/4` 以降)。`schema` はファイルが名乗る値 */
   | { ok: false; reason: 'newer-version'; schema: string }
-  /** 形が違う (schema・classId・allowed・policy・bundle・materials の構造) */
+  /** 形が違う (schema・classId・allowed・policy・assist・bundle・materials の構造) */
   | { ok: false; reason: 'invalid-structure' }
   /** 教材が規則に合わない。どの教材の何かを全部持つ (1 件以上) */
   | { ok: false; reason: 'invalid-materials'; issues: ClassMaterialIssue[] };
@@ -200,11 +214,12 @@ function parseMaterialShape(raw: unknown): { problemId: string; path: string; ba
 }
 
 /**
- * untrusted な JSON を class 配布パッケージ (`tcclass/1` / `tcclass/2`) として検証し、断るときは理由を分けて返す。
+ * untrusted な JSON を class 配布パッケージ (`tcclass/1` 〜 `tcclass/3`) として検証し、断るときは理由を分けて返す。
  *
- * - `tcclass/3` 以降は `newer-version`
+ * - `tcclass/4` 以降は `newer-version`
  * - 構造 (`tcclass/1` の形・`materials` の配列と要素の形) が違えば `invalid-structure`。`materials` を持つ
- *   `tcclass/1` と、`materials` の無い・空の `tcclass/2` もここ
+ *   `tcclass/1` と、`materials` の無い・空の `tcclass/2`、`materials` が空の `tcclass/3` もここ。`assist` は `tcclass/3` に必須で、
+ *   ほかの版にあれば断る
  * - 教材が規則 (`checkClassMaterials`・Base64・SHA-256) に合わなければ `invalid-materials`。1 つでも当たれば全体を断り、
  *   一部だけを読み込まない。合計の大きさは復号する前に文字数から確かめる
  */
@@ -213,9 +228,11 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
   if (!isObj(input) || typeof input.schema !== 'string') return invalid;
   const version = CLASS_SCHEMA_VERSION.exec(input.schema);
   if (!version) return invalid;
-  if (Number(version[1]) > 2) return { ok: false, reason: 'newer-version', schema: input.schema };
-  const withMaterials = input.schema === CLASS_PACKAGE_WITH_MATERIALS_SCHEMA;
+  if (Number(version[1]) > 3) return { ok: false, reason: 'newer-version', schema: input.schema };
+  const withAssist = input.schema === CLASS_PACKAGE_WITH_ASSIST_SCHEMA;
+  const withMaterials = input.schema === CLASS_PACKAGE_WITH_MATERIALS_SCHEMA || (withAssist && 'materials' in input);
   if (!withMaterials && 'materials' in input) return invalid;
+  if (!withAssist && 'assist' in input) return invalid;
 
   if (!isNonEmptyStr(input.classId)) return invalid;
   const allowed = parseAllowed(input.allowed);
@@ -225,10 +242,19 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
     policy = parseClassPolicy(input.policy);
     if (!policy) return invalid;
   }
+  const assist = withAssist ? parseTypingAssist(input.assist) : null;
+  if (withAssist && !assist) return invalid;
   const bundle = parseExamBundle(input.bundle);
   if (!bundle) return invalid;
   const base = { classId: input.classId, allowed, ...(policy ? { policy } : {}), bundle };
-  if (!withMaterials) return { ok: true, package: { schema: CLASS_PACKAGE_SCHEMA, ...base } };
+  if (!withMaterials) {
+    return {
+      ok: true,
+      package: assist
+        ? { schema: CLASS_PACKAGE_WITH_ASSIST_SCHEMA, ...base, assist }
+        : { schema: CLASS_PACKAGE_SCHEMA, ...base },
+    };
+  }
 
   if (!Array.isArray(input.materials) || input.materials.length === 0) return invalid;
   const shapes = [];
@@ -252,7 +278,12 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
     else materials.push({ problemId, path, bytes, sha256: hash });
   }
   if (issues.length > 0) return { ok: false, reason: 'invalid-materials', issues };
-  return { ok: true, package: { schema: CLASS_PACKAGE_WITH_MATERIALS_SCHEMA, ...base, materials } };
+  return {
+    ok: true,
+    package: assist
+      ? { schema: CLASS_PACKAGE_WITH_ASSIST_SCHEMA, ...base, assist, materials }
+      : { schema: CLASS_PACKAGE_WITH_MATERIALS_SCHEMA, ...base, materials },
+  };
 }
 
 /**
@@ -260,16 +291,17 @@ export function readClassPackage(input: unknown): ClassPackageReadResult {
  * `bundle` の検証は examBundle.ts の `parseExamBundle` を再利用する (exam と共通の平文構造)。
  * `policy` (#645) は任意。キーが無ければ方針なし (入口の能力のまま) で、あれば `parseClassPolicy` に通らないと全体を拒否する。
  *
- * `readClassPackage` の薄い入口で、`tcclass/2` (教材入り) も null に畳む: 教材を扱わない読み手は、教材を黙って落として
- * 開かずに「未対応のファイル」として断る (ADR-0715)。理由を出し分けたい読み手は `readClassPackage` を使う
+ * `readClassPackage` の薄い入口で、`tcclass/2` (教材入り) と `tcclass/3` (補助の指定) も null に畳む: 教材や指定を扱わない
+ * 読み手は、黙って落として開かずに「未対応のファイル」として断る (ADR-0715)。理由を出し分けたい読み手は `readClassPackage` を使う
  */
 export function parseClassPackage(input: unknown): ClassPackage | null {
   const result = readClassPackage(input);
   return result.ok && result.package.schema === CLASS_PACKAGE_SCHEMA ? result.package : null;
 }
 
-/** `encodeClassPackage` の入力。`materials` が 1 件以上なら `tcclass/2`、無ければ `tcclass/1` で書く */
+/** `encodeClassPackage` の入力。`assist` があれば `tcclass/3`、無くて `materials` が 1 件以上なら `tcclass/2`、どちらも無ければ `tcclass/1` で書く */
 export interface ClassPackageInput extends Omit<ClassPackage, 'schema'> {
+  assist?: TypingAssistSetting;
   materials?: readonly ClassMaterialInput[];
 }
 
@@ -285,7 +317,8 @@ export class ClassMaterialsError extends Error {
  * class 配布パッケージを決定的に符号化する (authoring 用)。`bundle` は `encodeExamBundle` で
  * 正準化 (改行正規化・キー決定化) してから埋め込むので、同一内容は常に同一文字列になる。
  *
- * 教材 (`materials`) が 1 件以上なら `tcclass/2` で、`bundle` の問題の順・同じ問題の中では `path` の UTF-16 コード単位の
+ * 補助の指定 (`assist`) があれば `tcclass/3` で、`policy` の次にキーの順を固定して書く。
+ * 教材 (`materials`) が 1 件以上なら (指定が無いとき) `tcclass/2` で、`bundle` の問題の順・同じ問題の中では `path` の UTF-16 コード単位の
  * 昇順に並べ、中身を Base64 と SHA-256 にして書く。無ければ `tcclass/1` で、教材より前と 1 バイトも変わらない。
  * @throws ClassMaterialsError 教材が `checkClassMaterials` に通らないとき (黙って落とした配布物を作らない)
  */
@@ -293,7 +326,11 @@ export function encodeClassPackage(pkg: ClassPackageInput): string {
   const canonicalBundle = JSON.parse(encodeExamBundle(pkg.bundle)) as ExamBundle;
   const materials = pkg.materials ?? [];
   const head = {
-    schema: materials.length > 0 ? CLASS_PACKAGE_WITH_MATERIALS_SCHEMA : CLASS_PACKAGE_SCHEMA,
+    schema: pkg.assist
+      ? CLASS_PACKAGE_WITH_ASSIST_SCHEMA
+      : materials.length > 0
+        ? CLASS_PACKAGE_WITH_MATERIALS_SCHEMA
+        : CLASS_PACKAGE_SCHEMA,
     classId: pkg.classId,
     allowed: { languages: [...pkg.allowed.languages] },
     // 方針 (#645) は持つときだけ書く (方針の無いファイルは #645 より前と同じバイト列)。キーの順は固定する
@@ -303,6 +340,15 @@ export function encodeClassPackage(pkg: ClassPackageInput): string {
             screenshots: pkg.policy.screenshots,
             fullscreenTracking: pkg.policy.fullscreenTracking,
             preExportBestEffort: pkg.policy.preExportBestEffort,
+          },
+        }
+      : {}),
+    ...(pkg.assist
+      ? {
+          assist: {
+            completion: pkg.assist.completion,
+            brackets: pkg.assist.brackets,
+            indent: pkg.assist.indent,
           },
         }
       : {}),

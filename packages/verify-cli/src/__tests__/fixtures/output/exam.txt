@@ -52,6 +52,7 @@ Edits by cause:
 Find and replace: no record
 Failed screenshots: no record
 Last environment check: 0s after the start, when recording started, completed @ event 4
+Typing aids: completion off; auto-closing brackets on; auto-indent off
 
 --- Analysis (advisory) ---
 Heuristic, not a verdict — for human review only.

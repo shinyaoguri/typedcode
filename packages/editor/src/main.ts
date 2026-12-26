@@ -47,7 +47,7 @@ import {
   type EditorLocation,
   type SebMode,
 } from './core/mode.js';
-import { classWorkspaceFor, policyForPackage } from './core/workspace.js';
+import { assistOfPackage, classWorkspaceFor, policyForPackage } from './core/workspace.js';
 import {
   setAppState,
   getAppState,
@@ -1097,7 +1097,8 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
 }
 
 /**
- * 試験の入力条件 (#1322 / ADR-1017) を決める。起動ごとに 1 回、試験のタブを開くとき (解錠か再開) だけ呼ぶ。
+ * 試験の入力条件 (#1322 / ADR-1017) と、授業・課題の補助の指定 (#1315) を決める。起動ごとに 1 回、タブを開く前
+ * (試験は解錠か再開) だけ呼ぶ。
  * 確かめられなければ、止めずに、そのことを出し続ける
  */
 function applyInputConditions(appCtx: AppContext, conditions: InputConditions): void {
@@ -1315,7 +1316,7 @@ async function runClassLoad(appCtx: AppContext): Promise<void> {
   const loader = new ClassProblemLoader();
   const pkg = await loader.prompt();
   if (!pkg) return; // スキップ = 現状維持
-  const workspace = classWorkspaceFor(pkg.classId, policyForPackage(pkg.policy, editorLocation));
+  const workspace = classWorkspaceFor(pkg.classId, policyForPackage(pkg.policy, editorLocation), assistOfPackage(pkg));
   if (!workspace) throw new Error('No workspace for this classId (ClassProblemLoader rejects such packages)');
   if (workspace.namespace === editorLocation.namespace) {
     // 改訂版: 教材の中身を先にこの作業スペースの IndexedDB へ書く。書けなければ開かない (ADR-0715)
@@ -1739,6 +1740,9 @@ async function openInitialTabs(): Promise<InitialTabs | null> {
     // 授業/課題 (ADR-0014/0015): 起動時に問題ローダを**強制しない**。問題は左の
     // 「問題を読み込む」(`#load-problem-btn`) からいつでも平文 `.tcclass` を取り込める。
     // リロード時は復元済みタブの filename に対応する問題本文を再表示する (未読込なら何もしない)。
+    // 補助の指定 (#1315) は作業スペースの URL が持つので、タブを作る・再開の記録を取る前に当てる
+    const assist = ctx.classWorkspace?.assist;
+    applyInputConditions(ctx, assist ? { externalText: null, assist } : null);
     if (ctx.tabManager?.hasAnyTabs()) {
       restoreClassProblemDisplay(ctx);
     }

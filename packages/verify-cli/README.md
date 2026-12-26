@@ -71,7 +71,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--mode <full\|fast\|audit>` | 検証モード (既定 `full`)。`fast` は PoSW 反復をスキップ、`audit` は現状 `full` と同等 |
 | `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@2` (`kind` を持つ JSON) を渡せる。`typing-proof@2` の proof には `exam-package@2` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
 | `--submitted-at <ISO>` | 提出時刻。time-box (提出期間内か) を判定 |
-| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。合否も終了コードも変えない。原本が読めなければ exit 1 |
+| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。補完・括弧・字下げを切った配布物 (#1315) では、証明に残った補助の状態が指定どおりだったかも `Typing aids:` の行に出す (`classMaterials.assist`)。合否も終了コードも変えない。原本が読めなければ exit 1 |
 | `--require-anchor-density` | アンカー密度が疎な proof を exit 1 にする (ADR-0016) |
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
 | `--require-signed-checkpoints` | 署名 cp が 1 件も無い proof を exit 1 にする (#296) |
@@ -156,7 +156,7 @@ signal の `summaryParams` の `paste` / `drop` / `bulk` と `score` / `severity
 
 ### 操作の記録
 
-`typing-proof@2` の proof には、編集の原因 (打鍵・貼り付け・すべて置換など)・検索と置換・撮影の失敗・実行環境の確認が記録されます。プロセス要約の後の `--- Recorded operations ---` に、検証 Web の「操作の記録」カードと同じ値を出します (`--result-json` では `recordedOperations`)。中立な記述で、判定にも終了コードにも影響しません。
+`typing-proof@2` の proof には、編集の原因 (打鍵・貼り付け・すべて置換など)・検索と置換・撮影の失敗・実行環境の確認・入力の補助の状態が記録されます。プロセス要約の後の `--- Recorded operations ---` に、検証 Web の「操作の記録」カードと同じ値を出します (`--result-json` では `recordedOperations`)。中立な記述で、判定にも終了コードにも影響しません。
 
 ```
 --- Recorded operations ---
@@ -176,6 +176,7 @@ Last environment check: 0s after the start, when recording started, completed @ 
 ```
 
 - `Characters by origin`: 答案に入れた文字の累計 (`inserted`) と、最後の答案に残った文字 (`left in the answer`) を、由来ごとに数えたもの。残りの合計は答案の長さと同じです。元に戻す・やり直しで戻った文字と、動かしただけの文字は累計に足しません。記録の中からのコピーには、写した元が外部だった数 (`originally from outside`) を添えます。エディタの中で切り取って貼り戻した文字は、コピーと同じに記録の中からのコピーに入ります (切り取りの記録が無い、古い版のエディタが書き出した証明では、外部に入ります)。置換の文字列の一部だけが外部のときは、入った文字すべてを外部に数えます (上限)。合計が答案の長さと合わなければ、値を出さずに `could not be counted` と出します
+- `Typing aids`: 補完・括弧の自動閉じ・自動インデントが使えたか (`on` / `off`)。`on in some checks, off in others` は記録によって違うこと、`not known` は読めない記録があることを示します
 - `Not recorded by this proof version`: legacy 1.2.0 の proof。記録が 0 件だったという意味ではありません
 - `no record`: 記録する版で、記録がありません。何を何に置き換えたかの記録が無い置換は `Replace: no record of what was replaced with what` と、その編集の位置で出します。どちらも不正を意味しません
 - `Unknown` / `origin unknown` / `number of matches unknown`: 記録したときに決められなかったもの

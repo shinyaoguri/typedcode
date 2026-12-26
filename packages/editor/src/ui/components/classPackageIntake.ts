@@ -2,7 +2,7 @@
  * 問題を読み込む (`ClassProblemLoader`) が選ばれた `.tcclass` を読む (ADR-0014 / ADR-0715)。
  *
  * 形式だけを見る純粋関数で、署名は無い (tier ①)。読み手は shared の `readClassPackage` で、断る理由を分けて返す:
- * 新しい版 (このエディタより新しい `tcclass/3` 以降)・壊れた配布物 (構造の誤り)・教材の誤り (5 MiB を超える・名前・
+ * 新しい版 (このエディタより新しい `tcclass/4` 以降)・壊れた配布物 (構造の誤り)・教材の誤り (5 MiB を超える・名前・
  * Base64・SHA-256 など。どの教材の何かを全部)・作業スペースの URL にできない classId。理由は
  * `#class-loader-error[data-reason]` にそのまま出る (状態契約)。新しい版を「壊れたファイル」と言わないのは、学生が
  * ファイルを選び直し続けてしまうため (#1144 と同じ)。
@@ -11,8 +11,7 @@
 import {
   CLASS_POLICY_PRESETS,
   type ClassMaterialIssue,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
+  type AnyClassPackage,
   readClassPackage,
 } from '@typedcode/shared';
 import { classWorkspaceFor } from '../../core/workspace.js';
@@ -29,7 +28,7 @@ export type ClassPackageRejection =
   | 'unusable-id';
 
 export type ClassPackageIntake =
-  | { ok: true; pkg: ClassPackage | ClassPackageWithMaterials }
+  | { ok: true; pkg: AnyClassPackage }
   | { ok: false; reason: ClassPackageRejection; issues: readonly ClassMaterialIssue[] };
 
 /** 選ばれたファイルの中身 (テキスト) を読む */

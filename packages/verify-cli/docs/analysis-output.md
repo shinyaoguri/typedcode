@@ -28,7 +28,7 @@
 
 ## 操作の記録 (#1145・#1146)
 
-- `--- Recorded operations ---` に、typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・最後の実行環境の確認) を出す。値は shared の `summarizeRecordedOperations` のものだけで、CLI 側で数え直さない (検証 Web のカードと同じ値)。判定にも exit code にも影響しない
+- `--- Recorded operations ---` に、typing-proof@2 で増えた記録 (編集の原因・検索と置換・撮影の失敗・最後の実行環境の確認・入力の補助の状態) を出す。値は shared の `summarizeRecordedOperations` のものだけで、CLI 側で数え直さない (検証 Web のカードと同じ値)。判定にも exit code にも影響しない
 - **記録の有無を 4 つに分ける** (ADR-0068 の決定 3): `Not recorded by this proof version` (legacy。件数を出さない) / `no record` / `Unknown`・`origin unknown`・`number of matches unknown` / `Not shown: the proof did not pass the hash chain check.` (中身を出さない)。検査を実施していない proof では節ごと出さない
 - 先頭の `Characters by origin` は答案の文字の由来 (`characterOrigins`。#1146)。数えられなかったとき (null) は `could not be counted` とその理由を出し、0 と出さない。`--result-json` でも null のまま出す
 - 何を何に置き換えたかの記録が無い置換 (`detail.replacements.unrecorded`) は `Replace: no record of what was replaced with what` として、記録の欠けで出す。不正を示す言葉は使わない

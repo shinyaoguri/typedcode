@@ -3,6 +3,20 @@ import { EditorApp, readAllProofEvents, type ProofEvent } from './helpers/app.js
 import { ClipboardEditor } from './helpers/clipboardEditor.js';
 import { EXAM_STRICT_FLAGS } from './helpers/examFixture.js';
 import { sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
+import {
+  DECLARED_OFF,
+  declarations,
+  expectBracketsOff,
+  expectCode,
+  expectCompletionOff,
+  expectIndentOff,
+  expectNoSuggestions,
+  parameterHints,
+  retype,
+  suggestions,
+  waitForTypeScript,
+  type Assist,
+} from './helpers/typingAssist.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -15,14 +29,16 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  * - 指定が無ければ、今までと同じ補助が働く
  */
 
-type Assist = { completion: boolean; brackets: boolean; indent: boolean };
-
 const ALL_OFF: Assist = { completion: false, brackets: false, indent: false };
+const ALL_DECLARED_OFF = {
+  schema: 'editor-assist/2',
+  ...DECLARED_OFF.completion,
+  ...DECLARED_OFF.brackets,
+  ...DECLARED_OFF.indent,
+};
 const LANGUAGES = ['c', 'python', 'typescript'];
 
 const html = (page: Page) => page.locator('html');
-const suggestions = (page: Page) => page.locator('.suggest-widget.visible .monaco-list-row');
-const parameterHints = (page: Page) => page.locator('.parameter-hints-widget.visible');
 
 async function openGate(page: Page, assist: Assist | null): Promise<{ app: EditorApp; exam: SealedExam }> {
   const exam = await sealExam(page, {
@@ -46,47 +62,6 @@ async function startExam(page: Page, assist: Assist | null) {
   return { app, exam, editor: await ClipboardEditor.of(app) };
 }
 
-async function runFromPalette(page: Page, command: string): Promise<void> {
-  await page.keyboard.press('F1');
-  await page.locator('.quick-input-widget input[type="text"]').fill(`>${command}`);
-  await page
-    .locator('.quick-input-list .label-name')
-    .filter({ hasText: new RegExp(`^${command}$`) })
-    .click();
-  await expect(page.locator('.quick-input-widget')).toBeHidden();
-}
-
-/** 改行の種類 (Monaco が OS で選ぶ) を除いて、本文を比べる */
-async function expectCode(editor: ClipboardEditor, code: string): Promise<void> {
-  await expect.poll(async () => (await editor.code()).replaceAll('\r\n', '\n')).toBe(code);
-}
-
-/** 本文を空にして打ち直す */
-async function retype(editor: ClipboardEditor, text: string): Promise<void> {
-  await editor.press('Escape', 'Mod+A', 'Delete');
-  await expectCode(editor, '');
-  await editor.app.page.keyboard.type(text, { delay: 12 });
-}
-
-/** 言語の候補を返す側 (TypeScript の worker) が動きだすまで、型の誤りの下線で待つ */
-async function waitForTypeScript(editor: ClipboardEditor): Promise<void> {
-  await retype(editor, 'const n: number = true;');
-  await expect(editor.app.page.locator('.squiggly-error').first()).toBeVisible({ timeout: 30_000 });
-}
-
-/** 呼び出した候補の一覧が、1 つも候補を持たずに出る */
-async function expectNoSuggestions(page: Page, invoke: () => Promise<void>): Promise<void> {
-  await invoke();
-  await expect(page.locator('.suggest-widget.visible .message')).toHaveText('No suggestions.');
-  await expect(suggestions(page)).toHaveCount(0);
-  await page.keyboard.press('Escape');
-}
-
-const declarations = (events: ProofEvent[]) =>
-  events
-    .filter((event) => event.type === 'environmentProbe')
-    .map((event) => (event.data as { editorAssist: Record<string, unknown> | null }).editorAssist);
-
 async function exportExam(app: EditorApp, exam: SealedExam): Promise<ProofEvent[][]> {
   await app.waitForSynced();
   const zipPath = await app.exportViaLogButton();
@@ -98,22 +73,6 @@ async function exportExam(app: EditorApp, exam: SealedExam): Promise<ProofEvent[
   return [...(await readAllProofEvents(zipPath)).values()];
 }
 
-const DECLARED_OFF = {
-  schema: 'editor-assist/2',
-  quickSuggestions: false,
-  suggestOnTriggerCharacters: false,
-  suggestOnInvoke: false,
-  wordBasedSuggestions: 'off',
-  snippetSuggestions: 'none',
-  inlineSuggest: false,
-  parameterHints: false,
-  autoClosingBrackets: 'never',
-  autoClosingQuotes: 'never',
-  autoClosingComments: 'never',
-  autoSurround: 'never',
-  autoIndent: 'none',
-};
-
 for (const language of LANGUAGES) {
   test(`${language}: 切った補助は、呼び出しても働かない`, async ({ page }) => {
     const { app, editor } = await startExam(page, ALL_OFF);
@@ -122,38 +81,9 @@ for (const language of LANGUAGES) {
     await app.focusEditor();
     if (language === 'typescript') await waitForTypeScript(editor);
 
-    await test.step('候補: 打っても、Ctrl+Space でも、コマンドパレットからでも出ない', async () => {
-      await retype(editor, 'total_1323 = 1;\ntot');
-      await expect(suggestions(page)).toHaveCount(0);
-      await expectNoSuggestions(page, () => page.keyboard.press('Control+Space'));
-      await expectNoSuggestions(page, () => runFromPalette(page, 'Trigger Suggest'));
-      await expectCode(editor, 'total_1323 = 1;\ntot');
-    });
-
-    await test.step('引数のヒント: 打っても、呼び出しても出ない', async () => {
-      await retype(editor, 'Math.max(');
-      await page.keyboard.press('Control+Shift+Space');
-      await runFromPalette(page, 'Trigger Parameter Hints');
-      // 出ないことは待てないので、同じ worker に聞く候補の結果が返るまで待ってから見る
-      await expectNoSuggestions(page, () => page.keyboard.press('Control+Space'));
-      await expect(parameterHints(page)).toHaveCount(0);
-    });
-
-    await test.step('括弧・引用符・コメント: 閉じず、選択範囲を囲まない', async () => {
-      for (const code of ['f(a[1', 'x = "a', '/* a', '{']) {
-        await retype(editor, code);
-        await expectCode(editor, code);
-      }
-      await retype(editor, 'ab');
-      await editor.press('Mod+A');
-      await page.keyboard.type('(');
-      await expectCode(editor, '(');
-    });
-
-    await test.step('改行: 字下げしない', async () => {
-      await retype(editor, language === 'python' ? 'if x:\n    y\nz' : 'f {\n    y\nz');
-      await expectCode(editor, language === 'python' ? 'if x:\n    y\nz' : 'f {\n    y\nz');
-    });
+    await expectCompletionOff(page, editor);
+    await expectBracketsOff(page, editor);
+    await expectIndentOff(editor, language);
   });
 }
 
@@ -176,13 +106,13 @@ test('読み込み直しても、別の問題のタブでも切れたままで�
   for (const events of await exportExam(app, exam)) {
     const declared = declarations(events);
     expect(declared.length).toBeGreaterThan(0);
-    for (const declaration of declared) expect(declaration).toMatchObject(DECLARED_OFF);
+    for (const declaration of declared) expect(declaration).toMatchObject(ALL_DECLARED_OFF);
   }
 });
 
 test('切ってある補助を、監督コードを入れる前の画面と、試験中の問題パネルで見られる', async ({ page }) => {
   const { app } = await openGate(page, { completion: false, brackets: false, indent: true });
-  const text = 'These typing aids are turned off for this exam: completion, auto-closing brackets';
+  const text = 'These typing aids are turned off: completion, auto-closing brackets';
   await expect(page.locator('#exam-gate-conditions [data-condition="assist-off"]')).toHaveText(text);
   await app.unlockExam(START_TOKEN);
 

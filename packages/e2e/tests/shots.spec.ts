@@ -53,8 +53,10 @@ import {
 import { loadExamFixture } from './helpers/examFixture.js';
 import { failStorageProbe } from './helpers/faults.js';
 import {
+  CLASS_POLICIES,
   classPackageFile,
   loadClassPackage,
+  sampleClassPackage,
   sampleClassPackageWithExamples,
   waitDialogClosed,
   waitDialogOpen,
@@ -469,6 +471,30 @@ const SHOTS = [
     file: '66-verify-retired-spec.png',
     caption: '検証 Web: 読むのをやめた typing-proof@1 の proof の結果 (対応していない版。改ざんとは扱わない。#1403)',
   },
+  {
+    file: '67-author-class-input.png',
+    caption: '作問画面: 授業の書き出しのパネルで、補完と自動インデントを切る選択をした状態 (#1315)',
+  },
+  {
+    file: '67-author-class-input-en.png',
+    caption: '作問画面: 67 と同じ画面を英語で (#1315)',
+  },
+  {
+    file: '68-class-assist-off.png',
+    caption: 'エディタ: 補完と自動インデントを切った課題。切ってある補助が問題文の上に出る (#1315)',
+  },
+  {
+    file: '68-class-assist-off-en.png',
+    caption: 'エディタ: 68 と同じ画面を英語で (#1315)',
+  },
+  {
+    file: '69-verify-class-assist.png',
+    caption: '検証 Web: 補助が使えた答案を、補助を切る指定の配布物と照合したカード (違いは参考の表示。#1315)',
+  },
+  {
+    file: '69-verify-class-assist-en.png',
+    caption: '検証 Web: 69 と同じカードを英語で (#1315)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -628,6 +654,67 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page
     .locator('#author-settings-panel')
     .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+}
+
+/** /author の書き出しのパネルで、授業の入力の補助を選んだ状態を撮る (#1315)。base では選ぶ欄が無い画面が写る */
+async function shootAuthorClassInput(page: Page, file: ShotFile): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 1300 });
+  await openAuthorFolder(page, 'shots-material-1315', {
+    ...TWO_PROBLEMS,
+    '第7回.exam.yaml':
+      'format: tc-exam/1\nexamId: week-7\nkind: class\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
+  });
+  await page.locator('#author-settings-toggle').click();
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
+  await page.locator('input[name="author-class-policy"][value="take-home"]').check();
+  if (await page.locator('#author-export-input').isVisible()) {
+    await page.locator('input[name="author-assist"][value="specified"]').check();
+    await page.locator('[data-assist="completion"]').uncheck();
+    await page.locator('[data-assist="indent"]').uncheck();
+  }
+  await page.mouse.move(5, 5);
+  await page
+    .locator('#author-settings-panel')
+    .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+}
+
+const CLASS_ASSIST_OFF = {
+  ...sampleClassPackage(),
+  schema: 'tcclass/3',
+  policy: CLASS_POLICIES.takeHome,
+  assist: { completion: false, brackets: true, indent: false },
+};
+
+/** 補完と自動インデントを切った課題を開いて打った状態を撮る (#1315)。base では「新しい版」と断るので写らない */
+async function shootClassAssistOff(page: Page, file: ShotFile): Promise<void> {
+  const app = new EditorApp(page);
+  await app.openModeFresh('assignment', { waitReady: false });
+  await waitDialogOpen(app, 'welcome');
+  await loadClassPackage(app, classPackageFile(CLASS_ASSIST_OFF));
+  await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
+  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+  await page.screenshot({ path: out(file), animations: 'disabled', mask });
+}
+
+/** 補助が使えた答案を、補助を切る指定の配布物と照合したカードを撮る (#1315) */
+async function shootVerifyClassAssist(page: Page, file: ShotFile): Promise<void> {
+  const app = new EditorApp(page);
+  await app.openModeFresh('assignment', { waitReady: false });
+  await waitDialogOpen(app, 'welcome');
+  await loadClassPackage(app, classPackageFile({ ...sampleClassPackage(), policy: CLASS_POLICIES.takeHome }));
+  await app.typeCode(CODE);
+  await app.waitForSynced();
+  const zipPath = await app.exportViaLogButton();
+  const packagePath = test.info().outputPath('week-7.tcclass');
+  writeFileSync(packagePath, JSON.stringify(CLASS_ASSIST_OFF));
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([zipPath]);
+  await web.loadClassPackage(packagePath);
+  const card = page.locator('#card-class-materials');
+  await expect(card).toHaveAttribute('data-state', 'compared');
+  await card.screenshot({ path: out(file), animations: 'disabled' });
 }
 
 /** 画面共有を始めた直後の案内 (下のダイアログを閉じる手順) が出ていれば閉じる。撮りたい所に重なる */
@@ -1158,6 +1245,21 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootExamAssistOff(page, { gate: '62-exam-assist-off-gate.png', editing: '63-exam-assist-off.png' });
   });
 
+  // 67 (#1315): /author の書き出しのパネルで、授業の入力の補助を選んだ状態
+  test('/author の授業の入力の補助の選択を撮る @shots', async ({ page }) => {
+    await shootAuthorClassInput(page, '67-author-class-input.png');
+  });
+
+  // 68 (#1315): 補完と自動インデントを切った課題
+  test('補助を切った課題を撮る @shots', async ({ page }) => {
+    await shootClassAssistOff(page, '68-class-assist-off.png');
+  });
+
+  // 69 (#1315): 補助の指定との照合
+  test('検証 Web の補助の照合を撮る @shots', async ({ page }) => {
+    await shootVerifyClassAssist(page, '69-verify-class-assist.png');
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -1218,6 +1320,18 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('補助を切った試験を英語で撮る @shots', async ({ page }) => {
       await shootExamAssistOff(page, { gate: '62-exam-assist-off-gate-en.png', editing: '63-exam-assist-off-en.png' });
+    });
+
+    test('/author の授業の入力の補助の選択を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorClassInput(page, '67-author-class-input-en.png');
+    });
+
+    test('補助を切った課題を英語で撮る @shots', async ({ page }) => {
+      await shootClassAssistOff(page, '68-class-assist-off-en.png');
+    });
+
+    test('検証 Web の補助の照合を英語で撮る @shots', async ({ page }) => {
+      await shootVerifyClassAssist(page, '69-verify-class-assist-en.png');
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {

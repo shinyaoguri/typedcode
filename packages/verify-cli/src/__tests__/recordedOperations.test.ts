@@ -81,6 +81,7 @@ const NOTHING_RECORDED: AvailableRecordedOperations = {
   unrecordedReplacements: [],
   screenshotFailures: { count: 0, reasons: [] },
   lastEnvironmentProbe: null,
+  typingAssist: null,
 };
 
 const searched = (text: string, overrides: Partial<RecordedSearch> = {}): RecordedSearch => ({
@@ -129,6 +130,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
       '  Replace "a" (typed) with "x" (typed), 3 match(es) [match case] @ event 23',
       'Failed screenshots: no record',
       'Last environment check: 0s after the start, when recording started, completed @ event 1',
+      'Typing aids: completion not known; auto-closing brackets not known; auto-indent not known',
     ]);
   });
 
@@ -186,6 +188,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
       '  Replace "a" (typed) with "xy" (pasted or dropped from outside), 2 match(es) [regex, whole word, preserve case] @ event 8',
       'Failed screenshots: 3 (no picture from the shared screen 1, screen sharing had ended 2)',
       'Last environment check: 4m 05s after the start, when the page was shown again, could not be completed @ event 40',
+      'Typing aids: no record',
     ]);
   });
 
@@ -220,6 +223,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
       'Find and replace: no record',
       'Failed screenshots: no record',
       'Last environment check: no record',
+      'Typing aids: no record',
     ]);
   });
 
@@ -265,11 +269,16 @@ describe('the recorded operations in the CLI output (#1145)', () => {
         reasons: typingProofV2.SCREENSHOT_FAILURE_REASONS_V2.map((reason) => ({ reason, count: 1 })),
       },
       lastEnvironmentProbe: null,
+      typingAssist: null,
     };
     const states: RecordedOperations[] = [
       everything,
       NOTHING_RECORDED,
       { ...NOTHING_RECORDED, characterOrigins: null },
+      {
+        ...NOTHING_RECORDED,
+        typingAssist: { probes: 3, unreadable: 1, completion: 'on', brackets: 'mixed', indent: 'unknown' },
+      },
       { status: 'not-recorded-by-spec' },
       { status: 'chain-check-failed' },
       ...typingProofV2.PROBE_TRIGGERS_V2.flatMap((trigger) =>
@@ -291,7 +300,7 @@ describe('a search term entered by the author in the CLI output (#1145)', () => 
       ...NOTHING_RECORDED,
       findReplace: [searched('\u001b[2K\r\nHash Chain:  PASS\t\u009b1A\u007f')],
     });
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
     expect(lines[3]).toBe('  Find "\\u001b[2K\\r\\nHash Chain:  PASS\\t1A" (sanitized) (typed) @ event 8');
   });
 

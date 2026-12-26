@@ -68,7 +68,7 @@ export function setSebContract(
 
 /**
  * 外からの貼り付けとドロップの扱いを `html[data-external-text]` (#1322)、切ってある補助を `html[data-assist-off]` (#1323) に
- * 出す。試験のタブを開くときに 1 回決まり、変わらない。
+ * 出す。試験・授業・課題のタブを開くときに 1 回決まり、変わらない。
  */
 export function setInputConditionsContract(
   conditions: InputConditions,
