@@ -7,6 +7,7 @@
  */
 
 import { attachDialogA11y } from './dialogA11y.js';
+import { sharedIcon } from './icons.js';
 
 export interface AboutRow {
   label: string;
@@ -92,7 +93,7 @@ function valueNodes(value: AboutRow['value']): (Node | string)[] {
 export function openAboutDialog(content: AboutDialogContent, behavior: AboutDialogBehavior = {}): void {
   const { openClassName, markPageExits = false, returnFocusTo } = behavior;
 
-  const closeBtn = element('button', 'modal-close-btn', icon('fas fa-times'));
+  const closeBtn = element('button', 'modal-close-btn', icon(sharedIcon('close')));
   closeBtn.setAttribute('aria-label', content.closeLabel);
 
   const logo = element('img', 'about-logo');
@@ -109,7 +110,7 @@ export function openAboutDialog(content: AboutDialogContent, behavior: AboutDial
   const author = element(
     'div',
     'about-author',
-    externalLink(content.author.url, icon('fab fa-github'), ` ${content.author.name}`)
+    externalLink(content.author.url, icon(sharedIcon('github')), ` ${content.author.name}`)
   );
   const rows = content.rows.map(({ label, value }) =>
     element(
@@ -119,9 +120,9 @@ export function openAboutDialog(content: AboutDialogContent, behavior: AboutDial
       element('span', 'about-info-value', ...valueNodes(value))
     )
   );
-  const repository = externalLink(content.repository.url, icon('fab fa-github'), ` ${content.repository.label}`);
+  const repository = externalLink(content.repository.url, icon(sharedIcon('github')), ` ${content.repository.label}`);
   repository.className = 'about-link';
-  const licenses = externalLink(content.licenses.url, icon('fas fa-scale-balanced'), ` ${content.licenses.label}`);
+  const licenses = externalLink(content.licenses.url, icon(sharedIcon('licenses')), ` ${content.licenses.label}`);
   licenses.className = 'about-link';
   const links = element('div', 'about-links', repository, licenses);
   if (markPageExits) for (const el of [author, links]) el.dataset.pageExit = '';

@@ -599,11 +599,13 @@ export class Sidebar {
 
     const chevron = document.createElement('div');
     chevron.className = `folder-chevron${folder.expanded ? ' expanded' : ''}`;
-    chevron.innerHTML = '<i class="fas fa-chevron-right"></i>';
+    chevron.innerHTML = '<i class="codicon codicon-chevron-right" aria-hidden="true"></i>';
 
     const icon = document.createElement('div');
     icon.className = 'folder-icon';
-    icon.innerHTML = folder.expanded ? '<i class="fas fa-folder-open"></i>' : '<i class="fas fa-folder"></i>';
+    icon.innerHTML = folder.expanded
+      ? '<i class="codicon codicon-folder-opened" aria-hidden="true"></i>'
+      : '<i class="codicon codicon-folder" aria-hidden="true"></i>';
 
     const name = document.createElement('div');
     name.className = 'folder-name';
@@ -622,7 +624,7 @@ export class Sidebar {
 
     const removeBtn = document.createElement('button');
     removeBtn.className = 'folder-remove';
-    removeBtn.innerHTML = '<i class="fas fa-times"></i>';
+    removeBtn.innerHTML = '<i class="codicon codicon-close" aria-hidden="true"></i>';
     removeBtn.title = t('sidebar.removeFolder');
 
     item.appendChild(chevron);
@@ -662,11 +664,11 @@ export class Sidebar {
     icon.className = 'file-item-icon';
     // 検証用ファイルは盾アイコン、画像は画像アイコン、その他はファイルアイコン
     if (isProof) {
-      icon.innerHTML = '<i class="fas fa-shield-halved"></i>';
+      icon.innerHTML = '<i class="codicon codicon-shield" aria-hidden="true"></i>';
     } else if (file.isImage) {
-      icon.innerHTML = '<i class="fas fa-image"></i>';
+      icon.innerHTML = '<i class="codicon codicon-file-media" aria-hidden="true"></i>';
     } else {
-      icon.innerHTML = '<i class="fas fa-file-code"></i>';
+      icon.innerHTML = '<i class="codicon codicon-file-code" aria-hidden="true"></i>';
     }
 
     const name = document.createElement('div');
@@ -679,7 +681,7 @@ export class Sidebar {
 
     const removeBtn = document.createElement('button');
     removeBtn.className = 'file-item-remove';
-    removeBtn.innerHTML = '<i class="fas fa-times"></i>';
+    removeBtn.innerHTML = '<i class="codicon codicon-close" aria-hidden="true"></i>';
     removeBtn.title = t('sidebar.removeFile');
 
     item.appendChild(icon);
@@ -809,20 +811,20 @@ export class Sidebar {
   private getStatusIcon(status: FileStatus): string {
     switch (status) {
       case 'pending':
-        return '<i class="fas fa-circle"></i>';
+        return '<i class="codicon codicon-circle-large-outline" aria-hidden="true"></i>';
       case 'verifying':
-        return '<i class="fas fa-spinner fa-spin"></i>';
+        return '<i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i>';
       case 'success':
-        return '<i class="fas fa-check-circle"></i>';
+        return '<i class="codicon codicon-pass" aria-hidden="true"></i>';
       case 'noted':
-        return '<i class="fas fa-info-circle"></i>';
+        return '<i class="codicon codicon-info" aria-hidden="true"></i>';
       case 'warning':
-        return '<i class="fas fa-exclamation-triangle"></i>';
+        return '<i class="codicon codicon-warning" aria-hidden="true"></i>';
       case 'error':
-        return '<i class="fas fa-times-circle"></i>';
+        return '<i class="codicon codicon-error" aria-hidden="true"></i>';
       case 'cancelled':
         // 未検証 (判定ではない)。error の × と見分けられる形にする (#331)
-        return '<i class="fas fa-ban"></i>';
+        return '<i class="codicon codicon-circle-slash" aria-hidden="true"></i>';
       default:
         return '';
     }

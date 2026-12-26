@@ -55,6 +55,45 @@ VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) �
 | ステータスバー | 高さ 22px、12px |
 | ボタン・入力欄 | 高さ 26px 前後、角丸 4px |
 
+## アイコン
+
+作問画面と検証 Web は、VS Code と同じ [Codicons](https://github.com/microsoft/vscode-codicons) を使う (#1446)。CSS は [`styles/icons/_codicons.css`](../styles/icons/_codicons.css)、一覧は [Codicons の一覧](https://microsoft.github.io/vscode-codicons/dist/codicon.html)。エディタは Font Awesome のまま。
+
+- **大きさは 16px、アクティビティバーとダイアログの見出しは 24px**。違う大きさにする所は、親に `--codicon-size` を付ける (`.親 i { font-size }` は Codicons の指定に負けて効かない)
+- **名前は `codicon codicon-save` のように完全な文字列で書く**。分けて組み立てると、`src/__tests__/codicons.test.ts` が実物の一覧と照合できない
+- 飾りなので `aria-hidden="true"` を付け、意味は文言か `aria-label` で伝える
+- 共有する部品 (`src/modal.ts`・`aboutDialog.ts`・`fileTree.ts`) が自分で出すアイコンは `src/icons.ts` から取る。既定は Font Awesome で、作問画面と検証 Web が起動時に `useCodicons()` を呼んで替える
+
+同じ意味には同じアイコンを使う。
+
+| 意味 | 名前 |
+|---|---|
+| エクスプローラー / 確認・テスト結果 / 書き出し・配布物 | `files` / `beaker` / `package` |
+| アプリの設定 / 試験の設定を開く | `settings-gear` / `settings` |
+| 作問のアプリの印 / 検証のアプリの印・証明のファイル | `edit` / `shield` |
+| 保存 / すべて保存 / 分割 / ターミナル | `save` / `save-all` / `split-horizontal` / `terminal` |
+| 実行・再生 / 一時停止 / 停止 | `play` / `debug-pause` / `debug-stop` |
+| 足す / 消す / 閉じる・外す / やり直す・再検証 / 元に戻す | `add` / `trash` / `close` / `refresh` / `discard` |
+| フォルダ / 開いたフォルダ・フォルダを開く | `folder` / `folder-opened` |
+| 新しいファイル / 新しいフォルダ / ファイルを開く / 投入欄 | `new-file` / `new-folder` / `go-to-file` / `inbox` |
+| 問題 / 本文 / コード / ヒント / 解答例 / テストケース | `notebook` / `file-text` / `file-code` / `lightbulb` / `check` / `checklist` |
+| 試験 / 授業 / 持ち込み資料 / 提出物の一覧 | `mortar-board` / `book` / `attach` / `table` |
+| 表示言語 / テーマ / ライセンス / 鍵 / 外へのリンク | `globe` / `color-mode` / `law` / `key` / `link-external` |
+
+状態:
+
+| 状態 | 名前 |
+|---|---|
+| 合格・一致 / 不一致・誤り | `pass` / `error` |
+| 注意・指摘 / 情報 | `warning` / `info` |
+| まだ確かめていない / 判断できない | `circle-large-outline` / `question` |
+| 確かめている | `loading` と `codicon-modifier-spin` (動きを減らす設定では回さない) |
+| 取り消した・確かめられない / 止めた | `circle-slash` / `stop-circle` |
+| 前回の結果 (今の内容ではない) | `history` |
+| 時間切れ / 実行時エラー | `watch` / `bug` |
+
+`verified` (チェックの付いた印) は使わない。証明のファイルやアプリの印に付けると、検証に通ったように見える。
+
 ## 使わないもの
 
 - **アプリごとの色の帯** (画面の上端の線、色を塗ったステータスバー): 作問 = 紫・検証 = 緑の塗り分けは #1432 でやめた
@@ -67,4 +106,4 @@ VS Code の「問題」パネルに当たる一覧 (教材の誤り・警告) �
 
 ## 確かめ方
 
-色・タブの線・左端の項目は `packages/e2e/tests/workbench-look.spec.ts` が明暗の両方で見る (値はテストに書き写してある)。見た目は `npm run shots -w @typedcode/e2e` で撮って目で見る。
+色・タブの線・左端の項目・アイコンの大きさは `packages/e2e/tests/workbench-look.spec.ts` が明暗の両方で見る (値はテストに書き写してある)。アイコンの名前は `src/__tests__/codicons.test.ts` が見る。見た目は `npm run shots -w @typedcode/e2e` で撮って目で見る。

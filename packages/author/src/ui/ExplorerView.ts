@@ -39,20 +39,20 @@ export interface ExplorerHandlers {
 }
 
 const ROLE_ICONS: Record<string, string> = {
-  problem: 'fa-clipboard-list',
-  statement: 'fa-file-lines',
-  starter: 'fa-file-code',
-  hint: 'fa-lightbulb',
-  solution: 'fa-circle-check',
-  cases: 'fa-list-check',
-  material: 'fa-file-import',
-  exam: 'fa-file-signature',
-  invalid: 'fa-triangle-exclamation',
+  problem: 'codicon codicon-notebook',
+  statement: 'codicon codicon-file-text',
+  starter: 'codicon codicon-file-code',
+  hint: 'codicon codicon-lightbulb',
+  solution: 'codicon codicon-check',
+  cases: 'codicon codicon-checklist',
+  material: 'codicon codicon-attach',
+  exam: 'codicon codicon-mortar-board',
+  invalid: 'codicon codicon-warning',
 };
 
 function iconButton(action: string, label: string, icon: string, extra = ''): string {
   const text = escapeHtml(label);
-  return `<button type="button" class="author-icon-btn" data-action="${action}" title="${text}" aria-label="${text}"${extra}><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+  return `<button type="button" class="author-icon-btn" data-action="${action}" title="${text}" aria-label="${text}"${extra}><i class="${icon}" aria-hidden="true"></i></button>`;
 }
 
 export class ExplorerView {
@@ -70,9 +70,9 @@ export class ExplorerView {
       <div class="author-explorer-head">
         <span class="author-explorer-title" id="author-explorer-folder"></span>
         <span class="author-explorer-tools">
-          ${iconButton('new-problem', t('author.explorer.newProblem'), 'fa-file-circle-plus')}
-          ${iconButton('refresh', t('author.explorer.refresh'), 'fa-rotate')}
-          ${iconButton('open-other', t('author.explorer.openOther'), 'fa-folder-open')}
+          ${iconButton('new-problem', t('author.explorer.newProblem'), 'codicon codicon-new-file')}
+          ${iconButton('refresh', t('author.explorer.refresh'), 'codicon codicon-refresh')}
+          ${iconButton('open-other', t('author.explorer.openOther'), 'codicon codicon-folder-opened')}
         </span>
       </div>
       <div class="author-explorer-body"></div>`;
@@ -129,7 +129,7 @@ export class ExplorerView {
       <section class="author-explorer-section" aria-labelledby="author-explorer-exams">
         <div class="author-explorer-section-row">
           <h2 class="author-explorer-section-head" id="author-explorer-exams">${escapeHtml(t('author.explorer.exams'))}</h2>
-          <span class="author-explorer-actions">${iconButton('new-exam', t('author.explorer.newExam'), 'fa-file-circle-plus')}</span>
+          <span class="author-explorer-actions">${iconButton('new-exam', t('author.explorer.newExam'), 'codicon codicon-new-file')}</span>
         </div>
         ${exams ? `<ul class="author-explorer-list">${exams}</ul>` : `<p class="author-explorer-empty">${escapeHtml(t('author.explorer.noExams'))}</p>`}
       </section>`;
@@ -170,25 +170,25 @@ export class ExplorerView {
       iconButton(
         'add-part',
         `${t('author.explorer.addPart')}: ${name}`,
-        'fa-plus',
+        'codicon codicon-add',
         ` data-problem-path="${escapeHtml(problem.path)}"`
       ),
       iconButton(
         'assign-part',
         `${t('author.explorer.assignPart')}: ${name}`,
-        'fa-link',
+        'codicon codicon-link',
         ` data-problem-path="${escapeHtml(problem.path)}"`
       ),
       iconButton(
         'copy-problem',
         `${t('author.explorer.copyProblem')}: ${name}`,
-        'fa-copy',
+        'codicon codicon-copy',
         ` data-problem-path="${escapeHtml(problem.path)}"`
       ),
       iconButton(
         'verify',
         `${t('author.verify.explorerAction')}: ${name}`,
-        'fa-list-check',
+        'codicon codicon-beaker',
         ` data-problem-path="${escapeHtml(problem.path)}"`
       ),
     ].join('');
@@ -228,12 +228,12 @@ export class ExplorerView {
       missing ? 'data-missing="true" aria-disabled="true"' : '',
       active ? 'aria-current="true"' : '',
     ].join(' ');
-    const icon = ROLE_ICONS[role] ?? 'fa-file';
+    const icon = ROLE_ICONS[role] ?? 'codicon codicon-file';
     const mark = missing
-      ? ` <i class="fas fa-circle-exclamation author-explorer-missing" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('author.explorer.missing'))}</span>`
+      ? ` <i class="codicon codicon-warning author-explorer-missing" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('author.explorer.missing'))}</span>`
       : role === 'problem'
         ? ' <span class="author-explorer-status"></span>'
         : '';
-    return `<button ${attrs}><i class="fas ${icon}" aria-hidden="true"></i><span class="author-explorer-label">${escapeHtml(label)}</span>${mark}</button>`;
+    return `<button ${attrs}><i class="${icon}" aria-hidden="true"></i><span class="author-explorer-label">${escapeHtml(label)}</span>${mark}</button>`;
   }
 }

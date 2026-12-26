@@ -7,6 +7,7 @@
     "./markdown": "./src/markdown.ts",
     "./dialog-a11y": "./src/dialogA11y.ts",
     "./modal": "./src/modal.ts",
+    "./icons": "./src/icons.ts",
     "./monaco-config": "./src/monacoConfig.ts",
     "./monaco-themes": "./src/monacoThemes.ts",
     "./external-text-drop": "./src/externalTextDrop.ts",
@@ -26,6 +27,7 @@
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "6.5.1",
+    "@vscode/codicons": "0.0.45",
     "dompurify": "^3.5.0",
     "marked": "^18.4.2"
   },

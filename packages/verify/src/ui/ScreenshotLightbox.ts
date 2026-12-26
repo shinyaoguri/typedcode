@@ -91,22 +91,22 @@ export class ScreenshotLightbox {
       <div class="lightbox-container">
         <h2 class="lightbox-title visually-hidden">${t('lightbox.title')}</h2>
         <button class="lightbox-close" title="${t('lightbox.close')}" aria-label="${t('lightbox.close')}">
-          <i class="fas fa-times" aria-hidden="true"></i>
+          <i class="codicon codicon-close" aria-hidden="true"></i>
         </button>
 
         <button class="lightbox-nav lightbox-prev" title="${t('lightbox.prev')}" aria-label="${t('lightbox.prev')}">
-          <i class="fas fa-chevron-left" aria-hidden="true"></i>
+          <i class="codicon codicon-chevron-left" aria-hidden="true"></i>
         </button>
 
         <div class="lightbox-image-wrapper">
           <img class="lightbox-image" src="" alt="${t('lightbox.alt')}">
           <div class="lightbox-loading">
-            <i class="fas fa-spinner fa-spin"></i>
+            <i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i>
           </div>
         </div>
 
         <button class="lightbox-nav lightbox-next" title="${t('lightbox.next')}" aria-label="${t('lightbox.next')}">
-          <i class="fas fa-chevron-right" aria-hidden="true"></i>
+          <i class="codicon codicon-chevron-right" aria-hidden="true"></i>
         </button>
 
         <div class="lightbox-info">

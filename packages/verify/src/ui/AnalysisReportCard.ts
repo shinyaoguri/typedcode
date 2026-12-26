@@ -122,7 +122,7 @@ export class AnalysisReportCard {
     if (availability !== 'complete') {
       unavailableNote = `
       <div class="analysis-unavailable-note">
-        <i class="fas fa-triangle-exclamation"></i>
+        <i class="codicon codicon-warning" aria-hidden="true"></i>
         <span>${t(AVAILABILITY_NOTES[availability])}</span>
       </div>`;
     }
@@ -141,7 +141,7 @@ export class AnalysisReportCard {
 
     return `
       <div class="analysis-advisory-note">
-        <i class="fas fa-info-circle"></i>
+        <i class="codicon codicon-info" aria-hidden="true"></i>
         <span>${t('analysis.advisory')}</span>
       </div>
       ${unavailableNote}

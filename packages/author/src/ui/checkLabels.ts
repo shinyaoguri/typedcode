@@ -17,23 +17,23 @@ import {
 import { describeVerificationBlock, describeWorkspaceIssue } from './messages.js';
 
 export const CHECK_ICONS: Record<CheckState, string> = {
-  unchecked: 'fa-regular fa-circle',
-  running: 'fas fa-spinner fa-spin',
-  match: 'fas fa-circle-check',
-  mismatch: 'fas fa-circle-xmark',
-  blocked: 'fas fa-ban',
-  aborted: 'fas fa-circle-pause',
-  stale: 'fas fa-clock-rotate-left',
+  unchecked: 'codicon codicon-circle-large-outline',
+  running: 'codicon codicon-loading codicon-modifier-spin',
+  match: 'codicon codicon-pass',
+  mismatch: 'codicon codicon-error',
+  blocked: 'codicon codicon-circle-slash',
+  aborted: 'codicon codicon-stop-circle',
+  stale: 'codicon codicon-history',
 };
 
 export const CELL_ICONS: Record<CellStatus, string> = {
-  pending: 'fa-regular fa-circle',
-  running: 'fas fa-spinner fa-spin',
-  match: 'fas fa-circle-check',
-  mismatch: 'fas fa-circle-xmark',
-  'runtime-error': 'fas fa-bug',
-  timeout: 'fas fa-hourglass-end',
-  unsupported: 'fas fa-ban',
+  pending: 'codicon codicon-circle-large-outline',
+  running: 'codicon codicon-loading codicon-modifier-spin',
+  match: 'codicon codicon-pass',
+  mismatch: 'codicon codicon-error',
+  'runtime-error': 'codicon codicon-bug',
+  timeout: 'codicon codicon-watch',
+  unsupported: 'codicon codicon-circle-slash',
 };
 
 const separator = (): string => t('author.checks.separator');

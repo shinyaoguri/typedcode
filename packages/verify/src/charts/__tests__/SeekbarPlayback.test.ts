@@ -420,6 +420,18 @@ describe('SeekbarController playback contract (#1081)', () => {
     expect(previewText(s.code)).toBe('abcd');
   });
 
+  it('draws the play button as pause while playing and as play again once it stops', () => {
+    const s = mountWithCallbacks(contractEvents(), 'abcd');
+    const icon = document.getElementById('play-icon')!;
+    const drawn = [icon.className];
+    s.seekbar.play();
+    drawn.push(icon.className);
+    s.seekbar.pause();
+    drawn.push(icon.className);
+    expect(drawn).toEqual(['codicon codicon-play', 'codicon codicon-debug-pause', 'codicon codicon-play']);
+    expect(icon.textContent).toBe('');
+  });
+
   it('holds the position while paused and resumes the virtual clock from the last applied event', () => {
     vi.useFakeTimers();
     const events = contractEvents();

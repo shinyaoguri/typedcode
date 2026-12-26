@@ -31,12 +31,12 @@ export class WelcomeView {
     el.setAttribute('aria-labelledby', 'author-welcome-heading');
     el.innerHTML = `
       <div class="author-welcome-card">
-        <h1 id="author-welcome-heading"><i class="fas fa-folder-open" aria-hidden="true"></i> ${escapeHtml(t('author.welcome.heading'))}</h1>
+        <h1 id="author-welcome-heading"><i class="codicon codicon-folder-opened" aria-hidden="true"></i> ${escapeHtml(t('author.welcome.heading'))}</h1>
         <p class="author-welcome-intro">${escapeHtml(t('author.welcome.intro'))}</p>
         <div class="author-welcome-actions">
-          <button type="button" class="author-btn author-btn-primary" id="author-open-folder" data-action="open-folder"><i class="fas fa-folder-open" aria-hidden="true"></i> ${escapeHtml(t('author.welcome.open'))}</button>
-          <button type="button" class="author-btn" id="author-create-folder" data-action="create-folder"><i class="fas fa-folder-plus" aria-hidden="true"></i> ${escapeHtml(t('author.welcome.create'))}</button>
-          <button type="button" class="author-btn" id="author-resume-folder" data-action="resume-folder" hidden><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> <span></span></button>
+          <button type="button" class="author-btn author-btn-primary" id="author-open-folder" data-action="open-folder"><i class="codicon codicon-folder-opened" aria-hidden="true"></i> ${escapeHtml(t('author.welcome.open'))}</button>
+          <button type="button" class="author-btn" id="author-create-folder" data-action="create-folder"><i class="codicon codicon-new-folder" aria-hidden="true"></i> ${escapeHtml(t('author.welcome.create'))}</button>
+          <button type="button" class="author-btn" id="author-resume-folder" data-action="resume-folder" hidden><i class="codicon codicon-history" aria-hidden="true"></i> <span></span></button>
         </div>
         <p class="author-welcome-status" id="author-welcome-status" role="status" hidden>${escapeHtml(t('author.welcome.opening'))}</p>
         <p class="author-welcome-message" id="author-welcome-message" role="alert" hidden></p>

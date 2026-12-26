@@ -13,7 +13,7 @@
  *   module script だけ)。`blob:` も入れない: 検証の Worker は同じ origin の URL (`new Worker(new URL(..., import.meta.url))`)
  * - `worker-src 'self'`: 検証の Worker (`workers/verificationWorker.ts`)。Blob の Worker は作らない
  * - `style-src 'unsafe-inline'`: チャート・差分表示の style 属性
- * - `font-src 'self'`: アイコン (Font Awesome) の CSS と font は自分の配信物から読む (#1413。`@typedcode/app-ui` の `styles/icons/`)
+ * - `font-src 'self'`: アイコン (Codicons) の CSS と font は自分の配信物から読む (#1413 / #1446。`@typedcode/app-ui` の `styles/icons/`)
  * - `img-src data: blob:`: スクリーンショットの表示 (`URL.createObjectURL`) とインラインの画像
  * - `connect-src`: 自分の origin と Web Analytics の送信先だけ。**API の origin・Turnstile・clang の配信元は入れない**:
  *   verify は Workers の `/api` を一切呼ばない (AGENTS.md の不変条件 3)。コードも実行しない

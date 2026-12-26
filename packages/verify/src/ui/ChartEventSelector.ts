@@ -118,7 +118,7 @@ export class ChartEventSelector {
     header.innerHTML = `
       <span>${t('charts.eventFilter') || 'Event Filter'}</span>
       <button class="event-selector-reset" title="${t('common.reset') || 'Reset'}">
-        <i class="fas fa-undo"></i>
+        <i class="codicon codicon-discard" aria-hidden="true"></i>
       </button>
     `;
     header.querySelector('.event-selector-reset')?.addEventListener('click', () => {
@@ -155,10 +155,10 @@ export class ChartEventSelector {
              class="event-category-checkbox"
              ${isFullyVisible ? 'checked' : ''}
              ${isPartiallyVisible ? 'data-indeterminate="true"' : ''}>
-      <i class="fas ${category.icon} event-category-icon"></i>
+      <i class="${category.icon} event-category-icon" aria-hidden="true"></i>
       <span class="event-category-label">${t(category.labelKey) || category.id}</span>
       <span class="event-category-count">${category.events.length}</span>
-      <i class="fas fa-chevron-down event-category-expand"></i>
+      <i class="codicon codicon-chevron-down event-category-expand" aria-hidden="true"></i>
     `;
 
     // チェックボックスの状態更新

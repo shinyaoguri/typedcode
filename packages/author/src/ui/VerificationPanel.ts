@@ -19,6 +19,7 @@ import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import { diffOutputLines, type OutputLine } from '../verification/outputDiff.js';
 import type { CellStatus, TableCell, VerificationTable } from '../verification/verificationTable.js';
+import { CELL_ICONS } from './checkLabels.js';
 import { el } from './dom.js';
 
 export interface VerificationPanelHandlers {
@@ -29,16 +30,6 @@ export interface VerificationPanelHandlers {
 }
 
 export type VerificationPanelState = 'idle' | 'running' | 'done' | 'aborted' | 'blocked';
-
-const STATUS_ICONS: Record<CellStatus, string> = {
-  pending: 'fa-minus',
-  running: 'fa-spinner fa-spin',
-  match: 'fa-check',
-  mismatch: 'fa-xmark',
-  'runtime-error': 'fa-bug',
-  timeout: 'fa-hourglass-end',
-  unsupported: 'fa-ban',
-};
 
 export function verdictLabel(status: CellStatus): string {
   switch (status) {
@@ -86,8 +77,8 @@ export class VerificationPanel {
     root.innerHTML = `
       <div class="author-verify-head">
         <h2 class="author-verify-title" id="author-verify-title"></h2>
-        <button type="button" class="author-pane-btn" data-action="verify-start"><i class="fas fa-play" aria-hidden="true"></i> ${escapeHtml(t('author.verify.start'))}</button>
-        <button type="button" class="author-pane-btn" data-action="verify-abort"><i class="fas fa-stop" aria-hidden="true"></i> ${escapeHtml(t('author.verify.abort'))}</button>
+        <button type="button" class="author-pane-btn" data-action="verify-start"><i class="codicon codicon-play" aria-hidden="true"></i> ${escapeHtml(t('author.verify.start'))}</button>
+        <button type="button" class="author-pane-btn" data-action="verify-abort"><i class="codicon codicon-debug-stop" aria-hidden="true"></i> ${escapeHtml(t('author.verify.abort'))}</button>
         <span class="author-verify-message" id="author-verify-message" role="status"></span>
       </div>
       <div class="author-verify-body">
@@ -247,7 +238,7 @@ export class VerificationPanel {
       case: table.cases[cell.caseIndex]?.name ?? '',
       verdict: label,
     });
-    const icon = el('i', `fas ${STATUS_ICONS[cell.status]}`);
+    const icon = el('i', CELL_ICONS[cell.status]);
     icon.setAttribute('aria-hidden', 'true');
     button.append(icon, el('span', undefined, label));
     td.append(button);

@@ -102,7 +102,7 @@ describe('VerificationPanel', () => {
     panel.showTable('最大値', doneTable());
     panel.element.querySelector<HTMLElement>('[data-verify-cell][data-case-index="0"]')!.click();
     expect([
-      panel.element.querySelectorAll('b, i:not(.fas), script').length,
+      panel.element.querySelectorAll('b, i:not(.codicon), script').length,
       panel.element.querySelector('tbody th')!.textContent,
       panel.element.querySelector('[data-detail="stderr"]')!.textContent,
     ]).toEqual([0, '<b>zero</b>.c', '<script>warn</script>']);

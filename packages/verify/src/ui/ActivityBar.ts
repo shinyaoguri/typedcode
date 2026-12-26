@@ -90,7 +90,7 @@ export class ActivityBar {
     openFolderBtn.id = 'open-folder-btn';
     openFolderBtn.className = 'dropdown-item';
     openFolderBtn.innerHTML = `
-      <i class="fas fa-folder-tree"></i>
+      <i class="codicon codicon-folder-opened" aria-hidden="true"></i>
       <span>${t('activityBar.openFolder')}</span>
     `;
 
@@ -204,10 +204,6 @@ export class ActivityBar {
    * エクスプローラーの状態を更新
    */
   private updateExplorerState(): void {
-    const icon = this.explorerToggleBtn.querySelector('i');
-    if (icon) {
-      icon.className = this.explorerVisible ? 'fas fa-folder-open' : 'fas fa-folder';
-    }
     this.explorerToggleBtn.classList.toggle('active', this.explorerVisible);
   }
 

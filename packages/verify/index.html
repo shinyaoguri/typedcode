@@ -33,53 +33,53 @@
         <div class="activitybar-top">
           <div class="activitybar-menu-container">
             <button class="activitybar-item" id="main-menu-btn" data-i18n-title="activityBar.menu">
-              <i class="fas fa-bars"></i>
+              <i class="codicon codicon-menu" aria-hidden="true"></i>
             </button>
             <div class="activitybar-dropdown" id="main-menu-dropdown">
               <button class="dropdown-item" id="open-file-btn">
-                <i class="fas fa-folder-open"></i>
+                <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
                 <span data-i18n="activityBar.openFile">ファイルを開く</span>
               </button>
             </div>
           </div>
           <button class="activitybar-item active" id="explorer-toggle-btn" data-i18n-title="activityBar.explorer">
-            <i class="fas fa-folder-open"></i>
+            <i class="codicon codicon-files" aria-hidden="true"></i>
           </button>
         </div>
         <div class="activitybar-bottom">
           <div class="activitybar-menu-container">
             <button class="activitybar-item" id="settings-btn" data-i18n-title="activityBar.settings">
-              <i class="fas fa-gear"></i>
+              <i class="codicon codicon-settings-gear" aria-hidden="true"></i>
             </button>
             <div class="activitybar-dropdown" id="settings-dropdown">
               <button class="dropdown-item" id="language-toggle-btn">
-                <i class="fas fa-globe"></i>
+                <i class="codicon codicon-globe" aria-hidden="true"></i>
                 <span data-i18n="settings.language">言語</span>
                 <span class="dropdown-language-label" id="current-language-label"></span>
               </button>
               <button class="dropdown-item" id="theme-toggle-btn">
-                <i class="fas fa-moon"></i>
+                <i class="codicon codicon-color-mode" aria-hidden="true"></i>
                 <span data-i18n="activityBar.themeToggle">テーマ切替</span>
               </button>
               <button class="dropdown-item" id="verify-mode-btn">
-                <i class="fas fa-gauge-high"></i>
+                <i class="codicon codicon-dashboard" aria-hidden="true"></i>
                 <span data-i18n="settings.verifyMode">検証モード</span>
                 <span class="dropdown-language-label" id="current-verify-mode-label">full</span>
               </button>
               <button class="dropdown-item" id="about-btn">
-                <i class="fas fa-info-circle"></i>
+                <i class="codicon codicon-info" aria-hidden="true"></i>
                 <span data-i18n="settings.about">バージョン情報</span>
               </button>
               <div class="dropdown-divider"></div>
               <a class="dropdown-item" href="%VITE_EDITOR_URL%/" target="_blank">
-                <i class="fas fa-code"></i>
+                <i class="codicon codicon-code" aria-hidden="true"></i>
                 <span data-i18n="activityBar.openEditor">エディタを開く</span>
-                <i class="fas fa-external-link-alt dropdown-external-icon"></i>
+                <i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i>
               </a>
               <a class="dropdown-item" href="https://github.com/shinyaoguri/typedcode" target="_blank">
-                <i class="fab fa-github"></i>
+                <i class="codicon codicon-github" aria-hidden="true"></i>
                 <span data-i18n="activityBar.github">GitHub</span>
-                <i class="fas fa-external-link-alt dropdown-external-icon"></i>
+                <i class="codicon codicon-link-external dropdown-external-icon" aria-hidden="true"></i>
               </a>
             </div>
           </div>
@@ -93,19 +93,19 @@
           <div class="sidebar-actions">
             <!-- 閉じた一覧を開き直す。提出物が 2 件以上のときだけ (#1443) -->
             <button class="sidebar-action-btn" id="submission-list-btn" data-i18n-title="submissions.open" hidden>
-              <i class="fas fa-table-list"></i>
+              <i class="codicon codicon-table" aria-hidden="true"></i>
             </button>
             <button class="sidebar-action-btn" id="add-file-btn" data-i18n-title="sidebar.addFile">
-              <i class="fas fa-file-circle-plus"></i>
+              <i class="codicon codicon-new-file" aria-hidden="true"></i>
             </button>
             <button class="sidebar-action-btn" id="add-folder-btn" data-i18n-title="sidebar.addFolder">
-              <i class="fas fa-folder-plus"></i>
+              <i class="codicon codicon-new-folder" aria-hidden="true"></i>
             </button>
           </div>
         </div>
         <div class="sidebar-content" id="file-list">
           <div class="sidebar-empty" id="sidebar-empty">
-            <i class="fas fa-file-lines"></i>
+            <i class="codicon codicon-files" aria-hidden="true"></i>
             <p data-i18n-html="sidebar.emptyMessage">ファイルを読み込むと<br>ここに表示されます</p>
           </div>
         </div>
@@ -150,12 +150,12 @@
 
               <div class="drop-zone" id="drop-zone">
                 <div class="drop-zone-icon">
-                  <i class="fas fa-file-import"></i>
+                  <i class="codicon codicon-inbox" aria-hidden="true"></i>
                 </div>
                 <p class="drop-zone-text" data-i18n="welcome.dropText">証明ファイルをドロップ</p>
                 <p class="drop-zone-hint" data-i18n="welcome.dropHint">JSON または ZIP ファイル</p>
                 <button class="drop-zone-btn" id="browse-btn">
-                  <i class="fas fa-folder-open"></i>
+                  <i class="codicon codicon-go-to-file" aria-hidden="true"></i>
                   <span data-i18n="welcome.browseButton">ファイルを選択</span>
                 </button>
               </div>
@@ -209,7 +209,7 @@
                 <!-- Header -->
                 <div class="vp-header">
                   <div class="vp-icon">
-                    <i class="fas fa-shield-halved"></i>
+                    <i class="codicon codicon-shield" aria-hidden="true"></i>
                   </div>
                   <div class="vp-title">
                     <h2 id="vp-title-text" data-i18n="progress.verifying">検証中</h2>
@@ -218,11 +218,11 @@
                   <!-- 項目ごとのキャンセル / キャンセル後の再検証 (#331)。表示は ResultPanel が切り替える -->
                   <div class="vp-actions">
                     <button type="button" class="vp-action-btn" id="vp-cancel-btn" hidden>
-                      <i class="fas fa-ban"></i>
+                      <i class="codicon codicon-circle-slash" aria-hidden="true"></i>
                       <span data-i18n="progress.cancel">キャンセル</span>
                     </button>
                     <button type="button" class="vp-action-btn" id="vp-retry-btn" hidden>
-                      <i class="fas fa-rotate-right"></i>
+                      <i class="codicon codicon-refresh" aria-hidden="true"></i>
                       <span data-i18n="progress.retry">再検証</span>
                     </button>
                   </div>
@@ -245,7 +245,7 @@
                   <div class="vp-step" data-step="metadata" id="vp-step-metadata">
                     <div class="vp-step-indicator">
                       <div class="vp-step-icon pending">
-                        <i class="fas fa-file-circle-check"></i>
+                        <i class="codicon codicon-checklist" aria-hidden="true"></i>
                       </div>
                       <div class="vp-step-line"></div>
                     </div>
@@ -268,7 +268,7 @@
                   <div class="vp-step vp-step-fallback" data-step="chain" id="vp-step-chain" style="display: none;">
                     <div class="vp-step-indicator">
                       <div class="vp-step-icon pending">
-                        <i class="fas fa-link"></i>
+                        <i class="codicon codicon-link" aria-hidden="true"></i>
                       </div>
                       <div class="vp-step-line"></div>
                     </div>
@@ -291,7 +291,7 @@
                   <div class="vp-step" data-step="sampling" id="vp-step-sampling">
                     <div class="vp-step-indicator">
                       <div class="vp-step-icon pending">
-                        <i class="fas fa-layer-group"></i>
+                        <i class="codicon codicon-layers" aria-hidden="true"></i>
                       </div>
                       <div class="vp-step-line"></div>
                     </div>
@@ -314,7 +314,7 @@
                   <div class="vp-step" data-step="complete" id="vp-step-complete">
                     <div class="vp-step-indicator">
                       <div class="vp-step-icon pending">
-                        <i class="fas fa-check-double"></i>
+                        <i class="codicon codicon-check-all" aria-hidden="true"></i>
                       </div>
                     </div>
                     <div class="vp-step-content">
@@ -340,7 +340,7 @@
             <div class="plaintext-content" id="plaintext-content" style="display: none;">
               <div class="plaintext-header">
                 <div class="plaintext-icon">
-                  <i class="fas fa-file-code"></i>
+                  <i class="codicon codicon-file-code" aria-hidden="true"></i>
                 </div>
                 <div class="plaintext-info">
                   <div class="plaintext-filename" id="plaintext-filename"></div>
@@ -394,19 +394,19 @@
                       <div class="chart-seekbar" id="chart-seekbar" style="display: none;">
                         <div class="seekbar-controls">
                           <button class="seek-btn" id="seekbar-start" data-i18n-title="seekbar.start">
-                            <i class="fas fa-backward-fast"></i>
+                            <i class="codicon codicon-debug-reverse-continue" aria-hidden="true"></i>
                           </button>
                           <button class="seek-btn" id="seekbar-prev" data-i18n-title="seekbar.prev">
-                            <i class="fas fa-backward-step"></i>
+                            <i class="codicon codicon-debug-step-back" aria-hidden="true"></i>
                           </button>
                           <button class="seek-btn seek-btn-play" id="seekbar-play" data-i18n-title="seekbar.play">
-                            <i class="fas fa-play" id="play-icon"></i>
+                            <i class="codicon codicon-play" id="play-icon" aria-hidden="true"></i>
                           </button>
                           <button class="seek-btn" id="seekbar-next" data-i18n-title="seekbar.next">
-                            <i class="fas fa-forward-step"></i>
+                            <i class="codicon codicon-debug-step-over" aria-hidden="true"></i>
                           </button>
                           <button class="seek-btn" id="seekbar-end" data-i18n-title="seekbar.end">
-                            <i class="fas fa-forward-fast"></i>
+                            <i class="codicon codicon-debug-continue" aria-hidden="true"></i>
                           </button>
                           <button class="seek-btn seek-btn-speed" id="seekbar-speed" data-i18n-title="seekbar.speed">=</button>
                         </div>
@@ -439,7 +439,7 @@
                         <!-- Event Filter -->
                         <div class="chart-event-selector-container" id="chart-event-selector-container">
                           <button class="chart-event-selector-btn" id="chart-event-selector-btn" data-i18n-title="charts.eventFilter">
-                            <i class="fas fa-filter"></i>
+                            <i class="codicon codicon-filter" aria-hidden="true"></i>
                           </button>
                           <div class="chart-event-selector-dropdown" id="chart-event-selector-dropdown"></div>
                         </div>
@@ -484,7 +484,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="recorded-operations-icon">
-                            <i class="fas fa-clipboard-list"></i>
+                            <i class="codicon codicon-output" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="operations.title">操作の記録</span>
                         </span>
@@ -504,7 +504,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="chain-icon">
-                            <i class="fas fa-link"></i>
+                            <i class="codicon codicon-link" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="result.hashChain">ハッシュチェーン</span>
                         </span>
@@ -522,7 +522,7 @@
                         <!-- Chain Error Details (shown only when verification fails) -->
                         <div class="chain-error-details" id="chain-error-details" style="display: none;">
                           <div class="chain-error-header">
-                            <i class="fas fa-exclamation-triangle"></i>
+                            <i class="codicon codicon-warning" aria-hidden="true"></i>
                             <span data-i18n="chain.errorDetails.header">エラー詳細</span>
                           </div>
                           <div class="chain-error-content">
@@ -560,7 +560,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="posw-icon">
-                            <i class="fas fa-clock"></i>
+                            <i class="codicon codicon-clockface" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="result.posw">PoSW</span>
                         </span>
@@ -583,7 +583,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="anchoring-icon">
-                            <i class="fas fa-anchor"></i>
+                            <i class="codicon codicon-pin" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="result.anchoring">時刻アンカー</span>
                         </span>
@@ -612,7 +612,7 @@
                         <div class="checkpoint-receipts" id="checkpoint-receipts" style="display: none;"></div>
                         <details class="anchoring-details" id="anchoring-details" style="display: none;">
                           <summary class="anchoring-details-summary">
-                            <i class="fas fa-chevron-right anchoring-details-chevron"></i>
+                            <i class="codicon codicon-chevron-right anchoring-details-chevron" aria-hidden="true"></i>
                             <span data-i18n="result.anchoringDetailsToggle">検証の根拠を表示</span>
                           </summary>
                           <div class="anchoring-details-content" id="anchoring-details-content"></div>
@@ -625,7 +625,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="exam-icon">
-                            <i class="fas fa-file-shield"></i>
+                            <i class="codicon codicon-mortar-board" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="result.examBinding">試験束縛</span>
                         </span>
@@ -687,7 +687,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="class-materials-icon">
-                            <i class="fas fa-paperclip"></i>
+                            <i class="codicon codicon-attach" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="classMaterials.title">授業の配布物との照合 (参考)</span>
                         </span>
@@ -706,7 +706,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="spec-icon">
-                            <i class="fas fa-language"></i>
+                            <i class="codicon codicon-versions" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="result.specTitle">仕様と言語の履歴</span>
                         </span>
@@ -755,7 +755,7 @@
                   <div class="result-status-card" id="result-status-card">
                     <div class="result-status-row">
                       <div class="result-status-icon" id="result-status-icon">
-                        <i class="fas fa-spinner fa-spin"></i>
+                        <i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i>
                       </div>
                       <div class="result-status-info">
                         <h3 class="result-status-title" id="result-status-title">検証中...</h3>
@@ -797,7 +797,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="typing-icon">
-                            <i class="fas fa-keyboard"></i>
+                            <i class="codicon codicon-keyboard" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="result.typing">タイピング</span>
                         </span>
@@ -824,7 +824,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="process-summary-icon">
-                            <i class="fas fa-route"></i>
+                            <i class="codicon codicon-pulse" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="process.title">プロセス要約</span>
                         </span>
@@ -843,7 +843,7 @@
                       <button type="button" class="result-card-header">
                         <span class="result-card-header-left">
                           <span class="result-card-icon pending" id="analysis-icon">
-                            <i class="fas fa-magnifying-glass-chart"></i>
+                            <i class="codicon codicon-graph" aria-hidden="true"></i>
                           </span>
                           <span class="result-card-title" data-i18n="result.analysis">プロセス分析</span>
                         </span>
@@ -866,11 +866,11 @@
     <footer class="statusbar" id="statusbar">
       <div class="statusbar-left">
         <div class="status-remote">
-          <i class="fas fa-shield-halved" aria-hidden="true"></i>
+          <i class="codicon codicon-shield" aria-hidden="true"></i>
           <span data-i18n="statusBar.app">TypedCode 検証</span>
         </div>
         <div class="status-item" id="queue-status">
-          <i class="fas fa-check-circle"></i>
+          <i class="codicon codicon-pass" aria-hidden="true"></i>
           <span>Ready</span>
         </div>
       </div>

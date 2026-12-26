@@ -41,7 +41,7 @@ describe('StatusBarUI.setSummary', () => {
 
     expect(proofAttrs()).toEqual({ total: '1', passed: '1', failed: '0', cancelled: '0' });
     expect(queueStatus().querySelector('.status-summary-failed')).toBeNull();
-    expect(queueStatus().querySelector('.fa-check-circle')).toBeNull();
+    expect(queueStatus().querySelector('.codicon-pass')).toBeNull();
     expect(queueStatus().classList.contains('has-failure')).toBe(false);
   });
 

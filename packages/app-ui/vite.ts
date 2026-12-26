@@ -1,5 +1,5 @@
 /**
- * app-ui を取り込むアプリ (editor・author・verify) の Vite 設定の補助。アイコン (`styles/icons/_font-awesome.css`) の
+ * app-ui を取り込むアプリ (editor・author・verify) の Vite 設定の補助。editor のアイコン (`styles/icons/_font-awesome.css`) の
  * ライセンスのコメント (`fontAwesomeLicense`) と、配信物に入る外部のソフトウェアのライセンスの一覧 (`thirdPartyLicenses`)。
  *
  * アプリの `vite.config.ts` は、この補助を **相対パスで** 読む (`../app-ui/vite.ts`)。理由は `../code-runtime/vite.ts` と同じ

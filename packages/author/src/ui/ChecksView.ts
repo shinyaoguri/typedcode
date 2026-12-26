@@ -77,8 +77,8 @@ export class ChecksView {
 
     const head = el('div', 'author-explorer-head');
     const tools = el('span', 'author-explorer-tools');
-    this.allButton = iconButton('check-all', t('author.checks.checkAll'), 'fas fa-play');
-    this.stopButton = iconButton('check-stop', t('author.checks.stop'), 'fas fa-stop');
+    this.allButton = iconButton('check-all', t('author.checks.checkAll'), 'codicon codicon-play');
+    this.stopButton = iconButton('check-stop', t('author.checks.stop'), 'codicon codicon-debug-stop');
     this.allButton.addEventListener('click', () => handlers.onCheckAll());
     this.stopButton.addEventListener('click', () => handlers.onStop());
     tools.append(this.allButton, this.stopButton);
@@ -177,7 +177,11 @@ export class ChecksView {
         ? {}
         : {
             actions: [
-              { id: CHECK_ACTION, label: t('author.checks.checkProblem', { name: check.name }), icon: 'fas fa-play' },
+              {
+                id: CHECK_ACTION,
+                label: t('author.checks.checkProblem', { name: check.name }),
+                icon: 'codicon codicon-play',
+              },
             ],
           }),
       ...(table ? { children: this.solutionNodes(check, table, selection), startsCollapsed: !failing } : {}),

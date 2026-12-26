@@ -112,7 +112,7 @@ export async function promptName(options: {
   const ok = await formDialog({
     dialogName: options.dialogName,
     title: options.title,
-    icon: 'fa-pen',
+    icon: 'codicon codicon-edit',
     body: field(
       options.label,
       `<input type="text" class="author-input" data-field="name" autocomplete="off" spellcheck="false" value="${escapeHtml(options.initial ?? '')}">`
@@ -136,7 +136,7 @@ export async function addPartDialog(options: {
   const ok = await formDialog({
     dialogName: 'add-part',
     title: t('author.dialogs.addPartTitle'),
-    icon: 'fa-file-circle-plus',
+    icon: 'codicon codicon-new-file',
     body: [
       field(t('author.dialogs.roleLabel'), roleSelect(options.roles)),
       field(
@@ -176,7 +176,7 @@ export async function assignPartDialog(options: {
   const ok = await formDialog({
     dialogName: 'assign-part',
     title: t('author.dialogs.assignPartTitle'),
-    icon: 'fa-link',
+    icon: 'codicon codicon-link',
     body: [
       field(t('author.dialogs.roleLabel'), roleSelect(options.roles)),
       options.files.length > 0
@@ -215,7 +215,7 @@ export async function chooseConflict(path: string, reason: FolderConflictReason)
         : 'author.dialogs.conflictModified';
   await showModal({
     title: escapeHtml(t('author.dialogs.conflictTitle')),
-    icon: 'fa-triangle-exclamation',
+    icon: 'codicon codicon-warning',
     variant: 'danger',
     content: `<p>${escapeHtml(t(key, { path }))}</p><p>${escapeHtml(t('author.dialogs.conflictChoice'))}</p>`,
     dialogName: 'conflict',
@@ -252,7 +252,7 @@ export async function chooseConflict(path: string, reason: FolderConflictReason)
 export async function showCopyResult(view: CopyResultView): Promise<void> {
   const closed = showModal({
     title: escapeHtml(t('author.copyProblem.title')),
-    icon: view.status === 'copied' ? 'fa-circle-check' : 'fa-triangle-exclamation',
+    icon: view.status === 'copied' ? 'codicon codicon-pass' : 'codicon codicon-warning',
     variant: view.status === 'copied' ? 'info' : 'danger',
     content: '<div class="author-copy-result"></div>',
     dialogName: 'copy-result',
@@ -299,7 +299,7 @@ export async function confirmDiscard(body: string, confirmText = t('author.dialo
   let confirmed = false;
   await showModal({
     title: escapeHtml(t('author.dialogs.unsavedTitle')),
-    icon: 'fa-triangle-exclamation',
+    icon: 'codicon codicon-warning',
     variant: 'danger',
     content: `<p>${escapeHtml(body)}</p>`,
     dialogName: 'unsaved',

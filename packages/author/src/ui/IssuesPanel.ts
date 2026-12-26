@@ -53,7 +53,7 @@ export class IssuesPanel {
     if (finding.problem !== null) button.dataset.problem = finding.problem;
     button.dataset.openPath = openPath;
     button.title = t('author.findings.open', { path: openPath });
-    const icon = el('i', severity === 'error' ? 'fas fa-circle-xmark' : 'fas fa-triangle-exclamation');
+    const icon = el('i', severity === 'error' ? 'codicon codicon-error' : 'codicon codicon-warning');
     icon.setAttribute('aria-hidden', 'true');
     button.append(
       icon,

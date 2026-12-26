@@ -70,7 +70,6 @@
 }
 
 .tab-icon i {
-  font-size: 14px;
   color: var(--text-secondary);
 }
 
@@ -154,10 +153,6 @@
   color: var(--text-primary);
 }
 
-.tab-close i {
-  font-size: 10px;
-}
-
 /* Tab progress bar */
 .tab-progress {
   position: absolute;
@@ -207,7 +202,6 @@
 }
 
 .tab-ghost .tab-icon i {
-  font-size: 14px;
   color: var(--text-secondary);
 }
 

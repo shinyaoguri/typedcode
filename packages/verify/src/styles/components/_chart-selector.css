@@ -125,10 +125,7 @@
 }
 
 .event-category-icon {
-  width: 16px;
   color: var(--text-tertiary);
-  text-align: center;
-  font-size: 12px;
 }
 
 .event-category-label {
@@ -148,7 +145,6 @@
 
 .event-category-expand {
   color: var(--text-tertiary);
-  font-size: 10px;
   transition: transform 0.2s ease;
 }
 

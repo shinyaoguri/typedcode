@@ -76,8 +76,8 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * 配布物の作業スペースの深い URL (`/w/class/…`) で記録と TS の実行が動くこと (#646)、試験の作業スペースの URL
  * (`/w/exam/…`) で解錠のゲートまで起動すること (#889)。
  *
- * アイコン (#1413): 3 つのアプリとも、自分の origin の Font Awesome の font で描き、cdnjs へ要求せず、配信する CSS にライセンスの
- * コメントが残ること。
+ * アイコン (#1413 / #1446): 3 つのアプリとも自分の origin の font で描き、CDN へ要求しないこと。editor は Font Awesome (配信する CSS に
+ * ライセンスのコメントが残る)、検証 Web と作問画面は Codicons で、Font Awesome を配らないこと。
  *
  * ライセンスの一覧 (#1415): 3 つのアプリとも、画面のリンクから、配っている外部のソフトウェアのライセンス文を新しいタブで開けること。
  *
@@ -383,54 +383,88 @@ for (const { app, dist, kept } of [
 }
 
 /**
- * アイコン (Font Awesome) は 3 つのアプリとも自分の配信物から読む (#1413)。CDN を止めるネットワークでアイコンだけのボタンが
- * 空にならないことと、画面を開いたことが CDN に伝わらないことの検査。font は使う文字が画面にあるときだけ読まれるので、
- * `document.fonts` の solid が loaded になれば、最初の画面のアイコンが自分の origin の font で描けている。CSP の違反 0 件は afterEach が見る。
+ * アイコンは 3 つのアプリとも自分の配信物から読む (#1413)。editor は Font Awesome、検証 Web と作問画面は Codicons (#1446)。
+ * CDN を止めるネットワークでアイコンだけのボタンが空にならないことと、画面を開いたことが CDN に伝わらないことの検査。font は使う
+ * 文字が画面にあるときだけ読まれるので、`document.fonts` で loaded になれば、最初の画面のアイコンが自分の origin の font で描けている。
+ * CSP の違反 0 件は afterEach が見る。
  */
-for (const { app, origin, path, dist } of [
-  { app: 'editor', origin: `http://localhost:${E2E_PREVIEW_PORTS.editor}`, path: '/casual', dist: EDITOR_DIST },
-  { app: 'verify', origin: VERIFY_ORIGIN, path: '/', dist: VERIFY_DIST },
-  { app: 'author', origin: AUTHOR_ORIGIN, path: '/', dist: AUTHOR_DIST },
+const EDITOR_ORIGIN = `http://localhost:${E2E_PREVIEW_PORTS.editor}`;
+
+/** 画面を開き、`family` の font (太さ `weight`) の読み込みが済むまで待って、要求した URL を返す */
+async function openAndWaitForIcons(page: Page, url: string, family: string, weight: string): Promise<URL[]> {
+  const requested: string[] = [];
+  page.on('request', (req) => requested.push(req.url()));
+  await page.goto(url);
+  const statuses = () =>
+    page.evaluate(
+      ([family, weight]) =>
+        [...document.fonts]
+          .filter((face) => face.family.replaceAll('"', '') === family && face.weight === weight)
+          .map((face) => face.status),
+      [family, weight] as const
+    );
+  // 作問画面では Monaco も `codicon` を宣言するので、2 つのうち使われる方だけが読まれる
+  await expect.poll(statuses).toContain('loaded');
+  await page.waitForLoadState('networkidle');
+  expect(await statuses()).not.toContain('error');
+  return requested.map((url) => new URL(url));
+}
+
+test('production build: editor のアイコンは自分の配信物の Font Awesome で描かれ、cdnjs へは要求しない (#1413)', async ({
+  page,
+}) => {
+  const urls = await openAndWaitForIcons(page, `${EDITOR_ORIGIN}/casual`, 'Font Awesome 6 Free', '900');
+  expect(urls.filter((url) => url.hostname === 'cdnjs.cloudflare.com').map(String)).toEqual([]);
+  const solidOrigins = urls.filter((url) => /fa-solid-900.*\.woff2$/.test(url.pathname)).map((url) => url.origin);
+  expect(solidOrigins, urls.join('\n')).toEqual([EDITOR_ORIGIN]);
+});
+
+test('production build: editor の配信する CSS に Font Awesome Free のライセンスのコメントが残る (#1413)', () => {
+  const styles = readdirSync(join(EDITOR_DIST, 'assets'))
+    .filter((name) => name.endsWith('.css'))
+    .map((name) => ({ name, css: readFileSync(join(EDITOR_DIST, 'assets', name), 'utf8') }))
+    .filter(({ css }) => /@font-face\s*\{[^}]*Font Awesome/.test(css));
+  expect(styles.length, 'Font Awesome の font を宣言する CSS が dist に無い').toBeGreaterThan(0);
+  for (const { name, css } of styles) {
+    const license = (css.match(/\/\*![\s\S]*?\*\//g) ?? []).find((text) => text.includes('Font Awesome Free'));
+    expect(license, name).toContain('https://fontawesome.com/license/free');
+    expect(license, name).toContain('Copyright');
+  }
+});
+
+for (const { app, origin, dist } of [
+  { app: 'verify', origin: VERIFY_ORIGIN, dist: VERIFY_DIST },
+  { app: 'author', origin: AUTHOR_ORIGIN, dist: AUTHOR_DIST },
 ]) {
-  test(`production build: ${app} のアイコンは自分の配信物の Font Awesome で描かれ、cdnjs へは要求しない (#1413)`, async ({
+  test(`production build: ${app} のアイコンは自分の配信物の Codicons で描かれ、Font Awesome は読まない (#1446)`, async ({
     page,
   }) => {
-    const requested: string[] = [];
-    page.on('request', (req) => requested.push(req.url()));
-    await page.goto(`${origin}${path}`);
-
-    const solidStatuses = () =>
-      page.evaluate(() =>
-        [...document.fonts]
-          .filter((face) => face.family.includes('Font Awesome 6 Free') && face.weight === '900')
-          .map((face) => face.status)
-      );
-    await expect.poll(solidStatuses).toEqual(['loaded']);
-    await page.waitForLoadState('networkidle');
-
-    const urls = requested.map((url) => new URL(url));
-    expect(urls.filter((url) => url.hostname === 'cdnjs.cloudflare.com').map(String)).toEqual([]);
-    const solidOrigins = urls.filter((url) => /fa-solid-900.*\.woff2$/.test(url.pathname)).map((url) => url.origin);
-    expect(solidOrigins, requested.join('\n')).toEqual([origin]);
+    const urls = await openAndWaitForIcons(page, `${origin}/`, 'codicon', 'normal');
+    const fonts = urls.filter((url) => /\/codicon[^/]*\.ttf$/.test(url.pathname));
+    expect([...new Set(fonts.map((url) => url.origin))], urls.join('\n')).toEqual([origin]);
+    const fontAwesome = /font-?awesome|\/fa-(?:solid|regular|brands)|cdnjs\.cloudflare\.com/i;
+    expect(urls.map(String).filter((url) => fontAwesome.test(url))).toEqual([]);
   });
 
-  test(`production build: ${app} の配信する CSS に Font Awesome Free のライセンスのコメントが残る (#1413)`, () => {
-    const styles = readdirSync(join(dist, 'assets'))
-      .filter((name) => name.endsWith('.css'))
-      .map((name) => ({ name, css: readFileSync(join(dist, 'assets', name), 'utf8') }))
-      .filter(({ css }) => /@font-face\s*\{[^}]*Font Awesome/.test(css));
-    expect(styles.length, 'Font Awesome の font を宣言する CSS が dist に無い').toBeGreaterThan(0);
-    for (const { name, css } of styles) {
-      const license = (css.match(/\/\*![\s\S]*?\*\//g) ?? []).find((text) => text.includes('Font Awesome Free'));
-      expect(license, name).toContain('https://fontawesome.com/license/free');
-      expect(license, name).toContain('Copyright');
-    }
+  test(`production build: ${app} の配信物に Font Awesome の CSS と font が入らない (#1446)`, () => {
+    const contents = (root: string) => {
+      const names = readdirSync(root, { recursive: true, encoding: 'utf8' });
+      return names
+        .filter((name) => /\.(?:css|txt)$/.test(name))
+        .map((name) => readFileSync(join(root, name), 'utf8'))
+        .concat(names)
+        .filter((text) => /font ?-?awesome|(?:^|\/)fa-(?:solid|regular|brands)-/i.test(text))
+        .map((text) => text.slice(0, 80));
+    };
+    // 目印が今も当たることを、使っている editor の配信物で確かめる
+    expect(contents(EDITOR_DIST).length).toBeGreaterThan(1);
+    expect(contents(dist)).toEqual([]);
   });
 }
 
 /**
  * 外部のソフトウェアのライセンスの一覧 (#1415)。3 つのアプリとも、画面のリンクから新しいタブで、自分の origin の静的なテキストとして
- * 開ける。中身は、アプリごとに実際に配るものの文が全文で載ること (Worker にだけ入る Wasmer SDK、CSS からだけ読む Font Awesome、npm の依存と
+ * 開ける。中身は、アプリごとに実際に配るものの文が全文で載ること (Worker にだけ入る Wasmer SDK、CSS からだけ読むアイコン、npm の依存と
  * して見えない LLVM・Pyodide と、p5 に束ねられているものを含む) と、配らないものが載らないことを見る。集め方の細かい場合は app-ui の `thirdPartyLicenses.test.ts`。
  */
 const openAbout = async (page: Page): Promise<void> => {
@@ -447,15 +481,15 @@ const CODE_RUNNING_APP_LICENSES = {
   p5: 'GNU LESSER GENERAL PUBLIC LICENSE',
   // p5.min.js に束ねられているもの (#1439)
   'opentype.js': 'Copyright (c) 2017 Frederik De Bleser',
-  '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE',
 };
+const CODICONS = { '@vscode/codicons': 'Attribution 4.0 International' };
 for (const { app, url, openMenu, listed, notListed } of [
   {
     app: 'editor',
     url: '/casual',
     openMenu: openAbout,
-    listed: CODE_RUNNING_APP_LICENSES,
-    notListed: ['chart.js', 'vite', 'vitest'],
+    listed: { ...CODE_RUNNING_APP_LICENSES, '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE' },
+    notListed: ['chart.js', 'vite', 'vitest', '@vscode/codicons'],
   },
   {
     app: 'verify',
@@ -463,17 +497,26 @@ for (const { app, url, openMenu, listed, notListed } of [
     openMenu: openAbout,
     listed: {
       'chart.js': 'Copyright (c) 2014-2024 Chart.js Contributors',
-      '@fortawesome/fontawesome-free': 'SIL OPEN FONT LICENSE',
+      ...CODICONS,
     },
-    notListed: ['monaco-editor', '@wasmer/sdk', 'LLVM, Clang and LLD', 'Pyodide', 'p5', 'vite', 'vitest'],
+    notListed: [
+      'monaco-editor',
+      '@wasmer/sdk',
+      'LLVM, Clang and LLD',
+      'Pyodide',
+      'p5',
+      'vite',
+      'vitest',
+      '@fortawesome/fontawesome-free',
+    ],
   },
   {
     app: 'author',
     url: `${AUTHOR_ORIGIN}/`,
     // 作問画面に About は無く、左の縦の列にいつも出ている
     openMenu: async () => {},
-    listed: CODE_RUNNING_APP_LICENSES,
-    notListed: ['chart.js', 'vite', 'vitest'],
+    listed: { ...CODE_RUNNING_APP_LICENSES, ...CODICONS },
+    notListed: ['chart.js', 'vite', 'vitest', '@fortawesome/fontawesome-free'],
   },
 ]) {
   test(`production build: ${app} の画面から、配っている外部のソフトウェアのライセンス文を開ける (#1415)`, async ({

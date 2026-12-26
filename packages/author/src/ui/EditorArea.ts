@@ -48,8 +48,8 @@ interface GroupSlot {
 }
 
 const TAB_ICONS: Record<string, string> = {
-  markdown: 'fa-file-lines',
-  yaml: 'fa-file-code',
+  markdown: 'codicon codicon-file-text',
+  yaml: 'codicon codicon-file-code',
 };
 
 export class EditorArea {
@@ -323,15 +323,15 @@ export class EditorArea {
         .map((path) => {
           const active = path === group.active;
           const dirty = this.workspace?.document(path)?.dirty === true;
-          const icon = TAB_ICONS[monacoLanguageFor(path)] ?? 'fa-file-code';
+          const icon = TAB_ICONS[monacoLanguageFor(path)] ?? 'codicon codicon-file-code';
           const name = escapeHtml(workspaceBasename(path));
           return `
             <div class="editor-tab${active ? ' active' : ''}${dirty ? ' dirty' : ''}" role="tab" tabindex="${active ? '0' : '-1'}"
               aria-selected="${active}" data-path="${escapeHtml(path)}" data-dirty="${dirty}" data-active="${active}" data-group="${index}" title="${escapeHtml(path)}">
-              <i class="fas ${icon} tab-icon" aria-hidden="true"></i>
+              <i class="${icon} tab-icon" aria-hidden="true"></i>
               <span class="tab-filename">${name}</span>
               ${dirty ? `<span class="author-tab-dirty" title="${escapeHtml(t('author.editor.unsaved'))}" aria-label="${escapeHtml(t('author.editor.unsaved'))}">●</span>` : ''}
-              <button type="button" class="tab-close-btn" title="${escapeHtml(t('author.editor.closeTab'))}" aria-label="${escapeHtml(`${t('author.editor.closeTab')}: ${workspaceBasename(path)}`)}"><i class="fas fa-times" aria-hidden="true"></i></button>
+              <button type="button" class="tab-close-btn" title="${escapeHtml(t('author.editor.closeTab'))}" aria-label="${escapeHtml(`${t('author.editor.closeTab')}: ${workspaceBasename(path)}`)}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
             </div>`;
         })
         .join('');
@@ -367,7 +367,7 @@ export class EditorArea {
             .join('')}</span>`
         : '',
       this.layout.groupCount > 1
-        ? `<button type="button" class="author-icon-btn" data-action="close-group" title="${escapeHtml(t('author.editor.closeGroup'))}" aria-label="${escapeHtml(t('author.editor.closeGroup'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`
+        ? `<button type="button" class="author-icon-btn" data-action="close-group" title="${escapeHtml(t('author.editor.closeGroup'))}" aria-label="${escapeHtml(t('author.editor.closeGroup'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>`
         : '',
     ].join('');
 
