@@ -83,3 +83,16 @@ export function sealedExamPackageRequiresSeb(file: SealedExamPackage): boolean {
       return file.seb !== null;
   }
 }
+
+/**
+ * 出題者が指定した入力条件 (#1322 / ADR-1017)。指定していなければ null。SEB の指定と同じく `exam-package@2` だけが持ち、
+ * 暗号化しない側にあるので、監督コードの前に読める。
+ */
+export function sealedExamPackageInput(file: SealedExamPackage): typingProofV2.ExamPackageInputV2 | null {
+  switch (file.specVersion) {
+    case 1:
+      return null;
+    case 2:
+      return file.input;
+  }
+}

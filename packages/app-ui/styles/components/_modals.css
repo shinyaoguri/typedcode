@@ -1052,6 +1052,17 @@
   color: var(--text-primary);
 }
 
+/* 出題者が指定した入力条件 (#1322)。監督コードを入れる前に読めるように、欄の上に出す */
+.exam-gate-conditions {
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--text-primary);
+  text-align: left;
+}
+
 .exam-gate-code-input {
   padding: 10px 12px;
   border: 1px solid var(--border-input);

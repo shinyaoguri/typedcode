@@ -56,6 +56,7 @@ import {
   waitDialogClosed,
   waitDialogOpen,
 } from './helpers/scenario.js';
+import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
 
 /**
  * 見た目・動きの証跡 (`@shots`, #391 / ADR-0036)。**何も assert しない**。人が見るための画像を吐くだけ。
@@ -391,6 +392,30 @@ const SHOTS = [
     caption: '出題 (/author): 56 と同じ「入力の条件」を英語の画面で (#1321)',
   },
   {
+    file: '57-exam-paste-denied-gate.png',
+    caption: 'エディタ: 外からの貼り付けを禁止した試験の、監督コードを入れる画面 (#1322)',
+  },
+  {
+    file: '57-exam-paste-denied-gate-en.png',
+    caption: 'エディタ: 57 と同じ画面を英語で (#1322)',
+  },
+  {
+    file: '58-exam-paste-refused.png',
+    caption: 'エディタ: 貼り付けを禁止した試験で、外の文字列を貼ったところ (#1322)',
+  },
+  {
+    file: '58-exam-paste-refused-en.png',
+    caption: 'エディタ: 58 と同じ操作を英語の画面で (#1322)',
+  },
+  {
+    file: '59-exam-conditions-unknown.png',
+    caption: 'エディタ: 保存した問題パッケージを読めずに再開した試験 (保存領域を壊して表示。#1322)',
+  },
+  {
+    file: '59-exam-conditions-unknown-en.png',
+    caption: 'エディタ: 59 と同じ状態を英語の画面で (#1322)',
+  },
+  {
     file: '57-verify-replay-partial.png',
     caption:
       '検証 Web: 適用できない編集のある答案 (改ざん) を最後まで再生した位置。シークバーの下に、記録どおりに再現できていないことを出す (#812)',
@@ -572,6 +597,47 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page
     .locator('#author-settings-panel')
     .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+}
+
+/** 画面共有を始めた直後の案内 (下のダイアログを閉じる手順) が出ていれば閉じる。撮りたい所に重なる */
+async function closeSharingGuide(page: Page): Promise<void> {
+  const guide = page.locator('.screen-share-guide');
+  if (await guide.isVisible()) await guide.click();
+  await guide.waitFor({ state: 'hidden' });
+}
+
+/** 外からの貼り付けを禁止した試験の、開始の画面・拒んだ案内・再開して条件を確かめられないときを撮る (#1322) */
+async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused: ShotFile; unknown: ShotFile }) {
+  const exam = await sealExam(page, {
+    examId: 'shots-1322',
+    seb: null,
+    input: { externalText: 'deny', assist: null },
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n\nPrint the largest of three integers.\n' }],
+  });
+  const app = new EditorApp(page);
+  await app.openExam(exam.path);
+  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+  await closeSharingGuide(page);
+  await page.locator('#exam-start-gate .exam-gate-content').screenshot({
+    path: out(files.gate),
+    animations: 'disabled',
+  });
+  await app.unlockExam(START_TOKEN);
+  // 案内は 1 行目に重なるので、コードを下げておく
+  await app.typeCode('\n\n\nint a;');
+  await app.pasteExternalText('/* pasted */');
+  await page.locator('#block-notification:not(.hidden)').waitFor();
+  await page.screenshot({ path: out(files.refused), animations: 'disabled', mask });
+
+  await app.waitForSynced();
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.includes('exam-packages')) localStorage.setItem(key, '{');
+  });
+  await page.reload();
+  await app.answerScreenShareChoice('share');
+  await app.waitReady();
+  await closeSharingGuide(page);
+  await page.screenshot({ path: out(files.unknown), animations: 'disabled', mask });
 }
 
 /**
@@ -977,6 +1043,15 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExamInput(page, '56-author-exam-input.png');
   });
 
+  // 57〜59 (#1322): 外からの貼り付けを禁止した試験
+  test('貼り付けを禁止した試験を撮る @shots', async ({ page }) => {
+    await shootExamPasteDenied(page, {
+      gate: '57-exam-paste-denied-gate.png',
+      refused: '58-exam-paste-refused.png',
+      unknown: '59-exam-conditions-unknown.png',
+    });
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -1025,6 +1100,14 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の入力の条件の選択を英語で撮る @shots', async ({ page }) => {
       await shootAuthorExamInput(page, '56-author-exam-input-en.png');
+    });
+
+    test('貼り付けを禁止した試験を英語で撮る @shots', async ({ page }) => {
+      await shootExamPasteDenied(page, {
+        gate: '57-exam-paste-denied-gate-en.png',
+        refused: '58-exam-paste-refused-en.png',
+        unknown: '59-exam-conditions-unknown-en.png',
+      });
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {

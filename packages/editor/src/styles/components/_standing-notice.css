@@ -1,0 +1,14 @@
+/* 試験の条件についての常時の帯 (ui/components/StandingNotice.ts)。titlebar の直後に flex のフローで積む (重ならない)。
+   閉じるボタンは無い。色はフルスクリーンの警告 (ADR-0008) と同じ系統 */
+.standing-notice {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 14px;
+  background: #6b4a00;
+  color: #ffe8a3;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border-color, #333);
+}

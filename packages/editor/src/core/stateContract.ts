@@ -5,6 +5,7 @@
  * - `html[data-cap-screenshots]` / `[data-cap-fullscreen-tracking]` / `[data-cap-pre-export-best-effort]`:
  *   `.tcclass` の方針 (#645) と SEB モード (#1054) が決める 3 つの実効の能力 (`true` / `false`)
  * - `html[data-seb-mode]` / `[data-page-exits]`: 開いた試験と SEB の関係と、外へ移る導線を出すか (#1054)
+ * - `html[data-external-text]`: 外からの貼り付けとドロップの扱い (#1322)
  * - `window.__tcTestSnapshot` (dev 限定): E2E が DOM の契約と突き合わせる内部状態の写し
  *
  * E2E は翻訳テキストや CSS クラスではなくこれを読む (ADR-0034)。値や形を変えるときは
@@ -12,6 +13,7 @@
  */
 
 import type { MonacoEditor } from '../editor/types.js';
+import { externalTextCondition, type InputConditions } from './inputConditions.js';
 import type { ModeCapabilities, SebMode } from './mode.js';
 import type { TabProofSpec } from '../config/proofSpec.js';
 import type { TabState } from '../ui/tabs/TabManager.js';
@@ -61,6 +63,16 @@ export function setSebContract(
 ): void {
   root.dataset.sebMode = sebMode;
   root.dataset.pageExits = allowsPageExits ? 'shown' : 'hidden';
+}
+
+/**
+ * 外からの貼り付けとドロップの扱いを `html[data-external-text]` に出す (#1322)。試験のタブを開くときに 1 回決まり、変わらない。
+ */
+export function setInputConditionsContract(
+  conditions: InputConditions,
+  root: HTMLElement = document.documentElement
+): void {
+  root.dataset.externalText = externalTextCondition(conditions);
 }
 
 /** `__tcTestSnapshot` のタブ 1 本分。filename は DOM の `data-filename` と同じ拡張子込みの名前。 */

@@ -28,6 +28,7 @@ import {
   isBoundToAnotherPackage,
   moveToExamWorkspace,
   receivedExamPackage,
+  resumedInputConditions,
 } from '../examWorkspace.js';
 
 const MIDTERM = examWorkspaceFor('midterm', null)!;
@@ -37,6 +38,8 @@ let midterm: PickedExamPackage & { file: ExamPackageFileV1 };
 let revised: PickedExamPackage;
 let midtermV2: PickedExamPackage & { file: ExamPackageFileV2 };
 let midtermV2Seb: PickedExamPackage & { file: ExamPackageFileV2 };
+let midtermV2Deny: PickedExamPackage & { file: ExamPackageFileV2 };
+const DENY = { externalText: 'deny', assist: null } as const;
 
 const inputOf = (variant: string | null) => ({
   examId: 'midterm',
@@ -89,6 +92,10 @@ beforeAll(async () => {
       'ABCD2345',
       signer
     ),
+  };
+  midtermV2Deny = {
+    filename: 'midterm.tcexam',
+    file: await buildExamPackageV2({ ...inputOf(null), seb: null, input: DENY }, bundleOf('# P1'), 'ABCD2345', signer),
   };
 });
 
@@ -221,6 +228,53 @@ describe('examRequiresSeb (#1054)', () => {
   it('asks for no SEB at the /exam entry, where no exam is opened', () => {
     store(midtermV2Seb);
     expect(examRequiresSeb(null, V2)).toBe(false);
+  });
+});
+
+describe('resumedInputConditions (#1322)', () => {
+  const hashOf = (file: ExamPackageFileV2) => typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(file));
+  const recordingOf = (file: ExamPackageFileV2, problemId = 'p1') => ({
+    spec: 'typing-proof@2' as const,
+    getTypingProofV2Context: () => ({ anchor: { type: 'exam', problemId, packageHash: hashOf(file) } }),
+  });
+  const store = (manifest: object, problemId = 'p1') =>
+    ExamPackageStore.save(problemId, { manifest: manifest as ExamPackageFileV2, plaintext: '# P1' });
+
+  it('reads the conditions of the package the recording is bound to', () => {
+    store(midtermV2Deny.file);
+    expect(resumedInputConditions([recordingOf(midtermV2Deny.file)])).toEqual(DENY);
+    store(midtermV2.file);
+    expect(resumedInputConditions([recordingOf(midtermV2.file)])).toBeNull();
+  });
+
+  it('reads them from any problem of the exam whose package is still readable', () => {
+    store(midtermV2Deny.file, 'p2');
+    const recordings = [recordingOf(midtermV2Deny.file, 'p1'), recordingOf(midtermV2Deny.file, 'p2')];
+    expect(resumedInputConditions(recordings)).toEqual(DENY);
+  });
+
+  it.each([
+    ['is gone', () => {}],
+    ['is broken', () => store({ kind: 'exam-package', specVersion: 2 })],
+    ['was rewritten to drop the conditions', () => store({ ...midtermV2Deny.file, input: null })],
+    ['is another package of the same exam', () => store(midtermV2.file)],
+  ])('cannot tell the conditions when the stored package %s', (_label, prepare) => {
+    prepare();
+    expect(resumedInputConditions([recordingOf(midtermV2Deny.file)])).toBe('unknown');
+  });
+
+  it('has no conditions for a recording whose package cannot carry them, even if that package is gone', () => {
+    const anchor = { type: 'exam', problemId: 'p1', packageHash: 'a'.repeat(64) };
+    expect(
+      resumedInputConditions([{ spec: 'typing-proof@1', getTypingProofV1Context: () => ({ anchor }) }])
+    ).toBeNull();
+    expect(resumedInputConditions([{ spec: 'legacy', examContext: anchor }])).toBeNull();
+    expect(
+      resumedInputConditions([
+        { spec: 'typing-proof@2', getTypingProofV2Context: () => ({ anchor: { type: 'none' } }) },
+      ])
+    ).toBeNull();
+    expect(resumedInputConditions([])).toBeNull();
   });
 });
 

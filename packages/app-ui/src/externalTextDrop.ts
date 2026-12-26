@@ -34,15 +34,21 @@ const takesDroppedText = (target: EventTarget | null): boolean =>
   (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) &&
   (isInFindWidget(target) || isInQuickInput(target));
 
-/** コンテナへの文字列のドロップを受け付ける。`dropIntoEditor` を切ったエディタに 1 回だけ付ける */
-export function attachExternalTextDrop(editor: monaco.editor.IStandaloneCodeEditor): void {
+/**
+ * コンテナへの文字列のドロップを受け付ける。`dropIntoEditor` を切ったエディタに 1 回だけ付ける
+ * @param accepts - いま受け付けるか。偽の間は、落とす先も出さない (貼り付けを禁止した試験。#1322)
+ */
+export function attachExternalTextDrop(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  accepts: () => boolean = () => true
+): void {
   const container = editor.getContainerDomNode();
   const dropTarget = editor.createDecorationsCollection();
 
-  /** 落とす先の空の範囲。読み取り専用 (記録の停止中など) と、コードの外では null */
+  /** 落とす先の空の範囲。受け付けないときと、読み取り専用 (記録の停止中など) と、コードの外では null */
   const rangeAt = (event: DragEvent) => {
     // Monaco は、検索の窓のために先頭に空けた余白 (view zone) の位置として、窓やツールチップの上でも 1 行目の先頭を返す
-    if (editor.getRawOptions().readOnly || isInEditorOverlay(event.target, container)) return null;
+    if (!accepts() || editor.getRawOptions().readOnly || isInEditorOverlay(event.target, container)) return null;
     const position = editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position;
     if (!position) return null;
     const { lineNumber, column } = position;
