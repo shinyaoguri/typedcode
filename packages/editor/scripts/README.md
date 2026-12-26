@@ -1,6 +1,6 @@
 # C / C++ コンパイラの更新
 
-editor と作問画面の C / C++ の実行系は、npm の [`@yowasp/clang`](https://www.npmjs.com/package/@yowasp/clang) (YoWASP。ISC) から作る clang の bundle を Cloudflare R2 の `typedcode-assets` から取得する。bundle は tarball の `gen/llvm.core.wasm` を `llvm.wasm`、`gen/llvm-resources.tar` の中身 (sysroot) を `usr/…` に置いた 1 つの tar で、中身は npm の公開物のバイト列そのまま (ビルドはしない)。形式は [clangBundle.ts](../../code-runtime/src/executors/c/clangBundle.ts)、選んだ理由は [ADR-0067](../../../docs/adr/0066-yowasp-clang-for-c-and-cpp.md)。初回取得の実測は [#717](https://github.com/shinyaoguri/typedcode/issues/717#issuecomment-7778703105)、圧縮と更新手順は [#1062](https://github.com/shinyaoguri/typedcode/issues/1062)。
+editor と作問画面の C / C++ の実行系は、npm の [`@yowasp/clang`](https://www.npmjs.com/package/@yowasp/clang) (YoWASP。ISC) から作る clang の bundle を Cloudflare R2 の `typedcode-assets` から取得する。bundle は tarball の `gen/llvm.core.wasm` を `llvm.wasm`、`gen/llvm-resources.tar` の中身 (sysroot) を `usr/…` に置いた 1 つの tar で、中身は npm の公開物のバイト列そのまま (ビルドはしない)。形式は [clangBundle.ts](../../code-runtime/src/executors/c/clangBundle.ts)、選んだ理由は [ADR-0067](../../../docs/adr/0067-yowasp-clang-for-c-and-cpp.md)。初回取得の実測は [#717](https://github.com/shinyaoguri/typedcode/issues/717#issuecomment-7778703105)、圧縮と更新手順は [#1062](https://github.com/shinyaoguri/typedcode/issues/1062)。
 
 ## 下見と公開
 
