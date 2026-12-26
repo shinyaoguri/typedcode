@@ -6,7 +6,7 @@
  * 監督コードを入れる前に読める。書き換えは出題者の署名が防ぐので、使う前に署名を検証すること。
  * 共通の項目の検査と署名の式は `@1` のもの (`typingProofV1/examPackage.ts`) を使う。
  *
- * **まだ凍結していない**: 固定ベクタを置いて凍結するのは #1138 で、それまで core の形は変わりうる。
+ * 形は固定ベクタ `__tests__/fixtures/spec-vectors/exam-package-2/` (作り直さない) で凍結した (#1402)。変えるなら新しい specVersion を割り当てる。
  */
 
 import { SHA256_HEX_V1 } from '../typingProofV1/constants.js';

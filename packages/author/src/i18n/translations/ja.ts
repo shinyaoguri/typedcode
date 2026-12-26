@@ -14,6 +14,7 @@ export const ja: TranslationKeys = {
 
   settings: {
     verifyProof: '証明を検証',
+    licenses: 'オープンソースライセンス',
     toggleTheme: 'テーマを切り替え',
     language: '言語',
   },

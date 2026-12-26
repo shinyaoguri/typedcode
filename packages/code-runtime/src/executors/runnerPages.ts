@@ -6,7 +6,8 @@
  * `deliveryPaths.ts` の `runnerPageUrl` で URL だけを読み、Worker のソースの文字列をバンドルに持たない。
  *
  * 1 つのページは `<dir>/index.html` と `<dir>/runner-<hash>.js` (classic script 1 本) の 2 ファイル (p5.js は、改変しない
- * p5 本体とそのライセンス文・ソースの在処を加えた 5 ファイル):
+ * p5 本体とそのライセンス文・ソースの在処を加えた 5 ファイル。Python は、Pyodide の本体の 5 ファイルとソースの在処を版の付いた
+ * ディレクトリに加える。#1414):
  * - HTML は CSP の `<meta>` を持ち、スクリプトを相対パスで 1 本だけ読む。inline script は持たない
  *   (ページの CSP の script-src は `'self'` で、`'unsafe-inline'` を許さない)
  * - スクリプトは Worker のソースの文字列定数 (`SANDBOX_WORKER_SOURCE` など) を埋め込んだ静的なもので、run ごとに
@@ -16,9 +17,16 @@
  *   両方で同じ値 (正本は `origins.ts`) を渡す (Pages が `/*` の CSP を外して付け直すのに失敗しても、ページ自身の CSP が効く)
  */
 
-import { RUNNER_PAGE_DIRS, type RunnerPageKind } from '../deliveryPaths.js';
-import { P5_RUNNER_CSP, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../origins.js';
+import { pyodideDir, RUNNER_PAGE_DIRS, type RunnerPageKind } from '../deliveryPaths.js';
+import { P5_RUNNER_CSP, PYODIDE_CDN_URL, PYTHON_RUNNER_CSP, SANDBOX_RUNNER_CSP } from '../origins.js';
 import { buildP5RunnerScript } from './p5/p5RunnerDocument.js';
+import {
+  PYODIDE_FILE_NAMES,
+  PYODIDE_FILE_TYPES,
+  type PyodideLibrary,
+  pyodideNotice,
+  rewritePyodideLock,
+} from './python/pyodideLibrary.js';
 import { buildPythonRunnerScript } from './python/pythonRunnerDocument.js';
 import { buildSandboxRunnerScript } from './sandbox/runnerDocument.js';
 
@@ -68,12 +76,35 @@ function p5LibraryFiles(dir: string, p5: P5Library): RunnerPageFile[] {
   ];
 }
 
+/** Pyodide の本体のファイル。lock file だけは、追加ライブラリの場所を配信元の絶対 URL に書き換える (#1414) */
+function pyodideFiles({ version, files }: PyodideLibrary): RunnerPageFile[] {
+  const dir = pyodideDir(version);
+  return [
+    ...PYODIDE_FILE_NAMES.map((name) => ({
+      fileName: `${dir}/${name}`,
+      source:
+        name === 'pyodide-lock.json'
+          ? rewritePyodideLock(new TextDecoder().decode(files[name]), version, PYODIDE_CDN_URL)
+          : files[name],
+      contentType: PYODIDE_FILE_TYPES[name],
+      cors: true,
+    })),
+    {
+      fileName: `${dir}/pyodide-notice.txt`,
+      source: pyodideNotice(version),
+      contentType: 'text/plain; charset=utf-8',
+    },
+  ];
+}
+
 /** 配信物に置く 1 ファイル */
 export interface RunnerPageFile {
   /** 配信物の直下からのパス */
   fileName: string;
-  source: string;
+  source: string | Uint8Array;
   contentType: string;
+  /** opaque origin の runner の Worker が fetch で読む (dev サーバが CORS を許す。本番は `deliveryHeaders.ts` の規則) */
+  cors?: boolean;
 }
 
 /** 1 つの runner のページ */
@@ -98,13 +129,18 @@ export function buildRunnerPageHtml(kind: RunnerPageKind, scriptFileName: string
 
 /**
  * 全種類の runner のページを組み立てる。`hash` はスクリプトの中身から短い識別子を作る関数 (ビルドでは sha256)、
- * `p5` は配る p5 の配布物、`base` はアプリの base (`/`)
+ * `p5` と `pyodide` は配る配布物、`base` はアプリの base (`/`)
  */
-export function buildRunnerPages(hash: (text: string) => string, p5: P5Library, base = '/'): RunnerPage[] {
+export function buildRunnerPages(
+  hash: (text: string) => string,
+  p5: P5Library,
+  pyodide: PyodideLibrary,
+  base = '/'
+): RunnerPage[] {
   const root = base.endsWith('/') ? base : `${base}/`;
   const scripts: Readonly<Record<RunnerPageKind, string>> = {
     js: buildSandboxRunnerScript(),
-    python: buildPythonRunnerScript(),
+    python: buildPythonRunnerScript(pyodide.version),
     p5: buildP5RunnerScript(p5FileName(p5.version)),
   };
   return (Object.keys(RUNNER_PAGE_DIRS) as RunnerPageKind[]).map((kind) => {
@@ -123,6 +159,7 @@ export function buildRunnerPages(hash: (text: string) => string, p5: P5Library, 
         },
         { fileName: `${dir}/${scriptFileName}`, source: script, contentType: 'text/javascript; charset=utf-8' },
         ...(kind === 'p5' ? p5LibraryFiles(dir, p5) : []),
+        ...(kind === 'python' ? pyodideFiles(pyodide) : []),
       ],
     };
   });

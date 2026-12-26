@@ -24,8 +24,7 @@ type LoadedSealedExamPackage =
 export type LoadedExamPackage = { format: 'legacy'; manifest: ExamPackageManifest } | LoadedSealedExamPackage;
 
 /**
- * 取込を断る理由。`newer-format` は、この editor が開かない新しい形式 (dev の上書きの無い editor での `exam-package@2` を
- * 含む。#1386)。`legacy-format` は正しい legacy の `.tcexam` だが、ここでは開かない (#937 / #916 の決定 3)。`unusable-id` は形式は正しいが、examId か
+ * 取込を断る理由。`newer-format` は、この editor が知らない新しい形式。`legacy-format` は正しい legacy の `.tcexam` だが、ここでは開かない (#937 / #916 の決定 3)。`unusable-id` は形式は正しいが、examId か
  * variant を作業スペースの URL にできない (`.` など。#889)
  */
 export type ExamPackageRejection =
@@ -35,28 +34,16 @@ export type ExamPackageRejection =
   | 'legacy-format'
   | 'unusable-id';
 
-/** いつもは開かない形式を、ここで開いてよいか (`config/proofSpec.ts` の判定を呼び出し側が渡す) */
-export interface ExamPackageAcceptance {
-  acceptsLegacy: boolean;
-  acceptsV2: boolean;
-}
-
 /** JSON が新仕様の形式の宣言 (`kind: 'exam-package'`) を持つか。従来の `.tcexam` は持たない */
-function declaresExamPackage(json: unknown): json is { kind: 'exam-package'; specVersion?: unknown } {
+function declaresExamPackage(json: unknown): json is { kind: 'exam-package' } {
   return typeof json === 'object' && json !== null && (json as { kind?: unknown }).kind === 'exam-package';
 }
 
 /**
  * 新仕様のファイルを読む。ファイルを選んだときと、入口から渡されたファイルを受け取ったときの両方が通る
- * (渡すのに使う sessionStorage は書き換えられるし、渡した側と受け取る側で `accepts` が違うこともある)。
+ * (渡すのに使う sessionStorage は書き換えられる)。
  */
-export function readSealedExamPackage(
-  json: unknown,
-  { acceptsV2 }: Pick<ExamPackageAcceptance, 'acceptsV2'>
-): LoadedSealedExamPackage | { rejected: ExamPackageRejection } {
-  // 開かない版は中身を検査しない。`exam-package@2` はまだ凍結していないので、後で決まった形のファイルを、いまの
-  // 読み手で「壊れたファイル」と言わない
-  if (!acceptsV2 && declaresExamPackage(json) && json.specVersion === 2) return { rejected: 'newer-format' };
+export function readSealedExamPackage(json: unknown): LoadedSealedExamPackage | { rejected: ExamPackageRejection } {
   const parsed = parseSealedExamPackage(json);
   if (!parsed.ok) return { rejected: parsed.unsupportedVersion === undefined ? 'invalid-file' : 'newer-format' };
   const { file } = parsed;
@@ -72,17 +59,18 @@ export function readSealedExamPackage(
   }
 }
 
+/** `acceptsLegacy`: いつもは開かない legacy の `.tcexam` を、ここで開いてよいか (`config/proofSpec.ts` の判定を渡す) */
 export function readExamPackage(
   text: string,
-  accepts: ExamPackageAcceptance
+  { acceptsLegacy }: { acceptsLegacy: boolean }
 ): LoadedExamPackage | { rejected: ExamPackageRejection } {
   try {
     const json: unknown = JSON.parse(text);
     // 形式は `kind` で決まる (#935)。新仕様は `kind: 'exam-package'` を持ち、従来の `.tcexam` は持たない
-    if (declaresExamPackage(json)) return readSealedExamPackage(json, accepts);
+    if (declaresExamPackage(json)) return readSealedExamPackage(json);
     const parsed = parseExamPackageManifestResult(json);
     if (parsed.ok) {
-      return accepts.acceptsLegacy ? { format: 'legacy', manifest: parsed.manifest } : { rejected: 'legacy-format' };
+      return acceptsLegacy ? { format: 'legacy', manifest: parsed.manifest } : { rejected: 'legacy-format' };
     }
     if (parsed.code === 'unsupportedFormatVersion') {
       return { rejected: parsed.newer ? 'newer-format' : 'unsupported-format' };

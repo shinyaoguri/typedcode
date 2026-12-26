@@ -251,10 +251,14 @@
 }
 
 .about-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 16px;
 }
 
-.about-github-link {
+.about-link {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -268,7 +272,7 @@
   transition: all 0.15s;
 }
 
-.about-github-link:hover {
+.about-link:hover {
   background: var(--bg-hover);
   border-color: var(--accent-primary);
 }

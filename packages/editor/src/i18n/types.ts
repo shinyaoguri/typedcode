@@ -600,6 +600,7 @@ export interface TranslationKeys {
     lastUpdate: string;
     buildDate: string;
     viewOnGithub: string;
+    licenses: string;
   };
 
   // Duplicate instance detection
@@ -750,6 +751,8 @@ export interface TranslationKeys {
     inputConditions: {
       externalTextDenied: string;
       externalTextAllowed: string;
+      assistOff: string;
+      assist: { completion: string; brackets: string; indent: string; separator: string };
       unknown: string;
     };
     enterFullscreen: string;
@@ -835,7 +838,7 @@ export interface TranslationKeys {
     /** 追加を断ったときの見出し (下に理由の一覧) */
     notAdded: string;
     outputsHeading: string;
-    /** 取り出せる場所・次の実行で消えること・上限 ({maxOutputs} / {maxFile} / {maxTotal}) */
+    /** 次の実行からも読めること・上限 ({maxOutputs} / {maxFile} / {maxTotal}) */
     outputsDescription: string;
     /** どのタブの実行か ({name}) */
     outputsOwner: string;
@@ -845,6 +848,8 @@ export interface TranslationKeys {
     download: string;
     /** 回収できなかったときの見出し (下に理由の一覧) */
     notCollected: string;
+    /** 次の実行に渡せないときの見出し (下に理由の一覧。理由は `inputIssues`。#1306) */
+    notCarried: string;
     /** どこに置かれ、いつ消え、何に入らないか */
     storage: string;
     /** ターミナルに出す行 ({count}) */
@@ -859,6 +864,8 @@ export interface TranslationKeys {
       inputsHeading: string;
       /** 読み方・実行のたびに配布時の中身を渡すこと */
       inputsDescription: string;
+      /** 取り出せること・次の実行で消えること・上限 ({maxOutputs} / {maxFile} / {maxTotal}) */
+      outputsDescription: string;
       /** 教材の行の title ({name}) */
       readOnly: string;
       /** 教材を読めなかったときの見出し (下に理由の一覧) */

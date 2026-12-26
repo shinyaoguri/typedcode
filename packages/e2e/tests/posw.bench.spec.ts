@@ -22,7 +22,7 @@ import { refetch } from './helpers/refetch.js';
  * - `BENCH_ITERATIONS` を渡すと、Worker が受け取る反復数をその値に書き換えて測る (反復数を変えたときの見積もり用。
  *   できる proof は検証に通らない)
  * - 1 文字の打鍵は keyDown・keyUp・contentChange・cursorPositionChange・selectionChange の 5 件になる
- * - PoSW を持つ typing-proof@1 (試験のタブの仕様) のタブで測る (新しいタブの既定 typing-proof@2 は PoSW を持たない。
+ * - PoSW を持つ typing-proof@1 のタブで測る (新しいタブの既定 typing-proof@2 は PoSW を持たない。
  *   #1386)。結果の `proofSpec` と `iterations` は、測ったタブの仕様とその反復数
  *   (typing-proof@1 = 1000、legacy 1.2.0 = 10000、PoSW を持たない typing-proof@2 は 0)。ほかの仕様のタブで測るときは
  *   `BENCH_PROOF_SPEC=typing-proof@2` か `BENCH_PROOF_SPEC=legacy` を渡す (dev の上書き `typedcode.dev.proofSpec` を

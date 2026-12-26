@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pyodideDir } from '../../code-runtime/src/deliveryPaths.js';
+import { PYODIDE_VERSION } from '../../code-runtime/src/origins.js';
 import { CASUAL_SESSION_DB, EditorApp } from './helpers/app.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
 
@@ -13,8 +15,9 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  *   (input の案内文・日本語・停止 → 再実行は code-execution-c-python.spec.ts、EOF は author-verification.spec.ts)
  * - (c) 無限ループ・runner の初期化失敗・大量出力でも、エディタの記録と export が止まらない
  *
- * Pyodide を jsDelivr から取るテストは `@nightly` (code-execution-c-python.spec.ts と同じ扱い)。
- * 取得元を塞いだ初期化失敗のテストは外部に依存しないので PR ゲートで走る。
+ * 本物の Pyodide を動かすテストは `@nightly` (code-execution-c-python.spec.ts と同じ扱い)。Pyodide の取得を塞いだ
+ * 初期化失敗のテストは PR ゲートで走る。Pyodide の本体は自分の配信物から取る (#1414。取得先そのものは
+ * production-build.spec.ts が PR ゲートで見る)。
  * 実行の状態はターミナルの状態契約 (`data-exec-state` / `data-exec-run` / `data-exec-outcome`) で読む。
  * Chromium と、SEB の UA の WebKit (project `webkit-seb`。SEB 用の入口から開く。#1050) の両方で回す。
  */
@@ -22,8 +25,8 @@ import { runVerifyCli } from './helpers/verifyCli.js';
 const TERMINAL = '#xterm-container';
 /** Pyodide の取得と初期化を含む 1 回目の実行の終わりを待つ上限 */
 const FIRST_RUN_TIMEOUT_MS = 240_000;
-/** Pyodide の取得元 (pythonRunnerProtocol.ts の PYODIDE_CDN_URL と同じ配信元) */
-const PYODIDE_ROUTE = 'https://cdn.jsdelivr.net/pyodide/**';
+/** Pyodide の本体の取得元 (自分の配信物。#1414) */
+const PYODIDE_ROUTE = `**/${pyodideDir(PYODIDE_VERSION)}/**`;
 
 test.describe.configure({ timeout: 360_000 });
 

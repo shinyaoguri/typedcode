@@ -23,6 +23,7 @@ export interface TranslationKeys {
 
   settings: {
     verifyProof: string;
+    licenses: string;
     toggleTheme: string;
     language: string;
   };

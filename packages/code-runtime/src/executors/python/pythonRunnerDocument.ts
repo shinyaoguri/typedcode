@@ -35,15 +35,16 @@
  *   Pyodide の Worker が入力を求めたら (`stdin-request` → runner → 書き手の `offer`) 書く。書けなかった (貯めが空)
  *   ときだけ、書き手が runner へ返し、runner が `stdin-request` を親へ返す
  *
- * CSP: 既定はすべて禁止し、runner のスクリプト ('self')・Wasm のコンパイル ('wasm-unsafe-eval')・Blob の Worker・
- * Pyodide の配信元からのスクリプトを許す。`'unsafe-eval'` は付けない (Python から `js.eval` で runner の中身に
- * 触れさせない)。通信 (connect-src) は Pyodide の配信元と、micropip が import から拾ったパッケージを入れるための
- * PyPI だけ。`src=` で読んだ opaque origin の文書は親の CSP を継承せず、自分の応答の CSP を受ける (Blob の Worker は
+ * CSP: 既定はすべて禁止し、runner と Pyodide の本体のスクリプト (自分の配信物 = 'self'。#1414)・Wasm のコンパイル
+ * ('wasm-unsafe-eval')・Blob の Worker を許す。`'unsafe-eval'` は付けない (Python から `js.eval` で runner の中身に
+ * 触れさせない)。通信 (connect-src) は、自分の配信物 (Pyodide の wasm など。opaque origin からの要求なので Cookie は付かない)・
+ * 追加ライブラリの配信元・micropip が import から拾ったパッケージを入れるための PyPI だけ。`src=` で読んだ opaque origin の文書は親の CSP を継承せず、自分の応答の CSP を受ける (Blob の Worker は
  * この CSP を継承する)。ページの `<meta>` と配信の `_headers` (editor の `config/deliveryHeaders.ts`) の両方でこの値を渡す。
  */
 
 import { scriptLiteral } from '../sandbox/runnerDocument.js';
-import { PYODIDE_CDN_URL, PYTHON_RUNNER_CSP } from '../../origins.js';
+import { pyodideDirName } from '../../deliveryPaths.js';
+import { PYTHON_RUNNER_CSP } from '../../origins.js';
 import { PYTHON_RUNNER_WORKER_SOURCE } from './pythonRunnerWorkerSource.js';
 import { STDIN_WRITER_WORKER_SOURCE } from './stdinWriterWorkerSource.js';
 
@@ -307,14 +308,18 @@ export const PYTHON_RUNNER_SCRIPT = `
   });
 `;
 
-/** runner のページが読む classic script (Worker のソースを埋め込んだ、静的な 1 本) */
+/**
+ * runner のページが読む classic script (Worker のソースを埋め込んだ、静的な 1 本)。`pyodideVersion` は配信する Pyodide の版。
+ * Pyodide を読むのは Blob の Worker で、相対の URL を解決できないので、runner のページの URL から絶対 URL を作って渡す
+ */
 export function buildPythonRunnerScript(
+  pyodideVersion: string,
   workerSource: string = PYTHON_RUNNER_WORKER_SOURCE,
   stdinWriterSource: string = STDIN_WRITER_WORKER_SOURCE
 ): string {
   return (
     '(function () {\n' +
-    `var INDEX_URL = ${scriptLiteral(PYODIDE_CDN_URL)};\n` +
+    `var INDEX_URL = new URL(${scriptLiteral(`${pyodideDirName(pyodideVersion)}/`)}, location.href).href;\n` +
     `var STDIN_CAPACITY = ${STDIN_CAPACITY_BYTES};\n` +
     `var WORKER_SOURCE = ${scriptLiteral(workerSource)};\n` +
     `var STDIN_WRITER_SOURCE = ${scriptLiteral(stdinWriterSource)};\n` +

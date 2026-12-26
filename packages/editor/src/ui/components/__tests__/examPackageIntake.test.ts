@@ -57,30 +57,25 @@ beforeAll(async () => {
 /** 読んだ結果を、断った理由か、開いた形式の 1 語にする */
 const verdict = (read: LoadedExamPackage | { rejected: string }): string =>
   'rejected' in read ? read.rejected : read.format;
-const readText = (text: string, acceptsV2: boolean): string =>
-  verdict(readExamPackage(text, { acceptsLegacy: false, acceptsV2 }));
-const read = (json: unknown, acceptsV2: boolean): string => readText(JSON.stringify(json), acceptsV2);
+const readText = (text: string): string => verdict(readExamPackage(text, { acceptsLegacy: false }));
+const read = (json: unknown): string => readText(JSON.stringify(json));
 
 describe('choosing the reader by specVersion', () => {
-  it.each([true, false])('opens exam-package@1 whether or not exam-package@2 is accepted (%s)', (acceptsV2) => {
-    expect(read(v1, acceptsV2)).toBe('exam-package@1');
-  });
-
-  it('opens exam-package@2 only where it is accepted', () => {
-    expect([read(v2, true), read(v2, false)]).toEqual(['exam-package@2', 'newer-format']);
+  it('opens exam-package@1 and exam-package@2 (#1402)', () => {
+    expect([read(v1), read(v2)]).toEqual(['exam-package@1', 'exam-package@2']);
   });
 
   it('never reads a file again as another version after the chosen reader refused it', () => {
     const { seb: _seb, ...withoutSeb } = v2;
-    expect(read(withoutSeb, true)).toBe('invalid-file');
-    expect(read({ ...v1, seb: null }, true)).toBe('invalid-file');
+    expect(read(withoutSeb)).toBe('invalid-file');
+    expect(read({ ...v1, seb: null })).toBe('invalid-file');
   });
 });
 
 describe('telling an unsupported version from a broken file', () => {
-  it.each([true, false])('reports version 99 as newer, not as broken (accepting @2: %s)', (acceptsV2) => {
-    expect(read({ ...v1, specVersion: 99 }, acceptsV2)).toBe('newer-format');
-    expect(read({ kind: 'exam-package', specVersion: 3 }, acceptsV2)).toBe('newer-format');
+  it('reports a version it does not know as newer, not as broken', () => {
+    expect(read({ ...v1, specVersion: 99 })).toBe('newer-format');
+    expect(read({ kind: 'exam-package', specVersion: 3 })).toBe('newer-format');
   });
 
   it.each([
@@ -90,36 +85,31 @@ describe('telling an unsupported version from a broken file', () => {
     ['1.5', 1.5],
     ['nothing', undefined],
   ] as const)('reports a specVersion of %s as a broken file', (_label, specVersion) => {
-    expect([read({ ...v2, specVersion }, true), read({ ...v2, specVersion }, false)]).toEqual([
-      'invalid-file',
-      'invalid-file',
-    ]);
+    expect(read({ ...v2, specVersion })).toBe('invalid-file');
   });
 
   it('reports text that is not JSON as a broken file', () => {
-    expect(readText('{"kind":"exam-package","specVersion":99', true)).toBe('invalid-file');
+    expect(readText('{"kind":"exam-package","specVersion":99')).toBe('invalid-file');
   });
 
-  it('does not call an exam-package@2 file broken where its content cannot be judged yet', () => {
-    expect(read({ ...v2, inputConditions: {} }, false)).toBe('newer-format');
-    expect(read({ ...v2, inputConditions: {} }, true)).toBe('invalid-file');
+  it('reports an exam-package@2 with an unknown key as a broken file', () => {
+    expect(read({ ...v2, inputConditions: {} })).toBe('invalid-file');
   });
 });
 
-describe('what an accepted exam-package@2 file still cannot do', () => {
+describe('what an exam-package@2 file still cannot do', () => {
   it('is opened when it asks for SEB, because the SEB mode after opening handles that request (#1054)', () => {
-    expect([read(v2WithSeb, true), read(v2WithSeb, false)]).toEqual(['exam-package@2', 'newer-format']);
+    expect(read(v2WithSeb)).toBe('exam-package@2');
   });
 
   it('is refused when its examId cannot become a workspace URL', () => {
-    expect(read(v2UnusableId, true)).toBe('unusable-id');
+    expect(read(v2UnusableId)).toBe('unusable-id');
   });
 
   it('is judged the same when it arrives as an already parsed file', () => {
-    expect([v2, v2WithSeb].map((file) => verdict(readSealedExamPackage(file, { acceptsV2: true })))).toEqual([
+    expect([v2, v2WithSeb].map((file) => verdict(readSealedExamPackage(file)))).toEqual([
       'exam-package@2',
       'exam-package@2',
     ]);
-    expect(verdict(readSealedExamPackage(v2, { acceptsV2: false }))).toBe('newer-format');
   });
 });

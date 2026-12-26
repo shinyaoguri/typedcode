@@ -3,6 +3,9 @@
  * 色と寸法の決まりは packages/app-ui/docs/workbench-look.md
  */
 
+/* Icons: アプリの CSS が後ろから上書きするので先頭で読む */
+@import "@typedcode/app-ui/styles/icons/_font-awesome.css";
+
 /* Variables (画面の基本の色は app-ui、検証だけの色はその後) */
 @import "@typedcode/app-ui/styles/variables/_colors.css";
 @import "./variables/_colors.css";

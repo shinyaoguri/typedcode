@@ -31,6 +31,7 @@
 
 import * as monaco from 'monaco-editor';
 import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
+import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
 import { escapeHtml, type ClassPolicyPreset } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
 import { formatProctorTokenForDisplay, generateProctorToken, type ExamResultSummary } from './examPackageAuthoring.js';
@@ -1226,6 +1227,7 @@ export class AuthorPage {
             </div>
             <div class="activitybar-bottom">
               <a class="activitybar-item" href="${escapeHtml(`${import.meta.env.VITE_VERIFY_URL}/`)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.verifyProof'))}" aria-label="${escapeHtml(t('settings.verifyProof'))}"><i class="fas fa-circle-check"></i></a>
+              <a class="activitybar-item" href="${THIRD_PARTY_LICENSES_URL}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.licenses'))}" aria-label="${escapeHtml(t('settings.licenses'))}"><i class="fas fa-scale-balanced"></i></a>
               <button class="activitybar-item" id="author-lang-toggle" title="${escapeHtml(t('settings.language'))}" aria-label="${escapeHtml(t('settings.language'))}"><i class="fas fa-globe"></i></button>
               <button class="activitybar-item" id="author-theme-toggle" title="${escapeHtml(t('settings.toggleTheme'))}" aria-label="${escapeHtml(t('settings.toggleTheme'))}"><i class="fas fa-moon"></i></button>
             </div>

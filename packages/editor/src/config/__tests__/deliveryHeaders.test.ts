@@ -83,7 +83,6 @@ describe('deliveryHeaders', () => {
       [
         'https://api.example.test',
         'https://assets.typedcode.dev',
-        'https://cdnjs.cloudflare.com',
         'https://challenges.cloudflare.com',
         'https://cloudflareinsights.com',
         'https://static.cloudflareinsights.com',
@@ -119,12 +118,8 @@ describe('deliveryHeaders', () => {
   });
 
   // verify と author は別の origin で自分の CSP を持つ (#857 / #858。それぞれの deliveryHeaders.test.ts が同じことを見る)
-  it('allows every external stylesheet and script the editor page links to', () => {
-    const p = csp(API_URL);
-    const allowed = new Set([...(p.get('style-src') ?? []), ...(p.get('script-src') ?? [])]);
-    const linked = externalOriginsOf('../../../index.html');
-    expect(linked.length).toBeGreaterThan(0);
-    for (const origin of linked) expect(allowed.has(origin), origin).toBe(true);
+  it('links no stylesheet or script from another origin in the editor page (#1413)', () => {
+    expect(externalOriginsOf('../../../index.html')).toEqual([]);
   });
 
   it('keeps cross-origin isolation (COOP same-origin, COEP credentialless) next to the CSP', () => {
@@ -161,6 +156,7 @@ describe('deliveryHeaderRules', () => {
       '/runner/p5/*',
       // author の assets (`/author-assets/`) は持たない: author は別の origin で自分の `_headers` を持つ (#858)
       '/assets/wasm-runtime/*',
+      '/runner/python/pyodide-0.27.0/*',
     ]);
   });
 
@@ -239,6 +235,16 @@ describe('effectiveHeaders', () => {
     ] as const) {
       expect(effectiveHeaders(rules(), path), path).toEqual({ ...SHARED_PART, [CSP]: policy });
     }
+  });
+
+  it('serves the Pyodide files as a shared part that the opaque-origin runner can read with CORS (#1414)', () => {
+    // SEB 用の入口 (`require-corp`) からも読めるように、COEP と CORP は共有の部品のまま
+    expect(effectiveHeaders(rules(), '/runner/python/pyodide-0.27.0/pyodide.asm.wasm')).toEqual({
+      ...SHARED_PART,
+      [CSP]: PYTHON_RUNNER_CSP,
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
   });
 
   it("serves the Wasmer workers with the app CSP plus 'unsafe-eval'", () => {

@@ -191,43 +191,43 @@ describe('receivedExamPackage', () => {
 });
 
 describe('examRequiresSeb (#1054)', () => {
-  const V2 = { acceptsV2: true };
   const store = (picked: PickedExamPackage) =>
     ExamPackageStore.save('p1', { manifest: picked.file, plaintext: '# P1' });
 
   it('reads the SEB request of the package that arrived from the entry, before it is unlocked', () => {
     PendingExamPackageStore.put(MIDTERM.namespace, midtermV2Seb);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(true);
+    expect(examRequiresSeb(MIDTERM)).toBe(true);
   });
 
   it('reads the SEB request of the package opened before when nothing arrived, as on a reload after unlocking', () => {
     store(midtermV2Seb);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(true);
+    expect(examRequiresSeb(MIDTERM)).toBe(true);
   });
 
   it('prefers the package that arrived from the entry to the one opened before', () => {
     store(midtermV2Seb);
     PendingExamPackageStore.put(MIDTERM.namespace, midtermV2);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
   });
 
   it('asks for no SEB for a package without the request, an exam-package@1, or no package at all', () => {
     PendingExamPackageStore.put(MIDTERM.namespace, midtermV2);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
     PendingExamPackageStore.put(MIDTERM.namespace, midterm);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
     PendingExamPackageStore.clear();
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
   });
 
   it('asks for no SEB where the gate would not open the package, so the editor never acts on a file it refuses', () => {
-    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2Seb);
-    expect(examRequiresSeb(MIDTERM, { acceptsV2: false })).toBe(false);
+    const unreadable = { ...midtermV2Seb.file, note: 'unknown key' } as typeof midtermV2Seb.file;
+    PendingExamPackageStore.put(MIDTERM.namespace, { ...midtermV2Seb, file: unreadable });
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
   });
 
   it('asks for no SEB at the /exam entry, where no exam is opened', () => {
     store(midtermV2Seb);
-    expect(examRequiresSeb(null, V2)).toBe(false);
+    expect(examRequiresSeb(null)).toBe(false);
   });
 });
 

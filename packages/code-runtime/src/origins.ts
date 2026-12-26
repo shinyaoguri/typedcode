@@ -45,8 +45,17 @@ export const CROSS_ORIGIN_ISOLATION_HEADERS = {
   'Cross-Origin-Embedder-Policy': 'credentialless',
 } as const;
 
-/** Pyodide の配信元 (indexURL)。Python の runner の CSP の許可もここから作る。v0.27.0 は据え置き */
-export const PYODIDE_CDN_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.0/full/';
+/**
+ * Pyodide の版の正本。本体は npm の `pyodide` (package.json で同じ版に固定) から自分の配信物に置く (#1414。`deliveryPaths.ts` の
+ * `pyodideDir`)。npm の版と食い違えばビルドが止まる (`vite.ts` の `readPyodideLibrary`)。v0.27.0 は据え置き
+ */
+export const PYODIDE_VERSION = '0.27.0';
+
+/**
+ * Pyodide の追加ライブラリ (micropip・numpy など。npm の `pyodide` には入っていない) の配信元。本体はここから読まない (#1414)。
+ * 配信する lock file の URL (`executors/python/pyodideLibrary.ts`) と、Python の runner の CSP の許可をここから作る
+ */
+export const PYODIDE_CDN_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
 /** import から拾ったパッケージを micropip で入れるときの取得先 (PyPI の API と配布物)。Python の runner の CSP の許可に使う */
 export const PYPI_ORIGINS: readonly string[] = ['https://pypi.org', 'https://files.pythonhosted.org'];
@@ -61,13 +70,14 @@ export const SANDBOX_RUNNER_CSP =
 
 /**
  * Python の runner のページの CSP (#719 / ADR-0056 / #897。`executors/python/pythonRunnerDocument.ts`)。`'unsafe-eval'` を
- * 付けず、通信は Pyodide の配信元と PyPI だけ。ここに許可を足すときは ADR-0056 を更新する
+ * 付けず、スクリプトは自分の配信物だけ、通信は自分の配信物 (Pyodide の wasm・標準ライブラリ・lock file。#1414) と、追加ライブラリの
+ * 配信元と PyPI だけ。ここに許可を足すときは ADR-0056 を更新する
  */
 export const PYTHON_RUNNER_CSP = [
   "default-src 'none'",
-  `script-src 'self' 'wasm-unsafe-eval' blob: ${PYODIDE_CDN_URL}`,
+  "script-src 'self' 'wasm-unsafe-eval' blob:",
   'worker-src blob:',
-  `connect-src ${[PYODIDE_CDN_URL, ...PYPI_ORIGINS].join(' ')}`,
+  `connect-src ${["'self'", PYODIDE_CDN_URL, ...PYPI_ORIGINS].join(' ')}`,
 ].join('; ');
 
 /**

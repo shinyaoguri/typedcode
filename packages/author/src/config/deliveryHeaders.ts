@@ -21,7 +21,8 @@
  * - `frame-src 'self'`: runner のページ (同じ origin。sandbox で opaque origin になる)
  * - `connect-src`: 自分の origin・clang の配信元 (`CLANG_ASSETS_ORIGIN`)・Web Analytics の送信先。**API の origin と Turnstile は
  *   入れない**: author は Workers の `/api` も Turnstile も使わない (出題者の鍵は画面の中だけで使う。ADR-0051 D7)
- * - `style-src 'unsafe-inline'` と Font Awesome: index.html の `<link>` と、Monaco・xterm の style 属性
+ * - `style-src 'unsafe-inline'`: Monaco・xterm の style 属性
+ * - `font-src 'self'`: アイコン (Font Awesome) の CSS と font は自分の配信物から読む (#1413。`@typedcode/app-ui` の `styles/icons/`)
  * - `img-src data: blob:`: Monaco の波線の SVG と xterm
  * - Cloudflare Web Analytics: Pages が配信のときに beacon を差し込む (#655)
  *
@@ -39,9 +40,6 @@ export { CROSS_ORIGIN_ISOLATION_HEADERS };
 /** author の `build.assetsDir` (Vite の既定)。Wasmer の worker はその下の `wasm-runtime/` に出る */
 export const AUTHOR_ASSETS_DIR = 'assets';
 
-/** Font Awesome の stylesheet と webfont の配信元 (`index.html` の `<link>`) */
-export const FONT_AWESOME_ORIGIN = 'https://cdnjs.cloudflare.com';
-
 /** Cloudflare Web Analytics の beacon の script と、その送信先 */
 export const WEB_ANALYTICS_SCRIPT_ORIGIN = 'https://static.cloudflareinsights.com';
 export const WEB_ANALYTICS_CONNECT_ORIGIN = 'https://cloudflareinsights.com';
@@ -52,8 +50,8 @@ export function contentSecurityPolicyDirectives(): CspDirectives {
     ['default-src', ["'self'"]],
     // 'unsafe-inline' と 'unsafe-eval' は入れない (理由はモジュールの doc)
     ['script-src', ["'self'", "'wasm-unsafe-eval'", 'blob:', WEB_ANALYTICS_SCRIPT_ORIGIN]],
-    ['style-src', ["'self'", "'unsafe-inline'", FONT_AWESOME_ORIGIN]],
-    ['font-src', ["'self'", FONT_AWESOME_ORIGIN]],
+    ['style-src', ["'self'", "'unsafe-inline'"]],
+    ['font-src', ["'self'"]],
     ['img-src', ["'self'", 'data:', 'blob:']],
     ['connect-src', ["'self'", CLANG_ASSETS_ORIGIN, WEB_ANALYTICS_CONNECT_ORIGIN]],
     ['frame-src', ["'self'"]],

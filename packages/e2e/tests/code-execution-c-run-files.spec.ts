@@ -23,6 +23,7 @@ import {
   openRunFiles,
   type PickedFile,
   readRunOutputs,
+  removeRunFile,
   runFileIssues,
   runFilePaths,
   setRunFiles,
@@ -35,14 +36,14 @@ import { runVerifyCli } from './helpers/verifyCli.js';
 /**
  * 自由利用の画面から入力ファイルを渡して C を動かし、生成物をダウンロードする (#705) ことの、実物 (Wasmer + clang) の
  * 検査。実行側 (投入・回収・上限・symlink など) は画面を通さない code-execution-c-files.spec.ts が見るので、ここでは
- * ファイル選択 → 実行 → 一覧 → ダウンロードの経路と、実行をまたいだ一覧の入れ替わりだけを見る。
+ * ファイル選択 → 実行 → 一覧 → ダウンロードの経路と、書いたファイルが次の実行に渡ること (#1306) だけを見る。
  *
  * clang を外部の配信物から取るので `@nightly`。取得と初期化を 1 回で済ませるため、ページは 1 つを使い回す。
  *
  * 確かめること: 選んだ `input.txt` から `output/result.txt` (`sum=60\n`) をダウンロードでき、export の ZIP には入らず
  * verify-cli (fast) を通る。上書き・追記・日本語名・空ファイル・無いファイル。1 MiB のバイナリの全 byte 一致と seek。
- * 0 以外の終了。再実行に前の生成物と入力の変更が残らない。実行中の一覧の変更は次の実行から。停止した後の続行。
- * 回収できなかった理由。授業で教材の無い問題の実行には、入力も `output/` も用意しない (#1257。教材のある問題は
+ * 0 以外の終了。書いたファイルが別のタブの実行からも開け、上書き・削除が一覧に反映され、外したものは開けない。PC 上の元の
+ * ファイルは変わらない。実行中の一覧の変更は次の実行から。停止した後の続行。回収できなかった理由。授業で教材の無い問題の実行には、入力も `output/` も用意しない (#1257。教材のある問題は
  * code-execution-c-class-materials.spec.ts)。
  */
 
@@ -115,7 +116,7 @@ test('c: @nightly 選んだ input.txt を読んだ結果を output/result.txt �
   });
   await closeRunFiles(page);
   // 実行の結果の行の後に、生成物があることの行が出る
-  await expect.poll(() => terminalText(page)).toMatch(/exited with code 0[\s\S]*output\//);
+  await expect.poll(() => terminalText(page)).toMatch(/exited with code 0\s+\$ .*\b1\b/);
 
   await app.waitForSynced();
   const zipPath = await app.exportAllTabs();
@@ -150,7 +151,9 @@ test('c: @nightly 上書き・追記・日本語の名前と中身・空ファ�
   );
   expect(outcome, await terminalText(page)).toBe('success');
 
+  // 書き換えた入力も、書いたファイルとして残る (#1306)
   expect(await readRunOutputs(page)).toEqual({
+    'input.txt': 'new',
     'output/appended.txt': '1\n追記\n',
     'output/empty.txt': '',
     'output/missing.txt': 'enoent=1',
@@ -195,28 +198,48 @@ test('c: @nightly 0 以外で終わっても書き終えたファイルはダウ
   expect(await terminalText(page)).toContain('failed with code 7');
 });
 
-test('c: @nightly 再実行には前の生成物も入力への変更も残らず、PC 上の元のファイルも変わらない (#705)', async () => {
+test('c: @nightly 書いたファイルは別のタブの実行からも開け、上書き・削除・外した結果が次の実行に渡り、PC 上の元のファイルは変わらない (#1306)', async () => {
   const original = join(mkdtempSync(join(tmpdir(), 'tc-e2e-input-')), 'input.txt');
   await writeFile(original, '10\n');
-  const first = main(`
+  const first = `#include <sys/stat.h>\n${main(`
   FILE *f = fopen("input.txt", "a"); fputs("999\\n", f); fclose(f);
-  f = fopen("output/first.txt", "w"); fputs("x", f); fclose(f);
-  f = fopen("extra.txt", "w"); fputs("x", f); fclose(f);
-  return 0;`);
+  f = fopen("result.txt", "w"); fputs("1", f); fclose(f);
+  f = fopen("output/old.txt", "w"); fputs("old", f); fclose(f);
+  f = fopen("output/taken-away.txt", "w"); fputs("x", f); fclose(f);
+  return mkdir("data", 0777) || !(f = fopen("data/deep.txt", "w")) || fputs("deep", f) < 0 || fclose(f);`)}`;
   expect(await run(first, [original]), await terminalText(page)).toBe('success');
-  expect(Object.keys(await readRunOutputs(page))).toEqual(['output/first.txt']);
+  expect(await readRunOutputs(page)).toEqual({
+    'data/deep.txt': 'deep',
+    'input.txt': '10\n999\n',
+    'output/old.txt': 'old',
+    'output/taken-away.txt': 'x',
+    'result.txt': '1',
+  });
+  // 書き換えた入力は、書いたファイルの側に移る
+  await expectRunFileCounts(page, { inputs: 0 });
+  await openRunFiles(page);
+  await removeRunFile(page, 'output/taken-away.txt');
+  await closeRunFiles(page);
 
-  const second = `#define COPY(from, to) do { FILE *i = fopen(from, "r"), *o = fopen(to, "w"); int c; if (!i) return 1; while ((c = fgetc(i)) != EOF) fputc(c, o); fclose(i); fclose(o); } while (0)
-${main(`
-  if (fopen("output/first.txt", "r") || fopen("extra.txt", "r")) return 5;
-  COPY("input.txt", "output/second.txt");
-  return 0;`)}`;
+  const firstTab = (await app.tabs())[0]!.id;
+  await app.addTab();
+  const second = main(`
+  FILE *f = fopen("result.txt", "r"); int n = 0;
+  if (!f || fscanf(f, "%d", &n) != 1) return 1; fclose(f);
+  f = fopen("input.txt", "r"); int a = 0, b = 0;
+  if (!f || fscanf(f, "%d%d", &a, &b) != 2 || b != 999) return 2; fclose(f);
+  if (!fopen("data/deep.txt", "r") || fopen("output/taken-away.txt", "r")) return 3;
+  f = fopen("result.txt", "w"); fprintf(f, "%d", n + 1); fclose(f);
+  return remove("output/old.txt") ? 4 : 0;`);
   await replaceCode(app, second);
   expect(await runAndWait(page), await terminalText(page)).toBe('success');
-
-  expect(await readRunOutputs(page)).toEqual({ 'output/second.txt': '10\n' });
-  await expectRunFileCounts(page, { inputs: 1, outputs: 1 });
+  expect(await readRunOutputs(page)).toEqual({
+    'data/deep.txt': 'deep',
+    'input.txt': '10\n999\n',
+    'result.txt': '2',
+  });
   expect(await readFile(original, 'utf8')).toBe('10\n');
+  await app.switchToTab(firstTab);
 });
 
 test('c: @nightly 実行中に入力の一覧を変えても、その実行には混ざらず、次の実行から効く (#705)', async () => {
@@ -229,7 +252,6 @@ test('c: @nightly 実行中に入力の一覧を変えても、その実行に�
   return 0;`);
 
   const during = await startWaitingRun(code);
-  await expectRunFileCounts(page, { outputs: 0 });
   await setRunFiles(page, [textFile('b.txt', '')]);
   await endInput();
   expect(await waitOutcome(page, during, 60_000), await terminalText(page)).toBe('success');
@@ -241,7 +263,7 @@ test('c: @nightly 実行中に入力の一覧を変えても、その実行に�
   expect(await readRunOutputs(page)).toEqual({ 'output/seen.txt': 'a=0 b=1' });
 });
 
-test('c: @nightly 停止した実行の生成物は出ず、編集と次の実行を続けられる (#705)', async () => {
+test('c: @nightly 停止した実行が書いたファイルは出ず、前のファイルは残り、編集と次の実行を続けられる (#705 / #1306)', async () => {
   const write = (name: string) => `FILE *f = fopen("output/${name}", "w"); fputs("x", f); fclose(f);`;
   expect(await run(main(`${write('before.txt')} return 0;`), []), await terminalText(page)).toBe('success');
   await expectRunFileCounts(page, { outputs: 1 });
@@ -249,10 +271,11 @@ test('c: @nightly 停止した実行の生成物は出ず、編集と次の実�
   const stopped = await startWaitingRun(main(`${write('stopped.txt')} ${WAIT_FOR_INPUT} for (;;) {} return 0;`));
   await page.locator('#stop-code-btn').click();
   expect(await waitOutcome(page, stopped, 15_000)).toBe('aborted');
-  await expectRunFileCounts(page, { outputs: 0 });
+  expect(Object.keys(await readRunOutputs(page))).toEqual(['output/before.txt']);
 
-  expect(await run(main(`${write('after.txt')} return 0;`), []), await terminalText(page)).toBe('success');
-  expect(Object.keys(await readRunOutputs(page))).toEqual(['output/after.txt']);
+  await replaceCode(app, main(`${write('after.txt')} return 0;`));
+  expect(await runAndWait(page), await terminalText(page)).toBe('success');
+  expect(Object.keys(await readRunOutputs(page))).toEqual(['output/after.txt', 'output/before.txt']);
   await app.expectConsistent();
 });
 
@@ -268,7 +291,6 @@ int main(void) {
   fputc(1, f); fclose(f);
   if (symlink("../main.c", "output/link")) return 1;
   f = fopen("output/ok.txt", "w"); fputs("ok", f); fclose(f);
-  f = fopen("outside.txt", "w"); fputs("not collected", f); fclose(f);
   return 0;
 }
 `,

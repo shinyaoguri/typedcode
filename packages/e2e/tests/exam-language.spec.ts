@@ -12,7 +12,7 @@ import { runVerifyCliWithResult } from './helpers/verifyCli.js';
  *   `#block-notification[data-notice="language-not-allowed"]` で断る)
  * - 保存状態 (sessionStorage のタブ状態) を python に書き換えてリロードしても、実行は始まらない
  *   (`data-exec-run` が付かない)。打鍵したコードは復元される
- * - その状態で export した proof は typing-proof@1 (試験の仕様は問題パッケージの形式が決める。#1144) なので、言語はチェーンに記録した `languageSet` から決まる
+ * - その状態で export した proof は typing-proof@2 (試験の仕様は問題パッケージの形式が決める。#1144) なので、言語はチェーンに記録した `languageSet` から決まる
  *   (#731)。保存状態の書き換えは記録されないので、proof の言語と履歴は c のままで、verify-cli は許可言語の照合を含めて通す
  * - export 後に proof の `language` だけを python に書き換えると、言語がチェーンに束縛されているので verify-cli が exit 1 にする
  *   (#731。負のオラクル)

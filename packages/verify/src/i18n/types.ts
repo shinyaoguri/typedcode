@@ -821,5 +821,6 @@ export interface VerifyTranslationKeys {
     lastUpdate: string;
     buildDate: string;
     viewOnGithub: string;
+    licenses: string;
   };
 }

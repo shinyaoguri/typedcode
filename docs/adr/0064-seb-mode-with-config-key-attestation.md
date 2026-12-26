@@ -82,7 +82,7 @@ SEB の中で受験したことを確かめる方式 (#1042 の (2)) を比べ�
   - ヘッダ送信を使わない (`sendBrowserExamKey` が false)
   - content filter を使わない (`URLFilterEnableContentFilter` が false。有効だと classic WebView になる)
   - Start URL が editor の SEB 用の入口を指す
-  - URL フィルタを使うなら、editor・Workers・Turnstile (`challenges.cloudflare.com`)・実行系の配信元 (clang・Pyodide・PyPI)・Font Awesome を許可している (7)
+  - URL フィルタを使うなら、editor・Workers・Turnstile (`challenges.cloudflare.com`)・実行系の配信元 (clang・Pyodide・PyPI)・Font Awesome を許可している (7)。(2026-12-26 追記、#1413) Font Awesome は editor 自身の配信物になったので、許可は要らない
 - Browser Exam Key は必須にしない
 
 ### 3. SEB の中で受験したことを、Workers の署名付きの記録に残す

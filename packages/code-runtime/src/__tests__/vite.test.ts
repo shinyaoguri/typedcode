@@ -8,29 +8,41 @@ import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { readP5Library, runnerPagesMiddleware, runnerPagesPlugin, workerFileName } from '../../vite.js';
+import {
+  readP5Library,
+  readPyodideLibrary,
+  runnerPagesMiddleware,
+  runnerPagesPlugin,
+  workerFileName,
+} from '../../vite.js';
 import { WASM_RUNTIME_DIR } from '../deliveryPaths.js';
 import { buildRunnerPages, RUNNER_PAGE_CSP } from '../executors/runnerPages.js';
-import { CROSS_ORIGIN_ISOLATION_HEADERS } from '../origins.js';
+import { PYODIDE_FILE_NAMES } from '../executors/python/pyodideLibrary.js';
+import { CROSS_ORIGIN_ISOLATION_HEADERS, PYODIDE_VERSION } from '../origins.js';
 
 type Hook = (...args: unknown[]) => unknown;
 const hook = (plugin: object, name: string) => (plugin as Record<string, Hook>)[name] as Hook;
 
 function request(middleware: ReturnType<typeof runnerPagesMiddleware>, url: string) {
   const headers: Record<string, string> = {};
-  let body: string | null = null;
+  let body: string | Uint8Array | null = null;
   const res = {
     statusCode: 0,
     setHeader: (name: string, value: string) => {
       headers[name] = value;
     },
-    end: (text: string) => {
-      body = text;
+    end: (content: string | Uint8Array) => {
+      body = content;
     },
   };
   const next = vi.fn();
   middleware({ url } as IncomingMessage, res as unknown as ServerResponse, next);
-  return { headers, body: body as string | null, status: res.statusCode, passed: next.mock.calls.length > 0 };
+  return {
+    headers,
+    body: body as string | Uint8Array | null,
+    status: res.statusCode,
+    passed: next.mock.calls.length > 0,
+  };
 }
 
 describe('runnerPagesPlugin', () => {
@@ -41,8 +53,8 @@ describe('runnerPagesPlugin', () => {
     expect(urls.js).toMatch(/^\/runner\/js\/\?v=[0-9a-f]{12}$/);
     expect(urls.python).toMatch(/^\/runner\/python\/\?v=[0-9a-f]{12}$/);
 
-    const emitted: { fileName: string; source: string }[] = [];
-    hook(plugin, 'generateBundle').call({ emitFile: (f: { fileName: string; source: string }) => emitted.push(f) });
+    const emitted: { fileName: string }[] = [];
+    hook(plugin, 'generateBundle').call({ emitFile: (f: { fileName: string }) => emitted.push(f) });
     expect(emitted.map((f) => f.fileName).sort()).toEqual(
       [
         'runner/js/index.html',
@@ -54,6 +66,7 @@ describe('runnerPagesPlugin', () => {
         'runner/p5/p5-1.11.10.min.js',
         'runner/p5/p5-license.txt',
         'runner/p5/p5-notice.txt',
+        ...[...PYODIDE_FILE_NAMES, 'pyodide-notice.txt'].map((name) => `runner/python/pyodide-0.27.0/${name}`),
       ].sort()
     );
   });
@@ -72,8 +85,23 @@ describe('readP5Library', () => {
   });
 });
 
+describe('readPyodideLibrary', () => {
+  it('reads the Pyodide version that origins.ts names from the npm package, byte for byte (#1414)', () => {
+    const pyodide = readPyodideLibrary();
+    expect(pyodide.version).toBe(PYODIDE_VERSION);
+    for (const name of PYODIDE_FILE_NAMES) {
+      const npm = readFileSync(fileURLToPath(new URL(`../../../../node_modules/pyodide/${name}`, import.meta.url)));
+      expect(npm.equals(pyodide.files[name]), name).toBe(true);
+    }
+  });
+
+  it('stops the build when the npm package is another version than origins.ts names', () => {
+    expect(() => readPyodideLibrary('0.27.1')).toThrow(/npm pyodide is 0\.27\.0, .*PYODIDE_VERSION .* 0\.27\.1/);
+  });
+});
+
 describe('runnerPagesMiddleware', () => {
-  const pages = buildRunnerPages(() => 'abc', readP5Library());
+  const pages = buildRunnerPages(() => 'abc', readP5Library(), readPyodideLibrary());
   const middleware = runnerPagesMiddleware(pages);
 
   it('serves each runner page at its directory URL with the runner CSP and cross-origin isolation headers', () => {
@@ -109,6 +137,21 @@ describe('runnerPagesMiddleware', () => {
     for (const path of ['/', '/runner/js/other.js', '/runner/', '/src/main.ts']) {
       expect(request(middleware, path).passed, path).toBe(true);
     }
+  });
+});
+
+describe('runnerPagesMiddleware for Pyodide', () => {
+  const middleware = runnerPagesMiddleware(buildRunnerPages(() => 'abc', readP5Library(), readPyodideLibrary()));
+
+  it('serves the Pyodide binaries as they are, readable with CORS from the opaque-origin runner (#1414)', () => {
+    const wasm = request(middleware, `/runner/python/pyodide-${PYODIDE_VERSION}/pyodide.asm.wasm`);
+    expect(wasm.body).toBeInstanceOf(Uint8Array);
+    expect(wasm.headers).toMatchObject({
+      'Content-Type': 'application/wasm',
+      'Access-Control-Allow-Origin': '*',
+    });
+    // runner のページと script は fetch で読まれないので、CORS を開けない
+    expect(request(middleware, '/runner/python/').headers).not.toHaveProperty('Access-Control-Allow-Origin');
   });
 });
 

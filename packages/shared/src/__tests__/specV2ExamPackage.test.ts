@@ -1,8 +1,8 @@
 /**
  * `exam-package@2` の署名 core の検査・packageHash・署名 (#1172、ADR-0069 決定 7、system-spec §4.12)。
  *
- * packageHash の期待値は、実装と独立に組んだ計算 (`specV2Samples.ts` の `expectedHash`) で求める。形はまだ凍結していない
- * (#1138) ので、固定ベクタは置かない。
+ * packageHash の期待値は、実装と独立に組んだ計算 (`specV2Samples.ts` の `expectedHash`) で求める。凍結した値との照合は
+ * `specExamPackageV2Vectors.test.ts`。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';

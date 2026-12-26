@@ -23,13 +23,9 @@ test('editor の /verify/ から検証 Web に着き、エラーなく proof の
   // export までの editor のログは数えない (ここから先の検証 Web だけを見る)
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
-  // 外部の CDN (verify の index.html が読む Font Awesome) に届かないことは数えない。見るのは dev サーバが返した
-  // ページとモジュールのエラー
-  const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url);
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     const url = msg.location().url;
-    if (url && !isLocal(url)) return;
     consoleErrors.push(`${msg.text()}${url ? ` (${url})` : ''}`);
   });
   page.on('pageerror', (err) => pageErrors.push(err.message));

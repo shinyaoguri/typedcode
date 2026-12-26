@@ -7,6 +7,8 @@ import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers
 import { resolveTrustBetaKeys, resolveTrustStagingKeys } from '../../scripts/checkpoint-key-trust.mjs';
 import { PRODUCTION_TREESHAKE } from '../../scripts/production-treeshake.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
+// アイコンの CSS のライセンスのコメントを残す補助と、外部のソフトウェアのライセンスの一覧を出す補助 (app-ui)。パッケージ名ではなく相対パスで読む (理由はそのファイルの doc)
+import { fontAwesomeLicense, thirdPartyLicenses } from '../app-ui/vite.ts';
 import { deliveryHeaderRules } from './src/config/deliveryHeaders.js';
 
 const isDev = process.env.NODE_ENV !== 'production';
@@ -37,6 +39,7 @@ function getBuildInfo() {
 }
 
 const buildInfo = getBuildInfo();
+const licenses = thirdPartyLicenses();
 
 // dev ランチャー (scripts/dev.mjs) が割り当てたポート。個別起動時は未設定で既定
 // (5174) にフォールバックする。
@@ -71,7 +74,7 @@ function deliveryHeadersFile(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [deliveryHeadersFile()],
+  plugins: [deliveryHeadersFile(), fontAwesomeLicense(), ...licenses.plugins],
   // 自分の origin の直下で配る (#857。以前は editor の dist の `verify/` に重ねるため、build だけ `/verify/` だった)
   base: '/',
   server: {
@@ -92,7 +95,7 @@ export default defineConfig({
     rolldownOptions: { treeshake: PRODUCTION_TREESHAKE },
   },
   // 検証の Worker のバンドルには build.rolldownOptions が掛からない
-  worker: { rolldownOptions: { treeshake: PRODUCTION_TREESHAKE } },
+  worker: { plugins: () => licenses.workerPlugins, rolldownOptions: { treeshake: PRODUCTION_TREESHAKE } },
   define: {
     __APP_VERSION__: JSON.stringify(buildInfo.appVersion),
     __GIT_COMMIT__: JSON.stringify(buildInfo.gitCommit),

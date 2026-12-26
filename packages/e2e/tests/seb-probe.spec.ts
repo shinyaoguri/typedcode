@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { join, sep } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import { CLANG_BUNDLE_URL, PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
-import { FONT_AWESOME_ORIGIN, TURNSTILE_ORIGIN } from '../../editor/src/config/deliveryHeaders.js';
-import { FONT_AWESOME_CSS_PATH, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
+import { pyodideDir } from '../../code-runtime/src/deliveryPaths.js';
+import { CLANG_BUNDLE_URL, PYODIDE_VERSION, PYPI_ORIGINS } from '../../code-runtime/src/origins.js';
+import { TURNSTILE_ORIGIN } from '../../editor/src/config/deliveryHeaders.js';
+import { PYPI_PROBE_PACKAGE } from '../../editor/src/dev/sebProbeCore.js';
 
 /**
  * SEB の調査ページ `/seb-probe.html` (dev サーバだけ。#1043) の配線。
@@ -20,8 +18,9 @@ import { FONT_AWESOME_CSS_PATH, PYPI_PROBE_PACKAGE } from '../../editor/src/dev/
  * を、`[data-probe-section]` / `[data-probe-hash]` の `data-probe-status` と `data-probe-coep` で確かめる (docs/state-contract.md)。
  * ハッシュの定義そのものとサイトキーの分類は editor のユニット `dev/__tests__/sebProbeCore.test.ts` が固定する。
  *
- * 別 origin の部品と Turnstile の節 (#1046) は、外部の配信元に繋がない: 各部品と Turnstile の api.js を `page.route` で
- * 差し替え、それ以外の localhost でない要求は止めて数える (0 件であることを見る)。確かめるのは配線
+ * 部品と Turnstile の節 (#1046) は、外部の配信元に繋がない: 別 origin の部品と Turnstile の api.js を `page.route` で
+ * 差し替え、それ以外の localhost でない要求は止めて数える (0 件であることを見る)。Font Awesome は自分の配信物なので
+ * 差し替えず、dev サーバが配る CSS と font で確かめる (#1413)。確かめるのは配線
  * (要求が出て、結果が `[data-probe-part]` と Turnstile の節と送信する JSON に出て、token の文字列がどこにも出ない) と、
  * `?coep=require-corp` の文書でも節が動くこと。差し替えた応答には本物の配信元と同じく CORS と CORP を付けるが、
  * `route.fulfill` の応答は CORS / CORP の検査に掛からない (両方を外しても、どちらの COEP でも読めた) ので、
@@ -35,20 +34,7 @@ const CROSS_ORIGIN_OK = {
   'cross-origin-resource-policy': 'cross-origin',
 };
 
-/** Font Awesome の CSS が指す font の差し替え先 (中身は Monaco の codicon。font として読めれば何でもよい) */
-const STUB_FONT_URL = `${FONT_AWESOME_ORIGIN}/seb-probe-stub/fa-solid-900.ttf`;
 const STUB_TOKEN = 'stub-token';
-
-/**
- * editor が依存する Monaco の codicon の font のパス。monaco-editor の `exports` は package の中のファイルを出さないので、
- * editor から解決した入口のパスからパッケージの root を切り出す
- */
-function codiconFontPath(): string {
-  const entry = createRequire(new URL('../../editor/package.json', import.meta.url)).resolve('monaco-editor');
-  const marker = `${sep}node_modules${sep}monaco-editor${sep}`;
-  const root = entry.slice(0, entry.lastIndexOf(marker) + marker.length);
-  return join(root, 'esm', 'vs', 'base', 'browser', 'ui', 'codicons', 'codicon', 'codicon.ttf');
-}
 
 /**
  * 部品と Turnstile の外部の要求を差し替える。返す配列には、差し替えなかった外部への要求 (止めたもの) が入る。
@@ -63,20 +49,11 @@ async function stubExternalParts(page: Page): Promise<string[]> {
       return route.abort('blockedbyclient');
     }
   );
-  const font = readFileSync(codiconFontPath());
-  await page.route(`${FONT_AWESOME_ORIGIN}${FONT_AWESOME_CSS_PATH}`, (route) =>
-    route.fulfill({
-      headers: { ...CROSS_ORIGIN_OK, 'content-type': 'text/css' },
-      body: `@font-face { font-family: "Font Awesome 6 Free"; font-style: normal; font-weight: 900; src: url("${STUB_FONT_URL}") format("truetype"); }`,
-    })
-  );
-  await page.route(STUB_FONT_URL, (route) =>
-    route.fulfill({ headers: { ...CROSS_ORIGIN_OK, 'content-type': 'font/ttf' }, body: font })
-  );
   await page.route(CLANG_BUNDLE_URL, (route) =>
     route.fulfill({ headers: { ...CROSS_ORIGIN_OK, 'content-type': 'application/octet-stream' }, body: '' })
   );
-  await page.route(`${PYODIDE_CDN_URL}pyodide.js`, (route) =>
+  // Pyodide は自分の配信物 (#1414) だが、約 10 MB の本体を読まずに配線だけを見るために差し替える
+  await page.route(`**/${pyodideDir(PYODIDE_VERSION)}/pyodide.js`, (route) =>
     route.fulfill({
       headers: { ...CROSS_ORIGIN_OK, 'content-type': 'text/javascript' },
       body: 'window.loadPyodide = async () => ({ runPython: () => 42 });',

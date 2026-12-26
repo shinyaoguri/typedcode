@@ -808,10 +808,14 @@
 }
 
 .about-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 16px;
 }
 
-.about-github-link {
+.about-link {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -825,7 +829,7 @@
   transition: all 0.15s;
 }
 
-.about-github-link:hover {
+.about-link:hover {
   background: var(--bg-hover);
   border-color: var(--accent-primary);
 }
@@ -1044,8 +1048,8 @@
   color: var(--text-primary);
 }
 
-/* 出題者が指定した入力条件 (#1322)。監督コードを入れる前に読めるように、欄の上に出す */
-.exam-gate-conditions {
+/* 出題者が指定した入力条件 (#1322・#1323)。監督コードの欄の上と、問題パネルの問題文の上に出す */
+.input-conditions {
   margin: 0;
   padding: 10px 12px 10px 28px;
   border: 1px solid var(--border-input);

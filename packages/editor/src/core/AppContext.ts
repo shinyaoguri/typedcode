@@ -11,6 +11,7 @@ import type { ExplorerPanel } from '../ui/explorer/ExplorerPanel.js';
 import type { TabUIController } from '../ui/tabs/TabUIController.js';
 import type { LogViewer } from '../ui/components/LogViewer.js';
 import type { ThemeManager } from '../editor/ThemeManager.js';
+import type { TypingAssist } from '../editor/typingAssist.js';
 import type { CTerminal } from '@typedcode/code-runtime/terminal';
 import type { EventRecorder } from './EventRecorder.js';
 import type { InputConditions } from './inputConditions.js';
@@ -137,6 +138,8 @@ export interface AppContext {
   examWorkspace: ExamWorkspace | null;
   /** 開いている試験の入力条件 (#1322)。試験のタブを開くときに 1 回決め、後から変えない */
   inputConditions: InputConditions;
+  /** 補完・括弧・字下げのうち、いま使えるもの (#1323)。`inputConditions` と一緒に決まる */
+  typingAssist: TypingAssist;
   /**
    * 実効の能力 (単一の真実源)。mode の能力に、作業スペースの方針 (#645 / #646) を重ねたもの。起動時に決まり、変わらない。
    */

@@ -12,7 +12,8 @@
  *   `'wasm-unsafe-eval'` は入れない: verify も shared も WebAssembly を使わない (editor は Wasmer と PoSW で要る)。**`'unsafe-inline'` と `'unsafe-eval'` は入れない** (Vite の出力は外部の
  *   module script だけ)。`blob:` も入れない: 検証の Worker は同じ origin の URL (`new Worker(new URL(..., import.meta.url))`)
  * - `worker-src 'self'`: 検証の Worker (`workers/verificationWorker.ts`)。Blob の Worker は作らない
- * - `style-src 'unsafe-inline'` と Font Awesome: index.html の `<link>` と、チャート・差分表示の style 属性
+ * - `style-src 'unsafe-inline'`: チャート・差分表示の style 属性
+ * - `font-src 'self'`: アイコン (Font Awesome) の CSS と font は自分の配信物から読む (#1413。`@typedcode/app-ui` の `styles/icons/`)
  * - `img-src data: blob:`: スクリーンショットの表示 (`URL.createObjectURL`) とインラインの画像
  * - `connect-src`: 自分の origin と Web Analytics の送信先だけ。**API の origin・Turnstile・clang の配信元は入れない**:
  *   verify は Workers の `/api` を一切呼ばない (AGENTS.md の不変条件 3)。コードも実行しない
@@ -29,9 +30,6 @@ export const CROSS_ORIGIN_ISOLATION_HEADERS = {
   'Cross-Origin-Embedder-Policy': 'credentialless',
 } as const;
 
-/** Font Awesome の stylesheet と webfont の配信元 (`index.html` の `<link>`) */
-export const FONT_AWESOME_ORIGIN = 'https://cdnjs.cloudflare.com';
-
 /** Cloudflare Web Analytics の beacon の script と、その送信先 */
 export const WEB_ANALYTICS_SCRIPT_ORIGIN = 'https://static.cloudflareinsights.com';
 export const WEB_ANALYTICS_CONNECT_ORIGIN = 'https://cloudflareinsights.com';
@@ -42,8 +40,8 @@ export function contentSecurityPolicyDirectives(): CspDirectives {
     ['default-src', ["'self'"]],
     // 'unsafe-inline' と 'unsafe-eval' は入れない (理由はモジュールの doc)
     ['script-src', ["'self'", WEB_ANALYTICS_SCRIPT_ORIGIN]],
-    ['style-src', ["'self'", "'unsafe-inline'", FONT_AWESOME_ORIGIN]],
-    ['font-src', ["'self'", FONT_AWESOME_ORIGIN]],
+    ['style-src', ["'self'", "'unsafe-inline'"]],
+    ['font-src', ["'self'"]],
     ['img-src', ["'self'", 'data:', 'blob:']],
     ['connect-src', ["'self'", WEB_ANALYTICS_CONNECT_ORIGIN]],
     ['worker-src', ["'self'"]],

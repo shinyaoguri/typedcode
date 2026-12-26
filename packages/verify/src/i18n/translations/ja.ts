@@ -207,8 +207,8 @@ export const ja: VerifyTranslationKeys = {
     examSebMismatch: 'Config Key と合わない記録があります (不正の認定ではありません)',
     examSebNotRecorded: '数えられる記録がありません (不正の認定ではありません)',
     examPackageNote:
-      '問題パッケージ未提供 — 署名・内容の検証はスキップされています。完全検証には問題パッケージ (.tcexam / exam-package@1) を読み込んでください。',
-    examLoadPackage: '問題パッケージ (.tcexam / exam-package@1) を読み込む',
+      '問題パッケージ未提供 — 署名・内容の検証はスキップされています。完全検証には問題パッケージ (.tcexam) を読み込んでください。',
+    examLoadPackage: '問題パッケージ (.tcexam) を読み込む',
     examPass: 'PASS',
     examFail: 'FAIL',
     examRootBound: '束縛 OK (package 未提供)',
@@ -797,7 +797,7 @@ export const ja: VerifyTranslationKeys = {
     browserNotSupportedDesc: '代わりにファイル選択またはドラッグ＆ドロップをご利用ください',
     classInvalidPackage: '配布物 (.tcclass) を読めません。壊れているか、授業の配布物ではありません',
     classPackageNewerFormat: 'この配布物 (.tcclass) は、この検証器より新しい形式です。新しい版の検証器を使ってください',
-    examInvalidPackage: '問題パッケージ (.tcexam / exam-package@1) が不正です',
+    examInvalidPackage: '問題パッケージ (.tcexam) が不正です',
     examPackageNewerFormat:
       'この問題パッケージはこの検証器が対応するより新しい形式です。最新の検証器を使ってください。',
     examPackageUnsupportedFormat:
@@ -836,5 +836,6 @@ export const ja: VerifyTranslationKeys = {
     lastUpdate: '最終更新',
     buildDate: 'ビルド日時',
     viewOnGithub: 'GitHub で見る',
+    licenses: 'オープンソースライセンス',
   },
 };

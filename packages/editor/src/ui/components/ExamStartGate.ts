@@ -30,13 +30,14 @@ import {
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
+import { showInputConditions } from './inputConditionList.js';
 import {
   readExamPackage,
   readSealedExamPackage,
   type ExamPackageRejection,
   type LoadedExamPackage,
 } from './examPackageIntake.js';
-import { isExamPackageV2Enabled, isLegacyWritingEnabled } from '../../config/proofSpec.js';
+import { isLegacyWritingEnabled } from '../../config/proofSpec.js';
 import type { ExamWorkspace } from '../../core/workspace.js';
 import type { PickedExamPackage } from '../../services/PendingExamPackageStore.js';
 import {
@@ -124,11 +125,6 @@ const FILE_ERROR_MESSAGES = {
   'move-failed': 'exam.gate.errorMoveFailed',
 } as const satisfies Record<ExamFileError, string>;
 
-const EXTERNAL_TEXT_MESSAGES = {
-  allow: 'exam.inputConditions.externalTextAllowed',
-  deny: 'exam.inputConditions.externalTextDenied',
-} as const;
-
 export class ExamStartGate {
   private overlay: HTMLElement | null = null;
   private a11y: DialogA11yHandle | null = null;
@@ -196,7 +192,7 @@ export class ExamStartGate {
       };
       const { load, reject, showError, clearError } = this.wireFileIntake(overlay, refreshStartEnabled);
       if (received && this.place.workspace) {
-        const read = readSealedExamPackage(received.file, { acceptsV2: isExamPackageV2Enabled() });
+        const read = readSealedExamPackage(received.file);
         if ('rejected' in read) reject(read.rejected);
         else load(received.filename, read);
       }
@@ -221,19 +217,14 @@ export class ExamStartGate {
   }
 
   /**
-   * 読み込んだファイルの入力条件を、監督コードを入れる前に出す (#1322 / ADR-1017 の決定 3)。出題者が指定していなければ
+   * 読み込んだファイルの入力条件を、監督コードを入れる前に出す (#1322・#1323 / ADR-1017 の決定 3)。出題者が指定していなければ
    * 何も出さない。署名を確かめるのは「開始」のときで、書き換えられたファイルはそこで断る
    */
   private showInputConditions(overlay: HTMLElement): void {
     const list = overlay.querySelector<HTMLElement>('#exam-gate-conditions')!;
     const loaded = this.manifest;
     const input = loaded && loaded.format !== 'legacy' ? sealedExamPackageInput(loaded.manifest) : null;
-    const externalText = input?.externalText ?? null;
-    list.hidden = externalText === null;
-    list.innerHTML =
-      externalText === null
-        ? ''
-        : `<li data-condition="external-text" data-value="${externalText}">${escapeHtml(t(EXTERNAL_TEXT_MESSAGES[externalText]))}</li>`;
+    showInputConditions(list, input);
   }
 
   private mount(step: ExamGateStep): HTMLElement {
@@ -295,10 +286,9 @@ export class ExamStartGate {
       if (this.busy) return;
       const { workspace } = this.place;
       // 既定の editor は legacy の `.tcexam` を開かない (#937 / #916 の決定 3)。新しく legacy で記録させず、作問画面で
-      // exam-package@1 として書き出し直させる (dev で legacy に上書きした editor だけが、`/exam` でその場で開く)
+      // 新しい形式で書き出し直させる (dev で legacy に上書きした editor だけが、`/exam` でその場で開く)
       const read = readExamPackage(text, {
         acceptsLegacy: workspace === null && isLegacyWritingEnabled(),
-        acceptsV2: isExamPackageV2Enabled(),
       });
       if ('rejected' in read) return reject(read.rejected);
       if (read.format === 'legacy') return load(filename, read);
@@ -470,7 +460,7 @@ export class ExamStartGate {
   /** 解錠の段だけの欄: 監督コード・人間確認・開始 */
   private renderUnlockFields(): string {
     return `
-        <ul class="exam-gate-conditions" id="exam-gate-conditions" hidden></ul>
+        <ul class="input-conditions" id="exam-gate-conditions" hidden></ul>
 
         <div class="exam-gate-field">
           <label for="exam-gate-code">${escapeHtml(t('exam.gate.codeLabel'))}</label>

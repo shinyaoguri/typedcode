@@ -7,7 +7,8 @@
  * - **本番で切り替えられるフラグは作らない**。仕様の上書き (legacy と typing-proof@1 の e2e に使う) は dev ビルドでだけ効かせる
  *   (`import.meta.env.DEV` のガードの中でだけ読む。本番ビルドでは URL も localStorage も読まず、
  *   上書きの名前ごと dist から消える。`production-build.spec` が見る)
- * - 試験のタブは問題パッケージの形式に従う (`EXAM_TAB_PROOF_SPEC`。legacy の `.tcexam` なら legacy)。
+ * - 試験のタブは問題パッケージの形式に従う (`EXAM_TAB_PROOF_SPEC`。作問画面の既定の exam-package@2 なら typing-proof@2、
+ *   それより前の exam-package@1 なら typing-proof@1、legacy の `.tcexam` なら legacy)。
  *   パッケージを読み込む前の「先行取得」など、形式がまだ分からない場面は `examPackageSpec` を渡さない
  * - **新しく legacy で書くのは、新しいタブの仕様が legacy のときだけ** (#937 / #916 の決定 3。`isLegacyWritingEnabled`)。
  *   既定の editor は legacy の `.tcexam` を開かない。復元した legacy のタブは legacy のまま記録を
@@ -16,11 +17,6 @@
  * - **editor は legacy の token を取らない** (#963。上書きの有無によらない = `TabManager.mayAcquireSigningToken`)。
  *   上書きで作った legacy のタブは root 未アンカー・署名 cp 無しで記録する (#938 で workers が legacy の token の
  *   発行をやめた後の、本番の legacy のタブと同じ状態)
- *
- * - **exam-package@2 は dev の上書きが typing-proof@2 のときだけ開く** (#1144 / #1386。`isExamPackageV2Enabled`)。
- *   形式をまだ凍結していない (#1321) ので、既定の仕様からは決めない。それまで試験は exam-package@1 で配り、
- *   typing-proof@1 で記録する
- *
  * 純関数 (`decideNewTabProofSpec` / `parseProofSpecOverride`) と、環境を読む薄い入口 (`resolveNewTabProofSpec`) に分ける。
  */
 
@@ -141,20 +137,11 @@ export function isLegacyWritingEnabled(): boolean {
 }
 
 /**
- * `exam-package@2` を開いてよいか (#1144)。dev の上書きが typing-proof@2 のときだけ真。形式がまだ凍結していない
- * (#1321 の入力条件が入っていない) ので、新しいタブの既定が typing-proof@2 でも、上書きの無い editor (本番) は
- * 「対応するより新しい形式」と案内して開かない (#1386)。
- */
-export function isExamPackageV2Enabled(): boolean {
-  return readDevOverride() === TYPING_PROOF_V2_SPEC;
-}
-
-/**
  * 試験開始ゲートの表示中に先取りする token の仕様 (#935 / #963 / #1144)。ゲートを描いた時点でファイルがまだ無ければ、
  * 開いたときに作るタブの仕様を見込みで選ぶ。**legacy は返さない** (editor は legacy の token を取らないので、新しいタブの
  * 仕様をそのまま使うと、dev の上書き (legacy) の下では先行取得が走らず、#0 が verified にならない)。見込みが外れても、
  * #0 の verified の印は Turnstile の結果で決まり、署名の token はタブができてから同じ仕様のものを取り直す。
  */
 export function resolveExamTokenSpec(packageVersion: 1 | 2 | null): TabProofSpec {
-  return isExamPackageV2Enabled() && packageVersion !== 1 ? TYPING_PROOF_V2_SPEC : TYPING_PROOF_V1_SPEC;
+  return packageVersion === 1 ? TYPING_PROOF_V1_SPEC : TYPING_PROOF_V2_SPEC;
 }

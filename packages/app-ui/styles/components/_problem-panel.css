@@ -86,6 +86,10 @@
   opacity: 0.85;
 }
 
+#problem-conditions {
+  margin-bottom: 12px;
+}
+
 /* 動作確認の例 (#648 / ADR-0048)。問題文の下に置く。判定はしないので、合否を思わせる色を使わない */
 .problem-examples {
   margin-top: 16px;

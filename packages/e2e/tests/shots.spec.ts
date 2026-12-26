@@ -323,7 +323,7 @@ const SHOTS = [
   {
     file: '44-run-files-dialog.png',
     caption:
-      'エディタ (自由利用): 実行で使うファイル。C の実行に渡す入力ファイルの一覧と、最後の実行が output/ に書いたファイルのダウンロード。エクスプローラーに出す (#705 / #1395)',
+      'エディタ (自由利用): 実行で使うファイル。C の実行に渡す入力ファイルの一覧と、これまでの実行が書いたファイル (次の実行に渡る) のダウンロード。エクスプローラーに出す (#705 / #1395 / #1306)',
   },
   {
     file: '45-exam-file-step.png',
@@ -436,6 +436,22 @@ const SHOTS = [
   {
     file: '61-no-open-file.png',
     caption: 'エディタ (自由利用): ファイルは残っていて、開いているタブが無いときの表示 (#1311)',
+  },
+  {
+    file: '62-exam-assist-off-gate.png',
+    caption: 'エディタ: 補完と括弧の自動閉じを切った試験の、監督コードを入れる画面 (#1323)',
+  },
+  {
+    file: '62-exam-assist-off-gate-en.png',
+    caption: 'エディタ: 62 と同じ画面を英語で (#1323)',
+  },
+  {
+    file: '63-exam-assist-off.png',
+    caption: 'エディタ: 62 の試験の途中。切ってある補助が問題文の上に出る (#1323)',
+  },
+  {
+    file: '63-exam-assist-off-en.png',
+    caption: 'エディタ: 63 と同じ画面を英語で (#1323)',
   },
 ] as const;
 
@@ -579,7 +595,6 @@ async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: Shot
 /** /author の書き出しのパネルの「入力の条件」を撮る (#1321)。base (選択肢の無い版) では、パネルだけが写る */
 async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 1500 });
-  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
   await openAuthorFolder(page, 'shots-material-1321', {
     ...TWO_PROBLEMS,
     '中間試験.exam.yaml':
@@ -638,6 +653,28 @@ async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused
   await app.waitReady();
   await closeSharingGuide(page);
   await page.screenshot({ path: out(files.unknown), animations: 'disabled', mask });
+}
+
+/** 補完と括弧の自動閉じを切った試験 (#1323): 監督コードを入れる画面と、試験中の画面 */
+async function shootExamAssistOff(page: Page, files: { gate: ShotFile; editing: ShotFile }): Promise<void> {
+  const exam = await sealExam(page, {
+    examId: 'shots-1323',
+    seb: null,
+    input: { externalText: null, assist: { completion: false, brackets: false, indent: true } },
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n\nPrint the largest of three integers.\n' }],
+  });
+  const app = new EditorApp(page);
+  await app.openExam(exam.path);
+  await closeSharingGuide(page);
+  await page.locator('#exam-start-gate .exam-gate-content').screenshot({
+    path: out(files.gate),
+    animations: 'disabled',
+  });
+  await app.unlockExam(START_TOKEN);
+  await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
+  await closeSharingGuide(page);
+  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+  await page.screenshot({ path: out(files.editing), animations: 'disabled', mask });
 }
 
 /**
@@ -913,14 +950,17 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await replaceLines(app, [
       '#include <stdio.h>',
       'int main(void) {',
-      '    FILE *out = fopen("output/result.txt", "w");',
+      '    FILE *log = fopen("log.txt", "w"), *out = fopen("output/result.txt", "w");',
+      '    fprintf(log, "done\\n");',
       '    fprintf(out, "sum=%d\\n", 60);',
-      '    return fclose(out);',
+      '    return fclose(log) || fclose(out);',
       '}',
     ]);
     await runAndWait(page);
     await openRunFiles(page);
     const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+    // ボタンのツールチップを写さない
+    await page.mouse.move(640, 500);
     await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
   });
 
@@ -1052,6 +1092,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
   });
 
+  // 60・61 (#1323): 補完と括弧の自動閉じを切った試験
+  test('補助を切った試験を撮る @shots', async ({ page }) => {
+    await shootExamAssistOff(page, { gate: '62-exam-assist-off-gate.png', editing: '63-exam-assist-off.png' });
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -1108,6 +1153,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
         refused: '58-exam-paste-refused-en.png',
         unknown: '59-exam-conditions-unknown-en.png',
       });
+    });
+
+    test('補助を切った試験を英語で撮る @shots', async ({ page }) => {
+      await shootExamAssistOff(page, { gate: '62-exam-assist-off-gate-en.png', editing: '63-exam-assist-off-en.png' });
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {

@@ -14,6 +14,7 @@ export const en: TranslationKeys = {
 
   settings: {
     verifyProof: 'Verify Proof',
+    licenses: 'Open-source licenses',
     toggleTheme: 'Toggle Theme',
     language: 'Language',
   },

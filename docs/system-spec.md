@@ -148,7 +148,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - **ウィンドウ**: `focusChange`, `visibilityChange`, `windowResize`, `fullscreenChange` (試験モードのフルスクリーン状態。ADR-0008)
 - **システム**: `editorInitialized`, `networkStatusChange`
 - **試験**: `examOpened` (試験モードで封印問題を開封した瞬間 = T0 を記録。`#1` として記録される可読な監査印。権威ある束縛は root + `proof.exam`。ADR-0006)
-- **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が全件を見る。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/1` スキーマで宣言する。取得不可は null。ADR-0019)
+- **環境/自動化**: `environmentProbe` (起動時ワンショット。typing-proof@2 のタブでは、再開・タブへの復帰でも確かめ直して記録する = §4.12。`navigator.webdriver` と自動化グローバル痕跡。ADR-0007 / ADR-0009 の automation 分析器が全件を見る。加えて **editor-assist 宣言** `editorAssist` = Monaco 支援機能 (補完/スニペット/括弧自動閉じ/inlineSuggest 等) の解決済み実効状態を `editor-assist/2` スキーマで宣言する。取得不可は null。`/1` との違いは、`suggestOnInvoke` (呼び出したときに候補を出すか)・`autoClosingComments`・`autoIndent` が加わったことと、`wordBasedSuggestions` に値が入ること (`/1` では常に null)。`/1` の `quickSuggestions` は、Monaco 0.57 の既定 (インライン補完を出している間だけ切る) を誤って `false` と書いた時期がある。ADR-0019・#1323)
 - **認証**: `humanAttestation`, `preExportAttestation`, `termsAccepted`
 - **振り返り**: `reflectionNote` (提出前セルフレビューで学生が任意に書く振り返り。チェーンに焼かれ改ざん検出つき。空文字は記録しない。ADR-0022)
 - **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの全部 `sources` (入口が先頭) を持つ。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot` (= その proof の `typingProofData.initialEventChainHash`。得られないときは省く) で、ZIP の中で根が一致する proof と対になるソース (#293 の照合) を引けば、export が重名に `_1` を付けても 1 つのプログラムだったファイルが決まる。加算的な欄で、単一ファイルの実行には無い。p5.js のスケッチ (#1295 / ADR-0706。`language` は `p5js`) は自分では終わらないので、`success` は無く、停止・再実行・閉じる・言語の変更は `aborted`、捕まえていない例外と Promise の拒否は `failure`、起動の失敗と出力の上限は `error`。フレームごとの記録は無く、動いている間にページを閉じると start だけが残る。形式は変わらない), `terminalInput`
@@ -382,7 +382,7 @@ interface SignedCheckpointEnvelope {
 
 **(6) サーバ非依存**: T0 に必要なのは監督コードのみ (100 名同時・不安定網でもサーバゼロ)。署名 cp や Turnstile は best-effort、**export 前認証も試験モードでは best-effort 化** (Workers 不達でも提出 ZIP を生成できる)。
 
-**(7) 作業スペース (#889 / ADR-0063)**: exam-package@1 の問題パッケージは、examId と variant の組ごとの作業スペースで開く。URL は `/w/exam/<encodeURIComponent(examId)>`、variant があれば `/w/exam/<examId>/<encodeURIComponent(variant)>`。mode は常に `exam` で、storage 名前空間 (§5.1) とともに、タブを作る前に URL だけから決まる。
+**(7) 作業スペース (#889 / ADR-0063)**: exam-package@1 と @2 の問題パッケージは、examId と variant の組ごとの作業スペースで開く。URL は `/w/exam/<encodeURIComponent(examId)>`、variant があれば `/w/exam/<examId>/<encodeURIComponent(variant)>`。mode は常に `exam` で、storage 名前空間 (§5.1) とともに、タブを作る前に URL だけから決まる。
 - `/exam` の入口は、規約の後、空き容量の試験と画面共有の選択より前に、ファイルだけを選ばせる。形式と出題者の署名を確かめ、**封印されたままの**ファイルを移動先の名前空間の sessionStorage (`typedcode-pending-exam-package<名前空間>`) へ書いて、ページごと移る。署名を確かめられない・書けない・ID を URL にできないときは移らない
 - 作業スペースは規約 → 空き容量 → 画面共有 → 復旧 → ゲートの順に起動し、渡されたファイルを読み込んだゲートで監督コードを受けて (3) の解錠を行う (署名もここで再度検証する)。ゲートで別の試験のファイルを選ぶと、その作業スペースへ移る。渡したファイルは、タブを開き終えるか前の記録を再開したら消す
 - 監督コードと復号した問題は、URL にも受け渡しにも載らない
@@ -539,7 +539,7 @@ problems:              # 採用する問題を出題順に並べる
 
 ### 4.11. 新仕様 typing-proof@1 の式 (#810 段階 A、ADR-0053)
 
-legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。workers は token と署名 cp を発行し (#915)、公式 CLI (#933。§6.5.5) と公式 Web (#916 D2) は新仕様の proof を検証する。**作問画面の出力と試験のタブは、#937 (#916 D5) からこの仕様** (`exam-package@1` / `typing-proof@1`)。試験以外の新しいタブの既定も #937 からこの仕様だったが、#1386 で `typing-proof@2` (§4.12) に切り替えた。切り替えより前に作られて復元された typing-proof@1 のタブは、typing-proof@1 のまま記録を続ける。#937 以降の editor は legacy で新しく書かない: legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に違う仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
+legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。workers は token と署名 cp を発行し (#915)、公式 CLI (#933。§6.5.5) と公式 Web (#916 D2) は新仕様の proof を検証する。**editor の新しいタブと作問画面の出力の既定は、#937 (#916 D5) からこの仕様** (`typing-proof@1` / `exam-package@1`) だったが、新しいタブは #1386 で、試験は #1402 で `@2` (§4.12) に切り替えた。editor は `exam-package@1` も開き、その試験のタブは typing-proof@1 で記録する。切り替えより前に作られて復元された typing-proof@1 のタブは、typing-proof@1 のまま記録を続ける。#937 以降の editor は legacy で新しく書かない: legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に違う仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
 
 legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式で置き換える。
 
@@ -644,9 +644,9 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 
 `typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
-**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** 試験を除く新しいタブの既定は、#1386 から `typing-proof@2`。/author が `exam-package@2` を書き出し、editor がそれを開くのは、形式を凍結するまで (#1321)、dev ビルドで上書きしたとき (`tcProofSpec=typing-proof@2`) だけで、試験は `exam-package@1` で配り `typing-proof@1` で記録する。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。`seb-attestation@1` の発行と記録 (#1052) はまだ無い。
+**いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** 新しいタブの既定は #1386 から `typing-proof@2` で、試験の既定も #1402 から `exam-package@2` (/author が書き出す) と `typing-proof@2` (editor が開いて記録する)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。`seb-attestation@1` の発行と記録 (#1052) はまだ無い。
 
-**式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。**`exam-package@2` の core はこの凍結に入っていない** (理由は下の「問題パッケージ (exam-package@2)」)。
+**式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。`exam-package@2` の core は、入力条件の形が決まるのを待って、別の固定ベクタで凍結した (2026-12-26。#1402。下の「問題パッケージ (exam-package@2)」)。
 
 下に書いていないものは `@1` と同じで、実装も §4.11 のものをそのまま使う: 正準化 C、ドメイン分離 hash `H(tag, body)`、`finalContentHash`・`fingerprintHash` の式、`mode` の値と anchor の形、`metadata` の 9 項目、言語の記録 (`languageSet`)、署名の方式と envelope の形、cp の `contentHash`、保証の限界。
 
@@ -791,7 +791,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 #### 問題パッケージ (exam-package@2)
 
-`exam-package@1` (§4.11) に、SEB の指定 `seb` と入力条件 `input` を足したもの (ADR-0069 決定 7、[ADR-1017](adr/1017-signed-exam-input-conditions.md))。**まだ凍結していない**: 固定ベクタを置いて凍結するのは #1138。凍結するまで core の形は変わりうるので、新しいタブの既定を `typing-proof@2` に切り替えた (#1386) 後も、本番の editor は開かない。
+`exam-package@1` (§4.11) に、SEB の指定 `seb` と入力条件 `input` を足したもの (ADR-0069 決定 7、[ADR-1017](adr/1017-signed-exam-input-conditions.md))。**固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/exam-package-2/` (作り直さない) で凍結した** (2026-12-26。#1402)。core の項目や値の範囲を変えるなら、新しい specVersion を割り当てる。
 
 - 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, input, keyId, algorithm}`。キー集合は完全一致で、`seb` と `input` 以外の項目の形は `@1` と同じ
 - `seb` は null (SEB を求めない) か `{configKeys: string[]}`。キー集合は完全一致。`configKeys` は受験に使ってよい SEB の設定の Config Key の一覧で、1〜8 個、どれも 64 桁の小文字 hex。空の一覧と、同じ値の重複は拒否する
@@ -802,7 +802,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
 - **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
 - **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: 凍結するまで、どちらも本番では使わない。/author は dev の上書き (`typedcode.dev.proofSpec` = `typing-proof@2`) のときだけ `seb: null` で書き出し、`input` と `variant` は書き出しのパネルで選んだとおりに入れる (#1321。既定は `input: null`・`variant: null`)。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` は dev の上書きが `typing-proof@2` のときだけ開く (新しいタブの既定からは決めない。#1386)。開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。開かない版 (本番の editor での `@2` と、3 以上の版) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb: null` で書き出し、`input` と `variant` は書き出しのパネルで選んだとおりに入れる (#1321。既定は `input: null`・`variant: null`)。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。`exam-package@1` も開き、`typing-proof@1` で記録する。知らない版 (3 以上) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
@@ -810,11 +810,13 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
   - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は `seb` が null のときと同じ。`sebAbsent` を、試験のタブを開き終えた起動のたび (初めて開いたときと、再開するたび) に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
   - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy と `typing-proof@1` のタブが SEB を指定した試験を開くことは無い
 
-#### editor の入力条件 (#1322、[ADR-1017](adr/1017-signed-exam-input-conditions.md))
+#### editor の入力条件 (#1322・#1323、[ADR-1017](adr/1017-signed-exam-input-conditions.md))
 
 - **決める時**: 試験のタブを開くとき (解錠か再開) に 1 回だけ決め、後から変えない。解錠では、出題者の署名を確かめたファイルの `input`。再開では、保存したファイルのうち、root の anchor の `packageHash` と一致するものの `input`
 - **`externalText: "deny"`**: 外部からの貼り付け (キー・メニュー・コマンドパレット) と、文字列・ファイルのドロップを受け付けず、理由を画面に出す。置換の欄へ入れる時点でも拒む。検索の欄、答案どうしのコピーと貼り付け、日本語入力は対象外。**拒んだことも、拒んだ文字列も記録しない**
 - **`null` と `"allow"`**: 受け付けて、外部入力として記録する (今までと同じ)
+- **`assist`** (#1323): `false` の項目を切る。`completion` は候補・引数のヒント・インライン補完 (Ctrl+Space とコマンドパレットから呼び出しても出さない)、`brackets` は括弧・引用符・コメントの自動閉じと選択範囲の囲み、`indent` は改行したときの字下げ。受験者は戻せない。`null` と `true` の項目は今までと同じに働く。実際の状態は `environmentProbe` の `editorAssist` に残る
+- **見せ方**: 指定した条件を、監督コードを入れる前の画面と、試験中の問題パネルに 1 行ずつ出す。指定が無ければ何も出さない
 - **確かめられない** (再開したが、保存したファイルを読めない・`packageHash` が合わない): 指定が無いときと同じに続け、確かめられないことを画面に出し続ける。編集・保存・提出は止めない
 - 改造した editor には効かない。採点側の照合は #1324
 
@@ -844,7 +846,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 **最初の署名より前の幅 (#1164)**: `typing-proof@2` では、署名で挟まれていないイベントの時刻の幅 (`maxUnanchoredEventSpanMs`。§6.2 Layer 6) に、最初の署名 cp より前のイベントの幅 (最初のイベントから測る) も入れる。上限は同じ `MAX_UNANCHORED_EVENT_SPAN_MS` で、超えれば `sparse`、時刻は `partial` になる。長い履歴を作り置いて最後だけに署名したものが `anchored` にならないようにするため。正直な側でも、始めの 50 秒を超えて署名を取れなければ `sparse` になる (途中の通信断と同じ扱いで、整合性は落とさない)。`typing-proof@1` と legacy 1.2.0 の判定は変えない。
 
-**凍結 proof** は `packages/shared/src/__tests__/fixtures/frozen-proofs/typing-proof-2/` (作り直さない)。試験の答案は、`exam-package@2` を凍結していないので置かない。
+**凍結 proof** は `packages/shared/src/__tests__/fixtures/frozen-proofs/typing-proof-2/` (作り直さない)。試験の答案と問題パッケージは `fixtures/frozen-proofs/exam-package-2/` (作り直さない。#1402)。
 
 ---
 
@@ -854,9 +856,9 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **sessionStorage `typedcode-tabs`**: タブ状態 (lightweight V2 フォーマット、events は IndexedDB から取得)。ここに無い、今のセッションの開いているタブは、復元のときに IndexedDB の行から末尾に足す (#1270)
 - **IndexedDB `typedcode-session`**: イベント本体、screenshots、tabSwitches、session メタデータ
 - **localStorage**: proof データ (events・チェーン) は置かない。置くのは利用規約同意 (`typedcode-terms-accepted`)、テーマ / 言語 (`typedcode-theme` / `typedcode-locale`)、問題キャッシュ (`typedcode-exam-packages[-<mode>]` / `typedcode-class-problems[-<mode>]` / 教材の対応 `typedcode-class-problem-materials[-<mode>]`。問題は T0 後公開値)。いずれも証明の入力ではない
-- **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が `output/` に書いた生成物は、ページのメモリにだけ置く。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
+- **保存しないもの (#705)**: 自由利用の C / C++ の実行に渡す入力ファイルと、実行が作業フォルダに書いた生成物 (書き換えた入力を含む。#1306) は、ページのメモリにだけ置く。生成物は次の実行に渡し、上書きと削除も反映する。入力の上限 (個数・大きさ) に収まらない分は一覧に残して渡さない。上の 3 つにも、エクスポート ZIP (§5.2)・proof・救出ファイル (§5.4) にも入れず、追加・内容・生成をイベントとして記録しない。リロードで消える。授業・課題・試験には無い
 - **授業・課題の教材 (ADR-0715。#1257 で実装)**: `tcclass/2` の教材 (§4.8.1) の中身は、セッション DB とは別の IndexedDB `typedcode-class-materials<接尾辞>` に、SHA-256 を主キーにして置く。問題と教材の対応 (`path`・大きさ・SHA-256) は、問題キャッシュのうち問題 ID で引くキー `typedcode-class-problem-materials<接尾辞>` (localStorage) に持つ。問題文のキャッシュ (`typedcode-class-problems…`) はタブのファイル名で引くが、教材はタブを改名しても同じ問題のものを渡すので、タブは ID で問題に結び付け、同じキーに持つ。教材の保存に失敗したら、作業スペースへ移らずにいまのページに残る (同じ作業スペースでの改訂版は、問題を開かない)。作業スペースへ移るときは、中身を先に移動先の IndexedDB へ書き、sessionStorage には対応だけを渡す (5 MiB の教材は Base64 で約 6.7 MiB になり、sessionStorage に入らない)。再読み込みで残り、設定メニューのリセットで消える。救出ファイルには入れない
-  - 実行には、そのタブの問題の教材の写しを毎回渡す (C / C++ だけ。教材の無い問題と、ほかの言語には、入力も `output/` も渡さない)。プログラムが書き換えても、次の実行は配布時の中身を読む。中身を読めない・SHA-256 が合わないときは実行せず、理由と配布物の読み込み直しを知らせる (run を始めないので、実行のイベントも残らない)
+  - 実行には、そのタブの問題の教材の写しを毎回渡す (C / C++ だけ。教材の無い問題と、ほかの言語には、入力も `output/` も渡さない)。プログラムが書き換えても、次の実行は配布時の中身を読み、前の実行の生成物も無い (自由利用と違う。#1306)。中身を読めない・SHA-256 が合わないときは実行せず、理由と配布物の読み込み直しを知らせる (run を始めないので、実行のイベントも残らない)
   - エクスプローラー (`#explorer`) には、開いているタブの問題ごとに、教材 (読み取り専用。ダウンロードは SHA-256 を確かめてから) と生成物を出す。教材がどの問題にも無ければ、ソースだけを並べる
   - 改訂版を読み込むと、読み込んだ問題の教材を差し替える。前の版の中身は、リセットまで DB に残る
   - 生成物は、タブごとに最後に終わった実行のものだけをメモリに持つ。次の実行の開始・再読み込み・ファイルの削除・その問題の教材の差し替えで消える
@@ -957,25 +959,28 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 ```
 ├── attachments.json                // 教材の一覧と、生成物の一覧
 └── outputs/
-    └── sum.c/result.txt            // output/result.txt。フォルダの名前は、そのタブのソースの名前 (§5.2.1)
+    └── sum.c/                      // フォルダの名前は、そのタブのソースの名前 (§5.2.1)
+        ├── result.txt              // 作業フォルダの直下に書いた result.txt
+        └── output/result.txt       // output/result.txt
 ```
 
 ```jsonc
 {
-  "schema": "tcclass-attachments/1",
+  "schema": "tcclass-attachments/2",
   "tabs": [
     {
       "proof": "sum_proof.json", "source": "sum.c",
       "classId": "week-5", "problemId": "sum",
       "materials": [{ "path": "input.txt", "size": 9, "sha256": "…" }],
-      "outputs": { "status": "included", "sourceSha256": "…", "files": [{ "path": "result.txt", "size": 7 }] }
+      "outputs": { "status": "included", "sourceSha256": "…", "files": [{ "path": "output/result.txt", "size": 7 }] }
     }
   ]
 }
 ```
 
 - 一覧に載るのは、教材のある問題のタブだけ。教材のバイト列は入れない (原本は教員の手元の `.tcclass`)
-- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は `output/` からのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
+- `outputs.status` は `none` (実行していない・生成物が無い・再読み込みで消えた)・`included`・`omitted` (容量の上限で入れなかった)。`included` と `omitted` は、生成物の一覧 (`files`。`path` は作業フォルダからのパス) と `sourceSha256` を持つ。`sourceSha256` は、その実行を始めたときのソースの SHA-256 (UTF-8)
+- 読み手は、前の版 `tcclass-attachments/1` (#1306 より前の書き手) も読む。`/1` の生成物は `output/` の中だけで、`path` は `output/` からのパス、ZIP の中は `outputs/<source>/<path>`。照合の結果では、どちらの版でも作業フォルダからのパスにそろえる (`/1` の `path` に `output/` を付ける)
 - 生成物は ZIP 1 つで合計 5 MiB まで (ちょうどは入る)。タブの順に数え、そのタブの分を足すと超えるなら、そのタブの分はまとめて入れずに `omitted` とする (後ろのタブの分は、入り切れば入れる)。editor は入れなかったタブのソースの名前を、書き出しの後の通知 (`#block-notification[data-notice="class-outputs-omitted"]`) に出す。一覧や生成物の都合で書き出しを止めない
 - タブの問題は、教材を渡すのと同じ引き方で決める (タブの ID で結び付けた問題、無ければファイル名で引いた問題)
 - `attachments.json` と `outputs/` はチェーン外の自己申告で、proof JSON にもハッシュにも入らない。ZIP の README には「証明の対象外」として載せる。検証器は `outputs/` の中を (どの深さのフォルダでも、`screenshots/` と同じく) ソースの候補にせず、孤立ソースと警告しない (shared の `isSubmissionSourceEntry`。CLI と Web が通る)。proof の候補にもしない (shared の `readSubmissionProofs`。プログラムは proof の写しや `*_proof.json` という名前のファイルも書きうるので、proof にも読めない proof にも数えない)。verify-cli と検証 Web (ZIP・フォルダ) がこれを通る。verify-cli は `--class-package` を渡したときだけ、照合の節に生成物の一覧を出す (#1258 より前の検証器は、テキストの生成物を孤立ソースと警告する。成否は変わらない)
@@ -1770,7 +1775,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、反復数は仕様で決まる (typing-proof@1 = 1000、legacy 1.2.0 = 10000。§4.4) |
 | **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる仕様で、`exam-package@1` の試験のタブと、#1386 より前の editor のタブ (復元したその続きを含む) が書く。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
 | **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式・検証器・書き手・workers の発行・editor の記録があり (#1140〜#1143・#1147・#1175)、試験を除く新しいタブの既定 (#1386 から) |
-| **exam-package@1 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@1 (§4.11) は作問画面の既定の出力 (#937 から) で、typing-proof@1 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3) |
+| **exam-package@2 / @1 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@2 (§4.12) は作問画面の既定の出力 (#1402 から) で、typing-proof@2 の試験の proof と組む。exam-package@1 (§4.11) は #1402 より前の作問画面の出力で、typing-proof@1 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3) |
 | **languageSet** | typing-proof@1 のイベント。言語の決定と変更を記録し、検証器が言語の履歴を導く (§4.11 の「言語の記録」。#731) |
 | **checkpoint** | 直前 cp から 100 event か 10 秒のいずれかが先に到達した時点で作られる「中間スナップショット」 |
 | **signed checkpoint** | サーバが ECDSA-P256 で署名した checkpoint。temporal anchoring の本体 |

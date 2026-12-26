@@ -1,13 +1,10 @@
 /** SEB の調査ページの純関数 (#1043 / #1046)。 */
-import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { FONT_AWESOME_ORIGIN } from '../../config/deliveryHeaders.js';
 import {
   applyTurnstileEvent,
   buildProbeReport,
   callUpdateKeys,
   classifyTurnstileSiteKey,
-  FONT_AWESOME_CSS_PATH,
   initialTurnstileProbe,
   partsSectionStatus,
   runTimedPart,
@@ -203,13 +200,6 @@ describe('buildProbeReport', () => {
       location: 'http://localhost:5173/seb-probe.html',
       sections,
     });
-  });
-});
-
-describe('FONT_AWESOME_CSS_PATH', () => {
-  it('is the Font Awesome stylesheet that the editor index.html loads', () => {
-    const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8');
-    expect(html).toContain(`href="${FONT_AWESOME_ORIGIN}${FONT_AWESOME_CSS_PATH}"`);
   });
 });
 

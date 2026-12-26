@@ -16,6 +16,7 @@ const CONTENT: AboutDialogContent = {
     { label: 'Commit', value: { text: 'abc1234', href: 'https://example.test/commit/abc1234' } },
   ],
   repository: { label: 'Source', url: 'https://example.test/repo' },
+  licenses: { label: 'Licenses', url: '/licenses.txt' },
   closeLabel: 'Close it',
 };
 
@@ -55,11 +56,12 @@ describe('openAboutDialog', () => {
       ['https://example.test/someone', ' @someone'],
       ['https://example.test/commit/abc1234', 'abc1234'],
       ['https://example.test/repo', ' Source'],
+      ['/licenses.txt', ' Licenses'],
     ]);
     expect(links.every((a) => a.target === '_blank' && a.rel === 'noopener noreferrer')).toBe(true);
   });
 
-  it('marks only the author and the repository as page exits, and only when asked', () => {
+  it('marks only the author and the links to the repository and the licenses as page exits, and only when asked', () => {
     openAboutDialog(CONTENT);
     expect(dialog().querySelectorAll('[data-page-exit]')).toHaveLength(0);
     pressEscape();

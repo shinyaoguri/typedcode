@@ -2,8 +2,7 @@
 /**
  * 試験のゲートと exam-package@2 (#1144)。
  *
- * 開けるのは新しいタブの仕様が typing-proof@2 のときだけ。いまの本番と同じ設定の editor は、選んだファイルも、入口から
- * 渡されたファイルも開かない。版の読み分けそのものは `examPackageIntake.test.ts`。
+ * 版の読み分けそのものは `examPackageIntake.test.ts`。
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,12 +15,6 @@ import {
   typingProofV2,
 } from '@typedcode/shared';
 import { examWorkspaceFor } from '../../../core/workspace.js';
-
-const editor = vi.hoisted(() => ({ opensV2: true }));
-vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
-  isExamPackageV2Enabled: () => editor.opensV2,
-}));
 
 const registry = vi.hoisted(() => ({ valid: true }));
 vi.mock('@typedcode/shared', async (importOriginal) => ({
@@ -89,11 +82,10 @@ function start(code: string): void {
 
 beforeEach(() => {
   document.body.innerHTML = '';
-  editor.opensV2 = true;
   registry.valid = true;
 });
 
-describe('an editor whose new tabs are typing-proof@2', () => {
+describe('opening an exam-package@2', () => {
   it(
     'unlocks a chosen exam-package@2 file and reports its format with the @2 packageHash',
     async () => {
@@ -122,30 +114,6 @@ describe('an editor whose new tabs are typing-proof@2', () => {
   });
 });
 
-describe('an editor whose new tabs are not typing-proof@2, as in production', () => {
-  beforeEach(() => {
-    editor.opensV2 = false;
-  });
-
-  it('refuses a chosen exam-package@2 file as a newer format', async () => {
-    void newGate().prompt();
-    chooseFile();
-
-    await vi.waitFor(() => expect(byId('exam-gate-error').dataset.reason).toBe('newer-format'), WAIT);
-    expect(isLoaded()).toBe(false);
-  });
-
-  it('refuses one handed over from the entry too, so the code alone cannot start the exam', () => {
-    void newGate().prompt({ filename: 'midterm.tcexam', file });
-
-    expect(byId('exam-gate-error').dataset.reason).toBe('newer-format');
-    const code = byId('exam-gate-code') as HTMLInputElement;
-    code.value = CODE;
-    code.dispatchEvent(new Event('input'));
-    expect((byId('exam-gate-start') as HTMLButtonElement).disabled).toBe(true);
-  });
-});
-
 describe('the input conditions of the exam, before the supervisor code (#1322)', () => {
   const list = () => byId('exam-gate-conditions');
   const items = () => [...list().querySelectorAll('li')].map((li) => [li.dataset.condition, li.dataset.value]);
@@ -163,6 +131,20 @@ describe('the input conditions of the exam, before the supervisor code (#1322)',
       expect(byId('exam-gate-code').getAttribute('aria-describedby')).toBe('exam-gate-conditions');
     }
   );
+
+  it('lists the typing aids that are turned off, and nothing for the ones left on (#1323)', () => {
+    const assist = { completion: false, brackets: true, indent: false };
+    void newGate().prompt({ filename: 'midterm.tcexam', file: { ...file, input: { externalText: null, assist } } });
+    expect(items()).toEqual([['assist-off', 'completion indent']]);
+    document.body.innerHTML = '';
+
+    const allOn = { completion: true, brackets: true, indent: true };
+    void newGate().prompt({
+      filename: 'midterm.tcexam',
+      file: { ...file, input: { externalText: null, assist: allOn } },
+    });
+    expect([list().hidden, items()]).toEqual([true, []]);
+  });
 
   it('shows nothing when the author specified nothing, or no file is loaded', () => {
     void newGate().prompt();

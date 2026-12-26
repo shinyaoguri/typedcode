@@ -27,7 +27,7 @@ import { ClangFetchError, WasmerSdkCorruptedError } from './errors.js';
 import { fetchClangBundle } from './fetchClangBundle.js';
 import { parseClangBundle } from './clangBundle.js';
 import { parseDriverOutput, relocateTempPaths } from './clangDriver.js';
-import { collectOutputFiles } from '../files/collectOutputFiles.js';
+import { type CollectInputs, collectOutputFiles } from '../files/collectOutputFiles.js';
 import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js';
 import { checkProgramSources, isCSourcePath } from '../files/programSources.js';
 import { parseClangErrors } from './clangDiagnostics.js';
@@ -235,8 +235,13 @@ function abortedResult(exitCode = 1): ExecutionResult {
  * 終わったプログラムの結果に、生成物 (#992) を足す。sandbox を閉じる前に呼ぶ。`exitCode` と `success` は変えず、
  * 回収の失敗は `outputIssues` に出る。回収の途中で停止された run は、読んだ分も渡さず aborted にする
  */
-async function withOutputFiles(run: ActiveRun, sandbox: Sandbox, result: ExecutionResult): Promise<ExecutionResult> {
-  const collected = await collectOutputFiles(sandbox.fs, () => run.aborted);
+async function withOutputFiles(
+  run: ActiveRun,
+  sandbox: Sandbox,
+  given: CollectInputs,
+  result: ExecutionResult
+): Promise<ExecutionResult> {
+  const collected = await collectOutputFiles(sandbox.fs, given, () => run.aborted);
   return collected ? { ...result, ...collected } : abortedResult(result.exitCode);
 }
 
@@ -359,8 +364,15 @@ export class CExecutor extends BaseExecutor {
     // 入力ファイル (#992) は sandbox を作る前に検査する。渡されていなければ、以下はすべて従来と同じ呼び出しになる
     const { inputFiles, program } = execution;
     const inputIssues = checkInputFiles(
-      (inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength }))
+      (inputFiles ?? []).map(({ path, bytes }) => ({ path, size: bytes.byteLength })),
+      // 前の実行が `output/` に書いたファイルも受け取る (#1306)。利用者と配布物には、画面と配布物の読み手が許さない
+      { allowOutputDir: true }
     );
+    /** 生成物の回収 (#1306) で、書き換えられていない入力と利用者のソースを除くのに使う */
+    const given: CollectInputs = {
+      inputFiles: (inputFiles ?? []).map(({ path, bytes }) => ({ path: normalizeInputPath(path), bytes })),
+      sourcePaths: program ? [program.entryPath, ...program.files.map(({ path }) => path)] : [],
+    };
     if (inputIssues.length > 0) {
       return {
         success: false,
@@ -458,17 +470,18 @@ export class CExecutor extends BaseExecutor {
       sandbox = await wasmer.sandboxes.create({
         packages: [clangPkg],
         files: {
-          ...Object.fromEntries(
-            (inputFiles ?? []).map(({ path, bytes }) => [`${WORKSPACE_DIR}/${normalizeInputPath(path)}`, bytes])
-          ),
+          ...Object.fromEntries(given.inputFiles.map(({ path, bytes }) => [`${WORKSPACE_DIR}/${path}`, bytes])),
           ...userFiles,
           [`${WORKSPACE_DIR}/${supportFile}`]: STDOUT_SUPPORT_SOURCE,
         },
       });
       if (run.aborted) return abortedResult();
       if (inputFiles) {
-        // `fopen("output/…", "w")` はフォルダを作らないので、先に作っておく
-        await sandbox.fs.mkdir(`${WORKSPACE_DIR}/${OUTPUT_DIR}`);
+        // `fopen("output/…", "w")` はフォルダを作らないので、先に作っておく。前の実行の `output/` のファイルを置いた
+        // ときは、もうある (#1306)
+        if (!given.inputFiles.some(({ path }) => path.startsWith(`${OUTPUT_DIR}/`))) {
+          await sandbox.fs.mkdir(`${WORKSPACE_DIR}/${OUTPUT_DIR}`);
+        }
         if (run.aborted) return abortedResult();
       }
 
@@ -551,7 +564,7 @@ export class CExecutor extends BaseExecutor {
         stdout: '', // Already streamed via callbacks
         stderr: '', // Already streamed via callbacks
       };
-      return inputFiles ? await withOutputFiles(run, sandbox, finished) : finished;
+      return inputFiles ? await withOutputFiles(run, sandbox, given, finished) : finished;
     } catch (error) {
       // 停止済みの run の遅れた失敗は、新しい run の runtime 状態 (破損の印) にも出力にも触れない
       if (run.aborted) return abortedResult();
@@ -578,7 +591,7 @@ export class CExecutor extends BaseExecutor {
         error: errorMsg,
       };
       // 実行時エラー (範囲外アクセスなど) で落ちたプログラムは wait が投げる。それまでに書き終えたファイルは残っている
-      return inputFiles && sandbox && programEnded ? await withOutputFiles(run, sandbox, failed) : failed;
+      return inputFiles && sandbox && programEnded ? await withOutputFiles(run, sandbox, given, failed) : failed;
     } finally {
       // Release the per-run sandbox (errors on close are not actionable)
       if (sandbox) {

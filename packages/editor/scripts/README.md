@@ -30,3 +30,5 @@ NIGHTLY=1 npm run test:build -w @typedcode/e2e -- --grep 'C(\+\+)? の hello'
 ```
 
 コンパイラの版を上げる場合は、さらに `NIGHTLY=1 npm run test -w @typedcode/e2e -- --grep @nightly code-execution-c` で C / C++ の回帰を確認する。ドライバの代行 (`clangDriver`) のユニットテストの fixture は `clang -###` の出力そのものなので、新しい版の出力で取り直す。
+
+版を上げたら、画面から開けるライセンスの一覧 (#1415) も合わせる。bundle の中身 (LLVM・libc++・wasi-libc の版と、`libc.a` に取り込まれているもの) を確かめ直し、`packages/code-runtime/licenses/` の文を上流から取り直して、[runtimeLicenses.ts](../../code-runtime/src/runtimeLicenses.ts) の版・出所・`CLANG_LICENSES_FOR` を書き換える (確かめ方は同じファイルの先頭のコメント)。`CLANG_VERSION` だけを変えると、ユニットテストとビルドが止まる。

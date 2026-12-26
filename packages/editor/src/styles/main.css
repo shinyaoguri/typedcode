@@ -5,6 +5,9 @@
  * Organized by: variables -> base -> layout -> components -> utilities
  */
 
+/* Icons: アプリの CSS が後ろから上書きするので先頭で読む */
+@import "@typedcode/app-ui/styles/icons/_font-awesome.css";
+
 /* Variables */
 @import "@typedcode/app-ui/styles/variables/_colors.css";
 

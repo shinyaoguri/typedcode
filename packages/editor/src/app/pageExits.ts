@@ -4,7 +4,7 @@
  * SEB には戻るボタンが無く、別のページへ移ると受験に戻れない。出すかどうかは `core/mode.ts` の `allowsPageExits` が決め
  * (SEB 用の入口 `/seb/…` と SEB モード)、`html[data-page-exits="hidden"]` に出す (`core/stateContract.ts`)。
  *
- * - 移るためだけの項目 (設定メニューの検証アプリ・GitHub、About の作者と GitHub) には `data-page-exit` を付けてあり、
+ * - 移るためだけの項目 (設定メニューの検証アプリ・GitHub、About の作者・GitHub・ライセンスの一覧) には `data-page-exit` を付けてあり、
  *   その属性の CSS (`styles/components/_seb.css`) が隠す。後から描くダイアログにも効くので、描く側は属性を付けるだけでよい
  * - 文の中のリンク (利用規約の Turnstile の説明、About のコミット、問題文の Markdown のリンク) は、同じ CSS で文字の見た目にし、
  *   押しても移らないようにする。キーボードで押したとき (Enter は click になる) と中ボタンで押したときは、ここで止める

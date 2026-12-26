@@ -31,6 +31,9 @@ export interface RawAssistOptionValues {
   autoSurround: unknown;
   formatOnType: unknown;
   formatOnPaste: unknown;
+  suggestOnInvoke: unknown;
+  autoClosingComments: unknown;
+  autoIndent: unknown;
 }
 
 /** boolean ならそのまま、それ以外は null。 */
@@ -45,6 +48,13 @@ function asEnumString(value: unknown): string | null {
   return null;
 }
 
+/** Monaco が `autoIndent` の解決済みの値に使う番号 (`EditorAutoIndentStrategy`) の並び。知らない番号は null */
+const AUTO_INDENT_STRATEGIES = ['none', 'keep', 'brackets', 'advanced', 'full'];
+
+function asAutoIndent(value: unknown): string | null {
+  return typeof value === 'number' ? (AUTO_INDENT_STRATEGIES[value] ?? null) : asEnumString(value);
+}
+
 /** `{ enabled: boolean }` 形のオプション (inlineSuggest / parameterHints)。 */
 function asEnabledFlag(value: unknown): boolean | null {
   if (typeof value === 'boolean') return value;
@@ -56,7 +66,7 @@ function asEnabledFlag(value: unknown): boolean | null {
 
 /**
  * quickSuggestions の正規化。
- * 解決済み値は `{ other, comments, strings }` (各 'on' | 'inline' | 'off' | boolean)。
+ * 解決済み値は `{ other, comments, strings }` (各 'on' | 'inline' | 'offWhenInlineCompletions' | 'off' | boolean)。
  * いずれか 1 つでも有効なら「候補表示あり」として true。
  */
 function asQuickSuggestions(value: unknown): boolean | null {
@@ -64,7 +74,7 @@ function asQuickSuggestions(value: unknown): boolean | null {
   if (typeof value === 'object' && value !== null) {
     const parts = Object.values(value as Record<string, unknown>);
     if (parts.length === 0) return null;
-    return parts.some((p) => p === true || p === 'on' || p === 'inline');
+    return parts.some((p) => p === true || p === 'on' || p === 'inline' || p === 'offWhenInlineCompletions');
   }
   return null;
 }
@@ -74,7 +84,7 @@ function asQuickSuggestions(value: unknown): boolean | null {
  */
 export function buildEditorAssistDeclaration(raw: Partial<RawAssistOptionValues>): EditorAssistDeclaration {
   return {
-    schema: 'editor-assist/1',
+    schema: 'editor-assist/2',
     quickSuggestions: asQuickSuggestions(raw.quickSuggestions),
     suggestOnTriggerCharacters: asBoolean(raw.suggestOnTriggerCharacters),
     wordBasedSuggestions: asEnumString(raw.wordBasedSuggestions),
@@ -88,5 +98,8 @@ export function buildEditorAssistDeclaration(raw: Partial<RawAssistOptionValues>
     autoSurround: asEnumString(raw.autoSurround),
     formatOnType: asBoolean(raw.formatOnType),
     formatOnPaste: asBoolean(raw.formatOnPaste),
+    suggestOnInvoke: asBoolean(raw.suggestOnInvoke),
+    autoClosingComments: asEnumString(raw.autoClosingComments),
+    autoIndent: asAutoIndent(raw.autoIndent),
   };
 }

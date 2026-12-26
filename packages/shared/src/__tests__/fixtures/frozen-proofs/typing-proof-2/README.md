@@ -41,7 +41,7 @@
 - **書き手が作った proof ではない。** 書き手 (`TypingProof` の v2 モード) は生成時にまだ無かった (#1143) ので、テスト用の
   記録器 (`../../typingProofV2Fixtures.ts`) がイベントを 1 件ずつつないだ。時刻は仮想の時計の値
 - 置換の出どころ (`replacementSource`) はすべて `typed`
-- **試験の答案は無い。** `exam-package@2` をまだ凍結していないため (凍結は #1138)。それまでの照合のテストは `typingProofV2Verifier.test.ts` が、パッケージをその場で作る
+- **試験の答案は無い。** 生成したときは `exam-package@2` を凍結していなかった。試験の凍結 proof は `../exam-package-2/` (#1402)
 
 ## 生成手順 (記録)
 
