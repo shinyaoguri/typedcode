@@ -58,10 +58,7 @@ export interface ScreenShareOptOutEvent {
 
 /** スクリーンショットトラッカーイベント（全種類） */
 export type ScreenshotTrackerEvent =
-  | ScreenshotCaptureEvent
-  | ScreenShareStartEvent
-  | ScreenShareStopEvent
-  | ScreenShareOptOutEvent;
+  ScreenshotCaptureEvent | ScreenShareStartEvent | ScreenShareStopEvent | ScreenShareOptOutEvent;
 
 /** 共有中の撮影の失敗 (typing-proof@2 だけ。#1143) */
 export interface ScreenshotFailedEvent {

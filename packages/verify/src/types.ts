@@ -395,8 +395,7 @@ export interface WorkerResponseMessage {
  * 読めたら Worker が container を `id` で持つ (`verify` の `submission` が指す)。`forget` でその container を手放す
  */
 export type WorkerSubmissionRequest =
-  | { type: 'read'; id: string; input: SubmissionInput; format: SubmissionFormat }
-  | { type: 'forget'; id: string };
+  { type: 'read'; id: string; input: SubmissionInput; format: SubmissionFormat } | { type: 'forget'; id: string };
 
 /** Worker メッセージ: Worker→メインスレッド (提出物の読み込みの結果。#1264) */
 export type WorkerSubmissionResponse =
@@ -620,15 +619,7 @@ export type TrustIssueSeverity = 'error' | 'warning' | 'note';
 
 /** 信頼度に影響する問題のコンポーネント */
 export type TrustIssueComponent =
-  | 'metadata'
-  | 'version'
-  | 'chain'
-  | 'posw'
-  | 'screenshots'
-  | 'source'
-  | 'anchoring'
-  | 'exam'
-  | 'typing';
+  'metadata' | 'version' | 'chain' | 'posw' | 'screenshots' | 'source' | 'anchoring' | 'exam' | 'typing';
 
 /** 信頼度に影響する問題 */
 export interface TrustIssue {

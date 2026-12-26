@@ -14,8 +14,7 @@ import { normalizeProofMode } from './proofMode.js';
 export type ClassPackageErrorKey = 'errors.classInvalidPackage' | 'errors.classPackageNewerFormat';
 
 export type ClassPackageInput =
-  | { ok: true; classPackage: AnyClassPackage }
-  | { ok: false; errorKey: ClassPackageErrorKey };
+  { ok: true; classPackage: AnyClassPackage } | { ok: false; errorKey: ClassPackageErrorKey };
 
 /** `.tcclass` のファイルの中身を読む。「壊れている」と「この検証器より新しい形式」を分ける (問題パッケージと同じ。#223) */
 export function readClassPackageText(text: string): ClassPackageInput {
@@ -40,8 +39,7 @@ export function readClassPackageText(text: string): ClassPackageInput {
  * - `unavailable`: フォルダに読めていないファイルがあり、提出物の一覧がまだ決まらないので照合できない (#1281)
  */
 export type ClassMaterialsView =
-  | { state: 'not-compared' | 'unavailable' }
-  | { state: 'compared'; check: ClassAttachmentCheck };
+  { state: 'not-compared' | 'unavailable' } | { state: 'compared'; check: ClassAttachmentCheck };
 
 /**
  * タブに出すカードの中身。授業・課題の証明 (自己申告の mode) か、一覧 (`attachments.json`) のある提出物の証明にだけ出す

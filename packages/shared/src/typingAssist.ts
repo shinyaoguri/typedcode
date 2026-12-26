@@ -104,11 +104,7 @@ export function summarizeTypingAssist(events: readonly unknown[]): RecordedTypin
 
 /** 照合の結果のコード (ADR-1017 の決定 5 の補助の表) */
 export type TypingAssistCode =
-  | 'assist-as-specified'
-  | 'assist-differs'
-  | 'assist-declaration-missing'
-  | 'assist-allowed'
-  | 'assist-not-specified';
+  'assist-as-specified' | 'assist-differs' | 'assist-declaration-missing' | 'assist-allowed' | 'assist-not-specified';
 
 export interface TypingAssistCheck {
   code: TypingAssistCode;

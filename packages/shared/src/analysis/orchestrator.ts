@@ -89,9 +89,7 @@ function describeError(error: unknown): string {
 }
 
 type AnalyzerOutcome =
-  | { kind: 'resolved'; value: unknown }
-  | { kind: 'rejected'; error: unknown }
-  | { kind: 'timeout' };
+  { kind: 'resolved'; value: unknown } | { kind: 'rejected'; error: unknown } | { kind: 'timeout' };
 
 /**
  * 分析器を期限付きで 1 回走らせる。決着 (解決・失敗・期限切れ) のどれかで必ず resolve する。

@@ -75,16 +75,11 @@ export interface ReplayEdit {
 
 /** イベントを文書に適用できない理由 */
 export type ReplayFaultCode =
-  | 'template-data-invalid'
-  | 'snapshot-data-invalid'
-  | 'edit-data-invalid'
-  | 'edit-out-of-bounds';
+  'template-data-invalid' | 'snapshot-data-invalid' | 'edit-data-invalid' | 'edit-out-of-bounds';
 
 /** 1 イベントの文書への作用。`none` は文書に触れないイベント、`invalid` は触れるはずなのに適用できないイベント */
 export type ReplayStep =
-  | { kind: 'edit'; edit: ReplayEdit }
-  | { kind: 'none' }
-  | { kind: 'invalid'; code: ReplayFaultCode };
+  { kind: 'edit'; edit: ReplayEdit } | { kind: 'none' } | { kind: 'invalid'; code: ReplayFaultCode };
 
 /**
  * 1 イベントが、いまの文書 `content` にどう作用するか。**適用の規則はここだけに書く**。どの仕様でも同じ規則で、

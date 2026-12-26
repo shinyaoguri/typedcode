@@ -63,8 +63,7 @@ export interface EvaluatedInputConditions {
 }
 
 export type InputConditionsEvidence =
-  | EvaluatedInputConditions
-  | { status: 'not-applicable'; code: InputConditionsNotApplicableCode };
+  EvaluatedInputConditions | { status: 'not-applicable'; code: InputConditionsNotApplicableCode };
 
 export interface InputConditionsEvidenceInput {
   /** `verifyProofBySpec` の結果 */

@@ -254,13 +254,7 @@ export type KeyRole = 'checkpoint' | 'session-token' | 'exam-authority' | 'seb-a
 
 /** 鍵の登録と有効期間の状態 (環境を信頼するかは含まない) */
 export type KeyTrustStatus =
-  | 'trusted'
-  | 'trusted-revoked-after-anchor'
-  | 'unknown'
-  | 'revoked'
-  | 'expired'
-  | 'not-yet-valid'
-  | 'malformed-entry';
+  'trusted' | 'trusted-revoked-after-anchor' | 'unknown' | 'revoked' | 'expired' | 'not-yet-valid' | 'malformed-entry';
 
 export interface TrustedKey {
   role: KeyRole;

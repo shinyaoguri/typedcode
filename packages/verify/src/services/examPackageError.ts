@@ -8,9 +8,7 @@
 import type { ExamManifestParseResult } from '@typedcode/shared';
 
 export type ExamPackageErrorKey =
-  | 'errors.examInvalidPackage'
-  | 'errors.examPackageNewerFormat'
-  | 'errors.examPackageUnsupportedFormat';
+  'errors.examInvalidPackage' | 'errors.examPackageNewerFormat' | 'errors.examPackageUnsupportedFormat';
 
 export function examPackageErrorKey(rejection: Extract<ExamManifestParseResult, { ok: false }>): ExamPackageErrorKey {
   if (rejection.code !== 'unsupportedFormatVersion') return 'errors.examInvalidPackage';

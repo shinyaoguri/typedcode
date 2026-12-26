@@ -29,8 +29,7 @@ import {
  */
 
 type Policy =
-  | (typeof CLASS_POLICIES)[keyof typeof CLASS_POLICIES]
-  | { [K in keyof typeof CLASS_POLICIES.classroom]: boolean };
+  (typeof CLASS_POLICIES)[keyof typeof CLASS_POLICIES] | { [K in keyof typeof CLASS_POLICIES.classroom]: boolean };
 
 interface PackageOptions {
   classId: string;

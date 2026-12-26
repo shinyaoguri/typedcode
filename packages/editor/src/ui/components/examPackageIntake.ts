@@ -26,11 +26,7 @@ export type LoadedExamPackage = { format: 'legacy'; manifest: ExamPackageManifes
  * variant を作業スペースの URL にできない (`.` など。#889)
  */
 export type ExamPackageRejection =
-  | 'invalid-file'
-  | 'newer-format'
-  | 'unsupported-format'
-  | 'legacy-format'
-  | 'unusable-id';
+  'invalid-file' | 'newer-format' | 'unsupported-format' | 'legacy-format' | 'unusable-id';
 
 /** JSON が新仕様の形式の宣言 (`kind: 'exam-package'`) を持つか。従来の `.tcexam` は持たない */
 function declaresExamPackage(json: unknown): json is { kind: 'exam-package' } {

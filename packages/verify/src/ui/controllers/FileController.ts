@@ -240,8 +240,7 @@ const NO_PROOF_REPORT: SubmissionReport = { pairs: [], orphanSources: [], source
 
 /** ZIP の読み込みの結果のうち、一覧に出すもの。出すものが無ければ、その理由 */
 type ZipListing =
-  | { ok: true; reading: SubmissionReading; files: SubmissionReadingFile[] }
-  | { ok: false; error: string };
+  { ok: true; reading: SubmissionReading; files: SubmissionReadingFile[] } | { ok: false; error: string };
 
 /** 証明が 1 件も無い ZIP も、表示するファイル (同梱ソースなど) があれば平文タブとして開ける */
 function listZip(reading: SubmissionReading): ZipListing {

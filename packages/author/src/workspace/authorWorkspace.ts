@@ -139,8 +139,7 @@ export type WorkspaceOpError =
     };
 
 export type WorkspaceOpResult =
-  | { readonly ok: true; readonly path: string }
-  | { readonly ok: false; readonly error: WorkspaceOpError };
+  { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: WorkspaceOpError };
 
 /** 試験定義から書き出し用の問題列を作った結果。 */
 export type ExamExportResult =

@@ -40,16 +40,10 @@ export interface AcceptancePolicy {
 
 /** proof の検証 (`verifyProofFile` / `verifyProofBySpec`) が自分で評価する要件の違反。`evaluateAcceptancePolicy` が返すのはこれだけ */
 export type ProofPolicyViolationCode =
-  | 'root-anchor-missing'
-  | 'anchor-density-sparse'
-  | 'signed-checkpoints-missing'
-  | 'terminal-anchor-missing';
+  'root-anchor-missing' | 'anchor-density-sparse' | 'signed-checkpoints-missing' | 'terminal-anchor-missing';
 
 export type AcceptancePolicyViolationCode =
-  | ProofPolicyViolationCode
-  | MonitoringViolationCode
-  | SebViolationCode
-  | InputConditionsViolationCode;
+  ProofPolicyViolationCode | MonitoringViolationCode | SebViolationCode | InputConditionsViolationCode;
 
 /**
  * 監視証拠の要件 (#722 / ADR-0061) の違反。評価は `monitoringEvidence.ts` の `evaluateMonitoringPolicy` が持つ
