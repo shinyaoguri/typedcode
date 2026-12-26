@@ -122,7 +122,11 @@ function tabIdOf(stem: string): string {
   return tab.id;
 }
 
-const select = (stem: string) => app.handleFileSelect(tabIdOf(stem));
+/** 答案を開き、画像の点が並ぶ統合グラフを出す (初めに出るのは帯の図) */
+const select = (stem: string) => {
+  app.handleFileSelect(tabIdOf(stem));
+  document.getElementById('tab-integrated')!.click();
+};
 const remove = (stem: string) => app.handleFileRemove(tabIdOf(stem));
 
 function chartOptions(): IntegratedChartOptions {
@@ -269,7 +273,8 @@ describe('releasing the images of a submission (#1284)', () => {
     for (const [path, content] of Object.entries(await screenshotEntries(['F0 edited']))) folder.write(path, content);
     await syncFolder();
 
-    expect(liveUrls.size).toBe(0);
+    // 「画面の記録」の一覧は、差し替わった画像をすぐ出す (#1442)
+    expect(await textsOf(liveUrls)).toEqual(['F0 edited']);
     expect(lightboxShown(), 'the lightbox does not keep the replaced image').toBe(false);
     hoverPoint(0);
     expect(await overlayImage()).toBe('F0 edited');

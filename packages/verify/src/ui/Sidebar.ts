@@ -251,6 +251,11 @@ export class Sidebar {
     return id ?? '';
   }
 
+  /** ファイルが入っている提出物 (ZIP・フォルダ) の名前。単体で読んだファイルは null (結果のパンくずに出す。#1442) */
+  getSubmissionName(fileId: string): string | null {
+    return this.folders.get(this.scopeOf(this.files.get(fileId)?.folderId))?.name ?? null;
+  }
+
   private indexFile(file: SidebarFile): void {
     if (!file.relativePath) return;
     const key = pathKey(this.scopeOf(file.folderId), file.relativePath);

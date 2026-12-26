@@ -3,27 +3,22 @@
 .process-stats {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 6px 12px;
+  margin-bottom: 8px;
 }
 
 .process-stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--bg-tertiary, rgba(255, 255, 255, 0.03));
 }
 
 .process-stat-label {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-secondary, #9da5b4);
 }
 
 .process-stat-value {
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .process-moments-title {
@@ -168,10 +163,4 @@
   font-family: var(--font-mono, monospace);
   white-space: pre-wrap;
   unicode-bidi: isolate;
-}
-
-/* 1 行に収まらない値 (理由の内訳など) は、値の側で折り返す */
-#card-recorded-operations .result-row-value {
-  text-align: right;
-  overflow-wrap: anywhere;
 }

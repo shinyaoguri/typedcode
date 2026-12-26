@@ -26,6 +26,8 @@
 @import "./components/_beta-notice.css";
 @import "./components/_welcome.css";
 @import "./components/_result-panel.css";
+@import "./components/_result-view.css";
+@import "./components/_timeline.css";
 @import "./components/_charts.css";
 @import "./components/_chart-selector.css";
 @import "./components/_seekbar.css";
@@ -36,6 +38,9 @@
 @import "./components/_analysis-card.css";
 @import "./components/_assurance.css";
 @import "./components/_process-summary.css";
+@import "./components/_process-lanes.css";
+@import "./components/_screen-records.css";
+@import "./components/_result-side.css";
 
 /* Utilities */
 @import "./utilities/_misc.css";

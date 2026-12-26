@@ -11,6 +11,7 @@
 import { escapeHtml, type ClassAttachmentCheck, type ClassAttachmentOutputsCheck } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ClassMaterialsView } from '../services/classMaterials.js';
+import { setCardExpanded } from './resultCards.js';
 import { assistRows, needsAttention, resultRow as row } from './inputConditionsRows.js';
 
 type BadgeStatus = 'success' | 'warning' | 'pending';
@@ -70,8 +71,8 @@ export class ClassMaterialsCard {
     const loadRow = card.querySelector<HTMLElement>('#class-materials-load-row');
     if (loadRow) loadRow.style.display = view.state === 'unavailable' ? 'none' : '';
     this.renderStatus(card, view);
-    // 原本を渡す導線と照合の結果を、畳んだ中に隠さない (#281。畳み直した状態は上書きしない = add だけ)
-    if (view.state !== 'unavailable') card.classList.add('expanded');
+    // 原本を渡す導線と照合の結果を、畳んだ中に隠さない (#281)
+    if (view.state !== 'unavailable') setCardExpanded(card, true);
   }
 
   private renderStatus(card: HTMLElement, view: ClassMaterialsView): void {

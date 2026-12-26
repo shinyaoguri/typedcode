@@ -114,6 +114,7 @@ test('署名を受け取ったことが記録に残り、再読み込みをは�
 
   // 区間の番号を押すと、そのイベントを適用した直後までシークバーが動く
   const { from } = shown.intervals.find(({ after }) => after === '0')!;
+  await web.openPanelView('evidence');
   await page.locator('#card-anchoring .result-card-header').click();
   await page.locator('#checkpoint-receipts .issue-interval[data-after="0"] button').first().click();
   expect((await web.seekbarRange()).value).toBe(from + 1);

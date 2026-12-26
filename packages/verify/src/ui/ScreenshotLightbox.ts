@@ -52,6 +52,8 @@ export class ScreenshotLightbox {
   private verifiedEl: HTMLElement;
 
   private screenshots: VerifyScreenshot[] = [];
+  /** 表示中の答案を検査したか。していなければ、どの画像も検証済みと出さない */
+  private evaluated = true;
   private currentIndex: number = 0;
   private options: LightboxOptions;
   /** 開いている間だけ持つ */
@@ -187,8 +189,9 @@ export class ScreenshotLightbox {
   /**
    * スクリーンショット一覧を設定
    */
-  setScreenshots(screenshots: VerifyScreenshot[]): void {
+  setScreenshots(screenshots: VerifyScreenshot[], evaluated = true): void {
     this.screenshots = screenshots;
+    this.evaluated = evaluated;
   }
 
   /**
@@ -210,8 +213,11 @@ export class ScreenshotLightbox {
 
     this.showCurrentScreenshot();
 
-    // 開いたまま別の画像を開いたときは、最初に開いた要素を戻り先に保つ
+    // 開いたまま別の画像を開いたときは、最初に開いた要素を戻り先に保つ。グラフも画像の一覧も、タブが `aria-controls` で
+    // 指すパネルの中にある。閉じるメニューではないので、戻り先をタブに読み替えさせない (#1442)
+    const opener = document.activeElement;
     this.a11y ??= attachDialogA11y(this.dialogEl, {
+      returnFocusTo: opener instanceof HTMLElement && opener !== document.body ? opener : null,
       labelledBy: this.titleEl,
       initialFocus: this.closeButton,
       onRequestClose: () => this.close(),
@@ -313,7 +319,7 @@ export class ScreenshotLightbox {
     this.resolutionEl.textContent = formatScreenshotResolution(screenshot.displayInfo);
 
     // 検証状態
-    if (screenshot.verified) {
+    if (this.evaluated && screenshot.verified) {
       this.verifiedEl.textContent = t('lightbox.verified');
       this.verifiedEl.className = 'lightbox-info-value verified';
     } else {

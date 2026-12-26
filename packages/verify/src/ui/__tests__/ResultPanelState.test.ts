@@ -332,6 +332,20 @@ describe('ResultPanel for a proof that was not evaluated (#995)', () => {
     });
   });
 
+  it('does not say in the time chip that the record has no signature', () => {
+    panel.render(notEvaluated());
+    expect(chip('temporal')!.querySelector('.assurance-chip-value')!.textContent).toBe(t('assurance.notEvaluated'));
+  });
+
+  it('notes at the timeline and the writing figures that the record was not checked, until an evaluated file is shown', () => {
+    const notes = () =>
+      ['timeline', 'result-side-writing'].map((id) => document.querySelector(`#${id} .unchecked-note`));
+    panel.render(notEvaluated());
+    expect(notes().map((note) => (note as HTMLElement).hidden)).toEqual([false, false]);
+    panel.render(resultData());
+    expect(notes().map((note) => (note as HTMLElement).hidden)).toEqual([true, true]);
+  });
+
   it('leaves no not-evaluated card behind when the next file was evaluated', () => {
     panel.render(notEvaluated());
     panel.render(resultData());
@@ -878,9 +892,9 @@ describe('ResultPanel chart tab state contract (#395)', () => {
   const activePanels = () =>
     [...document.querySelectorAll<HTMLElement>('.chart-panel[data-active="true"]')].map((el) => el.id);
 
-  it('marks only the integrated tab and panel active before any tab is clicked', () => {
-    expect(activeTabs()).toEqual(['tab-integrated']);
-    expect(activePanels()).toEqual(['panel-integrated']);
+  it('marks only the lanes tab and panel active before any tab is clicked', () => {
+    expect(activeTabs()).toEqual(['tab-lanes']);
+    expect(activePanels()).toEqual(['panel-lanes']);
   });
 
   it('moves data-active to the clicked tab and its panel, leaving no attribute on the others', () => {
@@ -908,10 +922,12 @@ describe('ResultPanel chart drawing state contract (#1073 / #1077)', () => {
     expect(shown).toEqual([{ tab: 'timeline', activePanels: ['panel-timeline'] }]);
   });
 
-  it('reports the chart tab whose panel is shown', () => {
-    expect(panel.getActiveChartTab()).toBe('integrated');
+  it('reports the chart tab whose panel is shown, and none while the charts are out of sight', () => {
+    expect(panel.getActiveChartTab()).toBe('lanes');
     document.getElementById('tab-mouse')!.click();
     expect(panel.getActiveChartTab()).toBe('mouse');
+    document.getElementById('panel-tab-evidence')!.click();
+    expect(panel.getActiveChartTab()).toBeNull();
   });
 
   it('exposes the drawn event count on the panel and removes the attribute when it is not drawn', () => {

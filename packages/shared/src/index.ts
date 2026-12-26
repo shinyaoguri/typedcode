@@ -113,6 +113,8 @@ export {
   isInternalPasteAuditEvent,
 } from './typingProof/replay.js';
 export type { ReplayStep, ReplayEdit, ReplayFaultCode } from './typingProof/replay.js';
+// 検証 Web の帯の図が、書いた字をプロセス要約と同じ数え方で数える (#1442)
+export { insertedCharCount } from './typingProof/structuralEdit.js';
 
 export type {
   ProofFile,

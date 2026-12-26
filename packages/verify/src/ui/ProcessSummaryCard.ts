@@ -2,18 +2,13 @@
  * ProcessSummaryCard - プロセス要約 (Phase 8 W3) の表示カード
  *
  * 採点者が提出物 1 件の制作過程を 30 秒で掴むための要約。中立な記述であって
- * 疑いの表示ではない (疑いは AnalysisReportCard の責務)。各見どころは
- * `verify:seek-to-event` でシークバーの当該イベントへジャンプできる。
+ * 疑いの表示ではない (疑いは AnalysisReportCard の責務)。見どころは左のサイドバーの
+ * タイムライン (`TimelineSection.ts`) に並べ、ここには二重に出さない (#1442)。
  *
- * 見どころの後に、入力の記録と対応の取れない挿入がある区間を「再生して見る場所の候補」として並べる (#1019。`coverageIntervals.ts`)。
+ * 要約の後に、入力の記録と対応の取れない挿入がある区間を「再生して見る場所の候補」として並べる (#1019。`coverageIntervals.ts`)。
  */
 
-import {
-  escapeHtml,
-  type CoverageIntervalSummary,
-  type ProcessSummary,
-  type ProcessKeyMoment,
-} from '@typedcode/shared';
+import { escapeHtml, type CoverageIntervalSummary, type ProcessSummary } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import { renderCoverageIntervals } from './coverageIntervals.js';
 import { formatDuration } from './formatDuration.js';
@@ -39,8 +34,8 @@ export class ProcessSummaryCard {
 
     const badge = this.cardElement.querySelector('#process-summary-badge');
     if (badge) {
-      badge.className = 'result-card-badge success';
-      badge.textContent = `${t('process.moments')} ${summary.moments.length}`;
+      badge.className = 'result-card-badge pending';
+      badge.textContent = formatDuration(summary.durationMs);
     }
 
     const content = this.cardElement.querySelector('#process-summary-content');
@@ -81,14 +76,7 @@ export class ProcessSummaryCard {
          </ul>`
       : '';
 
-    const moments = summary.moments.length
-      ? `<div class="process-moments-title">${t('process.moments')}</div>
-         <ul class="process-moment-list">
-           ${summary.moments.map((m) => this.renderMoment(m)).join('')}
-         </ul>`
-      : '';
-
-    return stats + notes + moments;
+    return stats + notes;
   }
 
   private stat(label: string, value: string): string {
@@ -98,47 +86,6 @@ export class ProcessSummaryCard {
         <span class="process-stat-value">${escapeHtml(value)}</span>
       </div>
     `;
-  }
-
-  private renderMoment(moment: ProcessKeyMoment): string {
-    return `
-      <li class="process-moment">
-        <span class="process-moment-kind">${this.kindLabel(moment)}</span>
-        <span class="process-moment-value">${this.valueLabel(moment)}</span>
-        <button type="button" class="process-moment-jump" data-event-index="${moment.fromEventIndex}">
-          #${moment.fromEventIndex}${moment.toEventIndex !== undefined ? `–${moment.toEventIndex}` : ''}
-        </button>
-      </li>
-    `;
-  }
-
-  private valueLabel(moment: ProcessKeyMoment): string {
-    if (moment.value === undefined) return '';
-    if (moment.kind === 'longest-pause') return formatDuration(moment.value);
-    return `${moment.value.toLocaleString()} ${t('process.chars')}`;
-  }
-
-  private kindLabel(moment: ProcessKeyMoment): string {
-    switch (moment.kind) {
-      case 'first-run':
-        return t('process.kindFirstRun');
-      case 'first-failed-run':
-        return t('process.kindFirstFailedRun');
-      case 'first-success-after-failure':
-        return t('process.kindFirstSuccessAfterFailure');
-      case 'longest-pause':
-        return t('process.kindLongestPause');
-      case 'largest-deletion':
-        return t('process.kindLargestDeletion');
-      case 'largest-insertion':
-        return t('process.kindLargestInsertion');
-      case 'focus-return-burst':
-        return t('process.kindFocusBurst');
-      case 'external-input':
-        return moment.unverifiedInternalPaste
-          ? t('process.kindUnverifiedInternalPaste')
-          : t('process.kindExternalInput');
-    }
   }
 
   private setupEventListeners(container: Element): void {

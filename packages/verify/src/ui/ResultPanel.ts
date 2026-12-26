@@ -25,7 +25,7 @@ import type {
   SebMatchCode,
   SpecId,
 } from '@typedcode/shared';
-import type { SignedCheckpointReport } from '../types';
+import type { SignedCheckpointReport, VerifyScreenshot } from '../types';
 import {
   escapeHtml,
   inputOriginOf,
@@ -51,8 +51,12 @@ import { ClassMaterialsCard } from './ClassMaterialsCard.js';
 import { renderInputConditions } from './inputConditionsRows.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
 import { RecordedOperationsCard } from './RecordedOperationsCard.js';
+import { setCardExpanded, wireResultCards } from './resultCards.js';
+import { ScreenRecords } from './ScreenRecords.js';
+import { TimelineSection } from './TimelineSection.js';
 import { VerificationProgressView } from './VerificationProgressView.js';
-import type { ChartPanelName, ChartPanelView } from '../charts/DeferredChartPanels.js';
+import { WorkbenchLayout } from './WorkbenchLayout.js';
+import { CHART_PANEL_NAMES, type ChartPanelName, type ChartPanelView } from '../charts/DeferredChartPanels.js';
 import { t } from '../i18n/index.js';
 
 /** 結果カードのアイコン・バッジの状態 (CSS クラス名と一致)。 */
@@ -79,6 +83,8 @@ const ISSUE_ICON: Record<TrustIssueSeverity, string> = {
 
 export interface ResultData {
   filename: string;
+  /** 提出物 (ZIP・フォルダ) の名前。単体で読んだ proof には無い */
+  submissionName?: string;
   content: string;
   language: string;
   /**
@@ -192,6 +198,8 @@ export class ResultPanel implements ChartPanelView {
   private statusTitle: HTMLElement;
   private statusTime: HTMLElement;
   private statusFilename: HTMLElement;
+  private readonly submissionCrumb = document.getElementById('result-crumb-submission')!;
+  private readonly operationsNote = document.getElementById('operations-none')!;
   private statusCard: HTMLElement;
   private assuranceStrip: HTMLElement;
 
@@ -289,21 +297,26 @@ export class ResultPanel implements ChartPanelView {
   private checkpointReceiptsSection: CheckpointReceiptsSection;
   private classMaterialsCard: ClassMaterialsCard;
 
-  // Chart tabs
-  private tabIntegrated: HTMLElement;
-  private tabTimeline: HTMLElement;
-  private tabMouse: HTMLElement;
-  private panelIntegrated: HTMLElement;
-  private panelTimeline: HTMLElement;
-  private panelMouse: HTMLElement;
+  /** 下のパネルと右のサイドバーの開閉 (#1442) */
+  private readonly layout = new WorkbenchLayout();
+  /** 左のサイドバーの節目の一覧 (#1442) */
+  private readonly timeline = new TimelineSection();
+  /** 「画面の記録」の画像の一覧 (#1442) */
+  private readonly screenRecords = new ScreenRecords();
+  /** 「画面の記録」で画像を選んだとき (AppController が配線) */
+  onScreenshotSelected?: (screenshot: VerifyScreenshot) => void;
+
+  /** 選択中のグラフ。見えているかどうかは `getActiveChartTab` が答える */
+  private selectedChart: ChartPanelName = 'lanes';
   /**
-   * チャートタブを表示した (クラスを切り替えて寸法が決まった) 後に呼ぶ (AppController が配線)。
+   * 選択中のグラフが見えるようになった (クラスを切り替えて寸法が決まった) 後に呼ぶ (AppController が配線)。
    * 非表示のパネルのグラフは、ここで初めて表示中の答案で描く (#1073 / #1077)
    */
   onChartTabShown?: (tab: ChartPanelName) => void;
 
   /** チャートの区画 (グラフ・共通統計・シークバー)。読めるイベントの無い答案では区画ごと隠す (#1098) */
   private chartSection: HTMLElement;
+  private readonly unreadableNote = document.getElementById('process-unreadable')!;
 
   // Chart stats
   private chartStats: HTMLElement;
@@ -453,14 +466,6 @@ export class ResultPanel implements ChartPanelView {
     this.classMaterialsCard = new ClassMaterialsCard();
     this.classMaterialsCard.onLoadRequested = () => this.onClassPackageRequested?.();
 
-    // Chart tabs
-    this.tabIntegrated = document.getElementById('tab-integrated')!;
-    this.tabTimeline = document.getElementById('tab-timeline')!;
-    this.tabMouse = document.getElementById('tab-mouse')!;
-    this.panelIntegrated = document.getElementById('panel-integrated')!;
-    this.panelTimeline = document.getElementById('panel-timeline')!;
-    this.panelMouse = document.getElementById('panel-mouse')!;
-
     this.chartSection = document.getElementById('chart-section')!;
 
     // Chart stats
@@ -480,27 +485,17 @@ export class ResultPanel implements ChartPanelView {
   }
 
   private setupEventListeners(): void {
-    // Card expansion toggle
-    const cards = document.querySelectorAll('.result-card-header');
-    cards.forEach((header) => {
-      header.addEventListener('click', () => {
-        const card = header.closest('.result-card');
-        card?.classList.toggle('expanded');
-      });
-    });
+    wireResultCards();
 
-    // Chart tabs
-    this.tabIntegrated.addEventListener('click', () => {
-      this.setActiveChartTab('integrated');
-    });
-
-    this.tabTimeline.addEventListener('click', () => {
-      this.setActiveChartTab('timeline');
-    });
-
-    this.tabMouse.addEventListener('click', () => {
-      this.setActiveChartTab('mouse');
-    });
+    for (const chart of CHART_PANEL_NAMES) {
+      document.getElementById(`tab-${chart}`)!.addEventListener('click', () => this.setActiveChartTab(chart));
+    }
+    // 閉じていたパネル・別のタブの後ろにあったグラフが見えるようになったら、描く側へ知らせる
+    this.layout.onViewShown = (view) => {
+      if (view === 'process') this.onChartTabShown?.(this.selectedChart);
+    };
+    document.getElementById('show-evidence-btn')!.addEventListener('click', () => this.layout.openView('evidence'));
+    this.screenRecords.onSelect = (screenshot) => this.onScreenshotSelected?.(screenshot);
   }
 
   private setActiveChartTab(tab: ChartPanelName): void {
@@ -510,21 +505,23 @@ export class ResultPanel implements ChartPanelView {
       if (active) el.dataset.active = 'true';
       else delete el.dataset.active;
     };
-    set(this.tabIntegrated, tab === 'integrated');
-    set(this.tabTimeline, tab === 'timeline');
-    set(this.tabMouse, tab === 'mouse');
-    set(this.panelIntegrated, tab === 'integrated');
-    set(this.panelTimeline, tab === 'timeline');
-    set(this.panelMouse, tab === 'mouse');
+    this.selectedChart = tab;
+    for (const chart of CHART_PANEL_NAMES) {
+      set(document.getElementById(`tab-${chart}`)!, chart === tab);
+      set(document.getElementById(`panel-${chart}`)!, chart === tab);
+    }
+    // 帯の図には、打鍵の統計とイベントの絞り込みが効かない (CSS が隠す)
+    this.chartSection.dataset.chart = tab;
     // パネルが表示されてから知らせる (描く側が読む canvas の寸法は、表示後のレイアウトで決まる)
     this.onChartTabShown?.(tab);
   }
 
-  /** 選択中のチャートタブ (表示中のパネル。`.chart-panel.active`) */
-  getActiveChartTab(): ChartPanelName {
-    if (this.panelTimeline.classList.contains('active')) return 'timeline';
-    if (this.panelMouse.classList.contains('active')) return 'mouse';
-    return 'integrated';
+  /**
+   * 見えているグラフ。下のパネルを閉じている間と、パネルの別のタブを見ている間は null (寸法が 0×0 なので、描かずに
+   * `onChartTabShown` を待つ)
+   */
+  getActiveChartTab(): ChartPanelName | null {
+    return this.layout.visibleView() === 'process' ? this.selectedChart : null;
   }
 
   /**
@@ -532,7 +529,7 @@ export class ResultPanel implements ChartPanelView {
    * 値は描いた答案のイベント数。null = 表示中の答案ではまだ描いていない (属性を外す)
    */
   setChartPanelDrawn(panel: ChartPanelName, eventCount: number | null): void {
-    const el = { integrated: this.panelIntegrated, timeline: this.panelTimeline, mouse: this.panelMouse }[panel];
+    const el = document.getElementById(`panel-${panel}`)!;
     if (eventCount === null) delete el.dataset.drawnEvents;
     else el.dataset.drawnEvents = String(eventCount);
   }
@@ -543,6 +540,7 @@ export class ResultPanel implements ChartPanelView {
    */
   showChartSection(): void {
     this.chartSection.style.display = '';
+    this.unreadableNote.hidden = true;
     delete this.chartSection.dataset.state;
   }
 
@@ -553,6 +551,7 @@ export class ResultPanel implements ChartPanelView {
    */
   hideChartSection(): void {
     this.chartSection.style.display = 'none';
+    this.unreadableNote.hidden = false;
     this.chartSection.dataset.state = 'no-readable-events';
     delete this.chartStats.dataset.keydownCount;
     delete this.chartStats.dataset.mouseEventCount;
@@ -562,8 +561,10 @@ export class ResultPanel implements ChartPanelView {
     this.container.style.display = 'flex';
   }
 
+  /** 開いているタブが無くなったとき。最後に見ていた答案の節目と画像を残さない */
   hide(): void {
     this.container.style.display = 'none';
+    this.clearAnswerViews();
   }
 
   showLoading(): void {
@@ -577,6 +578,7 @@ export class ResultPanel implements ChartPanelView {
     this.loading.style.display = 'none';
     this.content.style.display = 'flex';
     this.plaintextContent.style.display = 'none';
+    this.layout.setResultShown(true);
   }
 
   showPlaintext(): void {
@@ -745,6 +747,8 @@ export class ResultPanel implements ChartPanelView {
     this.renderTrustBadge(trustResult);
     this.renderHeadline(data.headline, data.assurance);
     this.statusFilename.textContent = filename;
+    this.submissionCrumb.textContent = data.submissionName ?? '';
+    this.submissionCrumb.hidden = !data.submissionName;
     // 状態契約: 判定を描画している間だけ、その判定がどのファイルのものかを出す。
     this.statusCard.dataset.filename = filename;
 
@@ -832,6 +836,13 @@ export class ResultPanel implements ChartPanelView {
       this.recordedOperationsCard.hide();
     }
 
+    this.operationsNote.hidden = data.recordedOperations !== undefined;
+    // 検査していない答案の節目と数を、確かめた値に見せない (#1442)
+    for (const note of document.querySelectorAll<HTMLElement>('.unchecked-note')) note.hidden = data.evaluated;
+
+    // 節目 (プロセス要約と同じ値)。読めるイベントの無い答案では区画ごと隠す
+    this.timeline.render(data.processSummary?.moments ?? null);
+
     // Stats
     this.statEvents.textContent = eventCount.toLocaleString();
     this.statTime.textContent = typingTime;
@@ -869,8 +880,8 @@ export class ResultPanel implements ChartPanelView {
     this.cardSpec.style.display = 'block';
     this.cardSpec.dataset.spec = spec.id;
     this.specId.textContent = spec.id;
-    // 履歴が見える状態で出す (畳んだ中に隠さない)。畳み直した状態は上書きしない (add のみ)
-    this.cardSpec.classList.add('expanded');
+    // 履歴が見える状態で出す (畳んだ中に隠さない)
+    setCardExpanded(this.cardSpec, true);
 
     if (spec.languageHistory === null) {
       this.specLanguageHistory.dataset.state = 'unavailable';
@@ -923,12 +934,20 @@ export class ResultPanel implements ChartPanelView {
     clearAssuranceState(this.assuranceStrip);
     this.clearTypingCardState();
     this.classMaterialsCard.clearState();
+    this.clearAnswerViews();
     delete this.poswCard.dataset.poswCheck;
     delete this.statusIcon.dataset.level;
     delete this.statusTitle.dataset.finding;
     delete this.statusTitle.dataset.brokenAt;
     this.renderTimeText(null);
     delete this.statusCard.dataset.filename;
+  }
+
+  /** 結果を表示していない間: 節目と画像の一覧を外し、枠の開閉のボタンを隠す (#1442) */
+  private clearAnswerViews(): void {
+    this.timeline.render(null);
+    this.screenRecords.render(undefined);
+    this.layout.setResultShown(false);
   }
 
   private clearTypingCardState(): void {
@@ -1154,7 +1173,7 @@ export class ResultPanel implements ChartPanelView {
       );
       // 「問題パッケージを読み込む」導線は折りたたみの中にあるので、未提供のうちは開いておく
       // (add のみ。ユーザーが畳んだ状態を toggle で上書きしない)。
-      this.cardExamBinding.classList.add('expanded');
+      setCardExpanded(this.cardExamBinding, true);
       return;
     }
 
@@ -1399,11 +1418,16 @@ export class ResultPanel implements ChartPanelView {
     this.chartStats.dataset.mouseEventCount = String(stats.mouseEventCount);
   }
 
+  /** 「画面の記録」の画像の一覧 (`undefined` = 提出物を読んでいない) */
+  renderScreenRecords(screenshots: readonly VerifyScreenshot[] | undefined, evaluated: boolean): void {
+    this.screenRecords.render(screenshots, evaluated);
+  }
+
   /**
    * スクリーンショット検証結果を表示 (`undefined` = 未検査)
    */
-  updateScreenshotVerification(summary: ScreenshotVerificationSummary | undefined): void {
-    const html = buildScreenshotVerificationHtml(summary);
+  updateScreenshotVerification(summary: ScreenshotVerificationSummary | undefined, evaluated: boolean): void {
+    const html = buildScreenshotVerificationHtml(summary, evaluated);
 
     if (html === null) {
       this.screenshotVerificationRow.style.display = 'none';
@@ -1481,9 +1505,7 @@ export class ResultPanel implements ChartPanelView {
     }
 
     // Collapse all cards
-    document.querySelectorAll('.result-card').forEach((card) => {
-      card.classList.remove('expanded');
-    });
+    for (const card of document.querySelectorAll('.result-card')) setCardExpanded(card, false);
   }
 
   // ============================================================================
@@ -1629,10 +1651,7 @@ export class ResultPanel implements ChartPanelView {
     }
 
     // ステータスカードの後に挿入
-    const statusCard = document.getElementById('result-status-card');
-    if (statusCard) {
-      statusCard.after(issuesContainer);
-    }
+    this.statusCard.after(issuesContainer);
   }
 
   /**
@@ -1838,7 +1857,13 @@ export function buildAssuranceStripHtml(
 
   let temporalClass: string;
   let temporalValue: string;
-  switch (assurance.temporal) {
+  // 検査していないので、署名が無いとも言えない (時刻アンカーのカードと同じ「未評価」にする。#1442)
+  const temporal = assurance.integrity === 'not-evaluated' ? 'not-evaluated' : assurance.temporal;
+  switch (temporal) {
+    case 'not-evaluated':
+      temporalClass = 'neutral';
+      temporalValue = t('assurance.notEvaluated');
+      break;
     case 'anchored':
       temporalClass = 'success';
       temporalValue = t('assurance.temporalAnchored');
@@ -1937,15 +1962,21 @@ export function clearAssuranceState(el: HTMLElement): void {
  * - `chainOnly > 0`: チェーンに記録があるのに manifest に entry が無い (warning)
  * - それ以外: 検証済み / 欠損 (warning) / 不一致 (error) の内訳。色は信頼度の issue の重さと同じにする
  *
+ * `evaluated` が false (対応していない版・構造不正) なら、照合の相手の記録を確かめていないので「未評価」とだけ出す (#1442)。
+ *
  * 戻り値が `null` のときだけ行を隠す (検査済みで画像も画像の記録も無いセッション。CLI も沈黙する)。
  */
-export function buildScreenshotVerificationHtml(summary: ScreenshotVerificationSummary | undefined): string | null {
+export function buildScreenshotVerificationHtml(
+  summary: ScreenshotVerificationSummary | undefined,
+  evaluated = true
+): string | null {
   if (!summary) {
     return `<span class="muted">${escapeHtml(t('result.screenshotsNotChecked'))}</span>`;
   }
 
   const { total, verified, missing, tampered, chainOnly } = summary;
   if (total === 0 && chainOnly === 0) return null;
+  if (!evaluated) return `<span class="muted">${escapeHtml(t('assurance.notEvaluated'))}</span>`;
 
   const parts: string[] = [];
 

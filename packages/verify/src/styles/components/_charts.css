@@ -1,31 +1,25 @@
-/* Chart section */
+/* 下のパネルの「書いた過程」: 再生の操作・グラフの切り替え・グラフ */
 .chart-section {
-  background-color: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 4px;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
-/* Chart tabs */
+/* グラフの切り替え */
 .chart-tabs {
+  position: relative; /* 絞り込みの一覧は、この行の右端にそろえて上へ開く */
   display: flex;
-  border-bottom: 1px solid var(--card-border);
-  background-color: var(--card-header-bg);
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 8px;
+  flex-shrink: 0;
 }
 
 .chart-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 35px;
-  padding: 0 16px;
-  font-size: 13px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
   color: var(--text-secondary);
-  border-bottom: 1px solid transparent;
-  transition:
-    color 0.1s ease,
-    border-color 0.1s ease;
-  margin-bottom: -1px;
 }
 
 .chart-tab:hover {
@@ -34,16 +28,17 @@
 
 .chart-tab.active {
   color: var(--text-primary);
-  border-bottom-color: var(--accent-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-primary);
+  text-underline-offset: 5px;
 }
 
-.chart-tab i {
-  font-size: 12px;
-}
-
-/* Chart content */
+/* グラフ */
 .chart-content {
-  padding: 16px;
+  flex: 1;
+  min-height: 0;
+  padding: 6px 16px 8px;
+  overflow: hidden auto;
 }
 
 .chart-panel {
@@ -54,13 +49,17 @@
   display: block;
 }
 
+#panel-lanes,
+#panel-integrated {
+  height: 100%;
+}
+
 /* IntegratedChart (Chart.js) container */
 .integrated-chart-container {
   position: relative;
   width: 100%;
-  height: 280px;
-  background-color: var(--bg-primary);
-  border-radius: 6px;
+  height: 100%;
+  min-height: 180px;
   overflow: hidden;
 }
 
@@ -93,25 +92,21 @@
   height: 100%;
 }
 
-/* Chart stats */
+/* 打鍵の統計。帯の図には効かないので、絞り込みと一緒に隠す */
 .chart-stats {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--card-border);
-  background-color: var(--card-header-bg);
-  font-size: 12px;
+  gap: 12px;
+  padding: 0 8px;
+  font-size: 11px;
   color: var(--text-secondary);
-}
-
-.chart-stats span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  white-space: nowrap;
 }
 
 .chart-stats strong {
+  font-weight: 400;
   color: var(--text-primary);
-  font-weight: 600;
+}
+
+.chart-section[data-chart="lanes"] :is(.chart-stats, .chart-event-selector-container) {
+  display: none;
 }

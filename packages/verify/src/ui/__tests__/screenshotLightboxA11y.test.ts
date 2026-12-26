@@ -67,6 +67,16 @@ describe('ScreenshotLightbox accessibility', () => {
     expect(document.activeElement).toBe(button('close'));
   });
 
+  it('calls an image verified only when the proof it belongs to was evaluated (#1442)', () => {
+    const verified = { ...shots[0]!, verified: true };
+    const status = (evaluated: boolean) => {
+      lightbox.setScreenshots([verified], evaluated);
+      lightbox.open(verified);
+      return overlay().querySelector('#lb-verified')!.textContent;
+    };
+    expect([status(true), status(false)]).toEqual([t('lightbox.verified'), t('lightbox.unverified')]);
+  });
+
   it('names its buttons with aria-label and the image with a translated alt', () => {
     expect((['close', 'prev', 'next'] as const).map((name) => button(name).getAttribute('aria-label'))).toEqual([
       t('lightbox.close'),
@@ -97,6 +107,18 @@ describe('ScreenshotLightbox accessibility', () => {
     expect(document.activeElement).toBe(opener);
     lightbox.close();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the focus to the opener inside a tab panel, not to the tab that controls the panel (#1442)', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button role="tab" aria-controls="panel"></button><div role="tabpanel" id="panel"><button id="record"></button></div>'
+    );
+    const record = document.querySelector<HTMLButtonElement>('#record')!;
+    record.focus();
+    lightbox.open(shots[0]!);
+    lightbox.close();
+    expect(document.activeElement).toBe(record);
   });
 
   it('moves through the screenshots with the arrow keys, Home and End', () => {

@@ -1,0 +1,124 @@
+/* 帯の図 (#1442。charts/ProcessLanesView.ts) */
+
+.process-lanes {
+  --lanes-label-width: 148px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* 再生の状態の知らせが出てパネルが低くなったら、字の行を縮めて目盛りまで収める */
+  height: 100%;
+  min-height: 138px;
+  max-height: 172px;
+}
+
+.lanes-row {
+  display: flex;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.lanes-row[data-lane="text"] {
+  flex: 1;
+  min-height: 0;
+}
+
+.lanes-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  width: var(--lanes-label-width);
+  padding-right: 12px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.lanes-label-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.lanes-count {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.lanes-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-color);
+  cursor: pointer;
+}
+
+.lanes-row[data-lane="axis"] .lanes-track {
+  border-bottom: none;
+}
+
+.lanes-track svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lanes-inserted {
+  fill: var(--accent-info);
+}
+
+.lanes-deleted {
+  fill: var(--text-tertiary);
+}
+
+.lanes-mark {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  margin-left: -1px;
+  background-color: var(--text-secondary);
+}
+
+.lanes-span {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  min-width: 2px;
+  background-color: var(--text-tertiary);
+}
+
+.lanes-tick {
+  position: absolute;
+  top: 0;
+  padding-left: 4px;
+  border-left: 1px solid var(--border-input);
+  font-size: 11px;
+  line-height: 22px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 右端に近い目盛りの文字は、線の左に置いてはみ出させない */
+.lanes-tick[data-edge] {
+  padding: 0 4px 0 0;
+  border: solid var(--border-input);
+  border-width: 0 1px 0 0;
+  transform: translateX(-100%);
+}
+
+/* 帯と同じ幅で、目盛りを除く全部の行に重なる枠。再生の位置の線だけを出す */
+.lanes-plot {
+  position: absolute;
+  inset: 0 0 22px var(--lanes-label-width);
+  pointer-events: none;
+}
+
+.lanes-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: var(--text-primary);
+}

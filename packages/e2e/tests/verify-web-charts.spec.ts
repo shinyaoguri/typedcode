@@ -57,7 +57,7 @@ test('#1073: タイムラインを初めて選ぶと、描画バッファが CSS
   await web.open('fast');
   await web.load([proof]);
   await web.readVerdict('demo_proof.json');
-  expect(await web.activeChartTab(), '初期は統合チャート').toBe('integrated');
+  expect(await web.activeChartTab(), '初期は帯の図').toBe('lanes');
 
   await web.clickChartTab('timeline');
   await expect.poll(() => web.activeChartPanel()).toBe('timeline');
@@ -152,6 +152,7 @@ test('#1073: マウス軌跡を初めて選ぶと、位置データのある記�
 
   expectBufferMatchesCss(await web.chartCanvasSize('mouse'), 'mouse');
   expect(await web.chartDrawnEvents('mouse')).toBe(events.length);
+  await expect(page.locator('#mouse-none')).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -218,7 +219,7 @@ test('#1098: イベント列を読めない答案を開くと前の答案のグ�
   expect(verdict.integrity, '構造の壊れた proof は検査していない (#995)').toBe('not-evaluated');
   expect(await web.chartStats(), '共通統計は前の答案の値を残さない').toBeNull();
   expect(await web.seekbarRange(), 'シークバーは前の答案の範囲・位置を残さない').toEqual({ max: 0, value: 0 });
-  for (const name of ['integrated', 'timeline', 'mouse'] as const) {
+  for (const name of ['lanes', 'integrated', 'timeline', 'mouse'] as const) {
     expect(await web.chartDrawnEvents(name), `${name} は前の答案で描いたままにしない`).toBeNull();
   }
   expect(await web.chartSectionState()).toBe('no-readable-events');

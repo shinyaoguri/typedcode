@@ -216,6 +216,7 @@ E2E は `tsx` で `src/cli.ts` を直接実行する (verify-cli の build を�
 | verify-web-submission.spec.ts | 正常 + 改ざんを一度に入れて判定が混ざらない (#215)。壊れた `*_proof.json` 入りの ZIP は、Web が error として並べ、CLI が exit 1 にする (#292)。同梱ソースを差し替えた ZIP は Web が error、CLI が exit 1 (#293) |
 | verify-web-offline.spec.ts | 配信元のほかへの通信をすべて拒否しても、検証 Web の判定が、通信のできるときと verify-cli と一致し、検証の間に外への要求を試みない (#1265) |
 | verify-web-ui.spec.ts | アクティブなタブ / 最後のタブを閉じたあとのタブ・サイドバー・結果パネルの active の一致 (#281 / #387)、結果表示後にチャートのタブが押せる (#395) |
+| verify-web-workbench.spec.ts | 検証 1 件の画面の枠 (#1442)。1280×800 でコードと再生の操作がスクロールせずに両方見える、タイムライン・帯の図・画像の一覧から再生の位置が移る、下のパネルと右のサイドバーをキーボードで開閉でき再読み込みの後も同じ状態になる、答案を切り替えたときに前の答案のものが残らない |
 | character-origins.spec.ts | `typing-proof@2` のタブで、外部から貼る・消す・元に戻す・内部でコピーして貼る・行を動かす・やり直すを行い、答案の文字の由来 (累計と残り) が検証 Web と verify-cli に同じ値で出る (#1146)。Monaco が undo と行の移動を書く形が変わると落ちる |
 | verify-web-recorded-operations.spec.ts | 操作の記録カードが、中身がある (`typing-proof@2`)・この版では記録しない (legacy)・検査を通らなかった (チェーンの切れた `@2`) を分け、verify-cli の `--result-json` と同じ値を出す (#1145)。editor で外部の文字列にすべて置換したものは find-replace-recording.spec.ts が見る |
 | verify-web-checkpoint-receipts.spec.ts | 署名 cp を受け取った記録が無い理由 (この版では記録しない (legacy)・記録なし・検査を通らなかった) を、検証 Web の時刻アンカーのカードと verify-cli の `--result-json` が同じ値で分ける (#1147)。editor が記録した受領の区間と、下界に数えない受領は checkpoint-receipt-recording.spec.ts が見る |

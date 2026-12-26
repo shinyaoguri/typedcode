@@ -1,11 +1,14 @@
 /* Tab bar */
 .tabbar-container {
+  display: flex;
   background-color: var(--tab-bg);
   flex-shrink: 0;
 }
 
 .tabbar {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: stretch;
   height: 35px;
   box-shadow: inset 0 -1px var(--border-color); /* 下端の線。選択中のタブの所だけ切れる */

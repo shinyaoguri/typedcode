@@ -52,6 +52,7 @@ test('the enlarged screenshot is a named modal that traps Tab, moves with the ke
   await web.open('fast');
   await web.load([await writeScreenshotSubmission('shots', 4)]);
   await web.readVerdict('shots_proof.json');
+  await web.clickChartTab('integrated');
   await expect.poll(() => web.chartDrawnEvents('integrated')).not.toBeNull();
 
   await openScreenshotLightbox(page);

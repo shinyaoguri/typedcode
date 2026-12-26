@@ -2,6 +2,8 @@
 /**
  * index.html の静的な属性の翻訳 (#736)
  *
+ * 数の見出しが表示言語の訳で出ることも見る (#1442)。
+ *
  * 名前 (`aria-label`) を `data-i18n-aria` で翻訳する要素が、表示言語の訳で名前を持つことを確かめる。
  * index.html の本文をそのまま読み、`updateDOMTranslations` (shared の `createDOMUpdater`) を ja / en で当てる。
  */
@@ -42,6 +44,19 @@ describe('index.html attribute translations', () => {
       dictionaries[locale].seekbar.position
     );
   });
+
+  it.each([
+    ['ja', ['イベント', '時間', '速さ']],
+    ['en', ['Events', 'Time', 'Speed']],
+  ] as const)(
+    'the figures of the writing section are labelled in the %s display language (#1442)',
+    (locale, labels) => {
+      renderIn(locale);
+      expect([...document.querySelectorAll('#result-stats .result-stat-label')].map((el) => el.textContent)).toEqual(
+        labels
+      );
+    }
+  );
 
   it.each([
     ['ja', '申告'],
