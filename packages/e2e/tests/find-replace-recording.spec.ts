@@ -9,7 +9,7 @@ import { VerifyWebApp, proofNames, recordedOperationsFromCli } from './helpers/v
  *
  * - 置換は、コードを変えたときだけ `replacePerformed` に残り、その編集より前に、同じ `group` で並ぶ
  * - 置換の文字列の出どころは編集 (`edit.replacementSource`) にも残る。外部から貼った文字列で置換すると、入った文字数の分だけ
- *   外部入力になり、Pure Typing でなくなる。**貼っただけで実行しなければ外部入力にしない** (typing-proof@1 のタブは貼った
+ *   外部入力になり、Pure Typing でなくなる。**貼っただけで実行しなければ外部入力にしない** (legacy のタブは貼った
  *   時点で記録する。find-widget-paste.spec.ts。貼ったタブと置換したタブが違うときは replace-source-across-tabs.spec.ts)
  * - 検索は、検索語を使ったとき (次の一致へ移る・置換する・窓を閉じる) に `searchPerformed` として 1 回残る
  *

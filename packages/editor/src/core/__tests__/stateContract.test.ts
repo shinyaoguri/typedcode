@@ -64,7 +64,7 @@ describe('buildTestSnapshot', () => {
             totalEvents: 5,
             pendingCount: 1,
             currentHash: 'h2',
-            spec: 'typing-proof@1',
+            spec: 'typing-proof@2',
             closed: true,
           },
           {
@@ -95,7 +95,7 @@ describe('buildTestSnapshot', () => {
           totalEvents: 5,
           pendingCount: 1,
           currentHash: 'h2',
-          proofSpec: 'typing-proof@1',
+          proofSpec: 'typing-proof@2',
         },
         {
           id: 'a',
@@ -112,7 +112,7 @@ describe('buildTestSnapshot', () => {
     });
   });
 
-  it.each(['legacy', 'typing-proof@1', 'typing-proof@2'])('reports the proof spec of a %s tab as it is', (spec) => {
+  it.each(['legacy', 'typing-proof@2'])('reports the proof spec of a %s tab as it is', (spec) => {
     const tab = {
       id: 'a',
       filename: 'f',

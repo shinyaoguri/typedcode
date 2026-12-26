@@ -11,13 +11,12 @@ export interface ExamFixture {
   /** 監督コード (正準形)。 */
   code: string;
   /**
-   * 署名・封印した問題パッケージ (バンドル 1 問、examId=e2e-exam)。作問画面の既定の出力と同じ `exam-package@1`
-   * (#937。既定の editor が開く形式。#936 で作った fixture)。
+   * 署名・封印した問題パッケージ (バンドル 1 問、examId=e2e-exam)。作問画面の既定の出力と同じ `exam-package@2` (#1402)。
    */
   packagePath: string;
-  /** examId だけが違う別の exam-package@1。packagePath の提出に束縛されない。 */
+  /** examId だけが違う別の exam-package@2。packagePath の提出に束縛されない。 */
   otherPackagePath: string;
-  /** packagePath と同じ examId で packageHash が違う exam-package@1 (同じ試験を封印し直した版。#889)。 */
+  /** packagePath と同じ examId で packageHash が違う exam-package@2 (同じ試験を封印し直した版。#889)。 */
   revisedPackagePath: string;
   /**
    * 同じバンドル・同じ鍵の legacy の `.tcexam` (formatVersion 1、v2 バンドル)。既定の editor は開かない
@@ -59,17 +58,17 @@ export function loadExamFixture(dir: string = FIXTURE_DIR): ExamFixture | null {
     code: string;
     package: string;
     otherPackage: string;
-    packageV1: string;
-    otherPackageV1: string;
-    revisedPackageV1: string;
+    packageV2: string;
+    otherPackageV2: string;
+    revisedPackageV2: string;
     keyId: string;
     starter?: string;
   };
   return {
     code: m.code,
-    packagePath: join(dir, m.packageV1),
-    otherPackagePath: join(dir, m.otherPackageV1),
-    revisedPackagePath: join(dir, m.revisedPackageV1),
+    packagePath: join(dir, m.packageV2),
+    otherPackagePath: join(dir, m.otherPackageV2),
+    revisedPackagePath: join(dir, m.revisedPackageV2),
     legacyPackagePath: join(dir, m.package),
     legacyOtherPackagePath: join(dir, m.otherPackage),
     keyId: m.keyId,

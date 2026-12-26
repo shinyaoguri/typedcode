@@ -185,7 +185,7 @@ export const ja: VerifyTranslationKeys = {
     anchoringNoFailures: '全 envelope が個別検証を通過',
     anchoringFailedAt: 'cp #{cpIdx} / event {eventIdx}: {reason}',
     anchoringWarningRevoked: '⚠ revoke 後の鍵だが revokedAt より前の署名のため警告止まり',
-    // 仕様と言語の履歴 (typing-proof@1。#934)
+    // 仕様と言語の履歴 (typing-proof@2。#934)
     specTitle: '仕様と言語の履歴',
     specId: '仕様の識別子',
     specLanguageHistory: '言語の切り替えの履歴',
@@ -211,8 +211,8 @@ export const ja: VerifyTranslationKeys = {
     examSebMismatch: 'Config Key と合わない記録があります (不正の認定ではありません)',
     examSebNotRecorded: '数えられる記録がありません (不正の認定ではありません)',
     examPackageNote:
-      '問題パッケージ未提供 — 署名・内容の検証はスキップされています。完全検証には問題パッケージ (.tcexam / exam-package@1) を読み込んでください。',
-    examLoadPackage: '問題パッケージ (.tcexam / exam-package@1) を読み込む',
+      '問題パッケージ未提供 — 署名・内容の検証はスキップされています。完全検証には問題パッケージ (.tcexam) を読み込んでください。',
+    examLoadPackage: '問題パッケージ (.tcexam) を読み込む',
     examPass: 'PASS',
     examFail: 'FAIL',
     examRootBound: '束縛 OK (package 未提供)',
@@ -481,10 +481,10 @@ export const ja: VerifyTranslationKeys = {
   },
 
   classMaterials: {
-    title: '授業の教材の照合 (参考)',
+    title: '授業の配布物との照合 (参考)',
     load: '配布物 (.tcclass) を読み込む',
     howTo:
-      '配布した .tcclass を読み込むと、提出物の教材の一覧 (attachments.json) を原本と照合します。結果は、同じ提出物の証明すべてに付きます。',
+      '配布した .tcclass を読み込むと、提出物の教材の一覧 (attachments.json) と、証明に残った入力の補助の状態を、配布物と照合します。結果は、同じ提出物の証明すべてに付きます。',
     unavailable:
       'フォルダに読めていないファイルがあるため、まだ照合できません。ファイルを読めると、照合できるようになります。',
     badgeNotCompared: '未照合',
@@ -526,8 +526,17 @@ export const ja: VerifyTranslationKeys = {
     more: '他 ${count} 個',
     omitted: '生成物の合計が上限を超えたため、提出物に入れていません。一覧に名前と大きさだけが残っています。',
     otherSource: 'この生成物は、提出したソースとは別の版のものです。',
+    assistCodes: {
+      'assist-as-specified': '指定どおり切ってあった',
+      'assist-differs': '補助の記録が指定と違う',
+      'assist-declaration-missing': '補助の状態を確かめられない',
+      'assist-allowed': 'どれも使える指定',
+      'assist-not-specified': '指定なし',
+    },
+    assistTurnedOff: '切る指定の補助',
+    assistDifferences: '使えていた記録 (イベントの番号)',
     advisory:
-      '一覧と生成物は学生のエディタの自己申告で、証明の対象外です。照合は参考の表示で、検証の結果を変えません。一致しても、その教材で実行した証明にはなりません。',
+      '一覧と生成物は学生のエディタの自己申告で、証明の対象外です。入力の補助の状態は、エディタが証明に残した記録です。照合は参考の表示で、検証の結果を変えません。一致しても、その教材で実行した証明にはなりません。',
   },
 
   receipts: {
@@ -637,6 +646,9 @@ export const ja: VerifyTranslationKeys = {
       periodic: '定期的な確認',
     },
     probeStatuses: { ok: '確認できた', failed: '確認できなかった' },
+    typingAssist: '入力の補助',
+    assistItems: { completion: '補完', brackets: '括弧の自動閉じ', indent: '自動インデント' },
+    assistStates: { on: '使えた', off: '切ってあった', mixed: '途中で変わった', unknown: '不明' },
   },
 
   assurance: {
@@ -800,7 +812,7 @@ export const ja: VerifyTranslationKeys = {
     browserNotSupportedDesc: '代わりにファイル選択またはドラッグ＆ドロップをご利用ください',
     classInvalidPackage: '配布物 (.tcclass) を読めません。壊れているか、授業の配布物ではありません',
     classPackageNewerFormat: 'この配布物 (.tcclass) は、この検証器より新しい形式です。新しい版の検証器を使ってください',
-    examInvalidPackage: '問題パッケージ (.tcexam / exam-package@1) が不正です',
+    examInvalidPackage: '問題パッケージ (.tcexam) が不正です',
     examPackageNewerFormat:
       'この問題パッケージはこの検証器が対応するより新しい形式です。最新の検証器を使ってください。',
     examPackageUnsupportedFormat:

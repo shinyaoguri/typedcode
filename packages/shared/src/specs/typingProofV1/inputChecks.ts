@@ -1,5 +1,5 @@
 /**
- * `typing-proof@1` の式の入力検査の部品 (#913)。どれも違反で `SpecV1Error` を投げる。
+ * 新仕様の式の入力検査の部品 (#913)。どれも違反で `SpecV1Error` を投げる。
  */
 
 import { isPlainObjectV1 } from './canonical.js';

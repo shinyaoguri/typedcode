@@ -194,7 +194,7 @@ describe('verifyProofBySpec: exam package problems', () => {
         requireAnchorDensity: false,
         requireSignedCheckpoints: false,
         requireTerminalAnchor: false,
-        acceptedSpecs: ['legacy-typing-proof@1.2.0', 'typing-proof@1', 'typing-proof@2'],
+        acceptedSpecs: ['legacy-typing-proof@1.2.0', 'typing-proof@2'],
       },
       evaluated: false,
       violations: [],

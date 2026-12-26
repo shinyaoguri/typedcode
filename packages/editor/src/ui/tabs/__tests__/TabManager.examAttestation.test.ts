@@ -6,9 +6,9 @@
  * - 署名専用 token の取得に失敗したら、バックオフと online イベントで取り直す (同時 1 本)
  * - token の取得が決着しなくても、タブ作成 (= 編集開始) は待たない
  *
- * 先行取得と署名専用 token の取得は typing-proof@1 の token (session-token@1) だけ。editor は legacy の token を
- * 取らない (#963。dev で legacy に上書きしても同じ) ので、試験は exam-package@1 の束縛 (`examV1`) で、ゲートは
- * `startExamPreAttestation(ui, 'typing-proof@1')` で動かす。#0 の記録の形は TabManager.examV1Attestation.test.ts、
+ * 先行取得と署名専用 token の取得は typing-proof@2 の token (session-token@2) だけ。editor は legacy の token を
+ * 取らない (#963。dev で legacy に上書きしても同じ) ので、試験は exam-package@2 の束縛 (`examV2`) で、ゲートは
+ * `startExamPreAttestation(ui, 'typing-proof@2')` で動かす。#0 の記録の形は TabManager.examV2Attestation.test.ts、
  * legacy の試験が token を取りに行かないことは TabManager.legacyTokens.test.ts が見る。
  *
  * Monaco / Turnstile / IndexedDB / 署名サービスは node 環境に無いので境界だけスタブし、TypingProof は本物を使う。
@@ -19,7 +19,7 @@ import { computeHash } from '@typedcode/shared';
 import type { FingerprintComponents, HumanAttestationEventData } from '@typedcode/shared';
 import type { VerificationResult } from '../../../services/TurnstileService.js';
 import type { AnySessionToken } from '../../../services/sessionToken.js';
-import type { ExamBindingV1 } from '../TabManager.js';
+import type { ExamBinding } from '../TabManager.js';
 import { SIGNING_TOKEN_ONLINE_JITTER_MS, SIGNING_TOKEN_RETRY_BASE_MS } from '../../../config/timeouts.js';
 
 vi.mock('monaco-editor', () => ({
@@ -86,7 +86,7 @@ const components: FingerprintComponents = {
   maxTouchPoints: 0,
 };
 
-const examV1: ExamBindingV1 = {
+const examV2: ExamBinding = {
   examId: 'exam-1',
   problemId: 'p1',
   variant: null,
@@ -95,14 +95,14 @@ const examV1: ExamBindingV1 = {
   problemContentHash: 'b'.repeat(64),
 };
 
-/** session-token@1 の形 (仕様の判別に要る `kind` を持つ)。署名は見ない */
+/** session-token@2 の形 (仕様の判別に要る `kind` を持つ)。署名は見ない */
 function sessionToken(issuedAt: string, action: string): AnySessionToken {
   return {
     keyId: 'k1',
     payload: {
       kind: 'session-token',
-      specVersion: 1,
-      proofSpec: 'typing-proof@1',
+      specVersion: 2,
+      proofSpec: 'typing-proof@2',
       sessionId: 'session-1',
       issuedAt,
       serverNonce: 'n'.repeat(64),
@@ -152,7 +152,7 @@ function deferredVerification() {
 interface TabManagerInternals {
   fingerprint: string;
   fingerprintComponents: FingerprintComponents;
-  findSigningToken: (sessionId: string | undefined, spec: 'typing-proof@1') => AnySessionToken | null;
+  findSigningToken: (sessionId: string | undefined, spec: 'typing-proof@2') => AnySessionToken | null;
 }
 
 const { TabManager } = await import('../TabManager.js');
@@ -163,8 +163,8 @@ async function setup() {
   const internals = tabManager as unknown as TabManagerInternals;
   internals.fingerprint = await computeHash(JSON.stringify(components));
   internals.fingerprintComponents = components;
-  /** typing-proof@1 のタブの署名に使う token */
-  const signingToken = () => internals.findSigningToken(undefined, 'typing-proof@1');
+  /** typing-proof@2 のタブの署名に使う token */
+  const signingToken = () => internals.findSigningToken(undefined, 'typing-proof@2');
   return { tabManager, signingToken };
 }
 
@@ -215,10 +215,10 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
     turnstile.performTurnstileVerification.mockResolvedValueOnce({ success: true, score: 1, sessionToken: gateToken });
     const { states, ui } = gateUi();
 
-    const pre = tabManager.startExamPreAttestation(ui, 'typing-proof@1');
+    const pre = tabManager.startExamPreAttestation(ui, 'typing-proof@2');
     await flushMicrotasks();
     const examVerification = pre?.takeResult() ?? null;
-    const tab = await tabManager.createTab('answer.c', 'c', '', { examV1, examVerification });
+    const tab = await tabManager.createTab('answer.c', 'c', '', { examV2, examVerification });
 
     const attestation = firstAttestation(tab);
     expect(attestation.verified).toBe(true);
@@ -231,7 +231,7 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
     expect(turnstile.performTurnstileVerification).toHaveBeenCalledWith(
       'exam_start',
       expect.objectContaining({
-        sessionStart: expect.objectContaining({ sessionId: 'session-1', proofSpec: 'typing-proof@1' }),
+        sessionStart: expect.objectContaining({ sessionId: 'session-1', proofSpec: 'typing-proof@2' }),
       })
     );
   });
@@ -242,9 +242,9 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
     turnstile.performTurnstileVerification.mockReturnValueOnce(gate.promise);
     const { ui } = gateUi();
 
-    const pre = tabManager.startExamPreAttestation(ui, 'typing-proof@1');
+    const pre = tabManager.startExamPreAttestation(ui, 'typing-proof@2');
     const examVerification = pre?.takeResult() ?? null;
-    const tab = await tabManager.createTab('answer.c', 'c', '', { examV1, examVerification });
+    const tab = await tabManager.createTab('answer.c', 'c', '', { examV2, examVerification });
 
     expect(examVerification).toBeNull();
     const attestation = firstAttestation(tab);
@@ -269,14 +269,14 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
     const { tabManager } = await setup();
     turnstile.performTurnstileVerification.mockReturnValue(new Promise(() => {}));
 
-    const tab = await tabManager.createTab('answer.c', 'c', '', { examV1, examVerification: null });
+    const tab = await tabManager.createTab('answer.c', 'c', '', { examV2, examVerification: null });
 
     expect(tab).not.toBeNull();
-    expect(tab?.typingProof.spec).toBe('typing-proof@1');
+    expect(tab?.typingProof.spec).toBe('typing-proof@2');
     expect(firstAttestation(tab).verified).toBe(false);
     expect(turnstile.performTurnstileVerification).toHaveBeenCalledWith(
       'checkpoint_signing',
-      expect.objectContaining({ sessionStart: expect.objectContaining({ proofSpec: 'typing-proof@1' }) })
+      expect.objectContaining({ sessionStart: expect.objectContaining({ proofSpec: 'typing-proof@2' }) })
     );
   });
 
@@ -287,7 +287,7 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
       .mockResolvedValueOnce({ success: false, failureReason: 'network_error' })
       .mockResolvedValueOnce({ success: true, score: 1, sessionToken: sessionToken('2026-11-10T09:01:00.000Z', 'x') });
 
-    await tabManager.createTab('answer.c', 'c', '', { examV1, examVerification: null });
+    await tabManager.createTab('answer.c', 'c', '', { examV2, examVerification: null });
     await flushMicrotasks();
     expect(signingToken()).toBeNull();
     expect(turnstile.performTurnstileVerification).toHaveBeenCalledTimes(1);
@@ -304,7 +304,7 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
     const { tabManager, signingToken } = await setup();
     turnstile.performTurnstileVerification.mockResolvedValue({ success: false, failureReason: 'network_error' });
 
-    await tabManager.createTab('answer.c', 'c', '', { examV1, examVerification: null });
+    await tabManager.createTab('answer.c', 'c', '', { examV2, examVerification: null });
     // 何度も失敗してバックオフが online の窓より長くなった状態にする
     for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(5 * 60_000);
     const failedSoFar = turnstile.performTurnstileVerification.mock.calls.length;
@@ -326,7 +326,7 @@ describe('TabManager exam #0 attestation and signing token (#236)', () => {
     const tabManager = new TabManager(editor as unknown as ConstructorParameters<typeof TabManager>[0]);
     const { ui, states } = gateUi();
 
-    expect(tabManager.startExamPreAttestation(ui, 'typing-proof@1')).toBeNull();
+    expect(tabManager.startExamPreAttestation(ui, 'typing-proof@2')).toBeNull();
     expect(states).toEqual([]);
     expect(turnstile.performTurnstileVerification).not.toHaveBeenCalled();
   });

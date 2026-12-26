@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { frozenPath } from './helpers/frozenV1.js';
+import { frozenPath } from './helpers/frozenV2.js';
 import { DIST_ENTRY, fixture, writeBrokenProof } from './helpers/runCli.js';
 
 let isolatedCli: string;
@@ -54,10 +54,10 @@ describe('dist/cli.js on plain Node (#298)', () => {
     expect(res.exitCode).toBe(0);
   });
 
-  it('a typing-proof@1 proof passes through the bundled spec entry (#933)', () => {
+  it('a typing-proof@2 proof passes through the bundled spec entry (#933)', () => {
     const res = runIsolated([frozenPath('casual.proof.json'), '--mode', 'fast']);
     expect(res.exitCode).toBe(0);
-    expect(res.stdout).toContain('Spec:            typing-proof@1');
+    expect(res.stdout).toContain('Spec:            typing-proof@2');
   });
 
   it('a proof that fails verification exits 1', () => {

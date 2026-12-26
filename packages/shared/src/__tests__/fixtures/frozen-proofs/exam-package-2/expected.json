@@ -1,0 +1,52 @@
+{
+  "evaluationTime": "2026-12-31T00:00:00.000Z",
+  "packageHash": "fe4561669b90665814d91c4e374ce71089551d462da8503dabb16c8fee444724",
+  "support": {
+    "status": "supported",
+    "spec": "typing-proof@2",
+    "declared": {
+      "kind": "typing-proof",
+      "specVersion": 2
+    }
+  },
+  "integrity": "proven",
+  "notApplicable": ["posw", "sessionAnchor"],
+  "limitations": ["exam-key-anchor-self-declared"],
+  "keys": [
+    {
+      "role": "checkpoint",
+      "keyId": "frozen-exam-package-2-checkpoint-0001",
+      "status": "trusted",
+      "anchor": "2026-12-26T00:00:19.200Z"
+    },
+    {
+      "role": "exam-authority",
+      "keyId": "frozen-exam-package-2-0001",
+      "status": "trusted",
+      "anchor": "2026-12-01T00:00:00.000Z"
+    }
+  ],
+  "verifiedIds": {
+    "examId": "frozen-exam-package-2",
+    "problemId": "p1",
+    "variant": "A"
+  },
+  "bundle": {
+    "schema": "tcexam-exam/1",
+    "problems": [
+      {
+        "problemId": "p1",
+        "statement": "# Problem 1\n\nStore the sum of 1 and 2 in s.\n",
+        "starter": {
+          "filename": "p1.c",
+          "language": "c",
+          "content": "/* TODO */\n"
+        }
+      },
+      {
+        "problemId": "p2",
+        "statement": "# Problem 2\n\nPrint the product of 6 and 7.\n"
+      }
+    ]
+  }
+}

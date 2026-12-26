@@ -22,9 +22,9 @@ import { refetch } from './helpers/refetch.js';
  * - `BENCH_ITERATIONS` を渡すと、Worker が受け取る反復数をその値に書き換えて測る (反復数を変えたときの見積もり用。
  *   できる proof は検証に通らない)
  * - 1 文字の打鍵は keyDown・keyUp・contentChange・cursorPositionChange・selectionChange の 5 件になる
- * - PoSW を持つ typing-proof@1 (試験のタブの仕様) のタブで測る (新しいタブの既定 typing-proof@2 は PoSW を持たない。
+ * - PoSW を持つ legacy のタブで測る (新しいタブの既定 typing-proof@2 は PoSW を持たない。
  *   #1386)。結果の `proofSpec` と `iterations` は、測ったタブの仕様とその反復数
- *   (typing-proof@1 = 1000、legacy 1.2.0 = 10000、PoSW を持たない typing-proof@2 は 0)。ほかの仕様のタブで測るときは
+ *   (legacy 1.2.0 = 10000、PoSW を持たない typing-proof@2 は 0)。ほかの仕様のタブで測るときは
  *   `BENCH_PROOF_SPEC=typing-proof@2` か `BENCH_PROOF_SPEC=legacy` を渡す (dev の上書き `typedcode.dev.proofSpec` を
  *   立ててから開く)。仕様を比べるときは、同じ機械で続けて測る (#1150)
  * - 掃ける速さ (`throughputEventsPerSec`) は、打ち終えた後に backlog が減る速さ。typing-proof@2 のように、打ち終えた時点で
@@ -44,10 +44,10 @@ const PACES: ReadonlyArray<readonly [number, number]> = [
   [4, 10],
 ];
 const ITERATIONS = process.env.BENCH_ITERATIONS ? Number(process.env.BENCH_ITERATIONS) : undefined;
-/** 測るタブの仕様の dev の上書き (省略なら既定 = typing-proof@1) */
-const PROOF_SPEC_OVERRIDE = process.env.BENCH_PROOF_SPEC ?? 'typing-proof@1';
-/** 仕様ごとの PoSW の反復数 (shared の `POSW_ITERATIONS_V1` / `POSW_ITERATIONS`。結果のラベルに使う) */
-const SPEC_ITERATIONS: Record<string, number> = { 'typing-proof@1': 1000, 'typing-proof@2': 0, legacy: 10000 };
+/** 測るタブの仕様の dev の上書き (省略なら既定 = legacy) */
+const PROOF_SPEC_OVERRIDE = process.env.BENCH_PROOF_SPEC ?? 'legacy';
+/** 仕様ごとの PoSW の反復数 (shared の `POSW_ITERATIONS`。結果のラベルに使う) */
+const SPEC_ITERATIONS: Record<string, number> = { 'typing-proof@2': 0, legacy: 10000 };
 const OUT = fileURLToPath(new URL('../bench/', import.meta.url));
 
 interface Sample {

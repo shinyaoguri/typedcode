@@ -17,23 +17,23 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import JSZip from 'jszip';
 import {
   TypingProof,
-  typingProofV1,
   verifyProofBySpec,
   type CheckpointPublicKey,
   type FingerprintComponents,
   type SignedCheckpointInput,
   type SpecVerificationContext,
 } from '@typedcode/shared';
+import { signCheckpointV2 } from '@typedcode/shared/checkpoint';
 import type { ScreenshotTracker } from '../../tracking/ScreenshotTracker.js';
 import type { PersistOutcome, TabManager, TabState } from '../../ui/tabs/TabManager.js';
-import { handleWorkerRequest } from '../../workers/poswWorker.js';
 import {
   SignedCheckpointService,
   type AnySignedCheckpointEnvelope,
-  type SignedCheckpointEnvelopeV1,
+  type SignedCheckpointEnvelopeV2,
   type SigningFlushResult,
 } from '../../services/SignedCheckpointService.js';
 import type { AnySessionToken } from '../../services/sessionToken.js';
+import { unknownEdit } from '../../editor/unknownEdit.js';
 import { SIGNING_FLUSH_TIMEOUT_MS } from '../../config/timeouts.js';
 
 vi.mock('../../services/TurnstileService.js', () => ({
@@ -74,16 +74,6 @@ const components = { userAgent: 'ProofExporter signing test', language: 'en' } a
 const SESSION = 'signing-session';
 const SAVED: PersistOutcome = { idbOk: true, sessionStorageOk: true };
 
-class InProcessPoswWorker {
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: ErrorEvent) => void) | null = null;
-  addEventListener(): void {}
-  postMessage(message: Parameters<typeof handleWorkerRequest>[0]): void {
-    void handleWorkerRequest(message).then((data) => this.onmessage?.({ data } as MessageEvent));
-  }
-  terminate(): void {}
-}
-
 async function typeText(typingProof: TypingProof, text: string, at: number): Promise<number> {
   let offset = at;
   for (const ch of text) {
@@ -93,19 +83,19 @@ async function typeText(typingProof: TypingProof, text: string, at: number): Pro
       data: ch,
       rangeOffset: offset,
       rangeLength: 0,
+      edit: unknownEdit(typingProof.nextEditGroup()),
     });
     offset += 1;
   }
   return offset;
 }
 
-async function makeV1Tab(content: () => string, id = 'tab-1', filename = 'main.c'): Promise<TabState> {
+async function makeTab(content: () => string, id = 'tab-1', filename = 'main.c'): Promise<TabState> {
   const typingProof = new TypingProof();
-  await typingProof.initializeV1({
+  await typingProof.initializeV2({
     mode: 'casual',
     fingerprintComponents: components,
     anchor: { type: 'none' },
-    externalWorker: new InProcessPoswWorker() as unknown as Worker,
   });
   await typingProof.recordLanguageSet('c');
   return {
@@ -148,18 +138,18 @@ async function proofInZip(blob: Blob): Promise<Record<string, unknown>> {
 async function readZip(blob: Blob) {
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const sources: Record<string, string> = {};
-  const proofs: Record<string, ExportedV1> = {};
+  const proofs: Record<string, ExportedV2> = {};
   for (const name of Object.keys(zip.files)) {
     if (name.endsWith('.c')) sources[name] = await zip.file(name)!.async('string');
     if (name.endsWith('_proof.json')) {
-      const proof = JSON.parse(await zip.file(name)!.async('string')) as ExportedV1;
+      const proof = JSON.parse(await zip.file(name)!.async('string')) as ExportedV2;
       proofs[proof.filename] = proof;
     }
   }
   return { sources, proofs };
 }
 
-interface ExportedV1 {
+interface ExportedV2 {
   filename: string;
   checkpoints: Array<{ eventIndex: number; signature?: unknown }>;
 }
@@ -189,7 +179,7 @@ afterEach(() => {
 
 describe('ProofExporter warns about missing signatures by the signing wait outcome (#1009)', () => {
   async function exportWithWaitResult(result: SigningFlushResult): Promise<string[]> {
-    const tab = await makeV1Tab(() => 'ab');
+    const tab = await makeTab(() => 'ab');
     await typeText(tab.typingProof, 'ab', 0);
     tab.signedCheckpointService = { waitForFlush: async () => result } as unknown as SignedCheckpointService;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -238,7 +228,7 @@ describe('ProofExporter warns about missing signatures by the signing wait outco
 /** 計算中の署名。`drive` が終わりを待ってから時計を進める (署名は実時間の非同期なので、待たないと期限に間に合うかが負荷で変わる) */
 const signingInFlight = new Set<Promise<unknown>>();
 
-/** 署名 Worker のスタブ: `phase.hang` が偽の間はテスト鍵で signed-checkpoint@1 に署名し、真の間は応答を返さない */
+/** 署名 Worker のスタブ: `phase.hang` が偽の間はテスト鍵で signed-checkpoint@2 に署名し、真の間は応答を返さない */
 async function createSigningWorker(keyId = 'signing-shortfall-test') {
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
     'sign',
@@ -259,7 +249,7 @@ async function createSigningWorker(keyId = 'signing-shortfall-test') {
     requests++;
     const body = JSON.parse(String(init?.body)) as SignedCheckpointInput;
     if (phase.hang) await new Promise<void>((resolve) => hanging.push(resolve));
-    const signing = typingProofV1.signCheckpointV1(
+    const signing = signCheckpointV2(
       body,
       { serverTimestamp: '2026-12-01T00:00:01.000Z', firstSeenAt: '2026-12-01T00:00:00.000Z' },
       { keyId: keyEntry.keyId, privateKey: pair.privateKey }
@@ -305,13 +295,13 @@ function connectSigning(
   const token = { payload: { sessionId: SESSION }, signature: 'sig', keyId: 'k' } as unknown as AnySessionToken;
   const service = new SignedCheckpointService({
     apiUrl: 'http://localhost:9999',
-    spec: 'typing-proof@1',
+    spec: 'typing-proof@2',
     sessionId: SESSION,
     tabId: tab.id,
     getInitialEventChainHash: () => tab.typingProof.getInitialEventChainHash(),
     getSessionStartToken: () => token,
     attachSignature: (eventIndex: number, envelope: AnySignedCheckpointEnvelope) =>
-      tab.typingProof.attachSignedCheckpointV1(eventIndex, envelope as SignedCheckpointEnvelopeV1),
+      tab.typingProof.attachSignedCheckpointV2(eventIndex, envelope as SignedCheckpointEnvelopeV2),
     isOnline,
     fetchImpl,
     // export の間だけ Date を fake にするので、その時々の Date.now を読む
@@ -343,7 +333,7 @@ function recordWaits(services: SignedCheckpointService[]): Array<{ startedAt: nu
  */
 async function exportWithHangingSignature() {
   let content = '';
-  const tab = await makeV1Tab(() => content);
+  const tab = await makeTab(() => content);
   const worker = await createSigningWorker();
   const service = connectSigning(tab, worker.fetchImpl);
   const { exporter, downloads } = createExporter([tab]);
@@ -415,7 +405,7 @@ describe('ProofExporter when a sign request never returns (#1009)', () => {
       signed: result.checks.signedCheckpoints.status,
       violations: result.acceptance.violations,
     }).toEqual({
-      integrity: 'partial',
+      integrity: 'proven',
       signed: 'pass',
       violations: [],
     });
@@ -448,7 +438,7 @@ describe('ProofExporter while signatures keep arriving (#1058)', () => {
   it('puts a tail signature that arrives after the base timeout into the ZIP when an earlier signature arrived before it', async () => {
     let content = '';
     let online = false;
-    const tab = await makeV1Tab(() => content);
+    const tab = await makeTab(() => content);
     const worker = await createSigningWorker();
     const service = connectSigning(tab, worker.fetchImpl, () => online);
     const { exporter, downloads } = createExporter([tab]);
@@ -494,7 +484,7 @@ describe('ProofExporter sharing one signing deadline across tabs (#1186)', () =>
     return Promise.all(
       ['a', 'b', 'c'].slice(0, count).map(async (text) => {
         let content = '';
-        const tab = await makeV1Tab(() => content, `tab-${text}`, `${text}.c`);
+        const tab = await makeTab(() => content, `tab-${text}`, `${text}.c`);
         const worker = await createSigningWorker(`signing-${text}`);
         const service = connectSigning(tab, worker.fetchImpl, isOnline);
         const type = async (added: string, at: number): Promise<void> => {
@@ -527,12 +517,12 @@ describe('ProofExporter sharing one signing deadline across tabs (#1186)', () =>
     };
   }
 
-  const tailSigned = (proofs: Record<string, ExportedV1>) =>
+  const tailSigned = (proofs: Record<string, ExportedV2>) =>
     Object.fromEntries(
       Object.entries(proofs).map(([name, proof]) => [name, proof.checkpoints.at(-1)?.signature !== undefined])
     );
 
-  async function integrityOf(proofs: Record<string, ExportedV1>, signingTabs: SigningTab[]) {
+  async function integrityOf(proofs: Record<string, ExportedV2>, signingTabs: SigningTab[]) {
     const context = {
       mode: 'fast',
       evaluationTime: '2026-12-10T00:00:00.000Z',
@@ -553,8 +543,8 @@ describe('ProofExporter sharing one signing deadline across tabs (#1186)', () =>
   });
 
   it.each([
-    [1, { 'a.c': 'a' }, { 'a.c': 'partial' }],
-    [3, { 'a.c': 'a', 'b.c': 'b', 'c.c': 'c' }, { 'a.c': 'partial', 'b.c': 'partial', 'c.c': 'partial' }],
+    [1, { 'a.c': 'a' }, { 'a.c': 'proven' }],
+    [3, { 'a.c': 'a', 'b.c': 'b', 'c.c': 'c' }, { 'a.c': 'proven', 'b.c': 'proven', 'c.c': 'proven' }],
   ])('keeps the source and a consistent proof of all %i offline tab(s) in the ZIP', async (count, texts, integrity) => {
     const signingTabs = await makeSigningTabs(count, () => false);
 
@@ -614,7 +604,7 @@ describe('ProofExporter sharing one signing deadline across tabs (#1186)', () =>
   });
 
   it('keeps the proof of a finished tab consistent when that tab records more while the next tab is prepared', async () => {
-    // CheckpointManager は作成時の Date.now を使い続ける。前の cp から 10 秒進めて、次のイベントに cp を作らせる
+    // CheckpointManager は作成時の Date.now を使い続ける。前の cp から 20 秒 (typing-proof@2 の間隔) 進めて、次のイベントに cp を作らせる
     const checkpointClock = vi.spyOn(Date, 'now');
     const startedAt = Date.now();
     const signingTabs = await makeSigningTabs(2);
@@ -623,7 +613,7 @@ describe('ProofExporter sharing one signing deadline across tabs (#1186)', () =>
     let exportedTail = -1;
     b.tab.typingProof.waitForQueueDrain = async (options) => {
       exportedTail = a.tab.typingProof.events.length - 1;
-      checkpointClock.mockImplementation(() => startedAt + 11_000);
+      checkpointClock.mockImplementation(() => startedAt + 21_000);
       await a.type('!', 1);
       return drain(options);
     };
@@ -638,12 +628,12 @@ describe('ProofExporter sharing one signing deadline across tabs (#1186)', () =>
     }).toEqual({
       source: 'a',
       lastCheckpoint: exportedTail,
-      integrity: { 'a.c': 'partial', 'b.c': 'partial' },
+      integrity: { 'a.c': 'proven', 'b.c': 'proven' },
     });
   });
 
   it('shows the tab count instead of the last drain count while the signatures are awaited', async () => {
-    const tab = await makeV1Tab(() => '');
+    const tab = await makeTab(() => '');
     tab.typingProof.waitForQueueDrain = async (options) => {
       options?.onProgress?.(3);
       return { drained: true, remaining: 0, reason: 'drained', waitedMs: 0 };

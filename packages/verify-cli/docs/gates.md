@@ -14,7 +14,7 @@
 - ロジックは全て shared (束縛は `verifyProofBySpec`、取込の形の確認は `parseExamPackageManifestResult`) に委譲。CLI は薄いラッパに留める。`.tcexam` の取込は理由つきの `parseExamPackageManifestResult` を使い、未知の `formatVersion` (新旧) と形式不正を出し分ける (null を返す旧 `parseExamPackageManifest` は使わない。#223)
 - **対応していない版 (#223 / #995)**: 判定 (`support`) は shared の `verifyProofBySpec` が持つ。`supported` 以外は exit 1 で、`errorMessage` を `Error:` に出し、各検査の行は `FAIL` ではなく `NOT EVALUATED` にする (検査していないので改ざんとは言えない)。`failedCheck` は版・識別子の問題なら `version`、版は合うのに構造が合わない 1.2.0 なら `metadata` (shared の `unsupportedLayer`)。**自己申告の `proof.version` は生で stdout にも JSON にも出さず**、shared が正規化した `support.declared` だけを使う (shared AGENTS.md 不変条件 11)
 
-- **新仕様 (typing-proof@1 / exam-package@1。#933、typing-proof@2 / exam-package@2。#1141)**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様で、`specVersion: 2` は `parseExamPackageV2`、それ以外は `parseExamPackageV1` で形だけ確かめ、不正なら全体を exit 1。読めなくても別の版で読み直さない)。束縛は新仕様の proof ごとに shared の `verifyProofBySpec` が 1 つの検査 (`problemBinding`) として行い、出力は `Binding: PASS / FAIL` の 1 行 (段ごとの合否は作らない)。出題者鍵は shared の `EXAM_AUTHORITY_KEYS`。**パッケージを渡したのに束縛しない組み合わせは失敗にする**: exam ブロックの無い proof (#218 と同じ)・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ (`exam-package-malformed`)
+- **新仕様 (typing-proof@2 / exam-package@2。#933・#1141)**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様で、`parseExamPackageV2` で形だけ確かめ、不正なら全体を exit 1。違う版は「対応していない版」と言い、壊れたファイルと分ける = #1403。読めなくても別の版で読み直さない)。束縛は新仕様の proof ごとに shared の `verifyProofBySpec` が 1 つの検査 (`problemBinding`) として行い、出力は `Binding: PASS / FAIL` の 1 行 (段ごとの合否は作らない)。出題者鍵は shared の `EXAM_AUTHORITY_KEYS`。**パッケージを渡したのに束縛しない組み合わせは失敗にする**: exam ブロックの無い proof (#218 と同じ)・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ (`exam-package-malformed`)
 
 ## スクリーンショット検証 (#147)
 
@@ -68,6 +68,7 @@
 
 - `--class-package <file.tcclass>` (任意): 授業・課題の配布物の原本 (`readClassPackage` が読めるもの)。読めなければ全体を exit 1 にする (`--exam-package` と同じ)。照合は shared の `checkClassAttachments` に委譲し、CLI は提出物 (`readSubmission` の `classAttachments`) と原本を渡して表示するだけ
 - **照合は参考で、合否に入れない**: `valid`・`summary`・終了コードを変えない。一覧は学生のエディタの自己申告なので、`match` でも受理の条件にしない。照合の節は proof の合否の後に `--- Class materials (advisory) ---` として出し、`--result-json` の要素に `classMaterials` を足す
+- 補助の指定 (`tcclass/3`。#1315) の照合も同じ節の `Typing aids:` の行に出す。コードは shared の `checkTypingAssist` が決め、CLI は文にするだけ。違いは先頭 5 件まで並べる
 - 渡さなければ出力・`--result-json` の形を変えない (照合もしない)
 - 一覧から来る文字列 (問題 ID・教材と生成物の名前) は未信頼なので `safe()` を通す (不変条件 4)
 - 検証の例外で止まった proof・読めなかった proof には照合を出さない (照合は proof の中の雛形の記録を読むため)

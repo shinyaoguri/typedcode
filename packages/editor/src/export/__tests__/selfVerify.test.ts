@@ -1,7 +1,7 @@
 /**
  * export 直後の自己検証 (#935 / #1034)。
  *
- * どの proof も仕様別の入口 (`verifyProofBySpec`) で見る (仕様で検証器を分けない)。typing-proof@1 も
+ * どの proof も仕様別の入口 (`verifyProofBySpec`) で見る (仕様で検証器を分けない)。typing-proof@2 も
  * legacy 1.2.0 も、正直な proof は valid、export の後に content を書き換えた proof は invalid になる。
  */
 
@@ -26,15 +26,14 @@ class InProcessPoswWorker {
 
 async function honestV1Proof() {
   const typingProof = new TypingProof();
-  await typingProof.initializeV1({
+  await typingProof.initializeV2({
     mode: 'casual',
     fingerprintComponents: COMPONENTS,
     anchor: { type: 'none' },
-    externalWorker: new InProcessPoswWorker() as unknown as Worker,
   });
   await typingProof.recordLanguageSet('c');
   await typingProof.waitForQueueDrain();
-  return typingProof.exportProofV1('');
+  return typingProof.exportProofV2('');
 }
 
 async function honestLegacyProof() {
@@ -48,19 +47,19 @@ async function honestLegacyProof() {
 }
 
 describe('verifyExportedProof (#935)', () => {
-  it('reports no failure for an honest typing-proof@1 proof, through the spec-aware verifier', async () => {
+  it('reports no failure for an honest typing-proof@2 proof, through the spec-aware verifier', async () => {
     const result = await verifyExportedProof(await honestV1Proof(), NOW);
 
-    expect(result.spec.support.spec).toBe('typing-proof@1');
+    expect(result.spec.support.spec).toBe('typing-proof@2');
     expect(result.valid).toBe(true);
   });
 
-  it('reports a failure for a typing-proof@1 proof whose content was altered after export', async () => {
+  it('reports a failure for a typing-proof@2 proof whose content was altered after export', async () => {
     const proof = { ...(await honestV1Proof()), content: 'tampered' };
 
     const result = await verifyExportedProof(proof, NOW);
 
-    expect(result.spec.support.spec).toBe('typing-proof@1');
+    expect(result.spec.support.spec).toBe('typing-proof@2');
     expect(result.valid).toBe(false);
   });
 

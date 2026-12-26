@@ -59,7 +59,7 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
 
 // 新しいタブの仕様を差し替える (切り替えより前に作られたタブを作るため)。legacy で書いてよいかの判定は、
 // `devOverride` が偽なら本物 (既定の editor)、真なら dev で legacy に上書きした editor として真を返す (#963)
-const spec = vi.hoisted(() => ({ next: 'legacy' as 'legacy' | 'typing-proof@1', devOverride: false }));
+const spec = vi.hoisted(() => ({ next: 'legacy' as 'legacy' | 'typing-proof@2', devOverride: false }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../config/proofSpec.js')>();
   return {
@@ -115,14 +115,14 @@ function legacyToken(label: string): SessionStartToken {
   } as unknown as SessionStartToken;
 }
 
-/** session-token@1 の形 (仕様の判別に要る `kind` を持つ)。署名は見ない */
-function v1Token(label: string): AnySessionToken {
+/** session-token@2 の形 (仕様の判別に要る `kind` を持つ)。署名は見ない */
+function v2Token(label: string): AnySessionToken {
   return {
     keyId: 'k1',
     payload: {
       kind: 'session-token',
-      specVersion: 1,
-      proofSpec: 'typing-proof@1',
+      specVersion: 2,
+      proofSpec: 'typing-proof@2',
       sessionId: 'session-1',
       issuedAt: '2026-10-01T00:00:00.000Z',
     },
@@ -215,9 +215,9 @@ describe('TabManager in the default editor never newly acquires a legacy token (
     const root = legacyToken('root');
     ui.performVerificationWithUI.mockResolvedValue(anchoredVerification(root));
     const tab = await tabManager.createTab('a.c', 'c', '');
-    spec.next = 'typing-proof@1';
+    spec.next = 'typing-proof@2';
 
-    expect(tab?.typingProof.spec).not.toBe('typing-proof@1');
+    expect(tab?.typingProof.spec).not.toBe('typing-proof@2');
     expect(signing.services[0]?.options.getSessionStartToken()).toBe(root);
   });
 
@@ -226,7 +226,7 @@ describe('TabManager in the default editor never newly acquires a legacy token (
     const root = legacyToken('root');
     ui.performVerificationWithUI.mockResolvedValue(anchoredVerification(root));
     await tabManager.createTab('a.c', 'c', '');
-    spec.next = 'typing-proof@1';
+    spec.next = 'typing-proof@2';
 
     signing.services[0]?.options.onTokenExpired?.(root);
     await flushMicrotasks();
@@ -244,20 +244,20 @@ describe('TabManager in the default editor never newly acquires a legacy token (
     expect(turnstile.performTurnstileVerification).not.toHaveBeenCalled();
   });
 
-  it('still re-acquires a typing-proof@1 token after it is rejected as expired', async () => {
-    spec.next = 'typing-proof@1';
+  it('still re-acquires a typing-proof@2 token after it is rejected as expired', async () => {
+    spec.next = 'typing-proof@2';
     const tabManager = await setup();
     ui.performVerificationWithUI.mockResolvedValue(anchoredVerification(null));
     const tab = await tabManager.createTab('a.c', 'c', '');
     turnstile.performTurnstileVerification.mockReturnValue(new Promise(() => {}));
 
-    expect(tab?.typingProof.spec).toBe('typing-proof@1');
-    signing.services[0]?.options.onTokenExpired?.(v1Token('old'));
+    expect(tab?.typingProof.spec).toBe('typing-proof@2');
+    signing.services[0]?.options.onTokenExpired?.(v2Token('old'));
     await flushMicrotasks();
 
     expect(turnstile.performTurnstileVerification).toHaveBeenCalledWith(
       'checkpoint_signing',
-      expect.objectContaining({ sessionStart: expect.objectContaining({ proofSpec: 'typing-proof@1' }) })
+      expect.objectContaining({ sessionStart: expect.objectContaining({ proofSpec: 'typing-proof@2' }) })
     );
   });
 });
@@ -274,7 +274,7 @@ describe('TabManager in a dev editor overridden to legacy never acquires a legac
   function legacySessionStartRequests(): unknown[] {
     return turnstile.performTurnstileVerification.mock.calls
       .map((call) => (call[1] as { sessionStart?: { proofSpec?: string } } | undefined)?.sessionStart)
-      .filter((sessionStart) => sessionStart !== undefined && sessionStart.proofSpec !== 'typing-proof@1');
+      .filter((sessionStart) => sessionStart !== undefined && sessionStart.proofSpec !== 'typing-proof@2');
   }
 
   beforeEach(() => {

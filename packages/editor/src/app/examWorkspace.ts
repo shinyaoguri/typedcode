@@ -27,7 +27,7 @@ import {
   type SealedExamPackage,
 } from '../services/sealedExamPackage.js';
 import type { SessionStorageService } from '../services/SessionStorageService.js';
-import { readSealedExamPackage, type ExamPackageAcceptance } from '../ui/components/examPackageIntake.js';
+import { readSealedExamPackage } from '../ui/components/examPackageIntake.js';
 import { examPackageHashOf, examProblemIdOf, type ExamBoundProof } from './examBinding.js';
 
 /** 移った (`moved`)。移らなかった理由は、出題者の署名を確かめられない (`untrusted`)・渡せない (`move-failed`) */
@@ -75,14 +75,11 @@ export function receivedExamPackage(workspace: ExamWorkspace | null): PickedExam
  * どちらもゲートと同じ判定 (`readSealedExamPackage`) で開けるものだけを数える。ゲートでこれと指定の違うファイルを選んだら、
  * 呼び出し側がページを読み込み直して決め直す (起動後に能力を切り替えない)。
  */
-export function examRequiresSeb(
-  workspace: ExamWorkspace | null,
-  accepts: Pick<ExamPackageAcceptance, 'acceptsV2'>
-): boolean {
+export function examRequiresSeb(workspace: ExamWorkspace | null): boolean {
   if (!workspace) return false;
   const file = receivedExamPackage(workspace)?.file ?? storedExamPackage();
   if (!file) return false;
-  const read = readSealedExamPackage(file, accepts);
+  const read = readSealedExamPackage(file);
   return (
     !('rejected' in read) && read.workspace.namespace === workspace.namespace && sealedExamPackageRequiresSeb(file)
   );

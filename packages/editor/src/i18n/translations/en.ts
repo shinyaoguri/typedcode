@@ -685,6 +685,8 @@ export const en: TranslationKeys = {
       'Edits that were still being processed when the page closed are not in the proof, so the editor shows the version recorded in the proof. The original code is kept, and you can compare it or download it.',
     messageSequenceGap:
       'Part of the saved record was missing, so the record was cut just before the missing part and the editor shows the version at that point. The code written after that point is kept, and you can compare it or download it. You can keep writing in this tab (new input is recorded as a continuation of the shortened record).',
+    messageRetiredSpec:
+      'This tab was recorded in a format that is no longer supported, so its record cannot be continued. The editor starts from an empty file with a new record. The code you had written has been kept, and you can view or download it.',
     tabSummary: '${filename}: original ${original} chars → proof ${chain} chars',
     showDiff: 'Show diff',
     download: 'Download original code',
@@ -707,7 +709,7 @@ export const en: TranslationKeys = {
         'Pasting or dropping text from outside is turned off for this exam. You can still copy and paste within your answer.',
       externalTextAllowed:
         'Pasting and dropping text from outside is allowed for this exam. What you paste is recorded in your proof.',
-      assistOff: 'These typing aids are turned off for this exam: ${items}',
+      assistOff: 'These typing aids are turned off: ${items}',
       assist: { completion: 'completion', brackets: 'auto-closing brackets', indent: 'auto-indent', separator: ', ' },
       unknown:
         'The input conditions for this exam (pasting and typing aids) can’t be checked. The editor continues as if none were set. You can keep editing, saving and submitting.',

@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildExamPackageV1, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV1 } from '@typedcode/shared';
+import { buildExamPackageV2, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV2 } from '@typedcode/shared';
 import { examWorkspaceFor } from '../../../core/workspace.js';
 
 const registry = vi.hoisted(() => ({ mode: 'valid' as 'valid' | 'throw' }));
@@ -17,7 +17,7 @@ vi.mock('@typedcode/shared', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@typedcode/shared')>();
   return {
     ...actual,
-    verifyExamPackageFileV1WithRegistry: vi.fn(async () => {
+    verifyExamPackageFileV2WithRegistry: vi.fn(async () => {
       if (registry.mode === 'throw') throw new Error('registry unavailable');
       return { valid: true, registryEntry: null, keyStatus: 'active' };
     }),
@@ -33,14 +33,14 @@ const { ExamStartGate } = await import('../ExamStartGate.js');
 const CODE = 'ABCD2345';
 /** 選ぶファイル (exam-1) の試験の作業スペースで開いたゲート */
 const PLACE = { workspace: examWorkspaceFor('exam-1', null), keep: vi.fn(), moveTo: vi.fn() };
-let file: ExamPackageFileV1;
+let file: ExamPackageFileV2;
 
 beforeAll(async () => {
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
     'sign',
     'verify',
   ])) as CryptoKeyPair;
-  file = await buildExamPackageV1(
+  file = await buildExamPackageV2(
     {
       examId: 'exam-1',
       problemId: 'bundle',
@@ -49,6 +49,8 @@ beforeAll(async () => {
       releaseTime: '2026-12-01T00:00:00.000Z',
       deadline: '2026-12-01T02:00:00.000Z',
       allowed: { languages: ['c'] },
+      seb: null,
+      input: null,
     },
     { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'p1', statement: '# P1' }] },
     CODE,
@@ -179,7 +181,7 @@ describe('ExamStartGate unlock', () => {
 
       byId('exam-gate-code').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
-      await expect(unlocked).resolves.toMatchObject({ format: 'exam-package@1', startToken: CODE });
+      await expect(unlocked).resolves.toMatchObject({ format: 'exam-package@2', startToken: CODE });
     },
     UNLOCK_TIMEOUT_MS
   );

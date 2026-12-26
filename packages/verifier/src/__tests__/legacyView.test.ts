@@ -24,7 +24,7 @@ import {
   type SubmissionFileProgress,
   type SubmissionInput,
 } from '../index.js';
-import { frozenOptions, loadLegacyProof, loadV1Proof } from './fixtures.js';
+import { frozenOptions, loadLegacyProof, loadV2Proof } from './fixtures.js';
 import {
   HONEST_CONTENT,
   bytesOf,
@@ -54,14 +54,14 @@ describe('verifyProofWithDetail', () => {
     expect(spec.detail && 'legacyProof' in spec.detail).toBe(true);
   });
 
-  it('returns the shared result with the typing-proof@1 detail the official apps display', async () => {
-    const { spec } = await verifyProofWithDetail(loadV1Proof('session'), frozenOptions({ mode: 'fast' }));
+  it('returns the shared result with the typing-proof@2 detail the official apps display', async () => {
+    const { spec } = await verifyProofWithDetail(loadV2Proof('session'), frozenOptions({ mode: 'fast' }));
 
     expect(spec.detail && 'languageHistory' in spec.detail).toBe(true);
   });
 
   it('returns the very events of a proof the verifier read', async () => {
-    const proof = loadV1Proof('session');
+    const proof = loadV2Proof('session');
 
     const { events } = await verifyProofWithDetail(proof, frozenOptions({ mode: 'fast' }));
 

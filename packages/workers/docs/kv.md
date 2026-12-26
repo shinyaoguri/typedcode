@@ -17,7 +17,7 @@ session record のキーは **`session:{sessionId}:{tabId}`** (タブ毎)。`che
 - `sessionId` / `tabId` は shared の `validateSignedCheckpointInput` / `validateSessionStartInput` が **`^[A-Za-z0-9._-]+$` (≤200 文字)** に限る。区切り `:` を締め出すので `a:b`/`c` と `a`/`b:c` が同じ record キーに潰れない。ASCII 限定なので KV キーのバイト長上限 (512) にも収まる。editor の ID は `crypto.randomUUID()` なので常に集合内。2 つの validator の文字種は**同じ集合に揃える** (ずれると token は発行できるが署名できない sessionId が生まれる)
 - KV の `get<T>('json')` は cast するだけなので、読んだ値は `isSessionRecord` / `isTabRegistry` で形を確かめる。不正形の **record は 503 `SESSION_STATE_UNAVAILABLE`** (null 扱いにすると別 `firstSeenAt` で署名する #151 の罠)、不正形の **台帳は read 失敗と同じ扱い** (cap 判定をスキップして署名は通す)
 - **record キーは変えない**: 変えると進行中セッションが新しい `firstSeenAt` で署名され、editor の #151 ガードで署名が止まる
-- **record の `proofSpec`** (#915): その record の cp を署名した仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1` / `typing-proof@2`)。**項目の無い record (#915 より前の Worker が書いたもの) は legacy とみなし、形検査 (`isSessionRecord`) でも受理し続ける**。値が発行できる仕様の外なら不正形 (503)。token の種類と食い違えば 409 `SPEC_MISMATCH` ([api.md](api.md)「`proofSpec`」)。1 つ前の Worker は項目を読まないので、戻しても record は読める
+- **record の `proofSpec`** (#915): その record の cp を署名した仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@2`)。**項目の無い record (#915 より前の Worker が書いたもの) は legacy とみなし、形検査 (`isSessionRecord`) でも受理し続ける**。値が発行できる仕様の外なら不正形 (503)。token の種類と食い違えば 409 `SPEC_MISMATCH` ([api.md](api.md)「`proofSpec`」)。1 つ前の Worker は項目を読まないので、戻しても record は読める
 
 **移行 (#297 の台帳キー変更)**: 旧台帳 `session:{sessionId}:tabs` は読まれなくなり、TTL (当時 7 日) で自然消滅する。デプロイ直後の進行中セッションは台帳が空から数え直しになるが、cap が一時的に甘くなる側にしか倒れないので特別な移行作業は不要。record キーは据え置きなので署名の継続性 (`firstSeenAt`・冪等再送) には影響しない。
 
@@ -52,14 +52,14 @@ editor は、応答の `serverTimestamp` と最後の署名の `serverTimestamp`
 | token の不備 (401) | 0 | 0 | token 検証は KV read より前 (不変条件 7) |
 | `RATE_LIMITED` (429) | 0 | 0 | 頻度の上限の判定は KV read より前 (#1328) |
 
-**見積もりの式**: 1 人あたりの cp 数/分 `N = max(60 / MAX_CHECKPOINT_INTERVAL_S, イベント数/分 ÷ MAX_EVENTS_PER_CHECKPOINT)`。`MAX_*` は記録の仕様で違う ([system-spec §4.5](../../../docs/system-spec.md)。`CheckpointManager.shouldCreateCheckpoint`): legacy と `typing-proof@1` は 10 秒・100 イベント ([ADR-0001](../../../docs/adr/0001-hybrid-checkpoint-trigger.md))、`typing-proof@2` は 20 秒・200 イベント ([ADR-1330](../../../docs/adr/1330-widen-v2-checkpoint-interval.md))。何も操作していない間は cp が出ないので 0 になる。間隔側は 6 件/分 (`typing-proof@2` は 3 件/分) で、どちらも 600 イベント/分を超えるとイベント側が支配する (1 打鍵は約 5 イベントなので、1 秒に 2 打鍵ほど)。
+**見積もりの式**: 1 人あたりの cp 数/分 `N = max(60 / MAX_CHECKPOINT_INTERVAL_S, イベント数/分 ÷ MAX_EVENTS_PER_CHECKPOINT)`。`MAX_*` は記録の仕様で違う ([system-spec §4.5](../../../docs/system-spec.md)。`CheckpointManager.shouldCreateCheckpoint`): legacy は 10 秒・100 イベント ([ADR-0001](../../../docs/adr/0001-hybrid-checkpoint-trigger.md))、`typing-proof@2` は 20 秒・200 イベント ([ADR-1330](../../../docs/adr/1330-widen-v2-checkpoint-interval.md))。何も操作していない間は cp が出ないので 0 になる。間隔側は 6 件/分 (`typing-proof@2` は 3 件/分) で、どちらも 600 イベント/分を超えるとイベント側が支配する (1 打鍵は約 5 イベントなので、1 秒に 2 打鍵ほど)。
 
 ```
 KV write ≈ 人数 × 分 × N + タブ数 × 1    (台帳の write)
 KV read  ≈ 人数 × 分 × N + タブ数 × 1    (台帳の read) + 冪等再送・409 などの再送ぶん
 ```
 
-例 (既定の `typing-proof@2`): 40 人 × 90 分 × 3 件/分 = 約 10,800 write (read もほぼ同数。試験の `typing-proof@1` なら 2 倍)。Free の 1 日 1,000 write は約 8 分で尽き、1 人あたりでも約 5.6 時間ぶんにしかならない。Paid なら月に含まれる 100 万 write の約 1% で、超過課金になっても write 分で 1 コマ約 $0.05。数字は上の式からの**机上の見積もり**で、負荷試験で確かめたものではない。
+例 (既定の `typing-proof@2`): 40 人 × 90 分 × 3 件/分 = 約 10,800 write (read もほぼ同数)。Free の 1 日 1,000 write は約 8 分で尽き、1 人あたりでも約 5.6 時間ぶんにしかならない。Paid なら月に含まれる 100 万 write の約 1% で、超過課金になっても write 分で 1 コマ約 $0.05。数字は上の式からの**机上の見積もり**で、負荷試験で確かめたものではない。
 
 手元で模擬の KV を使って測った結果 (要求・再送・保存失敗の件数) と、実環境で測る計画は [load.md](load.md) (公開環境の人数の保証ではない。#1013)。
 

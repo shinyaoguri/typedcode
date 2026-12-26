@@ -11,8 +11,8 @@ import {
   frozenOptions,
   loadLegacyExamPackage,
   loadLegacyProof,
-  loadV1ExamPackage,
-  loadV1Proof,
+  loadV2ExamPackage,
+  loadV2Proof,
   type ProofJson,
 } from './fixtures.js';
 
@@ -38,10 +38,10 @@ const CASES: ExamCase[] = [
     casualProof: () => loadLegacyProof('casual-anchored'),
   },
   {
-    label: 'typing-proof@1 (exam-package@1)',
-    examProof: () => loadV1Proof('exam'),
-    examPackage: () => loadV1ExamPackage(),
-    casualProof: () => loadV1Proof('casual'),
+    label: 'typing-proof@2 (exam-package@2)',
+    examProof: () => loadV2Proof('exam'),
+    examPackage: () => loadV2ExamPackage(),
+    casualProof: () => loadV2Proof('casual'),
   },
 ];
 
@@ -82,9 +82,10 @@ describe.each(CASES)('the problem binding of a $label proof', ({ examProof, exam
 
   it('rejects an exam package given for a proof without an exam block, without failing its integrity', async () => {
     const result = await verifyProof(casualProof(), frozenOptions({ mode: 'fast', examPackage: examPackage() }));
+    const without = await verifyProof(casualProof(), frozenOptions({ mode: 'fast' }));
 
     expect(result.decision).toBe('rejected');
     expect(result.reasons).toEqual([{ source: 'exam-package', code: 'proof-has-no-exam' }]);
-    expect(result.integrity).toBe('partial');
+    expect(result.integrity).toBe(without.integrity);
   });
 });

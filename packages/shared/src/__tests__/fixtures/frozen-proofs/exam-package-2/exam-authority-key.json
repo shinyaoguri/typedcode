@@ -1,0 +1,13 @@
+{
+  "keyId": "frozen-exam-package-2-0001",
+  "algorithm": "ECDSA-P256",
+  "publicKeyJwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "WgHeQxnXrOoaNztL419o2EJNLI7FZUtwywI848oVbT8",
+    "y": "zaBqh5t5siovlyqxUv44GOnKsPZNf_6-9AAlNrG10jU"
+  },
+  "status": "active",
+  "validFrom": "2026-01-01T00:00:00.000Z",
+  "description": "Test exam authority key for the frozen exam-package@2 (#1402). Private key discarded; never add to the production registry."
+}

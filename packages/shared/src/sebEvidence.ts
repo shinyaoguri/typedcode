@@ -80,7 +80,6 @@ export interface SebEvidenceInput {
 /** 仕様が SEB を記録するか。仕様を足して書き忘れると tsc が落ちる */
 const SPEC_RECORDS_SEB: Readonly<Record<SpecId, boolean>> = {
   'legacy-typing-proof@1.2.0': false,
-  'typing-proof@1': false,
   'typing-proof@2': true,
 };
 

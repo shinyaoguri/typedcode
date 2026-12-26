@@ -25,7 +25,7 @@ import {
   type StoredEvent,
 } from '../index.js';
 import type { ExamProofBlockV2, ExportedProofV2 } from '../types.js';
-import { createV1TestKeys, v1Context, type V1TestKeys } from './fixtures/typingProofV1Fixtures.js';
+import { createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 import { V2Recorder, examFixtureV2 } from './fixtures/typingProofV2Fixtures.js';
 
 // happy-dom の URL は file: を扱えないので、パスは node:path で組み立てる
@@ -45,13 +45,13 @@ const sebHash = (url: string, configKey: string): string =>
     .update(url + configKey, 'utf8')
     .digest('hex');
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 /** Config Key を 2 つ指定した問題パッケージ */
 let file: ExamPackageFileV2;
 let exam: ExamProofBlockV2;
 
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
   ({ file, exam } = await examFixtureV2(keys, { seb: { configKeys: [KEY_A, KEY_B] } }));
 });
 
@@ -78,7 +78,7 @@ async function summarize(
   const given = examPackage === NO_PACKAGE ? undefined : examPackage;
   const verification = await verifyProofBySpec(
     proof,
-    v1Context(keys, { mode: 'fast', examPackage: given, ...overrides })
+    testContext(keys, { mode: 'fast', examPackage: given, ...overrides })
   );
   const events = (proof as { proof: { events: StoredEvent[] } }).proof.events;
   const { integrityValid } = projectSpecResult({ proof, events, spec: verification }).result;
@@ -168,7 +168,7 @@ describe('matching the SEB records against the Config Keys of the exam package',
         });
       }
     });
-    const trust = { ...v1Context(keys).trust, checkpointKeys: [staging] };
+    const trust = { ...testContext(keys).trust, checkpointKeys: [staging] };
     expect(await summarize(proof, { trust })).toEqual({
       status: 'evaluated',
       code: 'seb-not-recorded',
@@ -181,14 +181,17 @@ describe('matching the SEB records against the Config Keys of the exam package',
 });
 
 describe('proofs with nothing to match', () => {
-  it.each([
-    ['legacy 1.2.0', 'exam-v1.proof.json'],
-    ['typing-proof@1', 'typing-proof-1/casual.proof.json'],
-  ])('says that the spec does not record SEB for a %s proof, with or without an exam package', async (_spec, name) => {
-    const expected = { status: 'not-applicable', code: 'seb-unsupported-spec' };
-    const proof = frozen(name);
-    expect([await summarize(proof), await summarize(proof, { examPackage: NO_PACKAGE })]).toEqual([expected, expected]);
-  });
+  it.each([['legacy 1.2.0', 'exam-v1.proof.json']])(
+    'says that the spec does not record SEB for a %s proof, with or without an exam package',
+    async (_spec, name) => {
+      const expected = { status: 'not-applicable', code: 'seb-unsupported-spec' };
+      const proof = frozen(name);
+      expect([await summarize(proof), await summarize(proof, { examPackage: NO_PACKAGE })]).toEqual([
+        expected,
+        expected,
+      ]);
+    }
+  );
 
   it('says that no exam package was given, even though the proof has SEB records', async () => {
     const proof = await examProof((r) => attest(r, KEY_A));
@@ -273,7 +276,7 @@ describe('proofs whose records cannot be trusted', () => {
     const given = await proof();
     const verification = await verifyProofBySpec(
       given,
-      v1Context(keys, { mode: 'fast', examPackage: file, ...overrides })
+      testContext(keys, { mode: 'fast', examPackage: file, ...overrides })
     );
     const events = (given as { proof: { events: StoredEvent[] } }).proof.events;
     expect(summarizeSebEvidence({ verification, integrityValid: true, examPackageProvided: true, events })).toBeNull();

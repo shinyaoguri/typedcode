@@ -84,7 +84,7 @@ describe('the analysis of an external replacement in a typing-proof@2 proof (#11
 });
 
 describe('an edit written into an event whose hash does not cover it (#1143)', () => {
-  // legacy 1.2.0 と typing-proof@1 のイベントは必ず `posw` を持ち、`edit` は hash の対象に無い。書き足しても検証は通る
+  // legacy 1.2.0 と typing-proof@2 のイベントは必ず `posw` を持ち、`edit` は hash の対象に無い。書き足しても検証は通る
   const withPosw = (events: StoredEvent[]): StoredEvent[] =>
     events.map((event) => ({
       ...event,

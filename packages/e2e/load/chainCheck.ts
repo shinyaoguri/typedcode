@@ -1,21 +1,21 @@
 /**
  * 署名した cp の正しさの検査 (#1013)。測定の終わりに全 envelope を見る。
  *
- * 署名の照合と連鎖のハッシュは shared の関数 (`verifySignedCheckpointV1` / `computeCheckpointLinkHashV1`) を呼ぶ。
- * 照合の項目は検証器 (`typingProofV1Verifier.ts` の `checkSignedCheckpoints`) と同じもののうち、イベント列が無くても
+ * 署名の照合と連鎖のハッシュは shared の関数 (`verifySignedCheckpointV2` / `computeCheckpointLinkHashV2`) を呼ぶ。
+ * 照合の項目は検証器 (`typingProofV2Verifier.ts` の `checkSignedCheckpoints`) と同じもののうち、イベント列が無くても
  * 見られるもの。検証器の関数は proof 全体を要るので、ここからは呼べない。
  */
 
 import {
-  computeCheckpointLinkHashV1,
+  computeCheckpointLinkHashV2,
   importVerifyKeyV1,
-  verifySignedCheckpointV1,
+  verifySignedCheckpointV2,
   type CheckpointPublicKey,
-  type SignedCheckpointPayloadV1,
+  type SignedCheckpointPayloadV2,
   type SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
 
-export type SignedEnvelope = SignedEnvelopeV1<SignedCheckpointPayloadV1>;
+export type SignedEnvelope = SignedEnvelopeV1<SignedCheckpointPayloadV2>;
 
 /** 1 タブぶんの記録。`envelopes` は cp の順 (eventIndex の昇順) で、未署名の cp は含めない */
 export interface SignedRecord {
@@ -74,13 +74,13 @@ export async function checkSignedRecords(
 
 async function checkRecord(record: SignedRecord, keys: ReadonlyMap<string, CryptoKey>): Promise<ChainProblem[]> {
   const problems: ChainProblem[] = [];
-  let previous: SignedCheckpointPayloadV1 | null = null;
+  let previous: SignedCheckpointPayloadV2 | null = null;
   for (const [position, envelope] of record.envelopes.entries()) {
     const report = (code: ChainProblemCode) => problems.push({ sessionId: record.sessionId, position, code });
     const payload = envelope.payload;
 
     const key = keys.get(envelope.keyId);
-    if (!key || !(await verifySignedCheckpointV1(envelope, key)).valid) {
+    if (!key || !(await verifySignedCheckpointV2(envelope, key)).valid) {
       report('signature');
       // payload の形も信用できないので、この記録の残りは見ない
       return problems;
@@ -94,7 +94,7 @@ async function checkRecord(record: SignedRecord, keys: ReadonlyMap<string, Crypt
     ) {
       report('sequence');
     }
-    const expectedLink: string | null = previous === null ? null : computeCheckpointLinkHashV1(previous);
+    const expectedLink: string | null = previous === null ? null : computeCheckpointLinkHashV2(previous);
     if (payload.previousSignedCheckpointHash !== expectedLink) report('link');
     if (payload.firstSeenAt !== record.envelopes[0]!.payload.firstSeenAt) report('first-seen-at');
     if (previous !== null && !(Date.parse(payload.serverTimestamp) > Date.parse(previous.serverTimestamp))) {

@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe('parsePackageFormatOverride', () => {
-  it('maps the editor override values to a package format and ignores anything else', () => {
+  it('maps the editor override values to a package format and ignores anything else, the retired @1 included (#1403)', () => {
     expect([
       parsePackageFormatOverride('typing-proof@1'),
       parsePackageFormatOverride('v1'),
@@ -22,20 +22,20 @@ describe('parsePackageFormatOverride', () => {
       parsePackageFormatOverride('legacy'),
       parsePackageFormatOverride('nonsense'),
       parsePackageFormatOverride(null),
-    ]).toEqual(['exam-package@1', 'exam-package@1', 'exam-package@2', 'exam-package@2', 'legacy', null, null]);
+    ]).toEqual([null, null, 'exam-package@2', 'exam-package@2', 'legacy', null, null]);
   });
 });
 
 describe('resolvePackageFormat', () => {
-  it('defaults to exam-package@1 when nothing overrides it (#937)', () => {
-    expect(DEFAULT_PACKAGE_FORMAT).toBe('exam-package@1');
-    expect(resolvePackageFormat()).toBe('exam-package@1');
+  it('defaults to exam-package@2 when nothing overrides it (#1402)', () => {
+    expect(DEFAULT_PACKAGE_FORMAT).toBe('exam-package@2');
+    expect(resolvePackageFormat()).toBe('exam-package@2');
   });
 
   it('follows the dev localStorage override, and the URL query wins over it', () => {
     window.localStorage.setItem(DEV_PROOF_SPEC_STORAGE_KEY, 'legacy');
     expect(resolvePackageFormat()).toBe('legacy');
-    window.history.replaceState(null, '', '/?tcProofSpec=typing-proof@1');
-    expect(resolvePackageFormat()).toBe('exam-package@1');
+    window.history.replaceState(null, '', '/?tcProofSpec=typing-proof@2');
+    expect(resolvePackageFormat()).toBe('exam-package@2');
   });
 });

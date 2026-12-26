@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { toSpecContext } from '../context.js';
 import { verifyProof, type VerifyOptions } from '../index.js';
-import { EVALUATION_TIME, frozenOptions, frozenTrust, loadV1Proof } from './fixtures.js';
+import { EVALUATION_TIME, frozenOptions, frozenTrust, loadV2Proof } from './fixtures.js';
 
 describe('verifyProof options that are missing or wrong', () => {
   const { trust } = frozenOptions();
@@ -32,14 +32,14 @@ describe('verifyProof options that are missing or wrong', () => {
     ['a policy that is not an object', { trust, evaluationTime: EVALUATION_TIME, policy: true }],
     ['a policy that is an array', { trust, evaluationTime: EVALUATION_TIME, policy: [] }],
   ])('throw a TypeError naming verifyProof for %s', async (_label, options) => {
-    const error = await verifyProof(loadV1Proof('casual'), options as VerifyOptions).catch((e: unknown) => e);
+    const error = await verifyProof(loadV2Proof('casual'), options as VerifyOptions).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(TypeError);
     expect((error as Error).message).toMatch(/^verifyProof: /);
   });
 
   it('leaves the checks of limits to the shared entry, which also throws a TypeError', async () => {
-    await expect(verifyProof(loadV1Proof('casual'), frozenOptions({ limits: { maxEvents: -1 } }))).rejects.toThrow(
+    await expect(verifyProof(loadV2Proof('casual'), frozenOptions({ limits: { maxEvents: -1 } }))).rejects.toThrow(
       TypeError
     );
   });
@@ -83,7 +83,7 @@ describe('the context handed to the shared entry', () => {
       requireAnchorDensity: true,
       requireSignedCheckpoints: true,
       requireTerminalAnchor: false,
-      acceptedSpecs: ['typing-proof@1'],
+      acceptedSpecs: ['typing-proof@2'],
     } as const;
 
     expect(toSpecContext(frozenOptions({ policy })).policy).toEqual(policy);

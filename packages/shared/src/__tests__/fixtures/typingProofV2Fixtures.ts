@@ -3,7 +3,7 @@
  *
  * 書き手 (`TypingProof` の v2 モード) は #1143 でまだ無いので、`specs/typingProofV2/` の式でイベントを 1 件ずつつなぐ。
  * 署名 cp・受領・SEB の記録を、記録の途中に (正しい順でも、間違った順でも) 挟めるようにしてある。時計は仮想で、
- * `advance` でだけ進む。鍵と context は版によらないので typing-proof@1 のもの (`createV1TestKeys`・`v1Context`) を使う。
+ * `advance` でだけ進む。鍵と context は版によらないので typing-proof@1 のもの (`createTestKeys`・`testContext`) を使う。
  *
  * `exportProof` は `JSON.parse(JSON.stringify(...))` を通した値 (ファイルとして書き出した後の値) を返す。
  */
@@ -51,15 +51,15 @@ import type {
   StoredEventV2,
 } from '../../types.js';
 import {
-  V1_COMPONENTS,
-  V1_FAST_KDF,
-  V1_ISSUED_AT,
-  V1_RELEASE_TIME,
-  V1_SERVER_NONCE,
-  V1_START_TOKEN,
-  type V1Signer,
-  type V1TestKeys,
-} from './typingProofV1Fixtures.js';
+  TEST_COMPONENTS,
+  TEST_FAST_KDF,
+  TEST_ISSUED_AT,
+  TEST_RELEASE_TIME,
+  TEST_SERVER_NONCE,
+  TEST_START_TOKEN,
+  type TestSigner,
+  type TestKeys,
+} from './recordedProofFixtures.js';
 
 export const V2_SESSION_ID = 'v2-session';
 const ROOT_NONCE = 'd'.repeat(64);
@@ -107,9 +107,9 @@ export class V2Recorder {
   constructor(options: V2RecorderOptions = {}) {
     this.options = options;
     this.mode = options.mode ?? (options.exam ? 'exam' : options.token ? 'class' : 'casual');
-    const components = JSON.parse(JSON.stringify(options.components ?? V1_COMPONENTS)) as FingerprintComponents;
+    const components = JSON.parse(JSON.stringify(options.components ?? TEST_COMPONENTS)) as FingerprintComponents;
     this.fingerprint = { hash: computeFingerprintHashV1(components), components };
-    this.startedAtMs = Date.parse(options.startedAt ?? V1_ISSUED_AT);
+    this.startedAtMs = Date.parse(options.startedAt ?? TEST_ISSUED_AT);
     this.root = computeRootV2({
       mode: this.mode,
       fingerprintHash: this.fingerprint.hash,
@@ -246,7 +246,7 @@ export class V2Recorder {
   }
 
   /** イベントを指す cp を作って署名する (連鎖は editor の SignedCheckpointService と同じ規則) */
-  async sign(signer: V1Signer, options: SignOptions = {}): Promise<SignedEnvelopeV1<SignedCheckpointPayloadV2>> {
+  async sign(signer: TestSigner, options: SignOptions = {}): Promise<SignedEnvelopeV1<SignedCheckpointPayloadV2>> {
     const eventIndex = options.eventIndex ?? this.events.length - 1;
     const event = this.events[eventIndex]!;
     const signed = this.checkpoints.flatMap((cp) => cp.signature?.payload ?? []);
@@ -286,14 +286,14 @@ export class V2Recorder {
   }
 
   /** いまの先頭に署名を取り、`networkMs` 後に受け取る。受領のイベントの番号を返す */
-  async signAndReceive(signer: V1Signer, networkMs = 1000): Promise<number> {
+  async signAndReceive(signer: TestSigner, networkMs = 1000): Promise<number> {
     const envelope = await this.sign(signer, { delayMs: networkMs });
     return this.advance(networkMs).receive(envelope);
   }
 
   /** SEB の記録を残す (既定は、いまの先頭で nonce を求めた正しい記録) */
   async attestSeb(
-    signer: V1Signer,
+    signer: TestSigner,
     overrides: Partial<SebAttestationPayloadV1> = {},
     tamper: (envelope: SignedEnvelopeV1<SebAttestationPayloadV1>) => void = () => {}
   ): Promise<number> {
@@ -352,7 +352,7 @@ export class V2Recorder {
       typingProofData,
       proof: { totalEvents: events.length, finalHash: this.head, startTime: 0, endTime: last, events },
       fingerprint: this.fingerprint,
-      metadata: { userAgent: 'TypedCode typing-proof@2 fixture', timestamp: V1_ISSUED_AT, isPureTyping: true },
+      metadata: { userAgent: 'TypedCode typing-proof@2 fixture', timestamp: TEST_ISSUED_AT, isPureTyping: true },
       ...(this.checkpoints.length > 0 ? { checkpoints: this.checkpoints } : {}),
       ...(token ? { sessionStartToken: token } : {}),
       ...(exam ? { exam } : {}),
@@ -364,7 +364,7 @@ export class V2Recorder {
 }
 
 export function sessionTokenV2(
-  signer: V1Signer,
+  signer: TestSigner,
   overrides: Partial<SessionTokenPayloadV2> = {}
 ): Promise<SignedEnvelopeV1<SessionTokenPayloadV2>> {
   return createSessionTokenV2(
@@ -373,9 +373,9 @@ export function sessionTokenV2(
       specVersion: 2,
       proofSpec: 'typing-proof@2',
       sessionId: V2_SESSION_ID,
-      serverNonce: V1_SERVER_NONCE,
-      fingerprintHash: computeFingerprintHashV1(V1_COMPONENTS),
-      issuedAt: V1_ISSUED_AT,
+      serverNonce: TEST_SERVER_NONCE,
+      fingerprintHash: computeFingerprintHashV1(TEST_COMPONENTS),
+      issuedAt: TEST_ISSUED_AT,
       turnstileVerified: true,
       hostname: null,
       action: null,
@@ -387,7 +387,7 @@ export function sessionTokenV2(
 
 /** 1 問 (`p1`。許可言語 `c`) の exam-package@2 と、それに束縛する proof の `exam` */
 export async function examFixtureV2(
-  keys: V1TestKeys,
+  keys: TestKeys,
   { seb = null, input = null }: { seb?: ExamPackageSebV2 | null; input?: ExamPackageInputV2 | null } = {}
 ): Promise<{ file: ExamPackageFileV2; exam: ExamProofBlockV2 }> {
   const problem = { problemId: 'p1', statement: '# Problem 1' };
@@ -396,15 +396,15 @@ export async function examFixtureV2(
       examId: 'v2-exam',
       problemId: 'bundle',
       variant: null,
-      kdf: V1_FAST_KDF,
-      releaseTime: V1_RELEASE_TIME,
+      kdf: TEST_FAST_KDF,
+      releaseTime: TEST_RELEASE_TIME,
       deadline: '2999-12-31T23:59:59.999Z',
       allowed: { languages: ['c'] },
       seb,
       input,
     },
     { schema: EXAM_BUNDLE_SCHEMA, problems: [problem] },
-    V1_START_TOKEN,
+    TEST_START_TOKEN,
     keys.examAuthority
   );
   return {
@@ -416,7 +416,7 @@ export async function examFixtureV2(
       variant: file.variant,
       packageHash: computeExamPackageHashV2(examPackageCoreOfV2(file)),
       problemContentHash: await computeBundleProblemHash(problem),
-      startToken: V1_START_TOKEN,
+      startToken: TEST_START_TOKEN,
     },
   };
 }

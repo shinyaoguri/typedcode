@@ -10,18 +10,18 @@ import { describe, expect, it } from 'vitest';
 import type { CheckpointPublicKey, ExamAuthorityKey, ProofFile } from '@typedcode/shared';
 import { buildResultEntry } from '../resultJson.js';
 import { verifyProof, type CLIVerificationResult, type VerifyProofOptions } from '../verify.js';
-import { loadFrozen } from './helpers/frozenV1.js';
+import { loadFrozen } from './helpers/frozenV2.js';
 
-const proof = (): ProofFile => loadFrozen<ProofFile>('../exam-v2.proof.json');
-const tcexam = (name: 'exam-v1' | 'exam-v2'): unknown => loadFrozen(`../${name}.tcexam.json`);
+const proof = (): ProofFile => loadFrozen<ProofFile>('./exam-v2.proof.json');
+const tcexam = (name: 'exam-v1' | 'exam-v2'): unknown => loadFrozen(`./${name}.tcexam.json`);
 
 function verify(options: VerifyProofOptions): Promise<CLIVerificationResult> {
   return verifyProof(proof(), {
     mode: 'fast',
     signedCheckpointKeyRegistry: [
-      { ...loadFrozen<Omit<CheckpointPublicKey, 'environment'>>('../checkpoint-key.json'), environment: 'production' },
+      { ...loadFrozen<Omit<CheckpointPublicKey, 'environment'>>('./checkpoint-key.json'), environment: 'production' },
     ],
-    examAuthorityKeyRegistry: [loadFrozen<ExamAuthorityKey>('../exam-authority-key.json')],
+    examAuthorityKeyRegistry: [loadFrozen<ExamAuthorityKey>('./exam-authority-key.json')],
     ...options,
   });
 }
@@ -42,7 +42,7 @@ describe('the exam package gate for a legacy exam proof', () => {
 
   it.each([
     ['the package of another exam', () => tcexam('exam-v1')],
-    ['an exam-package@1, which cannot bind a legacy proof', () => loadFrozen('exam.package.json')],
+    ['an exam-package@2, which cannot bind a legacy proof', () => loadFrozen('exam.package.json')],
   ])('fails the binding and keeps the root anchor requirement when given %s', async (_label, examPackage) => {
     const result = await verify({ requireRootAnchor: true, examPackage: examPackage() });
     expect(result.valid).toBe(false);

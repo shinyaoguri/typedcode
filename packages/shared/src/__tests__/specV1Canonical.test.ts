@@ -276,12 +276,12 @@ describe('SpecV1Error', () => {
   });
 
   it('states the code in the message when there is no path', () => {
-    expect(new SpecV1Error('cyclic').message).toBe('typing-proof@1: cyclic');
+    expect(new SpecV1Error('cyclic').message).toBe('typing-proof: cyclic');
   });
 
   it('states the code and the path in the message', () => {
     expect(new SpecV1Error('field-invalid', 'anchor.nonce').message).toBe(
-      'typing-proof@1: field-invalid at anchor.nonce'
+      'typing-proof: field-invalid at anchor.nonce'
     );
   });
 });

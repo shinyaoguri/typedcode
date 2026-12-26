@@ -25,7 +25,7 @@ export type { CheckpointKeyEnvironment, CheckpointPublicKey, ExamAuthorityKey };
 export const VERIFIER_RESULT_SCHEMA = 1 as const;
 
 /** 登録済みの仕様の識別子 (ADR-0053 §2) */
-export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@1' | 'typing-proof@2';
+export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@2';
 
 /** 登録済みの仕様の一覧 (shared の registry の写し)。`policy.acceptedSpecs` の省略は、これをすべて受理する */
 export const REGISTERED_SPECS: readonly SpecId[] = Object.freeze([...REGISTERED_SPEC_IDS]);
@@ -100,8 +100,8 @@ export interface VerifyOptions {
   mode?: 'full' | 'fast';
   policy?: AcceptancePolicy;
   /**
-   * 試験の問題パッケージを JSON.parse した値 (legacy の proof には `.tcexam`、typing-proof@1 には
-   * exam-package@1、typing-proof@2 には exam-package@2)。
+   * 試験の問題パッケージを JSON.parse した値 (legacy の proof には `.tcexam`、typing-proof@2 には
+   * exam-package@2)。
    * 署名・復号・束縛はこのパッケージが検証する。「束縛は検証済み」と申告する口は無い (ADR-0054 §1)
    */
   examPackage?: unknown;

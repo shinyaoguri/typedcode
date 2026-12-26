@@ -1,8 +1,11 @@
 import type {
   AvailableRecordedOperations,
   CharacterOrigin,
+  RecordedAssistState,
   RecordedEnvironmentProbe,
   RecordedSearch,
+  TypingAssistCode,
+  TypingAssistItem,
 } from '@typedcode/shared';
 
 /**
@@ -203,7 +206,7 @@ export interface VerifyTranslationKeys {
     anchoringNoFailures: string;
     anchoringFailedAt: string;
     anchoringWarningRevoked: string;
-    // 仕様と言語の履歴 (typing-proof@1。#934)
+    // 仕様と言語の履歴 (typing-proof@2。#934)
     specTitle: string;
     specId: string;
     specLanguageHistory: string;
@@ -553,6 +556,9 @@ export interface VerifyTranslationKeys {
     more: string;
     omitted: string;
     otherSource: string;
+    assistCodes: Record<TypingAssistCode, string>;
+    assistTurnedOff: string;
+    assistDifferences: string;
     advisory: string;
   };
 
@@ -621,6 +627,9 @@ export interface VerifyTranslationKeys {
     failureReasons: Record<AvailableRecordedOperations['screenshotFailures']['reasons'][number]['reason'], string>;
     probeTriggers: Record<RecordedEnvironmentProbe['trigger'], string>;
     probeStatuses: Record<RecordedEnvironmentProbe['status'], string>;
+    typingAssist: string;
+    assistItems: Record<TypingAssistItem, string>;
+    assistStates: Record<RecordedAssistState, string>;
   };
 
   // 三層保証語彙 (ADR-0020)

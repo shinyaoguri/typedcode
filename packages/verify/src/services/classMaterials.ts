@@ -7,19 +7,14 @@
  * 照合は参考の表示で、検証の結果 (`valid`)・信頼度・タブの status には入れない。
  */
 
-import {
-  readClassPackage,
-  type ClassAttachmentCheck,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
-} from '@typedcode/shared';
+import { readClassPackage, type ClassAttachmentCheck, type AnyClassPackage } from '@typedcode/shared';
 import type { VerifyTabState } from '../types.js';
 import { normalizeProofMode } from './proofMode.js';
 
 export type ClassPackageErrorKey = 'errors.classInvalidPackage' | 'errors.classPackageNewerFormat';
 
 export type ClassPackageInput =
-  | { ok: true; classPackage: ClassPackage | ClassPackageWithMaterials }
+  | { ok: true; classPackage: AnyClassPackage }
   | { ok: false; errorKey: ClassPackageErrorKey };
 
 /** `.tcclass` のファイルの中身を読む。「壊れている」と「この検証器より新しい形式」を分ける (問題パッケージと同じ。#223) */

@@ -6,8 +6,8 @@
  * 「KV の遅延 + 手元の計算機の処理時間」になる。
  */
 
-import { issueSessionTokenV1, type CheckpointPublicKey } from '@typedcode/shared/checkpoint';
-import type { SessionTokenV1 } from '../../editor/src/services/sessionToken.js';
+import { issueSessionTokenV2, type CheckpointPublicKey } from '@typedcode/shared/checkpoint';
+import type { SessionTokenV2 } from '../../editor/src/services/sessionToken.js';
 import { handleSignCheckpoint, type CheckpointEnv } from '../../workers/src/checkpoint.js';
 import { MockKv, type KvProfile } from './mockKv.js';
 import { seededHex64 } from './seededRandom.js';
@@ -84,9 +84,9 @@ export class SigningServer {
     };
   }
 
-  /** `/api/session/start` の代わりに、typing-proof@1 (試験のタブ) の token を作る。Turnstile は通らない */
-  issueToken(sessionId: string): Promise<SessionTokenV1> {
-    return issueSessionTokenV1(
+  /** `/api/session/start` の代わりに、typing-proof@2 (既定のタブ) の token を作る。Turnstile は通らない */
+  issueToken(sessionId: string): Promise<SessionTokenV2> {
+    return issueSessionTokenV2(
       { sessionId, fingerprintHash: seededHex64(this.seed, `fingerprint:${sessionId}`) },
       {
         serverNonce: seededHex64(this.seed, `nonce:${sessionId}`),

@@ -52,7 +52,7 @@ vi.mock('../../../services/SignedCheckpointService.js', () => ({
 }));
 
 /** 新しいタブの仕様。null なら既定のまま。記録を計算中のままにするテストだけ、PoSW を計算する仕様にする */
-const recording = vi.hoisted(() => ({ spec: null as 'typing-proof@1' | null }));
+const recording = vi.hoisted(() => ({ spec: null as 'legacy' | null }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../config/proofSpec.js')>();
   return { ...actual, resolveNewTabProofSpec: () => recording.spec ?? actual.resolveNewTabProofSpec() };
@@ -311,7 +311,7 @@ describe('a page that ends between the two saves of another tab operation', () =
   });
 
   it('brings back a tab whose closing never finished, because it is not in the closed tabs either', async () => {
-    recording.spec = 'typing-proof@1';
+    recording.spec = 'legacy'; // 計算中のイベントを作るので、PoSW を持つ仕様にする
     const page = openPage();
     const a = await openTab(page, 'a.c', 'closing');
     const b = await openTab(page, 'b.c');
@@ -320,7 +320,6 @@ describe('a page that ends between the two saves of another tab operation', () =
     void type(a, '!');
     page.deleteTab(a.id);
     leave(page);
-    MockPoswWorker.hold = false;
     expect(await page.listArchivedTabs()).toEqual([]);
 
     const restarted = await restart();
@@ -356,7 +355,7 @@ describe('the tabs that a restart does not add', () => {
     };
     const problems = [];
     for (const problemId of ['p1', 'p2', 'p3']) {
-      problems.push(await openTab(page, `${problemId}.c`, problemId, { examV1: { ...binding, problemId } }));
+      problems.push(await openTab(page, `${problemId}.c`, problemId, { examV2: { ...binding, problemId } }));
     }
     page.setExamLock(true);
     await savesSettled(page);

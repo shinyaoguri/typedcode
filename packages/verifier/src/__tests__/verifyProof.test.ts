@@ -1,11 +1,18 @@
 /**
- * `verifyProof` の結論 (#1123 受け入れ条件 1)。legacy 1.2.0 と typing-proof@1 の凍結 proof で、正直・改ざん・未対応の版・
+ * `verifyProof` の結論 (#1123 受け入れ条件 1)。legacy 1.2.0 と typing-proof@2 の凍結 proof で、正直・改ざん・未対応の版・
  * 上限の超過・fast が、それぞれの `decision` と機械用の理由になることを固定する。
  */
 
 import { describe, expect, it } from 'vitest';
 import { verifyProof } from '../index.js';
-import { FULL_VERIFY_TIMEOUT_MS, frozenOptions, loadLegacyProof, loadV1Proof, type ProofJson } from './fixtures.js';
+import {
+  FULL_VERIFY_TIMEOUT_MS,
+  frozenOptions,
+  loadLegacyProof,
+  loadRetiredProof,
+  loadV2Proof,
+  type ProofJson,
+} from './fixtures.js';
 
 interface SpecCase {
   label: string;
@@ -13,6 +20,8 @@ interface SpecCase {
   /** 対応していない版を名乗らせる */
   unregistered: () => ProofJson;
   unregisteredCode: string;
+  /** fast で検証した正直な proof の完全性と限定 (PoSW を持つのは legacy だけ) */
+  fast: { integrity: 'partial' | 'proven'; limitations: string[] };
 }
 
 const CASES: SpecCase[] = [
@@ -21,16 +30,18 @@ const CASES: SpecCase[] = [
     honest: () => loadLegacyProof('casual-anchored'),
     unregistered: () => ({ ...loadLegacyProof('casual-anchored'), version: '9.9.9' }),
     unregisteredCode: 'version-not-registered',
+    fast: { integrity: 'partial', limitations: ['legacy-spec-version-unbound', 'posw-not-recomputed'] },
   },
   {
-    label: 'typing-proof@1',
-    honest: () => loadV1Proof('session'),
-    unregistered: () => ({ ...loadV1Proof('session'), specVersion: 3 }),
+    label: 'typing-proof@2',
+    honest: () => loadV2Proof('session'),
+    unregistered: () => ({ ...loadV2Proof('session'), specVersion: 3 }),
     unregisteredCode: 'kind-not-registered',
+    fast: { integrity: 'proven', limitations: [] },
   },
 ];
 
-describe.each(CASES)('verifyProof on a $label proof', ({ honest, unregistered, unregisteredCode }) => {
+describe.each(CASES)('verifyProof on a $label proof', ({ honest, unregistered, unregisteredCode, fast }) => {
   it(
     'accepts the honest proof with no reasons and proven integrity in full mode',
     async () => {
@@ -41,11 +52,11 @@ describe.each(CASES)('verifyProof on a $label proof', ({ honest, unregistered, u
     FULL_VERIFY_TIMEOUT_MS
   );
 
-  it('keeps the honest proof accepted in fast mode but only with partial integrity', async () => {
+  it('keeps the honest proof accepted in fast mode, partial only when a PoSW was not recomputed', async () => {
     const result = await verifyProof(honest(), frozenOptions({ mode: 'fast' }));
 
-    expect([result.decision, result.reasons, result.integrity]).toEqual(['accepted', [], 'partial']);
-    expect(result.limitations).toContain('posw-not-recomputed');
+    expect([result.decision, result.reasons, result.integrity]).toEqual(['accepted', [], fast.integrity]);
+    expect(result.limitations).toEqual(fast.limitations);
   });
 
   it('rejects a proof whose content was changed, naming the failed check and its code', async () => {
@@ -103,15 +114,30 @@ describe.each(CASES)('verifyProof on a $label proof', ({ honest, unregistered, u
     expect([result.decision, result.reasons, result.integrity]).toEqual([
       'rejected',
       [{ source: 'acceptance', code: 'spec-not-accepted' }],
-      'partial',
+      fast.integrity,
     ]);
   });
+});
+
+describe('verifyProof on a proof of the retired typing-proof@1 (#1403)', () => {
+  it.each(['casual', 'session', 'exam'] as const)(
+    'answers the frozen %s proof as unsupported, never as broken or tampered',
+    async (name) => {
+      const result = await verifyProof(loadRetiredProof(name), frozenOptions({ mode: 'fast' }));
+
+      expect([result.decision, result.reasons, result.integrity]).toEqual([
+        'unsupported',
+        [{ source: 'support', code: 'kind-not-registered' }],
+        'not-evaluated',
+      ]);
+    }
+  );
 });
 
 describe('verifyProof under an acceptance policy', () => {
   it('rejects a proof without signed checkpoints with each violation, keeping the count of unsigned tail events', async () => {
     const policy = { requireSignedCheckpoints: true, requireTerminalAnchor: true } as const;
-    const result = await verifyProof(loadV1Proof('casual'), frozenOptions({ mode: 'fast', policy }));
+    const result = await verifyProof(loadV2Proof('casual'), frozenOptions({ mode: 'fast', policy }));
 
     expect(result.reasons).toEqual([
       { source: 'acceptance', code: 'signed-checkpoints-missing' },
@@ -119,7 +145,7 @@ describe('verifyProof under an acceptance policy', () => {
     ]);
     expect(result.acceptance.violations.map(({ code, unsignedTailEvents }) => [code, unsignedTailEvents])).toEqual([
       ['signed-checkpoints-missing', undefined],
-      ['terminal-anchor-missing', 16],
+      ['terminal-anchor-missing', 31],
     ]);
     expect(result.acceptance.applied).toMatchObject({ ...policy, requireRootAnchor: false });
   });
@@ -139,7 +165,7 @@ describe('verifyProof on input that is not a proof', () => {
 
 describe('verifyProof copies the evaluation inputs into the result', () => {
   it('records the evaluation time, the mode and the trust label it was given', async () => {
-    const result = await verifyProof(loadV1Proof('casual'), frozenOptions({ mode: 'fast' }));
+    const result = await verifyProof(loadV2Proof('casual'), frozenOptions({ mode: 'fast' }));
 
     expect(result.evaluation).toEqual({ time: '2026-12-31T00:00:00.000Z', mode: 'fast' });
     expect(result.trust.snapshot.label).toBe('frozen-fixtures');
@@ -147,13 +173,13 @@ describe('verifyProof copies the evaluation inputs into the result', () => {
   });
 
   it('defaults to full mode', async () => {
-    const result = await verifyProof(loadV1Proof('casual'), frozenOptions());
+    const result = await verifyProof(loadV2Proof('casual'), frozenOptions());
 
     expect(result.evaluation.mode).toBe('full');
   });
 
   it('reports the progress of every event', async () => {
-    const proof = loadV1Proof('casual');
+    const proof = loadV2Proof('casual');
     const seen: number[] = [];
     await verifyProof(proof, frozenOptions({ mode: 'fast', onProgress: (current) => seen.push(current) }));
 
@@ -165,7 +191,7 @@ describe('verifyProof copies the evaluation inputs into the result', () => {
     controller.abort(new Error('stop'));
 
     await expect(
-      verifyProof(loadV1Proof('casual'), frozenOptions({ mode: 'fast', signal: controller.signal }))
+      verifyProof(loadV2Proof('casual'), frozenOptions({ mode: 'fast', signal: controller.signal }))
     ).rejects.toThrow('stop');
   });
 });

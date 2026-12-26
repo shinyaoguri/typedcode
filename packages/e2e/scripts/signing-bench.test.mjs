@@ -22,7 +22,7 @@ const { MockKv } = await load('mockKv');
 const { runScenario } = await load('runScenario');
 const { checkSignedRecords } = await load('chainCheck');
 const { createBenchKeys } = await load('signingServer');
-const { computeCheckpointLinkHashV1, signCheckpointV1 } = await tsImport(
+const { computeCheckpointLinkHashV2, signCheckpointV2 } = await tsImport(
   '@typedcode/shared/checkpoint',
   import.meta.url
 );
@@ -161,7 +161,7 @@ async function signedChain(keys, forge = (_position, parts) => parts) {
         initialEventChainHash: 'a'.repeat(64),
         chainHash: 'b'.repeat(64),
         contentHash: 'c'.repeat(64),
-        previousSignedCheckpointHash: position === 0 ? null : computeCheckpointLinkHashV1(envelopes.at(-1).payload),
+        previousSignedCheckpointHash: position === 0 ? null : computeCheckpointLinkHashV2(envelopes.at(-1).payload),
         totalEventsSincePrevious: 10,
         clientTimestamp: '2026-12-16T00:00:00.000Z',
       },
@@ -170,7 +170,7 @@ async function signedChain(keys, forge = (_position, parts) => parts) {
         serverTimestamp: `2026-12-16T00:00:0${position}.000Z`,
       },
     });
-    envelopes.push(await signCheckpointV1(input, server, keys.signer));
+    envelopes.push(await signCheckpointV2(input, server, keys.signer));
   }
   return { sessionId: 'session-a', tabId: 'tab-1', envelopes };
 }

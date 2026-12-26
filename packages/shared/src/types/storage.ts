@@ -34,8 +34,7 @@ import type { TemplateInjectionEventData } from './template.js';
 import type { ExamSessionContext } from './exam.js';
 import type { SessionStartToken } from './sessionStartToken.js';
 import type { AddedEventDataV2, EditV2 } from '../specs/typingProofV2/events.js';
-import type { ProofWriterSpec, TypingProofV1Context } from './typingProofV1.js';
-import type { TypingProofV2Context } from './typingProofV2.js';
+import type { ProofWriterSpec, TypingProofV2Context } from './typingProofV2.js';
 import type { FingerprintComponents } from './fingerprint.js';
 
 /** PendingEvent用のデータ型（RecordEventInput.dataと同等） */
@@ -105,16 +104,14 @@ export interface SerializedProofState {
   /** セッション開始トークン (ADR-0017)。casual/class で session/start 成功時のみ。リロード復帰で保持 */
   sessionStartToken?: SessionStartToken | null;
   /**
-   * 記録の仕様 (#914)。無ければ legacy 1.2.0。typing-proof@1 / @2 のときだけ書く (legacy の状態の形は変えない)。
+   * 記録の仕様 (#914)。無ければ legacy 1.2.0。typing-proof@2 のときだけ書く (legacy の状態の形は変えない)。
    * 復元 (`TypingProof.restoreState`) は仕様の違う状態を混ぜない。
    */
   spec?: ProofWriterSpec;
-  /** typing-proof@1 の mode と anchor の元。`spec` が typing-proof@1 のときだけ持つ */
-  typingProofV1?: TypingProofV1Context | null;
   /** typing-proof@2 の mode と anchor の元 (#1175)。`spec` が typing-proof@2 のときだけ持つ */
   typingProofV2?: TypingProofV2Context | null;
   /**
-   * 初期化したときの fingerprint (#944)。legacy でも typing-proof@1 でも書く。無ければ復元時の値で復元する
+   * 初期化したときの fingerprint (#944)。どの仕様でも書く。無ければ復元時の値で復元する
    * (`TypingProof.fromSerializedState`)
    */
   fingerprint?: SerializedFingerprint;
@@ -200,12 +197,10 @@ export interface StoredTabData {
   /** 閉じた時刻 (epoch ms)。`archived` が true の行だけが持つ */
   archivedAt?: number;
   /**
-   * タブの記録の仕様 (#935)。タブの作成時に決めて変えない。typing-proof@1 / @2 のタブだけが書く
+   * タブの記録の仕様 (#935)。タブの作成時に決めて変えない。typing-proof@2 のタブだけが書く
    * (legacy の行の形は変えない)。項目の無い旧い行は legacy として復元する。
    */
   spec?: ProofWriterSpec;
-  /** typing-proof@1 の mode と anchor の元 (root に束縛される)。`spec` が typing-proof@1 のときだけ持つ */
-  typingProofV1?: TypingProofV1Context | null;
   /** typing-proof@2 の mode と anchor の元 (#1175。root に束縛される)。`spec` が typing-proof@2 のときだけ持つ */
   typingProofV2?: TypingProofV2Context | null;
   /**
@@ -259,8 +254,11 @@ export interface StoredTabSwitchData {
  * 保存済みのイベント列に sequence の飛びがあったときも、記録を飛びの手前で切り詰め、その後のコードを
  * ここに残す (#878。`reason: 'sequence-gap'`)。飛びより後のイベントは `truncatedEvents` に写してから
  * events ストアから外す (ADR-0058)。証明には戻さない。
+ *
+ * もう書き出せない仕様 (`typing-proof@1`。#1403) で記録していたタブは、記録を全部外して新しい記録として始め、それまでの
+ * コードをここに残す (`reason: 'retired-spec'`)。
  */
-export type UnprovenContentReason = 'pending-events' | 'sequence-gap';
+export type UnprovenContentReason = 'pending-events' | 'sequence-gap' | 'retired-spec';
 
 export interface StoredUnprovenContentData {
   /** 追記の順 (autoIncrement) */
@@ -280,11 +278,12 @@ export interface StoredUnprovenContentData {
   detectedAt: number;
   /**
    * 元の content を残した理由。無い行 (#413 の版が書いた行) は `'pending-events'` (処理待ちが残ったまま閉じた)。
-   * `'sequence-gap'` は保存済みのイベント列の飛びで記録を切り詰めた (#878)
+   * `'sequence-gap'` は保存済みのイベント列の飛びで記録を切り詰めた (#878)、`'retired-spec'` はもう書き出せない仕様の記録
+   * だったので記録を外した (#1403)
    */
   reason?: UnprovenContentReason;
   /**
-   * `'sequence-gap'` のとき、切り詰めて events ストアから外した、飛びより後のイベント (保存されていた順)。
+   * 記録から外したイベント (保存されていた順)。`'sequence-gap'` なら飛びより後、`'retired-spec'` なら全部。
    * 証明ではない (チェーンに戻さない)。何が記録されていたかを後から確かめるためだけに残す
    */
   truncatedEvents?: StoredEvent[];
@@ -330,16 +329,14 @@ export interface LightweightProofState {
   /** セッション開始トークン (ADR-0017)。casual/class で session/start 成功時のみ。リロード復帰で保持 */
   sessionStartToken?: SessionStartToken | null;
   /**
-   * 記録の仕様 (#914)。無ければ legacy 1.2.0。typing-proof@1 / @2 のときだけ書く (legacy の状態の形は変えない)。
+   * 記録の仕様 (#914)。無ければ legacy 1.2.0。typing-proof@2 のときだけ書く (legacy の状態の形は変えない)。
    * 復元 (`TypingProof.restoreState`) は仕様の違う状態を混ぜない。
    */
   spec?: ProofWriterSpec;
-  /** typing-proof@1 の mode と anchor の元。`spec` が typing-proof@1 のときだけ持つ */
-  typingProofV1?: TypingProofV1Context | null;
   /** typing-proof@2 の mode と anchor の元 (#1175)。`spec` が typing-proof@2 のときだけ持つ */
   typingProofV2?: TypingProofV2Context | null;
   /**
-   * 初期化したときの fingerprint (#944)。legacy でも typing-proof@1 でも書く。無ければ復元時の値で復元する
+   * 初期化したときの fingerprint (#944)。どの仕様でも書く。無ければ復元時の値で復元する
    * (`TypingProof.fromSerializedState`)
    */
   fingerprint?: SerializedFingerprint;

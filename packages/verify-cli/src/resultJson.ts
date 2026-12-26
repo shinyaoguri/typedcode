@@ -129,7 +129,7 @@ export interface ResultJsonEntry {
   temporal: TemporalLevel | null;
   policyViolations: AcceptancePolicyViolationCode[];
   /**
-   * 検証に使った仕様 (#933。shared の `identifyProofSpec`): `legacy-typing-proof@1.2.0` / `typing-proof@1` /
+   * 検証に使った仕様 (#933。shared の `identifyProofSpec`): `legacy-typing-proof@1.2.0` / `typing-proof@2` /
    * `typing-proof@2`。
    * 仕様の検証器を選べなかった入力 (未対応の版・形式不正) は null。読めなかった入力 (`unreadable`) には付かない。
    */

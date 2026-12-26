@@ -67,8 +67,8 @@ test('連続打鍵の処理待ちが残ったまま読み直しても、保存�
   });
 
   const app = new EditorApp(page);
-  // 処理待ちは PoSW が作るので、PoSW を持つ typing-proof@1 のタブで見る (既定の typing-proof@2 は持たない。#1386)
-  await page.goto('/casual?tcProofSpec=typing-proof@1');
+  // 処理待ちは PoSW が作るので、PoSW を持つ legacy のタブで見る (既定の typing-proof@2 は持たない。#1386)
+  await page.goto('/casual?tcProofSpec=legacy');
   await app.waitReady();
   await app.focusEditor();
 

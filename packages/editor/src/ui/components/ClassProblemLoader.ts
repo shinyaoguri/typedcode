@@ -20,8 +20,7 @@ import {
   MAX_CLASS_MATERIALS_TOTAL_BYTES,
   MAX_INPUT_FILES,
   type ClassMaterialIssue,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
+  type AnyClassPackage,
 } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
@@ -40,10 +39,10 @@ const REJECTION_MESSAGES: Record<ClassPackageRejection, string> = {
 export class ClassProblemLoader {
   private overlay: HTMLElement | null = null;
   private a11y: DialogA11yHandle | null = null;
-  private pkg: ClassPackage | ClassPackageWithMaterials | null = null;
+  private pkg: AnyClassPackage | null = null;
 
   /** ローダを表示し、読み込んだ配布物 (教材入りなら `tcclass/2`)、またはスキップ時は null を resolve する。 */
-  prompt(): Promise<ClassPackage | ClassPackageWithMaterials | null> {
+  prompt(): Promise<AnyClassPackage | null> {
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
       overlay.className = 'exam-gate-overlay';

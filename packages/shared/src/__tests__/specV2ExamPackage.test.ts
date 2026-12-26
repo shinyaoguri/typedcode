@@ -1,12 +1,12 @@
 /**
  * `exam-package@2` の署名 core の検査・packageHash・署名 (#1172、ADR-0069 決定 7、system-spec §4.12)。
  *
- * packageHash の期待値は、実装と独立に組んだ計算 (`specV2Samples.ts` の `expectedHash`) で求める。形はまだ凍結していない
- * (#1138) ので、固定ベクタは置かない。
+ * packageHash の期待値は、実装と独立に組んだ計算 (`specV2Samples.ts` の `expectedHash`) で求める。凍結した値との照合は
+ * `specExamPackageV2Vectors.test.ts`。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { signExamPackageCoreV1 } from '../specs/typingProofV1/examPackage.js';
+import { signCanonicalV1 } from '../specs/typingProofV1/index.js';
 import { EXAM_PACKAGE_CORE_KEYS_V2, MAX_SEB_CONFIG_KEYS_V2 } from '../specs/typingProofV2/constants.js';
 import {
   computeExamPackageHashV2,
@@ -181,7 +181,7 @@ describe('the author signature over an exam-package@2 core', () => {
 
   it('does not carry over from an exam-package@1 core with the same contents', async () => {
     const { seb: _seb, input: _input, ...shared } = NO_SEB_CORE;
-    const v1Signature = await signExamPackageCoreV1({ ...shared, specVersion: 1 }, keys.privateKey);
+    const v1Signature = await signCanonicalV1({ ...shared, specVersion: 1 }, keys.privateKey);
     expect(await verifyExamPackageCoreSignatureV2(NO_SEB_CORE, v1Signature, keys.publicKey)).toBe(false);
   });
 });
@@ -284,7 +284,7 @@ describe('validateExamPackageCoreV2', () => {
     });
   });
 
-  it('checks the fields shared with exam-package@1', () => {
+  it('checks the fields that do not depend on the version', () => {
     expect(rejectionOf(() => validateExamPackageCoreV2(withField(SEB_CORE, 'kdf.params.memKiB', 255)))).toEqual({
       code: 'field-invalid',
       path: 'kdf.params.memKiB',

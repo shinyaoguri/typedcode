@@ -13,10 +13,13 @@ import {
 } from './helpers/app.js';
 import {
   moveSecondEditOutOfBounds,
+  RETIRED_EXAM_PACKAGE_PATH,
   writeFrozenExamPackage,
+  writeFrozenLegacyExam,
   writeFrozenProof,
-  writeFrozenProofV2,
+  writeRetiredProof,
 } from './helpers/frozenProofs.js';
+import { markStoredTabsAsRetired } from './helpers/retiredTab.js';
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
 import { explorerSources, openExplorer, requestDeleteFile } from './helpers/explorer.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
@@ -50,8 +53,10 @@ import {
 import { loadExamFixture } from './helpers/examFixture.js';
 import { failStorageProbe } from './helpers/faults.js';
 import {
+  CLASS_POLICIES,
   classPackageFile,
   loadClassPackage,
+  sampleClassPackage,
   sampleClassPackageWithExamples,
   waitDialogClosed,
   waitDialogOpen,
@@ -272,24 +277,24 @@ const SHOTS = [
       'エディタ (授業モード): 問題を読み込んだ直後のタブ。タブ名は配布した初期コードのファイル名のまま (`p1.c`)。拡張子が二重に付かない (#828)',
   },
   {
-    file: '34-verify-spec-v1.png',
+    file: '34-verify-spec.png',
     caption:
-      '検証 Web: 新仕様 typing-proof@1 の proof (凍結 proof の session。署名 cp と token 付き) の検証結果。仕様と言語の履歴のカードが出る。時刻アンカーは post-hoc の照合を通って anchored (#939)',
+      '検証 Web: typing-proof@2 の proof (凍結 proof の試験。署名 cp と token 付き) の検証結果。仕様と言語の履歴のカードが出る。時刻アンカーは post-hoc の照合を通って anchored (#939)',
   },
   {
-    file: '35-verify-spec-v1-card.png',
+    file: '35-verify-spec-card.png',
     caption:
-      '検証 Web: 34 の「仕様と言語の履歴」カード。仕様の識別子 (typing-proof@1) と、チェーンから導いた言語の切り替えの履歴 (javascript → typescript → javascript。イベント番号付き。#934)',
+      '検証 Web: 34 の「仕様と言語の履歴」カード。仕様の識別子 (typing-proof@2) と、チェーンから導いた言語の履歴 (イベント番号付き。#934)',
   },
   {
-    file: '36-verify-exam-package-v1-before.png',
+    file: '36-verify-exam-package-before.png',
     caption:
-      '検証 Web: 新仕様 typing-proof@1 の試験 proof (凍結 proof の exam) の試験束縛カード。問題パッケージ未提供なので root 束縛のみで、「問題パッケージ (.tcexam / exam-package@1) を読み込む」の導線が出る (#941)',
+      '検証 Web: typing-proof@2 の試験 proof (凍結 proof の exam) の試験束縛カード。問題パッケージ未提供なので root 束縛のみで、「問題パッケージ を読み込む」の導線が出る (#941)',
   },
   {
-    file: '37-verify-exam-package-v1-bound.png',
+    file: '37-verify-exam-package-bound.png',
     caption:
-      '検証 Web: 36 に exam-package@1 を読み込んだ後の試験束縛カード。束縛が検証され (署名・パッケージハッシュ・内容・starter・許可言語・時間枠)、時刻アンカーが exam-t0 になる (#941)',
+      '検証 Web: 36 に exam-package@2 を読み込んだ後の試験束縛カード。束縛が検証され (署名・パッケージハッシュ・内容・starter・許可言語・時間枠)、時刻アンカーが exam-t0 になる (#941)',
   },
   {
     file: '38-exam-gate-legacy-format.png',
@@ -346,8 +351,8 @@ const SHOTS = [
       '検証 Web: typing-proof@2 の凍結 proof の「操作の記録」カード (編集の原因・検索と置換・撮影の失敗・実行環境の確認。#1145)',
   },
   {
-    file: '49-verify-recorded-operations-v1.png',
-    caption: '検証 Web: typing-proof@1 の proof の「操作の記録」カード (この版では記録しない。0 件とは出さない。#1145)',
+    file: '49-verify-recorded-operations-legacy.png',
+    caption: '検証 Web: legacy 1.2.0 の proof の「操作の記録」カード (この版では記録しない。0 件とは出さない。#1145)',
   },
   {
     file: '50-editor-about.png',
@@ -452,6 +457,43 @@ const SHOTS = [
   {
     file: '63-exam-assist-off-en.png',
     caption: 'エディタ: 63 と同じ画面を英語で (#1323)',
+  },
+  {
+    file: '64-retired-tab.png',
+    caption:
+      'エディタ: 読むのをやめた typing-proof@1 のタブが保存に残っていたときの通知。書いたコードを確かめて、ダウンロードできる (#1403)',
+  },
+  {
+    file: '65-exam-gate-retired-format.png',
+    caption: 'エディタ: 試験の入口が、読むのをやめた exam-package@1 を断った状態 (壊れたファイルとは別の案内。#1403)',
+  },
+  {
+    file: '66-verify-retired-spec.png',
+    caption: '検証 Web: 読むのをやめた typing-proof@1 の proof の結果 (対応していない版。改ざんとは扱わない。#1403)',
+  },
+  {
+    file: '67-author-class-input.png',
+    caption: '作問画面: 授業の書き出しのパネルで、補完と自動インデントを切る選択をした状態 (#1315)',
+  },
+  {
+    file: '67-author-class-input-en.png',
+    caption: '作問画面: 67 と同じ画面を英語で (#1315)',
+  },
+  {
+    file: '68-class-assist-off.png',
+    caption: 'エディタ: 補完と自動インデントを切った課題。切ってある補助が問題文の上に出る (#1315)',
+  },
+  {
+    file: '68-class-assist-off-en.png',
+    caption: 'エディタ: 68 と同じ画面を英語で (#1315)',
+  },
+  {
+    file: '69-verify-class-assist.png',
+    caption: '検証 Web: 補助が使えた答案を、補助を切る指定の配布物と照合したカード (違いは参考の表示。#1315)',
+  },
+  {
+    file: '69-verify-class-assist-en.png',
+    caption: '検証 Web: 69 と同じカードを英語で (#1315)',
   },
 ] as const;
 
@@ -595,7 +637,6 @@ async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: Shot
 /** /author の書き出しのパネルの「入力の条件」を撮る (#1321)。base (選択肢の無い版) では、パネルだけが写る */
 async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 1500 });
-  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
   await openAuthorFolder(page, 'shots-material-1321', {
     ...TWO_PROBLEMS,
     '中間試験.exam.yaml':
@@ -613,6 +654,67 @@ async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
   await page
     .locator('#author-settings-panel')
     .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+}
+
+/** /author の書き出しのパネルで、授業の入力の補助を選んだ状態を撮る (#1315)。base では選ぶ欄が無い画面が写る */
+async function shootAuthorClassInput(page: Page, file: ShotFile): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 1300 });
+  await openAuthorFolder(page, 'shots-material-1315', {
+    ...TWO_PROBLEMS,
+    '第7回.exam.yaml':
+      'format: tc-exam/1\nexamId: week-7\nkind: class\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
+  });
+  await page.locator('#author-settings-toggle').click();
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'class');
+  await page.locator('input[name="author-class-policy"][value="take-home"]').check();
+  if (await page.locator('#author-export-input').isVisible()) {
+    await page.locator('input[name="author-assist"][value="specified"]').check();
+    await page.locator('[data-assist="completion"]').uncheck();
+    await page.locator('[data-assist="indent"]').uncheck();
+  }
+  await page.mouse.move(5, 5);
+  await page
+    .locator('#author-settings-panel')
+    .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
+}
+
+const CLASS_ASSIST_OFF = {
+  ...sampleClassPackage(),
+  schema: 'tcclass/3',
+  policy: CLASS_POLICIES.takeHome,
+  assist: { completion: false, brackets: true, indent: false },
+};
+
+/** 補完と自動インデントを切った課題を開いて打った状態を撮る (#1315)。base では「新しい版」と断るので写らない */
+async function shootClassAssistOff(page: Page, file: ShotFile): Promise<void> {
+  const app = new EditorApp(page);
+  await app.openModeFresh('assignment', { waitReady: false });
+  await waitDialogOpen(app, 'welcome');
+  await loadClassPackage(app, classPackageFile(CLASS_ASSIST_OFF));
+  await app.typeCode('int max(int a, int b) {\nreturn a > b ? a : b;');
+  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+  await page.screenshot({ path: out(file), animations: 'disabled', mask });
+}
+
+/** 補助が使えた答案を、補助を切る指定の配布物と照合したカードを撮る (#1315) */
+async function shootVerifyClassAssist(page: Page, file: ShotFile): Promise<void> {
+  const app = new EditorApp(page);
+  await app.openModeFresh('assignment', { waitReady: false });
+  await waitDialogOpen(app, 'welcome');
+  await loadClassPackage(app, classPackageFile({ ...sampleClassPackage(), policy: CLASS_POLICIES.takeHome }));
+  await app.typeCode(CODE);
+  await app.waitForSynced();
+  const zipPath = await app.exportViaLogButton();
+  const packagePath = test.info().outputPath('week-7.tcclass');
+  writeFileSync(packagePath, JSON.stringify(CLASS_ASSIST_OFF));
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([zipPath]);
+  await web.loadClassPackage(packagePath);
+  const card = page.locator('#card-class-materials');
+  await expect(card).toHaveAttribute('data-state', 'compared');
+  await card.screenshot({ path: out(file), animations: 'disabled' });
 }
 
 /** 画面共有を始めた直後の案内 (下のダイアログを閉じる手順) が出ていれば閉じる。撮りたい所に重なる */
@@ -881,6 +983,51 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await resumed.screenshot({ path: out('10-unproven-content-diff.png'), animations: 'disabled', mask });
   });
 
+  // 64 (#1403): 保存に残った typing-proof@1 のタブを開いたときの通知。base (続きを記録する版) では、通知の無い画面が写る
+  test('読むのをやめた仕様のタブを開いたときの通知を撮る @shots', async ({ page, context }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await app.typeCode(CODE);
+    await app.waitForSynced();
+    await page.close();
+
+    const neutral = await context.newPage();
+    await neutral.goto(NEUTRAL_PATH);
+    await markStoredTabsAsRetired(neutral);
+    await neutral.close();
+
+    const resumed = await context.newPage();
+    await resumed.goto('/casual');
+    await resumed.locator('#session-resume-btn').click({ timeout: 15_000 });
+    await new EditorApp(resumed).waitReady();
+    await resumed
+      .locator('[data-dialog="unproven-content"] .unproven-item')
+      .waitFor({ state: 'visible', timeout: 10_000 })
+      .catch(() => console.warn('[shots] 読むのをやめた仕様の通知が出なかったので、画面をそのまま撮る'));
+    const mask = [resumed.locator('#titlebar-clock'), resumed.locator('#current-hash')];
+    await resumed.screenshot({ path: out('64-retired-tab.png'), animations: 'disabled', mask });
+  });
+
+  // 65 (#1403): 試験の入口で、読むのをやめた exam-package@1 を選ぶ。base (開く版) では、作業スペースの解錠の段が写る
+  test('試験の入口が読むのをやめた形式を断った状態を撮る @shots', async ({ page }) => {
+    await new EditorApp(page).openExamEntry();
+    await page.locator('#exam-gate-file').setInputFiles(RETIRED_EXAM_PACKAGE_PATH);
+    await page
+      .locator('#exam-gate-error[data-reason="unsupported-format"]')
+      .waitFor({ state: 'visible', timeout: 10_000 })
+      .catch(() => console.warn('[shots] unsupported-format の拒否が出なかったので、画面をそのまま撮る'));
+    await page.screenshot({ path: out('65-exam-gate-retired-format.png'), animations: 'disabled' });
+  });
+
+  // 66 (#1403): 読むのをやめた typing-proof@1 の proof の結果画面。base (検証できる版) では、検証に通った結果が写る
+  test('検証 Web の対応していない版の結果を撮る @shots', async ({ page }) => {
+    const web = new VerifyWebApp(page);
+    await web.open('fast');
+    await web.load([writeRetiredProof(join(OUT, 'frozen-retired'), 'retired_proof.json')]);
+    await web.readVerdict('retired_proof.json');
+    await page.screenshot({ path: out('66-verify-retired-spec.png'), animations: 'disabled' });
+  });
+
   // 14 (#626): 起動時の空き容量の試験で書けなかったときの警告。試験用 DB への書き込みだけを容量切れにする
   test('起動時の空き容量不足の警告を撮る @shots', async ({ page }) => {
     await failStorageProbe(page);
@@ -1093,9 +1240,24 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
   });
 
-  // 60・61 (#1323): 補完と括弧の自動閉じを切った試験
+  // 62・63 (#1323): 補完と括弧の自動閉じを切った試験
   test('補助を切った試験を撮る @shots', async ({ page }) => {
     await shootExamAssistOff(page, { gate: '62-exam-assist-off-gate.png', editing: '63-exam-assist-off.png' });
+  });
+
+  // 67 (#1315): /author の書き出しのパネルで、授業の入力の補助を選んだ状態
+  test('/author の授業の入力の補助の選択を撮る @shots', async ({ page }) => {
+    await shootAuthorClassInput(page, '67-author-class-input.png');
+  });
+
+  // 68 (#1315): 補完と自動インデントを切った課題
+  test('補助を切った課題を撮る @shots', async ({ page }) => {
+    await shootClassAssistOff(page, '68-class-assist-off.png');
+  });
+
+  // 69 (#1315): 補助の指定との照合
+  test('検証 Web の補助の照合を撮る @shots', async ({ page }) => {
+    await shootVerifyClassAssist(page, '69-verify-class-assist.png');
   });
 
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
@@ -1158,6 +1320,18 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('補助を切った試験を英語で撮る @shots', async ({ page }) => {
       await shootExamAssistOff(page, { gate: '62-exam-assist-off-gate-en.png', editing: '63-exam-assist-off-en.png' });
+    });
+
+    test('/author の授業の入力の補助の選択を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorClassInput(page, '67-author-class-input-en.png');
+    });
+
+    test('補助を切った課題を英語で撮る @shots', async ({ page }) => {
+      await shootClassAssistOff(page, '68-class-assist-off-en.png');
+    });
+
+    test('検証 Web の補助の照合を英語で撮る @shots', async ({ page }) => {
+      await shootVerifyClassAssist(page, '69-verify-class-assist-en.png');
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {
@@ -1376,34 +1550,36 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await card.screenshot({ path: out('13-verify-anchoring.png'), animations: 'disabled' });
   });
 
-  // 34〜35 (#934 / #916 D2): 新仕様 typing-proof@1 の proof の結果画面。shared の凍結 proof (session = 署名 cp と token 付き。言語を
-  // javascript → typescript → javascript と切り替えた記録) を検証 Web (fast) に入れる。凍結 proof のテスト鍵は dev サーバだけが信頼する
-  // (vite.verify.config.mjs)。カードは開いた状態で出る (履歴が見えるように)。
-  test('検証 Web の新仕様 typing-proof@1 の結果と言語の履歴を撮る @shots', async ({ page }) => {
-    const session = writeFrozenProof('session', join(OUT, 'frozen-v1'), 'session_proof.json');
+  // 34〜35 (#934): 署名のある typing-proof@2 の proof の結果画面。shared の凍結 proof (試験の答案。署名 cp と token 付き) を検証 Web
+  // (fast) に入れる。凍結 proof のテスト鍵は dev サーバだけが信頼する (vite.verify.config.mjs)。カードは開いた状態で出る
+  test('検証 Web の結果と言語の履歴を撮る @shots', async ({ page }) => {
+    const proof = writeFrozenProof('exam', join(OUT, 'frozen-spec'), 'exam_proof.json');
     const web = new VerifyWebApp(page);
     await web.open('fast');
-    await web.load([session]);
-    await web.readVerdict('session_proof.json');
+    await web.load([proof]);
+    await web.readVerdict('exam_proof.json');
     const card = page.locator('#card-spec');
     await card.waitFor({ state: 'visible' });
     // カード列はチャートの下にあり 800px には収まらない。この 1 枚だけ縦に広げて、結果画面全体を撮る
     await page.setViewportSize({ width: 1280, height: 1800 });
-    await page.screenshot({ path: out('34-verify-spec-v1.png'), animations: 'disabled' });
-    await card.screenshot({ path: out('35-verify-spec-v1-card.png'), animations: 'disabled' });
+    await page.screenshot({ path: out('34-verify-spec.png'), animations: 'disabled' });
+    await card.screenshot({ path: out('35-verify-spec-card.png'), animations: 'disabled' });
   });
 
-  // 48〜49 (#1145): typing-proof@2 で増えた記録のカード。記録を持つ @2 と、この版では記録しない @1 の凍結 proof を入れ、開いて撮る
+  // 48〜49 (#1145): typing-proof@2 で増えた記録のカード。記録を持つ @2 と、この版では記録しない legacy の凍結 proof を入れ、開いて撮る
   test('検証 Web の操作の記録カードを撮る @shots', async ({ page }) => {
     const dir = join(OUT, 'frozen-recorded-operations');
     const web = new VerifyWebApp(page);
     await web.open('fast');
-    await web.load([writeFrozenProofV2(dir, 'v2_proof.json'), writeFrozenProof('casual', dir, 'v1_proof.json')]);
+    await web.load([
+      writeFrozenProof('casual', dir, 'v2_proof.json'),
+      writeFrozenLegacyExam(dir, 'legacy_proof.json').proof,
+    ]);
     await page.setViewportSize({ width: 1280, height: 1800 });
     const card = page.locator('#card-recorded-operations');
     for (const [name, file] of [
       ['v2_proof.json', '48-verify-recorded-operations.png'],
-      ['v1_proof.json', '49-verify-recorded-operations-v1.png'],
+      ['legacy_proof.json', '49-verify-recorded-operations-legacy.png'],
     ] as const) {
       await web.readVerdict(name);
       await card.waitFor({ state: 'visible' });
@@ -1437,7 +1613,9 @@ test.describe('見た目・動きの証跡 @shots', () => {
   test('検証 Web の再現できていない再生の表示を撮る @shots', async ({ page }) => {
     const web = new VerifyWebApp(page);
     await web.open('fast');
-    await web.load([writeFrozenProofV2(join(OUT, 'frozen-replay'), 'range_proof.json', moveSecondEditOutOfBounds)]);
+    await web.load([
+      writeFrozenProof('casual', join(OUT, 'frozen-replay'), 'range_proof.json', moveSecondEditOutOfBounds),
+    ]);
     await web.readVerdict('range_proof.json');
     await expect.poll(async () => (await web.replayState()).state).toBe('partial');
     await page.setViewportSize({ width: 1280, height: 1800 });
@@ -1446,10 +1624,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
       .screenshot({ path: out('57-verify-replay-partial.png'), animations: 'disabled' });
   });
 
-  // 36〜37 (#941 / #916 D2b): 新仕様 typing-proof@1 の試験 proof に exam-package@1 を読み込む前後の試験束縛カード。
+  // 36〜37 (#941 / #916 D2b): typing-proof@2 の試験 proof に exam-package@2 を読み込む前後の試験束縛カード。
   // 凍結 proof の試験と、それに束縛される問題パッケージを使う。出題者鍵は dev サーバだけが信頼する (exam-keys/)。
-  test('検証 Web の試験束縛カードに exam-package@1 を読み込む前後を撮る @shots', async ({ page }) => {
-    const dir = join(OUT, 'frozen-v1-exam');
+  test('検証 Web の試験束縛カードに exam-package@2 を読み込む前後を撮る @shots', async ({ page }) => {
+    const dir = join(OUT, 'frozen-exam');
     const proof = writeFrozenProof('exam', dir, 'exam_proof.json');
     const pkg = writeFrozenExamPackage(dir, 'exam.package.json');
     const web = new VerifyWebApp(page);
@@ -1458,7 +1636,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await web.readVerdict('exam_proof.json');
     const card = page.locator('#card-exam-binding');
     await card.waitFor({ state: 'visible' });
-    await card.screenshot({ path: out('36-verify-exam-package-v1-before.png'), animations: 'disabled' });
+    await card.screenshot({ path: out('36-verify-exam-package-before.png'), animations: 'disabled' });
 
     await web.loadExamPackage(pkg);
     await expect(async () => {
@@ -1471,7 +1649,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
       await card.locator('.result-card-header').click();
     }
-    await card.screenshot({ path: out('37-verify-exam-package-v1-bound.png'), animations: 'disabled' });
+    await card.screenshot({ path: out('37-verify-exam-package-bound.png'), animations: 'disabled' });
   });
 
   // 41〜43 (#722): 結果画面の「監視の記録」の行。監視の記録 (撮影・共有の開始・共有なしの選択) を持つ proof でだけ出るので、
@@ -1525,8 +1703,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // spec と同じく、コメント 1 行を足して検証の時間を稼ぐ。
   test('検証 Web の検証中とキャンセル後の画面を撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
-    // 既定の typing-proof@2 は PoSW が無く full でも一瞬で終わる。typing-proof@1 (1,000 反復) も、キャンセルの前に 5 枚
-    // 撮る間に終わることがあるので、反復の多い legacy (10,000 反復) の proof を作る (#1386)
+    // 既定の typing-proof@2 は PoSW が無く full でも一瞬で終わるので、legacy (10,000 反復) の proof を作る (#1386)
     await page.goto('/casual?tcProofSpec=legacy');
     await app.waitReady();
     await app.typeCode(`// padding line for a slower full verification\n${CODE}`);

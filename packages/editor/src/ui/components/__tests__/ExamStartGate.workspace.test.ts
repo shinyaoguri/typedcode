@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildExamPackage, buildExamPackageV1, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV1 } from '@typedcode/shared';
+import { buildExamPackage, buildExamPackageV2, EXAM_BUNDLE_SCHEMA, type ExamPackageFileV2 } from '@typedcode/shared';
 import type { ExamMoveResult } from '../../../app/examWorkspace.js';
 import { examWorkspaceFor, type ExamWorkspace } from '../../../core/workspace.js';
 import type { PickedExamPackage } from '../../../services/PendingExamPackageStore.js';
@@ -23,8 +23,8 @@ const KDF = { memKiB: 256, iterations: 1, parallelism: 1 };
 const SCHEDULE = { releaseTime: '2026-12-01T00:00:00.000Z', deadline: '2026-12-01T02:00:00.000Z' };
 let privateKey: CryptoKey;
 
-const sealed = (examId: string, variant: string | null = null): Promise<ExamPackageFileV1> =>
-  buildExamPackageV1(
+const sealed = (examId: string, variant: string | null = null): Promise<ExamPackageFileV2> =>
+  buildExamPackageV2(
     {
       examId,
       problemId: 'bundle',
@@ -32,6 +32,8 @@ const sealed = (examId: string, variant: string | null = null): Promise<ExamPack
       kdf: { salt: '00112233445566778899aabbccddeeff', params: KDF },
       ...SCHEDULE,
       allowed: { languages: ['c'] },
+      seb: null,
+      input: null,
     },
     { schema: EXAM_BUNDLE_SCHEMA, problems: [{ problemId: 'p1', statement: '# P1' }] },
     CODE,
@@ -78,8 +80,8 @@ function gateAt(workspace: ExamWorkspace | null, result: ExamMoveResult = 'moved
 }
 
 const MIDTERM = examWorkspaceFor('midterm', null)!;
-let midterm: ExamPackageFileV1;
-let midtermB: ExamPackageFileV1;
+let midterm: ExamPackageFileV2;
+let midtermB: ExamPackageFileV2;
 
 beforeAll(async () => {
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [

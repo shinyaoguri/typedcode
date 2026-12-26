@@ -10,6 +10,7 @@
 import {
   CLASS_POLICY_PRESETS,
   type ClassPackage,
+  type AnyClassPackage,
   type ClassPackageWithMaterials,
   type ExamBundleProblem,
 } from '@typedcode/shared';
@@ -69,7 +70,7 @@ describe('moveToClassWorkspace', () => {
       recorded?: boolean;
       pending?: number[];
       entryPrefix?: EntryPrefix;
-      pkg?: ClassPackage | ClassPackageWithMaterials;
+      pkg?: AnyClassPackage;
       storeFails?: boolean;
     } = {}
   ) {

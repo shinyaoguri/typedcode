@@ -25,13 +25,15 @@ const manifest = {
   code: 'E2ETEST1',
   package: 'p1.tcexam',
   otherPackage: 'other.tcexam',
-  packageV1: 'p1.v1.json',
-  otherPackageV1: 'other.v1.json',
-  revisedPackageV1: 'revised.v1.json',
+  packageV2: 'p1.v2.json',
+  otherPackageV2: 'other.v2.json',
+  revisedPackageV2: 'revised.v2.json',
   keyId: 'exam-e2e-test',
   starter: BUNDLE.problems[0].starter.content,
   bundle: BUNDLE,
 };
+
+const PACKAGE_KEYS = Object.keys(manifest).filter((key) => /package/i.test(key));
 
 let dir;
 
@@ -46,8 +48,7 @@ function useTempDir() {
 }
 
 function writeFixture(fixtureJson) {
-  for (const f of ['authority-keys.mjs', 'p1.tcexam', 'other.tcexam', 'p1.v1.json', 'other.v1.json', 'revised.v1.json'])
-    writeFileSync(join(dir, f), '');
+  for (const f of ['authority-keys.mjs', ...PACKAGE_KEYS.map((key) => manifest[key])]) writeFileSync(join(dir, f), '');
   writeFileSync(join(dir, 'fixture.json'), fixtureJson);
 }
 
@@ -72,22 +73,22 @@ describe('isFixtureComplete', () => {
     assert.equal(isFixtureComplete(dir), false);
   });
 
-  // #936: exam-package@1 を持たない古い (印の無い) fixture を使い続けると、新仕様の e2e が原因から離れた所で落ちる
+  // #936: 新しい仕様のパッケージを持たない古い (印の無い) fixture を使い続けると、e2e が原因から離れた所で落ちる
   it('treats an old legacy-only fixture without the format mark as incomplete', () => {
     const { format: _format, ...unmarked } = manifest;
     writeFixture(JSON.stringify(unmarked));
     assert.equal(isFixtureComplete(dir), false);
   });
 
-  it('treats a fixture missing its exam-package@1 files as incomplete', () => {
+  it('treats a fixture missing its exam-package@2 files as incomplete', () => {
     writeFixture(JSON.stringify(manifest));
-    rmSync(join(dir, 'p1.v1.json'));
+    rmSync(join(dir, 'p1.v2.json'));
     assert.equal(isFixtureComplete(dir), false);
   });
 
   // #1126: 古い fixture の作り直しが途中で止まると、新しいパッケージの隣に古い fixture.json が残る
   it('treats a fixture.json that does not name every package as incomplete even when all the files exist', () => {
-    for (const key of ['package', 'otherPackage', 'packageV1', 'otherPackageV1', 'revisedPackageV1']) {
+    for (const key of PACKAGE_KEYS) {
       writeFixture(JSON.stringify({ ...manifest, [key]: undefined }));
       assert.equal(isFixtureComplete(dir), false, `${key} is missing`);
     }
@@ -106,9 +107,9 @@ describe('loadExamFixture', () => {
     writeFixture(JSON.stringify(manifest));
     assert.deepEqual(loadExamFixture(dir), {
       code: 'E2ETEST1',
-      packagePath: join(dir, 'p1.v1.json'),
-      otherPackagePath: join(dir, 'other.v1.json'),
-      revisedPackagePath: join(dir, 'revised.v1.json'),
+      packagePath: join(dir, 'p1.v2.json'),
+      otherPackagePath: join(dir, 'other.v2.json'),
+      revisedPackagePath: join(dir, 'revised.v2.json'),
       legacyPackagePath: join(dir, 'p1.tcexam'),
       legacyOtherPackagePath: join(dir, 'other.tcexam'),
       keyId: 'exam-e2e-test',
@@ -116,16 +117,16 @@ describe('loadExamFixture', () => {
     });
   });
 
-  // #1126: revised.v1.json を足す前 (#1002 より前) に作った fixture が手元に残っている状態
-  it('returns null for an old fixture made before revised.v1.json was added', () => {
-    const { revisedPackageV1, ...old } = manifest;
+  // #1126: パッケージを足す前に作った fixture が手元に残っている状態
+  it('returns null for an old fixture made before a package was added', () => {
+    const { revisedPackageV2, ...old } = manifest;
     writeFixture(JSON.stringify(old));
-    rmSync(join(dir, revisedPackageV1));
+    rmSync(join(dir, revisedPackageV2));
     assert.equal(loadExamFixture(dir), null);
   });
 
   it('returns null when an interrupted setup left an old fixture.json next to the new packages', () => {
-    const { revisedPackageV1: _revised, ...old } = manifest;
+    const { revisedPackageV2: _revised, ...old } = manifest;
     writeFixture(JSON.stringify(old));
     assert.equal(loadExamFixture(dir), null);
   });

@@ -6,7 +6,7 @@ import { loadExamFixture } from './examFixture.js';
 
 /**
  * 条件を付けた exam-package@2 を、使い捨ての出題者鍵でその場で封印する (SEB の指定 #1054、入力条件 #1322)。editor にはその鍵を
- * 信頼させ、dev の上書き (localStorage `typedcode.dev.proofSpec=typing-proof@2`) で開けるようにする。
+ * 信頼させる。
  */
 
 /** 監督コード (正準形) */
@@ -53,7 +53,6 @@ export async function sealExam(
     START_TOKEN,
     { keyId, privateKey }
   );
-  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
   const path = test.info().outputPath(`${examId}.tcexam`);
   writeFileSync(path, JSON.stringify(file));
   return { path, keysModule: keys.keysModule };

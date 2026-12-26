@@ -6,15 +6,11 @@
  */
 
 import {
-  buildExamPackageV1,
   buildExamPackageV2,
   EXAM_BUNDLE_SCHEMA,
-  examPackageCoreOfV1,
   examPackageCoreOfV2,
-  typingProofV1,
   typingProofV2,
   type ExamAuthorityKey,
-  type ExamPackageFileV1,
   type ExamPackageFileV2,
 } from '@typedcode/shared';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,9 +30,8 @@ import {
 const MIDTERM = examWorkspaceFor('midterm', null)!;
 let signer: { keyId: string; privateKey: CryptoKey };
 let registry: ExamAuthorityKey[];
-let midterm: PickedExamPackage & { file: ExamPackageFileV1 };
+let midterm: PickedExamPackage & { file: ExamPackageFileV2 };
 let revised: PickedExamPackage;
-let midtermV2: PickedExamPackage & { file: ExamPackageFileV2 };
 let midtermV2Seb: PickedExamPackage & { file: ExamPackageFileV2 };
 let midtermV2Deny: PickedExamPackage & { file: ExamPackageFileV2 };
 const DENY = { externalText: 'deny', assist: null } as const;
@@ -58,8 +53,13 @@ const bundleOf = (statement: string) => ({
 async function sealed(
   variant: string | null,
   statement: string
-): Promise<PickedExamPackage & { file: ExamPackageFileV1 }> {
-  const file = await buildExamPackageV1(inputOf(variant), bundleOf(statement), 'ABCD2345', signer);
+): Promise<PickedExamPackage & { file: ExamPackageFileV2 }> {
+  const file = await buildExamPackageV2(
+    { ...inputOf(variant), seb: null, input: null },
+    bundleOf(statement),
+    'ABCD2345',
+    signer
+  );
   return { filename: 'midterm.tcexam', file };
 }
 
@@ -80,10 +80,6 @@ beforeAll(async () => {
   ];
   midterm = await sealed(null, '# P1');
   revised = await sealed(null, '# P1 (revised)');
-  midtermV2 = {
-    filename: 'midterm.tcexam',
-    file: await buildExamPackageV2({ ...inputOf(null), seb: null, input: null }, bundleOf('# P1'), 'ABCD2345', signer),
-  };
   midtermV2Seb = {
     filename: 'midterm.tcexam',
     file: await buildExamPackageV2(
@@ -147,12 +143,12 @@ describe('moveToExamWorkspace', () => {
   it('delivers a signed exam-package@2, and nothing once its SEB setting was rewritten (#1144)', async () => {
     const { ctx, navigate } = setup();
     const deps = { navigate, entryPrefix: '', registry } as const;
-    const rewritten = { ...midtermV2, file: { ...midtermV2.file, seb: { configKeys: ['a'.repeat(64)] } } };
+    const rewritten = { ...midterm, file: { ...midterm.file, seb: { configKeys: ['a'.repeat(64)] } } };
 
     expect(await moveToExamWorkspace(ctx, rewritten, MIDTERM, deps)).toBe('untrusted');
     expect(receivedExamPackage(MIDTERM)).toBeNull();
-    expect(await moveToExamWorkspace(ctx, midtermV2, MIDTERM, deps)).toBe('moved');
-    expect(receivedExamPackage(MIDTERM)).toEqual(midtermV2);
+    expect(await moveToExamWorkspace(ctx, midterm, MIDTERM, deps)).toBe('moved');
+    expect(receivedExamPackage(MIDTERM)).toEqual(midterm);
   });
 
   it('trusts only the author keys of the app when no registry is given', async () => {
@@ -191,43 +187,41 @@ describe('receivedExamPackage', () => {
 });
 
 describe('examRequiresSeb (#1054)', () => {
-  const V2 = { acceptsV2: true };
   const store = (picked: PickedExamPackage) =>
     ExamPackageStore.save('p1', { manifest: picked.file, plaintext: '# P1' });
 
   it('reads the SEB request of the package that arrived from the entry, before it is unlocked', () => {
     PendingExamPackageStore.put(MIDTERM.namespace, midtermV2Seb);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(true);
+    expect(examRequiresSeb(MIDTERM)).toBe(true);
   });
 
   it('reads the SEB request of the package opened before when nothing arrived, as on a reload after unlocking', () => {
     store(midtermV2Seb);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(true);
+    expect(examRequiresSeb(MIDTERM)).toBe(true);
   });
 
   it('prefers the package that arrived from the entry to the one opened before', () => {
     store(midtermV2Seb);
-    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    PendingExamPackageStore.put(MIDTERM.namespace, midterm);
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
   });
 
-  it('asks for no SEB for a package without the request, an exam-package@1, or no package at all', () => {
-    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+  it('asks for no SEB for a package without the request, or no package at all', () => {
     PendingExamPackageStore.put(MIDTERM.namespace, midterm);
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
     PendingExamPackageStore.clear();
-    expect(examRequiresSeb(MIDTERM, V2)).toBe(false);
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
   });
 
   it('asks for no SEB where the gate would not open the package, so the editor never acts on a file it refuses', () => {
-    PendingExamPackageStore.put(MIDTERM.namespace, midtermV2Seb);
-    expect(examRequiresSeb(MIDTERM, { acceptsV2: false })).toBe(false);
+    const unreadable = { ...midtermV2Seb.file, note: 'unknown key' } as typeof midtermV2Seb.file;
+    PendingExamPackageStore.put(MIDTERM.namespace, { ...midtermV2Seb, file: unreadable });
+    expect(examRequiresSeb(MIDTERM)).toBe(false);
   });
 
   it('asks for no SEB at the /exam entry, where no exam is opened', () => {
     store(midtermV2Seb);
-    expect(examRequiresSeb(null, V2)).toBe(false);
+    expect(examRequiresSeb(null)).toBe(false);
   });
 });
 
@@ -243,8 +237,8 @@ describe('resumedInputConditions (#1322)', () => {
   it('reads the conditions of the package the recording is bound to', () => {
     store(midtermV2Deny.file);
     expect(resumedInputConditions([recordingOf(midtermV2Deny.file)])).toEqual(DENY);
-    store(midtermV2.file);
-    expect(resumedInputConditions([recordingOf(midtermV2.file)])).toBeNull();
+    store(midterm.file);
+    expect(resumedInputConditions([recordingOf(midterm.file)])).toBeNull();
   });
 
   it('reads them from any problem of the exam whose package is still readable', () => {
@@ -257,7 +251,7 @@ describe('resumedInputConditions (#1322)', () => {
     ['is gone', () => {}],
     ['is broken', () => store({ kind: 'exam-package', specVersion: 2 })],
     ['was rewritten to drop the conditions', () => store({ ...midtermV2Deny.file, input: null })],
-    ['is another package of the same exam', () => store(midtermV2.file)],
+    ['is another package of the same exam', () => store(midterm.file)],
   ])('cannot tell the conditions when the stored package %s', (_label, prepare) => {
     prepare();
     expect(resumedInputConditions([recordingOf(midtermV2Deny.file)])).toBe('unknown');
@@ -265,9 +259,6 @@ describe('resumedInputConditions (#1322)', () => {
 
   it('has no conditions for a recording whose package cannot carry them, even if that package is gone', () => {
     const anchor = { type: 'exam', problemId: 'p1', packageHash: 'a'.repeat(64) };
-    expect(
-      resumedInputConditions([{ spec: 'typing-proof@1', getTypingProofV1Context: () => ({ anchor }) }])
-    ).toBeNull();
     expect(resumedInputConditions([{ spec: 'legacy', examContext: anchor }])).toBeNull();
     expect(
       resumedInputConditions([
@@ -280,24 +271,18 @@ describe('resumedInputConditions (#1322)', () => {
 
 describe('isBoundToAnotherPackage', () => {
   const boundTo = (packageHash: string) => ({
-    getTypingProofV1Context: () => ({ anchor: { type: 'exam', problemId: 'p1', packageHash } }),
+    getTypingProofV2Context: () => ({ anchor: { type: 'exam', problemId: 'p1', packageHash } }),
   });
 
   it('tells a resumed recording of the same package from one of a revised package', () => {
-    const proof = boundTo(typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(midterm.file)));
+    const proof = boundTo(typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(midterm.file)));
     expect(isBoundToAnotherPackage(proof, midterm)).toBe(false);
     expect(isBoundToAnotherPackage(proof, revised)).toBe(true);
   });
 
-  it('compares an exam-package@2 by its own packageHash (#1144)', () => {
-    const proof = boundTo(typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(midtermV2.file)));
-    expect(isBoundToAnotherPackage(proof, midtermV2)).toBe(false);
-    expect(isBoundToAnotherPackage(proof, midterm)).toBe(true);
-  });
-
   it('claims no difference when the recording has no exam binding to compare', () => {
     expect(isBoundToAnotherPackage(null, midterm)).toBe(false);
-    expect(isBoundToAnotherPackage({ getTypingProofV1Context: () => ({ anchor: { type: 'none' } }) }, midterm)).toBe(
+    expect(isBoundToAnotherPackage({ getTypingProofV2Context: () => ({ anchor: { type: 'none' } }) }, midterm)).toBe(
       false
     );
   });

@@ -15,25 +15,25 @@ import {
 import { TypingProof } from '../typingProof/TypingProof.js';
 import type { CheckpointData, ExportedProofV2 } from '../types.js';
 import {
-  V1_COMPONENTS,
-  V1_ISSUED_AT,
-  createV1TestKeys,
-  v1Context,
-  type V1TestKeys,
-} from './fixtures/typingProofV1Fixtures.js';
+  TEST_COMPONENTS,
+  TEST_ISSUED_AT,
+  createTestKeys,
+  testContext,
+  type TestKeys,
+} from './fixtures/recordedProofFixtures.js';
 import { V2_SESSION_ID, sessionTokenV2 } from './fixtures/typingProofV2Fixtures.js';
 
 /** 1 秒に 20 イベント (4 打鍵ほど)。200 イベントは 10 秒なので、cp はどれも件数の条件でできる */
 const EVENT_INTERVAL_MS = 50;
 const EVENTS = 1500;
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: Date.parse(V1_ISSUED_AT) });
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: Date.parse(TEST_ISSUED_AT) });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -45,7 +45,7 @@ async function recordSigned(skipped: readonly number[]): Promise<ExportedProofV2
   const tp = new TypingProof();
   await tp.initializeV2({
     mode: 'class',
-    fingerprintComponents: V1_COMPONENTS,
+    fingerprintComponents: TEST_COMPONENTS,
     anchor: { type: 'session', serverNonce: token.payload.serverNonce, sessionStartToken: token },
   });
 
@@ -98,7 +98,7 @@ async function recordSigned(skipped: readonly number[]): Promise<ExportedProofV2
 
 /** 署名の付いた cp のイベントの番号と、公式の Web・CLI と同じ経路で求めた密度の判定 */
 async function densityOf(proof: ExportedProofV2) {
-  const spec = await verifyProofBySpec(proof, v1Context(keys));
+  const spec = await verifyProofBySpec(proof, testContext(keys));
   const events = proof.proof.events as unknown as StoredEvent[];
   const { result } = projectSpecResult({ proof, events, spec });
   const { valid, density } = result.signedCheckpoints!;

@@ -1,9 +1,8 @@
 /**
  * 新仕様 `typing-proof@2` の識別子・ドメイン分離タグ・キー集合・値の一覧 (#1140、ADR-0068 決定 4 / ADR-0069)。
  *
- * 式の正本は docs/system-spec.md §4.12。`@1` との違いは、PoSW を持たないこと、`contentChange` に編集の原因 `edit` が
- * 付くこと、新しいイベントがあること、root が `exam-package@2` だけを受けること。ここに無い値 (hash・時刻・識別子の
- * 文字種、`mode` の値、`metadata` の 9 項目、言語の記録など) は `@1` と同じで、`typingProofV1/constants.ts` のものをそのまま使う。
+ * 式の正本は docs/system-spec.md §4.12。ここに無い値 (hash・時刻・識別子の
+ * 文字種、`mode` の値、`metadata` の 9 項目、言語の記録など) は `typingProofV1/constants.ts` のものを使う。
  *
  * **固定ベクタ (`__tests__/fixtures/spec-vectors/typing-proof-2/`) で凍結した値なので変えない。** 変えるなら、新しい
  * specVersion を割り当てる (`edit.kind` などの一覧に値を足すのも同じ。受け入れる範囲が変わる)。
@@ -21,13 +20,13 @@ export const SIGNED_CHECKPOINT_SPEC_V2 = 'signed-checkpoint@2';
 /** SEB の中で受験したことの署名付きの記録の仕様識別子 (ADR-0069 決定 5。最初の版) */
 export const SEB_ATTESTATION_SPEC_V1 = 'seb-attestation@1';
 
-/** `specVersion`。`kind` は `@1` と同じ値 (`typingProofV1/constants.ts` の `*_KIND`) を使う */
+/** `specVersion`。`kind` は `typingProofV1/constants.ts` の `*_KIND` */
 export const SPEC_VERSION_V2 = 2;
 export const SEB_ATTESTATION_KIND = 'seb-attestation';
 export const SEB_ATTESTATION_SPEC_VERSION_V1 = 1;
 
 /**
- * `typing-proof@2` と組める仕様 (§4.12「識別子と組み合わせ」)。この 4 つ以外 (`@1` の token・署名 cp・問題パッケージ、
+ * `typing-proof@2` と組める仕様 (§4.12「識別子と組み合わせ」)。この 4 つ以外 (別の版の token・署名 cp・問題パッケージ、
  * legacy のもの) とは組めない。
  */
 export const TYPING_PROOF_V2_COMPANION_SPECS = [
@@ -99,7 +98,7 @@ export type TextSourceV2 = (typeof TEXT_SOURCES_V2)[number];
 
 /**
  * `typing-proof@2` で足すイベント型。仕様が許す型の全体は `specs/eventTypes.ts` の `TYPING_PROOF_V2_EVENT_TYPES`。
- * `@1` と legacy の書き手は、仕様ごとの一覧に無いので受け付けない (`typingProof/writerSpecs.ts`)。
+ * legacy の書き手は、仕様ごとの一覧に無いので受け付けない (`typingProof/writerSpecs.ts`)。
  */
 export const ADDED_EVENT_TYPES_V2 = [
   'searchPerformed',
@@ -137,7 +136,7 @@ export type ScreenshotFailureReasonV2 = (typeof SCREENSHOT_FAILURE_REASONS_V2)[n
 /** `checkpointReceived` の `data` のキー */
 export const CHECKPOINT_RECEIVED_DATA_KEYS_V2 = ['checkpointIndex', 'envelopeHash'] as const;
 
-/** `environmentProbe` の `data` のキー (`@1` までの 3 項目 + `trigger`・`status`) */
+/** `environmentProbe` の `data` のキー (legacy の 3 項目 + `trigger`・`status`) */
 export const ENVIRONMENT_PROBE_DATA_KEYS_V2 = [
   'webdriver',
   'automationGlobals',
@@ -156,7 +155,7 @@ export type ProbeStatusV2 = (typeof PROBE_STATUSES_V2)[number];
 // 署名付きの payload と envelope
 // ============================================================================
 
-/** session-token@2 の payload のキー (`@1` から `poswIterations` を除いた。完全一致を要求する) */
+/** session-token@2 の payload のキー (完全一致を要求する) */
 export const SESSION_TOKEN_PAYLOAD_KEYS_V2 = [
   'kind',
   'specVersion',
@@ -170,7 +169,7 @@ export const SESSION_TOKEN_PAYLOAD_KEYS_V2 = [
   'action',
 ] as const;
 
-/** signed-checkpoint@2 の payload のキー (`@1` から `poswIterations` を除いた。完全一致を要求する) */
+/** signed-checkpoint@2 の payload のキー (完全一致を要求する) */
 export const SIGNED_CHECKPOINT_PAYLOAD_KEYS_V2 = [
   'kind',
   'specVersion',
@@ -218,9 +217,9 @@ export const SIGNED_ENVELOPE_KEYS_V2 = ['payload', 'signature', 'keyId', 'algori
 // 問題パッケージ exam-package@2 (検査と packageHash は examPackage.ts。#1172)
 // ============================================================================
 //
-// **ここだけは、上の凍結に入っていない** (タグ `examPackageCore` も)。固定ベクタを置いて凍結するのは #1138
+// ここ (タグ `examPackageCore` も) は、別の固定ベクタ `spec-vectors/exam-package-2/` で凍結した (#1402)
 
-/** exam-package@2 の署名 core のキー (`@1` に `seb` と `input` を足した。完全一致を要求する) */
+/** exam-package@2 の署名 core のキー (完全一致を要求する) */
 export const EXAM_PACKAGE_CORE_KEYS_V2 = [
   'kind',
   'specVersion',

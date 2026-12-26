@@ -16,7 +16,7 @@ import { sha256HexOfBytes } from '@typedcode/shared';
 import { officialTrustSnapshot, verifySubmission } from '@typedcode/verifier';
 import { createDirNamer } from '../extractSources.js';
 import { createInputRecords, verifyInput } from '../verifyInput.js';
-import { frozenKeyOptions, loadFrozenProof } from './helpers/frozenV1.js';
+import { frozenKeyOptions, loadFrozenProof } from './helpers/frozenV2.js';
 import { buildMonitoringProof } from './helpers/monitoringProof.js';
 import { fixture } from './helpers/runCli.js';
 
@@ -61,9 +61,9 @@ const ENTRIES: Entries = {
   'hollow_proof.json': '{"hello":1}',
   'future_proof.json': valid('future', { version: '9.9.9' }),
   'future.js': 'ok',
-  // typing-proof@1 (token と署名 cp 付き)
-  'v1/main_proof.json': JSON.stringify(SESSION),
-  'v1/main.js': (SESSION as unknown as { content: string }).content,
+  // typing-proof@2 (token と署名 cp 付き)
+  'v2/main_proof.json': JSON.stringify(SESSION),
+  'v2/main.js': (SESSION as unknown as { content: string }).content,
 };
 
 /** パス → そのファイルが通ったか */
@@ -133,7 +133,7 @@ describe('verifySubmission and the per-file verdict of verify-cli', () => {
 
   it.each([
     ['an honest proof', 'honest_proof.json', true],
-    ['an honest typing-proof@1 proof with signed checkpoints', 'v1/main_proof.json', true],
+    ['an honest typing-proof@2 proof with signed checkpoints', 'v2/main_proof.json', true],
     ['a proof whose source is missing', 'alone_proof.json', true],
     ['a proof whose content was edited', 'edited_proof.json', false],
     ['a forged proof', 'forged_proof.json', false],

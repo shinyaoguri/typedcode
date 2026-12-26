@@ -11,12 +11,12 @@ import {
   projectSpecResult as projectSharedSpecResult,
   type SpecResultProjection,
   type SpecVerificationResult,
-  type TypingProofV1Detail,
+  type TypingProofV2Detail,
 } from '@typedcode/shared';
 import type { CLIExamResult } from './verify.js';
 
 /** 言語の履歴の 1 件 (shared の `LanguageHistoryEntryV1`) */
-export type LanguageHistoryEntry = NonNullable<TypingProofV1Detail['languageHistory']>[number];
+export type LanguageHistoryEntry = NonNullable<TypingProofV2Detail['languageHistory']>[number];
 
 type Events = ReadonlyArray<{ inputType?: string | null }>;
 

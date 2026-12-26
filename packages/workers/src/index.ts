@@ -6,10 +6,8 @@
 import { handleSignCheckpoint, handlePublicKeys, getSigningKey, type CheckpointEnv } from './checkpoint.js';
 import {
   LEGACY_TYPING_PROOF_SPEC_ID,
-  TYPING_PROOF_SPEC_V1,
   TYPING_PROOF_SPEC_V2,
   createSessionStartToken,
-  issueSessionTokenV1,
   issueSessionTokenV2,
   validateSessionStartInput,
   arrayBufferToHex,
@@ -20,7 +18,6 @@ import type {
   SessionStartServerContext,
   SessionStartSigner,
   SessionStartToken,
-  SessionTokenPayloadV1,
   SessionTokenPayloadV2,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
@@ -346,10 +343,7 @@ async function handleVerifyCaptcha(request: Request, env: Env): Promise<Response
 }
 
 /** 発行する token。応答の形 `{ success, token }` は種類によらず同じ (不変条件 10) で、種類は token の payload が名乗る */
-type IssuedSessionToken =
-  | SessionStartToken
-  | SignedEnvelopeV1<SessionTokenPayloadV1>
-  | SignedEnvelopeV1<SessionTokenPayloadV2>;
+type IssuedSessionToken = SessionStartToken | SignedEnvelopeV1<SessionTokenPayloadV2>;
 
 /**
  * 要求された仕様の token を発行する (#915)。`default` を置かない: 発行できる仕様を足して分岐を忘れると、
@@ -364,8 +358,6 @@ function issueTokenBySpec(
   switch (spec) {
     case LEGACY_TYPING_PROOF_SPEC_ID:
       return createSessionStartToken(input, serverContext, signer);
-    case TYPING_PROOF_SPEC_V1:
-      return issueSessionTokenV1(input, serverContext, signer);
     case TYPING_PROOF_SPEC_V2:
       return issueSessionTokenV2(input, serverContext, signer);
   }

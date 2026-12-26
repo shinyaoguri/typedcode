@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp } from '../helpers/app.js';
+import { RETIRED_EXAM_PACKAGE_PATH } from '../helpers/frozenProofs.js';
 import { classPackageFile } from '../helpers/scenario.js';
 
 /**
@@ -23,14 +24,14 @@ const REJECTIONS = [
   { label: '古い形式', file: tcexam({ formatVersion: 0 }), reason: 'unsupported-format' },
   // formatVersion が読めても必須フィールドが無ければ「不正」(新旧の話ではない)
   { label: '壊れたファイル', file: tcexam({ formatVersion: 1 }), reason: 'invalid-file' },
-  // 新仕様の exam-package は specVersion で版を名乗る (#1144)。既定の editor が開くのは 1 だけ (2 はまだ凍結していない)
+  // 新仕様の exam-package は specVersion で版を名乗る (#1144)。editor が開くのは 2 だけ (#1403)
   {
     label: '知らない版の exam-package',
     file: tcexam({ kind: 'exam-package', specVersion: 99 }),
     reason: 'newer-format',
   },
-  { label: 'exam-package@2', file: tcexam({ kind: 'exam-package', specVersion: 2 }), reason: 'newer-format' },
-  { label: '壊れた exam-package@1', file: tcexam({ kind: 'exam-package', specVersion: 1 }), reason: 'invalid-file' },
+  { label: '壊れた exam-package@2', file: tcexam({ kind: 'exam-package', specVersion: 2 }), reason: 'invalid-file' },
+  { label: '読むのをやめた exam-package@1', file: RETIRED_EXAM_PACKAGE_PATH, reason: 'unsupported-format' },
   {
     label: '版の形でない exam-package',
     file: tcexam({ kind: 'exam-package', specVersion: '99' }),

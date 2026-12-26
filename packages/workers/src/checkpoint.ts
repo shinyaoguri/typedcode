@@ -16,18 +16,15 @@ import {
   CHECKPOINT_PUBLIC_KEYS,
   LEGACY_TYPING_PROOF_SPEC_ID,
   SESSION_TOKEN_MAX_AGE_MS,
-  TYPING_PROOF_SPEC_V1,
   TYPING_PROOF_SPEC_V2,
   checkRegistryKeyValidityAt,
   createSignedCheckpointEnvelope,
   findCheckpointPublicKey,
   isIssuableSpecId,
   sessionTokenSpecOf,
-  signCheckpointV1,
   signCheckpointV2,
   validateSignedCheckpointInput,
   verifySessionStartToken,
-  verifySessionTokenV1WithRegistry,
   verifySessionTokenV2WithRegistry,
 } from '@typedcode/shared/checkpoint';
 import type {
@@ -268,8 +265,6 @@ function verifyTokenBySpec(
   switch (spec) {
     case LEGACY_TYPING_PROOF_SPEC_ID:
       return verifySessionStartToken(token as unknown as SessionStartToken, registry);
-    case TYPING_PROOF_SPEC_V1:
-      return verifySessionTokenV1WithRegistry(token, registry);
     case TYPING_PROOF_SPEC_V2:
       return verifySessionTokenV2WithRegistry(token, registry);
   }
@@ -285,8 +280,6 @@ function signCheckpointBySpec(
   switch (spec) {
     case LEGACY_TYPING_PROOF_SPEC_ID:
       return createSignedCheckpointEnvelope(input, serverContext, signer);
-    case TYPING_PROOF_SPEC_V1:
-      return signCheckpointV1(input, serverContext, signer);
     case TYPING_PROOF_SPEC_V2:
       return signCheckpointV2(input, serverContext, signer);
   }

@@ -12,8 +12,7 @@
 import {
   classTemplateName,
   computeHash,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
+  type AnyClassPackage,
   type HumanAttestationEventData,
 } from '@typedcode/shared';
 import type { AppContext } from '../core/AppContext.js';
@@ -40,7 +39,7 @@ const storeInIndexedDB: StoreClassMaterials = (namespace, contents) =>
  * 教材が無いまま問題を開くと、学生のプログラムは理由の分からない `fopen` の失敗をするので、開かない (ADR-0715)
  */
 async function storeMaterials(
-  pkg: ClassPackage | ClassPackageWithMaterials,
+  pkg: AnyClassPackage,
   namespace: StorageNamespace,
   store: StoreClassMaterials,
   notify: (message: string, notice?: string) => void
@@ -76,7 +75,7 @@ export interface MoveToWorkspaceDeps {
  */
 export async function moveToClassWorkspace(
   ctx: Pick<AppContext, 'tabManager' | 'processingDialog' | 'skipUnloadConfirm'>,
-  pkg: ClassPackage | ClassPackageWithMaterials,
+  pkg: AnyClassPackage,
   workspace: ClassWorkspace,
   deps: MoveToWorkspaceDeps
 ): Promise<boolean> {
@@ -121,7 +120,7 @@ export async function moveToClassWorkspace(
  * 知らせて null で、呼び出し側は問題を開かない。教材の無い配布物は書かずに返す
  */
 export function storeClassMaterialsHere(
-  pkg: ClassPackage | ClassPackageWithMaterials,
+  pkg: AnyClassPackage,
   namespace: StorageNamespace,
   deps: Pick<MoveToWorkspaceDeps, 'notify' | 'storeMaterials'>
 ): Promise<ClassProblems | null> {

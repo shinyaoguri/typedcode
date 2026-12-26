@@ -188,7 +188,7 @@ export const en: VerifyTranslationKeys = {
     anchoringNoFailures: 'All envelopes passed individual verification',
     anchoringFailedAt: 'cp #{cpIdx} / event {eventIdx}: {reason}',
     anchoringWarningRevoked: '⚠ Key was revoked, but the signature predates revokedAt, so we trust it with a warning',
-    // 仕様と言語の履歴 (typing-proof@1。#934)
+    // 仕様と言語の履歴 (typing-proof@2。#934)
     specTitle: 'Spec and language history',
     specId: 'Spec identifier',
     specLanguageHistory: 'Language history',
@@ -214,8 +214,8 @@ export const en: VerifyTranslationKeys = {
     examSebMismatch: 'A record does not match the Config Key (not a finding of misconduct)',
     examSebNotRecorded: 'No record that counts (not a finding of misconduct)',
     examPackageNote:
-      'Problem package not provided — signature/content checks skipped. Load the problem package (.tcexam / exam-package@1) to fully verify.',
-    examLoadPackage: 'Load problem package (.tcexam / exam-package@1)',
+      'Problem package not provided — signature/content checks skipped. Load the problem package (.tcexam) to fully verify.',
+    examLoadPackage: 'Load problem package (.tcexam)',
     examPass: 'PASS',
     examFail: 'FAIL',
     examRootBound: 'Bound (no package)',
@@ -490,10 +490,10 @@ export const en: VerifyTranslationKeys = {
   },
 
   classMaterials: {
-    title: 'Class materials (advisory)',
+    title: 'Comparison with the class package (advisory)',
     load: 'Load the class package (.tcclass)',
     howTo:
-      'Load the .tcclass you handed out to compare the materials listed in the submission (attachments.json) with the original. The result is shown for every proof of the same submission.',
+      'Load the .tcclass you handed out to compare it with the materials listed in the submission (attachments.json) and the typing aids recorded in the proof. The result is shown for every proof of the same submission.',
     unavailable:
       'The materials cannot be compared yet, because some files in the folder could not be read. They can be compared once those files are readable.',
     badgeNotCompared: 'Not compared',
@@ -536,8 +536,17 @@ export const en: VerifyTranslationKeys = {
     more: '${count} more',
     omitted: 'The outputs were left out because they go over the size limit. Only their names and sizes are listed.',
     otherSource: 'These outputs were produced by another version of the source than the submitted one.',
+    assistCodes: {
+      'assist-as-specified': 'Off as specified',
+      'assist-differs': 'Typing aids differ from the package',
+      'assist-declaration-missing': 'Typing aids not confirmed',
+      'assist-allowed': 'All kept by the package',
+      'assist-not-specified': 'Not specified',
+    },
+    assistTurnedOff: 'Turned off by the package',
+    assistDifferences: 'Recorded as on (event numbers)',
     advisory:
-      'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
+      'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The state of the typing aids is what the editor recorded in the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
   },
 
   receipts: {
@@ -648,6 +657,9 @@ export const en: VerifyTranslationKeys = {
       periodic: 'periodic check',
     },
     probeStatuses: { ok: 'completed', failed: 'could not be completed' },
+    typingAssist: 'Typing aids',
+    assistItems: { completion: 'completion', brackets: 'auto-closing brackets', indent: 'auto-indent' },
+    assistStates: { on: 'on', off: 'off', mixed: 'changed midway', unknown: 'not known' },
   },
 
   assurance: {
@@ -812,7 +824,7 @@ export const en: VerifyTranslationKeys = {
     classInvalidPackage: 'The class package (.tcclass) cannot be read: it is broken or not a class package',
     classPackageNewerFormat:
       'This class package (.tcclass) uses a newer format than this verifier supports. Use an up-to-date verifier.',
-    examInvalidPackage: 'Invalid problem package (.tcexam / exam-package@1)',
+    examInvalidPackage: 'Invalid problem package (.tcexam)',
     examPackageNewerFormat:
       'This problem package uses a newer format than this verifier supports. Use an up-to-date verifier.',
     examPackageUnsupportedFormat:

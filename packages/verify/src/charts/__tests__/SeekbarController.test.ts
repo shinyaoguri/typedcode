@@ -120,28 +120,24 @@ describe('SeekbarController.getContentAtIndex (#960)', () => {
 
   // 公開 API を Node から呼んだ結果と、検証 Web のシークバーが同じ index で同じ本文を出す (#812 受け入れ条件 5。
   // 実物の画面との一致は E2E の verify-web-seekbar.spec.ts)
-  it.each([
-    'casual-anchored',
-    'exam-v2',
-    'typing-proof-1/session',
-    'typing-proof-1/exam',
-    'typing-proof-2/casual',
-    'typing-proof-2/session',
-  ])('gives the document of the public replay API at every index of the frozen proof %s', (name) => {
-    const proof = frozenProof(name);
-    const events = proof.proof.events;
-    const opened = openReplay(frozenProof(name));
-    if (opened.status !== 'opened') throw new Error(opened.code);
-    const controller = new SeekbarController(NO_DOM);
-    controller.initialize(events, replayOf(events, proof.content), proof.content);
+  it.each(['casual-anchored', 'exam-v2', 'exam-package-2/exam', 'typing-proof-2/casual', 'typing-proof-2/session'])(
+    'gives the document of the public replay API at every index of the frozen proof %s',
+    (name) => {
+      const proof = frozenProof(name);
+      const events = proof.proof.events;
+      const opened = openReplay(frozenProof(name));
+      if (opened.status !== 'opened') throw new Error(opened.code);
+      const controller = new SeekbarController(NO_DOM);
+      controller.initialize(events, replayOf(events, proof.content), proof.content);
 
-    expect(events.length).toBeGreaterThan(5);
-    for (let index = 0; index <= events.length; index++) {
-      expect(opened.replay.at(index), `index ${index}`).toEqual({
-        status: 'exact',
-        position: index,
-        content: controller.getContentAtIndex(index),
-      });
+      expect(events.length).toBeGreaterThan(5);
+      for (let index = 0; index <= events.length; index++) {
+        expect(opened.replay.at(index), `index ${index}`).toEqual({
+          status: 'exact',
+          position: index,
+          content: controller.getContentAtIndex(index),
+        });
+      }
     }
-  });
+  );
 });

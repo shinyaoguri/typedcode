@@ -136,14 +136,16 @@ export const ja: TranslationKeys = {
       externalTextAllow: '許可する',
       externalTextDeny: '禁止する',
       assist: '入力の補助',
-      assistUnspecified: '指定しない',
+      assistUnspecified: '指定しない（どれも使える）',
       assistSpecified: '項目ごとに決める',
-      assistHint: 'チェックを外した補助は、受験中に使えません。',
+      assistHint: 'チェックを外した補助は、答案を書く間は使えません。',
       assistCompletion: '補完',
       assistBrackets: '括弧の自動閉じ',
       assistIndent: '自動インデント',
       noteAccommodation:
         '音声入力や単語予測などが使えなくなったり、打鍵の負担が増えたりする受験者がいます。配慮が要る受験者には、同じ試験 ID で「配布物の区分」を分け、貼り付けを許可するか補助を残した配布物を渡してください。',
+      noteAccommodationClass:
+        '補助を切ると、打鍵の負担が大きくなる学生がいます。配慮が要る学生には、補助を残した配布物を別に書き出して渡してください。',
       noteSebSeparate:
         'Safe Exam Browser で実施する試験でも、貼り付けの条件はここで別に指定します。Safe Exam Browser の設定だけでは、この試験で禁止したことになりません。',
       variant: '配布物の区分（variant）',

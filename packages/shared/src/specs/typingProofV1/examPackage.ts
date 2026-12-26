@@ -1,12 +1,8 @@
 /**
- * `exam-package@1` の署名 core と packageHash (#913、system-spec §4.11)。
+ * 問題パッケージの署名 core の、仕様の版によらない検査 (#913、system-spec §4.12)。
  *
- * core は legacy の `examPackageSigningCore` の項目から `formatVersion` を除き、`kind`・`specVersion` を足したもの。
- * `packageHash = H("typedcode:exam-package@1:core", core)`、署名の対象は `UTF-8(C(core))`。KDF は Argon2id、
- * 暗号は AES-256-GCM に固定で、ファイルが方式を選ぶことはない。params は値域 (`EXAM_KDF_PARAM_RANGES_V1`) で縛る。
- *
- * 封印・復号は `exam/examPackageV1.ts` の `buildExamPackageV1` / `decryptExamPackageV1` (#916)、author の書き手は #947。
- * `exam-package@2` (`typingProofV2/examPackage.ts`。#1172) は、版によらない検査 (`requireExamPackageCore`) を共有する。
+ * KDF は Argon2id、暗号は AES-256-GCM に固定で、ファイルが方式を選ぶことはない。params は値域 (`EXAM_KDF_PARAM_RANGES_V1`) で
+ * 縛る。版・キー集合・packageHash・署名の式は `typingProofV2/examPackage.ts`、封印と復号は `exam/examPackageFile.ts` にある。
  */
 
 import {
@@ -15,17 +11,13 @@ import {
   EXAM_KDF_ALGORITHM_V1,
   EXAM_KDF_PARAM_RANGES_V1,
   EXAM_KDF_SALT_HEX_V1,
-  EXAM_PACKAGE_CORE_KEYS_V1,
   EXAM_PACKAGE_KIND,
   LANGUAGE_PATTERN_V1,
   MAX_IDENTIFIER_LENGTH_V1,
   MAX_TIMESTAMP_LENGTH_V1,
   SIGNATURE_ALGORITHM_V1,
-  SPEC_V1_TAGS,
-  SPEC_VERSION_V1,
 } from './constants.js';
 import { SpecV1Error } from './errors.js';
-import { taggedHashV1 } from './formulas.js';
 import {
   requireBoundedString,
   requireExactKeys,
@@ -33,7 +25,6 @@ import {
   requirePlainObject,
   requireTimestamp,
 } from './inputChecks.js';
-import { signCanonicalV1, verifyCanonicalSignatureV1 } from './signatures.js';
 
 export interface ExamKdfParamsV1 {
   memKiB: number;
@@ -41,9 +32,9 @@ export interface ExamKdfParamsV1 {
   parallelism: number;
 }
 
-export interface ExamPackageCoreV1 {
+/** 署名 core のうち、`specVersion` と、版が足す項目を除いたもの */
+export interface ExamPackageCoreFields {
   kind: typeof EXAM_PACKAGE_KIND;
-  specVersion: typeof SPEC_VERSION_V1;
   examId: string;
   problemId: string;
   variant: string | null;
@@ -73,7 +64,7 @@ export function validateExamKdfParamsV1(raw: unknown): ExamKdfParamsV1 {
 }
 
 /**
- * 署名 core を検査する: kind・specVersion の順に照合し、キー集合の完全一致と、exam-package@1 と @2 で共通の項目の形を見る
+ * 署名 core を検査する: kind・specVersion の順に照合し、キー集合の完全一致と、版によらない項目の形を見る
  * (仕様の版によらない手順。版が足した項目は、呼び出し側が続けて検査する)
  */
 export function requireExamPackageCore(
@@ -117,28 +108,4 @@ export function requireExamPackageCore(
   requireBoundedString(core.keyId, MAX_IDENTIFIER_LENGTH_V1, 'core.keyId');
   if (core.algorithm !== SIGNATURE_ALGORITHM_V1) throw new SpecV1Error('field-invalid', 'core.algorithm');
   return core;
-}
-
-/** exam-package@1 の署名 core を検査する */
-export function validateExamPackageCoreV1(raw: unknown): ExamPackageCoreV1 {
-  return requireExamPackageCore(raw, SPEC_VERSION_V1, EXAM_PACKAGE_CORE_KEYS_V1) as unknown as ExamPackageCoreV1;
-}
-
-/** `packageHash = H("typedcode:exam-package@1:core", core)` */
-export function computeExamPackageHashV1(core: ExamPackageCoreV1): string {
-  return taggedHashV1(SPEC_V1_TAGS.examPackageCore, validateExamPackageCoreV1(core));
-}
-
-/** 出題者鍵で core に署名する (`UTF-8(C(core))` に対する ECDSA-P256) */
-export async function signExamPackageCoreV1(core: ExamPackageCoreV1, privateKey: CryptoKey): Promise<string> {
-  return signCanonicalV1(validateExamPackageCoreV1(core), privateKey);
-}
-
-/** core の署名を公開鍵で検証する。core が仕様に合わなければ `SpecV1Error` で reject する */
-export async function verifyExamPackageCoreSignatureV1(
-  core: ExamPackageCoreV1,
-  signatureHex: string,
-  publicKey: CryptoKey
-): Promise<boolean> {
-  return verifyCanonicalSignatureV1(validateExamPackageCoreV1(core), signatureHex, publicKey);
 }

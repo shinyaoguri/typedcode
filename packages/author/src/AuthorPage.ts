@@ -32,13 +32,19 @@
 import * as monaco from 'monaco-editor';
 import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
-import { escapeHtml, type ClassPolicyPreset } from '@typedcode/shared';
+import { escapeHtml, type ClassPolicyPreset, type TypingAssistSetting } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
 import { formatProctorTokenForDisplay, generateProctorToken, type ExamResultSummary } from './examPackageAuthoring.js';
 import { generateAuthorityKey } from './authorityKey.js';
 import { createDistribution, type ExamConditions, type ExamSecrets } from './distribution.js';
 import { CAN_EMBED_PUBLIC_KEY, CAN_SET_INPUT_CONDITIONS, resolvePackageFormat } from './config/packageSpec.js';
-import { inputConditionNotes, parseVariant, toPackageInput, type InputConditionChoice } from './inputConditions.js';
+import {
+  inputConditionNotes,
+  parseVariant,
+  toClassAssist,
+  toPackageInput,
+  type InputConditionChoice,
+} from './inputConditions.js';
 import { buildProctorMemo } from './proctorMemo.js';
 import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace } from './workspace/authorWorkspace.js';
 import {
@@ -1021,7 +1027,14 @@ export class AuthorPage {
     this.el('author-export-secrets').hidden = kind !== 'exam';
     this.el('author-export-class-hint').hidden = kind !== 'class';
     // 入力の条件 (#1321) を持てる形式の試験だけに出す
-    this.el('author-export-input').hidden = !(kind === 'exam' && CAN_SET_INPUT_CONDITIONS[format]);
+    // 授業で決められるのは補助だけ (#1315)。貼り付けの条件と区分は試験だけが持つ
+    this.el('author-export-input').hidden = !(
+      kind === 'class' ||
+      (kind === 'exam' && CAN_SET_INPUT_CONDITIONS[format])
+    );
+    for (const element of this.root.querySelectorAll<HTMLElement>('#author-export-input [data-kind]')) {
+      element.hidden = element.dataset.kind !== kind;
+    }
     this.renderInputNotes();
     this.el('author-export-class-policy').hidden = kind !== 'class';
     if (!this.building) {
@@ -1074,12 +1087,14 @@ export class AuthorPage {
       // 授業の配布物は方針 (#645) を選んでから書き出す。既定は当てない (入口に任せていた旧ファイルと意味が変わるので、
       // 教員が「教室で実施」か「持ち帰り」かを決める)
       let classPolicy: ClassPolicyPreset | undefined;
+      let classAssist: TypingAssistSetting | undefined;
       if (result.exam.kind === 'class') {
         classPolicy = this.selectedClassPolicy() ?? undefined;
         if (!classPolicy) {
           this.showBuildError('no-policy', t('author.export.errorNoPolicy'));
           return;
         }
+        classAssist = toClassAssist(this.selectedInputConditions());
       }
       let secrets: ExamSecrets | undefined;
       let conditions: ExamConditions | undefined;
@@ -1109,6 +1124,7 @@ export class AuthorPage {
       const distribution = await createDistribution(result.exam, result.problems, {
         secrets,
         ...(classPolicy ? { classPolicy } : {}),
+        ...(classAssist ? { classAssist } : {}),
         ...(conditions ? { conditions } : {}),
         materials: result.materials,
         now: new Date(),
@@ -1154,6 +1170,7 @@ export class AuthorPage {
     this.el('author-assist-items').hidden = choice.assist === 'unspecified';
     const note = (name: string) => this.root.querySelector<HTMLElement>(`[data-note="${name}"]`)!;
     note('accommodation').hidden = !notes.accommodation;
+    note('accommodation-class').hidden = !toClassAssist(choice);
     note('seb-separate').hidden = !notes.sebSeparate;
   }
 
@@ -1304,7 +1321,7 @@ export class AuthorPage {
               <div id="author-export-input" role="group" aria-labelledby="author-input-heading" hidden>
                 <div class="author-settings-divider"></div>
                 <div class="author-group-heading" id="author-input-heading">${escapeHtml(t('author.export.inputHeading'))}</div>
-                <fieldset class="author-fieldset">
+                <fieldset class="author-fieldset" data-kind="exam">
                   <legend>${escapeHtml(t('author.export.externalText'))}</legend>
                   <label class="author-check">
                     <input type="radio" name="author-external-text" value="unspecified" checked>
@@ -1345,11 +1362,14 @@ export class AuthorPage {
                     </label>
                   </div>
                 </fieldset>
-                <div aria-live="polite">
+                <div aria-live="polite" data-kind="class">
+                  <p class="author-note author-note-warn" data-note="accommodation-class" hidden>${escapeHtml(t('author.export.noteAccommodationClass'))}</p>
+                </div>
+                <div aria-live="polite" data-kind="exam">
                   <p class="author-hint" data-note="seb-separate">${escapeHtml(t('author.export.noteSebSeparate'))}</p>
                   <p class="author-note author-note-warn" data-note="accommodation" hidden>${escapeHtml(t('author.export.noteAccommodation'))}</p>
                 </div>
-                <div class="author-field">
+                <div class="author-field" data-kind="exam">
                   <label for="author-variant">${escapeHtml(t('author.export.variant'))}</label>
                   <input type="text" id="author-variant" class="author-input" autocomplete="off" spellcheck="false" aria-describedby="author-variant-hint">
                   <p class="author-hint" id="author-variant-hint">${escapeHtml(t('author.export.variantHint'))}</p>

@@ -11,7 +11,7 @@ import { runVerifyCliWithVerdicts } from './helpers/verifyCli.js';
  * verify-cli はモードを指定せず、既定の full のまま実行する (AGENTS.md 不変条件 4)。
  *
  * 既定の新しいタブは typing-proof@2 (#1386) で、イベントは PoSW を持たない。PoSW を含む完全検証の
- * positive control は、PoSW を持つ typing-proof@1 の typing-proof-v1-recording.spec.ts が担う。
+ * positive control は、PoSW を持つ legacy のタブの legacy-tab-recording.spec.ts が担う。
  */
 test('casual: 打鍵→export→CLI 検証が pass する', async ({ page }) => {
   const app = new EditorApp(page);

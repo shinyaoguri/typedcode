@@ -154,7 +154,7 @@ export interface SignedCheckpointsVerificationResult {
      * 連続署名 cp k, k+1 の間にある (cp を持たない) イベント x の e_x − e_k の最大 ms (#320)。
      * 署名で挟まれていないイベントが、直前の署名 cp からイベント時刻でどれだけ進んだか。
      * 最後の署名 cp より後のイベントは数えない。最初の署名 cp より前のイベント x は、typing-proof@2 だけが
-     * 最初のイベントからの幅 (e_x − e_0) として数える (#1164。legacy と typing-proof@1 では数えない)
+     * 最初のイベントからの幅 (e_x − e_0) として数える (#1164。legacy では数えない)
      */
     maxUnanchoredEventSpanMs: number;
     /**

@@ -3,7 +3,6 @@ export { verifyProofBySpec, SPEC_NOT_ACCEPTED_MESSAGE } from './verifyProofBySpe
 export {
   identifyProofSpec,
   isLegacyTypingProofStructure,
-  isTypingProofV1Structure,
   isTypingProofV2Structure,
   verifyDeclaredEventArrayStructure,
 } from './identify.js';
@@ -44,8 +43,6 @@ export type {
   SpecTrustResult,
   SpecIntegrity,
   LegacyTypingProofDetail,
-  TypingProofV1Detail,
-  TypingProofV1ExamBindingDetail,
   TypingProofV2Detail,
   TypingProofV2ExamBindingDetail,
   ReplacementRecordsDetail,
