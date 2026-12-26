@@ -1,10 +1,10 @@
 /**
  * content replay の共有プリミティブ。
  *
- * 厳密な検証 (`verification.ts` の `verifyContentReplay` — 不正イベントで fail) と、
- * advisory な分類 (`structuralEdit.ts` の内部ペースト検証 — 不正イベントは黙って無視) の
- * 両方が同じ適用規則を使うためにここへ置く。適用規則が 2 実装に分かれると
- * 「replay は通るのに分類だけずれる」ドリフトが起きる (#140 と同型の問題)。
+ * 厳密な検証 (`verification.ts` の `verifyContentReplay` — 不正イベントで fail)、公開の再生 API
+ * (`packages/verifier/src/replay.ts` — 不正イベントの位置と理由を返す。#1398)、advisory な分類
+ * (`structuralEdit.ts` の内部ペースト検証 — 不正イベントは黙って無視) のどれもが、1 イベントの規則 `replayStepOf` を
+ * 通る。適用規則が複数の実装に分かれると「replay は通るのに分類だけずれる」ドリフトが起きる (#140 と同型の問題)。
  */
 
 import type { StoredEvent } from '../types.js';
@@ -73,28 +73,57 @@ export interface ReplayEdit {
   text: string;
 }
 
+/** イベントを文書に適用できない理由 */
+export type ReplayFaultCode =
+  | 'template-data-invalid'
+  | 'snapshot-data-invalid'
+  | 'edit-data-invalid'
+  | 'edit-out-of-bounds';
+
+/** 1 イベントの文書への作用。`none` は文書に触れないイベント、`invalid` は触れるはずなのに適用できないイベント */
+export type ReplayStep =
+  | { kind: 'edit'; edit: ReplayEdit }
+  | { kind: 'none' }
+  | { kind: 'invalid'; code: ReplayFaultCode };
+
 /**
- * 1 イベントを replay 文書へ **best-effort** で当てるときの置き換え (分類用途)。文書に触れないイベントと、適用できない
- * イベント (範囲外・型不正) は null — 厳密な整合性は `verifyContentReplay` が別途 fail させるので、ここでは落とさない。
- * `insertFromInternalPaste` の監査マーカー (rangeOffset==null) も文書に触れない。
+ * 1 イベントが、いまの文書 `content` にどう作用するか。**適用の規則はここだけに書く**。どの仕様でも同じ規則で、
+ * `insertFromInternalPaste` の監査マーカー (rangeOffset==null) は文書に触れない。適用できないイベントの扱い
+ * (止める・飛ばす) は呼び出し側が決める。
  */
-export function replayEditOf(content: string, event: StoredEvent): ReplayEdit | null {
-  const whole = (text: string): ReplayEdit => ({ offset: 0, rangeLength: content.length, text });
+export function replayStepOf(content: string, event: StoredEvent): ReplayStep {
+  const whole = (text: string): ReplayStep => ({
+    kind: 'edit',
+    edit: { offset: 0, rangeLength: content.length, text },
+  });
   if (event.type === 'templateInjection') {
-    return isTemplateInjectionData(event.data) ? whole(event.data.content) : null;
+    return isTemplateInjectionData(event.data)
+      ? whole(event.data.content)
+      : { kind: 'invalid', code: 'template-data-invalid' };
   }
 
   if (event.type === 'contentSnapshot') {
-    return typeof event.data === 'string' ? whole(event.data) : null;
+    return typeof event.data === 'string' ? whole(event.data) : { kind: 'invalid', code: 'snapshot-data-invalid' };
   }
 
-  if (event.type !== 'contentChange' || isInternalPasteAuditEvent(event) || typeof event.data !== 'string') return null;
+  if (event.type !== 'contentChange' || isInternalPasteAuditEvent(event)) return { kind: 'none' };
+  if (typeof event.data !== 'string') return { kind: 'invalid', code: 'edit-data-invalid' };
 
   const offset = offsetFromRange(content, event);
   const rangeLength = event.rangeLength ?? 0;
-  if (offset === null || rangeLength < 0 || offset < 0 || offset + rangeLength > content.length) return null;
+  if (offset === null || rangeLength < 0 || offset < 0 || offset + rangeLength > content.length) {
+    return { kind: 'invalid', code: 'edit-out-of-bounds' };
+  }
+  return { kind: 'edit', edit: { offset, rangeLength, text: event.data } };
+}
 
-  return { offset, rangeLength, text: event.data };
+/**
+ * 1 イベントを replay 文書へ **best-effort** で当てるときの置き換え (分類用途)。文書に触れないイベントと、適用できない
+ * イベント (範囲外・型不正) は null — 厳密な整合性は `verifyContentReplay` が別途 fail させるので、ここでは落とさない。
+ */
+export function replayEditOf(content: string, event: StoredEvent): ReplayEdit | null {
+  const step = replayStepOf(content, event);
+  return step.kind === 'edit' ? step.edit : null;
 }
 
 /** 文字列の `offset` から `rangeLength` 文字を `text` に置き換える */

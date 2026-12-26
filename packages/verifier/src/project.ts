@@ -54,7 +54,7 @@ function copyChecks(checks: SpecChecks): Checks {
   };
 }
 
-function copySupport(support: SpecSupport): ProofSupport {
+export function copySupport(support: SpecSupport): ProofSupport {
   const copy: ProofSupport = { status: support.status };
   if (support.spec !== undefined) copy.spec = support.spec;
   if (support.declared !== undefined) copy.declared = { ...support.declared };
