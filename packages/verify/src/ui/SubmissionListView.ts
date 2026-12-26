@@ -30,19 +30,19 @@ const SHOWN_FILES = 2;
 const PROOF_SUFFIX = /_proof\.json$/;
 
 const TONE_ICON: Record<MarkTone, string> = {
-  fail: 'fa-times-circle',
-  warn: 'fa-exclamation-triangle',
-  unknown: 'fa-circle-question',
-  checking: 'fa-spinner',
-  plain: 'fa-info-circle',
-  ok: 'fa-check-circle',
+  fail: 'codicon codicon-error',
+  warn: 'codicon codicon-warning',
+  unknown: 'codicon codicon-question',
+  checking: 'codicon codicon-loading',
+  plain: 'codicon codicon-info',
+  ok: 'codicon codicon-pass',
 };
 /** 途切れているものは、ほかの合わない所と形でも見分ける */
 const RECORD_ICON: Partial<Record<RecordKind, string>> = {
-  'broken-chain': 'fa-link-slash',
-  intact: 'fa-check-circle',
-  cancelled: 'fa-ban',
-  pending: 'fa-clock',
+  'broken-chain': 'codicon codicon-debug-disconnect',
+  intact: 'codicon codicon-pass',
+  cancelled: 'codicon codicon-circle-slash',
+  pending: 'codicon codicon-circle-large-outline',
 };
 
 interface RowView {
@@ -419,7 +419,7 @@ function paintMark(cell: HTMLElement, tone: MarkTone, icon: string | null, text:
   mark.className = 'submission-mark';
   if (icon) {
     const sign = document.createElement('i');
-    sign.className = `fas ${icon}`;
+    sign.className = icon;
     sign.setAttribute('aria-hidden', 'true');
     mark.append(sign);
   }

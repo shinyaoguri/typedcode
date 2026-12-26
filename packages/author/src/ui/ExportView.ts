@@ -115,7 +115,7 @@ export class ExportView {
     const create = button(
       'author-btn author-btn-block',
       'new-exam',
-      'fas fa-file-circle-plus',
+      'codicon codicon-new-file',
       t('author.export.createExam')
     );
     create.id = 'author-export-create';
@@ -126,7 +126,7 @@ export class ExportView {
     this.list = el('div');
     this.tree = new FileTree({ container: this.list, label: t('author.export.heading'), onSelect: handlers.onSelect });
 
-    this.openExam = button('author-btn', 'open-exam', 'fas fa-sliders', t('author.export.openSettings'));
+    this.openExam = button('author-btn', 'open-exam', 'codicon codicon-settings', t('author.export.openSettings'));
     this.openExam.addEventListener('click', () => this.target !== null && handlers.onOpenExam(this.target));
     const actions = el('div', 'author-export-block');
     actions.append(this.openExam);
@@ -136,7 +136,7 @@ export class ExportView {
     heading.id = 'author-export-reasons-heading';
     this.reasons.setAttribute('aria-labelledby', heading.id);
     this.reasonList = el('ul', 'author-findings');
-    this.saveAll = button('author-btn', 'save-all', 'fas fa-floppy-disk', t('author.editor.saveAll'));
+    this.saveAll = button('author-btn', 'save-all', 'codicon codicon-save-all', t('author.editor.saveAll'));
     this.saveAll.addEventListener('click', () => handlers.onSaveAll());
     const save = el('div', 'author-export-block');
     save.append(this.saveAll);
@@ -206,7 +206,13 @@ export class ExportView {
     const label = isClass ? t('author.export.buttonClass') : t('author.export.buttonExam');
     this.build.setAttribute('aria-disabled', String(this.busy));
     this.build.replaceChildren(
-      glyph(this.busy ? 'fas fa-spinner fa-spin' : isClass ? 'fas fa-book-open' : 'fas fa-box-archive'),
+      glyph(
+        this.busy
+          ? 'codicon codicon-loading codicon-modifier-spin'
+          : isClass
+            ? 'codicon codicon-book'
+            : 'codicon codicon-package'
+      ),
       ` ${this.busy ? t('author.export.working') : label}`
     );
   }
@@ -243,7 +249,7 @@ export class ExportView {
     if (section) node.dataset.openSection = section;
     if (reason.kind === 'finding' && reason.finding.problem !== null) node.dataset.problem = reason.finding.problem;
     node.title = section ? t('author.export.openSettings') : t('author.findings.open', { path });
-    node.append(glyph('fas fa-circle-xmark'), el('span', 'author-finding-text', text));
+    node.append(glyph('codicon codicon-error'), el('span', 'author-finding-text', text));
     node.addEventListener('click', () => this.handlers.onFix(reason.target));
     return node;
   }
@@ -270,10 +276,10 @@ function entryNode({ exam, reasons }: ExportEntry, selected: boolean): FileTreeN
     description: [...facts, ...(blocked ? [t('author.export.blocked')] : [])].join(t('author.checks.separator')),
     icon: {
       className: blocked
-        ? 'fas fa-triangle-exclamation author-check-blocked'
+        ? 'codicon codicon-warning author-check-blocked'
         : definition?.kind === 'class'
-          ? 'fas fa-book-open'
-          : 'fas fa-box-archive',
+          ? 'codicon codicon-book'
+          : 'codicon codicon-mortar-board',
     },
     title: exam.path,
     selected,

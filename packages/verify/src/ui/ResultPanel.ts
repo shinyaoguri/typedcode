@@ -76,9 +76,9 @@ const POSW_CHECK_VIEW: Record<PoswCheckStatus, readonly [CardStatus, string]> = 
 
 /** issue の印。確かめていないこと・入力の仕方の事実 (`note`) に、警告の三角を使わない (#1441) */
 const ISSUE_ICON: Record<TrustIssueSeverity, string> = {
-  error: 'fa-times-circle',
-  warning: 'fa-exclamation-triangle',
-  note: 'fa-info-circle',
+  error: 'codicon codicon-error',
+  warning: 'codicon codicon-warning',
+  note: 'codicon codicon-info',
 };
 
 export interface ResultData {
@@ -628,7 +628,7 @@ export class ResultPanel implements ChartPanelView {
     banner.className = 'diff-warning-banner';
     banner.id = 'diff-warning-banner';
     banner.innerHTML = `
-      <i class="fas fa-exclamation-triangle"></i>
+      <i class="codicon codicon-warning" aria-hidden="true"></i>
       <span>${escapeHtml(t('result.sourceMismatchBanner'))}</span>
       <span class="diff-stats">
         <span class="diff-additions">+${stats.additions}</span>
@@ -1489,7 +1489,7 @@ export class ResultPanel implements ChartPanelView {
     // Reset status
     this.clearVerdictState();
     this.statusIcon.className = 'result-status-icon';
-    this.statusIcon.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+    this.statusIcon.innerHTML = '<i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i>';
     this.statusTitle.textContent = t('result.statusVerifying');
     this.statusFilename.textContent = '';
 
@@ -1574,10 +1574,10 @@ export class ResultPanel implements ChartPanelView {
       failed: 'error',
     };
     const iconMap: Record<TrustLevel, string> = {
-      verified: 'check-circle',
-      noted: 'info-circle',
-      partial: 'exclamation-triangle',
-      failed: 'times-circle',
+      verified: 'codicon codicon-pass',
+      noted: 'codicon codicon-info',
+      partial: 'codicon codicon-warning',
+      failed: 'codicon codicon-error',
     };
 
     const { level, issues } = trustResult;
@@ -1585,7 +1585,7 @@ export class ResultPanel implements ChartPanelView {
     this.statusIcon.className = `result-status-icon ${colorMap[level]}`;
     // 状態契約: 総合判定の生の値 (verified | noted | partial | failed)。色クラスでは区別しない。
     this.statusIcon.dataset.level = level;
-    this.statusIcon.innerHTML = `<i class="fas fa-${iconMap[level]}"></i>`;
+    this.statusIcon.innerHTML = `<i class="${iconMap[level]}" aria-hidden="true"></i>`;
 
     // イシューリストの表示
     if (issues.length > 0) {
@@ -1642,7 +1642,7 @@ export class ResultPanel implements ChartPanelView {
       issueEl.dataset.severity = issue.severity;
 
       issueEl.innerHTML = `
-        <i class="fas ${ISSUE_ICON[issue.severity]}"></i>
+        <i class="${ISSUE_ICON[issue.severity]}" aria-hidden="true"></i>
         <span class="trust-issue-component">${escapeHtml(this.getComponentLabel(issue.component))}</span>
         <span class="trust-issue-message">${escapeHtml(issue.message)}</span>
       `;

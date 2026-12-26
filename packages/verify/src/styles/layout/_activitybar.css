@@ -47,10 +47,6 @@
   background-color: var(--activitybar-indicator);
 }
 
-.activitybar-item i {
-  font-size: 22px;
-}
-
 /* Dropdown menu container */
 .activitybar-menu-container {
   position: relative;
@@ -113,8 +109,6 @@
 }
 
 .dropdown-item i {
-  width: 16px;
-  text-align: center;
   color: var(--text-secondary);
 }
 
@@ -124,7 +118,6 @@
 }
 
 .dropdown-external-icon {
-  font-size: 10px;
   opacity: 0.6;
 }
 

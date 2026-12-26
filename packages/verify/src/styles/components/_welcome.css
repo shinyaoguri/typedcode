@@ -66,11 +66,11 @@
 }
 
 .drop-zone-icon {
+  --codicon-size: 48px;
   margin-bottom: 16px;
 }
 
 .drop-zone-icon i {
-  font-size: 48px;
   color: var(--accent-primary);
   opacity: 0.8;
 }
@@ -104,10 +104,6 @@
 
 .drop-zone-btn:hover {
   background-color: var(--accent-secondary);
-}
-
-.drop-zone-btn i {
-  font-size: 14px;
 }
 
 /* Keyboard shortcuts */

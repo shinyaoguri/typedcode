@@ -12,7 +12,9 @@
  * - 描き直しても、一覧の中にあったフォーカスは同じ項目 (ボタンにあれば同じボタン) へ戻す。項目が消えていれば、同じ位置の項目へ移す
  */
 
-/** 画像か、Font Awesome のクラス */
+import { sharedIcon } from './icons.js';
+
+/** 画像か、アイコンのクラス (アプリが読むアイコンの組のもの) */
 export type FileTreeIcon = { src: string } | { className: string };
 
 /** 行の右端に出すボタン */
@@ -21,7 +23,7 @@ export interface FileTreeAction {
   id: string;
   /** ボタンの名前 (支援技術向けと title) */
   label: string;
-  /** Font Awesome のクラス */
+  /** アイコンのクラス */
   icon: string;
 }
 
@@ -142,7 +144,7 @@ export class FileTree {
       const expanded = this.isExpanded(node);
       row.setAttribute('aria-expanded', String(expanded));
       const chevron = document.createElement('i');
-      chevron.className = `fas ${expanded ? 'fa-chevron-down' : 'fa-chevron-right'} file-tree-chevron`;
+      chevron.className = `${sharedIcon(expanded ? 'expanded' : 'collapsed')} file-tree-chevron`;
       chevron.setAttribute('aria-hidden', 'true');
       row.append(chevron);
     } else {

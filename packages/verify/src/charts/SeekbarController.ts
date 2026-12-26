@@ -510,11 +510,11 @@ export class SeekbarController {
   }
 
   /**
-   * 再生アイコンを更新
+   * 再生アイコンを更新 (押すと起きることの形にする)
    */
   private updatePlayIcon(): void {
     if (this.options.playIcon) {
-      this.options.playIcon.textContent = this.isPlaying ? '⏸' : '▶';
+      this.options.playIcon.className = this.isPlaying ? 'codicon codicon-debug-pause' : 'codicon codicon-play';
     }
   }
 

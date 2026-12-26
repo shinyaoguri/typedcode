@@ -11,10 +11,10 @@ const STEPS: readonly VerificationStepType[] = ['metadata', 'chain', 'sampling',
 
 /** 段階ごとの、まだ始めていないときのアイコン */
 const PENDING_ICONS: Record<VerificationStepType, string> = {
-  metadata: 'fa-file-circle-check',
-  chain: 'fa-link',
-  sampling: 'fa-layer-group',
-  complete: 'fa-check-double',
+  metadata: 'codicon codicon-checklist',
+  chain: 'codicon codicon-link',
+  sampling: 'codicon codicon-layers',
+  complete: 'codicon codicon-check-all',
 };
 
 /** 1 つの段階の行の要素 */
@@ -273,10 +273,10 @@ export class VerificationProgressView {
   private paintStep(step: VerificationStepType, status: VerificationStepStatus, statusText: string): void {
     const icons: Record<VerificationStepStatus, string> = {
       pending: PENDING_ICONS[step],
-      running: 'fa-spinner fa-spin',
-      success: 'fa-check',
-      error: 'fa-times',
-      skipped: 'fa-minus',
+      running: 'codicon codicon-loading codicon-modifier-spin',
+      success: 'codicon codicon-check',
+      error: 'codicon codicon-close',
+      skipped: 'codicon codicon-dash',
     };
     const el = this.steps[step];
     // data-status は CSS 用
@@ -284,7 +284,7 @@ export class VerificationProgressView {
     // 完了した段階の接続線
     el.row.classList.toggle('completed', status === 'success');
     el.icon.className = `vp-step-icon ${status}`;
-    el.icon.innerHTML = `<i class="fas ${icons[status]}"></i>`;
+    el.icon.innerHTML = `<i class="${icons[status]}" aria-hidden="true"></i>`;
     el.status.textContent = statusText;
   }
 

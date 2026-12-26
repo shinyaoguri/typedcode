@@ -9,6 +9,7 @@
 import '@xterm/xterm/css/xterm.css';
 import './styles/author.css';
 import * as monaco from 'monaco-editor';
+import { useCodicons } from '@typedcode/app-ui/icons';
 import { configureMonacoWorkers } from '@typedcode/app-ui/monaco-config';
 import { defineMonacoThemes } from '@typedcode/app-ui/monaco-themes';
 import { initDOMi18n } from './i18n/index.js';
@@ -18,6 +19,7 @@ import { AuthorPage } from './AuthorPage.js';
 const theme = localStorage.getItem('typedcode-theme') === 'light' ? 'light' : 'dark';
 document.documentElement.setAttribute('data-theme', theme);
 
+useCodicons();
 configureMonacoWorkers();
 defineMonacoThemes(monaco.editor);
 initDOMi18n();

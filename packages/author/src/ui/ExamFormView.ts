@@ -417,17 +417,17 @@ export function mountExamForm(context: ViewContext): ViewInstance {
     if (marks.length > 0) {
       row.classList.add('missing');
       const mark = el('span', 'author-exam-mark');
-      const icon = el('i', 'fas fa-circle-exclamation');
+      const icon = el('i', 'codicon codicon-warning');
       icon.setAttribute('aria-hidden', 'true');
       mark.append(icon, ` ${marks.join(' / ')}`);
       row.appendChild(mark);
     }
-    const up = iconButton('move-up', `${t('author.exam.moveUp')}: ${name}`, 'fas fa-arrow-up');
+    const up = iconButton('move-up', `${t('author.exam.moveUp')}: ${name}`, 'codicon codicon-arrow-up');
     up.disabled = problem.index === 0;
-    const down = iconButton('move-down', `${t('author.exam.moveDown')}: ${name}`, 'fas fa-arrow-down');
+    const down = iconButton('move-down', `${t('author.exam.moveDown')}: ${name}`, 'codicon codicon-arrow-down');
     down.disabled = problem.index === count - 1;
     const actions = el('span', 'author-exam-actions');
-    actions.append(up, down, iconButton('remove', `${t('author.exam.remove')}: ${name}`, 'fas fa-xmark'));
+    actions.append(up, down, iconButton('remove', `${t('author.exam.remove')}: ${name}`, 'codicon codicon-close'));
     row.appendChild(actions);
     return row;
   };

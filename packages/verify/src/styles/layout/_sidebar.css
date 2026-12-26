@@ -80,10 +80,6 @@
   color: var(--text-primary);
 }
 
-.sidebar-action-btn i {
-  font-size: 12px;
-}
-
 /* Sidebar content - file list */
 .sidebar-content {
   flex: 1;
@@ -122,7 +118,6 @@
 }
 
 .folder-chevron i {
-  font-size: 10px;
   color: var(--text-secondary);
 }
 
@@ -140,7 +135,6 @@
 }
 
 .folder-icon i {
-  font-size: 14px;
   color: var(--text-secondary);
 }
 
@@ -193,10 +187,6 @@
   background-color: var(--toolbar-hover-bg);
 }
 
-.folder-remove i {
-  font-size: 10px;
-}
-
 /* File item */
 .file-item {
   display: flex;
@@ -227,7 +217,6 @@
 }
 
 .file-item-icon i {
-  font-size: 14px;
   color: var(--text-secondary);
 }
 
@@ -266,17 +255,12 @@
   flex-shrink: 0;
 }
 
-.file-item-status i {
-  font-size: 10px;
-}
-
 .file-item-status.pending i {
   color: var(--text-tertiary);
 }
 
 .file-item-status.verifying i {
   color: var(--link-text);
-  animation: spin 1s linear infinite;
 }
 
 .file-item-status.success i {
@@ -328,10 +312,6 @@
   background-color: var(--toolbar-hover-bg);
 }
 
-.file-item-remove i {
-  font-size: 10px;
-}
-
 /* File progress bar */
 .file-item-progress {
   position: absolute;
@@ -367,6 +347,7 @@
 
 /* Empty state */
 .sidebar-empty {
+  --codicon-size: 32px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -377,7 +358,6 @@
 }
 
 .sidebar-empty i {
-  font-size: 32px;
   margin-bottom: 12px;
   opacity: 0.5;
 }

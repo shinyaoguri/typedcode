@@ -53,7 +53,7 @@ function actionButton(action: string, icon: string, label: string): HTMLButtonEl
   const button = el('button', 'author-btn author-cases-op');
   button.type = 'button';
   button.dataset.action = action;
-  const i = el('i', `fas ${icon}`);
+  const i = el('i', icon);
   i.setAttribute('aria-hidden', 'true');
   button.append(i, ` ${label}`);
   return button;
@@ -88,9 +88,9 @@ export function mountCasesForm(context: ViewContext): ViewInstance {
   const body = el('div', 'author-cases-body');
   const side = el('div', 'author-cases-side');
   const ops = el('div', 'author-cases-ops');
-  const addButton = actionButton('add-case', 'fa-plus', t('author.cases.add'));
-  const duplicateButton = actionButton('duplicate-case', 'fa-clone', t('author.cases.duplicate'));
-  const deleteButton = actionButton('delete-case', 'fa-trash', t('author.cases.remove'));
+  const addButton = actionButton('add-case', 'codicon codicon-add', t('author.cases.add'));
+  const duplicateButton = actionButton('duplicate-case', 'codicon codicon-copy', t('author.cases.duplicate'));
+  const deleteButton = actionButton('delete-case', 'codicon codicon-trash', t('author.cases.remove'));
   ops.append(addButton, duplicateButton, deleteButton);
   const opError = el('p', 'author-exam-field-error', t('author.cases.opFailed'));
   opError.dataset.fieldError = 'op';

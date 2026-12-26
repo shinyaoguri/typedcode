@@ -367,7 +367,7 @@ describe('ResultPanel overall verdict state contract', () => {
     panel.render(resultData({}, 'noted'));
 
     expect(statusIcon().className).toBe('result-status-icon noted');
-    expect(statusIcon().querySelector('i')?.className).toBe('fas fa-info-circle');
+    expect(statusIcon().querySelector('i')?.className).toBe('codicon codicon-info');
   });
 
   it('draws each issue with the mark of its own severity, and never a warning mark on a note', () => {
@@ -383,9 +383,9 @@ describe('ResultPanel overall verdict state contract', () => {
 
     const items = [...document.querySelectorAll<HTMLElement>('#trust-issues-list .trust-issue-item')];
     expect(items.map((el) => [el.dataset.severity, el.className, el.querySelector('i')?.className])).toEqual([
-      ['error', 'trust-issue-item error', 'fas fa-times-circle'],
-      ['warning', 'trust-issue-item warning', 'fas fa-exclamation-triangle'],
-      ['note', 'trust-issue-item note', 'fas fa-info-circle'],
+      ['error', 'trust-issue-item error', 'codicon codicon-error'],
+      ['warning', 'trust-issue-item warning', 'codicon codicon-warning'],
+      ['note', 'trust-issue-item note', 'codicon codicon-info'],
     ]);
   });
 });

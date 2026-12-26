@@ -24,12 +24,12 @@ export class StatusBarUI {
     this.onFailedClick = callback;
   }
 
-  setQueueStatus(text: string, icon: string = 'check-circle'): void {
+  setQueueStatus(text: string, icon: string = 'codicon codicon-pass'): void {
     // 集約 (setSummary) 以外の表示に切り替えたら、判定を表す属性・見た目・クリック導線を外す。
     // 前の集約が残ると E2E が古い件数を読む。
     this.clearSummaryState();
     // text には ZIP エントリ名やパースエラーメッセージ (攻撃者制御文字列) が入りうるため必ずエスケープする
-    this.queueStatus.innerHTML = `<i class="fas fa-${icon}"></i><span>${escapeHtml(text)}</span>`;
+    this.queueStatus.innerHTML = `<i class="${icon}" aria-hidden="true"></i><span>${escapeHtml(text)}</span>`;
   }
 
   setFileCount(count: number): void {
@@ -54,7 +54,7 @@ export class StatusBarUI {
         ? `<span class="status-summary-cancelled">${t('statusBar.summaryCancelled', { cancelled })}</span>`
         : '';
     this.queueStatus.innerHTML = `
-      <i class="fas fa-${failed > 0 ? 'exclamation-circle' : 'info-circle'}"></i>
+      <i class="${failed > 0 ? 'codicon codicon-error' : 'codicon codicon-info'}" aria-hidden="true"></i>
       <span>${t('statusBar.summary', { checked: total - cancelled })}</span>${failedText}${cancelledText}
     `;
     this.queueStatus.dataset.proofTotal = String(total);
@@ -80,7 +80,7 @@ export class StatusBarUI {
     this.clearSummaryState();
     const percent = Math.round((current / total) * 100);
     this.queueStatus.innerHTML = `
-      <i class="fas fa-spinner fa-spin"></i>
+      <i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i>
       <span>${t('statusBar.verifying', { current, total })}</span>
       <div class="status-queue-progress">
         <div class="status-queue-progress-bar" style="width: ${percent}%"></div>
@@ -89,14 +89,14 @@ export class StatusBarUI {
   }
 
   setReady(): void {
-    this.setQueueStatus(t('statusBar.ready'), 'check-circle');
+    this.setQueueStatus(t('statusBar.ready'), 'codicon codicon-pass');
   }
 
   setError(message: string): void {
-    this.setQueueStatus(message, 'exclamation-circle');
+    this.setQueueStatus(message, 'codicon codicon-error');
   }
 
   setMessage(message: string): void {
-    this.setQueueStatus(message, 'info-circle');
+    this.setQueueStatus(message, 'codicon codicon-info');
   }
 }

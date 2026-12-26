@@ -9,6 +9,7 @@ import { VerifyWebApp } from './helpers/verifyWeb.js';
  *
  * - アクティビティバー・サイドバー・エディタの地・選ばれたタブとその上端の線・ステータスバーの、計算後の色 (明暗の両方)
  * - ステータスバーの左端に、アプリの名前が青い項目で出る
+ * - アイコンが VS Code の Codicons で、大きさが 16px (左端のバーだけ 24px)。動きを減らす設定では、回る印が止まる (#1446)
  * - 画面の上端の色の線と、色の付いた札 (`.feature-badge`) が無い
  *
  * 色の決まりと出典は packages/app-ui/docs/workbench-look.md。ここの値は CSS から読まずに書き写す (同じ間違いを両側に作らない)。
@@ -103,13 +104,49 @@ async function expectStandardLook(
   expect.soft((await remote.boundingBox())?.height, 'app name: as tall as the bar').toBe(22);
 }
 
+/** 見えているアイコンが全部 Codicons の文字で、VS Code と同じ大きさであること */
+async function expectCodicons(page: Page): Promise<void> {
+  const icons = await page.locator('i:visible').evaluateAll((elements) =>
+    elements.map((el) => ({
+      icon: el.className,
+      family: getComputedStyle(el).fontFamily,
+      empty: ['none', 'normal'].includes(getComputedStyle(el, '::before').content),
+      hidden: el.getAttribute('aria-hidden'),
+      size: getComputedStyle(el).fontSize,
+      inBar: el.closest('.activitybar') !== null,
+    }))
+  );
+  expect(icons.length).toBeGreaterThan(10);
+  const drawn = ({ inBar }: { inBar: boolean }) => ({
+    family: 'codicon',
+    empty: false,
+    hidden: 'true',
+    size: inBar ? '24px' : '16px',
+  });
+  expect(icons).toEqual(icons.map((icon) => ({ ...icon, ...drawn(icon) })));
+
+  // 共有の CSS と Monaco の CSS のどちらにも負けずに止まること
+  const animation = () =>
+    page.locator('.statusbar').evaluate((bar) => {
+      const icon = bar.appendChild(document.createElement('i'));
+      icon.className = 'codicon codicon-loading codicon-modifier-spin';
+      const name = getComputedStyle(icon).animationName;
+      icon.remove();
+      return name;
+    });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await animation()).toBe('codicon-spin');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await animation()).toBe('none');
+}
+
 test.use({ locale: 'en-US' });
 
 for (const theme of ['dark', 'light'] as const) {
   test.describe(`${theme} theme`, () => {
     test.use({ colorScheme: theme });
 
-    test(`verify (${theme}): the workbench has the colors of the standard VS Code theme and no color of its own`, async ({
+    test(`verify (${theme}): the workbench has the colors and the icons of VS Code and no color of its own`, async ({
       page,
     }) => {
       const web = new VerifyWebApp(page);
@@ -122,9 +159,10 @@ for (const theme of ['dark', 'light'] as const) {
         activeTab: page.locator('#tabbar .tab[data-active="true"]'),
         name: 'TypedCode Verify',
       });
+      await expectCodicons(page);
     });
 
-    test(`/author (${theme}): the workbench has the colors of the standard VS Code theme and no color of its own`, async ({
+    test(`/author (${theme}): the workbench has the colors and the icons of VS Code and no color of its own`, async ({
       page,
     }) => {
       // /author は OS の配色を見ない (main.ts。既定は暗いテーマ)
@@ -137,6 +175,7 @@ for (const theme of ['dark', 'light'] as const) {
         activeTab: tab(page, 'p1.md'),
         name: 'TypedCode Author',
       });
+      await expectCodicons(page);
     });
   });
 }

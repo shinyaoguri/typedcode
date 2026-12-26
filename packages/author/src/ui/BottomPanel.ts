@@ -13,9 +13,9 @@ import { el, iconButton } from './dom.js';
 export type BottomView = 'issues' | 'terminal' | 'verify';
 
 const TABS: readonly { view: BottomView; icon: string; label: string }[] = [
-  { view: 'issues', icon: 'fas fa-circle-exclamation', label: 'author.findings.tab' },
-  { view: 'terminal', icon: 'fas fa-terminal', label: 'author.run.terminal' },
-  { view: 'verify', icon: 'fas fa-list-check', label: 'author.verify.tab' },
+  { view: 'issues', icon: 'codicon codicon-warning', label: 'author.findings.tab' },
+  { view: 'terminal', icon: 'codicon codicon-terminal', label: 'author.run.terminal' },
+  { view: 'verify', icon: 'codicon codicon-beaker', label: 'author.verify.tab' },
 ];
 
 export class BottomPanel {
@@ -53,7 +53,7 @@ export class BottomPanel {
       tablist.append(tab);
     }
     tablist.addEventListener('keydown', (e) => this.onKeyDown(e));
-    const close = iconButton('close-bottom', t('common.close'), 'fas fa-times');
+    const close = iconButton('close-bottom', t('common.close'), 'codicon codicon-close');
     close.id = 'author-bottom-close';
     close.classList.add('author-bottom-close');
     close.addEventListener('click', () => this.show(null));

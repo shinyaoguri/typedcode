@@ -3,7 +3,7 @@
    出題の見た目を作成アプリに揃える (ADR-0012 改良)。 */
 
 /* アイコン。後ろの CSS が上書きするので先頭で読む */
-@import "@typedcode/app-ui/styles/icons/_font-awesome.css";
+@import "@typedcode/app-ui/styles/icons/_codicons.css";
 
 @import "@typedcode/app-ui/styles/variables/_colors.css";
 
@@ -89,6 +89,10 @@ body {
   padding: var(--spacing-xl);
 }
 .author-welcome-card h1 {
+  --codicon-size: 24px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
   margin: 0 0 var(--spacing-md);
   font-size: 20px;
   font-weight: 400;
@@ -162,8 +166,7 @@ body {
 }
 .author-explorer-tools .author-icon-btn,
 .author-explorer-actions .author-icon-btn {
-  font-size: 12px;
-  padding: 4px 5px;
+  padding: 3px;
 }
 .author-explorer-body {
   flex: 1;
@@ -245,10 +248,7 @@ body {
   cursor: pointer;
 }
 .author-explorer-item i {
-  width: 14px;
-  flex-shrink: 0;
   color: var(--text-secondary);
-  font-size: 12px;
 }
 .author-explorer-label {
   overflow: hidden;
@@ -320,7 +320,10 @@ body {
 }
 /* 開閉の印の無い行も、印のある行と名前の位置をそろえる (ケースが解答例と同じ深さに見えないように) */
 .author-checks .file-tree-row:not([aria-expanded]) {
-  padding-left: calc(28px + (var(--file-tree-level, 1) - 1) * 14px);
+  padding-left: calc(34px + (var(--file-tree-level, 1) - 1) * 14px);
+}
+.file-tree-chevron {
+  width: 16px; /* 共有の CSS は editor の印の幅 */
 }
 /* 問題ごとの「確かめる」は、行にポインタかフォーカスがある間だけ、状態の上に重ねて出す */
 .author-checks .file-tree-row {
@@ -421,10 +424,6 @@ body {
   cursor: pointer;
   white-space: nowrap;
 }
-.author-pane-btn i {
-  font-size: 12px;
-  line-height: 1;
-}
 /* アイコンのみのボタン (分割・ターミナルトグル) は正方形に揃える */
 .author-pane-btn-icon {
   width: 24px;
@@ -491,7 +490,6 @@ body {
 /* タブは editor の .editor-tab を流用するので追加調整のみ。 */
 .editor-tab .tab-icon {
   color: var(--text-secondary);
-  font-size: 13px;
 }
 .author-tab-dirty {
   font-size: 10px;
@@ -566,7 +564,7 @@ body {
 }
 .author-finding {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 6px;
   width: 100%;
   min-height: 22px;
@@ -582,8 +580,7 @@ body {
   background: var(--bg-hover);
 }
 .author-finding i {
-  flex-shrink: 0;
-  font-size: 12px;
+  margin-top: 1px;
 }
 .author-finding[data-severity="error"] i {
   color: var(--accent-danger);
@@ -1093,12 +1090,12 @@ body {
   flex: 1;
 }
 .author-icon-btn {
+  display: inline-flex;
   background: none;
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 14px;
-  padding: 2px 6px;
+  padding: 3px;
   border-radius: var(--radius-sm);
 }
 .author-icon-btn:hover {

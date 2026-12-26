@@ -737,12 +737,12 @@ export class AuthorPage {
     exec.setCallbacks({
       onRunStart: () => {
         runBtn.disabled = true;
-        runBtn.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(t('author.run.running'))}`;
+        runBtn.innerHTML = `<i class="codicon codicon-loading codicon-modifier-spin" aria-hidden="true"></i> ${escapeHtml(t('author.run.running'))}`;
         stopBtn.disabled = false;
       },
       onRunEnd: () => {
         runBtn.disabled = false;
-        runBtn.innerHTML = `<i class="fas fa-play" aria-hidden="true"></i> ${escapeHtml(t('author.run.label'))}`;
+        runBtn.innerHTML = `<i class="codicon codicon-play" aria-hidden="true"></i> ${escapeHtml(t('author.run.label'))}`;
         stopBtn.disabled = true;
         // 停止 (abort) は run の promise の終わりを待たずに onRunEnd を呼ぶので、ここで排他を外す (#820)
         this.checks.run.endTerminal();
@@ -861,32 +861,32 @@ export class AuthorPage {
   private render(): string {
     const button = (id: string, action: string, icon: string, label: string, iconOnly = false): string => {
       const text = escapeHtml(label);
-      return `<button type="button" class="author-pane-btn${iconOnly ? ' author-pane-btn-icon' : ''}" id="${id}" data-action="${action}" title="${text}"${iconOnly ? ` aria-label="${text}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i>${iconOnly ? '' : ` ${text}`}</button>`;
+      return `<button type="button" class="author-pane-btn${iconOnly ? ' author-pane-btn-icon' : ''}" id="${id}" data-action="${action}" title="${text}"${iconOnly ? ` aria-label="${text}"` : ''}><i class="${icon}" aria-hidden="true"></i>${iconOnly ? '' : ` ${text}`}</button>`;
     };
     const sideButton = (id: string, action: string, icon: string, label: string): string => {
       const text = escapeHtml(label);
-      return `<button type="button" class="activitybar-item" id="${id}" data-action="${action}" aria-pressed="false" title="${text}" aria-label="${text}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+      return `<button type="button" class="activitybar-item" id="${id}" data-action="${action}" aria-pressed="false" title="${text}" aria-label="${text}"><i class="${icon}" aria-hidden="true"></i></button>`;
     };
     return `
       <div class="author-shell" id="author-shell">
         <header class="titlebar">
           <div class="titlebar-left">
-            <h1 class="titlebar-title"><i class="fas fa-feather-pointed" aria-hidden="true"></i> ${escapeHtml(t('author.title'))}</h1>
+            <h1 class="titlebar-title"><i class="codicon codicon-edit" aria-hidden="true"></i> ${escapeHtml(t('author.title'))}</h1>
           </div>
         </header>
 
         <div class="main-layout">
           <nav class="activitybar">
             <div class="activitybar-top">
-              ${sideButton('author-view-explorer', 'view-explorer', 'fa-folder-open', t('author.checks.viewExplorer'))}
-              ${sideButton('author-view-checks', 'view-checks', 'fa-list-check', t('author.checks.heading'))}
-              ${sideButton('author-view-export', 'view-export', 'fa-box-archive', t('author.export.heading'))}
+              ${sideButton('author-view-explorer', 'view-explorer', 'codicon codicon-files', t('author.checks.viewExplorer'))}
+              ${sideButton('author-view-checks', 'view-checks', 'codicon codicon-beaker', t('author.checks.heading'))}
+              ${sideButton('author-view-export', 'view-export', 'codicon codicon-package', t('author.export.heading'))}
             </div>
             <div class="activitybar-bottom">
-              <a class="activitybar-item" href="${escapeHtml(`${import.meta.env.VITE_VERIFY_URL}/`)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.verifyProof'))}" aria-label="${escapeHtml(t('settings.verifyProof'))}"><i class="fas fa-circle-check"></i></a>
-              <a class="activitybar-item" href="${THIRD_PARTY_LICENSES_URL}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.licenses'))}" aria-label="${escapeHtml(t('settings.licenses'))}"><i class="fas fa-scale-balanced"></i></a>
-              <button class="activitybar-item" id="author-lang-toggle" title="${escapeHtml(t('settings.language'))}" aria-label="${escapeHtml(t('settings.language'))}"><i class="fas fa-globe"></i></button>
-              <button class="activitybar-item" id="author-theme-toggle" title="${escapeHtml(t('settings.toggleTheme'))}" aria-label="${escapeHtml(t('settings.toggleTheme'))}"><i class="fas fa-moon"></i></button>
+              <a class="activitybar-item" href="${escapeHtml(`${import.meta.env.VITE_VERIFY_URL}/`)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.verifyProof'))}" aria-label="${escapeHtml(t('settings.verifyProof'))}"><i class="codicon codicon-shield" aria-hidden="true"></i></a>
+              <a class="activitybar-item" href="${THIRD_PARTY_LICENSES_URL}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('settings.licenses'))}" aria-label="${escapeHtml(t('settings.licenses'))}"><i class="codicon codicon-law" aria-hidden="true"></i></a>
+              <button class="activitybar-item" id="author-lang-toggle" title="${escapeHtml(t('settings.language'))}" aria-label="${escapeHtml(t('settings.language'))}"><i class="codicon codicon-globe" aria-hidden="true"></i></button>
+              <button class="activitybar-item" id="author-theme-toggle" title="${escapeHtml(t('settings.toggleTheme'))}" aria-label="${escapeHtml(t('settings.toggleTheme'))}"><i class="codicon codicon-color-mode" aria-hidden="true"></i></button>
             </div>
           </nav>
 
@@ -898,13 +898,13 @@ export class AuthorPage {
               <div id="author-export-slot"></div>
               <main class="author-workbench">
                 <div class="author-toolbar">
-                  ${button('author-save-btn', 'save', 'fa-floppy-disk', t('author.editor.save'))}
-                  ${button('author-save-all-btn', 'save-all', 'fa-layer-group', t('author.editor.saveAll'))}
-                  ${button('author-split-btn', 'split', 'fa-table-columns', t('author.editor.split'), true)}
+                  ${button('author-save-btn', 'save', 'codicon codicon-save', t('author.editor.save'))}
+                  ${button('author-save-all-btn', 'save-all', 'codicon codicon-save-all', t('author.editor.saveAll'))}
+                  ${button('author-split-btn', 'split', 'codicon codicon-split-horizontal', t('author.editor.split'), true)}
                   <span class="author-toolbar-sep" aria-hidden="true"></span>
-                  ${button('author-run-btn', 'run', 'fa-play', t('author.run.label'))}
-                  ${button('author-stop-btn', 'stop', 'fa-stop', t('author.run.stop'))}
-                  ${button('author-term-toggle', 'toggle-terminal', 'fa-terminal', t('author.run.terminal'), true)}
+                  ${button('author-run-btn', 'run', 'codicon codicon-play', t('author.run.label'))}
+                  ${button('author-stop-btn', 'stop', 'codicon codicon-debug-stop', t('author.run.stop'))}
+                  ${button('author-term-toggle', 'toggle-terminal', 'codicon codicon-terminal', t('author.run.terminal'), true)}
                   <span class="author-notice" id="author-notice" role="status" hidden></span>
                 </div>
                 <div id="author-groups-slot"></div>
@@ -916,12 +916,12 @@ export class AuthorPage {
 
         <footer class="statusbar">
           <div class="statusbar-left">
-            <div class="status-remote"><i class="fas fa-feather-pointed" aria-hidden="true"></i> <span>${escapeHtml(t('author.statusbar.app'))}</span></div>
-            <div class="status-item"><i class="fas fa-folder"></i> <span id="author-sb-folder"></span></div>
-            <div class="status-item"><i class="fas fa-file-signature"></i> <span id="author-sb-exam"></span></div>
-            <div class="status-item"><i class="fas fa-layer-group"></i> <span id="author-sb-count">0</span> ${escapeHtml(t('author.statusbar.problems'))}</div>
-            <button type="button" class="status-item author-status-button" id="author-sb-checks" data-action="show-checks" hidden><i class="fas fa-list-check" aria-hidden="true"></i> <span data-label></span></button>
-            <button type="button" class="status-item author-status-button" id="author-sb-findings" data-action="show-findings" hidden><i class="fas fa-circle-exclamation" aria-hidden="true"></i> <span data-label></span></button>
+            <div class="status-remote"><i class="codicon codicon-edit" aria-hidden="true"></i> <span>${escapeHtml(t('author.statusbar.app'))}</span></div>
+            <div class="status-item"><i class="codicon codicon-folder" aria-hidden="true"></i> <span id="author-sb-folder"></span></div>
+            <div class="status-item"><i class="codicon codicon-mortar-board" aria-hidden="true"></i> <span id="author-sb-exam"></span></div>
+            <div class="status-item"><i class="codicon codicon-notebook" aria-hidden="true"></i> <span id="author-sb-count">0</span> ${escapeHtml(t('author.statusbar.problems'))}</div>
+            <button type="button" class="status-item author-status-button" id="author-sb-checks" data-action="show-checks" hidden><i class="codicon codicon-beaker" aria-hidden="true"></i> <span data-label></span></button>
+            <button type="button" class="status-item author-status-button" id="author-sb-findings" data-action="show-findings" hidden><i class="codicon codicon-warning" aria-hidden="true"></i> <span data-label></span></button>
           </div>
         </footer>
       </div>

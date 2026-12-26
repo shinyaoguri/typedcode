@@ -73,7 +73,7 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
   {
     id: 'content',
     labelKey: 'charts.categories.content',
-    icon: 'fa-file-lines',
+    icon: 'codicon codicon-edit',
     events: [
       'contentChange',
       'contentSnapshot',
@@ -86,25 +86,25 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
   {
     id: 'cursor',
     labelKey: 'charts.categories.cursor',
-    icon: 'fa-i-cursor',
+    icon: 'codicon codicon-cursor',
     events: ['cursorPositionChange', 'selectionChange'],
   },
   {
     id: 'input',
     labelKey: 'charts.categories.input',
-    icon: 'fa-keyboard',
+    icon: 'codicon codicon-keyboard',
     events: ['keyDown', 'keyUp', 'mousePositionChange'],
   },
   {
     id: 'window',
     labelKey: 'charts.categories.window',
-    icon: 'fa-window-maximize',
+    icon: 'codicon codicon-window',
     events: ['focusChange', 'visibilityChange', 'windowResize', 'fullscreenChange'],
   },
   {
     id: 'system',
     labelKey: 'charts.categories.system',
-    icon: 'fa-cog',
+    icon: 'codicon codicon-settings-gear',
     events: [
       'editorInitialized',
       'networkStatusChange',
@@ -120,19 +120,19 @@ export const EVENT_CATEGORIES: CategoryInfo[] = [
   {
     id: 'auth',
     labelKey: 'charts.categories.auth',
-    icon: 'fa-user-check',
+    icon: 'codicon codicon-person',
     events: ['reflectionNote', 'humanAttestation', 'preExportAttestation', 'termsAccepted'],
   },
   {
     id: 'execution',
     labelKey: 'charts.categories.execution',
-    icon: 'fa-play',
+    icon: 'codicon codicon-play',
     events: ['codeExecution', 'terminalInput'],
   },
   {
     id: 'capture',
     labelKey: 'charts.categories.capture',
-    icon: 'fa-camera',
+    icon: 'codicon codicon-device-camera',
     events: [
       'screenshotCapture',
       'screenshotFailed',

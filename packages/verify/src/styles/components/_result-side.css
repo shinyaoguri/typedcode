@@ -67,7 +67,6 @@
 .result-status-icon {
   flex-shrink: 0;
   width: 16px;
-  font-size: 14px;
   line-height: 20px;
   text-align: center;
   color: var(--text-secondary);
@@ -118,8 +117,7 @@
 }
 
 .trust-issue-item i {
-  line-height: 18px;
-  text-align: center;
+  margin-top: 1px;
   color: var(--text-secondary);
 }
 

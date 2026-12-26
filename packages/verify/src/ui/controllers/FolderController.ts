@@ -658,7 +658,7 @@ export class FolderController {
     dialog.innerHTML = `
       <div class="modal">
         <div class="modal-header">
-          <i class="fas fa-exclamation-triangle" style="color: var(--warning-color);"></i>
+          <i class="codicon codicon-warning" style="color: var(--warning-color);" aria-hidden="true"></i>
           <h3>${t('errors.browserNotSupported')}</h3>
         </div>
         <div class="modal-body">

@@ -195,7 +195,7 @@ export class TabBar {
 
     const icon = document.createElement('div');
     icon.className = 'tab-icon';
-    icon.innerHTML = '<i class="fas fa-table-list"></i>';
+    icon.innerHTML = '<i class="codicon codicon-table" aria-hidden="true"></i>';
 
     const title = document.createElement('button');
     title.type = 'button';
@@ -213,7 +213,7 @@ export class TabBar {
   private createCloseButton(id: string): HTMLElement {
     const closeBtn = document.createElement('button');
     closeBtn.className = 'tab-close';
-    closeBtn.innerHTML = '<i class="fas fa-times"></i>';
+    closeBtn.innerHTML = '<i class="codicon codicon-close" aria-hidden="true"></i>';
     closeBtn.title = t('common.close');
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -235,7 +235,7 @@ export class TabBar {
 
     const icon = document.createElement('div');
     icon.className = 'tab-icon';
-    icon.innerHTML = '<i class="fas fa-file-code"></i>';
+    icon.innerHTML = '<i class="codicon codicon-file-code" aria-hidden="true"></i>';
 
     const title = document.createElement('div');
     title.className = 'tab-title';

@@ -313,10 +313,6 @@
   color: var(--text-secondary);
 }
 
-.plaintext-icon i {
-  font-size: 16px;
-}
-
 .plaintext-info {
   flex: 1;
   min-width: 0;
@@ -405,10 +401,6 @@
   color: var(--accent-warning);
   font-size: 13px;
   flex-shrink: 0;
-}
-
-.diff-warning-banner i {
-  font-size: 14px;
 }
 
 .diff-warning-banner .diff-stats {
@@ -515,10 +507,6 @@
   color: var(--badge-error-text); /* #1301: 文字のコントラスト 4.5:1 のため */
   font-size: 12px;
   font-weight: 600;
-}
-
-.chain-error-header i {
-  font-size: 14px;
 }
 
 .chain-error-content {
@@ -651,9 +639,7 @@
 }
 
 .anchoring-details-chevron {
-  font-size: 9px;
   transition: transform 0.15s ease;
-  width: 10px;
 }
 
 .anchoring-details[open] > .anchoring-details-summary .anchoring-details-chevron {

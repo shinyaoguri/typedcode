@@ -1,6 +1,7 @@
-/* アイコン (Font Awesome Free)。editor・/author・検証 Web が、自分の配信物として読む (#1413。CDN からは読まない)。
+/* アイコン (Font Awesome Free)。editor が、自分の配信物として読む (#1413。CDN からは読まない)。/author と検証 Web は
+   `_codicons.css` を読む (#1446)。
 
-   - 各アプリの CSS の先頭で読む。アプリの CSS は、アイコンの大きさや色を後ろから上書きする
+   - editor の CSS の先頭で読む。editor の CSS は、アイコンの大きさや色を後ろから上書きする
    - 版は app-ui の package.json で固定する (上げると、アイコンの形や名前が変わる)
    - `all.min.css` ではなくスタイルごとのファイルを読む。`all` との違いは、使っていない旧版 (v4 / v5) の font の名前の
      読み替え (`fa-v4compatibility` を含む) だけで、`fa-times` などの以前のアイコン名は `fontawesome.min.css` にある */

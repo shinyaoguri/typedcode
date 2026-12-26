@@ -7,8 +7,8 @@ import { effectiveHeaders, renderHeadersFile } from '../../scripts/pages-headers
 import { resolveTrustBetaKeys, resolveTrustStagingKeys } from '../../scripts/checkpoint-key-trust.mjs';
 import { PRODUCTION_TREESHAKE } from '../../scripts/production-treeshake.mjs';
 import { WORKTREE_ID_HEADER, worktreeIdOf } from '../../scripts/worktree-id.mjs';
-// アイコンの CSS のライセンスのコメントを残す補助と、外部のソフトウェアのライセンスの一覧を出す補助 (app-ui)。パッケージ名ではなく相対パスで読む (理由はそのファイルの doc)
-import { fontAwesomeLicense, thirdPartyLicenses } from '../app-ui/vite.ts';
+// 外部のソフトウェアのライセンスの一覧を出す補助 (app-ui)。パッケージ名ではなく相対パスで読む (理由はそのファイルの doc)
+import { thirdPartyLicenses } from '../app-ui/vite.ts';
 import { deliveryHeaderRules } from './src/config/deliveryHeaders.js';
 
 const isDev = process.env.NODE_ENV !== 'production';
@@ -74,7 +74,7 @@ function deliveryHeadersFile(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [deliveryHeadersFile(), fontAwesomeLicense(), ...licenses.plugins],
+  plugins: [deliveryHeadersFile(), ...licenses.plugins],
   // 自分の origin の直下で配る (#857。以前は editor の dist の `verify/` に重ねるため、build だけ `/verify/` だった)
   base: '/',
   server: {

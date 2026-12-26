@@ -25,7 +25,7 @@ export class ExportSecrets {
         <label for="author-token">${escapeHtml(t('author.token.label'))}</label>
         <div class="author-btn-row">
           <input type="text" id="author-token" class="author-input author-mono" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="author-token-hint">
-          <button type="button" class="author-btn" id="author-regen-token-btn"><i class="fas fa-rotate" aria-hidden="true"></i> ${escapeHtml(t('author.token.regenerate'))}</button>
+          <button type="button" class="author-btn" id="author-regen-token-btn"><i class="codicon codicon-refresh" aria-hidden="true"></i> ${escapeHtml(t('author.token.regenerate'))}</button>
         </div>
         <p class="author-hint" id="author-token-hint">${escapeHtml(t('author.token.hint'))}</p>
       </div>
@@ -47,7 +47,7 @@ export class ExportSecrets {
       </div>
       <div id="author-key-pane-generate">
         <p class="author-hint">${escapeHtml(t('author.key.generateIntro'))}</p>
-        <button type="button" class="author-btn" id="author-generate-key-btn"><i class="fas fa-key" aria-hidden="true"></i> ${escapeHtml(t('author.key.generateButton'))}</button>
+        <button type="button" class="author-btn" id="author-generate-key-btn"><i class="codicon codicon-key" aria-hidden="true"></i> ${escapeHtml(t('author.key.generateButton'))}</button>
         <div id="author-genkey-output" hidden></div>
       </div>
       <label class="author-check" id="author-embed-pubkey-field">
@@ -121,13 +121,13 @@ export class ExportSecrets {
       this.jwk.value = JSON.stringify(key.privateJwk);
       const entryJson = JSON.stringify(key.registryEntry, null, 2);
       out.innerHTML = `
-        <div class="author-note author-note-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>${escapeHtml(t('author.key.privateWarning'))}</span></div>
+        <div class="author-note author-note-warn"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(t('author.key.privateWarning'))}</span></div>
         <div class="author-field">
           <span class="author-field-label">${escapeHtml(t('author.key.registryEntryLabel'))}</span>
           <pre class="author-pre" tabindex="0">${escapeHtml(entryJson)}</pre>
           <div class="author-btn-row author-btn-wrap">
-            <button type="button" class="author-btn" id="author-copy-entry-btn"><i class="fas fa-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
-            <button type="button" class="author-btn author-btn-primary" id="author-dl-privkey-btn"><i class="fas fa-download" aria-hidden="true"></i> ${escapeHtml(t('author.key.downloadPrivate'))}</button>
+            <button type="button" class="author-btn" id="author-copy-entry-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
+            <button type="button" class="author-btn author-btn-primary" id="author-dl-privkey-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.key.downloadPrivate'))}</button>
           </div>
           <p class="author-hint">${escapeHtml(t('author.key.registryHint'))}</p>
         </div>`;

@@ -237,11 +237,7 @@
 }
 
 .submission-mark i {
-  width: 14px;
-  flex-shrink: 0;
   color: var(--text-secondary);
-  font-size: 12px;
-  text-align: center;
 }
 
 .submission-mark span {
@@ -270,18 +266,12 @@
   color: var(--text-secondary);
 }
 
-.submission-row[data-status="verifying"] [data-tone="checking"] .fa-spinner {
-  animation: submission-spin 1.2s linear infinite;
-}
-
-@keyframes submission-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.submission-row[data-status="verifying"] [data-tone="checking"] .codicon-loading {
+  animation: codicon-spin 1.5s steps(30) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .submission-row[data-status="verifying"] [data-tone="checking"] .fa-spinner {
+  .submission-row[data-status="verifying"] [data-tone="checking"] .codicon-loading {
     animation: none;
   }
 }

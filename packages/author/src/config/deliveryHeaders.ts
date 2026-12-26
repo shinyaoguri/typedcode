@@ -22,7 +22,7 @@
  * - `connect-src`: 自分の origin・clang の配信元 (`CLANG_ASSETS_ORIGIN`)・Web Analytics の送信先。**API の origin と Turnstile は
  *   入れない**: author は Workers の `/api` も Turnstile も使わない (出題者の鍵は画面の中だけで使う。ADR-0051 D7)
  * - `style-src 'unsafe-inline'`: Monaco・xterm の style 属性
- * - `font-src 'self'`: アイコン (Font Awesome) の CSS と font は自分の配信物から読む (#1413。`@typedcode/app-ui` の `styles/icons/`)
+ * - `font-src 'self'`: アイコン (Codicons) の CSS と font は自分の配信物から読む (#1413 / #1446。`@typedcode/app-ui` の `styles/icons/`)
  * - `img-src data: blob:`: Monaco の波線の SVG と xterm
  * - Cloudflare Web Analytics: Pages が配信のときに beacon を差し込む (#655)
  *

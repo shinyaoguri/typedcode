@@ -17,21 +17,21 @@ export function showExportResult(host: HTMLElement, result: ExamResultSummary, f
   overlay.innerHTML = `
     <div class="author-result">
       <div class="author-result-head">
-        <h3><i class="fas fa-circle-check" aria-hidden="true"></i> ${escapeHtml(t('author.result.title'))}</h3>
-        <button type="button" class="author-icon-btn" id="author-result-close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="fas fa-times" aria-hidden="true"></i></button>
+        <h3><i class="codicon codicon-pass" aria-hidden="true"></i> ${escapeHtml(t('author.result.title'))}</h3>
+        <button type="button" class="author-icon-btn" id="author-result-close" title="${escapeHtml(t('common.close'))}" aria-label="${escapeHtml(t('common.close'))}"><i class="codicon codicon-close" aria-hidden="true"></i></button>
       </div>
       <div id="author-result-body">
-        <p class="author-result-file"><i class="fas fa-file-shield" aria-hidden="true"></i> ${escapeHtml(filename)}
-          <button type="button" class="author-btn" id="author-redownload-btn"><i class="fas fa-download" aria-hidden="true"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
+        <p class="author-result-file"><i class="codicon codicon-package" aria-hidden="true"></i> ${escapeHtml(filename)}
+          <button type="button" class="author-btn" id="author-redownload-btn"><i class="codicon codicon-desktop-download" aria-hidden="true"></i> ${escapeHtml(t('author.result.redownload'))}</button></p>
         <div class="author-token-box">
           <div class="author-token-label">${escapeHtml(t('author.result.proctorCodeLabel'))}</div>
           <div class="author-token-value">${escapeHtml(formatProctorTokenForDisplay(result.proctorToken))}</div>
           <div class="author-btn-row author-token-actions">
-            <button type="button" class="author-btn author-btn-primary" id="author-copy-token-btn"><i class="fas fa-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
-            <button type="button" class="author-btn" id="author-dl-memo-btn"><i class="fas fa-file-lines" aria-hidden="true"></i> ${escapeHtml(t('author.result.downloadMemo'))}</button>
+            <button type="button" class="author-btn author-btn-primary" id="author-copy-token-btn"><i class="codicon codicon-copy" aria-hidden="true"></i> ${escapeHtml(t('author.copy'))}</button>
+            <button type="button" class="author-btn" id="author-dl-memo-btn"><i class="codicon codicon-file-text" aria-hidden="true"></i> ${escapeHtml(t('author.result.downloadMemo'))}</button>
           </div>
         </div>
-        <div class="author-note author-note-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>${escapeHtml(t('author.result.proctorWarning'))}</span></div>
+        <div class="author-note author-note-warn"><i class="codicon codicon-warning" aria-hidden="true"></i><span>${escapeHtml(t('author.result.proctorWarning'))}</span></div>
         <dl class="author-meta">
           <dt>${escapeHtml(t('author.result.keyId'))}</dt><dd><code>${escapeHtml(result.manifest.keyId)}</code></dd>
           <dt>${escapeHtml(t('author.result.packageHash'))}</dt><dd><code class="author-hash">${escapeHtml(result.packageHash)}</code></dd>

@@ -666,7 +666,7 @@ export class VerifyWebApp {
    */
   async alarmMarks(): Promise<string[]> {
     const marks = this.page.locator(
-      ['.warning', '.error', '.text-warning', '.text-danger', '.fa-exclamation-triangle', '.fa-times-circle']
+      ['.warning', '.error', '.text-warning', '.text-danger', '.codicon-warning', '.codicon-error']
         .map((selector) => `#result-content ${selector}:visible`)
         .join(', ')
     );
