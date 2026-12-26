@@ -627,8 +627,9 @@ describe('any sequence of edits (#1146)', () => {
               [from, 0, 'x'],
             ]);
           } else if (action === 'paste') {
-            // 毎回違う文字列にする (同じ文字列が本文に残っていれば、台帳は内部と認める)
-            const text = `外${pastes++};`;
+            // 毎回、まだ使っていない 1 文字 (一、丁、丂…) を入れる。同じ文字列が本文に残っていれば、台帳は内部と認める。
+            // 番号だと、`外1` と `0;` のような断片のコピーが並んで、貼る前の本文に `外10;` ができる (#1494)
+            const text = `外${String.fromCodePoint(0x4e00 + pastes++)};`;
             editor.pasteFromOutside(text, [from]);
             naive.insert('external', [[from, 0, text]]);
           } else if (action === 'copy' && to > from) {
