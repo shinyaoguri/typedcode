@@ -385,6 +385,8 @@ export class EditorArea {
         fontSize: 13,
         // 外からの文字列のドロップは下の attachExternalTextDrop が入れる (標準のドロップはコードを壊す。#1167)
         dropIntoEditor: { enabled: false },
+        // 打ち終えた単語と同じ候補が出ているとき、Enter を改行にする (editor の typingAssist.ts と同じ。#1468)
+        acceptSuggestionOnEnter: 'smart',
       });
       attachExternalTextDrop(slot.editor);
     }

@@ -33,7 +33,9 @@ export function typingAssistOptions(assist: TypingAssist) {
     inlineSuggest: { enabled: assist.completion },
     parameterHints: { enabled: assist.completion },
     tabCompletion: 'off',
-    acceptSuggestionOnEnter: 'on',
+    // Monaco の既定 (`on`) は、打ち終えた単語と同じ候補が出ているだけでも Enter を受け取り、改行が消える。`smart` は、本文が
+    // 変わる候補だけを Enter で確定する (#1468)
+    acceptSuggestionOnEnter: 'smart',
     // 括弧・引用符・コメントの自動閉じと、選択範囲の囲み
     autoClosingBrackets: assist.brackets ? 'languageDefined' : 'never',
     autoClosingQuotes: assist.brackets ? 'languageDefined' : 'never',
