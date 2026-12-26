@@ -204,12 +204,6 @@ describe('watching a folder with sub.zip and sub/ side by side (#836)', () => {
     expect(s.zipTabAt('sub.zip', SUB_PROOF).proofData?.content).toBe('ok');
     // 実フォルダが無くなったので、ZIP の行は `.zip` を除いた名前に戻る
     expect(folderRow(zipRow).name).toBe('sub');
-
-    // 実ファイルの削除で、ZIP の proof をフォルダのスクショの読み直しの対象 (#742) から外さない
-    const before = s.enqueued.filter((id) => id === zipTab).length;
-    fake.write('screenshots/manifest.json', `${EMPTY_MANIFEST}\n`);
-    await s.sync();
-    expect(s.enqueued.filter((id) => id === zipTab).length).toBe(before + 1);
   });
 
   it('reloads only the tab of the real folder after sub/valid_proof.json changes', async () => {
@@ -227,7 +221,7 @@ describe('watching a folder with sub.zip and sub/ side by side (#836)', () => {
   it("reloads each tab with its own content after the folder's screenshots change", async () => {
     const { s, fake, zipTab, diskTab } = await openBoth();
 
-    // フォルダのスクショが変わる: スクショを渡した proof (ZIP 側・実フォルダ側の両方) の取り込み直しが走る
+    // フォルダのスクショが変わる: 実フォルダ側の proof だけ取り込み直しが走る (ZIP はそれだけで 1 つの提出物。#1399)
     fake.write('screenshots/manifest.json', `${EMPTY_MANIFEST}\n`);
     await s.sync();
     await s.drain();

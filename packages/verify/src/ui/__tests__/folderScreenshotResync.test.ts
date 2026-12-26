@@ -521,35 +521,11 @@ async function zipWithScreenshots(): Promise<Uint8Array> {
 const ZIP_PROOF = `sub/${PROOF_PATH}`;
 
 /**
- * フォルダの中の ZIP のスクショは、同梱があればそれ、無ければフォルダのスクショ (`screenshots/` が無ければ 0 枚)
- * (#742)。開いたときに入っていた ZIP も、監視中に足した ZIP も同じ規則で、フォルダのスクショへ落とした ZIP の
- * proof はフォルダのスクショが変わったら取り込み直す (#703 と同じ)。
+ * フォルダの中の ZIP は、それだけで 1 つの提出物 (#1399)。スクショは同梱のものだけを見て、無ければ 0 枚。フォルダの
+ * `screenshots/` は渡さないので、フォルダのスクショが変わっても・読めなくても、ZIP の proof は取り込み直さない。
+ * 単独で開いたときと同じ判定になることは `folderZipContentsOnly.test.ts` が見る。
  */
-describe('screenshots of a ZIP inside a watched folder (#742)', () => {
-  it("checks the proof of a ZIP without screenshots added while watching against the folder's screenshots", async () => {
-    const s = folderStack();
-    const fake = await exportFolder({ 'a.png': ORIGINAL });
-    await s.folder.openFolder(fake.handle());
-
-    fake.write('sub.zip', await plainZip());
-    await s.sync();
-    await vi.waitFor(() => expect(() => s.zipTabAt('sub.zip', ZIP_PROOF)).not.toThrow());
-
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['a.png']);
-  });
-
-  it('checks the proof of a ZIP without screenshots added while watching as zero screenshots when the folder has no screenshots directory', async () => {
-    const s = folderStack();
-    const fake = new FakeFolder('submission', { [PROOF_PATH]: VALID });
-    await s.folder.openFolder(fake.handle());
-
-    fake.write('sub.zip', await plainZip());
-    await s.sync();
-    await vi.waitFor(() => expect(() => s.zipTabAt('sub.zip', ZIP_PROOF)).not.toThrow());
-
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots).toEqual([]);
-  });
-
+describe('screenshots of a ZIP inside a watched folder (#1399)', () => {
   it('checks the proof of a ZIP with its own screenshots added while watching against the bundled screenshots', async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
@@ -563,52 +539,30 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
   });
 
   it.each([
-    ['in the folder when it is opened', true],
-    ['added while watching', false],
-  ])(
-    "re-checks the proof of a ZIP without screenshots %s after the folder's screenshots change",
-    async (_when, atOpen) => {
-      const s = folderStack();
-      const fake = await exportFolder({ 'a.png': ORIGINAL });
-      if (atOpen) fake.write('sub.zip', await plainZip());
-      await s.folder.openFolder(fake.handle());
-      if (!atOpen) {
-        fake.write('sub.zip', await plainZip());
-        await s.sync();
-        await vi.waitFor(() => expect(() => s.zipTabAt('sub.zip', ZIP_PROOF)).not.toThrow());
-      }
-      await s.drain();
-      const id = s.zipTabAt('sub.zip', ZIP_PROOF).id;
-      expect(screenshotSummaryOf(s.zipTabAt('sub.zip', ZIP_PROOF))?.tampered).toBe(0);
-
-      fake.write('screenshots/a.png', REPLACED);
-      await s.sync();
-      await s.drain();
-
-      expect(s.enqueued.filter((queued) => queued === id)).toHaveLength(2);
-      const tab = s.zipTabAt('sub.zip', ZIP_PROOF);
-      expect(tab.status).toBe('error');
-      expect(screenshotSummaryOf(tab)?.tampered).toBe(1);
-    }
-  );
-
-  it("does not re-check the proof of a ZIP with its own screenshots after the folder's screenshots change", async () => {
+    ['without screenshots', plainZip, []],
+    ['with its own screenshots', zipWithScreenshots, ['z.png']],
+  ])("does not re-check the proof of a ZIP %s after the folder's screenshots change", async (_what, zip, shots) => {
     const s = folderStack();
-    const fake = await exportFolder({ 'a.png': ORIGINAL }, {});
-    fake.write('sub.zip', await zipWithScreenshots());
+    const fake = await exportFolder({ 'a.png': ORIGINAL });
+    fake.write('sub.zip', await zip());
     await s.folder.openFolder(fake.handle());
     await s.drain();
-    const id = s.zipTabAt('sub.zip', ZIP_PROOF).id;
+    const before = s.zipTabAt('sub.zip', ZIP_PROOF);
+    const standalone = s.tabAt(PROOF_PATH).id;
 
     fake.write('screenshots/a.png', REPLACED);
     await s.sync();
     await s.drain();
 
-    expect(s.enqueued.filter((queued) => queued === id)).toHaveLength(1);
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots?.map((shot) => shot.filename)).toEqual(['z.png']);
+    // フォルダに直接ある proof は検証し直す
+    expect(s.enqueued.filter((queued) => queued === standalone)).toHaveLength(2);
+    expect(s.enqueued.filter((queued) => queued === before.id)).toHaveLength(1);
+    const after = s.zipTabAt('sub.zip', ZIP_PROOF);
+    expect(after.id).toBe(before.id);
+    expect(after.screenshots?.map((shot) => shot.filename)).toEqual(shots);
   });
 
-  it("leaves the proof of a ZIP without screenshots unchecked while the folder's screenshots could not be read, and checks it once they can", async () => {
+  it("checks the proof of a ZIP without screenshots as zero screenshots even while the folder's screenshots cannot be read", async () => {
     const s = folderStack();
     const fake = await exportFolder({ 'a.png': ORIGINAL });
     fake.write('sub.zip', await plainZip());
@@ -616,11 +570,8 @@ describe('screenshots of a ZIP inside a watched folder (#742)', () => {
       if (path === 'screenshots/a.png' && call === 2) throw new DOMException('busy', 'NotReadableError');
     };
     await s.folder.openFolder(fake.handle());
-    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots).toBeUndefined();
 
-    await s.sync();
-    await s.drain();
-
-    expect(screenshotSummaryOf(s.zipTabAt('sub.zip', ZIP_PROOF))).toMatchObject({ total: 1, tampered: 0, missing: 0 });
+    expect(s.tabAt(PROOF_PATH).screenshots).toBeUndefined();
+    expect(s.zipTabAt('sub.zip', ZIP_PROOF).screenshots).toEqual([]);
   });
 });

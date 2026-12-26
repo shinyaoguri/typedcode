@@ -20,6 +20,7 @@ import { handleBeforeUnload } from './beforeUnloadGuard.js';
 import { setupResetDialog } from './resetDialog.js';
 import { handleTemplateDrop, isTemplateFile } from './TemplateHandler.js';
 import { showLanguageDescriptionInTerminal } from './TerminalHandler.js';
+import { reserveRunShortcut } from './runShortcut.js';
 import { isLanguageSelectable } from '../config/SupportedLanguages.js';
 import { stopSketch } from '../execution/stopSketch.js';
 
@@ -310,6 +311,8 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], { ignoreTarget });
   // メニューとコマンドパレットからの貼り付けは、そのままだと paste イベントを起こさず、上の検出器に届かない (#1219)
   routePasteCommandThroughPasteEvent();
+  // Ctrl+Enter は実行に使うので、Monaco に空行を入れさせない (#1309)
+  reserveRunShortcut();
   // コピーと切り取りは、コードの入力欄からのものだけを拾う。切り取りの記録は、本文から消す編集より前に並べる
   const copyDetector = new CopyDetector(ctx.editor, onCopied);
   ctx.editorController.setRecordPendingCutCallback(() => copyDetector.reportPendingCut());
