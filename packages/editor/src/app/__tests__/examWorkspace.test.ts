@@ -79,12 +79,12 @@ beforeAll(async () => {
   revised = await sealed(null, '# P1 (revised)');
   midtermV2 = {
     filename: 'midterm.tcexam',
-    file: await buildExamPackageV2({ ...inputOf(null), seb: null }, bundleOf('# P1'), 'ABCD2345', signer),
+    file: await buildExamPackageV2({ ...inputOf(null), seb: null, input: null }, bundleOf('# P1'), 'ABCD2345', signer),
   };
   midtermV2Seb = {
     filename: 'midterm.tcexam',
     file: await buildExamPackageV2(
-      { ...inputOf(null), seb: { configKeys: ['a'.repeat(64)] } },
+      { ...inputOf(null), seb: { configKeys: ['a'.repeat(64)] }, input: null },
       bundleOf('# P1'),
       'ABCD2345',
       signer

@@ -252,6 +252,10 @@ export interface CreateExamBundleParams {
   deadline: string;
   proctorToken: string;
   kdfParams?: ExamKdfParams;
+  /** 同じ examId で配布物を分けるときの名前 (新仕様だけ。#1321)。省略は null (分けない) */
+  variant?: string | null;
+  /** 入力条件 (`exam-package@2` だけ。#1321 / ADR-1017)。省略は null (指定しない) */
+  input?: typingProofV2.ExamPackageInputV2 | null;
 }
 
 /**
@@ -326,7 +330,7 @@ function prepareBundleSeal(params: CreateExamBundleParams): {
     input: {
       examId: params.examId,
       problemId: 'bundle',
-      variant: null,
+      variant: params.variant ?? null,
       kdf: { salt: arrayBufferToHex(salt), params: { ...(params.kdfParams ?? DEFAULT_EXAM_KDF_PARAMS) } },
       releaseTime: params.releaseTime,
       deadline: params.deadline,
@@ -341,6 +345,7 @@ function prepareBundleSeal(params: CreateExamBundleParams): {
  * N 問バンドルを封印して署名済みの `exam-package@1` を作る (#936、親 #916)。封印・署名・packageHash は shared の
  * `buildExamPackageV1` / `typingProofV1.computeExamPackageHashV1` に委譲する。**公開鍵は同梱しない** (決定 6。
  * 信頼源は常に registry)。`signer.publicKeyJwk` があっても core にもファイルにも載せない。
+ * `@1` は入力条件を持てないので、`params.input` があれば書き出さずに throw する (黙って落とさない)。
  *
  * @throws 入力の不備 (`prepareBundleSeal`)、および shared の core の検査
  */
@@ -348,6 +353,7 @@ export async function createExamBundlePackageV1(
   params: CreateExamBundleParams,
   { keyId, privateKey }: ExamPackageSigner
 ): Promise<CreatedExamPackageV1> {
+  if (params.input) throw new Error('exam-package@1 cannot carry input conditions');
   const { input, bundle, proctorToken } = prepareBundleSeal(params);
   const manifest = await buildExamPackageV1(input, bundle, proctorToken, { keyId, privateKey });
   const packageHash = typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(manifest));
@@ -356,7 +362,7 @@ export async function createExamBundlePackageV1(
 
 /**
  * 同じ入力から署名済みの `exam-package@2` を作る (#1144。公開鍵を同梱しないのも `@1` と同じ)。SEB の指定を選ぶ画面が
- * まだ無い (#1051) ので、`seb` は常に null (SEB を求めない) で書く。
+ * まだ無い (#1051) ので、`seb` は常に null (SEB を求めない) で書く。入力条件 (#1321) は渡されたとおりに書く。
  *
  * @throws `createExamBundlePackageV1` と同じ
  */
@@ -365,7 +371,8 @@ export async function createExamBundlePackageV2(
   { keyId, privateKey }: ExamPackageSigner
 ): Promise<CreatedExamPackageV2> {
   const { input, bundle, proctorToken } = prepareBundleSeal(params);
-  const manifest = await buildExamPackageV2({ ...input, seb: null }, bundle, proctorToken, { keyId, privateKey });
+  const conditions = { seb: null, input: params.input ?? null };
+  const manifest = await buildExamPackageV2({ ...input, ...conditions }, bundle, proctorToken, { keyId, privateKey });
   const packageHash = typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(manifest));
   return { manifest, packageHash, proctorToken };
 }

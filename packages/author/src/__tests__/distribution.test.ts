@@ -24,7 +24,7 @@ import {
   type ClassPolicyPreset,
 } from '@typedcode/shared';
 import type { ExamPackageFormat } from '../config/packageSpec.js';
-import { createDistribution, type ExamSecrets } from '../distribution.js';
+import { createDistribution, type Distribution, type ExamConditions, type ExamSecrets } from '../distribution.js';
 import { AuthorWorkspace } from '../workspace/authorWorkspace.js';
 import { applyExamFormOp } from '../workspace/examForm.js';
 import { MaterialFolder } from '../workspace/materialFolder.js';
@@ -113,6 +113,18 @@ async function exportExam(
     now: new Date('2026-06-10T01:00:00.000Z'),
     ...(format ? { format } : {}),
   });
+}
+
+/** 試験 `e.exam.yaml` を、入力の条件を付けて書き出す (#1321) */
+async function exportWithConditions(
+  workspace: AuthorWorkspace,
+  format: ExamPackageFormat,
+  conditions: ExamConditions
+): Promise<Distribution> {
+  const bundle = await workspace.buildExamBundle('e.exam.yaml');
+  if (bundle.status !== 'ok') throw new Error(`cannot export: ${JSON.stringify(bundle)}`);
+  const now = new Date('2026-06-10T01:00:00.000Z');
+  return createDistribution(bundle.exam, bundle.problems, { secrets, now, format, conditions });
 }
 
 let secrets: ExamSecrets;
@@ -290,6 +302,32 @@ describe('exporting an exam definition', () => {
         distribution.created.packageHash === typingProofV2.computeExamPackageHashV2(examPackageCoreOfV2(parsed.file)),
       ]).toEqual([null, true, ['最大値', '合計'], [], true]);
     });
+
+    // #1321 / ADR-1017
+    it('writes the chosen input conditions and variant into an exam-package@2 named after the variant', async () => {
+      const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+      const input = { externalText: 'deny', assist: { completion: false, brackets: true, indent: true } } as const;
+      const distribution = await exportWithConditions(workspace, 'exam-package@2', { input, variant: 'B' });
+      const parsed = parseExamPackageV2(JSON.parse(distribution.content));
+      if (!parsed.ok) throw new Error(`not an exam-package@2: ${parsed.code}`);
+      expect([distribution.filename, parsed.file.variant, parsed.file.input]).toEqual(['e-B.tcexam', 'B', input]);
+    });
+
+    it('writes no input conditions and no variant into an exam-package@2 when none are chosen', async () => {
+      const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+      const distribution = await exportExam(workspace, 'e.exam.yaml', secrets, null, 'exam-package@2');
+      const file = JSON.parse(distribution.content) as Record<string, unknown>;
+      expect([distribution.filename, file.variant, file.input]).toEqual(['e.tcexam', null, null]);
+    });
+
+    it.each(['legacy', 'exam-package@1'] as const)(
+      'refuses to drop input conditions silently when writing %s',
+      async (format) => {
+        const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+        const conditions = { input: { externalText: 'deny', assist: null }, variant: null } as const;
+        await expect(exportWithConditions(workspace, format, conditions)).rejects.toThrow(/cannot carry/);
+      }
+    );
 
     it('writes a legacy .tcexam (no kind, a formatVersion) when no format is given', async () => {
       const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });

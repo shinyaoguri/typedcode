@@ -370,6 +370,15 @@ const SHOTS = [
     file: '55-editor-explorer.png',
     caption: 'エディタ (自由利用): 左のバーのボタンで開いたエクスプローラー。開いているソースが並ぶ (#1394)',
   },
+  {
+    file: '56-author-exam-input.png',
+    caption:
+      '出題 (/author): 書き出しのパネルの「入力の条件」。貼り付けを禁止し、補完だけを切ったところ (exam-package@2 の形式のときだけ出る。#1321)',
+  },
+  {
+    file: '56-author-exam-input-en.png',
+    caption: '出題 (/author): 56 と同じ「入力の条件」を英語の画面で (#1321)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -507,6 +516,29 @@ async function shootAuthorExam(page: Page, formFile: ShotFile, previewFile: Shot
   await editorGroup(page).locator('[data-action="view-preview"]').click();
   await expect(editorGroup(page).locator('[data-exam-preview]')).toHaveAttribute('data-preview-state', 'ok');
   await page.screenshot({ path: out(previewFile), animations: 'disabled', mask });
+}
+
+/** /author の書き出しのパネルの「入力の条件」を撮る (#1321)。base (選択肢の無い版) では、パネルだけが写る */
+async function shootAuthorExamInput(page: Page, file: ShotFile): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@2'));
+  await openAuthorFolder(page, 'shots-material-1321', {
+    ...TWO_PROBLEMS,
+    '中間試験.exam.yaml':
+      'format: tc-exam/1\nexamId: midterm\nkind: exam\nlanguages: [c]\nproblems:\n  - p2.problem.yaml\n  - p1.problem.yaml\n',
+  });
+  await page.locator('#author-settings-toggle').click();
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-kind', 'exam');
+  if (await page.locator('#author-export-input').isVisible()) {
+    await page.locator('input[name="author-external-text"][value="deny"]').check();
+    await page.locator('input[name="author-assist"][value="specified"]').check();
+    await page.locator('[data-assist="completion"]').uncheck();
+    await page.locator('#author-variant').fill('A');
+  }
+  await page.mouse.move(5, 5);
+  await page
+    .locator('#author-settings-panel')
+    .screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-token')] });
 }
 
 /**
@@ -873,6 +905,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootAuthorExam(page, '28-author-exam-form.png', '29-author-student-preview.png');
   });
 
+  // 56 (#1321): /author の書き出しのパネルの「入力の条件」
+  test('/author の入力の条件の選択を撮る @shots', async ({ page }) => {
+    await shootAuthorExamInput(page, '56-author-exam-input.png');
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -917,6 +954,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('/author の試験定義のフォームと学生プレビューを英語で撮る @shots', async ({ page }) => {
       await shootAuthorExam(page, '28-author-exam-form-en.png', '29-author-student-preview-en.png');
+    });
+
+    test('/author の入力の条件の選択を英語で撮る @shots', async ({ page }) => {
+      await shootAuthorExamInput(page, '56-author-exam-input-en.png');
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {

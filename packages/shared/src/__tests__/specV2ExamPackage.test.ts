@@ -2,7 +2,7 @@
  * `exam-package@2` の署名 core の検査・packageHash・署名 (#1172、ADR-0069 決定 7、system-spec §4.12)。
  *
  * packageHash の期待値は、実装と独立に組んだ計算 (`specV2Samples.ts` の `expectedHash`) で求める。形はまだ凍結していない
- * (#1017 を同じ版に入れるかが決まっていない) ので、固定ベクタは置かない。
+ * (#1138) ので、固定ベクタは置かない。
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import {
   validateExamPackageCoreV2,
   verifyExamPackageCoreSignatureV2,
   type ExamPackageCoreV2,
+  type ExamPackageInputV2,
 } from '../specs/typingProofV2/examPackage.js';
 import {
   HEX_A,
@@ -42,10 +43,25 @@ const NO_SEB_CORE: ExamPackageCoreV2 = {
   deadline: '2026-12-01T02:00:00.000Z',
   allowed: { languages: ['c', 'python'] },
   seb: null,
+  input: null,
   keyId: 'spec-v2-exam-key',
   algorithm: 'ECDSA-P256',
 };
-const SEB_CORE: ExamPackageCoreV2 = { ...NO_SEB_CORE, seb: { configKeys: [HEX_A] } };
+const ASSIST_OFF = { completion: false, brackets: false, indent: false };
+/** 任意の項目 (`seb`・`input`) をすべて指定した core */
+const SEB_CORE: ExamPackageCoreV2 = {
+  ...NO_SEB_CORE,
+  seb: { configKeys: [HEX_A] },
+  input: { externalText: 'deny', assist: ASSIST_OFF },
+};
+/** 貼り付けと補助の、片方だけ・両方の指定 (#1321) */
+const INPUTS: [string, ExamPackageInputV2][] = [
+  ['pasting denied', { externalText: 'deny', assist: null }],
+  ['pasting allowed', { externalText: 'allow', assist: null }],
+  ['only the typing aids', { externalText: null, assist: { completion: false, brackets: true, indent: true } }],
+  ['every typing aid allowed', { externalText: null, assist: { completion: true, brackets: true, indent: true } }],
+  ['pasting and the typing aids', { externalText: 'deny', assist: ASSIST_OFF }],
+];
 
 /** n 個の互いに違う Config Key */
 function configKeys(n: number): string[] {
@@ -67,6 +83,13 @@ const FIELD_CHANGES: [string, unknown][] = [
   ['deadline', '2026-12-01T02:00:00.001Z'],
   ['allowed.languages', ['c']],
   ['seb.configKeys', [`${'a'.repeat(63)}b`]],
+  ['input', { externalText: 'allow', assist: null }],
+  ['input.externalText', 'allow'],
+  ['input.externalText', null],
+  ['input.assist', null],
+  ['input.assist.completion', true],
+  ['input.assist.brackets', true],
+  ['input.assist.indent', true],
   ['keyId', 'other-key'],
 ];
 /** 1 つの値しか取れない項目 (書き換えは署名より前の検査で落ちる) */
@@ -123,6 +146,23 @@ describe('the author signature over an exam-package@2 core', () => {
     expect(await verifyExamPackageCoreSignatureV2(tampered, sebSignature, keys.publicKey)).toBe(false);
   });
 
+  it.each(INPUTS)(
+    'verifies a core with input conditions for %s, and fails once they are removed',
+    async (_name, input) => {
+      const core = { ...NO_SEB_CORE, input };
+      const signature = await signExamPackageCoreV2(core, keys.privateKey);
+      expect([
+        await verifyExamPackageCoreSignatureV2(core, signature, keys.publicKey),
+        await verifyExamPackageCoreSignatureV2(NO_SEB_CORE, signature, keys.publicKey),
+      ]).toEqual([true, false]);
+    }
+  );
+
+  it('fails after input conditions are added to a package that had none', async () => {
+    const added: ExamPackageCoreV2 = { ...NO_SEB_CORE, input: { externalText: 'allow', assist: null } };
+    expect(await verifyExamPackageCoreSignatureV2(added, noSebSignature, keys.publicKey)).toBe(false);
+  });
+
   it('fails after the SEB requirement is added to a package that had none', async () => {
     expect(await verifyExamPackageCoreSignatureV2(SEB_CORE, noSebSignature, keys.publicKey)).toBe(false);
   });
@@ -140,7 +180,7 @@ describe('the author signature over an exam-package@2 core', () => {
   });
 
   it('does not carry over from an exam-package@1 core with the same contents', async () => {
-    const { seb: _seb, ...shared } = NO_SEB_CORE;
+    const { seb: _seb, input: _input, ...shared } = NO_SEB_CORE;
     const v1Signature = await signExamPackageCoreV1({ ...shared, specVersion: 1 }, keys.privateKey);
     expect(await verifyExamPackageCoreSignatureV2(NO_SEB_CORE, v1Signature, keys.publicKey)).toBe(false);
   });
@@ -187,6 +227,37 @@ describe('validateExamPackageCoreV2', () => {
     ['false instead of null', false, 'not-an-object'],
   ])('rejects %s', (_name, value, code) => {
     expect(rejectionOf(() => validateExamPackageCoreV2(seb(value)))).toEqual({ code, path: 'core.seb' });
+  });
+
+  const input = (value: unknown): Json => ({ ...NO_SEB_CORE, input: value });
+
+  it('accepts a core without input conditions', () => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(input(null)))).toBe('accepted');
+  });
+
+  it.each(INPUTS)('accepts input conditions for %s', (_name, value) => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(input(value)))).toBe('accepted');
+  });
+
+  const paste = { externalText: 'deny', assist: null };
+  const assist = (value: unknown) => ({ externalText: null, assist: value });
+  it.each([
+    ['input conditions that specify nothing', { externalText: null, assist: null }, 'field-invalid', ''],
+    ['input conditions without assist', { externalText: 'deny' }, 'key-set-mismatch', ''],
+    ['input conditions without externalText', { assist: ASSIST_OFF }, 'key-set-mismatch', ''],
+    ['an extra key in the input conditions', { ...paste, drop: 'deny' }, 'key-set-mismatch', ''],
+    ['a policy name instead of input conditions', 'closed-book', 'not-an-object', ''],
+    ['false instead of null input conditions', false, 'not-an-object', ''],
+    ['an unknown paste value', { ...paste, externalText: 'warn' }, 'field-invalid', '.externalText'],
+    ['a boolean paste value', { ...paste, externalText: false }, 'field-invalid', '.externalText'],
+    ['typing aids without indent', assist({ completion: false, brackets: false }), 'key-set-mismatch', '.assist'],
+    ['an unknown typing aid', assist({ ...ASSIST_OFF, snippets: false }), 'key-set-mismatch', '.assist'],
+    ['a boolean instead of the typing aids', assist(false), 'not-an-object', '.assist'],
+    ['a completion level', assist({ ...ASSIST_OFF, completion: 'words' }), 'field-invalid', '.assist.completion'],
+    ['a null bracket setting', assist({ ...ASSIST_OFF, brackets: null }), 'field-invalid', '.assist.brackets'],
+    ['a numeric indent setting', assist({ ...ASSIST_OFF, indent: 0 }), 'field-invalid', '.assist.indent'],
+  ])('rejects %s', (_name, value, code, path) => {
+    expect(rejectionOf(() => validateExamPackageCoreV2(input(value)))).toEqual({ code, path: `core.input${path}` });
   });
 
   it.each([...EXAM_PACKAGE_CORE_KEYS_V2].filter((key) => key !== 'kind' && key !== 'specVersion'))(

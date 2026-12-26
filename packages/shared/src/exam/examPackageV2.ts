@@ -1,12 +1,12 @@
 /**
  * `exam-package@2` のファイル (#1172、ADR-0069 決定 7、system-spec §4.12)。
  *
- * ファイル = `{ ...ExamPackageCoreV2, signature }`。`@1` との違いは core (SEB の指定 `seb` と `specVersion`) だけなので、
+ * ファイル = `{ ...ExamPackageCoreV2, signature }`。`@1` との違いは core (SEB の指定 `seb`・入力条件 `input`・`specVersion`) だけなので、
  * 封印・読み取り・鍵の判定・復号は `examPackageV1.ts` の版によらない手順を使う。core の形・packageHash・署名の式は
  * `specs/typingProofV2/examPackage.ts` が正本。
  *
  * 使うのは、検証器の問題束縛と公式の Web・CLI の読み込み (#1141) と、/author の書き出し・editor の取込 (#1144)。
- * **形はまだ凍結していない** (理由は `specs/typingProofV2/examPackage.ts`) ので、書き出しと取込は dev の上書きのときだけ
+ * **形はまだ凍結していない** (#1138) ので、書き出しと取込は dev の上書きのときだけ
  * 通し、配布するファイルを作らないこと。
  */
 
@@ -18,6 +18,7 @@ import {
   validateExamPackageCoreV2,
   verifyExamPackageCoreSignatureV2,
   type ExamPackageCoreV2,
+  type ExamPackageInputV2,
   type ExamPackageSebV2,
 } from '../specs/typingProofV2/examPackage.js';
 import type { ExamBundle } from '../types/exam.js';
@@ -36,9 +37,10 @@ import {
 /** exam-package@2 のファイル (署名 core + ECDSA-P256 の署名の hex) */
 export type ExamPackageFileV2 = ExamPackageCoreV2 & { signature: string };
 
-/** `buildExamPackageV2` の入力 (`@1` の入力 + SEB の指定。SEB を求めないなら null と書く) */
+/** `buildExamPackageV2` の入力 (`@1` の入力 + SEB の指定と入力条件。どちらも、指定しないなら null と書く) */
 export interface ExamPackageBuildInputV2 extends ExamPackageBuildInputV1 {
   seb: ExamPackageSebV2 | null;
+  input: ExamPackageInputV2 | null;
 }
 
 export type ExamPackageParseResultV2 = { ok: true; file: ExamPackageFileV2 } | ExamPackageParseFailure;
@@ -64,6 +66,7 @@ export async function buildExamPackageV2(
     specVersion: SPEC_VERSION_V2,
     ...(await sealExamPackageFields(EXAM_PACKAGE_SPEC_V2, input, bundle, startToken, signer.keyId)),
     seb: input.seb === null ? null : { configKeys: [...input.seb.configKeys] },
+    input: input.input === null ? null : structuredClone(input.input),
   };
   const signature = await signExamPackageCoreV2(core, signer.privateKey);
   return { ...core, signature };
@@ -71,7 +74,7 @@ export async function buildExamPackageV2(
 
 /**
  * untrusted な JSON を exam-package@2 のファイルとして読む。core は `validateExamPackageCoreV2`、`signature` は 64 byte の
- * 小文字 hex。監督コードは要らず、`file.seb` もここで読める。署名の検証はしないので、`seb` を使う前に
+ * 小文字 hex。監督コードは要らず、`file.seb` と `file.input` もここで読める。署名の検証はしないので、どちらも使う前に
  * `verifyExamPackageFileV2WithRegistry` を通すこと。
  */
 export function parseExamPackageV2(input: unknown): ExamPackageParseResultV2 {

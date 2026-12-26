@@ -18,7 +18,11 @@ import {
 } from '../../specs/typingProofV1/formulas.js';
 import { createEnvelope, type SignedEnvelopeV1 } from '../../specs/typingProofV1/payloads.js';
 import type { ProofModeV1 } from '../../specs/typingProofV1/constants.js';
-import { computeExamPackageHashV2, type ExamPackageSebV2 } from '../../specs/typingProofV2/examPackage.js';
+import {
+  computeExamPackageHashV2,
+  type ExamPackageInputV2,
+  type ExamPackageSebV2,
+} from '../../specs/typingProofV2/examPackage.js';
 import {
   computeCheckpointEnvelopeHashV2,
   computeCheckpointLinkHashV2,
@@ -384,7 +388,7 @@ export function sessionTokenV2(
 /** 1 問 (`p1`。許可言語 `c`) の exam-package@2 と、それに束縛する proof の `exam` */
 export async function examFixtureV2(
   keys: V1TestKeys,
-  { seb = null }: { seb?: ExamPackageSebV2 | null } = {}
+  { seb = null, input = null }: { seb?: ExamPackageSebV2 | null; input?: ExamPackageInputV2 | null } = {}
 ): Promise<{ file: ExamPackageFileV2; exam: ExamProofBlockV2 }> {
   const problem = { problemId: 'p1', statement: '# Problem 1' };
   const file = await buildExamPackageV2(
@@ -397,6 +401,7 @@ export async function examFixtureV2(
       deadline: '2999-12-31T23:59:59.999Z',
       allowed: { languages: ['c'] },
       seb,
+      input,
     },
     { schema: EXAM_BUNDLE_SCHEMA, problems: [problem] },
     V1_START_TOKEN,
