@@ -7,6 +7,7 @@
  */
 
 import type { typingProofV2 } from '@typedcode/shared';
+import { FULL_TYPING_ASSIST, type TypingAssist } from '../editor/typingAssist.js';
 
 export type InputConditions = typingProofV2.ExamPackageInputV2 | null | 'unknown';
 
@@ -20,4 +21,9 @@ export function externalTextCondition(conditions: InputConditions): ExternalText
 /** 外からの貼り付けとドロップを受け付けないか */
 export function refusesExternalText(conditions: InputConditions): boolean {
   return externalTextCondition(conditions) === 'deny';
+}
+
+/** 入力の補助の指定。指定が無い・確かめられないなら、どれも切らない (#1323) */
+export function typingAssistOf(conditions: InputConditions): TypingAssist {
+  return (conditions === 'unknown' ? null : conditions?.assist) ?? FULL_TYPING_ASSIST;
 }

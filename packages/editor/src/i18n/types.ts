@@ -750,6 +750,8 @@ export interface TranslationKeys {
     inputConditions: {
       externalTextDenied: string;
       externalTextAllowed: string;
+      assistOff: string;
+      assist: { completion: string; brackets: string; indent: string; separator: string };
       unknown: string;
     };
     enterFullscreen: string;

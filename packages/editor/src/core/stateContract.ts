@@ -13,7 +13,8 @@
  */
 
 import type { MonacoEditor } from '../editor/types.js';
-import { externalTextCondition, type InputConditions } from './inputConditions.js';
+import { assistItemsTurnedOff } from '../editor/typingAssist.js';
+import { externalTextCondition, typingAssistOf, type InputConditions } from './inputConditions.js';
 import type { ModeCapabilities, SebMode } from './mode.js';
 import type { TabProofSpec } from '../config/proofSpec.js';
 import type { TabState } from '../ui/tabs/TabManager.js';
@@ -66,13 +67,15 @@ export function setSebContract(
 }
 
 /**
- * 外からの貼り付けとドロップの扱いを `html[data-external-text]` に出す (#1322)。試験のタブを開くときに 1 回決まり、変わらない。
+ * 外からの貼り付けとドロップの扱いを `html[data-external-text]` (#1322)、切ってある補助を `html[data-assist-off]` (#1323) に
+ * 出す。試験のタブを開くときに 1 回決まり、変わらない。
  */
 export function setInputConditionsContract(
   conditions: InputConditions,
   root: HTMLElement = document.documentElement
 ): void {
   root.dataset.externalText = externalTextCondition(conditions);
+  root.dataset.assistOff = assistItemsTurnedOff(typingAssistOf(conditions)).join(' ');
 }
 
 /** `__tcTestSnapshot` のタブ 1 本分。filename は DOM の `data-filename` と同じ拡張子込みの名前。 */

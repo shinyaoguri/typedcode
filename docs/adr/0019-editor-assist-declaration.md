@@ -39,7 +39,7 @@ Option B を採用。
 
 1. **宣言の格納先**: `EnvironmentProbeData.editorAssist` (optional、加算的)。`environmentProbe` は起動時ワンショットで全タブに記録される既存イベントであり、新イベント型は増やさない。旧 proof には存在しない (検証互換、`PROOF_FORMAT_VERSION` 据え置き)。
 2. **宣言スキーマ**: `EditorAssistDeclaration` (`schema: 'editor-assist/1'`)。対象は**バッファ内容を生成・変形しうる支援機能 + 候補表示**: `quickSuggestions` / `suggestOnTriggerCharacters` / `wordBasedSuggestions` / `snippetSuggestions` / `inlineSuggest` / `tabCompletion` / `acceptSuggestionOnEnter` / `parameterHints` / `autoClosingBrackets` / `autoClosingQuotes` / `autoSurround` / `formatOnType` / `formatOnPaste`。フィールド追加時は schema 版を上げる (versioned スキーマ、ADR-0007 規約)。
-3. **値は解決済みオプションから取る**: `editor.getOptions().get(EditorOption.X)`。raw 指定値ではなく実効値 (既定値含む) を記録する。例外: `wordBasedSuggestions` は `IGlobalEditorOptions` 所属で実行時に実効値を読む API が Monaco に無いため、現状は null (graceful absence)。エディタが明示設定するようになったらその値を宣言に渡す。
+3. **値は解決済みオプションから取る**: `editor.getOptions().get(EditorOption.X)`。raw 指定値ではなく実効値 (既定値含む) を記録する。例外: `wordBasedSuggestions` は `IGlobalEditorOptions` 所属で実行時に実効値を読む API が Monaco に無いため、現状は null (graceful absence)。エディタが明示設定するようになったらその値を宣言に渡す。 (**#1323 で更新**: 明示設定するようにして値を渡し、`suggestOnInvoke`・`autoClosingComments`・`autoIndent` を足して `editor-assist/2` に上げた。切る指定は [ADR-1017](1017-signed-exam-input-conditions.md))
 4. **graceful absence**: 取得不可・未知の型は捏造せず `null` (ADR-0007 規約 ①)。正規化は Monaco 非依存の純関数 `buildEditorAssistDeclaration` (`packages/editor/src/tracking/editorAssist.ts`) が担い、node 環境でテストする。
 5. **ポリシーはまだ決めない**: 本 ADR は宣言のみ。「exam で suggest を切るか」「宣言値を検証 gate に使うか」は将来の別 ADR (その時、本宣言が機械検証の入力になる)。
 
