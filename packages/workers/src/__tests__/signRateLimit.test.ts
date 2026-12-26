@@ -152,6 +152,9 @@ describe('request rate limit of /api/checkpoint/sign per sessionId (#1328)', () 
   it('adds no log line per refused request, so that a flood does not flood the logs', async () => {
     const token = await tokenFor('busy');
     await exhaust('busy', token);
+    // 通した要求の行は数えない。同じミリ秒に署名が続くと、serverTimestamp を 1ms 進めた記録 (console.warn) が出る (#226)
+    vi.mocked(console.warn).mockClear();
+    vi.mocked(console.error).mockClear();
 
     await sign('busy', LIMIT, token);
 
