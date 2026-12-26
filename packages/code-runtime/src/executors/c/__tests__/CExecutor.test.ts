@@ -407,6 +407,7 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
+      '-Wl,-z,stack-size=8388608',
     ]);
   });
 
@@ -1049,12 +1050,13 @@ describe('fixed C compile flags (#710)', () => {
 
     const args = driverArgs();
     const target = args.indexOf('-target');
-    expect(args.slice(target, target + 3 + C_COMPILE_FLAGS.length + 1)).toEqual([
+    expect(args.slice(target)).toEqual([
       '-target',
       'wasm32-wasip1',
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
+      '-Wl,-z,stack-size=8388608',
     ]);
     expect(args.filter((arg) => /^-O/.test(arg))).toEqual(['-O0']);
   });
@@ -1079,6 +1081,7 @@ describe('fixed C compile flags (#710)', () => {
       '-std=c++17',
       '-fno-exceptions',
       '-lwasi-emulated-process-clocks',
+      '-Wl,-z,stack-size=8388608',
     ]);
     expect(args.filter((arg) => C_COMPILE_FLAGS.includes(arg))).toEqual([]);
   });
@@ -1640,6 +1643,7 @@ describe('a C program of several sources (#713)', () => {
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       '-O2',
       '-lwasi-emulated-process-clocks',
+      '-Wl,-z,stack-size=8388608',
     ]);
   });
 
@@ -1736,6 +1740,7 @@ describe('a C program of several sources (#713)', () => {
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
+      '-Wl,-z,stack-size=8388608',
     ]);
   });
 

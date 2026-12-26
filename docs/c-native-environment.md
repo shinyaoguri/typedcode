@@ -275,10 +275,12 @@ TypedCode は `4 4 4 4`、確かめた Mac は `4 8 8 8` です。
 | `NULL` の読み取り | **止まらなかった** | `Segmentation fault` | 報告して止まった | 実 |
 | 文字列リテラルの書き換え | **止まらなかった** | `Bus error` | 報告して止まった | 実 |
 | 0 での整数の割り算 | 実行時エラー | **止まらなかった** | 報告した | 実 |
-| 終わらない再帰 | 実行時エラー | `Segmentation fault` | 報告して止まった | 実 |
+| 終わらない再帰 | 実行時エラー | `Segmentation fault` | 報告して止まった | 実、E2E (`code-execution-c-limits.spec.ts`) |
 
 - **標準**: 配列の最後の要素の 1 つ後ろを指すポインタは作ってよい。それを通した読み書きはできない
-- **授業で**: 「動いた」を正しさの根拠にしない。TypedCode の実行時エラーの説明 (`likely null pointer dereference` など) は推測で、原因を調べた結果ではない (コード)
+- **授業で**: 「動いた」を正しさの根拠にしない。TypedCode の実行時エラーの説明 (`array index out of range, invalid pointer, …` など) は候補で、原因を調べた結果ではない (コード)
+
+スタックの大きさは、どちらも 8 MiB です (TypedCode は [`stackSize.ts`](../packages/code-runtime/src/executors/c/stackSize.ts) の値。macOS は既定の値)。関数の中の配列は、合わせてこの大きさまで置けます。再帰の深さは TypedCode のほうが浅く、引数 1 つの関数でおよそ 1 万段です (ブラウザの上限。Chromium で確かめた値で、関数の引数と変数が多いほど浅くなります)。
 
 #### バッファリング
 

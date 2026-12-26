@@ -29,6 +29,8 @@ barrel (`index.ts`) は置かない。入口を 1 つにまとめると、C / C+
 - C / C++ の利用者のソースには何も前置しない (#709)
 - C++ のコンパイルは `-xc++` を渡さず、`-fno-exceptions` を付ける (#871 / #573)
 - C / C++ には `-D_WASI_EMULATED_PROCESS_CLOCKS` と `-lwasi-emulated-process-clocks` を渡す (#714)
+- C / C++ のスタックは `stackSize.ts` の大きさで明示してリンクする (#1462)
+- C / C++ の実行時エラーは、SDK の文言の最初の 1 行だけを見て説明にする (#1463)
 - clang のドライバの子プロセスは実行器が起こす (#573 / ADR-0067)
 - C のコンパイルフラグは `C_COMPILE_FLAGS` の 1 か所に固定し、C++ に混ぜない (#710)
 - ユーザーの JS / TS は opaque origin の sandbox iframe 内の Worker でだけ実行する (#290 / ADR-0041)
