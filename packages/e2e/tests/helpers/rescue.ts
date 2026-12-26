@@ -15,14 +15,21 @@ interface RescueManifest {
 }
 
 /** 救出ボタンを押してダウンロードを保存し、そのパスを返す */
-export async function rescue(page: Page, route: 'settingsMenu' | 'problemPanel'): Promise<string> {
+export function rescue(page: Page, route: 'settingsMenu' | 'problemPanel'): Promise<string> {
+  return saveRescue(page, async () => {
+    if (route === 'settingsMenu') {
+      await page.locator('#settings-btn').click();
+      await page.locator('#rescue-download-btn').click();
+    } else {
+      await page.locator('#problem-rescue-btn').click();
+    }
+  });
+}
+
+/** `press` で始まる救出のダウンロードを保存し、そのパスを返す */
+export async function saveRescue(page: Page, press: () => Promise<void>): Promise<string> {
   const download = page.waitForEvent('download', { timeout: 30_000 });
-  if (route === 'settingsMenu') {
-    await page.locator('#settings-btn').click();
-    await page.locator('#rescue-download-btn').click();
-  } else {
-    await page.locator('#problem-rescue-btn').click();
-  }
+  await press();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^RESCUE_TC\d{10}\.zip$/);
   const dest = join(mkdtempSync(join(tmpdir(), 'tc-e2e-rescue-')), file.suggestedFilename());

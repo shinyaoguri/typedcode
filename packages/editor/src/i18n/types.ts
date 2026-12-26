@@ -757,6 +757,26 @@ export interface TranslationKeys {
       assist: { completion: string; brackets: string; indent: string; separator: string };
       unknown: string;
     };
+    /** 試験中に条件と合わない状態が続くとき (#1326 / ADR-1027)。文は決定 2 のとおり */
+    consultation: {
+      externalTextRefused: string;
+      externalTextInserted: string;
+      saveFailed: string;
+      savedHere: string;
+      recheck: string;
+      unchanged: string;
+      details: string;
+      dismiss: string;
+      whatHappened: string;
+      reasons: Record<'seb-outside' | 'external-text-inserted' | 'external-text-refused', string>;
+      when: string;
+      lastSaved: string;
+      notSavedYet: string;
+      examName: string;
+      copy: string;
+      copied: string;
+      copyFailed: string;
+    };
     enterFullscreen: string;
     fsEntered: string;
     fsExited: string;

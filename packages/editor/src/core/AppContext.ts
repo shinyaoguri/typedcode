@@ -15,6 +15,7 @@ import type { TypingAssist } from '../editor/typingAssist.js';
 import type { CTerminal } from '@typedcode/code-runtime/terminal';
 import type { EventRecorder } from './EventRecorder.js';
 import type { InputConditions } from './inputConditions.js';
+import type { ExamConsultation } from '../app/examConsultation.js';
 import type { EditorMode, ModeCapabilities } from './mode.js';
 import type { ClassWorkspace, ExamWorkspace } from './workspace.js';
 import type { SessionContentRegistry } from './SessionContentRegistry.js';
@@ -138,6 +139,8 @@ export interface AppContext {
   examWorkspace: ExamWorkspace | null;
   /** 開いている試験の入力条件 (#1322)。試験のタブを開くときに 1 回決め、後から変えない */
   inputConditions: InputConditions;
+  /** 試験中に条件と合わない状態が続くときの帯 (#1326)。試験のタブを開くまでと、試験以外では null */
+  examConsultation: ExamConsultation | null;
   /** 補完・括弧・字下げのうち、いま使えるもの (#1323)。`inputConditions` と一緒に決まる */
   typingAssist: TypingAssist;
   /**

@@ -513,6 +513,15 @@ const SHOTS = [
     file: '71-exam-gate-environment-en.png',
     caption: 'エディタ: 71 と同じ画面を英語で (#1325)',
   },
+  {
+    file: '72-exam-consultation.png',
+    caption:
+      'エディタ: Safe Exam Browser の外で開いた試験で、外からの貼り付けが 3 回受け付けられず、「監督者に見せる内容」を開いたところ (#1326)',
+  },
+  {
+    file: '72-exam-consultation-en.png',
+    caption: 'エディタ: 72 と同じ画面を英語で (#1326)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -830,6 +839,38 @@ async function shootExamPasteDenied(page: Page, files: { gate: ShotFile; refused
   await app.waitReady();
   await closeSharingGuide(page);
   await page.screenshot({ path: out(files.unknown), animations: 'disabled', mask });
+}
+
+/** SEB の外で開いた試験で、外からの貼り付けが 3 回拒まれた画面 (#1326) */
+async function shootExamConsultation(page: Page, file: ShotFile): Promise<void> {
+  await hideAutomationSigns(page);
+  const exam = await sealExam(page, {
+    examId: 'shots-1326',
+    seb: { configKeys: ['a'.repeat(64)] },
+    input: { externalText: 'deny', assist: null },
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n\nPrint the largest of three integers.\n' }],
+  });
+  const app = new EditorApp(page);
+  await app.openExam(exam.path);
+  await closeSharingGuide(page);
+  await app.unlockExam(START_TOKEN);
+  await app.typeCode('\n\n\nint a;');
+  for (let i = 0; i < 3; i++) await app.pasteExternalText('/* pasted */');
+  // 帯の無い版 (base) でも、同じ操作の後の画面を撮る
+  try {
+    const notice = page.locator('[data-banner="external-text-refused"]');
+    await notice.locator('[data-action="details"]').click({ timeout: 10_000 });
+    // 時刻は撮るたびに変わるので、決まった値にする
+    await notice.locator('pre').evaluate((pre) => {
+      pre.textContent = pre.textContent!.replace(/: \d.*$/gm, ': 2026/12/26 10:00:00');
+    });
+  } catch {
+    console.warn('[shots] 試験中の案内の帯が出なかったので、画面をそのまま撮る');
+  }
+  // 短い通知は、撮る時点で出ているかが決まらないので消しておく
+  await page.locator('#block-notification').evaluate((el) => el.classList.add('hidden'));
+  const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
+  await page.screenshot({ path: out(file), animations: 'disabled', mask });
 }
 
 /** 補完と括弧の自動閉じを切った試験 (#1323): 監督コードを入れる画面と、試験中の画面 */
@@ -1345,6 +1386,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootExamGateEnvironment(page, '71-exam-gate-environment.png');
   });
 
+  // 72 (#1326): 試験中に、条件と合わない状態が続くときの帯
+  test('試験中の案内を撮る @shots', async ({ page }) => {
+    await shootExamConsultation(page, '72-exam-consultation.png');
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -1425,6 +1471,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('入力環境を確かめた開始画面を英語で撮る @shots', async ({ page }) => {
       await shootExamGateEnvironment(page, '71-exam-gate-environment-en.png');
+    });
+
+    test('試験中の案内を英語で撮る @shots', async ({ page }) => {
+      await shootExamConsultation(page, '72-exam-consultation-en.png');
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {

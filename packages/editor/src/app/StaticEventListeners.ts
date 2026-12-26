@@ -203,6 +203,11 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     showNotification(t('notifications.newTabCreated'));
   });
 
+  // 禁止した試験で、拒む処理をすり抜けて外からの文字列が入った (Monaco の変更などで起きうる。#1326)
+  const reportIfNotRefused = (text: string): void => {
+    if (refusesExternal()) ctx.examConsultation?.externalTextInserted(text);
+  };
+
   // 入力検出器の初期化 (#697)
   const onDetected = async (detectedEvent: DetectedEvent) => {
     console.log('[TypedCode] Detected operation:', detectedEvent);
@@ -243,6 +248,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
         showNotification(detectedEvent.message);
 
         if (position) ctx.eventRecorder?.record(externalPasteEvent(pastedText, position));
+        reportIfNotRefused(pastedText);
       }
     } else if (detectedEvent.type === 'drop') {
       // ドロップは常に外部入力として扱う
@@ -266,6 +272,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
 
         ctx.eventRecorder?.record(event);
       }
+      reportIfNotRefused(detectedEvent.data.text);
     }
   };
 
@@ -308,7 +315,15 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     editorContainer,
     refuses: refusesExternal,
     isInternalContent: (text) => ctx.contentRegistry.isInternalContent(text),
-    onRefused: () => showMergedNotification(t('exam.inputConditions.externalTextDenied'), 'external-text-refused'),
+    onRefused: () => {
+      showMergedNotification(t('exam.inputConditions.externalTextDenied'), 'external-text-refused');
+      ctx.examConsultation?.externalTextRefused();
+    },
+  });
+  // `paste` イベントを通らない貼り付けは、上の処理にも検出器にも届かない (#1326)。入った後なので、本文にあるかでは見分けられない
+  ctx.editor.onDidPaste(({ range, clipboardEvent }) => {
+    const pasted = ctx.editor.getModel()?.getValueInRange(range) ?? '';
+    if (!clipboardEvent && !ctx.contentRegistry.wasCopied(pasted)) reportIfNotRefused(pasted);
   });
 
   // paste は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の

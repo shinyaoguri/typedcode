@@ -45,6 +45,11 @@ let contentRegistry: InstanceType<typeof SessionContentRegistry>;
 let eol: string;
 /** 開いている試験の入力条件 (#1322) */
 let inputConditions: InputConditions;
+/** 試験中の「相談」へ知らせたこと (#1326)。拒んだら null、入った外からの文字列はそのまま */
+const consulted: (string | null)[] = [];
+/** Monaco が貼り付けの後に呼ぶもの。範囲は `pastedText` を指す */
+let afterPaste: (event: { range: object; clipboardEvent?: ClipboardEvent }) => void;
+let pastedText: string;
 /** EditorController が、編集を記録する直前に呼ぶもの */
 let recordPendingCut: () => void;
 
@@ -78,7 +83,10 @@ beforeAll(() => {
     editor: {
       getPosition: () => ({ lineNumber: 1, column: 1 }),
       getContainerDomNode: () => editorContainer,
-      getModel: () => ({ getEOL: () => eol }),
+      getModel: () => ({ getEOL: () => eol, getValueInRange: () => pastedText }),
+      onDidPaste: (listener: typeof afterPaste) => {
+        afterPaste = listener;
+      },
       // ドロップをコードに入れる側 (app-ui の externalTextDrop.ts) の分。ここでは記録だけを見るので、何も入れない
       createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
       getRawOptions: () => ({}),
@@ -100,6 +108,10 @@ beforeAll(() => {
       },
     },
     capabilities: {},
+    examConsultation: {
+      externalTextRefused: () => consulted.push(null),
+      externalTextInserted: (text: string) => consulted.push(text),
+    },
     get inputConditions() {
       return inputConditions;
     },
@@ -116,6 +128,7 @@ beforeEach(() => {
   eol = '\n';
   inputConditions = null;
   showMergedNotification.mockClear();
+  consulted.length = 0;
 });
 
 function el(selector: string): HTMLElement {
@@ -531,6 +544,34 @@ describe('setupStaticEventListeners: an exam that turns off pasting from outside
 
     expect(seen.reached).toBe(true);
     expect(showMergedNotification).not.toHaveBeenCalled();
+  });
+
+  it('tells the consultation about every refusal, and about text that got in without a paste event (#1326)', () => {
+    pasteInto(el('.native-edit-context'), 'OUTSIDE');
+    dropInto(el('.native-edit-context'), 'OUTSIDE');
+    expect(consulted).toEqual([null, null]);
+
+    pastedText = 'OUTSIDE';
+    afterPaste({ range: {} });
+    expect(consulted).toEqual([null, null, 'OUTSIDE']);
+  });
+
+  it('does not take text copied in the answer, or a paste it already let through, for text from outside (#1326)', () => {
+    contentRegistry.registerCopiedContent('int mine;\n');
+    pastedText = 'int mine;\r\n';
+    afterPaste({ range: {} });
+    pastedText = 'part of the answer';
+    afterPaste({ range: {}, clipboardEvent: new ClipboardEvent('paste') });
+    expect(consulted).toEqual([]);
+  });
+
+  it('does not consult when pasting from outside is not turned off (#1326)', () => {
+    inputConditions = null;
+    pasteInto(el('.native-edit-context'), 'OUTSIDE');
+    dropInto(el('.native-edit-context'), 'OUTSIDE');
+    pastedText = 'OUTSIDE';
+    afterPaste({ range: {} });
+    expect(consulted).toEqual([]);
   });
 
   it.each([

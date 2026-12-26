@@ -60,6 +60,11 @@ export class SessionContentRegistry {
     }
   }
 
+  /** このセッションでコピーか切り取りをした文字列か */
+  wasCopied(content: string): boolean {
+    return this.copiedContent.has(withoutEolDifference(content));
+  }
+
   /**
    * コンテンツが内部で入力されたものかチェック
    * @param content - チェックするコンテンツ
@@ -70,7 +75,7 @@ export class SessionContentRegistry {
     const searched = withoutEolDifference(content);
 
     // コピーされたコンテンツと完全一致するかチェック（高速パス）
-    if (this.copiedContent.has(searched)) {
+    if (this.wasCopied(content)) {
       return true;
     }
 
