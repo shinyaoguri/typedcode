@@ -11,6 +11,7 @@ import type {
   ProcessSummary,
   RecordedOperations,
   SebEvidence,
+  InputConditionsEvidence,
 } from '@typedcode/shared';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -23,7 +24,7 @@ const TSX_CLI = createRequire(import.meta.url).resolve('tsx/cli');
 // exam の出題者鍵を E2E 用の公開鍵に差し替える resolve フックの登録 (#229)。
 // shared の localKeys.ts (開発者の鍵置き場。gitignore 済み) を書き換えずに、使い捨ての鍵を信頼させるための仕組み。
 const EXAM_KEYS_REGISTER = pathToFileURL(resolve(HERE, '../../exam-keys/node-register.mjs')).href;
-// 署名 cp・token の公開鍵に、shared の凍結 proof (typing-proof@1) のテスト鍵を足す resolve フックの登録 (#934)。exam と同じ仕組み。
+// 署名 cp・token の公開鍵に、shared の凍結 proof (exam-package@2 の試験) のテスト鍵を足す resolve フックの登録 (#934)。exam と同じ仕組み。
 const CHECKPOINT_KEYS_REGISTER = pathToFileURL(resolve(HERE, '../../checkpoint-keys/node-register.mjs')).href;
 
 /**
@@ -108,13 +109,13 @@ export interface CliResultEntry {
   temporal: string | null;
   policyViolations: string[];
   /**
-   * 検証に使った仕様 (#933): `legacy-typing-proof@1.2.0` / `typing-proof@1`。選べなかった入力は null。
+   * 検証に使った仕様 (#933): `legacy-typing-proof@1.2.0` / `typing-proof@2`。選べなかった入力は null。
    * 読めなかった入力 (`failedCheck: 'unreadable'`) には付かない。
    */
   spec?: string | null;
   /** 検査を実施しなかった入力 (対応していない版・仕様、構造不正) にだけ付く (#995)。対応している proof には無い */
   support?: { status: string; code?: string; declared?: Record<string, unknown> };
-  /** typing-proof@1 の言語の切り替えの履歴 (#933)。legacy と、導けなかった proof は null。読めなかった入力には付かない */
+  /** typing-proof@2 の言語の切り替えの履歴 (#933)。legacy と、導けなかった proof は null。読めなかった入力には付かない */
   languageHistory?: Array<{ sequence: number; language: string }> | null;
   /**
    * typing-proof@2 で増えた記録の要約 (#1145。shared の `RecordedOperations`)。検査を実施しなかった proof と、読めなかった入力には
@@ -130,6 +131,11 @@ export interface CliResultEntry {
   monitoring?: { observation: MonitoringObservationValues };
   /** SEB の要件 (`--require-seb`) を立て、整合性が通った proof のときだけ付く (#1053。shared の `SebEvidence`) */
   seb?: SebEvidence;
+  /**
+   * 問題パッケージの入力条件と記録の照合 (#1324。shared の `InputConditionsEvidence`)。`--exam-package` と照合できた proof と、
+   * `--require-input-conditions` を立てて整合性が通った proof にだけ付く
+   */
+  inputConditions?: InputConditionsEvidence;
   /** `--class-package` を渡したときだけ付く、教材の一覧の照合 (#1258。shared の `checkClassAttachments`)。合否には効かない */
   classMaterials?: Omit<ClassAttachmentCheck, 'proofPath'>;
 }
@@ -151,7 +157,7 @@ export interface RunVerifyCliOptions {
    */
   examAuthorityKeysModule?: string;
   /**
-   * 署名 cp・token の公開鍵に、shared の凍結 proof (`typing-proof-1/`。typing-proof@1) のテスト鍵を足して起動する (#934)。
+   * 署名 cp・token の公開鍵に、shared の凍結 proof (`exam-package-2/` の試験。typing-proof@2) のテスト鍵を足して起動する (#934)。
    * 凍結 proof を検証するときだけ true にする。他の検証は本物の registry (と開発者の localKeys) のまま走らせる。
    * 検証 Web の dev サーバ (vite.verify.config.mjs) が同じ鍵を信頼するので、Web と CLI を同じ前提でそろえるために付ける。
    */
@@ -264,7 +270,7 @@ export interface CliVerdictEntry {
   spec: string | null;
   /** `--result-json` の `support` (#995): 検査を実施しなかった proof にだけ付く */
   support?: CliResultEntry['support'];
-  /** `--result-json` の `languageHistory` (#933): typing-proof@1 の言語の切り替えの履歴。legacy と導けなかった proof は null */
+  /** `--result-json` の `languageHistory` (#933): typing-proof@2 の言語の切り替えの履歴。legacy と導けなかった proof は null */
   languageHistory: Array<{ sequence: number; language: string }> | null;
 }
 

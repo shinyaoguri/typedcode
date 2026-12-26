@@ -19,7 +19,7 @@ const EXTERNAL = 'xy';
 const CODE = 'abcdef ab';
 
 async function openWithCode(page: Page): Promise<ClipboardEditor> {
-  const editor = await ClipboardEditor.open(page, 'typing-proof@1');
+  const editor = await ClipboardEditor.open(page, 'typing-proof@2');
   await editor.app.typeCode(CODE);
   return editor;
 }

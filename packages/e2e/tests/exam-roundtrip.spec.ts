@@ -74,9 +74,7 @@ test('exam: 誤コードはゲートに留まり、正コードで解錠 → 打
   });
 
   await test.step('ゲートの表示中に人間確認 (Turnstile + session/start) が済む (#236)', async () => {
-    await expect(page.locator('#exam-gate-attestation')).toHaveAttribute('data-attestation-state', 'verified', {
-      timeout: 30_000,
-    });
+    await app.waitExamAttestation();
   });
 
   await test.step('正コードで解錠できる (署名検証 → 復号 → 束縛したチェーン)', async () => {

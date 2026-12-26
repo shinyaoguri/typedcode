@@ -23,7 +23,7 @@ shinyaoguri のリポジトリに共通する最低限の規約。**食い違う
 
 ## プロジェクト概要
 
-TypedCode はブラウザベースのコードエディタで、編集操作とキーストロークを SHA-256 ハッシュチェーンに記録し、書いた過程を後から検証できる証明を生成します (著述性は参考情報に留める。[ADR-0020](docs/adr/0020-three-layer-assurance-vocabulary.md)。PoSW は `typing-proof@2` で外し、試験のタブと以前の形式にだけ残る。[ADR-0068](docs/adr/0068-threat-model-and-drop-posw.md))。さらに Cloudflare Workers による ECDSA-P256 署名付きチェックポイントで時刻アンカリングを行います。版の正本は git の `v*` タグと [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) で、ここには写しません ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md))。ルートの `package.json` の `version` は `0.0.0` のままで、ビルドは読みません (About の版はビルドに渡したタグ名から決まる。#842)。
+TypedCode はブラウザベースのコードエディタで、編集操作とキーストロークを SHA-256 ハッシュチェーンに記録し、書いた過程を後から検証できる証明を生成します (著述性は参考情報に留める。[ADR-0020](docs/adr/0020-three-layer-assurance-vocabulary.md)。PoSW は `typing-proof@2` で外し、以前の形式 (legacy 1.2.0) にだけ残る。[ADR-0068](docs/adr/0068-threat-model-and-drop-posw.md))。さらに Cloudflare Workers による ECDSA-P256 署名付きチェックポイントで時刻アンカリングを行います。版の正本は git の `v*` タグと [GitHub Releases](https://github.com/shinyaoguri/typedcode/releases) で、ここには写しません ([ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md))。ルートの `package.json` の `version` は `0.0.0` のままで、ビルドは読みません (About の版はビルドに渡したタグ名から決まる。#842)。
 
 **Tech Stack**: TypeScript 7, Vite 8 (rolldown), Monaco Editor, Wasmer SDK, Chart.js, Cloudflare Workers
 **Node.js**: ≥24

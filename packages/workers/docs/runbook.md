@@ -20,7 +20,7 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 
 | 見えたもの | 主な原因 | 読む節 |
 |---|---|---|
-| `/api/checkpoint/sign` が 503 `SESSION_STATE_UNAVAILABLE` | KV の読み取り失敗、または record が不正形 | [3](#3-保存エラー-kv) |
+| `/api/checkpoint/sign` が 503 `SESSION_STATE_UNAVAILABLE` | KV の読み取り失敗、または record が不正形。Durable Object の失敗、保存先の設定の誤り | [3](#3-保存エラー-kv) |
 | `/api/checkpoint/sign` が 503 `SESSION_PERSIST_FAILED` | タブの初回署名で KV の書き込みに失敗 (#1005 はこれ) | [3](#3-保存エラー-kv) |
 | `/api/checkpoint/sign` が 409 `SESSION_RECORD_MISSING` | 最後の署名から 30 日を過ぎて再開したタブ、または KV の伝播の遅れ (こちらは再送で通る) | [kv.md「record が無いとき」](kv.md#record-が無いとき-1010) |
 | `/api/checkpoint/sign` が 200 なのに署名が足りない | 2 回目以降の書き込み失敗 (応答は正常と同じ)、または editor が再送を諦めた | [3](#3-保存エラー-kv)・[5](#5-提出物の署名不足) |
@@ -52,6 +52,8 @@ KV の失敗のログ (`KV read failed` / `initial session record write failed` 
 - 台帳の失敗 (`[checkpoint] tab registry read failed:` / `tab registry write failed:`) は利用者に影響しない (タブ数の上限が甘くなる側にしか倒れない)
 - 署名そのものの失敗 (`[checkpoint] signing key resolution failed:` / `signing failed:`) は 500 で、`/health` と同じく鍵の設定を疑う
 - **書き込みの失敗の多くはアカウントの KV の上限**。Free の書き込み上限 (1 日 1,000 回) はアカウント全体に掛かり、拒否された書き込みは namespace のメトリクスに出ない。プランと症状の読み方は [kv.md](kv.md)「KV の容量見積もりと枯渇時の挙動」
+
+**記録の保存先が Durable Object の環境** (`/health` の `checkpointStore` が `durable-object`。[durable-object.md](durable-object.md)) では、読み取りと保存の失敗はどの回も 503 `SESSION_STATE_UNAVAILABLE` になる。ログは `[checkpoint] signing session object failed:` (配信の更新やオブジェクトの再起動でも 1 回ずつ出る。再送で通れば対応は要らない)。`[checkpoint] session record backup to KV failed (signature kept):` は、KV に切り戻したときにだけ響く。`checkpointStore` が `misconfigured` なら、署名はすべて 503 で、`CHECKPOINT_STORE` の値か binding を直す。
 
 ## 4. HTTP 429
 

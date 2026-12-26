@@ -44,7 +44,7 @@ export type WorkerPost = (message: WorkerResponse, transfer?: Transferable[]) =>
  */
 export type WorkerDefaults = Omit<
   RunProofVerificationOptions,
-  'mode' | 'manifest' | 'examPackageV1' | 'onChainProgress'
+  'mode' | 'manifest' | 'sealedExamPackage' | 'onChainProgress'
 > &
   Pick<SubmissionReadingOptions, 'limits'>;
 
@@ -95,7 +95,7 @@ export function createVerificationWorkerCore(
         ...verification,
         mode,
         manifest: request.manifest,
-        examPackageV1: request.examPackageV1,
+        sealedExamPackage: request.sealedExamPackage,
         onChainProgress: (current, total) => {
           post({ type: 'progress', id, current, total, phase: 'chain', totalEvents });
         },

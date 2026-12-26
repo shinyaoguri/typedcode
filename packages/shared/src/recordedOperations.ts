@@ -34,6 +34,7 @@ import type {
 } from './specs/typingProofV2/events.js';
 import type { StoredEvent } from './types/proof.js';
 import { isInternalPasteAuditEvent } from './typingProof/replay.js';
+import { summarizeTypingAssist, type RecordedTypingAssist } from './typingAssist.js';
 import { hashedEditOf, insertedCharCount } from './typingProof/structuralEdit.js';
 
 /** 編集の件数と、入れた文字数 (`ProcessSummary.insertedChars` と同じ数え方。UTF-16 のコード単位) */
@@ -97,6 +98,8 @@ export interface AvailableRecordedOperations {
   screenshotFailures: { count: number; reasons: Array<{ reason: ScreenshotFailureReasonV2; count: number }> };
   /** 記録が無ければ null */
   lastEnvironmentProbe: RecordedEnvironmentProbe | null;
+  /** 入力の補助の宣言のまとめ (#1315)。実行環境を確かめた記録が無ければ null */
+  typingAssist: RecordedTypingAssist | null;
 }
 
 export type RecordedOperations =
@@ -118,7 +121,6 @@ export interface RecordedOperationsInput {
 /** 仕様がこれらを記録するか。仕様を足して書き忘れると tsc が落ちる */
 const SPEC_RECORDS_OPERATIONS: Readonly<Record<SpecId, boolean>> = {
   'legacy-typing-proof@1.2.0': false,
-  'typing-proof@1': false,
   'typing-proof@2': true,
 };
 
@@ -214,6 +216,7 @@ function collectRecords(
       }),
     },
     lastEnvironmentProbe,
+    typingAssist: summarizeTypingAssist(events),
   };
 }
 

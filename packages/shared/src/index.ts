@@ -7,7 +7,7 @@ export * from './types.js';
 
 // タイピング証明
 export { TypingProof } from './typingProof.js';
-export type { InitializeV1Options, InitializeV2Options, EventCommittedHook } from './typingProof/index.js';
+export type { InitializeV2Options, EventCommittedHook } from './typingProof/index.js';
 // PoSW Worker の故障の観測 (#701)。editor が Worker の生成と同じ同期区間で呼ぶ
 export { observePoswWorkerFailure } from './typingProof/PoswManager.js';
 
@@ -49,6 +49,15 @@ export type {
   RecordedReplacement,
   RecordedEnvironmentProbe,
 } from './recordedOperations.js';
+// 入力の補助の宣言の要約と、出題者の指定との照合 (#1315)
+export { TYPING_ASSIST_ITEMS, summarizeTypingAssist, checkTypingAssist } from './typingAssist.js';
+export type {
+  TypingAssistItem,
+  RecordedAssistState,
+  RecordedTypingAssist,
+  TypingAssistCode,
+  TypingAssistCheck,
+} from './typingAssist.js';
 // 答案の文字の由来 (#1146)。数えるのは summarizeRecordedOperations の中だけで、ここから出すのは結果の型と区分の一覧
 export { CHARACTER_ORIGINS } from './characterOrigins.js';
 export type { CharacterOrigin, CharacterCount, CharacterOriginCounts } from './characterOrigins.js';
@@ -120,7 +129,6 @@ export {
   verifyProofBySpec,
   identifyProofSpec,
   isLegacyTypingProofStructure,
-  isTypingProofV1Structure,
   isTypingProofV2Structure,
   verifyDeclaredEventArrayStructure,
   REGISTERED_SPEC_IDS,
@@ -160,8 +168,6 @@ export type {
   SpecTrustResult,
   SpecIntegrity,
   LegacyTypingProofDetail,
-  TypingProofV1Detail,
-  TypingProofV1ExamBindingDetail,
   TypingProofV2Detail,
   TypingProofV2ExamBindingDetail,
   ReplacementRecordsDetail,
@@ -175,14 +181,13 @@ export type {
   SpecAcceptanceResult,
   SpecVerificationResult,
 } from './specs/index.js';
-// 新仕様 typing-proof@1 の式 (#810 段階 A / #913)。名前空間に閉じる (書き手と検証器の登録は #914。公開名は #811)
+// 新仕様の、版によらない式と検査の部品 (#913)。名前空間に閉じる (公開名は #811)
 export * as typingProofV1 from './specs/typingProofV1/index.js';
 // 新仕様 typing-proof@2 の式と、イベントの `data`・`edit` の形 (#1140)。editor の記録 (#1175・#1143) が使う
 export * as typingProofV2 from './specs/typingProofV2/index.js';
 // 仕様ごとに許すイベント型 (#914)
 export {
   LEGACY_1_2_0_EVENT_TYPES,
-  TYPING_PROOF_V1_EVENT_TYPES,
   TYPING_PROOF_V2_EVENT_TYPES,
 } from './specs/eventTypes.js';
 
@@ -209,6 +214,8 @@ export type {
   ProofPolicyViolationCode,
   SebPolicy,
   SebViolationCode,
+  InputConditionsPolicy,
+  InputConditionsViolationCode,
 } from './acceptancePolicy.js';
 
 // 監視証拠の要約と opt-in の要件 (#722 / ADR-0061) — 画像の帰属と画面共有の空白。CLI と Web が同じ要約を出す
@@ -252,6 +259,23 @@ export type {
   SebMatchCode,
   SebNotApplicableCode,
 } from './sebEvidence.js';
+
+// 試験の入力条件と証明の記録の照合と、その opt-in の要件 (#1324 / ADR-1017)。CLI と Web が同じ結果を出す
+export {
+  summarizeInputConditions,
+  evaluateInputConditionsPolicy,
+  applyInputConditionsPolicy,
+  hasInputConditionsPolicy,
+  INPUT_CONDITIONS_VIOLATION_MESSAGES,
+} from './inputConditions.js';
+export type {
+  EvaluatedInputConditions,
+  ExternalInputCheck,
+  ExternalInputCode,
+  InputConditionsEvidence,
+  InputConditionsEvidenceInput,
+  InputConditionsNotApplicableCode,
+} from './inputConditions.js';
 
 // Signed checkpoints (long-term verifiability)
 export {
@@ -341,6 +365,7 @@ export {
   checkExamLanguage,
   CLASS_PACKAGE_SCHEMA,
   CLASS_PACKAGE_WITH_MATERIALS_SCHEMA,
+  CLASS_PACKAGE_WITH_ASSIST_SCHEMA,
   MAX_CLASS_MATERIALS_TOTAL_BYTES,
   parseClassPackage,
   readClassPackage,
@@ -365,12 +390,6 @@ export {
   RESERVED_OUTPUT_DIR,
   INPUT_FILE_ISSUE_CODES,
   MAX_INPUT_FILES,
-  buildExamPackageV1,
-  parseExamPackageV1,
-  decryptExamPackageV1,
-  verifyExamPackageFileSignatureV1,
-  verifyExamPackageFileV1WithRegistry,
-  examPackageCoreOfV1,
   buildExamPackageV2,
   parseExamPackageV2,
   decryptExamPackageV2,
@@ -395,11 +414,8 @@ export type {
   ExamStarterMatchResult,
   ExamStarterEventLike,
   ExamLanguageCheck,
-  ExamPackageFileV1,
-  ExamPackageBuildInputV1,
-  ExamPackageSignerV1,
-  ExamPackageParseResultV1,
-  ExamPackageDecryptResultV1,
+  ExamPackageDecryptResult,
+  ExamPackageBuildInputV2,
   ExamPackageFileV2,
   ExamPackageParseResultV2,
   ClassMaterialEntry,

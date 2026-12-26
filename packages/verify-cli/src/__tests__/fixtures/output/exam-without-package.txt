@@ -2,55 +2,61 @@
 === TypedCode Proof Verification ===
 
 ✓ Verification PASSED
-  ! fast mode: PoSW was NOT recomputed — sequential work is unverified
-    Re-run with --mode full to verify the PoSW iterations.
 
 --- Assurance (ADR-0020) ---
-Integrity:  PARTIAL  (tamper evidence — cryptographic, deterministic)
-            PoSW was not recomputed — the declared values are consistent with the proof,
-            but the sequential work itself is unverified (see --mode full).
+Integrity:  PROVEN  (tamper evidence — cryptographic, deterministic)
 Timeline:   PARTIAL  (when it existed — server-signed / exam T0)
 Authorship: ADVISORY  (pure typing, 0 signal(s), review 0% — human judgment required)
 
 --- Details ---
 Language:        c
-Spec:            typing-proof@1
+Spec:            typing-proof@2
 Language history: 1 entry
   event #2: c
-Total Events:    12
+Total Events:    29
 Verify Duration: 1.5s
 
 --- Checks ---
 Metadata:    PASS
 Hash Chain:  PASS
 Pure Typing: YES (no paste/drop detected)
-PoSW:        1,000 iterations/event — SKIPPED (fast mode)
 Mode:        fast
-Anchoring:   VERIFIED (2 signed checkpoints, 100.0% coverage, last signed event #11)
-  Density: max gap 6 events / 0s unexplained server time / 0s unanchored event time, first anchor @ event 5
-Checkpoint receipts: not recorded by this proof version (this does not mean zero)
+Anchoring:   VERIFIED (2 signed checkpoints, 100.0% coverage, last signed event #28)
+  Density: max gap 19 events / 0s unexplained server time / 14s unanchored event time, first anchor @ event 19
+Checkpoint receipts: 1
+  Events #0-#19: recorded before signed checkpoint #0 was issued (2026-12-26T00:00:02.500Z)
+  Events #20-#28: recorded after signed checkpoint #0 was issued (2026-12-26T00:00:02.500Z) and before signed checkpoint #1 was issued (2026-12-26T00:00:19.200Z)
 Screenshots: not checked (provide the export ZIP to verify screenshots)
 Submission: not checked (provide the export ZIP to compare the bundled sources)
 
 --- Exam binding (ADR-0006) ---
-Exam:         frozen-v1-exam / p1  (self-reported)
+Exam:         frozen-exam-package-2 / p1 / A  (self-reported)
 Root binding: PASS  (answer bound to package + T0)
   ! Package not provided — signature/content checks skipped
     Pass --exam-package <file.tcexam> to fully verify authenticity.
 
 --- Process summary ---
-Work:        0s, +7 / -4 chars (deletion ratio 57%)
-Activity:    0 run(s), 0 long pause(s), 0 focus loss(es), 0 external input(s)
-  Largest rewrite (4 chars) @ event 4
+Work:        18s, +22 / -0 chars (deletion ratio 0%)
+Activity:    0 run(s), 1 long pause(s), 0 focus loss(es), 0 external input(s)
+  Longest pause (13s) @ events 19–21
 
 --- Recorded operations ---
-Not recorded by this proof version: character origins, edit causes, find and replace, failed screenshots, environment re-checks (this does not mean zero)
+Characters by origin:
+  Total: 33 inserted, 33 left in the answer
+  Typing: 22 inserted, 22 left in the answer
+  Template: 11 inserted, 11 left in the answer
+Edits by cause:
+  Typing: 22 edit(s), +22 chars
+Find and replace: no record
+Failed screenshots: no record
+Last environment check: 0s after the start, when recording started, completed @ event 4
+Typing aids: completion off; auto-closing brackets on; auto-indent off
 
 --- Analysis (advisory) ---
 Heuristic, not a verdict — for human review only.
 Review priority: 0%
-  [INFO] transcription-topology: Template-injected content: 11 chars from templates, 7 chars typed
+  [INFO] transcription-topology: Template-injected content: 11 chars from templates, 22 chars typed
       evidence: event 3 (template:11)
 Keystroke samples: 0 of 30 needed — typing rhythm not evaluated (no keystrokes recorded, or too few events)
-Inserted chars: 7 — keystrokes 0, completion/brackets 0, IME 0, paste/bulk/undo 0, not matched 7 (7 edits)
+Inserted chars: 22 — keystrokes 0, completion/brackets 0, IME 0, paste/bulk/undo 0, not matched 22 (22 edits)
   Not matched is not misconduct: mouse-accepted completions, voice input and assistive tech land there too.

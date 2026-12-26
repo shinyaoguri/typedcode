@@ -2,47 +2,31 @@
  * 記録の仕様ごとの、書き手の違い (#1175)。
  *
  * `TypingProof` は仕様の名前で分岐せず、ここの表 (`WRITER_SPECS`) から選んだ 1 つの定義を使う。1 つの定義が持つのは
- * 「許すイベント型・入口の検査・イベントの hash の求め方・PoSW の有無・cp の打ち方」と、typing-proof@1 以降だけが持つ
- * 「root と最終 hash の式・書き出しの識別子・保存の項目」(`tagged`)。式そのものは `specs/typingProofV1/`・`specs/typingProofV2/`
+ * 「許すイベント型・入口の検査・イベントの hash の求め方・PoSW の有無・cp の打ち方」と、新仕様だけが持つ
+ * 「root と最終 hash の式・書き出しの識別子・保存の項目」(`tagged`)。式そのものは `specs/typingProofV2/`
  * (legacy は `HashChainManager`) が正本で、ここは組み合わせるだけ。
  */
 
 import type {
   EventHashData,
-  ExportedProofV1,
   ExportedProofV2,
   PoSWData,
   ProofWriterSpec,
   RecordEventInput,
   SerializedProofState,
   StoredEvent,
-  TypingProofV1Context,
   TypingProofV2Context,
 } from '../types.js';
 import { POSW_ITERATIONS } from '../version.js';
+import { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V2_EVENT_TYPES } from '../specs/eventTypes.js';
 import {
-  LEGACY_1_2_0_EVENT_TYPES,
-  TYPING_PROOF_V1_EVENT_TYPES,
-  TYPING_PROOF_V2_EVENT_TYPES,
-} from '../specs/eventTypes.js';
-import {
-  EXAM_PACKAGE_SPEC_V1,
   LANGUAGE_PATTERN_V1,
   LANGUAGE_SET_EVENT_TYPE_V1,
   MAX_IDENTIFIER_LENGTH_V1,
-  POSW_ITERATIONS_V1,
   SIGNATURE_ALGORITHM_V1,
-  SPEC_VERSION_V1,
-  TYPING_PROOF_SPEC_V1,
   canonicalizeV1,
   computeContentHashV1,
-  computeEventHashV1,
-  computeFinalHashV1,
-  computePoswSeedInputV1,
-  computeRootV1,
   isPlainObjectV1,
-  validateSessionTokenPayloadV1,
-  validateSignedCheckpointPayloadV1,
   type FinalHashInputV1,
   type ProofModeV1,
   type SignedEnvelopeV1,
@@ -71,8 +55,8 @@ import {
 import type { HashChainManager } from './HashChainManager.js';
 import type { PoswManager } from './PoswManager.js';
 
-/** typing-proof@1 以降の mode と anchor の元 (root に束縛される。仕様ごとに別の型) */
-export type TaggedProofContext = TypingProofV1Context | TypingProofV2Context;
+/** 新仕様の mode と anchor の元 (root に束縛される) */
+export type TaggedProofContext = TypingProofV2Context;
 type AnchorSource = TaggedProofContext['anchor'];
 
 /** hash を求める前のイベント (hash の対象の項目だけ)。`edit` は、それを記録する仕様だけが持つ */
@@ -89,16 +73,16 @@ export interface EventSealTools {
   posw: PoswManager;
 }
 
-/** typing-proof@1 以降だけが持つ、式・識別子・保存の項目 */
+/** 新仕様だけが持つ、式・識別子・保存の項目 */
 export interface TaggedWriterSpec {
   /** proof.json の `specVersion` */
-  readonly specVersion: 1 | 2;
+  readonly specVersion: 2;
   /** anchor の元のうち root に入らない項目を検査する (root に入る項目は `computeRoot` が検査する) */
   validateAnchorSource(anchor: AnchorSource): void;
   computeRoot(input: { mode: ProofModeV1; fingerprintHash: string; nonce: string; anchor: AnchorSource }): string;
   computeFinalHash(input: FinalHashInputV1): string;
   /** proof に載せる anchor の値 (session の token・exam の識別子)。none は何も載せない */
-  anchorProofFields(anchor: AnchorSource): Pick<ExportedProofV1 | ExportedProofV2, 'sessionStartToken' | 'exam'>;
+  anchorProofFields(anchor: AnchorSource): Pick<ExportedProofV2, 'sessionStartToken' | 'exam'>;
   /** 署名 cp の envelope の形 (payload の検査・方式・eventIndex の一致) */
   assertSignedCheckpoint(eventIndex: number, envelope: unknown): void;
   /** 署名 cp の受領の記録 (`checkpointReceived`) の `data` を envelope から作る (#1147)。null は、受領を記録しない仕様 */
@@ -109,8 +93,8 @@ export interface TaggedWriterSpec {
   readonly contextField: ContextField;
 }
 
-type ContextField = 'typingProofV1' | 'typingProofV2';
-export const CONTEXT_FIELDS: readonly ContextField[] = ['typingProofV1', 'typingProofV2'];
+type ContextField = 'typingProofV2';
+export const CONTEXT_FIELDS: readonly ContextField[] = ['typingProofV2'];
 
 export interface WriterSpec {
   readonly spec: ProofWriterSpec;
@@ -173,10 +157,10 @@ const LEGACY_WRITER_SPEC: WriterSpec = {
 };
 
 // ============================================================================
-// typing-proof@1 以降に共通の部分
+// 新仕様に共通の部分
 // ============================================================================
 
-/** 未署名 cp の `contentHash`: `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex)。typing-proof@1 と @2 で同じ */
+/** 未署名 cp の `contentHash`: `SHA-256(UTF-8(C(data ?? null)))` (常に 64 桁の hex) */
 async function taggedCheckpointContentHash(event: StoredEvent): Promise<string> {
   return computeContentHashV1(canonicalizeV1(event.data ?? null));
 }
@@ -230,7 +214,7 @@ function assertTaggedEvent(spec: ProofWriterSpec, eventTypes: ReadonlySet<string
 
 interface TaggedSpecParts<PackageSpec extends string> {
   spec: ProofWriterSpec;
-  specVersion: 1 | 2;
+  specVersion: 2;
   contextField: ContextField;
   packageSpec: PackageSpec;
   computeRoot(input: RootInputOf<PackageSpec>): string;
@@ -282,7 +266,7 @@ function taggedWriterSpec<PackageSpec extends string>(parts: TaggedSpecParts<Pac
         problemContentHash: anchor.problemContentHash,
         startToken: anchor.startToken,
       };
-      return { exam } as Pick<ExportedProofV1 | ExportedProofV2, 'exam'>;
+      return { exam } as Pick<ExportedProofV2, 'exam'>;
     },
     assertSignedCheckpoint(eventIndex, envelope) {
       const name = `signed-checkpoint@${parts.specVersion}`;
@@ -297,45 +281,6 @@ function taggedWriterSpec<PackageSpec extends string>(parts: TaggedSpecParts<Pac
     },
   };
 }
-
-// ============================================================================
-// typing-proof@1
-// ============================================================================
-
-const V1_EVENT_TYPES: ReadonlySet<string> = new Set(TYPING_PROOF_V1_EVENT_TYPES);
-
-const TYPING_PROOF_V1_WRITER_SPEC: WriterSpec = {
-  spec: TYPING_PROOF_SPEC_V1,
-  poswIterations: POSW_ITERATIONS_V1,
-  recordsEdit: false,
-  checkpointsFirstEvent: false,
-  checkpointCadence: DEFAULT_CHECKPOINT_CADENCE,
-  checkpointContentHasher: taggedCheckpointContentHash,
-  allowsEventType: (type) => V1_EVENT_TYPES.has(type),
-  assertEvent: (event) => assertTaggedEvent(TYPING_PROOF_SPEC_V1, V1_EVENT_TYPES, event),
-  /**
-   * PoSW の nonce と種の正準文字列は主スレッドで作り、反復だけを Worker (落ちていればメインスレッド) に任せる
-   * (system-spec §4.11)
-   */
-  async seal(event, { hashChain, posw: poswManager }) {
-    const nonce = randomHex(hashChain, 16);
-    const posw = await poswManager.computePoSWV1(computePoswSeedInputV1({ ...event }, nonce), nonce);
-    const fields = { ...event, posw };
-    return { fields, hash: computeEventHashV1(fields) };
-  },
-  tagged: taggedWriterSpec({
-    spec: TYPING_PROOF_SPEC_V1,
-    specVersion: SPEC_VERSION_V1,
-    contextField: 'typingProofV1',
-    packageSpec: EXAM_PACKAGE_SPEC_V1,
-    computeRoot: computeRootV1,
-    computeFinalHash: computeFinalHashV1,
-    validateSessionTokenPayload: validateSessionTokenPayloadV1,
-    validateSignedCheckpointPayload: validateSignedCheckpointPayloadV1,
-    checkpointReceiptOf: null,
-    isStoredEvent: (event) => V1_EVENT_TYPES.has(event.type) && event.posw?.iterations === POSW_ITERATIONS_V1,
-  }),
-};
 
 // ============================================================================
 // typing-proof@2
@@ -403,7 +348,6 @@ const TYPING_PROOF_V2_WRITER_SPEC: WriterSpec = {
 
 export const WRITER_SPECS: Readonly<Record<ProofWriterSpec, WriterSpec>> = {
   legacy: LEGACY_WRITER_SPEC,
-  [TYPING_PROOF_SPEC_V1]: TYPING_PROOF_V1_WRITER_SPEC,
   [TYPING_PROOF_SPEC_V2]: TYPING_PROOF_V2_WRITER_SPEC,
 };
 

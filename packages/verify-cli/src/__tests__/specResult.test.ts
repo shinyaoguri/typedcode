@@ -8,10 +8,10 @@ import {
   DEFAULT_TRUSTED_CHECKPOINT_KEY_ENVIRONMENTS,
   verifyProofBySpec,
   type SpecVerificationResult,
-  type TypingProofV1Detail,
+  type TypingProofV2Detail,
 } from '@typedcode/shared';
 import { projectSpecResult } from '../specResult.js';
-import { frozenKeyOptions, loadFrozenProof } from './helpers/frozenV1.js';
+import { frozenKeyOptions, loadFrozenProof } from './helpers/frozenV2.js';
 
 async function verifiedFrozen(
   name: 'casual' | 'session'
@@ -32,7 +32,7 @@ async function verifiedFrozen(
 }
 
 describe('projectSpecResult', () => {
-  it('projects an honest typing-proof@1 result as valid', async () => {
+  it('projects an honest typing-proof@2 result as valid', async () => {
     const { proof, events, spec } = await verifiedFrozen('casual');
     const { result } = projectSpecResult({ proof, events, spec, examPackage: undefined });
     expect(result.integrityValid).toBe(true);
@@ -64,7 +64,7 @@ describe('projectSpecResult', () => {
 
   it('still caps the timeline when passing signed checkpoints come without a post-hoc comparison', async () => {
     const { proof, events, spec } = await verifiedFrozen('session');
-    const detail = spec.detail as TypingProofV1Detail;
+    const detail = spec.detail as TypingProofV2Detail;
     const withoutTemporal: SpecVerificationResult = {
       ...spec,
       detail: { ...detail, signedCheckpoints: { ...detail.signedCheckpoints!, temporal: null } },

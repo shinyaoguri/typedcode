@@ -34,7 +34,7 @@ describe('ClassProblemLoader (ADR-0715)', () => {
   it('says that a newer version was chosen, apart from a broken file', async () => {
     void new ClassProblemLoader().prompt();
 
-    choose(JSON.stringify({ ...JSON.parse(WITH_MATERIAL), schema: 'tcclass/3' }));
+    choose(JSON.stringify({ ...JSON.parse(WITH_MATERIAL), schema: 'tcclass/4' }));
     await vi.waitFor(() => expect(byId('class-loader-error').hidden).toBe(false));
 
     expect(byId('class-loader-error').dataset.reason).toBe('newer-version');
@@ -67,6 +67,6 @@ describe('ClassProblemLoader (ADR-0715)', () => {
     byId('class-loader-load').click();
 
     const pkg = await loaded;
-    expect(pkg && 'materials' in pkg && pkg.materials.map(({ path }) => path)).toEqual(['input.txt']);
+    expect(pkg && 'materials' in pkg && pkg.materials?.map(({ path }) => path)).toEqual(['input.txt']);
   });
 });

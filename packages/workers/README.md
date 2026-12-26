@@ -61,7 +61,7 @@ wrangler kv namespace create CHECKPOINT_SESSIONS --preview
 git update-index --skip-worktree packages/workers/wrangler.toml
 ```
 
-(共有部分を編集してコミットしたい場合は `--no-skip-worktree` で解除。コミット後に再度 skip-worktree を付け直してください。)
+(共有部分を編集してコミットしたい場合は `--no-skip-worktree` で解除。コミット後に再度 skip-worktree を付け直してください。`git pull` がこのファイルで止まったときの直し方は [docs/setup.md](../../docs/setup.md) の Step 5 (c))
 
 ### 5. 開発サーバを起動
 
@@ -86,7 +86,7 @@ Turnstile を検証し、成功したらサーバ生成の `serverNonce` を焼�
 
 このエンドポイントは **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ねます。KV は使いません (ステートレス)。
 
-どの仕様の証明に使うトークンかは、body の任意項目 `proofSpec` (`typing-proof@1` / `typing-proof@2`。省略は従来の形式) で選びます。`/api/checkpoint/sign` は、トークンと同じ仕様のチェックポイントに署名します。下の例は省略したときの形です。値の一覧と、食い違ったときの応答は [docs/api.md](docs/api.md) の「`proofSpec`」にあります。
+どの仕様の証明に使うトークンかは、body の任意項目 `proofSpec` (`typing-proof@2`。省略は従来の形式) で選びます。`/api/checkpoint/sign` は、トークンと同じ仕様のチェックポイントに署名します。下の例は省略したときの形です。値の一覧と、食い違ったときの応答は [docs/api.md](docs/api.md) の「`proofSpec`」にあります。
 
 **Request:**
 ```json
@@ -256,9 +256,12 @@ Turnstile トークンを検証し、成功時は検証結果をアテステー�
 {
   "status": "ok",
   "environment": "development",
-  "signing": { "ok": true, "keyId": "..." }
+  "signing": { "ok": true, "keyId": "..." },
+  "checkpointStore": "durable-object"
 }
 ```
+
+`checkpointStore` は、署名の記録の保存先です (`kv` / `durable-object`。設定の誤りなら `misconfigured` で、署名は 503 になります)。設定を読むだけで、保存先に届くかは確かめません。 配信の後の検査 (`scripts/post-deploy-check.mjs`) は、`misconfigured` なら失敗します。
 
 鍵が未設定・未知の keyId・有効期間外・秘密鍵と公開鍵の不一致・署名検証失敗の場合は HTTP 503 となり、`status: "error"` と `signing: { ok: false, reason: "固定のエラーコード" }` を返します。秘密鍵・例外本文・ダミー署名は公開しません。暗号処理の結果は isolate 内で鍵の設定ごとに保持し、有効期間はリクエストごとに確認します。応答は `Cache-Control: no-store` です。
 
@@ -306,11 +309,20 @@ compatibility_date = "2025-12-26"
 
 [vars]
 ENVIRONMENT = "development"
+CHECKPOINT_STORE = "durable-object"
 
 [[kv_namespaces]]
 binding = "CHECKPOINT_SESSIONS"
 id = "..."
 preview_id = "..."
+
+[[durable_objects.bindings]]
+name = "CHECKPOINT_SESSION_OBJECTS"
+class_name = "CheckpointSession"
+
+[exports.CheckpointSession]
+type = "durable-object"
+storage = "sqlite"
 ```
 
 ## アーキテクチャ

@@ -3,13 +3,17 @@
  * Turnstile 検証 (export 前の attestation)・セッション開始トークン・署名済みチェックポイント
  */
 
-import { handleSignCheckpoint, handlePublicKeys, getSigningKey, type CheckpointEnv } from './checkpoint.js';
+import {
+  handleSignCheckpoint,
+  handlePublicKeys,
+  getSigningKey,
+  resolveCheckpointStore,
+  type CheckpointEnv,
+} from './checkpoint.js';
 import {
   LEGACY_TYPING_PROOF_SPEC_ID,
-  TYPING_PROOF_SPEC_V1,
   TYPING_PROOF_SPEC_V2,
   createSessionStartToken,
-  issueSessionTokenV1,
   issueSessionTokenV2,
   validateSessionStartInput,
   arrayBufferToHex,
@@ -20,7 +24,6 @@ import type {
   SessionStartServerContext,
   SessionStartSigner,
   SessionStartToken,
-  SessionTokenPayloadV1,
   SessionTokenPayloadV2,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
@@ -28,6 +31,9 @@ import { readRequestedProofSpec } from './proofSpec.js';
 import { checkSigningHealth } from './health.js';
 import { MAX_TURNSTILE_TOKEN_LENGTH, bodyErrorMessage, readJsonBodyLimited } from './body.js';
 import { handleSebProbe } from './sebProbe.js';
+
+/** Durable Object の class は、エントリの名前付き export でなければ実行環境から見えない (ADR-1416) */
+export { CheckpointSession } from './checkpointSession.js';
 
 interface Env extends CheckpointEnv {
   TURNSTILE_SECRET_KEY: string;
@@ -346,10 +352,7 @@ async function handleVerifyCaptcha(request: Request, env: Env): Promise<Response
 }
 
 /** 発行する token。応答の形 `{ success, token }` は種類によらず同じ (不変条件 10) で、種類は token の payload が名乗る */
-type IssuedSessionToken =
-  | SessionStartToken
-  | SignedEnvelopeV1<SessionTokenPayloadV1>
-  | SignedEnvelopeV1<SessionTokenPayloadV2>;
+type IssuedSessionToken = SessionStartToken | SignedEnvelopeV1<SessionTokenPayloadV2>;
 
 /**
  * 要求された仕様の token を発行する (#915)。`default` を置かない: 発行できる仕様を足して分岐を忘れると、
@@ -364,8 +367,6 @@ function issueTokenBySpec(
   switch (spec) {
     case LEGACY_TYPING_PROOF_SPEC_ID:
       return createSessionStartToken(input, serverContext, signer);
-    case TYPING_PROOF_SPEC_V1:
-      return issueSessionTokenV1(input, serverContext, signer);
     case TYPING_PROOF_SPEC_V2:
       return issueSessionTokenV2(input, serverContext, signer);
   }
@@ -507,6 +508,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       status: signing.ok ? 'ok' : 'error',
       environment: env.ENVIRONMENT,
       signing,
+      checkpointStore: resolveCheckpointStore(env),
       ...(env.DEV_WORKTREE_ID ? { worktree: env.DEV_WORKTREE_ID } : {}),
     };
     return new Response(JSON.stringify(health), {

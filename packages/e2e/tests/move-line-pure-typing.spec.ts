@@ -22,7 +22,7 @@ const MOVES = [
   { name: '2 行の選択を先頭へ', keys: ['ArrowUp', 'Shift+ArrowUp', 'Alt+ArrowUp'], order: [1, 2, 0, 3] },
 ];
 
-for (const spec of ['typing-proof@1', 'typing-proof@2'] as const) {
+for (const spec of ['legacy', 'typing-proof@2'] as const) {
   test(`${spec}: 手で打った行を Alt+↑ / Alt+↓ で動かしても Pure Typing: YES を保つ (#1310)`, async ({ page }) => {
     const editor = await ClipboardEditor.open(page, spec);
     const newline = await editor.app.monacoNewline();

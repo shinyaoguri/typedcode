@@ -16,17 +16,18 @@ import type {
   RecordedOperations,
   RootAnchorFailure,
   SebEvidence,
+  InputConditionsEvidence,
   SubmissionPairStatus,
   UntrustedEnvironmentKey,
   SpecId,
   SpecSupport,
-  TypingProofV1Detail,
+  TypingProofV2Detail,
 } from '@typedcode/shared';
 import type { SubmissionInput } from '@typedcode/verifier';
 import type { SubmissionFormat, SubmissionReading } from './services/submissionReading.js';
 
-/** 言語の切り替えの履歴の 1 件 (shared の `LanguageHistoryEntryV1`。`typing-proof@1` のチェーンから導いた値) */
-export type LanguageHistoryEntry = NonNullable<TypingProofV1Detail['languageHistory']>[number];
+/** 言語の切り替えの履歴の 1 件 (shared の `LanguageHistoryEntryV1`。`typing-proof@2` のチェーンから導いた値) */
+export type LanguageHistoryEntry = NonNullable<TypingProofV2Detail['languageHistory']>[number];
 
 // Extended proof data with content and language
 export interface ProofFile extends ExportedProof {
@@ -210,6 +211,8 @@ export interface VerificationResultData {
    * 判定 (verify-cli の `--require-seb`) は持たない。検査を実施していない proof と、整合性が通らなかった proof には付かない。
    */
   sebEvidence?: SebEvidence;
+  /** 問題パッケージの入力条件と記録の照合 (shared の `summarizeInputConditions` の値そのもの。#1324)。扱いは `sebEvidence` と同じ */
+  inputConditions?: InputConditionsEvidence;
   /**
    * 署名 cp は検査を通って時刻アンカー層が `anchored` になりうるが、新仕様の検証器の結果に post-hoc (#320) の照合
    * (`temporal`) が無いので `anchored` を名乗らせない (三層保証の temporal を `partial` で止める。verify-cli の
@@ -317,10 +320,10 @@ export interface VerifyTabState {
   /** 試験モード (ADR-0006): grader が読み込んだ問題パッケージ (.tcexam)。完全束縛検証に使う。 */
   examManifest?: ExamPackageManifest;
   /**
-   * 試験モード: grader が読み込んだ `exam-package@1` (JSON.parse した値。形は読み込み時に確かめ済みで、検証は shared の仕様の入口が行う。#941)。
+   * 試験モード: grader が読み込んだ `exam-package@2` (JSON.parse した値。形は読み込み時に確かめ済みで、検証は shared の仕様の入口が行う。#941)。
    * `examManifest` とは同時に持たない (読み込むたびに片方だけにする)。
    */
-  examPackageV1?: unknown;
+  sealedExamPackage?: unknown;
   /**
    * 授業の教材の照合の材料 (ADR-0715 / #1258): 提出物の中の proof のパス (JSON 単体には無い) と、提出物の一覧
    * (`attachments.json`)。同じ提出物の proof は同じ `attachments` の配列を持つ。フォルダは、読めていないファイルがある間は無い (#1281)
@@ -363,8 +366,8 @@ export interface WorkerRequestMessage {
   mode?: VerificationMode;
   /** 試験モード (ADR-0006): 問題パッケージ (.tcexam)。あれば exam 束縛を完全検証する。 */
   manifest?: ExamPackageManifest;
-  /** 試験モード: 問題パッケージ `exam-package@1` (JSON.parse した値。`manifest` とは同時に渡さない。#941) */
-  examPackageV1?: unknown;
+  /** 試験モード: 問題パッケージ `exam-package@2` (JSON.parse した値。`manifest` とは同時に渡さない。#941) */
+  sealedExamPackage?: unknown;
 }
 
 /** Worker メッセージ: Worker→メインスレッド */

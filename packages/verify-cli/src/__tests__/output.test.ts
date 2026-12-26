@@ -24,6 +24,7 @@ import {
   type ProcessSummary,
   type ScreenshotVerificationSummary,
   type SebEvidence,
+  type InputConditionsEvidence,
   type SebMatchCode,
   type SignedCheckpointsVerificationResult,
   type SubmissionPair,
@@ -1563,11 +1564,75 @@ describe('formatResult — the SEB section (#1053)', () => {
   });
 });
 
+describe('formatResult — input conditions (#1324)', () => {
+  type Evaluated = Extract<InputConditionsEvidence, { status: 'evaluated' }>;
+  const evidence = (
+    externalInput: Partial<Evaluated['externalInput']> = {},
+    assist: Partial<Evaluated['assist']> = {}
+  ): InputConditionsEvidence => ({
+    status: 'evaluated',
+    externalInput: { code: 'external-input-none', eventIndexes: [], unconfirmedInternalPastes: [], ...externalInput },
+    assist: { code: 'assist-not-specified', turnedOff: [], differences: [], ...assist },
+  });
+  const advisory = (inputConditions: InputConditionsEvidence): string =>
+    plain(formatResult(output({ inputConditions })));
+
+  it('is left out when the proof was not compared', () => {
+    expect(plain(formatResult(output()))).not.toMatch(/input conditions/i);
+  });
+
+  it('is marked as advisory, with no policy section, when the requirement is not set', () => {
+    const text = advisory(evidence({ code: 'external-input-recorded', eventIndexes: [4, 9] }));
+    expect(text).toContain('--- Input conditions (advisory) ---');
+    expect(text).toContain(
+      'Pasting and dropping from outside: RECORDED: not allowed, but the proof records it 2 time(s)'
+    );
+    expect(text).toContain('at event:  4, 9\n');
+    expect(text).not.toContain('--- Acceptance policy ---');
+  });
+
+  it('shows only the first places of many records', () => {
+    const eventIndexes = Array.from({ length: 12 }, (_, i) => i);
+    expect(advisory(evidence({ code: 'external-input-recorded', eventIndexes }))).toContain('8, 9 (+2 more)');
+  });
+
+  it('tells pastes whose copy is not in the proof apart from external input', () => {
+    const text = advisory(evidence({ unconfirmedInternalPastes: [7] }));
+    expect(text).toContain('NO RECORD');
+    expect(text).toContain('1 more paste(s) recorded as copied inside the editor');
+  });
+
+  it.each([
+    [evidence({ code: 'external-input-allowed' }, { code: 'assist-allowed' }), ['ALLOWED', 'ALLOWED']],
+    [evidence({ code: 'external-input-not-specified' }), ['NOT SPECIFIED', 'NOT SPECIFIED']],
+  ])('says what the exam package specifies about both', (given, states) => {
+    const text = advisory(given);
+    expect([...text.matchAll(/(?:outside|aids): (ALLOWED|NOT SPECIFIED): the exam package/g)].map((m) => m[1])).toEqual(
+      states
+    );
+  });
+
+  it('lists the requirement and says that a violation is not a finding of misconduct', () => {
+    const policy = {
+      applied: normalizeAcceptancePolicy({}),
+      evaluated: true,
+      violations: [{ code: 'assist-differs' as const, message: 'reason of the violation' }],
+      inputConditionsApplied: { requireInputConditions: true },
+    };
+    const inputConditions = evidence({}, { code: 'assist-differs', turnedOff: ['indent'] });
+    const text = plain(formatResult(output({ valid: false, policy, inputConditions })));
+    expect(text).toContain('Applied:     --require-input-conditions');
+    expect(text).toContain('--- Input conditions ---');
+    expect(text).toContain('FAIL assist-differs: reason of the violation');
+    expect(text).toContain('not by itself a finding of misconduct');
+  });
+});
+
 describe('p5.js in the human output (#1295)', () => {
   it('names the language p5.js on the Language line and in the language history', () => {
     const text = plain(
       formatResult(
-        output({ language: 'p5js', spec: 'typing-proof@1', languageHistory: [{ sequence: 1, language: 'p5js' }] })
+        output({ language: 'p5js', spec: 'typing-proof@2', languageHistory: [{ sequence: 1, language: 'p5js' }] })
       )
     );
     expect(text).toContain('Language:        p5.js\n');

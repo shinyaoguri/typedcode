@@ -1,60 +1,15 @@
 /**
- * 新仕様 `typing-proof@1` の識別子・ドメイン分離タグ・固定値 (#810 段階 A / #913、ADR-0053 §3)。
+ * 新仕様の、版によらない固定値 (#810 段階 A / #913、ADR-0053 §3)。版ごとの識別子とタグは `typingProofV2/constants.ts` にある。
  *
- * 式の正本は docs/system-spec.md §4.11。ここの値は**仕様の一部**で、変えると固定ベクタ
- * (`__tests__/fixtures/spec-vectors/typing-proof-1/`) が一致しなくなる。変えるなら新しい specVersion を割り当てる。
- *
- * 使う側: 検証器は `KIND_SPECS` に登録済み (`specs/identify.ts`、#914)。生成側は workers の発行
- * (`packages/workers/src/proofSpec.ts`、#915) と、新しいタブの既定をこの仕様にした editor
- * (`packages/editor/src/config/proofSpec.ts`、#916)。
- * legacy の発行の撤去は #938、公開 SDK の切り出しは #811。
+ * 式の正本は docs/system-spec.md §4.11・§4.12。ここの値は**仕様の一部**で、変えると `typing-proof@2` の固定ベクタが一致しなくなる。
+ * 変えるなら新しい specVersion を割り当てる。
  */
 
-/** proof の仕様識別子 */
-export const TYPING_PROOF_SPEC_V1 = 'typing-proof@1';
-/** 問題パッケージ (`.tcexam` の後継) の仕様識別子 */
-export const EXAM_PACKAGE_SPEC_V1 = 'exam-package@1';
-/** セッション開始トークンの仕様識別子 */
-export const SESSION_TOKEN_SPEC_V1 = 'session-token@1';
-/** 署名チェックポイントの仕様識別子 */
-export const SIGNED_CHECKPOINT_SPEC_V1 = 'signed-checkpoint@1';
-
-/** 各仕様の `kind` (ファイル・payload の `kind` に書く値) と `specVersion` */
+/** 各仕様の `kind` (ファイル・payload の `kind` に書く値) */
 export const TYPING_PROOF_KIND = 'typing-proof';
 export const EXAM_PACKAGE_KIND = 'exam-package';
 export const SESSION_TOKEN_KIND = 'session-token';
 export const SIGNED_CHECKPOINT_KIND = 'signed-checkpoint';
-export const SPEC_VERSION_V1 = 1;
-
-/**
- * `typing-proof@1` と組める仕様 (§4.11「組み合わせ」)。この 3 つ以外 (legacy の `.tcexam` formatVersion 1・
- * `version: 1` の token / 署名 cp を含む) とは組めない。
- */
-export const TYPING_PROOF_V1_COMPANION_SPECS = [
-  EXAM_PACKAGE_SPEC_V1,
-  SESSION_TOKEN_SPEC_V1,
-  SIGNED_CHECKPOINT_SPEC_V1,
-] as const;
-
-/**
- * ドメイン分離タグ。`H(tag, body) = SHA-256(UTF-8(C([tag, body])))` の `tag`。
- * タグが kind と版を運ぶので、別の用途・別の版の body を同じ hash に読み替えられない。
- */
-export const SPEC_V1_TAGS = {
-  root: 'typedcode:typing-proof@1:root',
-  poswSeed: 'typedcode:typing-proof@1:posw-seed',
-  event: 'typedcode:typing-proof@1:event',
-  final: 'typedcode:typing-proof@1:final',
-  checkpointLink: 'typedcode:signed-checkpoint@1:link',
-  examPackageCore: 'typedcode:exam-package@1:core',
-} as const;
-
-/**
- * `typing-proof@1` の PoSW 反復数 (seed の SHA-256 を 1 回目に数え、計 1,000 回)。ADR-0045 / #611。
- * 仕様の定数で、ファイル (`posw.iterations`・token / cp の `poswIterations`) からは読まない。
- * legacy 1.2.0 の `POSW_ITERATIONS` (10,000。`version.ts`) とは別の値。
- */
-export const POSW_ITERATIONS_V1 = 1000;
 
 /** proof の記録モード。`mode === 'exam'` ⇔ anchor が exam */
 export const PROOF_MODES_V1 = ['casual', 'class', 'assignment', 'exam'] as const;
@@ -62,8 +17,6 @@ export type ProofModeV1 = (typeof PROOF_MODES_V1)[number];
 
 /** SHA-256 の小文字 hex (fingerprintHash・各 hash・serverNonce・root の nonce) */
 export const SHA256_HEX_V1 = /^[0-9a-f]{64}$/;
-/** PoSW の nonce (16 byte の小文字 hex。legacy の PoswManager と同じ長さ) */
-export const POSW_NONCE_HEX_V1 = /^[0-9a-f]{32}$/;
 /** ECDSA-P256 の署名 (IEEE P1363 の r‖s = 64 byte の小文字 hex) */
 export const ECDSA_P256_SIGNATURE_HEX_V1 = /^[0-9a-f]{128}$/;
 /**
@@ -107,57 +60,6 @@ export const PROOF_METADATA_KEYS_V1 = [
   'bulkInsertEvents',
   'totalTypingTime',
   'averageTypingSpeed',
-] as const;
-
-/** session-token@1 の payload のキー (完全一致を要求する) */
-export const SESSION_TOKEN_PAYLOAD_KEYS_V1 = [
-  'kind',
-  'specVersion',
-  'proofSpec',
-  'sessionId',
-  'serverNonce',
-  'fingerprintHash',
-  'issuedAt',
-  'turnstileVerified',
-  'hostname',
-  'action',
-  'poswIterations',
-] as const;
-
-/** signed-checkpoint@1 の payload のキー (完全一致を要求する) */
-export const SIGNED_CHECKPOINT_PAYLOAD_KEYS_V1 = [
-  'kind',
-  'specVersion',
-  'proofSpec',
-  'sessionId',
-  'tabId',
-  'checkpointIndex',
-  'eventIndex',
-  'initialEventChainHash',
-  'chainHash',
-  'contentHash',
-  'previousSignedCheckpointHash',
-  'totalEventsSincePrevious',
-  'poswIterations',
-  'clientTimestamp',
-  'serverTimestamp',
-  'firstSeenAt',
-] as const;
-
-/** exam-package@1 の署名 core のキー (完全一致を要求する。legacy の core から formatVersion を除き kind / specVersion を足した) */
-export const EXAM_PACKAGE_CORE_KEYS_V1 = [
-  'kind',
-  'specVersion',
-  'examId',
-  'problemId',
-  'variant',
-  'kdf',
-  'cipher',
-  'releaseTime',
-  'deadline',
-  'allowed',
-  'keyId',
-  'algorithm',
 ] as const;
 
 /** 署名方式 (token・署名 cp・問題パッケージで共通。ファイルが方式を選ぶことはない) */

@@ -588,7 +588,7 @@ describe('SessionStorageService', () => {
       const opened = await seedGap();
       service = opened.service;
 
-      await service.preserveTruncatedEvents(original, 3);
+      await service.preserveTruncatedEvents(original, 3, 'sequence-gap');
 
       const [preserved] = await service.getUnprovenContents('tab-1');
       expect([preserved?.reason, preserved?.truncatedEvents?.map((e) => e.sequence)]).toEqual(['sequence-gap', [4, 5]]);
@@ -598,7 +598,7 @@ describe('SessionStorageService', () => {
       const opened = await seedGap();
       service = opened.service;
 
-      await service.preserveTruncatedEvents(original, 3);
+      await service.preserveTruncatedEvents(original, 3, 'sequence-gap');
 
       expect((await service.getEvents('tab-1')).map((e) => e.sequence)).toEqual([0, 1, 2]);
     });
@@ -606,7 +606,7 @@ describe('SessionStorageService', () => {
     it('lets the truncated record continue past the old sequences without a chain conflict', async () => {
       const opened = await seedGap();
       service = opened.service;
-      await service.preserveTruncatedEvents(original, 3);
+      await service.preserveTruncatedEvents(original, 3, 'sequence-gap');
 
       // 切り詰めた記録の続き: 3 から先は古い行と別の hash
       for (const seq of [3, 4, 5, 6]) await service.appendEvent('tab-1', makeEvent(seq, { hash: `new-${seq}` }));
@@ -626,7 +626,7 @@ describe('SessionStorageService', () => {
       const opened = await seedGap();
       service = opened.service;
 
-      await service.preserveTruncatedEvents(original, 3);
+      await service.preserveTruncatedEvents(original, 3, 'sequence-gap');
 
       // 位置は tabs 行 (saveTab で書いた -1) だけになる。tabProgress を残すと古い末尾 (5) が採られる
       expect((await service.getTab('tab-1'))?.lastWrittenEventIndex).toBe(-1);
@@ -636,7 +636,7 @@ describe('SessionStorageService', () => {
       const opened = await seedGap();
       service = opened.service;
 
-      await service.preserveTruncatedEvents(original, 0);
+      await service.preserveTruncatedEvents(original, 0, 'sequence-gap');
 
       expect((await service.getEvents('tab-2')).map((e) => e.sequence)).toEqual([0, 1]);
     });
@@ -646,7 +646,7 @@ describe('SessionStorageService', () => {
       service = opened.service;
       const injected = abortTransactionsAfterWriteSuccess(['delete']);
       try {
-        await expect(settleWithin(service.preserveTruncatedEvents(original, 3))).rejects.toThrow();
+        await expect(settleWithin(service.preserveTruncatedEvents(original, 3, 'sequence-gap'))).rejects.toThrow();
       } finally {
         injected.restore();
       }
@@ -665,7 +665,9 @@ describe('SessionStorageService', () => {
       await other.resumeSession(opened.sessionId);
       await service.verifyOwnership();
 
-      await expect(service.preserveTruncatedEvents(original, 3)).rejects.toBeInstanceOf(SessionOwnershipError);
+      await expect(service.preserveTruncatedEvents(original, 3, 'sequence-gap')).rejects.toBeInstanceOf(
+        SessionOwnershipError
+      );
       expect((await service.getEvents('tab-1')).map((e) => e.sequence)).toEqual([0, 1, 2, 4, 5]);
       other.close();
     });

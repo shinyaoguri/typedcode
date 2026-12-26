@@ -35,6 +35,9 @@ ENVIRONMENT = "staging"
 # サブドメイン wildcard で自プロジェクト配下の pages.dev を許可する
 # (*.pages.dev のように広げないこと: 自プロジェクトの branch alias に限定される)。
 ALLOWED_ORIGINS = "https://*.typedcode.pages.dev"
+# 署名の記録の保存先 ("kv" / "durable-object"。ADR-1416)。"kv" に戻しても、切り替え後に始めたタブの署名は続く
+# (docs/operations.md「Durable Object と記録の保存先」)。
+CHECKPOINT_STORE = "durable-object"
 
 # 必須シークレット宣言 (wrangler secret put で投入)。未設定だと deploy 時にエラー。
 [secrets]
@@ -54,3 +57,13 @@ id = "712009e2e71949ebb7cc24ed77dfa5d1"
 name = "CHECKPOINT_SIGN_RATE_LIMITER"
 namespace_id = "1328001"
 simple = { limit = 600, period = 60 }
+
+# sessionId ごとの Durable Object (ADR-1416)。**この宣言を配信した後は、それより前の版へ `wrangler rollback` できない**
+# (docs/operations.md「Durable Object と記録の保存先」)。class の名前は src/index.ts の export と一致させる。
+[[durable_objects.bindings]]
+name = "CHECKPOINT_SESSION_OBJECTS"
+class_name = "CheckpointSession"
+
+[exports.CheckpointSession]
+type = "durable-object"
+storage = "sqlite"

@@ -65,7 +65,7 @@ vi.mock('../../../services/TurnstileService.js', () => ({
 const ui = vi.hoisted(() => ({ performVerificationWithUI: vi.fn() }));
 vi.mock('../TabVerificationUI.js', () => ui);
 
-const spec = vi.hoisted(() => ({ next: 'typing-proof@2' as 'typing-proof@1' | 'typing-proof@2' }));
+const spec = vi.hoisted(() => ({ next: 'typing-proof@2' as 'legacy' | 'typing-proof@2' }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
   resolveNewTabProofSpec: () => spec.next,

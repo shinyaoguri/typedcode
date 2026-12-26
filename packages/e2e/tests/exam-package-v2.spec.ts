@@ -58,6 +58,7 @@ test('既定の作問画面が書き出した exam-package@2 を既定の editor
 
   const app = new EditorApp(page);
   await app.openExam(exported.path);
+  await app.waitExamAttestation();
   await app.unlockExam(exported.code);
   const tabs = async () => (await app.snapshot()).tabs.map((t) => [t.filename, t.proofSpec]);
   expect(keys.wasTrusted(), 'the gate loaded the authority keys through the route').toBe(true);

@@ -1,7 +1,8 @@
-import { CLASS_POLICY_PRESETS, type ClassPolicy } from '@typedcode/shared';
+import { CLASS_POLICY_PRESETS, type AnyClassPackage, type ClassPolicy } from '@typedcode/shared';
 import { describe, expect, it } from 'vitest';
 import { ALL_EDITOR_MODES, modeNamespace, resolveEditorLocation } from '../mode.js';
 import {
+  assistOfPackage,
   classPolicyFromName,
   classPolicyName,
   classWorkspaceFor,
@@ -104,6 +105,55 @@ describe('class workspace URL', () => {
 
   it('refuses a classId that cannot survive a URL, instead of opening the workspace of another id', () => {
     for (const id of ['', '.', '..', '\ud800']) expect(classWorkspaceFor(id, classroom)).toBeNull();
+  });
+});
+
+describe('typing aids of a class workspace (#1315)', () => {
+  const assists = [0, 1, 2, 3, 4, 5, 6].map((n) => ({
+    completion: (n & 4) !== 0,
+    brackets: (n & 2) !== 0,
+    indent: (n & 1) !== 0,
+  }));
+
+  it('returns to the same policy and typing aids from the URL, for every combination', () => {
+    for (const policy of ALL_POLICIES) {
+      for (const assist of assists) {
+        const workspace = classWorkspaceFor('week-1', policy, assist)!;
+        expect(classWorkspaceFromPath(classWorkspacePath(workspace, ''))).toEqual(workspace);
+        expect([workspace.policy, workspace.assist]).toEqual([policy, assist]);
+      }
+    }
+  });
+
+  it('names what is turned off after the policy', () => {
+    const workspace = classWorkspaceFor('week-1', takeHome, { completion: false, brackets: true, indent: true })!;
+    expect(classWorkspacePath(workspace, '')).toBe('/w/class/week-1/take-home-assist-011');
+    expect(workspace.namespace).toBe('-w:class:week-1:take-home-assist-011');
+  });
+
+  it('keeps the URL and the storage of a package that turns nothing off', () => {
+    const before = classWorkspaceFor('week-1', takeHome);
+    expect(before).toMatchObject({ settingsName: 'take-home', assist: null });
+    expect(classWorkspaceFor('week-1', takeHome, { completion: true, brackets: true, indent: true })).toEqual(before);
+  });
+
+  it.each([
+    'take-home-assist-111',
+    'take-home-assist-01',
+    'take-home-assist-012',
+    'assist-011',
+    'custom-000-assist-011',
+  ])('refuses the settings %s, which no package leads to', (name) => {
+    expect(classWorkspaceFromPath(`/w/class/week-1/${name}`)).toBeNull();
+  });
+
+  it('takes the typing aids only from the package, not from the open workspace', () => {
+    const pkg = { classId: 'week-1', allowed: { languages: ['c'] }, bundle: { schema: 'tcexam-exam/1', problems: [] } };
+    const assist = { completion: true, brackets: false, indent: true };
+    expect([
+      assistOfPackage({ ...pkg, schema: 'tcclass/3', assist } as AnyClassPackage),
+      assistOfPackage({ ...pkg, schema: 'tcclass/1' } as AnyClassPackage),
+    ]).toEqual([assist, null]);
   });
 });
 

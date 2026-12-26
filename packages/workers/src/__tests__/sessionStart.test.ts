@@ -9,12 +9,7 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
-import {
-  importVerifyKeyV1,
-  verifySessionTokenV1,
-  verifySessionTokenV2,
-  verifySignedCheckpointV2,
-} from '@typedcode/shared/checkpoint';
+import { importVerifyKeyV1, verifySessionTokenV2, verifySignedCheckpointV2 } from '@typedcode/shared/checkpoint';
 import type { CheckpointPublicKey } from '@typedcode/shared/checkpoint';
 
 const hoisted = vi.hoisted(() => ({ registry: [] as unknown[] }));
@@ -283,22 +278,6 @@ describe('handleSessionStart with a requested proofSpec (#915)', () => {
     return ((await res.json()) as { token: Record<string, unknown> & { payload: Record<string, unknown> } }).token;
   }
 
-  it('issues a session-token@1 with 1,000 PoSW iterations when proofSpec is typing-proof@1', async () => {
-    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@1' });
-
-    expect({ kind: token.payload.kind, poswIterations: token.payload.poswIterations }).toEqual({
-      kind: 'session-token',
-      poswIterations: 1000,
-    });
-  });
-
-  it('issues a session-token@1 that the shared session-token@1 verifier accepts', async () => {
-    const token = await issuedToken({ ...validBody, proofSpec: 'typing-proof@1' });
-    const publicKey = await importVerifyKeyV1(registryEntry.publicKeyJwk);
-
-    expect(await verifySessionTokenV1(token, publicKey)).toMatchObject({ valid: true });
-  });
-
   it('issues a session-token@2 without poswIterations when proofSpec is typing-proof@2 (#1142)', async () => {
     const { payload } = await issuedToken({ ...validBody, proofSpec: 'typing-proof@2' });
 
@@ -359,7 +338,7 @@ describe('handleSessionStart with a requested proofSpec (#915)', () => {
     expect({ version: token.payload.version, kind: token.payload.kind }).toEqual({ version: 1, kind: undefined });
   });
 
-  it.each([['typing-proof@3'], [null], [1], [['typing-proof@1']]])(
+  it.each([['typing-proof@1'], ['typing-proof@3'], [null], [1], [['typing-proof@2']]])(
     'returns 400 for proofSpec %j without calling Turnstile',
     async (proofSpec) => {
       let turnstileCalls = 0;

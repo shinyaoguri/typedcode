@@ -8,12 +8,12 @@
  * 文言は「末尾 N 文字」ではなく「元 X 文字 → 証明 Y 文字」: 処理待ちが途中の編集や削除だと、差分は
  * 末尾に限らず、元のほうが短いこともある。
  *
- * 保存済みのイベント列に飛びがあって記録を切り詰めたタブ (#878) も同じ通知・同じ操作で知らせる。理由ごとに
+ * 保存済みのイベント列に飛びがあって記録を切り詰めたタブ (#878) と、読むのをやめた仕様のタブ (#1403) も同じ通知・同じ操作で知らせる。理由ごとに
  * 説明の段落を分け (`.unproven-message[data-reason]`。今回の行にある理由だけを出す)、行にも理由を出す。
  *
  * 状態契約 (packages/editor/docs/state-contract.md): overlay に `data-dialog="unproven-content"`。タブごとの行
  * (`.unproven-item`) に `data-tab-id` / `data-original-length` / `data-chain-length` /
- * `data-reason` (`pending-events` | `sequence-gap`)、ボタンに
+ * `data-reason` (`pending-events` | `sequence-gap` | `retired-spec`)、ボタンに
  * `data-action="show-diff" | "download"`。差分の置き場 (`.unproven-diff`) の `data-diff-tab-id` は
  * 表示中の差分のタブ id (表示していなければ空文字)。
  */
@@ -27,6 +27,7 @@ import type { RestoreDivergence } from '../tabs/TabManager.js';
 const REASON_MESSAGES: readonly { reason: UnprovenContentReason; key: string }[] = [
   { reason: 'pending-events', key: 'unprovenContent.message' },
   { reason: 'sequence-gap', key: 'unprovenContent.messageSequenceGap' },
+  { reason: 'retired-spec', key: 'unprovenContent.messageRetiredSpec' },
 ];
 
 /** 差分の表示 (Monaco の diff editor。テストでは差し替える) */

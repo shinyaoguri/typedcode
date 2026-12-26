@@ -9,12 +9,7 @@
  * 教材の中身も対応も、ハッシュチェーンには記録しない (ADR-0715 の「証明が保証すること・しないこと」)。
  */
 
-import {
-  checkClassMaterials,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
-  CLASS_PACKAGE_SCHEMA,
-} from '@typedcode/shared';
+import { checkClassMaterials, type ClassPackage, type AnyClassPackage, CLASS_PACKAGE_SCHEMA } from '@typedcode/shared';
 
 /** 教材 1 件の、中身を除いた対応。`sha256` は中身の SHA-256 (小文字の hex 64 桁) */
 export interface ClassMaterialRef {
@@ -42,20 +37,21 @@ export interface ClassProblems {
 }
 
 /**
- * 読み込んだ配布物を、開く問題 (対応だけ) と、IndexedDB へ書く中身に分ける。`tcclass/1` は教材なし。
+ * 読み込んだ配布物を、開く問題 (対応だけ) と、IndexedDB へ書く中身に分ける。教材の無い配布物では中身は空。
  * 中身は SHA-256 ごとに 1 つだけ返す (2 つの問題で同じファイルを配っても 1 回だけ書く)
  */
-export function splitClassPackage(pkg: ClassPackage | ClassPackageWithMaterials): {
+export function splitClassPackage(pkg: AnyClassPackage): {
   problems: ClassProblems;
   contents: ClassMaterialContent[];
 } {
   if (pkg.schema === CLASS_PACKAGE_SCHEMA) return { problems: { package: pkg, materials: [] }, contents: [] };
-  const { materials, schema: _schema, ...rest } = pkg;
+  // 補助の指定は、作業スペースの URL が持つ (`core/workspace.ts`)
+  const { classId, allowed, policy, bundle, materials = [] } = pkg;
   const contents = new Map<string, Uint8Array>();
   for (const { sha256, bytes } of materials) contents.set(sha256, bytes);
   return {
     problems: {
-      package: { ...rest, schema: CLASS_PACKAGE_SCHEMA },
+      package: { schema: CLASS_PACKAGE_SCHEMA, classId, allowed, ...(policy ? { policy } : {}), bundle },
       materials: materials.map(({ problemId, path, bytes, sha256 }) => ({
         problemId,
         path,

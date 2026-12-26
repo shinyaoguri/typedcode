@@ -15,12 +15,10 @@ import { formatMultiSummary, printError, printUsage } from './output.js';
 import { createInputRecords, verifyInput } from './verifyInput.js';
 import {
   parseExamPackageManifestResult,
-  parseExamPackageV1,
   parseExamPackageV2,
   defaultAnalyzers,
   readClassPackage,
-  type ClassPackage,
-  type ClassPackageWithMaterials,
+  type AnyClassPackage,
   type VerificationMode,
   type Analyzer,
 } from '@typedcode/shared';
@@ -32,6 +30,13 @@ function parseModeFlag(args: string[]): VerificationMode {
   if (value === undefined) return 'full';
   if (value === 'fast' || value === 'audit' || value === 'full') return value;
   throw new Error(`Invalid --mode value: ${value}. Use fast | audit | full.`);
+}
+
+/** 問題パッケージの版が読める版と違うときの案内 (`newer` = この verifier より新しい形式) */
+function formatVersionHint(newer: boolean | undefined): string {
+  return newer
+    ? 'Use an up-to-date verify-cli.'
+    : 'This package predates the supported format; ask the exam administrator for a new one.';
 }
 
 async function main(): Promise<void> {
@@ -82,6 +87,8 @@ async function main(): Promise<void> {
   const requireScreenShare = args.includes('--require-screen-share');
   // SEB の要件 (#1053 / ADR-0064): SEB の記録が、--exam-package の Config Key にすべて合うこと。形は監視証拠の要件と同じ。
   const requireSeb = args.includes('--require-seb');
+  // 入力条件の要件 (#1324 / ADR-1017): 記録が、--exam-package の指定した貼り付けと入力の補助の条件に合うこと。
+  const requireInputConditions = args.includes('--require-input-conditions');
 
   // staging の鍵 (#321): 既定では staging の Worker が署名した token / 署名 cp を時刻証拠に数えない。
   // staging で作った proof を staging の鍵込みで確かめるとき (staging の E2E など) だけ明示する。
@@ -156,10 +163,10 @@ async function main(): Promise<void> {
     }
   }
 
-  // 問題パッケージ (.tcexam / exam-package@1 / exam-package@2) の読込・パース (任意)。全入力に共通で適用するので一度だけ読む。
+  // 問題パッケージ (.tcexam / exam-package@2) の読込・パース (任意)。全入力に共通で適用するので一度だけ読む。
   // 読めない・不正なら、どの入力も検証できないので全体を失敗にする。
-  // 形式は中身で分ける (#933): `kind` / `specVersion` を持てば新形式 (exam-package@1 か @2)、無ければ
-  // legacy の `.tcexam`。
+  // 形式は中身で分ける (#933): `kind` / `specVersion` を持てば新形式 (exam-package@2)、無ければ
+  // legacy の `.tcexam`。新形式の違う版は、壊れたファイルではなく「対応していない版」と言う (#1403)。
   // ここでは形だけを確かめ、束縛の検証は proof ごとに shared の `verifyProofBySpec` が行う (#995)。
   let examPackage: unknown;
   if (examPackagePath !== undefined) {
@@ -167,13 +174,14 @@ async function main(): Promise<void> {
       const raw = await readFile(resolve(examPackagePath), 'utf-8');
       const json: unknown = JSON.parse(raw);
       if (declaresNewFormat(json)) {
-        // 読み手は名乗った版との完全一致で選ぶ (ADR-0053)。知らない版は @1 の読み手が「対応していない版」と言う
-        const declaresV2 = (json as { specVersion?: unknown }).specVersion === 2;
-        const parsed = declaresV2 ? parseExamPackageV2(json) : parseExamPackageV1(json);
+        const parsed = parseExamPackageV2(json);
         if (!parsed.ok) {
-          // code と path は shared の固定の語彙 (パッケージ由来の値を含まない)
+          const { code, path, unsupportedVersion } = parsed;
+          // code・path は shared の固定の語彙、版は検査済みの整数 (パッケージ由来の文字列を含まない)
           printError(
-            `Invalid exam package (exam-package@${declaresV2 ? 2 : 1}): ${parsed.code}${'path' in parsed && parsed.path ? ` at ${parsed.path}` : ''}. (${examPackagePath})`
+            unsupportedVersion === undefined
+              ? `Invalid exam package (exam-package@2): ${code}${path ? ` at ${path}` : ''}. (${examPackagePath})`
+              : `Unsupported exam package (exam-package@${unsupportedVersion}): ${formatVersionHint(unsupportedVersion > 2)} (${examPackagePath})`
           );
           process.exitCode = 1;
           return;
@@ -182,12 +190,7 @@ async function main(): Promise<void> {
         const parsed = parseExamPackageManifestResult(json);
         if (!parsed.ok) {
           // #223: 「壊れている」と「この verifier より新しい形式」を出し分ける (reason は shared の固定文言)。
-          const hint =
-            parsed.code === 'unsupportedFormatVersion'
-              ? parsed.newer
-                ? ' Use an up-to-date verify-cli.'
-                : ' This package predates the supported format; ask the exam administrator for a new one.'
-              : '';
+          const hint = parsed.code === 'unsupportedFormatVersion' ? ` ${formatVersionHint(parsed.newer)}` : '';
           // printError は 200 字で切り詰めるので、理由と案内を先に、(長くなりうる) パスを最後に置く。
           printError(`Invalid exam package (.tcexam): ${parsed.reason}.${hint} (${examPackagePath})`);
           process.exitCode = 1;
@@ -206,7 +209,7 @@ async function main(): Promise<void> {
   // 照合は参考の表示で、valid も exit code も変えない。読めない・不正なら、渡した照合ができないので全体を失敗にする
   // (--exam-package と同じ)。
   const classPackagePath = flagValue(args, '--class-package');
-  let classPackage: ClassPackage | ClassPackageWithMaterials | undefined;
+  let classPackage: AnyClassPackage | undefined;
   if (classPackagePath !== undefined) {
     try {
       const read = readClassPackage(JSON.parse(await readFile(resolve(classPackagePath), 'utf-8')));
@@ -242,6 +245,7 @@ async function main(): Promise<void> {
       requireScreenshots,
       requireScreenShare,
       requireSeb,
+      requireInputConditions,
       allowStagingKeys,
       allowBetaKeys,
       analyzers,

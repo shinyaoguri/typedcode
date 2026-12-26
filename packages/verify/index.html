@@ -439,7 +439,7 @@
                     </div>
                   </div>
 
-                  <!-- Spec Card (typing-proof@1 のときだけ表示。仕様の識別子と言語の切り替えの履歴。#934) -->
+                  <!-- Spec Card (新仕様の proof のときだけ表示。仕様の識別子と言語の切り替えの履歴。#934) -->
                   <div class="result-card" id="card-spec" style="display: none;">
                     <div class="result-card-header">
                       <div class="result-card-header-left">
@@ -666,6 +666,8 @@
                         <span class="result-row-label" data-i18n="result.examSeb">SEB の記録 (Config Key との照合)</span>
                         <span class="result-row-value" id="exam-seb">-</span>
                       </div>
+                      <!-- 入力条件の照合 (#1324。中身は inputConditionsRows.ts) -->
+                      <div id="exam-input-conditions" style="display: none;"></div>
                       <div class="result-row" id="exam-timebox-row" style="display: none;">
                         <span class="result-row-label" data-i18n="result.examTimeBox">提出期間</span>
                         <span class="result-row-value" id="exam-timebox">-</span>
@@ -689,7 +691,7 @@
                         <div class="result-card-icon pending" id="class-materials-icon">
                           <i class="fas fa-paperclip"></i>
                         </div>
-                        <span class="result-card-title" data-i18n="classMaterials.title">授業の教材の照合 (参考)</span>
+                        <span class="result-card-title" data-i18n="classMaterials.title">授業の配布物との照合 (参考)</span>
                       </div>
                       <span class="result-card-badge pending" id="class-materials-badge">-</span>
                     </div>

@@ -133,7 +133,7 @@ describe('the SDK, verify-cli and the verify web app on the same submission', ()
     TIMEOUT
   );
 
-  it.each(['casual-anchored', 'typing-proof-1/session', 'typing-proof-2/session'] as const)(
+  it.each(['casual-anchored', 'typing-proof-2/session'] as const)(
     'agree on the JSON of the frozen %s proof alone, without claiming that sources and images were checked',
     async (name) => {
       const bytes = new TextEncoder().encode(frozenProof(name));
@@ -148,9 +148,9 @@ describe('the SDK, verify-cli and the verify web app on the same submission', ()
 
   it.each([
     ['the package of the exam', 'exam-v2', 'exam-v2', 'pass'],
-    ['the package of the exam', 'typing-proof-1/exam', 'typing-proof-1/exam', 'pass'],
-    ['the package of another exam', 'exam-v2', 'typing-proof-1/exam', 'fail'],
-    ['the package of another exam', 'typing-proof-1/exam', 'exam-v2', 'fail'],
+    ['the package of the exam', 'exam-package-2/exam', 'exam-package-2/exam', 'pass'],
+    ['the package of another exam', 'exam-v2', 'exam-package-2/exam', 'fail'],
+    ['the package of another exam', 'exam-package-2/exam', 'exam-v2', 'fail'],
   ] as const)(
     'agree on the binding to %s for the frozen %s proof (package: %s)',
     async (_label, proof, examPackage, binding) => {
@@ -169,7 +169,7 @@ describe('the SDK, verify-cli and the verify web app on the same submission', ()
   it(
     'agree that signatures by keys outside the official registry are not proven',
     async () => {
-      const submission = await zipSubmission({ 'session_proof.json': frozenProof('typing-proof-1/session') });
+      const submission = await zipSubmission({ 'session_proof.json': frozenProof('typing-proof-2/session') });
 
       const view = expectSameView(await run(submission, { ...CONDITIONS, keys: undefined }));
 

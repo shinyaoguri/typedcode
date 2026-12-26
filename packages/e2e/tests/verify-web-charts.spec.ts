@@ -75,27 +75,27 @@ test('#1077: タイムラインを選んだまま答案を切り替えると、�
   const errors = collectPageErrors(page);
   const outDir = test.info().outputPath('frozen');
   const casual = writeFrozenProof('casual', outDir, 'casual_proof.json');
-  const session = writeFrozenProof('session', outDir, 'session_proof.json');
-  const sessionEvents = eventCountOf(session);
-  expect(sessionEvents, '2 つの答案はイベント数で見分けられる').not.toBe(eventCountOf(casual));
+  const exam = writeFrozenProof('exam', outDir, 'exam_proof.json');
+  const examEvents = eventCountOf(exam);
+  expect(examEvents, '2 つの答案はイベント数で見分けられる').not.toBe(eventCountOf(casual));
 
   const web = new VerifyWebApp(page);
   await web.open('fast');
-  await web.load([casual, session]);
+  await web.load([casual, exam]);
   await web.readVerdict('casual_proof.json');
   await web.clickChartTab('timeline');
   await expect.poll(() => web.chartDrawnEvents('timeline')).toBe(eventCountOf(casual));
 
-  await web.readVerdict('session_proof.json');
+  await web.readVerdict('exam_proof.json');
 
   expect(await web.activeChartTab(), '答案を切り替えてもチャートタブの選択は残る').toBe('timeline');
-  expect(await web.chartDrawnEvents('timeline'), '表示中のパネルは新しい答案で描く').toBe(sessionEvents);
+  expect(await web.chartDrawnEvents('timeline'), '表示中のパネルは新しい答案で描く').toBe(examEvents);
   expectBufferMatchesCss(await web.chartCanvasSize('timeline'), 'timeline');
   expect(await web.chartDrawnEvents('integrated'), '非表示の統合グラフは表示するまで描かない').toBeNull();
   expect(await web.chartDrawnEvents('mouse'), '非表示のマウス軌跡は表示するまで描かない').toBeNull();
   expect(await web.seekbarRange(), 'シークバーは新しい答案の末尾にある').toEqual({
-    max: sessionEvents,
-    value: sessionEvents,
+    max: examEvents,
+    value: examEvents,
   });
   expect(await web.chartStats(), '共通統計はすぐ出る').toEqual({ keydown: 0, mouse: 0 });
 
@@ -105,13 +105,13 @@ test('#1077: タイムラインを選んだまま答案を切り替えると、�
   await page.locator('#chart-event-selector-btn').click();
 
   await web.clickChartTab('integrated');
-  await expect.poll(() => web.chartDrawnEvents('integrated')).toBe(sessionEvents);
+  await expect.poll(() => web.chartDrawnEvents('integrated')).toBe(examEvents);
   expectBufferMatchesCss(await web.chartCanvasSize('integrated'), 'integrated');
 
   // シーク (先頭へ) は描き直した統合グラフと並んで動く。
   await page.locator('#seekbar-start').click();
-  expect(await web.seekbarRange()).toEqual({ max: sessionEvents, value: 0 });
-  expect(await web.chartDrawnEvents('timeline'), '描いたパネルは同じ答案の間は描いたまま').toBe(sessionEvents);
+  expect(await web.seekbarRange()).toEqual({ max: examEvents, value: 0 });
+  expect(await web.chartDrawnEvents('timeline'), '描いたパネルは同じ答案の間は描いたまま').toBe(examEvents);
   expect(errors).toEqual([]);
 });
 
@@ -164,7 +164,7 @@ test('#1077: 監視中のフォルダで表示中の proof を上書きすると
   const outDir = test.info().outputPath('frozen');
   const name = 'submission_proof.json';
   const before = writeFrozenProof('casual', `${outDir}/before`, name);
-  const after = writeFrozenProof('session', `${outDir}/after`, name);
+  const after = writeFrozenProof('exam', `${outDir}/after`, name);
   const folder = 'watched-charts';
 
   const web = new VerifyWebApp(page);

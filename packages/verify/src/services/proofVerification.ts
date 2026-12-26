@@ -21,6 +21,7 @@ import {
   summarizeCoverageIntervals,
   summarizePoswCheck,
   summarizeRecordedOperations,
+  summarizeInputConditions,
   summarizeSebEvidence,
 } from '@typedcode/shared';
 import type {
@@ -57,9 +58,9 @@ export interface RunProofVerificationOptions {
   manifest?: ExamPackageManifest;
   /**
    * 試験モード: 問題パッケージ `exam-package@N` (JSON.parse した値。形は読み込み側が確かめ済み。#941)。`manifest` とは同時に渡さない。
-   * proof の仕様に合わない形式 (legacy の proof に `exam-package@1`、typing-proof@2 の proof に `exam-package@1` など) は束縛の失敗になる。
+   * proof の仕様に合わない形式 (legacy の proof に `exam-package@2`、typing-proof@2 の proof に従来の `.tcexam` など) は束縛の失敗になる。
    */
-  examPackageV1?: unknown;
+  sealedExamPackage?: unknown;
   /** チェーン検証の進捗 (current, total)。shared の `VerificationProgressCallback` と同形。 */
   onChainProgress?: (current: number, total: number) => void;
   /** 公開鍵レジストリ (テストから注入)。未指定なら shared の既定 registry。 */
@@ -180,7 +181,7 @@ export function verifierOptions(options: RunProofVerificationOptions): VerifyOpt
     evaluationTime: options.evaluationTime ?? new Date().toISOString(),
     // #218: package が渡されたら**必ず**束縛の結果を出す。exam ブロックの無い proof に渡したときも黙って無視しない
     // (`projectSpecResult` が失敗にする)。
-    examPackage: options.examPackageV1 ?? options.manifest,
+    examPackage: options.sealedExamPackage ?? options.manifest,
     onProgress: options.onChainProgress,
   };
 }
@@ -196,7 +197,7 @@ export async function resultDataOf(
 ): Promise<VerificationResultData> {
   const mode: VerificationMode = options.mode ?? 'full';
   const sharedProof = proof as unknown as SharedProofFile;
-  const examPackage: unknown = options.examPackageV1 ?? options.manifest;
+  const examPackage: unknown = options.sealedExamPackage ?? options.manifest;
   const { spec: specResult, events } = detail;
   // events は verifier が選ぶ (`readableEvents`)。仕様の検証器に渡せた入力は、入口が events の構造を確かめている
   const evaluated = specResult.support.status === 'supported';
@@ -226,6 +227,13 @@ export async function resultDataOf(
   });
   // SEB の記録と問題パッケージの Config Key の照合 (#1053)。verify-cli の `--require-seb` と同じ関数。Web は表示だけで、合否に入れない
   const sebEvidence = summarizeSebEvidence({
+    verification: specResult,
+    integrityValid: result.integrityValid,
+    examPackageProvided: examPackage !== undefined,
+    events,
+  });
+  // 問題パッケージの入力条件と記録の照合 (#1324)。verify-cli の `--require-input-conditions` と同じ関数。上と同じく表示だけ
+  const inputConditions = summarizeInputConditions({
     verification: specResult,
     integrityValid: result.integrityValid,
     examPackageProvided: examPackage !== undefined,
@@ -306,6 +314,7 @@ export async function resultDataOf(
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
     ...(coverageIntervals ? { coverageIntervals } : {}),
     ...(sebEvidence ? { sebEvidence } : {}),
+    ...(inputConditions ? { inputConditions } : {}),
     ...(poswCheck ? { poswCheck } : {}),
   };
 }

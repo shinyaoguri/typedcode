@@ -2,7 +2,7 @@
  * README Template (English)
  * Template for the README.md file included in exported ZIP archives
  *
- * proof の仕様 (typing-proof@2 / typing-proof@1 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
+ * proof の仕様 (typing-proof@2 / legacy 1.2.0) ごとに書き分ける (#937 / #1175)。値の材料は `readmeProofSpec.ts`
  */
 
 import { README_MANIFEST_EXAMPLE } from './readmeManifestExample.js';
@@ -26,7 +26,7 @@ export interface ReadmeTemplateParams {
   problemFiles?: string[];
   /** 同梱した教材の一覧と生成物 (#1258。授業・課題で教材のある問題のタブがあるときだけ)。空・省略なら節を出さない */
   attachmentFiles?: string[];
-  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら typing-proof@1 と legacy を説明する */
+  /** 各 proof の仕様 (#937。`proofFiles` と同じ順)。省略なら legacy を説明する */
   proofSpecs?: ReadmeProofSpec[];
 }
 
@@ -143,11 +143,6 @@ The following events are recorded in the hash chain:
 | \`humanAttestation\` | Cloudflare Turnstile verification |
 | \`preExportAttestation\` | Pre-export verification |
 | \`termsAccepted\` | Terms of service agreement |
-
-### Language Events
-| Event Type | Description |
-|------------|-------------|
-| \`languageSet\` | Language chosen or changed (${specs.includes('typing-proof@2') ? 'typing-proof@1 and typing-proof@2' : 'typing-proof@1'} proofs only; the verifier derives the language history from these) |
 
 ${specs.includes('typing-proof@2') ? typingProofV2EventsBlock() : ''}---
 
@@ -299,7 +294,7 @@ function formatPoswDependency(specs: readonly ReadmeProofSpec[]): string {
 
 /**
  * The proof file structure section (#937). One example per proof format in the archive. The format is decided per
- * proof and identified by `kind` and `specVersion` (typing-proof@1 / @2) or `version` (legacy 1.2.0).
+ * proof and identified by `kind` and `specVersion` (typing-proof@2) or `version` (legacy 1.2.0).
  */
 function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string {
   return [formatProofStructureIntro(specs), ...specs.map(proofStructureBlock)].join('\n');
@@ -307,18 +302,13 @@ function formatProofStructureSection(specs: readonly ReadmeProofSpec[]): string 
 
 function formatProofStructureIntro(specs: readonly ReadmeProofSpec[]): string {
   if (specs.length === 1) return 'Each `*_proof.json` file contains:\n';
-  if (specs.includes('typing-proof@2')) {
-    return 'The format of each `*_proof.json` is decided per proof and is one of the following. typing-proof@1 and typing-proof@2 proofs have `kind: "typing-proof"` and a `specVersion`; a legacy 1.2.0 proof has `version: "1.2.0"`. The verifier tells them apart per proof.\n';
-  }
-  return 'The format of each `*_proof.json` is decided per proof and is one of the following. A typing-proof@1 proof has `kind: "typing-proof"`; a legacy 1.2.0 proof has `version: "1.2.0"`. The verifier tells them apart per proof.\n';
+  return 'The format of each `*_proof.json` is decided per proof and is one of the following. A typing-proof@2 proof has `kind: "typing-proof"` and a `specVersion`; a legacy 1.2.0 proof has `version: "1.2.0"`. The verifier tells them apart per proof.\n';
 }
 
 function proofStructureBlock(spec: ReadmeProofSpec): string {
   switch (spec) {
     case 'typing-proof@2':
       return typingProofV2Block();
-    case 'typing-proof@1':
-      return typingProofV1Block();
     case 'legacy':
       return legacyBlock();
   }
@@ -329,6 +319,7 @@ function typingProofV2EventsBlock(): string {
   return `### Events of typing-proof@2 proofs only
 | Event Type | Description |
 |------------|-------------|
+| \`languageSet\` | Language chosen or changed (the verifier derives the language history from these) |
 | \`searchPerformed\` | Search in the code (search text and where it came from, search options) |
 | \`replacePerformed\` | Replacement in the code (search text and replacement text, where each came from, number of matches) |
 | \`screenshotFailed\` | A screenshot that could not be taken, with the reason |
@@ -373,53 +364,6 @@ Language choices and changes (\`languageSet\`) and the declared cause of each ed
       },
       { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
       { "sequence": 2, "type": "contentChange", "edit": { "kind": "...", "group": 1, "replacementSource": null }, ... },
-      ...
-    ]
-  },
-  "fingerprint": { "hash": "device_hash...", "components": { ... } },
-  "checkpoints": [ ... ],
-  "filename": "example.c",
-  "content": "// Source code..."
-}
-\`\`\`
-`;
-}
-
-function typingProofV1Block(): string {
-  return `### typing-proof@1
-
-Language choices and changes (\`languageSet\`) are recorded in the hash chain, and the format identifiers (\`kind\`, \`specVersion\`) are bound into the first and the final hash. PoSW iterations: ${formatIterations('typing-proof@1')}.
-
-\`\`\`json
-{
-  "kind": "typing-proof",
-  "specVersion": 1,
-  "mode": "casual",
-  "language": "c",
-  "typingProofHash": "final_proof_hash...",
-  "typingProofData": {
-    "initialEventChainHash": "chain_root...",
-    "finalEventChainHash": "chain_hash...",
-    "finalContentHash": "content_hash...",
-    "fingerprintHash": "device_fingerprint...",
-    "nonce": "random_nonce...",
-    "metadata": { "totalEvents": 1234, "pasteEvents": 0, "dropEvents": 0, "...": "..." }
-  },
-  "proof": {
-    "totalEvents": 1234,
-    "finalHash": "last_event_hash...",
-    "startTime": 1705312200000,
-    "endTime": 1705315800000,
-    "events": [
-      {
-        "sequence": 0,
-        "type": "humanAttestation",
-        "hash": "event_0_hash...",
-        "previousHash": "chain_root...",
-        "posw": { "iterations": ${README_POSW_ITERATIONS['typing-proof@1']}, "nonce": "...", "intermediateHash": "...", "computeTimeMs": 5 },
-        "data": { ... }
-      },
-      { "sequence": 1, "type": "languageSet", "data": { "language": "c" }, ... },
       ...
     ]
   },

@@ -1,5 +1,5 @@
 /**
- * ClassMaterialsCard - 授業の教材の照合のカード (`#card-class-materials`。ADR-0715 / #1258)
+ * ClassMaterialsCard - 授業の配布物との照合のカード (`#card-class-materials`。教材 = ADR-0715 / #1258、入力の補助 = #1315)
  *
  * 採点者が配布物の原本 (`.tcclass`) を渡すと、提出物の教材の一覧と原本の照合の結果 (shared の `checkClassAttachments` の値) を
  * 出す。verify-cli の `--- Class materials (advisory) ---` の節と同じ値になる。参考の表示で、総合判定には効かない。
@@ -11,6 +11,7 @@
 import { escapeHtml, type ClassAttachmentCheck, type ClassAttachmentOutputsCheck } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ClassMaterialsView } from '../services/classMaterials.js';
+import { assistRows, needsAttention, resultRow as row } from './inputConditionsRows.js';
 
 type BadgeStatus = 'success' | 'warning' | 'pending';
 
@@ -74,21 +75,32 @@ export class ClassMaterialsCard {
   }
 
   private renderStatus(card: HTMLElement, view: ClassMaterialsView): void {
-    const status = view.state === 'compared' ? CODE_STATUS[view.check.code] : 'pending';
+    const [status, text] = statusOf(view);
     const icon = card.querySelector('#class-materials-icon');
     if (icon) icon.className = `result-card-icon ${status}`;
     const badge = card.querySelector('#class-materials-badge');
     if (!badge) return;
     badge.className = `result-card-badge ${status}`;
-    badge.textContent =
-      view.state === 'compared'
-        ? t(`classMaterials.codes.${view.check.code}`)
-        : t(view.state === 'unavailable' ? 'classMaterials.badgeUnavailable' : 'classMaterials.badgeNotCompared');
+    badge.textContent = text;
   }
 }
 
+/** バッジの色と文言。教材に知らせることが無くても、補助の記録が指定と違う・確かめられないなら、そちらを出す (#1315) */
+function statusOf(view: ClassMaterialsView): [BadgeStatus, string] {
+  if (view.state !== 'compared') {
+    const key = view.state === 'unavailable' ? 'badgeUnavailable' : 'badgeNotCompared';
+    return ['pending', t(`classMaterials.${key}`)];
+  }
+  const { code, assist } = view.check;
+  const status = CODE_STATUS[code];
+  if (status !== 'warning' && assist && needsAttention(assist)) {
+    return ['warning', t(`inputConditions.assistCodes.${assist.code}`)];
+  }
+  return [status, t(`classMaterials.codes.${code}`)];
+}
+
 function comparison(check: ClassAttachmentCheck): string {
-  const { classId, problemId, code, listing, differences, outputs } = check;
+  const { classId, problemId, code, listing, differences, outputs, assist } = check;
   return [
     problemId === undefined ? '' : row(t('classMaterials.problem'), `${classId ?? ''} / ${problemId}`),
     note(t(`classMaterials.descriptions.${code}`)),
@@ -106,6 +118,7 @@ function comparison(check: ClassAttachmentCheck): string {
           .join('')
       : '',
     outputs ? outputsSection(outputs) : '',
+    assist ? assistRows(assist, 'class-materials-assist') : '',
     note(t('classMaterials.advisory')),
   ].join('');
 }
@@ -129,12 +142,6 @@ function names(all: readonly string[]): string {
   if (rest > 0) items.push(`<li>${escapeHtml(t('classMaterials.more', { count: rest.toLocaleString() }))}</li>`);
   return `<ul>${items.join('')}</ul>`;
 }
-
-const row = (label: string, value: string): string => `
-    <div class="result-row">
-      <span class="result-row-label">${escapeHtml(label)}</span>
-      <span class="result-row-value">${escapeHtml(value)}</span>
-    </div>`;
 
 const note = (text: string): string => `<p class="class-materials-note">${escapeHtml(text)}</p>`;
 

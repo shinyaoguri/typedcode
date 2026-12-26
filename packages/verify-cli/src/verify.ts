@@ -42,6 +42,10 @@ import {
   type SebEvidence,
   summarizeSebEvidence,
   applySebPolicy,
+  summarizeInputConditions,
+  applyInputConditionsPolicy,
+  hasInputConditionsPolicy,
+  type InputConditionsEvidence,
   hasSebPolicy,
 } from '@typedcode/shared';
 import { officialTrustSnapshot, type TrustSnapshot, type VerifyOptions } from '@typedcode/verifier';
@@ -77,7 +81,7 @@ export type CLIExamResult =
       rootBindingValid: boolean;
       binding?: ExamBindingVerificationResult;
       /**
-       * 束縛が段ごとの合否を持たないとき (typing-proof@1 の束縛は 1 つの検査。legacy の proof に exam-package@1 を渡した
+       * 束縛が段ごとの合否を持たないとき (typing-proof@2 の束縛は 1 つの検査。legacy の proof に exam-package@2 を渡した
        * 場合も) に付く。出力は `binding` の段ごとの項目 (署名・packageHash など) を出さず、この合否だけを出す。
        */
       bindingSummary?: { valid: boolean };
@@ -146,6 +150,11 @@ export interface CLIVerificationResult {
    * 立て、整合性が通った proof のときだけ付く (要件を立てなければ結果の形を変えない)。
    */
   seb?: SebEvidence;
+  /**
+   * 問題パッケージの入力条件と記録の照合 (#1324。shared の `summarizeInputConditions` の値そのもの)。照合できた proof と、
+   * `--require-input-conditions` を立てた proof のときだけ付く。
+   */
+  inputConditions?: InputConditionsEvidence;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない。 */
   analysis: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。実証拠から機械導出した表示用語彙 (valid の置換ではない)。 */
@@ -183,13 +192,13 @@ export interface CLIVerificationResult {
   screenshots?: ScreenshotVerificationSummary;
   /**
    * 検証に使った仕様 (shared の `identifyProofSpec`。#933)。legacy 1.2.0 は `legacy-typing-proof@1.2.0`、
-   * 新仕様は `typing-proof@1`・`typing-proof@2`、仕様の検証器を選べなかった入力は null。
+   * 新仕様は `typing-proof@2`、仕様の検証器を選べなかった入力は null。
    */
   spec?: SpecId | null;
   /** 新仕様 (typing-proof@N) の言語の履歴 (チェーンの `languageSet` から導いた値)。legacy と、導けない入力は null */
   languageHistory?: LanguageHistoryEntry[] | null;
   /**
-   * 時刻アンカー層を `anchored` に上げなかった (typing-proof@1 の署名 cp は検査を通ったが、shared の結果に post-hoc の
+   * 時刻アンカー層を `anchored` に上げなかった (typing-proof@2 の署名 cp は検査を通ったが、shared の結果に post-hoc の
    * 照合 `temporal` が無い。#939 から shared は照合を返すので、通常は付かない安全網)。
    * 三層保証の temporal は `partial` に抑えてあり、出力が理由を 1 行出す。
    */
@@ -216,7 +225,7 @@ export function toBundleIntegrityValid(assurance: AssuranceResult): boolean {
 export interface VerifyProofOptions {
   mode?: VerificationMode;
   /**
-   * `--exam-package` で渡された問題パッケージを JSON.parse した値 (`.tcexam` か `exam-package@1`。任意)。検証せずに
+   * `--exam-package` で渡された問題パッケージを JSON.parse した値 (`.tcexam` か `exam-package@2`。任意)。検証せずに
    * そのまま shared の入口へ渡し、署名・復号・内容の束縛は入口が検証する (#995。「検証済み」の申告を渡す口は無い)。
    * proof の仕様に合わない形式なら束縛の失敗になる (パッケージを渡したのに黙って無視しない。#933)。
    */
@@ -246,6 +255,11 @@ export interface VerifyProofOptions {
    * 合い、SEB の外で開いた記録が無いこと。照合の対象外 (パッケージが無い・束縛を確かめていない・記録しない仕様など) も違反になる。
    */
   requireSeb?: boolean;
+  /**
+   * 入力条件の要件 (#1324 / ADR-1017。`--require-input-conditions`)。`examPackage` の指定した貼り付けと入力の補助の条件に、
+   * 記録が合うこと。照合できないとき (パッケージが無い・束縛を確かめていない・記録しない仕様) も違反になる。既定 false。
+   */
+  requireInputConditions?: boolean;
   /**
    * 分析に使う Analyzer 群 (ADR-0009 / プラットフォーム方針)。未指定なら shared の
    * `defaultAnalyzers`。採点者/研究者の外部アナライザを CLI が読み込んで差し込むための口。
@@ -480,10 +494,19 @@ export async function interpretVerifiedProof(
         events,
       })
     : null;
-  const policy = applySebPolicy(
-    applyMonitoringPolicy(result.policy, monitoring, monitoringRequirements),
-    seb,
-    sebRequirements
+  // 入力条件 (#1324 / ADR-1017): 問題パッケージと照合できれば、要件を立てなくても参考として出す。合否に入れるのは立てたときだけ
+  const inputRequirements = { requireInputConditions: options.requireInputConditions };
+  const inputEvidence = summarizeInputConditions({
+    verification: specResult,
+    integrityValid: result.integrityValid,
+    examPackageProvided: options.examPackage !== undefined,
+    events,
+  });
+  const showsInputConditions = inputEvidence?.status === 'evaluated' || hasInputConditionsPolicy(inputRequirements);
+  const policy = applyInputConditionsPolicy(
+    applySebPolicy(applyMonitoringPolicy(result.policy, monitoring, monitoringRequirements), seb, sebRequirements),
+    inputEvidence,
+    inputRequirements
   );
   const addedViolations = policy.violations.slice(result.policy.violations.length);
   // ここで足した違反だけで落ちたときは、その理由を Error 行に出す (チェーンの成功の文言を出さない)
@@ -542,7 +565,7 @@ export async function interpretVerifiedProof(
     // #214: fast モードは PoSW を再計算していないので integrity を proven に上げない。
     poswSkipped: result.poswSkipped ?? false,
   });
-  // typing-proof@1 の post-hoc (#320) は、shared の `detail.signedCheckpoints.temporal` を `specResult.ts` が写し、上の
+  // typing-proof@2 の post-hoc (#320) は、shared の `detail.signedCheckpoints.temporal` を `specResult.ts` が写し、上の
   // `postHocSuspected` が legacy と同じく時刻アンカー層を決める (#939)。`temporal` が無い結果 (照合していない) だけは、
   // 「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` に抑える (安全網。legacy より甘くしない)。
   const temporalCapped = postHocUnchecked && derivedAssurance.temporal === 'anchored';
@@ -575,6 +598,7 @@ export async function interpretVerifiedProof(
     policy,
     ...(monitoring ? { monitoring } : {}),
     ...(seb ? { seb } : {}),
+    ...(inputEvidence && showsInputConditions ? { inputConditions: inputEvidence } : {}),
     analysis,
     assurance,
     processSummary,

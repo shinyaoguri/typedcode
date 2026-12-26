@@ -134,7 +134,7 @@ describe('a legacy proof verified through the spec entry keeps the result of the
     const proof = loadFrozenProof('casual-anchored');
     const spec = await verifyProofBySpec(
       proof,
-      frozenContext({ mode: 'fast', policy: { acceptedSpecs: ['typing-proof@1'] } })
+      frozenContext({ mode: 'fast', policy: { acceptedSpecs: ['typing-proof@2'] } })
     );
     const { result } = projectSpecResult({ proof, events: proof.proof.events, spec });
     expect([result.valid, result.integrityValid, result.errorMessage]).toEqual([
@@ -146,9 +146,9 @@ describe('a legacy proof verified through the spec entry keeps the result of the
 });
 
 describe('projectExamBinding', () => {
-  const v1ExamPackage = loadFrozenFixture<unknown>('typing-proof-1/exam.package.json');
-  const v1Exam = loadFrozenFixture<ProofFile>('typing-proof-1/exam.proof.json');
-  const v1Casual = loadFrozenFixture<ProofFile>('typing-proof-1/casual.proof.json');
+  const examPackageV2 = loadFrozenFixture<unknown>('exam-package-2/exam.package.json');
+  const examV2 = loadFrozenFixture<ProofFile>('exam-package-2/exam.proof.json');
+  const casualV2 = loadFrozenFixture<ProofFile>('typing-proof-2/casual.proof.json');
   const tcexam = loadFrozenExamPackage('exam-v2');
 
   async function bindingOf(proof: ProofFile, examPackage: unknown) {
@@ -167,14 +167,14 @@ describe('projectExamBinding', () => {
 
   it.each([
     [
-      'a legacy exam proof with an exam-package@1',
+      'a legacy exam proof with an exam-package@2',
       () => loadFrozenProof('exam-v2'),
-      v1ExamPackage,
+      examPackageV2,
       'legacy typing proof',
     ],
-    ['a typing-proof@1 exam with a .tcexam', () => v1Exam, tcexam, 'not a valid exam-package@1'],
+    ['a typing-proof@2 exam with a .tcexam', () => examV2, tcexam, 'not a valid exam-package@2'],
     ['a legacy casual proof with a .tcexam', () => loadFrozenProof('casual-anchored'), tcexam, 'no exam block'],
-    ['a typing-proof@1 casual proof with an exam-package@1', () => v1Casual, v1ExamPackage, 'no exam block'],
+    ['a typing-proof@2 casual proof with an exam-package@2', () => casualV2, examPackageV2, 'no exam block'],
   ])('fails the binding instead of ignoring the package: %s', async (_label, load, examPackage, reason) => {
     const projected = await bindingOf(load(), examPackage);
     expect(projected?.binding.valid).toBe(false);
@@ -186,8 +186,8 @@ describe('projectExamBinding', () => {
     beforeAll(async () => {
       stepwise = [
         (await bindingOf(loadFrozenProof('exam-v2'), tcexam))?.stepwise,
-        (await bindingOf(v1Exam, v1ExamPackage))?.stepwise,
-        (await bindingOf(loadFrozenProof('exam-v2'), v1ExamPackage))?.stepwise,
+        (await bindingOf(examV2, examPackageV2))?.stepwise,
+        (await bindingOf(loadFrozenProof('exam-v2'), examPackageV2))?.stepwise,
       ];
     });
 

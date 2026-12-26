@@ -95,8 +95,8 @@ export class VerificationQueue {
   private modeMap: Map<string, VerificationMode> = new Map();
   // 試験モード (ADR-0006): grader が後から読み込んだ問題パッケージ (per item)
   private manifestMap: Map<string, ExamPackageManifest> = new Map();
-  /** 項目 ID -> exam-package@1 (JSON.parse した値。`manifestMap` とは同時に持たない。#941) */
-  private examPackageV1Map: Map<string, unknown> = new Map();
+  /** 項目 ID -> exam-package@2 (JSON.parse した値。`manifestMap` とは同時に持たない。#941) */
+  private sealedExamPackageMap: Map<string, unknown> = new Map();
 
   /**
    * 項目 ID -> Worker が読んだ提出物の位置 (#1264)。完了しても残す (並べ直し・再検証も、Worker がまだ持っていればその提出物で
@@ -198,13 +198,13 @@ export class VerificationQueue {
    */
   reverifyWithManifest(id: string, manifest: ExamPackageManifest, proofData: ProofFile): void {
     this.manifestMap.set(id, manifest);
-    this.examPackageV1Map.delete(id);
+    this.sealedExamPackageMap.delete(id);
     this.schedule(id, '', proofData);
   }
 
-  /** `reverifyWithManifest` の exam-package@1 版 (#941)。形は呼び出し側が確かめ済みで、束縛の検証は shared の仕様の入口が行う。 */
-  reverifyWithExamPackageV1(id: string, examPackage: unknown, proofData: ProofFile): void {
-    this.examPackageV1Map.set(id, examPackage);
+  /** `reverifyWithManifest` の exam-package@2 版 (#941)。形は呼び出し側が確かめ済みで、束縛の検証は shared の仕様の入口が行う。 */
+  reverifyWithSealedExamPackage(id: string, examPackage: unknown, proofData: ProofFile): void {
+    this.sealedExamPackageMap.set(id, examPackage);
     this.manifestMap.delete(id);
     this.schedule(id, '', proofData);
   }
@@ -237,7 +237,7 @@ export class VerificationQueue {
     this.parsedDataMap.delete(id);
     this.modeMap.delete(id);
     this.manifestMap.delete(id);
-    this.examPackageV1Map.delete(id);
+    this.sealedExamPackageMap.delete(id);
     this.submissionMap.delete(id);
   }
 
@@ -445,7 +445,7 @@ export class VerificationQueue {
       ...(held ? { submission } : { proofData }),
       mode: this.modeMap.get(next.id) ?? this.mode,
       manifest: this.manifestMap.get(next.id),
-      examPackageV1: this.examPackageV1Map.get(next.id),
+      sealedExamPackage: this.sealedExamPackageMap.get(next.id),
     };
 
     this.worker!.postMessage(message);
@@ -561,7 +561,7 @@ export class VerificationQueue {
     this.parsedDataMap.clear();
     this.modeMap.clear();
     this.manifestMap.clear();
-    this.examPackageV1Map.clear();
+    this.sealedExamPackageMap.clear();
     // 処理中のアイテムはそのまま完了を待つ
   }
 
@@ -574,7 +574,7 @@ export class VerificationQueue {
     this.parsedDataMap.clear();
     this.modeMap.clear();
     this.manifestMap.clear();
-    this.examPackageV1Map.clear();
+    this.sealedExamPackageMap.clear();
     this.submissionMap.clear();
     this.pendingBySubmission.clear();
     this.endedSubmissions.clear();

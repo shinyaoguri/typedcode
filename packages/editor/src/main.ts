@@ -3,7 +3,7 @@
 // `/w/exam/…` は試験の作業スペース = #889 / ADR-0063。どれも先頭に SEB 用の `/seb` が付いていてよい = #1049)。
 // sticky は持たない — path はリロードで永続し、試験の整合性は封印の暗号束縛 (ADR-0006) が担保する。
 // **名前空間は最初期に確定**させる — 以降の storage 参照が storageKeys の getter を使うため。mode もタブを作る前に
-// 決まっていないといけない (typing-proof@1 は root に束縛する)。
+// 決まっていないといけない (typing-proof@2 は root に束縛する)。
 // 未知パス・壊れた作業スペースの URL は 'not-found' で、entry.ts が NotFoundPage だけを描きこのモジュールを
 // 読み込まない (#302 / #644)。ここで null になるのは entry.ts を通らずに読まれたときだけで、別の名前空間に倒さず止める。
 const resolvedLocation = resolveEditorLocation(window.location.pathname);
@@ -46,7 +46,7 @@ import {
   type EditorLocation,
   type SebMode,
 } from './core/mode.js';
-import { classWorkspaceFor, policyForPackage } from './core/workspace.js';
+import { assistOfPackage, classWorkspaceFor, policyForPackage } from './core/workspace.js';
 import {
   setAppState,
   getAppState,
@@ -67,13 +67,7 @@ import { MouseTracker } from './tracking/MouseTracker.js';
 import { initializeTrackers } from './tracking/TrackersInitializer.js';
 import { removeLegacyDeviceId } from './utils/legacyStorage.js';
 import { ThemeManager } from './editor/ThemeManager.js';
-import {
-  TabManager,
-  type CreateTabOptions,
-  type ExamBindingV1,
-  type SyncStatus,
-  type TabState,
-} from './ui/tabs/TabManager.js';
+import { TabManager, type SyncStatus, type TabState } from './ui/tabs/TabManager.js';
 import type { MonacoEditor } from './editor/types.js';
 import {
   isTurnstileConfigured,
@@ -143,6 +137,7 @@ import {
   receivedExamPackage,
   resumedInputConditions,
 } from './app/examWorkspace.js';
+import { checkExamEnvironment } from './app/examEnvironment.js';
 import { blockPageExits } from './app/pageExits.js';
 import { problemFileExtension, problemTabFile } from './app/problemFiles.js';
 import { FullscreenTracker } from './tracking/FullscreenTracker.js';
@@ -191,7 +186,7 @@ import { preventBrowserSave } from './app/browserSaveShortcut.js';
 import { detectUnsupportedBrowser, isInsideSafeExamBrowser } from './app/browserSupport.js';
 import { canChangeTabLanguage, languagePolicyFor, syncLanguageSelector } from './app/examLanguageGuard.js';
 import { examProblemIdOf } from './app/examBinding.js';
-import { isLegacyWritingEnabled, recordsSebEvidence, resolveExamTokenSpec } from './config/proofSpec.js';
+import { EXAM_GATE_TOKEN_SPEC, isLegacyWritingEnabled, recordsSebEvidence } from './config/proofSpec.js';
 import { hideNoOpenTab, setupNoOpenTab, showNoOpenTab } from './app/noOpenTab.js';
 import { closedTabPolicyFor, setupClosedTabsMenu, shouldClearScreenshotsWhenAllTabsClosed } from './app/closedTabs.js';
 import {
@@ -600,7 +595,7 @@ async function initializeTabManager(
   ctx.tabManager.setLanguageGuard((tab, language) => canChangeTabLanguage(languagePolicyFor(ctx), tab, language));
   // 閉じたタブは残して「閉じたタブ」から開き直せるようにする (#317)。exam だけ従来どおり削除する
   ctx.tabManager.setClosedTabPolicy(closedTabPolicyFor(ctx.mode));
-  // typing-proof@1 のタブの root に束縛する mode (#935)。タブを作るより前に渡す
+  // typing-proof@2 のタブの root に束縛する mode (#935)。タブを作るより前に渡す
   ctx.tabManager.setProofMode(ctx.mode);
 
   const editorTabsContainer = document.getElementById('editor-tabs');
@@ -1053,7 +1048,10 @@ function showExamFileStep(appCtx: AppContext): void {
 async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | null): Promise<void> {
   const gate = new ExamStartGate(examGatePlace(appCtx));
   setAppState('gate');
-  const unlocked = gate.prompt(received); // 解錠まで block (オーバーレイはここで描かれる)
+  // 解錠まで block (オーバーレイはここで描かれる)
+  const unlocked = gate.prompt(received, () =>
+    checkExamEnvironment({ sebMode, probe: () => appCtx.trackers.environment.probe('start') })
+  );
 
   // #236: ゲートの表示中に Turnstile + session/start を並行して先行取得する (widget はゲートの中)。
   // 得た token は #0 の verified の印と署名専用 token (ADR-0027) に使う。解錠はこれを待たない (ADR-0006)。
@@ -1064,7 +1062,7 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
           ...slot,
           onStateChange: (state) => gate.setAttestationState(state),
         },
-        resolveExamTokenSpec(received?.file.specVersion ?? null)
+        EXAM_GATE_TOKEN_SPEC
       ) ?? null)
     : null;
 
@@ -1073,16 +1071,14 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
   // 解錠で出題者の署名を確かめたファイルから決める
   applyInputConditions(
     appCtx,
-    unlockedPackage.format === 'exam-package@1' || unlockedPackage.format === 'exam-package@2'
-      ? sealedExamPackageInput(unlockedPackage.manifest)
-      : null
+    unlockedPackage.format === 'exam-package@2' ? sealedExamPackageInput(unlockedPackage.manifest) : null
   );
   setAppState('initializing');
   // 解錠の瞬間に決着していなければ null (待ち猶予 0 秒。#0 は合成の印になり、遅れて届いた token は署名にだけ使う)
   const examVerification = preAttestation?.takeResult() ?? null;
 
   const decoded = decodeExamPlaintext(plaintext);
-  if (unlockedPackage.format === 'exam-package@1' || unlockedPackage.format === 'exam-package@2') {
+  if (unlockedPackage.format === 'exam-package@2') {
     // 新仕様の平文はバンドルだけ (ゲートの復号が保証する)
     if (decoded.kind !== 'bundle') throw new Error(`${unlockedPackage.format} plaintext is not a bundle`);
     await openSealedBundleTabs(
@@ -1104,7 +1100,8 @@ async function runExamUnlock(appCtx: AppContext, received: PickedExamPackage | n
 }
 
 /**
- * 試験の入力条件 (#1322 / ADR-1017) を決める。起動ごとに 1 回、試験のタブを開くとき (解錠か再開) だけ呼ぶ。
+ * 試験の入力条件 (#1322 / ADR-1017) と、授業・課題の補助の指定 (#1315) を決める。起動ごとに 1 回、タブを開く前
+ * (試験は解錠か再開) だけ呼ぶ。
  * 確かめられなければ、止めずに、そのことを出し続ける
  */
 function applyInputConditions(appCtx: AppContext, conditions: InputConditions): void {
@@ -1223,21 +1220,8 @@ async function openBundleTabs(
   if (!appCtx.problemPanel.isVisible) appCtx.problemPanel.show();
 }
 
-/** 試験のタブの束縛を、問題パッケージの版に合うオプションで渡す (タブの仕様はそこから決まる) */
-function sealedExamTabOptions(
-  file: SealedExamPackage,
-  binding: ExamBindingV1
-): Pick<CreateTabOptions, 'examV1' | 'examV2'> {
-  switch (file.specVersion) {
-    case 1:
-      return { examV1: binding };
-    case 2:
-      return { examV2: binding };
-  }
-}
-
 /**
- * 新仕様の問題パッケージ (exam-package@1 → typing-proof@1 = #935、exam-package@2 → typing-proof@2 = #1144): 各問を
+ * 新仕様の問題パッケージ (exam-package@2 → typing-proof@2。#935 / #1144): 各問を
  * 1 タブで開く。構造は `openBundleTabs` と同じ (先頭タブの #0 を共有、
  * starter は templateInjection)。束縛は root の exam anchor (`packageHash` + 監督コード + その問題の hash) で、
  * 言語の決定 (`languageSet`) は TabManager がタブ作成時に #0 の後へ記録する (starter の注入はその後)。
@@ -1268,14 +1252,14 @@ async function openSealedBundleTabs(
 
     const tab: TabState | null =
       (await appCtx.tabManager?.createTab(filename, language, starterContent, {
-        ...sealedExamTabOptions(file, {
+        examV2: {
           examId: file.examId,
           problemId: problem.problemId,
           variant: file.variant,
           packageHash,
           startToken,
           problemContentHash,
-        }),
+        },
         ...(i > 0 && sharedAttestation ? { sharedAttestation } : { examVerification }),
       })) ?? null;
 
@@ -1335,7 +1319,7 @@ async function runClassLoad(appCtx: AppContext): Promise<void> {
   const loader = new ClassProblemLoader();
   const pkg = await loader.prompt();
   if (!pkg) return; // スキップ = 現状維持
-  const workspace = classWorkspaceFor(pkg.classId, policyForPackage(pkg.policy, editorLocation));
+  const workspace = classWorkspaceFor(pkg.classId, policyForPackage(pkg.policy, editorLocation), assistOfPackage(pkg));
   if (!workspace) throw new Error('No workspace for this classId (ClassProblemLoader rejects such packages)');
   if (workspace.namespace === editorLocation.namespace) {
     // 改訂版: 教材の中身を先にこの作業スペースの IndexedDB へ書く。書けなければ開かない (ADR-0715)
@@ -1759,6 +1743,9 @@ async function openInitialTabs(): Promise<InitialTabs | null> {
     // 授業/課題 (ADR-0014/0015): 起動時に問題ローダを**強制しない**。問題は左の
     // 「問題を読み込む」(`#load-problem-btn`) からいつでも平文 `.tcclass` を取り込める。
     // リロード時は復元済みタブの filename に対応する問題本文を再表示する (未読込なら何もしない)。
+    // 補助の指定 (#1315) は作業スペースの URL が持つので、タブを作る・再開の記録を取る前に当てる
+    const assist = ctx.classWorkspace?.assist;
+    applyInputConditions(ctx, assist ? { externalText: null, assist } : null);
     if (ctx.tabManager?.hasAnyTabs()) {
       restoreClassProblemDisplay(ctx);
     }

@@ -35,18 +35,16 @@ export type FrozenProof =
   | 'casual-anchored'
   | 'exam-v1'
   | 'exam-v2'
-  | 'typing-proof-1/casual'
-  | 'typing-proof-1/session'
-  | 'typing-proof-1/exam'
   | 'typing-proof-2/casual'
-  | 'typing-proof-2/session';
+  | 'typing-proof-2/session'
+  | 'exam-package-2/exam';
 
-/** 凍結 proof の JSON (legacy 1.2.0・typing-proof@1・typing-proof@2) */
+/** 凍結 proof の JSON (legacy 1.2.0・typing-proof@2) */
 export const frozenProof = (name: FrozenProof): string => readFrozen(`${name}.proof.json`);
 
 /** 凍結した試験の proof に合う問題パッケージ */
-export const frozenExamPackage = (name: 'exam-v2' | 'typing-proof-1/exam'): unknown =>
-  parseFrozen(name === 'exam-v2' ? 'exam-v2.tcexam.json' : 'typing-proof-1/exam.package.json');
+export const frozenExamPackage = (name: 'exam-v2' | 'exam-package-2/exam'): unknown =>
+  parseFrozen(name === 'exam-v2' ? 'exam-v2.tcexam.json' : 'exam-package-2/exam.package.json');
 
 /** 凍結 proof と `valid.json` をどれも検証できる条件。鍵は registry に無いので、凍結 proof の鍵だけを信頼させる */
 export const CONDITIONS: Conditions = {
@@ -56,12 +54,12 @@ export const CONDITIONS: Conditions = {
     checkpoint: [
       // legacy の鍵の JSON は環境 (#321) より前に作ったので、読むときに足す (shared の frozenProofFixtures.ts と同じ)
       { ...parseFrozen<CheckpointPublicKey>('checkpoint-key.json'), environment: 'production' },
-      parseFrozen<CheckpointPublicKey>('typing-proof-1/checkpoint-key.json'),
       parseFrozen<CheckpointPublicKey>('typing-proof-2/checkpoint-key.json'),
+      parseFrozen<CheckpointPublicKey>('exam-package-2/checkpoint-key.json'),
     ],
     examAuthority: [
       parseFrozen<ExamAuthorityKey>('exam-authority-key.json'),
-      parseFrozen<ExamAuthorityKey>('typing-proof-1/exam-authority-key.json'),
+      parseFrozen<ExamAuthorityKey>('exam-package-2/exam-authority-key.json'),
     ],
   },
 };
@@ -72,11 +70,9 @@ export function frozenEntries(): Entries {
     'casual-anchored',
     'exam-v1',
     'exam-v2',
-    'typing-proof-1/casual',
-    'typing-proof-1/session',
-    'typing-proof-1/exam',
     'typing-proof-2/casual',
     'typing-proof-2/session',
+    'exam-package-2/exam',
   ];
   return Object.fromEntries(names.map((name) => [`${name}/main_proof.json`, frozenProof(name)]));
 }
@@ -133,8 +129,8 @@ export const MIXED: Example = [
     'hollow_proof.json': '{"hello":1}',
     'future_proof.json': validProof('future', { version: '9.9.9' }),
     'future.js': 'ok',
-    'v1/main_proof.json': frozenProof('typing-proof-1/session'),
-    'v1/main.js': (JSON.parse(frozenProof('typing-proof-1/session')) as { content: string }).content,
+    'v2/main_proof.json': frozenProof('typing-proof-2/session'),
+    'v2/main.js': (JSON.parse(frozenProof('typing-proof-2/session')) as { content: string }).content,
   },
   {
     'honest_proof.json': true,
@@ -145,7 +141,7 @@ export const MIXED: Example = [
     'broken_proof.json': false,
     'hollow_proof.json': false,
     'future_proof.json': false,
-    'v1/main_proof.json': true,
+    'v2/main_proof.json': true,
   },
 ];
 

@@ -69,9 +69,9 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | オプション | 説明 |
 |---|---|
 | `--mode <full\|fast\|audit>` | 検証モード (既定 `full`)。`fast` は PoSW 反復をスキップ、`audit` は現状 `full` と同等 |
-| `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@1` / `exam-package@2` (`kind` を持つ JSON) を渡せる。`typing-proof@1` の proof には `exam-package@1` を、`typing-proof@2` の proof には `exam-package@2` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
+| `--exam-package <file>` | 試験束縛を完全検証 (ADR-0006)。legacy の `.tcexam` と、新仕様の `exam-package@2` (`kind` を持つ JSON) を渡せる。`typing-proof@2` の proof には `exam-package@2` を、legacy の proof には `.tcexam` を渡す (組み合わせが違えば束縛の失敗で exit 1) |
 | `--submitted-at <ISO>` | 提出時刻。time-box (提出期間内か) を判定 |
-| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。合否も終了コードも変えない。原本が読めなければ exit 1 |
+| `--class-package <file>` | 授業・課題の配布物の原本 (`.tcclass`) を渡し、提出 ZIP の教材の一覧 (`attachments.json`) を proof ごとに照合する (ADR-0715 / #1258)。結果は `--- Class materials (advisory) ---` の節と `--result-json` の `classMaterials` に出る (`match` / `mismatch` / `unlisted` / `problem-mismatch` / `not-applicable` / `unidentified`)。一覧は学生のエディタの自己申告で、照合は参考。補完・括弧・字下げを切った配布物 (#1315) では、証明に残った補助の状態が指定どおりだったかも `Typing aids:` の行に出す (`classMaterials.assist`)。合否も終了コードも変えない。原本が読めなければ exit 1 |
 | `--require-anchor-density` | アンカー密度が疎な proof を exit 1 にする (ADR-0016) |
 | `--require-root-anchor` | root 未アンカーの proof を exit 1 にする (ADR-0017) |
 | `--require-signed-checkpoints` | 署名 cp が 1 件も無い proof を exit 1 にする (#296) |
@@ -79,6 +79,7 @@ typedcode-verify ALL_TC.zip --extract-sources graded/
 | `--require-screenshots` | その proof のチェーンが記録した撮影の画像が ZIP にそろわない・ハッシュが合わない・撮影が 0 件・JSON 単体 (検査できない) の proof を exit 1 にする (#722。[監視証拠の要件](#監視証拠の要件---require-screenshots----require-screen-share)) |
 | `--require-screen-share` | その proof のチェーンに画面共有の開始が 1 件も無い (拒否・未選択・共有なしを選択) proof を exit 1 にする (#722)。共有の空白は報告だけ |
 | `--require-seb` | SEB (Safe Exam Browser) の記録が、`--exam-package` の Config Key に合わない proof を exit 1 にする (#1053)。記録が無い・照合できない proof も受理しない ([SEB の要件](#seb-の要件---require-seb)) |
+| `--require-input-conditions` | 記録が、`--exam-package` の指定した入力の条件 (外からの貼り付けと入力の補助) に合わない proof を exit 1 にする (#1324)。照合できない proof も受理しない ([入力条件の要件](#入力条件の要件---require-input-conditions)) |
 | `--allow-staging-keys` | staging の鍵で署名された token / 署名 cp も時刻証拠に数える (#321)。staging で作った proof を確かめるときだけ使う ([staging の鍵](#staging-の鍵---allow-staging-keys)) |
 | `--allow-beta-keys` | beta の鍵で署名された token / 署名 cp も時刻証拠に数える (#845)。beta 版 (https://beta.typedcode.dev) で作った proof を確かめるときだけ使う ([beta の鍵](#beta-の鍵---allow-beta-keys)) |
 | `--analyzer <module>` | 外部 Analyzer モジュールを読み込む (反復可、ADR-0023) |
@@ -112,7 +113,7 @@ TypedCode は「判定するツール」ではなく「多様な分析手法を�
 | フラグ | 対象読者 | 出力内容 |
 |---|---|---|
 | `--analysis-json <out.json>` | 担当教員・分析器の開発者 | proof ごとの `{filename, valid, policy, analysis, coverageIntervals}`。分析器の評価ハーネスの入口。`coverageIntervals` は分析の材料の量を、検証を通った署名チェックポイントで区切った区間ごとに数えたもの (全区間)。`firstUnattributedEventIndex` が、その区間で入力の記録と対応が取れない最初の挿入のイベントの番号で、検証 Web の「再生して見る場所の候補」と同じ位置を指す。集計に失敗すると `{status: "failed"}`、検査を実施していない proof には付かない。不正を意味する値ではない |
-| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@1` / `typing-proof@2`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。`recordedOperations` は `typing-proof@2` で増えた記録の要約で、**検索語と置換の文字列をそのまま含みます** ([操作の記録](#操作の記録))。`checkpointReceipts` は署名チェックポイントの受領から読める時刻の範囲で、区間は全件入ります ([署名チェックポイントの受領](#署名チェックポイントの受領))。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
+| `--result-json <out.json>` | CI・E2E・集計スクリプト | 入力ごと・proof ごとの `{filename, valid, integrityValid, failedCheck, errorMessage, rootAnchored, temporal, policyViolations, spec, languageHistory}`。`spec` は検証に使った仕様 (`legacy-typing-proof@1.2.0` / `typing-proof@2`。選べなければ null)、`languageHistory` は新仕様の言語の切り替えの履歴 (`[{sequence, language}]`。legacy は null)。`recordedOperations` は `typing-proof@2` で増えた記録の要約で、**検索語と置換の文字列をそのまま含みます** ([操作の記録](#操作の記録))。`checkpointReceipts` は署名チェックポイントの受領から読める時刻の範囲で、区間は全件入ります ([署名チェックポイントの受領](#署名チェックポイントの受領))。対応していない版・仕様の proof にだけ `support` (`{status, code, declared}`) が付く ([対応する版](#対応する版))。読めなかった入力も載る (`failedCheck: "unreadable"`)。stdout の文言を assert せずに結論を読むための入口 |
 | `--analysis-bundle <out.json>` (Tier A) | **その授業の採点者** (授業内レビュー) | proof ごとの `{filename, schema, notice, integrityValid, processSummary, analysis, assurance}` |
 | `--aggregate-bundle <out.json>` (Tier S) | 集計・研究 (授業の外を含む) | proof ごとの `{schema, notice, integrityValid, processSummary, analysis, assurance}` を数値とカテゴリだけに絞ったもの |
 
@@ -156,7 +157,7 @@ signal の `summaryParams` の `paste` / `drop` / `bulk` と `score` / `severity
 
 ### 操作の記録
 
-`typing-proof@2` の proof には、編集の原因 (打鍵・貼り付け・すべて置換など)・検索と置換・撮影の失敗・実行環境の確認が記録されます。プロセス要約の後の `--- Recorded operations ---` に、検証 Web の「操作の記録」カードと同じ値を出します (`--result-json` では `recordedOperations`)。中立な記述で、判定にも終了コードにも影響しません。
+`typing-proof@2` の proof には、編集の原因 (打鍵・貼り付け・すべて置換など)・検索と置換・撮影の失敗・実行環境の確認・入力の補助の状態が記録されます。プロセス要約の後の `--- Recorded operations ---` に、検証 Web の「操作の記録」カードと同じ値を出します (`--result-json` では `recordedOperations`)。中立な記述で、判定にも終了コードにも影響しません。
 
 ```
 --- Recorded operations ---
@@ -176,7 +177,8 @@ Last environment check: 0s after the start, when recording started, completed @ 
 ```
 
 - `Characters by origin`: 答案に入れた文字の累計 (`inserted`) と、最後の答案に残った文字 (`left in the answer`) を、由来ごとに数えたもの。残りの合計は答案の長さと同じです。元に戻す・やり直しで戻った文字と、動かしただけの文字は累計に足しません。記録の中からのコピーには、写した元が外部だった数 (`originally from outside`) を添えます。エディタの中で切り取って貼り戻した文字は、コピーと同じに記録の中からのコピーに入ります (切り取りの記録が無い、古い版のエディタが書き出した証明では、外部に入ります)。置換の文字列の一部だけが外部のときは、入った文字すべてを外部に数えます (上限)。合計が答案の長さと合わなければ、値を出さずに `could not be counted` と出します
-- `Not recorded by this proof version`: `typing-proof@1` とそれより前の proof。記録が 0 件だったという意味ではありません
+- `Typing aids`: 補完・括弧の自動閉じ・自動インデントが使えたか (`on` / `off`)。`on in some checks, off in others` は記録によって違うこと、`not known` は読めない記録があることを示します
+- `Not recorded by this proof version`: legacy 1.2.0 の proof。記録が 0 件だったという意味ではありません
 - `no record`: 記録する版で、記録がありません。何を何に置き換えたかの記録が無い置換は `Replace: no record of what was replaced with what` と、その編集の位置で出します。どちらも不正を意味しません
 - `Unknown` / `origin unknown` / `number of matches unknown`: 記録したときに決められなかったもの
 - `Not shown: the proof did not pass the hash chain check.`: ハッシュチェーンの検査を通らなかったので、中身を出しません
@@ -246,7 +248,7 @@ Checkpoint receipts: 3
 - 言えるのは発行の前後だけです。その間に何をしていたか、なぜ間が空いたかは、この記録からは分かりません
 - 区間が多いときは、2 つの発行の間が長い 5 件だけを並べ、全件数を書きます。`--result-json` には全件が入ります
 - 対応する署名チェックポイントが proof に無い受領と、信頼しない環境の鍵の受領は、`not counted as a lower bound` として件数を出します。不正を意味しません
-- `typing-proof@1` とそれより前の proof では `not recorded by this proof version` (0 件という意味ではありません)、記録する版で受領が無ければ `no record`、ハッシュチェーンか署名チェックポイントの検査を通らなければ `not shown` と出します
+- legacy 1.2.0 の proof では `not recorded by this proof version` (0 件という意味ではありません)、記録する版で受領が無ければ `no record`、ハッシュチェーンか署名チェックポイントの検査を通らなければ `not shown` と出します
 
 ### staging の鍵 (`--allow-staging-keys`)
 
@@ -275,7 +277,7 @@ beta 版のエディタ (https://beta.typedcode.dev) の署名鍵も、staging �
 - `--require-anchor-density` は署名 cp が 0 件の proof を対象にしません (署名 cp の存在を求めるのは `--require-signed-checkpoints`)。密度が疎な proof は `Anchoring: VERIFIED` と `! Anchoring is sparse` の警告のまま、受理ポリシーの違反として exit 1 になります
 - 提出期間 (time-box) と LMS の受領時刻はポリシーに含みません (ADR-0013)
 
-> **注意: `--require-anchor-density` は、遅い端末で記録した正直な提出も不受理にすることがあります。** 判定の 1 つ (署名 cp の無いイベントが、直前の署名 cp から 50 秒 (`MAX_UNANCHORED_EVENT_SPAN_MS`) 以内であること) は、PoSW のある形式では記録側の PoSW の処理待ちを含みます (新しいタブの既定 typing-proof@2 は PoSW を計算しません)。editor は PoSW を済ませたイベントにしか署名 cp を作らないので、端末が遅く、速く打つほど、この時間が伸びます。試験の typing-proof@1 (1,000 反復) で PoSW を 8 倍遅くして測ると、60 字をまとめて打った場合は 8〜9 秒、300 字を 51 字/秒で打ち続けた場合は 44 秒でした (#684)。後者は 50 秒に近く、十分な余裕があるとは言えません。legacy 1.2.0 (10,000 反復) の proof や極端に遅い端末では、改ざんしていない提出でも 50 秒を超えて不受理 (exit 1) になりえます (10,000 反復を 8 倍遅い条件で 60 字まとめて打つと 81 秒)。この違反 (`anchor-density-sparse`) だけで不正と判断せず、`Density:` 行の `unanchored event time` と、proof が記録した仕様 (`Spec:` 行。行が無ければ legacy 1.2.0) を見てください。
+> **注意: `--require-anchor-density` は、遅い端末で記録した正直な提出も不受理にすることがあります。** 判定の 1 つ (署名 cp の無いイベントが、直前の署名 cp から 50 秒 (`MAX_UNANCHORED_EVENT_SPAN_MS`) 以内であること) は、PoSW のある形式では記録側の PoSW の処理待ちを含みます (新しいタブの既定 typing-proof@2 は PoSW を計算しません)。editor は PoSW を済ませたイベントにしか署名 cp を作らないので、端末が遅く、速く打つほど、この時間が伸びます。legacy 1.2.0 (10,000 反復) の proof や極端に遅い端末では、改ざんしていない提出でも 50 秒を超えて不受理 (exit 1) になりえます (10,000 反復を 8 倍遅い条件で 60 字まとめて打つと 81 秒)。この違反 (`anchor-density-sparse`) だけで不正と判断せず、`Density:` 行の `unanchored event time` と、proof が記録した仕様 (`Spec:` 行。行が無ければ legacy 1.2.0) を見てください。
 
 > **注意: `--require-final-anchor` は、短時間の試験以外で常用しないでください。** editor は署名 token の期限切れ (`TOKEN_EXPIRED`) を受けると token を取り直して署名を続けます (#682) が、取り直しが失敗している間 (画面に出さない人間確認なので、対話チャレンジを求められると通らない)・オフラインの間・サーバとの時計ずれで取り直した token もすぐ拒否される間は、最終イベントへの署名を取れないことがあります。長い課題のセッションでは、改ざんしていない正直な提出が不受理 (exit 1) になりえます。
 
@@ -328,6 +330,36 @@ typedcode-verify submission.zip --exam-package exam.tcexam --require-seb
 - **違反は不正の認定ではありません。** SEB を終えずに別の .seb ファイルを開いた、通信が切れていた、でも起きます。採点者が学生と確かめてください (出力にも 1 行添えます)
 - SEB の記録を残す機能 (エディタとサーバ) はまだありません (#1052・#1054)。いまの提出物に付けると、どれも受理されません
 - Web の検証画面は、同じ code の結果を試験束縛のカードに表示するだけで、受理の判定はしません
+
+### 入力条件の要件 (`--require-input-conditions`)
+
+問題パッケージ (`--exam-package`) が指定した入力の条件に、証明の記録が合うことを、受理の条件にする opt-in の要件です (#1324 / ADR-1017)。条件は、外からの貼り付けとドロップの許可・禁止と、補完・括弧の自動閉じ・自動インデントを使えるかどうかです。
+
+```bash
+# 参考: 照合の結果を見る (結論も exit code も変わらない)
+typedcode-verify submission.zip --exam-package exam.tcexam
+
+# 要件: 条件に合うと確かめられない proof を exit 1 にする
+typedcode-verify submission.zip --exam-package exam.tcexam --require-input-conditions
+```
+
+`--exam-package` を渡すと、要件を立てなくても `--- Input conditions (advisory) ---` 節と `--result-json` の `inputConditions` に結果が出ます。要件を立てると、次の code が `--- Acceptance policy ---` に `FAIL <code>` で並び、exit 1 になります。`Metadata` / `Hash Chain` / `Integrity` は落ちません。
+
+| 違反の code | 意味 |
+|---|---|
+| `external-input-recorded` | 禁止した試験で、外からの貼り付けかドロップの記録がある |
+| `assist-differs` | 切る指定の補助が、使える状態だったという記録がある |
+| `assist-declaration-missing` | 切る指定の補助の状態を、記録から確かめられない |
+| `input-unsupported-spec` | 照合できない: proof の仕様が照合に要る記録を持たない (`typing-proof@2` でない) |
+| `input-package-not-provided` | 照合できない: `--exam-package` を渡していない |
+| `input-binding-not-verified` | 照合できない: proof が問題パッケージに束縛されていない |
+
+- 出題者が指定していない条件と、許可した条件は、違反になりません。`--require-seb` とはここが違います
+- 音声入力や単語予測による入力は、外からの貼り付けに数えません。編集画面の中でコピーしたという記録があるのに、元のコピーがその証明に無い貼り付け (別の問題のタブからコピーしたときなど) も違反にせず、件数だけを別に出します
+- 別の問題パッケージを渡したときは、試験束縛の失敗で exit 1 になります。受理ポリシーは評価しないので `policyViolations` は空です。理由 (`input-binding-not-verified`) は、要件を立てたときに `inputConditions.code` に残ります
+- **違反は不正の認定ではありません。** 問題パッケージの保存に失敗したまま再開すると、条件が外れた状態で試験が続きます (受験者の画面には、確かめられないと出続けます)。採点者が受験者と確かめてください
+- **合っていても、条件が守られた証明にはなりません。** 補助の状態は編集画面の自己申告で、改造した編集画面には条件が効きません
+- Web の検証画面は、同じ結果を試験束縛のカードに表示するだけで、受理の判定はしません
 
 ## 終了コード
 
@@ -419,29 +451,27 @@ graded/
 
 1. **ファイル解析**: JSON / ZIP を読み込み (ZIP は構造判定 `isProofFile` で全 proof を抽出)
 2. **チェーン検証**: シーケンス連続性 / タイムスタンプ単調性 / previousHash 整合 / ハッシュ再計算
-3. **PoSW 検証**: 仕様が定める反復回数 (legacy 1.2.0 は 10,000 回、`typing-proof@1` は 1,000 回) で再計算して検証 (`--mode fast` ではスキップ。iterations の整合性は確認)
+3. **PoSW 検証**: legacy 1.2.0 の proof だけ。仕様が定める反復回数 (10,000 回) で再計算して検証 (`--mode fast` ではスキップ。iterations の整合性は確認)
 4. **メタデータ再計算**: paste/drop/bulk insert を再カウントし `isPureTyping` を再判定
 5. **content replay**: `contentChange` 等を再生して最終コードと照合
 6. **署名済みチェックポイント検証**: 任意。サーバ署名・連結ハッシュ・時刻整合を検証
 7. **試験束縛検証** (ADR-0006): `proof.exam` があれば root 束縛 (自己完結) を検証し、`--exam-package` 指定時は署名・packageHash・問題内容ハッシュ・time-box まで検証する。**`--exam-package` を渡したのに `exam` ブロックが無い proof は invalid (exit 1)** — 採点ゲートを黙って無効化させない (#218)
 
-**新仕様 `typing-proof@1` の proof** (#933): `kind: "typing-proof"` と `specVersion: 1` を持つ proof (`version` は持たない) も、legacy 1.2.0 の proof と同じ出力 (三層保証・`--result-json`・exit code) で検証します。proof ごとに仕様を見分けるので、2 つの形式の proof を同じ ZIP・同じ実行で混ぜて検証できます。
+**新仕様 `typing-proof@2` の proof** (#933 / #1141): `kind: "typing-proof"` と `specVersion: 2` を持つ proof (`version` は持たない) も、legacy 1.2.0 の proof と同じ出力 (三層保証・`--result-json`・exit code) で検証します。proof ごとに仕様を見分けるので、2 つの形式の proof を同じ ZIP・同じ実行で混ぜて検証できます。
 
 - **出力**: `--- Details ---` に `Spec:` と、チェーンに記録された言語の切り替えの履歴 (`Language history:` の下に `event #N: <言語>`) を出します。`--result-json` には `spec` と `languageHistory` が付きます
-- **新仕様の検査**: PoSW の反復数は仕様の 1,000 回で、legacy の 10,000 回の proof を新仕様として名乗らせても落ちます (`failedCheck: "chain"`)。申告の `language` はチェーンの言語の履歴の最後と一致が要り、書き換えると落ちます (`failedCheck: "metadata"`)。署名 cp の鍵・token の鍵・出題者鍵は、同梱の registry にある鍵だけを信頼します (任意の鍵を信頼させる口はありません)。staging の鍵は `--allow-staging-keys`、beta の鍵は `--allow-beta-keys` を付けたときだけ数えます (付けなければ、legacy と同じく時刻の証拠に数えないだけで、失敗にはしません)
-- **試験**: `--exam-package` に `exam-package@1` を渡すと、署名・packageHash・識別子・問題の hash・starter・許可言語までの束縛を 1 つの検査として検証します (`--- Exam binding ---` に `Binding: PASS / FAIL`)。別のパッケージや改ざんしたパッケージ、legacy の `.tcexam` では失敗します
+- **新仕様の検査**: 申告の `language` はチェーンの言語の履歴の最後と一致が要り、書き換えると落ちます (`failedCheck: "metadata"`)。署名 cp の鍵・token の鍵・出題者鍵は、同梱の registry にある鍵だけを信頼します (任意の鍵を信頼させる口はありません)。staging の鍵は `--allow-staging-keys`、beta の鍵は `--allow-beta-keys` を付けたときだけ数えます (付けなければ、legacy と同じく時刻の証拠に数えないだけで、失敗にはしません)
+- **試験**: `--exam-package` に `exam-package@2` を渡すと、署名・packageHash・識別子・問題の hash・starter・許可言語までの束縛を 1 つの検査として検証します (`--- Exam binding ---` に `Binding: PASS / FAIL`)。別のパッケージや改ざんしたパッケージ、legacy の `.tcexam` では失敗します
 - **時刻アンカー**: 新仕様の署名 cp も、事後の一括署名 (post-hoc) を legacy と同じ規則で照合します (#939)。正直な proof の Timeline は legacy と同じ条件で `ANCHORED` になり、疑いがあれば `PARTIAL` に下がって `Post-hoc batch signing suspected` の行が出ます (整合性と exit code は変わりません)。照合の結果が無い場合だけは、照合していないものを「事後ではない」と読ませないよう `PARTIAL` で止め、出力に理由を 1 行出します (試験の `EXAM-T0` は影響しません)
-
-**次の仕様 `typing-proof@2` の proof** (#1141): `specVersion: 2` を持つ proof も、上の `typing-proof@1` と同じ出力で検証します。違うのは次の 2 点です。
 
 - **PoSW がありません**: 仕様に PoSW が無いので、`--mode fast` にしても省く検査が無く、`Integrity` は `PROVEN` になりえます (「PoSW を再計算していない」の注意も出ません)
 - **最初の署名より前も時刻の幅を見ます**: 長い履歴を作り置いて最後だけに署名した proof は、`Density:` が疎 (sparse) になり、Timeline は `PARTIAL` に下がります。開始から 50 秒を超えて署名を取れなかった正直な proof でも同じになります (整合性と exit code は変わりません。`--require-anchor-density` を付けたときは不受理になります)
 
-編集の原因・検索と置換などの記録の表示は[操作の記録](#操作の記録)、SEB の記録の照合は [SEB の要件](#seb-の要件---require-seb)を見てください。
+編集の原因・検索と置換などの記録の表示は[操作の記録](#操作の記録)、SEB の記録の照合は [SEB の要件](#seb-の要件---require-seb)、試験の入力条件との照合は[入力条件の要件](#入力条件の要件---require-input-conditions)を見てください。
 
 ### 対応する版
 
-検証できるのは、検証規則を持つ legacy の `1.2.0` と新仕様 `typing-proof@1`・`typing-proof@2` だけです (#995)。それ以外の版 (`1.0.0`・`1.1.0`・この検証器が知らない新しい版) と、版が無い・読めない proof は、検査を 1 つも実施せずに **exit 1** にします。
+検証できるのは、検証規則を持つ legacy の `1.2.0` と新仕様 `typing-proof@2` だけです (#995)。それ以外の版 (`1.0.0`・`1.1.0`・beta 版にだけ出た `typing-proof@1`・この検証器が知らない新しい版) と、版が無い・読めない proof は、検査を 1 つも実施せずに **exit 1** にします。
 
 - `Error:` に対応していない版である旨を出し、`Integrity` と各検査の行は `NOT EVALUATED` になります。**改ざんが見つかったという意味ではありません**。検査していないので、正しいとも正しくないとも言えない状態です
 - `--result-json` は `failedCheck: "version"` になり、`support` が付きます (例: `{"status": "unsupported", "declared": {"version": "2.0.0"}, "code": "version-not-registered"}`)。対応している proof には `support` は付きません

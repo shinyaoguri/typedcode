@@ -2,7 +2,7 @@
  * 仕様別の入口が、信頼しない環境の鍵の証拠を 2 つの仕様で同じに扱う (#987 / #321 / ADR-0002 の追補)。
  *
  * - 署名・有効期間・連鎖・照合値の検査をすべて通った署名 cp と token は、鍵の環境が `checkpointKeyEnvironments` の外なら
- *   「証拠が無い」(有効・時刻アンカーなし) になる。legacy 1.2.0 と typing-proof@1 で結論が同じ
+ *   「証拠が無い」(有効・時刻アンカーなし) になる。legacy 1.2.0 と typing-proof@2 で結論が同じ
  * - 検査に落ちた証拠 (未登録の鍵・壊れた署名・連鎖の切れ・期限切れの鍵) は、環境に依らず失敗のまま (負の対照)
  *
  * - beta の鍵 (#845) も staging と同じ扱いで、staging の許可と beta の許可は互いに影響しない
@@ -23,26 +23,26 @@ import {
   type SpecId,
   type SpecVerificationContext,
   type SpecVerificationResult,
-  type TypingProofV1Detail,
+  type TypingProofV2Detail,
 } from '../index.js';
 import { verifyProofFile } from '../verification.js';
-import { createSignedCheckpointV1 } from '../specs/typingProofV1/index.js';
-import type { ExportedProofV1 } from '../types.js';
+
+import type { ExportedProofV2 } from '../types.js';
 import {
   EVALUATION_TIME,
   FULL_VERIFY_TIMEOUT_MS,
   frozenCheckpointKey,
-  loadFrozenFixture,
   loadFrozenProof,
 } from './fixtures/frozenProofFixtures.js';
 import {
-  cloneV1,
-  createV1TestKeys,
-  recordV1Proof,
-  sessionAnchorV1,
-  signCheckpointsV1,
-  type V1TestKeys,
-} from './fixtures/typingProofV1Fixtures.js';
+  cloneJson,
+  createTestKeys,
+  recordProof,
+  sessionAnchor,
+  signCheckpoints,
+  type TestKeys,
+} from './fixtures/recordedProofFixtures.js';
+import { createSignedCheckpointV2 } from '../specs/typingProofV2/index.js';
 
 /** token と署名 cp (2 個以上) を持つ凍結 proof。テストが触るのは両方の仕様に共通の場所だけ */
 interface SignedProof {
@@ -63,11 +63,23 @@ const LEGACY: SpecCase = {
   load: () => loadFrozenProof('casual-anchored') as unknown as SignedProof,
   key: frozenCheckpointKey,
 };
-const V1: SpecCase = {
-  spec: 'typing-proof@1',
-  load: () => loadFrozenFixture<SignedProof>('typing-proof-1/session.proof.json'),
-  key: () => loadFrozenFixture<CheckpointPublicKey>('typing-proof-1/checkpoint-key.json'),
+const V2: SpecCase = {
+  spec: 'typing-proof@2',
+  load: () => cloneJson(recordedV2) as unknown as SignedProof,
+  key: () => recordedV2Key,
 };
+
+/** legacy の凍結 proof と同じ形 (token と署名 cp だけ) の記録。受領や SEB の記録の鍵は `typingProofV2Verifier.test.ts` が見る */
+let recordedV2: ExportedProofV2;
+let recordedV2Key: CheckpointPublicKey;
+
+beforeAll(async () => {
+  const keys = await createTestKeys();
+  recordedV2Key = keys.checkpointEntry;
+  recordedV2 = await signCheckpoints(await recordProof('class', await sessionAnchor(keys)), keys.checkpoint, {
+    eventIndexes: [1, 3],
+  });
+});
 
 const WITHOUT_STAGING = trustedCheckpointKeyEnvironments({ allowStaging: false, allowBeta: false });
 const WITH_STAGING = trustedCheckpointKeyEnvironments({ allowStaging: true, allowBeta: false });
@@ -102,7 +114,7 @@ const flip = (signature: string) => (signature.startsWith('a') ? 'b' : 'a') + si
 
 const signedCheckpoints = (proof: SignedProof) => proof.checkpoints.filter((cp) => cp.signature !== undefined);
 
-describe.each([LEGACY, V1])('$spec: evidence signed by a staging key (#987)', (specCase) => {
+describe.each([LEGACY, V2])('$spec: evidence signed by a staging key (#987)', (specCase) => {
   it(
     'keeps the integrity proven and has no time anchor, as if there were no evidence',
     async () => {
@@ -166,7 +178,7 @@ describe.each([LEGACY, V1])('$spec: evidence signed by a staging key (#987)', (s
   });
 });
 
-describe.each([LEGACY, V1])('$spec: evidence signed by a beta key (#845)', (specCase) => {
+describe.each([LEGACY, V2])('$spec: evidence signed by a beta key (#845)', (specCase) => {
   const betaKey = (): CheckpointPublicKey => ({ ...specCase.key(), environment: 'beta' });
   const verifyBeta = (environments: readonly CheckpointKeyEnvironment[]) =>
     verifyProofBySpec(specCase.load(), context([betaKey()], environments));
@@ -203,20 +215,25 @@ describe('the two specs agree on the same evidence (#987)', () => {
   it.each([
     ['not trusted', WITHOUT_STAGING],
     ['trusted', WITH_STAGING],
-  ])('concludes the same for a staging-signed proof when staging is %s', async (_label, environments) => {
-    const conclusion = async (specCase: SpecCase) => {
-      const result = await verifyStaging(specCase, environments);
-      return {
-        integrity: result.integrity,
-        signedCheckpoints: result.checks.signedCheckpoints,
-        sessionAnchor: result.checks.sessionAnchor,
-        keys: result.trust.keys.map((k) => [k.role, k.status, k.untrustedEnvironment]),
-        violations: result.acceptance.violations,
+  ])(
+    'concludes the same for a staging-signed proof when staging is %s',
+    async (_label, environments) => {
+      const conclusion = async (specCase: SpecCase) => {
+        // legacy は fast だと PoSW を省いて `partial` になるので、full で比べる
+        const result = await verifyStaging(specCase, environments, { mode: 'full' });
+        return {
+          integrity: result.integrity,
+          signedCheckpoints: result.checks.signedCheckpoints,
+          sessionAnchor: result.checks.sessionAnchor,
+          keys: result.trust.keys.map((k) => [k.role, k.status, k.untrustedEnvironment]),
+          violations: result.acceptance.violations,
+        };
       };
-    };
 
-    expect(await conclusion(V1)).toEqual(await conclusion(LEGACY));
-  });
+      expect(await conclusion(V2)).toEqual(await conclusion(LEGACY));
+    },
+    FULL_VERIFY_TIMEOUT_MS
+  );
 });
 
 // ============================================================================
@@ -226,8 +243,8 @@ describe('the two specs agree on the same evidence (#987)', () => {
 describe.each([
   { ...LEGACY, staging: 'not trusted', environments: WITHOUT_STAGING },
   { ...LEGACY, staging: 'trusted', environments: WITH_STAGING },
-  { ...V1, staging: 'not trusted', environments: WITHOUT_STAGING },
-  { ...V1, staging: 'trusted', environments: WITH_STAGING },
+  { ...V2, staging: 'not trusted', environments: WITHOUT_STAGING },
+  { ...V2, staging: 'trusted', environments: WITH_STAGING },
 ])('$spec: broken evidence still fails when staging is $staging (#987)', ({ environments, ...specCase }) => {
   const stagingKey = () => asStaging(specCase.key());
   const verifyWith = (proof: SignedProof, keys: readonly CheckpointPublicKey[] = [stagingKey()]) =>
@@ -292,38 +309,38 @@ describe.each([
 });
 
 // ============================================================================
-// typing-proof@1 の内訳と、production と staging が混ざった証拠
+// typing-proof@2 の内訳と、production と staging が混ざった証拠
 // ============================================================================
 
-describe('typing-proof@1 evidence counting with untrusted keys (#987)', () => {
-  let keys: V1TestKeys;
-  let staging: V1TestKeys;
+describe('typing-proof@2 evidence counting with untrusted keys (#987)', () => {
+  let keys: TestKeys;
+  let staging: TestKeys;
   /** production の token と、`checkpointIndex` 1 だけを staging の鍵で署名した署名 cp を持つ proof */
-  let mixed: ExportedProofV1;
+  let mixed: ExportedProofV2;
 
   beforeAll(async () => {
-    keys = await createV1TestKeys();
-    const other = await createV1TestKeys();
-    const keyId = 'v1-test-staging';
+    keys = await createTestKeys();
+    const other = await createTestKeys();
+    const keyId = 'test-staging';
     staging = {
       ...other,
       checkpoint: { ...other.checkpoint, keyId },
       checkpointEntry: { ...other.checkpointEntry, keyId, environment: 'staging' },
     };
-    mixed = await signCheckpointsV1(await recordV1Proof('class', await sessionAnchorV1(keys)), keys.checkpoint, {
+    mixed = await signCheckpoints(await recordProof('class', await sessionAnchor(keys)), keys.checkpoint, {
       eventIndexes: [1, 3],
     });
     const second = mixed.checkpoints!.filter((cp) => cp.signature !== undefined)[1]!;
-    second.signature = cloneV1(await createSignedCheckpointV1(second.signature!.payload, staging.checkpoint));
+    second.signature = cloneJson(await createSignedCheckpointV2(second.signature!.payload, staging.checkpoint));
   });
 
   const bothKeys = () => [keys.checkpointEntry, staging.checkpointEntry];
 
   it('counts no coverage, density or post-hoc comparison for staging-signed checkpoints', async () => {
-    const result = await verifyStaging(V1, WITHOUT_STAGING);
-    const eventCount = V1.load().proof.events.length;
+    const result = await verifyStaging(V2, WITHOUT_STAGING);
+    const eventCount = V2.load().proof.events.length;
 
-    expect((result.detail as TypingProofV1Detail).signedCheckpoints).toEqual({
+    expect((result.detail as TypingProofV2Detail).signedCheckpoints).toEqual({
       coverage: {
         signedCount: 0,
         lastSignedEventIndex: null,
@@ -344,7 +361,7 @@ describe('typing-proof@1 evidence counting with untrusted keys (#987)', () => {
     expect(result.trust.keys.map((k) => [k.role, k.keyId, k.untrustedEnvironment])).toEqual([
       ['session-token', keys.checkpoint.keyId, undefined],
       ['checkpoint', keys.checkpoint.keyId, undefined],
-      ['checkpoint', 'v1-test-staging', 'staging'],
+      ['checkpoint', 'test-staging', 'staging'],
     ]);
   });
 
@@ -374,7 +391,7 @@ describe('projectSpecResult of evidence signed by an untrusted environment (#987
     }).result;
 
   it('has the same shape as the legacy verifier gives to the same kind of proof', async () => {
-    const projected = await project(V1.load(), asStaging(V1.key()));
+    const projected = await project(V2.load(), asStaging(V2.key()));
     const legacy = await verifyProofFile(LEGACY.load() as unknown as ProofFile, undefined, {
       mode: 'fast',
       signedCheckpointKeyRegistry: [asStaging(LEGACY.key())],
@@ -393,13 +410,13 @@ describe('projectSpecResult of evidence signed by an untrusted environment (#987
     });
 
     expect(shape(projected)).toEqual(shape(legacy));
-    expect(projected.rootAnchorUntrustedKey).toEqual({ keyId: V1.key().keyId, environment: 'staging' });
-    expect(projected.signedCheckpoints?.untrustedKeys).toEqual([{ keyId: V1.key().keyId, environment: 'staging' }]);
+    expect(projected.rootAnchorUntrustedKey).toEqual({ keyId: V2.key().keyId, environment: 'staging' });
+    expect(projected.signedCheckpoints?.untrustedKeys).toEqual([{ keyId: V2.key().keyId, environment: 'staging' }]);
   });
 
   it('does not explain a token and checkpoints that failed the checks as merely untrusted evidence', async () => {
     // 期限切れの staging の鍵: 鍵の記録には環境が残るが、検査は失敗なので「証拠が無い」には写さない
-    const projected = await project(V1.load(), { ...asStaging(V1.key()), validUntil: '2026-01-02T00:00:00.000Z' });
+    const projected = await project(V2.load(), { ...asStaging(V2.key()), validUntil: '2026-01-02T00:00:00.000Z' });
 
     expect(projected.valid).toBe(false);
     expect(projected.rootAnchorFailure?.code).toBe('token-invalid');
@@ -409,8 +426,8 @@ describe('projectSpecResult of evidence signed by an untrusted environment (#987
   });
 
   it('names an untrusted key only for the kind of evidence it signed, and only the untrusted ones', async () => {
-    const proof = V1.load();
-    const spec = await verifyStaging(V1, WITHOUT_STAGING);
+    const proof = V2.load();
+    const spec = await verifyStaging(V2, WITHOUT_STAGING);
     spec.trust.keys = [
       { role: 'session-token', keyId: 'token-staging', status: 'trusted', untrustedEnvironment: 'staging' },
       { role: 'checkpoint', keyId: 'cp-production', status: 'trusted' },
@@ -429,8 +446,8 @@ describe('projectSpecResult of evidence signed by an untrusted environment (#987
   });
 
   it('names no untrusted key when there is no signed checkpoint and the token key is trusted', async () => {
-    const keys = await createV1TestKeys();
-    const proof = await recordV1Proof('class', await sessionAnchorV1(keys));
+    const keys = await createTestKeys();
+    const proof = await recordProof('class', await sessionAnchor(keys));
     const spec = await verifyProofBySpec(proof, context([keys.checkpointEntry], WITHOUT_STAGING));
     const { result } = projectSpecResult({ proof, events: proof.proof.events, spec });
 

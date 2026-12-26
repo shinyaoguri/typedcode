@@ -8,7 +8,7 @@
  *
  * legacy 1.2.0 (#995) は写さない: 入口が `detail.legacyProof` に返す `verifyProofFile` の結果そのものを射影にする。
  * 共通の `checks` から組み直すと、`errorMessage`・`errorAt`・署名 cp の `details` など、legacy の出力が出している値が失われる。
- * 下の規則は新仕様 (typing-proof@1・typing-proof@2) と、仕様の検証器に渡せなかった入力に当てはまる。
+ * 下の規則は新仕様 (typing-proof@2) と、仕様の検証器に渡せなかった入力に当てはまる。
  *
  * 純関数だけを置く。写し方の規則 (不変条件 15「legacy より甘くしない」と同じ考え方):
  * - **自由文を読まない**。写す元は `checks` の `status` / `code`・`limitations`・`acceptance`・`detail` だけ
@@ -99,7 +99,7 @@ const CODE_TEXT: Readonly<Record<string, string>> = {
   'token-invalid': 'the session start token could not be verified',
   'token-fingerprint-mismatch': 'the session start token was issued for another device fingerprint',
   'token-session-mismatch': 'the session start token belongs to another session than the signed checkpoints',
-  'exam-package-malformed': 'the exam package is not a valid exam-package@1 file',
+  'exam-package-malformed': 'the exam package is not a valid exam-package@2 file',
   'exam-authority-key-untrusted': 'the exam package is signed by a key this verifier does not trust',
   'exam-binding-invalid': 'the proof is not bound to the exam package',
   'exam-language-not-allowed': 'a language used in the proof is not allowed by the exam package',
@@ -120,18 +120,12 @@ const CODE_TEXT: Readonly<Record<string, string>> = {
   'seb-attestation-chain-mismatch': 'a SEB attestation was issued for another chain or for a later point of this chain',
 };
 
-/** 仕様ごとに違う文 (ほかは `CODE_TEXT`) */
-const SPEC_CODE_TEXT: Readonly<Partial<Record<SpecId, Readonly<Record<string, string>>>>> = {
-  'typing-proof@2': { 'exam-package-malformed': 'the exam package is not a valid exam-package@2 file' },
-};
-
 /**
- * 検査の `code` を 1 文にする。知らない code は code をそのまま出す (固定の語彙なので無害)。`spec` は、仕様の名前が入る文を
- * その仕様のものにするために渡す (省略は typing-proof@1 の文)
+ * 検査の `code` を 1 文にする。知らない code は code をそのまま出す (固定の語彙なので無害)
  */
-export function describeCheckCode(code: SpecCheckCode | undefined, spec?: SpecId): string {
+export function describeCheckCode(code: SpecCheckCode | undefined): string {
   if (code === undefined) return 'verification failed';
-  return (spec && SPEC_CODE_TEXT[spec]?.[code]) ?? CODE_TEXT[code] ?? code;
+  return CODE_TEXT[code] ?? code;
 }
 
 /**
@@ -370,7 +364,7 @@ export function projectSpecResult(
   let errorMessage: string | undefined;
   if (notEvaluated) errorMessage = NOT_EVALUATED_TEXT[notEvaluated.code];
   else if (!evaluated) errorMessage = describeSupport(spec.support, options.verifierName ?? 'verifier');
-  else if (failure) errorMessage = describeCheckCode(failure.code, spec.support.spec);
+  else if (failure) errorMessage = describeCheckCode(failure.code);
   else if (!policyClean) errorMessage = spec.acceptance.violations[0]?.message;
 
   const detail = spec.detail && 'languageHistory' in spec.detail ? spec.detail : undefined;
@@ -422,7 +416,7 @@ const NO_EXAM_BLOCK_REASON = 'Proof has no exam block';
 
 /** legacy の proof に、legacy の形式でない問題パッケージを渡したときの理由 */
 const LEGACY_PROOF_NEEDS_LEGACY_PACKAGE =
-  'This proof is a legacy typing proof, which cannot be bound to an exam-package@1 file (a .tcexam package is required)';
+  'This proof is a legacy typing proof, which cannot be bound to an exam-package@2 file (a .tcexam package is required)';
 
 /** 失敗した束縛 (全項目 false)。理由だけを持つ。個別の項目が false なのは「通らなかった」であって「その検査が失敗した」ではない */
 function rejectedBinding(reason: string): ExamBindingVerificationResult {
@@ -459,7 +453,7 @@ export interface ExamBindingProjection {
  * 問題束縛の判定と内訳を、legacy の `ExamBindingVerificationResult` の形で返す (#995。verify-cli と verify が同じ関数を呼ぶ)。
  *
  * - 問題パッケージを渡していない・仕様の検証器に渡せなかった入力・検証を始めなかった proof (#1060) → undefined (束縛を語らない)
- * - 渡したのに束縛できない組み合わせは失敗にする: exam ブロックの無い proof (#218)、legacy の proof に exam-package@1 (#933)、
+ * - 渡したのに束縛できない組み合わせは失敗にする: exam ブロックの無い proof (#218)、legacy の proof に新仕様の問題パッケージ (#933)、
  *   新仕様の proof に、その仕様が組めない版のパッケージ (`.tcexam` を含む)。渡したパッケージを黙って無視しない
  */
 export function projectExamBinding(input: ExamBindingProjectionInput): ExamBindingProjection | undefined {
@@ -484,7 +478,7 @@ export function projectExamBinding(input: ExamBindingProjectionInput): ExamBindi
   const extras = { timeBox: detail?.timeBox ?? null, ...(detail?.starter ? { starter: detail.starter } : {}) };
   if (!passed(check)) {
     return {
-      binding: { ...rejectedBinding(describeCheckCode(check.code, spec.support.spec)), ...extras },
+      binding: { ...rejectedBinding(describeCheckCode(check.code)), ...extras },
       stepwise: false,
     };
   }

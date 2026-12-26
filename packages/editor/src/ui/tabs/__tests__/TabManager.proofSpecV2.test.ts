@@ -54,7 +54,7 @@ vi.mock('../../../services/SessionStorageService.js', () => ({
   }),
 }));
 
-const spec = vi.hoisted(() => ({ next: 'typing-proof@2' as 'legacy' | 'typing-proof@1' | 'typing-proof@2' }));
+const spec = vi.hoisted(() => ({ next: 'typing-proof@2' as 'legacy' | 'typing-proof@2' }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
   resolveNewTabProofSpec: () => spec.next,
@@ -66,7 +66,7 @@ const { TabManager } = await import('../TabManager.js');
 
 const components = { userAgent: 'TabManager v2 test', language: 'en' } as unknown as FingerprintComponents;
 const FINGERPRINT_HASH = typingProofV1.computeFingerprintHashV1(components);
-const SPECS: readonly ProofWriterSpec[] = ['legacy', 'typing-proof@1', 'typing-proof@2'];
+const SPECS: readonly ProofWriterSpec[] = ['legacy', 'typing-proof@2'];
 
 let signer: SessionStartSigner;
 beforeAll(async () => {
@@ -93,8 +93,14 @@ function bareToken(payload: Record<string, unknown>): AnySessionToken {
     keyId: 'k1',
   } as unknown as AnySessionToken;
 }
-const TOKEN_V1 = bareToken({ kind: 'session-token', specVersion: 1, proofSpec: 'typing-proof@1' });
+/** legacy の token の形。editor は取りに行かないが、同じセッションに同居しても混ぜない */
+const LEGACY_TOKEN = bareToken({ version: 1 });
 const UNKNOWN_TOKENS = {
+  'a session-token@1, which is no longer read (#1403)': bareToken({
+    kind: 'session-token',
+    specVersion: 1,
+    proofSpec: 'typing-proof@1',
+  }),
   'a newer session-token version': bareToken({ kind: 'session-token', specVersion: 3, proofSpec: 'typing-proof@3' }),
   'a session-token that names another proof spec': bareToken({
     kind: 'session-token',
@@ -349,31 +355,28 @@ describe('signing the first checkpoint', () => {
     await vi.waitFor(() => expect(signedEventIndexes(tab.typingProof)).toEqual([0]), { timeout: 3000 });
   });
 
-  it.each(['legacy', 'typing-proof@1'] as const)(
-    'asks for no signature when a %s tab is created, because its first checkpoint comes at the 100th event',
-    async (tabSpec) => {
-      spec.next = tabSpec;
-      const { tabManager } = await setup();
-      ui.performVerificationWithUI.mockResolvedValue(verification(null));
+  it('asks for no signature when a legacy tab is created, because its first checkpoint comes at the 100th event', async () => {
+    spec.next = 'legacy';
+    const { tabManager } = await setup();
+    ui.performVerificationWithUI.mockResolvedValue(verification(null));
 
-      const tab = await createTab(tabManager);
+    const tab = await createTab(tabManager);
 
-      expect(tab.typingProof.checkpoints).toEqual([]);
-      expect(signServer.bodies).toEqual([]);
-    }
-  );
+    expect(tab.typingProof.checkpoints).toEqual([]);
+    expect(signServer.bodies).toEqual([]);
+  });
 });
 
 describe('choosing the session token of a typing-proof@2 tab', () => {
-  it('neither binds nor signs with a session-token@1 of the same session', async () => {
+  it('neither binds nor signs with a legacy token of the same session', async () => {
     const { tabManager, internals } = await setup();
-    ui.performVerificationWithUI.mockResolvedValue(verification(TOKEN_V1));
+    ui.performVerificationWithUI.mockResolvedValue(verification(LEGACY_TOKEN));
 
     const tab = await createTab(tabManager);
 
     expect(tab.typingProof.getTypingProofV2Context()?.anchor).toEqual({ type: 'none' });
     expect(internals.findSigningToken(undefined, 'typing-proof@2')).toBeNull();
-    expect(internals.findSigningToken(undefined, 'typing-proof@1')).toBe(TOKEN_V1);
+    expect(internals.findSigningToken(undefined, 'legacy')).toBe(LEGACY_TOKEN);
     expect(signServer.bodies).toEqual([]);
   });
 
@@ -389,10 +392,10 @@ describe('choosing the session token of a typing-proof@2 tab', () => {
         const tab = await createTab(tabManager);
         await Promise.resolve();
 
-        const anchor = (tab.typingProof.getTypingProofV1Context() ?? tab.typingProof.getTypingProofV2Context())?.anchor;
+        const anchor = tab.typingProof.getTypingProofV2Context()?.anchor;
         expect(anchor ?? { type: 'none' }).toEqual({ type: 'none' });
         expect(tab.typingProof.sessionStartToken).toBeNull();
-        expect(SPECS.map((each) => internals.findSigningToken(undefined, each))).toEqual([null, null, null]);
+        expect(SPECS.map((each) => internals.findSigningToken(undefined, each))).toEqual([null, null]);
       }
     }
   );
@@ -401,7 +404,7 @@ describe('choosing the session token of a typing-proof@2 tab', () => {
     const { tabManager, internals } = await setup();
     const expired = await tokenV2();
     const fresh = await tokenV2('2026-12-20T01:00:00.000Z');
-    ui.performVerificationWithUI.mockResolvedValue(verification(expired, TOKEN_V1));
+    ui.performVerificationWithUI.mockResolvedValue(verification(expired, LEGACY_TOKEN));
     // 通信を挟むので、拒否の処理が片付いた後に届く
     turnstile.performTurnstileVerification.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -424,7 +427,7 @@ describe('choosing the session token of a typing-proof@2 tab', () => {
       expect.objectContaining({ sessionStart: expect.objectContaining({ proofSpec: 'typing-proof@2' }) })
     );
     expect(internals.findSigningToken(undefined, 'typing-proof@2')).toBe(fresh);
-    expect(internals.findSigningToken(undefined, 'typing-proof@1')).toBe(TOKEN_V1);
+    expect(internals.findSigningToken(undefined, 'legacy')).toBe(LEGACY_TOKEN);
   });
 });
 
@@ -436,7 +439,7 @@ describe('restoring a typing-proof@2 tab', () => {
       ui.performVerificationWithUI.mockResolvedValue(verification(null));
       const created = await createTab(tabManager);
       const before = [await typeChar(created.typingProof, 'a', 0), await typeChar(created.typingProof, 'b', 1)];
-      spec.next = 'typing-proof@1'; // 既定が別の仕様でも、復元したタブの仕様は変わらない
+      spec.next = 'legacy'; // 既定が別の仕様でも、復元したタブの仕様は変わらない
 
       const restored = await restoreThrough(path, created, 'ab');
       const after = await typeChar(restored, 'c', 2);

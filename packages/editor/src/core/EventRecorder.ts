@@ -304,7 +304,7 @@ export class EventRecorder {
 
   /**
    * typing-proof@2 のタブだけに記録する (#1143)。typing-proof@2 で足したイベント (撮影の失敗) と、起動の後の環境の
-   * 確認に使う。どちらもほかの仕様のタブには記録しない (@1 と legacy の記録を変えない)。後から作ったタブへ流し直さない
+   * 確認に使う。どちらもほかの仕様のタブには記録しない (legacy の記録を変えない)。後から作ったタブへ流し直さない
    */
   recordToV2Tabs(event: RecordEventInput): Promise<void> {
     if (!this.enabled || !this.initialized) return Promise.resolve();

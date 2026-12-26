@@ -18,6 +18,15 @@ export interface SealedExam {
   keysModule: string;
 }
 
+/** 保存した問題パッケージを読めなくする。読み込み直すと、条件を確かめられないまま試験が続く */
+export async function loseSavedExamPackage(page: Page, examId: string): Promise<void> {
+  await page.evaluate((id) => {
+    const keys = Object.keys(localStorage).filter((key) => key.includes('exam-packages') && key.includes(id));
+    if (keys.length !== 1) throw new Error(`unexpected package keys: ${Object.keys(localStorage).join(', ')}`);
+    localStorage.setItem(keys[0]!, '{broken');
+  }, examId);
+}
+
 export async function sealExam(
   page: Page,
   exam: Pick<Parameters<typeof buildExamPackageV2>[0], 'examId' | 'seb' | 'input'> & {

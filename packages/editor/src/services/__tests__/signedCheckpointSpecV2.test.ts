@@ -2,7 +2,7 @@
  * SignedCheckpointService の typing-proof@2 の扱い (#1175)。
  *
  * sign の body に `proofSpec: 'typing-proof@2'` を同送し、次の cp の `previousSignedCheckpointHash` を @2 の式で取る。
- * typing-proof@1 と legacy は `signedCheckpointSpecV1.test.ts` が見る。
+ * legacy は `signedCheckpointSpecLegacy.test.ts` が見る。
  */
 
 import { describe, expect, it, vi } from 'vitest';

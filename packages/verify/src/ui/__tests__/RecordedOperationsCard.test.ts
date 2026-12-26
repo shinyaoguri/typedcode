@@ -39,6 +39,7 @@ const NOTHING_RECORDED: AvailableRecordedOperations = {
   unrecordedReplacements: [],
   screenshotFailures: { count: 0, reasons: [] },
   lastEnvironmentProbe: null,
+  typingAssist: null,
 };
 
 /** 外部から 30 文字を貼って 5 文字を消し、その 20 文字を内部で写した。写しのうち 4 文字は元が決まらない */
@@ -198,6 +199,17 @@ describe('the recorded operations card (#1145)', () => {
     expect(text(probe)).toBe('実行環境の最後の確認 開始から 4m 05s / 画面に戻ったとき / 確認できなかった');
   });
 
+  it('shows which typing aids the editor declared as off (#1315)', () => {
+    const typingAssist = { probes: 2, unreadable: 0, completion: 'off', brackets: 'on', indent: 'mixed' } as const;
+    new RecordedOperationsCard().render({ ...NOTHING_RECORDED, typingAssist });
+
+    const assist = document.getElementById('recorded-typing-assist')!;
+    expect(assist.dataset).toMatchObject({ state: 'recorded', completion: 'off', brackets: 'on', indent: 'mixed' });
+    expect(text(assist)).toBe(
+      '入力の補助 補完: 切ってあった / 括弧の自動閉じ: 使えた / 自動インデント: 途中で変わった'
+    );
+  });
+
   it('says that the version does not record them, without any count, for a proof of an earlier version', () => {
     new RecordedOperationsCard().render({ status: 'not-recorded-by-spec' });
     expect(card().dataset.state).toBe('not-recorded-by-spec');
@@ -216,7 +228,7 @@ describe('the recorded operations card (#1145)', () => {
   it('says "no record" for each part that a typing-proof@2 proof does not hold', () => {
     render({});
     expect(badge()).toBe('記録なし');
-    expect(text(content()).match(/記録なし/g)).toHaveLength(5);
+    expect(text(content()).match(/記録なし/g)).toHaveLength(6);
     expect(text(content())).not.toMatch(/\d/);
   });
 
@@ -283,6 +295,10 @@ describe('the recorded operations card (#1145)', () => {
             reasons: SCREENSHOT_FAILURE_REASONS_V2.map((reason) => ({ reason, count: 1 })),
           },
         },
+        ...(['on', 'off', 'mixed', 'unknown'] as const).map((state) => ({
+          ...NOTHING_RECORDED,
+          typingAssist: { probes: 1, unreadable: 0, completion: state, brackets: state, indent: state },
+        })),
         ...PROBE_TRIGGERS_V2.flatMap((trigger) =>
           PROBE_STATUSES_V2.map((status) => ({
             ...NOTHING_RECORDED,

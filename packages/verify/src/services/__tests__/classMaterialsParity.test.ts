@@ -213,7 +213,7 @@ describe('loading a class package in the verify web app (#1258)', () => {
   it.each([
     ['a file that is not a class package', '{"schema":"tcclass/2"}', 'errors.classInvalidPackage'],
     ['a file that is not JSON', 'not json', 'errors.classInvalidPackage'],
-    ['a class package of a newer format', '{"schema":"tcclass/3"}', 'errors.classPackageNewerFormat'],
+    ['a class package of a newer format', '{"schema":"tcclass/4"}', 'errors.classPackageNewerFormat'],
   ])('keeps the previous comparison and says why when it is given %s', async (_label, content, errorKey) => {
     const web = await open('week-5.zip', submission);
     const [first] = web.proofTabs();

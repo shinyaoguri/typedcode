@@ -50,6 +50,7 @@ export function safe(value: unknown): string {
 
 import {
   SHORT_ABSENCE_MS,
+  TYPING_ASSIST_ITEMS,
   displayedIssueIntervals,
   hasAcceptancePolicy,
   inputOriginOf,
@@ -57,6 +58,8 @@ import {
 } from '@typedcode/shared';
 import type {
   AcceptancePolicy,
+  TypingAssistCheck,
+  TypingAssistItem,
   MonitoringEvidence,
   MonitoringPolicy,
   ExamStarterCheck,
@@ -79,6 +82,7 @@ import type {
   KeystrokeSampleStatus,
   PoswCheckSummary,
   ProcessSummary,
+  RecordedAssistState,
   RecordedOperations,
   RecordedReplacement,
   RecordedSearch,
@@ -86,6 +90,9 @@ import type {
   ProcessKeyMoment,
   ScreenshotVerificationSummary,
   SebEvidence,
+  EvaluatedInputConditions,
+  InputConditionsEvidence,
+  InputConditionsNotApplicableCode,
   ProofExtractionFailureReason,
   RootAnchorFailure,
   UntrustedEnvironmentKey,
@@ -138,6 +145,8 @@ export interface VerificationOutput {
    * `--- SEB ---` 節を出す。
    */
   seb?: SebEvidence;
+  /** 問題パッケージの入力条件と記録の照合 (#1324 / ADR-1017)。`--- Input conditions ---` 節を出す。 */
+  inputConditions?: InputConditionsEvidence;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない。 */
   analysis?: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。 */
@@ -267,6 +276,13 @@ const SEB_RECORD_CODES: ReadonlySet<string> = new Set([
   'seb-not-recorded',
 ]);
 
+/** 入力条件を照合して落ちた違反の code (#1324)。照合できなかったことは受験者の記録の話ではないので含めない。 */
+const INPUT_RECORD_CODES: ReadonlySet<string> = new Set([
+  'external-input-recorded',
+  'assist-differs',
+  'assist-declaration-missing',
+]);
+
 /** 違反の行の末尾に添える件数 (shared が数えた数値。出力の契約をそろえるため `safe()` を通す)。 */
 function violationTail(v: AcceptancePolicyResult['violations'][number]): string {
   if (v.unsignedTailEvents !== undefined) return ` (${safe(v.unsignedTailEvents)} unsigned trailing events)`;
@@ -286,11 +302,13 @@ function formatAcceptancePolicy(policy: AcceptancePolicyResult | undefined): str
   const monitoring = policy.monitoringApplied;
   const anyMonitoring = !!monitoring && (monitoring.requireScreenshots || monitoring.requireScreenShare);
   const requireSeb = policy.sebApplied?.requireSeb === true;
-  if (!hasAcceptancePolicy(policy.applied) && !anyMonitoring && !requireSeb) return [];
+  const requireInput = policy.inputConditionsApplied?.requireInputConditions === true;
+  if (!hasAcceptancePolicy(policy.applied) && !anyMonitoring && !requireSeb && !requireInput) return [];
   const applied = [
     ...POLICY_FLAGS.filter(([key]) => policy.applied[key]).map(([, flag]) => flag),
     ...MONITORING_FLAGS.filter(([key]) => monitoring?.[key]).map(([, flag]) => flag),
     ...(requireSeb ? ['--require-seb'] : []),
+    ...(requireInput ? ['--require-input-conditions'] : []),
   ];
   const lines = ['', c('cyan', '--- Acceptance policy ---'), `Applied:     ${applied.join(', ')}`];
   if (!policy.evaluated) {
@@ -319,6 +337,14 @@ function formatAcceptancePolicy(policy: AcceptancePolicyResult | undefined): str
       c(
         'dim',
         '  Note: this is not by itself a finding of misconduct. Opening another .seb file without quitting SEB first, or a network failure, can cause it; review it with the student.'
+      )
+    );
+  }
+  if (policy.violations.some((v) => INPUT_RECORD_CODES.has(v.code))) {
+    lines.push(
+      c(
+        'dim',
+        '  Note: this is not by itself a finding of misconduct. It says what the proof records; review it with the student.'
       )
     );
   }
@@ -460,6 +486,112 @@ const CLASS_LISTING_TEXT: Readonly<Record<ClassAttachmentCheck['listing'], strin
   'invalid-list': 'attachments.json cannot be read',
 };
 
+/** 入力の補助の項目 (#1315)。editor の画面の言い方にそろえる */
+const TYPING_ASSIST_LABELS: Record<TypingAssistItem, string> = {
+  completion: 'completion',
+  brackets: 'auto-closing brackets',
+  indent: 'auto-indent',
+};
+
+const typingAssistNames = (items: readonly TypingAssistItem[]): string =>
+  items.map((item) => TYPING_ASSIST_LABELS[item]).join(', ');
+
+/**
+ * 入力の補助の指定と、proof の宣言の照合 (#1315・#1324)。`source` は指定を書いた配布物。食い違いは事実だけを書く (理由は記録
+ * からは決められない)
+ */
+function formatTypingAssistCheck(
+  { code, turnedOff, differences }: TypingAssistCheck,
+  source: 'class package' | 'exam package'
+): string[] {
+  const label = 'Typing aids:';
+  const off = typingAssistNames(turnedOff);
+  switch (code) {
+    case 'assist-not-specified':
+      return [`${label} ${c('dim', 'NOT SPECIFIED')}: the ${source} turns nothing off`];
+    case 'assist-allowed':
+      return [`${label} ${c('dim', 'ALLOWED')}: the ${source} keeps all of them`];
+    case 'assist-as-specified':
+      return [`${label} ${c('green', 'AS SPECIFIED')}: turned off in every record (${off})`];
+    case 'assist-declaration-missing':
+      return [
+        `${label} ${c('yellow', 'NOT CONFIRMED')}: the ${source} turns off ${off}, but the proof does not record it in every check`,
+      ];
+    case 'assist-differs':
+      return [
+        `${label} ${c('yellow', 'DIFFERS')}: the ${source} turns off ${off}, but the proof records them as on`,
+        ...differences
+          .slice(0, MAX_ASSIST_DIFFERENCES)
+          .map(({ eventIndex, items }) => `  on:        ${typingAssistNames(items)} @ event ${eventIndex}`),
+        ...(differences.length > MAX_ASSIST_DIFFERENCES
+          ? [`  (+${differences.length - MAX_ASSIST_DIFFERENCES} more)`]
+          : []),
+      ];
+  }
+}
+
+/** 入力条件を照合できない理由 (#1324) */
+const INPUT_NOT_COMPARED_TEXT: Readonly<Record<InputConditionsNotApplicableCode, string>> = {
+  'input-unsupported-spec': 'the spec of this proof does not record them',
+  'input-package-not-provided': 'no exam package was provided (--exam-package)',
+  'input-binding-not-verified': 'the proof is not verified to be bound to the exam package',
+};
+
+/** 外部入力の記録を並べる件数 */
+const MAX_EXTERNAL_INPUTS = 10;
+
+function formatExternalInputCheck(check: EvaluatedInputConditions['externalInput']): string[] {
+  const label = 'Pasting and dropping from outside:';
+  const lines: string[] = [];
+  switch (check.code) {
+    case 'external-input-not-specified':
+      return [`${label} ${c('dim', 'NOT SPECIFIED')}: the exam package does not say`];
+    case 'external-input-allowed':
+      return [`${label} ${c('dim', 'ALLOWED')}: the exam package allows it`];
+    case 'external-input-none':
+      lines.push(`${label} ${c('green', 'NO RECORD')}: not allowed, and the proof has no record of it`);
+      break;
+    case 'external-input-recorded': {
+      const count = check.eventIndexes.length;
+      const shown = check.eventIndexes.slice(0, MAX_EXTERNAL_INPUTS).join(', ');
+      const more = count > MAX_EXTERNAL_INPUTS ? ` (+${count - MAX_EXTERNAL_INPUTS} more)` : '';
+      lines.push(
+        `${label} ${c('yellow', 'RECORDED')}: not allowed, but the proof records it ${count} time(s)`,
+        `  at event:  ${shown}${more}`
+      );
+      break;
+    }
+  }
+  const unconfirmed = check.unconfirmedInternalPastes.length;
+  if (unconfirmed > 0) {
+    lines.push(
+      `  ${unconfirmed} more paste(s) recorded as copied inside the editor, whose copy is not in this proof (copying from another tab looks like this; not counted above)`
+    );
+  }
+  return lines;
+}
+
+/**
+ * `--- Input conditions ---` 節 (#1324 / ADR-1017 決定 5)。問題パッケージと照合できたときと、`--require-input-conditions` を
+ * 立てたときに出す。要件を立てなければ参考で、合否に効かない。
+ */
+function formatInputConditions(input: InputConditionsEvidence | undefined, required: boolean): string[] {
+  if (!input) return [];
+  const lines = ['', c('cyan', `--- Input conditions${required ? '' : ' (advisory)'} ---`)];
+  if (input.status === 'not-applicable') {
+    lines.push(`Not compared (${safe(input.code)}): ${INPUT_NOT_COMPARED_TEXT[input.code]}`);
+    return lines;
+  }
+  lines.push(
+    ...formatExternalInputCheck(input.externalInput),
+    ...formatTypingAssistCheck(input.assist, 'exam package')
+  );
+  return lines;
+}
+
+/** 食い違った宣言を並べる件数。タブへ戻るたびに 1 件残るので、多いと画面が埋まる */
+const MAX_ASSIST_DIFFERENCES = 5;
+
 /** 名前の列を 1 行に (提出物の自己申告なので `safe()`。多ければ先頭だけ) */
 function formatNames(names: readonly string[], limit = 10): string {
   const shown = names.slice(0, limit).map(safe).join(', ');
@@ -496,6 +628,7 @@ export function formatClassMaterials(check: ClassAttachmentCheck): string {
       lines.push(c('yellow', '  ! produced by a run of another version of the source than the submitted one'));
     }
   }
+  if (check.assist) lines.push(...formatTypingAssistCheck(check.assist, 'class package'));
   lines.push(
     c('dim', '  Note: self-reported by the editor of the student, outside the proof. It does not change the verdict.')
   );
@@ -847,6 +980,13 @@ const PROBE_STATUS_LABELS: Record<EnvironmentProbe['status'], string> = {
   failed: 'could not be completed',
 };
 
+const ASSIST_STATE_LABELS: Record<RecordedAssistState, string> = {
+  on: 'on',
+  off: 'off',
+  mixed: 'on in some checks, off in others',
+  unknown: 'not known',
+};
+
 /**
  * 検索語・置換の文字列 (利用者が入れた値) を、引用符つきの 1 行で出す。改行・タブ・ESC などは JSON の書き方 (`\n`・
  * `\u001b`) で見せる: 落とすと別の文字列に読める。残る制御文字 (DEL・C1) と長さの上限は `safe()`。proof が先頭しか
@@ -1000,6 +1140,16 @@ function formatRecordedOperations(operations: RecordedOperations): string[] {
     `Last environment check: ${
       lastEnvironmentProbe
         ? `${formatDurationMs(lastEnvironmentProbe.elapsedMs)} after the start, ${PROBE_TRIGGER_LABELS[lastEnvironmentProbe.trigger]}, ${PROBE_STATUS_LABELS[lastEnvironmentProbe.status]} @ event ${lastEnvironmentProbe.eventIndex}`
+        : 'no record'
+    }`
+  );
+  const { typingAssist } = operations;
+  lines.push(
+    `Typing aids: ${
+      typingAssist
+        ? TYPING_ASSIST_ITEMS.map(
+            (item) => `${TYPING_ASSIST_LABELS[item]} ${ASSIST_STATE_LABELS[typingAssist[item]]}`
+          ).join('; ')
         : 'no record'
     }`
   );
@@ -1389,6 +1539,12 @@ export function formatResult(result: VerificationOutput): string {
   lines.push(...formatAcceptancePolicy(result.policy));
   lines.push(...formatMonitoring(result.monitoring));
   lines.push(...formatSeb(result.seb));
+  lines.push(
+    ...formatInputConditions(
+      result.inputConditions,
+      result.policy?.inputConditionsApplied?.requireInputConditions === true
+    )
+  );
 
   // 試験モード (ADR-0006): exam ブロックがあれば束縛検証セクションを出す。
   if (result.exam) lines.push(...formatExamSection(result.exam));
@@ -1481,6 +1637,7 @@ ${c('cyan', 'Usage:')}
                    [--class-package <file.tcclass>]
                    [--require-anchor-density] [--require-root-anchor]
                    [--require-signed-checkpoints] [--require-final-anchor]
+                   [--require-input-conditions]
                    [--allow-staging-keys] [--allow-beta-keys]
                    [--analysis-json <out.json>] [--result-json <out.json>]
                    [--analysis-bundle <out.json>]
@@ -1512,6 +1669,8 @@ ${c('cyan', 'Options:')}
                    unidentified, plus the run outputs in outputs/ and whether they came
                    from the submitted source. The list is self-reported by the editor
                    and not covered by the proof: advisory, never affects the exit code.
+                   If the package turns off typing aids (completion, auto-closing brackets,
+                   auto-indentation), also compares that with what the proof declares.
   --require-anchor-density
                    Fail (exit 1) when signed checkpoints are too sparse for the claimed
                    session (ADR-0016) — e.g. a single end checkpoint anchoring a long
@@ -1564,6 +1723,16 @@ ${c('cyan', 'Options:')}
                    Off by default. A match is not proof that SEB was used: the Config Key
                    can be computed from the .seb file. A violation is not a finding of
                    misconduct either.
+  --require-input-conditions
+                   Fail (exit 1) unless the proof's records agree with the input conditions
+                   of the exam package given with --exam-package (ADR-1017, #1324): text
+                   pasted or dropped from outside although it is not allowed, a typing aid
+                   recorded as on although it is turned off, and the cases that cannot be
+                   confirmed (no exam package, a proof not bound to it, a spec other than
+                   typing-proof@2, no record of the typing aids). A condition the package
+                   does not specify, or allows, is never a violation. Off by default; the
+                   comparison is then shown as advisory. A violation is not a finding of
+                   misconduct.
                    The --require-* options form the acceptance policy: violations are
                    listed under "--- Acceptance policy ---", apart from tampering, and
                    are not evaluated for a proof that already failed verification.

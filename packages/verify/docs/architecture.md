@@ -6,7 +6,7 @@
 
 | ディレクトリ | 役割 |
 |---|---|
-| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `VerificationProgressView` (検証の進み具合の表示。段階の状態の正本。`ResultPanel` が 1 つ持つ。#1344), `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録と、答案の文字の由来。#1145・#1146), `CheckpointReceiptsSection` (署名 cp の受領から読める時刻の範囲。時刻アンカーのカードの中。#1147), `ClassMaterialsCard` (授業の教材の照合。#1258), `ChartEventSelector` |
+| `ui/` | `AppController`, `TabBar`, `ActivityBar`, `StatusBarUI`, `ResultPanel`, `VerificationProgressView` (検証の進み具合の表示。段階の状態の正本。`ResultPanel` が 1 つ持つ。#1344), `Sidebar`, `AnalysisReportCard` (ADR-0009 の advisory 表示。打鍵動態の旧 `TypingPatternCard` はここに統合済み), `ProcessSummaryCard` (W3 プロセス要約), `RecordedOperationsCard` (typing-proof@2 で増えた記録と、答案の文字の由来。#1145・#1146), `CheckpointReceiptsSection` (署名 cp の受領から読める時刻の範囲。時刻アンカーのカードの中。#1147), `ClassMaterialsCard` (授業の配布物との照合。#1258), `ChartEventSelector` |
 | `ui/controllers/` | `VerificationController`, `TabController` (描き直しの判断に使う「最後に描いたタブとその状態」もここだけが持つ。#1345), `FileController`, `FolderController`, `ChartController` |
 | `state/` | `VerificationQueue`, `UIStateManager`, `VerifyTabManager`, `ChartState` |
 | `charts/` | `TimelineChart`, `MouseChart`, `IntegratedChart`, `SeekbarController` (Chart.js), `DeferredChartPanels` (表示しているパネルだけを描き、非表示のパネルはタブを表示したときに描く。#1073 / #1077), `pointSeries` (統合グラフの点の系列の定義の一覧。種類ごとの高さ・色・形。#1353), `typingSpeedSeries` (統合グラフとタイムラインが共有する速度の系列), `eventIndexLookup` (点からイベント列の位置を引く表) |
@@ -41,7 +41,7 @@ File Selection (drag&drop / FSA API)
         (@typedcode/verifier の verifyProofWithDetail → resultDataOf)
      どちらも中身は shared の verifyProofBySpec (不変条件 15。仕様の識別・metadata / chain / PoSW / finalHash / content / checkpoint /
      署名済み cp / sessionStartToken 突合・問題パッケージの束縛の合成は**すべて shared**。対応していない版は検査しない。
-     問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@1 / exam-package@2 に分けて読み、検証せずに渡す)
+     問題パッケージは services/examPackageInput が中身で .tcexam / exam-package@2 に分けて読み、検証せずに渡す)
      ├─ services/specResult (shared の projectSpecResult) で既存の結果の形に写す = verify-cli と同じ判定
      │  (#218: package を渡したのに exam ブロックが無い proof は、黙って無視せず束縛の失敗にする)
      └─ runAnalysis (ADR-0009。advisory のみ・valid に不反映・失敗しても検証結果を落とさない)

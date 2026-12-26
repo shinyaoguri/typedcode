@@ -1,8 +1,8 @@
 /**
- * /api/checkpoint/sign の判定のうち、KV にも時計にも触れない部分。
+ * /api/checkpoint/sign の判定のうち、保存先にも時計にも触れない部分。
  *
- * どれも引数だけで結果が決まる純関数で、現在時刻も引数で受け取る。呼ぶ順序は `handleSignCheckpoint`
- * (checkpoint.ts) が決める。断るときは応答とログの中身を `Rejection` で返し、応答を作って
+ * どれも引数だけで結果が決まる純関数で、現在時刻も引数で受け取る。呼ぶ順序は、KV の経路 (checkpoint.ts) と
+ * Durable Object の経路 (sessionSigning.ts) が決める。断るときは応答とログの中身を `Rejection` で返し、応答を作って
  * ログに出すのは呼び出し側。
  */
 
@@ -17,16 +17,12 @@ import type {
   SessionStartTokenVerificationResult,
   SignedCheckpointEnvelope,
   SignedCheckpointInput,
-  SignedCheckpointPayloadV1,
   SignedCheckpointPayloadV2,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
 
 /** 署名 cp の envelope。種類は検証した token の種類で決まる (#915) */
-export type IssuedCheckpointEnvelope =
-  | SignedCheckpointEnvelope
-  | SignedEnvelopeV1<SignedCheckpointPayloadV1>
-  | SignedEnvelopeV1<SignedCheckpointPayloadV2>;
+export type IssuedCheckpointEnvelope = SignedCheckpointEnvelope | SignedEnvelopeV1<SignedCheckpointPayloadV2>;
 
 export interface SessionRecord {
   /**
@@ -149,7 +145,7 @@ export function judgeTokenUse(context: TokenUseContext): { ok: true } | { ok: fa
   if (nowMs - tokenIssuedAtMs > SESSION_TOKEN_MAX_AGE_MS) {
     return reject(401, { error: 'Session start token has expired; obtain a new one', code: 'TOKEN_EXPIRED' });
   }
-  // #915: 要求した cp の種類が token の種類と違えば拒否する (legacy の token + `@1` の cp、`@1` の token + `@2` の cp など)。
+  // #915: 要求した cp の種類が token の種類と違えば拒否する (legacy の token + `@2` の cp など)。
   // 省略は token の種類に従う。token の検証の後・KV read より前。
   if (requestedSpec !== undefined && requestedSpec !== tokenSpec) {
     return reject(400, { error: 'proofSpec does not match the session start token', code: 'SPEC_MISMATCH' });

@@ -9,17 +9,12 @@ import {
   CLASS_POLICY_PRESETS,
   decodeExamPlaintext,
   decryptExamPackage,
-  decryptExamPackageV1,
   decryptExamPackageV2,
   examPackageCoreOfV2,
   parseClassPackage,
-  parseExamPackageV1,
   parseExamPackageV2,
   readClassPackage,
   verifyExamPackageFileV2WithRegistry,
-  verifyExamPackageFileSignatureV1,
-  examPackageCoreOfV1,
-  typingProofV1,
   typingProofV2,
   type ClassPolicyPreset,
 } from '@typedcode/shared';
@@ -227,6 +222,24 @@ describe('exporting an exam definition', () => {
     expect(pkg?.policy).toEqual(CLASS_POLICY_PRESETS[preset]);
   });
 
+  it('writes the chosen typing aids into a class package as tcclass/3 (#1315)', async () => {
+    const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
+    const { workspace } = await setup({ ...material(), 'c.exam.yaml': exam });
+    const bundle = await workspace.buildExamBundle('c.exam.yaml');
+    if (bundle.status !== 'ok') throw new Error('cannot export');
+    const classAssist = { completion: false, brackets: true, indent: true };
+    const now = new Date('2026-06-10T01:00:00.000Z');
+    const distribution = await createDistribution(bundle.exam, bundle.problems, {
+      classPolicy: 'take-home',
+      classAssist,
+      now,
+    });
+    expect(readClassPackage(JSON.parse(distribution.content))).toMatchObject({
+      ok: true,
+      package: { schema: 'tcclass/3', assist: classAssist, policy: CLASS_POLICY_PRESETS['take-home'] },
+    });
+  });
+
   it('refuses to create a class package without a chosen policy', async () => {
     const exam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
     const { workspace } = await setup({ ...material(), 'c.exam.yaml': exam });
@@ -239,42 +252,22 @@ describe('exporting an exam definition', () => {
     await expect(exportExam(workspace, 'e.exam.yaml')).rejects.toThrow();
   });
 
-  // #936 / #1144: 新仕様 (exam-package@1・@2) の書き出し。既定 (format 無し) は legacy のまま変えない
+  // #936 / #1144: 新仕様 (exam-package@2) の書き出し。既定 (format 無し) は legacy のまま変えない
   describe('with a signed exam-package format', () => {
     const exam =
       'format: tc-exam/1\nexamId: e\nkind: exam\nlanguages: [c]\nproblems: [最大値.problem.yaml, 合計.problem.yaml]\n';
 
-    it('writes a signed exam-package@1 file whose plaintext holds only the adopted problems', async () => {
+    it('never embeds the public key in an exam-package@2 even when the secrets ask for it', async () => {
       const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
-      const distribution = await exportExam(workspace, 'e.exam.yaml', secrets, null, 'exam-package@1');
-      if (distribution.kind !== 'exam') throw new Error('expected an exam package');
-      const parsed = parseExamPackageV1(JSON.parse(distribution.content));
-      if (!parsed.ok) throw new Error(`not an exam-package@1: ${parsed.code}`);
-      const decrypted = await decryptExamPackageV1(parsed.file, secrets.proctorToken);
-      if (!decrypted.ok) throw new Error('cannot decrypt');
-      expect([
-        parsed.file.kind,
-        await verifyExamPackageFileSignatureV1(parsed.file, publicKey),
-        decrypted.bundle.problems.map((p) => p.problemId),
-        SECRETS.filter((s) => decrypted.plaintext.includes(s) || distribution.content.includes(s)),
-        distribution.created.packageHash === typingProofV1.computeExamPackageHashV1(examPackageCoreOfV1(parsed.file)),
-      ]).toEqual(['exam-package', true, ['最大値', '合計'], [], true]);
+      const distribution = await exportExam(
+        workspace,
+        'e.exam.yaml',
+        { ...secrets, embedPublicKey: true },
+        null,
+        'exam-package@2'
+      );
+      expect(JSON.parse(distribution.content)).not.toHaveProperty('publicKeyJwk');
     });
-
-    it.each(['exam-package@1', 'exam-package@2'] as const)(
-      'never embeds the public key in an %s even when the secrets ask for it',
-      async (format) => {
-        const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
-        const distribution = await exportExam(
-          workspace,
-          'e.exam.yaml',
-          { ...secrets, embedPublicKey: true },
-          null,
-          format
-        );
-        expect(JSON.parse(distribution.content)).not.toHaveProperty('publicKeyJwk');
-      }
-    );
 
     // #1144: 検証と復号は shared の @2 の読み手が通すこと (= editor が開けること) で見る
     it('writes a signed exam-package@2 that asks for no SEB when that format is chosen', async () => {
@@ -320,14 +313,11 @@ describe('exporting an exam definition', () => {
       expect([distribution.filename, file.variant, file.input]).toEqual(['e.tcexam', null, null]);
     });
 
-    it.each(['legacy', 'exam-package@1'] as const)(
-      'refuses to drop input conditions silently when writing %s',
-      async (format) => {
-        const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
-        const conditions = { input: { externalText: 'deny', assist: null }, variant: null } as const;
-        await expect(exportWithConditions(workspace, format, conditions)).rejects.toThrow(/cannot carry/);
-      }
-    );
+    it('refuses to drop input conditions silently when writing the legacy format', async () => {
+      const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
+      const conditions = { input: { externalText: 'deny', assist: null }, variant: null } as const;
+      await expect(exportWithConditions(workspace, 'legacy', conditions)).rejects.toThrow(/cannot carry/);
+    });
 
     it('writes a legacy .tcexam (no kind, a formatVersion) when no format is given', async () => {
       const { workspace } = await setup({ ...material(), 'e.exam.yaml': exam });
@@ -339,7 +329,7 @@ describe('exporting an exam definition', () => {
     it('does not change a class package', async () => {
       const classExam = 'format: tc-exam/1\nexamId: c\nkind: class\nlanguages: [c]\nproblems: [合計.problem.yaml]\n';
       const { workspace } = await setup({ ...material(), 'c.exam.yaml': classExam });
-      const distribution = await exportExam(workspace, 'c.exam.yaml', undefined, 'classroom', 'exam-package@1');
+      const distribution = await exportExam(workspace, 'c.exam.yaml', undefined, 'classroom', 'exam-package@2');
       expect(parseClassPackage(JSON.parse(distribution.content))).not.toBeNull();
     });
   });

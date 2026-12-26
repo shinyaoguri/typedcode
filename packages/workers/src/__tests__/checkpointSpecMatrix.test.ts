@@ -1,8 +1,8 @@
 /**
  * /api/checkpoint/sign で、token・要求の `proofSpec`・既存の record の仕様を組み合わせたときの結果 (#915 / #1142)。
  *
- * 署名する仕様は検証した token の種類が決める。3 つの仕様 (legacy・typing-proof@1・typing-proof@2) のどの組でも、
- * 食い違えば署名も保存もしないことを、下の表の全組で固定する。`@2` だけの性質 (再送・連鎖・token の検査) は表の後。
+ * 署名する仕様は検証した token の種類が決める。2 つの仕様 (legacy・typing-proof@2) のどの組でも、
+ * 食い違えば署名も保存もしないことを、下の表の全組で固定する。読み書きをやめた `typing-proof@1` (#1403) は表の後で別に断る。`@2` だけの性質 (再送・連鎖・token の検査) は表の後。
  * 鍵・token・KV の作り方は checkpoint.test.ts と同じで、署名は本物、模擬するのは KV と時計だけ。
  */
 
@@ -12,10 +12,8 @@ import {
   computeCheckpointLinkHashV2,
   createSessionStartToken,
   importVerifyKeyV1,
-  issueSessionTokenV1,
   issueSessionTokenV2,
   verifyCheckpointSignature,
-  verifySignedCheckpointV1,
   verifySignedCheckpointV2,
 } from '@typedcode/shared/checkpoint';
 import type {
@@ -25,6 +23,7 @@ import type {
   SignedCheckpointPayloadV2,
   SignedEnvelopeV1,
 } from '@typedcode/shared/checkpoint';
+import { createRetiredEnvelope } from '../../../shared/src/__tests__/fixtures/retiredSpecs.js';
 import { handleSignCheckpoint, type CheckpointEnv } from '../checkpoint.js';
 
 const NOW_MS = Date.parse('2026-12-04T12:00:00.000Z');
@@ -33,7 +32,6 @@ const RECORD_KEY = 'session:test-session:tab-1';
 
 const SPECS = {
   legacy: 'legacy-typing-proof@1.2.0',
-  v1: 'typing-proof@1',
   v2: 'typing-proof@2',
 } as const;
 type Spec = keyof typeof SPECS;
@@ -46,7 +44,7 @@ const MISMATCH = {
   record: { status: 409, code: 'SPEC_MISMATCH' },
 } as const;
 
-const RECORDS = ['none', 'legacyWithoutSpec', 'legacy', 'v1', 'v2'] as const;
+const RECORDS = ['none', 'legacyWithoutSpec', 'legacy', 'v2'] as const;
 type StoredRecord = (typeof RECORDS)[number];
 type Outcome = 'sign' | keyof typeof MISMATCH;
 
@@ -55,18 +53,12 @@ type Outcome = 'sign' | keyof typeof MISMATCH;
  * #915 より前の Worker が書いた、`proofSpec` の項目の無い record。
  */
 const MATRIX: [token: Spec, requested: Spec | 'omitted', outcomes: Outcome[]][] = [
-  ['legacy', 'omitted', ['sign', 'sign', 'sign', 'record', 'record']],
-  ['legacy', 'legacy', ['sign', 'sign', 'sign', 'record', 'record']],
-  ['legacy', 'v1', ['request', 'request', 'request', 'request', 'request']],
-  ['legacy', 'v2', ['request', 'request', 'request', 'request', 'request']],
-  ['v1', 'omitted', ['sign', 'record', 'record', 'sign', 'record']],
-  ['v1', 'v1', ['sign', 'record', 'record', 'sign', 'record']],
-  ['v1', 'legacy', ['request', 'request', 'request', 'request', 'request']],
-  ['v1', 'v2', ['request', 'request', 'request', 'request', 'request']],
-  ['v2', 'omitted', ['sign', 'record', 'record', 'record', 'sign']],
-  ['v2', 'v2', ['sign', 'record', 'record', 'record', 'sign']],
-  ['v2', 'legacy', ['request', 'request', 'request', 'request', 'request']],
-  ['v2', 'v1', ['request', 'request', 'request', 'request', 'request']],
+  ['legacy', 'omitted', ['sign', 'sign', 'sign', 'record']],
+  ['legacy', 'legacy', ['sign', 'sign', 'sign', 'record']],
+  ['legacy', 'v2', ['request', 'request', 'request', 'request']],
+  ['v2', 'omitted', ['sign', 'record', 'record', 'sign']],
+  ['v2', 'v2', ['sign', 'record', 'record', 'sign']],
+  ['v2', 'legacy', ['request', 'request', 'request', 'request']],
 ];
 interface MatrixCell {
   token: Spec;
@@ -113,7 +105,6 @@ beforeAll(async () => {
   publicKey = await importVerifyKeyV1(publicKeyJwk);
   tokens = {
     legacy: await createSessionStartToken(tokenInput, tokenContext(), signer),
-    v1: await issueSessionTokenV1(tokenInput, tokenContext(), signer),
     v2: await issueSessionTokenV2(tokenInput, tokenContext(), signer),
   };
 });
@@ -209,8 +200,7 @@ async function seedRecord(record: StoredRecord): Promise<void> {
 /** 署名された cp が、その仕様の検証を通るか */
 async function verifiesAs(spec: Spec, envelope: unknown): Promise<boolean> {
   if (spec === 'legacy') return (await verifyCheckpointSignature(envelope as SignedCheckpointEnvelope, registry)).valid;
-  const verify = spec === 'v1' ? verifySignedCheckpointV1 : verifySignedCheckpointV2;
-  return (await verify(envelope, publicKey)).valid;
+  return (await verifySignedCheckpointV2(envelope, publicKey)).valid;
 }
 
 // ---------- 全組の表 ----------
@@ -218,7 +208,7 @@ async function verifiesAs(spec: Spec, envelope: unknown): Promise<boolean> {
 describe('token spec x requested proofSpec x stored record spec', () => {
   it('covers every combination exactly once', () => {
     const keys = CELLS.map(({ token, requested, record }) => `${token}/${requested}/${record}`);
-    expect({ cells: keys.length, distinct: new Set(keys).size }).toEqual({ cells: 60, distinct: 60 });
+    expect({ cells: keys.length, distinct: new Set(keys).size }).toEqual({ cells: 24, distinct: 24 });
   });
 
   it.each(CELLS.filter(({ outcome }) => outcome === 'sign'))(
@@ -252,8 +242,8 @@ describe('token spec x requested proofSpec x stored record spec', () => {
 });
 
 describe('an identical retry under a token of another spec', () => {
-  const pairs = (['legacy', 'v1', 'v2'] as const).flatMap((record) =>
-    (['legacy', 'v1', 'v2'] as const).filter((token) => token !== record).map((token) => ({ record, token }))
+  const pairs = (['legacy', 'v2'] as const).flatMap((record) =>
+    (['legacy', 'v2'] as const).filter((token) => token !== record).map((token) => ({ record, token }))
   );
 
   it.each(pairs)('does not return the stored $record envelope to a $token token', async ({ record, token }) => {
@@ -346,17 +336,57 @@ describe('signing under a session-token@2 (#1142)', () => {
     expect(await errorOf(await sign(makeInput(), expired))).toEqual({ status: 401, code: 'TOKEN_EXPIRED' });
     expect(kv.getCount).toBe(0);
   });
+});
 
-  it.each([
-    ['a session-token@1 relabelled as @2', 'v1', { specVersion: 2, proofSpec: SPECS.v2 }],
-    ['a session-token@2 relabelled as @1', 'v2', { specVersion: 1, proofSpec: SPECS.v1 }],
-  ] as const)('rejects %s before reading KV (TOKEN_INVALID)', async (_label, spec, identity) => {
-    const token = tokens[spec] as SignedEnvelopeV1<object>;
+// ---------- 読み書きをやめた typing-proof@1 (#1403) ----------
+
+describe('requests under the retired typing-proof@1 (#1403)', () => {
+  /** この環境の鍵で正しく署名した session-token@1 (鍵でも期限でもなく、版だけが断る理由になる) */
+  const retiredToken = () =>
+    createRetiredEnvelope(
+      {
+        kind: 'session-token',
+        specVersion: 1,
+        proofSpec: 'typing-proof@1',
+        poswIterations: 1000,
+        ...tokenInput,
+        ...tokenContext(),
+      },
+      signer
+    );
+
+  it('rejects a session-token@1 signed by a trusted key before reading KV (TOKEN_INVALID)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const res = await sign(makeInput(), { ...token, payload: { ...token.payload, ...identity } });
+    const res = await sign(makeInput(), await retiredToken());
 
     expect(await errorOf(res)).toEqual({ status: 401, code: 'TOKEN_INVALID' });
     expect(kv.getCount).toBe(0);
   });
+
+  it('rejects a session-token@1 relabelled as @2 before reading KV (TOKEN_INVALID)', async () => {
+    const token = await retiredToken();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const relabelled = { ...token, payload: { ...token.payload, specVersion: 2, proofSpec: SPECS.v2 } };
+
+    expect(await errorOf(await sign(makeInput(), relabelled))).toEqual({ status: 401, code: 'TOKEN_INVALID' });
+    expect(kv.getCount).toBe(0);
+  });
+
+  it.each(['legacy', 'v2'] as const)(
+    'refuses to sign a typing-proof@1 cp requested with a %s token (SCHEMA_INVALID)',
+    async (spec) => {
+      const request = new Request('https://workers.test/api/checkpoint/sign', {
+        method: 'POST',
+        body: JSON.stringify({ ...makeInput(), sessionStartToken: tokens[spec], proofSpec: 'typing-proof@1' }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      const res = await handleSignCheckpoint(request, env, { cors: () => ({}) }, registry);
+
+      expect(await errorOf(res)).toEqual({ status: 400, code: 'SCHEMA_INVALID' });
+      expect(kv.store.size).toBe(0);
+    }
+  );
 });

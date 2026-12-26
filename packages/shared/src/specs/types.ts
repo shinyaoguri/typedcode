@@ -29,7 +29,7 @@ import type {
   VerificationProgressCallback,
 } from '../verification.js';
 import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
-import type { ExamPackageSebV2 } from './typingProofV2/examPackage.js';
+import type { ExamPackageInputV2, ExamPackageSebV2 } from './typingProofV2/examPackage.js';
 
 /**
  * 共通の結果の形の版。結果の形を変えたら上げる (仕様の版とも、アプリの版とも別。ADR-0053 §1)。
@@ -42,12 +42,12 @@ export const SPEC_RESULT_SCHEMA = 5 as const;
 
 /**
  * 登録済みの仕様の識別子 (ADR-0053 §2)。legacy の typing proof 1.2.0 (2026-11-20 メンテナ決定) と、
- * 新仕様 typing-proof@1 (#914。system-spec §4.11)・typing-proof@2 (#1141。§4.12)
+ * 新仕様 typing-proof@2 (#1141。system-spec §4.12)
  */
-export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@1' | 'typing-proof@2';
+export type SpecId = 'legacy-typing-proof@1.2.0' | 'typing-proof@2';
 
 /** 登録済みの仕様の一覧 (`acceptedSpecs` の省略は、これをすべて受理する) */
-export const REGISTERED_SPEC_IDS: readonly SpecId[] = ['legacy-typing-proof@1.2.0', 'typing-proof@1', 'typing-proof@2'];
+export const REGISTERED_SPEC_IDS: readonly SpecId[] = ['legacy-typing-proof@1.2.0', 'typing-proof@2'];
 
 /**
  * 仕様別の入口の受理方針。ADR-0043 の要件に、受理する仕様の選択 (ADR-0053 §3) を足したもの。
@@ -125,7 +125,7 @@ export interface SpecVerificationContext {
   evaluationTime: string;
   /**
    * 試験の問題パッケージを JSON.parse した値。legacy 1.2.0 は `.tcexam` (`parseExamPackageManifest` と
-   * `verifyExamBinding`)、typing-proof@1 は exam-package@1 (`parseExamPackageV1`)、typing-proof@2 は exam-package@2
+   * `verifyExamBinding`)、typing-proof@2 は exam-package@2
    * (`parseExamPackageV2`) として入口が自分で読む。
    * 呼び出し側が「束縛は検証済み」と申告する口は無い (ADR-0054 §1)。
    */
@@ -157,7 +157,7 @@ export type SpecSupportCode =
   | 'version-not-registered'
   /** 新形式の識別子 (`kind` / `specVersion`) の形が不正、または片方しか無い */
   | 'kind-malformed'
-  /** 新形式の識別子は正しい形だが登録が無い (登録済みは `typing-proof@1` と `typing-proof@2`) */
+  /** 新形式の識別子は正しい形だが登録が無い (登録済みは `typing-proof@2` だけ。`typing-proof@1` は #1403 で外した) */
   | 'kind-not-registered'
   /** 版は登録済みだが、その仕様の検証器に渡せる構造をしていない */
   | 'structure-invalid';
@@ -339,40 +339,21 @@ export interface LegacyTypingProofDetail {
   examBinding?: ExamBindingVerificationResult;
 }
 
-/** typing-proof@1 と @2 の問題束縛の内訳 (共通契約ではない)。束縛の検査をすべて通ったときだけ `verifiedIds` が付く */
-export interface TypingProofV1ExamBindingDetail {
+/** typing-proof@2 の問題束縛の内訳 (共通契約ではない)。束縛の検査をすべて通ったときだけ `verifiedIds`・`seb`・`input` が付く */
+export interface TypingProofV2ExamBindingDetail {
   /** 署名済みの core の値 (examId・variant) と、bundle の検索と問題の hash が守る problemId */
   verifiedIds?: ExamVerifiedIdentifiers;
   /** 封印 starter と templateInjection の照合 (legacy の 5b と同じ) */
   starter?: ExamStarterCheck;
   /** 時間窓 (advisory。ADR-0013。結論に合流させない) */
   timeBox?: ExamTimeBox;
-}
-
-/** typing-proof@2 の問題束縛の内訳。exam-package@2 だけが持つ項目を足したもの */
-export interface TypingProofV2ExamBindingDetail extends TypingProofV1ExamBindingDetail {
   /**
-   * 問題パッケージの SEB の指定 (null は「SEB を求めない」)。`verifiedIds` と同じく、束縛の検査をすべて通ったときだけ付く。
-   * 付いていなければ、渡されただけのパッケージの値なので SEB の記録との照合に使えない (#1053)
+   * 問題パッケージの SEB の指定 (null は「SEB を求めない」)。付いていなければ、渡されただけのパッケージの値なので
+   * SEB の記録との照合に使えない (#1053)
    */
   seb?: ExamPackageSebV2 | null;
-}
-
-/**
- * typing-proof@1 の内訳。**共通契約ではない** (#811 の公開型には入れない)。表示の移行期間に、
- * 結果の軸に載らない値 (言語の履歴・署名 cp の被覆と密度・問題束縛の内訳) を取り出すために置く。
- */
-export interface TypingProofV1Detail {
-  /** チェーンから導いた言語の履歴。規則に合わなければ null */
-  languageHistory: LanguageHistoryEntryV1[] | null;
-  /**
-   * 署名 cp の被覆と密度 (受理方針の材料) と、post-hoc (事後の一括署名。#320) の照合 (`temporal`。legacy の
-   * `verifySignedCheckpoints` と同じ `computeTemporal` の値。署名 cp が無ければ null。#939)。署名 cp の検査を通らなければ null。
-   * 信頼しない環境の鍵の署名 cp は数えない (署名 cp が無いときと同じ値。#987)
-   */
-  signedCheckpoints: Pick<SignedCheckpointsVerificationResult, 'coverage' | 'density' | 'temporal'> | null;
-  /** exam の proof にパッケージを渡したときだけ */
-  examBinding?: TypingProofV1ExamBindingDetail;
+  /** 問題パッケージの入力条件 (null は「指定しない」)。付いていないときの扱いは `seb` と同じ (#1324) */
+  input?: ExamPackageInputV2 | null;
 }
 
 /** 検索・置換の窓からの編集と、その記録 (`replacePerformed`) の対応 */
@@ -412,20 +393,30 @@ export interface SebAttestationsDetail {
 }
 
 /**
- * typing-proof@2 の内訳。**共通契約ではない** (`TypingProofV1Detail` と同じ扱い)。typing-proof@1 の項目に、チェーンの中の
- * 記録の突き合わせ (system-spec §4.12) を足したもの。足した 3 つは、イベントの連結を確かめられなければ null
+ * typing-proof@2 の内訳。**共通契約ではない** (#811 の公開型には入れない)。結果の軸に載らない値を取り出すために置く。
+ * チェーンの中の記録の突き合わせ (`replacements`・`checkpointReceipts`・`sebAttestations`。system-spec §4.12) は、イベントの
+ * 連結を確かめられなければ null
  */
-export interface TypingProofV2Detail extends TypingProofV1Detail {
+export interface TypingProofV2Detail {
+  /** チェーンから導いた言語の履歴。規則に合わなければ null */
+  languageHistory: LanguageHistoryEntryV1[] | null;
+  /**
+   * 署名 cp の被覆と密度 (受理方針の材料) と、post-hoc (事後の一括署名。#320) の照合 (`temporal`。legacy の
+   * `verifySignedCheckpoints` と同じ `computeTemporal` の値。署名 cp が無ければ null。#939)。署名 cp の検査を通らなければ null。
+   * 信頼しない環境の鍵の署名 cp は数えない (署名 cp が無いときと同じ値。#987)
+   */
+  signedCheckpoints: Pick<SignedCheckpointsVerificationResult, 'coverage' | 'density' | 'temporal'> | null;
+  /** exam の proof にパッケージを渡したときだけ */
+  examBinding?: TypingProofV2ExamBindingDetail;
   replacements: ReplacementRecordsDetail | null;
   /** 署名 cp の検査を通らないか、受領の記録が署名 cp と食い違えば null */
   checkpointReceipts: CheckpointReceiptsDetail | null;
   /** SEB の記録のどれかが検査を通らなければ null */
   sebAttestations: SebAttestationsDetail | null;
-  examBinding?: TypingProofV2ExamBindingDetail;
 }
 
 /** 仕様ごとの内訳。どの形かは `support.spec` で決まる */
-export type SpecVerificationDetail = LegacyTypingProofDetail | TypingProofV1Detail | TypingProofV2Detail;
+export type SpecVerificationDetail = LegacyTypingProofDetail | TypingProofV2Detail;
 
 export interface SpecVerificationResult {
   resultSchema: typeof SPEC_RESULT_SCHEMA;

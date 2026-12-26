@@ -24,12 +24,12 @@ import {
   computeExamPackageHash,
   escapeHtml,
   type ExamPackageManifest,
-  type ExamPackageFileV1,
   type ExamPackageFileV2,
 } from '@typedcode/shared';
 import { t } from '../../i18n/index.js';
 import { attachDialogA11y, type DialogA11yHandle } from '@typedcode/app-ui/dialog-a11y';
 import { makeDropzoneKeyboardOperable } from './dropzoneKeyboard.js';
+import { EXAM_ENVIRONMENT_SECTION_HTML, ExamEnvironmentSection } from './examEnvironmentSection.js';
 import { showInputConditions } from './inputConditionList.js';
 import {
   readExamPackage,
@@ -44,8 +44,10 @@ import {
   decryptSealedExamPackage,
   sealedExamPackageHash,
   sealedExamPackageInput,
+  sealedExamPackageRequiresSeb,
   verifySealedExamPackage,
 } from '../../services/sealedExamPackage.js';
+import type { ExamEnvironmentFinding } from '../../app/examEnvironment.js';
 import type { ExamMoveResult } from '../../app/examWorkspace.js';
 
 /**
@@ -68,7 +70,7 @@ export interface ExamGateAttestationSlot {
  * (問題=タブの分解 / examContext の組み立て) は呼び出し側 (runExamUnlock) に委ねる。
  * 平文は単一 markdown (v1) か N問バンドル (v2) で、呼び出し側が decodeExamPlaintext で分岐する。
  */
-export type ExamUnlockResult = LegacyExamUnlockResult | ExamPackageV1UnlockResult | ExamPackageV2UnlockResult;
+export type ExamUnlockResult = LegacyExamUnlockResult | ExamPackageV2UnlockResult;
 
 interface ExamUnlockBase {
   plaintext: string;
@@ -85,15 +87,9 @@ export interface LegacyExamUnlockResult extends ExamUnlockBase {
 }
 
 /**
- * exam-package@1 (#935)。ファイルの形式がタブの記録の仕様を決める (これを開いたタブは typing-proof@1 で記録する)。
+ * exam-package@2 (#1144)。ファイルの形式がタブの記録の仕様を決める (これを開いたタブは typing-proof@2 で記録する)。
  * 平文は問題バンドルだけ (単一問題の旧形式は無い)。
  */
-export interface ExamPackageV1UnlockResult extends ExamUnlockBase {
-  format: 'exam-package@1';
-  manifest: ExamPackageFileV1;
-}
-
-/** exam-package@2 (#1144)。これを開いたタブは typing-proof@2 で記録する。平文は `@1` と同じく問題バンドルだけ */
 export interface ExamPackageV2UnlockResult extends ExamUnlockBase {
   format: 'exam-package@2';
   manifest: ExamPackageFileV2;
@@ -180,17 +176,26 @@ export class ExamStartGate {
   /**
    * ゲートを表示し、解錠成功で result を resolve する (キャンセル経路は無い = sticky)。
    * `received` は入口で選んだファイルで、読み込んだ状態から始まる (署名は「開始」でもう一度確かめる)。
+   * `checkEnvironment` は、ファイルを読み込むたびに裏で呼ぶ (#1325)。結果を待たずに「開始」できる。
    */
-  prompt(received: PickedExamPackage | null = null): Promise<ExamUnlockResult> {
+  prompt(
+    received: PickedExamPackage | null = null,
+    checkEnvironment: () => Promise<readonly ExamEnvironmentFinding[]> = async () => []
+  ): Promise<ExamUnlockResult> {
     return new Promise((resolve) => {
       const overlay = this.mount('unlock');
       const codeInput = overlay.querySelector<HTMLInputElement>('#exam-gate-code')!;
       const startBtn = overlay.querySelector<HTMLButtonElement>('#exam-gate-start')!;
       const refreshStartEnabled = (): void => {
-        this.showInputConditions(overlay);
         startBtn.disabled = !this.manifest || codeInput.value.trim().length === 0;
       };
-      const { load, reject, showError, clearError } = this.wireFileIntake(overlay, refreshStartEnabled);
+      const environment = new ExamEnvironmentSection(overlay, checkEnvironment);
+      const { load, reject, showError, clearError } = this.wireFileIntake(overlay, () => {
+        this.showInputConditions(overlay);
+        if (this.manifest) environment.start();
+        else environment.clear();
+        refreshStartEnabled();
+      });
       if (received && this.place.workspace) {
         const read = readSealedExamPackage(received.file);
         if ('rejected' in read) reject(read.rejected);
@@ -217,14 +222,16 @@ export class ExamStartGate {
   }
 
   /**
-   * 読み込んだファイルの入力条件を、監督コードを入れる前に出す (#1322・#1323 / ADR-1017 の決定 3)。出題者が指定していなければ
-   * 何も出さない。署名を確かめるのは「開始」のときで、書き換えられたファイルはそこで断る
+   * 読み込んだファイルの条件 (SEB・貼り付け・補助) を、監督コードを入れる前に出す (#1322・#1323 / ADR-1017 の決定 3、#1325)。
+   * 出題者が指定していなければ何も出さない。署名を確かめるのは「開始」のときで、書き換えられたファイルはそこで断る
    */
   private showInputConditions(overlay: HTMLElement): void {
     const list = overlay.querySelector<HTMLElement>('#exam-gate-conditions')!;
     const loaded = this.manifest;
-    const input = loaded && loaded.format !== 'legacy' ? sealedExamPackageInput(loaded.manifest) : null;
-    showInputConditions(list, input);
+    const sealed = loaded && loaded.format !== 'legacy' ? loaded.manifest : null;
+    showInputConditions(list, sealed && sealedExamPackageInput(sealed), {
+      sebRequired: sealed !== null && sealedExamPackageRequiresSeb(sealed),
+    });
   }
 
   private mount(step: ExamGateStep): HTMLElement {
@@ -461,6 +468,7 @@ export class ExamStartGate {
   private renderUnlockFields(): string {
     return `
         <ul class="input-conditions" id="exam-gate-conditions" hidden></ul>
+        ${EXAM_ENVIRONMENT_SECTION_HTML}
 
         <div class="exam-gate-field">
           <label for="exam-gate-code">${escapeHtml(t('exam.gate.codeLabel'))}</label>

@@ -269,7 +269,7 @@ export function defaultVerifyUrl(): string {
  * 各 spec へ重複させないためここへ置いた。
  */
 
-const SAMPLE_CODE = 'int main(void) {\n  return 0;\n}\n';
+export const SAMPLE_CODE = 'int main(void) {\n  return 0;\n}\n';
 
 /**
  * editor を開いて SAMPLE_CODE を打鍵し、export (全タブの ZIP。タブは 1 つ) した ZIP のパスを返す。
@@ -371,6 +371,13 @@ export function coverageIntervalsFromCli(summary: CoverageIntervalSummary | unde
       eventIndex: candidate.firstUnattributedEventIndex,
     })),
   };
+}
+
+/** 試験束縛のカードの、入力条件と記録の照合 (#1324) */
+export interface VerifyInputConditions {
+  state: string;
+  externalInput?: { code: string; count: number; unconfirmed: number };
+  assist?: { code: string; turnedOff: string[]; differences: number };
 }
 
 export class VerifyWebApp {
@@ -618,6 +625,32 @@ export class VerifyWebApp {
    */
   async sebCheck(): Promise<string | null> {
     return this.page.locator('#exam-seb-row').getAttribute('data-seb');
+  }
+
+  /**
+   * いま開いている結果の、入力条件と記録の照合 (`#exam-input-conditions`。#1324)。問題パッケージを渡していないときと、記録しない
+   * 仕様の proof では null。`externalInput` と `assist` は、照合したとき (`state: 'compared'`) だけ入る。
+   */
+  async inputConditions(): Promise<VerifyInputConditions | null> {
+    return this.page.locator('#exam-input-conditions').evaluate((container) => {
+      const state = container.dataset.state;
+      if (state === undefined) return null;
+      const external = container.querySelector<HTMLElement>('#exam-external-input')?.dataset;
+      const assist = container.querySelector<HTMLElement>('#exam-assist')?.dataset;
+      return {
+        state,
+        externalInput: external && {
+          code: external.code!,
+          count: Number(external.count),
+          unconfirmed: Number(external.unconfirmed),
+        },
+        assist: assist && {
+          code: assist.code!,
+          turnedOff: assist.turnedOff!.split(' ').filter(Boolean),
+          differences: Number(assist.differences),
+        },
+      };
+    });
   }
 
   /**

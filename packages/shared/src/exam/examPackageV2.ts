@@ -1,15 +1,15 @@
 /**
  * `exam-package@2` のファイル (#1172、ADR-0069 決定 7、system-spec §4.12)。
  *
- * ファイル = `{ ...ExamPackageCoreV2, signature }`。`@1` との違いは core (SEB の指定 `seb`・入力条件 `input`・`specVersion`) だけなので、
- * 封印・読み取り・鍵の判定・復号は `examPackageV1.ts` の版によらない手順を使う。core の形・packageHash・署名の式は
- * `specs/typingProofV2/examPackage.ts` が正本。
+ * ファイル = `{ ...ExamPackageCoreV2, signature }`。封印・読み取り・鍵の判定・復号は `examPackageFile.ts` の版によらない手順を使う。
+ * core の形・packageHash・署名の式は `specs/typingProofV2/examPackage.ts` が正本。
  *
  * 使うのは、検証器の問題束縛と公式の Web・CLI の読み込み (#1141) と、/author の書き出し・editor の取込 (#1144。既定は #1402 から)。
  */
 
 import { EXAM_AUTHORITY_KEYS, type ExamAuthorityKey } from '../examAuthorityKeys/index.js';
 import { EXAM_PACKAGE_KIND } from '../specs/typingProofV1/constants.js';
+import type { EnvelopeSignerV1 } from '../specs/typingProofV1/payloads.js';
 import { EXAM_PACKAGE_SPEC_V2, SPEC_VERSION_V2 } from '../specs/typingProofV2/constants.js';
 import {
   signExamPackageCoreV2,
@@ -26,17 +26,16 @@ import {
   parseExamPackageFile,
   sealExamPackageFields,
   verifyExamPackageFileWithRegistry,
-  type ExamPackageBuildInputV1,
-  type ExamPackageDecryptResultV1,
+  type ExamPackageBuildFields,
+  type ExamPackageDecryptResult,
   type ExamPackageParseFailure,
-  type ExamPackageSignerV1,
-} from './examPackageV1.js';
+} from './examPackageFile.js';
 
 /** exam-package@2 のファイル (署名 core + ECDSA-P256 の署名の hex) */
 export type ExamPackageFileV2 = ExamPackageCoreV2 & { signature: string };
 
-/** `buildExamPackageV2` の入力 (`@1` の入力 + SEB の指定と入力条件。どちらも、指定しないなら null と書く) */
-export interface ExamPackageBuildInputV2 extends ExamPackageBuildInputV1 {
+/** `buildExamPackageV2` の入力 (SEB の指定と入力条件は、指定しないなら null と書く) */
+export interface ExamPackageBuildInputV2 extends ExamPackageBuildFields {
   seb: ExamPackageSebV2 | null;
   input: ExamPackageInputV2 | null;
 }
@@ -57,7 +56,7 @@ export async function buildExamPackageV2(
   input: ExamPackageBuildInputV2,
   bundle: ExamBundle,
   startToken: string,
-  signer: ExamPackageSignerV1
+  signer: EnvelopeSignerV1
 ): Promise<ExamPackageFileV2> {
   const core: ExamPackageCoreV2 = {
     kind: EXAM_PACKAGE_KIND,
@@ -84,7 +83,7 @@ export function verifyExamPackageFileSignatureV2(file: ExamPackageFileV2, public
   return verifyExamPackageCoreSignatureV2(examPackageCoreOfV2(file), file.signature, publicKey);
 }
 
-/** 出題者鍵 registry でファイルの署名を検証する (判定は `verifyExamPackageFileV1WithRegistry` と同じ) */
+/** 出題者鍵 registry でファイルの署名を検証する (判定は `verifyExamPackageFileWithRegistry`) */
 export function verifyExamPackageFileV2WithRegistry(
   file: ExamPackageFileV2,
   registry: readonly ExamAuthorityKey[] = EXAM_AUTHORITY_KEYS
@@ -93,12 +92,12 @@ export function verifyExamPackageFileV2WithRegistry(
 }
 
 /**
- * 監督コードでファイルを復号し、`tcexam-exam/1` のバンドルを返す (結果は `decryptExamPackageV1` と同じ)。
+ * 監督コードでファイルを復号し、`tcexam-exam/1` のバンドルを返す。
  * **startToken は正準形を渡すこと**。core が仕様に合わなければ `SpecV1Error` を throw する。
  */
 export async function decryptExamPackageV2(
   file: ExamPackageFileV2,
   startToken: string
-): Promise<ExamPackageDecryptResultV1> {
+): Promise<ExamPackageDecryptResult> {
   return openExamPackageBundle(validateExamPackageCoreV2(examPackageCoreOfV2(file)), startToken);
 }

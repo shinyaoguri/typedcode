@@ -12,6 +12,29 @@ wrangler の設定、シークレットの宣言、ローカルの立ち上げ�
   - 量を減らすときに `head_sampling_rate` を下げない。応答からは分からない保存の失敗 ([runbook.md](runbook.md) の 3) の行も同じ率で消える。同じ理由で、正規の要求のたびに行を出すコードも足さない
 - **`[secrets] required = [...]`**: `TURNSTILE_SECRET_KEY` / `CHECKPOINT_SIGNING_KEY_ID` / `CHECKPOINT_SIGNING_KEY_JWK` を必須宣言 (export 前アテステーションの署名用 secret は #415 で外した。Worker に残っていても無害で、消す順序は CHANGELOG)。`wrangler secret put` 漏れがあると **deploy 時にエラー**になり、設定漏れによる本番事故を防ぐ。`--dry-run` (CI の config 検証) では secret の存在チェックは走らない。
 
+### Durable Object と記録の保存先 (ADR-1416)
+
+| 設定 | 値 | 意味 |
+|---|---|---|
+| `[vars] CHECKPOINT_STORE` | `kv` / `durable-object` | 署名の記録の保存先。無ければ `kv`。知らない値と、binding の無い `durable-object` は、署名を 503 で断り `[checkpoint] CHECKPOINT_STORE is unknown or its binding is missing; refusing to sign` を出す (黙って KV に戻さない) |
+| `[[durable_objects.bindings]]` | `CHECKPOINT_SESSION_OBJECTS` → class `CheckpointSession` | `sessionId` ごとのオブジェクト ([durable-object.md](durable-object.md)) |
+| `[exports.CheckpointSession]` | `type = "durable-object"`・`storage = "sqlite"` | class の宣言。旧式の `[[migrations]]` とは併用できない |
+
+いまの値 (段階 1 の途中):
+
+| 環境 | 宣言 (binding と class) | `CHECKPOINT_STORE` |
+|---|---|---|
+| dev・staging | あり | `durable-object` |
+| beta | あり | `kv` |
+| production | なし | なし (`kv` と同じ) |
+
+手元の `wrangler.toml` は skip-worktree で隠しているので、古い版のままなら `kv` で動く。`npm run doctor` が、足りない設定と貼り付ける行を出す。production の Worker にも同じ class のコードは入るが、[宣言が無い class は Cloudflare に無視される](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)。どちらで動いているかは `/health` の `checkpointStore` で読める (`kv` / `durable-object` / `misconfigured`)。
+
+- **class を宣言した配信より前の版へは `wrangler rollback` できない** ([Cloudflare の制限](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/))。class を作る・消す・改名する変更をまたいで戻せないため。だから、振る舞いを変えない配信 (`kv` のまま宣言だけを足す) を先に済ませる。それより前のコードに戻す必要があれば、class の export と宣言を残したまま revert を配信する
+- **保存先を戻す**: `CHECKPOINT_STORE` を `kv` にして配信する。切り替え後に始めたタブも、KV の控えから同じ `firstSeenAt` で続く
+- 宣言を消すだけの配信はしない。class を消すときは `state = "deleted"` を宣言する。記録もすべて消え、戻せない
+- class を変える配信は `wrangler deploy` だけが行える (`wrangler versions upload` と段階的な配信は使えない)
+
 **Env の型**: 現状 `src/index.ts` の `Env` / `checkpoint.ts` の `CheckpointEnv` は手書き。`npm run cf-typegen` (= `wrangler types`) で config から `worker-configuration.d.ts` を生成できる (gitignore 済み・commit しない)。生成された runtime types へ完全移行 (= `@cloudflare/workers-types` を外し tsconfig を更新、手書き `Env` を撤去) は**別途の follow-up**。今は手書き `Env` が source of truth なので、binding を増やしたら手書き側も更新すること。
 
 ## ローカル開発のフロー

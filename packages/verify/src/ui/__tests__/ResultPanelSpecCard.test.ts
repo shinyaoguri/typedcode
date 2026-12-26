@@ -46,7 +46,7 @@ describe('ResultPanel spec card', () => {
     panel.render(
       resultData({
         spec: {
-          id: 'typing-proof@1',
+          id: 'typing-proof@2',
           languageHistory: [
             { sequence: 1, language: 'javascript' },
             { sequence: 25, language: 'typescript' },
@@ -56,7 +56,7 @@ describe('ResultPanel spec card', () => {
       })
     );
 
-    expect(card().dataset.spec).toBe('typing-proof@1');
+    expect(card().dataset.spec).toBe('typing-proof@2');
     expect(card().style.display).not.toBe('none');
     expect(items().map((el) => [el.dataset.sequence, el.dataset.language])).toEqual([
       ['1', 'javascript'],
@@ -71,7 +71,7 @@ describe('ResultPanel spec card', () => {
 
   it('hides the card and leaves no data-spec for a legacy proof, even right after a new-spec proof was shown', () => {
     panel.render(
-      resultData({ spec: { id: 'typing-proof@1', languageHistory: [{ sequence: 1, language: 'python' }] } })
+      resultData({ spec: { id: 'typing-proof@2', languageHistory: [{ sequence: 1, language: 'python' }] } })
     );
     panel.render(resultData());
 
@@ -81,9 +81,9 @@ describe('ResultPanel spec card', () => {
   });
 
   it('marks the history unavailable (no items) when the chain records break the rules', () => {
-    panel.render(resultData({ spec: { id: 'typing-proof@1', languageHistory: null } }));
+    panel.render(resultData({ spec: { id: 'typing-proof@2', languageHistory: null } }));
 
-    expect(card().dataset.spec).toBe('typing-proof@1');
+    expect(card().dataset.spec).toBe('typing-proof@2');
     expect(document.getElementById('spec-language-history')!.dataset.state).toBe('unavailable');
     expect(items()).toHaveLength(0);
   });
@@ -91,7 +91,7 @@ describe('ResultPanel spec card', () => {
   it('renders a language as text, never as HTML', () => {
     panel.render(
       resultData({
-        spec: { id: 'typing-proof@1', languageHistory: [{ sequence: 1, language: '<img src=x onerror=1>' }] },
+        spec: { id: 'typing-proof@2', languageHistory: [{ sequence: 1, language: '<img src=x onerror=1>' }] },
       })
     );
 
@@ -100,7 +100,7 @@ describe('ResultPanel spec card', () => {
   });
 
   it('shows p5js as p5.js and keeps the id in data-language (#1295)', () => {
-    panel.render(resultData({ spec: { id: 'typing-proof@1', languageHistory: [{ sequence: 1, language: 'p5js' }] } }));
+    panel.render(resultData({ spec: { id: 'typing-proof@2', languageHistory: [{ sequence: 1, language: 'p5js' }] } }));
     expect(items()[0]?.dataset.language).toBe('p5js');
     expect(items()[0]?.textContent).toMatch(/: p5\.js$/);
   });

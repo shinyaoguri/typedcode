@@ -1,5 +1,5 @@
 /**
- * `typing-proof@1` 系の署名: ECDSA-P256 / SHA-256 over `UTF-8(C(value))` (#913、system-spec §4.11)。
+ * 新仕様の署名: ECDSA-P256 / SHA-256 over `UTF-8(C(value))` (#913、system-spec §4.11)。
  *
  * token・署名 cp・問題パッケージの core で共通。legacy の `createSignedCheckpointEnvelope` /
  * `verifyCheckpointSignature` と同じ WebCrypto の呼び出しで、署名は IEEE P1363 (r‖s、64 byte) の小文字 hex。

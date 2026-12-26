@@ -1,9 +1,7 @@
 /**
- * typing-proof@1 と @2 の検証器が共有する検査の手順 (#914 / #1141、system-spec §6.5.1)。
+ * 新仕様の検証器の検査の手順のうち、版によらない部分 (#914 / #1141、system-spec §6.5.1)。
  *
- * 手順は版によらず同じで、違うのは式と識別子だけなので、式は呼び出し側 (`typingProofV1Verifier.ts`・
- * `typingProofV2Verifier.ts`) が引数で渡す。ここに版の比較や「どちらの版か」の分岐を置かない。
- * PoSW は typing-proof@1 だけが持つので、PoSW の検査と `posw` の軸は各検証器に置く。
+ * 式と識別子は呼び出し側 (`typingProofV2Verifier.ts`) が引数で渡す。ここに版の比較や「どの版か」の分岐を置かない。
  *
  * 結果は legacy 1.2.0 と同じ共通の軸 (`types.ts`) に載せる。legacy より甘くしない: legacy の `verifyProofFile` が見る検査
  * (sequence・時刻・previousHash・hash・最終 hash・メタデータの再カウント・内容の再生・cp の照合値・署名 cp の連鎖と
@@ -32,7 +30,7 @@ import {
 } from '../signedCheckpoints.js';
 import type { CheckpointData, ProofData, StoredEvent } from '../types/proof.js';
 import type { SignedCheckpointEnvelope } from '../types/signedCheckpoint.js';
-import type { ExamProofBlockV1 } from '../types/typingProofV1.js';
+import type { ExamProofBlockV2 } from '../types/typingProofV2.js';
 import type { ChainFailureCode } from '../types/verification.js';
 import { runSteps, type AbortGate } from '../utils/abortGate.js';
 import { contentReplaySteps, proofMetadataSteps, type EventArrayStructureResult } from '../verification.js';
@@ -49,8 +47,8 @@ import {
 import { deriveLanguageHistoryV1, type LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
 import type {
   EnvelopeVerificationV1,
-  SessionTokenPayloadV1,
-  SignedCheckpointPayloadV1,
+  SessionTokenContent,
+  SignedCheckpointContent,
   SignedEnvelopeV1,
 } from './typingProofV1/payloads.js';
 import { importVerifyKeyV1 } from './typingProofV1/signatures.js';
@@ -61,7 +59,7 @@ import type {
   SpecLimitationCode,
   SpecTrustedKey,
   SpecVerificationContext,
-  TypingProofV1Detail,
+  TypingProofV2Detail,
 } from './types.js';
 
 /** 検証器の結果のうち、入口 (`verifyProofBySpec.ts`) が共通の結果に組み込む部分 */
@@ -74,15 +72,8 @@ export interface TypingProofOutcome<Detail> {
   detail: Detail;
 }
 
-/** payload が名乗る識別子と、仕様の定数の項目 (版で値か有無が違う) */
-type VersionFields = 'specVersion' | 'proofSpec' | 'poswIterations';
-/** 署名 cp の payload のうち、版によらず同じ項目 */
-export type SignedCheckpointFields = Omit<SignedCheckpointPayloadV1, VersionFields>;
-/** token の payload のうち、版によらず同じ項目 */
-export type SessionTokenFields = Omit<SessionTokenPayloadV1, VersionFields>;
-
 /**
- * 共有する検査が読む proof の形。typing-proof@1 の proof (`ExportedProofV1`) はそのまま渡せる。typing-proof@2 の
+ * 共有する検査が読む proof の形。typing-proof@2 の
  * イベントは `posw` を持たないので、検証器が境界で写す (ここの検査は `posw` を読まない)。
  */
 export interface TypingProofView {
@@ -92,14 +83,14 @@ export interface TypingProofView {
   typingProofData: FinalHashInputV1;
   proof: { totalEvents: number; finalHash: string; events: StoredEvent[] };
   fingerprint: { hash: string; components: unknown };
-  checkpoints?: Array<Omit<CheckpointData, 'signature'> & { signature?: SignedEnvelopeV1<SignedCheckpointFields> }>;
-  sessionStartToken?: SignedEnvelopeV1<SessionTokenFields>;
-  exam?: Omit<ExamProofBlockV1, 'packageSpec'>;
+  checkpoints?: Array<Omit<CheckpointData, 'signature'> & { signature?: SignedEnvelopeV1<SignedCheckpointContent> }>;
+  sessionStartToken?: SignedEnvelopeV1<SessionTokenContent>;
+  exam?: Omit<ExamProofBlockV2, 'packageSpec'>;
   content: string;
 }
 
 /** 署名 cp の証拠 (被覆・密度・post-hoc の照合) */
-export type SignedCheckpointsEvidence = NonNullable<TypingProofV1Detail['signedCheckpoints']>;
+export type SignedCheckpointsEvidence = NonNullable<TypingProofV2Detail['signedCheckpoints']>;
 
 /** SpecV1Error (入力が式の検査に合わない) だけを false に落とす。それ以外の例外はそのまま投げる */
 export function equalsOrFalse(compute: () => string, expected: unknown): boolean {
@@ -296,7 +287,7 @@ export function* checkpointsSteps(proof: TypingProofView): Generator<number, Spe
 // ============================================================================
 
 /** 署名 cp の payload の、版で違う式 */
-export interface SignedCheckpointRules<P extends SignedCheckpointFields> {
+export interface SignedCheckpointRules<P extends SignedCheckpointContent> {
   /** payload の検査 (識別子・キー集合・各項目の形)。合わなければ SpecV1Error */
   validatePayload: (raw: unknown) => P;
   verify: (envelope: unknown, publicKey: CryptoKey) => Promise<EnvelopeVerificationV1<P>>;
@@ -306,12 +297,12 @@ export interface SignedCheckpointRules<P extends SignedCheckpointFields> {
 }
 
 /** 検査をすべて通った署名 cp 1 つ */
-export interface VerifiedSignedCheckpoint<P extends SignedCheckpointFields> {
+export interface VerifiedSignedCheckpoint<P extends SignedCheckpointContent> {
   payload: P;
   envelope: SignedEnvelopeV1<P>;
 }
 
-export interface SignedCheckpointsOutcome<P extends SignedCheckpointFields> {
+export interface SignedCheckpointsOutcome<P extends SignedCheckpointContent> {
   check: SpecCheck;
   keys: SpecTrustedKey[];
   /**
@@ -364,7 +355,7 @@ export async function importOrNull(jwk: JsonWebKey): Promise<CryptoKey | null> {
  * chainHash・contentHash は包む cp と指すイベント、`initialEventChainHash` は proof の root (cp 自身の eventIndex は
  * 未署名 cp の検査が cp の hash と指すイベントで縛る)。
  */
-export async function checkSignedCheckpoints<P extends SignedCheckpointFields>(
+export async function checkSignedCheckpoints<P extends SignedCheckpointContent>(
   proof: TypingProofView,
   rules: SignedCheckpointRules<P>,
   context: SpecVerificationContext,
@@ -485,7 +476,7 @@ export async function checkSignedCheckpoints<P extends SignedCheckpointFields>(
  */
 export function withTemporal(
   proof: TypingProofView,
-  signedCheckpoints: Pick<SignedCheckpointsOutcome<SignedCheckpointFields>, 'evidence' | 'anchors'>,
+  signedCheckpoints: Pick<SignedCheckpointsOutcome<SignedCheckpointContent>, 'evidence' | 'anchors'>,
   sessionAnchor: SessionAnchorOutcome
 ): SignedCheckpointsEvidence | null {
   if (signedCheckpoints.evidence === null) return null;
@@ -515,7 +506,7 @@ export interface SessionAnchorOutcome {
 export async function checkSessionAnchor(
   proof: TypingProofView,
   root: SpecCheck,
-  verifyToken: (envelope: unknown, publicKey: CryptoKey) => Promise<EnvelopeVerificationV1<SessionTokenFields>>,
+  verifyToken: (envelope: unknown, publicKey: CryptoKey) => Promise<EnvelopeVerificationV1<SessionTokenContent>>,
   context: SpecVerificationContext
 ): Promise<SessionAnchorOutcome> {
   const token = proof.sessionStartToken as unknown as Record<string, unknown> | undefined;

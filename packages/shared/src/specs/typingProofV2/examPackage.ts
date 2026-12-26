@@ -1,17 +1,17 @@
 /**
  * `exam-package@2` の署名 core と packageHash (#1172、ADR-0069 決定 7、ADR-1017、system-spec §4.12)。
  *
- * core は `exam-package@1` の項目に SEB の指定 `seb` と入力条件 `input` を足し、`specVersion` を 2 にしたもの。
+ * core は、版によらない項目 (`typingProofV1/examPackage.ts`) に、SEB の指定 `seb` と入力条件 `input` を足したもの。
  * `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))`。どちらも暗号化しない側に置くので、
  * 監督コードを入れる前に読める。書き換えは出題者の署名が防ぐので、使う前に署名を検証すること。
- * 共通の項目の検査と署名の式は `@1` のもの (`typingProofV1/examPackage.ts`) を使う。
+ * 共通の項目の検査も `typingProofV1/examPackage.ts` にある。
  *
  * 形は固定ベクタ `__tests__/fixtures/spec-vectors/exam-package-2/` (作り直さない) で凍結した (#1402)。変えるなら新しい specVersion を割り当てる。
  */
 
 import { SHA256_HEX_V1 } from '../typingProofV1/constants.js';
 import { SpecV1Error } from '../typingProofV1/errors.js';
-import { requireExamPackageCore, type ExamPackageCoreV1 } from '../typingProofV1/examPackage.js';
+import { requireExamPackageCore, type ExamPackageCoreFields } from '../typingProofV1/examPackage.js';
 import { taggedHashV1 } from '../typingProofV1/formulas.js';
 import { requireExactKeys, requirePattern, requirePlainObject } from '../typingProofV1/inputChecks.js';
 import { signCanonicalV1, verifyCanonicalSignatureV1 } from '../typingProofV1/signatures.js';
@@ -42,7 +42,7 @@ export interface ExamPackageInputV2 {
   assist: ExamPackageAssistV2 | null;
 }
 
-export type ExamPackageCoreV2 = Omit<ExamPackageCoreV1, 'specVersion'> & {
+export type ExamPackageCoreV2 = ExamPackageCoreFields & {
   specVersion: typeof SPEC_VERSION_V2;
   /** null なら SEB を求めない */
   seb: ExamPackageSebV2 | null;

@@ -487,6 +487,16 @@ export class EditorApp {
   }
 
   /**
+   * ゲートの人間確認 (Turnstile + session/start) が済むのを待つ。解錠は確認を待たないので、すぐ解錠すると署名用の token を
+   * 取り直し、短い操作では書き出しまでに署名が付かない。署名付きチェックポイントを求める spec は、解錠の前にこれを呼ぶ
+   */
+  async waitExamAttestation(): Promise<void> {
+    await expect(this.page.locator('#exam-gate-attestation')).toHaveAttribute('data-attestation-state', 'verified', {
+      timeout: 30_000,
+    });
+  }
+
+  /**
    * 試験ゲートを解錠して、エディタとイベント記録 (#0 と、束縛したチェーンの先頭) が立ち上がるまで待つ。
    * 解錠後はゲートが外れて `html[data-app-state]` が `ready` になる。
    */
@@ -544,8 +554,8 @@ export interface EditorSnapshotTab {
   totalEvents: number;
   pendingCount: number;
   currentHash: string | null;
-  /** タブの記録の仕様 (#937。既定は typing-proof@2 = #1386。typing-proof@1 と legacy は dev の上書きか、切り替えより前のタブ。試験は問題パッケージの形式が決める = #1144) */
-  proofSpec: 'legacy' | 'typing-proof@1' | 'typing-proof@2';
+  /** タブの記録の仕様 (#937。既定は typing-proof@2 = #1386。legacy は dev の上書きか、切り替えより前のタブ。試験は問題パッケージの形式が決める = #1144) */
+  proofSpec: 'legacy' | 'typing-proof@2';
 }
 
 /** `__tcTestSnapshot` の戻り値 (editor の `core/stateContract.ts` の `TestSnapshot`)。 */
@@ -843,8 +853,8 @@ export interface ProofCheckpoint {
 
 /**
  * proof が root のサーバアンカー (session/start の token。ADR-0017) を名乗っているか (#937)。
- * legacy 1.2.0 は `rootAnchored: true` で、typing-proof@1 は `rootAnchored` を持たず `sessionStartToken`
- * (session-token@1) を持つことで名乗る。名乗りを見るだけで、token の署名と root への束縛は verify-cli が検証する
+ * legacy 1.2.0 は `rootAnchored: true` で、typing-proof@2 は `rootAnchored` を持たず `sessionStartToken`
+ * (session-token@2) を持つことで名乗る。名乗りを見るだけで、token の署名と root への束縛は verify-cli が検証する
  * (`--result-json` の `rootAnchored` / `--require-root-anchor`)。
  */
 export function claimsRootAnchor(proof: object): boolean {

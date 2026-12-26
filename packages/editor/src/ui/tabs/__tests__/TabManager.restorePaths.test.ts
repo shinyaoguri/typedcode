@@ -42,7 +42,7 @@ vi.mock('../TabVerificationUI.js', () => ({ performVerificationWithUI: vi.fn() }
 
 vi.mock('../../../i18n/index.js', () => ({ t: (key: string) => key }));
 
-const spec = vi.hoisted(() => ({ next: 'typing-proof@1' as ProofWriterSpec }));
+const spec = vi.hoisted(() => ({ next: 'typing-proof@2' as ProofWriterSpec }));
 vi.mock('../../../config/proofSpec.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/proofSpec.js')>()),
   resolveNewTabProofSpec: () => spec.next,
@@ -73,7 +73,7 @@ const { TabManager } = await import('../TabManager.js');
 type Manager = InstanceType<typeof TabManager>;
 type Tab = NonNullable<ReturnType<Manager['getTab']>>;
 
-const SPECS: readonly ProofWriterSpec[] = ['legacy', 'typing-proof@1', 'typing-proof@2'];
+const SPECS: readonly ProofWriterSpec[] = ['legacy', 'typing-proof@2'];
 const PATHS = ['sessionStorage', 'IndexedDB', 'closed tab'] as const;
 type RestorePath = (typeof PATHS)[number];
 
@@ -309,7 +309,7 @@ describe('restoring the same saved tab by a reload, from IndexedDB and as a reop
 
   /** 保存内容を 3 通りで読んだ結果。新しいタブの既定は、保存したタブと違う仕様にしておく */
   async function restoreFromEveryPath(saved: SavedTab, tabSpec: ProofWriterSpec) {
-    spec.next = tabSpec === 'typing-proof@1' ? 'legacy' : 'typing-proof@1';
+    spec.next = tabSpec === 'typing-proof@2' ? 'legacy' : 'typing-proof@2';
     const outcomes: Partial<Record<RestorePath, Outcome>> = {};
     for (const path of PATHS) {
       await seed(path, saved);
@@ -360,7 +360,7 @@ describe('restoring the same saved tab by a reload, from IndexedDB and as a reop
   it.each(PATHS)(
     'still does not sign a cut tab the second time it comes back from %s, when the missing event is no longer visible',
     async (path) => {
-      const complete = await saveTypedTab('typing-proof@1');
+      const complete = await saveTypedTab('typing-proof@2');
       await seed(path, withoutOneEvent(complete));
       const { tabManager, tab } = await restore(path, complete.row.id);
       await tabManager.flushToIndexedDB();
@@ -371,14 +371,14 @@ describe('restoring the same saved tab by a reload, from IndexedDB and as a reop
 
       const again = await restore(path, tab.id);
 
-      expect(outcomeOf(again.tab)).toEqual(trimmedOutcome(complete, 'typing-proof@1'));
+      expect(outcomeOf(again.tab)).toEqual(trimmedOutcome(complete, 'typing-proof@2'));
     }
   );
 
   it.each(SPECS)('never changes the spec of a %s tab over a reload, a reopening and a resume', async (tabSpec) => {
     const saved = await saveTypedTab(tabSpec);
     const tabId = saved.row.id;
-    spec.next = tabSpec === 'typing-proof@1' ? 'legacy' : 'typing-proof@1';
+    spec.next = tabSpec === 'typing-proof@2' ? 'legacy' : 'typing-proof@2';
     await seed('sessionStorage', saved);
 
     const reloaded = await restore('sessionStorage', tabId);
@@ -391,5 +391,103 @@ describe('restoring the same saved tab by a reload, from IndexedDB and as a reop
     expect(specs).toEqual([tabSpec, tabSpec, tabSpec]);
     // legacy の行は仕様の項目を持たない (旧い保存と同じ形) まま書き直される
     expect((await service!.getTab(tabId))?.spec).toBe(tabSpec === 'legacy' ? undefined : tabSpec);
+  });
+
+  describe('a tab recorded with typing-proof@1, which is no longer read (#1403)', () => {
+    /** beta の editor が書いた行。仕様の項目だけが違い、残りの形は typing-proof@2 と同じ */
+    async function saveRetiredTab(): Promise<SavedTab> {
+      const saved = await saveTypedTab('typing-proof@2');
+      const { typingProofV2: context, ...row } = saved.row;
+      const { typingProofV2: _context, ...proofState } = saved.snapshot.proofState;
+      const retired = { spec: 'typing-proof@1' as ProofWriterSpec, typingProofV1: context };
+      return {
+        ...saved,
+        row: { ...row, ...retired },
+        snapshot: { ...saved.snapshot, proofState: { ...proofState, ...retired } },
+      };
+    }
+    const KEPT = { content: TYPED, reason: 'retired-spec', chainContentLength: 0, chainEventCount: 0 };
+
+    it.each(PATHS)(
+      'starts empty with a new record and hands its code over when it comes back from %s',
+      async (path) => {
+        const saved = await saveRetiredTab();
+        await seed(path, saved);
+
+        const { tabManager, tab } = await restore(path, saved.row.id);
+        await tabManager.whenEventsAppended(tab.id);
+
+        const { id, filename, language, createdAt } = saved.row;
+        expect(outcomeOf(tab)).toMatchObject({
+          shown: { id, filename, language, createdAt },
+          spec: 'typing-proof@2',
+          content: '',
+          unproven: [KEPT],
+          signing: { recordTrimmed: true, resumedFrom: [] },
+        });
+        expect(tab.typingProof.events.map((event) => event.type)).toEqual(['languageSet']);
+        expect(tabManager.takeRestoreDivergences()).toEqual([
+          { tabId: id, filename, language, original: TYPED, chainContent: '', reason: 'retired-spec' },
+        ]);
+        const [stored] = await service!.getUnprovenContents(id);
+        expect(stored).toMatchObject({ content: TYPED, truncatedEvents: saved.events });
+      }
+    );
+
+    it.each(PATHS)(
+      'continues the new record, still with the old code at hand, on the way back from %s',
+      async (path) => {
+        const saved = await saveRetiredTab();
+        await seed(path, saved);
+        const { tabManager, tab } = await restore(path, saved.row.id);
+        await tabManager.flushToIndexedDB();
+        if (path === 'closed tab') {
+          tabManager.deleteTab(tab.id);
+          await tabManager.whenTabsRetired();
+        }
+
+        const again = await restore(path, tab.id);
+
+        expect(outcomeOf(again.tab)).toMatchObject({
+          spec: 'typing-proof@2',
+          chain: tab.typingProof.events.map((event) => event.hash),
+          unproven: [KEPT],
+          signing: { recordTrimmed: true },
+        });
+        expect(again.tabManager.takeRestoreDivergences()).toEqual([]);
+      }
+    );
+
+    it('can still record after the page was lost before the new record was saved', async () => {
+      const saved = await saveRetiredTab();
+      await seed('IndexedDB', saved);
+      const lost = await restore('IndexedDB', saved.row.id);
+      await lost.tabManager.whenEventsAppended(saved.row.id);
+
+      const { tabManager, tab } = await restore('IndexedDB', saved.row.id);
+      await tabManager.whenEventsAppended(tab.id);
+
+      expect(tabManager.takeRestoreDivergences().map(({ original }) => original)).toEqual([TYPED]);
+      const storedChain = (await service!.getEvents(tab.id)).map((event) => event.hash);
+      expect(storedChain).toEqual(tab.typingProof.events.map((event) => event.hash));
+    });
+
+    it('says nothing about a tab that had no code', async () => {
+      const saved = withContent(await saveRetiredTab(), '');
+      await seed('IndexedDB', saved);
+
+      expect((await restore('IndexedDB', saved.row.id)).tabManager.takeRestoreDivergences()).toEqual([]);
+    });
+
+    it('leaves a tab of a spec it does not know untouched instead of starting it over', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { row, ...saved } = await saveRetiredTab();
+      await seed('IndexedDB', { ...saved, row: { ...row, spec: 'typing-proof@9' as ProofWriterSpec } });
+
+      await expect(restore('IndexedDB', row.id)).rejects.toThrow('did not come back');
+
+      expect(await service!.getEvents(row.id)).toEqual(saved.events);
+      expect(await service!.getUnprovenContents(row.id)).toEqual([]);
+    });
   });
 });

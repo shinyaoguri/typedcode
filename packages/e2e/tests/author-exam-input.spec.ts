@@ -6,8 +6,8 @@ import { exportFromAuthor, openExportPanel, trustFreshAuthorityKey } from './hel
 /**
  * 作問画面で試験の入力の条件 (外からの貼り付けの可否と、補助を切るか) を選んで書き出す (#1321 / ADR-1017)。
  *
- * 条件を持てるのは既定の `exam-package@2` だけで、dev の上書き (`typedcode.dev.proofSpec=typing-proof@1`) で
- * `exam-package@1` にした画面には選択肢を出さない。書き出した条件の署名と形は shared の unit が見る。
+ * 条件を持てるのは既定の `exam-package@2` だけで、dev の上書き (`typedcode.dev.proofSpec=legacy`) で
+ * legacy の `.tcexam` にした画面には選択肢を出さない。書き出した条件の署名と形は shared の unit が見る。
  */
 
 const KEY_ID = 'exam-e2e-author-1321';
@@ -99,11 +99,11 @@ test('/author: 使えない文字の区分では、書き出さずに理由を�
   expect(downloads).toBe(0);
 });
 
-test('/author: 条件を持てない形式 (exam-package@1) では、入力の条件の選択肢を出さない', async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'typing-proof@1'));
+test('/author: 条件を持てない形式 (legacy の .tcexam) では、入力の条件の選択肢を出さない', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('typedcode.dev.proofSpec', 'legacy'));
   await openAuthorFolder(page, material.folder, material.files);
   await openExportPanel(page);
-  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-package-format', 'exam-package@1');
+  await expect(page.locator('#author-build-btn')).toHaveAttribute('data-package-format', 'legacy');
   await expect(page.locator('#author-export-secrets')).toBeVisible();
   await expect(page.locator('#author-export-input')).toBeHidden();
 });

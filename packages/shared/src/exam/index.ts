@@ -27,23 +27,6 @@ export {
   computeBundleProblemHash,
 } from './examBundle.js';
 
-// exam-package@1 のファイル (#914)。式は specs/typingProofV1/examPackage.ts
-export {
-  buildExamPackageV1,
-  parseExamPackageV1,
-  decryptExamPackageV1,
-  verifyExamPackageFileSignatureV1,
-  verifyExamPackageFileV1WithRegistry,
-  examPackageCoreOfV1,
-} from './examPackageV1.js';
-export type {
-  ExamPackageFileV1,
-  ExamPackageBuildInputV1,
-  ExamPackageSignerV1,
-  ExamPackageParseResultV1,
-  ExamPackageDecryptResultV1,
-} from './examPackageV1.js';
-
 // exam-package@2 のファイル (#1172)。式は specs/typingProofV2/examPackage.ts
 export {
   buildExamPackageV2,
@@ -52,7 +35,8 @@ export {
   verifyExamPackageFileV2WithRegistry,
   examPackageCoreOfV2,
 } from './examPackageV2.js';
-export type { ExamPackageFileV2, ExamPackageParseResultV2 } from './examPackageV2.js';
+export type { ExamPackageBuildInputV2, ExamPackageFileV2, ExamPackageParseResultV2 } from './examPackageV2.js';
+export type { ExamPackageDecryptResult } from './examPackageFile.js';
 
 export { matchExamStarter } from './examStarter.js';
 export { examAllowedLanguages, isExamLanguageAllowed, checkExamLanguage } from './examLanguage.js';
@@ -62,6 +46,7 @@ export type { ExamStarterCheck, ExamStarterMatchResult, ExamStarterEventLike } f
 export {
   CLASS_PACKAGE_SCHEMA,
   CLASS_PACKAGE_WITH_MATERIALS_SCHEMA,
+  CLASS_PACKAGE_WITH_ASSIST_SCHEMA,
   MAX_CLASS_MATERIALS_TOTAL_BYTES,
   parseClassPackage,
   readClassPackage,

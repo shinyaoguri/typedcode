@@ -6,7 +6,6 @@
  */
 
 import type { SpecId, SpecVerificationResult } from './specs/types.js';
-import { POSW_ITERATIONS_V1 } from './specs/typingProofV1/constants.js';
 import { POSW_ITERATIONS } from './version.js';
 
 /**
@@ -27,7 +26,6 @@ export interface PoswCheckSummary {
 /** 仕様が定める反復数。仕様を足して書き忘れると tsc が落ちる */
 const SPEC_POSW_ITERATIONS: Readonly<Record<SpecId, number | null>> = {
   'legacy-typing-proof@1.2.0': POSW_ITERATIONS,
-  'typing-proof@1': POSW_ITERATIONS_V1,
   'typing-proof@2': null,
 };
 

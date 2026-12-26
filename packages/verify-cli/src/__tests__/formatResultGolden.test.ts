@@ -10,11 +10,11 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { CheckpointPublicKey, ProofFile } from '@typedcode/shared';
+import type { ProofFile } from '@typedcode/shared';
 import { formatResult } from '../output.js';
 import { verifyProof, type VerifyProofOptions } from '../verify.js';
 import { templatedClassProof } from './helpers/classProof.js';
-import { frozenKeyOptions, loadFrozen, loadFrozenProof } from './helpers/frozenV1.js';
+import { frozenKeyOptions, loadFrozen, loadFrozenProof } from './helpers/frozenV2.js';
 import { fixture } from './helpers/runCli.js';
 
 const legacy = (name: string): ProofFile => JSON.parse(readFileSync(fixture('proofs', name), 'utf-8')) as ProofFile;
@@ -54,10 +54,8 @@ const CASES: Case[] = [
   },
   {
     name: 'signed-session',
-    proof: () => loadFrozen<ProofFile>('../typing-proof-2/session.proof.json'),
-    options: () => ({
-      signedCheckpointKeyRegistry: [loadFrozen<CheckpointPublicKey>('../typing-proof-2/checkpoint-key.json')],
-    }),
+    proof: () => loadFrozenProof('session'),
+    options: () => ({ signedCheckpointKeyRegistry: frozenKeyOptions().signedCheckpointKeyRegistry }),
   },
 ];
 

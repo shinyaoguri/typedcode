@@ -18,7 +18,7 @@ import {
   type SubmissionResult,
   type SubmissionVerifyOptions,
 } from '../index.js';
-import { EVALUATION_TIME, frozenOptions, loadLegacyProof, loadV1Proof, type ProofJson } from './fixtures.js';
+import { EVALUATION_TIME, frozenOptions, loadLegacyProof, loadV2Proof, type ProofJson } from './fixtures.js';
 import {
   HONEST_CONTENT,
   bytesOf,
@@ -192,7 +192,7 @@ describe('the same submission in another form', () => {
   });
 
   it('gets the result of verifyProof for each proof', async () => {
-    const proof = loadV1Proof('session');
+    const proof = loadV2Proof('session');
     const result = await verifyReadable(filesOf({ 'main_proof.json': proofJson(proof) }));
 
     expect(readableAt(result, 'main_proof.json').proof).toEqual(await verifyProof(proof, fast()));

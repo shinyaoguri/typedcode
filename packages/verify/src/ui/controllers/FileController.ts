@@ -122,7 +122,7 @@ function proofSnapshot(input: ImportInput, reading: ProofReading): Omit<VerifyTa
     progressDetails: undefined,
     verificationResult: null,
     examManifest: undefined,
-    examPackageV1: undefined,
+    sealedExamPackage: undefined,
     associatedSourceMismatch: undefined,
     classSubmission: input.classSubmission,
     classMaterials: undefined,
@@ -263,7 +263,7 @@ export interface FileControllerDependencies {
    */
   verificationQueue: Pick<
     VerificationQueue,
-    'enqueue' | 'remove' | 'reverifyWithManifest' | 'reverifyWithExamPackageV1' | 'endSubmission'
+    'enqueue' | 'remove' | 'reverifyWithManifest' | 'reverifyWithSealedExamPackage' | 'endSubmission'
   >;
   /** 提出物 (ZIP・JSON 単体・フォルダのファイルの一覧) を読む。既定はメインスレッドで読む (#1264) */
   readSubmission?: SubmissionReader;
@@ -298,7 +298,7 @@ export class FileController {
   }
 
   /**
-   * 試験モード (ADR-0006): 当該タブの exam proof に問題パッケージ (.tcexam / exam-package@1) を読み込み、
+   * 試験モード (ADR-0006): 当該タブの exam proof に問題パッケージ (.tcexam / exam-package@2) を読み込み、
    * 完全束縛検証 (署名/復号/内容) を含めて再検証する。grader 用。
    */
   async loadExamManifestForTab(tabId: string): Promise<void> {
@@ -321,15 +321,15 @@ export class FileController {
       return;
     }
 
-    // タブを再検証状態にして、問題パッケージ付きで再検証する。形式 (従来の .tcexam / exam-package@1) は中身で分けてあり、
+    // タブを再検証状態にして、問題パッケージ付きで再検証する。形式 (従来の .tcexam / exam-package@2) は中身で分けてあり、
     // タブにはどちらか片方だけを残す (#941)。キューは完了した proof を手放しているので、タブの持つ proof を渡す (#331)。
     const reset = { status: 'pending', progress: 0, verificationResult: null } as const;
     if (input.format === 'tcexam') {
-      this.deps.tabManager.updateTab(tabId, { ...reset, examManifest: input.manifest, examPackageV1: undefined });
+      this.deps.tabManager.updateTab(tabId, { ...reset, examManifest: input.manifest, sealedExamPackage: undefined });
       this.deps.verificationQueue.reverifyWithManifest(tabId, input.manifest, tab.proofData);
     } else {
-      this.deps.tabManager.updateTab(tabId, { ...reset, examManifest: undefined, examPackageV1: input.json });
-      this.deps.verificationQueue.reverifyWithExamPackageV1(tabId, input.json, tab.proofData);
+      this.deps.tabManager.updateTab(tabId, { ...reset, examManifest: undefined, sealedExamPackage: input.json });
+      this.deps.verificationQueue.reverifyWithSealedExamPackage(tabId, input.json, tab.proofData);
     }
   }
 

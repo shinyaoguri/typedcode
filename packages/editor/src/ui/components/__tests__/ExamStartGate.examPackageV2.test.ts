@@ -162,3 +162,54 @@ describe('the input conditions of the exam, before the supervisor code (#1322)',
     await vi.waitFor(() => expect([list().hidden, items()]).toEqual([true, []]), WAIT);
   });
 });
+
+describe('the environment check before the supervisor code (#1325)', () => {
+  const received = {
+    filename: 'midterm.tcexam',
+    get file() {
+      return file;
+    },
+  };
+  const environment = () => byId('exam-gate-environment');
+
+  it('checks once the file is loaded, not on every character of the code', async () => {
+    const check = vi.fn(async () => ['automation-signs' as const]);
+    void newGate().prompt(null, check);
+    expect(check).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
+
+    void newGate().prompt(received, check);
+    const code = byId('exam-gate-code') as HTMLInputElement;
+    code.value = 'AB';
+    code.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(environment().dataset.state).toBe('found'), WAIT);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(code.value).toBe('AB');
+    expect((byId('exam-gate-start') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it.each<[string, () => Promise<never>]>([
+    ['never finishes', () => new Promise<never>(() => undefined)],
+    [
+      'throws',
+      () => {
+        throw new Error('no');
+      },
+    ],
+  ])(
+    'unlocks while the check %s',
+    async (_label, check) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const unlocked = newGate().prompt(received, check);
+      start(CODE);
+      expect((await unlocked).startToken).toBe(CODE);
+    },
+    UNLOCK_TIMEOUT_MS
+  );
+
+  it('names Safe Exam Browser as a condition when the exam asks for it', () => {
+    const seb = { configKeys: ['a'.repeat(64)] };
+    void newGate().prompt({ filename: 'midterm.tcexam', file: { ...file, seb } });
+    expect([...byId('exam-gate-conditions').querySelectorAll('li')].map((li) => li.dataset.condition)).toEqual(['seb']);
+  });
+});

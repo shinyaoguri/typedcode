@@ -13,19 +13,19 @@
 
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createV1TestKeys } from '../../../../shared/src/__tests__/fixtures/typingProofV1Fixtures.js';
+import { createTestKeys } from '../../../../shared/src/__tests__/fixtures/recordedProofFixtures.js';
 import { V2Recorder, examFixtureV2 } from '../../../../shared/src/__tests__/fixtures/typingProofV2Fixtures.js';
 import { verifyProof, type ProofFile, type VerifyProofOptions } from '../../../../verify-cli/src/verify.js';
 
 const SEB_URL = 'https://typedcode.dev/seb/w/exam/v2-exam?sebNonce=cli';
 const CONFIG_KEY = 'a'.repeat(64);
 
-let keys: Awaited<ReturnType<typeof createV1TestKeys>>;
+let keys: Awaited<ReturnType<typeof createTestKeys>>;
 let sebExam: Awaited<ReturnType<typeof examFixtureV2>>;
 let otherExam: Awaited<ReturnType<typeof examFixtureV2>>;
 
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
   sebExam = await examFixtureV2(keys, { seb: { configKeys: [CONFIG_KEY] } });
   otherExam = await examFixtureV2(keys);
 });

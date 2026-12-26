@@ -1,8 +1,12 @@
 import type {
   AvailableRecordedOperations,
   CharacterOrigin,
+  RecordedAssistState,
   RecordedEnvironmentProbe,
   RecordedSearch,
+  ExternalInputCode,
+  TypingAssistCode,
+  TypingAssistItem,
 } from '@typedcode/shared';
 
 /**
@@ -198,7 +202,7 @@ export interface VerifyTranslationKeys {
     anchoringNoFailures: string;
     anchoringFailedAt: string;
     anchoringWarningRevoked: string;
-    // 仕様と言語の履歴 (typing-proof@1。#934)
+    // 仕様と言語の履歴 (typing-proof@2。#934)
     specTitle: string;
     specId: string;
     specLanguageHistory: string;
@@ -504,6 +508,19 @@ export interface VerifyTranslationKeys {
     };
   };
 
+  // 入力条件の照合 (#1324・#1315)。値の名前は shared の照合の結果のコードそのもの
+  inputConditions: {
+    title: string;
+    notVerified: string;
+    externalInput: string;
+    externalCodes: Record<ExternalInputCode, string>;
+    externalPositions: string;
+    unconfirmedPastes: string;
+    more: string;
+    assistCodes: Record<TypingAssistCode, string>;
+    assistTurnedOff: string;
+    assistDifferences: string;
+  };
   // 授業の教材の照合 (ADR-0715 / #1258)。値の名前は shared の `ClassAttachmentCheck` のコードそのもの
   classMaterials: {
     title: string;
@@ -618,6 +635,9 @@ export interface VerifyTranslationKeys {
     failureReasons: Record<AvailableRecordedOperations['screenshotFailures']['reasons'][number]['reason'], string>;
     probeTriggers: Record<RecordedEnvironmentProbe['trigger'], string>;
     probeStatuses: Record<RecordedEnvironmentProbe['status'], string>;
+    typingAssist: string;
+    assistItems: Record<TypingAssistItem, string>;
+    assistStates: Record<RecordedAssistState, string>;
   };
 
   // 三層保証語彙 (ADR-0020)

@@ -731,6 +731,7 @@ export interface TranslationKeys {
     title: string;
     message: string;
     messageSequenceGap: string;
+    messageRetiredSpec: string;
     tabSummary: string;
     showDiff: string;
     download: string;
@@ -749,6 +750,7 @@ export interface TranslationKeys {
     sebOutsideWarning: string;
     /** 試験の入力条件 (#1322 / ADR-1017)。前の 2 つは監督コードを入れる前の画面にも出す */
     inputConditions: {
+      sebRequired: string;
       externalTextDenied: string;
       externalTextAllowed: string;
       assistOff: string;
@@ -794,6 +796,18 @@ export interface TranslationKeys {
       attestationPending: string;
       attestationVerified: string;
       attestationFailed: string;
+      /** 解錠の前に確かめた入力環境 (#1325 / ADR-1024) */
+      environment: {
+        sebOutside: string;
+        automationSigns: string;
+        notChecked: string;
+        /** 続けて確かめられなかったとき */
+        notCheckedAgain: string;
+        canStart: string;
+        recheck: string;
+        checking: string;
+        cleared: string;
+      };
     };
   };
 

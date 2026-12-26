@@ -7,8 +7,9 @@
  * これらの版を受理しない (#995)。版の判定はこの registry だけが行う (`verifyProofFile` の入口にあった、下限と major の
  * 比較で受理する従来のゲートは #1034 で撤去した)。
  *
- * 新形式 (`kind` + `specVersion`) は `typing-proof@1` (#914) と `typing-proof@2` (#1141) を登録する。識別子が合っても構造が
- * その仕様の形 (system-spec §5.3) でなければ `malformed` で、ほかの版の検証器へは落とさない。
+ * 新形式 (`kind` + `specVersion`) は `typing-proof@2` (#1141) だけを登録する。beta にだけ出た `typing-proof@1` は #1403 で
+ * 外し、`unsupported` を返す。識別子が合っても構造がその仕様の形 (system-spec §5.3) でなければ `malformed` で、ほかの版の
+ * 検証器へは落とさない。
  */
 
 import { parseVersionStrict } from '../version.js';
@@ -17,9 +18,9 @@ import {
   verifyEventArrayStructureWithoutPosw,
   type EventArrayStructureResult,
 } from '../verification.js';
-import { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V1_EVENT_TYPES, TYPING_PROOF_V2_EVENT_TYPES } from './eventTypes.js';
+import { LEGACY_1_2_0_EVENT_TYPES, TYPING_PROOF_V2_EVENT_TYPES } from './eventTypes.js';
 import { isPlainObjectV1 } from './typingProofV1/canonical.js';
-import { EXAM_PACKAGE_SPEC_V1, PROOF_MODES_V1, TYPING_PROOF_SPEC_V1 } from './typingProofV1/constants.js';
+import { PROOF_MODES_V1 } from './typingProofV1/constants.js';
 import { validateFinalHashInputV1 } from './typingProofV1/formulas.js';
 import { EXAM_PACKAGE_SPEC_V2, TYPING_PROOF_SPEC_V2 } from './typingProofV2/constants.js';
 import type { SpecDeclaredIdentifier, SpecId, SpecSupport } from './types.js';
@@ -29,29 +30,23 @@ const LEGACY_PROOF_SPECS: ReadonlyMap<string, SpecId> = new Map([['1.2.0', 'lega
 
 /**
  * 新形式 (`kind` + 整数 `specVersion`。#810) → 仕様。キーは `${kind}@${specVersion}`。
- * 登録は `typing-proof@1` (#914) と `typing-proof@2` (#1141)。それ以外の正しい形の識別子は `unsupported`。
+ * 登録に無い正しい形の識別子は `unsupported`。
  */
-const KIND_SPECS: ReadonlyMap<string, SpecId> = new Map<string, SpecId>([
-  [TYPING_PROOF_SPEC_V1, 'typing-proof@1'],
-  [TYPING_PROOF_SPEC_V2, 'typing-proof@2'],
-]);
+const KIND_SPECS: ReadonlyMap<string, SpecId> = new Map([[TYPING_PROOF_SPEC_V2, 'typing-proof@2']]);
 
 /** 仕様ごとの構造の検査。登録した仕様には必ず 1 つある */
 const STRUCTURE_CHECKS: Readonly<Record<SpecId, (input: Record<string, unknown>) => boolean>> = {
   'legacy-typing-proof@1.2.0': (input) => isLegacyTypingProofStructure(input),
-  'typing-proof@1': (input) => isTypingProofV1Structure(input),
   'typing-proof@2': (input) => isTypingProofV2Structure(input),
 };
 
 /** 仕様ごとのイベント配列の構造検査 (PoSW の無い仕様だけが `posw` を要求しない) */
 const EVENT_ARRAY_CHECKS: Readonly<Record<SpecId, (events: unknown) => EventArrayStructureResult>> = {
   'legacy-typing-proof@1.2.0': verifyEventArrayStructure,
-  'typing-proof@1': verifyEventArrayStructure,
   'typing-proof@2': verifyEventArrayStructureWithoutPosw,
 };
 
 const LEGACY_EVENT_TYPES: ReadonlySet<string> = new Set(LEGACY_1_2_0_EVENT_TYPES);
-const V1_EVENT_TYPES: ReadonlySet<string> = new Set(TYPING_PROOF_V1_EVENT_TYPES);
 const V2_EVENT_TYPES: ReadonlySet<string> = new Set(TYPING_PROOF_V2_EVENT_TYPES);
 
 /** 結果に載せてよい `kind` の文字種 (不変条件 11。生の文字列を載せない) */
@@ -149,7 +144,7 @@ function hasKeys(obj: Record<string, unknown>, required: readonly string[], opti
   return required.every((key) => Object.hasOwn(obj, key));
 }
 
-// typing-proof@1 と @2 で共通のキー集合 (system-spec §5.3)
+// 新仕様の proof のキー集合 (system-spec §5.3)
 const V1_TOP_REQUIRED = [
   'kind',
   'specVersion',
@@ -182,18 +177,9 @@ function isEnvelopeShape(value: unknown): boolean {
 
 /** 新仕様の proof の構造のうち、版で違うもの */
 interface TypingProofStructureRules {
-  spec: 'typing-proof@1' | 'typing-proof@2';
+  spec: 'typing-proof@2';
   eventTypes: ReadonlySet<string>;
   examPackageSpec: string;
-}
-
-/** typing-proof@1 の検証器に渡せる構造か */
-export function isTypingProofV1Structure(input: Record<string, unknown>): boolean {
-  return isTypingProofStructure(input, {
-    spec: 'typing-proof@1',
-    eventTypes: V1_EVENT_TYPES,
-    examPackageSpec: EXAM_PACKAGE_SPEC_V1,
-  });
 }
 
 /**
@@ -276,7 +262,7 @@ function isTypingProofStructure(input: Record<string, unknown>, rules: TypingPro
  *
  * - object でない → `malformed`
  * - `kind` か `specVersion` のキーを持つ → 新形式の識別子として扱う (`version` と同居していても legacy へ落とさない)。
- *   registry にある (`typing-proof@1` と `typing-proof@2`) なら、構造が合えば `supported`、合わなければ `malformed`
+ *   registry にある (`typing-proof@2`) なら、構造が合えば `supported`、合わなければ `malformed`
  * - `version` が無い・`MAJOR.MINOR.PATCH` でない → `malformed`
  * - `version` が registry にある (いまは `1.2.0` だけ) → 構造が合えば `supported`、合わなければ `malformed`
  * - それ以外の正しい形の版 → `unsupported`

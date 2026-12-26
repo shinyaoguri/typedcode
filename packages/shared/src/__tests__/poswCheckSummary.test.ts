@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 import {
   POSW_ITERATIONS,
   summarizePoswCheck,
-  typingProofV1,
   verifyProofBySpec,
   type PoswCheckSummary,
   type ProofFile,
@@ -17,7 +16,8 @@ import {
 } from '../index.js';
 import { frozenContext, loadFrozenFixture, loadFrozenProof } from './fixtures/frozenProofFixtures.js';
 
-const casualV1 = (): ProofFile => loadFrozenFixture<ProofFile>('typing-proof-1/casual.proof.json');
+const legacy = (): ProofFile => loadFrozenProof('casual-anchored');
+const retiredV1 = (): ProofFile => loadFrozenFixture<ProofFile>('typing-proof-1/casual.proof.json');
 const casualV2 = (): ProofFile => loadFrozenFixture<ProofFile>('typing-proof-2/casual.proof.json');
 
 /** 最初のイベントの PoSW だけを書き換えたコピー */
@@ -33,27 +33,26 @@ async function summarize(
   return summarizePoswCheck(await verifyProofBySpec(proof, frozenContext({ mode: 'full', ...overrides })));
 }
 
-const V1_ITERATIONS = typingProofV1.POSW_ITERATIONS_V1;
 const MISMATCH = { intermediateHash: '0'.repeat(64) };
 
 describe('the summary of the PoSW check (#1185)', () => {
   it('passes only when every PoSW was recomputed and matched', async () => {
-    expect(await summarize(casualV1())).toEqual({ status: 'pass', specIterations: V1_ITERATIONS });
+    expect(await summarize(legacy())).toEqual({ status: 'pass', specIterations: POSW_ITERATIONS });
   });
 
   it('fails when a recomputed PoSW does not match', async () => {
-    expect(await summarize(withFirstPosw(casualV1(), MISMATCH))).toEqual({
+    expect(await summarize(withFirstPosw(legacy(), MISMATCH))).toEqual({
       status: 'fail',
-      specIterations: V1_ITERATIONS,
+      specIterations: POSW_ITERATIONS,
     });
   });
 
   it('is not reached in full mode when an earlier check stopped the recomputation', async () => {
-    expect((await summarize(withFirstPosw(casualV1(), { iterations: 999 })))?.status).toBe('not-reached');
+    expect((await summarize(withFirstPosw(legacy(), { iterations: 999 })))?.status).toBe('not-reached');
   });
 
   it('is skipped in fast mode, whether or not the chain is valid', async () => {
-    const summaries = [casualV1(), withFirstPosw(casualV1(), { iterations: 999 })].map((proof) =>
+    const summaries = [legacy(), withFirstPosw(legacy(), { iterations: 999 })].map((proof) =>
       summarize(proof, { mode: 'fast' })
     );
     expect((await Promise.all(summaries)).map((summary) => summary?.status)).toEqual(['skipped', 'skipped']);
@@ -64,19 +63,14 @@ describe('the summary of the PoSW check (#1185)', () => {
   });
 
   it('gives the iteration count of the spec, not the one an event declares', async () => {
-    const declared999 = [casualV1(), loadFrozenProof('casual-anchored')].map((proof) =>
-      summarize(withFirstPosw(proof, { iterations: 999 }))
-    );
-    expect((await Promise.all(declared999)).map((summary) => summary?.specIterations)).toEqual([
-      V1_ITERATIONS,
-      POSW_ITERATIONS,
-    ]);
+    const declared999 = withFirstPosw(legacy(), { iterations: 999 });
+    expect((await summarize(declared999))?.specIterations).toBe(POSW_ITERATIONS);
   });
 
   it.each([
-    ['an unsupported spec version', { ...casualV1(), specVersion: 3 }, {}],
-    ['a broken structure', { ...casualV1(), proof: { events: 'broken' } }, {}],
-    ['a proof over the event limit', casualV1(), { limits: { maxEvents: 1 } }],
+    ['an unsupported spec version', retiredV1(), {}],
+    ['a broken structure', { ...legacy(), proof: { events: 'broken' } }, {}],
+    ['a proof over the event limit', legacy(), { limits: { maxEvents: 1 } }],
   ])('says nothing for %s, because no check was run', async (_label, proof, overrides) => {
     expect(await summarize(proof, overrides)).toBeNull();
   });

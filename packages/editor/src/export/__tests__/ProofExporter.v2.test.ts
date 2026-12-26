@@ -1,7 +1,7 @@
 /**
  * typing-proof@2 のタブの export (#1175)。
  *
- * - `exportProofV2` で出し、`mode` / `language` を export 時の値で上書きしない (typing-proof@1 と同じ)
+ * - `exportProofV2` で出し、`mode` / `language` を export 時の値で上書きしない
  * - 書き出した proof のどのイベントも `posw` を持たず、ダウンロード後の自己検証を通る
  * - ZIP の README は PoSW に触れない
  */

@@ -10,8 +10,8 @@ import {
   frozenOptions,
   frozenTrust,
   loadLegacyProof,
-  loadV1ExamPackage,
-  loadV1Proof,
+  loadV2ExamPackage,
+  loadV2Proof,
   type ProofJson,
 } from './fixtures.js';
 
@@ -23,20 +23,20 @@ function stagingTrust(): VerifyOptions['trust'] {
 
 const CASES: ReadonlyArray<readonly [string, () => ProofJson, VerifyOptions]> = [
   ['an anchored legacy 1.2.0 proof', () => loadLegacyProof('casual-anchored'), frozenOptions({ mode: 'fast' })],
-  ['a typing-proof@1 proof in full mode', () => loadV1Proof('session'), frozenOptions({ mode: 'full' })],
+  ['a typing-proof@2 proof in full mode', () => loadV2Proof('session'), frozenOptions({ mode: 'full' })],
   [
-    'a typing-proof@1 proof signed by keys of an untrusted environment',
-    () => loadV1Proof('session'),
+    'a typing-proof@2 proof signed by keys of an untrusted environment',
+    () => loadV2Proof('exam'),
     frozenOptions({ mode: 'fast', trust: stagingTrust() }),
   ],
   [
-    'a typing-proof@1 exam proof bound to its package under a policy',
-    () => loadV1Proof('exam'),
-    frozenOptions({ mode: 'fast', examPackage: loadV1ExamPackage(), policy: { requireRootAnchor: true } }),
+    'a typing-proof@2 exam proof bound to its package under a policy',
+    () => loadV2Proof('exam'),
+    frozenOptions({ mode: 'fast', examPackage: loadV2ExamPackage(), policy: { requireRootAnchor: true } }),
   ],
   [
     'a proof violating the policy',
-    () => loadV1Proof('casual'),
+    () => loadV2Proof('casual'),
     frozenOptions({ mode: 'fast', policy: { requireTerminalAnchor: true } }),
   ],
   [
@@ -44,10 +44,10 @@ const CASES: ReadonlyArray<readonly [string, () => ProofJson, VerifyOptions]> = 
     () => ({ ...loadLegacyProof('exam-v1'), version: '9.9.9' }),
     frozenOptions({ mode: 'fast' }),
   ],
-  ['a proof over the limits', () => loadV1Proof('casual'), frozenOptions({ mode: 'fast', limits: { maxEvents: 0 } })],
+  ['a proof over the limits', () => loadV2Proof('casual'), frozenOptions({ mode: 'fast', limits: { maxEvents: 0 } })],
   [
     'a proof checked against an unlabeled trust snapshot',
-    () => loadV1Proof('casual'),
+    () => loadV2Proof('casual'),
     frozenOptions({ mode: 'fast', trust: { ...frozenTrust(), label: undefined } }),
   ],
 ];
@@ -66,7 +66,7 @@ describe('the public result', () => {
 
   it('keeps a key of an untrusted environment in the trust record without counting its checkpoints', async () => {
     const { result } = await verifyProofWithDetail(
-      loadV1Proof('session'),
+      loadV2Proof('exam'),
       frozenOptions({ mode: 'fast', trust: stagingTrust() })
     );
 
@@ -75,7 +75,7 @@ describe('the public result', () => {
   });
 
   it('does not share arrays with the shared result, so changing one leaves the other intact', async () => {
-    const { result, spec } = await verifyProofWithDetail(loadV1Proof('session'), frozenOptions({ mode: 'fast' }));
+    const { result, spec } = await verifyProofWithDetail(loadV2Proof('exam'), frozenOptions({ mode: 'fast' }));
     result.limitations.length = 0;
     result.trust.keys.length = 0;
 

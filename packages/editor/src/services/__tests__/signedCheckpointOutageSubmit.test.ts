@@ -6,7 +6,7 @@
  * - 署名が付き続けている間は待ちを延ばし、延ばしても全体の上限を超えない。付かなければ延ばさない
  * - 断の長さと、ブラウザが断に気付いたかの組み合わせを 100 セッション分再現し、末尾に署名が付く割合を固定する
  *
- * typing-proof@1 のタブで回す (連鎖 hash が同期の計算なので、fake timers の時計だけで進み方が決まる)。
+ * typing-proof@2 のタブで回す (連鎖 hash が同期の計算なので、fake timers の時計だけで進み方が決まる)。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,12 +26,12 @@ function makeCheckpoint(eventIndex: number): CheckpointData {
   return { eventIndex, hash: 'b'.repeat(64), timestamp: eventIndex * 1000, contentHash: 'c'.repeat(64) };
 }
 
-/** 送られた body から V1 の署名済み envelope (署名は形だけ) を組んだ応答 */
-function v1Response(body: Record<string, unknown>): Response {
+/** 送られた body から署名済み envelope (署名は形だけ) を組んだ応答 */
+function signedResponse(body: Record<string, unknown>): Response {
   const payload = {
     kind: 'signed-checkpoint',
-    specVersion: 1,
-    proofSpec: 'typing-proof@1',
+    specVersion: 2,
+    proofSpec: 'typing-proof@2',
     sessionId: body.sessionId,
     tabId: body.tabId,
     checkpointIndex: body.checkpointIndex,
@@ -41,7 +41,6 @@ function v1Response(body: Record<string, unknown>): Response {
     contentHash: body.contentHash,
     previousSignedCheckpointHash: body.previousSignedCheckpointHash,
     totalEventsSincePrevious: body.totalEventsSincePrevious,
-    poswIterations: 1000,
     clientTimestamp: body.clientTimestamp,
     serverTimestamp: '2026-12-01T00:00:01.000Z',
     firstSeenAt: '2026-12-01T00:00:00.000Z',
@@ -79,7 +78,7 @@ function createSigningApi(script: (n: number) => Reply, roundTripMs = 0) {
       if (roundTripMs > 0) await new Promise((resolve) => setTimeout(resolve, roundTripMs));
       if (reply === '503') return UNAVAILABLE;
       if (reply === 'broken-body') return BROKEN_BODY;
-      return v1Response(body);
+      return signedResponse(body);
     } finally {
       inFlight--;
     }
@@ -99,7 +98,7 @@ function createService(
     apiUrl: 'http://localhost:9999',
     sessionId: SESSION,
     tabId: TAB,
-    spec: 'typing-proof@1',
+    spec: 'typing-proof@2',
     getInitialEventChainHash: () => 'a'.repeat(64),
     getSessionStartToken: () => token,
     attachSignature: (eventIndex) => {

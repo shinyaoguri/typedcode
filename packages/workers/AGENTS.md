@@ -6,7 +6,7 @@
 
 ## 責務と境界
 
-- **持つ**: Turnstile API への HTTP 検証、ECDSA-P256 でのセッション開始トークン・cp 署名 (legacy・`typing-proof@1`・`typing-proof@2` の 3 種類。#915 / #1142)、KV を使った per-session のリプレイ防止と冪等処理、`sessionId` ごとの署名の要求頻度の上限 (#1328。[docs/api.md](docs/api.md))
+- **持つ**: Turnstile API への HTTP 検証、ECDSA-P256 でのセッション開始トークン・cp 署名 (legacy と `typing-proof@2` の 2 種類。#915 / #1142)、per-session のリプレイ防止と冪等処理 (記録の保存先は、設定 `CHECKPOINT_STORE` で KV か Durable Object。無ければ KV。環境ごとの値は [docs/operations.md](docs/operations.md)。ADR-1416)、`sessionId` ごとの署名の要求頻度の上限 (#1328。[docs/api.md](docs/api.md))
 - **持たない (#415 でやめた)**: export 前アテステーションの署名。`/api/verify-captcha` は Turnstile の結果を `signature: 'unsigned'` で返す (形は旧 editor との互換のために残す)。署名用の secret も持たない
 - **持たない**: ハッシュチェーン計算 (shared に委譲)、proof の保管 (Workers は stateful な保管庫ではない)、ユーザー個別ストレージ
 
@@ -16,6 +16,7 @@
 |---|---|
 | `/api/checkpoint/sign` のエラーコード、`proofSpec` (token と cp の仕様の選び方)、CORS (`ALLOWED_ORIGINS`)、per-session の上限、Rate Limiting | [docs/api.md](docs/api.md) |
 | KV のキー・record の形・タブ台帳、容量の見積もり、KV が枯渇したときの挙動 | [docs/kv.md](docs/kv.md) |
+| Durable Object (`sessionSigning.ts`・`checkpointSession.ts`)、記録の期限、KV からの引き継ぎと控え | [docs/durable-object.md](docs/durable-object.md) |
 | `wrangler*.toml`・シークレットの宣言・`Env` の型、ローカルの立ち上げ、デプロイ環境と GitHub Environments | [docs/operations.md](docs/operations.md) |
 | 署名が届かない・503 / 429 の報告の切り分けと復旧後の確認 (運用。記録に残さないもの) | [docs/runbook.md](docs/runbook.md) |
 | 署名の負荷の測り方と結果 (定常・一斉提出・通信復旧)、実環境で測る次の段階の計画 | [docs/load.md](docs/load.md) |
@@ -33,7 +34,8 @@
 9. **Turnstile の公開テストキーの結果は staging でだけ通す** ([ADR-0049](../../docs/adr/0049-staging-turnstile-testing-keys.md)、#660): staging と PR プレビューは Cloudflare の公開テストキーで動き (main push ごとに staging の実 URL をブラウザ E2E で通すため)、その siteverify は `hostname: "example.com"` と `metadata.result_with_testing_key: true` を返す。`/api/session/start` と `/api/verify-captcha` は、`ENVIRONMENT === 'staging'` のときだけ testing key の結果で hostname の照合を飛ばす。`development` は従来どおり、**それ以外 (production・beta・未設定・未知の値) では testing key の結果を拒否する** (fail-closed。production に誤ってテスト secret を入れると session/start が通らなくなって気付ける)
 10. **Worker は 1 つ前のリリースの editor / verify と組み合わせても動く** (#656): deploy は Workers → editor の順 (`.github/workflows/deploy.yml` の publish-*-editor が publish-*-workers を待つ。verify・author は Worker を呼ばないので待たない。#1104)。Pages の deploy が落ちたとき、Pages だけを戻したとき ([CONTRIBUTING.md「本番を戻す」](../../CONTRIBUTING.md#本番を戻す-ロールバック))、配信が切り替わるまでの間は「新しい Worker + 1 つ前の editor / verify」で動く。だからエンドポイントの削除、リクエストの必須項目の追加、応答の形を変えるといった非互換な変更は、editor / verify がそれを使わなくなったリリースの**次の**リリースで行う (`/api/verify-captcha` の形を残しているのはこの例)。逆の「1 つ前の Worker + 新しい editor / verify」は保証しない。Worker だけを戻すときは、ロールバック手順の側でそのリリースの依存を確かめる
 11. **token の鍵は署名鍵と同じ環境に限る** (#321 / ADR-0002): `handleSignCheckpoint` は token の検証の直後 (KV read より前) に、token の鍵と `CHECKPOINT_SIGNING_KEY_ID` の registry のエントリの `environment` を比べ、違えば (どちらかに環境が無くても) 401 `TOKEN_INVALID` を返す (理由はログだけ)。署名鍵が registry に無いときは判定せず、`getSigningKey` の 500 に任せる。Worker の `ENVIRONMENT` と署名鍵の環境の一致は見ていない (staging の署名鍵は `tcp-202606-0e46c9` で `deployed.spec.ts` が固定、本番は `tcp-202605-fd6d42`。どの環境の鍵も `/health` の `signing.keyId` から読める)。`/api/checkpoint/public-keys` は各鍵の `environment` を付けて返す
-12. **cp の種類は token の種類で決まる** (#915): `/api/session/start` は body の任意項目 `proofSpec` で token の種類を選び (省略は legacy)、`/api/checkpoint/sign` は検証した token の種類 (`sessionTokenSpecOf`。`kind`・`specVersion`・`proofSpec` の組で見分け、どれにも当たらなければ 401) と同じ仕様で署名する (クライアントには選ばせない。`proofSpec` を送るなら token と一致しなければ 400 `SPEC_MISMATCH`、KV の record と食い違えば 409 `SPEC_MISMATCH`)。環境 (11)・sessionId・期限 (7) の判定はどの種類にも同じく掛ける。版の定数 (反復数・kind) は workers に書かず、shared の `specs/typingProofV1/issuance.ts` と `typingProofV2/issuance.ts` を呼ぶ。**legacy の発行との併存は、editor を新仕様へ切り替えた (#937) 後、それを含む正式版の後に #938 (#916 D6) で legacy の発行を撤去するまで** (撤去の時期は不変条件 10 から決まる) (詳細は [docs/api.md](docs/api.md)「`proofSpec`」)
+12. **cp の種類は token の種類で決まる** (#915): `/api/session/start` は body の任意項目 `proofSpec` で token の種類を選び (省略は legacy)、`/api/checkpoint/sign` は検証した token の種類 (`sessionTokenSpecOf`。`kind`・`specVersion`・`proofSpec` の組で見分け、どれにも当たらなければ 401) と同じ仕様で署名する (クライアントには選ばせない。`proofSpec` を送るなら token と一致しなければ 400 `SPEC_MISMATCH`、KV の record と食い違えば 409 `SPEC_MISMATCH`)。環境 (11)・sessionId・期限 (7) の判定はどの種類にも同じく掛ける。版の定数 (反復数・kind) は workers に書かず、shared の `specs/typingProofV2/issuance.ts` を呼ぶ。**legacy の発行との併存は、editor を新仕様へ切り替えた (#937) 後、それを含む正式版の後に #938 (#916 D6) で legacy の発行を撤去するまで** (撤去の時期は不変条件 10 から決まる) (詳細は [docs/api.md](docs/api.md)「`proofSpec`」)
+13. **署名の Durable Object は、1 件ずつ、保存先だけを頼りに動く** (ADR-1416): 要求とアラームをすべて 1 本の待ち行列に通し、待ち行列のほかにメモリに状態を持たず、`allowUnconfirmed` を使わない。崩すと同じ cp に 2 つの署名が出る。`checkpoint.ts` は `cloudflare:workers` を import しない。`CHECKPOINT_STORE` の知らない値と binding の欠けは KV に寄せず 503 にする ([docs/durable-object.md](docs/durable-object.md))
 
 ## ファイル構成
 
@@ -47,11 +49,14 @@ src/
 ├── body.ts         # 本文 JSON の上限付き読み取り (readJsonBodyLimited)。全 POST が通る
 ├── proofSpec.ts    # body の任意項目 proofSpec の読み取り (#915)
 ├── sebProbe.ts     # SEB の調査用 echo (dev 限定。#1043)
-├── signingDecisions.ts # sign の判定のうち KV にも時計にも触れないもの (token の使用可否・冪等・単調性・上限)
+├── signingDecisions.ts # sign の判定のうち保存先にも時計にも触れないもの (token の使用可否・冪等・単調性・上限)
+├── signingSteps.ts     # sign の手順のうち保存先によらない部分 (record の形・時刻・署名)
+├── sessionSigning.ts   # Durable Object の中身 (直列化・期限・引き継ぎ)
+├── checkpointSession.ts # Durable Object の class (cloudflare:workers を import する唯一のファイル)
 └── checkpoint.ts   # 署名済み cp:
                     #   - handleSignCheckpoint (POST /api/checkpoint/sign)
                     #   - handlePublicKeys (GET /api/checkpoint/public-keys)
-                    #   - KV セッション管理 (検査の順序もここ)
+                    #   - 保存先の選択と KV セッション管理 (検査の順序もここ)
                     #   - ECDSA-P256 鍵のロード
 ```
 
@@ -60,13 +65,13 @@ src/
 | Endpoint | Method | 用途 |
 |---|---|---|
 | `/api/verify-captcha` | POST | Turnstile トークン検証 + 署名しないアテステーション (`signature: 'unsigned'`。#415) を返す (ADR-0017 で **作成時 #0 経路は session/start に統合**。pre-export 等で残置) |
-| `/api/session/start` | POST | **ADR-0017**: Turnstile 検証 → `serverNonce` 入り ECDSA-P256 署名トークンを発行。クライアントは serverNonce を chain root に焼く。署名鍵は checkpoint と同一系統 (`getSigningKey`)。任意の `proofSpec` で種類を選ぶ (省略・`legacy-typing-proof@1.2.0` → legacy の `version: 1`、`typing-proof@1` → `session-token@1`、`typing-proof@2` → `session-token@2`、それ以外 → 400。#915) |
-| `/api/checkpoint/sign` | POST | 未署名 cp に ECDSA-P256 署名 + `serverTimestamp` 付与。**`sessionStartToken` 前提** (ADR-0027: body に同送された token を registry で検証し `sessionId` 一致を要求)。cp の種類は token の種類 (legacy の token → legacy の cp、`session-token@1` → `signed-checkpoint@1`、`session-token@2` → `signed-checkpoint@2`。#915) |
+| `/api/session/start` | POST | **ADR-0017**: Turnstile 検証 → `serverNonce` 入り ECDSA-P256 署名トークンを発行。クライアントは serverNonce を chain root に焼く。署名鍵は checkpoint と同一系統 (`getSigningKey`)。任意の `proofSpec` で種類を選ぶ (省略・`legacy-typing-proof@1.2.0` → legacy の `version: 1`、`typing-proof@2` → `session-token@2`、それ以外 → 400。#915) |
+| `/api/checkpoint/sign` | POST | 未署名 cp に ECDSA-P256 署名 + `serverTimestamp` 付与。**`sessionStartToken` 前提** (ADR-0027: body に同送された token を registry で検証し `sessionId` 一致を要求)。cp の種類は token の種類 (legacy の token → legacy の cp、`session-token@2` → `signed-checkpoint@2`。#915) |
 | `/api/checkpoint/public-keys` | GET | 公開鍵レジストリ取得 (検証側のキャッシュ用) |
 | `/api/dev/seb-probe` | GET / POST | **dev 限定** (#1043): SEB の調査用。GET は要求 URL と許可リストのヘッダ (`X-SafeExamBrowser-*` など) を返して同じ内容を `console.log` し、POST は結果を `console.log` する。`ENVIRONMENT !== 'development'` では未知の経路と同じ 404 |
-| `/health` | GET | ヘルスチェック。dev (`npm run dev` の `--var DEV_WORKTREE_ID`) では作業ツリーの識別子 `worktree` も返す (e2e の照合用。#552)。署名鍵の readiness は [README の `/health`](README.md#get-health) を参照 |
+| `/health` | GET | ヘルスチェック。記録の保存先 `checkpointStore` も返す。dev (`npm run dev` の `--var DEV_WORKTREE_ID`) では作業ツリーの識別子 `worktree` も返す (e2e の照合用。#552)。署名鍵の readiness は [README の `/health`](README.md#get-health) を参照 |
 
-`/api/session/start` (ADR-0017) は **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ねる。`handleSessionStart` (`src/index.ts`) が `verifyTurnstile` + hostname 照合 → `getSigningKey` (checkpoint.ts から export、鍵流用) で `createSessionStartToken` (legacy) か `issueSessionTokenV1` / `issueSessionTokenV2` (新仕様) を署名発行。**KV を使わない** (ステートレス・冪等不要)。入力検証は shared の `validateSessionStartInput` (sessionId / fingerprintHash)。トークン検証 (registry-only) は shared の `verifySessionStartToken` (legacy) と `verifySessionTokenV1WithRegistry` / `verifySessionTokenV2WithRegistry` (新仕様)。
+`/api/session/start` (ADR-0017) は **Turnstile ゲート + root アンカー + 人間ゲート**を 1 リクエストで兼ねる。`handleSessionStart` (`src/index.ts`) が `verifyTurnstile` + hostname 照合 → `getSigningKey` (checkpoint.ts から export、鍵流用) で `createSessionStartToken` (legacy) か `issueSessionTokenV2` (新仕様) を署名発行。**KV を使わない** (ステートレス・冪等不要)。入力検証は shared の `validateSessionStartInput` (sessionId / fingerprintHash)。トークン検証 (registry-only) は shared の `verifySessionStartToken` (legacy) と `verifySessionTokenV2WithRegistry` (新仕様)。
 
 ## よくある罠
 

@@ -88,7 +88,7 @@ export interface CheckpointReceivedDataV2 {
   envelopeHash: string;
 }
 
-/** `@1` までの `EnvironmentProbeData` と違い、どのキーも必須 (`editorAssist` は取れなければ null) */
+/** legacy の `EnvironmentProbeData` と違い、どのキーも必須 (`editorAssist` は取れなければ null) */
 export interface EnvironmentProbeDataV2 {
   webdriver: boolean | null;
   automationGlobals: string[];
@@ -249,7 +249,7 @@ const DATA_CHECKS: Readonly<Record<AddedEventTypeV2 | 'environmentProbe', (data:
 
 /**
  * イベントの `data` を検査する。見るのは `typing-proof@2` で足した型と `environmentProbe` だけで、ほかの型の `data` は
- * `@1` と同じくここでは見ない (`languageSet` は `deriveLanguageHistoryV1` が見る)。
+ * ここでは見ない (`languageSet` は `deriveLanguageHistoryV1` が見る)。
  */
 export function validateEventDataV2(type: string, data: unknown): void {
   if (!Object.hasOwn(DATA_CHECKS, type)) return;

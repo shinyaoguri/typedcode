@@ -220,6 +220,36 @@ export interface ClassPackageWithMaterials extends Omit<ClassPackage, 'schema'> 
   materials: ClassMaterial[];
 }
 
+/** 入力の補助を切る指定を持つ class 配布パッケージの schema 識別子 (ADR-1315)。指定があるときだけ使う */
+export type ClassPackageWithAssistSchema = 'tcclass/3';
+
+/**
+ * 入力の補助の指定。`true` は今と同じ、`false` は切る。弱めることだけができ、今より強い補助の値は無い。
+ * 試験の `exam-package@2` の `input.assist` (ADR-1017) と同じ形
+ */
+export interface TypingAssistSetting {
+  /** 補完の候補・引数のヒント */
+  completion: boolean;
+  /** 括弧・引用符・コメントの自動閉じと、選択範囲の囲み */
+  brackets: boolean;
+  /** 改行したときの字下げ */
+  indent: boolean;
+}
+
+/**
+ * 入力の補助の指定を持つ class 配布パッケージ (`*.tcclass` の `tcclass/3`。ADR-1315)。`tcclass/1` と同じ形に `assist` を
+ * 足したもので、教材はあってもなくてもよい
+ */
+export interface ClassPackageWithAssist extends Omit<ClassPackage, 'schema'> {
+  schema: ClassPackageWithAssistSchema;
+  assist: TypingAssistSetting;
+  /** 教材があるときだけ持つ (1 件以上。並びは `ClassPackageWithMaterials` と同じ) */
+  materials?: ClassMaterial[];
+}
+
+/** 読み込んだ class 配布パッケージ (どの版でも) */
+export type AnyClassPackage = ClassPackage | ClassPackageWithMaterials | ClassPackageWithAssist;
+
 /** /author で選ぶ方針のプリセット。`classroom` = 教室で実施、`take-home` = 持ち帰り (#645)。値は `CLASS_POLICY_PRESETS` */
 export type ClassPolicyPreset = 'classroom' | 'take-home';
 

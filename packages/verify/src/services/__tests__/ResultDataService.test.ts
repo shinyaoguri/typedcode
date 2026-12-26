@@ -88,9 +88,9 @@ describe('buildResultData — the spec card', () => {
     } as unknown as VerifyTabState;
   }
 
-  it.each(['typing-proof@1', 'typing-proof@2'])('names the spec a %s proof was verified with', (spec) => {
-    expect(buildResultData(specTabState(spec))?.spec).toEqual({
-      id: spec,
+  it('names the spec a typing-proof@2 proof was verified with', () => {
+    expect(buildResultData(specTabState('typing-proof@2'))?.spec).toEqual({
+      id: 'typing-proof@2',
       languageHistory: [{ sequence: 1, language: 'c' }],
     });
   });
@@ -128,5 +128,14 @@ describe('buildResultData — the SEB records (#1053)', () => {
     state.verificationResult!.exam = { present: true, rootValid: true, packageProvided: true };
     state.verificationResult!.sebEvidence = seb;
     expect(buildResultData(state)?.examBinding?.seb).toBe(seb);
+  });
+
+  it('hands over the comparison with the input conditions the same way (#1324)', () => {
+    const state = tabState('exam');
+    const inputConditions = { status: 'not-applicable' as const, code: 'input-binding-not-verified' as const };
+    Object.assign(state.proofData!, { exam: { examId: 'exam-1', problemId: 'p1', variant: null } });
+    state.verificationResult!.exam = { present: true, rootValid: true, packageProvided: true };
+    state.verificationResult!.inputConditions = inputConditions;
+    expect(buildResultData(state)?.examBinding?.inputConditions).toBe(inputConditions);
   });
 });

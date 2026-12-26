@@ -109,6 +109,10 @@ export type {
   ClassPackage,
   ClassPackageWithMaterialsSchema,
   ClassPackageWithMaterials,
+  ClassPackageWithAssistSchema,
+  ClassPackageWithAssist,
+  AnyClassPackage,
+  TypingAssistSetting,
   ClassMaterialInput,
   ClassMaterial,
   ClassPolicy,
@@ -181,18 +185,9 @@ export type {
   LightweightMultiTabStorage,
 } from './storage.js';
 
-// 新仕様 typing-proof@1 の記録側 (#914)
-export type {
-  ProofWriterSpec,
-  TypingProofV1AnchorSource,
-  TypingProofV1Context,
-  ExamProofBlockV1,
-  CheckpointDataV1,
-  ProofBodyV1,
-  ExportedProofV1,
-} from './typingProofV1.js';
 // 新仕様 typing-proof@2 の proof の形 (#1141) と記録側 (#1175)
 export type {
+  ProofWriterSpec,
   TypingProofV2AnchorSource,
   TypingProofV2Context,
   StoredEventV2,

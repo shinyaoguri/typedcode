@@ -10,11 +10,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createSignedCheckpointEnvelope,
   hashSignedCheckpointPayload,
-  signCheckpointV1,
   signCheckpointV2,
   type SessionStartSigner,
 } from '@typedcode/shared/checkpoint';
-import { typingProofV1, typingProofV2 } from '@typedcode/shared';
+import { typingProofV2 } from '@typedcode/shared';
 import type { CheckpointData, SignedCheckpointInput } from '@typedcode/shared';
 import { SignedCheckpointService, type AnySignedCheckpointEnvelope } from '../SignedCheckpointService.js';
 import type { AnySessionToken } from '../sessionToken.js';
@@ -41,12 +40,6 @@ const SPECS = [
     spec: 'legacy',
     sign: createSignedCheckpointEnvelope,
     linkHashOf: ({ payload }: AnySignedCheckpointEnvelope) => hashSignedCheckpointPayload(payload as never),
-  },
-  {
-    spec: 'typing-proof@1',
-    sign: signCheckpointV1,
-    linkHashOf: ({ payload }: AnySignedCheckpointEnvelope) =>
-      typingProofV1.computeCheckpointLinkHashV1(payload as never),
   },
   {
     spec: 'typing-proof@2',

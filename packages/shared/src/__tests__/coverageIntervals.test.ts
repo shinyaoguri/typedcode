@@ -19,7 +19,7 @@ import {
   type SpecVerificationContext,
 } from '../index.js';
 import type { ExportedProof, ExportedProofV2, StoredEvent } from '../types.js';
-import { createV1TestKeys, v1Context, type V1TestKeys } from './fixtures/typingProofV1Fixtures.js';
+import { createTestKeys, testContext, type TestKeys } from './fixtures/recordedProofFixtures.js';
 import { V2Recorder, sessionTokenV2 } from './fixtures/typingProofV2Fixtures.js';
 
 const NO_MODIFIERS = { shift: false, ctrl: false, alt: false, meta: false };
@@ -59,9 +59,9 @@ class Session extends V2Recorder {
   }
 }
 
-let keys: V1TestKeys;
+let keys: TestKeys;
 beforeAll(async () => {
-  keys = await createV1TestKeys();
+  keys = await createTestKeys();
 });
 
 async function newSession(): Promise<Session> {
@@ -72,7 +72,7 @@ async function newSession(): Promise<Session> {
 
 /** アプリと同じ順に、検証してから区間に分ける */
 async function analyze(proof: ExportedProofV2, overrides: Partial<SpecVerificationContext> = {}) {
-  const verification = await verifyProofBySpec(proof, v1Context(keys, { mode: 'fast', ...overrides }));
+  const verification = await verifyProofBySpec(proof, testContext(keys, { mode: 'fast', ...overrides }));
   const events = proof.proof.events as unknown as StoredEvent[];
   const { result } = projectSpecResult({ proof, events, spec: verification });
   const input = { verification, chainValid: result.chainValid, checkpoints: proof.checkpoints ?? [], events };
@@ -213,7 +213,7 @@ describe('a record that cannot be split (#1019)', () => {
   it('is not split at checkpoints signed by a key of an untrusted environment', async () => {
     const { proof } = await middleInjection();
     const checkpointKeys = [{ ...keys.checkpointEntry, environment: 'staging' as const }];
-    const { trust } = v1Context(keys);
+    const { trust } = testContext(keys);
     const { intervals } = await analyze(proof, { trust: { ...trust, checkpointKeys } });
     expect(intervals).toMatchObject(single(proof.proof.events.length - 1));
   });

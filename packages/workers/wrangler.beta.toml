@@ -32,6 +32,8 @@ ENVIRONMENT = "beta"
 # (beta.<project>.pages.dev) は入れない: 利用者に案内するのはカスタムドメインで、alias は staging の wildcard
 # (https://*.typedcode.pages.dev) に当たるため、どちらの Worker の利用者かが origin で決まらなくなる。
 ALLOWED_ORIGINS = "https://beta.typedcode.dev"
+# 署名の記録の保存先 ("kv" / "durable-object"。ADR-1416)。"kv" の間、下の Durable Object は呼ばれない。
+CHECKPOINT_STORE = "kv"
 
 # 必須シークレット宣言 (wrangler secret put で投入)。未設定だと deploy 時にエラー。
 [secrets]
@@ -51,3 +53,13 @@ id = "b8f0fd0a3cd14a1c8cd37839e29e509b"
 name = "CHECKPOINT_SIGN_RATE_LIMITER"
 namespace_id = "1328002"
 simple = { limit = 600, period = 60 }
+
+# sessionId ごとの Durable Object (ADR-1416)。**この宣言を配信した後は、それより前の版へ `wrangler rollback` できない**
+# (docs/operations.md「Durable Object と記録の保存先」)。class の名前は src/index.ts の export と一致させる。
+[[durable_objects.bindings]]
+name = "CHECKPOINT_SESSION_OBJECTS"
+class_name = "CheckpointSession"
+
+[exports.CheckpointSession]
+type = "durable-object"
+storage = "sqlite"

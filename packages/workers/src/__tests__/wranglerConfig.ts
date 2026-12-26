@@ -37,3 +37,26 @@ export function signRateLimit(environment: DeployedEnvironment): {
   if (!entry) throw new Error(`wrangler.${environment}.toml に CHECKPOINT_SIGN_RATE_LIMITER の [[ratelimits]] が無い`);
   return { namespaceId: entry[1]!, limit: Number(entry[2]), period: Number(entry[3]) };
 }
+
+/** 記録の保存先 (ADR-1416): `CHECKPOINT_STORE`、Durable Object の binding、`[exports.*]` の class の宣言。無いものは undefined */
+export function checkpointStoreConfig(environment: DeployedEnvironment): {
+  store: string | undefined;
+  binding: { name: string; className: string } | undefined;
+  exports: Record<string, Record<string, string>>;
+} {
+  const toml = CONFIGS[environment];
+  const binding = /^\[\[durable_objects\.bindings\]\]\nname = "([^"]+)"\nclass_name = "([^"]+)"$/m.exec(toml);
+  // 宣言があるのに読み取れない書式に変わったら落とす (「無い」と取り違えない)
+  if (!binding && /durable_objects/.test(toml)) throw new Error(`wrangler.${environment}.toml の binding を読めない`);
+  const classes = [...toml.matchAll(/^\[exports\.(\w+)\]\n((?:[a-z_]+ = .+\n)*)/gm)];
+  return {
+    store: /^CHECKPOINT_STORE = "([^"]*)"$/m.exec(toml)?.[1],
+    binding: binding ? { name: binding[1]!, className: binding[2]! } : undefined,
+    exports: Object.fromEntries(
+      classes.map(([, name, body]) => [
+        name,
+        Object.fromEntries([...body!.matchAll(/^([a-z_]+) = (.+)$/gm)].map(([, key, value]) => [key, value])),
+      ])
+    ),
+  };
+}

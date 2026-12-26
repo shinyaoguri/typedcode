@@ -14,14 +14,13 @@ const v2 = () => loadFrozenFixture<Record<string, unknown>>('typing-proof-2/casu
 describe('verifyDeclaredEventArrayStructure', () => {
   it.each([
     ['legacy 1.2.0', () => loadFrozenProof('casual-anchored')],
-    ['typing-proof@1', () => loadFrozenFixture('typing-proof-1/casual.proof.json')],
-    ['typing-proof@2 (posw-free)', v2],
+    ['typing-proof@2', v2],
   ])('accepts the events of a %s proof', (_spec, load) => {
     expect(verifyDeclaredEventArrayStructure(load())).toEqual({ valid: true });
   });
 
   it.each([
-    ['typing-proof@1', { kind: 'typing-proof', specVersion: 1 }],
+    ['the retired typing-proof@1', { kind: 'typing-proof', specVersion: 1 }],
     ['a specVersion that is not registered', { kind: 'typing-proof', specVersion: 3 }],
     ['no spec at all', { kind: undefined, specVersion: undefined }],
   ])('rejects events without posw under a declaration of %s', (_spec, declared) => {

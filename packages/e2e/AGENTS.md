@@ -16,7 +16,7 @@
 1. **オラクルの第一は verify-cli の結論**: 「編集 → export → verify-cli が pass/fail」を軸にする。証明に関わる判定は DOM ではなくチェーン検証の exit code / analysis JSON で行う。UI の状態を見るのはその補助で、`data-*` の状態契約に限る (翻訳テキスト・見た目を読まない)
 2. **負のオラクルを必ず持つ**: 改竄シナリオは verify-cli が **exit 1 で拒否する**ことを assert する (1 種でも素通りすると「壊れた検証器」を緑と誤認する)。positive control (無改竄が pass) と対で置く
 3. **信頼打鍵と合成打鍵を区別**: Playwright の `keyboard.type` は CDP 経由で `isTrusted=true`。合成打鍵 (ADR-0018) は `page.evaluate(dispatchEvent)` で `isTrusted=false` を注入する
-4. **CI 時間を意識**: PoSW full 検証は重い。**PoSW を full (既定) で再計算するのは typing-proof-v1-recording の 1 本だけ** (PoSW を含む完全検証の positive control)。happy-path もモードを指定せず full で流すが、既定の typing-proof@2 は PoSW を持たないので重くない (#1386)。他のシナリオはすべて `--mode fast` を渡す (検証対象がイベント意味論・チェーン整合性であり PoSW 再計算は不要)。新しい spec を足すときも既定で fast にすること。例外は検証 Web のキャンセル (`verify-web-ui.spec.ts`、#331) の 1 本で、「処理中」の項目を掴むために typing-proof@1 の proof を full で流す (fast は PoSW を飛ばして一瞬で終わる)。もう 1 本は作問画面 → 試験 → verify-cli の新仕様の round-trip (`exam-package-v1.spec.ts`、#810 の条件 1 / #937) で、PoSW まで検証することが受け入れ条件なので full で流す (1,000 反復で答案が短い)。3 本目は検証 Web で選び直した検証モード (`verify-web-mode.spec.ts`、#1074) で、full を選んで整合性が `proven` になることでしか選んだモードが検証まで届いたと言えないので、凍結 proof (casual。16 イベントの typing-proof@1 で、反復は `POSW_ITERATIONS_V1`) 1 件だけを full で検証する (同じ spec の、反復回数の申告を書き換えた proof も full だが、最初のイベントで止まるので再計算しない。#1185)。実行は `workers: 2` の 2 並列 (flake が再発したら 1 に戻す)。CI の PR ゲート (deploy.yml の e2e-shard。shard ごとに `timeout-minutes: 30`) は 16 分割 + `--fully-parallel` でテスト単位に分配するので、PR ゲートに入る spec は同じファイルの他のテストと別の worker・別の順で走っても通るように書く (#1037。docs/running.md)
+4. **CI 時間を意識**: PoSW full 検証は重い。**PoSW を full (既定) で再計算するのは legacy-tab-recording の 1 本だけ** (PoSW を含む完全検証の positive control)。happy-path もモードを指定せず full で流すが、既定の typing-proof@2 は PoSW を持たないので重くない (#1386)。他のシナリオはすべて `--mode fast` を渡す (検証対象がイベント意味論・チェーン整合性であり PoSW 再計算は不要)。新しい spec を足すときも既定で fast にすること。例外は検証 Web のキャンセル (`verify-web-ui.spec.ts`、#331) の 1 本で、「処理中」の項目を掴むために legacy の proof を full で流す (fast は PoSW を飛ばして一瞬で終わる)。もう 1 本は検証 Web で選び直した検証モード (`verify-web-mode.spec.ts`、#1074) で、full を選んで整合性が `proven` になることでしか選んだモードが検証まで届いたと言えないので、凍結 proof (legacy の試験。12 イベント) 1 件だけを full で検証する (同じ spec の、反復回数の申告を書き換えた proof も full だが、最初のイベントで止まるので再計算しない。#1185)。実行は `workers: 2` の 2 並列 (flake が再発したら 1 に戻す)。CI の PR ゲート (deploy.yml の e2e-shard。shard ごとに `timeout-minutes: 30`) は 16 分割 + `--fully-parallel` でテスト単位に分配するので、PR ゲートに入る spec は同じファイルの他のテストと別の worker・別の順で走っても通るように書く (#1037。docs/running.md)
 5. **既知バグは失敗する再現を先に置く**: すぐ直さないバグは `test.fixme('#N ...')` (Issue 番号をタイトルに含める) で再現を置き、修正 PR で `fixme` を外す
 6. **検証 Web の判定は verify-cli と突き合わせる**: verify Web の判定 (`data-status` / `#assurance-strip` / `#result-status-icon` の data-*) は、同じ ZIP に対する verify-cli の判定 (`runVerifyCliWithVerdicts`: proof ごとの `valid` + `--analysis-bundle` の三層保証) と一致することを assert し、値そのもの (fast なら integrity `partial` など) も併せて見る (両方が同じ向きに壊れても緑にしないため)。CLI から機械的に読めない **success / warning、verified / partial の区別は Web だけの TrustCalculator の導出**なので、パリティの対象外 (`tests/helpers/verifyWeb.ts` の `expectWebCliParity` の doc)
 
@@ -54,6 +54,7 @@ npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 - exam の出題者鍵は開発者の鍵置き場に書かない (#229, #338)
 - exam の解錠は Argon2id がメインスレッドで同期に走る
 - `verify-cli` は tsx で src を直接実行
+- 署名を求める試験の spec は、人間確認が済んでから解錠する (#1325)
 - 待ちの既定は 30 秒で、`waitFor` 系にも効く (#584)
 - class のリロードに `reloadAndResume()` は使えない
 - 打鍵直後の即リロードはイベント取り残し

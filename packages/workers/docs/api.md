@@ -11,9 +11,9 @@
 | `TOKEN_INVALID` | 401 | token の署名 / registry / 形式が不正 (内部理由はログのみ) |
 | `TOKEN_SESSION_MISMATCH` | 401 | `token.payload.sessionId` ≠ `input.sessionId` (token 使い回しで新規 sessionId を連打する手口を塞ぐ) |
 | `TOKEN_EXPIRED` | 401 | `token.payload.issuedAt` から `SESSION_TOKEN_MAX_AGE_MS` (30 日) を超えている (#227。KV read より前)。editor は恒久失敗にせず、より新しい token が解決されたら再送する |
-| `SPEC_MISMATCH` | 400 | body の `proofSpec` が token の種類と違う (legacy の token で `typing-proof@1` の cp を、`session-token@1` で `typing-proof@2` の cp を求めた、など。番号は版によらない。#915 / #1142)。token の検証の後・KV read より前 |
+| `SPEC_MISMATCH` | 400 | body の `proofSpec` が token の種類と違う (legacy の token で `typing-proof@2` の cp を求めた、など。番号は版によらない。#915 / #1142)。token の検証の後・KV read より前 |
 | `SPEC_MISMATCH` | 409 | KV の record (同じ `sessionId` / `tabId`) を別の種類の token で署名してきた (#915)。項目 `proofSpec` の無い record は legacy とみなす |
-| `TAB_LIMIT_EXCEEDED` | 429 | per-session タブ台帳 (`tabs:{sessionId}`) が `MAX_TABS_PER_SESSION` (64) 超過 |
+| `TAB_LIMIT_EXCEEDED` | 429 | 1 セッションのタブが `MAX_TABS_PER_SESSION` (64) を超える。KV では台帳 (`tabs:{sessionId}`)、Durable Object では記録の行を数える |
 | `RATE_LIMITED` | 429 | 同じ `sessionId` からの要求が、短い時間に集中しすぎた (#1328。KV read より前)。editor は待ち行列に残して backoff で再送する ([sessionId ごとの要求頻度の上限](#sessionid-ごとの要求頻度の上限-1328)) |
 | `NON_MONOTONIC` | 409 | `checkpointIndex` が単調増加していない |
 | `CHECKPOINT_CONFLICT` | 409 | 同一 index で内容不一致 (冪等性が成立しない) |
@@ -24,28 +24,29 @@
 | `SIGNING_KEY_MISMATCH` | 500 | env の秘密 JWK がレジストリの同 `keyId` の公開鍵と対ではない (JWK の差し替えミス。署名前に検知) |
 | `SIGNING_KEY_INVALID` | 500 | レジストリの署名鍵が現時点で無効 (revoked / 有効期間外 / 日時 parse 不能。`checkRegistryKeyValidityAt`)。`revokedAt` が未来の鍵は警告ログのみで署名する |
 | `SIGNING_ERROR` | 500 | 署名計算で予期しない失敗 |
-| `SESSION_PERSIST_FAILED` | 503 | **初回** checkpoint の KV 書き込み失敗。`firstSeenAt` が固定されないため署名済み envelope は返さずクライアントにリトライさせる (2 回目以降の書き込み失敗は best-effort で 200) |
-| `SESSION_STATE_UNAVAILABLE` | 503 | KV の**読み取り**失敗、または読めた record が不正形 (#297)。「existing = null」と混同すると既存セッションに別の `firstSeenAt` で署名してしまう (#151/#153) ため、署名せずリトライさせる |
+| `SESSION_PERSIST_FAILED` | 503 | **初回** checkpoint の KV 書き込み失敗。`firstSeenAt` が固定されないため署名済み envelope は返さずクライアントにリトライさせる (2 回目以降の書き込み失敗は best-effort で 200)。Durable Object では返らない (保存の失敗はどの回も下の 503) |
+| `SESSION_STATE_UNAVAILABLE` | 503 | KV の**読み取り**失敗、または読めた record が不正形 (#297)。「existing = null」と混同すると既存セッションに別の `firstSeenAt` で署名してしまう (#151/#153) ため、署名せずリトライさせる。Durable Object の呼び出し・保存の失敗と、`CHECKPOINT_STORE` の設定の誤りも同じ応答 |
+
+表の KV の record は、記録の保存先が Durable Object のとき ([durable-object.md](durable-object.md)) はオブジェクトの中の記録に読み替える。コードと応答の形は保存先によらず同じ。
 
 `SCHEMA_INVALID` には `sessionId` / `tabId` の文字種違反 (`^[A-Za-z0-9._-]+$` 外。#297) と、`proofSpec` の値域の外 (型違い・`null` を含む。#915) も含む。
 
 ## `proofSpec` (token と cp の仕様。#915)
 
-新仕様 `typing-proof@1` (docs/system-spec.md §4.11) と `typing-proof@2` (§4.12。#1142) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。editor の新しいタブは #1386 から `proofSpec: "typing-proof@2"` を送る。`typing-proof@1` を送るのは、`exam-package@1` の試験のタブと、それより前に作られて復元されたタブ。省略時の振る舞いは従来と同じ (legacy) で、#938 (#916 D6) で撤去するまで残す: 切り替えより前の editor (配信の切り替わり中・開いたままのタブ・Pages だけを戻したとき) は `proofSpec` を送らず、切り替えた editor も復元した legacy のタブの手持ちの token で sign を送る (切り替えた editor は legacy の token を新しく取らない。#916 の決定 3)。
+新仕様 `typing-proof@2` (docs/system-spec.md §4.12。#1142) の token と署名 cp を、legacy (`version: 1`) と併存して発行する。editor の新しいタブは #1386 から `proofSpec: "typing-proof@2"` を送る。`typing-proof@1` の発行はやめた (#1403。beta 版の editor が送ると 400。手元に残った `session-token@1` は 401)。省略時の振る舞いは従来と同じ (legacy) で、#938 (#916 D6) で撤去するまで残す: 切り替えより前の editor (配信の切り替わり中・開いたままのタブ・Pages だけを戻したとき) は `proofSpec` を送らず、切り替えた editor も復元した legacy のタブの手持ちの token で sign を送る (切り替えた editor は legacy の token を新しく取らない。#916 の決定 3)。
 
 | エンドポイント | `proofSpec` | 結果 |
 |---|---|---|
 | `/api/session/start` | 省略・`legacy-typing-proof@1.2.0` | legacy の token (`version: 1`、`poswIterations` 10,000) |
-| `/api/session/start` | `typing-proof@1` | `session-token@1` (`poswIterations` 1,000) |
 | `/api/session/start` | `typing-proof@2` | `session-token@2` (`poswIterations` は無い) |
-| `/api/session/start` | それ以外 (型違い・`null` を含む) | 400 (Turnstile を呼ぶ前) |
-| `/api/checkpoint/sign` | 省略 | token の種類で署名 (legacy の token → legacy の cp、`session-token@1` → `signed-checkpoint@1`、`session-token@2` → `signed-checkpoint@2`) |
+| `/api/session/start` | それ以外 (型違い・`null`・`typing-proof@1` を含む) | 400 (Turnstile を呼ぶ前) |
+| `/api/checkpoint/sign` | 省略 | token の種類で署名 (legacy の token → legacy の cp、`session-token@2` → `signed-checkpoint@2`) |
 | `/api/checkpoint/sign` | token の種類と同じ | 同上 |
 | `/api/checkpoint/sign` | token の種類と違う | 400 `SPEC_MISMATCH` |
 | `/api/checkpoint/sign` | 値域の外 | 400 `SCHEMA_INVALID` |
 
 - **cp の種類はクライアントに選ばせない**: `proofSpec` は食い違いを早く落とすための申告で、署名する仕様は検証した token の種類 (shared の `sessionTokenSpecOf`) が決める。種類は `kind` だけでなく `specVersion` と `proofSpec` の組で見分け、どれにも当たらない token は 401 `TOKEN_INVALID`
-- token の検証は種類ごとの検証器 (legacy は `verifySessionStartToken`、新仕様は `verifySessionTokenV1WithRegistry` / `verifySessionTokenV2WithRegistry`。どれも registry-only で戻りの形が同じ) で行い、環境の照合 (#321)・sessionId の照合・30 日の期限 (#227) はどの種類にも同じく掛ける
+- token の検証は種類ごとの検証器 (legacy は `verifySessionStartToken`、新仕様は `verifySessionTokenV2WithRegistry`。どちらも registry-only で戻りの形が同じ) で行い、環境の照合 (#321)・sessionId の照合・30 日の期限 (#227) はどの種類にも同じく掛ける
 - KV の record は署名した仕様を `proofSpec` に持つ ([kv.md](kv.md))。同じ `sessionId` / `tabId` で別の種類の token が来たら 409 `SPEC_MISMATCH` にし、cp の連鎖 (`previousSignedCheckpointHash`) と冪等の返却 (`lastEnvelope`) が種類をまたがないようにする。token・要求・record の全組の結果は `src/__tests__/checkpointSpecMatrix.test.ts` の表にある
 - 値域は shared の `ISSUABLE_SPEC_IDS`。workers は仕様の識別子・反復数・kind を書き写さない。仕様ごとの分岐は `default` の無い `switch` で、`ISSUABLE_SPEC_IDS` に足して分岐を忘れると型検査が落ちる。**legacy の発行は、editor を新仕様へ切り替えた後に #916 で撤去する** (それまでは省略 = legacy)。応答の形 (`{ success, token }` / `{ envelope }`) は種類によらず同じ (AGENTS.md の不変条件 10)
 
@@ -95,13 +96,13 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 
 | 場面 | 60 秒の要求 | 600 件までの余裕 |
 |---|---|---|
-| 打鍵が続く (時間トリガだけ) | `typing-proof@1` は 6 件、`typing-proof@2` は 3 件 | 100 倍・200 倍 |
-| 速い打鍵 (毎秒 10 打鍵、約 3,000 イベント/分) | `typing-proof@1` は 30 件、`typing-proof@2` は 15 件 | 20 倍・40 倍 |
-| 5 分の断の後に 1 タブが復帰 | 溜まった 30 件 (`typing-proof@1`) + 新しい分。手元の測定では約 14 秒で送り終えた ([load.md](load.md)) | 約 16 倍 |
+| 打鍵が続く (時間トリガだけ) | legacy は 6 件、`typing-proof@2` は 3 件 | 100 倍・200 倍 |
+| 速い打鍵 (毎秒 10 打鍵、約 3,000 イベント/分) | legacy は 30 件、`typing-proof@2` は 15 件 | 20 倍・40 倍 |
+| 5 分の断の後に 1 タブが復帰 | 溜まった 30 件 (legacy) + 新しい分。手元の測定では約 14 秒で送り終えた ([load.md](load.md)) | 約 16 倍 |
 | 5 分の断の間に 4 タブへ書き分け、同時に復帰 | 合計は同じ 30 件 + 新しい分 | 約 16 倍 |
 | 4 タブがどれも 30 件ずつ溜めて同時に復帰 (20 分の断に当たる) | 120 件 + 新しい分 | 約 4.7 倍 |
 
-- **収まらなくなる所**: 1 つのセッションで、送っていない cp が約 600 件溜まったとき。時間トリガだけなら `typing-proof@1` で約 100 分、`typing-proof@2` で約 200 分、断の間も打ち続けた場合に当たる。上の速い打鍵を休まず続けると `typing-proof@1` で約 20 分
+- **収まらなくなる所**: 1 つのセッションで、送っていない cp が約 600 件溜まったとき。時間トリガだけなら legacy で約 100 分、`typing-proof@2` で約 200 分、断の間も打ち続けた場合に当たる。上の速い打鍵を休まず続けると legacy で約 20 分
 - **超えても署名は失われない**: editor は知らない `code` の失敗を backoff で再送する。同じ cp の 10 回の試行の間隔は、最も短く散っても合計 2 分ほどあり、数える窓 (60 秒) より長い。その間に数が戻って署名が付く (遅れるだけで、cp は断念されない)
 
 上限値を変えるときは、この計算を直してから 3 つの設定を揃えて変える (`signRateLimit.test.ts` が値と `namespace_id` を見る)。
@@ -122,7 +123,7 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 
 KV の見積もりは KV に触れた要求だけを数えるが、Rate limiting rule は 401・409・冪等再送を含むすべての要求を数える。
 
-**例: 100 人が 1 つの出口 IP を共有する授業**。各自が 1 タブで打鍵を続けると、`/api/checkpoint/sign` だけで 100 × 3 = **300 件/分**になる (既定の `typing-proof@2` の、時間トリガだけの定常分。打鍵が速い・再送が重なるとさらに増える。試験の `typing-proof@1` なら 2 倍の 600 件/分)。以前の設定例「同一 IP から 60 秒あたり 60 件」は 1 人の利用 (数秒〜十数秒に 1 回) から決めた値で、3 件/分の利用者 20 人ぶんにしかならない。この授業では定常時から要求の約 8 割が止められ、editor は再送を 10 回で諦める。止められた cp は未署名のまま残り、提出時の集中で最終イベントにも署名が付かない (検証では `Timeline: PARTIAL`・`unsigned tail`。[runbook.md](runbook.md)「提出物の署名不足」)。開始時に `/api/session/start` が止められたタブは開始トークンを持たず、署名も要求できない。実際の件数は操作の頻度・空のデータ・再送・出口の分散で変わるので、上の数は目安で、負荷試験で確かめたものではない。
+**例: 100 人が 1 つの出口 IP を共有する授業**。各自が 1 タブで打鍵を続けると、`/api/checkpoint/sign` だけで 100 × 3 = **300 件/分**になる (既定の `typing-proof@2` の、時間トリガだけの定常分。打鍵が速い・再送が重なるとさらに増える)。以前の設定例「同一 IP から 60 秒あたり 60 件」は 1 人の利用 (数秒〜十数秒に 1 回) から決めた値で、3 件/分の利用者 20 人ぶんにしかならない。この授業では定常時から要求の約 8 割が止められ、editor は再送を 10 回で諦める。止められた cp は未署名のまま残り、提出時の集中で最終イベントにも署名が付かない (検証では `Timeline: PARTIAL`・`unsigned tail`。[runbook.md](runbook.md)「提出物の署名不足」)。開始時に `/api/session/start` が止められたタブは開始トークンを持たず、署名も要求できない。実際の件数は操作の頻度・空のデータ・再送・出口の分散で変わるので、上の数は目安で、負荷試験で確かめたものではない。
 
 **上限値を決める手順**:
 

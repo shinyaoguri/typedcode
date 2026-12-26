@@ -972,6 +972,8 @@
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
   width: min(460px, 92vw);
+  max-height: 96vh;
+  overflow-y: auto; /* 条件と確かめた結果 (#1325) が並ぶと、低い画面に収まらない */
   text-align: center;
 }
 
@@ -1046,6 +1048,90 @@
   border-style: solid;
   border-color: var(--accent-success);
   color: var(--text-primary);
+}
+
+/* 解錠の前に確かめた入力環境 (#1325)。伝えることが無い間は、読み上げの領域だけを場所を取らずに残す */
+.exam-gate-environment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.exam-gate-environment:has(> .exam-gate-environment-result:empty) {
+  position: absolute;
+  padding: 0;
+  border: none;
+}
+
+.exam-gate-environment-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exam-gate-environment-result p {
+  margin: 0;
+}
+
+.exam-gate-finding {
+  display: flex;
+  gap: 8px;
+}
+
+.exam-gate-finding i {
+  flex: none;
+  line-height: inherit;
+  color: var(--text-secondary);
+}
+
+.exam-gate-finding[data-finding="seb-outside"] i {
+  color: var(--accent-warning);
+}
+
+.exam-gate-recheck {
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-input);
+}
+
+.exam-gate-recheck:hover {
+  background: var(--bg-active);
+}
+
+/* 結果は横に並べる。下に積むと、低い画面で人間確認の widget と「開始」が枠の外へ出る */
+@media (min-width: 900px) {
+  .exam-gate-content:has(.exam-gate-environment-result:not(:empty)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+    width: 870px;
+  }
+
+  .exam-gate-content:has(.exam-gate-environment-result:not(:empty)) > * {
+    grid-column: 1;
+  }
+
+  .exam-gate-content:has(.exam-gate-environment-result:not(:empty)) > .exam-gate-icon {
+    justify-self: center;
+  }
+
+  .exam-gate-content > .exam-gate-environment:has(> .exam-gate-environment-result:not(:empty)) {
+    grid-column: 2;
+    grid-row: 4 / span 6;
+    align-self: start;
+  }
 }
 
 /* 出題者が指定した入力条件 (#1322・#1323)。監督コードの欄の上と、問題パネルの問題文の上に出す */

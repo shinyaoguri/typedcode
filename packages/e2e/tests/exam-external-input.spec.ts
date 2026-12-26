@@ -7,7 +7,7 @@ import { EXAM_STRICT_FLAGS } from './helpers/examFixture.js';
 import { centerOf, DROP_TARGET, externalTextDrag } from './helpers/externalTextDrag.js';
 import { FindWidget } from './helpers/findWidget.js';
 import { dropFileOnWorkbench } from './helpers/scenario.js';
-import { sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
+import { loseSavedExamPackage, sealExam, START_TOKEN, type SealedExam } from './helpers/sealedExam.js';
 import { runVerifyCliWithResult } from './helpers/verifyCli.js';
 
 /**
@@ -48,6 +48,7 @@ async function openGate(page: Page, externalText: 'allow' | 'deny' | null): Prom
 
 async function startExam(page: Page, externalText: 'allow' | 'deny' | null) {
   const { app, ...exam } = await openGate(page, externalText);
+  await app.waitExamAttestation();
   await app.unlockExam(START_TOKEN);
   await expect(page.locator('html')).toHaveAttribute('data-external-text', externalText ?? 'unspecified');
   return { app, exam, editor: await ClipboardEditor.of(app) };
@@ -232,7 +233,10 @@ test('禁止した試験でも、答案の中のコピーと貼り付け・日�
 test('拒んだ案内は読み上げの領域に 1 回だけ入り、続けて操作しても 1 つにまとまり、フォーカスは動かない', async ({
   page,
 }) => {
-  const { app, editor } = await startExam(page, 'deny');
+  // 書き出さないので、人間確認は待たない
+  const { app } = await openGate(page, 'deny');
+  await app.unlockExam(START_TOKEN);
+  const editor = await ClipboardEditor.of(app);
   await app.focusEditor();
   await writeClipboard(page, OUTSIDE);
   await page.evaluate(() => {
@@ -278,6 +282,7 @@ for (const externalText of [null, 'allow'] as const) {
     const conditions = page.locator('#exam-gate-conditions');
     if (externalText) await expect(conditions.locator('li')).toHaveAttribute('data-value', 'allow');
     else await expect(conditions).toBeHidden();
+    await app.waitExamAttestation();
     await app.unlockExam(START_TOKEN);
     const editor = await ClipboardEditor.of(app);
     await app.pasteExternalText(OUTSIDE);
@@ -299,11 +304,7 @@ test('保存した問題パッケージを読めずに再開しても、編集�
   const { app, exam, editor } = await startExam(page, 'deny');
   await app.typeCode('int a;');
   await app.waitForSynced();
-  await page.evaluate((examId) => {
-    const keys = Object.keys(localStorage).filter((key) => key.includes('exam-packages') && key.includes(examId));
-    if (keys.length !== 1) throw new Error(`unexpected package keys: ${Object.keys(localStorage).join(', ')}`);
-    localStorage.setItem(keys[0]!, '{broken');
-  }, EXAM_ID);
+  await loseSavedExamPackage(page, EXAM_ID);
 
   await reloadExam(app);
   await expect(page.locator('html')).toHaveAttribute('data-external-text', 'unknown');

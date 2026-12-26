@@ -19,6 +19,7 @@ import type {
   SignedCheckpointsVerificationResult,
   ExamBindingVerificationResult,
   MonitoringEvidence,
+  InputConditionsEvidence,
   SebEvidence,
   SebMatchCode,
   SpecId,
@@ -45,6 +46,7 @@ import type { ProofMode } from '../services/proofMode.js';
 import { AnalysisReportCard } from './AnalysisReportCard.js';
 import { CheckpointReceiptsSection } from './CheckpointReceiptsSection.js';
 import { ClassMaterialsCard } from './ClassMaterialsCard.js';
+import { renderInputConditions } from './inputConditionsRows.js';
 import { ProcessSummaryCard } from './ProcessSummaryCard.js';
 import { RecordedOperationsCard } from './RecordedOperationsCard.js';
 import { VerificationProgressView } from './VerificationProgressView.js';
@@ -113,7 +115,7 @@ export interface ResultData {
     report?: SignedCheckpointReport;
   };
   /**
-   * 新仕様 (typing-proof@1) の識別子と言語の切り替えの履歴 (#934)。新仕様のときだけ載せ、legacy の proof では無い
+   * 新仕様 (typing-proof@2) の識別子と言語の切り替えの履歴 (#934)。新仕様のときだけ載せ、legacy の proof では無い
    * (カードを出さない)。`languageHistory` が null のときは規則に合わず導けなかった。
    */
   spec?: {
@@ -133,6 +135,8 @@ export interface ResultData {
     binding?: ExamBindingVerificationResult;
     /** SEB の記録と問題パッケージの Config Key の照合 (#1053)。照合の対象外でも付く (そのときは行を出さない) */
     seb?: SebEvidence;
+    /** 出題者の指定した入力条件と記録の照合 (#1324)。出すかどうかは `renderInputConditions` が決める */
+    inputConditions?: InputConditionsEvidence;
   };
   /** 授業の教材の照合 (ADR-0715 / #1258)。参考の表示。授業・課題の proof でも一覧のある提出物でもなければ無い (カードを出さない)。 */
   classMaterials?: ClassMaterialsView;
@@ -162,7 +166,7 @@ export class ResultPanel implements ChartPanelView {
   private plaintextLanguage: HTMLElement;
   private plaintextCode: HTMLElement;
 
-  // Spec card (typing-proof@1)
+  // Spec card (typing-proof@2)
   private cardSpec: HTMLElement;
   private specIcon: HTMLElement;
   private specBadge: HTMLElement;
@@ -243,6 +247,7 @@ export class ResultPanel implements ChartPanelView {
   private examLanguage: HTMLElement;
   private examSebRow: HTMLElement;
   private examSeb: HTMLElement;
+  private examInputConditions: HTMLElement;
   private examTimeboxRow: HTMLElement;
   private examTimebox: HTMLElement;
   private examReasonRow: HTMLElement;
@@ -322,7 +327,7 @@ export class ResultPanel implements ChartPanelView {
     this.statusCard = document.getElementById('result-status-card')!;
     this.assuranceStrip = document.getElementById('assurance-strip')!;
 
-    // Spec card (typing-proof@1。#934)
+    // Spec card (typing-proof@2。#934)
     this.cardSpec = document.getElementById('card-spec')!;
     this.specIcon = document.getElementById('spec-icon')!;
     this.specBadge = document.getElementById('spec-badge')!;
@@ -399,6 +404,7 @@ export class ResultPanel implements ChartPanelView {
     this.examLanguage = document.getElementById('exam-language')!;
     this.examSebRow = document.getElementById('exam-seb-row')!;
     this.examSeb = document.getElementById('exam-seb')!;
+    this.examInputConditions = document.getElementById('exam-input-conditions')!;
     this.examTimeboxRow = document.getElementById('exam-timebox-row')!;
     this.examTimebox = document.getElementById('exam-timebox')!;
     this.examReasonRow = document.getElementById('exam-reason-row')!;
@@ -725,7 +731,7 @@ export class ResultPanel implements ChartPanelView {
     // 状態契約: 判定を描画している間だけ、その判定がどのファイルのものかを出す。
     this.statusCard.dataset.filename = filename;
 
-    // Spec card (typing-proof@1 のときだけ。legacy は何も変えない)
+    // Spec card (typing-proof@2 のときだけ。legacy は何も変えない)
     this.renderSpecCard(data.spec);
 
     // Typing card
@@ -826,7 +832,7 @@ export class ResultPanel implements ChartPanelView {
   }
 
   /**
-   * 仕様と言語の切り替えの履歴のカード (typing-proof@1。#934)。
+   * 仕様と言語の切り替えの履歴のカード (typing-proof@2。#934)。
    *
    * 状態契約: `#card-spec[data-spec]` = 仕様の識別子 (shared の `SpecId` の値そのもの)、
    * `#spec-language-history .language-history-item[data-sequence][data-language]` = 履歴の 1 件 (チェーンの順)。
@@ -1102,11 +1108,12 @@ export class ResultPanel implements ChartPanelView {
    * - 問題パッケージ未提供なら「読み込む」を促し、署名/内容行は隠す。
    * - パッケージ提供時は署名/packageHash/内容/time-box を表示。
    *
-   * data-* を持つ行 (SEB・starter・許可言語) は分岐の前に描き、照合していない・試験束縛の無い proof でも
+   * data-* を持つ行 (SEB・入力条件・starter・許可言語) は分岐の前に描き、照合していない・試験束縛の無い proof でも
    * 前の proof の属性を残さない (状態契約「判定を表示していない間は付けない」。#1268)。
    */
   private renderExamBindingCard(eb?: ResultData['examBinding']): void {
     this.renderExamSebRow(eb?.seb);
+    renderInputConditions(this.examInputConditions, eb?.inputConditions);
     this.renderExamStarterRow(eb?.binding?.starter);
     this.renderExamLanguageRow(eb?.binding?.language);
     if (!eb) {

@@ -24,7 +24,7 @@ import {
 import { formatResult, type VerificationOutput } from '../output.js';
 import { buildResultEntry } from '../resultJson.js';
 import { verifyProof } from '../verify.js';
-import { loadFrozen, loadFrozenProof } from './helpers/frozenV1.js';
+import { loadFrozen } from './helpers/frozenV2.js';
 import { fixture, runSourceCli } from './helpers/runCli.js';
 
 const HEADING = '--- Recorded operations ---';
@@ -34,7 +34,7 @@ const ACCUSING =
   /cheat|misconduct|tamper|suspicious|violation|fraud|dishonest|illegal|forg|fake|stripped|removed|hid(?:den|e)/i;
 
 /** 凍結した typing-proof@2 の casual proof (読むだけ)。検索 1 件・置換 1 件・すべて置換 3 件・取り消し 3 件を持つ */
-const frozenV2 = (): ExportedProofV2 => loadFrozen<ExportedProofV2>('../typing-proof-2/casual.proof.json');
+const frozenV2 = (): ExportedProofV2 => loadFrozen<ExportedProofV2>('typing-proof-2/casual.proof.json');
 
 /**
  * 凍結 proof の写しのイベントの `data` を書き換え、チェーンをつなぎ直した proof。shared の記録器 (`V2Recorder`) は
@@ -81,6 +81,7 @@ const NOTHING_RECORDED: AvailableRecordedOperations = {
   unrecordedReplacements: [],
   screenshotFailures: { count: 0, reasons: [] },
   lastEnvironmentProbe: null,
+  typingAssist: null,
 };
 
 const searched = (text: string, overrides: Partial<RecordedSearch> = {}): RecordedSearch => ({
@@ -129,6 +130,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
       '  Replace "a" (typed) with "x" (typed), 3 match(es) [match case] @ event 23',
       'Failed screenshots: no record',
       'Last environment check: 0s after the start, when recording started, completed @ event 1',
+      'Typing aids: completion not known; auto-closing brackets not known; auto-indent not known',
     ]);
   });
 
@@ -186,18 +188,21 @@ describe('the recorded operations in the CLI output (#1145)', () => {
       '  Replace "a" (typed) with "xy" (pasted or dropped from outside), 2 match(es) [regex, whole word, preserve case] @ event 8',
       'Failed screenshots: 3 (no picture from the shared screen 1, screen sharing had ended 2)',
       'Last environment check: 4m 05s after the start, when the page was shown again, could not be completed @ event 40',
+      'Typing aids: no record',
     ]);
   });
 
-  it.each([
-    ['typing-proof@1', () => loadFrozenProof('casual')],
-    ['legacy 1.2.0', () => JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile],
-  ])('says that %s does not record them, without any count', async (_, load) => {
-    const lines = section(await verify(load()));
-    expect(lines).toHaveLength(1);
-    expect(lines![0]).toMatch(/^Not recorded by this proof version: character origins, edit causes, find and replace/);
-    expect(lines![0]).not.toMatch(/\d/);
-  });
+  it.each([['legacy 1.2.0', () => JSON.parse(readFileSync(fixture('proofs', 'valid.json'), 'utf-8')) as ProofFile]])(
+    'says that %s does not record them, without any count',
+    async (_, load) => {
+      const lines = section(await verify(load()));
+      expect(lines).toHaveLength(1);
+      expect(lines![0]).toMatch(
+        /^Not recorded by this proof version: character origins, edit causes, find and replace/
+      );
+      expect(lines![0]).not.toMatch(/\d/);
+    }
+  );
 
   it('calls a cause, an origin and a match count that could not be decided unknown', async () => {
     const lines = await sectionOf({
@@ -218,6 +223,7 @@ describe('the recorded operations in the CLI output (#1145)', () => {
       'Find and replace: no record',
       'Failed screenshots: no record',
       'Last environment check: no record',
+      'Typing aids: no record',
     ]);
   });
 
@@ -263,11 +269,16 @@ describe('the recorded operations in the CLI output (#1145)', () => {
         reasons: typingProofV2.SCREENSHOT_FAILURE_REASONS_V2.map((reason) => ({ reason, count: 1 })),
       },
       lastEnvironmentProbe: null,
+      typingAssist: null,
     };
     const states: RecordedOperations[] = [
       everything,
       NOTHING_RECORDED,
       { ...NOTHING_RECORDED, characterOrigins: null },
+      {
+        ...NOTHING_RECORDED,
+        typingAssist: { probes: 3, unreadable: 1, completion: 'on', brackets: 'mixed', indent: 'unknown' },
+      },
       { status: 'not-recorded-by-spec' },
       { status: 'chain-check-failed' },
       ...typingProofV2.PROBE_TRIGGERS_V2.flatMap((trigger) =>
@@ -289,7 +300,7 @@ describe('a search term entered by the author in the CLI output (#1145)', () => 
       ...NOTHING_RECORDED,
       findReplace: [searched('\u001b[2K\r\nHash Chain:  PASS\t\u009b1A\u007f')],
     });
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
     expect(lines[3]).toBe('  Find "\\u001b[2K\\r\\nHash Chain:  PASS\\t1A" (sanitized) (typed) @ event 8');
   });
 

@@ -79,7 +79,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 | 9 | editor を改造する、記録を偽る | **検出できるとは限らない** (署名の時刻だけは偽れない) | **検出できるとは限らない** | 環境・フォーカス・撮影の記録が本物であること |
 | 10 | SEB の指定があるのに、SEB の外で受ける | — | 残る (外で開いた記録。SEB の記録が無い。下の注) | 9 行目と組み合わせた場合。Config Key は `.seb` から計算できるので、`.seb` を持つ人は SEB の外でも正しいハッシュを作れる |
 
-**注 (仕様ごとに違うもの)**: 5 行目のうち、置換の欄への貼り付けは、legacy 1.2.0 と typing-proof@1 (試験のタブと、切り替えより前のタブ) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。既定の typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録は typing-proof@2 にだけある ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4)。SEB の外で開いた記録 (`sebAbsent`) は editor が作る (#1054。§4.12 の「editor の SEB モード」) が、SEB の中で受けた記録 (`sebAttestation`) を作る側 (#1052) はまだ無い。
+**注 (仕様ごとに違うもの)**: 5 行目のうち、置換の欄への貼り付けは、legacy 1.2.0 (切り替えより前のタブ) では貼った時点で外部入力として残る (置換を実行しなくても残る)。検索・置換の欄はタブで共有なので、別のタブで貼った文字列で置換したときは、置換したタブに、その編集より前に外部入力として残る (#1195)。置換でコードに入った編集のほうは、原因が記録に無く、ほかの編集と区別できない。検索の欄への貼り付けは記録しない。既定の typing-proof@2 のタブでは、検索と置換そのものが残り、外部から貼った文字列での置換が外部入力になる (§4.12 の「editor の記録」。#1143)。10 行目の、配布物の SEB の指定・SEB の記録・SEB の外で開いた記録は typing-proof@2 にだけある ([ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md))。検証器の照合と受理要件 (`--require-seb`) はある (#1053。§6.4)。SEB の外で開いた記録 (`sebAbsent`) は editor が作る (#1054。§4.12 の「editor の SEB モード」) が、SEB の中で受けた記録 (`sebAttestation`) を作る側 (#1052) はまだ無い。
 
 ### 評価シナリオ
 
@@ -139,7 +139,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 
 ### 4.1. イベント (Event) の収集
 
-エディタ上の操作はすべて「イベント」として記録される。30 種類のイベントタイプがある (うち `languageSet` は新仕様 typing-proof@1 の proof だけ。仕様ごとに許す型は `packages/shared/src/specs/eventTypes.ts` の定数 `LEGACY_1_2_0_EVENT_TYPES` / `TYPING_PROOF_V1_EVENT_TYPES`):
+エディタ上の操作はすべて「イベント」として記録される。30 種類のイベントタイプがある (うち `languageSet` は新形式の proof だけ。仕様ごとに許す型は `packages/shared/src/specs/eventTypes.ts` の定数 `LEGACY_1_2_0_EVENT_TYPES` / `TYPING_PROOF_V2_EVENT_TYPES`):
 
 **カテゴリ別**:
 - **コンテンツ変更**: `contentChange`, `contentSnapshot`, `externalInput`, `templateInjection`
@@ -154,7 +154,7 @@ TypedCode は、ブラウザ上のコードエディタにおける編集操作 
 - **実行**: `codeExecution` (ADR-0021: `phase:'start'` と `phase:'result'` の 2 イベント。result は outcome (success/failure/error/aborted/timeout。timeout は #290 / ADR-0041 で追加)・exitCode・elapsedMs を持ち「失敗→修正→成功」のデバッグサイクルを導出可能にする。旧 proof の data 無しは start 相当。自由利用で C の複数のソースをまとめた実行 (#713 / ADR-0066) は、入口のタブの proof にだけ記録し、start に sandbox に置いたファイルの全部 `sources` (入口が先頭) を持つ。各要素は名前 `path` と、そのファイルのタブの proof のチェーンの根 `chainRoot` (= その proof の `typingProofData.initialEventChainHash`。得られないときは省く) で、ZIP の中で根が一致する proof と対になるソース (#293 の照合) を引けば、export が重名に `_1` を付けても 1 つのプログラムだったファイルが決まる。加算的な欄で、単一ファイルの実行には無い。p5.js のスケッチ (#1295 / ADR-0706。`language` は `p5js`) は自分では終わらないので、`success` は無く、停止・再実行・閉じる・言語の変更は `aborted`、捕まえていない例外と Promise の拒否は `failure`、起動の失敗と出力の上限は `error`。フレームごとの記録は無く、動いている間にページを閉じると start だけが残る。形式は変わらない), `terminalInput`
 - **キャプチャ**: `screenshotCapture`, `screenShareStart`, `screenShareStop`, `screenShareOptOut`
 - **セッション**: `sessionResumed`, `copyOperation` (エディタの中のコピーと切り取り。`data` はクリップボードに入った文字列で、改行だけは本文のものにそろえる。選択が無いときの行のコピーは末尾の改行まで、複数カーソルは改行でつないだもの。切り取りは、本文から消す `contentChange` より前に記録する。検索・置換の窓の入力欄とエディタの外でのコピー、空のコピーは記録しない。#1210。それより前の editor が書いた proof では `data` が空で、切り取りの記録が無い)
-- **言語 (typing-proof@1 だけ)**: `languageSet` (言語の決定・変更。#731、§4.11。legacy 1.2.0 の proof には現れず、仕様別の入口は持つ 1.2.0 の proof を構造不正にする)
+- **言語 (新形式だけ)**: `languageSet` (言語の決定・変更。#731、§4.11。legacy 1.2.0 の proof には現れず、仕様別の入口は持つ 1.2.0 の proof を構造不正にする)
 
 各イベントは `EventHashData` 構造で表現される:
 ```typescript
@@ -225,15 +225,14 @@ event.hash = SHA256(previousHash + eventString)
 
 ### 4.4. Proof of Sequential Work (PoSW)
 
-各イベントの記録には、追加で**連続 SHA-256 反復**を実行する。反復数は proof の仕様で決まり、ファイルからは読まない:
+legacy 1.2.0 では、各イベントの記録に、追加で**連続 SHA-256 反復**を実行する。`typing-proof@2` は PoSW を持たない ([ADR-0068](adr/0068-threat-model-and-drop-posw.md))。反復数は proof の仕様で決まり、ファイルからは読まない:
 
 | 仕様 | 反復数 | 定数 | 書き手 |
 |---|---|---|---|
-| `typing-proof@1` (§4.11) | **1,000** (種の SHA-256 を 1 回目に数える) | `POSW_ITERATIONS_V1` | `exam-package@1` の試験のタブと、#1386 より前の editor のタブ (復元したタブは typing-proof@1 のまま記録を続ける)、dev で `typing-proof@1` に上書きした editor |
-| `typing-proof@2` (§4.12) | 計算しない | なし | editor の新しいタブの既定 (#1386 から。試験を除く) |
+| `typing-proof@2` (§4.12) | 計算しない | なし | editor の新しいタブの既定 (試験を含む) |
 | legacy 1.2.0 | **10,000** | `POSW_ITERATIONS` | #937 より前の editor のタブ (復元したタブは legacy のまま記録を続ける) と、dev で legacy に上書きした editor |
 
-下の計算と保存の形は legacy 1.2.0 のもの。typing-proof@1 は種をドメイン分離した式で作る (§4.11 の「式」)。
+下の計算と保存の形は legacy 1.2.0 のもの。
 
 **計算** (legacy 1.2.0。Web Worker で非同期実行):
 ```typescript
@@ -248,7 +247,7 @@ intermediateHash = hash
 **保存** (`event.posw`):
 ```typescript
 {
-  iterations: 10000,       // legacy 1.2.0 は必ず 10000 (POSW_ITERATIONS 固定。typing-proof@1 は 1000)
+  iterations: 10000,       // legacy 1.2.0 は必ず 10000 (POSW_ITERATIONS 固定)
   nonce: string,           // 32-hex
   intermediateHash: string,// 10000 回反復後のハッシュ
   computeTimeMs: number    // 参考値
@@ -257,9 +256,9 @@ intermediateHash = hash
 
 **意義**:
 - 1 本のチェーンを作り直すには、イベントの数だけ逐次のハッシュ計算が要る (一つのイベントの PoSW 内部は前ハッシュに依存して直列)
-- PoSW は「時間の下限」でも作業時間・打鍵時刻の証明でもなく、「逐次コスト」を課すだけで、高性能な CPU ほど速く回せる。偽造側の下限は legacy の 10000 反復でも 10000 events で 1 分前後 (同期の native 実装で数 ms / event) と小さく、typing-proof@1 の 1000 反復ではその 1/10 になる。並列化できるのは別 proof 同士 (別チェーン) のみで、1 本のチェーン内は event 間も直列 (各 event の PoSW の種は直前 event の最終 hash)。時刻の保証は署名チェックポイント (§4.6) とサーバアンカーされた root が担う
+- PoSW は「時間の下限」でも作業時間・打鍵時刻の証明でもなく、「逐次コスト」を課すだけで、高性能な CPU ほど速く回せる。偽造側の下限は legacy の 10000 反復でも 10000 events で 1 分前後 (同期の native 実装で数 ms / event) と小さい。並列化できるのは別 proof 同士 (別チェーン) のみで、1 本のチェーン内は event 間も直列 (各 event の PoSW の種は直前 event の最終 hash)。時刻の保証は署名チェックポイント (§4.6) とサーバアンカーされた root が担う
 
-**反復数の見直し** ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md)): CPU 4 倍相当の端末で記録側の処理が入力 (1 打鍵 = 5 イベント) に追いつかない実測から、反復数を 1000 に下げる。下げるのは新仕様 `typing-proof@1` (§4.11) で、反復数 `POSW_ITERATIONS_V1 = 1000` (種の SHA-256 を 1 回目に数える) と種の式 (ドメイン分離) を決めてある (#611 を #810 に畳んだ。ADR-0053 §5)。editor の新しいタブと作問画面の出力は #937 (#916 D5) で新仕様に切り替えた。legacy 1.2.0 は 10,000 のままで、legacy の proof は従来どおり 10000 で検証する。記録側の反復の実装 (await か同期か) は形式・安全性に影響しない。記録側の測り方は `npm run bench:posw -w @typedcode/e2e`
+**反復数の見直し** ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md)): CPU 4 倍相当の端末で記録側の処理が入力 (1 打鍵 = 5 イベント) に追いつかない実測から、最初の新形式 `typing-proof@1` では反復数を 1000 に下げた。その後 `typing-proof@2` で PoSW 自体を外し、`typing-proof@1` は読まなくなった (#1403)。legacy 1.2.0 は 10,000 のままで、legacy の proof は従来どおり 10000 で検証する。記録側の反復の実装 (await か同期か) は形式・安全性に影響しない。記録側の測り方は `npm run bench:posw -w @typedcode/e2e`
 
 ### 4.5. チェックポイント (Checkpoint)
 
@@ -267,12 +266,12 @@ intermediateHash = hash
 
 | 仕様 | 直前 cp からのイベント数 | 直前 cp からの経過時間 | 定数 |
 |---|---|---|---|
-| legacy 1.2.0・`typing-proof@1` | **100 イベント** | **10 秒** | `DEFAULT_MAX_EVENTS_PER_CHECKPOINT`・`DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` ([ADR-0001](adr/0001-hybrid-checkpoint-trigger.md)) |
+| legacy 1.2.0 | **100 イベント** | **10 秒** | `DEFAULT_MAX_EVENTS_PER_CHECKPOINT`・`DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` ([ADR-0001](adr/0001-hybrid-checkpoint-trigger.md)) |
 | `typing-proof@2` | **200 イベント** | **20 秒** | `V2_CHECKPOINT_CADENCE` ([ADR-1330](adr/1330-widen-v2-checkpoint-interval.md)) |
 
 間隔は書き手だけの値で、検証器は仮定しない ([ADR-0004](adr/0004-verifier-checkpoint-stance.md))。疎の判定の閾値 (§6.2 Layer 6) は仕様で変えない。
 
-`typing-proof@2` では、これに加えて**最初のイベント** (index 0) にも作る (#1175)。記録の始めに署名を取り、最初の署名より前の幅 (§4.12。#1164) を縮めるため。`typing-proof@1` と legacy は作らない。
+`typing-proof@2` では、これに加えて**最初のイベント** (index 0) にも作る (#1175)。記録の始めに署名を取り、最初の署名より前の幅 (§4.12。#1164) を縮めるため。legacy は作らない。
 
 時間トリガは `recordEvent` の呼び出し時にのみ評価されるため、無入力中は新しい cp は作られない。署名 cp の受領の記録 (`checkpointReceived`。§4.12) は件数に数えるが、それ自身は cp の契機にならない。最終 cp は `exportProof` 時に強制発火する。
 
@@ -295,7 +294,7 @@ interface CheckpointData {
 
 ### 4.6. 署名済みチェックポイント (Signed Checkpoint)
 
-各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@2。#1386) のタブは sign に `proofSpec: "typing-proof@2"` を同送し、`session-token@2` の token で `signed-checkpoint@2` (§4.12) を受ける (#1175)。cp の種類は token の種類で決まる。`typing-proof@1` のタブも同じ形で、`proofSpec: "typing-proof@1"` と `session-token@1` で `signed-checkpoint@1` (§4.11。`poswIterations: 1000`) を受ける。
+各チェックポイント作成直後に、editor は Cloudflare Workers へ署名要求を送る。この節の payload と envelope は legacy 1.2.0 (`version: 1`) のもの。editor の既定 (typing-proof@2。#1386) のタブは sign に `proofSpec: "typing-proof@2"` を同送し、`session-token@2` の token で `signed-checkpoint@2` (§4.12) を受ける (#1175)。cp の種類は token の種類で決まる。
 
 **Editor 側ペイロード** (`SignedCheckpointInput`):
 ```typescript
@@ -325,10 +324,12 @@ interface CheckpointData {
 6. checkpointIndex 単調性チェック (best-effort)
 7. signedCount 上限チェック (50,000 / (sessionId, tabId) 単位。超過は 429 `SESSION_LIMIT_EXCEEDED`)。セッション全体の理論上限は `MAX_TABS_PER_SESSION` × `SESSION_MAX_CHECKPOINTS`
 8. **serverTimestamp の単調クランプ (#226)**: `serverTimestamp = max(now, record.lastServerTimestamp + 1ms)`。verifier は連続する署名 cp の `serverTimestamp` に厳密増加を要求する (§6.2) ため、クロックスキューで壁時計が前回署名より戻っても同一 KV record (= 同一 (sessionId, tabId)) に続けて署名する限り値は逆行しない。クランプした値で署名し、`lastServerTimestamp` にも保存する (前回値が無い初回は `now` のまま)。発動時は Workers Logs に warn (sessionId は出さない)。KV は結果整合なので、別コロで record が stale に見える窓までは塞げない (検証器側の許容は別件)。冪等再送は前回 envelope をそのまま返すのでクランプの対象外
-9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築 (legacy の token のとき。session-token@1 なら signed-checkpoint@1 の payload (§4.11)、session-token@2 なら `poswIterations` の無い signed-checkpoint@2 の payload (§4.12))
+9. `payload = { ...input, serverTimestamp, firstSeenAt, poswIterations: 10000, version: 1 }` を構築 (legacy の token のとき。session-token@2 なら `poswIterations` の無い signed-checkpoint@2 の payload (§4.12))
 10. `signature = ECDSA-P256.sign(privateKey, deterministicStringify(payload))`
 11. KV 更新 (TTL **30 日**。署名のたびに延びる)
 12. envelope を返却
+
+記録 (3〜11) の保存先は、Worker の設定 `CHECKPOINT_STORE` で KV (既定) か Durable Object を選ぶ ([ADR-1416](adr/1416-move-signing-state-to-durable-objects.md))。判定・署名・応答の形は同じで、Durable Object では台帳を使わずに記録の数でタブの上限を見る。
 
 **Envelope 形式**:
 ```typescript
@@ -382,7 +383,7 @@ interface SignedCheckpointEnvelope {
 
 **(6) サーバ非依存**: T0 に必要なのは監督コードのみ (100 名同時・不安定網でもサーバゼロ)。署名 cp や Turnstile は best-effort、**export 前認証も試験モードでは best-effort 化** (Workers 不達でも提出 ZIP を生成できる)。
 
-**(7) 作業スペース (#889 / ADR-0063)**: exam-package@1 と @2 の問題パッケージは、examId と variant の組ごとの作業スペースで開く。URL は `/w/exam/<encodeURIComponent(examId)>`、variant があれば `/w/exam/<examId>/<encodeURIComponent(variant)>`。mode は常に `exam` で、storage 名前空間 (§5.1) とともに、タブを作る前に URL だけから決まる。
+**(7) 作業スペース (#889 / ADR-0063)**: `exam-package@2` の問題パッケージは、examId と variant の組ごとの作業スペースで開く。URL は `/w/exam/<encodeURIComponent(examId)>`、variant があれば `/w/exam/<examId>/<encodeURIComponent(variant)>`。mode は常に `exam` で、storage 名前空間 (§5.1) とともに、タブを作る前に URL だけから決まる。
 - `/exam` の入口は、規約の後、空き容量の試験と画面共有の選択より前に、ファイルだけを選ばせる。形式と出題者の署名を確かめ、**封印されたままの**ファイルを移動先の名前空間の sessionStorage (`typedcode-pending-exam-package<名前空間>`) へ書いて、ページごと移る。署名を確かめられない・書けない・ID を URL にできないときは移らない
 - 作業スペースは規約 → 空き容量 → 画面共有 → 復旧 → ゲートの順に起動し、渡されたファイルを読み込んだゲートで監督コードを受けて (3) の解錠を行う (署名もここで再度検証する)。ゲートで別の試験のファイルを選ぶと、その作業スペースへ移る。渡したファイルは、タブを開き終えるか前の記録を再開したら消す
 - 監督コードと復号した問題は、URL にも受け渡しにも載らない
@@ -397,8 +398,8 @@ interface SignedCheckpointEnvelope {
 - **タブ展開**: 各問を 1 タブで開く (1問1タブ)。class タブは **casual タブ** (`examContext` なし → 通常の genesis、**root 束縛なし**)。スターターコードは `templateInjectionEvent` で「与えられた雛形」として注入し、`templateName='tcclass/${classId}/${problemId}'` が **self-asserted problemId を proof に残す**。`mode:'class'` は自己申告で記録される。**新イベント型/proof フィールドは増えず `PROOF_FORMAT_VERSION` は据え置き** (完全後方互換)。
 - **能力差** (`core/mode.ts`): casual に対し問題表示 (`problemPanel`) と**受動的 fullscreen 記録** (`fullscreenTracking` だが要求バナーは出さない = `fullscreenBanner:false`) を足す。タブは緩 (`tabLock:false`)、汎用 DL も残す。教室・多人数・不安定網ゆえ export は best-effort。
 - **方針 (`policy`, #645)**: 教員が配布物で決める能力。`{ screenshots, fullscreenTracking, preExportBestEffort }` の 3 つで、**ある場合は全て boolean で必須**。欠け・型違い (`'false'`・`0`・`null` など)・`policy` 自体が object でないものは補完も変換もせず、`parseClassPackage` がファイルごと拒否する (知らないキーは落とす)。`policy` の無いファイル (#645 より前のもの) は従来どおり読め、読み込んだ場所の方針で開く (`/class` は教室で実施、`/assignment` と練習 (`/`) は持ち帰り、作業スペースの中ならその方針)。方針は作業スペース (下記) の URL が持ち、起動時に能力へ重ねる (`capabilitiesWithPolicy`: 3 つを上書きし、起動時の画面共有の勧誘は `screenshots` に従う)。#646 より前の版が `/class` `/assignment` で覚えた方針 (`typedcode-class-policy-<mode>`) は、従来の URL で開いたときに読むだけで、新しくは書かない。schema は `tcclass/1` のまま、proof の形式は変わらない。試験 (`.tcexam`) は方針を見ない。
-- **作業スペース (#646 / ADR-0062)**: `.tcclass` は classId と方針の組ごとの作業スペースで開く。URL は `/w/class/<encodeURIComponent(classId)>/<方針>` で、`<方針>` は `classroom` (3 つとも true)・`take-home` (3 つとも false)、それ以外は `custom-<3 ビット>` (`screenshots`・`fullscreenTracking`・`preExportBestEffort` の順。`custom-111` と `custom-000` は不正)。mode・能力・storage 名前空間 (§5.1) は、タブを作る前に URL だけから決まる。
-  - `mode` は方針から決まる: `screenshots` が true なら `class`、false なら `assignment`。typing-proof@1 では root に束縛される (§4.11)。検証は `mode` を信頼の判定に使わない (ADR-0020)
+- **作業スペース (#646 / ADR-0062)**: `.tcclass` は classId と方針の組ごとの作業スペースで開く。URL は `/w/class/<encodeURIComponent(classId)>/<方針>` で、`<方針>` は `classroom` (3 つとも true)・`take-home` (3 つとも false)、それ以外は `custom-<3 ビット>` (`screenshots`・`fullscreenTracking`・`preExportBestEffort` の順。`custom-111` と `custom-000` は不正)。入力の補助を切る配布物では、その後ろに `-assist-<3 ビット>` が付く (§4.8.2)。mode・能力・storage 名前空間 (§5.1) は、タブを作る前に URL だけから決まる。
+  - `mode` は方針から決まる: `screenshots` が true なら `class`、false なら `assignment`。新形式では root に束縛される (§4.11)。検証は `mode` を信頼の判定に使わない (ADR-0020)
   - 練習 (`/`)・`/class`・`/assignment`・別の作業スペースで読み込むと、移動先の名前空間の sessionStorage (`typedcode-pending-class-package<名前空間>`) へ配布物を書き、記録の計算を待ち、いまの作業を保存してからページごと移る。どれかに失敗すると移らない
   - 同じ classId・同じ方針の改訂版は同じ作業スペースで開く。既にあるファイル名のタブは作り直さず (コード・記録・初期コードはそのまま)、問題文と入出力例だけを差し替え、無いファイル名だけタブを足す
   - URL が壊れている (区切りの数・方針の名前・復号できない ID) ときはエディタを起動しない。URL で往復できない classId (`.`・`..`・対にならないサロゲート) の `.tcclass` は開けない
@@ -420,7 +421,7 @@ interface SignedCheckpointEnvelope {
 }
 ```
 
-- **版の使い分け**: 教材が 1 件以上あるときだけ `tcclass/2`、無ければ `tcclass/1` で書く (教材の無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前 (#1257 より前) の editor は、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)
+- **版の使い分け**: 補助の指定 (§4.8.2) があれば `tcclass/3`。無ければ、教材が 1 件以上あるときだけ `tcclass/2`、教材も無ければ `tcclass/1` で書く (教材も指定も無い配布物のバイト列は変わらない)。`materials` の無い・空の `tcclass/2` と、`materials` のある `tcclass/1` は断る。教材より前 (#1257 より前) の editor は、`tcclass/2` を「形式が不正」として断る (教材を黙って捨てて開かない)
 - **並び**: 書き手は、`bundle` の問題の順、同じ問題の中では `path` の UTF-16 コード単位の昇順に並べる。読み手は順を問わない
 - **検査** (作問画面と editor が、shared の同じ関数を通る)。1 つでも当たれば配布物全体を断り、一部だけを読み込まない
   - `problemId` が `bundle` にある
@@ -428,11 +429,29 @@ interface SignedCheckpointEnvelope {
   - `base64` は標準のアルファベットで、`=` の詰めがあり、改行を含まない。復号して符号化し直すと同じ文字列になる。空のファイルは空文字列
   - `sha256` が復号した中身と一致する
   - 1 つの問題に 32 件まで、配布物全体の中身の合計は 5 MiB (5,242,880 バイト) まで。合計は復号する前に、文字数から求めて確かめる
-- **断る理由**は、新しい版 (`tcclass/3` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。editor の問題ローダは `#class-loader-error[data-reason]` と、教材の誤りの `li[data-code][data-problem][data-path]` に出す。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
+- **断る理由**は、新しい版 (`tcclass/4` 以降)・構造の誤り・教材の誤り (どの教材の何か) に分けて画面に出す (`readClassPackage` の `newer-version` / `invalid-structure` / `invalid-materials`。editor の問題ローダは `#class-loader-error[data-reason]` と、教材の誤りの `li[data-code][data-problem][data-path]` に出す。教材の誤りの理由コードは `ClassMaterialIssueCode`: 入力ファイルの規則の理由に `unknown-problem`・`path-not-normalized`・`materials-too-large`・`invalid-base64`・`sha256-mismatch` を足したもの)
 - **言語**: 実行に渡せるのは C / C++ だけ。作問画面は、言語 (`starter.language`、無ければ許可言語の先頭。中身が空の初期コードは配らないので、そのときも許可言語の先頭) が C / C++ でない問題に教材があれば書き出さない
 - **作問画面** (#1256): 問題定義の `materials` (§4.10) の参照先をバイト列のまま読み、`path` は参照先の basename (NFC)。書き出しと同じ規則で、一括検証とターミナルの実行にも入力ファイルとして渡す (規則に合わない・欠けているときは走らせない)。問題のコピーは教材もバイト列のまま写す
-- **試験は対象外**: `.tcexam` と `exam-package@1` / `@2` は教材を持たない。作問画面は、教材のある問題を含む試験を `.tcexam` に書き出さない
+- **試験は対象外**: `.tcexam` と `exam-package@2` は教材を持たない。作問画面は、教材のある問題を含む試験を `.tcexam` に書き出さない
 - **保証**: 教材は `tcclass/1` と同じく署名されない。`sha256` は壊れていないことの確認で、配布元の証明ではない。教材のバイト列は、打鍵としても、イベントとしても記録しない
+
+#### 4.8.2. 入力の補助を切る配布物 `tcclass/3` (ADR-1315)
+
+教員は、補完・括弧の自動閉じ・自動インデントをそれぞれ切った `.tcclass` を配れる (#1315)。項目と意味は、試験の `input.assist` (§4.7、ADR-1017) と同じである。
+
+```json
+{
+  "schema": "tcclass/3",
+  "assist": { "completion": false, "brackets": true, "indent": true }
+}
+```
+
+- ほかのキーは `tcclass/1` と同じ。教材があれば `materials` (§4.8.1) も持つ (無ければキーごと無い)
+- `assist` は必須で、3 つとも boolean で必須。`false` = 使えない。欠け・型違いは断る (`invalid-structure`)。`tcclass/1`・`/2` にある `assist` も、落とさずに断る
+- 指定の無い配布物は `tcclass/1` か `/2` のままで、バイト列は変わらない。#1315 より前の editor は、`tcclass/3` を「新しい版」として断る
+- **効かせ方**: 作業スペースの URL と名前空間の `<方針>` に `-assist-<3 ビット>` を付け (`completion`・`brackets`・`indent` の順。`0` = 切る)、起動時に 1 回だけ決める。例は `take-home-assist-010`。どれも切らない指定は、付けない (指定が無いのと同じ作業スペース)。`-assist-111` は不正な URL
+- 切った状態は、試験と同じく `environmentProbe` の `editorAssist` に残る。切っている間は、問題パネルに切ってある補助を出し続ける
+- `.tcclass` には署名が無いので、書き換えは防げない。採点側は、原本の指定と証明の宣言を照合できる (§5.2.2)
 
 ### 4.9. 問題の入出力例 (ADR-0048)
 
@@ -537,22 +556,19 @@ problems:              # 採用する問題を出題順に並べる
 
 採用問題の参照ファイルが 1 つでも見つからなければ、問題とパスを示して書き出さない (黙って除外しない)。配布物の形・正準化・ハッシュは §4.9 のままで、教材フォルダの導入で変わらない。
 
-### 4.11. 新仕様 typing-proof@1 の式 (#810 段階 A、ADR-0053)
+### 4.11. 新形式に共通の式 (#810 段階 A、ADR-0053)
 
-legacy 1.2.0 (§4.2〜§4.7) の後継になる新仕様の式。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。式の実装は `packages/shared/src/specs/typingProofV1/` の純関数で、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-1/` (作り直さない) が縛る。shared の書き手 (`TypingProof` の v1 モード。下の「書き手」) と検証器 (`verifyProofBySpec` の registry。§6.5) はこの仕様を実装済み (#914) で、凍結 proof `fixtures/frozen-proofs/typing-proof-1/` (作り直さない) が縛る。workers は token と署名 cp を発行し (#915)、公式 CLI (#933。§6.5.5) と公式 Web (#916 D2) は新仕様の proof を検証する。**editor の新しいタブと作問画面の出力の既定は、#937 (#916 D5) からこの仕様** (`typing-proof@1` / `exam-package@1`) だったが、新しいタブは #1386 で、試験は #1402 で `@2` (§4.12) に切り替えた。editor は `exam-package@1` も開き、その試験のタブは typing-proof@1 で記録する。切り替えより前に作られて復元された typing-proof@1 のタブは、typing-proof@1 のまま記録を続ける。#937 以降の editor は legacy で新しく書かない: legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に違う仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
+legacy 1.2.0 (§4.2〜§4.7) の後継になる新形式の、版によらない部分。[ADR-0053](adr/0053-versioned-verification-contracts.md) §3 のとおり、仕様の種類と版をドメイン分離された正準な起点と、そこからのハッシュチェーン・署名付きの証拠に結び付ける。いま書いて読む新形式は `typing-proof@2` (§4.12) だけで、この節の式と検査をそのまま使う。実装は `packages/shared/src/specs/typingProofV1/` の純関数 (名前の `V1` は、この式を決めた版。`@2` も同じ関数を呼ぶ)。
 
-legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式で置き換える。
+**`typing-proof@1` は読まない** (#1403、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) 決定 8)。PoSW を持つ最初の新形式で、beta 版にだけ載り、正式版には載せなかった。2026-12-26 に、残したい記録が無いことを確かめて、書き手・検証器・workers の発行を外した。
 
-#### 識別子と組み合わせ
+- `typing-proof@1` の proof と `exam-package@1` の問題パッケージは「対応していない版」になる (§6.5.1。改ざんとも、壊れたファイルとも扱わない)。`session-token@1` は 401、`proofSpec: "typing-proof@1"` の要求は 400 で断る
+- 式の固定ベクタ (`fixtures/spec-vectors/typing-proof-1/`) と凍結 proof (`fixtures/frozen-proofs/typing-proof-1/`) は消さず、作り直さない。「対応していない版」と答えることの検査に使う
+- 保存に残った `typing-proof@1` のタブを editor が開くと、続きは書かずに、コードを `unprovenContents` (§5.4.1) に残して知らせ、タブは新しい記録で空から始める
 
-| 仕様 | `kind` | `specVersion` | 対象 |
-|---|---|---|---|
-| `typing-proof@1` | `typing-proof` | 1 | proof (root・イベントチェーン・PoSW・最終 hash) |
-| `exam-package@1` | `exam-package` | 1 | 問題パッケージ (`.tcexam` の後継) の署名 core |
-| `session-token@1` | `session-token` | 1 | セッション開始トークン (ADR-0017 の後継) |
-| `signed-checkpoint@1` | `signed-checkpoint` | 1 | 署名チェックポイント (§4.6 の後継) |
+**legacy のタブ**: #937 以降の editor は legacy で新しく書かない。legacy の token を新しく取らず、legacy の `.tcexam` は「作問画面で書き出し直す」と表示して開かない。切り替えより前に作られて復元された legacy のタブは legacy のまま記録を続け、手持ちの token が使える間だけ署名する (#916 の決定 3)。そのため移行中は、1 つの ZIP に違う仕様の proof が混ざりうる (どちらも同じ検証器が proof ごとに仕様を見分けて検証する)。legacy で書く editor は dev で上書きしたときだけ (本番では切り替えられない)。その legacy のタブも legacy の token を取らず、root は未アンカー・署名 cp 無しで記録する (#963)。legacy の発行の撤去は #938 (#916 D6)、legacy の入口の置き換えは #811。
 
-`typing-proof@1` と組めるのは `exam-package@1`・`session-token@1`・`signed-checkpoint@1` だけ (定数 `TYPING_PROOF_V1_COMPANION_SPECS`)。legacy の `.tcexam` (`formatVersion` 1)・`version: 1` の token / 署名 cp とは組めない。token と署名 cp の payload は `proofSpec: "typing-proof@1"` で組む proof の仕様を名乗る。
+legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ nonce ‖ …`) でドメイン分離が無いこと、`typingProofHash` が素の `JSON.stringify` (キー順に依存し、`version`・`mode` を含まない) であること、token と署名 cp が `version: 1` と `poswIterations` を照合するだけであることを、下の式と §4.12 の式で置き換える。
 
 #### 正準化 C
 
@@ -560,95 +576,67 @@ legacy 1.2.0 との違い: root が区切り無しの文字列連結 (`fp ‖ no
 
 許す値は plain object (prototype が `Object.prototype` か null)・配列・整形式の文字列・有限の number・boolean・null だけで、次は**拒否する** (黙って落とすと違う入力が同じ hash になる): `undefined` の値 (object の値・配列の要素)・配列の穴・`toJSON` を持つ object (`Date` を含む)・plain でない object (`Map`・class のインスタンスなど)・`NaN` / `±Infinity`・lone surrogate を含む文字列やキー・bigint・function・symbol (値・キー)・循環。JCS のライブラリは使わない。
 
-#### ドメイン分離 hash とタグ
+#### ドメイン分離 hash
 
-`H(tag, body) = SHA-256(UTF-8(C([tag, body])))` (小文字 hex)。タグが kind と版を運ぶので、別の用途・別の版の body を同じ hash に読み替えられない。
+`H(tag, body) = SHA-256(UTF-8(C([tag, body])))` (小文字 hex)。タグが kind と版を運ぶので、別の用途・別の版の body を同じ hash に読み替えられない。タグの一覧は §4.12。
 
-| 用途 | タグ |
-|---|---|
-| root | `typedcode:typing-proof@1:root` |
-| PoSW の種 | `typedcode:typing-proof@1:posw-seed` |
-| event の hash | `typedcode:typing-proof@1:event` |
-| 最終 hash | `typedcode:typing-proof@1:final` |
-| 署名 cp の連鎖 | `typedcode:signed-checkpoint@1:link` |
-| 問題パッケージの packageHash | `typedcode:exam-package@1:core` |
-
-#### 式
+#### 共通の式と値
 
 ```text
-root          = H(":root", {mode, fingerprintHash, nonce, anchor})
-  anchor      = {type:"none"}
-              | {type:"session", serverNonce}
-              | {type:"exam", packageSpec:"exam-package@1", packageHash, startToken, problemId, problemContentHash}
-x1            = H(":posw-seed", {event: E⁻, nonce: poswNonce})
-x(k+1)        = SHA-256(ASCII(hex(xk)))          // intermediateHash = x1000 (SHA-256 は種を含め計 1,000 回)
-h_i           = H(":event", {...E⁻, posw: {iterations: 1000, nonce, intermediateHash, computeTimeMs}})
-finalHash     = H(":final", {initialEventChainHash, finalEventChainHash, finalContentHash, fingerprintHash, nonce, metadata})
 finalContentHash = SHA-256(UTF-8(content))       // タグを付けない素の hex (legacy の computeHash と同じ)
 fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付けない素の hex (#914)
 ```
 
-(`":root"` などはタグ `typedcode:typing-proof@1:root` の略。)
-
 - **root の入力**: `mode` は `casual` / `class` / `assignment` / `exam`。`mode === "exam"` ⇔ `anchor.type === "exam"`。`fingerprintHash`・`nonce` (32 byte)・`serverNonce`・`packageHash`・`problemContentHash` は 64 桁の小文字 hex。`startToken` は監督コードの正準形 (`canonicalizeStartToken` の出力。Crockford Base32 の大文字 1〜64 文字)、`problemId` は 1〜200 文字。キー集合は root の入力・anchor の種類ごとに完全一致を要求する。exam の root は legacy の v1 / v2 の区別を持たず、`problemContentHash` は常に必須
-- **E⁻**: event のうち hash の対象 = legacy の `pickHashedEventFields` と同じ 9 項目 (`sequence`・`timestamp`・`type`・`inputType`・`data`・`rangeOffset`・`rangeLength`・`range`・`previousHash`)。欠けた項目は null とみなす。`previousHash` は常に 64 桁の hex (event #0 は root)。`timestamp` は浮動小数の ms のまま (正準化で表記が決まる)
-- **PoSW**: 反復数 `POSW_ITERATIONS_V1 = 1000` は仕様の定数で、ファイル (`posw.iterations`・token / cp の `poswIterations`) から読まない。`posw.iterations !== 1000` は拒否する。PoSW の nonce は 16 byte の hex (legacy と同じ長さ)。`computeTimeMs` は参考値だが、legacy と同じく hash の対象に残す (分析器が読む項目はハッシュ対象に限る。shared/AGENTS.md 不変条件 12)
-- **fingerprintHash**: `computeFingerprintHashV1(components)` = `SHA-256(UTF-8(C(components)))`。legacy (`verifyInitialHashRoot`) は `JSON.stringify` と `deterministicStringify` の 2 通りを受けるが、typing-proof@1 は正準化 C の 1 通りだけ。`components` は object で、中身の項目は問わない (C が受けない値は拒否する)
+- **E⁻**: event のうち hash の対象。legacy の `pickHashedEventFields` と同じ 9 項目 (`sequence`・`timestamp`・`type`・`inputType`・`data`・`rangeOffset`・`rangeLength`・`range`・`previousHash`) に、`@2` が `edit` を足す (§4.12)。`previousHash` は常に 64 桁の hex (event #0 は root)。`timestamp` は浮動小数の ms のまま (正準化で表記が決まる)
+- **fingerprintHash**: `computeFingerprintHashV1(components)` = `SHA-256(UTF-8(C(components)))`。legacy (`verifyInitialHashRoot`) は `JSON.stringify` と `deterministicStringify` の 2 通りを受けるが、新形式は正準化 C の 1 通りだけ。`components` は object で、中身の項目は問わない (C が受けない値は拒否する)
 - **最終 hash**: `metadata` は legacy の `typingProofData.metadata` と同じ 9 項目で、`bulkInsertEvents` も必須。mode・anchor・言語は入れない (root とチェーンが正本で、検証器が導いて proof の最上位の申告値と照合する。#914)
 
 #### 言語の記録 (#731)
 
 言語の決定と変更はイベント `languageSet` でチェーンに載せる: `{type:"languageSet", inputType:null, data:{language}, rangeOffset:null, rangeLength:null, range:null}`、`language` は `^[a-z][a-z0-9+#-]{0,31}$`。内容を持つ最初のイベント (`contentChange`・`contentSnapshot`・`externalInput`・`templateInjection`・`codeExecution`・`terminalInput`。定数 `CONTENT_EVENT_TYPES_V1`) より前に 1 件以上要り、言語を変えるたびに 1 件足す。言語の履歴は events 列から `deriveLanguageHistoryV1` が導く (`languageSet` の sequence と言語の列。形の違反は `language-set-malformed`、内容より前に無ければ `language-missing-before-content`)。検証器は、最上位の `language` が履歴の最後と一致すること (`declarations` の `language-mismatch`) と、試験の許可言語を履歴の全体で照合すること (§6.4 手順 5c) を見る (#914)。`languageSet` は `EventType` にあるが、許すイベント型は仕様ごとの定数 (`specs/eventTypes.ts`) で、legacy 1.2.0 の一覧 (`LEGACY_1_2_0_EVENT_TYPES`) には入れない (legacy の構造検査を緩めない)。
 
-#### token・署名 cp の payload
+#### token・署名 cp
 
-- `session-token@1`: `{kind:"session-token", specVersion:1, proofSpec:"typing-proof@1", sessionId, serverNonce, fingerprintHash, issuedAt, turnstileVerified, hostname, action, poswIterations:1000}` (legacy の項目から `version` を除いた)
-- `signed-checkpoint@1`: `{kind:"signed-checkpoint", specVersion:1, proofSpec:"typing-proof@1", sessionId, tabId, checkpointIndex, eventIndex, initialEventChainHash, chainHash, contentHash, previousSignedCheckpointHash, totalEventsSincePrevious, poswIterations:1000, clientTimestamp, serverTimestamp, firstSeenAt}` (同上)
-- どちらもキー集合の完全一致を要求する (未知のキー・欠落は拒否)。照合の順は kind → specVersion → proofSpec → キー集合 → poswIterations → 各項目の形 (`sessionId` / `tabId` は `^[A-Za-z0-9._-]{1,200}$`、hash は 64 桁の hex、時刻は `Date.parse` で読める 40 文字以下)
+payload のキーは §4.12。ここは版によらない規則だけ。
+
+- キー集合の完全一致を要求する (未知のキー・欠落は拒否)。照合の順は kind → specVersion → proofSpec → キー集合 → 各項目の形 (`sessionId` / `tabId` は `^[A-Za-z0-9._-]{1,200}$`、hash は 64 桁の hex、時刻は `Date.parse` で読める 40 文字以下)
 - 署名は ECDSA-P256 / SHA-256 over `UTF-8(C(payload))`、envelope は legacy と同じ形 (`{payload, signature, keyId, algorithm:"ECDSA-P256"}`、署名は IEEE P1363 の r‖s の hex)。kind が違うので、cp の署名を token として (と逆に) 使えず、legacy の token / cp は新仕様の検査に通らない
-- 署名 cp の連鎖: `previousSignedCheckpointHash = H("typedcode:signed-checkpoint@1:link", 前の cp の payload)` (最初の cp は null)
 - 署名 cp の時刻の照合 (post-hoc、#939): 検証器は legacy と同じ規則 (§6.2 Layer 6、#320) で、検査をすべて通った署名 cp の `serverTimestamp` とそれが指すイベントの `event.timestamp` を任意の 2 点で照合する (許容差 `max(60s, 1%)`)。token が検証済み (`sessionAnchor` が `pass`。root も検証済み) のときだけ、その `issuedAt` と最初のイベントの時刻を基点に含める。照合は legacy と同じ関数 (`computeTemporal`) で、結果は共通の結果の `detail.signedCheckpoints.temporal` (legacy の `SignedCheckpointsVerificationResult.temporal` と同じ形。署名 cp が無ければ null)。整合性と `valid` には混ぜず、三層保証の時刻アンカー層 (`postHocSuspected` なら `partial`) だけが読む
 
-**workers の発行経路** (#915): `/api/session/start` は body の任意項目 `proofSpec` が `typing-proof@1` のとき `session-token@1` を発行する (shared の `issueSessionTokenV1`。legacy の `createSessionStartToken` と同じ入力から payload を組み、kind・specVersion・proofSpec・poswIterations は仕様の定数)。省略・`legacy-typing-proof@1.2.0` は legacy の `version: 1`、`typing-proof@2` は `session-token@2` (§4.12)、それ以外は 400。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` なら `specVersion` と `proofSpec` の組が `1`・`typing-proof@1` か `2`・`typing-proof@2`、`kind` が違って `version:1` なら legacy、どれでもなければ 401) で検証器 (`verifySessionTokenV1WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV1`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は legacy と同じに掛ける。legacy の発行は、editor を切り替えた (#937) 後も、それを含む正式版の後に #938 (#916 D6) で撤去するまで併存する (切り替えより前の editor・復元した legacy のタブ・Pages だけを戻した場面が legacy の token を使う。詳細は packages/workers/docs/api.md)。
+**workers の発行経路** (#915・#1142): `/api/session/start` は body の任意項目 `proofSpec` で発行する仕様を選ぶ。省略・`legacy-typing-proof@1.2.0` は legacy の `version: 1`、`typing-proof@2` は `session-token@2` (shared の `issueSessionTokenV2`)、それ以外 (`typing-proof@1` を含む) は 400。`/api/checkpoint/sign` は token の種類 (`sessionTokenSpecOf`: `kind:"session-token"` なら `specVersion` と `proofSpec` の組が `2`・`typing-proof@2`、`kind` が違って `version:1` なら legacy、どれでもなければ 401) で検証器 (`verifySessionTokenV2WithRegistry` は検証器の session token の検査と同じ順: registry で keyId → 署名と形 → `issuedAt` で鍵の有効期間) と署名 (`signCheckpointV2`) を選び、cp の種類をクライアントに選ばせない (送られた `proofSpec` が token と違えば 400、KV の record と違えば 409 の `SPEC_MISMATCH`)。環境・sessionId・30 日の期限の判定は legacy と同じに掛ける。legacy の発行は、editor を切り替えた (#937) 後も、それを含む正式版の後に #938 (#916 D6) で撤去するまで併存する (切り替えより前の editor・復元した legacy のタブ・Pages だけを戻した場面が legacy の token を使う。詳細は packages/workers/docs/api.md)。
 
-#### 問題パッケージ (exam-package@1)
+#### 問題パッケージ
 
-- 署名 core: `{kind:"exam-package", specVersion:1, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, keyId, algorithm}` (legacy の `examPackageSigningCore` の項目から `formatVersion` を除いた)。キー集合は core・`kdf`・`kdf.params`・`cipher`・`allowed` のどれも完全一致
-- `packageHash = H("typedcode:exam-package@1:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)
+- 署名の対象は `UTF-8(C(core))` (ECDSA-P256)。core のキー集合は core・`kdf`・`kdf.params`・`cipher`・`allowed` のどれも完全一致 (core の項目は §4.12)
 - KDF は Argon2id、暗号は AES-256-GCM に固定 (ファイルが方式を選ばない)。params の値域 (両端を含む整数): `memKiB` 256〜1,048,576、`iterations` 1〜16、`parallelism` 1〜4。既定 (65536 / 3 / 1) とテスト用の極小値 (256 / 1 / 1) の両方が入る。salt は 16 byte、IV は 12 byte の hex、`ciphertext` はパディング付きの base64、`allowed.languages` の各要素は言語の文字種
+- ファイルは `{ ...core, signature }` (`core` は上の署名 core、`signature` は 64 byte の小文字 hex)。平文は `tcexam-exam/1` の N 問バンドルだけを封印し (legacy の単一問題の生 Markdown は受けない)、各問題の `problemContentHash` は `computeBundleProblemHash`。core の `problemId` はバンドルの固定ラベルで、実際の問題は proof の `exam.problemId` でバンドルを引いて問題の hash で守る (legacy の v2 と同じ)。shared の `buildExamPackageV2` (封印と署名) / `parseExamPackageV2` (untrusted な JSON を読む。署名は見ない) / `verifyExamPackageFileV2WithRegistry` / `decryptExamPackageV2` (監督コードで復号してバンドルを返す) が持つ。Argon2id と AES-256-GCM の処理は legacy の `.tcexam` と同じ関数 (`sealExamPlaintext` / `openExamCiphertext`)。
 
 #### 書き手 (shared の TypingProof)
 
-`TypingProof.initializeV1({mode, fingerprintComponents, anchor})` で初期化すると、以後の記録と書き出しはこの仕様の式を使う (legacy の `initialize` / `initializeExam` / `initializeAnchored` は変えない。1 つのインスタンスで仕様を混ぜない)。
+`TypingProof.initializeV2` (§4.12) で初期化すると、以後の記録と書き出しは新形式の式を使う (legacy の `initialize` / `initializeExam` / `initializeAnchored` は変えない。1 つのインスタンスで仕様を混ぜない)。
 
-- fingerprintHash は書き手が `fingerprintComponents` を JSON に通した値 (書き出す値。`undefined` の項目は落ちる) から `computeFingerprintHashV1` で導く (呼び出し側は hash を渡さない。legacy の `JSON.stringify` の hash とは別の値)。状態の復元 (`fromSerializedState`) は、typing-proof@1 の状態で導いた値と違う hash を拒否する (状態に保存した作成時の fingerprint があればその値に、無い旧い状態では渡された復元時の値に掛ける。#944)
-- root = `computeRootV1({mode, fingerprintHash, nonce, anchor})`、`nonce` は 32 byte の乱数。`anchor` の元は `none` / `session` (session-token@1 の envelope と、root に焼く `serverNonce`) / `exam` (packageHash・examId・problemId・variant・startToken・problemContentHash)
+- fingerprintHash は書き手が `fingerprintComponents` を JSON に通した値 (書き出す値。`undefined` の項目は落ちる) から `computeFingerprintHashV1` で導く (呼び出し側は hash を渡さない。legacy の `JSON.stringify` の hash とは別の値)。状態の復元 (`fromSerializedState`) は、新形式の状態で導いた値と違う hash を拒否する (状態に保存した作成時の fingerprint があればその値に、無い旧い状態では渡された復元時の値に掛ける。#944)
+- `nonce` は 32 byte の乱数。`anchor` の元は `none` / `session` (token の envelope と、root に焼く `serverNonce`) / `exam` (packageHash・examId・problemId・variant・startToken・problemContentHash)
 - `recordLanguageSet(language)` で言語を記録する。内容を持つイベントを `languageSet` より前に記録しようとすると `recordEvent` が拒否する (fail-closed)
-- PoSW は主スレッドで nonce と種の正準文字列 (`computePoswSeedInputV1`) を作り、反復だけを Worker (落ちていればメインスレッド) に任せる (Worker の要求に `seed: 'typing-proof@1'`)
-- `exportProofV1(content)` が §5.3 の typing-proof@1 の形を返す (`exportProof` は legacy 専用で、v1 の記録では拒否する)。`mode` と `language` (履歴の最後) も書き手が載せる
-- 署名 cp は `attachSignedCheckpointV1` で付ける (legacy の `attachSignedCheckpoint` は v1 の記録では拒否する)。状態の保存 (`SerializedProofState` / `LightweightProofState`) は任意の `spec` と `typingProofV1` (mode と anchor の元) を持ち、仕様の違う状態は復元しない。初期化したときの fingerprint (`fingerprint: {hash, components}`) も仕様によらず保存し (legacy も。#944)、復元はそれを使って、復元時に集め直した fingerprint で置き換えない (root はその hash に束縛されるので、ブラウザの構成が変わった後に復元しても root と食い違わない)。項目の無い旧い状態だけ、従来どおり復元時の値で復元する
+- 状態の保存 (`SerializedProofState` / `LightweightProofState`) は、記録の仕様 `spec` を持ち、仕様の違う状態は復元しない。初期化したときの fingerprint (`fingerprint: {hash, components}`) も仕様によらず保存し (legacy も。#944)、復元はそれを使って、復元時に集め直した fingerprint で置き換えない (root はその hash に束縛されるので、ブラウザの構成が変わった後に復元しても root と食い違わない)。項目の無い旧い状態だけ、従来どおり復元時の値で復元する
 
-**未署名 cp の `contentHash`**: `SHA-256(UTF-8(C(event.data ?? null)))` (常に 64 桁の hex)。legacy は文字列なら `SHA-256(data)`、object なら素の `JSON.stringify`、data が無ければ空文字列で、signed-checkpoint@1 の payload (64 桁の hex を要求する) と合わないので、同じ意味 (cp を打った event の data) を正準化して固定した。
-
-#### 問題パッケージのファイル (exam-package@1)
-
-ファイルは `{ ...core, signature }` (`core` は上の署名 core、`signature` は 64 byte の小文字 hex)。平文は `tcexam-exam/1` の N 問バンドルだけを封印し (legacy の単一問題の生 Markdown は受けない)、各問題の `problemContentHash` は `computeBundleProblemHash`。core の `problemId` はバンドルの固定ラベルで、実際の問題は proof の `exam.problemId` でバンドルを引いて問題の hash で守る (legacy の v2 と同じ)。shared の `buildExamPackageV1` (封印と署名) / `parseExamPackageV1` (untrusted な JSON を読む。署名は見ない) / `verifyExamPackageFileSignatureV1` / `decryptExamPackageV1` (監督コードで復号してバンドルを返す) が持つ。Argon2id と AES-256-GCM の処理は legacy の `.tcexam` と同じ関数 (`sealExamPlaintext` / `openExamCiphertext`)。
+**未署名 cp の `contentHash`**: `SHA-256(UTF-8(C(event.data ?? null)))` (常に 64 桁の hex)。legacy は文字列なら `SHA-256(data)`、object なら素の `JSON.stringify`、data が無ければ空文字列で、新形式の署名 cp の payload (64 桁の hex を要求する) と合わないので、同じ意味 (cp を打った event の data) を正準化して固定した。
 
 #### 保証の限界
 
 - **未署名のチェーンは再計算できる**: root・event・最終 hash はどれも鍵を使わないので、仕様を知る者は任意の内容でチェーンを一から作り直せる。版の束縛 (タグ・`kind`・`specVersion`) が防ぐのは、既存の証拠を別の仕様・別の版に読み替えることで、**版の束縛だけで真正性は得られない**。時刻と真正性は署名 (token・署名 cp・問題パッケージ) と、それを検証する信頼する鍵が担う (ADR-0053 §3)
-- PoSW の反復数を 1,000 に下げた分、偽造の逐次コストも legacy の 1/10 になる ([ADR-0045](adr/0045-lower-posw-iterations-for-recording-throughput.md))。PoSW は時間の証明ではない (§4.4)
 - legacy 1.2.0 の proof にこの仕様の保証は後付けできない (§6.5.2)
 
 ### 4.12. 新仕様 typing-proof@2 の式 (#1140、ADR-0068 / ADR-0069)
 
-`typing-proof@1` (§4.11) の次の仕様。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を外し、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
+いま書いて読む新形式 (共通の式は §4.11)。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4 のとおり PoSW を持たず、[ADR-0069](adr/0069-typing-proof-v2-contents-and-rollout.md) のとおり編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。
 
 **いまあるのは、この節の式・payload・入力の検査 (`packages/shared/src/specs/typingProofV2/` の純関数)、`exam-package@2` のファイルの読み書き (`packages/shared/src/exam/examPackageV2.ts`。#1172)、検証器 (`specs/typingProofV2Verifier.ts`。#1141。登録済みで、公式の Web と CLI が `typing-proof@2` の proof を検証する = §6.5)、workers の token と署名 cp の発行 (#1142。下の「workers の発行経路」)、書き手 (shared の `TypingProof.initializeV2`。#1175。下の「書き手」)、editor の記録 (#1175・#1143・#1147)、/author の書き出しと editor の取込 (#1144)。** 新しいタブの既定は #1386 から `typing-proof@2` で、試験の既定も #1402 から `exam-package@2` (/author が書き出す) と `typing-proof@2` (editor が開いて記録する)。編集の原因・検索と置換・撮影の失敗・環境の確認と、そこから数えた答案の文字の由来は、公式の Web と CLI が表示する (#1145・#1146。§6.5.5)。署名 cp の受領から読める時刻の範囲も、どちらも表示する (#1147。§6.5.5)。SEB の記録と問題パッケージの Config Key の照合もある (#1053。§6.4)。editor は SEB を指定した `exam-package@2` を開き、SEB の外で開いたら `sebAbsent` を記録する (#1054。下の「editor の SEB モード」)。`seb-attestation@1` の発行と記録 (#1052) はまだ無い。
 
 **式と検査は、固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/typing-proof-2/` (作り直さない) で凍結した** (2026-12-20)。式・キー集合・値の一覧 (`edit.kind` など) を変えるなら、新しい specVersion を割り当てる。`exam-package@2` の core は、入力条件の形が決まるのを待って、別の固定ベクタで凍結した (2026-12-26。#1402。下の「問題パッケージ (exam-package@2)」)。
 
-下に書いていないものは `@1` と同じで、実装も §4.11 のものをそのまま使う: 正準化 C、ドメイン分離 hash `H(tag, body)`、`finalContentHash`・`fingerprintHash` の式、`mode` の値と anchor の形、`metadata` の 9 項目、言語の記録 (`languageSet`)、署名の方式と envelope の形、cp の `contentHash`、保証の限界。
+下に書いていないものは §4.11 のとおり: 正準化 C、ドメイン分離 hash `H(tag, body)`、`finalContentHash`・`fingerprintHash` の式、`mode` の値と anchor の形、`metadata` の 9 項目、言語の記録 (`languageSet`)、署名の方式と envelope の形、cp の `contentHash`、保証の限界。
 
 #### 識別子と組み合わせ
 
@@ -663,7 +651,6 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 | proof | 問題パッケージ | token | 署名 cp | SEB の記録 |
 |---|---|---|---|---|
 | `typing-proof@2` | `exam-package@2` | `session-token@2` | `signed-checkpoint@2` | `seb-attestation@1` |
-| `typing-proof@1` | `exam-package@1` | `session-token@1` | `signed-checkpoint@1` | なし |
 | legacy 1.2.0 | `.tcexam` (`formatVersion` 1) | `version: 1` | `version: 1` | なし |
 
 組めるのは同じ行の中だけで (`@2` の行は定数 `TYPING_PROOF_V2_COMPANION_SPECS`)、行をまたぐ組は、署名が正しくても拒否する。問題パッケージは root の `anchor.packageSpec` で、token・署名 cp・SEB の記録は payload の `specVersion` と `proofSpec` で見分ける。
@@ -678,8 +665,6 @@ fingerprintHash  = SHA-256(UTF-8(C(fingerprint.components)))  // タグを付け
 | 署名 cp の連鎖 | `typedcode:signed-checkpoint@2:link` |
 | 受け取った署名 cp の hash | `typedcode:signed-checkpoint@2:envelope` |
 | 問題パッケージの packageHash | `typedcode:exam-package@2:core` |
-
-PoSW が無いので、種のタグは無い。
 
 #### 式
 
@@ -697,7 +682,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 (`":root"` などはタグ `typedcode:typing-proof@2:root` の略。)
 
 - **root の入力**: §4.11 と同じ検査で、exam の anchor は `packageSpec: "exam-package@2"` だけを受ける
-- **E⁻**: `@1` の 9 項目 (`sequence`・`timestamp`・`type`・`inputType`・`data`・`rangeOffset`・`rangeLength`・`range`・`previousHash`) に `edit` を足した 10 項目。欠けた項目は null とみなす (`contentChange` の `edit` だけは必須)
+- **E⁻**: §4.11 の 9 項目 (`sequence`・`timestamp`・`type`・`inputType`・`data`・`rangeOffset`・`rangeLength`・`range`・`previousHash`) に `edit` を足した 10 項目。欠けた項目は null とみなす (`contentChange` の `edit` だけは必須)
 - **`posw` のキーを持つイベントは、値によらず拒否する** (null や空の object でも)。`description` のような hash の対象に無い項目は黙って落とすが、`posw` を落とすと、計算していない PoSW を持っているように見せられるため
 - `edit` と、下の表にあるイベントの `data` は、event の hash を計算する入口で検査する。形の合わないイベントは hash を計算できないので、書き手は記録できず、検証器ではチェーンの失敗になる
 
@@ -731,7 +716,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 #### イベントの `data`
 
-許すイベント型は、`@1` の全型と、下の表の上の 6 つ (定数 `TYPING_PROOF_V2_EVENT_TYPES`)。6 つはどれもコードの編集ではなく、`inputType`・`rangeOffset`・`rangeLength`・`range`・`edit` は null でなければならない。`data` のキー集合は、7 つとも完全一致を要求する。表に無いイベントの `data` は、`@1` と同じく式では検査しない。
+許すイベント型は、legacy 1.2.0 の全型と `languageSet` (§4.11)、下の表の上の 6 つ (定数 `TYPING_PROOF_V2_EVENT_TYPES`)。6 つはどれもコードの編集ではなく、`inputType`・`rangeOffset`・`rangeLength`・`range`・`edit` は null でなければならない。`data` のキー集合は、7 つとも完全一致を要求する。表に無いイベントの `data` は、式では検査しない。
 
 | イベント | `data` |
 |---|---|
@@ -752,32 +737,32 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 #### token・署名 cp・SEB の記録の payload
 
-- `session-token@2`: `{kind:"session-token", specVersion:2, proofSpec:"typing-proof@2", sessionId, serverNonce, fingerprintHash, issuedAt, turnstileVerified, hostname, action}` (`@1` から `poswIterations` を除いた)
+- `session-token@2`: `{kind:"session-token", specVersion:2, proofSpec:"typing-proof@2", sessionId, serverNonce, fingerprintHash, issuedAt, turnstileVerified, hostname, action}` (legacy の項目から `version` と `poswIterations` を除いた)
 - `signed-checkpoint@2`: `{kind:"signed-checkpoint", specVersion:2, proofSpec:"typing-proof@2", sessionId, tabId, checkpointIndex, eventIndex, initialEventChainHash, chainHash, contentHash, previousSignedCheckpointHash, totalEventsSincePrevious, clientTimestamp, serverTimestamp, firstSeenAt}` (同上)
 - `seb-attestation@1`: `{kind:"seb-attestation", specVersion:1, proofSpec:"typing-proof@2", sessionId, chainHash, url, nonce, configKeyHash, browserExamKeyHash, serverTimestamp, environment}`。`chainHash` は nonce を求めた時点のチェーンの先頭の hash (イベントの hash か root)。`chainHash`・`configKeyHash` は 64 桁の小文字 hex、`browserExamKeyHash` も同じで無ければ null、`url`・`nonce` は 1〜2,048 文字、`environment` は署名した鍵の環境の名前で、`^[a-z][a-z0-9-]{0,63}$` であることだけを見る (鍵の環境は後から増えるので、値の一覧には縛らない)
-- どれもキー集合の完全一致を要求する。照合の順は kind → specVersion → proofSpec → キー集合 → 各項目の形で、項目の形は §4.11 と同じ
-- 署名の対象は `@1` と同じく `UTF-8(C(payload))` (ECDSA-P256 / SHA-256)。`specVersion` と `proofSpec` が署名の対象に入るので、`@1` の payload の識別子だけを `@2` に書き換えると、項目の検査か署名で落ちる
+- キー集合の完全一致・照合の順・項目の形は §4.11
+- 署名の対象は `UTF-8(C(payload))` (ECDSA-P256 / SHA-256)。`specVersion` と `proofSpec` が署名の対象に入るので、別の版の payload の識別子だけを `@2` に書き換えると、項目の検査か署名で落ちる
 - 署名 cp の連鎖: `previousSignedCheckpointHash` は、前の cp の payload の `linkHash` (最初の cp は null)
 
-**workers の発行経路** (#1142): §4.11 の「workers の発行経路」と同じで、legacy・`@1` の発行と併存する。`/api/session/start` は `proofSpec` が `typing-proof@2` のとき `session-token@2` を発行し (shared の `issueSessionTokenV2`)、`/api/checkpoint/sign` は `session-token@2` を検証して (`verifySessionTokenV2WithRegistry`) `signed-checkpoint@2` に署名する (`signCheckpointV2`)。入力・照合の順・環境と sessionId と 30 日の期限の判定・`SPEC_MISMATCH` の番号・冪等の再送は版によらない。`seb-attestation@1` は発行しない (#1052)。
+**workers の発行経路**は §4.11。`seb-attestation@1` は発行しない (#1052)。
 
 #### 書き手 (shared の TypingProof。#1175)
 
 `TypingProof.initializeV2({mode, fingerprintComponents, anchor})` で初期化すると、以後の記録と書き出しはこの仕様の式を使う。下に書いていないことは §4.11 の「書き手」と同じ (fingerprintHash の導き方・`nonce`・`languageSet` より前の内容の拒否・状態に保存する作成時の fingerprint)。仕様ごとの違いは `typingProof/writerSpecs.ts` の 1 か所にまとめてある。
 
 - **PoSW を計算しない**: Worker を受け取らず、起動もしない。イベントは `posw` のキーを持たない
-- **`contentChange` は `edit` が要る**: `RecordEventInput.edit` が無い・形が合わない・`contentChange` でないイベントに付いている、のどれでも記録を拒み、チェーンも処理待ちも変えない。`edit` 以外に形を決めたイベント (`environmentProbe` など) の `data` も同じ入口で検査する。`typing-proof@1` と legacy の記録に `edit` を渡しても入口で落とすので、記録・保存・書き出しの形は変わらない
+- **`contentChange` は `edit` が要る**: `RecordEventInput.edit` が無い・形が合わない・`contentChange` でないイベントに付いている、のどれでも記録を拒み、チェーンも処理待ちも変えない。`edit` 以外に形を決めたイベント (`environmentProbe` など) の `data` も同じ入口で検査する。legacy の記録に `edit` を渡しても入口で落とすので、記録・保存・書き出しの形は変わらない
 - **`nextEditGroup()`** が `edit.group` の番号を配る。呼ぶたびに次の番号を返し、0 から始める。復元した記録では、残っているイベントと記録待ちの最大の番号の次から続ける
 - cp の `contentHash` は §4.11 と同じ式。署名 cp は `attachSignedCheckpointV2`、書き出しは `exportProofV2(content)` (§5.3)
-- 状態の保存は `spec: "typing-proof@2"` と `typingProofV2` (mode と anchor の元)。別の仕様の文脈 (`typingProofV1`) を持つ状態は復元しない
+- 状態の保存は `spec: "typing-proof@2"` と `typingProofV2` (mode と anchor の元)。別の仕様の状態は復元しない
 
-**editor の記録** (#1175・#1143・#1147)。ここに書いた記録は `@2` のタブだけで、`typing-proof@1` と legacy のタブの記録は変わらない (例外は、下の「置換の欄への貼り付け」の、別のタブで貼った文字列での置換)。
+**editor の記録** (#1175・#1143・#1147)。ここに書いた記録は `@2` のタブだけで、legacy のタブの記録は変わらない (例外は、下の「置換の欄への貼り付け」の、別のタブで貼った文字列での置換)。
 
 - **編集の原因**: Monaco の 1 回の変更イベントにつき 1 つの番号を取り、その変更の `contentChange` すべてに同じ `group` を付ける。`kind` は、Monaco が変更イベントに載せる原因 (`detailedReasons`。公開の型に無い) と、undo / redo の印・composition への帰属から決める (`tracking/editReason.ts`)。Monaco の変更イベントを通らない内部の貼り付けの通知 (`insertFromInternalPaste`) は `unknown`
 - **検索**: 検索語を使ったとき (次・前の一致へ移る、置換を実行する、欄を離れる、窓を閉じる) に `searchPerformed` を記録する。直前の記録と同じ条件なら、繰り返しても 1 件。空の検索語は記録しない
 - **置換**: 置換がコードを変えたときだけ、その編集より前に、同じ `group` で `replacePerformed` を記録する。`matchCount` は、1 件の置換なら 1、「すべて置換」なら窓が数えた一致の数で、Monaco が数える上限 (19,999 件) に届いていれば null
 - **文字列の出どころ**: 欄ごとに、打鍵・貼り付け・ドロップ・コードの選択からの自動入力を追う。貼ったもの・落としたものは、セッションの中の文字列なら `internal`、そうでなければ `pasted`。外部の文字列が混ざれば `mixed`、追った操作で説明できない値は `unknown`。欄の文字列を、セッションの中で書いた文字列としては扱わない
-- **置換の欄への貼り付け**: 貼った時点では外部入力にしない (実行した置換の `edit.replacementSource` が外部入力になる)。検索の窓を読めないときは、今までどおり貼った時点で `externalInput` を記録する。`typing-proof@1` と legacy のタブは、貼った時点で `externalInput` を記録する。欄はタブで共有なので、そのタブにまだ記録していない外部の文字列 (出どころが `pasted` か `mixed`) で置換したときは、その編集より前に、欄の文字列を `externalInput` / `insertFromPaste` として 1 回だけ記録する (#1195)
+- **置換の欄への貼り付け**: 貼った時点では外部入力にしない (実行した置換の `edit.replacementSource` が外部入力になる)。検索の窓を読めないときは、今までどおり貼った時点で `externalInput` を記録する。legacy のタブは、貼った時点で `externalInput` を記録する。欄はタブで共有なので、そのタブにまだ記録していない外部の文字列 (出どころが `pasted` か `mixed`) で置換したときは、その編集より前に、欄の文字列を `externalInput` / `insertFromPaste` として 1 回だけ記録する (#1195)
 - **撮影の失敗**: 共有中の撮影が失敗したら `screenshotFailed` を記録し、次の撮影は続ける。撮影中に来た要求が次の 1 回に合流するのは、失敗に数えない。撮れた画像を保存できなかったときは `other`
 - **環境**: `environmentProbe` を、記録の開始 (`start`)・前の記録の再開 (`resume`)・タブへの復帰 (`visible`) で、そのつど確かめて記録する。後から作ったタブにも、起動のときの値を写さず、確かめ直した値を `start` で記録する。確かめる処理が失敗したら `status: "failed"` にし、取れなかった値だけを空 (null か空の配列) にする。定期の確認 (`periodic`) はまだ無い (#1025)
 - 最初のイベントの cp は、タブが一覧に入ったところで署名に出す (§4.5)。取れなければ今までの再送に乗り、記録も画面も止めない。
@@ -791,24 +776,24 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 
 #### 問題パッケージ (exam-package@2)
 
-`exam-package@1` (§4.11) に、SEB の指定 `seb` と入力条件 `input` を足したもの (ADR-0069 決定 7、[ADR-1017](adr/1017-signed-exam-input-conditions.md))。**固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/exam-package-2/` (作り直さない) で凍結した** (2026-12-26。#1402)。core の項目や値の範囲を変えるなら、新しい specVersion を割り当てる。
+legacy の `.tcexam` (§4.7) の後継で、SEB の指定 `seb` と入力条件 `input` を持つ (ADR-0069 決定 7、[ADR-1017](adr/1017-signed-exam-input-conditions.md))。**固定ベクタ `packages/shared/src/__tests__/fixtures/spec-vectors/exam-package-2/` (作り直さない) で凍結した** (2026-12-26。#1402)。core の項目や値の範囲を変えるなら、新しい specVersion を割り当てる。
 
-- 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, input, keyId, algorithm}`。キー集合は完全一致で、`seb` と `input` 以外の項目の形は `@1` と同じ
+- 署名 core: `{kind:"exam-package", specVersion:2, examId, problemId, variant, kdf, cipher, releaseTime, deadline, allowed, seb, input, keyId, algorithm}`。`seb` と `input` 以外の項目の形は §4.11
 - `seb` は null (SEB を求めない) か `{configKeys: string[]}`。キー集合は完全一致。`configKeys` は受験に使ってよい SEB の設定の Config Key の一覧で、1〜8 個、どれも 64 桁の小文字 hex。空の一覧と、同じ値の重複は拒否する
 - `input` は null (何も指定しない) か `{externalText, assist}` (#1321)。どの階層もキー集合は完全一致で、両方が null の組は拒否する (「何も指定しない」の書き方を `input: null` の 1 つにするため)
   - `externalText`: null (指定なし)・`"allow"`・`"deny"`。外部からの貼り付けとドロップの可否
   - `assist`: null (指定なし) か `{completion, brackets, indent}` (3 つとも boolean)。`true` は今と同じ、`false` は切る。今より強い補助を表す値は無い
 - `packageHash = H("typedcode:exam-package@2:core", core)`、署名の対象は `UTF-8(C(core))` (ECDSA-P256)。`seb` を null と一覧のあいだで書き換えても、Config Key を 1 文字変えても、`input` のどの値を書き換えても、署名の検証が落ちる
-- ファイルは `@1` と同じ `{ ...core, signature }`。封印する平文・復号・`problemContentHash`・出題者鍵の判定も `@1` と同じ手順を使う
+- ファイル・封印する平文・`problemContentHash` は §4.11
 - **`seb` と `input` は暗号化しない側にあるので、監督コードを入れる前に読める**。Config Key は .seb ファイルから誰でも計算できる値で、秘密ではない。読み取り (`parseExamPackageV2`) は署名を見ないので、どちらも使う前に `verifyExamPackageFileV2WithRegistry` で出題者の署名を確かめる
-- **版の違うファイルは「壊れたファイル」と分ける**: `@1` と `@2` の読み手は、違う版のファイルを `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
-- **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb: null` で書き出し、`input` と `variant` は書き出しのパネルで選んだとおりに入れる (#1321。既定は `input: null`・`variant: null`)。editor は `specVersion` で読み手を 1 つ選び (失敗しても別の版で読み直さない)、`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。`exam-package@1` も開き、`typing-proof@1` で記録する。知らない版 (3 以上) は「対応するより新しい形式」と案内し、壊れたファイルと分ける。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
+- **版の違うファイルは「壊れたファイル」と分ける**: 読み手は、違う版のファイル (`exam-package@1` を含む) を `code: "spec-version-mismatch"` で拒否し、ファイルが名乗る版を `unsupportedVersion` (1 以上の整数) に載せる。`specVersion` が無い・整数でないなど、版の形をしていないファイルは壊れているので、`code` は同じでも `unsupportedVersion` は付かない。案内を分けるときは `code` ではなく `unsupportedVersion` の有無を見る
+- **/author の書き出しと editor の取込 (#1144)**: /author の既定の出力で (#1402)、`seb: null` で書き出し、`input` と `variant` は書き出しのパネルで選んだとおりに入れる (#1321。既定は `input: null`・`variant: null`)。`exam-package@2` を開いた試験のタブは `typing-proof@2` で記録し、root の anchor の `packageSpec` は `exam-package@2` になる。知らない版 (3 以上) は「対応するより新しい形式」、読むのをやめた `exam-package@1` は「対応していない古い形式」と案内し、壊れたファイルと分ける (#1403)。`seb` が null でないファイルも開く (#1054。次の「editor の SEB モード」)
 - **editor の SEB モード** (#1054、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 4・5): 試験の作業スペースで開く `exam-package@2` の `seb` が null でないとき、SEB の中か外かで振る舞いを変える。
   - **SEB の中か**: UA の `SEB/<版>` と、SEB の JS API (`window.SafeExamBrowser`) の両方があるとき (`app/browserSupport.ts` の `isInsideSafeExamBrowser`。エンジンは見ない)。どちらも偽装できるので、SEB で受けたことの保証にはしない (保証は `sebAttestation` = #1052 が受け持つ)
   - **決める時**: 起動時に 1 回だけ決め、起動後に変えない (授業の方針と同じ。#646)。見るのは、入口から届いたファイル (解錠の前)、無ければ前に開いたファイル (再開) で、どちらもゲートが開けるものだけを数える。作業スペースの URL を直に開いたゲートで指定の違うファイルを選んだら、解錠の前に読み込み直して決め直す
   - **SEB の中 (SEB モード)**: 撮影・画面共有・フルスクリーンを求めず、記録もしない (能力で落とす。フォーカスと可視性の記録は残る)。別のページへ移る導線 (検証アプリ・GitHub・作者へのリンク、文の中のリンク) を出さない (SEB には戻るボタンが無い。SEB 用の入口 `/seb/…` でも同じ)
   - **SEB の外**: 締め出さない (ADR-0008 の「止めない」)。常時の警告を出し、能力は `seb` が null のときと同じ。`sebAbsent` を、試験のタブを開き終えた起動のたび (初めて開いたときと、再開するたび) に記録する。§6.4 は 1 件でもあれば `seb-opened-outside` にするので、重ねても判定は変わらない
-  - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy と `typing-proof@1` のタブが SEB を指定した試験を開くことは無い
+  - 記録するのは SEB の記録を持つ仕様 (`typing-proof@2`) のタブだけ。`seb` を持てる `exam-package@2` のタブは常に `typing-proof@2` なので、legacy のタブが SEB を指定した試験を開くことは無い
 
 #### editor の入力条件 (#1322・#1323、[ADR-1017](adr/1017-signed-exam-input-conditions.md))
 
@@ -817,8 +802,9 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **`null` と `"allow"`**: 受け付けて、外部入力として記録する (今までと同じ)
 - **`assist`** (#1323): `false` の項目を切る。`completion` は候補・引数のヒント・インライン補完 (Ctrl+Space とコマンドパレットから呼び出しても出さない)、`brackets` は括弧・引用符・コメントの自動閉じと選択範囲の囲み、`indent` は改行したときの字下げ。受験者は戻せない。`null` と `true` の項目は今までと同じに働く。実際の状態は `environmentProbe` の `editorAssist` に残る
 - **見せ方**: 指定した条件を、監督コードを入れる前の画面と、試験中の問題パネルに 1 行ずつ出す。指定が無ければ何も出さない
+- **解錠の前の確認** (#1325、[ADR-1024](adr/1024-check-exam-environment-before-unlock.md)): 監督コードを入れる前の画面で、SEB の外で開いたか・自動操作の兆候があるか・確かめられたかを見て、伝えることがあるときだけ直し方と再確認を出す。解錠は止めない。結果は記録せず、証明に残るのは始めた後の `environmentProbe` と `sebAbsent` だけ
 - **確かめられない** (再開したが、保存したファイルを読めない・`packageHash` が合わない): 指定が無いときと同じに続け、確かめられないことを画面に出し続ける。編集・保存・提出は止めない
-- 改造した editor には効かない。採点側の照合は #1324
+- 改造した editor には効かない。採点側の照合は §6.4
 
 #### チェーンの中の記録と外の証拠の突き合わせ (#1141)
 
@@ -844,7 +830,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 - **下界と上界を合わせた区間** (#1147): 署名 cp が指すイベントまでは、その署名の発行より前に記録されている (上界)。shared の純関数 `checkpointIssueIntervals` は、イベント全体を「どの発行より後で、どの発行より前か」の区間に分ける。上界に使うのは、受領のある署名 cp と最後の署名 cp だけ (通信が戻ったときにまとめて署名された途中の cp は、数秒の間に並んだ発行を指すだけなので使わない)。オフラインで書いた区間は「A の発行より後、B の発行より前」の 1 区間になる。空白が通信の途絶か無操作かの区別は、ここからは出ない。表示は §6.5.5
 - `sebAttestation` の `sessionId` と token・署名 cp の sessionId の突き合わせはしない。問題パッケージの `seb` の指定と記録の照合は、検査の合否に入れず、結果から別に求める (#1053。§6.4 の「SEB の記録の照合」)
 
-**最初の署名より前の幅 (#1164)**: `typing-proof@2` では、署名で挟まれていないイベントの時刻の幅 (`maxUnanchoredEventSpanMs`。§6.2 Layer 6) に、最初の署名 cp より前のイベントの幅 (最初のイベントから測る) も入れる。上限は同じ `MAX_UNANCHORED_EVENT_SPAN_MS` で、超えれば `sparse`、時刻は `partial` になる。長い履歴を作り置いて最後だけに署名したものが `anchored` にならないようにするため。正直な側でも、始めの 50 秒を超えて署名を取れなければ `sparse` になる (途中の通信断と同じ扱いで、整合性は落とさない)。`typing-proof@1` と legacy 1.2.0 の判定は変えない。
+**最初の署名より前の幅 (#1164)**: `typing-proof@2` では、署名で挟まれていないイベントの時刻の幅 (`maxUnanchoredEventSpanMs`。§6.2 Layer 6) に、最初の署名 cp より前のイベントの幅 (最初のイベントから測る) も入れる。上限は同じ `MAX_UNANCHORED_EVENT_SPAN_MS` で、超えれば `sparse`、時刻は `partial` になる。長い履歴を作り置いて最後だけに署名したものが `anchored` にならないようにするため。正直な側でも、始めの 50 秒を超えて署名を取れなければ `sparse` になる (途中の通信断と同じ扱いで、整合性は落とさない)。legacy 1.2.0 の判定は変えない。
 
 **凍結 proof** は `packages/shared/src/__tests__/fixtures/frozen-proofs/typing-proof-2/` (作り直さない)。試験の答案と問題パッケージは `fixtures/frozen-proofs/exam-package-2/` (作り直さない。#1402)。
 
@@ -869,7 +855,7 @@ envelopeHash  = H("typedcode:signed-checkpoint@2:envelope", {payload, signature,
 |---|---|---|
 | 練習 (`/`・`/casual`) | なし | `typedcode-session` |
 | `/class`・`/assignment`・`/exam` | `-<mode>` | `typedcode-session-class` |
-| 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
+| 授業・課題の配布物の作業スペース `/w/class/<classId>/<方針>` (補助を切る配布物は `<方針>-assist-<3 ビット>`。§4.8.2) | `-w:class:<encodeURIComponent(classId)>:<方針>` | `typedcode-session-w:class:week-1:classroom` |
 | 試験の作業スペース `/w/exam/<examId>[/<variant>]` | `-w:exam:<encodeURIComponent(examId)>[:<encodeURIComponent(variant)>]` | `typedcode-session-w:exam:final-2026:B` |
 
 SEB 用の入口 (`/seb/<上の URL>`。#1049 / ADR-0064) は、`/seb` を外した URL と同じ名前空間を使う。
@@ -1005,7 +991,18 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 - **雛形の記録**: `templateName` は `tcclass/<classId>/<problemId>` (editor が配布物の雛形をタブに入れたときに記録する。shared の `classTemplateName`)。雛形の無い問題の proof には記録が無いので、一覧を消すと `unlisted` ではなく `unidentified` になる
 - 原本のその問題に教材が無いのに一覧が教材を挙げるときは `mismatch` (余分なもの) になる
 - verify-cli は proof ごとに合否の後へ `--- Class materials (advisory) ---` の節を出し、`--result-json` の要素に `classMaterials` (コード・一覧との関係 `listing`・問題・内訳・生成物) を足す。`--class-package` を渡さなければ、出力も JSON の形も変えない。原本が読めない (`readClassPackage` が拒む) ときは、全体を失敗にする (`--exam-package` と同じ)
-- 検証 Web は、結果のカード「授業の教材の照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
+- **入力の補助 (`assist`。#1315 / ADR-1315)**: 結果には、`tcclass/3` の指定と、proof にある補助の宣言 (`environmentProbe` の `editorAssist`) の照合も付く。教材のコードとは独立で、`problem-mismatch` (別の配布物の答案) のときだけ付かない。問題を決められない proof (`unidentified`) にも付く (指定は配布物に 1 つで、問題によらない)。規則は shared の `checkTypingAssist`
+
+  | `assist.code` | 条件 |
+  |---|---|
+  | `assist-not-specified` | 原本に指定が無い |
+  | `assist-allowed` | 指定はあるが、切る項目が無い |
+  | `assist-differs` | 切る項目が使えたと宣言しているものが 1 つでもある (`differences` に、イベントの番号と項目)。ほかの宣言が読めなくてもこれが先 |
+  | `assist-declaration-missing` | 宣言が無いか、読めない宣言・切る項目の値が無い宣言がある (legacy・`editor-assist/1` を含む) |
+  | `assist-as-specified` | すべての宣言で、切る項目が切れている |
+
+  使えるとした項目は比べない (学生が使わなくてよいもので、証明からは違反にならない)。`valid`・受理・終了コードは変えない
+- 検証 Web は、結果のカード「授業の配布物との照合」で原本を受け取り、同じ提出物 (ZIP・JSON 単体・フォルダ) の proof すべてを 1 回で照合する。カードを出すのは、`mode` (自己申告) が `class` / `assignment` の proof か、一覧のある提出物の proof だけ (`mode` は照合には使わない)。フォルダに読めていないファイルがある間は、照合できない旨を出す。原本が読めなければエラーを出し、前の結果を残す
 
 ### 5.3. `proof.json` (単一ファイル形式)
 
@@ -1013,7 +1010,7 @@ macOS が足すファイルは読まない。`__MACOSX/` の中の先頭がド�
 interface ExportedProof {
   version: string;                  // 実型は string。歴代の値: 1.0.0 / 1.1.0 (exam root 式, ADR-0006) /
                                     // 1.2.0 (session アンカー, ADR-0017)。legacy で記録したタブは 1.2.0 を刻む
-                                    // (editor の既定は下の typing-proof@1 / typing-proof@2 の形で、`version` を持たない)
+                                    // (editor の既定は下の typing-proof@2 の形で、`version` を持たない)
   typingProofHash: string;          // proofData 全体の SHA-256
   typingProofData: {
     finalContentHash: string;       // SHA256(最終コンテンツ)
@@ -1062,26 +1059,26 @@ interface ExamProofBlock {
 }
 ```
 
-**typing-proof@1 の `proof.json`** (#914、§4.11。`TypingProof.exportProofV1` の出力。`filename` は呼び出し側が足す):
+**typing-proof@2 の `proof.json`** (#1141、§4.11・§4.12。書き手は `TypingProof.exportProofV2` = #1175。`filename` は呼び出し側が足す):
 
 ```typescript
-interface ExportedProofV1 {
-  kind: 'typing-proof'; specVersion: 1;            // version は持たない (識別子はタグで root と最終 hash に束縛される)
+interface ExportedProofV2 {
+  kind: 'typing-proof'; specVersion: 2;            // version は持たない (識別子はタグで root と最終 hash に束縛される)
   mode: 'casual' | 'class' | 'assignment' | 'exam';  // 必須。root の入力 (書き換えると root が合わない)
   language: string;                                // 必須。チェーンの languageSet から導いた履歴の最後と一致を要求
-  typingProofHash: string;                         // = computeFinalHashV1(typingProofData)
+  typingProofHash: string;                         // = computeFinalHashV2(typingProofData)
   typingProofData: {                               // = 最終 hash の入力そのもの (キー集合は完全一致)
     initialEventChainHash: string; finalEventChainHash: string; finalContentHash: string;
     fingerprintHash: string; nonce: string; metadata: ProofMetadata;  // metadata は 9 項目とも必須
   };
   proof: { totalEvents: number; finalHash: string; startTime: number; endTime: number; events: StoredEvent[] };
-                                                   // events の posw.iterations は 1000。legacy の proof.signature は持たない
+                                                   // events は posw を持たず、edit を持つ (下)。legacy の proof.signature は持たない
   fingerprint: { hash: string; components: FingerprintComponents };   // 必須。hash = SHA-256(UTF-8(C(components))) = typingProofData.fingerprintHash
   metadata?: { userAgent: string; timestamp: string; isPureTyping: boolean };  // hash の対象外
-  checkpoints?: CheckpointDataV1[];                // signature は signed-checkpoint@1 の envelope
-  sessionStartToken?: SignedEnvelopeV1<SessionTokenPayloadV1>;  // あれば root の anchor = {type:'session', serverNonce}
+  checkpoints?: CheckpointDataV2[];                // signature は signed-checkpoint@2 の envelope
+  sessionStartToken?: SignedEnvelopeV1<SessionTokenPayloadV2>;  // あれば root の anchor = {type:'session', serverNonce}
   exam?: {                                         // あれば root の anchor = exam。rootBinding / examProofVersion は持たない
-    packageSpec: 'exam-package@1'; examId: string; problemId: string; variant: string | null;
+    packageSpec: 'exam-package@2'; examId: string; problemId: string; variant: string | null;
     packageHash: string; problemContentHash: string; startToken: string;
   };
   filename?: string;
@@ -1090,14 +1087,9 @@ interface ExportedProofV1 {
 ```
 
 - root は書かない。検証器が `mode`・`typingProofData.fingerprintHash` / `nonce`・`exam` / `sessionStartToken.payload.serverNonce` から root を再計算し、`initialEventChainHash` と最初のイベントの `previousHash` に照合する
-- 構造の検査 (`isTypingProofV1Structure`) は、最上位・`typingProofData`・`proof`・`exam` のキー集合を完全一致で見る (未知のキーを許さない。任意は `filename`・`metadata`・`checkpoints`・`sessionStartToken`・`exam` だけで、`fingerprint` は必須)。`exam` と `sessionStartToken` の同居は構造不正 (legacy のように token を黙って無視しない)。イベント型は `TYPING_PROOF_V1_EVENT_TYPES` に限る
+- `contentChange` の `edit` は `{kind, group, replacementSource}`、ほかの型は null。`posw` のキーがあるイベントは hash を計算できないので、`chain` の `hash-mismatch` で落ちる
+- 構造の検査 (`isTypingProofV2Structure`) は、最上位・`typingProofData`・`proof`・`exam` のキー集合を完全一致で見る (未知のキーを許さない。任意は `filename`・`metadata`・`checkpoints`・`sessionStartToken`・`exam` だけで、`fingerprint` は必須)。`exam` と `sessionStartToken` の同居は構造不正 (legacy のように token を黙って無視しない)。イベント型は `TYPING_PROOF_V2_EVENT_TYPES` に限る
 - hash は正準化 C で求めるので、legacy と違って整形・キー順の入れ替えでは壊れない (値を変えれば壊れる)
-
-**typing-proof@2 の `proof.json`** (#1141、§4.12。型は `ExportedProofV2`。書き手は `TypingProof.exportProofV2` = #1175): 最上位のキーも、書き手が決める値の規則も `@1` と同じで、違うのは次だけ。
-
-- `specVersion` は 2、`exam.packageSpec` は `exam-package@2`、`sessionStartToken` は `session-token@2`、`checkpoints[].signature` は `signed-checkpoint@2` の envelope
-- `proof.events` の各イベントは `posw` を持たず、`edit` を持つ (`contentChange` は `{kind, group, replacementSource}`、ほかの型は null)。`posw` のキーがあるイベントは hash を計算できないので、`chain` の `hash-mismatch` で落ちる
-- 構造の検査 (`isTypingProofV2Structure`) は `@1` と同じ規則で、イベント型の範囲に §4.12 の 6 種類を足し、PoSW の欄を求めない
 
 `typingProofHash` の対象は `typingProofData` のみ (legacy 1.2.0)。ここで追記したフィールド (`sessionStartToken` / `rootAnchored` / `mode` / `filename` / `content` / `language`) のうち `sessionStartToken` 以外はハッシュ対象外の自己申告で、改ざん検出は `content` なら `finalContentHash` 照合、`sessionStartToken` なら ECDSA 検証 + root 再計算が担う。
 
@@ -1180,13 +1172,13 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 | `audit` | 部分的 PoSW 検証 (未実装、現状 full と同等) | (将来) 決定的サンプリング | 中 |
 | `full` | 完全検証 | 全 event を再計算 | verify-cli (Node): ~15〜30 秒 / verify web (Worker): ~25 秒 |
 
-`full` の時間は PoSW 反復が支配的 (legacy 1.2.0 は 1 event あたり 10000 回の SHA-256 で 15〜30 ms 程度。typing-proof@1 は 1000 回なので約 1/10。上の表の値は legacy のもの)。検証側の反復は `@noble/hashes` の同期 SHA-256 (`iterateSha256HexSync`) で全環境共通に計算する (#267)。以前は 1 反復ごとに `await crypto.subtle.digest` を挟んでおり、Promise のオーバーヘッドで Node では 10〜20 倍遅かった (1000 events で 2 分超)。web の値は headless Chromium で純 JS SHA-256 を計測した概算 (#267 トリアージ時点) で、ブラウザでは WebCrypto の await が軽いため改善幅は約 2 倍にとどまる。どちらも絶対値はマシン負荷で大きく揺れるので目安として扱う。
+`full` の時間は PoSW 反復が支配的 (legacy 1.2.0 は 1 event あたり 10000 回の SHA-256 で 15〜30 ms 程度。上の表の値は legacy のもの)。検証側の反復は `@noble/hashes` の同期 SHA-256 (`iterateSha256HexSync`) で全環境共通に計算する (#267)。以前は 1 反復ごとに `await crypto.subtle.digest` を挟んでおり、Promise のオーバーヘッドで Node では 10〜20 倍遅かった (1000 events で 2 分超)。web の値は headless Chromium で純 JS SHA-256 を計測した概算 (#267 トリアージ時点) で、ブラウザでは WebCrypto の await が軽いため改善幅は約 2 倍にとどまる。どちらも絶対値はマシン負荷で大きく揺れるので目安として扱う。
 
-モード非依存で常に実行されるのは: メタデータ照合、ハッシュチェーン再計算、内容再生、署名チェックポイント検証。**`fast` で省略するのは PoSW 反復 (1 event あたり legacy は 10000 回、typing-proof@1 は 1000 回の SHA-256) のみ**。PoSW を持たない typing-proof@2 では省略するものが無く、どのモードでも同じ検査をして同じ結果になる (§6.5.3)。
+モード非依存で常に実行されるのは: メタデータ照合、ハッシュチェーン再計算、内容再生、署名チェックポイント検証。**`fast` で省略するのは PoSW 反復 (legacy の 1 event あたり 10000 回の SHA-256) のみ**。PoSW を持たない typing-proof@2 では省略するものが無く、どのモードでも同じ検査をして同じ結果になる (§6.5.3)。
 
 ### 6.2. 検証 6 レイヤ
 
-この節は legacy 1.2.0 の検証器 (`verifyProofFile`) のレイヤ。typing-proof@1 の proof は仕様別の検証器 (§6.5) が同じ観点を §4.11 の式で検査し、反復数は 1000 (`POSW_ITERATIONS_V1`)、token と署名 cp は `session-token@1` / `signed-checkpoint@1` (`poswIterations: 1000`) を要求する。仕様と反復数・token / cp の種類が食い違えば、fast でも full でも拒否する。
+この節は legacy 1.2.0 の検証器 (`verifyProofFile`) のレイヤ。typing-proof@2 の proof は仕様別の検証器 (§6.5) が同じ観点を §4.11・§4.12 の式で検査し、PoSW を持たず、token と署名 cp は `session-token@2` / `signed-checkpoint@2` を要求する。仕様と token / cp の種類が食い違えば、fast でも full でも拒否する。
 
 ```
 [1] verifyTypingProofHash + verifyInitialHashRoot + verifyProofMetadata
@@ -1214,8 +1206,8 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
   - `event.sequence === i` (連番)
   - `event.timestamp >= lastTimestamp` (単調)
   - `event.previousHash === 計算上の hash` (連鎖)
-  - `event.posw.iterations === 10000` (PoSW 反復数申告。typing-proof@1 は 1000)
-  - `event.posw.intermediateHash === 10000 回反復後の hash` (typing-proof@1 は 1000 回) ← **fast モードではスキップ**
+  - `event.posw.iterations === 10000` (PoSW 反復数申告)
+  - `event.posw.intermediateHash === 10000 回反復後の hash` ← **fast モードではスキップ**
   - `event.hash === SHA256(previousHash + deterministicStringify(eventData_with_posw))`
 
 **Layer 3: 最終ハッシュ照合**
@@ -1239,7 +1231,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 署名 envelope がある checkpoint のみが対象 (anchored)。一つでもあれば「temporal anchoring 利用」と判定。
 - 各 envelope について:
   - payload version === 1
-  - payload.poswIterations === 10000 (signed-checkpoint@1 は 1000)
+  - payload.poswIterations === 10000
   - payload.initialEventChainHash === proof root
   - payload.chainHash === events[eventIndex].hash
   - payload.contentHash === enclosing checkpoint の contentHash
@@ -1294,7 +1286,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
     `maxGapEvents` に必ず含まれるので、独立の条件にしても判定は変わらない。#603)。
   - `firstAnchorLatencyServerMs` = firstSeenAt → 初アンカーの ms。現アーキでは構造的に ~0 (session/start アンカー = ADR-0017 で意味化)。計測のみで gate には使わない。
   - **疎判定 `sparse`**: `maxGapEvents > 500` または `maxUnexplainedGapServerMs > 50s` または `maxUnanchoredEventSpanMs > 50s`
-    (= legacy と typing-proof@1 の cp の間隔の 5 倍、typing-proof@2 の間隔の 2.5 倍 (§4.5)。保守的な置きで実ログ調整待ち)。
+    (= legacy の cp の間隔の 5 倍、typing-proof@2 の間隔の 2.5 倍 (§4.5)。保守的な置きで実ログ調整待ち)。
     署名 cp の間のイベント時刻が有限の数でなければ `sparse` に倒す (fail-closed)。
   - 署名 cp レイヤは密度を**計量するだけ**で、`sparse` でも `signedCheckpoints.valid` は true のまま。不受理にするのは
     受理ポリシーの `requireAnchorDensity` (違反 `anchor-density-sparse`。§6.3.1、#296) で、整合性 (`integrityValid`) は落とさない。
@@ -1347,7 +1339,7 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
 - `valid = integrityValid && violations.length === 0`。`errorMessage` は整合性の理由を優先し、整合性が通っていれば最初の違反の文言 (並びは `anchor-density-sparse` → `root-anchor-missing` → `signed-checkpoints-missing` → `terminal-anchor-missing`)
 - verify (Web) はポリシーを適用しない (署名 cp の有無・最終署名・未署名の末尾を表示するだけ)。CLI の違反は同じ shared の `coverage` から来る (`webCliParity.test.ts` が固定)
 - 提出期間 (time-box) と LMS の受領時刻は入れない (ADR-0013 の advisory のまま)
-- **検証器の外で合流する要件**: 監視証拠の `--require-screenshots` / `--require-screen-share` (ADR-0061) と、SEB の `--require-seb` (#1053。§6.4) は、`AcceptancePolicy` に入れず、verify-cli が上の結果の `policy.violations` に足す。SDK (`@typedcode/verifier`) の `policy` では指定できない。評価しない条件 (整合性が落ちたとき) は同じ
+- **検証器の外で合流する要件**: 監視証拠の `--require-screenshots` / `--require-screen-share` (ADR-0061) と、SEB の `--require-seb` (#1053。§6.4)・入力条件の `--require-input-conditions` (#1324。§6.4) は、`AcceptancePolicy` に入れず、verify-cli が上の結果の `policy.violations` に足す。SDK (`@typedcode/verifier`) の `policy` では指定できない。評価しない条件 (整合性が落ちたとき) は同じ
 
 ### 6.4. 試験束縛検証 (grader, ADR-0006)
 
@@ -1380,14 +1372,12 @@ PoSW の処理待ちが残ったまま閉じる (またはリロードする) �
    | 入らない / 文字列でない・欠落 (fail-closed) | `not-allowed` (束縛失敗。`valid=false`) |
    | `allowed.languages` が空 (制限なし。editor も制限しない) | `not-evaluated` (`valid` に影響させない) |
 
-   手順 1〜5 のどれかで失敗したときは `language` を載せない。starter と言語の両方が落ちたときの `reason` は starter のもの。`proof.language` は提出時の言語の申告で、試験中に実行した言語の全履歴を保証しない (チェーンの整合性とは別の「試験条件の違反」として束縛結果にだけ出す)。legacy 1.2.0 の proof の `language` はハッシュにも署名にも入らない申告値なので、verify-cli (`Languages:` 行の注記) と verify Web (行のラベル) は、この照合が申告値に対するものだと PASS / FAIL とも表示する (#911)。言語の決定・変更の履歴を束縛して照合するのは新仕様で、editor の既定は #937 からこちら (#731・#810)。**typing-proof@1 の proof** (#914) は、チェーンの `languageSet` から導いた言語の履歴の**全体** (と申告の `language`) を許可集合と照合し、1 件でも外れたら `problemBinding` が `exam-language-not-allowed` で落ちる (途中で許可外の言語に切り替えて戻した proof も落ちる)。履歴を導けない proof は、許可言語の制限があれば入らない側に倒す。許可集合 (starter の言語を含む) と完全一致の比較は legacy と同じ
+   手順 1〜5 のどれかで失敗したときは `language` を載せない。starter と言語の両方が落ちたときの `reason` は starter のもの。`proof.language` は提出時の言語の申告で、試験中に実行した言語の全履歴を保証しない (チェーンの整合性とは別の「試験条件の違反」として束縛結果にだけ出す)。legacy 1.2.0 の proof の `language` はハッシュにも署名にも入らない申告値なので、verify-cli (`Languages:` 行の注記) と verify Web (行のラベル) は、この照合が申告値に対するものだと PASS / FAIL とも表示する (#911)。言語の決定・変更の履歴を束縛して照合するのは新仕様で、editor の既定は #937 からこちら (#731・#810)。**typing-proof@2 の proof** (#914) は、チェーンの `languageSet` から導いた言語の履歴の**全体** (と申告の `language`) を許可集合と照合し、1 件でも外れたら `problemBinding` が `exam-language-not-allowed` で落ちる (途中で許可外の言語に切り替えて戻した proof も落ちる)。履歴を導けない proof は、許可言語の制限があれば入らない側に倒す。許可集合 (starter の言語を含む) と完全一致の比較は legacy と同じ
 6. **time-box** (advisory): `releaseTime ≤ 提出時刻 ≤ deadline`。実際の提出時刻は外部 (Moodle)。verify-cli は `--submitted-at` で渡せ、未指定なら window 表示のみ (`withinWindow=null`)。**`withinWindow=false` は `verifyExamBinding` の `valid` には合流しない** — 提出窓の管理は Moodle が唯一の正で、遅延提出は失格条件ではない ([ADR-0013](adr/0013-exam-schedule-advisory-keep-manifest-format.md) / §4.7)
 
 配線: **verify-cli** は `--exam-package <file.tcexam>` で渡す (任意、未指定なら root 束縛のみ表示し「package 未提供」を明示)。**verify(web)** は試験束縛カードで root 束縛を常時表示し、「問題パッケージを読み込む」で `.tcexam` を取り込み当該タブを再検証して完全束縛を表示する。package 指定で束縛が失敗すれば全体を invalid とする。**package を渡したのに `exam` ブロックが無い proof も invalid** (#218) — 一斉採点で casual proof が混ざると束縛が一切検証されないまま通過するため、ゲートのサイレント無効化を許さない (ZIP では per-proof に失敗させる)。
 
-**typing-proof@1 の問題束縛** (#914、`specs/typingProofProblemBinding.ts`): 問題パッケージは exam-package@1 のファイル (§4.11) で、手順は上の v2 と同じ順 (パッケージを読む → 出題者鍵を `releaseTime` で判定 → 署名 → `computeExamPackageHashV1` = `exam.packageHash` → `examId` / `variant` の照合 → 監督コードで復号 → `exam.problemId` でバンドルを引いて `computeBundleProblemHash` = `exam.problemContentHash` → starter の照合 (5b) → 許可言語 (5c、履歴の全体))。root の照合 (手順 3) は検証器の `root` の検査が受け持つ (root に packageHash・startToken・problemId・problemContentHash が入る)。版のゲート (手順 0) は無く、パッケージの識別子 (`kind`・`specVersion`) は署名 core の検査で縛る。time-box は advisory のまま (結論に合流させない)。
-
-**typing-proof@2 の問題束縛** (#1141): 手順と `code` は `@1` と同じで (`specs/typingProofProblemBinding.ts` を共有する)、パッケージの読み方・署名・`packageHash`・復号だけが `exam-package@2` (§4.12) のものになる。`exam-package@1` や `.tcexam` を渡せば `exam-package-malformed` で落ちる。`seb` の指定は署名と `packageHash` に入るので書き換えれば落ちる。SEB の記録との照合は、この束縛の合否には入れない (次の段落)。
+**typing-proof@2 の問題束縛** (#914・#1141、`specs/typingProofProblemBinding.ts`): 問題パッケージは exam-package@2 のファイル (§4.12) で、手順は上の v2 と同じ順 (パッケージを読む → 出題者鍵を `releaseTime` で判定 → 署名 → `computeExamPackageHashV2` = `exam.packageHash` → `examId` / `variant` の照合 → 監督コードで復号 → `exam.problemId` でバンドルを引いて `computeBundleProblemHash` = `exam.problemContentHash` → starter の照合 (5b) → 許可言語 (5c、履歴の全体))。root の照合 (手順 3) は検証器の `root` の検査が受け持つ (root に packageHash・startToken・problemId・problemContentHash が入る)。版のゲート (手順 0) は無く、パッケージの識別子 (`kind`・`specVersion`) は署名 core の検査で縛る。time-box は advisory のまま (結論に合流させない)。 `.tcexam` を渡せば `exam-package-malformed` で落ちる。`seb` の指定は署名と `packageHash` に入るので書き換えれば落ちる。SEB の記録との照合は、この束縛の合否には入れない (次の段落)。
 
 **SEB の記録の照合** (#1053、[ADR-0064](adr/0064-seb-mode-with-config-key-attestation.md) 決定 3 の 5): `typing-proof@2` の proof に残った SEB の記録 (`sebAttestation` / `sebAbsent`。§4.12) を、問題パッケージの `seb.configKeys` と照合する。shared の純関数 `summarizeSebEvidence` (`sebEvidence.ts`) 1 か所で、verify-cli と verify (Web) が同じものを使う。材料は検証を通った値だけで、記録は署名・鍵・`chainHash` の検査を通って数えたもの (`detail.sebAttestations.verifiedEventIndexes`)、Config Key は束縛の検査をすべて通ったパッケージのもの (`detail.examBinding.seb`)。信頼しない環境の鍵の記録は数えない (#987)。
 
@@ -1421,6 +1411,38 @@ configKeyHash == lowercase_hex(SHA-256(UTF-8(url から #fragment を除いた�
 - **結果に入れるのは code とイベントの番号だけ**。記録の `url` とハッシュは受験者が書ける値なので返さない
 - **`seb-match` は、SEB で受けたことの証明ではない**。Config Key は .seb ファイルから計算できるので、.seb を持つ人は SEB の外でも合うハッシュを作れる (§2 の 10 行目)。反対に `seb-config-key-mismatch`・`seb-not-recorded`・`seb-opened-outside` も、不正の認定ではない (前の SEB を終えずに別の .seb を開いた、サーバに届かなかった、でも起きる)
 
+**入力条件の照合** (#1324、[ADR-1017](adr/1017-signed-exam-input-conditions.md) 決定 5): 問題パッケージの `input` (§4.12 の「editor の入力条件」) と、`typing-proof@2` の proof の記録を照合する。shared の純関数 `summarizeInputConditions` (`inputConditions.ts`) 1 か所で、verify-cli と verify (Web) が同じものを使う。材料は、整合性を通った proof のイベントと、束縛の検査をすべて通ったパッケージの値 (`detail.examBinding.input`) だけ。
+
+照合できないときは、理由の code だけを返す。上から順に見る。
+
+| code | 条件 |
+|---|---|
+| `input-unsupported-spec` | proof の仕様が、照合に要る記録を持たない (`typing-proof@2` でない) |
+| `input-package-not-provided` | 問題パッケージを渡されていない |
+| `input-binding-not-verified` | 渡されたパッケージへの束縛を確かめられていない |
+
+照合したら、貼り付けとドロップ・入力の補助のそれぞれに 1 つずつ code を返す。
+
+| 対象 | code | 条件 | 要件を立てたとき |
+|---|---|---|---|
+| 貼り付けとドロップ | `external-input-not-specified` | `externalText` が null (`input` が null のときも) | 受理 |
+| | `external-input-allowed` | `"allow"` | 受理 |
+| | `external-input-recorded` | `"deny"` で、外部入力の記録がある | 違反 |
+| | `external-input-none` | `"deny"` で、外部入力の記録が無い | 受理 |
+| 入力の補助 | `assist-not-specified` | `assist` が null (`input` が null のときも) | 受理 |
+| | `assist-allowed` | 3 項目とも `true` | 受理 |
+| | `assist-differs` | `false` の項目が、有効と読める宣言が 1 つでもある | 違反 |
+| | `assist-declaration-missing` | 上に当たらず、宣言が無いか、`false` の項目の値を読めない宣言がある | 違反 |
+| | `assist-as-specified` | `false` の項目が、すべての宣言で切れている | 受理 |
+
+- **外部入力に数えるもの**: `externalInput`、内部の貼り付けの記録と結び付かない `edit.kind` の `paste`・`drop`、`replacementSource` が `pasted`・`mixed` の置換。同じ操作が 2 件に残るときは 1 件に数える。`insertReplacementText` というだけの編集 (音声入力・単語予測) は数えない
+- **元のコピーを確かめられない内部の貼り付け**は外部入力に数えず、`unconfirmedInternalPastes` に別に載せる。別のタブからコピーすると、正直な記録でもこの形になる
+- **補助の宣言**は、すべての `environmentProbe` の `editorAssist` を見る (開始・再開・復帰)。editor の自己申告で、入力の速さや形からは推測しない
+- **整合性が通らなかった proof と、検査していない proof では照合しない** (結果そのものが無い)
+- **受理要件 `requireInputConditions`** (verify-cli の `--require-input-conditions`): 既定は off で、結論も終了コードも変わらない (照合の結果は参考として出す)。付けたら、表の「違反」と、照合できない 3 つの code がそのまま違反 code になる。`valid` だけを落とし、`integrityValid` は落とさない (ADR-0043)。SEB の要件と違い、「指定なし」は違反にしない (破る条件が無い)。パッケージを渡して束縛に落ちた proof の扱いは SEB の要件と同じ
+- **verify (Web)** は試験束縛のカードに結果を出すだけで、受理の判定は持たない。渡されたパッケージへの束縛を確かめられないときは「照合していない」と出し、ほかの照合できない理由では何も出さない
+- **違反は不正の認定ではない**。保存したパッケージを読めずに再開したときや、補助を切れなかったときは、正直な受験者の記録でも違反になる
+
 ### 6.5. 仕様別の検証と共通の結果 (#809, ADR-0053)
 
 shared の `verifyProofBySpec` (`packages/shared/src/specs/`) は、proof の版から検証器を 1 つだけ選び、結果を共通の形で返す入口 ([ADR-0053](adr/0053-versioned-verification-contracts.md))。**公式の verify-cli と verify (Web) は、legacy 1.2.0 も新仕様もすべてこの入口で検証する** (#933 / #934 / #995。§6.5.5。呼び出しは `@typedcode/verifier` を通る = #1123)。legacy 1.2.0 の判定と出力は、`verifyProofFile` を直接呼んでいたときと変わらない (`specLegacyProjection.test.ts` が 2 つの経路を突き合わせる)。結果の型名は内部用で、公開する名前は #811 で確定する。
@@ -1432,11 +1454,9 @@ shared の `verifyProofBySpec` (`packages/shared/src/specs/`) は、proof の版
 | 入力 | `support.status` (`code`) | 検証器 |
 |---|---|---|
 | object でない | `malformed` (`not-an-object`) | なし |
-| `kind: 'typing-proof'`・`specVersion: 1` で、typing-proof@1 の構造 (§5.3 の `isTypingProofV1Structure`) | `supported` (`spec: 'typing-proof@1'`) | `verifyTypingProofV1` (`specs/typingProofV1Verifier.ts`。#914) |
-| `kind: 'typing-proof'`・`specVersion: 1` だが構造が不正 (キー集合の過不足・`version` との同居・`mode` が値域外・`exam` と `sessionStartToken` の同居・`TYPING_PROOF_V1_EVENT_TYPES` 外のイベント型など) | `malformed` (`structure-invalid`) | なし (legacy の検証器に落とさない) |
 | `kind: 'typing-proof'`・`specVersion: 2` で、typing-proof@2 の構造 (§5.3 の `isTypingProofV2Structure`) | `supported` (`spec: 'typing-proof@2'`) | `verifyTypingProofV2` (`specs/typingProofV2Verifier.ts`。#1141) |
-| `kind: 'typing-proof'`・`specVersion: 2` だが構造が不正 (上の `@1` と同じ規則。イベント型の範囲だけが違う) | `malformed` (`structure-invalid`) | なし (`@1` の検証器に落とさない) |
-| それ以外の `kind` か `specVersion` のキーを持つ (新形式の識別子。`version` と同居していても legacy に落とさない) | 形が正しければ `unsupported` (`kind-not-registered`。`typing-proof` の `specVersion: 3` など)、不正 (片方が無い・`kind` が `^[a-z][a-z0-9-]{0,63}$` でない・`specVersion` が 1 以上の整数でない) なら `malformed` (`kind-malformed`) | なし |
+| `kind: 'typing-proof'`・`specVersion: 2` だが構造が不正 (キー集合の過不足・`version` との同居・`mode` が値域外・`exam` と `sessionStartToken` の同居・`TYPING_PROOF_V2_EVENT_TYPES` 外のイベント型など) | `malformed` (`structure-invalid`) | なし (legacy の検証器に落とさない) |
+| それ以外の `kind` か `specVersion` のキーを持つ (新形式の識別子。`version` と同居していても legacy に落とさない) | 形が正しければ `unsupported` (`kind-not-registered`。`typing-proof` の `specVersion: 3` や、読むのをやめた `specVersion: 1` (#1403) など)、不正 (片方が無い・`kind` が `^[a-z][a-z0-9-]{0,63}$` でない・`specVersion` が 1 以上の整数でない) なら `malformed` (`kind-malformed`) | なし |
 | `version` が無い / `MAJOR.MINOR.PATCH` でない (`parseVersionStrict`) | `malformed` (`version-missing` / `version-malformed`) | なし |
 | `version === '1.2.0'` で、legacy の検証器に渡せる構造 | `supported` (`spec: 'legacy-typing-proof@1.2.0'`) | `verifyProofFile` (+ exam なら `verifyExamBinding`) |
 | `version === '1.2.0'` だが構造が不正 (`typingProofHash`・`typingProofData` と `metadata`・`content`・`proof.events` (`verifyEventArrayStructure`) の欠落や型違い、`LEGACY_1_2_0_EVENT_TYPES` 外のイベント型 (`languageSet` を含む。#914)、`checkpoints`・署名 envelope・`sessionStartToken`・`exam`・`fingerprint` の型違い) | `malformed` (`structure-invalid`) | なし |
@@ -1455,24 +1475,22 @@ legacy 1.2.0 の中の方式は、版ではなくブロックの有無で分か�
 
 `exam` と `sessionStartToken` の両方を持つ proof は exam の式で検証し、token は使わない (`sessionAnchor` は `not-applicable`、token の鍵は `trust.keys` に載せない)。
 
-typing-proof@1 の検証器 (#914) は、構造を確かめた proof を root → chain (sequence・時刻・previousHash・`posw.iterations === 1000`・`computeEventHashV1`) → PoSW (full のみ。`verifyPoswV1`) → 最終 hash → metadata (`typingProofHash === computeFinalHashV1(typingProofData)`・`finalContentHash`・legacy と同じ再カウント・`proof.totalEvents`) → content (legacy と同じ再生) → 未署名 cp → 署名 cp → session token → 申告 (mode・言語) → 問題束縛 (§6.4) の順に見る。式は §4.11 の純関数を使い、検証器で再実装しない。legacy より甘くしない: legacy の `verifyProofFile` が見る検査はどれも fail-closed で見る。
+typing-proof@2 の検証器 (#914・#1141) は、構造を確かめた proof を root → chain (sequence・時刻・previousHash・`computeEventHashV2`・チェーンの中の記録と外の証拠の突き合わせ) → 最終 hash → metadata (`typingProofHash === computeFinalHashV2(typingProofData)`・`finalContentHash`・legacy と同じ再カウント・`proof.totalEvents`) → content (legacy と同じ再生) → 未署名 cp → 署名 cp → session token → 申告 (mode・言語) → 問題束縛 (§6.4) の順に見る。式は §4.11・§4.12 の純関数を使い、検証器で再実装しない。legacy より甘くしない: legacy の `verifyProofFile` が見る検査はどれも fail-closed で見る。
 
-- **root**: anchor は `exam` があれば exam、`sessionStartToken` があれば session、どちらも無ければ none。`computeRootV1` を再計算して `initialEventChainHash` と最初のイベントの `previousHash` (イベントが無ければ `proof.finalHash`) に照合する。その前に、root に入る `typingProofData.fingerprintHash` を `fingerprint.hash` と `computeFingerprintHashV1(fingerprint.components)` の両方に照合し、合わなければ `root: fingerprint-mismatch` (legacy の `verifyInitialHashRoot` と同じく、表示に使う components の差し替えを落とす)。`mode` が anchor と合わない (`mode === 'exam'` ⇔ exam) と root を計算できず、`root: root-mismatch` と `declarations: mode-mismatch`
-- **署名 cp** (signed-checkpoint@1): payload の検査 (legacy の `version: 1` の envelope はここで落ちる) → keyId を `trust.checkpointKeys` で引く → 署名 → 鍵の有効期間 (`serverTimestamp`) → 照合値 (sessionId・firstSeenAt は全 cp で同じ、`checkpointIndex` は 0 からの連番、`eventIndex` と `serverTimestamp` は狭義増加、`previousSignedCheckpointHash` は直前の cp の `computeCheckpointLinkHashV1` (最初は null)、`totalEventsSincePrevious` は直前の cp の eventIndex (最初は -1) からの差、`initialEventChainHash` は root、`chainHash` と `contentHash` は包む cp と指すイベント)
-- **session token** (session-token@1): keyId を引く (無ければ `token-unknown-key`) → 署名 (署名 cp の envelope や legacy の token は payload の検査で落ちて `token-invalid`) → 鍵の有効期間 (`issuedAt`。外れたら `token-invalid`) → `fingerprintHash` が proof と一致 (`token-fingerprint-mismatch`) → sessionId が最初の署名 cp と一致 (`token-session-mismatch`)。serverNonce は root の anchor そのもので、root の照合で束縛済み
+- **root**: anchor は `exam` があれば exam、`sessionStartToken` があれば session、どちらも無ければ none。`computeRootV2` を再計算して `initialEventChainHash` と最初のイベントの `previousHash` (イベントが無ければ `proof.finalHash`) に照合する。その前に、root に入る `typingProofData.fingerprintHash` を `fingerprint.hash` と `computeFingerprintHashV1(fingerprint.components)` の両方に照合し、合わなければ `root: fingerprint-mismatch` (legacy の `verifyInitialHashRoot` と同じく、表示に使う components の差し替えを落とす)。`mode` が anchor と合わない (`mode === 'exam'` ⇔ exam) と root を計算できず、`root: root-mismatch` と `declarations: mode-mismatch`
+- **署名 cp** (signed-checkpoint@2): payload の検査 (legacy の `version: 1` の envelope はここで落ちる) → keyId を `trust.checkpointKeys` で引く → 署名 → 鍵の有効期間 (`serverTimestamp`) → 照合値 (sessionId・firstSeenAt は全 cp で同じ、`checkpointIndex` は 0 からの連番、`eventIndex` と `serverTimestamp` は狭義増加、`previousSignedCheckpointHash` は直前の cp の `computeCheckpointLinkHashV2` (最初は null)、`totalEventsSincePrevious` は直前の cp の eventIndex (最初は -1) からの差、`initialEventChainHash` は root、`chainHash` と `contentHash` は包む cp と指すイベント)
+- **session token** (session-token@2): keyId を引く (無ければ `token-unknown-key`) → 署名 (署名 cp の envelope や legacy の token は payload の検査で落ちて `token-invalid`) → 鍵の有効期間 (`issuedAt`。外れたら `token-invalid`) → `fingerprintHash` が proof と一致 (`token-fingerprint-mismatch`) → sessionId が最初の署名 cp と一致 (`token-session-mismatch`)。serverNonce は root の anchor そのもので、root の照合で束縛済み
 - **申告**: `language` がチェーンから導いた言語の履歴の最後と一致 (`language-mismatch`)、履歴の規則違反 (`language-history-invalid`)、mode と anchor の食い違い (`mode-mismatch`)
 - 受理方針の材料: `rootAnchored` は `sessionAnchor` が `pass`、exam の免除は `problemBinding` が `pass`、署名 cp の被覆と密度は legacy と同じ計量 (`computeCoverage` / `computeDensity`)
 
-typing-proof@2 の検証器 (#1141) は、同じ検査を同じ順に行う。版によらない手順は `specs/typingProofChecks.ts` を `@1` と共有し、式と payload の検査だけを §4.12 のものに差し替える (検査を 2 つに書き分けない)。違うのは次の 4 つ:
-
-- **PoSW の検査が無い**: `posw` は `full` でも `fast` でも `not-applicable` で、限界 `posw-not-recomputed` は付けない。確かめていないのではなく、仕様に無い ([ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4)。したがって `fast` でも `integrity` は `proven` になりうる (`@1` と legacy の `fast` は `partial` のまま)
+- **PoSW の検査が無い**: `posw` は `full` でも `fast` でも `not-applicable` で、限界 `posw-not-recomputed` は付けない。確かめていないのではなく、仕様に無い ([ADR-0068](adr/0068-threat-model-and-drop-posw.md) 決定 4)。したがって `fast` でも `integrity` は `proven` になりうる (legacy の `fast` は `partial` のまま)
 - **チェーンの中の記録を外の証拠と突き合わせる** (§4.12)。食い違いは `chain` の失敗
 - **最初の署名より前の幅も見る** (§4.12、#1164)
-- 組める token・署名 cp・問題パッケージは `@2` のものだけ (§4.12 の組み合わせ)。`@1` や legacy の envelope は、正しく署名されていても payload の検査で落ちる
+- 組める token・署名 cp・問題パッケージは `@2` のものだけ (§4.12 の組み合わせ)。ほかの版の envelope は、正しく署名されていても payload の検査で落ちる
 
 #### 6.5.2. legacy 1.2.0 の制限
 
-- **版が証拠に束縛されていない**: `version` は `typingProofHash` の入力ではない。受理する版の間で名乗り替えても検出できない (§8.1)。legacy 1.2.0 の結果には常に limitation `legacy-spec-version-unbound` を付ける。新仕様の安全性 (版の束縛) を旧ファイルへ後付けしない。typing-proof@1 と typing-proof@2 の結果には付けない (識別子はタグで root と最終 hash に束縛される)
+- **版が証拠に束縛されていない**: `version` は `typingProofHash` の入力ではない。受理する版の間で名乗り替えても検出できない (§8.1)。legacy 1.2.0 の結果には常に limitation `legacy-spec-version-unbound` を付ける。新仕様の安全性 (版の束縛) を旧ファイルへ後付けしない。typing-proof@2 の結果には付けない (識別子はタグで root と最終 hash に束縛される)
 - `mode`・`language` の申告は証拠に束縛されていない (§8.1)。`declarations` は常に `not-applicable`
 - 出題者鍵の有効期間は、出題者の自己申告の `releaseTime` で判定する (§6.4 手順 1)。出題者鍵の判定に進んだら limitation `exam-key-anchor-self-declared` を付ける
 - 評価時刻 (`evaluationTime`) は判定に使わない。鍵の有効期間・失効は証拠側の時刻 (署名 cp の `serverTimestamp`・token の `issuedAt`・パッケージの `releaseTime`) で判定する (§8.4)。評価時刻は結果の `evaluation.time` に写して残すだけ
@@ -1483,27 +1501,27 @@ typing-proof@2 の検証器 (#1141) は、同じ検査を同じ順に行う。�
 |---|---|
 | `support` | 対応状況 (上の表)。`supported` のときだけ `spec` が付く |
 | `notEvaluated` | `supported` の proof の検証を始めなかったときだけ付く理由 (#1060。§6.5.6)。`code` は `max-events-exceeded` だけ |
-| `checks` | 項目別: `structure`・`metadata` (`typingProofHash` と再カウント)・`root`・`chain` (sequence・時刻・previousHash・反復数・hash)・`posw` (`intermediateHash` の再計算。PoSW を持たない typing-proof@2 では常に `not-applicable`)・`finalHash`・`content`・`checkpoints` (未署名 cp)・`signedCheckpoints`・`sessionAnchor`・`problemBinding`・`declarations` (申告の `mode`・`language` が証拠と合うか。typing-proof@1 と typing-proof@2 が持ち、legacy は常に `not-applicable`。#914)。それぞれ `pass` / `fail` (`code` つき) / `not-checked` / `not-applicable` |
+| `checks` | 項目別: `structure`・`metadata` (`typingProofHash` と再カウント)・`root`・`chain` (sequence・時刻・previousHash・反復数・hash)・`posw` (`intermediateHash` の再計算。PoSW を持たない typing-proof@2 では常に `not-applicable`)・`finalHash`・`content`・`checkpoints` (未署名 cp)・`signedCheckpoints`・`sessionAnchor`・`problemBinding`・`declarations` (申告の `mode`・`language` が証拠と合うか。typing-proof@2 が持ち、legacy は常に `not-applicable`。#914)。それぞれ `pass` / `fail` (`code` つき) / `not-checked` / `not-applicable` |
 | `integrity` と `limitations` | 保証範囲。`integrity` は語彙だけ ADR-0020 / ADR-0031 と同じ (`proven` / `partial` / `failed`) で、`checks` だけから導く (下の写像の規則)。`unsupported` / `malformed` と、`notEvaluated` が付いた結果では `not-evaluated`。`limitations` は省略・欠落した検査と legacy の制限の code |
 | `trust` | 鍵の信頼。`snapshot` は呼び出し側が渡した信頼の入力の識別 (`label` と、`{ checkpointKeys, checkpointKeyEnvironments, examAuthorityKeys }` を `deterministicStringify` した SHA-256 の `digest`)。`keys` は証拠に現れた鍵ごとの `role` (`checkpoint` / `session-token` / `exam-authority` / `seb-attestation`。最後は typing-proof@2 だけ)・`keyId`・`status`・`anchor` (ISO 8601 に正規化した証拠側の時刻)。鍵の環境が信頼の範囲の外なら `untrustedEnvironment` (その環境。エントリに環境が無ければ `unlabeled`) が付く (#987) |
 | `acceptance` | 受理ポリシー (§6.3.1) の評価結果。`applied` に受理する仕様 `acceptedSpecs` (省略なら登録済みのすべて) が加わり、含まれない仕様の proof には違反 `spec-not-accepted` を先頭に足す (整合性は変えない。#914 / ADR-0053 §3) |
 | `evaluation` | 評価時刻とモード (入力の写し) |
-| `detail` | 仕様ごとの内訳。legacy は元の結果 (`FullVerificationResult` と `ExamBindingVerificationResult`)、typing-proof@1 は言語の履歴・署名 cp の被覆と密度・問題束縛の内訳 (`verifiedIds`・`starter`・`timeBox`)、typing-proof@2 はそれに `replacements`・`checkpointReceipts`・`sebAttestations` と、問題束縛の内訳の `seb` (下の「typing-proof@2 の `detail`」) を足したもの。どの形かは `support.spec` で決まる。**共通契約ではない** |
+| `detail` | 仕様ごとの内訳。legacy は元の結果 (`FullVerificationResult` と `ExamBindingVerificationResult`)、typing-proof@2 は言語の履歴・署名 cp の被覆と密度・問題束縛の内訳 (`verifiedIds`・`starter`・`timeBox`・`seb`) と、`replacements`・`checkpointReceipts`・`sebAttestations` (下の「typing-proof@2 の `detail`」)。どの形かは `support.spec` で決まる。**共通契約ではない** |
 
 写像の規則:
 
 - **走っていない検査は `pass` にも `fail` にもしない**。前段で止まった検査は `not-checked`: `verifyChain` が PoSW の不一致で止まれば `chain` は `not-checked`、連結の検査で止まれば `posw` は `not-checked`、どちらかで止まれば `finalHash` は `not-checked`、root が合わなければ `sessionAnchor` は `not-checked`。どこで止まったかは `FullVerificationResult.chainFailure` (`verifyChain` の `failure`) から取り、`errorMessage` の文字列は読まない
-- PoSW を持つ仕様 (legacy 1.2.0・typing-proof@1) の fast は `posw: not-checked` と limitation `posw-not-recomputed` (`integrity: partial`)。typing-proof@2 はモードによらず `posw: not-applicable` で、この limitation も付かない (走らせなかった検査ではなく、仕様に無い検査)
+- PoSW を持つ仕様 (legacy 1.2.0) の fast は `posw: not-checked` と limitation `posw-not-recomputed` (`integrity: partial`)。typing-proof@2 はモードによらず `posw: not-applicable` で、この limitation も付かない (走らせなかった検査ではなく、仕様に無い検査)
 - `checkpoints` は cp が無ければ `not-applicable`。`signedCheckpoints` は署名 cp が無ければ `not-applicable`。`sessionAnchor` は token が無ければ `not-applicable`、token の検証失敗は `rootAnchorFailure.code`、token と署名 cp の sessionId の不一致は `token-session-mismatch` で `fail`。exam の proof に token が同梱されていても root には使われないので `not-applicable` だが、`verifyProofFile` が sessionId を突き合わせて食い違えば `token-session-mismatch` で `fail`
 - `problemBinding` は `exam` が無ければ `not-applicable`。exam なのに `examPackage` が渡されなければ `not-checked` と limitation `problem-package-not-provided`。渡されたら**入口が自分で** `parseExamPackageManifest` と `verifyExamBinding` を呼び、その合否を `verifyProofFile` の `examBindingVerified` に渡す (呼び出し側が「検証済み」と申告する口は無い)
-- **信頼しない環境の鍵 (#987)**: `signedCheckpoints` と `sessionAnchor` は、検査をすべて通った後で鍵の環境を見る (§6.2 Layer 1 / Layer 6 と同じ順序)。`trust.checkpointKeyEnvironments` の外の環境の鍵なら、証拠が無いのと同じ `not-applicable` にする (署名 cp は 1 つでも範囲の外なら全部を数えない)。被覆・密度・post-hoc の照合・受理ポリシーも証拠が無いものとして評価する。legacy 1.2.0・typing-proof@1・typing-proof@2 で同じ。未登録の鍵・壊れた署名・連鎖の切れ・期限切れは、環境に依らず `fail`
+- **信頼しない環境の鍵 (#987)**: `signedCheckpoints` と `sessionAnchor` は、検査をすべて通った後で鍵の環境を見る (§6.2 Layer 1 / Layer 6 と同じ順序)。`trust.checkpointKeyEnvironments` の外の環境の鍵なら、証拠が無いのと同じ `not-applicable` にする (署名 cp は 1 つでも範囲の外なら全部を数えない)。被覆・密度・post-hoc の照合・受理ポリシーも証拠が無いものとして評価する。legacy 1.2.0・typing-proof@2 で同じ。未登録の鍵・壊れた署名・連鎖の切れ・期限切れは、環境に依らず `fail`
 - `integrity` は `checks` **だけから**導く: どれかが `fail` なら `failed`、`fail` が無くどれかが `not-checked` なら `partial` (fast の PoSW、問題パッケージの無い exam の問題束縛など)、すべて `pass` か `not-applicable` なら `proven`。鍵を信頼できない失敗 (署名 cp・token・出題者鍵)、token の検証失敗、token と署名 cp の sessionId の不一致もすべて `failed` で、原因は各検査の `code` (`signed-checkpoint-key-untrusted`・`token-unknown-key`・`token-invalid`・`exam-authority-key-untrusted` など) と `trust.keys[].status` で分かる。`verifyProofFile` が `integrityValid: false` にする proof は必ずどれかの検査が `fail` になるので、この入口は legacy より甘くならない (`integrity !== 'failed'` ⇔ legacy の `integrityValid` が true かつ問題束縛が `fail` でない。`specIntegrity.test.ts` が固定する)
 - 似た名前の別の値: ADR-0020 の `assurance.integrity` (`deriveAssurance`) は、署名 cp・token の失敗と sessionId の不一致を時刻アンカー層に数えて integrity に流さず、スクリーンショットの改ざんを含む。`FullVerificationResult.integrityValid` (§6.3.1) は問題束縛を含まない。`verifyProofBySpec` の `integrity` はどちらとも別の値で、互いに置き換えない
 - 鍵の `status` は `trusted` / `trusted-revoked-after-anchor` / `unknown` / `revoked` / `expired` / `not-yet-valid` / `malformed-entry`。`checkRegistryKeyValidityAt` の verdict を `registryKeyTrustStatus` で写したもの (未登録は `unknown`) で、署名 cp・token・出題者鍵の検証結果に `keyStatus` として載る (自由文の `reason` は読まない)。署名が合わなかった署名 cp の鍵は判定に進んでいないので載せない。未登録の鍵の `keyId` は `^[A-Za-z0-9._-]{1,128}$` に合うときだけ載せる
-- `acceptance` は `integrity` が `failed` か `not-evaluated` なら `evaluated: false` (`spec-not-accepted` も足さない)。それ以外は、legacy は `verifyProofFile` の `policy` をそのまま使い (こちらは token・署名 cp の失敗でも評価しない)、typing-proof@1 と typing-proof@2 は上の材料で `evaluateAcceptancePolicy` を評価する。`policy.acceptedSpecs` は登録済みの仕様の id だけを受ける (それ以外は呼び出し側の誤りとして throw)
+- `acceptance` は `integrity` が `failed` か `not-evaluated` なら `evaluated: false` (`spec-not-accepted` も足さない)。それ以外は、legacy は `verifyProofFile` の `policy` をそのまま使い (こちらは token・署名 cp の失敗でも評価しない)、typing-proof@2 は上の材料で `evaluateAcceptancePolicy` を評価する。`policy.acceptedSpecs` は登録済みの仕様の id だけを受ける (それ以外は呼び出し側の誤りとして throw)
 - 結果の形の版 `SPEC_RESULT_SCHEMA` は 5 (2 は #914 で `declarations`・`acceptedSpecs`・`spec-not-accepted`・`detail` の union を足した。3 は #987 で `trust.keys` に `untrustedEnvironment` を足し、`trust.snapshot.digest` の入力に信頼する環境の範囲を含めた。4 は #1060 で `notEvaluated` を足し、`supported` でも `not-evaluated` になりうるようにした。5 は #1141 で `detail` の union に typing-proof@2 を、鍵の役割に `seb-attestation` を足した)
-- typing-proof@1 の check code: `fingerprint-mismatch` (`root` 軸)・`mode-mismatch`・`language-mismatch`・`language-history-invalid`・`exam-language-not-allowed` を足し、ほかは legacy と同じ語彙 (`root-mismatch`・`ChainFailureCode`・`final-hash-mismatch`・`typing-proof-hash-mismatch`・`event-metadata-mismatch`・`content-mismatch`・`checkpoint-mismatch`・`signed-checkpoint-invalid` / `-key-untrusted`・`token-*`・`exam-package-malformed`・`exam-authority-key-untrusted`・`exam-binding-invalid`) を使う
-- typing-proof@2 の check code: 上の語彙に、`chain` 軸の `checkpoint-receipt-order`・`checkpoint-receipt-mismatch`・`seb-attestation-key-untrusted`・`seb-attestation-invalid`・`seb-attestation-environment-mismatch`・`seb-attestation-chain-mismatch` (意味は §4.12) を足す。検査の軸 (`checks` のキー) は増やさない。食い違っているのはチェーンに入った記録の中身で、軸を増やすと `@1` と legacy の結果の形まで変わるため
+- typing-proof@2 の check code: `fingerprint-mismatch` (`root` 軸)・`mode-mismatch`・`language-mismatch`・`language-history-invalid`・`exam-language-not-allowed` を足し、ほかは legacy と同じ語彙 (`root-mismatch`・`ChainFailureCode`・`final-hash-mismatch`・`typing-proof-hash-mismatch`・`event-metadata-mismatch`・`content-mismatch`・`checkpoint-mismatch`・`signed-checkpoint-invalid` / `-key-untrusted`・`token-*`・`exam-package-malformed`・`exam-authority-key-untrusted`・`exam-binding-invalid`) を使う
+- typing-proof@2 が外の証拠と突き合わせる check code: 上の語彙に、`chain` 軸の `checkpoint-receipt-order`・`checkpoint-receipt-mismatch`・`seb-attestation-key-untrusted`・`seb-attestation-invalid`・`seb-attestation-environment-mismatch`・`seb-attestation-chain-mismatch` (意味は §4.12) を足す。検査の軸 (`checks` のキー) は増やさない。食い違っているのはチェーンに入った記録の中身で、軸を増やすと legacy の結果の形まで変わるため
 - **typing-proof@2 の `detail`** (`TypingProofV2Detail`)。記録の件数と、証拠の足りないイベントの番号で、判定には使わない。チェーンの連結が落ちた結果では 3 つとも null
 
 | 項目 | 中身 |
@@ -1512,6 +1530,7 @@ typing-proof@2 の検証器 (#1141) は、同じ検査を同じ順に行う。�
 | `checkpointReceipts` | `count` (受領の記録の数)・`lowerBounds` (数えた受領。`{eventIndex, checkpointIndex, serverTimestamp}`)・`missingCheckpointEventIndexes` (指す署名 cp が無いもの)・`untrustedEnvironmentEventIndexes`。食い違いが見つかったときと、署名 cp の検査が落ちたときは null |
 | `sebAttestations` | `count`・`verifiedEventIndexes` (検証を通って数えたもの)・`untrustedEnvironmentEventIndexes`。検証に落ちたものがあれば null |
 | `examBinding.seb` | 束縛した問題パッケージの SEB の指定 (`null` か `{configKeys}`。#1053)。**束縛の検査をすべて通ったときだけ付く** (落ちたパッケージの値を使わせないため)。照合は §6.4 |
+| `examBinding.input` | 束縛した問題パッケージの入力条件 (`null` か `{externalText, assist}`。#1324)。付く条件は `examBinding.seb` と同じ。照合は §6.4 |
 
 隠れた入力を持たない: 入口は時計 (`Date.now()`・`performance.now()`) もネットワーク (`fetch`) も使わず、`trust` (鍵の一覧と、信頼する環境の範囲 `checkpointKeyEnvironments`) と `evaluationTime` は必須 (欠ければ既定の registry や既定の範囲に落とさず throw)。同じ入力・信頼・方針・評価時刻なら同じ結果を返す。
 
@@ -1525,15 +1544,16 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 
 - **信頼**: 鍵は registry (`CHECKPOINT_PUBLIC_KEYS`) を絞らずに渡し、時刻証拠に数える環境の範囲を `trustedCheckpointKeyEnvironments` で渡す (staging は `--allow-staging-keys`、beta は `--allow-beta-keys` のときだけ入る。範囲の外の鍵の証拠は legacy と同じく「無い」扱いで、合否を落とさない。#987)。出題者鍵は `EXAM_AUTHORITY_KEYS`。評価時刻は実行時の時刻 (結果に写すだけ)。任意の鍵を信頼させるフラグ・環境変数は無い
 - **結果の写し方**: legacy 1.2.0 の結果は `detail.legacyProof` (`verifyProofFile` の結果そのもの) を使う。新仕様は共通の結果を、既存の出力 (三層保証・`--result-json`・exit code) が読む `FullVerificationResult` と同じ形に写して、後半は legacy と同じコードを通す。**legacy より甘くしない**: 自由文を読まず `checks` の `status` / `code` だけから写し、問題束縛を除く `fail` が 1 つでもあれば整合性は落ち (`申告の language` の書き換えは `metadata`、`posw.iterations` の書き換えは `chain` に出る)、`valid` は整合性・問題束縛・受理ポリシーのすべてが通ったときだけ true。共通の結果に無い値 (`errorAt`・署名 cp の個別の結果) は作らない。post-hoc の照合 (`detail.signedCheckpoints.temporal`、§4.11) はそのまま写し、三層保証の Timeline は legacy と同じく `postHocSuspected` で決まる (#939)。署名 cp が検査を通ったのに `temporal` が無い結果だけは、照合していないものを「事後の一括署名ではない」と読ませないよう `anchored` に上げず `partial` で止める (安全網。試験の `exam-t0` は束縛の検証済みが条件なので影響しない)。verify (Web) も同じ規則で写す (#934)
-- **問題パッケージ**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様のパッケージで、`specVersion: 2` なら `exam-package@2`、それ以外は `exam-package@1` として読む。無ければ legacy の `.tcexam`。読めなくても別の版で読み直さない)。新仕様の proof の束縛は `problemBinding` の 1 つの検査で、段ごとの合否は出さない。パッケージを渡したのに束縛しない組み合わせ (exam ブロックの無い proof・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ) は失敗にする
+- **問題パッケージ**: `--exam-package` は中身で形式を分ける (`kind` / `specVersion` を持てば新仕様のパッケージで、`exam-package@2` として読む。無ければ legacy の `.tcexam`。読めなくても別の版で読み直さない)。`exam-package@1` は「対応していない版」と断る (#1403)。新仕様の proof の束縛は `problemBinding` の 1 つの検査で、段ごとの合否は出さない。パッケージを渡したのに束縛しない組み合わせ (exam ブロックの無い proof・legacy の proof に新仕様のパッケージ・新仕様の proof に `.tcexam` か別の版のパッケージ) は失敗にする
 - **出力**: `--- Details ---` に仕様と言語の切り替えの履歴 (チェーンの `languageSet` から導いた `[{sequence, language}]`)。`--result-json` の各要素に `spec` と `languageHistory` を足す (既存の項目は変えない。legacy の履歴は null)
-- **typing-proof@2 (#1141)**: 仕様の識別子・言語の履歴・三層保証・exit code は `@1` と同じ経路で出る。PoSW の検査が `not-applicable` なので、`fast` でも「PoSW を再計算していない」とは出さない。`detail` に足した 3 項目のうち、表示するのは `replacements.unrecorded` と `checkpointReceipts` (次の 2 項目)
-- **操作の記録 (#1145)**: `typing-proof@2` で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認) を、shared の純関数 `summarizeRecordedOperations` が要約し、Web はカード、CLI は `--- Recorded operations ---` と `--result-json` の `recordedOperations` に同じ値を出す。数えるのはこの関数だけで、判定には効かない。編集の件数と挿入した文字数は、原因ごとの値の合計がプロセス要約の値と一致する (内部コピーの監査イベントを数えない)。記録の有無は 4 つに分ける (ADR-0068 の決定 3)
-  - この版では記録しない (`not-recorded-by-spec`): legacy 1.2.0 と `typing-proof@1`。0 件と出さない
+- **typing-proof@2 (#1141)**: 仕様の識別子・言語の履歴・三層保証・exit code は legacy と同じ経路で出る。PoSW の検査が `not-applicable` なので、`fast` でも「PoSW を再計算していない」とは出さない。`detail` に足した 3 項目のうち、表示するのは `replacements.unrecorded` と `checkpointReceipts` (次の 2 項目)
+- **操作の記録 (#1145)**: `typing-proof@2` で増えた記録 (編集の原因・検索と置換・撮影の失敗・実行環境の確認・入力の補助の状態) を、shared の純関数 `summarizeRecordedOperations` が要約し、Web はカード、CLI は `--- Recorded operations ---` と `--result-json` の `recordedOperations` に同じ値を出す。数えるのはこの関数だけで、判定には効かない。編集の件数と挿入した文字数は、原因ごとの値の合計がプロセス要約の値と一致する (内部コピーの監査イベントを数えない)。記録の有無は 4 つに分ける (ADR-0068 の決定 3)
+  - この版では記録しない (`not-recorded-by-spec`): legacy 1.2.0。0 件と出さない
   - 検査を通らなかった (`chain-check-failed`): ハッシュチェーンの結果 (`chainValid`) が不合格。記録の中身を信用できないので、通らなかったことだけを出す
   - 記録が無い: 空の一覧・null。何を何に置き換えたかの記録が無い置換 (`detail.replacements.unrecorded`) は、記録の欠けとして編集の位置と一緒に出す (不正の証拠として扱わない。ADR-0069 の決定 3)
   - 不明: 記録した値が `unknown` (一致の数は null)
   - 検査を実施していない proof (対応していない版・構造の不正・上限で始めなかった検証) には要約を付けない
+  - 入力の補助 (#1315): 記録中のすべての宣言をまとめて、補完・括弧の自動閉じ・自動インデントごとに `on` / `off` / `mixed` (途中で変わった) / `unknown` (値を読めない宣言がある) のどれかにする (`summarizeTypingAssist`)。宣言が無ければ null
 - **答案の文字の由来 (#1146、ADR-0069 の決定 4)**: 操作の記録の要約の 1 項目 (`characterOrigins`) として、答案に入れた文字の**累計**と、最後に**残った**文字を、由来ごとに数える (shared の `countCharacterOrigins`)。`edit` と内容の再生だけで決め、文字列の形からは推定しない。文字数は UTF-16 のコード単位で、累計には IME の変換の途中で入れ替わった文字も入る
 
   | 区分 | 入れる編集 |
@@ -1559,7 +1579,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   - 書くのは「A の発行より後、B の発行より前」だけ。その間に何をしていたか・なぜ空いたかは書かない (記録からは分からない)
   - 画面とテキスト出力に並べるのは、2 つの発行の間が長い 5 件まで (`displayedIssueIntervals`)。絞ったときは全件数を添える。`--result-json` には全件を入れる
   - 下界に数えない受領は、件数と理由を出す: 対応する署名 cp が proof に無い (`missingCheckpointEventIndexes`)・署名 cp の鍵の環境を信頼しない (`untrustedEnvironmentEventIndexes`)。どちらも不正の証拠として扱わない
-  - 記録の有無を分ける: この版では記録しない (`not-recorded-by-spec`。legacy 1.2.0 と `typing-proof@1`。0 件と出さない)・記録が無い (`no-record`)・検査を通らなかった (`check-failed`。ハッシュチェーンか署名 cp の検査が不合格で、中身を出さない)。検査を実施していない proof には要約を付けない
+  - 記録の有無を分ける: この版では記録しない (`not-recorded-by-spec`。legacy 1.2.0。0 件と出さない)・記録が無い (`no-record`)・検査を通らなかった (`check-failed`。ハッシュチェーンか署名 cp の検査が不合格で、中身を出さない)。検査を実施していない proof には要約を付けない
 
 #### 6.5.6. 中断とイベント数の上限 (#1060)
 
@@ -1598,7 +1618,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 | 最終 content だけを書き換え | Layer 4 (replay 結果と一致しない) |
 | metadata の pasteEvents を 0 に偽装 | Layer 1 (再カウントで矛盾) |
 | 偽の posw.intermediateHash を入れる | Layer 2 full mode (PoSW 再計算で不一致) |
-| 偽の posw.iterations 数を申告 | Layer 2 fast/full 共通 (仕様の値が必須: legacy 1.2.0 は 10000、typing-proof@1 は 1000。食い違いは拒否) |
+| 偽の posw.iterations 数を申告 | Layer 2 fast/full 共通 (legacy 1.2.0 は 10000 が必須で、食い違いは拒否。typing-proof@2 は PoSW を持たず、`posw` の欄があるイベントを拒否する) |
 | signature を別 proof から流用 | Layer 6 (initialEventChainHash 不一致, chainHash 不一致) |
 | envelope を並び替え/削除 | Layer 6 (`previousSignedCheckpointHash` 連鎖違反) |
 | **sessionId 流用** で別人の checkpoint chain 末尾に自分の envelope を append | Layer 6 (`firstSeenAt` 不一致 → KV 由来の (sessionId, tabId) 単位の不変値で防御) |
@@ -1607,7 +1627,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 | **(試験)** T0 前に問題を読んで事前 solve | 封印 (Argon2id + 監督コード)。T0 まで復号不可 (消費期限つき; 配布窓は数分) |
 | **(試験)** 配布と異なる別問題の解答にすり替え | §6.4 (packageHash 不一致 / 復号後 problemContentHash 不一致) |
 | **(試験)** 改造クライアントで封印 starter と別の完成コードを `templateInjection` に入れる | §6.4 手順 5b (注入内容 ≠ 封印 starter → `starter.status='mismatch'`。#718) |
-| **(試験)** 許可されない言語 (例: Python) に切り替えて解答・提出する | editor は言語の選択・変更・復元後の実行開始で止める。提出物は §6.4 手順 5c (`proof.language` ∉ 許可集合 → `language.status='not-allowed'`。#727)。`proof.language` は提出時の申告なので、途中で別言語を実行した履歴までは言えない。legacy 1.2.0 では `language` はハッシュにも署名にも入らないので、export 後に許可された値へ書き換えた proof もこの照合は通す。**typing-proof@1** (試験のタブの既定) と **typing-proof@2** では言語の決定と変更が `languageSet` でチェーンに入り、言語の履歴の全体を許可集合と照合する。申告の `language` の書き換えは `language-mismatch` で、途中で許可外の言語に切り替えて戻した履歴は `exam-language-not-allowed` で落ちる (#731) |
+| **(試験)** 許可されない言語 (例: Python) に切り替えて解答・提出する | editor は言語の選択・変更・復元後の実行開始で止める。提出物は §6.4 手順 5c (`proof.language` ∉ 許可集合 → `language.status='not-allowed'`。#727)。`proof.language` は提出時の申告なので、途中で別言語を実行した履歴までは言えない。legacy 1.2.0 では `language` はハッシュにも署名にも入らないので、export 後に許可された値へ書き換えた proof もこの照合は通す。**typing-proof@2** では言語の決定と変更が `languageSet` でチェーンに入り、言語の履歴の全体を許可集合と照合する。申告の `language` の書き換えは `language-mismatch` で、途中で許可外の言語に切り替えて戻した履歴は `exam-language-not-allowed` で落ちる (#731) |
 | **(試験)** T0 より前に開始したのに後に見せかける | §6.4 (root に `startToken` が焼かれる。T0 前は監督コードを知り得ないため root を作れない) |
 | **(試験)** 過去回 / 他人の試験 proof を流用 | Layer 1 (fingerprint/nonce 不一致) + §6.4 (packageHash 不一致) |
 | **(試験)** 出題者を詐称した偽問題パッケージ | §6.4 (`examAuthorityKeys` での署名検証に失敗) |
@@ -1642,7 +1662,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
   - root 式の入力 (fingerprint の `hash` と `components`、`initialHashNonce`、`exam` ブロックの root の入力、`sessionStartToken` の `serverNonce`。Layer 1)。token のそれ以外 (署名された `payload`・`signature`・`keyId`・`algorithm`) を書き換えると token を検証できず `valid` が落ちる (改ざんではなく時刻アンカーの失敗として `rootAnchorFailure` で返す。#329)
   - 未署名 cp の照合値 (Layer 5) と、署名 cp の `payload` (ECDSA。Layer 6)
 
-  legacy の検証器 `verifyProofFile` は `proof.version` を見ない (版の識別は入口の registry が行い、1.2.0 と識別した proof だけが来る。#1034)。仕様別の入口 `verifyProofBySpec` (§6.5。公式 Web / CLI はこちらを使う) は版の完全一致で検証器を選び、legacy は `1.2.0` だけを legacy の検証器 (= `verifyProofFile`) で読み、新仕様は `typing-proof@1` と `typing-proof@2` を、それぞれの検証器で読む。どちらの入口でも、1.2.0 の中の root の方式は版ではなくブロックの有無で分かれる: 1.1.0 で加わった `exam` と 1.2.0 で加わった `sessionStartToken` は、proof にあれば root の入力に加わる (`verifyInitialHashRoot`)。**上のどれにも入らないフィールドは、書き換えても `valid` が変わらない**: イベントの派生フィールド (`description` / `insertLength` / `selectedText` など。#328)、`version` (§6.5.1 の識別に使うだけ。対応していない版・不正形式にすれば拒否されるが、署名や hash には入らないので、名乗り替えを改ざんとしては検出しない)、`proof` ブロックの `totalEvents` / `startTime` / `endTime` / `signature`、トップレベルの `metadata` (`typingProofData.metadata` はハッシュ対象)、§5.3 で自己申告とした `rootAnchored` / `mode` / `filename` / `language`。このうち `language` は試験の許可言語の照合 (§6.4 手順 5c) が読むので、許可されない値にすれば束縛は落ちるが、許可された値への書き換えはこの照合では検出できない (照合は申告値を見るだけで、`language` はハッシュにも署名にも入らない。#731)。**typing-proof@1 の proof** (#914。仕様別の入口だけが読む) では、言語の決定・変更が `languageSet` としてチェーンに入り、検証器が申告の `language` を履歴の最後と照合する (書き換えると `declarations: language-mismatch` で落ちる)。`mode` は root の入力で、識別子 (`kind`・`specVersion`) はタグで root と最終 hash に束縛されるので、どれも書き換えれば落ちる。`fingerprint.components` は正準化 C の hash が root に入る `fingerprintHash` と照合されるので、1 項目の書き換えでも落ちる (`fingerprint-mismatch`。§4.11 / §6.5)。表示や判断にこれらを使うときは、検証済みの値から導き直す (分析器は `pickHashedEventFields` へ射影する。shared/AGENTS.md 不変条件 12)
+  legacy の検証器 `verifyProofFile` は `proof.version` を見ない (版の識別は入口の registry が行い、1.2.0 と識別した proof だけが来る。#1034)。仕様別の入口 `verifyProofBySpec` (§6.5。公式 Web / CLI はこちらを使う) は版の完全一致で検証器を選び、legacy は `1.2.0` だけを legacy の検証器 (= `verifyProofFile`) で読み、新仕様は `typing-proof@2` をその検証器で読む。どちらの入口でも、1.2.0 の中の root の方式は版ではなくブロックの有無で分かれる: 1.1.0 で加わった `exam` と 1.2.0 で加わった `sessionStartToken` は、proof にあれば root の入力に加わる (`verifyInitialHashRoot`)。**上のどれにも入らないフィールドは、書き換えても `valid` が変わらない**: イベントの派生フィールド (`description` / `insertLength` / `selectedText` など。#328)、`version` (§6.5.1 の識別に使うだけ。対応していない版・不正形式にすれば拒否されるが、署名や hash には入らないので、名乗り替えを改ざんとしては検出しない)、`proof` ブロックの `totalEvents` / `startTime` / `endTime` / `signature`、トップレベルの `metadata` (`typingProofData.metadata` はハッシュ対象)、§5.3 で自己申告とした `rootAnchored` / `mode` / `filename` / `language`。このうち `language` は試験の許可言語の照合 (§6.4 手順 5c) が読むので、許可されない値にすれば束縛は落ちるが、許可された値への書き換えはこの照合では検出できない (照合は申告値を見るだけで、`language` はハッシュにも署名にも入らない。#731)。**typing-proof@2 の proof** (#914。仕様別の入口だけが読む) では、言語の決定・変更が `languageSet` としてチェーンに入り、検証器が申告の `language` を履歴の最後と照合する (書き換えると `declarations: language-mismatch` で落ちる)。`mode` は root の入力で、識別子 (`kind`・`specVersion`) はタグで root と最終 hash に束縛されるので、どれも書き換えれば落ちる。`fingerprint.components` は正準化 C の hash が root に入る `fingerprintHash` と照合されるので、1 項目の書き換えでも落ちる (`fingerprint-mismatch`。§4.11 / §6.5)。表示や判断にこれらを使うときは、検証済みの値から導き直す (分析器は `pickHashedEventFields` へ射影する。shared/AGENTS.md 不変条件 12)
   - テスト: fast で「どのイベントのどのハッシュ対象フィールドを 1 つ変えても拒否する」ことは `verification.property.test.ts` の `rejects a proof in which any one hashed field of any one event was changed` が生成した proof で固定する。正規の proof が full で通る正の対照は `frozenProofs.test.ts` (凍結 fixture)
 - **流用検出**: 別の fingerprint / sessionId / initialEventChainHash 由来のデータ流用は決定的に検出される
 - **時刻アンカリング (signed checkpoints 利用時)**: 各 envelope の `serverTimestamp` は「サーバが署名要求を受け取った時刻」を証明する → proof は最古の `serverTimestamp` 以降に存在していたことが証明される
@@ -1651,7 +1671,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 
 ### 8.2. 弱い保証 (Probabilistic / Heuristic)
 
-- **`fast` モード** (この項は、イベントに PoSW を持つ仕様 = legacy 1.2.0 と typing-proof@1 に限る。PoSW を持たない仕様には省くものが無く、`fast` と `full` は同じ検査になる。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) の決定 4): PoSW の正しさは検証されない。fast が省くのは各イベントの `posw.intermediateHash` の再計算 (`verifyPoSW`) だけで、`posw.iterations` と仕様の反復数 (legacy は `POSW_ITERATIONS` = 10000、typing-proof@1 は `POSW_ITERATIONS_V1` = 1000) の照合とチェーン・最終ハッシュ・`typingProofHash`・内容再生・メタデータ・cp・署名 cp の検査は full と同じく行う (§6.1)。サンプリングや一部の区間だけを再計算する仕組みは無い (`audit` は未実装で full と同じ)。次の 2 つを区別する:
+- **`fast` モード** (この項は、イベントに PoSW を持つ仕様 = legacy 1.2.0 に限る。PoSW を持たない仕様には省くものが無く、`fast` と `full` は同じ検査になる。[ADR-0068](adr/0068-threat-model-and-drop-posw.md) の決定 4): PoSW の正しさは検証されない。fast が省くのは各イベントの `posw.intermediateHash` の再計算 (`verifyPoSW`) だけで、`posw.iterations` と仕様の反復数 (`POSW_ITERATIONS` = 10000) の照合とチェーン・最終ハッシュ・`typingProofHash`・内容再生・メタデータ・cp・署名 cp の検査は full と同じく行う (§6.1)。サンプリングや一部の区間だけを再計算する仕組みは無い (`audit` は未実装で full と同じ)。次の 2 つを区別する:
   - **既存の proof の PoSW の値だけを書き換える** (偽の `intermediateHash` に差し替える等): `posw` はイベントのハッシュ入力に入る (§4.3) ので、そのイベントの `event.hash` が合わなくなり、fast でも full でも拒否される (fast は `Hash mismatch`、full は先に PoSW の不一致で落ちる)。これは §8.1 の改ざん検出の一部
   - **PoSW を計算せずに、偽の値を含めて `event.hash` 以降・最終ハッシュ・`typingProofHash` を一貫させて作り直す**: fast は通す。fast が保証するのは「申告された PoSW の値が proof 全体と一貫している」ことまでで、**反復を実際に計算したかは確かめない**。full は PoSW を再計算するのでこの proof を拒否する (負の対照: `verificationRootAnchorAndPosw.test.ts` の `makes verifyProofFile fail in full mode on the same tampered chain, reporting the PoSW error and the event index`。同じ proof を fast が通すことも同じテストが確かめる)
   - この差は**表示にも現れなければならない** (#214)。fast で検証したとき、三層保証の整合性は `proven` ではなく `partial` (一部未検証) になり、verify は信頼バッジに warning issue (`posw`) を積んでタブも警告扱い、verify-cli は合否ヘッダ直下と `--- Assurance ---` に「PoSW を再計算していない」と明記する。**判定 (`verifyProofFile` の valid / exit code) は fast でも変えない** — fast は「速い改ざん検出」という正当な用途を持つ
@@ -1735,11 +1755,11 @@ typedcode-verify my-code.zip                 # full モード (デフォルト)
 typedcode-verify my-code.zip --mode fast     # PoSW 省略、高速
 typedcode-verify my-code.zip --mode audit    # 将来用 (現状 full と同等)
 typedcode-verify exam.zip --exam-package p1.tcexam   # 試験の束縛 (legacy の .tcexam)
-typedcode-verify exam.zip --exam-package p1.exam.json # 試験の束縛 (新仕様 exam-package@1。新仕様の proof に渡す)
+typedcode-verify exam.zip --exam-package p1.exam.json # 試験の束縛 (新仕様 exam-package@2。新仕様の proof に渡す)
 typedcode-verify my-code.zip --result-json out.json  # 仕様 (`spec`)・言語の切り替えの履歴 (`languageHistory`) を含む結論
 ```
 
-proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様 `typing-proof@1` の proof (§4.11。`kind` と `specVersion` を持つ) を同じ実行で検証できる。新仕様の proof は §6.5.5 のとおり `verifyProofBySpec` で検証し、結果に仕様と言語の切り替えの履歴を出す。
+proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様 `typing-proof@2` の proof (§4.12。`kind` と `specVersion` を持つ) を同じ実行で検証できる。新仕様の proof は §6.5.5 のとおり `verifyProofBySpec` で検証し、結果に仕様と言語の切り替えの履歴を出す。
 
 オフライン環境では verify-cli を historical commit でチェックアウトすれば、その時点の公開鍵 registry がバンドルされた状態で過去 proof を検証可能。
 
@@ -1772,11 +1792,12 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **proof** | ExportedProof。エクスポートされた検証可能な記録 (複数タブは `<name>_proof.json` を N 個 ZIP に同梱する。§5.2) |
 | **event** | エディタ操作 1 つを表す最小単位。30 種類 (legacy 1.2.0 の proof に現れるのは `languageSet` を除く 29 種類。§4.1) |
 | **chain hash** | event.hash。previousHash + eventData の SHA-256 |
-| **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、反復数は仕様で決まる (typing-proof@1 = 1000、legacy 1.2.0 = 10000。§4.4) |
-| **typing-proof@1 / legacy 1.2.0** | proof の仕様 (ADR-0053)。typing-proof@1 (§4.11) は識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`) をチェーンに載せる仕様で、`exam-package@1` の試験のタブと、#1386 より前の editor のタブ (復元したその続きを含む) が書く。legacy 1.2.0 (`version: "1.2.0"`) は従来の形式で、切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
-| **typing-proof@2** | typing-proof@1 の次の仕様 (§4.12)。PoSW を外し、編集の原因 `edit` と、検索・置換・SEB・撮影の失敗・署名 cp の受領のイベントを足す。式・検証器・書き手・workers の発行・editor の記録があり (#1140〜#1143・#1147・#1175)、試験を除く新しいタブの既定 (#1386 から) |
-| **exam-package@2 / @1 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@2 (§4.12) は作問画面の既定の出力 (#1402 から) で、typing-proof@2 の試験の proof と組む。exam-package@1 (§4.11) は #1402 より前の作問画面の出力で、typing-proof@1 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3) |
-| **languageSet** | typing-proof@1 のイベント。言語の決定と変更を記録し、検証器が言語の履歴を導く (§4.11 の「言語の記録」。#731) |
+| **PoSW** | Proof of Sequential Work。連続 SHA-256 反復で、legacy 1.2.0 だけが持ち、反復数は 10000 (§4.4)。typing-proof@2 は持たない |
+| **legacy 1.2.0** | proof の従来の形式 (`version: "1.2.0"`)。切り替えより前の editor のタブと復元したその続きが書く。検証器は proof ごとに仕様を見分ける (§6.5) |
+| **typing-proof@2** | いま editor が書く proof の仕様 (ADR-0053。§4.11・§4.12)。識別子 (`kind`・`specVersion`) をドメイン分離のタグで root と最終 hash に束縛し、言語の履歴 (`languageSet`)・編集の原因 `edit`・検索・置換・SEB・撮影の失敗・署名 cp の受領をチェーンに載せる。PoSW は持たない |
+| **typing-proof@1** | beta 版にだけ載った、PoSW を持つ最初の新形式。書かず、読むと「対応していない版」になる (#1403。§4.11) |
+| **exam-package@2 / legacy `.tcexam`** | 問題パッケージの仕様。exam-package@2 (§4.12) は作問画面の既定の出力 (#1402 から) で、typing-proof@2 の試験の proof と組む。legacy の `.tcexam` (`formatVersion: 1`) は既定の editor が開かず、「作問画面で書き出し直す」と表示する (#916 の決定 3)。#1402 より前の作問画面が書いた exam-package@1 は「対応していない版」になる (#1403) |
+| **languageSet** | 新形式のイベント。言語の決定と変更を記録し、検証器が言語の履歴を導く (§4.11 の「言語の記録」。#731) |
 | **checkpoint** | 直前 cp から 100 event か 10 秒のいずれかが先に到達した時点で作られる「中間スナップショット」 |
 | **signed checkpoint** | サーバが ECDSA-P256 で署名した checkpoint。temporal anchoring の本体 |
 | **envelope** | SignedCheckpointEnvelope。署名済み payload + 署名 + keyId |
@@ -1793,7 +1814,7 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | **入口 / `/`** | `/` と `/casual` は練習 (casual) のエディタを直接開く (ADR-0046。学生にモードを選ばせない)。`/class` `/assignment` `/exam` は教員が配る直リンクの入口。macOS の Safe Exam Browser で開くときは、どの URL も前に `/seb` を付けられる (`/seb/casual` など。文書の COEP だけが違い、モードと保存領域は同じ。#1049 / ADR-0064)。それ以外のパスは not-found 画面 (入口へのリンクだけ。エディタは初期化せず chunk も読まない) に落とし、タイポ (`/exsm` 等) を黙って練習にしない。ADR-0015 の 4 モード比較カードと「続きから」バッジは撤去した |
 | **(練習) 練習モード / `/casual`** | 素のエディタ・お試し/個人・最低保証 (ADR-0015。表示名「練習/Demo」、内部 id/ルートは `casual`)。利用規約モーダルなし (同意は入口で一度)・画面共有は既定オフでバナーからオプトイン。Turnstile `#0` は維持。proof 整合は不変 |
 | **モード表示** | エディタ titlebar に現在のモード名を出すだけ (ADR-0046)。別モードへ移るメニューは持たない (ADR-0015 のドロップダウンを撤去)。他モードのセッションへは配られたリンクで戻る |
-| **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
+| **(授業) 授業モード / `.tcclass`** | URL パス `/class` で入る封印なしモード (ADR-0014)。平文問題ファイル `.tcclass` (`{schema:'tcclass/1', classId, allowed, policy?, bundle}`、暗号・署名なし。`policy` は教員が決める方針 = #645。教材があれば `tcclass/2`、入力の補助を切る指定があれば `tcclass/3` = §4.8.1・§4.8.2) を読み込み問題表示 + N タブ展開。tier ① 自己申告 (root 束縛なし)。fullscreen は受動記録 (要求バナーなし) |
 | **(試験) 封印問題パッケージ / `.tcexam`** | 出題者が Argon2id + AES-256-GCM で封印し ECDSA-P256 署名した問題ファイル。Moodle で事前配布 |
 | **(試験) 監督コード / `startToken`** | T0 に監督が解禁する 8 文字 Crockford Base32 (40bit)。封印を解錠しチェーン根に焼かれる |
 | **(試験) packageHash** | manifest の canonical core (− `{signature, publicKeyJwk}`) の SHA-256。root と `proof.exam` に束縛 |
@@ -1805,16 +1826,15 @@ proof ごとに仕様を見分けるので、legacy 1.2.0 の proof と新仕様
 | 定数 | 値 | 場所 |
 |------|-----|------|
 | `POSW_ITERATIONS` | 10000 | `version.ts` (legacy 1.2.0 の PoSW 反復数) |
-| `POSW_ITERATIONS_V1` | 1000 | `specs/typingProofV1/constants.ts` (新仕様 `typing-proof@1` の PoSW 反復数。種の SHA-256 を 1 回目に数える。ファイルから読まない。§4.11。ADR-0045 / #611) |
-| `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` | 100 | `CheckpointManager.ts` (legacy と `typing-proof@1`) |
-| `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` | 10_000 | `CheckpointManager.ts` (legacy と `typing-proof@1`) |
+| `DEFAULT_MAX_EVENTS_PER_CHECKPOINT` | 100 | `CheckpointManager.ts` (legacy) |
+| `DEFAULT_MAX_CHECKPOINT_INTERVAL_MS` | 10_000 | `CheckpointManager.ts` (legacy) |
 | `V2_CHECKPOINT_CADENCE` | 200 イベント・20_000 ms | `writerSpecs.ts` (`typing-proof@2`。ADR-1330) |
 | `SIGNED_CHECKPOINT_FORMAT_VERSION` | 1 | `version.ts` |
-| `SESSION_TTL_SECONDS` | 2_592_000 (30日) | `workers/src/checkpoint.ts` (`SESSION_TOKEN_MAX_AGE_MS` から決まる) |
+| `SESSION_TTL_SECONDS` | 2_592_000 (30日) | `workers/src/signingSteps.ts` (`SESSION_TOKEN_MAX_AGE_MS` から決まる) |
 | `RECORD_PROPAGATION_LIMIT_MS` | 3_600_000 (1時間) | `editor/src/services/SignedCheckpointService.ts` (`SESSION_RECORD_MISSING` を、伝播の遅れでなく記録の消失とみなす境目) |
 | `SESSION_TOKEN_MAX_AGE_MS` | 2_592_000_000 (30日) | `shared/src/sessionStartToken.ts` (sessionStartToken の最大有効期間。sign 経路 = `workers/src/signingDecisions.ts` だけが検査し、超過は 401 `TOKEN_EXPIRED`。検証器は見ない。#227) |
 | `SESSION_MAX_CHECKPOINTS` | 50000 / (sessionId, tabId) 単位。名前は `SESSION_` だが per-tab。error code `SESSION_LIMIT_EXCEEDED` と合わせて互換のため据え置き | `workers/src/signingDecisions.ts` |
-| `MAX_TABS_PER_SESSION` | 64 | `workers/src/checkpoint.ts` (ADR-0027) |
+| `MAX_TABS_PER_SESSION` | 64 | `workers/src/signingSteps.ts` (ADR-0027) |
 | `WORKERS_FETCH_TIMEOUT_MS` | 10_000 | `editor/src/config/timeouts.ts` (Workers への 1 回の fetch の上限。verify-captcha / session/start / checkpoint/sign。超過は既存の失敗経路 = retry・degraded fallback・署名の backoff 再試行に合流。#324) |
 | `PRE_EXPORT_VERIFICATION_BUDGET_MS` | 15_000 | `editor/src/config/timeouts.ts` (best-effort モード = exam / class (assignment は casual と同じくブロックし、`.tcclass` の方針が上書きする) の export 前認証全体の予算。超過は失敗 attestation を記録して ZIP を出す。casual には適用しない。#324) |
 | `TAB_CREATE_VERIFICATION_BUDGET_MS` | 15_000 (`PRE_EXPORT_VERIFICATION_BUDGET_MS` と同じ値) | `editor/src/config/timeouts.ts` (casual/class/assignment のタブ作成時の認証全体 = Turnstile + session/start の予算。超過したら表示中のチャレンジも閉じ、失敗 attestation を #0 に記録して非アンカーで開始する。後から届いた token は root に使わず署名専用に回す。#375) |
