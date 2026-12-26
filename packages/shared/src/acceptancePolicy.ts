@@ -45,7 +45,11 @@ export type ProofPolicyViolationCode =
   | 'signed-checkpoints-missing'
   | 'terminal-anchor-missing';
 
-export type AcceptancePolicyViolationCode = ProofPolicyViolationCode | MonitoringViolationCode | SebViolationCode;
+export type AcceptancePolicyViolationCode =
+  | ProofPolicyViolationCode
+  | MonitoringViolationCode
+  | SebViolationCode
+  | InputConditionsViolationCode;
 
 /**
  * 監視証拠の要件 (#722 / ADR-0061) の違反。評価は `monitoringEvidence.ts` の `evaluateMonitoringPolicy` が持つ
@@ -93,6 +97,24 @@ export interface SebPolicy {
   requireSeb?: boolean;
 }
 
+/**
+ * 入力条件の要件 (#1324 / ADR-1017 決定 5) の違反。照合と評価は `inputConditions.ts` が持つ。
+ * 前の 3 つは照合した結果、後の 3 つは照合できなかった理由。
+ */
+export type InputConditionsViolationCode =
+  | 'external-input-recorded'
+  | 'assist-differs'
+  | 'assist-declaration-missing'
+  | 'input-unsupported-spec'
+  | 'input-package-not-provided'
+  | 'input-binding-not-verified';
+
+/** 採点者が opt-in で足す入力条件の要件 (verify-cli の `--require-input-conditions`)。`SebPolicy` と同じく、検証の後で評価する。 */
+export interface InputConditionsPolicy {
+  /** 記録が、問題パッケージの指定した入力条件 (貼り付けと入力の補助) に合うと確かめられること。 */
+  requireInputConditions?: boolean;
+}
+
 export interface AcceptancePolicyViolation<Code extends AcceptancePolicyViolationCode = AcceptancePolicyViolationCode> {
   code: Code;
   /** 固定の英文 (proof 由来の値を含まない)。verify-cli は `Error:` 行と Policy 節に出す。 */
@@ -123,9 +145,11 @@ export interface AcceptancePolicyResult<Code extends AcceptancePolicyViolationCo
   monitoringApplied?: Required<MonitoringPolicy>;
   /** SEB の要件 (#1053)。verify-cli が `applySebPolicy` で立てたときだけ付く (立てなければ結果の形を変えない)。 */
   sebApplied?: Required<SebPolicy>;
+  /** 入力条件の要件 (#1324)。verify-cli が `applyInputConditionsPolicy` で立てたときだけ付く (立てなければ結果の形を変えない)。 */
+  inputConditionsApplied?: Required<InputConditionsPolicy>;
 }
 
-/** proof の検証が返す受理ポリシーの結果。監視証拠と SEB の違反は、検証の後で呼び出し側が足す */
+/** proof の検証が返す受理ポリシーの結果。監視証拠・SEB・入力条件の違反は、検証の後で呼び出し側が足す */
 export type ProofPolicyResult = AcceptancePolicyResult<ProofPolicyViolationCode>;
 
 /** ポリシーの評価に使う、検証済みの値だけを集めた入力。 */

@@ -214,6 +214,8 @@ export type {
   ProofPolicyViolationCode,
   SebPolicy,
   SebViolationCode,
+  InputConditionsPolicy,
+  InputConditionsViolationCode,
 } from './acceptancePolicy.js';
 
 // 監視証拠の要約と opt-in の要件 (#722 / ADR-0061) — 画像の帰属と画面共有の空白。CLI と Web が同じ要約を出す
@@ -257,6 +259,23 @@ export type {
   SebMatchCode,
   SebNotApplicableCode,
 } from './sebEvidence.js';
+
+// 試験の入力条件と証明の記録の照合と、その opt-in の要件 (#1324 / ADR-1017)。CLI と Web が同じ結果を出す
+export {
+  summarizeInputConditions,
+  evaluateInputConditionsPolicy,
+  applyInputConditionsPolicy,
+  hasInputConditionsPolicy,
+  INPUT_CONDITIONS_VIOLATION_MESSAGES,
+} from './inputConditions.js';
+export type {
+  EvaluatedInputConditions,
+  ExternalInputCheck,
+  ExternalInputCode,
+  InputConditionsEvidence,
+  InputConditionsEvidenceInput,
+  InputConditionsNotApplicableCode,
+} from './inputConditions.js';
 
 // Signed checkpoints (long-term verifiability)
 export {

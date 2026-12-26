@@ -489,6 +489,31 @@ export const en: VerifyTranslationKeys = {
     },
   },
 
+  // Input conditions (exams = #1324 / ADR-1017; the typing aids are also used for class packages = #1315)
+  inputConditions: {
+    title: 'Input conditions',
+    notVerified: 'Not compared (the binding to the exam package is not verified)',
+    externalInput: 'Pasting and dropping from outside',
+    externalCodes: {
+      'external-input-none': 'Not allowed. No record of it',
+      'external-input-recorded': 'Not allowed. Recorded ${count} time(s)',
+      'external-input-allowed': 'Allowed by the exam authority',
+      'external-input-not-specified': 'Not specified',
+    },
+    externalPositions: 'Records of external input (event numbers)',
+    unconfirmedPastes:
+      'Pastes whose copy cannot be confirmed from this proof alone (event numbers; not counted as external input)',
+    more: '${count} more',
+    assistCodes: {
+      'assist-as-specified': 'Off as specified',
+      'assist-differs': 'Typing aids differ from the package',
+      'assist-declaration-missing': 'Typing aids not confirmed',
+      'assist-allowed': 'All kept by the package',
+      'assist-not-specified': 'Not specified',
+    },
+    assistTurnedOff: 'Turned off by the package',
+    assistDifferences: 'Recorded as on (event numbers)',
+  },
   classMaterials: {
     title: 'Comparison with the class package (advisory)',
     load: 'Load the class package (.tcclass)',
@@ -536,15 +561,6 @@ export const en: VerifyTranslationKeys = {
     more: '${count} more',
     omitted: 'The outputs were left out because they go over the size limit. Only their names and sizes are listed.',
     otherSource: 'These outputs were produced by another version of the source than the submitted one.',
-    assistCodes: {
-      'assist-as-specified': 'Off as specified',
-      'assist-differs': 'Typing aids differ from the package',
-      'assist-declaration-missing': 'Typing aids not confirmed',
-      'assist-allowed': 'All kept by the package',
-      'assist-not-specified': 'Not specified',
-    },
-    assistTurnedOff: 'Turned off by the package',
-    assistDifferences: 'Recorded as on (event numbers)',
     advisory:
       'The list and the outputs are self-reported by the editor of the student and not covered by the proof. The state of the typing aids is what the editor recorded in the proof. The comparison is advisory and does not change the verification result. A match does not prove that the program ran with these materials.',
   },

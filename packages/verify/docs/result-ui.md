@@ -83,6 +83,14 @@
 - **一致でも緑にしない**: Config Key は .seb ファイルから計算できるので、一致は SEB で受けた証明ではない。一致以外は警告の色で、どの文にも「不正の認定ではない」を添える
 - 記録の URL とハッシュは受験者が書ける値で、shared が結果に入れない。画面に足さない
 
+## 入力条件の照合の行 (#1324 / ADR-1017)
+
+- 試験束縛カードの `#exam-input-conditions`。値は shared の `summarizeInputConditions` (verify-cli と同じ照合) を `services/proofVerification.ts` が `inputConditions` に載せたもの。CLI との一致は `services/__tests__/inputConditionsParity.test.ts` が固定する
+- **表示だけ**: 束縛の合否・タブの status・`TrustCalculator`・`valid` には効かせない (受理の判定は verify-cli の `--require-input-conditions`)
+- 出すのは、照合したときと、渡されたパッケージへの束縛を確かめられないときだけ。ほかの照合できない理由では隠す
+- 文は「記録がある」「指定と違う」「確かめられない」までにとどめ、不正や違反と書かない (`ui/__tests__/inputConditionsRows.test.ts` が、日英のすべての文を見る)
+- 補助の行は `ui/inputConditionsRows.ts` の `assistRows` を、授業の配布物との照合のカードと共有する
+
 ## チャートの描画 (#1073 / #1077)
 
 - **パネル固有のグラフ (統合グラフ / タイムライン / マウス軌跡) は、表示しているパネルだけを描く**。非選択の `.chart-panel` は `display: none` で寸法が 0×0 なので、そこで canvas を初期化すると描画バッファが 0×0 のまま残り、タブを選んでも何も出なかった (#1073)。見ていないパネルの集計と描画は、長い答案で結果の表示を遅らせていた (#1077)

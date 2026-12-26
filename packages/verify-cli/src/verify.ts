@@ -42,6 +42,10 @@ import {
   type SebEvidence,
   summarizeSebEvidence,
   applySebPolicy,
+  summarizeInputConditions,
+  applyInputConditionsPolicy,
+  hasInputConditionsPolicy,
+  type InputConditionsEvidence,
   hasSebPolicy,
 } from '@typedcode/shared';
 import { officialTrustSnapshot, type TrustSnapshot, type VerifyOptions } from '@typedcode/verifier';
@@ -146,6 +150,11 @@ export interface CLIVerificationResult {
    * 立て、整合性が通った proof のときだけ付く (要件を立てなければ結果の形を変えない)。
    */
   seb?: SebEvidence;
+  /**
+   * 問題パッケージの入力条件と記録の照合 (#1324。shared の `summarizeInputConditions` の値そのもの)。照合できた proof と、
+   * `--require-input-conditions` を立てた proof のときだけ付く。
+   */
+  inputConditions?: InputConditionsEvidence;
   /** 分析層 (ADR-0009) の advisory レポート。判定ではない。 */
   analysis: AnalysisReport;
   /** 三層保証語彙 (ADR-0020)。実証拠から機械導出した表示用語彙 (valid の置換ではない)。 */
@@ -246,6 +255,11 @@ export interface VerifyProofOptions {
    * 合い、SEB の外で開いた記録が無いこと。照合の対象外 (パッケージが無い・束縛を確かめていない・記録しない仕様など) も違反になる。
    */
   requireSeb?: boolean;
+  /**
+   * 入力条件の要件 (#1324 / ADR-1017。`--require-input-conditions`)。`examPackage` の指定した貼り付けと入力の補助の条件に、
+   * 記録が合うこと。照合できないとき (パッケージが無い・束縛を確かめていない・記録しない仕様) も違反になる。既定 false。
+   */
+  requireInputConditions?: boolean;
   /**
    * 分析に使う Analyzer 群 (ADR-0009 / プラットフォーム方針)。未指定なら shared の
    * `defaultAnalyzers`。採点者/研究者の外部アナライザを CLI が読み込んで差し込むための口。
@@ -480,10 +494,19 @@ export async function interpretVerifiedProof(
         events,
       })
     : null;
-  const policy = applySebPolicy(
-    applyMonitoringPolicy(result.policy, monitoring, monitoringRequirements),
-    seb,
-    sebRequirements
+  // 入力条件 (#1324 / ADR-1017): 問題パッケージと照合できれば、要件を立てなくても参考として出す。合否に入れるのは立てたときだけ
+  const inputRequirements = { requireInputConditions: options.requireInputConditions };
+  const inputEvidence = summarizeInputConditions({
+    verification: specResult,
+    integrityValid: result.integrityValid,
+    examPackageProvided: options.examPackage !== undefined,
+    events,
+  });
+  const showsInputConditions = inputEvidence?.status === 'evaluated' || hasInputConditionsPolicy(inputRequirements);
+  const policy = applyInputConditionsPolicy(
+    applySebPolicy(applyMonitoringPolicy(result.policy, monitoring, monitoringRequirements), seb, sebRequirements),
+    inputEvidence,
+    inputRequirements
   );
   const addedViolations = policy.violations.slice(result.policy.violations.length);
   // ここで足した違反だけで落ちたときは、その理由を Error 行に出す (チェーンの成功の文言を出さない)
@@ -575,6 +598,7 @@ export async function interpretVerifiedProof(
     policy,
     ...(monitoring ? { monitoring } : {}),
     ...(seb ? { seb } : {}),
+    ...(inputEvidence && showsInputConditions ? { inputConditions: inputEvidence } : {}),
     analysis,
     assurance,
     processSummary,

@@ -11,6 +11,7 @@ import type {
   ProcessSummary,
   RecordedOperations,
   SebEvidence,
+  InputConditionsEvidence,
 } from '@typedcode/shared';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -130,6 +131,11 @@ export interface CliResultEntry {
   monitoring?: { observation: MonitoringObservationValues };
   /** SEB の要件 (`--require-seb`) を立て、整合性が通った proof のときだけ付く (#1053。shared の `SebEvidence`) */
   seb?: SebEvidence;
+  /**
+   * 問題パッケージの入力条件と記録の照合 (#1324。shared の `InputConditionsEvidence`)。`--exam-package` と照合できた proof と、
+   * `--require-input-conditions` を立てて整合性が通った proof にだけ付く
+   */
+  inputConditions?: InputConditionsEvidence;
   /** `--class-package` を渡したときだけ付く、教材の一覧の照合 (#1258。shared の `checkClassAttachments`)。合否には効かない */
   classMaterials?: Omit<ClassAttachmentCheck, 'proofPath'>;
 }

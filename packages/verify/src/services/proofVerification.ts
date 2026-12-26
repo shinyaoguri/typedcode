@@ -21,6 +21,7 @@ import {
   summarizeCoverageIntervals,
   summarizePoswCheck,
   summarizeRecordedOperations,
+  summarizeInputConditions,
   summarizeSebEvidence,
 } from '@typedcode/shared';
 import type {
@@ -231,6 +232,13 @@ export async function resultDataOf(
     examPackageProvided: examPackage !== undefined,
     events,
   });
+  // 問題パッケージの入力条件と記録の照合 (#1324)。verify-cli の `--require-input-conditions` と同じ関数。上と同じく表示だけ
+  const inputConditions = summarizeInputConditions({
+    verification: specResult,
+    integrityValid: result.integrityValid,
+    examPackageProvided: examPackage !== undefined,
+    events,
+  });
   // 分析の材料の量を、署名 cp で区切った区間ごとに数えたもの (#1019)。上と同じく、verify-cli と同じ関数・同じ引数
   const coverageIntervals = summarizeCoverageIntervals({
     verification: specResult,
@@ -306,6 +314,7 @@ export async function resultDataOf(
     ...(checkpointReceipts ? { checkpointReceipts } : {}),
     ...(coverageIntervals ? { coverageIntervals } : {}),
     ...(sebEvidence ? { sebEvidence } : {}),
+    ...(inputConditions ? { inputConditions } : {}),
     ...(poswCheck ? { poswCheck } : {}),
   };
 }

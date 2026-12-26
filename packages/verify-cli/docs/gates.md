@@ -44,6 +44,14 @@
 - **言いすぎない文言を消さない**: 一致には「SEB で受けた証明ではない」、記録の違反には「不正の認定ではない」の 1 行を添える。対象外の code には後者を付けない (受験者の記録の話ではない)
 - 記録の URL とハッシュは受験者が書ける値で、shared が結果に入れない。出力に足さない
 
+## 入力条件の要件 (#1324 / ADR-1017)
+
+- `--require-input-conditions` (任意・boolean)。形は SEB の要件と同じで、照合と判定は shared の `summarizeInputConditions` / `applyInputConditionsPolicy` (`inputConditions.ts`。規則と code は [system-spec §6.4](../../../docs/system-spec.md#64-試験束縛検証-grader-adr-0006)) に委譲する。**CLI に照合の規則を書かない**
+- **SEB の要件との違いは 2 つ**: 指定なしと許可は違反にしない (破る条件が無い)。`--exam-package` と照合できた proof には、要件を立てなくても `--- Input conditions (advisory) ---` 節と `--result-json` の `inputConditions` を出す (採点者が条件と記録を見比べる材料。合否には効かない)
+- 照合できない理由 (`input-*`) は、要件を立てたときだけ出す。立てていない採点者には関係が無い
+- 違反は `policy.violations` に SEB の違反の後で合流させる。整合性が落ちた proof・問題束縛に落ちた proof の扱いは SEB の要件と同じ
+- **言いすぎない文言を消さない**: 記録の違反には「不正の認定ではない」の 1 行を添える。照合できない code には付けない (受験者の記録の話ではない)
+
 ## 受理ポリシー (ADR-0043)
 
 - 4 つの opt-in 要件を受理ポリシーとして評価する: `--require-root-anchor` (`root-anchor-missing`) / `--require-anchor-density` (`anchor-density-sparse`) / `--require-signed-checkpoints` (`signed-checkpoints-missing`) / `--require-final-anchor` (`terminal-anchor-missing`。未署名の末尾の件数つき)。判定は shared の `evaluateAcceptancePolicy` (shared の仕様ごとの検証器が呼ぶ) に委譲し、CLI はフラグを通すだけ。**CLI に判定式を書かない**

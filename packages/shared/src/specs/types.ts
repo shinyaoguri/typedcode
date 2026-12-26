@@ -29,7 +29,7 @@ import type {
   VerificationProgressCallback,
 } from '../verification.js';
 import type { LanguageHistoryEntryV1 } from './typingProofV1/languageHistory.js';
-import type { ExamPackageSebV2 } from './typingProofV2/examPackage.js';
+import type { ExamPackageInputV2, ExamPackageSebV2 } from './typingProofV2/examPackage.js';
 
 /**
  * 共通の結果の形の版。結果の形を変えたら上げる (仕様の版とも、アプリの版とも別。ADR-0053 §1)。
@@ -339,7 +339,7 @@ export interface LegacyTypingProofDetail {
   examBinding?: ExamBindingVerificationResult;
 }
 
-/** typing-proof@2 の問題束縛の内訳 (共通契約ではない)。束縛の検査をすべて通ったときだけ `verifiedIds` と `seb` が付く */
+/** typing-proof@2 の問題束縛の内訳 (共通契約ではない)。束縛の検査をすべて通ったときだけ `verifiedIds`・`seb`・`input` が付く */
 export interface TypingProofV2ExamBindingDetail {
   /** 署名済みの core の値 (examId・variant) と、bundle の検索と問題の hash が守る problemId */
   verifiedIds?: ExamVerifiedIdentifiers;
@@ -352,6 +352,8 @@ export interface TypingProofV2ExamBindingDetail {
    * SEB の記録との照合に使えない (#1053)
    */
   seb?: ExamPackageSebV2 | null;
+  /** 問題パッケージの入力条件 (null は「指定しない」)。付いていないときの扱いは `seb` と同じ (#1324) */
+  input?: ExamPackageInputV2 | null;
 }
 
 /** 検索・置換の窓からの編集と、その記録 (`replacePerformed`) の対応 */

@@ -126,7 +126,7 @@ describe('ClassMaterialsCard (#1258)', () => {
     expect(assist.textContent).toContain('#3 (自動インデント)');
     const badge = document.getElementById('class-materials-badge')!;
     expect([badge.textContent, badge.classList.contains('warning')]).toEqual([
-      t('classMaterials.assistCodes.assist-differs'),
+      t('inputConditions.assistCodes.assist-differs'),
       true,
     ]);
   });

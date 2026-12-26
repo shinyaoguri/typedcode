@@ -61,7 +61,7 @@ import {
   waitDialogClosed,
   waitDialogOpen,
 } from './helpers/scenario.js';
-import { sealExam, START_TOKEN } from './helpers/sealedExam.js';
+import { loseSavedExamPackage, sealExam, START_TOKEN } from './helpers/sealedExam.js';
 
 /**
  * 見た目・動きの証跡 (`@shots`, #391 / ADR-0036)。**何も assert しない**。人が見るための画像を吐くだけ。
@@ -495,6 +495,15 @@ const SHOTS = [
     file: '69-verify-class-assist-en.png',
     caption: '検証 Web: 69 と同じカードを英語で (#1315)',
   },
+  {
+    file: '70-verify-exam-input.png',
+    caption:
+      '検証 Web: 貼り付けの記録が残り、補助も使えた答案を、どちらも切る指定の試験と照合したカード (参考の表示。#1324)',
+  },
+  {
+    file: '70-verify-exam-input-en.png',
+    caption: '検証 Web: 70 と同じカードを英語で (#1324)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -714,6 +723,41 @@ async function shootVerifyClassAssist(page: Page, file: ShotFile): Promise<void>
   await web.loadClassPackage(packagePath);
   const card = page.locator('#card-class-materials');
   await expect(card).toHaveAttribute('data-state', 'compared');
+  await card.screenshot({ path: out(file), animations: 'disabled' });
+}
+
+/** 条件が外れたまま続けた答案を、試験の入力条件と照合したカード (#1324) */
+async function shootVerifyExamInput(page: Page, file: ShotFile): Promise<void> {
+  const examId = 'shots-1324';
+  const exam = await sealExam(page, {
+    examId,
+    seb: null,
+    input: { externalText: 'deny', assist: { completion: false, brackets: true, indent: false } },
+    problems: [{ problemId: 'p1', statement: '# Problem 1\n' }],
+  });
+  const app = new EditorApp(page);
+  await app.openExam(exam.path);
+  await app.unlockExam(START_TOKEN);
+  await app.typeCode('int a;');
+  await app.waitForSynced();
+  await loseSavedExamPackage(page, examId);
+  await page.reload();
+  await app.answerScreenShareChoice('share');
+  await app.waitReady();
+  await app.pasteExternalText('int outside;');
+  await app.waitForSynced();
+  const zipPath = await app.exportViaLogButton();
+
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.load([zipPath]);
+  await web.loadExamPackage(exam.path);
+  await expect.poll(async () => (await web.inputConditions())?.state).toBe('compared');
+  await web.waitSettled();
+  const card = page.locator('#card-exam-binding');
+  if (!(await card.evaluate((el) => el.classList.contains('expanded')))) {
+    await card.locator('.result-card-header').click();
+  }
   await card.screenshot({ path: out(file), animations: 'disabled' });
 }
 
@@ -1260,6 +1304,11 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await shootVerifyClassAssist(page, '69-verify-class-assist.png');
   });
 
+  // 70 (#1324): 試験の入力条件との照合
+  test('検証 Web の入力条件の照合を撮る @shots', async ({ page }) => {
+    await shootVerifyExamInput(page, '70-verify-exam-input.png');
+  });
+
   // 30 (#800): /author の問題のコピーで、コピー先に同じ名前のファイルがあったときの結果
   test('/author の問題のコピーの衝突の結果を撮る @shots', async ({ page }) => {
     await shootAuthorCopyConflict(page, '30-author-copy-conflict.png');
@@ -1332,6 +1381,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
     test('検証 Web の補助の照合を英語で撮る @shots', async ({ page }) => {
       await shootVerifyClassAssist(page, '69-verify-class-assist-en.png');
+    });
+
+    test('検証 Web の入力条件の照合を英語で撮る @shots', async ({ page }) => {
+      await shootVerifyExamInput(page, '70-verify-exam-input-en.png');
     });
 
     test('/author の問題のコピーの衝突の結果を英語で撮る @shots', async ({ page }) => {

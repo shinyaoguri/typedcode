@@ -480,6 +480,30 @@ export const ja: VerifyTranslationKeys = {
     },
   },
 
+  // 入力条件の照合 (試験 = #1324 / ADR-1017、補助は授業の配布物でも使う = #1315)。記録にあることまでを書き、不正とは書かない
+  inputConditions: {
+    title: '入力の条件',
+    notVerified: '照合していない (問題パッケージとの束縛を確かめられていない)',
+    externalInput: '外からの貼り付けとドロップ',
+    externalCodes: {
+      'external-input-none': '禁止。外部入力の記録は無い',
+      'external-input-recorded': '禁止。外部入力の記録が ${count} 件',
+      'external-input-allowed': '出題者が許可',
+      'external-input-not-specified': '指定なし',
+    },
+    externalPositions: '外部入力の記録 (イベントの番号)',
+    unconfirmedPastes: '元のコピーをこの証明だけでは確かめられない貼り付け (イベントの番号。外部入力には数えない)',
+    more: 'ほか ${count} 件',
+    assistCodes: {
+      'assist-as-specified': '指定どおり切ってあった',
+      'assist-differs': '補助の記録が指定と違う',
+      'assist-declaration-missing': '補助の状態を確かめられない',
+      'assist-allowed': 'どれも使える指定',
+      'assist-not-specified': '指定なし',
+    },
+    assistTurnedOff: '切る指定の補助',
+    assistDifferences: '使えていた記録 (イベントの番号)',
+  },
   classMaterials: {
     title: '授業の配布物との照合 (参考)',
     load: '配布物 (.tcclass) を読み込む',
@@ -526,15 +550,6 @@ export const ja: VerifyTranslationKeys = {
     more: '他 ${count} 個',
     omitted: '生成物の合計が上限を超えたため、提出物に入れていません。一覧に名前と大きさだけが残っています。',
     otherSource: 'この生成物は、提出したソースとは別の版のものです。',
-    assistCodes: {
-      'assist-as-specified': '指定どおり切ってあった',
-      'assist-differs': '補助の記録が指定と違う',
-      'assist-declaration-missing': '補助の状態を確かめられない',
-      'assist-allowed': 'どれも使える指定',
-      'assist-not-specified': '指定なし',
-    },
-    assistTurnedOff: '切る指定の補助',
-    assistDifferences: '使えていた記録 (イベントの番号)',
     advisory:
       '一覧と生成物は学生のエディタの自己申告で、証明の対象外です。入力の補助の状態は、エディタが証明に残した記録です。照合は参考の表示で、検証の結果を変えません。一致しても、その教材で実行した証明にはなりません。',
   },

@@ -87,6 +87,8 @@ async function main(): Promise<void> {
   const requireScreenShare = args.includes('--require-screen-share');
   // SEB の要件 (#1053 / ADR-0064): SEB の記録が、--exam-package の Config Key にすべて合うこと。形は監視証拠の要件と同じ。
   const requireSeb = args.includes('--require-seb');
+  // 入力条件の要件 (#1324 / ADR-1017): 記録が、--exam-package の指定した貼り付けと入力の補助の条件に合うこと。
+  const requireInputConditions = args.includes('--require-input-conditions');
 
   // staging の鍵 (#321): 既定では staging の Worker が署名した token / 署名 cp を時刻証拠に数えない。
   // staging で作った proof を staging の鍵込みで確かめるとき (staging の E2E など) だけ明示する。
@@ -243,6 +245,7 @@ async function main(): Promise<void> {
       requireScreenshots,
       requireScreenShare,
       requireSeb,
+      requireInputConditions,
       allowStagingKeys,
       allowBetaKeys,
       analyzers,

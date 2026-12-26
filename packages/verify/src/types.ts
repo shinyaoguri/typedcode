@@ -16,6 +16,7 @@ import type {
   RecordedOperations,
   RootAnchorFailure,
   SebEvidence,
+  InputConditionsEvidence,
   SubmissionPairStatus,
   UntrustedEnvironmentKey,
   SpecId,
@@ -210,6 +211,8 @@ export interface VerificationResultData {
    * 判定 (verify-cli の `--require-seb`) は持たない。検査を実施していない proof と、整合性が通らなかった proof には付かない。
    */
   sebEvidence?: SebEvidence;
+  /** 問題パッケージの入力条件と記録の照合 (shared の `summarizeInputConditions` の値そのもの。#1324)。扱いは `sebEvidence` と同じ */
+  inputConditions?: InputConditionsEvidence;
   /**
    * 署名 cp は検査を通って時刻アンカー層が `anchored` になりうるが、新仕様の検証器の結果に post-hoc (#320) の照合
    * (`temporal`) が無いので `anchored` を名乗らせない (三層保証の temporal を `partial` で止める。verify-cli の

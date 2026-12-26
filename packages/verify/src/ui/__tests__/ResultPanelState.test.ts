@@ -591,6 +591,28 @@ describe('ResultPanel exam binding card — SEB row (#1053)', () => {
   });
 });
 
+describe('ResultPanel exam binding card — input conditions (#1324)', () => {
+  it('shows the comparison on the card, and drops it when the next proof has no exam binding', () => {
+    const container = document.getElementById('exam-input-conditions')!;
+    panel.render(
+      resultData({
+        examBinding: {
+          examId: 'exam-1',
+          problemId: 'p1',
+          variant: null,
+          rootValid: true,
+          packageProvided: true,
+          inputConditions: { status: 'not-applicable', code: 'input-binding-not-verified' },
+        },
+      })
+    );
+    expect(container.dataset.state).toBe('not-verified');
+
+    panel.render(resultData());
+    expect(container.hasAttribute('data-state')).toBe(false);
+  });
+});
+
 describe('ResultPanel exam binding card — package check rows after switching proofs (#1268)', () => {
   // 既定値と見分けられるよう、照合の結果は FAIL 側の値にしておく
   const checkedBinding: ExamBindingVerificationResult = {
