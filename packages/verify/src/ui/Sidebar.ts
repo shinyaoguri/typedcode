@@ -438,6 +438,20 @@ export class Sidebar {
     return fileIds;
   }
 
+  /** フォルダ直下 (`undefined` なら、どのフォルダにも入っていない) のファイルの行の名前 */
+  getFileNamesIn(folderId: string | undefined): Set<string> {
+    const names = new Set<string>();
+    for (const file of this.files.values()) if (file.folderId === folderId) names.add(file.filename);
+    return names;
+  }
+
+  /** 親の無いフォルダの行 (開いたフォルダのルートと、フォルダの外から入れた ZIP) の名前 */
+  getRootFolderNames(): Set<string> {
+    const names = new Set<string>();
+    for (const folder of this.folders.values()) if (!folder.parentId) names.add(folder.name);
+    return names;
+  }
+
   // フォルダ配下のファイルIDを子孫フォルダの中まで含めて取得 (removeFolder が消す範囲と同じ)
   getFileIdsInFolderTree(folderId: string): string[] {
     const folderIds = new Set<string>([folderId]);
