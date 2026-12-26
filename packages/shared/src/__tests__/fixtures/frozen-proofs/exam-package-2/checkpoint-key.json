@@ -1,0 +1,14 @@
+{
+  "keyId": "frozen-exam-package-2-checkpoint-0001",
+  "algorithm": "ECDSA-P256",
+  "publicKeyJwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "J8hqbsFxgdGW4ThW8lDd4HiaFvNkyjE5jPJDV_hq4HM",
+    "y": "tvmyPF1pC5af_kG32YP5UyEueDclZKo44evx8_q0-3I"
+  },
+  "status": "active",
+  "validFrom": "2026-01-01T00:00:00.000Z",
+  "description": "Test checkpoint key for the frozen exam-package@2 proof (#1402). Private key discarded; never add to the production registry.",
+  "environment": "production"
+}
