@@ -22,6 +22,7 @@ import {
   MISSING_INPUT_DRIVER_OUTPUT,
   SEVERAL_SOURCES_DRIVER_OUTPUT,
 } from './clangFixtures.js';
+import { ALLOCATION_FAILED_NOTICE, MAX_MEMORY_MIB, MEMORY_LINK_ARG } from '../memoryLimits.js';
 
 /** 偽 SDK の状態。各テストが振る舞いを差し替える */
 const sdk = vi.hoisted(() => {
@@ -407,7 +408,7 @@ describe('CExecutor on @wasmer/sdk 0.19', () => {
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
-      '-Wl,-z,stack-size=8388608',
+      '-Wl,-z,stack-size=8388608,--max-memory=1073741824,--wrap=malloc,--wrap=calloc,--wrap=realloc',
     ]);
   });
 
@@ -985,6 +986,17 @@ describe('stdout support in a separate translation unit (#709)', () => {
     );
   });
 
+  it('says once on stderr why an allocation failed, from the allocators that the linker wraps (#1479)', () => {
+    expect(MEMORY_LINK_ARG).toContain(`--max-memory=${MAX_MEMORY_MIB * 1024 * 1024}`);
+    for (const name of ['malloc', 'calloc', 'realloc']) {
+      expect(MEMORY_LINK_ARG.split(',')).toContain(`--wrap=${name}`);
+      expect(STDOUT_SUPPORT_SOURCE).toContain(`void *__wrap_${name}(`);
+    }
+    expect(ALLOCATION_FAILED_NOTICE).toContain(`${MAX_MEMORY_MIB} MiB`);
+    // C の文字列リテラルの中の改行は `\\n` のまま (実際の改行だとコンパイルエラーになる)
+    expect(STDOUT_SUPPORT_SOURCE).toContain(`"${ALLOCATION_FAILED_NOTICE}\\n";`);
+  });
+
   it('does not turn diagnostics from the support translation unit into markers on the user source', () => {
     const executor = new CExecutor();
     const stderr = [
@@ -1056,7 +1068,7 @@ describe('fixed C compile flags (#710)', () => {
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
-      '-Wl,-z,stack-size=8388608',
+      '-Wl,-z,stack-size=8388608,--max-memory=1073741824,--wrap=malloc,--wrap=calloc,--wrap=realloc',
     ]);
     expect(args.filter((arg) => /^-O/.test(arg))).toEqual(['-O0']);
   });
@@ -1081,7 +1093,7 @@ describe('fixed C compile flags (#710)', () => {
       '-std=c++17',
       '-fno-exceptions',
       '-lwasi-emulated-process-clocks',
-      '-Wl,-z,stack-size=8388608',
+      '-Wl,-z,stack-size=8388608,--max-memory=1073741824,--wrap=malloc,--wrap=calloc,--wrap=realloc',
     ]);
     expect(args.filter((arg) => C_COMPILE_FLAGS.includes(arg))).toEqual([]);
   });
@@ -1643,7 +1655,7 @@ describe('a C program of several sources (#713)', () => {
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       '-O2',
       '-lwasi-emulated-process-clocks',
-      '-Wl,-z,stack-size=8388608',
+      '-Wl,-z,stack-size=8388608,--max-memory=1073741824,--wrap=malloc,--wrap=calloc,--wrap=realloc',
     ]);
   });
 
@@ -1740,7 +1752,7 @@ describe('a C program of several sources (#713)', () => {
       '-D_WASI_EMULATED_PROCESS_CLOCKS',
       ...C_COMPILE_FLAGS,
       '-lwasi-emulated-process-clocks',
-      '-Wl,-z,stack-size=8388608',
+      '-Wl,-z,stack-size=8388608,--max-memory=1073741824,--wrap=malloc,--wrap=calloc,--wrap=realloc',
     ]);
   });
 

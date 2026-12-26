@@ -280,7 +280,9 @@ TypedCode は `4 4 4 4`、確かめた Mac は `4 8 8 8` です。
 - **標準**: 配列の最後の要素の 1 つ後ろを指すポインタは作ってよい。それを通した読み書きはできない
 - **授業で**: 「動いた」を正しさの根拠にしない。TypedCode の実行時エラーの説明 (`array index out of range, invalid pointer, …` など) は候補で、原因を調べた結果ではない (コード)
 
-スタックの大きさは、どちらも 8 MiB です (TypedCode は [`stackSize.ts`](../packages/code-runtime/src/executors/c/stackSize.ts) の値。macOS は既定の値)。関数の中の配列は、合わせてこの大きさまで置けます。再帰の深さは TypedCode のほうが浅く、引数 1 つの関数でおよそ 1 万段です (ブラウザの上限。Chromium で確かめた値で、関数の引数と変数が多いほど浅くなります)。
+スタックの大きさは、どちらも 8 MiB です (TypedCode は [`memoryLimits.ts`](../packages/code-runtime/src/executors/c/memoryLimits.ts) の値。macOS は既定の値)。関数の中の配列は、合わせてこの大きさまで置けます。再帰の深さは TypedCode のほうが浅く、引数 1 つの関数でおよそ 1 万段です (ブラウザの上限。Chromium で確かめた値で、関数の引数と変数が多いほど浅くなります)。
+
+プログラムが使えるメモリは、TypedCode では大域の配列・スタック・`malloc` を合わせて 1 GiB までです。超える `malloc` は `NULL` を返し、ターミナルに理由が 1 回だけ出ます。macOS にはこの上限がありません。
 
 #### バッファリング
 

@@ -32,8 +32,8 @@ import { checkInputFiles, normalizeInputPath } from '../files/executionFiles.js'
 import { checkProgramSources, isCSourcePath } from '../files/programSources.js';
 import { parseClangErrors } from './clangDiagnostics.js';
 import { PROGRAM_STOPPED_NOTICE, SDK_CORRUPTED_NOTICE } from './clangWorkerProtocol.js';
+import { ALLOCATION_FAILED_NOTICE, MEMORY_LINK_ARG } from './memoryLimits.js';
 import { describeRuntimeError } from './runtimeErrorMessage.js';
-import { STACK_LINK_ARG } from './stackSize.js';
 import {
   C_SOURCE_FILE,
   CLANG_TEMP_DIR,
@@ -66,8 +66,8 @@ export type { ParsedError } from '../interfaces/ILanguageExecutor.js';
  */
 const EMULATED_CLOCKS_DEFINE = ['-D_WASI_EMULATED_PROCESS_CLOCKS'];
 
-/** 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。理由は `EMULATED_CLOCKS_DEFINE` と `stackSize.ts` */
-const LINK_ARGS = ['-lwasi-emulated-process-clocks', STACK_LINK_ARG];
+/** 利用者のコードの後ろに付けるリンクの引数 (C / C++ 共通)。理由は `EMULATED_CLOCKS_DEFINE` と `memoryLimits.ts` */
+const LINK_ARGS = ['-lwasi-emulated-process-clocks', MEMORY_LINK_ARG];
 
 /**
  * 出力の target (C / C++ 共通)。WASI preview1 の wasm を作り、Wasmer の sandbox で動かす
@@ -171,6 +171,9 @@ export { WasmerSdkCorruptedError };
  * `getcwd()` は `/` のままで、相対パスの `fopen("input.txt")` や `fopen("output/a.txt", "w")` が ENOENT で落ちる。
  * main より前に `chdir` すれば相対パスがすべて `WORKSPACE_DIR` から解決される。失敗しても黙って続ける (相対パスを
  * 使わないプログラムには関係が無い)
+ *
+ * `malloc`・`calloc`・`realloc` も同じ翻訳単位で包み (`MEMORY_LINK_ARG` の `--wrap`)、確保に失敗したら
+ * `ALLOCATION_FAILED_NOTICE` を 1 回だけ stderr に出す (#1479)。戻り値と `errno` は元の関数のまま返す
  */
 export const STDOUT_SUPPORT_SOURCE = `/* TypedCode: unbuffered stdout for immediate output (#709) */
 #include <stdio.h>
@@ -184,6 +187,34 @@ __attribute__((constructor))
 static void __typedcode_init_cwd(void) {
     (void)chdir("${WORKSPACE_DIR}");
 }
+/* TypedCode: say why an allocation failed, once per run (#1479) */
+#include <errno.h>
+#include <stdlib.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+void *__real_malloc(size_t size);
+void *__real_calloc(size_t count, size_t size);
+void *__real_realloc(void *old, size_t size);
+static void *__typedcode_allocated(void *p, int wanted) {
+    static int shown = 0;
+    if (!p && wanted && !shown) {
+        static const char notice[] = ${JSON.stringify(`${ALLOCATION_FAILED_NOTICE}\n`)};
+        int saved = errno;
+        shown = 1;
+        (void)write(2, notice, sizeof notice - 1);
+        errno = saved;
+    }
+    return p;
+}
+void *__wrap_malloc(size_t size) { return __typedcode_allocated(__real_malloc(size), size > 0); }
+void *__wrap_calloc(size_t count, size_t size) {
+    return __typedcode_allocated(__real_calloc(count, size), count > 0 && size > 0);
+}
+void *__wrap_realloc(void *old, size_t size) { return __typedcode_allocated(__real_realloc(old, size), size > 0); }
+#ifdef __cplusplus
+}
+#endif
 `;
 
 /** Options for compiling with different settings */
