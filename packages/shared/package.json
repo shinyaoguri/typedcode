@@ -17,7 +17,7 @@
     "mutate": "node ../../scripts/stryker-guard.mjs && stryker run"
   },
   "dependencies": {
-    "@noble/hashes": "^2.4.0",
+    "@noble/hashes": "^2.5.1",
     "jszip": "^3.10.2"
   },
   "devDependencies": {
