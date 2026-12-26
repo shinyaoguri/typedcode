@@ -688,10 +688,20 @@ export const en: TranslationKeys = {
   // Exam mode (ADR-0006 / ADR-0008)
   exam: {
     problemPlaceholder: 'Exam mode. The problem will appear in this panel (problem distribution coming later).',
+    problemUnavailable:
+      'The problem statement could not be loaded. You can keep editing and submitting your answer. Ask the proctor for the problem statement.',
     fullscreenWarning:
       '⚠ You are outside fullscreen. Recording continues, but this state is logged in your exam record.',
     sebOutsideWarning:
       'This exam is meant to be taken in Safe Exam Browser, but it is open outside Safe Exam Browser. You can take the exam and recording continues, but your exam record will show that it was opened outside Safe Exam Browser.',
+    inputConditions: {
+      externalTextDenied:
+        'Pasting or dropping text from outside is turned off for this exam. You can still copy and paste within your answer.',
+      externalTextAllowed:
+        'Pasting and dropping text from outside is allowed for this exam. What you paste is recorded in your proof.',
+      unknown:
+        'The input conditions for this exam (pasting and typing aids) can’t be checked. The editor continues as if none were set. You can keep editing, saving and submitting.',
+    },
     enterFullscreen: 'Enter fullscreen',
     fsEntered: 'Entered fullscreen',
     fsExited: 'Exited fullscreen',

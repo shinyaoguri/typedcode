@@ -1,20 +1,5 @@
 /* Safe Exam Browser (SEB) を指定した試験 (#1054 / ADR-0064)。 */
 
-/* SEB の外で開いたときの常時の警告 (ui/components/SebOutsideNotice.ts)。titlebar の直後に flex のフローで積む (重ならない)。
-   閉じるボタンは無い。色はフルスクリーンの警告 (ADR-0008) と同じ系統 */
-.seb-outside-banner {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 6px 14px;
-  background: #6b4a00;
-  color: #ffe8a3;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border-color, #333);
-}
-
 /* 外へ移る導線を出さない (app/pageExits.ts)。移るためだけの項目は隠し、文の中のリンクは文字として残して押せなくする
    (キーボードと中ボタンで押したときは pageExits.ts が止める)。保存の a[download] は対象外 */
 html[data-page-exits="hidden"] [data-page-exit] {

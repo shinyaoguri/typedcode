@@ -15,7 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../i18n/index.js', () => ({ t: (key: string) => key }));
 vi.mock('../../ui/components/LogViewer.js', () => ({ LogViewer: class {} }));
 
-const { showNotification } = await import('../AppHelpers.js');
+const { notificationDurationMs } = await import('../notificationDuration.js');
+const { showMergedNotification, showNotification } = await import('../AppHelpers.js');
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (path: string): string => readFileSync(resolve(here, path), 'utf8');
@@ -80,6 +81,33 @@ describe('announcing a notification to screen readers (#1232)', () => {
     const second = announcedWithin(1000);
 
     expect([first, second]).toEqual([['保存しました'], ['保存しました']]);
+  });
+
+  // #1322: 続けて操作するたびに同じ理由を読み上げない
+  it('does not announce a merged notification again while it is shown, but keeps it on screen longer', () => {
+    const duration = notificationDurationMs('できません');
+    showMergedNotification('できません', 'refused');
+    const first = announcedWithin(duration - 100);
+    showMergedNotification('できません', 'refused');
+    const again = announcedWithin(duration - 100);
+
+    expect([first, again]).toEqual([['できません'], []]);
+    expect(notification().classList.contains('hidden')).toBe(false);
+
+    vi.advanceTimersByTime(200);
+    expect(notification().classList.contains('hidden')).toBe(true);
+    expect(region().textContent).toBe('');
+  });
+
+  it('announces a merged notification again after it was hidden or another one replaced it', () => {
+    showMergedNotification('できません', 'refused');
+    vi.advanceTimersByTime(60_000);
+    showMergedNotification('できません', 'refused');
+    expect(announcedWithin(1000)).toEqual(['できません']);
+
+    showNotification('保存しました');
+    showMergedNotification('できません', 'refused');
+    expect(announcedWithin(1000)).toEqual(['できません']);
   });
 
   it('announces only the later of two notifications shown back to back', () => {

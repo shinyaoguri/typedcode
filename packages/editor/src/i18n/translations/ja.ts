@@ -687,9 +687,18 @@ export const ja: TranslationKeys = {
   // 試験モード (ADR-0006 / ADR-0008)
   exam: {
     problemPlaceholder: '試験モードです。問題はこの欄に表示されます（問題の配布は今後実装予定）。',
+    problemUnavailable:
+      '問題文を読み込めませんでした。答案の編集と提出はこのまま続けられます。問題文は監督者に確認してください。',
     fullscreenWarning: '⚠ フルスクリーン外で受験中です。記録は継続されますが、この状態は試験ログに残ります。',
     sebOutsideWarning:
       'この試験は Safe Exam Browser で受ける指定です。いまは Safe Exam Browser の外で開いています。受験と記録は続けられますが、Safe Exam Browser の外で開いたことが試験ログに残ります。',
+    inputConditions: {
+      externalTextDenied:
+        'この試験では、外からの貼り付けとドロップはできません。答案の中のコピーと貼り付けは使えます。',
+      externalTextAllowed: 'この試験では、外からの貼り付けとドロップが許可されています。貼った文字列は証明に残ります。',
+      unknown:
+        'この試験の入力条件（貼り付けや入力補助の指定）を確かめられません。指定が無い試験と同じ動作で続けます。編集・保存・提出はそのまま行えます。',
+    },
     enterFullscreen: 'フルスクリーンで受験',
     fsEntered: 'フルスクリーン開始',
     fsExited: 'フルスクリーン解除',
