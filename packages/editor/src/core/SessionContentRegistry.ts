@@ -6,6 +6,8 @@
  * 複数タブ間での内部ペーストをサポートする。
  */
 
+import type { StoredEvent } from '@typedcode/shared';
+
 /**
  * 全タブのコンテンツを取得するコールバック型
  */
@@ -45,6 +47,16 @@ export class SessionContentRegistry {
       if (firstKey !== undefined) {
         this.copiedContent.delete(firstKey);
       }
+    }
+  }
+
+  /**
+   * 復元したタブの記録から、コピーの控えを作り直す (#1322)。控えはメモリにしか無いので、作り直さないと、切り取ってから
+   * 読み込み直した自分のコード (本文にはもう無い) の貼り戻しが、外からの貼り付けに見える
+   */
+  restoreCopiedContent(events: readonly Pick<StoredEvent, 'type' | 'data'>[]): void {
+    for (const { type, data } of events) {
+      if (type === 'copyOperation' && typeof data === 'string') this.registerCopiedContent(data);
     }
   }
 

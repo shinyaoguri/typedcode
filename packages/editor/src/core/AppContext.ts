@@ -13,6 +13,7 @@ import type { LogViewer } from '../ui/components/LogViewer.js';
 import type { ThemeManager } from '../editor/ThemeManager.js';
 import type { CTerminal } from '@typedcode/code-runtime/terminal';
 import type { EventRecorder } from './EventRecorder.js';
+import type { InputConditions } from './inputConditions.js';
 import type { EditorMode, ModeCapabilities } from './mode.js';
 import type { ClassWorkspace, ExamWorkspace } from './workspace.js';
 import type { SessionContentRegistry } from './SessionContentRegistry.js';
@@ -134,6 +135,8 @@ export interface AppContext {
   classWorkspace: ClassWorkspace | null;
   /** 試験の作業スペース (#889)。入口の `/exam` と試験以外では null。 */
   examWorkspace: ExamWorkspace | null;
+  /** 開いている試験の入力条件 (#1322)。試験のタブを開くときに 1 回決め、後から変えない */
+  inputConditions: InputConditions;
   /**
    * 実効の能力 (単一の真実源)。mode の能力に、作業スペースの方針 (#645 / #646) を重ねたもの。起動時に決まり、変わらない。
    */

@@ -734,9 +734,17 @@ export interface TranslationKeys {
   // Exam mode (ADR-0006 / ADR-0008)
   exam: {
     problemPlaceholder: string;
+    /** 再開した試験の問題文を読めないとき (#1322) */
+    problemUnavailable: string;
     fullscreenWarning: string;
     /** SEB で受ける指定の試験を SEB の外で開いたときの常時の警告 (#1054) */
     sebOutsideWarning: string;
+    /** 試験の入力条件 (#1322 / ADR-1017)。前の 2 つは監督コードを入れる前の画面にも出す */
+    inputConditions: {
+      externalTextDenied: string;
+      externalTextAllowed: string;
+      unknown: string;
+    };
     enterFullscreen: string;
     fsEntered: string;
     fsExited: string;

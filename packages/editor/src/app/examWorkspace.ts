@@ -3,14 +3,17 @@
  *
  * - `moveToExamWorkspace`: 出題者の署名を確かめてから、封印されたままのファイルを渡して作業スペースへ移る
  * - `receivedExamPackage`: 作業スペースの側で、渡されたファイルを受け取る
+ * - `resumedInputConditions`: 再開した試験の入力条件を、開いたときに保存したファイルから読む
  * - `hasExamLeftAtEntry`: 作業スペースより前からある `/exam` の保存領域に、続きを開ける試験が残っているか
  *
  * **封印解除・監督コードの入力・root の束縛はどれも作業スペースのゲートで行う**。ここを通るのは封印されたファイルだけ。
  */
 
 import type { ExamAuthorityKey } from '@typedcode/shared';
+import { TYPING_PROOF_V2_SPEC, type TabProofSpec } from '../config/proofSpec.js';
 import type { AppContext } from '../core/AppContext.js';
 import type { EntryPrefix } from '../core/entryPrefix.js';
+import type { InputConditions } from '../core/inputConditions.js';
 import { tabsKey } from '../core/storageKeys.js';
 import { examWorkspaceFor, examWorkspacePath, type ExamWorkspace } from '../core/workspace.js';
 import { ExamPackageStore } from '../services/ExamPackageStore.js';
@@ -18,13 +21,14 @@ import { PendingExamPackageStore, type PickedExamPackage } from '../services/Pen
 import {
   parseSealedExamPackage,
   sealedExamPackageHash,
+  sealedExamPackageInput,
   sealedExamPackageRequiresSeb,
   verifySealedExamPackage,
   type SealedExamPackage,
 } from '../services/sealedExamPackage.js';
 import type { SessionStorageService } from '../services/SessionStorageService.js';
 import { readSealedExamPackage, type ExamPackageAcceptance } from '../ui/components/examPackageIntake.js';
-import { examPackageHashOf, type ExamBoundProof } from './examBinding.js';
+import { examPackageHashOf, examProblemIdOf, type ExamBoundProof } from './examBinding.js';
 
 /** 移った (`moved`)。移らなかった理由は、出題者の署名を確かめられない (`untrusted`)・渡せない (`move-failed`) */
 export type ExamMoveResult = 'moved' | 'untrusted' | 'move-failed';
@@ -90,6 +94,25 @@ function storedExamPackage(): SealedExamPackage | null {
   if (!stored) return null;
   const parsed = parseSealedExamPackage(stored.manifest);
   return parsed.ok ? parsed.file : null;
+}
+
+/**
+ * 再開した試験の入力条件 (#1322 / ADR-1017 の決定 4)。解錠のときに保存した問題パッケージのうち、証明が束縛している
+ * `packageHash` と同じ内容のものから読む。同じ内容なら、解錠のときに出題者の署名を確かめてある。保存領域のファイルが
+ * 消えた・壊れた・書き換えられたときは `'unknown'` (止めずに、指定が無いときと同じに続ける)。
+ */
+export function resumedInputConditions(
+  proofs: readonly (ExamBoundProof & { readonly spec: TabProofSpec })[]
+): InputConditions {
+  // 条件を持てるのは exam-package@2 だけで、それを開いたタブは typing-proof@2 で記録する
+  const bound = proofs.filter((proof) => proof.spec === TYPING_PROOF_V2_SPEC && examPackageHashOf(proof) !== undefined);
+  for (const proof of bound) {
+    const parsed = parseSealedExamPackage(ExamPackageStore.get(examProblemIdOf(proof) ?? '')?.manifest);
+    if (parsed.ok && sealedExamPackageHash(parsed.file) === examPackageHashOf(proof)) {
+      return sealedExamPackageInput(parsed.file);
+    }
+  }
+  return bound.length > 0 ? 'unknown' : null;
 }
 
 /** 記録中の試験が、`picked` とは違う内容の問題パッケージに束縛されているか (束縛を読めなければ false) */

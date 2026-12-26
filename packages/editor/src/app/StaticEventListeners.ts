@@ -6,16 +6,18 @@
 import type { AppContext } from '../core/AppContext.js';
 import type { CursorPosition, RecordEventInput, DetectedEvent } from '@typedcode/shared';
 import { attachExternalTextDrop } from '@typedcode/app-ui/external-text-drop';
+import { refusesExternalText } from '../core/inputConditions.js';
 import { unknownEdit } from '../editor/unknownEdit.js';
 import { CopyDetector, type CopiedText } from '../tracking/CopyDetector.js';
 import { InputDetector, type IgnoreTarget } from '../tracking/InputDetector.js';
 import { externalPasteEvent } from '../tracking/externalPaste.js';
+import { attachExternalTextGuard } from '../tracking/externalTextGuard.js';
 import { ignoreWidgetInput, isTextDropOnOverlay } from '../tracking/findWidgetInput.js';
 import { routePasteCommandThroughPasteEvent } from '../tracking/pasteCommand.js';
 import { isTurnstileConfigured } from '../services/TurnstileService.js';
 import { recordsFindReplace } from '../config/proofSpec.js';
 import { t } from '../i18n/index.js';
-import { showNotification } from './AppHelpers.js';
+import { showMergedNotification, showNotification } from './AppHelpers.js';
 import { handleBeforeUnload } from './beforeUnloadGuard.js';
 import { setupResetDialog } from './resetDialog.js';
 import { handleTemplateDrop, isTemplateFile } from './TemplateHandler.js';
@@ -55,6 +57,9 @@ export function setupStaticEventListeners(ctx: AppContext): void {
     return overlay;
   };
 
+  /** 外からの貼り付けとドロップを受け付けない試験か (#1322)。試験のタブを開くまで決まらないので、操作のたびに見る */
+  const refusesExternal = (): boolean => refusesExternalText(ctx.inputConditions);
+
   // オーバーレイを表示
   const showDropOverlay = (): void => {
     if (!dropOverlay) {
@@ -71,6 +76,7 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   if (editorArea) {
     // ドラッグ開始時（ウィンドウ全体で検知）
     document.addEventListener('dragenter', (e) => {
+      if (refusesExternal()) return;
       const event = e as DragEvent;
       const items = event.dataTransfer?.items;
 
@@ -294,13 +300,24 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   const ignoreTarget: IgnoreTarget = (eventType, target) =>
     ignoreWidgetInput(eventType, target, recordsReplacementSource());
 
+  const editorContainer = ctx.editor.getContainerDomNode();
+  const dropZone = editorArea instanceof HTMLElement ? editorArea : editorContainer;
+  // 禁止した試験では、下の検出器・検索の窓の追跡・Monaco より先に止める (#1322)
+  attachExternalTextGuard({
+    dropZone,
+    editorContainer,
+    refuses: refusesExternal,
+    isInternalContent: (text) => ctx.contentRegistry.isInternalContent(text),
+    onRefused: () => showMergedNotification(t('exam.inputConditions.externalTextDenied'), 'external-text-refused'),
+  });
+
   // paste は Monaco に渡したコンテナ (#editor。Monaco 以外は入らない) で拾う。target は Monaco の
   // 入力要素 (EditContext の div か textarea) でコンテナの子孫になる。document.body で拾うと、ターミナル
   // (xterm の textarea) やエディタ外のフォームへの貼り付けまでコードへの外部入力としてカーソル位置に
   // 記録してしまう (stdin は terminalInput の経路で別に記録される)。
   // コンテナの中でも、検索・置換ウィジェットの検索欄とコマンドパレットへの paste はコードを変えないので拾わない。置換欄への
   // paste は「すべて置換」でコードに入りうるので拾う。詳細は findWidgetInput.ts (#732)
-  new InputDetector(ctx.editor.getContainerDomNode(), onDetected, ['paste'], { ignoreTarget });
+  new InputDetector(editorContainer, onDetected, ['paste'], { ignoreTarget });
   // メニューとコマンドパレットからの貼り付けは、そのままだと paste イベントを起こさず、上の検出器に届かない (#1219)
   routePasteCommandThroughPasteEvent();
   // Ctrl+Enter は実行に使うので、Monaco に空行を入れさせない (#1309)
@@ -313,14 +330,12 @@ export function setupStaticEventListeners(ctx: AppContext): void {
   // 1 つの検出器だけが drop を聞くので、Monaco の中への drop も 1 回だけ記録される。検索・置換ウィジェットの欄への
   // drop はコードではなく欄に入るので、paste と同じ規則で拾う (#1217)。コードに重なって出るほかの部品への文字列の drop は、
   // コードに入らないので拾わない (#1244)
-  const editorContainer = ctx.editor.getContainerDomNode();
-  const dropZone = editorArea instanceof HTMLElement ? editorArea : editorContainer;
   new InputDetector(dropZone, onDetected, ['drop'], {
     ignoreTarget: (eventType, target, data) =>
       ignoreTarget(eventType, target, data) || isTextDropOnOverlay(target, data, editorContainer),
   });
   // Monaco の中への文字列のドロップをコードに入れる。上の検出器が記録するドロップだけが入るように、一緒に付ける (#1167)
-  attachExternalTextDrop(ctx.editor);
+  attachExternalTextDrop(ctx.editor, () => !refusesExternal());
 
   // リセット機能 (ダイアログの開閉・確定。a11y は resetDialog.ts)
   setupResetDialog(ctx);
