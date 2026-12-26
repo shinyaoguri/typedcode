@@ -1,6 +1,6 @@
 # ADR-0045: PoSW の反復数を 1,000 に下げ、記録が入力に追いつくようにする
 
-- **Status**: Accepted (実装は #611)
+- **Status**: Accepted (実装は #611)。`typing-proof@2` では PoSW 自体を外した ([ADR-0068](0068-threat-model-and-drop-posw.md))。この反復数は `typing-proof@1` にだけ効く
 - **Date**: 2026-11-05
 - **Deciders**: @shinyaoguri
 - **PR / Commit**: (#241 を閉じる PR)
