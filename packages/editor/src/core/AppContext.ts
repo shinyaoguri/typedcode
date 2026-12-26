@@ -7,6 +7,7 @@
 
 import type * as monaco from 'monaco-editor';
 import type { TabManager } from '../ui/tabs/TabManager.js';
+import type { ExplorerPanel } from '../ui/explorer/ExplorerPanel.js';
 import type { TabUIController } from '../ui/tabs/TabUIController.js';
 import type { LogViewer } from '../ui/components/LogViewer.js';
 import type { ThemeManager } from '../editor/ThemeManager.js';
@@ -77,6 +78,8 @@ export interface AppContext {
   // Tab Management
   tabManager: TabManager | null;
   tabUIController: TabUIController | null;
+  /** 左のファイルの一覧 (#1394)。TabManager と一緒に作る */
+  explorer: ExplorerPanel | null;
 
   // Logging
   logViewer: LogViewer | null;

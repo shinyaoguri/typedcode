@@ -13,6 +13,7 @@ import {
 } from './helpers/app.js';
 import { writeFrozenExamPackage, writeFrozenProof, writeFrozenProofV2 } from './helpers/frozenProofs.js';
 import { replaceLines, runAndWait } from './helpers/cExecution.js';
+import { explorerSources, openExplorer } from './helpers/explorer.js';
 import { openRunArgsDialog, saveRunArgs, showTerminal } from './helpers/runArgs.js';
 import { openRunFiles, setRunFiles, textFile } from './helpers/runFiles.js';
 import { openScreenshotLightbox, writeScreenshotSubmission } from './helpers/screenshotSubmission.js';
@@ -364,6 +365,10 @@ const SHOTS = [
     file: '54-author-runtime-load-failure.png',
     caption:
       '出題 (/author): 実行系を読み込めなかったときの「検証」のパネルと「実行」の知らせ。取得を失敗させて表示 (#1381)',
+  },
+  {
+    file: '55-editor-explorer.png',
+    caption: 'エディタ (自由利用): 左のバーのボタンで開いたエクスプローラー。開いているソースが並ぶ (#1394)',
   },
 ] as const;
 
@@ -786,6 +791,25 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await openRunFiles(page);
     const mask = [page.locator('#titlebar-clock'), page.locator('#current-hash')];
     await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
+  });
+
+  // 55 (#1394): エクスプローラー。言語の違うソースを 2 つ開いておく
+  test('エクスプローラーを撮る @shots', async ({ page }) => {
+    const app = new EditorApp(page);
+    await app.openCasualFresh();
+    await app.addTab();
+    await app.setLanguage('python');
+    await openExplorer(page);
+    await expect(explorerSources(page)).resolves.toHaveLength(2);
+    // ボタンのツールチップと、タブを作った知らせを写さない
+    await page.mouse.move(640, 500);
+    await expect(page.locator('#block-notification')).toBeHidden();
+    await app.waitForSynced();
+    await page.screenshot({
+      path: out('55-editor-explorer.png'),
+      animations: 'disabled',
+      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
+    });
   });
 
   // 17 (#644): 未知のパスはエディタを起動せず、`/` へのリンクだけを出す
