@@ -11,10 +11,15 @@
 import type { StoredEvent } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import { elapsedText } from '../ui/elapsedText.js';
-import { buildProcessLanes, LANE_BINS, laneTicks, type LaneMark, type ProcessLanes } from './processLanes.js';
-
-/** 棒の図の高さ (viewBox の単位)。真ん中が 0 */
-const HEIGHT = 100;
+import {
+  buildProcessLanes,
+  LANE_BINS,
+  laneTicks,
+  TEXT_LANE_HEIGHT,
+  textLanePaths,
+  type LaneMark,
+  type ProcessLanes,
+} from './processLanes.js';
 
 export class ProcessLanesView {
   private times: number[] = [];
@@ -83,7 +88,8 @@ export class ProcessLanesView {
     return `${Math.min(1, Math.max(0, ratio || 0)) * 100}%`;
   }
 
-  private textRow({ inserted, deleted }: ProcessLanes): HTMLElement {
+  private textRow(lanes: ProcessLanes): HTMLElement {
+    const { inserted, deleted } = lanes;
     const label = element('div', 'lanes-label');
     label.title = t('lanes.scaleNote');
     label.append(
@@ -91,11 +97,11 @@ export class ProcessLanesView {
       this.labelLine(t('lanes.deleted'), sum(deleted), 'deleted')
     );
     const track = element('div', 'lanes-track');
-    const peak = Math.max(1, ...inserted, ...deleted);
+    const paths = textLanePaths(lanes);
     track.innerHTML = `
-      <svg viewBox="0 0 ${LANE_BINS} ${HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
-        <path class="lanes-inserted" d="${barsPath(inserted, peak, -1)}" />
-        <path class="lanes-deleted" d="${barsPath(deleted, peak, 1)}" />
+      <svg viewBox="0 0 ${LANE_BINS} ${TEXT_LANE_HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
+        <path class="lanes-inserted" d="${paths.inserted}" />
+        <path class="lanes-deleted" d="${paths.deleted}" />
       </svg>`;
     return this.rowOf('text', label, track);
   }
@@ -152,21 +158,6 @@ export class ProcessLanesView {
     }
     return this.rowOf('axis', element('div', 'lanes-label'), track);
   }
-}
-
-/**
- * 棒 1 組の path。`direction` は -1 が上向き。高さは文字数の平方根に比例させる: 一度に入った長い挿入 1 つのために、打った字の
- * 棒が見えなくなるのを防ぐ。1 文字でもあれば見える高さにする
- */
-function barsPath(values: readonly number[], peak: number, direction: 1 | -1): string {
-  const middle = HEIGHT / 2;
-  return values
-    .map((value, bin) => {
-      if (value <= 0) return '';
-      const height = Math.max(4, Math.sqrt(value / peak) * middle);
-      return `M${bin} ${middle}h1v${(direction * height).toFixed(1)}h-1z`;
-    })
-    .join('');
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);

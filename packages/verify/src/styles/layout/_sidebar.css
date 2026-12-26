@@ -71,6 +71,10 @@
   cursor: pointer;
 }
 
+.sidebar-action-btn[hidden] {
+  display: none;
+}
+
 .sidebar-action-btn:hover {
   background-color: var(--toolbar-hover-bg);
   color: var(--text-primary);

@@ -16,6 +16,8 @@
  *   (`QueueItem.submission`) は proof を送らずに提出物の位置で指す。Worker を作り直したら新しい Worker は提出物を持たないので、
  *   proof を送って proof 1 件の入口で検証させる。読み込みの途中で Worker を作り直したら、新しい Worker に読ませ直す。
  *   提出物の項目がすべて済んだら (`endSubmission` の後)、Worker に提出物を手放させる
+ * - 一括の読み込みの間は次の検証を始めない (`setHeld`)。読み込みも同じ 1 本の Worker が行うので、間に検証を挟むと、画面に出る
+ *   (サイドバーと提出物の一覧) のが、ほとんどの検証の済んだ後になる (#1443)
  */
 
 import type {
@@ -85,6 +87,9 @@ export class VerificationQueue {
   /** 応答を返せないまま続いた Worker 障害の回数 (Worker が result / error を返せば 0 に戻す)。 */
   private consecutiveWorkerFailures = 0;
 
+  /** 次の検証を始めずに待つか (`setHeld`) */
+  private isHeld: () => boolean = () => false;
+
   private onProgressCallback: ProgressCallback | null = null;
   private onCompleteCallback: CompleteCallback | null = null;
   private onErrorCallback: ErrorCallback | null = null;
@@ -144,6 +149,16 @@ export class VerificationQueue {
    */
   setMode(mode: VerificationMode): void {
     this.mode = mode;
+  }
+
+  /** `isHeld` が true の間は、処理中の 1 件だけを終え、次を始めない。false に戻ったら `resume` を呼ぶ */
+  setHeld(isHeld: () => boolean): void {
+    this.isHeld = isHeld;
+  }
+
+  /** 待っている項目があれば始める */
+  resume(): void {
+    if (!this.isProcessing) this.processNext();
   }
 
   /**
@@ -253,9 +268,7 @@ export class VerificationQueue {
     if (at === -1) this.queue.push(entry);
     else this.queue.splice(at, 0, entry);
 
-    if (!this.isProcessing) {
-      this.processNext();
-    }
+    this.resume();
   }
 
   /**
@@ -416,7 +429,7 @@ export class VerificationQueue {
    * 次のアイテムを処理
    */
   private processNext(): void {
-    const next = this.queue.shift();
+    const next = this.isHeld() ? undefined : this.queue.shift();
     if (!next) {
       this.isProcessing = false;
       this.processing = null;

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import {
   DISPLAYED_REPLAY_CANDIDATES,
@@ -264,6 +264,21 @@ export interface ChartCanvasSize {
   clientWidth: number;
   clientHeight: number;
   dpr: number;
+}
+
+/** 提出物の一覧の 1 行の状態契約 (`#submission-rows .submission-row` の `data-*`。#1443)。検査していないものの値は null */
+export interface VerifySubmissionRow {
+  /** 提出物の名前 */
+  name: string;
+  /** 中の proof の status のうち、いちばん重いもの */
+  status: VerifyFileStatus;
+  files: number;
+  /** 「記録」の印の種類 (`services/submissionRows.ts` の `RecordKind`) */
+  record: string;
+  integrity: string | null;
+  brokenAt: number | null;
+  temporal: string | null;
+  attention: boolean;
 }
 
 const UNSETTLED: ReadonlySet<string> = new Set(['pending', 'verifying']);
@@ -1048,6 +1063,38 @@ export class VerifyWebApp {
   /** `filename` のタブの閉じるボタンを押す (ファイルはサイドバーに残る)。 */
   async closeTab(filename: string): Promise<void> {
     await this.page.locator(`#tabbar .tab[data-filename="${cssEscape(filename)}"] .tab-close`).click();
+  }
+
+  /** 提出物の一覧 (#1443) に見えている行を、上から順に返す。絞り込みで隠れた行は入らない */
+  async submissionRows(): Promise<VerifySubmissionRow[]> {
+    return this.page.locator('#submission-rows .submission-row:not([hidden])').evaluateAll((rows) =>
+      rows.map((row) => {
+        const { submission, status, files, record, integrity, brokenAt, temporal, attention } = (row as HTMLElement)
+          .dataset;
+        return {
+          name: submission ?? '',
+          status: (status ?? '') as VerifyFileStatus,
+          files: Number(files),
+          record: record ?? '',
+          integrity: integrity ?? null,
+          brokenAt: brokenAt === undefined ? null : Number(brokenAt),
+          temporal: temporal ?? null,
+          attention: attention === 'true',
+        };
+      })
+    );
+  }
+
+  submissionRow(name: string): Locator {
+    return this.page.locator(`#submission-rows .submission-row[data-submission="${cssEscape(name)}"]`);
+  }
+
+  /** 一覧の件数 (`#submission-summary` の `data-*`) */
+  async submissionCounts(): Promise<{ total: number; checking: number; intact: number }> {
+    const { total, checking, intact } = await this.page
+      .locator('#submission-summary')
+      .evaluate((el) => ({ ...(el as HTMLElement).dataset }));
+    return { total: Number(total), checking: Number(checking), intact: Number(intact) };
   }
 
   /** `#tabbar .tab[data-active="true"]` の表示名。アクティブなタブが無ければ null。 */

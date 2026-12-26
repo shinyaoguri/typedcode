@@ -32,6 +32,7 @@ import {
   openProgramSourcesDialog,
   saveProgramSources,
 } from './helpers/programSources.js';
+import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
   CHECK_PROBLEMS,
@@ -585,6 +586,23 @@ const SHOTS = [
     file: '79-author-checks-stale-light.png',
     caption: '作問画面: 79 と同じ画面を明るいテーマの英語で (#1444)',
   },
+  {
+    file: '80-verify-submissions.png',
+    caption:
+      '検証 Web: 提出物の一覧 (#1443)。途切れた記録・対応していない版・読めないファイル・ファイルが複数ある提出物が並ぶ',
+  },
+  {
+    file: '80-verify-submissions-dark.png',
+    caption: '検証 Web: 80 と同じ画面を暗いテーマで (#1443)',
+  },
+  {
+    file: '81-verify-submissions-filtered.png',
+    caption: '検証 Web: 提出物の一覧を「途切れ・未確認だけ」で絞り込み、行を選んだところ (#1443)',
+  },
+  {
+    file: '81-verify-submissions-filtered-dark.png',
+    caption: '検証 Web: 81 と同じ画面を暗いテーマで (#1443)',
+  },
 ] as const;
 
 type ShotFile = (typeof SHOTS)[number]['file'];
@@ -1059,6 +1077,21 @@ async function shootAuthorCases(page: Page, file: ShotFile): Promise<void> {
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.mouse.move(640, 790);
   await page.screenshot({ path: out(file), animations: 'disabled', mask: [page.locator('#author-sb-token')] });
+}
+
+/** 提出物の一覧 (#1443) を、読み込み直後と、絞り込んで行を選んだ状態で撮る */
+async function shootSubmissions(page: Page, all: ShotFile, filtered: ShotFile): Promise<void> {
+  const web = new VerifyWebApp(page);
+  await web.open('fast');
+  await web.addFiles(await writeSubmissionZips(test.info().outputPath('submissions'), MIXED_SUBMISSIONS));
+  await expect.poll(() => web.submissionCounts()).toMatchObject({ total: 10, checking: 0 });
+  await page.screenshot({ path: out(all), animations: 'disabled' });
+
+  await page.locator('#submission-attention').click();
+  await page.locator('#submission-filter').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.screenshot({ path: out(filtered), animations: 'disabled' });
 }
 
 /** 検証 1 件の画面を、下のパネルの 4 つのタブごとに撮る (#1442) */
@@ -1917,6 +1950,19 @@ test.describe('見た目・動きの証跡 @shots', () => {
         evidence: '75-verify-panel-evidence-dark.png',
         screens: '76-verify-panel-screens-dark.png',
       });
+    });
+  });
+
+  // 80・81 (#1443): 提出物の一覧
+  test('検証 Web の提出物の一覧を撮る @shots', async ({ page }) => {
+    await shootSubmissions(page, '80-verify-submissions.png', '81-verify-submissions-filtered.png');
+  });
+
+  test.describe('提出物の一覧の暗いテーマ', () => {
+    test.use({ colorScheme: 'dark' });
+
+    test('検証 Web の提出物の一覧を暗いテーマで撮る @shots', async ({ page }) => {
+      await shootSubmissions(page, '80-verify-submissions-dark.png', '81-verify-submissions-filtered-dark.png');
     });
   });
 

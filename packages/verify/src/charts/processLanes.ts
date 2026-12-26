@@ -119,6 +119,50 @@ function awaySpans(events: readonly StoredEvent[], durationMs: number): AwaySpan
   return spans;
 }
 
+/** 書いた字と消した字の棒だけ (提出物の一覧の小さな帯。#1443)。`durationMs` は記録の始まりからの時間 */
+export type TextLane = Pick<ProcessLanes, 'durationMs' | 'inserted' | 'deleted'>;
+
+/** 1 つの提出物の記録を重ねる。どれも自分の記録の始まりを 0 とし、いちばん長いものの幅の同じ時刻の区切りへ足す */
+export function overlayTextLanes(lanes: readonly TextLane[]): TextLane {
+  if (lanes.length === 1) return lanes[0]!;
+  const durationMs = Math.max(0, ...lanes.map((lane) => lane.durationMs));
+  const inserted = new Array<number>(LANE_BINS).fill(0);
+  const deleted = new Array<number>(LANE_BINS).fill(0);
+  for (const lane of lanes) {
+    const scale = durationMs === 0 ? 1 : lane.durationMs / durationMs;
+    for (let bin = 0; bin < LANE_BINS; bin++) {
+      const at = Math.floor((bin + 0.5) * scale);
+      inserted[at]! += lane.inserted[bin]!;
+      deleted[at]! += lane.deleted[bin]!;
+    }
+  }
+  return { durationMs, inserted, deleted };
+}
+
+/** 棒の図の高さ (viewBox の単位)。真ん中が 0 */
+export const TEXT_LANE_HEIGHT = 100;
+
+/** 書いた字 (上向き) と消した字 (下向き) の棒の path。高さは文字数の平方根に比例する */
+export function textLanePaths({ inserted, deleted }: TextLane): { inserted: string; deleted: string } {
+  const peak = Math.max(1, ...inserted, ...deleted);
+  return { inserted: barsPath(inserted, peak, -1), deleted: barsPath(deleted, peak, 1) };
+}
+
+/**
+ * 棒 1 組の path。`direction` は -1 が上向き。高さは文字数の平方根に比例させる: 一度に入った長い挿入 1 つのために、打った字の
+ * 棒が見えなくなるのを防ぐ。1 文字でもあれば見える高さにする
+ */
+function barsPath(values: readonly number[], peak: number, direction: 1 | -1): string {
+  const middle = TEXT_LANE_HEIGHT / 2;
+  return values
+    .map((value, bin) => {
+      if (value <= 0) return '';
+      const height = Math.max(4, Math.sqrt(value / peak) * middle);
+      return `M${bin} ${middle}h1v${(direction * height).toFixed(1)}h-1z`;
+    })
+    .join('');
+}
+
 /** 0 から `durationMs` までの目盛りの時刻 (ms)。きりのよい間隔で、多くても 7 つ */
 export function laneTicks(durationMs: number): number[] {
   const seconds = durationMs / 1000;

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { summarizeProcess, type StoredEvent } from '@typedcode/shared';
-import { buildProcessLanes, LANE_BINS, laneTicks } from '../processLanes.js';
+import { buildProcessLanes, LANE_BINS, laneTicks, overlayTextLanes } from '../processLanes.js';
 
 const event = (timestamp: number, type: string, rest: object = {}) =>
   ({ timestamp, type, data: null, ...rest }) as unknown as StoredEvent;
@@ -98,5 +98,16 @@ describe('laneTicks', () => {
 
   it('has only the start for a record without a length', () => {
     expect(laneTicks(0)).toEqual([0]);
+  });
+});
+
+describe('overlayTextLanes', () => {
+  it('starts every recording at the left and keeps the characters at their own time', () => {
+    const long = buildProcessLanes([insert(0, 'ab'), insert(10_000, 'c')]);
+    const short = buildProcessLanes([insert(3_000, 'de'), insert(8_000, 'f')]);
+    const { durationMs, inserted } = overlayTextLanes([short, long]);
+
+    expect(durationMs).toBe(10_000);
+    expect([inserted[0], inserted[LANE_BINS * 0.8 - 1], inserted.at(-1), sum(inserted)]).toEqual([2, 1, 1, 6]);
   });
 });

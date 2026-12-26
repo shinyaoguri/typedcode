@@ -13,7 +13,11 @@ export class VerifyTabManager {
   private activeTabId: string | null = null;
   private tabOrder: string[] = []; // タブの表示順序を保持
 
+  /** タブではない画面 (提出物の一覧) を出している間。足したタブを、勝手にアクティブにしない (#1443) */
+  private holdingNone = false;
+
   private onChangeCallback: TabChangeCallback | null = null;
+  private onUpdateCallback: ((tab: VerifyTabState) => void) | null = null;
 
   /**
    * タブを追加
@@ -23,7 +27,7 @@ export class VerifyTabManager {
     this.tabOrder.push(state.id);
 
     // 最初のタブの場合はアクティブにする
-    if (this.activeTabId === null) {
+    if (this.activeTabId === null && !this.holdingNone) {
       this.activeTabId = state.id;
       this.onChangeCallback?.(state, null);
     }
@@ -39,6 +43,7 @@ export class VerifyTabManager {
     const updated = { ...tab, ...updates };
     this.tabs.set(id, updated);
     if (updated.screenshots !== tab.screenshots) this.releaseUnusedScreenshots(tab.screenshots);
+    this.onUpdateCallback?.(updated);
 
     // アクティブタブが更新された場合はonChangeも呼ぶ
     if (id === this.activeTabId) {
@@ -90,6 +95,7 @@ export class VerifyTabManager {
 
     const prevTab = this.activeTabId ? (this.tabs.get(this.activeTabId) ?? null) : null;
     this.activeTabId = id;
+    this.holdingNone = false;
 
     this.onChangeCallback?.(tab, prevTab);
   }
@@ -97,9 +103,11 @@ export class VerifyTabManager {
   /**
    * アクティブを外す (タブ自体は残す)。onChange は呼ばない: 表示するタブが無くなった
    * ときに TabController が welcome を出す側で、ここから何かを描画させない。
+   * `hold` なら、次に `switchTab` か `clearActiveTab` を呼ぶまで、足したタブもアクティブにしない。
    */
-  clearActiveTab(): void {
+  clearActiveTab({ hold = false } = {}): void {
     this.activeTabId = null;
+    this.holdingNone = hold;
   }
 
   /**
@@ -135,5 +143,10 @@ export class VerifyTabManager {
    */
   setOnChange(callback: TabChangeCallback): void {
     this.onChangeCallback = callback;
+  }
+
+  /** どのタブの更新でも呼ぶ (検証の進みの更新も含む)。アクティブなタブの描画より先に呼ぶ */
+  setOnUpdate(callback: (tab: VerifyTabState) => void): void {
+    this.onUpdateCallback = callback;
   }
 }

@@ -25,6 +25,7 @@
 @import "./components/_statusbar.css";
 @import "./components/_beta-notice.css";
 @import "./components/_welcome.css";
+@import "./components/_submission-list.css";
 @import "./components/_result-panel.css";
 @import "./components/_result-view.css";
 @import "./components/_timeline.css";

@@ -8,6 +8,7 @@ import type {
   TypingAssistCode,
   TypingAssistItem,
 } from '@typedcode/shared';
+import type { RecordKind, TimeKind } from '../services/submissionRows.js';
 
 /**
  * Translation keys for Verify application
@@ -497,6 +498,37 @@ export interface VerifyTranslationKeys {
     toggleSide: string;
     processUnreadable: string;
     operationsNone: string;
+  };
+  /** 提出物の一覧 (#1443)。`record` と `anchor` は、行の印の種類ごとの短い文 */
+  submissions: {
+    title: string;
+    open: string;
+    filter: string;
+    attentionOnly: string;
+    attentionNote: string;
+    checking: string;
+    intact: string;
+    shown: string;
+    noMatch: string;
+    keyboardHint: string;
+    columnName: string;
+    columnFiles: string;
+    columnProcess: string;
+    processSpan: string;
+    processNote: string;
+    columnTime: string;
+    timeNote: string;
+    columnLength: string;
+    lengthNote: string;
+    columnRecord: string;
+    columnAnchor: string;
+    length: string;
+    lane: string;
+    notCheckedValues: string;
+    moreFiles: string;
+    ofFiles: string;
+    record: Record<RecordKind, string>;
+    anchor: Record<TimeKind, string>;
   };
   timeline: {
     title: string;

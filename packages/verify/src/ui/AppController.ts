@@ -5,10 +5,11 @@
 import { ThemeManager } from './ThemeManager';
 import { ActivityBar } from './ActivityBar';
 import { Sidebar } from './Sidebar';
-import { TabBar } from './TabBar';
+import { SUBMISSION_LIST_TAB, TabBar } from './TabBar';
 import { StatusBarUI } from './StatusBarUI';
 import { WelcomePanel } from './WelcomePanel';
 import { ResultPanel } from './ResultPanel';
+import { SubmissionListView } from './SubmissionListView';
 import { VerifyTabManager } from '../state/VerifyTabManager';
 import { VerificationQueue } from '../state/VerificationQueue';
 import { UIStateManager } from '../state/UIStateManager';
@@ -17,6 +18,7 @@ import { TabController } from './controllers/TabController';
 import { FileController } from './controllers/FileController';
 import { VerificationController } from './controllers/VerificationController';
 import { ChartController } from './controllers/ChartController';
+import { SubmissionListController } from './controllers/SubmissionListController';
 import { FolderController } from './controllers/FolderController';
 import { getI18n } from '../i18n/index';
 import { showAboutDialog } from './AboutDialog';
@@ -47,6 +49,7 @@ export class AppController {
   private verificationController: VerificationController;
   private chartController: ChartController;
   private folderController: FolderController;
+  private submissionList: SubmissionListController;
 
   private fileInput: HTMLInputElement;
 
@@ -83,6 +86,10 @@ export class AppController {
       onFileRemove: (id) => this.handleFileRemove(id),
       onFilesDropped: (files) => this.handleFilesSelected(files),
       onFolderRemove: (folderId) => this.handleFolderRemove(folderId),
+      onEntriesChange: () => {
+        this.submissionList.sync();
+        this.verificationQueue.resume();
+      },
     });
 
     this.tabBar = new TabBar({
@@ -106,6 +113,7 @@ export class AppController {
 
     this.verificationQueue = new VerificationQueue();
     this.verificationQueue.setMode(initialVerifyMode);
+    this.verificationQueue.setHeld(() => this.sidebar.isBatching());
     this.fileProcessor = new FileProcessor();
 
     // Initialize ChartController first (needed by other controllers)
@@ -113,6 +121,7 @@ export class AppController {
     this.chartController.initialize();
 
     // Initialize TabController
+    const submissionListView = new SubmissionListView((id) => this.submissionList.openFile(id));
     this.tabController = new TabController({
       tabManager: this.tabManager,
       uiState: this.uiState,
@@ -120,6 +129,7 @@ export class AppController {
       sidebar: this.sidebar,
       resultPanel: this.resultPanel,
       welcomePanel: this.welcomePanel,
+      submissionList: submissionListView,
       verificationQueue: this.verificationQueue,
       getTimelineChart: () => this.chartController.getTimelineChart(),
       getMouseChart: () => this.chartController.getMouseChart(),
@@ -130,6 +140,16 @@ export class AppController {
       getSeekbarController: () => this.chartController.getSeekbarController(),
     });
 
+    // 提出物の一覧 (#1443)
+    this.submissionList = new SubmissionListController({
+      sidebar: this.sidebar,
+      tabManager: this.tabManager,
+      tabBar: this.tabBar,
+      tabController: this.tabController,
+      view: submissionListView,
+    });
+    this.tabManager.setOnUpdate((tab) => this.submissionList.tabUpdated(tab));
+
     // Initialize VerificationController
     this.verificationController = new VerificationController({
       tabManager: this.tabManager,
@@ -139,6 +159,7 @@ export class AppController {
       statusBar: this.statusBar,
       resultPanel: this.resultPanel,
       tabController: this.tabController,
+      onFirstResult: (id) => this.submissionList.firstResult(id),
     });
 
     // Setup verification queue callbacks
@@ -309,6 +330,7 @@ export class AppController {
 
   private handleTabSelect(id: string): void {
     this.tabController.handleTabSelect(id);
+    if (id === SUBMISSION_LIST_TAB) this.submissionList.focusRow();
   }
 
   private handleTabClose(id: string): void {

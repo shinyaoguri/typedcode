@@ -480,6 +480,8 @@ export type { SupportedLocale, TranslationRecord } from './i18n/index.js';
 // 計算ユーティリティ
 export {
   formatTypingTime,
+  formatTypingDuration,
+  typingDurationMs,
   calculateTypingSpeed,
   countPasteEvents,
   countDropEvents,

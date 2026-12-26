@@ -243,3 +243,14 @@ body.tab-dragging * {
 .tabbar .tab:not(.dragging) {
   transition: transform 0.15s ease;
 }
+
+/* 提出物の一覧のタブ (#1443)。動かせないので、掴むカーソルを出さない */
+.tab-submission-list,
+.tab-submission-list:active {
+  cursor: pointer;
+}
+
+.tab-submission-list .tab-title {
+  text-align: left;
+  line-height: 24px;
+}

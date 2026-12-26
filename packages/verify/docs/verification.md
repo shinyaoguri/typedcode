@@ -5,6 +5,7 @@
 ## 検証キュー (`state/VerificationQueue`)
 
 - Worker は 1 本で、1 件ずつ処理する。待ち行列は **proof のイベント数の少ない順** (同数は到着順。処理中の 1 件は動かさない)。重い proof の後ろで軽い proof の結果が待たされないため (#331)
+- **一括の読み込みの間は次の検証を始めない** (`setHeld` に `Sidebar.isBatching` を渡し、終わったら `resume`。#1443): 読み込みも同じ 1 本の Worker が行う。間に検証を挟むと、40 件の投入の読み込みがほとんどの検証の後まで終わらず、その間サイドバーにも提出物の一覧にも何も出ない。並列数 (1 本) と検証する量は変わらない。代わりに Worker は、読み終えた提出物をその検証が済むまで全部持つ (開いたフォルダを 1 つの提出物として持つのと同じ)
 - `cancel(id)`: 待ち行列から外すか、処理中なら Worker を terminate して作り直して次へ進め、`onCancelled` を呼ぶ (→ `VerificationController.handleCancelled` が `cancelled` を流す)。`remove(id)` は同じ外し方でコールバックを呼ばず、その id のモード・問題パッケージも消す (ファイルを消したとき。`TabController.forgetFile` が呼ぶので、ファイル単体の削除もフォルダごとの削除も通る)
 - **パース済みの proof は完了 (result / error / cancel / remove) で手放す**。再検証 (`reverifyWithManifest(id, manifest, proofData)` / キャンセル後の `requeue(id, proofData)`) は**呼び出し側がタブの `proofData` を渡す** (キューに写しを残さない)。`requeue` はいまの既定モードで並べ直す (重い full を止め、fast に切り替えてから再検証する逃げ道)
 - **検証モードは並べた時点で項目ごとに決まる** (`modeMap`)。既定モード (`setMode`) は設定メニューの切り替え (`ActivityBar` → `AppController.onVerifyModeChange`) が変え、次に並べる項目から効く。完了した結果も並べ済みの項目も、切り替えで検証し直さない。画面から切り替えたモードが検証まで届くことは e2e の `verify-web-mode.spec.ts` が見る (#1074)
