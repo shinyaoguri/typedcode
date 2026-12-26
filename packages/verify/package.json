@@ -15,11 +15,11 @@
     "@typedcode/app-ui": "*",
     "@typedcode/shared": "*",
     "@typedcode/verifier": "*",
-    "chart.js": "^4.6.1",
+    "chart.js": "^4.6.3",
     "chartjs-plugin-annotation": "^3.0.1",
-    "chartjs-plugin-zoom": "^3.0.0",
+    "chartjs-plugin-zoom": "^3.0.2",
     "diff": "^9.0.0",
-    "highlight.js": "^11.12.0"
+    "highlight.js": "^11.13.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
