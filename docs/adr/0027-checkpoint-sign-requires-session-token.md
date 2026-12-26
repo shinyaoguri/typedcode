@@ -1,6 +1,6 @@
 # ADR-0027: /api/checkpoint/sign を sessionStartToken 前提にする (DO 化は据え置き)
 
-- **Status**: Accepted
+- **Status**: Accepted (据え置いた Durable Objects 化は ADR-1416 で進める。#1416)
 - **Date**: 2026-07-02
 - **Deciders**: develop レビュー (2026-07 W5 / #136, #151)
 - **PR / Commit**: #136 恒久対策 PR
