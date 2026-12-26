@@ -8,7 +8,7 @@
 Integrity:  NOT EVALUATED  (no check was run)
             This verifier does not support the proof version, or the proof does not have its structure.
 Timeline:   UNANCHORED  (when it existed — server-signed / exam T0)
-Authorship: ADVISORY  (input origin not evaluated, 0 signal(s), review 0% — human judgment required)
+Authorship: ADVISORY  (input origin not evaluated — human judgment required)
 
 --- Details ---
 Language:        javascript
@@ -31,7 +31,7 @@ Activity:    0 run(s), 0 long pause(s), 0 focus loss(es), 0 external input(s)
 
 --- Analysis (advisory) ---
 Heuristic, not a verdict — for human review only.
-No analysis signals.
+Analysis:    NOT EVALUATED  (no check was run, so anything below was read from unchecked records)
 Keystroke samples: 0 of 30 needed — typing rhythm not evaluated (no keystrokes recorded, or too few events)
 Inserted chars: 2 — keystrokes 0, completion/brackets 0, IME 0, paste/bulk/undo 0, not matched 2 (2 edits)
   Not matched is not misconduct: mouse-accepted completions, voice input and assistive tech land there too.

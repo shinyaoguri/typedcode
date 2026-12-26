@@ -136,13 +136,6 @@
             <i class="fas fa-folder-tree"></i>
           </button>
           <div class="activitybar-divider"></div>
-          <button class="activitybar-item" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
-            <i class="fas fa-play"></i>
-          </button>
-          <button class="activitybar-item hidden" id="stop-code-btn" data-i18n-title="activityBar.stopExecution" title="Stop Execution">
-            <i class="fas fa-stop"></i>
-          </button>
-          <div class="activitybar-divider"></div>
           <!-- 全タブの証明 ZIP を書き出す (#779)。メニューを持たないので aria-controls は付けない -->
           <button class="activitybar-item" id="download-btn" data-i18n-title="activityBar.download" title="Download proof (ZIP)">
             <i class="fas fa-download"></i>
@@ -254,6 +247,15 @@
                 <!-- タブは動的に生成される -->
                 <button class="add-tab-btn" id="add-tab-btn" data-i18n-title="activityBar.newTab" title="New Tab">
                   <i class="fas fa-plus"></i>
+                </button>
+              </div>
+              <!-- 実行と停止 (#1397)。タブの列 (#editor-tabs) の外に置き、列がスクロールしても動かさない -->
+              <div class="editor-actions">
+                <button type="button" class="editor-action-btn hidden" id="stop-code-btn" data-i18n-title="activityBar.stopExecution" title="Stop Execution">
+                  <i class="fas fa-stop" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="editor-action-btn" id="run-code-btn" data-i18n-title="activityBar.runCode" title="Run Code (Ctrl+Enter)">
+                  <i class="fas fa-play" aria-hidden="true"></i>
                 </button>
               </div>
             </div>

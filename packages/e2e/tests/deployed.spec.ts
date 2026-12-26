@@ -187,6 +187,9 @@ test('deployed: runner のページと Wasmer の worker が、それぞれの C
     expect(await cspValues(request, path), path).toEqual([expected]);
   }
 
+  // p5 本体は CORS で読む (#1318)。Pages の既定の値と重なって `*, *` になると、p5 を読めない
+  expect((await request.get('/runner/p5/')).headers()['access-control-allow-origin']).toBe('*');
+
   const clangWorker = await findDeliveredAsset(request, CLANG_WORKER_PATH);
   const wasmer = await cspValues(request, clangWorker);
   expect(wasmer, clangWorker).toHaveLength(1);

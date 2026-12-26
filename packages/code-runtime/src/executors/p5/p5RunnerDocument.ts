@@ -99,8 +99,9 @@ const P5_RUNNER_SCRIPT = [
     send({ type: 'done', outcome: 'failure', exitCode: 1 });
   }
 
-  function loadScript(src, onload, message) {
+  function loadScript(src, crossOrigin, onload, message) {
     var script = document.createElement('script');
+    if (crossOrigin !== null) script.crossOrigin = crossOrigin;
     script.onload = onload;
     script.onerror = function () {
       fatal(message);
@@ -128,6 +129,7 @@ const P5_RUNNER_SCRIPT = [
     sketchUrl = createUrl(new Blob([code], { type: 'text/javascript' }));
     loadScript(
       sketchUrl,
+      null,
       function startSketch() {
         if (finished) return;
         // p5 の global mode と同じ条件 (instance mode の new p5(...) を書いたコードでは起動しない)
@@ -149,7 +151,9 @@ const P5_RUNNER_SCRIPT = [
     runId = d.runId;
     if (d.files) useAssets(d.files);
     if (typeof d.outputBudgetChars === 'number' && d.outputBudgetChars > 0) budget = d.outputBudgetChars;
-    loadScript('./' + P5_FILE, function () { runSketch(d.code); }, 'Failed to load p5.js');
+    // opaque origin からは p5 のファイルも別の配信元なので、CORS で読まないと、その中で投げられた例外の中身を
+    // ブラウザが伏せる (#1318)。応答の Access-Control-Allow-Origin は origins.ts の P5_RUNNER_CORS_HEADERS
+    loadScript('./' + P5_FILE, 'anonymous', function () { runSketch(d.code); }, 'Failed to load p5.js');
   });
 
   function ready() {

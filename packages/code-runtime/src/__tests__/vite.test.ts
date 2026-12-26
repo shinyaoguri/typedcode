@@ -95,6 +95,13 @@ describe('runnerPagesMiddleware', () => {
     }
   });
 
+  it('lets only the p5.js runner directory be read with CORS, as the production headers do (#1318)', () => {
+    expect(request(middleware, '/runner/p5/p5-1.11.10.min.js').headers['Access-Control-Allow-Origin']).toBe('*');
+    for (const path of ['/runner/js/', '/runner/js/runner-abc.js', '/runner/python/']) {
+      expect(request(middleware, path).headers, path).not.toHaveProperty('Access-Control-Allow-Origin');
+    }
+  });
+
   it('serves the runner script and leaves every other path to the dev server', () => {
     const script = request(middleware, '/runner/js/runner-abc.js');
     expect(script.headers['Content-Type']).toBe('text/javascript; charset=utf-8');

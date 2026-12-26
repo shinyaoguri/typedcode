@@ -317,6 +317,7 @@ interface CheckpointData {
 2. **sessionStartToken 検証 (ADR-0027)**: 同送された token の ECDSA 署名を registry で検証し、`token.payload.sessionId === input.sessionId` を要求 (KV read より前。無認証リクエストに KV コストを払わない)
 2a. **token の鍵の環境 (#321)**: token の鍵 (registry のエントリ) の `environment` が、この Worker の署名鍵 (`CHECKPOINT_SIGNING_KEY_ID` のエントリ) の `environment` と一致しなければ 401 `TOKEN_INVALID` (KV read より前。どちらかに環境が無ければ一致としない)。registry には production・staging・beta の鍵が並ぶので、これが無いと本番の Worker が staging や beta の Worker の発行した token で署名する。署名鍵が registry に無いときはここで判定せず、署名鍵のガード (500) が止める
 2b. **token の最大有効期間 (#227)**: `now - token.payload.issuedAt > SESSION_TOKEN_MAX_AGE_MS` (30 日) なら 401 `TOKEN_EXPIRED` (KV read より前)。この検査は sign 経路だけで行い、検証器 (`verifySessionStartToken`) は age を見ない (採点時に過去の proof が落ちないように)。未来の `issuedAt` は弾かない
+2c. **要求頻度の上限 (#1328)**: 検証済みの `sessionId` ごとに、Workers の Rate Limiting binding で数え、超えていれば 429 `RATE_LIMITED` (KV read より前。数は概算で、binding が無い・失敗したときは判定しない)
 3. KV から `session:{sessionId}:{tabId}` を取得
 3a. **record が無いとき (#1010)**: `checkpointIndex > 0` なのに record が無ければ、署名も保存もせず 409 `SESSION_RECORD_MISSING` (body に `serverTimestamp` = 今の時刻)。期限切れか、別コロへの伝播の遅れで起こる。editor は最後の署名の `serverTimestamp` との差が 1 時間以内なら再送し、超えていればそのタブの署名を止める
 4. **firstSeenAt 確定**: 既存があればその値、なければ `now` で初回書込
@@ -1572,6 +1573,7 @@ verify-cli と verify (Web) は、proof の仕様を自分で見分けずに `ve
 - **適用できないイベント**: 既定ではその index と理由を返して止まり、そこから先の文書を返さない。登録に無い版と構造不正 (その仕様に無いイベント型を含む) は開かない。飛ばして続ける部分再生は呼び出し側が明示したときだけで、結論は `partial` になり、`complete` にはならない
 - **snapshot**: 直前までの再生と違う `contentSnapshot` は文書を置き換えるが、記録に無い変更として印を付ける (§7.1 の #175 と同じ判定)。その前の編集は推測しない
 - **イベントビュー**: 元の index と文書の識別子を持つ共通の形で、版は `REPLAY_VIEW_SCHEMA`。その仕様が記録しない値は、無い理由と一緒に `unavailable` とする
+- **検証 Web の再生**: シークバーの途中の本文は `replay.at()` の値で、別の規則を持たない。部分再生で開き、再現できていない位置では、その旨と最初のイベントの番号を画面に出す。最後の位置には提出された本文を出し、再生の結果と違えばそのことを示す
 - **再現しないもの**: 標準出力とターミナルの表示 (どの仕様も記録しない。ADR-0021)、実行環境・乱数・現在時刻に依存する実行の結果、記録に無い操作、OS やブラウザの画面。実行の開始と結果は記録を見せるだけで、再実行しない
 
 ---

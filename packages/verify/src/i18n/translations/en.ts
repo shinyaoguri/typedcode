@@ -697,6 +697,8 @@ export const en: VerifyTranslationKeys = {
       'No analyzer returned a result (failed, timed out, or invalid output). The absence of signals does not mean there are no clues. The verification result is not affected.',
     partialNote:
       'Some analyzers did not return a result. The signals below come only from the analyzers that did. The verification result is not affected.',
+    notEvaluatedNote:
+      'This proof was not checked, so its analysis is not evaluated either. The absence of signals does not mean there is nothing to look at. Any signals and material below were read from records that were not checked.',
     statusFailed: 'failed',
     statusTimeout: 'timed out',
     statusInvalidOutput: 'invalid output',
@@ -793,6 +795,11 @@ export const en: VerifyTranslationKeys = {
     next: 'Next',
     end: 'End',
     position: 'Playback position',
+    replayPartial:
+      'Event #${index} is an edit that does not fit the text at that point. From here on, the text shown is not what was recorded.',
+    replayUnsupported: "This proof's version or structure is not supported. The playback shown is for reference only.",
+    replayContentMismatch:
+      'Replaying the whole record does not give the submitted text. The text shown at this position is the submitted text.',
   },
 
   errors: {

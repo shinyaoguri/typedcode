@@ -50,6 +50,7 @@ editor は、応答の `serverTimestamp` と最後の署名の `serverTimestamp`
 | タブの初回署名 (`isFirstCheckpoint`) | +1 (タブ台帳 `tabs:{sessionId}`) | +1 (台帳。そのタブが台帳に無いときだけ) | `get(tabsKey)` と `put(tabsKey)` |
 | 冪等再送 / `NON_MONOTONIC` / `CHECKPOINT_CONFLICT` / `SESSION_LIMIT_EXCEEDED` / `SESSION_RECORD_MISSING` | 1 | 0 | 署名と `put` の前に return する |
 | token の不備 (401) | 0 | 0 | token 検証は KV read より前 (不変条件 7) |
+| `RATE_LIMITED` (429) | 0 | 0 | 頻度の上限の判定は KV read より前 (#1328) |
 
 **見積もりの式**: 1 人あたりの cp 数/分 `N = max(60 / MAX_CHECKPOINT_INTERVAL_S, イベント数/分 ÷ MAX_EVENTS_PER_CHECKPOINT)`。`MAX_*` は記録の仕様で違う ([system-spec §4.5](../../../docs/system-spec.md)。`CheckpointManager.shouldCreateCheckpoint`): legacy と `typing-proof@1` は 10 秒・100 イベント ([ADR-0001](../../../docs/adr/0001-hybrid-checkpoint-trigger.md))、`typing-proof@2` は 20 秒・200 イベント ([ADR-1330](../../../docs/adr/1330-widen-v2-checkpoint-interval.md))。何も操作していない間は cp が出ないので 0 になる。間隔側は 6 件/分 (`typing-proof@2` は 3 件/分) で、どちらも 600 イベント/分を超えるとイベント側が支配する (1 打鍵は約 5 イベントなので、1 秒に 2 打鍵ほど)。
 

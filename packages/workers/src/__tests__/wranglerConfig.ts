@@ -1,5 +1,5 @@
 /**
- * 配信する環境の wrangler の設定 (`wrangler.<環境>.toml`) から、テストが使う `[vars]` を読む (#845)。値をテストへ書き写すと、
+ * 配信する環境の wrangler の設定 (`wrangler.<環境>.toml`) から、テストが使う `[vars]` と binding を読む (#845)。値をテストへ書き写すと、
  * 設定だけが変わったときに気付けない。
  */
 
@@ -16,4 +16,18 @@ export function wranglerVar(environment: DeployedEnvironment, name: 'ENVIRONMENT
   const value = new RegExp(`^${name} = "([^"]+)"$`, 'm').exec(CONFIGS[environment])?.[1];
   if (value === undefined) throw new Error(`wrangler.${environment}.toml に ${name} の行が無い`);
   return value;
+}
+
+/** `CHECKPOINT_SIGN_RATE_LIMITER` の `[[ratelimits]]` (#1328)。無いか、書式が変わって読めなくなったら落とす */
+export function signRateLimit(environment: DeployedEnvironment): {
+  namespaceId: string;
+  limit: number;
+  period: number;
+} {
+  const entry =
+    /^\[\[ratelimits\]\]\nname = "CHECKPOINT_SIGN_RATE_LIMITER"\nnamespace_id = "(\d+)"\nsimple = \{ limit = (\d+), period = (\d+) \}$/m.exec(
+      CONFIGS[environment]
+    );
+  if (!entry) throw new Error(`wrangler.${environment}.toml に CHECKPOINT_SIGN_RATE_LIMITER の [[ratelimits]] が無い`);
+  return { namespaceId: entry[1]!, limit: Number(entry[2]), period: Number(entry[3]) };
 }

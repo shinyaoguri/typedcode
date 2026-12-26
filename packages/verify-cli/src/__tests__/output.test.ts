@@ -650,6 +650,46 @@ describe('formatResult — a proof that was not evaluated (#223 / #995)', () => 
     expect(unevaluated()).not.toMatch(/tamper/i);
   });
 
+  it('says the analysis was not evaluated instead of claiming there are no signals (#1320)', () => {
+    const text = unevaluated({
+      analysis: {
+        analyzerVersions: { quiet: '1' },
+        analyzerStatus: { quiet: { version: '1', status: 'ok' } },
+        signals: [],
+        reviewPriority: 0,
+      },
+    });
+    expect(text).not.toContain('No analysis signals');
+    expect(text).toMatch(/^Analysis:\s+NOT EVALUATED/m);
+  });
+
+  it('still lists the signals found in the unchecked events (#1320)', () => {
+    const text = unevaluated({
+      analysis: {
+        analyzerVersions: { quiet: '1' },
+        analyzerStatus: { quiet: { version: '1', status: 'ok' } },
+        signals: [
+          {
+            analyzerId: 'quiet',
+            dimension: 'automation',
+            score: 1,
+            confidence: 1,
+            severity: 'notice',
+            evidence: [],
+            summary: 'something to look at',
+          },
+        ],
+        reviewPriority: 0.5,
+      },
+    });
+    expect(text).toMatch(/^Analysis:\s+NOT EVALUATED/m);
+    expect(text).toContain('something to look at');
+  });
+
+  it('does not count zero signals in the authorship line (#1320)', () => {
+    expect(unevaluated()).toMatch(/^Authorship:.*input origin not evaluated — /m);
+  });
+
   it('claims no PoSW recomputation even in full mode', () => {
     expect(unevaluated({ mode: 'full' })).not.toContain('PoSW');
   });

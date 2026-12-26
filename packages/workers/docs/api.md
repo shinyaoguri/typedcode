@@ -14,6 +14,7 @@
 | `SPEC_MISMATCH` | 400 | body の `proofSpec` が token の種類と違う (legacy の token で `typing-proof@1` の cp を、`session-token@1` で `typing-proof@2` の cp を求めた、など。番号は版によらない。#915 / #1142)。token の検証の後・KV read より前 |
 | `SPEC_MISMATCH` | 409 | KV の record (同じ `sessionId` / `tabId`) を別の種類の token で署名してきた (#915)。項目 `proofSpec` の無い record は legacy とみなす |
 | `TAB_LIMIT_EXCEEDED` | 429 | per-session タブ台帳 (`tabs:{sessionId}`) が `MAX_TABS_PER_SESSION` (64) 超過 |
+| `RATE_LIMITED` | 429 | 同じ `sessionId` からの要求が、短い時間に集中しすぎた (#1328。KV read より前)。editor は待ち行列に残して backoff で再送する ([sessionId ごとの要求頻度の上限](#sessionid-ごとの要求頻度の上限-1328)) |
 | `NON_MONOTONIC` | 409 | `checkpointIndex` が単調増加していない |
 | `CHECKPOINT_CONFLICT` | 409 | 同一 index で内容不一致 (冪等性が成立しない) |
 | `SESSION_RECORD_MISSING` | 409 | `checkpointIndex > 0` なのに record が無い (#1010)。期限切れか、別コロへの伝播の遅れ (#151)。**署名も保存もしない**。body の `serverTimestamp` (サーバの今の時刻) で、editor がどちらかを見分ける ([kv.md](kv.md)「record が無いとき」) |
@@ -76,8 +77,34 @@ CORS は `ALLOWED_ORIGINS` (env var, カンマ区切り) による**許可リス
 **CORS の限界と濫用防止**: CORS はブラウザのクロスオリジン**読み取り**のみを制限し、サーバ間アクセス (curl 等) は防げない。`/api/checkpoint/sign` は「任意 content への serverTimestamp 付き署名」を返すだけで、それ自体は何の権限も与えない (署名は『この内容がこのサーバ時刻に提示された』ことしか証明しない)。署名 API の濫用に対する実際の防御線は:
 
 - **per-(sessionId, tabId) 上限** (タブ単位。名前は `SESSION_` だが per-tab): `SESSION_MAX_CHECKPOINTS` (50,000) と `SESSION_TTL_SECONDS` (30 日)。ただし `sessionId`/`tabId` はクライアント任意文字列なので**新規 sessionId を連打されると効かない** (per-key 上限のため)
+- **sessionId ごとの要求頻度の上限**: Workers の Rate Limiting binding (#1328。[下の節](#sessionid-ごとの要求頻度の上限-1328))。上の件数の上限は累計なので、短い時間の集中はこちらで抑える
 - **入力サイズ上限**: `MAX_JSON_BODY_BYTES` (8KiB。`src/body.ts`) を**全 POST で読み込み中に強制** (Content-Length は信用せず実バイトで打ち切り、Turnstile fetch・署名・KV に触れる前に 400)。Turnstile トークンは型・非空・`MAX_TURNSTILE_TOKEN_LENGTH` (2048) を検査。スキーマ厳格化 (64-hex / 最大長) も併用
 - **IP / グローバル rate limit**: Cloudflare の WAF / Rate Limiting Rules に委譲 (Worker コード外。下記の通り**必ず設定する**)
+
+### sessionId ごとの要求頻度の上限 (#1328)
+
+`/api/checkpoint/sign` は、Workers の [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) `CHECKPOINT_SIGN_RATE_LIMITER` で、`sessionId` ごとの要求を **60 秒あたり 600 件**に抑える。超えたら 429 `RATE_LIMITED`。設定は `wrangler.{staging,beta,production}.toml` の `[[ratelimits]]` (`namespace_id` は環境ごとに変える。同じ ID は、Worker が違っても数を共有する)。
+
+- **置く場所**: token・環境・`sessionId`・期限の検査と署名鍵の解決の後、KV read の前。token の不備 (401) は数に入らず、止めた要求は KV を読まない。冪等再送と 409 になる要求は数に入る (どちらも KV を読むため)
+- **キーは検証済みの `sessionId`**。IP は使わない (教室では出口 IP を共有する。#1011)
+- **数は概算**: Cloudflare の拠点ごとに数え、数の同期は裏で行われるので、上限を少し超えて通ることがある。集中を抑えるためのもので、厳密な上限ではない。**費用の歯止めでもない** (上限いっぱいで送り続ければ、1 セッションで 1 日 86 万件ほど通る)。断った要求は数に足されない (上の文書。2026-12-26 に確認)
+- **制限の故障では止めない**: binding が無い (手元の `npm run dev`) か `limit()` が例外を投げたら、そのまま署名へ進む。例外は `[checkpoint] rate limit check failed (signing anyway):` としてログに残る
+- token の無い要求、`/api/session/start`、`/api/verify-captcha` は対象外 (検証済みのキーが無い)。下の Rate limiting rule が受け持つ
+
+**正規の利用が 600 件に収まる計算**。1 人が 60 秒に出す要求は、その間に作る cp と、それまでに溜まっていた cp の数に、失敗の再送を足したものになる (1 タブは 1 つずつ順に送り、署名が付いた cp は送り直さない。再送は backoff で間が空くので、1 タブで 1 分に 6 件ほどまで)。溜まる数を決めるのは打鍵の合計で、開いているタブの数ではない (操作していないタブは cp を作らない)。
+
+| 場面 | 60 秒の要求 | 600 件までの余裕 |
+|---|---|---|
+| 打鍵が続く (時間トリガだけ) | `typing-proof@1` は 6 件、`typing-proof@2` は 3 件 | 100 倍・200 倍 |
+| 速い打鍵 (毎秒 10 打鍵、約 3,000 イベント/分) | `typing-proof@1` は 30 件、`typing-proof@2` は 15 件 | 20 倍・40 倍 |
+| 5 分の断の後に 1 タブが復帰 | 溜まった 30 件 (`typing-proof@1`) + 新しい分。手元の測定では約 14 秒で送り終えた ([load.md](load.md)) | 約 16 倍 |
+| 5 分の断の間に 4 タブへ書き分け、同時に復帰 | 合計は同じ 30 件 + 新しい分 | 約 16 倍 |
+| 4 タブがどれも 30 件ずつ溜めて同時に復帰 (20 分の断に当たる) | 120 件 + 新しい分 | 約 4.7 倍 |
+
+- **収まらなくなる所**: 1 つのセッションで、送っていない cp が約 600 件溜まったとき。時間トリガだけなら `typing-proof@1` で約 100 分、`typing-proof@2` で約 200 分、断の間も打ち続けた場合に当たる。上の速い打鍵を休まず続けると `typing-proof@1` で約 20 分
+- **超えても署名は失われない**: editor は知らない `code` の失敗を backoff で再送する。同じ cp の 10 回の試行の間隔は、最も短く散っても合計 2 分ほどあり、数える窓 (60 秒) より長い。その間に数が戻って署名が付く (遅れるだけで、cp は断念されない)
+
+上限値を変えるときは、この計算を直してから 3 つの設定を揃えて変える (`signRateLimit.test.ts` が値と `namespace_id` を見る)。
 
 ### Rate Limiting の設定 (#136・defense-in-depth)
 
@@ -108,7 +135,7 @@ KV の見積もりは KV に触れた要求だけを数えるが、Rate limiting
 **実際の API ホストに掛かっている制限を確かめる** (設定を変えずに読むだけ):
 
 1. **API のホストを知る**: editor を開き、開発者ツールの Network で `/api/session/start` の要求先のホストを見る。ホストはビルドの `VITE_API_URL` で決まり、GitHub の secret なのでリポジトリからは読めない
-2. **ゾーンのルールが当たるホストか確かめる**: Rate limiting rule はゾーン (自分のドメイン) の設定で、そのゾーンのホスト名への要求にだけ掛かる。`wrangler.{staging,production}.toml` には route もカスタムドメインも Workers の Rate Limiting の binding も無いので、Worker はリポジトリの設定では `*.workers.dev` で配信される。**ホストが `*.workers.dev` なら自分のゾーンではないので、ゾーンに置いたルールはその API に当たらない**。ダッシュボードで足したカスタムドメイン・route は、Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`) → Settings → Domains & Routes で確かめる
+2. **ゾーンのルールが当たるホストか確かめる**: Rate limiting rule はゾーン (自分のドメイン) の設定で、そのゾーンのホスト名への要求にだけ掛かる。`wrangler.{staging,production}.toml` には route もカスタムドメインも無いので、Worker はリポジトリの設定では `*.workers.dev` で配信される。**ホストが `*.workers.dev` なら自分のゾーンではないので、ゾーンに置いたルールはその API に当たらない**。ダッシュボードで足したカスタムドメイン・route は、Workers & Pages → `typedcode-api` (staging は `typedcode-api-staging`) → Settings → Domains & Routes で確かめる
 3. **ルールを読む**: ゾーンの Rate limiting rules の一覧から、API のホストとパスに一致するルールの式・集計の単位・集計期間・上限値・動作・止める時間を書き写す (秘密情報ではない)。確認した日付も書く
 4. **当たったかを読む**: ゾーンの Security → Events で、そのルールの一致を授業の時間帯に絞って見る。一致があれば、その時間帯の要求の一部が Worker に届かずに止められている。Worker のログには何も残らない ([runbook.md](runbook.md)「HTTP 429」)
 

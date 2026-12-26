@@ -39,14 +39,14 @@ beforeEach(() => {
 describe('AnalysisReportCard: template injection signal', () => {
   it('shows the template and typed character counts in Japanese', async () => {
     getI18n().setLocale('ja');
-    new AnalysisReportCard().render(await templateInjectionReport());
+    new AnalysisReportCard().render(await templateInjectionReport(), { evaluated: true });
     const summary = renderedSummaries().find((s) => s.includes('テンプレート'));
     expect(summary).toBe('テンプレートで入った文字数 500 / 打った文字数 10');
   });
 
   it('shows the template and typed character counts in English', async () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render(await templateInjectionReport());
+    new AnalysisReportCard().render(await templateInjectionReport(), { evaluated: true });
     const summary = renderedSummaries().find((s) => s.includes('Template'));
     expect(summary).toBe('Template-injected content: 500 chars from templates, 10 chars typed');
   });
@@ -62,7 +62,7 @@ describe('AnalysisReportCard: template injection signal', () => {
 
   it('renders the signal as an INFO row', async () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render(await templateInjectionReport());
+    new AnalysisReportCard().render(await templateInjectionReport(), { evaluated: true });
     const row = [...document.querySelectorAll('#analysis-content .analysis-signal')].find((el) =>
       el.textContent?.includes('Template-injected')
     );
@@ -109,27 +109,27 @@ describe('AnalysisReportCard: analyzers that could not finish (#301)', () => {
   const badge = () => document.getElementById('analysis-badge') as HTMLElement;
 
   it('marks the card unavailable when no analyzer finished', () => {
-    new AnalysisReportCard().render(allFailed());
+    new AnalysisReportCard().render(allFailed(), { evaluated: true });
     expect(card().dataset['analysisAvailability']).toBe('unavailable');
   });
 
   it('labels the badge as analysis unavailable, as a warning, when every analyzer failed', () => {
     getI18n().setLocale('ja');
-    new AnalysisReportCard().render(allFailed());
+    new AnalysisReportCard().render(allFailed(), { evaluated: true });
     expect(badge().textContent).toBe('分析不能');
     expect(badge().classList.contains('warning')).toBe(true);
   });
 
   it('does not say there are no signals when every analyzer failed', () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render(allFailed());
+    new AnalysisReportCard().render(allFailed(), { evaluated: true });
     expect(document.querySelector('#analysis-content .analysis-no-signals')).toBeNull();
     expect(badge().textContent).not.toBe('No analysis signals');
   });
 
   it('lists each analyzer with its status and escapes the untrusted message', () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render(allFailed());
+    new AnalysisReportCard().render(allFailed(), { evaluated: true });
     const statuses = [...document.querySelectorAll<HTMLElement>('#analysis-content .analysis-analyzer')].map(
       (el) => el.dataset['analyzerStatus']
     );
@@ -142,7 +142,7 @@ describe('AnalysisReportCard: analyzers that could not finish (#301)', () => {
 
   it('marks the card partial and keeps the signals of the analyzer that finished', () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render(partlyFailed([okSignal]));
+    new AnalysisReportCard().render(partlyFailed([okSignal]), { evaluated: true });
     expect(card().dataset['analysisAvailability']).toBe('partial');
     expect(document.querySelector('#analysis-content .analysis-unavailable-note')).not.toBeNull();
     expect(renderedSummaries()).toEqual(['notice from the analyzer that finished']);
@@ -150,19 +150,22 @@ describe('AnalysisReportCard: analyzers that could not finish (#301)', () => {
 
   it('labels the badge partially unavailable instead of no signals when a partial run found nothing', () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render(partlyFailed());
+    new AnalysisReportCard().render(partlyFailed(), { evaluated: true });
     expect(badge().textContent).toBe('Partially unavailable');
     expect(document.querySelector('#analysis-content .analysis-no-signals')).toBeNull();
   });
 
   it('keeps the no-signals badge as success when every analyzer finished ok', () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render({
-      analyzerVersions: { quiet: '1.0.0' },
-      analyzerStatus: { quiet: { version: '1.0.0', status: 'ok' } },
-      signals: [],
-      reviewPriority: 0,
-    });
+    new AnalysisReportCard().render(
+      {
+        analyzerVersions: { quiet: '1.0.0' },
+        analyzerStatus: { quiet: { version: '1.0.0', status: 'ok' } },
+        signals: [],
+        reviewPriority: 0,
+      },
+      { evaluated: true }
+    );
     expect(card().dataset['analysisAvailability']).toBe('complete');
     expect(badge().textContent).toBe('No analysis signals');
     expect(badge().classList.contains('success')).toBe(true);
@@ -201,14 +204,14 @@ describe('AnalysisReportCard: material available to the analysis (#721)', () => 
     ['sufficient', 30, '打鍵の規則性を評価できる量があります'],
   ] as const)('tells %s samples apart from finding nothing', (status, samples, note) => {
     getI18n().setLocale('ja');
-    new AnalysisReportCard().render(reportWith(status, samples));
+    new AnalysisReportCard().render(reportWith(status, samples), { evaluated: true });
     expect(section()?.dataset).toMatchObject({ keystrokeSamples: status, dwellSamples: String(samples) });
     expect(sectionText()).toContain(note);
     expect(document.querySelector('#analysis-content .analysis-no-signals')?.textContent).toBe('分析シグナルなし');
   });
 
   it('lists the inserted characters by observed basis in the data attributes', () => {
-    new AnalysisReportCard().render(reportWith('sufficient', 30, 2));
+    new AnalysisReportCard().render(reportWith('sufficient', 30, 2), { evaluated: true });
     const shares = [...document.querySelectorAll<HTMLElement>('#analysis-content [data-edit-evidence]')].map((el) => [
       el.dataset['editEvidence'],
       el.dataset['chars'],
@@ -225,21 +228,21 @@ describe('AnalysisReportCard: material available to the analysis (#721)', () => 
 
   it('says that unmatched edits do not mean misconduct, only when there are any', () => {
     getI18n().setLocale('ja');
-    new AnalysisReportCard().render(reportWith('sufficient', 30, 2));
+    new AnalysisReportCard().render(reportWith('sufficient', 30, 2), { evaluated: true });
     expect(sectionText()).toContain('不正を意味しません');
-    new AnalysisReportCard().render(reportWith('sufficient', 30, 0));
+    new AnalysisReportCard().render(reportWith('sufficient', 30, 0), { evaluated: true });
     expect(sectionText()).not.toContain('不正を意味しません');
   });
 
   it('says that pure typing does not guarantee who typed the code', () => {
     getI18n().setLocale('en');
-    new AnalysisReportCard().render(reportWith('sufficient', 30));
+    new AnalysisReportCard().render(reportWith('sufficient', 30), { evaluated: true });
     expect(sectionText()).toContain('does not guarantee who typed the code');
   });
 
   it('keeps the availability and the badge unchanged however little material there was', () => {
     getI18n().setLocale('ja');
-    new AnalysisReportCard().render(reportWith('not-evaluated', 0, 8));
+    new AnalysisReportCard().render(reportWith('not-evaluated', 0, 8), { evaluated: true });
     const badge = document.getElementById('analysis-badge');
     expect(document.getElementById('card-analysis')?.dataset['analysisAvailability']).toBe('complete');
     expect(badge?.textContent).toBe('分析シグナルなし');
@@ -248,7 +251,7 @@ describe('AnalysisReportCard: material available to the analysis (#721)', () => 
 
   it('shows no section for a report written before coverage existed', () => {
     const { coverage: _coverage, ...old } = reportWith('sufficient', 30);
-    new AnalysisReportCard().render(old);
+    new AnalysisReportCard().render(old, { evaluated: true });
     expect(section()).toBeNull();
   });
 });
