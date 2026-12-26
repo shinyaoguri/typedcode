@@ -276,13 +276,31 @@ describe('releasing the images of a submission (#1284)', () => {
   });
 });
 
+describe('opening the lightbox from a point (#1401)', () => {
+  it('closes the preview of the clicked point at once', async () => {
+    await openZip('a.zip', ['alice'], ['A0']);
+    select('alice');
+    hoverPoint(0);
+    expect(overlayShown()).toBe(true);
+
+    clickPoint(0);
+
+    expect({ overlay: overlayShown(), lightbox: lightboxShown() }).toEqual({ overlay: false, lightbox: true });
+  });
+});
+
 describe('images on screen when the displayed tab goes away (#1284)', () => {
+  // 点を押すと重ね表示は閉じる (#1401) ので、両方が出ている状態は、押した後に点へ載せて作る
+  const showBoth = () => {
+    clickPoint(0);
+    hoverPoint(0);
+  };
+
   beforeEach(async () => {
     await openZip('a.zip', ['alice'], ['A0']);
     await openZip('b.zip', ['bob'], ['B0']);
     select('alice');
-    hoverPoint(0);
-    clickPoint(0);
+    showBoth();
     expect({ overlay: overlayShown(), lightbox: lightboxShown() }).toEqual({ overlay: true, lightbox: true });
   });
 
@@ -295,8 +313,7 @@ describe('images on screen when the displayed tab goes away (#1284)', () => {
   it('closes the preview and the lightbox when the displayed tab is removed and another one takes over', () => {
     select('bob');
     select('alice');
-    hoverPoint(0);
-    clickPoint(0);
+    showBoth();
 
     remove('alice');
 
