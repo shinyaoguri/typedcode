@@ -13,6 +13,33 @@ export type AssistItem = keyof Assist;
 export const suggestions = (page: Page) => page.locator('.suggest-widget.visible .monaco-list-row');
 export const parameterHints = (page: Page) => page.locator('.parameter-hints-widget.visible');
 
+type SuggestController = { model: { readonly state: number }; cancelSuggestWidget(): void };
+type SuggestHost = { __tcTestEditor?: { getContribution(id: string): unknown } };
+
+/** 打鍵で始まる候補の要求が出るまで待つ (Monaco の `suggestModel` の `State.Auto`) */
+export async function waitForAutoSuggestRequest(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const editor = (window as unknown as SuggestHost).__tcTestEditor;
+        return (editor?.getContribution('editor.contrib.suggestController') as SuggestController | null)?.model.state;
+      })
+    )
+    .toBe(2);
+}
+
+/**
+ * 出ている候補を閉じ、Ctrl+Space で聞き直す。打っている途中で自動で出た一覧には、打ち終えた単語そのものも入る (#1468)。
+ * 一覧が出ているときの Ctrl+Space は聞き直さないので、先に閉じる。Escape では閉じない (一覧が無いとスニペットを抜ける)
+ */
+export async function invokeSuggestions(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const editor = (window as unknown as SuggestHost).__tcTestEditor;
+    (editor?.getContribution('editor.contrib.suggestController') as SuggestController | null)?.cancelSuggestWidget();
+  });
+  await page.keyboard.press('Control+Space');
+}
+
 export async function runFromPalette(page: Page, command: string): Promise<void> {
   await page.keyboard.press('F1');
   await page.locator('.quick-input-widget input[type="text"]').fill(`>${command}`);
@@ -21,6 +48,9 @@ export async function runFromPalette(page: Page, command: string): Promise<void>
     .filter({ hasText: new RegExp(`^${command}$`) })
     .click();
   await expect(page.locator('.quick-input-widget')).toBeHidden();
+  // Monaco は、パレットからフォーカスが外れたことを setTimeout(0) の後に受け取る。その前の Ctrl+Space は、閉じたパレットの
+  // 操作として消えるので、同じ長さのタイマーを 1 回待つ (#1543)
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
 }
 
 /** 改行の種類 (Monaco が OS で選ぶ) を除いて、本文を比べる */

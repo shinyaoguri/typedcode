@@ -268,14 +268,19 @@ test('同期の無限ループの最中も編集・保存・停止ができ、�
 }) => {
   const app = await openSketch(
     page,
-    'function setup() { createCanvas(100, 100); setTimeout(() => { for (;;) {} }, 500); }\nfunction draw() {}\n'
+    'function setup() { createCanvas(100, 100); }\nfunction draw() {}\nfunction hang() { for (;;) {} }\n'
   );
   await page.evaluate(() => {
     (window as unknown as { __tcExecLimits?: unknown }).__tcExecLimits = { imageTimeoutMs: 1_500 };
   });
   await start(page, 1);
   await expect(stage(page).locator('canvas')).toBeVisible();
-  await page.waitForTimeout(1_500);
+  // 固まった iframe の中は見られないので、canvas が見えてから固める (時間で固めると、負荷が高いときに先を越される。#1543)
+  await stage(page)
+    .locator('canvas')
+    .evaluate(() => {
+      setTimeout((window as unknown as { hang: () => void }).hang);
+    });
 
   const before = await app.eventCount();
   await withWatchdog('type while the sketch loops', 10_000, () => app.typeCode('// typing'));

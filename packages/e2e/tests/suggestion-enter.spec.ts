@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { EditorApp, readProofEvents } from './helpers/app.js';
 import { documentState, editorGroup, openAuthorFolder, openFromExplorer, TWO_PROBLEMS } from './helpers/author.js';
-import { declarations, suggestions } from './helpers/typingAssist.js';
+import { declarations, suggestions, waitForAutoSuggestRequest } from './helpers/typingAssist.js';
 
 /**
  * 打った単語そのものが候補に出ているとき、Enter は候補の確定ではなく改行になる (#1468)。
@@ -35,7 +35,11 @@ test('editor: 打った単語そのものが候補に出ていても、Enter で
   const app = new EditorApp(page);
   await app.openCasualFresh();
   await app.focusEditor();
-  await page.keyboard.type('abc', { delay: 12 });
+  // 打ち終えた `abc` が候補に残るのは、`a` で候補を聞き、返事の前に残りを打ったとき。3 文字を続けて打つと、負荷が高いときは
+  // 聞くのが `abc` の後まで遅れ、候補が出ない (#1543)
+  await page.keyboard.type('a');
+  await waitForAutoSuggestRequest(page);
+  await page.keyboard.type('bc', { delay: 12 });
   release();
   await expectOwnWordSuggestion(page);
   await page.keyboard.press('Enter');

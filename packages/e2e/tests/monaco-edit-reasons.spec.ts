@@ -7,6 +7,7 @@ import { EditorApp, readProofEvents } from './helpers/app.js';
 import { clickExplorerAction } from './helpers/explorer.js';
 import { templateFile, waitDialogClosed, waitDialogOpen } from './helpers/scenario.js';
 import { runVerifyCli } from './helpers/verifyCli.js';
+import { invokeSuggestions } from './helpers/typingAssist.js';
 
 /**
  * Monaco が変更イベントに載せる編集の原因 `detailedReasons` を、操作ごとに固定する (#1139 / ADR-0069 の決定 2)。
@@ -173,7 +174,7 @@ class EditObserver {
 
   /** 補完の一覧を開き、`label` の行が選ばれるまで待つ */
   async openSuggestions(label: string): Promise<Locator> {
-    await this.page.keyboard.press('Control+Space');
+    await invokeSuggestions(this.page);
     const row = this.page.locator('.suggest-widget.visible .monaco-list-row.focused');
     await expect(row).toContainText(label);
     return row;
