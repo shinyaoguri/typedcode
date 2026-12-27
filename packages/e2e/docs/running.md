@@ -1,11 +1,11 @@
-# packages/e2e — 実行 (コマンド・nightly・CI のシャード・staging・helper の入口)
+# packages/e2e — 実行 (コマンド・nightly・CI のシャード・開発版・helper の入口)
 
 E2E の回し方の全部と、`helpers/app.ts` の入口。[AGENTS.md](../AGENTS.md) から移した節。
 
 ```bash
 npm run test -w @typedcode/e2e               # 全シナリオ (サーバは Playwright が自動起動)。pretest が setup と install-browsers を先に走らせる (#335)
 npm run test:build -w @typedcode/e2e         # 本番ビルドのスモークのみ (build → editor・verify・author を別ポートの vite preview で配信。#857 / #858)
-E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.<verify のプロジェクト>.pages.dev E2E_DEPLOYED_AUTHOR_URL=https://staging.<author のプロジェクト>.pages.dev npm run test:deployed -w @typedcode/e2e   # デプロイ済みの staging の round-trip (#655。verify と author は別 origin = #857 / #858)
+E2E_DEPLOYED_URL=https://dev.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://dev.<verify のプロジェクト>.pages.dev E2E_DEPLOYED_AUTHOR_URL=https://dev.<author のプロジェクト>.pages.dev npm run test:deployed -w @typedcode/e2e   # デプロイ済みの開発版の round-trip (#655。verify と author は別 origin = #857 / #858)
 npm run test:webkit -w @typedcode/e2e        # SEB の UA の WebKit だけ (project `webkit-seb`。pretest:webkit が setup と WebKit の導入を先に走らせる。#1048)
 npm run test:headed -w @typedcode/e2e        # 失敗調査 (ブラウザ表示)
 npm run shots -w @typedcode/e2e              # 見た目・動きの証跡を shots/ に撮る (@shots だけ。WebP の束ねに img2webp が要る。preshots が同じ準備をする)

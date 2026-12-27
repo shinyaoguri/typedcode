@@ -4,7 +4,7 @@ import { E2E_PORTS } from '../../ports.js';
 /**
  * 検証 Web の状況ページ (`/status/`。#1506) を、外部の応答をすべてモックして開く。
  *
- * dev サーバの「staging」の行は手元の dev サーバを指すので、その origin の `version.json` も差し替える。決めていない要求は
+ * dev サーバの「dev」の行は手元の dev サーバを指すので、その origin の `version.json` も差し替える。決めていない要求は
  * すべて止め、実際の環境と GitHub には 1 つも届かせない。
  */
 
@@ -74,20 +74,20 @@ function keyOf(requested: string): string {
 }
 
 /**
- * 応答の表 (`keyOf` の形 → JSON)。staging は main の先頭にあり、beta は既定では同じコミットで表記の長さだけが違う
+ * 応答の表 (`keyOf` の形 → JSON)。dev は main の先頭にあり、beta は既定では同じコミットで表記の長さだけが違う
  * (`betaBehind` を渡すと、そのコミット数だけ前)。production は `version.json` をまだ持たない v1.5.1 (editor の origin はページの
  * HTML を返し、verify と author の origin は無い)
  */
 export function statusResponses({ betaBehind = 0 } = {}): Record<string, unknown> {
   const betaCommit = historySha(betaBehind).slice(0, 8);
-  const [staging, beta] = [`dev+${MAIN}`, '2027.2.0-beta.24'];
+  const [dev, beta] = [`dev+${MAIN}`, '2027.2.0-beta.24'];
   return {
-    [`${EDITOR_ORIGIN}/version.json`]: versionFile('editor', staging, MAIN, {
+    [`${EDITOR_ORIGIN}/version.json`]: versionFile('editor', dev, MAIN, {
       apiOrigin: 'https://api-staging.example.workers.dev',
     }),
-    [`${VERIFY_ORIGIN}/version.json`]: versionFile('verify', staging, MAIN),
-    [`${AUTHOR_ORIGIN}/version.json`]: versionFile('author', staging, MAIN),
-    'https://api-staging.example.workers.dev/health': health(staging, MAIN),
+    [`${VERIFY_ORIGIN}/version.json`]: versionFile('verify', dev, MAIN),
+    [`${AUTHOR_ORIGIN}/version.json`]: versionFile('author', dev, MAIN),
+    'https://api-staging.example.workers.dev/health': health(dev, MAIN),
     'https://beta.typedcode.dev/version.json': versionFile('editor', beta, betaCommit, {
       apiOrigin: 'https://api-beta.example.workers.dev',
     }),

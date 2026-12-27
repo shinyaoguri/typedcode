@@ -5,17 +5,17 @@
  * 呼び出し側が「取得できない」にする。
  */
 
-export const ENVIRONMENT_IDS = ['staging', 'beta', 'production'] as const;
+export const ENVIRONMENT_IDS = ['dev', 'beta', 'production'] as const;
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
 
 /** 画面での環境の呼び方と、いつ更新されるか。URL や設定に使う名前 (`EnvironmentId`) とは別に決める (CONTRIBUTING.md「全体像」) */
 export const ENVIRONMENT_NAMES: Readonly<Record<EnvironmentId, string>> = {
-  staging: '開発版',
+  dev: '開発版',
   beta: 'ベータ版',
   production: '本番',
 };
 export const ENVIRONMENT_UPDATES: Readonly<Record<EnvironmentId, string>> = {
-  staging: 'main に入ると自動で更新',
+  dev: 'main に入ると自動で更新',
   beta: '開発版から昇格して更新',
   production: '2 月と 8 月にベータ版から昇格',
 };

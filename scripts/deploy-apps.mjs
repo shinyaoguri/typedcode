@@ -3,7 +3,7 @@
  * deploy.yml の公開するアプリを決める (#1104 / ADR-0052 §2)。`workflow_dispatch` の入力 `apps` (カンマ区切り) を読み、
  * 公開の各 job が `contains(needs.select-apps.outputs.apps, ',<アプリ>,')` で引ける形 (`,editor,verify,`) にして返す。
  *
- * - push (main の staging への公開) には入力が無いので、全アプリを公開する
+ * - push (main の開発版への公開) には入力が無いので、全アプリを公開する
  * - `workflow_dispatch` では入力をそのまま使う。空 (名前が 1 つも無い) と知らない名前は、何も公開せずに落とす
  *   (打ち間違いで「何も出なかったのに緑」にしない)
  * - 前後の空白は無視し、重なった名前は 1 つにする。順序は公開の順序に関係しない (順序は deploy.yml の needs が決める)

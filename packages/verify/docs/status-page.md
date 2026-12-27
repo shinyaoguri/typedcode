@@ -1,15 +1,15 @@
 # packages/verify — 配信中の版の状況ページ (`/status/`)
 
-staging・beta・production の editor・verify・author・workers で、いま配信中の版とコミットを 1 ページで見比べ、それぞれが main の履歴のどこにいるかを図で見る、開発者向けのページ (#1506)。`status/index.html`・`src/status/`・`version.json`・`/status/*` の配信ヘッダを触るときに読む。
+dev・beta・production の editor・verify・author・workers で、いま配信中の版とコミットを 1 ページで見比べ、それぞれが main の履歴のどこにいるかを図で見る、開発者向けのページ (#1506)。`status/index.html`・`src/status/`・`version.json`・`/status/*` の配信ヘッダを触るときに読む。
 
-画面での環境の呼び方は「開発版 (`staging`)・ベータ版 (`beta`)・本番 (`production`)」(#1526。`model.ts` の `ENVIRONMENT_NAMES`)。この文書と `data-*` は内部の名前で書く。
+画面での環境の呼び方は「開発版 (`dev`)・ベータ版 (`beta`)・本番 (`production`)」(#1526。`model.ts` の `ENVIRONMENT_NAMES`)。この文書と `data-*` は内部の名前で書く。
 
-検証画面とは別の入口で、互いに読み込まない。利用者の画面からは開けず、staging にだけ配るので、文言は日本語だけで i18n の辞書に入れない。
+検証画面とは別の入口で、互いに読み込まない。利用者の画面からは開けず、開発版にだけ配るので、文言は日本語だけで i18n の辞書に入れない。
 
 ## 配る範囲
 
-- **ビルドに含めるのは `TYPEDCODE_STATUS_PAGE=true` のときだけ** (`scripts/status-page.mjs`)。渡すのは `publish-app.yml` の staging の Build step だけで、beta・production・PR プレビューの dist には、ページも `/status/*` の配信ヘッダの規則も無い。`true` / `false` / 未指定のほかの値はビルドを止める
-- dev サーバでは、いつでも `/status/` で開ける。「staging」の行は手元の editor・author の dev サーバを指し、dev サーバは `version.json` を返さないので「取得できない」になる
+- **ビルドに含めるのは `TYPEDCODE_STATUS_PAGE=true` のときだけ** (`scripts/status-page.mjs`)。渡すのは `publish-app.yml` の開発版の Build step だけで、beta・production・PR プレビューの dist には、ページも `/status/*` の配信ヘッダの規則も無い。`true` / `false` / 未指定のほかの値はビルドを止める
+- dev サーバでは、いつでも `/status/` で開ける。「dev」の行は手元の editor・author の dev サーバを指し、dev サーバは `version.json` を返さないので「取得できない」になる
 - **広げるのは `/status/*` の CSP の `connect-src` だけ** (`src/config/deliveryHeaders.ts`)。検証画面の CSP は変わらず、検証が通信に依らないこと (不変条件 3) も変わらない。状況ページも Worker の `/api` は呼ばず、読むのは `/health` だけ
 
 ## どこから読むか
@@ -23,7 +23,7 @@ staging・beta・production の editor・verify・author・workers で、いま�
 | 点の間に入った変更 | 〃 main の先頭の SHA を起点にした一覧の、奥のページ |
 | `version.json` を持たない production (v1.x) | GitHub の Deployments の記録 |
 
-- beta と production の origin の正本は `scripts/app-origins.mjs`。staging は、自分の origin と、ビルドに渡した `VITE_EDITOR_URL`・`VITE_AUTHOR_URL`
+- beta と production の origin の正本は `scripts/app-origins.mjs`。dev は、自分の origin と、ビルドに渡した `VITE_EDITOR_URL`・`VITE_AUTHOR_URL`
 - **`/version.json` は、別の origin から読めるようにし、キャッシュさせない** (`scripts/pages-headers.mjs` の `versionFileHeaderRule`)
 
 ## 図 (「main の履歴での位置」)
@@ -53,7 +53,7 @@ e2e の `verify-web-status.spec.ts` が読む。変えるときは同じ PR で�
 | 要素 | 属性 | 取りうる値 | 意味 |
 |---|---|---|---|
 | `#status-page` | `data-state` | `loading` / `ready` | `ready` は、どの欄も値か「取得できない」に決まった状態 |
-| `.status-cell` | `data-environment` / `data-app` | `staging` / `beta` / `production` と `editor` / `verify` / `author` / `workers` | どの欄か |
+| `.status-cell` | `data-environment` / `data-app` | `dev` / `beta` / `production` と `editor` / `verify` / `author` / `workers` | どの欄か |
 | 〃 | `data-state` | `loading` / `live` / `recorded` / `unavailable` | `live` = 配信中のアプリから読んだ、`recorded` = 配信の記録から補った |
 | 〃 | `data-reason` | `network` / `timeout` / `http` / `format` / `no-address` | 取得できなかった理由。`unavailable` のときだけ付く |
 | 〃 | `data-version` / `data-commit` | 版とコミット (読んだまま) | 分からなければ**属性が無い** |

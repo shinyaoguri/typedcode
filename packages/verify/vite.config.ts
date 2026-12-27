@@ -23,7 +23,7 @@ const editorOrigin = applyAppOrigin('editor', { env: process.env, dev: isDev });
 // author の origin。検証画面は使わず、下の状況ページだけが読む (#1506)
 const authorOrigin = applyAppOrigin('author', { env: process.env, dev: isDev });
 
-// 開発者向けの状況ページ (`/status/`。#1506) をビルドに含めるか。publish-app.yml の staging のビルドだけが true を渡す
+// 開発者向けの状況ページ (`/status/`。#1506) をビルドに含めるか。publish-app.yml の開発版 (dev) のビルドだけが true を渡す
 const includeStatusPage = resolveStatusPage(process.env.TYPEDCODE_STATUS_PAGE);
 
 // ビルド情報を取得。版はビルドに渡したタグ名 (TYPEDCODE_VERSION) から決め、リポジトリのファイルからは読まない。

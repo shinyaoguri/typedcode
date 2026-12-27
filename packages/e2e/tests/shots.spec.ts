@@ -671,7 +671,7 @@ const SHOTS = [
   {
     file: '93-verify-status-page.png',
     caption:
-      '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上の図は production → beta → staging と main の先頭。beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
+      '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上の図は production → beta → dev と main の先頭。beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
   },
   {
     file: '94-c-compiler-download.png',

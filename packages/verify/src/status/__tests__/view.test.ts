@@ -29,25 +29,25 @@ beforeEach(() => {
 describe('status page view', () => {
   it('gives the environments on one commit the same mark and lists them on one line', async () => {
     await show();
-    const mark = cell('staging', 'editor').dataset.commitGroup;
+    const mark = cell('dev', 'editor').dataset.commitGroup;
     expect(mark).toBeTruthy();
     expect(cell('beta', 'workers').dataset.commitGroup).toBe(mark);
     expect(cell('production', 'editor').dataset.commitGroup).not.toBe(mark);
     const lines = [...document.querySelectorAll<HTMLElement>('#status-commits li')];
-    expect(lines.map((line) => line.dataset.environments)).toEqual(['staging beta', 'production']);
+    expect(lines.map((line) => line.dataset.environments)).toEqual(['dev beta', 'production']);
   });
 
   it('names each environment, its internal id, and when it is updated', async () => {
     await show();
     const headings = [...document.querySelectorAll('#status-environments th')];
     expect(headings.map((heading) => [...heading.childNodes].map((node) => node.textContent))).toEqual([
-      ['開発版', 'staging', 'main に入ると自動で更新'],
+      ['開発版', 'dev', 'main に入ると自動で更新'],
       ['ベータ版', 'beta', '開発版から昇格して更新'],
       ['本番', 'production', '2 月と 8 月にベータ版から昇格'],
     ]);
     const members = [...document.querySelectorAll('#status-commits .status-members')];
     expect(members.map((line) => line.textContent)).toEqual(['開発版 (すべて)、ベータ版 (すべて)', '本番 (すべて)']);
-    expect(cell('staging', 'editor').querySelector('.status-open a')?.getAttribute('aria-label')).toBe(
+    expect(cell('dev', 'editor').querySelector('.status-open a')?.getAttribute('aria-label')).toBe(
       '開発版の editor を開く'
     );
   });

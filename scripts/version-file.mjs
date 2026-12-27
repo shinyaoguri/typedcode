@@ -2,7 +2,7 @@
  * 配信中の版を外から読めるようにする `version.json` を、ビルドで dist の直下に出す Vite のプラグイン (#1506)。
  *
  * editor・verify・author の vite.config.ts が使う。値は About と同じ `buildInfo` から作るので、画面の版と食い違わない。
- * 読むのは staging の検証アプリの状況ページ (`packages/verify/src/status/`) で、別の origin から読む。配信ヘッダの規則は
+ * 読むのは開発版の検証アプリの状況ページ (`packages/verify/src/status/`) で、別の origin から読む。配信ヘッダの規則は
  * `scripts/pages-headers.mjs` の `versionFileHeaderRule`。
  *
  * 中身: `{ app, version, gitCommit, gitCommitDate, buildDate }`。editor だけは `apiOrigin` (そのビルドが使う API の origin。

@@ -20,7 +20,7 @@
  * - `frame-src 'none'`・`object-src 'none'`: iframe も plugin も使わない
  *
  * 例外は開発者向けの状況ページ (`/status/*`。#1506) だけで、`connect-src` をほかの環境のアプリ・Worker・GitHub の公開 API に
- * 広げる。staging のビルドにだけ含めるページなので、含めないビルドではこの規則も出さない。検証画面の CSP は変わらない。
+ * 広げる。開発版のビルドにだけ含めるページなので、含めないビルドではこの規則も出さない。検証画面の CSP は変わらない。
  *
  * 許可を足す・外すときは、ここと `__tests__/deliveryHeaders.test.ts` を同じ変更で直す。
  */
@@ -69,7 +69,7 @@ export function deliveryHeaders(): Record<string, string> {
   };
 }
 
-/** 状況ページが読む、staging の editor と author の origin (verify は自分の origin) */
+/** 状況ページが読む、開発版の editor と author の origin (verify は自分の origin) */
 export interface StatusPageOrigins {
   readonly editor: string;
   readonly author: string;
@@ -79,10 +79,10 @@ export interface StatusPageOrigins {
  * 状況ページの CSP。検証画面の CSP の `connect-src` だけを広げる。Worker の origin は環境ごとの secret にあり、
  * ビルドのときには分からないので、`workers.dev` と `typedcode.dev` のサブドメインで許す
  */
-export function statusPageCspDirectives(staging: StatusPageOrigins): CspDirectives {
+export function statusPageCspDirectives(dev: StatusPageOrigins): CspDirectives {
   const origins = [
-    staging.editor,
-    staging.author,
+    dev.editor,
+    dev.author,
     ...(['beta', 'production'] as const).flatMap((channel) => [
       APP_ORIGINS.editor[channel],
       APP_ORIGINS.verify[channel],

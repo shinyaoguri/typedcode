@@ -5,7 +5,7 @@ import { BETA_BEHIND, openStatusPage, statusResponses, V1_COMMIT } from './helpe
  * 開発者向けの状況ページ (`/status/`。#1506)。dev サーバで開き、各環境と GitHub の応答はすべてモックする。
  *
  * 判定は状態契約 (`packages/verify/docs/status-page.md` の `data-*`) で読む。取得の細かい場合分けはユニットテスト
- * (`packages/verify/src/status/__tests__/`)、staging のビルドにだけ含まれることは `scripts/status-page.test.mjs` と
+ * (`packages/verify/src/status/__tests__/`)、dev のビルドにだけ含まれることは `scripts/status-page.test.mjs` と
  * `production-build.spec.ts` が見る。
  */
 
@@ -23,24 +23,22 @@ async function waitReady(page: Page): Promise<void> {
   await expect(page.locator('#status-page')).toHaveAttribute('data-state', 'ready');
 }
 
-test('版の表記が違っても、同じコミットの staging と beta に同じ印が付き、main との差が出る (#1506)', async ({
-  page,
-}) => {
+test('版の表記が違っても、同じコミットの dev と beta に同じ印が付き、main との差が出る (#1506)', async ({ page }) => {
   await openStatusPage(page, statusResponses());
   await waitReady(page);
 
-  const [staging, beta, production] = [
-    await readRow(page, 'staging'),
+  const [dev, beta, production] = [
+    await readRow(page, 'dev'),
     await readRow(page, 'beta'),
     await readRow(page, 'production'),
   ];
-  expect(new Set(staging.map((cell) => cell.version))).toEqual(new Set(['dev+53593f6']));
+  expect(new Set(dev.map((cell) => cell.version))).toEqual(new Set(['dev+53593f6']));
   expect(new Set(beta.map((cell) => cell.version))).toEqual(new Set(['2027.2.0-beta.24']));
-  const marks = new Set([...staging, ...beta].map((cell) => cell.commitGroup));
+  const marks = new Set([...dev, ...beta].map((cell) => cell.commitGroup));
   expect([...marks]).toEqual([expect.stringMatching(/^[A-Z]$/)]);
   expect(marks.has(production[0]?.commitGroup)).toBe(false);
-  expect(new Set([...staging, ...beta].map((cell) => cell.distance))).toEqual(new Set(['0']));
-  await expect(page.locator('#status-commits li').first()).toHaveAttribute('data-environments', 'staging beta');
+  expect(new Set([...dev, ...beta].map((cell) => cell.distance))).toEqual(new Set(['0']));
+  await expect(page.locator('#status-commits li').first()).toHaveAttribute('data-environments', 'dev beta');
 });
 
 test('版を返さない production の v1.5.1 は、配信の記録で埋めたと分かる形で出る (#1506)', async ({ page }) => {
@@ -76,7 +74,7 @@ test('読めなかったアプリだけが「取得できない」になり、�
   expect(states.filter((state) => state === 'live')).toHaveLength(7);
 });
 
-test('図に production・beta・staging と main の先頭が古い順に左から並び、間のコミット数が出る (#1506)', async ({
+test('図に production・beta・dev と main の先頭が古い順に左から並び、間のコミット数が出る (#1506)', async ({
   page,
 }) => {
   await openStatusPage(page, statusResponses({ betaBehind: BETA_BEHIND }));
@@ -91,7 +89,7 @@ test('図に production・beta・staging と main の先頭が古い順に左か
   expect(points).toMatchObject([
     { environments: 'production', main: 'false', behind: '312', ahead: '1' },
     { environments: 'beta', main: 'false', behind: '4', ahead: '0', gap: '308' },
-    { environments: 'staging', main: 'true', behind: '0', ahead: '0', gap: '4' },
+    { environments: 'dev', main: 'true', behind: '0', ahead: '0', gap: '4' },
   ]);
   const lefts = points.map(({ left }) => left);
   expect(lefts).toEqual([...new Set(lefts)].sort((a, b) => a - b));
@@ -140,7 +138,7 @@ test('位置の分からない環境は、図に置かず「位置が分から�
   const placed = await page
     .locator('#timeline-points > li')
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.environments));
-  expect(placed).toEqual(['production', 'staging']);
+  expect(placed).toEqual(['production', 'dev']);
   await expect(page.locator('#timeline-unplaced > li[data-environment="beta"]')).toHaveText(
     'ベータ版: 位置が分からない'
   );

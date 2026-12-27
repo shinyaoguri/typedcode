@@ -208,7 +208,7 @@ wrangler login
 
 # CI / 本番デプロイの設定 (メンテナ向け)
 
-メンテナとして GitHub Actions から自動でデプロイを enable する場合、以下を 1 回設定すれば以降は `main` push → staging 自動、正式版の昇格と patch (`release.yml`) → タグの ref の `workflow_dispatch` で `deploy.yml` → production 承認待ちのフローで回ります (タグ式 GitHub Flow、[ADR-0028](adr/0028-tag-based-github-flow.md) / [ADR-0055](adr/0055-release-channels-and-calendar-versioning.md))。タグの push では production へ出ません。
+メンテナとして GitHub Actions から自動でデプロイを enable する場合、以下を 1 回設定すれば以降は `main` push → 開発版 (dev) 自動、正式版の昇格と patch (`release.yml`) → タグの ref の `workflow_dispatch` で `deploy.yml` → production 承認待ちのフローで回ります (タグ式 GitHub Flow、[ADR-0028](adr/0028-tag-based-github-flow.md) / [ADR-0055](adr/0055-release-channels-and-calendar-versioning.md))。タグの push では production へ出ません。
 
 ## M1. Cloudflare API トークンの発行
 
@@ -289,9 +289,9 @@ CI が `wrangler` を使ってデプロイするので、適切な権限の API 
 | `CLOUDFLARE_ACCOUNT_ID` | account ID |
 | `CLOUDFLARE_PROJECT_NAME` | Cloudflare Pages のプロジェクト名 (**M3 で作成**したもの) |
 
-> **`CLOUDFLARE_API_TOKEN` は repo level に置かない**。preview / staging / beta / production で同一 token を共用すると、PR プレビュー (= fork や任意ブランチから走り得る) でも本番デプロイ権限を持つ token が露出する。**Environment secret として環境ごとに分け**、production token は production Environment (承認ゲート配下) に置く。
+> **`CLOUDFLARE_API_TOKEN` は repo level に置かない**。preview / dev / beta / production で同一 token を共用すると、PR プレビュー (= fork や任意ブランチから走り得る) でも本番デプロイ権限を持つ token が露出する。**Environment secret として環境ごとに分け**、production token は production Environment (承認ゲート配下) に置く。
 >
-> PR のコードを走らせる job (`deploy.yml` の `build-preview`) にはトークンを渡さない (#582)。`build-preview` は secrets を持たない `preview` 環境で build して artifact に上げるだけで、staging のトークンで `pages deploy` するのは PR のコードを checkout しない `deploy-preview.yml` (workflow_run) の方。
+> PR のコードを走らせる job (`deploy.yml` の `build-preview`) にはトークンを渡さない (#582)。`build-preview` は secrets を持たない `preview` 環境で build して artifact に上げるだけで、`dev` のトークンで `pages deploy` するのは PR のコードを checkout しない `deploy-preview.yml` (workflow_run) の方。
 >
 > deploy job はすべて `environment:` を宣言しているので、**Environment secret は同名の repo secret を自動的に上書き**する。ワークフロー側 (`${{ secrets.CLOUDFLARE_API_TOKEN }}`) は変更不要。
 
@@ -317,14 +317,14 @@ Settings → Environments → **New environment**:
 
 #### Environment `preview` (PR プレビューの build 用。**secrets を置かない**)
 
-PR のコードを走らせる `build-preview` が使う。バンドルに埋め込まれる公開値だけを **Variables** に置く (Secrets に置くと PR のコードへ渡る)。値は staging と同じ。
+PR のコードを走らせる `build-preview` が使う。バンドルに埋め込まれる公開値だけを **Variables** に置く (Secrets に置くと PR のコードへ渡る)。値は `dev` と同じ。
 
 - Variables (Add variable):
 
   | Variable | 値 |
   |---|---|
   | `VITE_API_URL` | staging Worker の URL (`https://typedcode-api-staging.<your-subdomain>.workers.dev`) |
-  | `VITE_TURNSTILE_SITE_KEY` | Cloudflare の公開テスト用 Site Key `1x00000000000000000000AA` (staging と同じ。[ADR-0049](adr/0049-staging-turnstile-testing-keys.md)) |
+  | `VITE_TURNSTILE_SITE_KEY` | Cloudflare の公開テスト用 Site Key `1x00000000000000000000AA` (`dev` と同じ。[ADR-0049](adr/0049-staging-turnstile-testing-keys.md)) |
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/environments/preview
@@ -332,20 +332,19 @@ gh variable set VITE_API_URL --env preview --body 'https://typedcode-api-staging
 gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x00000000000000000000AA'
 ```
 
-#### Environment `staging` (承認不要、main push で自動デプロイ。PR プレビューの deploy もこの環境のトークンを使う)
+#### Environment `dev` (承認不要、main push で自動デプロイ。PR プレビューの deploy もこの環境のトークンを使う)
 - Secrets (Add secret):
 
   | Secret | 値 |
   |---|---|
-  | `CLOUDFLARE_API_TOKEN` | **staging/preview 専用 token**。Pages:Edit + 対象 staging Worker への権限に絞る (本番 Worker 編集権限は付けない) |
+  | `CLOUDFLARE_API_TOKEN` | **dev/preview 専用 token**。Pages:Edit + 開発版の Worker (`typedcode-api-staging`) への権限に絞る (本番 Worker 編集権限は付けない) |
   | `VITE_API_URL` | staging Worker の URL (`https://typedcode-api-staging.<your-subdomain>.workers.dev`) |
-  | `VITE_TURNSTILE_SITE_KEY` | Cloudflare の公開テスト用 Site Key `1x00000000000000000000AA` (常に通る。main push ごとに staging の実 URL をブラウザ E2E で通すため。[ADR-0049](adr/0049-staging-turnstile-testing-keys.md)) |
+  | `VITE_TURNSTILE_SITE_KEY` | Cloudflare の公開テスト用 Site Key `1x00000000000000000000AA` (常に通る。main push ごとに開発版の実 URL をブラウザ E2E で通すため。[ADR-0049](adr/0049-staging-turnstile-testing-keys.md)) |
 
-- **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-staging-*` (publish-app.yml) と `restore.yml` (保存済みの成果物への復旧。#1105)、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: staging` 経由でトークンを取り出せる (#582)
+- **Deployment branches and tags** → **Selected branches and tags** で `main` だけを許す。使うのは main の ref の `publish-dev-*` (publish-app.yml) と `restore.yml` (保存済みの成果物への復旧。#1105)、default branch (main) の ref で動く `deploy-preview.yml` だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: dev` 経由でトークンを取り出せる (#582)
 
-#### Environment `dev` (承認不要、main push で自動デプロイ。開発版を `staging` から移す先。#1532)
-- Secrets と **Deployment branches and tags** は、上の `staging` と同じ (`CLOUDFLARE_API_TOKEN` は新しく作る。既存のトークンの Roll は、`staging` で使っている値を無効にするので使わない)。`VITE_API_URL` も同じ staging Worker を指す (Worker は 1 つ)
-- 使うのは main の ref の `publish-dev-*` (publish-app.yml) と `restore.yml` だけ
+#### Environment `staging` (移行中だけ。#1532)
+- 開発版の内部の名前を `dev` に変える前の環境。Secrets と **Deployment branches and tags** は `dev` と同じ。使うのは `publish-staging-{editor,verify,author}` と `restore.yml` だけで、`staging` への配信を止めたら消す。新しく立てるときは作らない
 
 #### Environment `beta` (承認不要、beta 形のタグ `v*-beta.N` の ref の `workflow_dispatch` でのみ動作。#845)
 - Secrets:
@@ -357,7 +356,7 @@ gh variable set VITE_TURNSTILE_SITE_KEY --env preview --body '1x0000000000000000
   | `VITE_TURNSTILE_SITE_KEY` | beta 用の Turnstile widget (M3) の Site Key。公開テストキーは使わない (beta の Worker はテストキーの結果を拒否する) |
 
 - **Deployment branches and tags** → **Selected branches and tags** で、**tag rule `v*-beta.*` だけ**を許す。使うのは beta タグの ref の `publish-beta-*` (publish-app.yml) だけ。絞らないと、任意のブランチに workflow を足して push すれば `environment: beta` 経由でトークンを取り出せる
-- Pages:Edit はアカウント単位でしか絞れないので、このトークンは本番の Pages のプロジェクトにも書ける (staging のトークンと同じ。#582)。承認の無い環境に置くトークンなので、上の tag rule を必ず入れる
+- Pages:Edit はアカウント単位でしか絞れないので、このトークンは本番の Pages のプロジェクトにも書ける (`dev` のトークンと同じ。#582)。承認の無い環境に置くトークンなので、上の tag rule を必ず入れる
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/environments/beta --input - <<'JSON'
@@ -416,12 +415,11 @@ npx wrangler pages project create <author のプロジェクト名> --production
 |---|---|---|---|
 | production | `https://typedcode.dev` (カスタムドメイン) | `https://verify.typedcode.dev` (カスタムドメイン) | `https://author.typedcode.dev` (カスタムドメイン) |
 | beta | `https://beta.typedcode.dev` (カスタムドメイン) | `https://verify-beta.typedcode.dev` (カスタムドメイン) | `https://author-beta.typedcode.dev` (カスタムドメイン) |
-| staging | `https://staging.<editor のプロジェクト>.pages.dev` | `https://staging.<verify のプロジェクト>.pages.dev` | `https://staging.<author のプロジェクト>.pages.dev` |
 | dev | `https://dev.<editor のプロジェクト>.pages.dev` | `https://dev.<verify のプロジェクト>.pages.dev` | `https://dev.<author のプロジェクト>.pages.dev` |
 | PR の preview | `https://pr-<PR 番号>.<editor のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<verify のプロジェクト>.pages.dev` | `https://pr-<PR 番号>.<author のプロジェクト>.pages.dev` |
 
 - production の verify の正規の入口は `https://verify.typedcode.dev`、author は `https://author.typedcode.dev`。ダッシュボードの Workers & Pages → それぞれのプロジェクト → **Custom domains** で足す。**分けた最初の正式版を production へ出す前に**済ませる (editor の `https://typedcode.dev/verify` と `/author`・`/author.html` は、そのビルドからここへ 302 で転送する)
-- 互いの URL はビルドに埋め込む (`VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL`)。`deploy.yml` が環境ごとに上の表の値を渡すので、プロジェクト名を変えたら variable も変える (preview と staging の editor のホストは `deploy.yml` に `typedcode.pages.dev` と書いてある)
+- 互いの URL はビルドに埋め込む (`VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL`)。`deploy.yml` が環境ごとに上の表の値を渡すので、プロジェクト名を変えたら variable も変える (preview と dev の editor のホストは `deploy.yml` に `typedcode.pages.dev` と書いてある)
 - verify と author は Worker の API を呼ばないので、Worker の `ALLOWED_ORIGINS` と Turnstile のホスト名に verify と author の origin を足さない (ADR-0052 §3)
 - author の配信ヘッダ (COOP / COEP / CSP) は author のビルドが出す `_headers` で、editor の CSP は掛からない。教材フォルダ・表示言語・テーマの記憶は origin ごとなので、editor の origin の `/author` で開いていた利用者は author の origin で教材フォルダを開き直す
 
@@ -460,11 +458,11 @@ npx wrangler kv namespace create CHECKPOINT_SESSIONS_PRODUCTION
 
 > **授業・試験で使う環境は Cloudflare の Workers Paid が前提です。** `/api/checkpoint/sign` は 1 回の署名ごとに KV の read と write を 1 回ずつ使い、Free の KV write は 1 日 1,000 回までです (40 人の授業なら開始から数分で尽きます)。操作回数の式・上限表・枯渇時の挙動は [packages/workers/docs/kv.md の「KV の容量見積もりと枯渇時の挙動」](../packages/workers/docs/kv.md) を参照してください。個人で動作を試すだけなら Free でも動きます。
 
-### Turnstile widget (production と beta に作成。staging と PR プレビューは公開テストキー)
+### Turnstile widget (production と beta に作成。開発版と PR プレビューは公開テストキー)
 
 [Turnstile dashboard](https://dash.cloudflare.com/?to=/:account/turnstile) で **production widget** を作り、Domain に本番ドメインを許可する。**Site Key** を GitHub Environment `production` の Secret (M2 で投入)、**Secret Key** を後で wrangler secret で投入する。beta にも別の widget を作り (Domain は `beta.typedcode.dev`)、Site Key を Environment `beta` の Secret に、Secret Key を beta の Worker に入れる (利用者が使う環境なので、テストキーにしない)。
 
-staging と PR プレビューには widget を作らず、Cloudflare の公開テストキー (常に通る) を使う。Site Key `1x00000000000000000000AA` を Environment `staging` の Secret と `preview` の Variable に、Secret Key `1x0000000000000000000000000000000AA` を staging Worker の `TURNSTILE_SECRET_KEY` に入れる。headless のブラウザでは本物の Turnstile を安定して通せないので、main push ごとに staging の実 URL を E2E で通すためにこうしている。テストキーの siteverify は `hostname: "example.com"` を返すが、Worker は `ENVIRONMENT = "staging"` のときだけそれを通し、beta と production では拒否する。代わりに、staging では本物の Turnstile を確かめられない (通すのは beta と production)。根拠と代わりに失うものは [ADR-0049](adr/0049-staging-turnstile-testing-keys.md)。
+開発版と PR プレビューには widget を作らず、Cloudflare の公開テストキー (常に通る) を使う。Site Key `1x00000000000000000000AA` を Environment `dev` の Secret と `preview` の Variable に、Secret Key `1x0000000000000000000000000000000AA` を staging Worker の `TURNSTILE_SECRET_KEY` に入れる。headless のブラウザでは本物の Turnstile を安定して通せないので、main push ごとに開発版の実 URL を E2E で通すためにこうしている。テストキーの siteverify は `hostname: "example.com"` を返すが、Worker は `ENVIRONMENT = "staging"` のときだけそれを通し、beta と production では拒否する。代わりに、開発版では本物の Turnstile を確かめられない (通すのは beta と production)。根拠と代わりに失うものは [ADR-0049](adr/0049-staging-turnstile-testing-keys.md)。
 
 ### Worker 個別シークレット投入
 
@@ -517,7 +515,7 @@ npm run gen-checkpoint-key -w @typedcode/workers
 
 ### doctor で全項目チェック
 
-`--maintainer` を付けると **GitHub Actions / staging / beta / production 側のすべて** を一括検査します:
+`--maintainer` を付けると **GitHub Actions / dev / beta / production 側のすべて** を一括検査します:
 
 ```bash
 npm run doctor -- --maintainer
@@ -527,11 +525,11 @@ npm run doctor -- --maintainer
 
 - repo 設定 (`delete_branch_on_merge=true`)
 - repo level secrets (`ACCOUNT_ID`, `PROJECT_NAME`。`CLOUDFLARE_API_TOKEN` が repo level にあると warn)
-- Environments (`staging`, `beta`, `production`) の存在
+- Environments (`dev`, `beta`, `production`) の存在
 - production の Required reviewers
 - 各 environment の secrets (`CLOUDFLARE_API_TOKEN`, `VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`)
 - `wrangler.staging.toml` / `wrangler.beta.toml` / `wrangler.production.toml` の KV ID
-- staging / beta / production Worker のデプロイ状態
+- dev (`typedcode-api-staging`) / beta / production Worker のデプロイ状態
 - 各 Worker の secrets (`TURNSTILE_SECRET_KEY`, `CHECKPOINT_SIGNING_KEY_ID`, `CHECKPOINT_SIGNING_KEY_JWK`)
 - Cloudflare Pages プロジェクトの存在
 
@@ -549,8 +547,7 @@ git push origin main
 GitHub Actions タブで:
 
 - ✓ `test` / `check` / `e2e`
-- ✓ `select-apps` と `publish-staging-workers` / `publish-staging-editor` / `publish-staging-verify` / `publish-staging-author` (Workers staging + editor・verify・author の Pages の staging エイリアス。アプリごとの job)
-- ✓ `publish-dev-editor` / `publish-dev-verify` / `publish-dev-author` (同じ 3 つの dev エイリアス)
+- ✓ `select-apps` と `publish-dev-workers` / `publish-dev-editor` / `publish-dev-verify` / `publish-dev-author` (開発版の Worker + editor・verify・author の Pages の dev エイリアス。アプリごとの job)
 - ✓ `e2e-dev`
 - ⊘ `build-preview` (skipped, push event のため。`Deploy Preview` workflow も PR の run ではないので skipped)
 - ⊘ `publish-beta-*` / `nightly-gate` / `release-gate` / `publish-production-*` (skipped, タグの ref の `workflow_dispatch` ではないため)

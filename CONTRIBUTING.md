@@ -9,14 +9,14 @@ release/A.B                                       ●──●      ← 期間�
                                                  ╱
 tags          …-beta.N  vA.B.0  vA.B.1-beta.1  vA.B.1       ← beta は確認したコミットを昇格。2 月・8 月 (メンテナンス期間) は beta を何回でも昇格
                   ●        ●           ●        ●           ← 正式版と patch だけが production へ (承認ゲート)
-main     ●──●──●──●──●──●──●──●──●──●──●──●──●──●──●────    ← 唯一の長命ブランチ (push で staging 自動デプロイ)
+main     ●──●──●──●──●──●──●──●──●──●──●──●──●──●──●────    ← 唯一の長命ブランチ (push で dev 自動デプロイ)
           ╲  ╱   ╲  ╱      ╲  ╱
 feature   ●─●    ●─●        ●─●                             ← 機能ごとに切る (PR → main, squash)
 ```
 
 | 対象 | 役割 | デプロイ |
 |---|---|---|
-| `main` | 唯一の長命ブランチ・常時統合 | push → **staging** 自動 (https://staging.typedcode.pages.dev。verify は `https://staging.<verify のプロジェクト>.pages.dev`、author は `https://staging.<author のプロジェクト>.pages.dev`) |
+| `main` | 唯一の長命ブランチ・常時統合 | push → **dev** 自動 (https://dev.typedcode.pages.dev。verify は `https://dev.<verify のプロジェクト>.pages.dev`、author は `https://dev.<author のプロジェクト>.pages.dev`) |
 | `vYYYY.M.P-beta.N` タグ | beta 版 (確認したコミットを手で昇格。目安は週 1 回。[ADR-1528](docs/adr/1528-promote-beta-from-a-confirmed-commit.md)・[ADR-0055](docs/adr/0055-release-channels-and-calendar-versioning.md)・[ADR-0065](docs/adr/0065-maintenance-month-releases.md)。`P` はふだん 0) | Release を作った後に、タグの ref で配信を起こす → **beta** 自動 (承認なし。https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev。下の「beta 環境」) |
 | `vYYYY.M.P` タグ (main) | 正式版 (2 月・8 月のメンテナンス期間に beta を昇格。期間中は `vYYYY.M.0` → `vYYYY.M.1` → … と何回でも) | 昇格がタグの ref で配信を起こす → **production** (承認ゲート付き。https://typedcode.dev と https://verify.typedcode.dev) |
 | `release/A.B` と `vA.B.P` タグ | 期間外 (学期中) の patch (緊急修正のときだけ) | patch の起動がタグの ref で配信を起こす → **production** (承認ゲート付き) |
@@ -26,24 +26,24 @@ feature   ●─●    ●─●        ●─●                             �
 
 | 呼び方 | 内部の名前 | いつ更新されるか |
 |---|---|---|
-| **開発版** | `staging` | main に入ると自動で |
+| **開発版** | `dev` | main に入ると自動で |
 | **ベータ版** | `beta` | 確認の済んだ開発版を昇格したとき (目安は週 1 回。急ぐときはいつでも) |
 | **本番** | `production` | 2 月・8 月のメンテナンス期間に、ベータ版から昇格したとき。期間外は緊急修正の patch だけ |
 
 公開先は GitHub からも開ける: PR 画面の「View deployment」(その PR の editor の preview。verify と author の URL は PR のコメント)、リポジトリのトップ右の Deployments 欄 (環境ごとの最新)、https://github.com/shinyaoguri/typedcode/deployments (環境ごとの履歴)。
 
-いま各環境で配信中の版とコミットは、開発版 (staging) の verify の `/status/` (`https://staging.<verify のプロジェクト>.pages.dev/status/`) で見比べられる (#1506。[packages/verify/docs/status-page.md](packages/verify/docs/status-page.md))。
+いま各環境で配信中の版とコミットは、開発版 (dev) の verify の `/status/` (`https://dev.<verify のプロジェクト>.pages.dev/status/`) で見比べられる (#1506。[packages/verify/docs/status-page.md](packages/verify/docs/status-page.md))。
 
 - `develop` / `hotfix/*` ブランチは**ありません**。`release/A.B` はメンテナンス期間の外 (学期中) の緊急修正のときだけ、そのサイクルの最後の正式版のタグから切ります (下の「本番緊急修正」)。それ以外は main が常にリリース候補です。
-- **Pages は editor・verify・author の 3 つのプロジェクトに分かれ、origin も別** (#857 / #858 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。各アプリの dist をそのまま自分のプロジェクトへ送る (重ね合わせない)。editor の origin の `/verify` は verify の、`/author`・`/author.html` は author の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL` で埋め込むので、URL は環境 (preview・staging・beta・production) ごとに決まる。配信の前提 (人が用意するもの):
+- **Pages は editor・verify・author の 3 つのプロジェクトに分かれ、origin も別** (#857 / #858 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md))。各アプリの dist をそのまま自分のプロジェクトへ送る (重ね合わせない)。editor の origin の `/verify` は verify の、`/author`・`/author.html` は author の正規の origin へ 302 で転送する (`_redirects`)。互いの origin はビルド時の `VITE_VERIFY_URL` / `VITE_EDITOR_URL` / `VITE_AUTHOR_URL` で埋め込むので、URL は環境 (preview・dev・beta・production) ごとに決まる。配信の前提 (人が用意するもの):
   - Cloudflare の verify 用と author 用の Pages プロジェクト (Direct Upload、production branch は `main`) と、それぞれの名前を入れたリポジトリの **variable** `CLOUDFLARE_VERIFY_PROJECT_NAME` / `CLOUDFLARE_AUTHOR_PROJECT_NAME` (公開 URL に出るので secret にしない。例: `typedcode-verify` / `typedcode-author`)。無いと build-preview・editor / verify / author の公開 (`publish-app.yml`)・deploy-preview の最初の step が落ちる
   - production の `verify.typedcode.dev` と `author.typedcode.dev` を、それぞれのプロジェクトのカスタムドメインにすること (#857 / #858 を含む最初の正式版より前に)。手順は [docs/setup.md](docs/setup.md) の M2・M3
-- **開発版は `staging` から `dev` へ移しているところ** (#1532)。main の push では、同じコミットを `staging.<project>.pages.dev` と `dev.<project>.pages.dev` の両方へ出す。Worker は 1 つ (`typedcode-api-staging`) のままで、どちらの editor もこれを使う。切り替えが終わったら `staging` への配信を止める
+- **開発版の内部の名前は `staging` から `dev` に変えた** (#1532)。Worker (`typedcode-api-staging`・`wrangler.staging.toml`)・署名鍵の環境・verify-cli の `--allow-staging-keys` は `staging` のままで、`dev` の editor と PR プレビューがこの Worker を使う。`staging` への配信を止めるまでは、main の push で editor・verify・author を `staging.<project>.pages.dev` にも出す
 - `release/A.B` は自分のコミットの `deploy.yml` で配信されるので、分割より前の正式版の patch は旧構成 (verify や author を editor の dist に重ねた 1 つのプロジェクト) のまま出る
-- **公開の単位はアプリ + 環境** (#1104 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) §2)。`deploy.yml` は、アプリごとに別の job (`publish-staging-<app>` / `publish-dev-<app>` / `publish-beta-<app>` / `publish-production-<app>`) で再利用ワークフロー [`publish-app.yml`](.github/workflows/publish-app.yml) を呼ぶ。そのアプリだけを build し、dist のファイルごとの sha256 の一覧 (`manifest.sha256`) とその sha256 (digest) を作って、成果物 `<app>-<environment>` (dev・staging・beta は 30 日、production は 90 日保存) に上げてから送る。送った後はそのアプリの配信後検査をし、app・environment・commit SHA・digest・配信 ID (Pages は deployment ID、Workers は Version ID) を run の summary と成果物 `publish-record-<app>-<environment>` に残す
-  - main の push では全アプリ (editor・verify・author・workers) を staging へ、workers を除く 3 つを dev へも出す。1 つのアプリだけを出し直すときは、`workflow_dispatch` の入力 `apps` (カンマ区切り) で選ぶ。test / check / e2e は毎回走る
+- **公開の単位はアプリ + 環境** (#1104 / [ADR-0052](docs/adr/0052-independent-app-packages-and-deployments.md) §2)。`deploy.yml` は、アプリごとに別の job (`publish-dev-<app>` / `publish-staging-<app>` / `publish-beta-<app>` / `publish-production-<app>`) で再利用ワークフロー [`publish-app.yml`](.github/workflows/publish-app.yml) を呼ぶ。そのアプリだけを build し、dist のファイルごとの sha256 の一覧 (`manifest.sha256`) とその sha256 (digest) を作って、成果物 `<app>-<environment>` (dev・staging・beta は 30 日、production は 90 日保存) に上げてから送る。送った後はそのアプリの配信後検査をし、app・environment・commit SHA・digest・配信 ID (Pages は deployment ID、Workers は Version ID) を run の summary と成果物 `publish-record-<app>-<environment>` に残す
+  - main の push では全アプリ (editor・verify・author・workers) を dev へ、workers を除く 3 つを staging へも出す。1 つのアプリだけを出し直すときは、`workflow_dispatch` の入力 `apps` (カンマ区切り) で選ぶ。test / check / e2e は毎回走る
     ```bash
-    gh workflow run deploy.yml --ref main -f apps=author          # staging と dev の author だけ (他のアプリの配信は変わらない)
+    gh workflow run deploy.yml --ref main -f apps=author          # dev と staging の author だけ (他のアプリの配信は変わらない)
     gh workflow run deploy.yml --ref main -f apps=verify,author   # 複数
     gh workflow run deploy.yml --ref <beta タグ> -f apps=verify   # beta の verify だけ (承認なし)
     gh workflow run deploy.yml --ref <tag> -f apps=verify         # production の verify だけ (正式版と patch のタグ。承認が要る)
@@ -83,7 +83,7 @@ gh pr merge --squash --delete-branch
   - **`--rebase` は付けない** (UI の「Update with rebase」も同じ)。GitHub がサーバー上で rebase したコミットは署名されず、押した人の名義で force push されるので、ruleset の `required_signatures` でマージできなくなる。merge 方式なら GitHub が merge コミットに署名するので通る (#923)
   - **Dependabot の PR は自分で更新しない**。`@dependabot rebase` をコメントすると、Dependabot が署名付きで作り直す。Dependabot 以外が push すると、Dependabot はその PR の rebase を引き受けなくなる (#919 で踏んだ。戻すには `@dependabot recreate`)
 - 「完了」の基準は下記「完了の定義」。**CI が緑なら手動の動作確認は不要**にすることが目標で、そのためにテストを足す。
-- マージされると main push の CI が staging へ自動デプロイする。staging / beta / production ともデプロイ直後に `scripts/post-deploy-check.mjs` がその deploy の不変 URL (alias・custom domain ではなく) で editor / verify / author の COOP・COEP・CSP (editor は SEB 用の入口と runner のページの COEP も) と editor の旧入口 (`/verify`・`/author`) の転送、Worker の署名 readiness、Pages の Origin に対する CORS preflight を検査し、不備があれば deploy job を失敗させる (#579)。beta の Worker では、dev・staging・production の editor の Origin が通らないことも見る (#845)。検査はアプリごとに分かれていて (`CHECK_APP`。#1104)、公開した job はそのアプリの検査だけをする。開発版では続く `e2e-dev` job がその deploy (dev へ出したもの) の URL をブラウザで通す (打鍵 → 署名付き checkpoint → export → verify-cli と `/verify/`。#655)。staging は Turnstile の公開テストキーで動くので、本物の Turnstile は production でしか通らない ([ADR-0049](docs/adr/0049-staging-turnstile-testing-keys.md))。人が触って確かめるなら https://staging.typedcode.pages.dev で。
+- マージされると main push の CI が開発版 (dev) へ自動デプロイする。どの環境もデプロイ直後に `scripts/post-deploy-check.mjs` がその deploy の不変 URL (alias・custom domain ではなく) で editor / verify / author の COOP・COEP・CSP (editor は SEB 用の入口と runner のページの COEP も) と editor の旧入口 (`/verify`・`/author`) の転送、Worker の署名 readiness、Pages の Origin に対する CORS preflight を検査し、不備があれば deploy job を失敗させる (#579)。beta の Worker では、dev・staging・production の editor の Origin が通らないことも見る (#845)。検査はアプリごとに分かれていて (`CHECK_APP`。#1104)、公開した job はそのアプリの検査だけをする。開発版では続く `e2e-dev` job がその deploy (dev へ出したもの) の URL をブラウザで通す (打鍵 → 署名付き checkpoint → export → verify-cli と `/verify/`。#655)。開発版は Turnstile の公開テストキーで動くので、本物の Turnstile は production でしか通らない ([ADR-0049](docs/adr/0049-staging-turnstile-testing-keys.md))。人が触って確かめるなら https://dev.typedcode.pages.dev で。
 - **マージしたら、メインのチェックアウトから `git sweep` を実行して**ローカルブランチと worktree を掃除する (下記「マージ後の掃除」)。
 
 ## 完了の定義 (Definition of Done)
@@ -278,13 +278,13 @@ gh workflow run release.yml -f action=promote -f beta_tag=vYYYY.M.P-beta.N
 
 ### beta 版 (確認してから昇格)
 
-開発版 (staging) を確認し、問題の無かったコミットを beta へ昇格する (#1528 / [ADR-1528](docs/adr/1528-promote-beta-from-a-confirmed-commit.md))。間隔は週 1 回が目安で、急ぐ修正はいつでも出してよい。自動では出ない。
+開発版 (dev) を確認し、問題の無かったコミットを beta へ昇格する (#1528 / [ADR-1528](docs/adr/1528-promote-beta-from-a-confirmed-commit.md))。間隔は週 1 回が目安で、急ぐ修正はいつでも出してよい。自動では出ない。
 
 ```bash
 # 1. 候補のコミット・版・前回の beta からの変更 (ノート) を、run の summary で見る。タグは打たない
 gh workflow run release.yml -f dry_run=true
 
-# 2. 候補の動作を確かめる。staging はその後の merge で進むので、いま出ているコミットは状況ページ (/status/) で見る
+# 2. 候補の動作を確かめる。開発版はその後の merge で進むので、いま出ているコミットは状況ページ (/status/) で見る
 
 # 3. 確かめたコミットを指定して昇格する
 gh workflow run release.yml -f commit=<確かめたコミット>
@@ -293,7 +293,7 @@ gh workflow run release.yml -f commit=<確かめたコミット>
 - [`release.yml`](.github/workflows/release.yml) が、指定したコミットに beta 版 (`vYYYY.M.P-beta.N`) のタグを打って、prerelease の GitHub Release を作る (Latest にはしない)。その後、タグの ref で Deploy を起こして beta 環境へ配信する (下の「beta 環境」)。beta 形のタグ (`-` を含む) では production へ配信しない
 - 次のどれかを満たさなければ、タグを打たずに run を赤で終える。別のコミットを代わりに選ぶことはしない
   - `commit` が、最新のタグ (beta を含む) より新しい main のコミットである
-  - そのコミットの `Deploy` (staging への配信と実 URL の E2E) が success
+  - そのコミットの `Deploy` (開発版への配信と実 URL の E2E) が success
   - 最新のタグからそのコミットまでに `fix` / `feat` のコミット (`feat(scope)!:` も含む) がある
   - main の最新の完了 nightly が success (`nightly-gate.mjs` と同じ判定)
 - 版の決め方: 向かうサイクル (`YYYY.M`) は、メンテナンス期間 (2 月・8 月) の中ならその月、外ならその後で最初に来る 2 月か 8 月 (日付は JST)。`P` はそのサイクルの正式版の最大 + 1 で、まだ無ければ 0 (期間中に `v2027.2.0` を出した後は `v2027.2.1-beta.N`、3 月 1 日からは `v2027.8.0-beta.N`)。`N` は同じ `YYYY.M.P` の beta タグの最大 + 1 (根拠と例は [ADR-0055 の決定 2](docs/adr/0055-release-channels-and-calendar-versioning.md#2-版の形と決め方) と [ADR-0065](docs/adr/0065-maintenance-month-releases.md))
@@ -304,10 +304,10 @@ gh workflow run release.yml -f commit=<確かめたコミット>
 
 beta 版は、利用者が次の正式版を先に試せる環境へ配信する (#845)。editor は https://beta.typedcode.dev、verify は https://verify-beta.typedcode.dev、author は https://author-beta.typedcode.dev で、About には `vYYYY.M.P-beta.N` が出る。3 つのアプリとも、画面の上に「BETA」の印・注意書き・安定版へのリンクがいつも出る (#1103。出すかは版の文字列だけで決まり、そのための環境変数は無い = shared の `isBetaVersion`。安定版と beta の URL の置き場は `scripts/app-origins.mjs`)。
 
-- **配信**: `release.yml` の beta が Release を作った後に `gh workflow run deploy.yml --ref <beta タグ>` を打つ。タグの ref の run で test / check / e2e を通ってから、`publish-beta-<app>` が承認なしで出す (main の ref では staging だけ、正式版と patch のタグでは production だけが走る)。`dry_run` では起こさない。配信に失敗したら、原因を直して同じコマンドを打ち直す (タグは打ち直さない)
+- **配信**: `release.yml` の beta が Release を作った後に `gh workflow run deploy.yml --ref <beta タグ>` を打つ。タグの ref の run で test / check / e2e を通ってから、`publish-beta-<app>` が承認なしで出す (main の ref では開発版だけ、正式版と patch のタグでは production だけが走る)。`dry_run` では起こさない。配信に失敗したら、原因を直して同じコマンドを打ち直す (タグは打ち直さない)
 - **分かれているもの**: Worker (`typedcode-api-beta`)・KV・署名鍵・Turnstile の widget は、staging とも production とも別。利用者のブラウザの保存データ (書きかけの作業・教材フォルダの記憶・設定) も origin ごとなので、beta と production で別になる
 - **beta で作った proof の確かめ方**: beta の署名鍵 (registry の `environment: 'beta'`) は、production の verify と、既定の verify-cli では時刻の証拠に数えない (改ざん扱いにはならず、アンカーの無い proof と同じになる)。https://verify-beta.typedcode.dev で検証するか、verify-cli に `--allow-beta-keys` を付ける。授業や試験の提出物は production で作ってもらう
-- **前の beta へ戻す**: 前の beta タグの ref で Deploy を起こし直す。タグのコミットから build し直すので、test / check / e2e を通るぶん時間がかかる (`restore.yml` は staging と production だけを扱う)
+- **前の beta へ戻す**: 前の beta タグの ref で Deploy を起こし直す。タグのコミットから build し直すので、test / check / e2e を通るぶん時間がかかる (`restore.yml` は dev・staging・production だけを扱う)
 
   ```bash
   gh release list --limit 10                                                   # 戻す先の beta タグを選ぶ
@@ -374,7 +374,7 @@ npx wrangler deployments status --config wrangler.<env>.toml   # 現役の版を
 ```
 
 - `wrangler rollback` は `--message` を付けると確認の対話を飛ばす。版 ID を省くと 1 つ前の版になる。戻せるのは直近 100 版まで。前へ戻すときも同じコマンドで新しい版の ID を指定する
-- staging で `publish-staging-workers` job を再実行して出し直すこともできる。GitHub の再実行は、その job を needs に持つ job も走らせるので、editor も build から出し直される (その editor は上の検査を通らない)
+- 開発版で `publish-dev-workers` job を再実行して出し直すこともできる。GitHub の再実行は、その job を needs に持つ job も走らせるので、editor も build から出し直される (その editor は上の検査を通らない)
 
 ### 戻るもの・戻らないもの
 
@@ -413,7 +413,7 @@ gh workflow run release.yml -f action=patch -f branch=release/A.B
 
 - **`release/A.B` にだけある修正を作らない**。fix は必ず先に main へ入れ、その cherry-pick を入れる (次の正式版で修正が消えないように)
 - backport の PR は `Closes #N` で Issue を閉じられない (紐づけは既定ブランチ宛ての PR にしか作られない)。本文に元の fix の PR を書き、ラベル `no-issue` を付けて `require-issue` を通す。Issue は元の fix の PR が閉じている
-- `release/**` 宛ての PR と push でも test / check / e2e が走り、PR にはプレビューも出る。staging へは出さない (staging への公開は main の ref だけ)
+- `release/**` 宛ての PR と push でも test / check / e2e が走り、PR にはプレビューも出る。開発版へは出さない (開発版への公開は main の ref だけ)
 - patch のタグは `release/A.B` の先端に打たれる。版は `vA.B.<既存の最大 + 1>` (メンテナンス期間中に main から出した版も数える)。先端に新しいコミットが無い (既に `vA.B.*` が付いている)・`vA.B.0` が無い・先端が `vA.B.0` の子孫でない、のどれかなら拒否される。手元の下見は `node scripts/release.mjs patch --branch release/A.B`
 - **`release/A.B` は最後の版から切る**。期間中に main から何回か出したサイクルで古い版 (`vA.B.0` など) から切ると、その後に出した版の変更が patch で production から消える。切る元を確かめる検査は無い (`verify-tag` が見るのは `vA.B.0` の子孫であることまで) ので、手順 2 のコマンドで最後の版を確かめてから切る
 - 配信の定義は patch のタグのコミット (= `release/A.B`) にある `deploy.yml` になる。main の構成が変わった後も、`release/A.B` は自分のコードに合う定義で出せる

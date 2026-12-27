@@ -14,7 +14,7 @@
  *   npm run doctor                  # ローカル dev のみ (Node のみ必須)
  *   npm run doctor -- --strict      # warning も blocking 扱い
  *   npm run doctor -- --cf          # ローカル KV と CF の突合も
- *   npm run doctor -- --maintainer  # GitHub Actions / staging / beta / production 側もチェック
+ *   npm run doctor -- --maintainer  # GitHub Actions / dev / beta / production 側もチェック
  *                                   # (CI 経由のデプロイ運用するメンテナ向け)
  */
 
@@ -433,8 +433,8 @@ function checkCloudflareResources() {
 // メンテナ専用セクション (--maintainer フラグ時のみ)
 // ============================================================================
 
-// CLOUDFLARE_API_TOKEN は repo level ではなく Environment secret (staging/beta/production 別) に置く
-// (docs/setup.md M2: preview/staging に本番デプロイ権限の token を露出させないため)。
+// CLOUDFLARE_API_TOKEN は repo level ではなく Environment secret (dev/beta/production 別) に置く
+// (docs/setup.md M2: preview/dev に本番デプロイ権限の token を露出させないため)。
 const REQUIRED_REPO_SECRETS = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_PROJECT_NAME'];
 const REQUIRED_ENV_SECRETS = ['CLOUDFLARE_API_TOKEN', 'VITE_API_URL', 'VITE_TURNSTILE_SITE_KEY'];
 const REQUIRED_WORKER_SECRETS = ['TURNSTILE_SECRET_KEY', 'CHECKPOINT_SIGNING_KEY_ID', 'CHECKPOINT_SIGNING_KEY_JWK'];
@@ -442,12 +442,13 @@ const REQUIRED_WORKER_SECRETS = ['TURNSTILE_SECRET_KEY', 'CHECKPOINT_SIGNING_KEY
 /**
  * CI が配信する環境。GitHub の Environment (Section 7) と Worker (Section 8 以降) の検査がこの表を順に回る。
  *   - section: Worker の検査の見出しの番号
+ *   - workerName / configFile: 開発版 (dev) の Worker と設定ファイルは、内部の名前が staging のまま (#1532)
  *   - delivery: Worker が未デプロイのときに出す「何をすれば配信されるか」(.github/workflows/deploy.yml)
  *   - maintainerOnly: --maintainer なしのときは見出しも skip も出さない (ふだんの出力を環境の数で伸ばさない)
  */
 const DEPLOY_ENVIRONMENTS = [
   {
-    name: 'staging',
+    name: 'dev',
     section: '8',
     workerName: 'typedcode-api-staging',
     configFile: 'wrangler.staging.toml',
@@ -538,12 +539,12 @@ function checkGitHubSetup() {
   }
 
   // repo level の CLOUDFLARE_API_TOKEN は方針違反 (Environment secret が同名 repo secret を
-  // 上書きするため動作はするが、preview/staging からも本番権限 token に到達しうる)
+  // 上書きするため動作はするが、preview/dev からも本番権限 token に到達しうる)
   if (repoSecrets.includes('CLOUDFLARE_API_TOKEN')) {
     report(
       'warn',
       'repo secret CLOUDFLARE_API_TOKEN が存在 (Environment secret への分離を推奨)',
-      `docs/setup.md M2 参照。staging/beta/production 各 Environment に権限を絞った token を置き、repo level は削除:\n  gh secret delete CLOUDFLARE_API_TOKEN`
+      `docs/setup.md M2 参照。dev/beta/production 各 Environment に権限を絞った token を置き、repo level は削除:\n  gh secret delete CLOUDFLARE_API_TOKEN`
     );
   }
 
@@ -605,7 +606,7 @@ function checkGitHubSetup() {
 }
 
 // ============================================================================
-// Section 8/8b/9: Staging / Beta / Production Worker (--maintainer)
+// Section 8/8b/9: Dev / Beta / Production Worker (--maintainer)
 // ============================================================================
 function checkDeployedWorker({ name: envName, section: sectionNo, workerName, configFile, delivery, maintainerOnly }) {
   if (maintainerOnly && !MAINTAINER) return;
@@ -632,7 +633,7 @@ function checkDeployedWorker({ name: envName, section: sectionNo, workerName, co
     report(
       'fail',
       `${configFile} の KV ID が placeholder`,
-      `npx wrangler kv namespace create CHECKPOINT_SESSIONS_${envName.toUpperCase()}\n出力された id を ${configFile} の id = "REPLACE_WITH_..." に貼り付け commit`
+      `npx wrangler kv namespace create CHECKPOINT_SESSIONS_${configFile.split('.')[1].toUpperCase()}\n出力された id を ${configFile} の id = "REPLACE_WITH_..." に貼り付け commit`
     );
   } else {
     const kvIds = [...config.matchAll(/id\s*=\s*"([0-9a-f]{32})"/gi)].map((m) => m[1]);
@@ -728,7 +729,7 @@ function checkPagesProject() {
 // ============================================================================
 console.log(`${C.bold}TypedCode setup doctor${C.reset} ${C.dim}(${REPO_ROOT})${C.reset}`);
 if (STRICT) console.log(`${C.dim}strict mode: warnings も blocking 扱い${C.reset}`);
-if (MAINTAINER) console.log(`${C.dim}maintainer mode: GitHub + staging + beta + production もチェック${C.reset}`);
+if (MAINTAINER) console.log(`${C.dim}maintainer mode: GitHub + dev + beta + production もチェック${C.reset}`);
 
 checkBasicTooling();
 checkWorkspace();

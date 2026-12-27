@@ -81,7 +81,7 @@ import { loadClassPackage, waitDialogOpen } from './helpers/scenario.js';
  * ライセンスのコメントが残る)、検証 Web と作問画面は Codicons で、Font Awesome を配らないこと。
  *
  * 配信中の版 (#1506): 3 つのアプリとも `/version.json` が、画面に埋め込んだ版とコミットを、別の origin から読めてキャッシュされない形で
- * 返すこと。開発者向けの状況ページ (`/status/`) は、staging だけに渡す環境変数の無いこのビルドには含まれないこと。
+ * 返すこと。開発者向けの状況ページ (`/status/`) は、開発版だけに渡す環境変数の無いこのビルドには含まれないこと。
  *
  * ライセンスの一覧 (#1415): 3 つのアプリとも、画面のリンクから、配っている外部のソフトウェアのライセンス文を新しいタブで開けること。
  *
@@ -1123,7 +1123,7 @@ for (const { app, origin, dist, extra } of [
   });
 }
 
-test('production build: 状況ページ (/status/) は、staging のビルドでなければ dist に含まれない (#1506)', () => {
+test('production build: 状況ページ (/status/) は、開発版のビルドでなければ dist に含まれない (#1506)', () => {
   const names = readdirSync(VERIFY_DIST, { recursive: true, encoding: 'utf8' });
   expect(names).toContain('index.html');
   expect(names.filter((name) => /status/i.test(name))).toEqual([]);

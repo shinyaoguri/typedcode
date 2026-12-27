@@ -19,7 +19,7 @@
 | `state/VerificationQueue`、`TrustCalculator`、タブの status の決め方 | [docs/verification.md](docs/verification.md) |
 | 色・枠・寸法 | [packages/app-ui/docs/workbench-look.md](../app-ui/docs/workbench-look.md) |
 | 提出物の一覧、1 件の画面の枠 (コード・下のパネル・左右のサイドバー)、カード、シークバー、チャート | [docs/result-ui.md](docs/result-ui.md) |
-| 開発者向けの状況ページ (`/status/`。staging のビルドだけ)、`version.json` | [docs/status-page.md](docs/status-page.md) |
+| 開発者向けの状況ページ (`/status/`。開発版のビルドだけ)、`version.json` | [docs/status-page.md](docs/status-page.md) |
 
 ## 重要な不変条件
 
@@ -61,7 +61,7 @@ E2E (`packages/e2e`) は判定を翻訳テキストや色クラスではなく�
 ## よくある罠
 
 - **`finalChainHash` の検証は 2 段**: `proof.finalHash` が記録値、`verifyFinalChainHash` が再計算値。両者一致を確認する
-- **本番は自分の origin と CSP で動く (#857 / ADR-0052)**: verify は専用の Pages プロジェクトに base `/` で出る (production は `https://verify.typedcode.dev`、beta は `https://verify-beta.typedcode.dev`、staging は `staging.<verify のプロジェクト>.pages.dev`、PR の preview は `pr-<N>.<verify のプロジェクト>.pages.dev`)。配信ヘッダ (COOP / COEP / CSP) はビルドが dist の直下に生成する `_headers` で、規則は `src/config/deliveryHeaders.ts`。外部の配信元を足すときはそこを直す (`public/_headers` は置かない。editor の CSP はもう掛からない)。editor の origin の `/verify` は editor の `_redirects` が転送する
+- **本番は自分の origin と CSP で動く (#857 / ADR-0052)**: verify は専用の Pages プロジェクトに base `/` で出る (production は `https://verify.typedcode.dev`、beta は `https://verify-beta.typedcode.dev`、開発版は `dev.<verify のプロジェクト>.pages.dev`、PR の preview は `pr-<N>.<verify のプロジェクト>.pages.dev`)。配信ヘッダ (COOP / COEP / CSP) はビルドが dist の直下に生成する `_headers` で、規則は `src/config/deliveryHeaders.ts`。外部の配信元を足すときはそこを直す (`public/_headers` は置かない。editor の CSP はもう掛からない)。editor の origin の `/verify` は editor の `_redirects` が転送する
 - **editor の URL はビルド時の `VITE_EDITOR_URL` で決まる** (#857): editor へのリンクは相対パス (`/`) にしない (別 origin なので verify 自身の `/` に戻る)。localStorage (テーマ・言語の設定) は editor と origin が分かれていて共有しない
 - **一括の読み込み (ZIP・フォルダ・フォルダ内の ZIP・複数のファイルの投入) の間はサイドバーを描き直さない** (#1079 / #1089): `Sidebar.beginBatch` / `batch` で溜め、終わりに 1 回描く。状態はその場で登録し、描く材料を終わりにまとめて渡さない。await をまたぐ一括は finally で閉じる。詳細は [docs/architecture.md](docs/architecture.md)「サイドバーの描き直し」
 - **検証の状態の更新はサイドバーの行の状態の部分だけを書き換える** (#1090): 一覧全体は作り直さない。状態で変わる行の表示は `Sidebar.paintFileStatus` に書く (`createFileItem` に書くと状態の更新で古いまま残る)。フォルダの行に子の状態から決まる表示を足すなら祖先も追従させる。詳細は [docs/architecture.md](docs/architecture.md)「サイドバーの描き直し」

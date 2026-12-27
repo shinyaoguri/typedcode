@@ -256,7 +256,7 @@ Checkpoint receipts: 3
 
 - staging の鍵で署名された proof は、改ざんではないので合否 (exit code) と整合性 (`Integrity`) は変わりません。時刻の証拠が無い proof と同じ扱いになり、`Root anchor: unanchored (session start token is signed by a staging key (<keyId>) — …)` と `Anchoring:   unavailable (signed checkpoints are signed by a staging key (<keyId>) — …)` が出て、`Timeline` は `ANCHORED` になりません
 - `--require-root-anchor` / `--require-signed-checkpoints` などの受理ポリシーは、staging の証拠を「無い」ものとして評価します
-- `--allow-staging-keys` を付けると staging の鍵も数えます。staging (https://staging.typedcode.pages.dev や PR プレビュー) で作った proof を確かめるときだけ使ってください
+- `--allow-staging-keys` を付けると staging の鍵も数えます。開発版 (https://dev.typedcode.pages.dev や PR プレビュー) で作った proof を確かめるときだけ使ってください
 - 署名そのものは staging の鍵でも検証します。署名が壊れていれば、フラグの有無によらず失敗します
 
 ### beta の鍵 (`--allow-beta-keys`)

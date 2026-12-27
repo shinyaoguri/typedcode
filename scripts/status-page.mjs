@@ -1,7 +1,7 @@
 /**
  * verify (Web) のビルドに、開発者向けの状況ページ (`/status/`。#1506) を含めるかを、ビルド時の環境変数から決める。
  *
- * verify の vite.config.ts が環境変数 `TYPEDCODE_STATUS_PAGE` を渡して呼ぶ。`true` を渡すのは publish-app.yml の staging の
+ * verify の vite.config.ts が環境変数 `TYPEDCODE_STATUS_PAGE` を渡して呼ぶ。`true` を渡すのは publish-app.yml の開発版の
  * Build step だけで、beta・production・PR プレビューのビルドと、CI の検査のビルドには渡さない (dist にページも、ページのための
  * 配信ヘッダの規則も出ない)。dev サーバでは、この値によらず `/status/` で開ける。
  *
@@ -20,6 +20,6 @@ export function resolveStatusPage(value) {
   if (raw === '' || raw === 'false') return false;
   if (raw === 'true') return true;
   throw new Error(
-    `TYPEDCODE_STATUS_PAGE の値 ${JSON.stringify(value)} は true / false のどちらでもない (staging のビルドでだけ true を渡す)`
+    `TYPEDCODE_STATUS_PAGE の値 ${JSON.stringify(value)} は true / false のどちらでもない (開発版のビルドでだけ true を渡す)`
   );
 }

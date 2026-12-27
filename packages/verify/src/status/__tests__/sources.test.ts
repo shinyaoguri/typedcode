@@ -35,8 +35,8 @@ describe('loadStatus', () => {
     const { at, cells, updates } = await load();
     expect(updates[0]?.cells.every(({ cell }) => cell.kind === 'loading')).toBe(true);
     expect(cells).toHaveLength(12);
-    expect(at('staging', 'verify')).toMatchObject({
-      url: 'https://staging-verify.example/',
+    expect(at('dev', 'verify')).toMatchObject({
+      url: 'https://dev-verify.example/',
       cell: { kind: 'live', version: 'dev+53593f6', commit: '53593f6' },
       distance: { kind: 'known', behind: 0, ahead: 0 },
     });
@@ -55,12 +55,12 @@ describe('loadStatus', () => {
 
   it('marks only the app that cannot be read as unavailable, with the reason', async () => {
     const { at, cells } = await load({
-      'https://staging-verify.example/version.json': 'offline',
-      'https://staging-author.example/version.json': { status: 500, body: {} },
+      'https://dev-verify.example/version.json': 'offline',
+      'https://dev-author.example/version.json': { status: 500, body: {} },
       'https://verify-beta.typedcode.dev/version.json': versionFile('editor', '2027.2.0', '53593f6'),
     });
-    expect(at('staging', 'verify').cell).toEqual({ kind: 'unavailable', reason: 'network' });
-    expect(at('staging', 'author').cell).toEqual({ kind: 'unavailable', reason: 'http', httpStatus: 500 });
+    expect(at('dev', 'verify').cell).toEqual({ kind: 'unavailable', reason: 'network' });
+    expect(at('dev', 'author').cell).toEqual({ kind: 'unavailable', reason: 'http', httpStatus: 500 });
     expect(at('beta', 'verify').cell).toEqual({ kind: 'unavailable', reason: 'format' });
     expect(cells.filter(({ cell }) => cell.kind === 'unavailable')).toHaveLength(3);
   });
@@ -111,7 +111,7 @@ describe('loadStatus', () => {
       cell: RECORDED,
       distance: { kind: 'unavailable', reason: 'http', httpStatus: 403 },
     });
-    expect(at('staging', 'editor').distance).toMatchObject({ kind: 'known' });
+    expect(at('dev', 'editor').distance).toMatchObject({ kind: 'known' });
   });
 });
 
@@ -141,7 +141,7 @@ describe('loadStatus for a production that does not have version.json yet', () =
     expect(at('production', 'editor').cell).toEqual({ kind: 'unavailable', reason: 'format' });
   });
 
-  it('never fills staging or beta from the records', async () => {
+  it('never fills dev or beta from the records', async () => {
     const { at } = await load({ 'https://beta.typedcode.dev/version.json': 'offline' });
     expect(at('beta', 'editor').cell).toEqual({ kind: 'unavailable', reason: 'network' });
   });

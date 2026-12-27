@@ -2,10 +2,10 @@
  * scripts/status-page.mjs (状況ページをビルドに含めるか) と、publish-app.yml の配線 (#1506) の検証。
  * 実行: `node --test scripts/status-page.test.mjs` (CI は check job が scripts/*.test.mjs を回す)。
  *
- * 状況ページが staging の配信にだけ含まれることは、次の 3 つがそろって成り立つ:
+ * 状況ページが開発版の配信にだけ含まれることは、次の 3 つがそろって成り立つ:
  * 1. 値の解釈 (未指定は false) — resolveStatusPage
  * 2. verify の vite.config.ts が環境変数をこの関数に通す (含めないビルドの dist に無いことは e2e の production-build.spec.ts)
- * 3. ワークフローが staging への公開のビルドにだけ環境変数を渡す
+ * 3. ワークフローが開発版 (dev と staging) への公開のビルドにだけ環境変数を渡す
  */
 
 import assert from 'node:assert/strict';
@@ -46,7 +46,7 @@ describe('wiring of the status page into the builds', () => {
     assert.match(source, /resolveStatusPage\(process\.env\.TYPEDCODE_STATUS_PAGE\)/);
   });
 
-  it('passes the variable only to the staging publish build, not to beta, production or PR previews', () => {
+  it('passes the variable only to the publish build of dev and staging, not to beta, production or PR previews', () => {
     const publish = readWorkflow('publish-app.yml');
     assert.match(stepBody(publish, 'Build (staging API)'), /TYPEDCODE_STATUS_PAGE: 'true'/);
     for (const name of ['Build (beta API)', 'Build (production API)']) {
@@ -100,7 +100,7 @@ describe('the version that the Worker deploy passes to /health', () => {
   });
 
   it('gives the tag name to beta and production only, and reaches wrangler only through the checked outputs', () => {
-    assert.match(step, /TYPEDCODE_VERSION: \$\{\{ inputs\.environment != 'staging' && github\.ref_name \|\| '' \}\}/);
+    assert.match(step, /TYPEDCODE_VERSION: \$\{\{ inputs\.environment != 'dev' && github\.ref_name \|\| '' \}\}/);
     assert.doesNotMatch(script, /\$\{\{/);
     const command = /command: (deploy --config .*)/.exec(stepBody(publish, 'Deploy Workers'))?.[1] ?? '';
     assert.match(command, /--var APP_VERSION:\$\{\{ steps\.workers-version\.outputs\.version \}\}/);

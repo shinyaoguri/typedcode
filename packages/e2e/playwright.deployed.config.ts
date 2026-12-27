@@ -11,8 +11,8 @@ import { E2E_BROWSER_ENV } from './browser-env.js';
  * プロジェクト・別の origin (#857 / #858) なので、それぞれの配信物の URL は `E2E_DEPLOYED_VERIFY_URL` と
  * `E2E_DEPLOYED_AUTHOR_URL` で渡す (spec がその `/` を開く)。
  *
- * 実行: E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://staging.typedcode-verify.pages.dev \
- *       E2E_DEPLOYED_AUTHOR_URL=https://staging.typedcode-author.pages.dev npm run test:deployed -w @typedcode/e2e
+ * 実行: E2E_DEPLOYED_URL=https://dev.typedcode.pages.dev E2E_DEPLOYED_VERIFY_URL=https://dev.typedcode-verify.pages.dev \
+ *       E2E_DEPLOYED_AUTHOR_URL=https://dev.typedcode-author.pages.dev npm run test:deployed -w @typedcode/e2e
  *
  * 当てるのは staging だけ (ADR-0049: staging は Turnstile の公開テストキーで動かす。production は本物の
  * Turnstile なので headless では通らず、spec は staging の署名鍵を期待する)。CI では deploy.yml の
@@ -25,7 +25,7 @@ const DEPLOYED_URL = process.env.E2E_DEPLOYED_URL;
 if (!DEPLOYED_URL) {
   throw new Error(
     'E2E_DEPLOYED_URL が未設定です。デプロイ済みの配信物の URL を渡してください ' +
-      '(例: E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev npm run test:deployed -w @typedcode/e2e)'
+      '(例: E2E_DEPLOYED_URL=https://dev.typedcode.pages.dev npm run test:deployed -w @typedcode/e2e)'
   );
 }
 // 綴りの誤り (スキーム抜けなど) を、全テストが goto で落ちる前にここで止める。
@@ -38,7 +38,7 @@ const DEPLOYED_VERIFY_URL = process.env.E2E_DEPLOYED_VERIFY_URL;
 if (!DEPLOYED_VERIFY_URL) {
   throw new Error(
     'E2E_DEPLOYED_VERIFY_URL が未設定です。デプロイ済みの verify の配信物の URL を渡してください ' +
-      '(例: E2E_DEPLOYED_VERIFY_URL=https://staging.typedcode-verify.pages.dev E2E_DEPLOYED_URL=https://staging.typedcode.pages.dev ' +
+      '(例: E2E_DEPLOYED_VERIFY_URL=https://dev.typedcode-verify.pages.dev E2E_DEPLOYED_URL=https://dev.typedcode.pages.dev ' +
       'npm run test:deployed -w @typedcode/e2e)'
   );
 }
@@ -51,7 +51,7 @@ const DEPLOYED_AUTHOR_URL = process.env.E2E_DEPLOYED_AUTHOR_URL;
 if (!DEPLOYED_AUTHOR_URL) {
   throw new Error(
     'E2E_DEPLOYED_AUTHOR_URL が未設定です。デプロイ済みの author の配信物の URL を渡してください ' +
-      '(例: E2E_DEPLOYED_AUTHOR_URL=https://staging.typedcode-author.pages.dev)'
+      '(例: E2E_DEPLOYED_AUTHOR_URL=https://dev.typedcode-author.pages.dev)'
   );
 }
 if (!URL.canParse(DEPLOYED_AUTHOR_URL)) {

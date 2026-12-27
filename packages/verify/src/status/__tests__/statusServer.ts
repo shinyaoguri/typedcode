@@ -40,9 +40,9 @@ export function compare(behind: number, ahead = 0, mergeBase = historySha(behind
 }
 
 export const TARGETS = environmentTargets({
-  editor: 'https://staging-editor.example',
-  verify: 'https://staging-verify.example',
-  author: 'https://staging-author.example',
+  editor: 'https://dev-editor.example',
+  verify: 'https://dev-verify.example',
+  author: 'https://dev-author.example',
 });
 
 export type Answer = { status?: number; body: unknown } | 'offline' | 'hang' | 'html';
@@ -56,16 +56,16 @@ function health(version: string, gitCommit: string) {
   return { body: { status: 'ok', signing: { ok: true, keyId: 'k' }, version, gitCommit } };
 }
 
-/** staging と beta は同じコミット、production は `version.json` を持たない v1.5.1 */
+/** dev と beta は同じコミット、production は `version.json` を持たない v1.5.1 */
 export function answers(): Record<string, Answer> {
-  const [staging, beta] = ['dev+53593f6', '2027.2.0-beta.24'];
+  const [dev, beta] = ['dev+53593f6', '2027.2.0-beta.24'];
   return {
-    'https://staging-editor.example/version.json': versionFile('editor', staging, '53593f6', {
+    'https://dev-editor.example/version.json': versionFile('editor', dev, '53593f6', {
       apiOrigin: 'https://api-staging.example',
     }),
-    'https://staging-verify.example/version.json': versionFile('verify', staging, '53593f6'),
-    'https://staging-author.example/version.json': versionFile('author', staging, '53593f6'),
-    'https://api-staging.example/health': health(staging, '53593f6'),
+    'https://dev-verify.example/version.json': versionFile('verify', dev, '53593f6'),
+    'https://dev-author.example/version.json': versionFile('author', dev, '53593f6'),
+    'https://api-staging.example/health': health(dev, '53593f6'),
     'https://beta.typedcode.dev/version.json': versionFile('editor', beta, '53593f67', {
       apiOrigin: 'https://api-beta.example',
     }),

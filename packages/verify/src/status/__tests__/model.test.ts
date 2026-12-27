@@ -134,8 +134,8 @@ describe('parseCommits', () => {
 describe('groupByCommit', () => {
   it('puts abbreviations of different lengths of one commit under one mark, and other commits under another', () => {
     const cells = [
-      cell('staging', 'editor', '53593f6'),
-      cell('staging', 'verify', null),
+      cell('dev', 'editor', '53593f6'),
+      cell('dev', 'verify', null),
       cell('beta', 'editor', '53593f67'),
       cell('production', 'editor', '5ccd31ad73b30edc4a1322111024e1f8f43300c1'),
     ];

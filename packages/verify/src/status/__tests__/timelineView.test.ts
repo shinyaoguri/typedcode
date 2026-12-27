@@ -52,7 +52,7 @@ describe('timeline view', () => {
     await show();
     expect(points().map(({ dataset }) => [dataset.environments, dataset.main, dataset.gap])).toEqual([
       ['production', 'false', undefined],
-      ['beta staging', 'true', '312'],
+      ['beta dev', 'true', '312'],
     ]);
     expect(points()[1]?.textContent).toContain('1 つ前の点から 312 コミット');
     expect(gaps().map((gap) => gap.querySelector('summary')?.textContent)).toEqual([
@@ -75,9 +75,9 @@ describe('timeline view', () => {
       'https://beta.typedcode.dev/version.json': 'offline',
       'https://verify-beta.typedcode.dev/version.json': 'offline',
       'https://author-beta.typedcode.dev/version.json': 'offline',
-      'https://staging-author.example/version.json': 'offline',
+      'https://dev-author.example/version.json': 'offline',
     });
-    expect(points().map(({ dataset }) => dataset.environments)).toEqual(['production', 'staging']);
+    expect(points().map(({ dataset }) => dataset.environments)).toEqual(['production', 'dev']);
     expect([...document.querySelectorAll('#timeline-unplaced li')].map((li) => li.textContent)).toEqual([
       'ベータ版: 位置が分からない',
       '開発版 (author): 位置が分からない',
