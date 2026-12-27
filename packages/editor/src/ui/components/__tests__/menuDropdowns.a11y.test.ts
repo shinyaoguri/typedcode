@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Activity Bar のメニューボタン (`#main-menu-btn` / `#settings-btn`) の a11y (#743)。
+ * Activity Bar の設定メニューのボタン (`#settings-btn`) の a11y (#743)。
  * popup を持つことを `aria-haspopup` で示し、`aria-expanded` が開閉 (`.visible`) に追従する。
  */
 
@@ -8,12 +8,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DropdownMenu } from '../DropdownMenu.js';
 
-const menus = [
-  { name: 'MainMenuDropdown', buttonId: 'main-menu-btn', dropdownId: 'main-menu-dropdown' },
-  { name: 'SettingsDropdown', buttonId: 'settings-btn', dropdownId: 'settings-dropdown' },
-] as const;
+const buttonId = 'settings-btn';
+const dropdownId = 'settings-dropdown';
 
-describe.each(menus)('$name aria-expanded', ({ name, buttonId, dropdownId }) => {
+describe('SettingsDropdown aria-expanded', () => {
   let menu: DropdownMenu;
   const button = (): HTMLElement => document.getElementById(buttonId)!;
   const expanded = (): string | null => button().getAttribute('aria-expanded');
@@ -23,7 +21,7 @@ describe.each(menus)('$name aria-expanded', ({ name, buttonId, dropdownId }) => 
       <button id="${buttonId}" aria-controls="${dropdownId}">menu</button>
       <div id="${dropdownId}"><button id="item">item</button></div>
       <button id="outside">outside</button>`;
-    menu = new DropdownMenu(name);
+    menu = new DropdownMenu('SettingsDropdown');
     menu.initialize({ buttonId, dropdownId });
   });
 
@@ -58,5 +56,25 @@ describe.each(menus)('$name aria-expanded', ({ name, buttonId, dropdownId }) => 
     expect(expanded()).toBe('true');
     menu.close();
     expect(expanded()).toBe('false');
+  });
+
+  it('closes on Escape and returns the focus from the menu to its button (#1513)', () => {
+    button().click();
+    document.getElementById('item')!.focus();
+    document.getElementById('item')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(menu.isVisible).toBe(false);
+    expect(expanded()).toBe('false');
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('closes when the button of another menu is pressed (#1513)', () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="other-btn"></button><div id="other-menu"></div>');
+    const other = new DropdownMenu('Other');
+    other.initialize({ buttonId: 'other-btn', dropdownId: 'other-menu' });
+    button().click();
+    document.getElementById('other-btn')!.click();
+    expect(other.isVisible).toBe(true);
+    expect(menu.isVisible).toBe(false);
+    other.dispose();
   });
 });

@@ -28,7 +28,15 @@ import { DARK_MONACO_THEME } from '@typedcode/app-ui/monaco-themes';
 import { THIRD_PARTY_LICENSES_URL } from '@typedcode/app-ui/third-party-licenses-path';
 import { escapeHtml } from '@typedcode/shared';
 import { t, getI18n } from './i18n/index.js';
-import { ADDABLE_ROLES, type AddableRole, AuthorWorkspace, type IndexedExam } from './workspace/authorWorkspace.js';
+import {
+  ADDABLE_ROLES,
+  type AddableRole,
+  AuthorWorkspace,
+  type IndexedExam,
+  NotTextError,
+  PROBLEM_DEFINITION_SUFFIX,
+  problemName,
+} from './workspace/authorWorkspace.js';
 import {
   createMaterialFolderIn,
   isFolderPickerSupported,
@@ -38,12 +46,13 @@ import {
   resumeMaterialFolder,
   type DirectoryPicker,
   type GrantResult,
+  folderNameRejection,
 } from './workspace/folderAccess.js';
 import { FolderHandleStore } from './workspace/folderHandleStore.js';
 import { MaterialFolder } from './workspace/materialFolder.js';
 import { copyProblemToFolder, isSameFolder, problemCopyBlocker } from './workspace/problemCopy.js';
 import type { FixTarget } from './workspace/exportReasons.js';
-import { workspaceBasename } from './workspace/paths.js';
+import { joinPath, workspaceBasename } from './workspace/paths.js';
 import {
   addPartDialog,
   assignPartDialog,
@@ -58,13 +67,24 @@ import { CheckCenter } from './ui/CheckCenter.js';
 import { describeCopyResult } from './ui/copyResult.js';
 import { EditorArea } from './ui/EditorArea.js';
 import type { GroupIndex } from './ui/editorLayout.js';
+import type { FileChoice } from './ui/fileFilter.js';
 import { focusExamSection } from './ui/ExamFormView.js';
 import { ExplorerView } from './ui/ExplorerView.js';
 import { ExportCenter } from './ui/ExportCenter.js';
+import { FileCommands } from './ui/FileCommands.js';
 import { runLanguageFor } from './ui/fileKinds.js';
-import { causeMessage, describeOpError, describeRunMaterialsBlock } from './ui/messages.js';
+import {
+  causeMessage,
+  describeNameRejection,
+  describeOpError,
+  describeRunMaterialsBlock,
+  opMessage,
+} from './ui/messages.js';
 import { defaultPartName } from './ui/partNames.js';
-import { SideBar } from './ui/SideBar.js';
+import { QuickOpen } from './ui/QuickOpen.js';
+import { SearchView } from './ui/SearchView.js';
+import { ariaShortcut, commandFor, type CommandId, withShortcut } from './ui/shortcuts.js';
+import { SideBar, type SideView } from './ui/SideBar.js';
 import { WelcomeView } from './ui/WelcomeView.js';
 import { type ProblemMaterialsResult, readProblemMaterials } from './verification/collectTargets.js';
 import type { NonInteractiveRunner } from '@typedcode/code-runtime/non-interactive';
@@ -100,9 +120,13 @@ export class AuthorPage {
   private checks!: CheckCenter;
   /** 試験定義の選択・書き出せない理由・書き出し (ADR-1445) */
   private exports!: ExportCenter;
-  /** 下のパネル (指摘 / ターミナル / テスト結果) と、左のサイドバー (教材 / 解答例の確認 / 書き出し) */
+  /** 下のパネル (指摘 / ターミナル / テスト結果) と、左のサイドバー (教材 / 検索 / 解答例の確認 / 書き出し) */
   private bottom!: BottomPanel;
   private sideBar!: SideBar;
+  private search!: SearchView;
+  private quickOpen!: QuickOpen;
+  /** 開いたことのある文書 (最近の順。ファイル名で開くの並びに使う) */
+  private recentPaths: string[] = [];
   /** 開いている教材フォルダのハンドル (コピー先が同じフォルダかを調べる。#800) */
   private folderHandle: FileSystemDirectoryHandle | null = null;
   /** 次にフォルダのピッカーを開いたときの結果の差し替え (dev フックだけが入れる。1 回使ったら戻る) */
@@ -124,10 +148,35 @@ export class AuthorPage {
       onCreate: () => void this.handleCreateFolder(),
       onResume: () => void this.handleResume(),
     });
+    const files = new FileCommands({
+      explorer: () => this.explorer,
+      workspace: () => this.workspace,
+      openFile: (path) => this.openFile(path),
+      notify: (text, kind, id, undo) => this.showNotice(text, kind, id, undo),
+      clearFailure: () => this.clearFailure(),
+      newProblem: (folder) => void this.handleNewProblem(folder),
+      newExam: (folder) => void this.handleNewExam(folder),
+      refresh: () => void this.handleRefresh(),
+      addPart: (path) => void this.handleAddPart(path),
+      assignPart: (path) => void this.handleAssignPart(path),
+      verify: (path) => void this.checks.run.verify(path),
+      copyProblem: (path) => void this.handleCopyProblem(path),
+    });
     this.explorer = new ExplorerView({
+      onMenu: (target, x, y) => files.showMenu(target, x, y),
+      onRename: (target) => files.rename(target),
+      onDelete: (target) => void files.delete(target),
+      onCopy: (target) => files.copy(target, false),
+      onCut: (target) => files.copy(target, true),
+      onPaste: () => void files.paste(),
+      onMove: (target, folder) => void files.move(target, folder),
+      onImport: (dropped, folder) => void files.importFiles(dropped, folder),
+      onUndo: () => void files.undo(),
       onOpenFile: (path) => void this.openFile(path),
-      onNewProblem: () => void this.handleNewProblem(),
-      onNewExam: () => void this.handleNewExam(),
+      onNewProblem: () => void this.handleNewProblem(this.explorer.currentFolder),
+      onNewExam: () => void this.handleNewExam(this.explorer.currentFolder),
+      onNewFile: () => void files.create(this.explorer.currentFolder, 'new-file'),
+      onNewFolder: () => void files.create(this.explorer.currentFolder, 'new-folder'),
       onRefresh: () => void this.handleRefresh(),
       onOpenOther: () => void this.handleOpenFolder(),
       onAddPart: (path) => void this.handleAddPart(path),
@@ -157,6 +206,19 @@ export class AuthorPage {
       newExam: () => void this.handleNewExam(),
       onTargetChange: (exam) => this.renderExamStatus(exam),
     });
+    this.search = new SearchView({
+      files: () => this.workspace?.index.files ?? [],
+      read: async (path) => (await this.workspace?.searchableText(path)) ?? null,
+      open: (path, match) => {
+        void this.openFile(path).then(() => {
+          if (this.area?.activePath === path) this.area.selectRange(match);
+        });
+      },
+    });
+    this.quickOpen = new QuickOpen({
+      choices: () => this.fileChoices(),
+      open: (path) => void this.openFile(path).then(() => this.area?.focusActive()),
+    });
     this.area = new EditorArea(
       {
         onStateChange: () => this.onEditorStateChange(),
@@ -173,6 +235,8 @@ export class AuthorPage {
     this.el('author-welcome-slot').replaceWith(this.welcome.element);
     this.el('author-explorer-slot').replaceWith(this.explorer.element);
     this.el('author-groups-slot').replaceWith(this.area.element);
+    this.el('author-search-slot').replaceWith(this.search.element);
+    this.el('author-shell').append(this.quickOpen.element);
     this.el('author-checks-slot').replaceWith(this.checks.view.element);
     this.el('author-export-slot').replaceWith(this.exports.view.element);
     const terminalWrap = document.createElement('div');
@@ -184,11 +248,16 @@ export class AuthorPage {
       (view) => this.onBottomShown(view)
     );
     this.el('author-bottom-slot').replaceWith(this.bottom.element);
-    this.sideBar = new SideBar(this.el('author-workspace'), {
-      explorer: { button: this.el('author-view-explorer') as HTMLButtonElement, element: this.explorer.element },
-      checks: { button: this.el('author-view-checks') as HTMLButtonElement, element: this.checks.view.element },
-      export: { button: this.el('author-view-export') as HTMLButtonElement, element: this.exports.view.element },
-    });
+    this.sideBar = new SideBar(
+      this.el('author-workspace'),
+      {
+        explorer: { button: this.el('author-view-explorer') as HTMLButtonElement, element: this.explorer.element },
+        search: { button: this.el('author-view-search') as HTMLButtonElement, element: this.search.element },
+        checks: { button: this.el('author-view-checks') as HTMLButtonElement, element: this.checks.view.element },
+        export: { button: this.el('author-view-export') as HTMLButtonElement, element: this.exports.view.element },
+      },
+      (view) => this.onSideShown(view)
+    );
     // 停止はターミナルの実行中だけ押せる (#820)
     (this.el('author-stop-btn') as HTMLButtonElement).disabled = true;
     this.wire();
@@ -211,6 +280,9 @@ export class AuthorPage {
     this.el('author-workspace').hidden = state !== 'open';
     this.welcome.setBusy(state === 'opening');
     this.sideBar.setEnabled(state === 'open');
+    for (const id of ['author-quick-open-btn', 'author-toggle-sidebar', 'author-toggle-panel']) {
+      this.el(id).hidden = state !== 'open';
+    }
   }
 
   /** ページを開いたとき: 前回のフォルダで再開を試みる */
@@ -298,36 +370,31 @@ export class AuthorPage {
       return;
     }
     if (parent.status !== 'picked') return;
-    const name = await promptName({
+    let folder: MaterialFolder | null = null;
+    await promptName({
       dialogName: 'create-folder',
       title: t('author.welcome.createTitle'),
       label: t('author.welcome.createLabel'),
       validate: (value) => {
-        const trimmed = value.trim();
-        if (trimmed === '' || /[/\\]/.test(trimmed) || trimmed.startsWith('.')) {
-          return t('author.welcome.createInvalid');
+        const rejection = folderNameRejection(value);
+        return rejection && describeNameRejection(rejection);
+      },
+      submit: async (name) => {
+        const created = await createMaterialFolderIn(parent.handle, name, this.store);
+        switch (created.status) {
+          case 'opened':
+            folder = created.folder;
+            return null;
+          case 'exists':
+            return t('author.welcome.createExists', { name: created.name });
+          case 'invalid-name':
+            return describeNameRejection(created.rejection);
+          case 'failed':
+            return t('author.welcome.openFailed', { message: causeMessage(created.cause) });
         }
-        return null;
       },
     });
-    if (name === null) return;
-    const created = await createMaterialFolderIn(parent.handle, name, this.store);
-    switch (created.status) {
-      case 'opened':
-        await this.openFolder(created.folder);
-        return;
-      case 'exists':
-        this.welcome.showMessage(t('author.welcome.createExists', { name: created.name }), 'error');
-        return;
-      case 'invalid-name':
-        this.welcome.showMessage(t('author.welcome.createInvalid'), 'error');
-        return;
-      case 'failed':
-        this.reportOpenFailure(created.cause);
-        return;
-      default:
-        return;
-    }
+    if (folder) await this.openFolder(folder);
   }
 
   /** 「前回のフォルダを開く」(クリックのハンドラの中で権限を求める) */
@@ -407,11 +474,17 @@ export class AuthorPage {
     this.folderHandle = folder.handle;
     this.unsubscribeWorkspace = workspace.onChange((change) => {
       if (change.kind === 'index') this.renderExplorer();
+      if (change.kind === 'moved') {
+        this.recentPaths = this.recentPaths.map((path) => (path === change.from ? change.to : path));
+      }
       this.onEditorStateChange();
+      this.search.refresh();
     });
     this.area?.setWorkspace(workspace);
     this.checks.setWorkspace(workspace);
     this.exports.setWorkspace(workspace);
+    this.recentPaths = [];
+    this.search.reset();
     this.root.dataset.folderName = workspace.folderName;
     this.welcome.showMessage(null);
     this.showNotice(null);
@@ -458,6 +531,7 @@ export class AuthorPage {
     this.explorer.render(workspace.index, workspace.folderName, this.area?.activePath ?? null);
     this.el('author-sb-count').textContent = String(workspace.index.problems.length);
     this.el('author-sb-folder').textContent = workspace.folderName;
+    this.el('author-quick-open-name').textContent = workspace.folderName;
   }
 
   /** 部品の状態が変わったとき (アクティブな文書・未保存の印) */
@@ -468,15 +542,11 @@ export class AuthorPage {
     const active = this.area.activePath;
     if (active !== this.lastActivePath) {
       this.lastActivePath = active;
+      if (active) this.recentPaths = [active, ...this.recentPaths.filter((path) => path !== active)];
       // 開いている試験定義が書き出しの既定の対象
       if (active && this.workspace?.exam(active)) this.exports.select(active);
     }
-    for (const item of this.explorer.element.querySelectorAll<HTMLElement>('.author-explorer-item')) {
-      const isActive = item.dataset.explorerPath === active;
-      item.classList.toggle('active', isActive);
-      if (isActive) item.setAttribute('aria-current', 'true');
-      else item.removeAttribute('aria-current');
-    }
+    this.explorer.setActive(active);
     const hasActive = active !== null;
     (this.el('author-save-btn') as HTMLButtonElement).disabled = !hasActive;
     (this.el('author-save-all-btn') as HTMLButtonElement).disabled = dirty === 0;
@@ -486,8 +556,29 @@ export class AuthorPage {
   private async openFile(path: string): Promise<void> {
     const opened = await this.area?.open(path);
     if (opened && !opened.ok) {
-      this.showNotice(t('author.notices.openFailed', { path, message: causeMessage(opened.cause) }), 'error');
+      const text =
+        opened.cause instanceof NotTextError
+          ? t('author.notices.notText', { path })
+          : t('author.notices.openFailed', { path, message: causeMessage(opened.cause) });
+      this.showNotice(text, 'error', 'open-failed');
+    } else {
+      this.clearFailure();
     }
+  }
+
+  /** ファイル名で開くの候補: 最近開いた順 (今のファイルは最近のうちの最後)、続けて残りのファイル */
+  private fileChoices(): FileChoice[] {
+    const { files = [], problems = [] } = this.workspace?.index ?? {};
+    const active = this.area?.activePath;
+    const recent = this.recentPaths.filter((path) => path !== active && files.includes(path));
+    if (active && files.includes(active)) recent.push(active);
+    const titles = new Map(
+      problems.map((problem) => [problem.path, problem.status === 'ok' ? problemName(problem) : ''])
+    );
+    return [...new Set([...recent, ...files])].map((path) => {
+      const title = titles.get(path);
+      return title ? { path, title } : { path };
+    });
   }
 
   /** 配布のビューから、直す場所を開く。`section` があれば試験の設定のその節 */
@@ -568,40 +659,48 @@ export class AuthorPage {
   // 問題の操作
   // ==========================================================================
 
-  private async handleNewProblem(): Promise<void> {
+  /** `folder` (根は空文字) を始めから名前に入れておく。消せば別の所にも作れる */
+  private async handleNewProblem(folder: string): Promise<void> {
     const workspace = this.workspace;
     if (!workspace) return;
-    const name = await promptName({
+    let path = '';
+    const created = await promptName({
       dialogName: 'new-problem',
       title: t('author.dialogs.newProblemTitle'),
       label: t('author.dialogs.newProblemLabel'),
+      initial: joinPath(folder, ''),
+      validate: (name) => opMessage(workspace.newProblemPath(name)),
+      submit: async (name) => {
+        const result = await workspace.createProblem(name);
+        if (result.ok) path = result.path;
+        return opMessage(result);
+      },
     });
-    if (name === null) return;
-    const result = await workspace.createProblem(name);
-    if (!result.ok) {
-      this.showNotice(describeOpError(result.error), 'error', 'op-failed');
-      return;
-    }
+    if (!created) return;
+    this.clearFailure();
     // 作った本文を開く
-    const statement = result.path.slice(0, -'.problem.yaml'.length) + '.md';
-    await this.openFile(statement);
+    await this.openFile(`${path.slice(0, -PROBLEM_DEFINITION_SUFFIX.length)}.md`);
   }
 
-  private async handleNewExam(): Promise<void> {
+  private async handleNewExam(folder = ''): Promise<void> {
     const workspace = this.workspace;
     if (!workspace) return;
-    const name = await promptName({
+    let path = '';
+    const created = await promptName({
       dialogName: 'new-exam',
       title: t('author.exam.newExamTitle'),
       label: t('author.exam.newExamLabel'),
+      initial: joinPath(folder, ''),
+      validate: (name) => opMessage(workspace.newExamPath(name)),
+      submit: async (name) => {
+        const result = await workspace.createExam(name);
+        if (result.ok) path = result.path;
+        return opMessage(result);
+      },
     });
-    if (name === null) return;
-    const result = await workspace.createExam(name);
-    if (!result.ok) {
-      this.showNotice(describeOpError(result.error), 'error', 'op-failed');
-      return;
-    }
-    await this.openFile(result.path);
+    if (!created) return;
+    this.clearFailure();
+    await this.openFile(path);
   }
 
   /** 問題に足せる役割 (初期コードとケースは 1 つまで) */
@@ -623,19 +722,23 @@ export class AuthorPage {
       starter: t('author.partWords.starter'),
       hint: t('author.partWords.hint'),
       solution: t('author.partWords.solution'),
+      material: t('author.partWords.material'),
     };
-    const chosen = await addPartDialog({
+    let path = '';
+    const added = await addPartDialog({
       roles: this.addableRoles(problemPath),
       defaultName: (role) =>
         defaultPartName({ problemPath: problem.path, role, words, parts: problem.parts, files: workspace.index.files }),
+      validate: (name) => opMessage(workspace.newPartPath(problem.path, name)),
+      submit: async (role, name) => {
+        const result = await workspace.addPart(problem.path, role, name);
+        if (result.ok) path = result.path;
+        return opMessage(result);
+      },
     });
-    if (!chosen) return;
-    const result = await workspace.addPart(problem.path, chosen.role, chosen.name);
-    if (!result.ok) {
-      this.showNotice(describeOpError(result.error), 'error', 'op-failed');
-      return;
-    }
-    await this.openFile(result.path);
+    if (!added) return;
+    this.clearFailure();
+    await this.openFile(path);
   }
 
   private async handleAssignPart(problemPath: string): Promise<void> {
@@ -646,7 +749,8 @@ export class AuthorPage {
     const chosen = await assignPartDialog({ roles: this.addableRoles(problemPath), files });
     if (!chosen) return;
     const result = await workspace.assignPart(problem.path, chosen.role, chosen.path);
-    if (!result.ok) this.showNotice(describeOpError(result.error), 'error', 'op-failed');
+    if (result.ok) this.clearFailure();
+    else this.showNotice(describeOpError(result.error), 'error', 'op-failed');
   }
 
   /**
@@ -690,10 +794,24 @@ export class AuthorPage {
     await showCopyResult(describeCopyResult(outcome, destination.name));
   }
 
-  /** ツールバーの知らせ。`id` は状態契約の `data-notice` (E2E 用) */
-  private showNotice(text: string | null, kind: 'info' | 'error' = 'info', id = ''): void {
+  /** 前の操作の失敗の知らせを消す (次の操作が済んだ後まで残さない。#1511) */
+  private clearFailure(): void {
+    if (['op-failed', 'open-failed'].includes(this.el('author-notice').dataset.notice ?? '')) this.showNotice(null);
+  }
+
+  /** ツールバーの知らせ。`id` は状態契約の `data-notice` (E2E 用)。`undo` があれば「元に戻す」を付ける (#1508) */
+  private showNotice(text: string | null, kind: 'info' | 'error' = 'info', id = '', undo?: () => void): void {
     const notice = this.el('author-notice');
     notice.textContent = text ?? '';
+    if (undo) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'author-notice-action';
+      button.dataset.action = 'undo';
+      button.textContent = t('author.fileMenu.undo');
+      button.addEventListener('click', undo);
+      notice.append(' ', button);
+    }
     notice.hidden = text === null;
     notice.classList.toggle('author-notice-error', kind === 'error');
     notice.dataset.notice = text === null ? '' : id;
@@ -714,16 +832,22 @@ export class AuthorPage {
       this.bottom.show(this.bottom.view === 'terminal' ? null : 'terminal');
     });
 
-    // Ctrl/Cmd+S (Monaco の中でも外でも)。capture で Monaco より先に受ける
+    this.el('author-quick-open-btn').addEventListener('click', () => this.quickOpen.show());
+    this.el('author-toggle-sidebar').addEventListener('click', () => this.toggleSideBar());
+    this.el('author-toggle-panel').addEventListener('click', () => this.togglePanel());
+
+    // キーの割り当て (Monaco の中でも外でも)。capture で Monaco より先に受ける
     document.addEventListener(
       'keydown',
       (e) => {
-        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
-          if (this.root.dataset.workspaceState !== 'open') return;
-          e.preventDefault();
-          if (e.shiftKey) void this.saveAll();
-          else void this.saveActive();
-        }
+        const command = commandFor(e);
+        if (!command || this.root.dataset.workspaceState !== 'open') return;
+        e.preventDefault();
+        // ダイアログが出ている間は、後ろの画面を動かさない
+        const modal = document.querySelector('.modal-overlay:not(.hidden)') !== null;
+        if (modal && command !== 'save' && command !== 'save-all') return;
+        e.stopPropagation();
+        this.runCommand(command);
       },
       true
     );
@@ -737,17 +861,73 @@ export class AuthorPage {
 
     window.addEventListener('focus', () => this.scheduleFocusRefresh());
 
+    // 取り込めない所にファイルを落としても、ブラウザがそのファイルを開いて画面を離れないようにする (#1509)
+    for (const type of ['dragover', 'drop'] as const) {
+      window.addEventListener(type, (e) => {
+        if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'none';
+      });
+    }
+
     // アプリ設定: テーマ / 言語。
     this.el('author-theme-toggle').addEventListener('click', () => this.toggleTheme());
     this.el('author-lang-toggle').addEventListener('click', () => void this.toggleLocale());
   }
 
+  private runCommand(command: CommandId): void {
+    const commands: Record<CommandId, () => void> = {
+      save: () => void this.saveActive(),
+      'save-all': () => void this.saveAll(),
+      split: () => this.area?.split(),
+      'quick-open': () => this.quickOpen.show(),
+      'view-explorer': () => {
+        this.sideBar.show('explorer');
+        this.explorer.focus();
+      },
+      'view-search': () => {
+        const selected = this.area?.selectedText;
+        this.sideBar.show('search');
+        this.search.focus(selected);
+      },
+      'toggle-sidebar': () => this.toggleSideBar(),
+      'toggle-panel': () => this.togglePanel(),
+    };
+    commands[command]();
+  }
+
+  private toggleSideBar(): void {
+    this.sideBar.toggle();
+    this.keepFocus();
+  }
+
+  private togglePanel(): void {
+    this.bottom.toggle();
+    this.keepFocus();
+  }
+
+  /** フォーカスのあった所を閉じたら、エディタへ移す */
+  private keepFocus(): void {
+    if (document.activeElement === null || document.activeElement === document.body) this.area?.focusActive();
+  }
+
+  /** サイドバーのビューが切り替わった (null = 閉じた) */
+  private onSideShown(view: SideView | null): void {
+    this.setPressed('author-toggle-sidebar', view !== null);
+    if (view === 'search') this.search.focus();
+  }
+
+  private setPressed(id: string, pressed: boolean): void {
+    const button = this.el(id);
+    button.classList.toggle('active', pressed);
+    button.setAttribute('aria-pressed', String(pressed));
+  }
+
   /** 下のパネルが切り替わった (null = 閉じた)。ターミナルを出したら fit して xterm を再計算する */
   private onBottomShown(view: 'issues' | 'terminal' | 'verify' | null): void {
     const terminalShown = view === 'terminal';
-    const toggle = this.el('author-term-toggle');
-    toggle.classList.toggle('active', terminalShown);
-    toggle.setAttribute('aria-pressed', String(terminalShown));
+    this.setPressed('author-term-toggle', terminalShown);
+    this.setPressed('author-toggle-panel', view !== null);
     if (terminalShown && this.terminal) setTimeout(() => this.terminal?.fit(), 0);
   }
 
@@ -888,26 +1068,46 @@ export class AuthorPage {
   }
 
   private render(): string {
-    const button = (id: string, action: string, icon: string, label: string, iconOnly = false): string => {
+    // 説明 (title) に、割り当てたキーを添える
+    const tip = (label: string, shortcut?: CommandId): string =>
+      shortcut
+        ? `title="${escapeHtml(withShortcut(label, shortcut))}" aria-keyshortcuts="${escapeHtml(ariaShortcut(shortcut))}"`
+        : `title="${escapeHtml(label)}"`;
+    const button = (
+      id: string,
+      action: string,
+      icon: string,
+      label: string,
+      iconOnly = false,
+      key?: CommandId
+    ): string => {
       const text = escapeHtml(label);
-      return `<button type="button" class="author-pane-btn${iconOnly ? ' author-pane-btn-icon' : ''}" id="${id}" data-action="${action}" title="${text}"${iconOnly ? ` aria-label="${text}"` : ''}><i class="${icon}" aria-hidden="true"></i>${iconOnly ? '' : ` ${text}`}</button>`;
+      return `<button type="button" class="author-pane-btn${iconOnly ? ' author-pane-btn-icon' : ''}" id="${id}" data-action="${action}" ${tip(label, key)}${iconOnly ? ` aria-label="${text}"` : ''}><i class="${icon}" aria-hidden="true"></i>${iconOnly ? '' : ` ${text}`}</button>`;
     };
-    const sideButton = (id: string, action: string, icon: string, label: string): string => {
+    const sideButton = (id: string, action: string, icon: string, label: string, key?: CommandId): string => {
       const text = escapeHtml(label);
-      return `<button type="button" class="activitybar-item" id="${id}" data-action="${action}" aria-pressed="false" title="${text}" aria-label="${text}"><i class="${icon}" aria-hidden="true"></i></button>`;
+      return `<button type="button" class="activitybar-item" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, key)} aria-label="${text}"><i class="${icon}" aria-hidden="true"></i></button>`;
     };
+    const layoutButton = (id: string, action: CommandId, icon: string, label: string): string =>
+      `<button type="button" class="titlebar-panel-toggle author-layout-toggle" id="${id}" data-action="${action}" aria-pressed="false" ${tip(label, action)} aria-label="${escapeHtml(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
     return `
       <div class="author-shell" id="author-shell">
         <header class="titlebar">
           <div class="titlebar-left">
             <h1 class="titlebar-title"><i class="codicon codicon-edit" aria-hidden="true"></i> ${escapeHtml(t('author.title'))}</h1>
           </div>
+          <button type="button" class="author-command-center" id="author-quick-open-btn" data-action="quick-open" ${tip(t('author.quickOpen.label'), 'quick-open')}><i class="codicon codicon-search" aria-hidden="true"></i> <span class="visually-hidden">${escapeHtml(t('author.quickOpen.label'))}: </span><span id="author-quick-open-name"></span></button>
+          <div class="titlebar-actions">
+            ${layoutButton('author-toggle-sidebar', 'toggle-sidebar', 'codicon codicon-layout-sidebar-left', t('author.layout.sidebar'))}
+            ${layoutButton('author-toggle-panel', 'toggle-panel', 'codicon codicon-layout-panel', t('author.layout.panel'))}
+          </div>
         </header>
 
         <div class="main-layout">
           <nav class="activitybar">
             <div class="activitybar-top">
-              ${sideButton('author-view-explorer', 'view-explorer', 'codicon codicon-files', t('author.checks.viewExplorer'))}
+              ${sideButton('author-view-explorer', 'view-explorer', 'codicon codicon-files', t('author.checks.viewExplorer'), 'view-explorer')}
+              ${sideButton('author-view-search', 'view-search', 'codicon codicon-search', t('author.search.heading'), 'view-search')}
               ${sideButton('author-view-checks', 'view-checks', 'codicon codicon-beaker', t('author.checks.heading'))}
               ${sideButton('author-view-export', 'view-export', 'codicon codicon-package', t('author.export.heading'))}
             </div>
@@ -923,13 +1123,14 @@ export class AuthorPage {
             <div id="author-welcome-slot"></div>
             <div class="author-workspace" id="author-workspace" hidden>
               <div id="author-explorer-slot"></div>
+              <div id="author-search-slot"></div>
               <div id="author-checks-slot"></div>
               <div id="author-export-slot"></div>
               <main class="author-workbench">
                 <div class="author-toolbar">
-                  ${button('author-save-btn', 'save', 'codicon codicon-save', t('author.editor.save'))}
-                  ${button('author-save-all-btn', 'save-all', 'codicon codicon-save-all', t('author.editor.saveAll'))}
-                  ${button('author-split-btn', 'split', 'codicon codicon-split-horizontal', t('author.editor.split'), true)}
+                  ${button('author-save-btn', 'save', 'codicon codicon-save', t('author.editor.save'), false, 'save')}
+                  ${button('author-save-all-btn', 'save-all', 'codicon codicon-save-all', t('author.editor.saveAll'), false, 'save-all')}
+                  ${button('author-split-btn', 'split', 'codicon codicon-split-horizontal', t('author.editor.split'), true, 'split')}
                   <span class="author-toolbar-sep" aria-hidden="true"></span>
                   ${button('author-run-btn', 'run', 'codicon codicon-play', t('author.run.label'))}
                   ${button('author-stop-btn', 'stop', 'codicon codicon-debug-stop', t('author.run.stop'))}

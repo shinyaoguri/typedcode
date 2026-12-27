@@ -212,15 +212,15 @@ export interface TranslationKeys {
       createTitle: string;
       createLabel: string;
       createExists: string;
-      createInvalid: string;
     };
     /** エクスプローラー (#796) */
     explorer: {
+      newFile: string;
+      newFolder: string;
+      collapseAll: string;
+      empty: string;
       heading: string;
-      problems: string;
-      exams: string;
       noProblems: string;
-      noExams: string;
       newProblem: string;
       newExam: string;
       refresh: string;
@@ -254,7 +254,7 @@ export interface TranslationKeys {
     /** 問題定義が参照するファイルの役割 */
     roles: { statement: string; starter: string; hint: string; solution: string; cases: string; material: string };
     /** 「追加」で作るファイルの既定の名前に入れる語 */
-    partWords: { starter: string; hint: string; solution: string };
+    partWords: { starter: string; hint: string; solution: string; material: string };
     /** タブと分割エディタ (#796) */
     editor: {
       save: string;
@@ -267,6 +267,53 @@ export interface TranslationKeys {
       missing: string;
       runNoFile: string;
       runMaterialsBlocked: string;
+    };
+    /** ファイル名で開く・フォルダ全体の検索・サイドバーとパネルの開閉 (#1512) */
+    quickOpen: {
+      label: string;
+      placeholder: string;
+      empty: string;
+    };
+    search: {
+      heading: string;
+      placeholder: string;
+      matchCase: string;
+      results: string;
+      summary: string;
+      limited: string;
+      none: string;
+    };
+    layout: { sidebar: string; panel: string };
+    /** 行のメニューと、その場での名前の変更 (#1508) */
+    fileMenu: {
+      newProblem: string;
+      newExam: string;
+      newFile: string;
+      newFolder: string;
+      cut: string;
+      copy: string;
+      paste: string;
+      folderNameLabel: string;
+      menu: string;
+      open: string;
+      editTitle: string;
+      rename: string;
+      renameFolder: string;
+      detach: string;
+      delete: string;
+      create: string;
+      replace: string;
+      titleLabel: string;
+      nameLabel: string;
+      undo: string;
+    };
+    /** ファイルの削除の確認 (#1508) */
+    deleteDialog: {
+      title: string;
+      confirm: string;
+      note: string;
+      dirty: string;
+      usedBy: string;
     };
     dialogs: {
       ok: string;
@@ -292,13 +339,36 @@ export interface TranslationKeys {
       closeDirtyBody: string;
       closeDiscard: string;
     };
+    /** 落としたファイルと同じ名前のファイルがあるとき (#1509) */
+    importDialog: {
+      title: string;
+      note: string;
+      replace: string;
+      keep: string;
+    };
+    /** 新しい名前を断る理由 (#1511) */
+    nameErrors: {
+      empty: string;
+      separator: string;
+      slash: string;
+      outside: string;
+      hidden: string;
+      character: string;
+      reserved: string;
+      trailing: string;
+    };
     /** 保存・読み込み・問題の操作の結果の知らせ */
     notices: {
+      notText: string;
+      moved: string;
+      imported: string;
+      importFailed: string;
+      folderRemains: string;
+      moveIntoItself: string;
       saved: string;
       saveFailed: string;
       reloadFailed: string;
       openFailed: string;
-      invalidName: string;
       exists: string;
       unknownProblem: string;
       definitionDirty: string;
@@ -308,6 +378,16 @@ export interface TranslationKeys {
       readFailed: string;
       writeConflict: string;
       writeFailed: string;
+      deleted: string;
+      deletedMany: string;
+      detached: string;
+      undone: string;
+      unknownPart: string;
+      changedOutside: string;
+      oldRemains: string;
+      deleteFailed: string;
+      nothingToUndo: string;
+      undoReference: string;
     };
     /** 書き出しを止めた理由 (教材の欠損・重なり) */
     issues: {

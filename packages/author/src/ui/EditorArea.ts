@@ -163,9 +163,32 @@ export class EditorArea {
     this.workspace?.close(path);
   }
 
-  /** アクティブな群のエディタにフォーカスを戻す */
+  /** アクティブな群のエディタにフォーカスを戻す。エディタを出していない表示 (フォームなど) では、そのタブへ移す */
   focusActive(): void {
-    this.slots[this.layout.activeGroup]?.editor?.focus();
+    const slot = this.slots[this.layout.activeGroup];
+    if (slot?.editor && !slot.host.hidden) slot.editor.focus();
+    else this.focusSelectedTab(this.layout.activeGroup);
+  }
+
+  /** アクティブな文書をテキストの表示にし、その場所を選んで見える所に出す (検索の結果から開く。#1512) */
+  selectRange({ line, column, endColumn }: { line: number; column: number; endColumn: number }): void {
+    this.showActive('edit');
+    const editor = this.slots[this.layout.activeGroup]?.editor;
+    if (!editor) return;
+    // 隠していたエディタは大きさがまだ 0 なので、先に測り直す
+    editor.layout();
+    const range = new monaco.Range(line, column, line, endColumn);
+    editor.setSelection(range);
+    editor.revealRangeInCenterIfOutsideViewport(range);
+    editor.focus();
+  }
+
+  /** エディタで選んでいる文字 (1 行の中だけ)。選んでいない・エディタにフォーカスが無ければ空文字 */
+  get selectedText(): string {
+    const editor = this.slots[this.layout.activeGroup]?.editor;
+    const selection = editor?.getSelection();
+    if (!editor?.hasTextFocus() || !selection || selection.startLineNumber !== selection.endLineNumber) return '';
+    return editor.getModel()?.getValueInRange(selection) ?? '';
   }
 
   /** 選ばれているタブへフォーカスを移す (タブは描くたびに作り直されるので、`render` の後に呼ぶ) */
@@ -178,6 +201,12 @@ export class EditorArea {
     if (existing) return existing;
     const model = monaco.editor.createModel(text, monacoLanguageFor(path));
     this.models.set(path, model);
+    this.listenToModel(path, model);
+    return model;
+  }
+
+  private listenToModel(path: string, model: monaco.editor.ITextModel): void {
+    this.modelListeners.get(path)?.dispose();
     this.modelListeners.set(
       path,
       model.onDidChangeContent(() => {
@@ -186,10 +215,34 @@ export class EditorArea {
         this.workspace?.setText(path, model.getValue());
       })
     );
-    return model;
+  }
+
+  /** ファイルの名前が変わった: タブの位置・元に戻す履歴・カーソルを保って、新しいパスに付け替える (#1508) */
+  private renamePath(from: string, to: string): void {
+    const model = this.models.get(from);
+    if (!model) return;
+    this.models.delete(from);
+    this.models.set(to, model);
+    this.modelListeners.get(from)?.dispose();
+    this.modelListeners.delete(from);
+    this.listenToModel(to, model);
+    monaco.editor.setModelLanguage(model, monacoLanguageFor(to));
+    this.layout.rename(from, to);
+    this.render();
   }
 
   private onWorkspaceChange(change: WorkspaceChange): void {
+    if (change.kind === 'moved') {
+      this.renamePath(change.from, change.to);
+      return;
+    }
+    if (change.kind === 'removed') {
+      if (!this.layout.isOpen(change.path)) return;
+      this.layout.remove(change.path);
+      this.disposeIfUnused(change.path);
+      this.render();
+      return;
+    }
     if (change.kind === 'document') {
       const model = this.models.get(change.path);
       const doc = this.workspace?.document(change.path);
@@ -238,6 +291,14 @@ export class EditorArea {
     };
     slot.tabs.addEventListener('click', (e) => this.onTabClick(e, index));
     slot.tabs.addEventListener('keydown', (e) => this.onTabKeydown(e, index));
+    // 中クリックで閉じる (#1512)。mousedown を止めないと、Windows では自動スクロールが始まる
+    slot.tabs.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+    slot.tabs.addEventListener('auxclick', (e) => {
+      const path = (e.target as HTMLElement).closest<HTMLElement>('.editor-tab')?.dataset.path;
+      if (e.button === 1 && path) this.handlers.onRequestClose(path, index, false);
+    });
     slot.tools.addEventListener('click', (e) => this.onToolClick(e, index));
     // 群のどこを触っても、その群をアクティブにする
     element.addEventListener('focusin', () => this.focusGroup(index));

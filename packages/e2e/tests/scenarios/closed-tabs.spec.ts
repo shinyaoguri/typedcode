@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { EditorApp, readAllProofEvents } from '../helpers/app.js';
-import { deleteFile } from '../helpers/explorer.js';
+import { clickExplorerAction, deleteFile } from '../helpers/explorer.js';
 import { runVerifyCli } from '../helpers/verifyCli.js';
 import {
   closeClosedTabs,
@@ -9,10 +9,10 @@ import {
   openClosedTabsUntilListed,
   reopenClosedTab,
 } from '../helpers/closedTabs.js';
-import { clickMainMenuItem, templateFile, waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
+import { templateFile, waitDialogClosed, waitDialogOpen } from '../helpers/scenario.js';
 
 /**
- * #317 / #1311: エクスプローラーで削除したファイルと、取り込みなどで外れたファイルは消えずに残り、メインメニューの「閉じたタブ」
+ * #317 / #1311: エクスプローラーで削除したファイルと、取り込みなどで外れたファイルは消えずに残り、エクスプローラーの「削除したファイル」
  * (`[data-dialog="closed-tabs"]`) から戻せる。開き直すまでは提出に入らない。タブを閉じるだけなら外れない (kept-files.spec.ts)。
  * 一覧は閉じた時刻の新しい順に、ファイル名・言語・閉じた時刻・イベント数を出す。開き直したタブは同じ中身と
  * イベント数でアクティブになり、一覧から消える。打鍵を続けた export は verify-cli (fast) で pass する。
@@ -128,7 +128,7 @@ test('テンプレートを取り込むと、取り込む前のタブは閉じ�
   const before = await tabState(app, previous.id);
 
   const chooser = page.waitForEvent('filechooser');
-  await clickMainMenuItem(page, 'import-template-btn');
+  await clickExplorerAction(page, 'import-template-btn');
   await (await chooser).setFiles(
     templateFile('closed-tabs', [{ filename: 'main.c', language: 'c', content: 'int main(void) { return 0; }\n' }])
   );

@@ -109,27 +109,6 @@
       <!-- Activity Bar (Left Icon Column) -->
       <div class="activitybar">
         <div class="activitybar-top">
-          <div class="activitybar-menu-container">
-            <button class="activitybar-item" id="main-menu-btn" aria-controls="main-menu-dropdown" data-i18n-title="activityBar.menu" title="Menu">
-              <i class="fas fa-bars"></i>
-            </button>
-            <div class="activitybar-dropdown" id="main-menu-dropdown">
-              <button class="dropdown-item" id="new-file-btn">
-                <i class="fas fa-file-circle-plus"></i>
-                <span data-i18n="activityBar.newFile">New File</span>
-              </button>
-              <div class="dropdown-divider"></div>
-              <button class="dropdown-item" id="import-template-btn">
-                <i class="fas fa-file-import"></i>
-                <span data-i18n="activityBar.importTemplate">Import Template</span>
-              </button>
-              <!-- 閉じたタブの一覧 (#317)。exam では main.ts が取り除く (exam は閉じたタブを残さない) -->
-              <button class="dropdown-item" id="closed-tabs-btn">
-                <i class="fas fa-box-archive"></i>
-                <span data-i18n="activityBar.closedTabs">Closed tabs</span>
-              </button>
-            </div>
-          </div>
           <!-- ファイルの一覧 (#1394) の開閉。aria-expanded は ExplorerPanel が付ける -->
           <button class="activitybar-item" id="toggle-explorer-btn" data-i18n-title="activityBar.toggleExplorer" title="Explorer">
             <i class="fas fa-folder-tree"></i>
@@ -200,9 +179,30 @@
       <aside id="explorer" data-open="false" aria-labelledby="explorer-title">
         <div class="explorer-header">
           <h2 id="explorer-title" data-i18n="explorer.title">Explorer</h2>
-          <button type="button" class="explorer-control-btn" data-action="close" data-i18n-title="common.close" title="Close">
-            <i class="fas fa-times" aria-hidden="true"></i>
-          </button>
+          <div class="explorer-actions">
+            <!-- ファイルの操作 (#1513。app/explorerFileActions.ts)。VS Code と同じく、よく使うものだけを出して残りは「…」に入れる。試験では取り除く -->
+            <button type="button" class="explorer-control-btn" id="new-file-btn" data-i18n-title="explorer.newFile" title="New File">
+              <i class="fas fa-file-circle-plus" aria-hidden="true"></i>
+            </button>
+            <div class="explorer-menu-container">
+              <button type="button" class="explorer-control-btn" id="explorer-more-btn" aria-controls="explorer-more-menu" data-i18n-title="explorer.moreActions" title="More Actions">
+                <i class="fas fa-ellipsis" aria-hidden="true"></i>
+              </button>
+              <div class="activitybar-dropdown explorer-menu" id="explorer-more-menu">
+                <button type="button" class="dropdown-item" id="import-template-btn">
+                  <i class="fas fa-file-import" aria-hidden="true"></i>
+                  <span data-i18n="explorer.importTemplate">Import Template</span>
+                </button>
+                <button type="button" class="dropdown-item" id="closed-tabs-btn">
+                  <i class="fas fa-trash-arrow-up" aria-hidden="true"></i>
+                  <span data-i18n="explorer.deletedFiles">Deleted files</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="explorer-control-btn" data-action="close" data-i18n-title="common.close" title="Close">
+              <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <div class="explorer-body">
           <div data-role="tree"></div>

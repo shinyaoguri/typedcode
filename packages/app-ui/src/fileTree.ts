@@ -8,8 +8,11 @@
  *   Tab で止まるのは 1 行だけ (roving tabindex)
  * - キー: 上下・Home・End で移動、右でフォルダを開くか最初の子へ、左で閉じるか親へ、Enter と Space でクリックと同じ。
  *   修飾キーの付いた打鍵は扱わない (Ctrl+Enter の実行などを奪わない)
+ * - 文字を打つと、続く行のうち、その文字で始まる名前の行へ移る (#1509)
+ * - 子を持ち、それ自身も開ける項目 (`opens`。VS Code の「入れ子のファイル」) は、クリックと Enter で開き、開閉は左の印と
+ *   左右の矢印で行う (#1509)
  * - 行の操作ボタン (`actions`) は、フォーカスのある行のものだけが Tab で届く
- * - 描き直しても、一覧の中にあったフォーカスは同じ項目 (ボタンにあれば同じボタン) へ戻す。項目が消えていれば、同じ位置の項目へ移す
+ * - 描き直しても、変わらない行の要素は使い回す (押している途中・ドラッグの途中で行が入れ替わらないように)。一覧の中にあったフォーカスは同じ項目 (ボタンにあれば同じボタン) へ戻す。項目が消えていれば、同じ位置の項目へ移す
  */
 
 import { sharedIcon } from './icons.js';
@@ -25,6 +28,8 @@ export interface FileTreeAction {
   label: string;
   /** アイコンのクラス */
   icon: string;
+  /** ボタンに付ける `data-*` */
+  dataset?: Readonly<Record<string, string>>;
 }
 
 export interface FileTreeNode {
@@ -42,6 +47,11 @@ export interface FileTreeNode {
   actions?: readonly FileTreeAction[];
   /** 子の項目。空でも、あればフォルダとして扱う */
   children?: readonly FileTreeNode[];
+  /** 名前の中で強調する所 (検索で一致した文字。#1512) */
+  highlight?: readonly [start: number, end: number];
+  /** 子を持つが、それ自身もファイルとして開ける */
+  opens?: boolean;
+  draggable?: boolean;
   /** 利用者が開閉するまで、フォルダを閉じておく (#1444)。開閉した後は利用者の選んだ状態を保つ */
   startsCollapsed?: boolean;
 }
@@ -62,7 +72,12 @@ interface Row {
   node: FileTreeNode;
   parentId: string | null;
   element: HTMLElement;
+  /** 要素を作ったときの中身 (同じなら使い回す) */
+  key: string;
 }
+
+/** 続けて打った文字を 1 つの語とみなす間隔 */
+const TYPE_AHEAD_MS = 800;
 
 export class FileTree {
   private nodes: readonly FileTreeNode[] = [];
@@ -72,6 +87,7 @@ export class FileTree {
   private readonly toggled = new Map<string, boolean>();
   /** Tab で止まる行 */
   private currentId: string | null = null;
+  private typed = { text: '', at: 0 };
 
   constructor(private readonly options: FileTreeOptions) {
     const { container, label } = options;
@@ -83,6 +99,7 @@ export class FileTree {
       if (!row) return;
       const action = actionOf(e.target);
       if (action) this.options.onAction?.(row.node.id, action);
+      else if (e.target instanceof Element && e.target.closest('.file-tree-chevron')) this.toggle(row.node);
       else this.activate(row);
     });
     container.addEventListener('focusin', (e) => {
@@ -99,14 +116,64 @@ export class FileTree {
     this.redraw();
   }
 
+  /** いまの行 (最後にフォーカスのあった行か、選択中の項目) の id */
+  get current(): string | null {
+    return this.currentId;
+  }
+
+  /** この要素を含む行の id */
+  idAt(target: EventTarget | null): string | null {
+    return this.rowOf(target)?.node.id ?? null;
+  }
+
+  /** 画面に出ている行の要素。無い・閉じたフォルダの中なら undefined */
+  rowElement(id: string): HTMLElement | undefined {
+    return this.rows.find(({ node }) => node.id === id)?.element;
+  }
+
+  /** 閉じたフォルダの中にあれば開いて、見える所に出す */
+  reveal(id: string): void {
+    const closed = pathTo(this.nodes, id)
+      ?.slice(0, -1)
+      .filter((node) => !this.isExpanded(node));
+    if (!closed) return;
+    for (const node of closed) this.toggled.set(node.id, true);
+    if (closed.length > 0) this.redraw();
+    this.rowElement(id)?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  focus(id: string): void {
+    this.reveal(id);
+    this.rowElement(id)?.focus();
+  }
+
+  setExpanded(id: string, expanded: boolean): void {
+    this.toggled.set(id, expanded);
+    this.redraw();
+  }
+
+  /** すべてのフォルダを閉じる */
+  collapseAll(): void {
+    const close = (nodes: readonly FileTreeNode[]): void => {
+      for (const { id, children } of nodes) {
+        if (!children) continue;
+        this.toggled.set(id, false);
+        close(children);
+      }
+    };
+    close(this.nodes);
+    this.redraw();
+  }
+
   private redraw(): void {
     const { container } = this.options;
     const hadFocus = container.contains(document.activeElement);
     const focusedAction = hadFocus ? actionOf(document.activeElement) : null;
     const previousIndex = this.rows.findIndex(({ node }) => node.id === this.currentId);
 
+    const previous = new Map(this.rows.map((row) => [row.node.id, row]));
     this.rows = [];
-    this.collect(this.nodes, 1, null);
+    this.collect(this.nodes, 1, null, previous);
     container.replaceChildren(...this.rows.map(({ element }) => element));
 
     const same = this.rows.find(({ node }) => node.id === this.currentId);
@@ -120,13 +187,21 @@ export class FileTree {
     if (hadFocus) (buttonsOf(next).find(({ dataset }) => dataset.action === focusedAction) ?? next.element).focus();
   }
 
-  private collect(nodes: readonly FileTreeNode[], level: number, parentId: string | null): void {
+  private collect(
+    nodes: readonly FileTreeNode[],
+    level: number,
+    parentId: string | null,
+    previous: ReadonlyMap<string, Row>
+  ): void {
     nodes.forEach((node, index) => {
-      const element = this.createRow(node, level);
+      const { children, ...own } = node;
+      const key = JSON.stringify([own, level, children && this.isExpanded(node)]);
+      const kept = previous.get(node.id);
+      const element = kept?.key === key ? kept.element : this.createRow(node, level);
       element.setAttribute('aria-setsize', String(nodes.length));
       element.setAttribute('aria-posinset', String(index + 1));
-      this.rows.push({ node, parentId, element });
-      if (node.children && this.isExpanded(node)) this.collect(node.children, level + 1, node.id);
+      this.rows.push({ node, parentId, element, key });
+      if (node.children && this.isExpanded(node)) this.collect(node.children, level + 1, node.id, previous);
     });
   }
 
@@ -147,13 +222,20 @@ export class FileTree {
       chevron.className = `${sharedIcon(expanded ? 'expanded' : 'collapsed')} file-tree-chevron`;
       chevron.setAttribute('aria-hidden', 'true');
       row.append(chevron);
-    } else {
-      row.setAttribute('aria-selected', String(node.selected ?? false));
     }
+    if (!node.children || node.opens) row.setAttribute('aria-selected', String(node.selected ?? false));
+    if (node.draggable) row.draggable = true;
 
     const label = document.createElement('span');
     label.className = 'file-tree-label';
-    label.textContent = node.label;
+    if (node.highlight) {
+      const [start, end] = node.highlight;
+      const mark = document.createElement('mark');
+      mark.textContent = node.label.slice(start, end);
+      label.append(node.label.slice(0, start), mark, node.label.slice(end));
+    } else {
+      label.textContent = node.label;
+    }
     row.append(createIcon(node.icon), label);
     if (node.description !== undefined) {
       const description = document.createElement('span');
@@ -184,27 +266,43 @@ export class FileTree {
   }
 
   private activate({ node }: Row): void {
-    if (node.children) this.setExpanded(node.id, !this.isExpanded(node));
+    if (node.children && !node.opens) this.toggle(node);
     else this.options.onSelect(node.id);
+  }
+
+  private toggle(node: FileTreeNode): void {
+    this.setExpanded(node.id, !this.isExpanded(node));
   }
 
   private isExpanded(node: FileTreeNode): boolean {
     return this.toggled.get(node.id) ?? !node.startsCollapsed;
   }
 
-  private setExpanded(id: string, expanded: boolean): void {
-    this.toggled.set(id, expanded);
-    this.redraw();
-  }
-
   private onKeyDown(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const row = this.rowOf(e.target);
     if (!row || e.target !== row.element) return;
-    const action = this.keyAction(e.key, row);
+    const action = (e.shiftKey ? null : this.keyAction(e.key, row)) ?? this.typeAhead(e.key, row);
     if (!action) return;
     e.preventDefault();
     action();
+  }
+
+  /** 続けて打った文字で始まる名前の行へ移る。1 文字目は次の行から、続きの文字は今の行から探す */
+  private typeAhead(key: string, row: Row): (() => void) | null {
+    if (key.length !== 1 || key === ' ') return null;
+    const now = Date.now();
+    const continued = now - this.typed.at < TYPE_AHEAD_MS;
+    const text = (continued ? this.typed.text : '') + key.toLowerCase();
+    // 同じ文字の連打は、その文字で始まる行を順に回る
+    const repeated = [...text].every((char) => char === text[0]);
+    const word = repeated ? text.charAt(0) : text;
+    this.typed = { text, at: now };
+    const from = this.rows.indexOf(row) + (word.length === 1 ? 1 : 0);
+    const next = [...this.rows.slice(from), ...this.rows.slice(0, from)].find(({ node }) =>
+      node.label.toLowerCase().startsWith(word)
+    );
+    return next ? () => next.element.focus() : null;
   }
 
   private keyAction(key: string, row: Row): (() => void) | null {
@@ -237,6 +335,16 @@ export class FileTree {
   }
 }
 
+/** 根から `id` の項目までの道のり (項目自身を含む)。無ければ null */
+function pathTo(nodes: readonly FileTreeNode[], id: string): FileTreeNode[] | null {
+  for (const node of nodes) {
+    if (node.id === id) return [node];
+    const rest = pathTo(node.children ?? [], id);
+    if (rest) return [node, ...rest];
+  }
+  return null;
+}
+
 function createIcon(icon: FileTreeIcon): HTMLElement {
   if ('src' in icon) {
     const image = document.createElement('img');
@@ -251,11 +359,11 @@ function createIcon(icon: FileTreeIcon): HTMLElement {
   return glyph;
 }
 
-function createActionButton({ id, label, icon }: FileTreeAction): HTMLButtonElement {
+function createActionButton({ id, label, icon, dataset }: FileTreeAction): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'file-tree-action';
-  button.dataset.action = id;
+  Object.assign(button.dataset, dataset, { action: id });
   button.title = label;
   button.setAttribute('aria-label', label);
   const glyph = document.createElement('i');

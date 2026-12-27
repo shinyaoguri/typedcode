@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import {
+  clickProblemAction,
   TWO_PROBLEMS,
   appendToEditor,
   authorUrl,
@@ -179,20 +180,20 @@ test('/author: 画面から本文だけの問題を作り、初期コード 1・
     ['solution', '合計-解答2.c'],
   ] as const;
   for (const [index, [role, name]] of steps.entries()) {
-    await page.locator('[data-action="add-part"][data-problem-path="合計.problem.yaml"]').click();
+    await clickProblemAction(page, '合計.problem.yaml', 'add-part');
     const add = dialog(page, 'add-part');
     await add.locator('[data-field="role"]').selectOption(role);
     await add.locator('[data-field="name"]').fill(name);
     await add.locator('[data-action="ok"]').click();
     await expect(add).toHaveCount(0);
     // 足した要素の分だけ増える (本文 + index + 1)
-    await expect(page.locator('#author-explorer .author-explorer-parts [data-explorer-path]')).toHaveCount(index + 2);
+    await expect(page.locator('#author-explorer [data-owner]')).toHaveCount(index + 2);
   }
 
   await page.reload();
   await waitForAuthorHook(page);
   await waitForOpenFolder(page, FOLDER);
-  const parts = page.locator('#author-explorer .author-explorer-parts [data-explorer-path]');
+  const parts = page.locator('#author-explorer [data-owner]');
   await expect(parts).toHaveCount(6);
   const listed = await parts.evaluateAll((items) =>
     items.map((item) => [

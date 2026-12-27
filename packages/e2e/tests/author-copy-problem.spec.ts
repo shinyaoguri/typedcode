@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
+  clickProblemAction,
   appendToEditor,
   authorRoot,
   createOpfsFolder,
@@ -43,13 +44,9 @@ const MATERIAL: Record<string, string> = {
 };
 const COPIED = ['共通.md', '過去問/探索-解答.c', '過去問/探索.c', '過去問/探索.problem.yaml'];
 
-function copyButton(page: Page, problemPath: string) {
-  return page.locator(`#author-explorer [data-action="copy-problem"][data-problem-path="${problemPath}"]`);
-}
-
 async function copyTo(page: Page, problemPath: string, destination: string): Promise<void> {
   await setNextPickedFolder(page, destination);
-  await copyButton(page, problemPath).click();
+  await clickProblemAction(page, problemPath, 'copy-problem');
 }
 
 function copiedPaths(page: Page, kind: string): Promise<string[]> {
@@ -76,7 +73,7 @@ test('/author: 問題をコピーすると、コピー先に定義と参照フ�
 
   await openExistingFolder(page, DEST);
   await expect(explorerItem(page, PROBLEM, 'problem')).toBeVisible();
-  const parts = page.locator('#author-explorer .author-explorer-parts [data-explorer-path]');
+  const parts = page.locator('#author-explorer [data-owner]');
   expect(
     await parts.evaluateAll((items) =>
       items.map((item) => [
@@ -127,7 +124,7 @@ test('/author: 問題のファイルに未保存の編集があると、ピッ�
 
   await openFromExplorer(page, '過去問/探索.c', 'starter');
   await appendToEditor(page, '/* 未保存の追記 */');
-  await copyButton(page, PROBLEM).click();
+  await clickProblemAction(page, PROBLEM, 'copy-problem');
 
   await expect(dialog(page, 'copy-result')).toHaveAttribute('data-copy-status', 'dirty');
   expect(await copiedPaths(page, 'dirty')).toEqual(['過去問/探索.c']);

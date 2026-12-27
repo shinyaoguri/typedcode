@@ -142,6 +142,26 @@ describe('WorkspaceChecks staleness', () => {
   });
 });
 
+describe('WorkspaceChecks file operations (#1508)', () => {
+  it('keeps the result of a problem whose definition file was renamed', async () => {
+    const { workspace, checks, finish } = await open();
+    await finish(['match']);
+    await workspace.renameFile(PROBLEM, '最大値.problem.yaml');
+    await vi.waitFor(() => expect(checks.check('最大値.problem.yaml')?.state).toBe('match'));
+  });
+
+  it('compares with the new content after a file is deleted and made again', async () => {
+    const { fs, workspace, checks, finish, state } = await open();
+    await finish(['match']);
+    await workspace.deleteFiles(['max.c']);
+    fs.writeExternally('max.c', 'int main(void) { return 1; }\n');
+    await workspace.refresh();
+    await finish(['match']);
+    expect(state()).toBe('match');
+    checks.dispose();
+  });
+});
+
 describe('WorkspaceChecks findings', () => {
   const kinds = (checks: WorkspaceChecks) => checks.findings.map(({ issue }) => issue.kind);
 

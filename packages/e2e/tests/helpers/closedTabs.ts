@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import type { EditorApp } from './app.js';
-import { clickMainMenuItem, waitDialogClosed, waitDialogOpen } from './scenario.js';
+import { clickExplorerAction } from './explorer.js';
+import { waitDialogClosed, waitDialogOpen } from './scenario.js';
 
 /**
  * 閉じたタブ (#317) の操作と読み出し。読むのは状態契約 (`[data-dialog="closed-tabs"]` の `data-count` と
@@ -16,9 +17,9 @@ export interface ClosedTabRow {
   eventCount: number;
 }
 
-/** メインメニューの「閉じたタブ」を押して一覧を開く */
+/** エクスプローラーの「削除したファイル」を押して一覧を開く */
 export async function openClosedTabs(app: EditorApp): Promise<void> {
-  await clickMainMenuItem(app.page, 'closed-tabs-btn');
+  await clickExplorerAction(app.page, 'closed-tabs-btn');
   await waitDialogOpen(app, 'closed-tabs');
 }
 

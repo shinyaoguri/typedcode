@@ -81,6 +81,13 @@ export class CurrentContents {
     if ((known || this.failures.has(path)) && known?.text !== doc.savedText) this.store(path, encode(doc.savedText));
   }
 
+  /** 控えを捨てる (ファイルが動いた・消えた) */
+  forget(path: string): void {
+    this.files.delete(path);
+    this.failures.delete(path);
+    this.savedTexts.delete(path);
+  }
+
   /** まだ読んでいないファイルを読む (読めなければ、控えずに理由だけ覚える) */
   load(path: string): Promise<void> {
     if (this.files.has(path) || this.failures.has(path)) return Promise.resolve();

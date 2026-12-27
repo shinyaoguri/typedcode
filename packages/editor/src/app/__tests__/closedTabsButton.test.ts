@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * メインメニューの「閉じたタブ」(#317)。exam では項目を出さない (exam は閉じたタブを残さない)。
+ * エクスプローラーの「削除したファイル」(#317 / #1513)。exam ではボタンを出さない (exam は閉じたタブを残さない)。
  * それ以外では押すと一覧を開き、開き直せたらウェルカム画面を閉じてキャプチャを再開する。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +10,11 @@ vi.mock('../../i18n/index.js', () => ({
   t: (key: string) => key,
 }));
 
-const { setupClosedTabsMenu } = await import('../closedTabs.js');
+const { setupClosedTabsButton } = await import('../closedTabs.js');
 
 function context(mode: AppContext['mode'], tabManager: Partial<NonNullable<AppContext['tabManager']>> | null) {
   return {
     mode,
-    mainMenuDropdown: { close: vi.fn() },
     tabManager,
     tabUIController: { updateUI: vi.fn() },
     trackers: { screenshot: { setCaptureEnabled: vi.fn() } },
@@ -23,7 +22,7 @@ function context(mode: AppContext['mode'], tabManager: Partial<NonNullable<AppCo
   } as unknown as AppContext;
 }
 
-describe('setupClosedTabsMenu (#317)', () => {
+describe('setupClosedTabsButton (#317)', () => {
   beforeEach(() => {
     document.body.innerHTML = '<button id="closed-tabs-btn">Closed tabs</button>';
   });
@@ -32,22 +31,21 @@ describe('setupClosedTabsMenu (#317)', () => {
     document.body.innerHTML = '';
   });
 
-  it('removes the menu item in exam mode', () => {
-    setupClosedTabsMenu(context('exam', null), { notify: vi.fn(), afterReopen: vi.fn() });
+  it('removes the button in exam mode', () => {
+    setupClosedTabsButton(context('exam', null), { notify: vi.fn(), afterReopen: vi.fn() });
     expect(document.getElementById('closed-tabs-btn')).toBeNull();
   });
 
-  it('keeps the menu item and opens the list of closed tabs in the other modes', async () => {
+  it('keeps the button and opens the list of closed tabs in the other modes', async () => {
     const listArchivedTabs = vi.fn(async () => [
       { id: 't1', sessionId: 's', filename: 'a.c', language: 'c', archivedAt: 1, eventCount: 3 },
     ]);
     const ctx = context('casual', { listArchivedTabs } as never);
-    setupClosedTabsMenu(ctx, { notify: vi.fn(), afterReopen: vi.fn() });
+    setupClosedTabsButton(ctx, { notify: vi.fn(), afterReopen: vi.fn() });
 
     document.getElementById('closed-tabs-btn')!.click();
 
     await vi.waitFor(() => expect(document.querySelector('[data-dialog="closed-tabs"]')).not.toBeNull());
-    expect(ctx.mainMenuDropdown.close).toHaveBeenCalled();
     expect(document.querySelector('.closed-tab-item')?.getAttribute('data-tab-id')).toBe('t1');
   });
 
@@ -57,7 +55,7 @@ describe('setupClosedTabsMenu (#317)', () => {
       throw new Error('blocked');
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    setupClosedTabsMenu(context('class', { listArchivedTabs } as never), { notify, afterReopen: vi.fn() });
+    setupClosedTabsButton(context('class', { listArchivedTabs } as never), { notify, afterReopen: vi.fn() });
 
     document.getElementById('closed-tabs-btn')!.click();
 
@@ -74,7 +72,7 @@ describe('setupClosedTabsMenu (#317)', () => {
       ]),
       reopenArchivedTab,
     } as never);
-    setupClosedTabsMenu(ctx, { notify: vi.fn(), afterReopen });
+    setupClosedTabsButton(ctx, { notify: vi.fn(), afterReopen });
 
     document.getElementById('closed-tabs-btn')!.click();
     await vi.waitFor(() => expect(document.querySelector('[data-action="reopen"]')).not.toBeNull());

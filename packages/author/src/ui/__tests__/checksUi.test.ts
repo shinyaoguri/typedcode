@@ -14,7 +14,7 @@ import type { WorkspaceIndex } from '../../workspace/authorWorkspace.js';
 import { BottomPanel, type BottomView } from '../BottomPanel.js';
 import { type CheckSelection, ChecksView } from '../ChecksView.js';
 import { checkLabel, explorerLabel, findingText, summaryLabel } from '../checkLabels.js';
-import { ExplorerView } from '../ExplorerView.js';
+import { type ExplorerHandlers, ExplorerView } from '../ExplorerView.js';
 import { IssuesPanel } from '../IssuesPanel.js';
 import { SideBar } from '../SideBar.js';
 
@@ -113,22 +113,12 @@ describe('ExplorerView check states', () => {
     ],
     exams: [],
     examDefinitions: [],
-    files: [],
+    files: [PROBLEM, 'broken.problem.yaml'],
+    folders: [],
   } as unknown as WorkspaceIndex;
 
   function mount(): ExplorerView {
-    const noop = (): void => undefined;
-    const view = new ExplorerView({
-      onOpenFile: noop,
-      onNewProblem: noop,
-      onNewExam: noop,
-      onRefresh: noop,
-      onOpenOther: noop,
-      onAddPart: noop,
-      onAssignPart: noop,
-      onVerify: noop,
-      onCopyProblem: noop,
-    });
+    const view = new ExplorerView(new Proxy({} as ExplorerHandlers, { get: () => () => undefined }));
     document.body.append(view.element);
     view.render(index, '教材', null);
     return view;
@@ -333,6 +323,17 @@ describe('BottomPanel', () => {
   }
   const visible = () => ['i', 't', 'v'].filter((id) => !q(`#${id}`).hidden);
 
+  it('toggle opens the issues the first time, and the view that was last shown after that', () => {
+    const { bottom } = mount();
+    bottom.toggle();
+    expect([bottom.view, visible()]).toEqual(['issues', ['i']]);
+    bottom.show('verify');
+    bottom.toggle();
+    expect(bottom.view).toBeNull();
+    bottom.toggle();
+    expect([bottom.view, visible()]).toEqual(['verify', ['v']]);
+  });
+
   it('shows one view at a time with its tab selected', () => {
     const { bottom } = mount();
     bottom.show('issues');
@@ -387,11 +388,22 @@ describe('BottomPanel', () => {
 });
 
 describe('SideBar', () => {
+  it('toggle closes the bar and brings back the view that was last shown', () => {
+    const { side, workspace, onShow } = mount();
+    side.show('search');
+    side.toggle();
+    const closed = workspace.dataset.sideView;
+    side.toggle();
+    expect([closed, workspace.dataset.sideView]).toEqual(['', 'search']);
+    expect(onShow.mock.calls.map(([view]) => view)).toEqual(['explorer', 'search', null, 'search']);
+  });
+
   function mount() {
     const make = () => ({ button: document.createElement('button'), element: document.createElement('div') });
-    const views = { explorer: make(), checks: make(), export: make() };
+    const views = { explorer: make(), search: make(), checks: make(), export: make() };
     const workspace = document.createElement('div');
-    return { side: new SideBar(workspace, views), views, workspace };
+    const onShow = vi.fn();
+    return { side: new SideBar(workspace, views, onShow), views, workspace, onShow };
   }
 
   it('shows only the chosen view and tells which is shown with aria-pressed', () => {

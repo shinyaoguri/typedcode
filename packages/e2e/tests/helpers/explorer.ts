@@ -16,6 +16,14 @@ export async function openExplorer(page: Page): Promise<void> {
   await expect(page.locator(EXPLORER)).toBeVisible();
 }
 
+/** 見出しの操作 (#1513) を押す。`#new-file-btn` はボタンで、`#import-template-btn` と `#closed-tabs-btn` は「…」の中 */
+export async function clickExplorerAction(page: Page, buttonId: string): Promise<void> {
+  await openExplorer(page);
+  const button = page.locator(`${EXPLORER} #${buttonId}`);
+  if (!(await button.isVisible())) await page.locator('#explorer-more-btn').click();
+  await button.click();
+}
+
 /** ソースでない行 (フォルダ・入力ファイル・教材・生成物。#1395) */
 export const OTHER_THAN_SOURCES = `${EXPLORER} [data-explorer-item]:not([data-explorer-item="source"])`;
 

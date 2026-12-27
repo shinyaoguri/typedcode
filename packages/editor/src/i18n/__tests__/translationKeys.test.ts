@@ -47,4 +47,12 @@ describe('editor translations', () => {
       .map(([k]) => k);
     expect(bad).toEqual([]);
   });
+
+  // 左端のメニューは無くした (#1513)。外したファイルの戻し方は、エクスプローラーの「削除したファイル」で案内する
+  it.each(Object.entries(locales))('%s does not point to the removed main menu', (_locale, tree) => {
+    const bad = flatten(tree)
+      .filter(([, v]) => typeof v === 'string' && /メインメニュー|閉じたタブ|main menu|closed tab/i.test(v))
+      .map(([k]) => k);
+    expect(bad).toEqual([]);
+  });
 });

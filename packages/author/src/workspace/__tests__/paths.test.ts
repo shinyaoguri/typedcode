@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  nameRejection,
   problemIdFromPath,
   relativeWorkspaceReference,
   resolveWorkspaceReference,
@@ -83,5 +84,42 @@ describe('workspaceBasename / problemIdFromPath', () => {
 
   it('falls back to dropping the last extension when the name lacks .problem.yaml', () => {
     expect(problemIdFromPath('a/b.yaml')).toBe('b');
+  });
+});
+
+describe('nameRejection', () => {
+  it.each([
+    ['', 'empty'],
+    ['   ', 'empty'],
+    ['a\\b', 'separator'],
+    ['/a', 'separator'],
+    ['a/', 'separator'],
+    ['a//b', 'separator'],
+    ['../x', 'outside'],
+    ['a/../b', 'outside'],
+    ['.', 'outside'],
+    ['.隠し', 'hidden'],
+    ['a/.b', 'hidden'],
+    ['a:b', 'character', ':'],
+    ['a<b', 'character', '<'],
+    ['a>b', 'character', '>'],
+    ['a"b', 'character', '"'],
+    ['a|b', 'character', '|'],
+    ['a?b', 'character', '?'],
+    ['a*b', 'character', '*'],
+    ['a\tb', 'character', '\t'],
+    ['過去問/a?/b', 'character', '?'],
+    ['CON', 'reserved', 'CON'],
+    ['nul.txt', 'reserved', 'nul'],
+    ['a/Com1.problem.yaml', 'reserved', 'Com1'],
+    ['LPT9', 'reserved', 'LPT9'],
+    ['a.', 'trailing'],
+    ['a /b', 'trailing'],
+  ])('refuses %j (%s)', (name, reason, detail?: string) => {
+    expect(nameRejection(name)).toEqual(detail === undefined ? { reason } : { reason, detail });
+  });
+
+  it.each(['合計', '過去問/探索', 'a b', 'p1.v2', 'CONSOLE', 'COM10', 'a.con', 'x (1)'])('accepts %j', (name) => {
+    expect(nameRejection(name)).toBeNull();
   });
 });

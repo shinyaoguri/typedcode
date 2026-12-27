@@ -2,7 +2,7 @@
  * テスト用の、メモリ上の File System Access API のフォルダ (#795)。
  *
  * `MaterialFolder` / `resumeMaterialFolder` が使うハンドルの操作 (`values` / `getDirectoryHandle` /
- * `getFileHandle(name, { create })` / `getFile` / `createWritable` (`write` / `close` / `abort`) /
+ * `getFileHandle(name, { create })` / `removeEntry` (ファイルと空のフォルダ) / `getFile` / `createWritable` (`write` / `close` / `abort`) /
  * `queryPermission` / `requestPermission`) を持つ。後の段階 (作問画面など) のユニットテストからも使う。
  *
  * - 中身はパス (根からの相対 POSIX パス) → `{ text, lastModified }` の表と、フォルダの集合で持つ。ハンドルは
@@ -62,6 +62,8 @@ export class FakeFileSystem {
   requestPermissionCalls = 0;
   /** 読み書き (列挙・ハンドルの取得・読み込み・書き込み) を試みた回数 */
   accessCount = 0;
+  /** ファイルの削除 (`removeEntry`) で投げる例外を返す (undefined なら投げない) */
+  failRemoves?: (path: string) => Error | undefined;
   /** 書き込みの各段で投げる例外を返す (undefined なら投げない) */
   failWrites?: (path: string, stage: WriteStage) => Error | undefined;
 
@@ -94,6 +96,11 @@ export class FakeFileSystem {
   /** 根のフォルダが消えた状態にする (以後の操作は NotFoundError) */
   removeFolder(): void {
     this.removed = true;
+  }
+
+  /** 外部で空のフォルダを作る */
+  createFolderExternally(path: string): void {
+    this.folders.add(path);
   }
 
   readFile(path: string): string | undefined {
@@ -183,6 +190,18 @@ export class FakeFileSystem {
           fs.files.set(p, { text: '', lastModified: ++fs.clock });
         }
         return fs.file(p, child);
+      },
+      async removeEntry(child: string) {
+        fs.access();
+        const p = childPath(child);
+        const error = fs.failRemoves?.(p);
+        if (error) throw error;
+        if (fs.files.delete(p)) return;
+        if (!fs.folders.has(p)) throw domError('NotFoundError', `${p} not found`);
+        if ([...fs.files.keys(), ...fs.folders].some((entry) => entry.startsWith(`${p}/`))) {
+          throw domError('InvalidModificationError', `${p} is not empty`);
+        }
+        fs.folders.delete(p);
       },
       async queryPermission() {
         fs.queryPermissionCalls++;

@@ -6,6 +6,7 @@
 import { type ClassMaterialIssueCode, MAX_CLASS_MATERIALS_TOTAL_BYTES, MAX_INPUT_FILES } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ProblemPartRole, WorkspaceOpError } from '../workspace/authorWorkspace.js';
+import type { NameRejection } from '../workspace/paths.js';
 import type { WorkspaceIssue } from '../workspace/examBundle.js';
 import type { FolderWriteResult } from '../workspace/materialFolder.js';
 import type { VerificationBlockReason } from '../verification/collectTargets.js';
@@ -26,10 +27,21 @@ export function describeWriteFailure(result: Exclude<FolderWriteResult, { status
   return t('author.notices.writeFailed', { path: result.path, message: causeMessage(result.cause) });
 }
 
+export function describeNameRejection({ reason, detail }: NameRejection): string {
+  return t(`author.nameErrors.${reason}`, { detail: detail ?? '' });
+}
+
+/** 操作・名前の検査の結果を、入力欄の下に出す文にする (使えるなら null) */
+export function opMessage(
+  result: { readonly ok: true } | { readonly ok: false; readonly error: WorkspaceOpError }
+): string | null {
+  return result.ok ? null : describeOpError(result.error);
+}
+
 export function describeOpError(error: WorkspaceOpError): string {
   switch (error.kind) {
     case 'invalid-name':
-      return t('author.notices.invalidName', { name: error.name });
+      return describeNameRejection(error.rejection);
     case 'exists':
       return t('author.notices.exists', { path: error.path });
     case 'unknown-problem':
@@ -44,6 +56,28 @@ export function describeOpError(error: WorkspaceOpError): string {
       return t('author.notices.missingFile', { path: error.path });
     case 'read-failed':
       return t('author.notices.readFailed', { path: error.path });
+    case 'unknown-part':
+      return t('author.notices.unknownPart', { reference: error.reference });
+    case 'changed-outside':
+      return t('author.notices.changedOutside', { path: error.path });
+    case 'old-remains':
+      return t('author.notices.oldRemains', {
+        path: error.path,
+        to: error.to,
+        message: causeMessage(error.cause),
+      });
+    case 'delete-failed':
+      return t('author.notices.deleteFailed', { path: error.path, message: causeMessage(error.cause) });
+    case 'folder-remains':
+      return t('author.notices.folderRemains', { path: error.path });
+    case 'create-folder-failed':
+      return t('author.notices.writeFailed', { path: error.path, message: causeMessage(error.cause) });
+    case 'move-into-itself':
+      return t('author.notices.moveIntoItself', { path: error.path });
+    case 'nothing-to-undo':
+      return t('author.notices.nothingToUndo');
+    case 'undo-reference':
+      return t('author.notices.undoReference', { path: error.path });
     case 'write-failed':
       return describeWriteFailure(error.result);
   }

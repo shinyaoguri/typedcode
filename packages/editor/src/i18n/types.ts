@@ -79,11 +79,6 @@ export interface TranslationKeys {
 
   // Activity bar tooltips
   activityBar: {
-    menu: string;
-    newFile: string;
-    importTemplate: string;
-    /** メインメニューの「閉じたタブ」(#317) */
-    closedTabs: string;
     toggleTerminal: string;
     toggleLogPanel: string;
     runCode: string;
@@ -101,6 +96,12 @@ export interface TranslationKeys {
   // Explorer (#1394)
   explorer: {
     title: string;
+    newFile: string;
+    /** 見出しの「…」。中に下の 2 つが並ぶ (#1513) */
+    moreActions: string;
+    importTemplate: string;
+    /** 削除したファイルと、取り込みなどで外れたファイルの一覧を開く項目 (#317 / #1513) */
+    deletedFiles: string;
     /** ファイルが 1 つも無いとき */
     empty: string;
     /** タブを閉じたファイルの行に添える印 (#1311) */

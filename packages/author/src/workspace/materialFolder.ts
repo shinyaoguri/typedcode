@@ -14,6 +14,7 @@
  * - **書き込みの失敗は例外にせず結果で返す** (`failed`。権限の取り消し・`createWritable` / `write` の例外など)。
  *   書きかけのストリームは `abort()` で捨てるので、元のファイルは書き換わらない。呼び出し側は自分の持つ
  *   未保存の内容をそのまま残して、後で保存し直せる
+ * - **削除はごみ箱に入らず、元に戻せない** (`removeFile`)。中身を取っておくのは呼び出し側 (`fileOperations.ts`)
  * - 保存に成功したら覚えている `lastModified` を書いた後の値に更新する (続けて保存しても自分自身と競合しない)
  *
  * 秘密 (署名鍵・監督コード) をここ経由で教材フォルダに書かないことは呼び出し側の約束 (Decision 10)。
@@ -47,9 +48,20 @@ export type FolderFileChange =
       accept(): void;
     };
 
+/** 教材フォルダの中身 (空のフォルダも `folders` に入る) */
+export interface FolderListing {
+  readonly files: string[];
+  readonly folders: string[];
+}
+
 /** フォルダの作成の結果 */
 export type FolderCreateResult =
   | { readonly status: 'created'; readonly path: string }
+  | { readonly status: 'failed'; readonly path: string; readonly cause: unknown };
+
+/** ファイル・フォルダの削除の結果 */
+export type FolderRemoveResult =
+  | { readonly status: 'removed'; readonly path: string }
   | { readonly status: 'failed'; readonly path: string; readonly cause: unknown };
 
 export interface WriteTextOptions {
@@ -99,25 +111,28 @@ export class MaterialFolder {
     return this.handle.name;
   }
 
-  /**
-   * サブフォルダを含むファイルの一覧 (根からの相対パス、辞書順)。`.` で始まるファイル・フォルダは飛ばす。
-   * 空のフォルダは含まない。
-   */
-  async listFiles(): Promise<string[]> {
-    const paths: string[] = [];
+  /** サブフォルダを含むファイルとフォルダの一覧 (根からの相対パス、辞書順)。`.` で始まるものは飛ばす */
+  async list(): Promise<FolderListing> {
+    const files: string[] = [];
+    const folders: string[] = [];
     const walk = async (dir: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
       for await (const entry of dir.values()) {
         if (entry.name.startsWith('.')) continue;
         const path = `${prefix}${entry.name}`;
         if (entry.kind === 'directory') {
+          folders.push(path);
           await walk(entry as FileSystemDirectoryHandle, `${path}/`);
         } else {
-          paths.push(path);
+          files.push(path);
         }
       }
     };
     await walk(this.handle, '');
-    return paths.sort();
+    return { files: files.sort(), folders: folders.sort() };
+  }
+
+  async listFiles(): Promise<string[]> {
+    return (await this.list()).files;
   }
 
   /** テキストファイルを読む (UTF-8)。読んだときの `lastModified` を覚える。無ければ `NotFoundError` で reject */
@@ -184,6 +199,62 @@ export class MaterialFolder {
     } catch (cause) {
       return { status: 'failed', path, cause };
     }
+  }
+
+  /** ファイルを消す (フォルダは消さない)。既に無ければ消えたものとして返す。失敗は `failed` で返す */
+  async removeFile(path: string): Promise<FolderRemoveResult> {
+    try {
+      const segments = splitFolderPath(path);
+      if (await this.stat(segments)) {
+        const dir = await this.directory(segments.slice(0, -1), false);
+        await dir.removeEntry(segments[segments.length - 1] as string);
+      }
+      this.known.delete(path);
+      return { status: 'removed', path };
+    } catch (cause) {
+      return { status: 'failed', path, cause };
+    }
+  }
+
+  /**
+   * 中身の無いフォルダを、中の空のフォルダごと消す。ファイルが 1 つでも残っていれば (一覧に出ない隠しファイルも) 消さずに
+   * `failed` を返す。macOS が勝手に作る `.DS_Store` だけは一緒に消す
+   */
+  async removeEmptyFolder(path: string): Promise<FolderRemoveResult> {
+    const clear = async (dir: FileSystemDirectoryHandle): Promise<void> => {
+      const entries: FileSystemHandle[] = [];
+      for await (const entry of dir.values()) entries.push(entry);
+      for (const entry of entries) {
+        if (entry.kind === 'directory') {
+          if (entry.name.startsWith('.')) continue;
+          await clear(entry as FileSystemDirectoryHandle);
+          await dir.removeEntry(entry.name);
+        } else if (entry.name === '.DS_Store') {
+          await dir.removeEntry(entry.name);
+        }
+      }
+    };
+    try {
+      const segments = splitFolderPath(path);
+      await clear(await this.directory(segments, false));
+      const parent = await this.directory(segments.slice(0, -1), false);
+      await parent.removeEntry(segments[segments.length - 1] as string);
+      return { status: 'removed', path };
+    } catch (cause) {
+      return isNotFound(cause) ? { status: 'removed', path } : { status: 'failed', path, cause };
+    }
+  }
+
+  /**
+   * 中身を差し替える (取り込んだファイルで置き換える。#1509)。開いている文書から見れば外での変更なので、読んだことにしない
+   * (未編集の文書は次の読み直しで新しくなり、未保存の編集は保存のときに競合になる)
+   */
+  async replaceFile(path: string, content: Uint8Array): Promise<FolderWriteResult> {
+    const known = this.known.get(path);
+    const result = await this.write(path, content, 'overwrite');
+    if (known === undefined) this.known.delete(path);
+    else this.known.set(path, known);
+    return result;
   }
 
   private async write(

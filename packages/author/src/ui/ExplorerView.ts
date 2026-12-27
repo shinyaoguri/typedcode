@@ -1,33 +1,42 @@
 /**
- * 作問画面のエクスプローラー (#796)。教材フォルダの索引を「問題」「試験」の節に並べる。
+ * 作問画面のエクスプローラー (#796)。教材フォルダを、実際のフォルダとファイルのツリーで出す (#1509)。
  *
- * - 問題: 問題定義を `title` (無ければ `id`) で出し、その下に本文・初期コード・ヒント・解答例・ケースを並べる。
- *   参照先の無いものは欠損の印 (`data-missing="true"`)。読めない定義は誤りの印 (`data-role="invalid"`) つきで出し、
- *   テキストとして開ける
- * - 試験: `*.exam.yaml` (開くとフォーム。#797)。節の見出しの「新しい試験」(`data-action="new-exam"`) で作る
- * - 状態契約: 項目は `data-explorer-path` (根からの相対パス) と `data-role` (`problem` / `statement` / `starter` /
- *   `hint` / `solution` / `cases` / `exam` / `invalid`)。問題ごとの操作は `data-action` (`add-part` / `assign-part` /
- *   `copy-problem` (#800) / `verify` (#799)。読めない定義には出さない) と
- *   `data-problem-path`。上の操作は `data-action` (`new-problem` / `refresh` / `open-other`)
- * - 問題の行の右に、解答例の確認の状態を短い語で出す (#1444。「ケースなし」「1件 不一致」「古い」など)。行の名前 (読み上げ) にも
- *   入る。状態契約は問題の行の `data-check-state` (`verification/workspaceChecks.ts` の `CheckState`) と、足りないもの・
- *   読めないものの種類を空白で並べた `data-gaps`。問題ごとの操作は、行にポインタかフォーカスがあるときだけ見せる
- *
- * 項目はどれも button なので Tab と Enter / Space で操作できる。
+ * - 何をどこに出すかは `explorerTree.ts`、行の並び・開閉・矢印キー・文字を打っての移動は `@typedcode/app-ui/file-tree` が持つ。
+ *   ここは行の操作 (メニュー・キー・名前の入力・ドラッグ) と、見出しのボタンを持つ
+ * - 行の操作は VS Code のエクスプローラーに合わせる: 右クリック・メニューのキー・Shift+F10 でメニュー、F2 で名前の変更 (問題は
+ *   タイトル、それ以外はファイル名)、Delete (Mac は Cmd+Backspace も) で削除、Ctrl/Cmd+C・X・V でコピー・切り取り・貼り付け、
+ *   Ctrl/Cmd+Z で最後の変更の取り消し (#1508 / #1509)。何をするかは `FileCommands.ts` が決める
+ * - 参照先の無い行は開けないので、押すとメニューを出す
+ * - 新しいものは、いまの行のフォルダに作る (`currentFolder`)。ファイルとフォルダの名前は、その場所に出る入力欄で決める
+ * - 名前を入れている間は描き直しを待たせる (入力欄を失わない)
+ * - 状態契約は `docs/state-contract.md`: 行は `data-explorer-path` と `data-role`。見出しのボタンは `data-action`
  */
 
+import { FileTree } from '@typedcode/app-ui/file-tree';
 import { escapeHtml } from '@typedcode/shared';
 import { t } from '../i18n/index.js';
 import type { ProblemCheck } from '../verification/workspaceChecks.js';
-import type { IndexedProblem, ProblemPart, WorkspaceIndex } from '../workspace/authorWorkspace.js';
-import { workspaceBasename } from '../workspace/paths.js';
-import { explorerLabel, gapKinds } from './checkLabels.js';
-import { roleLabel } from './messages.js';
+import type { WorkspaceIndex } from '../workspace/authorWorkspace.js';
+import { attachExplorerDrag, type ExplorerDragHandlers } from './explorerDrag.js';
+import {
+  buildExplorerTree,
+  type ExplorerTarget,
+  type ExplorerTree,
+  type ExplorerTreeInput,
+  fileId,
+  folderId,
+  folderOf,
+} from './explorerTree.js';
+import { type InlineEditOptions, startInlineCreate, startInlineEdit } from './inlineEdit.js';
 
-export interface ExplorerHandlers {
+export type { ExplorerTarget } from './explorerTree.js';
+
+export interface ExplorerHandlers extends ExplorerDragHandlers {
   onOpenFile(path: string): void;
   onNewProblem(): void;
   onNewExam(): void;
+  onNewFile(): void;
+  onNewFolder(): void;
   onRefresh(): void;
   onOpenOther(): void;
   onAddPart(problemPath: string): void;
@@ -36,204 +45,255 @@ export interface ExplorerHandlers {
   onVerify(problemPath: string): void;
   /** 問題を参照ファイルごと別の教材フォルダへコピーする (#800) */
   onCopyProblem(problemPath: string): void;
+  /** 行のメニューを (x, y) に出す (#1508)。行の無い所なら null */
+  onMenu(target: ExplorerTarget | null, x: number, y: number): void;
+  onRename(target: ExplorerTarget): void;
+  onDelete(target: ExplorerTarget): void;
+  onCopy(target: ExplorerTarget): void;
+  onCut(target: ExplorerTarget): void;
+  onPaste(): void;
+  onUndo(): void;
 }
 
-const ROLE_ICONS: Record<string, string> = {
-  problem: 'codicon codicon-notebook',
-  statement: 'codicon codicon-file-text',
-  starter: 'codicon codicon-file-code',
-  hint: 'codicon codicon-lightbulb',
-  solution: 'codicon codicon-check',
-  cases: 'codicon codicon-checklist',
-  material: 'codicon codicon-attach',
-  exam: 'codicon codicon-mortar-board',
-  invalid: 'codicon codicon-warning',
-};
-
-function iconButton(action: string, label: string, icon: string, extra = ''): string {
+function iconButton(action: string, label: string, icon: string): string {
   const text = escapeHtml(label);
-  return `<button type="button" class="author-icon-btn" data-action="${action}" title="${text}" aria-label="${text}"${extra}><i class="${icon}" aria-hidden="true"></i></button>`;
+  return `<button type="button" class="author-icon-btn" data-action="${action}" title="${text}" aria-label="${text}"><i class="${icon}" aria-hidden="true"></i></button>`;
+}
+
+function sameTarget(a: ExplorerTarget, b: ExplorerTarget): boolean {
+  return (
+    a.path === b.path &&
+    a.role === b.role &&
+    a.part?.problem === b.part?.problem &&
+    a.part?.reference === b.part?.reference
+  );
 }
 
 export class ExplorerView {
   readonly element: HTMLElement;
   private readonly title: HTMLElement;
   private readonly body: HTMLElement;
-  private checks: readonly ProblemCheck[] = [];
+  private readonly empty: HTMLElement;
+  private readonly list: HTMLElement;
+  private readonly tree: FileTree;
+  private input: ExplorerTreeInput = {
+    index: { files: [], folders: [], problems: [], exams: [], examDefinitions: [] },
+    checks: [],
+    activePath: null,
+  };
+  private targets: ExplorerTree['targets'] = new Map();
+  /** 名前を入れている間は描き直しを待たせる */
+  private editing = false;
 
   constructor(private readonly handlers: ExplorerHandlers) {
     const el = document.createElement('aside');
-    el.className = 'author-explorer';
+    el.className = 'author-explorer author-files';
     el.id = 'author-explorer';
     el.setAttribute('aria-label', t('author.explorer.heading'));
     el.innerHTML = `
       <div class="author-explorer-head">
         <span class="author-explorer-title" id="author-explorer-folder"></span>
         <span class="author-explorer-tools">
-          ${iconButton('new-problem', t('author.explorer.newProblem'), 'codicon codicon-new-file')}
+          ${iconButton('new-problem', t('author.explorer.newProblem'), 'codicon codicon-notebook')}
+          ${iconButton('new-exam', t('author.explorer.newExam'), 'codicon codicon-mortar-board')}
+          ${iconButton('new-file', t('author.explorer.newFile'), 'codicon codicon-new-file')}
+          ${iconButton('new-folder', t('author.explorer.newFolder'), 'codicon codicon-new-folder')}
           ${iconButton('refresh', t('author.explorer.refresh'), 'codicon codicon-refresh')}
+          ${iconButton('collapse-all', t('author.explorer.collapseAll'), 'codicon codicon-collapse-all')}
           ${iconButton('open-other', t('author.explorer.openOther'), 'codicon codicon-folder-opened')}
         </span>
       </div>
-      <div class="author-explorer-body"></div>`;
+      <div class="author-explorer-body">
+        <p class="author-explorer-empty" hidden>${escapeHtml(t('author.explorer.empty'))}</p>
+        <div></div>
+      </div>`;
     this.element = el;
     this.title = el.querySelector<HTMLElement>('#author-explorer-folder')!;
     this.body = el.querySelector<HTMLElement>('.author-explorer-body')!;
-    el.querySelector('[data-action="new-problem"]')!.addEventListener('click', () => handlers.onNewProblem());
-    el.querySelector('[data-action="refresh"]')!.addEventListener('click', () => handlers.onRefresh());
-    el.querySelector('[data-action="open-other"]')!.addEventListener('click', () => handlers.onOpenOther());
-    // 項目と問題ごとの操作は描き直しのたびに作り直すので、委譲で受ける
-    this.body.addEventListener('click', (e) => this.onBodyClick(e));
+    this.empty = el.querySelector<HTMLElement>('.author-explorer-empty')!;
+    this.list = this.empty.nextElementSibling as HTMLElement;
+    const tools: Record<string, () => void> = {
+      'new-problem': () => handlers.onNewProblem(),
+      'new-exam': () => handlers.onNewExam(),
+      'new-file': () => handlers.onNewFile(),
+      'new-folder': () => handlers.onNewFolder(),
+      refresh: () => handlers.onRefresh(),
+      'collapse-all': () => this.tree.collapseAll(),
+      'open-other': () => handlers.onOpenOther(),
+    };
+    for (const [action, run] of Object.entries(tools)) {
+      el.querySelector(`[data-action="${action}"]`)!.addEventListener('click', run);
+    }
+    const actions: Record<string, (problemPath: string) => void> = {
+      'add-part': (path) => handlers.onAddPart(path),
+      'assign-part': (path) => handlers.onAssignPart(path),
+      'copy-problem': (path) => handlers.onCopyProblem(path),
+      verify: (path) => handlers.onVerify(path),
+    };
+    this.tree = new FileTree({
+      container: this.list,
+      label: t('author.explorer.heading'),
+      onSelect: (id) => this.open(id),
+      onAction: (id, action) => {
+        const target = this.targets.get(id);
+        if (target) actions[action]?.(target.path);
+      },
+    });
+    this.body.addEventListener('keydown', (e) => this.onKeydown(e));
+    this.body.addEventListener('contextmenu', (e) => {
+      if ((e.target as HTMLElement).closest('input')) return;
+      e.preventDefault();
+      this.openMenu(this.tree.idAt(e.target), e.clientX, e.clientY);
+    });
+    attachExplorerDrag(this.body, {
+      targetAt: (at) => this.targets.get(this.tree.idAt(at) ?? '') ?? null,
+      folderRow: (path) => this.tree.rowElement(folderId(path)) ?? null,
+      expand: (path) => this.tree.setExpanded(folderId(path), true),
+      onMove: (target, folder) => handlers.onMove(target, folder),
+      onImport: (files, folder) => handlers.onImport(files, folder),
+    });
   }
 
-  private onBodyClick(e: Event): void {
-    const target = (e.target as HTMLElement).closest<HTMLElement>('button');
-    if (!target || !this.body.contains(target)) return;
-    const problemPath = target.dataset.problemPath;
-    if (target.dataset.action === 'new-exam') {
-      this.handlers.onNewExam();
-      return;
+  private open(id: string): void {
+    const target = this.targets.get(id);
+    if (!target) return;
+    if (target.missing) this.openMenuBelow(id);
+    else this.handlers.onOpenFile(target.path);
+  }
+
+  private onKeydown(e: KeyboardEvent): void {
+    if (e.isComposing || (e.target as HTMLElement).closest('input')) return;
+    const id = this.tree.idAt(e.target);
+    const run = this.keyCommand(e, id === null ? null : (this.targets.get(id) ?? null), id);
+    if (!run) return;
+    e.preventDefault();
+    run();
+  }
+
+  private keyCommand(e: KeyboardEvent, target: ExplorerTarget | null, id: string | null): (() => void) | null {
+    const { handlers } = this;
+    const mod = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === 'z') return () => handlers.onUndo();
+    if (mod && key === 'v') return () => handlers.onPaste();
+    if (!target || id === null) return null;
+    if (mod && key === 'c') return () => handlers.onCopy(target);
+    if (mod && key === 'x') return () => handlers.onCut(target);
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) return () => this.openMenuBelow(id);
+    if (e.key === 'F2' && plain) return () => handlers.onRename(target);
+    if ((e.key === 'Delete' && plain) || (e.key === 'Backspace' && e.metaKey)) return () => handlers.onDelete(target);
+    return null;
+  }
+
+  private openMenuBelow(id: string): void {
+    const rect = this.tree.rowElement(id)?.getBoundingClientRect();
+    if (rect) this.openMenu(id, rect.left + 24, rect.bottom);
+  }
+
+  private openMenu(id: string | null, x: number, y: number): void {
+    if (id !== null) this.tree.focus(id);
+    this.handlers.onMenu(id === null ? null : (this.targets.get(id) ?? null), x, y);
+  }
+
+  /** 新しいものを作る・貼り付けるフォルダ (いまの行のフォルダ。根は空文字) */
+  get currentFolder(): string {
+    return folderOf(this.targets.get(this.tree.current ?? '') ?? null);
+  }
+
+  /** 行の名前をその場で変える。終わったら行へフォーカスを戻し、決めたかを返す。行が無ければ何もしない */
+  editName(target: ExplorerTarget, options: Omit<InlineEditOptions, 'onEnd'>): Promise<boolean> {
+    const id = this.idOf(target);
+    const row = id === undefined ? undefined : this.tree.rowElement(id);
+    if (id === undefined || !row) return Promise.resolve(false);
+    return this.edit((onEnd) => startInlineEdit(row, { ...options, onEnd })).then((committed) => {
+      if (document.activeElement === document.body && this.targets.has(id)) this.tree.focus(id);
+      return committed;
+    });
+  }
+
+  /** フォルダ (根は空文字) の中に、新しい名前の入力欄を出す */
+  createName(folder: string, options: Omit<InlineEditOptions, 'onEnd' | 'initial'>): Promise<boolean> {
+    const parent = folder === '' ? undefined : folderId(folder);
+    if (parent !== undefined) {
+      this.tree.reveal(parent);
+      this.tree.setExpanded(parent, true);
     }
-    if (target.dataset.action === 'add-part' && problemPath) {
-      this.handlers.onAddPart(problemPath);
-      return;
-    }
-    if (target.dataset.action === 'assign-part' && problemPath) {
-      this.handlers.onAssignPart(problemPath);
-      return;
-    }
-    if (target.dataset.action === 'copy-problem' && problemPath) {
-      this.handlers.onCopyProblem(problemPath);
-      return;
-    }
-    if (target.dataset.action === 'verify' && problemPath) {
-      this.handlers.onVerify(problemPath);
-      return;
-    }
-    const path = target.dataset.explorerPath;
-    if (path && target.getAttribute('aria-disabled') !== 'true') this.handlers.onOpenFile(path);
+    const row = parent === undefined ? undefined : this.tree.rowElement(parent);
+    return this.edit((onEnd) => {
+      startInlineCreate(this.list, row ?? null, { ...options, initial: '', onEnd });
+    }).then((committed) => {
+      if (!committed && document.activeElement === document.body && this.tree.current !== null) {
+        this.tree.focus(this.tree.current);
+      }
+      return committed;
+    });
+  }
+
+  private edit(start: (onEnd: (committed: boolean) => void) => void): Promise<boolean> {
+    if (this.editing) return Promise.resolve(false);
+    this.editing = true;
+    return new Promise((resolve) => {
+      start((committed) => {
+        this.editing = false;
+        this.draw();
+        resolve(committed);
+      });
+    });
+  }
+
+  /** このパスの行へフォーカスを移す (一覧の外にフォーカスがあるときは動かさない) */
+  focusPath(path: string): void {
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !this.body.contains(active)) return;
+    const id = this.idOfPath(path);
+    if (id !== undefined) this.tree.focus(id);
+  }
+
+  /** 一覧へフォーカスを移す */
+  focus(): void {
+    if (this.tree.current !== null) this.tree.focus(this.tree.current);
+  }
+
+  private idOfPath(path: string): string | undefined {
+    const own = [folderId(path), fileId(path)].find((id) => this.targets.has(id));
+    return own ?? [...this.targets].find(([, target]) => target.path === path)?.[0];
+  }
+
+  private idOf(target: ExplorerTarget): string | undefined {
+    return [...this.targets].find(([, other]) => sameTarget(other, target))?.[0];
   }
 
   render(index: WorkspaceIndex, folderName: string, activePath: string | null): void {
     this.title.textContent = folderName;
     this.title.title = folderName;
-    const problems = index.problems.map((problem) => this.problemItem(problem, activePath)).join('');
-    const exams = index.exams
-      .map((path) => `<li>${this.item(path, 'exam', workspaceBasename(path), path, activePath)}</li>`)
-      .join('');
-    this.body.innerHTML = `
-      <section class="author-explorer-section" aria-labelledby="author-explorer-problems">
-        <h2 class="author-explorer-section-head" id="author-explorer-problems">${escapeHtml(t('author.explorer.problems'))}</h2>
-        ${problems ? `<ul class="author-explorer-list">${problems}</ul>` : `<p class="author-explorer-empty">${escapeHtml(t('author.explorer.noProblems'))}</p>`}
-      </section>
-      <section class="author-explorer-section" aria-labelledby="author-explorer-exams">
-        <div class="author-explorer-section-row">
-          <h2 class="author-explorer-section-head" id="author-explorer-exams">${escapeHtml(t('author.explorer.exams'))}</h2>
-          <span class="author-explorer-actions">${iconButton('new-exam', t('author.explorer.newExam'), 'codicon codicon-new-file')}</span>
-        </div>
-        ${exams ? `<ul class="author-explorer-list">${exams}</ul>` : `<p class="author-explorer-empty">${escapeHtml(t('author.explorer.noExams'))}</p>`}
-      </section>`;
-    this.renderChecks();
+    this.input = { ...this.input, index, activePath };
+    this.draw();
   }
 
-  /** 問題ごとの確認の状態を出す (#1444)。項目は作り直さない (フォーカスとスクロールの位置を保つ) */
+  /** 開いている文書を選択中の行にする。変わったときは、閉じたフォルダの中でも見える所に出す (VS Code と同じ) */
+  setActive(path: string | null): void {
+    if (path === this.input.activePath) return;
+    this.input = { ...this.input, activePath: path };
+    this.draw();
+    if (path === null || [...this.targets].some(([id, target]) => target.path === path && this.tree.rowElement(id))) {
+      return;
+    }
+    const id = this.idOfPath(path);
+    if (id !== undefined) this.tree.reveal(id);
+  }
+
+  /** 問題ごとの確認の状態を出す (#1444) */
   setChecks(checks: readonly ProblemCheck[]): void {
-    this.checks = checks;
-    this.renderChecks();
+    this.input = { ...this.input, checks };
+    this.draw();
   }
 
-  private renderChecks(): void {
-    const byPath = new Map(this.checks.map((check) => [check.path, check]));
-    for (const item of this.body.querySelectorAll<HTMLElement>('[data-role="problem"], [data-role="invalid"]')) {
-      const check = byPath.get(item.dataset.explorerPath ?? '');
-      if (!check) {
-        delete item.dataset.checkState;
-        delete item.dataset.gaps;
-        continue;
-      }
-      item.dataset.checkState = check.state;
-      item.dataset.gaps = gapKinds(check).join(' ');
-      const status = item.querySelector<HTMLElement>('.author-explorer-status');
-      // 読めない定義は、行の名前がもう理由を言っている
-      if (status) status.textContent = explorerLabel(check);
-    }
-  }
-
-  private problemItem(problem: IndexedProblem, activePath: string | null): string {
-    if (problem.status !== 'ok') {
-      const label = `${workspaceBasename(problem.path)} — ${t('author.explorer.invalid')}`;
-      return `<li class="author-explorer-problem">${this.item(problem.path, 'invalid', label, problem.path, activePath)}</li>`;
-    }
-    const { definition } = problem;
-    const name = definition.title ?? definition.id;
-    const actions = [
-      iconButton(
-        'add-part',
-        `${t('author.explorer.addPart')}: ${name}`,
-        'codicon codicon-add',
-        ` data-problem-path="${escapeHtml(problem.path)}"`
-      ),
-      iconButton(
-        'assign-part',
-        `${t('author.explorer.assignPart')}: ${name}`,
-        'codicon codicon-link',
-        ` data-problem-path="${escapeHtml(problem.path)}"`
-      ),
-      iconButton(
-        'copy-problem',
-        `${t('author.explorer.copyProblem')}: ${name}`,
-        'codicon codicon-copy',
-        ` data-problem-path="${escapeHtml(problem.path)}"`
-      ),
-      iconButton(
-        'verify',
-        `${t('author.verify.explorerAction')}: ${name}`,
-        'codicon codicon-beaker',
-        ` data-problem-path="${escapeHtml(problem.path)}"`
-      ),
-    ].join('');
-    const parts = problem.parts.map((part) => `<li>${this.partItem(part, activePath)}</li>`).join('');
-    return `
-      <li class="author-explorer-problem">
-        <div class="author-explorer-row">
-          ${this.item(problem.path, 'problem', name, `${t('author.explorer.definition')}: ${problem.path}`, activePath)}
-          <span class="author-explorer-actions">${actions}</span>
-        </div>
-        <ul class="author-explorer-parts">${parts}</ul>
-      </li>`;
-  }
-
-  private partItem(part: ProblemPart, activePath: string | null): string {
-    const path = part.path ?? part.reference;
-    const label = `${roleLabel(part.role)}: ${workspaceBasename(path)}`;
-    const title = part.exists ? path : `${path} — ${t('author.explorer.missing')}`;
-    return this.item(path, part.role, label, title, activePath, !part.exists);
-  }
-
-  private item(
-    path: string,
-    role: string,
-    label: string,
-    title: string,
-    activePath: string | null,
-    missing = false
-  ): string {
-    const active = path === activePath;
-    const attrs = [
-      `type="button"`,
-      `class="author-explorer-item${active ? ' active' : ''}${missing ? ' missing' : ''}"`,
-      `data-explorer-path="${escapeHtml(path)}"`,
-      `data-role="${role}"`,
-      `title="${escapeHtml(title)}"`,
-      missing ? 'data-missing="true" aria-disabled="true"' : '',
-      active ? 'aria-current="true"' : '',
-    ].join(' ');
-    const icon = ROLE_ICONS[role] ?? 'codicon codicon-file';
-    const mark = missing
-      ? ` <i class="codicon codicon-warning author-explorer-missing" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('author.explorer.missing'))}</span>`
-      : role === 'problem'
-        ? ' <span class="author-explorer-status"></span>'
-        : '';
-    return `<button ${attrs}><i class="${icon}" aria-hidden="true"></i><span class="author-explorer-label">${escapeHtml(label)}</span>${mark}</button>`;
+  private draw(): void {
+    if (this.editing) return;
+    const { nodes, targets } = buildExplorerTree(this.input);
+    this.targets = targets;
+    this.empty.hidden = nodes.length > 0;
+    this.tree.render(nodes);
   }
 }

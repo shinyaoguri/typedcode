@@ -56,10 +56,6 @@ export const ja: TranslationKeys = {
   },
 
   activityBar: {
-    menu: 'メニュー',
-    newFile: '新規ファイル',
-    importTemplate: 'テンプレート読込',
-    closedTabs: '閉じたタブ',
     toggleTerminal: 'ターミナルの表示切替',
     toggleLogPanel: 'ログパネルの表示切替',
     runCode: 'コードを実行 (Ctrl+Enter)',
@@ -74,6 +70,10 @@ export const ja: TranslationKeys = {
 
   explorer: {
     title: 'エクスプローラー',
+    newFile: '新規ファイル',
+    moreActions: 'その他のアクション',
+    importTemplate: 'テンプレート読込',
+    deletedFiles: '削除したファイル',
     empty: 'ファイルはありません。',
     closed: '閉じています',
     delete: '「${name}」を削除',
@@ -97,7 +97,7 @@ export const ja: TranslationKeys = {
   deleteFileDialog: {
     title: 'ファイルを削除',
     warning: '「${name}」を一覧と提出から外します。',
-    kept: 'コードと記録はこのブラウザに残ります。メインメニューの「閉じたタブ」から戻せます。',
+    kept: 'コードと記録はこのブラウザに残ります。エクスプローラーの「…」にある「削除したファイル」から戻せます。',
     confirm: '削除する',
   },
 
@@ -628,7 +628,7 @@ export const ja: TranslationKeys = {
     description: '説明',
     filesToCreate: '作成されるファイル',
     warningExistingTabs:
-      '今あるファイルは、閉じているものも含めてすべて一覧と提出から外れます。メインメニューの「閉じたタブ」から戻せます。',
+      '今あるファイルは、閉じているものも含めてすべて一覧と提出から外れます。エクスプローラーの「…」にある「削除したファイル」から戻せます。',
     import: '読み込む',
     importing: 'テンプレートを読み込み中...',
     success: '${count}個のファイルを作成しました',
@@ -655,7 +655,7 @@ export const ja: TranslationKeys = {
     warningKeep: '「新規セッション」を選ぶと、前回のファイルを残すか、完全に削除するかを選べます。',
     freshMessage: '前回のセッションのファイルをどうしますか？',
     keepHint:
-      '「前回のファイルを残す」を選ぶと、前回のファイルと記録はこのブラウザに残り、メインメニューの「閉じたタブ」から開き直せます。',
+      '「前回のファイルを残す」を選ぶと、前回のファイルと記録はこのブラウザに残り、エクスプローラーの「…」にある「削除したファイル」から開き直せます。',
     deleteHint:
       '「完全に削除する」を選ぶと、前回のセッションのコード・記録・スクリーンショットがすべて削除され、元に戻せません。共有のコンピュータでは、こちらを選んでください。',
     keepPrevious: '前回のファイルを残す',
@@ -665,15 +665,15 @@ export const ja: TranslationKeys = {
   },
 
   closedTabs: {
-    title: '閉じたタブ',
+    title: '削除したファイル',
     description:
       '削除したファイルと、テンプレートの読み込みや「新規」で外れたファイルです。コードと記録はこのブラウザに残っていて、提出には入りません。開き直すと、提出に戻り、続きから記録されます。',
-    empty: '閉じたタブはありません。',
-    itemMeta: '${language} ・ ${count}件のイベント ・ ${time}に閉じました',
+    empty: '削除したファイルはありません。',
+    itemMeta: '${language} ・ ${count}件のイベント ・ ${time}に外しました',
     reopen: '開き直す',
     close: '閉じる',
-    loadFailed: '閉じたタブの一覧を読み込めませんでした。',
-    reopenFailed: '閉じたタブを開き直せませんでした。',
+    loadFailed: '削除したファイルの一覧を読み込めませんでした。',
+    reopenFailed: 'ファイルを開き直せませんでした。',
   },
 
   // 復元時に証明と食い違った元のコードの通知 (#413)

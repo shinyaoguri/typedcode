@@ -1,10 +1,10 @@
 /**
- * 閉じたタブ (#317) のモード別の扱いと、メインメニューの「閉じたタブ」(`#closed-tabs-btn`) の配線。
+ * 閉じたタブ (#317) のモード別の扱いと、エクスプローラーの「削除したファイル」(`#closed-tabs-btn`。#1513) の配線。
  *
  * exam 以外では、ファイルを削除する・テンプレートを取り込む・復旧ダイアログで「新規」→「前のファイルを残す」を選ぶと、
- * タブは IndexedDB に閉じたタブ (`archived`) として残る。タブを閉じるだけでは入らない (ファイルは残る。ADR-1311)。メニューの一覧から今のセッションへ開き直せる
+ * タブは IndexedDB に閉じたタブ (`archived`) として残る。タブを閉じるだけでは入らない (ファイルは残る。ADR-1311)。この一覧から今のセッションへ開き直せる
  * (前のセッションのタブも)。消えるのは「完全に削除する」とリセットのときだけ。exam は従来どおり削除し、
- * メニューの項目も出さない。
+ * ボタンも出さない。
  */
 
 import type { AppContext } from '../core/AppContext.js';
@@ -28,16 +28,16 @@ export function shouldClearScreenshotsWhenAllTabsClosed(mode: EditorMode): boole
   return mode === 'exam';
 }
 
-export interface ClosedTabsMenuDeps {
+export interface ClosedTabsButtonDeps {
   notify: (message: string) => void;
   /** 開き直したタブの表示を整える (ログビューアの初期化と、復元で証明と食い違った編集の通知) */
   afterReopen: () => void;
 }
 
 /**
- * メインメニューの「閉じたタブ」を配線する。exam では項目を DOM から取り除く (exam は閉じたタブを残さない)。
+ * エクスプローラーの「削除したファイル」を配線する。exam ではボタンを DOM から取り除く (exam は閉じたタブを残さない)。
  */
-export function setupClosedTabsMenu(ctx: AppContext, deps: ClosedTabsMenuDeps): void {
+export function setupClosedTabsButton(ctx: AppContext, deps: ClosedTabsButtonDeps): void {
   const button = document.getElementById('closed-tabs-btn');
   if (!button) return;
   if (closedTabPolicyFor(ctx.mode) !== 'archive') {
@@ -46,7 +46,6 @@ export function setupClosedTabsMenu(ctx: AppContext, deps: ClosedTabsMenuDeps): 
   }
 
   button.addEventListener('click', async () => {
-    ctx.mainMenuDropdown.close();
     const tabManager = ctx.tabManager;
     if (!tabManager) return;
 

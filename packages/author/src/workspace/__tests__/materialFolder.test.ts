@@ -224,3 +224,25 @@ describe('MaterialFolder bytes', () => {
     expect((await folder.writeText('data.txt', 'b')).status).toBe('conflict');
   });
 });
+
+describe('MaterialFolder folders', () => {
+  it('lists empty folders too, and skips the dot-prefixed ones', async () => {
+    const { fs, folder } = setup({ 'a/b/x.txt': '', '.git/config': '' });
+    fs.createFolderExternally('empty');
+    expect(await folder.list()).toEqual({ files: ['a/b/x.txt'], folders: ['a', 'a/b', 'empty'] });
+  });
+
+  it('removes a folder left with only .DS_Store, but not one with another hidden file', async () => {
+    const { fs, folder } = setup({ 'a/sub/.DS_Store': '', 'b/.env': 'x' });
+    expect((await folder.removeEmptyFolder('a')).status).toBe('removed');
+    expect((await folder.removeEmptyFolder('b')).status).toBe('failed');
+    expect([fs.hasFolder('a'), fs.readFile('b/.env')]).toEqual([false, 'x']);
+  });
+
+  it('a replaced file is a change from outside for a document that was already read', async () => {
+    const { folder } = setup();
+    await folder.readText(PROBLEM);
+    await folder.replaceFile(PROBLEM, new TextEncoder().encode('new'));
+    expect((await folder.writeText(PROBLEM, 'mine')).status).toBe('conflict');
+  });
+});

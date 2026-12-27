@@ -43,6 +43,7 @@ import {
   CHECK_RESULTS,
   checkedCase,
   checksView,
+  clickProblemAction,
   createOpfsFolder,
   deleteFolderFileExternally,
   editorGroup,
@@ -122,10 +123,6 @@ const SHOTS = [
     file: '04-verify-summary.png',
     caption:
       '検証 Web: 正常な proof と改ざんした proof の ZIP を同時に読んだときのステータスバーの集約 (確認した件数と、合わない所のある件数)',
-  },
-  {
-    file: '05-main-menu.png',
-    caption: 'エディタ (通常モード): メインメニューを開いた状態 (時計とハッシュは隠している)',
   },
   {
     file: '06-verify-verifying.png',
@@ -402,6 +399,10 @@ const SHOTS = [
     caption: 'エディタ (自由利用): 左のバーのボタンで開いたエクスプローラー。開いているソースが並ぶ (#1394)',
   },
   {
+    file: '84-editor-explorer-menu.png',
+    caption: 'エディタ (自由利用): エクスプローラーの見出しの「…」。テンプレート読込と、削除したファイルが並ぶ (#1513)',
+  },
+  {
     file: '56-author-exam-input.png',
     caption:
       '出題 (/author): 試験の設定の「入力の条件」と「配布物の区分」。貼り付けを禁止し、補完だけを切ったところ (exam-package@2 の形式のときだけ出る。#1321 / #1445)',
@@ -633,7 +634,40 @@ const SHOTS = [
     caption: '作問画面: 開いている本文のファイルが、画面の外で消えたところ。タブに取り消し線が付く (#1510)',
   },
   {
-    file: '85-verify-status-page.png',
+    file: '85-author-file-menu.png',
+    caption: '作問画面: 問題の行を右クリックしたところ (#1508)',
+  },
+  {
+    file: '86-author-rename.png',
+    caption: '作問画面: 解答例のファイル名を行の中で変えていて、同じ名前のファイルがあるところ (#1508)',
+  },
+  {
+    file: '87-author-delete.png',
+    caption: '作問画面: 問題の削除の確認。消えるファイルと、使っている試験が出る (#1508)',
+  },
+  {
+    file: '88-author-name-error.png',
+    caption: '作問画面: 新しい問題に「a:b」と名前を付けて OK を押したところ。base では作られる (#1511)',
+  },
+  {
+    file: '89-author-explorer-tree.png',
+    caption:
+      '作問画面: 授業の回ごとのフォルダに分けた教材。base では、フォルダと、どの問題も使っていないファイルが見えない (#1509)',
+  },
+  {
+    file: '90-author-explorer-folder-menu.png',
+    caption: '作問画面: フォルダの行を右クリックしたところ (#1509)',
+  },
+  {
+    file: '91-author-quick-open.png',
+    caption: '作問画面: ファイル名で開く (Ctrl/Cmd+P)。base には無い (#1512)',
+  },
+  {
+    file: '92-author-search.png',
+    caption: '作問画面: 教材フォルダ全体の検索 (Ctrl/Cmd+Shift+F)。base には無い (#1512)',
+  },
+  {
+    file: '93-verify-status-page.png',
     caption:
       '検証 Web: 開発者向けの状況ページ (#1506。応答はモック)。上の図は production → beta → staging と main の先頭。beta の author は取得できない、production は配信の記録 (取得時刻は隠している)',
   },
@@ -800,6 +834,90 @@ async function shootAuthorMissingFile(page: Page, file: ShotFile): Promise<void>
   await page.locator('#author-explorer [data-action="refresh"]').click();
   await expect(explorerItem(page, 'p1.md', 'statement')).toHaveAttribute('data-missing', 'true');
   await page.mouse.move(640, 5);
+  await page.screenshot({ path: out(file), animations: 'disabled' });
+}
+
+/** /author のファイルの操作 (行のメニュー・その場の改名・削除の確認) を撮る (#1508)。base には操作が無いので撮れない */
+async function shootAuthorFileOperations(page: Page, files: readonly [ShotFile, ShotFile, ShotFile]): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1508', {
+    ...TWO_PROBLEMS,
+    '中間.exam.yaml': 'format: tc-exam/1\nexamId: m\nkind: exam\nlanguages: [c]\nproblems: [p1.problem.yaml]\n',
+  });
+  const problem = explorerItem(page, 'p1.problem.yaml');
+  await problem.click({ button: 'right' });
+  await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
+  await page.screenshot({ path: out(files[0]), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+
+  await explorerItem(page, 'p1-解答.c', 'solution').focus();
+  await page.keyboard.press('F2');
+  await page.locator('[data-inline-edit]').fill('p2.md');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-inline-error]')).toBeVisible();
+  await page.screenshot({ path: out(files[1]), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+
+  await problem.focus();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('[data-dialog="delete-files"]')).toBeVisible();
+  await page.screenshot({ path: out(files[2]), animations: 'disabled' });
+}
+
+/** /author で、授業の回ごとのフォルダに分けた教材 (#1509)。base (フォルダを出さない版) にはフォルダの行が無いので、2 枚目は撮らない */
+async function shootAuthorExplorerTree(page: Page, treeFile: ShotFile, menuFile: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1509', {
+    '第1回/最大値.problem.yaml':
+      'format: tc-problem/1\nid: 最大値\ntitle: 数列の最大値\nstatement: 最大値.md\nstarter: ../共通/util.h\nsolutions: [最大値-解答.c]\n',
+    '第1回/最大値.md': '# 数列の最大値\n',
+    '第1回/最大値-解答.c': 'int main(void) { return 0; }\n',
+    '第2回/合計.problem.yaml': 'format: tc-problem/1\nid: 合計\ntitle: 合計\nstatement: 合計.md\nhints: [ヒント.md]\n',
+    '第2回/合計.md': '# 合計\n',
+    '第10回/メモ.txt': '次の回に使う案\n',
+    '共通/util.h': '#define N 10\n',
+    '中間.exam.yaml':
+      'format: tc-exam/1\nexamId: m\nkind: exam\nlanguages: [c]\nproblems: [第1回/最大値.problem.yaml]\n',
+  });
+  await explorerItem(page, '第1回/最大値.md').click();
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', '第1回/最大値.md');
+  await page.screenshot({ path: out(treeFile), animations: 'disabled' });
+  const folder = explorerItem(page, '第2回');
+  if ((await folder.count()) === 0) return;
+  await folder.click({ button: 'right' });
+  await expect(page.locator('[data-menu="explorer"]')).toBeVisible();
+  await page.screenshot({ path: out(menuFile), animations: 'disabled' });
+}
+
+/** /author で、ファイル名で開く一覧と、教材フォルダ全体の検索 (#1512)。base には無いので、撮らない */
+async function shootAuthorKeyboard(page: Page, quickFile: ShotFile, searchFile: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1512', {
+    '第1回/最大値.problem.yaml': 'format: tc-problem/1\nid: 最大値\ntitle: 数列の最大値\nstatement: 最大値.md\n',
+    '第1回/最大値.md': '# 数列の最大値\n\n整数が N 個与えられます。最大値を求めてください。\n',
+    '第2回/合計.problem.yaml': 'format: tc-problem/1\nid: 合計\ntitle: 合計と最大値\nstatement: 合計.md\n',
+    '第2回/合計.md': '# 合計\n\n合計と、その中の最大値を求めてください。\n',
+    '共通/util.h': '#define N 10\n',
+  });
+  await explorerItem(page, '第1回/最大値.md').click();
+  await expect(editorGroup(page)).toHaveAttribute('data-active-path', '第1回/最大値.md');
+  if ((await page.locator('#author-quick-open').count()) === 0) return;
+  await page.keyboard.press('Control+p');
+  await page.keyboard.type('最大');
+  await page.screenshot({ path: out(quickFile), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+f');
+  await page.keyboard.type('最大値');
+  await expect(page.locator('#author-search')).toHaveAttribute('data-search-state', 'done');
+  await page.locator('#author-search [data-line="3"]').first().click();
+  await page.screenshot({ path: out(searchFile), animations: 'disabled' });
+}
+
+/** /author で、使えない名前の問題を作ろうとする (#1511)。base (名前を確かめない版) では、本文と結びつかない問題ができる */
+async function shootAuthorNameError(page: Page, file: ShotFile): Promise<void> {
+  await openAuthorFolder(page, 'shots-material-1511', TWO_PROBLEMS);
+  await page.locator('#author-explorer [data-action="new-problem"]').click();
+  const add = page.locator('[data-dialog="new-problem"]');
+  await add.locator('[data-field="name"]').fill('a:b');
+  await add.locator('[data-action="ok"]').click();
+  await expect(add.locator('[data-dialog-error]').or(explorerItem(page, 'a:b.problem.yaml'))).toBeVisible();
   await page.screenshot({ path: out(file), animations: 'disabled' });
 }
 
@@ -1130,7 +1248,7 @@ async function shootAuthorCopyConflict(page: Page, file: ShotFile): Promise<void
   });
   await createOpfsFolder(page, 'shots-shared-800', { 'p1.md': '# 最大値 (前年度)\n', 'p1.c': '/* 前年度 */\n' });
   await setNextPickedFolder(page, 'shots-shared-800');
-  await page.locator('#author-explorer [data-action="copy-problem"][data-problem-path="p1.problem.yaml"]').click();
+  await clickProblemAction(page, 'p1.problem.yaml', 'copy-problem');
   const result = page.locator('.modal-overlay[data-dialog="copy-result"]:not(.hidden)');
   await expect(result).toHaveAttribute('data-copy-status', 'conflict');
   await page.mouse.move(640, 790);
@@ -1263,17 +1381,6 @@ test.describe('見た目・動きの証跡 @shots', () => {
       path: out('02-editor.png'),
       mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
     });
-
-    // 05: メインメニュー (#main-menu-btn) を開いた状態。項目の増減 (#442) が見た目で分かるように撮る。
-    // 番号は manifest の並びを保つため末尾の 05 のまま、撮る順は 02 の直後 (まだエディタ画面にいるうち)。
-    await page.locator('#main-menu-btn').click();
-    await page.locator('#main-menu-dropdown').waitFor({ state: 'visible' });
-    await page.screenshot({
-      path: out('05-main-menu.png'),
-      animations: 'disabled',
-      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
-    });
-    await page.locator('#main-menu-btn').click();
 
     // 26 (#779): 設定メニュー。救出 (#rescue-download-btn) はダウンロードのメニューからここへ移った
     await page.locator('#settings-btn').click();
@@ -1476,7 +1583,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await page.screenshot({ path: out('44-run-files-dialog.png'), animations: 'disabled', mask });
   });
 
-  // 55 (#1394): エクスプローラー。言語の違うソースを 2 つ開いておく
+  // 55 (#1394)・84 (#1513): エクスプローラー。言語の違うソースを 2 つ開いておく
   test('エクスプローラーを撮る @shots', async ({ page }) => {
     const app = new EditorApp(page);
     await app.openCasualFresh();
@@ -1490,6 +1597,16 @@ test.describe('見た目・動きの証跡 @shots', () => {
     await app.waitForSynced();
     await page.screenshot({
       path: out('55-editor-explorer.png'),
+      animations: 'disabled',
+      mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
+    });
+
+    // 84 (#1513): 見出しの「…」のメニュー
+    await page.locator('#explorer-more-btn').click();
+    await expect(page.locator('#closed-tabs-btn')).toBeVisible();
+    await page.mouse.move(640, 500);
+    await page.screenshot({
+      path: out('84-editor-explorer-menu.png'),
       animations: 'disabled',
       mask: [page.locator('#titlebar-clock'), page.locator('#current-hash')],
     });
@@ -1668,6 +1785,23 @@ test.describe('見た目・動きの証跡 @shots', () => {
   // 84 (#1510): 開いているファイルが画面の外で消えたときのタブ
   test('/author の消えたファイルのタブを撮る @shots', async ({ page }) => {
     await shootAuthorMissingFile(page, '84-author-missing-file.png');
+  });
+
+  // 85〜87 (#1508): 行のメニュー・その場の改名・削除の確認
+  test('/author のファイルの操作を撮る @shots', async ({ page }) => {
+    await shootAuthorFileOperations(page, ['85-author-file-menu.png', '86-author-rename.png', '87-author-delete.png']);
+  });
+
+  test('/author の使えない名前の知らせを撮る @shots', async ({ page }) => {
+    await shootAuthorNameError(page, '88-author-name-error.png');
+  });
+
+  test('/author のファイル名で開く・検索を撮る @shots', async ({ page }) => {
+    await shootAuthorKeyboard(page, '91-author-quick-open.png', '92-author-search.png');
+  });
+
+  test('/author のフォルダのツリーを撮る @shots', async ({ page }) => {
+    await shootAuthorExplorerTree(page, '89-author-explorer-tree.png', '90-author-explorer-folder-menu.png');
   });
 
   test('/author の実行系を読み込めなかったときの表示を撮る @shots', async ({ page }) => {
@@ -2073,7 +2207,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
     });
   });
 
-  // 85 (#1506): 開発者向けの状況ページ。base (ページの無い版) では検証画面が写る
+  // 93 (#1506): 開発者向けの状況ページ。base (ページの無い版) では検証画面が写る
   test('検証 Web の状況ページを撮る @shots', async ({ page }) => {
     const responses = statusResponses({ betaBehind: BETA_BEHIND });
     delete responses['https://author-beta.typedcode.dev/version.json'];
@@ -2082,7 +2216,7 @@ test.describe('見た目・動きの証跡 @shots', () => {
       await expect(page.locator('#status-page')).toHaveAttribute('data-state', 'ready');
     }
     await page.screenshot({
-      path: out('85-verify-status-page.png'),
+      path: out('93-verify-status-page.png'),
       animations: 'disabled',
       fullPage: true,
       mask: [page.locator('#status-fetched-at')],

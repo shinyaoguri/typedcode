@@ -23,9 +23,6 @@ export const en: VerifyTranslationKeys = {
   },
 
   activityBar: {
-    menu: 'Menu',
-    openFile: 'Open File',
-    openFolder: 'Open Folder',
     explorer: 'Explorer',
     settings: 'Settings',
     themeToggle: 'Toggle Theme',
