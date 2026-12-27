@@ -55,6 +55,7 @@ AGENTS.md と PR テンプレートの「見た目の証跡」を、プラグイ
    - ファイル名は `packages/e2e/tests/shots.spec.ts` の `SHOTS` にあるので、PR を開くときに書けます。撮影は十数分かかり、`require-visual-evidence` はそれまで赤く、コメントが付くと自動でやり直されます。push したら撮り直しを待ちます
    - 変えた画面が `SHOTS` に無ければ、撮影 spec に足します。その PR から撮られます (before は「base に無い画面」になる)
    - 名指しした画面が撮れていない・before と after が同じ画像のときは、検査が画面と理由を挙げて落とします
+   - before と after が同じ画像の画面は Gyazo へ上げず、コメントの「変化のない画面」に名前だけが載ります。Gyazo の 1 日の上限に達すると、コメントの先頭にその旨とやり直し方が出ます (#1518)
 
    fork からの PR とリポジトリに `GYAZO_ACCESS_TOKEN` が無いときは、コメントは付きません
 2. **手元で撮って上げる**。撮るのは `npm run shots -w @typedcode/e2e` (出力は `packages/e2e/shots/`。before は main で同じコマンドを打つ)。動きはアニメーション WebP にします (GIF にしない)。上げるのは Gyazo の Upload API で、トークンは自分のものを環境変数で渡します:
