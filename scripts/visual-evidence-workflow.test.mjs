@@ -84,6 +84,7 @@ describe('publish', () => {
     existing = [],
     dead = [],
     limitAfter = Infinity,
+    failWith,
   }) {
     const dir = join(base, String(seq++));
     for (const [side, files] of Object.entries({ base: before, head })) {
@@ -104,6 +105,7 @@ describe('publish', () => {
     globalThis.fetch = async (url, { method, body }) => {
       if (method === 'HEAD') return { status: dead.some((f) => url.endsWith(f)) ? 404 : 200 };
       uploads.push(body.get('imagedata').name);
+      if (failWith) return new Response('', { status: failWith });
       if (uploads.length > limitAfter) {
         return new Response('{"message":"limit"}', { status: 429, headers: { 'Retry-After': '60', 'X-Other': 'x' } });
       }
@@ -181,21 +183,42 @@ describe('publish', () => {
     assert.doesNotMatch(written[0].body, /画面を撮れなかった/);
   });
 
-  it('stops uploading at the rate limit of Gyazo, and says why and how to retry', async () => {
+  it('stops uploading at the rate limit of Gyazo, and still counts the screens captured with a change', async () => {
     const { written, uploads, warnings } = await publish({
-      before: { 'a.png': '1', 'b.png': '1', 'same.png': 'x' },
-      after: { 'a.png': '2', 'b.png': '2', 'same.png': 'x' },
+      before: { 'a.png': '1', 'b.png': '1', 'same.png': 'x', 'no-before.png': null, 'no-after.png': 'x' },
+      after: {
+        'a.png': '2',
+        'b.png': '2',
+        'same.png': 'x',
+        'no-before.png': 'x',
+        'no-after.png': null,
+        'added.png': 'x',
+      },
       limitAfter: 2,
     });
     assert.deepEqual(uploads, ['a.png', 'a.png', 'b.png']);
     assert.match(written[0].body, /Gyazo の要求の上限 \(HTTP 429\) に達した[^\n]*actions\/runs\/1\)[^\n]*`publish`/);
-    assert.equal(judge(written[0], 'a.png').verdict, 'captured');
-    assert.match(judge(written[0], 'b.png').capture.problems[0].reason, /画像を上げられなかった/);
-    assert.match(judge(written[0], 'same.png').capture.problems[0].reason, /同じ画像/);
+    const passed = judge(written[0], 'a.png, b.png, added.png');
+    assert.equal(passed.verdict, 'captured');
+    assert.match(passed.detail, /画像が載っていない画面: b\.png, added\.png\)$/);
+    const { problems } = judge(written[0], 'same.png, no-before.png, no-after.png').capture;
+    assert.deepEqual(
+      problems.map(({ file, reason }) => [file, reason.slice(0, 5)]),
+      [
+        ['same.png', 'befor'],
+        ['no-before.png', '撮れなかっ'],
+        ['no-after.png', '撮れなかっ'],
+      ]
+    );
     const limit = warnings.filter((w) => w.includes('Gyazo の要求の上限'));
     assert.equal(limit.length, 1);
     assert.match(limit[0], /"retry-after":"60"/);
     assert.doesNotMatch(limit[0], /x-other/);
+  });
+
+  it('does not count a changed screen whose upload failed for another reason than the limit', async () => {
+    const { written } = await publish({ before: { 'a.png': '1' }, after: { 'a.png': '2' }, failWith: 502 });
+    assert.match(judge(written[0], 'a.png').capture.problems[0].reason, /画像を上げられなかった/);
   });
 
   it('says nothing about the limit when every upload went through', async () => {

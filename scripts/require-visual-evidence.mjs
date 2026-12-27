@@ -25,7 +25,8 @@
  *     `![alt](url)` か `<img ... src=...>` があれば pass
  *   - 本文の `自動撮影: a.png, b.webp` が名指しした画面すべてについて、CI のコメントに before/after が
  *     そろっていれば pass (#1390)。数えるコメントは github-actions[bot] が書き、PR の今の head を撮ったものだけ。
- *     撮れなかった画面と、before と after が同じ画像の画面は証跡にしない
+ *     撮れなかった画面と、before と after が同じ画像の画面は証跡にしない。Gyazo の上限で画像が載らなかっただけの
+ *     画面は数える (ADR-1521)
  *   - どちらでもなければ fail。
  *     `!` の無いリンク `[alt](画像の URL)` は数えないが、fail の説明で名指しする (#1115。#1112 で取り違えた)
  *
@@ -178,7 +179,8 @@ export function findNamedShots(body = '') {
 
 /**
  * 撮影のコメントの先頭 2 行。2 行目の JSON は visual-evidence.yml の publish が書く
- * `{ head: <撮った head の SHA>, shots: { <ファイル名>: 'changed' | 'new' | 'same' | 'incomplete' } }`。
+ * `{ head: <撮った head の SHA>, shots: { <ファイル名>: 'changed' | 'new' | 'limited' | 'same' | 'incomplete' } }`。
+ * limited は、変化は撮れたが Gyazo の要求の上限で画像を載せられなかった画面で、証跡として数える (ADR-1521)。
  * 本文の先頭に固定して、ほかの bot のコメントに引用された文面を拾わない。
  */
 const CAPTURE_HEADER = /^<!-- visual-evidence -->\r?\n<!-- visual-evidence-data: (\{.*\}) -->/;
@@ -186,7 +188,7 @@ const CAPTURE_HEADER = /^<!-- visual-evidence -->\r?\n<!-- visual-evidence-data:
 /** 証跡にならない画面の理由。`unknown` はコメントに載っていない画面。 */
 const SHOT_PROBLEMS = {
   same: 'before と after が同じ画像 (この画面に変化が写っていない)',
-  incomplete: '撮れなかったか、画像を上げられなかった',
+  incomplete: '撮れなかったか、画像を上げられなかった (Gyazo の上限のほかの理由で)',
   unknown: 'コメントに無い (撮影 spec に無い画面か、ファイル名の間違い)',
 };
 
@@ -220,7 +222,7 @@ export function readCapture(comments = [], head = '') {
 function shotProblems(namedShots, shots) {
   return namedShots.flatMap((file) => {
     const status = shots.get(file) ?? 'unknown';
-    if (status === 'changed' || status === 'new') return [];
+    if (status === 'changed' || status === 'new' || status === 'limited') return [];
     return [{ file, reason: SHOT_PROBLEMS[status] ?? SHOT_PROBLEMS.incomplete }];
   });
 }
@@ -251,7 +253,9 @@ export function evaluate({ files, title = '', labels = [], body = '', author = '
   const { state, shots } = readCapture(comments, head);
   const problems = state === 'current' ? shotProblems(namedShots, shots) : [];
   if (namedShots.length > 0 && state === 'current' && problems.length === 0) {
-    return result(true, 'captured', `CI の撮影に before/after あり: ${namedShots.join(', ')}`);
+    const limited = namedShots.filter((file) => shots.get(file) === 'limited');
+    const note = limited.length > 0 ? ` (Gyazo の上限で画像が載っていない画面: ${limited.join(', ')})` : '';
+    return result(true, 'captured', `CI の撮影に before/after あり: ${namedShots.join(', ')}${note}`);
   }
   return {
     ...result(false, 'missing-image', '見た目に効くパスを変更しているが、PR 本文に画像も、証跡になる自動撮影も無い'),

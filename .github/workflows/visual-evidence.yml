@@ -366,8 +366,10 @@ jobs:
             const manifests = { base: readManifest('base'), head: readManifest('head') };
 
             // 1 枚分のセル。上げられたら <img>、そうでなければ理由を書く。
-            // state は image (載せた) / none (base に無くて当然) / failed (在るはずの画像が無い)。
+            // state は image (載せた) / none (base に無くて当然) / limited (撮れたが Gyazo の上限で載せていない) /
+            // failed (在るはずの画像が無い)。
             const failed = (html) => ({ html, state: 'failed' });
+            const LIMITED = { html: '(Gyazo の上限で上げていない)', state: 'limited' };
             async function cell(side, shot) {
               const manifest = manifests[side];
               if (side === 'base' && !baseHasShots) return { html: '(なし: base に撮影 spec が無い)', state: 'none' };
@@ -382,7 +384,7 @@ jobs:
                 core.warning(`${side}/${shot.file} は ${size} バイトで 4MB を超えるので上げない`);
                 return failed('(4MB を超えるので省いた)');
               }
-              if (rateLimited) return failed('(Gyazo の上限で上げていない)');
+              if (rateLimited) return LIMITED;
               const label = side === 'base' ? 'before' : 'after';
               try {
                 const url = await upload(file, `typedcode PR #${prNumber} — ${shot.caption} (${label})`);
@@ -396,7 +398,7 @@ jobs:
                 };
               } catch (error) {
                 core.warning(`${side}/${shot.file} を Gyazo へ上げられなかった: ${error.message}`);
-                return failed(rateLimited ? '(Gyazo の上限で上げていない)' : '(Gyazo へ上げられなかった)');
+                return rateLimited ? LIMITED : failed('(Gyazo へ上げられなかった)');
               }
             }
 
@@ -412,8 +414,10 @@ jobs:
             // require-visual-evidence が読む、画面ごとの結果 (読み手は scripts/require-visual-evidence.mjs の readCapture)。
             // ほかに same (isSame) がある。same は「この画面に変化が写っていない」だけを言う。画像が違うことは
             // 変化の証拠にしない (撮るたびに揺れる画面が多い)。
+            // limited は、撮った画像の比較では変化があり (isSame でない)、上限で載せられなかっただけの画面 (#1521 / ADR-1521)。
             function shotStatus(before, after) {
-              if (after.state !== 'image' || before.state === 'failed') return 'incomplete';
+              if (before.state === 'failed' || after.state === 'failed') return 'incomplete';
+              if (before.state === 'limited' || after.state === 'limited') return 'limited';
               return before.state === 'none' ? 'new' : 'changed';
             }
 
@@ -448,8 +452,8 @@ jobs:
             const lines = [MARKER, `<!-- visual-evidence-data: ${data} -->`, '## 見た目の証跡 (before / after)', ''];
             if (rateLimited) {
               lines.push(
-                `> **Gyazo の要求の上限 (HTTP 429) に達したので、画像を最後まで上げられていない。** 時間をおいて (公式の文書では 1 日単位の上限)、[撮影の run](${runUrl}) の \`publish\` の job だけをやり直す。`,
-                '> 撮影の成果物が消えていたら (保存は 7 日)、run の全体をやり直す。',
+                `> **Gyazo の要求の上限 (HTTP 429) に達したので、画像を最後まで上げられていない。** 時間をおいて (公式の文書では 1 日単位の上限)、[撮影の run](${runUrl}) の \`publish\` の job だけをやり直すと載る。`,
+                '> 変化を確かめられた画面は、画像が載っていなくても証跡として数える。画像は同じ run の成果物 `visual-evidence` から見られる (保存は 7 日。消えていたら run の全体をやり直す)。',
                 '',
               );
             }
