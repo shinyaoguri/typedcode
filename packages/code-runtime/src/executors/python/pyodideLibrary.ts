@@ -1,7 +1,9 @@
 /**
  * 自分の配信物に置く Pyodide の本体 (#1414)。中身は npm の `pyodide` の 5 ファイルで、`pyodide-lock.json` だけを書き換える。
  *
- * ビルドと dev サーバ (`vite.ts` の `readPyodideLibrary` と `executors/runnerPages.ts`) だけが読む。ブラウザのバンドルには入らない。
+ * ビルドと dev サーバ (`vite.ts` の `readPyodideLibrary` と `executors/runnerPages.ts`) が読む。ブラウザのコード (親が本体を読む
+ * `pyodideFiles.ts`。#1499) が使うのはファイルの一覧と型だけで、runner のスクリプトと Worker のソースには、組み立てるときに一覧を
+ * 値として埋め込む。
  */
 
 /** 配信する Pyodide のファイル (npm の `pyodide` での名前) と Content-Type */
@@ -17,6 +19,12 @@ export const PYODIDE_FILE_TYPES = Object.freeze({
 export type PyodideFileName = keyof typeof PYODIDE_FILE_TYPES;
 
 export const PYODIDE_FILE_NAMES = Object.freeze(Object.keys(PYODIDE_FILE_TYPES) as PyodideFileName[]);
+
+/** `PYODIDE_FILE_NAMES` のうち、Worker が `importScripts` で読むもの (この順に読む)。残りは Pyodide が自分で fetch する */
+export const PYODIDE_SCRIPT_NAMES: readonly PyodideFileName[] = Object.freeze(['pyodide.js', 'pyodide.asm.js']);
+
+/** 親が自分の配信物から読んで runner へ渡す本体の中身 (#1499) */
+export type PyodideFiles = Readonly<Record<PyodideFileName, ArrayBuffer>>;
 
 /** npm の `pyodide` から読んだ本体 (版は code-runtime の package.json で固定) */
 export interface PyodideLibrary {

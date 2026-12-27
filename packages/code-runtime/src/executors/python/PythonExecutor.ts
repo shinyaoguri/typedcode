@@ -8,6 +8,9 @@
  * pythonRunnerDocument.ts) で動かす (#649 / #719)。実行コードから editor の IndexedDB (proof)・
  * localStorage・DOM に届かない。runner が cross-origin isolated でなければ実行しない (fail closed)。
  * メインスレッドはここで runner を作り、メッセージを中継するだけ。
+ * - 初期化: Pyodide の本体は runner の中から読めない (WebKit。#1499) ので、ここで自分の配信物から読み (pyodideFiles.ts)、
+ *   `init` に付けて渡す。最初の `initialize()` まで何も読まない。読んでいる間に停止・破棄・runner の異常があれば取得をやめ、
+ *   runner を捨てる (次の実行で読み直す)
  * - stdin: ターミナル (`CTerminal`) が line discipline (stdinLineDiscipline.ts) で行にした入力を、
  *   postMessage で runner へ送る。runner は stdin の書き手の Worker へ中継し、書き手が Pyodide の Worker と共有する
  *   SharedArrayBuffer のチャネル (stdinChannelSource.ts) に書いて、Pyodide の Worker は `Atomics.wait` で待つ (#1050)。
@@ -33,6 +36,8 @@ import type {
 import { getExecutionLimits } from '../sandbox/limits.js';
 import { outputLimitNotice } from '../sandbox/SandboxRunner.js';
 import { PausableDeadline } from './pausableDeadline.js';
+import { loadPyodideFiles } from './pyodideFiles.js';
+import type { PyodideFiles } from './pyodideLibrary.js';
 import { createPythonRunner, type PythonRunnerHandle } from './PythonRunner.js';
 import {
   PYTHON_TIMEOUT_MS,
@@ -260,6 +265,8 @@ export class PythonExecutor extends BaseExecutor {
 
   private worker: PythonRunnerHandle | null = null;
   private pendingInit: PendingInit | null = null;
+  /** Pyodide の本体を読んでいる間だけ true */
+  private loadingFiles = false;
   private activeRun: ActiveRun | null = null;
   private runSeq = 0;
 
@@ -267,16 +274,19 @@ export class PythonExecutor extends BaseExecutor {
    * @param createWorker runner の作り方 (テストで偽物に差し替える)
    * @param timeoutMs 実行時間の上限 (入力を待っている間は数えない)
    * @param outputBudgetChars stdout + stderr の合計文字数の上限 (run ごとに読む。E2E は dev 限定の上書きで縮める)
+   * @param loadFiles Pyodide の本体の取得 (テストで偽物に差し替える)
    */
   constructor(
     private readonly createWorker: () => PythonRunnerHandle = () => createPythonRunner(),
     private readonly timeoutMs: number = PYTHON_TIMEOUT_MS,
-    private readonly outputBudgetChars: () => number = () => getExecutionLimits().outputBudgetChars
+    private readonly outputBudgetChars: () => number = () => getExecutionLimits().outputBudgetChars,
+    private readonly loadFiles: (signal: AbortSignal) => Promise<PyodideFiles> = (signal) => loadPyodideFiles(signal)
   ) {
     super();
   }
 
   protected async _doInitialize(onProgress?: (progress: InitializationProgress) => void): Promise<void> {
+    const loading = new AbortController();
     const worker = this.createWorker();
     this.worker = worker;
     worker.onmessage = (message) => this.handleMessage(worker, message);
@@ -284,7 +294,18 @@ export class PythonExecutor extends BaseExecutor {
     try {
       await new Promise<void>((resolve, reject) => {
         this.pendingInit = { resolve, reject, ...(onProgress ? { onProgress } : {}) };
-        worker.postMessage({ type: 'init' });
+        onProgress?.({
+          stage: 'sdk',
+          message: 'Loading Python runtime (this may take a while)...',
+          percentage: 20,
+        });
+        this.loadingFiles = true;
+        this.loadFiles(loading.signal).then((files) => {
+          // 初期化が先に終わっていたら (停止・破棄・runner の異常)、遅れて届いた結果は使わない
+          if (loading.signal.aborted) return;
+          this.loadingFiles = false;
+          worker.postMessage({ type: 'init', files });
+        }, reject);
       });
     } catch (error) {
       console.error('[PythonExecutor] Initialization failed:', error);
@@ -292,6 +313,8 @@ export class PythonExecutor extends BaseExecutor {
       throw new Error(`Failed to initialize Python: ${errorMessage(error)}`);
     } finally {
       this.pendingInit = null;
+      this.loadingFiles = false;
+      loading.abort();
     }
   }
 
@@ -495,8 +518,10 @@ export class PythonExecutor extends BaseExecutor {
   }
 
   protected _onAbort(): void {
-    // 実行中なら Worker ごと止める (同期のループも止まる)。初期化中は止めず、読み込みを続ける
+    // 実行中なら Worker ごと止める (同期のループも止まる)。初期化中は、Pyodide の本体を読んでいる間だけ止め、
+    // runner に渡した後は初期化を続ける
     this.activeRun?.abort();
+    if (this.loadingFiles) this.pendingInit?.reject(new Error('Loading the Python runtime was stopped'));
   }
 
   parseErrors(stderr: string): ParsedError[] {

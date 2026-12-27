@@ -3,7 +3,12 @@
  * (#649 / #719)。利用者の Python はこの Worker の中の Pyodide でだけ実行する。
  *
  * - classic Worker にしているのは、opaque origin の Blob からは module Worker を起動できないため
- *   (#719 の PoC で実測)。Pyodide は `importScripts(indexURL + 'pyodide.js')` で読む
+ *   (#719 の PoC で実測)
+ * - Pyodide の本体を、この Worker は自分の配信元へ取りに行かない (#1499。WebKit では `importScripts` も `fetch` も CSP で
+ *   止まる。理由は pyodideFiles.ts)。親が読んだ中身を `init` で受け取り、スクリプトは Blob の URL から `importScripts` し、
+ *   Pyodide が自分で fetch する残り
+ *   (wasm・標準ライブラリ・lock file) には、`loadPyodide` の間だけ差し替えた `fetch` で答える。ほかの URL (追加ライブラリの
+ *   配信元と PyPI) は元の `fetch` へ通し、終わったら (失敗でも) 元に戻す (利用者の Python に差し替えた `fetch` を見せない)
  * - 全体を即時関数で包み、MessagePort などを global に置かない。Pyodide の `js` は Worker の
  *   globalThis なので、Python のコードからは port に触れず、runner へ結果を偽れない。Worker の
  *   `postMessage` は runner が聞いていない
@@ -22,6 +27,7 @@
  * (`__tests__/pythonRunnerWorkerSource.test.ts`)。テンプレートリテラルと `${` は中で使わない。
  */
 
+import { PYODIDE_FILE_TYPES, PYODIDE_SCRIPT_NAMES } from './pyodideLibrary.js';
 import { MAX_RUNNER_TEXT_CHARS, OUTPUT_CHUNK_CHARS } from './pythonRunnerProtocol.js';
 import { STDIN_CHANNEL_SOURCE } from './stdinChannelSource.js';
 
@@ -38,6 +44,7 @@ const WORKER_BODY = String.raw`
   var stdinCapacity = 0;
   var indexURL = '';
   var py = null;
+  var initializing = Promise.resolve();
   var installedPackages = new Set();
 
   // 今の run の出力の状態
@@ -119,12 +126,46 @@ const WORKER_BODY = String.raw`
     };
   }
 
-  async function init() {
+  function importScriptFrom(buffer) {
+    var url = g.URL.createObjectURL(new g.Blob([buffer], { type: 'text/javascript' }));
     try {
-      send({ type: 'progress', stage: 'sdk', message: 'Loading Python runtime (this may take a while)...', percentage: 20 });
-      g.importScripts(indexURL + 'pyodide.js');
+      g.importScripts(url);
+    } finally {
+      g.URL.revokeObjectURL(url);
+    }
+  }
+
+  // Pyodide が自分で fetch するファイルに、受け取った中身で答える。返り値で元の fetch に戻し、中身を手放す
+  function serveFiles(files) {
+    var original = g.fetch;
+    var served = new Map();
+    Object.keys(FILE_TYPES).forEach(function (name) {
+      if (SCRIPT_NAMES.indexOf(name) < 0) served.set(indexURL + name, { body: files[name], type: FILE_TYPES[name] });
+    });
+    g.fetch = function (input) {
+      var file = served.get(String((input && input.url) || input));
+      if (!file) return original.apply(g, arguments);
+      // Response は中身を写し取るので、同じファイルを 2 回要求されても答えられる
+      return Promise.resolve(new g.Response(file.body, { headers: { 'Content-Type': file.type } }));
+    };
+    return function () {
+      g.fetch = original;
+      served.clear();
+    };
+  }
+
+  // files は親が読んだ Pyodide の本体 (名前 → ArrayBuffer)。取得を始めた知らせ (sdk) は親が出している
+  async function init(files) {
+    try {
+      // pyodide.asm.js を先に読んでおくと、loadPyodide は自分では読みに行かない (_createPyodideModule の有無を見る)
+      for (var i = 0; i < SCRIPT_NAMES.length; i++) importScriptFrom(files[SCRIPT_NAMES[i]]);
       send({ type: 'progress', stage: 'compiler', message: 'Initializing Python interpreter...', percentage: 50 });
-      py = await g.loadPyodide({ indexURL: indexURL });
+      var restoreFetch = serveFiles(files);
+      try {
+        py = await g.loadPyodide({ indexURL: indexURL });
+      } finally {
+        restoreFetch();
+      }
       send({ type: 'progress', stage: 'ready', message: 'Python runtime ready!', percentage: 100 });
       send({ type: 'ready' });
     } catch (error) {
@@ -233,8 +274,12 @@ const WORKER_BODY = String.raw`
 
   function onRequest(e) {
     var d = e.data || {};
-    if (d.type === 'init') init();
-    else if (d.type === 'run') run(d);
+    if (d.type === 'init') {
+      // 重なった init は順に行う (同時に fetch を差し替えると、元に戻らない)
+      initializing = initializing.then(function () {
+        return init(d.files);
+      });
+    } else if (d.type === 'run') run(d);
   }
 
   function onConnect(e) {
@@ -258,6 +303,8 @@ export const PYTHON_RUNNER_WORKER_SOURCE = `(function () {
   'use strict';
   var MAX_TEXT = ${MAX_RUNNER_TEXT_CHARS};
   var CHUNK = ${OUTPUT_CHUNK_CHARS};
+  var FILE_TYPES = ${JSON.stringify(PYODIDE_FILE_TYPES)};
+  var SCRIPT_NAMES = ${JSON.stringify(PYODIDE_SCRIPT_NAMES)};
 ${STDIN_CHANNEL_SOURCE}
 ${WORKER_BODY}
 })();

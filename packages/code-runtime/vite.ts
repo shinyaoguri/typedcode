@@ -141,7 +141,6 @@ export function runnerPagesMiddleware(pages: readonly RunnerPage[], base = '/'):
     }
     res.setHeader('Content-Security-Policy', RUNNER_PAGE_CSP[route.page.kind]);
     res.setHeader('Content-Type', route.file.contentType);
-    if (route.file.cors) res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'no-cache');
     res.end(route.file.source);
   };

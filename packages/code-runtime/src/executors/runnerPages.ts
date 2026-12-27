@@ -87,7 +87,6 @@ function pyodideFiles({ version, files }: PyodideLibrary): RunnerPageFile[] {
           ? rewritePyodideLock(new TextDecoder().decode(files[name]), version, PYODIDE_CDN_URL)
           : files[name],
       contentType: PYODIDE_FILE_TYPES[name],
-      cors: true,
     })),
     {
       fileName: `${dir}/pyodide-notice.txt`,
@@ -103,8 +102,6 @@ export interface RunnerPageFile {
   fileName: string;
   source: string | Uint8Array;
   contentType: string;
-  /** opaque origin の runner の Worker が fetch で読む (dev サーバが CORS を許す。本番は `deliveryHeaders.ts` の規則) */
-  cors?: boolean;
 }
 
 /** 1 つの runner のページ */

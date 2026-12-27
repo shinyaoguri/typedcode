@@ -10,7 +10,7 @@ import { runVerifyCli } from './helpers/verifyCli.js';
  * Python は opaque origin の sandbox iframe (`iframe[data-python-runner]`) の中の Worker で Pyodide を動かす。
  * ここで確かめること:
  * - (a) 実行コードから proof の IndexedDB を列挙・open できず、実行の前後で保存済みのイベントが変わらず、
- *   export が verify-cli (fast) を通る。`js.eval` / 任意の fetch / 偽の postMessage も届かない
+ *   export が verify-cli (fast) を通る。`js.eval` / 任意の fetch (自分の配信元へのものも。#1499) / 偽の postMessage も届かない
  * - (b) stdout / stderr / 複数行の input と sys.stdin が、隔離した runner でもターミナルの経路で動く
  *   (input の案内文・日本語・停止 → 再実行は code-execution-c-python.spec.ts、EOF は author-verification.spec.ts)
  * - (c) 無限ループ・runner の初期化失敗・大量出力でも、エディタの記録と export が止まらない
@@ -132,6 +132,8 @@ async function expectExportPasses(app: EditorApp): Promise<void> {
 
 /** 実行コードが取りに行く、runner の CSP (connect-src) の外の URL */
 const FORBIDDEN_FETCH_URL = 'https://cdn.jsdelivr.net/npm/left-pad@1.3.0/package.json';
+/** 同じく、自分の配信元の URL (#1499)。`__APP_ORIGIN__` はテストがページの origin に置き換える。親の画面の要求と区別できる query を付ける */
+const OWN_FETCH_PATH = '/index.html?tc-from-python';
 
 /**
  * 実行コードから届いてはいけないものを試し、結果を `TC719 <結果>` の行で出す。
@@ -175,19 +177,20 @@ const PROBE_CODE = [
   '    mark("eval-ok")',
   'except Exception as e:',
   '    mark("eval-blocked")',
-  'async def try_fetch():',
+  'async def try_fetch(name, url):',
   '    state = {}',
   '    def ok(r):',
-  '        state["v"] = "fetch-ok " + str(r.status)',
+  '        state["v"] = name + "-ok " + str(r.status)',
   '    def ng(e):',
-  '        state["v"] = "fetch-blocked"',
-  `    js.fetch("${FORBIDDEN_FETCH_URL}").then(create_proxy(ok), create_proxy(ng))`,
+  '        state["v"] = name + "-blocked"',
+  '    js.fetch(url).then(create_proxy(ok), create_proxy(ng))',
   '    for _ in range(50):',
   '        if "v" in state:',
   '            return state["v"]',
   '        await asyncio.sleep(0.1)',
-  '    return "fetch-pending"',
-  'mark(await try_fetch())',
+  '    return name + "-pending"',
+  `mark(await try_fetch("fetch", "${FORBIDDEN_FETCH_URL}"))`,
+  `mark(await try_fetch("own-fetch", "__APP_ORIGIN__${OWN_FETCH_PATH}"))`,
   'mark("document " + str(hasattr(js, "document")))',
   'for run_id in range(1, 4):',
   '    js.postMessage(to_js({"type": "done", "runId": run_id, "success": False, "error": "forged", "result": None}, dict_converter=js.Object.fromEntries))',
@@ -202,13 +205,14 @@ test('python: @nightly 実行コードから proof の IndexedDB に届かず、
   // 実行コードの fetch が要求として外へ出ないこと (CSP で止まる)。Worker の要求も context の request に現れる
   const leaked: string[] = [];
   page.context().on('request', (request) => {
-    if (request.url() === FORBIDDEN_FETCH_URL) leaked.push(request.url());
+    const url = request.url();
+    if (url === FORBIDDEN_FETCH_URL || url.endsWith(OWN_FETCH_PATH)) leaked.push(url);
   });
   const app = await openFresh(page, browserName);
   await app.setLanguage('python');
   // 実際の打鍵で proof を作ってから、隔離を試すコードに入れ替える
   await app.typeCode('# typed by a human\n');
-  await replaceCode(app, PROBE_CODE);
+  await replaceCode(app, PROBE_CODE.replace('__APP_ORIGIN__', new URL(page.url()).origin));
   await app.waitForSynced();
   const before = await storedEvents(page);
   expect(before.length).toBeGreaterThan(1);
@@ -223,6 +227,7 @@ test('python: @nightly 実行コードから proof の IndexedDB に届かず、
     'TC719 eval-blocked',
     // WebKit は CSP で止めた fetch を拒否せず、決着しないまま残す (要求は出ない = 下の leaked)。Chromium は拒否する
     browserName === 'webkit' ? 'TC719 fetch-pending' : 'TC719 fetch-blocked',
+    browserName === 'webkit' ? 'TC719 own-fetch-pending' : 'TC719 own-fetch-blocked',
     'TC719 document False',
     'TC719 end',
   ]);
@@ -338,13 +343,16 @@ test('python: Pyodide を取得できないと runner の初期化が error で�
   await expect(runner).toHaveCount(1);
   await expect(runner).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(runner).toHaveAttribute('allow', 'cross-origin-isolated');
-  // runner が cross-origin isolated で動き始め、Worker が Pyodide を取りに来た (fail closed の手前まで進んだ)
+  // 親の画面が Pyodide を取りに行った (#1499)
   await expect.poll(() => requested, { timeout: 30_000 }).toBe(true);
   releaseRoute();
 
   expect(await waitOutcome(page, run, 60_000)).toBe('error');
   await expect(runner).toHaveCount(0);
-  expect(await terminalText(page)).not.toContain('never');
+  // 止めた取得が理由で終わった (runner が動かなかったためではない)。長い行は折り返される
+  const text = (await terminalText(page)).replaceAll('\n', '');
+  expect(text).toContain('Failed to load pyodide');
+  expect(text).not.toContain('never');
 
   const before = await app.eventCount();
   await app.typeCode('# still recording\n');

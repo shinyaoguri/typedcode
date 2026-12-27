@@ -128,11 +128,10 @@ describe('author deliveryHeaderRules', () => {
     });
   });
 
-  it('serves the Pyodide files with the Python runner CSP, readable from the opaque-origin runner and cached for good (#1414)', () => {
+  it('serves the Pyodide files with the Python runner CSP and cached for good, without CORS (#1414 / #1499)', () => {
     expect(effectiveHeaders(rules, '/runner/python/pyodide-0.27.0/pyodide.asm.wasm')).toEqual({
       ...CROSS_ORIGIN_ISOLATION_HEADERS,
       [CSP]: PYTHON_RUNNER_CSP,
-      'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'public, max-age=31536000, immutable',
     });
   });

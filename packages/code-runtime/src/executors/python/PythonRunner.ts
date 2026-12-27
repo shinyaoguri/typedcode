@@ -14,7 +14,8 @@
  * - runner の準備応答 (`runner-ready`) が来るまで、送る要求は貯めておく
  * - fail closed: runner が cross-origin isolated でない・準備応答が上限までに来ない・`fatal` は、
  *   iframe を除去して onerror で知らせる。同じ origin の Worker での実行へは戻さない
- * - 親から渡すのはコード・パッケージ名・stdin の行だけ (pythonRunnerProtocol.ts)
+ * - 親から渡すのはコード・パッケージ名・stdin の行と、公開の Pyodide の本体だけ (pythonRunnerProtocol.ts)。本体は
+ *   写さずに所有権ごと渡す (transfer。#1499)
  *
  * DOM への依存は `PythonRunnerHost` に閉じてあり、ユニットテストは偽の host を渡す。
  */
@@ -34,7 +35,7 @@ export interface PythonRunnerHandle {
 }
 
 export interface PythonRunnerTarget {
-  postMessage(message: unknown, targetOrigin: string): void;
+  postMessage(message: unknown, targetOrigin: string, transfer?: Transferable[]): void;
 }
 
 export interface PythonRunnerFrame {
@@ -126,7 +127,8 @@ export function createPythonRunner(options: PythonRunnerOptions = {}): PythonRun
   const queue: PythonRunnerRequest[] = [];
 
   const send = (request: PythonRunnerRequest): void => {
-    frame?.contentWindow?.postMessage({ ...request, runnerId }, '*');
+    const transfer = request.type === 'init' ? Object.values(request.files) : [];
+    frame?.contentWindow?.postMessage({ ...request, runnerId }, '*', transfer);
   };
 
   const shutdown = (): void => {

@@ -2,12 +2,13 @@
  * Python の runner の Worker のソース (文字列定数) を node の vm で評価して確かめる (#719)。
  *
  * vm のコンテキストを Worker のグローバル (self) に見立て、`importScripts` が偽の `loadPyodide` を
- * 定義する。偽の Pyodide は `runPythonAsync` に渡されたコードを、テストが用意した関数に置き換えて
+ * 定義する。Pyodide の本体は、親が読んで `init` で渡すもの (#1499) を偽物で渡す。偽の Pyodide は `runPythonAsync` に渡されたコードを、テストが用意した関数に置き換えて
  * 走らせる (stdout / stderr / stdin の書き手と読み手は本物の Worker のものを使う)。
  */
 
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
+import { PYODIDE_FILE_NAMES } from '../pyodideLibrary.js';
 import { MAX_RUNNER_TEXT_CHARS, OUTPUT_CHUNK_CHARS } from '../pythonRunnerProtocol.js';
 import { PYTHON_RUNNER_WORKER_SOURCE } from '../pythonRunnerWorkerSource.js';
 
@@ -59,12 +60,35 @@ function fakePyodide(programs: Record<string, (py: FakePy) => unknown | Promise<
   };
 }
 
+const INDEX_URL = 'https://app.example/runner/python/pyodide-9.8.7/';
+
+/** 親が読んで渡す Pyodide の本体 (中身は名前にする) */
+function pyodideFiles(): Record<string, ArrayBuffer> {
+  return Object.fromEntries(
+    PYODIDE_FILE_NAMES.map((name) => [name, new TextEncoder().encode(`body of ${name}`).buffer as ArrayBuffer])
+  );
+}
+
+type FetchInput = string | URL | { url: string };
+type FetchLike = (input: FetchInput) => Promise<Response>;
+
 function startWorker(options: {
   programs?: Record<string, (py: FakePy) => unknown | Promise<unknown>>;
   importFails?: boolean;
+  /** 偽の `loadPyodide` の中身 (Worker の `fetch` を渡す)。既定は何も読まずに終わる */
+  loading?: (fetch: FetchLike) => Promise<void>;
 }) {
   const listeners = new Map<string, (e: unknown) => void>();
-  const imported: string[] = [];
+  /** importScripts に渡された URL と、その Blob の中身 */
+  const imported: { url: string; source: string }[] = [];
+  const revoked: string[] = [];
+  const blobs = new Map<string, Blob>();
+  /** Worker の元の fetch (差し替えられずに外へ出た要求) */
+  const outside: string[] = [];
+  const nativeFetch: FetchLike = async (input) => {
+    outside.push(String(input));
+    return new Response('from the network');
+  };
   const context = vm.createContext({
     setTimeout,
     clearTimeout,
@@ -77,10 +101,31 @@ function startWorker(options: {
     Atomics,
     addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
     removeEventListener: (type: string) => listeners.delete(type),
+    Response,
+    // 本物の Blob は中身を同期で読めないので、部品を持つだけの偽物にする
+    Blob: class {
+      constructor(
+        public parts: ArrayBuffer[],
+        public options: { type: string }
+      ) {}
+    },
+    URL: {
+      createObjectURL: (blob: Blob) => {
+        const url = `blob:null/${blobs.size}`;
+        blobs.set(url, blob);
+        return url;
+      },
+      revokeObjectURL: (url: string) => revoked.push(url),
+    },
+    fetch: nativeFetch,
     importScripts: (url: string) => {
-      imported.push(url);
+      const parts = (blobs.get(url) as unknown as { parts: ArrayBuffer[] } | undefined)?.parts ?? [];
+      imported.push({ url, source: parts.map((part) => new TextDecoder().decode(part)).join('') });
       if (options.importFails) throw new Error('script failed to load');
-      (context as { loadPyodide?: unknown }).loadPyodide = async () => fakePyodide(options.programs ?? {});
+      (context as { loadPyodide?: unknown }).loadPyodide = async () => {
+        await options.loading?.((input) => (context as unknown as { fetch: FetchLike }).fetch(input));
+        return fakePyodide(options.programs ?? {});
+      };
     },
   });
   vm.runInContext('globalThis.self = globalThis;', context);
@@ -102,9 +147,11 @@ function startWorker(options: {
   const toWriter: Msg[] = [];
   const stdinPort = { postMessage: (m: Msg) => toWriter.push(m) };
   listeners.get('message')?.({
-    data: { type: 'connect', port, stdinPort, indexURL: 'https://cdn.example/pyodide/', stdinCapacity: 64 },
+    data: { type: 'connect', port, stdinPort, indexURL: INDEX_URL, stdinCapacity: 64 },
   });
   const request = (data: Record<string, unknown>) => port.onmessage?.({ data });
+  /** Pyodide の本体を渡して初期化させる */
+  const init = () => request({ type: 'init', files: pyodideFiles() });
   const next = (type: string) =>
     new Promise<Msg>((resolve) => {
       const found = messages.find((m) => m.type === type);
@@ -116,12 +163,25 @@ function startWorker(options: {
       .filter((m) => m.type === stream)
       .map((m) => m.text as string)
       .join('');
-  return { context, messages, toWriter, imported, request, next, text, hasListener: () => listeners.has('message') };
+  return {
+    context: context as { fetch: FetchLike },
+    messages,
+    toWriter,
+    imported,
+    revoked,
+    outside,
+    nativeFetch,
+    request,
+    init,
+    next,
+    text,
+    hasListener: () => listeners.has('message'),
+  };
 }
 
 async function ready(programs: Record<string, (py: FakePy) => unknown | Promise<unknown>>) {
   const w = startWorker({ programs });
-  w.request({ type: 'init' });
+  w.init();
   await w.next('ready');
   return w;
 }
@@ -135,21 +195,108 @@ function run(w: ReturnType<typeof startWorker>, code: string, extra: Record<stri
 }
 
 describe('Python runner worker', () => {
-  it('loads Pyodide from the given index with importScripts and reports progress and ready', async () => {
+  it('imports the Pyodide scripts only from blob URLs of the files it was handed, in order, and revokes them (#1499)', async () => {
     const w = await ready({});
-    expect(w.imported).toEqual(['https://cdn.example/pyodide/pyodide.js']);
-    expect(w.messages.map((m) => m.type)).toEqual(['progress', 'progress', 'progress', 'ready']);
+    expect(w.imported.map((i) => i.source)).toEqual(['body of pyodide.js', 'body of pyodide.asm.js']);
+    expect(w.imported.every((i) => i.url.startsWith('blob:'))).toBe(true);
+    expect(w.revoked).toEqual(w.imported.map((i) => i.url));
+  });
+
+  it('reports the interpreter stage, the finished stage and ready once it has the files', async () => {
+    const w = await ready({});
+    expect(w.messages.map((m) => [m.type, m.stage])).toEqual([
+      ['progress', 'compiler'],
+      ['progress', 'ready'],
+      ['ready', undefined],
+    ]);
+  });
+
+  it('answers every request for its own files while Pyodide loads without going to its own origin (#1499)', async () => {
+    const seen: [string, string | null, string][] = [];
+    const w = startWorker({
+      loading: async (fetch) => {
+        // Pyodide は文字列と URL の両方で読む。同じファイルを 2 回読んでも答える
+        for (const input of [
+          `${INDEX_URL}pyodide-lock.json`,
+          new URL(`${INDEX_URL}python_stdlib.zip`),
+          { url: `${INDEX_URL}pyodide.asm.wasm` },
+          `${INDEX_URL}pyodide.asm.wasm`,
+        ]) {
+          const response = await fetch(input);
+          seen.push([typeof input, response.headers.get('Content-Type'), await response.text()]);
+        }
+      },
+    });
+    w.init();
+    await w.next('ready');
+    expect(seen).toEqual([
+      ['string', 'application/json; charset=utf-8', 'body of pyodide-lock.json'],
+      ['object', 'application/zip', 'body of python_stdlib.zip'],
+      ['object', 'application/wasm', 'body of pyodide.asm.wasm'],
+      ['string', 'application/wasm', 'body of pyodide.asm.wasm'],
+    ]);
+    expect(w.outside).toEqual([]);
+  });
+
+  it('passes a request for any other URL to the original fetch while Pyodide loads', async () => {
+    const others = ['https://cdn.example/numpy.whl', `${INDEX_URL}other.txt`, `${INDEX_URL}pyodide-lock.json?x`];
+    const w = startWorker({
+      loading: async (fetch) => {
+        for (const url of others) expect(await (await fetch(url)).text()).toBe('from the network');
+      },
+    });
+    w.init();
+    await w.next('ready');
+    expect(w.outside).toEqual(others);
+  });
+
+  it.each([
+    ['loads', async () => {}, 'ready'],
+    ['fails to load', async () => Promise.reject(new Error('bad wasm')), 'init-error'],
+  ])('puts the original fetch back and lets go of the files once Pyodide %s', async (_, outcome, message) => {
+    let replaced: FetchLike | undefined;
+    const w: ReturnType<typeof startWorker> = startWorker({
+      loading: async () => {
+        replaced = w.context.fetch;
+        await outcome();
+      },
+    });
+    w.init();
+    await w.next(message);
+    expect(replaced).not.toBe(w.nativeFetch);
+    expect(w.context.fetch).toBe(w.nativeFetch);
+    // 差し替えた関数を持ち続けた相手にも、渡した中身は返さない
+    await replaced?.(`${INDEX_URL}pyodide.asm.wasm`);
+    expect(w.outside).toEqual([`${INDEX_URL}pyodide.asm.wasm`]);
+  });
+
+  it('handles a second init after the first, so that the original fetch is back at the end', async () => {
+    let loadings = 0;
+    const w = startWorker({
+      loading: async (fetch) => {
+        loadings++;
+        await fetch(`${INDEX_URL}pyodide-lock.json`);
+      },
+    });
+    w.init();
+    w.init();
+    await expect.poll(() => w.messages.filter((m) => m.type === 'ready').length).toBe(2);
+    expect(loadings).toBe(2);
+    expect(w.context.fetch).toBe(w.nativeFetch);
+    expect(w.outside).toEqual([]);
   });
 
   it('reports init-error when Pyodide cannot be loaded', async () => {
     const w = startWorker({ importFails: true });
-    w.request({ type: 'init' });
+    w.init();
     expect(await w.next('init-error')).toMatchObject({ error: 'script failed to load' });
   });
 
   it('keeps the port and other state out of the global scope that Python sees as js', async () => {
     const w = await ready({});
-    expect(vm.runInContext('typeof port + typeof send + typeof py', w.context)).toBe('undefinedundefinedundefined');
+    expect(vm.runInContext('typeof port + typeof send + typeof py', w.context as vm.Context)).toBe(
+      'undefinedundefinedundefined'
+    );
   });
 
   it('streams stdout and stderr of a run and ends with done and the value of the last expression', async () => {
