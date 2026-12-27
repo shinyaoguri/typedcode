@@ -251,12 +251,11 @@ describe('effectiveHeaders', () => {
     }
   });
 
-  it('serves the Pyodide files as a shared part that the opaque-origin runner can read with CORS (#1414)', () => {
+  it('serves the Pyodide files as a shared part cached for good, without CORS (#1414 / #1499)', () => {
     // SEB 用の入口 (`require-corp`) からも読めるように、COEP と CORP は共有の部品のまま
     expect(effectiveHeaders(rules(), '/runner/python/pyodide-0.27.0/pyodide.asm.wasm')).toEqual({
       ...SHARED_PART,
       [CSP]: PYTHON_RUNNER_CSP,
-      'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'public, max-age=31536000, immutable',
     });
   });

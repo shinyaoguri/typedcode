@@ -30,10 +30,9 @@
  * - isolated でなければ親のメッセージを受けず Pyodide の Worker も作らない。親はそれを見て実行しない (fail closed。
  *   同じ origin の Worker での実行へは戻らない)。Worker は runnerId を受け取ったときに起こす
  *   (失敗は runnerId 付きの `fatal`)
- * - Pyodide の本体 (`pyodideLibrary.ts` の 5 ファイル) は、親の `init` を受けてから runner の文書が読み、中身 (ArrayBuffer) を
- *   Worker へ渡す (transfer)。Worker に自分の配信元へ取りに行かせない (#1499): WebKit では、opaque origin の中の Blob の
- *   Worker (URL は `blob:null/…`) で CSP の `'self'` が配信元に一致せず、`importScripts` も `fetch` も止まる。文書では `'self'` が
- *   効く。読めなければ `init-error` (ファイル名と理由)
+ * - Pyodide の本体 (`pyodideLibrary.ts` の 5 ファイル) は、親が読んで `init` に付けてくる中身 (ArrayBuffer) を、揃っていることを
+ *   確かめて Worker へ渡す (transfer)。runner の中からは自分の配信元へ取りに行かない (#1499。理由は `pyodideFiles.ts`)。
+ *   揃っていなければ `init-error`
  * - stdin の SharedArrayBuffer は Pyodide の Worker が run ごとに作り、書き手の Worker へ渡す (Worker 同士の
  *   MessageChannel。runner は触れない)。親からの `stdin` / `stdin-eof` は書き手へ中継し、書き手が貯めて、
  *   Pyodide の Worker が入力を求めたら (`stdin-request` → runner → 書き手の `offer`) 書く。書けなかった (貯めが空)
@@ -41,9 +40,8 @@
  *
  * CSP: 既定はすべて禁止し、runner のスクリプト (自分の配信物 = 'self')・Wasm のコンパイル ('wasm-unsafe-eval')・
  * Blob の Worker と、Worker が Blob から読む Pyodide のスクリプト (blob:) を許す。`'unsafe-eval'` は付けない
- * (Python から `js.eval` で runner の中身に触れさせない)。通信 (connect-src) は、自分の配信物 (runner の文書が読む
- * Pyodide の本体。opaque origin からの要求なので Cookie は付かない。#1414)・追加ライブラリの配信元・micropip が import
- * から拾ったパッケージを入れるための PyPI だけ。`src=` で読んだ opaque origin の文書は親の CSP を継承せず、自分の応答の
+ * (Python から `js.eval` で runner の中身に触れさせない)。通信 (connect-src) は、追加ライブラリの配信元と、micropip が
+ * import から拾ったパッケージを入れるための PyPI だけ (自分の配信元へも通さない。#1499)。`src=` で読んだ opaque origin の文書は親の CSP を継承せず、自分の応答の
  * CSP を受ける (Blob の Worker はこの CSP を継承する)。ページの `<meta>` と配信の `_headers` (editor の `config/deliveryHeaders.ts`) の両方でこの値を渡す。
  */
 
@@ -263,29 +261,21 @@ export const PYTHON_RUNNER_SCRIPT = `
     stdinWorker.postMessage({ type: 'connect', runner: toStdin.port2, reader: between.port2 }, [toStdin.port2, between.port2]);
   }
 
-  function loadPyodideFile(name) {
-    return fetch(INDEX_URL + name)
-      .then(function (response) {
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        return response.arrayBuffer();
-      })
-      .catch(function (err) {
-        throw new Error('Failed to load ' + name + ': ' + String((err && err.message) || err));
-      });
-  }
-
-  // Pyodide の本体を並行に読み、中身を Worker へ渡して初期化させる (Worker は自分の配信元へ取りに行かない)
-  function initPyodide() {
-    post({ type: 'progress', stage: 'sdk', message: 'Loading Python runtime (this may take a while)...', percentage: 20 });
-    Promise.all(PYODIDE_FILES.map(loadPyodideFile))
-      .then(function (buffers) {
-        var files = {};
-        for (var i = 0; i < buffers.length; i++) files[PYODIDE_FILES[i]] = buffers[i];
-        port.postMessage({ type: 'init', files: files }, buffers);
-      })
-      .catch(function (err) {
-        post({ type: 'init-error', error: String((err && err.message) || err) });
-      });
+  // 親が読んだ Pyodide の本体を、揃っていることを確かめて Worker へ渡す
+  function initPyodide(received) {
+    var files = {};
+    var buffers = [];
+    for (var i = 0; i < PYODIDE_FILES.length; i++) {
+      var name = PYODIDE_FILES[i];
+      var body = received && received[name];
+      if (!(body instanceof ArrayBuffer)) {
+        post({ type: 'init-error', error: 'The runner did not receive ' + name });
+        return;
+      }
+      files[name] = body;
+      buffers.push(body);
+    }
+    port.postMessage({ type: 'init', files: files }, buffers);
   }
 
   function onParentMessage(e) {
@@ -302,7 +292,7 @@ export const PYTHON_RUNNER_SCRIPT = `
     if (!port || !stdinPort) return;
     switch (d.type) {
       case 'init':
-        initPyodide();
+        initPyodide(d.files);
         return;
       case 'run': {
         var okPackages = Array.isArray(d.packages) && d.packages.every(function (p) {

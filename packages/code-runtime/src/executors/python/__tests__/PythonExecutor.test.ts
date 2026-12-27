@@ -10,6 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { ExecutionCallbacks, ExecutionResult, InteractiveStdin } from '../../interfaces/ILanguageExecutor.js';
 import { outputLimitNotice } from '../../sandbox/SandboxRunner.js';
 import { PythonExecutor, findRequiredPackages } from '../PythonExecutor.js';
+import { PYODIDE_FILE_NAMES, type PyodideFiles } from '../pyodideLibrary.js';
 import type { PythonRunnerHandle } from '../PythonRunner.js';
 import type { PythonExecMessage, PythonRunnerRequest } from '../pythonRunnerProtocol.js';
 
@@ -43,7 +44,12 @@ class FakeRunner implements PythonRunnerHandle {
   }
 }
 
-function setup(timeoutMs?: number, outputBudgetChars = 1_000_000) {
+/** 親が読んだことにする Pyodide の本体 */
+const FILES = Object.fromEntries(PYODIDE_FILE_NAMES.map((name) => [name, new ArrayBuffer(1)])) as PyodideFiles;
+
+type LoadFiles = (signal: AbortSignal) => Promise<PyodideFiles>;
+
+function setup(timeoutMs?: number, outputBudgetChars = 1_000_000, loadFiles: LoadFiles = async () => FILES) {
   const workers: FakeRunner[] = [];
   const executor = new PythonExecutor(
     () => {
@@ -52,14 +58,27 @@ function setup(timeoutMs?: number, outputBudgetChars = 1_000_000) {
       return w;
     },
     timeoutMs,
-    () => outputBudgetChars
+    () => outputBudgetChars,
+    loadFiles
   );
   return { executor, workers };
+}
+
+/** テストが結果を決める Pyodide の本体の取得。取得ごとに 1 要素を足す */
+function heldFiles() {
+  const loads: { signal: AbortSignal; resolve: (files: PyodideFiles) => void; reject: (e: Error) => void }[] = [];
+  const loadFiles: LoadFiles = (signal) =>
+    new Promise((resolve, reject) => {
+      loads.push({ signal, resolve, reject });
+    });
+  return { loads, loadFiles };
 }
 
 async function initialize(executor: PythonExecutor, workers: FakeRunner[]): Promise<FakeRunner> {
   const ready = executor.initialize();
   const worker = workers.at(-1) as FakeRunner;
+  // 本体の取得が終わって init が届いてから返事をする (偽の時計の下でも進むように、microtask だけで待つ)
+  for (let i = 0; i < 10 && worker.posted.length === 0; i++) await Promise.resolve();
   worker.emit({ type: 'ready' });
   await ready;
   return worker;
@@ -97,10 +116,10 @@ afterEach(() => {
 });
 
 describe('PythonExecutor', () => {
-  it('asks the runner to load Pyodide without passing any URL, storage name or credential', async () => {
+  it('asks the runner to load Pyodide with only the public Pyodide files, without any URL, storage name or credential', async () => {
     const { executor, workers } = setup();
     const worker = await initialize(executor, workers);
-    expect(worker.posted).toEqual([{ type: 'init' }]);
+    expect(worker.posted).toEqual([{ type: 'init', files: FILES }]);
   });
 
   it('sends only the code, the imported package names and the output budget to the runner', async () => {
@@ -247,6 +266,82 @@ describe('PythonExecutor', () => {
 
     await initialize(executor, workers);
     expect(executor.isInitialized).toBe(true);
+  });
+
+  it('reads no Pyodide file until the first initialize, and says once that it is loading before it starts to read (#1499)', async () => {
+    const { loads, loadFiles } = heldFiles();
+    const { executor, workers } = setup(undefined, undefined, loadFiles);
+    expect(loads).toHaveLength(0);
+    const seen: [string, string, number][] = [];
+    const init = executor.initialize((p) => seen.push([p.stage, p.message, loads.length]));
+    expect(seen).toEqual([['sdk', 'Loading Python runtime (this may take a while)...', 0]]);
+    expect(loads).toHaveLength(1);
+    expect(workers[0]?.posted).toEqual([]);
+
+    loads[0]?.resolve(FILES);
+    await expect.poll(() => workers[0]?.posted).toEqual([{ type: 'init', files: FILES }]);
+    workers[0]?.emit({ type: 'ready' });
+    await init;
+    expect(seen).toHaveLength(1);
+  });
+
+  it('fails initialization when a Pyodide file cannot be read, stops the runner, and reads again on the next try (#1499)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { loads, loadFiles } = heldFiles();
+    const { executor, workers } = setup(undefined, undefined, loadFiles);
+    const init = executor.initialize();
+    loads[0]?.reject(new Error('Failed to load pyodide.js: HTTP 404'));
+    await expect(init).rejects.toThrow('Failed to initialize Python: Failed to load pyodide.js: HTTP 404');
+    expect(workers[0]).toMatchObject({ terminated: true, posted: [] });
+    // 残りのファイルの取得もやめる
+    expect(loads[0]?.signal.aborted).toBe(true);
+
+    const retry = executor.initialize();
+    loads[1]?.resolve(FILES);
+    await expect.poll(() => workers[1]?.posted.length).toBe(1);
+    workers[1]?.emit({ type: 'ready' });
+    await retry;
+    expect(executor.isInitialized).toBe(true);
+  });
+
+  it.each<[string, (executor: PythonExecutor, runner: FakeRunner) => void]>([
+    ['the run is stopped', (executor) => executor.abort()],
+    ['the executor is disposed', (executor) => executor.dispose()],
+    ['the runner fails', (_, runner) => runner.onerror?.('not isolated')],
+  ])(
+    'gives up reading the Pyodide files when %s, and a late file set reaches no runner (#1499)',
+    async (_, interrupt) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { loads, loadFiles } = heldFiles();
+      const { executor, workers } = setup(undefined, undefined, loadFiles);
+      const init = executor.initialize();
+      interrupt(executor, workers[0] as FakeRunner);
+      await expect(init).rejects.toThrow('Failed to initialize Python');
+      expect(loads[0]?.signal.aborted).toBe(true);
+      expect(workers[0]?.terminated).toBe(true);
+
+      // 次の実行は、新しい runner で読み直す。遅れて届いた前の取得の結果は、どの runner にも渡さない
+      const retry = executor.initialize();
+      loads[0]?.resolve(FILES);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(workers.map((w) => w.posted)).toEqual([[], []]);
+      loads[1]?.resolve(FILES);
+      await expect.poll(() => workers[1]?.posted.length).toBe(1);
+      workers[1]?.emit({ type: 'ready' });
+      await retry;
+      expect(executor.isInitialized).toBe(true);
+    }
+  );
+
+  it('keeps initializing when the run is stopped after the Pyodide files reached the runner', async () => {
+    const { executor, workers } = setup();
+    const init = executor.initialize();
+    await expect.poll(() => workers[0]?.posted.length).toBe(1);
+    executor.abort();
+    workers[0]?.emit({ type: 'ready' });
+    await init;
+    expect(executor.isInitialized).toBe(true);
+    expect(workers[0]?.terminated).toBe(false);
   });
 
   it('fails initialization when the runner itself fails (for example, it is not cross-origin isolated)', async () => {

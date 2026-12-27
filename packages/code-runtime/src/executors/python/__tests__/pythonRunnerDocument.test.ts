@@ -2,7 +2,7 @@
  * Python の runner のスクリプト (runner のページが読む classic script。#719 / #897 / #1050)。CSP と、スクリプトの振る舞い
  * (opaque origin の iframe の中でだけ動く・受け取りの検査・runnerId の受け取り・検査用の Worker による判定と fail closed・
  * 中継・stdin の受け渡し) を確かめる。スクリプトは node の vm で評価し、window・Worker・MessageChannel を偽物にする。
- * Pyodide の本体を読む `fetch` も偽物で、返事はテストが決める。検査用の Worker と stdin の書き手の Worker は、本物のソースを別の vm で動かす (Pyodide の Worker だけは偽物)。
+ * Pyodide の本体は親が `init` で渡すもの (#1499) を偽物で渡し、runner の文書が外へ出す要求は偽の `fetch` に残す。検査用の Worker と stdin の書き手の Worker は、本物のソースを別の vm で動かす (Pyodide の Worker だけは偽物)。
  */
 
 import { describe, it, expect } from 'vitest';
@@ -34,17 +34,12 @@ function directives(csp: string): Map<string, string[]> {
 }
 
 describe('Python runner CSP', () => {
-  it('declares a CSP without eval or inline script that loads scripts only from itself and connects only to itself, the Pyodide package CDN and PyPI (#1414)', () => {
+  it('declares a CSP without eval or inline script that loads scripts only from itself and blobs, and connects only to the Pyodide package CDN and PyPI, not to its own origin (#1499)', () => {
     const csp = directives(PYTHON_RUNNER_CSP);
     expect(csp.get('default-src')).toEqual(["'none'"]);
     expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", 'blob:']);
     expect(csp.get('worker-src')).toEqual(['blob:']);
-    expect(csp.get('connect-src')).toEqual([
-      "'self'",
-      PYODIDE_CDN_URL,
-      'https://pypi.org',
-      'https://files.pythonhosted.org',
-    ]);
+    expect(csp.get('connect-src')).toEqual([PYODIDE_CDN_URL, 'https://pypi.org', 'https://files.pythonhosted.org']);
     expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-eval'");
     expect(PYTHON_RUNNER_CSP).not.toContain("'unsafe-inline'");
   });
@@ -106,12 +101,14 @@ interface RunnerOptions {
   /** runner の文書の origin (sandbox なら 'null') */
   origin?: string;
   topLevel?: boolean;
-  /** Pyodide の本体の 1 ファイルへの返事 (既定は、名前を中身にした 200) */
-  respond?: (name: string) => Promise<Response>;
 }
 
-/** runner のページの下の Pyodide の本体の場所 (版は startRunner が渡すもの) */
-const INDEX_URL = `${PARENT}/runner/python/pyodide-9.8.7/`;
+/** 親が読んで `init` で渡す Pyodide の本体 (中身は名前にする) */
+function pyodideFiles(): Record<string, ArrayBuffer> {
+  return Object.fromEntries(
+    PYODIDE_FILE_NAMES.map((name) => [name, new TextEncoder().encode(`body of ${name}`).buffer as ArrayBuffer])
+  );
+}
 
 function hasSharedArrayBuffer(value: unknown): boolean {
   if (value instanceof SharedArrayBuffer) return true;
@@ -216,9 +213,8 @@ function startRunner(opts: RunnerOptions = {}) {
   const workers: { source: string; posted: Msg[]; crash(message: string): void }[] = [];
   const probes: { role?: string; terminated: boolean }[] = [];
   const revoked: string[] = [];
-  /** runner の文書が取りに行った URL と、そのときまでに親へ送った最後のメッセージ */
-  const fetched: { url: string; after: Msg | undefined }[] = [];
-  const respond = opts.respond ?? (async (name: string) => new Response(`body of ${name}`));
+  /** runner の文書が取りに行った URL */
+  const fetched: string[] = [];
   let parentListener: ((e: { source: unknown; origin: string; data: unknown }) => void) | null = null;
   const parentWindow = {
     postMessage: (message: Msg, target: string) => toParent.push({ message, target }),
@@ -296,9 +292,10 @@ function startRunner(opts: RunnerOptions = {}) {
     origin: opts.origin ?? 'null',
     location: { href: `${PARENT}/runner/python/?v=1` },
     Worker: FakeWorker,
+    ArrayBuffer,
     fetch: (url: string) => {
-      fetched.push({ url, after: toParent.at(-1)?.message });
-      return respond(url.replace(INDEX_URL, ''));
+      fetched.push(url);
+      return Promise.resolve(new Response('from the network'));
     },
     MessageChannel: class {
       port1 = new FakePort(env);
@@ -324,17 +321,7 @@ function startRunner(opts: RunnerOptions = {}) {
       data: { runnerId: RUNNER_ID, ...data },
     });
   /** 親の最初の要求 (runnerId を渡して Worker を起こす) */
-  const bind = () => fromParent({ type: 'init' });
-  /** Pyodide の本体を読み終えて、`count` 回目の init が Worker に届くまで待つ */
-  const loaded = (count = 1) =>
-    expect
-      .poll(
-        () =>
-          pyodide()
-            .received()
-            .filter((m) => m.type === 'init').length
-      )
-      .toBe(count);
+  const bind = () => fromParent({ type: 'init', files: pyodideFiles() });
   /** Pyodide の Worker の側 (起動メッセージで受け取った port) */
   const pyodide = () => {
     const connect = workers.find((w) => w.source === 'WORKER')?.posted[0] as
@@ -365,13 +352,12 @@ function startRunner(opts: RunnerOptions = {}) {
     fetched,
     fromParent,
     bind,
-    loaded,
     pyodide,
     hasListener: () => parentListener !== null,
   };
 }
 
-/** Pyodide の Worker に届く init (読み終えた本体を持つ) */
+/** Pyodide の Worker に届く init (親が渡した本体を持つ) */
 const INIT = { type: 'init', files: expect.anything() };
 
 describe('Python runner script', () => {
@@ -388,13 +374,12 @@ describe('Python runner script', () => {
     expect(r.revoked).toHaveLength(2);
   });
 
-  it('runs in the WebKit shape: the document is not isolated and cannot post a SharedArrayBuffer, but workers can share one (#1050)', async () => {
+  it('runs in the WebKit shape: the document is not isolated and cannot post a SharedArrayBuffer, but workers can share one (#1050)', () => {
     const r = startRunner({ webkit: true });
     expect(r.toParent.map((p) => p.message)).toEqual([{ type: 'runner-ready', crossOriginIsolated: true }]);
     r.bind();
     expect(r.workers.map((w) => w.source)).toEqual(['WORKER', STDIN_WRITER_WORKER_SOURCE]);
     const py = r.pyodide();
-    await r.loaded();
     expect(py.received()).toEqual([INIT]);
 
     // run → 親の入力の行 → 書き手が Worker 同士で共有した領域に書く。runner は SharedArrayBuffer に触れない
@@ -408,7 +393,7 @@ describe('Python runner script', () => {
     expect(r.toParent.at(-1)?.message).toEqual({ type: 'stdin-request', runId: 1, received: 1, runnerId: RUNNER_ID });
   });
 
-  it('takes the runner ID from the first parent request, then starts the Pyodide worker and the stdin writer and connects them', async () => {
+  it('takes the runner ID from the first parent request, then starts the Pyodide worker and the stdin writer and connects them', () => {
     const r = startRunner();
     r.bind();
     expect(r.workers.map((w) => w.source)).toEqual(['WORKER', STDIN_WRITER_WORKER_SOURCE]);
@@ -421,7 +406,6 @@ describe('Python runner script', () => {
       stdinPort: expect.any(FakePort),
     });
     expect(r.workers[1]?.posted[0]).toMatchObject({ type: 'connect', runner: expect.any(FakePort) });
-    await r.loaded();
     expect(py.received()).toEqual([INIT]);
   });
 
@@ -473,7 +457,7 @@ describe('Python runner script', () => {
     expect(buildPythonRunnerScript('9.8.7', 'WORKER')).toContain(`var PROBE_WAIT_MS = ${ISOLATION_PROBE_WAIT_MS};`);
   });
 
-  it('accepts a request only from the parent window, from the parent origin and, once bound, for this runner', async () => {
+  it('accepts a request only from the parent window, from the parent origin and, once bound, for this runner', () => {
     const r = startRunner();
     r.fromParent({ type: 'init' }, { source: {} });
     r.fromParent({ type: 'init' }, { origin: 'https://evil.example' });
@@ -482,18 +466,16 @@ describe('Python runner script', () => {
     r.bind();
     r.fromParent({ type: 'init', runnerId: 'runner-2' });
     r.fromParent({ type: 'eval', code: '1' });
-    await r.loaded();
     expect(r.pyodide().received()).toEqual([INIT]);
   });
 
-  it('starts a run without handing the worker any stdin buffer and rejects a malformed run', async () => {
+  it('starts a run without handing the worker any stdin buffer and rejects a malformed run', () => {
     const r = startRunner();
     r.bind();
     r.fromParent({ type: 'run', runId: 1, code: 1, packages: [], outputBudgetChars: 10 });
     r.fromParent({ type: 'run', runId: 1, code: 'x', packages: [1], outputBudgetChars: 10 });
     r.fromParent({ type: 'run', runId: 1, code: 'x', packages: [], outputBudgetChars: 0 });
     const py = r.pyodide();
-    await r.loaded();
     expect(py.received()).toEqual([INIT]);
     r.fromParent({ type: 'run', runId: 1, code: 'print(1)', packages: ['numpy'], outputBudgetChars: 10 });
     expect(py.received().at(-1)).toEqual({
@@ -505,54 +487,28 @@ describe('Python runner script', () => {
     });
   });
 
-  it('reads nothing of Pyodide until the first init, then says it is loading before it asks for the files (#1499)', async () => {
+  it('passes the Pyodide files from the parent on to the worker by transferring them and reads nothing itself (#1499)', () => {
     const r = startRunner();
-    expect(r.fetched).toEqual([]);
-    r.bind();
-    expect(r.fetched.map((f) => f.url)).toEqual(PYODIDE_FILE_NAMES.map((name) => INDEX_URL + name));
-    expect(r.fetched[0]?.after).toMatchObject({ type: 'progress', stage: 'sdk', runnerId: RUNNER_ID });
-    await r.loaded();
-  });
-
-  it('hands every Pyodide file to the worker by transferring its buffer (#1499)', async () => {
-    const r = startRunner();
-    r.bind();
-    await r.loaded();
-    const files = r.pyodide().received()[0]?.files as Record<string, ArrayBuffer>;
-    const bodies = Object.entries(files).map(([name, body]) => [name, new TextDecoder().decode(body)]);
-    expect(bodies).toEqual(PYODIDE_FILE_NAMES.map((name) => [name, `body of ${name}`]));
+    const files = pyodideFiles();
+    r.fromParent({ type: 'init', files });
+    expect(r.pyodide().received()).toEqual([{ type: 'init', files }]);
     expect(r.pyodide().transferred()).toEqual([Object.values(files)]);
+    expect(r.fetched).toEqual([]);
   });
 
-  it.each<[string, () => Promise<Response>, string]>([
-    ['is missing', async () => new Response('', { status: 404 }), 'HTTP 404'],
-    [
-      'cannot be fetched',
-      () => Promise.reject(new TypeError('A network error occurred.')),
-      'A network error occurred.',
-    ],
-  ])(
-    'reports one init-error with the name and the reason when a Pyodide file %s, and does not start the worker on it',
-    async (_, fail, reason) => {
-      const r = startRunner({
-        respond: (name) => (name === 'pyodide.asm.wasm' ? fail() : Promise.resolve(new Response(name))),
-      });
-      r.bind();
-      const errors = () => r.toParent.map((p) => p.message).filter((m) => m.type === 'init-error');
-      await expect
-        .poll(errors)
-        .toEqual([{ type: 'init-error', error: `Failed to load pyodide.asm.wasm: ${reason}`, runnerId: RUNNER_ID }]);
-      expect(r.pyodide().received()).toEqual([]);
-    }
-  );
-
-  it('reads the files again for a second init', async () => {
+  it.each<[string, () => unknown]>([
+    ['one is missing', () => ({ ...pyodideFiles(), 'pyodide.asm.wasm': undefined })],
+    ['one is not a buffer', () => ({ ...pyodideFiles(), 'pyodide.asm.wasm': 'https://evil.example/x.wasm' })],
+    ['there are none', () => undefined],
+  ])('reports an init-error instead of starting the worker on incomplete Pyodide files when %s', (_, files) => {
     const r = startRunner();
-    r.bind();
-    r.bind();
-    await r.loaded(2);
-    expect(r.workers).toHaveLength(2);
-    expect(r.fetched).toHaveLength(PYODIDE_FILE_NAMES.length * 2);
+    r.fromParent({ type: 'init', files: files() });
+    expect(r.toParent.at(-1)?.message).toEqual({
+      type: 'init-error',
+      error: expect.stringMatching(/^The runner did not receive pyodide\.(js|asm\.wasm)$/),
+      runnerId: RUNNER_ID,
+    });
+    expect(r.pyodide().received()).toEqual([]);
   });
 
   it('relays worker messages to the parent origin with the runner ID', () => {

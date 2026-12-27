@@ -49,15 +49,12 @@ describe('codeRuntimeHeaderRules', () => {
     expect(codeRuntimeHeaderRules({ assetsDir: 'x/y', appCsp: APP_CSP })[3]?.path).toBe('/x/y/wasm-runtime/*');
   });
 
-  it('lets the opaque-origin runner read the versioned Pyodide files with CORS and caches them for good, replacing the Pages defaults (#1414)', () => {
+  it('caches the versioned Pyodide files for good, replacing the Pages default, and opens them to no other origin (#1414 / #1499)', () => {
     const rules = codeRuntimeHeaderRules({ assetsDir: 'assets', appCsp: APP_CSP });
     expect(rules.find((rule) => rule.path === '/runner/python/pyodide-0.27.0/*')).toEqual({
       path: '/runner/python/pyodide-0.27.0/*',
-      detach: ['Access-Control-Allow-Origin', 'Cache-Control'],
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      },
+      detach: ['Cache-Control'],
+      headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
     });
   });
 

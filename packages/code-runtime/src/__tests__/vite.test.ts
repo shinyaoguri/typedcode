@@ -143,15 +143,12 @@ describe('runnerPagesMiddleware', () => {
 describe('runnerPagesMiddleware for Pyodide', () => {
   const middleware = runnerPagesMiddleware(buildRunnerPages(() => 'abc', readP5Library(), readPyodideLibrary()));
 
-  it('serves the Pyodide binaries as they are, readable with CORS from the opaque-origin runner (#1414)', () => {
+  it('serves the Pyodide binaries as they are to the app of the same origin, without CORS (#1414 / #1499)', () => {
     const wasm = request(middleware, `/runner/python/pyodide-${PYODIDE_VERSION}/pyodide.asm.wasm`);
     expect(wasm.body).toBeInstanceOf(Uint8Array);
-    expect(wasm.headers).toMatchObject({
-      'Content-Type': 'application/wasm',
-      'Access-Control-Allow-Origin': '*',
-    });
-    // runner のページと script は fetch で読まれないので、CORS を開けない
-    expect(request(middleware, '/runner/python/').headers).not.toHaveProperty('Access-Control-Allow-Origin');
+    expect(wasm.headers['Content-Type']).toBe('application/wasm');
+    // 読むのは同じ origin の親の画面だけなので、CORS を開けない
+    expect(wasm.headers).not.toHaveProperty('Access-Control-Allow-Origin');
   });
 });
 

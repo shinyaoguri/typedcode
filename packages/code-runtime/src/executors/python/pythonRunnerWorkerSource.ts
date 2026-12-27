@@ -4,9 +4,9 @@
  *
  * - classic Worker にしているのは、opaque origin の Blob からは module Worker を起動できないため
  *   (#719 の PoC で実測)
- * - Pyodide の本体を、この Worker は自分の配信元へ取りに行かない (#1499)。WebKit では、opaque origin の中の Blob の
- *   Worker (URL は `blob:null/…`) で CSP の `'self'` が配信元に一致せず、`importScripts` も `fetch` も止まる。runner の文書が
- *   読んだ中身を `init` で受け取り、スクリプトは Blob の URL から `importScripts` し、Pyodide が自分で fetch する残り
+ * - Pyodide の本体を、この Worker は自分の配信元へ取りに行かない (#1499。WebKit では `importScripts` も `fetch` も CSP で
+ *   止まる。理由は pyodideFiles.ts)。親が読んだ中身を `init` で受け取り、スクリプトは Blob の URL から `importScripts` し、
+ *   Pyodide が自分で fetch する残り
  *   (wasm・標準ライブラリ・lock file) には、`loadPyodide` の間だけ差し替えた `fetch` で答える。ほかの URL (追加ライブラリの
  *   配信元と PyPI) は元の `fetch` へ通し、終わったら (失敗でも) 元に戻す (利用者の Python に差し替えた `fetch` を見せない)
  * - 全体を即時関数で包み、MessagePort などを global に置かない。Pyodide の `js` は Worker の
@@ -154,7 +154,7 @@ const WORKER_BODY = String.raw`
     };
   }
 
-  // files は runner の文書が読んだ Pyodide の本体 (名前 → ArrayBuffer)。取得を始めた知らせ (sdk) は文書が出している
+  // files は親が読んだ Pyodide の本体 (名前 → ArrayBuffer)。取得を始めた知らせ (sdk) は親が出している
   async function init(files) {
     try {
       // pyodide.asm.js を先に読んでおくと、loadPyodide は自分では読みに行かない (_createPyodideModule の有無を見る)

@@ -2,7 +2,7 @@
  * Python の runner の Worker のソース (文字列定数) を node の vm で評価して確かめる (#719)。
  *
  * vm のコンテキストを Worker のグローバル (self) に見立て、`importScripts` が偽の `loadPyodide` を
- * 定義する。Pyodide の本体は、runner の文書が読んで `init` で渡すもの (#1499) を偽物で渡す。偽の Pyodide は `runPythonAsync` に渡されたコードを、テストが用意した関数に置き換えて
+ * 定義する。Pyodide の本体は、親が読んで `init` で渡すもの (#1499) を偽物で渡す。偽の Pyodide は `runPythonAsync` に渡されたコードを、テストが用意した関数に置き換えて
  * 走らせる (stdout / stderr / stdin の書き手と読み手は本物の Worker のものを使う)。
  */
 
@@ -62,7 +62,7 @@ function fakePyodide(programs: Record<string, (py: FakePy) => unknown | Promise<
 
 const INDEX_URL = 'https://app.example/runner/python/pyodide-9.8.7/';
 
-/** runner の文書が読んで渡す Pyodide の本体 (中身は名前にする) */
+/** 親が読んで渡す Pyodide の本体 (中身は名前にする) */
 function pyodideFiles(): Record<string, ArrayBuffer> {
   return Object.fromEntries(
     PYODIDE_FILE_NAMES.map((name) => [name, new TextEncoder().encode(`body of ${name}`).buffer as ArrayBuffer])
@@ -150,7 +150,7 @@ function startWorker(options: {
     data: { type: 'connect', port, stdinPort, indexURL: INDEX_URL, stdinCapacity: 64 },
   });
   const request = (data: Record<string, unknown>) => port.onmessage?.({ data });
-  /** runner の文書が、読み終えた Pyodide の本体を渡す */
+  /** Pyodide の本体を渡して初期化させる */
   const init = () => request({ type: 'init', files: pyodideFiles() });
   const next = (type: string) =>
     new Promise<Msg>((resolve) => {

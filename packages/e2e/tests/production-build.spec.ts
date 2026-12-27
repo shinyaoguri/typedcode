@@ -106,11 +106,8 @@ const WASM_RUNTIME = 'wasm-runtime';
 const ASSETS_CACHE_CONTROL = 'public, max-age=86400';
 /** Pyodide の本体のパス (editor と author のどちらの配信物でも同じ。#1414) */
 const PYODIDE_PATH = `/${pyodideDir(PYODIDE_VERSION)}/`;
-/** Pyodide の本体の配信のヘッダ (版がパスに入るので長くキャッシュさせ、opaque origin の runner から読める) */
-const PYODIDE_HEADERS = {
-  'access-control-allow-origin': '*',
-  'cache-control': 'public, max-age=31536000, immutable',
-};
+/** Pyodide の本体の配信のヘッダ (版がパスに入るので長くキャッシュさせる) */
+const PYODIDE_HEADERS = { 'cache-control': 'public, max-age=31536000, immutable' };
 
 /** dist の `dir` の下 (サブディレクトリを含む) の JS の、`dir` からの相対パス */
 function jsFilesUnder(dir: string): string[] {
@@ -880,7 +877,7 @@ test('production build: JS の実行が sandbox (iframe 内の Worker) で動き
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
 
-/** Python の実行が取りに行く Pyodide の本体と、外の CDN への要求 (runner の中の要求は Worker のものも context の request に現れる) */
+/** Python の実行が取りに行く Pyodide の本体 (親の画面が読む。#1499) と、外の CDN への要求 (runner の中の Worker の要求も context の request に現れる) */
 function watchPyodideRequests(page: Page): { own: Set<string>; cdn: string[] } {
   const seen = { own: new Set<string>(), cdn: [] as string[] };
   page.context().on('request', (request) => {
@@ -901,7 +898,7 @@ const pyodideFilesOf = (origin: string): string[] =>
 const PYTHON_FIRST_RUN_TIMEOUT_MS = 90_000;
 
 /**
- * Pyodide の本体は自分の配信物から読む (#1414)。runner は opaque origin なので、CORS の規則が無いと読めない。CSP の違反 0 件は afterEach が見る。入力・停止・隔離は `@nightly` (python-isolation.spec.ts と下の Python)。
+ * Pyodide の本体は自分の配信物から読む (#1414)。CSP の違反 0 件は afterEach が見る。入力・停止・隔離は `@nightly` (python-isolation.spec.ts と下の Python)。
  */
 for (const entry of ['/casual', '/seb/casual']) {
   test(`production build: ${entry} の Python は使うまで Pyodide を読まず、実行は jsDelivr に触れずに自分の配信物だけで動く (#1414)`, async ({
@@ -1098,7 +1095,7 @@ test('production build: 生成した _headers の規則どおりの CSP と COOP
   const rules = parseHeadersFile(readFileSync(join(EDITOR_DIST, '_headers'), 'utf8'));
   const coepPaths = ['/seb', '/seb/*', '/assets/*', '/runner/*'];
   const cspPaths = ['/runner/js/*', '/runner/python/*', '/runner/p5/*', `/assets/${WASM_RUNTIME}/*`];
-  // Pyodide の本体の規則は CORS とキャッシュだけで、COEP と CSP に触れない (値は下の配信の検査で見る。#1414)
+  // Pyodide の本体の規則はキャッシュだけで、COEP と CSP に触れない (値は下の配信の検査で見る。#1414)
   const pyodideRule = rules.pop();
   expect(pyodideRule?.path).toBe(`${PYODIDE_PATH}*`);
   expect(Object.keys(pyodideRule?.headers ?? {}).map((name) => name.toLowerCase())).toEqual(

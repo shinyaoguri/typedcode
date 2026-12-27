@@ -6,9 +6,9 @@
  * `e.source === iframe.contentWindow` と `e.origin === 'null'` を確かめ、ここの `parsePythonRunnerMessage`
  * で runner ごとの ID・type の許可リスト・各フィールドの型と長さを検査して、通ったものだけを扱う。
  *
- * 親 → runner (PythonRunner が runnerId を付けて送る。渡すのはコード・パッケージ名・stdin の行だけで、
- * proof・sessionStartToken・鍵・DB 名は渡さない):
- * - `init`: Pyodide を読み込む。`progress` を何度か返し、`ready` か `init-error` で終わる
+ * 親 → runner (PythonRunner が runnerId を付けて送る。渡すのはコード・パッケージ名・stdin の行と、公開の Pyodide の
+ * 本体だけで、proof・sessionStartToken・鍵・DB 名は渡さない):
+ * - `init`: Pyodide を読み込む。`files` は親が読んだ本体の 5 ファイル (runner の中からは読めない。#1499。transfer で渡す)。`progress` を何度か返し、`ready` か `init-error` で終わる
  * - `run`: コードを実行する。`outputBudgetChars` は stdout + stderr の合計の上限 (判定の正本は親)
  * - `stdin` / `stdin-eof`: 入力の行と、入力の終わり (非対話の実行だけが送る)
  *
@@ -24,7 +24,9 @@
  * - `done`: 実行が終わった。`result` は式の値の文字列 (無ければ null)
  */
 
-// Pyodide の配信元 (indexURL) と、micropip が使う PyPI。正本は `origins.ts` (runner の CSP もそこで作る)
+import type { PyodideFiles } from './pyodideLibrary.js';
+
+// Pyodide の追加ライブラリの配信元と、micropip が使う PyPI。正本は `origins.ts` (runner の CSP もそこで作る)
 export { PYODIDE_CDN_URL, PYPI_ORIGINS } from '../../origins.js';
 
 /** 利用者のコードの実行時間の上限 (ミリ秒)。入力を待っている間は数えない */
@@ -37,7 +39,7 @@ export const MAX_RUNNER_TEXT_CHARS = 65_536;
 export const OUTPUT_CHUNK_CHARS = 8_192;
 
 export type PythonRunnerRequest =
-  | { type: 'init' }
+  | { type: 'init'; files: PyodideFiles }
   | { type: 'run'; runId: number; code: string; packages: string[]; outputBudgetChars: number }
   | { type: 'stdin'; runId: number; text: string }
   | { type: 'stdin-eof'; runId: number };

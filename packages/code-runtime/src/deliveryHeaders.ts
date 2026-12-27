@@ -15,10 +15,9 @@
  * - Wasmer の worker (`/<assetsDir>/wasm-runtime/*`): `/*` の CSP を外して、アプリの CSP の script-src に `'unsafe-eval'`
  *   だけを足したものを付ける。C / C++ の実行系の Worker と、その中から起こす Wasmer の worker は同じ origin の URL の
  *   worker なので自分の応答の CSP を受け、Wasmer の glue (wasm-bindgen) が `new Function` を使う
- * - Pyodide の本体 (`/runner/python/pyodide-<版>/*`。#1414): runner の文書は opaque origin なので、fetch は
- *   `Origin: null` の CORS の要求になる。どの origin からも読めるようにし (認証の無い公開の静的なファイル)、
- *   版がパスに入るので長くキャッシュさせる。Pages は両方のヘッダを既定で付けるので、外してから付ける。CSP・COEP・CORP は
- *   上の規則とアプリの規則のまま
+ * - Pyodide の本体 (`/runner/python/pyodide-<版>/*`。#1414): 版がパスに入るので長くキャッシュさせる。Pages は `Cache-Control` を
+ *   既定で付けるので、外してから付ける。読むのは同じ origin の親の画面だけなので (#1499)、CORS のヘッダは要らない。
+ *   CSP・COEP・CORP は上の規則とアプリの規則のまま
  *
  * アプリが自分の部品の規則に足す値も 1 つここに置く (`withAssetsCache`。#1469)。止めた C / C++ の次の実行は Worker の
  * スクリプトと wasm を `/<assetsDir>/*` から読み直すので、Pages の既定 (毎回サーバに確かめる) のままだと、通信の無い間に始まらない。
@@ -85,13 +84,13 @@ function replaceCsp(path: string, csp: string, extra: Readonly<Record<string, st
   return { path, detach: [CSP_HEADER], headers: { [CSP_HEADER]: csp, ...extra } };
 }
 
-/** Pyodide の本体の規則 (#1414)。opaque origin の runner から読め、長くキャッシュさせる */
+/** Pyodide の本体の規則 (#1414)。長くキャッシュさせる */
 function pyodideRule(): HeaderRule {
-  const headers = {
-    'Access-Control-Allow-Origin': '*',
-    [CACHE_CONTROL_HEADER]: 'public, max-age=31536000, immutable',
+  return {
+    path: `/${pyodideDir(PYODIDE_VERSION)}/*`,
+    detach: [CACHE_CONTROL_HEADER],
+    headers: { [CACHE_CONTROL_HEADER]: 'public, max-age=31536000, immutable' },
   };
-  return { path: `/${pyodideDir(PYODIDE_VERSION)}/*`, detach: Object.keys(headers), headers };
 }
 
 /** 実行系の配信物 (runner のページ・Wasmer の worker・Pyodide の本体) の規則。アプリの `/*` の規則の後ろに並べる */

@@ -70,15 +70,15 @@ export const SANDBOX_RUNNER_CSP =
 
 /**
  * Python の runner のページの CSP (#719 / ADR-0056 / #897。`executors/python/pythonRunnerDocument.ts`)。`'unsafe-eval'` を
- * 付けず、スクリプトは自分の配信物と Blob だけ、通信は自分の配信物 (Pyodide の本体。#1414) と、追加ライブラリの配信元と PyPI だけ。
- * `'self'` が頼れるのは runner の文書だけ: WebKit では、opaque origin の中の Blob の Worker で `'self'` が配信元に一致しない。
- * そのため Pyodide の本体は文書が読んで Worker へ渡す (#1499)。ここに許可を足すときは ADR-0056 を更新する
+ * 付けず、スクリプトは自分の配信物と Blob だけ、通信は追加ライブラリの配信元と PyPI だけ。`connect-src` に `'self'` は入れない
+ * (#1499): 実行コードから自分の配信元へ要求を送らせない。Pyodide の本体は親が読んで渡す (`executors/python/pyodideFiles.ts`)。
+ * ここに許可を足すときは ADR-0056 を更新する
  */
 export const PYTHON_RUNNER_CSP = [
   "default-src 'none'",
   "script-src 'self' 'wasm-unsafe-eval' blob:",
   'worker-src blob:',
-  `connect-src ${["'self'", PYODIDE_CDN_URL, ...PYPI_ORIGINS].join(' ')}`,
+  `connect-src ${[PYODIDE_CDN_URL, ...PYPI_ORIGINS].join(' ')}`,
 ].join('; ');
 
 /**

@@ -97,7 +97,7 @@ describe('buildRunnerPages', () => {
     const files = new Map((python?.files ?? []).map((file) => [file.fileName, file]));
     for (const name of PYODIDE_FILE_NAMES) {
       const file = files.get(`runner/python/pyodide-9.8.7/${name}`);
-      expect(file, name).toMatchObject({ contentType: PYODIDE_FILE_TYPES[name], cors: true });
+      expect(file, name).toMatchObject({ contentType: PYODIDE_FILE_TYPES[name] });
       if (name !== 'pyodide-lock.json') expect(file?.source, name).toBe(PYODIDE.files[name]);
     }
     const lock = JSON.parse(textOf(files.get('runner/python/pyodide-9.8.7/pyodide-lock.json')));

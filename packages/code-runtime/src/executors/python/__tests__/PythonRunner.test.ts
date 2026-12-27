@@ -11,16 +11,19 @@ import {
   type PythonRunnerHost,
   type PythonRunnerMessageEvent,
 } from '../PythonRunner.js';
-import type { PythonExecMessage } from '../pythonRunnerProtocol.js';
+import { PYODIDE_FILE_NAMES, type PyodideFiles } from '../pyodideLibrary.js';
+import type { PythonExecMessage, PythonRunnerRequest } from '../pythonRunnerProtocol.js';
 
 const RUNNER_ID = 'runner-1';
 const PARENT = 'https://typedcode.example';
+const FILES = Object.fromEntries(PYODIDE_FILE_NAMES.map((name) => [name, new ArrayBuffer(1)])) as PyodideFiles;
+const INIT: PythonRunnerRequest = { type: 'init', files: FILES };
 
 function fakeHost() {
-  const contentWindow = { posted: [] as { message: unknown; target: string }[] };
+  const contentWindow = { posted: [] as { message: unknown; target: string; transfer: Transferable[] }[] };
   const target = {
-    postMessage(message: unknown, targetOrigin: string) {
-      contentWindow.posted.push({ message, target: targetOrigin });
+    postMessage(message: unknown, targetOrigin: string, transfer: Transferable[] = []) {
+      contentWindow.posted.push({ message, target: targetOrigin, transfer });
     },
   };
   const listeners = new Set<(e: PythonRunnerMessageEvent) => void>();
@@ -80,17 +83,27 @@ describe('createPythonRunner', () => {
 
   it('ignores a ready that names another runner', () => {
     const { runner, posted, deliver } = setup();
-    runner.postMessage({ type: 'init' });
+    runner.postMessage(INIT);
     deliver({ type: 'runner-ready', runnerId: 'runner-2', crossOriginIsolated: true });
     expect(posted).toEqual([]);
   });
 
   it('holds requests until the runner is ready and then sends them with the runner ID', () => {
     const { runner, posted, ready } = setup();
-    runner.postMessage({ type: 'init' });
+    runner.postMessage(INIT);
     expect(posted).toEqual([]);
     ready();
-    expect(posted).toEqual([{ message: { type: 'init', runnerId: RUNNER_ID }, target: '*' }]);
+    expect(posted.map(({ message, target }) => ({ message, target }))).toEqual([
+      { message: { ...INIT, runnerId: RUNNER_ID }, target: '*' },
+    ]);
+  });
+
+  it('transfers the Pyodide files of init and nothing of any other request (#1499)', () => {
+    const { runner, posted, ready } = setup();
+    ready();
+    runner.postMessage(INIT);
+    runner.postMessage({ type: 'stdin', runId: 1, text: 'x' });
+    expect(posted.map((p) => p.transfer)).toEqual([Object.values(FILES), []]);
   });
 
   it('passes on a checked message from the runner frame', () => {
@@ -120,12 +133,12 @@ describe('createPythonRunner', () => {
 
   it('fails closed when the runner is not cross-origin isolated: removes the frame and sends nothing', () => {
     const { runner, posted, errors, state, listeners, ready } = setup();
-    runner.postMessage({ type: 'init' });
+    runner.postMessage(INIT);
     ready(false);
     expect(errors).toEqual([NOT_ISOLATED_ERROR]);
     expect(state.removed).toBe(true);
     expect(listeners.size).toBe(0);
-    runner.postMessage({ type: 'init' });
+    runner.postMessage(INIT);
     expect(posted).toEqual([]);
   });
 
