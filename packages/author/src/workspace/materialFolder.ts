@@ -36,6 +36,17 @@ export type FolderWriteResult =
     }
   | { readonly status: 'failed'; readonly path: string; readonly cause: unknown };
 
+/** 読んだ後のファイルの変化 (`changeSinceRead`)。`modified` は今の中身を持つ */
+export type FolderFileChange =
+  | { readonly status: 'same' }
+  | { readonly status: 'deleted' }
+  | {
+      readonly status: 'modified';
+      readonly text: string;
+      /** この中身を読んだことにする (以後の保存は、この版と比べて競合を決める) */
+      accept(): void;
+    };
+
 /** フォルダの作成の結果 */
 export type FolderCreateResult =
   | { readonly status: 'created'; readonly path: string }
@@ -127,6 +138,21 @@ export class MaterialFolder {
     const fileHandle = await this.fileHandle(splitFolderPath(path));
     const file = await fileHandle.getFile();
     return new Uint8Array(await file.arrayBuffer());
+  }
+
+  /**
+   * 読んだ (書いた) 後に、外で変わったか・消えたか (#1510)。変わっていれば今の中身も読むが、**`accept()` を呼ぶまでは
+   * 読んだことにしない** (受け入れない呼び出し側の次の保存が、競合を見逃さないように)。読んだことの無いファイルは `same`
+   */
+  async changeSinceRead(path: string): Promise<FolderFileChange> {
+    const known = this.known.get(path);
+    if (known === undefined) return { status: 'same' };
+    const current = await this.stat(splitFolderPath(path));
+    if (!current) return { status: 'deleted' };
+    if (current.lastModified === known) return { status: 'same' };
+    const file = await current.handle.getFile();
+    const text = await file.text();
+    return { status: 'modified', text, accept: () => void this.known.set(path, file.lastModified) };
   }
 
   /** ファイルが在るか (フォルダは false)。パスの形が不正なら `InvalidFolderPathError` で reject */

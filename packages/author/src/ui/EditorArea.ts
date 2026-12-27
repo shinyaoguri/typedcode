@@ -349,15 +349,18 @@ export class EditorArea {
       const tabs = group.tabs
         .map((path, at) => {
           const active = path === group.active;
-          const dirty = this.workspace?.document(path)?.dirty === true;
+          const doc = this.workspace?.document(path);
+          const dirty = doc?.dirty === true;
+          const missing = doc?.missing === true;
           const icon = TAB_ICONS[monacoLanguageFor(path)] ?? 'codicon codicon-file-code';
           const name = escapeHtml(workspaceBasename(path));
           return `
-            <div class="editor-tab${active ? ' active' : ''}${dirty ? ' dirty' : ''}"
-              data-path="${escapeHtml(path)}" data-dirty="${dirty}" data-active="${active}" data-group="${index}">
-              <div class="author-tab-main" role="tab" id="${tabId(at)}" tabindex="${active ? '0' : '-1'}" aria-selected="${active}" title="${escapeHtml(path)}">
+            <div class="editor-tab${active ? ' active' : ''}${dirty ? ' dirty' : ''}${missing ? ' missing' : ''}"
+              data-path="${escapeHtml(path)}" data-dirty="${dirty}"${missing ? ' data-missing="true"' : ''} data-active="${active}" data-group="${index}">
+              <div class="author-tab-main" role="tab" id="${tabId(at)}" tabindex="${active ? '0' : '-1'}" aria-selected="${active}" title="${escapeHtml(missing ? `${path} — ${t('author.editor.missing')}` : path)}">
                 <i class="${icon} tab-icon" aria-hidden="true"></i>
                 <span class="tab-filename">${name}</span>
+                ${missing ? `<span class="visually-hidden">${escapeHtml(t('author.editor.missing'))}</span>` : ''}
                 ${dirty ? `<span class="author-tab-dirty" title="${escapeHtml(t('author.editor.unsaved'))}" aria-label="${escapeHtml(t('author.editor.unsaved'))}">●</span>` : ''}
               </div>
               <button type="button" class="tab-close-btn" title="${escapeHtml(t('author.editor.closeTab'))}" aria-label="${escapeHtml(`${t('author.editor.closeTab')}: ${workspaceBasename(path)}`)}"><i class="codicon codicon-close" aria-hidden="true"></i></button>

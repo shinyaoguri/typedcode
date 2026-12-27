@@ -77,10 +77,10 @@ describe('copyProblemToFolder', () => {
     expect([outcome, destination.snapshot()]).toEqual([{ status: 'dirty', paths: ['最大値.md'] }, {}]);
   });
 
-  it('copies the saved text of an open document without re-reading its file, so a later save still detects an external change', async () => {
+  it('copies what is in the folder now even if an open, unedited document was changed outside (#1510)', async () => {
     const { source, workspace, destination, destinationFolder } = await setup();
     await workspace.open('最大値.md');
-    // 開いた後に外部で変わった (画面はまだ読んでいない)
+    // 開いた後に外部で変わった (画面はまだ読んでいない)。コピーの前の読み直しで文書も追いつく
     source.writeExternally('最大値.md', '# 外部で変えた本文\n');
 
     const outcome = await copyProblemToFolder(workspace, '最大値.problem.yaml', destinationFolder);
@@ -89,8 +89,8 @@ describe('copyProblemToFolder', () => {
 
     expect([outcome.status, destination.readFile('最大値.md'), saved.status]).toEqual([
       'copied',
-      '# 最大値\n',
-      'conflict',
+      '# 外部で変えた本文\n',
+      'saved',
     ]);
   });
 
