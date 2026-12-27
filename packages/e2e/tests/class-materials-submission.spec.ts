@@ -139,6 +139,8 @@ test('c: @nightly 配布 → 読込 → C の実行 → 生成物 → 提出 →
       ],
       source: 'same',
     },
+    // 配布物に入力の補助の指定が無い (#1315)
+    assist: { code: 'assist-not-specified', turnedOff: [], differences: [] },
   });
   expect(byProof.get('p2_proof.json')?.classMaterials).toMatchObject({ code: 'not-applicable', problemId: 'p2' });
   expect(stdout).toMatch(/^Materials:\s+MATCH: /m);
