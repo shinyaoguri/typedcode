@@ -140,7 +140,7 @@ npm run gen-checkpoint-key -w @typedcode/workers   # production 用
    ↓ feature ブランチ → PR → squash merge
 main ブランチ push
    ↓
-[CI] test → publish-staging-* (auto。アプリごと、editor は workers の後)
+[CI] test → publish-staging-* / publish-dev-* (auto。アプリごと、editor は workers の後。dev に workers は無い)
    ↓
 post-deploy 検査 (ヘッダ・署名鍵・CORS) → staging のブラウザ E2E
    ↓ release.yml の beta (確認したコミットを指定して手で起こす)。beta タグを打ち、タグの ref で deploy.yml を起こす

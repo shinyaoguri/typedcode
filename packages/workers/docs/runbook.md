@@ -92,7 +92,7 @@ npx tsx packages/verify-cli/src/cli.ts <提出物.zip> --mode fast | grep -E '^(
 | `--require-signed-checkpoints` | exit 0 | exit 1 (`signed-checkpoints-missing`) | exit 0 |
 | `--require-final-anchor` | exit 0 | exit 1 (`terminal-anchor-missing`) | exit 1 (`terminal-anchor-missing`) |
 
-editor で作った proof に対するこの表は、E2E の `fault-checkpoint-sign.spec.ts` (署名 0 件) と `verify-cli-strict-sparse.spec.ts` (末尾だけ未署名) が固定する。正常の場合は `happy-path.spec.ts` (手元) と `deployed.spec.ts` (staging。CI の `e2e-staging`) が、開始トークン・署名数・最終イベントへの署名を proof から見る。
+editor で作った proof に対するこの表は、E2E の `fault-checkpoint-sign.spec.ts` (署名 0 件) と `verify-cli-strict-sparse.spec.ts` (末尾だけ未署名) が固定する。正常の場合は `happy-path.spec.ts` (手元) と `deployed.spec.ts` (staging。CI の `e2e-dev`) が、開始トークン・署名数・最終イベントへの署名を proof から見る。
 
 読み方の目安: 開始トークンがあって署名が 0 件なら、署名の経路が最初から通っていない (初回の保存失敗・429)。末尾だけ未署名なら、途中で止まった (授業の途中で KV の上限に当たった・提出の集中で 429・最後にオフライン)。原因は提出物だけでは決まらないので、2・3・4 と突き合わせる。
 
@@ -110,7 +110,7 @@ editor で作った proof に対するこの表は、E2E の `fault-checkpoint-s
 
 1. `/health` が 200 で `signing.ok: true` (署名鍵だけの確認)
 2. 障害の起きた環境で [6](#6-テスト用セッションで通しを確かめる) を通し、正常の行が出る
-3. staging なら、Actions の Deploy の `e2e-staging` を再実行して通る (`deployed.spec.ts` が開始トークン・署名数・最終イベントへの署名を見る)
+3. staging なら、Actions の Deploy の `e2e-dev` を再実行して通る (`deployed.spec.ts` が開始トークン・署名数・最終イベントへの署名を見る)
 4. Worker のログに、復旧の時刻より後の `[checkpoint] … write failed` / `KV read failed` が出ていない
 5. 障害の間に作られた提出物は、後から署名を足せない。数えるときは 5 のフラグで件数だけを出す (誰の提出物かは記録しない)。扱いの判断は授業・試験の担当者が行い、この手順は採点の条件を変えない
 6. 記録には、障害の時間帯 (分の単位)、環境、ステータスとコード、ログの固定部分、件数、確かめた手順の番号を書く ([記録に残さないもの](#記録に残さないもの))

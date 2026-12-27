@@ -53,11 +53,11 @@ export const TRUST_PATHS = Object.freeze([
 
 /** 戻せるアプリ (Pages のアプリ。Workers は `wrangler rollback` の手順のまま) と環境 */
 export const RESTORABLE_APPS = Object.freeze(['editor', 'verify', 'author']);
-export const ENVIRONMENTS = Object.freeze(['staging', 'production']);
+export const ENVIRONMENTS = Object.freeze(['dev', 'staging', 'production']);
 
 /** 拒否したときに添える案内 */
 export const FORWARD_FIX =
-  '戻さずに、fix を main に入れて前へ進む (staging は main の push、production は次の版の昇格か patch。CONTRIBUTING.md「本番を戻す」)';
+  '戻さずに、fix を main に入れて前へ進む (dev と staging は main の push、production は次の版の昇格か patch。CONTRIBUTING.md「本番を戻す」)';
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -227,7 +227,7 @@ export function checkArtifact({ record, manifest, rebuilt, app, environment, com
   if (!RESTORABLE_APPS.includes(app))
     throw new UsageError(`app は ${RESTORABLE_APPS.join(' / ')} のどれか (受け取った値: ${app})`);
   if (!ENVIRONMENTS.includes(environment)) {
-    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどちらか (受け取った値: ${environment})`);
+    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどれか (受け取った値: ${environment})`);
   }
   requireSha('戻す先のコミット (--commit)', commit);
   if (record === null || typeof record !== 'object')
@@ -261,14 +261,14 @@ export function checkArtifact({ record, manifest, rebuilt, app, environment, com
 }
 
 // ---------------------------------------------------------------------------
-// source-run: staging の戻す先の run
+// source-run: dev・staging の戻す先の run
 // ---------------------------------------------------------------------------
 
-/** 成果物 `<app>-staging` を上げる workflow (publish-app.yml を呼ぶ側) */
+/** 成果物 `<app>-dev`・`<app>-staging` を上げる workflow (publish-app.yml を呼ぶ側) */
 export const SOURCE_WORKFLOW = '.github/workflows/deploy.yml';
 
 /**
- * staging の戻す先の run (Actions の API の run の応答) を確かめる。
+ * dev・staging の戻す先の run (Actions の API の run の応答) を確かめる。
  * @returns {{ problems: string[], commit: string | null }}
  */
 export function checkSourceRun(run, repository) {
@@ -291,7 +291,9 @@ export function checkSourceRun(run, repository) {
     problems.push(`run ${run.id} は main の push / workflow_dispatch ではない (event: ${run.event})`);
   }
   if (run.head_branch !== 'main') {
-    problems.push(`run ${run.id} は main の run ではない (branch: ${run.head_branch})。staging へ出すのは main だけ`);
+    problems.push(
+      `run ${run.id} は main の run ではない (branch: ${run.head_branch})。dev と staging へ出すのは main だけ`
+    );
   }
   const commit = FULL_SHA.test(run.head_sha ?? '') ? run.head_sha : null;
   if (!commit) problems.push(`run ${run.id} の head_sha が読めない (${JSON.stringify(run.head_sha)})`);
@@ -309,8 +311,8 @@ const succeeded = (deployment) =>
  * Pages API の応答 (`{ success, result }`) から deployment を 1 つ選び、配信 ID・コミット・URL を返す。
  * - target (production の戻す先。`GET .../deployments/<id>` の応答): production で成功したもの (rollback できるのは成功した
  *   production の deployment だけ)。`id` を渡すと、応答の ID と照らす
- * - active の staging (`GET .../deployments?env=preview` の応答): branch が `staging` で成功した deployment のうち、作られたのが
- *   最新のもの (`staging.<project>.pages.dev` が指すもの。wrangler の `pages deployment tail` が最新を選ぶのと同じ選び方)
+ * - active の dev・staging (`GET .../deployments?env=preview` の応答): branch が環境と同じ名前で成功した deployment のうち、
+ *   作られたのが最新のもの (`<環境>.<project>.pages.dev` が指すもの。wrangler の `pages deployment tail` が最新を選ぶのと同じ選び方)
  * - active の production (`GET .../projects/<project>` の応答): プロジェクトの `canonical_deployment`
  * @returns {{ problems: string[], deployment: { id: string, commit: string, url: string } | null }}
  */
@@ -318,10 +320,12 @@ export function pickDeployment({ role, environment, response, id }) {
   if (!['target', 'active'].includes(role))
     throw new UsageError(`role は target / active のどちらか (受け取った値: ${role})`);
   if (!ENVIRONMENTS.includes(environment)) {
-    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどちらか (受け取った値: ${environment})`);
+    throw new UsageError(`environment は ${ENVIRONMENTS.join(' / ')} のどれか (受け取った値: ${environment})`);
   }
   if (role === 'target' && environment !== 'production') {
-    throw new UsageError('target を Cloudflare から引くのは production だけ (staging の戻す先は deploy.yml の run)');
+    throw new UsageError(
+      `target を Cloudflare から引くのは production だけ (${environment} の戻す先は deploy.yml の run)`
+    );
   }
   if (response?.success !== true) {
     const errors = JSON.stringify(response?.errors ?? null);
@@ -333,14 +337,14 @@ export function pickDeployment({ role, environment, response, id }) {
   if (role === 'target') {
     deployment = response.result;
     label = `戻す先の deployment ${id ?? deployment?.id}`;
-  } else if (environment === 'staging') {
+  } else if (environment !== 'production') {
     const list = Array.isArray(response.result) ? response.result : [];
     deployment = list
-      .filter((d) => d?.deployment_trigger?.metadata?.branch === 'staging' && succeeded(d))
+      .filter((d) => d?.deployment_trigger?.metadata?.branch === environment && succeeded(d))
       .sort((a, b) => Date.parse(b.created_on) - Date.parse(a.created_on))[0];
-    label = '現役の staging の deployment';
+    label = `現役の ${environment} の deployment`;
     if (!deployment) {
-      return { problems: [`${label} が一覧に無い (branch が staging で成功したものが無い)`], deployment: null };
+      return { problems: [`${label} が一覧に無い (branch が ${environment} で成功したものが無い)`], deployment: null };
     }
   } else {
     deployment = response.result?.canonical_deployment;
