@@ -121,7 +121,7 @@ export const en: TranslationKeys = {
     preparing: 'Starting the runtime...',
     downloading: 'Downloading the compiler...',
     loading: 'Loading the compiler...',
-    downloadProgress: '${received} MB of ${total} MB (uncompressed) — ${percent}%',
+    downloadProgress: '${percent}% of about ${size} MB',
     downloadReceived: '${received} MB received (uncompressed; total unknown)',
     failedTitle: 'Could not download the compiler',
     failedHttp: 'The server did not respond (HTTP ${status}).',

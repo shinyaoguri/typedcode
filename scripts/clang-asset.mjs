@@ -130,12 +130,14 @@ export async function update(asset, file, deliver = publish) {
   const version = /export const CLANG_VERSION = '[^']+';/;
   const hash = /const CLANG_BR_HASH = '[^']+';/;
   const size = /export const CLANG_BUNDLE_SIZE = \d+;/;
-  if (!version.test(before) || !hash.test(before) || !size.test(before))
+  const transferSize = /export const CLANG_TRANSFER_SIZE = \d+;/;
+  if (![version, hash, size, transferSize].every((pattern) => pattern.test(before)))
     throw new Error('Unexpected origins.ts format');
   const after = before
     .replace(version, `export const CLANG_VERSION = '${asset.version}';`)
     .replace(hash, `const CLANG_BR_HASH = '${asset.hash}';`)
-    .replace(size, `export const CLANG_BUNDLE_SIZE = ${asset.size};`);
+    .replace(size, `export const CLANG_BUNDLE_SIZE = ${asset.size};`)
+    .replace(transferSize, `export const CLANG_TRANSFER_SIZE = ${asset.bytes.length};`);
   await deliver(asset);
   if (readFileSync(file, 'utf8') !== before) throw new Error('origins.ts changed during upload');
   if (after !== before) writeFileSync(file, after);

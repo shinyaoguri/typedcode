@@ -3,9 +3,11 @@
  *
  * - 段階 (`data-clang-phase`): `preparing` (Worker・Wasmer の起動) → `downloading` (コンパイラの取得。取得するときだけ)
  *   → `loading` (取得した・取得済みのコンパイラの読み込み)。取得に失敗したら `failed` にして「再試行」「編集に戻る」を出す
- * - 取得の量は展開後のバイト数 (`data-clang-received`)。総量 (`data-clang-total`) が分かるときだけ割合
+ * - 属性の取得の量は展開後のバイト数 (`data-clang-received`)。総量 (`data-clang-total`) が分かるときだけ割合
  *   (`data-clang-percent`) を出し、バー (`role="progressbar"` の `aria-valuenow` と幅) をそれに合わせる。分からないときは
  *   取得した量だけを出し、バーは往復のアニメーションにする (推測の割合を出さない)
+ * - 総量が分かるときの文言は、圧縮後の大きさ (実際の通信量。`transferBytes`) と割合で書く。展開後の量を出すと、その量を
+ *   ダウンロードすると読める (#1527)。圧縮後の受信量はブラウザから測れないので、受け取った量の MB は書かない
  * - 読み上げ (`#clang-announce` の live region) は段階が変わったときだけ書き換える。取得の量の更新では読み上げない
  * - 失敗の選択はキーボードで選べる: 開くと「再試行」にフォーカスし、Tab はダイアログの中を巡り、Escape は「編集に戻る」
  *
@@ -24,6 +26,8 @@ export type ClangDialogTranslate = (key: string, params?: Record<string, string 
 
 export interface ClangLoadingOverlayOptions {
   translate: ClangDialogTranslate;
+  /** 圧縮後の大きさ (`CLANG_TRANSFER_SIZE`)。総量が分かるときの文言に出す */
+  transferBytes: number;
   /** 「再試行」。押すと表示を取得の準備に戻してから呼ぶ (呼び出し側が同じタブのコードで新しい run を始める) */
   onRetry: () => void;
   /** 「編集に戻る」・Escape。表示を閉じてから呼ぶ (通信も実行も始めない) */
@@ -132,13 +136,11 @@ export class ClangLoadingOverlay {
       this.root.setAttribute('data-clang-percent', String(percent));
     }
     if (this.bytes) {
-      const received = formatMegabytes(download.receivedBytes);
       this.bytes.textContent =
         percent === null
-          ? this.options.translate('downloadReceived', { received })
+          ? this.options.translate('downloadReceived', { received: formatMegabytes(download.receivedBytes) })
           : this.options.translate('downloadProgress', {
-              received,
-              total: formatMegabytes(download.totalBytes ?? 0),
+              size: Math.round(this.options.transferBytes / 1_000_000),
               percent,
             });
     }

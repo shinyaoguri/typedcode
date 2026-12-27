@@ -16,7 +16,7 @@
  */
 export const CLANG_ASSETS_ORIGIN = 'https://assets.typedcode.dev';
 
-/** `@yowasp/clang` の版と圧縮後 SHA-256 の先頭 16 桁と展開後の大きさ。scripts/clang-asset.mjs が配信を確かめてから一緒に更新する。 */
+/** `@yowasp/clang` の版と圧縮後 SHA-256 の先頭 16 桁と、展開後・圧縮後の大きさ。scripts/clang-asset.mjs が配信を確かめてから一緒に更新する。 */
 export const CLANG_VERSION = '22.0.0-git20695-13';
 const CLANG_BR_HASH = 'ad8908dff067c0cc';
 /**
@@ -24,6 +24,11 @@ const CLANG_BR_HASH = 'ad8908dff067c0cc';
  * `Content-Length` は Brotli の圧縮後の量なので分母に使わない (割ると途中で 100% を超える)
  */
 export const CLANG_BUNDLE_SIZE = 104033280;
+/**
+ * 圧縮後の本文のバイト数 (#1527)。利用者が実際に通信する量で、読み込みの表示に出す。ブラウザは圧縮後の受信量を
+ * 渡さないので、進捗の分母には使わない
+ */
+export const CLANG_TRANSFER_SIZE = 20146441;
 
 /**
  * 同じ版の再圧縮でも別キーにする。末尾の .bin は Cloudflare の標準キャッシュ対象 (#1062)。キーの名前は旧形式の webc

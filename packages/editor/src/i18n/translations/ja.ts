@@ -120,7 +120,7 @@ export const ja: TranslationKeys = {
     preparing: '実行環境を起動しています...',
     downloading: 'コンパイラをダウンロードしています...',
     loading: 'コンパイラを読み込んでいます...',
-    downloadProgress: '${received} MB / ${total} MB (展開後) — ${percent}%',
+    downloadProgress: '約 ${size} MB のうち ${percent}%',
     downloadReceived: '${received} MB を受信 (展開後。総量は不明)',
     failedTitle: 'コンパイラを取得できませんでした',
     failedHttp: '配信元が応答しませんでした (HTTP ${status})。',

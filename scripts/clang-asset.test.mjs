@@ -125,12 +125,12 @@ it('leaves existing objects intact and fails closed on inconclusive responses', 
   }
 });
 
-it('switches the version, hash and uncompressed size together only after successful delivery, including same-version repacks', async (t) => {
+it('switches the version, hash, uncompressed size and transfer size together only after successful delivery, including same-version repacks', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'clang-asset-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'origins.ts');
   const before =
-    "export const CLANG_VERSION = '22.0.0-git20695-13';\nconst CLANG_BR_HASH = 'old';\nexport const CLANG_BUNDLE_SIZE = 1;";
+    "export const CLANG_VERSION = '22.0.0-git20695-13';\nconst CLANG_BR_HASH = 'old';\nexport const CLANG_BUNDLE_SIZE = 1;\nexport const CLANG_TRANSFER_SIZE = 2;";
   writeFileSync(file, before);
   const read = () => readFileSync(file, 'utf8');
   await assert.rejects(
@@ -141,7 +141,13 @@ it('switches the version, hash and uncompressed size together only after success
   );
   assert.equal(read(), before);
   await update(asset, file, async () => assert.equal(read(), before));
-  assert.equal(read(), before.replace('old', asset.hash).replace('SIZE = 1', `SIZE = ${bundle.length}`));
+  assert.equal(
+    read(),
+    before
+      .replace('old', asset.hash)
+      .replace('SIZE = 1', `SIZE = ${bundle.length}`)
+      .replace('SIZE = 2', `SIZE = ${asset.bytes.length}`)
+  );
   const nextBundle = bundleOf(config, libcxx, { name: 'usr/x', data: Buffer.of(2) });
   const next = prepare('22.0.0-git20695-14', nextBundle);
   await update(next, file, async () => {});
@@ -151,6 +157,7 @@ it('switches the version, hash and uncompressed size together only after success
       .replace('old', next.hash)
       .replace(VERSION, '22.0.0-git20695-14')
       .replace('SIZE = 1', `SIZE = ${nextBundle.length}`)
+      .replace('SIZE = 2', `SIZE = ${next.bytes.length}`)
   );
   await assert.rejects(
     update(asset, file, async () => writeFileSync(file, 'concurrent edit')),
@@ -161,10 +168,13 @@ it('switches the version, hash and uncompressed size together only after success
     update(asset, file, () => assert.fail('unexpected upload')),
     /format/
   );
-  // 展開後の大きさ (進捗の分母。#1069) の無い origins.ts は、版とハッシュだけを書き換えずに断る
-  writeFileSync(file, `export const CLANG_VERSION = '${VERSION}';\nconst CLANG_BR_HASH = 'old';`);
-  await assert.rejects(
-    update(asset, file, () => assert.fail('unexpected upload')),
-    /format/
-  );
+  // 展開後の大きさ (進捗の分母。#1069) か圧縮後の大きさ (画面に出す通信量。#1527) の無い origins.ts は、
+  // 残りの値だけを書き換えずに断る
+  for (const missing of [/\nexport const CLANG_BUNDLE_SIZE = 1;/, /\nexport const CLANG_TRANSFER_SIZE = 2;/]) {
+    writeFileSync(file, before.replace(missing, ''));
+    await assert.rejects(
+      update(asset, file, () => assert.fail('unexpected upload')),
+      /format/
+    );
+  }
 });

@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { en } from '../../../i18n/translations/en.js';
+import { ja } from '../../../i18n/translations/ja.js';
 import { ClangLoadingOverlay, downloadPercent } from '../ClangLoadingOverlay.js';
 
 const indexHtml = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../index.html'), 'utf8');
@@ -33,10 +35,13 @@ const download = (receivedBytes: number, totalBytes: number | null) => ({
   download: { receivedBytes, totalBytes },
 });
 
+/** 圧縮後の大きさ (通信量)。100 MB の本文を 20.1 MB で配る例 */
+const TRANSFER_BYTES = 20_146_441;
+
 function setup() {
   const onRetry = vi.fn();
   const onBack = vi.fn();
-  const overlay = new ClangLoadingOverlay(root(), { translate, onRetry, onBack });
+  const overlay = new ClangLoadingOverlay(root(), { translate, transferBytes: TRANSFER_BYTES, onRetry, onBack });
   return { overlay, onRetry, onBack };
 }
 
@@ -79,9 +84,16 @@ describe('ClangLoadingOverlay (#1069)', () => {
     expect($('#clang-progress').getAttribute('aria-valuenow')).toBe('50');
     expect($('#clang-progress-bar').style.width).toBe('50%');
     expect($('#clang-progress-bar').hasAttribute('data-indeterminate')).toBe(false);
-    expect($('#clang-bytes').textContent).toBe(
-      translate('downloadProgress', { received: '50.0', total: '100.0', percent: 50 })
-    );
+    // 量は圧縮後の大きさ (実際の通信量) で出し、展開後の 50 MB・100 MB は出さない (#1527)
+    expect($('#clang-bytes').textContent).toBe(translate('downloadProgress', { size: 20, percent: 50 }));
+    expect($('#clang-progress').getAttribute('aria-valuetext')).toBe($('#clang-bytes').textContent);
+  });
+
+  it('words the known total as the transferred size and share, and marks only the unknown-total figure as uncompressed (#1527)', () => {
+    expect(ja.clangDialog.downloadProgress).toBe('約 ${size} MB のうち ${percent}%');
+    expect(en.clangDialog.downloadProgress).toBe('${percent}% of about ${size} MB');
+    expect(ja.clangDialog.downloadReceived).toContain('展開後');
+    expect(en.clangDialog.downloadReceived).toContain('uncompressed');
   });
 
   it('shows only the bytes received, with no percentage and an indeterminate bar, when the total is unknown', () => {

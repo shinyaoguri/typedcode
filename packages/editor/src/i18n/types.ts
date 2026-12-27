@@ -156,9 +156,9 @@ export interface TranslationKeys {
     preparing: string;
     downloading: string;
     loading: string;
-    /** 取得の量 (MB は展開後の量。${received} / ${total} / ${percent}) */
+    /** 取得の量 (${size} は圧縮後の大きさ = 通信量の MB、${percent} は割合。#1527) */
     downloadProgress: string;
-    /** 総量が分からないときの取得の量 (${received}) */
+    /** 総量が分からないときの取得の量 (${received} は展開後の MB) */
     downloadReceived: string;
     failedTitle: string;
     /** 取得の失敗の種類 (`ClangFetchFailureKind`)。http は ${status} */
