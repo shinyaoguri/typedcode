@@ -56,6 +56,7 @@ packages/
 | app-ui | [packages/app-ui/AGENTS.md](packages/app-ui/AGENTS.md) | 共有 UI と共通 CSS (editor・/author・検証 Web が共有する内部ライブラリ) |
 | verify | [packages/verify/AGENTS.md](packages/verify/AGENTS.md) | 証明検証 UI、Worker ベースの検証 |
 | verify-cli | [packages/verify-cli/AGENTS.md](packages/verify-cli/AGENTS.md) | CLI 検証ツール |
+| structure-history | [packages/structure-history/AGENTS.md](packages/structure-history/AGENTS.md) | 試作: C の構造の変化 (#1022) |
 | workers | [packages/workers/AGENTS.md](packages/workers/AGENTS.md) | Turnstile + 署名チェックポイントの API |
 | e2e | [packages/e2e/AGENTS.md](packages/e2e/AGENTS.md) | ブラウザ E2E (実エディタ → 証明 export → verify-cli 検証) |
 
