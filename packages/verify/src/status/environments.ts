@@ -8,8 +8,8 @@ export interface EnvironmentTarget {
   /** アプリの origin (末尾の `/` なし) */
   readonly origins: Readonly<Record<PagesApp, string>>;
   /**
-   * 配信の記録で補ってよい環境でだけ、記録の版のアプリを開く URL。v1.x の verify と author は editor の origin の下にあり、
-   * いまの正規の origin はまだ無い
+   * 配信の記録で補ってよい環境でだけ、記録の版のアプリを開く URL。production の v1.x の verify と author は editor の origin の
+   * 下にあり、いまの正規の origin はまだ無い
    */
   readonly recordedUrls: Readonly<Record<PagesApp, string>> | null;
 }
@@ -21,10 +21,14 @@ export function environmentTargets(dev: Readonly<Record<PagesApp, string>>): Env
     verify: APP_ORIGINS.verify[id],
     author: APP_ORIGINS.author[id],
   });
-  const production = channel('production');
+  const [beta, production] = [channel('beta'), channel('production')];
   return [
     { id: 'dev', origins: dev, recordedUrls: null },
-    { id: 'beta', origins: channel('beta'), recordedUrls: null },
+    {
+      id: 'beta',
+      origins: beta,
+      recordedUrls: { editor: `${beta.editor}/`, verify: `${beta.verify}/`, author: `${beta.author}/` },
+    },
     {
       id: 'production',
       origins: production,

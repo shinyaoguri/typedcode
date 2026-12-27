@@ -155,11 +155,16 @@ describe('groupByCommit', () => {
 });
 
 describe('deployment records', () => {
-  it('stands in only for v1 releases, so that a later release that cannot be read is not hidden', () => {
+  it('stands in only for the releases before version.json, so that a later one that cannot be read is not hidden', () => {
     const deployedAt = '2026-11-20T06:23:43Z';
     const recorded = { kind: 'recorded', version: '1.5.1', commit: SHA, deployedAt };
     expect(recordedCell({ id: 1, ref: 'v1.5.1', sha: SHA }, deployedAt)).toEqual(recorded);
-    for (const ref of ['v2027.2.0', 'v10.0.0', 'main', 'v1.5.1/<b>']) {
+    for (const beta of [1, 9, 10, 24]) {
+      const version = `2027.2.0-beta.${beta}`;
+      expect(recordedCell({ id: 1, ref: `v${version}`, sha: SHA }, deployedAt)).toEqual({ ...recorded, version });
+    }
+    const later = ['v2027.2.0-beta.25', 'v2027.2.0-beta.240', 'v2027.8.0-beta.1', 'v2027.2.0', 'v10.0.0'];
+    for (const ref of [...later, 'v2027.2.0-beta.0', 'main', 'v1.5.1/<b>']) {
       expect(recordedCell({ id: 1, ref, sha: SHA }, deployedAt), ref).toBeNull();
     }
   });

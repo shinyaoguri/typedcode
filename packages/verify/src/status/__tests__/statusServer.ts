@@ -76,7 +76,7 @@ export function answers(): Record<string, Answer> {
     'https://typedcode.dev/version.json': 'html',
     'https://verify.typedcode.dev/version.json': 'offline',
     'https://author.typedcode.dev/version.json': 'offline',
-    [`${GITHUB}/deployments`]: {
+    [`${GITHUB}/deployments?environment=production`]: {
       body: [
         { id: 3, ref: 'v2027.2.0', sha: 'a'.repeat(40) },
         { id: 2, ref: 'v1.5.1', sha: V1_COMMIT },
@@ -92,11 +92,11 @@ export function answers(): Record<string, Answer> {
   };
 }
 
-/** 応答の表の鍵。コミットの一覧だけはページで分け、ほかはクエリを除く */
+/** 応答の表の鍵。コミットの一覧はページ、配信の一覧は環境で分け、ほかはクエリを除く */
 function keyOf(url: string): string {
   const { origin, pathname, searchParams } = new URL(url);
-  const page = pathname.endsWith('/commits') ? `?page=${searchParams.get('page')}` : '';
-  return `${origin}${pathname}${page}`;
+  const parameter = pathname.endsWith('/commits') ? 'page' : pathname.endsWith('/deployments') ? 'environment' : null;
+  return `${origin}${pathname}${parameter ? `?${parameter}=${searchParams.get(parameter)}` : ''}`;
 }
 
 /** 表のとおりに答える fetch と、読みに来た URL (`keyOf` の形) の記録。決めていない URL は届かない */

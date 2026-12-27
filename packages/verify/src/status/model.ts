@@ -49,7 +49,7 @@ export interface LiveCell {
   readonly signing?: { readonly ok: boolean; readonly detail: string | null };
 }
 
-/** GitHub の配信の記録から補った値 (production の v1.x だけ) */
+/** GitHub の配信の記録から補った値 (`recordedCell` が認める版だけ) */
 export interface RecordedCell {
   readonly kind: 'recorded';
   readonly version: string;
@@ -231,9 +231,14 @@ export function parseLatestState(raw: unknown): { readonly state: string; readon
   return latest;
 }
 
-/** 記録で補ってよい配信か。`version.json` を持たないのは v1.x だけなので、それより後の版の失敗は記録で隠さない */
+/**
+ * `version.json` を足す前に出した版のタグ。v1.x と、2027.2.0 の beta.24 まで (足したのは #1515 で、最初に載る beta は beta.25)
+ */
+const TAG_WITHOUT_VERSION_FILE = /^v(1\.\d+\.\d+|2027\.2\.0-beta\.(?:[1-9]|1\d|2[0-4]))$/;
+
+/** 記録で補ってよい配信か。`version.json` を持つ版の失敗は、記録で隠さない */
 export function recordedCell({ ref, sha }: Deployment, deployedAt: string): RecordedCell | null {
-  const version = /^v(1\.\d+\.\d+)$/.exec(ref)?.[1];
+  const version = TAG_WITHOUT_VERSION_FILE.exec(ref)?.[1];
   return version ? { kind: 'recorded', version, commit: sha, deployedAt } : null;
 }
 

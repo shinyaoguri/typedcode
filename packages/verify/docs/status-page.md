@@ -21,7 +21,7 @@ dev・beta・production の editor・verify・author・workers で、いま配�
 | main の先頭 | GitHub の公開 API の、main のコミットの一覧の 1 ページ目 (`commits?sha=main`) |
 | main との差 | 〃 `compare/<コミット>...<main の先頭の SHA>`。main の先頭を読めなかったときだけ、枝の名前の `main` と比べる |
 | 点の間に入った変更 | 〃 main の先頭の SHA を起点にした一覧の、奥のページ |
-| `version.json` を持たない production (v1.x) | GitHub の Deployments の記録 |
+| `version.json` を持たない版 (production の v1.x、beta の `v2027.2.0-beta.24` まで) | GitHub の、その環境の Deployments の記録 |
 
 - beta と production の origin の正本は `scripts/app-origins.mjs`。dev は、自分の origin と、ビルドに渡した `VITE_EDITOR_URL`・`VITE_AUTHOR_URL`
 - **`/version.json` は、別の origin から読めるようにし、キャッシュさせない** (`scripts/pages-headers.mjs` の `versionFileHeaderRule`)
@@ -41,7 +41,7 @@ dev・beta・production の editor・verify・author・workers で、いま配�
 ## 守ること
 
 - **読めなかった値を、推測や前の値で埋めない**: 1 つの失敗はその欄だけの「取得できない」になり、ほかの欄は止めない。1 つの取得は 10 秒で打ち切る。読み込み直すと全部の欄を空にしてから読む
-- **記録で埋めるのは production の v1.x だけ**: `version.json` を読めず、かつ、最新の状態が success の Deployment のうち最も新しいものの ref が `v1.` のタグのとき。「配信の記録」と明示する。それより後の版が出た後の失敗を、記録で隠さない。v1.x の verify と author は editor の origin の `/verify` と `/author` にあるので、リンクもそこを指す
+- **記録で埋めるのは、`version.json` を足す前に出した版だけ**: `version.json` を読めず、かつ、最新の状態が success の Deployment のうち最も新しいものの ref が `v1.` のタグか `v2027.2.0-beta.24` までのとき (`model.ts` の `TAG_WITHOUT_VERSION_FILE`)。「配信の記録」と明示する。それより後の版が出た後の失敗を、記録で隠さない。v1.x の verify と author は editor の origin の `/verify` と `/author` にあるので、リンクもそこを指す
 - **外から来た値を信じない**: 形を検査してから使い、文字列は textContent で入れる。URL に入れるコミットは 16 進だけを通す
 - **GitHub の匿名の要求は 1 時間に 60 回まで**: main との差は同じコミットに 1 回だけ、記録と一覧の奥のページは要るときだけ読む
 - 短縮形の長さはビルドした場所で変わるので、コミットは前方一致で比べる (`sameCommit`)
