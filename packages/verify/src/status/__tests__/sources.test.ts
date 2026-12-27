@@ -141,9 +141,10 @@ describe('loadStatus for a production that does not have version.json yet', () =
     expect(at('production', 'editor').cell).toEqual({ kind: 'unavailable', reason: 'format' });
   });
 
-  it('never fills dev or beta from the records', async () => {
-    const { at } = await load({ 'https://beta.typedcode.dev/version.json': 'offline' });
-    expect(at('beta', 'editor').cell).toEqual({ kind: 'unavailable', reason: 'network' });
+  it('never fills dev from the records', async () => {
+    const { at, requested } = await load({ 'https://dev-editor.example/version.json': 'offline' });
+    expect(at('dev', 'editor').cell).toEqual({ kind: 'unavailable', reason: 'network' });
+    expect(requested).not.toContain(`${GITHUB}/deployments?environment=dev`);
   });
 
   it('does not read the records when production answers for itself', async () => {
@@ -158,5 +159,35 @@ describe('loadStatus for a production that does not have version.json yet', () =
     // 新しい版の editor が出ている以上、Worker を読めないことを v1 の記録で隠さない
     expect(at('production', 'workers').cell).toEqual({ kind: 'unavailable', reason: 'network' });
     expect(requested.filter((url) => url.startsWith(`${GITHUB}/deployments`))).toEqual([]);
+  });
+});
+
+describe('loadStatus for a beta', () => {
+  const betaRecord = (ref: string): Record<string, Answer> => ({
+    'https://beta.typedcode.dev/version.json': 'html',
+    'https://verify-beta.typedcode.dev/version.json': 'html',
+    'https://author-beta.typedcode.dev/version.json': 'html',
+    [`${GITHUB}/deployments?environment=beta`]: { body: [{ id: 9, ref, sha: HEAD }] },
+    [`${GITHUB}/deployments/9/statuses`]: { body: [{ state: 'success', created_at: '2026-12-27T05:07:05Z' }] },
+    [`${GITHUB}/compare/${HEAD}...${HEAD}`]: compare(0),
+  });
+
+  it('fills a beta published before version.json from its own records, not from those of production', async () => {
+    const { at } = await load(betaRecord('v2027.2.0-beta.24'));
+    for (const app of ['editor', 'verify', 'author', 'workers'] as const) {
+      expect(at('beta', app), app).toMatchObject({
+        cell: { kind: 'recorded', version: '2027.2.0-beta.24', commit: HEAD, deployedAt: '2026-12-27T05:07:05Z' },
+        distance: { kind: 'known', behind: 0 },
+      });
+    }
+    expect(at('beta', 'verify').url).toBe('https://verify-beta.typedcode.dev/');
+    expect(at('beta', 'workers').url).toBeNull();
+    expect(at('production', 'editor').cell).toEqual(RECORDED);
+  });
+
+  it('does not hide a failure of a beta that has version.json', async () => {
+    const { at } = await load(betaRecord('v2027.2.0-beta.25'));
+    expect(at('beta', 'editor').cell).toEqual({ kind: 'unavailable', reason: 'format' });
+    expect(at('beta', 'workers').cell).toEqual({ kind: 'unavailable', reason: 'no-address' });
   });
 });

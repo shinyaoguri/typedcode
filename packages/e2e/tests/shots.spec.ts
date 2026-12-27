@@ -34,7 +34,7 @@ import {
   openProgramSourcesDialog,
   saveProgramSources,
 } from './helpers/programSources.js';
-import { BETA_BEHIND, openStatusPage, statusResponses } from './helpers/statusPage.js';
+import { openStatusPage, publishBetaWithoutVersionFile, statusResponses } from './helpers/statusPage.js';
 import { MIXED_SUBMISSIONS, writeSubmissionZips } from './helpers/submissionSet.js';
 import { VerifyWebApp, type PanelViewName } from './helpers/verifyWeb.js';
 import {
@@ -2235,8 +2235,10 @@ test.describe('見た目・動きの証跡 @shots', () => {
 
   // 93 (#1506): 開発者向けの状況ページ。base (ページの無い版) では検証画面が写る
   test('検証 Web の状況ページを撮る @shots', async ({ page }) => {
-    const responses = statusResponses({ betaBehind: BETA_BEHIND });
-    delete responses['https://author-beta.typedcode.dev/version.json'];
+    const responses = statusResponses();
+    publishBetaWithoutVersionFile(responses);
+    // 「取得できない」の欄も写す
+    delete responses['https://api-staging.example.workers.dev/health'];
     await openStatusPage(page, responses);
     if ((await page.locator('#status-page').count()) > 0) {
       await expect(page.locator('#status-page')).toHaveAttribute('data-state', 'ready');

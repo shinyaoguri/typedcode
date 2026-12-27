@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { BETA_BEHIND, openStatusPage, statusResponses, V1_COMMIT } from './helpers/statusPage.js';
+import {
+  BETA_BEHIND,
+  openStatusPage,
+  publishBetaWithoutVersionFile,
+  statusResponses,
+  V1_COMMIT,
+} from './helpers/statusPage.js';
 
 /**
  * 開発者向けの状況ページ (`/status/`。#1506)。dev サーバで開き、各環境と GitHub の応答はすべてモックする。
@@ -142,6 +148,21 @@ test('位置の分からない環境は、図に置かず「位置が分から�
   await expect(page.locator('#timeline-unplaced > li[data-environment="beta"]')).toHaveText(
     'ベータ版: 位置が分からない'
   );
+});
+
+test('版を返さない beta.24 は、配信の記録から図に置く (#1540)', async ({ page }) => {
+  const responses = statusResponses();
+  publishBetaWithoutVersionFile(responses);
+  await openStatusPage(page, responses);
+  await waitReady(page);
+
+  for (const cell of await readRow(page, 'beta')) {
+    expect(cell).toMatchObject({ state: 'recorded', version: '2027.2.0-beta.24', distance: `${BETA_BEHIND}` });
+  }
+  const point = page.locator('#timeline-points > li[data-environments="beta"]');
+  await expect(point).toHaveAttribute('data-behind', `${BETA_BEHIND}`);
+  await expect(point).toContainText('配信 2026-12-27');
+  await expect(page.locator('#timeline-unplaced > li')).toHaveCount(0);
 });
 
 test('幅 390px では図が縦に並び (上が新しい)、間を開いても横にはみ出さない (#1506)', async ({ page }) => {

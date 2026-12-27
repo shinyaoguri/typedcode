@@ -85,9 +85,9 @@ export async function loadStatus({ targets, onUpdate, read, history }: LoadStatu
     await entry?.done;
   };
 
-  /** production の最新の成功した配信が v1.x なら、その記録 */
-  const readRecord = async (): Promise<RecordedCell | null> => {
-    const list = await read(`${GITHUB_API}/deployments?environment=production&per_page=${MAX_DEPLOYMENTS}`);
+  /** その環境の最新の成功した配信が、`version.json` を持たない版なら、その記録 */
+  const readRecord = async (environment: EnvironmentId): Promise<RecordedCell | null> => {
+    const list = await read(`${GITHUB_API}/deployments?environment=${environment}&per_page=${MAX_DEPLOYMENTS}`);
     const deployments = list.ok ? parseDeployments(list.body) : null;
     for (const deployment of deployments ?? []) {
       const statuses = await read(`${GITHUB_API}/deployments/${deployment.id}/statuses?per_page=100`);
@@ -104,7 +104,7 @@ export async function loadStatus({ targets, onUpdate, read, history }: LoadStatu
     /** `version.json` を読めなかった配信を、記録があればそれで補う */
     const settleOrRecord = async (app: AppId, url: string | null, unavailable: Failure): Promise<void> => {
       if (recordedUrls) {
-        record ??= readRecord();
+        record ??= readRecord(id);
         const recorded = await record;
         if (recorded) return settle(id, app, app === 'workers' ? null : recordedUrls[app], recorded);
       }

@@ -66,11 +66,11 @@ const compare = (behind: number, ahead = 0) => ({
   merge_base_commit: { sha: historySha(behind) },
 });
 
-/** 応答の表の鍵。コミットの一覧だけはページで分け、ほかはクエリを除く */
+/** 応答の表の鍵。コミットの一覧はページ、配信の一覧は環境で分け、ほかはクエリを除く */
 function keyOf(requested: string): string {
   const { origin, pathname, searchParams } = new URL(requested);
-  const page = pathname.endsWith('/commits') ? `?page=${searchParams.get('page')}` : '';
-  return `${origin}${pathname}${page}`;
+  const parameter = pathname.endsWith('/commits') ? 'page' : pathname.endsWith('/deployments') ? 'environment' : null;
+  return `${origin}${pathname}${parameter ? `?${parameter}=${searchParams.get(parameter)}` : ''}`;
 }
 
 /**
@@ -95,13 +95,24 @@ export function statusResponses({ betaBehind = 0 } = {}): Record<string, unknown
     'https://author-beta.typedcode.dev/version.json': versionFile('author', beta, betaCommit),
     'https://api-beta.example.workers.dev/health': health(beta, betaCommit),
     'https://typedcode.dev/version.json': '<!DOCTYPE html>',
-    [`${GITHUB}/deployments`]: [{ id: 1, ref: 'v1.5.1', sha: V1_COMMIT }],
+    [`${GITHUB}/deployments?environment=production`]: [{ id: 1, ref: 'v1.5.1', sha: V1_COMMIT }],
     [`${GITHUB}/deployments/1/statuses`]: [{ state: 'success', created_at: '2026-11-20T06:23:43Z' }],
     ...Object.fromEntries([1, 2, 3, 4].map((page) => [`${GITHUB}/commits?page=${page}`, historyPage(page)])),
     [`${GITHUB}/compare/${betaCommit}...${HEAD}`]: compare(betaBehind),
     [`${GITHUB}/compare/${MAIN}...${HEAD}`]: compare(0),
     [`${GITHUB}/compare/${V1_COMMIT}...${HEAD}`]: compare(V1_BEHIND, 1),
   };
+}
+
+/** beta を、`version.json` を足す前に出した v2027.2.0-beta.24 にする (アプリはページの HTML を返し、配信の記録だけがある) */
+export function publishBetaWithoutVersionFile(responses: Record<string, unknown>): void {
+  const sha = historySha(BETA_BEHIND);
+  for (const origin of ['beta', 'verify-beta', 'author-beta']) {
+    responses[`https://${origin}.typedcode.dev/version.json`] = '<!DOCTYPE html>';
+  }
+  responses[`${GITHUB}/deployments?environment=beta`] = [{ id: 2, ref: 'v2027.2.0-beta.24', sha }];
+  responses[`${GITHUB}/deployments/2/statuses`] = [{ state: 'success', created_at: '2026-12-27T05:07:05Z' }];
+  responses[`${GITHUB}/compare/${sha}...${HEAD}`] = compare(BETA_BEHIND);
 }
 
 /** `responses` だけが届く状態で、状況ページを開く。`responses` は開いた後に書き換えてよい (次の取得から効く) */
